@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế URL shortener: sinh mã ngắn, Base62, token range và chuyển hướng"
-description: "Case study system design đầy đủ cho dịch vụ rút gọn link kiểu Bitly: yêu cầu, ước lượng có phép tính, API, data model trên ScyllaDB và PostgreSQL, so sánh bốn cách sinh mã, token range không trùng và không đoán được, 301 hay 302, cache, analytics và cách trình bày trong 45 phút."
+description: "Lấy id tự tăng đổi sang Base62 thì ai cũng đếm được hết kho link của khách. Từ chỗ đó đi tới cách phát số theo khoảng, xáo số cho khó đoán, chọn 302 và xử lý một link bỗng dưng nổi tiếng."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -10,25 +10,8 @@ series: system-design
 tags: [url-shortener, base62, id-generation, case-study, scylladb, caching]
 ---
 
-URL shortener là đề system design "nhập môn" nhưng đủ chỗ thể hiện độ sâu: sinh mã không trùng, không đoán được, đọc gấp trăm lần ghi. Bài này đi đủ các bước như một buổi phỏng vấn, kèm kế hoạch trình bày 45 phút.
-
 :::summary
-```mermaid
-flowchart LR
-  Z[("Một dòng PostgreSQL<br/>next_start")] -->|"xin khoảng 1M số"| T["Shortener: next++ trong RAM"]
-  T --> F["Feistel: xáo số"]
-  F --> B["Base62: 7 ký tự"]
-  B --> DB[("ScyllaDB: code → long_url")]
-  U["GET /code"] --> R[("Redis")] --> DB
-```
-
-- Luồng chính: long URL → số nguyên duy nhất → **Base62** → mã 7 ký tự; khó nằm ở bước sinh số.
-- 10M link/ngày ≈ **116 ghi/giây**, đọc ≈ **12K/giây**, 4 năm ≈ 14,6 tỷ link; 62⁷ ≈ 3,5 nghìn tỷ mã là dư.
-- Chọn **token range**: mỗi instance xin một khoảng số, cấp trong RAM.
-- Số tuần tự thì đoán được: **xáo** bằng hoán vị có khoá (Feistel) trước khi Base62.
-- **302** nếu cần analytics; **301** nếu ưu tiên giảm tải và SEO.
-
-**Đọc tiếp nếu:** bạn sắp gặp đề "thiết kế URL shortener".
+Phần khó của đề này là lấy một con số không trùng mà người ngoài không đoán được số kế tiếp. Mỗi instance xin trước một khoảng một triệu số, xáo từng số bằng một phép hoán vị có khoá, rồi đổi sang Base62 thành mã 7 ký tự. Lúc mở link thì đọc Redis trước, trả 302 nếu cần đếm click.
 :::
 
 ::::sheet
@@ -130,48 +113,45 @@ GET /p/4 -> 404
 - Form nhận `amount` từ query string: lúc submit server kiểm lại gì?
 ::::
 
-## 1. Vấn đề
+Bản đầu của một dịch vụ rút gọn link thường rất gọn: lưu URL vào database, lấy `id` tự tăng, đổi sang Base62 làm mã. Base62 là viết số bằng 62 ký tự gồm chữ số, chữ thường và chữ hoa, nhờ vậy số lớn mà chuỗi vẫn ngắn.
 
-Bản đầu dùng `id` tự tăng của DB rồi Base62. Một tuần sau, ai đó viết script tăng mã từ `aB3xK9p` lên `aB3xK9q`... và **quét được mọi link** khách hàng, kể cả link tài liệu nội bộ.
+Với 10 triệu link mỗi ngày, sau một tuần `id` tới 70 triệu, mã của nó là `4JIcg`. Link tạo ngay sau là `4JIch`, rồi `4JIci`. Ai nhìn thấy hai mã liền nhau cũng viết được một vòng lặp đi hết kho link, trong đó có cả link tới hợp đồng và tài liệu nội bộ của khách.
 
-## 2. Ý chính
+## Tìm một con số không trùng
 
-Bảng URL là key-value thuần hàng chục tỷ dòng, ~22 TB kể cả replica; cache link trong ngày chỉ ~2,2 GB.
+Cách dễ nghĩ nhất là lấy ngẫu nhiên 8 ký tự. Dùng được, chỉ là lần ghi nào cũng phải kèm điều kiện "mã này chưa có" và chuẩn bị thử lại khi trùng.
 
-| Cách sinh số | Trùng? | Độ dài | Đoán được? | Kết luận |
-| --- | --- | --- | --- | --- |
-| Ngẫu nhiên trong 62⁸ | có, phải ghi có điều kiện | 8 | không | được |
-| Hash long URL, cắt 7 ký tự | có | 7 | cùng URL ra cùng mã | trái "một URL nhiều mã" |
-| Snowflake (64 bit) | **không** | 11 | theo thời gian | quá dài |
-| Token range + Feistel | không | 7 | không | **chọn** |
+Băm URL rồi cắt 7 ký tự thì vướng ở chỗ khác. Hai khách cùng rút gọn một trang sẽ nhận chung một mã, không đếm click riêng được, mà cắt ngắn rồi thì URL khác nhau vẫn có thể trùng. Snowflake thì không trùng, nhiều người trả lời sai điểm này. Nó bị loại vì 64 bit viết ra Base62 dài 11 ký tự, lại tăng theo thời gian nên cũng dễ đoán.
 
-**Token range**: bộ điều phối cấp khoảng số không chồng nhau, có thể chỉ là một dòng PostgreSQL: `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. Ở 116 ghi/giây, một khoảng dùng ~2,4 giờ. Bộ điều phối chết vẫn tạo link tới hết khoảng. Cái giá: phí số khi instance chết, mã không liên tục.
+Mình chọn phát số theo khoảng, hay được gọi là token range. Một dòng trong PostgreSQL giữ số kế tiếp, instance nào cần thì chạy:
 
-### 2.1 Chuyển hướng: 301 hay 302?
+```sql
+UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start;
+```
 
-| | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| 301 Moved Permanently | ưu tiên giảm tải, SEO; trình duyệt nhớ | cần đếm click, đổi hay tắt link |
-| 302 Found + `Cache-Control: private, max-age=0` | cần analytics | tải là vấn đề lớn nhất |
+`RETURNING` trả giá trị sau khi cộng, nên khoảng vừa nhận là một triệu số nằm ngay trước nó. Từ đó instance tự phát số trong RAM, hết mới hỏi tiếp. Cả hệ thống ghi khoảng 116 link mỗi giây, một khoảng đủ cho hơn hai tiếng, nên PostgreSQL có chết một lúc thì vẫn tạo link được. Instance chết giữa chừng thì phần số còn lại bỏ phí. Bốn năm chỉ cần 14,6 tỷ số nên phí chừng đó không đáng lo.
 
-Đường đọc: Redis trước, ScyllaDB khi miss. Click đẩy vào Kafka không chờ ack rồi vào ClickHouse: analytics không bao giờ làm chậm chuyển hướng.
+```mermaid
+flowchart LR
+  Z[("Một dòng PostgreSQL<br/>next_start")] -->|"xin khoảng 1M số"| T["Shortener: next++ trong RAM"]
+  T --> F["Feistel: xáo số"]
+  F --> B["Base62: 7 ký tự"]
+  B --> DB[("ScyllaDB: code → long_url")]
+  U["GET /code"] --> R[("Redis")] --> DB
+```
 
-### 2.2 Những chỗ hay bị hỏi
+## Xáo số trước khi đổi thành chữ
 
-- **Snowflake không trùng**; loại nó vì 64 bit cần 11 ký tự và đoán được.
-- **Một URL chỉ một mã**: tra index rồi ghi thì hai request đồng thời tạo hai mã. Ghi có điều kiện vào `url_by_hash ... IF NOT EXISTS`; normalize URL trước khi hash.
-- **Bot quét mã không tồn tại**: cache kết quả rỗng hoặc Bloom filter của mọi mã đã cấp.
-
-## 3. Trong Java
+Số phát ra vẫn là 1, 2, 3, nên phải xáo. Phép xáo cần một tính chất: hai số khác nhau luôn cho hai kết quả khác nhau, nếu không thì lại quay về chuyện trùng. Mạng Feistel làm được việc này. Nó cắt số thành hai nửa, trộn nửa này vào nửa kia vài vòng với khoá bí mật, vòng nào cũng đi ngược lại được.
 
 ```java
 final class CodeGenerator {
     private static final String ALPHABET =
         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int HALF = 20;                     // 2 nửa × 20 bit = 2⁴⁰ ≈ 1,1 × 10¹² < 62⁷: không bao giờ quá 7 ký tự
+    private static final int HALF = 20;              // 2 nửa × 20 bit = 2⁴⁰ < 62⁷: không bao giờ quá 7 ký tự
     private static final long MASK = (1L << HALF) - 1;
 
-    static long permute(long n, long[] keys) {               // Feistel: luôn khả nghịch, không trùng
+    static long permute(long n, long[] keys) {       // n < 2⁴⁰; mix là một hàm trộn bit như SplitMix64
         long l = n >>> HALF, r = n & MASK;
         for (long k : keys) { long t = r; r = l ^ (mix(r, k) & MASK); l = t; }
         return (l << HALF) | r;
@@ -182,63 +162,44 @@ final class CodeGenerator {
         return sb.reverse().toString();
     }
 }
-// base62(permute(n, keys)): n = 1, 2, 3 ra ba mã không liên quan nhau
+// chạy thử với 4 khoá: n = 1, 2, 3 ra 6WsH7zf, fAzIf1B, 4pVQ4Ee; một triệu số đầu không trùng số nào
 ```
 
-Đây không phải mã hoá, chỉ đủ để không đoán mã bằng cách tăng dần.
+Cách này chặn được trò tăng dần, còn ai lấy được khoá thì vẫn tính ra. Tài liệu nhạy cảm phải kiểm quyền ở trang đích, đừng dựa vào mã khó đoán.
 
-::::deep[Ước lượng chi tiết]
-| Đại lượng | Phép tính | Kết quả |
-| --- | --- | --- |
-| Ghi | 10⁷ / 86.400 | ~116/giây, đỉnh ×3 ≈ 350 |
-| Đọc | 100 × 116 | ~12K/giây, đỉnh ≈ 35K |
-| Bản ghi 4 năm | 10⁷ × 365 × 4 | 1,46 × 10¹⁰ |
-| Dung lượng | 1,46 × 10¹⁰ × 500 B | 7,3 TB; ×3 replica ≈ 22 TB |
-| Không gian mã | 62⁶ ≈ 5,7 × 10¹⁰; 62⁷ ≈ 3,5 × 10¹² | 6 ký tự vừa đủ; chọn 7 để dư ~240 lần |
+## Lúc có người bấm vào link
 
-Giả định ~500 byte mỗi bản ghi (long URL ~200 byte và metadata). Điều quan trọng là nói rõ giả định, không phải con số tuyệt đối.
-::::
+Trả 301 thì trình duyệt nhớ luôn địa chỉ đích, lần sau nó đi thẳng. Nhẹ cho server, nhưng bạn không đếm được click nữa, và đổi đích cũng không tới được người đã từng mở. Sản phẩm này bán thống kê nên mình chọn 302 kèm `Cache-Control: private, max-age=0`, để click nào cũng đi qua server. Chỉ khi không cần đếm và tải là nỗi lo lớn nhất thì mới dùng 301.
 
-## 4. Làm việc với AI
+Đọc gấp 100 lần ghi, khoảng 12.000 mỗi giây, đỉnh 35.000. Hầu hết dừng ở Redis: link của một ngày chỉ chiếm chừng 2,2 GB. Không có trong Redis mới xuống ScyllaDB, nơi bảng chỉ có một kiểu truy vấn là tìm theo mã. Click được đẩy vào Kafka mà không chờ xác nhận, vì thống kê có trễ cũng không được làm chậm người đang mở link. Bot hay dò những mã không tồn tại, lần nào cũng lọt xuống database, nên hãy cache cả câu trả lời "không có" trong vài chục giây.
 
-**Giao cho AI:** bảng ước lượng, schema CQL, sơ đồ đường ghi và đọc, test Feistel khả nghịch trên một triệu số.
+## Nếu đề đổi thành mỗi URL một mã
 
-**Tự kiểm trong thiết kế AI đưa ra:**
+Người phỏng vấn hay đổi đề ở đây. Phản xạ đầu tiên là tra xem URL đã có mã chưa, chưa có thì ghi. Hai request cùng tra một lúc, cùng thấy chưa có, và bạn có hai mã. Hãy để database quyết định: một bảng `url_by_hash` với khoá là hash của URL, ghi bằng `INSERT ... IF NOT EXISTS`. Ai thua thì đọc lại mã của người thắng. Cho khách tự đặt mã cũng làm y như vậy.
 
-- [ ] Mã không suy ra được từ mã trước (có xáo, hoặc ngẫu nhiên).
-- [ ] Không có "tra rồi ghi" cho dedupe hay custom alias; dùng `IF NOT EXISTS`.
-- [ ] Lựa chọn 301/302 khớp yêu cầu analytics.
-- [ ] Analytics bất đồng bộ, không nằm trên đường chuyển hướng.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Ba đề xuất sinh mã
 
-AI đưa ba đề xuất: (A) `MD5(longUrl)` cắt 7 ký tự; (B) Snowflake rồi Base62; (C) UUID v4 rồi Base62 cắt 8 ký tự, ghi `IF NOT EXISTS`, trùng thì thử lại. Với yêu cầu "một URL nhiều mã, không đoán được, tối đa 8 ký tự", chọn và loại thế nào?
+Yêu cầu: một URL có thể có nhiều mã, mã không đoán được, dài tối đa 8 ký tự. AI đưa ba cách: (A) `MD5(longUrl)` cắt 7 ký tự; (B) Snowflake rồi Base62; (C) UUID v4 rồi Base62 cắt 8 ký tự, ghi `IF NOT EXISTS`, trùng thì thử lại. Bạn giữ cách nào?
 
 ::::deep[Lời giải Bài 1]
-- **A** loại: cùng URL ra cùng mã (trái yêu cầu), cắt 7 ký tự thì trùng giữa URL khác nhau.
-- **B** loại: không trùng nhưng 11 ký tự (vượt 8), đoán được theo thời gian.
-- **C** được: 62⁸ ≈ 2,2 × 10¹⁴ mã; với 14,6 tỷ link sẽ có trùng nhưng hiếm, `IF NOT EXISTS` + thử lại xử lý được. Token range + Feistel tốt hơn khi muốn 7 ký tự và không bao giờ phải thử lại.
+Loại A vì cùng URL luôn ra cùng mã, trái yêu cầu, và cắt còn 7 ký tự thì URL khác nhau vẫn trùng được. Loại B vì dài 11 ký tự và đoán được theo thời gian.
+
+C dùng được. 62⁸ là khoảng 2,2 × 10¹⁴ mã, với 14,6 tỷ link thì vẫn có trùng nhưng hiếm, `IF NOT EXISTS` cộng thử lại là đủ. Phát số theo khoảng rồi xáo hơn C khi muốn mã 7 ký tự và không muốn viết đoạn thử lại.
 ::::
 
-### Bài 2: Link viral
+### Bài 2: Một link chiếm 30% lượt đọc
 
-Một link chiếm 30% lượt đọc toàn hệ thống trong giờ đầu chiến dịch. Một node Redis lên 95% CPU. Xử lý thế nào?
+Giờ đầu chiến dịch, một link chiếm 30% lượt đọc toàn hệ thống và một node Redis lên 95% CPU. Bạn làm gì?
 
 ::::deep[Lời giải Bài 2]
-Hot key: một key luôn nằm trên một node, thêm node không giúp. Thêm cache trong tiến trình (Caffeine, TTL vài giây) ở service chuyển hướng: mỗi instance chỉ hỏi Redis vài lần mỗi giây cho link đó. Có thể cache phản hồi ở CDN vài giây và lấy log click từ CDN cho analytics.
+Một key luôn nằm trên một node, nên thêm node không giúp gì cho key đó. Đặt thêm một lớp cache ngay trong tiến trình của service chuyển hướng (Caffeine, sống vài giây). Mỗi instance chỉ còn hỏi Redis vài lần mỗi giây cho link này.
+
+Có thể cho CDN giữ câu trả lời vài giây nữa, khi đó lấy số click từ log của CDN.
 ::::
 
-## Tóm tắt
-
-- Long URL → số duy nhất → Base62 → 7 ký tự.
-- Token range: mỗi instance một khoảng số, cấp trong RAM.
-- Xáo bằng Feistel để mã không đoán được mà vẫn không trùng.
-- 302 nếu cần analytics, 301 nếu ưu tiên tải.
-- Dedupe và custom alias bằng ghi có điều kiện, không "tra rồi ghi".
-
-Đọc thêm: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
+Các con số trong bài tính theo [cách ước lượng nhanh](https://steelreed.com/posts/uoc-luong-back-of-the-envelope/).
 
 ## Từ vựng tiếng Anh
 

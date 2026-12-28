@@ -1,6 +1,6 @@
 ---
 title: "Designing a notification system: push, SMS, email, per-channel queues, deduplication and frequency caps"
-description: "A system design case study for sending 16 million notifications a day through APNs, FCM, SMS and email: estimation, the intake API, separate queues per channel and priority, workers, templates and user preferences, idempotency keys, retries with backoff and dead letters, rate limits per provider and per user, device token management, status tracking and bulk campaigns."
+description: "5 million promotional pushes and login codes share one queue, and the codes arrive 4 minutes late. How to split the queues, avoid sending a message twice, know which errors to retry, and stay under the provider's quota."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -10,28 +10,8 @@ series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]
 ---
 
-Almost every system has to send notifications: OTPs, order confirmations, reminders, promotions. The design below is a shared notification service, following the [4-step system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau); the deep dive focuses on deduplication, retries and frequency caps.
-
 :::summary
-```mermaid
-flowchart LR
-  S["Calling service / campaign"] --> API["Notification API<br/>returns 202"]
-  API --> Q1[["OTP queue"]]
-  API --> Q2[["Transactional queue"]]
-  API --> Q3[["Marketing queue"]]
-  Q1 --> W["Per-channel workers<br/>rate limits, retries"]
-  Q2 --> W
-  Q3 --> W
-  W --> P["APNs, FCM, SMS, email"]
-```
-
-- The notification API only validates, deduplicates and reads preferences, then **enqueues**; workers do the real sending.
-- **Separate queues per channel and priority**: OTPs never wait behind 5 million marketing emails.
-- At-least-once + an **idempotency key**; retry 5xx/429 with backoff and jitter, never 4xx; past the limit, into a **dead letter** queue.
-- **Rate limits** both ways: per provider (their quota) and per user (N marketing messages/day, quiet hours).
-- Common trap: calling the provider inside the request; a slow provider slows the order flow with it.
-
-**Read on if:** your OTPs share a path with marketing.
+The API only accepts the request, records it and puts it in a queue, while workers do the actual sending. Each channel and urgency level gets its own queue so login codes never wait behind promotions. A message can be processed twice, so you need a deduplication key at the API and a time-limited claim in the worker.
 :::
 
 ::::sheet
@@ -102,110 +82,90 @@ Two kinds of limit: per **provider** (token bucket at ~80% of quota) and per **u
 - Never deleting dead tokens, so every campaign sends to them.
 ::::
 
-## 1. The problem
+At eight in the evening marketing sends 5 million promotional pushes. In the same minute somebody is standing at the login screen waiting for a one-time code. Both kinds of message share one topic with 12 partitions, so the code queues behind millions of discount offers and arrives 4 minutes later, already expired.
 
-At 20:00 marketing fires 5 million pushes through one shared 12-partition topic. Meanwhile users logging in wait for OTPs: they queue behind millions of promos, arrive **4 minutes** late, already expired.
+The servers weren't overloaded that evening. The system sends 16 million messages a day, which is only about 185 per second. The trouble was an urgent job standing in line behind one that wasn't.
 
-## 2. Key idea
+## One queue per kind of message
 
-Think of a post office: the counter only stamps and bags the mail, and each route's carrier delivers at its own pace. The API returns `202 Accepted` once the message is queued.
+Split along two lines: the channel (push, SMS, email) and the urgency (login codes, transactions, promotions). `otp-sms` has its own workers that are always running, and `marketing-push` can be as slow as it likes without touching them. Splitting by channel helps in another way: when the email provider is sluggish, only email is late.
 
-The average is only ~185 messages/s (16 million a day). What drives the design is the campaign **peak** (~2,800/s) and the providers' **quotas**. SMS costs hundreds of times more than push: prevent duplicate SMS at all costs.
+```mermaid
+flowchart LR
+  S["Calling service / campaign"] --> API["Notification API<br/>returns 202"]
+  API --> Q1[["OTP queue"]]
+  API --> Q2[["Transactional queue"]]
+  API --> Q3[["Marketing queue"]]
+  Q1 --> W["Per-channel workers<br/>rate limits, retries"]
+  Q2 --> W
+  Q3 --> W
+  W --> P["APNs, FCM, SMS, email"]
+```
 
-| Component | Job |
-| --- | --- |
-| Notification API | validate, deduplicate, preferences, render, write `PENDING`, enqueue |
-| Queues | one per channel × priority |
-| Workers | rate limiting, calling providers, retries, recording status |
+The order service calls the notification API and gets a `202` right away. The API validates the data, checks whether the user has turned this kind of message off, renders the text, writes a row with status `PENDING` and puts it in the queue. Don't call SendGrid directly while processing an order, because on the day SendGrid takes 10 seconds to answer, your checkout page takes 10 seconds too. The database and the queue are two separate systems, so for messages that must not be lost, connect the two steps with an [outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
 
-### 2.1 Where to deduplicate?
+## One message, sent twice
 
-- **API**: store the `Idempotency-Key` (`order-98765-confirmed`) under a `UNIQUE` constraint; on repeat, return the earlier result.
-- **Worker**: `UPDATE … SET status = 'SENDING' WHERE status = 'PENDING'`; 0 rows means another worker has it. `SENDING` carries a **lease** of a few minutes so a dead worker's job gets picked up.
-- **Remaining gap**: sent, then crashed before writing `SENT`; pass an id to the provider for dedup (`apns-collapse-id`, FCM collapse keys).
+A queue may deliver a job twice, and the calling service may retry as well. For email that's a nuisance. For SMS it costs real money, and a customer with two different codes won't know which one to type.
 
-### 2.2 Retries and rate limits
+At the API, the caller sends a key such as `order-98765-confirmed`. That column has a `UNIQUE` constraint, and a key seen before returns the earlier result.
 
-| Situation | Do | Don't |
-| --- | --- | --- |
-| timeout, 5xx | retry with backoff + jitter through a delay queue | `Thread.sleep` in the worker |
-| `429` + `Retry-After` | slow down the whole channel | retry each message immediately |
-| 4xx (bad token, `410`) | dead letter, delete the token | retry |
-| Provider quota | one cluster-wide token bucket, ~80% of quota | a separate limit per worker |
-| Per-user limits | count marketing messages per day, quiet hours | apply them to OTPs or security alerts |
+In the worker, claim the job before sending with an `UPDATE` that turns `PENDING` into `SENDING`. If it changes 0 rows, another worker is on it. `SENDING` is only valid for a few minutes, and after that someone else may take the job over, in case the worker died on the way.
 
-## 3. In Java
+A narrow gap remains: the message is sent and the worker dies before writing `SENT`. You can't close that completely from your side. For push, attach a fixed id so the phone replaces the old notification with the new one: `apns-collapse-id` on iOS, `tag` on Android. Many people use FCM's `collapse_key` for this, but it only merges messages that haven't reached the phone yet. For SMS, ask the provider whether they accept a deduplication key.
+
+## Errors worth retrying
 
 ```java
 SendResult handle(Notification n) {                              // n.attempt() starts at 1 and travels with the message
-    if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, 5-minute lease
+    if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, held for 5 minutes
     if (n.attempt() == 1 && n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
-    providerLimiter.acquire(n.channel());                     // cluster-wide token bucket
+    providerLimiter.acquire(n.channel());                        // one limit for the whole cluster
     ProviderResponse r = provider.send(n);
     if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
-    if (!r.retryable() || n.attempt() == 4) {                     // 4xx or out of attempts
-        if (r.status() == 410) devices.delete(n.token());
+    if (!r.retryable() || n.attempt() == 4) {                    // permanent error or out of attempts
+        if (r.tokenGone()) devices.delete(n.token());            // APNs 410, FCM UNREGISTERED
         return deadLetter(n, r);
     }
     long cap = Math.min(30_000, 500L << n.attempt());
-    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // back to PENDING, attempt + 1; full jitter, via a delay queue
+    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // back to PENDING, attempt + 1, via a delayed queue
     return RETRY_SCHEDULED;
 }
-// always OK: SENT; fails twice then OK: SENT on attempt 3; always 503: DEAD_LETTER on attempt 4; 410: DEAD_LETTER + token deleted
 ```
 
-Writing the log and enqueueing are two systems: use a transactional outbox if messages must not be lost.
+Timeouts, 5xx and 429 are temporary, so wait a little and try again. The wait grows each time and has a random part, so that a hundred workers don't all come back at once. A wrong phone number or an uninstalled app gives the same result however often you try, so send it to the dead letter queue and delete the token. Drop a login code that has expired; sending it late only confuses people.
 
-::::deep[Kafka or a queue with built-in delays?]
-| | Kafka | SQS/RabbitMQ |
-| --- | --- | --- |
-| Strengths | high throughput, replayable, many consumer groups | per-message ack, visibility timeout, delay queues, DLQ built in |
-| Weaknesses | you build tiered retry topics (`retry-1m`, `retry-10m`) and a DLQ; a slow message blocks its partition | no history replay |
+Retries have to go through a queue that supports delays. RabbitMQ and SQS have one built in, while Kafka needs extra topics you build yourself, which is worth weighing when you [choose between them](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
-A common setup: Kafka carries business events, and the notification service turns them into tasks on a retrying queue. Push through APNs/FCM isn't guaranteed to arrive or arrive on time: an in-app inbox lets users still see transactional messages when a push gets lost.
-::::
+## Running faster than the quota gets you nothing
 
-## 4. Working with AI
+At the peak of a campaign the system needs about 2,800 messages per second. Adding workers is easy, but the provider has its own ceiling, and going over it earns you a flood of 429s. Put one limiter for the whole cluster at about 80% of the quota; separate limits in each worker still add up to too much. When you get a `429` with `Retry-After`, slow the whole channel down.
 
-**Give the AI:** the estimation table, schemas for `notification` and `device`, a worker with tests for the four kinds of provider response.
+The second limit is there to keep your customers: two promotions a day, none at night. Login codes and security alerts are exempt, though you should stop anyone from requesting codes non-stop. Push isn't guaranteed to arrive either, so keep a copy of messages about orders and money inside the app.
 
-**Check in the AI's design:**
+## Exercises
 
-- [ ] The API never calls providers directly.
-- [ ] OTPs have their own queue and workers, not shared with marketing.
-- [ ] Nothing is marked "sent" before sending; `SENDING` has a lease.
-- [ ] 4xx isn't retried; `410` deletes the device token.
+### Exercise 1: The worker with "guaranteed deduplication"
 
-## 5. Exercises
-
-### Exercise 1: An AI-written worker
-
-The AI writes a worker with "guaranteed dedup": `SETNX sent:{key}` in Redis, and on success calls the provider; on any error it does `Thread.sleep(2^n seconds)` and retries up to 5 times. Find three problems.
+The AI writes a worker like this: `SETNX sent:{key}` in Redis, call the provider if that succeeds, and on any error `Thread.sleep(2^n seconds)` and retry up to 5 times. Find three problems.
 
 ::::deep[Solution to Exercise 1]
-- **Marking before sending**: if the worker dies after `SETNX`, the message is **never** sent (at-most-once in disguise). Use `SENDING` with a lease that another worker can take over.
-- **`Thread.sleep` in the worker**: holds the thread and blocks later messages on the same partition. Re-enqueue with a delay instead.
-- **Retrying every error**: retrying `410 Unregistered` or a bad phone number 5 times wastes SMS money. Retry only timeouts, 5xx and 429, with jitter so workers don't stampede.
+It marks the message as sent before sending it. If the worker dies right after `SETNX`, that message is never sent. Use a `SENDING` status with a time limit, so another worker can take over.
+
+`Thread.sleep` holds the whole thread and every later message in that partition has to wait. Move the message to a delayed queue.
+
+Retrying every error means a wrong phone number gets 5 SMS attempts, and those cost money. Retry only timeouts, 5xx and 429, and add a random part to the wait.
 ::::
 
-### Exercise 2: Splitting the queues
+### Exercise 2: Fix that evening
 
-Back to section 1: one `notifications` topic, 12 partitions, 12 workers. Fix the design so a 5-million-push campaign doesn't delay OTPs.
+One `notifications` topic, 12 partitions, 12 workers, as at the start of this post. How do you change it so a campaign of 5 million pushes no longer delays login codes?
 
 ::::deep[Solution to Exercise 2]
-- Split by **channel × priority**: `otp-sms`, `otp-push`, `transactional-email`, `marketing-push`, each with its own worker group. OTP workers are always running.
-- Campaigns enqueue at a controlled rate (2,000/s), below quota; the push rate limiter reserves part of the quota for transactional messages.
+Split it into `otp-sms`, `otp-push`, `transactional-email` and `marketing-push`, each with its own group of workers, and keep the workers for codes always running.
+
+The campaign enters its queue slowly, around 2,000 messages per second, below the quota. `otp-push` and `marketing-push` share the same APNs and FCM quota, so reserve part of it for login codes. Forget that, and the codes still get stuck at the last door even though the queues are separate.
 ::::
-
-## Summary
-
-- The API only enqueues and returns `202`.
-- One queue per channel and priority.
-- Dedup at the API (idempotency key) and the worker (`SENDING` with a lease).
-- Retry 5xx/429 with backoff and jitter; 4xx goes to the dead letter queue.
-- Provider rate limits differ from per-user limits.
-
-Read more: [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan).
 
 ## Useful phrases for interviews
 
@@ -217,7 +177,3 @@ Read more: [Idempotency in distributed systems](/en/posts/idempotency-trong-he-t
 - "Frequency caps and quiet hours are checked at send time, because preferences can change."
 - "We delete a device token as soon as APNs returns 410."
 - "Every campaign has a kill switch that workers check before each batch."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

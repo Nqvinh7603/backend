@@ -1,6 +1,6 @@
 ---
 title: "Designing a Discord-style chat system: WebSocket gateways, message storage and fan-out for huge servers"
-description: "A worked solution to the exercise 'design a messaging system like Discord': requirements, estimates with the arithmetic, a WebSocket gateway, a message data model on ScyllaDB keyed by channel and time bucket, ordering with Snowflake ids, delivering to a server with a million members, presence, read states, reconnects, and how to present it in 45 minutes."
+description: "An admin types @everyone in a server with 100,000 people online. We follow that message through the sending path, the receiving path, a table split by channel and time, and down to a phone that just got its signal back."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -10,26 +10,8 @@ series: system-design
 tags: [chat-system, websocket, case-study, scylladb, fan-out, presence]
 ---
 
-My solution to the exercise that follows the [news feed](/en/posts/thiet-ke-news-feed-threads) post: design a Discord-style messaging system. Unlike a feed, chat must deliver within a few hundred ms over always-open connections, keep order per channel and store history forever.
-
 :::summary
-```mermaid
-flowchart LR
-  C["Client"] -->|"POST + nonce"| M["Message service"]
-  M --> DB[("ScyllaDB<br/>(channel_id, bucket)")]
-  M --> K["Kafka by guild_id"]
-  K --> G["Guild service"]
-  G -->|"one copy per node"| GW["Gateway nodes"]
-  GW -->|"WebSocket"| C
-```
-
-- Send over REST (with a `nonce` for **idempotency**), receive over an always-open **WebSocket gateway**.
-- Scale: 10M peak connections, 3 billion messages/day ≈ **35K/s**, ~1 PB/year.
-- ScyllaDB partitioned by `(channel_id, bucket)`, `message_id` descending: reading history is one contiguous partition read.
-- `message_id` is a **Snowflake**: unique, time-ordered, both ordering and cursor.
-- **Fan out per gateway node**, not per user: 100K online members become a few hundred internal messages.
-
-**Read on if:** you expect a "design Discord/Slack" interview question.
+Messages go up through an ordinary REST request and come down over a WebSocket that stays open. Delivery is the expensive part, so each machine holding connections receives one copy and shares it out among its own users. Messages live in ScyllaDB, split by channel and a 10-day window, ordered by Snowflake id.
 :::
 
 ::::sheet
@@ -100,47 +82,46 @@ Delivery is **at least once**; the client dedupes by `message_id`. A resend with
 - Every client reconnecting at once when a gateway node dies.
 ::::
 
-## 1. The problem
+A Discord server has a million members, 100,000 of them have the app open, and an admin types `@everyone maintenance tonight`. If the chat service sends to each online person separately, one line of text becomes 100,000 internal calls.
 
-One @everyone message in a 1-million-member server with 100K members online. Fanning out per user means **100K internal messages** for one message, while the system already delivers 700K times per second.
+And the system was already busy. 3 billion messages a day is 35,000 per second, each seen by about 20 people who are online, so that makes 700,000 deliveries per second. On top of that, 10 million connections have to stay open. Writing a message to the database is the light part. The heavy part is getting it in front of readers within half a second.
 
-## 2. Key idea
+## One way up, another way down
 
-Split the **send path** (REST, stateless) from the **receive path** (WebSocket, stateful). The expensive part isn't 35K writes per second but **700K deliveries per second** (35K × 20 online readers) and **10M always-open connections** (~200 gateway nodes, ~50K connections each).
+Sending a message is a REST request like in any other API: if it fails, send it again, and if you need more capacity, add machines. Receiving is what needs WebSocket, because the server has to push. The machines holding WebSockets are called gateways. Each carries about 50,000 connections, so 10 million need around 200 machines. Keep business logic out of them, because every gateway deploy disconnects tens of thousands of people.
 
-| Component | Job |
-| --- | --- |
-| Gateway | holds WebSockets, heartbeats, pushes events; no business logic |
-| Message service | checks permissions, issues `message_id`, writes the DB at `QUORUM`, publishes to Kafka by `guild_id` |
-| Guild service | sharded by `guild_id`; knows which node holds each online session of the guild |
-| Session registry | Redis `session:{user_id} → gateway_node`, TTL refreshed by heartbeats |
+```mermaid
+flowchart LR
+  C["Client"] -->|"POST + nonce"| M["Message service"]
+  M --> DB[("ScyllaDB<br/>(channel_id, bucket)")]
+  M --> K["Kafka by guild_id"]
+  K --> G["Guild service"]
+  G -->|"one copy per node"| GW["Gateway nodes"]
+  GW -->|"WebSocket"| C
+```
 
-### 2.1 Where do messages live?
+A message travels like this. The client attaches a `nonce`, a random string it made for that message. If the network flickers and the client sends again, the server recognises the `nonce` and returns the earlier message, so nobody sees it twice. The message service checks permissions, assigns an id, writes to the database at `QUORUM`, and only then reports success. After that the message goes to Kafka. If the Kafka step fails, the message is still in the history and anyone reopening the channel will see it. For a stronger guarantee, use an outbox.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| PostgreSQL | guilds, channels, roles, permissions: few writes, relational | 330 TB/year, 100K writes/s: you'd shard by hand |
-| ScyllaDB/Cassandra | messages: write-heavy, read by channel and time | you need joins or multi-row transactions |
-| Partition by `channel_id` only | | a busy channel becomes a multi-GB partition within years |
+## One copy per machine is enough
 
-Add a `bucket` (a 10-day window derived from `message_id`) to the partition key to keep the busiest channel's partitions under ~100 MB.
+Back to `@everyone`. The 100,000 people online are spread over about 200 gateways. The guild service knows who is on which machine, so it sends each machine one copy with a list of recipients, and that machine pushes it down its own connections. 100,000 calls become 200.
 
-### 2.2 Million-member servers, lost connections
+The green online dots and the "typing" line need the same thrift. In a big server, send the status only of people currently visible in the member list, and send "typing" only to people who have that channel open. Skip this, and one big server can choke the gateways just because everyone logs in after dinner.
 
-- **Fan-out per node**: 100K members across ~200 nodes is 200 messages carrying session lists.
-- **Lazy presence**: send presence only for members visible in the member list; typing only to people viewing the channel.
-- **Read coalescing**: when many clients load the same channel's history, a data service in front of the DB merges them into one query.
-- **Disconnects**: a few minutes away, resume with `session_id` + last sequence number; longer, `GET ?after=<last id>`. A gateway dies: 50K clients reconnect with jitter.
+## Storing messages so scrolling up stays fast
 
-## 3. In Java
+Servers, channels, roles and permissions change rarely and refer to each other a lot, so leave them in PostgreSQL. Messages are different: about 330 TB a year before copies, written all the time, and read in almost exactly one way, "50 messages before this point in this channel". That suits ScyllaDB or Cassandra.
+
+Partitioning by `channel_id` alone isn't enough. After a few years a busy channel becomes a partition of many GB, and reading it is sluggish. Add a 10-day window to the key and even the busiest channel stays under about 100 MB.
 
 ```java
 // Snowflake: 41 bits of milliseconds | 10 bits machine | 12 bits sequence
 synchronized long nextId() {
     long now = clock.millis() - EPOCH;
+    if (now < lastMs) throw new IllegalStateException("clock moved backwards");
     if (now == lastMs) {
         seq = (seq + 1) & 0xFFF;
-        if (seq == 0) now = waitNextMs(now);          // 4096 ids/ms/machine
+        if (seq == 0) now = waitNextMs(now);          // 4096 ids used up in this millisecond
     } else seq = 0;
     lastMs = now;
     return (now << 22) | (machineId << 12) | seq;
@@ -150,60 +131,40 @@ static int bucket(long messageId) {                   // 10-day window
     return (int) (ms / Duration.ofDays(10).toMillis());
 }
 // SELECT ... WHERE channel_id = ? AND bucket = ? AND message_id < ? LIMIT 50
-// when a bucket runs out, step back one; clients sort by message_id, not arrival order
+// fewer than 50 messages? step back to the previous bucket
 ```
 
-Other languages: gateways are often written in Go, Elixir or Rust to hold many connections per node; the design is the same.
+A Snowflake id has the time in its first bits, so one number does three jobs: it identifies the message, puts it in order, and marks where to load from next. Clients must sort by this id. If they sort by arrival, two people can see the same conversation differently. Don't trust the clock on the user's phone either.
 
-::::deep[The send path in detail]
-1. The client sends `POST /channels/{id}/messages` with a `nonce`. The server remembers `(user_id, nonce) → message_id` for a few minutes: a resend returns the original.
-2. Return success only after ScyllaDB accepts the write at `QUORUM`. If publishing to Kafka fails after the write, other clients still see the message when loading history; for stronger guarantees use an outbox.
-3. The guild service filters out members who can't see the channel and sends one copy to each gateway node with recipients.
-4. Delivery is **at least once**: clients deduplicate by `message_id`.
-5. Offline users who were @mentioned or DMed get a push via APNs/FCM.
-::::
+## A phone coming out of the lift
 
-## 4. Working with AI
+The client sends a heartbeat about every 40 seconds so the gateway knows it's alive. After losing the network for a few minutes, it comes back with its `session_id` and the number of the last event it saw, and the gateway replays the rest. If it was away longer, it opens a new session and loads with `?after=<last message id>`. A message may arrive twice, and the client ignores ids it already has.
 
-**Give the AI:** the estimation table, the CQL schema, a sequence diagram of the send path, a failure-mode table.
+The dangerous moment is when a gateway dies and 50,000 clients reconnect in the same second, all loading the history of the same channel. Two things help: clients wait a random moment before reconnecting, and a service in front of the database merges identical reads into one query.
 
-**Check in the AI's design:**
+## Exercises
 
-- [ ] The partition key includes a time window, not just `channel_id`.
-- [ ] Ordering relies on `message_id` (Snowflake), not client clocks.
-- [ ] Fan-out is grouped per gateway node.
-- [ ] Sends carry a `nonce`; clients deduplicate by `message_id`.
-- [ ] There's a cursor-based catch-up path after long disconnects.
+### Exercise 1: The AI's design
 
-## 5. Exercises
-
-### Exercise 1: An AI-proposed design
-
-The AI proposes a PostgreSQL table `messages(id serial, channel_id, created_at, body)` with an index on `(channel_id, created_at)`; on each message the service publishes individually to every online member through Redis pub/sub channel `user:{id}`. Name three problems at 35K messages/s and 1M members.
+A PostgreSQL table `messages(id serial, channel_id, created_at, body)` with an index on `(channel_id, created_at)`. Each new message is published separately to every online person through the Redis channel `user:{id}`. With 35,000 messages per second and a server of one million members, which three problems do you see?
 
 ::::deep[Solution to Exercise 1]
-- **`serial` + `created_at`**: a single id issuer bottlenecks sharding; two messages in the same millisecond have no stable order. Use Snowflake.
-- **PostgreSQL for 330 TB/year**: manual sharding, and a huge append-only table is hard to VACUUM. Use ScyllaDB partitioned by `(channel_id, bucket)`.
-- **Per-user fan-out**: an @everyone becomes 100K publishes. Group by gateway node, only online members with permission.
+`serial` comes from one place and becomes a bottleneck the day you shard, and two messages with the same `created_at` have no order. Use Snowflake.
+
+330 TB a year in PostgreSQL means sharding by hand and looking after VACUUM on enormous tables. Move messages to ScyllaDB with the partition `(channel_id, bucket)`.
+
+Publishing per person turns one `@everyone` into 100,000 publishes. Group by gateway, and send only to online people who may see the channel.
 ::::
 
 ### Exercise 2: Offline for 3 hours
 
-A phone loses network for 3 hours, then reconnects; the user is in 40 channels. What does the client do to miss nothing, duplicate nothing, and not flood the server?
+A phone loses the network for 3 hours and gets it back. The user is in 40 channels. What does the client do so that it misses nothing, shows nothing twice, and doesn't flood the server?
 
 ::::deep[Solution to Exercise 2]
-It's past the resume window, so open a new session. Catch up only the open channel with `GET /channels/{id}/messages?after=<last_message_id>`; other channels need only unread counts (compare `read_states` with each channel's `last_message_id`) and load when opened. Snowflake as cursor means nothing is missed; deduplicating by `message_id` means no duplicates. Reconnect with jittered backoff.
+It's too late to resume the old session, so open a new one, after a random wait. Catch up only the channel that is open, with `GET /channels/{id}/messages?after=<last_message_id>`.
+
+The other 39 channels only need to know whether something is unread: compare the last message read with the channel's `last_message_id`. Load a channel when the user opens it. Loading from a Snowflake marker means nothing is missed, and skipping known ids means nothing shows twice.
 ::::
-
-## Summary
-
-- Send over REST with a `nonce`, receive over the WebSocket gateway.
-- Messages in ScyllaDB, partitioned by `(channel_id, bucket)`.
-- Snowflake is both order and cursor.
-- Fan out per gateway node; lazy presence; coalesced reads.
-- Report success after a `QUORUM` write; clients deduplicate by `message_id`.
-
-Read more: [Designing a URL shortener](/en/posts/thiet-ke-url-shortener).
 
 ## Useful phrases for interviews
 

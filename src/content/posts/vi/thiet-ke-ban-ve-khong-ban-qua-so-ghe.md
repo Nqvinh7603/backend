@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Thiết kế hệ thống bán vé không bán quá số ghế"
-description: "Case study bán vé concert: 200 nghìn người tranh 5 nghìn vé. Phòng chờ cho vào theo nhịp, giữ chỗ atomic trong Redis bằng Lua, chốt vé bằng UPDATE có điều kiện trong DB, giữ chỗ hết hạn sau 10 phút và thanh toán có idempotency key."
+description: "200.000 người tranh 5.000 vé trong ba giây và hệ thống bán lố 143 vé. Cho người vào theo nhịp, để Redis chặn bớt, để database chốt, rồi lo tới người trả tiền ở phút thứ 11."
 date: 2026-12-11
 area: system-design
 level: senior
@@ -12,6 +12,17 @@ tags: [system-design, flash-sale, ticketing, oversell, waiting-room, redis]
 ---
 
 :::summary
+Phần lớn request trong đợt mở bán chắc chắn không mua được vé, nên cho chúng dừng ở phòng chờ và Redis. Database là nơi quyết định cuối cùng, bằng một câu UPDATE có điều kiện. Vé giữ chỗ có hạn 10 phút, và lúc tiền về phải kiểm lại xem chỗ đó còn được giữ hay không.
+:::
+
+Sáng hôm sau đếm lại thì hệ thống đã bán 5.143 vé cho một đêm nhạc có 5.000 ghế. Tối trước đó 200.000 người bấm "Mua" trong ba giây đầu, khoảng 65.000 request mỗi giây. Code đọc cột `sold`, thấy còn chỗ thì cộng thêm rồi ghi lại. Hàng trăm request đọc cùng một con số trước khi có ai kịp ghi, và 143 người cầm vé không có ghế.
+
+Sửa cho hết bán lố thì chỉ cần một câu SQL đúng. Nhưng 65.000 request mỗi giây cùng đập vào một dòng thì database vẫn treo. Với 5.000 vé cho 200.000 người, hơn 97% số request chắc chắn ra về tay không, nên việc đầu tiên là đừng để chúng đi sâu tới đó.
+
+## Cho vào 500 người mỗi giây
+
+Ai bấm mua cũng được phát một số thứ tự và thấy trang chờ. Hệ thống gọi vào từng đợt, 500 người mỗi giây. Nếu ai cũng mua một vé thì khoảng 10 giây là hết, người còn lại nhận tin hết vé mà chưa hề chạm vào service bán hàng.
+
 ```mermaid
 flowchart TD
   U["200k người bấm cùng lúc"] --> W["Phòng chờ: cho vào 500/giây"]
@@ -21,43 +32,13 @@ flowchart TD
   P -->|"quá hạn"| X["Trả ghế, cộng lại Redis"]
 ```
 
-- 200k người, 5k vé: **97% request chắc chắn thất bại**; đừng để chúng chạm DB.
-- **Phòng chờ** (waiting room) biến cú dồn thành dòng đều mà DB chịu được.
-- **Redis** giữ cửa nhanh bằng Lua atomic; **DB** là nguồn sự thật, chốt bằng UPDATE có điều kiện.
-- Giữ chỗ có hạn (10 phút); quá hạn thì job trả ghế.
-- Thanh toán dùng **idempotency key**: callback đến hai lần vẫn chỉ trừ một vé.
+500 là con số bạn tự chỉnh. Mọi lần giữ vé đều sửa cùng một dòng trong bảng `show`, mà dòng đó mỗi lúc chỉ một transaction được khoá. Đo xem nó chịu bao nhiêu lượt mỗi giây rồi đặt thấp hơn.
 
-**Đọc tiếp nếu:** hệ thống của bạn sắp mở bán thứ gì đó có số lượng giới hạn và giờ mở cố định.
-:::
+## Redis chặn bớt, database chốt
 
-## 1. Vấn đề
-
-20:00 mở bán 5.000 vé concert. 200.000 người bấm "Mua" trong 3 giây đầu, tức ~65.000 request/giây. Bản cũ đọc `sold`, kiểm tra trong Java rồi ghi: DB treo, và sau khi hồi lại thì có 5.143 vé đã bán.
-
-## 2. Ý chính
-
-Như cửa hàng giảm giá ngày khai trương: bảo vệ phát số ở cửa, mỗi lượt cho 500 người vào. Quầy thu ngân (DB) không bao giờ bị cả đám đông đè lên, và quầy vẫn đếm hàng thật lần cuối trước khi bán.
-
-| Tầng | Việc | Nếu bỏ |
-| --- | --- | --- |
-| Phòng chờ | trả số thứ tự, cho vào theo nhịp | 65k request/giây dội vào service |
-| Redis Lua | trừ tồn kho atomic, hết thì trả ngay | DB nhận cả request chắc chắn thua |
-| DB | `UPDATE` có điều kiện, chốt vé | Redis lệch là bán quá |
-| Giữ chỗ 10 phút | ghế quay lại nếu không trả tiền | vé bị "giữ ảo" mãi |
-
-### 2.1 Vì sao không chỉ dùng Redis?
-
-Redis có thể mất vài lệnh ghi cuối khi failover (máy dự phòng lên thay), và số trong Redis có thể lệch với DB sau một lỗi giữa chừng. Vì vậy Redis chỉ **chặn bớt**; DB mới **quyết định**. Chọn ghế cụ thể thì khoá theo thứ tự mã ghế, như trong bài [giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| Số lượng ít, cầu gấp hàng chục lần cung | Hàng nhiều, ít tranh chấp: UPDATE có điều kiện là đủ |
-| Giờ mở bán cố định, cú dồn biết trước | Tải đều cả ngày |
-
-## 3. Trong Java
+Người được gọi vào sẽ gặp Redis trước. Một đoạn Lua vừa xem còn vé không vừa trừ đi. Redis chạy trọn đoạn đó rồi mới nhận lệnh khác nên không ai chen vào giữa được. Hết vé thì trả lời ngay.
 
 ```java
-// Lua: kiểm tra và trừ trong một bước, không ai chen giữa
 static final String HOLD = """
     local left = tonumber(redis.call('GET', KEYS[1]) or '0')
     if left < tonumber(ARGV[1]) then return 0 end
@@ -65,7 +46,7 @@ static final String HOLD = """
 @Transactional
 public HoldResult hold(long showId, long userId, int qty) {
     Long ok = redis.execute(holdScript, List.of("stock:" + showId), String.valueOf(qty));
-    if (ok == 0) return HoldResult.SOLD_OUT;                       // 95%+ dừng ở đây
+    if (ok == 0) return HoldResult.SOLD_OUT;                       // phần lớn dừng ở đây
     int rows = jdbc.update("""
         UPDATE show SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity""", qty, showId, qty);
     if (rows == 0) {                                                // Redis lệch: DB chặn lại
@@ -75,42 +56,31 @@ public HoldResult hold(long showId, long userId, int qty) {
     holds.insert(showId, userId, qty, now().plusMinutes(10));       // HELD, hết hạn sau 10 phút
     return HoldResult.HELD;
 }
-// 200k request, stock 5000: 5000 HELD, còn lại SOLD_OUT; sold không bao giờ > 5000
 ```
 
-Ngôn ngữ khác: Go dùng `go-redis` với `Eval`; Node.js dùng `ioredis` với `defineCommand`.
+Đã trừ trong Redis rồi mà vẫn cần câu `UPDATE` phía dưới, vì Redis có thể mất vài lệnh ghi cuối khi máy dự phòng lên thay. Lúc đó nó tưởng còn vé trong khi đã hết. Điều kiện `sold + ? <= capacity` nằm trong chính câu lệnh ghi, nên dù Redis nói gì, database cũng không để vượt 5.000.
 
-## 4. Làm việc với AI
+Lệch theo chiều ngược lại thì dễ chịu hơn. Transaction bị rollback thì database quay lại như cũ, còn Redis thì không, thế là vài vé nằm im không ai mua được. Hãy có một job đối soát hai con số và trả lại phần thiếu.
 
-**Giao cho AI:** Lua script, job trả ghế quá hạn, test tải 10.000 luồng cùng mua.
+Nếu khách được chọn ghế cụ thể thì phải khoá từng ghế theo một thứ tự cố định, phần đó có ở [bài đặt vé máy bay](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
-**Tự kiểm:**
+## Người trả tiền ở phút thứ 11
 
-- [ ] Không có "đọc rồi kiểm tra trong Java rồi ghi" ở bất kỳ tầng nào.
-- [ ] DB có điều kiện `sold + ? <= capacity` và kiểm tra số dòng.
-- [ ] Giữ chỗ có `expires_at`; job trả ghế cộng lại cả Redis.
-- [ ] Callback thanh toán dùng idempotency key.
-- [ ] Test tải: sau khi chạy, `sold <= capacity`.
+Giữ chỗ mà không có hạn thì vé kẹt mãi trong tay người đã đóng tab. Sau 10 phút, một job đổi `HELD` thành `EXPIRED`, trừ lại `sold` và cộng lại vào Redis.
 
-## 5. Bài tập
+Rồi sẽ có người bấm thanh toán ở phút thứ 9 và ngân hàng báo kết quả ở phút thứ 11, khi vé đã trả lại kho. Vì vậy lúc nhận tin từ cổng thanh toán, đừng cứ thế xuất vé. Chạy `UPDATE hold SET status = 'PAID' WHERE id = ? AND status = 'HELD'` và xem số dòng. Được 1 thì xuất vé. Được 0 thì xem trạng thái hiện tại: đã `PAID` là tin báo tới lần hai, bỏ qua; đã `EXPIRED` thì thử giữ lại vé khác, không còn thì hoàn tiền. Có thể để hạn thật dài hơn đồng hồ khách nhìn thấy một hai phút, sẽ bớt được nhiều ca như vậy.
 
-### Bài 1: Chọn giữa hai thiết kế
+## Bài tập
 
-AI đưa hai phương án: (A) mọi request vào thẳng DB với `SELECT ... FOR UPDATE` trên dòng `show`; (B) phòng chờ + Redis + UPDATE có điều kiện. Shop bán 50 vé workshop mỗi tháng, mở bán lúc nào cũng được. Chọn cái nào?
+### Bài 1: 50 vé workshop mỗi tháng
+
+AI đưa hai cách: (A) mọi request vào thẳng database, `SELECT ... FOR UPDATE` trên dòng `show`; (B) phòng chờ, Redis, rồi UPDATE có điều kiện. Shop của bạn bán 50 vé workshop mỗi tháng, mở bán lúc nào cũng được. Chọn cách nào, và khi nào thì đổi ý?
 
 ::::deep[Lời giải Bài 1]
-- Chọn **A** (hoặc đơn giản hơn: UPDATE có điều kiện, không cần `FOR UPDATE`). Tải nhỏ, không có cú dồn; thêm Redis và phòng chờ là thêm hai thứ phải vận hành và đối soát.
-- Đổi sang **B** khi có giờ mở bán cố định và cầu gấp hàng chục lần cung: lúc đó dòng `show` thành dòng nóng, mỗi lần giữ khoá vài ms là trần vài trăm vé/giây.
+Chọn A, và còn bỏ được cả `FOR UPDATE`: một câu UPDATE có điều kiện là đủ. Tải nhỏ, không có giờ cao điểm, thêm Redis với phòng chờ là thêm hai thứ phải trông và phải đối soát.
+
+Đổi sang B khi có giờ mở bán cố định và số người muốn mua gấp hàng chục lần số vé. Lúc đó dòng `show` thành chỗ tranh nhau, mỗi lần giữ khoá vài mili giây là chỉ còn bán được vài trăm vé mỗi giây, trong khi hàng chục nghìn request vẫn đang giữ connection để chờ.
 ::::
-
-## Tóm tắt
-
-- Phòng chờ chặn cú dồn trước khi tới service.
-- Redis Lua giữ cửa nhanh; DB chốt bằng UPDATE có điều kiện.
-- Giữ chỗ có hạn, job trả ghế quá hạn.
-- Thanh toán idempotent; đối soát Redis với DB sau mỗi đợt bán.
-
-Đọc thêm: [Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 
 ## Từ vựng tiếng Anh
 

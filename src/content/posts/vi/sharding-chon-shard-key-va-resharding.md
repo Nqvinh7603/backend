@@ -1,6 +1,6 @@
 ---
-title: "Sharding trong system design: chọn shard key, bốn case study và resharding"
-description: "Khi nào thật sự cần shard, range vs hash vs consistent hashing, ba tính chất của shard key tốt, bốn case study (đơn hàng, giao dịch thanh toán, metric thiết bị, tin nhắn Discord), ID toàn cục, truy vấn xuyên shard và cách resharding không downtime bằng logical shard."
+title: "Sharding trong system design: chọn shard key và resharding"
+description: "Bảng đơn hàng đã chia ra 4 database, trang của khách nhanh còn trang của shop thì phải hỏi cả bốn. Lúc nào mới nên chia, chọn khoá theo truy vấn nào, và chia sao để lần sau thêm máy không phải dời hết dữ liệu."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,23 +13,7 @@ tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]
 > Cụm bài **Dữ liệu trong system design**: [1. Chọn database](/posts/chon-database-sql-nosql-newsql) · **2. Sharding: shard key và resharding**
 
 :::summary
-```mermaid
-flowchart LR
-  K["order user_id=42"] --> H["hash(42) % 1024 = 517"]
-  H --> M{"Bản đồ logical → vật lý"}
-  M -->|"0–255"| D0[("DB 0")]
-  M -->|"256–511"| D1[("DB 1")]
-  M -->|"512–767"| D2[("DB 2")]
-  M -->|"768–1023"| D3[("DB 3")]
-```
-
-- Chưa có nút thắt thì đừng shard: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi mới nghĩ tới shard.
-- Shard key tốt: là entity gốc của truy vấn, nhỏ, nhiều giá trị khác nhau.
-- Range dễ hiểu nhưng tạo điểm nóng; hash chia đều nhưng truy vấn theo khoảng phải hỏi mọi shard. Thường chọn hash.
-- `hash % N` làm gần như mọi key đổi chỗ khi N đổi; dùng logical shard hoặc consistent hashing.
-- Truy vấn không có shard key thành scatter-gather; transaction và join xuyên shard gần như không có.
-
-**Đọc tiếp nếu:** bảng của bạn đã vượt một máy, hoặc ai đó đề xuất shard "cho chắc".
+Chỉ chia shard khi một database đã có index, cache, replica và partition mà vẫn không chịu nổi lượng ghi hoặc dung lượng. Chọn khoá mà truy vấn chạy nhiều nhất luôn có sẵn. Chia thành nhiều ngăn cố định, chẳng hạn 1.024, rồi xếp ngăn lên máy, để sau này thêm máy chỉ phải chuyển vài ngăn.
 :::
 
 ::::sheet
@@ -134,37 +118,58 @@ outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.0
 - Truy vấn "mọi transfer hôm nay" sau khi shard thế nào?
 ::::
 
-## 1. Vấn đề
+Bảng `order` được chia ra 4 database theo `hash(user_id) % 4`. Trang "đơn hàng của tôi" chạy tốt, vì có `user_id` là biết ngay phải hỏi database nào. Trang "đơn của shop" thì chỉ có `shop_id`, nên phải hỏi cả bốn rồi gộp lại, và chậm bằng database chậm nhất.
 
-Bảng `order` shard theo `hash(user_id) % 4`. Thêm DB thứ năm: `% 5` làm khoảng 80% key đổi chỗ. Trang "đơn của shop" không có `user_id` nên hỏi cả 5 shard; hai shard cùng nhận một `email` vì unique chỉ kiểm trong từng shard.
+Vài tuần sau, hai tài khoản đăng ký cùng một email mà đều thành công. Ràng buộc `UNIQUE` vẫn còn, nhưng mỗi database chỉ kiểm trong phần của mình. Rồi dữ liệu đầy, cần database thứ năm, và đổi `% 4` thành `% 5` thì khoảng 80% số dòng phải chuyển nhà.
 
-## 2. Ý chính
+Ba chuyện này đều đến từ những quyết định của ngày đầu, nên đáng nghĩ kỹ trước khi chia.
 
-Shard như chia thư viện ra nhiều toà nhà; xếp sách (shard key) sai thì người đọc chạy qua mọi toà để tìm một cuốn. Shard khi index, cache, replica, partition vẫn không chịu nổi **tải ghi** hoặc **dung lượng**. Cái giá: mất unique, foreign key, transaction và join toàn cục. Đã shard thì dùng **logical shard** (`hash % 1024` cố định, chỉ đổi bản đồ logic → vật lý).
+## Còn cách nào khác thì khoan chia
 
-| Chiến lược | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Hash** (mặc định) | chia đều key | cần truy vấn theo khoảng rẻ |
-| Range (`created_at`, id) | truy vấn khoảng, xoá dữ liệu cũ theo khoảng | dữ liệu mới nhận gần hết tải: **điểm nóng** |
-| Directory (bảng tra `key → shard`) | cần dời từng key, tenant lớn riêng | bảng tra không cache được, thành nút thắt |
+Đọc nhiều thì thêm cache và replica. Bảng to mà dữ liệu cũ ít ai đụng tới thì chuyển đi hoặc [partition](https://steelreed.com/interview/data-modeling/partition-vs-sharding/) trong cùng một máy. Chia shard chỉ đáng khi lượng ghi hoặc dung lượng đã vượt sức một máy, mà replica không giúp được vì replica nào cũng phải ghi lại đủ mọi thứ.
 
-### 2.1 Chọn shard key thế nào?
+Để có mốc mà nghĩ: tới khoảng 50 triệu dòng thì tính chuyện partition, tới 200 triệu dòng hoặc 3.000 lượt ghi mỗi giây thì bắt đầu bàn shard. Đây là mốc kinh nghiệm, số đo trên máy của bạn mới quyết định.
 
-Chọn key mà truy vấn phổ biến nhất luôn có. Key tốt là **entity gốc** (đơn theo `user_id`), **nhỏ**, **nhiều giá trị** (`country_code` ~200 giá trị là tệ) và **không đổi**. Hash chia đều **key**, không chia đều **tải**: người 100 triệu follower vẫn dồn vào một shard; tách key con (`celeb:42#0..#15`).
+## Khoá chia phải có mặt trong truy vấn hay chạy nhất
 
-| Hệ thống / bảng | Key | Ghi chú |
-| --- | --- | --- |
-| E-commerce `order` | `HASH(user_id)` | nhúng logical shard vào `order_id` để tra chi tiết đi thẳng |
-| Thanh toán `transaction` | **chưa shard** tới khi buộc phải | giao dịch thuộc hai tài khoản; khi buộc thì bút toán kép, mỗi dòng shard theo `account_id` |
-| Chat `message` | `HASH(channel_id)` | khoá `(channel_id, message_id)`, sắp theo Snowflake ID |
+Viết ra vài truy vấn chạy nhiều nhất rồi tìm cột mà truy vấn nào cũng có. Với shop online đó là `user_id`, với chat là `channel_id`. Khoá tốt còn phải có nhiều giá trị khác nhau và không đổi theo thời gian. Chia theo mã nước thì cả thế giới chỉ có khoảng 200 giá trị, riêng một nước lớn đã đủ làm đầy một máy.
 
-## 3. Trong Java
+Băm khoá rồi chia là lựa chọn mặc định của mình. Chia theo khoảng ngày thì lấy dữ liệu một tháng rất tiện, nhưng đơn mới luôn rơi vào máy cuối cùng, một máy làm việc còn mấy máy kia ngồi xem.
+
+Băm cũng chỉ chia đều số khoá. Một tài khoản 100 triệu người theo dõi vẫn dồn hết về một máy, và phải tách riêng thành nhiều khoá con như `celeb:42#0` tới `celeb:42#15`.
+
+Có bảng thì chọn khoá nào cũng dở. Một giao dịch chuyển tiền thuộc về hai tài khoản, chia theo bên nào thì bên kia cũng nằm máy khác, mất luôn transaction. Mình để bảng đó trên một database lâu nhất có thể.
+
+## Chia thành 1.024 ngăn trước, xếp lên máy sau
+
+Muốn thêm máy mà không dời hết dữ liệu thì đừng chia lấy dư theo số máy. Lấy dư theo một số cố định, đủ lớn cho nhiều năm, rồi giữ một bảng nhỏ ghi ngăn nào ở máy nào.
+
+```mermaid
+flowchart LR
+  K["order user_id=42"] --> H["hash(42) % 1024 = 517"]
+  H --> M{"Bản đồ logical → vật lý"}
+  M -->|"0–255"| D0[("DB 0")]
+  M -->|"256–511"| D1[("DB 1")]
+  M -->|"512–767"| D2[("DB 2")]
+  M -->|"768–1023"| D3[("DB 3")]
+```
+
+Phép `% 1024` không bao giờ đổi. Khi DB 2 đầy, chuyển một nửa số ngăn của nó sang máy mới, các ngăn khác nằm yên. Chuyển cũng không phải tắt hệ thống: chép dữ liệu nền rồi bám theo thay đổi bằng CDC, so số dòng và checksum, chặn ghi vào mấy ngăn đó vài giây cho phần còn lại chạy hết, sửa bảng ánh xạ, mở lại. Giữ bản cũ ít hôm rồi mới xoá.
+
+Có Vitess hoặc Citus thì dùng công cụ sẵn của chúng. Cho ứng dụng ghi song song hai nơi nghe dễ hơn, nhưng chỉ cần sót một chỗ ghi là hai bên lệch nhau.
+
+## Trả lời những truy vấn không có khoá
+
+Trang của shop thì thêm một bảng `order_by_shop` chia theo `shop_id`, cập nhật qua outbox hoặc CDC. Nó trễ hơn bảng chính một chút, trang quản lý đơn chịu được. Email không trùng thì có bảng `email → user_id` chia theo chính email, đăng ký phải ghi vào đó trước. Hỏi tất cả các máy rồi gộp chỉ nên dành cho mấy trang quản trị ít người mở.
+
+Tra đơn theo `order_id` cũng thiếu `user_id`. Có thể nhét luôn số ngăn vào mã đơn:
 
 ```java
-// Snowflake ID nhúng logical shard: 41 bit ms | 10 bit logical shard | 12 bit thứ tự
+// 41 bit mili giây | 10 bit logical shard | 12 bit thứ tự
+// mỗi logical shard chỉ được có một nơi cấp ID
 synchronized long nextId(long logicalShard) {   // 0..1023
   long now = System.currentTimeMillis() - EPOCH;        // đọc đồng hồ bên trong lock
-  if (now < lastMs) throw new IllegalStateException("clock moved backwards");   // đồng hồ lùi: từ chối
+  if (now < lastMs) throw new IllegalStateException("clock moved backwards");
   if (now == lastMs) {
     seq = (seq + 1) & 0xFFF;
     if (seq == 0) now = waitNextMs(lastMs);             // hết 4.096 ID trong ms này
@@ -174,65 +179,34 @@ synchronized long nextId(long logicalShard) {   // 0..1023
   lastMs = now;
   return (now << 22) | (logicalShard << 12) | seq;
 }
-long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }   // tra chi tiết đơn không cần bảng tra
+long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }
 ```
 
-ID tăng theo thời gian nên index `(channel_id, message_id)` vừa định vị vừa phân trang. Đồng hồ chạy lùi (NTP chỉnh) có thể sinh trùng: chờ hoặc từ chối khi phát hiện.
+Nhìn mã đơn là biết hỏi máy nào. Có một bẫy: trong mã không có số hiệu của máy đã cấp. Hai instance cùng cấp mã cho một ngăn trong cùng mili giây sẽ ra hai mã giống hệt nhau. Hoặc để chính database giữ ngăn đó cấp mã bằng sequence của nó, hoặc bớt vài bit thứ tự để ghi số hiệu instance.
 
-::::deep[Truy vấn xuyên shard và resharding không downtime]
-- **Thiếu shard key**: đơn theo `shop_id` thì thêm bảng `order_by_shop` shard theo `shop_id`, cập nhật qua outbox/CDC; bảng nhỏ ít đổi (danh mục) thì replicate mọi shard; top 20 toàn hệ thì gộp top 20 mỗi shard hoặc dùng kho phân tích. Scatter-gather chỉ cho tác vụ admin hiếm.
-- **Unique toàn cục**: bảng tra `email → user_id` shard theo `email`, ghi trước, có unique.
-- **Resharding**: 1.024 logical shard trên 16 DB (64 mỗi DB). DB quá tải thì chuyển nửa số logical shard sang DB mới: copy nền bằng snapshot + CDC → so số dòng, checksum → chặn ghi vài giây, lag về 0, đổi bản đồ → giữ dữ liệu cũ để quay lại rồi xoá.
-- **Double-write** từ app dễ hiểu nhưng hai lần ghi không atomic, dễ sót đường ghi; **CDC** (Debezium, VReplication) không sót. Có công cụ (Vitess `Reshard`, Citus `rebalance_table_shards`) thì dùng.
-- **Consistent hashing** (Cassandra, DynamoDB): hash ring, thêm server chỉ dời ~1/N key, dùng nhiều virtual node mỗi server.
-- Mỗi shard vật lý vẫn có primary + replica, cùng bài toán replication lag.
-::::
+## Bài tập
 
-## 4. Làm việc với AI
+### Bài 1: Bảng chuyến đi của app gọi xe
 
-**Giao cho AI:** ước lượng số shard từ TPS và dung lượng, router chọn `DataSource`, script kiểm phân bố key theo shard.
-
-**Tự kiểm:**
-
-- [ ] Có số đo nút thắt ghi hoặc dung lượng; đã thử replica, cache, partition.
-- [ ] Truy vấn phổ biến nhất luôn mang shard key.
-- [ ] Dùng logical shard (hoặc consistent hashing), không `hash % số_DB`.
-- [ ] Unique toàn cục có bảng tra riêng; không join xuyên shard.
-
-## 5. Bài tập
-
-### Bài 1: Shard bảng chuyến đi của ứng dụng gọi xe
-
-`trip` 2 tỷ dòng, 4.000 chuyến mới/s giờ cao điểm. Truy vấn: (a) tài xế xem chuyến hiện tại và lịch sử, (b) khách xem lịch sử, (c) vận hành xem mọi chuyến đang chạy trong một thành phố, (d) tra chuyến theo `trip_id`. AI đề xuất `HASH(city_id)`. Bạn chọn gì?
+`trip` có 2 tỷ dòng, giờ cao điểm 4.000 chuyến mới mỗi giây. Cần: (a) tài xế xem chuyến hiện tại và lịch sử, (b) khách xem lịch sử, (c) vận hành xem mọi chuyến đang chạy trong một thành phố, (d) tra theo `trip_id`. AI đề xuất `HASH(city_id)`. Bạn chọn gì?
 
 ::::deep[Lời giải Bài 1]
-- `city_id` ít giá trị, thành phố lớn là điểm nóng: loại.
-- Bảng chính **`HASH(rider_id)`**: nhiều khách, chia đều, lịch sử khách là truy vấn nhiều nhất. Khoá chính `(rider_id, trip_id)`.
-- `trip_id` là Snowflake nhúng logical shard của rider → (d) đi thẳng tới shard.
-- (a) Bảng phụ `trip_by_driver` shard theo `driver_id`, cập nhật qua outbox; chuyến **hiện tại** ở Redis.
-- (c) Dữ liệu nóng, nhỏ: Redis/stream theo `city_id`, không scatter-gather DB.
-- 1.024 logical shard trên 8 DB lúc đầu: 500 TPS ghi mỗi DB, dư 2–3 lần cho tăng trưởng.
+Loại `city_id`: ít giá trị, thành phố lớn dồn hết vào một máy.
+
+Bảng chính chia theo `HASH(rider_id)`, vì khách rất đông và lịch sử của khách là truy vấn nhiều nhất. `trip_id` chứa sẵn số ngăn của khách nên (d) đi thẳng tới đúng máy. Với (a), thêm bảng `trip_by_driver` chia theo `driver_id`, cập nhật qua outbox, còn chuyến đang chạy để trong Redis. (c) là dữ liệu nóng nhưng ít, để trong Redis theo `city_id`.
+
+Bắt đầu với 1.024 ngăn trên 8 database, mỗi máy khoảng 500 lượt ghi mỗi giây, còn dư để lớn gấp hai ba lần.
 ::::
 
-### Bài 2: Duyệt đề xuất "shard từ đầu cho chắc"
+### Bài 2: "Chia sẵn cho chắc"
 
-Startup 50.000 user, bảng lớn nhất 3 triệu dòng, 40 TPS ghi. AI đề xuất "shard 8 PostgreSQL theo `user_id % 8` ngay để sau này khỏi đau". Đánh giá.
+Startup có 50.000 người dùng, bảng lớn nhất 3 triệu dòng, 40 lượt ghi mỗi giây. AI đề xuất chia ra 8 PostgreSQL theo `user_id % 8` ngay từ bây giờ để sau này khỏi khổ. Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 2]
-- Không có nút thắt: 3 triệu dòng và 40 TPS là việc của một PostgreSQL nhỏ. Shard sớm mang đủ cái giá (mất transaction, join, unique toàn cục; mọi truy vấn mang key) mà không có lợi ích.
-- `user_id % 8` còn là cách resharding đau nhất: lên 9 DB là dời gần hết dữ liệu.
-- Đề xuất: một DB, index đúng, replica khi đọc tăng, partition khi bảng tới hàng chục triệu dòng. Chuẩn bị rẻ cho sau này: mọi bảng của user có `user_id`, ID không phụ thuộc auto-increment của một DB. Khi buộc shard thì làm một lần với logical shard.
+Một PostgreSQL nhỏ lo được chừng đó. Chia bây giờ là mất transaction, join và ràng buộc unique chung ngay từ hôm nay mà chưa được lợi gì. `user_id % 8` còn là kiểu chia khó mở rộng nhất: lên 9 máy là dời gần hết dữ liệu.
+
+Giữ một database, index cho đúng, thêm replica khi đọc tăng, partition khi bảng tới hàng chục triệu dòng. Việc chuẩn bị rẻ mà có ích là bảng nào của người dùng cũng có `user_id`, và mã không phụ thuộc cột tự tăng của một database. Tới lúc buộc phải chia thì chia một lần, với logical shard.
 ::::
-
-## Tóm tắt
-
-- Shard vì tải ghi hoặc dung lượng; đọc nhiều thì replica và cache trước.
-- Hash là mặc định; range tạo điểm nóng; hash vẫn có key nóng.
-- Shard key: entity gốc, nhỏ, nhiều giá trị, không đổi.
-- `hash % N` làm resharding đau; dùng logical shard.
-- Truy vấn thiếu key thì bảng phụ qua CDC; unique toàn cục cần bảng tra.
-
-Đọc thêm: [Replication primary-replica và tách đọc ghi](/posts/replication-primary-replica-va-tach-doc-ghi).
 
 ## Từ vựng tiếng Anh
 

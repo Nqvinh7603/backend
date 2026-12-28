@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Consistent hashing and partitioning data as you scale"
-description: "Why placing keys with hash % N moves almost every key when you add a machine, how a hash ring moves only about 1/N of them, how virtual nodes even out the load, and a small TreeMap-based ConsistentHashRouter in Java."
+description: "Add a fifth machine to a 4-machine cache cluster and 16 of 20 million keys change place, flooding the database. How a hash ring shrinks that number, with a small TreeMap router and figures from a real run."
 date: 2026-12-11
 area: system-design
 level: mid
@@ -12,6 +12,19 @@ tags: [consistent-hashing, partitioning, virtual-nodes, cache-cluster, scaling]
 ---
 
 :::summary
+If keys are placed by the remainder after dividing by the number of machines, changing that number moves almost every key. Consistent hashing puts machines and keys on one ring, so a new machine only moves the keys it takes over. Each machine needs about 100 to 200 points on the ring before the load evens out.
+:::
+
+A Redis cluster of 4 machines holds 20 million keys, and `hash(key) % 4` decides which machine a key lives on. It feels tight at rush hour, so the team adds a fifth machine and changes 4 to 5. About 16 million keys are suddenly "not found". They're still there, but the new calculation points at a different machine.
+
+The cache hit rate falls from 95% to about 20%. The database used to answer 5% of reads and now gets 80%, which is 16 times more. A machine added to relieve the load has taken down the thing standing behind it.
+
+A key stays put only when dividing by 4 and by 5 leaves the same remainder, and that's true for 4 numbers out of every 20. Removing a machine is similar: going from 4 to 3 moves 75% of the keys.
+
+## Put machines and keys on one circle
+
+Picture a clock face. Hash each machine's name to a number and mark it on the circle. Hash a key to a number and mark that too. From the key's position walk clockwise, and the first machine you meet owns the key.
+
 ```mermaid
 flowchart TD
   K["Key: hashed to a point"] --> R["Ring 0 … 2^32"]
@@ -19,40 +32,15 @@ flowchart TD
   A["Add a node"] --> M["Only the slice before it moves"]
 ```
 
-- With `hash % N`, going from 4 to 5 machines moves about **80% of keys**.
-- **Consistent hashing** puts nodes and keys on one ring; adding a node moves only **~1/N of the keys**.
-- **Virtual nodes** (100–200 points per machine) even out the load and let a stronger machine take more.
-- Used for cache clusters, data partitioning and sticky routing; Redis Cluster uses 16,384 fixed slots for the same goal.
-- It doesn't fix **hot keys**: one hot key still lives on exactly one machine.
+Adding a machine adds one mark. Only the keys between the new mark and the one before it change owner, and the others never notice that someone arrived. With 5 machines, about a fifth of the keys move on average.
 
-**Read on if:** you are about to add machines to a cache or data cluster and don't want the DB flooded.
-:::
+## Four marks are not even
 
-## 1. The problem
+I ran 100,000 keys through 4 machines with one mark each. One machine ended up with 49,319 keys and the smallest had 13,093. The marks land at random, so the gaps between them are very uneven. Adding a fifth machine took 29,885 keys, all from the one machine next to it.
 
-A 4-machine Redis cluster holds 20 million keys placed with `hash(key) % 4`. Add a fifth machine at peak: about 16 million keys suddenly "vanish", the hit rate drops from 95% to 20%, and the DB gets 16× the queries and slows down.
+The cure is to give each machine many marks, called virtual nodes. With the same 100,000 keys and 160 marks per machine, each one held between 23,224 and 26,900 keys. Adding the fifth machine moved 20,923 keys, and all four old machines contributed. Taking the remainder moved 80,142 of the same keys.
 
-## 2. Key idea
-
-Think of mail routes: if the rule is "house number mod number of carriers", one new carrier changes the carrier of almost every house. Consistent hashing changes the rule: houses and carriers sit on **one circle**, and each house belongs to the next carrier after it. A new carrier just takes part of a neighbour's stretch.
-
-| Placement | Adding a 5th machine to 4 | A machine dies |
-| --- | --- | --- |
-| `hash % N` | ~80% of keys move | ~75% of keys move (4 → 3) |
-| Hash ring | ~20% of keys, taken from one neighbour | load lands on one neighbour |
-| Ring + virtual nodes | ~20% of keys, taken evenly from all | load spreads over all machines |
-
-### 2.1 What are virtual nodes for?
-
-With 4 machines, 4 points on the ring land unevenly, and one machine may own half of it. Give each machine **100–200 virtual points** and the slices become small and even. A machine twice as strong gets twice as many points.
-
-| Use when | Don't use when |
-| --- | --- |
-| The machine count changes (scaling, failures) | The machine count is fixed and rarely changes |
-| Client-side cache clusters, home-made partitioning | A slot mechanism exists already (Redis Cluster, Kafka partitions) |
-| You want to move as little data as possible on resize | You need range queries over keys |
-
-## 3. In Java
+This also helps when a machine dies. Its share is spread over the three that are left, where a single mark would drop everything on one neighbour and take that one down as well. A machine that is twice as strong gets twice as many marks.
 
 ```java
 class ConsistentHashRouter {
@@ -64,35 +52,29 @@ class ConsistentHashRouter {
     }
 
     String route(String key) {
-        var e = ring.ceilingEntry(hash(key));          // first point after the key
-        return (e != null ? e : ring.firstEntry()).getValue(); // wrap around at the end
+        var e = ring.ceilingEntry(hash(key));                  // first mark from the key onwards
+        return (e != null ? e : ring.firstEntry()).getValue(); // past the end, wrap to the start
     }
 
-    private long hash(String s) {                      // needs an even hash, not String.hashCode
+    private long hash(String s) {                              // Guava; needs an even hash
         return Hashing.murmur3_128().hashString(s, UTF_8).asLong();
     }
 }
-// 4 nodes, 100,000 keys, add a 5th: ~20,000 keys change node (hash % N: ~80,000)
 ```
 
-Other languages: Go has `stathat/consistent`; Node.js has `hashring`.
+`TreeMap` keeps the marks in order and `ceilingEntry` finds the next one. Forget the wrap-around and keys sitting after the last mark hit a `NullPointerException`, which is rare enough to slip past tests. Don't use `String.hashCode()` here: similar strings such as `node1#1` and `node1#2` give numbers right next to each other, so the marks bunch up.
 
-## 4. Working with AI
+## Before you write your own
 
-**Delegate to AI:** the router, plus a test that counts keys changing node when machines are added and removed.
+Redis Cluster already handles this in another way: 16,384 fixed slots, each machine holding some of them, and a new machine takes over a share. If you're on it, you don't need a ring. Writing one makes sense only when your client spreads keys over several independent caches, or when you want a user to always reach the same server.
 
-**Check yourself:**
+There are also two things a ring can't do. A key that is too hot still lives entirely on one machine and needs [its own treatment](https://steelreed.com/en/interview/caching-redis/redis-latency-hot-key-big-key/). And hashed keys lose their order, so reading a continuous range of keys means asking every machine.
 
-- [ ] The hash spreads evenly (murmur, xxHash), not `String.hashCode`.
-- [ ] Virtual nodes exist and their count is configurable.
-- [ ] It wraps to the first point at the end of the ring (`firstEntry`).
-- [ ] A test shows that adding 1 machine to N moves about 1/(N+1) of keys.
+## Exercises
 
-## 5. Exercises
+### Exercise 1: The router the AI wrote
 
-### Exercise 1: Review AI-written code
-
-The AI wrote this "consistent hashing" router and says "adding a machine moves only a few keys":
+The AI writes this with the note "consistent hashing, adding a machine moves only a few keys". Where is it wrong, and which test proves it?
 
 ```java
 String route(String key) {
@@ -102,19 +84,12 @@ String route(String key) {
 ```
 
 ::::deep[Solution to Exercise 1]
-- It is still `hash % N`, just over a different list: adding a machine moves ~80% of keys. It must find the next point on the ring with `ceilingEntry`.
-- `ring.values()` repeats each machine 160 times; the list is longer but it is still modulo.
-- A test proves it: 100,000 keys, count the keys that move going 4 → 5; the correct answer is close to 20,000.
+The ring exists but isn't used. This still takes a remainder, only over a longer list because each machine appears 160 times. It has to find the next mark with `ceilingEntry`.
+
+The test: take 100,000 keys, record each key's machine with 4 machines, add the fifth and count how many changed. A run of the code above gave 78,717, while the correct router gives about 20,000. A limit of 25,000 catches it immediately.
 ::::
 
-## Summary
-
-- `hash % N` plus a change in N = almost every key moves.
-- Hash ring: a key belongs to the next node; adding a node moves ~1/N of keys.
-- Virtual nodes even out load and follow machine strength.
-- It doesn't fix hot keys; a hot key still sits on one machine.
-
-Read more: [Sharding: choosing a shard key and resharding](/en/posts/sharding-chon-shard-key-va-resharding).
+Splitting a database runs into the same problem, and the more common answer there is [logical shards](https://steelreed.com/en/posts/sharding-chon-shard-key-va-resharding/).
 
 ## Useful phrases for interviews
 

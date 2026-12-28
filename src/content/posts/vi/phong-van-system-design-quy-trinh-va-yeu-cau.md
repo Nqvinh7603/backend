@@ -1,6 +1,6 @@
 ---
 title: "Phỏng vấn system design: quy trình 4 bước và cách làm rõ yêu cầu"
-description: "System design là gì, khác kiến trúc ở đâu, người phỏng vấn chấm gì, bốn bước trong 45 phút, cách chọn tối đa ba functional requirement, biến non-functional requirement thành con số, và cách chứng minh một thiết kế tốt khi chưa code. Kèm lời giải cho Tinder, DoorDash và Binance."
+description: "Đề là thiết kế Airbnb, 45 phút. Mười phút đầu nên hỏi gì, đổi chữ nhanh thành con số ra sao, chia thời gian còn lại thế nào và trả lời câu vì sao chọn cái này. Kèm lời giải cho Tinder, DoorDash và Binance."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -11,21 +11,7 @@ tags: [system-design, interview, requirements, non-functional-requirements, trad
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["1. Hiểu vấn đề, chốt phạm vi"] --> B["2. Ước lượng"]
-  B --> C["3. High-level: API, data model, sơ đồ"]
-  C --> D["4. Deep dive"]
-  D -.->|"phát hiện mới"| C
-```
-
-- System design = giải quyết vấn đề + kiến thức nền; phỏng vấn làm từ đầu, thực tế bị giới hạn thời gian, tiền, người.
-- Bốn bước: chốt phạm vi → ước lượng → high-level design (API, data model, sơ đồ) → deep dive.
-- Functional requirement: chọn **tối đa 3**, ưu tiên cái giải nỗi đau của khách và cái ra tiền.
-- Non-functional requirement phải có **con số**: DAU, QPS, p99, % availability, dung lượng, retention.
-- Bẫy số 1: nhảy vào giải pháp (Kafka, Redis, sharding) trước khi biết mình giải bài gì.
-
-**Đọc tiếp nếu:** bạn sắp vào vòng system design 45 phút.
+Dành khoảng mười phút đầu để hỏi: chốt nhiều nhất ba chức năng, xin con số cho từng yêu cầu, nói to những gì mình đang giả định. Có những thứ đó rồi thì ước lượng, vẽ sơ đồ và đào sâu một hai chỗ khó đều có chỗ bám. Chưa hỏi mà đã vẽ Kafka với Redis là lỗi hay gặp nhất.
 :::
 
 ::::sheet
@@ -124,41 +110,21 @@ Viết test cho "nạp tiền phải nhanh": không có gì để assert, cùng 
 - NFR nào không test được bằng JUnit? Kiểm bằng gì?
 ::::
 
-## 1. Vấn đề
+Đề là "thiết kế Airbnb". Ứng viên cầm bút vẽ ngay: Kafka ở giữa, Redis bên trái, database chia shard theo `user_id`. Tới phút 30, người phỏng vấn hỏi một câu rất hiền: "hệ thống này đọc nhiều hay ghi nhiều?" Ứng viên nhìn lên bảng và không trả lời được, vì từ đầu tới giờ chưa hỏi.
 
-Đề: "thiết kế Airbnb". Ứng viên vẽ ngay Kafka, Redis, sharding theo `user_id`. Phút 30, người phỏng vấn hỏi "hệ thống này đọc nhiều hay ghi nhiều?" và ứng viên không biết.
+Sơ đồ đó biết đâu vẫn chạy. Có điều người phỏng vấn nhìn sơ đồ để chấm những thứ khác: bạn có làm rõ đề trước khi giải không, có nói được lý do cho từng ô vuông không, nghe gợi ý rồi có biết đổi hướng không. Bỏ qua phần hỏi thì mấy điều đó không còn chỗ để thể hiện.
 
-## 2. Ý chính
+## Mười phút đầu chỉ để hỏi
 
-Như khám bệnh: hỏi triệu chứng trước, kê đơn sau. Người phỏng vấn chấm **giải quyết vấn đề**, **nền tảng** (trả lời "vì sao" bằng cấu trúc dữ liệu, I/O, mạng), **giao tiếp**, và điểm cộng **tư duy sản phẩm**; thiết kế cuối chỉ là bằng chứng.
+Airbnb thật có hàng chục chức năng, còn 45 phút chỉ đủ làm kỹ ba cái. Mình lọc bằng hai câu: chức năng nào gỡ đúng chỗ khách đang khổ, và chức năng nào ra tiền. Ở đây là tìm chỗ ở theo vị trí và đặt phòng. Chat với đánh giá thì nói to là để ngoài phạm vi, còn giờ sẽ quay lại, rồi hỏi người phỏng vấn thấy vậy có được không. Họ lắc đầu lúc này thì bạn mất một phút, để tới phút 30 mới biết thì mất cả buổi.
 
-| Bước | Làm gì | Thời gian |
-| --- | --- | --- |
-| 1. Hiểu vấn đề | FR (tối đa 3), NFR có số, giả định, ngoài phạm vi | 5–8 phút |
-| 2. Ước lượng | QPS đọc/ghi, dung lượng, băng thông | 3–5 phút |
-| 3. High-level design | API, data model, sơ đồ khối | 10–15 phút |
-| 4. Deep dive | 1–2 điểm khó: lưu trữ, concurrency, hot key, failure | 15–20 phút |
-| Chốt | bottleneck còn lại, hướng mở rộng | 2–3 phút |
+Viết mỗi chức năng thành một câu có đủ ai, làm gì, với cái gì: "khách đặt một phòng từ đêm A tới đêm B". Câu như vậy chứa sẵn các bảng dữ liệu (khách, phòng, đêm) và gần như cả endpoint, lát nữa đỡ phải nghĩ lại từ đầu.
 
-Tách **giả định** khỏi **sự thật** và nói to ra.
+Điều gì bạn tự đoán thì nói rõ là đang đoán và ghi lên góc bảng, ví dụ "em giả định đọc gấp 100 lần ghi". Sai thì họ sửa ngay. Có hai câu hay bị quên mà ảnh hưởng nhiều: truy vấn nào chạy nhiều nhất, và hai người cùng đặt một phòng thì sao.
 
-### 2.1 Functional requirement: chọn tối đa ba
+## Đổi chữ "nhanh" thành con số
 
-45 phút chỉ giải được ba FR. Hai câu hỏi lọc: chức năng nào **giải trực tiếp vấn đề của khách** (Airbnb: tìm homestay theo vị trí), chức năng nào **ra tiền** (đặt phòng). Viết đủ **actor, activity, work object**: "Bệnh nhân đặt lịch hẹn với bác sĩ": câu đủ ba phần lộ ra entity cho data model và endpoint cho API.
-
-### 2.2 Non-functional requirement: tính từ thành con số
-
-"Nhanh", "ổn định" chưa phải yêu cầu; "p99 < 200 ms ở 10K QPS" mới là yêu cầu. NFR then chốt là thứ **làm hỏng trải nghiệm** hoặc **chặn tăng trưởng**.
-
-| Hệ thống | NFR đứng đầu | Không ưu tiên khi |
-| --- | --- | --- |
-| Tiền, sàn giao dịch | reliability, security | availability khi nghi dữ liệu sai: dừng còn hơn sai |
-| Feed mạng xã hội | availability, latency | consistency tức thì |
-| Startup giai đoạn đầu | tốc độ ra tính năng, chi phí | scalability xa |
-
-**Availability** hỏi "có đang trả lời không"; **reliability** hỏi "có làm đúng không".
-
-## 3. Áp dụng: NFR cho hệ thống đặt homestay
+Không ai thiết kế được theo câu "hệ thống phải nhanh và ổn định". Với Airbnb, sau vài câu hỏi bạn có thể viết được chừng này:
 
 ```text
 50 triệu người dùng, 5 triệu DAU, 10 lượt tìm/người/ngày
@@ -169,58 +135,55 @@ Availability: tìm 99,95%, đặt 99,9% (thà trả lỗi còn hơn đặt sai)
 Lưu lịch sử đặt 7 năm (kế toán); ảnh ở object storage
 ```
 
-Một hệ thống có **hai bộ NFR**: luồng đọc nhanh và chấp nhận cũ, luồng ghi chậm hơn nhưng đúng.
+Đọc lại sẽ thấy trong một hệ thống có hai bộ yêu cầu khác hẳn nhau. Tìm kiếm thì nhiều, được phép cũ vài giây, nên cache và bản sao chỉ đọc đều dùng được. Đặt phòng chỉ hai ba lượt mỗi giây nhưng không được sai lượt nào, nên một database thường với transaction là hợp, và thà báo lỗi còn hơn bán một đêm cho hai người. Nhìn vào mấy con số này, Kafka ở giữa sơ đồ lúc nãy chưa có lý do gì để đứng đó.
 
-::::deep[Đánh giá thiết kế khi chưa code]
-- **Điều kiện cần**: đáp ứng FR, NFR và ràng buộc (timeline, chi phí, năng lực đội).
-- **Điều kiện đủ**: bằng chứng cơ chế cho mỗi lựa chọn, tìm bằng cách hỏi "vì sao" tới tận đáy. "Tìm giá trị X từ 34 tới 88": B+Tree giữ lá có thứ tự, tìm đầu khoảng O(log N) rồi quét M phần tử, nên chọn index B-Tree là có lý do.
-- **Không phải bằng chứng**: "Netflix dùng Cassandra nên mình dùng". Bằng chứng là: "ghi nhiều, truy cập theo khoá, chấp nhận eventual consistency, nên LSM tree ghi tuần tự hợp hơn B-Tree".
-- **Khả năng scale**: tải tăng 10 lần thì chỗ nào gãy trước.
-- **Câu hỏi làm rõ FR hay quên**: câu truy vấn nào chạy nhiều nhất (quyết định index, cache, cách chia dữ liệu); in-house hay SaaS (cách ly tenant); cần realtime không; hai người đặt cùng phòng thì sao; thông báo có được mất, được trùng không.
-::::
+Ở đoạn này nhiều người dùng lẫn availability và reliability. Availability hỏi hệ thống có trả lời không, reliability hỏi nó trả lời có đúng không. Một API lúc nào cũng trả 200 nhưng thỉnh thoảng trừ tiền hai lần thì availability rất đẹp, còn reliability thì hỏng. Làm ví tiền phải lo chuyện đúng trước. Làm mạng xã hội thì ưu tiên lúc nào cũng mở được.
 
-## 4. Làm việc với AI
+## Chia nốt thời gian còn lại
 
-**Giao cho AI:** đóng vai người phỏng vấn hỏi vặn, kiểm phép ước lượng, liệt kê câu hỏi làm rõ cho một đề.
+```mermaid
+flowchart LR
+  A["1. Hiểu vấn đề, chốt phạm vi"] --> B["2. Ước lượng"]
+  B --> C["3. High-level: API, data model, sơ đồ"]
+  C --> D["4. Deep dive"]
+  D -.->|"phát hiện mới"| C
+```
 
-**Tự kiểm bản thiết kế (của mình hay AI soạn):**
+Ước lượng chỉ nên mất 3 tới 5 phút, cần đúng bậc độ lớn là đủ ([cách tính nhanh ở đây](https://steelreed.com/posts/uoc-luong-back-of-the-envelope/)). Tiếp theo là 10 tới 15 phút cho API, bảng dữ liệu và sơ đồ khối, đi trọn một vòng từ lúc khách bấm tìm tới lúc đặt xong.
 
-- [ ] Có tối đa ba FR, mỗi cái đủ actor, activity, object.
-- [ ] Mỗi NFR có con số; luồng đọc và ghi có NFR riêng.
-- [ ] Mỗi thành phần (cache, broker, shard) có lý do từ FR/NFR, không phải "hãng X dùng".
-- [ ] Có ít nhất một deep dive vào điểm khó nhất (concurrency, hot key, failure).
+Phần dài nhất, 15 tới 20 phút, để đào một hai chỗ khó. Hỏi xem họ muốn đào chỗ nào. Nếu họ để bạn chọn thì lấy chỗ dễ hỏng nhất, ở đề này là hai người bấm đặt cùng một đêm. Đào xuống mà thấy sơ đồ sai thì cứ sửa trước mặt họ, mũi tên quay ngược trong hình là vì vậy. Nhớ chừa hai phút cuối để nói tải tăng mười lần thì chỗ nào gãy trước.
 
-## 5. Bài tập
+## Khi bị hỏi vì sao chọn cái này
 
-### Bài 1: FR của ứng dụng hẹn hò
+"Netflix cũng dùng Cassandra" là câu trả lời yếu, vì bạn không có tải của Netflix. Hãy trả lời bằng cách món đó chạy bên trong. Chẳng hạn cần tìm phòng giá từ 34 tới 88 đô: index B-Tree giữ các giá trị theo thứ tự, nên database nhảy tới 34 rồi đọc liền một mạch tới 88. Nói được vậy là đủ lý do chọn B-Tree. Muốn dùng Cassandra thì lý do là ghi nhiều, đọc theo khoá, chấp nhận dữ liệu trễ một chút.
 
-Liệt kê FR của một ứng dụng hẹn hò kiểu Tinder, rồi chọn ba cái đáng giải trong 45 phút. Điểm nào đáng deep dive?
+Món nào bạn chưa giải thích được như thế thì đừng đưa lên bảng, vì người phỏng vấn thường hỏi trúng món đó. Lúc tập ở nhà, bạn có thể nhờ AI ra đề rồi vặn "vì sao" sau mỗi lựa chọn, còn mình bấm giờ đủ 45 phút.
+
+## Bài tập
+
+### Bài 1: Chọn chức năng cho ứng dụng hẹn hò
+
+Liệt kê các chức năng của một ứng dụng kiểu Tinder, rồi chọn ba cái đáng làm trong 45 phút. Chỗ nào đáng đào sâu?
 
 ::::deep[Lời giải Bài 1]
-- FR đầy đủ: hồ sơ (ảnh, tuổi, sở thích); feed hồ sơ theo vị trí và bộ lọc; vuốt thích hoặc bỏ qua, cùng thích thì match; nhắn tin sau khi match; gói trả phí.
-- Chọn ba: **feed theo vị trí** (giải vấn đề "tìm người gần mình"), **vuốt và match** (lõi sản phẩm), **gói trả phí** (ra tiền). Chat để ngoài phạm vi: nó là cả một bài thiết kế riêng.
-- Deep dive: feed cần index không gian (geohash, quadtree, PostGIS) và loại hồ sơ đã vuốt (set lớn mỗi người, có thể Bloom filter); match phải phát hiện được khi hai lượt thích tới gần như cùng lúc.
+Danh sách đầy đủ gồm hồ sơ (ảnh, tuổi, sở thích), feed hồ sơ theo vị trí và bộ lọc, vuốt thích hoặc bỏ qua, hai bên cùng thích thì match, nhắn tin sau khi match, gói trả phí.
+
+Ba cái nên chọn là feed theo vị trí (người dùng vào app để tìm người gần mình), vuốt và match (lõi của sản phẩm), gói trả phí (ra tiền). Chat để ngoài phạm vi vì riêng nó đã là một đề khác.
+
+Đào sâu ở feed: cần index không gian (geohash, quadtree hoặc PostGIS) và phải loại những hồ sơ đã vuốt, mỗi người một tập rất lớn, có thể dùng Bloom filter. Match cũng đáng đào vì phải bắt được trường hợp hai lượt thích tới gần như cùng lúc.
 ::::
 
-### Bài 2: NFR của sàn giao dịch so với giao đồ ăn
+### Bài 2: Giao đồ ăn và sàn giao dịch
 
-Tìm NFR có số cho (a) giao đồ ăn kiểu DoorDash và (b) sàn giao dịch kiểu Binance. Vì sao thứ tự khác nhau?
+Đặt yêu cầu có số cho (a) giao đồ ăn kiểu DoorDash và (b) sàn giao dịch kiểu Binance. Vì sao thứ tự ưu tiên khác nhau?
 
 ::::deep[Lời giải Bài 2]
-- **(a) Giao đồ ăn**: tải dồn giờ ăn, gấp 5–10 lần thấp điểm; 10 triệu đơn/ngày, đỉnh ~1.000 đơn/giây. Vị trí tài xế 4 giây một lần với 500K tài xế online là ~125K ghi/giây: phần nặng nhất. Đặt đơn 99,95%; tìm nhà hàng p99 < 300 ms; một đơn không giao cho hai tài xế.
-- **(b) Sàn giao dịch**: khớp lệnh đúng tuyệt đối, không mất, không trùng (một luồng khớp tuần tự mỗi cặp, ghi log sự kiện); security hàng đầu; cập nhật order book p99 < 100 ms; availability 99,99%, nhưng nghi dữ liệu sai thì **dừng khớp**.
-- Khác nhau: ở (b) đúng đắn đứng trên sẵn sàng. Giao đồ ăn chấp nhận gán lại tài xế; sàn không chấp nhận khớp sai rồi sửa sau.
+(a) Tải dồn vào giờ ăn, gấp 5 tới 10 lần lúc vắng. Với 10 triệu đơn mỗi ngày, đỉnh khoảng 1.000 đơn/giây. Phần nặng nhất là vị trí tài xế: 500.000 người online, 4 giây gửi một lần, thành 125.000 lần ghi mỗi giây. Đặt đơn cần 99,95%, tìm nhà hàng p99 dưới 300 ms, một đơn không được giao cho hai tài xế.
+
+(b) Khớp lệnh phải đúng tuyệt đối, không mất, không trùng, thường làm bằng một luồng khớp tuần tự cho mỗi cặp và ghi log mọi sự kiện. Bảo mật đứng đầu. Cập nhật order book p99 dưới 100 ms, availability 99,99%, nhưng khi nghi dữ liệu sai thì dừng khớp.
+
+Giao đồ ăn gán nhầm thì gán lại tài xế khác được. Sàn giao dịch khớp sai rồi thì rất khó sửa, nên chuyện đúng đứng trên chuyện luôn mở cửa.
 ::::
-
-## Tóm tắt
-
-- Bốn bước: phạm vi, ước lượng, high-level design, deep dive.
-- Tối đa ba FR: cái giải nỗi đau của khách và cái ra tiền.
-- NFR phải có số; luồng đọc và ghi thường có NFR khác nhau.
-- Availability khác reliability; thứ tự NFR theo loại hệ thống.
-- Hiểu vấn đề trước khi chọn công nghệ; bằng chứng là cơ chế, không phải tên hãng.
-
-Đọc thêm: [Nguyên tắc scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
 
 ## Từ vựng tiếng Anh
 

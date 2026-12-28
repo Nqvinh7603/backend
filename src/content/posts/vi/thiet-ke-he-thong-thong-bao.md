@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế hệ thống thông báo: push, SMS, email, hàng đợi theo kênh, chống gửi trùng và giới hạn tần suất"
-description: "Case study system design cho hệ thống gửi 16 triệu thông báo mỗi ngày qua APNs, FCM, SMS và email: ước lượng, API nhận yêu cầu, hàng đợi riêng theo kênh và độ ưu tiên, worker, template và tuỳ chọn người dùng, idempotency key, retry có backoff và dead letter, rate limit theo nhà cung cấp và theo người dùng, quản lý device token, theo dõi trạng thái và chiến dịch gửi hàng loạt."
+description: "5 triệu push khuyến mãi và mã OTP đi chung một hàng, OTP tới trễ 4 phút. Cách tách hàng đợi, tránh gửi một tin hai lần, biết lỗi nào nên thử lại và giữ nhịp dưới quota của nhà cung cấp."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -10,28 +10,8 @@ series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]
 ---
 
-Gần như hệ thống nào cũng phải gửi thông báo: OTP, xác nhận đơn, nhắc lịch, khuyến mãi. Thiết kế dưới đây là một dịch vụ thông báo dùng chung, đi theo [quy trình 4 bước phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau); phần đào sâu tập trung vào chống trùng, retry và giới hạn tần suất.
-
 :::summary
-```mermaid
-flowchart LR
-  S["Service gọi tới / chiến dịch"] --> API["Notification API<br/>trả 202"]
-  API --> Q1[["Queue OTP"]]
-  API --> Q2[["Queue giao dịch"]]
-  API --> Q3[["Queue khuyến mãi"]]
-  Q1 --> W["Worker theo kênh<br/>rate limit, retry"]
-  Q2 --> W
-  Q3 --> W
-  W --> P["APNs, FCM, SMS, email"]
-```
-
-- Notification API chỉ kiểm tra, chống trùng, đọc tuỳ chọn rồi **đẩy vào hàng đợi**; worker mới gửi thật.
-- **Hàng đợi riêng theo kênh và ưu tiên**: OTP không xếp sau 5 triệu email khuyến mãi.
-- At-least-once + **idempotency key**; retry có backoff, jitter cho 5xx/429, không retry 4xx; quá số lần vào **dead letter**.
-- **Rate limit** hai chiều: theo nhà cung cấp (quota của họ) và theo người dùng (N tin khuyến mãi/ngày, giờ yên lặng).
-- Bẫy hay gặp: gọi thẳng nhà cung cấp trong request; nhà cung cấp chậm là luồng đặt hàng chậm theo.
-
-**Đọc tiếp nếu:** OTP của bạn đang đi chung đường với khuyến mãi.
+API chỉ nhận yêu cầu, ghi lại rồi đẩy vào hàng đợi, còn việc gửi thật do worker làm. Mỗi kênh và mỗi mức gấp có một hàng riêng để OTP không phải chờ khuyến mãi. Tin có thể được xử lý hai lần, nên cần khoá chống trùng ở API và một bước nhận việc có thời hạn ở worker.
 :::
 
 ::::sheet
@@ -102,110 +82,90 @@ Hai loại giới hạn: theo **nhà cung cấp** (token bucket ~80% quota) và 
 - Không xoá token chết, mỗi chiến dịch lại gửi vào đó.
 ::::
 
-## 1. Vấn đề
+Tám giờ tối, marketing bấm gửi 5 triệu push khuyến mãi. Cùng phút đó có người đứng ở màn hình đăng nhập chờ mã OTP. Hai loại tin đi chung một topic 12 partition, nên mã OTP xếp sau hàng triệu lời mời giảm giá, tới nơi sau 4 phút, lúc đã hết hạn.
 
-20 giờ, marketing bắn 5 triệu push qua một topic chung 12 partition. Cùng lúc, người dùng đăng nhập chờ OTP: OTP xếp sau hàng triệu tin khuyến mãi, tới sau **4 phút**, đã hết hạn.
+Server hôm đó không quá tải. Cả ngày hệ thống gửi 16 triệu tin, chia ra chỉ khoảng 185 tin mỗi giây. Chuyện nằm ở chỗ một việc gấp phải xếp hàng sau một việc không gấp.
 
-## 2. Ý chính
+## Mỗi loại tin một hàng
 
-Như bưu điện: quầy chỉ dán tem và bỏ đúng túi, người đưa thư từng tuyến phát theo nhịp riêng. API trả `202 Accepted` khi tin đã vào queue.
+Tách theo hai chiều: kênh gửi (push, SMS, email) và mức gấp (OTP, giao dịch, khuyến mãi). `otp-sms` có worker riêng luôn chạy sẵn, `marketing-push` chậm tới đâu cũng không chạm tới nó. Tách theo kênh còn có cái lợi nữa: nhà cung cấp email ì ạch thì chỉ email trễ.
 
-Trung bình chỉ ~185 tin/giây (16 triệu tin/ngày). Thứ quyết định thiết kế là **đỉnh** chiến dịch (~2.800 tin/giây) và **quota** nhà cung cấp. SMS đắt hơn push hàng trăm lần: chống trùng SMS bằng mọi giá.
+```mermaid
+flowchart LR
+  S["Service gọi tới / chiến dịch"] --> API["Notification API<br/>trả 202"]
+  API --> Q1[["Queue OTP"]]
+  API --> Q2[["Queue giao dịch"]]
+  API --> Q3[["Queue khuyến mãi"]]
+  Q1 --> W["Worker theo kênh<br/>rate limit, retry"]
+  Q2 --> W
+  Q3 --> W
+  W --> P["APNs, FCM, SMS, email"]
+```
 
-| Thành phần | Việc |
-| --- | --- |
-| Notification API | kiểm tra, chống trùng, tuỳ chọn, dựng nội dung, ghi `PENDING`, đẩy queue |
-| Hàng đợi | một queue mỗi kênh × ưu tiên |
-| Worker | rate limit, gọi nhà cung cấp, retry, ghi trạng thái |
+Service đặt hàng gọi vào API thông báo rồi nhận `202` ngay. API kiểm dữ liệu, xem người dùng có tắt loại tin này không, dựng nội dung, ghi một dòng trạng thái `PENDING` rồi đẩy vào hàng. Đừng gọi thẳng SendGrid trong lúc xử lý đơn, vì hôm SendGrid mất 10 giây để trả lời thì trang đặt hàng của bạn cũng mất 10 giây. Ghi database và đẩy hàng đợi là hai hệ thống khác nhau, tin nào không được phép mất thì nối hai bước bằng [outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
 
-### 2.1 Chống trùng ở đâu?
+## Một tin nhắn, hai lần gửi
 
-- **API**: lưu `Idempotency-Key` (`order-98765-confirmed`) với `UNIQUE`; gặp lại trả kết quả cũ.
-- **Worker**: `UPDATE … SET status = 'SENDING' WHERE status = 'PENDING'`; 0 dòng là worker khác đã lo. `SENDING` có **lease** vài phút để worker chết thì người khác nhận lại.
-- **Khe còn lại**: gửi xong rồi chết trước khi ghi `SENT`; truyền id cho nhà cung cấp chống trùng (`apns-collapse-id`, collapse key của FCM).
+Hàng đợi có thể giao một việc hai lần, service gọi tới cũng có thể thử lại. Với email thì hơi phiền, với SMS thì mất tiền thật, và khách nhận hai mã OTP khác nhau sẽ không biết nhập mã nào.
 
-### 2.2 Retry và rate limit
+Ở API, bên gọi gửi kèm một khoá như `order-98765-confirmed`. Cột đó có ràng buộc `UNIQUE`, gặp lại khoá cũ thì trả kết quả cũ.
 
-| Tình huống | Dùng | Không dùng |
-| --- | --- | --- |
-| timeout, 5xx | retry backoff + jitter qua queue có delay | `Thread.sleep` trong worker |
-| `429` + `Retry-After` | giảm tốc cả kênh | retry ngay từng tin |
-| 4xx (token sai, `410`) | dead letter, xoá token | retry |
-| Quota nhà cung cấp | token bucket chung cả cụm, ~80% quota | rate limit riêng từng worker |
-| Giới hạn người dùng | đếm tin khuyến mãi mỗi ngày, giờ yên lặng | áp cho OTP, cảnh báo bảo mật |
+Ở worker, trước khi gửi phải giành việc bằng một câu `UPDATE` đổi `PENDING` thành `SENDING`. Sửa được 0 dòng nghĩa là worker khác đang làm. Trạng thái `SENDING` chỉ có hiệu lực vài phút, quá hạn mà chưa xong thì người khác được nhận lại, phòng khi worker chết giữa đường.
 
-## 3. Trong Java
+Vẫn còn một khe hẹp: gửi xong rồi worker chết trước khi kịp ghi `SENT`. Không có cách nào bịt kín từ phía mình. Với push, gửi kèm một mã cố định để máy người dùng thay thông báo cũ bằng thông báo mới: iOS dùng `apns-collapse-id`, Android dùng `tag`. Nhiều người dùng `collapse_key` của FCM cho việc này, nhưng nó chỉ gộp những tin chưa giao tới máy. Với SMS thì hỏi nhà cung cấp xem họ có nhận khoá chống trùng không.
+
+## Những lỗi đáng thử lại
 
 ```java
 SendResult handle(Notification n) {                              // n.attempt() bắt đầu từ 1, đi theo message
-    if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, lease 5 phút
+    if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, giữ việc 5 phút
     if (n.attempt() == 1 && n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
-    providerLimiter.acquire(n.channel());                     // token bucket chung cả cụm
+    providerLimiter.acquire(n.channel());                        // giới hạn chung cho cả cụm
     ProviderResponse r = provider.send(n);
     if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
-    if (!r.retryable() || n.attempt() == 4) {                     // 4xx hoặc hết lượt
-        if (r.status() == 410) devices.delete(n.token());
+    if (!r.retryable() || n.attempt() == 4) {                    // lỗi vĩnh viễn hoặc hết lượt
+        if (r.tokenGone()) devices.delete(n.token());            // APNs 410, FCM UNREGISTERED
         return deadLetter(n, r);
     }
     long cap = Math.min(30_000, 500L << n.attempt());
-    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // về PENDING, attempt + 1; full jitter, qua queue có delay
+    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // về PENDING, attempt + 1, qua hàng có hẹn giờ
     return RETRY_SCHEDULED;
 }
-// luôn OK: SENT; lỗi 2 lần rồi OK: SENT ở lượt 3; luôn 503: DEAD_LETTER ở lượt 4; 410: DEAD_LETTER + xoá token
 ```
 
-Ghi log và đẩy queue là hai hệ thống: dùng transactional outbox nếu không được mất tin.
+Timeout, lỗi 5xx và 429 là tạm thời, chờ một chút rồi thử lại. Khoảng chờ tăng dần và có phần ngẫu nhiên, để cả trăm worker không cùng quay lại một lúc. Số điện thoại sai hay app đã gỡ thì thử mấy lần cũng vậy, đưa sang dead letter và xoá token luôn. OTP quá hạn thì bỏ, gửi muộn chỉ làm khách bối rối.
 
-::::deep[Kafka hay queue có delay sẵn?]
-| | Kafka | SQS/RabbitMQ |
-| --- | --- | --- |
-| Mạnh | throughput lớn, đọc lại được, nhiều consumer group | ack từng message, visibility timeout, delay queue, DLQ sẵn |
-| Yếu | tự làm topic retry theo tầng (`retry-1m`, `retry-10m`) và DLQ; tin chậm chặn partition | không đọc lại lịch sử |
+Việc thử lại phải đi qua một hàng có hẹn giờ. RabbitMQ và SQS có sẵn, Kafka thì phải tự dựng thêm topic, đây là một điểm nên cân nhắc khi [chọn giữa hai bên](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
-Hay gặp: Kafka nhận sự kiện nghiệp vụ, notification service chuyển thành tác vụ trên queue có retry. Push qua APNs/FCM không đảm bảo tới hay đúng giờ: in-app inbox giúp người dùng vẫn thấy tin giao dịch khi push thất lạc.
-::::
+## Chạy nhanh hơn quota cũng vô ích
 
-## 4. Làm việc với AI
+Lúc chiến dịch lên đỉnh, hệ thống cần khoảng 2.800 tin mỗi giây. Thêm worker thì dễ, nhưng nhà cung cấp có mức trần của họ, vượt là nhận 429 hàng loạt. Đặt một bộ giới hạn chung cho cả cụm ở khoảng 80% quota, mỗi worker tự giới hạn riêng thì cộng lại vẫn vượt. Nhận `429` kèm `Retry-After` thì giảm tốc cả kênh.
 
-**Giao cho AI:** bảng ước lượng, schema bảng `notification` và `device`, worker có test cho bốn loại phản hồi của nhà cung cấp.
+Giới hạn thứ hai là để giữ khách: hai tin khuyến mãi mỗi ngày, ban đêm không gửi. OTP và cảnh báo bảo mật không chịu giới hạn này, chỉ cần chặn chuyện xin OTP liên tục. Push cũng không chắc tới nơi, nên tin về đơn hàng và tiền nong hãy lưu thêm một bản trong app.
 
-**Tự kiểm trong thiết kế AI đưa ra:**
+## Bài tập
 
-- [ ] API không gọi thẳng nhà cung cấp.
-- [ ] OTP có queue và worker riêng, không chia với khuyến mãi.
-- [ ] Không đánh dấu "đã gửi" trước khi gửi; có `SENDING` với lease.
-- [ ] 4xx không retry; `410` xoá device token.
+### Bài 1: Worker "chống trùng chắc chắn"
 
-## 5. Bài tập
-
-### Bài 1: Worker AI viết
-
-AI viết worker "chống trùng chắc chắn": `SETNX sent:{key}` trong Redis, thành công thì gọi nhà cung cấp, lỗi thì `Thread.sleep(2^n giây)` rồi thử lại tối đa 5 lần cho mọi lỗi. Tìm ba vấn đề.
+AI viết worker như sau: `SETNX sent:{key}` trong Redis, thành công thì gọi nhà cung cấp, gặp bất kỳ lỗi nào thì `Thread.sleep(2^n giây)` rồi thử lại tối đa 5 lần. Tìm ba vấn đề.
 
 ::::deep[Lời giải Bài 1]
-- **Đánh dấu trước khi gửi**: worker chết sau `SETNX` là tin **không bao giờ** được gửi (at-most-once trá hình). Dùng `SENDING` có lease, quá hạn thì worker khác nhận lại.
-- **`Thread.sleep` trong worker**: giữ thread và chặn tin sau trên cùng partition. Đẩy lại vào queue có delay.
-- **Retry mọi lỗi**: `410 Unregistered` hay số điện thoại sai retry 5 lần là phí tiền SMS. Chỉ retry timeout, 5xx, 429; thêm jitter để các worker không dội cùng lúc.
+Nó đánh dấu "đã gửi" trước khi gửi. Worker chết ngay sau `SETNX` thì tin đó không bao giờ được gửi. Dùng trạng thái `SENDING` có thời hạn, quá hạn thì worker khác nhận lại.
+
+`Thread.sleep` giữ cả thread, mọi tin phía sau trong partition phải đứng chờ. Đẩy tin sang hàng có hẹn giờ.
+
+Lỗi nào cũng thử lại thì số điện thoại sai cũng bị gửi 5 lần, SMS tốn tiền thật. Chỉ thử lại với timeout, 5xx, 429, và thêm phần ngẫu nhiên vào thời gian chờ.
 ::::
 
-### Bài 2: Tách hàng đợi
+### Bài 2: Sửa lại buổi tối hôm đó
 
-Quay lại mục 1: một topic `notifications`, 12 partition, 12 worker. Sửa thiết kế để chiến dịch 5 triệu push không làm trễ OTP.
+Một topic `notifications`, 12 partition, 12 worker, như ở đầu bài. Sửa sao để chiến dịch 5 triệu push không làm trễ OTP nữa?
 
 ::::deep[Lời giải Bài 2]
-- Tách theo **kênh × ưu tiên**: `otp-sms`, `otp-push`, `transactional-email`, `marketing-push`; mỗi topic một nhóm worker. OTP có worker luôn chạy sẵn.
-- Chiến dịch đẩy vào queue với tốc độ có kiểm soát (2.000 tin/giây), dưới quota; rate limiter push dành sẵn một phần quota cho tin giao dịch.
+Chia thành `otp-sms`, `otp-push`, `transactional-email`, `marketing-push`, mỗi cái một nhóm worker, worker của OTP luôn chạy sẵn.
+
+Chiến dịch đẩy vào hàng từ từ, khoảng 2.000 tin mỗi giây, thấp hơn quota. `otp-push` và `marketing-push` dùng chung quota của APNs và FCM, nên phải chừa sẵn một phần cho OTP. Quên bước này thì đã tách hàng mà OTP vẫn kẹt ở cửa cuối.
 ::::
-
-## Tóm tắt
-
-- API chỉ đẩy vào queue và trả `202`.
-- Mỗi kênh, mỗi mức ưu tiên một hàng đợi.
-- Chống trùng ở API (idempotency key) và worker (`SENDING` có lease).
-- Retry 5xx/429 có backoff và jitter; 4xx vào dead letter.
-- Rate limit nhà cung cấp khác giới hạn người dùng.
-
-Đọc thêm: [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan).
 
 ## Từ vựng tiếng Anh
 
@@ -221,7 +181,3 @@ Quay lại mục 1: một topic `notifications`, 12 partition, 12 worker. Sửa 
 | opt-out | /ˈɑːpt.aʊt/ | từ chối nhận | "Every marketing email has a one-click opt-out." |
 | device token | /dɪˈvaɪs ˈtoʊ.kən/ | mã định danh thiết bị để push | "We delete a device token as soon as APNs returns 410." |
 | failover provider | /ˈfeɪlˌoʊ.vɚ prəˈvaɪ.dɚ/ | nhà cung cấp dự phòng | "When the main SMS gateway fails, traffic shifts to the failover provider." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

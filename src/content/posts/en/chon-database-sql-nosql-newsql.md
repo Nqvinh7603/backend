@@ -1,6 +1,6 @@
 ---
 title: "Choosing a database in system design: SQL, NoSQL, NewSQL, columnar and time-series"
-description: "The limits of one relational database in numbers, why an RDBMS is hard to scale out, five NoSQL families and NewSQL scored on the same scale, columnar for OLAP, time-series for metrics, and how to choose by the level of contention."
+description: "A team wants to leave PostgreSQL for Cassandra because writes are slow, then finds every request fighting over a single row. How much one machine can take, when a new database is worth it, and where reports and sensor data belong."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,24 +13,7 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 > **Data in system design** series: **1. Choosing a database** · [2. Sharding: shard keys and resharding](/en/posts/sharding-chon-shard-key-va-resharding)
 
 :::summary
-```mermaid
-flowchart TD
-  B{"Need multi-record transactions?"} -->|yes| C{"Fits one node?"}
-  C -->|yes| D["PostgreSQL / MySQL"]
-  C -->|no| E["NewSQL or Vitess/Citus"]
-  B -->|no| F{"Main query"}
-  F -->|"by key, very write-heavy"| G["Cassandra"]
-  F -->|"scan many rows to aggregate"| J["ClickHouse"]
-  F -->|"metrics over time"| K["TimescaleDB"]
-```
-
-- A mid-range relational node: ~20K read QPS, ~1,000 write TPS, ~200 TPS when fighting over one row.
-- Big table: query, index, archive, cache, replicas, then partition, shard, change database.
-- RDBMSs scale out poorly: strong consistency, joins on one machine, no built-in sharding.
-- NoSQL trades consistency and flexible queries for write capacity and scale; columnar for reports, time-series for metrics.
-- High contention is a limit of the problem: changing database won't save a hot row.
-
-**Read on if:** you're about to answer "which database" in a system design round, or plan to add a new database to your system.
+Most systems fit on one PostgreSQL or MySQL, so measure where it hurts before thinking about a change. If many requests update the same row, every database is equally slow and the design has to change. Add another system only for a kind of query that a relational database does badly, such as scanning hundreds of millions of rows for a report.
 :::
 
 ::::sheet
@@ -97,100 +80,91 @@ High contention limits the problem, not the database. **Sharding cannot save one
 - Row-by-row inserts into ClickHouse: *too many parts* errors.
 ::::
 
-## 1. The problem
+The meeting had nearly decided: move the orders table from PostgreSQL to Cassandra, because it is big and writes are slow. Someone asked to measure first. 50 million orders a day is about 580 per second, and five times that at rush hour makes 2,900. That isn't small, but when the system was actually slow it was doing only a few hundred.
 
-A team plans to move from PostgreSQL to Cassandra because "the orders table is big and writes are slow". Measured: 50 million orders/day ≈ 580 orders/s, peak ×5 ≈ 2,900 TPS. But the real bottleneck is a flash sale: every request updates the same `product_id = 42` row. Cassandra can't save that row, and the team loses transactions on top.
+A closer look showed those minutes were a flash sale, and every request was waiting to update the row `product_id = 42`. On Cassandra there would still be one product 42 for everyone to fight over, and the team would lose the transaction that takes stock and creates the order together.
 
-## 2. Key idea
+## How much one machine can take
 
-Know how much one node handles before mentioning NoSQL; most systems never exceed it. RDBMSs are designed for **one machine** with strong consistency: joins, foreign keys and transactions assume the data is in one place, so scaling out is your job. NoSQL is distributed from the start, and many systems use an **LSM-tree** to turn random writes into sequential ones.
+For quick math on a mid-range machine, take these numbers: about 20,000 reads per second by key, about 1,000 write transactions, and only around 200 when everyone fights over one row. These are cautious figures for transactions with a few statements. A strong machine with short transactions goes much further, so run a load test with your own transaction.
 
-| Family | Examples | Strong at | Costs |
-| --- | --- | --- | --- |
-| Relational | PostgreSQL, MySQL | transactions, joins, consistency | hard to scale writes out |
-| Key-value | Redis, DynamoDB | very fast reads and writes by key | queries are mostly by key |
-| Wide-column | Cassandra, ScyllaDB | heavy writes, availability | query-first table design, eventual consistency |
-| Document | MongoDB | flexible schema | weak joins |
-| Columnar | ClickHouse | scanning many rows, few columns, great compression | row-level updates are bad |
-| NewSQL | TiDB, CockroachDB | cross-shard ACID, automatic sharding | 1–2 extra consensus round trips |
+What matters is the gap between the last two. It's the same machine, and whether requests collide makes a fivefold difference. So ask first whether requests touch the same row, and only then how many there are.
 
-### 2.1 How does contention change the choice?
+## Row number 42
 
-| Situation | Use | Don't use |
-| --- | --- | --- |
-| High concurrency, **low** contention (each user edits their own data) | sharded RDBMS or NewSQL | one node once peak exceeds its limit |
-| Medium concurrency, **high** contention (seat holds, stock) | one node, conditional updates, short transactions | sharding: the hot row stays on one shard |
-| **Very high** concurrency, high contention (flash sale) | Redis Lua in front, split stock into N sub-rows, async DB writes | changing database |
-
-## 3. In SQL
+With moderate fighting, one correct statement is enough. Don't read the value, calculate in Java and write it back, because locks are held longer and it's easy to oversell.
 
 ```sql
--- Medium contention: one statement, no read-then-write
 UPDATE product SET stock = stock - 1 WHERE id = 42 AND stock > 0;  -- 0 rows: sold out
 
--- Hot row: split stock into 10 sub-rows, each request picks a random bucket
+-- Still jammed: split stock into 10 sub-rows, each request picks a random bucket
 UPDATE product_stock SET stock = stock - 1
 WHERE product_id = 42 AND bucket = ? AND stock > 0;
-
--- Metrics over time: TimescaleDB splits the table into daily chunks
-SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
-SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');  -- instant deletion
 ```
 
-::::deep[ClickHouse, Elasticsearch, and why "pick two of CAP" misleads]
-- **Columnar**: each column is its own file, so `SELECT sum(net_price) WHERE date_key = ...` reads two columns instead of 20. Same-typed columns compress very well. Row-by-row inserts into ClickHouse create thousands of small parts and a *too many parts* error: batch through Kafka or a buffer, and keep the source of truth in OLTP.
-- **Elasticsearch** is fast thanks to an inverted index (term → list of documents); don't use it as the source of truth.
-- **CAP**: you only choose between consistency and availability during a network partition. Normally, the real trade-off is consistency versus latency (PACELC).
+With ten sub-rows, ten people can update at once. The price comes near the end of the stock: one bucket is empty while another still has some, so you try a few more before saying it's sold out. With even bigger crowds, put Redis in front to turn people away early. Sharding does nothing here, because row 42 still lives entirely on one machine.
+
+## When one machine really isn't enough
+
+There are cheaper steps before that: fix queries and indexes, move old data out, add a cache, add replicas for reads, partition the large tables. Only after those do you reach the question in the picture.
+
+```mermaid
+flowchart TD
+  B{"Need multi-record transactions?"} -->|yes| C{"Fits one node?"}
+  C -->|yes| D["PostgreSQL / MySQL"]
+  C -->|no| E["NewSQL or Vitess/Citus"]
+  B -->|no| F{"Main query"}
+  F -->|"by key, very write-heavy"| G["Cassandra"]
+  F -->|"scan many rows to aggregate"| J["ClickHouse"]
+  F -->|"metrics over time"| K["TimescaleDB"]
+```
+
+If you need to change several records in one transaction, stay in the SQL world. Shard PostgreSQL or MySQL with Citus or Vitess, or use a NewSQL database such as TiDB or CockroachDB. The latter split data by themselves and still keep transactions across machines, but every commit waits for a majority of machines to agree, which costs one or two more network round trips.
+
+If you don't need such transactions, write a lot, and always read by one key, like messages by conversation, then Cassandra or ScyllaDB fits. You have to know the queries before designing the tables, and a new way of searching usually means a new table. If all you need is a few flexible attributes on a product, PostgreSQL's `jsonb` column is usually enough, with no MongoDB to add yet.
+
+## Reports and sensors
+
+A two-year revenue report scans hundreds of millions of rows but uses only two or three columns. PostgreSQL stores data by row, so it has to pull up whole rows. ClickHouse stores each column separately, reads only the ones it needs and compresses them very well. It isn't made for changing single rows, and inserting one row at a time creates thousands of small parts and then a *too many parts* error. Copy data over in batches and keep the original in PostgreSQL.
+
+Sensor data and metrics are only added, rarely changed, and deleted when old. TimescaleDB is a PostgreSQL extension that cuts the table by day, so deleting old data means dropping a whole piece, almost instantly:
+
+```sql
+SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
+SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');
+```
+
+Every system you add needs backups, monitoring, and someone who can fix it in the middle of the night. With a team of a few people I would keep everything in PostgreSQL until measurements say it no longer works.
+
+## Exercises
+
+### Exercise 1: Move the ticket system to MongoDB
+
+The AI suggests moving to MongoDB "to scale". The highest load is 300 writes per second, each booking takes a seat and creates a booking in one transaction, and there is a revenue report at the end of the day. What do you answer?
+
+::::deep[Solution to Exercise 1]
+300 writes per second is still within one machine, so there is no scaling reason yet.
+
+Booking changes several records together, and many people fight over one seat. PostgreSQL does that well with a conditional UPDATE and short transactions. MongoDB has multi-document transactions too, but moving costs effort and brings nothing new. Run the report on a replica, and copy to ClickHouse later if the scans get heavy.
+
+I would also say what would change my mind: measurements showing that one machine isn't enough after fixing indexes and adding a cache and replicas.
 ::::
 
-## 4. Working with AI
+### Exercise 2: Four kinds of data
 
-**Hand to AI:** back-of-the-envelope estimates from user counts and behavior, feature comparisons between databases, k6 load tests with real transactions.
+An app has (a) chat messages, written heavily and read by conversation; (b) a product catalogue where each type has its own attributes; (c) a revenue report scanning 2 years; (d) temperatures from 100,000 sensors every 10 seconds. Where do you put each?
 
-**Check yourself in AI-written proposals:**
+::::deep[Solution to Exercise 2]
+(a) Cassandra or ScyllaDB, partitioned by `conversation_id` plus a time window so partitions don't grow forever.
 
-- [ ] There are numbers: peak TPS, data size, divided by one node's limit.
-- [ ] The cheap steps (index, archive, cache, replicas) were tried before proposing a new database.
-- [ ] It says whether multi-record transactions are needed, and what you lose without them.
-- [ ] Hot rows are handled by design, not by sharding.
+(b) PostgreSQL with a `jsonb` column. MongoDB is fine too if the team already knows it well.
 
-## 5. Exercises
+(c) ClickHouse, loaded through CDC.
 
-### Exercise 1: Review a "move to MongoDB" proposal
+(d) TimescaleDB or InfluxDB. 100,000 sensors every 10 seconds is 10,000 points per second, only added, and deleted by age.
 
-The AI proposes moving a ticket booking system to MongoDB "to scale". Load: 300 write TPS at peak; each booking decrements seats and creates a booking in one transaction; daily revenue reports. What do you answer?
-
-::::deep[Solution 1]
-- 300 TPS is within one PostgreSQL/MySQL node; there's no reason to scale out.
-- Booking needs multi-record transactions with per-seat contention: keep the RDBMS, use conditional updates or optimistic locking, keep transactions short.
-- Revenue reports: a read replica, or ClickHouse via CDC if the scans are large.
-- Propose a database change when measurements show one node isn't enough after index, cache and replicas.
+A small team should start with PostgreSQL for (b), (c) and (d) and split them out when measurements demand it.
 ::::
-
-### Exercise 2: Pick databases for four features
-
-An app has (a) chat messages, very write-heavy, read by conversation; (b) a product catalog with attributes varying by type; (c) revenue reports scanning 2 years of data; (d) temperatures from 100,000 sensors every 10 seconds. Pick a family for each and explain.
-
-::::deep[Solution 2]
-| Feature | Pick | Why |
-| --- | --- | --- |
-| Chat | Cassandra/ScyllaDB, partitioned by `conversation_id` | heavy writes, reads by key, no transactions |
-| Catalog | PostgreSQL with `jsonb`, or MongoDB | flexible attributes; PostgreSQL is enough if you already run it |
-| Reports | ClickHouse, loaded through CDC | scans many rows, few columns |
-| Sensors | TimescaleDB or InfluxDB | 10,000 points/s, append-only, deleted by age |
-
-Every new database is another system to run, back up and monitor. A small team should start with PostgreSQL for (b), (c), (d) and split out when measurements demand it.
-::::
-
-## Summary
-
-- One node: ~20K read QPS, ~1,000 write TPS, ~200 TPS on one contended row; divide peak by that.
-- Big table: query, index, archive, cache, replicas before sharding.
-- Need multi-record transactions: RDBMS or NewSQL; otherwise NoSQL by main query.
-- Columnar for OLAP with batch inserts; time-series for metrics with chunk drops.
-- Sharding doesn't save a hot row: reduce contention by design.
-
-Further reading: [Sharding: choosing a shard key and resharding](/en/posts/sharding-chon-shard-key-va-resharding).
 
 ## Useful phrases for interviews
 

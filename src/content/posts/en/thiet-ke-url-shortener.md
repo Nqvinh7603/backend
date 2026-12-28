@@ -1,6 +1,6 @@
 ---
 title: "Designing a URL shortener: short codes, Base62, token ranges and redirects"
-description: "A full system design case study for a Bitly-style link shortener: requirements, estimates with the arithmetic, API, data model on ScyllaDB and PostgreSQL, four ways to generate codes, token ranges that neither collide nor leak order, 301 versus 302, caching, analytics, and how to present it in 45 minutes."
+description: "Turn an auto-increment id into Base62 and anyone can count through all of your customers' links. From there we get to handing out numbers in ranges, shuffling them, choosing 302, and coping when one link suddenly gets famous."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -10,25 +10,8 @@ series: system-design
 tags: [url-shortener, base62, id-generation, case-study, scylladb, caching]
 ---
 
-The URL shortener is the "intro" system design question, but it leaves plenty of room to show depth: codes that never collide, can't be guessed, and are read a hundred times more than written. This post walks through every step as in a real interview, with a 45-minute plan.
-
 :::summary
-```mermaid
-flowchart LR
-  Z[("One PostgreSQL row<br/>next_start")] -->|"claim a 1M range"| T["Shortener: next++ in RAM"]
-  T --> F["Feistel: shuffle"]
-  F --> B["Base62: 7 chars"]
-  B --> DB[("ScyllaDB: code → long_url")]
-  U["GET /code"] --> R[("Redis")] --> DB
-```
-
-- The main flow: long URL → unique integer → **Base62** → a 7-character code; the hard part is generating the number.
-- 10M links/day ≈ **116 writes/s**, reads ≈ **12K/s**, 4 years ≈ 14.6 billion links; 62⁷ ≈ 3.5 trillion codes is plenty.
-- Choose a **token range**: each instance claims a range of numbers and hands them out in RAM.
-- Sequential numbers are guessable: **shuffle** with a keyed permutation (Feistel) before Base62.
-- **302** if you need analytics; **301** if you favor less load and SEO.
-
-**Read on if:** you expect a "design a URL shortener" question, the most common system design prompt.
+The hard part of this question is getting a number that never repeats and whose successor outsiders can't guess. Each instance claims a range of one million numbers, shuffles each one with a keyed permutation, and turns it into a 7-character Base62 code. Opening a link reads Redis first and returns a 302 if you need to count clicks.
 :::
 
 ::::sheet
@@ -130,48 +113,45 @@ Switch to random 4-character codes (62⁴ ≈ 14.8 million), generate N, insert 
 - The form takes `amount` from the query string: what does the server re-check on submit?
 ::::
 
-## 1. The problem
+The first version of a link shortener is usually tiny: store the URL in a database, take the auto-increment `id`, convert it to Base62 and use that as the code. Base62 writes a number with 62 characters (digits, lowercase and uppercase letters), so a big number still makes a short string.
 
-Version one used the DB's auto-increment `id` plus Base62. A week later someone scripted increments from `aB3xK9p` to `aB3xK9q`... and **scraped every customer link**, internal document links included.
+At 10 million links a day, `id` reaches 70 million after a week, and its code is `4JIcg`. The next link gets `4JIch`, then `4JIci`. Anyone who sees two codes in a row can write a loop that walks through every link you store, including the ones pointing to customers' contracts and internal documents.
 
-## 2. Key idea
+## Finding a number that never repeats
 
-Few writes (116/s), many reads (12K/s, ~35K at peak). The URL table is pure key-value with tens of billions of rows, ~22 TB including replicas; a day's links cache in just ~2.2 GB.
+The easiest idea is 8 random characters. It works, except that every write needs the condition "this code doesn't exist yet" and a retry when it does.
 
-| Number source | Collisions? | Length | Guessable? | Verdict |
-| --- | --- | --- | --- | --- |
-| Random in 62⁸ | yes, needs conditional writes | 8 | no | fine |
-| Hash the long URL, cut to 7 | yes | 7 | same URL, same code | breaks "one URL, many codes" |
-| Snowflake (64 bits) | **no** | 11 | by time | too long |
-| Token range + Feistel | no | 7 | no | **chosen** |
+Hashing the URL and keeping 7 characters has a different problem. Two customers shortening the same page get the same code, so you can't count their clicks separately, and after cutting the hash, different URLs can still collide. Snowflake ids don't collide, a point many people get wrong. They are out because 64 bits take 11 characters in Base62, and they grow with time, so they are easy to guess as well.
 
-**Token range**: a coordinator hands out non-overlapping ranges, and can be a single PostgreSQL row: `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. At 116 writes/s one range lasts ~2.4 hours. If the coordinator dies, links keep being created until the range runs out. The price: numbers wasted when an instance dies, codes not contiguous.
+I would hand out numbers in ranges, often called token ranges. One row in PostgreSQL holds the next number, and an instance that needs some runs:
 
-### 2.1 Redirect: 301 or 302?
+```sql
+UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start;
+```
 
-| | Use when | Don't use when |
-| --- | --- | --- |
-| 301 Moved Permanently | load and SEO come first; browsers remember | you count clicks or change/disable links |
-| 302 Found + `Cache-Control: private, max-age=0` | you need analytics | load is the biggest problem |
+`RETURNING` gives the value after the addition, so the range you just received is the million numbers right before it. From then on the instance hands out numbers from RAM and only asks again when they run out. The whole system writes about 116 links per second, so one range lasts more than two hours, and links can still be created while PostgreSQL is down for a while. If an instance dies halfway, the rest of its range is wasted. Four years only need 14.6 billion numbers, so that waste is nothing to worry about.
 
-Read path: Redis first, ScyllaDB on a miss. Clicks go to Kafka without waiting for an ack, then into ClickHouse: analytics never slows a redirect.
+```mermaid
+flowchart LR
+  Z[("One PostgreSQL row<br/>next_start")] -->|"claim a 1M range"| T["Shortener: next++ in RAM"]
+  T --> F["Feistel: shuffle"]
+  F --> B["Base62: 7 chars"]
+  B --> DB[("ScyllaDB: code → long_url")]
+  U["GET /code"] --> R[("Redis")] --> DB
+```
 
-### 2.2 What interviewers ask about
+## Shuffle the number before turning it into letters
 
-- **Snowflake doesn't collide**; reject it because 64 bits need 11 characters and it's guessable.
-- **One URL, one code**: lookup-then-write lets two concurrent requests create two codes. Write conditionally to `url_by_hash ... IF NOT EXISTS`; normalize the URL before hashing.
-- **Bots scanning nonexistent codes**: cache empty results or keep a Bloom filter of every issued code.
-
-## 3. In Java
+The numbers still come out as 1, 2, 3, so they need shuffling. The shuffle must have one property: two different numbers always give two different results, otherwise we're back to collisions. A Feistel network does this. It cuts the number into two halves and mixes one into the other for a few rounds with a secret key, and every round can be undone.
 
 ```java
 final class CodeGenerator {
     private static final String ALPHABET =
         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int HALF = 20;                     // 2 halves × 20 bits = 2⁴⁰ ≈ 1.1 × 10¹² < 62⁷: never more than 7 chars
+    private static final int HALF = 20;              // 2 halves × 20 bits = 2⁴⁰ < 62⁷: never more than 7 chars
     private static final long MASK = (1L << HALF) - 1;
 
-    static long permute(long n, long[] keys) {               // Feistel: always invertible, no collisions
+    static long permute(long n, long[] keys) {       // n < 2⁴⁰; mix is any bit mixer, such as SplitMix64
         long l = n >>> HALF, r = n & MASK;
         for (long k : keys) { long t = r; r = l ^ (mix(r, k) & MASK); l = t; }
         return (l << HALF) | r;
@@ -182,63 +162,44 @@ final class CodeGenerator {
         return sb.reverse().toString();
     }
 }
-// base62(permute(n, keys)): n = 1, 2, 3 give three unrelated codes
+// a test run with 4 keys: n = 1, 2, 3 give 6WsH7zf, fAzIf1B, 4pVQ4Ee; no duplicates in the first million
 ```
 
-This isn't encryption, just enough that codes can't be guessed by incrementing.
+This stops people from counting upwards, but anyone who gets the keys can still compute the codes. Sensitive documents need a permission check on the target page. Don't rely on the code being hard to guess.
 
-::::deep[Detailed estimates]
-| Quantity | Calculation | Result |
-| --- | --- | --- |
-| Writes | 10⁷ / 86,400 | ~116/s, peak ×3 ≈ 350 |
-| Reads | 100 × 116 | ~12K/s, peak ≈ 35K |
-| Records over 4 years | 10⁷ × 365 × 4 | 1.46 × 10¹⁰ |
-| Storage | 1.46 × 10¹⁰ × 500 B | 7.3 TB; ×3 replicas ≈ 22 TB |
-| Code space | 62⁶ ≈ 5.7 × 10¹⁰; 62⁷ ≈ 3.5 × 10¹² | 6 characters barely fit; choose 7 for ~240× headroom |
+## When someone clicks the link
 
-Assume ~500 bytes per record (a ~200-byte long URL plus metadata). What matters is stating the assumptions, not the exact number.
-::::
+With a 301 the browser remembers the target and goes straight there next time. That's light on your servers, but you can no longer count clicks, and changing the target won't reach people who have already opened it. This product sells statistics, so I choose 302 with `Cache-Control: private, max-age=0`, and every click passes through the server. Use 301 only when you don't need to count and load is your biggest worry.
 
-## 4. Working with AI
+There are 100 reads per write, about 12,000 per second and 35,000 at peak. Most stop at Redis, because one day of links takes only about 2.2 GB. The rest go to ScyllaDB, where the table has a single kind of query: find by code. Clicks are pushed to Kafka without waiting for an acknowledgement, since statistics may be late but must not slow down someone opening a link. Bots like to try codes that don't exist, and each try falls through to the database, so cache the "not found" answer for a few dozen seconds as well.
 
-**Give the AI:** the estimation table, the CQL schema, a diagram of the write and read paths, a test that Feistel is invertible over a million numbers.
+## If the question changes to one code per URL
 
-**Check in the AI's design:**
+Interviewers like to change the question here. The first reflex is to look up whether the URL already has a code and write one if it doesn't. Two requests look at the same time, both see nothing, and now you have two codes. Let the database decide: a table `url_by_hash` keyed by the hash of the URL, written with `INSERT ... IF NOT EXISTS`. The loser reads back the winner's code. Letting customers choose their own code works the same way.
 
-- [ ] Codes can't be derived from the previous one (shuffled, or random).
-- [ ] No lookup-then-write for dedupe or custom aliases; use `IF NOT EXISTS`.
-- [ ] The 301/302 choice matches the analytics requirement.
-- [ ] Analytics is asynchronous, off the redirect path.
+## Exercises
 
-## 5. Exercises
+### Exercise 1: Three ways to generate codes
 
-### Exercise 1: Three code-generation proposals
-
-The AI offers: (A) `MD5(longUrl)` cut to 7 characters; (B) Snowflake then Base62; (C) UUID v4 then Base62 cut to 8 characters, written with `IF NOT EXISTS`, retrying on collision. Given "one URL, many codes, unguessable, at most 8 characters", which do you pick and reject?
+The requirements: one URL may have many codes, codes can't be guessed, at most 8 characters. The AI offers (A) `MD5(longUrl)` cut to 7 characters; (B) Snowflake then Base62; (C) UUID v4 then Base62 cut to 8 characters, written with `IF NOT EXISTS`, retrying on a collision. Which one do you keep?
 
 ::::deep[Solution to Exercise 1]
-- **A** rejected: the same URL gets the same code (against the requirement), and cutting to 7 collides across different URLs.
-- **B** rejected: no collisions but 11 characters (over 8) and guessable by time.
-- **C** works: 62⁸ ≈ 2.2 × 10¹⁴ codes; with 14.6 billion links collisions happen but rarely, and `IF NOT EXISTS` + retry handles them. Token range + Feistel is better when you want 7 characters and never retry.
+Drop A: the same URL always gives the same code, which breaks the requirement, and with only 7 characters left different URLs can collide. Drop B: it is 11 characters long and can be guessed from the time.
+
+C works. 62⁸ is about 2.2 × 10¹⁴ codes, so with 14.6 billion links collisions happen but rarely, and `IF NOT EXISTS` plus a retry is enough. Ranges with a shuffle beat C when you want 7 characters and don't want to write the retry.
 ::::
 
-### Exercise 2: A viral link
+### Exercise 2: One link takes 30% of reads
 
-One link takes 30% of all reads in a campaign's first hour. One Redis node hits 95% CPU. What do you do?
+In the first hour of a campaign, one link takes 30% of all reads and one Redis node reaches 95% CPU. What do you do?
 
 ::::deep[Solution to Exercise 2]
-A hot key: one key always lives on one node, so adding nodes doesn't help. Add an in-process cache (Caffeine, TTL of a few seconds) in the redirect service: each instance asks Redis only a few times per second for that link. You can also cache the response at the CDN for a few seconds and take click logs from the CDN for analytics.
+A key always lives on one node, so adding nodes does nothing for that key. Add a cache inside the redirect service's own process (Caffeine, living a few seconds). Each instance then asks Redis only a few times per second for this link.
+
+You can also let the CDN keep the answer for a few seconds, and take click counts from the CDN logs in that case.
 ::::
 
-## Summary
-
-- Long URL → unique number → Base62 → 7 characters.
-- Token ranges: each instance owns a range, handed out in RAM.
-- Shuffle with Feistel so codes are unguessable yet collision-free.
-- 302 if you need analytics, 301 if load comes first.
-- Dedupe and custom aliases via conditional writes, never lookup-then-write.
-
-Read more: [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
+The numbers in this post come from [quick estimation](https://steelreed.com/en/posts/uoc-luong-back-of-the-envelope/).
 
 ## Useful phrases for interviews
 
