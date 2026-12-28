@@ -75,14 +75,13 @@
 @media (hover: hover) {
   .sv-kind:enabled:hover { border-color: var(--primary); transform: translateY(-3px); }
 }
-/* Danh sách đã lưu: một khung, mỗi mục một dòng ngăn bằng đường kẻ mảnh. Hai ô gợi ý lúc chưa lưu gì (.sv-empty) vẫn là ô có hình. */
+/* Danh sách đã lưu: một khung, mỗi mục một dòng ngăn bằng đường kẻ mảnh. */
 .sv-list { overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); }
 .sv-row { display: flex; min-width: 0; min-height: 88px; }
 .sv-row + .sv-row { border-top: 1px solid var(--border); }
 .sv-picture { display: grid; width: 96px; flex: none; align-self: stretch; place-items: center; }
 .sv-row:has(a:hover) { background: var(--item-hover); }
 .sv-row a { outline-offset: -3px; }
-.sv-empty { display: grid; gap: 10px; }
 
 @container (min-width: 640px) {
   .me-days { gap: 8px; }
@@ -104,8 +103,7 @@
   .sv-kinds { align-self: center; gap: 14px; }
   .sv-kind { min-height: 152px; padding: 18px 20px; }
   .sv-kind-name { font-size: 18px; line-height: 26px; }
-  .sv-kind-art { right: 18px; bottom: 16px; width: 128px; }
-  .sv-empty { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .sv-kind-art { right: 18px; bottom: 14px; width: 104px; }
   .sv-picture { width: 120px; }
 }
 @container (min-width: 1200px) {

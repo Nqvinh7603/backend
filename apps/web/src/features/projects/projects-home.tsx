@@ -23,7 +23,7 @@ import "@/features/notebook/notebook.css";
 import "./projects-home.css";
 
 // /me/projects/ (dựng lại 23/12/2026): số câu đã trả lời được thật lớn, thước bản nói so với 90 giây, rồi mỗi dự án một thẻ lớn nói ngay
-// còn thiếu gì. Gói miễn phí: 1 dự án, nút thêm mờ + dải Pro.
+// còn thiếu gì. Gói miễn phí: 1 dự án, đủ rồi thì ẩn nút thêm, dải Pro ở cuối trang.
 export function ProjectsHome({ locale }: { locale: Locale }) {
   const t = projectStrings(locale);
   const [list, setList] = useState<DossierList | null>(null);
@@ -57,7 +57,7 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
 
   return (
     <StagePage className="pj">
-      <PageStage key={list ? "list" : "wait"} labelledBy="projects-title" aside={<PitchRuler items={items} isReady={Boolean(list)} t={t} />}>
+      <PageStage key={list ? "list" : "wait"} labelledBy="projects-title" aside={isEmpty ? undefined : <PitchRuler items={items} isReady={Boolean(list)} t={t} />}>
         <h1 id="projects-title" className={isEmpty ? "ps-title" : "text-subhead"}>
           {t.title}
         </h1>
@@ -69,18 +69,13 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
         )}
         <p className="ps-text">{isEmpty ? t.emptyLead : t.lead}</p>
         <div className="mt-4 flex min-h-12 flex-wrap items-center gap-x-5 gap-y-2">
-          {list &&
-            (isFull ? (
-              <button type="button" className="ps-action opacity-50" disabled>
-                <Plus className="size-5" aria-hidden="true" />
-                {t.add}
-              </button>
-            ) : (
-              <Link href={newHref} className="ps-action">
-                <Plus className="size-5" aria-hidden="true" />
-                {isEmpty ? t.addFirst : t.add}
-              </Link>
-            ))}
+          {/* Hết chỗ thì không có nút: số dự án và khối ở cuối trang nói cách thêm. */}
+          {list && !isFull && (
+            <Link href={newHref} className="ps-action">
+              <Plus className="size-5" aria-hidden="true" />
+              {isEmpty ? t.addFirst : t.add}
+            </Link>
+          )}
           {isEmpty && (
             <Link href={`${newHref}?sample=miniwallet`} className="inline-flex min-h-11 items-center text-item underline-offset-4 hover:underline">
               {t.tryMiniWallet}

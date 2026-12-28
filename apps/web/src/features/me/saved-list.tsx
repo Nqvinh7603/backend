@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageStage, StageBody, StagePage } from "@/components/page-stage";
@@ -10,7 +11,6 @@ import { MemberLink } from "@/features/access/member-link";
 import { coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic } from "@/features/interview/groups";
 import { techStyle } from "@/features/interview/tech-logo";
-import { TopicTile } from "@/features/interview/topic-tile";
 import { artOfGroup, TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { PostArt } from "@/features/posts/components/post-art";
@@ -34,17 +34,18 @@ type Row = { kind: SavedKind; id: string; at: number; title: string; href: strin
 
 const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "talk" } };
 
-type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children: ReactNode };
+type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; actions?: ReactNode; children?: ReactNode };
 
-// Đầu trang Đã lưu: tổng số mục, bên phải là hai ô lọc (bấm lần nữa thì bỏ lọc). `total` null là đang tải.
-function SavedFrame({ locale, total, counts, filter, onFilter, children }: FrameProps) {
+// Đầu trang Đã lưu: tổng số mục, bên phải là hai ô lọc (bấm lần nữa thì bỏ lọc). `total` null là đang tải. Chưa lưu gì thì không có
+// gì để lọc: cột phải để trống, `actions` là nút đi tìm bài.
+function SavedFrame({ locale, total, counts, filter, onFilter, actions, children }: FrameProps) {
   const text = meStrings(locale).saved;
   return (
     <StagePage>
       <PageStage
         labelledBy="saved-title"
         aside={
-          <div className="sv-kinds" role="group" aria-label={text.filterLabel}>
+          <div className="sv-kinds" role="group" aria-label={text.filterLabel} hidden={total === 0}>
             {(["post", "question"] as const).map((kind) => (
               <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
                 <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
@@ -65,6 +66,7 @@ function SavedFrame({ locale, total, counts, filter, onFilter, children }: Frame
           <span className="ps-unit">{total === null ? "" : text.unit(total)}</span>
         </p>
         <p className="ps-text me-note">{total === 0 ? text.emptyBody : text.lead}</p>
+        {actions && <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">{actions}</div>}
       </PageStage>
       <StageBody>{children}</StageBody>
     </StagePage>
@@ -172,13 +174,22 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
 
   if (rows.length === 0)
     return (
-      <SavedFrame {...frame}>
-        {failure || (
-          <div className="sv-empty">
-            <EmptySlot {...KIND_LOOKS.post} href={localePath(locale, "/posts/")} label={text.posts} />
-            <EmptySlot {...KIND_LOOKS.question} href={localePath(locale, "/interview/")} label={text.interview} />
-          </div>
-        )}
+      <SavedFrame
+        {...frame}
+        actions={
+          !questionsFailed && (
+            <>
+              <Link href={localePath(locale, "/posts/")} className="ps-action">
+                {text.posts}
+              </Link>
+              <Link href={localePath(locale, "/interview/")} className="inline-flex min-h-11 items-center text-item text-primary underline-offset-4 hover:underline">
+                {text.interview}
+              </Link>
+            </>
+          )
+        }
+      >
+        {failure}
       </SavedFrame>
     );
 
@@ -229,8 +240,4 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
 function lookOfQuestion(href: string): PostLook {
   const group = groupOfTopic(href.split("/").filter(Boolean).at(-2) ?? "")?.id ?? "";
   return { cover: coverOfGroup(group), art: artOfGroup(group) };
-}
-
-function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
-  return <TopicTile href={href} cover={cover} art={art} title={label} style={techStyle(art)} />;
 }

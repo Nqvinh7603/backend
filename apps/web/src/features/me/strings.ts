@@ -23,7 +23,7 @@ const strings = {
       emptyBody: "Bấm Lưu ở đầu một bài viết hay một câu hỏi phỏng vấn để giữ lại đọc sau.",
       emptyFilter: "Không có mục nào thuộc loại này.",
       posts: "Xem bài viết",
-      interview: "Mở Phỏng vấn",
+      interview: "Xem câu hỏi phỏng vấn",
     },
     progress: {
       lead: "Tổng quan việc học, tính trên trình duyệt này và tài khoản của bạn.",
@@ -74,7 +74,7 @@ const strings = {
       emptyBody: "Press Save at the top of a post or an interview question to keep it for later.",
       emptyFilter: "Nothing of this type.",
       posts: "Browse posts",
-      interview: "Open Interview",
+      interview: "Browse interview questions",
     },
     progress: {
       lead: "An overview of your study, from this browser and your account.",
