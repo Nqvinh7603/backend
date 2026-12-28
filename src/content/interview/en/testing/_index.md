@@ -1,6 +1,6 @@
 ---
 title: "Testing"
-description: "Unit tests with JUnit 5 and Mockito, Spring Boot slice tests, Testcontainers and performance testing."
+description: "Unit tests with JUnit 6 and Mockito, Spring Boot slice tests, Testcontainers and performance testing."
 order: 70
 concise: true
 subtopics:

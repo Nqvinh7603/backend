@@ -8,7 +8,7 @@ tags: [di, constructor-injection, circular-dependency]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-primary, spring-bean-lifecycle-beanpostprocessor]
 quiz:
-  question: "`A` nhận `B` qua constructor và `B` nhận `A` qua constructor, chạy Spring Boot 3. Chuyện gì xảy ra?"
+  question: "`A` nhận `B` qua constructor và `B` nhận `A` qua constructor, chạy Spring Boot 4. Chuyện gì xảy ra?"
   options:
     - "Khởi động lỗi: không bean nào tạo được trước, vòng tròn bị báo ngay"
     - "Spring tự tạo proxy sớm để gỡ vòng tròn, app chạy bình thường"

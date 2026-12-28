@@ -56,7 +56,7 @@ assertThat(total).isEqualTo(80_000);                    // Assert
 
 If `PricingService` calls `LocalDate.now()` itself, the sale is over on November 28 and the test fails though no code changed. Let the service take a `java.time.Clock` in its constructor, pass `Clock.systemUTC()` in production and `Clock.fixed(...)` in the test. Do the same for UUIDs and random numbers: hand the source in from outside.
 
-## 3. Moving JUnit 4 tests to JUnit 5 and 6
+## 3. Moving JUnit 4 tests to JUnit 6
 
 Moving old tests over is mostly a matter of new names:
 
