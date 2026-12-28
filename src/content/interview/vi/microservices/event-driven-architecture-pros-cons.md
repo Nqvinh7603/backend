@@ -40,24 +40,24 @@ flowchart TD
 2. Event có thể trùng, đến muộn.
 3. Cần outbox, consumer idempotent.
 
-## 1. Thêm điểm thưởng mà không sửa service đặt hàng
+## 1. Thêm consumer, không sửa service đặt hàng
 
 Theo kiểu gọi API, `placeOrder()` lưu đơn, gọi thanh toán rồi gọi thông báo. Muốn cộng điểm thưởng thì đội đặt hàng phải thêm lời gọi thứ ba, và service điểm chết là đặt hàng dễ lỗi theo.
 
 Theo kiểu event, `placeOrder()` lưu đơn rồi phát `OrderPlaced`. Service điểm thưởng tự đăng ký nghe, đội đặt hàng không sửa gì. Nó chết một lúc thì event vẫn nằm chờ trong Kafka.
 
-## 2. Đặt xong đơn, điểm chưa hiện
+## 2. Event tới trễ, trùng, lệch thứ tự
 
-Event tới sau vài mili giây tới vài giây, màn hình phải chịu được khoảng trễ đó. Còn phải tự lo:
+Event tới sau vài mili giây tới vài giây, màn hình phải chịu được lúc điểm chưa hiện. Còn phải tự lo:
 
 - Event có thể tới hai lần, consumer phải idempotent, nếu không khách được cộng điểm đôi.
 - Thứ tự chỉ giữ trong một partition, nên đặt key là `orderId`.
 - App chết sau khi lưu đơn mà chưa kịp phát thì mất event. Transactional outbox ghi cả hai trong một transaction.
 - Lần theo lỗi qua nhiều service cần `traceId` trong header message.
 
-## 3. Chỗ nên cứ gọi thẳng
+## 3. Khi nào gọi API trực tiếp
 
-Trừ số dư cần kết quả ngay, hoặc người dùng đang đợi câu trả lời, thì gọi API đơn giản hơn. Hệ thống nhỏ, một đội, cũng chưa đáng nuôi broker.
+Trừ số dư cần kết quả ngay, hoặc người dùng đang đợi câu trả lời, thì gọi API đơn giản hơn. Hệ thống nhỏ, một đội, cũng chưa cần broker.
 
 ## Câu hỏi nối tiếp
 

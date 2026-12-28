@@ -40,13 +40,13 @@ flowchart TD
 2. Check rồi insert có race condition.
 3. Lock không thay được idempotency.
 
-## 1. Bấm "Thanh toán", màn hình báo timeout
+## 1. Timeout buộc bên gửi phải retry
 
-Khách không biết tiền đã trừ chưa, app cũng vậy. Có thể request chưa tới nơi, cũng có thể server trừ xong rồi mà câu trả lời rớt trên đường về.
+Bấm "Thanh toán" gặp timeout, khách và app đều không biết tiền đã trừ chưa. Có thể request chưa tới nơi, cũng có thể server trừ xong rồi mà câu trả lời rớt trên đường về.
 
 Không gửi lại thì có khi mất đơn (at-most-once). Gửi lại tới khi được xác nhận thì có khi trừ hai lần (at-least-once). Thường người ta gửi lại, rồi để bên nhận loại bản trùng; "exactly-once" thực chất là vậy.
 
-## 2. Hai bản retry tới cùng một lúc
+## 2. Race condition khi hai retry cùng tới
 
 ```java
 if (!repo.existsByRequestId(id)) repo.save(order); // hai request cùng thấy "chưa có"
@@ -54,11 +54,11 @@ if (!repo.existsByRequestId(id)) repo.save(order); // hai request cùng thấy "
 
 Cả hai kiểm tra trước khi bên nào kịp ghi, nên đơn hàng được lưu hai lần. Thêm `UNIQUE (user_id, request_id)` thì DB chỉ nhận bản đầu. Bản sau ném `DataIntegrityViolationException`; bắt lỗi đó, đọc đơn đã lưu trong một transaction mới rồi trả về.
 
-Có khi còn gọn hơn: `UPDATE ... WHERE status = 'PENDING'` chạy lần hai không sửa dòng nào, `SET x = 5` chạy lại vẫn là 5, khác `x = x + 1`.
+Gọn hơn nữa: `UPDATE ... WHERE status = 'PENDING'` chạy lần hai không sửa dòng nào, `SET x = 5` chạy lại vẫn là 5, khác `x = x + 1`.
 
-## 3. Lock nhả rồi, retry mới tới
+## 3. Distributed lock không thay được idempotency
 
-Distributed lock chỉ ngăn hai lần chạy cùng lúc. Bản retry tới muộn vài giây sẽ lấy được lock và trừ tiền lần nữa. Lock còn có thể hết hạn khi bên giữ đang bị pause. Phải có bản ghi trong DB rằng việc này đã làm.
+Distributed lock chỉ ngăn hai lần chạy cùng lúc. Bản retry tới muộn vài giây sẽ lấy được lock và trừ tiền lần nữa. Lock còn có thể hết hạn khi bên giữ bị pause. Phải có bản ghi trong DB rằng việc này đã làm.
 
 ## Câu hỏi nối tiếp
 

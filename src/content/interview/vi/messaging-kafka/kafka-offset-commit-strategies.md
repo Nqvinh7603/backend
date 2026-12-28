@@ -40,13 +40,13 @@ flowchart TD
 2. Commit thủ công sau khi xử lý.
 3. `auto.offset.reset` chỉ dùng khi chưa có offset.
 
-## 1. 300 record biến mất trong thread pool
+## 1. Auto-commit làm mất record trong thread pool
 
 `poll()` trả về 500 record, code đẩy hết sang thread pool rồi quay lại `poll()` tiếp. Tới chu kỳ (mặc định 5 giây), lần `poll()` này commit luôn cả 500. Lúc đó pool mới làm xong 200 thì service crash. Khởi động lại, consumer đọc từ record 501, còn 300 record kia không ai xử lý.
 
 Nếu xử lý xong hết rồi mới gọi `poll()` lần sau thì auto-commit không làm mất, chỉ có thể lặp khi crash trước lần commit kế. Chấp nhận lặp được thì dùng kiểu đó vẫn ổn.
 
-## 2. Vòng lặp tự commit
+## 2. Commit thủ công sau khi xử lý xong
 
 ```java
 while (running) {
@@ -59,9 +59,9 @@ while (running) {
 
 `commitAsync()` không bắt vòng lặp đứng chờ. Một lần commit hỏng thì lần sau bù, nên chỉ lúc đóng hoặc bị thu partition mới cần `commitSync()` cho chắc. Đừng commit trong `onPartitionsLost`, vì partition có thể đã thuộc consumer khác.
 
-## 3. Lần đầu chạy, group chưa có offset
+## 3. `auto.offset.reset` khi group chưa có offset
 
-Lúc này Kafka mới nhìn tới `auto.offset.reset`: `earliest` đọc từ record cũ nhất còn giữ, `latest` chỉ lấy record mới. Offset đã commit bị hết hạn hoặc trỏ vào record đã xoá thì cũng vậy. Bỏ sót dữ liệu là không được thì chọn `earliest`.
+Khi group chạy lần đầu và chưa có offset, Kafka mới dùng tới `auto.offset.reset`: `earliest` đọc từ record cũ nhất còn giữ, `latest` chỉ lấy record mới. Offset đã commit bị hết hạn hoặc trỏ vào record đã xoá thì cũng vậy. Bỏ sót dữ liệu là không được thì chọn `earliest`.
 
 ## Câu hỏi nối tiếp
 

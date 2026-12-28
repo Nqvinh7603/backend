@@ -40,13 +40,13 @@ flowchart TD
 2. Commit manually after processing.
 3. `auto.offset.reset` only applies without an offset.
 
-## 1. 300 records vanish inside a thread pool
+## 1. Auto-commit can lose records in a thread pool
 
 `poll()` returns 500 records, the code hands them all to a thread pool and goes back to `poll()`. Once the interval is up (5 seconds by default), that call commits all 500. The pool has finished 200 when the service crashes. After the restart the consumer reads from record 501, and nobody processes the other 300.
 
 If you finish everything before the next `poll()`, auto-commit loses nothing and can only repeat work after a crash before the next commit. When repeats are acceptable, that setup is fine.
 
-## 2. A loop that commits for itself
+## 2. Committing manually after processing
 
 ```java
 while (running) {
@@ -59,9 +59,9 @@ while (running) {
 
 `commitAsync()` doesn't make the loop wait. If one commit fails the next one covers it, so you only need `commitSync()` on close or when partitions are revoked. Don't commit in `onPartitionsLost`, because the partitions may already belong to another consumer.
 
-## 3. First run, and the group has no offset
+## 3. `auto.offset.reset` when a group has no offset
 
-Only now does Kafka look at `auto.offset.reset`: `earliest` reads from the oldest record still kept, `latest` takes new records only. The same happens when a committed offset has expired or points at deleted records. If missing data is unacceptable, choose `earliest`.
+Kafka only looks at `auto.offset.reset` when a group runs for the first time and has no offset: `earliest` reads from the oldest record still kept, `latest` takes new records only. The same happens when a committed offset has expired or points at deleted records. If missing data is unacceptable, choose `earliest`.
 
 ## Follow-up questions
 

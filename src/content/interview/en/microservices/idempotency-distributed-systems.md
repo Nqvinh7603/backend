@@ -40,13 +40,13 @@ flowchart TD
 2. Check-then-insert has a race condition.
 3. A lock does not replace idempotency.
 
-## 1. The customer taps "Pay" and gets a timeout
+## 1. A timeout forces the sender to retry
 
-They don't know whether the money left their account, and neither does the app. Maybe the request never arrived. Maybe the server charged the card and the reply was lost on the way back.
+A customer taps "Pay" and gets a timeout. They don't know whether the money left their account, and neither does the app. Maybe the request never arrived. Maybe the server charged the card and the reply was lost on the way back.
 
 Don't resend and you may lose the order (at-most-once). Resend until you get a confirmation and you may charge twice (at-least-once). Most systems resend and let the receiver drop duplicates. That is what "exactly-once" usually means in practice.
 
-## 2. Two retries land at the same moment
+## 2. Race condition when two retries arrive together
 
 ```java
 if (!repo.existsByRequestId(id)) repo.save(order); // both requests see "not there"
@@ -56,7 +56,7 @@ Both check before either has written, so the order is saved twice. Add `UNIQUE (
 
 Sometimes you don't need this key at all: `UPDATE ... WHERE status = 'PENDING'` changes no rows the second time, and `SET x = 5` still gives 5 when repeated, unlike `x = x + 1`.
 
-## 3. The retry arrives after the lock is released
+## 3. Why a distributed lock doesn't replace idempotency
 
 A distributed lock only prevents two runs at the same time. A retry that comes a few seconds late gets the lock and charges again. The lock can also expire while its holder is paused. You need a durable record in the DB that this work was done.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Quartz cluster khoá bằng bảng DB.
 3. Job vẫn phải idempotent.
 
-## 1. Ba pod, ba dòng log lúc 10:05
+## 1. ShedLock chỉ cho một pod chạy job
 
 Job hỏi trạng thái thanh toán chạy mỗi 5 phút. Lên ba pod thì đúng 10:05 cả ba cùng hỏi cổng thanh toán. Có ShedLock, pod nào giành được dòng trong bảng khoá thì chạy, hai pod kia bỏ lượt.
 
@@ -52,17 +52,17 @@ public void queryPendingPayments() { ... }
 
 `lockAtLeastFor` giữ khoá ít nhất 30 giây, phòng khi đồng hồ các pod lệch nhau.
 
-## 2. Khoá 5 phút, job chạy 12 phút
+## 2. Chọn `lockAtMostFor` đủ dài
 
-Từ phút thứ 5 khoá đã hết hạn. Tới lịch kế tiếp, pod khác lấy được khoá và chạy chồng lên. ShedLock không ngắt job cũ, mặc định cũng không tự gia hạn khoá. Vì vậy đặt `lockAtMostFor` dài hơn hẳn lần chạy lâu nhất.
+Khoá 5 phút, job chạy 12 phút thì từ phút thứ 5 khoá đã hết hạn. Tới lịch kế tiếp, pod khác lấy được khoá, chạy chồng lên. ShedLock không ngắt job cũ, mặc định cũng không tự gia hạn khoá. Vì vậy đặt `lockAtMostFor` dài hơn hẳn lần chạy lâu nhất.
 
-## 3. Lúc nào cần tới Quartz hay CronJob
+## 3. Khi nào dùng Quartz hoặc CronJob
 
 Thử ShedLock trước vì chỉ tốn một bảng. Chuyển sang Quartz khi người dùng tự đặt lịch, hoặc lỡ giờ thì phải chạy bù.
 
-Đổi lại bạn nuôi 11 bảng `QRTZ_*`. Các node giành trigger bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`, cần `isClustered=true`, `instanceId` khác nhau và đồng hồ đồng bộ. Trễ quá `misfireThreshold` (mặc định 60 giây) thì chạy bù hay bỏ qua tuỳ cấu hình.
+Đổi lại phải quản lý 11 bảng `QRTZ_*`. Các node giành trigger bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`, cần `isClustered=true`, `instanceId` khác nhau và đồng hồ đồng bộ. Trễ quá `misfireThreshold` (mặc định 60 giây) thì chạy bù hay bỏ qua tuỳ cấu hình.
 
-Kubernetes CronJob hợp với việc tách hẳn khỏi app, mỗi lần chạy dựng một pod mới.
+Kubernetes CronJob hợp với việc tách khỏi app, mỗi lần dựng một pod.
 
 ## Câu hỏi nối tiếp
 

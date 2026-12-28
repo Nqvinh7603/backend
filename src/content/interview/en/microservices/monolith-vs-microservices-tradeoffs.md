@@ -41,21 +41,21 @@ flowchart TD
 2. Start with a modular monolith.
 3. Avoid the distributed monolith.
 
-## 1. `payment.charge(order)` before and after the split
+## 1. A method call becomes a network call
 
-In a monolith this line is a method call that takes nanoseconds. If it throws, the transaction rolls back and the order never existed.
+In a monolith, `payment.charge(order)` is a method call that takes nanoseconds. If it throws, the transaction rolls back and the order never existed.
 
 Move payment to its own service and the same line becomes an HTTP request. It takes milliseconds, and after a timeout you don't know whether the money was taken. Two DBs share no transaction, so you add sagas and an outbox. Finding a bug needs tracing, and each service has its own pipeline and on-call.
 
 In return, the payment team deploys when it is ready and waits for nobody.
 
-## 2. Five devs, one product
+## 2. Small teams should keep a modular monolith
 
-A group this size should keep a modular monolith: one artifact, clear modules inside, and no module reading another's tables. If a boundary turns out wrong, you refactor in one repo, which is far easier than moving data between two services.
+A team of five devs with one product should keep a modular monolith: one artifact, clear modules inside, and no module reading another's tables. If a boundary turns out wrong, you refactor in one repo, which is far easier than moving data between two services.
 
 Split once you can measure a reason, for example teams that have to wait for each other to deploy, or image processing that burns far more CPU than everything else.
 
-## 3. Split, but still stuck together
+## 3. Signs of a distributed monolith
 
 The worst result is a distributed monolith: you pay for the network and still can't deploy separately. The signs:
 

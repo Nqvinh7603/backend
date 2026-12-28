@@ -44,21 +44,21 @@ flowchart TB
 2. Reading doesn't delete; groups read independently.
 3. Deletion is by retention or compaction.
 
-## 1. Two groups at two places in the same P0
+## 1. Each consumer group has its own offset
 
 The last record of P0 in the diagram has offset 41, and the next one will be written at 42. The number only means something inside P0, since P1 has an offset 12 of its own.
 
 A committed offset is the record the group reads next. `billing` is at 41, so it has exactly one record left; `analytics` is at 12, so it has 30.
 
-## 2. Where a new group starts
+## 2. Which offset a new group starts from
 
 When a group has never committed, Kafka looks at `auto.offset.reset`. With `earliest` it reads from the oldest record still kept, even if other groups finished long ago. The default is `latest`, which only takes records that arrive afterwards.
 
-## 3. On disk it is a set of segment files
+## 3. Partitions are stored on disk as segment files
 
 Each partition is a directory holding several segments, each with a log file and index files. When data expires Kafka deletes whole old segment files, far cheaper than removing records one by one.
 
-## 4. Keep by days, or keep the latest version
+## 4. Choosing retention or log compaction
 
 Retention keeps data for N days or N GB, 7 days by default, and suits event logs such as `OrderPlaced`. Compaction keeps the latest record per key and suits current state such as config or profiles. If you need history, choose retention, because compaction gradually drops older versions.
 

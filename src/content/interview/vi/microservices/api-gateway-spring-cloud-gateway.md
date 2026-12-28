@@ -40,9 +40,9 @@ flowchart TD
 2. Route = id, uri, predicate, filter.
 3. Không chạy code chặn trên event loop.
 
-## 1. `GET /api/orders/1` đi qua gateway
+## 1. Định tuyến request bằng predicate và filter
 
-Client chỉ biết địa chỉ của gateway. Gateway so đường dẫn với từng route, thấy khớp `/api/orders/**` nên chọn route `orders`, bỏ đoạn `/api` rồi chuyển `/orders/1` sang `order-service`.
+Client gọi `GET /api/orders/1` tới gateway. Gateway so đường dẫn với từng route, thấy khớp `/api/orders/**` nên chọn route `orders`, bỏ đoạn `/api` rồi chuyển `/orders/1` sang `order-service`.
 
 ```yaml
 spring.cloud.gateway.server.webflux.routes:
@@ -56,13 +56,13 @@ Predicate cũng so được Host, Method hay Header. Filter thì thêm header, r
 
 Từ Spring Cloud 2025.0, cấu hình nằm dưới `spring.cloud.gateway.server.webflux` hoặc `.webmvc`, tuỳ bản bạn dùng.
 
-## 2. CPU thấp mà mọi route cùng đứng
+## 2. Code chặn làm treo event loop của WebFlux
 
-Bản WebFlux chạy trên Netty với vài thread event loop, mỗi thread phục vụ rất nhiều request. Một filter tự viết gọi JDBC, `RestTemplate` hay `block()` sẽ giữ luôn thread đó, và mọi request đang nhờ nó phải đợi theo.
+Dấu hiệu: CPU thấp, mọi route cùng đứng. Bản WebFlux chạy trên Netty với vài thread event loop, mỗi thread phục vụ rất nhiều request. Một filter tự viết gọi JDBC, `RestTemplate` hay `block()` sẽ giữ luôn thread đó, và mọi request đang nhờ nó phải đợi theo.
 
 Lấy thread dump đúng lúc treo để xem thread event loop đang chờ ở đâu. Trong test thì BlockHound bắt được lời gọi chặn.
 
-Cách sửa gọn nhất là đổi sang API reactive như `WebClient`. Thư viện chỉ có bản chặn thì đẩy sang `Schedulers.boundedElastic()`. Nếu phần lớn filter đều chặn, dùng bản Server MVC sẽ đỡ khổ hơn.
+Cách sửa gọn nhất là đổi sang API reactive như `WebClient`. Thư viện chỉ có bản chặn thì đẩy sang `Schedulers.boundedElastic()`. Nếu phần lớn filter đều chặn, dùng bản Server MVC sẽ đơn giản hơn.
 
 ## Câu hỏi nối tiếp
 

@@ -40,7 +40,7 @@ flowchart TD
 2. A separate bulkhead per dependency.
 3. Add timeouts, one-layer retry, fallbacks.
 
-## 1. SMS takes 30 seconds and payments hang with it
+## 1. One slow dependency causes a cascading failure
 
 The SMS provider returns no errors, it just answers after 30 seconds. Tomcat has 200 threads by default, so 7 SMS calls per second are enough to hold them all (7 × 30 = 210). The payment API has nothing to do with SMS, yet it has no thread left to run on.
 
@@ -51,7 +51,7 @@ SMS takes 30 s → all threads held → payment API hangs too
 
 A bigger thread pool only makes this happen later.
 
-## 2. Twenty slots for SMS, and over 2 seconds counts as slow
+## 2. Configuring a circuit breaker and bulkhead with Resilience4j
 
 ```java
 CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
@@ -65,7 +65,7 @@ SMS holds at most 20 threads, and the other 180 keep serving payments.
 
 The breaker opens when at least 50% of calls fail, or at least 50% take longer than 2 seconds. Leave out the slow-call part and it stays closed through the whole incident above, because SMS never returned an error. After 30 seconds open, it lets a few trial calls through before deciding whether to close.
 
-## 3. What the user sees when a call is rejected
+## 3. Fallbacks when a call is rejected
 
 A product list can come from a stale cache, and an SMS can be queued for later. A payment should say "processing"; never fake a success.
 

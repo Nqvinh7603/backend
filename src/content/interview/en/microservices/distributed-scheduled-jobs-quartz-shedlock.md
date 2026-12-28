@@ -40,7 +40,7 @@ flowchart TD
 2. Quartz cluster locks via a DB table.
 3. Jobs must still be idempotent.
 
-## 1. Three pods, three log lines at 10:05
+## 1. ShedLock lets only one pod run the job
 
 A job checks pending payments every 5 minutes. Scale to three pods and at 10:05 all three query the payment gateway. With ShedLock the pods compete for one row in a lock table: the winner runs, the other two skip that round.
 
@@ -52,11 +52,11 @@ public void queryPendingPayments() { ... }
 
 `lockAtLeastFor` holds the lock for at least 30 seconds, in case the pods' clocks are slightly apart.
 
-## 2. A 5-minute lock on a 12-minute run
+## 2. `lockAtMostFor` must outlast the job
 
-From minute 5 the lock is gone. At the next scheduled time another pod gets it and runs on top of the first. ShedLock doesn't stop the old run, and by default it doesn't extend the lock either. So set `lockAtMostFor` well above your longest run.
+Say the lock is set to 5 minutes and the job takes 12. From minute 5 the lock is gone. At the next scheduled time another pod gets it and runs on top of the first. ShedLock doesn't stop the old run, and by default it doesn't extend the lock either. So set `lockAtMostFor` well above your longest run.
 
-## 3. When you need Quartz or a CronJob
+## 3. When to use Quartz or a Kubernetes CronJob
 
 Try ShedLock first, since it costs a single table. Move to Quartz when users define their own schedules, or when a missed run must be made up.
 

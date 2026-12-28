@@ -53,7 +53,7 @@ producer.send(new ProducerRecord<>("orders", "order-7", event));
 
 Producer băm chuỗi `order-7` bằng murmur2, chia lấy dư cho số partition rồi gửi thẳng tới đó. Kafka không lưu bảng "key nào ở đâu", lần nào cũng tính lại. Bỏ key đi thì producer dồn record vào một partition cho đầy batch rồi mới đổi sang partition khác.
 
-## 2. Tăng từ 6 lên 12 partition
+## 2. Tăng partition làm đổi ánh xạ key
 
 Giả sử hash của một key là 19. Với 6 partition nó vào P1, với 12 partition nó vào P7. Trung bình một nửa số key đổi chỗ như vậy.
 
@@ -67,7 +67,7 @@ Tốt nhất là chọn dư partition từ lúc tạo topic. Buộc phải đổ
 
 Giảm partition cũng phải làm vậy.
 
-## 3. Một key chiếm gần hết lưu lượng
+## 3. Hot key làm lệch tải partition
 
 Lấy `country` làm key thì hầu hết đơn trong nước dồn vào một partition, thêm consumer cũng không đỡ. Chọn key theo thứ cần thứ tự, như `orderId`. Key nóng mà không cần thứ tự thì gắn thêm hậu tố (salt) để rải ra.
 

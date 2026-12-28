@@ -40,9 +40,9 @@ flowchart TD
 2. Fencing stops the old worker writing results.
 3. A `UNIQUE` key stops duplicate effects.
 
-## 1. Ten million emails in 2 days
+## 1. Sizing workers by the provider's quota
 
-Divide 2 days by 10 million and you get about 17 ms per email. Most of that is waiting on the network, so sending in parallel helps a lot.
+Say a job takes 2 days to send 10 million emails, which is about 17 ms per email. Most of that is waiting on the network, so sending in parallel helps a lot.
 
 Before adding workers, ask for the provider's quota. At 1,000 emails/s the best you can do is 10,000 seconds, nearly 3 hours. Workers beyond that point only collect rate-limit errors.
 
@@ -58,9 +58,9 @@ RETURNING id;
 
 This takes a chunk nobody has started, or one whose lease ran out. When two workers run it together, `SKIP LOCKED` makes the second one pass over the locked row and take the next chunk without waiting.
 
-## 3. A 6-minute GC pause on a 5-minute lease
+## 3. Fencing blocks a worker whose lease expired
 
-Worker A stops for 6 minutes and B re-claims the chunk. A wakes up with no idea it lost the lease and carries on. It has to be stopped at the write: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. By now `owner` is B, so A's statement changes 0 rows. That is fencing.
+The lease lasts 5 minutes, but worker A hits a 6-minute GC pause and B re-claims the chunk. A wakes up with no idea it lost the lease and carries on. It has to be stopped at the write: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. By now `owner` is B, so A's statement changes 0 rows. That is fencing.
 
 A healthy worker renews its lease regularly (a heartbeat) so a long chunk isn't taken away.
 

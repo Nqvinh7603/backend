@@ -40,9 +40,9 @@ flowchart TD
 2. Fencing chặn worker cũ ghi kết quả.
 3. Khoá `UNIQUE` chặn tác dụng trùng.
 
-## 1. Mười triệu email mất 2 ngày
+## 1. Tính số worker theo quota nhà cung cấp
 
-Lấy 2 ngày chia cho 10 triệu ra khoảng 17 ms một email. Phần lớn là chờ mạng, nên gửi song song sẽ nhanh lên nhiều.
+Gửi 10 triệu email mất 2 ngày, tức 17 ms một email. Phần lớn là chờ mạng, nên gửi song song sẽ nhanh lên nhiều.
 
 Trước khi thêm worker, hỏi quota của nhà cung cấp. Họ cho 1.000 email/s thì nhanh nhất cũng mất 10.000 giây, gần 3 giờ. Thêm worker quá mức đó chỉ nhận về lỗi quá tải.
 
@@ -58,11 +58,11 @@ RETURNING id;
 
 Câu này lấy một chunk chưa ai làm, hoặc chunk đã quá hạn. Hai worker chạy cùng lúc thì `SKIP LOCKED` cho bên thứ hai bỏ qua dòng đang khoá, lấy chunk kế tiếp.
 
-## 3. GC pause 6 phút, lease chỉ có 5
+## 3. Fencing chặn worker đã hết lease
 
-Worker A dừng 6 phút, B đã nhận lại chunk. A tỉnh dậy không biết đã mất lease, cứ làm tiếp. Phải chặn A ở chỗ ghi: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. `owner` giờ là B nên A sửa 0 dòng. Đó là fencing.
+Lease 5 phút, worker A bị GC pause 6 phút, B nhận lại chunk. A tỉnh dậy không biết đã mất lease, cứ làm tiếp. Phải chặn A ở chỗ ghi: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. `owner` giờ là B nên A sửa 0 dòng. Đó là fencing.
 
-Worker đang khoẻ thì gia hạn lease định kỳ (heartbeat) để chunk chạy lâu không bị lấy mất.
+Worker khoẻ gia hạn lease định kỳ (heartbeat) để không bị lấy mất chunk.
 
 Email đã gửi thì fencing không kéo về được. Trước mỗi lần gửi, chèn một dòng vào bảng có `UNIQUE (campaign_id, user_id)`; bị trùng thì bỏ qua người đó.
 

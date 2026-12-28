@@ -40,19 +40,19 @@ flowchart TD
 2. Không đọc thẳng bảng của service khác.
 3. Cái giá: saga, dữ liệu trễ.
 
-## 1. Chữ "Product" có hai nghĩa
+## 1. Tìm ranh giới bằng bounded context
 
 Với đội bán hàng, Product là tên, ảnh, giá. Với đội kho, nó là số lượng và vị trí kệ. Ranh giới thường nằm giữa hai cách hiểu đó. Vùng mỗi từ chỉ có một nghĩa gọi là bounded context.
 
 Để tìm ra chúng, ngồi với người hiểu nghiệp vụ, liệt kê sự kiện (`OrderPlaced`, `PaymentCaptured`) rồi gom nhóm (event storming). Chia ổn thì phần lớn thay đổi chỉ chạm một service, một đội.
 
-## 2. Đổi tên một cột, báo cáo vỡ
+## 2. Không đọc thẳng bảng của service khác
 
 Service báo cáo đọc thẳng bảng `orders`. Đội đặt hàng đổi `total` thành `total_amount`, deploy xong thì báo cáo lỗi. Schema đã thành hợp đồng ngầm: sửa bảng phải hỏi mọi đội, hết deploy độc lập.
 
 Ghi chéo còn tệ hơn, vì không ai giữ được luật của dữ liệu. Cần dữ liệu thì gọi API, hoặc giữ bản sao dựng từ event.
 
-## 3. Những thứ mất đi khi tách DB
+## 3. Mất transaction và join khi tách DB
 
 Đặt hàng và thanh toán không còn chung transaction. Thanh toán hỏng thì có bước huỷ đơn: đó là saga, kèm outbox để khỏi mất event.
 

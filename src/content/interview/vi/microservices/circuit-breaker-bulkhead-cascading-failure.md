@@ -40,7 +40,7 @@ flowchart TD
 2. Bulkhead riêng cho từng dependency.
 3. Thêm timeout, retry một tầng, fallback.
 
-## 1. SMS chậm 30 giây, thanh toán treo theo
+## 1. Một dependency chậm gây sự cố dây chuyền
 
 Nhà cung cấp SMS không báo lỗi, chỉ trả lời sau 30 giây. Tomcat mặc định có 200 thread, nên 7 lời gọi SMS mỗi giây là đủ giữ hết (7 × 30 = 210). API thanh toán không dính gì tới SMS cũng hết thread để chạy.
 
@@ -51,7 +51,7 @@ SMS chậm 30 giây → thread bị giữ hết → API thanh toán cũng treo
 
 Tăng thread pool chỉ làm chuyện này tới muộn hơn.
 
-## 2. 20 chỗ cho SMS, quá 2 giây tính là chậm
+## 2. Cấu hình circuit breaker và bulkhead bằng Resilience4j
 
 ```java
 CircuitBreakerConfig cb = CircuitBreakerConfig.custom()
@@ -65,7 +65,7 @@ SMS giữ nhiều nhất 20 thread, 180 thread còn lại vẫn phục vụ than
 
 Breaker mở khi từ 50% lời gọi bị lỗi, hoặc từ 50% kéo dài quá 2 giây. Bỏ phần đếm lời gọi chậm thì nó cứ đóng suốt sự cố trên, vì SMS có trả lỗi nào đâu. Mở được 30 giây, nó cho vài lời gọi đi thử.
 
-## 3. Lúc bị từ chối thì trả gì cho người dùng
+## 3. Fallback khi lời gọi bị từ chối
 
 Danh mục sản phẩm có thể lấy từ cache cũ, tin SMS có thể xếp hàng gửi sau. Riêng thanh toán thì báo "đang xử lý", đừng giả là thành công.
 

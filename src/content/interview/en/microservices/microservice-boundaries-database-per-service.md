@@ -40,19 +40,19 @@ flowchart TD
 2. Never read another service's tables directly.
 3. The price: sagas, lagging data.
 
-## 1. "Product" means two things
+## 1. Finding boundaries with bounded contexts
 
 To the sales team, a Product is a name, a photo and a price. To the warehouse it is a quantity and a shelf. The boundary usually runs between those two meanings. The area where each word has a single meaning is called a bounded context.
 
 To find these areas, sit down with people who know the business, list events (`OrderPlaced`, `PaymentCaptured`) and group them, which is called event storming. If the split is sound, most business changes touch one service, owned by one team.
 
-## 2. A column is renamed and reports break
+## 2. Why not to read another service's tables
 
 The reporting service reads the `orders` table directly. The order team renames `total` to `total_amount`, deploys, and reports start failing. The schema has become a hidden contract: every table change means asking every team, and independent deploys are gone.
 
 That is with reads alone. Letting others write is worse, because nobody can enforce the data's rules. Whoever needs the data should call an API or keep a copy built from events.
 
-## 3. What you lose with separate DBs
+## 3. Separate DBs lose transactions and joins
 
 Ordering and payment no longer share a transaction. If payment fails, some step has to cancel the order: that is a saga, usually paired with an outbox so events aren't lost.
 

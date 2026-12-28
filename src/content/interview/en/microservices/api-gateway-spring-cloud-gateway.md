@@ -40,9 +40,9 @@ flowchart TD
 2. A route = id, uri, predicates, filters.
 3. Never run blocking code on the event loop.
 
-## 1. `GET /api/orders/1` goes through the gateway
+## 1. Routing a request with predicates and filters
 
-The client only knows the gateway's address. The gateway checks the path against its routes, finds that `/api/orders/**` matches, picks the `orders` route, strips `/api` and forwards `/orders/1` to `order-service`.
+The client calls `GET /api/orders/1` and only knows the gateway's address. The gateway checks the path against its routes, finds that `/api/orders/**` matches, picks the `orders` route, strips `/api` and forwards `/orders/1` to `order-service`.
 
 ```yaml
 spring.cloud.gateway.server.webflux.routes:
@@ -56,9 +56,9 @@ Predicates can also match on Host, Method or Header. Filters add headers, rate l
 
 Since Spring Cloud 2025.0 this config lives under `spring.cloud.gateway.server.webflux` or `.webmvc`, depending on the version you run.
 
-## 2. Low CPU, yet every route stalls
+## 2. Blocking code stalls the WebFlux event loop
 
-The WebFlux version runs on Netty with a few event-loop threads, each serving many requests. A custom filter that calls JDBC, `RestTemplate` or `block()` holds its thread, and every request relying on that thread waits too.
+The symptom is low CPU while every route stalls. The WebFlux version runs on Netty with a few event-loop threads, each serving many requests. A custom filter that calls JDBC, `RestTemplate` or `block()` holds its thread, and every request relying on that thread waits too.
 
 Take a thread dump during the freeze to see where the event-loop threads are waiting. In tests, BlockHound catches blocking calls.
 

@@ -41,13 +41,13 @@ flowchart TD
 2. Deploying together means wrong boundaries.
 3. Design for failure from day one.
 
-## 1. One discount code, five services to change
+## 1. Splitting by table creates a distributed monolith
 
 A team turned each table into a service: `orders`, `order_items`, `coupons`, `prices`, `customers`. When they add discount codes, they open five pull requests and have to deploy all five together. The system is still one block, with a network in the middle. People call this a distributed monolith.
 
 Group it by business instead, and orders, line items and discount rules sit in one order service. The same feature takes one pull request.
 
-## 2. Two checks for a boundary
+## 2. Checking boundaries with cohesion and coupling
 
 Ask first whether the logic for orders lives in one place. If it does, cohesion is high. If a small feature means editing three services, the logic has been torn apart.
 

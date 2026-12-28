@@ -44,21 +44,21 @@ flowchart TB
 2. Đọc không xoá, nhiều group đọc độc lập.
 3. Xoá theo retention hoặc compaction.
 
-## 1. Hai group đứng ở hai chỗ trên cùng P0
+## 1. Mỗi consumer group có offset riêng
 
 Record cuối của P0 trong hình có offset 41, record tiếp theo sẽ được ghi vào 42. Số này chỉ có nghĩa trong P0.
 
 Offset đã commit là record group sẽ đọc tiếp. `billing` ở 41 nên còn đúng một record, `analytics` ở 12 nên còn 30.
 
-## 2. Group mới đọc từ đâu
+## 2. Group mới bắt đầu đọc từ offset nào
 
 Group chưa commit lần nào thì Kafka nhìn `auto.offset.reset`. Đặt `earliest` thì nó đọc từ record cũ nhất còn giữ, kể cả khi group khác đã đọc hết. Mặc định là `latest`, chỉ lấy record tới sau.
 
-## 3. Trên đĩa là những file segment
+## 3. Partition lưu trên đĩa bằng các file segment
 
 Mỗi partition là một thư mục, bên trong có nhiều segment, mỗi segment gồm file log và file index. Hết hạn thì Kafka xoá cả file segment cũ, rẻ hơn xoá từng record.
 
-## 4. Giữ theo ngày hay giữ bản mới nhất
+## 4. Chọn retention hay log compaction
 
 Retention giữ dữ liệu trong N ngày hoặc N GB, mặc định 7 ngày, hợp với log sự kiện như `OrderPlaced`. Compaction giữ bản mới nhất của mỗi key, hợp với trạng thái hiện tại như cấu hình hay profile. Cần lịch sử thì chọn retention, vì compaction bỏ dần các bản cũ.
 

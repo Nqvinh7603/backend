@@ -42,13 +42,13 @@ sequenceDiagram
 2. Service tự verify JWT qua JWKS.
 3. Quyền trên đối tượng kiểm ở service.
 
-## 1. Token đi từ màn hình đăng nhập tới hoá đơn 42
+## 1. Luồng JWT từ IdP qua gateway tới service
 
 Người dùng đăng nhập ở IdP như Keycloak hay Auth0, làm MFA ở đó và cầm về một JWT ngắn hạn. IdP công bố khoá công khai ở địa chỉ JWKS để service kiểm chữ ký.
 
 Gateway loại token sai hoặc hết hạn, kèm rate limit. Service `invoice` verify lại, rồi kiểm điều gateway không biết: hoá đơn 42 có của người này không.
 
-## 2. Một pod bị chiếm gọi thẳng vào `invoice`
+## 2. Vì sao mỗi service phải tự verify JWT
 
 Kẻ tấn công đã ở trong mạng thì khỏi cần qua gateway. Nếu `invoice` tin header `X-User-Id`, hắn chỉ việc tự ghi. Còn JWT thì hắn không ký được.
 
@@ -60,9 +60,9 @@ spring.security.oauth2.resourceserver.jwt:
 
 Cấu hình này khiến service kiểm chữ ký, hạn dùng, `iss` và `aud`. Khoá công khai được cache, khỏi gọi IdP mỗi request. Mỗi service khai `audiences` riêng.
 
-## 3. Khi `orders` cần gọi tiếp sang `invoice`
+## 3. Truyền token giữa các service
 
-Đơn giản nhất là chuyển tiếp token của người dùng, với điều kiện `aud` có cả `invoice`. Token đó dùng được nhiều nơi nên lộ ra thì hại rộng.
+Khi `orders` cần gọi `invoice`, đơn giản nhất là chuyển tiếp token của người dùng, với điều kiện `aud` có cả `invoice`. Token đó dùng được nhiều nơi nên lộ ra thì hại rộng.
 
 Chặt hơn là token exchange: `orders` đổi lấy token mới chỉ dành cho `invoice`, quyền hẹp hơn. Job nền không có người dùng thì dùng client credentials, mang danh tính của service.
 

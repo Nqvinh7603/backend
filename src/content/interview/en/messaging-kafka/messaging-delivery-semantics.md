@@ -40,7 +40,7 @@ flowchart TD
 2. Default: at-least-once + idempotent.
 3. Exactly-once needs offsets in the same transaction.
 
-## 1. Two lines of code, swapped
+## 1. Commit order decides whether messages are lost or repeated
 
 ```java
 consumer.commitSync();   // at-most-once: a crash on the next line loses records

@@ -45,19 +45,19 @@ flowchart LR
 2. Pull có sẵn cơ chế tự hãm.
 3. Command khác event.
 
-## 1. Đơn đã trừ kho mà khách không nhận được email
+## 1. Mỗi service cần một `group.id` riêng
 
-Mở cấu hình ra thì thấy service email, kho và analytics khai chung một `group.id`. Kafka coi cả ba là cùng một nhóm nên chia partition cho chúng, và mỗi event `OrderPlaced` chỉ tới một service. Đơn nào rơi vào partition của kho thì service email không thấy.
+Đơn đã trừ kho mà khách không nhận được email. Cấu hình cho thấy service email, kho và analytics khai chung một `group.id`. Kafka coi cả ba là cùng một nhóm nên chia partition cho chúng, và mỗi event `OrderPlaced` chỉ tới một service. Đơn nào rơi vào partition của kho thì service email không thấy.
 
 Cho mỗi service một `group.id` riêng thì group nào cũng đọc đủ event. Muốn service email chạy nhanh hơn thì thêm instance cùng `group.id`, chúng tự chia partition với nhau.
 
-## 2. Khi consumer xử lý không kịp
+## 2. Push, pull và backpressure
 
 RabbitMQ thường đẩy (push) message ngay khi có, nên độ trễ thấp. Consumer chậm thì message dồn sang nó, bạn phải đặt giới hạn prefetch.
 
 Consumer Kafka tự kéo (pull) về. Xử lý chậm thì nó gọi `poll()` thưa đi, phần còn lại nằm yên trên broker, nên có sẵn backpressure.
 
-## 3. `ChargePayment` và `OrderPlaced`
+## 3. Phân biệt command và event
 
 `ChargePayment` là command: nhờ đúng một bên làm việc, và bên đó có thể từ chối. Nó hợp với queue, bên nhận sở hữu schema.
 

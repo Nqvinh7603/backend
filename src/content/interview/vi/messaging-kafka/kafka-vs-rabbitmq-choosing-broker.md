@@ -48,19 +48,19 @@ flowchart TB
 2. Chọn theo ngữ nghĩa trước.
 3. Có thể dùng cả hai.
 
-## 1. Service analytics lên hôm nay, cần event từ tuần trước
+## 1. Đọc lại event cũ trên Kafka và RabbitMQ
 
-Trên Kafka, analytics dùng một group mới và đọc từ offset cũ nhất còn giữ. Retention từ 7 ngày là đủ, `billing` vẫn đọc tiếp ở chỗ của nó.
+Service analytics mới cần event tuần trước. Trên Kafka, nó dùng một group mới và đọc từ offset cũ nhất còn giữ. Retention từ 7 ngày là đủ, `billing` vẫn đọc tiếp ở chỗ của nó.
 
 Trên RabbitMQ, bạn tạo queue mới rồi bind vào exchange, và queue chỉ nhận message tới sau lúc bind. Event tuần trước đã bị xoá khi `billing` ack. Muốn đọc lại phải dùng RabbitMQ Streams.
 
-## 2. Gửi mỗi loại đơn tới một nơi
+## 2. Định tuyến bằng exchange của RabbitMQ
 
-RabbitMQ làm việc này gọn hơn. Exchange `direct`, `topic`, `fanout` chọn queue theo routing key, nên đơn hoàn tiền và đơn mới đi hai đường mà consumer không phải tự lọc. Nó cũng có priority và ack từng message, hợp với task queue.
+RabbitMQ định tuyến gọn hơn. Exchange `direct`, `topic`, `fanout` chọn queue theo routing key, nên đơn hoàn tiền và đơn mới đi hai đường mà consumer không phải tự lọc. Nó cũng có priority và ack từng message, hợp với task queue.
 
 Kafka chỉ chia theo topic và key. Consumer cần một phần nhỏ vẫn phải kéo hết về.
 
-## 3. Thứ tự cân nhắc khi chọn
+## 3. Tiêu chí chọn message broker
 
 1. Cách dùng message: cần đọc lại và nhiều group độc lập thì Kafka, cần routing và chia việc thì RabbitMQ.
 2. Độ bền, thứ tự, quy mô.

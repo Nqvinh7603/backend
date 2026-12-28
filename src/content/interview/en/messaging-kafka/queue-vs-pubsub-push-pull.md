@@ -45,19 +45,19 @@ flowchart LR
 2. Pull has built-in backpressure.
 3. Commands differ from events.
 
-## 1. Stock went down but the customer got no email
+## 1. Each service needs its own `group.id`
 
-The config shows the email, inventory and analytics services all using the same `group.id`. Kafka treats them as one group and splits the partitions among them, so each `OrderPlaced` event reaches only one service. If an order lands in inventory's partition, the email service never sees it.
+Stock went down for an order but the customer got no email. The config shows the email, inventory and analytics services all using the same `group.id`. Kafka treats them as one group and splits the partitions among them, so each `OrderPlaced` event reaches only one service. If an order lands in inventory's partition, the email service never sees it.
 
 Give each service its own `group.id` and every group reads every event. To speed up the email service, add instances with the same `group.id`; they split the partitions between them.
 
-## 2. When a consumer can't keep up
+## 2. Push, pull and backpressure
 
 RabbitMQ usually pushes messages as soon as they arrive, so latency is low. With a slow consumer they pile up on its side, and you have to set a prefetch limit.
 
 A Kafka consumer pulls. When processing is slow it calls `poll()` less often and the rest stays on the broker, so backpressure is built in.
 
-## 3. `ChargePayment` and `OrderPlaced`
+## 3. Commands versus events
 
 `ChargePayment` is a command: it asks exactly one party to do something, and that party may refuse. It fits a queue, and the receiver owns the schema.
 

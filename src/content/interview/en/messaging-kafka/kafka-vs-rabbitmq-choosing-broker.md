@@ -48,19 +48,19 @@ flowchart TB
 2. Choose by semantics first.
 3. You can run both.
 
-## 1. Analytics ships today and needs last week's events
+## 1. Rereading old events in Kafka and RabbitMQ
 
-On Kafka, analytics uses a new group and reads from the oldest offset still kept. Retention of 7 days or more covers it, and `billing` carries on from its own position.
+Say a new analytics service starts today and needs last week's events. On Kafka, it uses a new group and reads from the oldest offset still kept. Retention of 7 days or more covers it, and `billing` carries on from its own position.
 
 On RabbitMQ you create a queue and bind it to the exchange, and it only receives messages that arrive after the binding. Last week's events were deleted when `billing` acked them. To read them again you would need RabbitMQ Streams, which store data differently from ordinary queues.
 
-## 2. Sending each kind of order somewhere else
+## 2. Routing messages with RabbitMQ exchanges
 
-RabbitMQ does this more neatly. `direct`, `topic` and `fanout` exchanges pick queues by routing key, so refunds and new orders take separate paths and consumers don't filter anything. It also has priorities and per-message acks, which suit task queues.
+RabbitMQ is neater than Kafka at sending each kind of order to a different place. `direct`, `topic` and `fanout` exchanges pick queues by routing key, so refunds and new orders take separate paths and consumers don't filter anything. It also has priorities and per-message acks, which suit task queues.
 
 Kafka only splits by topic and key. A consumer that wants a small part of a topic still pulls everything and throws the rest away.
 
-## 3. What to weigh, in order
+## 3. Criteria for choosing a message broker
 
 1. How messages are used: Kafka for replay and independent groups, RabbitMQ for routing and sharing out work.
 2. Durability, ordering, scale.

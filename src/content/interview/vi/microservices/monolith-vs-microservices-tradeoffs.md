@@ -41,21 +41,21 @@ flowchart TD
 2. Bắt đầu bằng modular monolith.
 3. Tránh distributed monolith.
 
-## 1. Dòng `payment.charge(order)` trước và sau khi tách
+## 1. Lời gọi hàm thành lời gọi mạng
 
-Trong monolith, dòng này là lời gọi hàm, tốn cỡ nano giây. Nó ném lỗi thì transaction rollback, đơn hàng coi như chưa có.
+Trong monolith, `payment.charge(order)` là lời gọi hàm, tốn cỡ nano giây. Nó ném lỗi thì transaction rollback, đơn hàng coi như chưa có.
 
 Tách thanh toán ra service riêng, dòng đó thành request HTTP: tốn mili giây, và timeout thì không biết tiền đã trừ chưa. Hai DB không chung transaction nên phải thêm saga và outbox. Dò lỗi cần tracing, mỗi service có pipeline và người trực riêng.
 
 Đổi lại, đội thanh toán sửa xong là deploy, khỏi chờ ai.
 
-## 2. Năm dev, một sản phẩm
+## 2. Đội nhỏ nên giữ modular monolith
 
-Nhóm cỡ này nên giữ modular monolith: một artifact, bên trong chia module rõ, không module nào đọc bảng của module khác. Ranh giới sai thì refactor trong một repo, dễ hơn dời dữ liệu giữa hai service.
+Nhóm năm dev nên giữ modular monolith: một artifact, bên trong chia module rõ, không module nào đọc bảng của module khác. Ranh giới sai thì refactor trong một repo, dễ hơn dời dữ liệu giữa hai service.
 
 Tách khi đo được lý do, chẳng hạn các đội phải chờ nhau deploy, hoặc phần xử lý ảnh ngốn CPU hơn hẳn phần còn lại.
 
-## 3. Tách rồi mà vẫn dính
+## 3. Dấu hiệu của distributed monolith
 
 Tệ nhất là distributed monolith: chịu phí mạng mà không deploy riêng được. Dấu hiệu:
 

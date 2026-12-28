@@ -43,17 +43,17 @@ flowchart TB
 2. Dàn tải thay vì sập.
 3. Trả giá: trùng, trễ, vận hành.
 
-## 1. 10.000 đơn mỗi giây, service chỉ kham được 2.000
+## 1. Broker dàn tải khi lưu lượng tăng vọt
 
 Flash sale mở 10 giây, Order API nhận 100.000 đơn. Nếu nó gọi thẳng payment service, bên kia quá tải và khách thấy lỗi timeout.
 
-Có broker ở giữa, Order API chỉ publish rồi báo khách "đã nhận đơn". Payment service vẫn làm 2.000 đơn mỗi giây, nên hết 10 giây còn 80.000 đơn nằm chờ, cần thêm 40 giây mới xong. Broker không làm service nhanh hơn và cũng không tự từ chối đơn.
+Có broker ở giữa, Order API chỉ publish rồi báo khách "đã nhận đơn". Payment service vẫn làm 2.000 đơn mỗi giây, nên hết 10 giây còn 80.000 đơn nằm chờ, cần thêm 40 giây mới xong. Broker không làm service nhanh hơn, cũng không tự từ chối đơn.
 
-## 2. Payment service chết giữa chừng
+## 2. Broker giữ message khi consumer ngừng
 
-Đơn mới vẫn vào broker. Service sống lại thì đọc tiếp phần đang chờ. Cần thêm notification service thì cho nó nhận một bản riêng, không phải sửa code bên gửi.
+Payment service ngừng thì đơn mới vẫn vào broker. Chạy lại, nó đọc tiếp phần đang chờ. Cần thêm notification service thì cho nó nhận một bản riêng, không phải sửa code bên gửi.
 
-## 3. Việc phát sinh sau khi thêm broker
+## 3. Chi phí khi thêm message broker
 
 - Thêm một hệ thống phân tán phải vận hành và giám sát.
 - Kết quả tới trễ (eventual consistency), nên giao diện cần trạng thái "đang xử lý".

@@ -44,13 +44,13 @@ flowchart TB
 2. Permanent errors go to the DLT.
 3. If order matters, same-key records wait.
 
-## 1. Lag on P0 keeps growing
+## 1. A poison pill blocks the records behind it
 
 The log repeats the same JSON parse error at offset 41. The consumer reads in order, so until it gets past 41 it never reaches 42, and every order behind it waits.
 
 Broken JSON is still broken on the hundredth try. A DB that is restarting is different: try again a few seconds later and it works. So the first job in the code is to separate these two kinds of error.
 
-## 2. Separating the errors in Spring Kafka
+## 2. Configuring retries and a DLT in Spring Kafka
 
 ```java
 var recoverer = new DeadLetterPublishingRecoverer(template);   // publish to <topic>-dlt
@@ -62,9 +62,9 @@ A temporary error is retried 3 times, 1 second apart, before it goes to the DLT.
 
 Broken JSON fails before your listener is called. Wrap the deserializer in `ErrorHandlingDeserializer` so the handler above can catch it.
 
-## 3. `Paid` is in the DLT. Can `Shipped` go ahead?
+## 3. Keeping per-key order with a DLT
 
-Not if order 7 needs its events in sequence. Put `order-7` in a table of paused keys, and hold back any later record whose key is in it. Once `Paid` is fixed, replay order 7's events in their original order and remove the key. Other orders keep running as usual.
+Say the `Paid` event of order 7 is in the DLT. If that order needs its events in sequence, `Shipped` can't go ahead yet. Put `order-7` in a table of paused keys, and hold back any later record whose key is in it. Once `Paid` is fixed, replay order 7's events in their original order and remove the key. Other orders keep running as usual.
 
 ## Follow-up questions
 

@@ -53,7 +53,7 @@ producer.send(new ProducerRecord<>("orders", "order-7", event));
 
 The producer hashes `order-7` with murmur2, takes the remainder by the partition count and sends the record straight there. Kafka keeps no table of which key lives where; it is recomputed every time. Leave the key out and the producer fills a batch for one partition before switching to another.
 
-## 2. Going from 6 to 12 partitions
+## 2. Adding partitions changes the key mapping
 
 Say a key hashes to 19. With 6 partitions it goes to P1, with 12 it goes to P7. On average about half the keys move like this.
 
@@ -67,7 +67,7 @@ Avoid it if you can by creating the topic with spare partitions. If you have to 
 
 Reducing the partition count takes the same route.
 
-## 3. One key takes most of the traffic
+## 3. A hot key overloads one partition
 
 With `country` as the key, nearly all domestic orders land in one partition, and more consumers won't help. Key by whatever needs ordering, such as `orderId`. If a hot key doesn't need order, add a suffix (a salt) to spread it out.
 

@@ -39,7 +39,7 @@ flowchart TD
 2. Idempotence drops retry duplicates.
 3. Bound retries by time.
 
-## 1. The leader dies right after saying "got it"
+## 1. Choosing `acks` to avoid losing messages
 
 With `acks=1`, the leader ACKs once it has written the record. If it dies before a follower copies it, the broker that takes over doesn't have the record, while the producer believes it was sent. `acks=all` waits until the replicas in the ISR (those keeping up with the leader) all have it.
 
@@ -49,7 +49,7 @@ With `acks=1`, the leader ACKs once it has written the record. If it dies before
 | 1 | the leader's write | the leader dies before followers copy |
 | all | every replica in the ISR | every written copy is lost |
 
-## 2. The ACK gets lost on the way back
+## 2. The idempotent producer drops retry duplicates
 
 The broker wrote the batch but its ACK never arrived, so the producer has to resend. Each batch carries a producer id and a sequence number. The broker sees that this number is already written, drops the resent copy and still ACKs.
 

@@ -41,13 +41,13 @@ flowchart TD
 2. Deploy cùng nhau là sai ranh giới.
 3. Thiết kế cho lỗi từ ngày đầu.
 
-## 1. Thêm mã giảm giá, sửa năm service
+## 1. Chia theo bảng tạo distributed monolith
 
 Một đội chia mỗi bảng thành một service: `orders`, `order_items`, `coupons`, `prices`, `customers`. Tới lúc làm mã giảm giá, họ mở năm pull request và phải deploy cả năm cùng lúc. Đó vẫn là một khối, chỉ thêm mạng ở giữa, gọi là distributed monolith.
 
 Gom theo nghiệp vụ thì đơn hàng, dòng hàng và cách tính giảm giá nằm chung service đặt hàng. Chỉ còn một pull request.
 
-## 2. Hai câu để tự kiểm ranh giới
+## 2. Kiểm tra ranh giới bằng cohesion và coupling
 
 Hỏi trước: logic của đơn hàng có nằm cùng một chỗ không? Có thì cohesion cao. Nếu một tính năng nhỏ phải sửa ba service, logic đang bị xé ra.
 

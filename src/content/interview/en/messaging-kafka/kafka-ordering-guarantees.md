@@ -39,7 +39,7 @@ flowchart TD
 2. The key is the entity that needs order.
 3. A version at the target is the last guard.
 
-## 1. The log prints `Shipped` before `Paid`
+## 1. Three causes of out-of-order events
 
 Work back from the consumer to the producer and there are three places that can swap them:
 
@@ -49,7 +49,7 @@ Work back from the consumer to the producer and there are three places that can 
 
 Fix the third one first by sending with `orderId` as the key. Once events are scattered across partitions, they are hard to put back in order later. `acks=all` or more consumers won't help, because Kafka has no topic-wide order.
 
-## 2. Many threads are fine if one order stays on one thread
+## 2. Parallel processing by key in the consumer
 
 Create a few queues inside the consumer, one thread each, and pick the queue by the hash of `orderId`. Different orders run in parallel, while one order's events always line up behind each other. If you'd rather not write the offset handling for this yourself, use Confluent Parallel Consumer in key-ordered mode.
 

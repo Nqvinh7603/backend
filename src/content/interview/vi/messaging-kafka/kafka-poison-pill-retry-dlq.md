@@ -44,13 +44,13 @@ flowchart TB
 2. Lỗi vĩnh viễn thì sang DLT.
 3. Cần thứ tự thì cùng key phải chờ.
 
-## 1. Lag của P0 tăng mãi
+## 1. Poison pill chặn các record phía sau
 
 Log lặp đi lặp lại một lỗi parse JSON ở offset 41. Consumer đọc tuần tự, chưa qua được 41 thì chưa tới 42, nên mọi đơn phía sau đứng chờ.
 
-JSON đã hỏng thì thử lần thứ một trăm vẫn hỏng. DB đang khởi động lại thì khác, vài giây sau thử lại là được. Vì vậy code phải tách hai loại lỗi này.
+JSON đã hỏng thì thử lần thứ một trăm vẫn hỏng. DB đang khởi động lại thì khác, vài giây sau thử lại là được. Code phải tách hai loại này.
 
-## 2. Tách lỗi trong Spring Kafka
+## 2. Retry và DLT trong Spring Kafka
 
 ```java
 var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang <topic>-dlt
@@ -62,9 +62,9 @@ Lỗi tạm được thử lại 3 lần, cách nhau 1 giây, rồi mới sang D
 
 JSON hỏng gây lỗi trước khi listener được gọi. Bọc deserializer bằng `ErrorHandlingDeserializer` thì handler ở trên mới bắt được.
 
-## 3. `Paid` vào DLT, `Shipped` có được đi tiếp?
+## 3. Giữ thứ tự theo key với DLT
 
-Nếu đơn 7 cần đúng thứ tự thì chưa. Ghi `order-7` vào bảng key đang tạm dừng, record sau cùng key gặp bảng này thì cất lại chờ. Sửa xong `Paid`, phát lại các event của đơn 7 theo thứ tự cũ rồi gỡ key. Đơn khác vẫn chạy.
+`Paid` của đơn 7 vào DLT, cần thứ tự thì `Shipped` phải chờ. Ghi `order-7` vào bảng key đang tạm dừng, record sau cùng key gặp bảng này thì cất lại chờ. Sửa xong `Paid`, phát lại các event của đơn 7 theo thứ tự cũ rồi gỡ key. Đơn khác vẫn chạy.
 
 ## Câu hỏi nối tiếp
 

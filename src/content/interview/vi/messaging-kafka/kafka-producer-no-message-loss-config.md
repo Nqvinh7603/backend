@@ -39,7 +39,7 @@ flowchart TD
 2. Idempotence loại bản trùng khi retry.
 3. Giới hạn retry bằng thời gian.
 
-## 1. Leader chết ngay sau khi báo đã nhận
+## 1. Chọn `acks` để không mất message
 
 Với `acks=1`, leader ghi xong là trả ACK. Nếu nó chết trước khi follower kịp chép, broker lên thay không có record đó, còn producer thì tưởng đã gửi xong. `acks=all` chờ các replica trong ISR (nhóm đang theo kịp leader) có đủ record rồi mới ACK.
 
@@ -49,7 +49,7 @@ Với `acks=1`, leader ghi xong là trả ACK. Nếu nó chết trước khi fol
 | 1 | leader ghi | leader chết trước khi follower chép |
 | all | mọi replica trong ISR | mất hết các bản đã ghi |
 
-## 2. ACK rơi giữa đường
+## 2. Idempotent producer loại bản trùng khi retry
 
 Broker đã ghi batch nhưng ACK không về tới nơi, producer đành gửi lại. Mỗi batch mang producer id và sequence number, nên broker nhận ra số này đã ghi, bỏ bản gửi lại và vẫn trả ACK.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Mặc định at-least-once + idempotent.
 3. Exactly-once cần offset chung transaction.
 
-## 1. Hai dòng code đổi chỗ cho nhau
+## 1. Thứ tự commit quyết định mất hay lặp message
 
 ```java
 consumer.commitSync();   // at-most-once: crash ở dòng dưới là mất

@@ -42,13 +42,13 @@ sequenceDiagram
 2. Services verify JWTs via JWKS.
 3. Object permissions are checked in the service.
 
-## 1. From the login screen to invoice 42
+## 1. JWT flow from the IdP to the service
 
 The user logs in at an IdP such as Keycloak or Auth0, does MFA there and gets back a short-lived JWT. The IdP publishes its public keys at a JWKS address so anyone can check the signature.
 
 The gateway drops bad or expired tokens and applies rate limits. The `invoice` service verifies the token again, then checks something the gateway can't know: whether invoice 42 belongs to this person.
 
-## 2. A compromised pod calls `invoice` directly
+## 2. Why every service must verify the JWT
 
 An attacker already inside the network has no need to go through the gateway. If `invoice` trusts an `X-User-Id` header, they simply write that header themselves. A JWT they can't sign.
 
@@ -60,9 +60,9 @@ spring.security.oauth2.resourceserver.jwt:
 
 This config makes the service check the signature, expiry, `iss` and `aud`. The public keys are cached, so there is no IdP call per request. Each service sets its own `audiences`.
 
-## 3. When `orders` has to call `invoice`
+## 3. Passing tokens between services
 
-The simplest way is to forward the user's token, provided `aud` includes `invoice`. A token like that works in several places, so a leak does wider damage.
+When `orders` has to call `invoice`, the simplest way is to forward the user's token, provided `aud` includes `invoice`. A token like that works in several places, so a leak does wider damage.
 
 Token exchange is stricter: `orders` swaps it for a new token meant only for `invoice`, with a narrower scope. A background job has no user, so it gets a token through client credentials and acts under the service's own identity.
 

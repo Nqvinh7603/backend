@@ -39,7 +39,7 @@ flowchart TD
 2. Key là entity cần thứ tự.
 3. Version ở đích là lớp cuối.
 
-## 1. Log in ra `Shipped` trước `Paid`
+## 1. Ba nguyên nhân làm đảo thứ tự event
 
 Đi ngược từ consumer về producer, có ba chỗ làm đảo được:
 
@@ -49,7 +49,7 @@ flowchart TD
 
 Sửa chỗ thứ ba trước, bằng cách gửi với key `orderId`. Event đã rải ra nhiều partition thì phía sau khó xếp lại, thêm consumer hay `acks=all` đều không giúp.
 
-## 2. Vẫn chạy nhiều thread, miễn cùng đơn cùng thread
+## 2. Xử lý song song theo key trong consumer
 
 Tạo sẵn vài hàng đợi trong consumer, mỗi hàng một thread, rồi chọn hàng theo hash của `orderId`. Hai đơn khác nhau chạy song song, còn event của một đơn luôn xếp sau nhau. Confluent Parallel Consumer có sẵn chế độ này.
 

@@ -43,17 +43,17 @@ flowchart TB
 2. Absorb load instead of crashing.
 3. The price: duplicates, delay, operations.
 
-## 1. 10,000 orders a second into a service that handles 2,000
+## 1. A broker levels load during traffic spikes
 
-Ten seconds into a flash sale, the Order API has taken 100,000 orders. If it calls the payment service directly, that service is overloaded and customers see timeouts.
+Ten seconds into a flash sale, the Order API has taken 100,000 orders. If it calls the payment service directly, which handles only 2,000 orders a second, that service is overloaded and customers see timeouts.
 
 With a broker in between, the Order API publishes and tells the customer "order received". The payment service still does 2,000 orders a second, so after those 10 seconds 80,000 orders are waiting and need another 40 seconds. The broker doesn't make the service faster, and it doesn't reject orders on its own.
 
-## 2. The payment service goes down halfway
+## 2. Messages are kept while a consumer is down
 
-New orders still reach the broker. When the service comes back it picks up what is waiting, and the Order API never notices. If you later add a notification service, you give it its own copy without touching the sender's code.
+When the payment service goes down, new orders still reach the broker. When it comes back it picks up what is waiting, and the Order API never notices. If you later add a notification service, you give it its own copy without touching the sender's code.
 
-## 3. The work a broker adds
+## 3. The cost of adding a message broker
 
 - There is one more distributed system to operate and monitor.
 - Results arrive later (eventual consistency), so the UI needs a "processing" state.
