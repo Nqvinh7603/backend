@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Code calls the **SLF4J** API, and **Logback** sits underneath by default (it comes with the starters). By default logs go to the console at **INFO**. Change the level per package with `logging.level.<package>`.
+Code calls the SLF4J API, and Logback does the work underneath by default; it comes with the starters. Logs go to the console at INFO and above. To change one package, set `logging.level.<package>`.
 
 | Level | Used for |
 |---|---|
@@ -39,7 +39,9 @@ Code calls the **SLF4J** API, and **Logback** sits underneath by default (it com
 2. Default is INFO, written to the console.
 3. `logging.level.<package>` sets a level per package.
 
-## 1. How do you set levels?
+## 1. A package's `logging.level` beats the root level
+
+You add `log.debug(...)` to `OrderService`, restart, and the line never shows up in the console. The default level is INFO, and DEBUG is below it, so the line is dropped. Lower the level for the package you are looking at:
 
 ```yaml
 logging:
@@ -49,9 +51,9 @@ logging:
     org.hibernate.SQL: DEBUG     # prints SQL statements
 ```
 
-A level set on a package applies to its sub-packages too.
+The `com.shop.order` line also covers sub-packages such as `com.shop.order.service`. A package with no line of its own, like `com.shop.user`, follows root and prints only WARN and ERROR.
 
-## 2. How do you write a log line properly?
+## 2. Log with `{}` placeholders and pass the exception last
 
 ```java
 private static final Logger log = LoggerFactory.getLogger(OrderService.class);
@@ -60,14 +62,14 @@ log.info("Order {} created for user {}", orderId, userId);
 log.error("Payment failed for order {}", orderId, ex);   // ex last, to print the stack trace
 ```
 
-Use `{}` placeholders instead of string concatenation: when the level is off, no string is built. Never log passwords, tokens or card numbers.
+When the level is off, SLF4J never builds the string. With `"Order " + orderId`, Java builds it every time before making the call. Keep passwords, tokens and card numbers out of the logs.
 
-## 3. When do you need `logback-spring.xml`?
+## 3. `logback-spring.xml` covers what properties can't
 
-When properties are not enough: a different format, JSON output, per-profile settings with `<springProfile>`.
+Levels, log files and patterns all have properties. So does JSON output: since Boot 3.4 it takes just `logging.structured.format.console=ecs`. You need the XML file for several separate appenders, or for settings that differ by profile with `<springProfile>`.
 
 ## Follow-up questions
 
-- **Can you change a level while the app runs?** Yes, through the `/actuator/loggers` endpoint, with no restart.
+- **Can you change a level while the app runs?** Yes, send a `POST` to `/actuator/loggers/<package>`. A restart brings back the level from the config file.
 - **How do you log to a file?** Set `logging.file.name`; by default only the console is used.
-- **Trap:** "Turn on DEBUG for root in prod to make investigation easier." Log volume explodes, the app slows down and data can leak; enable it only for the package you need.
+- **Trap:** Turning on DEBUG for root in prod makes every library log too, which slows the app and can put customer data in the logs. Enable it for the package you need, then turn it off.

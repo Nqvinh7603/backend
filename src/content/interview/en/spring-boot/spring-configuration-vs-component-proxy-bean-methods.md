@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A `@Configuration` class is wrapped in a **CGLIB proxy**: `@Bean` methods calling each other still get the **same singleton**. In a `@Component` (lite mode) it is a plain Java call, and every call creates a **new object**.
+A `@Configuration` class is wrapped in a CGLIB proxy, so `@Bean` methods calling each other still get the same singleton. In a `@Component` (lite mode) it is a plain Java call, and every call creates a new object.
 
 | | `@Configuration` | `@Component` or `proxyBeanMethods = false` |
 |---|---|---|
@@ -37,7 +37,9 @@ A `@Configuration` class is wrapped in a **CGLIB proxy**: `@Bean` methods callin
 2. Lite mode: calling the method creates a new object.
 3. Safest: take dependencies as method parameters.
 
-## 1. What does the bug look like?
+## 1. Lite mode creates a second `HttpPool`
+
+Put a breakpoint in the `HttpPool` constructor and start the app. It stops twice:
 
 ```java
 @Component                         // lite mode
@@ -47,22 +49,24 @@ class ClientConfig {
 }
 ```
 
-The container holds one `HttpPool`, while `PayClient` holds another that Spring does not manage.
+The first stop is Spring calling `pool()` to create the bean. The second is `pay()` calling `pool()` itself. `PayClient` keeps that second object, which Spring knows nothing about, so nobody closes it at shutdown, and metrics taken from the `HttpPool` bean miss `PayClient`'s connections.
 
-## 2. How do you fix it?
+Change `@Component` to `@Configuration` and the proxy intercepts the call in `pay()` and returns the existing bean. However many methods call `pool()`, there is one object.
 
-Take the bean as a **parameter**, which is correct in both modes:
+## 2. A bean taken as a parameter is right in both modes
 
 ```java
 @Bean PayClient pay(HttpPool pool) { return new PayClient(pool); }
 ```
 
-## 3. What is `proxyBeanMethods = false` for?
+Spring finds the `HttpPool` bean and passes it in, so nothing calls `pool()` directly any more. Write it this way even inside `@Configuration`: if someone changes the annotation later, the code still works.
 
-No proxy means a faster, lighter startup. Spring Boot's `@AutoConfiguration` turns the proxy off already.
+## 3. `proxyBeanMethods = false` drops the proxy for a lighter startup
+
+Spring no longer generates a subclass for each configuration class, which adds up when an app has hundreds of auto-configurations. Boot's `@AutoConfiguration` has it off already. Once it is off the class runs in lite mode, so its `@Bean` methods must not call each other.
 
 ## Follow-up questions
 
-- **Why can't a `@Configuration` class be `final`?** CGLIB creates a subclass to intercept the calls.
+- **Why can't a `@Configuration` class be `final`?** CGLIB has to create a subclass to intercept the calls. With `proxyBeanMethods` off, `final` is fine.
 - **Is `@SpringBootApplication` proxied?** Yes, `proxyBeanMethods = true` by default.
-- **Trap:** "`@Bean` gives a singleton anywhere." The bean in the container is a singleton, but calling the method directly in lite mode still creates another object.
+- **Trap:** Lite mode raises no error. The app runs with two pools until someone notices twice as many connections as planned.

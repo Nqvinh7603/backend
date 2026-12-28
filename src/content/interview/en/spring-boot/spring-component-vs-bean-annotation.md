@@ -15,16 +15,16 @@ quiz:
     - "One, but only if `common()` is annotated `@Lazy`"
     - "Startup fails because cross-calling `@Bean` methods is forbidden"
   answer: 1
-  why: "A `@Configuration` class is CGLIB-proxied, which intercepts cross-calls and returns the context singleton. Only in a `@Component` (lite mode) would you get two instances."
+  why: "A `@Configuration` class is CGLIB-proxied, which intercepts cross-calls and returns the context singleton. In a `@Component` (lite mode) you would get three: one for the container and one per call."
   wrong:
-    - "That only holds in lite mode (`@Component`). In `@Configuration`, the proxy intercepts the call and returns the existing bean."
+    - "Each call being a `new` only holds in lite mode (`@Component`). In `@Configuration`, the proxy intercepts the call and returns the existing bean."
     - "`@Lazy` only delays when the bean is created. The count is one thanks to the `@Configuration` proxy, with or without `@Lazy`."
     - "Cross-calling `@Bean` methods in a `@Configuration` is a supported way to wire beans; it causes no error."
 ---
 
 ## Short answer
 
-**`@Service`, `@Repository`, `@Controller`** are `@Component` with a role; scanning creates the bean. **`@Bean`** goes on a method, for classes you can't edit. **`@Configuration`** is **CGLIB-proxied** so cross-calling `@Bean` methods still yields one object.
+`@Service`, `@Repository` and `@Controller` are `@Component` with a role; put them on your own classes and scanning creates the beans. `@Bean` goes on a method, for library classes. `@Configuration` has a CGLIB proxy, so `@Bean` methods calling each other still share one object.
 
 ```mermaid
 flowchart TD
@@ -33,23 +33,19 @@ flowchart TD
   B -->|"cross-call @Bean method"| P["CGLIB proxy<br/>keeps singleton"]
 ```
 
-
 **3 points to say:**
 
 1. Stereotypes go on classes, `@Bean` on methods.
 2. `@Repository` translates DB errors to `DataAccessException`.
 3. `@Configuration` keeps singletons on cross-calls.
 
-## 1. When to use which?
+## 1. `@Service` for your classes, `@Bean` for library classes
 
-Like registering staff: your own employees are enrolled directly (stereotype), contractors need a separate contract (`@Bean`).
+`RestClient` lives in a Spring jar, so you can't edit its source to add `@Service`. You write a method that builds it, sets the base URL and timeout, returns it, and you mark that method `@Bean`.
 
-| Approach | Use when |
-|---|---|
-| `@Component`/`@Service`/`@Repository` | Your own class, simple construction |
-| `@Bean` | External class (`ObjectMapper`, `RestClient`), needs configuring |
+For your own `OrderService`, `@Service` on the class is enough. All three stereotypes are scanned like `@Component`. `@Repository` also lets Spring turn JDBC or JPA errors into `DataAccessException`.
 
-## 2. Why is `@Configuration` different from `@Component`?
+## 2. `@Configuration` intercepts calls between `@Bean` methods
 
 ```java
 @Configuration
@@ -59,14 +55,14 @@ class AppConfig {
 }
 ```
 
-CGLIB intercepts `dataSource()` and returns the existing bean. Switch to `@Component` and it's a plain Java call: **a second pool is created**.
+Reading the code, `dataSource()` seems to run twice. In fact Spring builds a CGLIB subclass of `AppConfig`, intercepts the call inside `jdbc()` and returns the existing bean. Change `@Configuration` to `@Component` and the proxy is gone, so `jdbc()` creates a second connection pool.
 
-## 3. Safe in every case?
+## 3. Take dependencies as `@Bean` method parameters
 
-Inject via **method parameters**: `@Bean JdbcTemplate jdbc(DataSource ds)`. Boot's auto-configs use `proxyBeanMethods = false` this way, for faster startup.
+Write `@Bean JdbcTemplate jdbc(DataSource ds)` and Spring passes the bean in, which is correct with or without a proxy. Boot's auto-configurations are written this way and set `proxyBeanMethods = false` to start faster.
 
 ## Follow-up questions
 
-- **Can a `@Configuration` class be `final`?** No, CGLIB needs a subclass.
-- **Do Spring Data interfaces need `@Repository`?** No, it's built in.
-- **Trap:** "`@Service` adds transaction support." No; transactions come from `@Transactional`.
+- **Can a `@Configuration` class be `final`?** No, CGLIB needs a subclass. With `proxyBeanMethods = false` it can.
+- **Do Spring Data interfaces need `@Repository`?** No, Spring Data creates the bean and translates errors itself.
+- **Trap:** `@Service` does not open a transaction. If a method writes two tables without `@Transactional`, a failure on the second leaves the first one's data behind.

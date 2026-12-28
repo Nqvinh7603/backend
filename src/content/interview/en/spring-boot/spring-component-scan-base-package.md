@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Component scan** finds classes with `@Component` (`@Service`, `@Repository`…) and makes beans. Boot **scans from the main class's package downward**; a "bean not found" usually means the class sits **outside**.
+Component scan finds classes with `@Component` (including `@Service` and `@Repository`) and creates beans. Boot scans only from the main class's package downward, so a class outside it never becomes a bean.
 
 ```mermaid
 flowchart TD
@@ -33,16 +33,15 @@ flowchart TD
   X["com.common.AuditService"] -->|"out of range"| N["No bean found"]
 ```
 
-
 **3 points to say:**
 
 1. Scanning finds annotated classes and makes beans.
 2. Only the main class's package and below.
 3. Shared libraries use auto-configuration.
 
-## 1. What is the default scan range?
+## 1. Boot scans only from the main class's package down
 
-Like roll call in a classroom: the teacher only calls their own students; a student from next door isn't counted even if present.
+The app stops at startup with `required a bean of type 'com.acme.common.IdGenerator' that could not be found`. You open `IdGenerator` and `@Service` is right there. Look at the packages next:
 
 ```text
 com.acme.shop.ShopApplication      ← @SpringBootApplication
@@ -50,20 +49,20 @@ com.acme.shop.order.OrderService   ← scanned
 com.acme.common.IdGenerator        ← NOT scanned
 ```
 
-## 2. How do you fix it?
+The main class is in `com.acme.shop`, so Spring searches `com.acme.shop` and its sub-packages. `com.acme.common` is a sibling, and Spring never reads the annotations in it.
 
-In order of preference:
+## 2. Move the main class up to the root package `com.acme`
 
-- **Move the main class** up to the root package (`com.acme`).
-- **`@Import(IdGenerator.class)`** when you only need a few classes.
-- **`scanBasePackages = "com.acme"`** when you really need a wider scan.
+Try this first. With the main class in `com.acme`, both `shop` and `common` are scanned, and entities and Spring Data repositories are looked up from there too.
 
-## 3. Should shared libraries rely on scanning?
+If you only need one or two outside classes, put `@Import(IdGenerator.class)` on a configuration class. When the main class can't move, use `@SpringBootApplication(scanBasePackages = "com.acme")`.
 
-**No.** Forcing services into the right package is a hidden constraint. Libraries should use **auto-configuration**: add the dependency and it works, still overridable.
+## 3. Shared libraries should ship auto-configuration
+
+If a library counts on scanning, every service using it must keep its main class in the right package, and a newcomer has no way of knowing that. With auto-configuration, a service adds the dependency and gets the bean, and can still declare its own to replace it.
 
 ## Follow-up questions
 
-- **Adding `@ComponentScan` next to `@SpringBootApplication`?** It replaces Boot's default filters; use `scanBasePackages`.
-- **Is a wide scan harmful?** Slower startup, unintended beans.
-- **Trap:** "Having `@Service` guarantees a bean." Only if the class is within the scan range.
+- **Is it a problem to add `@ComponentScan` next to `@SpringBootApplication`?** Yes, it replaces Boot's own scan, so the default filters are lost. Use `scanBasePackages`.
+- **Is a wide scan harmful?** Startup is slower and you may get beans you didn't want.
+- **Trap:** Adding `@Component` next to `@Service` won't fix a missing bean, because `@Service` already is a `@Component`. Check the package first.

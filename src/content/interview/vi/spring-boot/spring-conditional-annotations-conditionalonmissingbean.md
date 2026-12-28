@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Conditional...` quyết định **có tạo bean hay không** theo classpath, bean đã có hoặc property. Bạn tự khai báo bean thì bean mặc định **lùi lại** nhờ `@ConditionalOnMissingBean`.
+`@Conditional...` quyết định có tạo bean hay không theo classpath, bean đã có hoặc property. Với `@ConditionalOnMissingBean`, bạn tự khai báo bean thì bean mặc định không được tạo.
 
 | Annotation | Tạo bean khi |
 |---|---|
@@ -38,7 +38,9 @@ quiz:
 2. `OnMissingBean`: bean của bạn thắng bean mặc định.
 3. `--debug` cho biết điều kiện nào khớp.
 
-## 1. Auto-configuration dùng nó ra sao?
+## 1. `@ConditionalOnMissingBean` nhường chỗ cho bean của bạn
+
+Class dưới đây là bản rút gọn của một auto-configuration trong starter:
 
 ```java
 @AutoConfiguration
@@ -49,9 +51,9 @@ class JsonAutoConfiguration {
 }
 ```
 
-Có Jackson trên classpath và bạn chưa có `ObjectMapper` thì Boot tạo. Bạn khai báo một cái thì Boot bỏ qua.
+Spring kiểm tra lần lượt. Classpath không có Jackson thì bỏ qua cả class. Có Jackson thì tìm xem context đã có bean kiểu `ObjectMapper` chưa, chưa có mới gọi method. Bạn chỉ cần khai báo một `ObjectMapper` trong app là thay được bean mặc định. Boot 4 dùng cùng cách này cho `JsonMapper` của Jackson 3.
 
-## 2. Bật tắt tính năng bằng property thế nào?
+## 2. `@ConditionalOnProperty` bật tắt bean theo cấu hình
 
 ```java
 @Bean
@@ -59,14 +61,16 @@ Có Jackson trên classpath và bạn chưa có `ObjectMapper` thì Boot tạo. 
 SmsSender smsSender() { return new SmsSender(); }
 ```
 
-Thiếu property thì bean không được tạo, trừ khi thêm `matchIfMissing = true`.
+Môi trường test không đặt `app.sms.enabled`, nên `SmsSender` không được tạo và không tin nhắn nào gửi đi. Muốn thiếu key vẫn tạo bean thì thêm `matchIfMissing = true`.
 
-## 3. Làm sao biết điều kiện nào khớp?
+Nơi dùng `SmsSender` phải tính tới lúc bean không có, ví dụ nhận `ObjectProvider<SmsSender>`. Inject thẳng thì app lỗi khi khởi động.
 
-Chạy app với `--debug` để in conditions evaluation report, hoặc mở endpoint `/actuator/conditions`.
+## 3. Xem điều kiện nào khớp bằng `--debug`
+
+Chạy app với `--debug`, Boot in conditions evaluation report, liệt kê từng auto-configuration khớp hay không và lý do. App đang chạy thì xem ở `/actuator/conditions` nếu đã expose.
 
 ## Câu hỏi nối tiếp
 
-- **Dùng `@ConditionalOnMissingBean` trong config thường được không?** Không nên: kết quả phụ thuộc thứ tự nạp bean. Auto-configuration chạy sau bean của bạn nên mới đáng tin.
-- **Khác `@Profile` thế nào?** `@Profile` chỉ xét profile đang bật; bản thân nó cũng là một `@Conditional`.
-- **Bẫy:** "Thêm starter là chắc chắn có bean." Điều kiện không khớp thì bean không được tạo.
+- **Dùng `@ConditionalOnMissingBean` trong config thường được không?** Không nên, vì kết quả phụ thuộc thứ tự đăng ký bean. Auto-configuration được xử lý sau config của bạn nên mới đáng tin.
+- **Khác `@Profile` thế nào?** `@Profile` chỉ xét profile đang bật. Nó cũng là một `@Conditional`.
+- **Bẫy:** Đã thêm starter mà vẫn thiếu bean thì đừng vội tự khai báo lại. Mở report xem điều kiện nào không khớp, thường là thiếu một class hoặc một property.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Constructor injection** gives `final` fields and an object **valid from creation**. A cycle through constructors means Spring **can't create either bean first** and fails at startup; the right fix is **redesign**.
+Constructor injection gives you `final` fields and an object that has all its dependencies from creation. When two beans need each other through constructors, neither can be created first and startup fails. Fix the design to remove the cycle.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,32 @@ flowchart TD
   E -->|"fix the design"| F["Split a service<br/>or use events"]
 ```
 
-
 **3 points to say:**
 
-1. Constructor: `final`, easy to test.
-2. Constructor cycles fail immediately.
+1. Constructor: `final` fields, easy to test.
+2. Constructor cycles fail at startup.
 3. Fix by extracting a service or using events.
 
-## 1. How do the three injection styles compare?
+## 1. A constructor forces you to supply every dependency
 
-Like buying a toy: a box with every part from the start (constructor) is reassuring; a box that gets parts added later (setter, field) may end up missing some.
+Write a unit test for an `OrderService` with `@Autowired` fields: `new OrderService()` compiles, then `create()` throws a `NullPointerException` because `paymentService` was never set. With a constructor, the compiler makes you pass a `paymentService`. The field can also be `final`.
 
-| Style | Pros | Cons |
-|---|---|---|
-| Constructor | `final`, complete, easy to test | Long when a class does too much |
-| Setter | Optional dependencies | Object may be incomplete |
-| Field `@Autowired` | Short | Not `final`, hard to test |
+So use the constructor by default. Setters suit optional dependencies only. A constructor with seven or eight parameters usually means the class does too much.
 
-## 2. Why do constructor cycles fail?
+## 2. A constructor cycle throws `BeanCurrentlyInCreationException`
 
-A needs B built, B needs A built: **neither can go first**, and startup fails with `BeanCurrentlyInCreationException`. Since **Spring Boot 2.6**, cycles are **banned by default** even through fields/setters.
+`new OrderService(...)` needs a `PaymentService`, and creating a `PaymentService` needs an `OrderService`. Spring detects this at startup and prints the beans in the cycle.
 
-## 3. How do you fix it?
+With fields or setters, Spring can `new` the object first and assign dependencies afterwards, so technically it can break the cycle. Since Spring Boot 2.6 that is banned by default too. Turning it back on with `spring.main.allow-circular-references=true` does not help a constructor cycle.
 
-1. **Extract** the shared part into a third service.
-2. **Use an event** if B only needs to notify A.
-3. **Temporarily**: `@Lazy` on the constructor parameter or `ObjectProvider<A>`.
+## 3. Extract a service or use an event to remove the cycle
+
+If both sides need the same logic, move it to a third service that both can call. If `PaymentService` only has to report that payment went through, let it publish an event and have `OrderService` listen.
+
+When you can't fix it right now, put `@Lazy` on one constructor parameter or take an `ObjectProvider<OrderService>`. The app starts, but the cycle is still there.
 
 ## Follow-up questions
 
-- **How does `@Lazy` work?** It injects a proxy; the real bean is created on first call.
-- **Catch cycles early?** ArchUnit checks dependencies between modules.
-- **Trap:** "Spring resolves cycles, so it's fine." Modern Boot blocks them on purpose because they hide bad design.
+- **How does `@Lazy` work?** Spring injects a proxy, which fetches the real bean from the container only when a method is called.
+- **How do you catch cycles early?** ArchUnit has a rule against cycles between packages.
+- **Trap:** Switching from the constructor to `@Autowired` fields to silence the error still fails on Boot 2.6 and later, and you lose the `final` fields as well.

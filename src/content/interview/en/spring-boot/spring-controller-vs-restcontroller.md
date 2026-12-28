@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@RestController` = `@Controller` + `@ResponseBody`**: the return value is written straight to the body (JSON). With `@Controller`, a returned string is a **view name** rendered as HTML. **Post/Redirect/Get**: after a POST, redirect to a GET.
+`@RestController` is `@Controller` plus `@ResponseBody`, so the return value is written straight to the body. In a `@Controller`, a returned string is the name of a view to render as HTML. Post/Redirect/Get: after handling a POST, redirect to a GET page.
 
 ```mermaid
 flowchart TD
@@ -33,29 +33,25 @@ flowchart TD
   P["POST form"] -->|"redirect: 302"| G["GET result page<br/>F5 only re-GETs"]
 ```
 
-
 **3 points to say:**
 
 1. `@RestController` returns data, `@Controller` a view name.
 2. Redirect: 2 requests; forward: 1.
 3. PRG stops form resubmission on F5.
 
-## 1. Where do the two annotations differ?
+## 1. `@ResponseBody` decides whether a string is a view or the body
 
-Like a restaurant: `@Controller` plates the dish nicely (HTML), `@RestController` packs it for takeaway (JSON).
+Take the same line, `return "orders"`. In a `@Controller`, Spring looks for a template named `orders` and sends back an HTML page. In a `@RestController`, the client gets the word `orders` in the body.
 
-- **`@Controller`**: `return "orders/list"` → finds a template and renders HTML.
-- **`@RestController`**: `return orderDto` → turns the object into JSON.
+APIs usually return an object, such as `return orderDto`, and Spring turns it into JSON. If an app serves both HTML pages and an API, keep them in separate controllers; that reads better than `@ResponseBody` on individual methods.
 
-## 2. Redirect vs forward?
+## 2. Redirect starts a new request, forward stays in the old one
 
-| | `redirect:/orders/42` | `forward:/orders/42` |
-|---|---|---|
-| Requests | 2 | 1 |
-| Browser URL | Changes | Unchanged |
-| Request data | Lost (use flash attributes) | Kept |
+With `redirect:/orders/42`, the server answers 302 and the browser calls the new URL. The address bar changes and the old request's attributes are gone. To carry a message to the next page, use a flash attribute.
 
-## 3. How is PRG written?
+With `forward:/orders/42`, the server passes the request on internally. The browser sees one request, the URL stays the same and the attributes are still there. After writing data, choose redirect.
+
+## 3. Post/Redirect/Get prevents a duplicate order on F5
 
 ```java
 @PostMapping("/orders")
@@ -66,10 +62,10 @@ String create(@Valid OrderForm form, RedirectAttributes ra) {
 }
 ```
 
-Without PRG, F5 on the result page resends the POST and can **create a duplicate order**.
+If this method rendered the result page directly, the browser's last request would still be the POST. The customer presses F5, confirms the resend, and there is a second order.
 
 ## Follow-up questions
 
-- **What does a REST API return after create?** `201 Created` with `Location`, no redirect.
-- **Is PRG enough to stop duplicates?** No; a double click still sends two POSTs, so the server needs idempotency.
-- **Trap:** "Redirect and forward only differ in URL." They also differ in request count and data lifetime.
+- **What does a REST API return after a create?** `201 Created` with a `Location` header, no redirect.
+- **Is PRG enough to stop duplicates?** No. A double click on the order button still sends two POSTs, so the server needs idempotency.
+- **Trap:** `return "redirect:/orders/42"` in a `@RestController` redirects nobody; the client gets that literal string with status 200. Return a `ResponseEntity` with a 3xx status and `Location` there.

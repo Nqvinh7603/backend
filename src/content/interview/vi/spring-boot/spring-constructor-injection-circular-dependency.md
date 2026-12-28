@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Constructor injection** cho field `final`, object **hợp lệ ngay khi tạo**. Vòng tròn qua constructor thì Spring **không tạo được bean nào trước**, lỗi khi khởi động; cách đúng là **sửa thiết kế**.
+Constructor injection cho field `final`, object đủ dependency ngay khi tạo. Hai bean cần nhau qua constructor thì không bean nào tạo được trước, app lỗi lúc khởi động. Nên sửa thiết kế.
 
 ```mermaid
 flowchart TD
@@ -34,37 +34,32 @@ flowchart TD
   E -->|"sửa thiết kế"| F["Tách service<br/>hoặc dùng event"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. Constructor: `final`, dễ test.
-2. Vòng tròn qua constructor lỗi ngay.
+1. Constructor: field `final`, dễ test.
+2. Vòng tròn qua constructor lỗi ngay khi khởi động.
 3. Sửa bằng tách service hoặc event.
 
-## 1. Ba kiểu injection so với nhau thế nào?
+## 1. Constructor bắt buộc truyền đủ dependency
 
-Giống mua đồ chơi: hộp có đủ linh kiện ngay từ đầu (constructor) thì yên tâm, còn hộp bổ sung linh kiện dần (setter, field) dễ thiếu.
+Viết unit test cho `OrderService` dùng field `@Autowired`: `new OrderService()` biên dịch được, nhưng gọi `create()` thì `NullPointerException` vì `paymentService` chưa có. Với constructor, trình biên dịch bắt bạn truyền `paymentService` vào. Field cũng để `final` được.
 
-| Kiểu | Ưu | Nhược |
-|---|---|---|
-| Constructor | `final`, đủ dependency, dễ test | Dài khi class ôm quá nhiều việc |
-| Setter | Dependency tuỳ chọn | Object có thể thiếu |
-| Field `@Autowired` | Ngắn | Không `final`, khó test |
+Nên mặc định dùng constructor. Setter chỉ hợp với dependency tuỳ chọn. Constructor dài bảy tám tham số thường là dấu hiệu class làm quá nhiều việc.
 
-## 2. Vì sao vòng tròn qua constructor lỗi?
+## 2. Vòng phụ thuộc qua constructor gây `BeanCurrentlyInCreationException`
 
-A cần B tạo xong, B cần A tạo xong: **không ai tạo được trước**, khởi động lỗi `BeanCurrentlyInCreationException`. Từ **Spring Boot 2.6**, vòng tròn bị **cấm mặc định** kể cả qua field/setter.
+Muốn `new OrderService(...)` phải có `PaymentService`, mà muốn có `PaymentService` lại cần `OrderService`. Spring phát hiện lúc khởi động và in ra các bean trong vòng.
 
-## 3. Sửa thế nào?
+Với field hoặc setter, Spring có thể `new` object trước rồi gán dependency sau, nên về kỹ thuật là gỡ được. Từ Spring Boot 2.6, cách này cũng bị cấm mặc định. Bật lại bằng `spring.main.allow-circular-references=true` không cứu được vòng qua constructor.
 
-1. **Tách** phần dùng chung ra service thứ ba.
-2. **Dùng event** nếu B chỉ cần báo cho A.
-3. **Tạm thời**: `@Lazy` trên tham số constructor hoặc `ObjectProvider<A>`.
+## 3. Tách service hoặc dùng event để bỏ vòng phụ thuộc
+
+Nếu hai bên cần chung một đoạn logic, chuyển nó sang service thứ ba cho cả hai gọi. Nếu `PaymentService` chỉ cần báo đã thu tiền, cho nó phát event và `OrderService` lắng nghe.
+
+Chưa sửa ngay được thì đặt `@Lazy` lên một tham số constructor, hoặc nhận `ObjectProvider<OrderService>`. App chạy được nhưng vòng phụ thuộc vẫn còn.
 
 ## Câu hỏi nối tiếp
 
-- **`@Lazy` hoạt động ra sao?** Inject một proxy; bean thật tạo ở lần gọi đầu.
-- **Phát hiện vòng tròn sớm?** ArchUnit kiểm phụ thuộc giữa các module.
-- **Bẫy:** "Spring tự gỡ vòng tròn nên không sao." Boot hiện đại cố tình chặn vì nó che thiết kế xấu.
+- **`@Lazy` hoạt động ra sao?** Spring inject một proxy, khi gọi method mới lấy bean thật từ container.
+- **Phát hiện vòng tròn sớm bằng gì?** ArchUnit có luật cấm phụ thuộc vòng giữa các package.
+- **Bẫy:** Đổi constructor sang field `@Autowired` để hết lỗi thì trên Boot 2.6 trở lên vẫn lỗi, lại mất field `final`.

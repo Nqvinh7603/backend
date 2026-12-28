@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-CORS là luật của **trình duyệt**: trang khác origin chỉ đọc được response khi server cho phép. Spring có `@CrossOrigin` cho từng controller, `addCorsMappings` cho cả app. Có Spring Security thì bật `http.cors()`.
+CORS là luật của trình duyệt: JavaScript ở origin khác chỉ đọc được response khi server cho phép. Cấu hình cả app bằng `addCorsMappings`; `@CrossOrigin` cho ngoại lệ. Có Spring Security thì thêm `http.cors()`.
 
 | Cách | Phạm vi |
 |---|---|
@@ -38,7 +38,9 @@ CORS là luật của **trình duyệt**: trang khác origin chỉ đọc đư�
 2. Cấu hình global dễ kiểm soát hơn.
 3. Có Security thì bật `http.cors()`.
 
-## 1. Cấu hình global viết thế nào?
+## 1. `addCorsMappings` khai báo origin được phép cho cả app
+
+Frontend ở `https://shop.example.com` gọi API ở `https://api.example.com`, console của trình duyệt báo `blocked by CORS policy`. Hai địa chỉ khác origin, nên API phải nói rõ là cho phép shop:
 
 ```java
 @Configuration
@@ -52,16 +54,20 @@ class WebConfig implements WebMvcConfigurer {
 }
 ```
 
-## 2. Vì sao có Spring Security thì vẫn bị chặn?
+Để ở một chỗ thì thêm hay bỏ một origin chỉ sửa một dòng. Rải `@CrossOrigin` lên hai mươi controller thì rất dễ sót. Chỉ dùng nó khi một endpoint cần luật riêng, ví dụ widget cho site khác nhúng.
 
-Request **preflight** `OPTIONS` không mang cookie hay token, nên filter của Security từ chối trước khi tới Spring MVC. Bật `http.cors(Customizer.withDefaults())` để CORS được xử lý trước.
+## 2. Spring Security trả 401 cho preflight `OPTIONS`
 
-## 3. Lỗi hay gặp là gì?
+Trước request có header `Authorization`, trình duyệt gửi một request `OPTIONS` để hỏi server có cho phép không. Request này không mang cookie hay token. Filter của Security chạy trước Spring MVC, thấy chưa đăng nhập nên trả 401, và `addCorsMappings` không kịp chạy.
 
-`allowedOrigins("*")` đi cùng `allowCredentials(true)` bị Spring từ chối bằng exception. Liệt kê origin cụ thể hoặc dùng `allowedOriginPatterns`.
+Thêm `http.cors(Customizer.withDefaults())` vào `SecurityFilterChain`. Security sẽ xử lý CORS trước bước xác thực và dùng lại cấu hình của MVC.
+
+## 3. `allowedOrigins("*")` không đi cùng `allowCredentials(true)`
+
+Spring ném exception khi gặp cặp này, vì nó cho mọi trang web gọi API kèm cookie của người dùng. Hãy liệt kê từng origin. Có nhiều subdomain thì dùng `allowedOriginPatterns("https://*.example.com")`.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao Postman gọi được mà trình duyệt lỗi?** Postman không áp dụng CORS.
-- **Preflight là gì?** Request `OPTIONS` trình duyệt gửi trước để hỏi server có cho phép không.
-- **Bẫy:** "CORS bảo vệ API khỏi người lạ." Không; nó chỉ ngăn JavaScript ở trang khác đọc response. Bảo vệ API là việc của xác thực.
+- **Request nào không cần preflight?** Request đơn giản, như `GET` không có header tự thêm.
+- **Bẫy:** Đừng coi CORS là lớp bảo vệ API. Gọi bằng `curl` thì không có trình duyệt nào chặn, nên endpoint thiếu xác thực vẫn trả dữ liệu cho bất kỳ ai.

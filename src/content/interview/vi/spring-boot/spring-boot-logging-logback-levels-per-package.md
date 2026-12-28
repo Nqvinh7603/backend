@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Code gọi API **SLF4J**, bên dưới mặc định là **Logback** (có sẵn trong các starter). Mặc định ghi ra console ở level **INFO**. Đổi level theo package bằng `logging.level.<package>`.
+Code gọi API SLF4J, bên dưới mặc định là Logback, có sẵn trong các starter. Log ra console từ level INFO trở lên. Muốn đổi cho một package thì đặt `logging.level.<package>`.
 
 | Level | Dùng cho |
 |---|---|
@@ -39,7 +39,9 @@ Code gọi API **SLF4J**, bên dưới mặc định là **Logback** (có sẵn 
 2. Mặc định INFO, ghi ra console.
 3. `logging.level.<package>` chỉnh từng package.
 
-## 1. Chỉnh level thế nào?
+## 1. `logging.level` của package thắng level của root
+
+Bạn thêm `log.debug(...)` vào `OrderService`, chạy lại app mà console không có dòng đó. Level mặc định là INFO, còn DEBUG thấp hơn nên bị bỏ. Hạ level cho đúng package đang xem:
 
 ```yaml
 logging:
@@ -49,9 +51,9 @@ logging:
     org.hibernate.SQL: DEBUG     # in câu SQL
 ```
 
-Level đặt cho một package áp dụng cho cả package con.
+Dòng `com.shop.order` áp dụng cho cả package con như `com.shop.order.service`. Package không có dòng riêng, ví dụ `com.shop.user`, thì theo root, nên chỉ in WARN và ERROR.
 
-## 2. Viết log sao cho đúng?
+## 2. Ghi log bằng placeholder `{}` và truyền exception ở cuối
 
 ```java
 private static final Logger log = LoggerFactory.getLogger(OrderService.class);
@@ -60,14 +62,14 @@ log.info("Order {} created for user {}", orderId, userId);
 log.error("Payment failed for order {}", orderId, ex);   // ex ở cuối để in stack trace
 ```
 
-Dùng placeholder `{}` thay vì nối chuỗi: level đang tắt thì không tốn công tạo chuỗi. Không log password, token, số thẻ.
+Khi level đang tắt, SLF4J không ghép chuỗi, còn viết `"Order " + orderId` thì Java luôn ghép trước rồi mới gọi hàm. Password, token và số thẻ không được đưa vào log.
 
-## 3. Khi nào cần `logback-spring.xml`?
+## 3. `logback-spring.xml` dành cho phần property không làm được
 
-Khi property không đủ: đổi format, ghi JSON, cấu hình theo profile bằng `<springProfile>`.
+Đổi level, ghi file hay đổi pattern đều có property. Ghi JSON cũng vậy: từ Boot 3.4 chỉ cần `logging.structured.format.console=ecs`. Cần file XML khi muốn nhiều appender riêng, hoặc cấu hình khác nhau theo profile bằng `<springProfile>`.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi level khi app đang chạy được không?** Được, qua endpoint `/actuator/loggers`, không cần restart.
+- **Đổi level khi app đang chạy được không?** Được, gửi `POST` tới `/actuator/loggers/<package>`. Restart thì level về như trong file cấu hình.
 - **Muốn ghi ra file?** Đặt `logging.file.name`; mặc định chỉ ghi console.
-- **Bẫy:** "Bật DEBUG cho root trên prod để dễ điều tra." Log tăng vọt, app chậm và dễ lộ dữ liệu; chỉ bật cho package cần xem.
+- **Bẫy:** Bật DEBUG cho root trên prod làm mọi thư viện cùng ghi log, app chậm đi và dữ liệu khách dễ lọt vào log. Chỉ bật cho package cần xem, xong thì tắt.
