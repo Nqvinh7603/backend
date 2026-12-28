@@ -1,6 +1,6 @@
 ---
 title: "Redis: choosing data structures for real problems"
-description: "A hash or a JSON string for an object, a shopping cart as a hash, a queue as a list or a stream, sets for likes and mutual friends, sorted sets for leaderboards, and a case study of a ZSET delay queue that auto-cancels ride requests: why read-then-delete processed 784 duplicates out of 2,000 rides."
+description: "Four workers cancel expired rides together, and 784 of 2,000 rides get cancelled more than once. Fix that first, then move on to carts, an email queue, likes and leaderboards to see which Redis structure suits each job."
 date: 2026-11-18
 area: database
 level: mid
@@ -13,23 +13,7 @@ tags: [redis-data-structures, redis-hash, sorted-set, delay-queue, redis-streams
 > **Redis** series: [1. Redis internals: why it is fast](/en/posts/redis-ben-trong-vi-sao-nhanh) · [2. Persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster) · **3. Choosing data structures for real problems**
 
 :::summary
-```mermaid
-flowchart TD
-  A{"What's the problem?"} -->|"Cache, counters, locks"| B["String"]
-  A -->|"Edit single fields"| C["Hash"]
-  A -->|"Queue without acks"| D["List"]
-  A -->|"Need acks"| E["Stream"]
-  A -->|"Likes, dedup"| F["Set"]
-  A -->|"Rankings, delayed queues"| G["Sorted set"]
-```
-
-- The right structure means one round trip instead of five, and no race conditions.
-- Hash: read or edit one field with one atomic command. JSON string: when you always read/write the whole object.
-- A list used as a queue has no acks: `BRPOP` then a crash loses the message. Need acks? Use a Stream.
-- Trap number one: reading then writing/deleting in two separate commands. Measured: 784 duplicate cancellations out of 2,000 rides.
-- Redis is fast but can lose data; the DB stays the source of truth.
-
-**Read on if:** your Redis code is nothing but `opsForValue().set(key, json)`.
+Each Redis data type comes with commands that finish a whole job on the server. Pick the right type and you save network round trips, and you avoid the bugs that come from reading in one command and writing in another. Anything you can't afford to lose still needs a copy in the database.
 :::
 
 ::::sheet
@@ -98,32 +82,15 @@ Few round trips, no long work on the server, and every key with a controlled siz
 - Letting Redis be the only place that knows which rides to cancel.
 ::::
 
-## 1. The problem
+A ride app has a rule: if no driver accepts within 10 minutes, the ride is cancelled. You put ride ids into a sorted set, scored by expiry time. Every second, four workers fetch the ones that are due with `ZRANGEBYSCORE`, cancel them, then remove them with `ZREM`.
 
-A ride nobody accepts within 10 minutes is cancelled automatically. Four workers each run `ZRANGEBYSCORE` to fetch due rides and only then `ZREM`: with 2,000 rides expiring within 1 second, **784 rides are cancelled more than once**, and customers get two notifications and two refunds.
+Let 2,000 rides expire within the same second and 784 of them are cancelled more than once. Customers get two notifications, and some are refunded twice.
 
-## 2. Key idea
+## Four workers holding the same list
 
-Redis is a toolbox: each data type comes with **commands that run atomically on the server**. Stuffing everything into JSON strings is using only the hammer: with `GET` → edit → `SET`, two instances editing different fields overwrite each other.
+A sorted set suits this job: it is always ordered by score, so finding what is due is quick. What breaks is the gap between the two commands. The first worker has read the list but hasn't removed anything yet, and the other three read exactly the same list.
 
-| Type | Use when | Don't use when |
-| --- | --- | --- |
-| **String** | serialised caches, `INCR` counters, `SET NX PX` locks | you need to edit single fields of an object |
-| **Hash** | objects edited by field, carts via `HINCRBY cart:{u1} p100 2` | deeply nested objects you always read whole |
-| **List** | recent items (`LPUSH` + `LTRIM`), queues where losing a few jobs is fine | you need acks or several consumer groups |
-| **Stream** | acks (`XACK`), consumer groups, reclaiming abandoned work (`XAUTOCLAIM`) | high volume, long retention on disk: Kafka, RabbitMQ |
-| **Set** | likes, dedup (`SADD` returns 0 if present), mutual friends | `SINTER` on two million-member sets: blocks all of Redis |
-| **Sorted set** | leaderboards, top N, delayed queues (score = due time) | tie-breaking by time without encoding it in the score |
-
-### 2.1 The two-command trap
-
-Any "read then write" or "write then set TTL" split across two commands has a gap:
-
-- `INCR` then `EXPIRE`: if the app dies in between, the counter lives forever and the user is blocked permanently. Combine with `MULTI/EXEC`, Lua, or `EXPIRE key ttl NX` (Redis 7) in one transaction.
-- `BRPOP` removes the element before processing: a dying consumer loses the job. A reliable queue uses `BLMOVE queue processing`, then `LREM` when done.
-- `ZRANGEBYSCORE` then `ZREM`: several workers get the same list. Claim atomically with Lua.
-
-## 3. In Java
+Redis runs a Lua script from start to finish without letting any other command in. Put the read and the removal in one script and only one worker gets each ride:
 
 ```java
 static final String CLAIM = """
@@ -145,64 +112,69 @@ void cancel(String rideId) {                              // the DB is still the
 // naive: duplicates=784 / 2000   atomic: duplicates=0
 ```
 
-::::deep[Delayed queues: what else can break]
-| Delayed-queue approach | Gain | Cost |
-| --- | --- | --- |
-| Scan the DB `WHERE status = 'WAITING' AND expires_at < now()` with `SKIP LOCKED` | one source of truth, nothing lost | steady DB load; fine for a few thousand jobs a minute, consider it first |
-| Key TTL + keyspace notifications | no scanning | notifications are unreliable pub/sub: a lost connection loses events |
-| **ZSET** + Lua claim | low latency, work spread across instances | you handle crashes, idempotency, a safety net |
-| Broker with delay (RabbitMQ, SQS) | acks, retries | more infrastructure; cancelling a scheduled message is hard |
+Look at the `UPDATE` in `cancel` too. A driver may tap accept just as the worker is cancelling, so the condition `status = 'WAITING'` in the database is what decides. If no row changes, the worker moves on and sends the customer nothing.
 
-- **Crash after claiming**: the element left the ZSET and the ride sits in `WAITING` forever. Claim into a `processing` ZSET (score = now + 60 seconds) instead of deleting outright, or scan the DB every 5 minutes for rides `WAITING` longer than 11 minutes.
-- **Lost Redis data** (async failover, an accidental flush): the DB scan safety net covers this too. Redis shouldn't be the only place that knows which rides to cancel.
-- **Duplicate notifications**: only send after a successful `UPDATE`, ideally through an outbox.
-- **A huge ZSET on Cluster** is one key on one node: split into buckets `order:pending-timeout:{0..15}`.
-- **Cart hashes**: a 30-day TTL extended on every edit; never store prices in the cart; a negative `HINCRBY` needs a Lua "decrement, delete the field at ≤ 0".
-::::
+One hole is left. If a worker takes a ride off the set and dies before the `UPDATE`, or Redis fails over and loses its last few writes, that ride stays `WAITING` forever. A job that scans the database every 5 minutes for rides that have waited over 11 minutes covers both cases.
 
-## 4. Working with AI
+And if you need that scan anyway, ask whether you need the sorted set. For a few thousand jobs a minute, scanning the rides table with `FOR UPDATE SKIP LOCKED` is enough, and the truth lives in one place. I would add Redis only once those scans start to weigh on the database.
 
-**Delegate to AI:** Lua scripts for multi-step operations, tests with many workers claiming at once, measuring `MEMORY USAGE` of two storage options.
+## The same gap in counters and carts
 
-**Check yourself:**
+Once you know what to look for, you will see the gap between two commands in other places.
 
-- [ ] No read-modify-write of JSON objects; edit fields with `HSET`, or delete the cache after writing the DB.
-- [ ] `INCR` + `EXPIRE` and `ZRANGEBYSCORE` + `ZREM` live in one Lua script or transaction.
-- [ ] Queues needing acks use a Stream or a broker, not plain `BRPOP`.
-- [ ] No `SINTER`, `SMEMBERS`, `HGETALL` on collections that can grow large.
+Limiting API calls with `INCR` and then `EXPIRE` is one. If the app dies between them, the counter never expires and that user is blocked for good. Put both in `MULTI/EXEC` or in Lua.
 
-## 5. Exercises
+A cart stored as a JSON string has it too. A customer opens two tabs, each reads the cart, adds an item and writes it back, and the later write wipes out the other tab's item. With a hash, each item is a field, and adding two of item A is just `HINCRBY cart:{u1} p100 2`, with nobody reading the whole cart. I still use a JSON string for things that are always read and written whole, like a cached query result.
 
-### Exercise 1: A monthly leaderboard with tie-breaking
+## A queue that can lose work
 
-You need the top 10, the current player's rank, and ties broken by who reached the score first. Max score is 100,000. Old monthly boards are kept 3 months, then deleted. AI suggests `ZINCRBY lb 50 alice`. Is that enough?
+A list is the shortest way to a queue: `LPUSH` at one end, `BRPOP` at the other. But `BRPOP` deletes the item as it hands it over, so if the consumer dies halfway, the job goes with it.
+
+Streams exist for this. The consumer calls `XACK` only when the job is done. If a job has been left hanging too long, another consumer takes it over with `XAUTOCLAIM`, and several groups can read the same stream. I use a list only where losing a few jobs doesn't matter. For large volumes, or work that must sit on disk for long, see [Kafka or RabbitMQ](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
+
+## Likes and rankings
+
+A set holds no duplicates, so when `SADD` returns 0 you know this person has already liked the post. It can also find mutual friends with `SINTER`, though intersecting two sets of a million members makes every other command wait.
+
+A leaderboard brings us back to the sorted set: points are the score, and the top 10 is one command. Players with equal points are ordered by name. If whoever got there first should rank higher, you have to fold the time into the score, as in exercise 1.
+
+When you aren't sure, follow this chart:
+
+```mermaid
+flowchart TD
+  A{"What's the problem?"} -->|"Cache, counters, locks"| B["String"]
+  A -->|"Edit single fields"| C["Hash"]
+  A -->|"Queue without acks"| D["List"]
+  A -->|"Need acks"| E["Stream"]
+  A -->|"Likes, dedup"| F["Set"]
+  A -->|"Rankings, delayed queues"| G["Sorted set"]
+```
+
+## Exercises
+
+### Exercise 1: A monthly leaderboard
+
+You need the top 10, the current player's rank, and on equal points whoever got there first goes on top. The maximum is 100,000 points. Old months are kept for 3 more months, then deleted. AI suggests `ZINCRBY lb 50 alice`. What is missing?
 
 ::::deep[Solution to Exercise 1]
-- No: with `ZINCRBY`, ties sort by member name, not by time.
-- Score = `points × 10^10 + (9_999_999_999 − epochSecond when reached)`. With points ≤ 100,000 the max score is ~10¹⁵ < 2⁵³, so a double stays exact.
-- Add points with Lua: read the old score, extract points (`math.floor(score / 1e10)`), add, combine with the new timestamp, `ZADD`.
-- Top 10: `ZREVRANGE lb:{2026-11} 0 9 WITHSCORES`; rank: `ZREVRANK` + 1. Cleanup: `EXPIREAT` at the end of the third month. With tens of millions of players keep only the top 10,000 (`ZREMRANGEBYRANK`) and full scores in the DB.
+`ZINCRBY` adds the points correctly, but ties are ordered by name.
+
+Set the score to `points × 10^10 + (9_999_999_999 − epochSecond when reached)`. With at most 100,000 points the score is around 10¹⁵, below 2⁵³, so a double still holds it exactly. Add points in Lua: read the old score, take the points out with `math.floor(score / 1e10)`, add, attach the new time and `ZADD`.
+
+The top 10 is `ZREVRANGE lb:{2026-11} 0 9 WITHSCORES`, and the rank is `ZREVRANK` plus 1. Set `EXPIREAT` to the end of the third month so Redis deletes the board itself. With tens of millions of players, keep only the top 10,000 with `ZREMRANGEBYRANK` and leave the full scores in the database.
 ::::
 
-### Exercise 2: Review an email queue that's "simple and reliable"
+### Exercise 2: Emails that vanish on deploy
 
-AI wrote the consumer `String job = redis.opsForList().rightPop("mail:queue", Duration.ofSeconds(5)); send(job);`, describing it as "reliable, no lost emails". During deploys a few dozen emails vanish. Why? How do you fix it?
+AI writes the consumer `String job = redis.opsForList().rightPop("mail:queue", Duration.ofSeconds(5)); send(job);` and calls it "reliable, never loses an email". Every deploy, a few dozen emails go missing. Why, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- `BRPOP` removes the element before `send` runs; an instance killed during a deploy between the two steps loses the job silently.
-- Light fix: a reliable queue with `BLMOVE mail:queue mail:processing RIGHT LEFT 5`, then `LREM mail:processing 1 job` after sending, plus a cleanup job requeueing elements stuck in `processing`.
-- Proper fix: a Stream with a consumer group, `XACK` after sending, `XAUTOCLAIM` to reclaim abandoned work. `send` must be idempotent since it can repeat.
+`rightPop` removes the job from the list before `send` runs. If the deploy stops the instance between those two steps, the email is gone without a trace.
+
+The smallest fix: `BLMOVE mail:queue mail:processing RIGHT LEFT 5`, then `LREM mail:processing 1 job` after sending, plus a job that pushes back anything stuck in `processing` for too long.
+
+I would move to a stream with a consumer group: `XACK` after sending, and `XAUTOCLAIM` to pick up abandoned jobs. Either way an email that was already sent may be sent again, so `send` has to recognise duplicates.
 ::::
-
-## Summary
-
-- Each data type has atomic server-side commands; use them instead of read-modify-write in the app.
-- Hashes for objects edited by field; JSON when you always read/write the whole object.
-- Lists have no acks; need acks, use a Stream or a broker.
-- Two separate commands leave a gap: combine with Lua or `MULTI/EXEC`.
-- The DB is the source of truth; Redis has a safety net behind it.
-
-Further reading: [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Integrating a VNPay-style payment gateway: redirect, signatures and IPN"
-description: "The full redirect payment flow from step 1 to 9.2.3: the parties and how far to trust each, payment attempts and state machines, signing the URL with HMAC-SHA512 and the usual checksum bugs, an idempotent IPN handler with its reply codes, the return URL, and security."
+description: "Someone edits a parameter in the browser and gets a ticket without paying, while a customer who really paid closes the tab and their order hangs. A walk through the VNPay flow, from building and signing the URL to receiving the IPN and answering the gateway."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,27 +12,8 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > **Payment gateway integration** series: **1. Redirect, signatures and IPN** · [2. Late IPNs, reconciliation and failure modes](/en/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Most payment bugs live **around** the API call: the customer closes the tab halfway, the gateway calls back three times, the amount is off by 100× because someone forgot the unit. This post walks the full VNPay-style redirect flow (MoMo, ZaloPay, OnePay and Stripe Checkout share the pattern), steps 1 to 9.2.3. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers operations: late IPNs, reconciliation, sandbox and failure modes.
-
 :::summary
-```mermaid
-sequenceDiagram
-    participant BE as Backend
-    participant U as Browser
-    participant G as Gateway
-    BE->>U: signed payment URL (amount from DB)
-    U->>G: customer pays
-    G->>BE: 9.1 signed IPN: source of truth
-    G->>U: 9.2 back to return URL: display only
-```
-
-- The **IPN** (the gateway calling your server directly, signed) is the source of truth; the **return URL** is only for display.
-- Each **payment attempt** is a `payment` row with its own `txn_ref`; at most one `PENDING` per booking.
-- Signing the URL: sort parameters by name, join `name=encoded_value` with `&`, **HMAC-SHA512** with the hash secret.
-- The backend computes the amount; `vnp_Amount` = VND × 100.
-- "Invalid checksum" usually means the **string being signed** differs from the gateway's (space as `+` vs `%20`), not a wrong key.
-
-**Read on if:** you are about to integrate VNPay or a similar redirect gateway.
+After the customer pays, word comes back by two routes: the browser returns to your page, and the gateway calls your server directly, which is called an IPN. Only an IPN whose signature and amount you have checked may change the order; the return page is for display. Every time the customer clicks pay, that is a new row with its own reference.
 :::
 
 ::::sheet
@@ -97,62 +78,35 @@ The gateway resends the IPN on errors or slow replies. `UPDATE ... WHERE status 
 - Send email inside the IPN handler? → No; write an outbox row, a worker sends it.
 ### Common mistakes
 - Settling status from `vnp_ResponseCode=00` on the return URL.
-- "Invalid checksum" because spaces became `+` instead of `%20`.
+- "Invalid checksum" because spaces became `%20` while VNPay's sample code signs with `+`.
 - Forgetting × 100: the customer pays 68,200 VND for a 6.8M ticket.
 ::::
 
-`vnp_*` parameters follow VNPay's 2.1.0 docs; always check the current docs the gateway gives you.
+A ticket site connects to VNPay and the trial goes smoothly. After paying, the browser comes back to the site with `vnp_ResponseCode=00`; the code sees `00`, marks the booking `PAID` and sends the ticket. In the first week someone types that address into the browser with the `00` in it and gets a ticket without paying anything. The same week, a customer really pays and closes the tab. The browser never comes back, and the paid order keeps waiting.
 
-## 1. The problem
+The two problems are opposites with one cause: the order was settled on the browser's word.
 
-A handler marks a booking `PAID` when the return URL carries `vnp_ResponseCode=00`. Someone edits the parameter in the browser and **gets a ticket without paying**. The same week, a customer closes the tab after paying, the return URL never arrives, and a paid order stays stuck.
+## Two routes back
 
-## 2. Key idea
-
-The return URL is the customer saying "I paid"; the IPN is the stamped bank statement. Only book from the statement. The backend trusts only the amount it computed itself and the signed IPN; anything through the browser can be edited or may never arrive. 9.1 and 9.2 run in parallel, **in no particular order**.
-
-| Checks on an IPN, in order | On failure return `RspCode` |
-| --- | --- |
-| Store the raw callback | |
-| Signature (`MessageDigest.isEqual`) | `97` |
-| Order exists for `vnp_TxnRef` | `01` |
-| Amount: `vnp_Amount / 100 == payment.amount` | `04` |
-| Status not yet final | `02` (already confirmed) |
-| Update in one transaction | `00` once written; `99` on DB errors so the gateway resends |
-
-Success requires **both** `vnp_ResponseCode = 00` and `vnp_TransactionStatus = 00`. Failures are recorded too (payment `FAILED`) and answered with `00`.
-
-### 2.1 Other rules
-
-- **One `txn_ref` per attempt** (`PAY-<booking>-<n>`): the gateway rejects reused codes. A partial unique index keeps at most one `PENDING` payment per booking.
-- **`vnp_ExpireDate` shorter than the hold**: URL 15 minutes, seat 20 minutes.
-- **The hash secret** lives in a secret manager, not the repo.
-- **Slow work** (issuing tickets, email, invoices) goes through an outbox, not the IPN handler.
-
-## 3. In Java
-
-```java
-final class Signer {
-    private final byte[] secret;
-    Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
-
-    String sign(Map<String, String> params) throws Exception {
-        String data = new TreeMap<>(params).entrySet().stream()        // sorted by name
-            .filter(e -> !e.getKey().equals("vnp_SecureHash") && !e.getValue().isEmpty())
-            .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
-            .collect(Collectors.joining("&"));
-        Mac mac = Mac.getInstance("HmacSHA512");
-        mac.init(new SecretKeySpec(secret, "HmacSHA512"));
-        return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
-    }
-}
-// "Thanh toan" -> vnp_OrderInfo=Thanh+toan (URLEncoder) differs from Thanh%20toan (encodeURIComponent)
-// vnp_Amount: 6,820,000 VND -> 682000000; convert units in exactly one place
+```mermaid
+sequenceDiagram
+    participant BE as Backend
+    participant U as Browser
+    participant G as Gateway
+    BE->>U: signed payment URL (amount from DB)
+    U->>G: customer pays
+    G->>BE: 9.1 signed IPN: source of truth
+    G->>U: 9.2 back to return URL: display only
 ```
 
-Idempotent update: `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`; `EXPIRED` is accepted because real money was taken.
+The route through the browser is the return URL. Customers can edit it, and it may never arrive. The other route is the IPN, where the gateway's server calls yours directly with a signature. Only the IPN writes to the database. The return page asks your backend for the order's status and shows it.
 
-::::deep[The `payment` table]
+The two run in parallel and either may arrive first. If the return page loads before the order is settled, show "confirming" and ask again a few seconds later. Don't say it failed.
+
+## Every click is a row
+
+A customer's card is declined the first time, so they click again. The gateway won't accept a reference it has already seen, so if you use the booking code as the payment reference, the second attempt fails right away. Keep a separate `payment` table with one `txn_ref` per attempt, such as `PAY-<booking>-<n>`:
+
 ```sql
 CREATE TABLE payment (
   payment_id     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -166,56 +120,72 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-A `gateway_callback` table stores every callback verbatim for debugging and reconciliation. Payment is its own bounded context; Booking calls it through a port.
-::::
+The index at the end makes sure each booking has only one payment waiting, which covers customers with two tabs open. Make the URL expire before the seat hold does, say 15 and 20 minutes, so nobody pays for a seat that was just released.
 
-## 4. Working with AI
+## Signing the URL
 
-**Give the AI:** the signing function from the gateway docs, fixture tests with sample signatures, an IPN handler following the check order.
+The backend works out the amount from the database; the frontend only sends the booking code. You then join the parameters into one string and sign it with the secret key the gateway gave you. If anyone changes the amount in the URL, the signature no longer matches.
 
-**Check in AI-written code:**
+```java
+final class Signer {
+    private final byte[] secret;
+    Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
 
-- [ ] The return URL writes nothing to the DB.
-- [ ] The amount comes from the DB; the frontend only sends `booking_code`.
-- [ ] The IPN handler checks in order: signature, order, amount, status.
-- [ ] The `UPDATE` is conditional on status; no email or ticketing in the handler.
-- [ ] A signature fixture test exists, including values with spaces and special characters.
+    String sign(Map<String, String> params) throws Exception {
+        String data = new TreeMap<>(params).entrySet().stream()        // sorted by name
+            .filter(e -> !e.getKey().startsWith("vnp_SecureHash") && !e.getValue().isEmpty())
+            .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+            .collect(Collectors.joining("&"));
+        Mac mac = Mac.getInstance("HmacSHA512");
+        mac.init(new SecretKeySpec(secret, "HmacSHA512"));
+        return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+// "Thanh toan" -> vnp_OrderInfo=Thanh+toan (URLEncoder) differs from Thanh%20toan (encodeURIComponent)
+// vnp_Amount: 6,820,000 VND -> 682000000; convert units in exactly one place
+```
 
-## 5. Exercises
+The gateway repeats this calculation on its side, so both of you must produce the same string, character for character. `vnp_Amount` is the amount times 100. Forget to multiply and a 6.8 million VND ticket collects 68,200, so convert the unit in one place only and store the plain amount in the database. The secret key belongs in a secret manager, not in the repo.
+
+The parameter names here follow the VNPay 2.1.0 documentation; check them against the version your gateway gives you. Momo, ZaloPay and OnePay follow the same flow with different names and a different way of joining the string.
+
+## Answering the IPN
+
+First, store exactly what the gateway sent in a separate table before checking anything. If there is a dispute later, it is the only evidence you have.
+
+Then check in order: the signature, whether the order exists, whether the amount matches, whether the order is already settled. The signature comes first because until it passes, nothing in the request can be trusted. The payment succeeded when both `vnp_ResponseCode` and `vnp_TransactionStatus` are `00`.
+
+The gateway reads the `RspCode` you return to decide whether to call again. According to VNPay's documentation, `00` and `02` mean done; for other codes or a timeout it calls again, up to 10 times, 5 minutes apart. So when the customer's payment failed, you still record `FAILED` and return `00`, because you did get the message. Return `99` only when your own database fails, so they call again later.
+
+Where there are repeat calls there are duplicates. Change the status with `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`; 0 rows changed means it was already handled, so return `02`. `EXPIRED` is in that list because the message may come late while the money has really been taken.
+
+Don't issue tickets, send email or create invoices inside this handler. Write a row to an outbox table in the same transaction and let a worker do it later. With a slow mail server inside the handler, the gateway thinks you never answered and calls again.
+
+## Exercises
 
 ### Exercise 1: Review a handler
 
-A handler takes the return URL; if `vnp_ResponseCode == "00"` it runs `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` using `vnp_TxnRef`, sends an email, then redirects to a thank-you page. List the bugs.
+A handler receives the return URL. If `vnp_ResponseCode == "00"` it runs `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` with the code from `vnp_TxnRef`, sends an email, then redirects to a thank-you page. How many bugs can you find?
 
 ::::deep[Solution to Exercise 1]
-1. The return URL as source of truth: move to the IPN.
-2. No signature check.
-3. No amount check (nor the ×100 unit).
-4. No `vnp_TransactionStatus` check.
-5. An `UPDATE` without a status condition: an `EXPIRED` booking gets overwritten to `PAID`.
-6. Booking code as `txn_ref`: no retries possible; split out a `payment` table.
-7. Email before commit: move it to an outbox.
+1. It settles the order from the return URL. That has to move to the IPN.
+2. The signature isn't checked.
+3. The amount isn't compared; remember to divide by 100 first.
+4. `vnp_TransactionStatus` is ignored.
+5. The `UPDATE` has no status condition, so an `EXPIRED` booking also becomes `PAID`.
+6. The booking code doubles as the payment reference, so the customer can't try again. Split out a `payment` table.
+7. The email is sent inside the handler. Move it to the outbox.
 ::::
 
-### Exercise 2: "Invalid checksum" for some orders only
+### Exercise 2: "Invalid checksum" on a few orders
 
-Orders whose `vnp_OrderInfo` is "Thanh toan don 123" get invalid checksum from the gateway; "ThanhToan123" doesn't. The AI suggests "rotate the secret and regenerate". Diagnose and prevent.
+An order whose `vnp_OrderInfo` is "Thanh toan don 123" is rejected with an invalid checksum, while "ThanhToan123" is fine. AI suggests changing the secret key and creating the URL again. What do you think, and how do you keep it from coming back?
 
 ::::deep[Solution to Exercise 2]
-Not a wrong key: the signed string has spaces encoded as `+` while the gateway signs with `%20` (or vice versa). Rotating the secret fixes nothing.
+A wrong key would break every order, so changing it won't help. The two orders differ only in the spaces. VNPay's Java sample uses `URLEncoder`, which turns a space into `+`. If your string was built with something else, such as JavaScript's `encodeURIComponent`, a space becomes `%20` and the signature comes out different.
 
-Fix: encode exactly as the gateway's docs (or official sample code) do. Prevention: a fixture test with parameters and a sample signature taken from the docs or a real sandbox transaction, including values with spaces, `/`, `:` and `&`; run it in CI.
+The fix: encode exactly as the gateway's sample code does. To keep it from coming back, write a test with parameters and a signature taken from a real sandbox transaction, including spaces, `/`, `:` and `&`, and run it in CI.
 ::::
-
-## Summary
-
-- The IPN is the source of truth; the return URL is for display.
-- A `payment` table separate from `booking`, one `txn_ref` per attempt.
-- Signing: sort by name, encode, HMAC-SHA512; "invalid checksum" is usually the signed string.
-- `vnp_Amount` = VND × 100, converted in one place.
-- IPN handler: signature → order → amount → status; slow work via outbox.
-
-Read more: [Late IPNs and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 ## Useful phrases for interviews
 

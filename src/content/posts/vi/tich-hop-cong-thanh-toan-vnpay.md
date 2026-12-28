@@ -1,6 +1,6 @@
 ---
 title: "Tích hợp cổng thanh toán kiểu VNPay: redirect, chữ ký và IPN"
-description: "Trọn luồng thanh toán redirect từ bước 1 đến 9.2.3: các bên và mức tin cậy, payment attempt và state machine, ký URL bằng HMAC-SHA512 và lỗi checksum hay gặp, handler IPN idempotent với mã phản hồi, return URL và bảo mật."
+description: "Có người sửa tham số trên trình duyệt và nhận vé mà không trả đồng nào, còn khách trả tiền thật rồi đóng tab thì đơn cứ treo. Đi qua luồng VNPay từ lúc tạo URL, ký, tới lúc nhận IPN và trả lời cho cổng."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,27 +12,8 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > Cụm bài **Tích hợp cổng thanh toán**: **1. Redirect, chữ ký và IPN** · [2. IPN tới muộn, đối soát và failure mode](/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Phần lớn bug thanh toán nằm **xung quanh** lời gọi API: khách đóng tab giữa chừng, cổng gọi callback ba lần, số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn luồng redirect kiểu VNPay (Momo, ZaloPay, OnePay, Stripe Checkout cùng khuôn), bước 1 tới 9.2.3. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo vận hành: IPN tới muộn, đối soát, sandbox và failure mode.
-
 :::summary
-```mermaid
-sequenceDiagram
-    participant BE as Backend
-    participant U as Trình duyệt
-    participant G as Cổng
-    BE->>U: URL thanh toán đã ký (số tiền từ DB)
-    U->>G: khách trả tiền
-    G->>BE: 9.1 IPN có chữ ký: nguồn sự thật
-    G->>U: 9.2 về return URL: chỉ hiển thị
-```
-
-- **IPN** (cổng gọi thẳng server, có chữ ký) là nguồn sự thật; **return URL** chỉ để hiển thị.
-- Mỗi **lần thử thanh toán** là một dòng `payment` với `txn_ref` riêng; tối đa một `PENDING` mỗi booking.
-- Ký URL: sắp tham số theo tên, nối `ten=giatri_da_encode` bằng `&`, **HMAC-SHA512** với hash secret.
-- Số tiền do backend tính; `vnp_Amount` = VND × 100.
-- "Invalid checksum" thường do **chuỗi đem ký** khác cổng (dấu cách thành `+` hay `%20`), không phải sai khoá.
-
-**Đọc tiếp nếu:** bạn sắp tích hợp VNPay hoặc một cổng redirect tương tự.
+Khách trả tiền xong thì có hai đường báo về: trình duyệt quay lại trang của bạn, và cổng gọi thẳng vào server, gọi là IPN. Chỉ IPN đã kiểm chữ ký và số tiền mới được đổi trạng thái đơn, trang quay về chỉ để hiển thị. Mỗi lần khách bấm thanh toán là một dòng riêng với một mã riêng.
 :::
 
 ::::sheet
@@ -97,62 +78,35 @@ Cổng gửi lại IPN khi lỗi hoặc trả lời chậm. `UPDATE ... WHERE st
 - Gửi email trong handler IPN? → Không; ghi outbox, worker gửi sau commit.
 ### Lỗi thường gặp
 - Chốt trạng thái theo `vnp_ResponseCode=00` trên return URL.
-- "Invalid checksum" vì dấu cách thành `+` thay vì `%20`.
+- "Invalid checksum" vì dấu cách thành `%20`, trong khi code mẫu VNPay ký với `+`.
 - Quên nhân 100: khách chỉ bị trừ 68.200đ cho vé 6,8 triệu.
 ::::
 
-Tham số `vnp_*` theo tài liệu VNPay 2.1.0; luôn đối chiếu tài liệu hiện hành cổng cấp.
+Trang bán vé nối với VNPay, chạy thử trơn tru. Khách trả xong, trình duyệt quay về trang của mình kèm `vnp_ResponseCode=00`, code thấy `00` thì đổi booking sang `PAID` và gửi vé. Tuần đầu có một người tự gõ địa chỉ đó vào trình duyệt với số `00`, và nhận vé mà không trả đồng nào. Cũng tuần đó, một khách trả tiền thật rồi đóng luôn tab. Trình duyệt không quay về, đơn đã trả tiền cứ nằm chờ.
 
-## 1. Vấn đề
+Hai chuyện ngược nhau mà chung một nguyên nhân: đơn được chốt theo lời kể của trình duyệt.
 
-Handler cập nhật booking `PAID` khi return URL có `vnp_ResponseCode=00`. Một người sửa tham số trên trình duyệt và **nhận vé không trả tiền**. Cùng tuần, khách đóng tab sau khi trả nên return URL không tới: đơn đã trả tiền vẫn treo.
+## Hai đường báo về
 
-## 2. Ý chính
-
-Return URL là khách tự kể "tôi trả rồi"; IPN là sao kê ngân hàng có đóng dấu. Chỉ ghi sổ theo sao kê. Backend chỉ tin số tiền nó tự tính và IPN có chữ ký; mọi thứ qua trình duyệt đều sửa được hoặc có thể không tới. 9.1 và 9.2 chạy song song, **không có thứ tự**.
-
-| Kiểm khi nhận IPN, theo thứ tự | Sai thì trả `RspCode` |
-| --- | --- |
-| Lưu nguyên văn callback | |
-| Chữ ký (`MessageDigest.isEqual`) | `97` |
-| Đơn tồn tại theo `vnp_TxnRef` | `01` |
-| Số tiền: `vnp_Amount / 100 == payment.amount` | `04` |
-| Trạng thái chưa chốt | `02` (đã xác nhận trước đó) |
-| Cập nhật trong một transaction | `00` khi đã ghi; `99` khi DB lỗi để cổng gửi lại |
-
-Thành công khi **cả hai** `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`. Thất bại cũng ghi (payment `FAILED`) và trả `00`.
-
-### 2.1 Quy tắc khác
-
-- **Mỗi lần thử một `txn_ref`** (`PAY-<booking>-<n>`): cổng không nhận lại mã đã dùng. Partial unique index giữ tối đa một payment `PENDING` mỗi booking.
-- **`vnp_ExpireDate` ngắn hơn hạn giữ chỗ**: URL 15 phút, ghế 20 phút.
-- **Hash secret** trong secret manager, không trong repo.
-- **Việc chậm** (xuất vé, email, hoá đơn) đi qua outbox, không chạy trong handler IPN.
-
-## 3. Trong Java
-
-```java
-final class Signer {
-    private final byte[] secret;
-    Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
-
-    String sign(Map<String, String> params) throws Exception {
-        String data = new TreeMap<>(params).entrySet().stream()        // sắp theo tên
-            .filter(e -> !e.getKey().equals("vnp_SecureHash") && !e.getValue().isEmpty())
-            .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
-            .collect(Collectors.joining("&"));
-        Mac mac = Mac.getInstance("HmacSHA512");
-        mac.init(new SecretKeySpec(secret, "HmacSHA512"));
-        return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
-    }
-}
-// "Thanh toan" -> vnp_OrderInfo=Thanh+toan (URLEncoder) khác Thanh%20toan (encodeURIComponent)
-// vnp_Amount: 6.820.000đ -> 682000000; đổi đơn vị ở đúng một chỗ
+```mermaid
+sequenceDiagram
+    participant BE as Backend
+    participant U as Trình duyệt
+    participant G as Cổng
+    BE->>U: URL thanh toán đã ký (số tiền từ DB)
+    U->>G: khách trả tiền
+    G->>BE: 9.1 IPN có chữ ký: nguồn sự thật
+    G->>U: 9.2 về return URL: chỉ hiển thị
 ```
 
-Cập nhật idempotent: `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`; `EXPIRED` vẫn nhận vì tiền thật đã trừ.
+Đường qua trình duyệt gọi là return URL. Khách sửa được nó, và nó có thể không bao giờ tới. Đường còn lại là IPN, server của cổng gọi thẳng server của bạn, kèm chữ ký. Chỉ IPN được ghi xuống database. Trang quay về thì hỏi trạng thái đơn từ backend rồi hiện ra.
 
-::::deep[Bảng `payment`]
+Hai đường chạy song song, không biết đường nào tới trước. Trang quay về mà đơn chưa chốt thì hiện "đang xác nhận" và hỏi lại sau vài giây, đừng báo thất bại.
+
+## Mỗi lần bấm là một dòng
+
+Khách trả lần đầu bị từ chối thẻ, bấm lại lần hai. Cổng không nhận lại một mã đã dùng, nên dùng mã booking làm mã thanh toán là lần hai hỏng ngay. Tách riêng một bảng `payment`, mỗi lần thử một `txn_ref`, ví dụ `PAY-<booking>-<n>`:
+
 ```sql
 CREATE TABLE payment (
   payment_id     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -166,56 +120,72 @@ CREATE TABLE payment (
 CREATE UNIQUE INDEX one_pending_payment ON payment (booking_id) WHERE status = 'PENDING';
 ```
 
-Bảng `gateway_callback` lưu nguyên văn mọi callback để debug và đối soát. Payment là một bounded context riêng; Booking gọi nó qua một port.
-::::
+Index ở cuối bảo đảm mỗi booking chỉ có một lần thanh toán đang chờ, đỡ được cảnh khách mở hai tab. Hạn của URL nên ngắn hơn hạn giữ ghế, chẳng hạn 15 và 20 phút, để không ai trả tiền cho cái ghế vừa bị nhả.
 
-## 4. Làm việc với AI
+## Ký URL
 
-**Giao cho AI:** hàm ký từ tài liệu cổng, test fixture với chữ ký mẫu, handler IPN theo bảng thứ tự kiểm.
+Số tiền do backend tính từ database, frontend chỉ gửi mã booking lên. Sau đó bạn ghép các tham số thành một chuỗi rồi ký bằng khoá bí mật cổng cấp. Ai sửa số tiền trên URL thì chữ ký không còn khớp.
 
-**Tự kiểm trong code AI viết:**
+```java
+final class Signer {
+    private final byte[] secret;
+    Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
 
-- [ ] Return URL không ghi gì xuống DB.
-- [ ] Số tiền lấy từ DB; frontend chỉ gửi `booking_code`.
-- [ ] Handler IPN kiểm đủ thứ tự: chữ ký, đơn, số tiền, trạng thái.
-- [ ] `UPDATE` có điều kiện trạng thái; không có email hay xuất vé trong handler.
-- [ ] Có test fixture cho chữ ký, gồm giá trị có dấu cách và ký tự đặc biệt.
+    String sign(Map<String, String> params) throws Exception {
+        String data = new TreeMap<>(params).entrySet().stream()        // sắp theo tên
+            .filter(e -> !e.getKey().startsWith("vnp_SecureHash") && !e.getValue().isEmpty())
+            .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+            .collect(Collectors.joining("&"));
+        Mac mac = Mac.getInstance("HmacSHA512");
+        mac.init(new SecretKeySpec(secret, "HmacSHA512"));
+        return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+    }
+}
+// "Thanh toan" -> vnp_OrderInfo=Thanh+toan (URLEncoder) khác Thanh%20toan (encodeURIComponent)
+// vnp_Amount: 6.820.000đ -> 682000000; đổi đơn vị ở đúng một chỗ
+```
 
-## 5. Bài tập
+Cổng làm lại đúng phép tính này ở phía họ, nên hai bên phải ra cùng một chuỗi tới từng ký tự. `vnp_Amount` là số tiền nhân 100. Quên nhân thì vé 6,8 triệu chỉ thu 68.200 đồng, nên để việc đổi đơn vị ở một chỗ duy nhất, còn trong database cứ lưu đúng số tiền. Khoá bí mật nằm trong secret manager, đừng để trong repo.
 
-### Bài 1: Review handler
+Tên tham số ở đây theo tài liệu VNPay 2.1.0, khi làm hãy đối chiếu với bản cổng đưa cho bạn. Momo, ZaloPay hay OnePay đi cùng một luồng, chỉ khác tên và cách ghép chuỗi.
 
-Handler nhận return URL, nếu `vnp_ResponseCode == "00"` thì `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` theo `vnp_TxnRef`, gửi email, rồi redirect sang trang cảm ơn. Liệt kê lỗi.
+## Trả lời IPN
+
+Việc đầu tiên là lưu nguyên văn những gì cổng gửi vào một bảng riêng, trước khi kiểm bất cứ thứ gì. Sau này có tranh cãi thì đó là bằng chứng duy nhất bạn có.
+
+Rồi kiểm theo thứ tự: chữ ký, đơn có tồn tại không, số tiền có khớp không, đơn đã chốt chưa. Kiểm chữ ký trước vì chưa qua bước đó thì chưa có gì trong request đáng tin. Giao dịch thành công khi cả `vnp_ResponseCode` và `vnp_TransactionStatus` đều là `00`.
+
+Cổng đọc `RspCode` bạn trả về để biết có cần gọi lại không. Theo tài liệu VNPay, `00` và `02` là đã xong, các mã khác hoặc hết giờ chờ thì họ gọi lại, tối đa 10 lần, cách nhau 5 phút. Vì vậy khách trả thất bại thì bạn vẫn ghi `FAILED` và trả `00`, vì bạn đã nhận được tin. Chỉ khi database của mình lỗi mới trả `99`, để họ gọi lại sau.
+
+Đã có gọi lại thì sẽ có gọi trùng. Đổi trạng thái bằng `UPDATE payment ... WHERE txn_ref = ? AND status IN ('PENDING','EXPIRED')`, đổi được 0 dòng nghĩa là đã xử lý rồi, trả `02`. `EXPIRED` có mặt ở đó vì tin báo có thể tới muộn mà tiền thì đã trừ thật.
+
+Xuất vé, gửi email, xuất hoá đơn thì đừng làm trong handler này. Ghi một dòng vào bảng outbox cùng transaction, một worker làm sau. Mail server chậm mà nằm trong handler thì cổng tưởng bạn không trả lời và gọi lại.
+
+## Bài tập
+
+### Bài 1: Duyệt handler
+
+Handler nhận return URL. Nếu `vnp_ResponseCode == "00"` thì chạy `UPDATE booking SET status = 'PAID' WHERE booking_code = ?` với mã lấy từ `vnp_TxnRef`, gửi email, rồi chuyển sang trang cảm ơn. Bạn tìm được bao nhiêu lỗi?
 
 ::::deep[Lời giải Bài 1]
-1. Return URL làm nguồn sự thật: chuyển sang IPN.
+1. Chốt đơn theo return URL. Phải chuyển sang IPN.
 2. Không kiểm chữ ký.
-3. Không kiểm số tiền (và đơn vị nhân 100).
-4. Không kiểm `vnp_TransactionStatus`.
-5. `UPDATE` không điều kiện trạng thái: booking `EXPIRED` cũng bị đè thành `PAID`.
-6. Mã booking làm `txn_ref`: không thử lại được; tách bảng `payment`.
-7. Gửi email trước khi commit: chuyển qua outbox.
+3. Không so số tiền, và nhớ chia 100 trước khi so.
+4. Không xem `vnp_TransactionStatus`.
+5. `UPDATE` không có điều kiện trạng thái, nên booking đã `EXPIRED` cũng bị đổi thành `PAID`.
+6. Lấy mã booking làm mã thanh toán, khách không thử lại được. Tách bảng `payment`.
+7. Gửi email ngay trong handler. Đưa qua outbox.
 ::::
 
-### Bài 2: "Invalid checksum" chỉ với một số đơn
+### Bài 2: Chỉ vài đơn bị "Invalid checksum"
 
-Đơn có `vnp_OrderInfo` là "Thanh toan don 123" bị cổng báo invalid checksum; đơn "ThanhToan123" thì không. AI đề xuất "đổi secret và tạo lại". Chẩn đoán và cách phòng.
+Đơn có `vnp_OrderInfo` là "Thanh toan don 123" thì cổng báo sai chữ ký, đơn "ThanhToan123" thì không. AI khuyên đổi khoá bí mật rồi tạo lại URL. Bạn thấy sao, và làm gì để lần sau không gặp nữa?
 
 ::::deep[Lời giải Bài 2]
-Không phải sai khoá: chuỗi đem ký có dấu cách, encode thành `+` trong khi cổng ký chuỗi với `%20` (hoặc ngược lại). Đổi secret không sửa gì.
+Khoá sai thì mọi đơn đều hỏng, nên đổi khoá không giúp gì. Hai đơn chỉ khác nhau ở dấu cách. Code mẫu Java của VNPay dùng `URLEncoder`, dấu cách thành `+`. Nếu chuỗi của bạn được ghép bằng thứ khác, như `encodeURIComponent` của JavaScript, dấu cách thành `%20` và chữ ký ra khác.
 
-Sửa: encode đúng như tài liệu cổng (hoặc như code mẫu chính thức). Phòng: test fixture với bộ tham số và chữ ký mẫu lấy từ tài liệu hoặc giao dịch sandbox thật, có giá trị chứa dấu cách, `/`, `:`, `&`; chạy trong CI.
+Sửa: mã hoá đúng như code mẫu của cổng. Để không gặp lại, viết một test với bộ tham số và chữ ký lấy từ một giao dịch sandbox thật, trong đó có dấu cách, `/`, `:` và `&`, rồi cho chạy trong CI.
 ::::
-
-## Tóm tắt
-
-- IPN là nguồn sự thật, return URL chỉ hiển thị.
-- Bảng `payment` tách khỏi `booking`, mỗi lần thử một `txn_ref`.
-- Ký: sắp theo tên, encode, HMAC-SHA512; "invalid checksum" thường do chuỗi ký.
-- `vnp_Amount` = VND × 100, đổi đơn vị ở một chỗ.
-- Handler IPN: chữ ký → đơn → số tiền → trạng thái; việc chậm qua outbox.
-
-Đọc thêm: [IPN tới muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 ## Từ vựng tiếng Anh
 

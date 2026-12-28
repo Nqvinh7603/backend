@@ -1,6 +1,6 @@
 ---
 title: "Reviewing a Redis distributed lock: six common bugs"
-description: "A close read of a sample Redis distributed lock: a constant lock value with a blind DEL, a TTL multiplied by 1000 twice, parallel multi-key acquisition, async unlock, a broken retry loop, and leases that expire during failover. The rewrite, fencing tokens, and when to use the database's locks instead."
+description: "Reading a ticketing project's Redis lock the way you would review a pull request. Five bugs are in the code, the sixth is still there after the code is fixed, and the last part covers when to drop this lock and use the database's own."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,23 +13,7 @@ tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]
 > **Caching** series: [1. Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation) · [2. Cache failures: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration) · **3. Reviewing a Redis distributed lock**
 
 :::summary
-```mermaid
-flowchart TD
-  A{"What is the lock for?"} -->|"A DB row"| B["Conditions, version, FOR UPDATE"]
-  A -->|"Work outside the DB"| C["SET token NX PX ttl"]
-  C --> E["Work within the lease"]
-  E --> F["Unlock: Lua compares the token"]
-  E -.->|"GC pause, failover"| G["Two holders at once"]
-  G --> H["Fencing token at the resource"]
-```
-
-- Acquire: `SET key <random token> NX PX ttl`; release: a Lua script compares the token before `DEL`.
-- A constant value + `DEL` without a token check deletes someone else's lock, and both sides enter the critical section.
-- Several locks: acquire sequentially in sorted order, release only the ones you hold.
-- A Redis lock is a **lease**: a GC pause or failover gives two holders; you need a **fencing token**.
-- For DB rows use conditional statements, versions or `FOR UPDATE` instead of a Redis lock.
-
-**Read on if:** you're about to review a home-grown lock.
+A Redis lock has to store a random token for its holder, and releasing it has to compare that token in one atomic command. Done perfectly, it is still a lock with a time limit, so a holder that was paused for long can wake up and overwrite the next one. When the thing you are protecting is a database row, use the database's own lock.
 :::
 
 ::::sheet
@@ -99,31 +83,42 @@ flowchart TD
 - Swallowing `InterruptedException` inside the retry loop's `catch (Exception)`.
 ::::
 
-## 1. The problem
+A pull request in a ticketing project contains this, described as "prevents selling the same seat twice":
 
-A booking project's `RedisService.lock(key)` is `setIfAbsent(key, 1, ttl)` and `unlock(key)` is `delete(key)`. A takes the lock with a 200 ms TTL, then hits a 300 ms GC pause; the lock expires and B takes it; A wakes up and `unlock` deletes **B's lock**; C takes it. B and C are both in the critical section.
+```java
+boolean lock(String key, long ttl) {
+    return redis.opsForValue().setIfAbsent(key, 1, ttl, TimeUnit.MILLISECONDS);
+}
 
-## 2. Key idea
+void unlock(String key) {
+    redis.delete(key);
+}
+```
 
-The first review question (after Martin Kleppmann): is this lock for **efficiency** (two pods sending the same email: failure wastes resources) or **correctness** (selling one seat to two people: failure corrupts data)?
+Let A take the lock for 200 ms and then get paused for 300 ms by garbage collection. The lock expires and B takes it. A wakes up, finishes its work and calls `unlock`, which deletes B's lock. Then C arrives and gets it too. B and C are now selling the same seat.
 
-A Redis lock is a **timed reservation ticket**: when time's up someone else can take it, even if you're not done. The correct primitive:
+## A lock needs its holder's name on it
 
-- **Acquire**: `SET lock:order:42 <random token> NX PX 30000`, one atomic command.
-- **Release** and **extend**: a Lua script that checks the token first (`if GET == token then DEL`).
+The value of the lock is `1`, the same for everyone, so `unlock` has no way to know whether the lock in Redis is still its own. That is the first bug.
 
-Even with every code bug fixed, the lock is still a **lease**: a client paused longer than the TTL, or a failover (the promoted replica lacks the lock because replication is asynchronous), gives two holders. The real fix is a **fencing token**: each acquisition gets an increasing number, and the resource rejects writes carrying an older number than it has seen.
+Generate a random token each time and store it as the value: `SET lock:order:42 <token> NX PX 30000`. To release, compare the token and only then delete. Both steps have to be in one Lua script, because the lock may expire right between them. Redis 8.4 has a command for exactly this, `DELEX key IFEQ <token>`, and Valkey 9 has `DELIFEQ`. Extending the lock needs the same comparison.
 
-### 2.1 What should do the locking?
+## Four more places to fix in the code
 
-| Mechanism | Use when | Don't use when |
-| --- | --- | --- |
-| Conditional statements, unique constraints, `version` | writing the DB row itself: try this first | the work lies outside the DB |
-| `SELECT ... FOR UPDATE`, advisory locks | read then decide within one transaction | holding the lock across an external API call |
-| A single-node Redis lock + token | **efficiency** locks: jobs across pods | **correctness** locks without fencing |
-| Redis lock + fencing token | work outside a DB transaction that must be correct | the resource can't check tokens |
+Read on through the methods that call `lock` and you find four more:
 
-## 3. In Java
+1. The time limit is multiplied by 1000 twice, in two different classes. The config says 300,000, meaning 5 minutes, and by the time it reaches Redis it is 9.5 years. Declare it as a `Duration` and write `ttl: 30s`, and there is nothing left to mix up.
+2. When booking several seats, the locks are taken in parallel. Two customers who share a few seats each end up holding half, both fail, retry and fail again. Take them one by one in sorted order, and if you fail halfway, release only the locks you hold.
+3. `unlock` is handed to a thread pool. The method has returned while the lock is still there, and nobody hears about a failed release. That pool has no thread limit either, so when Redis is slow it keeps adding threads until the service dies. Release in `finally`.
+4. The waiting loop catches every exception and returns `false`. If Redis is down, customers see "seat is busy". Give the whole loop a deadline, sleep a random time between attempts, and let connection errors out.
+
+## All fixed, and two can still hold it
+
+The sixth bug isn't on any line. In the story above, even when A no longer deletes B's lock, A still wakes up after its lock has expired and still writes to the database. Any lock with a time limit has this problem. A Redis failover causes it too, when the replica hasn't received the lock that was just written.
+
+In a test with a 100-seat flight, a lock that lasts 5 ms and 10 ms of work per booking, 311 tickets were sold.
+
+To stop this, the place that receives the write has to check for itself. Every time the lock is granted it comes with an increasing number called a fencing token. The seat table remembers the largest number it has seen and refuses anything smaller:
 
 ```java
 try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2))
@@ -137,44 +132,24 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 // B writes with token 2: true; A wakes up and writes with token 1: false
 ```
 
-`Lease` is `AutoCloseable`, so you can't forget to release it. If Redis fails, `tryAcquire` throws rather than returning "busy". Redisson (`RLock`) has per-thread tokens and a renewing watchdog, but still doesn't do fencing for you.
+With a version check like this on the write, the same test sold exactly 100 tickets.
 
-::::deep[Five common code bugs, Redlock and Redisson]
-| Bug | Consequence | Fix |
-| --- | --- | --- |
-| Constant value + `DEL` with no token check | deletes other people's locks | random token + Lua |
-| TTL multiplied by 1000 twice | `ttl: 300000` (5 minutes) becomes 9.5 years | `Duration` in `@ConfigurationProperties` (`ttl: 30s`) |
-| Several locks in parallel, no order | crossed holds, livelock; on failure releases locks it never got | sort keys, acquire sequentially; or an all-or-nothing Lua script |
-| Asynchronous unlock on a thread pool | lock still held after the method returns, errors unseen | synchronous unlock in `finally` |
-| A retry loop that swallows errors, no jitter | pointless sleeping, Redis errors become "busy" | a deadline + jitter, throw exceptions |
+Redisson already handles the holder's token and renews the lock every 10 seconds if you don't set a limit, so it beats writing your own. Its `RFencedLock` even hands out the increasing number. But when the JVM pauses, the renewal pauses with it, and comparing the numbers in the seat table is still your job. Redlock, which takes the lock on a majority of several Redis nodes, survives a dead node and doesn't help with a paused client.
 
-- **Redlock** (locking a majority of N independent nodes) handles failover if its assumptions about clocks and delays hold. Kleppmann showed it can't save a paused client: no time-based lock can.
-- **Redisson's watchdog** renews every `lockWatchdogTimeout/3` (every 10 seconds with the 30-second default) when no lease time is set. It lowers the risk of expiry for long work, but when the JVM pauses, the watchdog pauses too.
-- **Measured**: a Redis lock with a 5 ms TTL around 10 ms of work sold 311 tickets for a 100-seat flight; adding a `version` check on write (acting as a fencing token) sold exactly 100.
-- **Multiple locks on Cluster** in one Lua script: every key must share a slot, so use hash tags `{flight:9}:seat:1`.
-- `newCachedThreadPool` has no thread limit: when Redis is slow, every release adds a thread until the service runs out.
-::::
+## You may not need this lock
 
-## 4. Working with AI
+Before approving, ask the author what happens when the lock fails. If two machines just send the same report, a lock on one Redis node with a random token is enough. If one seat gets sold to two people, don't let everything rest on it.
 
-**Delegate to AI:** a `RedisLock` class with tokens and Lua, a pause scenario test (200 ms TTL, 300 ms sleep), a test with two requests whose lock sets overlap.
+For seats, what you are protecting is a row in a table. Run `UPDATE ... WHERE holder IS NULL`, check whether a row changed, and you are done; the lock goes away when the transaction ends. I keep Redis locks for work outside the database, such as calling a partner's API or running a job on a single machine. The ways to lock inside the database are in [optimistic and pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
-**Check yourself:**
+## Exercises
 
-- [ ] The lock value is a random token; unlock and extend compare it in Lua.
-- [ ] The TTL is a `Duration` with units, not a hand-multiplied `long`.
-- [ ] Multiple locks are acquired in sorted order; on failure, only held locks are released.
-- [ ] Unlock is synchronous in `finally` or try-with-resources.
-- [ ] Correctness locks have a fencing token, or are replaced by a conditional statement in the DB.
+### Exercise 1: Holding one to four seats
 
-## 5. Exercises
-
-### Exercise 1: Choose the locking mechanism for seat holds
-
-An API holds 1–4 seats per request; seats live in `seat(flight_id, seat_no, holder, held_until)` on PostgreSQL. AI proposes "a Redis lock per seat". Is it needed?
+The seat-hold API takes 1 to 4 seats per call, stored in `seat(flight_id, seat_no, holder, held_until)` on PostgreSQL. AI suggests a Redis lock per seat. What do you answer?
 
 ::::deep[Solution to Exercise 1]
-No. Holding seats is writing those very DB rows, so let the DB lock them:
+It isn't needed. Holding a seat means writing to those very rows, so let the database lock them:
 
 ```sql
 BEGIN;
@@ -186,28 +161,22 @@ FOR UPDATE;
 COMMIT;
 ```
 
-For one seat, a single `UPDATE ... WHERE holder IS NULL` plus a row-count check is enough. A Redis lock is only needed if holding seats also calls an external system outside the transaction; then add a fencing token stored in the `seat` table.
+`ORDER BY` makes two customers with overlapping seats lock in the same order, so they never wait on each other in a circle. For a single seat, one `UPDATE ... WHERE holder IS NULL` and a look at the row count will do.
+
+I would change my mind if holding a seat also had to call another system outside the transaction. Then use a Redis lock, with a fencing token stored in the `seat` table.
 ::::
 
-### Exercise 2: Read a lock-stuck-all-night incident
+### Exercise 2: "Busy" until morning
 
-After a pod was OOM-killed at 23:00, every booking request for flight FA634 returns "busy" until morning. `PTTL lock:flight:FA634` returns `299999987654`. The config says `ttl: 300000`, and the code does `lockTTL = ttlInSecond * 1000` and then `lock(key, lockTTL * 1000)`. Diagnose, act now, fix the root cause.
+At 23:00 a pod runs out of memory and is killed. From then on everyone booking flight FA634 gets "busy" until morning. `PTTL lock:flight:FA634` returns `299999987654`. The config is `ttl: 300000`, and the code has `lockTTL = ttlInSecond * 1000` followed by `lock(key, lockTTL * 1000)`. What happened, what do you do right now, and where is the fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the TTL is multiplied by 1000 twice: 300,000 ms becomes 300,000,000,000 ms (~9.5 years). The pod died holding the lock, so nobody released it.
-- **Now:** `DEL lock:flight:FA634` once you're sure nobody is processing that flight; scan `lock:*` keys for absurd PTTLs.
-- **Root fix:** configure a `Duration` (`ttl: 30s`), with `@Validated` bounds from 1 second to a few minutes so a wrong config stops the app from starting; a test that reads PTTL right after acquiring.
+The limit was multiplied by 1000 twice: 300,000 became 300,000,000,000 ms, about 9.5 years. The pod died holding the lock, so nobody released it.
+
+Right now, make sure nobody is still working on that flight, then `DEL lock:flight:FA634`. Scan the other `lock:*` keys for absurd `PTTL` values.
+
+The real fix is configuring it as a `Duration`, with `@Validated` limiting it to between 1 second and a few minutes so the app refuses to start with a wrong number. Add a test that reads `PTTL` right after taking the lock.
 ::::
-
-## Summary
-
-- Acquire with `SET token NX PX`; release and extend with a token-checking Lua script.
-- Multiple locks: sorted order, release only what you hold.
-- TTLs are `Duration`s with units; unlock synchronously.
-- A Redis lock is a lease: correctness locks need a fencing token.
-- For DB rows, use the DB's mechanisms, not a Redis lock.
-
-Further reading: [Optimistic and pessimistic locking](/en/posts/optimistic-va-pessimistic-locking).
 
 ## Useful phrases for interviews
 

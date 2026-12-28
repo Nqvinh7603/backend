@@ -1,6 +1,6 @@
 ---
 title: "Payments after the integration: late IPNs, reconciliation and a failure-mode table"
-description: "The operations side of integrating a VNPay-style gateway: a case study of a successful IPN arriving after inventory was released, the transaction-query job, reconciling the gateway statement with the database and the ledger, BDD-style sandbox testing, and a complete failure-mode table."
+description: "A customer is charged 3 million VND at minute 16, but the seat was released at minute 15, and the system quietly ignores the gateway's message. This post handles messages that come late, messages that never come, the end-of-day reconciliation, and a table of failures to write tests from."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,27 +12,8 @@ tags: [payment-reconciliation, late-ipn, payment-testing, failure-modes, vnpay]
 
 > **Payment gateway integration** series: [1. Redirect, signatures and IPN](/en/posts/tich-hop-cong-thanh-toan-vnpay) · **2. Late IPNs, reconciliation and failure modes**
 
-An integration that "works" still meets IPNs that arrive late, IPNs that never arrive, and numbers that disagree with the gateway. This post handles the late IPN, designs reconciliation, and tests every failure mode. Read first: [part 1](/en/posts/tich-hop-cong-thanh-toan-vnpay), and [the booking and ledger post](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) for the ledger.
-
 :::summary
-```mermaid
-flowchart TD
-  A["IPN from the gateway"] --> C["idempotent apply"]
-  B["Periodic querydr job"] --> C
-  C --> D["Record SUCCEEDED"]
-  D --> E{"Booking still valid?"}
-  E -- "yes" --> F["PAID"]
-  E -- "no" --> G["Keep the seat or REFUND_PENDING"]
-  H["Daily reconciliation"] -.-> D
-```
-
-- A successful **IPN** that arrives late is still real money: always record `SUCCEEDED`, then keep the seat or move to `REFUND_PENDING`.
-- Make it rare: a 15-minute URL expiry, a 20-minute hold; never release a booking with an open payment.
-- IPN is the main path, the `querydr` job is the safety net; both go through the same **idempotent** `apply`.
-- Daily **reconciliation**: `FULL JOIN` the statement with payments into 5 outcomes; `OURS_ONLY` is the worst.
-- Common trap: cutting the reconciliation day in UTC while the statement uses Vietnam time (+07).
-
-**Read on if:** you have wired up a payment gateway and are about to go to production.
+If the gateway says it succeeded, the money has really been taken, so record it however late it arrives, and only then work out whether you can keep the seat or must refund. The message may never come, so you also need a job that asks the gateway. At the end of the day, compare your books with the statement, because some differences are invisible to both.
 :::
 
 ::::sheet
@@ -97,48 +78,15 @@ The sandbox is for manual trials. CI **signs IPNs itself** with a test key, call
 - An expiry job releasing seats without knowing a payment is in flight.
 ::::
 
-## 1. The problem
+The system holds seats for 15 minutes. A customer opens the payment page at minute 13, hunts around for the OTP, and is charged 3,000,000 VND at minute 16. The expiry job released the seat at minute 15 and someone else has just booked it. The gateway sends an IPN saying it succeeded; the handler sees the booking is `EXPIRED` and ignores it.
 
-Seats are held for 15 minutes. A customer opens the gateway at minute 13 and is charged at minute 16, but the job released the seat at minute 15 to someone else. The IPN arrives, the handler sees an `EXPIRED` booking and ignores it: **the customer loses 3,000,000 VND** and nobody knows.
+There is no error in the log. The customer has lost their money, has no ticket, and the team only finds out when they call.
 
-## 2. Key idea
+## Record the money first, sort out the seat later
 
-The IPN is the bank's letter; the query job is phoning when the letter hasn't come; reconciliation is comparing your books with the statement at day's end.
-
-| Layer against late IPNs | What it does |
-| --- | --- |
-| 1. Prevent it | `vnp_ExpireDate` 15 minutes, hold 20 minutes; the expiry job skips bookings with a `PENDING` payment |
-| 2. Ask before releasing | release only once the gateway confirms it's unpaid |
-| 3. The late IPN still arrives | record `SUCCEEDED`; same-class seat available → `PAID`, otherwise `REFUND_PENDING` |
-
-Add a metric "successful IPNs for expired bookings": anything above 0 means the time windows are wrong. Engineers make it **rare** and **never silent**.
-
-### 2.1 What does reconciliation produce?
-
-| Outcome | Meaning | Action |
-| --- | --- | --- |
-| `MATCHED` | matches | nothing |
-| `NOT_PAID_HERE` | the gateway collected, we still have `PENDING`/`EXPIRED` | run `apply` with statement data, investigate |
-| `UNKNOWN_TO_US` | the gateway has a transaction we didn't create | alarm: wrong merchant, leaked key |
-| `OURS_ONLY` | we recorded success, the gateway has nothing | worst: tickets may have shipped unpaid |
-| `AMOUNT_MISMATCH` | amounts differ | lock the order, investigate |
-
-### 2.2 Wait for IPNs or ask the gateway?
-
-Both. IPNs can vanish (endpoint down, wrong URL after a domain change), so a job asks the gateway about overdue payments. Duplicates are harmless because both go through the same `apply`.
-
-## 3. In Java
+The booking expiring is your business. The money has already left the customer's account, so the first step is always to record `SUCCEEDED` for that payment:
 
 ```java
-@Scheduled(fixedDelay = 60_000)
-void reconcilePending() {
-    List<Payment> batch = tx.execute(s -> payments.lockStale(50));  // FOR UPDATE SKIP LOCKED, set last_queried_at
-    for (Payment p : batch) {                                     // network calls AFTER commit, no locks held
-        rateLimiter.acquire();                                    // respect the gateway's quota
-        gateway.queryDr(p.txnRef()).ifPresent(paymentService::apply);
-    }
-}
-
 @Transactional
 public void apply(GatewayResult r) {
     int n = payments.markResult(r.txnRef(), r.status());          // WHERE status IN ('PENDING','EXPIRED')
@@ -149,49 +97,86 @@ public void apply(GatewayResult r) {
 }
 ```
 
-Reconciliation filters the day with `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`, not `paid_at::date`.
+If the booking has expired, `markPaid` tries to hold another seat in the same class. If there is one, the customer gets a ticket as usual. If not, the payment moves to `REFUND_PENDING` and a worker requests the refund. The status condition on the first line deals with the gateway calling twice.
 
-## 4. Working with AI
+## Making it rare
 
-**Give the AI:** the `FULL JOIN` reconciliation query, BDD scenarios for IPNs, CI tests that sign IPNs with a test key (no sandbox dependency).
+A refund is still a bad experience, so adjust the times. Let the payment URL expire after 15 minutes and hold the seat for 20. The customer can't pay once the seat is gone, and the gateway has 5 minutes to be slow. The expiry job also has to look at the `payment` table: if a booking still has a payment waiting, ask the gateway first, and release the seat only once it confirms nothing was paid.
 
-**Check in AI-written code:**
+Count the successful IPNs that arrive after their booking expired and put an alert on that number. If it isn't 0, the times still aren't right.
 
-- [ ] The IPN handler never ignores a successful IPN for an expired booking.
-- [ ] The expiry job doesn't release bookings with a `PENDING` payment.
-- [ ] IPNs and the query job call the same `apply` with a conditional update.
-- [ ] Reconciliation filters days in `+07`, not with `::date`.
+## When the message never comes
 
-## 5. Exercises
+If your endpoint is down at that moment, or you change domains and forget to tell the gateway, the IPN is lost for good. So you also need a job that asks. VNPay has an API called `querydr`, and you use it to ask about each `txn_ref` that is overdue with no answer:
 
-### Exercise 1: Mismatches every morning
+```java
+@Scheduled(fixedDelay = 60_000)
+void reconcilePending() {
+    List<Payment> batch = tx.execute(s -> payments.lockStale(50));  // FOR UPDATE SKIP LOCKED, set last_queried_at
+    for (Payment p : batch) {                                     // network calls AFTER commit, no locks held
+        rateLimiter.acquire();                                    // respect the gateway's quota
+        gateway.queryDr(p.txnRef()).ifPresent(paymentService::apply);
+    }
+}
+```
 
-Every morning the reconciliation job reports dozens of `OURS_ONLY` and the same number of `UNKNOWN_TO_US`, all between 00:00 and 07:00. Finance checks by hand and they match. The AI suggests "ignore mismatches under 50 transactions". Diagnose and fix.
+The result goes into the same `apply` as above, so even if the IPN and the job arrive together, only one of them changes the status.
+
+```mermaid
+flowchart TD
+  A["IPN from the gateway"] --> C["idempotent apply"]
+  B["Periodic querydr job"] --> C
+  C --> D["Record SUCCEEDED"]
+  D --> E{"Booking still valid?"}
+  E -- "yes" --> F["PAID"]
+  E -- "no" --> G["Keep the seat or REFUND_PENDING"]
+  H["Daily reconciliation"] -.-> D
+```
+
+Some people want to drop the IPN and only ask the gateway, to keep things simple. Gateways limit how often you can ask, and customers would wait for the next run of the job to see their ticket. I keep the IPN as the main route.
+
+## Comparing the books at the end of the day
+
+Every day the gateway sends a statement. `FULL JOIN` it with your successful payments for the same day, so you see what is missing on either side.
+
+If the gateway collected money and you still have `PENDING`, run `apply` with the data from the statement, then find out why both the IPN and the job missed it. If the gateway has a transaction you never created, raise the alarm: the merchant may be misconfigured or a key may have leaked. If the amounts differ, lock the order and investigate. The worst case is a payment you recorded as successful that the gateway doesn't have, because a ticket may have gone to someone who never paid.
+
+The statement divides days by Vietnam time. Filter with a range that names its offset, `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`. If you keep a double-entry ledger, compare against that as well; see [booking and ledger](https://steelreed.com/en/posts/dat-ve-may-bay-booking-ledger-lich-su/).
+
+## One test per failure
+
+Gateway sandboxes come and go, so don't let CI depend on one. The tests sign their own IPNs with a test key and call the endpoint directly. This table is the list to write tests from, and to look things up in during an incident:
+
+| What happens | What the system must do |
+| --- | --- |
+| The IPN arrives twice | the second changes no rows, reply `02` |
+| Two IPNs at once | exactly one status change |
+| Wrong signature | store it as received, reply `97` |
+| Successful IPN, booking expired | hold a seat again, otherwise `REFUND_PENDING` |
+| The IPN never arrives | the `querydr` job finds it |
+| The database fails during an IPN | reply `99` so the gateway calls again |
+
+## Exercises
+
+### Exercise 1: Off every morning
+
+Every morning the reconciliation job reports a few dozen transactions that only you have (`OURS_ONLY`) and the same number that only the gateway has (`UNKNOWN_TO_US`). All of them fall between 00:00 and 07:00. Accounting checks by hand and everything matches. AI suggests ignoring differences under 50 transactions. What do you think?
 
 ::::deep[Solution to Exercise 1]
-The statement splits days in Vietnam time, while the query uses `paid_at::date`, which cuts in the session's zone (UTC). Transactions between 00:00 and 07:00 Vietnam time fall into "the day before" on our side.
+Seven hours is exactly the gap between Vietnam time and UTC. The query uses `paid_at::date`, which cuts days in the session's time zone, UTC, so transactions from midnight to 7 a.m. count as the day before.
 
-Fix: filter with an explicit `+07` range, and also check the neighbouring day's statement for transactions near midnight before concluding `OURS_ONLY`. No ignore threshold: it hides real mismatches too.
+The fix: filter with a `+07` range as in the post. For transactions close to midnight, also check the neighbouring day's statement before deciding. Don't set a threshold to ignore, because on the day 30 transactions are really off you won't know either.
 ::::
 
-### Exercise 2: Paying from two tabs
+### Exercise 2: Paying in two tabs
 
-A customer opens two tabs, clicks pay in both, and is charged twice. Design it so seats aren't double-sold and no extra money is kept.
+A customer opens two tabs, clicks pay in both, and is charged both times. How do you avoid selling twice and keeping money that isn't yours?
 
 ::::deep[Solution to Exercise 2]
-- At most **one** `PENDING` payment per booking: the second tab gets the existing URL (a unique partial index on `booking_id WHERE status = 'PENDING'`).
-- If two successes still happen (the old URL expired and a new attempt was created), for the second one `apply` sees the booking is `PAID` and moves the payment to `REFUND_PENDING`, with a refund outbox keyed by `txn_ref`.
+Stop it early with a unique index on `booking_id` where `status = 'PENDING'`. The second tab gets the URL of the payment already waiting instead of creating a new one.
+
+It can still slip through: the old URL expires, the customer starts a new attempt, and both succeed. Then `apply` records the second payment, sees the booking is already `PAID`, and moves this payment to `REFUND_PENDING`. The refund worker uses `txn_ref` as its idempotency key so it never refunds twice.
 ::::
-
-## Summary
-
-- A late successful IPN is still recorded as `SUCCEEDED`, then the seat is kept or refunded.
-- URL expiry shorter than the hold; never release a booking with an open payment.
-- IPNs and the query job go through one idempotent `apply`.
-- Reconciliation `FULL JOIN` gives 5 outcomes; `OURS_ONLY` is the worst.
-- Filter days with a `+07` range, not `::date`.
-
-Read more: [Integrating the VNPay gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay).
 
 ## Useful phrases for interviews
 

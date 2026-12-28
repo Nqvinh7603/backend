@@ -1,6 +1,6 @@
 ---
 title: "Review code distributed lock bằng Redis: 6 lỗi thường gặp"
-description: "Đọc lại một cài đặt distributed lock bằng Redis từ code mẫu: giá trị khoá hằng số và DEL không so token, TTL nhân 1000 hai lần, lấy nhiều khoá song song, unlock bất đồng bộ, vòng retry, và lease hết hạn khi failover. Viết lại cho đúng, fencing token, và khi nào nên dùng lock của database."
+description: "Đọc lại một cái khoá Redis của dự án đặt vé như khi duyệt pull request. Năm lỗi nằm trong code, lỗi thứ sáu còn nguyên sau khi sửa hết code, và phần cuối là lúc bạn nên bỏ hẳn khoá này để dùng khoá của database."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,23 +13,7 @@ tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]
 > Cụm bài **Cache**: [1. Cache-aside và invalidation](/posts/cache-aside-va-invalidation) · [2. Sự cố cache: avalanche, breakdown, penetration](/posts/su-co-cache-avalanche-breakdown-penetration) · **3. Review code distributed lock bằng Redis**
 
 :::summary
-```mermaid
-flowchart TD
-  A{"Lock cho việc gì?"} -->|"Dòng DB"| B["Điều kiện, version, FOR UPDATE"]
-  A -->|"Việc ngoài DB"| C["SET token NX PX ttl"]
-  C --> E["Làm việc trong lease"]
-  E --> F["Unlock: Lua so token"]
-  E -.->|"GC pause, failover"| G["Hai người cùng giữ"]
-  G --> H["Fencing token ở tài nguyên"]
-```
-
-- Lấy: `SET key <token ngẫu nhiên> NX PX ttl`; nhả: script Lua so token rồi mới `DEL`.
-- Giá trị hằng + `DEL` không so token: xoá khoá người khác, hai bên cùng vào vùng găng.
-- Nhiều khoá: lấy tuần tự theo thứ tự đã sắp xếp, chỉ nhả khoá mình giữ.
-- Redis lock là **lease**: GC pause hoặc failover làm hai người cùng giữ; cần **fencing token**.
-- Dòng DB thì dùng câu lệnh có điều kiện, version, `FOR UPDATE` thay vì Redis lock.
-
-**Đọc tiếp nếu:** bạn sắp duyệt một lock tự viết.
+Khoá Redis phải ghi một mã ngẫu nhiên của người giữ, và lúc nhả phải so lại mã đó trong một lệnh nguyên tử. Làm đúng hết thì nó vẫn chỉ là khoá có hạn giờ, người bị treo lâu có thể tỉnh dậy và ghi đè lên người sau. Khi thứ cần giữ là một dòng trong database, dùng luôn khoá của database.
 :::
 
 ::::sheet
@@ -99,31 +83,42 @@ flowchart TD
 - Nuốt `InterruptedException` trong `catch (Exception)` của vòng retry.
 ::::
 
-## 1. Vấn đề
+Pull request của dự án đặt vé có đoạn này, kèm dòng mô tả "đã xử lý bán trùng ghế":
 
-Dự án đặt vé có `RedisService.lock(key)` là `setIfAbsent(key, 1, ttl)`, `unlock(key)` là `delete(key)`. A lấy khoá TTL 200 ms rồi bị GC pause 300 ms; khoá hết hạn, B lấy; A tỉnh dậy và `unlock` xoá **khoá của B**; C lấy được. B và C cùng ở trong vùng găng.
+```java
+boolean lock(String key, long ttl) {
+    return redis.opsForValue().setIfAbsent(key, 1, ttl, TimeUnit.MILLISECONDS);
+}
 
-## 2. Ý chính
+void unlock(String key) {
+    redis.delete(key);
+}
+```
 
-Câu hỏi đầu tiên khi review (theo Martin Kleppmann): lock này để **tiết kiệm** (hai pod cùng gửi email: hỏng thì tốn thêm tài nguyên) hay để **đúng đắn** (bán một ghế cho hai người: hỏng thì sai dữ liệu)?
+Thử cho A lấy khoá với hạn 200 ms, rồi bị JVM dừng để dọn rác mất 300 ms. Khoá hết hạn, B lấy được. A tỉnh dậy, làm nốt việc và gọi `unlock`, xoá luôn khoá của B. C tới sau cũng lấy được. Lúc này B và C cùng đang bán một cái ghế.
 
-Redis lock như **thẻ giữ chỗ có hạn giờ**: hết giờ thì người khác được lấy, dù bạn chưa xong. Primitive đúng:
+## Khoá phải ghi tên người giữ
 
-- **Lấy**: `SET lock:order:42 <token ngẫu nhiên> NX PX 30000`, một lệnh nguyên tử.
-- **Nhả** và **gia hạn**: script Lua so token trước (`if GET == token then DEL`).
+Giá trị của khoá là số `1`, giống nhau với mọi người, nên `unlock` không có cách nào biết khoá trong Redis còn là của mình không. Đó là lỗi thứ nhất.
 
-Sửa hết lỗi code, lock vẫn là **lease**: client pause lâu hơn TTL, hoặc failover (replica lên primary không có khoá vì replication bất đồng bộ) là hai người cùng giữ. Chữa thật bằng **fencing token**: mỗi lần lấy khoá có số tăng dần, tài nguyên từ chối ghi với số cũ hơn số đã thấy.
+Mỗi lần lấy khoá, sinh một mã ngẫu nhiên và ghi nó làm giá trị: `SET lock:order:42 <mã> NX PX 30000`. Lúc nhả thì so mã trước rồi mới xoá. Hai bước này phải nằm trong một script Lua, vì khoá có thể hết hạn đúng vào giữa. Redis 8.4 có sẵn lệnh làm việc đó là `DELEX key IFEQ <mã>`, Valkey 9 thì có `DELIFEQ`. Gia hạn khoá cũng phải so mã y như vậy.
 
-### 2.1 Khoá bằng gì?
+## Bốn chỗ còn lại phải sửa trong code
 
-| Cơ chế | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Câu lệnh có điều kiện, unique constraint, `version` | ghi vào chính dòng DB: thử trước | việc nằm ngoài DB |
-| `SELECT ... FOR UPDATE`, advisory lock | đọc rồi quyết định trong một transaction | giữ khoá qua lời gọi API ngoài |
-| Redis lock một node + token | lock **hiệu quả**: job trên nhiều pod | lock **đúng đắn** mà không có fencing |
-| Redis lock + fencing token | việc ngoài transaction DB cần đúng đắn | tài nguyên không kiểm được token |
+Đọc tiếp các hàm gọi tới `lock`, bạn gặp thêm bốn chỗ:
 
-## 3. Trong Java
+1. Hạn khoá bị nhân 1000 hai lần, ở hai lớp khác nhau. Cấu hình ghi 300.000, ý là 5 phút, ra tới Redis thành 9,5 năm. Khai báo bằng `Duration` và viết `ttl: 30s` thì không còn chỗ để nhầm.
+2. Đặt nhiều ghế thì các khoá được lấy song song. Hai khách chọn chung vài ghế sẽ mỗi người giữ một nửa rồi cùng thất bại, thử lại, lại thất bại. Lấy lần lượt theo thứ tự đã sắp xếp, và khi hỏng giữa chừng thì chỉ nhả những khoá mình đang giữ.
+3. `unlock` được đẩy sang một thread pool. Method trả về rồi mà khoá vẫn còn, nhả lỗi cũng không ai biết. Pool này lại không giới hạn số thread, nên Redis chậm là thread mọc thêm cho tới khi service chết. Nhả ngay trong `finally`.
+4. Vòng chờ khoá bắt mọi exception rồi trả `false`. Redis chết thì khách thấy "ghế đang bận". Đặt một hạn chót cho cả vòng chờ, nghỉ một khoảng ngẫu nhiên giữa các lần, còn lỗi kết nối thì ném ra ngoài.
+
+## Sửa hết rồi vẫn có lúc hai người cùng giữ
+
+Lỗi thứ sáu không nằm ở dòng nào. Trong câu chuyện ở đầu bài, dù A không còn xoá nhầm khoá của B, A vẫn tỉnh dậy sau khi khoá đã hết hạn và vẫn ghi xuống database. Khoá có hạn giờ nào cũng thế. Redis chuyển sang replica cũng gây ra cảnh này, khi replica chưa kịp nhận cái khoá vừa ghi.
+
+Thử với một chuyến bay 100 ghế, khoá hạn 5 ms mà mỗi lượt xử lý mất 10 ms, kết quả là bán ra 311 vé.
+
+Muốn chặn thì nơi nhận lệnh ghi phải tự kiểm. Mỗi lần cấp khoá kèm một số tăng dần, gọi là fencing token. Bảng ghế nhớ số lớn nhất nó từng thấy và từ chối số nhỏ hơn:
 
 ```java
 try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2))
@@ -137,44 +132,24 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 // B ghi với token 2: true; A tỉnh dậy ghi với token 1: false
 ```
 
-`Lease` là `AutoCloseable` nên không thể quên nhả. Redis lỗi thì `tryAcquire` ném exception, không trả "bận". Redisson (`RLock`) có token theo thread và watchdog gia hạn, nhưng vẫn không tự lo fencing.
+Kiểm thêm một phiên bản khi ghi như vậy, bài thử trên bán đúng 100 vé.
 
-::::deep[Năm lỗi code hay gặp, Redlock và Redisson]
-| Lỗi | Hậu quả | Sửa |
-| --- | --- | --- |
-| Giá trị hằng + `DEL` không so token | xoá khoá người khác | token ngẫu nhiên + Lua |
-| TTL nhân 1000 hai lần | `ttl: 300000` (5 phút) thành 9,5 năm | `Duration` trong `@ConfigurationProperties` (`ttl: 30s`) |
-| Nhiều khoá song song, không thứ tự | giữ chéo, livelock; thất bại thì nhả cả khoá không lấy được | sắp xếp key, lấy tuần tự; hoặc Lua tất-cả-hoặc-không |
-| Unlock bất đồng bộ trên thread pool | khoá còn sau khi method trả về, lỗi không ai thấy | unlock đồng bộ trong `finally` |
-| Vòng retry nuốt lỗi, không jitter | ngủ vô ích, Redis lỗi thành "bận" | deadline + jitter, ném exception |
+Redisson làm sẵn mã người giữ và tự gia hạn khoá mỗi 10 giây khi bạn không đặt hạn, nên dùng nó tốt hơn tự viết. `RFencedLock` của nó còn cấp luôn số tăng dần. Nhưng JVM dừng thì phần gia hạn cũng dừng, và việc so số ở bảng ghế vẫn là của bạn. Redlock, tức lấy khoá trên đa số của nhiều node Redis, đỡ được chuyện một node chết và không đỡ được chuyện client bị treo.
 
-- **Redlock** (lấy khoá trên đa số N node độc lập) chữa được failover nếu giả định về đồng hồ và độ trễ đúng. Kleppmann chỉ ra nó không cứu được client bị pause: không lock dựa trên thời gian nào ngăn được.
-- **Redisson watchdog** gia hạn mỗi `lockWatchdogTimeout/3` (10 giây một lần, vì mặc định là 30 giây) khi không đặt lease time. Giảm rủi ro hết hạn khi việc chạy lâu, nhưng JVM pause thì watchdog cũng pause.
-- **Số đo**: Redis lock TTL 5 ms bọc 10 ms xử lý bán ra 311 vé cho chuyến bay 100 ghế; thêm kiểm `version` khi ghi (vai fencing token) thì bán đúng 100.
-- **Nhiều khoá trên Cluster** bằng một script Lua: mọi key phải cùng slot, dùng hash tag `{flight:9}:seat:1`.
-- `newCachedThreadPool` không giới hạn thread: Redis chậm thì mỗi lần nhả thêm một thread, service chết vì hết thread.
-::::
+## Có khi không cần khoá này
 
-## 4. Làm việc với AI
+Trước khi duyệt, hỏi người viết xem hỏng khoá thì chuyện gì xảy ra. Nếu chỉ là hai máy cùng gửi một báo cáo, khoá một node Redis với mã ngẫu nhiên là đủ. Nếu là bán một ghế cho hai người thì đừng để mọi thứ dựa vào nó.
 
-**Giao cho AI:** lớp `RedisLock` với token và Lua, test kịch bản pause (TTL 200 ms, ngủ 300 ms), test hai request giao nhau tập khoá.
+Với ghế, thứ cần giữ là một dòng trong bảng. `UPDATE ... WHERE holder IS NULL` rồi xem có dòng nào đổi không, vậy là xong, khoá tự nhả khi transaction kết thúc. Mình để dành khoá Redis cho việc nằm ngoài database, như gọi API của đối tác hay chạy job trên một máy duy nhất. Các cách khoá trong database có ở bài [optimistic và pessimistic locking](https://steelreed.com/posts/optimistic-va-pessimistic-locking/).
 
-**Tự kiểm:**
+## Bài tập
 
-- [ ] Giá trị khoá là token ngẫu nhiên; unlock và gia hạn so token trong Lua.
-- [ ] TTL là `Duration` có đơn vị, không `long` nhân tay.
-- [ ] Nhiều khoá lấy theo thứ tự đã sắp xếp; thất bại chỉ nhả khoá mình giữ.
-- [ ] Unlock đồng bộ trong `finally` hoặc try-with-resources.
-- [ ] Lock cho đúng đắn có fencing token, hoặc thay bằng câu lệnh có điều kiện ở DB.
+### Bài 1: Giữ một tới bốn ghế
 
-## 5. Bài tập
-
-### Bài 1: Chọn cơ chế khoá cho đặt ghế
-
-API giữ 1–4 ghế mỗi request, ghế ở bảng `seat(flight_id, seat_no, holder, held_until)` trên PostgreSQL. AI đề xuất "Redis lock theo từng ghế". Có cần không?
+API giữ ghế nhận 1 tới 4 ghế mỗi lần, dữ liệu ở bảng `seat(flight_id, seat_no, holder, held_until)` trên PostgreSQL. AI đề xuất khoá Redis theo từng ghế. Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 1]
-Không. Giữ ghế là ghi vào chính các dòng DB, để DB tự khoá:
+Không cần. Giữ ghế là ghi vào chính những dòng đó, để database khoá:
 
 ```sql
 BEGIN;
@@ -186,28 +161,22 @@ FOR UPDATE;
 COMMIT;
 ```
 
-Một ghế thì một câu `UPDATE ... WHERE holder IS NULL` rồi kiểm số dòng là đủ. Redis lock chỉ cần nếu bước giữ ghế còn gọi hệ thống ngoài không chung transaction; khi đó kèm fencing token lưu trong bảng `seat`.
+`ORDER BY` làm hai khách chọn chung ghế luôn khoá theo cùng thứ tự, nên không chờ vòng quanh nhau. Chỉ một ghế thì một câu `UPDATE ... WHERE holder IS NULL` rồi đếm số dòng là đủ.
+
+Mình đổi ý nếu bước giữ ghế còn phải gọi một hệ thống khác không chung transaction. Khi đó dùng khoá Redis, kèm fencing token lưu trong bảng `seat`.
 ::::
 
-### Bài 2: Đọc sự cố tài nguyên bị khoá cả đêm
+### Bài 2: Chuyến bay "đang bận" tới sáng
 
-Sau một lần pod bị OOM kill lúc 23:00, mọi request đặt vé cho chuyến FA634 trả "đang bận" tới sáng. `PTTL lock:flight:FA634` trả `299999987654`. Cấu hình `ttl: 300000`, code `lockTTL = ttlInSecond * 1000` rồi `lock(key, lockTTL * 1000)`. Chẩn đoán, việc làm ngay, sửa gốc.
+Lúc 23:00 một pod hết bộ nhớ và bị tắt. Từ đó mọi người đặt vé chuyến FA634 đều nhận "đang bận" cho tới sáng. `PTTL lock:flight:FA634` trả `299999987654`. Cấu hình là `ttl: 300000`, code có `lockTTL = ttlInSecond * 1000` rồi `lock(key, lockTTL * 1000)`. Chuyện gì đã xảy ra, làm gì ngay, và sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** TTL bị nhân 1000 hai lần: 300.000 ms thành 300.000.000.000 ms (~9,5 năm). Pod chết khi đang giữ khoá nên không ai nhả.
-- **Ngay:** `DEL lock:flight:FA634` sau khi chắc không còn ai đang xử lý chuyến đó; quét các key `lock:*` có PTTL vô lý.
-- **Sửa gốc:** cấu hình `Duration` (`ttl: 30s`), `@Validated` với giới hạn 1 giây tới vài phút để app không khởi động khi cấu hình sai; test đọc PTTL ngay sau khi lấy khoá.
+Hạn bị nhân 1000 hai lần, 300.000 thành 300.000.000.000 ms, tức khoảng 9,5 năm. Pod chết khi đang giữ khoá nên không ai nhả.
+
+Làm ngay: chắc chắn không còn ai đang xử lý chuyến này rồi `DEL lock:flight:FA634`. Quét thêm các key `lock:*` xem còn cái nào có `PTTL` vô lý.
+
+Sửa gốc: cấu hình bằng `Duration`, thêm `@Validated` giới hạn từ 1 giây tới vài phút để app không khởi động được với số sai. Viết một test đọc `PTTL` ngay sau khi lấy khoá.
 ::::
-
-## Tóm tắt
-
-- Lấy bằng `SET token NX PX`; nhả và gia hạn bằng Lua so token.
-- Nhiều khoá: thứ tự đã sắp xếp, chỉ nhả khoá mình giữ.
-- TTL là `Duration` có đơn vị; unlock đồng bộ.
-- Redis lock là lease: lock cho đúng đắn cần fencing token.
-- Dòng DB thì dùng cơ chế của DB, không dùng Redis lock.
-
-Đọc thêm: [Optimistic và pessimistic locking](/posts/optimistic-va-pessimistic-locking).
 
 ## Từ vựng tiếng Anh
 
