@@ -40,7 +40,7 @@ Prometheus phát hiện lỗi và gửi cảnh báo. Alertmanager quyết địn
 2. Gộp và chặn để tránh bão cảnh báo.
 3. Critical gọi người, warning vào chat.
 
-## 1. Một node chết, 40 pod cùng kêu
+## 1. Inhibit rule chặn cảnh báo pod khi node chết
 
 3 giờ sáng, `NodeDown` bắn ở mức critical, kèm 40 cảnh báo pod mức warning. Với cấu hình dưới đây, điện thoại người trực chỉ đổ chuông vì `NodeDown`. Cảnh báo pod có cùng nhãn `node` nên bị inhibit rule chặn.
 
@@ -62,13 +62,13 @@ inhibit_rules:
 
 Hai bên cùng thiếu nhãn `node` vẫn tính là bằng nhau, nên warning không liên quan có thể bị chặn nhầm.
 
-## 2. 30 giây, 5 phút, 4 giờ
+## 2. `group_wait`, `group_interval` và `repeat_interval` hoạt động thế nào
 
 Giả sử node vẫn sống, 40 pod lỗi vì một bản deploy hỏng. Chúng cùng `alertname` và `cluster` nên vào một nhóm. Alertmanager gom trong 30 giây rồi gửi một tin. Thêm pod lỗi thì ít nhất 5 phút sau mới báo tiếp. Chưa ai sửa thì 4 giờ sau nhắc lại.
 
-## 3. Nhãn và runbook trong rule
+## 3. Nhãn `severity`, `team` và `runbook_url` trong rule
 
-Rule phải gắn sẵn `severity` và `team` thì mới route đúng người. Thêm `for: 5m` để một gai ngắn không gọi ai dậy, và `runbook_url` để người trực biết bước đầu tiên.
+Rule phải gắn sẵn `severity` và `team` thì mới route đúng người. Thêm `for: 5m` để lỗi thoáng qua không gọi người trực, và `runbook_url` để người trực biết bước đầu tiên.
 
 ## Câu hỏi nối tiếp
 

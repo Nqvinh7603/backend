@@ -40,7 +40,7 @@ Argo Rollouts replaces a Deployment with a Rollout that gives the new version mo
 2. Roll back on metrics, not on someone's eyes.
 3. A traffic router gives exact percentages.
 
-## 1. The new version fails 4% of requests at the 10% step
+## 1. AnalysisTemplate aborts the canary above the error threshold
 
 The Rollout is at `setWeight: 10`, and only a passing analysis moves it to 50%.
 
@@ -74,11 +74,11 @@ spec:
 
 Without `count` the measurement never ends and the canary is stuck at 10%. `or vector(0)` makes the query return 0 when there are no 5xx errors yet.
 
-## 2. Splitting 10% by router or by pod count
+## 2. Splitting traffic by router or by pod count
 
 Without a traffic router the Rollout splits by pods: 1 of 10 pods is 10%, and with 3 pods you can't get there. Both versions run at once against one database, so migrations must be backward compatible.
 
-## 3. A service few people call
+## 3. Canary analysis for a low-traffic service
 
 At 5 requests a minute the `[2m]` window holds 10 requests, and one error is already 10%. Widen the window and lengthen the step.
 

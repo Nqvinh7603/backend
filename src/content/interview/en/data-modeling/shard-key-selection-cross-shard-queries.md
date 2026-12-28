@@ -39,7 +39,7 @@ flowchart TD
 2. Other dimensions use a copy.
 3. Avoid keys that increase over time.
 
-## 1. Trying three columns on `orders`
+## 1. Comparing shard keys for `orders`
 
 The "My orders" screen runs `WHERE user_id = 42`. Sharded by `user_id`, that query goes to exactly one shard, and millions of users spread out fairly evenly.
 
@@ -47,13 +47,13 @@ The "My orders" screen runs `WHERE user_id = 42`. Sharded by `user_id`, that que
 
 Rule out columns whose value can change as well. Changing the key means moving the row to another machine.
 
-## 2. A seller opens their order list
+## 2. Querying by `seller_id` when sharded by `user_id`
 
-They filter by `seller_id`, and one seller's orders are scattered over all the shards. Asking every shard and merging (scatter-gather) works, but the request is as slow as the slowest shard and every shard does work. That's fine for internal jobs.
+The seller screen filters by `seller_id`, and one seller's orders are scattered over all the shards. Asking every shard and merging (scatter-gather) works, but the request is as slow as the slowest shard and every shard does work. That's fine for internal jobs.
 
 For a busy API, keep a second table, `orders_by_seller`, sharded by `seller_id` and updated through an outbox or CDC. Sellers see orders a few seconds late, and you need a reconciliation job. The original table by `user_id` stays the source of truth.
 
-## 3. A chat channel too big for one shard
+## 3. Adding a time bucket to the shard key
 
 Messages are sharded by `channel_id` and ordered by time within the channel, so opening a channel touches one shard. For a huge channel, add a time bucket to the key, giving `(channel_id, bucket)`, so its messages sit on several shards.
 

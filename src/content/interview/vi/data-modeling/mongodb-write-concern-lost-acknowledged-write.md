@@ -38,7 +38,7 @@ Lệnh ghi chạy với write concern `w: 1`: primary báo OK khi mới ghi ở 
 2. `majority` thì không bị rollback.
 3. Lệnh đọc cũng có mức: `local`, `majority`.
 
-## 1. Khoản 250.000 đồng chỉ nằm trên primary
+## 1. Vì sao lệnh ghi `w: 1` mất sau failover
 
 `insertOne` cho đơn 1001 xong trên primary, app nhận OK và báo khách đã thanh toán. Ngay sau đó primary sập. Secondary lên thay chưa hề nhận khoản này, nên máy cũ quay lại phải gỡ nó đi cho khớp.
 
@@ -51,11 +51,11 @@ db.payments.insertOne(
 )
 ```
 
-## 2. Cụm có arbiter tự về `w: 1`
+## 2. Write concern mặc định khi cụm có arbiter
 
 Từ MongoDB 5.0, phần lớn cụm mặc định là `majority`. Cụm 2 member chứa dữ liệu cộng 1 arbiter thì mặc định là `w: 1`, vì arbiter chỉ bỏ phiếu, không giữ dữ liệu. Cũng nên tìm `w=1` trong code và connection string.
 
-## 3. Đọc thấy đơn, gửi mail, rồi đơn biến mất
+## 3. Read concern `local` và `majority` khi đọc
 
 Read concern mặc định là `local`, trả cả dữ liệu có thể bị rollback sau đó. Mức `majority` chỉ trả thứ đa số đã xác nhận. Còn đọc từ secondary để giảm tải thì có lúc nhận dữ liệu cũ.
 

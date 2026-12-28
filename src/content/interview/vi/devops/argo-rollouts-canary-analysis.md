@@ -40,7 +40,7 @@ Argo Rollouts thay Deployment bằng Rollout, tăng traffic cho bản mới theo
 2. Rollback theo metric, không theo mắt người.
 3. Cần traffic router để chia % chính xác.
 
-## 1. Bản mới lỗi 4% ở bước 10%
+## 1. AnalysisTemplate tự abort canary khi lỗi vượt ngưỡng
 
 Rollout đang ở `setWeight: 10`, phân tích đạt thì mới lên 50%.
 
@@ -74,11 +74,11 @@ spec:
 
 Thiếu `count` thì phép đo chạy mãi, canary kẹt ở 10%. `or vector(0)` để query trả 0 khi chưa có lỗi 5xx nào.
 
-## 2. Chia 10% bằng router hay bằng số pod
+## 2. Chia traffic bằng router hay bằng số pod
 
 Không có traffic router, Rollout chia theo số pod: 1 trong 10 pod là 10%, còn 3 pod thì không chia nổi. Hai bản chạy cùng lúc trên một database nên migration phải tương thích ngược.
 
-## 3. Service ít người gọi
+## 3. Phân tích canary khi service ít request
 
 5 request mỗi phút thì cửa sổ `[2m]` có 10 request, một lỗi đã là 10%. Phải nới cửa sổ và kéo dài bước.
 

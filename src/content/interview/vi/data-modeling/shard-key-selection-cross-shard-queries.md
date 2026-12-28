@@ -39,21 +39,21 @@ flowchart TD
 2. Chiều khác dùng bản sao.
 3. Tránh key tăng dần theo thời gian.
 
-## 1. Thử ba cột cho bảng `orders`
+## 1. So sánh shard key cho bảng `orders`
 
 Màn hình "Đơn của tôi" chạy `WHERE user_id = 42`. Shard theo `user_id` thì câu này vào đúng một shard, và hàng triệu user rải khá đều.
 
-`country` thì hỏng: một nước chiếm 90% đơn là một shard gánh 90% tải. `created_at` cũng hỏng vì đơn mới luôn mang giờ lớn nhất, chia theo khoảng thì mọi lệnh ghi dồn vào shard cuối.
+`country` không hợp: một nước chiếm 90% đơn là một shard gánh 90% tải. `created_at` cũng không hợp vì đơn mới luôn mang giờ lớn nhất, chia theo khoảng thì mọi lệnh ghi dồn vào shard cuối.
 
 Cột hay đổi giá trị cũng loại, vì đổi key là phải chuyển dòng sang máy khác.
 
-## 2. Người bán mở danh sách đơn của họ
+## 2. Truy vấn theo `seller_id` khi shard theo `user_id`
 
-Họ lọc theo `seller_id`, mà đơn của một người bán nằm rải khắp các shard. Hỏi hết mọi shard rồi gộp lại (scatter-gather) thì request chậm bằng shard chậm nhất, chỉ hợp job nội bộ.
+Đơn của một người bán nằm rải khắp các shard. Hỏi hết mọi shard rồi gộp lại (scatter-gather) thì request chậm bằng shard chậm nhất, chỉ hợp job nội bộ.
 
 Với API đông người gọi, nên giữ thêm bảng `orders_by_seller`, shard theo `seller_id` và cập nhật qua outbox hoặc CDC. Đổi lại là trễ vài giây và thêm một job đối soát. Bảng theo `user_id` vẫn là nguồn sự thật.
 
-## 3. Kênh chat quá lớn cho một shard
+## 3. Thêm bucket thời gian vào shard key
 
 Tin nhắn shard theo `channel_id` nên mở kênh chỉ chạm một shard. Kênh khổng lồ thì thêm bucket thời gian vào key, thành `(channel_id, bucket)` để rải tin ra nhiều shard.
 

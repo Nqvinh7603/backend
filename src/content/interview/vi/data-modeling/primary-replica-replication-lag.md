@@ -43,13 +43,13 @@ sequenceDiagram
 2. Lag làm đọc thấy bản cũ.
 3. Batch lớn hay gây lag.
 
-## 1. "Em đổi tên rồi mà vẫn hiện tên cũ"
+## 1. Đọc dữ liệu cũ từ replica do replication lag
 
-Khách báo lỗi này, bạn mở database ra thì tên đã đúng. Lệnh `UPDATE` commit ở primary, còn trang hồ sơ đọc từ replica chưa phát lại tới dòng đó. Vài giây sau thì hết.
+Khách đổi tên xong vẫn thấy tên cũ, dù tên trong database đã đúng. Lệnh `UPDATE` commit ở primary, còn trang hồ sơ đọc từ replica chưa phát lại tới dòng đó.
 
 Cùng nguyên nhân, đặt đơn xong chuyển sang trang chi tiết có thể gặp 404: đơn đã có ở primary, replica chưa biết.
 
-## 2. Semi-sync chờ tới đâu
+## 2. Replication bất đồng bộ và semi-sync
 
 Mặc định replication là bất đồng bộ. Primary ghi xong là trả lời ngay, nhưng nó chết đúng lúc thì có thể mất vài transaction cuối.
 
@@ -57,9 +57,9 @@ Với semi-sync của MySQL, primary đợi ít nhất một replica nhận đư
 
 Tiền và đơn hàng thì đáng bật.
 
-## 3. Lag vọt lên 10 phút lúc 2 giờ sáng
+## 3. Batch job lớn làm replication lag tăng
 
-Xem lịch batch job trước tiên. Một lệnh xoá hàng triệu dòng hay một `ALTER TABLE` lớn khiến replica phải phát lại nguyên khối. Chia thành lô vài nghìn dòng, tự dừng khi lag cao.
+Lag tăng vọt thì xem lịch batch job trước. Một lệnh xoá hàng triệu dòng hay một `ALTER TABLE` lớn khiến replica phải phát lại nguyên khối. Chia thành lô vài nghìn dòng, tự dừng khi lag cao.
 
 ## Câu hỏi nối tiếp
 

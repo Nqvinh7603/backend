@@ -40,20 +40,20 @@ flowchart LR
 2. NLB: preserve the IP or Proxy Protocol.
 3. Preserved IPs mean security groups allow client IPs.
 
-## 1. Every log line says `10.0.1.5`
+## 1. Reading the client IP from `X-Forwarded-For` behind an ALB
 
-That is the ALB's address. It accepts the client's connection, reads the HTTP and opens another connection to the app, so `getRemoteAddr()` only ever sees the ALB. Spring Boot needs one line to take the client IP from the header:
+The `10.0.1.5` in the log is the ALB's address. The ALB accepts the client's connection, reads the HTTP and opens another connection to the app, so `getRemoteAddr()` only ever sees the ALB. Spring Boot needs one line to take the client IP from the header:
 
 ```properties
 # Tomcat RemoteIpValve, trusts internal IP ranges
 server.forward-headers-strategy=native
 ```
 
-## 2. A client sends its own fake `X-Forwarded-For`
+## 2. Guarding against a spoofed `X-Forwarded-For`
 
-The client writes `9.9.9.9` and the ALB appends the real address, giving `9.9.9.9, 1.2.3.4`. Code that takes the first entry is fooled. Read from the right and skip your own proxies; the first IP left is the client. `RemoteIpValve` does exactly that.
+A client sends a fake header with `9.9.9.9` and the ALB appends the real address, giving `9.9.9.9, 1.2.3.4`. Code that takes the first entry gets the fake IP. Read from the right and skip your own proxies; the first IP left is the client. `RemoteIpValve` does exactly that.
 
-## 3. How far an NLB preserves the IP
+## 3. NLB client IP preservation and Proxy Protocol v2
 
 With instance targets, preservation is on by default. With IP targets over TCP/TLS it is off by default, and you can enable it when the target is in the same VPC or a peered VPC in the same region.
 

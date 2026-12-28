@@ -40,11 +40,11 @@ flowchart TD
 2. Replica chỉ giúp đọc.
 3. Shard là bước cuối cùng.
 
-## 1. Primary nghẽn ghi, thêm hai replica vẫn nghẽn
+## 1. Vì sao replica và partition không giảm tải ghi
 
 Mọi `INSERT` vẫn vào một primary, rồi từng replica phát lại đủ các lệnh đó. Có thêm máy để đọc, còn tải ghi không giảm.
 
-Partition bảng cũng không cứu được. Các mảnh vẫn dùng chung CPU, đĩa và log ghi của một instance. Nó hợp với bảng phình theo thời gian: bỏ dữ liệu tháng cũ bằng cách drop cả partition, transaction và JOIN vẫn như trước.
+Partition bảng cũng không giảm tải ghi. Các mảnh vẫn dùng chung CPU, đĩa và log ghi của một instance. Nó hợp với bảng phình theo thời gian: bỏ dữ liệu tháng cũ bằng cách drop cả partition, transaction và JOIN vẫn như trước.
 
 Chỉ có shard mới đưa bớt lệnh ghi sang máy khác, vì mỗi shard có primary riêng. Đổi lại, transaction và JOIN chạm hai shard rất đắt.
 
@@ -57,7 +57,7 @@ Chỉ có shard mới đưa bớt lệnh ghi sang máy khác, vì mỗi shard c�
 5. Giảm ghi: gom lô, đẩy việc không gấp qua hàng đợi.
 6. Shard khi lượng ghi hoặc dung lượng vượt một máy.
 
-## 3. Hash hay khoảng thời gian
+## 3. Chia theo hash hay theo khoảng thời gian
 
 Shard thì nên bắt đầu với hash, vì nó rải lệnh ghi đều ra các máy. Chia theo thời gian dồn hết đơn mới vào mảnh mới nhất, nên để dành cho partition.
 

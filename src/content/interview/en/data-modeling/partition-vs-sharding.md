@@ -40,11 +40,11 @@ flowchart TD
 2. Replicas only help reads.
 3. Sharding is the last step.
 
-## 1. Two more replicas, and the primary is still stuck on writes
+## 1. Why replicas and partitions don't reduce write load
 
 Every `INSERT` still goes to the one primary, and then each replica replays all of them. You have more machines to read from, while the primary carries exactly as many writes as before.
 
-Partitioning the table won't save it either. The pieces share one instance's CPU, disk and write log. It suits tables that grow with time: you clear an old month by dropping its partition, and transactions and JOINs work as they always did.
+Partitioning the table doesn't reduce writes either. The pieces share one instance's CPU, disk and write log. It suits tables that grow with time: you clear an old month by dropping its partition, and transactions and JOINs work as they always did.
 
 Only sharding moves writes to other machines, because each shard has its own primary. From then on a transaction that touches two shards is very costly, and so is a JOIN between them.
 
@@ -57,7 +57,7 @@ Only sharding moves writes to other machines, because each shard has its own pri
 5. Reduce writes: batch them, push non-urgent work to a queue.
 6. Shard when writes or data size exceed one machine.
 
-## 3. Hash or time range
+## 3. Splitting by hash or by time range
 
 For shards, start with hash, because it spreads writes evenly over the machines. A time range sends every new order to the newest piece while the other machines sit idle. Keep ranges for partitions, where the goal is getting rid of old data quickly.
 

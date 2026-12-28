@@ -40,7 +40,7 @@ flowchart TD
 2. `INT(n)`: n chỉ để hiển thị.
 3. Primary key dùng `BIGINT` từ đầu.
 
-## 1. Cộng mười lần 0,10 không ra 1
+## 1. Lưu tiền bằng `DECIMAL`, không dùng `DOUBLE`
 
 Dòng đầu của đoạn này chạy ra 0.9999999999999999:
 
@@ -54,11 +54,11 @@ new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 
 Trong DB khai `DECIMAL(19, 4)`. Cách khác là `BIGINT` đếm theo đồng hoặc xu, kèm một cột mã tiền tệ.
 
-## 2. Số 11 trong `INT(11)`
+## 2. Ý nghĩa số 11 trong `INT(11)`
 
 Đó là độ rộng hiển thị, MySQL đã deprecate từ 8.0.17. `INT` luôn chiếm 4 byte và chứa tối đa khoảng 2,1 tỷ. Bảng có thể lớn thì đặt primary key là `BIGINT` ngay hôm tạo bảng, vì đổi kiểu key khi đã có trăm triệu dòng rất đắt.
 
-## 3. `varchar` và `text` tuỳ database
+## 3. `VARCHAR` và `TEXT` trên PostgreSQL và MySQL
 
 Trên PostgreSQL, `varchar(n)` là `text` thêm giới hạn độ dài, tốc độ như nhau. Cần chặn độ dài thì dùng `varchar(n)`, không thì `text`.
 

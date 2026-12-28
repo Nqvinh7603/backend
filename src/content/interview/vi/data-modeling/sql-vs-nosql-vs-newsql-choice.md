@@ -40,19 +40,19 @@ flowchart TD
 2. NoSQL cho truy vấn theo khoá.
 3. NewSQL trả giá bằng độ trễ ghi.
 
-## 1. Tin nhắn chat và đơn hàng trong cùng một app
+## 1. Cassandra cho tin nhắn, PostgreSQL cho đơn hàng
 
 Màn hình chat chỉ cần một câu: 50 tin mới nhất của `channel_id` này. Khi lượng ghi vượt một máy thì Cassandra hợp.
 
 Đơn hàng thì trừ kho, tạo đơn, ghi thanh toán phải cùng thành công hoặc cùng huỷ. Tháng sau kế toán lại đòi một báo cáo mới. PostgreSQL làm được cả hai. Còn session, OTP có hạn dùng thì để trong Redis.
 
-## 2. Mỗi commit của NewSQL phải chờ đa số
+## 2. Độ trễ commit của NewSQL
 
-CockroachDB, TiDB, Spanner chia dữ liệu ra nhiều node mà vẫn có SQL và transaction. Đổi lại, commit nào cũng đợi đa số bản sao đồng ý: thêm vài ms trong một vùng, vài chục ms nếu khác vùng. Transaction tranh nhau một dòng vẫn phải thử lại, và có nhiều node phải trông.
+CockroachDB, TiDB, Spanner chia dữ liệu ra nhiều node mà vẫn có SQL và transaction. Đổi lại, commit nào cũng đợi đa số bản sao đồng ý: thêm vài ms trong một vùng, vài chục ms nếu khác vùng. Transaction tranh nhau một dòng vẫn phải thử lại, và phải vận hành nhiều node hơn.
 
-## 3. Đề bài "3.000 lệnh ghi mỗi giây, nhất quán mạnh"
+## 3. Chọn database cho 3.000 lệnh ghi mỗi giây
 
-Hỏi lại xem các lệnh ghi đó rơi vào đâu. Rải trên hàng triệu user thì một máy RDBMS tốt vẫn có thể gánh, vượt nữa thì shard theo user. Dồn vào vài dòng, như tồn kho của món đang sale, thì thêm máy không giúp gì; phải tách dòng nóng hoặc cho xếp hàng.
+Cần nhất quán mạnh thì hỏi lại xem lệnh ghi rơi vào đâu. Rải trên hàng triệu user thì một máy RDBMS tốt vẫn có thể gánh, vượt nữa thì shard theo user. Dồn vào vài dòng, như tồn kho của sản phẩm đang giảm giá, thì thêm máy không giúp gì; phải tách dòng nóng hoặc cho xếp hàng.
 
 ## Câu hỏi nối tiếp
 

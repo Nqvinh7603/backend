@@ -40,7 +40,7 @@ flowchart TD
 2. `INT(n)`: n is only for display.
 3. Primary keys use `BIGINT` from day one.
 
-## 1. Adding 0.10 ten times doesn't give 1
+## 1. Store money as `DECIMAL`, not `DOUBLE`
 
 The first line here ends up at 0.9999999999999999:
 
@@ -54,11 +54,11 @@ new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 
 In the DB, declare `DECIMAL(19, 4)`. The alternative is a `BIGINT` counting cents, with a currency-code column next to it.
 
-## 2. The 11 in `INT(11)`
+## 2. What the 11 in `INT(11)` means
 
 That is display width, deprecated since MySQL 8.0.17. `INT` always takes 4 bytes and tops out at about 2.1 billion. If a table may grow large, make its primary key `BIGINT` the day you create it, because changing the key's type at a hundred million rows is very costly.
 
-## 3. `varchar` and `text` depend on the database
+## 3. `VARCHAR` and `TEXT` in PostgreSQL and MySQL
 
 In PostgreSQL, `varchar(n)` is `text` with a length limit, at the same speed. Use `varchar(n)` when you want the limit enforced, otherwise `text`.
 

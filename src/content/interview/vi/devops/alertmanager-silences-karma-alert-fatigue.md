@@ -38,9 +38,9 @@ Inhibition là luật cố định trong config. Silence là tắt tay, có hạ
 2. Silence hẹp, có hạn, ghi lý do.
 3. Cảnh báo không ai xử lý thì sửa hoặc xoá.
 
-## 1. Silence 12 giờ che mất lỗi thanh toán
+## 1. Silence hẹp, có hạn khi bảo trì
 
-22h bắt đầu bảo trì DB, người trực tắt luôn `severity=critical` trong 12 giờ cho đỡ ồn. 2 giờ sáng service thanh toán lỗi. Cảnh báo vẫn bắn, nhưng cũng là critical nên bị chặn, tới sáng mới có người biết.
+22h bắt đầu bảo trì DB, người trực tắt luôn `severity=critical` trong 12 giờ cho đỡ ồn. 2 giờ sáng service thanh toán lỗi. Cảnh báo vẫn bắn, nhưng cũng là critical nên bị chặn, tới sáng mới biết.
 
 Bảo trì chỉ đụng một DB trong một giờ, vậy silence cũng chỉ rộng chừng đó:
 
@@ -51,13 +51,13 @@ amtool silence add alertname=PostgresDown instance=db-1 \
 
 Inhibit rule không hợp ở đây: nó cần một cảnh báo gốc đang bắn, và nằm lại trong config sau khi bảo trì xong.
 
-## 2. Hai cluster cùng lỗi DNS trên Karma
+## 2. Karma gom cảnh báo từ nhiều Alertmanager
 
 Mỗi cluster một Alertmanager, nhưng trên Karma cảnh báo của chúng nằm cạnh nhau nên dễ nhận ra sự cố chung. Karma cũng hiện silence đang chạy và người tạo.
 
-## 3. Dọn cảnh báo mỗi tuần
+## 3. Rà soát cảnh báo để giảm alert fatigue
 
-Lọc những cảnh báo bắn nhiều mà không ai làm gì, rồi sửa ngưỡng, hạ xuống warning hoặc xoá. Cái giữ lại nên báo theo thứ người dùng thấy, như tỉ lệ lỗi hay độ trễ, kèm `runbook_url`.
+Mỗi tuần lọc cảnh báo bắn nhiều mà không ai làm gì, rồi sửa ngưỡng, hạ xuống warning hoặc xoá. Cái giữ lại nên báo theo thứ người dùng thấy, như tỉ lệ lỗi hay độ trễ, kèm `runbook_url`.
 
 ## Câu hỏi nối tiếp
 

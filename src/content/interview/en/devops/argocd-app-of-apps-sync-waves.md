@@ -40,9 +40,9 @@ App of Apps is one root Application that manages child Applications. Application
 2. ApplicationSet avoids copied YAML.
 3. Waves and hooks give order.
 
-## 1. Adding the folder `apps/prod/payment`
+## 1. ApplicationSet generates Applications from Git folders
 
-Merge that folder into `main` and the ApplicationSet below generates an Application called `payment-prod`, deployed into the `payment` namespace.
+Merge the folder `apps/prod/payment` into `main` and the ApplicationSet below generates an Application called `payment-prod`, deployed into the `payment` namespace.
 
 ```yaml
 kind: ApplicationSet
@@ -62,9 +62,9 @@ spec:
       syncPolicy: { automated: { prune: true, selfHeal: true } }
 ```
 
-This works well when the apps share a shape. To bootstrap a cluster with cert-manager, monitoring and ingress, each configured its own way, App of Apps is easier to read.
+This works well when the apps share the same structure. To bootstrap a cluster with cert-manager, monitoring and ingress, each configured its own way, App of Apps is easier to read.
 
-## 2. Pods start before the Secret exists
+## 2. Sync waves create the Secret before the Deployment
 
 If the Deployment starts before External Secrets has created the Secret, its pods fail. Add the `argocd.argoproj.io/sync-wave` annotation: Secret `-1`, migration Job `0`, Deployment `1`. A wave starts only when the previous one is healthy, so a wrong health check stalls the sync.
 
@@ -72,7 +72,7 @@ A PreSync hook runs before every wave, even `-1`. If the migration needs that Se
 
 Between child apps, waves don't wait by default: since Argo CD 1.8 the `Application` kind ships without a health check, and you have to add it back.
 
-## 3. Several teams on one Argo CD
+## 3. Isolating teams with AppProject
 
 Give each team an AppProject so nobody deploys into another team's namespace by mistake. Review PRs to the config repo like code, because merging is deploying.
 

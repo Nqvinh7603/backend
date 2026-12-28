@@ -38,7 +38,7 @@ Inhibition is a fixed rule in config. A silence is a manual mute with an end tim
 2. Silences are narrow, time-boxed and explained.
 3. Alerts nobody acts on get fixed or deleted.
 
-## 1. A 12-hour silence hides a payments failure
+## 1. Narrow, time-limited silences for maintenance
 
 DB maintenance starts at 22:00 and on-call mutes all of `severity=critical` for 12 hours to keep things quiet. At 2 a.m. the payments service starts failing. The alert does fire, but it is critical too, so it is muted and nobody knows until morning.
 
@@ -51,13 +51,13 @@ amtool silence add alertname=PostgresDown instance=db-1 \
 
 An inhibit rule doesn't fit here: it needs a source alert that is firing, and it stays in the config after the work is done.
 
-## 2. Two clusters failing DNS, side by side in Karma
+## 2. Karma combines alerts from several Alertmanagers
 
-With one Alertmanager per cluster, on-call has to open each of them. In Karma, DNS alerts from both clusters sit next to each other, so a shared incident is easy to spot. It also lists active silences and who created them.
+With one Alertmanager per cluster, on-call has to open each of them. In Karma, alerts from every cluster sit next to each other, so a shared incident is easy to spot. It also lists active silences and who created them.
 
-## 3. A weekly clean-up
+## 3. Reviewing alerts to reduce alert fatigue
 
-Pick out the alerts that fire often while nobody does anything, then fix the threshold, downgrade them to warning or delete them. Those you keep should follow what users notice, such as error rate or latency, and carry a `runbook_url`.
+Each week, pick out the alerts that fire often while nobody does anything, then fix the threshold, downgrade them to warning or delete them. Those you keep should follow what users notice, such as error rate or latency, and carry a `runbook_url`.
 
 ## Follow-up questions
 

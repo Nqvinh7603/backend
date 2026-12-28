@@ -41,13 +41,13 @@ flowchart TD
 2. One sync mechanism only.
 3. A reconciliation job.
 
-## 1. "My courses" recounts on every visit
+## 1. Measure the query before denormalizing
 
-Each course on the page needs a progress bar, so the query joins the progress table and runs a `COUNT` of finished lessons. With hundreds of millions of rows in there the page may get slow, but don't add a column yet. Run `EXPLAIN ANALYZE`, check the page's p95, then try an index, a query rewrite, a cache or a materialized view.
+Each course on the "My courses" page needs a progress bar, so the query joins the progress table and runs a `COUNT` of finished lessons. With hundreds of millions of rows in there the page may get slow, but don't add a column yet. Run `EXPLAIN ANALYZE`, check the page's p95, then try an index, a query rewrite, a cache or a materialized view.
 
 If it is still slow, store the count in `user_course.completed_lessons`.
 
-## 2. Adding one when a lesson is marked done
+## 2. Updating the count in the same transaction
 
 ```sql
 -- in the same transaction as marking the lesson complete
@@ -57,9 +57,9 @@ WHERE user_id = ? AND course_id = ?;
 
 Both changes share a transaction, so they commit or roll back together. Add one only if the lesson's state really changed. If a learner clicks "complete" twice and both clicks count, the number is already wrong.
 
-## 3. Triggers, events and the reconciliation job
+## 3. Comparing transactions, triggers, events and reconciliation jobs
 
-Start with the same transaction, because reads are always right. In exchange, writes are slower, and people updating the same row wait for each other. When that hurts, move to events or CDC and accept a number that lags by a few seconds. A trigger can't be forgotten, but its logic is tucked away in the DB and hard to debug.
+Start with the same transaction, because reads are always right. In exchange, writes are slower, and people updating the same row wait for each other. When that becomes too slow, move to events or CDC and accept a number that lags by a few seconds. A trigger can't be forgotten, but its logic is tucked away in the DB and hard to debug.
 
 Whichever you choose, run a scheduled job that recounts from the source table and repairs the differences.
 

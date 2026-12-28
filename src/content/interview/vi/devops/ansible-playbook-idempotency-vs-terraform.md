@@ -39,7 +39,7 @@ Ansible cấu hình nhiều server qua SSH. Inventory là danh sách máy, playb
 2. Không agent, chạy qua SSH.
 3. Terraform tạo máy, Ansible cấu hình.
 
-## 1. Lần đầu `changed=4`, lần sau `changed=0`
+## 1. Playbook idempotent: chạy lại báo `changed=0`
 
 Playbook này cài Java 25, tạo user `app` và đặt file service. Trên máy mới, dòng tổng kết báo `changed=4`: ba task cộng một lần restart.
 
@@ -58,7 +58,7 @@ Playbook này cài Java 25, tạo user `app` và đặt file service. Trên máy
 
 Chạy lại ngay thì `changed=0`: user đã có nên bỏ qua, file service không đổi nên handler không restart. Script Bash gọi `useradd app` lần hai thì báo lỗi, trừ khi bạn tự viết phần kiểm tra.
 
-## 2. Có thêm server thì sửa inventory
+## 2. Thêm server vào inventory
 
 ```ini
 [app_servers]
@@ -68,7 +68,7 @@ app2.example.com
 
 Thêm một dòng ở đây, playbook giữ nguyên. `ansible-playbook -i inventory.ini site.yml --check --diff` cho xem sẽ đổi gì, bỏ `--check` để làm thật.
 
-## 3. Phần của Terraform, phần của Ansible
+## 3. Khi nào dùng Terraform, khi nào dùng Ansible
 
 Tạo VPC, EC2, RDS thì dùng [Terraform](https://steelreed.com/interview/devops/aws-terraform-state-plan-apply/), vì nó giữ state nên biết mình đã tạo gì. Máy lên rồi, Ansible lo gói cài đặt, user và file cấu hình bên trong.
 

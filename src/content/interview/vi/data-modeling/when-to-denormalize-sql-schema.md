@@ -41,13 +41,13 @@ flowchart TD
 2. Một cơ chế đồng bộ duy nhất.
 3. Có job đối soát.
 
-## 1. Trang "Khoá học của tôi" đếm lại mỗi lần mở
+## 1. Đo truy vấn trước khi denormalize
 
-Mỗi khoá trên trang cần một thanh % tiến độ, nên query phải JOIN sang bảng tiến độ rồi `COUNT` số bài đã xong. Bảng đó lên hàng trăm triệu dòng thì trang có thể chậm, nhưng khoan thêm cột. Chạy `EXPLAIN ANALYZE`, xem p95 của trang, rồi thử index, viết lại query, cache, materialized view.
+Mỗi khoá trên trang "Khoá học của tôi" cần thanh % tiến độ, nên query phải JOIN sang bảng tiến độ rồi `COUNT` số bài đã xong. Bảng đó lên hàng trăm triệu dòng thì trang có thể chậm, nhưng khoan thêm cột. Chạy `EXPLAIN ANALYZE`, xem p95 của trang, rồi thử index, viết lại query, cache, materialized view.
 
 Vẫn chậm thì mới lưu sẵn số đếm vào `user_course.completed_lessons`.
 
-## 2. Cộng một ngay lúc đánh dấu bài xong
+## 2. Cập nhật số đếm trong cùng transaction
 
 ```sql
 -- cùng transaction với việc đánh dấu hoàn thành bài học
@@ -57,7 +57,7 @@ WHERE user_id = ? AND course_id = ?;
 
 Hai thao tác chung transaction nên cùng commit hoặc cùng rollback. Chỉ cộng khi lần đánh dấu thật sự đổi trạng thái bài học. Người học bấm "hoàn thành" hai lần mà cộng cả hai thì số đếm đã lệch.
 
-## 3. Trigger, event và job đối soát
+## 3. So sánh transaction, trigger, event và job đối soát
 
 Nên bắt đầu bằng cùng transaction, vì đọc lúc nào cũng đúng. Đổi lại ghi chậm hơn, và nhiều người cùng sửa một dòng thì phải chờ nhau. Tới lúc đó hãy chuyển sang event hoặc CDC, số hiển thị trễ vài giây. Trigger thì không ai quên được, nhưng logic nằm khuất trong DB, khó debug.
 

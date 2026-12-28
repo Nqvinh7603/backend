@@ -39,13 +39,13 @@ Self-heal kéo cluster về đúng Git khi bị sửa tay (drift). Prune xoá th
 2. Chặn prune cho tài nguyên quý.
 3. Git chỉ chứa secret mã hoá hoặc tham chiếu.
 
-## 1. `kubectl set env` xong, vài giây sau lỗi quay lại
+## 1. Self-heal ghi đè thay đổi bằng `kubectl`
 
 Đang sự cố, kỹ sư đổi biến bật một tính năng từ `true` sang `false` ngay trên cluster. Git vẫn ghi `true`, nên self-heal đưa nó về `true`.
 
 Hotfix cũng phải là một commit nhỏ, merge nhanh. Gấp quá thì tạm tắt auto-sync của riêng app đó, commit xong bật lại.
 
-## 2. HPA muốn 8 pod, Git ghi 3
+## 2. HPA và self-heal tranh nhau trường `replicas`
 
 HPA tăng lên 8, self-heal lại kéo về 3. Để HPA giữ `replicas`: bỏ trường đó khỏi manifest, hoặc bảo Argo CD bỏ qua nó.
 
@@ -61,9 +61,9 @@ metadata:
   annotations: { argocd.argoproj.io/sync-options: Prune=false }
 ```
 
-## 3. Đổi tên một PVC trong Git
+## 3. Chặn prune xoá PVC bằng `Prune=false`
 
-Với Argo CD, đổi tên là xoá cái cũ và tạo cái mới. Có prune thì PVC cũ bị xoá thật, dữ liệu có thể mất theo, nên mới cần `Prune=false`. Trước khi sync, chạy `argocd app diff` xem lệch do người sửa, controller khác hay giá trị mặc định.
+Với Argo CD, đổi tên PVC trong Git là xoá cái cũ và tạo cái mới. Có prune thì PVC cũ bị xoá thật, dữ liệu có thể mất theo, nên mới cần `Prune=false`. Trước khi sync, chạy `argocd app diff` xem lệch do người sửa, controller khác hay giá trị mặc định.
 
 ## Câu hỏi nối tiếp
 

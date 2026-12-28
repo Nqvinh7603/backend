@@ -40,7 +40,7 @@ Prometheus detects problems and sends alerts. Alertmanager decides who gets them
 2. Group and inhibit to avoid storms.
 3. Critical pages a human, warnings go to chat.
 
-## 1. One node dies and 40 pods complain
+## 1. An inhibit rule mutes pod alerts when a node dies
 
 At 3 a.m. `NodeDown` fires as critical, along with 40 pod alerts at warning level. With the config below, the on-call phone rings only for `NodeDown`. The pod alerts carry the same `node` label, so the inhibit rule holds them back.
 
@@ -62,13 +62,13 @@ inhibit_rules:
 
 If both sides lack the `node` label they still count as equal, so unrelated warnings can get muted by mistake.
 
-## 2. 30 seconds, 5 minutes, 4 hours
+## 2. How `group_wait`, `group_interval` and `repeat_interval` work
 
 Suppose the node is fine and 40 pods fail because of a bad deploy. They share `alertname` and `cluster`, so they form one group. Alertmanager collects them for 30 seconds and sends one message. If more pods fail, the next update comes at least 5 minutes later. If nobody fixes it, the reminder comes after 4 hours.
 
-## 3. Labels and a runbook in the rule
+## 3. `severity`, `team` and `runbook_url` in the rule
 
-The rule has to set `severity` and `team` for the alert to reach the right people. Add `for: 5m` so a short spike wakes nobody, and a `runbook_url` so on-call knows the first step.
+The rule has to set `severity` and `team` for the alert to reach the right people. Add `for: 5m` so a short spike doesn't page on-call, and a `runbook_url` so on-call knows the first step.
 
 ## Follow-up questions
 

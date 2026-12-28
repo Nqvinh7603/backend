@@ -40,20 +40,20 @@ flowchart LR
 2. NLB: giữ IP hoặc Proxy Protocol.
 3. Giữ IP thì security group mở theo IP client.
 
-## 1. Log nào cũng ghi `10.0.1.5`
+## 1. Lấy IP client từ `X-Forwarded-For` sau ALB
 
-Đó là IP của ALB. Nó nhận kết nối của client, đọc HTTP, rồi mở một kết nối khác tới app, nên `getRemoteAddr()` chỉ thấy ALB. Spring Boot cần một dòng để lấy IP client từ header:
+`10.0.1.5` trong log là IP của ALB. ALB nhận kết nối của client, đọc HTTP, rồi mở một kết nối khác tới app, nên `getRemoteAddr()` chỉ thấy ALB. Spring Boot cần một dòng để lấy IP client từ header:
 
 ```properties
 # Tomcat RemoteIpValve, tin dải IP nội bộ
 server.forward-headers-strategy=native
 ```
 
-## 2. Client gửi sẵn một `X-Forwarded-For` giả
+## 2. Chống giả mạo header `X-Forwarded-For`
 
-Client ghi `9.9.9.9`, ALB nối IP thật vào cuối thành `9.9.9.9, 1.2.3.4`. Code nào lấy phần tử đầu là bị lừa. Đọc từ phải sang, bỏ các proxy của mình, IP đầu tiên còn lại là client. `RemoteIpValve` làm đúng như vậy.
+Client tự gửi header giả `9.9.9.9`, ALB nối IP thật vào cuối thành `9.9.9.9, 1.2.3.4`. Code nào lấy phần tử đầu sẽ nhận IP giả. Đọc từ phải sang, bỏ các proxy của mình, IP đầu tiên còn lại là client. `RemoteIpValve` làm đúng như vậy.
 
-## 3. NLB giữ IP tới đâu
+## 3. NLB giữ IP client và Proxy Protocol v2
 
 Target là instance thì giữ IP bật sẵn. Target là IP với TCP/TLS thì mặc định tắt, bật được khi target cùng VPC hoặc ở VPC peering cùng region.
 

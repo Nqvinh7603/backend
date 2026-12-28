@@ -39,13 +39,13 @@ Self-heal pulls the cluster back to Git after hand edits (drift). Prune deletes 
 2. Block pruning for precious resources.
 3. Git holds only encrypted secrets or references.
 
-## 1. `kubectl set env` works, then the errors return
+## 1. Self-heal overwrites changes made with `kubectl`
 
 During an incident an engineer flips a feature variable from `true` to `false` directly on the cluster. Git still says `true`, so seconds later self-heal sets it back.
 
 A hotfix has to be a commit too: small and merged fast. If it can't wait, pause auto-sync on that one app, then commit and turn it back on.
 
-## 2. HPA wants 8 pods, Git says 3
+## 2. HPA and self-heal conflict over `replicas`
 
 HPA scales to 8 and self-heal pulls it back to 3. Let HPA own `replicas`: remove the field from the manifest, or tell Argo CD to ignore it.
 
@@ -61,9 +61,9 @@ metadata:
   annotations: { argocd.argoproj.io/sync-options: Prune=false }
 ```
 
-## 3. Renaming a PVC in Git
+## 3. Protecting a PVC from pruning with `Prune=false`
 
-To Argo CD a rename means deleting the old one and creating a new one. With prune on, the old PVC really is deleted and its data may go with it, which is why it carries `Prune=false`. Before you sync, run `argocd app diff` to see whether the drift comes from a person, another controller or default values.
+To Argo CD, renaming a PVC in Git means deleting the old one and creating a new one. With prune on, the old PVC really is deleted and its data may go with it, which is why it carries `Prune=false`. Before you sync, run `argocd app diff` to see whether the drift comes from a person, another controller or default values.
 
 ## Follow-up questions
 

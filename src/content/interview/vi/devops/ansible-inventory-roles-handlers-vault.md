@@ -39,9 +39,9 @@ Một bộ role dùng chung, mỗi môi trường một inventory, secret mã ho
 2. Đổi cấu hình thì rolling, có kiểm health.
 3. `--check` không mô phỏng được `shell`.
 
-## 1. Sửa một dòng config, web lỗi 502
+## 1. Rolling restart với `serial` và handler
 
-Đổi một timeout trong `application.yml.j2` rồi chạy playbook cho 20 server, máy nào cũng gọi handler restart. Mặc định Ansible làm 5 máy một lượt, nhưng lệnh restart trả về trước khi app lên xong, nên gần như cả cụm cùng đang khởi động. Playbook này đi 2 máy một đợt:
+Đổi một timeout trong `application.yml.j2` rồi chạy playbook cho 20 server, máy nào cũng gọi handler restart. Mặc định Ansible làm 5 máy một lượt, nhưng lệnh restart trả về trước khi app lên xong, nên gần như cả cụm cùng khởi động và web lỗi 502. Playbook này đi 2 máy một đợt:
 
 ```yaml
 - hosts: web
@@ -58,11 +58,11 @@ Một bộ role dùng chung, mỗi môi trường một inventory, secret mã ho
 
 `serial` không biết app đã nhận request được chưa. Thêm vào `post_tasks` một task `uri` gọi endpoint readiness, thử lại tới khi đạt. Đợt đầu hỏng thì `any_errors_fatal` dừng playbook, 18 máy còn lại giữ cấu hình cũ.
 
-## 2. Tách prod khỏi staging
+## 2. Tách inventory và Vault theo môi trường
 
 Hai môi trường chung `roles/`, khác inventory và khác mật khẩu Vault. Chạy prod thì thêm `--vault-id prod@prompt`; chỉ có mật khẩu staging thì không mở được secret prod. Trên AWS, plugin `amazon.aws.aws_ec2` lấy máy theo tag, khỏi sửa tay danh sách IP.
 
-## 3. Thử trước trên `web01`
+## 3. Chạy thử bằng `--check --diff --limit`
 
 `--check --diff --limit web01` in ra dòng nào trong file sẽ đổi. Task `shell` và `command` bị bỏ qua, vì Ansible không đoán được script làm gì. Nên dùng module chuyên dụng, không có thì khai `creates:` hoặc `removes:`.
 

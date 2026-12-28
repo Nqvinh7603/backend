@@ -40,7 +40,7 @@ flowchart TD
 2. Write ES with versions, idempotently.
 3. Be able to reconcile and reindex.
 
-## 1. Two lines that put the data out of sync
+## 1. Why dual writes put data out of sync
 
 ```java
 orderRepo.save(order);     // PostgreSQL
@@ -49,7 +49,7 @@ esClient.index(order);     // HTTP to Elasticsearch
 
 If the DB has committed and the second call times out, the order is in the DB, search can't find it, and nobody is told. Wrapping both in `@Transactional` brings the opposite bug: ES takes the order, the DB rolls back, and users find an order that doesn't exist. A DB transaction can't take back an HTTP call.
 
-## 2. One change travelling through the outbox
+## 2. Syncing through an outbox or CDC
 
 The service writes the `orders` table and an `outbox` table in the same transaction, so every order has its event. A process reads `outbox` and sends it to Kafka. If you don't want the extra table, use CDC: Debezium reads the DB's log directly.
 
@@ -61,9 +61,9 @@ PUT /orders/_doc/1001?version=7&version_type=external
 
 If ES already holds version 7 or later, it answers 409. The consumer treats that as done, so resending is safe however many times it happens.
 
-## 3. Reconciling every night
+## 3. Regular reconciliation and full reindex
 
-A bug in the consumer can still leave the two sides different. Run a job that compares counts or checksums by id range and repairs what differs. Also keep a full reindex from the DB ready, for after an incident or when the mapping changes.
+A bug in the consumer can still leave the two sides different. Run a nightly job that compares counts or checksums by id range and repairs what differs. Also keep a full reindex from the DB ready, for after an incident or when the mapping changes.
 
 ## Follow-up questions
 

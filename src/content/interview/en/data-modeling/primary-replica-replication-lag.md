@@ -43,13 +43,13 @@ sequenceDiagram
 2. Lag makes reads see old data.
 3. Big batches often cause lag.
 
-## 1. "I changed my name and it still shows the old one"
+## 1. Stale reads from a replica caused by replication lag
 
-A customer reports this, you open the database, and the name is correct. The `UPDATE` committed on the primary, but the profile page reads a replica that hasn't replayed that row yet. Reload a few seconds later and it's fine.
+A customer changes their name and still sees the old one, yet the name in the database is correct. The `UPDATE` committed on the primary, but the profile page reads a replica that hasn't replayed that row yet.
 
 For the same reason, placing an order and landing on its detail page can give a 404: the primary has the order and the replica doesn't know about it.
 
-## 2. How far semi-sync waits
+## 2. Asynchronous and semi-sync replication
 
 Replication is asynchronous by default. The primary answers as soon as it has written, which is fast, but if it dies at the wrong moment the last few transactions can go with it.
 
@@ -57,9 +57,9 @@ With MySQL's semi-sync, the primary waits until at least one replica has receive
 
 For money and orders, that extra round trip is worth paying.
 
-## 3. Lag jumps to 10 minutes at 2 a.m.
+## 3. Large batch jobs increase replication lag
 
-Check the batch job schedule first. Deleting millions of rows in one go, or a large `ALTER TABLE`, makes the replica replay the whole block while later changes queue behind it. Split the job into batches of a few thousand rows and have it pause when lag is high.
+If lag jumps, check the batch job schedule first. Deleting millions of rows in one go, or a large `ALTER TABLE`, makes the replica replay the whole block while later changes queue behind it. Split the job into batches of a few thousand rows and have it pause when lag is high.
 
 ## Follow-up questions
 

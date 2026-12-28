@@ -39,13 +39,13 @@ flowchart TD
 2. MySQL `TIMESTAMP` hết hạn 2038.
 3. Lọc ngày bằng khoảng nửa mở.
 
-## 1. Đơn đặt lúc 00:30 ngày 01/12
+## 1. `timestamptz`, `TIMESTAMP` và `DATETIME` lưu gì
 
-Giờ Việt Nam là 00:30 ngày 01/12, đổi ra UTC là 17:30 ngày 30/11. Cột `timestamptz` giữ đúng thời điểm đó; ai đọc với session `+07` thì thấy lại 00:30. Còn `timestamp` không múi giờ chỉ giữ mấy con số trên đồng hồ, về sau không biết là giờ của nơi nào.
+Đơn đặt lúc 00:30 ngày 01/12 giờ Việt Nam, đổi ra UTC là 17:30 ngày 30/11. Cột `timestamptz` giữ đúng thời điểm đó; ai đọc với session `+07` thì thấy lại 00:30. Còn `timestamp` không múi giờ chỉ giữ mấy con số trên đồng hồ, về sau không biết là giờ của nơi nào.
 
 MySQL có `TIMESTAMP` tự đổi UTC, nhưng chỉ chứa tới 19/01/2038. Vì vậy nên chọn `DATETIME(6)` và cả đội thống nhất ghi UTC. Bỏ số `(6)` thì phần lẻ bị làm tròn về giây.
 
-## 2. Lấy đơn của ngày 01/12 giờ Việt Nam
+## 2. Lọc đơn theo ngày giờ Việt Nam
 
 `WHERE date(created_at) = '2026-12-01'` tính ngày theo múi giờ của kết nối. Session để UTC thì đơn 00:30 ở trên rơi sang ngày 30/11. Bọc hàm quanh cột còn làm index thường không dùng được. Viết rõ hai đầu kèm offset:
 
@@ -54,7 +54,7 @@ WHERE created_at >= '2026-12-01T00:00+07:00'
   AND created_at <  '2026-12-02T00:00+07:00'
 ```
 
-## 3. Cột đã lẫn UTC với giờ Việt Nam
+## 3. Sửa cột đã lẫn UTC với giờ Việt Nam
 
 1. Chặn dữ liệu sai mới: đặt `-Duser.timezone=UTC` cho JVM và `connectionTimeZone=UTC` cho driver MySQL.
 2. Phân loại dòng cũ theo service hoặc phiên bản đã ghi ra nó.

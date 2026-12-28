@@ -40,7 +40,7 @@ flowchart TD
 2. UUIDv7 tăng dần theo thời gian.
 3. Lưu UUID dạng nhị phân.
 
-## 1. Dòng mới được ghi vào page nào
+## 1. Vì sao UUIDv4 gây page split trong InnoDB
 
 InnoDB xếp cả bảng theo thứ tự primary key (clustered index). Id tự tăng luôn lớn nhất, nên dòng mới vào page cuối, đang nằm sẵn trong RAM.
 
@@ -48,13 +48,13 @@ Với UUIDv4, dòng mới có thể thuộc bất kỳ page nào. Page đầy ph
 
 PostgreSQL nhẹ hơn vì chỉ index của key bị vậy, bảng thì không.
 
-## 2. Khi nào bỏ `bigint` để dùng UUIDv7
+## 2. Khi nào dùng UUIDv7 thay `bigint`
 
 `bigint` chỉ 8 byte, nhưng phải đợi DB cấp số và người ngoài đoán được id kế tiếp. Nhiều service cần tự sinh id trước khi insert thì UUIDv7 đáng giá 16 byte của nó: phần đầu là thời gian nên id mới vẫn vào gần cuối cây. ULID cũng vậy. Cả hai để lộ thời điểm tạo.
 
 Muốn id công khai khó đoán thì giữ `bigint` làm primary key, thêm cột `public_id` kiểu UUID có unique index.
 
-## 3. Khai báo cột và sinh v7
+## 3. Khai báo cột UUID và sinh UUIDv7
 
 PostgreSQL có kiểu `uuid`, MySQL dùng `BINARY(16)`. Hàm `uuidv7()` có sẵn từ PostgreSQL 18. Bên Hibernate 7 thì đặt `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` lên field id.
 

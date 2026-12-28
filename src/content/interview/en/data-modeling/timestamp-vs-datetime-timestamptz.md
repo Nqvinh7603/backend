@@ -39,13 +39,13 @@ flowchart TD
 2. MySQL `TIMESTAMP` expires in 2038.
 3. Filter days with half-open ranges.
 
-## 1. An order placed at 00:30 on December 1
+## 1. What `timestamptz`, `TIMESTAMP` and `DATETIME` store
 
-It is 00:30 on December 1 in Vietnam, which is 17:30 on November 30 in UTC. A `timestamptz` column keeps that exact moment, and anyone reading with a `+07` session sees 00:30 again. A `timestamp` without time zone keeps only the numbers on the clock, and later nobody can tell whose clock it was.
+An order is placed at 00:30 on December 1 in Vietnam, which is 17:30 on November 30 in UTC. A `timestamptz` column keeps that exact moment, and anyone reading with a `+07` session sees 00:30 again. A `timestamp` without time zone keeps only the numbers on the clock, and later nobody can tell whose clock it was.
 
 MySQL's `TIMESTAMP` does convert to UTC, but it only reaches January 19, 2038. So choose `DATETIME(6)` and agree as a team to write UTC. Leave out the `(6)` and fractions are rounded to the second.
 
-## 2. Fetching the orders of December 1, Vietnam time
+## 2. Filtering orders by a Vietnam calendar day
 
 `WHERE date(created_at) = '2026-12-01'` works out the day in the connection's time zone. With a UTC session, the 00:30 order above falls on November 30. Wrapping the column in a function also means a plain index can't be used. Spell out both ends with an offset:
 
@@ -54,7 +54,7 @@ WHERE created_at >= '2026-12-01T00:00+07:00'
   AND created_at <  '2026-12-02T00:00+07:00'
 ```
 
-## 3. A column that already mixes UTC and Vietnam time
+## 3. Fixing a column that mixes UTC and Vietnam time
 
 1. Stop new bad data: set `-Duser.timezone=UTC` on the JVM and `connectionTimeZone=UTC` on the MySQL driver.
 2. Sort old rows by the service or version that wrote them.

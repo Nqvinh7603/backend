@@ -39,23 +39,23 @@ flowchart TD
 2. Primary key phải chứa partition key.
 3. Lợi lớn nhất: xoá theo khối.
 
-## 1. Dọn đơn của ba năm trước
+## 1. Xoá dữ liệu cũ bằng `DETACH PARTITION`
 
-`DELETE` vài chục triệu dòng chạy rất lâu và để lại cả đống dòng chết cho vacuum. Bảng chia theo tháng thì chỉ cần `DETACH PARTITION` rồi `DROP TABLE`, gần như tức thì. Đây là lý do đáng nhất để partition.
+`DELETE` vài chục triệu dòng chạy rất lâu và để lại nhiều dòng chết cho vacuum. Bảng chia theo tháng thì chỉ cần `DETACH PARTITION` rồi `DROP TABLE`, gần như tức thì. Đây là lý do đáng nhất để partition.
 
-## 2. `WHERE customer_id = ?` phải dò mọi partition
+## 2. Truy vấn thiếu partition key dò mọi partition
 
 Có `created_at` trong điều kiện, PostgreSQL bỏ qua các tháng không liên quan (pruning). Chỉ có `customer_id` thì nó không biết đơn nằm tháng nào, đành dò index của từng partition. 36 tháng là 36 lần dò, có thể chậm hơn bảng thường.
 
 Viết `WHERE created_at::date = ?` cũng mất pruning, vì cột đã bị bọc. So sánh thẳng cột với một khoảng thời gian.
 
-## 3. `id` không còn duy nhất một mình
+## 3. Primary key phải chứa partition key
 
 PostgreSQL bắt mọi unique phải chứa partition key, nên primary key thành `(id, created_at)`. Từ đó hai dòng trùng `id` nhưng khác `created_at` vẫn lọt vào được. Bảng nào có foreign key tới `orders` cũng phải mang thêm `created_at`.
 
-## 4. Đầu tháng, insert báo lỗi
+## 4. Tạo trước partition cho tháng mới
 
-Chưa ai tạo partition cho tháng mới thì đơn đầu tiên của tháng không có chỗ vào. Tạo trước vài tháng bằng `pg_partman` hoặc một job, kèm cảnh báo. Đừng chia tới hàng nghìn partition, truy vấn sẽ chậm.
+Chưa ai tạo partition cho tháng mới thì đơn đầu tiên của tháng insert lỗi. Tạo trước vài tháng bằng `pg_partman` hoặc một job, kèm cảnh báo. Đừng chia tới hàng nghìn partition, truy vấn sẽ chậm.
 
 ## Câu hỏi nối tiếp
 

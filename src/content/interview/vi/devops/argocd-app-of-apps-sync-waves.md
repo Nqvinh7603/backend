@@ -40,9 +40,9 @@ App of Apps là một Application gốc quản lý các Application con. Applica
 2. ApplicationSet tránh copy YAML.
 3. Wave và hook cho thứ tự.
 
-## 1. Thêm thư mục `apps/prod/payment`
+## 1. ApplicationSet sinh Application từ thư mục Git
 
-Merge thư mục đó vào `main`, ApplicationSet dưới đây sẽ sinh Application `payment-prod` và deploy vào namespace `payment`.
+Merge thư mục `apps/prod/payment` vào `main`, ApplicationSet dưới đây sẽ sinh Application `payment-prod` và deploy vào namespace `payment`.
 
 ```yaml
 kind: ApplicationSet
@@ -62,9 +62,9 @@ spec:
       syncPolicy: { automated: { prune: true, selfHeal: true } }
 ```
 
-Cách này hợp khi các app cùng một dáng. Dựng cluster với cert-manager, monitoring, ingress, mỗi thứ cấu hình một kiểu, thì App of Apps dễ đọc hơn.
+Cách này hợp khi các app có cấu trúc giống nhau. Dựng cluster với cert-manager, monitoring, ingress, mỗi thứ cấu hình một kiểu, thì App of Apps dễ đọc hơn.
 
-## 2. Pod lên trước khi có Secret
+## 2. Sync wave tạo Secret trước Deployment
 
 External Secrets chưa tạo xong Secret mà Deployment đã chạy thì pod lỗi. Gắn annotation `argocd.argoproj.io/sync-wave`: Secret `-1`, Job migration `0`, Deployment `1`. Wave trước healthy thì wave sau mới chạy, nên health check sai là sync kẹt.
 
@@ -72,7 +72,7 @@ Hook PreSync chạy trước mọi wave, kể cả `-1`. Migration cần Secret 
 
 Giữa các app con, wave mặc định không chờ nhau: từ Argo CD 1.8, kiểu `Application` không có sẵn health check, phải tự bật lại.
 
-## 3. Nhiều team chung một Argo CD
+## 3. Phân quyền nhiều team bằng AppProject
 
 Mỗi team một AppProject để không deploy nhầm sang namespace của team khác. PR vào repo cấu hình phải review như code, vì merge là deploy.
 

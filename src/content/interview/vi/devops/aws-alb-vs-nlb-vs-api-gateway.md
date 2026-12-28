@@ -40,17 +40,17 @@ ALB chia tải HTTP theo path, host. NLB chuyển TCP/UDP, có IP tĩnh. API Gat
 2. IP tĩnh, TCP/UDP, TLS passthrough: NLB.
 3. Lambda, API key, ít traffic: API Gateway.
 
-## 1. Báo cáo chạy 40 giây
+## 1. Timeout của API Gateway và ALB
 
-Đặt sau API Gateway, client nhận lỗi 504 ở giây 29 dù service vẫn đang tính (REST API regional xin tăng được). Đặt sau ALB thì qua, vì idle timeout mặc định là 60 giây. Việc còn dài hơn thì trả mã job ngay rồi xử lý bất đồng bộ.
+Báo cáo chạy 40 giây sau API Gateway thì client nhận lỗi 504 ở giây 29 dù service vẫn đang tính (REST API regional xin tăng được). Đặt sau ALB thì qua, vì idle timeout mặc định là 60 giây. Việc còn dài hơn thì trả mã job ngay rồi xử lý bất đồng bộ.
 
-## 2. Đối tác đòi IP cố định để whitelist
+## 2. IP tĩnh với NLB và Elastic IP
 
-Dùng NLB, gắn Elastic IP cho từng AZ rồi đưa đối tác danh sách đó. IP của ALB và API Gateway thay đổi theo thời gian, ai ghi cứng là có ngày mất kết nối.
+Đối tác cần whitelist IP thì dùng NLB, gắn Elastic IP cho từng AZ rồi gửi danh sách đó. IP của ALB và API Gateway thay đổi theo thời gian, ghi cứng thì sẽ mất kết nối.
 
-Vẫn cần route `/api/*` và `/admin/*` thì đặt NLB phía trước, trỏ vào ALB. WAF và đăng nhập OIDC cũng gắn ở ALB.
+Cần route theo path thì đặt NLB trước ALB. WAF và OIDC cũng gắn ở ALB.
 
-## 3. Tiền theo giờ và tiền theo request
+## 3. So sánh chi phí ALB và API Gateway
 
 Service Spring Boot chạy cả ngày, traffic lớn và đều thì ALB rẻ hơn hẳn. API Gateway có lợi khi ít request, khi phía sau là Lambda, hoặc khi cần usage plan theo từng khách. Nó cũng gọi được vào ALB private qua VPC link.
 

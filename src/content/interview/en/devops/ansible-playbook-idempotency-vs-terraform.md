@@ -39,7 +39,7 @@ Ansible configures many servers over SSH. The inventory lists the hosts, and a p
 2. No agent; it runs over SSH.
 3. Terraform creates machines; Ansible configures them.
 
-## 1. `changed=4` the first time, `changed=0` the next
+## 1. Idempotent playbooks: a rerun reports `changed=0`
 
 This playbook installs Java 25, creates the `app` user and puts a service file in place. On a new host the recap line says `changed=4`: three tasks plus one restart.
 
@@ -58,7 +58,7 @@ This playbook installs Java 25, creates the `app` user and puts a service file i
 
 Run it again right away and you get `changed=0`: the user exists, so it is skipped, and the service file is the same, so the handler doesn't restart anything. A Bash script that calls `useradd app` a second time fails unless you write the check yourself.
 
-## 2. A new server means one more inventory line
+## 2. Adding a server to the inventory
 
 ```ini
 [app_servers]
@@ -68,7 +68,7 @@ app2.example.com
 
 Add the host here and leave the playbook as it is. `ansible-playbook -i inventory.ini site.yml --check --diff` shows what would change; drop `--check` to apply it.
 
-## 3. Terraform's part and Ansible's part
+## 3. When to use Terraform and when to use Ansible
 
 To create a VPC, EC2 or RDS, use [Terraform](https://steelreed.com/en/interview/devops/aws-terraform-state-plan-apply/): it keeps state, so it knows what it created. Once the machine is up, Ansible takes care of the packages, users and config files inside it.
 

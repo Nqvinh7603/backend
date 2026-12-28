@@ -40,7 +40,7 @@ flowchart TD
 2. UUIDv7 increases with time.
 3. Store UUIDs as binary.
 
-## 1. Which page the new row goes to
+## 1. Why UUIDv4 causes page splits in InnoDB
 
 InnoDB keeps the whole table in primary key order (a clustered index). An auto-increment id is always the largest, so the new row goes to the last page, which is already in RAM.
 
@@ -48,13 +48,13 @@ With UUIDv4 the new row can belong to any page. A full page has to split in two,
 
 PostgreSQL suffers less because the table isn't kept in primary key order, but the key's index has the same problem.
 
-## 2. When to give up `bigint` for UUIDv7
+## 2. When to use UUIDv7 instead of `bigint`
 
 A `bigint` is only 8 bytes, but you wait for the DB to hand out the number and outsiders can guess the next id. When several services must create ids before inserting, UUIDv7 is worth its 16 bytes: it starts with the time, so new ids still go near the end of the tree. ULID sorts by time in the same way. Both reveal when the row was created.
 
 For public ids that are hard to guess, keep the `bigint` primary key and add a `public_id` UUID column with a unique index.
 
-## 3. Declaring the column and generating v7
+## 3. Declaring a UUID column and generating UUIDv7
 
 PostgreSQL has a `uuid` type; in MySQL use `BINARY(16)`. The `uuidv7()` function is built in from PostgreSQL 18. In Hibernate 7, put `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` on the id field.
 

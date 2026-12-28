@@ -38,7 +38,7 @@ The write ran with write concern `w: 1`: the primary says OK once it has the wri
 2. A `majority` write is not rolled back.
 3. Reads have levels too: `local`, `majority`.
 
-## 1. The 250,000 payment existed only on the primary
+## 1. Why a `w: 1` write is lost after failover
 
 `insertOne` for order 1001 finishes on the primary, the app gets OK and tells the customer they have paid. Right after that the primary dies. The secondary that takes over never received this payment, so when the old machine comes back it has to remove it to match.
 
@@ -51,11 +51,11 @@ db.payments.insertOne(
 )
 ```
 
-## 2. A set with an arbiter falls back to `w: 1`
+## 2. The default write concern with an arbiter
 
 Since MongoDB 5.0 most deployments default to `majority`. A set with 2 data-bearing members and 1 arbiter defaults to `w: 1`, because the arbiter only votes and holds no data. Also search the code and the connection string for `w=1`.
 
-## 3. The app reads the order, sends the email, then the order is gone
+## 3. Read concern `local` versus `majority`
 
 The default read concern is `local`, which can return data that is later rolled back. With `majority` you only read what a majority has confirmed. Reading from secondaries to spread load can also return stale data.
 

@@ -40,19 +40,19 @@ flowchart TD
 2. NoSQL for key-based queries.
 3. NewSQL pays in write latency.
 
-## 1. Chat messages and orders in the same app
+## 1. Cassandra for chat messages, PostgreSQL for orders
 
 The chat screen needs one query: the latest 50 messages for this `channel_id`. Messages pour in and nobody JOINs them to another table, so once writes outgrow one machine, Cassandra fits.
 
 An order is different. Reducing stock, creating the order and recording the payment must all succeed or all be undone. Next month accounting will also want a new report. PostgreSQL handles both. Sessions and OTPs expire, so keep them in Redis.
 
-## 2. Every NewSQL commit waits for a majority
+## 2. Commit latency in NewSQL
 
-CockroachDB, TiDB and Spanner spread data over many nodes and still give you SQL and transactions. In return, each commit waits for a majority of replicas to agree: a few extra ms within a region, tens of ms across regions. Transactions fighting over the same row still have to retry, and your team has many more nodes to look after.
+CockroachDB, TiDB and Spanner spread data over many nodes and still give you SQL and transactions. In return, each commit waits for a majority of replicas to agree: a few extra ms within a region, tens of ms across regions. Transactions fighting over the same row still have to retry, and your team has many more nodes to operate.
 
-## 3. The "3,000 writes per second, strong consistency" question
+## 3. Choosing a database for 3,000 writes per second
 
-Ask where those writes land. Spread over millions of users, one good RDBMS machine may well cope, and beyond that you shard by user. If they hit a few rows, like the stock of one item on sale, more machines don't help. Then you split the hot rows or put the writes in a queue.
+If strong consistency is also required, ask where those writes land. Spread over millions of users, one good RDBMS machine may well cope, and beyond that you shard by user. If they hit a few rows, like the stock of one item on sale, more machines don't help. Then you split the hot rows or put the writes in a queue.
 
 ## Follow-up questions
 

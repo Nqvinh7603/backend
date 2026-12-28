@@ -39,23 +39,23 @@ flowchart TD
 2. The primary key must include the partition key.
 3. The big win: deleting in blocks.
 
-## 1. Clearing out orders from three years ago
+## 1. Deleting old data with `DETACH PARTITION`
 
-A `DELETE` of tens of millions of rows runs for a long time and leaves a pile of dead rows for vacuum. With monthly partitions you run `DETACH PARTITION`, then `DROP TABLE`, and it's done almost at once. This is the best reason to partition.
+A `DELETE` of tens of millions of rows runs for a long time and leaves many dead rows for vacuum. With monthly partitions you run `DETACH PARTITION`, then `DROP TABLE`, and it's done almost at once. This is the best reason to partition.
 
-## 2. `WHERE customer_id = ?` probes every partition
+## 2. Queries without the partition key probe every partition
 
 With `created_at` in the condition, PostgreSQL skips the months that don't matter (pruning). With only `customer_id` it can't tell which month holds the orders, so it probes the index of each partition. 36 months means 36 probes, which can be slower than a plain table.
 
 `WHERE created_at::date = ?` loses pruning too, because the column is wrapped. Compare the bare column with a time range.
 
-## 3. `id` is no longer unique on its own
+## 3. The primary key must include the partition key
 
 PostgreSQL requires every unique key to contain the partition key, so the primary key becomes `(id, created_at)`. Two rows with the same `id` and different times can now get in. Any table with a foreign key to `orders` has to carry `created_at` as well.
 
-## 4. On the first of the month, inserts fail
+## 4. Creating next month's partition in advance
 
-If nobody created the new month's partition, its first order has nowhere to go. Create partitions a few months ahead with `pg_partman` or a job, and add an alert. Avoid thousands of partitions, which slow down query planning.
+If nobody created the new month's partition, inserting its first order fails. Create partitions a few months ahead with `pg_partman` or a job, and add an alert. Avoid thousands of partitions, which slow down query planning.
 
 ## Follow-up questions
 

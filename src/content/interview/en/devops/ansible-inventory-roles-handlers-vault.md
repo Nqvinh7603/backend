@@ -39,9 +39,9 @@ One shared set of roles, one inventory per environment, secrets encrypted with V
 2. Config changes roll out in batches with health checks.
 3. `--check` can't simulate `shell`.
 
-## 1. One config line changes and the site returns 502
+## 1. Rolling restarts with `serial` and handlers
 
-You change a timeout in `application.yml.j2` and run the playbook on 20 servers, so every host calls the restart handler. Ansible works on 5 hosts at a time by default, but the restart command returns before the app is up, so nearly the whole fleet ends up booting together. This playbook goes 2 hosts at a time:
+You change a timeout in `application.yml.j2` and run the playbook on 20 servers, so every host calls the restart handler. Ansible works on 5 hosts at a time by default, but the restart command returns before the app is up, so nearly the whole fleet boots together and the site returns 502. This playbook goes 2 hosts at a time:
 
 ```yaml
 - hosts: web
@@ -58,11 +58,11 @@ You change a timeout in `application.yml.j2` and run the playbook on 20 servers,
 
 `serial` can't tell whether the app takes requests yet. Add a `uri` task in `post_tasks` that calls the readiness endpoint and retries until it passes. If the first batch fails, `any_errors_fatal` stops the playbook and the other 18 hosts keep the old config.
 
-## 2. Keeping prod apart from staging
+## 2. Separate inventory and Vault password per environment
 
 Both environments share `roles/` but have their own inventory and Vault password. A prod run adds `--vault-id prod@prompt`; the staging password alone won't open prod secrets. On AWS the `amazon.aws.aws_ec2` plugin finds hosts by tag, so nobody edits IP lists by hand.
 
-## 3. Try it on `web01` first
+## 3. Dry runs with `--check --diff --limit`
 
 `--check --diff --limit web01` prints the lines that would change in each file. `shell` and `command` tasks are skipped, because Ansible can't predict what a script does. Prefer a dedicated module; without one, declare `creates:` or `removes:`.
 
