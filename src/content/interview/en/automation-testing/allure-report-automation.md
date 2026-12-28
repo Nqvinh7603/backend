@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Allure** turns test results into an HTML report: each **step**, **screenshots** on failure, and the **history** of runs. Even people who didn't write the tests can see what broke.
+Allure turns test results into an HTML report with each step, screenshots on failure and the history of past runs. People who didn't write the tests can see what broke.
 
 | Part | Used for |
 |---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Failed tests must have screenshots and logs attached.
 3. Keep history to spot flakiness.
 
-## 1. Wiring it into tests
+## 1. The nightly suite is red and the log says `NoSuchElementException`
 
-Like an airplane's black box: it records every step for later investigation.
+That line alone doesn't tell you which screen the browser was on. With steps and a screenshot attached, the report shows whether login worked and what the screen looked like when it broke.
 
 ```java
 @Step("Log in as {user.email}")
@@ -49,20 +49,24 @@ public HomePage loginAs(User user) { ... }
 Allure.addAttachment("screenshot", new ByteArrayInputStream(png));
 ```
 
-Add `allure-testng` or `allure-junit5`; results go to `target/allure-results`.
+Add `allure-testng` or `allure-junit5`, and enable the AspectJ weaver, since `@Step` isn't recorded without it. Results go to `allure-results` by default; set `allure.results.directory` if you want them under `target/`.
 
-## 2. On CI
+## 2. An empty trend chart on CI
 
-- Generate the report with `allure generate`, publish to GitHub Pages or keep it as an artifact.
-- Copy the previous `history` into `allure-results` to get trends.
-- Post the report link to the chat channel when the nightly suite fails.
+Every run gets a fresh runner, so Allure only knows about the current one. With Allure 2, the order is:
 
-## 3. A good report
+1. Take the `history` folder from the previous report and copy it into `allure-results`.
+2. Run `allure generate`.
+3. Publish to GitHub Pages or keep the report as an artifact, and post the link to chat if the suite failed.
 
-Test names describe behavior ("a guest who is not logged in cannot place an order"), failures state expected vs actual, and **product bugs** are separated from **environment issues**.
+With `history` kept, you can see which tests failed most over the last two weeks.
+
+## 3. The test name should say what broke
+
+Name tests after behavior, such as "a guest who is not logged in cannot place an order", and have failures show both the expected and the actual value. Keep product bugs apart from environment problems, because different people fix them.
 
 ## Follow-up questions
 
-- **Failed vs broken?** In Allure, failed is a wrong assert; broken is any other exception (environment, locator).
-- **Do you need Allure?** For a small suite the Surefire report is enough; with many readers Allure pays off.
-- **Trap:** a pretty report nobody reads. Tie it to the process: a nightly failure gets an owner.
+- **Failed vs broken?** Failed means an assert was wrong. Broken is any other exception, usually a locator or the environment.
+- **Does a small suite need Allure?** The Surefire report is enough. Allure earns its setup cost when people outside the test team read it too.
+- **Trap:** Build the report without assigning a reader and the suite can stay red all week unnoticed.

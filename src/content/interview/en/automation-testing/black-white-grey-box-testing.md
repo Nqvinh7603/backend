@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Black box**: test against the spec without looking at code. **White box**: based on code structure. **Grey box**: test from outside with partial knowledge of the inside (DB, API, logs).
+Black box tests against the spec without looking at code. White box works from the code's structure. Grey box acts from outside but knows part of the inside, such as the DB, APIs or logs.
 
 | Type | Knows | Usually done by |
 |---|---|---|
@@ -37,18 +37,31 @@ quiz:
 2. White box finds code branches never run.
 3. Grey box lets you check results at the source.
 
-## 1. Example
+## 1. One fee method, three ways to look for the bug
 
-Like checking a coffee machine: press the button and see if the right cup comes out (black box); open the machine and inspect each pipe (white box); press the button and watch the pressure gauge (grey box).
+The spec says transfers of 50 million or more cost a 10,000 fee. The code says this:
 
-## 2. Matching techniques
+```java
+long fee(long amount) {
+    if (amount > 50_000_000) return 10_000;
+    return 0;
+}
+```
 
-- Black box: equivalence partitioning, boundary values, decision tables.
-- White box: statement coverage, branch coverage, unit tests.
-- Grey box: act in the UI, then check with SQL, read logs, call APIs.
+A black box tester has only the spec. They transfer exactly 50 million, see a fee of 0 and report a bug.
+
+A developer doing white box testing looks at the `if`, sees two branches and writes two tests: 60 million and 1 million. Both pass, branch coverage is 100%, and the missing `=` is still there.
+
+A grey box tester makes the transfer on screen, then queries the transactions table with SQL. That shows them things the screen doesn't, such as one transfer written as two rows.
+
+## 2. Techniques that go with each one
+
+Black box has equivalence partitioning, boundary values and decision tables; a boundary value is what caught the bug above. White box is measured by statement and branch coverage, mostly through unit tests. Grey box takes some SQL, log reading and API calls.
+
+Real projects use all three. Developers cover white box while coding. Testers start with black box and add grey box wherever money and data are involved.
 
 ## Follow-up questions
 
-- **Do manual testers need to know code?** Not required, but reading logs, SQL and APIs makes bug reports far more precise.
-- **Does 100% coverage mean no bugs?** No; code that ran was not necessarily checked for the right result.
-- **Trap:** treating black box as "random testing with no technique". It has clear test design techniques.
+- **Do manual testers need to know code?** It isn't required. Being able to read logs and write a `SELECT` makes bug reports far more precise.
+- **Does 100% coverage mean no bugs?** No, as the example shows. Coverage only says the line was run.
+- **Trap:** Treat black box as clicking around on a whim and you'll likely miss that exact 50 million.

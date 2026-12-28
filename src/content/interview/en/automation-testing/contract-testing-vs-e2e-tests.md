@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Contract tests replace the part of E2E that **only checks two services still understand each other** (fields, types, status codes). E2E keeps **a few key journeys** to check the whole system put together: config, data, UI.
+Contract tests replace the part of E2E that only checks whether two services still understand each other: fields, types, status codes. E2E keeps a few key journeys to check the whole system put together.
 
 ```mermaid
 flowchart LR
@@ -40,32 +40,27 @@ flowchart LR
 2. Contracts don't check business logic or the UI.
 3. E2E keeps only the most important journeys.
 
-## 1. What does each catch?
+## 1. Merged in the afternoon, E2E red at night
 
-Like a plug and socket: the contract checks the pins still fit; E2E plugs everything in and checks the lights come on.
+The Order team renames `totalPrice` to `total`. Their unit tests pass, so they merge. That night E2E reports an empty price in the cart, and next morning someone has to trace it from the screen back to the Order service.
 
-| Bug | Contract | E2E |
-|---|---|---|
-| Field renamed, removed, type changed | early, names the field | late, shows a symptom |
-| Status code or URL changed | yes | yes |
-| Wrong amount, wrong business rule | no | yes |
-| Wrong environment config or data | no | yes |
-| UI bug | no | yes |
+With a contract, Order's PR would have failed that afternoon, naming the missing field. Checkout's unit tests don't help, because the fake response Checkout wrote for itself still has `totalPrice`.
 
-## 2. How does a contract test run?
+## 2. A contract travels from Checkout to Order
 
-1. The consumer (Checkout) writes a test against a **Pact mock**, declaring the request and the fields it needs.
-2. Pact produces a **contract file** and publishes it to a **Pact Broker**.
-3. The provider (Order) runs the contract against **real code** in CI; cases needing data set it up with **provider states**.
-4. Before deploying, `can-i-deploy` asks the broker whether this version still matches every consumer.
+1. Checkout writes a test against a Pact mock, declaring the fields it needs.
+2. Pact generates a contract file and publishes it to the Pact Broker.
+3. Order's CI runs that contract against real code; cases that need data set it up with provider states.
+4. Before a deploy, `can-i-deploy` asks the broker whether this version still matches its consumers.
 
-## 3. A proposal for the 2-hour suite
+## 3. Bugs a contract can't see
 
-- Tests that only check the **API shape** move to contracts that run in seconds in the PR.
-- Keep 5–10 E2E journeys: login, place an order, pay.
+If Order adds up the total wrong but still returns the right field with the right type, the contract passes. The same goes for a covered button or a wrong URL in the staging config. Those need E2E.
+
+In the 2-hour suite, tests that only check the API's shape move to contracts, which run in seconds inside the PR. Keep 5–10 journeys such as login, placing an order and paying.
 
 ## Follow-up questions
 
-- **What does a tester do in contract testing?** Review that contracts cover error cases (404, 422), write provider states, wire `can-i-deploy` into the pipeline.
-- **How is it different from REST Assured?** REST Assured calls one running service; a contract checks both sides match without standing up the whole system. See [REST Assured](https://steelreed.com/en/interview/automation-testing/rest-assured-api-vs-ui-tests/).
-- **Trap:** "With contract tests we can drop all E2E." A contract doesn't know whether the price is right or the button works.
+- **What does a tester do here?** Review that contracts cover error cases (404, 422), write provider states, and wire `can-i-deploy` into the pipeline.
+- **How is it different from [REST Assured](https://steelreed.com/en/interview/automation-testing/rest-assured-api-vs-ui-tests/)?** REST Assured calls one running service. A contract checks that both sides match without standing up the whole system.
+- **Trap:** Drop all E2E once contracts are in place and no test is left that knows whether a customer can pay.

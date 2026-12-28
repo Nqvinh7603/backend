@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bảng quyết định** cho logic **nhiều điều kiện kết hợp**. **Chuyển trạng thái** cho đối tượng có **vòng đời**: thử cả chuyển hợp lệ và **bị cấm**.
+Bảng quyết định dùng khi kết quả tuỳ nhiều điều kiện kết hợp. Kiểm thử chuyển trạng thái dùng cho thứ có vòng đời, thử cả chuyển bị cấm.
 
 | Thành viên Gold | Đơn từ 500k | Giảm |
 |---|---|---|
@@ -38,20 +38,32 @@ quiz:
 2. Vẽ sơ đồ trạng thái trước khi viết ca.
 3. Chuyển bị cấm cũng là ca test.
 
-## 1. Bảng quyết định
+## 1. Khách Gold mua 600.000 đồng bị tính 540.000
 
-Như bảng giá vé xem phim: người lớn hay trẻ em, ngày thường hay cuối tuần; mỗi ô một giá. 2 điều kiện có 4 tổ hợp, 3 điều kiện có 8. Tổ hợp không thể xảy ra thì bỏ; điều kiện không đổi kết quả thì gộp.
+Theo bảng trên, khách này được giảm 15%, tức trả 510.000. Code lại xét đơn hàng trước:
 
-## 2. Chuyển trạng thái
+```java
+if (total >= 500_000) return 10;
+if (gold) return 5;
+return 0;
+```
 
-Với đơn hàng, liệt kê:
+Khách Gold mua đơn nhỏ thì đúng, khách thường mua đơn lớn cũng đúng. Lỗi chỉ hiện khi hai điều kiện cùng xảy ra, và bảng quyết định buộc bạn viết ra dòng đó.
 
-- Hợp lệ: Mới → Đã thanh toán → Đang giao → Hoàn tất; Mới → Đã huỷ.
+Hai điều kiện có/không cho 4 dòng, ba điều kiện cho 8. Bỏ tổ hợp không thể xảy ra, gộp những dòng mà một điều kiện không làm đổi kết quả.
+
+## 2. Huỷ một đơn đã hoàn tất
+
+Cùng một nút Huỷ mà kết quả tuỳ đơn đang ở đâu. Vẽ sơ đồ trạng thái trước rồi lấy ca test từ các mũi tên:
+
+- Hợp lệ: Mới → Đã thanh toán → Đang giao → Hoàn tất, và Mới → Đã huỷ.
 - Bị cấm: Hoàn tất → Đã huỷ, Mới → Đang giao.
-- Lặp: bấm Thanh toán hai lần.
+- Lặp lại: bấm Thanh toán hai lần.
+
+Nhóm bị cấm hay bị quên nhất. Màn hình ẩn nút Huỷ rồi thì vẫn nên gọi thẳng API huỷ, xem server có từ chối và trạng thái đơn có giữ nguyên không.
 
 ## Câu hỏi nối tiếp
 
-- **Quá nhiều điều kiện?** Dùng pairwise testing: phủ mọi cặp giá trị với ít ca hơn nhiều.
-- **Lấy trạng thái từ đâu?** Đặc tả, hoặc hỏi dev enum trạng thái trong code và DB.
-- **Bẫy:** chỉ test luồng đẹp. Lỗi tiền bạc thường nằm ở chuyển trạng thái lẽ ra phải bị chặn.
+- **Quá nhiều điều kiện thì sao?** Dùng pairwise testing: phủ mọi cặp giá trị, ít ca hơn nhiều.
+- **Lấy danh sách trạng thái ở đâu?** Trong đặc tả. Đặc tả thiếu thì hỏi dev enum trạng thái trong code và cột trong DB.
+- **Bẫy:** Chỉ test luồng đẹp thì không ai biết đơn chưa trả tiền vẫn giao được, cho tới khi kế toán đối soát.

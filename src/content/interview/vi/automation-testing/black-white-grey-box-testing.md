@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Black box**: test theo đặc tả, không nhìn code. **White box**: dựa vào cấu trúc code. **Grey box**: test từ ngoài, biết một phần bên trong (DB, API, log).
+Black box test theo đặc tả, không nhìn code. White box dựa vào cấu trúc code. Grey box test từ ngoài nhưng biết một phần bên trong (DB, log).
 
 | Kiểu | Biết gì | Ai hay làm |
 |---|---|---|
@@ -37,18 +37,31 @@ quiz:
 2. White box tìm nhánh code chưa chạy.
 3. Grey box giúp kiểm kết quả tận gốc.
 
-## 1. Ví dụ
+## 1. Một hàm tính phí, ba cách tìm lỗi
 
-Như kiểm tra máy pha cà phê: bấm nút xem ra đúng ly (black box); mở máy xem từng ống (white box); bấm nút và nhìn đồng hồ áp suất (grey box).
+Đặc tả ghi: chuyển từ 50 triệu trở lên thì phí 10.000 đồng. Code viết thế này:
 
-## 2. Kỹ thuật đi kèm
+```java
+long fee(long amount) {
+    if (amount > 50_000_000) return 10_000;
+    return 0;
+}
+```
 
-- Black box: phân vùng tương đương, giá trị biên, bảng quyết định.
-- White box: độ phủ câu lệnh, độ phủ nhánh, unit test.
-- Grey box: thao tác UI rồi kiểm bằng SQL, đọc log, gọi API.
+Người test black box chỉ cầm đặc tả. Họ chuyển đúng 50 triệu, thấy phí bằng 0 và báo bug.
+
+Developer test white box nhìn vào `if`, thấy hai nhánh và viết hai test: 60 triệu và 1 triệu. Cả hai xanh, độ phủ nhánh 100%, mà lỗi thiếu dấu `=` vẫn còn.
+
+Người test grey box chuyển tiền trên màn hình rồi mở bảng giao dịch bằng SQL. Họ thấy cả thứ màn hình không hiện, như một giao dịch bị ghi hai dòng.
+
+## 2. Kỹ thuật đi với từng kiểu
+
+Black box có phân vùng tương đương, giá trị biên và bảng quyết định; chính giá trị biên đã bắt được lỗi ở trên. White box đo bằng độ phủ câu lệnh và nhánh, thường qua unit test. Grey box cần biết SQL, đọc log và gọi API.
+
+Đi làm thì dùng cả ba: developer lo white box, tester bắt đầu từ black box, thêm grey box ở chỗ dính tiền.
 
 ## Câu hỏi nối tiếp
 
-- **Tester manual có cần biết code?** Không bắt buộc, nhưng đọc được log, SQL, API giúp báo bug chính xác hơn nhiều.
-- **Độ phủ 100% là hết bug?** Không; code chạy qua chưa chắc đã kiểm đúng kết quả.
-- **Bẫy:** coi black box là "test bừa không cần kỹ thuật". Nó có kỹ thuật thiết kế ca test rõ ràng.
+- **Tester manual có cần biết code không?** Không bắt buộc. Đọc được log, viết được `SELECT` thì báo bug chính xác hơn.
+- **Độ phủ 100% là hết bug chưa?** Chưa, như ví dụ trên. Độ phủ chỉ nói code đã chạy.
+- **Bẫy:** Coi black box là bấm thử tuỳ hứng thì dễ bỏ sót đúng con số 50 triệu.

@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cấu hình** tách khỏi code, chọn môi trường bằng một biến. Mỗi test **tự tạo dữ liệu riêng** (tốt nhất qua API), không dùng chung tài khoản.
+Cấu hình để ngoài code, chọn môi trường bằng một biến. Mỗi test tự tạo dữ liệu của mình, tốt nhất qua API, không dùng chung tài khoản.
 
 | Thứ | Để ở đâu |
 |---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Mỗi test tự tạo và tự dọn dữ liệu.
 3. Không commit mật khẩu vào repo.
 
-## 1. Đọc cấu hình
+## 1. `mvn test -Denv=staging`
 
-Như vali đi công tác: cùng vali, đổi đồ theo nơi đến.
+Vẫn bộ test chạy ở dev, chỉ khác file cấu hình được nạp. Không truyền `env` thì lấy `dev`:
 
 ```java
 String env = System.getProperty("env", "dev");
@@ -49,18 +49,20 @@ String baseUrl = p.getProperty("baseUrl");
 String password = System.getenv("TEST_USER_PASSWORD");
 ```
 
-## 2. Tạo dữ liệu thế nào?
+Mật khẩu đi riêng qua biến môi trường, trên CI lấy từ secret, nên file `.properties` commit được mà không lộ gì.
 
-- Gọi API tạo user, đơn hàng trước khi mở trình duyệt: nhanh, ít vỡ.
-- Thêm hậu tố duy nhất: `lan+` + UUID + `@test.local`.
-- Dùng **builder** (`aUser().gold().build()`) để test chỉ ghi điều nó quan tâm.
+## 2. Hai test cùng đăng ký `lan@test.local`
 
-## 3. Dọn dẹp
+Chạy lẻ thì test nào cũng xanh. Chạy song song thì test tới sau bị báo trùng email, và mỗi lần đỏ một test khác. Xoá database trước đó không cứu được, vì hai test cùng một lượt chạy.
 
-Xoá dữ liệu mình tạo ở `@AfterMethod`, hoặc gắn nhãn `autotest` và có job dọn hằng đêm.
+Cách sửa gốc là mỗi test tự tạo user với hậu tố duy nhất, kiểu `lan+<UUID>@test.local`. Tạo qua API nhanh và ít vỡ hơn bấm form. Có builder thì test chỉ ghi điều nó quan tâm: `aUser().gold().build()`.
+
+## 3. Dọn những gì mình đã tạo
+
+Xoá ở `@AfterMethod` là gọn nhất, nhưng tiến trình bị kill giữa chừng thì bước này không chạy. Nên gắn thêm nhãn `autotest` và có job dọn hằng đêm.
 
 ## Câu hỏi nối tiếp
 
-- **Đọc dữ liệu từ Excel?** Được cho bảng đầu vào; logic tạo dữ liệu vẫn nên ở code.
-- **Môi trường staging bị team khác sửa dữ liệu?** Đừng dựa vào dữ liệu có sẵn; tự tạo.
-- **Bẫy:** một tài khoản test dùng chung cho cả suite. Chạy song song là đăng xuất nhau, giỏ hàng lẫn nhau.
+- **Đọc dữ liệu từ Excel được không?** Được, cho bảng đầu vào. Phần tạo user, đơn hàng vẫn để trong code.
+- **Team khác sửa dữ liệu trên staging thì sao?** Test tự tạo dữ liệu thì không bị ảnh hưởng. Chỉ dùng sẵn thứ gần như không đổi, như danh mục.
+- **Bẫy:** Cả suite chung một tài khoản thì khi chạy song song, test này đăng xuất test kia, giỏ hàng lẫn món.

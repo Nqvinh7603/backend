@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Exploratory testing**: vừa học sản phẩm, vừa thiết kế và chạy test **cùng lúc**. Có cấu trúc nhờ **charter**, **khung giờ** và **ghi chép**.
+Exploratory testing là vừa tìm hiểu sản phẩm, vừa nghĩ ra test và chạy luôn. Nó có cấu trúc nhờ charter, khung giờ cố định và ghi chép.
 
 | Thành phần | Ví dụ |
 |---|---|
@@ -38,15 +38,21 @@ quiz:
 2. Bổ sung cho test case viết sẵn.
 3. Ca tìm ra bug nên thành test regression.
 
-## 1. Khi nào hiệu quả?
+## 1. Mở hai tab, áp cùng một mã
 
-Như thám tử: có giả thuyết, lần theo manh mối, ghi lại; không đi lang thang.
+Giỏ hàng 200.000 đồng, mã giảm 50.000. Tester áp mã ở tab đầu, còn 150.000. Sang tab hai mở sẵn, áp lại mã, giỏ còn 100.000.
 
-- Tính năng mới, đặc tả mỏng.
-- Trước release, tìm thứ test case không nghĩ tới.
-- Vùng vừa có nhiều bug.
+Test case viết sẵn không có ca này. Tester nghĩ ra vì vừa thấy giỏ hàng không tự cập nhật giữa hai tab: kết quả bước trước gợi ra bước sau.
 
-## 2. Gợi ý thử
+## 2. Một phiên 60 phút để lại những gì
+
+Trước khi bấm, tester viết charter: "khám phá mã giảm giá để tìm cách giảm quá mức". Gặp lỗi canh lề thì ghi lại rồi đi tiếp.
+
+Phiên thường dài 60–90 phút. Vừa làm vừa ghi đã thử gì, thấy bug nào, còn thắc mắc gì. Hết giờ thì báo PO. Bug hai tab sửa xong nên thành test regression.
+
+## 3. Chọn chỗ để khám phá
+
+Ưu tiên tính năng mới có đặc tả mỏng và vùng vừa nhiều bug, nhất là trước release. Bí ý tưởng thì thử:
 
 - Dữ liệu cực trị: chuỗi rất dài, emoji, số âm.
 - Gián đoạn: mất mạng, bấm Back, hai tab cùng sửa.
@@ -54,6 +60,6 @@ Như thám tử: có giả thuyết, lần theo manh mối, ghi lại; không đ
 
 ## Câu hỏi nối tiếp
 
-- **Đo kết quả thế nào?** Số phiên, bug tìm được theo mức độ, vùng đã và chưa khám phá.
-- **Ai làm tốt?** Người hiểu nghiệp vụ và người dùng; người mới làm theo cặp.
-- **Bẫy:** "Exploratory là test không cần chuẩn bị." Charter và kiến thức sản phẩm là phần chuẩn bị.
+- **Báo cáo kết quả bằng gì?** Số phiên, bug theo mức độ, vùng đã xem và chưa xem.
+- **Người mới làm được không?** Được, nếu đi cặp với người hiểu nghiệp vụ.
+- **Bẫy:** Không charter, không ghi chép thì hết giờ chẳng kể lại được đã test gì.

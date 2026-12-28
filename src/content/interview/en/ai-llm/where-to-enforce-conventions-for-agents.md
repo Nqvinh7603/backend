@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Put each rule at **the cheapest level that is still reliable enough**. A convention that only lives in a reviewer's head **doesn't exist for an agent**; by the third reminder, write a check.
+A rule that always holds becomes an automated check that also says how to fix it. Things that need explaining go in AGENTS.md. If a convention lives only in a reviewer's head, the agent can't know it.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,9 @@ flowchart TD
 2. `because(...)` turns an error into a fix instruction.
 3. Checks must be fast so agents run them in the loop.
 
-## 1. The four levels for rules?
+## 1. Three PRs, the same comment
 
-Like training a newcomer: things to understand go in the handbook; things always true are built into the machine (it flags them itself); things forbidden are locked away; judgement calls go to someone experienced.
-
-| Kind of rule | Lives in |
-|---|---|
-| Needs context | AGENTS.md |
-| Always true | automated checks: ArchUnit, linters |
-| Strictly forbidden | hooks, permissions, CI blocks |
-| Needs judgement | human review |
-
-## 2. What does ArchUnit with a reason look like?
+`OrderController` calls `OrderRepository` directly. The reviewer points it out on the first PR and the agent fixes it. The next two PRs do it again, because the agent doesn't remember comments from an old PR. A wiki page has the same problem: the agent doesn't open it while coding. By the third time, write a test:
 
 ```java
 noClasses().that().resideInAPackage("..controller..")
@@ -59,14 +50,22 @@ noClasses().that().resideInAPackage("..controller..")
     .because("controllers call services; data access lives in the service layer");
 ```
 
-If old code still violates it, use `FreezingArchRule` to block only new violations.
+When it fails, the output includes the `because(...)` text, which tells the agent to move the call into a service.
 
-## 3. Why does check speed matter?
+## 2. Old code already breaks the rule
 
-Agents fix and rerun checks many times; slow checks get skipped or waste time. Measure with the share of PRs merged without changes and CI rounds per PR.
+If switching the rule on turns up a wall of failures, wrap it in `FreezingArchRule`. Existing violations are recorded in a list, and from then on only new ones fail the test. Fix an old one and it drops off the list.
+
+## 3. Rules you can't write as a test
+
+Why the payment module is separate needs explaining, so it goes in AGENTS.md. Things that must never happen, such as pushing straight to main, are blocked with permissions, hooks or CI. Which design fits better is still a reviewer's call.
+
+## 4. Keep the check under 60 seconds
+
+An agent edits and reruns many times within one PR, and a slow check is easily skipped. To see if this is working, track the share of PRs merged without changes and the CI rounds per PR.
 
 ## Follow-up questions
 
-- **Is AGENTS.md enough?** It's only a reminder; always-true rules must become checks.
-- **What about rules in a wiki?** Agents don't read them, so they don't exist.
-- **Trap:** "Reminding the agent in every review works." Endless reminders cost effort; on the third, write a check.
+- **Is AGENTS.md enough?** No. An agent can read it and still get it wrong, while a check blocks the PR.
+- **Who writes the new rule?** The agent can, but see it fail on a real violation before you merge it.
+- **Trap:** Answer "reviewers should remind it more carefully" and next week 40% of PRs still come back, on the reviewer's time.

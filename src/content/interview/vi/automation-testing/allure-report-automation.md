@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Allure** biến kết quả test thành báo cáo HTML: từng **bước**, **ảnh** khi fail, **lịch sử** các lần chạy. Người không viết test cũng hiểu cái gì hỏng.
+Allure biến kết quả test thành báo cáo HTML có từng bước, ảnh lúc fail và lịch sử các lần chạy. Người không viết test cũng xem được cái gì hỏng.
 
 | Thành phần | Dùng để |
 |---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Test fail phải có ảnh và log đính kèm.
 3. Giữ history để thấy flaky.
 
-## 1. Gắn vào test
+## 1. Suite ban đêm đỏ, log chỉ có `NoSuchElementException`
 
-Như hộp đen máy bay: ghi lại từng bước để điều tra sau.
+Đọc dòng đó chưa biết trình duyệt đang ở màn nào. Gắn bước và ảnh vào test, báo cáo cho thấy nó đăng nhập xong chưa và màn hình lúc hỏng ra sao.
 
 ```java
 @Step("Đăng nhập bằng {user.email}")
@@ -49,20 +49,24 @@ public HomePage loginAs(User user) { ... }
 Allure.addAttachment("screenshot", new ByteArrayInputStream(png));
 ```
 
-Thêm `allure-testng` hoặc `allure-junit5`; kết quả ghi vào `target/allure-results`.
+Thêm `allure-testng` hoặc `allure-junit5`, và bật AspectJ weaver, thiếu nó thì `@Step` không được ghi. Kết quả nằm ở `allure-results`; muốn vào `target/` thì đặt `allure.results.directory`.
 
-## 2. Trên CI
+## 2. Biểu đồ trend trống trên CI
 
-- Sinh báo cáo bằng `allure generate`, đăng lên GitHub Pages hoặc lưu artifact.
-- Chép `history` của lần trước vào `allure-results` để có trend.
-- Gửi link báo cáo vào kênh chat khi suite ban đêm fail.
+Mỗi lần chạy một runner mới nên Allure chỉ biết lần hiện tại. Với Allure 2, làm theo thứ tự:
 
-## 3. Báo cáo tốt
+1. Lấy thư mục `history` từ báo cáo lần trước, chép vào `allure-results`.
+2. Chạy `allure generate`.
+3. Đăng lên GitHub Pages hoặc lưu artifact, suite fail thì gửi link vào kênh chat.
 
-Tên test nói hành vi ("khách không đăng nhập không đặt được hàng"), lỗi nói kỳ vọng và thực tế, và tách **lỗi sản phẩm** khỏi **lỗi môi trường**.
+Có `history` mới thấy test nào hay fail trong hai tuần qua.
+
+## 3. Đọc tên test là biết hỏng gì
+
+Đặt tên theo hành vi, ví dụ "khách chưa đăng nhập không đặt được hàng", và cho thông báo lỗi ghi giá trị mong đợi lẫn thực tế. Tách lỗi sản phẩm khỏi lỗi môi trường, vì người sửa thường khác nhau.
 
 ## Câu hỏi nối tiếp
 
-- **Phân biệt fail và broken?** Allure: failed là assert sai, broken là exception khác (môi trường, locator).
-- **Có cần Allure không?** Suite nhỏ thì báo cáo Surefire là đủ; nhiều người đọc thì Allure đáng công.
-- **Bẫy:** báo cáo đẹp mà không ai đọc. Gắn báo cáo vào quy trình: fail ban đêm thì có người nhận xử lý.
+- **Failed và broken khác gì?** Failed là assert sai. Broken là exception khác, thường do locator hoặc môi trường.
+- **Suite nhỏ có cần Allure không?** Báo cáo Surefire là đủ. Người ngoài đội test cũng đọc thì Allure mới đáng công.
+- **Bẫy:** Dựng báo cáo xong mà không phân người xem thì suite đỏ cả tuần chẳng ai hay.
