@@ -27,10 +27,10 @@ export const nextStages: NextStage[] = [
   {
     id: "nhieu-nguoi-cung-luc",
     title: { vi: "Đa luồng và transaction", en: "Concurrency and transactions" },
-    outcome: { vi: "Tìm và sửa được lỗi race condition, deadlock, biết chọn cách khoá cho từng trường hợp", en: "Find and fix race conditions and deadlocks, and choose the right lock for each case" },
+    outcome: { vi: "Tìm và sửa được race condition, deadlock, chọn được loại lock phù hợp", en: "Find and fix race conditions and deadlocks, and choose the right kind of lock" },
     why: {
-      vi: "Ví dụ số dư còn 100.000đ, hai request cùng rút 80.000đ và cả hai đều thành công. API nào có nhiều người dùng cũng có thể gặp lỗi này, nên học trước.",
-      en: "Say the balance is 100,000 and two requests each withdraw 80,000, and both succeed. Any API with more than one user can hit this, so it comes first.",
+      vi: "Chặng này học về đa luồng: thread, lock và cách tránh race condition. Ví dụ hay gặp là số dư còn 100.000đ, hai request cùng rút 80.000đ và cả hai đều thành công.",
+      en: "This stage covers concurrency: threads, locks and how to avoid race conditions. A common example: the balance is 100,000, two requests each withdraw 80,000, and both succeed.",
     },
     topic: "concurrency",
     steps: [
@@ -46,15 +46,15 @@ export const nextStages: NextStage[] = [
   {
     id: "do-roi-moi-lam-nhanh",
     title: { vi: "Giám sát và tối ưu hiệu năng", en: "Monitoring and performance" },
-    outcome: { vi: "Xem được API nào chậm và chậm ở câu SQL nào, thêm index đúng chỗ, đo lại trước và sau khi sửa", en: "Find the slow endpoint and the query behind it, add the right index, and measure before and after" },
+    outcome: { vi: "Tìm được API chậm, câu SQL gây chậm và thêm đúng index", en: "Find the slow endpoint, the query behind it, and add the right index" },
     why: {
-      vi: "Khi người dùng báo web chậm, bạn cần số đo để biết chậm ở đâu. Nguyên nhân thường gặp nhất là câu SQL thiếu index hoặc bị gọi quá nhiều lần.",
-      en: "When users say the site is slow, you need numbers to know where. The most common causes are a query without an index and a query that runs too many times.",
+      vi: "Khi người dùng báo web chậm, cần có số đo để biết chậm ở đâu. Nguyên nhân thường gặp là câu SQL thiếu index hoặc bị gọi lặp lại quá nhiều lần.",
+      en: "When users say the site is slow, you need numbers to know where. The usual causes are a query without an index and a query that runs too many times.",
     },
     topic: "sql-queries",
     steps: [
       post("spring-boot-actuator-va-giam-sat-production", "Bật health check và số đo cho ứng dụng Spring Boot.", "Turn on health checks and metrics in a Spring Boot app."),
-      post("observability-stack-prometheus-grafana-loki-tempo-hay-efk", "Chọn bộ công cụ giám sát phù hợp với cỡ team.", "Choose monitoring tools that fit the size of your team."),
+      post("observability-stack-prometheus-grafana-loki-tempo-hay-efk", "Chọn bộ công cụ giám sát phù hợp với quy mô team.", "Choose monitoring tools that fit the size of your team."),
       post("database-phan-3", "Đọc EXPLAIN, thêm đúng index, phân trang cho bảng lớn.", "Read EXPLAIN, add the right index, page through a big table."),
       post("explain-analyze-postgres-thuc-hanh", "Thực hành EXPLAIN ANALYZE với từng loại index trên dữ liệu của một hãng bay.", "Practise EXPLAIN ANALYZE with each kind of index on an airline dataset."),
       post("jpa-persistence-context-va-n-plus-1", "Hiểu persistence context và cách sửa lỗi N+1.", "Understand the persistence context and fix the N+1 problem."),
@@ -66,10 +66,10 @@ export const nextStages: NextStage[] = [
   {
     id: "redis",
     title: { vi: "Cache với Redis", en: "Caching with Redis" },
-    outcome: { vi: "Biết dữ liệu nào nên cache, khi nào phải xoá cache, và xử lý khi Redis hết hạn hàng loạt", en: "Know what to cache, when to invalidate it, and what to do when many keys expire at once" },
+    outcome: { vi: "Biết dữ liệu nào nên cache, khi nào phải xoá cache, xử lý được khi nhiều key hết hạn cùng lúc", en: "Know what to cache, when to invalidate it, and what to do when many keys expire at once" },
     why: {
-      vi: "Khi câu SQL đã tối ưu mà vẫn bị gọi lại hàng nghìn lần với cùng kết quả, bạn lưu kết quả vào Redis. Phần khó là giữ cho cache không trả dữ liệu cũ.",
-      en: "When a tuned query still runs thousands of times for the same result, store that result in Redis. The hard part is not serving stale data.",
+      vi: "Có những câu SQL đã tối ưu nhưng vẫn chạy hàng nghìn lần cho cùng một kết quả. Lưu kết quả đó vào Redis giúp giảm tải cho database, nhưng phải biết cách tránh trả về dữ liệu cũ.",
+      en: "Some queries are already tuned but still run thousands of times for the same result. Storing that result in Redis takes load off the database, but you have to avoid serving stale data.",
     },
     topic: "caching-redis",
     steps: [
@@ -85,10 +85,10 @@ export const nextStages: NextStage[] = [
   {
     id: "hang-doi",
     title: { vi: "Message queue: Kafka và RabbitMQ", en: "Message queues: Kafka and RabbitMQ" },
-    outcome: { vi: "Chuyển việc gửi mail, trừ kho sang xử lý bất đồng bộ mà không mất đơn và không xử lý trùng", en: "Process emails and stock updates asynchronously without losing or repeating an order" },
+    outcome: { vi: "Gửi mail, trừ kho bất đồng bộ qua queue mà không mất message và không xử lý trùng", en: "Send emails and update stock through a queue without losing or repeating a message" },
     why: {
-      vi: "Ví dụ người dùng đăng ký phải chờ 10 giây vì server gửi mail chậm. Đưa việc gửi mail vào queue thì API trả lời ngay, nhưng bạn phải xử lý trường hợp message bị gửi trùng.",
-      en: "Say sign-up takes 10 seconds because the mail server is slow. With a queue the API answers at once, but you have to handle a message that arrives twice.",
+      vi: "Nếu API đăng ký phải đợi gửi mail xong mới trả lời, người dùng cũng phải đợi theo. Đưa việc gửi mail vào queue thì API trả lời ngay, nhưng phải xử lý trường hợp một message đến hai lần.",
+      en: "If sign-up waits for the email to be sent, the user waits too. With a queue the API answers at once, but you have to handle a message that arrives twice.",
     },
     topic: "messaging-kafka",
     steps: [
@@ -125,8 +125,8 @@ export const nextStages: NextStage[] = [
     title: { vi: "Thiết kế hệ thống", en: "System design" },
     outcome: { vi: "Làm được một bài system design: hỏi yêu cầu, ước lượng tải, vẽ kiến trúc và giải thích lựa chọn", en: "Work through a system design question: requirements, load estimates, architecture and reasons" },
     why: {
-      vi: "Bạn đã dùng cache, queue và index ở các chặng trước. Chặng này học cách kết hợp chúng cho một bài toán lớn, đúng dạng câu hỏi ở vòng phỏng vấn Senior.",
-      en: "You have used caches, queues and indexes in earlier stages. Now combine them for a bigger problem, the kind asked in Senior interviews.",
+      vi: "Chặng này kết hợp cache, queue và index đã học để giải một bài toán lớn. Đây cũng là dạng câu hỏi thường gặp ở vòng phỏng vấn Senior.",
+      en: "This stage combines the caches, queues and indexes you have learned to solve a bigger problem. Senior interviews often ask this kind of question.",
     },
     topic: "system-design",
     steps: [

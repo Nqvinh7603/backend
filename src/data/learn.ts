@@ -23,7 +23,7 @@ export const learnStages: LearnStage[] = [
     id: "java-co-ban",
     title: { vi: "Java cơ bản", en: "Java basics" },
     outcome: { vi: "Viết được trò chơi đoán số bằng biến, if, vòng lặp và hàm", en: "Write a number guessing game with variables, if, loops and methods" },
-    why: { vi: "Mọi thứ phía sau đều là biến, điều kiện, vòng lặp và hàm ghép lại.", en: "Everything later is built from variables, conditions, loops and methods." },
+    why: { vi: "Biến, điều kiện, vòng lặp và hàm có mặt trong mọi chương trình Java, nên học trước tiên.", en: "Variables, conditions, loops and methods are in every Java program, so they come first." },
     hours: 12,
     lessons: [
       { slug: "chuong-trinh-dau-tien", exercise: "hoc-in-loi-chao", questions: ["java-core/jdk-jre-jvm-and-how-java-runs"] },
@@ -45,8 +45,8 @@ export const learnStages: LearnStage[] = [
   {
     id: "oop",
     title: { vi: "OOP và Collections", en: "OOP and collections" },
-    outcome: { vi: "Viết được ứng dụng Sổ chi tiêu chạy trên máy, lưu dữ liệu ra file", en: "Write an expense tracker that runs on your machine and saves to a file" },
-    why: { vi: "Spring Boot toàn là object gọi object. Chưa chắc phần này thì Spring trông như phép thuật.", en: "Spring Boot is objects calling objects. Without this part it looks like magic." },
+    outcome: { vi: "Viết được ứng dụng quản lý chi tiêu, lưu dữ liệu ra file", en: "Write an expense tracker that saves its data to a file" },
+    why: { vi: "Code Spring Boot dùng class, interface và object ở khắp nơi. Nắm chắc OOP trước thì tới chặng 4 sẽ đọc hiểu được.", en: "Spring Boot code uses classes, interfaces and objects everywhere. Learn OOP well first and stage 4 will be readable." },
     hours: 22,
     lessons: [
       { slug: "class-va-object", exercise: "hoc-class-khoan-chi", questions: ["oop-design/java-class-object-constructor"], posts: ["lap-trinh-huong-doi-tuong"] },
@@ -73,7 +73,7 @@ export const learnStages: LearnStage[] = [
     id: "sql-va-git",
     title: { vi: "SQL và Git", en: "SQL and Git" },
     outcome: { vi: "Tạo được bảng, viết được JOIN và GROUP BY, đưa code lên GitHub", en: "Create tables, write JOIN and GROUP BY queries, put your code on GitHub" },
-    why: { vi: "File không chịu được nhiều người ghi cùng lúc. Database sinh ra cho việc đó, còn Git giữ lại mọi lần sửa code.", en: "A file cannot take many writers at once; a database can. Git keeps every change you make." },
+    why: { vi: "Ứng dụng có nhiều người dùng cần lưu dữ liệu trong database, và SQL là ngôn ngữ để đọc và ghi dữ liệu đó. Git lưu lịch sử sửa code và giúp nhiều người cùng làm trên một dự án.", en: "An app with many users keeps its data in a database, and SQL is the language for reading and writing it. Git keeps the history of your code and lets several people work on one project." },
     hours: 18,
     lessons: [
       { slug: "database-la-gi", sql: "learn-select-columns", posts: ["database"] },
@@ -96,7 +96,7 @@ export const learnStages: LearnStage[] = [
     id: "web-spring",
     title: { vi: "Web và Spring Boot", en: "The web and Spring Boot" },
     outcome: { vi: "Viết được REST API có đăng nhập, lưu dữ liệu vào PostgreSQL", en: "Write a REST API with login that stores data in PostgreSQL" },
-    why: { vi: "Đã có Java, có SQL. Giờ cho hai thứ nói chuyện với trình duyệt qua HTTP.", en: "You have Java and SQL. Now let them talk to a browser over HTTP." },
+    why: { vi: "Chặng này ghép Java với database thành một web API: trình duyệt gửi request qua HTTP, Spring Boot xử lý rồi đọc ghi dữ liệu trong PostgreSQL.", en: "This stage joins Java and the database into a web API: the browser sends a request over HTTP, Spring Boot handles it and reads or writes PostgreSQL." },
     hours: 34,
     lessons: [
       { slug: "web-chay-the-nao", exercise: "hoc-doc-request-http", questions: ["web-api/what-happens-when-calling-https-url", "web-api/http-methods-get-post-put-delete"], posts: ["web-va-rest-api"] },
@@ -124,8 +124,8 @@ export const learnStages: LearnStage[] = [
   {
     id: "len-mang",
     title: { vi: "Test, Docker và deploy", en: "Tests, Docker and deployment" },
-    outcome: { vi: "Đưa được API lên server thật, có HTTPS và CI/CD", en: "Put your API on a real server with HTTPS and CI/CD" },
-    why: { vi: "Chạy trên máy mình mới là một nửa. Nhà tuyển dụng muốn mở được link.", en: "Running on your own machine is half of the job. Employers want a link that opens." },
+    outcome: { vi: "Deploy được API lên server, có HTTPS và CI/CD", en: "Deploy your API to a server with HTTPS and CI/CD" },
+    why: { vi: "API chỉ chạy trên máy cá nhân thì chưa ai dùng được. Chặng này học cách viết test, đóng gói bằng Docker rồi deploy, để có một đường link gửi kèm CV.", en: "Nobody else can use an API that only runs on your machine. Here you write tests, package the app with Docker and deploy it, so you have a link to put on your CV." },
     hours: 24,
     lessons: [
       { slug: "unit-test", questions: ["testing/unit-test-aaa-junit5", "testing/test-pyramid-what-to-unit-test"], posts: ["unit-test-junit-5-va-mockito"] },
@@ -147,8 +147,8 @@ export const learnStages: LearnStage[] = [
   {
     id: "phong-van",
     title: { vi: "Chuẩn bị phỏng vấn", en: "Interview preparation" },
-    outcome: { vi: "Trình bày được dự án, trả lời câu hỏi lý thuyết và làm được bài live coding", en: "Present your project, answer theory questions and solve a live coding task" },
-    why: { vi: "Tới đây bạn đã tự làm ra một sản phẩm. Phần còn lại là nói ra cho người khác hiểu.", en: "By now you have built something yourself. What is left is explaining it." },
+    outcome: { vi: "Trình bày được dự án, trả lời được câu hỏi lý thuyết và làm được bài live coding", en: "Present your project, answer theory questions and solve a live coding task" },
+    why: { vi: "Chặng này tập trình bày dự án đã làm, ôn lại lý thuyết theo từng mảng và luyện giải bài code khi có người ngồi xem.", en: "In this stage you practise presenting your project, review the theory area by area and solve coding tasks with someone watching." },
     hours: 20,
     lessons: [
       { slug: "cv-va-du-an", questions: ["behavioral/junior-repo-and-cv-evidence"] },

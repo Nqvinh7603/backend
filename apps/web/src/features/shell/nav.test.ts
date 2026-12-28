@@ -51,10 +51,10 @@ describe("admin group of the main sidebar", () => {
   });
 });
 
-const MAIN = ["roadmap", "exercises", "interview", "course", "posts", "pro"];
+const MAIN = ["roadmap", "exercises", "interview", "course", "posts", "notebook", "pro"];
 const itemsOf = (key: "main" | "mine") => groups.find((group) => group.key === key)!.items;
 
-describe("main group: six entries in learning order (28/12/2026)", () => {
+describe("main group: seven entries in learning order (28/12/2026)", () => {
   it("Given a guest or a member, Then the same entries in this order, with labels and links in both languages", () => {
     expect(itemsOf("main").map((item) => [item.key, item.label, item.href])).toEqual([
       ["roadmap", "Lộ trình", "/roadmap/"],
@@ -62,12 +62,19 @@ describe("main group: six entries in learning order (28/12/2026)", () => {
       ["interview", "Phỏng vấn", "/interview/"],
       ["course", "Khoá học", "/courses/"],
       ["posts", "Thư viện", "/posts/"],
+      ["notebook", "Sổ tay", "/notebooks/"],
       ["pro", "Gói Pro", "/pro/"],
     ]);
     expect(itemsOf("main").some((item) => item.requiresAuth)).toBe(false);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
     expect(en.items.map((item) => item.key)).toEqual(MAIN);
     expect(en.items[1]).toMatchObject({ label: "Practice", href: "/en/practice/" });
+  });
+
+  it("Given the static menu, Then Notebooks shows only when the notebook flag is on", () => {
+    const notebook = itemsOf("main").find((item) => item.key === "notebook")!;
+    expect(canSee(notebook, undefined, undefined)).toBe(false);
+    expect(canSee(notebook, [], { notebook: true })).toBe(true);
   });
 
   it("Given a phone, Then the bottom bar has four entries and leaves room for More", () => {
@@ -78,7 +85,7 @@ describe("main group: six entries in learning order (28/12/2026)", () => {
   it.each([
     ["/interview/quiz/", "interview"],
     ["/interview/ai/", "interview"],
-    ["/notebooks/java-core/", "posts"],
+    ["/notebooks/java-core/", "notebook"],
     ["/vocab/phrases/", "posts"],
     ["/book/database/", "posts"],
     ["/tags/kafka/", "posts"],
@@ -197,7 +204,7 @@ describe("menu from the API", () => {
     expect(fromApi.find((group) => group.key === "mine")!.items[0]).toMatchObject({ label: "Bảng", requiresAuth: true });
   });
 
-  it("Given an admin shows Notebooks again, Then its pages light up that item instead of Posts", () => {
+  it("Given Notebooks in the API menu, Then its pages light up that item, not Posts", () => {
     const shown = groupsFromMenu("vi", getStrings("vi").web.menu, [
       { key: "posts", group: "main", labelVi: "Bài viết", labelEn: "Posts", path: "/posts/", icon: "library-big", audience: "EVERYONE" },
       { key: "notebook", group: "main", labelVi: "Sổ tay", labelEn: "Notebooks", path: "/notebooks/", icon: "notebook-pen", audience: "EVERYONE", flag: "notebook" },

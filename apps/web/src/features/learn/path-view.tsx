@@ -63,25 +63,30 @@ export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Lo
           ))}
         </ol>
         <h2 className="mt-14 text-title font-semibold text-balance text-foreground">{text.nextPart}</h2>
-        <p className="mt-2 mb-5 max-w-[68ch] text-lead text-pretty text-muted-foreground">
-          {text.nextPartLead}{" "}
-          <Link href={localePath(locale, "/courses/ewallet/")} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {text.nextPartCourse}
-          </Link>
-          .
-        </p>
+        <p className="mt-2 mb-5 max-w-[68ch] text-lead text-pretty text-muted-foreground">{text.nextPartLead}</p>
         <ol start={nextStages[0].number} aria-label={text.nextPart} className="rp">
           {nextStages.map((stage) => (
             <NextStageItem key={stage.id} locale={locale} text={text} stage={stage} isOpen={isOpen(stage.id)} onToggle={() => open(stage.id, !isOpen(stage.id))} />
           ))}
         </ol>
-        <p className="mt-8 text-ui text-muted-foreground">
-          {text.interviewHint}{" "}
-          <Link href={localePath(locale, INTERVIEW_ROADMAP_PATH)} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {text.interviewRoute}
-          </Link>
-          .
-        </p>
+        <h2 className="mt-14 text-title font-semibold text-balance text-foreground">{text.more}</h2>
+        <ul className="mt-4 divide-y divide-border border-y border-border">
+          {[
+            { href: "/practice/", ...text.moreLinks.practice },
+            { href: "/courses/ewallet/", ...text.moreLinks.course },
+            { href: INTERVIEW_ROADMAP_PATH, ...text.moreLinks.interview },
+          ].map((item) => (
+            <li key={item.href}>
+              <Link href={localePath(locale, item.href)} prefetch={false} className="group flex items-center gap-4 py-4 outline-offset-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-item text-foreground group-hover:text-primary">{item.title}</span>
+                  <span className="mt-0.5 block text-ui text-pretty text-muted-foreground">{item.note}</span>
+                </span>
+                <ArrowRight className="size-5 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       </StageBody>
     </StagePage>
   );
