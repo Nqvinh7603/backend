@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Service** gives pods a stable address (layer 4). **NodePort** opens a port on every node; **LoadBalancer** asks the cloud for a dedicated LB. **Ingress** is a shared HTTP entry (layer 7), routing by **host and path**.
+A Service gives pods a stable address at layer 4. NodePort opens a port on every node, and LoadBalancer asks the cloud for a dedicated LB. Ingress is a shared HTTP entry at layer 7, routing by host and path.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Many HTTP APIs: one entry point.
 3. Ingress needs a controller.
 
-## 1. How do the four types differ?
+## 1. Ten APIs, ten load balancer bills
 
-Like a building: ClusterIP is an internal room number, NodePort a side door on every floor, LoadBalancer a dedicated front gate, Ingress a receptionist who directs visitors by the name they ask for.
+Make all ten Services `type: LoadBalancer` and the cloud creates ten load balancers, bills each one, and leaves you with TLS in ten places. Switch to NodePort and clients have to call a node IP on some port between 30000 and 32767, with no TLS and no routing by path.
 
-| Type | Who can call it | Use when |
-| --- | --- | --- |
-| ClusterIP | inside the cluster | default for internal services |
-| NodePort | `node-IP:30000-32767` | labs, on-prem with your own LB |
-| LoadBalancer | Internet via cloud LB | non-HTTP TCP |
-| Ingress / Gateway | Internet, by host and path | many HTTP APIs |
+For HTTP APIs, leave the ten Services as ClusterIP, the default type, reachable only inside the cluster. Put one Ingress or Gateway in front: `/orders` goes one way, `/users` another, and TLS lives in one place.
 
-## 2. How does Ingress work?
+You still need LoadBalancer for things that don't speak HTTP, such as a TCP broker. NodePort suits labs, or on-prem setups that already have an LB.
 
-An Ingress object is only **rules**. You install an **Ingress controller** (Traefik, HAProxy, your cloud's controller) to read them and forward requests. The community ingress-nginx project stopped maintenance in March 2026, so clusters still using it need a migration plan.
+## 2. The rules exist, so who forwards the requests?
 
-## 3. What does the Gateway API add?
+An Ingress object is only a set of rules stored in the cluster. An Ingress controller (Traefik, HAProxy, your cloud's controller) reads them and forwards requests, so install that first.
 
-It's Ingress's GA successor: it separates the **Gateway** (infra team owns the entry and TLS) from **HTTPRoute** (app teams declare their routes), and supports weighted traffic splits for canaries without controller-specific annotations.
+The Kubernetes community's ingress-nginx project stopped maintenance in March 2026. Clusters still on it need a migration plan, because nobody patches new vulnerabilities.
+
+## 3. On a new cluster, pick the Gateway API
+
+It is the successor to Ingress and is GA. The infra team owns the `Gateway` with its ports and TLS, and app teams declare an `HTTPRoute` for their own services. A 90/10 canary split is written as weights in the route; with Ingress you depend on each controller's own annotations.
 
 ## Follow-up questions
 
 - **Where does TLS terminate?** Usually at the Ingress, with certs renewed by cert-manager.
 - **Spring Boot behind Ingress getting the client IP?** `server.forward-headers-strategy=framework`.
-- **Trap:** "Create an Ingress and it works." Without a controller, the Ingress just sits there unread.
+- **Trap:** Forget the controller and `kubectl apply` still reports success for the Ingress, but no request ever gets in.

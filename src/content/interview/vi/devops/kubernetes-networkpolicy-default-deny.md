@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định mọi pod trong cluster **gọi được nhau**. **NetworkPolicy** là firewall theo nhãn pod và namespace. Cách làm chuẩn: **chặn hết** trong namespace, rồi mở từng đường cần. CNI (Calico, Cilium) phải hỗ trợ.
+Mặc định mọi pod trong cluster gọi được nhau. NetworkPolicy là firewall theo nhãn pod và namespace. Chặn hết trong namespace, rồi mở từng đường cần. CNI (Calico, Cilium) phải hỗ trợ.
 
 | Policy | Ý nghĩa |
 |---|---|
@@ -39,9 +39,9 @@ Mặc định mọi pod trong cluster **gọi được nhau**. **NetworkPolicy**
 2. Chặn hết rồi mở từng đường.
 3. CNI phải thực thi.
 
-## 1. Chỉ `api` vào Postgres
+## 1. Một đường vào Postgres, cổng 5432
 
-Như toà nhà: khoá mọi phòng, phát thẻ từ cho đúng người vào đúng phòng.
+Khi chưa có policy, pod nào trong cluster cũng mở được kết nối tới Postgres, chỉ còn mật khẩu cản lại. Policy này chọn pod `postgres` và chỉ nhận kết nối từ pod `api` cùng namespace:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -57,15 +57,24 @@ spec:
         - { protocol: TCP, port: 5432 }
 ```
 
-## 2. Lưu ý gì?
+Pod đã được một policy chọn thì traffic vào nào không được cho phép đều bị chặn. Nhiều policy cùng chọn một pod thì cộng dồn. Các pod khác trong `shop` vẫn mở, nên thêm một policy `podSelector: {}` không rule để chặn cả namespace.
 
-- Có policy chọn pod thì chỉ traffic được cho phép mới vào; các policy cộng dồn.
-- Chặn egress thì nhớ mở cổng 53 tới CoreDNS.
-- `podSelector` và `namespaceSelector` trong **cùng một mục** `from` là VÀ; tách thành hai mục (hai dấu `-`) là HOẶC, mở rộng hơn ý định.
-- Thử bằng pod tạm: `kubectl run t --rm -it --image=nicolaka/netshoot -- nc -zv postgres 5432`.
+## 2. Apply xong, pod khác vẫn kết nối được
+
+`kubectl apply` thành công chỉ nghĩa là khai báo đã được lưu. Chặn thật là việc của CNI: Calico và Cilium có làm, Flannel thuần thì không. Kiểm bằng một pod tạm không mang nhãn `api`:
+
+```bash
+kubectl run t -n shop --rm -it --image=nicolaka/netshoot -- nc -zv -w 3 postgres 5432
+```
+
+Hết 3 giây không kết nối được là policy đang chạy.
+
+## 3. Thừa một dấu `-` trong `from`
+
+`podSelector` và `namespaceSelector` viết chung một mục thì pod phải khớp cả hai. Tách thành hai mục, tức hai dấu `-`, thì khớp một trong hai là vào được. Lúc đó mọi pod của namespace kia đều gọi được Postgres.
 
 ## Câu hỏi nối tiếp
 
 - **Quyền gọi API Kubernetes?** Đó là RBAC, khác NetworkPolicy; xem [Namespace, RBAC và ServiceAccount](https://steelreed.com/interview/devops/kubernetes-namespace-rbac-serviceaccount/).
 - **Lọc theo đường dẫn HTTP?** NetworkPolicy chỉ ở tầng IP và cổng; cần Cilium hoặc service mesh.
-- **Bẫy:** chặn egress mà quên DNS: app báo "unknown host" và ai cũng tưởng CoreDNS hỏng.
+- **Bẫy:** Chặn egress mà quên mở cổng 53 tới CoreDNS thì app báo "unknown host", và cả team đi sửa CoreDNS đang chạy tốt.

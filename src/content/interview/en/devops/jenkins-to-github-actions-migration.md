@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Jenkins is **self-hosted**: you own upgrades, plugins, security and backups. Actions and GitLab CI come with runners and sit next to the PR. Migrate **in batches**, **run both in parallel**, then switch off.
+Jenkins is self-hosted, so your team owns upgrades, plugins, security and backups. Actions and GitLab CI come with runners and sit next to the PR. Move repos in batches and run both in parallel before switching off.
 
 | Jenkins | GitHub Actions |
 |---|---|
@@ -39,24 +39,27 @@ Jenkins is **self-hosted**: you own upgrades, plugins, security and backups. Act
 
 1. The main reason is operating cost.
 2. Map concepts, don't translate line by line.
-3. Run in parallel, move gradually.
+3. Compare both results before switching off.
 
-## 1. The migration plan
+## 1. What it takes to keep a Jenkins controller alive
 
-Like moving house: move one room at a time, and hand back the old keys only when the new place works.
+A Jenkins plugin gets a security fix. Someone has to check that it works with your controller version, schedule a restart, then find out which jobs broke. A full disk or a failed backup is also your team's problem. With Actions or the hosted GitLab CI, the vendor does that work.
 
-1. Inventory: which jobs are still used, plugins, secrets, special agents.
-2. Pilot 1–2 typical repos; write reusable workflows for the shared parts.
-3. Run in parallel: Actions builds and tests, Jenkins still deploys; compare artifacts and timing.
-4. Move deploys, retire the Jenkins jobs, finally shut down the controller.
+## 2. Four steps for 40 pipelines
 
-## 2. When should you stay on Jenkins?
+1. List the jobs still in use, their plugins, secrets and special agents. Drop the jobs nobody needs.
+2. Try one or two typical repos and write reusable workflows for the shared parts.
+3. Let Actions build and test the same commits as Jenkins, then compare artifacts and timing. Jenkins keeps deploying.
+4. Move the deploys and turn off that batch's Jenkins jobs. Shut the controller down after the last batch.
 
-- Builds need special machines inside a network with no Internet access.
-- The team relies on heavy Groovy logic and a rewrite costs more than it saves.
+GitHub Actions Importer saves some typing, but what it gives you is a draft. Check secrets, special agents and deploy steps by hand.
+
+## 3. Pipelines worth leaving on Jenkins
+
+A build that needs special machines on a network with no Internet access gains little from moving. The same goes for heavy Groovy logic the team knows well: estimate the rewrite first, and stay if it costs more than running Jenkins.
 
 ## Follow-up questions
 
 - **What about secrets?** Don't copy long-lived keys; switch cloud deploys to OIDC.
 - **Comparing the three tools?** See [GitLab CI, GitHub Actions or Jenkins](https://steelreed.com/en/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/).
-- **Trap:** "Actions is free, so it's cheaper." Private repos pay per minute; heavy builds still cost, sometimes enough to self-host runners.
+- **Trap:** Budgeting Actions as free, then being surprised by the bill. Private repos pay per minute once the included minutes run out.

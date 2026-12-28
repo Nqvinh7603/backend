@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **namespace** splits the cluster into areas. **RBAC**: a **Role** lists permissions, a **RoleBinding** grants the Role to people or to a **ServiceAccount** (a pod's identity).
+A namespace splits the cluster into areas. A Role lists permissions, and a RoleBinding grants that Role to people or to a ServiceAccount, which is a pod's identity.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Role per namespace, ClusterRole cluster-wide.
 3. Pods that don't call the API get no token.
 
-## 1. How do the four RBAC objects differ?
+## 1. Developers need logs but must not read Secrets
 
-Like building access badges: the Role is the list of rooms, the Binding prints a person's name on the badge.
+Create a Role in namespace `shop` for `pods` and `pods/log` with `get` and `list`, then a RoleBinding that grants it to the dev group. You don't write a line forbidding Secrets, because RBAC only has allow rules: if `secrets` isn't listed, they can't read it.
 
 | Object | Scope |
 | --- | --- |
@@ -52,9 +52,11 @@ Like building access badges: the Role is the list of rooms, the Binding prints a
 | RoleBinding | grants within one namespace |
 | ClusterRoleBinding | grants across the whole cluster (careful) |
 
-## 2. Does a Spring Boot pod need a ServiceAccount?
+When several namespaces need the same permissions, write one ClusterRole and a RoleBinding in each. The grant still applies only in the RoleBinding's namespace.
 
-Most apps never call the Kubernetes API, so turn the token off: a compromised pod then has nothing to use. On EKS a ServiceAccount can also carry an **IAM role** (Pod Identity) to read S3 without access keys.
+## 2. The token already sitting in the pod
+
+Every pod runs under a ServiceAccount, and by default Kubernetes mounts its token into the container. Whoever takes over the pod can use that token on the Kubernetes API. Most Spring Boot apps never call that API, so turn it off:
 
 ```yaml
 spec:
@@ -62,12 +64,14 @@ spec:
   automountServiceAccountToken: false
 ```
 
-## 3. What does a namespace block?
+On EKS a ServiceAccount can also carry an IAM role through Pod Identity, so the app reads S3 without access keys.
 
-A namespace only **groups**: names, quotas, RBAC per area. By default a pod in one namespace can still call pods in another; blocking traffic needs a **NetworkPolicy**.
+## 3. A pod in `shop` can still call other namespaces
+
+A namespace separates names, quotas and RBAC scope, and leaves the network open. To stop pods calling across namespaces, add a NetworkPolicy.
 
 ## Follow-up questions
 
 - **Check whether someone has access?** `kubectl auth can-i get secrets -n shop --as alice`.
 - **Limit resources per team?** `ResourceQuota` and `LimitRange` per namespace.
-- **Trap:** "Grant `list secrets` so devs only see names." `list` returns the Secret contents too.
+- **Trap:** Granting `list` on `secrets` so devs can see the names already leaks the passwords, because `list` returns the Secret contents too.

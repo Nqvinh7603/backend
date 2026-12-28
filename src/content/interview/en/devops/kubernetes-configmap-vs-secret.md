@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **ConfigMap** holds plain config; a **Secret** holds passwords and tokens, and is only **base64**, not encrypted. Loaded as **env**, a change needs **new pods**; loaded as a **volume**, the file updates in about a minute.
+A ConfigMap holds plain config. A Secret holds passwords and tokens, but only as base64, with no encryption. Values loaded as env need new pods to change; files from a volume update by themselves.
 
 | Loaded as | On change | Good for |
 | --- | --- | --- |
@@ -39,9 +39,9 @@ A **ConfigMap** holds plain config; a **Secret** holds passwords and tokens, and
 2. Env is read once at start.
 3. Roll out deliberately after a change.
 
-## 1. How do you create and use them?
+## 1. The pool is set to 20, the app still uses 10
 
-Like an office notice board (ConfigMap) and a small safe (Secret): anyone reads the board, only authorised people open the safe.
+`DB_POOL_SIZE` lives in the `order-config` ConfigMap, and the container loads it as an environment variable:
 
 ```yaml
 envFrom:
@@ -49,20 +49,22 @@ envFrom:
   - secretRef:    { name: order-db }       # DB_PASSWORD
 ```
 
-## 2. Does changing config restart the pod?
+You `kubectl apply` the value 20. Environment variables are read only when the container starts, so running pods keep 10, and Kubernetes won't restart them for you.
 
-No. Kubernetes doesn't restart pods when a ConfigMap changes. Common fixes:
+With a volume mount, the kubelet updates the file after about a minute. Whether the app reads that file again is up to the app.
 
-- `kubectl rollout restart deployment/order` after editing.
-- Helm charts put a **hash of the config** in a pod annotation, Kustomize adds it to the ConfigMap name: a config change means a rollout.
-- `immutable: true` ConfigMaps with versioned names (`order-config-v7`): easy rollback, no accidental edits.
+## 2. Making a config change trigger a rollout
 
-## 3. How safe is a Secret?
+Running `kubectl rollout restart deployment/order` after the edit is enough, but easy to forget. Better to let the tooling do it: Helm charts put a hash of the config in a pod annotation, and Kustomize adds one to the ConfigMap name. When the hash changes, the pods are recreated.
 
-Anyone who can read the Secret through the API has the password. You need tight **RBAC**, **etcd encryption**, and ideally sync from an external store (Vault, AWS Secrets Manager) with External Secrets.
+For easy rollback, use versioned names such as `order-config-v7` with `immutable: true`, so nobody edits one by accident.
+
+## 3. Whoever can read the Secret has the password
+
+Run `kubectl get secret order-db -o yaml`, decode the base64, and there is `DB_PASSWORD`. So keep RBAC tight, and encrypt etcd so a stolen backup is unreadable. Better still, keep passwords in Vault or AWS Secrets Manager and sync them in with External Secrets.
 
 ## Follow-up questions
 
 - **Size limit?** 1 MiB per ConfigMap or Secret.
 - **Spring Boot reading Secrets as files?** `spring.config.import=configtree:/etc/secrets/`.
-- **Trap:** "Committing Secret YAML to Git is fine, it's base64." Anyone decodes base64 in a second.
+- **Trap:** Committing Secret YAML to Git leaks the password. Base64 decodes in a second, and deleting the file leaves it in the Git history.

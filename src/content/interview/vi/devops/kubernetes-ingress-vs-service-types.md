@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Service** cho pod địa chỉ ổn định (tầng 4). **NodePort** mở cổng trên mọi node; **LoadBalancer** xin cloud một LB riêng. **Ingress** là cửa vào HTTP chung (tầng 7), chia theo **host, path**.
+Service cho pod địa chỉ ổn định ở tầng 4. NodePort mở cổng trên mọi node, LoadBalancer xin cloud một LB riêng. Ingress là cửa vào HTTP chung ở tầng 7, chia theo host và path.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Nhiều API HTTP: một cửa vào.
 3. Ingress cần controller.
 
-## 1. Bốn kiểu khác nhau thế nào?
+## 1. Mười API, mười hoá đơn load balancer
 
-Giống toà nhà: ClusterIP là số phòng nội bộ, NodePort là mở cửa hông mọi tầng, LoadBalancer là thuê riêng một cổng chính, Ingress là lễ tân chỉ đường theo tên khách hỏi.
+Để cả mười Service `type: LoadBalancer` thì cloud tạo mười load balancer, tính tiền từng cái, TLS cũng phải lo ở mười chỗ. Đổi sang NodePort thì client phải gọi IP của node với một cổng trong khoảng 30000 tới 32767, không có TLS và không chia được theo path.
 
-| Kiểu | Ai gọi được | Dùng khi |
-| --- | --- | --- |
-| ClusterIP | trong cluster | mặc định cho service nội bộ |
-| NodePort | `IP-node:30000-32767` | lab, on-premise có LB riêng |
-| LoadBalancer | Internet qua LB cloud | TCP không phải HTTP |
-| Ingress / Gateway | Internet, theo host, path | nhiều API HTTP |
+Với API HTTP, để mười Service là ClusterIP, loại mặc định và chỉ gọi được trong cluster. Đặt một Ingress hoặc Gateway phía trước: `/orders` đi một đường, `/users` đi đường khác, TLS nằm một chỗ.
 
-## 2. Ingress chạy thế nào?
+LoadBalancer vẫn cần cho thứ không nói HTTP, ví dụ một broker TCP. NodePort hợp với lab, hoặc on-premise đã có LB riêng.
 
-Object Ingress chỉ là **luật**. Phải cài **Ingress controller** (Traefik, HAProxy, controller của cloud) để đọc luật và chuyển request. Dự án ingress-nginx của cộng đồng Kubernetes đã ngừng bảo trì từ 03/2026, cluster còn dùng phải lên kế hoạch chuyển.
+## 2. Luật có rồi, ai chuyển request?
 
-## 3. Gateway API hơn gì?
+Object Ingress chỉ là luật lưu trong cluster. Ingress controller (Traefik, HAProxy, controller của cloud) đọc luật đó và chuyển request, nên phải cài nó trước.
 
-Là bản kế nhiệm Ingress, đã GA: tách **Gateway** (team hạ tầng giữ cổng, TLS) khỏi **HTTPRoute** (team app tự khai route), chia traffic theo trọng số cho canary mà không cần annotation riêng của từng controller.
+Dự án ingress-nginx của cộng đồng Kubernetes đã ngừng bảo trì từ 03/2026. Cluster còn dùng thì phải lên kế hoạch chuyển, vì lỗ hổng mới không còn ai vá.
+
+## 3. Cluster mới thì chọn Gateway API
+
+Đây là bản kế nhiệm Ingress, đã GA. Team hạ tầng giữ `Gateway` với cổng và TLS, team app tự khai `HTTPRoute` cho service của mình. Chia 90/10 cho canary viết thẳng bằng trọng số trong route; với Ingress phải nhờ annotation riêng của từng controller.
 
 ## Câu hỏi nối tiếp
 
 - **TLS kết thúc ở đâu?** Thường ở Ingress, cert do cert-manager tự gia hạn.
 - **Spring Boot sau Ingress lấy IP client?** `server.forward-headers-strategy=framework`.
-- **Bẫy:** "Tạo Ingress là chạy." Không có controller thì Ingress chỉ nằm đó, không ai đọc.
+- **Bẫy:** Quên cài controller thì `kubectl apply` Ingress vẫn báo thành công, nhưng không request nào vào được.

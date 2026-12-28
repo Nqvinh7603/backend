@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **shared library** is a common Groovy repo that many Jenkinsfiles call. **`parallel`** runs stages at the same time. **`post`** runs at the end by result: `always`, `success`, `failure`, then `cleanup` last.
+A shared library is a Groovy repo holding the common steps, and each repo's Jenkinsfile calls it. `parallel` runs stages at the same time. `post` runs at the end and picks its blocks by build result.
 
 | Block | Used for |
 |---|---|
@@ -36,13 +36,13 @@ A **shared library** is a common Groovy repo that many Jenkinsfiles call. **`par
 
 **3 points to say:**
 
-1. Shared logic goes in a library, pinned by tag.
-2. `parallel` shortens the pipeline.
-3. `post` reports and cleans up.
+1. Shared steps go in a library, pinned by tag.
+2. `parallel` shortens the pipeline, given enough executors.
+3. `post` reports; clean up in `cleanup`.
 
-## 1. Example
+## 1. Changing one deploy step in 30 repos
 
-A shared library is like a restaurant chain's recipe book: change it once, every branch follows.
+If 30 repos carry copies of the same Jenkinsfile, a new deploy step means 30 pull requests. Move the step into `vars/deployApp.groovy` in the `ci-lib` repo and each Jenkinsfile is left with one line that calls it:
 
 ```groovy
 @Library('ci-lib@v1.2') _
@@ -65,14 +65,20 @@ pipeline {
 }
 ```
 
-## 2. What to watch?
+`Unit` and `Lint` run together, and if one goes red `failFast` stops the other. Whichever stage breaks the build, `post` still sends the message and then cleans the workspace.
 
-- Pin a tag, not `@main`: a library change won't turn every repo red at once.
-- Global libraries run outside the sandbox: only trusted people may merge.
-- Parallel branches share the workspace: don't write the same file from two.
+## 2. Pin `v1.2`, don't point at `main`
+
+If Jenkinsfiles follow the library's `main`, one bad commit there turns all 30 repos red on their next build. With a pinned tag each repo picks when to upgrade; the price is that someone has to bump them one by one.
+
+Global libraries run outside the Jenkins sandbox, so only trusted people should be able to merge.
+
+## 3. `Unit` and `Lint` share one `target/`
+
+Both branches in the example run on the same agent, so they share a workspace. Writing different files is fine. If both write the same file, or one of them runs `clean`, the build fails now and then for no visible reason. Give each branch its own `agent` in that case.
 
 ## Follow-up questions
 
 - **How do you test a shared library?** JenkinsPipelineUnit runs Groovy tests without Jenkins.
 - **Is `parallel` always faster?** Only with enough executors and CPU; otherwise it still queues.
-- **Trap:** `cleanWs()` in `always` and reading test reports in `failure`: `always` runs first, so the files are gone; clean up in `cleanup`.
+- **Trap:** With `cleanWs()` in `always`, the `failure` block runs afterwards and finds no test reports to read. Clean up in `cleanup`, which always runs last.

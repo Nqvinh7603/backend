@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **VU** (virtual user) is a loop calling your API. k6 uses **stages** to **ramp up load** and **thresholds** that **fail** the run when p95 or errors go over. While it runs, watch **CloudWatch**: load balancer, instances, database.
+A VU is a virtual user calling your API in a loop. `stages` ramp the load up, and `thresholds` fail the run when p95 or the error rate goes over. While it runs, watch CloudWatch for the ALB, EC2 and RDS.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 points to say:**
 
 1. Ramp up, hold, ramp down.
-2. p95 and error thresholds fail the test.
+2. Crossing the p95 threshold fails the test.
 3. Watch ALB, EC2 and RDS together.
 
-## 1. What does a k6 script look like?
+## 1. Thirteen minutes with 100 virtual users
 
-Like testing a restaurant: guests arrive slowly, the room fills, stays full for a while, and you time how long dishes take.
+This script climbs from 0 to 100 VUs in two minutes, holds for ten, then comes down in one. Climbing slowly shows you the load at which p95 starts to get worse.
 
 ```javascript
 import http from 'k6/http';
@@ -58,9 +58,11 @@ export default function () {
 }
 ```
 
-Run `k6 run load.js`; a crossed threshold makes it exit non-zero, so CI marks it failed.
+The limits are p95 under 300 ms and errors under 1%. Cross either one and `k6 run load.js` exits non-zero, so CI goes red.
 
-## 2. What do you watch in CloudWatch?
+## 2. p95 is up, now find the layer
+
+k6 only knows the API is slow. To see where, put these three layers side by side:
 
 | Layer | Metric | Signal |
 |---|---|---|
@@ -68,16 +70,14 @@ Run `k6 run load.js`; a crossed threshold makes it exit non-zero, so CI marks it
 | EC2 | `CPUUtilization`, `CPUCreditBalance` (t3) | CPU at 90%, credits gone |
 | RDS | `CPUUtilization`, `DatabaseConnections` | connections hit the pool limit |
 
-EC2 memory is not there by default; add the CloudWatch agent or app metrics (Micrometer).
+A t3 in `standard` mode is held at its baseline once credits run out, so CPU reads 20% while the API crawls. EC2 memory isn't there by default; install the CloudWatch agent or read it from Micrometer.
 
-## 3. Where do you run it?
+## 3. Give k6 its own machine
 
-- A **staging environment like production** (same instance type, same DB config); never fire at production unannounced.
-- Run k6 on a different machine from the app, and watch its CPU too.
-- Test types and how to set goals: [load, stress, soak](https://steelreed.com/en/interview/testing/load-stress-soak-test-types/).
+k6 uses CPU too, and on the app's machine the two would distort each other's numbers. Run it elsewhere and watch that machine's CPU. Aim it at a staging environment with production's instance type and DB config. For picking a test type, see [load, stress, soak](https://steelreed.com/en/interview/testing/load-stress-soak-test-types/).
 
 ## Follow-up questions
 
-- **Why `sleep(1)`?** It mimics a real user pausing; without it 100 VUs send far more requests than 100 people.
+- **Why `sleep(1)`?** It stands in for a real user pausing. If the API answers in 50 ms and you drop the sleep, each VU makes 20 calls a second.
 - **Need an exact request rate?** Use the `constant-arrival-rate` executor instead of VU stages.
-- **Trap:** a 15-minute test on a t3 looks fine, then production runs all day and runs out of credits (slow in standard mode, extra charges in unlimited).
+- **Trap:** Trusting a 15-minute test on a t3. Production runs all day and can use up the credits: `standard` slows down, `unlimited` costs extra.

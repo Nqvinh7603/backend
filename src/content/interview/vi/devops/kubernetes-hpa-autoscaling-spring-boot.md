@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HPA** (bộ tự co giãn pod) tính `ceil(số pod × hiện tại / mục tiêu)`, CPU theo **% request**. Scale lên nhanh; scale xuống chờ **5 phút** để khỏi dao động.
+HPA (bộ tự co giãn pod) tính `ceil(số pod × hiện tại / mục tiêu)`, CPU theo phần trăm request. Scale lên ngay, scale xuống chờ 5 phút để số pod khỏi dao động.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,15 @@ flowchart TD
 2. API: CPU hoặc request/giây mỗi pod.
 3. Worker đọc queue: scale theo lag.
 
-## 1. Chọn metric nào cho Spring Boot?
+## 1. 4 pod, CPU 90%, mục tiêu 60%
 
-Giống mở thêm quầy thu ngân: nhìn độ dài hàng chờ chính xác hơn nhìn nhân viên có mệt không.
+4 × 90 / 60 = 6, nên HPA đặt Deployment lên 6 pod. Lệch dưới 10% so với mục tiêu thì nó bỏ qua: CPU 63% vẫn giữ nguyên số pod.
+
+90% ở đây là phần trăm của `requests.cpu`. Container không khai request thì HPA không có gì để chia.
+
+## 2. CPU 30% mà API vẫn chậm
+
+Thread ngồi chờ DB gần như không tốn CPU, nên HPA theo CPU sẽ đứng yên. Chọn metric theo việc pod đang làm:
 
 | Loại service | Metric | Lấy từ |
 | --- | --- | --- |
@@ -51,11 +57,11 @@ Giống mở thêm quầy thu ngân: nhìn độ dài hàng chờ chính xác h�
 | API chờ I/O (DB, API ngoài) | request/giây mỗi pod | Micrometer → Prometheus Adapter |
 | Worker Kafka / SQS | lag, độ dài hàng đợi | KEDA |
 
-Bộ nhớ JVM ít khi giảm sau GC, nên **không** scale theo memory.
+Đừng scale theo memory: JVM ít khi trả RAM sau GC, pod đã thêm thì khó rút.
 
-## 2. Chống dao động thế nào?
+## 3. Giữ pod thêm năm phút sau khi tải giảm
 
-Khai báo `behavior`; lệch dưới **10%** so với mục tiêu thì HPA bỏ qua (tolerance).
+Tải tụt một phút rồi lên lại mà đã rút pod thì phải chờ pod mới. Vì thế HPA lấy số cao nhất nó tính ra trong 5 phút gần nhất. Chỉnh trong `behavior`:
 
 ```yaml
 behavior:
@@ -64,12 +70,12 @@ behavior:
                policies: [{ type: Percent, value: 50, periodSeconds: 60 }] }
 ```
 
-## 3. Vì sao HPA không cứu được đợt tăng đột ngột?
+## 4. Flash sale mở lúc 0 giờ
 
-Metric trễ 15–30 giây, pod JVM mất thêm 20–60 giây mới ready. Giữ `minReplicas` đủ tải nền, và scale trước giờ cao điểm đã biết (flash sale) theo lịch.
+Metric trễ 15 tới 30 giây, pod JVM mất thêm 20 tới 60 giây mới ready. Vậy là 35 tới 90 giây đầu chỉ có pod cũ chịu tải. Giữ `minReplicas` đủ tải nền, tăng pod trước giờ mở bán.
 
 ## Câu hỏi nối tiếp
 
-- **HPA và VPA cùng theo CPU được không?** Không; hai bên giành nhau đổi cùng một thứ.
-- **Đặt `maxReplicas` theo gì?** Theo số kết nối database chịu được, không chỉ theo CPU.
-- **Bẫy:** "HPA thêm pod là hết chậm." Nút cổ chai là database thì thêm pod chỉ làm DB quá tải nhanh hơn.
+- **HPA và VPA cùng theo CPU được không?** Không; VPA đổi request thì phép chia của HPA cũng đổi theo.
+- **Đặt `maxReplicas` theo gì?** Theo số kết nối database chịu được.
+- **Bẫy:** Database đang nghẽn mà HPA cứ thêm pod thì connection càng nhiều, DB quá tải càng nhanh.
