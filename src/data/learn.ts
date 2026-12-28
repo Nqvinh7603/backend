@@ -22,7 +22,7 @@ export const learnStages: LearnStage[] = [
   {
     id: "java-co-ban",
     title: { vi: "Java cơ bản", en: "Java basics" },
-    outcome: { vi: "Tự viết trò đoán số: nhập, tính, rẽ nhánh, lặp", en: "Write a number guessing game: input, maths, choices, loops" },
+    outcome: { vi: "Viết được trò chơi đoán số bằng biến, if, vòng lặp và hàm", en: "Write a number guessing game with variables, if, loops and methods" },
     why: { vi: "Mọi thứ phía sau đều là biến, điều kiện, vòng lặp và hàm ghép lại.", en: "Everything later is built from variables, conditions, loops and methods." },
     hours: 12,
     lessons: [
@@ -44,8 +44,8 @@ export const learnStages: LearnStage[] = [
   },
   {
     id: "oop",
-    title: { vi: "Object và thư viện Java", en: "Objects and the Java library" },
-    outcome: { vi: "Tự viết Sổ chi tiêu chạy trên máy, lưu ra file, báo lỗi rõ ràng", en: "Write an expense tracker that runs on your machine, saves to a file and reports errors clearly" },
+    title: { vi: "OOP và Collections", en: "OOP and collections" },
+    outcome: { vi: "Viết được ứng dụng Sổ chi tiêu chạy trên máy, lưu dữ liệu ra file", en: "Write an expense tracker that runs on your machine and saves to a file" },
     why: { vi: "Spring Boot toàn là object gọi object. Chưa chắc phần này thì Spring trông như phép thuật.", en: "Spring Boot is objects calling objects. Without this part it looks like magic." },
     hours: 22,
     lessons: [
@@ -72,7 +72,7 @@ export const learnStages: LearnStage[] = [
   {
     id: "sql-va-git",
     title: { vi: "SQL và Git", en: "SQL and Git" },
-    outcome: { vi: "Tạo bảng cho Sổ chi tiêu, viết câu JOIN và GROUP BY, đưa code lên GitHub", en: "Create the expense tracker's tables, write JOIN and GROUP BY queries, put your code on GitHub" },
+    outcome: { vi: "Tạo được bảng, viết được JOIN và GROUP BY, đưa code lên GitHub", en: "Create tables, write JOIN and GROUP BY queries, put your code on GitHub" },
     why: { vi: "File không chịu được nhiều người ghi cùng lúc. Database sinh ra cho việc đó, còn Git giữ lại mọi lần sửa code.", en: "A file cannot take many writers at once; a database can. Git keeps every change you make." },
     hours: 18,
     lessons: [
@@ -95,7 +95,7 @@ export const learnStages: LearnStage[] = [
   {
     id: "web-spring",
     title: { vi: "Web và Spring Boot", en: "The web and Spring Boot" },
-    outcome: { vi: "API Sổ chi tiêu có đăng nhập, lưu PostgreSQL, trả lỗi đúng chuẩn", en: "An expense tracker API with login, PostgreSQL storage and proper error responses" },
+    outcome: { vi: "Viết được REST API có đăng nhập, lưu dữ liệu vào PostgreSQL", en: "Write a REST API with login that stores data in PostgreSQL" },
     why: { vi: "Đã có Java, có SQL. Giờ cho hai thứ nói chuyện với trình duyệt qua HTTP.", en: "You have Java and SQL. Now let them talk to a browser over HTTP." },
     hours: 34,
     lessons: [
@@ -123,8 +123,8 @@ export const learnStages: LearnStage[] = [
   },
   {
     id: "len-mang",
-    title: { vi: "Test, Docker và lên mạng", en: "Tests, Docker and going live" },
-    outcome: { vi: "API chạy trên server thật, có HTTPS, tự test và tự deploy khi bạn push code", en: "Your API on a real server with HTTPS, tested and deployed every time you push" },
+    title: { vi: "Test, Docker và deploy", en: "Tests, Docker and deployment" },
+    outcome: { vi: "Đưa được API lên server thật, có HTTPS và CI/CD", en: "Put your API on a real server with HTTPS and CI/CD" },
     why: { vi: "Chạy trên máy mình mới là một nửa. Nhà tuyển dụng muốn mở được link.", en: "Running on your own machine is half of the job. Employers want a link that opens." },
     hours: 24,
     lessons: [
@@ -146,8 +146,8 @@ export const learnStages: LearnStage[] = [
   },
   {
     id: "phong-van",
-    title: { vi: "Tự tin đi phỏng vấn", en: "Ready for interviews" },
-    outcome: { vi: "Kể được dự án của mình, trả lời được câu \"vì sao\", giải được bài code trước mặt người khác", en: "Tell the story of your project, answer the \"why\" questions, solve a coding task in front of someone" },
+    title: { vi: "Chuẩn bị phỏng vấn", en: "Interview preparation" },
+    outcome: { vi: "Trình bày được dự án, trả lời câu hỏi lý thuyết và làm được bài live coding", en: "Present your project, answer theory questions and solve a live coding task" },
     why: { vi: "Tới đây bạn đã tự làm ra một sản phẩm. Phần còn lại là nói ra cho người khác hiểu.", en: "By now you have built something yourself. What is left is explaining it." },
     hours: 20,
     lessons: [

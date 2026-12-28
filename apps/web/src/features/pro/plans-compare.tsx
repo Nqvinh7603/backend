@@ -478,7 +478,8 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
     .sort((a, b) => a.order - b.order);
 
   // Hai gói trả tiền trước, Miễn phí sau cùng (chưa có Max thì Miễn phí đứng cạnh Pro).
-  const cards: Tier[] = [...tiers.filter((tier) => tier !== "free"), "free"];
+  // Giá chưa về thì giữ sẵn chỗ của Max ở giữa, để dải Miễn phí không nhảy chỗ khi giá về.
+  const cards: (Tier | "hold")[] = [...tiers.filter((tier) => tier !== "free"), ...(holdsMax ? (["hold"] as const) : []), "free"];
   const weekLine = !hasPro && weekPlan ? trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd)) : null;
   const notes: Record<Tier, string[]> = { free: [], pro: [...(weekLine ? [weekLine] : []), shared.noRenewal], max: [t.maxAi, t.onTop, shared.noRenewal] };
 
@@ -500,6 +501,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
       {/* Khung rộng: lưới con (subgrid) để tên, giá và nút của hai gói trả tiền nằm trên cùng một hàng. */}
       <ul className="pp-cards" data-max={hasMax || holdsMax || undefined}>
         {cards.map((tier) => {
+          if (tier === "hold") return <li key={tier} className="pp-card max-md:hidden" aria-hidden="true" />;
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
           const isCurrent = tier === current;
@@ -579,7 +581,6 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             </li>
           );
         })}
-        {holdsMax && <li className="pp-card max-md:hidden" aria-hidden="true" />}
       </ul>
       {samples.length > 0 && (
         <section aria-labelledby="pro-samples">

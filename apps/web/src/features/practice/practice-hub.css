@@ -43,7 +43,7 @@
   .kind-number { position: absolute; top: 12px; left: 14px; display: block; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--muted-foreground); }
   .kind-meta { display: block; font-size: 13px; line-height: 18px; }
   .kind-meta > span { display: block; }
-  .kind-panel { grid-row: 2; grid-column: 1 / -1; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); align-items: start; gap: 48px; min-height: 21.5rem; margin-top: 0; border: 1px solid var(--border); border-radius: var(--radius-3xl); padding: 24px 24px 24px 32px; }
+  .kind-panel { grid-row: 2; grid-column: 1 / -1; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); align-items: center; gap: 48px; min-height: 21.5rem; margin-top: 0; border: 1px solid var(--border); border-radius: var(--radius-3xl); padding: 24px 24px 24px 32px; }
   .kind-name { position: static; width: auto; height: auto; margin-top: 4px; overflow: visible; clip-path: none; font-size: 30px; line-height: 38px; }
   .kind-what { font-size: 18px; line-height: 28px; }
 }

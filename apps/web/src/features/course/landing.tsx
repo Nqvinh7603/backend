@@ -40,7 +40,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
   return (
     <PageBody>
-      <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<Demo locale={locale} />}>
+      <HubBand labelledBy="course-title" className="overflow-visible [&>div]:p-0 lg:[&_h1]:text-display" panel={<Demo locale={locale} />}>
         <div className="my-auto">
           <BandTitle id="course-title" title={content.title} lead={content.lead} />
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}

@@ -65,7 +65,7 @@
 .hub-stage .ps-in { gap: 20px; padding-bottom: 20px; }
 .hub-body { padding-top: 12px; }
 .hub-next { padding: 16px; }
-.hub-next-title { display: -webkit-box; min-height: 52px; margin-top: 2px; overflow: hidden; font-size: 18px; font-weight: 600; line-height: 26px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; overflow-wrap: anywhere; }
+.hub-next-title { display: -webkit-box; min-height: 78px; margin-top: 2px; overflow: hidden; font-size: 18px; font-weight: 600; line-height: 26px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; text-wrap: balance; overflow-wrap: anywhere; }
 .hub-next-actions { display: flex; min-height: 64px; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 8px; }
 .hub-more { display: flex; flex-direction: column; align-items: flex-start; }
 .hub-more a { display: inline-flex; min-height: 32px; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }

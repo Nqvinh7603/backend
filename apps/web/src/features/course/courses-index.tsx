@@ -10,18 +10,18 @@ import { coursePath, isCourseSlug, SETUP_PATH } from "./gate";
 import { courseStrings } from "./strings";
 import { doneCount, type CourseOutline } from "./types";
 
-// Trang danh sách khoá học: mỗi khoá một thẻ rộng, hình các phần nằm dưới chữ. Khoá chưa có chương nào thì không hiện.
+// Trang danh sách khoá học: mỗi khoá một khúc cách nhau bằng kẻ mảnh, hình các phần nằm dưới chữ (không đóng khung ngoài: các phần đã là ô). Khoá chưa có chương nào thì không hiện.
 export function CoursesIndex({ locale, courses }: { locale: Locale; courses: CourseOutline[] }) {
   const t = courseStrings(locale);
   return (
     <PageBody className="min-h-dvh">
-      <PageHeader title={t.index.title} lead={t.index.lead} />
-      <ul className="mt-8 grid gap-6">
+      <PageHeader isHub title={t.index.title} lead={t.index.lead} />
+      <ul className="mt-8 divide-y divide-border border-y border-border">
         {courses.map((course) => (
           <CourseCard key={course.slug} locale={locale} course={course} />
         ))}
       </ul>
-      <section aria-labelledby="setup" className="mt-6 flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-8">
+      <section aria-labelledby="setup" className="flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h2 id="setup" className="text-heading text-foreground">
             {t.index.setup}
@@ -48,7 +48,7 @@ function CourseCard({ locale, course }: { locale: Locale; course: CourseOutline 
   const facts = [t.chapters.count(course.chapters.length), hours && t.chapters.hours(formatHours(hours)), done > 0 && `${done}/${course.chapters.length} ${t.stats.done}`].filter(Boolean).join(", ");
   const price = course.free ? t.index.free : course.access.owned ? t.index.owned : course.priceVnd === null ? t.notOnSale : formatVnd(course.priceVnd);
   return (
-    <li className="lift rounded-3xl border border-border bg-card p-5 shadow-card sm:p-8">
+    <li className="py-8 sm:py-10">
       <article aria-labelledby={`course-${course.slug}`}>
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
           <div className="min-w-0">

@@ -12,7 +12,16 @@ Phép thử: xoá hết đề mục đi, đọc các đoạn liền nhau. Đoạ
 
 ## Đề mục
 
-Đặt theo nội dung của chính bài đó: "Khoá rồi mà vẫn đỏ", "Quên WHERE". Không dùng một bộ đề mục chung cho mọi bài ("Vấn đề", "Ý chính", "Nói dễ hiểu", "Bên trong máy"). Riêng bài học, ba mục cuối "Tự làm", "Tự kiểm tra", "Khi phỏng vấn hỏi" giữ tên vì đó là chỗ của trang, không phải lời kể.
+Đặt theo nội dung của chính bài đó và có tên kỹ thuật trong đề mục: "Quên WHERE trong câu UPDATE", "Khoá dòng với SELECT FOR UPDATE". Không dùng một bộ đề mục chung cho mọi bài ("Vấn đề", "Ý chính", "Nói dễ hiểu", "Bên trong máy"). Riêng bài học, ba mục cuối "Tự làm", "Tự kiểm tra", "Khi phỏng vấn hỏi" giữ tên vì đó là chỗ của trang, không phải lời kể.
+
+## Tên gọi phải rõ ngay
+
+Chủ dự án, 28/12/2026, về các tên chặng "Đo rồi mới làm cho nhanh", "Chạy production mà vẫn ngủ được", "Việc nào chờ được thì để hàng đợi làm": "câu từ kì cục vậy".
+
+- Tên chặng, tên trang, tên mục, nút, ghi chú trong danh sách: gọi đúng tên kỹ thuật người học sẽ gặp trong tin tuyển dụng và khi tìm Google ("Cache với Redis", "Message queue: Kafka và RabbitMQ", "Vận hành production"). Đọc một mình cái tên phải biết học gì.
+- Không ví von, không nói lái, không nói bóng gió: "chỗ đau", "uống thuốc", "cháy nhà", "một món", "gặp chuyện", "lãnh đủ", "tự khai nó khoẻ hay yếu".
+- Câu mô tả trả lời "học xong làm được gì" hoặc "bài này dạy gì", bằng động từ bình thường: hiểu, viết, sửa, cấu hình, so sánh.
+- Tự nhiên là câu đủ chủ vị, từ quen dùng trong nghề. Tự nhiên không có nghĩa là văn nói suồng sã.
 
 ## Câu chữ
 
