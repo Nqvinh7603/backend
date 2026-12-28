@@ -17,17 +17,17 @@ Số điện thoại của khách nên nằm ở đúng một dòng, vì chép r
 :::
 
 ::::sheet
-### Vì sao cần normalization
-Normalization là tách bảng để **mỗi sự thật chỉ lưu một chỗ**. Bảng "gộp tất cả" gây ba loại **anomaly** (dữ liệu sai khi sửa, thêm, xoá).
+### Normalization và ba loại anomaly
+**Normalization** là tách bảng để mỗi thông tin chỉ lưu ở một chỗ. Bảng gộp mọi thứ gây ra ba loại **anomaly** (dữ liệu sai khi sửa, thêm, xoá).
 
 | Anomaly | Ví dụ bảng đơn hàng gộp |
 | --- | --- |
 | Update | Đổi số điện thoại phải sửa 3 dòng |
 | Insert | Không thêm được sản phẩm chưa ai mua |
-| Delete | Xoá đơn 1 là mất luôn "P2 tên Mouse" |
+| Delete | Xoá đơn 1 thì mất luôn tên sản phẩm P2 |
 
-### Các dạng chuẩn lần lượt
-Mọi dạng chuẩn là quy tắc về **phụ thuộc hàm** `A → B` (biết A thì xác định duy nhất B). Dạng sau bao hàm dạng trước.
+### Các dạng chuẩn từ 1NF tới 5NF
+2NF, 3NF và BCNF là quy tắc về **phụ thuộc hàm** `A → B` (biết A thì xác định được đúng một B). Bảng đạt dạng sau cũng đạt các dạng trước.
 
 ```mermaid
 flowchart TD
@@ -38,39 +38,39 @@ flowchart TD
   E --> F["5NF: chỉ tách khi có quy tắc vòng"]
 ```
 
-### 2NF và 3NF qua ví dụ
-Cột không khoá mô tả **"the key, the whole key, and nothing but the key"**. Vi phạm thì tách thông tin lặp ra bảng riêng.
+### Ví dụ vi phạm 2NF và 3NF
+Cột không khoá phải phụ thuộc vào khoá, toàn bộ khoá và chỉ khoá. Cột nào vi phạm thì chuyển sang bảng riêng.
 
-- 2NF: `product_name` chỉ phụ thuộc `product_id`, tách bảng `product`
-- 3NF: `emp_id → zip → city`, tách bảng `zip_code`
-- Giá lúc mua trong `order_item` là ảnh chụp lịch sử, không vi phạm
+- 2NF: `product_name` chỉ phụ thuộc `product_id` nên chuyển sang bảng `product`.
+- 3NF: `emp_id → zip → city` là bắc cầu nên tách bảng `zip_code`.
+- Giá lúc mua trong `order_item` là giá trị lịch sử nên không vi phạm.
 
-### 4NF và 5NF
-4NF và 5NF **phụ thuộc quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được. Trước khi tách, hỏi: giữa các cột có quy tắc nào không?
+### Khi nào tách bảng theo 4NF và 5NF
+4NF và 5NF phụ thuộc quy tắc nghiệp vụ, chỉ nhìn dữ liệu thì không biết được. Trước khi tách, hãy hỏi xem các cột có ràng buộc nhau không.
 
 | Bảng | Khi nào tách |
 | --- | --- |
-| `(emp, skill, language)` | Kỹ năng và ngôn ngữ độc lập: 4NF |
-| `(agent, company, product)` | Chỉ khi có quy tắc vòng: 5NF |
+| `(emp, skill, language)` | Khi kỹ năng và ngôn ngữ độc lập (4NF) |
+| `(agent, company, product)` | Chỉ khi có quy tắc vòng (5NF) |
 
-### Denormalize có chủ ý
-Normalization tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiết kế normalized trước**, chỉ denormalize khi có số đo.
+### Khi nào nên denormalize
+Bảng đã chuẩn hoá thì ghi dễ đúng, đổi lại khi đọc phải join. Hãy chuẩn hoá trước, chỉ **denormalize** khi đã đo thấy chậm.
 
-- Có số đo: query nào chậm, bao nhiêu, ở tải nào
-- Mỗi bản sao có **một nguồn sự thật** và cơ chế đồng bộ
-- Ghi lý do vào migration hoặc ADR
+- Đo xem query nào chậm, chậm bao nhiêu, ở mức tải nào.
+- Mỗi bản sao cần một nguồn dữ liệu gốc và cách đồng bộ.
+- Ghi lý do vào migration hoặc ADR.
 
 ### Ghi nhớ
-- 2NF chỉ có ý nghĩa với khoá ghép.
+- 2NF chỉ cần xét khi bảng có khoá ghép.
 - Bảng đạt 3NF vẫn có thể chưa đạt BCNF.
-- Cột JSON hợp khi luôn đọc-ghi cả khối.
-- `comment_count` cập nhật bằng `c = c + 1` nguyên tử.
+- Cột JSON phù hợp khi luôn đọc và ghi cả khối.
+- Để database tự cộng `comment_count` trong câu `UPDATE`.
 ### Điểm phỏng vấn
-- 2NF khác 3NF? → 2NF: phụ thuộc một phần khoá; 3NF: phụ thuộc bắc cầu.
-- Khi nào denormalize? → Có số đo, một nguồn sự thật, ghi lý do.
-- Giá lúc mua có phải dữ liệu trùng? → Không, là ảnh chụp lịch sử cần lưu.
+- 2NF khác 3NF thế nào? → 2NF cấm phụ thuộc một phần khoá, 3NF cấm phụ thuộc bắc cầu.
+- Khi nào denormalize? → Khi đã đo thấy chậm và có cách đồng bộ bản sao.
+- Giá lúc mua có phải dữ liệu trùng? → Không, đó là giá trị lịch sử cần lưu.
 ### Lỗi thường gặp
-- Coi dữ liệu lặp giữa các dòng là lỗi 1NF (thật ra 2NF/3NF).
+- Coi dữ liệu lặp giữa các dòng là lỗi 1NF, thật ra là lỗi 2NF hoặc 3NF.
 - Tách bảng ba cột theo 5NF khi không có quy tắc vòng.
 - Lưu `phone1`, `phone2`, `phone3` thay vì bảng con.
 ::::
@@ -79,13 +79,13 @@ Lan mua ở shop 120 đơn rồi đổi số điện thoại. Bảng `orders` ch
 
 Sửa cái job thì lần này xong, lần sau lại có chỗ khác quên. Cách chắc hơn là chỉ giữ số điện thoại ở một dòng duy nhất. Tách bảng để mỗi sự thật nằm đúng một chỗ gọi là chuẩn hoá (normalization).
 
-## Hỏi từng cột: biết gì thì suy ra được nó
+## Tìm phụ thuộc hàm để biết cách tách bảng
 
 Lấy một bảng gộp hay gặp, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Mỗi dòng là một sản phẩm trong một đơn, nên khoá, tức nhóm cột chỉ ra đúng một dòng, là cặp `(order_id, product_id)`.
 
-Số lượng `qty` thì phải biết cả đơn lẫn sản phẩm mới ra. Tên sản phẩm chỉ cần `product_id`. Số điện thoại chỉ cần `order_id`, vì biết đơn là biết khách. Quan hệ "biết A thì ra đúng một B" có tên là phụ thuộc hàm (functional dependency), viết là `A → B`.
+Với từng cột, hãy hỏi cần biết gì để suy ra nó. Số lượng `qty` thì phải biết cả đơn lẫn sản phẩm. Tên sản phẩm chỉ cần `product_id`. Số điện thoại chỉ cần `order_id`, vì biết đơn là biết khách. Quan hệ "biết A thì ra đúng một B" có tên là phụ thuộc hàm (functional dependency), viết là `A → B`.
 
-Hai cột sau suy ra được từ một nửa của khoá, nên chúng bị chép lại ở mọi dòng có nửa đó. Phiền cả lúc thêm và xoá. Sản phẩm mới nhập về chưa ai mua thì không có đơn nào để ghi tên nó vào. Xoá đơn duy nhất có con chuột thì mất luôn tên con chuột. Sách gọi ba chuyện sửa, thêm, xoá này là anomaly.
+Hai cột sau suy ra được từ một nửa của khoá, nên chúng bị chép lại ở mọi dòng có nửa đó. Bảng gộp còn gây lỗi cả lúc thêm và xoá. Sản phẩm mới nhập về chưa ai mua thì không có đơn nào để ghi tên nó vào. Xoá đơn duy nhất có con chuột thì mất luôn tên con chuột. Lỗi dữ liệu khi sửa, thêm và xoá như vậy gọi là anomaly.
 
 Vế trái của mỗi mũi tên thành khoá của một bảng:
 
@@ -119,11 +119,11 @@ flowchart LR
 
 AI liệt kê các mũi tên này khá nhanh. Còn "mỗi khách chỉ có một số điện thoại" có đúng với shop của bạn không thì phải hỏi người bán hàng.
 
-## Tên của những bước vừa làm
+## Các dạng chuẩn 1NF, 2NF, 3NF và BCNF
 
-Đi phỏng vấn sẽ bị hỏi 1NF, 2NF, 3NF. Đó là tên của các lỗi vừa sửa, xếp từ dễ thấy tới khó thấy.
+Khi phỏng vấn bạn sẽ được hỏi về 1NF, 2NF, 3NF. Mỗi dạng chuẩn cấm một kiểu lỗi, xếp từ dễ thấy tới khó thấy.
 
-1NF đòi mỗi ô chỉ chứa một giá trị. Nhét ba số điện thoại vào một ô, hoặc thêm cột `phone1`, `phone2`, thì nên chuyển sang bảng con. 2NF cấm cột chỉ phụ thuộc vào một phần của khoá ghép, như `product_name` ở trên. 3NF cấm đi vòng: từ đơn ra khách, từ khách ra số điện thoại, vậy số điện thoại phải theo khách. Câu tiếng Anh hay dùng để nhớ là "the key, the whole key, and nothing but the key".
+1NF đòi mỗi ô chỉ chứa một giá trị. Nhét ba số điện thoại vào một ô, hoặc thêm cột `phone1`, `phone2`, thì nên chuyển sang bảng con. 2NF cấm cột chỉ phụ thuộc vào một phần của khoá ghép, như `product_name` ở trên. 3NF cấm phụ thuộc bắc cầu (transitive dependency), tức là cột suy ra được qua một cột khác không phải khoá. Từ đơn ra khách, từ khách ra số điện thoại, vậy số điện thoại phải nằm ở bảng khách. Câu tiếng Anh hay dùng để nhớ là "the key, the whole key, and nothing but the key".
 
 BCNF chặt hơn 3NF một chút, các dạng 4 và 5 thì hiếm khi cần tới. Với hệ thống ghi nhiều như bán hàng, mình dừng ở 3NF hoặc BCNF.
 
@@ -135,13 +135,13 @@ BCNF đòi vế trái của mọi mũi tên phải là khoá. Trường có quy 
 5NF là tách ba cột thành ba bảng hai cột. Chỉ làm khi nghiệp vụ xác nhận có quy tắc ràng buộc vòng giữa ba cột, không thì lúc nối lại sẽ ra những dòng chưa từng có.
 ::::
 
-## Giá lúc mua thì phải chép lại
+## Lưu giá lúc mua trong order_item (unit_price)
 
-Bảng `product` đã có giá, mà `order_item` lại có thêm `unit_price`. Nhiều người mới học thấy lặp là bỏ. Bỏ đi thì hôm nay tăng giá, doanh thu tháng trước cũng tăng theo.
+Bảng `product` đã có giá, mà `order_item` lại có thêm `unit_price`. Nhiều người mới học thấy lặp nên bỏ cột này. Nếu bỏ, hôm nay tăng giá thì doanh thu tháng trước cũng tăng theo.
 
-Giá đang bán và giá hôm khách mua là hai điều khác nhau, chỉ tình cờ bằng nhau lúc đặt hàng. Khi phân vân, hỏi: bản gốc đổi thì bản này có phải đổi theo không? Số điện thoại thì có. Giá đã mua, địa chỉ đã giao thì không, và những cột như vậy cứ giữ lại.
+Giá đang bán và giá hôm khách mua là hai điều khác nhau, chỉ tình cờ bằng nhau lúc đặt hàng. Khi phân vân, hãy hỏi khi bản gốc đổi thì bản này có phải đổi theo không. Số điện thoại thì có. Giá đã mua, địa chỉ đã giao thì không, và những cột như vậy cứ giữ lại.
 
-## Lưu lặp để đọc nhanh hơn
+## Denormalize với cột đếm comment_count
 
 Tách bảng làm ghi dễ đúng, còn đọc thì phải nối nhiều bảng. Có lúc đọc quá chậm, ví dụ trang chủ phải đếm bình luận của từng bài viết, người ta thêm hẳn cột `post.comment_count`. Cố ý lưu lặp như vậy gọi là denormalize.
 
@@ -151,7 +151,7 @@ Muốn tập tách bảng từ đầu thì làm [bài tập thư viện](https:/
 
 ## Bài tập
 
-### Bài 1: Schema "đã đạt 3NF"
+### Bài 1: Kiểm tra schema có thật sự đạt 3NF
 
 AI thiết kế ba bảng sau và ghi "đã normalize tới 3NF". Tìm những chỗ sai, chỗ nào nguy hiểm nhất, và sửa.
 
@@ -167,19 +167,19 @@ CREATE TABLE order_item (order_id BIGINT, product_id BIGINT, qty INT,
 ::::deep[Lời giải Bài 1]
 Nguy hiểm nhất là `order_item` thiếu giá lúc mua. Tổng tiền của đơn cũ sẽ tính theo giá hôm nay. Thêm `unit_price NOT NULL`, và viết một test: tạo đơn lúc giá 100, đổi giá sản phẩm thành 120, doanh thu đơn cũ vẫn phải là 100.
 
-`orders.customer_email` đi vòng qua khách nên vi phạm 3NF. Bỏ cột này. Nếu shop thật sự cần giữ email nhận hoá đơn của riêng đơn đó thì đổi tên thành `invoice_email` cho khỏi nhầm.
+`orders.customer_email` phụ thuộc bắc cầu qua `customer_id` nên vi phạm 3NF. Bỏ cột này. Nếu shop thật sự cần giữ email nhận hoá đơn của riêng đơn đó thì đổi tên thành `invoice_email` cho khỏi nhầm.
 
-`city` cũng đi vòng qua `zip`. Nhiều hệ thống chấp nhận chuyện này, vì một mã bưu chính không phải lúc nào cũng ứng với một thành phố. Giữ được, nhưng ghi lại là mình cố ý.
+`city` cũng phụ thuộc bắc cầu qua `zip`. Nhiều hệ thống chấp nhận chuyện này, vì một mã bưu chính không phải lúc nào cũng ứng với một thành phố. Giữ được, nhưng ghi lại là mình cố ý.
 
 Cuối cùng, các cột bắt buộc đang thiếu `NOT NULL`, và chưa có khoá ngoại nào.
 ::::
 
-### Bài 2: Số đếm thấp hơn thật
+### Bài 2: comment_count thấp hơn số bình luận thật
 
 Một tuần sau khi thêm `post.comment_count`, câu đối chiếu báo 2.314 bài bị lệch. Số đếm luôn thấp hơn số thật, và chỉ lệch ở những bài đông người bình luận. Code đọc `comment_count`, cộng 1 trong Java, rồi chạy `UPDATE post SET comment_count = ?`. Vì sao lệch, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-Hai người bình luận cùng lúc, hai request cùng đọc được 10 và cùng ghi 11. Một lần cộng bị mất, tên của lỗi này là lost update. Bài vắng thì hiếm khi có hai người cùng lúc nên không lệch.
+Hai người bình luận cùng lúc, hai request cùng đọc được 10 và cùng ghi 11. Một lần cộng bị mất, tên của lỗi này là lost update. Bài ít người xem thì hiếm khi có hai người bình luận cùng lúc nên không lệch.
 
 Bảng `comment` vẫn đúng, nên việc trước mắt là chạy một job đếm lại từ đó cho 2.314 bài, chia thành từng lô, rồi đối chiếu lại cho tới khi hết lệch.
 

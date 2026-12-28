@@ -17,24 +17,24 @@ Màn hình chậm thì đếm số câu SQL trước, rồi mới xem từng câ
 :::
 
 ::::sheet
-### Index là B+tree
-Index là cấu trúc sắp sẵn, tìm dòng trong **O(log n)** thay vì đọc cả bảng. **B+tree** chỉ cao 3–4 tầng, các lá nối nhau nên range scan rẻ.
+### Cấu trúc B+tree của index
+Index là bản sao đã sắp xếp của vài cột, giúp tìm dòng trong O(log n). **B+tree** chỉ cao 3–4 tầng, các lá nối nhau nên đọc theo khoảng rất nhanh.
 
 | InnoDB | Lá chứa gì |
 | --- | --- |
 | Clustered index (PK) | Toàn bộ dòng |
 | Secondary index | Cột index + giá trị PK |
 
-### Thiết kế composite index
-Index `(customer_id, status, created_at)` sắp như danh bạ, chỉ dùng được theo **prefix bên trái**. Cột so sánh bằng trước, cột sort hay range **sau cùng**.
+### Composite index và leftmost prefix
+Index `(customer_id, status, created_at)` chỉ có ích khi câu truy vấn dùng từ cột đầu tiên (**leftmost prefix**). Đặt cột so sánh bằng trước, cột sort hoặc range sau cùng.
 
-- `WHERE customer_id = ? AND status = ? ORDER BY created_at`: không cần sort
-- `WHERE status = ?`: không dùng được, thiếu cột đầu
-- Covering index: không quay về bảng, `Using index`
-- Cột ít giá trị như `status`: optimizer thường bỏ qua
+- `WHERE customer_id = ? AND status = ? ORDER BY created_at` không cần sort.
+- `WHERE status = ?` thiếu cột đầu nên index gần như vô ích.
+- Covering index chứa đủ cột nên không phải quay về bảng.
+- Cột ít giá trị như `status` thường bị optimizer bỏ qua.
 
-### Giữ điều kiện sargable
-Bọc cột trong hàm hay ép kiểu ngầm làm **index vô dụng**. So cột "trơn" với khoảng nửa mở.
+### Điều kiện WHERE dùng được index (sargable)
+Bọc cột trong hàm hoặc ép kiểu ngầm thì index không dùng được. Hãy để nguyên cột và so với khoảng nửa mở.
 
 ```sql
 -- type: ALL, quét 50.170 dòng
@@ -44,8 +44,8 @@ WHERE created_at >= '2026-01-10'
   AND created_at <  '2026-01-11'
 ```
 
-### Đọc EXPLAIN và sửa N+1
-`EXPLAIN` chỉ ước lượng; **`EXPLAIN ANALYZE`** chạy thật. **N+1** là 1 query lấy N dòng rồi lazy loading bắn thêm N query.
+### EXPLAIN ANALYZE và lỗi N+1
+`EXPLAIN` chỉ ước lượng, còn `EXPLAIN ANALYZE` chạy thật. **N+1** là một query lấy N dòng, rồi lazy loading chạy thêm N query.
 
 ```mermaid
 flowchart TD
@@ -56,28 +56,28 @@ flowchart TD
   E --> F["Đo trên dữ liệu cỡ production"]
 ```
 
-### Phân trang và soft delete
-OFFSET đọc rồi vứt N dòng nên trang sâu chậm dần; **keyset** lấy dòng sau con trỏ, trang nào cũng nhanh. Soft delete giữ lịch sử nhưng có giá.
+### Phân trang bằng OFFSET và keyset
+`OFFSET` đọc N dòng rồi bỏ đi nên trang càng sâu càng chậm. **Keyset pagination** đọc tiếp từ dòng cuối của trang trước nên trang nào cũng nhanh.
 
 | | OFFSET | Keyset |
 | --- | --- | --- |
 | Trang sâu | Chậm dần | Ổn định |
-| Nhảy trang bất kỳ | Có | Chỉ trước/sau |
-| Dữ liệu đổi | Có thể trùng, sót | Ổn định |
+| Nhảy tới trang bất kỳ | Được | Chỉ trang trước, trang sau |
+| Khi có dòng mới | Có thể trùng, sót | Ổn định |
 
 ### Ghi nhớ
 - PK InnoDB nên ngắn và tăng dần.
 - PostgreSQL không tự index cột foreign key.
-- Sửa N+1: JOIN FETCH, entity graph, batch fetching, DTO.
-- Soft delete: mọi query phải lọc `deleted_at IS NULL`.
+- Sửa N+1 bằng `JOIN FETCH`, entity graph, batch fetching hoặc DTO.
+- Khi dùng soft delete, mọi query phải lọc `deleted_at IS NULL`.
 ### Điểm phỏng vấn
-- Thứ tự cột composite index? → So sánh bằng trước, sort hoặc range sau cùng.
-- OFFSET hay keyset? → OFFSET khi cần số trang; keyset cho feed, API.
-- Phát hiện N+1 thế nào? → Log SQL, Hibernate statistics, test đếm số query.
+- Xếp cột trong composite index thế nào? → Cột so sánh bằng trước, sort hoặc range sau cùng.
+- Khi nào dùng keyset? → Dùng cho feed và API, còn cần số trang thì dùng OFFSET.
+- Phát hiện N+1 thế nào? → Xem log SQL, Hibernate statistics, test đếm số query.
 ### Lỗi thường gặp
-- UUID v4 làm PK InnoDB: dài, ngẫu nhiên, gây page split.
-- Dùng `FetchType.EAGER` để "sửa" N+1.
-- Soft delete với unique email: đăng ký lại bị trùng.
+- UUID v4 làm PK InnoDB dài và ngẫu nhiên nên gây page split.
+- Dùng `FetchType.EAGER` để sửa N+1.
+- Soft delete giữ `UNIQUE(email)` thì khách không đăng ký lại được.
 ::::
 
 ::::lab
@@ -113,15 +113,15 @@ keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit
 
 Lúc ra mắt, màn hình "đơn hàng của tôi" mở trong 3 ms. Một năm sau nó mất 1,8 giây. Code không đổi dòng nào, chỉ có dữ liệu nhiều lên. Cùng tuần, bên vận hành than trang 2.000 của danh sách đơn mất 4 giây, và một khách xoá tài khoản rồi đăng ký lại bằng email cũ thì bị báo trùng.
 
-Phản xạ đầu tiên là thêm index. Khoan đã, bật log SQL lên và mở màn hình đó một lần.
+Nhiều người sẽ thêm index ngay. Trước khi làm vậy, hãy bật log SQL và mở màn hình đó một lần để xem nó chạy những câu nào.
 
-## 51 câu SQL cho một màn hình
+## Lỗi N+1 trong Hibernate và cách sửa
 
-Một câu lấy 50 đơn, rồi mỗi đơn thêm một câu lấy các món hàng. Hibernate chỉ đi lấy `order.getItems()` khi có người chạm tới, và vòng lặp dựng JSON chạm đủ 50 lần. Lỗi này tên là N+1. Không index nào cứu được, vì từng câu đã nhanh sẵn rồi.
+Log có 51 câu SQL cho một màn hình. Một câu lấy 50 đơn, rồi mỗi đơn thêm một câu lấy các món hàng. Hibernate chỉ tải `order.getItems()` khi code truy cập tới nó, và vòng lặp dựng JSON truy cập đủ 50 lần. Lỗi này tên là N+1. Thêm index không giải quyết được, vì từng câu đã nhanh sẵn rồi.
 
 Cần cả danh sách món thì `JOIN FETCH`, hoặc đặt `hibernate.default_batch_fetch_size` để 50 câu gom thành một câu `IN (...)`. Màn hình chỉ hiện tên và tổng tiền thì lấy đúng mấy cột đó vào một DTO. Đừng đổi sang `EAGER`, nó chỉ chuyển lỗi sang mọi chỗ khác có dùng entity này. Viết một test đếm số câu SQL của endpoint, để lần sau có ai thêm vòng lặp là biết ngay. Cách làm có ở [bài persistence context](https://steelreed.com/posts/jpa-persistence-context-va-n-plus-1/).
 
-## Danh bạ sắp theo họ, rồi tới tên
+## Thứ tự cột trong composite index
 
 Còn lại câu lấy 50 đơn: lọc theo khách, theo trạng thái, mới nhất lên đầu. Index là một bản sao đã sắp sẵn của vài cột, cất dưới dạng cây thấp, 3 tới 4 tầng là đủ cho hàng triệu dòng:
 
@@ -134,13 +134,13 @@ flowchart TB
   L1 -. "next" .-> L2
 ```
 
-Index `(customer_id, status, created_at)` sắp như danh bạ: theo khách trước, trong mỗi khách theo trạng thái, rồi theo ngày. Câu của ta lọc bằng đúng hai cột đầu, nên các đơn cần lấy nằm liền nhau và đã đúng thứ tự ngày, khỏi phải sắp. Bỏ cột đầu, chỉ hỏi `status`, thì như tìm trong danh bạ mà chỉ biết tên. Bỏ cột giữa thì chỉ phần `customer_id` có ích. Vì vậy cột so bằng đứng trước, cột sắp xếp hay lấy theo khoảng đứng sau cùng.
+Index `(customer_id, status, created_at)` sắp như danh bạ: theo khách trước, trong mỗi khách theo trạng thái, rồi theo ngày. Câu của ta lọc bằng đúng hai cột đầu, nên các đơn cần lấy nằm liền nhau và đã đúng thứ tự ngày, khỏi phải sắp. Bỏ cột đầu, chỉ hỏi `status`, thì như tìm trong danh bạ xếp theo họ mà chỉ biết tên, index gần như không giúp được. Bỏ cột giữa thì chỉ phần `customer_id` có ích. Vì vậy cột so bằng đứng trước, cột sắp xếp hay lấy theo khoảng đứng sau cùng.
 
 Trong InnoDB, bảng cũng là một cây như vậy, sắp theo khoá chính, và index nào cũng chép kèm khoá chính. UUID v4 vừa dài vừa ngẫu nhiên nên làm mọi index phình ra. Số tăng dần thì gọn hơn.
 
 Mỗi index là thêm việc cho từng lần ghi, nên đừng tạo sẵn cho mọi cột. Có `(a, b)` rồi thì `(a)` là thừa.
 
-## Có index mà vẫn đọc cả bảng
+## Bọc cột trong hàm làm index không dùng được
 
 ```sql
 -- Sargable: so cột "trơn" với khoảng nửa mở
@@ -149,13 +149,13 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';  -- type: range,
 -- DATE(created_at) = '2026-01-10'                                 -- type: ALL, rows: 50170
 ```
 
-Hai cách hỏi cùng một ngày. Cách dưới bọc cột trong hàm, mà index sắp theo `created_at` chứ không theo kết quả của `DATE`, nên phải đọc hết 50.170 dòng. So cột chữ với một con số cũng vậy, database ngầm đổi kiểu từng dòng.
+Hai cách hỏi cùng một ngày. Cách dưới bọc cột trong hàm, mà index sắp theo `created_at` chứ không theo kết quả của `DATE`, nên phải đọc hết 50.170 dòng. Trên MySQL, so cột chữ với một con số cũng vậy, vì nó ngầm đổi kiểu từng dòng. PostgreSQL thì báo lỗi khác kiểu.
 
 Hai chú thích bên phải lấy từ `EXPLAIN`. Ở MySQL, xem `type` trước (`ALL` là đọc cả bảng), rồi `key_len` để biết dùng được mấy cột của index, rồi `Extra` xem có `Using filesort` không. `EXPLAIN` chỉ ước lượng, `EXPLAIN ANALYZE` mới chạy thật. Hai con số lệch xa nhau thì chạy `ANALYZE TABLE` để cập nhật thống kê. Và đo trên bảng cỡ production, vì với 10 dòng thì cách nào cũng nhanh.
 
-## Trang 2.000
+## OFFSET lớn làm phân trang chậm, thay bằng keyset
 
-`OFFSET 40000` không nhảy tới dòng 40.000. Database đọc đủ 40.000 dòng, vứt đi, rồi lấy 20 dòng tiếp theo. Thay vào đó, nhớ dòng cuối của trang trước:
+Trang 2.000 của danh sách đơn dùng `OFFSET 40000`. Database không nhảy thẳng tới dòng 40.000 được, nó đọc đủ 40.000 dòng, bỏ đi, rồi lấy 20 dòng tiếp theo. Thay vào đó, nhớ dòng cuối của trang trước:
 
 ```sql
 -- Keyset: nhanh đều ở mọi trang, cần index (created_at, id)
@@ -167,9 +167,9 @@ LIMIT 20;
 
 `id` có mặt vì hai đơn có thể cùng một thời điểm. Trên PostgreSQL câu này đi thẳng tới chỗ cần đọc. Trên MySQL hãy xem `EXPLAIN`, vì optimizer không phải lúc nào cũng dùng hết index với cách so theo cặp; tài liệu MySQL khuyên viết tách ra thành `created_at < ? OR (created_at = ? AND id < ?)`. Cách này mất khả năng nhảy tới một trang bất kỳ, nên trang quản trị ít dữ liệu vẫn dùng `OFFSET` được.
 
-## Xoá rồi mà email vẫn còn
+## Soft delete và ràng buộc UNIQUE trên email
 
-Khách xoá tài khoản, hệ thống chỉ ghi `deleted_at`. Dòng cũ còn nguyên, và `UNIQUE(email)` vẫn tính nó. Để ràng buộc chỉ nhìn những tài khoản đang sống:
+Khi khách xoá tài khoản, hệ thống chỉ ghi thời điểm xoá vào cột `deleted_at`, gọi là xoá mềm (soft delete). Dòng cũ còn nguyên, và `UNIQUE(email)` vẫn tính nó. Để ràng buộc chỉ nhìn những tài khoản đang sống:
 
 ```sql
 -- Soft delete vẫn cấm hai tài khoản đang hoạt động trùng email (MySQL)
@@ -179,11 +179,11 @@ ALTER TABLE account
 -- PostgreSQL: CREATE UNIQUE INDEX ON account (email) WHERE deleted_at IS NULL;
 ```
 
-Xoá mềm còn bắt mọi câu truy vấn nhớ thêm `deleted_at IS NULL`; với Hibernate thì `@SQLRestriction` nhớ hộ. Mình chỉ dùng nó khi thật sự có người cần khôi phục. Dữ liệu mà luật bắt xoá thì phải xoá thật.
+Xoá mềm còn bắt mọi câu truy vấn nhớ thêm `deleted_at IS NULL`; với Hibernate thì `@SQLRestriction` tự thêm điều kiện này. Mình chỉ dùng nó khi thật sự có người cần khôi phục. Dữ liệu mà luật bắt xoá thì phải xoá thật.
 
 ## Bài tập
 
-### Bài 1: Index trên status đã đủ chưa
+### Bài 1: Chọn index cho câu lọc status và sắp theo ngày
 
 Câu này chậm, `EXPLAIN` ghi `type: ALL` và `Using where; Using filesort`. AI đề nghị thêm index trên `status`. Bạn duyệt không?
 
@@ -198,12 +198,12 @@ Chưa đủ. Index `(status)` tìm ra các đơn `PAID`, nhưng chúng không n�
 Dùng `(status, created_at)`: nhảy tới `PAID`, đọc ngược từ ngày mới nhất, đủ 50 dòng thì dừng. `EXPLAIN` mất `Using filesort` và có thêm `Backward index scan`. Thêm `total` vào cuối index thì khỏi quay về bảng lấy tổng tiền, gọi là covering index. Mình chỉ làm vậy khi câu này chạy rất nhiều.
 ::::
 
-### Bài 2: Cache cả 2.000 trang
+### Bài 2: Sửa API phân trang chậm ở trang 2.000
 
 `GET /orders?page=2000&size=20` mất 4 giây. AI đề nghị cache từng trang. Bạn đề nghị gì, và làm sao với những client đang dùng API cũ?
 
 ::::deep[Lời giải Bài 2]
-Trang sâu hiếm khi được mở lại, mà có đơn mới là mọi trang xô đi một dòng, nên cache gần như không trúng lần nào.
+Trang sâu hiếm khi được mở lại, mà mỗi khi có đơn mới thì mọi trang lệch đi một dòng, nên cache gần như không bao giờ dùng lại được.
 
 Mở API mới `GET /orders?size=20&cursor=...`. Cursor là `created_at` và `id` của dòng cuối, mã hoá lại để client không tự chế. Server giải mã, chạy câu keyset ở trên, trả `items` kèm `next_cursor`, hết dữ liệu thì `next_cursor` là null.
 

@@ -17,24 +17,24 @@ When a screen is slow, count its SQL statements first, then look at each one wit
 :::
 
 ::::sheet
-### An index is a B+tree
-An index is a pre-sorted structure that finds rows in **O(log n)** instead of reading the whole table. A **B+tree** is only 3–4 levels deep, and its leaves are linked, so range scans are cheap.
+### The B+tree structure of an index
+An index is a sorted copy of a few columns that finds rows in O(log n). A **B+tree** is only 3–4 levels deep and its leaves are linked, so range scans are fast.
 
 | InnoDB | Leaf holds |
 | --- | --- |
 | Clustered index (PK) | The whole row |
 | Secondary index | Indexed columns + PK value |
 
-### Designing a composite index
-An index on `(customer_id, status, created_at)` is sorted like a phone book and works only by **leftmost prefix**. Equality columns first, sort or range columns **last**.
+### Composite indexes and the leftmost prefix
+An index on `(customer_id, status, created_at)` only helps queries that use it from the first column on (**leftmost prefix**). Put equality columns first and sort or range columns last.
 
-- `WHERE customer_id = ? AND status = ? ORDER BY created_at`: no sort
-- `WHERE status = ?`: unusable, first column missing
-- Covering index: no trip back to the table, `Using index`
-- Low-cardinality columns like `status`: optimizer often skips them
+- `WHERE customer_id = ? AND status = ? ORDER BY created_at` needs no sort.
+- `WHERE status = ?` lacks the first column, so the index barely helps.
+- A covering index holds every column needed, so the table isn't read.
+- The optimizer often skips low-cardinality columns like `status`.
 
-### Keep conditions sargable
-Wrapping a column in a function or an implicit cast makes the **index useless**. Compare the bare column with a half-open range.
+### Sargable WHERE conditions that use an index
+An index can't be used when its column is wrapped in a function or implicitly cast. Compare the bare column with a half-open range.
 
 ```sql
 -- type: ALL, scans 50,170 rows
@@ -44,8 +44,8 @@ WHERE created_at >= '2026-01-10'
   AND created_at <  '2026-01-11'
 ```
 
-### Reading EXPLAIN and fixing N+1
-`EXPLAIN` only estimates; **`EXPLAIN ANALYZE`** really runs. **N+1** is one query for N rows, then lazy loading fires N more.
+### EXPLAIN ANALYZE and the N+1 problem
+`EXPLAIN` only estimates, while `EXPLAIN ANALYZE` really runs the query. **N+1** is one query for N rows, after which lazy loading runs N more.
 
 ```mermaid
 flowchart TD
@@ -56,28 +56,28 @@ flowchart TD
   E --> F["Measure on production-size data"]
 ```
 
-### Pagination and soft delete
-OFFSET reads and discards N rows, so deep pages get slower; **keyset** reads rows after a cursor and every page is equally fast. Soft delete keeps history at a cost.
+### Pagination with OFFSET and keyset
+`OFFSET` reads N rows and discards them, so deeper pages get slower. **Keyset pagination** continues after the previous page's last row, so every page is fast.
 
 | | OFFSET | Keyset |
 | --- | --- | --- |
 | Deep pages | Slower and slower | Steady |
-| Jump to any page | Yes | Prev/next only |
-| Data changes | Duplicates or gaps | Stable |
+| Jump to any page | Yes | Previous or next only |
+| When rows are added | Duplicates or gaps | Stable |
 
 ### Remember
 - InnoDB PKs should be short and increasing.
 - PostgreSQL does not index foreign key columns for you.
-- Fix N+1: JOIN FETCH, entity graph, batch fetching, DTOs.
-- Soft delete: every query must filter `deleted_at IS NULL`.
+- Fix N+1 with `JOIN FETCH`, an entity graph, batch fetching or DTOs.
+- With soft delete, every query must filter `deleted_at IS NULL`.
 ### Interview points
-- Composite index column order? → Equality first, sort or range last.
-- OFFSET or keyset? → OFFSET for page numbers; keyset for feeds, APIs.
-- How to spot N+1? → SQL logs, Hibernate statistics, query-count tests.
+- How do you order composite index columns? → Equality first, sort or range last.
+- When do you use keyset? → For feeds and APIs. Use OFFSET for page numbers.
+- How do you spot N+1? → SQL logs, Hibernate statistics and query-count tests.
 ### Common mistakes
-- UUID v4 as InnoDB PK: long, random, causes page splits.
-- Using `FetchType.EAGER` to "fix" N+1.
-- Soft delete with a unique email: re-registering collides.
+- A long, random UUID v4 PK causes page splits in InnoDB.
+- Using `FetchType.EAGER` to fix N+1.
+- Soft delete with `UNIQUE(email)` stops customers from signing up again.
 ::::
 
 ::::lab
@@ -113,15 +113,15 @@ Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast,
 
 At launch, the "my orders" screen opened in 3 ms. A year later it takes 1.8 seconds. Not a line of code changed, there is just more data. The same week, operations complains that page 2,000 of the order list takes 4 seconds, and a customer who deleted their account can't sign up again with the old email because it's "already taken".
 
-The first reflex is to add an index. Hold on. Turn on the SQL log and open that screen once.
+Many people would add an index right away. Before you do, turn on the SQL log and open that screen once to see which statements it runs.
 
-## 51 statements for one screen
+## The N+1 problem in Hibernate and how to fix it
 
-One statement fetches 50 orders, then each order adds another to fetch its items. Hibernate only loads `order.getItems()` when someone touches it, and the loop that builds the JSON touches all 50. This is called N+1. No index can save you, because each statement is already fast.
+The log shows 51 SQL statements for one screen. One statement fetches 50 orders, then each order adds another to fetch its items. Hibernate only loads `order.getItems()` when code accesses it, and the loop that builds the JSON does so for all 50. This is called N+1. Adding an index doesn't help, because each statement is already fast.
 
 If you need the items, use `JOIN FETCH`, or set `hibernate.default_batch_fetch_size` so the 50 statements become one `IN (...)`. If the screen shows only a name and a total, load just those columns into a DTO. Don't switch to `EAGER`; it only moves the problem to every other place that uses this entity. Write a test that counts the endpoint's SQL statements, so you find out as soon as somebody adds another loop. The details are in [the post on the persistence context](https://steelreed.com/en/posts/jpa-persistence-context-va-n-plus-1/).
 
-## A phone book sorted by last name, then first name
+## Column order in a composite index
 
 What remains is the statement that fetches the 50 orders: filter by customer and status, newest first. An index is a sorted copy of a few columns, kept as a shallow tree; 3 to 4 levels are enough for millions of rows:
 
@@ -134,13 +134,13 @@ flowchart TB
   L1 -. "next" .-> L2
 ```
 
-An index on `(customer_id, status, created_at)` is sorted like a phone book: by customer, within each customer by status, then by date. Our query filters on exactly the first two columns, so the orders it wants sit next to each other, already in date order, and nothing has to be sorted. Leave out the first column and ask only for `status`, and it's like searching a phone book when you only know a first name. Leave out the middle one and only the `customer_id` part helps. That's why columns compared for equality go first and the sort or range column goes last.
+An index on `(customer_id, status, created_at)` is sorted like a phone book: by customer, within each customer by status, then by date. Our query filters on exactly the first two columns, so the orders it wants sit next to each other, already in date order, and nothing has to be sorted. Leave out the first column and ask only for `status`, and it's like searching a phone book sorted by last name when you only know a first name, so the index barely helps. Leave out the middle one and only the `customer_id` part helps. That's why columns compared for equality go first and the sort or range column goes last.
 
 In InnoDB the table itself is a tree like this, sorted by primary key, and every index carries a copy of the primary key. A UUID v4 is both long and random, so it bloats all of them. An increasing number is more compact.
 
 Every index also adds work to each write, so don't create one for every column in advance. Once you have `(a, b)`, an index on `(a)` is redundant.
 
-## There is an index, and it still reads everything
+## Wrapping a column in a function stops index use
 
 ```sql
 -- Sargable: compare the bare column with a half-open range
@@ -149,13 +149,13 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';  -- type: range,
 -- DATE(created_at) = '2026-01-10'                                 -- type: ALL, rows: 50170
 ```
 
-Both ask for the same day. The second wraps the column in a function, and since the index is sorted by `created_at` and knows nothing about the result of `DATE`, all 50,170 rows have to be read. Comparing a text column with a number does the same, because the database silently converts every row.
+Both ask for the same day. The second wraps the column in a function, and since the index is sorted by `created_at` and knows nothing about the result of `DATE`, all 50,170 rows have to be read. On MySQL, comparing a text column with a number does the same, because it silently converts every row. PostgreSQL reports a type error instead.
 
 The notes on the right come from `EXPLAIN`. On MySQL, look at `type` first (`ALL` reads the whole table), then `key_len` to see how many columns of the index were used, then `Extra` for `Using filesort`. `EXPLAIN` only estimates; `EXPLAIN ANALYZE` really runs the query. If the two are far apart, run `ANALYZE TABLE` to refresh the statistics. And measure on a table of production size, because with 10 rows everything is fast.
 
-## Page 2,000
+## A large OFFSET makes pagination slow, use keyset
 
-`OFFSET 40000` doesn't jump to row 40,000. The database reads all 40,000 rows, throws them away, and takes the next 20. Remember the last row of the previous page instead:
+Page 2,000 of the order list uses `OFFSET 40000`. The database can't jump straight to row 40,000, so it reads all 40,000 rows, discards them, and takes the next 20. Remember the last row of the previous page instead:
 
 ```sql
 -- Keyset: flat speed on every page, needs an index on (created_at, id)
@@ -167,9 +167,9 @@ LIMIT 20;
 
 `id` is there because two orders can share the same moment. On PostgreSQL this goes straight to the right place. On MySQL check `EXPLAIN`, because the optimizer doesn't always use the full index when comparing pairs; the MySQL manual suggests writing it out as `created_at < ? OR (created_at = ? AND id < ?)`. What you lose is jumping to an arbitrary page, so a small admin list can keep `OFFSET`.
 
-## Deleted, but the email is still there
+## Soft delete and the UNIQUE constraint on email
 
-When a customer deletes their account, the system only writes `deleted_at`. The old row is still there, and `UNIQUE(email)` still counts it. To make the constraint look only at living accounts:
+When a customer deletes their account, the system only writes the time into a `deleted_at` column, which is called soft delete. The old row is still there, and `UNIQUE(email)` still counts it. To make the constraint look only at living accounts:
 
 ```sql
 -- Soft delete that still forbids two active accounts with one email (MySQL)
@@ -179,11 +179,11 @@ ALTER TABLE account
 -- PostgreSQL: CREATE UNIQUE INDEX ON account (email) WHERE deleted_at IS NULL;
 ```
 
-Soft delete also makes every query remember `deleted_at IS NULL`; with Hibernate, `@SQLRestriction` remembers it for you. I only use it when somebody really needs to restore things. Data that the law says must be deleted has to be deleted for real.
+Soft delete also makes every query remember `deleted_at IS NULL`; with Hibernate, `@SQLRestriction` adds the condition for you. I only use it when somebody really needs to restore things. Data that the law says must be deleted has to be deleted for real.
 
 ## Exercises
 
-### Exercise 1: Is an index on status enough
+### Exercise 1: Choose an index to filter by status and sort by date
 
 This query is slow, and `EXPLAIN` shows `type: ALL` and `Using where; Using filesort`. The AI suggests an index on `status`. Do you approve?
 
@@ -198,7 +198,7 @@ It isn't enough. An index on `(status)` finds the `PAID` orders, but they aren't
 Use `(status, created_at)`: jump to `PAID`, read backwards from the newest date, stop at 50 rows. `Using filesort` disappears from `EXPLAIN` and `Backward index scan` shows up. Add `total` at the end of the index and you don't have to go back to the table for it either; that's called a covering index. I would only do that if this query runs very often.
 ::::
 
-### Exercise 2: Caching all 2,000 pages
+### Exercise 2: Fix a paginated API that is slow at page 2,000
 
 `GET /orders?page=2000&size=20` takes 4 seconds. The AI suggests caching each page. What do you suggest, and what about clients that use the old API?
 
