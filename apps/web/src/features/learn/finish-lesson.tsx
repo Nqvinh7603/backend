@@ -16,7 +16,7 @@ export function FinishLesson({ locale, slug, neighbors }: { locale: Locale; slug
   const isDone = useHydrated() && store.lessons?.[slug] !== undefined;
   const { next, nextStage } = neighbors;
   return (
-    <section className="mt-12 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+    <section data-lesson-finish="" className="mt-12 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
       <p className="text-ui text-muted-foreground">{!next ? learnStrings(locale).path.allDoneBody : nextStage ? text.nextStage(nextStage.number, nextStage.title) : text.nextLabel}</p>
       {next && <p className="mt-1 text-subhead text-foreground wrap-anywhere">{next.title}</p>}
       {next && <p className="mt-0.5 text-desc text-muted-foreground wrap-anywhere">{next.goal}</p>}

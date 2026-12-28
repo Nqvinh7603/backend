@@ -17,6 +17,7 @@ import type { CoverId } from "@/features/notebook/notebook-cover";
 import { exerciseTabHref } from "@/features/practice/exercise-tabs";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { LESSON_COUNTS } from "@shared/data/learn";
 import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
 import { bannerAudienceOf } from "@/features/banner/banner";
 import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
@@ -60,6 +61,7 @@ const DL = DAILY_LIMITS;
 // Lượt thử mỗi ngày của tài khoản miễn phí (app.pro.trial.* của API).
 const TRIAL = DEFAULT_TRIAL_PER_DAY;
 const MC = MAX_CONTENT;
+const LC = LESSON_COUNTS;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
 const TILES = {
@@ -127,7 +129,8 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             rows: [
               { label: "Bài viết", hint: "Vài bài khó nhất không mở bằng lượt đọc thử", cells: [`Bài miễn phí, thử ${TRIAL.posts} bài Pro/ngày`, "Cả bài Pro"] },
               { label: "Từ vựng", cells: [true, true] },
-              { label: "Lộ trình, mô phỏng", tile: TILES.roadmap, cells: [true, true] },
+              { label: "Lộ trình từ số 0", tile: TILES.roadmap, hint: `${LC.total} bài, từ Java cơ bản tới lúc deploy được API`, cells: [`${LC.free} bài, lượt thử chung với bài viết`, `Cả ${LC.total} bài`] },
+              { label: "Mô phỏng", cells: [true, true] },
               { label: "Bài tập SQL", tile: TILES.sql, hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
               { label: "Chạy code, chấm tự động", tile: TILES.code, hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
@@ -217,7 +220,8 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             rows: [
               { label: "Posts", hint: "Trial reads do not open a few of the hardest", cells: [`Free posts, try ${TRIAL.posts} Pro posts a day`, "Pro posts too"] },
               { label: "Vocabulary", cells: [true, true] },
-              { label: "Roadmap, simulations", tile: TILES.roadmap, cells: [true, true] },
+              { label: "Roadmap from zero", tile: TILES.roadmap, hint: `${LC.total} lessons, from Java basics to a deployed API`, cells: [`${LC.free} lessons, trials shared with posts`, `All ${LC.total} lessons`] },
+              { label: "Simulations", cells: [true, true] },
               { label: "SQL exercises", tile: TILES.sql, hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
               { label: "Run code, auto-grading", tile: TILES.code, hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
               { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },

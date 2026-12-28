@@ -32,6 +32,8 @@ import { SeriesBar, SeriesPager } from "@/features/posts/components/series-nav";
 import { seriesNeighbors, splitSeriesLine } from "@/features/posts/series";
 import { BasicsLine } from "@/features/learn/basics-line";
 import { basicsOfPost } from "@/features/learn/server/content";
+import { stepPlaceOf } from "@/features/learn/server/next-stages";
+import { StepBack, StepNext } from "@/features/learn/step-place";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
 import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
@@ -59,12 +61,13 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   const series = post.seriesNav;
   const source = series ? splitSeriesLine(post.body, slug).body : post.body;
   const cut = access === "free" ? null : cutTeaser(source, access);
-  const [main, gated, interviewLinks, quickTest, basics] = await Promise.all([
+  const [main, gated, interviewLinks, quickTest, basics, place] = await Promise.all([
     renderMarkdown(cut ? cut.teaser : stripPaywallMarker(source)),
     cut && mode === "full" ? renderMarkdown(cut.rest) : null,
     getPostInterviewLinks(lang, slug),
     isPaywalled ? null : getQuickTest(lang),
     basicsOfPost(lang, slug, post.area),
+    stepPlaceOf(lang, { post: slug }),
   ]);
   const html = main.html;
   const headings = gated ? [...main.headings, ...gated.headings] : main.headings;
@@ -76,7 +79,8 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   // "Đọc tiếp trên lộ trình" chỉ hiện khi cụm bài không có bài sau và bài đó không nằm trong cụm (khỏi hai nút "tiếp" trùng nhau).
   const hasSeriesNext = series ? !!seriesNeighbors(series).next : false;
   const inSeries = (candidate: string) => !!series?.entries.some((entry) => entry.slug === candidate);
-  const next = nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
+  // Bài thuộc chặng 7 tới 12 thì cuối bài chỉ có một lối đi tiếp: bài sau của chặng.
+  const next = !place && nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
   const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4);
   const relatedTitle = strings.web.relatedPosts;
   const shareUrl = absoluteUrl(localePath(lang, `/posts/${slug}/`));
@@ -96,6 +100,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
       <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
+            {place && <StepBack locale={lang} place={place} />}
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
             <PostHead look={postLook(post, stage?.id)} title={post.title} description={post.description} />
             <div className="mt-3 flex items-center gap-4 px-1">
@@ -146,7 +151,8 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           <ContributorCredit locale={lang} name={post.contributor} className="mt-8" />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
           {!isPaywalled && <PostSignupCard locale={lang} topic={interviewLinks.topics[0]?.title} questions={interviewLinks.questions.length} hasQuick={quickTest !== null} className="mt-6" />}
-          {series && <SeriesPager locale={lang} series={series} className="mt-12" />}
+          {place && <StepNext locale={lang} place={place} className="mt-12" />}
+          {series && !place && <SeriesPager locale={lang} series={series} className="mt-12" />}
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           <CommentSection locale={lang} target={commentTarget("post", slug)} />
           {related.length > 0 && (

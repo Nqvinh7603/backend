@@ -18,11 +18,13 @@ type Props = {
   topic: string;
   // Bài tập thuộc một bài học của Lộ trình: thanh trên dẫn về bài học (features/learn).
   lessonNav: WorkspaceNav | null;
+  // Bài tập thuộc chặng 7 tới 12: thanh trên khi mở từ Lộ trình.
+  roadmapNav?: WorkspaceNav;
 };
 
 // Trang một bài Luyện code: màn làm bài cao một màn hình (features/coderun/workspace). Phần đọc (tên, nhãn, đề, lời AI,
 // mục Giới hạn) dựng sẵn lúc build; ví dụ, editor, gợi ý, lời giải và tiến độ đến từ API theo phiên thành viên.
-export function PracticePage({ locale, exercise, number, total, prev, next, topic, lessonNav }: Props) {
+export function PracticePage({ locale, exercise, number, total, prev, next, topic, lessonNav, roadmapNav }: Props) {
   const text = practiceStrings(locale);
   const href = (slug: string) => localePath(locale, `/practice/${slug}/`);
   const { main, limits } = splitLimits(parseStatement(exercise.statement));
@@ -68,6 +70,7 @@ export function PracticePage({ locale, exercise, number, total, prev, next, topi
         position: text.exerciseOf(number, total),
         prev: prev && { href: href(prev.slug), title: prev.title },
         next: next && { href: href(next.slug), title: next.title },
+        roadmap: roadmapNav,
       }}
       statement={statement}
       limits={limits.length ? <StatementView blocks={limits} className="text-desc sm:text-lead" /> : null}

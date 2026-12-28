@@ -135,7 +135,7 @@ export function policyStrings(locale: Locale) {
           items: [
             "Pro and Max: up to 60 different Pro answers a day. Reopening one you already opened that day does not count again.",
             "Up to 200 code runs in 24 hours, lab runs included. AWS labs also have their own limit.",
-            "Free account: each day it can try 3 Pro questions, 3 Pro posts, 3 Pro code exercises and 1 mock interview. The hardest items do not open with a trial.",
+            "Free account: each day it can try 3 Pro questions, 3 Pro reads (posts or lessons), 3 Pro code exercises and 1 mock interview. The hardest items do not open with a trial.",
           ],
         },
         {
@@ -269,7 +269,7 @@ export function policyStrings(locale: Locale) {
         items: [
           "Pro và Max: tối đa 60 đáp án Pro khác nhau mỗi ngày. Mở lại câu đã mở trong ngày không tính thêm.",
           "Tối đa 200 lượt chạy code trong 24 giờ, tính cả lab. Lab AWS có thêm giới hạn riêng.",
-          "Tài khoản miễn phí: mỗi ngày thử được 3 câu Pro, 3 bài viết Pro, 3 bài code Pro và 1 buổi phỏng vấn thử. Các bài khó nhất không mở bằng lượt thử.",
+          "Tài khoản miễn phí: mỗi ngày thử được 3 câu Pro, 3 bài đọc Pro (bài viết hoặc bài học), 3 bài code Pro và 1 buổi phỏng vấn thử. Các bài khó nhất không mở bằng lượt thử.",
         ],
       },
       {

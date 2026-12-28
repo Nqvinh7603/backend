@@ -9,7 +9,7 @@ import type { OutlineItem } from "../paywall";
 // (features/pro/lock-panel, variant "post") mang theo mục lục khoá của phần còn lại. Mục lục chỉ có tên các mục (h2 / h3),
 // không một chữ nào của thân bài: đủ để biết phần sau nói gì mà không lộ nội dung.
 // className: PAYWALL_CLASS, khối mà JSON-LD (hasPart.cssSelector) chỉ là phần bị khoá.
-export function PostPaywall({ locale, access, minutes, outline, trialHref, className }: { locale: Locale; access: "pro" | "pro_only"; minutes: number; outline: OutlineItem[]; trialHref: string; className?: string }) {
+export function PostPaywall({ locale, access, minutes, outline, trialHref, isLesson = false, className }: { locale: Locale; access: "pro" | "pro_only"; minutes: number; outline: OutlineItem[]; trialHref: string; isLesson?: boolean; className?: string }) {
   const text = upsellStrings(locale).post;
   const list = outline.length > 0 && (
     <div className="mt-5">
@@ -28,7 +28,7 @@ export function PostPaywall({ locale, access, minutes, outline, trialHref, class
   return (
     <section className={cn("relative mt-2", className)} data-paywall={access}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-28 h-28 bg-gradient-to-b from-transparent to-background" />
-      <ProLockPanel locale={locale} variant="post" post={{ access, minutes, outline: list, trialHref }} />
+      <ProLockPanel locale={locale} variant="post" post={{ access, minutes, outline: list, trialHref, isLesson }} />
     </section>
   );
 }

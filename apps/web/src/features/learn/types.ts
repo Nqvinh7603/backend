@@ -1,6 +1,7 @@
+import type { OutlineItem } from "@/features/posts/paywall";
 import type { Locale } from "@/lib/i18n";
 
-export type LessonInfo = { slug: string; title: string; goal: string; minutes: number; kind: "lesson" | "project" | "sheet" };
+export type LessonInfo = { slug: string; title: string; goal: string; minutes: number; kind: "lesson" | "project" | "sheet"; isPro?: boolean };
 export type StageInfo = { id: string; number: number; title: string; outcome: string; why: string; hours: number; lessons: LessonInfo[] };
 
 // Chặng 7 tới 12 (src/data/roadmap-next.ts): bài viết và bài tập có sẵn trên web, xếp theo thứ tự nên đọc.
@@ -17,10 +18,15 @@ export type LessonPart = { kind: "html"; html: string } | { kind: "trace"; lines
 
 export const lessonPath = (slug: string) => `/learn/${slug}/`;
 export const PATH_HOME = "/roadmap/";
+export const FROM_ROADMAP = "?from=roadmap";
 // Bài đầu tiên của lộ trình (path.test.ts đối chiếu với src/data/learn.ts).
 export const FIRST_LESSON_PATH = "/learn/chuong-trinh-dau-tien/";
 
 export type LessonNeighbors = { stage: StageInfo; index: number; prev?: LessonInfo; next?: LessonInfo; nextStage?: StageInfo };
 export type LessonLink = { title: string; href: string };
 export type LessonPractice = { title: string; href: string; minutes: number; kind: "java" | "sql"; slug: string };
+// Bản phần đầu bài của bài Pro: số phút còn lại và tên các mục bị khoá.
+export type LessonLock = { minutes: number; outline: OutlineItem[] };
+// Một bài viết hay bài tập đang đứng ở chặng nào của phần nâng cao, bước mấy, bước sau là gì.
+export type StepPlace = { stage: { number: number; title: string; href: string }; index: number; total: number; next?: { title: string; note: string; href: string }; nextStage?: { number: number; title: string; href: string } };
 export type { Locale };

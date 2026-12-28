@@ -10,6 +10,7 @@ import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { withNextHref } from "@/features/auth/post-auth";
 import { localePath, type Locale } from "@/lib/i18n";
+import { LESSON_COUNTS } from "@shared/data/learn";
 import { cn } from "@/lib/utils";
 import { PriceTag } from "./price-tag";
 import { ProRequestForm } from "./request-form";
@@ -33,7 +34,7 @@ const TRIAL_OF: Record<Variant, TrialKind | null> = { question: "answers", mock:
 const SURFACE: Record<Variant, string> = { question: "question", mock: "mock", review: "review", runner: "runner", sql: "sql", lab: "lab", post: "post_paywall" };
 
 // Bài Pro (variant "post"): mức truy cập, phút đọc còn lại, mục lục khoá của phần sau chỗ cắt, và link đọc bằng lượt thử.
-export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline?: ReactNode; trialHref: string };
+export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline?: ReactNode; trialHref: string; isLesson?: boolean };
 
 // Bảng mời Pro đúng lúc cần, ở chỗ lẽ ra là nội dung (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code, chấm SQL):
 //   khách          (07/12/2026: khách chạm bảng mời 612 lần/tuần) "Đọc trọn bài này miễn phí" + số lượt thật của tài khoản
@@ -65,9 +66,9 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
   const trialKind = isProOnly ? null : TRIAL_OF[variant];
   const state = upsellState({ isSignedIn, status, kind: trialKind ?? "answers", allowance: guest?.trial });
   const isGuest = state.kind === "guest";
-  const guestTry = isGuest && trialKind ? up.guestTry[trialKind] : null;
+  const guestTry = isGuest && trialKind ? (post?.isLesson ? up.lesson.guestTry : up.guestTry[trialKind]) : null;
 
-  const slot = useUpsellSlot(variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`, { proactive, enabled: isSignedIn });
+  const slot = useUpsellSlot(post?.isLesson ? "lesson_paywall" : variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`, { proactive, enabled: isSignedIn });
 
   const fallback = {
     question: { title: text.locked.title, body: text.locked.body },
@@ -76,7 +77,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
     runner: { title: text.locked.runnerTitle, body: text.locked.runnerBody },
     sql: { title: text.locked.sqlTitle, body: text.locked.sqlBody },
     lab: { title: text.locked.labTitle, body: text.locked.labBody },
-    post: isProOnly ? { title: up.post.proOnlyTitle, body: up.post.proOnlyBody } : { title: up.post.title, body: up.post.body(post?.minutes ?? 1) },
+    post: isProOnly ? { title: up.post.proOnlyTitle, body: up.post.proOnlyBody } : { title: post?.isLesson ? up.lesson.title : up.post.title, body: post?.isLesson ? up.lesson.body(post.minutes) : up.post.body(post?.minutes ?? 1) },
   }[variant];
   const proOnlyCopy = variant === "post" ? fallback : { title: text.locked.proOnlyTitle, body: text.locked.proOnlyBody };
   const copy = isProOnly
@@ -92,7 +93,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
         : fallback;
   // Thành viên còn lượt đọc thử hôm nay (bài pro, không phải pro_only): nút chính là đọc toàn bài bằng 1 lượt.
   const trialLeft = variant === "post" && !isProOnly && state.kind === "trial" ? state : null;
-  const perks = variant === "post" ? up.post.value(questionTotal) : up.value(questionTotal);
+  const perks = variant !== "post" ? up.value(questionTotal) : post?.isLesson ? [up.lesson.value(LESSON_COUNTS.total), ...up.post.value(questionTotal).slice(1)] : up.post.value(questionTotal);
   // Bảng mời Pro chỉ bán Pro: gói Max (nếu đã ra mắt) có chỗ riêng ở /pro và /me/pro.
   const plans = proPlansOnly((isSignedIn ? status?.plans : guestPlans) ?? []);
   const plan = plans.length ? preferredPlan(plans) : undefined;

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import type { Locale } from "@/lib/i18n";
+import { useFromRoadmap } from "@/features/learn/from-roadmap";
 import { cn } from "@/lib/utils";
 import { COLUMN_SPLIT, readSplit, ROW_SPLIT, SPLIT_KEYS, splitFromKey, splitFromPointer, writeSplit, type SplitBounds } from "./split-size";
 import { workspaceStrings } from "./strings";
@@ -20,6 +21,8 @@ export type WorkspaceNav = {
   position: string;
   prev?: { href: string; title: string };
   next?: { href: string; title: string };
+  // Dùng thay cho cả thanh khi người làm mở bài từ Lộ trình (?from=roadmap).
+  roadmap?: WorkspaceNav;
 };
 
 type Props = {
@@ -51,7 +54,9 @@ type Props = {
 // nút Chạy / Nộp ở góc phải dưới). Hai vạch chia kéo được (chuột, chạm, bàn phím), kích thước nhớ theo trình duyệt.
 // Dưới lg: một khung một lúc, chuyển bằng thanh Đề bài / Code / Kết quả. Sidebar của site tự thu gọn (workspace-state.ts).
 export function ExerciseWorkspace(props: Props) {
-  const { locale, nav, panes, consoleTab, onConsoleTab, onRun, onSubmit, resultVersion } = props;
+  const isFromRoadmap = useFromRoadmap();
+  const nav = (isFromRoadmap && props.nav.roadmap) || props.nav;
+  const { locale, panes, consoleTab, onConsoleTab, onRun, onSubmit, resultVersion } = props;
   const text = workspaceStrings(locale);
   const root = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
