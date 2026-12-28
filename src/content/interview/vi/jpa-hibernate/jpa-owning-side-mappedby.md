@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Phía giữ foreign key là **owning side** (thường là `@ManyToOne`); **chỉ phía này được ghi xuống DB**. **`mappedBy`** đánh dấu phía còn lại.
+Phía giữ foreign key là owning side, thường là `@ManyToOne`. Khi ghi, Hibernate chỉ đọc phía này. `mappedBy` đánh dấu phía còn lại.
 
 ```mermaid
 flowchart TD
@@ -38,9 +38,18 @@ flowchart TD
 2. `mappedBy` đặt ở phía không có foreign key.
 3. Viết helper method set cả hai phía.
 
-## 1. Map hai chiều thế nào?
+## 1. Đã thêm item vào đơn mà `order_id` vẫn null
 
-Giống phiếu hàng ghi số đơn: chỉ con số trên phiếu (owning) mới là thật; danh sách trong đơn chỉ để tiện xem.
+```java
+order.getItems().add(item);   // chỉ sửa phía mappedBy
+// thiếu item.setOrder(order) → order_id = null
+```
+
+Item được INSERT nhờ cascade, nhưng cột `order_id` trống. Dưới DB chỉ có một cột nối hai bảng, trong khi Java có tới hai chỗ nói về nó: `order.items` và `item.order`. Hibernate phải chọn một chỗ để tin, và nó tin `item.order` vì field đó ứng với cột `order_id`. Cột khai `NOT NULL` thì câu INSERT lỗi luôn, còn dễ phát hiện hơn.
+
+## 2. Một method lo cả hai phía
+
+Đừng để người gọi phải nhớ. Cho `Order` một method `addItem` và gọi nó ở mọi nơi:
 
 ```java
 @Entity class Order {
@@ -50,16 +59,9 @@ Giống phiếu hàng ghi số đơn: chỉ con số trên phiếu (owning) mớ
 }
 ```
 
-## 2. Quên set phía owning thì sao?
+`i.setOrder(this)` quyết định cột trong DB. `items.add(i)` để code phía sau trong cùng transaction nhìn vào đơn là thấy ngay món mới. Chữ `"order"` trong `mappedBy` là tên field bên `OrderItem`.
 
-```java
-order.getItems().add(item);   // chỉ sửa phía mappedBy
-// thiếu item.setOrder(order) → order_id = null
-```
-
-Hibernate bỏ qua phía `mappedBy` khi ghi, nên foreign key thành `null`.
-
-## 3. Ba loại quan hệ đặt foreign key ở đâu?
+## 3. Tra nhanh foreign key nằm ở đâu
 
 | Annotation | Ví dụ | Foreign key |
 |---|---|---|
@@ -69,6 +71,6 @@ Hibernate bỏ qua phía `mappedBy` khi ghi, nên foreign key thành `null`.
 
 ## Câu hỏi nối tiếp
 
-- **`@OneToMany` một chiều có gì dở?** Sinh bảng nối thừa hoặc thêm câu UPDATE; hai chiều với `@ManyToOne` làm owning là gọn nhất.
-- **`mappedBy` trỏ tới gì?** Tên field ở entity bên kia, không phải tên cột.
-- **Bẫy:** "`mappedBy` nằm ở phía có foreign key." Ngược lại: nó nằm ở phía không có.
+- **`@OneToMany` một chiều có gì dở?** Nó sinh thêm bảng nối, hoặc thêm câu UPDATE nếu dùng `@JoinColumn`. Map hai chiều với `@ManyToOne` làm owning gọn hơn.
+- **Có bắt buộc map hai chiều không?** Không. Nhiều khi chỉ cần `@ManyToOne`, lúc cần danh sách item thì query theo `order_id`.
+- **Bẫy:** Nhiều người đặt `mappedBy` ở phía có foreign key vì nghe như "được map bởi cột này". Nó phải nằm ở phía không có cột.

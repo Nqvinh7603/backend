@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **persistence context** is the set of entities one `EntityManager` manages, living for **one transaction**. It is the **first-level cache**: two `find` calls for one id run one SELECT.
+The persistence context is the set of entities one `EntityManager` manages, normally for one transaction. It is the first-level cache: two `find` calls for one id cost one SELECT.
 
 ```mermaid
 sequenceDiagram
@@ -43,9 +43,7 @@ sequenceDiagram
 2. Only `find` by id reads the cache; JPQL still runs SQL.
 3. The second-level cache is shared and must be enabled separately.
 
-## 1. How does the first-level cache work?
-
-Like a notepad for one working session: once you have looked something up you check the notepad, and you throw it away when the session ends.
+## 1. Two `find` calls, one SELECT
 
 ```java
 User a = em.find(User.class, 1L);   // SELECT
@@ -53,24 +51,22 @@ User b = em.find(User.class, 1L);   // no SELECT
 a == b;                              // true
 ```
 
-It is also the basis of dirty checking: it keeps a snapshot from load time to compare at flush. JPQL still runs SQL, but an entity already in the context comes back as the old object, not overwritten with fresh data; call `refresh()` if you need it.
+The first call reads the DB, builds the object and stores it in the context under its id. The second finds id 1 already there and returns that same object. Hibernate also keeps a snapshot of the original values, to work out at flush which fields changed (dirty checking).
 
-## 2. How is the second-level cache different?
+## 2. JPQL runs SQL and still returns old data
 
-| | First-level | Second-level |
-|---|---|---|
-| Scope | one transaction | the whole application |
-| Enabled | always | needs configuration (Ehcache, Caffeine…) |
-| Risk | a bloated context | stale data if something else writes the DB |
+Say another transaction renames user 1 and commits after your first `find`. You run `select u from User u where u.id = 1`: the SQL brings the new name back, but Hibernate sees user 1 already in the context and returns the old object. When you need the fresh value, call `em.refresh(a)`.
 
-It only fits data read often, changed rarely, and written only through Hibernate.
+## 3. The second-level cache outlives transactions
 
-## 3. `EntityManager` is not thread-safe; how can it go into a singleton?
+This one is shared by the whole application and you have to configure it, for example with Ehcache or Caffeine. It suits tables that are read a lot and rarely change. If a script writes straight to the DB, Hibernate doesn't know and keeps serving the old copy. Caching DTOs in the service layer with `@Cacheable` is usually easier to control.
 
-Spring injects a **proxy**; on each call the proxy finds the real `EntityManager` bound to the current thread's transaction.
+## 4. One `EntityManager` in a singleton bean
+
+`EntityManager` is not thread-safe, so Spring injects a proxy. On each call the proxy looks up the real `EntityManager` bound to the current thread's transaction.
 
 ## Follow-up questions
 
-- **Processing 1 million entities in one context?** It bloats; `flush()` + `clear()` per chunk.
-- **Where is caching easier to control?** In the service layer: Redis, `@Cacheable` on DTOs.
-- **Trap:** "The first-level cache speeds up the next request." It is gone when the transaction ends.
+- **What if you process 1 million entities in one transaction?** The context grows until memory runs out. Call `flush()` and `clear()` after each chunk.
+- **Do two transactions share objects?** No, each has its own context and its own object for the same id.
+- **Trap:** Counting on the first-level cache to speed up the next request gets you nothing, since the previous request's context has been thrown away.

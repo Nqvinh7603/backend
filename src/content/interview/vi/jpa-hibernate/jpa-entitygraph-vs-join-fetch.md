@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai bảo Hibernate **"nạp luôn quan hệ X"** để tránh N+1. **`JOIN FETCH`** viết trong JPQL; **`@EntityGraph`** là annotation trên method repository.
+Cả hai đều bảo Hibernate nạp luôn một quan hệ trong lần query này để tránh N+1. `JOIN FETCH` viết trong JPQL, `@EntityGraph` là annotation đặt trên method repository.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,11 @@ flowchart TD
 
 1. Mỗi query chỉ nạp một collection.
 2. Nạp collection kèm phân trang thì phân trang id trước.
-3. `@EntityGraph` luôn dùng LEFT JOIN.
+3. `@EntityGraph` dùng LEFT JOIN.
 
-## 1. Viết hai cách thế nào?
+## 1. Cùng một việc, viết ở hai chỗ
 
-Giống dặn người đi chợ "mua luôn rau" cho một chuyến (fetch plan theo lần gọi), thay vì đi lại nhiều lần.
+Trang quản lý đơn cần tên khách và các món trong đơn. Method đặt tên kiểu `findByStatus` không có JPQL để sửa, nên gắn `@EntityGraph` là gọn nhất. Đã phải viết `@Query` rồi thì ghi `join fetch` luôn trong đó:
 
 ```java
 @EntityGraph(attributePaths = {"customer", "items"})
@@ -51,23 +51,27 @@ List<Order> findByStatus(Status status);
 List<Order> findRecent(Instant from);
 ```
 
-## 2. Nạp nhiều collection có gì sai?
+`join fetch` không ghi gì thêm là INNER JOIN, nên đơn không có dòng hàng sẽ rớt khỏi kết quả nếu bạn fetch `items`. Muốn giữ thì viết `left join fetch`.
 
-- Hai `List` một lúc: lỗi `MultipleBagFetchException`.
-- Đổi sang `Set` cho hết lỗi: số dòng nhân lên (1 đơn × 50 dòng hàng × 20 thanh toán = 1.000 dòng).
-- Cách đúng: mỗi query một collection, hoặc `@BatchSize` cho collection còn lại.
+## 2. Một đơn nở thành 1.000 dòng
 
-## 3. Nạp collection kèm phân trang thì sao?
+Đơn có 50 dòng hàng và 20 lần thanh toán. Fetch cả hai collection trong một câu thì SQL trả 50 × 20 = 1.000 dòng cho đúng một đơn.
 
-Hibernate không `LIMIT` được trên dòng join, nên **tải hết rồi cắt trong RAM** (cảnh báo HHH90003004). Làm hai bước:
+Nếu cả hai khai kiểu `List`, Hibernate chặn từ đầu bằng `MultipleBagFetchException`. Cách nên làm là fetch một collection, collection còn lại để `@BatchSize` lo hoặc nạp bằng query thứ hai.
+
+## 3. Trang 20 đơn mà tải cả bảng
+
+`LIMIT 20` trên câu JOIN sẽ đếm dòng hàng và cắt ngang một đơn. Hibernate vì thế bỏ `LIMIT`, tải hết về rồi cắt trang trong RAM, log cảnh báo HHH90003004. Tự tách thành hai bước:
 
 ```java
 Page<Long> ids = repo.findIdsByStatus(status, pageable);           // phân trang trên id
 List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // rồi mới nạp items
 ```
 
+Câu thứ hai dùng `IN` nên không giữ thứ tự của trang, nhớ thêm `ORDER BY`.
+
 ## Câu hỏi nối tiếp
 
-- **Lọc trên collection đã fetch được không?** Không nên: entity nhận collection thiếu phần tử, sửa rồi lưu dễ sai; lọc thì dùng DTO.
-- **`INNER JOIN FETCH` có bẫy gì?** Đơn không có dòng hàng biến mất khỏi kết quả.
-- **Bẫy:** "Đổi `List` thành `Set` là xong." Hết lỗi nhưng số dòng nhân lên, có khi chậm hơn cả N+1.
+- **Lọc trên collection đã fetch được không?** Không nên. Entity cầm một collection thiếu phần tử, sửa rồi lưu dễ sai. Cần lọc thì query ra DTO.
+- **Làm sao để phân trang trong RAM báo lỗi luôn?** Bật `hibernate.query.fail_on_pagination_over_collection_fetch`.
+- **Bẫy:** Đổi `List` sang `Set` thì hết exception, nhưng 1.000 dòng kia vẫn chạy từ DB về, có khi chậm hơn cả N+1.

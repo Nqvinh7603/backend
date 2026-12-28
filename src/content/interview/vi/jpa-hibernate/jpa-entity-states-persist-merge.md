@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn trạng thái: **transient** (mới tạo), **managed** (được theo dõi), **detached** (rời session), **removed**. **`persist`** biến **chính object** thành managed; **`merge`** trả về **bản managed khác**.
+Entity có bốn trạng thái: transient (mới tạo), managed (được theo dõi), detached (rời session), removed. `persist` biến chính object thành managed, `merge` trả về bản managed khác.
 
 ```mermaid
 flowchart TD
@@ -37,41 +37,41 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Sau `merge(o)` phải dùng giá trị trả về.
-2. `save()` của Spring Data: id null thì persist, có id thì merge.
+2. `save()`: id null thì persist, có id thì merge.
 3. `getReferenceById` gán foreign key không cần SELECT.
 
-## 1. Chuyển trạng thái trông thế nào?
+## 1. Một `Order` đi từ `new` tới `merge`
 
-Giống khách trong khách sạn: chưa check-in (transient), đang ở và được lễ tân theo dõi (managed), đã trả phòng (detached).
+Dòng `new Order()` chỉ tạo một object Java, Hibernate chưa biết gì về nó. Sau `persist` thì Hibernate theo dõi, bạn sửa field nào là tới lúc flush field đó xuống DB.
 
 ```java
 Order o = new Order();     // transient
 em.persist(o);             // managed
+em.flush();                // INSERT
 em.detach(o);              // detached
 Order m = em.merge(o);     // m managed, o vẫn detached
 ```
 
-## 2. `persist` khác `merge` thế nào?
+Tới dòng cuối thì có hai object cho cùng một đơn. Hibernate SELECT đơn đó lên thành `m`, chép các field từ `o` sang rồi trả `m`. Gọi tiếp `o.setNote("giao sáng")` sẽ không có UPDATE nào, vì `o` vẫn đứng ngoài. Phải gọi trên `m`.
 
-| | `persist` | `merge` |
-|---|---|---|
-| Đầu vào | object mới | thường là object detached |
-| Kết quả | chính object đó managed | bản managed khác |
-| SQL | INSERT khi flush | thường SELECT trước, rồi copy field |
+## 2. UUID gán sẵn làm `save()` chạy thừa một SELECT
 
-Id tự gán sẵn (UUID tạo trước) làm `save()` tưởng là bản cũ, chạy **SELECT thừa**; sửa bằng `Persistable` hoặc `@Version`.
+`save()` của Spring Data nhìn id để đoán: null là bản mới, có rồi là bản cũ. Bạn tự gán UUID trước khi lưu thì nó đoán sai, gọi `merge`, và tốn một câu SELECT chỉ để biết chưa có dòng nào.
 
-## 3. `findById` khác `getReferenceById` ra sao?
+Có hai cách sửa: thêm field `@Version Long version` (null nghĩa là mới), hoặc cho entity implement `Persistable` rồi tự trả lời `isNew()`.
 
-- `findById`: SELECT ngay, trả `Optional`.
-- `getReferenceById`: trả **proxy** chưa load, đủ để gán foreign key.
+## 3. Tạo đơn mà không đọc bảng customer
+
+Cột `customer_id` chỉ cần id. `findById` sẽ SELECT cả dòng khách, còn `getReferenceById` trả một proxy mới mang mỗi id:
 
 ```java
 order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT customer
 ```
 
+Đổi lại, id không có thật thì tới lúc INSERT mới vỡ ở ràng buộc foreign key. Cần kiểm tra khách có tồn tại thì dùng `findById`.
+
 ## Câu hỏi nối tiếp
 
-- **Sửa entity managed có cần `save()`?** Không, dirty checking tự lưu.
-- **Map DTO request thẳng vào entity rồi `merge`?** Tránh: dễ ghi đè field bằng null, bỏ qua kiểm tra nghiệp vụ.
-- **Bẫy:** "Sau `merge(o)` thì `o` đã managed." Phải dùng giá trị trả về.
+- **Sửa entity managed có cần `save()`?** Không, dirty checking tự lưu khi flush.
+- **Map DTO request thẳng vào entity rồi `merge` được không?** Nên tránh. Field nào client không gửi sẽ là null và đè lên dữ liệu đang có.
+- **Bẫy:** Gọi `merge(o)` rồi sửa tiếp `o` thì thay đổi mất mà không có lỗi nào báo.

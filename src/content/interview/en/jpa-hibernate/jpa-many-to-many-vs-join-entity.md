@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@ManyToMany`** fits only when the join table holds **just two foreign keys**. Once the link has **its own data** (enrolment date, grade, status), split it into a **join entity** such as `Enrollment` with two `@ManyToOne`.
+`@ManyToMany` fits only when the join table holds exactly two foreign keys. Once the link has its own data, such as a date or a grade, make it a join entity, for example `Enrollment`.
 
 ```mermaid
 flowchart TD
@@ -38,9 +38,9 @@ flowchart TD
 2. Many teams start with a join entity from day one.
 3. If you keep `@ManyToMany`, use `Set`, not `List`.
 
-## 1. How do you write the join entity?
+## 1. `student_course` needs a grade column
 
-Like an enrolment form: it does not just link a student to a course, it also records the date and the grade.
+At first the join table has only `student_id` and `course_id`, and `@ManyToMany` handles it all. Then comes a request to store the enrollment date and the grade. Both belong to a student and course pair, so neither `Student` nor `Course` is the right home, and `@JoinTable` cannot map extra columns to Java fields. The join table has to become an entity:
 
 ```java
 @Entity class Enrollment {
@@ -51,19 +51,18 @@ Like an enrolment form: it does not just link a student to a course, it also rec
 }
 ```
 
-Add `UNIQUE(student_id, course_id)` so a student cannot enrol twice, or use a composite `@EmbeddedId` key.
+Remember `UNIQUE(student_id, course_id)`, or one person can enroll in the same course twice. A composite `@EmbeddedId` key prevents that too.
 
-## 2. Why should `@ManyToMany` use `Set`?
+With the entity in place, counting students per course is one `GROUP BY` on `Enrollment`, with no collection to load.
 
-- `List`: removing one element makes Hibernate delete all the parent's rows in the join table and reinsert the rest.
-- `Set`: deletes exactly one row, but needs stable `equals/hashCode`.
+## 2. Drop one course, Hibernate deletes all five rows
 
-## 3. How do you count students per course?
+A student takes 5 courses, mapped as `@ManyToMany List<Course>`. Remove one from the list and the SQL log shows a DELETE wiping all 5 of that student's rows, followed by 4 INSERTs putting the rest back. A `List` without an order column gives Hibernate no way to tell which row matches which element.
 
-Query `Enrollment` with `GROUP BY course` instead of loading whole collections into memory.
+Declare `Set<Course>` and it becomes a single DELETE for a single row. In return `Course` needs a stable `equals` and `hashCode` that don't change after saving.
 
 ## Follow-up questions
 
-- **Cascade REMOVE on `@ManyToMany`?** Never: deleting one student could delete the course too.
-- **What is odd about `save()` with a composite key?** The id is already set, so Spring Data runs an extra SELECT; use `Persistable`.
-- **Trap:** "`@ManyToMany` is shorter, so it is better." It is hard to extend and produces poor SQL.
+- **Can you use cascade REMOVE on `@ManyToMany`?** No. Deleting one student could delete courses that others are still taking.
+- **What is odd about `save()` with a composite key?** The id is already set, so Spring Data takes it for an existing row and runs an extra SELECT; `Persistable` fixes that.
+- **Trap:** Picking `@ManyToMany` because it saves a few lines. The day you need one more column, every call to `student.getCourses()` has to change.

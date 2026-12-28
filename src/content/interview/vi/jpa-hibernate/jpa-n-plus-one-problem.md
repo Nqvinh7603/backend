@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**N+1**: 1 query lấy N bản ghi, rồi mỗi bản ghi sinh thêm **một câu** đọc quan hệ: 100 đơn thành 101 câu SQL. Sửa bằng **lấy gộp một lần**.
+N+1 là một query lấy N bản ghi, rồi mỗi bản ghi thêm một câu đọc quan hệ. 100 đơn của 100 khách thành 101 câu SQL.
 
 ```mermaid
 flowchart TD
@@ -39,37 +39,36 @@ flowchart TD
 2. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc `@BatchSize`.
 3. Đổi sang EAGER không hết N+1.
 
-## 1. N+1 trông thế nào?
+## 1. Log có 101 câu SELECT cho một trang
 
-Giống đi chợ mua 100 món mà mỗi món đi một chuyến, thay vì mang một danh sách đi một lần.
+Bật log `org.hibernate.SQL` rồi mở trang danh sách đơn. Câu đầu đọc bảng order, sau đó là một dãy SELECT customer giống hệt nhau, chỉ khác id. Code gây ra nó trông rất hiền:
 
 ```java
 List<Order> orders = orderRepo.findAll();         // 1 query
 orders.forEach(o -> o.getCustomer().getName());   // +N query
 ```
 
-Mỗi câu vài ms, cộng lại thành hàng trăm ms cho một request.
+Giả sử mỗi câu đi về mất 2 ms thì 100 câu đã là 200 ms. Trên máy dev bảng có 5 đơn nên không ai để ý.
 
-## 2. Sửa bằng cách nào?
+## 2. Gộp lại còn một câu, hoặc vài câu
 
-| Cách | Khi dùng |
-|---|---|
-| `JOIN FETCH` / `@EntityGraph` | quan hệ to-one hoặc một collection → 1 câu |
-| `@BatchSize(size = 50)` | nhiều collection → 1 + N/50 câu `IN (...)` |
-| Projection DTO | màn hình chỉ đọc |
-| Hai bước | phân trang: lấy id trước, nạp sau |
+Quan hệ to-one như `customer` thì dùng `JOIN FETCH`:
 
 ```java
 @Query("select o from Order o join fetch o.customer")
 List<Order> findAllWithCustomer();   // 1 query
 ```
 
-## 3. Đổi sang EAGER có hết không?
+`@EntityGraph` cho kết quả tương tự mà không cần viết JPQL. Khi phải nạp nhiều collection, JOIN hết sẽ làm số dòng nhân lên, nên dùng `@BatchSize(size = 50)`: Hibernate gom 50 id vào một câu `IN (...)`, 100 đơn tốn thêm 2 câu cho mỗi collection.
 
-Không. Với JPQL, EAGER vẫn chạy thêm câu cho từng dòng, chỉ là chạy sớm hơn, và áp lên mọi truy vấn.
+Trang chỉ đọc thì query thẳng ra DTO. Có phân trang kèm collection thì query id trước, nạp chi tiết sau.
+
+## 3. Đổi sang EAGER, log vẫn 101 câu
+
+`findAll()` chạy bằng JPQL và EAGER không sửa câu đó thành JOIN. Hibernate vẫn đọc bảng order trước, rồi SELECT từng khách ngay lúc load thay vì chờ vòng lặp. Trang không cần tên khách giờ cũng phải trả giá.
 
 ## Câu hỏi nối tiếp
 
-- **Phát hiện thế nào?** Bật log `org.hibernate.SQL`, viết test đếm câu SQL, xem APM thấy câu lặp lại.
-- **Ngoài ORM có N+1 không?** Có: gọi HTTP hay Redis trong vòng lặp; chữa vẫn là gom lô.
-- **Bẫy:** "N+1 chỉ do LAZY." EAGER cũng gây N+1.
+- **Làm sao để N+1 không quay lại?** Viết test đếm câu SQL cho endpoint quan trọng.
+- **Ngoài ORM có N+1 không?** Có, gọi HTTP hay Redis trong vòng lặp cũng vậy, và cũng chữa bằng gom lô.
+- **Bẫy:** Đổ hết cho LAZY là chẩn đoán nhầm, rồi đổi sang EAGER và số câu SQL vẫn y nguyên.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both tell Hibernate **"load relation X with this query"** to avoid N+1. **`JOIN FETCH`** is written inside the JPQL; **`@EntityGraph`** is an annotation on a repository method and also works with derived queries.
+Both tell Hibernate to load a relation as part of this query, which avoids N+1. `JOIN FETCH` is written inside the JPQL; `@EntityGraph` is an annotation on a repository method.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,11 @@ flowchart TD
 
 1. Load only one collection per query.
 2. Collection plus paging: page the ids first.
-3. `@EntityGraph` always uses a LEFT JOIN.
+3. `@EntityGraph` uses a LEFT JOIN.
 
-## 1. How do you write each one?
+## 1. Same job, written in two places
 
-Like telling whoever goes shopping "pick up the vegetables too" for this one trip (a fetch plan per call) instead of making several trips.
+The order admin page needs the customer name and the items of each order. A derived method such as `findByStatus` has no JPQL to edit, so `@EntityGraph` is the shortest way. If you are already writing a `@Query`, put `join fetch` in it:
 
 ```java
 @EntityGraph(attributePaths = {"customer", "items"})
@@ -51,23 +51,27 @@ List<Order> findByStatus(Status status);
 List<Order> findRecent(Instant from);
 ```
 
-## 2. What goes wrong when fetching several collections?
+A plain `join fetch` is an INNER JOIN, so fetching `items` that way drops orders that have none. Write `left join fetch` to keep them.
 
-- Two `List`s at once: `MultipleBagFetchException`.
-- Switching to `Set` to silence it: rows multiply (1 order × 50 lines × 20 payments = 1,000 rows).
-- The right way: one collection per query, or `@BatchSize` for the others.
+## 2. One order turns into 1,000 rows
 
-## 3. What happens with collection fetch plus paging?
+An order has 50 lines and 20 payments. Fetch both collections in one query and the SQL returns 50 × 20 = 1,000 rows for that single order.
 
-Hibernate cannot `LIMIT` joined rows, so it **loads everything and pages in RAM** (warning HHH90003004). Do it in two steps:
+If both are declared as `List`, Hibernate refuses up front with `MultipleBagFetchException`. The way out is to fetch one collection and leave the other to `@BatchSize` or a second query.
+
+## 3. A page of 20 orders loads the whole table
+
+`LIMIT 20` on the JOIN would count item rows and cut an order in half. So Hibernate leaves `LIMIT` out, loads everything and cuts the page in RAM, logging warning HHH90003004. Split it into two steps yourself:
 
 ```java
 Page<Long> ids = repo.findIdsByStatus(status, pageable);           // page over ids
 List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // then load items
 ```
 
+The second query uses `IN`, which doesn't keep the page's order, so give it an `ORDER BY` too.
+
 ## Follow-up questions
 
-- **Can you filter on a fetched collection?** Better not: the entity gets a partial collection, and saving it later goes wrong; filter with a DTO.
-- **What is the `INNER JOIN FETCH` trap?** Orders with no lines vanish from the result.
-- **Trap:** "Switching `List` to `Set` fixes it." The error goes away but rows multiply, sometimes slower than N+1.
+- **Can you filter on a fetched collection?** Better not. The entity ends up with a partial collection, and saving it later can go wrong. Filter with a DTO query.
+- **How do you make in-memory paging fail instead of warn?** Turn on `hibernate.query.fail_on_pagination_over_collection_fetch`.
+- **Trap:** Changing `List` to `Set` gets rid of the exception, but those 1,000 rows still travel from the DB, sometimes slower than N+1 was.

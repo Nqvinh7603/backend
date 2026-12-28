@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`LazyInitializationException`** happens when code touches a LAZY relation **after the database session has closed**, usually while Jackson turns the object into JSON. **OSIV** keeps the session open for the whole request to hide the error, at the cost of **hidden N+1**; turn it off.
+It happens when code touches a LAZY relation after the session has closed, usually while Jackson builds the JSON. OSIV keeps the session open to hide the error, at the price of hidden N+1, so turn it off.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Turn OSIV off: `spring.jpa.open-in-view=false`.
 3. Switching to EAGER is the wrong fix.
 
-## 1. How does the error happen?
+## 1. The service is fine, the controller blows up
 
-Like borrowing a library book: once you have left the library, nobody can fetch the appendix for you.
+The log says `LazyInitializationException` on `Order.items`, yet the stack trace points at the controller or Jackson. The service had already returned:
 
 ```java
 @Transactional
@@ -51,20 +51,22 @@ public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // sess
 order.getItems().size();   // in the controller: LazyInitializationException
 ```
 
-## 2. What is the right fix?
+`findById` only read the order table and left `items` to be loaded when someone asks. By the time the controller asks, the session has closed with the transaction and there is no way back to the DB.
 
-- `JOIN FETCH` or `@EntityGraph` for queries that need the relation.
-- Query straight into a DTO (projection).
-- Map to a DTO in the service, inside the transaction.
+## 2. Load `items` before leaving the service
 
-## 3. Why is OSIV harmful?
+Write a query with `JOIN FETCH o.items` or add `@EntityGraph`, then map to a DTO inside the `@Transactional` method. The controller gets a complete `record` with nothing left to load. For a read-only API, querying straight into a DTO is shorter still.
 
-- **Hidden N+1**: queries run during serialization, invisible from the service.
-- **Connection exhaustion**: a connection is held for the whole request; HikariCP has only 10 by default.
-- Spring Boot **turns OSIV on by default**, so you must turn it off yourself.
+Making `items` EAGER also removes the error, but from then on every place that reads an `Order` has to load `items`, and list queries turn into N+1.
+
+## 3. Why this often appears after turning OSIV off
+
+Spring Boot enables open-session-in-view by default and prints a warning about it at startup. While it is on, the session lives until the request ends, so Jackson touching a LAZY relation runs another SELECT that you can't see by reading the service.
+
+The request also holds its connection from the first SQL statement until the response is done. HikariCP has 10 connections by default, so 10 slow requests are enough to make the 11th wait.
 
 ## Follow-up questions
 
-- **How do you turn OSIV off in an old project?** Add query-count tests, fix each failing endpoint, then turn it off.
-- **What about `enable_lazy_load_no_trans`?** It opens a new connection for every hidden load; an anti-pattern.
-- **Trap:** "Turning OSIV on fixes this error." It only turns the error into a performance problem.
+- **How do you turn OSIV off in an old project?** Turn it off in the test environment first so the errors surface, fix each endpoint, add query-count tests, then do it in production.
+- **What about `enable_lazy_load_no_trans`?** Every LAZY access opens a temporary session and takes another connection. Avoid it.
+- **Trap:** Turning OSIV back on stops the exception, but the N+1 returns and this time nothing tells you.

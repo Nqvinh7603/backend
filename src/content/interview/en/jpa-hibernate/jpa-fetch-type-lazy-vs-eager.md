@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**LAZY** loads a relation **only when code touches it**; **EAGER** loads it **immediately** with the parent. By default `@ManyToOne`/`@OneToOne` are **EAGER** and collections are LAZY. In practice: make **every relation LAZY** and load what each use case needs.
+LAZY loads a relation only when code touches it; EAGER loads it right away with the parent. Make every relation LAZY and fetch it in the queries that need it.
 
 ```mermaid
 flowchart TD
@@ -40,14 +40,13 @@ flowchart TD
 2. EAGER with JPQL usually becomes N+1.
 3. Touching LAZY data after the session closes fails.
 
-## 1. What is wrong with EAGER?
+## 1. A bare `@ManyToOne` is EAGER
 
-Like a phone that forces you to buy the case too: you always carry it, even when you do not need it.
+JPA makes to-one relations (`@ManyToOne`, `@OneToOne`) EAGER by default and collections LAZY. So if `Order` has `@ManyToOne Customer customer` with no `fetch`, every read of an order brings the customer along, even on a page that only shows order numbers.
 
-- It applies to **every** query: a screen that only needs order names still drags in the customer.
-- With JPQL, Hibernate runs one extra SELECT per row: an N+1 you cannot turn off.
+With `em.find` by id, Hibernate adds the customer through a JOIN and the log looks fine. JPQL is another matter: it runs the query you wrote, sees that `customer` must be there now, and SELECTs each customer separately. 100 orders from 100 customers means 100 more statements.
 
-## 2. How do you write LAZY and load on demand?
+## 2. LAZY on the entity, fetch in each query
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY)
@@ -57,14 +56,16 @@ private Customer customer;
 List<Order> findByStatus(Status status);   // 1 query, customer included
 ```
 
-## 3. What are the LAZY traps?
+With LAZY on the entity, a query that wants the customer asks for it through `@EntityGraph` or `JOIN FETCH`. Going the other way is much harder, because a single query cannot switch off an EAGER set on the entity.
 
-- Touching a relation after the transaction closes: `LazyInitializationException`.
-- `@OneToOne` on the side without the foreign key (`mappedBy`) still loads eagerly; use `@MapsId` or map it one way.
-- Lombok `@Data`, Jackson or logging a whole object can touch LAZY relations by accident.
+## 3. Where LAZY trips you up
+
+- Touching the relation after the transaction has closed gives a `LazyInitializationException`.
+- `@OneToOne` on the `mappedBy` side loads right away even when marked LAZY, since Hibernate has to ask the DB whether the other side exists. Map it one way from the side with the foreign key, usually with `@MapsId`.
+- The `toString()` that Lombok `@Data` generates, Jackson, or a log line printing the whole object can all touch LAZY relations by accident.
 
 ## Follow-up questions
 
-- **Does `getId()` on a LAZY proxy query?** No, the proxy already holds the id.
-- **How do you stop the SQL count creeping back?** Write tests that count SQL statements (datasource-proxy).
-- **Trap:** "EAGER makes one JOIN, so it is fast." Only for `find` by id; ordinary queries turn into N+1.
+- **Does `getId()` on a LAZY proxy run a query?** No, the proxy already holds the id.
+- **How do you notice the SQL count creeping back up?** Write tests that count statements, for example with datasource-proxy.
+- **Trap:** Trying `findById`, seeing one JOIN and deciding EAGER is fast. List pages run on JPQL, and there it becomes N+1.

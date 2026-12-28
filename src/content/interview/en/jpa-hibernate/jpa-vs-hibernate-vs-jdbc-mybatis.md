@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**JPA** is a **specification** (annotations, `EntityManager`), **Hibernate** is **a library that implements it**, and **Spring Data JPA** adds repositories on top. **JdbcTemplate** and **MyBatis** let you write the SQL yourself.
+JPA is a specification, Hibernate is a library that implements it, and Spring Data JPA adds repositories on top. With JdbcTemplate and MyBatis you write the SQL yourself.
 
 ```mermaid
 flowchart TD
@@ -40,22 +40,7 @@ flowchart TD
 2. JdbcTemplate and MyBatis give full control over SQL.
 3. With an ORM you still must read the SQL it generates.
 
-## 1. How do the four differ?
-
-Like the highway code (JPA) and a car maker that follows it (Hibernate); JdbcTemplate is driving a manual car yourself.
-
-| | JPA/Hibernate | JdbcTemplate | MyBatis |
-|---|---|---|---|
-| Writing SQL | generated | by hand | by hand, kept out of code |
-| Change tracking | yes | no | no |
-| CRUD speed | high | low | medium |
-| SQL control | low | full | full |
-
-## 2. Which do you pick?
-
-- Domain CRUD and writes: Spring Data JPA.
-- Reports and heavy reads: JdbcTemplate, MyBatis or jOOQ.
-- Many teams use both in one application.
+## 1. The layers `findByEmail` goes through
 
 ```java
 interface UserRepository extends JpaRepository<User, Long> {
@@ -63,12 +48,22 @@ interface UserRepository extends JpaRepository<User, Long> {
 }
 ```
 
-## 3. Why do entities need a no-arg constructor and no `final`?
+Spring Data JPA reads the method name, builds a query and calls the `EntityManager`. That is a JPA interface, so on its own it is only a promise. Hibernate does the real work behind it: it turns the query into SQL, sends it through JDBC and makes a `User` out of the row that comes back.
 
-Hibernate creates objects through reflection (it needs a no-arg constructor) and generates subclasses as lazy proxies (so the class cannot be `final`).
+JdbcTemplate takes a shorter route. You hand it the SQL and a way to read each row, and it opens and closes the connection. MyBatis also takes hand-written SQL, kept in XML or annotations, and maps the columns to objects for you.
+
+## 2. JPA for saving orders, hand-written SQL for reports
+
+For creating, editing and deleting orders, pick Spring Data JPA. CRUD comes almost for free, and since Hibernate tracks entities, changing a field produces the UPDATE.
+
+A revenue report with five joined tables and window functions is better written as SQL and run through JdbcTemplate, MyBatis or jOOQ. Forced into JPQL it is hard to write, and hard to tell what actually runs. Using both styles in one application is normal.
+
+## 3. What Hibernate asks of an entity class
+
+It creates objects through reflection, so it needs a no-arg constructor; `protected` is enough. It also generates subclasses as proxies for LAZY relations, so don't make the class `final`. This is why a `record` can't be an entity.
 
 ## Follow-up questions
 
-- **Is swapping Hibernate for another library easy?** In theory yes (EclipseLink); in practice almost nobody does.
-- **How do you see the SQL Hibernate generates?** Log `org.hibernate.SQL`.
-- **Trap:** "With an ORM you do not need SQL." The opposite: you must read the SQL to use it safely.
+- **Is swapping Hibernate for another library easy?** In theory you can move to EclipseLink; in practice few people do.
+- **Where do you see the SQL Hibernate generates?** Set the `org.hibernate.SQL` logger to DEBUG.
+- **Trap:** Treating the ORM as a reason to skip SQL means you won't notice when a loop fires 101 queries.

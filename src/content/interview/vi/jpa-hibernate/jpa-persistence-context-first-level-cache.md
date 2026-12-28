@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Persistence context** là tập entity một `EntityManager` đang quản lý, sống theo **một transaction**. Nó là **first-level cache**: `find` cùng id hai lần chỉ một SELECT.
+Persistence context là tập entity một `EntityManager` đang quản lý, thường sống theo một transaction. Nó là first-level cache: `find` cùng id hai lần chỉ một SELECT.
 
 ```mermaid
 sequenceDiagram
@@ -43,9 +43,7 @@ sequenceDiagram
 2. Chỉ `find` theo id đọc cache; JPQL vẫn chạy SQL.
 3. Second-level cache dùng chung, phải bật riêng.
 
-## 1. First-level cache hoạt động thế nào?
-
-Giống sổ tay ghi nhớ trong một buổi làm việc: đã tra rồi thì nhìn sổ, hết buổi thì bỏ sổ.
+## 1. Hai lần `find`, một câu SELECT
 
 ```java
 User a = em.find(User.class, 1L);   // SELECT
@@ -53,24 +51,22 @@ User b = em.find(User.class, 1L);   // không SELECT
 a == b;                              // true
 ```
 
-Nó cũng là nền của dirty checking: giữ ảnh chụp lúc load để so khi flush. JPQL vẫn chạy SQL, nhưng entity đã có trong context thì trả lại object cũ, không ghi đè bằng dữ liệu mới; cần thì `refresh()`.
+Lần đầu Hibernate đọc DB, tạo object rồi cất vào context theo id. Lần sau nó thấy id 1 đã có nên trả lại đúng object đó. Nó còn giữ bản chụp giá trị ban đầu để lúc flush so ra field nào đã đổi (dirty checking).
 
-## 2. Second-level cache khác gì?
+## 2. JPQL chạy SQL mà vẫn trả dữ liệu cũ
 
-| | First-level | Second-level |
-|---|---|---|
-| Phạm vi | một transaction | cả ứng dụng |
-| Bật | luôn có | phải cấu hình (Ehcache, Caffeine…) |
-| Rủi ro | context phình to | dữ liệu cũ nếu có chỗ khác ghi DB |
+Giả sử sau lần `find` đầu, một transaction khác đổi tên user 1 và commit. Bạn chạy `select u from User u where u.id = 1`: SQL mang tên mới về, nhưng Hibernate thấy user 1 đã có trong context nên trả object cũ. Cần giá trị mới thì gọi `em.refresh(a)`.
 
-Chỉ hợp với dữ liệu đọc nhiều, ít đổi, và chỉ ghi qua Hibernate.
+## 3. Second-level cache sống qua nhiều transaction
 
-## 3. `EntityManager` không thread-safe, inject vào singleton sao được?
+Cache này dùng chung cho cả ứng dụng và phải tự cấu hình, ví dụ với Ehcache hay Caffeine. Nó hợp với bảng đọc nhiều, ít đổi. Có script ghi thẳng vào DB thì Hibernate không biết và vẫn trả bản cũ. Thường nên cache DTO ở service bằng `@Cacheable`, dễ kiểm soát hơn.
 
-Spring inject một **proxy**; mỗi lần gọi, proxy tìm `EntityManager` thật gắn với transaction của thread hiện tại.
+## 4. Một `EntityManager` trong bean singleton
+
+`EntityManager` không thread-safe, nên Spring inject một proxy. Mỗi lần gọi, proxy tìm `EntityManager` thật gắn với transaction của thread hiện tại.
 
 ## Câu hỏi nối tiếp
 
-- **Xử lý 1 triệu entity trong một context?** Context phình to; `flush()` + `clear()` theo lô.
-- **Cache ở đâu dễ kiểm soát hơn?** Ở tầng service: Redis, `@Cacheable` trên DTO.
-- **Bẫy:** "First-level cache làm request sau nhanh hơn." Nó mất khi transaction kết thúc.
+- **Xử lý 1 triệu entity trong một transaction thì sao?** Context phình tới khi cạn RAM. Hết mỗi lô thì `flush()` rồi `clear()`.
+- **Hai transaction có chung object không?** Không, mỗi bên có context riêng và object riêng cho cùng một id.
+- **Bẫy:** Trông vào first-level cache để request sau nhanh hơn là vô ích, vì context của request trước đã bị bỏ.
