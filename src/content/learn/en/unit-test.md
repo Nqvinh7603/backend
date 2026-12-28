@@ -4,17 +4,13 @@ goal: Let the machine re-check the rules of your app every time you change the c
 minutes: 35
 ---
 
-You change one line in `ExpenseService`. To find out whether you broke anything, you send every request in `requests.http` again and read every answer. By the tenth time you start skipping a few, and the bug gets in exactly where you skipped.
+Your `requests.http` holds 22 requests. Today you change one line in `ExpenseService`, and to be sure nothing broke you send every one of them and read every answer. The first time you do all 22. By the tenth time you send the three or four you are used to, and the bug is in one you skipped.
 
-## In plain words
+Comparing a result with what you expected is work a machine can do, and it never gets bored.
 
-A **unit test** is a Java method that tries out a small part of the app and compares the result with what you expect. If they match, it goes green. If not, it goes red and tells you what is different.
+## Let the code compare for you
 
-The "small part" here is one class running alone: no server, no database. That is why dozens of tests finish in a few seconds, and you can run them after every change.
-
-## Try it
-
-One method that compares is enough for a first test:
+Take one small rule: an expense may not be dated tomorrow.
 
 ```java run
 import java.time.LocalDate;
@@ -44,15 +40,15 @@ Passed: today is not in the future
 Passed: tomorrow is in the future
 ```
 
-In the project, three libraries do this with less code. `spring-boot-starter-webmvc-test` in your `pom.xml` has been bringing them in since day one:
+There is nothing clever in `check`. If the result is what you expected, it moves on; if not, it throws and says what was different. A method that tries out a small part of the app and compares the result like this is called a unit test.
 
-| Library | Job |
-| --- | --- |
-| **JUnit** | Finds the tests, runs them, reports green or red |
-| **AssertJ** | Compares results with `assertThat` |
-| **Mockito** | Creates stand-in objects, called **mocks** |
+The "small part" is usually one class running alone, with no server and no database. That is why dozens of tests finish in a few seconds, and why you will actually run them after each change.
 
-`ExpenseService` needs three repositories, and a real repository needs a database. So we hand it mocks instead.
+## A first test for ExpenseService
+
+In the project you do not have to write `check` yourself. `spring-boot-starter-webmvc-test` in your `pom.xml` has been bringing in three libraries since day one: JUnit finds the tests and runs them, AssertJ compares results with `assertThat`, and Mockito makes stand-ins.
+
+You need stand-ins because `ExpenseService` asks for three repositories, and a real repository needs a database. Mockito creates an object with all the methods of a repository and nothing inside. That object is called a mock.
 
 Create `ExpenseServiceTest.java` in `src/test/java/com/example/expenses/expense`:
 
@@ -105,14 +101,20 @@ class ExpenseServiceTest {
 }
 ```
 
-- `import static` lets you call a `static` method without the class name in front.
-- `@Test` (`org.junit.jupiter.api`): JUnit reads this label when it runs, to know which methods are tests.
-- `mock(...)`: an object with all the methods of `ExpenseRepository` and nothing inside. Until you tell it otherwise, a method returns `null`, `0` or an empty list, depending on its type.
-- `when(...).thenAnswer(...)` tells the mock: whoever calls `save` with anything gets that same thing back.
-- `isThrownBy`: the code in the lambda must throw exactly this kind of exception.
-- `verifyNoInteractions(expenses)`: nobody called the repository, so nothing was saved.
+What is new in there:
 
-**See the test fail first.** Open `ExpenseService` and, in `create`, turn the line `rejectFutureDate(request.spentOn());` into a comment. Click the green triangle next to the name of the test class. `rejectsAnExpenseOfTomorrow` goes red:
+- `import static` lets you call a `static` method without the class name in front.
+- `@Test` (`org.junit.jupiter.api`) is the label that tells JUnit which methods are tests.
+- `mock(...)` makes a stand-in. Until you tell it otherwise, its methods return `null`, `0` or an empty list, depending on the type.
+- `when(...).thenAnswer(...)` is an instruction: whoever calls `save` with anything gets that same thing back.
+- `isThrownBy` demands that the code in the lambda throws exactly this kind of exception.
+- `verifyNoInteractions(expenses)` demands that nobody has called the repository, so nothing was saved.
+
+Click the green triangle next to the class name. Both tests are green.
+
+## Make it fail once
+
+A test that is green from the start has not yet shown that it guards anything. Open `ExpenseService`, turn the line `rejectFutureDate(request.spentOn());` in `create` into a comment, and run again. `rejectsAnExpenseOfTomorrow` goes red:
 
 ```text
 Expecting actual throwable to be an instance of:
@@ -121,13 +123,13 @@ but was:
   java.lang.NullPointerException: Cannot invoke "com.example.expenses.expense.Expense.getCategory()" because "expense" is null
 ```
 
-Read it closely: the test waited for an `InvalidFieldException` that never came. With no rule in the way, the code went on to `save`, and the mock had no instructions, so it returned `null`. The test is red because **the rule is missing**, which is exactly what it is there to notice. Red because you mistyped a date would tell you nothing.
+With the rule gone, the code went on to `save`, the mock had no instructions and returned `null`, and the code tripped over that `null`. So the test is red because the rule is missing, which is what it is there to notice. Put the line back, run again, green.
 
-Put the line back and run again: both are green.
+Some tests can never go red. `assertThat(created.amount());` has lost the comparison that should follow, so it checks nothing. When you later let an AI write tests, try the same trick: break one line of code and see whether anything complains.
 
-## Inside the machine
+## How JUnit calls those methods
 
-JUnit is only a program that calls your methods. A test that finishes without throwing has passed. Here it is in miniature:
+JUnit is only a program that calls your methods. One that finishes without throwing has passed. In miniature it looks like this, where `Runnable` is an interface that ships with Java and has one method, `run()`, and `Throwable` is the parent of every kind of error:
 
 ```java run
 import java.util.LinkedHashMap;
@@ -164,17 +166,11 @@ RED   takes 10 percent off: expected 90000, got 99990
 GREEN splits by three
 ```
 
-`Runnable` is an interface that ships with Java and has one method, `run()`. `Throwable` is the parent of every kind of error. One red test does not stop the ones after it.
+The middle one is red and the one after it still runs. The real JUnit also creates a new `ExpenseServiceTest` object for every `@Test` method, so each test gets fresh mocks, untouched by the instructions of the one before.
 
-The real JUnit also creates **a new `ExpenseServiceTest` object for every `@Test` method**. So each test gets fresh mocks, untouched by the instructions of the test before.
+## A clock that stands still
 
-There is no Spring here. The service receives everything through its constructor, so `new ExpenseService(...)` is all it takes. Time comes in the same way: in the test, `Clock` stands still at 1:30 in the morning of 21 December, so "tomorrow" is always the 22nd.
-
-## Common mistakes
-
-**Reading the real time in the code.** Change `LocalDate.now(clock)` to `LocalDate.now()` and run again. From 22 December 2026 on, `rejectsAnExpenseOfTomorrow` is red, because the 22nd is no longer in the future. A test must give the same result whatever day you run it.
-
-**A test that has never been red.** `assertThat(created.amount());` has no comparison after it, so it checks nothing and is always green. When an AI agent writes your tests, this matters even more: break one line of code and see whether any test goes red.
+The service receives one more thing from outside: the clock. In the test, `Clock` stands still at 1:30 in the morning of 21 December 2026, so "tomorrow" is always the 22nd. If the service called `LocalDate.now()` instead of `LocalDate.now(clock)`, then from 22 December 2026 on `rejectsAnExpenseOfTomorrow` would be red although nobody touched the code. A test has to give the same result whatever day you run it.
 
 ## Your turn
 

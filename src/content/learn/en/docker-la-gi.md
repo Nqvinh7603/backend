@@ -4,25 +4,13 @@ goal: Understand images, containers, volumes and ports, and know what a containe
 minutes: 35
 ---
 
-You typed `docker compose up -d --wait` and had PostgreSQL 19 without installing anything. Before you put your own app into a box like that, you should know what is inside the box.
+Ever since the lesson about PostgreSQL you have been typing `docker compose up -d --wait`. You never installed PostgreSQL, yet one is running and holds all your expenses. Where did it come from, and where exactly is it?
 
-## In plain words
+Your own app will soon run the same way, so it is worth a proper look.
 
-**Docker** packs a program together with everything it needs, such as libraries and settings files, so that it runs the same way wherever there is Docker.
+## Fetched from a store
 
-| Word | What it is | In the project |
-| --- | --- | --- |
-| **Image** | A read-only package of files: the program and all it needs | `postgres:19` |
-| **Container** | One running copy of an image | `db` in `compose.yaml` |
-| **Registry** | A store of images on the internet | Docker Hub, where `postgres:19` was downloaded from |
-| **Volume** | A place for data outside the container | `db-data` |
-| **Port** | A way in from your machine to the container | `127.0.0.1:5432:5432` |
-
-An image is to a container what a class is to an object: one image can produce many containers, each with a state of its own.
-
-## Try it
-
-Open a terminal in the project folder (Ubuntu: add `sudo` as before). Start the database:
+Open a terminal in the project folder (Ubuntu: add `sudo` as before):
 
 ```bash
 docker compose up -d --wait
@@ -34,9 +22,11 @@ NAME            IMAGE         COMMAND                  SERVICE   CREATED        
 expenses-db-1   postgres:19   "docker-entrypoint.s…"   db        5 seconds ago   Up 5 seconds (healthy)   127.0.0.1:5432->5432/tcp
 ```
 
-`127.0.0.1:5432->5432/tcp`: whoever knocks on port 5432 of your machine is led to port 5432 of the container.
+If every command answers `failed to connect to the docker API` or `Cannot connect to the Docker daemon`, Docker is not running. Open Docker Desktop.
 
-**A container to use once.** `--rm` removes it as soon as it finishes:
+The `IMAGE` column says `postgres:19`. An image is a read-only package of files with the PostgreSQL program and everything it needs. The first time you typed the command, Docker downloaded this package from Docker Hub, a store of images on the internet, also called a registry. Because everything is in the package, it runs the same way on any machine with Docker.
+
+One running copy of an image is a container, and this one is called `expenses-db-1`. An image is to a container what a class is to an object: one image can produce many containers. Make another one to use once; `--rm` removes it as soon as it finishes:
 
 ```bash
 docker run --rm postgres:19 postgres --version
@@ -46,7 +36,9 @@ docker run --rm postgres:19 postgres --version
 postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
 ```
 
-**Look inside.** `exec` runs one more command in a running container, here `ps`, which lists processes:
+## From the inside, then from the outside
+
+`exec` runs one more command in a running container. Ask which processes it has:
 
 ```bash
 docker compose exec db ps -ef
@@ -58,7 +50,7 @@ postgres       1       0  0 14:44 ?        00:00:00 postgres
 postgres      70       1  0 14:44 ?        00:00:00 postgres: checkpointer
 ```
 
-The box holds only PostgreSQL and the command you just typed. **Look in from the outside**, at the very same process:
+There is PostgreSQL and the `ps` command you just typed, nothing else. It looks like a separate computer with nothing else installed. Now stand outside and ask about the very same thing:
 
 ```bash
 docker compose top
@@ -70,17 +62,15 @@ db       1   dnsmasq  8973  8949  0   21:44  ?    00:00:00  postgres
 db       1   dnsmasq  9189  8973  0   21:44  ?    00:00:00  postgres: checkpointer
 ```
 
-The `PID` column is the number of the process. On the inside it is number 1, on the outside it is 8973.
+Look at `PID`, the number of the process. On the inside it believes it is number 1. On the outside it is 8973, one among many others. A container is an ordinary Linux process. There is no machine in there.
 
-## Inside the machine
+The impression of a separate machine is made by the Linux kernel, the core of the operating system. The kernel lets this process see only its own files, its own network and its own list of processes, a mechanism called a namespace. It can also set a maximum for CPU and memory, with a cgroup. And because all it does is start a process, a container starts very quickly.
 
-**A container is an ordinary Linux process.** There is no machine in there. It differs in three ways, and all three are the work of the Linux kernel, the core of the operating system:
+Windows and macOS have no Linux kernel. So Docker Desktop quietly runs a Linux virtual machine, a simulated computer with a kernel of its own, and all containers live inside it. Type `docker compose exec db uname -s`, which asks for the name of the kernel, and every computer answers `Linux`.
 
-- **Its own view** (**namespace**): it sees its own files, its own network, its own list of processes. That is why it believes it is number 1.
-- **Its own limits** (**cgroup**): you can set a maximum for CPU and memory.
-- **Files from the image**: reads come from the image, writes go into a layer that belongs to this container.
+## What you lose with a container
 
-The third point explains how many containers can share one image without breaking each other's files:
+All containers started from `postgres:19` read the same image. When they write, each one writes to a layer of its own, so they do not break each other's files:
 
 ```java run
 import java.util.HashMap;
@@ -120,7 +110,7 @@ Box 1: PostgreSQL 19, hello
 Box 2: PostgreSQL 19, null
 ```
 
-Deleting a container deletes that layer. Data you want to keep has to live in a **volume**, a folder that Docker manages and attaches to the container:
+Deleting a container deletes that layer. Had your expenses been written there, they would have vanished with your first `docker compose down`. They are still here because `compose.yaml` attaches a volume called `db-data`, a folder that Docker manages and keeps outside the container:
 
 ```mermaid
 flowchart LR
@@ -130,21 +120,17 @@ flowchart LR
     C -->|"writes data"| V["Volume db-data"]
 ```
 
-**And on Windows and macOS?** A Linux container needs a Linux kernel, which neither of them has. Docker Desktop quietly runs a Linux **virtual machine**: a simulated computer with a kernel of its own. All containers live inside it. Type `docker compose exec db uname -s`, which asks for the name of the kernel, and every computer answers `Linux`.
+One flag to be careful with: `docker compose down` deletes the container and keeps the volume, while `docker compose down -v` deletes the volume too. The data is gone for good, and Docker does not ask.
 
-A container starts quickly because it only means starting a process. In return, its walls are thinner than those of a virtual machine: containers share one kernel, so a hole in the kernel can affect them all.
+## The door at 5432
 
-## Common mistakes
+Your app runs outside the container and can still reach the database, because of `127.0.0.1:5432->5432/tcp` in the first table. Whoever knocks on port 5432 of your machine is led to port 5432 of the container.
 
-**Docker is not running.** Every command answers `failed to connect to the docker API` or `Cannot connect to the Docker daemon`. Open Docker Desktop and try again.
-
-**Adding `-v` to `down`.** `docker compose down` deletes the container and keeps the volume. `docker compose down -v` deletes the volume too, and the data is gone for good.
-
-**Writing `"5432:5432"` without `127.0.0.1`.** The port is then open on every network address of your machine, so anyone on the same Wi-Fi may knock. On a Linux server it is worse: Docker adds its own network rules, so the firewall `ufw` does not block that port.
+The `127.0.0.1` part means that only callers from this machine are let in. If you shorten it to `"5432:5432"`, the port is open on every network address of your machine, and anyone on the same Wi-Fi may knock. On a Linux server it is worse: Docker adds its own network rules, so the firewall `ufw` does not block that port.
 
 ## Your turn
 
-See for yourself what is lost and what stays.
+Delete the container and see what is lost and what stays.
 
 1. Write a file inside the container and read it back:
 
@@ -153,20 +139,20 @@ docker compose exec db sh -c "echo hello > /tmp/note.txt"
 docker compose exec db cat /tmp/note.txt
 ```
 
-2. Delete the container and create a new one:
+2. Delete the container and create a new one. Do not add `-v`:
 
 ```bash
 docker compose down
 docker compose up -d --wait
 ```
 
-3. Read the file again. You are right when it is **gone**:
+3. Read the file again with the `cat` command from step 1. You are right when it is gone:
 
 ```text
 cat: /tmp/note.txt: No such file or directory
 ```
 
-4. Start the app and list your expenses. They are **still there**, because they are in the volume. Type `docker volume ls` to see its name, which ends in `_db-data`.
+4. Start the app and list your expenses. They are still there, because they are in the volume. Type `docker volume ls` to see its name, which ends in `_db-data`.
 
 ## Check yourself
 

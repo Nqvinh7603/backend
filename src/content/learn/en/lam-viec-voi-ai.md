@@ -4,53 +4,31 @@ goal: Hand a task to an AI agent in a way you can check, and know where to look 
 minutes: 40
 ---
 
-You wrote a whole API with your own hands, so by now you can read somebody else's code. An AI agent finishes an endpoint in a few minutes. But you are the one who merges it, and when it breaks at midnight, you are the one who repairs it.
+You type into the chat: "please add deleting categories". A few minutes later there is an endpoint, and the heart of it is this method:
 
-## In plain words
+```java
+public void delete(Long ownerId, Long id) {
+    categories.deleteById(id);
+}
+```
 
-A **language model** is a program that continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on.
+It compiles. You try deleting an empty category, and it works. You try one that still has expenses, get a 409, and nothing is lost. The method is short and looks like its neighbours. Ready to merge?
 
-An **AI agent** is such a model with permission to use tools: read files, change files, run commands. It acts, looks at the result and acts again until it believes it is done.
+## Minh can delete Lan's category
 
-Treat it as a colleague who types very fast and joined the project this morning. It does not know the rules you have not told it.
-
-## Try it
-
-The task: let people delete a category. "Please add deleting categories" leaves too much open. Write it again in five parts:
+Look at the first parameter again. The method takes `ownerId` and then forgets it, so anybody who is logged in can delete somebody else's category. Trying it alone, you would never notice. A test with two people notices at once:
 
 ```text
-Task: add DELETE /api/categories/{id}.
-
-Rules:
-- Deleted: answer 204.
-- No such category, or it belongs to somebody else: answer 404.
-- The category still has expenses: answer 409 and delete nothing.
-
-Read first: CategoryService, and how ExpenseService deletes an expense. Do it the same way.
-
-Do not: change migrations, add libraries, or change existing tests.
-
-Check: write CategoryDeleteTest for all three rules, modelled on ExpenseFlowTest.
-Run ./mvnw verify and show me the result.
+CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
+expected: 404
+ but was: 204
 ```
 
-- **Rules** use things you can measure: a status code, data that is kept or gone.
-- **Read first** points to an example, so that new code looks like the old code.
-- **Do not** keeps the change small enough for you to read all of it.
-- **Check** lets it notice its own mistakes and repair them before it is your turn.
+Changing it to `categories.delete(find(ownerId, id));` repairs it. The more interesting question is why wrong code looked so good. A language model continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on. So even its wrong code is tidy and in the right style. And the rule "only the owner may delete" is something you never told it.
 
-Rules that every task needs, such as "money is a whole number of đồng", go into a file in the root folder. Many agents read `AGENTS.md` or `CLAUDE.md` by themselves when they start.
+## When it stops
 
-Work on a branch of its own. When it is done, read before you believe:
-
-```bash
-git status
-git diff main
-```
-
-## Inside the machine
-
-An agent is a loop. Here it is in miniature, with the answers of the model written in advance:
+An AI agent is such a model with permission to use tools: read files, change files, run commands. Inside, it is a loop. In this miniature the answers of the model are written in advance:
 
 ```java run
 import java.util.ArrayList;
@@ -106,47 +84,55 @@ public class Main {
 5. done
 ```
 
-Two things follow:
+The model knows only what is in `history`. A rule you did not write or a file it did not open does not exist for it. And what pulled it back on course in turn 3 was a red test. Without tests, it stops when the code looks finished.
 
-- The model knows only what is in `history`. A rule you did not write or a file it did not open does not exist for it.
-- The tests pull it back on course. Without tests, it stops when the code **looks** finished.
+## Hand it over again, with rules
 
-"Looks finished" is the dangerous part. The model picks the most plausible text, so even its wrong code is tidy, in the right style and politely commented.
-
-## Common mistakes
-
-**Right for one person, wrong for two.** This method compiles, deletes an empty category, and leads to a 409 when the category still has expenses:
-
-```java
-public void delete(Long ownerId, Long id) {
-    categories.deleteById(id);
-}
-```
-
-It takes `ownerId` and then forgets it. Minh can delete Lan's category. Of the three tests, only one notices:
+Give it the same task again, this time as you would to a colleague who types very fast and joined the project this morning:
 
 ```text
-CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
-expected: 404
- but was: 204
+Task: add DELETE /api/categories/{id}.
+
+Rules:
+- Deleted: answer 204.
+- No such category, or it belongs to somebody else: answer 404.
+- The category still has expenses: answer 409 and delete nothing.
+
+Read first: CategoryService, and how ExpenseService deletes an expense. Do it the same way.
+
+Do not: change migrations, add libraries, or change existing tests.
+
+Check: write CategoryDeleteTest for all three rules, modelled on ExpenseFlowTest.
+Run ./mvnw verify and show me the result.
 ```
 
-Change it to `categories.delete(find(ownerId, id));` and all three are green. That is why the rule about "somebody else" has to be in the request.
+The rules use things you can measure: a status code, data that is kept or gone. "Read first" points to an example to follow. "Do not" keeps the change small enough for you to read all of it. The check lets it notice its own mistakes and repair them before it is your turn.
 
-**Letting the agent change a test to make it green.** Read the diff of the tests first. If a test was deleted, loosened, or only compares with what the mock returned, green means nothing.
+Rules that every task needs, such as "money is a whole number of đồng", go into a file in the root folder. Many agents read `AGENTS.md` or `CLAUDE.md` by themselves when they start.
 
-**Trusting the names and versions it writes.** It learned from a lot of old code, so it often writes `@MockBean` or `spring-boot-starter-web`. Compile it, run it, then check the official documentation.
+Some things you do not hand over. Do not paste `.env`, tokens or user data into a chat, do not let an agent SSH into the live server, and type commands that delete data yourself.
 
-**Handing over the keys.** Do not paste `.env`, tokens or user data into a chat. Do not let an agent SSH into the live server. Commands that delete data are for you to type.
+## Read before you merge
 
-When you read a diff, look hardest at four things: who may do this, money, migrations, and what happens if it fails halfway.
+Let it work on a branch of its own. When it says it is done:
+
+```bash
+git status
+git diff main
+```
+
+Read the tests first. If a test was deleted, loosened, or only compares with what the mock returned, green means nothing. Then read the code, and look hardest at four things: who may do this, money, migrations, and what happens if it fails halfway.
+
+It learned from a lot of old code, so it often writes `@MockBean` or `spring-boot-starter-web`. Check method names and version numbers in the official documentation.
+
+Reading like this takes time, sometimes longer than the agent took to write. But when the app breaks at midnight, you are the one who gets up to repair it.
 
 ## Your turn
 
 If you have no agent, write the code yourself and keep the other steps.
 
-1. Create a branch `delete-category`. Add `createCategory` to `ApiClient`, modelled on `createExpense`. Write `CategoryDeleteTest` with the three tests **first**, then run it. Two are red. The 404 test is green already, because a path that does not exist answers 404 too.
-2. Hand over the task in the five parts.
+1. Create a branch `delete-category`. Add `createCategory` to `ApiClient`, modelled on `createExpense`. Write `CategoryDeleteTest` with the three tests first, then run it. Two are red. The 404 test is green already, because a path that does not exist answers 404 too.
+2. Hand over the task as in the example above.
 3. Read `git diff main`. For each line, say what it does. Ask the agent about any line you cannot explain, then check its answer.
 4. Break it: replace `find(ownerId, id)` with a lookup that ignores the owner. Exactly one test must go red. Put it back.
 5. Open a pull request, wait for a green CI, merge.

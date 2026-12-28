@@ -5,11 +5,11 @@ minutes: 15
 kind: sheet
 ---
 
-Chặng này có nhiều công cụ, nhưng chỉ kể một câu chuyện: bạn sửa một dòng code, và vài phút sau người dùng thấy nó. Mỗi công cụ đứng ở một khúc của con đường đó, và mỗi khúc chặn một loại lỗi.
+Bạn sửa một câu báo lỗi trên laptop. Vài phút sau, Lan mở điện thoại và thấy câu mới. Gần hết các bài vừa rồi nằm trên quãng đường đó. Kể lại được nó đi qua những đâu, và mỗi chỗ chặn được loại lỗi nào, là bạn đã nắm chặng này.
 
 ## Mỗi thứ một câu
 
-Che cột phải, tự nói.
+Che cột phải, nói ra bằng lời của bạn, rồi mới mở ra so. Bí ở đâu thì bấm vào tên để về bài đó.
 
 | Thứ | Một câu |
 | --- | --- |
@@ -26,11 +26,11 @@ Che cột phải, tự nói.
 | [SSH](https://steelreed.com/learn/thue-server-va-ssh/) | Dòng lệnh từ xa, vào bằng cặp khoá. |
 | [HTTPS](https://steelreed.com/learn/len-server-voi-https/) | HTTP trong lớp mã hoá, có chứng chỉ chứng minh tên miền. |
 | [Sao lưu](https://steelreed.com/learn/sao-luu-va-khoi-phuc/) | Bản chép ở nơi khác, và đã khôi phục thử. |
-| [AI agent](https://steelreed.com/learn/lam-viec-voi-ai/) | Viết nhanh thay bạn. Luật, test và việc đọc diff vẫn là của bạn. |
+| [AI agent](https://steelreed.com/learn/lam-viec-voi-ai/) | Mô hình ngôn ngữ được dùng công cụ. Nó viết, bạn đặt luật, giữ test và đọc diff. |
 
-## Nhìn file là nhớ
+## Kể lại từ file ci.yml
 
-Đọc từ trên xuống, tự nói: chạy ở máy nào, và nếu hỏng thì chuyện gì dừng lại.
+Đọc từ trên xuống. Ở mỗi job, tự nói nó chạy ở máy nào, và nếu nó hỏng thì cái gì dừng lại. Phần dưới file là để so.
 
 ```yaml file=".github/workflows/ci.yml"
 jobs:
@@ -61,7 +61,7 @@ jobs:
 - `needs`: khúc trước đỏ thì khúc sau không chạy.
 - `if`: pull request chỉ chạy test, không đưa gì lên server.
 - `pull` lấy image mới. `up` thay container. `--wait` đợi app báo khoẻ, không khoẻ thì job đỏ.
-- `.env` không có mặt ở đây. Nó nằm trên server, và ở yên đó.
+- `.env` không có mặt ở đây, vì nó chỉ nằm trên server.
 
 ## Dễ nhầm
 
@@ -103,4 +103,4 @@ Code và image ở GitHub, `.env` bạn cất riêng ở nơi an toàn, và bả
 
 ## Đi tiếp khi nào
 
-API của bạn mở được bằng `https://` từ điện thoại dùng mạng di động. Bạn sửa một câu chữ, merge, và thấy nó đổi mà không đụng vào server. Bạn đã khôi phục được một bản sao lưu. Tới đây bạn có một sản phẩm thật. Chặng sau giúp bạn kể về nó cho người khác hiểu.
+Tắt Wi-Fi trên điện thoại, dùng mạng di động mở API của bạn bằng `https://`. Sửa một câu chữ, merge, thấy nó đổi mà không đụng vào server. Khôi phục được một bản sao lưu, đếm dòng thấy khớp. Làm được cả ba thì đi tiếp. Chặng sau là kể về sản phẩm này cho người chưa từng thấy nó.

@@ -4,39 +4,31 @@ goal: Đọc log để tìm ra vì sao app không khởi động hay trả 500, 
 minutes: 35
 ---
 
-Người dùng báo "lúc 9 giờ tối nó lỗi". Client chỉ nhận được câu "Something went wrong on our side", còn trên server thì không có IntelliJ để dừng từng dòng. Thứ để lần theo là những gì app đã tự ghi.
+Lan nhắn: "Tối qua lúc chín giờ mười lăm, bấm lưu khoản chi thì nó lỗi". Màn hình của Lan chỉ có câu "Something went wrong on our side". Sáng nay bạn thử lại thì chạy bình thường, mà trên server cũng không có IntelliJ để dừng từng dòng.
 
-## Nói dễ hiểu
+Thứ còn lại từ tối qua là những gì app đã tự ghi ra, gọi là log.
 
-**Log** là nhật ký của app: lúc nào, ở class nào, chuyện gì. Mỗi dòng có một **mức** (level) nói nó nghiêm trọng tới đâu:
+## Đọc một dòng log
 
-| Mức | Dùng khi | Trong dự án |
-| --- | --- | --- |
-| `ERROR` | Hỏng, cần người xem | Lỗi 500 không lường trước |
-| `WARN` | Lạ, nhưng app tự xử lý được | Database từ chối một thay đổi |
-| `INFO` | Việc đáng nhớ đã xảy ra | Gộp nhóm, đăng ký tài khoản |
-| `DEBUG` | Chi tiết để tìm lỗi | Từng câu SQL |
-| `TRACE` | Chi tiết hơn nữa | Chưa dùng |
-
-Mặc định, Spring Boot in từ `INFO` trở lên.
-
-## Viết thử
-
-Bạn đã viết dòng log này ở `CategoryService`:
+Bạn đã viết một dòng log ở `CategoryService`:
 
 ```java
 log.info("Merged category {} into {}, moved {} expenses", sourceId, targetId, moved);
 ```
 
-Mỗi `{}` nhận một giá trị, theo thứ tự. Gộp hai nhóm rồi nhìn log:
+Mỗi `{}` nhận một giá trị, theo thứ tự. Gộp hai nhóm rồi nhìn xuống màn hình đang chạy app:
 
 ```text
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-Từ trái sang: thời điểm, mức, số của tiến trình, tên app, **thread** đang chạy request, class ghi dòng này (tên package viết tắt), rồi nội dung. Nhiều request chạy cùng lúc thì các dòng xen vào nhau, và tên thread giúp bạn gỡ ra.
+Từ trái sang là thời điểm, mức nghiêm trọng, số của tiến trình, tên app, thread đang chạy request, class ghi dòng này (tên package viết tắt), rồi nội dung. Chuyện của Lan thì tìm quanh 21:15. Nhiều request chạy cùng lúc thì các dòng xen vào nhau, và tên thread giúp bạn gỡ ra.
 
-**Một lần khởi động hỏng.** Tắt app, chạy `docker compose stop` để tắt database, rồi bật app lại. Bỏ các dòng `at` đi, màn hình còn lại như sau:
+Spring Boot in log ra màn hình, không tự ghi file, đóng cửa sổ là mất. Trên server, Docker giữ phần chữ này lại và `docker compose logs` đọc ra.
+
+## App không bật lên nữa
+
+Tắt app, chạy `docker compose stop` để tắt database, rồi bật app lại. Bỏ các dòng `at` đi, màn hình còn:
 
 ```text
 Application run failed
@@ -48,19 +40,27 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-Đọc theo thứ tự này:
+Nguyên nhân thật nằm dưới cùng. Driver không nối được nên ném `PSQLException`. Flyway bọc nó trong lỗi của mình rồi ném tiếp, Spring lại bọc thêm. Java in lớp ngoài cùng trước, mỗi `Caused by` là bóc đi một lớp.
 
-1. Tìm khung `APPLICATION FAILED TO START`. Có nó thì Spring đã viết sẵn lý do, đọc phần `Description` là đủ.
-2. Không có thì kéo xuống `Caused by` **cuối cùng**, rồi đọc ngược lên một, hai cái. Ở đây là: không nối được tới `localhost:5432`.
-3. Lỗi trong code của bạn thì tìm dòng `at com.example.expenses...` đầu tiên. Đó là chỗ để mở ra xem.
+Vì vậy hãy đọc theo thứ tự này:
+
+1. Tìm khung `APPLICATION FAILED TO START`. Có nó thì Spring đã viết sẵn lý do ở phần `Description`.
+2. Không có thì kéo xuống `Caused by` cuối cùng, rồi đọc ngược lên một, hai cái. Ở đây là không nối được tới `localhost:5432`.
+3. Lỗi trong code của bạn thì tìm dòng `at com.example.expenses...` đầu tiên và mở file đó ra.
 
 Chạy `docker compose start` rồi bật lại app.
 
-## Bên trong máy
+Đọc được vậy là nhờ code ghi đủ. `log.error("Lỗi: " + e.getMessage())` để lại đúng một câu, không biết hỏng ở dòng nào. Hãy đưa cả exception vào cuối, không cần `{}`:
 
-Vì sao nguyên nhân thật nằm dưới cùng? Driver không nối được nên ném `PSQLException`. Flyway bắt lấy, bọc trong lỗi của nó rồi ném tiếp. Spring lại bọc thêm. Java in lớp ngoài cùng trước, mỗi `Caused by` là bóc đi một lớp.
+```java
+log.error("Unexpected error", e);
+```
 
-Còn khi bạn gọi `log.info(...)`, thư viện **Logback** hỏi trước: logger này đang ở mức nào? Tên logger là tên đầy đủ của class. Chưa ai đặt mức cho nó thì hỏi package cha, rồi cha của cha, tới `root`:
+## Hỏi kỹ một chỗ thôi
+
+Dòng log lúc nãy có chữ `INFO`. Đó là mức (level). `ERROR` là hỏng và cần người xem, như một lỗi 500 không lường trước. `WARN` là lạ nhưng app tự xử lý được, như khi database từ chối một thay đổi. `INFO` là việc đáng nhớ đã xảy ra. `DEBUG` là chi tiết để tìm lỗi, `TRACE` còn chi tiết hơn. Mặc định Spring Boot in từ `INFO` trở lên.
+
+Muốn xem SQL mà bật `DEBUG` cho tất cả thì bạn chìm trong chữ. Logback, thư viện ghi log, cho đặt mức theo từng nơi. Mỗi logger mang tên đầy đủ của class. Chưa ai đặt mức cho nó thì Logback hỏi package cha, rồi cha của cha, tới `root`:
 
 ```java run
 import java.util.List;
@@ -98,13 +98,11 @@ INFO com.example.expenses.CategoryService: gộp nhóm 1 vào 2
 DEBUG org.hibernate.SQL: select ... from category
 ```
 
-Vì vậy một dòng `logging.level.org.hibernate.SQL=debug` bật được riêng phần SQL.
+Có hai dòng `DEBUG`, chỉ dòng của Hibernate được in. Trong `application.properties`, dòng `logging.level.org.hibernate.SQL=debug` làm đúng việc đó.
 
-Spring Boot in log ra **màn hình**, không tự ghi file. Đóng cửa sổ là mất. Trên server, Docker giữ phần chữ này lại, và `docker compose logs` đọc ra.
+## Mật khẩu trong nhật ký
 
-## Chỗ hay sai
-
-**Ghi mật khẩu hoặc token.** Log được giữ lâu và nhiều người đọc. In cả request là lộ hết:
+Log được giữ lâu và nhiều người đọc. In cả request đăng nhập là mật khẩu nằm luôn ở đó:
 
 ```java run
 public class Main {
@@ -130,21 +128,13 @@ public class Main {
 Đăng nhập: Safe[email=lan@example.com]
 ```
 
-`toString` như vậy chỉ chặn được việc in cả object. Ai viết `request.password()` vào log thì vẫn lộ. Header `Authorization` cũng không được ghi: ai có token thì dùng được tài khoản đó tới khi token hết hạn.
-
-**Đánh rơi stack trace.** `log.error("Lỗi: " + e.getMessage())` chỉ còn một câu, không biết hỏng ở dòng nào. Đưa cả exception vào cuối, không cần `{}`:
-
-```java
-log.error("Unexpected error", e);
-```
-
-**Dán nguyên log cho AI hỏi.** Xoá mật khẩu, token và email trong đó trước.
+Viết lại `toString` chỉ chặn được việc in cả object. Ai viết `request.password()` vào log thì vẫn lộ. Header `Authorization` cũng không được ghi, vì ai có token thì dùng được tài khoản đó tới khi token hết hạn. Trước khi dán log cho AI hỏi, xoá mật khẩu, token, email trong đó.
 
 ## Tự làm
 
 Gây một lỗi 500 rồi tìm ra nó chỉ bằng log.
 
-1. Ghi một khoản chi **không có nhóm** và nhớ `id` của nó.
+1. Ghi một khoản chi không có nhóm và nhớ `id` của nó.
 2. Trong `ExpenseResponse.from`, đổi `category == null ? null : CategoryResponse.from(category)` thành `CategoryResponse.from(category)`. Chạy lại app, rồi xem khoản chi đó bằng `GET /api/expenses/` kèm `id`. Client nhận 500 và không biết vì sao.
 3. Trong log, tìm `Unexpected error`. Bạn đã đúng khi thấy:
 

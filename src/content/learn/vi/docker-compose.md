@@ -4,25 +4,13 @@ goal: Bật cả app, database và cửa HTTPS bằng một lệnh, đúng cách
 minutes: 45
 ---
 
-Image của bạn chạy được, nhưng nó tìm database ở `localhost` và không thấy. Trên server còn cần thêm một chương trình lo HTTPS. Bật tay ba container theo đúng thứ tự, đúng mật khẩu, sau mỗi lần khởi động lại máy là việc rất dễ sai.
+Cuối bài trước, app của bạn chạy được trong container rồi tắt ngay, vì trong đó không có database nào ở `localhost`. Lên server thì cần cả database, cả app, thêm một chương trình lo HTTPS. Mỗi lần máy khởi động lại mà phải bật tay ba thứ, đúng thứ tự, đúng mật khẩu, thì sớm muộn cũng sai.
 
-## Nói dễ hiểu
+Bạn đã dùng Docker Compose để bật một container từ `compose.yaml`. Bật ba cái cũng là chuyện đó, chỉ là file dài hơn.
 
-**Docker Compose** đọc một file YAML ghi mọi container bạn cần, rồi bật, nối và tắt chúng cùng nhau. Mỗi mục trong `services` là một container.
+## App còn sống không
 
-Bạn đã có `compose.yaml` để bật database lúc viết code. Giờ ta viết file thứ hai cho server, gồm ba service:
-
-| Service | Việc |
-| --- | --- |
-| `db` | PostgreSQL |
-| `app` | Image bạn vừa build |
-| `caddy` | Nhận HTTPS từ bên ngoài rồi chuyển cho `app` |
-
-Chương trình đứng ở cửa như `caddy` gọi là **reverse proxy**.
-
-## Viết thử
-
-**Bước 1.** Compose cần một chỗ để hỏi "app sống chưa?". **Actuator** là thư viện của Spring Boot thêm sẵn đường dẫn `/actuator/health` cho việc đó:
+Khi có nhiều container, Compose phải biết app đã chạy được chưa mới cho người dùng vào. Actuator là thư viện của Spring Boot thêm sẵn đường dẫn `/actuator/health` để Compose hỏi:
 
 ```xml file="pom.xml"
         <dependency>
@@ -37,9 +25,11 @@ Người hỏi không có token, nên mở riêng đường dẫn này trong `Se
 .requestMatchers("/actuator/health/**").permitAll()
 ```
 
-Người lạ gọi vào chỉ thấy `UP` hay `DOWN`, không thấy chi tiết. Mặc định Actuator không đưa phần nào khác ra HTTP. Build lại image bằng lệnh ở bài trước, vì code đã đổi.
+Người lạ gọi vào chỉ thấy `UP` hay `DOWN`. Mặc định Actuator không đưa phần nào khác ra HTTP. Code đã đổi, nên build lại image bằng lệnh ở bài trước.
 
-**Bước 2.** Tạo `compose.prod.yaml` cạnh `compose.yaml`, bắt đầu từ database:
+## File cho server
+
+Tạo `compose.prod.yaml` cạnh `compose.yaml`. Mỗi mục trong `services` là một container, bắt đầu từ database:
 
 ```yaml file="compose.prod.yaml"
 services:
@@ -60,11 +50,9 @@ services:
       retries: 10
 ```
 
-- `restart: unless-stopped`: container chết hay máy khởi động lại thì Docker tự bật lại, trừ khi chính bạn đã tắt nó.
-- `${DB_PASSWORD:?...}`: lấy từ file `.env` nằm cạnh. Thiếu thì Compose dừng và in câu phía sau.
-- Không có `ports`, nên từ ngoài không vào được database.
+Với `restart: unless-stopped`, container chết hay máy khởi động lại thì Docker tự bật lại, trừ khi chính bạn đã tắt nó. `${DB_PASSWORD:?...}` lấy từ file `.env` nằm cạnh, thiếu thì Compose dừng và in câu phía sau. Không có `ports`, nên từ ngoài không vào được database.
 
-**Bước 3.** Thêm app:
+Viết tiếp xuống dưới, app:
 
 ```yaml file="compose.prod.yaml"
   app:
@@ -94,12 +82,11 @@ services:
       retries: 3
 ```
 
-- `environment` chính là các biến môi trường mà `application.properties` đang chờ.
-- `depends_on` với `service_healthy`: đợi database trả lời được rồi mới bật app.
-- `healthcheck` gửi một request tới `/actuator/health/readiness` và tìm chữ `"UP"`. Dòng dài đó làm việc của `curl`.
-- `mem_limit`: app dùng tối đa 512 MB.
+Phần `environment` chính là các biến mà `application.properties` đang chờ. `depends_on` với `service_healthy` nghĩa là đợi database trả lời được rồi mới bật app. Dòng dài trong `healthcheck` làm việc của `curl`: gửi một request tới `/actuator/health/readiness` rồi tìm chữ `"UP"`. `mem_limit` cho app dùng tối đa 512 MB.
 
-**Bước 4.** Thêm cửa vào, và khai báo volume:
+## Caddy đứng ở cửa
+
+Service cuối cùng là `caddy`. Nó nhận HTTPS từ bên ngoài rồi chuyển request cho `app`, loại chương trình này gọi là reverse proxy:
 
 ```yaml file="compose.prod.yaml"
   caddy:
@@ -123,7 +110,7 @@ volumes:
   caddy-data:
 ```
 
-`${HTTP_PORT:-80}` nghĩa là không đặt gì thì dùng 80. Caddy đọc file `Caddyfile`, tạo nó cạnh đó:
+`${HTTP_PORT:-80}` là không đặt gì thì dùng 80. Caddy đọc cấu hình từ `Caddyfile`, tạo file đó ngay cạnh. Nó dặn nén câu trả lời và chuyển request cho `app` ở cổng 8080:
 
 ```text file="Caddyfile"
 {$SITE_ADDRESS} {
@@ -132,9 +119,7 @@ volumes:
 }
 ```
 
-Request tới địa chỉ này thì nén câu trả lời, và chuyển cho `app` ở cổng 8080.
-
-**Bước 5.** Thêm vào đầu `.env.example`:
+Hai biến mới cũng phải có tên trong `.env.example`, thêm vào đầu file:
 
 ```text file=".env.example"
 # Your domain. Use localhost to try the whole setup on your own machine.
@@ -144,7 +129,7 @@ SITE_ADDRESS=expenses.example.com
 APP_IMAGE=ghcr.io/your-github-name/expense-tracker:latest
 ```
 
-## Bên trong máy
+## Vì sao ghi db mà không ghi localhost
 
 ```mermaid
 flowchart LR
@@ -156,21 +141,19 @@ flowchart LR
     D --> E["Volume db-data"]
 ```
 
-Compose tạo một mạng riêng cho ba container. Mỗi container có địa chỉ riêng, và Docker trả lời câu hỏi "`db` ở địa chỉ nào". Địa chỉ đổi sau mỗi lần tạo lại, còn cái tên thì không.
+Trong container, `localhost` là chính container đó. Container `app` không có PostgreSQL nào, vì vậy bài trước nó mới báo lỗi.
 
-Trong container, `localhost` là **chính container đó**. Trong container `app` không có PostgreSQL nào, nên bài trước app mới báo lỗi.
+Compose tạo một mạng riêng cho ba container, và Docker trả lời câu hỏi "`db` ở địa chỉ nào". Địa chỉ có thể đổi mỗi lần tạo lại container, còn tên service thì không. Nên `DB_URL` ghi `db:5432`, `Caddyfile` ghi `app:8080`.
 
-## Chỗ hay sai
+## Đừng bật nó trong thư mục dự án
 
-**Chạy bản server ngay trong thư mục dự án.** Compose đặt tên volume theo tên thư mục. Hai file cùng thư mục, cùng có `db-data`, nên dùng **chung một database**. PostgreSQL chỉ đọc `POSTGRES_PASSWORD` lúc tạo database lần đầu, tức là mật khẩu cũ vẫn còn hiệu lực:
+Compose đặt tên volume theo tên thư mục. Hai file cùng thư mục, cùng có `db-data`, là dùng chung một database. PostgreSQL chỉ đọc `POSTGRES_PASSWORD` lúc tạo database lần đầu, nên nó vẫn giữ mật khẩu cũ và từ chối mật khẩu mới trong `.env`:
 
 ```text
 FATAL: password authentication failed for user "expenses"
 ```
 
-Vì vậy phần dưới dùng một thư mục riêng.
-
-**Gõ `down -v` theo thói quen.** `down` bỏ container và mạng, dữ liệu còn. Thêm `-v` là xoá luôn volume, tức là **xoá database**, không hỏi lại.
+Vì vậy phần dưới dùng một thư mục riêng. Và dù ở thư mục nào, đừng gõ `down -v` theo thói quen. `down` bỏ container và mạng, thêm `-v` là xoá luôn volume, tức là xoá database mà không hỏi lại.
 
 ## Tự làm
 

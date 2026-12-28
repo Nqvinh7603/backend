@@ -4,19 +4,13 @@ goal: Run the same build of the app in different places without changing code, a
 minutes: 35
 ---
 
-On your machine the database is at `localhost` and its password is `expenses`. On the server both are different. If you edit a file and rebuild for each place, one day you will connect to the wrong database or push a real password to GitHub.
+`application.properties` says the database is at `localhost` and the password is `expenses`. On a server the address is different, and the password had better be. You could edit the file and rebuild for each place, until the day you forget to change it back: either the app on your machine writes to the real database, or the real password is on GitHub.
 
-## In plain words
+Values that change with the place are called configuration. It is better to have one build of the app and let each place pass in its own configuration.
 
-**Configuration** means the values that change with the place where the app runs, such as the database address or the port.
+## Leave gaps in application.properties
 
-A **secret** is configuration that lets whoever has it act in place of the app: the database password, the key that signs JWTs.
-
-An **environment variable** is a name and a value that a program receives when it is started. You have used one already: `JWT_SECRET`. The app stays the same, and each place passes in its own values.
-
-## Try it
-
-**Step 1.** In `application.properties`, replace the three `spring.datasource` lines:
+You have passed in a value like this before, with `JWT_SECRET`. It is an environment variable: a name and a value that a program receives when it is started. Do the same for the three `spring.datasource` lines:
 
 ```properties
 # The defaults match compose.yaml, so the app runs on your machine without any setup.
@@ -26,9 +20,9 @@ spring.datasource.username=${DB_USER:expenses}
 spring.datasource.password=${DB_PASSWORD:expenses}
 ```
 
-`${NAME:default}` means: use the variable `NAME` if it exists, otherwise use what follows the **first** colon. The file `compose.prod.yaml` arrives in the Docker Compose lesson.
+`${DB_URL:...}` means: use the variable `DB_URL` if it exists, otherwise use what follows the first colon. The `compose.prod.yaml` in the comment arrives in the Docker Compose lesson.
 
-**Step 2.** Try passing in a wrong password. macOS, Linux:
+Pass in a wrong password and see whether the app listens. macOS, Linux:
 
 ```bash
 DB_PASSWORD=wrong ./mvnw spring-boot:run
@@ -48,9 +42,13 @@ The app stops, and the last `Caused by` is:
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-So the environment variable did win over the default.
+It used your password `wrong` and ignored the default. Keep in mind that a variable set in one terminal window does not reach IntelliJ or another window.
 
-**Step 3.** Create `.env.example` in the root folder. It lists the **names** of the variables a server needs, without real values:
+## What may go to GitHub
+
+The password `expenses` may stay in the file, because the database port is open only to your machine and the data is for practice. The password on the server and `JWT_SECRET` may never. Whoever has them can act in place of the app, which is why this kind of setting has its own name: a secret.
+
+On the server, the secrets will live in a file called `.env`. Whoever sets up the server has to know what to fill in, so Git keeps a sample with only the names. Create `.env.example` in the root folder:
 
 ```text
 # Copy this file to .env on the server and fill in real values. Never commit .env.
@@ -62,31 +60,26 @@ DB_PASSWORD=replace-me
 JWT_SECRET=replace-me
 ```
 
-Check that `.gitignore` has these two lines. The `!` means "except this one":
+Then check that `.gitignore` has these two lines. The `!` means "except this one":
 
 ```text
 .env
 !.env.example
 ```
 
-What goes into Git and what does not:
+It is Docker Compose that reads `.env`. Spring Boot does not, so putting one in the project folder and running `./mvnw` changes nothing.
 
-| Value | Into Git? |
-| --- | --- |
-| `spring.jpa.open-in-view=false` | Yes, it is the same everywhere |
-| The password `expenses` of the database on your machine | Acceptable: the port is open only to your machine and the data is for practice |
-| `.env.example` | Yes, it has only names |
-| `.env`, the passwords on the server, `JWT_SECRET` | **Never** |
+If you ever commit a secret, change the secret at once. Deleting it in a later commit is not enough, because Git history still has it. A new `JWT_SECRET` makes every token issued so far invalid and everybody has to log in again.
 
-## Inside the machine
+## Two places set the same value
 
-At startup, Spring collects settings from many sources. When a name appears in more than one, the stronger source wins. The three you will meet most, strongest first:
+At startup, Spring collects settings from many sources. The three you will meet most, strongest first:
 
 1. A command-line argument: `--server.port=8082`
 2. An environment variable: `SERVER_PORT=8081`
 3. `application.properties` inside the app
 
-With the first two set at the same time, the log says:
+Set the first two at the same time and the stronger one wins:
 
 ```text
 Tomcat started on port 8082 (http) with context path '/'
@@ -94,7 +87,9 @@ Tomcat started on port 8082 (http) with context path '/'
 
 Environment variable names have no dots, so `app.jwt.lifetime` is written `APP_JWT_LIFETIME`. Any line in the file can be overridden this way.
 
-Then Spring fills in the `${...}` parts. In miniature:
+## Forgetting JWT_SECRET
+
+Once everything is collected, Spring fills in the `${...}` parts. Written in Java, that is no more than this:
 
 ```java run
 import java.util.Map;
@@ -125,11 +120,7 @@ expenses
 ${JWT_SECRET}
 ```
 
-The last line is not a typo. When Spring Boot fills a record such as `JwtProperties` and a variable has no value, it **leaves the text** `${JWT_SECRET}` as it is.
-
-## Common mistakes
-
-**Trusting Spring to tell you that a secret is missing.** What stops the app is the `@Size(min = 32)` you wrote in `JwtProperties`:
+The last line looks like a misprint, but that is what happens. When Spring Boot fills a record such as `JwtProperties` and a variable has no value, it leaves the text `${JWT_SECRET}` as it is. Your app refuses to start only because of the `@Size(min = 32)` you wrote in that record:
 
 ```text
 Property: app.jwt.secret
@@ -137,17 +128,13 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-`@NotNull` lets it through, because a piece of text is not `null`. And `@Size` catches it only by luck: `${JWT_SECRET}` is just 13 characters long. Name the variable `EXPENSE_TRACKER_JWT_SIGNING_SECRET` and the text is 37 characters long. The app then starts normally, with a key that everybody who reads the code knows.
+`@NotNull` would let it through, because a piece of text is not `null`. And `@Size` is partly luck: `${JWT_SECRET}` is just 13 characters long. Name the variable `EXPENSE_TRACKER_JWT_SIGNING_SECRET` and the text is 37 characters long. The app then starts normally, with a key that everybody who reads the code knows.
 
-**Expecting Spring Boot to read `.env`.** Only Docker Compose reads that file. And a variable set in one terminal window does not reach IntelliJ or another window.
-
-**Committing a secret by accident.** Change the secret at once; deleting it from the code is not enough. A new `JWT_SECRET` makes every token issued so far invalid, so everybody has to log in again.
-
-**Treating environment variables as a safe.** They keep secrets out of Git and out of the app file. Anyone who administers the server, or may use Docker on it, can still read them.
+An environment variable is no safe either. It keeps the secret out of Git and out of the app file, but anyone who administers the server, or may use Docker on it, can still read it.
 
 ## Your turn
 
-1. Change the file as in step 1. Start the app without any `DB_...` variable: it runs as before.
+1. Change the three `spring.datasource` lines as above. Start the app without any `DB_...` variable: it runs as before.
 2. Run the app on another port, in a window where `JWT_SECRET` is set. In PowerShell, set `$env:SERVER_PORT='8081'` first:
 
 ```bash

@@ -4,19 +4,13 @@ goal: Chạy cùng một bản app ở nhiều nơi mà không sửa code, và g
 minutes: 35
 ---
 
-Trên máy bạn, database ở `localhost` với mật khẩu `expenses`. Trên server, địa chỉ khác và mật khẩu khác. Sửa file rồi build lại cho từng nơi thì có ngày bạn nối nhầm database, hoặc đẩy mật khẩu thật lên GitHub.
+`application.properties` đang ghi database ở `localhost`, mật khẩu `expenses`. Lên server thì địa chỉ khác, mật khẩu cũng phải khác. Sửa file rồi build lại cho từng nơi thì được, cho tới hôm bạn quên sửa ngược lại: hoặc app trên máy bạn ghi vào database thật, hoặc mật khẩu thật nằm trên GitHub.
 
-## Nói dễ hiểu
+Những giá trị đổi theo nơi chạy như vậy gọi là cấu hình (configuration). Tốt hơn là chỉ có một bản app, nơi nào chạy thì nơi đó đưa cấu hình vào.
 
-**Cấu hình** (configuration) là những giá trị đổi theo nơi app chạy, như địa chỉ database hay cổng.
+## Chừa chỗ trong application.properties
 
-**Bí mật** (secret) là loại cấu hình mà ai có được thì làm được việc thay app: mật khẩu database, khoá ký JWT.
-
-**Biến môi trường** (environment variable) là cặp tên và giá trị mà một chương trình nhận lúc được bật lên. Bạn đã dùng một biến: `JWT_SECRET`. App giữ nguyên, mỗi nơi đưa vào giá trị riêng.
-
-## Viết thử
-
-**Bước 1.** Trong `application.properties`, thay ba dòng `spring.datasource`:
+Bạn đã đưa giá trị vào kiểu này một lần, với `JWT_SECRET`. Nó là biến môi trường (environment variable): một cặp tên và giá trị mà chương trình nhận lúc được bật lên. Làm y vậy cho ba dòng `spring.datasource`:
 
 ```properties
 # The defaults match compose.yaml, so the app runs on your machine without any setup.
@@ -26,9 +20,9 @@ spring.datasource.username=${DB_USER:expenses}
 spring.datasource.password=${DB_PASSWORD:expenses}
 ```
 
-`${TÊN:mặc định}` nghĩa là: có biến `TÊN` thì lấy, không có thì dùng phần sau dấu hai chấm **đầu tiên**. File `compose.prod.yaml` sẽ có ở bài Docker Compose.
+`${DB_URL:...}` nghĩa là có biến `DB_URL` thì lấy, không có thì dùng phần sau dấu hai chấm đầu tiên. File `compose.prod.yaml` nhắc trong ghi chú sẽ có ở bài Docker Compose.
 
-**Bước 2.** Thử đưa vào mật khẩu sai. macOS, Linux:
+Thử đưa vào một mật khẩu sai. macOS, Linux:
 
 ```bash
 DB_PASSWORD=sai ./mvnw spring-boot:run
@@ -48,9 +42,13 @@ App dừng, và `Caused by` cuối cùng là:
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-Vậy là biến môi trường đã thắng giá trị mặc định.
+App đã dùng mật khẩu bạn đưa, bỏ qua giá trị mặc định. Biến đặt trong một cửa sổ dòng lệnh không sang IntelliJ hay cửa sổ khác.
 
-**Bước 3.** Tạo `.env.example` ở thư mục gốc. Nó liệt kê **tên** các biến mà server cần, không có giá trị thật:
+## Cái gì được lên GitHub
+
+Mật khẩu `expenses` nằm trong file thì được, vì cổng database chỉ mở cho máy bạn và dữ liệu là đồ thử. Mật khẩu trên server và `JWT_SECRET` thì không bao giờ. Ai có chúng là làm được việc thay app, nên người ta gọi riêng loại này là bí mật (secret).
+
+Trên server, bí mật sẽ nằm trong một file tên `.env`. Để người dựng server biết phải điền gì, trong Git có một bản mẫu chỉ ghi tên biến. Tạo `.env.example` ở thư mục gốc:
 
 ```text
 # Copy this file to .env on the server and fill in real values. Never commit .env.
@@ -62,31 +60,26 @@ DB_PASSWORD=replace-me
 JWT_SECRET=replace-me
 ```
 
-Kiểm tra `.gitignore` có hai dòng này. Dấu `!` là "trừ file này ra":
+Rồi kiểm tra `.gitignore` có hai dòng này. Dấu `!` là "trừ file này ra":
 
 ```text
 .env
 !.env.example
 ```
 
-Cái gì vào Git, cái gì không:
+File `.env` đó do Docker Compose đọc. Spring Boot không tự đọc nó, nên `./mvnw` chạy cạnh file này cũng không thấy biến nào.
 
-| Giá trị | Vào Git? |
-| --- | --- |
-| `spring.jpa.open-in-view=false` | Có, vì nơi nào cũng như nhau |
-| Mật khẩu `expenses` của database trên máy bạn | Được, vì cổng chỉ mở cho máy bạn và dữ liệu là đồ thử |
-| `.env.example` | Có, chỉ có tên biến |
-| `.env`, mật khẩu trên server, `JWT_SECRET` | **Không bao giờ** |
+Lỡ commit một bí mật rồi thì đổi bí mật ngay. Xoá ở commit sau chưa đủ, lịch sử Git vẫn giữ. Đổi `JWT_SECRET` làm mọi token đã phát mất hiệu lực, ai cũng phải đăng nhập lại.
 
-## Bên trong máy
+## Hai nơi cùng đặt một giá trị
 
-Lúc khởi động, Spring gom cấu hình từ nhiều nguồn. Một tên có ở nhiều nơi thì nguồn mạnh hơn thắng. Ba nguồn hay gặp, từ mạnh tới yếu:
+Lúc khởi động, Spring gom cấu hình từ nhiều nguồn. Ba nguồn hay gặp, xếp từ mạnh tới yếu:
 
 1. Tham số dòng lệnh: `--server.port=8082`
 2. Biến môi trường: `SERVER_PORT=8081`
 3. `application.properties` trong app
 
-Đặt cả hai cái đầu cùng lúc thì log ghi:
+Đặt hai cái đầu cùng lúc thì cái mạnh hơn thắng:
 
 ```text
 Tomcat started on port 8082 (http) with context path '/'
@@ -94,7 +87,9 @@ Tomcat started on port 8082 (http) with context path '/'
 
 Tên biến môi trường không có dấu chấm, nên `app.jwt.lifetime` viết thành `APP_JWT_LIFETIME`. Dòng nào trong file cũng ghi đè được như vậy.
 
-Sau đó Spring thay các chỗ `${...}`. Bản thu nhỏ:
+## Quên JWT_SECRET
+
+Gom xong, Spring thay các chỗ `${...}`. Viết ra bằng Java thì việc đó chỉ ngần này:
 
 ```java run
 import java.util.Map;
@@ -125,11 +120,7 @@ expenses
 ${JWT_SECRET}
 ```
 
-Dòng cuối không phải lỗi gõ. Khi đổ cấu hình vào record như `JwtProperties`, biến nào không có giá trị thì Spring Boot **để nguyên chữ** `${JWT_SECRET}`.
-
-## Chỗ hay sai
-
-**Tin rằng thiếu bí mật thì Spring sẽ báo.** Thứ chặn lại là `@Size(min = 32)` mà bạn viết trong `JwtProperties`:
+Dòng cuối không in nhầm. Khi đổ cấu hình vào record như `JwtProperties`, biến nào không có giá trị thì Spring Boot để nguyên chữ `${JWT_SECRET}`. App của bạn không chạy được là nhờ `@Size(min = 32)` bạn viết trong record đó:
 
 ```text
 Property: app.jwt.secret
@@ -137,17 +128,13 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-`@NotNull` để lọt, vì một dòng chữ thì không phải `null`. `@Size` chặn được cũng nhờ may: `${JWT_SECRET}` chỉ dài 13 ký tự. Đặt tên biến là `EXPENSE_TRACKER_JWT_SIGNING_SECRET` thì dòng chữ dài 37 ký tự, và app khởi động bình thường với một khoá mà ai đọc code cũng biết.
+`@NotNull` để lọt, vì một dòng chữ thì không phải `null`. `@Size` chặn được cũng có phần may: `${JWT_SECRET}` chỉ dài 13 ký tự. Đặt tên biến là `EXPENSE_TRACKER_JWT_SIGNING_SECRET` thì dòng chữ dài 37 ký tự, và app khởi động bình thường với một khoá mà ai đọc code cũng biết.
 
-**Tưởng Spring Boot tự đọc `.env`.** Chỉ Docker Compose đọc file đó. Biến đặt trong một cửa sổ dòng lệnh cũng không sang IntelliJ hay cửa sổ khác.
-
-**Lỡ commit bí mật.** Đổi bí mật ngay, xoá khỏi code là chưa đủ. `JWT_SECRET` mới làm mọi token đã phát mất hiệu lực, ai cũng phải đăng nhập lại.
-
-**Tưởng biến môi trường là két sắt.** Nó giữ bí mật ở ngoài Git và ngoài file app. Người có quyền quản trị server, hoặc dùng được Docker trên đó, vẫn đọc được.
+Biến môi trường cũng không phải két sắt. Ai quản trị server, hoặc dùng được Docker trên đó, vẫn đọc được.
 
 ## Tự làm
 
-1. Sửa file như bước 1. Chạy app không đặt biến `DB_...` nào: app vẫn chạy như trước.
+1. Sửa ba dòng `spring.datasource` như trên. Chạy app không đặt biến `DB_...` nào: app vẫn chạy như trước.
 2. Chạy app ở cổng khác, trong cửa sổ đã đặt `JWT_SECRET`. PowerShell thì đặt `$env:SERVER_PORT='8081'` trước:
 
 ```bash

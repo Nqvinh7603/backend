@@ -4,23 +4,13 @@ goal: Mỗi lần push, một máy khác tự chạy hết test, và chỉ khi x
 minutes: 40
 ---
 
-Bạn có test, nhưng phải tự nhớ chạy. Một hôm vội, bạn push luôn, và `main` hỏng mà không ai biết. Cũng có khi test xanh trên máy bạn vì máy bạn có sẵn một thứ mà repo thiếu.
+Sáu giờ kém mười, bạn sửa một câu báo lỗi, thấy nhỏ quá nên push luôn không chạy test. Sáng hôm sau `main` hỏng, và người phát hiện là một người khác vừa kéo code về.
 
-## Nói dễ hiểu
+Quên thì ai cũng quên. Để khỏi phải nhớ, giao việc chạy test cho một chiếc máy khác, cứ có code mới là nó chạy. Việc này gọi là CI (continuous integration), và GitHub có sẵn dịch vụ làm nó, tên là GitHub Actions.
 
-**CI** (continuous integration) là để một máy khác tự build và chạy test mỗi khi code thay đổi. **GitHub Actions** là dịch vụ làm việc đó, đọc file YAML nằm ngay trong repo.
+## Nhờ một máy khác chạy test
 
-| Từ | Là gì |
-| --- | --- |
-| **Workflow** | Cả file: khi nào chạy, làm gì |
-| **Job** | Một nhóm việc, chạy trên một máy riêng |
-| **Step** | Một việc trong job, làm lần lượt |
-| **Runner** | Cái máy chạy job. GitHub cho mượn, xong thì bỏ |
-| **Action** | Một step người khác viết sẵn, gọi bằng `uses` |
-
-## Viết thử
-
-**Bước 1.** Tạo nhánh `them-ci`, rồi tạo file này. Đường dẫn phải đúng, vì GitHub chỉ tìm ở `.github/workflows`:
+Tạo nhánh `them-ci`, rồi tạo file dưới đây. Phải đúng đường dẫn, vì GitHub chỉ tìm ở `.github/workflows`:
 
 ```yaml file=".github/workflows/ci.yml"
 name: CI
@@ -48,13 +38,11 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-- `on`: chạy khi có commit mới trên `main`, và khi có pull request.
-- `permissions`: workflow chỉ được đọc code. Cần thêm quyền gì thì job đó tự xin.
-- `checkout` tải code của bạn về runner. Runner mới tinh, chưa có gì.
-- `setup-java` cài JDK 25. `cache: maven` giữ lại thư viện đã tải cho lần sau.
-- `verify` biên dịch, chạy mọi test rồi đóng jar. `-B` tắt các câu hỏi, vì không có ai ngồi đó trả lời.
+Cả file là một workflow. `on` nói khi nào chạy: có commit mới trên `main`, và có pull request. `permissions` chỉ cho nó đọc code.
 
-**Bước 2.** Push nhánh và mở pull request:
+Trong `jobs` có một job tên `test`, làm lần lượt từng step. Dòng `uses` gọi một step người khác viết sẵn, tên là action: `checkout` tải code của bạn về, `setup-java` cài JDK 25 và giữ lại thư viện Maven đã tải cho lần sau. Dòng `run` là lệnh của bạn. `verify` biên dịch, chạy mọi test rồi đóng jar, còn `-B` tắt các câu hỏi, vì không có ai ngồi đó trả lời.
+
+Push nhánh và mở pull request:
 
 ```bash
 git add .github
@@ -64,9 +52,25 @@ gh pr create --fill
 gh pr checks --watch
 ```
 
-Lệnh cuối đợi và báo kết quả. Trên trang PR, bấm vào `test` để đọc log từng bước.
+Lệnh cuối đợi và báo kết quả. Muốn đọc log từng bước thì vào trang PR, bấm vào `test`.
 
-**Bước 3.** Thêm job thứ hai, đóng image và đưa lên **GHCR**, registry của GitHub. Nó ngang hàng với `test`:
+Làm trên Windows thì lần đầu hay đỏ với câu `./mvnw: Permission denied`. Linux đòi file có quyền "được chạy", mà Windows không có quyền đó để ghi vào Git. Bật một lần rồi commit:
+
+```bash
+git update-index --chmod=+x mvnw
+```
+
+## Chiếc máy đó không biết gì về bạn
+
+Máy chạy job gọi là runner, một máy ảo Linux vừa được tạo ra cho riêng job này, xong thì bỏ. Nó không có database của bạn, không có `.env`, không có file bạn quên commit. Vì vậy test xanh ở đó đáng tin hơn xanh trên máy bạn.
+
+Runner không đọc chữ trong log để biết test hỏng. Nó nhìn mã thoát (exit code): lệnh nào kết thúc cũng trả về một số, 0 là ổn. Có test hỏng thì Maven trả số khác 0, step đó đỏ, các step sau bị bỏ qua, và cả job đỏ.
+
+Gặp test lúc xanh lúc đỏ, đừng bấm chạy lại cho tới khi xanh. Thường nó có lỗi thật, về giờ giấc hoặc thứ tự chạy.
+
+## Xanh rồi mới đóng image
+
+Thêm job thứ hai để build image và đưa lên GHCR, registry của GitHub. YAML hiểu cấu trúc qua khoảng thụt đầu dòng, nên `image` phải thụt đúng bằng `test`. Lệch một dấu cách là GitHub báo `Invalid workflow file` ở tab Actions.
 
 ```yaml file=".github/workflows/ci.yml"
   image:
@@ -103,13 +107,7 @@ Lệnh cuối đợi và báo kết quả. Trên trang PR, bấm vào `test` đ�
           cache-to: type=gha,mode=max
 ```
 
-- `needs: test`: test đỏ thì job này không chạy.
-- `if`: chỉ chạy khi push vào `main`. Pull request không tạo image.
-- `GITHUB_TOKEN`: GitHub tự tạo cho mỗi job và huỷ khi job xong. Bạn không phải cất gì.
-- Mỗi image có hai tên: `latest`, và mã commit. Nhờ mã commit, bạn biết image nào ra từ code nào.
-- `cache-from`, `cache-to`: cất các layer cho lần sau, vì runner nào cũng bắt đầu từ trống.
-
-## Bên trong máy
+Dòng quan trọng là `needs: test`: test đỏ thì job này không chạy, code hỏng không thành image. Dòng `if` giới hạn thêm, chỉ push vào `main` mới tạo image, pull request thì không.
 
 ```mermaid
 flowchart LR
@@ -120,37 +118,23 @@ flowchart LR
     D --> F["GHCR"]
 ```
 
-Runner là một máy ảo Linux vừa được tạo ra cho job này. Nó không có database của bạn, không có `.env`, không có JDK bạn cài. Thứ gì không nằm trong repo hay trong workflow thì không tồn tại. Vì vậy CI xanh nói được nhiều hơn "chạy trên máy tôi".
+Hai job là hai máy khác nhau, nên `image` phải `checkout` lại từ đầu. Vì runner nào cũng trống, `cache-from` và `cache-to` cất các layer lại cho lần sau.
 
-Hai job là hai máy khác nhau, nên job `image` phải `checkout` lại từ đầu.
+`GITHUB_TOKEN` là mật khẩu GitHub tự tạo cho mỗi job và huỷ khi job xong, bạn không phải cất gì. Mỗi image có hai tên, `latest` và mã commit. `latest` luôn bị bản mới ghi đè, còn mã commit cho biết image nào ra từ code nào.
 
-Máy biết đỏ hay xanh bằng **mã thoát** (exit code): mỗi lệnh kết thúc trả về một số, 0 là ổn. Maven có test hỏng thì trả số khác 0. Step đỏ, các step sau bị bỏ qua, job đỏ.
-
-## Chỗ hay sai
-
-**`./mvnw: Permission denied`.** Linux đòi file có quyền "được chạy", còn Windows không có quyền đó để ghi vào Git. Bật một lần rồi commit:
-
-```bash
-git update-index --chmod=+x mvnw
-```
-
-**Sai một dấu cách.** YAML hiểu cấu trúc qua khoảng thụt đầu dòng. Job `image` phải thụt đúng bằng `test`. Sai thì GitHub báo `Invalid workflow file` ở tab **Actions**.
-
-**Test đỏ, chạy lại tới khi xanh.** Test lúc xanh lúc đỏ là có lỗi thật, thường do giờ giấc hoặc thứ tự chạy. Tìm nguyên nhân, đừng bấm lại.
-
-Repo public dùng runner thường của GitHub miễn phí. Repo private có một số phút miễn phí mỗi tháng.
+Repo public dùng runner thường của GitHub miễn phí. Repo private có một số phút miễn phí mỗi tháng, hết thì job không chạy nữa, trừ khi bạn trả thêm tiền.
 
 ## Tự làm
 
-1. Làm bước 1 và 2, đợi `test` xanh.
-2. Trên nhánh đó, làm hỏng một luật: trong `rejectFutureDate` đổi `isAfter` thành `isBefore`. Commit, push. PR phải **đỏ**, và log chỉ đúng test hỏng.
+1. Tạo workflow chỉ có job `test`, mở PR, đợi xanh.
+2. Trên nhánh đó, làm hỏng một luật: trong `rejectFutureDate` đổi `isAfter` thành `isBefore`. Commit, push. PR phải đỏ, và log chỉ đúng test hỏng.
 3. Sửa lại, push, đợi xanh.
 4. Thêm job `image`, push, rồi merge PR.
 
 Bạn đã đúng khi:
 
-- Trong PR, `image` ghi **Skipped**. Sau khi merge, tab **Actions** có `test` rồi `image` đều xanh.
-- Trang GitHub của bạn, mục **Packages**, có image với hai tag: `latest` và một mã 40 ký tự. Mã đó trùng với `git log -1 --format=%H` trên `main` mới nhất.
+- Trong PR, `image` ghi Skipped. Sau khi merge, tab Actions có `test` rồi `image` đều xanh.
+- Trang GitHub của bạn, mục Packages, có image với hai tag: `latest` và một mã 40 ký tự. Mã đó trùng với `git log -1 --format=%H` trên `main` mới nhất.
 
 ## Tự kiểm tra
 

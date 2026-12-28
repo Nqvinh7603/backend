@@ -4,39 +4,31 @@ goal: Read a log to find out why the app does not start or answers 500, and know
 minutes: 35
 ---
 
-On a server there is no IntelliJ to pause line by line. A user reports "it broke around 9 in the evening", and all the client got was "Something went wrong on our side". The only trail left is what the app wrote down by itself.
+Lan writes: "Last night at a quarter past nine I saved an expense and it broke." All Lan saw was "Something went wrong on our side". You try it this morning and it works. And on a server there is no IntelliJ to pause line by line.
 
-## In plain words
+What is left of last night is whatever the app wrote down by itself. That diary is called a log.
 
-A **log** is the diary of the app: when, in which class, what happened. Every line has a **level** that says how serious it is:
+## Read one line
 
-| Level | Use it when | In the project |
-| --- | --- | --- |
-| `ERROR` | Something broke and a person must look | An unexpected 500 |
-| `WARN` | Something is odd, but the app coped | The database refused a change |
-| `INFO` | Something worth remembering happened | Merging categories, a new account |
-| `DEBUG` | Details for finding a bug | Every SQL statement |
-| `TRACE` | Even more detail | Not used |
-
-By default, Spring Boot prints `INFO` and above.
-
-## Try it
-
-You already wrote this log line in `CategoryService`:
+You already wrote a log line in `CategoryService`:
 
 ```java
 log.info("Merged category {} into {}, moved {} expenses", sourceId, targetId, moved);
 ```
 
-Each `{}` is replaced by one value, in order. Merge two categories and look at the log:
+Each `{}` is replaced by one value, in order. Merge two categories and look at the screen where the app is running:
 
 ```text
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-From left to right: the time, the level, the number of the process, the name of the app, the **thread** that runs the request, the class that wrote the line (with its package names shortened), and then the message. When many requests run at once, their lines mix, and the thread name helps you pull them apart.
+From left to right: the time, how serious it is, the number of the process, the name of the app, the thread that runs the request, the class that wrote the line (with its package names shortened), and then the message. For Lan's problem you would start around 21:15. When many requests run at once their lines mix, and the thread name helps you pull them apart.
 
-**A start that fails.** Stop the app, run `docker compose stop` to stop the database, then start the app again. The screen fills with text. Without the `at` lines, this is what remains:
+Spring Boot prints the log to the screen and writes no file unless you ask, so closing the window loses it. On a server, Docker keeps this text and `docker compose logs` reads it back. You will need that a few lessons from now.
+
+## The app will not start
+
+Stop the app, run `docker compose stop` to stop the database, then start the app again. The screen fills with text. Without the `at` lines, this is what remains:
 
 ```text
 Application run failed
@@ -48,19 +40,27 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-Read it in this order:
+The real cause is the line at the very bottom. The driver could not connect, so it threw a `PSQLException`. Flyway caught it, wrapped it in an error of its own and threw that, and Spring wrapped it once more. Java prints the outermost layer first, and every `Caused by` peels one off.
 
-1. Look for the box `APPLICATION FAILED TO START`. If it is there, Spring has already written down the reason, and the `Description` part is enough.
-2. If not, scroll to the **last** `Caused by` and read upwards one or two steps. Here: it cannot connect to `localhost:5432`.
-3. For a mistake in your own code, find the first line `at com.example.expenses...`. That is the place to open.
+So when you face a wall of text like this, read it in this order:
+
+1. Look for the box `APPLICATION FAILED TO START`. If it is there, Spring has already written the reason under `Description`.
+2. If not, scroll to the last `Caused by` and read upwards one or two steps. Here it cannot connect to `localhost:5432`.
+3. For a mistake in your own code, find the first line `at com.example.expenses...` and open that file.
 
 Run `docker compose start` and start the app again.
 
-## Inside the machine
+This works only if the code wrote down enough. `log.error("Error: " + e.getMessage())` leaves one sentence and no hint of which line failed. Pass the whole exception as the last argument, without a `{}`:
 
-Why is the real cause at the bottom? An error travels from the inside out. The driver could not connect, so it threw a `PSQLException`. Flyway caught it, wrapped it in an error of its own and threw that. Spring wrapped it once more. Java prints the outermost layer first, and every `Caused by` peels one layer off.
+```java
+log.error("Unexpected error", e);
+```
 
-And when you call `log.info(...)`, the library **Logback** first asks which level this logger has. The name of a logger is the full name of the class. If nobody set a level for it, Logback asks the parent package, then the parent of that, all the way to `root`:
+## More detail from one place
+
+The line you read earlier said `INFO`. That is its level. `ERROR` means something broke and a person must look, such as an unexpected 500. `WARN` is odd but the app coped, as when the database refuses a change. `INFO` is something worth remembering. `DEBUG` is detail for finding a bug, and `TRACE` is more detail still. By default Spring Boot prints `INFO` and above.
+
+If you want to see the SQL and turn on `DEBUG` for everything, you drown in text. The logging library, Logback, lets you set the level place by place. Every logger carries the full name of its class. If nobody set a level for it, Logback asks the parent package, then the parent of that, all the way to `root`:
 
 ```java run
 import java.util.List;
@@ -98,13 +98,11 @@ INFO com.example.expenses.CategoryService: merged category 1 into 2
 DEBUG org.hibernate.SQL: select ... from category
 ```
 
-That is how the single line `logging.level.org.hibernate.SQL=debug` turns on only the SQL part.
+Of the two `DEBUG` lines, only Hibernate's was printed. In `application.properties` you do the same with one line, `logging.level.org.hibernate.SQL=debug`.
 
-Spring Boot prints the log to the **screen**. It does not write a file unless you ask. Close the window and the log is gone. On a server, Docker keeps this text, and `docker compose logs` reads it back.
+## A password in the diary
 
-## Common mistakes
-
-**Logging a password or a token.** Logs get copied to many places, are kept for a long time and are read by many people. Printing a whole request gives everything away:
+Logs are kept for a long time and read by many people. Print a whole login request because it is convenient, and the password stays there:
 
 ```java run
 public class Main {
@@ -130,21 +128,13 @@ Login: Unsafe[email=lan@example.com, password=correct horse battery]
 Login: Safe[email=lan@example.com]
 ```
 
-A `toString` like this only helps when somebody prints the whole object. Writing `request.password()` to the log still leaks it. The `Authorization` header must stay out as well: whoever has the token can use that account until the token expires.
-
-**Dropping the stack trace.** `log.error("Error: " + e.getMessage())` leaves one sentence and no hint of which line failed. Pass the whole exception as the last argument, without a `{}`:
-
-```java
-log.error("Unexpected error", e);
-```
-
-**Pasting a raw log into an AI chat.** Asking for an explanation is a good idea. Remove passwords, tokens and emails first.
+Rewriting `toString` only helps when somebody prints the whole object. Writing `request.password()` to the log still leaks it. Keep the `Authorization` header out as well: whoever has the token can use that account until the token expires. And before you paste a log into an AI chat, remove the passwords, tokens and emails.
 
 ## Your turn
 
 Cause a 500, then find it using nothing but the log.
 
-1. Create an expense **without a category** and remember its `id`.
+1. Create an expense without a category and remember its `id`.
 2. In `ExpenseResponse.from`, change `category == null ? null : CategoryResponse.from(category)` to `CategoryResponse.from(category)`. Restart the app and fetch that expense with `GET /api/expenses/` followed by the `id`. The client gets a 500 and no reason.
 3. Look for `Unexpected error` in the log. You are right when you see:
 

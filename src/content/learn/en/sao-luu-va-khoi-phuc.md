@@ -4,22 +4,13 @@ goal: Have a copy of the database somewhere else every night, and have restored 
 minutes: 40
 ---
 
-Your code is on GitHub and your image is on GHCR. The expenses of your users exist only once, in a volume on the server. One `DELETE` without a `WHERE`, one broken disk or one `down -v`, and they are gone.
+On a Friday night you log in to the database on the server to remove one test expense, and you type `DELETE` without the `WHERE`. Three months of Lan's notes are gone. GitHub keeps your code and GHCR keeps your image. Lan's data existed only once, in a volume on the server, and the volume did exactly what you told it to.
 
-## In plain words
+You need a copy kept apart from the original, a backup, and you need to know how to rebuild the data from it, which is called restoring.
 
-A **backup** is a copy of the data at one moment, kept apart from the original. To **restore** is to rebuild the data from that copy.
+## Copy the whole database into a file
 
-A volume is not a backup. It keeps data when a container is replaced, but if you delete a row by mistake, the volume loses that row too.
-
-Two questions to answer first:
-
-- How much data can you afford to lose? A backup every night means you may lose almost a day.
-- How soon must it be running again?
-
-## Try it
-
-**Step 1: the backup script.** In the project, create `scripts/backup.sh`:
+PostgreSQL comes with a program, `pg_dump`, that reads a whole database and writes one file. Wrap it in a script so that it is easy to call. In the project, create `scripts/backup.sh`:
 
 ```bash file="scripts/backup.sh"
 #!/usr/bin/env bash
@@ -41,12 +32,13 @@ find backups -name 'expenses-*.dump' -mtime +14 -delete
 echo "Saved $FILE ($(wc -c < "$FILE" | tr -d ' ') bytes)"
 ```
 
-- `set -euo pipefail`: stop as soon as one command fails, instead of going on as if nothing had happened.
-- `cd "$(dirname "$0")/.."`: work in the folder that contains `scripts`, wherever the script was called from.
-- `pg_dump`: a program that comes with PostgreSQL. It reads the whole database and writes one file. `-T` means that no screen is needed.
-- `find … -delete`: delete copies older than about 14 days.
+`set -euo pipefail` stops as soon as one command fails, instead of going on as if nothing had happened. `cd "$(dirname "$0")/.."` moves to the folder that contains `scripts`, wherever the script was called from. The `find` line deletes copies older than about 14 days.
 
-**Step 2: the restore script**, `scripts/restore.sh`:
+Users keep writing while the copy is made, and still it is not half old and half new. `pg_dump` reads every table in one transaction and sees the data as it was when it began. If you copied the folder of the volume instead, each file would come from a different moment, and together they might not open at all.
+
+## The way back
+
+You have a file. Now write the other direction, `scripts/restore.sh`:
 
 ```bash file="scripts/restore.sh"
 #!/usr/bin/env bash
@@ -78,9 +70,11 @@ for table in app_user category expense; do
 done
 ```
 
-`$1` is the first word you type after the name of the script, `$2` the second. If you name no database, it restores into a **new** one called `expenses_restore`. The live data is not touched.
+`$1` is the first word you type after the name of the script, `$2` the second. If you name no database, it restores into a new one called `expenses_restore` and leaves the live data alone. If the database already has tables, it stops.
 
-**Step 3: put them on the server.** Tell Git that these two files may be executed:
+## Every night at three
+
+Tell Git that these two files may be executed:
 
 ```bash
 git add scripts
@@ -93,7 +87,7 @@ In the `deploy` job of `ci.yml`, add `scripts` to the line that copies files, th
         run: scp -r compose.prod.yaml Caddyfile scripts "$SSH_TARGET:expenses/"
 ```
 
-**Step 4: run it once by hand** on the server, in `~/expenses`:
+On the server, in `~/expenses`, run it once by hand:
 
 ```bash
 scripts/backup.sh
@@ -103,21 +97,29 @@ scripts/backup.sh
 Saved backups/expenses-2026-12-27-215707.dump (9769 bytes)
 ```
 
-**Step 5: put it on a schedule.** **cron** comes with Linux and runs commands at set times. Type `crontab -e` and add this at the end:
+When that works, put it on a schedule with cron, which comes with Linux. Type `crontab -e` and add this at the end:
 
 ```text
 0 3 * * * cd /home/deploy/expenses && scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-The five fields at the start are minute, hour, day, month and weekday. A `*` means "every". So this is 3 in the morning every day, by the clock of the server, which is usually UTC. The part after `>>` writes the results to `backup.log`.
+The five fields at the start are minute, hour, day, month and weekday, and a `*` means "every". So this is 3 in the morning every day by the clock of the server, which is usually UTC. The part after `>>` writes the results to `backup.log`.
 
-**Step 6: take a copy off the server.** If the server is lost, the backups on it are lost as well. From your own machine, fetch the whole folder:
+If the database is down one night, `pg_dump` fails, but the `>` has already created an empty file. That is why the script writes to a `.part` name first: the empty file never gets the ending `.dump`. Nobody sends you a message about it, though. Look at the date of the newest copy from time to time.
+
+One backup a night means you may lose almost a day of data. For an expense tracker that is acceptable. For a bank it is not.
+
+## One copy at home
+
+If the server is lost, the backups on it are lost as well. From your own machine, fetch the whole folder:
 
 ```bash
 scp -r deploy@203.0.113.10:expenses/backups .
 ```
 
-## Inside the machine
+It contains the emails and every expense of your users, so keep it out of the repository and out of shared folders. `.gitignore` must have the line `backups/`.
+
+This is the whole route. The `pg_restore` branch is often skipped, yet until you have restored from a file you do not know whether it works. You will do it right now:
 
 ```mermaid
 flowchart LR
@@ -126,18 +128,6 @@ flowchart LR
     B -->|"pg_restore"| D["Database expenses_restore"]
     D --> E["Count rows, compare"]
 ```
-
-On a large database `pg_dump` runs for minutes while users keep writing. Why is the copy not half old and half new? It reads every table in **one transaction** and sees the data as it was when it began. An expense written later will be in tomorrow night's copy.
-
-Why not simply copy the folder of the volume? PostgreSQL is writing to many files in there. Copied while it runs, each file comes from a different moment, and together they may not open at all.
-
-## Common mistakes
-
-**Never having restored.** A file being there does not mean that it works. Until you have restored from it, a backup is only a hope.
-
-**A backup that fails in silence.** If the database is down at 3 in the morning, `pg_dump` fails, but the `>` has already created an empty file. The script writes to a `.part` name first, so that empty file never gets the ending `.dump`. You still have to look at the date of the newest copy.
-
-**Leaving copies lying around.** They contain emails and every expense. Do not keep them in the repository or in a shared folder. `.gitignore` must have the line `backups/`.
 
 ## Your turn
 

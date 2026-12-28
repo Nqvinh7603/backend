@@ -4,18 +4,13 @@ goal: Open your API at your own domain over HTTPS, and let every merge into main
 minutes: 60
 ---
 
-You have an image on GHCR and an empty server. What is missing is a name in place of an IP address, encryption, and a way to release a new version without typing it by hand.
+Your image is on GHCR and your server has Docker. By the end of this lesson Lan can open your API at a name that starts with `https://`, and every merge puts the new version on the server by itself.
 
-## In plain words
+We start it by hand once, to understand it, and then hand the job to a machine.
 
-- A **domain** is a name you rent by the year. An **A record** in DNS says at which IP address that name lives.
-- **HTTPS** is HTTP inside a layer of encryption called **TLS**. Somebody in the middle, such as the owner of a café's Wi-Fi, can neither read nor change it.
-- A **certificate** is a statement that "whoever holds this key controls this domain", signed by an organisation that browsers trust. Caddy gets one and renews it by itself, for free.
-- To **deploy** is to put a new version on the server and start it.
+## Give the IP address a name
 
-## Try it
-
-**Step 1: point the domain.** Where you bought the domain, add a record: type `A`, name `expenses`, value the IP address of your server. Wait a few minutes, then ask:
+A domain is a name you rent by the year. To make it lead to your server, go to the site where you bought it and add a DNS record: type `A`, name `expenses`, value the IP address of your server. Wait a few minutes, then ask:
 
 ```bash
 nslookup expenses.example.com
@@ -23,14 +18,18 @@ nslookup expenses.example.com
 
 It must answer with the IP address of your server. Replace the name and the address in this lesson with yours. If your provider has a firewall of its own, open ports 80 and 443 there too.
 
-**Step 2: copy the files to the server.** From the project folder (`scp` copies files over SSH):
+Do this before you start the app. You will see why shortly.
+
+## The first start, by hand
+
+From the project folder, copy two files to the server. `scp` copies files over SSH:
 
 ```bash
 ssh deploy@203.0.113.10 "mkdir -p expenses"
 scp compose.prod.yaml Caddyfile deploy@203.0.113.10:expenses/
 ```
 
-**Step 3: create `.env` on the server itself.** Log in, run the two `openssl` commands written in `.env.example` to get two **new** values, then type `nano expenses/.env`:
+The `.env` file is created on the server itself. Log in, run the two `openssl` commands written in `.env.example` to get two new values, and do not reuse the ones from your own machine. Then type `nano expenses/.env`:
 
 ```text
 SITE_ADDRESS=expenses.example.com
@@ -41,20 +40,38 @@ JWT_SECRET=the-second-value
 
 In `APP_IMAGE`, what follows `ghcr.io/` is your name and the name of your repository, in lower case. Type `chmod 600 expenses/.env` so that only `deploy` can read it.
 
-**Step 4: the first start.** Open the page of your image under **Packages** on GitHub. If it says **Private**, go to **Package settings**, **Change visibility**, and pick **Public** so that the server can download it. The image holds no secrets. Then, on the server:
+The server also has to be able to download the image. Open the page of your image under Packages on GitHub, and if it says Private, go to Package settings, Change visibility, and pick Public. The image holds no secrets. Then, on the server:
 
 ```bash
 cd expenses
 docker compose -f compose.prod.yaml up -d --wait
 ```
 
-From your own machine, this time **without** `-k`:
+From your own machine, this time without `-k`:
 
 ```bash
 curl https://expenses.example.com/actuator/health
 ```
 
-**Step 5: give GitHub a key of its own.** Create a new pair in a folder **outside** the project (Windows: Git Bash), without a passphrase, because nobody will be there to type it:
+## Where the certificate comes from
+
+HTTPS is HTTP inside a layer of encryption called TLS, so the owner of a café's Wi-Fi can neither read nor change anything on the way. But the browser also needs to know that it is talking to the real `expenses.example.com`. The paper that proves it is a certificate, signed by an organisation that browsers trust.
+
+```mermaid
+flowchart LR
+    A["Browser"] -->|"1. where is this name?"| D["DNS"]
+    A -->|"2. TLS, port 443"| C["Caddy"]
+    C -->|"3. HTTP, private network"| B["app"]
+    L["Let's Encrypt"] -->|"checks the domain"| C
+```
+
+Caddy gets this paper from Let's Encrypt by itself, for free, and renews it too. Let's Encrypt hands out a puzzle, looks the name up in DNS and calls that address for the answer. Only the machine that DNS points to can reply, which is why DNS and the ports have to be ready first.
+
+If `curl` reports a certificate error, read `docker compose -f compose.prod.yaml logs caddy`. Most often DNS points to the wrong place, or port 80 or 443 is blocked. Fix the cause before you try again, because Let's Encrypt allows only a few failures per hour.
+
+## Hand the job to GitHub
+
+Putting a new version on the server is called deploying. For GitHub to do it, GitHub has to get into the server, with a key of its own. Create a new pair in a folder outside the project (Windows: Git Bash), without a passphrase, because nobody will be there to type it:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C "github-actions" -f deploy-key
@@ -62,7 +79,7 @@ cat deploy-key.pub | ssh deploy@203.0.113.10 "cat >> ~/.ssh/authorized_keys"
 ssh-keyscan 203.0.113.10 > known-hosts
 ```
 
-`ssh-keyscan` fetches the public key of the server, so that GitHub notices an impostor. Put everything into the secret store of the repository:
+`ssh-keyscan` fetches the public key of the server, so that GitHub notices an impostor. Put everything into the secret store of the repository, then delete the file `deploy-key` from your machine:
 
 ```bash
 gh secret set SSH_PRIVATE_KEY -R your-name/expense-tracker < deploy-key
@@ -72,9 +89,7 @@ gh secret set SSH_USER -R your-name/expense-tracker --body "deploy"
 gh variable set SITE_URL -R your-name/expense-tracker --body "https://expenses.example.com"
 ```
 
-Then delete the file `deploy-key` from your machine.
-
-**Step 6: add a `deploy` job** at the end of `ci.yml`, at the same level as `image`:
+At the end of `ci.yml`, add a `deploy` job at the same level as `image`:
 
 ```yaml file=".github/workflows/ci.yml"
   deploy:
@@ -111,37 +126,17 @@ Then delete the file `deploy-key` from your machine.
         run: curl --fail --silent --show-error --retry 5 "$SITE_URL/actuator/health"
 ```
 
-`image` runs only for a push to `main`, so `deploy` does too. `pull` downloads the new version. `up` replaces the `app` container and leaves the database alone.
+`image` runs only for a push to `main`, so `deploy` does too. `up` replaces the `app` container and leaves the database alone. `.env` is not copied anywhere.
 
-## Inside the machine
+If the new version is broken, `--wait` turns the job red, but by then the server is already running it. In `.env`, replace `latest` with the id of the last good commit and run `up -d --wait` again. Once the code is fixed, change it back to `latest`, or later deploys will keep using the old one. This does not undo a migration that has already run.
 
-```mermaid
-flowchart LR
-    A["Browser"] -->|"1. where is this name?"| D["DNS"]
-    A -->|"2. TLS, port 443"| C["Caddy"]
-    C -->|"3. HTTP, private network"| B["app"]
-    L["Let's Encrypt"] -->|"checks the domain"| C
-```
-
-**How does Caddy get a certificate?** It tells Let's Encrypt that it controls `expenses.example.com`. Let's Encrypt hands out a puzzle, looks the name up in DNS itself and calls that address for the answer. Only the machine that DNS points to can reply. That is why DNS and the ports have to be ready **before** you start Caddy.
-
-**When a browser connects**, Caddy sends the certificate and proves that it holds the matching key. The two sides agree on a key used only for this connection and encrypt everything with it.
-
-HTTPS protects only the road. It does not repair mistakes in your app.
-
-## Common mistakes
-
-**Certificate errors.** Read `docker compose -f compose.prod.yaml logs caddy`. Most often DNS points to the wrong place, or port 80 or 443 is blocked. Fix the cause first, because Let's Encrypt allows only a few failures per hour.
-
-**The new version is broken.** `--wait` turns the job red, but by then the server is already running the broken version. In `.env`, replace `latest` with the id of the last good commit and run `up -d --wait` again. Once the code is fixed, **change it back to `latest`**, or later deploys will keep using the old one. This does not undo a migration that has already run.
-
-**You edit `Caddyfile` and nothing changes.** Caddy reads the file only when it starts. Run `docker compose -f compose.prod.yaml restart caddy`.
+After a change to `Caddyfile` you also have to run `docker compose -f compose.prod.yaml restart caddy`, because Caddy reads the file only when it starts.
 
 ## Your turn
 
-1. Do steps 1 to 4. `curl` without `-k` must answer `"status":"UP"`.
+1. Point the domain and start the app by hand. `curl` without `-k` must answer `"status":"UP"`.
 2. Type `curl -I http://expenses.example.com`. Caddy must send you on to the `https://` address.
-3. Do steps 5 and 6 on a branch, open a pull request, merge it. `test`, `image` and `deploy` go green one after another.
+3. Create the key for GitHub, add the `deploy` job on a branch, open a pull request, merge it. `test`, `image` and `deploy` go green one after another.
 4. Change one error message in the code, merge, then call the real API.
 
 You got it right when the new message shows up at your domain and you typed nothing on the server.

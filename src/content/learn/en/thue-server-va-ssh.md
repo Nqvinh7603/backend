@@ -4,102 +4,27 @@ goal: Have a Linux machine on the internet that only your key can open, with Doc
 minutes: 50
 ---
 
-Your app runs on your laptop. Close the lid and nobody can reach it. You need a machine that is always on and has a fixed address.
+Your app runs on your laptop. At night you close the lid and go to bed, and when Lan picks up a phone to note down a late snack, nothing answers. You need a machine that is always on and has a fixed address, so you rent one.
 
-## In plain words
+A virtual machine rented by the month in a data centre is called a VPS (virtual private server). You type commands on it from a distance with SSH (secure shell).
 
-A **VPS** (virtual private server) is a virtual machine you rent by the month in a data centre.
+## Make the key before you have a door
 
-**SSH** (secure shell) opens the command line of that machine over the network.
-
-To get in, you use a **key pair** instead of a password:
-
-- The **public key** goes on the server. It does no harm if others see it.
-- The **private key** stays on your machine and goes to nobody. The file ending in `.pub` is the public key, the other one is private.
-
-Looking at the lock on a door does not give you its key. The same is true here.
-
-## Try it
-
-**Step 1: create the key pair** on your own machine (Windows: in PowerShell):
+As soon as a machine is online, programs start trying passwords on it. A password can be guessed, so we get in with a key pair instead, which in practice cannot. Create one on your own machine (Windows: in PowerShell):
 
 ```bash
 ssh-keygen -t ed25519
 ```
 
-Press Enter to accept the usual place. If you already have a key, answer `n`. Give the key a passphrase, so that losing your laptop does not mean losing your server. Print the public key:
+Press Enter to accept the usual place. If you already have a key, answer `n`. Give the key a passphrase, so that losing your laptop does not mean losing your server.
+
+The command made two files. The one ending in `.pub` is the public key. It goes on the server and does no harm if others see it. The other one is the private key. It stays on your machine and goes to nobody. Print the public key, you will paste it shortly:
 
 ```bash
 cat ~/.ssh/id_ed25519.pub
 ```
 
-**Step 2: rent the machine.** On your provider's site, choose:
-
-- The operating system **Ubuntu Server 26.04 LTS**.
-- 2 GB of memory, in a place close to your users.
-- Under SSH keys, paste the line you just printed. It starts with `ssh-ed25519`.
-
-Check the price before you click. A machine that is switched off usually still costs money; you have to **delete** it to stop paying. Below, the address is `203.0.113.10`. Use your own instead.
-
-**Step 3: get in.** The user `root` may do anything:
-
-```bash
-ssh root@203.0.113.10
-```
-
-The first time, SSH prints the **fingerprint** of the machine and asks whether you trust it. Compare it with the one on your provider's site, if it shows one, then type `yes`. If your provider gives you a user called `ubuntu`, log in with that name, skip step 4, and use it wherever you read `deploy`.
-
-**Step 4: create an ordinary user.** One mistyped command as `root` can break the whole machine, so we make another user:
-
-```bash
-adduser deploy
-adduser deploy sudo
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
-```
-
-- `adduser` asks for a new password. It is for `sudo`, the command that borrows the rights of `root` for one task.
-- The two `install` lines copy the public key over to `deploy`.
-
-**Keep this window open.** Open a second one and log in with `ssh deploy@203.0.113.10`. Go on only once that works, in the second window.
-
-**Step 5: turn off passwords for logging in.** Type `sudo nano /etc/ssh/sshd_config.d/00-hardening.conf`, write these three lines, save with Ctrl+O and Enter, leave with Ctrl+X:
-
-```text
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-```
-
-Check the syntax, then make SSH read its settings again:
-
-```bash
-sudo sshd -t && sudo systemctl reload ssh
-```
-
-**Step 6: turn on the firewall.** Open only SSH and the two web ports:
-
-```bash
-sudo ufw allow OpenSSH
-sudo ufw allow 80,443/tcp
-sudo ufw enable
-```
-
-The first line has to come before `enable`, or you lock yourself out.
-
-**Step 7: update, and install Docker.**
-
-```bash
-sudo apt update && sudo apt upgrade
-sudo apt install docker.io docker-compose-v2
-sudo usermod -aG docker deploy
-```
-
-The last line lets `deploy` type `docker` without `sudo`. Whoever may use Docker can take over `root`, so the key of `deploy` is worth as much as the key of `root`. Type `exit` and log in again for the new right to take effect.
-
-## Inside the machine
-
-The private key never travels over the network. Your machine uses it to **sign** some data that belongs to this one connection. The server checks the signature with the public key:
+The private key does not travel over the network when you log in, either. Your machine uses it to sign some data that belongs to this one connection, and the server checks the signature with the public key:
 
 ```java run
 import java.security.KeyPair;
@@ -135,21 +60,76 @@ This session: true
 Reused for another one: false
 ```
 
-Your JWT key can both sign and check. Here the two jobs are split: the server can only check, it cannot sign in your place.
+Your JWT key can both sign and check. Here the two jobs are split: the server can check but cannot sign in your place. And a stolen signature is of no use for the next connection.
 
-Why turn passwords off? As soon as a machine is online, programs start trying names and passwords on it. A password can be guessed. A key, in practice, cannot.
+## Rent the machine and log in
 
-## Common mistakes
+On your provider's site, choose:
 
-**`Permission denied (publickey)`.** The server accepts none of your keys. Check the user name and the file `authorized_keys` of that user.
+- The operating system Ubuntu Server 26.04 LTS.
+- 2 GB of memory, in a place close to your users.
+- Under SSH keys, paste the line you just printed. It starts with `ssh-ed25519`.
 
-**Closing the old window too early.** If the settings are wrong, the only way left is the console on your provider's site.
+Check the price before you click. A machine that is switched off usually still costs money; you have to delete it to stop paying. Below, the address is `203.0.113.10`. Use your own instead.
 
-**Believing that `ufw` blocks every port.** A port that Docker opens with `ports` goes around `ufw`. That is why the database must not have `ports`.
+```bash
+ssh root@203.0.113.10
+```
+
+The first time, SSH prints the fingerprint of the machine and asks whether you trust it. Compare it with the one on your provider's site, if it shows one, then type `yes`. If you get `Permission denied (publickey)`, the server accepts none of your keys, usually because the user name is wrong or the key was not pasted in full.
+
+You are now `root`, the user who may do anything, and one mistyped command can break the whole machine. So create an ordinary user called `deploy` and use it from here on. If your provider gives you a user called `ubuntu`, log in with that name, skip this part, and use it wherever you read `deploy`.
+
+```bash
+adduser deploy
+adduser deploy sudo
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+```
+
+`adduser` asks for a new password. It is for `sudo`, the command that borrows the rights of `root` for one task. The two `install` lines copy the public key over to `deploy`.
+
+## Lock the door without locking yourself out
+
+Keep this window open. Open a second one and log in with `ssh deploy@203.0.113.10`. Go on only once that works, in the second window. If you close the old window too early and the settings are wrong, the only way left is the console on your provider's site.
+
+Turn off logging in with a password and as `root`: type `sudo nano /etc/ssh/sshd_config.d/00-hardening.conf`, write these three lines, save with Ctrl+O and Enter, leave with Ctrl+X.
+
+```text
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+```
+
+Check the syntax and, if it is right, make SSH read its settings again:
+
+```bash
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+Then turn on the firewall, with only SSH and the two web ports open. The first line has to come before `enable`, or you lose SSH as well:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw enable
+```
+
+This firewall has a hole: a port that Docker opens with `ports` goes around `ufw`. That is why `compose.prod.yaml` gives the database no `ports`.
+
+Now update the machine and install Docker:
+
+```bash
+sudo apt update && sudo apt upgrade
+sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker deploy
+```
+
+The last line lets `deploy` type `docker` without `sudo`. Whoever may use Docker can take over `root`, so guard the key of `deploy` as you would the key of `root`. Type `exit` and log in again for the new right to take effect.
 
 ## Your turn
 
-1. Do all seven steps.
+1. Do everything above on a machine of your own.
 2. From your own machine, try to log in as `root`. You must be refused:
 
 ```text

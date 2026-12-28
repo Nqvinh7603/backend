@@ -5,11 +5,11 @@ minutes: 15
 kind: sheet
 ---
 
-This stage has many tools and tells one story: you change a line of code, and a few minutes later your users see it. Each tool stands somewhere along that road, and each one stops a different kind of mistake.
+You change one error message on your laptop. A few minutes later Lan opens a phone and sees the new one. Most of the lessons in this stage lie on that road. If you can say where the change passes, and what kind of mistake each stop catches, you have this stage.
 
 ## One sentence each
 
-Cover the right-hand column and say it yourself.
+Cover the right-hand column, say it in your own words, then compare. If you get stuck, the name links to its lesson.
 
 | Thing | One sentence |
 | --- | --- |
@@ -26,11 +26,11 @@ Cover the right-hand column and say it yourself.
 | [SSH](https://steelreed.com/en/learn/thue-server-va-ssh/) | A command line from a distance, opened with a key pair. |
 | [HTTPS](https://steelreed.com/en/learn/len-server-voi-https/) | HTTP inside encryption, with a certificate that proves the domain. |
 | [Backup](https://steelreed.com/en/learn/sao-luu-va-khoi-phuc/) | A copy somewhere else that you have restored from at least once. |
-| [AI agent](https://steelreed.com/en/learn/lam-viec-voi-ai/) | Types fast for you. The rules, the tests and reading the diff are still yours. |
+| [AI agent](https://steelreed.com/en/learn/lam-viec-voi-ai/) | A language model that may use tools. It writes; you set the rules, keep the tests and read the diff. |
 
-## Read the file, remember the rest
+## Retell it from ci.yml
 
-Go from top to bottom and say on which machine each part runs, and what stops if it fails.
+Go from top to bottom. For each job, say on which machine it runs and what stops if it fails. The notes below the file are for comparing.
 
 ```yaml file=".github/workflows/ci.yml"
 jobs:
@@ -61,7 +61,7 @@ jobs:
 - `needs`: if the part before is red, the next one does not run.
 - `if`: a pull request runs the tests and sends nothing to the server.
 - `pull` fetches the new image. `up` replaces the container. `--wait` waits until the app reports healthy, and the job is red if it does not.
-- `.env` does not appear here. It lives on the server and stays there.
+- `.env` does not appear here, because it exists only on the server.
 
 ## Easy to mix up
 
@@ -103,4 +103,4 @@ The code and the image on GitHub, the `.env` you keep separately in a safe place
 
 ## When to move on
 
-Your API opens over `https://` on a phone that uses mobile data. You change one sentence, merge, and see it change without touching the server. You have restored a backup. You now have a real product. The next stage helps you explain it to other people.
+Turn off Wi-Fi on your phone and open your API over `https://` with mobile data. Change one sentence, merge, and see it change without touching the server. Restore a backup and find that the row counts match. If you can do all three, move on. The next stage is about explaining this product to people who have never seen it.
