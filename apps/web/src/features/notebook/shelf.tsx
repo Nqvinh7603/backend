@@ -65,7 +65,7 @@ function OpenBook({ locale, book, hidden }: { locale: Locale; book: ShelfBook; h
         <p className="mt-2 text-ui">{book.meta}</p>
         <p className="ns-left-price" data-owned={isOwned || undefined}>{isOwned ? <OwnedLabel label={text.owned} /> : <Price value={book.price} />}</p>
         <div className="ns-buy">
-          {!isOwned && <BuyNotebookButton id={book.id as NotebookId} locale={locale} label={text.buyShort} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />}
+          {!isOwned && <BuyNotebookButton id={book.id as NotebookId} variant="outline" locale={locale} label={text.buyShort} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />}
           <Link href={book.href} className="ns-read">
             {isOwned ? text.open : text.trial}
           </Link>
