@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Site-to-Site VPN** joins a whole office network to a VPC. **Client VPN** joins single laptops. **Direct Connect** is a private line that avoids the internet.
+Site-to-Site VPN joins a whole office network to a VPC, and Client VPN joins single laptops. Direct Connect is a private line that avoids the internet.
 
 | | Connects | Path | Encryption |
 |---|---|---|---|
@@ -37,30 +37,29 @@ quiz:
 2. Routes are needed on both sides.
 3. IP ranges must not overlap.
 
-## 1. What makes up a Site-to-Site VPN?
+## 1. From `192.168.1.20` to EC2 at `10.0.16.5`
 
-Like a tunnel between two buildings: a door at each end, and signs on both sides.
+The packet leaves an office machine and reaches the company router, which AWS knows as the customer gateway. The router encrypts it and sends it through a tunnel. At the far end sits a virtual private gateway if you have one VPC, or a Transit Gateway if you have many.
 
-- **Customer gateway**: describes the device on the office side.
-- **Virtual private gateway** (one VPC) or **Transit Gateway** (many VPCs).
-- Each connection has **2 tunnels** for redundancy; a standard tunnel carries up to 1.25 Gbps.
-- Static routes or **BGP** (both sides announce their routes).
+Each VPN connection has two tunnels for redundancy, and a standard tunnel carries up to 1.25 Gbps. Routes are either static or announced by both sides over BGP.
 
-## 2. The tunnel is Up but nothing gets through?
+## 2. The tunnel is Up and ping stays silent
 
-Check in order:
+Up only says the two ends finished their handshake. Check the rest in order:
 
-1. Subnet route table: does the office range point to the VPN gateway?
-2. Office side: is there a route to the VPC CIDR?
-3. Security group and NACL: is the office range allowed? Ping needs ICMP.
+1. Does the subnet's route table send `192.168.1.0/24` back to the VPN gateway?
+2. Does the office router have a route to the VPC CIDR?
+3. Do the security group and NACL allow the office range? Ping needs ICMP.
 4. Do the two sides overlap?
 
-## 3. When do you pick Direct Connect?
+The instance needs no public IP, since both sides talk on private addresses.
 
-When you need high bandwidth and steady latency, and can wait for the line to be set up. For encryption, run a VPN over it or use MACsec.
+## 3. When a private line is worth it
+
+Start with a VPN because it is quick to set up. Move to Direct Connect when you need high bandwidth and steady latency and can wait for the line to be installed. It is not encrypted by default; if you need that, run a VPN over it or use MACsec.
 
 ## Follow-up questions
 
 - **Only need to reach one EC2 instance?** Use [Session Manager](https://steelreed.com/en/interview/devops/ssm-session-manager-vs-ssh-bastion/), no VPN needed.
 - **The tunnel is Down?** Check the pre-shared key, IKE settings, and that the firewall allows UDP 500 and ESP (UDP 4500 behind NAT).
-- **Trap:** configuring only one tunnel. When AWS maintains it, the connection drops.
+- **Trap:** Setting up one tunnel, seeing it work and leaving it there. The day AWS does maintenance on that tunnel, the whole office is cut off.

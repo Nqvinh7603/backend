@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Secret không được nằm trong code hay image. **Secrets Manager** và **Parameter Store** là két sắt của AWS: app có IAM role thì mới đọc được.
+Đừng để secret trong code hay image. Cất ở Secrets Manager hoặc Parameter Store, app đọc bằng IAM role. Mật khẩu cần tự đổi thì chọn Secrets Manager.
 
 ```mermaid
 flowchart LR
@@ -38,25 +38,26 @@ flowchart LR
 2. Parameter Store: config và secret đơn giản, rẻ hơn.
 3. Đọc bằng IAM role, mã hoá bằng KMS.
 
-## 1. Chọn cái nào
+## 1. `DB_PASSWORD` nằm lộ trong task definition
 
-| | Secrets Manager | Parameter Store |
-|---|---|---|
-| Rotation tự động | có, kể cả RDS | không |
-| Chi phí | theo secret và theo lần gọi | tầng standard miễn phí |
-| Hợp với | mật khẩu DB, API key | config, flag, secret ít đổi |
+Mở task definition trên ECS console, ai có quyền xem cũng đọc được mọi biến khai trong mục `environment`. Mật khẩu để ở đó coi như phát cho cả nhóm.
 
-## 2. Đưa vào Spring Boot
+Chuyển nó sang mục `secrets`: task definition chỉ còn giữ ARN, lúc task khởi động ECS mới lấy giá trị thật và đặt vào biến môi trường. Code Spring Boot không phải sửa.
 
-- ECS task definition có mục `secrets`: tiêm giá trị thành biến môi trường lúc task khởi động. Secret xoay sau đó thì task đang chạy vẫn giữ giá trị cũ, phải deploy lại.
-- Hoặc đọc trực tiếp bằng Spring Cloud AWS: `spring.config.import=aws-secretsmanager:`.
+## 2. Mật khẩu RDS một nơi, feature flag một nơi
 
-## 3. Rotation
+Mật khẩu DB và API key nên để ở Secrets Manager, vì nó tự đổi mật khẩu theo lịch, có sẵn cho RDS. Đổi lại, bạn trả tiền theo từng secret và theo lần gọi.
 
-Khi mật khẩu đổi, connection pool cần lấy lại giá trị: cache có hạn và retry khi lỗi xác thực. Rotation kiểu hai user luân phiên (alternating users) giữ mật khẩu cũ dùng được tới lần xoay sau, nên app không bị đứt.
+Config, flag và secret ít đổi thì Parameter Store là đủ. Tầng standard miễn phí nhưng không có rotation.
+
+## 3. Đêm mật khẩu tự đổi
+
+Kết nối đang mở vẫn chạy, kết nối mới thì bị từ chối nếu app còn cầm mật khẩu cũ. Task nhận secret qua biến môi trường rơi đúng vào cảnh này và phải deploy lại.
+
+Muốn khỏi deploy, app phải tự đọc secret, cache có hạn, và đọc lại khi gặp lỗi xác thực. Nên chọn thêm kiểu xoay hai user luân phiên (alternating users): mật khẩu cũ còn dùng được tới lần xoay sau, app kịp chuyển.
 
 ## Câu hỏi nối tiếp
 
-- **Biến môi trường thường thì sao?** Ghi plain trong task definition thì ai xem được console đều thấy.
+- **Spring Boot đọc thẳng được không?** Được, dùng Spring Cloud AWS với `spring.config.import=aws-secretsmanager:<tên secret>`.
 - **Chia quyền đọc?** Dùng KMS key riêng và policy theo từng secret.
-- **Bẫy:** in env ra log hoặc để lộ `/actuator/env`. Secret vào log là coi như lộ.
+- **Bẫy:** Cất secret rất kỹ rồi lại in env ra log hoặc để hở `/actuator/env`. Đã vào log thì coi như lộ, phải đổi ngay.

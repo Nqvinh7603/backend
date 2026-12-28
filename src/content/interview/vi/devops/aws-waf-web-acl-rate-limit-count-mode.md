@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**WAF** đọc nội dung HTTP (tầng 7): URL, header, body. **Security group** chỉ xét IP, port và giao thức.
+WAF đọc nội dung HTTP (tầng 7): URL, header, body. Security group chỉ xét IP, port và giao thức.
 
 | | Security group | AWS WAF |
 |---|---|---|
@@ -38,27 +38,31 @@ quiz:
 2. Managed rule trước, rule riêng sau.
 3. Count trước, Block sau.
 
-## 1. Web ACL hoạt động thế nào?
+## 1. `?id=1' OR '1'='1` đi qua port 443
 
-Như bảo vệ cầm danh sách việc phải kiểm: kiểm từ trên xuống, gặp Allow hoặc Block là dừng.
+Security group thấy port 443 đúng rule nên cho qua. WAF gắn ở ALB đọc cả URL, và rule SQL injection trả về 403.
 
-- Rule chạy theo **priority**, số nhỏ trước. Không rule nào chốt thì dùng **default action**.
-- **Managed rule group**: bộ rule AWS viết sẵn cho lỗi web phổ biến, SQL injection.
-- **Rate-based rule**: một IP vượt ngưỡng trong cửa sổ 1, 2, 5 hoặc 10 phút thì bị chặn tới khi giảm.
+## 2. Rule số nhỏ chạy trước
 
-## 2. Bật rule mới an toàn thế nào?
+Rule nằm trong web ACL, xếp theo priority. Gặp Allow hoặc Block là dừng, không rule nào chốt thì dùng default action.
 
-1. Thêm rule ở chế độ **Count**.
+Bắt đầu bằng managed rule group, bộ rule AWS viết sẵn. Rồi thêm rate-based rule cho `/login`: IP vượt ngưỡng trong 1, 2, 5 hoặc 10 phút thì bị chặn tới khi giảm.
+
+## 3. Biên tập viên lưu bài thì bị 403
+
+Bài có đoạn HTML, managed rule tưởng là tấn công. Nên bật rule mới theo thứ tự:
+
+1. Thêm rule ở chế độ Count, chỉ đếm.
 2. Bật log, xem request khớp trong giờ cao điểm.
 3. Rule nào khớp nhầm thì giữ Count hoặc thêm ngoại lệ hẹp.
-4. Chuyển Block, theo dõi số 403.
+4. Chuyển sang Block, theo dõi số 403.
 
-## 3. Đặt ở đâu?
+## 4. Gắn ở CloudFront thì khoá luôn ALB
 
-Có CloudFront thì gắn ở CloudFront để chặn sớm; web ACL này phải tạo ở `us-east-1`. Nhớ chặn đường đi thẳng vào ALB, nếu không kẻ tấn công vòng qua WAF.
+Gắn WAF ở CloudFront để chặn sớm; web ACL này phải tạo ở `us-east-1`. ALB còn mở ra internet thì kẻ tấn công gọi thẳng ALB là né được WAF.
 
 ## Câu hỏi nối tiếp
 
-- **WAF có chống DDoS không?** Rate rule đỡ được tầng 7. Tầng 3 và 4 là việc của AWS Shield; bản Standard có sẵn, miễn phí.
+- **WAF có chống DDoS không?** Rate rule đỡ được tầng 7. Tầng 3 và 4 đã có AWS Shield Standard, miễn phí.
 - **Khách báo 403 lạ?** Tìm request trong log WAF, xem rule nào chặn.
-- **Bẫy:** coi WAF là bản vá. Code vẫn phải dùng query có tham số.
+- **Bẫy:** Có WAF rồi để nguyên câu SQL nối chuỗi, payload viết lệch mẫu là có thể lọt. Code vẫn phải dùng query có tham số.

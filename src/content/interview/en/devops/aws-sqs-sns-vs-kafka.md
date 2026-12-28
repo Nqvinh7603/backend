@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**SQS** is a queue: a producer sends, one consumer takes it and processes it. **SNS** is a loudspeaker: one message reaches many subscribers.
+SQS is a queue, and each message is taken and processed by one consumer. SNS sends one message to every subscriber. Kafka keeps messages so they can be read again.
 
 ```mermaid
 flowchart LR
@@ -40,24 +40,25 @@ flowchart LR
 2. SNS fans one message out to many SQS queues.
 3. Use Kafka when you need history and replay.
 
-## 1. How SQS works
+## 1. The warehouse worker dies halfway through an order
 
-- A standard queue is **at-least-once**, so messages can repeat or arrive out of order: consumers must be idempotent.
-- A FIFO queue keeps order within a message group.
-- **Visibility timeout**: a received message is hidden for N seconds. After processing you must `DeleteMessage`, otherwise it reappears and is processed again.
-- **DLQ**: after `maxReceiveCount` failures the message moves to a DLQ for inspection.
+When a worker receives a message, SQS doesn't delete it yet. It hides the message for the visibility timeout, 30 seconds by default. A worker that finishes calls `DeleteMessage`. If it dies at second 10, the message reappears once the 30 seconds are up and another worker picks it up.
 
-## 2. SQS or Kafka (MSK)?
+Some orders fail every time because their data is broken. With `maxReceiveCount` set to 5, a message received 5 times without success moves to the dead-letter queue (DLQ), where a person can look at it.
 
-| | SQS | Kafka (MSK) |
-|---|---|---|
-| After processing | deleted | kept for the retention period |
-| Replay | no | yes, by offset |
-| Operations | almost none | heavier |
+Since a message can arrive twice, the consumer must be idempotent. A standard queue can also deliver out of order; a FIFO queue keeps order within a message group.
+
+## 2. Email and warehouse both need the order
+
+If both services read one queue, any order that email takes never reaches the warehouse. Have the order service publish to an SNS topic and give each service its own subscribed queue. If email breaks, the warehouse keeps going, and each side retries on its own.
+
+## 3. Reading last week's orders again
+
+SQS can't help, because messages are deleted once processed. Kafka keeps them for the retention period, and a consumer replays them by moving its offset back. The price is that someone has to look after partitions and capacity on MSK; SQS needs almost none of that. If you only hand jobs to workers, choose SQS.
 
 ## Follow-up questions
 
 - **How does Spring Boot consume SQS?** Spring Cloud AWS with `@SqsListener`.
 - **How do you cut empty polls?** Long polling with `WaitTimeSeconds` of 20.
 - **SNS published but the queue stays empty?** The queue lacks an access policy letting the topic call `sqs:SendMessage`. The publisher sees no error.
-- **Trap:** processing takes longer than the visibility timeout, so the message reappears and runs twice.
+- **Trap:** If a job takes 45 seconds and the visibility timeout is 30, the message reappears midway and stock is deducted twice.

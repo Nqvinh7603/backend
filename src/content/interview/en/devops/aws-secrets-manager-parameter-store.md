@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Secrets never belong in code or images. **Secrets Manager** and **Parameter Store** are AWS's safes: only an app with the right IAM role can read them.
+Keep secrets out of code and images. Store them in Secrets Manager or Parameter Store and let the app read them through its IAM role. If the password must rotate by itself, choose Secrets Manager.
 
 ```mermaid
 flowchart LR
@@ -38,25 +38,26 @@ flowchart LR
 2. Parameter Store: config and simple secrets, cheaper.
 3. Read via an IAM role, encrypted with KMS.
 
-## 1. Which one?
+## 1. `DB_PASSWORD` in plain sight in the task definition
 
-| | Secrets Manager | Parameter Store |
-|---|---|---|
-| Automatic rotation | yes, including RDS | no |
-| Cost | per secret and per call | standard tier is free |
-| Fits | DB passwords, API keys | config, flags, rarely changed secrets |
+Open a task definition in the ECS console and anyone with view access can read every variable under `environment`. A password there has been handed to the whole team.
 
-## 2. Getting them into Spring Boot
+Move it to the `secrets` section. The task definition then holds only an ARN, and ECS fetches the real value when the task starts and sets it as an environment variable. Your Spring Boot code stays the same.
 
-- An ECS task definition has a `secrets` section: values are injected as environment variables when the task starts. If the secret rotates later, running tasks keep the old value until you redeploy.
-- Or read directly with Spring Cloud AWS: `spring.config.import=aws-secretsmanager:`.
+## 2. RDS passwords in one place, feature flags in another
 
-## 3. Rotation
+Put DB passwords and API keys in Secrets Manager, because it can change passwords on a schedule and supports RDS out of the box. In return you pay per secret and per call.
 
-When a password changes, the connection pool must fetch the new value: cache with an expiry and retry on authentication errors. The alternating-users rotation strategy keeps the previous password valid until the next rotation, so the app sees no outage.
+For config, flags and secrets that rarely change, Parameter Store is enough. Its standard tier is free but has no rotation.
+
+## 3. The night the password rotates
+
+Open connections keep working, but new ones are refused if the app still holds the old password. A task that got its secret through an environment variable is stuck in exactly that spot and needs a redeploy.
+
+To avoid the redeploy, the app has to read the secret itself, cache it with an expiry, and read it again on an authentication error. Pick the alternating-users strategy as well: the old password works until the next rotation, so the app has time to move over.
 
 ## Follow-up questions
 
-- **What about plain environment variables?** Written in plain text in a task definition, anyone who can view the console sees them.
+- **Can Spring Boot read it directly?** Yes, with Spring Cloud AWS and `spring.config.import=aws-secretsmanager:<secret name>`.
 - **Splitting read access?** Use a dedicated KMS key and per-secret policies.
-- **Trap:** printing env to logs or exposing `/actuator/env`. A secret in a log is a leaked secret.
+- **Trap:** Storing the secret carefully, then printing env to the logs or exposing `/actuator/env`. Once it is in a log, treat it as leaked and change it.
