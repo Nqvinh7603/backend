@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Mỗi thread có một stack riêng** chứa biến cục bộ của method đang chạy, tự xoá khi method kết thúc. **Heap dùng chung**, chứa mọi object, do **GC** (bộ dọn rác) dọn.
+Mỗi thread có stack riêng chứa biến cục bộ, method xong là tự xoá. Heap dùng chung, chứa object, do bộ dọn rác (GC) dọn.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Đệ quy quá sâu: `StackOverflowError`.
 3. Heap đầy object còn bị giữ: `OutOfMemoryError`.
 
-## 1. Cái gì nằm ở đâu?
+## 1. Hai dòng trong `handle()`
 
-Stack như tờ nháp mỗi người tự cầm, xong việc thì vứt; heap như cái kho chung của cả nhóm.
+Khi `handle()` được gọi, thread xếp thêm một frame lên stack, có chỗ cho `count` và `o`. `new Order()` thì xin chỗ trên heap, còn `o` giữ địa chỉ của object vừa tạo.
 
 ```java
 void handle() {
@@ -52,23 +52,21 @@ void handle() {
 }
 ```
 
-## 2. Stack và heap khác nhau thế nào?
+Method return là frame mất, `count` và `o` mất theo. Object `Order` nằm lại tới khi không ai trỏ tới nữa và GC dọn. Thread khác có địa chỉ đó cũng sửa được object.
 
-| | Stack | Heap |
-|---|---|---|
-| Phạm vi | riêng mỗi thread | dùng chung |
-| Chứa | biến cục bộ, tham số | object, mảng |
-| Dọn | tự động khi return | GC |
-| Lỗi khi đầy | `StackOverflowError` | `OutOfMemoryError` |
+## 2. Đệ quy qua 1 triệu node
 
-## 3. Sửa hai lỗi này thế nào?
+Hàm gọi chính nó cho từng node, mà lời gọi trước chưa return nên frame của nó vẫn nằm đó. Stack mặc định thường chỉ khoảng 1 MB, đi chưa hết danh sách đã `StackOverflowError`. Đổi sang vòng lặp thì một frame là đủ.
 
-- **`StackOverflowError`**: đệ quy quá sâu (ví dụ duyệt 1 triệu node); đổi sang vòng lặp. Tăng `-Xmx` không giúp, vì đó là heap.
-- **`OutOfMemoryError`**: thường do giữ object không cần nữa, như cache không giới hạn. Xem câu [Heap còn trống mà vẫn OutOfMemoryError](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+Tăng `-Xmx` không giúp gì vì nó chỉnh heap. Cỡ stack là `-Xss`, tăng nó cũng chỉ lùi giới hạn.
+
+## 3. Cache không bao giờ xoá
+
+Một `static Map` làm cache mà không giới hạn sẽ giữ mọi thứ từng bỏ vào. GC thấy object còn được trỏ tới nên không dọn, heap đầy dần rồi `OutOfMemoryError`. Hãy giới hạn số phần tử hoặc đặt hạn. Xem thêm [Heap còn trống mà vẫn OutOfMemoryError](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Câu hỏi nối tiếp
 
-- **Có phải cấu trúc dữ liệu stack và heap không?** Stack thì cùng ý tưởng: method gọi sau, xong trước. Heap thì chỉ trùng tên, không liên quan tới cây heap của `PriorityQueue`.
+- **Có phải cấu trúc dữ liệu stack và heap không?** Stack thì cùng ý tưởng: method gọi sau, xong trước. Heap chỉ trùng tên với cây heap của `PriorityQueue`.
 - **Virtual thread để stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu cái.
 - **Đệ quy lúc nào vẫn ổn?** Khi độ sâu nhỏ, như cây cân bằng.
-- **Bẫy:** "Primitive type luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.
+- **Bẫy:** Primitive không phải lúc nào cũng ở stack. `Order` có field `int total` thì số đó nằm trên heap, ngay trong object.

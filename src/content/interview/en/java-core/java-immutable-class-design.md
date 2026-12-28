@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An immutable class **can't change once created**: `private final` fields, no setters, a `final` class, and **copies** of changeable fields like `List`.
+An immutable class can't change once created: `private final` fields, a `final` class, no setters, and copies of anything changeable, such as a `List`.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,9 @@ flowchart TD
 2. Threads can share it without locks.
 3. A record still needs `List.copyOf` for a list inside.
 
-## 1. What are the five rules?
+## 1. The order that emptied itself after `items.clear()`
 
-Like a printed receipt: to change it you print a new one, you don't scribble on the old one.
-
-- Every field `private final`.
-- No setters.
-- A `final` class so subclasses can't break it.
-- Copy changeable fields when taking them in and handing them out.
-- "Change" methods return a new object.
-
-## 2. Why does a record still need a copy?
-
-`final` locks the variable, not the list it points to. If the caller keeps the original list, it can still change it.
+Some code calls `new Order("A1", items)` and a few lines later runs `items.clear()` to reuse the list. If `Order` stored the list it was given, the new order is now empty too. A `final` field doesn't help, because all it does is keep pointing at that same list.
 
 ```java
 record Order(String id, List<String> items) {
@@ -60,17 +50,24 @@ record Order(String id, List<String> items) {
 }
 ```
 
-For how records differ from classes, see [How is a record different from a class](https://steelreed.com/en/interview/java-core/java-record-vs-class/).
+This compact constructor copies the list before the field is set, so `Order` no longer has anything to do with the caller's list. Without that line a record is only shallowly immutable. See also [How is a record different from a class](https://steelreed.com/en/interview/java-core/java-record-vs-class/).
 
-## 3. How is `List.copyOf` different from `unmodifiableList`?
+## 2. Doing it with a normal class
 
-| | `List.copyOf` | `Collections.unmodifiableList` |
-|---|---|---|
-| Copies the data | Yes | No, just a "window" onto it |
-| When the original changes | No effect | Changes too |
+A record gives you the first three lines for free. In a normal class you handle all five:
+
+- Every field `private final`.
+- No setters.
+- A `final` class, so a subclass can't add a way to change it.
+- Copy changeable fields, both when taking them in and when handing them out.
+- "Change" methods return a new object.
+
+## 3. `unmodifiableList` still follows the original
+
+`Collections.unmodifiableList(items)` stops whoever holds it from calling `add`, but the old list is still underneath. When the owner of `items` adds one more, it grows by one as well. `List.copyOf` makes a separate list, so that is the one to use in a constructor. Keep in mind that it throws `NullPointerException` if an element is `null`.
 
 ## Follow-up questions
 
-- **Isn't a new object per change expensive?** Small objects are cheap for the GC; large data that changes constantly uses a builder.
+- **Isn't a new object per change expensive?** Small objects are very cheap for the GC. For large data that changes constantly, collect the changes in a builder and create the object once.
 - **Does `LocalDate` need copying?** No, `java.time` classes are already immutable.
-- **Trap:** "All `final` fields means immutable." A `final` field pointing to a changeable list can still change.
+- **Trap:** `List.copyOf` copies the list, not the elements. If they have setters, `order.items().get(0).setPrice(0)` still changes the order.

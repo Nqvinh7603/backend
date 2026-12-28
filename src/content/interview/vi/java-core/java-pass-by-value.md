@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java **luôn truyền tham trị** (copy giá trị vào method). Với object, thứ được copy là **địa chỉ** của object.
+Java luôn truyền tham trị: method nhận bản copy của giá trị. Với object, giá trị được copy là địa chỉ của nó.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Gán tham số sang object khác: caller không thấy.
 3. Vì vậy không viết được hàm `swap(a, b)`.
 
-## 1. Ví dụ nào chứng minh?
+## 1. Hai method, một list, hai kết quả
 
-Giống đưa bạn một bản photo địa chỉ nhà: bạn tới sửa nhà thì chủ nhà thấy, nhưng bạn gạch địa chỉ trên tờ photo thì nhà vẫn ở chỗ cũ.
+`mutate` thêm được `"x"` vào `names`. `reassign` nhận đúng list đó, gán hẳn một list mới, vậy mà `names` không đổi.
 
 ```java
 static void mutate(List<String> l) { l.add("x"); }
@@ -51,21 +51,20 @@ mutate(names);    // [x]
 reassign(names);  // vẫn [x]
 ```
 
-## 2. Bên trong chuyện gì xảy ra?
+Phỏng vấn thì viết đoạn này ra giấy là đủ chứng minh. Nếu Java truyền tham chiếu, dòng cuối phải cho list rỗng.
 
-- Biến `names` của caller và tham số `l` là **hai ô nhớ riêng**.
-- Cả hai chứa **cùng một địa chỉ** tới một danh sách trên heap.
-- `l.add` đi theo địa chỉ, sửa danh sách chung; `l = ...` chỉ đổi ô nhớ của method.
+## 2. `names` và `l` cùng giữ một địa chỉ
 
-## 3. Khác truyền tham chiếu của C++ ở đâu?
+Lúc gọi method, Java chép địa chỉ đang nằm trong `names` sang tham số `l`. Từ đây có hai ô nhớ riêng, cùng trỏ tới một `ArrayList` trên heap.
 
-| | Java | C++ `int&` |
-|---|---|---|
-| Method nhận | bản copy | chính biến của caller |
-| Gán lại tham số | caller không thấy | caller thấy |
+`l.add("x")` đi theo địa chỉ, sửa đúng cái list mà `names` cũng trỏ tới. Còn `l = new ArrayList<>()` chỉ ghi địa chỉ mới vào ô của `l`. Method chạy xong, ô đó mất, và `names` chưa hề bị đụng tới.
+
+## 3. C++ viết được `swap`, Java thì không
+
+Trong C++, tham số khai `int&` chính là biến của nơi gọi, gán vào nó thì bên ngoài đổi theo. Java không có kiểu tham số như vậy, nên `swap(a, b)` chỉ đổi chỗ hai bản copy rồi bỏ đi. Muốn đưa giá trị mới ra ngoài thì `return` nó và để nơi gọi tự gán.
 
 ## Câu hỏi nối tiếp
 
-- **Truyền `String` rồi "sửa" trong method?** `String` không sửa được, mọi thay đổi tạo chuỗi mới, caller không đổi.
-- **Trả lời gọn thế nào?** "Java truyền tham trị; với object, giá trị đó là địa chỉ."
-- **Bẫy:** "Object được truyền theo tham chiếu." Địa chỉ được truyền theo giá trị, hai điều này khác nhau.
+- **Truyền `String` rồi "sửa" trong method thì sao?** `String` không sửa được, mọi thay đổi tạo chuỗi mới, nên biến của caller giữ nguyên.
+- **Trả lời gọn trong một câu?** "Java truyền tham trị; với object, giá trị đó là địa chỉ."
+- **Bẫy:** Nhiều người thấy `l.add` có tác dụng liền kết luận object truyền theo tham chiếu. Người phỏng vấn chỉ cần hỏi tiếp về `reassign` là câu đó đổ.

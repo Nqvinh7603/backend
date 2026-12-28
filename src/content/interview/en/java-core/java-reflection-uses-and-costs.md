@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Reflection** lets code **inspect and control classes while the program runs**: create objects, call methods, even change `private` fields. The price: slower, and no compile-time checks.
+Reflection lets code inspect and control classes while the program runs: create objects, call methods, even change `private` fields. The price is speed and lost type checking.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Finding a method is the costly part; do it once and cache it.
 3. Business code should not use it.
 
-## 1. What can reflection do?
+## 1. Spring has never seen your `OrderService`
 
-Like a mechanic opening the bonnet and touching parts the owner never sees.
+Your class didn't exist when Spring was compiled, so Spring can't contain a `new OrderService()`. It has the class name as a string and works its way from there to the constructor, methods and fields:
 
 ```java
 Class<?> c = Class.forName("com.acme.OrderService");
@@ -54,23 +54,20 @@ Field f = c.getDeclaredField("repo");
 f.setAccessible(true); // bypasses private
 ```
 
-## 2. What are the downsides?
+Hibernate filling an entity, Jackson building an object from JSON and JUnit finding `@Test` methods all work this way.
 
-| Downside | Symptom |
-|---|---|
-| Slow | looking up methods on every call is costly; cache them |
-| No type safety | rename a method and it fails at runtime, the IDE won't tell you |
-| Hard for native builds | GraalVM needs it declared in advance |
+## 2. Keep the `Method` once you've found it
 
-## 3. When should you not use it?
+The expensive part is `getMethod`: on every call the JVM searches the method list again, comparing names and parameter types. For code that runs on each request, look it up once at startup and keep the `Method` in a `static final` field or a map. Once the JIT has done its work, `invoke` is only a few times slower than a direct call, so don't believe the "100 times slower" figure.
 
-- In business code and hot paths.
-- When an interface, lambda or generics already solve the problem.
+## 3. Rename `place` and it still compiles
 
-The newer trend: generate code at build time instead of reflection (Spring AOT, Quarkus).
+`"place"` is only a string. Rename the method to `placeOrder` and the compiler says nothing; you get a `NoSuchMethodException` at runtime. GraalVM native builds have trouble too, because classes used through reflection must be declared in advance. That is why Spring AOT and Quarkus moved to generating code at build time.
+
+In business code, an interface, a lambda or generics will usually solve the problem with the compiler still checking your work.
 
 ## Follow-up questions
 
-- **How does Spring know which constructor to inject?** Reflection reads the constructors and parameter types.
-- **`getMethods()` versus `getDeclaredMethods()`?** The first returns public methods including inherited ones; the second returns all methods of that class only.
-- **Trap:** "Reflection is always 100 times slower." Once cached and optimised by the JVM, it is only a few times slower than a direct call.
+- **How does Spring know which constructor to inject?** It uses reflection to read the constructors and their parameter types.
+- **`getMethods()` versus `getDeclaredMethods()`?** The first returns public methods, including inherited ones. The second returns every method, but only from that class.
+- **Trap:** `setAccessible(true)` doesn't open everything. Since Java 17, touching a `private` field of `String` throws `InaccessibleObjectException` unless you run with `--add-opens`.

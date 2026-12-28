@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Generics cho phép **ghi kiểu trong ngoặc nhọn** (`List<String>`) để compiler kiểm tra: bỏ ép kiểu tay, lỗi lộ ra **sớm** thay vì lúc chạy.
+Generics cho bạn ghi kiểu vào ngoặc nhọn, như `List<String>`, để compiler kiểm giúp. Sai kiểu thì không biên dịch được, và khỏi cast tay.
 
 ```mermaid
 flowchart TD
@@ -35,13 +35,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mục đích là an toàn kiểu, không phải chạy nhanh.
+1. Mục đích là an toàn kiểu, không giúp chạy nhanh.
 2. Generic class gắn kiểu với object, generic method với lần gọi.
 3. Có `List<Integer>`, không có `List<int>`.
 
-## 1. Trước khi có generics thì sao?
+## 1. Số 42 lọt vào list tên
 
-Giống hộp không dán nhãn: bỏ gì vào cũng được, lúc lấy ra mới biết sai.
+`raw.add(42)` biên dịch êm và chạy cũng êm. Lỗi chỉ nổ ở dòng `get`, có khi nằm trong một file khác hẳn, nơi ai đó cast ra `String`.
 
 ```java
 List raw = new ArrayList();
@@ -51,7 +51,9 @@ List<String> names = new ArrayList<>();
 names.add(42);                  // lỗi ngay lúc biên dịch
 ```
 
-## 2. Generic class và generic method khác gì?
+Với `List<String>`, dòng `add(42)` đỏ ngay trong IDE. Biên dịch xong, compiler xoá phần `<String>` và tự chèn cast vào chỗ `get` (type erasure). Bytecode vì thế gần giống bản raw, và lúc chạy không còn phân biệt được `List<String>` với `List<Integer>`.
+
+## 2. `T` của `Box` và `T` của `max`
 
 ```java
 class Box<T> { T value; }                         // kiểu gắn với object
@@ -60,14 +62,16 @@ static <T extends Comparable<T>> T max(T a, T b) { // kiểu gắn với lần g
 }
 ```
 
-Ví dụ hay gặp: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
+Khai `Box<String> b` thì `b.value` luôn là `String`, mọi method của `Box` dùng chung kiểu đó. Còn `max` chọn lại kiểu ở từng lần gọi: `max(3, 7)` thì `T` là `Integer`, dòng sau `max("a", "b")` thì `T` là `String`. Nhận ra generic method nhờ `<T ...>` đứng trước kiểu trả về.
 
-## 3. `var` và `<>` có bẫy gì?
+Dự án Spring dùng generic class khắp nơi: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
 
-`var list = new ArrayList<>()` thành `ArrayList<Object>`; khi dùng `var` hãy ghi rõ `new ArrayList<String>()`.
+## 3. `var` đi cùng `<>` thì mất kiểu
+
+`var list = new ArrayList<>()` không cho compiler manh mối nào, nên nó chọn `ArrayList<Object>` và bỏ gì vào cũng nhận. Đã dùng `var` thì ghi kiểu ở vế phải: `new ArrayList<String>()`.
 
 ## Câu hỏi nối tiếp
 
 - **`<T extends Number>` để làm gì?** Giới hạn kiểu để gọi được method của `Number`, như `doubleValue()`.
-- **Đặt tên `T`, `E`, `K`, `V` thế nào?** `T` là kiểu, `E` phần tử, `K`/`V` khoá và giá trị.
-- **Bẫy:** "Generics làm code nhanh hơn." Bytecode gần như giống hệt; lợi ích là bắt lỗi sớm.
+- **Đặt tên `T`, `E`, `K`, `V` thế nào?** `T` là kiểu, `E` là phần tử, `K` và `V` là khoá và giá trị.
+- **Bẫy:** Trả lời "generics giúp chạy nhanh hơn" là lạc đề. Nó làm xong việc lúc biên dịch, còn `List<Integer>` vẫn phải bọc từng số thành object.

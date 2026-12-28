@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Java has **8 primitive types** (types that store the value directly): `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. **Fields and arrays** get default values, **local variables do not**.
+Java has eight primitive types, which store the value directly. Unassigned fields and array elements get a default value; local variables don't.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. `String` is **not** a primitive, it is a class.
-2. Fields default to `0`, `false`, `null`; locals must be assigned before reading.
-3. IDs and timestamps use **`long`**, because `int` overflows around 2.1 billion.
+1. `String` is a class, not one of the eight.
+2. Fields default to `0`, `false`, `null`.
+3. IDs use `long`: `int` overflows around 2.1 billion.
 
-## 1. What are the eight primitives?
+## 1. `variable x might not have been initialized`
 
-| Type | Size | Note |
-|---|---|---|
-| `byte`, `short` | 8, 16 bits | small numbers |
-| `int` | 32 bits | about ±2.1 billion |
-| `long` | 64 bits | very large numbers, suffix `L` |
-| `float`, `double` | 32, 64 bits | decimals, with rounding error |
-| `char` | 16 bits | one character |
-| `boolean` | JVM decides | `true`/`false` |
-
-## 2. Where do default values apply?
-
-Only fields and array elements are zeroed by the JVM; reading a local before assigning it is a compile error.
+`javac` prints this for the last line below, although nobody assigned anything to the two arrays above it and they do have values.
 
 ```java
 int[] a = new int[3];      // [0, 0, 0]
@@ -62,15 +51,27 @@ int x;
 System.out.println(x);      // compile error: not initialized
 ```
 
-## 3. How do primitives differ from references?
+When it allocates an object or an array, the JVM zeroes that memory. Numbers read as `0`, `boolean` as `false`, references as `null`. Local variables get no such cleaning, so the compiler makes you assign them before reading.
 
-A primitive is like cash in your wallet (the value itself), a reference is like a note with a home address (it points to an object).
+## 2. The eight types and their sizes
 
-- A primitive stores **the value**, it can never be `null`.
-- A reference stores **an address** to an object on the heap, it can be `null`.
+| Type | Size | Note |
+|---|---|---|
+| `byte`, `short` | 8, 16 bits | small numbers |
+| `int` | 32 bits | about ±2.1 billion |
+| `long` | 64 bits | very large numbers, suffix `L` |
+| `float`, `double` | 32, 64 bits | decimals, with rounding error |
+| `char` | 16 bits | one UTF-16 unit; an emoji needs two |
+| `boolean` | JVM decides | `true`/`false` |
+
+Use `int` for ordinary whole numbers and `long` for IDs and millisecond times. Keep money out of `double` because of the rounding error.
+
+## 3. A nullable DB column maps to `Integer`
+
+An `int` holds the number itself and always has to be some number, so it can't say "not filled in". An `Integer` variable holds the address of an object on the heap, and that address can be `null`. The same goes for every other reference type, such as `String` or an array.
 
 ## Follow-up questions
 
 - **What does an `Integer count` field default to?** `null`; using it in arithmetic throws `NullPointerException`.
 - **Is `char` a number?** Yes, `'a' + 1` gives `98`.
-- **Trap:** "`boolean` takes 1 bit." The size is up to the JVM; a `boolean` array usually uses 1 byte per element.
+- **Trap:** Don't guess that `boolean` takes 1 bit. The size is up to the JVM, and in an array it usually costs 1 byte, so a million of them take about 1 MB.

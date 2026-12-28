@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`Optional` is a **return type** for methods that may "have no result", forcing callers to handle the empty case. **`orElse(x)` always evaluates `x`**, **`orElseGet` only when empty**.
+`Optional` is a return type for methods that may find nothing. `orElse(x)` always evaluates `x`; `orElseGet` does so only when it is empty.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,20 @@ flowchart TD
 2. For an expensive default (a DB query), use `orElseGet`.
 3. Services usually use `orElseThrow`.
 
-## 1. Where does `Optional` belong?
+## 1. A cache hit, and the SELECT still runs
 
-Like a gift box that may be empty: you check inside before using it.
+Turn on SQL logging and you'll see it: the cache returned a value and the DB was queried anyway. The first line is to blame.
+
+```java
+cache.find(key).orElse(loadFromDb(key));         // queries the DB even on a cache hit
+cache.find(key).orElseGet(() -> loadFromDb(key)); // queries only when empty
+```
+
+Java evaluates arguments before it calls a method, so `loadFromDb(key)` runs before `orElse` can look at whether there is a value. `orElseGet` takes a lambda and calls it only when empty. When the default is a constant like `"UNKNOWN"`, plain `orElse` is shorter and fine.
+
+## 2. What if there is no such user?
+
+The return type of `findByEmail` warns the caller that there may be nobody. The caller has to choose between throwing and falling back to a default.
 
 ```java
 Optional<User> findByEmail(String email);        // right place: return type
@@ -52,23 +63,16 @@ User u = repo.findById(id)
 String city = repo.findByEmail(email).map(User::city).orElse("UNKNOWN");
 ```
 
-## 2. How do `orElse` and `orElseGet` differ?
+Keep fields and parameters as ordinary types. `Optional` is not `Serializable`, and as a parameter it makes callers wrap their value while still letting them pass `null`.
 
-```java
-cache.find(key).orElse(loadFromDb(key));         // queries the DB even on a cache hit
-cache.find(key).orElseGet(() -> loadFromDb(key)); // queries only when empty
-```
+## 3. What to fix in code review
 
-The argument of `orElse` is evaluated before the call, so it always runs.
-
-## 3. Which anti-patterns are common?
-
-- `opt.isPresent() ? opt.get() : null`: just a longer `null` check; use `map`, `orElse`.
-- Returning `null` from a method typed `Optional`.
-- Returning `Optional<List<T>>`: return an empty list.
+- `opt.isPresent() ? opt.get() : null` is a `null` check written the long way; chain `map` and `orElse`.
+- A method typed `Optional` that does `return null`: the caller's `.map(...)` throws `NullPointerException`. Return `Optional.empty()`.
+- `Optional<List<T>>` forces two checks; an empty list is enough.
 
 ## Follow-up questions
 
-- **How do `map` and `flatMap` differ?** Use `flatMap` when the inner function also returns `Optional`, to avoid `Optional<Optional<T>>`.
+- **How do `map` and `flatMap` differ?** When the inner function also returns `Optional`, use `flatMap` to avoid `Optional<Optional<T>>`.
 - **Where does Spring Data use it?** `findById` returns `Optional`.
-- **Trap:** "`Optional` kills every `NullPointerException`." It only clarifies return types; other places can still be `null`.
+- **Trap:** Calling `opt.get()` without a check throws `NoSuchElementException` on an empty `Optional`. The error has a new name and the request still dies.

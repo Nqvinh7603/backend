@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java có **8 primitive type** (lưu thẳng giá trị). **Field và mảng** có giá trị mặc định, **biến cục bộ thì không**.
+Java có tám primitive type, lưu thẳng giá trị. Field và phần tử mảng chưa gán thì có giá trị mặc định, biến cục bộ thì không.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `String` **không phải** primitive.
+1. `String` là class, không nằm trong tám kiểu này.
 2. Field mặc định `0`, `false`, `null`.
-3. ID dùng **`long`**: `int` tràn ở khoảng 2,1 tỉ.
+3. ID dùng `long`: `int` tràn ở khoảng 2,1 tỉ.
 
-## 1. Tám primitive type là gì?
+## 1. `variable x might not have been initialized`
 
-| Kiểu | Kích thước | Ghi chú |
-|---|---|---|
-| `byte`, `short` | 8, 16 bit | số nhỏ |
-| `int` | 32 bit | khoảng ±2,1 tỉ |
-| `long` | 64 bit | số rất lớn, hậu tố `L` |
-| `float`, `double` | 32, 64 bit | số thực, có sai số |
-| `char` | 16 bit | một ký tự |
-| `boolean` | tuỳ JVM | `true`/`false` |
-
-## 2. Giá trị mặc định có ở đâu?
-
-Chỉ field và phần tử mảng được JVM tự đặt về 0; biến cục bộ đọc trước khi gán là lỗi biên dịch.
+`javac` báo câu này ở dòng cuối của đoạn dưới, trong khi hai mảng phía trên chưa ai gán gì mà vẫn có giá trị.
 
 ```java
 int[] a = new int[3];      // [0, 0, 0]
@@ -62,15 +51,27 @@ int x;
 System.out.println(x);      // lỗi biên dịch: chưa gán
 ```
 
-## 3. Primitive khác kiểu tham chiếu ở đâu?
+Khi cấp phát object hay mảng, JVM xoá vùng nhớ đó về 0. Số đọc ra `0`, `boolean` ra `false`, tham chiếu ra `null`. Biến cục bộ không được dọn sẵn như vậy, nên compiler bắt bạn gán trước khi đọc.
 
-Primitive giống tờ tiền trong ví (có ngay giá trị), tham chiếu giống tờ giấy ghi địa chỉ nhà (trỏ tới object).
+## 2. Tám kiểu và kích thước
 
-- Primitive lưu **chính giá trị**, không thể `null`.
-- Tham chiếu lưu **địa chỉ** tới object trên heap, có thể `null`.
+| Kiểu | Kích thước | Ghi chú |
+|---|---|---|
+| `byte`, `short` | 8, 16 bit | số nhỏ |
+| `int` | 32 bit | khoảng ±2,1 tỉ |
+| `long` | 64 bit | số rất lớn, hậu tố `L` |
+| `float`, `double` | 32, 64 bit | số thực, có sai số |
+| `char` | 16 bit | một đơn vị UTF-16; emoji cần hai |
+| `boolean` | tuỳ JVM | `true`/`false` |
+
+Số nguyên bình thường thì `int`, còn ID và thời gian tính bằng ms thì `long`. Tiền đừng để `double` vì có sai số.
+
+## 3. Cột DB cho phép NULL thì map vào `Integer`
+
+Biến `int` giữ chính con số, lúc nào cũng phải là một số nào đó, nên không ghi được "chưa nhập". Biến `Integer` giữ địa chỉ tới object trên heap, và địa chỉ thì có thể là `null`. Mọi kiểu tham chiếu khác, như `String` hay mảng, cũng vậy.
 
 ## Câu hỏi nối tiếp
 
-- **Field `Integer count` mặc định là gì?** `null`; đem ra tính toán sẽ ném `NullPointerException`.
+- **Field `Integer count` mặc định là gì?** `null`; đem ra cộng trừ sẽ ném `NullPointerException`.
 - **`char` có phải số không?** Có, `'a' + 1` ra `98`.
-- **Bẫy:** "`boolean` chiếm 1 bit." Kích thước tuỳ JVM, mảng `boolean` thường tốn 1 byte mỗi phần tử.
+- **Bẫy:** Đừng đoán `boolean` chiếm 1 bit. Kích thước tuỳ JVM, và trong mảng nó thường tốn 1 byte, nên mảng một triệu phần tử mất khoảng 1 MB.
