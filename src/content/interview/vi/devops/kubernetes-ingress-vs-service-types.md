@@ -41,21 +41,21 @@ flowchart TD
 2. Nhiều API HTTP: một cửa vào.
 3. Ingress cần controller.
 
-## 1. Mười API, mười hoá đơn load balancer
+## 1. Dùng một Ingress cho nhiều API HTTP
 
-Để cả mười Service `type: LoadBalancer` thì cloud tạo mười load balancer, tính tiền từng cái, TLS cũng phải lo ở mười chỗ. Đổi sang NodePort thì client phải gọi IP của node với một cổng trong khoảng 30000 tới 32767, không có TLS và không chia được theo path.
+Có mười API, để cả mười Service `type: LoadBalancer` thì cloud tạo mười load balancer, tính tiền từng cái, TLS cũng phải lo ở mười chỗ. Đổi sang NodePort thì client phải gọi IP của node với một cổng trong khoảng 30000 tới 32767, không có TLS và không chia được theo path.
 
 Với API HTTP, để mười Service là ClusterIP, loại mặc định và chỉ gọi được trong cluster. Đặt một Ingress hoặc Gateway phía trước: `/orders` đi một đường, `/users` đi đường khác, TLS nằm một chỗ.
 
 LoadBalancer vẫn cần cho thứ không nói HTTP, ví dụ một broker TCP. NodePort hợp với lab, hoặc on-premise đã có LB riêng.
 
-## 2. Luật có rồi, ai chuyển request?
+## 2. Vai trò của Ingress controller
 
 Object Ingress chỉ là luật lưu trong cluster. Ingress controller (Traefik, HAProxy, controller của cloud) đọc luật đó và chuyển request, nên phải cài nó trước.
 
 Dự án ingress-nginx của cộng đồng Kubernetes đã ngừng bảo trì từ 03/2026. Cluster còn dùng thì phải lên kế hoạch chuyển, vì lỗ hổng mới không còn ai vá.
 
-## 3. Cluster mới thì chọn Gateway API
+## 3. Chọn Gateway API cho cluster mới
 
 Đây là bản kế nhiệm Ingress, đã GA. Team hạ tầng giữ `Gateway` với cổng và TLS, team app tự khai `HTTPRoute` cho service của mình. Chia 90/10 cho canary viết thẳng bằng trọng số trong route; với Ingress phải nhờ annotation riêng của từng controller.
 

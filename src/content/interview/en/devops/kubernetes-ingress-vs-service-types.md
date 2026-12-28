@@ -41,21 +41,21 @@ flowchart TD
 2. Many HTTP APIs: one entry point.
 3. Ingress needs a controller.
 
-## 1. Ten APIs, ten load balancer bills
+## 1. Using one Ingress for many HTTP APIs
 
-Make all ten Services `type: LoadBalancer` and the cloud creates ten load balancers, bills each one, and leaves you with TLS in ten places. Switch to NodePort and clients have to call a node IP on some port between 30000 and 32767, with no TLS and no routing by path.
+Say you have ten APIs. Make all ten Services `type: LoadBalancer` and the cloud creates ten load balancers, bills each one, and leaves you with TLS in ten places. Switch to NodePort and clients have to call a node IP on some port between 30000 and 32767, with no TLS and no routing by path.
 
 For HTTP APIs, leave the ten Services as ClusterIP, the default type, reachable only inside the cluster. Put one Ingress or Gateway in front: `/orders` goes one way, `/users` another, and TLS lives in one place.
 
 You still need LoadBalancer for things that don't speak HTTP, such as a TCP broker. NodePort suits labs, or on-prem setups that already have an LB.
 
-## 2. The rules exist, so who forwards the requests?
+## 2. What the Ingress controller does
 
 An Ingress object is only a set of rules stored in the cluster. An Ingress controller (Traefik, HAProxy, your cloud's controller) reads them and forwards requests, so install that first.
 
 The Kubernetes community's ingress-nginx project stopped maintenance in March 2026. Clusters still on it need a migration plan, because nobody patches new vulnerabilities.
 
-## 3. On a new cluster, pick the Gateway API
+## 3. Choosing the Gateway API for new clusters
 
 It is the successor to Ingress and is GA. The infra team owns the `Gateway` with its ports and TLS, and app teams declare an `HTTPRoute` for their own services. A 90/10 canary split is written as weights in the route; with Ingress you depend on each controller's own annotations.
 

@@ -39,7 +39,7 @@ By default every pod in a cluster can reach every other. A NetworkPolicy is a fi
 2. Deny all, then open each path.
 3. The CNI must enforce it.
 
-## 1. One way into Postgres, on port 5432
+## 1. Allowing only `api` pods to reach Postgres
 
 With no policy, any pod in the cluster can open a connection to Postgres and only the password stands in the way. This policy selects the `postgres` pods and accepts connections only from `api` pods in the same namespace:
 
@@ -59,7 +59,7 @@ spec:
 
 Once a policy selects a pod, any incoming traffic that isn't allowed is blocked. Several policies on one pod add up. Other pods in `shop` are still open, so add a `podSelector: {}` policy with no rules to close the whole namespace.
 
-## 2. Applied, and other pods still connect
+## 2. Checking that the CNI enforces NetworkPolicy
 
 A successful `kubectl apply` only means the declaration was stored. The blocking is done by the CNI: Calico and Cilium do it, plain Flannel doesn't. Check from a throwaway pod without the `api` label:
 
@@ -69,7 +69,7 @@ kubectl run t -n shop --rm -it --image=nicolaka/netshoot -- nc -zv -w 3 postgres
 
 If it fails to connect within 3 seconds, the policy is working.
 
-## 3. One `-` too many in `from`
+## 3. Combining `podSelector` and `namespaceSelector` in `from`
 
 With `podSelector` and `namespaceSelector` in a single entry, a pod has to match both. Split them into two entries, each with its own `-`, and matching either one is enough. Every pod in that other namespace can now reach Postgres.
 

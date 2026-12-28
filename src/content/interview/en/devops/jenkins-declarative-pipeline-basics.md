@@ -40,7 +40,7 @@ The Jenkinsfile lives in the repo and describes the pipeline: `agent` is the mac
 2. Secrets live in Jenkins Credentials.
 3. `input` gates production.
 
-## 1. Merged to `main`, waiting for approval
+## 1. A Jenkinsfile with tests and deploy approval
 
 With the file below, Jenkins finds an agent labelled `linux` and runs `./mvnw -B verify`. If tests pass and the branch is `main`, it moves to `Deploy`, shows an approval button and waits for a click.
 
@@ -65,11 +65,11 @@ pipeline {
 
 The SSH key is stored encrypted in Jenkins Credentials. It only appears as a temporary file inside `withCredentials`, and the repo holds just the name `prod-ssh`. `post { always }` runs even when tests fail, so you still get the report.
 
-## 2. Declarative or scripted
+## 2. Choosing a declarative or scripted pipeline
 
 Go with declarative. The fixed structure is easy to read, and Jenkins catches syntax errors before it runs. Scripted is free-form Groovy: flexible, but easier to get wrong. Anything repeated across repos goes into a shared library.
 
-## 3. The work that remains once pipelines run
+## 3. Maintaining Jenkins: upgrades, backups and plugin patches
 
 Jenkins is self-hosted, so upgrades, backups and plugin patches are your job, and stale plugins are a common source of vulnerabilities. If you don't have Jenkins yet, read [the comparison](https://steelreed.com/en/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/) before setting one up.
 

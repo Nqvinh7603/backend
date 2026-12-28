@@ -41,13 +41,13 @@ flowchart TD
 2. API: CPU hoặc request/giây mỗi pod.
 3. Worker đọc queue: scale theo lag.
 
-## 1. 4 pod, CPU 90%, mục tiêu 60%
+## 1. HPA tính số pod từ CPU
 
-4 × 90 / 60 = 6, nên HPA đặt Deployment lên 6 pod. Lệch dưới 10% so với mục tiêu thì nó bỏ qua: CPU 63% vẫn giữ nguyên số pod.
+Có 4 pod, CPU 90%, mục tiêu 60%: 4 × 90 / 60 = 6, nên HPA đặt Deployment lên 6 pod. Lệch dưới 10% so với mục tiêu thì nó bỏ qua: CPU 63% vẫn giữ nguyên số pod.
 
 90% ở đây là phần trăm của `requests.cpu`. Container không khai request thì HPA không có gì để chia.
 
-## 2. CPU 30% mà API vẫn chậm
+## 2. Chọn metric theo loại service
 
 Thread ngồi chờ DB gần như không tốn CPU, nên HPA theo CPU sẽ đứng yên. Chọn metric theo việc pod đang làm:
 
@@ -59,9 +59,9 @@ Thread ngồi chờ DB gần như không tốn CPU, nên HPA theo CPU sẽ đứ
 
 Đừng scale theo memory: JVM ít khi trả RAM sau GC, pod đã thêm thì khó rút.
 
-## 3. Giữ pod thêm năm phút sau khi tải giảm
+## 3. Thời gian chờ khi scale xuống
 
-Tải tụt một phút rồi lên lại mà đã rút pod thì phải chờ pod mới. Vì thế HPA lấy số cao nhất nó tính ra trong 5 phút gần nhất. Chỉnh trong `behavior`:
+Tải tụt một phút rồi lên lại mà đã rút pod thì phải chờ pod mới. Vì thế HPA lấy số cao nhất trong 5 phút gần nhất. Chỉnh ở `behavior`:
 
 ```yaml
 behavior:
@@ -70,7 +70,7 @@ behavior:
                policies: [{ type: Percent, value: 50, periodSeconds: 60 }] }
 ```
 
-## 4. Flash sale mở lúc 0 giờ
+## 4. Tăng pod trước giờ flash sale
 
 Metric trễ 15 tới 30 giây, pod JVM mất thêm 20 tới 60 giây mới ready. Vậy là 35 tới 90 giây đầu chỉ có pod cũ chịu tải. Giữ `minReplicas` đủ tải nền, tăng pod trước giờ mở bán.
 

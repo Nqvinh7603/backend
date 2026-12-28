@@ -39,13 +39,13 @@ Controller điều phối, agent là máy chạy build, executor là một chỗ
 2. Executor là số build chạy song song.
 3. Agent pod co giãn và sạch.
 
-## 1. Mười lăm build, bốn chỗ chạy
+## 1. Agent cố định thiếu executor lúc cao điểm
 
 Hai agent, mỗi agent 2 executor, vậy cùng lúc chạy được 4 build. Giờ cao điểm có 15 build thì 11 cái đứng chờ. Mua thêm máy thì ban đêm chúng nằm không mà vẫn tốn tiền.
 
 Kubernetes plugin tạo cho mỗi build một pod. Cluster còn chỗ thì cả 15 build cùng chạy, hết build thì hết pod.
 
-## 2. Pod được khai ngay trong Jenkinsfile
+## 2. Khai báo agent pod trong Jenkinsfile
 
 ```groovy
 pipeline {
@@ -71,9 +71,9 @@ pipeline {
 
 Plugin tự thêm một container để nối về controller. Container `maven` chỉ chạy `sleep` để giữ pod sống, còn lệnh `mvn` được đưa vào nhờ khối `container('maven')`. Cần thêm Node hay công cụ khác thì khai thêm container.
 
-## 3. Pod mới phải tải lại thư viện Maven
+## 3. Cache thư viện Maven cho agent pod
 
-Pod nào cũng bắt đầu với cache trống, nên build chậm hơn trên agent cố định. Đặt Nexus làm proxy trong mạng, hoặc mount một volume làm cache. Nhớ khai requests và limits cho container build, không thì một build nặng ăn hết node.
+Pod nào cũng bắt đầu với cache trống, nên build chậm hơn trên agent cố định. Đặt Nexus làm proxy trong mạng, hoặc mount một volume làm cache. Nhớ khai requests và limits cho container build, không thì một build nặng chiếm hết tài nguyên node.
 
 ## Câu hỏi nối tiếp
 

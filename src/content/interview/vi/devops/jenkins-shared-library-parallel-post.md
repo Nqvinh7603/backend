@@ -40,7 +40,7 @@ Shared library là repo Groovy chứa các bước chung, Jenkinsfile của từ
 2. `parallel` rút ngắn pipeline khi đủ executor.
 3. `post` báo kết quả, dọn ở `cleanup`.
 
-## 1. Đổi một bước deploy ở 30 repo
+## 1. Dùng chung bước deploy bằng shared library
 
 Ba mươi repo chép cùng một Jenkinsfile thì đổi bước deploy là ba mươi pull request. Đưa bước đó vào `vars/deployApp.groovy` của repo `ci-lib`, mỗi Jenkinsfile chỉ còn một dòng gọi:
 
@@ -67,13 +67,13 @@ pipeline {
 
 `Unit` và `Lint` chạy cùng lúc, một bên đỏ thì `failFast` dừng bên kia. Build hỏng ở stage nào thì `post` cũng gửi tin rồi dọn workspace.
 
-## 2. Ghim `v1.2`, đừng trỏ vào `main`
+## 2. Ghim phiên bản shared library bằng tag
 
 Trỏ vào `main` của thư viện thì một commit lỗi ở đó làm đỏ cả 30 repo ở lần build kế tiếp. Ghim tag thì mỗi repo tự chọn lúc nâng cấp, đổi lại phải đi nâng từng repo.
 
 Thư viện global chạy ngoài sandbox của Jenkins, nên chỉ cho người tin cậy merge vào.
 
-## 3. `Unit` và `Lint` dùng chung một `target/`
+## 3. Xung đột workspace khi chạy `parallel`
 
 Hai nhánh trong ví dụ nằm trên cùng agent nên chung workspace. Ghi khác file thì không sao. Cùng ghi một file, hoặc một nhánh chạy `clean`, thì build đỏ lúc có lúc không. Khi đó cho mỗi nhánh một `agent` riêng.
 

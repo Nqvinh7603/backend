@@ -40,7 +40,7 @@ Jenkinsfile nằm trong repo và mô tả pipeline: `agent` là chạy trên má
 2. Secret ở Jenkins Credentials.
 3. `input` chặn trước production.
 
-## 1. Merge vào `main`, pipeline dừng chờ duyệt
+## 1. Jenkinsfile có test và duyệt deploy
 
 Với file dưới, Jenkins tìm agent có label `linux` và chạy `./mvnw -B verify`. Test xanh và nhánh là `main` thì sang `Deploy`, hiện nút duyệt và chờ người bấm.
 
@@ -65,11 +65,11 @@ pipeline {
 
 SSH key được mã hoá trong Jenkins Credentials, chỉ hiện ra thành file tạm trong khối `withCredentials`. Repo chỉ chứa cái tên `prod-ssh`. Khối `post { always }` chạy cả khi test đỏ, nên vẫn có báo cáo test.
 
-## 2. Declarative hay scripted
+## 2. Declarative hay scripted pipeline
 
 Chọn declarative. Khung cố định nên dễ đọc, Jenkins bắt lỗi cú pháp trước khi chạy. Scripted là Groovy tự do, linh hoạt nhưng dễ sai. Đoạn nào lặp ở nhiều repo thì đưa vào shared library.
 
-## 3. Phần việc sau khi pipeline đã chạy
+## 3. Nâng cấp, backup và vá plugin Jenkins
 
 Jenkins tự host nên nâng cấp, backup và vá plugin là việc của bạn; plugin cũ là nguồn lỗ hổng hay gặp. Chưa có Jenkins thì xem [câu so sánh](https://steelreed.com/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/) trước khi dựng.
 

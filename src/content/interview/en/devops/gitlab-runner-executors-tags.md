@@ -38,7 +38,7 @@ A runner is the program that picks up jobs from GitLab and runs them. Shared run
 2. Docker executor is the default for builds.
 3. Deploy runners must be protected.
 
-## 1. How the deploy job reaches the right machine
+## 1. Using tags to pick the deploy runner
 
 A runner keeps asking GitLab whether there is a job for it. GitLab hands one over only if the runner has every tag the job lists. The job below asks for `prod-deploy`, so shared runners can't take it, while the runner inside the private network, registered with that tag, can.
 
@@ -52,7 +52,7 @@ deploy:
 
 A tag alone isn't safe, because anyone who can edit `.gitlab-ci.yml` on their own branch can write `tags: [prod-deploy]` too. So mark this runner protected, and it will only take jobs from protected branches or Git tags. Make the SSH key a protected variable as well, or a job on any branch can read it.
 
-## 2. Building an image when the job is already in a container
+## 2. Building Docker images in the docker executor
 
 The docker executor gives each job a clean container, but there is no Docker daemon in it for `docker build` to talk to. You have three options:
 

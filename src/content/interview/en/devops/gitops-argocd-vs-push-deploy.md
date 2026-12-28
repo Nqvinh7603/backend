@@ -41,13 +41,13 @@ flowchart TD
 2. CI needs no cluster access.
 3. Rollback is `git revert`.
 
-## 1. Scaled to 10, back to 3 seconds later
+## 1. How Argo CD self-heal corrects drift
 
 Git says `replicas: 3` and someone runs `kubectl scale` to 10. The API server accepts the command and pods start to appear. Argo CD sees that the cluster no longer matches Git (drift), and with self-heal on it goes back to 3. It never writes back to Git, so to keep 10, change it there.
 
 With a pipeline that runs `kubectl apply`, that 10 stays until the next deploy and nobody is told.
 
-## 2. A new tag travels from CI to the cluster
+## 2. Deploying a new image with GitOps
 
 1. CI builds the image and tags it with the git SHA.
 2. CI updates the tag in a separate config repo, through a PR for production. Argo CD Image Updater can do the tag update instead.
@@ -55,7 +55,7 @@ With a pipeline that runs `kubectl apply`, that 10 stays until the next deploy a
 
 CI only needs write access to the config repo and never holds the production kubeconfig. If a deploy goes bad, `git revert` that commit. For one or two services, push still works fine; Argo CD pays off with many services or clusters.
 
-## 3. Three things to plan before switching
+## 3. Secrets, migrations and notifications when moving to GitOps
 
 - Secrets don't go into Git as they are: use External Secrets or Sealed Secrets.
 - Database migrations run as a Job with a `PreSync` hook.

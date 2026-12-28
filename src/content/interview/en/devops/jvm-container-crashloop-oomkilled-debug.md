@@ -42,7 +42,7 @@ flowchart TD
 2. 137 is SIGKILL, 143 is SIGTERM.
 3. OOMKilled differs from `OutOfMemoryError`.
 
-## 1. The error is in the previous run
+## 1. Reading the previous run's logs with `--previous`
 
 Right now `kubectl logs order-7d9f` prints only the Spring Boot banner from the latest start. The error belongs to the container that died, and you need `--previous` to read it:
 
@@ -54,7 +54,7 @@ kubectl get events --sort-by=.lastTimestamp
 
 `describe` tells you how the container died, and `events` tells you whether the kubelet killed it.
 
-## 2. From exit code to cause
+## 2. Finding the cause from the exit code
 
 | Sign | Common cause |
 |---|---|
@@ -66,9 +66,9 @@ kubectl get events --sort-by=.lastTimestamp
 
 A liveness failure also ends in 137 when the app misses its shutdown deadline, but the reason won't say `OOMKilled`.
 
-## 3. Killed at a 1 GiB limit with only 800 MiB of heap in use
+## 3. Why a pod is OOMKilled before the heap is full
 
-Metaspace, thread stacks and direct buffers live outside the heap. If they take 250 MiB, the total is 1,050 MiB, over the 1,024 limit. The kernel sends SIGKILL and the JVM dies on the spot, before it can throw `OutOfMemoryError`.
+Metaspace, thread stacks and direct buffers live outside the heap. With a 1 GiB limit, 800 MiB of heap plus 250 MiB of those makes 1,050 MiB, over the 1,024 limit. The kernel sends SIGKILL and the JVM dies on the spot, before it can throw `OutOfMemoryError`.
 
 Set the heap to about 75% of the limit and measure the rest with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 

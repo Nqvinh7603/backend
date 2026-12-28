@@ -39,9 +39,9 @@ A ConfigMap holds plain config. A Secret holds passwords and tokens, but only as
 2. Env is read once at start.
 3. Roll out deliberately after a change.
 
-## 1. The pool is set to 20, the app still uses 10
+## 1. Why env variables don't pick up ConfigMap changes
 
-`DB_POOL_SIZE` lives in the `order-config` ConfigMap, and the container loads it as an environment variable:
+`DB_POOL_SIZE` is 10 and lives in the `order-config` ConfigMap, and the container loads it as an environment variable:
 
 ```yaml
 envFrom:
@@ -53,13 +53,13 @@ You `kubectl apply` the value 20. Environment variables are read only when the c
 
 With a volume mount, the kubelet updates the file after about a minute. Whether the app reads that file again is up to the app.
 
-## 2. Making a config change trigger a rollout
+## 2. Triggering a rollout when a ConfigMap changes
 
 Running `kubectl rollout restart deployment/order` after the edit is enough, but easy to forget. Better to let the tooling do it: Helm charts put a hash of the config in a pod annotation, and Kustomize adds one to the ConfigMap name. When the hash changes, the pods are recreated.
 
 For easy rollback, use versioned names such as `order-config-v7` with `immutable: true`, so nobody edits one by accident.
 
-## 3. Whoever can read the Secret has the password
+## 3. Protecting Secrets with RBAC and etcd encryption
 
 Run `kubectl get secret order-db -o yaml`, decode the base64, and there is `DB_PASSWORD`. So keep RBAC tight, and encrypt etcd so a stolen backup is unreadable. Better still, keep passwords in Vault or AWS Secrets Manager and sync them in with External Secrets.
 

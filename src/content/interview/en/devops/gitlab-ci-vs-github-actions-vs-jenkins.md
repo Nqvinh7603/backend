@@ -40,21 +40,21 @@ Use the CI that comes with wherever your code lives: GitHub Actions for GitHub, 
 2. Jenkins is powerful but costly to operate.
 3. Same concepts everywhere: jobs, runners, secrets.
 
-## 1. The same `./mvnw verify` in all three
+## 1. What the three CI tools have in common
 
 Push a commit and all three do much the same thing: read a config file from the repo, hand the job to a machine (a runner, or an agent in Jenkins), and that machine fetches the code and runs `./mvnw verify`. All three also store secrets and can wait for approval before production, so once you know one, moving to another is mostly new syntax.
 
-## 2. The repo is on internal GitLab and code can't leave
+## 2. Choosing GitLab CI for a repo on internal GitLab
 
 GitLab CI is already part of GitLab, so you only install a runner inside the network. Jenkins would run there too, but you'd have another server to set up and maintain.
 
 If the repo is on GitHub, the same reasoning leads to GitHub Actions.
 
-## 3. Where Jenkins still makes sense
+## 3. When Jenkins still makes sense
 
 The company has many Jenkins jobs that work well, or it must connect to an old system that only a Jenkins plugin supports. In return, upgrades, plugins and backups are all yours.
 
-## 4. Keep the logic in repo scripts
+## 4. Keep pipeline logic in repo scripts
 
 If the pipeline only calls `./mvnw verify` and `./deploy.sh`, switching tools means rewriting a few dozen lines of config. If the logic is packed into YAML, you rewrite that logic as well.
 

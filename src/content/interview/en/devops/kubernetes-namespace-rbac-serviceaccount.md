@@ -41,7 +41,7 @@ flowchart TD
 2. Role per namespace, ClusterRole cluster-wide.
 3. Pods that don't call the API get no token.
 
-## 1. Developers need logs but must not read Secrets
+## 1. Granting access to logs but not to Secrets
 
 Create a Role in namespace `shop` for `pods` and `pods/log` with `get` and `list`, then a RoleBinding that grants it to the dev group. You don't write a line forbidding Secrets, because RBAC only has allow rules: if `secrets` isn't listed, they can't read it.
 
@@ -54,7 +54,7 @@ Create a Role in namespace `shop` for `pods` and `pods/log` with `get` and `list
 
 When several namespaces need the same permissions, write one ClusterRole and a RoleBinding in each. The grant still applies only in the RoleBinding's namespace.
 
-## 2. The token already sitting in the pod
+## 2. Disabling the ServiceAccount token when it isn't needed
 
 Every pod runs under a ServiceAccount, and by default Kubernetes mounts its token into the container. Whoever takes over the pod can use that token on the Kubernetes API. Most Spring Boot apps never call that API, so turn it off:
 
@@ -66,7 +66,7 @@ spec:
 
 On EKS a ServiceAccount can also carry an IAM role through Pod Identity, so the app reads S3 without access keys.
 
-## 3. A pod in `shop` can still call other namespaces
+## 3. Namespaces don't block traffic between pods
 
 A namespace separates names, quotas and RBAC scope, and leaves the network open. To stop pods calling across namespaces, add a NetworkPolicy.
 

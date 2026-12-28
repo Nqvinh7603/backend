@@ -40,7 +40,7 @@ By default Helm reports success once the API server accepts the YAML, before any
 2. `--atomic` lets CI roll back by itself.
 3. Hook migrations must stay backward compatible.
 
-## 1. Green pipeline, pods in `CrashLoopBackOff`
+## 1. Catching failed deploys with `--wait` and `--atomic`
 
 Without `--wait`, `helm upgrade` sends the YAML and exits with code 0. CI sees success while the new pods may be crashing over a missing environment variable. The command in CI should be:
 
@@ -52,7 +52,7 @@ helm upgrade --install api ./chart \
 
 Say the release is at revision 12, so this upgrade is 13. If pods don't pass readiness within 5 minutes, Helm goes back to the content of 12, records it as revision 14, and the command returns an error so the pipeline turns red. With `--wait` alone the pipeline is red too, but the release stays failed until someone deals with it.
 
-## 2. The migration Job runs before the image changes
+## 2. Running migrations with a `pre-upgrade` hook
 
 ```yaml
 metadata:

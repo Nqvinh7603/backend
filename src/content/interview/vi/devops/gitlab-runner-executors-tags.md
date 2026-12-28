@@ -38,7 +38,7 @@ Runner là chương trình nhận job từ GitLab và chạy nó. Shared runner 
 2. Docker executor là mặc định cho build.
 3. Runner deploy phải protected.
 
-## 1. Job deploy tìm tới đúng máy
+## 1. Chọn runner cho job deploy bằng tag
 
 Runner liên tục hỏi GitLab xem có job nào cho mình không. GitLab chỉ giao job khi runner có đủ mọi tag mà job khai. Job dưới đây đòi `prod-deploy`, nên shared runner không nhận được, còn runner trong mạng nội bộ đã đăng ký tag đó thì nhận.
 
@@ -52,7 +52,7 @@ deploy:
 
 Tag chưa đủ an toàn, vì ai sửa được `.gitlab-ci.yml` trên nhánh của mình cũng ghi được `tags: [prod-deploy]`. Bật protected cho runner thì nó chỉ nhận job từ nhánh hoặc tag Git protected. SSH key cũng nên là biến protected, không thì job ở nhánh nào cũng đọc được.
 
-## 2. Build image khi job đã nằm trong container
+## 2. Build Docker image trong Docker executor
 
 Docker executor cho mỗi job một container sạch, nhưng trong đó không có Docker daemon để chạy `docker build`. Có ba cách:
 

@@ -41,7 +41,7 @@ flowchart TD
 2. Role theo namespace, ClusterRole toàn cluster.
 3. Pod không gọi API thì tắt token.
 
-## 1. Dev cần đọc log, không được đọc Secret
+## 1. Cấp quyền đọc log nhưng không đọc được Secret
 
 Tạo một Role trong namespace `shop` cho `pods` và `pods/log` với `get`, `list`, rồi một RoleBinding gán Role đó cho nhóm dev. Không cần dòng nào cấm Secret, vì RBAC chỉ có luật cho phép: không liệt kê `secrets` là không đọc được.
 
@@ -54,7 +54,7 @@ Tạo một Role trong namespace `shop` cho `pods` và `pods/log` với `get`, `
 
 Nhiều namespace cần cùng một bộ quyền thì viết một ClusterRole, rồi tạo RoleBinding ở từng nơi. Quyền vẫn chỉ có hiệu lực trong namespace của RoleBinding.
 
-## 2. Token nằm sẵn trong pod
+## 2. Tắt token ServiceAccount khi không cần
 
 Pod nào cũng chạy dưới một ServiceAccount, và Kubernetes mặc định mount token của nó vào container. Kẻ chiếm được pod cầm token đó gọi API Kubernetes. App Spring Boot hầu hết không gọi API này, nên tắt đi:
 
@@ -66,7 +66,7 @@ spec:
 
 Trên EKS, ServiceAccount còn gắn được IAM role qua Pod Identity, app đọc S3 không cần access key.
 
-## 3. Từ `shop` vẫn gọi được sang namespace khác
+## 3. Namespace không chặn mạng giữa các pod
 
 Namespace chia tên, quota và phạm vi RBAC, còn mạng thì để mở. Muốn chặn pod gọi chéo phải thêm NetworkPolicy.
 

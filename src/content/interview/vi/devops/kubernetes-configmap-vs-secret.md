@@ -39,9 +39,9 @@ ConfigMap chứa cấu hình. Secret chứa mật khẩu, nhưng chỉ base64 ch
 2. Env đọc một lần lúc start.
 3. Đổi config thì chủ động rollout.
 
-## 1. Sửa pool lên 20 mà app vẫn chạy 10
+## 1. Env không cập nhật khi sửa ConfigMap
 
-`DB_POOL_SIZE` nằm trong ConfigMap `order-config`, container nạp nó thành biến môi trường:
+`DB_POOL_SIZE` là 10, nằm trong ConfigMap `order-config`, container nạp thành biến môi trường:
 
 ```yaml
 envFrom:
@@ -53,13 +53,13 @@ Bạn `kubectl apply` giá trị 20. Biến môi trường chỉ được đọc
 
 Mount qua volume thì kubelet đổi file sau khoảng một phút. Đọc lại file đó là việc của app.
 
-## 2. Cho config đổi là có rollout
+## 2. Tự động rollout khi ConfigMap thay đổi
 
-Chạy `kubectl rollout restart deployment/order` sau khi sửa là đủ, chỉ có điều dễ quên. Nên để công cụ lo: chart Helm ghi hash của config vào annotation của pod, Kustomize gắn hash vào tên ConfigMap. Hash đổi thì pod được tạo lại.
+Chạy `kubectl rollout restart deployment/order` sau khi sửa là đủ, nhưng dễ quên. Nên để công cụ lo: chart Helm ghi hash của config vào annotation của pod, Kustomize gắn hash vào tên ConfigMap. Hash đổi thì pod được tạo lại.
 
 Muốn rollback dễ thì đặt tên theo phiên bản như `order-config-v7`, kèm `immutable: true` để không ai sửa nhầm.
 
-## 3. Đọc được Secret là có mật khẩu
+## 3. Bảo vệ Secret bằng RBAC và mã hoá etcd
 
 `kubectl get secret order-db -o yaml` rồi giải base64 là ra `DB_PASSWORD`. Vì vậy phải siết RBAC, và mã hoá etcd để người lấy được bản backup không đọc nổi. Tốt hơn nữa: giữ mật khẩu ở Vault hay AWS Secrets Manager, đồng bộ bằng External Secrets.
 

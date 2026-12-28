@@ -41,13 +41,13 @@ flowchart TD
 2. CI không cần quyền vào cluster.
 3. Rollback là `git revert`.
 
-## 1. `kubectl scale` lên 10, vài giây sau còn 3
+## 1. Argo CD self-heal sửa drift như thế nào
 
 Git ghi `replicas: 3`, có người gõ `kubectl scale` lên 10. API server vẫn nhận lệnh, pod tăng. Argo CD thấy cluster lệch với Git (drift), có bật self-heal thì nó đưa về 3. Nó không ghi ngược vào Git, nên muốn giữ 10 thì sửa trong Git.
 
 Với pipeline chạy `kubectl apply`, con số 10 nằm đó tới lần deploy sau mà không ai được báo.
 
-## 2. Tag mới đi từ CI tới cluster
+## 2. Luồng deploy image mới với GitOps
 
 1. CI build image, gắn tag là git SHA.
 2. CI sửa tag trong repo config riêng, với production thì mở PR. Argo CD Image Updater làm thay được bước này.
@@ -55,7 +55,7 @@ Với pipeline chạy `kubectl apply`, con số 10 nằm đó tới lần deploy
 
 CI chỉ cần quyền ghi vào repo config, không giữ kubeconfig của production. Deploy hỏng thì `git revert` commit đó. Chỉ một, hai service thì kiểu đẩy vẫn ổn; nhiều hơn mới đáng dựng Argo CD.
 
-## 3. Ba việc phải tính trước khi chuyển
+## 3. Secret, migration và thông báo khi chuyển sang GitOps
 
 - Secret không để thẳng trong Git: dùng External Secrets hoặc Sealed Secrets.
 - Migration database chạy bằng một Job có hook `PreSync`.

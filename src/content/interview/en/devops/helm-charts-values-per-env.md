@@ -41,7 +41,7 @@ flowchart TD
 2. Releases have history and roll back.
 3. Complex templates get hard to read.
 
-## 1. One replica on staging, four in production
+## 1. Separate values files for staging and production
 
 Both environments share the Deployment, Service and Ingress; only the replica count, domain and CPU request differ. The shared part lives in the templates, defaults live in `values.yaml`, and `values-prod.yaml` holds just the few lines that change. Later files override earlier ones:
 
@@ -54,11 +54,11 @@ helm rollback order 6                     # back to revision 6
 
 Copy the chart into two folders and sooner or later someone fixes one and forgets the other. Put `if env == prod` in the templates and every new environment means editing them again.
 
-## 2. Kustomize for a handful of internal services
+## 2. When to use Kustomize instead of Helm
 
 Kustomize leaves the base YAML untouched and patches it per environment, and it is built into `kubectl apply -k`. For your own team's services that differ by a few numbers, start here, because every file you open is real YAML. Once other teams have to install the chart with many options, Helm is worth its harder-to-read templates.
 
-## 3. Three manifests don't need a chart yet
+## 3. When you don't need a Helm chart yet
 
 With one environment and two or three manifests, `kubectl apply -f` does the job, and Helm would only be another layer to debug. Other people's software, such as cert-manager or Prometheus, is still best installed with Helm, since someone already maintains the chart.
 

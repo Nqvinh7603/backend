@@ -40,19 +40,19 @@ The four tools differ in who keeps the state, what you write in and which clouds
 2. CloudFormation rolls back; Terraform doesn't.
 3. Real languages are powerful but get tangled.
 
-## 1. An error after 7 of 10 resources
+## 1. Rollback: Terraform vs CloudFormation
 
-With `terraform apply`, the seven already created stay where they are and are recorded in state. You fix the error and apply again. CloudFormation, by default, undoes what it just did and returns the stack to where it was.
+Say the eighth of 10 resources fails. With `terraform apply`, the seven already created stay and are recorded in state. You fix the error and apply again. CloudFormation, by default, returns the stack to where it was.
 
 AWS keeps CloudFormation's state. With Terraform you look after a backend such as S3, with locking and permissions, and in return it manages things outside AWS too.
 
-## 2. Writing infrastructure in TypeScript or Java
+## 2. Writing infrastructure with CDK and Pulumi
 
 For an AWS-only team that wants TypeScript, CDK fits best: the code produces a CloudFormation template, so AWS still handles state and rollback. Pulumi also takes TypeScript and reaches many clouds, but its state lives in Pulumi Cloud or with you.
 
 This pays off when you have many similar services to wrap in a class, or want unit tests for infrastructure. Piled-up loops and conditions are hard to predict, so always read `cdk diff` or `pulumi preview` first.
 
-## 3. What changes the choice
+## 3. When to choose Terraform, OpenTofu or CloudFormation
 
 - A second cloud, or DNS on Cloudflare: lean towards Terraform.
 - Worries about the BSL licence Terraform has used since 2023: pick OpenTofu, the open-source fork with nearly identical syntax.

@@ -40,7 +40,7 @@ Mặc định Helm báo xong khi API server nhận YAML, chưa cần pod chạy.
 2. `--atomic` để CI tự rollback.
 3. Migration chạy bằng hook phải tương thích ngược.
 
-## 1. Pipeline xanh, pod thì `CrashLoopBackOff`
+## 1. Phát hiện deploy lỗi bằng `--wait` và `--atomic`
 
 `helm upgrade` không có `--wait` gửi YAML xong là thoát với mã 0. CI thấy thành công, còn pod mới có thể đang crash vì thiếu biến môi trường. Lệnh nên là:
 
@@ -52,7 +52,7 @@ helm upgrade --install api ./chart \
 
 Giả sử release đang ở revision 12, lần này thành 13. Pod không qua readiness trong 5 phút thì Helm quay về nội dung của 12, ghi lại thành revision 14, và lệnh trả lỗi để pipeline đỏ. Chỉ có `--wait` thì pipeline cũng đỏ, nhưng release nằm lại ở failed.
 
-## 2. Job migration chạy trước khi đổi image
+## 2. Chạy migration bằng hook `pre-upgrade`
 
 ```yaml
 metadata:

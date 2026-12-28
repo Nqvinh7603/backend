@@ -42,9 +42,9 @@ flowchart TD
 2. Image thiếu tool: `kubectl debug --target`.
 3. Bật sẵn dump khi OOM, ghi vào volume.
 
-## 1. Request treo, CPU thấp: lấy ba thread dump
+## 1. Lấy ba thread dump khi request treo
 
-Thường là thread đang chờ lock hoặc chờ DB. Một bản dump chưa kết luận được. Lấy ba bản cách nhau 5 giây, thread xử lý request nào đứng nguyên một dòng code ở cả ba là thread kẹt.
+Request treo mà CPU thấp thường là thread đang chờ lock hoặc chờ DB. Một bản dump chưa kết luận được. Lấy ba bản cách nhau 5 giây, thread xử lý request nào đứng nguyên một dòng code ở cả ba là thread kẹt.
 
 ```bash
 kubectl exec order-7f9c -- jcmd 1 Thread.print > t1.txt     # lặp 3 lần, cách 5 giây
@@ -53,13 +53,13 @@ kubectl debug -it order-7f9c --image=eclipse-temurin:25-jdk --target=app -- jcmd
 
 Lệnh thứ hai dành cho image không có shell. Container gắn thêm phải chạy cùng UID với app, không thì `jcmd` không attach được.
 
-## 2. Gỡ nhãn `app` rồi mới dump heap
+## 2. Rút pod khỏi Service trước khi dump heap
 
 `kubectl label pod order-7f9c app-` làm Service thôi gửi request vào pod. ReplicaSet tạo pod thay, pod cũ ở lại để soi. Lúc đó mới chạy `jcmd 1 GC.heap_dump /dumps/heap.hprof`, với `/dumps` là volume `emptyDir`.
 
 File gần bằng heap đang dùng và tính vào `ephemeral-storage`, vượt limit là pod bị evict, mất luôn file. `kubectl cp` cần `tar` trong container; image distroless không có thì copy từ container debug, qua `/proc/1/root/dumps`.
 
-## 3. Hai cờ bật từ ngày đầu
+## 3. Cờ JVM tự dump heap khi `OutOfMemoryError`
 
 - `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` tự dump khi heap hết. `emptyDir` còn nguyên qua lần container restart.
 - `-XX:+ExitOnOutOfMemoryError` cho JVM thoát sau khi dump, để container khởi động lại sạch.

@@ -42,7 +42,7 @@ flowchart TD
 2. 137 là SIGKILL, 143 là SIGTERM.
 3. OOMKilled khác `OutOfMemoryError`.
 
-## 1. Dòng lỗi nằm ở lần chạy trước
+## 1. Đọc log lần chạy trước bằng `--previous`
 
 `kubectl logs order-7d9f` lúc này chỉ in banner Spring Boot của lần khởi động mới. Lỗi nằm trong container đã chết, muốn đọc phải thêm `--previous`:
 
@@ -54,7 +54,7 @@ kubectl get events --sort-by=.lastTimestamp
 
 `describe` cho biết container chết kiểu gì, `events` cho biết kubelet có giết nó không.
 
-## 2. Từ exit code tới nguyên nhân
+## 2. Tra nguyên nhân theo exit code
 
 | Dấu hiệu | Nguyên nhân hay gặp |
 |---|---|
@@ -66,9 +66,9 @@ kubectl get events --sort-by=.lastTimestamp
 
 Liveness fail mà app tắt không kịp hạn thì cũng ra 137, nhưng lý do không ghi `OOMKilled`.
 
-## 3. Limit 1 GiB, heap mới dùng 800 MiB đã chết
+## 3. Vì sao pod bị OOMKilled khi heap chưa đầy
 
-Metaspace, thread stack và direct buffer nằm ngoài heap. Phần đó tốn 250 MiB thì tổng là 1.050 MiB, vượt 1.024. Kernel gửi SIGKILL, JVM chết ngay nên không kịp ném `OutOfMemoryError`.
+Metaspace, thread stack và direct buffer nằm ngoài heap. Với limit 1 GiB, heap dùng 800 MiB và phần đó tốn 250 MiB thì tổng là 1.050 MiB, vượt 1.024. Kernel gửi SIGKILL, JVM chết ngay nên không kịp ném `OutOfMemoryError`.
 
 Đặt heap khoảng 75% limit và đo phần ngoài heap bằng Native Memory Tracking. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 

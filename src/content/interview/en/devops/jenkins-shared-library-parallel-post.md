@@ -40,7 +40,7 @@ A shared library is a Groovy repo holding the common steps, and each repo's Jenk
 2. `parallel` shortens the pipeline, given enough executors.
 3. `post` reports; clean up in `cleanup`.
 
-## 1. Changing one deploy step in 30 repos
+## 1. Sharing a deploy step through a shared library
 
 If 30 repos carry copies of the same Jenkinsfile, a new deploy step means 30 pull requests. Move the step into `vars/deployApp.groovy` in the `ci-lib` repo and each Jenkinsfile is left with one line that calls it:
 
@@ -67,13 +67,13 @@ pipeline {
 
 `Unit` and `Lint` run together, and if one goes red `failFast` stops the other. Whichever stage breaks the build, `post` still sends the message and then cleans the workspace.
 
-## 2. Pin `v1.2`, don't point at `main`
+## 2. Pin the shared library version with a tag
 
 If Jenkinsfiles follow the library's `main`, one bad commit there turns all 30 repos red on their next build. With a pinned tag each repo picks when to upgrade; the price is that someone has to bump them one by one.
 
 Global libraries run outside the Jenkins sandbox, so only trusted people should be able to merge.
 
-## 3. `Unit` and `Lint` share one `target/`
+## 3. Workspace conflicts between `parallel` stages
 
 Both branches in the example run on the same agent, so they share a workspace. Writing different files is fine. If both write the same file, or one of them runs `clean`, the build fails now and then for no visible reason. Give each branch its own `agent` in that case.
 

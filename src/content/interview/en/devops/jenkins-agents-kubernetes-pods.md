@@ -39,13 +39,13 @@ The controller coordinates, an agent is a machine that runs builds, and an execu
 2. Executors = parallel builds.
 3. Pod agents scale and stay clean.
 
-## 1. Fifteen builds, four slots
+## 1. Static agents run out of executors at peak
 
 Two agents with 2 executors each can run 4 builds at once. When 15 arrive at peak time, 11 wait. Buy enough machines to cover that and they sit idle at night while you keep paying.
 
 The Kubernetes plugin deals with this by creating one pod per build. If the cluster has room, all 15 run together, and when the builds are done the pods are gone.
 
-## 2. The pod is declared in the Jenkinsfile
+## 2. Declaring a pod agent in the Jenkinsfile
 
 ```groovy
 pipeline {
@@ -71,9 +71,9 @@ pipeline {
 
 The plugin adds a container of its own that connects back to the controller. The `maven` container only runs `sleep` to keep the pod alive, and the `container('maven')` block sends the `mvn` command into it. If you need Node or another tool, declare another container and install nothing on a shared machine.
 
-## 3. A new pod downloads Maven's libraries again
+## 3. Caching Maven dependencies for pod agents
 
-Every pod starts with an empty cache, so builds are slower than on a static agent. Put a Nexus proxy in your network, or mount a volume as a cache. Set requests and limits on the build container too, or one heavy build eats the node and slows down the other pods.
+Every pod starts with an empty cache, so builds are slower than on a static agent. Put a Nexus proxy in your network, or mount a volume as a cache. Set requests and limits on the build container too, or one heavy build uses up the node and slows down the other pods.
 
 ## Follow-up questions
 

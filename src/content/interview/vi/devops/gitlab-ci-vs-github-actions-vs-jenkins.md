@@ -40,21 +40,21 @@ Code nằm ở đâu thì dùng CI ở đó: GitHub thì GitHub Actions, GitLab 
 2. Jenkins mạnh nhưng tốn công vận hành.
 3. Khái niệm giống nhau: job, runner, secret.
 
-## 1. Cùng một lệnh `./mvnw verify`
+## 1. Điểm chung của ba công cụ CI
 
 Push một commit lên, cả ba làm gần như nhau: đọc file cấu hình trong repo, giao job cho một máy (runner, Jenkins gọi là agent), máy đó kéo code về rồi chạy `./mvnw verify`. Cả ba đều có chỗ cất secret và bước chờ duyệt trước production.
 
-## 2. Repo ở GitLab nội bộ, code không được ra ngoài
+## 2. Chọn GitLab CI khi repo ở GitLab nội bộ
 
-GitLab CI có sẵn trong GitLab, chỉ cần cài thêm runner trong mạng là chạy. Jenkins cũng chạy được ở đó, nhưng bạn phải dựng và nuôi thêm một server.
+GitLab CI có sẵn trong GitLab, chỉ cần cài thêm runner trong mạng là chạy. Jenkins cũng chạy được ở đó, nhưng phải dựng và vận hành thêm một server.
 
 Repo trên GitHub thì cùng lý do đó chọn GitHub Actions.
 
-## 3. Chỗ Jenkins còn hợp lý
+## 3. Khi nào vẫn nên dùng Jenkins
 
 Công ty đã có nhiều job Jenkins chạy tốt, hoặc cần plugin mà chỉ Jenkins có. Đổi lại, nâng cấp, plugin và backup đều do bạn lo.
 
-## 4. Để logic trong script của repo
+## 4. Đặt logic trong script của repo
 
 Pipeline chỉ gọi `./mvnw verify` và `./deploy.sh` thì đổi công cụ là viết lại vài chục dòng cấu hình. Nhồi logic vào YAML thì phải viết lại cả logic.
 

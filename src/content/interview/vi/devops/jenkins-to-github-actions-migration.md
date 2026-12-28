@@ -41,11 +41,11 @@ Jenkins tự host nên team phải lo nâng cấp, plugin, backup. Actions và G
 2. Ánh xạ khái niệm, không dịch từng dòng.
 3. So kết quả hai bên trước khi tắt.
 
-## 1. Công nuôi một Jenkins controller
+## 1. Chi phí vận hành Jenkins controller
 
-Một plugin Jenkins có bản vá bảo mật. Phải có người xem bản vá hợp với phiên bản controller không, hẹn giờ restart, rồi dò xem job nào gãy. Đĩa đầy hay backup hỏng cũng là việc của team. Dùng Actions hay GitLab CI bản cloud thì nhà cung cấp lo phần đó.
+Một plugin Jenkins có bản vá bảo mật. Phải có người xem bản vá hợp với phiên bản controller không, hẹn giờ restart, rồi xem job nào lỗi. Đĩa đầy hay backup hỏng cũng là việc của team. Dùng Actions hay GitLab CI bản cloud thì nhà cung cấp lo phần đó.
 
-## 2. Bốn bước cho 40 pipeline
+## 2. Bốn bước chuyển pipeline sang GitHub Actions
 
 1. Kiểm kê job còn dùng, plugin, secret, agent đặc biệt. Job không ai cần thì bỏ luôn.
 2. Làm thử một hai repo điển hình, viết reusable workflow cho phần chung.
@@ -54,9 +54,9 @@ Một plugin Jenkins có bản vá bảo mật. Phải có người xem bản v�
 
 GitHub Actions Importer chỉ cho bản nháp. Secret, agent đặc biệt và bước deploy phải soát tay.
 
-## 3. Những pipeline nên để lại Jenkins
+## 3. Pipeline nên giữ trên Jenkins
 
-Build cần máy đặc biệt trong mạng nội bộ không ra Internet thì chuyển đi được lợi ít. Pipeline nhiều logic Groovy mà team đã quen cũng vậy: ước công viết lại trước, lớn hơn công nuôi Jenkins thì ở lại.
+Build cần máy đặc biệt trong mạng nội bộ không ra Internet thì chuyển đi được lợi ít. Pipeline nhiều logic Groovy mà team đã quen cũng vậy: ước công viết lại trước, lớn hơn công vận hành Jenkins thì ở lại.
 
 ## Câu hỏi nối tiếp
 

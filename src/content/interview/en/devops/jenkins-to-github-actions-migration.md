@@ -41,11 +41,11 @@ Jenkins is self-hosted, so your team owns upgrades, plugins, security and backup
 2. Map concepts, don't translate line by line.
 3. Compare both results before switching off.
 
-## 1. What it takes to keep a Jenkins controller alive
+## 1. The cost of operating a Jenkins controller
 
 A Jenkins plugin gets a security fix. Someone has to check that it works with your controller version, schedule a restart, then find out which jobs broke. A full disk or a failed backup is also your team's problem. With Actions or the hosted GitLab CI, the vendor does that work.
 
-## 2. Four steps for 40 pipelines
+## 2. Four steps to move pipelines to GitHub Actions
 
 1. List the jobs still in use, their plugins, secrets and special agents. Drop the jobs nobody needs.
 2. Try one or two typical repos and write reusable workflows for the shared parts.
@@ -54,7 +54,7 @@ A Jenkins plugin gets a security fix. Someone has to check that it works with yo
 
 GitHub Actions Importer saves some typing, but what it gives you is a draft. Check secrets, special agents and deploy steps by hand.
 
-## 3. Pipelines worth leaving on Jenkins
+## 3. Pipelines worth keeping on Jenkins
 
 A build that needs special machines on a network with no Internet access gains little from moving. The same goes for heavy Groovy logic the team knows well: estimate the rewrite first, and stay if it costs more than running Jenkins.
 

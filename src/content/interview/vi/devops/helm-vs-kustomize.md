@@ -40,7 +40,7 @@ Helm điền `values.yaml` vào template rồi đóng gói thành chart có vers
 2. Phần mềm bên ngoài cài bằng Helm.
 3. Có thể kết hợp cả hai.
 
-## 1. Overlay production chỉ ghi hai chỗ khác
+## 1. Viết Kustomize overlay cho production
 
 Chạy `kubectl apply -k k8s/overlays/prod` với file dưới đây, Kustomize đọc toàn bộ YAML trong `base`, đổi tag của image `shop-api`, sửa số replica thành 4 rồi gửi kết quả lên cluster.
 
@@ -60,7 +60,7 @@ patches:
 
 Thư mục `base` vẫn là YAML bình thường, mở ra đọc được ngay. Làm việc này bằng Helm thì Deployment phải viết lại thành template, chỗ nào có thể đổi thì thay bằng `{{ .Values... }}`.
 
-## 2. App của mình dùng Kustomize, đồ của người khác dùng Helm
+## 2. Khi nào chọn Kustomize, khi nào chọn Helm
 
 Hai service nội bộ, staging và production chỉ khác replica với tag, thì chọn Kustomize. Chưa có gì cần đóng gói, người mới khỏi học cú pháp template.
 

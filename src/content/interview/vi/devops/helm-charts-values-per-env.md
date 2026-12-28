@@ -41,7 +41,7 @@ flowchart TD
 2. Release có lịch sử, rollback được.
 3. Template phức tạp thì khó đọc.
 
-## 1. Staging một replica, production bốn
+## 1. Tách file values cho staging và production
 
 Hai môi trường dùng chung Deployment, Service, Ingress; chỉ khác số replica, domain và request CPU. Phần chung nằm trong template, giá trị mặc định nằm trong `values.yaml`, còn `values-prod.yaml` chỉ ghi vài dòng khác đi. File đứng sau ghi đè file đứng trước:
 
@@ -54,11 +54,11 @@ helm rollback order 6                     # về revision 6
 
 Copy chart thành hai thư mục thì sớm muộn có người sửa một bên mà quên bên kia. Viết `if env == prod` trong template thì thêm môi trường nào cũng phải sửa template.
 
-## 2. Kustomize khi chỉ có vài service nội bộ
+## 2. Khi nào dùng Kustomize thay cho Helm
 
 Kustomize giữ YAML gốc nguyên vẹn rồi vá thêm theo môi trường, có sẵn trong `kubectl apply -k`. Service của team mình, khác nhau vài con số, thì nên bắt đầu ở đây vì đọc file nào cũng ra YAML thật. Khi chart phải đưa cho team khác cài với nhiều tuỳ chọn, Helm mới đáng cái giá là template khó đọc hơn.
 
-## 3. Ba manifest thì chưa cần viết chart
+## 3. Khi nào chưa cần viết Helm chart
 
 Một môi trường, hai ba manifest thì `kubectl apply -f` là xong. Thêm Helm lúc này là thêm một lớp phải debug. Riêng phần mềm của người khác như cert-manager hay Prometheus thì vẫn nên cài bằng Helm, vì đã có người làm và bảo trì chart sẵn.
 

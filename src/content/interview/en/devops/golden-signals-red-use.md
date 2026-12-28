@@ -38,7 +38,7 @@ RED is for services: Rate, Errors, Duration. USE is for resources such as CPU, d
 2. USE finds resource bottlenecks.
 3. Use percentiles, not averages.
 
-## 1. A customer says checkout is slow
+## 1. Using RED and USE to diagnose a slow API
 
 Look at the RED row first to see whether it really is slow, then go down to the USE row to find the bottleneck. Say p99 is up and pod CPU is low, but the connection pool is full: requests are waiting for a connection, and more CPU won't help. So the first dashboard has:
 
@@ -46,7 +46,7 @@ Look at the RED row first to see whether it really is slow, then go down to the 
 - The bottom row is USE for what the API depends on: pod CPU and RAM, connection pool, consumer lag.
 - A vertical line at each deploy, to show which release the errors started with.
 
-## 2. A 120 ms average hides two 5-second requests
+## 2. Why use p99 instead of the average
 
 Take 100 requests: 98 take 20 ms and 2 take 5 seconds. The average comes out around 120 ms, which looks fine. p99 comes out at 5 seconds, which is what your slowest users are living with.
 

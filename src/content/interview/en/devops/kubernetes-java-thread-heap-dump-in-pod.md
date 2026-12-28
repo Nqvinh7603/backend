@@ -42,9 +42,9 @@ flowchart TD
 2. No tools in the image: `kubectl debug --target`.
 3. Enable dump-on-OOM ahead of time, to a volume.
 
-## 1. Requests hang, CPU is low: take three thread dumps
+## 1. Taking three thread dumps when requests hang
 
-Usually threads are waiting on a lock or on the DB. One dump can't tell you. Take three, 5 seconds apart, and the request threads sitting on the same line of code in all three are the stuck ones.
+When requests hang and CPU is low, threads are usually waiting on a lock or on the DB. One dump can't tell you. Take three, 5 seconds apart, and the request threads sitting on the same line of code in all three are the stuck ones.
 
 ```bash
 kubectl exec order-7f9c -- jcmd 1 Thread.print > t1.txt     # repeat 3 times, 5 seconds apart
@@ -53,13 +53,13 @@ kubectl debug -it order-7f9c --image=eclipse-temurin:25-jdk --target=app -- jcmd
 
 The second command is for images with no shell. The attached container must run as the same UID as the app, or `jcmd` can't attach.
 
-## 2. Remove the `app` label, then dump the heap
+## 2. Removing the pod from the Service before a heap dump
 
 `kubectl label pod order-7f9c app-` makes the Service stop sending requests to the pod. The ReplicaSet starts a replacement and the old pod stays for you to inspect. Only then run `jcmd 1 GC.heap_dump /dumps/heap.hprof`, with `/dumps` an `emptyDir` volume.
 
 The file is about the size of the used heap and counts toward `ephemeral-storage`; go over the limit and the pod is evicted, file included. `kubectl cp` needs `tar` in the container, which distroless lacks, so copy from the debug container through `/proc/1/root/dumps`.
 
-## 3. Two flags to set from day one
+## 3. JVM flags for a heap dump on `OutOfMemoryError`
 
 - `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps` dumps by itself when the heap runs out. An `emptyDir` survives container restarts.
 - `-XX:+ExitOnOutOfMemoryError` makes the JVM exit after the dump, so the container restarts clean.

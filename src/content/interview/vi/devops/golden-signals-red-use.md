@@ -38,7 +38,7 @@ RED dùng cho service: Rate, Errors, Duration. USE dùng cho tài nguyên như C
 2. USE tìm chỗ nghẽn tài nguyên.
 3. Dùng percentile, không dùng trung bình.
 
-## 1. Khách báo thanh toán chậm, nhìn vào đâu
+## 1. Dùng RED và USE để tìm nguyên nhân API chậm
 
 Nhìn hàng RED trước để biết có chậm thật không, rồi mới xuống hàng USE tìm chỗ nghẽn. Ví dụ p99 tăng, CPU thấp nhưng connection pool đã kín: request đang chờ connection, thêm CPU không giúp gì. Dashboard đầu tiên vì vậy gồm:
 
@@ -46,7 +46,7 @@ Nhìn hàng RED trước để biết có chậm thật không, rồi mới xu�
 - Hàng dưới, USE của thứ API dựa vào: CPU, RAM của pod, connection pool, consumer lag.
 - Vạch dọc ở mỗi lần deploy, để thấy lỗi tăng từ bản nào.
 
-## 2. Trung bình 120 ms che mất hai request 5 giây
+## 2. Vì sao dùng p99 thay cho trung bình
 
 Lấy 100 request: 98 cái mất 20 ms, 2 cái mất 5 giây. Trung bình khoảng 120 ms, trông vẫn đẹp, còn p99 là 5 giây.
 

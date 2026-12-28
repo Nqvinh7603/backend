@@ -40,19 +40,19 @@ Khác nhau ở chỗ ai giữ state, viết bằng gì, chạy trên cloud nào.
 2. CloudFormation tự rollback, Terraform không.
 3. Ngôn ngữ thật mạnh nhưng dễ rối.
 
-## 1. Tạo xong 7 trên 10 resource thì gặp lỗi
+## 1. Rollback: Terraform so với CloudFormation
 
-Với `terraform apply`, bảy cái đã tạo vẫn nằm đó, có trong state. Bạn sửa lỗi rồi apply tiếp. CloudFormation thì mặc định tự đưa stack về trạng thái trước.
+Tạo 10 resource, cái thứ tám lỗi. Với `terraform apply`, bảy cái đã tạo vẫn còn, có trong state. Sửa lỗi rồi apply tiếp. CloudFormation mặc định tự đưa stack về trạng thái trước.
 
 State của CloudFormation do AWS giữ. Với Terraform, bạn phải lo backend như S3, đổi lại quản được cả thứ ngoài AWS.
 
-## 2. Viết hạ tầng bằng TypeScript hay Java
+## 2. Viết hạ tầng bằng CDK và Pulumi
 
 Team chỉ dùng AWS thì chọn CDK: code sinh ra template CloudFormation, nên state và rollback vẫn do AWS lo. Pulumi cũng viết được TypeScript, đi nhiều cloud, nhưng state nằm ở Pulumi Cloud hoặc do bạn giữ.
 
 Cách này đáng dùng khi nhiều service giống nhau cần gói thành class. Code nhiều điều kiện thì khó đoán kết quả, nên luôn đọc `cdk diff` hay `pulumi preview` trước.
 
-## 3. Những thứ làm lựa chọn đổi
+## 3. Khi nào chọn Terraform, OpenTofu hay CloudFormation
 
 - Thêm cloud thứ hai, hoặc DNS nằm ở Cloudflare: nghiêng về Terraform.
 - Ngại giấy phép BSL mà Terraform dùng từ 2023: chọn OpenTofu, bản fork mã nguồn mở, cú pháp gần giống.

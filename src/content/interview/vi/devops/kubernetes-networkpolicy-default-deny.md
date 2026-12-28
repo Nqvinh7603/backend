@@ -39,7 +39,7 @@ Mặc định mọi pod trong cluster gọi được nhau. NetworkPolicy là fir
 2. Chặn hết rồi mở từng đường.
 3. CNI phải thực thi.
 
-## 1. Một đường vào Postgres, cổng 5432
+## 1. Chỉ cho pod `api` kết nối tới Postgres
 
 Khi chưa có policy, pod nào trong cluster cũng mở được kết nối tới Postgres, chỉ còn mật khẩu cản lại. Policy này chọn pod `postgres` và chỉ nhận kết nối từ pod `api` cùng namespace:
 
@@ -59,7 +59,7 @@ spec:
 
 Pod đã được một policy chọn thì traffic vào nào không được cho phép đều bị chặn. Nhiều policy cùng chọn một pod thì cộng dồn. Các pod khác trong `shop` vẫn mở, nên thêm một policy `podSelector: {}` không rule để chặn cả namespace.
 
-## 2. Apply xong, pod khác vẫn kết nối được
+## 2. Kiểm tra CNI có thực thi NetworkPolicy không
 
 `kubectl apply` thành công chỉ nghĩa là khai báo đã được lưu. Chặn thật là việc của CNI: Calico và Cilium có làm, Flannel thuần thì không. Kiểm bằng một pod tạm không mang nhãn `api`:
 
@@ -69,7 +69,7 @@ kubectl run t -n shop --rm -it --image=nicolaka/netshoot -- nc -zv -w 3 postgres
 
 Hết 3 giây không kết nối được là policy đang chạy.
 
-## 3. Thừa một dấu `-` trong `from`
+## 3. Kết hợp `podSelector` và `namespaceSelector` trong `from`
 
 `podSelector` và `namespaceSelector` viết chung một mục thì pod phải khớp cả hai. Tách thành hai mục, tức hai dấu `-`, thì khớp một trong hai là vào được. Lúc đó mọi pod của namespace kia đều gọi được Postgres.
 

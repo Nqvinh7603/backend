@@ -40,7 +40,7 @@ Helm fills templates from `values.yaml` and packages them as a versioned chart y
 2. Install third-party software with Helm.
 3. You can combine both.
 
-## 1. The production overlay lists only two differences
+## 1. Writing a Kustomize overlay for production
 
 Run `kubectl apply -k k8s/overlays/prod` with the file below and Kustomize reads all the YAML in `base`, changes the tag of the `shop-api` image, sets replicas to 4 and sends the result to the cluster.
 
@@ -60,7 +60,7 @@ patches:
 
 The `base` folder is still ordinary YAML that you can open and read. To do the same with Helm, you'd rewrite the Deployment as a template and put `{{ .Values... }}` wherever something may change.
 
-## 2. Kustomize for your own apps, Helm for other people's
+## 2. When to choose Kustomize and when to choose Helm
 
 With two internal services where staging and production differ only in replicas and tag, pick Kustomize. There is nothing to package yet, and newcomers don't have to learn a template syntax.
 

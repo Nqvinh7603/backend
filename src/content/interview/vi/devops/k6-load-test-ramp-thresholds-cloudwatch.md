@@ -41,7 +41,7 @@ flowchart TD
 2. Vượt ngưỡng p95 là fail.
 3. Xem ALB, EC2, RDS cùng lúc.
 
-## 1. 13 phút với 100 người dùng ảo
+## 1. Viết script k6 với `stages` và `thresholds`
 
 Script dưới đây đi từ 0 lên 100 VU trong hai phút, giữ mười phút, rồi hạ trong một phút. Tăng từ từ thì thấy được p95 bắt đầu xấu ở mức tải nào.
 
@@ -60,7 +60,7 @@ export default function () {
 
 Ngưỡng là p95 dưới 300 ms và lỗi dưới 1%. Vượt thì `k6 run load.js` thoát mã khác 0, CI đỏ.
 
-## 2. p95 tăng, tìm lớp đang nghẽn
+## 2. Tìm lớp đang nghẽn bằng metric CloudWatch
 
 k6 chỉ biết API chậm. Chậm ở đâu thì xem ba lớp này cạnh nhau:
 
@@ -72,9 +72,9 @@ k6 chỉ biết API chậm. Chậm ở đâu thì xem ba lớp này cạnh nhau:
 
 Máy t3 chế độ `standard` hết credit thì bị ghìm ở mức nền, nên CPU báo 20% mà API vẫn chậm. RAM của EC2 không có sẵn, phải cài CloudWatch agent hoặc lấy từ Micrometer.
 
-## 3. Đặt k6 ở máy khác
+## 3. Chạy k6 trên máy riêng
 
-k6 cũng ăn CPU, chạy chung máy với app thì số đo lẫn vào nhau. Để nó ở máy riêng và theo dõi CPU máy đó. Bắn vào staging cùng loại máy, cùng cấu hình DB với production. Cách chọn loại test xem [load, stress, soak](https://steelreed.com/interview/testing/load-stress-soak-test-types/).
+k6 cũng tốn CPU, chạy chung máy với app thì số đo lẫn vào nhau. Để nó ở máy riêng và theo dõi CPU máy đó. Chạy test vào staging cùng loại máy, cùng cấu hình DB với production. Cách chọn loại test xem [load, stress, soak](https://steelreed.com/interview/testing/load-stress-soak-test-types/).
 
 ## Câu hỏi nối tiếp
 

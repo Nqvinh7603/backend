@@ -41,7 +41,7 @@ flowchart TD
 2. Crossing the p95 threshold fails the test.
 3. Watch ALB, EC2 and RDS together.
 
-## 1. Thirteen minutes with 100 virtual users
+## 1. Writing a k6 script with `stages` and `thresholds`
 
 This script climbs from 0 to 100 VUs in two minutes, holds for ten, then comes down in one. Climbing slowly shows you the load at which p95 starts to get worse.
 
@@ -60,7 +60,7 @@ export default function () {
 
 The limits are p95 under 300 ms and errors under 1%. Cross either one and `k6 run load.js` exits non-zero, so CI goes red.
 
-## 2. p95 is up, now find the layer
+## 2. Finding the bottleneck with CloudWatch metrics
 
 k6 only knows the API is slow. To see where, put these three layers side by side:
 
@@ -72,7 +72,7 @@ k6 only knows the API is slow. To see where, put these three layers side by side
 
 A t3 in `standard` mode is held at its baseline once credits run out, so CPU reads 20% while the API crawls. EC2 memory isn't there by default; install the CloudWatch agent or read it from Micrometer.
 
-## 3. Give k6 its own machine
+## 3. Run k6 on a separate machine
 
 k6 uses CPU too, and on the app's machine the two would distort each other's numbers. Run it elsewhere and watch that machine's CPU. Aim it at a staging environment with production's instance type and DB config. For picking a test type, see [load, stress, soak](https://steelreed.com/en/interview/testing/load-stress-soak-test-types/).
 
