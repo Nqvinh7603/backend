@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Liveness mặc định chỉ chờ **1 giây**. Lúc tải cao, probe **xếp hàng chung thread pool** hoặc **kiểm cả DB**, nên quá hạn: pod restart, các pod khác **sập dây chuyền**.
+Liveness mặc định chỉ chờ 1 giây. Tải cao, probe xếp hàng chung với request thật hoặc kiểm cả DB đang chậm nên quá hạn, pod bị restart oan.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Đọc event và exit code trước.
-2. Liveness chỉ kiểm bên trong app, có timeout rộng.
+2. Liveness chỉ kiểm bên trong app, timeout rộng.
 3. Readiness phải fail trước liveness.
 
-## 1. Xác nhận là do probe
+## 1. Log app sạch thì đọc event của pod
 
-Giống bác sĩ đo mạch đúng lúc bệnh nhân đang chạy bộ: mạch nhanh không có nghĩa là bệnh.
+Kubelet là bên ra lệnh restart, nên lý do nằm ở Kubernetes chứ log app không ghi.
 
 ```bash
 kubectl describe pod order-7f9c   # Events: Liveness probe failed ... context deadline exceeded
@@ -54,9 +54,11 @@ kubectl get pod order-7f9c -o jsonpath='{.status.containerStatuses[0].lastState}
 |---|---|
 | exit 143, event liveness failed | bị restart vì probe |
 | exit 137, `OOMKilled` | hết memory, không phải probe |
-| restart khớp giờ cao điểm hoặc lúc DB chậm | probe phụ thuộc tải hoặc DB |
+| exit 137, lý do `Error`, event liveness failed | cũng vì probe, app tắt không kịp nên bị kill |
 
-## 2. Sửa thế nào?
+Restart khớp giờ cao điểm hoặc lúc DB chậm thì càng chắc là probe.
+
+## 2. Tách probe khỏi request thật
 
 ```yaml
 livenessProbe:
@@ -70,16 +72,16 @@ readinessProbe:
   failureThreshold: 3        # rút khỏi Service sớm hơn liveness
 ```
 
-- Dùng **`/actuator/health/liveness`**, đừng dùng `/actuator/health`: endpoint tổng gồm cả DB, Redis.
-- **`management.server.port=8081`**: Actuator chạy trên server riêng, không tranh thread với request thật.
-- Liveness **chậm tay hơn** readiness: quá tải thì rút pod khỏi Service, không giết nó.
+Đặt `management.server.port=8081` thì Actuator chạy trên server riêng, 200 thread Tomcat có bận hết nó vẫn trả lời được. Đường dẫn phải là `/actuator/health/liveness`, vì `/actuator/health` gộp cả DB và Redis.
 
-## 3. Còn GC thì sao?
+Với cấu hình trên, readiness fail khoảng 30 giây là pod rời Service, còn liveness phải fail khoảng 60 giây mới restart. Pod quá tải nhờ vậy được ngừng nhận request mới thay vì bị giết.
 
-Full GC dừng JVM vài giây cũng làm probe hụt. Xem log GC: nếu pause dài trùng lúc fail thì sửa heap hoặc GC, đừng chỉ nới probe.
+## 3. Lúc GC dừng cả JVM
+
+Full GC dừng vài giây thì port riêng cũng không trả lời được. Đối chiếu log GC với giờ probe fail. Trùng nhau thì sửa heap hoặc GC, chỉ nới probe là giấu bệnh.
 
 ## Câu hỏi nối tiếp
 
-- **Port riêng có nhược điểm gì?** Probe không còn đo được connector chính đã nghẽn; readiness muốn phản ánh điều đó thì để trên port chính.
-- **Thiếu pod thật thì sao?** Thêm HPA và giới hạn tải bằng rate limit; probe không thay được capacity.
-- **Bẫy:** "Liveness kiểm DB cho chắc." DB chậm 30 giây là mọi pod cùng restart; xem [readiness, liveness, startup](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/).
+- **Port riêng có nhược điểm gì?** Probe không còn thấy connector chính đã nghẽn. Muốn readiness phản ánh điều đó thì để nó trên port chính.
+- **Thiếu pod thật thì sao?** Thêm HPA và chặn bớt bằng rate limit; chỉnh probe không sinh thêm công suất.
+- **Bẫy:** Cho liveness kiểm DB thì DB chậm một lúc là mọi pod cùng restart, xem [readiness, liveness, startup](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/).

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Liveness waits only **1 second** by default. At peak the probe **queues in a busy thread pool** or **checks a slow DB**, times out, and the pod restarts; the rest take more load and **fall one after another**.
+Liveness waits only 1 second by default. At peak the probe queues behind real requests, or checks a slow DB, so it times out and a healthy pod is restarted.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Liveness checks only the app's insides, with a generous timeout.
 3. Readiness must fail before liveness.
 
-## 1. Confirm it is the probe
+## 1. The app log is clean, so read the pod's events
 
-Like a doctor taking a pulse while the patient is sprinting: a fast pulse doesn't mean illness.
+The kubelet orders the restart, so the reason is recorded in Kubernetes and the app log never mentions it.
 
 ```bash
 kubectl describe pod order-7f9c   # Events: Liveness probe failed ... context deadline exceeded
@@ -54,9 +54,11 @@ kubectl get pod order-7f9c -o jsonpath='{.status.containerStatuses[0].lastState}
 |---|---|
 | exit 143, liveness failed event | restarted by the probe |
 | exit 137, `OOMKilled` | out of memory, not the probe |
-| restarts line up with peak hours or a slow DB | the probe depends on load or the DB |
+| exit 137, reason `Error`, liveness failed event | the probe again; the app was too slow to stop and got killed |
 
-## 2. How to fix it
+Restarts that line up with peak hours or a slow DB make the probe even more likely.
+
+## 2. Keeping the probe away from real requests
 
 ```yaml
 livenessProbe:
@@ -70,16 +72,16 @@ readinessProbe:
   failureThreshold: 3        # leaves the Service before liveness acts
 ```
 
-- Use **`/actuator/health/liveness`**, not `/actuator/health`: the aggregate endpoint includes the DB and Redis.
-- **`management.server.port=8081`**: Actuator runs on its own server and doesn't compete for threads with real requests.
-- Make liveness **slower to act** than readiness: under overload, take the pod out of the Service instead of killing it.
+With `management.server.port=8081` Actuator runs on its own server, so it can answer even when all 200 Tomcat threads are busy. The path has to be `/actuator/health/liveness`, because `/actuator/health` includes the DB and Redis.
 
-## 3. What about GC?
+With these settings, about 30 seconds of failed readiness takes the pod out of the Service, while liveness needs about 60 seconds of failures to restart it. An overloaded pod stops getting new requests instead of being killed.
 
-A full GC that pauses the JVM for seconds also makes probes miss. Check the GC log: if long pauses line up with the failures, fix the heap or GC instead of only loosening the probe.
+## 3. When GC stops the whole JVM
+
+During a full GC of several seconds the separate port can't answer either. Compare the GC log with the times the probe failed. If they match, fix the heap or the GC; loosening the probe alone only hides the problem.
 
 ## Follow-up questions
 
-- **Downside of a separate port?** The probe can no longer see that the main connector is saturated; if readiness should reflect that, keep it on the main port.
-- **Simply not enough pods?** Add an HPA and cap load with rate limiting; probes don't replace capacity.
-- **Trap:** "Have liveness check the DB to be safe." A 30-second DB slowdown restarts every pod at once; see [readiness, liveness, startup](https://steelreed.com/en/interview/devops/kubernetes-readiness-liveness-probes/).
+- **Any downside to a separate port?** The probe no longer sees that the main connector is saturated. If readiness should reflect that, keep it on the main port.
+- **What if there really aren't enough pods?** Add an HPA and shed load with rate limiting; tuning probes adds no capacity.
+- **Trap:** Let liveness check the DB and one slow spell restarts every pod at once; see [readiness, liveness, startup](https://steelreed.com/en/interview/devops/kubernetes-readiness-liveness-probes/).

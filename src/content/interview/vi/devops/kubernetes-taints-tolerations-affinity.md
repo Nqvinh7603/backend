@@ -24,13 +24,13 @@ quiz:
 
 ## Trả lời ngắn
 
-**nodeSelector, node affinity**: pod **chọn** node. **Taint**: node **từ chối** pod; **toleration** là vé cho pod được vào. **Pod anti-affinity, topology spread**: rải các bản sao ra nhiều node, nhiều zone.
+nodeSelector và affinity là pod chọn node. Taint là node từ chối pod, trừ pod có toleration. Anti-affinity và topology spread rải các replica ra.
 
 | Cơ chế | Hướng | Dùng cho |
 |---|---|---|
 | nodeSelector | pod kéo về node có nhãn | `disktype=ssd` |
 | node affinity | như trên, có bắt buộc hoặc ưu tiên | chọn zone, loại máy |
-| taint + toleration | node đẩy pod không có vé | node GPU, node riêng |
+| taint + toleration | node đẩy pod không có toleration | node GPU, node riêng |
 | pod anti-affinity | pod tránh pod khác | replica không chung node |
 | topology spread | rải đều theo zone | chịu được mất một zone |
 
@@ -40,14 +40,16 @@ quiz:
 2. Toleration không kéo pod tới.
 3. Rải replica để mất một node không mất hết.
 
-## 1. Node GPU riêng
+## 1. Giữ node `gpu-1` cho job ML
 
-Taint như phòng VIP có bảo vệ: không vé thì không vào; có vé chưa chắc bạn sẽ đi vào phòng đó.
+Hai việc phải làm riêng: chặn pod thường, và đưa job ML tới đúng node.
 
 ```bash
 kubectl label nodes gpu-1 dedicated=gpu
 kubectl taint nodes gpu-1 dedicated=gpu:NoSchedule
 ```
+
+Lệnh `taint` lo việc thứ nhất: pod không có toleration sẽ không được xếp lên `gpu-1`. Lệnh `label` chuẩn bị cho việc thứ hai, khai trong pod của job ML:
 
 ```yaml
 tolerations:
@@ -56,7 +58,11 @@ nodeSelector:
   dedicated: gpu
 ```
 
-## 2. Rải replica theo zone
+`tolerations` cho phép job vào node, `nodeSelector` buộc nó phải vào. Bỏ `nodeSelector` thì job có thể rơi xuống một node không có GPU. Bỏ taint thì pod web chiếm chỗ của máy đắt tiền.
+
+## 2. Ba replica, ba zone
+
+Scheduler vốn có rải pod, nhưng app quan trọng thì nên khai rõ:
 
 ```yaml
 topologySpreadConstraints:
@@ -66,10 +72,10 @@ topologySpreadConstraints:
     labelSelector: { matchLabels: { app: api } }
 ```
 
-3 replica nằm ở 3 zone: mất một zone vẫn còn 2.
+`maxSkew: 1` nghĩa là số pod giữa hai zone lệch nhau nhiều nhất 1, nên 3 replica vào 3 zone mỗi nơi một pod, mất một zone còn 2. `ScheduleAnyway` chỉ là ưu tiên: zone hết chỗ thì pod vẫn chạy ở zone khác. `DoNotSchedule` là bắt buộc, pod có thể kẹt `Pending`.
 
 ## Câu hỏi nối tiếp
 
-- **`NoSchedule` khác `NoExecute`?** `NoExecute` đuổi luôn pod đang chạy không có toleration.
-- **Pod Pending vì affinity?** Luật bắt buộc quá chặt, không node nào khớp; đổi sang ưu tiên.
-- **Bẫy:** "Có toleration là pod chạy trên node GPU." Không có nodeSelector thì scheduler vẫn có thể đặt nó ở node thường.
+- **`NoSchedule` khác `NoExecute` chỗ nào?** `NoSchedule` chỉ chặn pod mới. `NoExecute` đuổi cả pod đang chạy mà không có toleration.
+- **Pod Pending vì affinity thì sửa sao?** Luật bắt buộc quá chặt, không node nào khớp. Đổi sang ưu tiên.
+- **Bẫy:** Thêm mỗi toleration rồi chờ job lên node GPU. Nó vẫn có thể chạy ở node thường và báo không thấy GPU.

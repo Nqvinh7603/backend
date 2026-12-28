@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Drain** đuổi mọi pod khỏi node. **PDB** đặt giới hạn: còn ít nhất N pod (`minAvailable`) hoặc vắng tối đa N pod (`maxUnavailable`). Drain gặp PDB thì **chờ**.
+Drain đuổi mọi pod khỏi node. PDB quy định phải còn ít nhất mấy pod (`minAvailable`) hoặc được vắng mấy pod (`maxUnavailable`), nên drain phải chờ.
 
 | Gián đoạn | PDB có chặn? |
 |---|---|
@@ -39,9 +39,11 @@ quiz:
 2. Cần từ 2 replica, rải trên nhiều node.
 3. PDB quá chặt làm drain kẹt mãi.
 
-## 1. Khai báo
+## 1. Drain trúng node chứa cả hai pod
 
-Như lịch trực quầy: lúc nào cũng phải còn ít nhất một người, ai muốn nghỉ thì chờ người khác vào thay.
+Tới lịch nâng cấp, admin gõ `kubectl drain node-3`, mà hai replica của `api` đều nằm trên node đó. Không có PDB thì cả hai bị đuổi gần như cùng lúc, service trống cho tới khi pod mới ở node khác ready.
+
+PDB này chỉ cho vắng một pod mỗi lúc:
 
 ```yaml
 apiVersion: policy/v1
@@ -53,15 +55,22 @@ spec:
     matchLabels: { app: api }
 ```
 
-## 2. Lỗi hay gặp
+Drain đuổi pod thứ nhất, pod thứ hai thì bị từ chối. `kubectl drain` thử lại tới khi pod thay thế ready.
 
-- 1 replica với `minAvailable: 1`: drain không bao giờ xong, nâng cấp node kẹt.
-- Có PDB nhưng 2 replica cùng node: node chết là mất cả hai; thêm topology spread.
-- Thiếu readiness probe: pod được tính "sẵn sàng" khi app chưa nhận request.
-- App đang thiếu pod khoẻ thì cả pod CrashLoop cũng không bị đuổi được, drain kẹt: đặt `unhealthyPodEvictionPolicy: AlwaysAllow`.
+## 2. Drain đứng mãi không xong
+
+Hay gặp nhất là app có 1 replica mà đặt `minAvailable: 1`. Đuổi pod đó thì còn 0, nên PDB không bao giờ cho. Tăng lên 2 replica là qua.
+
+Khó thấy hơn là lúc app đang thiếu pod khoẻ: mặc định PDB chặn cả việc đuổi pod CrashLoop. Đặt `unhealthyPodEvictionPolicy: AlwaysAllow` để drain đi tiếp.
+
+## 3. Có PDB mà vẫn mất service
+
+Hai replica chung một node, node mất điện là mất cả hai. Thêm topology spread để chúng nằm ở hai node.
+
+Thiếu readiness probe thì pod vừa chạy đã được tính là sẵn sàng, drain đuổi tiếp pod cũ khi app mới chưa nhận được request.
 
 ## Câu hỏi nối tiếp
 
-- **`minAvailable` hay `maxUnavailable`?** `maxUnavailable` vẫn đúng khi HPA đổi số replica.
-- **Rolling update không downtime?** Xem [Deploy không downtime](https://steelreed.com/interview/devops/zero-downtime-rolling-update-graceful-shutdown/).
-- **Bẫy:** "Có PDB thì node chết cũng không sao." PDB không chống được sự cố; chỉ nhiều replica trên nhiều node mới chống được.
+- **`minAvailable` hay `maxUnavailable`?** Chọn `maxUnavailable`, vì nó vẫn đúng khi HPA đổi số replica.
+- **Rolling update không downtime thì làm sao?** PDB không quản việc đó, xem [Deploy không downtime](https://steelreed.com/interview/devops/zero-downtime-rolling-update-graceful-shutdown/).
+- **Bẫy:** Trông vào PDB để chịu được node chết thì vẫn sập như thường. Việc đó cần nhiều replica trên nhiều node.

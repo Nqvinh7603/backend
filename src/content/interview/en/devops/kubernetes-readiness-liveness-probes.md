@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-When **readiness** fails, the pod is **removed from the Service** but keeps running; when **liveness** fails, Kubernetes **restarts the container**. A **startup probe** holds off the other two until the app has started, so a slow JVM isn't killed by mistake.
+When readiness fails, the pod leaves the Service but keeps running. When liveness fails, the container is restarted. A startup probe holds the other two back until the app has started.
 
 ```mermaid
 flowchart TD
@@ -38,25 +38,15 @@ flowchart TD
   L -->|"yes"| K["Restart container"]
 ```
 
-
-
 **3 points to say:**
 
 1. Readiness: should it get traffic?
 2. Liveness: is it stuck and needs a restart?
 3. Liveness never checks the DB.
 
-## 1. What does each probe ask?
+## 1. A Spring Boot app that takes 40 seconds to start
 
-Like a shop clerk: readiness is "free to serve customers?" (if busy, flip the sign); liveness is "still conscious?" (if they faint, bring someone else).
-
-| Probe | Question | On failure |
-|---|---|---|
-| Readiness | should requests come to me? | removed from the Service |
-| Liveness | am I stuck beyond self-recovery? | container restarted |
-| Startup | have I finished starting? | the other two wait |
-
-## 2. A sample configuration
+In the configuration below, 3 liveness failures 10 seconds apart mean a restart. If liveness ran from the beginning, the app would be killed at around second 30 and never come up. The startup probe covers this stretch: it gives the app up to 5 × 30 = 150 seconds, and the other two begin only after it succeeds.
 
 ```yaml
 startupProbe:
@@ -71,14 +61,20 @@ livenessProbe:
   failureThreshold: 3
 ```
 
-Spring Boot provides both endpoints; on shutdown, readiness switches to refusing traffic first.
+Spring Boot provides both endpoints. When the app shuts down, readiness switches to refusing traffic first.
 
-## 3. What's the classic mistake?
+## 2. Trouble while the app is running
 
-Liveness that checks the DB. When the DB is slow for 30 seconds, **every pod restarts at once**, new pods reopen connections and overload the DB further: a cascading outage. Liveness checks only the app's **internal state**.
+If the app can't serve for a while, say it is loading a cache, let readiness fail. The pod stops getting new requests and rejoins the Service by itself once it is done.
+
+Liveness is for an app so stuck that only a restart helps, such as a deadlock. A restart drops requests in progress, so if you hesitate between the two, choose readiness.
+
+## 3. The DB is slow for 30 seconds and every pod restarts
+
+This is what you get when liveness also checks the DB connection. Every pod shares that DB, so they all fail, restart, and reopen their connections together, which overloads the DB further. Nothing was wrong with the app. Liveness should look only at the app's internal state, and `/actuator/health/liveness` does so by default.
 
 ## Follow-up questions
 
-- **How long until a restart?** About `periodSeconds × failureThreshold`, ~30 seconds above.
-- **Should readiness check the DB?** Think twice: if a shared DB dies, every pod goes not-ready and the system returns 503.
-- **Trap:** "Slow startup? Raise liveness `initialDelaySeconds`." Use a startup probe instead of loosening liveness.
+- **How long until a restart?** About `periodSeconds × failureThreshold`, 30 seconds above.
+- **Should readiness check the DB?** Think twice: if a shared DB dies, every pod leaves the Service and the whole system returns 503.
+- **Trap:** Raising liveness `initialDelaySeconds` for a slow start means guessing a number, and if you guess low the app gets killed again. Use a startup probe.

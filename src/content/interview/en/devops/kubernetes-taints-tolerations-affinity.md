@@ -24,13 +24,13 @@ quiz:
 
 ## Short answer
 
-**nodeSelector, node affinity**: the pod **chooses** nodes. **Taint**: the node **rejects** pods; a **toleration** is the pod's ticket in. **Pod anti-affinity, topology spread**: spread replicas across nodes and zones.
+With nodeSelector and affinity the pod chooses nodes. With a taint the node rejects pods, except those with a toleration. Anti-affinity and topology spread keep replicas apart.
 
 | Mechanism | Direction | Used for |
 |---|---|---|
 | nodeSelector | pod pulled to labelled nodes | `disktype=ssd` |
 | node affinity | same, required or preferred | pick zone, machine type |
-| taint + toleration | node pushes away pods without a ticket | GPU nodes, dedicated nodes |
+| taint + toleration | node pushes away pods without a toleration | GPU nodes, dedicated nodes |
 | pod anti-affinity | pod avoids other pods | replicas not on one node |
 | topology spread | even spread across zones | survive losing a zone |
 
@@ -40,14 +40,16 @@ quiz:
 2. A toleration doesn't attract the pod.
 3. Spread replicas so one node failing doesn't take all.
 
-## 1. Dedicated GPU nodes
+## 1. Reserving node `gpu-1` for ML jobs
 
-A taint is a VIP room with a bouncer: no ticket, no entry; but holding a ticket doesn't mean you'll walk into that room.
+There are two separate things to do: keep regular pods out, and get the ML job onto the right node.
 
 ```bash
 kubectl label nodes gpu-1 dedicated=gpu
 kubectl taint nodes gpu-1 dedicated=gpu:NoSchedule
 ```
+
+The `taint` command does the first: from now on a pod without a toleration won't be scheduled on `gpu-1`. The `label` command prepares the second. Then declare this in the ML job's pod:
 
 ```yaml
 tolerations:
@@ -56,7 +58,11 @@ nodeSelector:
   dedicated: gpu
 ```
 
-## 2. Spreading replicas across zones
+`tolerations` lets the job onto the node, `nodeSelector` makes it go there. Leave out `nodeSelector` and the job may land on a node with no GPU. Leave out the taint and web pods take up the expensive machine.
+
+## 2. Three replicas, three zones
+
+The scheduler already tries to spread pods, but for an app that matters, say it explicitly:
 
 ```yaml
 topologySpreadConstraints:
@@ -66,10 +72,10 @@ topologySpreadConstraints:
     labelSelector: { matchLabels: { app: api } }
 ```
 
-3 replicas in 3 zones: lose one zone and 2 remain.
+`maxSkew: 1` means pod counts in any two zones differ by at most 1, so 3 replicas go one to each of 3 zones, and losing a zone leaves 2. `ScheduleAnyway` is only a preference: if a zone is full, the pod runs in another. `DoNotSchedule` makes it a requirement, and then a pod can get stuck in `Pending`.
 
 ## Follow-up questions
 
-- **`NoSchedule` vs `NoExecute`?** `NoExecute` also evicts running pods without a toleration.
-- **Pod Pending because of affinity?** A required rule too strict for any node; switch to preferred.
-- **Trap:** "It has a toleration, so it runs on the GPU node." Without a nodeSelector the scheduler may still place it on a regular node.
+- **How do `NoSchedule` and `NoExecute` differ?** `NoSchedule` only stops new pods. `NoExecute` also evicts running pods without a toleration.
+- **Pod Pending because of affinity, what now?** A required rule is too strict for any node. Loosen it or make it preferred.
+- **Trap:** Adding only a toleration and waiting for the job to reach the GPU node. It can still run on a regular node and report that no GPU was found.

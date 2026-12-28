@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CoreDNS** đổi tên Service thành **ClusterIP** (một IP ảo); luật mạng trên **từng node** (kube-proxy hoặc eBPF) đổi IP ảo đó sang IP một pod **ready**. Không có proxy đứng giữa, và không cần Eureka.
+CoreDNS đổi tên Service thành ClusterIP, một IP ảo. Luật mạng trên từng node (kube-proxy hoặc eBPF) đổi IP ảo đó thành IP một pod ready.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,35 @@ flowchart TD
   E["EndpointSlice:<br/>pod ready khớp selector"] --> K
 ```
 
-
-
 **3 ý phải nói:**
 
 1. DNS: tên → ClusterIP.
 2. Luật trên node: ClusterIP → pod.
 3. Chia tải theo kết nối, không theo request.
 
-## 1. Một lời gọi `http://order/orders` đi qua đâu?
+## 1. Từ `http://order/orders` tới `10.244.3.15:8080`
 
-Giống gọi số tổng đài: bạn bấm một số chung (ClusterIP), tổng đài tự nối máy tới một nhân viên đang rảnh (pod ready).
+Trong code chỉ có chữ `order`. Để tới đúng pod, nó qua bốn bước:
 
-1. App tra DNS `order`, thành `order.shop.svc.cluster.local`.
-2. **CoreDNS** trả ClusterIP, ví dụ `10.96.12.7`.
+1. App tra DNS, `order` được nối đuôi thành `order.shop.svc.cluster.local`.
+2. CoreDNS trả ClusterIP, ví dụ `10.96.12.7`.
 3. App mở kết nối tới `10.96.12.7:80`.
-4. Luật trên node **chọn một pod ready**, đổi đích thành `10.244.3.15:8080`.
+4. Luật trên node chọn một pod ready và đổi đích thành `10.244.3.15:8080`.
 
-## 2. Các kiểu Service khác nhau thế nào?
+Bước 4 diễn ra ngay trên node của người gọi, không qua proxy trung tâm. Danh sách pod lấy từ EndpointSlice do Kubernetes tự cập nhật, nên app không cần đăng ký với Eureka.
 
-| Kiểu | DNS trả về | Dùng khi |
-|---|---|---|
-| ClusterIP | một IP ảo | gọi nội bộ thông thường |
-| Headless (`clusterIP: None`) | IP **từng pod** | StatefulSet, client tự chọn pod |
-| ExternalName | tên miền khác | đặt tên nội bộ cho dịch vụ ngoài |
+## 2. Năm pod gRPC, một pod gánh hết
 
-## 3. Bẫy hay gặp ở production?
+Pod được chọn lúc mở kết nối. gRPC mở một kết nối HTTP/2 rồi dùng mãi, nên mọi request của client đó vào cùng một pod, bốn pod kia ngồi không.
 
-Pod được chọn **lúc mở kết nối**. gRPC dùng **một kết nối HTTP/2 lâu dài**, nên mọi request dồn vào một pod dù có 5 pod. Sửa: Service headless + client tự chia tải, hoặc service mesh.
+Cách sửa ít thêm đồ nhất là Service headless (`clusterIP: None`): DNS trả IP của từng pod và client gRPC tự chia bằng `round_robin`. Nhiều service cùng gặp chuyện này thì service mesh đáng công hơn, vì nó chia theo request mà không phải sửa từng client.
+
+## 3. Khi cái tên trỏ ra ngoài cluster
+
+Service kiểu `ExternalName` không có pod. DNS trả về một tên miền khác, tiện để đặt tên nội bộ cho database hay API bên ngoài.
 
 ## Câu hỏi nối tiếp
 
-- **Gọi service không được?** Kiểm `kubectl get endpointslice`: rỗng nghĩa là label sai hoặc pod chưa ready.
-- **Pod chết thì sao?** Bị gỡ khỏi danh sách, luật trên mọi node cập nhật sau vài giây.
-- **Bẫy:** "Có 5 pod thì mỗi pod nhận 20% request." Chỉ đúng khi mỗi request mở kết nối mới.
+- **Gọi service không được thì xem gì?** `kubectl get endpointslice`. Rỗng nghĩa là label sai hoặc chưa pod nào ready.
+- **Pod chết thì sao?** Nó bị gỡ khỏi EndpointSlice, luật trên các node cập nhật theo sau vài giây.
+- **Bẫy:** Tính công suất theo kiểu 5 pod thì mỗi pod nhận 20% là sai khi client giữ kết nối lâu. Con số đó chỉ gần đúng nếu mỗi request mở kết nối mới.

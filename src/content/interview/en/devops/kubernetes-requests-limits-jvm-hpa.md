@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Requests** are what Kubernetes uses to place a pod on a node and are **guaranteed**; **limits** are a **hard ceiling**. Over the CPU limit the pod is **throttled**; over the memory limit it's **killed** (OOMKilled).
+Requests are what is reserved for the pod, and Kubernetes picks a node by them. Limits are the ceiling: over CPU the pod is throttled, over memory it is killed (OOMKilled).
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,13 @@ flowchart TD
   R --> H["HPA computes % of request"]
 ```
 
-
-
 **3 points to say:**
 
 1. Memory request = limit, heap ~75%.
 2. No tight CPU limit.
 3. HPA needs damping.
 
-## 1. How do you size JVM memory?
-
-Like renting storage: the request is space reserved for sure, the limit is the wall you can't cross; you can't fill it all with goods (heap) because aisles and shelves (off-heap memory) need room.
+## 1. Splitting 1 GiB for the JVM
 
 ```yaml
 resources:
@@ -56,18 +52,22 @@ env:
     value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ```
 
-The JVM also has metaspace, thread stacks and off-heap buffers, all counted against the limit. `-Xmx2g` with a 2 GiB limit is almost certain to be OOMKilled.
+75% of 1 GiB is 768 MiB of heap, which leaves 256 MiB for metaspace, thread stacks and direct buffers. The kernel counts all of it against the limit. So `-Xmx2g` with a 2 GiB limit is almost certain to be OOMKilled.
 
-## 2. Why no tight CPU limit?
+Setting the memory request equal to the limit means the node always has what the pod needs. A lower request packs in more pods, but the node can run out of RAM when they all get busy.
 
-The CPU limit is enforced per 100 ms window. When GC or JIT bursts, the pod gets throttled and p99 latency jumps, even though average CPU is low.
+## 2. Low average CPU, yet p99 jumps
 
-## 3. HPA swings on every deploy?
+The CPU limit is enforced per 100 ms window. A limit of 2 CPUs allows 200 ms of CPU in each one. Eight threads busy with requests, GC and JIT use that up in 25 ms, and the whole app waits out the other 75 ms. Drop the CPU limit or make it generous, but still declare the request.
 
-JVM startup **burns CPU**, new pods look overloaded, HPA adds pods, which burn CPU too. Fix: set requests at steady-state usage, add a **stabilization window**, or scale on **requests per second per pod** or queue lag.
+## 3. Every deploy, the HPA adds pods
+
+The HPA's percentage is relative to the request. A new pod still busy with JIT that uses 1 CPU on a `500m` request reads as 200%, so the HPA sees overload and adds pods, and those warm up the same way.
+
+First set the request close to steady-state usage, then add a stabilization window so the HPA waits. If it still swings, scale on requests per second per pod, or on queue lag for workers.
 
 ## Follow-up questions
 
-- **OOMKilled with no error in logs?** The kernel kills it from outside when total memory exceeds the limit.
-- **What does HPA's percentage measure?** A percent of the request; a request set too low makes it swing.
-- **Trap:** "Set `-Xmx` equal to the memory limit." Leave room for off-heap memory.
+- **Why OOMKilled with no error in the log?** The kernel kills the process from outside, and the JVM has no time to write anything.
+- **What if the CPU request is too low?** The denominator is small, so the percentage jumps around and the pod count keeps going up and down.
+- **Trap:** With `-Xmx` equal to the memory limit it runs fine at first and is killed only once the heap fills, usually at peak hour.

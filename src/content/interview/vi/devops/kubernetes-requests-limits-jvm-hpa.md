@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Requests** là mức Kubernetes dùng để xếp pod lên node và là **mức được đảm bảo**; **limits** là **trần cứng**. Vượt CPU limit thì bị **bóp chậm** (throttle), vượt memory limit thì bị **giết** (OOMKilled).
+Requests là phần được giữ cho pod, Kubernetes dựa vào đó để chọn node. Limits là trần: vượt CPU thì bị bóp chậm, vượt memory thì bị giết (OOMKilled).
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,13 @@ flowchart TD
   R --> H["HPA tính % theo request"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Memory request = limit, heap ~75%.
 2. Không đặt CPU limit chặt.
 3. HPA cần chống dao động.
 
-## 1. Đặt bộ nhớ cho JVM thế nào?
-
-Giống thuê kho: request là diện tích được giữ chỗ chắc chắn, limit là vạch tường không được vượt; hàng (heap) không được chất kín vì còn lối đi và kệ (bộ nhớ ngoài heap).
+## 1. Chia 1 GiB cho JVM
 
 ```yaml
 resources:
@@ -56,18 +52,22 @@ env:
     value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ```
 
-JVM còn metaspace, thread stack, buffer ngoài heap, và tất cả đều tính vào limit. `-Xmx2g` với limit 2 GiB gần như chắc chắn bị OOMKilled.
+75% của 1 GiB là 768 MiB cho heap, còn 256 MiB cho metaspace, thread stack và direct buffer. Kernel tính tất cả vào limit. Vì thế `-Xmx2g` với limit 2 GiB gần như chắc chắn bị OOMKilled.
 
-## 2. Vì sao không đặt CPU limit chặt?
+Memory request đặt bằng limit để node luôn đủ chỗ. Request thấp hơn thì xếp được nhiều pod hơn, nhưng node có thể hết RAM khi các pod cùng dùng nhiều.
 
-CPU limit bị áp theo từng khoảng 100 ms. GC hay JIT dùng nhiều CPU một lúc là bị bóp, độ trễ p99 tăng vọt dù CPU trung bình thấp.
+## 2. CPU trung bình thấp mà p99 vẫn vọt
 
-## 3. HPA dao động mỗi lần deploy?
+CPU limit tính theo từng khoảng 100 ms. Limit 2 CPU nghĩa là mỗi khoảng được dùng 200 ms CPU. Tám thread cùng bận vì request, GC và JIT thì tiêu hết trong 25 ms, rồi cả app đứng chờ 75 ms. Bỏ CPU limit hoặc đặt rộng, nhưng vẫn khai request.
 
-JVM khởi động **tốn CPU**, pod mới trông như quá tải, HPA thêm pod, pod mới lại tốn CPU. Sửa: đặt request theo mức ổn định, thêm **stabilization window**, hoặc co giãn theo **request/giây mỗi pod** hay độ trễ hàng đợi.
+## 3. Mỗi lần deploy, HPA lại thêm pod
+
+HPA tính phần trăm theo request. Pod mới còn đang JIT, dùng 1 CPU trên request `500m` là 200%, nên HPA tưởng quá tải và thêm pod, pod thêm vào lại nóng máy y như vậy.
+
+Trước hết đặt request sát mức dùng lúc ổn định, rồi thêm stabilization window để HPA chờ. Vẫn dao động thì co giãn theo số request/giây mỗi pod, hoặc theo độ trễ hàng đợi với worker.
 
 ## Câu hỏi nối tiếp
 
-- **Pod bị OOMKilled mà log không lỗi?** Kernel giết từ ngoài khi tổng bộ nhớ vượt limit.
-- **HPA tính % theo gì?** Theo % của request; request quá thấp làm % nhảy mạnh.
-- **Bẫy:** "Đặt `-Xmx` bằng memory limit." Phải chừa chỗ cho phần ngoài heap.
+- **Sao bị OOMKilled mà log không có lỗi?** Kernel giết process từ bên ngoài, JVM không kịp ghi gì.
+- **Request CPU quá thấp thì HPA ra sao?** Mẫu số nhỏ nên phần trăm nhảy mạnh, số pod lên xuống liên tục.
+- **Bẫy:** Đặt `-Xmx` bằng memory limit thì chạy êm lúc đầu, tới khi heap đầy mới bị giết, thường đúng giờ cao điểm.

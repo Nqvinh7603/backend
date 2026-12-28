@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A Deployment replaces pods **in waves**: create a new pod, wait until **ready**, then delete an old one. **maxSurge** is how many extra pods are allowed, **maxUnavailable** how many may be missing. If it breaks, `kubectl rollout undo` returns to the old **ReplicaSet**.
+A Deployment creates a new pod, waits until it is ready, then removes an old one. `maxSurge` is how many extra pods are allowed, `maxUnavailable` how many may be missing. If it breaks, run `kubectl rollout undo`.
 
 ```mermaid
 flowchart TD
@@ -42,19 +42,15 @@ flowchart TD
 2. `maxUnavailable: 0` keeps full capacity.
 3. Kubernetes doesn't roll back by itself.
 
-## 1. How do you set maxSurge and maxUnavailable?
+## 1. Four pods going from v1 to v2
 
-Like a guard shift change: the old guard leaves only after the new one has arrived and taken over. Both default to **25%**.
+Set `maxSurge: 1, maxUnavailable: 0`. After the image changes, the new ReplicaSet starts the first v2 pod, so there are 5. Once it is ready one v1 pod is deleted, and this repeats to the end. Four pods are serving at all times, so I'd choose this for an API that needs full capacity, even though it is slower.
 
-| Setting | Meaning | Good for |
-| --- | --- | --- |
-| `maxSurge: 1, maxUnavailable: 0` | always full, slower | APIs needing full capacity |
-| `25%` / `25%` (default) | fast, briefly short of pods | many pods |
-| `maxSurge: 0, maxUnavailable: 1` | no extra resources | a full cluster |
+Both settings default to 25%, which for 4 pods means 1 extra and 1 missing: faster, but at times only 3 are left. If the cluster has no room for an extra pod, use `maxSurge: 0, maxUnavailable: 1`.
 
-## 2. How do you roll back?
+## 2. The v2 image is broken and never gets ready
 
-Every pod template change is a **revision**; old ReplicaSets are kept (10 by default).
+The rollout stops there and the 4 v1 pods keep serving. After `progressDeadlineSeconds` (600 seconds by default) the Deployment reports a failed rollout and does nothing more. Going back is up to a person or the pipeline:
 
 ```bash
 kubectl rollout status deploy/order --timeout=5m   # the pipeline waits here
@@ -63,12 +59,16 @@ kubectl rollout undo deploy/order                  # back to the previous revisi
 kubectl rollout undo deploy/order --to-revision=3
 ```
 
-## 3. Is a rollback enough?
+This works because the old ReplicaSets are still around, 10 of them by default. Each pod template change creates a revision.
 
-It only reverts the **image and pod config**. A database migration that already ran stays, so the schema must work with both old and new versions. With GitOps, revert in Git, because a manual `undo` gets synced over.
+## 3. What `undo` leaves behind
+
+`undo` restores only the pod template: image, environment variables, probes. A migration that already ran stays in the database, so the schema has to work with both the old and the new version.
+
+With GitOps, revert in Git. If you type `undo` by hand, the next sync brings the broken version back.
 
 ## Follow-up questions
 
-- **How long until a rollout is reported failed?** `progressDeadlineSeconds`, 600 s by default.
-- **Need to replace all pods at once?** `strategy: Recreate`, accepting downtime.
-- **Trap:** "Pods are `Running`, so the rollout is fine." Running isn't ready; with a wrong readiness check the rollout carries on with broken pods.
+- **What if two versions must not run together?** Use `strategy: Recreate`: all old pods stop before the new ones start, and you accept the downtime.
+- **Which version do users hit during a rollout?** Both, so the new API must stay compatible with clients of the old one.
+- **Trap:** Seeing `Running` and relaxing is too early. If the readiness check is wrong, the rollout carries on and replaces every good pod with a broken one.

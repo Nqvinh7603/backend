@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Trạng thái cho biết hỏng ở **bước nào**: chưa xếp được chỗ (**Pending**), không kéo được image (**ImagePullBackOff**), chạy rồi chết liên tục (**CrashLoopBackOff**). Lệnh đầu tiên luôn là **`kubectl describe pod`**, đọc phần **Events**.
+Trạng thái cho biết pod hỏng ở bước nào: chưa có node, chưa kéo được image, hay chạy rồi chết. Bắt đầu bằng `kubectl describe pod`, đọc phần Events.
 
 | Trạng thái | Hay do | Xem gì |
 |---|---|---|
@@ -39,9 +39,9 @@ Trạng thái cho biết hỏng ở **bước nào**: chưa xếp được chỗ
 2. Crash thì xem log lần trước.
 3. Đọc exit code.
 
-## 1. Gỡ theo trình tự nào?
+## 1. Bốn lệnh, từ trạng thái tới stack trace
 
-Như khám bệnh: hỏi triệu chứng (status), xem bệnh án (describe), rồi mới xét nghiệm (logs).
+Cột STATUS của lệnh đầu cho biết pod kẹt ở đâu và nên đọc gì tiếp.
 
 ```bash
 kubectl get pod -n shop
@@ -50,14 +50,24 @@ kubectl logs api-7d9f -n shop --previous   # log trước lần restart
 kubectl get events -n shop --sort-by=.lastTimestamp
 ```
 
-## 2. Sửa từng loại thế nào?
+Pod chưa chạy lần nào (`Pending`, `ImagePullBackOff`) thì không có log, phải đọc Events. Pod chạy rồi chết thì cần `--previous`, vì container hiện tại vừa khởi động lại, log gần như trống.
 
-- **Pending**: giảm `requests`, thêm node, kiểm tra PVC và taint.
-- **ImagePullBackOff**: kiểm tra tag có trên registry, thêm `imagePullSecrets` cho registry private.
-- **CrashLoopBackOff**: thiếu biến môi trường, không nối được DB, hoặc liveness probe giết app trước khi khởi động xong.
+## 2. Kẹt trước khi container chạy
+
+`Pending` kèm `FailedScheduling` nghĩa là chưa node nào nhận pod. Dòng event ghi luôn lý do: thiếu CPU hay memory thì giảm `requests` hoặc thêm node, còn lại thì kiểm tra PVC và taint.
+
+`ImagePullBackOff` thì xem tag đó có trên registry không. Tag đúng mà registry là private thì pod đang thiếu `imagePullSecrets`.
+
+## 3. Chạy lên rồi chết, lặp lại
+
+Ở `CrashLoopBackOff`, Kubernetes đang chờ để khởi động lại, mỗi lần chết chờ lâu hơn, tối đa 5 phút. Lỗi nằm ở app hoặc cấu hình. Với Spring Boot, hay gặp:
+
+- Thiếu biến môi trường.
+- Không nối được database.
+- Liveness probe giết app khi nó chưa khởi động xong.
 
 ## Câu hỏi nối tiếp
 
-- **Exit code 137, 1, 143?** 137: bị kill (thường do OOM), 1: app tự thoát vì lỗi, 143: nhận SIGTERM.
-- **Pod Java bị OOMKilled?** Xem [Pod Java bị OOMKilled](https://steelreed.com/interview/devops/jvm-container-crashloop-oomkilled-debug/).
-- **Bẫy:** xoá pod cho nó chạy lại: Deployment tạo pod y hệt, lỗi y hệt, và mất luôn log lần trước.
+- **Exit code 137, 1, 143 là gì?** 137 là bị kill, thường do OOM; 1 là app tự thoát vì lỗi; 143 là nhận SIGTERM.
+- **Pod Java bị OOMKilled thì sao?** Xem [Pod Java bị OOMKilled](https://steelreed.com/interview/devops/jvm-container-crashloop-oomkilled-debug/).
+- **Bẫy:** Xoá pod cho nó chạy lại thì Deployment dựng một pod y hệt, lỗi y hệt, mà log của lần chết trước thì mất.
