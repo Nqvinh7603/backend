@@ -38,11 +38,11 @@ A good shard key spreads writes evenly and appears in the most frequent query. A
 2. Hashed spreads writes, weak for range queries.
 3. A query without the shard key hits every shard.
 
-## 1. Four shards, one of them taking every insert
+## 1. An increasing shard key creates a hot shard
 
-The shard key is `{ createdAt: 1 }` and each shard holds a range of time. A new order always has the latest timestamp, so it always lands on the shard holding the last range. A fifth shard wouldn't help. ObjectIds and increasing counters behave the same way.
+Four shards use the key `{ createdAt: 1 }`, and each holds a range of time. A new order always has the latest timestamp, so it always lands on the shard holding the last range. A fifth shard wouldn't help. ObjectIds and increasing counters behave the same way.
 
-## 2. Hashing `customerId`
+## 2. A hashed shard key on `customerId`
 
 ```js
 sh.shardCollection("shop.orders", { customerId: "hashed" })
@@ -54,9 +54,9 @@ db.orders.find({ status: "PENDING" })
 
 Two customers with neighbouring ids hash to very different places, so inserts spread out. The most frequent query on `orders` is usually "this customer's orders", and it already carries the shard key.
 
-The weak spot is a range query on `customerId`, which is likely to visit every shard. Also, all orders of one customer live on the same shard, so a customer who buys far more than the rest still makes that shard heavier.
+The weak spot is a range query on `customerId`, which is likely to visit every shard. Also, all orders of one customer live on the same shard, so a customer who buys far more than most still makes that shard heavier.
 
-## 3. Order codes must not repeat
+## 3. Unique index limits with sharding
 
 A hashed index cannot be unique. On a ranged-sharded collection, a unique index must start with the shard key, except for `_id`. So with the key above, you can't have a unique index on the order code alone. Settle these rules before choosing the shard key.
 

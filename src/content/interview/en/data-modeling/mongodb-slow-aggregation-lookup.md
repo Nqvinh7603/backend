@@ -38,7 +38,7 @@ Run `explain("executionStats")` first. Three causes are common: `$match` comes l
 2. Index the `foreignField`.
 3. 100 MB is per stage.
 
-## 1. Reading 2 million documents to get 500
+## 1. Put `$match` first and index `createdAt`
 
 This report shows revenue by payment method since the start of December, run with explain:
 
@@ -56,7 +56,7 @@ Look at the part that reads `orders` first. If `totalDocsExamined` is 2 million 
 
 `$match` has to come first, as it does here. Put it after `$lookup` and every order ever made may get joined before anything is filtered out.
 
-## 2. Each order is one search in `payments`
+## 2. Index the `foreignField` for `$lookup`
 
 If 500 orders move on, `$lookup` searches by `orderId` 500 times. With no index on that field, each search may scan all of `payments`:
 
@@ -64,7 +64,7 @@ If 500 orders move on, `$lookup` searches by `orderId` 500 times. With no index 
 db.payments.createIndex({ orderId: 1 })
 ```
 
-## 3. When a stage passes 100 MB
+## 3. The 100 MB memory limit per stage
 
 The limit applies to each stage separately. Past it, the stage writes temporary files to disk, or fails if it isn't allowed to. Since 6.0 the server parameter `allowDiskUseByDefault` sets the default; to allow it for one query, pass `{ allowDiskUse: true }`.
 

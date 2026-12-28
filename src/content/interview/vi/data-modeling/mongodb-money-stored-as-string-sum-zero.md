@@ -38,9 +38,9 @@ Spring Data MongoDB 4.x mặc định lưu `BigDecimal` thành String. `$sum` b�
 2. `$sum` bỏ qua giá trị không phải số.
 3. Dùng Decimal128 hoặc long.
 
-## 1. Doanh thu của user 7 ra 0
+## 1. `$sum` ra 0 vì `amount` là String
 
-Giao dịch 19,99 có thật trong `payments`, vậy mà báo cáo cộng ra 0. Mở thẳng document trong DB sẽ thấy cặp ngoặc kép quanh số tiền:
+Giao dịch 19,99 có thật trong `payments`, vậy mà báo cáo doanh thu của user 7 ra 0. Mở thẳng document trong DB sẽ thấy cặp ngoặc kép quanh số tiền:
 
 ```js
 db.payments.findOne()
@@ -54,7 +54,7 @@ db.payments.aggregate([
 
 `amount` là String nên `$sum` lẳng lặng bỏ qua. Không có lỗi nào được báo, nên con số 0 đi thẳng vào báo cáo.
 
-## 2. Khai kiểu lưu cho `BigDecimal`
+## 2. Lưu `BigDecimal` bằng Decimal128
 
 ```java
 @Document("payments")
@@ -68,7 +68,7 @@ Từ 4.5 còn đặt được một lần cho cả app qua `BigDecimalRepresenta
 
 Cách khác là lưu `long` theo đơn vị nhỏ nhất, 19,99 đô thành `1999`. Cộng không lệch, đổi lại chỗ nào hiển thị cũng phải nhớ chia.
 
-## 3. Document cũ vẫn là String
+## 3. Chuyển document cũ từ String sang Decimal128
 
 Annotation chỉ tác động tới lần ghi sau đó, nên phải chạy migration đổi kiểu cho dữ liệu cũ. Trước khi migration xong, collection có cả hai kiểu và `$sum` chỉ cộng phần là số. Tổng lúc này thiếu nhưng khác 0, còn khó nhận ra hơn.
 

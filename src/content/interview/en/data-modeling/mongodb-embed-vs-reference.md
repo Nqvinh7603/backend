@@ -38,7 +38,7 @@ Embedding puts the child data inside the parent document. Referencing keeps it i
 2. Unbounded array: reference.
 3. A document holds at most 16 MiB.
 
-## 1. Saving order 1001 with one insert
+## 1. Embedding items in the order document
 
 A customer buys one keyboard and two mice. Both items go inside the order:
 
@@ -54,9 +54,9 @@ db.orders.insertOne({
 
 The order page needs a single read. A write to one document is atomic, so you never end up with a saved order that is missing its items, and no transaction is needed.
 
-## 2. A post with 300,000 comments
+## 2. Referencing comments that grow without limit
 
-A document holds at most 16 MiB. Divided by 300,000 comments, that leaves about 55 bytes each, less than a sentence. It hurts well before the limit too, because opening the post drags the whole array along.
+A document holds at most 16 MiB. For a post with 300,000 comments, that leaves about 55 bytes each, less than a sentence. It hurts well before the limit too, because opening the post drags the whole array along.
 
 So comments get their own collection, each holding `postId`, and you fetch 20 at a time:
 
@@ -64,7 +64,7 @@ So comments get their own collection, each holding `postId`, and you fetch 20 at
 db.comments.find({ postId: 42 }).sort({ createdAt: -1 }).limit(20)
 ```
 
-## 3. Keeping the three latest comments
+## 3. Partial embedding: keep the three latest comments
 
 You can embed a small, bounded part: the post keeps its 3 latest comments and a `commentCount` to show at once, and the rest live in `comments`. In exchange, the same comment sits in two places. When someone edits or deletes it, the app has to change both.
 

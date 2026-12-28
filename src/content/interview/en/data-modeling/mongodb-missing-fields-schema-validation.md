@@ -50,7 +50,7 @@ db.users.find({ phone: { $exists: false } })  // missing only
 
 The number 10 is the BSON code for the null type.
 
-## 2. Making the collection check `phone` on write
+## 2. Turning on schema validation with `$jsonSchema`
 
 ```js
 db.runCommand({
@@ -65,7 +65,7 @@ db.runCommand({
 
 From here on, an insert without `phone` is rejected. So is the script that writes `null`, because null is not a string.
 
-## 3. When bad documents are already there
+## 3. Choosing `validationLevel` when bad documents exist
 
 `validationLevel` defaults to `strict`, which checks every insert and update. If an old document lacks `phone`, even an update that only touches `email` is blocked. With `moderate`, documents that were already invalid are left alone, so you can fix them gradually and then switch to `strict`.
 

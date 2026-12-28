@@ -40,7 +40,7 @@ flowchart TD
 2. Happens-before is transitive.
 3. Publish objects safely so nobody sees a half-built one.
 
-## 1. Without `volatile` on `ready`, thread B can print 0
+## 1. How `volatile` prevents write reordering
 
 ```java
 data = 42;            // plain field
@@ -53,13 +53,13 @@ If `ready` is a plain field, the compiler and CPU are allowed to swap the two wr
 
 With `volatile`, the write to `ready` happens-before the read that sees `true`. `data = 42` comes before that write and the print comes after that read. Chain them and B is sure to see 42, even though `data` isn't `volatile`.
 
-## 2. Other places that give you happens-before
+## 2. Other actions that create happens-before
 
 - Releasing a lock, then another thread acquiring that same lock.
 - Calling `Thread.start()`, then the code in the new thread running.
 - A thread finishing, then `join()` returning.
 
-## 3. Handing over an object once it is fully built
+## 3. Safe publication: sharing an object between threads
 
 Assign `config = new Config()` to a plain field and another thread may get hold of the object while its fields still have default values. Safe publication means passing it through something with happens-before: a `volatile` field, static init, a lock or a concurrent collection. An object with only `final` fields is already safe, as long as its constructor doesn't leak `this`.
 

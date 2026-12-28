@@ -38,9 +38,9 @@ quiz:
 2. Ghi một document là atomic.
 3. Kiểm `modifiedCount`.
 
-## 1. B đọc kho khi A chưa kịp trừ
+## 1. Race condition khi đọc kho rồi mới trừ
 
-Kho còn một bàn phím. A chạy `findOne`, thấy `stock = 1`. Chưa tới dòng trừ thì B cũng `findOne` và cũng thấy 1. Cả hai qua được câu `if`, cả hai trừ, `stock` thành -1 và cửa hàng nợ một khách.
+Kho còn một bàn phím. Request A chạy `findOne`, thấy `stock = 1`. Chưa tới dòng trừ thì request B cũng `findOne` và cũng thấy 1. Cả hai qua được câu `if`, cả hai trừ, `stock` thành -1 và cửa hàng nợ một khách.
 
 ```js
 const p = db.products.findOne({ _id: 55 })
@@ -49,7 +49,7 @@ if (p.stock >= 1) {
 }
 ```
 
-## 2. Đưa câu `if` vào filter
+## 2. Kiểm tồn kho ngay trong filter của update
 
 ```java
 UpdateResult r = mongoTemplate.updateFirst(
@@ -60,9 +60,9 @@ if (r.getModifiedCount() == 0) throw new OutOfStockException();
 
 MongoDB kiểm điều kiện và trừ kho trong cùng một thao tác atomic trên document đó. B tới sau thì `stock` đã là 0, filter không khớp, `modifiedCount` bằng 0. MongoDB không ném lỗi gì, nên app phải tự đọc con số này để báo hết hàng.
 
-## 3. Vừa trừ kho vừa tạo đơn
+## 3. Trừ kho và tạo đơn trong một transaction
 
-Lúc này có hai document phải cùng đổi, một lệnh update không đủ. Dùng multi-document transaction, với điều kiện MongoDB chạy replica set hoặc sharded cluster. Nó tốn hơn ghi một document.
+Vừa trừ kho vừa tạo đơn thì có hai document phải cùng đổi, một lệnh update không đủ. Dùng multi-document transaction, với điều kiện MongoDB chạy replica set hoặc sharded cluster. Nó tốn hơn ghi một document.
 
 `updateMany` không thay được: nó atomic theo từng document, giữa chừng lỗi thì phần đã sửa vẫn nằm đó.
 

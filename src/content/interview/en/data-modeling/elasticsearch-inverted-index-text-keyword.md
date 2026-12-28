@@ -40,15 +40,15 @@ flowchart TD
 2. `text` to search, `keyword` to filter.
 3. Vietnamese: accent-free plus an accented copy.
 
-## 1. The word `mini` points to documents 1 and 2
+## 1. How an inverted index maps words to documents
 
 Save document 1 named "Máy Lạnh Mini" (mini air conditioner) and document 2 named "Quạt Mini" (mini fan). Elasticsearch splits the names into words, lowercases them and records `mini → [1, 2]`, `lạnh → [1]`, `quạt → [2]`. When someone types "Mini" it goes straight to the `mini` entry without reading each document.
 
 Splitting and lowercasing are the analyzer's job. It runs at both write and search time, and both sides have to produce the same form of a word to match.
 
-## 2. Filtering by `PAID` finds no orders
+## 2. Exact filtering with `keyword` instead of `text`
 
-The `status` field was mapped as `text`, so the index only holds `paid`. A `term` query skips the analyzer, looks for exactly `PAID` and finds nothing. Mapping it as `keyword` fixes it.
+The `status` field was mapped as `text`, so the value `PAID` is indexed as `paid`. A `term` query skips the analyzer, looks for exactly `PAID` and finds nothing. Mapping it as `keyword` fixes it.
 
 | Type | Used for | Query |
 |---|---|---|
@@ -57,9 +57,9 @@ The `status` field was mapped as `text`, so the index only holds `paid`. A `term
 
 If a field needs both, make `name` a `text` with a `name.raw` sub-field of type `keyword`.
 
-## 3. Typing "may lanh" still finds "máy lạnh"
+## 3. Accent-free Vietnamese search with `asciifolding`
 
-Create a custom analyzer with `lowercase` and `asciifolding`; the second filter strips accents and turns `đ` into `d`. Without accents "bàn", "bán" and "bạn" all become `ban`, so keep an `accent` sub-field that still has them and boost it when searching:
+To find "máy lạnh" when someone types "may lanh", create a custom analyzer with `lowercase` and `asciifolding`; the second filter strips accents and turns `đ` into `d`. Without accents "bàn", "bán" and "bạn" all become `ban`, so keep an `accent` sub-field that still has them and boost it when searching:
 
 ```json
 "name": { "type": "text", "analyzer": "vi_folding",

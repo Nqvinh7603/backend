@@ -38,9 +38,9 @@ Spring Data MongoDB 4.x stores `BigDecimal` as a String by default. `$sum` ignor
 2. `$sum` ignores non-numeric values.
 3. Use Decimal128 or a long.
 
-## 1. Revenue for user 7 comes out as 0
+## 1. `$sum` returns 0 because `amount` is a String
 
-The 19.99 payment is right there in `payments`, yet the report adds up to 0. Open the document in the database and you'll notice the quotes around the amount:
+The 19.99 payment is right there in `payments`, yet the revenue report for user 7 shows 0. Open the document in the database and you'll notice the quotes around the amount:
 
 ```js
 db.payments.findOne()
@@ -54,7 +54,7 @@ db.payments.aggregate([
 
 `amount` is a String, so `$sum` quietly skips it. No error is raised, so the 0 goes straight into the report.
 
-## 2. Declaring how `BigDecimal` is stored
+## 2. Storing `BigDecimal` as Decimal128
 
 ```java
 @Document("payments")
@@ -68,7 +68,7 @@ Since 4.5 you can also set it once for the whole app through `BigDecimalRepresen
 
 The other way is a `long` in minor units, where $19.99 becomes `1999`. It adds up exactly, but every place that displays it has to remember to divide.
 
-## 3. Old documents are still Strings
+## 3. Migrating old documents from String to Decimal128
 
 The annotation only affects later writes, so existing data needs a migration that changes the type. Until it finishes, the collection holds both types and `$sum` adds only the numeric ones. The total is now too low but no longer 0, which is even harder to notice.
 

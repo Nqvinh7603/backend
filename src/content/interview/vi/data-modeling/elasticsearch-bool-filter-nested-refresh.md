@@ -40,7 +40,7 @@ flowchart TD
 2. `nested` cho cùng phần tử mảng.
 3. Search trễ khoảng 1 giây.
 
-## 1. Ba điều kiện, chỉ một cái cần chấm điểm
+## 1. `must` tính điểm, `filter` chỉ lọc
 
 ```json
 { "query": { "bool": {
@@ -51,13 +51,13 @@ flowchart TD
 
 Tên homestay có thể khớp nhiều hay ít, nên để trong `must` cho Elasticsearch xếp hạng. Còn thành phố và giá chỉ có đạt hoặc không. Đặt chúng ở `filter` thì khỏi tính điểm, và kết quả của bộ lọc dùng nhiều có thể được cache lại.
 
-## 2. Hỏi phòng double dưới 500, ra khách sạn không có
+## 2. Dùng `nested` cho mảng object
 
-Khách sạn có phòng double giá 900 và phòng single giá 400. Mảng object mặc định bị trải phẳng thành `rooms.type = [double, single]` và `rooms.price = [900, 400]`, mất luôn chuyện giá nào của phòng nào. "Double" khớp phòng đầu, "dưới 500" khớp phòng sau, nên khách sạn lọt vào.
+Khách sạn có phòng double giá 900 và phòng single giá 400. Mảng object mặc định bị trải phẳng thành `rooms.type = [double, single]` và `rooms.price = [900, 400]`, mất luôn chuyện giá nào của phòng nào. Tìm phòng double giá dưới 500 thì "double" khớp phòng đầu, "dưới 500" khớp phòng sau, nên khách sạn vẫn lọt vào.
 
 Map `rooms` thành `nested` thì mỗi phòng là một document ẩn riêng, hai điều kiện phải khớp trên cùng một phòng. Đổi lại truy vấn chậm hơn, sửa một phòng phải ghi lại cả document cha.
 
-## 3. Vừa lưu xong, search chưa thấy
+## 3. Refresh: khi nào document mới tìm được
 
 Document mới nằm trong bộ đệm, tới lần refresh kế tiếp (mặc định mỗi giây) mới tìm được. Màn hình nào cần thấy ngay thì gửi `refresh=wait_for` cho riêng request đó, hoặc đọc lại từ database. Đừng gắn `refresh=true` vào mọi lần ghi, nó sinh nhiều segment nhỏ phải gộp.
 

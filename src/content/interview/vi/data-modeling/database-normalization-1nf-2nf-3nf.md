@@ -39,19 +39,19 @@ flowchart TD
 2. 2NF: phụ thuộc cả khoá ghép.
 3. 3NF: không phụ thuộc qua cột khác.
 
-## 1. Tìm bài `sql`, ra cả bài `mysql`
+## 1. 1NF: mỗi ô chỉ chứa một giá trị
 
 Cột `tags` đang chứa `'java,sql,kafka'`, nên phải tìm bằng `LIKE '%sql%'` và nó khớp luôn `mysql`. Nhóm cột `phone1, phone2, phone3` cũng kẹt tương tự: ai có số thứ tư thì phải `ALTER TABLE`.
 
 1NF đòi mỗi ô một giá trị. Tách tag sang bảng nối `post_tag`, số điện thoại sang bảng con `user_phone(user_id, phone)`.
 
-## 2. Tên sản phẩm nằm trong từng dòng đơn hàng
+## 2. 2NF: không phụ thuộc một phần khoá ghép
 
 Bảng `order_items(order_id, product_id, product_name, qty)` có khoá ghép `(order_id, product_id)`. `qty` cần cả hai cột khoá mới xác định được, còn `product_name` chỉ cần `product_id`.
 
 Một cột phụ thuộc vào nửa khoá như vậy là vi phạm 2NF. Chuyển `product_name` sang bảng `product`. Khoá chỉ có một cột thì không gặp lỗi này.
 
-## 3. Đổi tên phòng ban, sót một nhân viên
+## 3. 3NF: bỏ phụ thuộc bắc cầu
 
 Trong `employee(id, dept_id, dept_name)`, `dept_name` đi theo `dept_id` chứ không đi thẳng theo `id`. Phòng có 200 người thì đổi tên phải sửa 200 dòng, sót một dòng là phòng đó có hai tên. 3NF bỏ kiểu phụ thuộc bắc cầu này: để tên phòng trong bảng `department`.
 

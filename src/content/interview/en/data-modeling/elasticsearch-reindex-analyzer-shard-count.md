@@ -40,9 +40,9 @@ flowchart TD
 2. New index, reindex, swap the alias.
 3. About 10–50 GB per shard.
 
-## 1. `PUT _mapping` comes back with a 400
+## 1. Changing an analyzer with reindex and alias
 
-The `name` field uses the default analyzer, and now a search for "cafe" should also find "Café". Send the new analyzer with `PUT _mapping` and Elasticsearch refuses, because the existing documents were already split into terms the old way. You need a second index:
+The `name` field uses the default analyzer, and now a search for "cafe" should also find "Café". Send the new analyzer with `PUT _mapping` and Elasticsearch returns a 400, because the existing documents were already split into terms the old way. You need a second index:
 
 1. Create `products_v2` with the new mapping while the alias `products` still points to v1.
 2. Have the app write to both indexes, then run `_reindex` from v1 or reload from the DB. Set `op_type: create` and `conflicts: proceed` so old copies don't overwrite fresh writes.
@@ -56,9 +56,9 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-Both actions travel in one call, so the alias is never empty. Keep v1 around for a while in case you have to go back.
+Both actions travel in one call, so the alias is never empty. Keep v1 for a while in case you have to go back.
 
-## 2. Sharding 200 GB of data
+## 2. Choosing the shard count for 200 GB
 
 Five primaries give 40 GB each, a comfortable size. Split it into 200 shards and every query has to ask all 200, while the cluster spends memory managing them. Put it all in one shard and copying 200 GB after a node dies takes very long.
 

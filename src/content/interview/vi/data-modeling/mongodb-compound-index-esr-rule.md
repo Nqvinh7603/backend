@@ -38,7 +38,7 @@ Xếp theo ESR: field so sánh bằng (Equality), rồi field sort (Sort), cuố
 2. Range trước sort: dễ sort trong bộ nhớ.
 3. Kiểm bằng `explain("executionStats")`.
 
-## 1. Danh sách đơn đã trả tiền, mới nhất lên đầu
+## 1. Tạo compound index theo ESR
 
 Trang quản lý cần các đơn `PAID` từ 500.000 đồng trở lên, xếp theo ngày tạo. Query và index đi cùng nó:
 
@@ -51,13 +51,13 @@ db.orders.createIndex({ status: 1, createdAt: -1, total: 1 })
 
 Trong index này, các đơn `PAID` nằm liền một dải và đã xếp sẵn từ mới tới cũ. MongoDB đi dọc dải đó, bỏ qua đơn dưới 500.000 ngay trên index, khỏi sort.
 
-## 2. Đảo `total` lên trước `createdAt`
+## 2. Đặt range trước sort thì phải sort trong bộ nhớ
 
-Với `{ status: 1, total: 1, createdAt: -1 }`, dải `PAID` lại xếp theo số tiền. MongoDB nhảy thẳng tới mốc 500.000 được, nhưng ngày tạo thì lộn xộn, nên phải gom hết kết quả rồi sort trong bộ nhớ.
+Đảo thành `{ status: 1, total: 1, createdAt: -1 }` thì dải `PAID` lại xếp theo số tiền. MongoDB nhảy thẳng tới mốc 500.000 được, nhưng ngày tạo thì lộn xộn, nên phải gom hết kết quả rồi sort trong bộ nhớ.
 
 Cách này vẫn đáng dùng khi range lọc rất mạnh, chỉ còn vài chục đơn để sort.
 
-## 3. Nhìn vào explain để chắc
+## 3. Kiểm tra index bằng `explain`
 
 ```js
 db.orders.find(filter).sort({ createdAt: -1 }).explain("executionStats")
@@ -70,4 +70,4 @@ Thấy stage `SORT` là đang sort trong bộ nhớ. `COLLSCAN` là quét cả c
 - **`$in` là equality hay range?** Khi đi cùng sort, danh sách ngắn được coi như equality, từ khoảng 200 phần tử thì như range. Ngưỡng có thể đổi theo phiên bản.
 - **Aggregation có dùng index không?** Có, khi `$match` đứng đầu pipeline.
 - **Đặt `@Indexed` rồi sao vẫn `COLLSCAN`?** Từ Spring Data MongoDB 3.0, tạo index từ annotation tắt mặc định. Bật `spring.data.mongodb.auto-index-creation` hoặc tự tạo index.
-- **Bẫy:** Đưa field lọc mạnh nhất lên đầu theo thói quen. ESR xếp theo loại điều kiện, làm theo độ lọc thì dễ rước về một stage `SORT`.
+- **Bẫy:** Đưa field lọc mạnh nhất lên đầu theo thói quen. ESR xếp theo loại điều kiện, làm theo độ lọc thì dễ sinh ra stage `SORT`.

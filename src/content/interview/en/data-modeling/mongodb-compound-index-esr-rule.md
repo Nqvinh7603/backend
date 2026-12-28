@@ -38,7 +38,7 @@ Follow ESR: Equality fields, then the Sort field, then the Range field. With the
 2. Range before sort: likely an in-memory sort.
 3. Check with `explain("executionStats")`.
 
-## 1. Paid orders, newest first
+## 1. Building a compound index in ESR order
 
 An admin page needs `PAID` orders of 500,000 or more, ordered by creation date. The query and the index that goes with it:
 
@@ -51,13 +51,13 @@ db.orders.createIndex({ status: 1, createdAt: -1, total: 1 })
 
 In this index the `PAID` orders form one continuous run, already ordered from newest to oldest. MongoDB walks along it and skips orders under 500,000 right there in the index. Results come out in order, so nothing needs sorting.
 
-## 2. Swapping `total` ahead of `createdAt`
+## 2. Range before sort causes an in-memory sort
 
 With `{ status: 1, total: 1, createdAt: -1 }`, the `PAID` run is ordered by amount instead. MongoDB can jump straight to 500,000, but the creation dates are mixed up, so it has to collect every result and sort in memory.
 
 This order is still worth using when the range is very selective: with a few dozen orders left, the sort hardly matters.
 
-## 3. Confirming it in explain
+## 3. Checking the index with `explain`
 
 ```js
 db.orders.find(filter).sort({ createdAt: -1 }).explain("executionStats")

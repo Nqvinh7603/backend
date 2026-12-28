@@ -38,9 +38,9 @@ Cần khi một thao tác sửa nhiều document và phải cùng thành công h
 2. Transaction tốn hơn, sống dưới 60 giây.
 3. Lỗi tạm thời thì chạy lại cả transaction.
 
-## 1. App sập giữa lúc trừ ví A và cộng ví B
+## 1. Chuyển tiền giữa hai ví trong transaction
 
-Ví A đã mất tiền, ví B chưa nhận. Hai ví là hai document nên phải bọc vào một transaction:
+App sập giữa chừng thì ví A mất tiền mà ví B chưa nhận. Hai ví là hai document nên phải bọc vào transaction:
 
 ```java
 @Bean
@@ -57,13 +57,13 @@ public void transfer(String from, String to, long amount) {
 
 Thiếu bean ở trên thì Spring không mở transaction MongoDB nào. MongoDB cũng phải chạy replica set hoặc sharded cluster.
 
-## 2. Hai bên cùng sửa ví A
+## 2. Write conflict và thời gian sống của transaction
 
 Transaction đã sửa ví A thì lệnh ghi bên ngoài vào ví A phải chờ. Nếu bên ngoài sửa trước, rồi transaction mới đụng tới, transaction bị huỷ vì write conflict.
 
 Transaction càng lâu càng dễ bị vậy, nên giữ ngắn, đừng gọi API ngoài bên trong. Mặc định nó chỉ được sống dưới 60 giây (`transactionLifetimeLimitSeconds`). Suôn sẻ thì vẫn tốn hơn ghi một document.
 
-## 3. Đọc label để biết chạy lại từ đâu
+## 3. Retry transaction theo label lỗi
 
 Gặp `TransientTransactionError` thì chạy lại cả transaction từ lệnh đầu, vì lần trước đã bị huỷ. Gặp `UnknownTransactionCommitResult` thì chỉ gửi lại commit, do chưa rõ nó đã xong chưa.
 

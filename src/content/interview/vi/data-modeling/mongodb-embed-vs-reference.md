@@ -38,7 +38,7 @@ Embed là đặt dữ liệu con ngay trong document cha. Reference là để n�
 2. Mảng tăng mãi thì reference.
 3. Document tối đa 16 MiB.
 
-## 1. Lưu đơn 1001 bằng một lệnh insert
+## 1. Embed món hàng vào document đơn hàng
 
 Khách mua một bàn phím, hai con chuột. Hai món nằm luôn trong đơn:
 
@@ -54,9 +54,9 @@ db.orders.insertOne({
 
 Mở trang chi tiết đơn thì đọc một lần là đủ. Ghi một document là atomic, nên không có cảnh đơn đã lưu mà thiếu món, khỏi cần transaction.
 
-## 2. Bài viết có 300.000 comment
+## 2. Reference cho comment tăng không giới hạn
 
-Một document tối đa 16 MiB. Chia cho 300.000 comment thì mỗi cái chỉ được khoảng 55 byte, chưa đủ một câu. Chưa chạm trần thì cũng đã phiền: mở bài viết là kéo theo cả mảng.
+Một document tối đa 16 MiB. Bài viết có 300.000 comment thì mỗi cái chỉ được khoảng 55 byte, chưa đủ một câu. Chưa tới giới hạn thì mở bài viết cũng kéo theo cả mảng.
 
 Vì vậy comment có collection riêng, mỗi cái giữ `postId`, mỗi lần chỉ lấy 20 cái:
 
@@ -64,7 +64,7 @@ Vì vậy comment có collection riêng, mỗi cái giữ `postId`, mỗi lần 
 db.comments.find({ postId: 42 }).sort({ createdAt: -1 }).limit(20)
 ```
 
-## 3. Giữ lại ba comment mới nhất
+## 3. Embed một phần: ba comment mới nhất
 
 Có thể embed một phần nhỏ có giới hạn: bài viết giữ 3 comment mới nhất và `commentCount` để hiện ngay, còn lại nằm ở `comments`. Đổi lại, cùng một comment nằm hai nơi. Ai đó sửa hay xoá nó thì app phải sửa cả hai.
 

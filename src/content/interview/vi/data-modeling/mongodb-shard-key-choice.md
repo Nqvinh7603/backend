@@ -38,11 +38,11 @@ Shard key tốt rải đều lệnh ghi và có mặt trong query chạy nhiều
 2. Hashed rải đều, yếu với query theo khoảng.
 3. Query thiếu shard key hỏi mọi shard.
 
-## 1. Bốn shard mà chỉ một shard nhận insert
+## 1. Shard key tăng dần tạo hot shard
 
-Shard key là `{ createdAt: 1 }`, mỗi shard giữ một khoảng thời gian. Đơn vừa tạo có giờ lớn nhất, nên luôn rơi vào shard giữ khoảng cuối. Thêm shard thứ năm cũng không đỡ. ObjectId và bộ đếm tăng dần bị y hệt.
+Cụm bốn shard dùng key `{ createdAt: 1 }`, mỗi shard giữ một khoảng thời gian. Đơn vừa tạo có giờ lớn nhất, nên luôn rơi vào shard giữ khoảng cuối. Thêm shard cũng không giúp. ObjectId và bộ đếm tăng dần bị y hệt.
 
-## 2. Băm `customerId`
+## 2. Hashed shard key trên `customerId`
 
 ```js
 sh.shardCollection("shop.orders", { customerId: "hashed" })
@@ -56,9 +56,9 @@ Hai khách có id liền nhau được băm ra hai chỗ khác hẳn, nên inser
 
 Đổi lại, query theo khoảng của `customerId` dễ phải đi mọi shard. Mọi đơn của một khách cũng nằm cùng shard, nên khách mua quá nhiều vẫn làm shard đó nặng hơn.
 
-## 3. Mã đơn không được trùng
+## 3. Giới hạn unique index khi sharding
 
-Hashed index không thể unique. Trên collection chia theo range, unique index phải bắt đầu bằng shard key, trừ `_id`. Vậy với key ở trên, bạn không đặt được unique index chỉ gồm mã đơn. Chốt các ràng buộc này trước khi chọn shard key.
+Hashed index không thể unique. Trên collection chia theo range, unique index phải bắt đầu bằng shard key, trừ `_id`. Với key ở trên, bạn không đặt được unique index chỉ gồm mã đơn. Chốt các ràng buộc này trước khi chọn shard key.
 
 ## Câu hỏi nối tiếp
 

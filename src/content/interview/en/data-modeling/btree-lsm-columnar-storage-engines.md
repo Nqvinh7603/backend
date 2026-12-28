@@ -39,7 +39,7 @@ flowchart TD
 2. LSM writes fast and pays at read time.
 3. Columnar is for reporting, not OLTP.
 
-## 1. One metric row on its way to disk
+## 1. How B-tree, LSM-tree and columnar storage write data
 
 A B-tree finds the page that holds the key and edits that page. Reading by key later follows one path from root to leaf, which makes it the default for OLTP.
 
@@ -47,11 +47,11 @@ An LSM-tree writes a log entry and keeps the new row in memory, then flushes a w
 
 Columnar storage keeps each column separately. Averaging one column of a 50-column table reads just that column, but inserting a single row touches all 50. Use it for reporting and load it in batches.
 
-## 2. Five secondary indexes and inserts that keep slowing down
+## 2. Why many secondary indexes slow down inserts
 
-Every insert goes into the table and all five index trees. Once the trees outgrow RAM, many inserts wait for a page to be read from disk. UUIDv4 keys make it worse because they land at random all over the tree. Drop unused indexes first, then move to increasing keys such as UUIDv7 and insert in batches.
+With five secondary indexes, every insert goes into the table and all five index trees. Once the trees outgrow RAM, many inserts wait for a page to be read from disk. UUIDv4 keys make it worse because they land at random all over the tree. Drop unused indexes first, then move to increasing keys such as UUIDv7 and insert in batches.
 
-## 3. What LSM leaves for the reader
+## 3. Read and compaction costs of an LSM-tree
 
 A key can live in several files, so a read has to search through them; bloom filters skip files that certainly don't contain it. Compaction merges files in the background, takes IO and CPU, and can spike latency. A delete only writes a marker (a tombstone), and until it is merged away, reads still have to step over it.
 

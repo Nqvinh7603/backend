@@ -39,9 +39,9 @@ flowchart TD
 2. Chia sẵn 1.024 shard logic.
 3. Virtual node giúp tải đều.
 
-## 1. Từ 8 lên 12 máy, hai phần ba key đổi máy
+## 1. `hash % N`: đổi N thì phần lớn key đổi máy
 
-Key có hash 13 đang ở máy 5 vì 13 % 8 = 5. Đổi công thức sang `% 12` thì nó phải ở máy 1.
+Với 8 máy, key có hash 13 ở máy 5 vì 13 % 8 = 5. Lên 12 máy, `% 12` đưa nó sang máy 1.
 
 Cứ 24 giá trị hash liên tiếp thì chỉ 8 giữ nguyên máy. Còn lại 2/3 phải chuyển, dù 4 máy mới chỉ cần nhận 1/3.
 

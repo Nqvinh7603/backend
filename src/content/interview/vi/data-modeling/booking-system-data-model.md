@@ -40,9 +40,9 @@ flowchart TD
 2. Booking giữ giá lúc đặt.
 3. Tiền không dùng `double`.
 
-## 1. Nhận phòng 30/12, trả phòng 2/1
+## 1. Bảng tồn kho phòng theo từng đêm
 
-Khách này ở ba đêm: 30, 31 và 1. Mỗi đêm là một dòng trong bảng tồn kho, vì đêm 31 có thể hết phòng trong khi hai đêm kia còn.
+Khách nhận phòng 30/12, trả phòng 2/1 thì ở ba đêm: 30, 31 và 1. Mỗi đêm là một dòng trong bảng tồn kho, vì đêm 31 có thể hết phòng trong khi hai đêm kia còn.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -52,13 +52,13 @@ CREATE TABLE room_inventory (
 
 Trong một transaction, chạy `UPDATE` cộng `booked_rooms` cho ba đêm với điều kiện `booked_rooms < total_rooms`. Database báo sửa đủ 3 dòng thì đặt được, thiếu dòng nào thì rollback cả ba. Phần tranh chấp nằm ở câu [lịch trống và chống đặt trùng](https://steelreed.com/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
-## 2. Khách sạn tăng giá sau khi khách đã đặt
+## 2. Lưu giá lúc đặt phòng
 
 Khách chốt 1.000.000đ, tuần sau giá lên 1.200.000đ. Nếu hoá đơn join sang bảng giá hiện tại thì số tiền của booking cũ tự đổi theo.
 
 Vì vậy booking chép giá về giữ riêng: `booking(…, total_amount, currency)` và `booking_night(booking_id, stay_date, price)`. Tách theo đêm vì giá cuối tuần hay lễ thường khác ngày thường.
 
-## 3. Cột tiền và cột giảm giá
+## 3. Kiểu dữ liệu cho tiền và bảng coupon
 
 Với `double`, `0.1 + 0.2 == 0.3` ra `false`. Java dùng `BigDecimal`, database dùng `numeric(12,2)` hoặc `bigint` theo đơn vị nhỏ nhất, luôn kèm `currency`.
 

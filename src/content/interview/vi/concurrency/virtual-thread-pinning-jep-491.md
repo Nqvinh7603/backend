@@ -41,15 +41,15 @@ flowchart TD
 2. Lên Java 25 thay vì sửa `synchronized` khắp nơi.
 3. Đo bằng JFR `jdk.VirtualThreadPinned`.
 
-## 1. Cùng 100 task, 2.606 ms và 116 ms
+## 1. Thời gian chạy 100 task trên JDK 21 và 25
 
 Đo với 4 carrier, mỗi task cầm một lock riêng rồi `sleep(100)` trong `synchronized`. JDK 21 mất 2.606 ms, JDK 25 mất 116 ms.
 
 Ở JDK 21, task đang ngủ vẫn giữ carrier, nên mỗi lượt chỉ có 4 task và cần 25 lượt, mỗi lượt 100 ms. Từ JDK 24, task ngủ thì nhả carrier cho task khác, cả 100 task ngủ gần như cùng lúc.
 
-## 2. CPU thấp mà latency cao
+## 2. Tìm chỗ bị pinning bằng JFR
 
-Đó là dấu hiệu hay gặp: carrier đều bị giữ, virtual thread khác xếp hàng, còn CPU thì rảnh. Muốn biết dòng code nào ghim, ghi JFR và tìm event `jdk.VirtualThreadPinned`. Event có sẵn stack trace, mặc định chỉ ghi lần ghim dài hơn 20 ms.
+CPU thấp mà latency cao là dấu hiệu hay gặp: carrier đều bị giữ, virtual thread khác phải xếp hàng. Muốn biết dòng code nào ghim, ghi JFR và tìm event `jdk.VirtualThreadPinned`. Event có sẵn stack trace, mặc định chỉ ghi lần ghim dài hơn 20 ms.
 
 Trên JDK 21–23 còn có cờ `-Djdk.tracePinnedThreads=full` để in stack ngay khi ghim. JDK 24 đã bỏ cờ này, nên script khởi động cũ còn cờ đó thì chuyển sang JFR.
 

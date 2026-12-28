@@ -57,7 +57,7 @@ CREATE TABLE enrollments (
 
 The composite primary key blocks duplicate enrolments. If you put `course_ids = '1,4,7'` in `students` instead, the DB can't check that course 7 exists, and "who is taking course 4" becomes painful to write.
 
-## 2. Inserting a child locks the parent
+## 2. Foreign keys lock the parent row on insert
 
 On each insert the DB does one index lookup on the parent table, which is cheap. The lock matters more: InnoDB holds one on the parent row until the transaction ends, so anyone who wants to `UPDATE` that row waits. PostgreSQL locks more lightly and only blocks deleting the parent or changing its key.
 

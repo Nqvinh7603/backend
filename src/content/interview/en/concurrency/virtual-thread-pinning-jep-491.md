@@ -41,15 +41,15 @@ flowchart TD
 2. Move to Java 25 instead of rewriting every `synchronized`.
 3. Measure with JFR `jdk.VirtualThreadPinned`.
 
-## 1. The same 100 tasks, 2,606 ms and 116 ms
+## 1. Running 100 tasks on JDK 21 and JDK 25
 
 Measured with 4 carriers, each task taking its own lock and calling `sleep(100)` inside `synchronized`. JDK 21 needs 2,606 ms, JDK 25 needs 116 ms.
 
 On JDK 21 a sleeping task keeps its carrier, so only 4 tasks fit in a round and it takes 25 rounds of 100 ms. From JDK 24 a sleeping task hands its carrier to another one, so all 100 sleep at nearly the same time.
 
-## 2. Low CPU, high latency
+## 2. Finding pinned threads with JFR
 
-That is the usual sign: every carrier is held, other virtual threads queue up, and the CPU sits idle. To find the line that pins, record with JFR and look for the `jdk.VirtualThreadPinned` event. It comes with a stack trace, and by default only pins longer than 20 ms are recorded.
+Low CPU with high latency is the usual sign: every carrier is held and other virtual threads queue up. To find the line that pins, record with JFR and look for the `jdk.VirtualThreadPinned` event. It comes with a stack trace, and by default only pins longer than 20 ms are recorded.
 
 JDK 21–23 also have `-Djdk.tracePinnedThreads=full`, which prints the stack on each pin. JDK 24 removed the flag, so if an old start script still sets it, switch to JFR.
 

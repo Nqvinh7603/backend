@@ -40,7 +40,7 @@ flowchart TD
 2. `nested` for the same array element.
 3. Search lags about 1 second.
 
-## 1. Three conditions, only one worth scoring
+## 1. `must` scores, `filter` only filters
 
 ```json
 { "query": { "bool": {
@@ -51,13 +51,13 @@ flowchart TD
 
 A homestay name can match well or poorly, so it goes in `must` and Elasticsearch ranks by it. City and price either pass or they don't. In `filter` they skip scoring, and the results of frequently used filters can be cached.
 
-## 2. Asking for a double under 500 returns a hotel without one
+## 2. Using `nested` for arrays of objects
 
-A hotel has a double at 900 and a single at 400. Object arrays are flattened by default into `rooms.type = [double, single]` and `rooms.price = [900, 400]`, which loses track of which price goes with which room. "Double" matches the first room, "under 500" matches the second, and the hotel ends up in the results.
+A hotel has a double at 900 and a single at 400. Object arrays are flattened by default into `rooms.type = [double, single]` and `rooms.price = [900, 400]`, which loses track of which price goes with which room. Search for a double under 500: "double" matches the first room, "under 500" matches the second, and the hotel wrongly ends up in the results.
 
 Map `rooms` as `nested` and each room becomes its own hidden document, so both conditions must match the same room. The cost is slower queries, and changing one room rewrites the whole parent document.
 
-## 3. Just saved, not in search yet
+## 3. Refresh: when a new document becomes searchable
 
 A new document sits in a buffer and becomes searchable at the next refresh, every second by default. If a screen must show it right away, send `refresh=wait_for` on that one request or read back from the database. Don't put `refresh=true` on every write: it creates many small segments that then have to be merged.
 

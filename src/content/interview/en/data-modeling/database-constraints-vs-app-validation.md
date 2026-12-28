@@ -43,7 +43,7 @@ sequenceDiagram
 2. Check-then-insert breaks under concurrency.
 3. `CASCADE` only within one unit of data.
 
-## 1. Someone clicks Sign up twice
+## 1. `UNIQUE` stops duplicates from concurrent requests
 
 Two requests with the same email reach the server almost together. Both call `existsByEmail`, both hear "not there", and both insert. Without `UNIQUE` the table now has two users with one email. [Check-then-act and get-or-create](https://steelreed.com/en/interview/transactions/check-then-act-race-get-or-create/) goes deeper into this gap.
 
@@ -60,9 +60,9 @@ MySQL has no conditional index, so add a generated column and put the unique key
 
 Just insert. On a duplicate Spring throws `DataIntegrityViolationException`; catch it and return a 409 with a clear message. The same exception covers `NOT NULL` and FK failures, so check the constraint name before saying "email already used". Keep the Java validation, so a malformed email is rejected before it reaches the database.
 
-## 3. Deleting a user wipes their payment history
+## 3. Choosing `ON DELETE CASCADE` or `RESTRICT`
 
-That's what `ON DELETE CASCADE` does on `user → payment`. Use `RESTRICT` there so the database blocks the delete. `CASCADE` fits `order → order_item`, where a child row means nothing without its parent.
+With `ON DELETE CASCADE` on `user → payment`, deleting a user also wipes their payment history. Use `RESTRICT` there so the database blocks the delete. `CASCADE` fits `order → order_item`, where a child row means nothing without its parent.
 
 ## Follow-up questions
 

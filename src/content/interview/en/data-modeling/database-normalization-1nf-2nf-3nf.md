@@ -39,19 +39,19 @@ flowchart TD
 2. 2NF: depend on the whole composite key.
 3. 3NF: no dependency through another column.
 
-## 1. Searching for `sql` also returns `mysql`
+## 1. 1NF: each cell holds one value
 
 The `tags` column holds `'java,sql,kafka'`, so you search with `LIKE '%sql%'`, and that matches `mysql` too. A column group like `phone1, phone2, phone3` gets stuck in a similar way: a fourth number needs an `ALTER TABLE`.
 
 1NF asks for one value per cell. Move tags to a join table `post_tag` and phone numbers to a child table `user_phone(user_id, phone)`.
 
-## 2. The product name sits on every order line
+## 2. 2NF: no column depends on part of the key
 
 `order_items(order_id, product_id, product_name, qty)` has the composite key `(order_id, product_id)`. You need both key columns to know `qty`, but `product_id` alone gives you `product_name`.
 
 A column that depends on half the key violates 2NF. Move `product_name` to `product`. A table with a single-column key can't have this problem.
 
-## 3. Renaming a department and missing one employee
+## 3. 3NF: remove transitive dependencies
 
 In `employee(id, dept_id, dept_name)`, `dept_name` follows `dept_id` and only reaches `id` through it. With 200 people in the department, a rename means 200 updates; miss one row and the department has two names. 3NF removes this transitive dependency: keep the name in a `department` table.
 

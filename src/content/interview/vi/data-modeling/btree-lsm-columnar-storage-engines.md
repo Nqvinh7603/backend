@@ -39,7 +39,7 @@ flowchart TD
 2. LSM ghi nhanh, trả giá ở đọc.
 3. Columnar cho báo cáo, không cho OLTP.
 
-## 1. Một dòng metric được ghi xuống đĩa
+## 1. Cách B-tree, LSM-tree và columnar ghi dữ liệu
 
 B-tree tìm đúng page chứa khoá rồi sửa trong page đó. Đọc theo khoá chỉ đi một đường từ gốc xuống lá, nên đây là mặc định cho OLTP.
 
@@ -47,11 +47,11 @@ LSM-tree ghi log, giữ dòng mới trong bộ nhớ, gom đủ thì xả xuốn
 
 Columnar cất mỗi cột một chỗ. Bảng 50 cột, tính trung bình một cột thì chỉ đọc cột đó, nhưng chèn một dòng phải chạm cả 50. Dùng cho báo cáo và nạp theo lô.
 
-## 2. Bảng năm index phụ, insert chậm dần
+## 2. Nhiều index phụ làm insert chậm
 
-Mỗi lần insert phải chèn vào bảng và cả năm cây index. Khi các cây lớn hơn RAM, nhiều lần chèn phải chờ đọc đĩa. Khoá UUIDv4 còn nặng hơn vì rơi ngẫu nhiên khắp cây. Bỏ index thừa trước, rồi đổi sang khoá tăng dần như UUIDv7 và insert theo lô.
+Bảng có năm index phụ thì mỗi insert phải chèn vào cả năm cây. Khi các cây lớn hơn RAM, nhiều lần chèn phải chờ đọc đĩa. Khoá UUIDv4 còn nặng hơn vì rơi ngẫu nhiên khắp cây. Bỏ index thừa trước, rồi đổi sang khoá tăng dần như UUIDv7 và insert theo lô.
 
-## 3. Phần LSM để lại cho lúc đọc
+## 3. Chi phí đọc và compaction của LSM-tree
 
 Một key có thể nằm ở nhiều file nên đọc phải tìm qua từng file; bloom filter giúp bỏ qua file không chứa key. Compaction gộp file ở nền, có lúc chiếm IO làm độ trễ tăng vọt. Xoá chỉ ghi thêm dấu xoá (tombstone), chưa gộp thì đọc vẫn phải lướt qua.
 

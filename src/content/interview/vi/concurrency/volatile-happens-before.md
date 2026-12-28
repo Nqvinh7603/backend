@@ -40,7 +40,7 @@ flowchart TD
 2. Quan hệ happens-before bắc cầu.
 3. Publish object an toàn để không thấy object dở.
 
-## 1. Bỏ `volatile` ở `ready`, thread B có thể in ra 0
+## 1. `volatile` ngăn đảo thứ tự hai lệnh ghi
 
 ```java
 data = 42;            // field thường
@@ -53,13 +53,13 @@ Khi `ready` là field thường, compiler và CPU được phép đảo hai lệ
 
 Có `volatile` thì lần ghi `ready` happens-before lần đọc thấy `true`. Lệnh `data = 42` đứng trước lần ghi đó, lệnh in đứng sau lần đọc đó, nối lại thì B chắc chắn thấy 42 dù `data` không `volatile`.
 
-## 2. Những chỗ khác cũng có happens-before
+## 2. Những thao tác khác tạo ra happens-before
 
 - Nhả lock, rồi thread khác lấy đúng lock đó.
 - Gọi `Thread.start()`, rồi code trong thread mới chạy.
 - Thread chạy xong, rồi `join()` trả về.
 
-## 3. Đưa object sang thread khác khi đã dựng xong
+## 3. Safe publication: chia sẻ object giữa các thread
 
 Gán `config = new Config()` vào một field thường thì thread khác có thể cầm được object mà field bên trong còn giá trị mặc định. Safe publication là đưa object qua một chỗ có happens-before: field `volatile`, static init, lock hoặc concurrent collection. Object chỉ có field `final` thì an toàn sẵn, miễn là constructor không để lộ `this`.
 

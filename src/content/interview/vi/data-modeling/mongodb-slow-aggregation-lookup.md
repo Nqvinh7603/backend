@@ -38,7 +38,7 @@ Chạy `explain("executionStats")` trước. Thường gặp ba lỗi: `$match` 
 2. Index cho `foreignField`.
 3. 100 MB tính theo từng stage.
 
-## 1. Đọc 2 triệu document để lấy 500
+## 1. Đưa `$match` lên đầu và index `createdAt`
 
 Đây là báo cáo doanh thu theo cách thanh toán từ đầu tháng 12, chạy kèm explain:
 
@@ -56,7 +56,7 @@ Xem phần đọc `orders` trước. Nếu `totalDocsExamined` là 2 triệu mà
 
 `$match` phải đứng đầu như trên. Để nó sau `$lookup` thì có thể mọi đơn đều bị đem đi nối rồi mới lọc.
 
-## 2. Mỗi đơn là một lần tìm trong `payments`
+## 2. Tạo index trên `foreignField` cho `$lookup`
 
 Còn 500 đơn đi tiếp thì `$lookup` tìm theo `orderId` 500 lần. Không có index trên field này, mỗi lần tìm có thể phải quét cả `payments`:
 
@@ -64,7 +64,7 @@ Còn 500 đơn đi tiếp thì `$lookup` tìm theo `orderId` 500 lần. Không c
 db.payments.createIndex({ orderId: 1 })
 ```
 
-## 3. Khi một stage vượt 100 MB
+## 3. Giới hạn 100 MB bộ nhớ mỗi stage
 
 Giới hạn này tính riêng cho từng stage. Vượt thì stage ghi tạm ra đĩa, hoặc báo lỗi nếu không được phép. Từ 6.0, tham số server `allowDiskUseByDefault` quyết định mặc định; muốn bật riêng một câu thì truyền `{ allowDiskUse: true }`.
 

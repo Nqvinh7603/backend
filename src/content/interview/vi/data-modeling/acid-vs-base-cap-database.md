@@ -41,19 +41,19 @@ flowchart TD
 2. C của CAP khác C của ACID.
 3. Chọn CP hay AP theo từng luồng.
 
-## 1. Chuyển 500.000đ và bấm like
+## 1. Khi nào dùng ACID, khi nào BASE
 
 Chuyển tiền là hai lệnh `UPDATE`: trừ ví A, cộng ví B. Lệnh sau lỗi thì lệnh đầu phải được huỷ, nên chỗ này dùng transaction ACID trên PostgreSQL hoặc MySQL.
 
 Lượt like chậm vài giây thì không ai mất gì. Cassandra hay DynamoDB nhận lệnh ghi rồi chép sang bản sao khác sau, bù lại dễ thêm máy. Mặc định cứ chọn ACID, chỉ chuyển luồng nào cần scale và chịu được số cũ.
 
-## 2. Vừa sửa profile, tải lại thấy tên cũ
+## 2. Eventual consistency và đọc dữ liệu cũ
 
-Lệnh ghi vào bản sao này, lần đọc lại rơi vào bản sao kia chưa kịp chép. Eventual consistency chỉ hứa rằng ngừng ghi thì các bản sao sẽ giống nhau, không hứa khi nào. Thường chữa bằng cách cho người vừa sửa đọc từ primary.
+Sửa tên xong, tải lại vẫn thấy tên cũ, vì đọc từ bản sao chưa cập nhật. Eventual consistency chỉ hứa rằng ngừng ghi thì các bản sao sẽ giống nhau, không hứa khi nào. Thường chữa bằng cách cho người vừa sửa đọc từ primary.
 
-## 3. Đứt mạng giữa hai bản sao
+## 3. CAP và PACELC: nhất quán, sẵn sàng, độ trễ
 
-Theo CAP, chọn A thì vẫn trả lời, có thể bằng dữ liệu cũ. Chọn C thì từ chối, vì C đòi mọi lần đọc thấy lần ghi mới nhất, như thể chỉ có một bản sao (linearizability). C của ACID là chuyện khác: dữ liệu luôn thoả constraint.
+Theo CAP, khi đứt mạng, chọn A thì vẫn trả lời, có thể bằng dữ liệu cũ. Chọn C thì từ chối, vì C đòi mọi lần đọc thấy lần ghi mới nhất (linearizability). C của ACID là chuyện khác: dữ liệu luôn thoả constraint.
 
 PACELC thêm rằng mạng tốt vẫn phải chọn. Cassandra mặc định nghiêng về nhanh; Spanner và CockroachDB nghiêng về nhất quán, chịu thêm độ trễ.
 

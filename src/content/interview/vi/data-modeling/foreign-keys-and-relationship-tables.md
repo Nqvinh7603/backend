@@ -57,7 +57,7 @@ CREATE TABLE enrollments (
 
 Primary key ghép chặn đăng ký trùng. Nếu nhét `course_ids = '1,4,7'` vào `students` thì DB không kiểm được khoá 7 có thật hay không, và câu "ai đang học khoá 4" rất khó viết.
 
-## 2. Chèn dòng con thì dòng cha bị khoá
+## 2. Foreign key khoá dòng cha khi chèn dòng con
 
 Mỗi lần chèn, DB tra index bảng cha một lần, khá rẻ. Đáng để ý hơn là khoá: InnoDB giữ khoá trên dòng cha tới hết transaction, ai muốn `UPDATE` dòng đó phải chờ. PostgreSQL khoá nhẹ hơn, chỉ chặn xoá dòng cha và đổi khoá của nó.
 

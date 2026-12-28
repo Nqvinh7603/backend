@@ -40,9 +40,9 @@ flowchart TD
 2. Index mới, reindex, đổi alias.
 3. Mỗi shard khoảng 10–50 GB.
 
-## 1. `PUT _mapping` trả về lỗi 400
+## 1. Đổi analyzer bằng reindex và alias
 
-Field `name` đang dùng analyzer mặc định, giờ muốn gõ "ao khoac" cũng tìm ra "Áo khoác". Gửi analyzer mới lên bằng `PUT _mapping` thì Elasticsearch từ chối, vì các document cũ đã được tách từ theo kiểu cũ. Phải dựng index thứ hai:
+Field `name` đang dùng analyzer mặc định, giờ muốn gõ "ao khoac" cũng tìm ra "Áo khoác". Gửi analyzer mới lên bằng `PUT _mapping` thì Elasticsearch trả lỗi 400, vì các document cũ đã được tách từ theo kiểu cũ. Phải dựng index thứ hai:
 
 1. Tạo `products_v2` với mapping mới, alias `products` vẫn trỏ vào v1.
 2. Cho app ghi vào cả hai index, rồi chạy `_reindex` từ v1 hoặc nạp lại từ DB. Đặt `op_type: create` và `conflicts: proceed` để bản cũ không đè bản vừa ghi.
@@ -56,9 +56,9 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-Hai thao tác chung một lệnh nên alias không lúc nào bị trống. Giữ v1 thêm ít lâu phòng khi phải quay lại.
+Hai thao tác chung một lệnh nên alias không lúc nào bị trống. Giữ v1 ít lâu phòng khi phải quay lại.
 
-## 2. Chia shard cho 200 GB dữ liệu
+## 2. Chọn số primary shard cho 200 GB
 
 Năm primary thì mỗi shard 40 GB, vừa tầm. Chia thành 200 shard thì mỗi truy vấn phải hỏi 200 chỗ, cluster cũng tốn bộ nhớ hơn. Dồn vào một shard thì lúc node chết, chép lại 200 GB rất lâu.
 

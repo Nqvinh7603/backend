@@ -43,7 +43,7 @@ sequenceDiagram
 2. Kiểm rồi mới insert hỏng khi chạy song song.
 3. `CASCADE` chỉ trong cùng một khối dữ liệu.
 
-## 1. Bấm nút Đăng ký hai lần
+## 1. `UNIQUE` chặn dữ liệu trùng khi request chạy đồng thời
 
 Hai request cùng email tới server gần như đồng thời. Cả hai gọi `existsByEmail`, cả hai nhận "chưa có", rồi cả hai insert. Không có `UNIQUE` thì bảng có hai user trùng email. Câu [check-then-act và get-or-create](https://steelreed.com/interview/transactions/check-then-act-race-get-or-create/) đi sâu hơn vào khe hở này.
 
@@ -60,9 +60,9 @@ MySQL không có index có điều kiện, nên dùng cột sinh (generated colu
 
 Cứ insert, trùng thì Spring ném `DataIntegrityViolationException`, bắt lại và trả 409 kèm câu dễ hiểu. Exception này cũng bao cả lỗi `NOT NULL` và FK, nên xem tên constraint trước khi báo "email đã dùng". Validation Java vẫn giữ, để email sai định dạng bị báo ngay mà chưa cần chạm database.
 
-## 3. Xoá user kéo theo cả lịch sử thanh toán
+## 3. Chọn `ON DELETE CASCADE` hay `RESTRICT`
 
-Đó là hậu quả khi đặt `ON DELETE CASCADE` ở `user → payment`. Chỗ này dùng `RESTRICT` để database chặn lệnh xoá. `CASCADE` hợp với `order → order_item`, nơi dòng con vô nghĩa khi thiếu cha.
+Đặt `ON DELETE CASCADE` ở `user → payment` thì xoá user là mất luôn lịch sử thanh toán. Chỗ này dùng `RESTRICT` để database chặn lệnh xoá. `CASCADE` hợp với `order → order_item`, nơi dòng con vô nghĩa khi thiếu cha.
 
 ## Câu hỏi nối tiếp
 

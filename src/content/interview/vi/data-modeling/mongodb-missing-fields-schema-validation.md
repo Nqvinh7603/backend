@@ -50,7 +50,7 @@ db.users.find({ phone: { $exists: false } })  // chỉ thiếu
 
 Số 10 là mã của kiểu null trong BSON.
 
-## 2. Bắt collection kiểm `phone` khi ghi
+## 2. Bật schema validation bằng `$jsonSchema`
 
 ```js
 db.runCommand({
@@ -65,7 +65,7 @@ db.runCommand({
 
 Từ đây, insert thiếu `phone` bị từ chối. Script ghi `null` cũng vậy, vì null không phải string.
 
-## 3. Collection đang có sẵn document sai
+## 3. Chọn `validationLevel` khi đã có document sai
 
 `validationLevel` mặc định là `strict`, kiểm mọi insert và update. Document cũ thiếu `phone` mà app chỉ sửa `email` cũng sẽ bị chặn. Đặt `moderate` thì những document vốn đã sai được để yên, bạn sửa dần rồi chuyển sang `strict`.
 

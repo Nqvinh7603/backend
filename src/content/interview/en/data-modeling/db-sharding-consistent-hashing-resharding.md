@@ -39,9 +39,9 @@ flowchart TD
 2. Pre-split into 1,024 logical shards.
 3. Virtual nodes even out the load.
 
-## 1. From 8 to 12 machines, two thirds of the keys move
+## 1. `hash % N`: changing N moves most keys
 
-A key with hash 13 lives on machine 5 because 13 % 8 = 5. Switch the formula to `% 12` and it belongs on machine 1.
+With 8 machines, a key with hash 13 lives on machine 5 because 13 % 8 = 5. Grow to 12 and the formula becomes `% 12`, so it belongs on machine 1.
 
 In every 24 consecutive hash values, only 8 keep their machine. The other 2/3 have to move, though the 4 new machines only need 1/3.
 

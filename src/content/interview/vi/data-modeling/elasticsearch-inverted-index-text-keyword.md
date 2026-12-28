@@ -40,15 +40,15 @@ flowchart TD
 2. `text` để tìm, `keyword` để lọc.
 3. Tiếng Việt: bỏ dấu kèm bản có dấu.
 
-## 1. Từ `mini` trỏ tới document 1 và 2
+## 1. Inverted index ánh xạ từ tới document
 
 Lưu document 1 tên "Máy Lạnh Mini" và document 2 tên "Quạt Mini". Elasticsearch cắt tên thành từ, đổi chữ thường, rồi ghi `mini → [1, 2]`, `lạnh → [1]`, `quạt → [2]`. Người dùng gõ "Mini" thì nó tra thẳng dòng `mini`, không phải đọc từng document.
 
 Phần cắt từ và đổi chữ thường là của analyzer. Nó chạy cả lúc ghi lẫn lúc tìm, và hai bên phải cho ra cùng dạng từ thì mới khớp.
 
-## 2. Lọc `PAID` mà không ra đơn nào
+## 2. Lọc chính xác bằng `keyword` thay vì `text`
 
-Field `status` bị map thành `text`, nên trong index chỉ còn `paid`. Truy vấn `term` không qua analyzer, nó tìm đúng chữ `PAID` và không thấy. Đổi sang `keyword` là hết.
+Field `status` bị map thành `text`, nên giá trị `PAID` vào index chỉ còn `paid`. Truy vấn `term` không qua analyzer, nó tìm đúng chữ `PAID` và không thấy. Đổi sang `keyword` là hết.
 
 | Kiểu | Dùng cho | Truy vấn |
 |---|---|---|
@@ -57,9 +57,9 @@ Field `status` bị map thành `text`, nên trong index chỉ còn `paid`. Truy 
 
 Field cần cả hai thì khai `name` là `text` kèm field con `name.raw` là `keyword`.
 
-## 3. Gõ "may lanh" vẫn ra máy lạnh
+## 3. Tìm tiếng Việt không dấu bằng `asciifolding`
 
-Tạo analyzer riêng có `lowercase` và `asciifolding`; bộ lọc sau bỏ dấu, `đ` thành `d`. Bỏ dấu thì "bàn", "bán", "bạn" đều thành `ban`, nên giữ thêm field con `accent` còn dấu và tăng điểm cho nó lúc tìm:
+Muốn gõ "may lanh" vẫn ra "máy lạnh" thì tạo analyzer riêng có `lowercase` và `asciifolding`; bộ lọc sau bỏ dấu, `đ` thành `d`. Bỏ dấu thì "bàn", "bán", "bạn" đều thành `ban`, nên giữ thêm field con `accent` còn dấu và tăng điểm cho nó lúc tìm:
 
 ```json
 "name": { "type": "text", "analyzer": "vi_folding",

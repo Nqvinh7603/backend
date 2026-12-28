@@ -41,19 +41,19 @@ flowchart TD
 2. CAP's C is not ACID's C.
 3. Pick CP or AP per flow.
 
-## 1. Moving 500,000 VND and tapping like
+## 1. When to use ACID and when to use BASE
 
 A transfer is two `UPDATE` statements: take from wallet A, add to wallet B. If the second fails, the first has to be undone, so this belongs in an ACID transaction on PostgreSQL or MySQL.
 
 A like that shows up a few seconds late costs nobody anything. Cassandra or DynamoDB accepts the write and copies it to the replicas later. In return, adding machines is easy. Default to ACID, and move only the flows that really need the scale and can live with old numbers.
 
-## 2. You edit your profile, reload, and see the old name
+## 2. Eventual consistency and stale reads
 
-The write went to one replica and the reload hit another that hasn't caught up. Eventual consistency only promises that replicas become identical once writes stop, with no promise of when. The usual fix is to let the person who just edited read from the primary.
+A user edits their profile, reloads and sees the old name. The write went to one replica and the reload hit another that hasn't caught up. Eventual consistency only promises that replicas become identical once writes stop, with no promise of when. The usual fix is to let the person who just edited read from the primary.
 
-## 3. The network between two replicas breaks
+## 3. CAP and PACELC: consistency, availability or latency
 
-This is the moment CAP describes. Choose A and you still answer, maybe with old data. Choose C and you refuse, because C demands that every read sees the latest write, as if there were a single copy (linearizability). ACID's C is a different matter: data always satisfies its constraints.
+CAP is about the network between two replicas breaking. Choose A and you still answer, maybe with old data. Choose C and you refuse, because C demands that every read sees the latest write, as if there were a single copy (linearizability). ACID's C is a different matter: data always satisfies its constraints.
 
 PACELC adds that you choose even on a healthy network. Cassandra leans towards speed by default; Spanner and CockroachDB lean towards consistency and accept extra latency.
 

@@ -38,9 +38,9 @@ Reading `stock` and then writing takes two commands, and another request can sli
 2. A single-document write is atomic.
 3. Check `modifiedCount`.
 
-## 1. B reads the stock before A has taken it
+## 1. Race condition when reading stock before decrementing
 
-One keyboard is left. A runs `findOne` and sees `stock = 1`. Before A reaches the decrement, B runs `findOne` and sees 1 as well. Both pass the `if`, both decrement, `stock` ends at -1 and the shop owes a customer a keyboard.
+One keyboard is left. Request A runs `findOne` and sees `stock = 1`. Before A reaches the decrement, request B runs `findOne` and sees 1 as well. Both pass the `if`, both decrement, `stock` ends at -1 and the shop owes a customer a keyboard.
 
 ```js
 const p = db.products.findOne({ _id: 55 })
@@ -49,7 +49,7 @@ if (p.stock >= 1) {
 }
 ```
 
-## 2. Moving the `if` into the filter
+## 2. Checking stock inside the update filter
 
 ```java
 UpdateResult r = mongoTemplate.updateFirst(
@@ -60,9 +60,9 @@ if (r.getModifiedCount() == 0) throw new OutOfStockException();
 
 MongoDB checks the condition and takes the stock in one atomic operation on that document. By the time B arrives `stock` is 0, the filter doesn't match and `modifiedCount` is 0. MongoDB raises no error, so the app has to read that number and report out of stock.
 
-## 3. Taking stock and creating the order together
+## 3. Taking stock and creating the order in one transaction
 
-Now two documents must change together and one update can't cover it. Use a multi-document transaction, which requires a replica set or a sharded cluster and costs more than a single-document write.
+Taking stock and creating an order changes two documents, and one update can't cover both. Use a multi-document transaction, which requires a replica set or a sharded cluster and costs more than a single-document write.
 
 `updateMany` is no substitute: it is atomic per document, so if it fails halfway, the documents already changed stay changed.
 

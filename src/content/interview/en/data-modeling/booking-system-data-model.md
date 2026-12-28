@@ -40,9 +40,9 @@ flowchart TD
 2. A booking keeps its booking-time price.
 3. Money never uses `double`.
 
-## 1. Check in on December 30, check out on January 2
+## 1. Room inventory table with one row per night
 
-This guest stays three nights: the 30th, the 31st and the 1st. Each night is its own inventory row, because the 31st can be sold out while the other two still have rooms.
+A guest who checks in on December 30 and checks out on January 2 stays three nights: the 30th, the 31st and the 1st. Each night is its own inventory row, because the 31st can be sold out while the other two still have rooms.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -52,13 +52,13 @@ CREATE TABLE room_inventory (
 
 In one transaction, run an `UPDATE` that increments `booked_rooms` for the three nights where `booked_rooms < total_rooms`. If the database reports 3 rows changed, the booking goes through; if any are missing, roll back all of them. Contention is covered in [availability and preventing double booking](https://steelreed.com/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
-## 2. The hotel raises the price after the guest has booked
+## 2. Storing the price at booking time
 
 The guest agreed to 1,000,000 VND and a week later the price is 1,200,000. If the invoice joins to the current price table, the amount on the old booking changes by itself.
 
 So the booking keeps its own copy: `booking(…, total_amount, currency)` and `booking_night(booking_id, stay_date, price)`. It is split by night because weekends and holidays are usually priced differently.
 
-## 3. The money and discount columns
+## 3. Data types for money and the coupon table
 
 With `double`, `0.1 + 0.2 == 0.3` is `false`. Use `BigDecimal` in Java and `numeric(12,2)` or a `bigint` in the smallest unit in the database, always with a `currency`.
 
