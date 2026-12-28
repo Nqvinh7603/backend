@@ -3,7 +3,7 @@
 .spec > * { min-width: 0; flex: 1; }
 .spec :is(p, pre, td, th) { white-space: nowrap; }
 .spec pre { margin: 0; font: inherit; white-space: pre; }
-.spec-term, .spec-sheet pre { overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.spec-term p, .spec-sheet pre { overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .spec-term { background: var(--terminal); padding: 14px 16px; color: #dbe2f0; }
 .spec-term [data-kind="in"] { color: #fff; font-weight: 600; }
 .spec-term [data-kind="in"]::before { content: "> "; color: #7d8bab; font-weight: 400; }
@@ -23,4 +23,4 @@
 .spec-talk { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 14px 16px; font-family: var(--font-app), system-ui, sans-serif; font-size: 14px; line-height: 21px; }
 .spec-talk p { white-space: normal; text-wrap: pretty; }
 .spec-talk p:first-child { color: var(--muted-foreground); }
-.spec-talk p:last-child { border-left: 3px solid var(--foreground); padding-left: 12px; font-weight: 500; }
+.spec-talk p:last-child { font-size: 15px; line-height: 23px; }

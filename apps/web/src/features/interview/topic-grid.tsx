@@ -12,13 +12,13 @@ import { slugify } from "@/lib/slug";
 import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { isLearned, type QuestionLevel } from "./deck";
-import { artOfGroup, coverOfGroup } from "./group-cover";
-import { TopicTile } from "./topic-tile";
+import { GroupEntry } from "./group-entry";
+import type { GroupHook } from "./group-hooks";
 import "./hub.css";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con (và bộ câu), để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán,
 // dù tên chủ đề con không còn in trên thẻ (06/12/2026, phương án A: bìa màu chặng + mô tả 2 dòng + một thanh cấp độ).
-export type GridTopic = { id: string; title: string; description: string; note?: string; unit?: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
+export type GridTopic = { id: string; title: string; description: string; note?: string; unit?: string; keywords?: string; href: string; hooks: GroupHook[]; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
 type Labels = { clear: string; results: string; questions: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
@@ -47,7 +47,7 @@ export function TopicSearchView({ labels, search }: { labels: SearchLabels; sear
   return <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="mt-5 max-w-xl" inputClassName="h-12 rounded-xl pl-10 text-base shadow-card md:h-12 md:text-base" />;
 }
 
-// Trang Phỏng vấn: gõ từ hai ký tự thì tìm cả câu hỏi; tám ô nhóm, mỗi ô tên, vài chủ đề bên trong, số câu, đã học bao nhiêu và một logo.
+// Trang Phỏng vấn: gõ từ hai ký tự thì tìm cả câu hỏi; dưới là mục lục tám nhóm, mỗi nhóm hai câu hỏi thật (group-entry.tsx), số câu và đã học bao nhiêu.
 type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels };
 
 export function TopicGrid(props: GridProps) {
@@ -118,21 +118,14 @@ export function TopicGridView({ locale, topics, labels, query = "", onClear }: G
           </div>
         )}
 
-        <ul className="hub-tiles">
+        <ul className="ge-list">
           {visibleTopics.map((topic) => {
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
             return (
-              <li key={topic.id} className="min-w-0">
-                <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} note={topic.note} className="hub-tile">
-                  <span className="tt-count">
-                    <span className="tt-number">{topic.questionCount}</span>
-                    <span className="tt-unit">{topic.unit ?? labels.questions}</span>
-                  </span>
-                  <span className="hub-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
-                  <span className="hub-progress" data-empty={learned === 0 || undefined} aria-hidden="true">
-                    <span style={{ transform: `scaleX(${learned / topic.questionCount})` }} />
-                  </span>
-                </TopicTile>
+              <li key={topic.id}>
+                <GroupEntry href={topic.href} title={topic.title} count={topic.questionCount} unit={topic.unit ?? labels.questions} note={topic.note} hooks={topic.hooks}>
+                  <span className="hide-for-guests ge-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
+                </GroupEntry>
               </li>
             );
           })}

@@ -57,7 +57,7 @@ const DRAWINGS: Record<string, (locale: Locale) => ReactNode> = {
       </p>
       <pre>
         <span className="spec-ok">200 OK</span>
-        {`\n{ "month": "2026-12",\n  "total": 94000,\n  "categories": [\n    { "name": "Food", "total": 60000 },\n    { "name": "Coffee", "total": 29000 }, …`}
+        {`\n{ "month": "2026-12", "total": 94000,\n  "categories": [\n    { "name": "Food", "total": 60000 },\n    { "name": "Coffee", "total": 29000 },\n    …`}
       </pre>
     </div>
   ),

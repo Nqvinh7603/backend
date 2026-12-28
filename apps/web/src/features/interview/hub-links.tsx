@@ -1,4 +1,3 @@
-import { CalendarCheck, FileCode2, Gauge, Map as MapIcon } from "lucide-react";
 import Link from "next/link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { interviewStrings } from "./strings";
@@ -7,22 +6,19 @@ import { interviewStrings } from "./strings";
 export function HubLinks({ locale, className }: { locale: Locale; className?: string }) {
   const text = interviewStrings(locale).hub.links;
   const items = [
-    { href: "/roadmap/interview/", icon: MapIcon, ...text.roadmap },
-    { href: "/level-test/", icon: Gauge, ...text.level },
-    { href: "/jd/", icon: CalendarCheck, ...text.jd },
-    { href: "/projects/try/", icon: FileCode2, ...text.project },
+    { href: "/roadmap/interview/", ...text.roadmap },
+    { href: "/level-test/", ...text.level },
+    { href: "/jd/", ...text.jd },
+    { href: "/projects/try/", ...text.project },
   ];
   return (
-    <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 min-[80rem]:grid-cols-4 ${className ?? ""}`}>
-      {items.map(({ href, icon: Icon, title, note }) => (
+    <ul className={`grid grid-cols-1 gap-x-10 gap-y-5 border-t border-border pt-7 sm:grid-cols-2 min-[80rem]:grid-cols-4 ${className ?? ""}`}>
+      {items.map(({ href, title, note }) => (
         <li key={href} className="min-w-0">
-          <Link href={localePath(locale, href)} className="group flex h-full gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-border-strong">
-            <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block text-item text-foreground group-hover:text-primary">{title}</span>
-              <span className="mt-0.5 block text-desc text-pretty text-muted-foreground">{note}</span>
-            </span>
+          <Link href={localePath(locale, href)} className="text-item text-primary underline-offset-4 hover:underline">
+            {title}
           </Link>
+          <p className="mt-0.5 text-desc text-pretty text-muted-foreground">{note}</p>
         </li>
       ))}
     </ul>

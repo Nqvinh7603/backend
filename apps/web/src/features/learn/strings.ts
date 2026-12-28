@@ -16,7 +16,7 @@ const vi = {
   path: {
     title: "Lộ trình Java backend, từ chưa biết code",
     metaTitle: "Lộ trình học Java backend từ số 0",
-    lead: "Sáu chặng, học theo thứ tự vì bài sau dùng lại bài trước. Cuối mỗi chặng bạn có một thứ tự tay làm ra và chạy được, như hình bên cạnh.",
+    lead: "Sáu chặng, học theo thứ tự vì bài sau dùng lại bài trước. Cuối mỗi chặng bạn có một thứ tự tay làm ra và chạy được.",
     entries: {
       java: { before: "Viết được Java rồi thì vào thẳng", link: "chặng 3, SQL và Git" },
       interview: { before: "Sắp phỏng vấn thì mở", link: "chặng 6" },
@@ -114,7 +114,7 @@ const en: LearnStrings = {
   path: {
     title: "The Java backend path, from your first line of code",
     metaTitle: "Learn Java backend from zero",
-    lead: "Six stages, taken in order because each lesson builds on the one before. Every stage ends with something you made yourself that runs, shown next to it.",
+    lead: "Six stages, taken in order because each lesson builds on the one before. Every stage ends with something you made yourself that runs.",
     entries: {
       java: { before: "Already write Java? Go straight to", link: "stage 3, SQL and Git" },
       interview: { before: "Interviews coming up? Open", link: "stage 6" },

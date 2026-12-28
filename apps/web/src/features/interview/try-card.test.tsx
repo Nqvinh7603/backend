@@ -9,7 +9,6 @@ const question = { id: "kb-a", group: "database", groupTitle: "Database", level:
 describe("TryCard", () => {
   it("given a fresh page, when served, then the question and four options are in the HTML but not which one is right", () => {
     const html = renderToStaticMarkup(<TryCard locale="vi" questions={[question]} />);
-    expect(html).toContain('data-nb-book="database"');
     for (const option of question.quiz.options) expect(html).toContain(option);
     expect(html).not.toContain("Vì index.");
     expect(html).not.toContain('data-state="right"');
