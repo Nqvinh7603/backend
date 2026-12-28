@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 
-// Kho PR của "Ca trực đêm Noel" (features/night-shift/game.ts), viết riêng cho trò chơi miễn phí này, không lấy từ nội dung Pro.
+// Kho PR của "Ca trực đêm" (features/night-shift/game.ts), viết riêng cho trò chơi miễn phí này, không lấy từ nội dung Pro.
 // Luật khi sửa kho:
 //   - PR xấu phải sai không cãi được chỉ từ những gì hiện trên màn; PR tốt phải đứng vững trước một senior khó tính.
 //   - loss (triệu đồng, tiền trong game) nằm trong link chia sẻ: đổi số của một PR xấu có thể làm link cũ thành 404.
@@ -78,12 +78,12 @@ export const BANK: readonly NightPr[] = [
  if (done) close(invoice);`,
     vi: {
       title: "Bỏ BigDecimal rườm rà, double là đủ dùng",
-      outcome: "Khách trả đủ 0.30 đô vẫn nhận thư đòi nợ ngay đêm Noel.",
+      outcome: "Khách trả đủ 0.30 đô vẫn nhận thư đòi nợ lúc nửa đêm.",
       why: "Với double, 0.1 + 0.2 ra 0.30000000000000004, không bằng 0.3. Hoá đơn trả đủ rồi vẫn không đóng.",
     },
     en: {
       title: "Drop clunky BigDecimal, double is plenty",
-      outcome: "A customer who paid the full $0.30 gets a debt reminder on Christmas Eve.",
+      outcome: "A customer who paid the full $0.30 gets a debt reminder at midnight.",
       why: "In double, 0.1 + 0.2 is 0.30000000000000004, which is not 0.3. The fully paid invoice never closes.",
     },
   },
@@ -102,12 +102,12 @@ export const BANK: readonly NightPr[] = [
 -cart.removeAll(gone);`,
     vi: {
       title: "Xoá thẳng trong vòng lặp, bớt hẳn một biến",
-      outcome: "Giỏ nào có món hết hàng là dễ ăn lỗi 500, đúng giờ sale Noel.",
+      outcome: "Giỏ nào có món hết hàng là dễ ăn lỗi 500, đúng giờ sale.",
       why: "Xoá phần tử của ArrayList khi đang for-each: thường ném ConcurrentModificationException, có lúc lặng lẽ bỏ sót phần tử.",
     },
     en: {
       title: "Remove inside the loop, one variable fewer",
-      outcome: "Carts with a sold-out item start returning 500s, right in the Christmas sale.",
+      outcome: "Carts with a sold-out item start returning 500s, right in the middle of the sale.",
       why: "Removing from an ArrayList during a for-each usually throws ConcurrentModificationException, and sometimes silently skips an item.",
     },
   },
@@ -265,12 +265,12 @@ export const BANK: readonly NightPr[] = [
 +set plan = 'free';`,
     vi: {
       title: "Rút gọn câu hạ gói, bớt một điều kiện thừa",
-      outcome: "Mọi khách trả tiền rớt về gói free. Hộp thư hỗ trợ nhận quà Noel sớm.",
+      outcome: "Mọi khách trả tiền rớt về gói free. Sáng ra hộp thư hỗ trợ đầy.",
       why: "Không có where thì update chạy trên cả bảng, không chỉ những gói đã hết hạn.",
     },
     en: {
       title: "Simplify the downgrade query, one condition fewer",
-      outcome: "Every paying customer is now on the free plan. The support inbox gets its presents early.",
+      outcome: "Every paying customer is now on the free plan. The support inbox is full by morning.",
       why: "Without a where clause the update runs on the whole table, not just on expired plans.",
     },
   },
@@ -311,7 +311,7 @@ export const BANK: readonly NightPr[] = [
 +where shipped_at = null;`,
     vi: {
       title: "Dùng dấu = cho nhất quán toàn dự án",
-      outcome: "Màn hình kho báo hết đơn cần giao. Cả kho về sớm đón Noel.",
+      outcome: "Màn hình kho báo hết đơn cần giao. Cả kho về sớm, hàng nằm lại.",
       why: "So với null bằng dấu = không bao giờ ra đúng, nên câu này không trả về dòng nào. Phải viết is null.",
     },
     en: {
@@ -524,7 +524,7 @@ export const BANK: readonly NightPr[] = [
     loss: 1100,
     diff: `
  FROM eclipse-temurin:25-jre
-+ENV DB_PASSWORD=noel2026
++ENV DB_PASSWORD=shop2026
  COPY app.jar /app.jar
  CMD ["java", "-jar", "/app.jar"]`,
     vi: {

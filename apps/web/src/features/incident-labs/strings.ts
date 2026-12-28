@@ -5,7 +5,7 @@ import type { LabLevel, LogLevel, Severity } from "./types";
 // (on-call, alert, log, metrics, root cause, postmortem) (docs/content-style.md).
 const vi = {
   title: "Sự cố production",
-  lead: "Bạn đang trực on-call. Alert vừa nổ: đọc metrics và log, tìm chỗ sai trong code, sửa, chạy kiểm chứng rồi đóng sự cố.",
+  lead: "Alert nổ lúc bạn đang trực. Xem metrics để biết hỏng từ mấy giờ, lọc log quanh giờ đó, tìm dòng code sai rồi sửa và chạy kiểm chứng.",
   listLabel: "Các sự cố",
   minutes: (n: number) => `${n} phút`,
   levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" } satisfies Record<LabLevel, string>,
@@ -161,7 +161,7 @@ export type IncidentStrings = typeof vi;
 
 const en: IncidentStrings = {
   title: "Incident labs",
-  lead: "You are on call. An alert just fired: read the metrics and logs, find what is wrong in the code, fix it, verify the fix and close the incident.",
+  lead: "An alert fires on your shift. Use the metrics to see when it started, filter the logs around that time, find the faulty line, fix it and verify.",
   listLabel: "Incidents",
   minutes: (n) => `${n} min`,
   levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" },

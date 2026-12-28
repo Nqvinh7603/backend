@@ -5,13 +5,13 @@ describe("share card text", () => {
   it("Given Spring Boot, Kafka, Redis, When building the text, Then it reads like the owner's example", () => {
     const text = cardText("vi", ["kafka", "spring-boot", "redis"], 207, "steelreed.com");
     expect(text.headline).toBe("Spring Boot · Redis · Kafka");
-    expect(text.shareText).toBe("Dự án của tôi: Spring Boot · Redis · Kafka — 207 câu sẽ bị hỏi · steelreed.com");
+    expect(text.shareText).toBe("Dự án của tôi: Spring Boot · Redis · Kafka, 207 câu sẽ bị hỏi · steelreed.com");
     expect(text.more).toBeNull();
     expect(text.count).toBe("207");
   });
 
   it("Given an English locale, Then the text is English", () => {
-    expect(cardText("en", ["spring-boot"], 12, "steelreed.com").shareText).toBe("My project: Spring Boot — 12 interview questions I will get · steelreed.com");
+    expect(cardText("en", ["spring-boot"], 12, "steelreed.com").shareText).toBe("My project: Spring Boot, 12 interview questions I will get · steelreed.com");
   });
 
   it("Given techs sharing a logo, Then the headline names one per logo, max 3, and counts the rest", () => {

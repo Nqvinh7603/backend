@@ -65,7 +65,7 @@ test("Given the catalog, When filtering by kind and status from the Filters popo
   await mock(page, baseURL!);
   await page.goto("/project/");
   const practice = page.getByRole("region", { name: "Luyện code" });
-  await expect(page.getByRole("heading", { level: 1, name: "Bài tập" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Bài tập code và dự án" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Dự án MiniWallet" })).toBeAttached();
   // Không qua cổng nào: thẻ loại bài dẫn tới mục trên cùng trang.
   await expect(page.getByRole("navigation", { name: "Loại bài tập" }).getByRole("link", { name: "Dự án MiniWallet", exact: true })).toHaveAttribute("href", "#miniwallet");

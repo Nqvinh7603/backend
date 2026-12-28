@@ -36,7 +36,7 @@ const strings = {
     // Khách: bài thử không cần đăng nhập.
     quickTest: "Thử 8 câu trắc nghiệm",
     quickTestNote: "Khoảng 3 phút, không cần đăng nhập, có kết quả ngay.",
-    topicsTitle: "Chọn chủ đề để bắt đầu",
+    topicsTitle: "Người ta hỏi gì ở vòng Java backend",
     topicsAll: (groups: number) => `Xem cả ${groups} nhóm`,
     questionUnit: "câu hỏi",
   },
@@ -72,7 +72,7 @@ const strings = {
     levelTest: "Take the 20-minute test",
     quickTest: "Try 8 quick questions",
     quickTestNote: "About 3 minutes, no login, result right away.",
-    topicsTitle: "Pick a topic to start",
+    topicsTitle: "What Java backend interviews ask",
     topicsAll: (groups: number) => `See all ${groups} groups`,
     questionUnit: "questions",
   },

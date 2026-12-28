@@ -5,7 +5,7 @@ import type { Difficulty, ExerciseKind } from "./types";
 // không bao giờ dùng chữ chỉ cấp bậc (junior, senior…).
 const strings = {
   vi: {
-    pageLead: "Luyện code chạy thật trên máy chủ, rồi tự tay dựng ví điện tử MiniWallet qua từng chặng.",
+    pageLead: "Bài Java và SQL ngắn, nộp là máy chấm. Quen tay rồi thì dựng ví điện tử MiniWallet, mỗi chặng thêm một phần.",
     sectionTitle: "Luyện code",
     sectionLead: "Bài ngắn, chạy và chấm ngay: tự viết, hoặc sửa đoạn code AI viết mà khẳng định là đúng. Java chạy trên máy chủ, SQL chạy PostgreSQL ngay trong trình duyệt.",
     tracks: { label: "Ngôn ngữ", java: "Java", sql: "SQL" },
@@ -81,7 +81,7 @@ const strings = {
     },
   },
   en: {
-    pageLead: "Practise code that really runs on the server, then build the MiniWallet e-wallet yourself, stage by stage.",
+    pageLead: "Short Java and SQL exercises, graded when you submit. Then build the MiniWallet e-wallet, one part per stage.",
     sectionTitle: "Code practice",
     sectionLead: "Short exercises, run and graded on the spot: write the code yourself, or fix code an AI wrote and swore was correct. Java runs on the server, SQL runs PostgreSQL right in your browser.",
     tracks: { label: "Language", java: "Java", sql: "SQL" },

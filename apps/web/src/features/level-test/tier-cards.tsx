@@ -17,7 +17,7 @@ export function TierCards({ locale, maxVisible, current }: { locale: Locale; max
         const tier = cards[plan];
         const isCurrent = plan === current;
         return (
-          <div key={plan} data-plan={plan} data-current={isCurrent || undefined} className={cn("border p-5", plan === highlighted ? "border-primary/40 bg-primary-light" : "border-border bg-card")}>
+          <div key={plan} data-plan={plan} data-current={isCurrent || undefined} className={cn("border p-5", plan === highlighted ? "border-border-strong bg-card" : "border-border bg-card")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-ui font-semibold text-foreground">{tier.name}</p>
               {isCurrent && <span className="text-meta text-muted-foreground">{t.currentTier}</span>}

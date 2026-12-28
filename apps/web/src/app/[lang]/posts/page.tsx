@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts">): 
   return pageMetadata({ locale: lang, path: "/posts/", title: strings.web.menu.posts, description: libraryStrings(lang).lead, siteName: strings.siteTitle });
 }
 
-// Thư viện (23/12/2026): sân khấu navy có ô tìm và một bài lớn, tám ô chặng để lọc, rồi lưới bìa màu. Trang tĩnh: card trang đầu dựng sẵn trên server, bộ lọc chạy ở trình duyệt theo query string.
+// Thư viện (23/12/2026): ô tìm, cột chặng để lọc, rồi danh sách bài. Trang tĩnh: card trang đầu dựng sẵn trên server, bộ lọc chạy ở trình duyệt theo query string.
 export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -35,7 +35,6 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
     levels: (["junior", "mid", "senior"] as const).map((level) => ({ value: level, label: strings.levels[level], count: all.filter((post) => post.level === level).length })),
     tags: popularTags(all),
   };
-  const topics = stages.flatMap((stage) => stage.nodes).filter((node) => node.posts.length > 0).length;
   const hours = Math.round(all.reduce((sum, post) => sum + post.minutes, 0) / 60);
   const props = {
     locale: lang,
@@ -44,9 +43,8 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
     indexUrl: localePath(lang, "/search/library/"),
     levelLabels: strings.levels,
     options,
-    lead: first[0],
     title: strings.web.menu.posts,
-    counts: { posts: all.length, topics, hours },
+    counts: { posts: all.length, hours },
     tabs: <PostsTabs locale={lang} active="library" className="" />,
   };
 

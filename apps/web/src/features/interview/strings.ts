@@ -5,7 +5,7 @@ const strings = {
   vi: {
     hub: {
       title: "Phỏng vấn",
-      lead: "Câu hỏi phỏng vấn Java backend chia theo chủ đề. Mỗi câu có trả lời ngắn, giải thích sâu và mẹo trả lời.",
+      lead: "Câu hỏi phỏng vấn Java backend theo chủ đề. Mở câu nào cũng thấy câu trả lời ngắn trước, muốn hiểu kỹ thì đọc tiếp phía dưới.",
       search: "Tìm chủ đề hoặc câu hỏi…",
       questionsLabel: "câu hỏi",
       details: "Xem chi tiết",
@@ -250,7 +250,7 @@ const strings = {
   en: {
     hub: {
       title: "Interview",
-      lead: "Java backend interview questions, grouped by topic. Each comes with a short answer, a deep dive, and tips.",
+      lead: "Java backend interview questions by topic. Every question opens with a short answer; read on when you want the full explanation.",
       search: "Search topics or questions…",
       questionsLabel: "questions",
       details: "View details",

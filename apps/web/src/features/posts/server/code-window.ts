@@ -2,25 +2,25 @@ import type { Element, ElementContent, Root } from "hast";
 import { toString as hastToString } from "hast-util-to-string";
 import { visit } from "unist-util-visit";
 
-// Khối code thành một "cửa sổ": thanh trên có ba chấm, tên ngôn ngữ (hoặc tên file từ ```lang title="…"),
+// Khối code thành một "cửa sổ": thanh trên có tên ngôn ngữ (hoặc tên file từ ```lang title="…"),
 // nút Chép bên phải; thân là <pre> của rehype-pretty-code (giữ hai theme sáng/tối), dòng dài cuộn ngang trong thân.
 // Chữ của nút có cả hai thứ tiếng, CSS hiện theo :lang của trang; bấm chép do components/code-copy.tsx xử lý.
 // Sơ đồ mermaid đã thành SVG (remarkMermaid) trước rehype-pretty-code nên không thành cửa sổ.
 
 const LANGUAGE_NAMES: Record<string, string> = {
-  js: "JS", javascript: "JS", jsx: "JSX", ts: "TS", typescript: "TS", tsx: "TSX",
-  sh: "BASH", shell: "BASH", bash: "BASH", zsh: "BASH", console: "BASH", shellscript: "BASH",
+  js: "JavaScript", javascript: "JavaScript", jsx: "JSX", ts: "TypeScript", typescript: "TypeScript", tsx: "TSX",
+  sh: "Terminal", shell: "Terminal", bash: "Terminal", zsh: "Terminal", console: "Terminal", shellscript: "Terminal",
   yml: "YAML", yaml: "YAML", json: "JSON", jsonc: "JSON", xml: "XML", html: "HTML", css: "CSS",
-  java: "JAVA", kotlin: "KOTLIN", kt: "KOTLIN", groovy: "GROOVY", gradle: "GRADLE", go: "GO", python: "PYTHON", py: "PYTHON",
+  java: "Java", kotlin: "Kotlin", kt: "Kotlin", groovy: "Groovy", gradle: "Gradle", go: "Go", python: "Python", py: "Python",
   sql: "SQL", plsql: "SQL", postgres: "SQL", postgresql: "SQL", mysql: "SQL",
-  nginx: "NGINX", conf: "CONF", ini: "INI", properties: "PROPERTIES", toml: "TOML", dockerfile: "DOCKERFILE", docker: "DOCKERFILE",
-  http: "HTTP", graphql: "GRAPHQL", proto: "PROTOBUF", protobuf: "PROTOBUF", diff: "DIFF", md: "MARKDOWN", markdown: "MARKDOWN",
-  hcl: "HCL", terraform: "TERRAFORM", lua: "LUA", c: "C", cpp: "C++", rust: "RUST",
+  nginx: "nginx", conf: "CONF", ini: "INI", properties: "Properties", toml: "TOML", dockerfile: "Dockerfile", docker: "Dockerfile",
+  http: "HTTP", graphql: "GraphQL", proto: "Protobuf", protobuf: "Protobuf", diff: "Diff", md: "Markdown", markdown: "Markdown",
+  hcl: "HCL", terraform: "Terraform", lua: "Lua", c: "C", cpp: "C++", rust: "Rust",
 };
 
 export function languageName(language: string | undefined) {
   if (!language || language === "plaintext" || language === "text" || language === "txt") return "";
-  return LANGUAGE_NAMES[language.toLowerCase()] ?? language.toUpperCase();
+  return LANGUAGE_NAMES[language.toLowerCase()] ?? language.charAt(0).toUpperCase() + language.slice(1);
 }
 
 const el = (tagName: string, className: string[], children: ElementContent[] = [], extra: Record<string, unknown> = {}): Element => ({ type: "element", tagName, properties: { className, ...extra }, children });
@@ -67,7 +67,7 @@ export function rehypeCodeWindow() {
         { type: "button", dataCodeCopy: "", ariaLabelledBy: CODE_COPY_LABEL_ID },
       );
 
-      const bar = el("div", ["code-bar"], [el("span", ["code-dots"], [el("span", []), el("span", []), el("span", [])], { ariaHidden: "true" }), el("span", ["code-label"], label), button]);
+      const bar = el("div", ["code-bar"], [el("span", ["code-label"], label), button]);
       const classes = Array.isArray(node.properties.className) ? node.properties.className : [];
       node.properties.className = [...classes, "code-window"];
       node.children = [bar, ...node.children.filter((child) => child !== titleNode)];

@@ -5,6 +5,7 @@ import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-s
 import { HubNext } from "@/features/interview/hub-parts";
 import { HubLinks } from "@/features/interview/hub-links";
 import { InterviewTabs } from "@/features/interview/interview-header";
+import { hooksOf } from "@/features/interview/group-hooks";
 import { questionTotal } from "@/features/interview/deck";
 import { freeQuestionCount, getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
   return isLocale(lang) ? { title: interviewStrings(lang).hub.title, description: interviewStrings(lang).hub.lead } : {};
 }
 
-// Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên tám ô chủ đề nằm ngay màn đầu.
+// Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên mục lục nằm ngay màn đầu; từ 28/12 mỗi nhóm in hai câu hỏi thật thay cho ô màu và logo.
 // Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: lộ trình ôn, kiểm tra trình độ, Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
@@ -33,7 +34,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   // Câu miễn phí đầu tiên theo thứ tự học, Junior trước.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const first = deck.filter((card) => card.access === "free").sort((a, b) => rank[a.level] - rank[b.level])[0];
-  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, questionCount: group.coreCount || group.questionCount, unit: group.coreCount > 0 && group.coreCount < group.questionCount ? text.coreUnit : undefined, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, questionCount: group.coreCount || group.questionCount, unit: group.coreCount > 0 && group.coreCount < group.questionCount ? text.coreUnit : undefined, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), hooks: hooksOf({ id: group.id, topics: members }, deck), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
 
   const gridProps = {
     locale: lang,

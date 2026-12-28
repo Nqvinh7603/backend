@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import type { QuestionCard } from "@/features/interview/deck";
-import { TopicArt } from "@/features/interview/topic-art";
 import { isQuestionCardId, QUESTION_ID_PREFIX } from "@/features/progress/question-ids";
 import type { Store } from "@/features/progress/schema";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -51,7 +50,6 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
             return (
               <li key={area.id} className="mh-part" data-area={area.id} data-nb-book={look.cover} data-started={count > 0 || undefined}>
                 <div className="mh-box">
-                  <TopicArt art={look.art} className="mh-part-art" />
                   <Link href={area.href} prefetch={false} className="mh-part-link" aria-label={text.part(area.title, count, area.total)}>
                     <span className="mh-part-title">{area.title}</span>
                     <span className="mh-part-count">

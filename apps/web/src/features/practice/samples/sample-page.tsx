@@ -35,7 +35,7 @@ export function SamplePage({ locale, kind }: { locale: Locale; kind: PracticeSam
         </p>
       </PageHeader>
       {kind === "review-pr" ? <ReviewSample locale={locale} /> : kind === "incident-labs" ? <IncidentSample locale={locale} /> : <AwsSample locale={locale} />}
-      <section aria-labelledby="sample-next" className="mt-10 rounded-3xl bg-primary-light p-6 sm:p-8">
+      <section aria-labelledby="sample-next" className="mt-12 border-t border-border pt-8">
         <h2 id="sample-next" className="text-subhead text-foreground">
           {next.title}
         </h2>

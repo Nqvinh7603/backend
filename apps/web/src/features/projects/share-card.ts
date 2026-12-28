@@ -52,8 +52,8 @@ export function headlineTechs(ids: string[]): string[] {
 }
 
 const TEXT = {
-  vi: { eyebrow: "Dự án của tôi", questions: () => "câu sẽ bị hỏi", more: (n: number) => `+${n} công nghệ`, line: (stack: string, n: number) => `Dự án của tôi: ${stack} — ${n} câu sẽ bị hỏi` },
-  en: { eyebrow: "My project", questions: (n: number) => (n === 1 ? "question I will get" : "questions I will get"), more: (n: number) => `+${n} more`, line: (stack: string, n: number) => `My project: ${stack} — ${n} interview questions I will get` },
+  vi: { eyebrow: "Dự án của tôi", questions: () => "câu sẽ bị hỏi", more: (n: number) => `+${n} công nghệ`, line: (stack: string, n: number) => `Dự án của tôi: ${stack}, ${n} câu sẽ bị hỏi` },
+  en: { eyebrow: "My project", questions: (n: number) => (n === 1 ? "question I will get" : "questions I will get"), more: (n: number) => `+${n} more`, line: (stack: string, n: number) => `My project: ${stack}, ${n} interview questions I will get` },
 };
 
 export type CardText = { eyebrow: string; headline: string; more: string | null; count: string; countLabel: string; site: string; shareText: string };

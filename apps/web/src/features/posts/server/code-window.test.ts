@@ -18,18 +18,18 @@ async function render(markdown: string) {
 }
 
 describe("code window", () => {
-  it("maps aliases to short uppercase names and hides plain text", () => {
+  it("maps aliases to the usual name and hides plain text", () => {
     expect(languageName("yml")).toBe("YAML");
-    expect(languageName("sh")).toBe("BASH");
-    expect(languageName("nginx")).toBe("NGINX");
+    expect(languageName("sh")).toBe("Terminal");
+    expect(languageName("nginx")).toBe("nginx");
     expect(languageName("plaintext")).toBe("");
-    expect(languageName("scala")).toBe("SCALA");
+    expect(languageName("scala")).toBe("Scala");
   });
 
-  it("wraps a fenced block in a bar with dots, language and a copy button", async () => {
+  it("wraps a fenced block in a bar with the language and a copy button", async () => {
     const html = await render("```java\nclass A {}\n```");
     expect(html).toContain('class="code-bar"');
-    expect(html).toContain('class="code-lang">JAVA<');
+    expect(html).toContain('class="code-lang">Java<');
     expect(html).toContain("data-code-copy");
     expect(html).toMatch(/code-window/);
   });

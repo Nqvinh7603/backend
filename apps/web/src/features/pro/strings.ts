@@ -27,7 +27,7 @@ const strings = {
       proOnlyTitle: "Bài này chỉ dành cho Pro",
       proOnlyBody: "Đây là một trong những bài khó nhất: không có lượt dùng thử, đề và code mẫu chỉ mở với gói Pro.",
     },
-    promo: (left: number) => `Ưu đãi ra mắt — còn ${left} suất`,
+    promo: (left: number) => `Ưu đãi ra mắt, còn ${left} suất`,
     // Ưu đãi không giới hạn suất, có giờ kết thúc (ưu đãi cuối năm): theo sau là đồng hồ đếm ngược.
     dealEndsIn: "Giá ưu đãi, còn",
     personalEndsIn: "Ưu đãi riêng cho bạn, còn",
@@ -186,7 +186,7 @@ const strings = {
       proOnlyTitle: "This one is Pro only",
       proOnlyBody: "One of the hardest exercises: there is no trial, and the task and starter code open with Pro only.",
     },
-    promo: (left: number) => `Launch offer — ${left} spots left`,
+    promo: (left: number) => `Launch offer, ${left} spots left`,
     dealEndsIn: "Deal price, ends in",
     personalEndsIn: "Your own offer, ends in",
     perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,

@@ -5,10 +5,10 @@ type LogLine = readonly [time: string, text: string];
 
 const strings = {
   vi: {
-    title: "Ca trực đêm Noel",
-    metaTitle: "Ca trực đêm Noel: merge hay chặn PR của AI",
-    metaDescription: "Đêm Noel bạn trực prod một mình, AI agent gửi 10 pull request. Merge hay chặn? Chơi khoảng 3 phút, không cần đăng nhập.",
-    lead: "Cả team đi chơi Noel, còn mình bạn trực prod. AI agent gửi 10 pull request, cái nào cũng tự tin. Cái nào ổn thì merge, cái nào toang thì chặn.",
+    title: "Ca trực đêm",
+    metaTitle: "Ca trực đêm: merge hay chặn PR của AI",
+    metaDescription: "Nửa đêm bạn trực prod một mình, AI agent gửi 10 pull request. Merge hay chặn? Chơi khoảng 3 phút, không cần đăng nhập.",
+    lead: "Cả team đã ngủ, còn mình bạn trực prod. AI agent gửi 10 pull request, cái nào cũng tự tin. Cái nào ổn thì merge, cái nào toang thì chặn.",
     log: [
       ["21:58", "Cả team tắt Slack"],
       ["22:00", "Bạn nhận ca, prod ổn định"],
@@ -38,7 +38,7 @@ const strings = {
     resultLabel: "06:00, hết ca. Đêm nay công ty lỗ",
     score: (right: number, total: number) => `Đúng ${right}/${total} PR`,
     ranks: {
-      off: "Đáng được nghỉ Noel",
+      off: "Đáng được ngủ bù",
       awake: "Trực đêm mà vẫn ngủ được",
       careful: "Người hay nói để em xem lại đã",
       rollback: "Thân với nút rollback",
@@ -56,7 +56,7 @@ const strings = {
     copyFailed: "Trình duyệt chặn chép link.",
     image: "Tải ảnh",
     again: "Trực ca nữa",
-    shareText: (right: number, total: number, loss: string | null) => `Đêm Noel mình trực prod, ngồi duyệt PR của AI: đúng ${right}/${total}, ${loss ? `công ty lỗ ${loss}` : "công ty chưa mất đồng nào"}. Bạn trực thử xem?`,
+    shareText: (right: number, total: number, loss: string | null) => `Đêm qua mình trực prod, ngồi duyệt PR của AI: đúng ${right}/${total}, ${loss ? `công ty lỗ ${loss}` : "công ty chưa mất đồng nào"}. Bạn trực thử xem?`,
     missedTitle: "Những PR bạn quyết sai",
     missedNone: "Không có PR nào. Đi ngủ thôi.",
     youMerged: "Bạn đã merge",
@@ -66,7 +66,7 @@ const strings = {
     cta: "Thử nhanh trình độ",
     signup: "Đăng ký miễn phí",
     signupNote: "để lưu tiến độ và ôn phỏng vấn mỗi ngày.",
-    sharedTitle: "Một bạn dev vừa trực prod đêm Noel",
+    sharedTitle: "Một bạn dev vừa trực prod một đêm",
     sharedLead: "AI agent gửi 10 pull request, có cái ổn, có cái toang. Bạn trực thì công ty lỗ bao nhiêu?",
     sharedLoss: "Công ty lỗ",
     imageLoss: (amount: string) => `Lỗ ${amount}`,
@@ -75,9 +75,9 @@ const strings = {
     imageFooter: "Tiền trong game · steelreed.com",
   },
   en: {
-    title: "Christmas Eve on call",
-    metaTitle: "Christmas Eve on call: merge or block the AI's PRs",
-    metaDescription: "It's Christmas Eve, you're alone on call and an AI agent sends 10 pull requests. Merge or block? About 3 minutes, no login.",
+    title: "Night shift on call",
+    metaTitle: "Night shift on call: merge or block the AI's PRs",
+    metaDescription: "It's midnight, you're alone on call and an AI agent sends 10 pull requests. Merge or block? About 3 minutes, no login.",
     lead: "Everyone else is at dinner and you have the pager. An AI agent sends 10 pull requests, all of them very sure of themselves. Merge the good ones, block the ones that will hurt.",
     log: [
       ["21:58", "The team mutes Slack"],
@@ -126,7 +126,7 @@ const strings = {
     copyFailed: "Your browser blocked copying the link.",
     image: "Download image",
     again: "Take another shift",
-    shareText: (right: number, total: number, loss: string | null) => `I spent Christmas Eve on call reviewing an AI's PRs: ${right}/${total} right, ${loss ? `${loss} lost` : "not a cent lost"}. Want to take a shift?`,
+    shareText: (right: number, total: number, loss: string | null) => `I spent a night on call reviewing an AI's PRs: ${right}/${total} right, ${loss ? `${loss} lost` : "not a cent lost"}. Want to take a shift?`,
     missedTitle: "PRs you got wrong",
     missedNone: "None. Go to bed.",
     youMerged: "You merged it",
@@ -136,7 +136,7 @@ const strings = {
     cta: "Check my level",
     signup: "Sign up free",
     signupNote: "to save your progress and practise for interviews every day.",
-    sharedTitle: "A developer just spent Christmas Eve on call",
+    sharedTitle: "A developer just spent a night on call",
     sharedLead: "An AI agent sent 10 pull requests, some fine, some not. How much would the company lose on your shift?",
     sharedLoss: "The company lost",
     imageLoss: (amount: string) => `${amount} lost`,
