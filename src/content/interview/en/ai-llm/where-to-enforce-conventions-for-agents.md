@@ -40,7 +40,7 @@ flowchart TD
 2. `because(...)` turns an error into a fix instruction.
 3. Checks must be fast so agents run them in the loop.
 
-## 1. Three PRs, the same comment
+## 1. Turn the convention into an ArchUnit test
 
 `OrderController` calls `OrderRepository` directly. The reviewer points it out on the first PR and the agent fixes it. The next two PRs do it again, because the agent doesn't remember comments from an old PR. A wiki page has the same problem: the agent doesn't open it while coding. By the third time, write a test:
 
@@ -52,11 +52,11 @@ noClasses().that().resideInAPackage("..controller..")
 
 When it fails, the output includes the `because(...)` text, which tells the agent to move the call into a service.
 
-## 2. Old code already breaks the rule
+## 2. Freeze existing violations with FreezingArchRule
 
-If switching the rule on turns up a wall of failures, wrap it in `FreezingArchRule`. Existing violations are recorded in a list, and from then on only new ones fail the test. Fix an old one and it drops off the list.
+If switching the rule on causes many failures at once, wrap it in `FreezingArchRule`. Existing violations are recorded in a list, and from then on only new ones fail the test. Fix an old one and it drops off the list.
 
-## 3. Rules you can't write as a test
+## 3. Which rules go in AGENTS.md, hooks or CI
 
 Why the payment module is separate needs explaining, so it goes in AGENTS.md. Things that must never happen, such as pushing straight to main, are blocked with permissions, hooks or CI. Which design fits better is still a reviewer's call.
 

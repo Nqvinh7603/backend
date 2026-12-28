@@ -40,7 +40,7 @@ flowchart TD
 2. Never take the tenant from params or the question.
 3. Update chunks in the same transaction as permission changes.
 
-## 1. The other branch's chunk gets in at retrieval
+## 1. Filter by tenant and group in the vector query
 
 Someone at the Hue branch asks about the dealer discount. The vector query takes the 8 chunks closest to the question with no tenant condition, so Da Nang's discount table lands in the prompt too. The model sees a number and answers with it, and the instruction in the prompt doesn't stop that.
 
@@ -53,15 +53,15 @@ vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
                                  filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
-## 2. The filter is there and data still leaks
+## 2. Three mistakes that leak data despite a filter
 
-It is usually one of these three:
+If data still leaks with a filter in place, it is usually one of these:
 
 - The tenant is read from a param, the body or the question, so a client sees another branch by changing the value.
 - The filter is built by joining strings, so user input can rewrite the condition. Use the builder as above.
 - A document's permissions changed but its chunks still carry the old `acl_group`.
 
-## 3. A test that captures the prompt before the model
+## 3. Test permissions with Testcontainers and a fake ChatModel
 
 Run PostgreSQL with pgvector in Testcontainers, load documents for tenants A and B, then have a user of A ask something only B's documents can answer. A fake `ChatModel` keeps the prompt it receives, and the test fails if any chunk of B is in it.
 

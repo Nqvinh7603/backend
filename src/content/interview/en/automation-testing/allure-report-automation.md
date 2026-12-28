@@ -38,9 +38,9 @@ Allure turns test results into an HTML report with each step, screenshots on fai
 2. Failed tests must have screenshots and logs attached.
 3. Keep history to spot flakiness.
 
-## 1. The nightly suite is red and the log says `NoSuchElementException`
+## 1. Add `@Step` and screenshots
 
-That line alone doesn't tell you which screen the browser was on. With steps and a screenshot attached, the report shows whether login worked and what the screen looked like when it broke.
+A log that only says `NoSuchElementException` doesn't tell you which screen the browser was on. With steps and a screenshot attached, the report shows whether login worked and what the screen looked like when it broke.
 
 ```java
 @Step("Log in as {user.email}")
@@ -51,7 +51,7 @@ Allure.addAttachment("screenshot", new ByteArrayInputStream(png));
 
 Add `allure-testng` or `allure-junit5`, and enable the AspectJ weaver, since `@Step` isn't recorded without it. Results go to `allure-results` by default; set `allure.results.directory` if you want them under `target/`.
 
-## 2. An empty trend chart on CI
+## 2. Keep `history` to get trends on CI
 
 Every run gets a fresh runner, so Allure only knows about the current one. With Allure 2, the order is:
 
@@ -61,7 +61,7 @@ Every run gets a fresh runner, so Allure only knows about the current one. With 
 
 With `history` kept, you can see which tests failed most over the last two weeks.
 
-## 3. The test name should say what broke
+## 3. Write clear test names and failure messages
 
 Name tests after behavior, such as "a guest who is not logged in cannot place an order", and have failures show both the expected and the actual value. Keep product bugs apart from environment problems, because different people fix them.
 

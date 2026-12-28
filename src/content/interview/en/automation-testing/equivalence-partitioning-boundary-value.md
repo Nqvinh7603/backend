@@ -37,7 +37,7 @@ Equivalence partitioning splits inputs into groups the system handles the same w
 2. Bugs often sit at boundaries (`>` instead of `>=`).
 3. Remember wrong-type partitions: empty, letters, negatives.
 
-## 1. You enter 18 and the form says you're too young
+## 1. Boundary values catch a missing `=`
 
 The spec accepts 18 to 60, and the code is missing one `=`:
 
@@ -49,11 +49,11 @@ Try 10, 35 and 75, one value per partition, and all three give the right result.
 
 Suppose the code said `age <= 61`: 60 would still behave, and only 61 would show that the form accepts too much.
 
-## 2. From 101 values down to 7 cases
+## 2. Equivalence partitioning cuts the number of cases
 
 Ages 0 to 100 make 101 numbers. The code handles 25 and 40 the same way, so trying both teaches you nothing new. Three representatives plus four boundary values is 7 cases, enough to catch a comparison mistake at either end.
 
-## 3. People type more than whole numbers
+## 3. Add partitions for wrong input types
 
 Each kind of wrong input is another partition:
 

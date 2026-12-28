@@ -40,19 +40,19 @@ flowchart LR
 2. Severity: how badly it breaks.
 3. Priority: fix it sooner or later.
 
-## 1. A Pay button bug passes through three people
+## 1. Bug states from New to Closed
 
 A tester clicks Pay, gets a 500 error and files a bug as New. The team lead gives it to a developer, so it becomes Assigned. The developer fixes it, puts the new build on the test environment and moves it to Fixed.
 
 The tester repeats the original steps (Retest), then sets it to Closed if they work, or Reopened if they don't, and it goes back to the developer. Developers don't close their own bugs, since working on their machine doesn't prove it works on the test environment.
 
-## 2. The wrong logo color that gets fixed first
+## 2. Examples where severity and priority differ
 
 A logo in the wrong color breaks no feature, so severity is low. But the client launch is this afternoon, so priority is high.
 
 Now take a report screen someone opens once a year, which crashes on click: high severity, possibly low priority. A failing payment is high on both. A typo on the help page is low on both.
 
-## 3. Bugs that leave the main path
+## 3. Deferred, Duplicate and Cannot reproduce
 
 A bug pushed to a later release becomes Deferred, with the reason written down. One that already exists is a Duplicate and links to the original. If the developer can't make it happen it's Cannot reproduce, and the tester needs to add steps, data and logs.
 

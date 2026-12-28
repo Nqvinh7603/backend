@@ -41,17 +41,17 @@ flowchart TD
 2. Red test first, green after.
 3. The docs for your version are the reference.
 
-## 1. The IDE underlines `retryPolicy` in red
+## 1. Look the API up in the docs for your version
 
 The AI says to add `.retryPolicy(...)` to `RestClient.Builder`. You paste it in and the IDE says there is no such method. AI often makes up plausible names like this, or borrows an API from another version.
 
 Open `pom.xml` to see which Spring version you run, then read the docs for that version. Spring Framework 7, for example, already ships `@Retryable` and `RetryTemplate`. If you keep asking the AI until something compiles, you may end up with a workaround you don't understand.
 
-## 2. Write the red test before pasting the code
+## 2. Write a test that reproduces the bug first
 
 Say an empty cart makes the API return 500. Write a test that sends an empty cart and expects 400, and check that it fails; now you know you understood the bug. Paste the suggestion in, and a green test means that bug is gone. Then run the whole suite to see whether anything else broke.
 
-## 3. Read the diff for four things
+## 3. Four things to check in the diff
 
 - A hidden error: a `try/catch` that swallows the exception turns the test green too.
 - Edge cases: `null`, an empty list, two requests at once.

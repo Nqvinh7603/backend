@@ -37,7 +37,7 @@ Phân vùng tương đương chia đầu vào thành nhóm được xử lý gi�
 2. Lỗi hay nằm ở biên (`>` thay vì `>=`).
 3. Nhớ vùng sai kiểu: rỗng, chữ, số âm.
 
-## 1. Nhập 18 mà form báo chưa đủ tuổi
+## 1. Giá trị biên bắt lỗi thiếu dấu `=`
 
 Đặc tả nhận từ 18 tới 60, còn code viết thiếu một dấu `=`:
 
@@ -49,11 +49,11 @@ Thử 10, 35 và 75, mỗi vùng một giá trị, thì cả ba đều ra kết 
 
 Giả sử code viết `age <= 61` thì 60 vẫn đúng, chỉ có 61 cho thấy form nhận nhầm.
 
-## 2. Từ 101 giá trị còn 7 ca
+## 2. Phân vùng tương đương giúp giảm số ca test
 
 Tuổi từ 0 tới 100 có 101 số. Code xử lý 25 và 40 theo cùng một đường, nên thử cả hai không cho biết thêm gì. Ba giá trị đại diện cộng bốn giá trị biên là 7 ca, đủ bắt lỗi so sánh ở cả hai đầu.
 
-## 3. Người dùng không chỉ gõ số nguyên
+## 3. Thêm vùng cho dữ liệu nhập sai kiểu
 
 Mỗi kiểu nhập sai là thêm một vùng:
 

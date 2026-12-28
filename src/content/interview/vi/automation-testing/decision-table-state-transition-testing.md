@@ -38,9 +38,9 @@ Bảng quyết định dùng khi kết quả tuỳ nhiều điều kiện kết 
 2. Vẽ sơ đồ trạng thái trước khi viết ca.
 3. Chuyển bị cấm cũng là ca test.
 
-## 1. Khách Gold mua 600.000 đồng bị tính 540.000
+## 1. Bảng quyết định cho điều kiện kết hợp
 
-Theo bảng trên, khách này được giảm 15%, tức trả 510.000. Code lại xét đơn hàng trước:
+Theo bảng trên, khách Gold mua 600.000 đồng phải trả 510.000. Code xét đơn trước nên tính 540.000:
 
 ```java
 if (total >= 500_000) return 10;
@@ -52,9 +52,9 @@ Khách Gold mua đơn nhỏ thì đúng, khách thường mua đơn lớn cũng 
 
 Hai điều kiện có/không cho 4 dòng, ba điều kiện cho 8. Bỏ tổ hợp không thể xảy ra, gộp những dòng mà một điều kiện không làm đổi kết quả.
 
-## 2. Huỷ một đơn đã hoàn tất
+## 2. Test chuyển trạng thái bị cấm
 
-Cùng một nút Huỷ mà kết quả tuỳ đơn đang ở đâu. Vẽ sơ đồ trạng thái trước rồi lấy ca test từ các mũi tên:
+Cùng một nút Huỷ mà kết quả tuỳ trạng thái của đơn. Vẽ sơ đồ trạng thái trước rồi lấy ca test từ các mũi tên:
 
 - Hợp lệ: Mới → Đã thanh toán → Đang giao → Hoàn tất, và Mới → Đã huỷ.
 - Bị cấm: Hoàn tất → Đã huỷ, Mới → Đang giao.

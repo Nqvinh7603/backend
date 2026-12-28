@@ -40,20 +40,20 @@ flowchart LR
 2. Contracts don't check business logic or the UI.
 3. E2E keeps only the most important journeys.
 
-## 1. Merged in the afternoon, E2E red at night
+## 1. Contract tests catch API changes in the PR
 
 The Order team renames `totalPrice` to `total`. Their unit tests pass, so they merge. That night E2E reports an empty price in the cart, and next morning someone has to trace it from the screen back to the Order service.
 
 With a contract, Order's PR would have failed that afternoon, naming the missing field. Checkout's unit tests don't help, because the fake response Checkout wrote for itself still has `totalPrice`.
 
-## 2. A contract travels from Checkout to Order
+## 2. Contract testing with Pact
 
 1. Checkout writes a test against a Pact mock, declaring the fields it needs.
 2. Pact generates a contract file and publishes it to the Pact Broker.
 3. Order's CI runs that contract against real code; cases that need data set it up with provider states.
 4. Before a deploy, `can-i-deploy` asks the broker whether this version still matches its consumers.
 
-## 3. Bugs a contract can't see
+## 3. Bugs only E2E tests can find
 
 If Order adds up the total wrong but still returns the right field with the right type, the contract passes. The same goes for a covered button or a wrong URL in the staging config. Those need E2E.
 

@@ -36,7 +36,7 @@ A failed hard assert stops the test at once. A soft assert records every failure
 2. Checking many fields on one screen: soft assert.
 3. A soft assert must end with `assertAll()`.
 
-## 1. Three wrong fields, one reported
+## 1. Check many fields at once with soft asserts
 
 The profile page shows the wrong name, email and tier. With hard asserts the test stops at the name. Fix it, run again, and the email turns up; fix that, and only then the tier. That's three browser runs for one screen. A soft assert shows all three in one:
 
@@ -54,7 +54,7 @@ TestNG's `SoftAssert` only collects failures in a list. They are thrown when you
 
 AssertJ's `assertSoftly`, used above, makes that call for you and prints readable messages, so pick it if AssertJ is available. With plain JUnit, use `assertAll(() -> ..., () -> ...)`, which also runs every check before reporting.
 
-## 3. The Page Object returns data, the test judges it
+## 3. Put asserts in the test, not the Page Object
 
 Asserts belong in the test. `page.email()` just reads the text on screen and returns it. Put an assert in there and another test that expects a different email can't reuse the Page Object.
 

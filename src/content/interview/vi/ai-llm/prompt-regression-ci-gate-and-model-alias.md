@@ -40,7 +40,7 @@ flowchart TD
 2. Cổng CI so với baseline theo từng slice.
 3. Case sát ngưỡng chạy nhiều lần lấy đa số.
 
-## 1. Trace đêm qua ghi một model khác
+## 1. Ghim phiên bản model
 
 Đặt trace của hai đêm cạnh nhau. Prompt giống hệt, commit giống hệt, chỉ `gen_ai.response.model` là khác: đêm qua nó mang ngày phát hành mới hơn. Code gọi tên `-latest`, và cái tên đó giờ trỏ sang bản mới.
 
@@ -52,13 +52,13 @@ spring.ai.openai.chat.model: your-model-2026-10-15   # ghim bản có ngày, kh�
 
 ID của Claude từ 4.6, như `claude-opus-5-6`, không có ngày nhưng đã là bản ghim sẵn.
 
-## 2. Cổng đặt cứng 90% vẫn báo xanh
+## 2. So điểm với baseline theo từng slice
 
-Tổng điểm đêm qua đúng 90% nên qua được cổng đó, trong khi slice câu không dấu mất 27 điểm. Vì vậy hãy so với baseline của bản đang chạy, và so từng slice: không slice nào giảm quá 3 điểm, tổng không giảm.
+Tổng điểm đêm qua đúng 90% nên qua được cổng 90%, trong khi slice câu không dấu mất 27 điểm. Vì vậy hãy so với baseline của bản đang chạy, và so từng slice: không slice nào giảm quá 3 điểm, tổng không giảm.
 
 Cổng chạy trên PR nên chỉ bắt được thay đổi đi qua PR. Muốn nâng model thì sửa dòng cấu hình trên trong một PR để tập vàng chạy lại. Provider tự đổi thì phải nhờ bản đánh giá hằng đêm và cảnh báo.
 
-## 3. Case lúc đậu lúc rớt
+## 3. Chạy lại case sát ngưỡng, lấy đa số
 
 Có case lần này đậu, lần sau rớt dù không ai đổi gì. Cho case sát ngưỡng chạy 3 lần lấy đa số, và đánh giá bằng đúng tham số của production, kể cả `temperature`.
 

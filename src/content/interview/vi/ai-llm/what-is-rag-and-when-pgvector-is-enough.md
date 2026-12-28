@@ -40,7 +40,7 @@ flowchart TD
 2. pgvector: một transaction, join bảng quyền.
 3. Vector DB riêng khi lên hàng trăm triệu vector.
 
-## 1. Model chưa từng đọc sổ tay công ty bạn
+## 1. RAG nạp và tìm tài liệu như thế nào
 
 Nhân viên hỏi bot: "Phép năm chưa nghỉ hết có chuyển sang năm sau được không?" Câu trả lời nằm trong sổ tay nội bộ, model chưa thấy nên sẽ đoán.
 
@@ -52,13 +52,13 @@ SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> là khoảng c�
 
 Chạy thật thì thêm `WHERE` để lọc quyền.
 
-## 2. Hai triệu chunk vẫn để trong PostgreSQL
+## 2. Khi nào cần vector DB riêng thay pgvector
 
 Tài liệu, quyền và vector nằm cùng một DB thì sửa chung một transaction, lọc quyền bằng join, backup một lần. Có index HNSW, pgvector chạy tốt ở cỡ vài triệu vector, nên hãy chọn nó trước.
 
 Vector DB riêng là thêm một hệ phải vận hành và phải đồng bộ quyền sang. Nó đáng công khi lên hàng trăm triệu vector, hoặc khi tìm kiếm làm chậm transaction chính.
 
-## 3. Nhẩm dung lượng trước
+## 3. Ước tính dung lượng lưu vector
 
 Vector 1.536 chiều, mỗi chiều 4 byte, nặng khoảng 6 KB. 3 triệu vector là khoảng 18 GB, chưa tính index HNSW.
 
@@ -66,4 +66,4 @@ Vector 1.536 chiều, mỗi chiều 4 byte, nặng khoảng 6 KB. 3 triệu vect
 
 - **pgvector còn toán tử nào khác?** `<->` là khoảng cách L2, `<#>` là tích vô hướng âm.
 - **Có RAG thì model hết bịa không?** Chỉ bớt. Tìm sai chunk thì vẫn trả lời sai, nên hiện kèm nguồn cho người đọc kiểm.
-- **Bẫy:** Dựng vector DB riêng ngay từ đầu vì nghĩ RAG bắt buộc phải có. Đồng bộ quyền chậm một nhịp là người vừa bị thu quyền vẫn tìm ra tài liệu.
+- **Bẫy:** Dựng vector DB riêng ngay từ đầu vì nghĩ RAG bắt buộc phải có. Quyền đồng bộ chậm thì người vừa bị thu quyền vẫn tìm ra tài liệu.

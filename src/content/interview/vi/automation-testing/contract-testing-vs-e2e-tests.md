@@ -40,20 +40,20 @@ flowchart LR
 2. Contract không kiểm nghiệp vụ hay giao diện.
 3. E2E chỉ giữ vài luồng quan trọng nhất.
 
-## 1. Chiều merge, đêm E2E mới đỏ
+## 1. Contract test bắt đổi API trong PR
 
 Team Order đổi `totalPrice` thành `total`, unit test của họ xanh nên merge. Đêm đó E2E báo giỏ hàng hiện giá trống, sáng hôm sau phải lần từ màn hình ngược về Order.
 
 Nếu có contract, PR của Order đã đỏ từ chiều với đúng tên field bị thiếu. Unit test bên Checkout không giúp được, vì response giả do Checkout tự viết vẫn còn `totalPrice`.
 
-## 2. Contract đi từ Checkout sang Order
+## 2. Contract test với Pact
 
 1. Checkout viết test gọi mock của Pact, khai các field mình cần.
 2. Pact sinh file contract, đẩy lên Pact Broker.
 3. CI của Order chạy contract đó với code thật; ca nào cần dữ liệu thì dựng bằng provider state.
 4. Trước khi deploy, `can-i-deploy` hỏi broker bản này còn khớp với các consumer không.
 
-## 3. Lỗi mà contract không thấy
+## 3. Lỗi chỉ E2E phát hiện được
 
 Order tính sai tổng tiền nhưng vẫn trả đúng field, đúng kiểu thì contract vẫn xanh. Nút bấm bị che, URL cấu hình sai ở staging cũng vậy. Mấy lỗi này cần E2E.
 

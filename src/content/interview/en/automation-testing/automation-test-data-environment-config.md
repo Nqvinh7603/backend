@@ -38,9 +38,9 @@ Config lives outside the code and one variable picks the environment. Each test 
 2. Each test creates and cleans up its own data.
 3. Never commit passwords to the repo.
 
-## 1. `mvn test -Denv=staging`
+## 1. Pick the environment with `-Denv`
 
-This runs the same tests you run on dev; only the config file being loaded is different. Leave `env` out and the code below falls back to `dev`:
+`mvn test -Denv=staging` runs the same tests you run on dev; only the config file being loaded is different. Leave `env` out and the code below falls back to `dev`:
 
 ```java
 String env = System.getProperty("env", "dev");
@@ -51,13 +51,13 @@ String password = System.getenv("TEST_USER_PASSWORD");
 
 The password takes a separate route, through an environment variable. On CI it sits in a secret, so the `.properties` files can be committed without leaking anything.
 
-## 2. Two tests sign up as `lan@test.local`
+## 2. Each test creates its own data
 
-Run alone, each one passes. Run in parallel, whichever comes second gets a duplicate email error, and a different test fails each time. Wiping the database beforehand doesn't help, because both tests are in the same run.
+Two tests sign up as `lan@test.local`. Run alone, each one passes. Run in parallel, whichever comes second gets a duplicate email error, and a different test fails each time. Wiping the database beforehand doesn't help, because both tests are in the same run.
 
 The root fix is for each test to create its own user with a unique suffix, like `lan+<UUID>@test.local`. Doing it through the API before the browser opens is faster than filling in the sign-up form and breaks less often. Add a builder and the test states only what it cares about, for example `aUser().gold().build()`.
 
-## 3. Cleaning up what you created
+## 3. Clean up test data
 
 Deleting in `@AfterMethod` is the tidiest way, but it won't run if the process is killed halfway. So also tag the data `autotest` and have a nightly job remove it.
 

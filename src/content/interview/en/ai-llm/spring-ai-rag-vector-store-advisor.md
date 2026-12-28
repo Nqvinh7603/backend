@@ -38,7 +38,7 @@ Load your documents into a `VectorStore`. When a question arrives, `QuestionAnsw
 2. The advisor inserts the found documents into the prompt.
 3. Tune `topK` and `similarityThreshold`.
 
-## 1. Load once, search on every question
+## 1. Load documents and answer with QuestionAnswerAdvisor
 
 The `add` line below runs first, before anyone has asked anything. `VectorStore` has the `EmbeddingModel` turn each chunk into a vector (an embedding), then stores it.
 
@@ -54,9 +54,9 @@ String answer = chatClient.prompt()
 
 When a question comes in, it is turned into a vector too, to find the nearest chunks. The advisor inserts them into the prompt, and the chat model reads it and writes the answer. `VectorStore` is an interface, so this code stays the same on PGvector, Redis, Elasticsearch or Qdrant.
 
-## 2. Two numbers to check when the bot goes off topic
+## 2. Tune `topK` and `similarityThreshold`
 
-Log the chunks that were found before blaming the model. If the right one is missing, raise `topK`, the maximum number of chunks to take. If many are unrelated, raise `similarityThreshold` to drop chunks below that similarity.
+When the bot goes off topic, log the chunks that were found before blaming the model. If the right one is missing, raise `topK`, the maximum number of chunks to take. If many are unrelated, raise `similarityThreshold` to drop chunks below that similarity.
 
 ```java
 QuestionAnswerAdvisor.builder(vectorStore)
@@ -66,7 +66,7 @@ QuestionAnswerAdvisor.builder(vectorStore)
 
 Set it too high and some questions find nothing at all, so try real questions before settling on a value.
 
-## 3. Assembling the blocks yourself
+## 3. Customize each RAG step with RetrievalAugmentationAdvisor
 
 `RetrievalAugmentationAdvisor` lets you swap each part, for example `VectorStoreDocumentRetriever` for the search. When no document is found, by default it tells the model not to answer; change that with `allowEmptyContext(true)` on `ContextualQueryAugmenter`. For a first version, `QuestionAnswerAdvisor` is enough.
 

@@ -39,9 +39,9 @@ Put `@Tool` on a Java method and pass the object to `ChatClient` with `.tools(..
 2. The `description` helps the model pick the right tool.
 3. Risky tools: check permissions in the app.
 
-## 1. "What day is tomorrow?"
+## 1. Declare a tool with `@Tool` and follow the call
 
-The model has no clock, so it can only guess at this one. Give it a method that knows the time:
+The model has no clock, so it can only guess at "What day is tomorrow?". Give it a method that knows the time:
 
 ```java
 class DateTimeTools {

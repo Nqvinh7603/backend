@@ -39,7 +39,7 @@ quiz:
 2. `call()` waits for the whole answer, `stream()` returns it in parts.
 3. `entity()` gives structured output.
 
-## 1. From `GET /ai` to an answer
+## 1. Call an LLM from a controller with ChatClient
 
 `GET /ai?question=...` reaches the `ask` method. The question becomes the user message, `call()` sends it to the model and waits, and `content()` takes out the text for the browser.
 
@@ -64,7 +64,7 @@ class AiController {
 
 There is no URL or API key in the code; Boot reads them from configuration.
 
-## 2. Standing instructions go in the constructor
+## 2. Set a shared system prompt with `defaultSystem`
 
 Instructions that apply to every request (the system prompt) are set once when you build the client, so no method has to repeat them:
 
@@ -72,7 +72,7 @@ Instructions that apply to every request (the system prompt) are set once when y
 builder.defaultSystem("You are the shop's assistant. Answer briefly.").build();
 ```
 
-## 3. Getting a record back instead of a string
+## 3. Get the result as a record with `entity()`
 
 The code after this needs film titles in a `List`. A regex breaks as soon as the model words things differently, so declare a record and pass it to `entity()`:
 

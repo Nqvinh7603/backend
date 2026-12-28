@@ -38,7 +38,7 @@ Nạp tài liệu vào `VectorStore`. Khi có câu hỏi, `QuestionAnswerAdvisor
 2. Advisor chèn tài liệu tìm được vào prompt.
 3. Chỉnh `topK` và `similarityThreshold`.
 
-## 1. Nạp một lần, tìm ở mỗi câu hỏi
+## 1. Nạp tài liệu và hỏi đáp với QuestionAnswerAdvisor
 
 Dòng `add` bên dưới chạy trước, lúc chưa ai hỏi gì. `VectorStore` nhờ `EmbeddingModel` đổi từng đoạn tài liệu thành vector (embedding) rồi lưu lại.
 
@@ -54,9 +54,9 @@ String answer = chatClient.prompt()
 
 Lúc có câu hỏi, câu hỏi cũng được đổi thành vector để tìm các đoạn gần nhất. Advisor chèn chúng vào prompt, chat model đọc rồi viết câu trả lời. `VectorStore` là interface, bên dưới là PGvector, Redis, Elasticsearch hay Qdrant thì đoạn code này vẫn vậy.
 
-## 2. Bot trả lời lạc đề thì xem hai con số này
+## 2. Chỉnh `topK` và `similarityThreshold`
 
-In các đoạn tìm được ra log trước khi đổ lỗi cho model. Thiếu đoạn đúng thì tăng `topK`, số đoạn lấy tối đa. Lẫn nhiều đoạn không liên quan thì tăng `similarityThreshold` để bỏ những đoạn giống dưới ngưỡng.
+Bot trả lời lạc đề thì in các đoạn tìm được ra log trước khi đổ lỗi cho model. Thiếu đoạn đúng thì tăng `topK`, số đoạn lấy tối đa. Lẫn nhiều đoạn không liên quan thì tăng `similarityThreshold` để bỏ những đoạn giống dưới ngưỡng.
 
 ```java
 QuestionAnswerAdvisor.builder(vectorStore)
@@ -66,7 +66,7 @@ QuestionAnswerAdvisor.builder(vectorStore)
 
 Ngưỡng cao quá thì có câu không tìm được đoạn nào, nên thử với câu hỏi thật rồi hãy chốt.
 
-## 3. Khi muốn tự ghép từng khối
+## 3. Tuỳ biến từng bước RAG với RetrievalAugmentationAdvisor
 
 `RetrievalAugmentationAdvisor` cho bạn thay từng phần, ví dụ `VectorStoreDocumentRetriever` lo việc tìm. Không tìm thấy tài liệu nào thì mặc định nó dặn model đừng trả lời; đổi bằng `allowEmptyContext(true)` trên `ContextualQueryAugmenter`. Mới làm thì `QuestionAnswerAdvisor` là đủ.
 

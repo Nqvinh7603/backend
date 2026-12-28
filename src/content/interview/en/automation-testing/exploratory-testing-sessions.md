@@ -38,19 +38,19 @@ Exploratory testing means learning the product while you think up tests and run 
 2. It complements scripted test cases.
 3. Cases that found bugs should become regression tests.
 
-## 1. Two tabs, one discount code
+## 1. An exploratory testing example with discount codes
 
 The cart holds 200,000 and the code takes off 50,000. The tester applies it in the first tab and the total drops to 150,000. In a second tab that was already open, they apply the same code again, and the cart shows 100,000.
 
 The scripted test cases don't cover this. The tester thought of it after noticing that the cart doesn't refresh between tabs: what one step shows suggests the next.
 
-## 2. What a 60-minute session leaves behind
+## 2. Charter, notes and debrief
 
 Before clicking anything, the tester writes a charter: "explore discount codes to find ways to over-discount". If a misaligned label turns up, they note it and move on.
 
 Sessions usually last 60–90 minutes. Along the way, write down what you tried, the bugs you saw and the questions still open. When time is up, go over it with the PO. Once the two-tab bug is fixed, it should become an automated regression test.
 
-## 3. Picking where to explore
+## 3. Choose features and test data
 
 Start with new features that have a thin spec and areas that just had many bugs, especially before a release. When ideas run out, try:
 

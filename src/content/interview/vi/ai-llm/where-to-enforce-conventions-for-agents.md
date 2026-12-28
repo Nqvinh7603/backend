@@ -40,7 +40,7 @@ flowchart TD
 2. `because(...)` biến lỗi thành hướng dẫn sửa.
 3. Check phải nhanh để agent chạy trong vòng lặp.
 
-## 1. Ba PR, cùng một lời nhắc
+## 1. Viết quy ước bằng ArchUnit
 
 `OrderController` gọi thẳng `OrderRepository`. Reviewer nhắc ở PR đầu, agent sửa, rồi hai PR sau lại y như vậy vì agent không nhớ comment của PR cũ. Ghi lên wiki cũng thế, lúc viết code nó không mở wiki ra đọc. Tới lần thứ ba thì viết thành test:
 
@@ -52,11 +52,11 @@ noClasses().that().resideInAPackage("..controller..")
 
 Test đỏ in luôn câu trong `because(...)`, agent đọc là biết phải gọi qua service.
 
-## 2. Code cũ đang vi phạm sẵn
+## 2. Bỏ qua vi phạm cũ bằng FreezingArchRule
 
 Vừa bật rule đã đỏ hàng loạt thì bọc nó bằng `FreezingArchRule`. Các vi phạm đang có được ghi vào một danh sách, từ đó chỉ vi phạm mới làm test đỏ. Sửa chỗ cũ nào thì chỗ đó tự rời danh sách.
 
-## 3. Quy tắc không viết thành test được
+## 3. Quy tắc đặt ở AGENTS.md, hook, CI
 
 Vì sao module thanh toán tách riêng là chuyện cần giải thích, nên để trong AGENTS.md. Việc tuyệt đối cấm, như push thẳng vào main, thì chặn bằng quyền, hook hoặc CI. Thiết kế nào hợp hơn thì người review quyết.
 

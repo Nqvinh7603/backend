@@ -38,9 +38,9 @@ Use a decision table when the result depends on several conditions combined. Use
 2. Draw the state diagram before writing cases.
 3. Forbidden transitions are test cases too.
 
-## 1. A Gold member's 600,000 order is charged 540,000
+## 1. Decision tables for combined conditions
 
-By the table above this customer gets 15% off and pays 510,000. The code checks the order first:
+By the table above, a Gold member with a 600,000 order gets 15% off and pays 510,000. The code checks the order first and charges 540,000:
 
 ```java
 if (total >= 500_000) return 10;
@@ -52,9 +52,9 @@ A Gold member with a small order gets the right price, and so does a regular cus
 
 Two yes/no conditions give 4 rows, three give 8. Drop combinations that can't happen, and merge rows where a condition makes no difference to the result.
 
-## 2. Cancelling a completed order
+## 2. Test forbidden state transitions
 
-The same Cancel button does different things depending on where the order is. Draw the state diagram first, then take cases from its arrows:
+The same Cancel button does different things depending on the order's state. Draw the state diagram first, then take cases from its arrows:
 
 - Valid: New → Paid → Shipping → Completed, and New → Cancelled.
 - Forbidden: Completed → Cancelled, New → Shipping.

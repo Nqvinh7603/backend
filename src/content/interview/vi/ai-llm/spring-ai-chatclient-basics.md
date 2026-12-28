@@ -39,7 +39,7 @@ quiz:
 2. `call()` chờ cả câu, `stream()` trả từng phần.
 3. `entity()` cho kết quả có cấu trúc.
 
-## 1. Từ `GET /ai` tới câu trả lời
+## 1. Gọi LLM từ controller bằng ChatClient
 
 `GET /ai?question=...` gọi vào method `ask`. Câu hỏi thành tin nhắn của user, `call()` gửi nó tới model và chờ, `content()` lấy phần chữ ra trả cho trình duyệt.
 
@@ -64,7 +64,7 @@ class AiController {
 
 Trong code không có URL hay API key nào, Boot đọc chúng từ cấu hình.
 
-## 2. Lời dặn chung đặt trong constructor
+## 2. Đặt system prompt chung bằng `defaultSystem`
 
 Câu dặn áp dụng cho mọi request (system prompt) thì khai một lần lúc tạo client, khỏi chép lại ở từng method:
 
@@ -72,7 +72,7 @@ Câu dặn áp dụng cho mọi request (system prompt) thì khai một lần l�
 builder.defaultSystem("Bạn là trợ lý của cửa hàng, trả lời ngắn gọn.").build();
 ```
 
-## 3. Nhận về một record thay vì chuỗi
+## 3. Nhận kết quả thành record bằng `entity()`
 
 Code phía sau cần tên phim nằm trong `List`. Cắt chuỗi bằng regex thì model đổi cách viết là hỏng, nên khai một record rồi đưa cho `entity()`:
 

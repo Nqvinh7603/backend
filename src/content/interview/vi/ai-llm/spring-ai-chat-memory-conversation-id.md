@@ -38,7 +38,7 @@ LLM không nhớ gì giữa hai lần gọi. Chat memory lưu tin nhắn cũ the
 2. Mỗi phiên chat một conversation id.
 3. Giới hạn số tin để đỡ tốn token.
 
-## 1. "Huỷ nó đi" là huỷ đơn nào
+## 1. Gửi lại lịch sử bằng MessageChatMemoryAdvisor
 
 Khách hỏi "Đơn 1042 tới đâu rồi?", đọc trả lời xong gõ tiếp "Huỷ nó đi". Nếu app chỉ gửi câu thứ hai, model không thể biết "nó" là đơn 1042. Advisor dưới đây chèn các tin cũ của phiên vào trước câu mới (code theo docs Spring AI 1.0):
 
@@ -58,15 +58,15 @@ chatClient.prompt()
 
 Quên truyền id thì ném `IllegalArgumentException`, vì không có id mặc định.
 
-## 2. Hai khách chung một id
+## 2. Mỗi phiên chat một conversation id
 
 Memory chỉ phân biệt các phiên bằng id bạn truyền vào. Ghi cứng `"default"` cho hết exception trên thì tin của mọi khách dồn vào một lịch sử, người này thấy chuyện đơn hàng của người kia. App vẫn chạy, không báo lỗi gì.
 
-## 3. Restart app là mất lịch sử
+## 3. Lưu lịch sử bằng JdbcChatMemoryRepository
 
 Mặc định tin nhắn nằm trong RAM (`InMemoryChatMemoryRepository`). Restart là hết, chạy hai instance thì mỗi bên giữ một phần. Production nên dùng `JdbcChatMemoryRepository`, lưu xuống DB.
 
-## 4. Từ Spring AI 2.1
+## 4. Session Memory thay ChatMemory từ 2.1
 
 API `ChatMemory` đã deprecated từ 2.1 và sẽ bị bỏ ở 3.0. Bản thay thế là Session Memory, gọi bằng `.advisors(SessionAdvisors.session(sessionId))`, vẫn gắn lịch sử với một id.
 

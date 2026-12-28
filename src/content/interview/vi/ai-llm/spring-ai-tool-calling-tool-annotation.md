@@ -39,9 +39,9 @@ Gắn `@Tool` lên method Java rồi đưa object vào `ChatClient` bằng `.too
 2. `description` giúp model chọn đúng tool.
 3. Tool nguy hiểm: kiểm quyền trong app.
 
-## 1. "Mai là thứ mấy?"
+## 1. Khai báo tool bằng `@Tool` và luồng gọi
 
-Model không có đồng hồ nên câu này nó chỉ đoán được. Đưa cho nó một method biết giờ:
+Model không có đồng hồ nên câu "Mai là thứ mấy?" nó chỉ đoán được. Đưa cho nó một method biết giờ:
 
 ```java
 class DateTimeTools {

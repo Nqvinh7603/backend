@@ -40,7 +40,7 @@ flowchart TD
 2. Tenant không lấy từ param hay câu hỏi.
 3. Đổi quyền thì cập nhật chunk cùng transaction.
 
-## 1. Chunk của chi nhánh khác lọt vào từ bước tìm kiếm
+## 1. Lọc tenant và nhóm ngay trong truy vấn vector
 
 Nhân viên chi nhánh Huế hỏi mức chiết khấu cho đại lý. Truy vấn vector lấy 8 chunk gần câu hỏi nhất mà không có điều kiện tenant, nên bảng chiết khấu của Đà Nẵng cũng vào prompt. Model thấy số thì trả lời theo số đó, lời dặn trong prompt không cản được.
 
@@ -53,15 +53,15 @@ vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
                                  filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
-## 2. Đã có filter mà vẫn lộ
+## 2. Ba lỗi khiến filter quyền vẫn lộ dữ liệu
 
-Thường là một trong ba chỗ sau:
+Có filter mà vẫn lộ thì thường do:
 
 - Tenant đọc từ param, body hoặc câu hỏi, nên client đổi giá trị là xem được chi nhánh khác.
 - Filter ghép bằng cộng chuỗi, nên giá trị người dùng gửi lên sửa được cả điều kiện. Dùng builder như trên.
 - Tài liệu đã đổi quyền nhưng các chunk vẫn giữ `acl_group` cũ.
 
-## 3. Test bắt lại prompt trước khi tới model
+## 3. Test phân quyền bằng Testcontainers và ChatModel giả
 
 Dùng Testcontainers chạy PostgreSQL có pgvector, nạp tài liệu của tenant A và B, rồi cho user của A hỏi một câu mà chỉ tài liệu B trả lời được. `ChatModel` giả giữ lại prompt nhận được, trong đó có chunk nào của B là test đỏ.
 

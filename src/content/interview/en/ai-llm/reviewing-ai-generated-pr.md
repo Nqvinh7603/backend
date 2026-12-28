@@ -41,13 +41,13 @@ flowchart TD
 2. Require tests of the old behaviour before refactoring.
 3. A human signs off on high-risk areas.
 
-## 1. One `>=` lost among hundreds of renamed lines
+## 1. Split renames from logic changes
 
 The agent renames `getUser` to `findUser` across the repo, and in the same PR changes the free-shipping condition from `>=` to `>`. Now an order of exactly 500,000 dong, right at the free-shipping mark, pays for shipping. Read top to bottom and your eyes are tired by the time you reach that line.
 
 So the first step is to send the PR back and ask for two: one that only renames, one that changes logic. The compiler and the tests check most of a rename, so you can skim that one.
 
-## 2. What machines check, what people read
+## 2. CI checks first, people read by risk
 
 Before you open the diff, CI should have finished:
 
@@ -58,7 +58,7 @@ Before you open the diff, CI should have finished:
 
 Sort the rest by how much damage a mistake does. Money, permissions, personal data, migrations and concurrent code get read line by line, and a human signs off. Ordinary business logic gets a careful read and a trial run. Formatting and docs get a skim.
 
-## 3. Green tests written by the same agent
+## 3. Require tests of the old behaviour before refactoring
 
 The agent wrote `>` and then wrote tests from that code, so the tests confirm the mistake. Ask for tests of the old behaviour before the refactor: a 500,000 dong order ships free, green on the old code. For important areas, add mutation testing (PIT), which alters the code and checks whether a test fails.
 

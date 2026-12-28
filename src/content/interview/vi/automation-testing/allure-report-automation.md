@@ -38,9 +38,9 @@ Allure biến kết quả test thành báo cáo HTML có từng bước, ảnh l
 2. Test fail phải có ảnh và log đính kèm.
 3. Giữ history để thấy flaky.
 
-## 1. Suite ban đêm đỏ, log chỉ có `NoSuchElementException`
+## 1. Gắn `@Step` và screenshot
 
-Đọc dòng đó chưa biết trình duyệt đang ở màn nào. Gắn bước và ảnh vào test, báo cáo cho thấy nó đăng nhập xong chưa và màn hình lúc hỏng ra sao.
+Log chỉ có `NoSuchElementException` thì chưa biết trình duyệt ở màn nào. Gắn bước và ảnh vào test, báo cáo cho thấy nó đăng nhập xong chưa và màn hình lúc hỏng ra sao.
 
 ```java
 @Step("Đăng nhập bằng {user.email}")
@@ -51,7 +51,7 @@ Allure.addAttachment("screenshot", new ByteArrayInputStream(png));
 
 Thêm `allure-testng` hoặc `allure-junit5`, và bật AspectJ weaver, thiếu nó thì `@Step` không được ghi. Kết quả nằm ở `allure-results`; muốn vào `target/` thì đặt `allure.results.directory`.
 
-## 2. Biểu đồ trend trống trên CI
+## 2. Giữ `history` để có trend trên CI
 
 Mỗi lần chạy một runner mới nên Allure chỉ biết lần hiện tại. Với Allure 2, làm theo thứ tự:
 
@@ -61,7 +61,7 @@ Mỗi lần chạy một runner mới nên Allure chỉ biết lần hiện tạ
 
 Có `history` mới thấy test nào hay fail trong hai tuần qua.
 
-## 3. Đọc tên test là biết hỏng gì
+## 3. Đặt tên test và thông báo lỗi rõ ràng
 
 Đặt tên theo hành vi, ví dụ "khách chưa đăng nhập không đặt được hàng", và cho thông báo lỗi ghi giá trị mong đợi lẫn thực tế. Tách lỗi sản phẩm khỏi lỗi môi trường, vì người sửa thường khác nhau.
 

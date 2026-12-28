@@ -37,7 +37,7 @@ MCP (Model Context Protocol) là giao thức mở để app AI dùng tool do ch�
 2. Spring AI có starter cho cả hai.
 3. Server HTTP: tự thêm xác thực.
 
-## 1. Đưa method tra đơn hàng ra làm tool
+## 1. Tạo MCP server với `@McpTool`
 
 Team đơn hàng có sẵn method tra trạng thái đơn. Chatbot chăm sóc khách cần nó, trợ lý nội bộ cũng cần. Để khỏi chép method vào từng app, team đó dựng một MCP server và gắn `@McpTool`:
 
@@ -51,7 +51,7 @@ class OrderTools {
 }
 ```
 
-## 2. Chatbot nối tới server đó
+## 2. Cấu hình MCP client và đưa tool vào ChatClient
 
 App AI chỉ khai địa chỉ (theo docs Spring AI 2.1):
 
@@ -74,7 +74,7 @@ Rồi đưa các tool lấy được vào `ChatClient`:
 chatClient.prompt().user(question).tools(mcpTools).call().content();
 ```
 
-## 3. Cổng 8081 đang mở cho cả mạng nội bộ
+## 3. Chọn transport và thêm xác thực cho MCP server
 
 Server chạy qua mạng thì dùng Streamable HTTP, đặt `spring.ai.mcp.server.protocol=STREAMABLE`. Endpoint này mặc định không xác thực, ai gọi tới được là tra được đơn của mọi khách. Đặt Spring Security phía trước rồi hãy mở ra.
 

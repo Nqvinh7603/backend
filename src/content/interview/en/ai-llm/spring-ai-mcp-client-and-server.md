@@ -37,7 +37,7 @@ MCP (Model Context Protocol) is an open protocol that lets AI apps use tools oth
 2. Spring AI has starters for client and server.
 3. An HTTP server must add its own authentication.
 
-## 1. Turning the order lookup into a tool
+## 1. Build an MCP server with `@McpTool`
 
 The orders team already has a method that looks up an order's status. The support chatbot needs it, and so does the internal assistant. To avoid copying it into each app, the team runs an MCP server and adds `@McpTool`:
 
@@ -51,7 +51,7 @@ class OrderTools {
 }
 ```
 
-## 2. Connecting the chatbot to that server
+## 2. Configure the MCP client and pass tools to ChatClient
 
 The AI app only declares the address (from the Spring AI 2.1 docs):
 
@@ -74,7 +74,7 @@ Then it passes the tools it received to `ChatClient`:
 chatClient.prompt().user(question).tools(mcpTools).call().content();
 ```
 
-## 3. Port 8081 is open to the whole internal network
+## 3. Choose a transport and add authentication to the server
 
 A server reached over the network uses Streamable HTTP; set `spring.ai.mcp.server.protocol=STREAMABLE`. By default this endpoint has no authentication, so anyone who can reach it can look up any customer's order. Put Spring Security in front before you open it.
 

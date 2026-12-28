@@ -37,7 +37,7 @@ Black box tests against the spec without looking at code. White box works from t
 2. White box finds code branches never run.
 3. Grey box lets you check results at the source.
 
-## 1. One fee method, three ways to look for the bug
+## 1. An example comparing the three types
 
 The spec says transfers of 50 million or more cost a 10,000 fee. The code says this:
 
@@ -54,7 +54,7 @@ A developer doing white box testing looks at the `if`, sees two branches and wri
 
 A grey box tester makes the transfer on screen, then queries the transactions table with SQL. That shows them things the screen doesn't, such as one transfer written as two rows.
 
-## 2. Techniques that go with each one
+## 2. Test techniques for each type
 
 Black box has equivalence partitioning, boundary values and decision tables; a boundary value is what caught the bug above. White box is measured by statement and branch coverage, mostly through unit tests. Grey box takes some SQL, log reading and API calls.
 

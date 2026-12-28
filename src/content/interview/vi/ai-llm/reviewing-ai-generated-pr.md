@@ -41,13 +41,13 @@ flowchart TD
 2. Đòi test hành vi cũ trước refactor.
 3. Người ký vùng rủi ro cao.
 
-## 1. Một dấu `>=` lẫn giữa hàng trăm dòng đổi tên
+## 1. Tách PR đổi tên khỏi PR đổi logic
 
 Agent đổi `getUser` thành `findUser` ở khắp repo, và trong cùng PR sửa điều kiện miễn phí ship từ `>=` thành `>`. Thế là đơn vừa chạm mức 500.000 đồng lại phải trả ship. Đọc lần lượt từ đầu thì tới dòng đó mắt đã mỏi.
 
 Nên trả PR lại, xin tách làm hai: một PR chỉ đổi tên, một PR đổi logic. PR đổi tên có compiler và test kiểm gần hết, bạn chỉ cần lướt.
 
-## 2. Việc của máy, việc của người
+## 2. CI kiểm trước, người đọc theo rủi ro
 
 Trước khi mở diff, CI phải xong:
 
@@ -58,7 +58,7 @@ Trước khi mở diff, CI phải xong:
 
 Phần còn lại xếp theo thiệt hại nếu sai. Tiền, quyền, dữ liệu cá nhân, migration và code chạy đồng thời thì đọc từng dòng, phải có người ký. Logic nghiệp vụ thường thì đọc kỹ rồi chạy thử. Format và tài liệu thì lướt.
 
-## 3. Bộ test xanh do chính agent viết
+## 3. Đòi test hành vi cũ trước refactor
 
 Agent viết `>` rồi viết test theo code đó, nên test xác nhận luôn cái sai. Đòi test hành vi cũ trước refactor: đơn 500.000 đồng được miễn ship, xanh trên code cũ. Vùng quan trọng thì thêm mutation test (PIT): nó tự sửa code xem test có đỏ không.
 

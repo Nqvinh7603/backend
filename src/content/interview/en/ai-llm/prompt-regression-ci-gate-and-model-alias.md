@@ -40,7 +40,7 @@ flowchart TD
 2. The CI gate compares against the baseline per slice.
 3. Borderline cases run several times by majority.
 
-## 1. Last night's trace names a different model
+## 1. Pin the model version
 
 Put the traces from both nights side by side. Same prompt, same commit, and only `gen_ai.response.model` differs: last night it carries a newer release date. The code calls a `-latest` name, and that name now points to the new release.
 
@@ -52,13 +52,13 @@ spring.ai.openai.chat.model: your-model-2026-10-15   # pin a dated version, not 
 
 Claude IDs from 4.6 on, like `claude-opus-5-6`, carry no date but are already pinned.
 
-## 2. A gate fixed at 90% stays green
+## 2. Compare scores with the baseline per slice
 
-Last night's total was exactly 90%, so it passes that gate while the no-diacritics slice loses 27 points. Compare with the baseline of the version in production instead, slice by slice: no slice drops more than 3 points, and the total doesn't drop.
+Last night's total was exactly 90%, so it passes a gate fixed at 90% while the no-diacritics slice loses 27 points. Compare with the baseline of the version in production instead, slice by slice: no slice drops more than 3 points, and the total doesn't drop.
 
 The gate runs on PRs, so it only catches changes that arrive in one. To upgrade the model, edit the config line above in a PR and let the golden set run. A change on the provider's side has to be caught by the nightly evaluation and an alert.
 
-## 3. Cases that pass one run and fail the next
+## 3. Rerun borderline cases and take the majority
 
 Some cases flip between runs with nothing changed. Run the borderline ones 3 times and take the majority, and evaluate with the same settings as production, `temperature` included.
 

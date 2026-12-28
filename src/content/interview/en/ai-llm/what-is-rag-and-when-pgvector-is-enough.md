@@ -40,7 +40,7 @@ flowchart TD
 2. pgvector: one transaction, joins with permission tables.
 3. A separate vector DB at hundreds of millions of vectors.
 
-## 1. The model has never read your company handbook
+## 1. How RAG loads and searches documents
 
 An employee asks the bot, "Can I carry unused leave into next year?" The answer is in an internal handbook the model has never seen, so it will guess.
 
@@ -52,13 +52,13 @@ SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> is cosine dista
 
 The real query adds a `WHERE` to filter by permission.
 
-## 2. Two million chunks can stay in PostgreSQL
+## 2. When you need a separate vector DB instead of pgvector
 
 With documents, permissions and vectors in one database, you change them in one transaction, filter permissions with a join and take one backup. With an HNSW index, pgvector runs well at a few million vectors, so start there.
 
-A separate vector DB is one more system to operate, and permissions have to be synced to it. It earns its keep at hundreds of millions of vectors, or when searches slow down your main transactions.
+A separate vector DB is one more system to operate, and permissions have to be synced to it. It is worth it at hundreds of millions of vectors, or when searches slow down your main transactions.
 
-## 3. Estimate the size first
+## 3. Estimate vector storage size
 
 A vector with 1,536 dimensions at 4 bytes each takes about 6 KB. Three million of them come to about 18 GB, before the HNSW index.
 
