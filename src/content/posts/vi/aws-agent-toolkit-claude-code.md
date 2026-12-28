@@ -19,7 +19,7 @@ Bạn nhờ Claude Code xem ở Singapore đang có những máy nào chạy. C�
 
 Agent Toolkit for AWS cài vài lệnh là xong. Phần đáng để tâm hơn là đưa cho agent quyền gì, và quyền đó chặn được tới đâu.
 
-## Agent đi tới AWS bằng đường nào
+## Claude Code gọi AWS qua AWS MCP Server
 
 Bộ này gồm các skill do AWS viết để agent nạp khi cần, vài lệnh trong AWS CLI để cài và quản lý skill, và AWS MCP Server, một server AWS vận hành cho agent gọi tới. AWS không tính thêm phí, bạn chỉ trả tiền tài nguyên mà agent tạo hoặc dùng.
 
@@ -32,9 +32,9 @@ flowchart LR
   I -->|"không"| X["AccessDenied"]
 ```
 
-Theo hình, nơi quyết định vẫn là IAM. MCP Server chuyển lời gọi đi bằng credential của bạn, không cho agent thêm quyền nào. Khi cần gọi API, agent dùng tool `aws___run_script`: nó viết một đoạn Python và chạy trong sandbox bằng quyền IAM của bạn. Cả bài này xoay quanh tool đó.
+Theo hình, nơi quyết định vẫn là IAM. MCP Server chuyển lời gọi đi bằng credential của bạn, không cho agent thêm quyền nào. Khi cần gọi API, agent dùng tool `aws___run_script`: nó viết một đoạn Python và chạy trong sandbox bằng quyền IAM của bạn. Vì vậy các bước dưới đây tập trung giới hạn quyền mà tool này dùng.
 
-## Tạo role trước khi cài
+## Tạo IAM role chỉ xem cho agent
 
 Trình cài đặt lấy credential mặc định trên máy, mà đó thường là quyền rộng nhất bạn có. Vì vậy hãy làm role trước. Tạo role tên `AgentReadOnly`, cho user của bạn [assume được nó](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/), rồi gắn policy có sẵn:
 
@@ -44,7 +44,7 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
 ```
 
-`ViewOnlyAccess` cho liệt kê tài nguyên và xem cấu hình, không cho đọc dữ liệu bên trong. `ReadOnlyAccess` nghe cũng hiền nhưng đọc được cả nội dung file trong S3, chỉ dùng khi agent thật sự cần.
+`ViewOnlyAccess` cho liệt kê tài nguyên và xem cấu hình, không cho đọc dữ liệu bên trong. `ReadOnlyAccess` nghe cũng an toàn nhưng đọc được cả nội dung file trong S3, chỉ dùng khi agent thật sự cần.
 
 Khai role đó thành một profile trong `~/.aws/config`:
 
@@ -63,7 +63,7 @@ aws sts get-caller-identity --profile agent-readonly
 
 `Arn` in ra phải có chữ `AgentReadOnly`. Thấy tên khác thì sửa profile cho xong đã, khoan cài.
 
-## Cài và trỏ vào role đó
+## Cài Agent Toolkit và trỏ MCP server vào role chỉ xem
 
 Bạn cần AWS CLI 2.35.0 trở lên:
 
@@ -104,15 +104,15 @@ Trong lệnh có hai chỗ ghi region. Region trong URL là nơi đặt MCP serv
 
 Xong thì khởi động lại Claude Code.
 
-## Hỏi xem nó đang là ai
+## Kiểm tra role của agent bằng sts get-caller-identity
 
 Gõ `/mcp`, server AWS phải ở trạng thái đã kết nối. Sau đó nhờ một câu: "Dùng AWS MCP Server gọi sts get-caller-identity và cho tôi xem Arn." Trong câu trả lời phải có `AgentReadOnly`. Nếu hiện tên user của bạn thì `--profile` chưa có tác dụng, quay lại bước trên.
 
-## Đường thứ hai là Bash
+## Chặn agent chạy lệnh aws trong Bash
 
-Claude Code chạy được lệnh shell. Nó gõ `aws s3 rm` trong Bash thì lời gọi đi thẳng từ máy bạn, bằng profile mặc định, không qua MCP Server. Role chỉ xem vừa gắn cho MCP không có mặt trên đường này.
+Claude Code chạy được lệnh shell. Nó gõ `aws s3 rm` trong Bash thì lời gọi đi thẳng từ máy bạn, bằng profile mặc định, không qua MCP Server. Role chỉ xem vừa gắn cho MCP không giới hạn được lời gọi này.
 
-Trước hết, mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` để lệnh `aws` trong Bash cũng rơi vào role chỉ xem. Rồi thêm vào `.claude/settings.json`, đổi `aws-mcp` nếu server của bạn tên khác:
+Trước hết, mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` để lệnh `aws` trong Bash cũng dùng role chỉ xem. Rồi thêm vào `.claude/settings.json`, đổi `aws-mcp` nếu server của bạn tên khác:
 
 ```json
 {
@@ -128,13 +128,13 @@ Trước hết, mở Claude Code bằng `AWS_PROFILE=agent-readonly claude` đ�
 
 `ask` bắt agent dừng lại cho bạn đọc script trước khi chạy. `deny` chặn lệnh `aws` trong Bash. Cả hai vẫn còn kẽ hở: một script Python gọi boto3 không khớp luật nào ở đây, và nó tự chọn được profile khác. Muốn chắc thì máy bạn không nên có sẵn quyền quản trị lúc agent làm việc. Cho profile `default` một user hẹp, chỉ đủ assume role. Quyền rộng để ở profile riêng, cần mới đăng nhập, xong thì thoát.
 
-## Khi cần ghi, và khi cần xem lại
+## Tự chạy lệnh ghi và xem lại lời gọi bằng CloudTrail
 
 Cần tạo hay sửa gì thì để agent viết lệnh hoặc code Terraform, bạn đọc, rồi tự chạy bằng profile của mình.
 
 Muốn biết agent đã làm gì thì xem CloudTrail. Lời gọi qua MCP có `aws-mcp.amazonaws.com` ở trường `invokedBy`, nhưng AWS xếp chúng vào data event, nên phải bật ghi data event trên trail mới thấy. Lệnh chạy trong Bash thì không có dấu này. Lúc đó role riêng lại có ích: thấy `AgentReadOnly` là biết của agent.
 
-## Lỗi hay gặp lúc cài
+## Lỗi hay gặp khi cài Agent Toolkit
 
 | Bạn thấy | Vì sao | Sửa |
 |---|---|---|
@@ -144,13 +144,13 @@ Muốn biết agent đã làm gì thì xem CloudTrail. Lời gọi qua MCP có `
 | `InvalidSignatureException` | Hay do đồng hồ máy lệch | Chỉnh giờ, lệch tối đa 5 phút so với AWS |
 | Agent thấy tài nguyên lạ | Nhầm profile hoặc account | Hỏi lại `sts get-caller-identity` |
 
-## Kể lại khi phỏng vấn
+## Trả lời phỏng vấn về quyền AWS của AI agent
 
 Đã tự làm trên account cá nhân thì kể đúng như vậy:
 
 > "Em có thử nối Claude Code với AWS qua Agent Toolkit, trên account cá nhân. Em tạo riêng cho nó một role chỉ xem, kiểm tra bằng `sts get-caller-identity`, và bắt nó hỏi trước khi chạy script. Phần ghi thì em đọc rồi tự chạy. Em chưa dùng cách này trên production."
 
-Mới đọc thì nói là mới đọc. Câu nối thường là "sao không dùng key admin cho nhanh?". Agent dùng được mọi quyền của key đó, và nó làm sai cũng nhanh như làm đúng. Dặn nó cẩn thận thì không chặn được gì, quyền phải chặn ở IAM. Nên ôn trước [user, role và policy khác nhau thế nào](https://steelreed.com/interview/devops/aws-iam-user-role-policy/) và [cách đăng nhập AWS CLI an toàn](https://steelreed.com/interview/devops/aws-cli-daily-commands/).
+Mới đọc thì nói là mới đọc. Câu hỏi tiếp theo thường là "sao không dùng key admin cho nhanh?". Agent dùng được mọi quyền của key đó, và nó làm sai cũng nhanh như làm đúng. Dặn nó cẩn thận thì không chặn được gì, quyền phải chặn ở IAM. Nên ôn trước [user, role và policy khác nhau thế nào](https://steelreed.com/interview/devops/aws-iam-user-role-policy/) và [cách đăng nhập AWS CLI an toàn](https://steelreed.com/interview/devops/aws-cli-daily-commands/).
 
 ## Tham khảo
 
