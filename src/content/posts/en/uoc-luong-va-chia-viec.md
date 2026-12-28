@@ -2,7 +2,7 @@
 title: "Estimating and breaking down work when AI writes the first draft: ranges, PERT, spikes and scope negotiation"
 description: "Why software estimates miss, and why AI writing code faster doesn't make the project faster by the same amount: vertical slices and the walking skeleton, ranges instead of a single number, PERT, reference classes, story points or days, spikes, buffers and scope negotiation, with a VNPay integration example."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: practice

@@ -2,7 +2,7 @@
 title: "Ước lượng và chia việc khi AI viết bản nháp: khoảng tin cậy, PERT, spike và thương lượng phạm vi"
 description: "Vì sao ước lượng phần mềm hay trượt, và vì sao AI viết code nhanh không làm dự án nhanh tương ứng: chia việc theo vertical slice và walking skeleton, báo khoảng thay vì một con số, PERT, reference class, story point hay ngày công, spike, buffer và thương lượng phạm vi, kèm ví dụ tích hợp VNPay."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: practice

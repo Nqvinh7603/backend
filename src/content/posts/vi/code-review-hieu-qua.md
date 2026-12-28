@@ -2,7 +2,7 @@
 title: "Code review khi AI viết phần lớn code: mục tiêu, PR nhỏ và comment có nhãn"
 description: "Review để làm gì khi số PR tăng nhanh hơn sức đọc của người: chia việc giữa CI, AI và người duyệt, kích thước PR (và con số hay bị trích sai), checklist cho Java/Spring, quy trình peer và group review, comment có nhãn TODO/NIT/OPTIONAL/FYI."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: concept

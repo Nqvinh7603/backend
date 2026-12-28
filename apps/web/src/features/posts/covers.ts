@@ -41,6 +41,7 @@ const FAMILIES: [RegExp, CoverFamily][] = [
 // Khu vực → họ khi slug/tag không khớp họ nào ở trên.
 const AREA_FAMILIES: Record<string, CoverFamily> = {
   "devops-tooling": { id: "devops", theme: { bg: "#334e7a", motif: "loop", accent: "#93c5fd" }, label: { vi: "DevOps", en: "DevOps" } },
+  work: { id: "work", theme: { ...STAGE_THEMES["java-basics"] }, label: { vi: "Đi làm", en: "At work" } },
   spring: { id: "spring", theme: { ...STAGE_THEMES.spring }, label: { vi: "Spring", en: "Spring" } },
   "system-design": { id: "system-design", theme: { ...STAGE_THEMES["system-design"] }, label: { vi: "System Design", en: "System Design" } },
   database: { id: "database", theme: { ...STAGE_THEMES.database }, label: { vi: "Database", en: "Database" } },

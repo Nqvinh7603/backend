@@ -2,7 +2,7 @@
 title: "Code review: giải quyết bất đồng (cả với AI reviewer) và một buổi review mẫu"
 description: "Khi reviewer, tác giả và bot review không đồng ý: phân loại bất đồng, đi từ ý kiến sang số đo (định luật Little), leo thang và disagree-and-commit kèm ADR, qua case study chờ kiểm tra gian lận 5 phút. Người vẫn giữ quyết định nào khi AI review lượt đầu, kèm buổi review mẫu luồng đặt phòng Spring Boot."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: concept

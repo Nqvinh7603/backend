@@ -2,7 +2,7 @@
 title: "Mentoring cho senior engineer: dạy người mới khi AI viết code hộ họ"
 description: "Mentoring ở mức senior là nhân năng lực của team, và khi junior học cùng AI thì PR gọn không còn là tín hiệu đã hiểu: onboarding, pairing, review để dạy, feedback SBI, giao việc theo mức hướng dẫn, tài liệu dạy được, xử lý bất đồng, và quy tắc 'giải thích được' cho code AI viết."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: practice

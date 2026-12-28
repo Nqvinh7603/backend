@@ -2,7 +2,7 @@
 title: "Mentoring for senior engineers: teaching newcomers when AI writes their code"
 description: "Senior-level mentoring multiplies the team, and when juniors learn alongside AI, a clean PR no longer proves understanding: onboarding, pairing, review as teaching, SBI feedback, delegating at the right level of guidance, docs that teach, handling disagreement, and the 'explain it' rule for AI-written code."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: practice

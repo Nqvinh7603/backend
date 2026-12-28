@@ -2,7 +2,7 @@
 title: "Code review when AI writes most of the code: goals, small PRs and labelled comments"
 description: "What review is for when PRs arrive faster than people can read them: splitting the work between CI, AI and human reviewers, PR size (and a figure that's often misattributed), a Java/Spring checklist, peer and group review, labelled TODO/NIT/OPTIONAL/FYI comments."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: concept
