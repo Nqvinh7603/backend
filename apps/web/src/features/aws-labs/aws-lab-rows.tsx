@@ -74,7 +74,7 @@ function AwsLabRow({ item, t, locale }: { item: AwsLabListItem; t: AwsStrings; l
           <LevelMeter level={item.level} label={t.level[item.level]} />
           <span>{t.minutes(item.minutes)}</span>
           <span className="font-mono">{t.mode[item.mode]}</span>
-          {item.access === "FREE" && <span className="text-primary">{t.free}</span>}
+          {item.access === "FREE" && <span>{t.free}</span>}
           {/* Màn hẹp: trạng thái vào dòng này, để tên bài có đủ chiều ngang (cột phải 6rem làm tên gãy 3 dòng ở 375px). */}
           <span className="sm:hidden">
             <RowStatus item={item} t={t} />
@@ -91,7 +91,7 @@ function AwsLabRow({ item, t, locale }: { item: AwsLabListItem; t: AwsStrings; l
 function RowStatus({ item, t }: { item: AwsLabListItem; t: AwsStrings }) {
   if (item.passed)
     return (
-      <span className="inline-flex items-center gap-1 font-medium text-primary">
+      <span className="inline-flex items-center gap-1 font-medium text-success">
         <Check className="size-3.5" aria-hidden="true" />
         {t.passed}
       </span>
