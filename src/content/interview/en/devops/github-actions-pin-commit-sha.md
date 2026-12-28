@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A tag like `@v4` is a **movable pointer**: whoever takes over the action's repo can point it at malicious code that runs with **your job's secrets**. A **commit SHA** cannot move.
+A tag like `@v4` can be moved. Whoever takes over the action's repo can point it at malicious code that runs with your job's secrets. A commit SHA is fixed.
 
 | How you pin | Can it change after your review? | Use when |
 | --- | --- | --- |
@@ -39,9 +39,13 @@ A tag like `@v4` is a **movable pointer**: whoever takes over the action's repo 
 2. Actions run with the job's token and secrets.
 3. Pin the SHA, update with Dependabot.
 
-## 1. How do you write it?
+## 1. The tj-actions case: tags moved to a commit that printed secrets
 
-Like signing the contract version you actually read, not "whatever the other side sends next".
+In March 2025 the tags of the `tj-actions/changed-files` action were pointed at a commit that printed secrets to CI logs. More than 23,000 repos used it. Not a character changed in their workflow files, but on every run the runner downloads whatever the tag points to at that moment ([StepSecurity report](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
+
+A private repo is exposed too, since the action still comes from the hijacked repo.
+
+## 2. Pin the full 40-character SHA and let Dependabot upgrade it
 
 ```yaml
 permissions:
@@ -50,18 +54,17 @@ steps:
   - uses: some-org/changed-files@9f3c2e1b7a4d5c6e8f0a1b2c3d4e5f6a7b8c9d0e # v46.0.1
 ```
 
-The `# v46.0.1` comment tells readers which version it is; Dependabot (`package-ecosystem: github-actions`) opens a PR when a new one ships.
+The `# v46.0.1` comment tells readers which version the SHA belongs to. With `package-ecosystem: github-actions` in the Dependabot config, a new version arrives as a PR for you to review. Repo and organization settings also have an option to require actions pinned to a full-length SHA; turn it on.
 
-## 2. Extra layers
+## 3. What a SHA pin does not cover
 
-- Turn on **require actions to be pinned to a full-length commit SHA** in org or repo settings.
-- Keep deploy secrets in an **environment** with required reviewers, so test jobs cannot read them.
-- Replace long-lived access keys with **OIDC**, so tokens expire within minutes.
-- A SHA pin only freezes the action you call: if it calls other actions by tag, or pulls a Docker image by tag, those parts can still change.
+The SHA freezes only the action you call. If that action calls others by tag, or pulls a Docker image by tag, those inner parts can still change. So limit the damage malicious code could do:
+
+- Keep deploy secrets in an environment with required reviewers, where test jobs can't read them.
+- Replace long-lived access keys with OIDC, whose tokens expire after a short time.
 
 ## Follow-up questions
 
-- **AI wrote a workflow using `@main`?** Send it back; that runs code someone else can change at any time.
+- **What if AI wrote a workflow using `@main`?** Ask for a change, because every new commit of theirs would run straight in your CI.
 - **A full pipeline for Spring Boot?** See [A GitHub Actions pipeline for Spring Boot](https://steelreed.com/en/interview/devops/github-actions-spring-boot-pipeline/).
-- **A real case?** tj-actions/changed-files, March 2025: its tags were moved to a commit that printed secrets to CI logs ([StepSecurity report](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
-- **Trap:** "Pinned to a SHA, so no updates needed." You still upgrade to get fixes, through a reviewed PR.
+- **Trap:** Pin a SHA and forget it, and you stop getting security fixes as well. You still have to upgrade, through a reviewed PR.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Each PR's CI tests it **on the old `main`**. Git sees no conflict, but **nobody built the combination**. A **merge queue** builds the combined result before it lands on `main`.
+Each PR's CI tests that PR against the old `main`, and nobody has built the two together. A merge queue builds the combined result first and lets it into `main` only when green.
 
 ```mermaid
 flowchart TD
@@ -37,15 +37,19 @@ flowchart TD
 
 **3 points to say:**
 
-1. Green on old `main` is not green on new `main`.
+1. Green on old `main` may be red once combined.
 2. No conflict can still mean broken.
 3. Use a merge queue or require up to date.
 
-## 1. Turning on the merge queue with GitHub Actions
+## 1. PR A renames a method, PR B calls the old name
 
-Like two cooks each tweaking the same recipe: each tastes their own version and likes it, combined it is too salty.
+PR A renames `findActive()` to `findEnabled()`. PR B, opened earlier, adds a new call to `findActive()` in another file. The old method still exists on B's branch, so B's CI is green.
 
-In the `main` ruleset: enable **Require merge queue**, with `build` as a required check. The workflow must also run on the `merge_group` event:
+A merges first. B's CI doesn't re-run when `main` moves and its old green result still counts, so B merges too. Git reports no conflict because the PRs edit different lines. Then `main` builds, and the compiler can't find `findActive()`.
+
+## 2. A merge queue needs the workflow to run on `merge_group`
+
+In the `main` ruleset, enable Require merge queue and make `build` a required check. GitHub creates a temporary branch from `main`, the PRs ahead of it and this PR, and runs CI on that branch.
 
 ```yaml
 on:
@@ -53,15 +57,14 @@ on:
   merge_group:        # CI runs on the merged result the queue creates
 ```
 
-Without `merge_group` the check never reports back and the queue waits forever.
+Without the `merge_group` line, `build` never runs for the temporary branch, so the PR waits and never merges.
 
-## 2. Which option?
+## 3. Require up to date is enough for a team with few PRs
 
-- **Require branch up to date**: simple, but every change to `main` forces every PR to rebase and re-run; with a big team it jams.
-- **Merge queue**: queues, merges and tests in turn on its own; fits repos with many PRs a day, especially when agents open PRs nonstop.
+The option Require branches to be up to date makes a PR catch up with the latest `main` and re-run CI before merging. It is one checkbox, but each PR that lands forces all the others to repeat that step. With a few PRs a day, choose it. When PRs open all the time, use a merge queue.
 
 ## Follow-up questions
 
-- **Queue slow because CI takes 20 minutes?** Let the queue batch several PRs per run, and make CI faster.
-- **Blocking red PRs in the first place?** See [How do you stop a PR that breaks the build from merging?](https://steelreed.com/en/interview/devops/ci-required-checks-block-merge/).
-- **Trap:** "No conflict means a safe merge." Git compares lines of text; it does not know whether the code still compiles.
+- **Is the queue slow because CI takes 20 minutes?** Let it batch several PRs per run, and shorten CI.
+- **How do you block red PRs in the first place?** See [How do you stop a PR that breaks the build from merging?](https://steelreed.com/en/interview/devops/ci-required-checks-block-merge/).
+- **Trap:** Don't take the absence of a Git conflict as proof that a merge is safe. Git only compares lines of text, and the combined code may not compile.

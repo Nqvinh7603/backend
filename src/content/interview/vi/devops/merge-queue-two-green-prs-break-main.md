@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-CI của mỗi PR chỉ test PR đó **trên `main` cũ**. Git không báo conflict, nhưng **bản gộp chưa ai build**. **Merge queue** build bản gộp trước khi merge.
+CI của mỗi PR chỉ test PR đó với `main` cũ, chưa ai build bản gộp cả hai. Merge queue build bản gộp trước, xanh mới cho vào `main`.
 
 ```mermaid
 flowchart TD
@@ -41,11 +41,15 @@ flowchart TD
 2. Không conflict vẫn có thể hỏng.
 3. Bật merge queue hoặc require up to date.
 
-## 1. Bật merge queue trên GitHub Actions
+## 1. PR A đổi tên method, PR B gọi tên cũ
 
-Giống hai người cùng sửa một công thức nấu ăn, mỗi người nếm bản của mình thấy ngon, gộp lại thì mặn.
+PR A đổi `findActive()` thành `findEnabled()`. PR B mở từ trước, thêm một chỗ gọi `findActive()` ở file khác. Trên nhánh của B method cũ vẫn còn, nên CI của B xanh.
 
-Ruleset của `main`: bật **Require merge queue**, required check là `build`. Workflow phải chạy cả sự kiện `merge_group`:
+A được merge trước. CI của B không chạy lại khi `main` đổi, nên B vẫn xanh và cũng được merge. Git không báo conflict vì hai PR sửa những dòng khác nhau. Khi `main` build, trình biên dịch báo không tìm thấy `findActive()`.
+
+## 2. Merge queue cần workflow chạy sự kiện `merge_group`
+
+Trong ruleset của `main`, bật Require merge queue và chọn check `build` là bắt buộc. GitHub tạo một nhánh tạm gồm `main`, các PR đứng trước và PR này, rồi chạy CI trên nhánh đó.
 
 ```yaml
 on:
@@ -53,15 +57,14 @@ on:
   merge_group:        # CI chạy trên bản gộp do queue tạo ra
 ```
 
-Thiếu `merge_group` thì check không bao giờ báo về, queue đứng mãi.
+Thiếu dòng `merge_group` thì `build` không chạy cho nhánh tạm và PR không merge được.
 
-## 2. Chọn cách nào?
+## 3. Require up to date đủ dùng cho team ít PR
 
-- **Require branch up to date**: đơn giản, nhưng mỗi lần `main` đổi thì mọi PR phải rebase và chạy lại; team đông thì nghẽn.
-- **Merge queue**: tự xếp hàng, gộp và test theo lượt; hợp với repo nhiều PR mỗi ngày, nhất là khi agent mở PR liên tục.
+Tuỳ chọn Require branches to be up to date bắt PR phải cập nhật theo `main` mới nhất và chạy lại CI trước khi merge. Nhưng cứ một PR vào `main` là các PR còn lại phải làm lại. Vài PR mỗi ngày thì nên chọn cách này, còn PR mở liên tục thì dùng merge queue.
 
 ## Câu hỏi nối tiếp
 
-- **Queue chậm vì CI 20 phút?** Cho queue gộp nhiều PR một lượt, và làm CI nhanh hơn.
+- **Queue chậm vì CI mất 20 phút?** Cho queue gộp nhiều PR vào một lượt, và rút ngắn CI.
 - **Chặn PR đỏ ngay từ đầu?** Xem [Làm sao để PR hỏng build không merge được?](https://steelreed.com/interview/devops/ci-required-checks-block-merge/).
-- **Bẫy:** "Không conflict là merge an toàn." Git chỉ so dòng chữ, không biết code còn compile hay không.
+- **Bẫy:** Git không báo conflict chưa có nghĩa là merge an toàn. Git chỉ so dòng chữ, code gộp xong có thể không compile.

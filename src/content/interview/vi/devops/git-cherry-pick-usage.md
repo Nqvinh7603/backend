@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`git cherry-pick <commit>` lấy **thay đổi của một commit**, **áp lên nhánh hiện tại thành commit mới** (hash khác). Dùng khi cần **vài commit cụ thể**, như đưa bản sửa từ `main` xuống nhánh release.
+`git cherry-pick <commit>` lấy thay đổi của một commit rồi tạo commit mới trên nhánh hiện tại. Dùng khi chỉ cần vài commit cụ thể, như đưa bản sửa từ `main` xuống nhánh release.
 
 ```mermaid
 flowchart TD
@@ -37,17 +37,15 @@ flowchart TD
   C -->|"bỏ cuộc"| A["cherry-pick --abort"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Sao chép thành commit mới.
-2. Dùng `-x` để ghi nguồn.
+1. Commit mới có hash khác.
+2. `-x` ghi lại commit nguồn.
 3. Sửa trên `main` rồi pick xuống.
 
-## 1. Dùng thế nào?
+## 1. Đưa một bản sửa lỗi từ `main` xuống `release/2.3`
 
-Giống chép một công thức hay từ sổ của bạn sang sổ mình: sổ bạn vẫn còn nguyên, sổ mình có một bản chép mới.
+Bản 2.3 đang chạy production và dính một lỗi đã được sửa trên `main` ở commit `4f2a9c1`. Trên `main` còn nhiều tính năng chưa phát hành, nên bạn chỉ lấy đúng commit đó:
 
 ```bash
 git switch release/2.3
@@ -56,23 +54,21 @@ git cherry-pick a1b2c3d e4f5a6b     # nhiều commit theo thứ tự
 git cherry-pick A^..B               # từ A tới B, gồm cả A
 ```
 
-Gặp conflict: sửa file, `git add`, rồi `git cherry-pick --continue`; muốn huỷ thì `--abort`.
+Commit gốc vẫn nằm trên `main`. Commit trên release có cha khác nên hash cũng khác, và dòng do `-x` thêm vào giúp người sau tìm lại nguồn.
 
-## 2. Hướng nào là đúng?
+## 2. Sửa trên `main` trước để bản sau không dính lại lỗi
 
-| Cách | Đánh giá |
-|---|---|
-| Sửa trên `main` → pick xuống `release` | nên: bản sửa luôn có ở nhánh chính |
-| Sửa trên `release` → pick lên `main` | dễ quên, lần release sau lỗi quay lại |
-| Pick hàng chục commit định kỳ | không nên: dùng merge hoặc rebase |
+Nếu sửa trên release rồi định pick ngược lên `main`, chỉ cần quên bước sau là bản phát hành kế tiếp lại có lỗi cũ. Sửa trên `main` trước thì nhánh chính luôn có bản sửa.
 
-## 3. Vì sao hay conflict?
+Nếu định kỳ phải pick hàng chục commit thì nên chuyển sang merge hoặc rebase.
 
-Commit được chọn có thể **dựa vào commit trước đó** mà nhánh đích chưa có. Khi đó phải pick cả commit nền, hoặc sửa tay.
+## 3. Conflict do nhánh đích thiếu commit nền
+
+Commit được chọn có thể sửa một hàm mà commit trước đó mới thêm vào, trong khi release chưa có hàm này. Bạn pick cả commit nền, hoặc sửa file bằng tay, `git add` rồi `git cherry-pick --continue`. Muốn huỷ thì dùng `--abort`.
 
 ## Câu hỏi nối tiếp
 
-- **Merge `main` vào release cho nhanh?** Không; nó kéo theo mọi tính năng chưa phát hành.
-- **Kiểm commit đã pick sang chưa?** `git cherry -v release/2.3 main`: dòng `+` là commit của `main` chưa có bản tương đương trên release, dòng `-` là đã có.
-- **Pick một merge commit?** Phải chỉ nhánh cha bằng `-m 1`; thường pick từng commit gốc sẽ rõ hơn.
-- **Bẫy:** "Cherry-pick là chuyển commit sang nhánh khác." Nó **sao chép**, commit gốc vẫn ở nhánh cũ.
+- **Merge `main` vào release cho nhanh được không?** Không nên, vì mọi tính năng chưa phát hành sẽ vào theo.
+- **Kiểm commit đã pick sang chưa?** `git cherry -v release/2.3 main`: dòng `+` là commit chưa có bản tương đương trên release, dòng `-` là đã có.
+- **Pick một merge commit?** Phải chỉ nhánh cha bằng `-m 1`; pick từng commit gốc thường rõ hơn.
+- **Bẫy:** Cherry-pick sao chép commit chứ không chuyển nó đi. Commit nhầm nhánh thì pick xong vẫn phải tự xoá commit ở nhánh cũ.

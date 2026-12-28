@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tag `@v4` là **con trỏ đổi được**: ai chiếm repo action là trỏ sang code độc, chạy với **secret của job**. **Commit SHA** không đổi được.
+Tag `@v4` trỏ lại được. Ai chiếm repo action có thể trỏ nó sang code độc chạy với secret của job. Commit SHA thì cố định.
 
 | Cách ghim | Đổi được sau khi bạn duyệt? | Dùng khi |
 | --- | --- | --- |
@@ -39,9 +39,13 @@ Tag `@v4` là **con trỏ đổi được**: ai chiếm repo action là trỏ sa
 2. Action chạy với token và secret của job.
 3. Ghim SHA, cập nhật bằng Dependabot.
 
-## 1. Viết thế nào?
+## 1. Vụ tj-actions: tag trỏ sang commit in secret ra log
 
-Giống ký hợp đồng theo bản đã đọc, không theo "bản mới nhất bên kia gửi".
+Tháng 3/2025, tag của action `tj-actions/changed-files` bị trỏ sang một commit in secret ra log CI, trong khi hơn 23.000 repo đang dùng nó. Workflow của họ không đổi, nhưng lần chạy nào runner cũng tải code mà tag đang trỏ tới ([báo cáo của StepSecurity](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
+
+Repo private cũng bị, vì action vẫn được tải từ repo bị chiếm.
+
+## 2. Ghim SHA đủ 40 ký tự và để Dependabot nâng bản
 
 ```yaml
 permissions:
@@ -50,18 +54,17 @@ steps:
   - uses: some-org/changed-files@9f3c2e1b7a4d5c6e8f0a1b2c3d4e5f6a7b8c9d0e # v46.0.1
 ```
 
-Ghi chú `# v46.0.1` để người đọc biết bản nào; Dependabot (`package-ecosystem: github-actions`) mở PR khi có bản mới.
+Ghi chú `# v46.0.1` cho biết SHA ứng với bản nào. Khai `package-ecosystem: github-actions` cho Dependabot để nó mở PR khi có bản mới. Trong Settings, bật thêm tuỳ chọn chỉ cho chạy action đã ghim SHA.
 
-## 2. Thêm lớp chặn
+## 3. Phần mà ghim SHA không bảo vệ được
 
-- Bật tuỳ chọn **chỉ cho phép action đã ghim SHA** trong Settings của tổ chức hoặc repo.
-- Secret deploy để trong **environment** có người duyệt, job test không đọc được.
-- Thay access key dài hạn bằng **OIDC** để token hết hạn sau vài phút.
-- Ghim SHA chỉ khoá action bạn gọi: action đó gọi action khác theo tag, hoặc kéo image Docker theo tag, thì phần đó vẫn đổi được.
+SHA chỉ khoá code của action bạn gọi. Nếu action đó gọi action khác hoặc kéo image Docker theo tag, phần bên trong vẫn đổi được. Vì vậy cần thêm hai việc:
+
+- Để secret deploy trong environment có người duyệt.
+- Thay access key dài hạn bằng OIDC, token sớm hết hạn.
 
 ## Câu hỏi nối tiếp
 
-- **AI viết workflow dùng `@main`?** Trả lại; đó là chạy code người khác sửa lúc nào cũng được.
+- **AI viết workflow dùng `@main` thì sao?** Yêu cầu sửa, vì commit mới nào của họ cũng chạy trong CI của bạn.
 - **Pipeline đầy đủ cho Spring Boot?** Xem [Pipeline GitHub Actions cho Spring Boot](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/).
-- **Ví dụ thật?** tj-actions/changed-files, tháng 3/2025: tag bị trỏ sang commit in secret ra log CI ([báo cáo của StepSecurity](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
-- **Bẫy:** "Ghim SHA rồi thì không phải cập nhật." Vẫn phải nâng bản để nhận bản vá, qua PR có duyệt.
+- **Bẫy:** Ghim SHA rồi bỏ đó thì không nhận được bản vá bảo mật. Vẫn phải nâng bản qua PR được duyệt.

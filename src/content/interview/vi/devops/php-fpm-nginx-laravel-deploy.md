@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Nginx** nhận request, tự trả file tĩnh, chuyển file `.php` cho **PHP-FPM** (nhóm process chạy PHP) qua **FastCGI**. Laravel còn hai thứ chạy nền: **queue worker** (systemd/supervisor giữ sống) và **scheduler** (cron mỗi phút).
+Nginx tự trả file tĩnh, còn request PHP thì chuyển cho PHP-FPM qua FastCGI. Queue worker chạy nền do systemd giữ, scheduler do cron gọi mỗi phút.
 
 ```mermaid
 flowchart TD
@@ -43,34 +43,45 @@ flowchart TD
 2. 502 thường là PHP-FPM chết hoặc sai socket.
 3. Deploy xong phải `queue:restart`.
 
-## 1. Nginx nói chuyện với PHP-FPM thế nào?
+## 1. `GET /orders/42` đi từ Nginx sang PHP-FPM
 
-Giống quầy lễ tân và bếp: lễ tân tự đưa nước (file tĩnh), món nấu thì chuyển vào bếp (PHP-FPM).
+```nginx
+root /var/www/app/public;
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+location ~ \.php$ {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+}
+```
 
-- `root /var/www/app/public;` để `.env` và code không lộ ra web.
-- `try_files $uri $uri/ /index.php?$query_string;`
-- `fastcgi_pass unix:/run/php/php8.3-fpm.sock;`
-- Số process do `pm.max_children` trong pool quyết định; hết process thì request phải chờ.
+Trong `public/` không có file nào tên `orders/42`, nên `try_files` chuyển sang `index.php`. Nginx gửi request này qua socket cho một process PHP-FPM, Laravel chạy rồi trả kết quả về. File CSS có thật trong `public/` thì Nginx trả luôn.
 
-## 2. Các bước deploy?
+Số process PHP tối đa là `pm.max_children`. Khi tất cả đều bận, request mới phải chờ.
+
+## 2. Các lệnh deploy và lý do `queue:restart` đứng cuối
 
 1. `composer install --no-dev --optimize-autoloader`
 2. `php artisan migrate --force`
-3. `php artisan config:cache && php artisan route:cache` (từ đây `env()` gọi ngoài file config trả `null`)
-4. `systemctl reload php8.3-fpm` (xoá OPcache), rồi `php artisan queue:restart`
+3. `php artisan config:cache && php artisan route:cache`
+4. `systemctl reload php8.3-fpm` để xoá OPcache
+5. `php artisan queue:restart`
 
-Thư mục `storage/` và `bootstrap/cache/` phải ghi được bởi user chạy FPM (`www-data`).
+Worker là process sống lâu, giữ code đã nạp trong RAM. Lệnh cuối báo nó thoát sau job hiện tại, systemd mở lại với code mới. Sau bước 3, `env()` gọi ngoài file config trả `null`. User chạy FPM (`www-data`) cần quyền ghi vào `storage/` và `bootstrap/cache/`.
 
-## 3. Queue và cron chạy ở đâu?
+## 3. Queue worker chạy bằng systemd, scheduler chạy bằng cron
 
-| Việc | Cách chạy |
-| --- | --- |
-| Queue worker | `php artisan queue:work`, unit systemd `Restart=always` |
-| Scheduler | cron: `* * * * * php /var/www/app/artisan schedule:run` |
+Tạo một unit systemd chạy `php artisan queue:work` với `Restart=always`. Scheduler chỉ cần một dòng cron, còn lịch từng việc khai trong code Laravel:
+
+```text
+* * * * * php /var/www/app/artisan schedule:run
+```
 
 ## Câu hỏi nối tiếp
 
-- **502 hay 504?** 502: FPM không trả lời (chết, sai đường socket); 504: script chạy quá `fastcgi_read_timeout`.
-- **Chạy trong Docker?** Hai container `nginx` và `php-fpm` chung volume code, `fastcgi_pass php:9000`.
-- **Deploy kiểu đổi symlink `current` mà vẫn chạy code cũ?** OPcache nhớ theo đường dẫn; dùng `$realpath_root` trong Nginx, hoặc reload FPM sau mỗi lần đổi.
-- **Bẫy:** trỏ `root` vào thư mục gốc dự án, ai cũng tải được `/.env`.
+- **502 khác 504 thế nào?** 502 là FPM không trả lời được; 504 là script chạy quá `fastcgi_read_timeout`.
+- **Chạy trong Docker?** Hai container `nginx` và `php-fpm` chung volume code, Nginx dùng `fastcgi_pass php-fpm:9000`.
+- **Đổi symlink `current` mà vẫn chạy code cũ?** OPcache nhớ theo đường dẫn. Dùng `$realpath_root` như trên, hoặc reload FPM sau mỗi lần đổi.
+- **Bẫy:** Trỏ `root` vào thư mục gốc dự án thì ai cũng tải được `/.env`, trong đó có mật khẩu DB.

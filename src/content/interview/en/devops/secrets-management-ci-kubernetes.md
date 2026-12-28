@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Secrets **never live in code or images**. Pipelines use **OIDC** to get cloud access that **lasts minutes** instead of long-lived keys. A Kubernetes Secret is **just base64**, so the source of truth should be a dedicated **secret store**.
+Keep secrets out of code and images. CI uses OIDC to get short-lived cloud access. The source of truth is Vault or a secret manager, because a Kubernetes Secret is only base64.
 
 ```mermaid
 flowchart TD
@@ -34,36 +34,36 @@ flowchart TD
   KS -->|"mounted as file"| P["Pod"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. CI uses OIDC, no long-lived keys.
-2. K8s Secrets aren't encryption.
+2. Base64 is not encryption.
 3. Leaked secret: revoke first.
 
-## 1. How do you protect secrets in pipelines?
+## 1. A deploy job gets cloud access through OIDC
 
-Like a building visitor pass: issued per visit and void when time's up, instead of handing out the master key.
+A deploy job needs permission to push an image to the cloud. An access key stored in CI works until someone revokes it. With OIDC the job asks GitHub for a signed token that names the repo and branch. The cloud checks it and returns short-lived credentials, usually valid from a few minutes to an hour.
 
-- **OIDC**: the job asks GitHub for a signed token, and the cloud exchanges it for access **lasting minutes**, limited by repo and branch. No key left to leak.
-- **Pin third-party actions by commit SHA**, not tag, since tags can be moved to malicious code.
-- Minimal `permissions:`; **no secrets** for jobs running code from outsiders' PRs.
+Any secrets still in CI can be read by untrusted code. Pin third-party actions to a commit SHA, keep `permissions:` minimal, and give no secrets to jobs that run code from outsiders' PRs.
 
-## 2. Why isn't a Kubernetes Secret enough?
+## 2. One command reads a Kubernetes Secret
 
-- **Base64 isn't encryption**: anyone who can read Secrets in the namespace has the value.
-- Improve it: turn on **encryption at rest**, strict permissions, **mount as files** instead of env vars, sync from **Vault or a cloud secret manager** (with audit and rotation).
+```bash
+kubectl get secret db -o jsonpath='{.data.password}' | base64 -d
+```
 
-## 3. Pushed a secret to `main` by mistake?
+Anyone allowed to read Secrets in the namespace can run this. So restrict access with RBAC, and turn on etcd encryption so that someone holding a copy of etcd can't read the values.
 
-1. **Revoke it and issue a new one now**: bots scan public GitHub within minutes.
-2. Check **access logs** to see whether it was used.
-3. Only then clean Git history; clones and forks still hold copies.
+Keep the original in Vault or the cloud's secret manager, which has access logs and rotation, and let External Secrets sync it into the cluster. Mount secrets into pods as files. Environment variables easily end up in logs when an app dumps its config, and they can't change while the container is running.
+
+## 3. Handling an API key pushed to `main`
+
+1. Revoke the key and issue a new one now. Bots scanning public GitHub can find it within minutes.
+2. Check the access logs to see whether it was used.
+3. Only then remove it from Git history. Clones and forks still have it.
 
 ## Follow-up questions
 
-- **Rotating a DB password without downtime?** Keep two valid passwords for a while.
-- **Spring Boot reading mounted secret files?** `spring.config.import=configtree:/etc/secrets/`.
-- **Trap:** "Deleting the commit with the secret is enough." A key that reached Git must be treated as leaked and replaced.
+- **How do you rotate a DB password without downtime?** Keep two credentials valid, move the app to the new one, then disable the old one.
+- **How does Spring Boot read secrets mounted as files?** `spring.config.import=configtree:/etc/secrets/`.
+- **Trap:** Many people force push the commit away and call it done. The key still works, so anyone who already copied it can keep using it.

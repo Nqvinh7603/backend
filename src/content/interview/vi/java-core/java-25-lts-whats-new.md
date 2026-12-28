@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java 25 (9/2025) là **LTS kế tiếp 21**. Code gần như không phải sửa; lợi chính ở **runtime**: hết pinning; khởi động nhanh hơn và heap nhỏ hơn **khi bật thêm cờ**.
+Java 25 (9/2025) là LTS kế tiếp 21. Code gần như không phải sửa, lợi chính ở runtime. Khởi động nhanh hơn và heap nhỏ hơn cần bật thêm cờ.
 
 | Nhóm | Có gì (bản ra chính thức) |
 | --- | --- |
@@ -39,9 +39,13 @@ Java 25 (9/2025) là **LTS kế tiếp 21**. Code gần như không phải sửa
 2. Lợi chính ở runtime, không ở cú pháp.
 3. Structured concurrency vẫn là preview.
 
-## 1. Thay đổi ngôn ngữ trông thế nào?
+## 1. Virtual thread hết pinning, AOT cache và compact headers
 
-Giống điện thoại lên đời: máy nhanh hơn, pin lâu hơn, vài phím tắt mới.
+Trên Java 21, một virtual thread chờ I/O bên trong khối `synchronized` sẽ giữ luôn thread hệ điều hành đang chạy nó, gọi là pinning. Nhiều request cùng làm vậy thì hết thread. Từ JDK 24, virtual thread nhả thread đó ra khi chờ.
+
+Hai phần còn lại phải tự bật. AOT cache lưu class đã nạp từ một lần chạy thử, dùng với `-XX:AOTCache=app.aot` để khởi động nhanh hơn. `-XX:+UseCompactObjectHeaders` giảm header mỗi object từ 12 xuống 8 byte, có lợi khi có nhiều object nhỏ.
+
+## 2. Biến `_` và code trước `super(...)`
 
 ```java
 for (var _ : items) count++;              // biến không dùng: _ (Java 22)
@@ -52,14 +56,17 @@ Child(String s) {
 }
 ```
 
-## 2. Nâng lên thì vỡ ở đâu?
+Trước Java 25, `super(...)` phải là lệnh đầu tiên trong constructor.
 
-- **Cờ JVM cũ**: `-XX:+ZGenerational` bị bỏ qua; `-Djava.security.manager` làm JVM **không khởi động** (từ 24).
-- **Thư viện cũ** gọi `sun.misc.Unsafe`: JDK 24+ in cảnh báo; nâng thư viện.
-- **Preview**: `StructuredTaskScope` cần `--enable-preview`, tới Java 27 vẫn vậy.
+## 3. Cờ JVM và thư viện cần kiểm trước khi nâng
+
+- `-Djava.security.manager` làm JVM không khởi động được, từ JDK 24.
+- `-XX:+ZGenerational` bị bỏ qua, nên xoá khỏi script.
+- Thư viện cũ dùng `sun.misc.Unsafe` làm JDK 24+ in cảnh báo; nên nâng thư viện.
+- `StructuredTaskScope` cần `--enable-preview`, tới Java 27 vẫn vậy.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao chờ LTS?** Bản không LTS (26, 27) chỉ được vá 6 tháng; LTS được vá nhiều năm. LTS kế tiếp dự kiến là 29 (9/2027).
+- **Vì sao nhiều công ty chờ LTS?** Bản 26, 27 chỉ được vá 6 tháng, LTS được vá nhiều năm. LTS kế tiếp dự kiến là 29 (9/2027).
 - **Spring Boot 4 cần Java mấy?** Tối thiểu 17, chạy tốt trên 25.
-- **Bẫy:** "Java 25 thêm virtual thread." Virtual thread chính thức từ 21; JDK 24 bỏ pinning do `synchronized`.
+- **Bẫy:** Virtual thread hay bị kể là điểm mới của Java 25. Nó chính thức từ 21; phần mới là JDK 24 bỏ pinning do `synchronized`.
