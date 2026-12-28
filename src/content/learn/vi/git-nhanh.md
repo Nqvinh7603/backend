@@ -4,19 +4,13 @@ goal: Thử một ý mới mà không làm hỏng bản đang chạy, rồi gộ
 minutes: 30
 ---
 
-Bạn đang thêm báo cáo theo tuần cho Sổ chi tiêu, mới được một nửa nên chương trình chưa chạy. Đúng lúc đó bạn thấy bản cũ cộng sai tiền, phải sửa ngay. Hai việc nằm lẫn trong một thư mục.
+Bạn đang thêm báo cáo theo tuần cho Sổ chi tiêu, mới được một nửa nên chương trình chưa chạy được. Đúng lúc đó An nhắn: bản đang dùng cộng sai tiền, sửa ngay giúp. Bản đang dùng thì giờ lẫn với đống code dang dở.
 
-## Nói dễ hiểu
+Nếu lúc bắt đầu làm báo cáo bạn rẽ sang một nhánh (branch) thì đã khác. Commit của báo cáo nối vào nhánh đó, còn `main` vẫn là bản chạy được, lúc nào cũng quay về sửa được.
 
-**Nhánh** (branch) là một cái tên chỉ vào một commit. Bạn đứng ở nhánh nào thì commit mới nối vào nhánh đó, các nhánh khác giữ nguyên.
+## Rẽ nhánh
 
-Nhánh giống cái kẹp đánh dấu trang trong nhật ký: thêm kẹp thì sách không dày lên. Khác ở chỗ bạn viết thêm trang thì cái kẹp đang dùng tự dời theo.
-
-**Merge** là gộp phần việc của một nhánh vào nhánh bạn đang đứng.
-
-## Viết thử
-
-**Bước 1: chuẩn bị.** Tạo một repo nháp:
+Tập trong một repo nháp:
 
 ```bash
 mkdir nhap-nhanh
@@ -27,8 +21,6 @@ git init
 ```output
 Initialized empty Git repository in /Users/lan/nhap-nhanh/.git/
 ```
-
-Tạo `Main.java` trong đó:
 
 ```java file="Main.java"
 void main() {
@@ -49,7 +41,7 @@ git commit -m "Tính tổng hai khoản chi"
  create mode 100644 Main.java
 ```
 
-**Bước 2: tách nhánh.** `-c` là tạo mới (create) rồi chuyển sang luôn:
+Tạo nhánh mới rồi chuyển sang luôn, `-c` là create:
 
 ```bash
 git switch -c xe-buyt
@@ -59,7 +51,7 @@ git switch -c xe-buyt
 Switched to a new branch 'xe-buyt'
 ```
 
-Thêm tiền xe buýt rồi commit:
+Sửa file để thêm tiền xe buýt:
 
 ```java file="Main.java"
 void main() {
@@ -82,9 +74,11 @@ git switch main
 Switched to branch 'main'
 ```
 
-Mở lại `Main.java`: dòng `bus` biến mất. Nó vẫn nằm ở nhánh `xe-buyt`, còn thư mục đang hiện bản của `main`.
+Mở lại `Main.java`: dòng `bus` biến mất. Đừng lo, nó vẫn nằm ở nhánh `xe-buyt`. Khi bạn chuyển về `main`, Git thay file trong thư mục cho khớp với `main`.
 
-**Bước 3: gộp.** Bạn đang đứng ở `main`, nên kéo `xe-buyt` vào:
+## Gộp về main
+
+Đứng ở nhánh muốn nhận, gọi tên nhánh muốn lấy. Việc này gọi là merge:
 
 ```bash
 git merge xe-buyt
@@ -99,9 +93,11 @@ Fast-forward
 Deleted branch xe-buyt (was c222ad3).
 ```
 
-Gộp xong thì xoá tên nhánh được. Các commit vẫn còn, vì từ `main` đi tới được chúng.
+Chữ `Fast-forward` cho biết Git đã đi đường tắt. Từ lúc bạn rẽ ra, `main` chưa có gì mới, nên Git chỉ dời tên `main` lên commit mới nhất. Tên nhánh `xe-buyt` giờ thừa nên xoá được. Các commit vẫn còn, vì từ `main` đi tới được chúng.
 
-**Bước 4: conflict.** Nhánh `hom-nay` đổi câu chữ của dòng in:
+## Hai bên sửa cùng một dòng
+
+Nhánh `hom-nay` đổi câu chữ của dòng in:
 
 ```bash
 git switch -c hom-nay
@@ -132,7 +128,7 @@ git switch main
 Switched to branch 'main'
 ```
 
-Trên `main`, sửa đúng dòng đó theo ý khác:
+Trong lúc đó, trên `main` có người sửa đúng dòng này theo ý khác:
 
 ```java file="Main.java"
 void main() {
@@ -157,7 +153,7 @@ CONFLICT (content): Merge conflict in Main.java
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-**Conflict** (xung đột) nghĩa là Git không tự chọn được. Nó ghi cả hai bản vào file:
+Đây là conflict (xung đột). Để gộp, Git tìm commit chung gần nhất, ở đây là "Thêm tiền xe buýt", rồi xem mỗi bên đã đổi gì so với nó. Chỗ nào chỉ một bên đổi thì lấy bên đó. Còn dòng này hai bên đổi theo hai cách, Git không biết ý ai đúng nên ghi cả hai vào file và chờ bạn:
 
 ```text same="Main.java"
 <<<<<<< HEAD
@@ -167,7 +163,7 @@ Automatic merge failed; fix conflicts and then commit the result.
 >>>>>>> hom-nay
 ```
 
-Phần trên `=======` là của nhánh bạn đang đứng, phần dưới là của nhánh kéo vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai ý, và xoá ba dòng dấu:
+Phía trên `=======` là của nhánh bạn đang đứng, phía dưới là của nhánh kéo vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai ý, và xoá ba dòng dấu:
 
 ```java file="Main.java"
 void main() {
@@ -178,7 +174,7 @@ void main() {
 }
 ```
 
-Chạy thử chương trình. Đúng rồi thì `git add` để báo đã gỡ xong, và commit:
+Chạy thử chương trình trước đã. Git không cản bạn commit cả dấu `<<<<<<<`, tới lúc dịch Java mới kêu. Chạy đúng rồi thì `git add` để báo đã gỡ xong:
 
 ```bash
 git add Main.java
@@ -197,28 +193,7 @@ git log --oneline --graph
 * 1e69496 Tính tổng hai khoản chi
 ```
 
-Chưa muốn gỡ thì chạy `git merge --abort` thay cho `git add`: project trở về như trước khi merge.
-
-## Bên trong máy
-
-Một nhánh chỉ chứa một mã commit. `HEAD` là chỗ bạn đang đứng, thường nó chỉ vào một nhánh:
-
-```bash
-git rev-parse main
-git symbolic-ref HEAD
-```
-
-```output
-7f5ad08b1259464d81997b9954cd9eec2508dfbe
-refs/heads/main
-```
-
-Khi commit, Git tạo commit mới có cha là commit hiện tại, rồi dời tên nhánh sang đó. Khi `switch`, Git đổi `HEAD` rồi thay file trong thư mục cho khớp với nhánh kia.
-
-Merge có hai kiểu:
-
-- **Fast-forward** (bước 3): `main` chưa có gì mới từ lúc tách nhánh. Git chỉ dời tên `main` lên.
-- **Commit gộp** (merge commit, bước 4): cả hai bên đều có commit mới. Git tạo một commit có **hai cha**. Không có conflict thì nó mở Vim hỏi lời ghi, gõ `:wq` rồi `Enter` để nhận câu có sẵn.
+Lần này `main` có commit riêng nên không đi đường tắt được. Git tạo một commit gộp (merge commit) có hai cha:
 
 ```mermaid
 flowchart RL
@@ -230,11 +205,23 @@ flowchart RL
     T(["hom-nay"]) -.-> H
 ```
 
-Để gộp, Git tìm commit chung gần nhất, ở đây là "Thêm tiền xe buýt", rồi xem mỗi bên đã đổi gì so với nó. Chỗ chỉ một bên đổi thì lấy bên đó. Hai bên đổi cùng một chỗ theo hai cách thì Git không biết ý ai đúng, nên hỏi bạn.
+Merge kiểu này mà không có conflict thì Git mở Vim hỏi lời ghi, gõ `:wq` rồi `Enter` để nhận câu có sẵn. Gặp conflict mà chưa muốn gỡ, chạy `git merge --abort`, project trở về như trước khi merge.
 
-## Chỗ hay sai
+## Một nhánh nặng bao nhiêu
 
-**Chuyển nhánh khi còn sửa dở.** Thêm một dòng vào `Main.java` rồi chuyển nhánh ngay:
+```bash
+git rev-parse main
+git symbolic-ref HEAD
+```
+
+```output
+7f5ad08b1259464d81997b9954cd9eec2508dfbe
+refs/heads/main
+```
+
+Một nhánh chỉ là một cái tên giữ một mã commit, giống cái kẹp đánh dấu trang. Khi bạn commit, Git tạo commit mới có cha là commit hiện tại rồi dời cái kẹp sang. `HEAD` cho biết bạn đang đứng ở nhánh nào.
+
+Tạo nhánh nhẹ như vậy nên cứ mỗi việc một nhánh. Chỉ cần nhớ commit trước khi chuyển. Thử thêm một dòng rồi chuyển ngay:
 
 ```java file="Main.java"
 void main() {
@@ -257,27 +244,21 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git dừng lại để khỏi đè lên phần chưa lưu. Commit xong hãy chuyển (`stash` là cất tạm, bạn chưa cần). File giống nhau ở hai nhánh thì Git cho đi, và phần sửa dở theo bạn sang nhánh kia. Vì vậy hãy xem `git status` trước.
+Git dừng lại để khỏi đè lên phần chưa lưu. (`stash` là cất tạm, bạn chưa cần.) Nhưng nếu file đó giống nhau ở hai nhánh thì Git cho đi, và phần sửa dở theo bạn sang nhánh kia. Nên xem `git status` trước khi chuyển.
 
-**Commit cả dấu `<<<<<<<`.** Git không cản, nhưng Java sẽ báo lỗi ở đúng dòng đó. Luôn chạy thử trước khi `git add`.
-
-Tài liệu cũ dùng `git checkout` cho cả `git switch` lẫn `git restore`.
+Đọc tài liệu cũ bạn sẽ thấy `git checkout`, nó làm việc của cả `git switch` lẫn `git restore`.
 
 ## Tự làm
 
 Tự gây một conflict trong Sổ chi tiêu rồi gỡ nó.
 
 1. `git status` phải sạch và báo `On branch main`.
-2. Tạo nhánh `doi-loi-bao`. Đổi câu chương trình in ra khi ghi xong một khoản, rồi commit.
+2. Tạo nhánh `doi-loi-bao`, đổi câu chương trình in ra khi ghi xong một khoản, rồi commit.
 3. Về `main`, đổi đúng câu đó thành chữ khác, rồi commit.
-4. Merge nhánh vào, gặp conflict thì `git merge --abort` và xem `git status`.
-5. Merge lại. Lần này gỡ conflict, chạy thử, `git add`, commit.
+4. Merge nhánh vào, gặp conflict thì `git merge --abort`. `git status` lại báo `working tree clean`.
+5. Merge lại, gỡ conflict, chạy thử, `git add`, commit.
 
-**Bạn đã làm đúng khi**:
-
-- Sau bước 4, `git status` báo `working tree clean`.
-- Sau bước 5, `git log --oneline --graph` có hình tách ra rồi nhập lại, trên cùng là commit gộp.
-- `git grep "<<<<<<<"` (tìm chữ trong các file Git theo dõi) không in gì.
+Bạn đã đúng khi `git log --oneline --graph` có hình tách ra rồi nhập lại, và `git grep "<<<<<<<"` (tìm chữ trong các file Git theo dõi) không in gì.
 
 ## Tự kiểm tra
 

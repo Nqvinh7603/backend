@@ -4,15 +4,11 @@ goal: Đặt tên cho một đoạn code, đưa dữ liệu vào và nhận kế
 minutes: 15
 ---
 
-Đoạn `if` tính phí gửi xe nằm ở ba chỗ trong chương trình: lúc báo giá, lúc in vé, lúc cộng doanh thu. Bãi xe tăng giá, bạn sửa hai chỗ và quên chỗ thứ ba. Vé in một giá, sổ ghi một giá.
+Bãi xe của chú Tư có một chương trình nhỏ. Cách tính phí theo giờ nằm ở ba chỗ trong đó: lúc báo giá cho khách, lúc in vé, lúc cộng doanh thu cuối ngày. Hôm tăng giá, người sửa code sửa hai chỗ và quên chỗ thứ ba. Vé in một giá, sổ ghi một giá.
 
-## Nói dễ hiểu
+## Viết một lần, gọi ở đâu cũng được
 
-**Hàm** (method) là một đoạn code có tên. Bạn viết nó một lần, rồi gọi tên nó ở bất cứ chỗ nào cần.
-
-Hàm giống quầy nước ép: đưa cam vào, nhận ly nước ra. Bạn chỉ cần biết đưa gì vào và nhận gì ra, không cần biết bên trong ép thế nào.
-
-## Viết thử
+Đưa cách tính phí ra riêng và đặt cho nó một cái tên:
 
 ```java run
 int parkingFee(int hours) {
@@ -40,26 +36,41 @@ void main() {
 51-F1 678.90: 10000 đồng
 ```
 
-Các hàm nằm cạnh `main` trong cùng một file. Viết trước hay sau `main` đều được. Đọc dòng `int parkingFee(int hours)` từ trái sang:
+Một đoạn code có tên như `parkingFee` gọi là hàm (method). Cần tính phí ở đâu thì gọi tên nó ở đó. Lần tới tăng giá, cả chương trình chỉ có một chỗ phải sửa.
 
-| Phần | Nghĩa |
-| --- | --- |
-| `int` đứng đầu | Hàm trả ra một số nguyên |
-| `parkingFee` | Tên hàm, nói nó làm gì |
-| `(int hours)` | **Tham số** (parameter): thứ hàm cần được đưa vào |
-| `return 5_000;` | Trả 5000 về chỗ gọi, và hàm kết thúc ngay tại đây |
+Đọc dòng `int parkingFee(int hours)` từ trái sang: hàm này đưa lại một số `int`, tên là `parkingFee`, và muốn làm việc thì phải được đưa cho một số `int` gọi là `hours`. Thứ phải đưa vào ấy là tham số (parameter). Lúc gọi `parkingFee(4)`, `hours` bằng 4.
 
-`return` kết thúc hàm, nên khi gửi 1 giờ, máy không đi tới hai `return` bên dưới. Vì vậy ở đây không cần `else`.
+`return` đưa kết quả về chỗ gọi, và hàm kết thúc ngay tại đó. Xe gửi 1 giờ gặp `return 5_000;` là xong, không đi xuống hai `return` dưới, nên chẳng cần viết `else`.
 
-`printTicket` có hai tham số, cách nhau bằng dấu phẩy. Nó chỉ in chứ không đưa ra kết quả nào, nên chỗ kiểu trả về ghi `void`, nghĩa là "không trả gì".
+`printTicket` có hai tham số, cách nhau bằng dấu phẩy. Nó in ra màn hình chứ không đưa lại con số nào, nên chỗ kiểu trả về ghi `void`, nghĩa là "không trả gì".
 
-Vậy là bạn đọc được dòng vẫn chép y nguyên từ bài đầu tiên. `void main()` là một hàm tên `main`, không nhận gì, không trả gì. Điều đặc biệt duy nhất: khi chương trình bắt đầu, Java tự gọi hàm có tên này.
+Hàm nằm cạnh `main`, viết trước hay sau đều được. Mà nhìn lại thì `void main()`, dòng bạn chép y nguyên từ bài đầu tiên, cũng là một hàm: tên `main`, không nhận gì, không trả gì. Nó chỉ đặc biệt ở chỗ Java tự gọi nó khi chương trình bắt đầu.
 
-## Bên trong máy
+## Đã hứa trả một số thì phải trả
 
-Mỗi lần một hàm được gọi, máy mở cho nó **một ngăn nhớ riêng** để chứa tham số và biến của nó. Hàm xong thì ngăn đó bị bỏ. Các ngăn xếp chồng lên nhau, nên vùng nhớ này tên là **stack** (chồng).
+Thử viết hàm tính phí mà chỉ lo cho xe gửi ngắn:
 
-Bấm từng dòng. Để ý lúc ngăn `addTip()` xuất hiện, lúc nó biến mất, và hai biến cùng tên `bill`.
+```java fails
+int parkingFee(int hours) {
+    if (hours <= 2) {
+        return 5_000;
+    }
+}
+
+void main() {
+    IO.println(parkingFee(1));
+}
+```
+
+```output
+error: missing return statement
+```
+
+Chữ `int` ở đầu là lời hứa. Gửi 4 giờ thì hàm chạy tới dấu `}` cuối cùng mà trong tay chẳng có gì để trả. Trình biên dịch thấy có một đường đi như vậy là từ chối, dù ở dưới bạn chỉ gọi `parkingFee(1)`.
+
+## Hai biến cùng tên bill
+
+Hoá đơn 40.000, cộng 5.000 tiền tip. Cả `main` lẫn `addTip` đều có biến tên `bill`. Bấm từng dòng, để ý lúc ngăn `addTip()` hiện ra rồi biến mất:
 
 ```java trace
 int addTip(int bill) {
@@ -81,15 +92,11 @@ bill = 40000
 total = 45000
 ```
 
-- Lúc gọi `addTip(bill)`, máy **chép** số 40000 sang ngăn mới. `main` đứng chờ ở dòng đó.
-- `bill` trong `addTip` là một biến khác, chỉ trùng tên. Nó đổi thành 45000, còn `bill` của `main` vẫn là 40000.
-- Gặp `return`, máy đưa con số 45000 về chỗ gọi, rồi bỏ cả ngăn. `tip` mất theo.
+Mỗi lần một hàm được gọi, máy mở cho nó một ngăn nhớ riêng để chứa tham số và biến của nó. Số 40.000 được chép sang ngăn mới, còn `main` đứng đợi ở dòng đó. `bill` trong `addTip` tăng lên 45.000, `bill` của `main` vẫn 40.000, vì đó là hai chỗ khác nhau trong bộ nhớ, chỉ trùng tên. Gặp `return`, con số 45.000 được đưa về, cả ngăn bị bỏ đi, `tip` mất theo.
 
-Biến tạo trong hàm nào thì chỉ hàm đó thấy. Vùng code thấy được một biến gọi là **phạm vi** (scope) của nó. Nhờ vậy bạn đặt tên biến trong hàm này mà không sợ làm hỏng hàm khác.
+Các ngăn xếp chồng lên nhau, ngăn mới nằm trên cùng, nên vùng nhớ này tên là stack (chồng). Phần code nhìn thấy được một biến gọi là phạm vi (scope) của biến đó. Biến tạo trong hàm nào thì chỉ hàm đó thấy, nhờ vậy bạn đặt tên thoải mái mà không sợ đụng hàm khác.
 
-## Chỗ hay sai
-
-**Gọi hàm rồi bỏ quên kết quả.**
+Biết chuyện này rồi thì đoán thử đoạn dưới in ra bao nhiêu:
 
 ```java run
 int addTip(int bill) {
@@ -107,27 +114,7 @@ void main() {
 40000
 ```
 
-Hàm có tính ra 45000, nhưng không ai giữ lại con số đó. Hàm có `return` thì hãy cất kết quả vào biến, như `int total = addTip(bill);`, hoặc dùng nó ngay.
-
-**Có trường hợp không trả gì.**
-
-```java fails
-int parkingFee(int hours) {
-    if (hours <= 2) {
-        return 5_000;
-    }
-}
-
-void main() {
-    IO.println(parkingFee(1));
-}
-```
-
-```output
-error: missing return statement
-```
-
-Bạn đã hứa trả ra một `int`. Nếu `hours` là 4 thì hàm đi hết mà không có gì để trả, nên máy từ chối ngay lúc biên dịch. Mọi nhánh của hàm phải kết thúc bằng `return`.
+Hàm có tính ra 45.000, nhưng dòng `addTip(bill);` không cất kết quả vào đâu nên con số rơi mất. Muốn giữ thì viết `int total = addTip(bill);`. Quên thì máy cũng không nhắc, nên thấy con số không chịu đổi, bạn soát chỗ gọi hàm trước.
 
 ## Tự làm
 

@@ -2,29 +2,22 @@
 title: Phỏng vấn thử
 goal: Tự tổ chức một buổi phỏng vấn thử, chấm mình cho thật, và biết làm gì trước, trong, sau buổi thật.
 minutes: 40
-skip: Bên trong máy
 ---
 
-Đọc câu trả lời thì thấy mình hiểu hết. Mở miệng nói thì vấp ngay câu đầu. Đọc và nói là hai kỹ năng khác nhau, và buổi phỏng vấn chỉ xem được kỹ năng thứ hai.
+Đọc lại các câu trả lời ở mấy bài trước, bạn thấy mình hiểu hết. Thử gấp máy lại và nói thành tiếng "index là gì" xem. Rất có thể bạn vấp ngay câu đầu. Đọc hiểu và nói ra là hai kỹ năng khác nhau, mà buổi phỏng vấn chỉ nghe được cái thứ hai.
 
-## Nói dễ hiểu
+## Hai mươi lăm phút với cái điện thoại
 
-**Phỏng vấn thử** (mock interview) là tập đúng việc bạn sẽ làm: nghe một câu hỏi lạ, nghĩ vài giây, nói thành tiếng, có đồng hồ chạy. Nó giống trận giao hữu trước giải.
+Phỏng vấn thử (mock interview) giống trận giao hữu trước giải: câu hỏi lạ, có đồng hồ chạy, phải nói thành tiếng. Bạn tập một mình được.
 
-## Viết thử
-
-Một buổi 25 phút, làm một mình được:
-
-1. Chọn năm câu: một câu kể dự án, một câu "vì sao", một câu Java, một câu SQL, một câu Spring.
+1. Chọn năm câu: một câu kể dự án, một câu "vì sao", một câu Java, một câu SQL, một câu Spring. Bốc thăm hoặc nhờ người khác chọn, để khỏi chỉ tập câu mình thích.
 2. Bật ghi âm trên điện thoại. Đọc câu hỏi thành tiếng.
 3. Nghĩ tối đa 15 giây, trả lời trong 2 phút, rồi dừng.
-4. Làm hết năm câu rồi mới nghe lại và chấm.
+4. Làm hết năm câu rồi mới nghe lại.
 
-Trang [Phỏng vấn thử](https://steelreed.com/interview/mock/) có sẵn câu hỏi, đồng hồ 2 phút và chỗ tự chấm. Trang đó chưa mở với tài khoản của bạn thì tự viết năm câu ra giấy và dùng đồng hồ điện thoại.
+Trang [Phỏng vấn thử](https://steelreed.com/interview/mock/) có sẵn câu hỏi, đồng hồ 2 phút và chỗ tự chấm. Trang đó chưa mở với tài khoản của bạn thì viết câu hỏi ra giấy cũng được.
 
-### Chấm cho thật
-
-Nghe lại từng câu và cho điểm ba mục, mỗi mục 0, 1 hoặc 2:
+Nghe giọng mình thì ngại, nhưng phải nghe. Chấm bằng cảm giác thì lần nào cũng "chắc cũng ổn". Mỗi câu cho điểm ba mục:
 
 | Mục | 0 | 1 | 2 |
 | --- | --- | --- | --- |
@@ -32,38 +25,28 @@ Nghe lại từng câu và cho điểm ba mục, mỗi mục 0, 1 hoặc 2:
 | Rõ | Người ngoài không hiểu | Phải nghe hai lần | Câu đầu đã trả lời thẳng |
 | Thật | Đoán mà nói như chắc | Chung chung | Có ví dụ từ dự án, chỗ chưa biết thì nói |
 
-Dưới 4 điểm thì mở lại bài học, sửa câu trả lời và nói lại **ngay hôm đó**.
+Câu nào dưới 4 điểm thì mở lại bài học, sửa, và nói lại ngay hôm đó. Tập một mình vài buổi rồi hãy nhờ người hỏi. Người đó không biết code cũng được, họ chỉ cần đọc câu hỏi và lâu lâu chen vào "nghĩa là sao?".
 
-Vài buổi đầu tập một mình. Sau đó nhờ một người hỏi, kể cả người không biết code: họ đọc câu hỏi và hỏi thêm "nghĩa là sao?".
+## Buổi thật
 
-### Buổi thật
+Hôm trước, đọc lại tin tuyển dụng, ghi ra ba điều họ cần và chỗ nào trong dự án cho thấy điều đó. Mở link dự án xem còn chạy không. Thử micro, camera, mạng, hoặc xem đường đi. Đừng học thêm gì mới, đi ngủ sớm.
 
-**Hôm trước.** Đọc lại tin tuyển dụng, ghi ra ba điều họ cần và chỗ nào trong dự án cho thấy điều đó. Mở link dự án xem còn chạy không. Thử micro, camera, mạng, hoặc xem đường đi. Không học thứ mới, đi ngủ sớm.
+Vào buổi, nghe hết câu hỏi, chưa rõ thì hỏi lại. "Cho em nghĩ một chút" là câu được phép nói. Trả lời thẳng trước, giải thích sau, rồi dừng. Gặp câu không biết thì làm như bài trước: nói phần em biết, phần em chưa biết, và em sẽ tìm ra thế nào.
 
-**Trong buổi.** Nghe hết câu hỏi. Chưa rõ thì hỏi lại. Được phép nói "cho em nghĩ một chút". Trả lời thẳng trước, giải thích sau, rồi dừng. Không biết thì dùng ba phần đã học: điều em biết, điều em chưa biết, em sẽ tìm ra thế nào.
+Về tới nhà, trong một giờ đầu, viết lại mọi câu đã được hỏi khi còn nhớ, đánh dấu câu nào chưa tốt. Không danh sách ôn nào sát thực tế bằng danh sách đó.
 
-**Sau buổi.** Trong một giờ đầu, viết lại mọi câu đã được hỏi khi còn nhớ, đánh dấu câu nào chưa tốt. Đó là danh sách ôn sát thực tế nhất.
+## Khi họ chọn người khác
 
-## Chỗ hay sai
+Sẽ có lúc bạn nhận thư từ chối. Nó cho biết lần đó chưa hợp, và có những lý do bạn không bao giờ thấy, như họ đổi kế hoạch. Nó không kết luận được bạn có làm nghề này được hay không.
 
-**Tự chấm bằng cảm giác.** "Chắc cũng ổn" không giúp gì. Phải nghe lại bản ghi, dù nghe giọng mình thì ngại.
-
-**Chỉ tập câu mình thích.** Hãy chọn câu bằng cách bốc thăm, hoặc nhờ người khác chọn.
-
-### Khi bị từ chối
-
-Bị từ chối cho biết lần đó chưa hợp. Nó không cho biết bạn có làm được nghề này hay không. Có những lý do bạn không thấy được, như họ đã chọn người khác hoặc đổi kế hoạch.
-
-Hãy tách làm hai cột: điều sửa được (chưa giải thích được index) và điều không sửa được (họ cần người có ba năm kinh nghiệm). Chỉ làm việc với cột đầu. Bạn cũng có thể xin góp ý, dù không phải nơi nào cũng trả lời.
+Lấy giấy chia hai cột. Một cột ghi điều sửa được, như "chưa giải thích được index". Cột kia ghi điều không sửa được, như "họ cần người có ba năm kinh nghiệm". Chỉ làm việc với cột đầu. Bạn cũng có thể xin góp ý, dù không phải nơi nào cũng trả lời.
 
 ## Tự làm
 
 1. Tuần này làm ba buổi 25 phút, cách nhau ít nhất một ngày. Ghi điểm từng câu.
-2. Buổi thứ ba dùng lại hai câu thấp điểm nhất của buổi đầu.
+2. Buổi thứ ba dùng lại hai câu thấp điểm nhất của buổi đầu. Có ít nhất bốn câu được từ 4 điểm, không nhìn giấy, là đạt.
 3. Viết ra ba câu bạn sẽ hỏi người phỏng vấn, lấy ý ở cuối bài này.
 4. Đọc [cách trả lời câu "lương mong muốn"](https://steelreed.com/posts/tra-loi-cau-luong-mong-muon/) và viết sẵn câu của mình.
-
-Bạn đã xong khi buổi thứ ba có ít nhất bốn câu được từ 4 điểm, và bạn không cần nhìn giấy.
 
 ## Tự kiểm tra
 

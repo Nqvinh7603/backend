@@ -4,13 +4,13 @@ goal: Mỗi tình huống có đúng status code, và lỗi nào cũng có cùng
 minutes: 35
 ---
 
-Hỏi khoản số 99 không tồn tại, bạn nhận `200` và không có gì. Ghi ngày ở năm 2099 thì nhận `500`, như thể server hỏng. Gửi số tiền âm thì nhận `400` mà không biết trường nào sai.
+Bạn của bạn viết app điện thoại gọi vào API này, và nhắn lại ba chuyện. Hỏi khoản số 99 thì nhận `200` mà không có gì bên trong, app tưởng xong rồi vỡ ở đoạn sau. Ghi nhầm năm 2099 thì nhận `500`, họ ngồi chờ bạn sửa server. Gửi số tiền âm thì nhận `400`, nhưng không biết trường nào sai để tô đỏ.
 
-## Nói dễ hiểu
+App là một chương trình, nó không đoán được. Nó đọc mã trạng thái trước rồi mới đọc phần thân, nên cả hai phải nói thật.
 
-Người gọi API là một chương trình. Nó đọc **status code** trước để biết chuyện gì xảy ra, rồi mới đọc phần thân. Vì vậy cả hai phải đúng và luôn cùng một kiểu.
+## Mỗi tình huống một mã
 
-| Tình huống | Status |
+| Tình huống | Mã |
 | --- | --- |
 | Đọc hoặc sửa xong | `200 OK` |
 | Thêm xong | `201 Created`, kèm địa chỉ của thứ vừa tạo |
@@ -19,13 +19,11 @@ Người gọi API là một chương trình. Nó đọc **status code** trướ
 | Không có thứ đó | `404 Not Found` |
 | Lỗi của server | `500 Internal Server Error` |
 
-Phần thân của lỗi cũng có một chuẩn chung (RFC 9457): một JSON gồm `status`, `title`, `detail`. Spring có sẵn class cho nó, tên là **`ProblemDetail`**.
+Phần thân của lỗi cũng có chuẩn chung (RFC 9457): một JSON gồm `status`, `title`, `detail`. Spring có sẵn class cho nó, tên là `ProblemDetail`.
 
-## Viết thử
+## Service kêu lên, một class khác trả lời
 
-Ý chính: service chỉ **ném lỗi** nói đúng chuyện xảy ra. Một class duy nhất đổi lỗi thành câu trả lời HTTP.
-
-**Bước 1.** Trong package `common`, tạo ba file:
+Service không biết HTTP, nên nó chỉ ném exception nói đúng chuyện xảy ra. Tạo ba file trong package `common`:
 
 ```java file="src/main/java/com/example/expenses/common/NotFoundException.java"
 package com.example.expenses.common;
@@ -64,7 +62,7 @@ public record FieldMessage(String field, String message) {
 }
 ```
 
-**Bước 2.** Cũng trong `common`, tạo `ApiExceptionHandler`. Với `Logger`, chọn gợi ý `org.slf4j`.
+Rồi một class duy nhất đổi exception thành câu trả lời. Với `Logger`, chọn gợi ý `org.slf4j`:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
 package com.example.expenses.common;
@@ -113,12 +111,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
-- `@RestControllerAdvice`: lúc khởi động, Spring tạo object này và nhớ nó là nơi xử lý lỗi cho mọi controller.
-- `@ExceptionHandler`: khi có lỗi, Spring gọi hàm có kiểu tham số khớp với lỗi đó, và lấy status từ `ProblemDetail` hàm trả về.
-- `ResponseEntityExceptionHandler` là class cha có sẵn. Nó lo các lỗi của Spring, như JSON viết sai hay `minAmount=abc`. Bạn chỉ viết lại một hàm để thêm tên trường.
-- `log.error(…)` ghi câu đó và stack trace của `e` vào log của app.
+Spring thấy `@RestControllerAdvice` lúc khởi động nên nhớ đây là nơi xử lý lỗi cho mọi controller. Có exception thì nó tìm hàm `@ExceptionHandler` có kiểu tham số khớp, và lấy mã từ `ProblemDetail` hàm đó trả về. Class cha `ResponseEntityExceptionHandler` có sẵn phần lo các lỗi của Spring, như JSON viết sai hay `minAmount=abc`. Ta chỉ viết lại một hàm của nó để thêm tên trường.
 
-**Bước 3.** Thêm hàm `update` vào `Expense`:
+Giờ cho service dùng tới. Thêm hàm `update` vào `Expense`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     public void update(LocalDate spentOn, String note, long amount) {
@@ -128,7 +123,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 ```
 
-**Bước 4.** Trong `ExpenseService`, giữ `list` và thay các hàm còn lại:
+Trong `ExpenseService`, giữ `list` và thay các hàm còn lại. `expense.update(…)` mới chỉ đổi object trong bộ nhớ, `save` mới ghi xuống database:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public ExpenseResponse get(Long id) {
@@ -164,9 +159,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 ```
 
-Gọi `expense.update(…)` mới chỉ đổi object trong bộ nhớ. `save` mới ghi xuống database.
-
-**Bước 5.** Trong `ExpenseController`, sửa `create`, `delete` và thêm `update`:
+Còn `ExpenseController` lo ba mã lúc thành công:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @PostMapping
@@ -187,13 +180,11 @@ Gọi `expense.update(…)` mới chỉ đổi object trong bộ nhớ. `save` m
     }
 ```
 
-- `ResponseEntity` là câu trả lời đầy đủ: status, header và thân. `created(…)` đặt status 201 và header `Location`, địa chỉ của khoản chi mới.
-- `@ResponseStatus`: hàm chạy xong không lỗi thì Spring dùng status này thay cho 200.
-- `@PutMapping`: nhận request `PUT`, tức là thay toàn bộ nội dung của một khoản chi.
+`ResponseEntity` là câu trả lời đầy đủ gồm mã, header và thân. `created(…)` đặt mã 201 và header `Location`, địa chỉ của khoản chi mới. Hàm có `@ResponseStatus` chạy xong không lỗi thì Spring dùng mã ghi ở đó. `@PutMapping` nhận request `PUT`, tức là thay toàn bộ nội dung của một khoản chi.
 
-## Bên trong máy
+## Exception nào vào hàm nào
 
-Bạn đã học: lỗi được ném thì rời hàm đang chạy, đi ngược lên nơi gọi, tới khi có người bắt. Service và controller đều không bắt. Lỗi đi tới `DispatcherServlet`, cửa ngõ nhận mọi request của Spring.
+Exception rời hàm đang chạy, đi ngược lên nơi gọi. Service không bắt, controller cũng không, nên nó tới tay DispatcherServlet:
 
 ```mermaid
 flowchart TD
@@ -204,7 +195,7 @@ flowchart TD
     C -->|"chỉ khớp Exception"| F["500, chi tiết vào log"]
 ```
 
-`NotFoundException` cũng là một `Exception`, sao nó không rơi vào `handleUnexpected`? Vì Spring chọn kiểu **gần nhất**: bắt đầu từ chính class của lỗi, chưa có thì lên class cha.
+`NotFoundException` cũng là một `Exception`, vậy sao nó không rơi vào `handleUnexpected`? Spring bắt đầu từ chính class của lỗi, không thấy hàm nào nhận mới lên class cha. Làm lại phần đó bằng một `Map`:
 
 ```java run
 import java.util.Map;
@@ -240,15 +231,13 @@ public class Main {
 500
 ```
 
-Lỗi 500 chỉ trả một câu chung chung. Thông báo gốc có thể chứa tên bảng, câu SQL hay đường dẫn file, có ích cho người dò lỗ hổng. Giấu đi không làm lỗi biến mất, chỉ là không chỉ đường cho họ. Chi tiết nằm trong log để bạn sửa.
+## Lỗi 500 nói càng ít càng tốt
 
-## Chỗ hay sai
+Với `NotFoundException` ta gửi luôn `e.getMessage()` ra ngoài, vì câu đó do mình viết. Với lỗi lạ thì đừng. Câu gốc có thể chứa tên bảng, câu SQL hay đường dẫn file, có ích cho người đang dò lỗ hổng. Client chỉ nhận một câu chung chung.
 
-**Bắt lỗi rồi im lặng.** Bỏ dòng `log.error("Unexpected error", e)` thì client vẫn nhận 500 gọn gàng, còn bạn không có gì để lần theo. Nơi trả 500 luôn phải ghi log.
+Bù lại, chi tiết phải nằm trong log. Bỏ dòng `log.error("Unexpected error", e)` thì client vẫn nhận 500 gọn gàng, còn bạn không có gì để lần theo.
 
-**Trả `200` kèm chữ báo lỗi**, kiểu `{"success": false}`. Công cụ theo dõi và thư viện gọi API nhìn status, nên coi đó là thành công.
-
-**Đưa `e.getMessage()` vào lỗi 500.** Với `NotFoundException` thì được, vì câu đó do bạn viết. Với lỗi lạ, bạn không biết trong đó có gì.
+Bạn sẽ gặp những API trả `200` kèm `{"success": false}`. Đừng làm theo. Công cụ theo dõi và thư viện gọi API nhìn mã trạng thái, thấy 200 là tính thành công.
 
 ## Tự làm
 

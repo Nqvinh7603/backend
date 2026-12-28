@@ -4,25 +4,49 @@ goal: Issue a token at login, and understand what Spring Security does with it o
 minutes: 45
 ---
 
-HTTP remembers nothing. Lan has just logged in, yet the next request looks like it comes from a stranger. Lan needs something that proves who is calling without sending the password again.
+Lan has just logged in. Lan's next request reaches the server, and the server has no idea who it is from, because HTTP remembers nothing between two requests. Sending the password along every time is not a good answer.
 
-## In plain words
+Cinemas solve this with a ticket. You pay once at the counter, and at the door you only show a ticket with the cinema's stamp.
 
-A **JWT** (JSON Web Token) is a small piece of JSON that says "user number 1, expires at 9 pm", together with the server's **signature**. It is like a ticket stamped by the cinema: anyone can read it, but change the seat number and the stamp no longer matches.
+## Open a ticket and look inside
 
-Lan sends the token in a header with every request: `Authorization: Bearer <token>`. Whoever holds this token is treated as Lan.
+Our ticket is called a JWT (JSON Web Token), a long string in three parts separated by dots. This is a real token from the project. The first two parts are written in Base64, a way to write bytes as text, so they open without any key. In `split("\\.")` the `\\` is there because a bare `.` would mean "any character":
 
-## Try it
+```java run
+import java.util.Base64;
 
-**1. Make a signing key** (on Windows, run this in Git Bash, which comes with Git):
+public class Main {
+    public static void main(String[] args) {
+        String token = "eyJraWQiOiJNTDJ5MGZxY1piU1M1R0NfdnFfNkFBLURLdnFxVVVKRkc1UWs5U3RHd2djIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ"
+                + ".eyJleHAiOjE3OTgzODQ4NzksInN1YiI6IjEiLCJpYXQiOjE3OTgzODEyNzl9"
+                + ".hlld_VxlA9uESbig341MDghmB0XSFBBrT52RxJ6RwCY";
+        String[] parts = token.split("\\.");
+        System.out.println(new String(Base64.getUrlDecoder().decode(parts[0])));
+        System.out.println(new String(Base64.getUrlDecoder().decode(parts[1])));
+    }
+}
+```
+
+```output
+{"kid":"ML2y0fqcZbSS5GC_vq_6AA-DKvqqUUJFG5Qk9StGwgc","typ":"JWT","alg":"HS256"}
+{"exp":1798384879,"sub":"1","iat":1798381279}
+```
+
+`sub` is the user's id, `iat` and `exp` are when it was issued and when it expires, in seconds since the start of 1970. Anyone holding the token can read this, so put nothing private here.
+
+The third part is the signature, calculated from the first two parts and a secret key that only the server has. If Minh changes `"sub":"1"` to `"2"`, the signature no longer matches, and without the key Minh cannot work out a new one. The signature only guarantees that nobody has changed the content. It does not know who is holding the token, so whoever holds Lan's token is treated as Lan.
+
+## Issue the ticket
+
+First make a key (on Windows, run this in Git Bash, which comes with Git):
 
 ```bash
 openssl rand -base64 48
 ```
 
-Put the text it prints into the **environment variable** `JWT_SECRET`, a value that lives outside your code. In IntelliJ: **Run > Edit Configurations**, in the **Environment variables** box write `JWT_SECRET=...`. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
+The key must not live in your code. Once it has been pushed to Git, deleting it in a later commit does not help; you have to change the key. Put it into the environment variable `JWT_SECRET`. In IntelliJ: **Run > Edit Configurations**, in the **Environment variables** box write `JWT_SECRET=...`. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
 
-**2. The library and the settings.**
+Add the library and the settings:
 
 ```xml file="pom.xml"
 <dependency>
@@ -37,7 +61,7 @@ app.jwt.secret=${JWT_SECRET}
 app.jwt.lifetime=1h
 ```
 
-**3. Read the settings**, in the package `auth`:
+In the package `auth`, a record receives the `app.jwt.*` lines:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtProperties.java"
 package com.example.expenses.auth;
@@ -56,9 +80,15 @@ public record JwtProperties(
 }
 ```
 
-`@ConfigurationProperties`: at startup, Spring Boot pours the `app.jwt.*` lines into this record. `@Validated`: if a value breaks a rule, the app does not start. Add `@ConfigurationPropertiesScan` below `@SpringBootApplication` so that Spring finds the record.
+Add `@ConfigurationPropertiesScan` below `@SpringBootApplication` so that Spring finds this record. Thanks to `@Validated`, the app does not start if you forget to set the key:
 
-**4. One object that signs and one that checks**, sharing one key:
+```text
+Property: app.jwt.secret
+Value: "${JWT_SECRET}"
+Reason: size must be between 32 and 2147483647
+```
+
+One object signs and one checks, sharing that key:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtConfig.java"
 package com.example.expenses.auth;
@@ -80,7 +110,7 @@ public class JwtConfig {
 }
 ```
 
-**5. Issue the token.** A `@Service` named `TokenService`, which takes `JwtEncoder encoder`, `JwtProperties properties` and `Clock clock`:
+`TokenService` is a `@Service` that takes `JwtEncoder encoder`, `JwtProperties properties` and `Clock clock`:
 
 ```java file="src/main/java/com/example/expenses/auth/TokenService.java"
 public TokenResponse createFor(AppUser user) {
@@ -120,7 +150,7 @@ public record LoginRequest(@NotBlank String email, @NotBlank String password) {
 }
 ```
 
-**6. Log in.** `AuthService` also takes a `TokenService tokens`:
+`AuthService` also takes a `TokenService tokens`, `AuthController` gains a path and `ApiExceptionHandler` gains a status:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 public TokenResponse login(LoginRequest request) {
@@ -131,8 +161,6 @@ public TokenResponse login(LoginRequest request) {
     return tokens.createFor(user);
 }
 ```
-
-`AuthController`, then `ApiExceptionHandler`:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/login")
@@ -148,7 +176,9 @@ public ProblemDetail handleBadCredentials(BadCredentialsException e) {
 }
 ```
 
-**7. Lock the door.** Replace the old method in `SecurityConfig`:
+## Lock the door
+
+Replace the old method in `SecurityConfig`:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 @Bean
@@ -166,40 +196,9 @@ public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Excepti
 }
 ```
 
-- `STATELESS`: remember nobody between two requests.
-- `authorizeHttpRequests`: the first rule that matches wins. `authenticated()` means a valid token is required.
-- `DispatcherType.ERROR`: the trip the server itself makes to its error page. Block it and other errors show up as a misleading 401.
-- `oauth2ResourceServer`: adds the part that reads the token, using the `JwtDecoder`.
+In `authorizeHttpRequests` the first rule that matches wins: anybody may register and log in, and everything else needs a valid token. `DispatcherType.ERROR` is the trip the server itself makes to its error page; block it and other errors show up as a misleading 401. `STATELESS` means remember nobody between two requests. `oauth2ResourceServer` adds the part that reads the token.
 
-## Inside the machine
-
-**A token has three parts**, separated by dots: header, content, signature. The first two are JSON written in **Base64**, a way to write bytes as text. You can read them without any key. In `split("\\.")` the `\\` is there because a bare `.` would mean "any character":
-
-```java run
-import java.util.Base64;
-
-public class Main {
-    public static void main(String[] args) {
-        String token = "eyJraWQiOiJNTDJ5MGZxY1piU1M1R0NfdnFfNkFBLURLdnFxVVVKRkc1UWs5U3RHd2djIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ"
-                + ".eyJleHAiOjE3OTgzODQ4NzksInN1YiI6IjEiLCJpYXQiOjE3OTgzODEyNzl9"
-                + ".hlld_VxlA9uESbig341MDghmB0XSFBBrT52RxJ6RwCY";
-        String[] parts = token.split("\\.");
-        System.out.println(new String(Base64.getUrlDecoder().decode(parts[0])));
-        System.out.println(new String(Base64.getUrlDecoder().decode(parts[1])));
-    }
-}
-```
-
-```output
-{"kid":"ML2y0fqcZbSS5GC_vq_6AA-DKvqqUUJFG5Qk9StGwgc","typ":"JWT","alg":"HS256"}
-{"exp":1798384879,"sub":"1","iat":1798381279}
-```
-
-`sub` is the user's id, `iat` and `exp` are when it was issued and when it expires, in seconds since the start of 1970. Put nothing private here.
-
-The signature is calculated from the first two parts **and the secret key**. Change `"sub":"1"` to `"2"` and you need the key to work out a matching signature. So the signature guarantees that the server wrote the content and that nobody has changed it. It does not know who is holding the token.
-
-**Where does a request go?** In front of the controller stands a row of **filters**: objects that receive the request one after another and either let it continue or answer it themselves. Of the 13 filters in this app, these are the ones that decide:
+That part is a filter. A filter is an object in front of the controller that receives the request and either lets it continue or answers it itself. This app has 13 of them in a row, and the two worth remembering are in the picture:
 
 ```mermaid
 flowchart TD
@@ -213,23 +212,13 @@ flowchart TD
     E -->|"allowed"| F["Controller"]
 ```
 
-1. `BearerTokenAuthenticationFilter` takes the text after `Bearer ` and has the `JwtDecoder` check the signature and the expiry.
-2. The result goes into `SecurityContextHolder`, a slot that belongs to **the thread running this request**. Once the answer is sent, the slot is cleared, because the thread goes on to serve somebody else.
-3. A request without a token is not stopped straight away. `AuthorizationFilter` is what turns it down.
+`SecurityContextHolder` is a slot that belongs to the thread running this request. Once the answer is sent the slot is cleared, because the thread goes on to serve somebody else. Notice that a request without a token does get past the first filter; it is `AuthorizationFilter` that turns it down.
 
-**Why may CSRF protection be off?** CSRF is when a foreign page makes Lan's browser send a request to your API. The browser attaches **cookies** by itself, so the server thinks Lan wanted it. It does not attach a token in the `Authorization` header by itself, and the foreign page does not have the token to add. Move the token into a cookie, or use sessions or HTTP Basic, and the browser attaches the proof by itself again. Then CSRF protection must be on.
+## Two things to know before you choose this
 
-## Common mistakes
+The line that disables `csrf` looks suspicious. CSRF is when a foreign page makes Lan's browser send a request to your API. The browser attaches cookies by itself, so the server thinks Lan wanted it. It does not attach a token in the `Authorization` header by itself, and the foreign page does not have one. If you keep the token in a cookie, or use sessions or HTTP Basic, CSRF protection has to be on again.
 
-**Keeping the key in Git.** Whoever has the key can sign a token for any user. Deleting it in a later commit does not help, because Git still has the old version. You have to change the key, and every old token stops working. If you forget to set the key, the app does not start:
-
-```text
-Property: app.jwt.secret
-Value: "${JWT_SECRET}"
-Reason: size must be between 32 and 2147483647
-```
-
-**Thinking that logging out kills the token.** The server keeps no list of tokens, so a stolen token works until it expires. That is why the lifetime is only one hour. To revoke one at once, you would have to check a block list on every request.
+The other one is a real drawback: logging out does not kill the token. The server keeps no list, so a stolen token works until it expires. That is why the lifetime is only one hour. To revoke one at once, every request would have to check a block list as well.
 
 ## Your turn
 

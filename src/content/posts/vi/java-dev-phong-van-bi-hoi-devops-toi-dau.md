@@ -12,137 +12,51 @@ tags: [interview, devops, docker, ci-cd, kubernetes, logging, monitoring]
 ---
 
 :::summary
-- Người phỏng vấn backend không chờ bạn làm DevOps. Họ muốn biết bạn **hiểu app của mình được đóng gói, ra bản, ghi log và báo lỗi thế nào**.
-- **Docker:** junior nói được image và container khác nhau ra sao, viết một Dockerfile; mid nói được vì sao image nhỏ, chạy user thường, tắt êm.
-- **CI/CD:** junior kể được các bước của pipeline; mid nói được rollback và chặn bản lỗi trước khi ra prod.
-- **Log và monitoring:** junior biết log tập trung để làm gì; mid nói được metric nào cần cảnh báo, cảnh báo theo gì.
-- **Kubernetes:** junior biết Pod, Deployment, Service; mid đọc được vì sao pod không lên.
-
-**Đọc tiếp nếu:** JD bạn sắp nộp có dòng "biết Docker, CI/CD là lợi thế" và bạn chưa chắc sẽ bị hỏi sâu tới đâu.
+Phần DevOps trong buổi phỏng vấn backend Java thường xoay quanh chính dự án của bạn: nó chạy ở đâu, ra bản thế nào, hỏng thì xem gì. Junior kể được đường đi đó là ổn. Mid bị hỏi thêm những chỗ dễ gãy: tắt app có rớt request không, quay lại bản cũ ra sao, cảnh báo theo số nào.
 :::
 
-## 1. Người ta hỏi để biết gì
+Tin tuyển ghi: "Java, Spring Boot, PostgreSQL. Biết Docker, CI/CD, Kubernetes là lợi thế." Bạn viết Spring Boot ổn, còn Docker thì mới dùng để bật database trên máy mình. Nộp hay thôi?
 
-Với vị trí backend Java, phần DevOps thường là vài câu cuối vòng kỹ thuật. Người hỏi muốn biết ba điều:
+Nộp được. Với vị trí backend, người hỏi biết bạn không phải DevOps. Nhưng app bạn viết ra phải chạy ở đâu đó, và họ muốn biết bạn có hình dung được chỗ đó không. Câu đầu tiên thường rất nhẹ: "Dự án gần nhất của em deploy thế nào?"
 
-- App bạn viết **chạy ở đâu và chạy thế nào** (Docker, server, Kubernetes).
-- Code của bạn **ra production qua những bước nào** (CI/CD).
-- Khi app lỗi trên prod, **bạn nhìn vào đâu** (log, metric, cảnh báo).
+## Câu kể mà bạn nên chuẩn bị trước
 
-Trả lời được bằng chính dự án của mình thì tốt hơn đọc định nghĩa. "Dự án em build image bằng Dockerfile nhiều tầng, GitHub Actions chạy test rồi đẩy image lên registry" nghe khác hẳn "Docker là công cụ container hoá".
+Đây là câu trả lời của một người mới đi làm:
 
-## 2. Docker
+> "Bọn em build image bằng Dockerfile hai tầng, tầng đầu có Maven, tầng sau chỉ có JRE. Đẩy code lên thì GitHub Actions chạy test, qua hết mới build image và đẩy lên registry. Server kéo image mới về rồi chạy lại bằng Docker Compose. Có lỗi thì em xem log của container trước, rồi tới Grafana."
 
-**Junior hay bị hỏi:**
+Bốn câu này đi qua gần hết những gì tin tuyển ghi, và câu nào cũng là chuyện của dự án thật. Các câu hỏi sau sẽ bám vào từng chữ bạn vừa nói, nên chỉ kể thứ mình giải thích được. Dự án của bạn chép file jar lên server bằng tay thì cứ nói vậy, thêm một câu về việc bạn muốn đổi gì. Người hỏi nghe ra ngay đâu là đồ học thuộc.
 
-- Image và container khác nhau thế nào? Container khác máy ảo ở đâu?
-- Viết Dockerfile cho app Spring Boot: các lệnh `FROM`, `COPY`, `RUN`, `CMD` làm gì?
-- `CMD` và `ENTRYPOINT` khác nhau ra sao?
+## "Hai tầng để làm gì?"
 
-> "Image là bản đóng gói chỉ đọc, container là một lần chạy của image đó. Container dùng chung kernel với máy chủ nên khởi động nhanh và nhẹ hơn máy ảo, đổi lại cách ly kém hơn."
+Docker bị hỏi nhiều nhất, và mở đầu hay là chuyện [container khác máy ảo ra sao](https://steelreed.com/interview/devops/container-vs-virtual-machine/). Trả lời gọn: image là gói chỉ đọc, container là một lần chạy của gói đó, và nó dùng chung nhân hệ điều hành với máy chủ nên nhẹ hơn máy ảo, đổi lại cách ly kém hơn.
 
-**Mid hay bị hỏi:**
+Người mới thường được đưa cho [một Dockerfile Spring Boot](https://steelreed.com/interview/devops/dockerfile-spring-boot-best-practices/) và nhờ đọc từng dòng. Biết tầng nào đổi thường xuyên, tầng nào nên nằm trên để build lại cho nhanh, là đã hơn mức thuộc lệnh.
 
-- Làm sao cho image nhỏ và build nhanh? (multi-stage build, tận dụng cache từng tầng, layered jar)
-- Vì sao không chạy container bằng root? Healthcheck để làm gì?
-- Docker Compose dùng trên production cần chú ý gì?
+Đi làm vài năm rồi thì hay gặp câu này: `docker stop` xong, mười giây sau app mới tắt và mấy request đang chạy bị rớt, vì sao? Đáp án nằm ở [cách viết CMD và ENTRYPOINT](https://steelreed.com/interview/devops/docker-cmd-vs-entrypoint-pid1/): viết dạng shell thì tín hiệu tắt đi tới shell, không tới Java. Cùng nhóm đó có chuyện [chạy bằng user thường và healthcheck](https://steelreed.com/interview/devops/docker-non-root-healthcheck/), và nếu bạn nói dùng Compose trên server thì đọc trước [danh sách cần soát](https://steelreed.com/interview/devops/docker-compose-production-checklist/).
 
-Ôn:
+## "Bản mới lỗi thì sao?"
 
-- [Container khác máy ảo thế nào](https://steelreed.com/interview/devops/container-vs-virtual-machine/)
-- [CMD và ENTRYPOINT, vì sao dạng shell làm Spring Boot không tắt êm](https://steelreed.com/interview/devops/docker-cmd-vs-entrypoint-pid1/)
-- [Dockerfile cho Spring Boot: những điểm cần làm đúng](https://steelreed.com/interview/devops/dockerfile-spring-boot-best-practices/)
-- [Chạy non-root và healthcheck](https://steelreed.com/interview/devops/docker-non-root-healthcheck/)
-- [Checklist Docker Compose trên production](https://steelreed.com/interview/devops/docker-compose-production-checklist/)
+Kể xong pipeline là tới câu này. Junior thường chỉ cần kể [các bước từ lúc đẩy code](https://steelreed.com/interview/devops/ci-cd-pipeline-stages-spring-boot/) và phân biệt được hai chữ hay lẫn: continuous delivery là lúc nào cũng có bản sẵn sàng, người bấm nút; continuous deployment là qua hết test thì tự ra luôn.
 
-## 3. CI/CD
+Với mid, họ muốn nghe bạn quay lại bản cũ bằng cách nào và mất bao lâu. Trả lời "em chạy lại image của bản trước" là đúng hướng. Rồi sẽ có câu nối: bản mới đã đổi cấu trúc bảng thì bản cũ còn chạy được không? Vì vậy migration nên làm theo kiểu bản cũ vẫn sống được với bảng mới. Cách làm trên một server nhỏ có ở [blue/green và rollback với Docker Compose](https://steelreed.com/interview/devops/vps-docker-compose-blue-green-rollback/). Nếu dự án dùng GitHub Actions, xem thêm [một pipeline đầy đủ](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/) và lý do [ghim action theo commit](https://steelreed.com/interview/devops/github-actions-pin-commit-sha/).
 
-**Junior hay bị hỏi:**
+## "Hai giờ sáng app chậm, em mở gì ra xem?"
 
-- CI, continuous delivery và continuous deployment khác nhau thế nào?
-- Pipeline của dự án bạn gồm những bước nào?
+Đây là cách hỏi hay gặp cho cả log lẫn monitoring, và nó hỏi thứ tự. Mở biểu đồ trước để biết chậm từ mấy giờ, chậm ở endpoint nào, lỗi có tăng không. Biết khoảng thời gian rồi mới sang log, tìm theo request id để xem chuyện gì xảy ra với một request cụ thể.
 
-> "CI là mỗi lần đẩy code thì build và chạy test tự động. Continuous delivery là lúc nào cũng có bản sẵn sàng ra prod, nhưng bấm tay. Continuous deployment là qua hết các bước thì tự ra prod luôn. Pipeline bên em: build, unit test, integration test, build image, đẩy registry, deploy staging, rồi deploy prod."
+Junior nói được vậy, thêm chuyện Spring Boot đưa số liệu ra qua Actuator và Prometheus tới lấy theo chu kỳ, là đủ. Bạn cũng nên biết vì sao phải [gom log về một chỗ](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/): có ba máy chạy cùng app thì không ai SSH vào từng máy để tìm một dòng.
 
-**Mid hay bị hỏi:**
+Mid thì bị hỏi báo động theo cái gì. CPU 90% mà khách vẫn dùng ngon thì đánh thức người ta dậy làm gì, nên người ta [báo theo tỉ lệ lỗi và độ trễ](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/). Hai câu khác cũng hay ra: [gắn user id làm nhãn của metric thì sao](https://steelreed.com/interview/devops/prometheus-pull-model-cardinality/), và [log làm đầy ổ đĩa thì xử lý thế nào](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
 
-- Deploy lỗi thì rollback thế nào? Blue/green, rolling khác nhau ra sao?
-- Secret để ở đâu trong pipeline? Vì sao nên ghim action theo commit SHA?
-- Migration database chạy ở bước nào để không gãy bản đang chạy?
+## Kubernetes, nếu tin tuyển có ghi
 
-Ôn:
+Phần lớn chỉ hỏi ở mức người dùng. Bạn cần nói được [Pod, Deployment, Service](https://steelreed.com/interview/devops/kubernetes-pod-deployment-service/) dính với nhau ra sao, và khi pod không lên thì gõ lệnh gì. Tập đọc `kubectl describe pod` với `kubectl logs --previous` trên vài [ca Pending, CrashLoopBackOff, ImagePullBackOff](https://steelreed.com/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/) là có chuyện để kể.
 
-- [Các bước của pipeline cho Spring Boot](https://steelreed.com/interview/devops/ci-cd-pipeline-stages-spring-boot/)
-- [Pipeline GitHub Actions cho Spring Boot](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/)
-- [Ghim GitHub Actions theo commit SHA](https://steelreed.com/interview/devops/github-actions-pin-commit-sha/)
-- [Blue/green và rollback với Docker Compose trên VPS](https://steelreed.com/interview/devops/vps-docker-compose-blue-green-rollback/)
+Mid gặp thêm hai câu mà dân Java hay vấp. Một là [liveness và readiness](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/): đặt liveness kiểm cả database thì database chậm một chút là toàn bộ pod bị khởi động lại. Hai là [bộ nhớ cho JVM](https://steelreed.com/interview/devops/kubernetes-requests-limits-jvm-hpa/), vì heap chưa đầy mà pod vẫn bị giết do phần ngoài heap cũng tính vào giới hạn.
 
-## 4. Log tập trung (ELK, Loki)
+Chưa từng đụng Kubernetes thì nói thẳng, rồi kể thứ gần nhất bạn đã làm với Docker. Bịa ở chỗ này rất dễ lộ, vì câu tiếp theo luôn là "em kể cụ thể hơn đi".
 
-**Junior hay bị hỏi:**
+## Còn một tuần thì ôn gì trước
 
-- Vì sao không SSH vào từng server để xem log?
-- Log nên ghi những gì, mức `INFO`, `WARN`, `ERROR` dùng khi nào?
-
-> "Có nhiều instance thì log nằm rải rác, server chết là mất log. Gom về một chỗ để tìm theo request id, theo thời gian, theo service."
-
-**Mid hay bị hỏi:**
-
-- Kiến trúc ELK: ai thu log, ai lưu, ai hiển thị? Log nhiều quá thì nghẽn ở đâu?
-- Đĩa đầy vì log thì xử lý thế nào?
-
-Ôn:
-
-- [Kiến trúc log tập trung với ELK](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/)
-- [Đĩa đầy vì log: journald, logrotate, Docker](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/)
-- [Chọn bộ giám sát: Prometheus, Grafana, Loki hay EFK](https://steelreed.com/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/)
-
-## 5. Monitoring (Prometheus, Grafana)
-
-**Junior hay bị hỏi:**
-
-- Metric khác log thế nào? Spring Boot đưa metric ra bằng gì? (Actuator, Micrometer)
-
-> "Log kể từng chuyện đã xảy ra, metric là con số theo thời gian: số request, độ trễ, tỉ lệ lỗi, bộ nhớ JVM. Spring Boot mở metric qua Actuator, Prometheus tới lấy định kỳ, Grafana vẽ lên."
-
-**Mid hay bị hỏi:**
-
-- Cảnh báo theo cái gì để không bị réo cả đêm? (theo SLO, tỉ lệ lỗi, độ trễ p95/p99, không theo CPU)
-- Prometheus kéo (pull) metric thì có gì lợi, label nhiều quá thì sao?
-
-Ôn:
-
-- [Prometheus, Grafana và cảnh báo theo SLO](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/)
-- [Prometheus pull model và chuyện cardinality](https://steelreed.com/interview/devops/prometheus-pull-model-cardinality/)
-
-## 6. Kubernetes
-
-Nhiều JD ghi Kubernetes nhưng với backend Java, phần lớn chỉ hỏi ở mức dùng, không hỏi dựng cluster.
-
-**Junior hay bị hỏi:**
-
-- Pod, Deployment, Service là gì, liên quan nhau thế nào?
-- Pod bị `Pending`, `CrashLoopBackOff`, `ImagePullBackOff` thì xem ở đâu?
-
-**Mid hay bị hỏi:**
-
-- Readiness và liveness probe khác nhau ra sao, đặt sai thì app bị gì?
-- Requests, limits cho JVM đặt thế nào để không bị OOMKilled?
-
-Ôn:
-
-- [Pod, Deployment, Service](https://steelreed.com/interview/devops/kubernetes-pod-deployment-service/)
-- [Pod không lên: Pending, CrashLoop, ImagePull](https://steelreed.com/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/)
-- [Readiness và liveness probe](https://steelreed.com/interview/devops/kubernetes-readiness-liveness-probes/)
-- [Requests, limits cho JVM và HPA](https://steelreed.com/interview/devops/kubernetes-requests-limits-jvm-hpa/)
-
-## 7. Ôn theo thứ tự nào
-
-Thời gian ít thì đi theo thứ tự này, mỗi mục làm xong mức junior rồi mới lên mid:
-
-1. Docker, vì gần như JD nào cũng có và câu hỏi khá cố định.
-2. CI/CD, kể được pipeline của chính dự án bạn.
-3. Log và monitoring, gắn với câu "prod lỗi thì bạn làm gì".
-4. Kubernetes, nếu JD ghi rõ.
-
-Toàn bộ câu hỏi DevOps, sắp từ dễ tới khó: [Ôn phỏng vấn DevOps](https://steelreed.com/interview/devops/).
+Docker trước, vì tin nào cũng có và câu hỏi khá cố định. Rồi viết ra giấy pipeline của chính dự án mình, tự hỏi "bước này hỏng thì sao" ở từng bước. Sau đó tới câu hai giờ sáng. Kubernetes để cuối, chỉ khi tin tuyển nhắc tới. Các câu hỏi đã xếp từ dễ tới khó ở [phần phỏng vấn DevOps](https://steelreed.com/interview/devops/).

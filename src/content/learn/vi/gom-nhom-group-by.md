@@ -4,17 +4,11 @@ goal: Tính tổng và đếm theo từng nhóm, và hiểu vì sao SELECT bị 
 minutes: 16
 ---
 
-Câu hỏi quan trọng nhất của Sổ chi tiêu là "tháng này mỗi nhóm hết bao nhiêu". Ở phần Java, bạn duyệt danh sách rồi cộng dồn vào một `Map`. SQL làm việc đó trong một câu, và chỉ gửi về vài dòng tổng thay cho cả bảng.
+"Tháng này mỗi nhóm hết bao nhiêu" là câu người ta mở Sổ chi tiêu ra để hỏi. Ở phần Java, bạn duyệt danh sách rồi cộng dồn vào một `Map`. Với SQL, bạn viết một câu, và PostgreSQL chỉ gửi về vài dòng tổng.
 
-## Nói dễ hiểu
+## Cộng cả bảng, rồi cộng từng chồng
 
-**Hàm gộp** (aggregate function) nhận nhiều dòng và trả về một giá trị: `SUM` cộng, `COUNT` đếm, `AVG` tính trung bình, `MIN` và `MAX` lấy nhỏ nhất và lớn nhất.
-
-`GROUP BY` chia các dòng vào từng nhóm trước khi tính. Giống lúc bạn đổ xấp hoá đơn ra bàn, xếp thành chồng theo loại, rồi cộng từng chồng. Mỗi chồng cho đúng **một** dòng kết quả.
-
-## Viết thử
-
-Không có `GROUP BY` thì cả bảng là một chồng:
+Đầu tiên hỏi cho cả bảng:
 
 ```sql run
 SELECT COUNT(*) AS items, SUM(amount) AS total, MAX(amount) AS biggest
@@ -27,7 +21,9 @@ FROM expense;
     14 | 5717000 | 3200000
 ```
 
-Thêm `GROUP BY` để tính theo từng nhóm chi:
+`COUNT` đếm, `SUM` cộng, `MAX` lấy số lớn nhất. Còn có `MIN` lấy số nhỏ nhất và `AVG` tính trung bình. Chúng nhận nhiều dòng và trả về một giá trị, nên gọi là hàm gộp (aggregate function).
+
+Muốn tính theo nhóm thì hình dung bạn đổ xấp hoá đơn ra bàn, xếp thành chồng theo loại rồi cộng từng chồng. `GROUP BY` là bước xếp chồng, và mỗi chồng cho đúng một dòng kết quả:
 
 ```sql run
 SELECT c.name, COUNT(*) AS items, SUM(e.amount) AS total
@@ -46,37 +42,11 @@ ORDER BY total DESC;
  Đi lại  |     3 |  480000
 ```
 
-- `GROUP BY c.name`: các dòng cùng tên nhóm vào một chồng.
-- `SUM(e.amount)`: cộng tiền trong từng chồng.
-- `HAVING`: lọc **chồng** sau khi tính. Nhóm Giải trí chỉ có 345.000 đồng nên bị bỏ.
+`HAVING` bỏ những chồng có tổng dưới 400.000. Nhóm Giải trí chỉ hết 345.000 nên không có mặt. Hai khoản chưa xếp nhóm cũng vắng, nhưng vì lý do khác: `JOIN` thường đã bỏ chúng từ trước. Dùng `LEFT JOIN` thì chúng vào chung một chồng NULL.
 
-`JOIN` thường đã bỏ hai khoản chưa xếp nhóm. Muốn tính cả chúng thì dùng `LEFT JOIN`, và chúng vào chung một chồng NULL.
+Máy gom y như bạn từng làm với `Map`: một bảng băm có khoá là tên nhóm, giá trị là tổng tới lúc này, đọc dòng nào thì cộng vào khoá đó. Cũng có khi nó xếp thứ tự trước rồi cộng các dòng đứng cạnh nhau.
 
-## Bên trong máy
-
-Nối dài thứ tự ở bài Lọc và sắp xếp, giờ có thêm hai bước:
-
-1. `FROM`, `JOIN`: lấy và ghép dòng.
-2. `WHERE`: bỏ bớt **dòng**.
-3. `GROUP BY`: chia dòng vào chồng, tính các hàm gộp.
-4. `HAVING`: bỏ bớt **chồng**.
-5. `SELECT`: tính các cột kết quả.
-6. `ORDER BY`: xếp thứ tự.
-7. `LIMIT`: cắt lấy phần đầu.
-
-Máy gom bằng cách quen thuộc: một bảng băm, khoá là tên nhóm, giá trị là tổng tới lúc này. Đọc một dòng thì cộng vào đúng khoá, y như `Map` bạn đã viết. PostgreSQL cũng có thể xếp thứ tự trước rồi cộng những dòng đứng cạnh nhau.
-
-Thứ tự trên giải thích nhiều luật trông như tuỳ hứng:
-
-- `WHERE SUM(amount) > 400000` bị từ chối, vì ở bước 2 chưa có tổng nào.
-- `WHERE total > 400000` cũng bị từ chối, vì tên `total` tới bước 5 mới được đặt.
-- `ORDER BY total` thì được, vì bước 6 đứng sau.
-
-Lọc được bằng `WHERE` thì đừng để tới `HAVING`: bỏ dòng sớm thì máy phải gom ít hơn.
-
-## Chỗ hay sai
-
-**Lấy một cột không nằm trong nhóm.**
+Mỗi chồng chỉ có một dòng, nên bạn không lấy được mọi thứ. Thử xin thêm ghi chú:
 
 ```sql fails
 SELECT category_id, note, SUM(amount)
@@ -88,9 +58,27 @@ GROUP BY category_id;
 ERROR:  column "expense.note" must appear in the GROUP BY clause or be used in an aggregate function
 ```
 
-Nhóm 1 có năm khoản chi, tức là năm ghi chú, mà kết quả chỉ có một dòng cho nhóm đó. Máy không biết in ghi chú nào nên từ chối. Có ba cách sửa, tuỳ câu hỏi của bạn: bỏ `note` đi, thêm `note` vào `GROUP BY` để chia nhỏ hơn, hoặc gộp nó, ví dụ `MAX(note)`.
+Nhóm 1 có năm khoản chi, tức là năm ghi chú, mà chồng đó chỉ được in một dòng. In ghi chú nào? Máy không biết nên từ chối. Bạn phải chọn: bỏ `note` đi, đưa `note` vào `GROUP BY` để chia chồng nhỏ hơn, hoặc gộp nó lại bằng một hàm như `MAX(note)`.
 
-**Đếm bằng `COUNT(*)` sau `LEFT JOIN`.** `COUNT(*)` đếm **dòng**, còn `COUNT(cột)` đếm những dòng mà cột đó **không NULL**:
+## Lọc dòng trước, lọc chồng sau
+
+`WHERE` với `HAVING` cùng là lọc, sao phải có hai chữ? Xem lại thứ tự ở bài Lọc và sắp xếp, giờ dài thêm hai bước:
+
+1. `FROM`, `JOIN`: lấy và ghép dòng.
+2. `WHERE`: bỏ bớt dòng.
+3. `GROUP BY`: chia chồng, tính các hàm gộp.
+4. `HAVING`: bỏ bớt chồng.
+5. `SELECT`: tính các cột kết quả.
+6. `ORDER BY`: xếp thứ tự.
+7. `LIMIT`: cắt lấy phần đầu.
+
+Tới bước 2 thì chưa có tổng nào, nên `WHERE SUM(amount) > 400000` bị từ chối. `WHERE total > 400000` cũng vậy, vì tên `total` tới bước 5 mới được đặt. `ORDER BY total` chạy được vì nó đứng sau.
+
+Điều kiện nào đặt được ở `WHERE` thì đặt ở đó. Dòng bị bỏ sớm thì máy khỏi phải gom.
+
+## Nhóm chưa tiêu gì mà đếm ra 1
+
+Lan muốn đếm khoản chi của cả năm nhóm, kể cả nhóm trống, nên dùng `LEFT JOIN`:
 
 ```sql run
 SELECT c.name, COUNT(*) AS row_count, COUNT(e.id) AS expense_count
@@ -110,9 +98,9 @@ ORDER BY c.id;
  Sức khoẻ |         1 |             0
 ```
 
-"Sức khoẻ" chưa có khoản chi nào mà `COUNT(*)` ra 1, vì `LEFT JOIN` vẫn giữ một dòng cho nhóm này. `COUNT(e.id)` mới ra 0. Ở đây gom theo cả `c.id` để hai nhóm lỡ trùng tên không bị cộng chung.
+"Sức khoẻ" chưa có khoản nào, vậy mà `COUNT(*)` ra 1. `COUNT(*)` đếm dòng, và `LEFT JOIN` vẫn giữ một dòng cho nhóm này, chỉ là các cột của khoản chi đều NULL. `COUNT(e.id)` chỉ đếm những dòng mà `e.id` không NULL, nên ra 0. Câu này gom theo cả `c.id` để hai nhóm lỡ trùng tên không bị nhập làm một.
 
-`SUM`, `AVG` cũng bỏ qua NULL. Riêng `SUM` của một chồng không có giá trị nào ra NULL, không phải 0. Cần số 0 thì viết `COALESCE(SUM(e.amount), 0)`.
+`SUM` và `AVG` cũng bỏ qua NULL. Có điều `SUM` của một chồng toàn NULL thì ra NULL. Muốn hiện số 0, viết `COALESCE(SUM(e.amount), 0)`.
 
 ## Tự làm
 

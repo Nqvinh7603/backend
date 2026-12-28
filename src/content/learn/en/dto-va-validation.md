@@ -4,7 +4,7 @@ goal: Decide what a client may send, and stop bad data before it reaches the ser
 minutes: 30
 ---
 
-Expense number 1 is a bowl of pho for 45,000 đồng. Send a request that **adds** an expense, but slip an `id` into it:
+Expense number 1 is a bowl of pho for 45,000 đồng. Send a request that adds an expense, but slip an `id` into it:
 
 ```http file="requests.http"
 ### Meant to add, but it overwrites
@@ -14,19 +14,13 @@ Content-Type: application/json
 {"id": 1, "spentOn": "2026-12-20", "note": "Overwritten", "amount": 1}
 ```
 
-The server answers `200`, and the pho is gone. The last lesson showed the reason: when `save` gets an object that already has an `id`, it changes that row. A client should not be able to send an `id` at all.
+The server answers `200`, and the pho is gone. The last lesson said why: when `save` gets an object that already has an `id`, it changes that row. We wrote a method for adding and a caller used it for changing, just because we let them fill in the `id`.
 
-## In plain words
+## A form with only the boxes you may fill in
 
-A **DTO** (data transfer object) is a class whose only job is to carry data into or out of the API. You write one for the way in and one for the way out, separate from the entity.
+At a bank counter you fill in a form, while the ledger behind the counter is written by the staff. If the form has no box for "balance", nobody can change their own balance. An API needs such a form too: one class only to carry data in, another to carry data out, both separate from the entity. A class like this is called a DTO (data transfer object).
 
-Think of a form at a bank counter. You can only fill in the boxes on the form, while the ledger behind the counter is written by the staff. If the form has no box for "balance", you cannot change your balance.
-
-**Validation** means checking the form before accepting it: an empty box or a negative number is handed straight back.
-
-## Try it
-
-**Step 1.** Add this to `pom.xml` and click Sync:
+Once there is a form, it can be checked. Add the validation library to `pom.xml` and click Sync:
 
 ```xml file="pom.xml"
         <dependency>
@@ -35,7 +29,7 @@ Think of a form at a bank counter. You can only fill in the boxes on the form, w
         </dependency>
 ```
 
-**Step 2.** Create two records next to `Expense`. For the `import`s, pick names that start with `jakarta.validation`.
+Create two records next to `Expense`. For the `import`s, pick names that start with `jakarta.validation`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRequest.java"
 package com.example.expenses.expense;
@@ -63,16 +57,9 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
 }
 ```
 
-| Annotation | Requires |
-| --- | --- |
-| `@NotNull` | A value must be there |
-| `@NotBlank` | At least one character that is not whitespace |
-| `@Size(max = 200)` | At most 200 characters, matching `varchar(200)` in the table |
-| `@Positive` | Greater than 0 |
+The rules sit right on the fields. `@NotBlank` wants at least one character that is not whitespace. `@Size(max = 200)` matches `varchar(200)` in the table, and `@Positive` means greater than 0. Those last two let `null` pass, which is why `amount` needs `@NotNull` as well.
 
-`@Size` and `@Positive` let `null` pass, which is why `amount` needs `@NotNull` as well.
-
-**Step 3.** In `ExpenseController`, change the types and add `@Valid`. The `delete` method stays as it is.
+The controller takes a form and returns a form. The `delete` method stays as it is:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @GetMapping
@@ -91,7 +78,7 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
     }
 ```
 
-**Step 4.** `ExpenseService` converts between DTOs and the entity:
+`ExpenseService` converts between DTOs and the entity:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public List<ExpenseResponse> list(long minAmount) {
@@ -113,9 +100,9 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
     }
 ```
 
-`new Expense(…)` always creates an object without an `id`, so this `save` always adds a row.
+`new Expense(…)` always creates an object without an `id`, so this `save` always adds a row. If a caller sends an `id` anyway, Jackson ignores it, because `ExpenseRequest` has no such field.
 
-## Inside the machine
+## Where a bad form is handed back
 
 ```mermaid
 flowchart LR
@@ -126,11 +113,9 @@ flowchart LR
     E --> F["Expense and database"]
 ```
 
-1. Jackson reads the JSON and creates an `ExpenseRequest`. The record has no `id`, so the `id` in the JSON is ignored.
-2. Spring sees `@Valid` on the parameter and hands the object to a library called **Hibernate Validator**. It comes from the same project family as Hibernate but never touches the database.
-3. If any rule is broken, Spring throws an exception and answers 400. Your `create` method has not been called at all.
+Seeing `@Valid` on the parameter, Spring hands the new object to a library called Hibernate Validator. It comes from the same family as Hibernate but never touches the database. If any rule is broken, Spring answers 400, and your `create` method has not been called at all.
 
-An annotation does nothing by itself. It is a label, and somebody has to read it. Here is a tiny validator:
+The annotations on the record are still only labels, and somebody has to go and read them. Here is a tiny validator that uses reflection again. `getRecordComponents()` lists the fields of the record, and `getAccessor().invoke(form)` reads the value of one:
 
 ```java run
 import java.lang.annotation.Retention;
@@ -167,23 +152,21 @@ Created: Form[note=Pho bo, amount=null, place=null]
 amount: missing
 ```
 
-The program uses reflection again: `getRecordComponents()` lists the fields of the record, and `getAccessor().invoke(form)` reads the value of one. `@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without complaint. The problem shows only when `check` walks through the fields and looks at the labels. Forget to call `check` and every label is useless.
+`@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without complaint; the problem shows only when `check` walks through the fields.
 
-### The table already has `check (amount > 0)`, so why check here too
-
-The two layers do different jobs. The one in the API reports early, so clients learn that they sent something wrong. The one in the database guards every way of writing, including SQL typed by hand. Without the first layer, a client's mistake is reported as a 500, as if the server were broken.
-
-## Common mistakes
-
-**Forgetting `@Valid`.** Nothing warns you. Send a note that is a single space and the server accepts it (your `id` may differ):
+In Spring, `@Valid` is that call to `check`. Forget it and nothing warns you. Send a note that is a single space and the server accepts it (your `id` may differ):
 
 ```json
 {"id":2,"spentOn":"2026-12-20","note":" ","amount":5}
 ```
 
-The rules are on the record, but nobody reads them. After writing a rule, always send one request that breaks it.
+So after writing a rule, send one request that breaks it, and believe the rule only when you see the 400.
 
-**Returning the entity itself.** Today `Expense` holds no secrets. Later, the table of users will have a column with the hashed password, and returning that entity would expose it. With `ExpenseResponse`, you choose which fields leave.
+## Is checking twice a waste?
+
+The table has had `check (amount > 0)` since the Flyway lesson. If you relied on that alone, a negative amount would still be stopped, but the caller would get a 500, as if the server were broken, when the mistake was theirs. The check in the API reports early and blames the right side. The check in the database also stops SQL typed by hand. Keep both.
+
+The way out has a similar reason. Today `Expense` holds no secrets, but later the table of users will have a column with the hashed password, and returning that entity would expose it. With a DTO, you choose which fields leave. The price is one or two more places to edit whenever you add a field.
 
 ## Your turn
 

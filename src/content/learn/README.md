@@ -21,32 +21,30 @@ minutes: 12
 
 Mở bài 2–4 câu: một việc cụ thể đang khó làm nếu thiếu kiến thức này. Không định nghĩa ở đây.
 
-## Nói dễ hiểu
-## Viết thử
-## Bên trong máy
-## Chỗ hay sai
+## <đặt tên theo việc của bài>
+## <…>
 ## Tự làm
 ## Tự kiểm tra
 ## Khi phỏng vấn hỏi
 ```
 
-| vi | en | Viết gì |
-| --- | --- | --- |
-| Nói dễ hiểu | In plain words | Định nghĩa một câu bằng lời thường, thuật ngữ tiếng Anh in đậm trong ngoặc. Thêm một hình ảnh đời thường nếu nó giúp hiểu, và nói rõ hình ảnh đó giống ở điểm nào. |
-| Viết thử | Try it | Một chương trình nhỏ chạy được (5–20 dòng) và kết quả. Rồi giải nghĩa từng phần mới bằng danh sách hoặc bảng. |
-| Bên trong máy | Inside the machine | **Bản chất**: máy thật sự làm gì, vì sao nó phải như vậy. Có khối `trace` khi bài nói về biến, vòng lặp, hàm, object, tham chiếu. Bài không phải Java thì vẽ một sơ đồ `mermaid` hoặc kể từng bước. |
-| Chỗ hay sai | Common mistakes | 1–3 lỗi người mới gặp thật. Mỗi lỗi: code sai, máy báo gì hoặc ra gì, vì sao, sửa thế nào. |
-| Tự làm | Your turn | 1–2 câu dẫn. Site tự gắn bài có máy chấm (trường `exercise` / `sql` trong `learn.ts`). Bài làm trên máy của mình thì viết các bước đánh số và **cách tự biết là đã đúng**. |
-| Tự kiểm tra | Check yourself | Đúng 3 khối `::::deep[Câu hỏi]` … `::::`, câu trả lời 1–3 câu. Hỏi "vì sao" và "chuyện gì xảy ra nếu", không hỏi thuộc lòng. |
-| Khi phỏng vấn hỏi | When an interviewer asks | Đúng một khối `:::interview[Câu hỏi]{level=junior}`: dòng đầu in đậm là câu trả lời, thêm 2–3 câu vì sao. Bài thuần thao tác (cài máy) được bỏ mục này. |
+Giọng viết và thứ tự: [docs/writing-voice.md](../../../docs/writing-voice.md). Hai bài mẫu: `chuong-trinh-dau-tien`, `transaction`.
 
-Bài dự án cuối chặng dùng khuôn: mở bài, `## Bạn sẽ làm ra gì`, `## Chia nhỏ việc`, các bước, `## Tự kiểm tra`, `## Làm thêm`.
+Phần trên ba mục cuối có từ hai tới năm mục, tên và thứ tự theo chính bài đó. Dù kể theo thứ tự nào, đọc xong người học phải có đủ: định nghĩa bằng lời thường, một chương trình nhỏ chạy được kèm kết quả, máy làm gì ở bên trong và vì sao, và một hai lỗi người mới gặp thật kèm câu máy báo. Bài nói về biến, vòng lặp, hàm, object, tham chiếu thì có khối `trace`. Lỗi hay gặp nên đứng ngay chỗ người học sẽ vấp, không gom xuống cuối.
+
+- **Tự làm** (Your turn): một hai câu dẫn. Site tự gắn bài có máy chấm (trường `exercise` / `sql` trong `learn.ts`) vào cuối mục này. Bài làm trên máy của mình thì viết các bước đánh số và cách tự biết là đã đúng.
+- **Tự kiểm tra** (Check yourself): đúng 3 khối `::::deep[Câu hỏi]` … `::::`, câu trả lời 1–3 câu. Hỏi "vì sao" và "chuyện gì xảy ra nếu", không hỏi thuộc lòng.
+- **Khi phỏng vấn hỏi** (When an interviewer asks): đúng một khối `:::interview[Câu hỏi]{level=junior}`, dòng đầu in đậm là câu trả lời, thêm 2–3 câu vì sao. Bài thuần thao tác (cài máy) được bỏ mục này.
+
+`check.mjs` báo lỗi khi bài dùng lại bộ đề mục cũ hoặc có từ hai đoạn mở bằng chữ in đậm.
+
+Bài dự án cuối chặng dùng khuôn: mở bài, phần kể thứ sẽ làm ra, cách chia việc (tự đặt tên), các bước, `## Tự kiểm tra`, `## Làm thêm`.
 
 **Sổ ôn** (`kind: sheet`) đứng cuối mỗi chặng 1–5: bảng "Mỗi thứ một câu" có link về từng bài, một đoạn code dùng gần hết những gì đã học, bảng "Dễ nhầm", 6 câu "Tự hỏi mình", và "Đi tiếp khi nào". Sổ ôn không dạy điều gì mới.
 
 ## Độ dài
 
-Bản vi: 350–700 chữ không tính code (chặng 1–2), tối đa 850 (chặng 3–6). Một bài một ý. Dài hơn thì tách bài hoặc xoá, không gập lại để giấu.
+Bản vi: tối đa 900 chữ không tính code, ngắn hơn được thì ngắn hơn. Một bài một ý. Dài hơn thì tách bài hoặc xoá, không gập lại để giấu.
 
 ## Khối code
 

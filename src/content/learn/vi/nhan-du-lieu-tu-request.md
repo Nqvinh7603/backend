@@ -4,23 +4,13 @@ goal: Viết API ghi, xem, xoá khoản chi, và gửi request tới nó từ In
 minutes: 35
 ---
 
-`/hello` lúc nào cũng trả một câu. API Sổ chi tiêu phải biết người gọi muốn khoản số mấy, lọc từ bao nhiêu tiền, và ghi khoản nào. Chúng nằm ở ba chỗ khác nhau trong request.
+`/hello` lúc nào cũng trả một câu. API Sổ chi tiêu thì phải nghe người gọi nói: cho xem khoản số 1, chỉ lấy khoản từ 20.000 đồng, ghi giúp một tô phở.
 
-## Nói dễ hiểu
+Ba lời nhờ đó nằm ở ba chỗ khác nhau trong request. Số 1 nằm ngay trong đường dẫn, `/api/expenses/1`. Mức 20.000 nằm ở query, `?minAmount=20000`. Còn cả khoản chi thì nằm trong body, viết bằng JSON. Spring có một nhãn cho mỗi chỗ, và bạn dán nhãn lên tham số của hàm.
 
-| Dữ liệu nằm ở | Ví dụ | Dùng để | Nhãn |
-| --- | --- | --- | --- |
-| Đường dẫn | `/api/expenses/1` | Chỉ đúng một thứ | `@PathVariable` |
-| Query | `?minAmount=20000` | Lọc, sắp xếp | `@RequestParam` |
-| Body | `{"note": "Pho bo", …}` | Gửi cả một khoản chi | `@RequestBody` |
+## Bốn hàm cho bốn việc
 
-Bạn dán nhãn lên tham số của hàm. Khi có request, Spring lấy đúng phần đó, đổi sang kiểu bạn khai, rồi gọi hàm.
-
-## Viết thử
-
-Làm tiếp trên project `expenses`. Xoá `HelloController`, rồi tạo package `com.example.expenses.expense` với hai class.
-
-`Expense.java`:
+Làm tiếp trên project `expenses`. Xoá `HelloController`, rồi tạo package `com.example.expenses.expense` với hai class. Class đầu là `Expense.java`:
 
 ```java
 package com.example.expenses.expense;
@@ -33,7 +23,7 @@ public record Expense(Long id, LocalDate spentOn, String note, long amount) {
 
 `Long` là dạng object của `long`, nên có thể là `null`: khoản mới gửi lên chưa có id.
 
-`ExpenseController.java`. IntelliJ tự thêm các dòng `import`, thiếu dòng nào thì bấm `Alt + Enter` (macOS: `Option + Enter`):
+Class sau là `ExpenseController.java`. IntelliJ tự thêm các dòng `import`, thiếu dòng nào thì bấm `Alt + Enter` (macOS: `Option + Enter`):
 
 ```java
 package com.example.expenses.expense;
@@ -79,12 +69,13 @@ public class ExpenseController {
 }
 ```
 
-- `@RequestMapping("/api/expenses")` là phần đầu chung, nhãn trên hàm nối vào sau nó.
-- `{id}` khớp với bất kỳ chữ gì ở vị trí đó. Tên trong ngoặc phải trùng tên tham số `id`.
-- `defaultValue = "0"`: request không có `minAmount` thì dùng 0. Bỏ phần này đi thì thiếu `minAmount` là 400.
-- `ConcurrentHashMap` và `AtomicLong` là `Map` và bộ đếm chịu được nhiều người dùng cùng lúc. `incrementAndGet()` cộng 1 rồi trả ra số mới.
+`@RequestMapping("/api/expenses")` là phần đầu chung, nhãn trên từng hàm nối vào sau nó. `{id}` khớp với bất kỳ chữ gì ở vị trí đó, và tên trong ngoặc phải trùng tên tham số `id`. Request không gửi `minAmount` thì `defaultValue` cho nó bằng 0, bỏ phần này đi thì thiếu `minAmount` là 400.
 
-**Gửi request.** Thanh địa chỉ của trình duyệt chỉ gửi được `GET`. Tạo file `requests.http` ở thư mục gốc, ngang hàng `pom.xml`:
+Tạm thời dữ liệu nằm trong một cái `Map`. Không dùng `HashMap` được, vì Tomcat xử lý nhiều request cùng lúc, mỗi request trên một luồng (thread), tức là một dòng công việc chạy song song với các dòng khác. Hai luồng cùng ghi vào `HashMap` có thể làm mất dữ liệu. `ConcurrentHashMap` và `AtomicLong` là `Map` và bộ đếm chịu được chuyện đó. `incrementAndGet()` cộng 1 rồi trả ra số mới.
+
+## Gửi POST từ đâu
+
+Thanh địa chỉ của trình duyệt chỉ gửi được `GET`. Tạo file `requests.http` ở thư mục gốc, ngang hàng `pom.xml`:
 
 ```http
 ### Ghi một khoản chi
@@ -111,13 +102,15 @@ DELETE http://localhost:8080/api/expenses/1
 
 Tam giác này thuộc bản Ultimate của IntelliJ. Hết hạn dùng thử thì mở cùng file đó bằng [VS Code](https://code.visualstudio.com), cài tiện ích **REST Client** (miễn phí), rồi bấm **Send Request**.
 
-Cách thứ hai là `curl`. Để JSON trong file `expense.json` ở thư mục gốc, vì PowerShell xử lý dấu ngoặc kép theo kiểu riêng (Windows gõ `curl.exe`):
+Ai quen dòng lệnh thì dùng `curl` (Windows: `curl.exe`). Để JSON trong file `expense.json` ở thư mục gốc, vì PowerShell xử lý dấu ngoặc kép theo kiểu riêng:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
 ```
 
-## Bên trong máy
+## JSON thành Expense ở đoạn nào
+
+Bạn gửi chữ, còn hàm `create` nhận được hẳn một object. Ở giữa có người đổi giúp:
 
 ```mermaid
 flowchart LR
@@ -128,28 +121,19 @@ flowchart LR
     C -->|"không đổi được"| F["400"]
 ```
 
-Với `POST /api/expenses`:
+DispatcherServlet tìm hàm khớp cả method lẫn đường dẫn. Đúng đường dẫn mà sai method thì nó trả 405. Tìm được rồi, nó thấy `@RequestBody` trên tham số nên đưa body cho Jackson. Jackson lấy giá trị theo tên trường, đổi `"2026-12-20"` thành `LocalDate` rồi gọi constructor của `Expense`. Hàm của bạn trả về object nào thì Jackson lại viết object đó thành JSON.
 
-1. DispatcherServlet tìm hàm khớp cả method lẫn đường dẫn. Đúng đường dẫn mà sai method thì trả 405.
-2. Nó đọc nhãn của từng tham số. Thấy `@RequestBody`, nó nhìn `Content-Type`, rồi đưa body cho Jackson.
-3. Jackson tìm giá trị theo tên trường, đổi `"2026-12-20"` thành `LocalDate`, và gọi constructor của `Expense`.
-4. Hàm của bạn chạy, trả về một object, và Jackson viết object đó thành JSON.
+Việc đổi này diễn ra trước khi hàm của bạn chạy, nên hỏng ở đây thì hàm không được gọi. Có hai cách hỏng bạn sẽ gặp sớm.
 
-Chữ trong URL cũng phải đổi kiểu: `"1"` thành `Long`. Đổi không được thì Spring trả 400, và **hàm của bạn không chạy**.
+Quên `Content-Type` thì Spring không biết body viết bằng gì, và trả 415. Trong `requests.http`, dòng đó nằm ngay dưới dòng `POST`, rồi một dòng trống, rồi mới tới JSON.
 
-Tomcat xử lý nhiều request cùng lúc, mỗi request một **luồng** (thread): một dòng công việc chạy song song. Chúng dùng chung một object controller. Hai luồng cùng ghi vào một `HashMap` có thể làm mất dữ liệu, nên code trên dùng `ConcurrentHashMap`.
-
-## Chỗ hay sai
-
-**Quên `Content-Type`.** Spring không biết body viết bằng gì nên trả 415. Trong `requests.http`, dòng đó phải nằm ngay dưới dòng `POST`, và có một dòng trống trước JSON.
-
-**Thấy 400 mà không biết sai gì.** Response ngắn, còn lý do nằm trong log của ứng dụng. Gửi thiếu `amount`, bạn sẽ thấy:
+Gửi thiếu `amount` thì nhận 400, và response không nói vì sao. Lý do nằm trong log của ứng dụng:
 
 ```text
 JSON parse error: Cannot map `null` into type `long`
 ```
 
-`long` không chứa được `null` nên bị từ chối. Thiếu `spentOn` thì lại lọt, vì `LocalDate` nhận `null`. Bài DTO và validation sẽ chặn chỗ này.
+`long` không chứa được `null` nên bị từ chối. Thiếu `spentOn` thì lại lọt, vì `LocalDate` nhận `null`. Bài DTO và validation sẽ bịt chỗ này.
 
 ## Tự làm
 

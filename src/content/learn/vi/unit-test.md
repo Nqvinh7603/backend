@@ -4,17 +4,13 @@ goal: Để máy tự kiểm tra lại các luật của app sau mỗi lần b�
 minutes: 35
 ---
 
-Bạn đổi một dòng trong `ExpenseService`. Muốn biết có làm hỏng gì không, bạn gửi lại từng request trong `requests.http` và đọc từng câu trả lời. Làm tới lần thứ mười thì bạn bắt đầu bỏ bớt, và lỗi lọt vào đúng chỗ bị bỏ.
+`requests.http` của bạn có 22 request. Mỗi lần đổi một dòng trong `ExpenseService`, bạn bấm gửi từng cái rồi đọc từng câu trả lời để chắc là không làm hỏng gì. Lần đầu làm đủ. Tới lần thứ mười, bạn chỉ còn bấm ba bốn cái quen tay, và lỗi nằm ở một cái không bấm.
 
-## Nói dễ hiểu
+Việc so kết quả với điều mình mong thì máy làm được, và nó không chán.
 
-**Unit test** là một hàm Java gọi thử một phần nhỏ của app rồi tự so kết quả với điều bạn mong. Khớp thì máy báo xanh. Lệch thì máy báo đỏ và nói lệch ở đâu.
+## Để code tự so kết quả
 
-"Phần nhỏ" ở đây là một class chạy riêng, không server, không database. Nhờ vậy cả chục test chạy xong trong vài giây.
-
-## Viết thử
-
-Một hàm so sánh là đủ để có test đầu tiên:
+Thử với một luật: khoản chi không được ghi vào ngày mai.
 
 ```java run
 import java.time.LocalDate;
@@ -44,15 +40,13 @@ public class Main {
 Đạt: ngày mai là tương lai
 ```
 
-Trong dự án, ba thư viện làm việc này gọn hơn. `spring-boot-starter-webmvc-test` trong `pom.xml` đã kéo chúng về từ ngày đầu:
+Kết quả đúng như mong thì `check` đi tiếp, lệch thì nó ném lỗi và nói lệch ở đâu. Một hàm gọi thử một phần nhỏ của app rồi tự so như vậy gọi là unit test. "Phần nhỏ" thường là một class chạy riêng, không server, không database, nên cả chục test chạy xong trong vài giây.
 
-| Thư viện | Việc |
-| --- | --- |
-| **JUnit** | Tìm các test, chạy, báo xanh đỏ |
-| **AssertJ** | So kết quả bằng `assertThat` |
-| **Mockito** | Tạo object đóng thế, gọi là **mock** |
+## Test đầu tiên cho ExpenseService
 
-`ExpenseService` cần ba repository, mà repository thật thì cần database. Ta đưa mock vào thay.
+Trong dự án, `spring-boot-starter-webmvc-test` ở `pom.xml` đã kéo về ba thư viện từ ngày đầu: JUnit tìm và chạy các test, AssertJ so kết quả bằng `assertThat`, còn Mockito làm đồ đóng thế.
+
+`ExpenseService` đòi ba repository, mà repository thật thì phải có database. Mockito tạo ra một object có đủ các hàm của repository nhưng bên trong rỗng, gọi là mock.
 
 Tạo `ExpenseServiceTest.java` trong `src/test/java/com/example/expenses/expense`:
 
@@ -105,14 +99,20 @@ class ExpenseServiceTest {
 }
 ```
 
-- `import static`: gọi hàm `static` mà không cần tên class phía trước.
-- `@Test` (`org.junit.jupiter.api`): JUnit đọc nhãn này lúc chạy, để biết hàm nào là test.
-- `mock(...)`: object có đủ hàm của `ExpenseRepository` nhưng ruột rỗng. Chưa dặn gì thì hàm trả `null`, `0` hoặc danh sách rỗng, tuỳ kiểu.
-- `when(...).thenAnswer(...)`: dặn mock rằng ai gọi `save` với bất cứ thứ gì thì trả lại đúng thứ đó.
-- `isThrownBy`: đoạn trong lambda phải ném đúng loại exception này.
-- `verifyNoInteractions(expenses)`: không ai gọi tới repository, tức là chưa lưu gì.
+Mấy chỗ mới:
 
-**Cho test đỏ trước.** Mở `ExpenseService`, trong hàm `create`, đổi dòng `rejectFutureDate(request.spentOn());` thành chú thích. Bấm tam giác xanh cạnh tên class test. `rejectsAnExpenseOfTomorrow` đỏ:
+- `import static` cho phép gọi hàm `static` mà không ghi tên class phía trước.
+- `@Test` (`org.junit.jupiter.api`) cho JUnit biết hàm nào là test.
+- `mock(...)`: chưa dặn gì thì hàm của mock trả `null`, `0` hoặc danh sách rỗng, tuỳ kiểu.
+- `when(...).thenAnswer(...)` là lời dặn: ai gọi `save` với bất cứ thứ gì thì trả lại đúng thứ đó.
+- `isThrownBy`: đoạn trong lambda phải ném đúng loại exception này.
+- `verifyNoInteractions(expenses)`: chưa ai gọi tới repository, tức là chưa lưu gì.
+
+Bấm tam giác xanh cạnh tên class, cả hai test xanh.
+
+## Bắt nó đỏ một lần
+
+Xanh ngay từ đầu thì chưa biết test có canh được gì không. Vào `ExpenseService`, trong hàm `create`, đổi dòng `rejectFutureDate(request.spentOn());` thành chú thích rồi chạy lại. `rejectsAnExpenseOfTomorrow` đỏ:
 
 ```text
 Expecting actual throwable to be an instance of:
@@ -121,13 +121,13 @@ but was:
   java.lang.NullPointerException: Cannot invoke "com.example.expenses.expense.Expense.getCategory()" because "expense" is null
 ```
 
-Đọc kỹ: test chờ `InvalidFieldException` mà không thấy. Không còn luật nào chặn, code đi tiếp tới `save`, và mock chưa được dặn nên trả `null`. Test đỏ vì **thiếu luật**, đúng điều nó phải canh. Đỏ vì gõ nhầm ngày thì chưa nói lên điều gì.
+Luật bị bỏ nên code đi tiếp tới `save`, mock chưa được dặn nên trả `null`, và code vấp vào `null` đó. Test đỏ vì thiếu luật, đúng việc nó phải canh. Trả dòng kia về, chạy lại, xanh.
 
-Trả dòng đó về, chạy lại, cả hai xanh.
+Có test không bao giờ đỏ. `assertThat(created.amount());` quên phần so sánh phía sau nên chẳng kiểm tra gì. Nhờ AI viết test thì bạn cũng thử kiểu này: phá một dòng code, xem có test nào kêu không.
 
-## Bên trong máy
+## JUnit gọi các hàm đó ra sao
 
-JUnit cũng chỉ là một chương trình gọi hàm của bạn. Test chạy hết mà không ném lỗi là đạt. Bản thu nhỏ:
+JUnit cũng chỉ là một chương trình gọi hàm của bạn. Hàm chạy hết mà không ném lỗi là đạt. Thu nhỏ lại thì nó như sau (`Runnable` là interface có sẵn, có một hàm `run()`, còn `Throwable` là cha của mọi loại lỗi):
 
 ```java run
 import java.util.LinkedHashMap;
@@ -164,17 +164,11 @@ XANH cộng hai khoản
 XANH chia ba
 ```
 
-`Runnable` là interface có sẵn của Java, với một hàm `run()`. `Throwable` là cha của mọi loại lỗi. Một test đỏ không cản các test sau.
+Test giữa đỏ mà test sau vẫn chạy. JUnit thật còn tạo một object `ExpenseServiceTest` mới cho mỗi hàm `@Test`, nên lời dặn mock của test này không dính sang test kia.
 
-JUnit thật còn tạo **một object `ExpenseServiceTest` mới cho mỗi hàm `@Test`**. Vì vậy test nào cũng có mock mới tinh, không dính lời dặn của test trước.
+## Đồng hồ đứng yên
 
-Ở đây không có Spring. Service nhận mọi thứ qua constructor, nên `new ExpenseService(...)` là xong. Thời gian cũng vào bằng đường đó: trong test, `Clock` đứng yên ở 1 giờ 30 sáng ngày 21/12, nên "ngày mai" luôn là 22/12.
-
-## Chỗ hay sai
-
-**Lấy giờ thật trong code.** Đổi `LocalDate.now(clock)` thành `LocalDate.now()` rồi chạy lại. Từ ngày 22/12/2026 trở đi, `rejectsAnExpenseOfTomorrow` đỏ, vì ngày 22 không còn là tương lai. Test phải ra cùng một kết quả dù chạy hôm nào.
-
-**Test chưa từng đỏ.** `assertThat(created.amount());` thiếu phần so sánh phía sau nên không kiểm tra gì, và lúc nào cũng xanh. Nhờ AI agent viết test thì càng phải thử: phá một dòng code, xem có test nào đỏ không.
+Service còn nhận thêm một thứ từ ngoài: đồng hồ. Trong test, `Clock` đứng yên ở 1 giờ 30 sáng ngày 21/12/2026, nên "ngày mai" luôn là 22/12. Nếu service gọi `LocalDate.now()` thay cho `LocalDate.now(clock)` thì từ ngày 22/12/2026 trở đi `rejectsAnExpenseOfTomorrow` sẽ đỏ, dù không ai sửa code.
 
 ## Tự làm
 

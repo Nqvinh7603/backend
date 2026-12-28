@@ -4,15 +4,13 @@ goal: Viết kiểu dữ liệu gọn bằng record, và chỉ cho chọn trong 
 minutes: 16
 ---
 
-Class `Expense` của bạn chỉ để mang ba giá trị, mà phải viết trường, constructor, rồi hàm đọc từng trường. In thẳng object thì ra một dòng lạ như `Main$Expense@5e91993f`. Còn nhóm chi là một chuỗi, nên chỗ ghi "Ăn uống", chỗ ghi "An uong", và tổng tháng tách thành hai nhóm.
+Class `Expense` chỉ có việc mang ba giá trị, vậy mà bạn phải viết trường, viết constructor, rồi viết hàm đọc cho từng trường. Xong xuôi in thử một khoản ra xem, màn hình hiện `Main$Expense@5e91993f`.
 
-## Nói dễ hiểu
+Cuối tháng lại thêm một chuyện. Nhóm chi đang là chuỗi, có hôm bạn gõ "Ăn uống", có hôm gõ "An uong", và tiền ăn bị chia thành hai nhóm.
 
-**Record** là loại class sinh ra để mang dữ liệu. Bạn chỉ liệt kê các trường, Java viết phần còn lại. Nó giống tờ hoá đơn đã in: đọc thoải mái, không tẩy sửa được, sai thì in tờ khác.
+Java có hai kiểu viết riêng cho hai chuyện này.
 
-**Enum** là một kiểu có danh sách giá trị cố định do bạn đặt tên. Nó giống ô chọn trên biểu mẫu: chỉ chọn được mục có sẵn, không gõ tự do.
-
-## Viết thử
+## Một dòng thay cho cả class
 
 ```java run
 enum Category {
@@ -39,18 +37,34 @@ true
 false
 ```
 
-Từ một dòng `record Expense(…)`, Java viết sẵn cho bạn:
+`record Expense(String note, Category category, int amount)` là một class chuyên để mang dữ liệu. Bạn chỉ kể tên các trường, phần còn lại Java viết hộ:
 
-- Ba trường `private final` và constructor nhận đủ ba giá trị.
-- Ba hàm đọc `note()`, `category()`, `amount()`. Tên hàm trùng tên trường, không có chữ `get`.
-- `toString()`, hàm được gọi khi in object, cho ra dòng chữ đọc được.
-- `equals()` so từng trường. Hai object khác nhau mà nội dung giống nhau thì `equals` ra `true`, còn `==` vẫn ra `false`.
+- ba trường `private final` và constructor nhận đủ ba giá trị;
+- ba hàm đọc `note()`, `category()`, `amount()`, tên trùng với tên trường và không có chữ `get`;
+- `toString()`, hàm được gọi khi bạn in object, nên giờ in ra đọc được;
+- `equals()`, so từng trường với nhau.
 
-Kiểu `Category` chỉ nhận ba giá trị trên (hoặc `null`). Gõ sai thành `Category.FOD` là không biên dịch được.
+Hai dòng cuối của kết quả cho thấy khác biệt giữa `equals` và `==`. Hai khoản cà phê có nội dung giống nhau nên `equals` ra `true`. Chúng vẫn là hai object nên `==` ra `false`.
 
-## Bên trong máy
+## Ghi nhầm giá thì viết phiếu mới
 
-Trường của record là `final`, nên tạo xong thì không gán lại được. Cần số tiền khác thì tạo record mới. Bấm từng dòng: `#1` giữ nguyên, `#2` là bản đúng. Gọi `note()` thì khung nhảy lên dòng `record`, vì hàm đó do Java viết sẵn từ dòng ấy.
+Ly cà phê 35.000 mà bạn gõ thành 53.000. Sửa lại thử:
+
+```java fails
+record Expense(String note, int amount) {
+}
+
+void main() {
+    Expense coffee = new Expense("Cà phê", 53000);
+    coffee.amount = 35000;
+}
+```
+
+```output
+error: cannot assign a value to final variable amount
+```
+
+Trường của record là `final`, tạo xong là chốt. (Nếu record nằm ở file riêng, máy sẽ báo `amount has private access in Expense`.) Nó giống tờ hoá đơn đã in, sai thì in tờ khác. Bấm từng dòng để thấy `#1` giữ nguyên và `#2` là tờ đúng. Khi gọi `note()`, khung nhảy lên dòng `record`, vì Java viết hàm đó từ chính dòng ấy.
 
 ```java trace
 record Expense(String note, int amount) {
@@ -69,11 +83,15 @@ void main() {
 35000
 ```
 
-Đổi lại, bạn đưa record này cho hàm nào cũng yên tâm, vì không ai sửa được nó: số không gán lại được, còn `String` thì không bao giờ đổi. Trường là mảng thì khác, các ô bên trong vẫn sửa được. Lỗi "ví của Lan bị trừ" ở bài Tham chiếu không xảy ra được ở đây.
+Hơi tốn công, bù lại bạn đưa khoản chi này cho hàm nào cũng được mà không lo nó bị sửa sau lưng, như cái ví của Lan ở bài Tham chiếu. Chỉ trường kiểu mảng là còn hở, vì các ô của mảng vẫn gán lại được.
 
-Còn enum thì mỗi giá trị là **một object duy nhất**, được tạo một lần khi enum được dùng lần đầu. Mọi chỗ viết `Category.FOOD` đều dẫn tới object đó, nên so enum bằng `==` là đúng.
+Thứ gì đổi nhiều lần theo luật riêng, như chiếc ví có `withdraw`, thì vẫn viết bằng class thường.
 
-Vì là object, giá trị enum mang được dữ liệu, và dùng được với `switch`:
+## Nhóm chi chọn từ danh sách
+
+`enum` là một kiểu có danh sách giá trị cố định do bạn đặt tên, giống ô chọn trên biểu mẫu. Biến kiểu `Category` chỉ nhận được một trong ba giá trị kia, hoặc `null`. Gõ nhầm `Category.FOD` thì không biên dịch được, nên không còn chuyện "An uong".
+
+Mỗi giá trị của enum là một object duy nhất, tạo một lần khi enum được dùng lần đầu. Vì vậy so enum bằng `==` là đúng. Và đã là object thì nó mang theo được dữ liệu, chẳng hạn cái tên tiếng Việt để in ra:
 
 ```java run
 enum Category {
@@ -107,13 +125,9 @@ void main() {
 Sách vở: 500000
 ```
 
-- `FOOD("Ăn uống")` gọi constructor của enum với nhãn đó. Danh sách giá trị kết thúc bằng dấu chấm phẩy khi phía sau còn code.
-- `Category.values()` trả về mảng mọi giá trị, theo thứ tự bạn viết. Vòng `for (Category category : …)` lần lượt lấy từng ô của mảng.
-- `switch` ở đây không cần `default`, vì trình biên dịch biết đủ danh sách.
+`FOOD("Ăn uống")` gọi constructor của enum với nhãn đó. Sau giá trị cuối có dấu `;` vì phía dưới còn code. `Category.values()` trả về một mảng gồm mọi giá trị, theo thứ tự bạn viết.
 
-## Chỗ hay sai
-
-**Thêm giá trị mới mà quên một chỗ.** Bạn thêm nhóm `GIFT` nhưng quên hàm tính hạn mức:
+`switch` trong `monthlyLimit` không có `default` mà vẫn chạy, vì trình biên dịch biết danh sách chỉ có ba. Điều này có lợi vào ngày bạn thêm nhóm quà tặng:
 
 ```java fails
 enum Category {
@@ -137,25 +151,7 @@ void main() {
 error: the switch expression does not cover all possible input values
 ```
 
-Lỗi này có ích: máy chỉ đúng chỗ cần viết thêm. Nếu có sẵn `default -> 0`, code vẫn biên dịch và quà tặng lặng lẽ có hạn mức 0 đồng. Với enum, đừng thêm `default` khi bạn liệt kê được hết.
-
-**Gán lại trường của record.**
-
-```java fails
-record Expense(String note, int amount) {
-}
-
-void main() {
-    Expense coffee = new Expense("Cà phê", 53000);
-    coffee.amount = 35000;
-}
-```
-
-```output
-error: cannot assign a value to final variable amount
-```
-
-Khi record nằm ở file riêng, máy báo `amount has private access in Expense`. Cách sửa vẫn vậy: tạo record mới. Thứ thay đổi nhiều lần theo luật riêng, như chiếc ví có `withdraw`, thì viết bằng class thường.
+Máy chỉ ngay hàm còn thiếu một dòng. Nếu trước đó bạn viết sẵn `default -> 0` cho chắc ăn, code vẫn biên dịch và quà tặng âm thầm có hạn mức 0 đồng. Liệt kê hết được thì đừng thêm `default`.
 
 ## Tự làm
 

@@ -4,17 +4,11 @@ goal: Hiểu vì sao có index thì tìm nhanh, đọc được EXPLAIN, và bi�
 minutes: 17
 ---
 
-Với 14 khoản chi, câu `SELECT` nào cũng xong ngay. Khi bảng có 100.000 dòng, tìm một mã chuyển khoản nghĩa là đọc hết 100.000 dòng. Câu SQL không sai, chỉ là máy không biết dòng đó nằm ở đâu.
+Lan nhắn: "An ơi, khoản chuyển mã CK 77777 là khoản gì vậy?" Với 14 khoản chi, câu `SELECT` nào cũng xong ngay. Nhưng giả sử sổ dùng chung đã có hơn 100.000 dòng, máy tìm đúng một dòng trong đó bằng cách nào?
 
-## Nói dễ hiểu
+## Xem máy đi đường nào
 
-**Index** là một cấu trúc riêng, đứng cạnh bảng, giữ giá trị của một cột **đã xếp thứ tự** kèm vị trí của dòng tương ứng.
-
-Nó giống phần tra từ ở cuối sách. Từ được xếp theo bảng chữ cái, bên cạnh là số trang, nên bạn không phải đọc cả cuốn. Giống cả ở cái giá: thêm nội dung vào sách thì phải sửa phần tra từ.
-
-## Viết thử
-
-Thêm 100.000 khoản chuyển khoản giả. `generate_series(1, 100000)` sinh ra các số từ 1 tới 100.000, `||` nối chữ như dấu `+` trong Java. `INSERT` ở đây lấy dòng từ một câu `SELECT` thay cho `VALUES`:
+Tạo dữ liệu giả để thử. `generate_series(1, 100000)` sinh ra các số từ 1 tới 100.000, `||` nối chữ như dấu `+` trong Java, và `INSERT` lần này lấy dòng từ một câu `SELECT` thay cho `VALUES`:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -29,9 +23,9 @@ INSERT 0 100000
 ANALYZE
 ```
 
-`ANALYZE` cho PostgreSQL đếm lại xem bảng lớn cỡ nào. Bình thường nó tự làm sau một lúc.
+`ANALYZE` cho PostgreSQL xem lại bảng giờ lớn cỡ nào, bình thường nó tự làm.
 
-`EXPLAIN` đứng trước một câu để hỏi máy **đi đường nào**. Thêm `ANALYZE` trong ngoặc là chạy thật và đếm. Bốn mục còn lại giấu bớt những phần chưa cần:
+Đặt `EXPLAIN` trước một câu là hỏi máy đi đường nào. Chữ `ANALYZE` trong ngoặc bảo nó chạy thật và đếm, bốn mục còn lại giấu bớt phần chưa cần xem:
 
 ```sql run
 EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, BUFFERS OFF)
@@ -46,7 +40,9 @@ SELECT note, amount FROM expense WHERE note = 'CK 77777';
    Rows Removed by Filter: 100013
 ```
 
-`Seq Scan` là đọc cả bảng từ đầu tới cuối. Máy đã xem rồi bỏ 100.013 dòng để lấy một dòng (`rows=1.00`). `::text` chỉ ghi rõ giá trị đó là kiểu chữ. Giờ tạo index và hỏi lại:
+`Seq Scan` là đọc cả bảng từ đầu tới cuối. Máy xem rồi bỏ 100.013 dòng để lấy đúng một dòng (`rows=1.00`). Chữ `::text` chỉ ghi rõ giá trị đó là kiểu chữ.
+
+Máy không biết dòng đó nằm đâu nên đành vậy. Sách dày thường có phần tra từ ở cuối: từ xếp theo bảng chữ cái, bên cạnh là số trang. Index là phần tra từ của một cột. Nó đứng riêng cạnh bảng, giữ các giá trị đã xếp thứ tự kèm vị trí của từng dòng. Tạo một cái cho cột `note` rồi hỏi lại y câu cũ:
 
 ```sql run
 CREATE INDEX expense_note_idx ON expense (note);
@@ -64,11 +60,11 @@ CREATE INDEX
    Index Searches: 1
 ```
 
-`Index Scan`: tra index rồi tới thẳng dòng cần tìm. Câu `SELECT` không đổi chữ nào. Khi chạy thử hai câu này, cách đầu đọc 834 trang 8 KB, cách sau đọc 4 trang.
+`Index Scan`: tra index, rồi tới thẳng dòng cần tìm. Khi chạy thử hai câu này, cách đầu đọc 834 trang 8 KB, cách sau đọc 4 trang.
 
-## Bên trong máy
+## Bốn trang đó là những trang nào
 
-Index mặc định của PostgreSQL là **B-tree**, một cái cây gồm các trang 8 KB, mỗi trang giữ nhiều giá trị đã xếp:
+Index mặc định của PostgreSQL là một cái cây tên là B-tree. Mỗi nút là một trang 8 KB chứa nhiều giá trị đã xếp:
 
 ```mermaid
 flowchart TD
@@ -79,11 +75,13 @@ flowchart TD
     L --> T["Mở đúng trang đó của bảng, lấy dòng"]
 ```
 
-Vì giá trị đã xếp thứ tự, so vài lần trong một trang là biết đi xuống nhánh nào, phần còn lại khỏi đọc. Một trang giữa dẫn tới vài trăm trang con, nên cây rất thấp. Với 100.000 dòng ở trên, máy qua 3 trang index rồi 1 trang của bảng. Bảng lớn gấp trăm lần thường cũng chỉ thêm nhiều nhất một tầng.
+Máy mở trang gốc, so vài lần là biết đi xuống nhánh nào, các nhánh khác khỏi đọc. Một trang giữa dẫn tới vài trăm trang con nên cây rất thấp: ba trang index là tới lá, thêm một trang của bảng là có dòng cần tìm. Bảng lớn gấp trăm lần thường cũng chỉ thêm nhiều nhất một tầng.
 
-Khác với `HashMap`, B-tree giữ thứ tự nên tìm được cả khoảng, như `amount >= 100000`, và giúp `ORDER BY` khỏi phải xếp lại.
+Cây này giữ thứ tự, điều mà `HashMap` không làm. Vì vậy nó tìm được cả một khoảng như `amount >= 100000`, và nhiều khi giúp `ORDER BY` khỏi phải xếp lại.
 
-Có index không có nghĩa là máy sẽ dùng. `category.id` là khoá chính nên đã có index sẵn:
+## Có index mà máy không dùng
+
+Bạn sẽ có lúc tạo index xong, xem `EXPLAIN` vẫn thấy `Seq Scan`. Có khi vì bảng quá nhỏ. `category.id` là khoá chính nên có index sẵn:
 
 ```sql run
 ANALYZE category;
@@ -100,11 +98,9 @@ ANALYZE
    Filter: (id = 3)
 ```
 
-Máy vẫn đọc cả bảng, và nó chọn đúng. Năm nhóm nằm gọn trong một trang. Qua index thì phải mở ít nhất một trang index, rồi vẫn phải mở trang đó của bảng.
+Năm nhóm nằm gọn trong một trang. Qua index thì phải mở thêm trang của index rồi vẫn mở đúng trang đó, nên máy đọc thẳng là phải.
 
-## Chỗ hay sai
-
-**Bọc cột trong một hàm.**
+Có khi do cách viết câu:
 
 ```sql run
 EXPLAIN (COSTS OFF)
@@ -118,11 +114,11 @@ SELECT note, amount FROM expense WHERE lower(note) = 'ck 77777';
    Filter: (lower(note) = 'ck 77777'::text)
 ```
 
-Index xếp theo `note`, không xếp theo `lower(note)` (chữ đã đổi sang chữ thường), nên không tra được. Cần tìm kiểu này thì tạo index cho cả biểu thức: `CREATE INDEX ON expense (lower(note))`. `LIKE '%777'` cũng vậy: không biết chữ đầu thì không biết bắt đầu từ đâu.
+`lower(note)` là chữ đã đổi sang chữ thường, còn index lại xếp theo `note`, nên máy không tra được. `LIKE '%777'` cũng kẹt: phần tra từ xếp theo chữ đầu, mà bạn chỉ biết chữ cuối. Nếu hay tìm theo chữ thường thì tạo index cho cả biểu thức: `CREATE INDEX ON expense (lower(note))`.
 
-**Đánh index cho mọi cột.** Mỗi index là một bản chép có thứ tự phải giữ cho đúng. Thêm một khoản chi vào bảng có năm index là ghi sáu nơi. Index `note` ở trên cũng chiếm 376 trang, gần một nửa bảng. Hãy bắt đầu từ câu đang chậm, xem `EXPLAIN`, rồi mới tạo index cho cột nó lọc.
+Nhanh như vậy sao không đánh index cho mọi cột? Vì mỗi index là một bản chép phải giữ cho đúng: bảng có năm index thì thêm một khoản chi là ghi sáu nơi. Riêng index `note` ở trên đã chiếm 376 trang, gần nửa bảng. Hãy đi từ câu đang chậm, xem `EXPLAIN`, rồi tạo index cho cột mà nó lọc.
 
-`PRIMARY KEY` và `UNIQUE` tự có index. Khoá ngoại thì **không**: cột như `category_id` thường phải tự thêm.
+`PRIMARY KEY` và `UNIQUE` tự có index. Khoá ngoại như `category_id` thì không, bạn thường phải tự thêm.
 
 ## Tự làm
 

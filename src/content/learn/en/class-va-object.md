@@ -4,15 +4,13 @@ goal: Keep data that belongs together, and the methods that use it, in one place
 minutes: 15
 ---
 
-Your expense tracker uses three arrays: notes, categories and amounts. Slot 2 in all three has to describe the same expense. You reorder the amounts, forget the other two, and now a cup of coffee costs as much as the rent. Nothing complains, because to the computer these are three unrelated arrays.
+Your expense tracker has three arrays: notes, categories and amounts. Slot 2 in all three has to describe the same expense. Tonight you sort the amounts from largest to smallest and forget the other two. Open the tracker now and a cup of coffee costs 3,500,000 đồng, while the rent is 35,000.
 
-## In plain words
+Nothing complains, because to the computer these are three arrays that have nothing to do with each other. You need a way to keep the note and the amount of one expense stuck together.
 
-A **class** describes one kind of thing: what data it has and what it can do. An **object** is one actual thing made from that description.
+## One slip per expense
 
-A class is like a printed expense form with two empty boxes, "note" and "amount". Every form you fill in is an object. They all have the same two boxes, but what is written inside differs from form to form.
-
-## Try it
+A small restaurant keeps a pad of printed expense slips, each with an empty "note" box and an empty "amount" box. Spend some money, fill in a slip. Java can do the same:
 
 ```java run
 class Expense {
@@ -43,23 +41,42 @@ Coffee: 35000 đồng
 Java book: 120000 đồng
 ```
 
-| Code | Meaning |
-| --- | --- |
-| `class Expense { … }` | Describes a kind of thing called `Expense`. This part alone creates no expense. |
-| `String note;` | A **field**: a variable that lives inside an object. Every object has its own. |
-| `new Expense()` | Creates a new object. |
-| `coffee.amount` | Read the dot as "'s": `coffee`'s `amount`. |
-| `coffee.describe()` | Calls the method `describe` for the object `coffee`. |
+The part `class Expense { … }` is the printed form. It says what an expense consists of and creates no expense by itself. A description like this is called a class.
 
-`Expense` is now a type, just like `int` or `String`, so you can write `Expense[] expenses = {coffee, book};`. Swap two slots of that array and the note travels with its amount. The mix-up from the start of this lesson has nowhere to happen.
+Only `new Expense()` tears a blank slip off the pad. That slip is an object. The program above says `new` twice, so it has two objects, one for the coffee and one for the book.
 
-Here the class sits in the same file as `main` to keep things short. Real projects usually give each class its own file, named after the class.
+`note` and `amount` are the boxes on the slip, and Java calls them fields. To reach one, write the name of the slip, a dot, and the name of the box: read `coffee.amount` as "coffee's amount". Methods written inside the class are called the same way, so `coffee.describe()` asks the coffee slip to say what it is.
 
-## Inside the machine
+`Expense` is now a type like `int` or `String`, which means you can write `Expense[] expenses = {coffee, book};`. Swap two slots of that array and each note travels with its own amount. The coffee can no longer pick up the price of the rent.
 
-On `new Expense()`, the computer sets aside enough memory for all the fields of an `Expense`. Fields you have not set get a starting value: numbers are 0, a `boolean` is `false`, and text is `null`, meaning there is no string yet.
+Here the class shares a file with `main` to keep things short. Real projects usually give each class its own file, named after the class.
 
-Step through the lines to see two objects appear and change. `#1` and `#2` are numbers this viewer gives to the objects, so you can tell which variable leads to which object.
+## A box left empty
+
+What if you skip a box? The program still runs:
+
+```java run
+class Expense {
+    String note;
+    int amount;
+}
+
+void main() {
+    Expense coffee = new Expense();
+    coffee.amount = 35000;
+    IO.println(coffee.note + ": " + coffee.amount + " đồng");
+}
+```
+
+```output
+null: 35000 đồng
+```
+
+When `new` runs, the computer sets aside enough memory for all the fields and gives each a starting value: numbers are 0, a `boolean` is `false`, and text is `null`, meaning there is no string yet. So when the word `null` shows up on screen, look for a field nobody set. The next lesson shows how to insist on every value at creation time.
+
+## Tipping the right ride
+
+Lunch was 50,000, the taxi 80,000, and you tip the driver another 10,000. The method `addTip` is written once in the class, so which slip does it add to? Step through the lines and see. `#1` and `#2` are numbers this viewer gives to the objects, so you can tell which variable leads to which one.
 
 ```java trace
 class Expense {
@@ -87,13 +104,9 @@ void main() {
 90000
 ```
 
-While `taxi.addTip(10000)` runs, the viewer shows one extra entry called `this`. It is the object in front of the dot, here `taxi`.
+While `taxi.addTip(10000)` runs, the viewer shows an extra entry called `this`. It is the object in front of the dot, here `taxi`. There is one copy of the `addTip` code, but each object has an `amount` of its own, and `this` tells the computer whose `amount` to change. Lunch is still 50,000.
 
-The two objects have separate `amount` fields, but there is only one copy of the `addTip` code for the whole class. `this` tells the computer whose `amount` to add to in this call. That is why `lunch` stays the same.
-
-## Common mistakes
-
-**Using the class name to reach a field.** You write `Expense.amount` instead of `coffee.amount`:
+For the same reason, you cannot reach a field through the class name:
 
 ```java fails
 class Expense {
@@ -111,28 +124,7 @@ void main() {
 error: non-static variable amount cannot be referenced from a static context
 ```
 
-`Expense` is only the blank form, so the computer cannot tell which filled-in form you mean. Here `non-static variable` means "a field that belongs to each object". Write `coffee.amount = 35000` instead. The word `static` gets its own lesson later.
-
-**Forgetting to fill in a field.** The program still runs:
-
-```java run
-class Expense {
-    String note;
-    int amount;
-}
-
-void main() {
-    Expense coffee = new Expense();
-    coffee.amount = 35000;
-    IO.println(coffee.note + ": " + coffee.amount + " đồng");
-}
-```
-
-```output
-null: 35000 đồng
-```
-
-When `null` shows up on screen, look for a field that was never set. The next lesson shows how to make the compiler insist on every value at creation time.
+`Expense` is the blank form, and the computer cannot tell which slip you want to write on. Here `non-static variable` means "a field that belongs to each object". Write `coffee.amount = 35000` and it works. The word `static` gets its own lesson later.
 
 ## Your turn
 

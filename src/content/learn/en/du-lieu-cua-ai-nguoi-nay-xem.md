@@ -4,20 +4,7 @@ goal: Stop a logged-in user from reading and changing other people's data by edi
 minutes: 40
 ---
 
-The API now demands a login. Minh has a valid account and a valid token. Minh changes the last number in the path and reads Lan's expenses one by one. Before you fix this, do it yourself.
-
-## In plain words
-
-There are two different questions:
-
-- **Authentication**: who are you? The token answers this one.
-- **Authorization**: may you touch **this particular thing**? Nobody has answered this one yet.
-
-Think of a hotel: a key card gets you into the building, but the card for room 201 must not open room 202. The hole left by skipping the second question is called **IDOR** (insecure direct object reference).
-
-## Try it
-
-**1. Attack first.** Put the `@minh` line at the **top** of `requests.http`, next to `@lan`, and the two requests at the end. Log in as Minh and paste the token:
+The API demands a login now, and Minh has a perfectly good account. Tonight you play Minh. Put the `@minh` line at the top of `requests.http`, next to `@lan`, and the two requests at the end. Log in as Minh and paste the token:
 
 ```http file="requests.http"
 @minh = paste-token
@@ -33,13 +20,23 @@ GET http://localhost:8080/api/expenses/1
 Authorization: Bearer {{minh}}
 ```
 
+The second request returns:
+
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000,"category":{"id":1,"name":"Food"}}
 ```
 
-Status 200. With `PUT` and `DELETE`, Minh can change and delete it as well.
+That is Lan's bowl of pho. By changing the last number of the path to 2, 3 and 4, Minh can read the whole ledger. With `PUT` and `DELETE`, Minh can change and delete it too.
 
-**2. Write the owner into every row.** Create `V4__add_owner.sql`:
+## A key card for the building, not for the room
+
+The token answers "who are you", which is authentication. The other question is "may you touch this particular thing", which is authorization, and not one line of our code asks it. In a hotel every card opens the front door, but the card for room 201 must not open room 202.
+
+This hole is common enough to have a name of its own, IDOR (insecure direct object reference). To close it, every expense needs an owner, and every question we send to the database has to say who that owner is.
+
+## Write the owner into every row
+
+Create `V4__add_owner.sql`:
 
 ```sql file="src/main/resources/db/migration/V4__add_owner.sql"
 alter table category add column owner_id bigint references app_user (id);
@@ -59,7 +56,7 @@ alter table category add constraint category_owner_name_key unique (owner_id, na
 create index expense_owner_spent_on_idx on expense (owner_id, spent_on desc, id desc);
 ```
 
-If there are expenses but no account yet, this file fails, because it cannot tell who should get the old rows. Register Lan first.
+The old rows go to the first user. If there are expenses but no account yet, this file fails, so register Lan first.
 
 In `Expense` and `Category`, add this field, a method `getOwner()`, and `AppUser owner` as the first parameter of the constructor. `optional = false` means there must always be an owner:
 
@@ -68,26 +65,7 @@ In `Expense` and `Category`, add this field, a method `getOwner()`, and `AppUser
 private AppUser owner;
 ```
 
-**3. Get the caller's id from the token.** In the package `auth`:
-
-```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
-package com.example.expenses.auth;
-
-// ...
-
-public final class CurrentUser {
-
-    private CurrentUser() {
-    }
-
-    /** The user id that TokenService put into the token. Spring Security has already checked the signature. */
-    public static Long idOf(Jwt jwt) {
-        return Long.valueOf(jwt.getSubject());
-    }
-}
-```
-
-**4. Put the owner into the question you ask the database.** In `ExpenseRepository`, add the condition to `search` and replace `findById`:
+Then put the condition on the owner into `ExpenseRepository`, inside `search` and in place of `findById`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -114,7 +92,7 @@ Optional<Category> findByIdAndOwnerId(Long id, Long ownerId);
 boolean existsByOwnerIdAndName(Long ownerId, String name);
 ```
 
-**5. The services take an `ownerId` in every method.** `ExpenseService` also takes an `AppUserRepository users`:
+The services take an `ownerId` in every method. `ExpenseService` also takes an `AppUserRepository users`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 public PageResponse<ExpenseResponse> list(Long ownerId, YearMonth month, Long categoryId, int page, int size) {
@@ -164,7 +142,9 @@ private Category findCategory(Long ownerId, Long categoryId) {
 }
 ```
 
-`getReferenceById` creates a proxy that carries only the id and runs no `SELECT`: to write the `owner_id` column, the id is all you need.
+`getReferenceById` creates a proxy that carries only the id and runs no `SELECT`, because to write the `owner_id` column the id is all you need.
+
+Look closely at `findCategory`. It needs the `ownerId` too, although we are talking about expenses. Without it, Minh could create an expense of their own with `"categoryId": 1`, and the name of Lan's category would come back in the answer. Every id in a request has to be checked.
 
 `CategoryService` also takes an `AppUserRepository users`:
 
@@ -198,7 +178,28 @@ private Category find(Long ownerId, Long id) {
 }
 ```
 
-**6. Both controllers** take a `jwt` in every method and pass the caller's id down first. For example:
+## Who can say who the caller is
+
+One way of writing this looks reasonable and fails at once: `GET /api/expenses?ownerId=1`. Anyone can type a 1. The caller's id may only come from the token, because the token is signed. In the package `auth`:
+
+```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
+package com.example.expenses.auth;
+
+// ...
+
+public final class CurrentUser {
+
+    private CurrentUser() {
+    }
+
+    /** The user id that TokenService put into the token. Spring Security has already checked the signature. */
+    public static Long idOf(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
+    }
+}
+```
+
+Both controllers take a `jwt` in every method and pass the caller's id down first. `@AuthenticationPrincipal` tells Spring to take the current caller from `SecurityContextHolder` and hand it over here. One method as an example:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping("/{id}")
@@ -207,9 +208,7 @@ public ExpenseResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long 
 }
 ```
 
-`@AuthenticationPrincipal`: before calling the method, Spring takes the current caller from `SecurityContextHolder` and hands it over here.
-
-## Inside the machine
+Now two numbers meet from two sources, one written by the caller and one that Minh cannot change:
 
 ```mermaid
 flowchart LR
@@ -225,17 +224,11 @@ The real SQL, with fewer columns:
 select ... from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.id=? and e1_0.owner_id=?
 ```
 
-The two numbers come from two sources. The caller writes the `id` and can put anything there. The `owner_id` sits in a signed token, so Minh cannot change it. The condition is part of the SQL, so Lan's data never leaves the database.
+The condition is part of the SQL, so Lan's data never leaves the database.
 
-Why a 404 and not a 403? A 403 confirms that "expense 1 exists, but it belongs to somebody else". With a 404, Minh cannot tell it apart from an expense that does not exist.
+We answer 404 and not 403. A 403 confirms that "expense 1 exists, but it belongs to somebody else". With a 404, Minh cannot tell it apart from an expense that does not exist.
 
-## Common mistakes
-
-**Taking `ownerId` from the request.** With `GET /api/expenses?ownerId=1`, anyone can write a 1. The caller's id may only come from the token.
-
-**Forgetting the data that comes along.** Minh creates an expense of their own but writes `"categoryId": 1`, which is Lan's category. Without a check, the name of Lan's category comes back in the answer. Every id in a request has to be checked, which is why `findCategory` needs the `ownerId` too.
-
-**Using hard-to-guess ids in place of a check.** A long random id is harder to find, but it still leaks through shared links and logs. Having an id does not mean having permission.
+Some people take another road and turn ids into long random strings that are hard to guess. They are indeed harder to find, but an id still leaks through shared links and log files. That is fine as an extra, and no replacement for the check.
 
 ## Your turn
 

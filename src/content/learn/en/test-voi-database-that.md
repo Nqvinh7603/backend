@@ -4,25 +4,21 @@ goal: Run tests on a real PostgreSQL to catch SQL mistakes, and try the whole ap
 minutes: 50
 ---
 
-The last two lessons used mocks for the repository. A mock returns exactly what you told it to, so a wrong query, a renamed column or an N+1 problem still leaves the tests green. To know whether a query works, you have to give it to PostgreSQL.
+Thanks to `@EntityGraph`, `search` loads a page of expenses with their category names in just 2 SQL statements. Next month somebody tidies up the code and deletes that line. A page with 3 categories now sends 5, the app gets slower, and the tests you have written are all still green.
 
-## In plain words
+A mock only gives back what you told it, so it has no idea which SQL is sent or which column has just been renamed. To find out, you have to give the SQL to PostgreSQL. A test that runs several parts together like this is called an integration test.
 
-An **integration test** checks several parts working together, here the Java code and the database.
+## A PostgreSQL to throw away
 
-**Testcontainers** is a Java library that knows how to call Docker. Before the tests run, it starts a brand-new PostgreSQL. Afterwards it removes it. The database from your `compose.yaml` is not touched.
+The database in `compose.yaml` holds your own data, so keep the tests out of it. Testcontainers is a Java library that knows how to call Docker: before the tests run it starts a brand-new PostgreSQL, and afterwards it removes it.
 
-## Try it
+Add three libraries to `pom.xml`, each with `<scope>test</scope>`:
 
-**Step 1.** Open Docker. Add three libraries to `pom.xml`, each with `<scope>test</scope>`:
+- `spring-boot-starter-data-jpa-test`, group `org.springframework.boot`, to test the database layer alone.
+- `spring-boot-testcontainers`, same group, to connect a container to Spring.
+- `testcontainers-postgresql`, group `org.testcontainers`, to start PostgreSQL.
 
-| `groupId` | `artifactId` | What for |
-| --- | --- | --- |
-| `org.springframework.boot` | `spring-boot-starter-data-jpa-test` | The slice for the database layer |
-| `org.springframework.boot` | `spring-boot-testcontainers` | Connects a container to Spring |
-| `org.testcontainers` | `testcontainers-postgresql` | Knows how to start PostgreSQL |
-
-**Step 2.** Create `TestcontainersConfiguration.java` in `src/test/java/com/example/expenses`:
+Then create `TestcontainersConfiguration.java` in `src/test/java/com/example/expenses`:
 
 ```java
 @TestConfiguration(proxyBeanMethods = false)
@@ -37,9 +33,23 @@ public class TestcontainersConfiguration {
 }
 ```
 
-`PostgreSQLContainer` comes from `org.testcontainers.postgresql`. `@TestConfiguration` is a `@Configuration` used only by the tests that ask for it. `@ServiceConnection`: at startup, Spring Boot asks the container for its address and password and uses them instead of the three `spring.datasource` lines.
+`PostgreSQLContainer` comes from `org.testcontainers.postgresql`. `@TestConfiguration` is a `@Configuration` used only by the tests that ask for it. Because of `@ServiceConnection`, Spring Boot asks the container for its address and password at startup and uses them instead of the three `spring.datasource` lines.
 
-**Step 3.** Test the database layer alone. Create `ExpenseRepositoryTest.java` next to `ExpenseServiceTest`:
+Open Docker before you run the tests. If you forget, the log says `Could not find a valid Docker environment`. When all is well, the log, shortened, looks like this:
+
+```text
+Creating container for image: postgres:19
+Container is started (JDBC URL: jdbc:postgresql://localhost:32771/test?loggerLevel=OFF)
+Migrating schema "public" to version "1 - create expense"
+```
+
+The port is a random number, so it stays out of the way of your port 5432. The last line is Flyway running your real migration files, which means that a broken migration turns every test in this lesson red.
+
+Many projects you find online use H2, a small database that runs inside Java, because it is faster. It is. But it does not understand SQL exactly as PostgreSQL does, so green there does not mean it works on the server.
+
+## Let the machine count the queries
+
+Create `ExpenseRepositoryTest.java` next to `ExpenseServiceTest`:
 
 ```java
 // Only the database layer. Each test runs in a transaction that is rolled back at the end.
@@ -87,21 +97,24 @@ class ExpenseRepositoryTest {
 }
 ```
 
-- `@DataJpaTest`: create only the beans of the database layer, wrap each test in a transaction, then `ROLLBACK`.
-- `@BeforeEach`: JUnit runs this method before every test.
-- `TestEntityManager` writes and reads entities without going through the repository you are testing.
-- `Statistics` (`org.hibernate.stat`): Hibernate counts the SQL statements it prepares for sending. So the machine now watches for N+1 on your behalf.
+`@DataJpaTest` creates only the beans of the database layer, wraps each test in a transaction and then does a `ROLLBACK`. The method with `@BeforeEach` runs before every test, here to write five expenses. `TestEntityManager` writes entities without going through the repository you are testing.
 
-**Step 4.** Test the whole app. The real app needs `JWT_SECRET`, so give the tests a key of their own in `src/test/resources/config/application.properties`:
+`Statistics` (`org.hibernate.stat`) is where Hibernate counts the SQL statements it prepares for sending, and the test demands that the number is 2. If the N+1 ever comes back, somebody will say so.
+
+The lines `flush` and `clear` look unnecessary, but they have to stay. Within one transaction, JPA keeps the entities it has just saved. Without clearing that memory, the categories are already there and the test cannot see an N+1.
+
+## Lan and Minh share the app
+
+Now the whole app: two people register and log in, and one of them tries to look at the other's data. The app needs `JWT_SECRET`, so give the tests a key of their own in `src/test/resources/config/application.properties`:
 
 ```properties
 # Added on top of src/main/resources/application.properties when tests run.
 app.jwt.secret=only-for-tests-only-for-tests-only-for-tests
 ```
 
-The `config` folder matters. Placed directly in `src/test/resources`, this file would **hide** the main settings file, because it has the same name.
+Mind the `config` folder. Placed directly in `src/test/resources`, this file would hide the main settings file, because it has the same name.
 
-Create `ApiClient.java` next to `TestcontainersConfiguration`. It plays one signed-in person, so that a test reads like a story:
+Create `ApiClient.java` next to `TestcontainersConfiguration`. It plays one signed-in person:
 
 ```java
 /** Calls the API as one signed-in user, so that the tests read like a story. */
@@ -158,7 +171,7 @@ public class ApiClient {
 }
 ```
 
-And `ExpenseFlowTest.java`:
+With it, `ExpenseFlowTest.java` reads like a story:
 
 ```java
 // The whole app with a real PostgreSQL. Only the network between client and server is missing.
@@ -185,38 +198,13 @@ class ExpenseFlowTest {
 }
 ```
 
-`@SpringBootTest` creates every bean, as when the app runs. `@AutoConfigureMockMvc` adds the `MockMvcTester`. There are no mocks here: tokens are really signed and really checked.
+`@SpringBootTest` creates every bean, as when the app runs, and `@AutoConfigureMockMvc` adds the `MockMvcTester`. There are no mocks left here: tokens are really signed and really checked.
 
-## Inside the machine
-
-The log while the tests run, shortened:
-
-```text
-Creating container for image: postgres:19
-Container is started (JDBC URL: jdbc:postgresql://localhost:32771/test?loggerLevel=OFF)
-Migrating schema "public" to version "1 - create expense"
-```
-
-1. Testcontainers starts PostgreSQL on a random port, so it does not get in the way of your port 5432.
-2. `@ServiceConnection` hands that address to Spring.
-3. Flyway runs your real migration files. A broken migration turns every test in this lesson red.
-4. The tests run. At the end the container is removed, data included.
-
-Why `flush` and `clear`? Within one transaction, JPA keeps the entities it has just saved. Without clearing that memory, the categories are already there and the test cannot see an N+1.
-
-`ExpenseFlowTest` has no `ROLLBACK`: every request commits by itself, as in real life. That is why each test uses its own email.
-
-## Common mistakes
-
-**Docker is not running.** Look for `Could not find a valid Docker environment` in the log. Open Docker and run again.
-
-**A test that relies on another test's data.** "The whole table has exactly 3 rows" is true only when the test runs alone. Ask about the data that this very test created.
-
-**Using H2 because it is faster.** H2 is a small database that runs inside Java. It does not understand SQL exactly as PostgreSQL does, so green on H2 does not mean it works on the server.
+There is no `ROLLBACK` either. Every request commits by itself, as in real life, and the rows stay until the container is removed. That is why each test uses its own email and asks only about data it created. A claim like "the whole table has exactly 3 rows" holds only when the test runs alone.
 
 ## Your turn
 
-1. Run `ExpenseRepositoryTest` until it is green. Remove `@EntityGraph` from `search` and run again. The test must catch the N+1: 2 queries, plus 3 for the 3 categories. Put `@EntityGraph` back.
+1. Run `ExpenseRepositoryTest` until it is green. Remove `@EntityGraph` from `search` and run again. This time a test catches it: 2 queries, plus 3 for the 3 categories. Put `@EntityGraph` back.
 
 ```text
 expected: 2L

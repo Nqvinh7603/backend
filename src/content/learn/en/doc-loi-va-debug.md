@@ -4,23 +4,11 @@ goal: Read a Java error message and track down the line that causes it.
 minutes: 16
 ---
 
-The screen fills with red text. Many people skim it and start changing things at random. Yet that text already contains the file name, the line number and the reason.
+Khoa runs a program that works out average daily spending and gets three lines of red text. Khoa does not read them, changes something at random and runs it again. Still red. One more change, and now it is a different error. The file name, the line number and the reason were all in those first three lines.
 
-## In plain words
+## Broken before a single line runs
 
-A program goes wrong in three ways:
-
-| Kind | What you see | Where to look |
-| --- | --- | --- |
-| It does not compile | Not a single line has run | The compiler's message |
-| It throws an error while running | It runs for a bit, then stops, with the word `Exception` | The list of methods that were running at that moment |
-| It finishes with a wrong answer | No message at all | The values of your variables, step by step |
-
-Finding and fixing mistakes is called **debugging**.
-
-## Try it
-
-**Kind 1: it does not compile.** Line 3 has a typo:
+This kind comes from the compiler. It checks the whole file and stops when something is wrong:
 
 ```java fails
 void main() {
@@ -38,11 +26,29 @@ Main.java:3: error: cannot find symbol
 1 error
 ```
 
-- `Main.java:3` is the file and the line number.
-- `cannot find symbol` is the reason: there is a name the compiler does not know. The `^` points to it.
-- `symbol` tells you which name: the variable `totl`. Compare it with the line that creates the variable and the typo shows.
+Read it from the start: the file `Main.java`, line 3, a name it cannot find. The `^` points at the spot, and `symbol` spells out the unknown name, the variable `totl`. Compare it with the line that creates the variable and you see the missing letter.
 
-**Kind 2: it throws an error while running.** This divides 90,000 đồng by 0 days:
+The line number is where the compiler noticed the problem, which can be after the place where you made it. Here line 3 opens a `{` that nobody closes:
+
+```java fails
+void main() {
+    int total = 5;
+    if (total > 3) {
+        IO.println(total);
+}
+```
+
+```output
+Main.java:5: error: reached end of file while parsing
+```
+
+The compiler uses the `}` on line 5 to close the `if`, then reaches the end of the file with `main` still open. When the reported line looks fine, look above it.
+
+One missing character can set off ten errors. Do not fix ten. Fix the first, compile again, and many of the others will be gone.
+
+## Stopped in the middle of a run
+
+This is Khoa's program. No days have been recorded yet, so 90,000 đồng gets divided by 0:
 
 ```java fails
 int average(int total, int days) {
@@ -62,13 +68,36 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Main.main(Main.java:8)
 ```
 
-- The first line says **what** happened: an `ArithmeticException` is an error in a calculation, and `/ by zero` means division by 0.
-- The `at` lines say **where**. The top one is where it blew up: the method `average`, line 2.
-- The one below is where that method was called: `main`, line 8.
+The first line says what happened: `ArithmeticException` is an error in a calculation, `/ by zero` is division by 0. The `at` lines say where. It blew up in the method `average`, on line 2, and that method was called from `main`, on line 8.
 
-It blew up on line 2, but the formula there is fine: the 0 came from `main`. Read from the top down and ask where the bad value came from.
+This list is called a stack trace. It is the stack of compartments from the lesson [Methods](https://steelreed.com/en/learn/ham/), captured at the moment things broke: newest at the top, `main` at the bottom. Dividing by 0 leaves no number to give back, so the computer abandons `average`, then `main`, prints the stack and stops.
 
-**Kind 3: a wrong answer.** Food is 300 out of a total of 1200, which should be 25%. The program prints 0%. A crude method that works very well is to print a variable halfway through.
+Open line 2 and the formula is fine. The 0 was passed in by `main`. So after the top line, work your way down and ask where the bad value came from.
+
+Sometimes a stack trace opens with names you have never seen:
+
+```java fails
+void main() {
+    int amount = Integer.parseInt("35.000");
+    IO.println(amount);
+}
+```
+
+```output
+Exception in thread "main" java.lang.NumberFormatException: For input string: "35.000"
+	at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
+	at java.base/java.lang.Integer.parseInt(Integer.java:565)
+	at java.base/java.lang.Integer.parseInt(Integer.java:662)
+	at Main.main(Main.java:2)
+```
+
+The three lines in the middle are Java's own code. Skip them and go down to the first line with the name of your file, here `Main.java:2`. The text `"35.000"` contains a dot, so it cannot become a whole number.
+
+## No error, and an answer of 0%
+
+Spending this month is 1200 thousand, 300 of it on food, which makes 25%. The program reports no error and prints 0%. There is no stack trace, because the computer did carry out every instruction you wrote. They just were not what you meant.
+
+A crude method that works well is to print a variable halfway through:
 
 ```java run
 void main() {
@@ -86,54 +115,9 @@ DEBUG ratio = 0
 Food is 0%
 ```
 
-`ratio` is already wrong before the multiplication, because dividing two whole numbers drops the fraction. Change it to `food * 100 / total`: multiply first, then divide. Remove the `DEBUG` line once you are done.
+`ratio` is already 0 before the multiplication, so there is no point looking further down. Dividing two whole numbers drops the fraction, and 300 / 1200 gives 0. Multiply first and then divide, `food * 100 / total`, and you get 25. Remove the `DEBUG` line when you are done.
 
-## Inside the machine
-
-The list of `at` lines is called a **stack trace**. It is the stack of compartments from the lesson [Methods](https://steelreed.com/en/learn/ham/), recorded at the moment of the error: the newest at the top, `main` at the bottom.
-
-When asked to divide by 0, the machine has no number to give back. It abandons `average`, then `main` as well, because neither method offers to handle the error. With the stack empty, the program stops and prints the list.
-
-Kind 3 has no stack trace, because the machine carried out every instruction you wrote. The instruction was just not what you meant.
-
-Code editors come with a **debugger**, which saves you from printing every variable. You mark a line, called a **breakpoint**. The program pauses there, shows you the variables, then moves on one line at a time as you click. The line-by-line panels in earlier lessons work the same way.
-
-## Common mistakes
-
-**Trusting the line number completely.** The compiler reports where it **noticed** the problem, which can be after the place where you made it. Here line 3 opens a `{` that is never closed:
-
-```java fails
-void main() {
-    int total = 5;
-    if (total > 3) {
-        IO.println(total);
-}
-```
-
-```output
-Main.java:5: error: reached end of file while parsing
-```
-
-The `}` on line 5 gets matched with the `if`, so the file ends while `main` is still open. When the reported line looks fine, look above it. When there are several errors, fix the **first** one and compile again, because one missing character can cause a chain of false errors.
-
-**Giving up on a stack trace full of strange names.** The top lines can be Java's own code:
-
-```java fails
-void main() {
-    int amount = Integer.parseInt("35.000");
-    IO.println(amount);
-}
-```
-
-```output
-Exception in thread "main" java.lang.NumberFormatException: For input string: "35.000"
-	at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
-	at java.base/java.lang.Integer.parseInt(Integer.java:565)
-	at java.base/java.lang.Integer.parseInt(Integer.java:662)
-	at Main.main(Main.java:2)
-```
-
-Go down from the top until you reach the first line with **your own file name**. Here it is `Main.java:2`: the text contains a dot, so it cannot become a whole number.
+Hunting down and fixing mistakes like this is called debugging. Code editors have a tool for it, the debugger. You mark a line, called a breakpoint; the program pauses there, shows you every variable, and moves on one line each time you click. The step-by-step panels in earlier lessons work the same way. After the next lesson, where you set up your computer, you will try a real one.
 
 ## Your turn
 

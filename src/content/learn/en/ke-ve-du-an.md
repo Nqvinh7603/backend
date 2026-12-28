@@ -2,30 +2,13 @@
 title: Telling the story of your project
 goal: Present the expense tracker in 60 to 90 seconds, then handle the questions that follow.
 minutes: 25
-skip: Inside the machine
 ---
 
-"Tell me about a recent project." You are very likely to hear this one. Answer with a list of technologies and the listener knows what you installed, but not what you thought about.
+"Tell me about a recent project." It comes up in nearly every interview, and many people answer: "My project uses Spring Boot, JPA, Flyway and Docker." Now the listener knows what you installed. Whom it helps and what you were thinking while you built it, they still do not know.
 
-## In plain words
+## Hear it once
 
-Presenting a project means handing the listener a small map. They look at it and pick a place to dig.
-
-Five parts, in this order:
-
-| Part | Answers | About |
-| --- | --- | --- |
-| The problem | Who needs what? | 10 seconds |
-| What it is | What can it do, built with what, running where? | 15 seconds |
-| One decision | What did you choose, and why? | 20 seconds |
-| One bug | What did you see, how did you find it, how did you fix it? | 25 seconds |
-| What you would improve | What is still missing? | 10 seconds |
-
-Tell **one** decision and **one** bug.
-
-## Try it
-
-This is an example. Replace the bug and the decision with your own.
+Read this aloud; it takes about 80 seconds. The decision and the bug are examples, to be replaced with your own.
 
 > I built an expense tracker, an API for recording what you spend and seeing how much goes to each category every month. I built all of it myself.
 >
@@ -37,47 +20,37 @@ This is an example. Replace the bug and the decision with your own.
 >
 > Failed logins are not limited yet. If I continue, that comes first.
 
-Notice three things:
+Five parts follow one another: the problem, what it is and where it runs, one decision, one bug, and what is still missing. The decision and the bug take more than half the time, 20 to 25 seconds each, because that is where the listener sees you think. Technology gets one sentence.
 
-- Technology takes up one sentence.
-- The bug is told in order: what I saw, where I looked, the cause, how I checked the fix.
-- The missing part is real, and you already have an idea for it.
+Tell only one of each. You are handing over a small map so they can pick a place to dig, and you do not have to walk them through all of it.
 
-### Find the bugs you fixed
+The bug is told in the order it happened to you: what you saw, where you looked, what the cause was, how you checked the fix. The last line names a real gap, together with what you would do about it.
 
-This command finds commits that contain "fix" or "sửa" (Vietnamese for "fix"):
+If you worked alone, say "I" and not "we", or the listener cannot tell which part is yours. If you followed lessons or had help from AI, say so, then talk about the parts you decided yourself.
+
+## Find the bugs you fixed
+
+Sit and try to remember, and usually no bug worth telling comes to mind. Git remembers for you. This command finds commits that contain "fix" or "sửa" (Vietnamese for "fix"):
 
 ```bash
 git log --oneline -i --grep=fix --grep=sửa
 ```
 
-Choose a bug whose cause you had to **look for**. A small bug with a clear search beats a big one told vaguely.
+Choose a bug whose cause you had to look for. A small bug with a clear search beats a big one told vaguely.
 
-### What they may ask next
+## What they ask next
 
-| You just said | They may ask | Prepare |
-| --- | --- | --- |
-| Filter by the logged-in user | How does the server know who is calling? | The path of the token, from login onwards |
-| From 5 queries to 2 | What are the two? | One fetches the page, one counts all the rows |
-| It runs with HTTPS | What if the server dies? | Your backups, and the time you tested a restore |
-
-## Common mistakes
-
-**Reading out a list of technologies.** "My project uses Spring Boot, JPA, Flyway and Docker" does not say whom it helps.
-
-**Saying "we" when you worked alone.** The listener cannot tell which part is yours. If you followed lessons or had help from AI, say so, then talk about the parts you decided yourself.
-
-**Learning it word for word.** Forget one sentence and you freeze. Remember five parts with one idea each, and let the words change every time.
+Each thing you say invites a question, so you can see it coming. Say "filter by the logged-in user" and you will hear "how does the server know who is calling?", so prepare the path of the token from login onwards. Say "from 5 queries to 2" and they ask what the two are: one fetches the page, one counts all the rows. Say "it runs on a server" and they ask what happens if that server dies, so talk about your backups and the time you tested a restore.
 
 ## Your turn
 
 1. Write the five parts with your own facts, three sentences each at most.
-2. Put the paper away, start a timer and say it aloud. Record it.
-3. Listen. Mark the sentences that someone new to the project would not understand.
+2. Put the paper away, start a timer, say it aloud and record it. Do not learn it word for word, or one forgotten sentence will freeze you. Remember one idea per part and let the words change every time.
+3. Listen, and mark the sentences that someone new to the project would not understand.
 4. Repeat until it takes 60 to 90 seconds.
-5. Write down five questions people might ask next and practise answering each.
+5. Write down five questions people might ask next and practise answering them.
 
-You are done when you can do it three times in a row without notes, and a friend who listened can say what the project is for.
+Then tell it to a friend. If they can say what the project is for, you have told it well.
 
 ## Check yourself
 

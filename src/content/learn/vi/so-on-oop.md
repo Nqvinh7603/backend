@@ -5,7 +5,7 @@ minutes: 12
 kind: sheet
 ---
 
-Chặng này trả lời một câu hỏi: chương trình dài ra thì xếp dữ liệu và code thế nào để vẫn đọc được. Che cột phải, tự nói ra, chỗ nào vướng thì mở đúng bài đó.
+Các bài của chặng này đều xoay quanh một việc: chương trình dài ra thì xếp dữ liệu và code thế nào để vẫn đọc được. Che cột phải lại, nhìn cột trái và tự nói thành lời. Vướng ở đâu thì mở đúng bài đó, không cần đọc lại từ đầu.
 
 ## Mỗi thứ một câu
 
@@ -17,8 +17,8 @@ Chặng này trả lời một câu hỏi: chương trình dài ra thì xếp d�
 | [Đóng gói](https://steelreed.com/learn/dong-goi/) | Trường để `private`, sửa qua hàm có kiểm tra, nên object không rơi vào trạng thái sai. |
 | [static, final](https://steelreed.com/learn/static-va-final/) | `static` thuộc về class, `final` là chỉ gán một lần. |
 | [record, enum](https://steelreed.com/learn/record-va-enum/) | `record` cho dữ liệu không đổi, `enum` cho tập giá trị cố định. |
-| [Interface](https://steelreed.com/learn/interface-va-da-hinh/) | Nói làm được gì, không nói làm thế nào. Nơi gọi không cần biết class cụ thể. |
-| [Kế thừa](https://steelreed.com/learn/ke-thua/) | Chỉ dùng khi "con là một cha". Còn lại, giữ object kia làm một trường. |
+| [Interface](https://steelreed.com/learn/interface-va-da-hinh/) | Kể ra những hàm phải có, còn viết ra sao thì tuỳ từng class. Nơi gọi không cần biết đó là class nào. |
+| [Kế thừa](https://steelreed.com/learn/ke-thua/) | Dùng khi câu "con là một cha" đúng và sẽ còn đúng. Còn lại, giữ object kia làm một trường. |
 | [Exception](https://steelreed.com/learn/exception/) | Hàm không làm được việc thì ném ra, nơi biết xử lý thì bắt. |
 | [List](https://steelreed.com/learn/list/) | Có thứ tự, có chỉ số, tự dài ra. |
 | [Map, Set](https://steelreed.com/learn/map-va-set/) | `Map` tra theo khoá, `Set` không giữ phần tử trùng. |
@@ -30,7 +30,7 @@ Chặng này trả lời một câu hỏi: chương trình dài ra thì xếp d�
 
 ## Nhìn code là nhớ
 
-Đoán hai dòng kết quả trước khi nhìn xuống. In một map thì ra dạng `{khoá=giá trị}`.
+Đoạn này dùng gần hết những thứ trong bảng. Đoán hai dòng kết quả trước khi nhìn xuống, biết rằng in một map thì ra dạng `{khoá=giá trị}`.
 
 ```java run
 enum Category {

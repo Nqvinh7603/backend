@@ -4,23 +4,11 @@ goal: Save your project step by step, see what you changed, and get back when a 
 minutes: 30
 ---
 
-Your expense tracker works. Before a big change you copy the folder to `code-final`, then to `code-final-2`. By the sixth copy, you cannot tell which one works.
+On Lan's computer there is `code`, `code-final`, `code-final-2`, then `code-final-2-works`. Before every big change Lan copies the whole folder, just in case. By the sixth copy nobody can say which one runs.
 
-## In plain words
+Git keeps the old versions for you. It records the history of a folder, and each point you save is called a commit.
 
-**Git** is a program that records the history of a folder. Each point you save is called a **commit**. A file passes through three places:
-
-| Place | What it is |
-| --- | --- |
-| **Working tree** | The files you open and edit |
-| **Staging area** | A draft of the next commit; you decide what goes in |
-| **Repository** (repo for short) | Every saved commit, kept in a hidden folder named `.git` |
-
-The staging area is like a parcel you have not taped shut yet: you put items in, then close it and write the label. You can edit five files and still save just two of them together.
-
-## Try it
-
-**Step 1: install Git and say who you are.**
+## Install it and say who you are
 
 ```bash
 git --version
@@ -30,13 +18,13 @@ git --version
 git version 2.56.0
 ```
 
-You need 2.28 or later. If Git is missing, install it and open a new window:
+You need 2.28 or later. If Git is missing, install it and open a new terminal window:
 
 - Windows: `winget install --id Git.Git -e --source winget`
 - macOS: `xcode-select --install`
 - Ubuntu, Debian: `sudo apt install git`
 
-Set your own name and email. Anybody who can see the repo can read them.
+Every commit records the name and email of whoever saved it, and anybody who can see the project can read them:
 
 ```bash
 git config --global user.name "Lan Nguyen"
@@ -44,9 +32,11 @@ git config --global user.email "lan@example.com"
 git config --global init.defaultBranch main
 ```
 
-The last line names the first branch `main`. The next lesson is about branches.
+The last line names the first branch `main`. What a branch is comes in the next lesson.
 
-**Step 2: save the first point.** Practise in a throwaway folder:
+## The first point
+
+Practise in a throwaway folder:
 
 ```bash
 mkdir git-practice
@@ -58,7 +48,7 @@ git init
 Initialized empty Git repository in /Users/lan/git-practice/.git/
 ```
 
-Open this folder in IntelliJ with **File**, **Open**, then create `Main.java`:
+Open it in IntelliJ with File, Open, then create `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -78,7 +68,7 @@ target/
 so-chi-tieu.csv
 ```
 
-Those are IntelliJ's settings, two folders of bytecode (you can always compile again), a file that often holds passwords, and your real expenses.
+Those are IntelliJ's settings, two folders of bytecode (you can always compile again), a file that often holds passwords, and your real expenses. Ask Git what it sees:
 
 ```bash
 git status
@@ -97,7 +87,7 @@ Untracked files:
 nothing added to commit but untracked files present (use "git add" to track)
 ```
 
-`Untracked` means Git is not following the file yet. Put both in the staging area and save; `-m` gives the message:
+`Untracked` means Git is not following the file yet. Git never saves a file on its own; you have to choose. `git add` puts a file in the staging area, like putting something in a parcel you have not taped shut. `git commit` closes the parcel, and `-m` is the label on the outside:
 
 ```bash
 git add Main.java .gitignore
@@ -111,9 +101,11 @@ git commit -m "Add up two expenses"
  create mode 100644 Main.java
 ```
 
-Windows may warn that `LF will be replaced by CRLF`. That is only a different way to mark line ends, so carry on.
+Because of the staging area you can edit five files and still save just two of them together. Closed parcels go into the repository, repo for short, which lives in a hidden folder named `.git`. On Windows you may see `LF will be replaced by CRLF`. That is only a different way to mark line ends, so carry on.
 
-**Step 3: change, review, save again.** Add the bus fare:
+## Add the bus fare, then change your mind
+
+Edit `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -123,6 +115,8 @@ void main() {
     IO.println("Total: " + (coffee + lunch + bus));
 }
 ```
+
+Before saving, look at what you changed:
 
 ```bash
 git diff
@@ -143,7 +137,7 @@ index e05b84f..bfa266e 100644
  }
 ```
 
-`-` marks an old line, `+` a new one. If that is what you meant, save it and look at the history:
+Lines with `-` are old, lines with `+` are new. If that is what you meant, save it:
 
 ```bash
 git add Main.java
@@ -158,17 +152,9 @@ f27133d (HEAD -> main) Add the bus fare
 5288170 Add up two expenses
 ```
 
-The newest is at the top. Each line starts with a **commit id**, and yours will be different. `HEAD` is for the next lesson. When the history is long, press `q` to leave the list.
+The newest is at the top. Each line starts with a commit id, and yours will be different. When the history is long, press `q` to leave the list.
 
-**Step 4: go back.**
-
-| Where the change is | Command |
-| --- | --- |
-| Not added yet | `git restore Main.java`. What you just typed is **gone for good** |
-| Already added | `git restore --staged Main.java`: takes it out of the staging area, leaves the file alone |
-| Already committed | `git revert --no-edit` and the commit id |
-
-Undo the bus commit (use the id from your machine):
+Then you decide not to count the bus after all. A commit that is already saved is undone with `git revert` and the id from your machine:
 
 ```bash
 git revert --no-edit f27133d
@@ -184,45 +170,13 @@ f27133d Add the bus fare
 5288170 Add up two expenses
 ```
 
-`revert` deletes nothing. It adds a commit that does the opposite.
+The old point is still there; `revert` only adds one that does the opposite.
 
-## Inside the machine
+If you change your mind earlier, before committing, use `git restore`. After `git add`, `git restore --staged Main.java` takes the file out of the staging area and leaves its content alone. Before `git add`, `git restore Main.java` throws away what you just typed, and that is gone for good.|
 
-Look inside the second commit:
+## A commit that saves nothing
 
-```bash
-git cat-file -p f27133d
-```
-
-```output
-tree df523faf202abd7c7fb09e1619b515671c7547d0
-parent 5288170dbba06289b4ba3ffc720c06d6ac8be49a
-author Lan Nguyen <lan@example.com> 1798341000 +0700
-committer Lan Nguyen <lan@example.com> 1798341000 +0700
-
-Add the bus fare
-```
-
-- `tree`: the id of a snapshot of **every** file Git tracks.
-- `parent`: the commit just before this one.
-- The rest is who wrote it, who saved it, when, and the message.
-
-```mermaid
-flowchart RL
-    C2["Commit 2: bus fare"] -->|"parent"| C1["Commit 1: two expenses"]
-    C1 --> M1["Old Main.java"]
-    C1 --> G[".gitignore"]
-    C2 --> M2["New Main.java"]
-    C2 --> G
-```
-
-When a file has not changed, both commits share one copy of it.
-
-The commit id is a **hash** of the text above plus a short header: a calculation that turns data into 40 characters, and one changed letter gives a completely different result. The parent's id is part of that text, so changing an old commit would change the id of every commit after it. That is why `revert` leaves the old ones alone.
-
-## Common mistakes
-
-**Editing, then forgetting `git add`.** Change `coffee` to `39_000` and commit straight away:
+Coffee got more expensive. You edit the file and commit straight away:
 
 ```java file="Main.java"
 void main() {
@@ -246,27 +200,51 @@ Changes not staged for commit:
 no changes added to commit (use "git add" and/or "git commit -a")
 ```
 
-Nothing new is in the staging area. Run `git add` and commit again.
+The parcel is empty, because there was no `git add`. Add the file and commit again.
 
-**Forgetting `-m`.** Git opens a text editor, usually Vim. Press `Esc`, type `:q!`, press `Enter` to leave, then commit again.
+Forget `-m` and Git opens a text editor, usually Vim, where many people get stuck. Press `Esc`, type `:q!`, then `Enter` to get out.
 
-**`.gitignore` seems to do nothing.** It only skips files that are not tracked yet. If you already committed `.idea`, run `git rm -r --cached .idea` and commit. The files stay on your disk.
+And if `.gitignore` lists `.idea/` but Git keeps following that folder, you committed it earlier. Run `git rm -r --cached .idea` and commit. The files stay on your disk.
+
+## What is inside a commit
+
+```bash
+git cat-file -p f27133d
+```
+
+```output
+tree df523faf202abd7c7fb09e1619b515671c7547d0
+parent 5288170dbba06289b4ba3ffc720c06d6ac8be49a
+author Lan Nguyen <lan@example.com> 1798341000 +0700
+committer Lan Nguyen <lan@example.com> 1798341000 +0700
+
+Add the bus fare
+```
+
+`tree` is the id of a snapshot of every file Git tracks. `parent` is the point just before this one. Every commit is a picture of the whole project, but when a file has not changed, both commits share one copy of it:
+
+```mermaid
+flowchart RL
+    C2["Commit 2: bus fare"] -->|"parent"| C1["Commit 1: two expenses"]
+    C1 --> M1["Old Main.java"]
+    C1 --> G[".gitignore"]
+    C2 --> M2["New Main.java"]
+    C2 --> G
+```
+
+The commit id is a hash of the text above plus a short header. That calculation turns data into 40 characters, and one changed letter gives a completely different result. The parent's id is part of that text, so changing an old commit would change the id of every commit after it. That is why `revert` adds a new one and leaves the old ones alone.
 
 ## Your turn
 
 Put your real expense tracker under Git.
 
 1. Go to the project folder and run `git status`. If it says `not a git repository`, run `git init`.
-2. Create the `.gitignore` above. If there is one already, add the missing lines.
+2. Create the `.gitignore` above, or add the missing lines if there is one already.
 3. Run `git add .` (the dot means the whole folder), read `git status`, and only then commit.
 4. Change one message the program prints, check `git diff`, commit, then undo that commit with `git revert --no-edit`.
 5. Delete any line of code and rescue it with `git restore` and the file name.
 
-**You have it right when**:
-
-- `git status` says `nothing to commit, working tree clean`.
-- `git log --oneline` has three more lines, with `Revert` at the top.
-- `git ls-files` (the files Git tracks) shows no `.idea`, `out` or `so-chi-tieu.csv`.
+When you are done, `git status` says `nothing to commit, working tree clean`, `git log --oneline` has three more lines with `Revert` at the top, and `git ls-files` (the files Git tracks) shows no `.idea`, `out` or `so-chi-tieu.csv`.
 
 ## Check yourself
 

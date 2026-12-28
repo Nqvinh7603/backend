@@ -4,19 +4,11 @@ goal: Turn several statements into one action that either finishes completely or
 minutes: 17
 ---
 
-You move 200,000 đồng from your cash wallet to your bank account. That takes two `UPDATE`s: subtract here, add there. The first has just finished when the power goes out. The money has left one wallet and never reached the other.
+You move 200,000 đồng from your cash wallet to your bank account. To the database that is two `UPDATE`s, one that subtracts and one that adds. The first has just finished when the power goes out. You turn the machine back on: the cash wallet is 200,000 short and the bank has received nothing.
 
-## In plain words
+You need a way to tell the database that these two belong together, and if one is missing, forget both.
 
-A **transaction** wraps several statements into **one action**: either all of it happens, or it is as if none of it did.
-
-- `BEGIN`: open the wrapper.
-- `COMMIT`: confirm; from now on every change is real.
-- `ROLLBACK`: give up; the rows you changed go back to what they were.
-
-It is like an online shopping cart: until you press "Place order", the shop has received nothing.
-
-## Try it
+## Wrap the two together
 
 Create two wallets, cash and bank, then move the money:
 
@@ -50,7 +42,13 @@ COMMIT
   2 | Ngân hàng | 1200000
 ```
 
-Now change your mind halfway:
+`BEGIN` opens the wrapper and `COMMIT` seals it. Everything in between either happens completely or counts as never having run. The wrapper is called a transaction.
+
+Without `BEGIN`, each statement is a wrapper of its own and is sealed as soon as it finishes. In the power cut above, the subtraction had already been sealed.
+
+## Taking it back
+
+While the wrapper is open you can change your mind with `ROLLBACK`. Here is an `UPDATE` where somebody forgot the `WHERE`:
 
 ```sql run
 BEGIN;
@@ -76,40 +74,11 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-An `UPDATE` without `WHERE` set both wallets to 0, and `ROLLBACK` got them back. When you change data that matters, `BEGIN`, make the change, look at it, and only then `COMMIT`.
+Both wallets went to 0 and came back. That is why many people who have to fix important data by hand type `BEGIN` first, make the change, look at it with a `SELECT`, and only then `COMMIT`.
 
-Without `BEGIN`, each statement is a transaction of its own and is confirmed as soon as it finishes.
+## An error halfway
 
-## Inside the machine
-
-**What if the machine dies halfway?** PostgreSQL keeps a journal called the **write-ahead log**. Every change goes into the log before the data page it belongs to is written to disk, and `COMMIT` reports success only once the "committed" record is safely on disk. When the machine comes back, PostgreSQL reads the log and redoes changes that had not reached the data files; a transaction with no "committed" record counts as never having happened.
-
-So a power cut after the subtraction loses nothing: there was no `COMMIT`, and the cash wallet is still full.
-
-**What do other people see?** Until you `COMMIT`, everyone else still reads the old balances.
-
-**What if two people change the same row?** The cash wallet holds 300,000 đồng, and An and Bình both want to take out 200,000. Both run this:
-
-```sql
-UPDATE wallet SET balance = balance - 200000
-WHERE id = 1 AND balance >= 200000;
-```
-
-| Moment | An | Bình |
-| --- | --- | --- |
-| 1 | `BEGIN`, runs the `UPDATE`, gets `UPDATE 1` | `BEGIN` |
-| 2 | holds the lock on row 1 | runs the `UPDATE` and has to **wait** |
-| 3 | `COMMIT` | still waiting |
-| 4 | | may continue, reads the new balance, 100,000 |
-| 5 | | `balance >= 200000` is false, gets `UPDATE 0` |
-
-Whoever changes a row holds a **lock** on it until `COMMIT` or `ROLLBACK`. The next person waits, then checks the condition again on the new data. People who only read do not have to wait.
-
-## Common mistakes
-
-**Reading the balance into Java, calculating, then writing the new number.** An and Bình both read 300,000, both work out 100,000, both run `SET balance = 100000`. Money was taken twice but the wallet went down once. Wrapping it in `BEGIN` and `COMMIT` as above does not fix this by itself, because the number was calculated from old data. Let the database do the maths: `SET balance = balance - 200000`.
-
-**Carrying on after an error.** Move 600,000 when the wallet holds only 300,000:
+Now move 600,000 when the wallet holds only 300,000. I add first and subtract second on purpose:
 
 ```sql fails
 BEGIN;
@@ -122,7 +91,7 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (1, Tiền mặt, -300000).
 ```
 
-From here on the transaction has failed. Anything else you send is refused:
+The addition ran, the subtraction was refused because a balance may not go below zero. Did the bank just get 600,000 out of thin air? Look at the table:
 
 ```sql fails
 SELECT * FROM wallet;
@@ -132,7 +101,7 @@ SELECT * FROM wallet;
 ERROR:  current transaction is aborted, commands ignored until end of transaction block
 ```
 
-The only way out is to end it. Even if you type `COMMIT`, PostgreSQL does a `ROLLBACK`:
+You are not even allowed to read. Once a statement fails, the whole wrapper is spoiled, and everything is refused until you close it. Even if you type `COMMIT`, PostgreSQL does a `ROLLBACK`:
 
 ```sql run
 COMMIT;
@@ -147,17 +116,38 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-The 600,000 đồng already added to the bank was taken back as well.
+The 600,000 added to the bank was taken back too.
 
-**Opening a transaction and leaving it open.** As long as you hold a lock, others wait. Do not send emails or wait for a user to press a button between `BEGIN` and `COMMIT`.
+## How the machine remembers
+
+A power cut wipes everything in memory, so how does PostgreSQL know which transactions were sealed?
+
+It keeps a journal on disk, called the write-ahead log. Every change goes into the journal first and into the data files afterwards, and `COMMIT` reports success only once the "committed" record is safely on disk. When the machine comes back, PostgreSQL reads the journal and redoes whatever was committed but had not reached the data files. A transaction without a "committed" record is dropped.
+
+## Two people, one wallet
+
+The cash wallet holds 300,000. An and Bình both want to take 200,000, at the same moment. Each runs this in a transaction of their own:
+
+```sql
+UPDATE wallet SET balance = balance - 200000
+WHERE id = 1 AND balance >= 200000;
+```
+
+An is slightly faster. From the moment An's `UPDATE` runs, row 1 is locked until An commits, and Bình's statement waits. When An commits, Bình may continue, and PostgreSQL checks the condition again on the new balance, 100,000. That is not enough, so Bình gets `UPDATE 0`: no row was changed.
+
+People who only read do not wait. Until An commits, they still see the old balance.
+
+What if An and Bình read the balance into Java, did the maths there and ran `SET balance = 100000`? Both would read 300,000 and both would write 100,000. They take 400,000 and the wallet drops by 200,000. `BEGIN` and `COMMIT` around it do not help, because the number came from old data. Let the database subtract, as above.
+
+And since somebody may be waiting for your lock, never open a transaction and leave it open. Send the email or wait for the button press before `BEGIN` or after `COMMIT`.
 
 ## Your turn
 
-1. Open any exercise in [SQL practice](https://steelreed.com/practice/sql/) and paste in the part above that creates the two wallets, with one extra line, `COMMIT;`, right after it. The page sends your whole script at once, and without that line the `ROLLBACK` in step 3 would remove the table too.
+1. Open any exercise in [SQL practice](https://steelreed.com/en/practice/sql/) and paste in the part above that creates the two wallets, with one extra line, `COMMIT;`, right after it. The page sends your whole script at once, and without that line the `ROLLBACK` in step 3 would remove the table too.
 2. Write a transaction that moves 100,000 đồng from the bank to cash, `COMMIT`, then `SELECT` both wallets.
 3. Change `COMMIT` to `ROLLBACK` and run it again.
 
-You have it right when both balances change in step 2, neither changes in step 3, and the **total** is always 1,500,000.
+You have it right when both balances change in step 2, neither changes in step 3, and the total is always 1,500,000.
 
 ## Check yourself
 

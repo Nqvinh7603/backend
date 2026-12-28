@@ -2,30 +2,13 @@
 title: Kể về dự án của bạn
 goal: Kể Sổ chi tiêu trong 60 tới 90 giây, rồi trả lời được những câu hỏi tiếp theo.
 minutes: 25
-skip: Bên trong máy
 ---
 
-"Em giới thiệu dự án gần đây đi." Câu này rất hay gặp. Trả lời bằng một danh sách công nghệ thì người nghe biết bạn cài những gì, nhưng chưa biết bạn đã nghĩ gì.
+"Em giới thiệu dự án gần đây đi." Câu này gần như buổi nào cũng gặp, và nhiều người trả lời: "Dạ dự án của em dùng Spring Boot, JPA, Flyway, Docker." Người nghe biết bạn đã cài những gì. Còn nó giúp ai, bạn đã nghĩ gì khi làm, họ vẫn chưa biết.
 
-## Nói dễ hiểu
+## Nghe thử một lượt
 
-Kể về dự án là đưa cho người nghe một tấm bản đồ nhỏ. Nhìn vào đó, họ chọn một chỗ để hỏi sâu.
-
-Năm phần, theo đúng thứ tự:
-
-| Phần | Trả lời câu | Khoảng |
-| --- | --- | --- |
-| Việc cần giải quyết | Ai cần, cần gì? | 10 giây |
-| Nó là gì | Làm được gì, bằng gì, đang chạy ở đâu? | 15 giây |
-| Một quyết định | Bạn đã chọn gì, vì sao? | 20 giây |
-| Một lỗi | Triệu chứng, cách tìm, cách sửa? | 25 giây |
-| Điều sẽ cải thiện | Nó còn thiếu gì? | 10 giây |
-
-Chỉ kể **một** quyết định và **một** lỗi.
-
-## Viết thử
-
-Đây là một ví dụ. Lỗi và quyết định trong đó phải thay bằng của bạn.
+Đọc đoạn này thành tiếng, mất khoảng 80 giây. Quyết định và lỗi trong đó là ví dụ, sau này bạn thay bằng của mình.
 
 > Em làm Sổ chi tiêu, một API để ghi khoản chi và xem mỗi tháng tiêu bao nhiêu cho từng nhóm. Em tự làm từ đầu tới cuối.
 >
@@ -37,47 +20,37 @@ Chỉ kể **một** quyết định và **một** lỗi.
 >
 > Hiện giờ em chưa giới hạn số lần đăng nhập sai. Nếu làm tiếp, em sẽ làm phần đó trước.
 
-Hãy để ý ba điều:
+Có năm phần nối nhau: việc cần giải quyết, nó là gì và chạy ở đâu, một quyết định, một lỗi, rồi điều còn thiếu. Quyết định và lỗi chiếm hơn nửa thời gian, mỗi thứ từ 20 tới 25 giây, vì ở đó người nghe thấy bạn suy nghĩ. Công nghệ chỉ chiếm một câu.
 
-- Công nghệ chỉ chiếm một câu.
-- Lỗi được kể theo thứ tự: thấy gì, xem ở đâu, nguyên nhân là gì, sửa xong kiểm tra ra sao.
-- Điều còn thiếu là thật, và bạn đã nghĩ tới cách làm.
+Mỗi thứ chỉ kể một. Bạn đang đưa cho họ một tấm bản đồ nhỏ để họ chọn chỗ hỏi sâu, chưa cần dẫn đi hết.
 
-### Tìm lại lỗi bạn đã sửa
+Lỗi được kể theo thứ tự bạn đã trải qua: thấy gì, xem ở đâu, nguyên nhân là gì, sửa xong kiểm tra ra sao. Còn câu cuối nói thẳng một chỗ thiếu có thật, kèm việc sẽ làm.
 
-Lệnh này tìm các commit có chữ "fix" hoặc "sửa":
+Nếu bạn làm một mình thì nói "em", đừng nói "bọn em", kẻo người nghe không biết phần nào của bạn. Làm theo bài học hay có AI giúp cũng cứ nói, rồi kể phần bạn tự quyết định.
+
+## Tìm lại lỗi bạn đã sửa
+
+Ngồi nhớ thì thường không ra lỗi nào đáng kể. Git nhớ giúp bạn. Lệnh này tìm các commit có chữ "fix" hoặc "sửa":
 
 ```bash
 git log --oneline -i --grep=fix --grep=sửa
 ```
 
-Chọn lỗi mà bạn đã phải **đi tìm** nguyên nhân. Lỗi nhỏ mà kể rõ cách tìm vẫn hay hơn lỗi lớn mà kể mơ hồ.
+Chọn lỗi mà bạn đã phải đi tìm nguyên nhân. Lỗi nhỏ mà kể rõ cách tìm vẫn hay hơn lỗi lớn kể mơ hồ.
 
-### Họ sẽ hỏi gì tiếp
+## Họ sẽ hỏi tiếp
 
-| Bạn vừa nói | Họ có thể hỏi | Hãy chuẩn bị |
-| --- | --- | --- |
-| Lọc theo người đăng nhập | Server biết ai đang gọi bằng cách nào? | Đường đi của token từ lúc đăng nhập |
-| Từ 5 câu SQL còn 2 | Hai câu đó là gì? | Một câu lấy trang, một câu đếm tổng số dòng |
-| Đang chạy có HTTPS | Server hỏng thì sao? | Bản sao lưu, và lần bạn đã thử khôi phục |
-
-## Chỗ hay sai
-
-**Đọc danh sách công nghệ.** "Dự án của em dùng Spring Boot, JPA, Flyway, Docker" chưa nói nó giúp được ai.
-
-**Nói "bọn em" khi làm một mình.** Người nghe không biết phần nào là của bạn. Có làm theo bài học hay có AI giúp thì nói thẳng, rồi kể phần bạn tự quyết định.
-
-**Học thuộc từng chữ.** Quên một câu là đứng hình. Hãy nhớ năm phần, mỗi phần một ý, còn lời thì mỗi lần nói một khác.
+Mỗi câu bạn nói gợi ra một câu hỏi, nên đoán trước được. Nói "lọc theo người đăng nhập" thì sẽ có câu "server biết ai đang gọi bằng cách nào", bạn chuẩn bị đường đi của token từ lúc đăng nhập. Nói "từ 5 câu còn 2" thì họ hỏi hai câu đó là gì: một câu lấy trang, một câu đếm tổng số dòng. Nói "đang chạy trên server" thì họ hỏi server hỏng thì sao, bạn kể bản sao lưu và lần đã thử khôi phục.
 
 ## Tự làm
 
 1. Viết năm phần, mỗi phần nhiều nhất ba câu, bằng dữ kiện của bạn.
-2. Cất giấy đi, bấm giờ và nói thành tiếng. Ghi âm lại.
-3. Nghe lại. Gạch những câu mà người chưa biết dự án sẽ không hiểu.
+2. Cất giấy đi, bấm giờ, nói thành tiếng và ghi âm. Đừng học thuộc từng chữ, quên một câu là đứng hình. Nhớ mỗi phần một ý, lời thì mỗi lần một khác.
+3. Nghe lại, gạch những câu mà người chưa biết dự án sẽ không hiểu.
 4. Nói lại tới khi nằm trong 60 tới 90 giây.
-5. Viết ra năm câu người ta có thể hỏi tiếp và tập trả lời từng câu.
+5. Viết ra năm câu người ta có thể hỏi tiếp và tập trả lời.
 
-Bạn đã xong khi nói được ba lần liền không nhìn giấy, và một người bạn nghe xong nói lại đúng dự án để làm gì.
+Kể cho một người bạn nghe. Họ nói lại đúng dự án để làm gì là bạn đã kể được.
 
 ## Tự kiểm tra
 

@@ -2,27 +2,22 @@
 title: Your CV and your project
 goal: Write a one-page CV where you can explain every line, with a repo that makes sense as soon as it opens.
 minutes: 25
-skip: Inside the machine
 ---
 
-You have an API running on a real server. The person hiring does not know that yet. All they have is a sheet of paper and a link, so those two have to speak for you.
+Whoever is hiring opens your CV in the middle of a pile of others. Your API runs on a real server, with tests and a login, and they know nothing about any of it. All they have is a sheet of paper and a link.
 
-## In plain words
+## What you write is what they ask
 
-A **CV** is one page that answers one question: is it worth inviting this person to talk? It does not have to tell your whole story.
+A CV answers a single question: is it worth inviting this person to talk? When you do talk, they hold that same page and ask from it. Write "JWT" and you are inviting questions about JWT. So write only what you really did and can explain for two minutes.
 
-Every line on a CV is an invitation to ask. Write "JWT" and you are inviting questions about JWT. So there is only one rule to remember: **write what you really did and can explain for two minutes**.
-
-Without work experience, your project is the main evidence, so put it near the top:
+Without work experience, your project is the main evidence, so put it high up. The page goes like this:
 
 1. Name, the job you want, email, phone, GitHub link.
 2. The project.
 3. Skills: only what you used in the project.
 4. Education, then any jobs you have had, including ones that have nothing to do with code.
 
-## Try it
-
-Here is an example of the project section. The name, the links and every number must be replaced with yours.
+The project section can look like this. The name, the links and every number must be replaced with yours:
 
 ```text
 Expense tracker: an API to record expenses and see monthly totals by category
@@ -36,36 +31,27 @@ Live: https://...      Code: https://github.com/...
 - Nightly database backups, restored once into an empty database to prove they work.
 ```
 
-It says what the thing is, where to see it, which part you did and what you measured. The numbers come from the project itself. Maven prints the number of tests on the `Tests run` line. Count SQL queries in the log. If you cannot open it and show someone, leave the number out.
+A reader knows at once what it is, where to see it, which part you did and what you measured. Every number can be opened and shown: Maven prints the number of tests on its `Tests run` line, and the SQL queries can be counted in the log. If you cannot show a number, leave it out.
 
-| Weak line | Why it is weak | Better |
-| --- | --- | --- |
-| Proficient in Java, Spring, Docker, Kafka | No evidence, and you never used Kafka | Name Java, Spring Boot and Docker in the project that used them. Drop Kafka |
-| Java 90%, SQL 80% | Nobody knows what 100% is | Remove skill bars altogether |
-| Highly secure system | Cannot be checked | Users see only their own expenses, with a test |
-| Took part in developing an app | Unclear what you did | Built alone, from table design to deployment |
+Compare that with "Proficient in Java, Spring, Docker, Kafka". It comes with no evidence, and if you never used Kafka, one more question exposes it, and then the true lines are doubted as well. "Java 90%" should go too, since nobody knows what 100% is. And turn "Highly secure system" into something that can be checked: users see only their own expenses, with a test.
 
-### The first minute in your repo
+## The first minute in your repo
 
-A GitHub repo page shows, from top to bottom: the name and short description, the file list with the latest commit and its CI mark, then the README. A reader in a hurry sees only that.
+Behind the GitHub link, a reader sees the name and short description, the file list with the latest commit and its CI mark, then the README. Somebody in a hurry sees only that. Let the README answer in the order they would ask:
 
-So the README should have, in this order:
-
-1. One sentence on what it does, and the live link.
+1. What it does, and the live link.
 2. The commands to run it on another machine: `docker compose up -d --wait` starts the database, set `JWT_SECRET`, then `./mvnw spring-boot:run`.
 3. A few `curl` commands with their output: log in, add an expense, see the monthly total.
 4. A few decisions and the reasons, such as "amounts are stored as whole đồng".
 5. What is not done yet.
 
-## Common mistakes
+## Before you send it
 
-**A password in the repo.** Deleting the file in a new commit leaves it in the old ones. Treat the password as leaked: change it first, then clean the repo.
+Open every link in a private window. You are not logged in there, just like your reader. Servers have a habit of expiring in the very week you apply.
 
-**A dead link.** The server expires in the very week you apply. Before you send anything, open every link in a private window. You are not logged in there, just like your reader.
+Look for passwords in the repo. Deleting the file in a new commit leaves it in the old ones, so if you find one, change the password first and clean up afterwards.
 
-**Code you cannot explain.** If AI wrote a part you do not understand yet, learn it or take it out.
-
-**Exaggerating.** One more question is enough to expose it, and then the true lines are doubted as well.
+Finally, skim your code. If AI wrote a part you cannot explain yet, learn it or take it out.
 
 ## Your turn
 
@@ -75,7 +61,7 @@ So the README should have, in this order:
 4. Export the CV as a PDF, exactly one page.
 5. Give it to someone who does not code. After one minute, ask: "What does this project do?"
 
-You are done when that person answers correctly, the fresh clone runs, and you can talk for two minutes about each line.
+If that person answers correctly and the fresh clone runs, you are in good shape.
 
 ## Check yourself
 

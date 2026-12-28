@@ -4,17 +4,13 @@ goal: Để app tự tạo và sửa bảng theo các file SQL có đánh số, 
 minutes: 25
 ---
 
-Bạn đã tạo bảng `expense` bằng cách dán SQL vào `psql`. Một người bạn tải project về, chạy app và gặp `relation "expense" does not exist`. Tuần sau bạn thêm một cột trên máy mình rồi quên thêm trên server. Code nằm trong Git, còn hình dạng của database chỉ nằm trong trí nhớ của bạn.
+An tải project của bạn về, bật database, chạy app, gửi request đầu tiên và gặp `relation "expense" does not exist`. Bảng `expense` chỉ có trên máy bạn, vì chính bạn đã dán SQL vào `psql`. An không biết chuyện đó, và cũng không có chỗ nào trong code nói ra.
 
-## Nói dễ hiểu
+Gửi cho An file SQL thì xong hôm nay. Tuần sau bạn thêm một cột, tuần sau nữa đổi một cột, và phải nhớ máy nào đã chạy tới đâu.
 
-**Flyway** là thư viện chạy các file SQL theo số thứ tự, mỗi file đúng một lần. Mỗi file như vậy gọi là một **migration**: một bước thay đổi database.
+## Để app tự tạo bảng
 
-Nó giống sổ tiêm chủng. Sổ ghi bạn đã tiêm mũi nào, tới nơi nào người ta cũng chỉ tiêm mũi còn thiếu. Ở đây, cuốn sổ là một bảng nằm ngay trong database.
-
-## Viết thử
-
-**Bước 1.** Thêm vào `pom.xml`, rồi bấm Sync. Thư viện đầu là Flyway cho Spring Boot, thư viện sau giúp Flyway hiểu PostgreSQL.
+Flyway là thư viện nhớ giúp chuyện đó. Bạn đánh số các file SQL, nó chạy chúng theo thứ tự, mỗi file đúng một lần. Thêm vào `pom.xml` rồi bấm Sync, thư viện sau giúp Flyway hiểu PostgreSQL:
 
 ```xml file="pom.xml"
         <dependency>
@@ -27,7 +23,7 @@ Nó giống sổ tiêm chủng. Sổ ghi bạn đã tiêm mũi nào, tới nơi 
         </dependency>
 ```
 
-**Bước 2.** Trong `src/main/resources`, tạo thư mục `db`, bên trong là `migration`. Tạo file `V1__create_expense.sql` ở đó:
+Trong `src/main/resources`, tạo thư mục `db`, bên trong là `migration`, rồi tạo file `V1__create_expense.sql`:
 
 ```sql file="src/main/resources/db/migration/V1__create_expense.sql"
 create table expense (
@@ -38,53 +34,35 @@ create table expense (
 );
 ```
 
-Xoá `table.sql`, vì từ giờ file này thay nó. Tên file có quy tắc:
+Tên file có quy tắc: `V` và số thứ tự, hai dấu gạch dưới, rồi phần mô tả cho người đọc. Thiếu một dấu gạch, như `V2_add_place.sql`, thì Flyway bỏ qua mà không báo. App vẫn chạy, chỉ có cột là không thấy đâu.
 
-| Phần | Nghĩa |
-| --- | --- |
-| `V1` | Số thứ tự |
-| `__` | **Hai** dấu gạch dưới, ngăn số với phần mô tả |
-| `create_expense` | Mô tả cho người đọc |
-
-**Bước 3.** Chạy app. Nó không khởi động được:
+Xoá `table.sql`, từ giờ file này thay nó. Chạy app:
 
 ```text
 Found non-empty schema(s) "public" but no schema history table.
 ```
 
-`schema` là ngăn chứa các bảng, ngăn mặc định tên `public`. Flyway thấy ngăn này đã có bảng mà không có sổ. Nó không biết bảng đó từ đâu ra nên dừng lại, không đoán.
+App không khởi động được. `schema` là ngăn chứa các bảng, ngăn mặc định tên `public`. Flyway thấy ngăn này đã có bảng mà không có ghi chép gì, nên dừng lại chứ không đoán.
 
-Dữ liệu của bạn là đồ thử, nên xoá hết làm lại là gọn nhất. `-v` xoá luôn dữ liệu, đừng gõ nó với database có dữ liệu thật.
+Dữ liệu của bạn là đồ thử, xoá hết làm lại là gọn nhất. `-v` xoá luôn dữ liệu, đừng gõ nó với database thật (không dùng Docker thì chạy `drop table expense;` trong `psql`):
 
 ```bash
 docker compose down -v
 docker compose up -d --wait
 ```
 
-Không dùng Docker thì chạy `drop table expense;` trong `psql`.
-
-**Bước 4.** Chạy lại app. Trong log có:
+Chạy lại app, lần này log có:
 
 ```text
 Migrating schema "public" to version "1 - create expense"
 Successfully applied 1 migration to schema "public", now at version v1
 ```
 
-## Bên trong máy
+Mỗi file SQL như vậy gọi là một migration, một bước thay đổi database. An chỉ cần tải code về và chạy app.
 
-Flyway chạy **lúc app khởi động**, trước khi app nhận request đầu tiên:
+## Cuốn sổ trong database
 
-```mermaid
-flowchart TD
-    A["App khởi động"] --> B["Đọc sổ flyway_schema_history"]
-    B --> C{"File đã chạy có bị sửa không?"}
-    C -->|"có"| X["Dừng, báo lỗi"]
-    C -->|"không"| D["Chạy file còn thiếu, theo số"]
-    D --> E["Ghi vào sổ"]
-    E --> F["App nhận request"]
-```
-
-Mở `psql` như bài trước và xem cuốn sổ:
+Flyway biết file nào đã chạy nhờ một bảng nó tự tạo:
 
 ```sql
 select version, description, success from flyway_schema_history;
@@ -96,13 +74,23 @@ select version, description, success from flyway_schema_history;
  1       | create expense | t
 ```
 
-Sổ còn giữ `checksum`: một con số tính ra từ nội dung file. Sửa nội dung thì con số khác đi, và Flyway phát hiện được. Bật app lần nữa, log ghi `Schema "public" is up to date. No migration necessary.`
+Như sổ tiêm chủng: tới nơi nào người ta cũng xem sổ rồi chỉ tiêm mũi còn thiếu. Lần nào app khởi động, trước khi nhận request, Flyway cũng làm đúng các bước này:
 
-Mỗi file chạy trong một transaction. PostgreSQL cho rút lại cả `create table`, nên file hỏng giữa chừng thì không để lại nửa cái bảng nào.
+```mermaid
+flowchart TD
+    A["App khởi động"] --> B["Đọc sổ flyway_schema_history"]
+    B --> C{"File đã chạy có bị sửa không?"}
+    C -->|"có"| X["Dừng, báo lỗi"]
+    C -->|"không"| D["Chạy file còn thiếu, theo số"]
+    D --> E["Ghi vào sổ"]
+    E --> F["App nhận request"]
+```
 
-## Chỗ hay sai
+Mỗi file chạy trong một transaction. PostgreSQL rút lại được cả `create table`, nên file hỏng giữa chừng không để lại nửa cái bảng.
 
-**Sửa một file đã chạy.** Bạn thấy 200 ký tự hơi ngắn nên mở `V1` ra đổi thành 500. App không khởi động nữa:
+## Sửa một file đã chạy
+
+Bạn thấy ghi chú 200 ký tự hơi ngắn, mở `V1` ra đổi thành 500. App không khởi động nữa:
 
 ```text
 Migration checksum mismatch for migration version 1
@@ -110,13 +98,13 @@ Migration checksum mismatch for migration version 1
 -> Resolved locally    : 1995812414
 ```
 
-Lỗi này bảo vệ bạn. Nếu Flyway bỏ qua, database cũ vẫn là 200 còn máy cài mới là 500, và không ai biết. Trả `V1` về như cũ, rồi viết thay đổi vào file có số kế tiếp.
+Sổ còn giữ `checksum`, con số tính ra từ nội dung file. Nội dung đổi thì số khác đi. Nếu Flyway cho qua, database cũ vẫn là 200 còn máy cài mới là 500, và không ai biết.
 
-**Thiếu một dấu gạch dưới.** File tên `V2_add_place.sql` không bị coi là lỗi. Flyway bỏ qua nó, app vẫn chạy, còn cột thì không có. Thấy cột bị thiếu, hãy nhìn tên file trước.
+Trả `V1` về như cũ, rồi viết thay đổi vào file có số kế tiếp. Nhược điểm là sau vài năm bạn có cả trăm file, và muốn biết bảng đang ra sao thì nên nhìn vào database.
 
 ## Tự làm
 
-Thử thêm một cột, rồi dọn đi vì bài sau không dùng tới nó.
+Thử thêm một cột, rồi dọn đi vì bài sau không dùng.
 
 1. Tạo `V2__add_place.sql` cạnh `V1`:
 
@@ -127,7 +115,7 @@ alter table expense add column place varchar(100);
 2. Chạy app. Log phải có `now at version v2`.
 3. Trong `psql`, gõ `\d expense` để xem các cột. `place` nằm ở cuối.
 4. Đổi 100 thành 200 trong `V2`, chạy lại và đọc lỗi.
-5. Xoá file `V2`. Nếu chạy app bằng `./mvnw` thì gõ thêm `./mvnw clean`, vì Maven còn giữ bản chép của `V2` trong `target` và Flyway sẽ chạy nó. Xoá database bằng hai lệnh ở bước 3 phía trên. Không dùng Docker thì chạy `drop table expense, flyway_schema_history;`.
+5. Xoá file `V2`. Nếu chạy app bằng `./mvnw` thì gõ thêm `./mvnw clean`, vì Maven còn giữ bản chép của `V2` trong `target` và Flyway sẽ chạy nó. Xoá database bằng hai lệnh `docker compose` ở trên. Không dùng Docker thì chạy `drop table expense, flyway_schema_history;`.
 6. Chạy app và xem sổ lần cuối.
 
 Bạn đã đúng khi bước 4 báo `checksum mismatch for migration version 2`, và ở bước 6 cuốn sổ chỉ có một dòng, version 1.
@@ -151,5 +139,5 @@ Git không báo xung đột nếu hai file khác tên. Nhưng Flyway thấy hai 
 :::interview[Vì sao dùng công cụ migration như Flyway thay vì sửa database bằng tay?]{level=junior}
 **Để mọi database đi qua cùng những thay đổi, cùng thứ tự, và các thay đổi đó được lưu và review cùng code.**
 
-Flyway ghi các file đã chạy vào một bảng, nên máy bạn, máy đồng nghiệp và server đều tự chạy phần còn thiếu. File đã chạy thì không sửa nữa, cần đổi thì viết file mới. Nó không tự lùi lại: muốn bỏ một thay đổi, bạn viết thêm một migration.
+Flyway ghi các file đã chạy vào một bảng, nên máy bạn, máy đồng nghiệp và server đều tự chạy phần còn thiếu. File đã chạy thì không sửa nữa. Cần đổi hay muốn bỏ một thay đổi thì viết thêm file mới.
 :::

@@ -5,7 +5,7 @@ minutes: 15
 kind: sheet
 ---
 
-This stage came with many names. They all sit on one road: a request comes in, passes a few stations, reaches the database and goes back. Remember the road and every name has its place.
+This stage came with many names, but each of them stands somewhere on the same road: a request comes in, passes a few stations, reaches the database and goes back. When a name escapes you, find the place where it stands.
 
 ## Where a request goes
 
@@ -24,9 +24,9 @@ Someone saves an expense. Cover the right-hand column and explain each station.
 | [Repository](https://steelreed.com/en/learn/jpa-entity-va-repository/) | Turns method calls into SQL and rows into objects. |
 | [Error handling](https://steelreed.com/en/learn/tra-loi-dung-chuan/) | Which exception becomes which status, written in one place. |
 
-## Read the code, remember the rest
+## Who reads these labels
 
-For every word with an `@`, say who reads it and what they do next.
+For every word with an `@`, say who reads it and what they do next. Only then look at the answers below.
 
 ```java
 @RestController
@@ -47,11 +47,11 @@ public class ExpenseController {
 ```
 
 - `@RestController`: Spring creates an object and writes what the method returns into the body as JSON.
-- The constructor takes an `ExpenseService`: Spring hands it over. That is [dependency injection](https://steelreed.com/en/learn/dependency-injection/).
+- The constructor takes an `ExpenseService`: Spring hands it over, which is [dependency injection](https://steelreed.com/en/learn/dependency-injection/).
 - `@PutMapping`, `@PathVariable`, `@RequestBody`: which path leads here, and which part of the request each value comes from.
 - `@Valid`: check `request` first. Without it, none of the rules on the DTO do anything.
 
-## Easy to mix up
+## You see this code, so look there
 
 | You see | Usual cause | Start looking at |
 | --- | --- | --- |
@@ -59,6 +59,8 @@ public class ExpenseController {
 | 400 | The body has the wrong type or fails validation | The field named in the answer |
 | 401 | No token, an expired one, or a bad signature | The `WWW-Authenticate` header |
 | 404 | Wrong path, or the expense is not yours | The path and the id |
+| 405 | The right path with the wrong method | The first word of the request |
+| 409 | A clash with existing data, such as a duplicate category name | `detail` in the answer |
 | 415 | `Content-Type: application/json` is missing | The headers of the request |
 | 500 | A fault in the code or the database | The app's log, the first line with one of your classes |
 | The app does not start | A missing setting, an edited migration, a table that does not match its entity | The end of the log |
@@ -91,4 +93,6 @@ If the hashes leak, an attacker will try guesses in bulk. BCrypt is slow on purp
 
 ## When to move on
 
-You can draw the journey of `POST /api/expenses` on paper, from the phone to the `expense` table and back, and point to the station that produces each error. Your API runs on your own machine. The next stage puts it online, with tests so that you no longer check everything by hand after a change.
+Take a sheet of paper, draw the journey of `POST /api/expenses` from the phone to the `expense` table and back, and write each error code next to the station that produces it. If you can do that without opening a lesson, move on.
+
+Your API runs only on your own machine so far. The next stage puts it online, with tests so that you no longer check everything by hand after a change.

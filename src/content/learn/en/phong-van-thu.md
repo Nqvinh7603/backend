@@ -2,29 +2,22 @@
 title: The mock interview
 goal: Run your own practice interview, grade it honestly, and know what to do before, during and after the real one.
 minutes: 40
-skip: Inside the machine
 ---
 
-Reading the answers, you feel you understand everything. Open your mouth and you stumble on the first sentence. Reading and speaking are different skills, and an interview only shows the second.
+Reread the answers from the last few lessons and you feel you understand them all. Now close the laptop and say aloud what an index is. Quite likely you stumble on the first sentence. Understanding what you read and saying it are different skills, and an interview only hears the second.
 
-## In plain words
+## Twenty-five minutes with your phone
 
-A **mock interview** is practising exactly what you will do: hear an unfamiliar question, think for a few seconds, speak aloud, with a clock running. It is the friendly match before the season starts.
+A mock interview is the friendly match before the season starts: unfamiliar questions, a running clock, and you have to speak. You can do it alone.
 
-## Try it
-
-A 25-minute session you can do alone:
-
-1. Choose five questions: one about your project, one "why", one on Java, one on SQL, one on Spring.
+1. Choose five questions: one about your project, one "why", one on Java, one on SQL, one on Spring. Draw them at random or let someone else choose, so that you do not practise only what you like.
 2. Start recording on your phone. Read the question aloud.
 3. Think for 15 seconds at most, answer within 2 minutes, then stop.
-4. Do all five before you listen and grade.
+4. Do all five before you listen.
 
-The [mock interview](https://steelreed.com/en/interview/mock/) page gives you questions, a 2-minute timer and a place to grade yourself. If that page is not open for your account, write five questions on paper and use the timer on your phone.
+The [mock interview](https://steelreed.com/en/interview/mock/) page gives you questions, a 2-minute timer and a place to grade yourself. If that page is not open for your account, questions on paper work too.
 
-### Grade honestly
-
-Listen to each answer and give it 0, 1 or 2 points for three things:
+Hearing your own voice is awkward, but listen anyway. Graded by feeling, every answer was "probably fine". Give each one points for three things:
 
 | Aspect | 0 | 1 | 2 |
 | --- | --- | --- | --- |
@@ -32,38 +25,28 @@ Listen to each answer and give it 0, 1 or 2 points for three things:
 | Clear | An outsider would be lost | Needs hearing twice | The first sentence answers the question |
 | Honest | A guess that sounds certain | Vague | An example from the project, and unknowns are named |
 
-Below 4 points, reopen the lesson, fix the answer and say it again **the same day**.
+If an answer gets fewer than 4 points, reopen the lesson, fix it, and say it again the same day. After a few sessions alone, ask someone to question you. They do not have to know any code; they only read out the question and now and then add "what does that mean?".
 
-Do the first sessions alone. Then ask someone to question you, even someone who does not code: they read out the question and add "what does that mean?".
+## The real one
 
-### The real thing
+The day before, reread the job ad and write down three things they need and where your project shows each one. Check that your project link still opens. Test your microphone, camera and network, or look up the route. Learn nothing new and go to bed early.
 
-**The day before.** Reread the job ad, write down three things they need and where your project shows each one. Check that your project link still opens. Test your microphone, camera and network, or look up the route. Learn nothing new and go to bed early.
+Once you are in, listen to the whole question, and ask if it is unclear. "Let me think for a moment" is allowed. Answer first, explain second, then stop. If you do not know, do what you practised earlier: say what you know, what you do not, and how you would find out.
 
-**During.** Listen to the whole question. If it is unclear, ask. "Let me think for a moment" is allowed. Answer first, explain second, then stop. If you do not know, use the three parts you learned: what I know, what I do not know, how I would find out.
+Back home, within an hour, write down every question you remember and mark the ones that went badly. No other review list will be closer to reality.
 
-**After.** Within an hour, write down every question you remember and mark the ones that went badly. No other review list will be closer to reality.
+## When they choose someone else
 
-## Common mistakes
+Sooner or later you will get a rejection. It says this one was not a match, and some of the reasons you will never see, such as a change of plans. It cannot tell you whether you are able to do this job.
 
-**Grading by feeling.** "It was probably fine" does not help. Listen to the recording, even though hearing your own voice is awkward.
-
-**Practising only what you like.** Draw the questions at random, or let someone else choose.
-
-### If they say no
-
-A rejection says it was not a match this time. It does not say whether you can do this job. Some reasons you will never see, such as another candidate or a change of plans.
-
-Make two columns: what you can fix (I could not explain indexes) and what you cannot (they wanted three years of experience). Work only on the first. You can also ask for feedback, though not everyone replies.
+Divide a sheet of paper into two columns. One is for what you can fix, such as "I could not explain indexes". The other is for what you cannot, such as "they wanted three years of experience". Work only on the first. You can also ask for feedback, though not everyone replies.
 
 ## Your turn
 
 1. Do three 25-minute sessions this week, at least a day apart. Write down the score of every answer.
-2. In the third session, reuse the two weakest questions from the first.
+2. In the third session, reuse the two weakest questions from the first. The goal is at least four answers with 4 points or more, without notes.
 3. Write three questions you will ask the interviewer. There are ideas at the end of this lesson.
 4. Read [how to answer "what are your salary expectations"](https://steelreed.com/en/posts/tra-loi-cau-luong-mong-muon/) and write your own answer in advance.
-
-You are done when at least four answers in the third session score 4 or more, without notes.
 
 ## Check yourself
 

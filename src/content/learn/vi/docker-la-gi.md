@@ -4,25 +4,13 @@ goal: Hiểu image, container, volume, cổng, và biết container thật ra l�
 minutes: 35
 ---
 
-Bạn đã gõ `docker compose up -d --wait` và có ngay PostgreSQL 19 mà không cài gì. Trước khi đóng app của mình vào một chiếc hộp như vậy, bạn cần biết trong hộp có gì.
+Từ bài nối PostgreSQL tới giờ, ngày nào bạn cũng gõ `docker compose up -d --wait`. Máy bạn chưa từng cài PostgreSQL, vậy mà có một cái đang chạy và giữ hết khoản chi của bạn. Nó ở đâu ra, và nó đang nằm ở đâu?
 
-## Nói dễ hiểu
+Sắp tới app của bạn cũng chạy theo cách đó, nên nhìn cho rõ trước đã.
 
-**Docker** gói một chương trình cùng mọi thứ nó cần, như thư viện và file cài đặt, để nó chạy như nhau ở mọi nơi có Docker.
+## Lấy về từ một cái kho
 
-| Từ | Là gì | Trong dự án |
-| --- | --- | --- |
-| **Image** | Gói file chỉ để đọc: chương trình và mọi thứ đi kèm | `postgres:19` |
-| **Container** | Một lần chạy của image | `db` trong `compose.yaml` |
-| **Registry** | Kho image trên mạng | Docker Hub, nơi `postgres:19` được tải về |
-| **Volume** | Chỗ chứa dữ liệu nằm ngoài container | `db-data` |
-| **Port** (cổng) | Lối vào từ máy bạn tới container | `127.0.0.1:5432:5432` |
-
-Image so với container giống như class so với object: từ một image tạo được nhiều container, mỗi cái có trạng thái riêng.
-
-## Viết thử
-
-Mở dòng lệnh ở thư mục dự án (Ubuntu: thêm `sudo` như trước). Bật database:
+Mở dòng lệnh ở thư mục dự án (Ubuntu: thêm `sudo` như trước):
 
 ```bash
 docker compose up -d --wait
@@ -34,9 +22,11 @@ NAME            IMAGE         COMMAND                  SERVICE   CREATED        
 expenses-db-1   postgres:19   "docker-entrypoint.s…"   db        5 seconds ago   Up 5 seconds (healthy)   127.0.0.1:5432->5432/tcp
 ```
 
-`127.0.0.1:5432->5432/tcp`: ai gõ cửa cổng 5432 trên máy bạn thì được dẫn vào cổng 5432 của container.
+Lệnh nào cũng báo `failed to connect to the docker API` hoặc `Cannot connect to the Docker daemon` thì mở Docker Desktop lên trước đã.
 
-**Tạo một container dùng xong bỏ.** `--rm` là chạy xong thì xoá:
+Cột `IMAGE` ghi `postgres:19`. Image là một gói file chỉ để đọc, có sẵn chương trình PostgreSQL và mọi thứ nó cần. Lần đầu bạn gõ lệnh, Docker tải gói này từ Docker Hub, một kho image trên mạng (registry). Vì mọi thứ nằm trong gói nên nó chạy như nhau ở mọi máy có Docker.
+
+Một lần chạy của image gọi là container, ở đây tên là `expenses-db-1`. Image so với container giống class so với object: từ một image tạo được nhiều container. Tạo thêm một cái dùng xong bỏ thử xem, `--rm` là chạy xong thì xoá:
 
 ```bash
 docker run --rm postgres:19 postgres --version
@@ -46,7 +36,9 @@ docker run --rm postgres:19 postgres --version
 postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
 ```
 
-**Nhìn vào trong.** `exec` chạy thêm một lệnh trong container đang chạy, ở đây là `ps`, lệnh liệt kê các tiến trình:
+## Nhìn từ trong, rồi nhìn từ ngoài
+
+`exec` chạy thêm một lệnh trong container đang chạy. Hỏi nó có những tiến trình nào:
 
 ```bash
 docker compose exec db ps -ef
@@ -58,7 +50,7 @@ postgres       1       0  0 14:44 ?        00:00:00 postgres
 postgres      70       1  0 14:44 ?        00:00:00 postgres: checkpointer
 ```
 
-Trong hộp chỉ có PostgreSQL và lệnh bạn vừa gõ. **Nhìn từ ngoài vào**, vẫn tiến trình đó:
+Chỉ có PostgreSQL và lệnh `ps` bạn vừa gõ. Trông như một chiếc máy riêng chẳng cài gì khác. Giờ đứng ở ngoài mà hỏi về chính nó:
 
 ```bash
 docker compose top
@@ -70,17 +62,15 @@ db       1   dnsmasq  8973  8949  0   21:44  ?    00:00:00  postgres
 db       1   dnsmasq  9189  8973  0   21:44  ?    00:00:00  postgres: checkpointer
 ```
 
-Cột `PID` là số của tiến trình. Bên trong nó là số 1, bên ngoài là 8973.
+Nhìn cột `PID`, số của tiến trình. Bên trong nó tưởng mình là số 1, bên ngoài nó là 8973, nằm lẫn với bao nhiêu tiến trình khác. Container là một tiến trình bình thường của Linux. Chẳng có chiếc máy nào ở trong.
 
-## Bên trong máy
+Cái vẻ "máy riêng" là do nhân Linux (kernel, phần lõi của hệ điều hành) dựng lên. Nó cho tiến trình này chỉ thấy file, mạng và danh sách tiến trình của riêng mình, cơ chế đó tên là namespace. Nó cũng đặt được mức CPU và bộ nhớ tối đa, bằng cgroup. Vì chỉ là mở một tiến trình nên container bật rất nhanh.
 
-**Container là một tiến trình bình thường** của Linux. Không có chiếc máy nào ở trong. Nó khác ở ba điểm, và cả ba do nhân Linux (kernel, phần lõi của hệ điều hành) làm:
+Windows và macOS không có nhân Linux. Docker Desktop vì thế chạy ngầm một máy ảo Linux, tức là một chiếc máy giả lập có nhân riêng, và mọi container nằm trong đó. Gõ `docker compose exec db uname -s` để hỏi tên nhân, máy nào cũng trả lời `Linux`.
 
-- **Tầm nhìn riêng** (**namespace**): nó thấy file riêng, mạng riêng, danh sách tiến trình riêng. Vì vậy nó tưởng mình là số 1.
-- **Giới hạn riêng** (**cgroup**): đặt được mức CPU và bộ nhớ tối đa.
-- **Hệ thống file từ image**: đọc thì đọc từ image, ghi thì ghi vào một lớp riêng của container.
+## Xoá container thì mất gì
 
-Điểm thứ ba giải thích vì sao nhiều container dùng chung một image mà không phá nhau:
+Mọi container chạy từ `postgres:19` đọc chung một image. Ghi thì mỗi cái ghi vào một lớp riêng của mình, nên không phá nhau:
 
 ```java run
 import java.util.HashMap;
@@ -120,7 +110,7 @@ Hộp 1: PostgreSQL 19, xin chào
 Hộp 2: PostgreSQL 19, null
 ```
 
-Xoá container là xoá lớp riêng đó. Dữ liệu cần giữ phải nằm ở **volume**, một thư mục do Docker quản lý và gắn vào container:
+Xoá container là xoá luôn lớp riêng đó. Khoản chi của bạn mà ghi vào đấy thì đã mất từ lần `docker compose down` đầu tiên. Chúng còn là nhờ `compose.yaml` gắn vào container một volume tên `db-data`, một thư mục do Docker quản lý, nằm ngoài container:
 
 ```mermaid
 flowchart LR
@@ -130,21 +120,17 @@ flowchart LR
     C -->|"ghi dữ liệu"| V["Volume db-data"]
 ```
 
-**Trên Windows và macOS thì sao?** Container Linux cần nhân Linux, mà hai hệ này không có. Docker Desktop chạy ngầm một **máy ảo** Linux: một chiếc máy giả lập, có nhân riêng. Mọi container nằm trong máy ảo đó. Gõ `docker compose exec db uname -s` (hỏi tên nhân), máy nào cũng trả lời `Linux`.
+Cẩn thận với một chữ: `docker compose down` xoá container và giữ volume, còn `docker compose down -v` xoá luôn volume. Dữ liệu mất hẳn, Docker không hỏi lại.
 
-Container bật nhanh vì chỉ là mở một tiến trình. Đổi lại, vách ngăn mỏng hơn máy ảo: các container dùng chung một nhân, nên một lỗ hổng ở nhân có thể ảnh hưởng tất cả.
+## Cánh cửa 5432
 
-## Chỗ hay sai
+App của bạn chạy ngoài container mà vẫn gọi được database, nhờ dòng `127.0.0.1:5432->5432/tcp` ở bảng đầu bài. Ai gõ cửa cổng 5432 trên máy bạn thì được dẫn vào cổng 5432 của container.
 
-**Docker chưa chạy.** Lệnh nào cũng báo `failed to connect to the docker API` hoặc `Cannot connect to the Docker daemon`. Mở Docker Desktop rồi thử lại.
-
-**Thêm `-v` vào `down`.** `docker compose down` xoá container, giữ volume. `docker compose down -v` xoá luôn volume, và dữ liệu mất hẳn.
-
-**Viết `"5432:5432"`, thiếu `127.0.0.1`.** Khi đó cổng mở ở mọi địa chỉ mạng của máy, ai cùng Wi-Fi cũng có thể gõ cửa. Trên server Linux còn nguy hiểm hơn: Docker tự thêm luật mạng của nó, nên tường lửa `ufw` không chặn được cổng này.
+Phần `127.0.0.1` nghĩa là chỉ nhận người gọi từ chính máy này. Viết `"5432:5432"` cho gọn thì cổng mở ở mọi địa chỉ mạng của máy, ai cùng Wi-Fi cũng có thể gõ cửa. Trên server Linux còn nguy hiểm hơn: Docker tự thêm luật mạng của nó, nên tường lửa `ufw` không chặn được cổng này.
 
 ## Tự làm
 
-Thấy tận mắt cái gì mất, cái gì còn.
+Xoá container để thấy cái gì mất, cái gì còn.
 
 1. Ghi một file vào trong container, rồi đọc lại:
 
@@ -153,20 +139,20 @@ docker compose exec db sh -c "echo xin chao > /tmp/ghi-chu.txt"
 docker compose exec db cat /tmp/ghi-chu.txt
 ```
 
-2. Xoá container rồi tạo cái mới:
+2. Xoá container rồi tạo cái mới. Đừng thêm `-v`:
 
 ```bash
 docker compose down
 docker compose up -d --wait
 ```
 
-3. Đọc lại file. Bạn đã đúng khi nó **không còn**:
+3. Đọc lại file bằng lệnh `cat` ở bước 1. Bạn đã đúng khi nó không còn:
 
 ```text
 cat: /tmp/ghi-chu.txt: No such file or directory
 ```
 
-4. Bật app và xem danh sách khoản chi. Chúng **vẫn còn**, vì nằm trong volume. Gõ `docker volume ls` để thấy tên nó, có đuôi `_db-data`.
+4. Bật app và xem danh sách khoản chi. Chúng vẫn còn, vì nằm trong volume. Gõ `docker volume ls` để thấy tên nó, có đuôi `_db-data`.
 
 ## Tự kiểm tra
 

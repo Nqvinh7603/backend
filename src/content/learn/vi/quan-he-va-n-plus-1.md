@@ -4,17 +4,13 @@ goal: Nối khoản chi với nhóm chi, và phát hiện một request đang g�
 minutes: 45
 ---
 
-Khoản chi cần có nhóm. Phía database bạn đã có khoá ngoại. Phía Java có một cách khai báo ngắn, chạy đúng ngay lần đầu. Nhưng lấy danh sách 4 khoản chi thì database nhận 4 câu SQL, và số đó tăng theo dữ liệu.
+Ở chặng 3, khoản chi trỏ tới nhóm chi bằng khoá ngoại `category_id`. Giờ API cũng cần nhóm. Phần này làm xong khá nhanh và chạy đúng ngay lần đầu. Vấn đề nằm ở log: lấy danh sách 4 khoản chi mà database nhận 4 câu SQL, và dữ liệu càng nhiều thì số câu càng tăng.
 
-## Nói dễ hiểu
+Mình cứ làm theo cách tự nhiên trước, rồi đếm.
 
-Trong bảng, khoản chi giữ con số `category_id`. Trong Java, nó giữ tham chiếu tới object `Category`. Hibernate đổi qua lại giữa hai thứ đó.
+## Thêm nhóm chi
 
-**N+1** là khi app gửi một câu lấy danh sách, rồi thêm N câu để lấy phần đi kèm. Giống đi chợ mua bốn món mà cứ xong một món lại chạy về nhà. Từng chuyến không lâu, cộng lại mới lâu.
-
-## Viết thử
-
-**Bước 1: thêm bảng.** Tạo `V2__create_category.sql` cạnh `V1`:
+Tạo `V2__create_category.sql` cạnh `V1`. PostgreSQL không tự tạo index cho khoá ngoại, nên ta tạo để tìm khoản chi theo nhóm cho nhanh:
 
 ```sql file="src/main/resources/db/migration/V2__create_category.sql"
 create table category (
@@ -28,9 +24,7 @@ alter table expense add column category_id bigint references category (id);
 create index expense_category_id_idx on expense (category_id);
 ```
 
-`create index` giúp tìm khoản chi theo nhóm. PostgreSQL không tự tạo index cho khoá ngoại.
-
-**Bước 2: tạo package `category`** với ba lớp như bạn đã quen:
+Package `category` có đủ ba lớp như bạn đã quen:
 
 ```java file="src/main/java/com/example/expenses/category/Category.java"
 package com.example.expenses.category;
@@ -96,8 +90,6 @@ public record CategoryResponse(Long id, String name) {
 }
 ```
 
-`existsByName` hỏi "có dòng nào mang tên này không".
-
 ```java file="src/main/java/com/example/expenses/category/CategoryService.java"
 package com.example.expenses.category;
 
@@ -156,7 +148,7 @@ public class CategoryController {
 }
 ```
 
-Trong `common`, tạo `ConflictException`, rồi thêm hai hàm vào `ApiExceptionHandler`:
+Hàm `existsByName` hỏi "có dòng nào mang tên này không". Trùng tên thì service ném một exception mới trong `common`:
 
 ```java file="src/main/java/com/example/expenses/common/ConflictException.java"
 package com.example.expenses.common;
@@ -168,6 +160,8 @@ public class ConflictException extends RuntimeException {
     }
 }
 ```
+
+Thêm hai hàm vào `ApiExceptionHandler`:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
     @ExceptionHandler
@@ -183,9 +177,11 @@ public class ConflictException extends RuntimeException {
     }
 ```
 
-`409 Conflict` nghĩa là request đúng dạng nhưng đụng với dữ liệu đang có. Hàm thứ hai lo trường hợp chính database từ chối, như khi vi phạm khoá ngoại. Hai request cùng lúc vẫn có thể cùng lọt qua `existsByName`. Bài Dữ liệu của ai người nấy xem thêm ràng buộc `unique` để chặn.
+`409 Conflict` nghĩa là request đúng dạng nhưng đụng với dữ liệu đang có. Hàm thứ hai lo lúc chính database từ chối, như khi vi phạm khoá ngoại. Hai request cùng lúc vẫn có thể cùng lọt qua `existsByName`, bài Dữ liệu của ai người nấy xem sẽ chặn bằng ràng buộc `unique`.
 
-**Bước 3: nối `Expense` với `Category`.** Trong `Expense`, thêm trường và hàm đọc, sửa constructor và `update`:
+## Nối khoản chi với nhóm
+
+Trong bảng, khoản chi giữ con số `category_id`. Trong Java, nó giữ tham chiếu tới một object `Category`. `@ManyToOne`, nhiều khoản chi thuộc một nhóm, bảo Hibernate đổi qua lại giữa hai thứ đó. Trong `Expense`, thêm trường và hàm đọc, sửa constructor và `update`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     // null means "not in any category yet"
@@ -213,9 +209,7 @@ public class ConflictException extends RuntimeException {
     }
 ```
 
-`@ManyToOne`: nhiều khoản chi thuộc một nhóm. Hibernate đọc nó lúc khởi động, và ghép trường `category` với cột `category_id`.
-
-Hai DTO thêm một trường mỗi bên:
+Hai DTO thêm một trường mỗi bên. `a ? b : c` nghĩa là `a` đúng thì lấy `b`, sai thì lấy `c`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRequest.java"
 package com.example.expenses.expense;
@@ -249,8 +243,6 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
     }
 }
 ```
-
-`a ? b : c`: `a` đúng thì lấy `b`, sai thì `c`.
 
 `ExpenseService` tìm nhóm trước khi ghi:
 
@@ -293,7 +285,7 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
     }
 ```
 
-**Bước 4: tạo dữ liệu.** Gửi lần lượt, `id` của bạn khác thì thay cho đúng:
+Gửi lần lượt để có dữ liệu, `id` của bạn khác thì thay cho đúng:
 
 ```http file="requests.http"
 ### Ba nhóm: gửi ba lần, đổi tên thành Transport, rồi Coffee
@@ -327,9 +319,9 @@ Content-Type: application/json
 {"spentOn": "2026-12-24", "note": "Bun cha", "amount": 50000, "categoryId": 1}
 ```
 
-## Bên trong máy
+## Đếm câu SQL
 
-Gửi `GET http://localhost:8080/api/expenses` rồi đọc log. Kết quả đúng, nhưng có **bốn** câu SQL:
+Gửi `GET http://localhost:8080/api/expenses`. Kết quả đúng, còn log thì có bốn câu:
 
 ```text
 select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.note,e1_0.spent_on from expense e1_0 where e1_0.amount>=? order by e1_0.spent_on desc,e1_0.id desc
@@ -338,30 +330,30 @@ select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 ```
 
-Câu đầu chỉ hỏi bảng `expense`, nên Hibernate nhận về các con số `category_id`. Mặc định `@ManyToOne` là **EAGER**: phải có object đi kèm ngay. Nên nó hỏi từng nhóm.
+Câu đầu chỉ hỏi bảng `expense`, nên Hibernate nhận về các con số `category_id`. Mặc định `@ManyToOne` là EAGER, phải có object đi kèm ngay, nên nó đi hỏi từng nhóm. Phở và bún chả cùng nhóm, mà trong một phiên làm việc với database (session) Hibernate nhớ những gì đã đọc, nên chỉ thêm ba câu. Có 50 nhóm thì thêm 50 câu.
 
-Bốn khoản chi mà chỉ thêm ba câu, vì phở và bún chả cùng nhóm. Trong một phiên làm việc với database, gọi là **session**, Hibernate nhớ những object đã đọc. Vậy số câu là 1 cộng số nhóm **khác nhau**.
+Kiểu một câu lấy danh sách kéo theo N câu lấy phần đi kèm này có tên là N+1. Giống đi chợ mua bốn món mà xong mỗi món lại chạy về nhà. Trên máy bạn nó xong trong chớp mắt và không báo gì, nên cứ viết API trả danh sách là nên đếm dòng `org.hibernate.SQL`.
 
-### Bước 5: đổi sang LAZY
+## Đổi sang LAZY thì hỏng
 
-**LAZY** nghĩa là khoan lấy, khi nào có người đọc mới lấy. Sửa trong `Expense`:
+Cách chữa đầu tiên người ta nghĩ tới là LAZY: khoan lấy nhóm, khi nào có người đọc mới lấy. Sửa trong `Expense`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     @ManyToOne(fetch = FetchType.LAZY)
     private Category category;
 ```
 
-Chạy lại, gọi lại. Lần này ra `500`, và log ghi:
+Chạy lại, gọi lại. Lần này ra `500`:
 
 ```text
 org.hibernate.LazyInitializationException: Could not initialize proxy [com.example.expenses.category.Category#1] - no session
 ```
 
-Hibernate đặt vào `category` một object thế chỗ (**proxy**), chỉ biết mỗi `id`. Khi `ExpenseResponse.from` gọi `getName()`, nó mới đi hỏi database. Nhưng session đã đóng khi repository trả danh sách về, nên không còn đường để hỏi.
+Hibernate đặt vào `category` một object thế chỗ (proxy) chỉ biết mỗi `id`. Tới khi `ExpenseResponse.from` gọi `getName()`, nó mới đi hỏi database, mà session đã đóng từ lúc repository trả danh sách về.
 
-### Bước 6: nói rõ cần gì
+## Nói rõ chỗ này cần nhóm
 
-LAZY đúng ở chỗ không lấy thừa. Chỗ nào cần nhóm thì nói ra:
+Tìm lỗi `no session` trên mạng, bạn sẽ thấy lời khuyên quay về EAGER hoặc bật `open-in-view=true`. Lỗi mất thật, và N+1 trở lại. LAZY đúng ở chỗ không lấy thừa, chỉ là câu truy vấn này phải nói ra nó cần thêm gì:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
@@ -380,29 +372,15 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 }
 ```
 
-Spring Data đọc `@EntityGraph` và bảo Hibernate lấy luôn `category` trong cùng câu lệnh. Chạy lại, gọi lại, log còn **một** câu:
+`@EntityGraph` bảo Hibernate lấy luôn `category` trong cùng câu lệnh. Log còn một câu, với `LEFT JOIN` để giữ cả khoản chưa có nhóm:
 
 ```text
 select e1_0.id,e1_0.amount,c1_0.id,c1_0.name,e1_0.note,e1_0.spent_on from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.amount>=? order by e1_0.spent_on desc,e1_0.id desc
 ```
 
-`LEFT JOIN` giữ lại cả khoản chi chưa có nhóm.
-
-| Cách | Số câu SQL | Kết quả |
-| --- | --- | --- |
-| EAGER (mặc định) | 4 | Đúng, càng nhiều nhóm càng chậm |
-| LAZY | 1 | Lỗi 500 |
-| LAZY và `@EntityGraph` | 1 | Đúng |
-
-## Chỗ hay sai
-
-**Chữa lỗi `no session` bằng cách quay về EAGER**, hoặc bật `open-in-view=true`. Lỗi biến mất, còn N+1 lặng lẽ trở lại. Với `open-in-view=true`, session mở tới khi request xong, nên đọc tên từng nhóm lại gửi thêm từng câu.
-
-**Không thấy N+1 vì máy mình ít dữ liệu.** Hãy đếm dòng `org.hibernate.SQL` mỗi khi viết một API trả danh sách.
-
 ## Tự làm
 
-1. Làm đủ sáu bước. Sau bước 4, 5 và 6, gọi danh sách và tự đếm số câu SQL.
+1. Thử lần lượt ba bản: để mặc định, đổi sang LAZY, thêm `@EntityGraph`. Với mỗi bản, gọi danh sách và tự đếm số câu SQL.
 2. Xem kết quả cuối cùng:
 
 ```bash

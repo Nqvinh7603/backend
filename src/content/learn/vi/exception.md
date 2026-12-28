@@ -4,15 +4,13 @@ goal: Báo lỗi rõ ràng, và cho chương trình chạy tiếp khi có chuy�
 minutes: 18
 ---
 
-Sổ chi tiêu hỏi số tiền, người dùng gõ `30k`. `Integer.parseInt` không đổi được chữ đó thành số. Cả chương trình dừng lại, và những khoản đã nhập trước đó mất theo.
+Sổ chi tiêu hỏi "Bao nhiêu tiền?", người dùng gõ `30k`. `Integer.parseInt` không biết đổi chữ `k` thành gì nên bỏ cuộc, và cả chương trình tắt theo. Mười hai khoản vừa nhập trước đó mất sạch.
 
-## Nói dễ hiểu
+Gõ nhầm là chuyện ngày nào cũng có. Chương trình cần nói cho người dùng biết họ gõ sai, rồi hỏi tiếp.
 
-**Exception** (ngoại lệ) là một object mô tả chuyện bất thường vừa xảy ra. Hàm không làm được việc được giao thì **ném** (throw) exception: nó dừng ngay tại đó và không trả về kết quả. Nơi gọi hàm có thể **bắt** (catch) exception để xử lý.
+## Quán đóng cửa thì gọi về báo
 
-Giống như bạn nhờ em đi mua phở mà quán đóng cửa. Em không bịa ra một tô phở. Em gọi về báo, còn ăn món gì khác là do bạn quyết.
-
-## Viết thử
+Bạn nhờ em đi mua phở, tới nơi quán đóng cửa. Em không mang về một tô phở giả. Em gọi điện báo, còn ăn gì khác là bạn quyết. Hàm trong Java cũng làm được như vậy:
 
 ```java run
 int readAmount(String text) {
@@ -45,13 +43,37 @@ Số tiền phải lớn hơn 0, đang là -5
 Vẫn chạy tới cuối
 ```
 
-- `throw new …("…")` tạo exception rồi ném nó đi. Câu trong ngoặc nên nói rõ điều gì sai và giá trị đang là bao nhiêu.
-- `try { }` bọc đoạn code có thể ném exception.
-- `catch (KiểuLỗi e)` chỉ chạy khi exception thuộc kiểu đó. `e` là chính object vừa bị ném, `e.getMessage()` lấy ra câu mô tả.
+Khi không làm nổi việc được giao, hàm ném ra (throw) một exception, tiếng Việt là ngoại lệ. Đó là một object mô tả chuyện vừa hỏng. Hàm dừng ngay tại dòng ném và không trả về gì. `parseInt` tự ném khi gặp `30k`, còn số âm thì `readAmount` tự kiểm tra rồi `throw`. Câu trong ngoặc nên ghi rõ sai gì và giá trị đang là bao nhiêu, vì người đọc nó lúc tìm lỗi thường là chính bạn.
 
-Java thử các `catch` từ trên xuống và dùng cái đầu tiên hợp. `NumberFormatException` là class con của `IllegalArgumentException`, nên phải đứng trước.
+Bên gọi đặt đoạn code có thể hỏng vào `try { }`. Có exception thì máy nhảy xuống `catch` đầu tiên hợp kiểu, tính từ trên xuống. `e` là object vừa bị ném, `e.getMessage()` lấy ra câu mô tả. `NumberFormatException` là class con của `IllegalArgumentException` nên phải đứng trước, nếu không thì chẳng bao giờ tới lượt nó.
 
-Nơi thích hợp nhất để chặn dữ liệu sai là lúc tạo object. Record có **constructor viết gọn** (compact constructor) cho việc này: tên record rồi `{ }`, không có ngoặc tròn. Nó chạy trước khi các trường được gán, nên ném exception ở đây thì nơi gọi không nhận được object nào.
+## Đừng nuốt lỗi
+
+Có một cách làm chương trình hết tắt rất nhanh, là để `catch` trống:
+
+```java run
+void main() {
+    String[] inputs = {"45000", "30k", "15000"};
+    int total = 0;
+    for (String input : inputs) {
+        try {
+            total = total + Integer.parseInt(input);
+        } catch (NumberFormatException e) {
+        }
+    }
+    IO.println("Tổng: " + total);
+}
+```
+
+```output
+Tổng: 60000
+```
+
+45.000 cộng 30.000 cộng 15.000 phải là 90.000. Khoản `30k` bị bỏ qua mà không ai hay, và một con số sai thì khó phát hiện hơn nhiều so với một chương trình tắt ngang. Ít nhất hãy báo cho người dùng trong `catch`. Chưa biết xử lý thế nào thì đừng bắt, cứ để nó đi lên.
+
+## Chặn từ lúc tạo khoản chi
+
+Thay vì kiểm tra ở từng nơi nhập, bạn có thể làm cho khoản chi âm không thể tồn tại:
 
 ```java run
 record Expense(String note, int amount) {
@@ -75,9 +97,11 @@ void main() {
 Số tiền phải lớn hơn 0, đang là -5
 ```
 
-## Bên trong máy
+Đoạn `Expense { … }` không có ngoặc tròn là constructor viết gọn (compact constructor), chỉ record mới có. Nó chạy trước khi các trường được gán. Ném exception ở đây thì nơi gọi không nhận được object nào.
 
-Khi hàm này gọi hàm kia, các ngăn của chúng xếp chồng lên nhau trong stack. Bấm từng dòng và nhìn chồng đó lúc `parseInt` ném exception.
+## Exception đi lên tới đâu
+
+"Đi lên" là đi đâu? Khi hàm này gọi hàm kia, các ngăn của chúng xếp chồng trong stack. Bấm từng dòng và nhìn chồng đó lúc `parseInt` hỏng:
 
 ```java trace
 int parse(String text) {
@@ -107,19 +131,13 @@ Bắt được: For input string: "30k"
 Mời nhập khoản khác
 ```
 
-Máy tìm chỗ xử lý như sau:
+`parseInt` không có `catch`, ngăn của nó bị bỏ. Lùi về `parse`, cũng không có, bỏ tiếp, nên dòng `return` ở đó không bao giờ chạy. `add` cũng vậy. Tới `main` thì có, máy vào `catch` rồi chạy tiếp từ đó, dòng `Xong` bị bỏ qua. Khối `finally` thì có lỗi hay không cũng chạy, hợp cho việc dọn dẹp.
 
-1. Hàm đang chạy có `catch` hợp không? `parseInt` không có, `parse` cũng không, nên ngăn của chúng bị bỏ. Dòng `return` của `parse` không bao giờ chạy.
-2. Lùi về hàm đã gọi `parse`. `add` cũng không có, ngăn của nó cũng bị bỏ.
-3. `main` có. Máy nhảy vào `catch`, rồi đi tiếp từ đó. Dòng `Xong` bị bỏ qua.
+Nếu `main` cũng không bắt, chương trình dừng và in stack trace, chính là danh sách các hàm đang gọi nhau lúc exception được tạo.
 
-Nếu `main` cũng không bắt, chương trình dừng và in **stack trace**. Đó là danh sách các hàm đang gọi nhau, được ghi lại lúc exception được tạo.
+## Lỗi mà máy bắt bạn để ý
 
-Khối `finally` chạy dù có exception hay không. Nó dành cho việc dọn dẹp luôn phải làm.
-
-### Hai loại exception
-
-Bạn tự tạo kiểu riêng bằng cách kế thừa. `extends Exception` cho một **checked exception**: trình biên dịch buộc nơi gọi phải bắt, hoặc ghi `throws` để báo rằng mình để lọt nó lên trên.
+Bạn tạo kiểu lỗi riêng bằng kế thừa. Kế thừa `Exception` thì được một checked exception. Ai gọi hàm có thể ném nó thì phải `catch`, hoặc ghi `throws` ở đầu hàm để báo mình cho nó đi tiếp lên trên:
 
 ```java fails
 class OverBudgetException extends Exception {
@@ -143,31 +161,7 @@ void main() {
 error: unreported exception Main.OverBudgetException; must be caught or declared to be thrown
 ```
 
-Đổi thành `extends RuntimeException` thì nó là **unchecked exception**, trình biên dịch không nhắc nữa. `NumberFormatException` và `NullPointerException` thuộc loại này. Cả hai loại đều chỉ xảy ra lúc chương trình chạy. Khác nhau ở chỗ trình biên dịch có bắt bạn để ý tới chúng hay không.
-
-## Chỗ hay sai
-
-**Để `catch` rỗng.** Lỗi biến mất, con số sai ở lại:
-
-```java run
-void main() {
-    String[] inputs = {"45000", "30k", "15000"};
-    int total = 0;
-    for (String input : inputs) {
-        try {
-            total = total + Integer.parseInt(input);
-        } catch (NumberFormatException e) {
-        }
-    }
-    IO.println("Tổng: " + total);
-}
-```
-
-```output
-Tổng: 60000
-```
-
-Khoản 30 nghìn bị bỏ mà không ai hay. Trong `catch`, ít nhất hãy báo cho người dùng. Chưa biết xử lý ra sao thì đừng bắt, để exception đi lên.
+Đổi sang `extends RuntimeException` thì thành unchecked exception, trình biên dịch không nhắc nữa. `NumberFormatException` và `NullPointerException` thuộc loại này. Cả hai loại đều chỉ bị ném lúc chương trình chạy, khác nhau ở chỗ lúc biên dịch bạn có bị nhắc hay không.
 
 ## Tự làm
 

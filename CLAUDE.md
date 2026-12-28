@@ -33,6 +33,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 
 ## Content (src/content)
 
+- Read [docs/writing-voice.md](docs/writing-voice.md) before writing anything a reader sees. It wins over the older templates (readers called the templated posts AI slop, 28/12/2026).
 - Short and plain. Every question: key card, "3 ý phải nói", quiz if the topic has quizzes, follow-ups. vi and en with the same slug.
 - Free questions are capped (see `access-counts.test.ts`); new ones are `pro` unless the owner says otherwise. Free posts get 2 new slots each week (owner, 14/12/2026): use them for posts meant to be shared on Threads / Facebook.
 - Links inside content are absolute `https://steelreed.com/...` (the legacy Astro site's link checker fails on relative links to pages it doesn't build).

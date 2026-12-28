@@ -4,15 +4,37 @@ goal: Cho máy nhớ một giá trị, thay đổi nó, và chọn đúng kiểu
 minutes: 15
 ---
 
-Ví có 200.000 đồng, bạn ăn trưa hết 45.000, rồi uống cà phê hết 30.000. Muốn biết còn bao nhiêu sau mỗi lần tiêu, máy phải nhớ được số tiền còn lại. `IO.println` chỉ in ra chứ không nhớ gì.
+Sáng nay trong ví Lan có 200.000 đồng. Bữa trưa hết 45.000, ly cà phê sau đó 30.000. Lan muốn biết ăn trưa xong còn bao nhiêu, uống cà phê xong còn bao nhiêu. Muốn trừ tiếp lần thứ hai, máy phải nhớ kết quả của lần thứ nhất, mà `IO.println` in ra là quên.
 
-## Nói dễ hiểu
+## Một cái tên cho số tiền còn lại
 
-**Biến** (variable) là một chỗ trong bộ nhớ có đặt tên, giữ một giá trị để dùng lại. **Kiểu dữ liệu** (data type) cho biết chỗ đó giữ loại giá trị nào: số nguyên, số thập phân hay chữ.
+Đoạn này nhớ được. Bấm chạy từng dòng và nhìn các con số bên cạnh đổi theo:
 
-Biến giống cái hộp dán nhãn: bạn tìm theo nhãn và thay được thứ bên trong. Mỗi biến chỉ giữ một giá trị, cho giá trị mới vào thì giá trị cũ mất.
+```java trace
+void main() {
+    int balance = 200_000;
+    balance = balance - 45_000;
+    int afterLunch = balance;
+    balance = balance - 30_000;
+    IO.println(balance);
+    IO.println(afterLunch);
+}
+```
 
-## Viết thử
+```output
+125000
+155000
+```
+
+`int balance = 200_000;` xin máy một chỗ trong bộ nhớ, đặt tên là `balance`, rồi cất số 200.000 vào đó. Chỗ nhớ có tên như vậy gọi là biến (variable). Chữ `int` nói chỗ này dành cho số nguyên. Dấu gạch dưới chỉ để mình dễ đọc, máy bỏ qua.
+
+Dòng tiếp theo, `balance = balance - 45_000`, đem ra lớp toán thì vô lý. Dấu `=` của Java không nói hai bên bằng nhau. Nó là một lệnh: tính xong vế phải, rồi cất kết quả vào cái tên ở vế trái. Việc đó gọi là gán (assign). Máy lấy 200.000 trừ 45.000, cất 155.000 vào đúng chỗ cũ, và số 200.000 mất luôn, vì mỗi biến chỉ giữ một giá trị. Dòng này không có `int` ở đầu, vì viết `int` là đòi tạo thêm một biến mới.
+
+Giờ xem `afterLunch`. Nó được gán bằng `balance` lúc `balance` đang là 155.000. Sau đó `balance` tụt xuống 125.000 mà `afterLunch` vẫn y nguyên, vì lệnh gán chỉ chép con số sang.
+
+## Ghi trọn một bữa sáng
+
+Sổ chi tiêu cần nhiều hơn một con số. Một khoản chi còn có tên món, có điểm chấm ngon dở, có trả tiền mặt hay không:
 
 ```java run
 void main() {
@@ -35,51 +57,13 @@ Phở sáng
 true
 ```
 
-Đọc dòng `int amount = 45_000;` từ trái sang: kiểu `int`, tên `amount`, rồi giá trị ban đầu. Dấu gạch dưới chỉ để dễ đọc. Khi in, `amount` không có ngoặc kép, nên máy in giá trị nằm trong biến.
+Từ đứng trước tên biến cho biết nó giữ loại thông tin nào, gọi là kiểu dữ liệu (data type). `String` là chữ, luôn nằm trong ngoặc kép. `double` là số thập phân. `boolean` chỉ có hai giá trị, `true` là đúng và `false` là sai.
 
-| Kiểu | Giữ gì | Ví dụ |
-| --- | --- | --- |
-| `int` | Số nguyên, từ khoảng âm 2,1 tỷ tới 2,1 tỷ | `45_000` |
-| `long` | Số nguyên lớn hơn nhiều; vượt khoảng của `int` thì thêm `L` ở cuối | `3_500_000_000L` |
-| `double` | Số thập phân, viết bằng dấu chấm | `4.5` |
-| `boolean` | Đúng hoặc sai | `true`, `false` |
-| `String` | Chữ, đặt trong ngoặc kép | `"Phở sáng"` |
+Tên biến viết liền, chữ đầu viết thường, từ thứ hai trở đi viết hoa chữ cái đầu, như `paidInCash`. Các bài đặt tên bằng tiếng Anh, như phần lớn code ở công ty.
 
-Tên biến viết liền, bắt đầu bằng chữ thường, từ thứ hai trở đi viết hoa chữ đầu: `paidInCash`. Lộ trình này đặt tên bằng tiếng Anh, như phần lớn code ở công ty.
+Đọc code của người khác bạn sẽ gặp `var amount = 45_000;`. Trình biên dịch nhìn vế phải, tự hiểu đây là `int` và giữ luôn kiểu đó.
 
-Bạn cũng sẽ gặp `var amount = 45_000;`: trình biên dịch tự suy ra kiểu từ vế phải, và kiểu đó không đổi được nữa.
-
-## Bên trong máy
-
-Bộ nhớ chỉ chứa các **bit**, mỗi bit là 0 hoặc 1. Cùng một dãy bit có thể là một con số, cũng có thể là vài chữ cái. Kiểu dữ liệu cho biết hai điều:
-
-- **Dùng bao nhiêu bit và đọc chúng ra sao.** `int` dùng 32 bit, `long` và `double` dùng 64 bit. 32 bit chỉ tạo được khoảng 4,3 tỷ dãy khác nhau, chia cho cả số âm và số dương, nên `int` dừng ở khoảng 2,1 tỷ.
-- **Được làm gì với giá trị đó.** Hai số `int` trừ được cho nhau, hai `String` thì không. Nhờ biết kiểu, trình biên dịch chặn việc vô nghĩa trước khi chương trình chạy.
-
-Dấu `=` cũng khác trong toán. Nó không nói "hai bên bằng nhau", nó là lệnh **gán** (assign): tính vế phải trước, rồi cất kết quả vào biến ở vế trái. Bấm từng dòng để xem.
-
-```java trace
-void main() {
-    int balance = 200_000;
-    balance = balance - 45_000;
-    int afterLunch = balance;
-    balance = balance - 30_000;
-    IO.println(balance);
-    IO.println(afterLunch);
-}
-```
-
-```output
-125000
-155000
-```
-
-- `balance = balance - 45_000` vô lý trong toán. Trong Java, nó lấy số cũ trừ 45.000 rồi cất số mới vào đúng chỗ đó. Dòng này không ghi `int` nữa, vì có kiểu ở đầu nghĩa là tạo thêm biến mới.
-- `afterLunch` vẫn là 155000 dù `balance` đổi sau đó. Lệnh gán chép con số lúc ấy, không buộc hai biến vào nhau.
-
-## Chỗ hay sai
-
-**Viết số tiền bằng dấu chấm như trên giấy.** Trong Java, dấu chấm bắt đầu phần thập phân, nên `45.000` là số 45:
+Giá tiền mà viết như trên bảng giá, có dấu chấm, thì máy không nhận:
 
 ```java fails
 void main() {
@@ -91,9 +75,15 @@ void main() {
 error: incompatible types: possible lossy conversion from double to int
 ```
 
-Đổi từ `double` sang `int` có thể làm mất phần thập phân, nên Java không tự làm. Hãy viết `45_000`.
+Trong Java, dấu chấm mở đầu phần thập phân, nên `45.000` là bốn mươi lăm phẩy không, một số `double`. Đổi từ `double` sang `int` có thể làm rơi mất phần lẻ, nên Java không tự làm. Viết `45_000` hoặc `45000` là xong.
 
-**Tưởng `double` luôn chính xác.**
+## 32 bit chứa được tới đâu
+
+Bộ nhớ của máy chỉ gồm các bit, mỗi bit là 0 hoặc 1. Nhìn riêng một dãy bit thì không biết đó là con số hay mấy chữ cái. Kiểu dữ liệu cho máy biết phải lấy bao nhiêu bit và đọc chúng thế nào. Nhờ biết kiểu, trình biên dịch cũng chặn được việc vô nghĩa, như lấy hai `String` trừ nhau.
+
+Một `int` dùng 32 bit. Chừng đó bit xếp được khoảng 4,3 tỷ dãy khác nhau, chia cho cả số âm lẫn số dương, nên `int` chỉ tới khoảng 2,1 tỷ. Số lớn hơn thì dùng `long`, 64 bit, và viết thêm chữ `L` ở cuối: `3_500_000_000L`.
+
+`double` cũng dùng 64 bit, nhưng cộng thử hai số nhỏ thì ra thế này:
 
 ```java run
 void main() {
@@ -105,11 +95,11 @@ void main() {
 0.30000000000000004
 ```
 
-Viết bằng các bit 0 và 1 thì 0.1 dài vô tận, giống 1/3 = 0,333…, nên máy chỉ giữ số gần nhất. Vì vậy đừng dùng `double` cho tiền: tiền đồng dùng `int` hoặc `long`, chặng 2 có bài riêng về tiền.
+Số 0.1 viết bằng 0 và 1 thì dài vô tận, giống như 1/3 viết ra là 0,333… Máy phải cắt ở đâu đó và giữ số gần nhất. Với điểm chấm món ăn thì chẳng sao. Với tiền thì sai số nhỏ cộng dồn lại sẽ lệch sổ, nên tiền đồng cứ dùng `int` hoặc `long`. Chặng 2 có hẳn một bài về tiền.
 
 ## Tự làm
 
-Tính tiền phải trả của một đơn hàng: tiền hàng cộng phí ship, trừ mã giảm giá. Phần đọc dữ liệu đã viết sẵn.
+Tính tiền phải trả của một đơn hàng: tiền hàng cộng phí ship, trừ mã giảm giá. Phần đọc dữ liệu đã viết sẵn, bạn lo phần tính và in.
 
 ## Tự kiểm tra
 

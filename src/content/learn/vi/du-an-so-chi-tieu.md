@@ -5,11 +5,11 @@ minutes: 90
 kind: project
 ---
 
-Bạn đã có record, enum, list, stream, exception và file, mỗi thứ ở một bài. Dự án này ghép chúng thành một chương trình bạn dùng được thật, mỗi ngày.
+Sổ chi tiêu theo bạn từ đầu chặng mà tới giờ vẫn là những mẩu code rời, mỗi bài một mẩu. Giờ ghép lại thành một chương trình tối nay mở lên ghi tiền ăn trưa được.
 
-## Bạn sẽ làm ra gì
+## Cuốn sổ nhận lệnh gõ
 
-Một chương trình nhận lệnh gõ vào. Dòng có dấu `>` là bạn gõ:
+Dòng có dấu `>` là bạn gõ, còn lại là máy trả lời:
 
 ```text
 > add 2026-12-03 TRANSPORT 90000 Đổ xăng
@@ -25,9 +25,9 @@ TRANSPORT: 90000
 Tổng: 135000
 ```
 
-## Chia nhỏ việc
+## Sáu bước, bước nào cũng có thứ để chạy
 
-Mỗi bước là một chương trình chạy được. Bước sau dùng lại kiểu dữ liệu của bước trước:
+Làm xong bước nào chạy bước đó, bước sau dùng lại kiểu dữ liệu của bước trước:
 
 1. Mô tả một khoản chi, chặn số tiền sai.
 2. Giữ nhiều khoản, xếp theo ngày.
@@ -66,11 +66,11 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Phở bò]
 Báo lỗi: Số tiền phải lớn hơn 0
 ```
 
-Đoạn `Expense { … }` là constructor viết gọn bạn gặp ở bài Exception. Đặt phép kiểm tra ở đây thì không ai tạo được một khoản chi 0 đồng, dù gọi từ đâu.
+Đoạn `Expense { … }` là constructor viết gọn ở bài Exception. Kiểm tra ở đây thì khoản chi 0 đồng không lọt được, dù đến từ bàn phím hay từ file.
 
 ## Bước 2: cuốn sổ
 
-Danh sách nằm sau `private`, bên ngoài chỉ thêm và đọc được qua hai hàm.
+Class `Ledger` giữ danh sách sau chữ `private`. Bên ngoài muốn thêm hay xem đều phải qua hai hàm của nó.
 
 ```java run
 enum Category {
@@ -109,9 +109,9 @@ void main() {
 2026-12-03 90000 Đổ xăng
 ```
 
-Danh sách gốc vẫn theo thứ tự nhập. `byDate()` trả về một danh sách mới đã xếp. Hai khoản cùng ngày giữ thứ tự nhập, vì `sorted` không đảo các phần tử bằng nhau.
+Tiền xăng nhập trước mà in sau, vì `byDate()` trả về một danh sách mới đã xếp theo ngày. Danh sách gốc vẫn theo thứ tự nhập, và hai khoản cùng ngày cũng giữ thứ tự đó.
 
-Để ngắn, bước 2, 3 và 6 bỏ phần kiểm tra số tiền. Chương trình của bạn hãy giữ lại.
+Cho ngắn, bước 2, 3 và 6 bỏ phần kiểm tra số tiền. Chương trình của bạn thì giữ lại.
 
 ## Bước 3: báo cáo tháng
 
@@ -156,11 +156,11 @@ TRANSPORT: 90000
 Tổng: 164000
 ```
 
-Khoản ngày 30/11 không bị tính. Duyệt theo `Category.values()` thì báo cáo luôn ra cùng thứ tự. Dùng `HashMap` thì thứ tự không được hứa.
+Bún chả ngày 30/11 không lọt vào báo cáo tháng 12. Duyệt theo `Category.values()` thì tháng nào cũng ra cùng một thứ tự nhóm, còn gom bằng `HashMap` thì thứ tự không chắc.
 
 ## Bước 4: hiểu câu lệnh
 
-Người dùng gõ gì cũng được, nên đây là nơi dữ liệu sai đi vào.
+Thử bốn lệnh `add`, ba lệnh sau hỏng theo ba kiểu: ngày không có thật, sai tên nhóm, thiếu phần cuối.
 
 ```java run stdin="add 2026-12-01 FOOD 45000 Phở bò\nadd 2026-02-30 FOOD 50000 Bún chả\nadd 2026-12-03 FOD 50000 Bún chả\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
@@ -208,21 +208,19 @@ Không ghi được: No enum constant Main.Category.FOD
 Không ghi được: Cần đủ ngày, nhóm, số tiền, ghi chú
 ```
 
-- `line.startsWith("add ")` hỏi dòng có mở đầu bằng `add ` không. `substring(4)` lấy phần từ ký tự thứ năm trở đi.
-- `split(" ", 4)` cắt thành **tối đa** 4 phần. Phần cuối giữ nguyên dấu cách, nên ghi chú `Phở bò` không bị cắt đôi. Gõ thiếu thì mảng ngắn hơn 4 ô, nên phải kiểm tra trước khi đọc `parts[3]`.
-- `Category.valueOf("FOOD")` đổi chữ thành giá trị enum, không có thì ném `IllegalArgumentException`.
-- Dấu `|` trong `catch` nghĩa là bắt một trong hai kiểu. Số tiền không phải số, hoặc không lớn hơn 0, cũng rơi vào đây.
-- `IO.readln()` trả về `null` khi hết dữ liệu vào.
+`startsWith("add ")` hỏi dòng có mở đầu bằng `add ` không, `substring(4)` lấy phần từ ký tự thứ năm trở đi.
 
-Hàm `parse` chỉ ném lỗi. Nơi gọi quyết định báo cho người dùng ra sao, rồi vòng lặp đi tiếp.
+`split(" ", 4)` cắt thành tối đa 4 phần. Phần cuối giữ nguyên dấu cách nên `Phở bò` không bị cắt đôi. Gõ thiếu thì mảng ngắn hơn 4 ô, nên phải kiểm tra trước khi đụng tới `parts[3]`. `Category.valueOf("FOOD")` đổi chữ thành giá trị enum, không có tên đó thì ném `IllegalArgumentException`.
+
+`parse` chỉ ném lỗi, còn `main` báo cho người dùng rồi lặp tiếp. Dấu `|` trong `catch` nghĩa là bắt một trong hai kiểu. Số tiền không phải số, hoặc không lớn hơn 0, cũng rơi vào đây. Khi hết dữ liệu vào, `IO.readln()` trả về `null`, nên `while` phải hỏi trước.
 
 ## Bước 5: ghép lại
 
-Giờ bạn tự nối các mảnh: `add` thì thêm vào sổ, `list` in theo ngày, `report` in tổng từng nhóm. Bản nộp nhận lệnh và in kết quả, không dùng file. Làm từng lệnh một, chạy lại sau mỗi lệnh.
+Tới lượt bạn nối các mảnh: `add` thêm vào sổ, `list` in theo ngày, `report` in tổng từng nhóm. Xong lệnh nào chạy thử lệnh đó. Bản nộp cho máy chấm chưa dùng file.
 
 ## Bước 6: lưu ra file
 
-Phần này chạy trên máy của bạn. Mỗi khoản thành một dòng, ghi chú đứng cuối. Nhờ `split(",", 4)`, ghi chú có dấu phẩy vẫn đọc lại đúng.
+Bước này làm trên máy của bạn. Mỗi khoản thành một dòng, ghi chú đứng cuối để `split(",", 4)` không cắt vào dấu phẩy của nó.
 
 ```java run
 enum Category {
@@ -291,7 +289,7 @@ Khoản chi còn được tạo ở chỗ khác, như lúc đọc file. Đặt t
 ::::
 
 ::::deep[Vì sao tách `Ledger` ra khỏi phần đọc lệnh và in?]
-Hai phần thay đổi vì lý do khác nhau. Sau này thay màn hình gõ lệnh bằng web thì phần tính toán giữ nguyên.
+Để sau này đổi màn hình gõ lệnh thành trang web mà không phải đụng vào phần tính toán.
 ::::
 
 ::::deep[Hai người cùng mở file này trên hai máy và cùng ghi thì sao?]
@@ -304,4 +302,4 @@ Người lưu sau ghi đè lên người lưu trước. File không có cách n�
 - Lệnh `top 2026-12` in ba khoản lớn nhất của tháng.
 - Đặt hạn mức cho từng nhóm và báo khi vượt.
 
-Đừng bỏ dự án này đi. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 4, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.
+Giữ dự án này lại. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 4, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.

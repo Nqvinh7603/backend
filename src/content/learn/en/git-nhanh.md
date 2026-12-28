@@ -4,19 +4,13 @@ goal: Try an idea without breaking the version that works, then bring it back in
 minutes: 30
 ---
 
-You are adding a weekly report to your expense tracker. It is half done, so the program does not run. Just then you notice that the old version adds up money wrongly and needs a fix today. Now two jobs are tangled up in one folder.
+You are adding a weekly report to your expense tracker, and it is half done, so the program does not run. Right then An writes: the version in use adds up money wrongly, please fix it today. But the version in use is now mixed up with your half-finished code.
 
-## In plain words
+It would be different if you had started the report on a branch. The report's commits would go onto that branch, and `main` would still be the version that works, ready for you to come back and fix.
 
-A **branch** is a name that points to one commit. New commits go onto the branch you are standing on, and the other branches stay as they are.
+## Branch off
 
-A branch is like a bookmark in a diary: adding one does not make the diary thicker. The difference is that when you write a new page, the bookmark you are using moves along by itself.
-
-To **merge** is to bring the work of another branch into the one you are on.
-
-## Try it
-
-**Step 1: get ready.** Create a practice repo:
+Practise in a throwaway repo:
 
 ```bash
 mkdir branch-practice
@@ -27,8 +21,6 @@ git init
 ```output
 Initialized empty Git repository in /Users/lan/branch-practice/.git/
 ```
-
-Create `Main.java` inside it:
 
 ```java file="Main.java"
 void main() {
@@ -49,7 +41,7 @@ git commit -m "Add up two expenses"
  create mode 100644 Main.java
 ```
 
-**Step 2: start a branch.** `-c` creates it and moves you onto it:
+Create a branch and move onto it in one go; `-c` stands for create:
 
 ```bash
 git switch -c bus-fare
@@ -59,7 +51,7 @@ git switch -c bus-fare
 Switched to a new branch 'bus-fare'
 ```
 
-Add the bus fare and commit:
+Edit the file to add the bus fare:
 
 ```java file="Main.java"
 void main() {
@@ -82,9 +74,11 @@ git switch main
 Switched to branch 'main'
 ```
 
-Open `Main.java` again: the `bus` line is gone. It is still on `bus-fare`, while the folder now shows what `main` has.
+Open `Main.java` again and the `bus` line is gone. Do not worry, it is safe on `bus-fare`. When you moved back to `main`, Git changed the files in the folder to match `main`.
 
-**Step 3: merge.** You are on `main`, so bring `bus-fare` into it:
+## Bring it back to main
+
+Stand on the branch that should receive the work and name the one to take it from. This is called merging:
 
 ```bash
 git merge bus-fare
@@ -99,9 +93,11 @@ Fast-forward
 Deleted branch bus-fare (was 85124a2).
 ```
 
-After merging you can delete the branch name. The commits stay, because `main` leads to them now.
+`Fast-forward` says Git took a shortcut. `main` has had nothing new since you branched off, so Git only moved the name `main` up to the latest commit. The name `bus-fare` is no longer needed and can be deleted. The commits stay, because `main` leads to them now.
 
-**Step 4: a conflict.** The branch `today` rewords the printed line:
+## Both sides change the same line
+
+The branch `today` rewords the printed line:
 
 ```bash
 git switch -c today
@@ -132,7 +128,7 @@ git switch main
 Switched to branch 'main'
 ```
 
-On `main`, change that same line in another way:
+Meanwhile, somebody on `main` changes that very line in another way:
 
 ```java file="Main.java"
 void main() {
@@ -157,7 +153,7 @@ CONFLICT (content): Merge conflict in Main.java
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-A **conflict** means Git cannot choose for you. It writes both versions into the file:
+This is a conflict. To merge, Git finds the nearest commit both sides share, here "Add the bus fare", and checks what each side has changed since. Where only one side changed something, it takes that side. This line was changed in two ways, and Git cannot know who is right, so it writes both into the file and waits for you:
 
 ```text same="Main.java"
 <<<<<<< HEAD
@@ -178,7 +174,7 @@ void main() {
 }
 ```
 
-Run the program. If it is right, `git add` tells Git the conflict is settled. Then commit:
+Run the program first. Git will not stop you from committing the `<<<<<<<` markers; only the Java compiler will complain. Once it runs properly, `git add` tells Git the conflict is settled:
 
 ```bash
 git add Main.java
@@ -197,28 +193,7 @@ git log --oneline --graph
 * de9b02f Add up two expenses
 ```
 
-Not ready to sort it out? Run `git merge --abort` instead of `git add`, and the project goes back to how it was before the merge.
-
-## Inside the machine
-
-A branch holds one commit id and nothing else. `HEAD` is where you are standing, and it normally points to a branch:
-
-```bash
-git rev-parse main
-git symbolic-ref HEAD
-```
-
-```output
-f1373e704494d3fa134bb4f13f437932afd3c364
-refs/heads/main
-```
-
-When you commit, Git creates a commit whose parent is the current one, then moves the branch name to it. When you switch, Git changes `HEAD` and replaces the files in the folder to match the other branch.
-
-There are two kinds of merge:
-
-- **Fast-forward** (step 3): `main` has nothing new since the branch started. Git just moves the name `main` forward.
-- **Merge commit** (step 4): both sides have new commits. Git creates one commit with **two parents**. If there is no conflict, it opens Vim to ask for a message; type `:wq` and press `Enter` to accept the one already there.
+This time `main` had a commit of its own, so there was no shortcut. Git created a merge commit, which has two parents:
 
 ```mermaid
 flowchart RL
@@ -230,11 +205,23 @@ flowchart RL
     T(["today"]) -.-> H
 ```
 
-To merge, Git finds the nearest commit both sides share, here "Add the bus fare", and checks what each side changed since then. Where only one side changed something, it takes that side. Where both changed the same place in different ways, it cannot know who is right, so it asks you.
+When a merge like this has no conflict, Git opens Vim to ask for a message; type `:wq` and press `Enter` to accept the one already there. If you hit a conflict and are not ready to settle it, `git merge --abort` puts the project back to how it was before the merge.
 
-## Common mistakes
+## How much a branch weighs
 
-**Switching with unfinished edits.** Add a line to `Main.java` and switch straight away:
+```bash
+git rev-parse main
+git symbolic-ref HEAD
+```
+
+```output
+f1373e704494d3fa134bb4f13f437932afd3c364
+refs/heads/main
+```
+
+A branch is only a name that holds one commit id, much like a bookmark. When you commit, Git creates a commit whose parent is the current one and moves the bookmark to it. `HEAD` tells you which branch you are standing on.
+
+Since branches are that light, use one for every job. Just remember to commit before you switch. Add a line and try to switch straight away:
 
 ```java file="Main.java"
 void main() {
@@ -257,27 +244,21 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git stops so that it does not overwrite unsaved work. Commit first, then switch (`stash` means put aside for now; you do not need it yet). If the file is the same on both branches, Git lets you go, and your unfinished edits travel with you. So check `git status` before you switch.
+Git stops so that it does not overwrite unsaved work. (`stash` means put aside for now; you do not need it yet.) But if the file is the same on both branches, Git lets you go, and your unfinished edits travel with you. So look at `git status` before you switch.
 
-**Committing the `<<<<<<<` markers.** Git does not stop you, but Java reports an error on that very line. Always run the program before `git add`.
-
-Older guides use `git checkout` for what `git switch` and `git restore` do.
+In older guides you will see `git checkout`, which did the work of both `git switch` and `git restore`.
 
 ## Your turn
 
 Cause a conflict in your own expense tracker, then settle it.
 
 1. `git status` must be clean and say `On branch main`.
-2. Create a branch `new-message`. Change what the program prints after saving an expense, and commit.
+2. Create a branch `new-message`, change what the program prints after saving an expense, and commit.
 3. Back on `main`, change that same message to something else, and commit.
-4. Merge the branch. When the conflict appears, run `git merge --abort` and look at `git status`.
-5. Merge again. This time settle the conflict, run the program, `git add`, commit.
+4. Merge the branch, and when the conflict appears run `git merge --abort`. `git status` says `working tree clean` again.
+5. Merge again, settle the conflict, run the program, `git add`, commit.
 
-**You have it right when**:
-
-- After step 4, `git status` says `working tree clean`.
-- After step 5, `git log --oneline --graph` shows the line splitting and joining again, with the merge commit at the top.
-- `git grep "<<<<<<<"` (search the files Git tracks) prints nothing.
+You have it right when `git log --oneline --graph` shows the line splitting and joining again, and `git grep "<<<<<<<"` (search the files Git tracks) prints nothing.
 
 ## Check yourself
 

@@ -5,27 +5,23 @@ minutes: 30
 skip: When an interviewer asks
 ---
 
-So far you have written code on this site. To make a program of your own, you need Java running on your computer.
+For eleven lessons your code has been running on a SteelReed server. From here on it lives on your computer as a real file, and in the next lesson you will write a game there.
 
-## In plain words
+There are two things to install. The JDK (Java Development Kit) holds the compiler and the JVM. IntelliJ IDEA is the program you write code in, the kind known as an IDE. Set aside about half an hour.
 
-You need two things:
+## First, the JDK
 
-- **JDK** (Java Development Kit): the compiler and the JVM together. You will install **Temurin 25**, which is free and gets updates for years (LTS).
-- **IntelliJ IDEA**: the program you write code in (an IDE). It points out mistakes as you type and has a debugger built in. After the 30-day trial of Ultimate, the free part is still enough.
+The version used here is Temurin 25, which is free and gets updates for years (LTS).
 
-## Try it
-
-**Step 1: install the JDK.**
-
-- **Windows**: open Terminal or PowerShell and run the command below. If `winget` is missing, download the `.msi` file from [adoptium.net](https://adoptium.net/temurin/releases/?version=25), open it and keep the default options.
+On Windows, open Terminal or PowerShell and run the command below. If `winget` is missing, download the `.msi` file from [adoptium.net](https://adoptium.net/temurin/releases/?version=25), open it and keep the default options.
 
 ```bash
 winget install EclipseAdoptium.Temurin.25.JDK
 ```
 
-- **macOS**: download the `.pkg` file from [adoptium.net](https://adoptium.net/temurin/releases/?version=25) and open it. Choose `aarch64` for an Apple chip (M1 or later) and `x64` for an Intel chip.
-- **Ubuntu, Debian**: run these lines one by one.
+On macOS, download the `.pkg` file, also from [adoptium.net](https://adoptium.net/temurin/releases/?version=25), and open it. Choose `aarch64` for an Apple chip (M1 or later) and `x64` for an Intel chip.
+
+On Ubuntu and Debian, run these lines one by one:
 
 ```bash
 sudo apt install -y wget apt-transport-https gpg
@@ -35,7 +31,7 @@ sudo apt update
 sudo apt install temurin-25-jdk
 ```
 
-**Step 2: check it.** Open a **new** command-line window (where you type commands: Terminal, or PowerShell on Windows) and type:
+When it is done, open a new command-line window (where you type commands: Terminal, or PowerShell on Windows) and ask:
 
 ```bash
 java -version
@@ -43,13 +39,13 @@ java -version
 
 If the first line contains `openjdk version "25`, you are ready. The digits after that may differ.
 
-**Step 3: install IntelliJ IDEA** from [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/).
+If you get `not recognized` or `command not found`, you are probably typing in a window that was open before the installation. Open a new one, and if that does not help, run the installer again. A number other than 25 means another version of Java comes first; uninstall it if nothing needs it.
 
-- Windows: run the `.exe` file.
-- macOS: open the `.dmg` file for your chip and drag the icon into Applications.
-- Ubuntu: run `sudo snap install intellij-idea --classic`.
+## IntelliJ IDEA and a first project
 
-**Step 4: create a project**, a folder that holds one program and its settings.
+Get it from [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/). On Windows, run the `.exe` file. On macOS, open the `.dmg` file for your chip and drag the icon into Applications. On Ubuntu, run `sudo snap install intellij-idea --classic`. After the 30-day trial of Ultimate, the free part is still enough.
+
+Now create a project, a folder that holds one program and its settings:
 
 1. On the first screen, choose **New**, **Project**, then **Java**.
 2. Name it `hoc-java` ("learn Java"). Under **Build system**, choose **IntelliJ**.
@@ -69,9 +65,11 @@ void main() {
 Running on my own computer
 ```
 
-Click the green triangle next to `void main()` and choose **Run**. The output appears in the panel at the bottom.
+Click the green triangle next to `void main()` and choose **Run**. The text appears in the panel at the bottom. Try deleting the `;`: IntelliJ marks the spot in red before you run anything.
 
-**Step 5: run it from the command line.** Open the **Terminal** panel in IntelliJ. These five commands work on all three systems:
+## Running it from the command line
+
+Servers usually have no green triangle to click, so you will need this sooner or later. Open the **Terminal** panel in IntelliJ. These five commands work on all three systems:
 
 | Command | What it does |
 | --- | --- |
@@ -87,17 +85,11 @@ Type `cd src`, then:
 java Main.java
 ```
 
-The same text appears as when you clicked the button.
+You get the same result as with the button. The command line looks for a program called `java` in a list of folders known as PATH. `java` sees the `.java` ending, so it has the file compiled to bytecode first, and then the JVM finds the `main` method and calls it.
 
-## Inside the machine
+If accented letters turn into question marks on Windows, the window is using an old character table. Type `chcp 65001` and run the program again.
 
-When you type `java Main.java`:
-
-1. The command line looks for a program called `java` in a list of folders called **PATH**.
-2. `java` sees the `.java` ending and calls the compiler, which translates the file into bytecode.
-3. The JVM runs the bytecode: it finds the `main` method and calls it.
-
-### The older main line
+## The longer main in older code
 
 Code written for older Java, and Spring Boot code, uses this form:
 
@@ -113,24 +105,11 @@ public class Main {
 Hello
 ```
 
-| Word | Meaning |
-| --- | --- |
-| `public class Main` | A class named `Main`, the frame around the methods. For a compact file, Java adds this frame for you |
-| `public` | Code elsewhere is allowed to call it |
-| `static` | It can be called right away, without creating an object first |
-| `void main` | Gives back nothing, and Java calls it at the start |
-| `String[] args` | An array of strings holding the words typed after the file name. With `java Main.java Lan`, `args[0]` is `"Lan"` |
-| `System.out.println` | The older way to print, with the same result as `IO.println` |
+`public class Main` is a class, the frame around the methods. For a compact file, Java adds that frame for you. `System.out.println` is the older way to print, with the same result as `IO.println`.
 
-To let IntelliJ convert your file, put the cursor on `void main()`, press `Alt + Enter` (macOS: `Option + Enter`) and choose **Convert into a regular class**.
+`public` lets code elsewhere call the method, and `static` lets it be called before any object has been created. Stage 2 explains both words properly. `String[] args` is an array of strings holding whatever is typed after the file name: with `java Main.java Lan`, `args[0]` is `"Lan"`.
 
-## Common mistakes
-
-**`java` is not found.** The message is `not recognized` or `command not found`. Open a new window, because an old one still has the PATH from before the installation. If that fails too, run the installer again.
-
-**`java -version` shows a number other than 25.** Your computer has several versions of Java, and another one comes first in PATH. Uninstall that one if nothing needs it.
-
-**Accented letters turn into question marks on Windows.** The command-line window uses an old character table. Type `chcp 65001`, then run the program again.
+To have IntelliJ convert the file you have, put the cursor on `void main()`, press `Alt + Enter` (`Option + Enter` on macOS) and choose **Convert into a regular class**.
 
 ## Your turn
 
@@ -139,7 +118,7 @@ To let IntelliJ convert your file, put the cursor on `void main()`, press `Alt +
 3. Click the left margin, at the line number, on the line that works out the age. The red dot that appears is a breakpoint.
 4. Click the green triangle, choose **Debug**, and type the year. When the program pauses, press `F8` to move one line at a time and watch the variables in the bottom panel.
 
-**You have it right when** both ways of running give the same result, and the age variable appears after you press `F8` on the line that computes it.
+You have it right when both ways of running give the same result, and the age variable appears after you press `F8` on the line that computes it.
 
 ## Check yourself
 

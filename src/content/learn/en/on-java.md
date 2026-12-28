@@ -4,17 +4,13 @@ goal: Answer eight common Java questions from four ideas you have already worked
 minutes: 30
 ---
 
-A list of "100 Java questions" looks like 100 things to memorise. In fact, many of them are one idea asked in different ways. Hold on to the idea and you can work out an answer you have never seen.
+Open a list of "100 Java questions" and your heart sinks. Read it closely, though, and many of them are one idea asked in different ways. You have already worked with those ideas; this lesson only connects them.
 
-## In plain words
+When you meet a question in quotation marks, stop, say your own answer aloud, then read on. If you get stuck, open the lesson linked at the end of the paragraph.
 
-Reviewing here means **connecting** what you already know, not learning more.
+## Guess four lines
 
-For each question below: read it, cover the answer, say yours aloud, then compare. If you get stuck, open the lesson linked at the end.
-
-## Try it
-
-This program asks four interview questions at once. Write down the four lines you expect before you look at the output.
+Write down the four lines you think this program prints:
 
 ```java run
 import java.util.HashMap;
@@ -49,48 +45,42 @@ true
 45000
 ```
 
-Line 1: the method only reassigned its own copy. Line 2: two `new`s, so two objects. Line 3: a `record` compares contents. Line 4: the two keys are equal, so the map finds the value.
+`change` only reassigned its own copy, so the first line is still "ăn uống" (food and drink). There are two `new`s, so two objects, and `==` gives `false`. A `record` compares contents, so `equals` gives `true`. And because the two keys are equal, the map finds 45,000 with a key you never put in.
 
-## Inside the machine
+The first five questions all come back to these lines.
 
-### Idea 1: a variable holds a value or an address
+## Addresses and contents
 
-**Is Java pass-by-value or pass-by-reference?** Always by value: a method gets a copy of what is in the variable. For an object that is its address, so the method can change the object but not the caller's variable. ([References and null](https://steelreed.com/en/learn/tham-chieu-va-null/))
+"Is Java pass-by-value or pass-by-reference?" Always by value. A method gets a copy of what is in the variable, and for an object that is its address. So the method can change the object but not the caller's variable. ([References and null](https://steelreed.com/en/learn/tham-chieu-va-null/))
 
-**How does `==` differ from `equals`?** For objects, `==` asks whether two variables hold the same address. `equals` asks whether the contents are equal, in the way the class defines it. ([Strings](https://steelreed.com/en/learn/chuoi/))
+"How does `==` differ from `equals`?" For objects, `==` asks whether two variables hold the same address, while `equals` asks whether the contents are equal, in the way the class defines it. ([Strings](https://steelreed.com/en/learn/chuoi/))
 
-**Why is it good that a `String` cannot change?** Many variables can hold the address of one string and nobody can spoil it for the others. It also works well as a map key: its contents stay the same, so the key never gets lost. ([Strings](https://steelreed.com/en/learn/chuoi/))
+"How does a `HashMap` find a key?" It uses `hashCode` to choose a bucket, then `equals` to recognise the right key inside it. On average that is very fast, but do not say "always O(1)": when many keys land in one bucket, it slows down. ([Maps and sets](https://steelreed.com/en/learn/map-va-set/))
 
-### Idea 2: to search by contents, define "equal"
+"Why must `hashCode` go with `equals`?" If two equal keys have different hash codes, the map usually looks in the wrong bucket and misses what you just put in. A `record` gives you both. ([Records and enums](https://steelreed.com/en/learn/record-va-enum/))
 
-**How does a `HashMap` find a key?** It uses `hashCode` to choose a bucket, then `equals` to recognise the right key inside it. ([Maps and sets](https://steelreed.com/en/learn/map-va-set/))
+"Why is it good that a `String` cannot change?" Many variables can hold the address of one string and nobody can spoil it for the others. It also makes a good key: the contents stay the same, so the key never ends up in the wrong bucket. ([Strings](https://steelreed.com/en/learn/chuoi/))
 
-**Why must `hashCode` go with `equals`?** If two equal keys have different hash codes, the map usually looks in the wrong bucket and misses what you just put in. A `record` gives you both, which makes it a good key. ([Records and enums](https://steelreed.com/en/learn/record-va-enum/))
+## Promises
 
-### Idea 3: the caller only needs the promise
+The other three questions are about what the caller has been promised.
 
-**How does an interface differ from an abstract class?** An interface says what an object can do, and one class can implement many. An abstract class lets its subclasses share fields and code, but a class has only one parent. ([Interfaces](https://steelreed.com/en/learn/interface-va-da-hinh/), [Inheritance](https://steelreed.com/en/learn/ke-thua/))
+"How does an interface differ from an abstract class?" An interface says what an object can do, and one class can implement many. An abstract class lets its subclasses share fields and code, but a class has only one parent. ([Interfaces](https://steelreed.com/en/learn/interface-va-da-hinh/), [Inheritance](https://steelreed.com/en/learn/ke-thua/))
 
-**When do you use a `List`, a `Set` or a `Map`?** A `List` when order matters and duplicates are fine. A `Set` when duplicates are not. A `Map` when you look things up by a key. ([Lists](https://steelreed.com/en/learn/list/))
+"When do you use a `List`, a `Set` or a `Map`?" Look at which promise the calling code needs. Order, with duplicates allowed, is a `List`. No duplicates is a `Set`. Looking things up by a key is a `Map`. ([Lists](https://steelreed.com/en/learn/list/))
 
-### Idea 4: outside trouble is not the same as a wrong call
+"How do checked and unchecked exceptions differ?" A checked exception is about something outside that may fail, such as `IOException` when reading a file, and the compiler makes you handle it or declare `throws`. An unchecked one usually means the code called something wrongly, like using a `null` variable, so the cure is to fix the code. ([Exceptions](https://steelreed.com/en/learn/exception/))
 
-**How do checked and unchecked exceptions differ?** With a checked exception, such as `IOException` when reading a file, the compiler makes you handle it or declare `throws`. An unchecked one usually means the code called something wrongly, like using a `null` variable, so the cure is to fix the code. ([Exceptions](https://steelreed.com/en/learn/exception/))
-
-## Common mistakes
-
-**Giving a definition and going silent.** Add one sentence that starts "in my project…" and people know you have met it for real.
-
-**Claiming too much.** "`HashMap` is always O(1)" is wrong. "On average" is right: when many keys land in one bucket, it slows down.
+Giving the definition and then going silent wastes a chance. Add one sentence that starts "in my project…" and people know you have met it for real.
 
 ## Your turn
 
-1. Cover the answers and say all eight, one minute each at most.
-2. Mark the ones that did not come out smoothly. Open the lesson and reread "Inside the machine".
+1. Read only the eight questions in quotation marks and answer them aloud, one minute each at most.
+2. If one does not come out smoothly, open its lesson, reread it, and say it again.
 3. Add an "in my project" line to each question.
-4. Do more in [Java Core](https://steelreed.com/en/interview/java-core/), [Collections](https://steelreed.com/en/interview/collections-dsa/) and [OOP](https://steelreed.com/en/interview/oop-design/). For every new question, write down which idea it belongs to.
+4. Do more in [Java Core](https://steelreed.com/en/interview/java-core/), [Collections](https://steelreed.com/en/interview/collections-dsa/) and [OOP](https://steelreed.com/en/interview/oop-design/). For every new question, try to connect it to one from this lesson.
 
-You are done when you can say all eight again the next day without looking.
+When you can say all eight again the next day without looking, move on.
 
 ## Check yourself
 
@@ -111,5 +101,5 @@ The code that uses it needs only what `List` promises. If you change the class l
 :::interview[What do you use as a key in a HashMap, and why?]{level=junior}
 **A type that cannot change and compares by contents, such as `String`, an enum, or a `record` made only of such types.**
 
-The map files a key under the `hashCode` it had when it was put in. If the contents change later, the map looks in another bucket and no longer finds it. This is ideas 1 and 2 joined together.
+The map files a key under the `hashCode` it had when it was put in. If the contents change later, the map looks in another bucket and no longer finds it. A `record` is handy because it writes both `equals` and `hashCode` for you.
 :::

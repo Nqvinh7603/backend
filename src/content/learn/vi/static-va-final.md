@@ -4,17 +4,13 @@ goal: Biết thứ gì thuộc về class, thứ gì thuộc về từng object,
 minutes: 14
 ---
 
-Quán của bạn cần đánh số đơn: 1, 2, 3. Bạn thêm trường `count` vào class `Order` và cộng 1 mỗi khi tạo đơn. Kết quả là đơn nào cũng mang số 1, vì object mới nào cũng có một `count` riêng bắt đầu từ 0.
+Quán của bạn muốn đơn hàng tự có số: đơn 1, đơn 2, đơn 3. Nghe thì chỉ cần thêm trường `count` vào class `Order`, tạo đơn nào thì cộng 1. Chạy thử, đơn nào cũng mang số 1. Object mới nào cũng có một `count` của riêng nó, bắt đầu lại từ 0.
 
-## Nói dễ hiểu
+Số đếm này phải nằm ở một chỗ mà mọi đơn cùng nhìn vào.
 
-**`static`** nghĩa là "thuộc về class, không thuộc về object nào". Trường `static` chỉ có **một bản**, mọi object cùng nhìn vào đó.
+## Vở của từng bạn, bảng của cả lớp
 
-Hình dung một lớp học: mỗi học sinh có vở riêng, còn bảng thì cả lớp chung một cái. Trường thường là quyển vở. Trường `static` là cái bảng: ai viết lên thì cả lớp cùng thấy.
-
-**`final`** nghĩa là "chỉ gán một lần". Gán xong thì không gán lại được nữa.
-
-## Viết thử
+Trong lớp học, mỗi bạn có một quyển vở riêng, còn bảng thì chung. Các trường bạn viết từ đầu tới giờ là vở. Thêm chữ `static` phía trước thì trường đó thành cái bảng:
 
 ```java run
 class Order {
@@ -46,16 +42,7 @@ void main() {
 Số đơn đã tạo: 2
 ```
 
-- `static int count`: một bản duy nhất, nên lần tạo sau đếm tiếp từ lần trước.
-- `Order.count`: gọi qua **tên class**, vì nó không thuộc về đơn nào.
-- `final int number`: số đơn được gán trong constructor rồi không đổi nữa.
-- `static final int SHIP_FEE`: một **hằng số** (constant), tên viết hoa. Đổi phí ship thì sửa một dòng này.
-
-Hàm cũng có thể là `static`. Bạn đã dùng một hàm như vậy: `Integer.parseInt("20")` gọi thẳng qua tên class `Integer`, không cần `new`.
-
-## Bên trong máy
-
-Sau khi tạo hai đơn, bộ nhớ trông như sau:
+`static int count` chỉ có một bản, thuộc về class `Order` chứ không thuộc đơn nào, nên đơn sau đếm tiếp từ đơn trước. Vì thế ta gọi nó qua tên class: `Order.count`. Tạo xong hai đơn, bộ nhớ trông như sau:
 
 ```text
 class Order    SHIP_FEE = 15000    count = 2      (một bản)
@@ -64,34 +51,11 @@ object #1      number = 1          total = 65000
 object #2      number = 2          total = 95000
 ```
 
-Trường `static` có từ khi class được dùng lần đầu, chưa cần object nào. Trường thường chỉ có khi `new` tạo ra object, và mỗi object một bản.
+Hai chỗ còn lại có chữ `final`, nghĩa là chỉ được gán một lần. `number` được gán trong constructor rồi giữ nguyên, không ai đổi số của một đơn đã in. `SHIP_FEE` vừa `static` vừa `final`, tức là một con số chung và cố định. Người ta gọi nó là hằng số (constant) và viết hoa tên. Mai phí ship lên 18.000 thì sửa đúng một dòng.
 
-Từ đó suy ra vì sao code cũ viết `public static void main(String[] args)`. Lúc chương trình bắt đầu, chưa có object nào cả. Trước Java 25, `main` phải là `static` để máy gọi được ngay qua tên class. Từ Java 25, gặp `void main()` không `static` thì máy tự tạo một object rồi gọi `main` trên đó.
+## Hàm static không biết đơn nào
 
-Còn `final` khoá cái gì? Nó khoá **biến**, không khoá object mà biến dẫn tới. Bấm từng dòng: `wallet` dẫn tới `#1` từ đầu tới cuối, nhưng bên trong `#1` vẫn đổi.
-
-```java trace
-class Wallet {
-    int balance;
-}
-
-void main() {
-    final Wallet wallet = new Wallet();
-    wallet.balance = 100;
-    wallet.balance = 70;
-    IO.println(wallet.balance);
-}
-```
-
-```output
-70
-```
-
-Nhớ tờ giấy ghi địa chỉ ở bài Tham chiếu: `final` không cho ghi địa chỉ khác lên giấy, nhưng ngôi nhà vẫn sơn lại được. Muốn object không đổi thì các trường **bên trong** nó cũng phải là `final`.
-
-## Chỗ hay sai
-
-**Hàm `static` dùng trường của object.**
+Hàm cũng gắn `static` được, và bạn đã dùng một hàm như thế: `Integer.parseInt("20")` gọi thẳng qua tên class, không cần `new` gì cả. Nhưng tự viết thì dễ vấp chỗ này:
 
 ```java fails
 class Order {
@@ -111,9 +75,9 @@ void main() {
 error: non-static variable total cannot be referenced from a static context
 ```
 
-`Order.printTotal()` gọi qua tên class, nên trong hàm không có `this`. Máy không biết `total` của đơn nào. Hàm cần dữ liệu của một object thì bỏ chữ `static` đi.
+Gọi `Order.printTotal()` thì trước dấu chấm là tên class, không có object nào, nên trong hàm cũng không có `this`. Máy hỏi lại: `total` của đơn nào? Hàm này cần dữ liệu của một đơn cụ thể, vậy bỏ chữ `static` ở hàm đi rồi gọi `first.printTotal()`.
 
-**Thêm `static` vào trường cho hết lỗi trên.** Chương trình biên dịch được, rồi sai theo cách khó thấy hơn:
+Có người chữa ngược lại, thêm `static` vào trường cho hết báo lỗi. Biên dịch được thật, nhưng xem chuyện gì xảy ra với tên khách:
 
 ```java run
 class Order {
@@ -135,7 +99,34 @@ void main() {
 Minh, Minh
 ```
 
-Tên khách của đơn thứ hai đã ghi đè tên của đơn đầu, vì chỉ có một bản. Trước khi viết `static`, hãy hỏi: mỗi object có giá trị riêng, hay tất cả chung một giá trị?
+Đơn của Lan biến thành đơn của Minh. Chỉ có một cái bảng, Minh viết sau nên đè lên. Lỗi kiểu này không ai báo cho bạn, nên trước khi gõ `static` hãy tự hỏi: giá trị này mỗi object một khác, hay tất cả dùng chung?
+
+## Dòng main dài ngoằng trong code cũ
+
+Mở code viết vài năm trước, bạn sẽ gặp `public static void main(String[] args)`. Giờ thì đọc được chữ `static` ở đó rồi. Lúc chương trình vừa bắt đầu, chưa có object nào cả, nên trước Java 25 `main` phải là `static` để máy gọi được qua tên class. Từ Java 25, gặp `void main()` không có `static` thì máy tự tạo một object rồi gọi `main` trên đó.
+
+## Khoá final chặt tới đâu
+
+Biến `wallet` dưới đây là `final`, vậy mà tiền trong ví vẫn đổi. Bấm từng dòng để xem:
+
+```java trace
+class Wallet {
+    int balance;
+}
+
+void main() {
+    final Wallet wallet = new Wallet();
+    wallet.balance = 100;
+    wallet.balance = 70;
+    IO.println(wallet.balance);
+}
+```
+
+```output
+70
+```
+
+`wallet` dẫn tới `#1` từ đầu tới cuối. Nhớ tờ giấy ghi địa chỉ ở bài Tham chiếu: `final` cấm ghi địa chỉ khác lên giấy, còn nhà thì ai tới vẫn sơn lại được. Muốn cả object không đổi thì các trường bên trong nó cũng phải là `final`.
 
 ## Tự làm
 

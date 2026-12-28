@@ -5,7 +5,7 @@ minutes: 12
 kind: sheet
 ---
 
-This stage answers one question: as a program grows, how do you arrange data and code so that it stays readable? Cover the right-hand column, explain each row, and open a lesson only where you get stuck.
+The lessons of this stage were all about one thing: how to arrange data and code so that a growing program stays readable. Cover the right-hand column, look at the left and say each one out loud. Where you get stuck, open that lesson; there is no need to reread everything.
 
 ## One sentence each
 
@@ -17,8 +17,8 @@ This stage answers one question: as a program grows, how do you arrange data and
 | [Encapsulation](https://steelreed.com/en/learn/dong-goi/) | Fields are `private` and change through methods that check, so an object never ends up invalid. |
 | [static, final](https://steelreed.com/en/learn/static-va-final/) | `static` belongs to the class; `final` means assigned once. |
 | [record, enum](https://steelreed.com/en/learn/record-va-enum/) | `record` for data that does not change, `enum` for a fixed set of values. |
-| [Interface](https://steelreed.com/en/learn/interface-va-da-hinh/) | Says what can be done, not how. The caller need not know the class behind it. |
-| [Inheritance](https://steelreed.com/en/learn/ke-thua/) | Only when "a child is a parent" holds. Otherwise keep the other object as a field. |
+| [Interface](https://steelreed.com/en/learn/interface-va-da-hinh/) | Names the methods a class must have and leaves the writing to each class. The caller need not know which class it is. |
+| [Inheritance](https://steelreed.com/en/learn/ke-thua/) | For when "the child is a parent" is true and will stay true. Otherwise keep the other object as a field. |
 | [Exception](https://steelreed.com/en/learn/exception/) | Thrown by a method that cannot do its job, caught where someone knows what to do. |
 | [List](https://steelreed.com/en/learn/list/) | Ordered, indexed, grows by itself. |
 | [Map, Set](https://steelreed.com/en/learn/map-va-set/) | `Map` looks up by key; `Set` keeps no duplicates. |
@@ -30,7 +30,7 @@ This stage answers one question: as a program grows, how do you arrange data and
 
 ## Read the code, remember the rest
 
-Guess the two lines of output before you look. A map prints as `{key=value}`.
+This uses most of what is in the table. Guess the two lines of output before you look, knowing that a map prints as `{key=value}`.
 
 ```java run
 enum Category {

@@ -4,19 +4,11 @@ goal: Gộp nhiều câu lệnh thành một việc, xong hết hoặc không c�
 minutes: 17
 ---
 
-Bạn chuyển 200.000 đồng từ ví tiền mặt sang tài khoản ngân hàng. Đó là hai câu `UPDATE`: trừ một bên, cộng bên kia. Câu đầu vừa chạy xong thì máy mất điện. Tiền đã rời ví này mà chưa tới ví kia.
+Bạn chuyển 200.000 đồng từ ví tiền mặt sang tài khoản ngân hàng. Với database đó là hai câu `UPDATE`, trừ một bên rồi cộng bên kia. Câu đầu vừa chạy xong thì cúp điện. Bật máy lên, ví tiền mặt đã mất 200.000 mà ngân hàng chưa nhận được đồng nào.
 
-## Nói dễ hiểu
+Cần một cách để nói với database: hai câu này đi cùng nhau, thiếu một câu thì thôi cả hai.
 
-**Transaction** (giao dịch) gói nhiều câu lệnh thành **một việc**: hoặc xong trọn vẹn, hoặc coi như chưa từng xảy ra.
-
-- `BEGIN`: mở gói.
-- `COMMIT`: chốt, từ giờ mọi thay đổi là thật.
-- `ROLLBACK`: bỏ, các dòng bạn đã đổi trở lại như cũ.
-
-Giống giỏ hàng trên mạng: chưa bấm "Đặt hàng" thì cửa hàng chưa nhận gì.
-
-## Viết thử
+## Gói hai câu lại
 
 Tạo hai ví rồi chuyển tiền:
 
@@ -50,7 +42,13 @@ COMMIT
   2 | Ngân hàng | 1200000
 ```
 
-Giờ thử đổi ý giữa chừng:
+`BEGIN` mở gói, `COMMIT` chốt gói. Những câu nằm giữa hoặc xong hết, hoặc coi như chưa từng chạy. Cái gói đó gọi là transaction, tiếng Việt là giao dịch.
+
+Nếu không viết `BEGIN` thì mỗi câu lệnh tự là một gói riêng, xong câu nào chốt câu đó. Lúc cúp điện ở trên, câu trừ tiền đã chốt mất rồi.
+
+## Lỡ tay thì quay lại
+
+Khi gói còn mở, bạn có thể đổi ý bằng `ROLLBACK`. Thử một câu `UPDATE` quên viết `WHERE`:
 
 ```sql run
 BEGIN;
@@ -76,40 +74,11 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-Câu `UPDATE` quên `WHERE` đã đưa hai ví về 0, nhưng `ROLLBACK` lấy lại được. Sửa dữ liệu quan trọng thì mở `BEGIN`, sửa, nhìn lại, rồi mới `COMMIT`.
+Hai ví về 0, rồi trở lại như cũ. Vì vậy khi phải sửa dữ liệu quan trọng bằng tay, nhiều người có thói quen gõ `BEGIN` trước, sửa, `SELECT` ra nhìn, thấy đúng mới `COMMIT`.
 
-Không viết `BEGIN` thì mỗi câu lệnh tự là một transaction, xong câu nào chốt câu đó.
+## Có lỗi giữa chừng
 
-## Bên trong máy
-
-**Máy chết giữa chừng thì sao?** PostgreSQL có một cuốn nhật ký tên là **write-ahead log** (nhật ký ghi trước). Mọi thay đổi được ghi vào nhật ký trước khi trang dữ liệu được ghi xuống đĩa, và `COMMIT` chỉ báo xong khi dòng "đã chốt" nằm chắc trên đĩa. Khi máy bật lại, PostgreSQL đọc nhật ký để làm lại những thay đổi chưa kịp xuống file dữ liệu; transaction nào không có dòng "đã chốt" thì coi như chưa từng xảy ra.
-
-Vì vậy mất điện sau câu trừ tiền thì ví tiền mặt vẫn còn đủ: chưa có `COMMIT`.
-
-**Người khác thấy gì?** Trước khi bạn `COMMIT`, người khác vẫn đọc số dư cũ.
-
-**Hai người cùng sửa một dòng thì sao?** Ví tiền mặt còn 300.000 đồng, An và Bình cùng muốn trừ 200.000. Cả hai chạy câu này:
-
-```sql
-UPDATE wallet SET balance = balance - 200000
-WHERE id = 1 AND balance >= 200000;
-```
-
-| Lúc | An | Bình |
-| --- | --- | --- |
-| 1 | `BEGIN`, chạy `UPDATE`, nhận `UPDATE 1` | `BEGIN` |
-| 2 | giữ khoá trên dòng số 1 | chạy `UPDATE`, phải **chờ** |
-| 3 | `COMMIT` | vẫn chờ |
-| 4 | | được đi tiếp, đọc lại số dư mới là 100.000 |
-| 5 | | điều kiện `balance >= 200000` sai, nhận `UPDATE 0` |
-
-Ai sửa một dòng thì giữ **khoá** (lock) của dòng đó tới khi `COMMIT` hoặc `ROLLBACK`. Người sau chờ, rồi kiểm tra lại điều kiện trên dữ liệu mới. Người chỉ đọc thì không phải chờ.
-
-## Chỗ hay sai
-
-**Đọc số dư về Java, tính, rồi ghi con số mới.** An và Bình cùng đọc được 300.000, cùng tính ra 100.000, cùng ghi `SET balance = 100000`. Hai lần chi mà ví chỉ bị trừ một lần. Bọc trong `BEGIN` và `COMMIT` cũng không tự chữa được, vì con số tính từ dữ liệu cũ. Hãy để database tính: `SET balance = balance - 200000`.
-
-**Chạy tiếp sau khi có lỗi.** Chuyển 600.000 trong khi ví chỉ còn 300.000:
+Giờ chuyển 600.000 trong khi ví chỉ còn 300.000. Mình cố ý cộng trước, trừ sau:
 
 ```sql fails
 BEGIN;
@@ -122,7 +91,7 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (1, Tiền mặt, -300000).
 ```
 
-Từ lúc này transaction đã hỏng. Câu nào gửi tiếp cũng bị từ chối:
+Câu cộng đã chạy, câu trừ bị chặn vì số dư không được âm. Ngân hàng có được 600.000 từ trên trời rơi xuống không? Thử nhìn vào bảng:
 
 ```sql fails
 SELECT * FROM wallet;
@@ -132,7 +101,7 @@ SELECT * FROM wallet;
 ERROR:  current transaction is aborted, commands ignored until end of transaction block
 ```
 
-Lối ra duy nhất là kết thúc nó. Bạn có gõ `COMMIT`, máy cũng làm `ROLLBACK`:
+Đến đọc cũng không cho. Đã có một câu lỗi thì cả gói coi như hỏng, máy từ chối mọi câu sau đó cho tới khi bạn đóng gói lại. Bạn có gõ `COMMIT` thì nó cũng làm `ROLLBACK`:
 
 ```sql run
 COMMIT;
@@ -147,9 +116,30 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-600.000 đồng đã cộng cho ngân hàng cũng được rút lại.
+600.000 đã cộng cho ngân hàng cũng được rút lại.
 
-**Mở transaction rồi để đó.** Khoá còn giữ thì người khác còn chờ. Đừng gửi email hay chờ người dùng bấm nút ở giữa `BEGIN` và `COMMIT`.
+## Máy nhớ bằng cách nào
+
+Mất điện là mất hết những gì trong bộ nhớ, vậy bật máy lại sao PostgreSQL biết gói nào đã chốt?
+
+Nó có một cuốn nhật ký trên đĩa, tên là write-ahead log. Thay đổi nào cũng được ghi vào nhật ký trước, rồi mới ghi vào file dữ liệu. `COMMIT` chỉ báo xong khi dòng "đã chốt" nằm chắc trên đĩa. Lúc bật lại, PostgreSQL đọc nhật ký, làm lại những gì đã chốt mà chưa kịp ghi vào file. Gói nào không có dòng "đã chốt" thì bỏ.
+
+## Hai người cùng rút một ví
+
+Ví tiền mặt còn 300.000. An và Bình cùng muốn lấy 200.000, cùng lúc. Cả hai chạy câu này trong transaction của mình:
+
+```sql
+UPDATE wallet SET balance = balance - 200000
+WHERE id = 1 AND balance >= 200000;
+```
+
+An nhanh hơn một chút. Từ lúc `UPDATE` của An chạy, dòng số 1 bị khoá (lock) cho tới khi An `COMMIT`. Câu của Bình đứng đợi. An chốt xong, Bình được đi tiếp, và PostgreSQL kiểm tra lại điều kiện trên số dư mới là 100.000. Không đủ, nên Bình nhận `UPDATE 0`, tức là không có dòng nào được sửa.
+
+Ai chỉ đọc thì không phải đợi. Trong lúc An chưa chốt, họ vẫn thấy số dư cũ.
+
+Nếu An và Bình đọc số dư lên Java, tính trong Java, rồi ghi `SET balance = 100000` thì sao? Cả hai cùng đọc được 300.000 và cùng ghi 100.000. Lấy ra 400.000 mà ví chỉ giảm 200.000. Bọc `BEGIN` với `COMMIT` cũng không cứu được, vì con số đã tính từ dữ liệu cũ. Để database tự trừ như câu trên.
+
+Và vì có người đang đợi khoá, đừng mở transaction rồi để đó. Gửi email hay chờ người dùng bấm nút thì làm trước `BEGIN` hoặc sau `COMMIT`.
 
 ## Tự làm
 
@@ -157,7 +147,7 @@ ROLLBACK
 2. Viết transaction chuyển 100.000 đồng từ ngân hàng về tiền mặt, `COMMIT`, rồi `SELECT` cả hai ví.
 3. Đổi `COMMIT` thành `ROLLBACK` và chạy lại.
 
-Bạn đã đúng khi hai số dư đổi ở bước 2, giữ nguyên ở bước 3, và **tổng** luôn là 1.500.000.
+Bạn đã đúng khi hai số dư đổi ở bước 2, giữ nguyên ở bước 3, và tổng luôn là 1.500.000.
 
 ## Tự kiểm tra
 

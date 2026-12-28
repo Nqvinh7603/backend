@@ -4,17 +4,11 @@ goal: Viết một khoản chi thành JSON, và đặt đường dẫn cho API m
 minutes: 20
 ---
 
-HTTP không quy định body viết thế nào. App điện thoại gửi `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, ngày nằm ở đâu, năm nào. Hai bên cần một cách viết chung.
+App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, đâu là ngày, năm nào? HTTP có chỗ cho body nhưng không quy định bên trong viết ra sao, nên hai bên phải tự thống nhất.
 
-## Nói dễ hiểu
+## Viết để không ai phải đoán
 
-**JSON** là cách viết dữ liệu thành chữ sao cho ngôn ngữ nào cũng đọc được. Nó có đủ tên trường và giá trị, nên không bên nào phải đoán.
-
-**REST** là một bộ nguyên tắc thiết kế API. Phần bạn dùng mỗi ngày gói trong một câu: **đường dẫn chỉ thứ gì, method chỉ làm gì với nó**. Thứ được chỉ tới gọi là **resource**, ví dụ "các khoản chi" hay "khoản chi số 1".
-
-## Viết thử
-
-Một khoản chi viết bằng JSON:
+Cách viết được dùng nhiều nhất hiện nay là JSON. Mỗi giá trị đi kèm tên của nó:
 
 ```json
 {
@@ -25,36 +19,22 @@ Một khoản chi viết bằng JSON:
 }
 ```
 
-| JSON | Ví dụ | Gần với gì trong Java |
-| --- | --- | --- |
-| Object | `{"id": 1}` | Một object, như record |
-| Mảng | `[1, 2]` | `List` |
-| Chuỗi | `"Pho bo"` | `String` |
-| Số | `45000` | `long`, `BigDecimal` |
-| Đúng, sai | `true`, `false` | `boolean` |
-| Trống | `null` | `null` |
+Cặp `{ }` là một object, gần giống record trong Java, và `[ ]` là một mảng, gần với `List`. Giá trị là chuỗi, số, `true`, `false`, `null` hoặc object khác. JSON không có kiểu ngày. Người ta viết ngày thành chuỗi theo thứ tự năm, tháng, ngày, đúng dạng `LocalDate.parse` đọc được.
 
-JSON không có kiểu ngày. Ngày được viết thành chuỗi năm-tháng-ngày, đúng dạng `LocalDate.parse` đọc được.
+Hai dòng này gõ theo thói quen, và đều sai:
 
-Giờ đặt đường dẫn cho API Sổ chi tiêu:
+```text
+{"note": "Pho bo", "amount": 45000,}
+{'note': 'Pho bo', 'amount': 45000}
+```
 
-| Việc | Request | Ổn thì trả |
-| --- | --- | --- |
-| Xem mọi khoản | `GET /api/expenses` | 200 và một mảng |
-| Xem khoản số 1 | `GET /api/expenses/1` | 200 và một object |
-| Thêm một khoản | `POST /api/expenses`, body là JSON | 201: đã tạo |
-| Thay khoản số 1 | `PUT /api/expenses/1`, body là JSON | 200 |
-| Xoá khoản số 1 | `DELETE /api/expenses/1` | 204: xong, không có body |
+Dòng đầu thừa dấu phẩy cuối. Dòng sau dùng ngoặc đơn, mà JSON chỉ nhận ngoặc kép, kể cả cho tên trường.
 
-Không ổn thì hay gặp 400 khi dữ liệu gửi lên sai, 404 khi không có khoản đó, 500 khi code của server ném lỗi mà không ai bắt.
+## Tự nối chuỗi rồi vấp dấu ngoặc
 
-Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Biết vậy, người khác đoán được luôn đường dẫn của nhóm chi: `/api/categories`.
+Khoản chi trong chương trình là một object nằm ở bộ nhớ, còn qua mạng chỉ đi được byte. Bên gửi phải đổi object thành chữ (tiếng Anh gọi là serialize), bên nhận đổi chữ thành một object mới (deserialize).
 
-## Bên trong máy
-
-Object nằm trong bộ nhớ của **một** chương trình, còn qua mạng chỉ có byte. Vì vậy bên gửi đổi object thành chữ (**serialize**), bên nhận đổi chữ thành một object mới (**deserialize**).
-
-Thử tự đổi bằng tay. `\"` là dấu ngoặc kép nằm bên trong một chuỗi:
+Nghe như chỉ cần nối vài chuỗi. Thử xem, với `\"` là cách viết một dấu ngoặc kép nằm bên trong chuỗi:
 
 ```java run
 public class Main {
@@ -77,24 +57,33 @@ public class Main {
 {"id":2,"note":"Quán "Bà Lan"","amount":30000}
 ```
 
-Dòng thứ hai hỏng: bên nhận đọc `"Quán "` là hết chuỗi, rồi gặp chữ `Bà` không hiểu là gì. JSON đúng phải viết `"Quán \"Bà Lan\""`. Còn nhiều trường hợp như vậy, nên người ta dùng thư viện. Spring Boot dùng **Jackson** để đổi cả hai chiều.
+Dòng thứ hai hỏng. Bên nhận đọc tới `"Quán "` là tưởng hết chuỗi, rồi gặp chữ `Bà` không biết để làm gì. JSON đúng phải là `"Quán \"Bà Lan\""`. Còn nhiều trường hợp như vậy, nên không ai nối tay cả. Spring Boot giao việc này cho thư viện Jackson, đổi cả hai chiều.
 
-Header `Content-Type: application/json` báo cho bên nhận biết body viết bằng gì.
+Còn bên nhận biết body viết bằng JSON nhờ một header: `Content-Type: application/json`.
 
-Vì sao tách method khỏi đường dẫn? Vì mỗi method có một lời hứa ai cũng biết. Mạng rớt giữa chừng thì client không biết server đã làm chưa. Gửi lại `PUT` hay `DELETE` thì dữ liệu vẫn như làm một lần, tính chất này gọi là **idempotent**. Gửi lại `POST` thì có thể thành hai tô phở.
+## Đặt tên cho đường dẫn
 
-## Chỗ hay sai
+Giờ gửi nó vào đâu? Bạn có thể đặt `/addExpense`, `/removeOne`, và người khác phải mở tài liệu cho từng cái. Phần lớn API chọn cách dễ đoán hơn: đường dẫn chỉ nói tới thứ gì, còn method nói làm gì với nó.
 
-**Viết JSON theo thói quen.** Hai dòng này đều sai:
+| Việc | Request | Ổn thì trả |
+| --- | --- | --- |
+| Xem mọi khoản | `GET /api/expenses` | 200 và một mảng |
+| Xem khoản số 1 | `GET /api/expenses/1` | 200 và một object |
+| Thêm một khoản | `POST /api/expenses`, body là JSON | 201: đã tạo |
+| Thay khoản số 1 | `PUT /api/expenses/1`, body là JSON | 200 |
+| Xoá khoản số 1 | `DELETE /api/expenses/1` | 204: xong, không có body |
 
-```text
-{"note": "Pho bo", "amount": 45000,}
-{'note': 'Pho bo', 'amount': 45000}
-```
+Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Nhờ vậy ai cũng đoán ra đường dẫn của nhóm chi: `/api/categories`. Thứ mà đường dẫn chỉ tới gọi là resource, còn lối thiết kế này là phần hay dùng nhất của REST.
 
-Dòng đầu thừa dấu phẩy cuối. Dòng sau dùng ngoặc đơn, trong khi JSON chỉ nhận ngoặc kép, kể cả cho tên trường.
+Không ổn thì hay gặp 400 khi dữ liệu gửi lên sai, 404 khi không có khoản đó, 500 khi code của server ném lỗi mà không ai bắt.
 
-**Đặt động từ vào đường dẫn**, như `GET /api/deleteExpense?id=1`. Trình duyệt tin `GET` là vô hại và có thể tự gửi trước. Hãy viết `DELETE /api/expenses/1`.
+## Mạng rớt thì gửi lại được không
+
+Điện thoại vừa gửi xong thì mất sóng. Nó không biết server đã làm hay chưa.
+
+Nếu request đó là `DELETE /api/expenses/1` thì cứ gửi lại: xoá hai lần, dữ liệu vẫn như xoá một lần. `PUT` cũng thế. Tính chất này gọi là idempotent. Còn `POST` gửi lại có thể thành hai tô phở. Nhờ method nằm riêng ở đầu request, client nhìn là biết lúc nào gửi lại được.
+
+Vì vậy đừng nhét động từ vào đường dẫn kiểu `GET /api/deleteExpense?id=1`. Trình duyệt tin rằng `GET` là vô hại và có thể tự gửi trước để mở trang cho nhanh.
 
 ## Tự làm
 

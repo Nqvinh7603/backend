@@ -4,17 +4,13 @@ goal: Let the app create and change its tables from numbered SQL files that live
 minutes: 25
 ---
 
-You created the `expense` table by pasting SQL into `psql`. A friend downloads the project, starts the app and gets `relation "expense" does not exist`. Next week you add a column on your machine and forget to add it on the server. The code is in Git, but the shape of the database exists only in your memory.
+An downloads your project, starts the database, runs the app, sends a first request and gets `relation "expense" does not exist`. The table `expense` exists only on your machine, because you pasted its SQL into `psql` yourself. An does not know that, and nothing in the code says so.
 
-## In plain words
+Sending An the SQL file solves it for today. Next week you add a column, the week after you change one, and somebody has to remember how far each machine has got.
 
-**Flyway** is a library that runs SQL files in order of their numbers, each file exactly once. Such a file is called a **migration**: one step in changing a database.
+## Let the app create its tables
 
-It works like a vaccination record. The record says which shots you have had, so any clinic gives you only the missing ones. Here, the record is a table inside the database itself.
-
-## Try it
-
-**Step 1.** Add this to `pom.xml` and click Sync. The first library is Flyway for Spring Boot, the second teaches Flyway about PostgreSQL.
+Flyway is a library that does the remembering. You number your SQL files and it runs them in order, each exactly once. Add this to `pom.xml` and click Sync; the second library teaches Flyway about PostgreSQL:
 
 ```xml file="pom.xml"
         <dependency>
@@ -27,7 +23,7 @@ It works like a vaccination record. The record says which shots you have had, so
         </dependency>
 ```
 
-**Step 2.** In `src/main/resources`, create a folder `db` with a folder `migration` inside. Create the file `V1__create_expense.sql` there:
+In `src/main/resources`, create a folder `db` with a folder `migration` inside, then the file `V1__create_expense.sql`:
 
 ```sql file="src/main/resources/db/migration/V1__create_expense.sql"
 create table expense (
@@ -38,53 +34,35 @@ create table expense (
 );
 ```
 
-Delete `table.sql`; this file replaces it. The file name follows a rule:
+The name follows a rule: `V` and a number, two underscores, then a description for people. With one underscore missing, as in `V2_add_place.sql`, Flyway skips the file without a word. The app runs, and the column is simply not there.
 
-| Part | Meaning |
-| --- | --- |
-| `V1` | The number in the sequence |
-| `__` | **Two** underscores between the number and the description |
-| `create_expense` | A description for people |
-
-**Step 3.** Start the app. It refuses to start:
+Delete `table.sql`; this file replaces it. Start the app:
 
 ```text
 Found non-empty schema(s) "public" but no schema history table.
 ```
 
-A `schema` is a drawer that holds tables, and the default one is called `public`. Flyway found a table in the drawer but no record. It cannot know where the table came from, so it stops instead of guessing.
+It refuses to start. A `schema` is a drawer that holds tables, and the default one is called `public`. Flyway found a table in the drawer but no record of it, so it stops rather than guess.
 
-Your data is only for practice, so wiping it is the simplest way out. `-v` deletes the data as well: never type it against a database with real data.
+Your data is only for practice, so wiping it is the simplest way out. `-v` deletes the data as well: never type it against a real database (without Docker, run `drop table expense;` in `psql`):
 
 ```bash
 docker compose down -v
 docker compose up -d --wait
 ```
 
-Without Docker, run `drop table expense;` in `psql`.
-
-**Step 4.** Start the app again. The log contains:
+Start the app again, and this time the log contains:
 
 ```text
 Migrating schema "public" to version "1 - create expense"
 Successfully applied 1 migration to schema "public", now at version v1
 ```
 
-## Inside the machine
+A SQL file like this is called a migration, one step in changing a database. All An has to do is download the code and start the app.
 
-Flyway runs **while the app starts**, before the app accepts its first request:
+## The record inside the database
 
-```mermaid
-flowchart TD
-    A["App starts"] --> B["Read flyway_schema_history"]
-    B --> C{"Was an applied file changed?"}
-    C -->|"yes"| X["Stop with an error"]
-    C -->|"no"| D["Run the missing files in order"]
-    D --> E["Write them into the record"]
-    E --> F["App accepts requests"]
-```
-
-Open `psql` as in the last lesson and look at the record:
+Flyway knows which files have run from a table it creates for itself:
 
 ```sql
 select version, description, success from flyway_schema_history;
@@ -96,13 +74,23 @@ select version, description, success from flyway_schema_history;
  1       | create expense | t
 ```
 
-The record also keeps a `checksum`: a number calculated from the contents of the file. Change the contents and the number changes, which is how Flyway notices. Start the app again and the log says `Schema "public" is up to date. No migration necessary.`
+It works like a vaccination record: any clinic reads it and gives you only the shots you are missing. Every time the app starts, before it accepts a request, Flyway goes through these steps:
+
+```mermaid
+flowchart TD
+    A["App starts"] --> B["Read flyway_schema_history"]
+    B --> C{"Was an applied file changed?"}
+    C -->|"yes"| X["Stop with an error"]
+    C -->|"no"| D["Run the missing files in order"]
+    D --> E["Write them into the record"]
+    E --> F["App accepts requests"]
+```
 
 Each file runs in a transaction. PostgreSQL can roll back even a `create table`, so a file that fails halfway does not leave half a table behind.
 
-## Common mistakes
+## Editing a file that has already run
 
-**Editing a file that has already run.** You decide 200 characters is a bit short, open `V1` and change it to 500. The app no longer starts:
+You decide that 200 characters is a bit short for a note, open `V1` and change it to 500. The app no longer starts:
 
 ```text
 Migration checksum mismatch for migration version 1
@@ -110,9 +98,9 @@ Migration checksum mismatch for migration version 1
 -> Resolved locally    : 1995812414
 ```
 
-This error protects you. If Flyway let it pass, old databases would keep 200, new ones would have 500, and nobody would know. Put `V1` back as it was and write the change in a file with the next number.
+The record also keeps a `checksum`, a number calculated from the contents of the file. Change the contents and the number changes. If Flyway let it pass, old databases would keep 200, new ones would have 500, and nobody would know.
 
-**One underscore too few.** A file called `V2_add_place.sql` is not treated as an error. Flyway skips it, the app runs, and the column is not there. When a column is missing, look at the file name first.
+Put `V1` back as it was and write the change in a file with the next number. The drawback is that after a few years you may have a hundred files, and to see what a table looks like now you had better look at the database.
 
 ## Your turn
 
@@ -127,7 +115,7 @@ alter table expense add column place varchar(100);
 2. Start the app. The log must say `now at version v2`.
 3. In `psql`, type `\d expense` to see the columns. `place` is the last one.
 4. Change 100 to 200 in `V2`, start again and read the error.
-5. Delete the file `V2`. If you start the app with `./mvnw`, also run `./mvnw clean`, because Maven keeps its copy of `V2` in `target` and Flyway would run it again. Wipe the database with the two commands from step 3 above. Without Docker, run `drop table expense, flyway_schema_history;`.
+5. Delete the file `V2`. If you start the app with `./mvnw`, also run `./mvnw clean`, because Maven keeps its copy of `V2` in `target` and Flyway would run it again. Wipe the database with the two `docker compose` commands above. Without Docker, run `drop table expense, flyway_schema_history;`.
 6. Start the app and look at the record one last time.
 
 You got it right when step 4 reports `checksum mismatch for migration version 2`, and in step 6 the record has a single row, version 1.
@@ -151,5 +139,5 @@ Git reports no conflict if the files have different names. Flyway, however, find
 :::interview[Why use a migration tool like Flyway instead of changing the database by hand?]{level=junior}
 **So that every database goes through the same changes in the same order, and those changes are stored and reviewed with the code.**
 
-Flyway records the files it has run in a table, so your machine, a colleague's machine and the server each run only what they are missing. A file that has run is never edited; a further change goes into a new file. It does not go backwards on its own: to undo a change, you write another migration.
+Flyway records the files it has run in a table, so your machine, a colleague's machine and the server each run only what they are missing. A file that has run is never edited. To change something further, or to undo it, you write another file.
 :::

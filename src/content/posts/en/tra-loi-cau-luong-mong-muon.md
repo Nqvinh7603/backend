@@ -12,71 +12,55 @@ tags: [interview, salary, offer, negotiation, career]
 ---
 
 :::summary
-- There is no right answer, but there is a way to **keep room to move**: give a range, not one number.
-- **Way 1:** a range based on the market for the role and your skills; the bottom is a number you'd still happily take.
-- **Way 2:** ask for the company's budget first, then answer.
-- **Way 3:** talk **total package** (base, bonus, 13th month, insurance, probation), not just base pay.
-- Common mistakes: quoting a low current salary, naming one fixed number, saying yes to the first offer, forgetting to ask **what % of salary probation pays**.
-
-**Read on if:** you have an HR round coming up and don't know how to answer this without losing money.
+Answer with a range and a reason, and make the bottom of it a number you would still be glad to take. If you don't know the market yet, ask for the company's range first. Before you say yes, ask about the 13th month, what salary insurance is paid on, and what percentage of salary probation pays.
 :::
 
-## 1. Before you answer: prepare a range
+The interview is going well, and then HR asks: "What salary are you looking for?" You think fast and say 20 million đồng, to be safe. HR nods straight away and asks nothing else. That evening you keep turning it over: they agreed so quickly, did I go too low?
 
-Don't come up with a number in the room. Before the interview, answer three questions:
+Maybe, maybe not. You can't tell, because you came up with that number in three seconds.
 
-- **Market:** what does this role, at your years of experience, in your city, pay? Check job ads that list salaries, ask friends in the field, read public salary surveys.
-- **Floor:** below what number would you say no? Only you know it; don't say it.
-- **Target:** what you think your work is worth, with reasons you can defend.
+## Find the number the night before
 
-The range you say should **start at or above your floor**, because companies tend to pay near the bottom of it.
+Open a few job posts for the same role in the same city and write down the ones that state a salary. Ask a friend or two in the field. Look at a public salary survey if there is one. You end up with a range: what people with, say, two years of experience tend to be paid here.
 
-## 2. Way 1: a range based on the market
+Then set a floor for yourself, the number below which you say no. Keep it in your head and don't mention it in the interview. The range you say out loud should start at that floor or above it, because a company that hears a range tends to pay near the bottom.
 
-Good when you have done your homework and want to lead.
+## When you know the market
 
-> "For a backend Java role with about 2 years of experience, the market seems to be around this level, so I'm looking for 20 to 24 million, depending on the scope and the benefits."
+Say it plainly, with the reason:
 
-(The numbers are an **example**; use the range you researched.)
+> "For a backend Java role with about 2 years of experience, I see companies paying around this level, so I'm hoping for 20 to 24 million, depending on the scope and the benefits."
 
-The key: a reason ("the market", "the scope") and some room ("depending on benefits"). It shows you looked into it.
+20 to 24 is only an example; use the range you found. Two parts of that line do the work. "I see companies paying" shows that you looked it up. "Depending on the scope and the benefits" lets you change the number once you know more about the job. Say 20 flat, and 20 is almost certainly what you get.
 
-## 3. Way 2: ask for the company's range first
+## When you know nothing yet
 
-Good when you're not sure of the market, or a large company has clear pay bands.
+Sometimes you don't yet know what the job includes, whether there is on-call at night, or whether you would be responsible for other people. Asking back is reasonable then:
 
-> "I'd like to understand the scope a bit more first. Could you share the budget for this role? If it fits, we can go into details."
+> "I'd like to understand the scope a little better. Could you share the budget range for this role?"
 
-If HR still wants your number first, don't dodge twice; switch to way 1. Dodging over and over makes the conversation awkward.
+Many companies have pay bands and will tell you. If HR still wants to hear your number first, give it, using the line above. Dodging once is fine. The second time, the conversation starts to feel awkward.
 
-## 4. Way 3: talk total package
+## Two offers, both 20 million
 
-Good when benefits differ a lot between companies. Two offers with the same base can be far apart after a year.
+One company pays 20 million, with a 13th month written into the contract and full pay during probation. The other also pays 20 million, but the 13th month "depends on how the year goes" and the two months of probation pay 85%. If the 13th month equals one month's salary, the second offer can be 26 million lower after the first year: 20 million for the 13th month and 6 million over the two months of probation.
 
-> "I care more about total yearly income than base pay alone. Could I ask whether there's a 13th month, a performance bonus, what salary insurance is paid on, and what percentage of salary probation pays?"
+So before you talk about the number, ask everything in one go:
 
-What to ask about:
+> "I look at the total for the year. Is the figure gross or net? Is the 13th month in the contract, what salary is insurance paid on, and what percentage does probation pay?"
 
-| Item | Question |
-| --- | --- |
-| Base | Gross or net? |
-| Bonus | Is the 13th month guaranteed? How is the performance bonus worked out? |
-| Insurance | Paid on the real salary or a lower amount? |
-| Probation | How long, and what % of salary? |
-| Raises | How often, based on what? |
+On probation: Vietnamese labour law allows a minimum of 85% of the full salary, so hearing 85% doesn't mean you are being squeezed. It is just nicer to know before you sign than on your first payday. Ask how often salaries are reviewed too, and on what basis.
 
-## 5. Common mistakes
+## They ask what you earn now
 
-- **Quoting a low current salary.** New offers tend to anchor on your current pay. If asked, add why you're worth more ("in my current job I also handle X and Y").
-- **Naming one fixed number.** Say "20 million" and you'll almost certainly get 20. A range leaves room to negotiate.
-- **Saying yes to the first offer.** Thanking them and asking for a day or two is normal. If it's below what you want, ask once, with a reason.
-- **Forgetting to ask what probation pays.** Vietnamese labour law lets probation pay as little as 85% of the full salary, so 85% is legal and common. Over two months that adds up: ask before you sign, not when the first payslip arrives.
-- **Naming a number before you understand the job.** If the scope isn't clear (on-call, on-site, managing people), use way 2 first.
+This one is harder, because the new salary tends to be pulled towards the old one. Don't lie, since some companies ask to see a payslip. You can give the number together with what has changed since:
 
-## 6. Prepare the rest of the interview
+> "I'm on 14 million now, which dates from when I joined. For the past year I've also handled payments and on-call, so I'm hoping the new salary matches the work I actually do."
 
-The salary question usually comes last, after the technical part and the story questions. Practise those first:
+You can also decline. "I'd rather not share my current salary, but what I'm looking for is…" is a perfectly normal sentence.
 
-- [Introduce your most recent project](https://steelreed.com/en/interview/behavioral/introduce-your-recent-project/)
-- [Your role in the project](https://steelreed.com/en/interview/behavioral/your-role-in-the-project/)
-- [Test your level](https://steelreed.com/en/level-test/)
+## When the offer comes
+
+You don't have to answer the first offer during the call. Thank them and ask for a day or two to read it; companies rarely withdraw an offer over that. If it is lower than you hoped, ask once, with a reason: another offer you hold, or a scope that turned out bigger than discussed. If they don't move, compare it with your floor and decide.
+
+The salary question usually comes after the technical part, and the technical part is what decides which end of the range they want to pay you. If you have time left, practise two questions that come up in nearly every interview: [introduce your most recent project](https://steelreed.com/en/interview/behavioral/introduce-your-recent-project/) and [your role in the project](https://steelreed.com/en/interview/behavioral/your-role-in-the-project/).

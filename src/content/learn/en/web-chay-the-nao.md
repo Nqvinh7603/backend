@@ -4,31 +4,19 @@ goal: Read a request and a response, and know what happens between the two.
 minutes: 25
 ---
 
-Your expense tracker runs on one computer only. Now you are out in the street and want to record the bowl of pho you just ate, using your phone. The phone has to get that expense to the other machine, and the other machine has to understand what it wants.
+You have just eaten a bowl of pho in town and want to put its 45,000 đồng into your expense tracker from your phone. The tracker lives on the computer at home. The phone has to get the expense to that machine, and the machine has to understand what it is being asked to do.
 
-## In plain words
+The web solved this long ago, so start by looking at what a browser and a website say to each other.
 
-**HTTP** is an agreed way for two programs to ask and answer over a network. The one that asks is the **client**, such as a browser or a phone app. The one that answers is the **server**, a program that is already running and waiting. The question is a **request**, the answer is a **response**.
+## Reading one exchange
 
-The address of a request is a **URL**. Take `http://localhost:8080/api/expenses?minAmount=20000` apart:
-
-| Part | Meaning |
-| --- | --- |
-| `http` | Speak HTTP. `https` is HTTP with encryption |
-| `localhost` | Which machine to ask. `localhost` means the machine that is sending |
-| `8080` | **Port**: a number that picks one program on that machine. Leave it out and it is 80 for `http`, 443 for `https` |
-| `/api/expenses` | The path: what you want |
-| `?minAmount=20000` | The query: an extra condition |
-
-## Try it
-
-`curl` is a program that sends requests from the command line. Windows and macOS come with it. If Ubuntu lacks it, run `sudo apt install curl`. On Windows type `curl.exe`, because in older PowerShell the word `curl` is a different command. `-v` prints the parts that are normally hidden:
+`curl` sends requests to websites from the command line. Windows and macOS come with it; on Ubuntu run `sudo apt install curl` if it is missing. On Windows type `curl.exe`, because in older PowerShell the word `curl` is a different command. `-v` makes it print the parts that are normally hidden:
 
 ```bash
 curl -v http://example.com/
 ```
 
-With a few lines left out, you get this. `>` marks what was sent, `<` marks what came back:
+With a few lines left out, you get this. `>` marks what your machine sent, `<` marks what came back:
 
 ```text
 > GET / HTTP/1.1
@@ -41,16 +29,14 @@ With a few lines left out, you get this. `>` marks what was sent, `<` marks what
 <!doctype html><html lang=en>...
 ```
 
-Both follow the same layout:
+The side that asks is the client: `curl` here, usually a browser or a phone app. The side that answers is the server, a program that is already running and waiting. The question is a request, the answer is a response, and the agreement on how to write them is called HTTP. Both follow the same layout:
 
-1. **The first line.** A request says what to do (`GET`) and with which path (`/`). A response says how it went (`200`).
-2. **Headers**: one piece of extra information per line, as `Name: value`.
-3. **An empty line**, which says the headers are over.
-4. **The body**: the actual content. A `GET` request usually has none.
+1. The first line. A request says what to do (`GET`) and with which path (`/`); a response says how it went (`200`).
+2. The headers, extra information written one per line as `Name: value`.
+3. An empty line, which says the headers are over.
+4. The body, the actual content. A `GET` request usually has none.
 
-The word at the start of a request is the **method**: `GET` to look, `POST` to send data, usually to create something new, `PUT` to replace, `DELETE` to remove.
-
-The number in the response is the **status code**. The first digit tells you the kind:
+The word at the start of a request is the method. `GET` asks to look, `POST` sends data, usually to create something new, `PUT` replaces and `DELETE` removes. The number in the response is the status code:
 
 | Code | Meaning |
 | --- | --- |
@@ -59,7 +45,13 @@ The number in the response is the **status code**. The first digit tells you the
 | 4xx | The asking side got it wrong, such as 404: no such path |
 | 5xx | The server broke along the way |
 
-## Inside the machine
+## Finding the right machine and the right program
+
+Later on, your API will have an address (a URL) like this one: `http://localhost:8080/api/expenses?minAmount=20000`.
+
+Read it from the left. `http` means speak HTTP, and `https` is HTTP with encryption. `localhost` is the machine to ask, here the very machine that is sending. `8080` is the port, a number that picks one program on that machine. `/api/expenses` is the path: what you want. The part after `?` is an extra condition, called the query.
+
+`http://example.com/` has no port in it, so `http` falls back to 80 (and `https` to 443). The name `example.com` means nothing to the network, which finds machines by number. The client has to ask around first:
 
 ```mermaid
 flowchart LR
@@ -69,11 +61,11 @@ flowchart LR
     C -->|"4. response"| A
 ```
 
-1. Networks find machines by number, not by name. The client asks **DNS**, the phone book of the Internet, to turn `example.com` into an **IP address** such as `172.66.147.243`.
-2. The client opens a connection to that address, on the right port. A connection behaves like a pipe: the bytes that go in first come out first.
-3. The client writes the request into the pipe. The server reads it, works out an answer, and writes the response into the same pipe.
+DNS is the phone book of the Internet: it turns a name into an IP address such as `172.66.147.243`. With the number in hand, the client opens a connection to that machine, on the right port. A connection behaves like a pipe: the client writes its request into it, the server reads that and writes the response into the same pipe.
 
-The program below plays both roles and sends HTTP by hand. A `Socket` is one end of a pipe; a `ServerSocket` waits for others to connect:
+## Playing both roles
+
+If HTTP is just text in a pipe, Java can send it by hand. A `Socket` is one end of a pipe, and a `ServerSocket` waits for others to connect:
 
 ```java run
 import java.io.BufferedReader;
@@ -117,13 +109,13 @@ Server reads: Host: localhost
 Client reads: HTTP/1.1 200 OK
 ```
 
-The `try` opens three things, separated by `;`, and closes them all at the end. The 0 means "pick any free port for me". `accept()` takes the connection that just arrived. `\r\n` is how HTTP ends a line. The server stops reading at the empty line, because the layout says the headers end there.
+This `try` opens three things, separated by `;`, and closes them all at the end. The 0 means "pick any free port for me". `accept()` takes the connection that just arrived, and `\r\n` is how HTTP ends a line. The server's `while` stops at the empty line, because the headers end there.
 
-HTTP/1.1 is plain text, as you see. HTTP/2 and HTTP/3 pack these same parts into bytes to go faster. HTTPS encrypts the request and the response: somebody in the middle learns which machine you connect to, but cannot read the content.
+HTTP/2 and HTTP/3 pack these same parts into bytes to go faster. With HTTPS, somebody in the middle learns which machine you connect to but cannot read the content.
 
-## Common mistakes
+## Calling when nobody picks up
 
-**Confusing "cannot connect" with 404.** Call a port where no program is waiting:
+Now call a port where no program is waiting:
 
 ```bash
 curl http://localhost:8080/
@@ -133,9 +125,9 @@ curl http://localhost:8080/
 curl: (7) Failed to connect to localhost port 8080 after 0 ms: Could not connect to server
 ```
 
-Nobody received a request, so there is no status code. Check that the server is running and that the port is right. A 404, on the other hand, was sent by a server that is alive.
+There is no status code, because nobody received the request. A 404, on the other hand, was sent by a server that is alive.
 
-**Opening `localhost` on your phone.** There, `localhost` is the phone itself, not your computer.
+Opening `localhost` on your phone fails in the same way, because there `localhost` is the phone itself.
 
 ## Your turn
 

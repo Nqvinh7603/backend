@@ -5,27 +5,27 @@ minutes: 10
 kind: sheet
 ---
 
-Cover the right-hand column of the table and say it in your own words. When you get stuck, open that one lesson. You do not have to repeat the stage.
+Cover the right-hand column of the table with your hand, look at the left one and say what it is. Where you hesitate, open that one lesson and leave the rest alone.
 
 ## One sentence each
 
 | Thing | Remember |
 | --- | --- |
 | [A program](https://steelreed.com/en/learn/chuong-trinh-dau-tien/) | The compiler checks the whole file and turns it into bytecode; the JVM runs the bytecode. |
-| [Variable](https://steelreed.com/en/learn/bien-va-kieu-du-lieu/) | A named place in memory. `=` works out the right side first, then stores it on the left. |
+| [Variable](https://steelreed.com/en/learn/bien-va-kieu-du-lieu/) | A named place in memory that holds one value. `=` works out the right side first, then stores it on the left. |
 | [Types](https://steelreed.com/en/learn/bien-va-kieu-du-lieu/) | `int` and `long` for whole numbers, `double` for approximate decimals, `boolean` for true or false, `String` for text. |
 | [Input](https://steelreed.com/en/learn/nhap-va-tinh/) | Always text. Convert it with `Integer.parseInt` before you calculate. |
 | [if](https://steelreed.com/en/learn/re-nhanh-if/) | Checked from the top; the first true condition wins. |
 | [switch](https://steelreed.com/en/learn/chon-voi-switch/) | Compares one value with a few fixed ones and gives back a result. |
-| [for](https://steelreed.com/en/learn/vong-lap-for/) | Repeats when you know how many times. |
-| [while](https://steelreed.com/en/learn/vong-lap-while/) | Repeats as long as a condition is true. |
+| [for](https://steelreed.com/en/learn/vong-lap-for/) | Repeats when you know how many times. The counter is gone once the loop ends. |
+| [while](https://steelreed.com/en/learn/vong-lap-while/) | Repeats as long as a condition is true, and checks only before each round. |
 | [Method](https://steelreed.com/en/learn/ham/) | A named piece of code: takes parameters, hands back a result with `return`. |
 | [Array](https://steelreed.com/en/learn/mang/) | A row of boxes of one type, fixed in number, starting at box 0. |
 | [String](https://steelreed.com/en/learn/chuoi/) | Cannot be changed. Methods such as `strip` give back a new string. |
 
-## Read the code, remember the rest
+## Three drinks, one program
 
-This program uses nearly everything from the stage. Guess the output before you look.
+A cafe sells cups in sizes S, M and L. The base price is 30,000 and larger sizes cost extra. The code has a method, a `switch`, an array, a `for` and an `if`. Guess what it prints before you look down.
 
 ```java run
 int feeFor(String size) {
@@ -55,7 +55,7 @@ Large cup: 40000
 Total: 105000
 ```
 
-## Easy to mix up
+## Six easy slips
 
 | You write | What happens | Write instead |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Total: 105000
 
 ## Ask yourself
 
-Say your answer out loud, then open it.
+Answer out loud first, then open it and compare.
 
 ::::deep[Why does one missing semicolon stop the whole program, even the lines above it?]
 The compiler checks the entire file before anything runs. With one error left there is no bytecode, so the JVM has nothing to run.
@@ -96,4 +96,4 @@ The rule lives in one place, so you change it once. The name explains what it do
 
 ## When to move on
 
-You can write the guessing game again without opening the old lessons, except to look up the name of a command. Forgetting names is normal. Not knowing where to start is the sign to redo the exercises of this stage.
+Open an empty file and write the guessing game again without looking at the old lessons. If you forget the name of a command, look it up; people do that every day at work. Once it runs, go on to stage 2. If you sit in front of the empty file and do not know where to begin, redo a few exercises from this stage and try again.

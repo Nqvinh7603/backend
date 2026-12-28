@@ -5,7 +5,7 @@ minutes: 15
 kind: sheet
 ---
 
-Chặng này nhiều tên gọi. Tất cả đều nằm trên một con đường: request đi vào, qua vài trạm, tới database, rồi quay ra. Nhớ con đường đó thì tên nào cũng có chỗ đứng.
+Chặng này có nhiều tên gọi, nhưng tên nào cũng đứng ở một chỗ trên cùng một con đường: request đi vào, qua vài trạm, tới database rồi quay ra. Quên một cái tên thì tìm lại chỗ nó đứng.
 
 ## Một request đi qua đâu
 
@@ -24,9 +24,9 @@ Người dùng bấm lưu một khoản chi. Che cột phải, tự kể từng 
 | [Repository](https://steelreed.com/learn/jpa-entity-va-repository/) | Đổi lời gọi hàm thành SQL, đổi các dòng thành object. |
 | [Xử lý lỗi](https://steelreed.com/learn/tra-loi-dung-chuan/) | Exception nào ra mã nào, viết ở một chỗ. |
 
-## Nhìn code là nhớ
+## Ai đọc các nhãn này
 
-Với mỗi chữ có `@`, tự nói: ai đọc nhãn này, và đọc xong thì làm gì.
+Với mỗi chữ có `@`, tự nói ai đọc nó, và đọc xong thì làm gì. Rồi mới xem lời giải bên dưới.
 
 ```java
 @RestController
@@ -47,11 +47,11 @@ public class ExpenseController {
 ```
 
 - `@RestController`: Spring tạo một object, và ghi kết quả của hàm vào body dưới dạng JSON.
-- Constructor nhận `ExpenseService`: Spring đưa vào. Đó là [dependency injection](https://steelreed.com/learn/dependency-injection/).
+- Constructor nhận `ExpenseService`: Spring đưa vào, tức là [dependency injection](https://steelreed.com/learn/dependency-injection/).
 - `@PutMapping`, `@PathVariable`, `@RequestBody`: đường dẫn nào tới hàm này, và lấy dữ liệu ở phần nào của request.
 - `@Valid`: kiểm tra `request` trước. Quên nó thì mọi luật ghi trên DTO không có tác dụng.
 
-## Dễ nhầm
+## Thấy mã này thì tìm ở đâu
 
 | Thấy | Nguyên nhân hay gặp | Bắt đầu tìm ở |
 | --- | --- | --- |
@@ -59,6 +59,8 @@ public class ExpenseController {
 | 400 | Body sai kiểu, hoặc không qua validation | Tên trường trong câu trả lời |
 | 401 | Thiếu token, token hết hạn hoặc sai chữ ký | Header `WWW-Authenticate` |
 | 404 | Sai đường dẫn, hoặc khoản chi không phải của bạn | Đường dẫn và id |
+| 405 | Đúng đường dẫn, sai method | Chữ đầu tiên của request |
+| 409 | Đụng dữ liệu đang có, như trùng tên nhóm | `detail` trong câu trả lời |
 | 415 | Quên `Content-Type: application/json` | Header của request |
 | 500 | Lỗi trong code hay database | Log của app, dòng đầu tiên có tên class của bạn |
 | App không khởi động | Thiếu cấu hình, migration bị sửa, bảng lệch với entity | Câu cuối của log |
@@ -91,4 +93,6 @@ Hash bị lộ thì kẻ xấu sẽ đoán thử hàng loạt. BCrypt cố ý ch
 
 ## Đi tiếp khi nào
 
-Bạn vẽ được ra giấy đường đi của `POST /api/expenses`, từ điện thoại tới bảng `expense` rồi quay về, và chỉ được mỗi mã lỗi sinh ra ở trạm nào. API của bạn đang chạy trên máy mình. Chặng sau đưa nó lên mạng, kèm test để mỗi lần sửa bạn không phải thử lại bằng tay.
+Lấy một tờ giấy, vẽ đường đi của `POST /api/expenses` từ điện thoại tới bảng `expense` rồi quay về, và ghi mỗi mã lỗi cạnh trạm sinh ra nó. Vẽ được mà không phải mở bài nào ra thì đi tiếp.
+
+API của bạn mới chạy trên máy mình. Chặng sau đưa nó lên mạng, kèm test để mỗi lần sửa bạn khỏi phải thử lại bằng tay.

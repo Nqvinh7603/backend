@@ -4,23 +4,13 @@ goal: On every push, another machine runs all your tests, and only a green resul
 minutes: 40
 ---
 
-You have tests, but you have to remember to run them. One busy day you push without doing so, and `main` is broken without anyone knowing. Sometimes the tests are green on your machine only because it has something that the repository lacks.
+It is ten to six. You fix one error message, decide it is too small to bother with the tests, and push. The next morning `main` is broken, and the person who finds out is somebody else who has just pulled the code.
 
-## In plain words
+Everybody forgets. So hand the job to another machine that runs the tests whenever there is new code. That is called CI (continuous integration), and GitHub has a service for it, GitHub Actions.
 
-**CI** (continuous integration) means that another machine builds and tests your code every time it changes. **GitHub Actions** is a service that does this. It reads a YAML file kept in your repository.
+## Let another machine run the tests
 
-| Word | What it is |
-| --- | --- |
-| **Workflow** | The whole file: when to run and what to do |
-| **Job** | A group of steps that runs on its own machine |
-| **Step** | One thing to do; the steps of a job run in order |
-| **Runner** | The machine that runs a job. GitHub lends it and throws it away afterwards |
-| **Action** | A step that somebody else wrote, called with `uses` |
-
-## Try it
-
-**Step 1.** Create a branch `add-ci`, then create this file. The path matters: GitHub looks only in `.github/workflows`:
+Create a branch `add-ci`, then create the file below. The path matters, because GitHub looks only in `.github/workflows`:
 
 ```yaml file=".github/workflows/ci.yml"
 name: CI
@@ -48,13 +38,11 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-- `on`: run for new commits on `main`, and for pull requests.
-- `permissions`: the workflow may only read the code. A job that needs more has to ask for it.
-- `checkout` downloads your code to the runner, which starts out empty.
-- `setup-java` installs JDK 25. `cache: maven` keeps the downloaded libraries for next time.
-- `verify` compiles, runs every test and packs the jar. `-B` turns off questions, because nobody is there to answer.
+The whole file is a workflow. `on` says when to run: for new commits on `main` and for pull requests. `permissions` lets it do no more than read the code.
 
-**Step 2.** Push the branch and open a pull request:
+Under `jobs` there is one job called `test`, which works through its steps in order. A `uses` line calls a step that somebody else wrote, an action: `checkout` downloads your code, `setup-java` installs JDK 25 and keeps the Maven libraries for next time. A `run` line is a command of your own. `verify` compiles, runs every test and packs the jar, and `-B` turns off questions, because nobody is there to answer.
+
+Push the branch and open a pull request:
 
 ```bash
 git add .github
@@ -64,9 +52,25 @@ gh pr create --fill
 gh pr checks --watch
 ```
 
-The last command waits and reports the result. On the page of the pull request, click `test` to read the log of each step.
+The last command waits and reports the result. To read the log of each step, open the page of the pull request and click `test`.
 
-**Step 3.** Add a second job. It builds the image and sends it to **GHCR**, GitHub's registry. It sits at the same level as `test`:
+If you work on Windows, the first run often fails with `./mvnw: Permission denied`. Linux wants the file to be marked as "may be executed", and Windows has no such mark to record in Git. Set it once, then commit:
+
+```bash
+git update-index --chmod=+x mvnw
+```
+
+## A machine that knows nothing about you
+
+The machine that runs a job is called a runner. It is a Linux virtual machine created just for this job and thrown away afterwards. It does not have your database, your `.env` or the file you forgot to commit. That is why green over there is worth more than green on your machine.
+
+The runner does not read the log to learn that a test failed. It looks at the exit code: every command returns a number when it ends, and 0 means fine. When a test fails, Maven returns something else, that step turns red, the later steps are skipped, and the job is red.
+
+If a test is sometimes green and sometimes red, do not press the button again until it passes. Usually it has a real fault, to do with time or with the order of tests.
+
+## An image only after green
+
+Add a second job that builds the image and sends it to GHCR, GitHub's registry. YAML reads structure from indentation, so `image` must be indented exactly like `test`. One space off, and GitHub reports `Invalid workflow file` in the Actions tab.
 
 ```yaml file=".github/workflows/ci.yml"
   image:
@@ -103,13 +107,7 @@ The last command waits and reports the result. On the page of the pull request, 
           cache-to: type=gha,mode=max
 ```
 
-- `needs: test`: if the tests are red, this job does not run.
-- `if`: only for a push to `main`. A pull request makes no image.
-- `GITHUB_TOKEN`: GitHub creates one for each job and cancels it when the job ends. There is nothing for you to store.
-- Every image gets two names: `latest` and the id of the commit. The id tells you which code an image came from.
-- `cache-from`, `cache-to`: keep the layers for next time, since every runner starts empty.
-
-## Inside the machine
+The line that matters is `needs: test`: if the tests are red this job does not run, and broken code never becomes an image. The `if` narrows it down further. Only a push to `main` makes an image, a pull request does not.
 
 ```mermaid
 flowchart LR
@@ -120,37 +118,23 @@ flowchart LR
     D --> F["GHCR"]
 ```
 
-A runner is a Linux virtual machine created just for this job. It does not have your database, your `.env` or the JDK you installed. Whatever is in neither the repository nor the workflow does not exist. That is why a green CI says more than "it works on my machine".
+Two jobs are two machines, so `image` has to `checkout` the code again. And since every runner starts empty, `cache-from` and `cache-to` keep the layers for next time.
 
-Two jobs are two machines, so the `image` job has to `checkout` the code again.
+`GITHUB_TOKEN` is a password that GitHub creates for each job and cancels when the job ends, so there is nothing for you to store. Every image gets two names, `latest` and the id of the commit. `latest` is overwritten by each new version, while the id tells you which code an image came from.
 
-The machine tells red from green by the **exit code**: every command returns a number when it ends, and 0 means fine. Maven returns something else when a test fails. The step turns red, the later steps are skipped, and the job is red.
-
-## Common mistakes
-
-**`./mvnw: Permission denied`.** Linux wants the file to be marked as "may be executed", and Windows has no such mark to record in Git. Set it once, then commit:
-
-```bash
-git update-index --chmod=+x mvnw
-```
-
-**One space off.** YAML reads structure from indentation. The `image` job must be indented exactly like `test`. Otherwise GitHub reports `Invalid workflow file` in the **Actions** tab.
-
-**Rerunning a red test until it turns green.** A test that is sometimes red has a real fault, often about time or the order of tests. Find the cause instead of pressing the button again.
-
-Public repositories use GitHub's standard runners for free. Private ones get a number of free minutes each month.
+Public repositories use GitHub's standard runners for free. Private ones get a number of free minutes each month, and once they are used up, jobs stop running unless you pay for more.
 
 ## Your turn
 
-1. Do steps 1 and 2 and wait until `test` is green.
-2. On that branch, break a rule: in `rejectFutureDate`, change `isAfter` to `isBefore`. Commit and push. The pull request must turn **red**, and the log names the failing test.
+1. Create the workflow with only the `test` job, open a pull request, wait for green.
+2. On that branch, break a rule: in `rejectFutureDate`, change `isAfter` to `isBefore`. Commit and push. The pull request must turn red, and the log names the failing test.
 3. Fix it, push, wait for green.
 4. Add the `image` job, push, then merge the pull request.
 
 You got it right when:
 
-- In the pull request, `image` says **Skipped**. After the merge, the **Actions** tab shows `test` and then `image`, both green.
-- Your GitHub page, under **Packages**, has an image with two tags: `latest` and an id of 40 characters. That id equals `git log -1 --format=%H` on the newest `main`.
+- In the pull request, `image` says Skipped. After the merge, the Actions tab shows `test` and then `image`, both green.
+- Your GitHub page, under Packages, has an image with two tags: `latest` and an id of 40 characters. That id equals `git log -1 --format=%H` on the newest `main`.
 
 ## Check yourself
 

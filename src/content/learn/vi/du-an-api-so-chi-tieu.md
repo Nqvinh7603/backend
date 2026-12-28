@@ -5,19 +5,19 @@ minutes: 120
 kind: project
 ---
 
-Mười tám bài vừa rồi mỗi bài thêm một mảnh. Bài này thêm mảnh cuối, rồi thử cả API như một người dùng thật: đăng ký, ghi chi tiêu, xem báo cáo, và cố tình làm sai.
+Cuối tháng Lan mở Sổ chi tiêu và muốn biết đúng một điều: tháng này tiền đi đâu. API của bạn có đủ dữ liệu, chỉ chưa có đường dẫn cho câu hỏi đó. Đây là mảnh cuối của mười tám bài vừa rồi. Xong mảnh này, bạn chạy thử cả API như một người dùng thật, kể cả lúc cố tình làm sai.
 
-## Bạn sẽ làm ra gì
+## Một câu hỏi, 22 request
 
-Gọi `GET /api/reports/monthly?month=2026-12`, API trả lời tháng này tiêu bao nhiêu, vào những nhóm nào:
+Gọi `GET /api/reports/monthly?month=2026-12` và API trả lời:
 
 ```json
 {"month":"2026-12","total":94000,"categories":[{"categoryId":1,"name":"Food","total":60000},{"categoryId":2,"name":"Coffee","total":29000},{"categoryId":null,"name":null,"total":5000}]}
 ```
 
-Và một file `requests.http` có 22 request. Chạy hết từ trên xuống là biết API còn đúng hay không.
+Đi kèm là file `requests.http` có 22 request, chạy hết là biết API còn đúng hay không.
 
-Mỗi request đi qua các trạm sau. Trạm nào bạn chưa kể được nó làm gì thì mở lại bài đó:
+Trước khi viết, thử kể đường đi của một request qua các trạm này. Trạm nào chưa kể được thì mở lại bài:
 
 | Trạm | Việc | Bài |
 | --- | --- | --- |
@@ -27,12 +27,7 @@ Mỗi request đi qua các trạm sau. Trạm nào bạn chưa kể được nó
 | Repository | Gửi SQL, luôn kèm chủ | [Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
 | Lỗi | Đổi exception thành 4xx | [Trả lời đúng chuẩn](https://steelreed.com/learn/tra-loi-dung-chuan/) |
 
-## Chia nhỏ việc
-
-1. Viết báo cáo tháng.
-2. Dựng lại database trống.
-3. Chạy file request và so kết quả.
-4. Đưa lên GitHub.
+Bốn việc: viết báo cáo, dựng lại database trống, chạy file request rồi so kết quả, đưa lên GitHub.
 
 ## Bước 1: báo cáo tháng
 
@@ -57,7 +52,7 @@ public record MonthlyReport(YearMonth month, long total, List<CategoryTotal> cat
 }
 ```
 
-Để database cộng, đừng đọc mọi khoản chi về Java:
+Phần cộng để database làm, khỏi đọc mọi khoản chi về Java:
 
 ```java file="src/main/java/com/example/expenses/report/ReportRepository.java"
 package com.example.expenses.report;
@@ -77,17 +72,17 @@ public interface ReportRepository extends Repository<Expense, Long> {
 }
 ```
 
-- `new …CategoryTotal(…)` trong JPQL: mỗi dòng kết quả thành một record. Phải ghi đủ tên package.
-- `left join`: khoản chi chưa có nhóm vẫn được cộng. Dùng `join` thường thì 5.000 đồng gửi xe biến mất khỏi báo cáo.
-- `extends Repository`: kiểu cha này không có sẵn hàm nào. Báo cáo chỉ đọc, nên không cần `save` hay `delete`. Import `org.springframework.data.repository.Repository`, không phải annotation trùng tên.
+`new …CategoryTotal(…)` trong JPQL biến mỗi dòng kết quả thành một record, và phải ghi đủ tên package. Chữ `left` trước `join` giữ lại các khoản chưa có nhóm. Dùng `join` thường thì 5.000 đồng gửi xe biến mất khỏi báo cáo mà không ai báo gì.
 
-SQL thật mà Hibernate gửi đi, gần như câu bạn viết ở chặng 3:
+Interface này kế thừa `Repository`, kiểu cha không có sẵn hàm nào, vì báo cáo chỉ đọc nên không cần `save` hay `delete`. Khi import, chọn `org.springframework.data.repository.Repository`, đừng nhầm với annotation trùng tên.
+
+SQL thật mà Hibernate gửi đi gần như câu bạn viết ở chặng 3:
 
 ```text
 select c1_0.id,c1_0.name,sum(e1_0.amount) from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.owner_id=? and e1_0.spent_on>=? and e1_0.spent_on<? group by c1_0.id,c1_0.name order by sum(e1_0.amount) desc
 ```
 
-Service đổi tháng thành khoảng ngày và cộng tổng. Không có khoản nào thì `sum()` của stream trả 0:
+Service đổi tháng thành khoảng ngày và cộng tổng. Tháng không có khoản nào thì `sum()` của stream trả 0:
 
 ```java file="src/main/java/com/example/expenses/report/ReportService.java"
 package com.example.expenses.report;
@@ -138,7 +133,7 @@ public class ReportController {
 
 ## Bước 2: bắt đầu từ số không
 
-Lệnh đầu **xoá hết dữ liệu** trong database trên máy bạn. Nhờ vậy id bắt đầu lại từ 1 và khớp với bảng ở bước 3. Nó cũng chứng minh rằng người khác tải code về là dựng được đủ bảng. Không dùng Docker thì chạy `drop table expense, category, app_user, flyway_schema_history;` trong `psql`:
+Lệnh đầu dưới đây xoá hết dữ liệu trong database trên máy bạn. Nhờ vậy id bắt đầu lại từ 1 và khớp với bảng ở bước 3. Không dùng Docker thì chạy `drop table expense, category, app_user, flyway_schema_history;` trong `psql`:
 
 ```bash
 docker compose down -v
@@ -295,7 +290,7 @@ So từng kết quả:
 | 21 | 404 | `Expense 1 not found` |
 | 22 | 200 | `"total":0`, vì Minh chưa chi gì |
 
-Sai ở đâu thì dừng ở đó. Mã 500 thì đọc log của app, tìm dòng `Caused by` cuối cùng. Mã 401 bất ngờ thì xem token đã quá một giờ chưa.
+Sai ở đâu thì dừng ở đó, vì request sau dựa vào kết quả của request trước. Mã 500 thì đọc log của app, tìm dòng `Caused by` cuối cùng. Mã 401 bất ngờ thì xem token đã quá một giờ chưa.
 
 ## Bước 4: đưa lên GitHub
 

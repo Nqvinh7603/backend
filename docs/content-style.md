@@ -1,5 +1,7 @@
 # Cách viết một bài
 
+> Giọng viết và thứ tự bài: [writing-voice.md](writing-voice.md). Chỗ nào hai file khác nhau thì theo file đó.
+
 Mục tiêu: đọc xong phần Nhớ nhanh là nhớ được ý chính; đọc hết bài là trả lời được câu hỏi phỏng vấn ở mức senior. Kiểm tra bằng `node scripts/lint-content.mjs` (thêm `--locale vi`, `--top 20` hoặc đường dẫn một file).
 
 ## Khung bài

@@ -4,15 +4,9 @@ goal: Giữ nhiều giá trị cùng kiểu dưới một cái tên và duyệt 
 minutes: 14
 ---
 
-Bạn ghi tiền chi của 7 ngày vào `day1`, `day2`… tới `day7`. Muốn tính tổng thì phải viết đủ bảy cái tên. Sang tháng có 30 ngày là 30 biến, và vòng lặp không giúp được gì, vì nó không tự ghép ra tên `day` kèm con số được.
+Bảy biến `day1`, `day2`… `day7` giữ tiền chi của một tuần. Cộng lại thì phải gõ đủ bảy cái tên. Ghi cả tháng là ba mươi biến, mà vòng lặp cũng bó tay, vì nó không ghép chữ `day` với con số thành tên biến được.
 
-## Nói dễ hiểu
-
-**Mảng** (array) là một dãy ô cùng kiểu, mang chung một cái tên. Mỗi ô có một số thứ tự gọi là **chỉ số** (index), đếm từ 0.
-
-Hình dung một dãy tủ gửi đồ. Cả dãy có một tên, từng tủ có số. Muốn lấy đồ, bạn nói tên dãy và số tủ. Mảng cũng vậy, chỉ khác là tủ đầu tiên mang số 0.
-
-## Viết thử
+## Nhiều ngày, một cái tên
 
 ```java run
 void main() {
@@ -36,45 +30,42 @@ Số ngày: 3
 Tổng: 200000
 ```
 
-| Viết | Nghĩa |
-| --- | --- |
-| `int[] spending` | Biến giữ một mảng số nguyên |
-| `{45_000, 30_000, 120_000}` | Tạo mảng có sẵn ba giá trị |
-| `spending[0]` | Ô đầu tiên. Đọc hay gán đều được, như một biến thường |
-| `spending.length` | Số ô của mảng, không có cặp ngoặc tròn |
+`spending` là một mảng (array): một dãy ô cùng kiểu, mang chung một tên. Kiểu của nó viết là `int[]`, đọc là "mảng số nguyên". Cặp ngoặc nhọn tạo mảng với sẵn ba giá trị bên trong.
 
-Chưa biết giá trị thì tạo mảng bằng `new int[7]`. Bạn được bảy ô, ô nào cũng là 0. Số ô chốt ngay lúc tạo, sau đó không thêm hay bớt được.
+Muốn chỉ vào một ô thì viết tên mảng kèm số của ô trong ngoặc vuông, giống như nói tên dãy tủ gửi đồ và số tủ. Con số ấy gọi là chỉ số (index), và ô đầu tiên mang số 0. `spending[1] = 35_000` vì vậy sửa ngày thứ hai. `spending.length` cho biết mảng có mấy ô.
 
-Khi chỉ cần từng giá trị mà không cần chỉ số, có cách viết gọn hơn là **for-each**. Đọc là "với mỗi `amount` trong `spending`":
+Vòng lặp giờ có việc để làm. `i` chạy 0, 1, 2 và `spending[i]` lần lượt là từng ngày. Tuần hay tháng thì ba dòng đó vẫn y nguyên.
 
-```java run
+Vì đếm từ 0 nên mảng 3 ô có ô cuối mang số 2, không có ô số 3. Viết `<=` là đi quá:
+
+```java fails
 void main() {
-    int[] spending = {45_000, 35_000, 120_000};
-    int bigDays = 0;
-    for (int amount : spending) {
-        if (amount > 100_000) {
-            bigDays++;
-        }
+    int[] cups = {6, 7, 8};
+    for (int i = 0; i <= cups.length; i++) {
+        IO.println(cups[i]);
     }
-    IO.println("Số ngày chi trên 100 nghìn: " + bigDays);
 }
 ```
 
 ```output
-Số ngày chi trên 100 nghìn: 1
+java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
 ```
 
-## Bên trong máy
+`Index 3 out of bounds for length 3`: bạn hỏi ô số 3, mảng chỉ dài 3. Ba ô đầu vẫn in ra bình thường rồi chương trình mới gãy. Trình biên dịch không chặn được, vì phải chạy thì mới biết `i` bằng mấy.
 
-Các ô của mảng nằm **sát nhau** trong bộ nhớ, ô nào cũng rộng bằng nhau. Một ô `int` rộng 4 byte (1 byte là 8 bit). Máy nhớ chỗ mảng bắt đầu, rồi tính ra chỗ của từng ô:
+## Vì sao ô đầu mang số 0
+
+Các ô của mảng nằm sát nhau trong bộ nhớ và rộng bằng nhau. Một ô `int` rộng 4 byte, mỗi byte là 8 bit. Máy chỉ nhớ chỗ mảng bắt đầu, còn chỗ của từng ô thì tính ra:
 
 ```text
 chỗ của ô i = chỗ bắt đầu + i × 4
 ```
 
-Vậy chỉ số là **khoảng cách tới ô đầu tiên**. Ô đầu tiên cách chính nó 0 ô, nên nó mang số 0. Nhờ phép tính này, lấy ô thứ một triệu cũng tốn đúng một lần tính như lấy ô đầu. Các ô phải sát nhau, nên mảng cũng không nới thêm được: chỗ ngay sau nó có thể đang chứa thứ khác.
+Chỉ số như vậy là khoảng cách tới ô đầu tiên, và ô đầu tiên cách chính nó 0 ô. Lấy ô thứ một triệu cũng tốn một phép tính như lấy ô đầu.
 
-Bấm từng dòng để xem `i` đi qua các ô:
+Nằm sát nhau cũng có giá của nó. Chỗ ngay sau mảng có thể đang chứa thứ khác, nên mảng không nới ra được. Số ô chốt lúc tạo, sau đó không thêm, không bớt.
+
+Khi chưa biết giá trị, bạn chỉ cần nói số ô. Đoạn này tạo 3 ô để ghi số cốc nước đã uống mỗi ngày:
 
 ```java trace
 void main() {
@@ -93,28 +84,34 @@ void main() {
 14 cốc nước
 ```
 
-Biến `cups` hiện `#1` chứ không hiện các con số. Mảng là một object nằm ở vùng nhớ khác tên là heap, còn biến chỉ giữ đường dẫn tới nó. Bài [Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/) sẽ nói kỹ.
+Vừa tạo xong thì cả ba ô đều là 0. Ngày thứ hai không ai ghi nên vẫn là 0, tổng ra 14.
 
-## Chỗ hay sai
+Trong khung chạy từng dòng, `cups` hiện `#1` chứ không hiện các con số. Mảng nằm ở một vùng nhớ khác tên là heap, biến chỉ giữ đường dẫn tới đó. Bài [Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/) sẽ nói kỹ.
 
-**Đi quá ô cuối.** Mảng có 3 ô thì ô cuối mang số 2:
+## Khi chỉ cần giá trị
 
-```java fails
+Đếm xem mấy ngày tiêu trên 100 nghìn thì đâu cần biết đó là ô số mấy. Java có cách viết ngắn hơn cho việc này, tên là for-each:
+
+```java run
 void main() {
-    int[] cups = {6, 7, 8};
-    for (int i = 0; i <= cups.length; i++) {
-        IO.println(cups[i]);
+    int[] spending = {45_000, 35_000, 120_000};
+    int bigDays = 0;
+    for (int amount : spending) {
+        if (amount > 100_000) {
+            bigDays++;
+        }
     }
+    IO.println("Số ngày chi trên 100 nghìn: " + bigDays);
 }
 ```
 
 ```output
-java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
+Số ngày chi trên 100 nghìn: 1
 ```
 
-Thông báo nói đủ hai con số: bạn hỏi ô số 3, mà mảng chỉ dài 3. Code vẫn biên dịch được, tới lúc chạy mới hỏng, vì phải chạy thì mới biết `i` bằng mấy. Sửa `<=` thành `<`.
+Đọc là "với mỗi `amount` trong `spending`". Không có `i` nên cũng không có chuyện đi quá ô cuối. Cứ chọn cách này trước, cần chỉ số mới quay lại `for` thường.
 
-**Gán vào biến của for-each rồi tưởng mảng đã đổi.**
+Có một việc nó không làm được là sửa mảng:
 
 ```java run
 void main() {
@@ -130,7 +127,7 @@ void main() {
 6
 ```
 
-Mỗi vòng, giá trị trong ô được chép sang biến `cup`. Bạn sửa bản chép, ô vẫn như cũ. Muốn sửa mảng thì dùng `for` có chỉ số và gán `cups[i] = 0`.
+Mỗi vòng, giá trị trong ô được chép sang biến `cup`. Gán `cup = 0` là sửa bản chép, ô thì vẫn giữ số 6. Muốn sửa thật, dùng `for` có chỉ số và viết `cups[i] = 0`.
 
 ## Tự làm
 

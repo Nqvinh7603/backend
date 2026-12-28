@@ -4,21 +4,11 @@ goal: Thay đổi dữ liệu bằng INSERT, UPDATE, DELETE mà không lỡ tay 
 minutes: 14
 ---
 
-Bạn gõ nhầm tô phở 50.000 đồng thành 5.000 đồng và muốn sửa lại. Câu lệnh sửa chỉ có một dòng. Thiếu một phần nhỏ ở cuối, nó đổi luôn mọi khoản chi trong bảng, và PostgreSQL không hỏi lại.
+Tô phở sáng nay 50.000 đồng, bạn gõ thiếu một số 0 thành 5.000. Sửa lại chỉ mất một câu lệnh. Nhưng câu lệnh đó mà thiếu phần đuôi thì mọi khoản chi trong bảng cùng bị đổi, và PostgreSQL sẽ không hỏi lại bạn có chắc không.
 
-## Nói dễ hiểu
+## Ghi vào, sửa lại, bỏ đi
 
-Có ba câu lệnh đổi dữ liệu:
-
-- `INSERT` **thêm** dòng mới.
-- `UPDATE` **sửa** dòng đang có.
-- `DELETE` **xoá** dòng.
-
-`UPDATE` và `DELETE` dùng `WHERE` y như `SELECT`: điều kiện đúng ở dòng nào thì dòng đó bị đổi. `WHERE` giống phần "gửi tới" của một tin nhắn. Bỏ trống phần đó ở đây nghĩa là gửi cho tất cả.
-
-## Viết thử
-
-Thêm hai khoản chi trong một câu:
+Đầu tiên ghi tô phở gõ nhầm đó, cùng một vé xem phim. `INSERT` thêm được nhiều dòng trong một câu:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -36,9 +26,9 @@ RETURNING id, note, amount;
 INSERT 0 2
 ```
 
-`RETURNING` trả về các dòng vừa đổi. Nhờ nó bạn biết ngay `id` mới là 15 mà không phải hỏi lại. Dòng `INSERT 0 2` là lời báo: thêm 2 dòng. Số 0 đứng trước còn lại từ những bản PostgreSQL rất cũ, bạn bỏ qua được.
+`RETURNING` trả về những dòng vừa thêm, nhờ đó bạn biết ngay tô phở mang số 15. Còn `INSERT 0 2` là lời báo đã thêm 2 dòng. Số 0 đứng trước còn sót lại từ những bản PostgreSQL rất cũ, bạn bỏ qua.
 
-Sửa giá tô phở, xoá vé xem phim:
+Giờ sửa giá tô phở bằng `UPDATE`, và bỏ vé xem phim bằng `DELETE`, vì cuối cùng không đi:
 
 ```sql run
 UPDATE expense
@@ -59,9 +49,27 @@ UPDATE 1
 DELETE 1
 ```
 
-`UPDATE 1` và `DELETE 1` cho biết mỗi câu đụng tới 1 dòng. Hãy tập nhìn con số này sau mỗi lần chạy.
+`WHERE` ở đây y như trong `SELECT`: dòng nào thoả điều kiện thì dòng đó bị đụng tới. Nó giống ô "gửi tới" của một tin nhắn, chỉ khác là bỏ trống ô này thì tin gửi cho tất cả.
 
-**Thói quen giữ an toàn**: viết `SELECT` trước, thấy đúng những dòng cần đổi rồi mới thay phần đầu bằng `UPDATE` hoặc `DELETE`, giữ nguyên `WHERE`.
+`UPDATE 1` và `DELETE 1` là số dòng vừa đổi. Bạn định sửa một dòng, máy báo 1, vậy là khớp.
+
+Muốn sửa hai cột một lúc thì ngăn chúng bằng dấu phẩy. Nhiều người viết `AND` theo phản xạ:
+
+```sql fails
+UPDATE expense
+SET note = 'Phở gà' AND amount = 45000
+WHERE id = 15;
+```
+
+```output
+ERROR:  invalid input syntax for type boolean: "Phở gà"
+```
+
+`AND` nối hai điều kiện đúng sai, nên máy cố hiểu `'Phở gà'` là đúng hay sai và chịu thua. Viết `SET note = 'Phở gà', amount = 45000` là được.
+
+## Xem trước khi sửa
+
+Rạp phim tăng giá, bạn muốn cộng 5.000 đồng vào mọi khoản giải trí (nhóm 4). Lần này sửa nhiều dòng, nên hãy chạy `SELECT` với đúng cái `WHERE` đó trước, xem có phải những dòng mình định sửa không. Rồi mới thay phần đầu bằng `UPDATE`:
 
 ```sql run
 SELECT id, note, amount FROM expense WHERE category_id = 4 ORDER BY id;
@@ -82,38 +90,13 @@ UPDATE 2
  12 | Hát karaoke | 255000
 ```
 
-Hai dòng hiện ra trước, hai dòng được sửa sau. Khớp nhau là yên tâm.
+Trước khi sửa hiện ra hai dòng, sửa xong máy cũng báo 2.
 
-## Bên trong máy
+Mỗi dòng ra một số riêng, vì vế phải của `SET` được tính từ giá trị cũ của chính dòng đó: 95.000 thành 100.000, 250.000 thành 255.000. Tính xong máy còn kiểm tra các luật của bảng, như `amount > 0`, rồi mới ghi.
 
-Với câu `UPDATE` vừa rồi, máy làm như sau:
+## Quên WHERE
 
-1. Tìm các dòng thoả `WHERE`. Không có `WHERE` thì dòng nào cũng thoả.
-2. Với mỗi dòng, tính vế phải của `SET` bằng **giá trị cũ của chính dòng đó**. Vì vậy `amount + 5000` cho mỗi dòng một kết quả riêng.
-3. Kiểm tra các luật của bảng, như `amount > 0`.
-4. Ghi một **bản mới** của dòng và đánh dấu bản cũ là hết hạn.
-
-PostgreSQL không ghi đè lên chỗ cũ. Ai đang đọc dở vẫn thấy bản cũ, không phải chờ bạn sửa xong. `DELETE` cũng vậy: dòng bị đánh dấu hết hạn, chỗ trống được một việc chạy nền tên là `VACUUM` dọn sau để dùng lại.
-
-Bản cũ còn nằm đó một lúc, nhưng SQL không có câu lệnh nào lấy nó lại. Câu lệnh đã xong là xong. Cách để kịp đổi ý trước khi "xong" nằm ở bài Transaction.
-
-## Chỗ hay sai
-
-**Dùng `AND` để sửa hai cột.** Trong `SET`, các cột cách nhau bằng dấu phẩy:
-
-```sql fails
-UPDATE expense
-SET note = 'Phở gà' AND amount = 45000
-WHERE id = 15;
-```
-
-```output
-ERROR:  invalid input syntax for type boolean: "Phở gà"
-```
-
-`AND` nối hai điều kiện đúng sai, nên máy cố hiểu `'Phở gà'` là đúng hay sai, và không được. Viết `SET note = 'Phở gà', amount = 45000`.
-
-**Quên `WHERE`.** Câu này chạy êm, không một lời cảnh báo:
+Đây là câu ở đầu bài, bản thiếu đuôi:
 
 ```sql run
 UPDATE expense SET amount = 50000;
@@ -130,7 +113,13 @@ UPDATE 15
   3 | Phở bò              |  50000
 ```
 
-`UPDATE 15`: tiền phòng giờ cũng là 50.000 đồng. Muốn lấy lại số cũ chỉ còn cách khôi phục từ bản sao lưu. `DELETE FROM expense;` cũng vậy, nó xoá sạch mọi dòng. Khi sửa một dòng cụ thể, hãy lọc theo `id`, vì `note = 'Phở bò'` có thể khớp nhiều dòng.
+`UPDATE 15`. Tiền phòng giờ cũng 50.000 đồng, và không có một lời cảnh báo nào, vì với máy đây là một câu hoàn toàn hợp lệ. `DELETE FROM expense;` cũng thế, nó xoá sạch bảng.
+
+Khi chỉ định sửa một dòng, hãy lọc theo `id`. Tháng này bạn đã ăn hai tô phở bò, lọc theo `note = 'Phở bò'` thì cả hai cùng bị sửa.
+
+Lấy lại số cũ được không? Thật ra nó còn nằm trên đĩa thêm một lúc. PostgreSQL không ghi đè lên chỗ cũ mà ghi một bản mới của dòng, rồi đánh dấu bản cũ là hết hạn. Nhờ vậy ai đang đọc dở vẫn đọc tiếp bản cũ, khỏi phải chờ bạn. `DELETE` cũng chỉ đánh dấu hết hạn. Một việc chạy nền tên là `VACUUM` sẽ dọn các bản hết hạn để lấy chỗ dùng lại.
+
+Nhưng SQL không có câu lệnh nào gọi bản cũ về. Câu lệnh đã xong thì chỉ còn cách khôi phục từ bản sao lưu. Muốn kịp đổi ý trước lúc "xong" thì cần transaction, vài bài nữa bạn sẽ học.
 
 ## Tự làm
 

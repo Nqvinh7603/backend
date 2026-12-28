@@ -4,25 +4,49 @@ goal: Phát một token khi đăng nhập, và hiểu Spring Security làm gì v
 minutes: 45
 ---
 
-HTTP không nhớ gì: Lan vừa đăng nhập, request tiếp theo lại như của người lạ. Lan cần cách chứng minh mình là ai mà không gửi lại mật khẩu.
+Lan vừa đăng nhập xong. Request tiếp theo của Lan tới server, và server không biết đó là ai, vì HTTP không nhớ gì giữa hai request. Bắt Lan gửi kèm mật khẩu mỗi lần thì không ổn.
 
-## Nói dễ hiểu
+Rạp phim giải chuyện này bằng tấm vé. Mua một lần ở quầy, vào cửa chỉ cần chìa vé có dấu của rạp.
 
-**JWT** (JSON Web Token) là một mẩu JSON ghi "người dùng số 1, hết hạn lúc 21 giờ", kèm **chữ ký** của server. Giống tấm vé có dấu của rạp: ai cũng đọc được, nhưng sửa số ghế thì dấu không còn khớp.
+## Mở một tấm vé ra xem
 
-Lan gửi token trong header của mỗi request: `Authorization: Bearer <token>`. Ai cầm token này thì được coi là Lan.
+Tấm vé của ta tên là JWT (JSON Web Token), một chuỗi dài có ba phần cách nhau bằng dấu chấm. Đây là một token thật từ dự án. Hai phần đầu viết bằng Base64, một cách ghi byte thành chữ, nên mở ra được mà không cần khoá. Trong `split("\\.")` phải có `\\`, vì dấu `.` để trần nghĩa là "ký tự nào cũng được":
 
-## Viết thử
+```java run
+import java.util.Base64;
 
-**1. Tạo khoá ký** (Windows: chạy trong Git Bash, đi kèm Git):
+public class Main {
+    public static void main(String[] args) {
+        String token = "eyJraWQiOiJNTDJ5MGZxY1piU1M1R0NfdnFfNkFBLURLdnFxVVVKRkc1UWs5U3RHd2djIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ"
+                + ".eyJleHAiOjE3OTgzODQ4NzksInN1YiI6IjEiLCJpYXQiOjE3OTgzODEyNzl9"
+                + ".hlld_VxlA9uESbig341MDghmB0XSFBBrT52RxJ6RwCY";
+        String[] parts = token.split("\\.");
+        System.out.println(new String(Base64.getUrlDecoder().decode(parts[0])));
+        System.out.println(new String(Base64.getUrlDecoder().decode(parts[1])));
+    }
+}
+```
+
+```output
+{"kid":"ML2y0fqcZbSS5GC_vq_6AA-DKvqqUUJFG5Qk9StGwgc","typ":"JWT","alg":"HS256"}
+{"exp":1798384879,"sub":"1","iat":1798381279}
+```
+
+`sub` là id người dùng, `iat` và `exp` là lúc phát và lúc hết hạn, tính bằng giây từ đầu năm 1970. Ai cầm token cũng đọc được, nên đừng ghi gì riêng tư ở đây.
+
+Phần thứ ba là chữ ký, tính từ hai phần đầu và một khoá bí mật chỉ server có. Minh đổi `"sub":"1"` thành `"2"` thì chữ ký không còn khớp, và không có khoá thì Minh không tính được chữ ký mới. Chữ ký chỉ bảo đảm nội dung chưa bị sửa. Nó không biết ai đang cầm token, nên ai cầm token của Lan thì được coi là Lan.
+
+## Phát vé
+
+Tạo khoá trước (Windows: chạy trong Git Bash, đi kèm Git):
 
 ```bash
 openssl rand -base64 48
 ```
 
-Đặt chuỗi vừa in vào **biến môi trường** `JWT_SECRET`, một giá trị nằm ngoài code. IntelliJ: **Run > Edit Configurations**, ô **Environment variables**, ghi `JWT_SECRET=...`. Dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
+Khoá này không được nằm trong code. Lỡ đưa lên Git thì xoá ở commit sau cũng không cứu được, phải đổi khoá. Đặt nó vào biến môi trường `JWT_SECRET`. IntelliJ: **Run > Edit Configurations**, ô **Environment variables**, ghi `JWT_SECRET=...`. Dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
 
-**2. Thư viện và cấu hình.**
+Thêm thư viện và cấu hình:
 
 ```xml file="pom.xml"
 <dependency>
@@ -37,7 +61,7 @@ app.jwt.secret=${JWT_SECRET}
 app.jwt.lifetime=1h
 ```
 
-**3. Đọc cấu hình**, ở package `auth`:
+Trong package `auth`, một record nhận các dòng `app.jwt.*`:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtProperties.java"
 package com.example.expenses.auth;
@@ -56,9 +80,15 @@ public record JwtProperties(
 }
 ```
 
-`@ConfigurationProperties`: lúc khởi động, Spring Boot đổ các dòng `app.jwt.*` vào record này. `@Validated`: giá trị sai luật thì app không chạy. Thêm `@ConfigurationPropertiesScan` dưới `@SpringBootApplication` để Spring tìm ra record.
+Thêm `@ConfigurationPropertiesScan` dưới `@SpringBootApplication` để Spring tìm ra record này. Nhờ `@Validated`, quên đặt khoá thì app không khởi động:
 
-**4. Máy ký và máy kiểm tra**, dùng chung một khoá:
+```text
+Property: app.jwt.secret
+Value: "${JWT_SECRET}"
+Reason: size must be between 32 and 2147483647
+```
+
+Máy ký và máy kiểm tra dùng chung khoá đó:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtConfig.java"
 package com.example.expenses.auth;
@@ -80,7 +110,7 @@ public class JwtConfig {
 }
 ```
 
-**5. Phát token.** `@Service` tên `TokenService`, nhận `JwtEncoder encoder`, `JwtProperties properties`, `Clock clock`:
+`TokenService` là một `@Service` nhận `JwtEncoder encoder`, `JwtProperties properties`, `Clock clock`:
 
 ```java file="src/main/java/com/example/expenses/auth/TokenService.java"
 public TokenResponse createFor(AppUser user) {
@@ -120,7 +150,7 @@ public record LoginRequest(@NotBlank String email, @NotBlank String password) {
 }
 ```
 
-**6. Đăng nhập.** `AuthService` nhận thêm `TokenService tokens`:
+`AuthService` nhận thêm `TokenService tokens`, `AuthController` có thêm một đường dẫn, `ApiExceptionHandler` có thêm một mã:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 public TokenResponse login(LoginRequest request) {
@@ -131,8 +161,6 @@ public TokenResponse login(LoginRequest request) {
     return tokens.createFor(user);
 }
 ```
-
-`AuthController`, rồi `ApiExceptionHandler`:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/login")
@@ -148,7 +176,9 @@ public ProblemDetail handleBadCredentials(BadCredentialsException e) {
 }
 ```
 
-**7. Khoá cửa.** Thay hàm cũ trong `SecurityConfig`:
+## Khoá cửa
+
+Thay hàm cũ trong `SecurityConfig`:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 @Bean
@@ -166,40 +196,9 @@ public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Excepti
 }
 ```
 
-- `STATELESS`: không nhớ ai giữa hai request.
-- `authorizeHttpRequests`: luật khớp đầu tiên thắng. `authenticated()` là phải có token hợp lệ.
-- `DispatcherType.ERROR`: lượt server tự chuyển sang trang lỗi. Chặn nó thì lỗi khác hiện nhầm thành 401.
-- `oauth2ResourceServer`: thêm bộ phận đọc token, dùng `JwtDecoder`.
+Trong `authorizeHttpRequests`, luật khớp đầu tiên thắng: đăng ký và đăng nhập thì ai cũng vào được, còn lại phải có token hợp lệ. `DispatcherType.ERROR` là lượt server tự chuyển sang trang lỗi, chặn nó thì lỗi khác hiện nhầm thành 401. `STATELESS` là không nhớ ai giữa hai request. `oauth2ResourceServer` thêm bộ phận đọc token.
 
-## Bên trong máy
-
-**Token có ba phần**, cách nhau bằng dấu chấm: header, nội dung, chữ ký. Hai phần đầu là JSON viết bằng **Base64**, một cách ghi byte thành chữ, không cần khoá vẫn đọc được:
-
-```java run
-import java.util.Base64;
-
-public class Main {
-    public static void main(String[] args) {
-        String token = "eyJraWQiOiJNTDJ5MGZxY1piU1M1R0NfdnFfNkFBLURLdnFxVVVKRkc1UWs5U3RHd2djIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ"
-                + ".eyJleHAiOjE3OTgzODQ4NzksInN1YiI6IjEiLCJpYXQiOjE3OTgzODEyNzl9"
-                + ".hlld_VxlA9uESbig341MDghmB0XSFBBrT52RxJ6RwCY";
-        String[] parts = token.split("\\.");
-        System.out.println(new String(Base64.getUrlDecoder().decode(parts[0])));
-        System.out.println(new String(Base64.getUrlDecoder().decode(parts[1])));
-    }
-}
-```
-
-```output
-{"kid":"ML2y0fqcZbSS5GC_vq_6AA-DKvqqUUJFG5Qk9StGwgc","typ":"JWT","alg":"HS256"}
-{"exp":1798384879,"sub":"1","iat":1798381279}
-```
-
-`sub` là id người dùng, `iat` và `exp` là lúc phát và hết hạn, tính bằng giây từ đầu năm 1970. Đừng ghi gì riêng tư ở đây.
-
-Chữ ký tính từ hai phần đầu **và khoá bí mật**. Đổi `"sub":"1"` thành `"2"` thì phải có khoá mới tính được chữ ký khớp. Chữ ký bảo đảm nội dung do server viết và chưa bị sửa, nhưng không cho biết ai đang cầm token.
-
-**Một request đi qua đâu?** Trước controller có một dãy **filter**: các object lần lượt nhận request, cho đi tiếp hoặc trả lời luôn. App này có 13 cái, quan trọng nhất là:
+Bộ phận đó là một filter. Filter là object đứng trước controller, nhận request rồi cho đi tiếp hoặc trả lời luôn. App này có 13 cái xếp hàng, hai cái đáng nhớ nằm trong hình:
 
 ```mermaid
 flowchart TD
@@ -213,23 +212,13 @@ flowchart TD
     E -->|"được vào"| F["Controller"]
 ```
 
-1. `BearerTokenAuthenticationFilter` lấy chữ sau `Bearer `, nhờ `JwtDecoder` kiểm tra chữ ký và hạn.
-2. Kết quả nằm trong `SecurityContextHolder`, một ngăn riêng của **luồng (thread) đang chạy request này**. Trả lời xong thì ngăn được dọn, vì luồng sẽ phục vụ người khác.
-3. Không có token thì chưa bị chặn ngay. `AuthorizationFilter` mới là nơi từ chối.
+`SecurityContextHolder` là ngăn riêng của luồng (thread) đang chạy request này. Trả lời xong thì ngăn được dọn, vì luồng sẽ phục vụ người khác. Để ý là không có token vẫn đi qua được filter đầu, `AuthorizationFilter` mới là nơi từ chối.
 
-**Vì sao tắt CSRF được?** CSRF là khi một trang lạ khiến trình duyệt của Lan gửi request tới API của bạn. Trình duyệt tự gắn **cookie**, nên server tưởng Lan muốn vậy. Token ở header `Authorization` thì trình duyệt không tự gắn, và trang lạ không có nó để gắn. Để token trong cookie, hay dùng session hoặc HTTP Basic, thì trình duyệt lại tự gắn. Khi đó phải bật chống CSRF.
+## Hai điều phải biết khi chọn cách này
 
-## Chỗ hay sai
+Dòng tắt `csrf` trông đáng ngờ. CSRF là khi một trang lạ khiến trình duyệt của Lan gửi request tới API của bạn. Trình duyệt tự gắn cookie nên server tưởng Lan muốn vậy. Token ở header `Authorization` thì nó không tự gắn, và trang lạ cũng không có. Nếu bạn cất token trong cookie, hay dùng session hoặc HTTP Basic, thì phải bật chống CSRF lại.
 
-**Để khoá trong Git.** Ai có khoá thì tự ký được token cho bất kỳ ai. Xoá ở commit sau không cứu được, vì Git còn giữ bản cũ. Phải đổi khoá, và mọi token cũ hết hiệu lực. Quên đặt khoá thì app không khởi động:
-
-```text
-Property: app.jwt.secret
-Value: "${JWT_SECRET}"
-Reason: size must be between 32 and 2147483647
-```
-
-**Tưởng đăng xuất là token chết.** Server không giữ danh sách token, nên token bị lấy cắp vẫn dùng được tới hết hạn. Vì vậy hạn chỉ một giờ. Muốn thu hồi ngay thì mỗi request phải tra danh sách chặn.
+Điều kia là nhược điểm thật: đăng xuất không làm token chết. Server không giữ danh sách nào, nên token bị lấy cắp vẫn dùng được tới lúc hết hạn. Vì vậy hạn chỉ một giờ. Muốn thu hồi ngay thì mỗi request phải tra thêm một danh sách chặn.
 
 ## Tự làm
 

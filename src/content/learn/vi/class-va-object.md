@@ -4,15 +4,13 @@ goal: Gom dữ liệu đi cùng nhau, và các hàm dùng dữ liệu đó, vào
 minutes: 15
 ---
 
-Sổ chi tiêu của bạn đang dùng ba mảng: nội dung, nhóm chi, số tiền. Ô số 2 của cả ba mảng phải nói về cùng một khoản. Bạn xếp lại mảng số tiền mà quên hai mảng kia, thế là ly cà phê mang giá của tiền nhà. Máy không báo gì, vì nó chỉ thấy ba mảng rời nhau.
+Sổ chi tiêu của bạn có ba mảng: nội dung, nhóm chi và số tiền. Ô số 2 của cả ba phải nói về cùng một khoản. Tối nay bạn xếp mảng số tiền từ lớn tới nhỏ và quên hai mảng kia. Mở sổ ra, ly cà phê giá 3.500.000 đồng, còn tiền nhà thì 35.000.
 
-## Nói dễ hiểu
+Máy không báo gì, vì với nó đây là ba mảng chẳng liên quan tới nhau. Bạn cần một cách để dán nội dung và số tiền của một khoản vào cùng một chỗ.
 
-**Class** (lớp) là bản mô tả một loại đồ vật: nó có những dữ liệu gì và làm được những việc gì. **Object** (đối tượng) là một món cụ thể, tạo ra theo bản mô tả đó.
+## Mỗi khoản chi một tờ phiếu
 
-Class giống mẫu phiếu chi in sẵn, có ô "nội dung" và ô "số tiền" còn trống. Mỗi tờ phiếu bạn điền là một object. Tờ nào cũng có đủ hai ô đó, nhưng chữ điền trong ô thì mỗi tờ một khác.
-
-## Viết thử
+Ở quán ăn người ta in sẵn mẫu phiếu chi, có ô "nội dung" và ô "số tiền" để trống. Mỗi lần chi thì điền một tờ. Java làm được y như vậy:
 
 ```java run
 class Expense {
@@ -43,23 +41,42 @@ Cà phê: 35000 đồng
 Sách Java: 120000 đồng
 ```
 
-| Viết | Nghĩa |
-| --- | --- |
-| `class Expense { … }` | Mô tả loại đồ vật tên là `Expense`. Riêng đoạn này chưa tạo ra khoản chi nào. |
-| `String note;` | Một **trường** (field): biến nằm trong object. Mỗi object có bản riêng. |
-| `new Expense()` | Tạo một object mới. |
-| `coffee.amount` | Dấu chấm đọc là "của": `amount` của `coffee`. |
-| `coffee.describe()` | Gọi hàm `describe` cho object `coffee`. |
+Đoạn `class Expense { … }` là mẫu phiếu. Nó nói một khoản chi có những gì, còn bản thân nó chưa tạo ra khoản chi nào. Mẫu như vậy gọi là class (lớp).
 
-`Expense` giờ là một kiểu dữ liệu như `int` hay `String`, nên bạn tạo được mảng `Expense[] expenses = {coffee, book};`. Đổi chỗ hai ô của mảng thì nội dung và số tiền đi cùng nhau. Lỗi ở đầu bài không còn chỗ để xảy ra.
+Tới `new Expense()` máy mới lấy ra một tờ phiếu trắng. Tờ phiếu đó gọi là object (đối tượng). Chương trình trên có hai chữ `new` nên có hai object, một cho cà phê, một cho sách.
+
+`note` và `amount` là hai ô trên phiếu, tiếng Anh gọi là field, mình sẽ gọi là trường. Muốn đụng tới ô nào thì viết tên tờ phiếu, dấu chấm, rồi tên ô. `coffee.amount` đọc là "amount của coffee". Hàm viết trong class cũng gọi bằng dấu chấm như thế: `coffee.describe()` bảo tờ phiếu cà phê tự kể nó là gì.
+
+Từ giờ `Expense` là một kiểu dữ liệu như `int` hay `String`, nên bạn làm được mảng `Expense[] expenses = {coffee, book};`. Đổi chỗ hai ô của mảng này thì nội dung và số tiền đi cùng nhau, ly cà phê không còn mang nhầm giá của tiền nhà.
 
 Ở đây class nằm chung file với `main` cho gọn. Dự án thật thường để mỗi class một file trùng tên.
 
-## Bên trong máy
+## Phiếu còn ô trống
 
-Gặp `new Expense()`, máy dành một chỗ trong bộ nhớ đủ chứa mọi trường của `Expense`. Các trường chưa gán nhận giá trị ban đầu: số là 0, `boolean` là `false`, chuỗi là `null`, nghĩa là chưa có chuỗi nào.
+Điền thiếu một ô thì sao? Chương trình vẫn chạy:
 
-Bấm từng dòng để xem hai object được tạo ra và thay đổi. `#1`, `#2` là số mà khung này đặt cho từng object, để bạn thấy biến nào dẫn tới object nào.
+```java run
+class Expense {
+    String note;
+    int amount;
+}
+
+void main() {
+    Expense coffee = new Expense();
+    coffee.amount = 35000;
+    IO.println(coffee.note + ": " + coffee.amount + " đồng");
+}
+```
+
+```output
+null: 35000 đồng
+```
+
+Lúc `new` chạy, máy dành một chỗ trong bộ nhớ đủ cho mọi trường và điền sẵn giá trị ban đầu: số là 0, `boolean` là `false`, chuỗi là `null`, tức là chưa có chuỗi nào. Vì vậy thấy chữ `null` trên màn hình thì đi tìm trường chưa ai gán. Bài sau có cách bắt người ta điền đủ ngay từ lúc tạo.
+
+## Cộng tiền boa cho đúng chuyến xe
+
+Bữa trưa 50.000, chuyến taxi 80.000 và bạn boa thêm 10.000 cho bác tài. Hàm `addTip` chỉ viết một lần trong class, vậy lúc chạy nó cộng vào tờ phiếu nào? Bấm từng dòng để xem. `#1`, `#2` là số mà khung này đặt cho từng object, để bạn thấy biến nào dẫn tới object nào.
 
 ```java trace
 class Expense {
@@ -87,13 +104,9 @@ void main() {
 90000
 ```
 
-Lúc `taxi.addTip(10000)` chạy, khung hiện thêm một dòng tên là `this`. Đó là object đứng trước dấu chấm, ở đây là `taxi`.
+Khi `taxi.addTip(10000)` chạy, trong khung hiện thêm một dòng tên `this`. Đó là object đứng trước dấu chấm, ở đây là `taxi`. Code của `addTip` chỉ có một bản, còn mỗi object giữ `amount` riêng, nên nhờ `this` máy mới biết cộng vào `amount` của ai. Bữa trưa vẫn là 50.000.
 
-Mỗi object có `amount` riêng, còn code của `addTip` chỉ có một bản cho cả class. Nhờ `this`, máy biết phải cộng vào `amount` của ai. Vì vậy `lunch` không đổi.
-
-## Chỗ hay sai
-
-**Gọi trường qua tên class.** Bạn viết `Expense.amount` thay vì `coffee.amount`:
+Cũng vì thế mà bạn không gọi trường qua tên class được:
 
 ```java fails
 class Expense {
@@ -111,28 +124,7 @@ void main() {
 error: non-static variable amount cannot be referenced from a static context
 ```
 
-`Expense` chỉ là mẫu phiếu, nên máy không biết bạn muốn ghi vào tờ nào. `non-static variable` ở đây nghĩa là "trường thuộc về từng object". Sửa thành `coffee.amount = 35000`. Chữ `static` có bài riêng ở phía sau.
-
-**Quên điền một trường.** Chương trình vẫn chạy:
-
-```java run
-class Expense {
-    String note;
-    int amount;
-}
-
-void main() {
-    Expense coffee = new Expense();
-    coffee.amount = 35000;
-    IO.println(coffee.note + ": " + coffee.amount + " đồng");
-}
-```
-
-```output
-null: 35000 đồng
-```
-
-Thấy `null` trên màn hình thì tìm trường chưa được gán. Bài sau có cách để máy bắt bạn điền đủ ngay lúc tạo.
+`Expense` là mẫu phiếu, máy không biết bạn muốn ghi vào tờ nào. `non-static variable` ở đây nghĩa là "trường thuộc về từng object". Sửa thành `coffee.amount = 35000` là chạy. Chữ `static` có bài riêng ở phía sau.
 
 ## Tự làm
 

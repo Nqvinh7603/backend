@@ -4,15 +4,9 @@ goal: Filter, sort and add up data in a chain of steps that reads from top to bo
 minutes: 18
 ---
 
-You want the three most expensive food items. With loops, you filter into a list, sort it, cut it to three, then collect the notes. That is over a dozen lines, and the reader has to guess what the question was.
+"What were the two most expensive food items this month?" The question fits on one line. With loops you filter into a list, sort it, cut it to two, then collect the notes. That is over a dozen lines, and the reader has to work backwards to the question.
 
-## In plain words
-
-A **stream** is a processing line: elements pass one after another through the steps you declare. Think of a belt that sorts fruit: drop the bad ones, stick on a label, pack the crate. A stream holds no data and does not change the original list.
-
-An **Optional** is a box that either holds exactly one value or is empty. A method that returns an `Optional` tells its caller openly: there may be no result.
-
-## Try it
+## An answer that reads from top to bottom
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -51,23 +45,36 @@ Food: 345000
 Nothing spent on fun yet
 ```
 
-| Step | What it does |
-| --- | --- |
-| `stream()` | Start a line from a list |
-| `filter` | Keep the elements that meet a condition |
-| `sorted` | Sort with a `Comparator` |
-| `limit(2)` | Take at most the first 2 elements |
-| `map` | Turn each element into something else, here an expense into its note |
-| `toList` | Gather the result into a list that cannot be changed |
-| `mapToLong(…).sum()` | Turn into `long` numbers and add. Adding many `int`s can go past what an `int` holds. |
-| `collect(…)` | Gather the result in the way you pass in. `groupingBy(key, how to combine)` splits into groups by key, reduces each group to one value and gives a `Map`. `summingLong` combines by adding. |
-| `findFirst` | Take the first element, returned in an `Optional` |
+Read the part that creates `top` line by line: from all the expenses, keep the food ones, sort them from most to least expensive, take the first 2, turn each into its note, gather them in a list. It is nearly the question again.
 
-For an `Optional`: `map` changes the value inside if there is one; `orElse` takes the value out, or uses a fallback when the box is empty.
+Every `.stream()` starts a processing line, like a belt that sorts fruit: bad ones are dropped, good ones get a label and go into a crate. The line holds no data, and the list `all` is the same after it has run. The list that `toList` returns cannot be changed.
 
-## Inside the machine
+For the total, `mapToLong` turns each expense into a `long` and `sum` adds them up. It is `long` because adding many `int`s can go past what an `int` holds.
 
-A stream does not finish all of `filter` before it starts `map`. It is **lazy**: the middle steps are only noted down and do nothing yet. The last step, such as `toList`, pulls **one element at a time** through the whole line. Step through and see execution jump back and forth between the two steps.
+The longest piece is `collect(Collectors.groupingBy(…))`. It does what you did by hand in the lesson on maps: split the expenses by category, add up each category, return a `Map`. The first argument says where to get the key, the second how to combine each group.
+
+## When there is nothing to find
+
+The last line asks for the first expense on fun, and this month there is none. `findFirst` does not return `null`. It returns an `Optional`, a box that either holds exactly one value or is empty. The return type alone tells you there may be nothing.
+
+`map` changes what is in the box, if there is anything. `orElse` takes it out, or uses the value you give when the box is empty. Open it straight away with `get()`, and one day you will see this:
+
+```java fails
+void main() {
+    List<Integer> amounts = List.of(45000, 90000);
+    IO.println(amounts.stream().filter(a -> a > 100000).findFirst().get());
+}
+```
+
+```output
+java.util.NoSuchElementException: No value present
+```
+
+No expense is above 100,000, so the box is empty. Use `orElse(0)` when a fallback makes sense, and `ifPresent(a -> …)` when you only want to act if there is a value.
+
+## One expense at a time
+
+From the code it looks as if the whole list is filtered before the mapping begins. Let each step print a line and see:
 
 ```java trace
 void main() {
@@ -96,13 +103,13 @@ filter 90000
 [45k, 90k]
 ```
 
-70000 is never touched. Once there are 2 results, the line stops. Being lazy lets a stream stop early, and steps such as `filter` and `map` need no temporary list in between.
+45000 goes through both steps before 12000 is even taken out. And nobody touches 70000, because there are already 2 results. Middle steps such as `filter`, `map` and `limit` are only noted down when you write them. The final step, `toList`, sets the line in motion and pulls the elements through one by one. This is called being lazy. It lets the line stop early, and no temporary lists are needed in between.
 
-`sorted` is an exception: to know what comes first it has to see everything, so it gathers every element that reaches it before letting any continue.
+`sorted` cannot work that way. To know which expense comes first it has to see them all, so it gathers everything that reaches it before letting anything continue.
 
-## Common mistakes
+## Each line runs once
 
-**Using a stream twice.** The line runs only once:
+Keep a stream in a variable to use it twice, and the second time fails:
 
 ```java fails
 void main() {
@@ -116,22 +123,7 @@ void main() {
 java.lang.IllegalStateException: stream has already been operated upon or closed
 ```
 
-`count()` counts the elements and is a final step too, so after it the line has already run. If you need two results, call `.stream()` on the original list twice.
-
-**Opening an `Optional` without asking.**
-
-```java fails
-void main() {
-    List<Integer> amounts = List.of(45000, 90000);
-    IO.println(amounts.stream().filter(a -> a > 100000).findFirst().get());
-}
-```
-
-```output
-java.util.NoSuchElementException: No value present
-```
-
-`get()` on an empty box throws. Use `orElse(0)` when a fallback makes sense, or `ifPresent(a -> …)` to act only when there is a value.
+`count()` counts the elements, and it is a final step as well. After counting, the line has run to its end. If you need two results, call `.stream()` on the original list twice, since the list is what holds the data.
 
 ## Your turn
 

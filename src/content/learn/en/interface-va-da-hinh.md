@@ -4,17 +4,13 @@ goal: Add a new way of doing something without touching the code that uses it.
 minutes: 18
 ---
 
-Your shop has two discounts: regulars get 10% off, and new customers get 20,000 đồng off. You write an `if` for each inside the checkout method. Every holiday brings another discount, and each time you have to open up a checkout method that was working fine.
+The shop has two discounts: regulars get 10% off, new customers get a flat 20,000 đồng off. The checkout method has an `if` for each, and it works. Then a holiday brings a third kind, the next holiday a fourth, and every time you open the checkout method again. Once, while adding the newest discount, you break the one for regulars.
 
-## In plain words
+Checkout does not need to know what kind of discount it is. It only has to hand over a total and get back the amount to pay.
 
-An **interface** is a promise: it lists the methods a class agrees to have, without saying how they work inside.
+## One socket for every discount
 
-It is like a wall socket. A fan, a rice cooker or a phone charger all work as long as the plug fits. The socket does not need to know what the machine is, and buying a new one does not mean opening up the wall.
-
-**Polymorphism** is what you get from that: one and the same call, with each object doing it in its own way.
-
-## Try it
+A wall socket does not care whether you plug in a fan or a rice cooker; if the plug fits, there is power. In Java that socket is an `interface`:
 
 ```java run
 interface Discount {
@@ -53,16 +49,58 @@ To pay: 270000
 To pay: 280000
 ```
 
-- `int apply(int total);` in the interface ends with a semicolon and has no body. That is the promise.
-- `implements Discount`: this record takes on the promise, so it must have an `apply` method. An ordinary class can use `implements` in the same way.
-- `@Override` states "this method is here to keep that promise". Misspell its name and the compiler tells you.
-- `Discount discount` in `checkout`: accepts an object of any class that `implements Discount`.
+`Discount` says one thing: anyone who wants to be a discount must have a method `apply` that takes a total and gives back an `int`. The line ends with `;` and has no body, because an interface says what is needed and leaves the how to others.
 
-If the next holiday needs a different discount, you write one more class. Not a letter of `checkout` changes.
+`PercentOff` and `AmountOff` write `implements Discount` to sign up, and each has its own version of `apply`. These are records; an ordinary class does it the same way. The parameter of `checkout` has the type `Discount`, so any object that has signed up can be passed in. For the next holiday you write one more class and leave `checkout` alone.
 
-## Inside the machine
+If you sign up and forget the method, the compiler reminds you:
 
-`checkout` contains a single `discount.apply(total)`, yet there are two `apply` methods. Which one runs, and when is that decided? Step through, and watch `this` inside `apply()` and what kind of object it is.
+```java fails
+interface Discount {
+    int apply(int total);
+}
+
+record AmountOff(int amount) implements Discount {
+}
+
+void main() {
+    Discount discount = new AmountOff(20000);
+}
+```
+
+```output
+error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
+```
+
+It is a long sentence, but the end is enough: `apply(int)`, which `Discount` asks for, is missing.
+
+Writing the method without `public` does not pass either:
+
+```java fails
+interface Discount {
+    int apply(int total);
+}
+
+record AmountOff(int amount) implements Discount {
+    int apply(int total) {
+        return total - amount;
+    }
+}
+
+void main() {
+    Discount discount = new AmountOff(20000);
+}
+```
+
+```output
+attempting to assign weaker access privileges; was public
+```
+
+A method declared this way in an interface is `public` even though you did not write it. The class that implements it may not hide it, so it has to be `public int apply`. The line `@Override` above the method is optional, but keep it: it tells the compiler that this method is there to fulfil the promise, so a misspelled name is caught at once.
+
+## One call, two methods
+
+`checkout` contains a single `discount.apply(total)`, yet the program has two `apply` methods. See how the choice is made. Step through and check what kind of object `this` is each time you enter `apply()`.
 
 ```java trace
 interface Discount {
@@ -97,61 +135,13 @@ void main() {
 280000
 ```
 
-Two things happen at two different times:
+At compile time all that is known is that the variable has type `Discount`. The compiler checks that this type promises an `apply` method and lets it through. Only at run time does Java look at the actual object. Every object in memory records which class it belongs to, and Java follows that to the `apply` of that very class.
 
-1. **At compile time**, only the type of the variable counts, which is `Discount`. The compiler checks that this type promises an `apply` method.
-2. **At run time**, the actual object counts. Every object in memory records which class it belongs to. Java follows that to the `apply` of that very class.
+The choice cannot be made earlier, because the same line meets a `PercentOff` in the first round and an `AmountOff` in the second. In a real shop it also depends on the voucher code a customer types. This way of choosing is called dynamic dispatch. One call that each object answers in its own way is called polymorphism.
 
-Choosing the method by the actual object at run time is called **dynamic dispatch**. It has to wait until then because the same line above meets a `PercentOff` in the first round and an `AmountOff` in the second. In a real shop it also depends on the voucher code a customer types.
+## Do not split too early
 
-## Common mistakes
-
-**Making the promise and not keeping it.** You write `implements` but leave the method out:
-
-```java fails
-interface Discount {
-    int apply(int total);
-}
-
-record AmountOff(int amount) implements Discount {
-}
-
-void main() {
-    Discount discount = new AmountOff(20000);
-}
-```
-
-```output
-error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
-```
-
-Read the last part: `apply(int)`, which `Discount` asks for, is missing.
-
-**Forgetting `public`.**
-
-```java fails
-interface Discount {
-    int apply(int total);
-}
-
-record AmountOff(int amount) implements Discount {
-    int apply(int total) {
-        return total - amount;
-    }
-}
-
-void main() {
-    Discount discount = new AmountOff(20000);
-}
-```
-
-```output
-attempting to assign weaker access privileges; was public
-```
-
-A method declared this way in an interface is `public` even though you did not write it. The class that keeps the promise may not hide it, so write `public int apply`.
-
-**Creating an interface for everything.** If there is only one way to do something, a class is enough. Pull out an interface when the second way arrives.
+After this lesson it is tempting to create an interface for everything. While the shop has a single kind of discount, one class is enough, and an interface would only mean opening two files to read one thing. Wait for the second kind. By then you will also know what the two really have in common.
 
 ## Your turn
 

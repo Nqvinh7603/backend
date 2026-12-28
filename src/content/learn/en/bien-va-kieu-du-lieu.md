@@ -4,15 +4,37 @@ goal: Make the computer remember a value, change it, and pick the right type for
 minutes: 15
 ---
 
-You have 200,000 đồng in your wallet. Lunch costs 45,000, then a coffee costs 30,000. To know what is left after each one, the computer has to remember the remaining amount. `IO.println` only prints; it remembers nothing.
+Lan starts the day with 200,000 đồng in her wallet. Lunch takes 45,000 and the coffee afterwards another 30,000. She wants to know what was left after lunch, and what is left now. To subtract a second time, the computer has to remember the first result, and `IO.println` forgets a number as soon as it is printed.
 
-## In plain words
+## A name for what is left
 
-A **variable** is a named place in memory that holds a value so you can use it again. A **data type** says what kind of value goes there: a whole number, a decimal number or text.
+This version remembers. Step through it and watch the numbers next to the code change:
 
-A variable is like a labelled box: you find it by its label and can change what is inside. It holds one value; put a new one in and the old one is gone.
+```java trace
+void main() {
+    int balance = 200_000;
+    balance = balance - 45_000;
+    int afterLunch = balance;
+    balance = balance - 30_000;
+    IO.println(balance);
+    IO.println(afterLunch);
+}
+```
 
-## Try it
+```output
+125000
+155000
+```
+
+`int balance = 200_000;` asks for a place in memory, names it `balance` and puts 200,000 in it. A named place like this is called a variable. The word `int` at the front says the place is for whole numbers. The underscore is there for human eyes; the computer ignores it.
+
+The next line, `balance = balance - 45_000`, would be nonsense in a maths class. In Java, `=` does not claim that two sides are equal. It is an instruction: work out the right side, then store the result under the name on the left. That is called assigning. The computer takes 200,000, subtracts 45,000 and puts 155,000 in the same place. The 200,000 is gone, because a variable holds one value at a time. There is no `int` in front, because that would ask for another new variable.
+
+Now look at `afterLunch`. It was assigned from `balance` while `balance` was 155,000. Later `balance` drops to 125,000 and `afterLunch` stays put, because assigning only copies the number.
+
+## A whole breakfast on record
+
+An expense tracker needs more than one number. An expense also has a name, a rating, and a note of whether you paid in cash:
 
 ```java run
 void main() {
@@ -35,51 +57,13 @@ Morning pho
 true
 ```
 
-Read `int amount = 45_000;` from the left: the type `int`, the name `amount`, then its first value. The underscore only makes the number easier to read. When printing, `amount` has no quotes, so you get the value inside the variable.
+The word before each name says what kind of information the variable holds. It is called the data type. A `String` is text and always sits in double quotes. A `double` is a decimal number. A `boolean` has only two possible values, `true` and `false`.
 
-| Type | What it holds | Example |
-| --- | --- | --- |
-| `int` | Whole numbers from about minus 2.1 billion to 2.1 billion | `45_000` |
-| `long` | Much larger whole numbers; add an `L` when it does not fit in an `int` | `3_500_000_000L` |
-| `double` | Decimal numbers, written with a point | `4.5` |
-| `boolean` | True or false | `true`, `false` |
-| `String` | Text in double quotes | `"Morning pho"` |
+Variable names have no spaces. They start with a small letter, and every later word starts with a capital, as in `paidInCash`. Pick names that say what is inside.
 
-A variable name has no spaces and starts with a small letter; every later word starts with a capital: `paidInCash`. Choose names that say what is inside.
+In other people's code you will come across `var amount = 45_000;`. There the compiler looks at the right side and works out that this is an `int`. From then on the type is settled and cannot change.
 
-You will also meet `var amount = 45_000;`: the compiler works out the type from the right side, and that type can never change afterwards.
-
-## Inside the machine
-
-Memory holds nothing but **bits**, and each bit is 0 or 1. The same bits could be a number or a few letters. The type settles two questions:
-
-- **How many bits are used, and how are they read?** An `int` uses 32 bits, a `long` and a `double` use 64. 32 bits make only about 4.3 billion different patterns, shared between negative and positive numbers, so an `int` stops at about 2.1 billion.
-- **What can be done with the value?** You can subtract one `int` from another, but not one `String` from another. Knowing the types, the compiler stops meaningless operations before the program runs.
-
-The `=` sign is not the one from maths either. It does not say "both sides are equal"; it means **assign**: work out the right side first, then store the result in the variable on the left. Step through the lines to see it.
-
-```java trace
-void main() {
-    int balance = 200_000;
-    balance = balance - 45_000;
-    int afterLunch = balance;
-    balance = balance - 30_000;
-    IO.println(balance);
-    IO.println(afterLunch);
-}
-```
-
-```output
-125000
-155000
-```
-
-- In maths, `balance = balance - 45_000` makes no sense. In Java it means: take the old number, subtract 45,000, and store the new number in the same place. There is no `int` on that line, because a type at the start would mean creating another variable.
-- `afterLunch` is still 155000 although `balance` changed later. The assignment copied the number at that moment; it did not tie the two variables together.
-
-## Common mistakes
-
-**Writing thousands with a point.** In Vietnam 45.000 on a price tag means forty-five thousand. In Java the point starts the decimal part, so `45.000` is 45:
+Price tags in Vietnam write forty-five thousand as 45.000, and plenty of beginners type it that way:
 
 ```java fails
 void main() {
@@ -91,9 +75,15 @@ void main() {
 error: incompatible types: possible lossy conversion from double to int
 ```
 
-Going from `double` to `int` could lose the decimal part, so Java will not do it for you. Write `45_000`.
+In Java the point starts the decimal part, so `45.000` is forty-five point zero, a `double`. Going from `double` to `int` could lose what comes after the point, so Java will not do it for you. Write `45_000` or `45000`.
 
-**Trusting `double` to be exact.**
+## How far 32 bits go
+
+Memory is made of bits, and each bit is 0 or 1. Looking at a row of bits, you cannot tell whether it is a number or a few letters. The type tells the computer how many bits to take and how to read them. Knowing the type, the compiler can also stop things that make no sense, such as subtracting one `String` from another.
+
+An `int` takes 32 bits. Those can be arranged in about 4.3 billion ways, shared between negative and positive numbers, so an `int` ends at roughly 2.1 billion. For anything larger there is `long`, with 64 bits, and you add an `L` to the number: `3_500_000_000L`.
+
+A `double` takes 64 bits as well, but add two small numbers and this happens:
 
 ```java run
 void main() {
@@ -105,11 +95,11 @@ void main() {
 0.30000000000000004
 ```
 
-Written in bits, 0.1 never ends, just as 1/3 = 0.333… never ends, so the computer keeps the closest number it can. That is why `double` is wrong for money: use `int` or `long` for đồng. Stage 2 has a lesson about money.
+Written in zeros and ones, 0.1 never ends, the way 1/3 becomes 0.333… and never ends. The computer has to cut it off somewhere and keep the nearest number it can. For a food rating nobody will notice. With money, those tiny errors add up until the books are off, so keep đồng in an `int` or a `long`. Stage 2 has a whole lesson on money.
 
 ## Your turn
 
-Work out what a customer pays for an order: the goods plus delivery, minus a voucher. The code that reads the input is already there.
+Work out what a customer pays for an order: the goods plus delivery, minus a voucher. The code that reads the input is already there; the calculation and the printing are yours.
 
 ## Check yourself
 

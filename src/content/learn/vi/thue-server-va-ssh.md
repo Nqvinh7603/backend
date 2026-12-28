@@ -4,102 +4,27 @@ goal: Có một máy Linux trên mạng, chỉ khoá của bạn mở được, 
 minutes: 50
 ---
 
-App đang chạy trên laptop của bạn. Gập máy lại là người khác không vào được nữa. Bạn cần một chiếc máy luôn bật, có địa chỉ cố định.
+App đang chạy trên laptop của bạn. Tối bạn gập máy đi ngủ, Lan mở điện thoại ghi tiền ăn khuya thì không vào được. Cần thuê một chiếc máy luôn bật, có địa chỉ cố định.
 
-## Nói dễ hiểu
+Máy ảo thuê theo tháng, đặt trong trung tâm dữ liệu, gọi là VPS (virtual private server). Bạn gõ lệnh trên nó từ xa bằng SSH (secure shell).
 
-**VPS** (virtual private server) là máy ảo bạn thuê theo tháng, đặt trong trung tâm dữ liệu.
+## Làm khoá trước khi có cửa
 
-**SSH** (secure shell) là cách mở dòng lệnh của máy đó qua mạng.
-
-Để vào, bạn dùng một **cặp khoá** thay cho mật khẩu:
-
-- **Khoá công khai** (public key) đặt trên server. Ai thấy cũng không sao.
-- **Khoá riêng** (private key) nằm trên máy bạn, không gửi cho ai. File có đuôi `.pub` là khoá công khai, file kia là khoá riêng.
-
-Nhìn ổ khoá ngoài cửa không làm ra được chìa. Hai khoá này cũng vậy.
-
-## Viết thử
-
-**Bước 1: tạo cặp khoá**, trên máy bạn (Windows: trong PowerShell):
+Máy vừa lên mạng là có chương trình tự động dò mật khẩu. Mật khẩu có thể đoán trúng, còn cặp khoá thì trên thực tế là không, nên ta vào bằng khoá. Tạo nó trên máy bạn (Windows: trong PowerShell):
 
 ```bash
 ssh-keygen -t ed25519
 ```
 
-Nhấn Enter để giữ chỗ cất mặc định. Đã có khoá từ trước thì trả lời `n`. Đặt một mật khẩu cho khoá, để mất laptop chưa phải là mất server. In khoá công khai ra:
+Nhấn Enter để giữ chỗ cất mặc định. Đã có khoá từ trước thì trả lời `n`. Đặt một mật khẩu cho khoá, để mất laptop chưa phải là mất server.
+
+Lệnh đó tạo ra hai file. File có đuôi `.pub` là khoá công khai, sẽ đặt trên server, ai thấy cũng không sao. File kia là khoá riêng, nằm yên trên máy bạn, không gửi cho ai. In khoá công khai ra, lát nữa cần dán:
 
 ```bash
 cat ~/.ssh/id_ed25519.pub
 ```
 
-**Bước 2: thuê máy.** Ở trang của nhà cung cấp, chọn:
-
-- Hệ điều hành **Ubuntu Server 26.04 LTS**.
-- 2 GB RAM, ở nơi gần người dùng.
-- Mục SSH key: dán dòng vừa in, bắt đầu bằng `ssh-ed25519`.
-
-Xem giá trước khi bấm. Tắt máy thường vẫn bị tính tiền, phải **xoá** mới hết. Dưới đây địa chỉ máy là `203.0.113.10`, hãy thay bằng của bạn.
-
-**Bước 3: vào máy.** User `root` có mọi quyền:
-
-```bash
-ssh root@203.0.113.10
-```
-
-Lần đầu, SSH in **dấu vân tay** của máy và hỏi bạn có tin không. So với dấu trên trang của nhà cung cấp nếu có, rồi gõ `yes`. Nơi nào cho sẵn user `ubuntu` thì vào bằng tên đó, bỏ bước 4, và dùng nó thay cho `deploy`.
-
-**Bước 4: tạo user thường.** Gõ nhầm một lệnh khi là `root` có thể hỏng cả máy, nên ta làm một user khác:
-
-```bash
-adduser deploy
-adduser deploy sudo
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
-```
-
-- `adduser` hỏi mật khẩu mới. Nó dùng cho `sudo`, lệnh mượn quyền `root` cho một việc.
-- Hai dòng `install` chép khoá công khai sang `deploy`.
-
-**Giữ cửa sổ này mở.** Mở cửa sổ thứ hai, vào bằng `ssh deploy@203.0.113.10`. Vào được rồi mới làm tiếp, ở cửa sổ thứ hai.
-
-**Bước 5: tắt đăng nhập bằng mật khẩu.** Gõ `sudo nano /etc/ssh/sshd_config.d/00-hardening.conf`, ghi ba dòng, lưu bằng Ctrl+O và Enter, thoát bằng Ctrl+X:
-
-```text
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-```
-
-Kiểm tra cú pháp, rồi cho SSH đọc lại:
-
-```bash
-sudo sshd -t && sudo systemctl reload ssh
-```
-
-**Bước 6: bật tường lửa.** Chỉ mở SSH và hai cổng web:
-
-```bash
-sudo ufw allow OpenSSH
-sudo ufw allow 80,443/tcp
-sudo ufw enable
-```
-
-Dòng đầu phải chạy trước `enable`, nếu không bạn tự khoá mình ở ngoài.
-
-**Bước 7: cập nhật và cài Docker.**
-
-```bash
-sudo apt update && sudo apt upgrade
-sudo apt install docker.io docker-compose-v2
-sudo usermod -aG docker deploy
-```
-
-Dòng cuối cho `deploy` gõ `docker` không cần `sudo`. Ai dùng được Docker thì chiếm được quyền `root`, nên khoá của `deploy` quý như khoá của `root`. Gõ `exit` rồi vào lại để quyền mới có hiệu lực.
-
-## Bên trong máy
-
-Khoá riêng không bao giờ đi qua mạng. Máy bạn dùng nó **ký** lên một đoạn dữ liệu chỉ có ở lần kết nối này. Server dùng khoá công khai kiểm tra chữ ký:
+Khoá riêng cũng không đi qua mạng lúc đăng nhập. Máy bạn dùng nó ký lên một đoạn dữ liệu chỉ có ở lần kết nối này, server kiểm tra chữ ký bằng khoá công khai:
 
 ```java run
 import java.security.KeyPair;
@@ -135,21 +60,76 @@ Phiên này: true
 Dùng lại cho phiên khác: false
 ```
 
-Khoá ký JWT của bạn vừa ký vừa kiểm tra được. Ở đây hai việc tách ra: server chỉ kiểm tra được, không ký thay bạn được.
+Khoá JWT của bạn vừa ký vừa kiểm tra được. Ở đây server chỉ kiểm tra, không ký thay bạn được. Chữ ký bị chép trộm cũng không dùng lại cho lần sau được.
 
-Vì sao tắt mật khẩu? Máy vừa lên mạng là có chương trình tự động dò mật khẩu. Mật khẩu có thể đoán trúng, khoá thì thực tế là không.
+## Thuê máy và vào lần đầu
 
-## Chỗ hay sai
+Ở trang của nhà cung cấp, chọn:
 
-**`Permission denied (publickey)`.** Server không nhận khoá nào của bạn. Xem lại tên user, và file `authorized_keys` của user đó.
+- Hệ điều hành Ubuntu Server 26.04 LTS.
+- 2 GB RAM, ở nơi gần người dùng.
+- Mục SSH key: dán dòng vừa in, bắt đầu bằng `ssh-ed25519`.
 
-**Đóng cửa sổ cũ quá sớm.** Lúc đó sửa sai thì chỉ còn vào được bằng console trên trang của nhà cung cấp.
+Xem giá trước khi bấm. Tắt máy thường vẫn bị tính tiền, phải xoá máy mới hết. Dưới đây địa chỉ máy là `203.0.113.10`, hãy thay bằng của bạn.
 
-**Tưởng `ufw` chặn được mọi cổng.** Cổng mà Docker mở bằng `ports` đi vòng qua `ufw`. Vì vậy database không được có `ports`.
+```bash
+ssh root@203.0.113.10
+```
+
+Lần đầu, SSH in dấu vân tay (fingerprint) của máy và hỏi bạn có tin không. So với dấu trên trang của nhà cung cấp nếu có, rồi gõ `yes`. Báo `Permission denied (publickey)` thì server không nhận khoá nào của bạn, thường do sai tên user hoặc dán thiếu khoá.
+
+Bạn đang là `root`, user có mọi quyền, gõ nhầm một lệnh có thể hỏng cả máy. Nên tạo một user thường tên `deploy` rồi dùng nó từ đây. Nơi nào cho sẵn user `ubuntu` thì vào bằng tên đó, bỏ đoạn này, và dùng nó thay cho `deploy`.
+
+```bash
+adduser deploy
+adduser deploy sudo
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+```
+
+`adduser` hỏi mật khẩu mới, để dành cho `sudo`, lệnh mượn quyền `root` cho một việc. Hai dòng `install` chép khoá công khai sang `deploy`.
+
+## Khoá cửa mà không tự nhốt mình
+
+Giữ cửa sổ này mở. Mở cửa sổ thứ hai, vào bằng `ssh deploy@203.0.113.10`. Vào được rồi mới làm tiếp, ở cửa sổ thứ hai. Đóng cửa sổ cũ sớm mà cấu hình sai thì chỉ còn đường vào bằng console trên trang của nhà cung cấp.
+
+Tắt đăng nhập bằng mật khẩu và bằng `root`: gõ `sudo nano /etc/ssh/sshd_config.d/00-hardening.conf`, ghi ba dòng, lưu bằng Ctrl+O và Enter, thoát bằng Ctrl+X.
+
+```text
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+```
+
+Kiểm tra cú pháp, đúng thì cho SSH đọc lại:
+
+```bash
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+Rồi bật tường lửa, chỉ mở SSH và hai cổng web. Dòng đầu phải chạy trước `enable`, nếu không bạn mất luôn đường SSH:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw enable
+```
+
+Tường lửa này có một lỗ: cổng mà Docker mở bằng `ports` đi vòng qua `ufw`. Vì vậy `compose.prod.yaml` không ghi `ports` cho database.
+
+Giờ thì cập nhật máy và cài Docker:
+
+```bash
+sudo apt update && sudo apt upgrade
+sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker deploy
+```
+
+Dòng cuối cho `deploy` gõ `docker` không cần `sudo`. Ai dùng được Docker thì chiếm được quyền `root`, nên hãy giữ khoá của `deploy` như khoá của `root`. Gõ `exit` rồi vào lại để quyền mới có hiệu lực.
 
 ## Tự làm
 
-1. Làm đủ bảy bước.
+1. Làm hết các phần trên với máy của bạn.
 2. Từ máy bạn, thử vào bằng `root`. Phải bị từ chối:
 
 ```text

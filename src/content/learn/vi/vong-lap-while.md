@@ -4,15 +4,67 @@ goal: Lặp tới khi đạt điều kiện, dù không biết trước phải l
 minutes: 12
 ---
 
-Bạn hỏi khách chấm món ăn từ 1 đến 5 sao. Có người gõ 0, có người gõ 9. Bạn phải hỏi lại tới khi nhận được số hợp lệ, mà không biết trước sẽ phải hỏi mấy lần. `for` cần một con số để đếm, còn ở đây bạn chỉ có một điều kiện.
+Nam bỏ ống mỗi ngày 30 nghìn, muốn có ít nhất 100 nghìn để mua đôi dép. Hỏi mấy ngày thì đủ? `for` cần biết trước số lần lặp, mà số lần lặp lại chính là thứ Nam đang hỏi.
 
-## Nói dễ hiểu
+## Còn thiếu thì còn bỏ thêm
 
-`while` lặp lại một đoạn code **chừng nào điều kiện còn đúng**. Điều kiện sai thì dừng.
+```java trace
+void main() {
+    int saved = 0;
+    int days = 0;
+    while (saved < 100) {
+        saved = saved + 30;
+        days++;
+    }
+    IO.println(days + " ngày, được " + saved + " nghìn");
+}
+```
 
-Giống như nêm nồi canh: còn nhạt thì thêm chút muối rồi nếm lại. Không ai định trước là nêm mấy lần. Mỗi lần nếm là một lần kiểm tra điều kiện.
+```output
+4 ngày, được 120 nghìn
+```
 
-## Viết thử
+`while` chỉ có một điều kiện trong ngoặc. Còn đúng thì chạy thân rồi quay lại hỏi, sai thì đi tiếp. Tiền trong ống tính bằng nghìn, `saved < 100` nghĩa là còn thiếu.
+
+Nam định để dành 100 mà ra tới 120. Hết ngày thứ ba trong ống có 90, vẫn thiếu, nên thân chạy thêm một lượt trọn vẹn. Máy không canh `saved` từng giây một, nó chỉ hỏi khi quay về dòng `while`.
+
+Bản đã biên dịch của vòng lặp này gồm hai lệnh nhảy: điều kiện sai thì nhảy ra sau vòng lặp, chạy hết thân thì nhảy về chỗ hỏi. `for` dịch ra cũng y như vậy. Hai cách viết chỉ khác nhau với người đọc.
+
+## Nghĩ "tới khi" mà viết "chừng nào"
+
+Trong đầu Nam, câu này là "bỏ ống tới khi đủ 100". Viết nguyên câu đó thành code thì ra:
+
+```java run
+void main() {
+    int saved = 0;
+    while (saved >= 100) {
+        saved = saved + 30;
+    }
+    IO.println("Để dành được: " + saved);
+}
+```
+
+```output
+Để dành được: 0
+```
+
+Ống trống trơn. `while` đọc là "chừng nào còn", và lúc đầu `0 >= 100` đã sai nên thân không chạy lần nào. Điều kiện của `while` là điều kiện để lặp tiếp, ngược với điều kiện để dừng. Muốn dừng khi `saved >= 100` thì viết `saved < 100`.
+
+Còn đoạn này thì chạy mãi không dừng:
+
+```java
+int saved = 0;
+int days = 0;
+while (saved < 100) {
+    days++;
+}
+```
+
+Ngày cứ tăng mà không ai bỏ tiền vào ống. `saved` mãi bằng 0, `0 < 100` mãi đúng. Viết xong một `while`, bạn dò trong thân xem dòng nào làm cho điều kiện có lúc thành sai. Không thấy dòng nào là có chuyện. Lỡ bấm chạy cũng không sao, trang này tự ngắt khi quá thời gian.
+
+## Hỏi lại tới khi khách gõ đúng
+
+Chuyện bỏ ống còn tính nhẩm được số ngày. Chuyện này thì chịu: quán mời khách chấm món từ 1 đến 5 sao, và có người gõ 0, có người gõ 9.
 
 ```java run stdin="0\n9\n4"
 void main() {
@@ -33,12 +85,11 @@ Chỉ nhận từ 1 đến 5, nhập lại:
 Đã ghi 4 sao
 ```
 
-Ở lần chạy này, người dùng gõ lần lượt 0, 9 rồi 4.
+Khách này gõ 0, rồi 9, rồi 4. `stars < 1 || stars > 5` là "số chưa hợp lệ", còn chưa hợp lệ thì còn hỏi. Dòng đọc số trong thân cất vào chính biến `stars` cũ, không có `int` ở đầu, nhờ vậy lần hỏi sau mới có câu trả lời khác.
 
-- `stars < 1 || stars > 5`: số nhỏ hơn 1 **hoặc** lớn hơn 5, tức là số chưa hợp lệ. Còn chưa hợp lệ thì còn hỏi.
-- Dòng `stars = …` trong thân đọc số mới vào **chính biến đó**. Nhờ vậy lần kiểm tra sau có thể ra kết quả khác.
+## Gõ 0 là hết
 
-Có khi bạn chỉ biết lúc nào dừng khi đang ở giữa thân. Lúc đó dùng `break`, nghĩa là "thoát khỏi vòng lặp ngay":
+Có khi đang ở giữa thân mới biết đã tới lúc dừng. Sổ chi tiêu nhận từng khoản một, gõ 0 nghĩa là hết:
 
 ```java run stdin="35000\n20000\n0"
 void main() {
@@ -58,63 +109,9 @@ void main() {
 Tổng chi: 55000
 ```
 
-`while (true)` có điều kiện luôn đúng, nên chỉ `break` mới dừng được nó. Người dùng gõ 0 là hết khoản chi, và số 0 không bị cộng vào tổng.
+`break` là thoát khỏi vòng lặp ngay tại chỗ. `while (true)` có điều kiện luôn đúng nên chỉ `break` mới dừng được nó. Vì máy thoát trước dòng cộng, số 0 không bị tính là một khoản chi.
 
-## Bên trong máy
-
-Mỗi ngày bạn bỏ ống 30 nghìn, muốn có ít nhất 100 nghìn. Bấm từng dòng để xem máy quyết định dừng lúc nào.
-
-```java trace
-void main() {
-    int saved = 0;
-    int days = 0;
-    while (saved < 100) {
-        saved = saved + 30;
-        days++;
-    }
-    IO.println(days + " ngày, được " + saved + " nghìn");
-}
-```
-
-```output
-4 ngày, được 120 nghìn
-```
-
-Máy không canh chừng `saved` liên tục. Nó chỉ xét điều kiện **ở dòng `while`**, trước mỗi vòng. Vì vậy thân vòng lặp luôn chạy trọn rồi mới tới lượt kiểm tra tiếp theo.
-
-Khi biên dịch, vòng lặp trở thành hai lệnh nhảy. Lệnh thứ nhất nằm ở chỗ kiểm tra: điều kiện sai thì nhảy ra sau vòng lặp. Lệnh thứ hai nằm ở cuối thân: nhảy về chỗ kiểm tra. `for` cũng được dịch ra đúng kiểu này. Hai cách viết khác nhau ở chỗ người đọc thấy gì, không khác ở việc máy làm.
-
-## Chỗ hay sai
-
-**Quên đổi biến trong điều kiện.** Đoạn này không bao giờ dừng:
-
-```java
-int saved = 0;
-int days = 0;
-while (saved < 100) {
-    days++;
-}
-```
-
-`saved` mãi bằng 0 nên `0 < 100` luôn đúng. Viết xong một `while`, hãy tìm trong thân dòng nào làm cho điều kiện có thể thành sai. Lỡ chạy rồi cũng không sao: trang này tự ngắt chương trình khi quá thời gian.
-
-**Viết điều kiện dừng thay cho điều kiện lặp.** Bạn nghĩ "lặp **tới khi** đủ 100", rồi viết đúng như vậy:
-
-```java run
-void main() {
-    int saved = 0;
-    while (saved >= 100) {
-        saved = saved + 30;
-    }
-    IO.println("Để dành được: " + saved);
-}
-```
-
-```output
-Để dành được: 0
-```
-
-`while` nghĩa là "chừng nào còn", không phải "tới khi". Lúc đầu `0 >= 100` sai, nên thân không chạy lần nào. Muốn dừng khi `saved >= 100` thì phải viết điều ngược lại: `saved < 100`.
+Viết kiểu này tiện, đổi lại người đọc phải tìm trong thân mới biết khi nào dừng. Điều kiện nào ghi được lên dòng `while` thì nên ghi ở đó.
 
 ## Tự làm
 
@@ -122,8 +119,8 @@ Gửi tiết kiệm một khoản, mỗi năm tiền lãi được cộng vào g
 
 ## Tự kiểm tra
 
-::::deep[Bỏ ống mỗi ngày 30, mục tiêu 100. Vì sao kết quả là 120 mà không phải 100?]
-Hết ngày thứ ba `saved` là 90, vẫn nhỏ hơn 100 nên máy chạy thêm một vòng. Vòng đó cộng trọn 30. Điều kiện chỉ được xét trước mỗi vòng, không xét giữa chừng.
+::::deep[Nam đổi ý, bỏ ống mỗi ngày 50. Vòng lặp chạy mấy lần, trong ống có bao nhiêu?]
+Hai lần, được đúng 100. Quay lại dòng `while`, `100 < 100` sai nên máy dừng. Viết `saved <= 100` thì Nam bỏ thêm một ngày thừa.
 ::::
 
 ::::deep[Trong ví dụ chấm sao, chuyện gì xảy ra nếu người dùng gõ 4 ngay lần đầu?]

@@ -4,15 +4,13 @@ goal: Cho máy in vài dòng chữ ra màn hình, và biết code đi qua nhữn
 minutes: 12
 ---
 
-Một quán cà phê muốn màn hình ở cửa hiện lời chào và giờ đóng cửa. Máy tính không tự đoán được ý đó, bạn phải viết ra từng việc theo cách mà nó đọc được. Bạn chưa cần cài gì cả, code được viết ngay trên trang này.
+Quán cà phê Mây mới lắp một cái màn hình ở cửa, muốn nó hiện lời chào và giờ đóng cửa. Màn hình không tự biết phải hiện gì. Có người phải viết ra từng dòng cho nó, và hôm nay người đó là bạn.
 
-## Nói dễ hiểu
+Bạn chưa cần cài gì cả, code được viết ngay trên trang này.
 
-**Chương trình** (program) là một danh sách việc viết sẵn để máy tính làm theo. Phần chữ bạn viết ra gọi là **code**. **Java** là một ngôn ngữ để viết code, có từ vựng và luật chấm câu riêng.
+## Cho màn hình nói ba câu
 
-Chương trình giống tờ công thức nấu ăn: làm từ trên xuống, xong bước này mới tới bước sau. Khác ở chỗ người nấu thấy công thức thiếu thì tự thêm vào, còn máy chỉ làm đúng những gì bạn viết.
-
-## Viết thử
+Bấm chạy đoạn này xem nó in ra gì:
 
 ```java run
 void main() {
@@ -31,41 +29,17 @@ Hôm nay mở tới 22 giờ
 22
 ```
 
-| Phần | Nghĩa |
-| --- | --- |
-| `void main()` | Nơi chương trình bắt đầu chạy. Bài về hàm sẽ giải thích từng chữ, giờ bạn cứ chép y nguyên. |
-| `{` và `}` | Chỗ mở đầu và chỗ kết thúc của danh sách việc. |
-| `IO.println(…)` | In thứ nằm trong ngoặc tròn ra màn hình rồi xuống dòng. `println` là viết tắt của "print line". |
-| `"…"` | Chữ giữa hai dấu ngoặc kép được giữ nguyên. |
-| `;` | Hết một lệnh, giống dấu chấm hết câu. |
-| `// …` | Ghi chú cho người đọc. Máy bỏ qua từ `//` tới hết dòng. |
+Bạn vừa chạy một chương trình (program), tức là một danh sách việc viết sẵn để máy làm theo. Phần chữ viết ra gọi là code, và thứ tiếng dùng để viết ở đây là Java.
 
-So hai dòng cuối. Có ngoặc kép, `20 + 2` là chữ nên được in y nguyên. Không có ngoặc kép, đó là phép cộng nên máy tính xong mới in.
+Mỗi dòng `IO.println(…)` bảo máy in thứ nằm trong ngoặc ra màn hình rồi xuống dòng. Dấu `;` ở cuối là hết một lệnh, như dấu chấm hết câu. Dòng bắt đầu bằng `//` là lời ghi chú cho người đọc code, máy bỏ qua nó.
 
-## Bên trong máy
+Còn `void main()` cùng hai dấu `{` `}` là chỗ chương trình bắt đầu và kết thúc. Bài về hàm sẽ giải thích từng chữ, giờ bạn cứ chép y nguyên.
 
-Bộ xử lý (CPU) là bộ phận tính toán của máy. Nó chỉ hiểu **mã máy**: những dãy số, mỗi dãy là một việc rất nhỏ. Nó không đọc được `IO.println`, nên code phải đi qua vài bước.
+Giờ nhìn kỹ hai dòng cuối của kết quả. Cùng là `20 + 2` mà một dòng in y nguyên, một dòng ra 22. Khác nhau ở cặp ngoặc kép: có ngoặc kép thì đó là chữ, máy giữ nguyên. Không có thì đó là phép tính, máy tính xong mới in.
 
-```mermaid
-flowchart LR
-    A["Code Java"] --> B["Trình biên dịch"]
-    B --> C["Bytecode"]
-    C --> D["JVM"]
-    D --> E["Màn hình"]
-```
+## Quên một dấu chấm phẩy
 
-1. Code bạn gõ được lưu thành file `Main.java`, gọi là **mã nguồn** (source code).
-2. **Trình biên dịch** (compiler) đọc hết file và soát xem có đúng luật của Java không. Sai một chỗ là nó báo lỗi và dừng, **chưa dòng nào được chạy**.
-3. Nếu đúng, nó dịch file đó sang **bytecode**: những lệnh ngắn viết cho JVM đọc.
-4. **JVM** (Java Virtual Machine, máy ảo Java) là một chương trình khác. Nó đọc bytecode, cho CPU làm từng việc, và đưa chữ ra màn hình.
-
-Vì sao không dịch thẳng sang mã máy? Vì mỗi loại CPU có mã máy riêng, Windows và Linux cũng làm việc khác nhau. Java dịch một lần ra bytecode, rồi JVM trên từng máy lo phần còn lại.
-
-Trên SteelReed, các bước này diễn ra ở máy chủ, tức là một máy tính ở xa, rồi kết quả được gửi về trình duyệt của bạn.
-
-## Chỗ hay sai
-
-**Quên dấu chấm phẩy.**
+Ai mới viết Java cũng gặp cảnh này, nên gặp luôn bây giờ cho quen:
 
 ```java fails
 void main() {
@@ -80,9 +54,31 @@ Main.java:2: error: ';' expected
                                    ^
 ```
 
-Đọc từ trái sang: file `Main.java`, dòng 2, lỗi "đang chờ dấu `;`". Dấu `^` chỉ chỗ cần thêm.
+Nhìn hơi sợ, nhưng câu này chỉ đường khá rõ. Trong file `Main.java`, dòng 2, máy đang chờ một dấu `;`, và dấu `^` chỉ đúng chỗ cần thêm.
 
-**Gõ sai chữ hoa, chữ thường.** Với Java, `IO` và `io` là hai tên khác nhau:
+Để ý là chẳng có dòng nào được in ra, kể cả dòng dưới vốn viết đúng. Muốn hiểu vì sao thì phải xem code đi qua đâu trước khi chạy.
+
+## Từ chữ bạn gõ tới màn hình
+
+Bộ phận tính toán của máy là CPU, và nó không đọc được `IO.println`. Nó chỉ hiểu mã máy, là những dãy số mà mỗi dãy là một việc rất nhỏ. Ở giữa phải có người dịch:
+
+```mermaid
+flowchart LR
+    A["Code Java"] --> B["Trình biên dịch"]
+    B --> C["Bytecode"]
+    C --> D["JVM"]
+    D --> E["Màn hình"]
+```
+
+Người đầu tiên là trình biên dịch (compiler). Nó đọc hết file, soát xem có đúng luật của Java không, sai một chỗ là báo lỗi rồi dừng. Vì vậy thiếu một dấu `;` thì chưa dòng nào được chạy.
+
+Đúng hết thì nó dịch code sang bytecode, một loại lệnh ngắn viết cho JVM đọc. JVM (Java Virtual Machine, máy ảo Java) là một chương trình khác, nó đọc bytecode, sai CPU làm từng việc và đưa chữ ra màn hình.
+
+Sao không dịch thẳng ra mã máy cho nhanh? Vì mỗi loại CPU có một thứ mã máy riêng, Windows với Linux cũng làm việc khác nhau. Java chỉ dịch một lần ra bytecode, còn chuyện hợp với từng máy thì để JVM lo. Trên SteelReed, các bước này chạy ở một máy chủ ở xa rồi kết quả được gửi về trình duyệt của bạn.
+
+## Chữ hoa chữ thường
+
+Một lỗi nữa bạn sẽ gặp sớm:
 
 ```java fails
 void main() {
@@ -95,11 +91,11 @@ error: cannot find symbol
 symbol:   variable io
 ```
 
-`cannot find symbol` nghĩa là "không tìm thấy cái tên này". Gặp nó, hãy soát chính tả trước.
+`cannot find symbol` là "không tìm thấy cái tên này". Với Java, `IO` và `io` là hai tên khác nhau. Gặp câu này thì soát chính tả trước đã.
 
 ## Tự làm
 
-In đủ bốn dòng mà đề yêu cầu, trong đó có một dòng để máy tự tính. **Chạy ví dụ** cho bạn xem code in ra gì. **Nộp bài** thì máy chấm so từng dòng với đáp án.
+In đủ bốn dòng mà đề yêu cầu, trong đó có một dòng để máy tự tính. Nút "Chạy ví dụ" cho bạn xem code in ra gì, còn "Nộp bài" thì máy so từng dòng với đáp án.
 
 ## Tự kiểm tra
 

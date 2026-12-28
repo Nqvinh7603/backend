@@ -51,15 +51,16 @@ describe("admin group of the main sidebar", () => {
   });
 });
 
-const MAIN = ["roadmap", "exercises", "interview", "posts", "pro"];
+const MAIN = ["roadmap", "exercises", "interview", "course", "posts", "pro"];
 const itemsOf = (key: "main" | "mine") => groups.find((group) => group.key === key)!.items;
 
-describe("main group: five entries in learning order (27/12/2026)", () => {
+describe("main group: six entries in learning order (28/12/2026)", () => {
   it("Given a guest or a member, Then the same entries in this order, with labels and links in both languages", () => {
     expect(itemsOf("main").map((item) => [item.key, item.label, item.href])).toEqual([
-      ["roadmap", "Học", "/roadmap/"],
+      ["roadmap", "Lộ trình", "/roadmap/"],
       ["exercises", "Luyện tập", "/practice/"],
       ["interview", "Phỏng vấn", "/interview/"],
+      ["course", "Khoá học", "/courses/"],
       ["posts", "Thư viện", "/posts/"],
       ["pro", "Gói Pro", "/pro/"],
     ]);
@@ -94,7 +95,7 @@ describe("main group: five entries in learning order (27/12/2026)", () => {
     ["/roadmap/interview/", "interview"],
     ["/jd/", "interview"],
     ["/learn/vong-lap-for/", "roadmap"],
-    ["/courses/git/", "posts"],
+    ["/courses/git/", "course"],
     ["/resources/", "posts"],
     ["/pro/", "pro"],
     ["/me/pro/", "pro"],

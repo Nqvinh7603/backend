@@ -5,7 +5,7 @@ minutes: 12
 kind: sheet
 ---
 
-You will use both tools every day at work. SQL looks after the data, Git looks after the history of your code. Cover the right-hand column, explain each row, and open a lesson only where you get stuck.
+Cover the right-hand column, look at the left one and explain each row aloud. If it comes out smoothly, move on; if you get stuck, open that lesson and reread it. The whole sheet takes about ten minutes.
 
 ## SQL, one sentence each
 
@@ -18,11 +18,11 @@ You will use both tools every day at work. SQL looks after the data, Git looks a
 | [JOIN](https://steelreed.com/en/learn/noi-bang-join/) | Puts rows of two tables together by a condition. |
 | [LEFT JOIN](https://steelreed.com/en/learn/left-join-va-null/) | Keeps every row on the left and fills the gaps with NULL. |
 | [GROUP BY](https://steelreed.com/en/learn/gom-nhom-group-by/) | Sorts rows into piles; each pile gives one row of the result. |
-| [Primary and foreign key](https://steelreed.com/en/learn/thiet-ke-bang/) | A primary key identifies a row. A foreign key points to a row in another table that must exist. |
+| [Primary and foreign key](https://steelreed.com/en/learn/thiet-ke-bang/) | A primary key identifies a row. A foreign key points to a real row in another table. |
 | [Index](https://steelreed.com/en/learn/index/) | The index at the back of a book: finding is faster, writing a little slower. |
 | [Transaction](https://steelreed.com/en/learn/transaction/) | Several statements as one job: all of it is done, or none of it. |
 
-This query uses nearly all of them. It asks: in December, how much went to each category, including those with no spending?
+In December, how much went to each category, including those with no spending? Answering that takes nearly everything in the table:
 
 ```sql run
 SELECT c.name, COALESCE(SUM(e.amount), 0) AS total
@@ -45,7 +45,7 @@ ORDER BY total DESC;
  Sức khoẻ |       0
 ```
 
-The date condition sits in `ON`, not in `WHERE`. In `WHERE`, a category without spending has NULL as its date and is thrown out, so the `LEFT JOIN` would be for nothing.
+Notice that the date condition sits in `ON`. Move it to `WHERE` and a category without spending, whose date is NULL, is thrown out, so the `LEFT JOIN` would be for nothing.
 
 ## Git, one job one command
 
@@ -97,4 +97,4 @@ It fetches the new commits from the remote, then merges them into the branch you
 
 ## When to move on
 
-You can write "the total for each category in one month" without looking, and your expense tracker is on GitHub. The next stage joins the two: your Java code will talk to PostgreSQL by itself, behind a web address.
+When you can write "the total for each category in one month" without looking, and your expense tracker is on GitHub. Right now it still saves to a file. In the next stage your Java code will talk to PostgreSQL by itself, and other people will reach it through a web address.

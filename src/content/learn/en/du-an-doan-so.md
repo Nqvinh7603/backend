@@ -5,11 +5,11 @@ minutes: 45
 kind: project
 ---
 
-So far every lesson has been a separate piece. This project puts the pieces together into a game that you can hand to somebody else to play.
+You have variables, `if`, loops, methods, and a computer that runs Java. Put together, they are enough for a game: the computer thinks of a number from 1 to 100, the player guesses, the computer answers too high or too low, and there are at most 7 turns.
 
-## What you will build
+## What one game looks like
 
-The computer keeps a secret number from 1 to 100. The player guesses and the computer answers too high or too low. There are at most 7 turns. One game looks like this, where `>` marks what the player types:
+Lines starting with `>` are typed by the player:
 
 ```text
 > 50
@@ -22,11 +22,11 @@ Only 1 to 100
 Correct, 3 turns
 ```
 
-200 is out of range, so it does not count as a turn.
+200 is out of range, so the computer only gives a reminder and does not count it as a turn.
 
-## Break it down
+## Five steps, each one running
 
-Do not write the whole game at once. Each step below is a program that runs, and each one adds a single idea:
+If you write everything before running it, it is hard to tell where it went wrong. Each step below is a program that runs and adds a single idea to the one before:
 
 1. One guess, one answer.
 2. Keep guessing until correct, and count the turns.
@@ -34,7 +34,7 @@ Do not write the whole game at once. Each step below is a program that runs, and
 4. Add the limit of 7 turns and reject numbers out of range.
 5. Let the computer pick the secret number.
 
-Up to step 4, the secret number is **typed in on the first line**. That way every run gives the same result, which makes it possible for you to check your work and for the judge to grade it.
+Until the end of step 4 the secret number is typed in on the first line. That way every run gives the same result, so you can check your work and the judge can grade it.
 
 ## Step 1: one guess
 
@@ -60,7 +60,7 @@ Run it three times, once per branch: guess 50, guess 80, guess 63. Move on when 
 
 ## Step 2: guess until correct
 
-You cannot know how many guesses the player needs, so use `while`. The variable `turns` counts them. Create it outside the loop, or every round would start with a new one.
+Nobody knows how many guesses the player will need, so this is a job for `while`. The variable `turns` counts them, and it is created outside the loop so that it does not start over in every round.
 
 ```java run stdin="63\n50\n75\n63"
 void main() {
@@ -88,11 +88,11 @@ Too high
 Correct, 3 turns
 ```
 
-On a correct guess, `break` leaves the loop at once. That leaves only two possibilities for the `if` below it: too low or too high.
+On a correct guess, `break` leaves at once. That leaves just two possibilities for the `if` below, too low or too high.
 
 ## Step 3: move the hint into a method
 
-The loop body does two jobs: it runs the game and it picks the hint. Move the second job into a method.
+The loop body now runs the game and also picks the hint. The next step adds two more rules to it, so tidy up while it is small:
 
 ```java run stdin="63\n50\n75\n63"
 String hint(int secret, int guess) {
@@ -123,35 +123,34 @@ Too high
 Correct, 3 turns
 ```
 
-The output is the same as in step 2, and that is the point. Changing how code is written without changing what it does is called **refactoring**. Afterwards, run the old input again to make sure nothing broke.
+The output is identical to step 2, as it should be. Changing how code is written without changing what it does is called refactoring. Afterwards, run the old input again to make sure nothing broke.
 
-## Step 4: the full rules
+## Step 4: the two remaining rules
 
-You write this step yourself and submit it to the judge. Two rules are left:
+You write this step yourself and submit it to the judge. Add one rule at a time and run the program after each. The judged version prints its messages in Vietnamese; the exercise gives you the exact text to copy.
 
-- **A number outside 1 to 100**: print the reminder and do not count a turn. So the check has to come **before** `turns++`.
-- **At most 7 turns**: a wrong seventh guess still gets its hint, then the game prints that the turns are used up, shows the secret number and stops. Think about what the condition of the `while` should become, or where a second `break` should go.
+The first rule: for a number outside 1 to 100, print the reminder and do not count a turn. For the turn not to count, the check has to come before `turns++`.
 
-Add one rule at a time and run the program after each. The judged version prints its messages in Vietnamese; the exercise gives you the exact text to copy.
+The second rule: at most 7 turns. A wrong seventh guess still gets its hint, then the game says the turns are used up, shows the secret number and stops. You can change the condition of the `while` or add a second `break`. Either way, work out how the code after the loop can tell whether the player won or lost.
 
 ## Step 5: let the computer choose
 
-On your own computer, replace the line that reads `secret` with these two:
+In the version on your own computer, replace the line that reads `secret` with these two:
 
 ```java
 Random random = new Random();
 int secret = random.nextInt(1, 101);
 ```
 
-`new Random()` creates a random number generator. `nextInt(1, 101)` gives a number from 1 up to but **not including** 101, so 1 to 100. It follows the same rule as `substring`: the left number is in, the right number is out.
+`new Random()` creates a random number generator. `nextInt(1, 101)` gives a number from 1 up to but not including 101, so 1 to 100. It follows the same rule as `substring`: the left number is in, the right number is out.
 
-A compact file, one with just `void main()`, can use `Random` straight away. If you write the `public class Main` form, add `import java.util.Random;` at the top of the file so that Java knows where to find `Random`.
+A compact file, one with just `void main()`, can use `Random` straight away. In the `public class Main` form, add `import java.util.Random;` at the top of the file so that Java knows where to find `Random`.
 
-The player no longer sees the secret number, so print a line inviting them to guess at the start. In the version you submit, keep reading the number from the first line and print nothing extra.
+The player no longer sees the secret number, so print a line at the start inviting them to guess. In the version you submit, keep reading the number from the first line and print nothing extra.
 
 ## Check yourself
 
-Your game is right when all four of these work, with 63 as the secret number:
+Set the secret number to 63 and play four games:
 
 - Guess 63 first: correct in 1 turn.
 - Guess 0, 101, then 63: two reminders, and still correct in 1 turn.

@@ -4,22 +4,13 @@ goal: Mỗi đêm có một bản sao của database ở nơi khác, và bạn �
 minutes: 40
 ---
 
-Code của bạn nằm trên GitHub, image nằm trên GHCR. Khoản chi của người dùng thì chỉ có một bản, trong volume trên server. Một lệnh `DELETE` quên `WHERE`, một ổ đĩa hỏng, một lần gõ `down -v`, là mất.
+Tối thứ sáu, bạn vào database trên server xoá một khoản chi thử, và gõ `DELETE` quên `WHERE`. Lan mất sạch ba tháng ghi chép. Code thì có GitHub giữ, image có GHCR giữ. Còn dữ liệu của Lan chỉ có đúng một bản, trong volume trên server, và volume vừa làm đúng điều bạn bảo.
 
-## Nói dễ hiểu
+Phải có một bản chép cất riêng, gọi là bản sao lưu (backup), và phải biết dựng lại dữ liệu từ nó, tức là khôi phục (restore).
 
-**Sao lưu** (backup) là một bản chép dữ liệu ở một thời điểm, cất riêng ra. **Khôi phục** (restore) là dựng lại dữ liệu từ bản chép đó.
+## Chép cả database ra một file
 
-Volume không phải là bản sao lưu. Nó giữ dữ liệu qua những lần thay container, nhưng xoá nhầm một dòng thì volume cũng mất dòng đó.
-
-Hai câu cần trả lời trước:
-
-- Mất tối đa bao nhiêu dữ liệu thì chịu được? Sao lưu mỗi đêm nghĩa là có thể mất gần một ngày.
-- Bao lâu thì phải chạy lại được?
-
-## Viết thử
-
-**Bước 1: script sao lưu.** Trong dự án, tạo `scripts/backup.sh`:
+PostgreSQL có sẵn chương trình `pg_dump`, đọc cả database rồi ghi ra một file. Bọc nó trong một script để gọi cho gọn. Trong dự án, tạo `scripts/backup.sh`:
 
 ```bash file="scripts/backup.sh"
 #!/usr/bin/env bash
@@ -41,12 +32,13 @@ find backups -name 'expenses-*.dump' -mtime +14 -delete
 echo "Saved $FILE ($(wc -c < "$FILE" | tr -d ' ') bytes)"
 ```
 
-- `set -euo pipefail`: một lệnh hỏng thì dừng ngay, không chạy tiếp như không có gì.
-- `cd "$(dirname "$0")/.."`: đứng ở thư mục chứa `scripts`, dù ai gọi từ đâu.
-- `pg_dump`: chương trình của PostgreSQL, đọc cả database và ghi ra một file. `-T` là không cần màn hình.
-- `find … -delete`: xoá bản cũ hơn khoảng 14 ngày.
+`set -euo pipefail` là một lệnh hỏng thì dừng ngay, không chạy tiếp như không có gì. `cd "$(dirname "$0")/.."` đứng về thư mục chứa `scripts`, dù ai gọi từ đâu. Dòng `find` xoá bản cũ hơn khoảng 14 ngày.
 
-**Bước 2: script khôi phục**, `scripts/restore.sh`:
+Trong lúc chép, người dùng vẫn ghi, mà bản sao không bị nửa cũ nửa mới. `pg_dump` đọc mọi bảng trong một transaction, và nhìn dữ liệu như lúc nó bắt đầu. Còn chép thẳng thư mục của volume thì mỗi file ở một thời điểm, ghép lại có thể không mở được.
+
+## Đường về
+
+Có file rồi, giờ viết chiều ngược lại, `scripts/restore.sh`:
 
 ```bash file="scripts/restore.sh"
 #!/usr/bin/env bash
@@ -78,9 +70,11 @@ for table in app_user category expense; do
 done
 ```
 
-`$1` là chữ thứ nhất bạn gõ sau tên script, `$2` là chữ thứ hai. Không ghi database nào thì nó khôi phục vào một database **mới** tên `expenses_restore`. Dữ liệu đang chạy không bị đụng tới.
+`$1` là chữ thứ nhất bạn gõ sau tên script, `$2` là chữ thứ hai. Không ghi database nào thì nó khôi phục vào một database mới tên `expenses_restore`, không đụng tới dữ liệu đang chạy. Gặp database đã có bảng thì nó dừng.
 
-**Bước 3: đưa lên server.** Cho Git biết hai file này được chạy:
+## Hẹn ba giờ sáng
+
+Cho Git biết hai file này được chạy:
 
 ```bash
 git add scripts
@@ -93,7 +87,7 @@ Trong job `deploy` của `ci.yml`, thêm `scripts` vào dòng chép file, rồi 
         run: scp -r compose.prod.yaml Caddyfile scripts "$SSH_TARGET:expenses/"
 ```
 
-**Bước 4: chạy tay một lần** trên server, trong `~/expenses`:
+Lên server, vào `~/expenses`, chạy tay một lần:
 
 ```bash
 scripts/backup.sh
@@ -103,21 +97,29 @@ scripts/backup.sh
 Saved backups/expenses-2026-12-27-215707.dump (9769 bytes)
 ```
 
-**Bước 5: hẹn giờ.** **cron** là chương trình có sẵn trên Linux, chạy lệnh theo lịch. Gõ `crontab -e`, thêm vào cuối:
+Được rồi thì hẹn giờ bằng cron, chương trình có sẵn trên Linux. Gõ `crontab -e`, thêm vào cuối:
 
 ```text
 0 3 * * * cd /home/deploy/expenses && scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-Năm ô đầu là phút, giờ, ngày, tháng, thứ. Dấu `*` là "mọi". Vậy là 3 giờ sáng mỗi ngày, theo giờ của server, thường là UTC, tức 10 giờ sáng ở Việt Nam. Phần `>>` ghi kết quả vào `backup.log`.
+Năm ô đầu là phút, giờ, ngày, tháng, thứ, dấu `*` là "mọi". Vậy là 3 giờ sáng mỗi ngày theo giờ của server, thường là UTC, tức 10 giờ sáng ở Việt Nam. Phần `>>` ghi kết quả vào `backup.log`.
 
-**Bước 6: mang một bản ra khỏi server.** Server mất thì bản sao trên đó mất theo. Từ máy bạn, lấy cả thư mục về:
+Đêm nào database tắt thì `pg_dump` lỗi, mà dấu `>` đã kịp tạo ra một file rỗng. Script ghi vào tên `.part` trước là vì vậy: file rỗng đó không bao giờ mang đuôi `.dump`. Nhưng cũng không ai nhắn cho bạn biết. Thỉnh thoảng phải tự vào xem ngày của bản mới nhất.
+
+Sao lưu mỗi đêm nghĩa là có thể mất gần một ngày dữ liệu. Với sổ chi tiêu thì chịu được, với ngân hàng thì không.
+
+## Một bản ở nhà
+
+Server mất thì bản sao trên đó mất theo. Từ máy bạn, lấy cả thư mục về:
 
 ```bash
 scp -r deploy@203.0.113.10:expenses/backups .
 ```
 
-## Bên trong máy
+Trong đó có email và mọi khoản chi của người dùng, đừng để ở repo hay thư mục chia sẻ. `.gitignore` phải có dòng `backups/`.
+
+Cả đường đi trông như sau. Nhánh `pg_restore` hay bị bỏ qua, mà chưa khôi phục thử thì chưa biết file có dùng được không. Bạn làm nó ngay bây giờ:
 
 ```mermaid
 flowchart LR
@@ -126,18 +128,6 @@ flowchart LR
     B -->|"pg_restore"| D["Database expenses_restore"]
     D --> E["Đếm dòng, so"]
 ```
-
-`pg_dump` chạy vài phút trên database lớn, và trong lúc đó người dùng vẫn ghi. Vì sao bản sao không bị nửa cũ nửa mới? Nó đọc mọi bảng trong **một transaction**, và nhìn dữ liệu như lúc nó bắt đầu. Khoản chi ghi sau đó sẽ có ở bản của đêm mai.
-
-Vì sao không chép thẳng thư mục của volume? PostgreSQL đang ghi vào nhiều file ở đó. Chép lúc nó chạy thì mỗi file ở một thời điểm, ghép lại có thể không mở được.
-
-## Chỗ hay sai
-
-**Chưa từng khôi phục.** File có đó không có nghĩa là dùng được. Bản sao lưu chưa khôi phục thử thì mới là hy vọng.
-
-**Sao lưu hỏng mà không ai hay.** Database tắt lúc 3 giờ sáng thì `pg_dump` lỗi, nhưng dấu `>` đã tạo sẵn file rỗng. Script ghi vào tên `.part` trước, nên file rỗng đó không mang đuôi `.dump`. Bạn vẫn phải xem ngày của bản mới nhất.
-
-**Để bản sao hớ hênh.** Trong đó có email và mọi khoản chi. Đừng cất vào repo hay thư mục chia sẻ. `.gitignore` phải có dòng `backups/`.
 
 ## Tự làm
 

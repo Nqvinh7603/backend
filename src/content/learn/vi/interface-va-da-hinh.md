@@ -4,17 +4,13 @@ goal: Thêm một cách làm mới mà không phải sửa code đang dùng nó.
 minutes: 18
 ---
 
-Quán có hai kiểu giảm giá: khách quen giảm 10%, khách mới bớt 20.000 đồng. Bạn viết `if` cho từng kiểu ngay trong hàm tính tiền. Mỗi dịp lễ lại thêm một kiểu, và lần nào bạn cũng phải mở hàm tính tiền ra sửa, trong khi nó đang chạy đúng.
+Quán giảm giá theo hai kiểu: khách quen bớt 10%, khách mới bớt thẳng 20.000 đồng. Hàm tính tiền có một câu `if` cho mỗi kiểu, chạy tốt. Rồi tới 8/3 thêm một kiểu, Trung thu thêm kiểu nữa, và lần nào bạn cũng phải mở hàm tính tiền ra sửa. Có lần sửa kiểu Trung thu mà làm hỏng luôn kiểu khách quen.
 
-## Nói dễ hiểu
+Hàm tính tiền đâu cần biết giảm kiểu gì. Nó chỉ cần đưa tổng vào và nhận lại số phải trả.
 
-**Interface** là một bản cam kết: nó liệt kê các hàm mà một class hứa sẽ có, không nói hàm đó làm bên trong ra sao.
+## Một cái ổ cắm cho mọi kiểu giảm giá
 
-Nó giống ổ cắm điện trên tường. Quạt, nồi cơm hay sạc điện thoại, phích cắm vừa là dùng được. Ổ cắm không cần biết đó là máy gì, và mua máy mới không phải đục tường.
-
-**Đa hình** (polymorphism) là kết quả của việc đó: cùng một lời gọi, mỗi object làm theo cách của nó.
-
-## Viết thử
+Ổ điện trên tường không quan tâm bạn cắm quạt hay nồi cơm, phích vừa là có điện. Trong Java, cái ổ đó là `interface`:
 
 ```java run
 interface Discount {
@@ -53,16 +49,58 @@ Phải trả: 270000
 Phải trả: 280000
 ```
 
-- `int apply(int total);` trong interface kết thúc bằng dấu chấm phẩy, không có thân hàm. Đó là lời hứa.
-- `implements Discount`: record này nhận lời hứa, nên phải viết hàm `apply`. Class thường cũng `implements` được y như vậy.
-- `@Override` ghi rõ "hàm này là để thực hiện lời hứa". Gõ sai tên hàm thì máy báo ngay.
-- `Discount discount` trong `checkout`: nhận object của bất kỳ class nào đã `implements Discount`.
+`Discount` chỉ ghi một câu: ai muốn làm kiểu giảm giá thì phải có hàm `apply`, nhận tổng tiền và trả ra một số `int`. Dòng đó kết thúc bằng dấu `;` và không có thân hàm, vì interface chỉ nói cần gì, chưa nói làm ra sao.
 
-Tết này giảm kiểu khác thì bạn viết thêm một class mới. Hàm `checkout` không đổi chữ nào.
+`PercentOff` và `AmountOff` ghi `implements Discount` để nhận lời, rồi mỗi bên viết `apply` theo cách của mình. Ở đây là record, class thường cũng làm y như vậy. Còn `checkout` nhận tham số kiểu `Discount`, nên đưa object nào đã nhận lời vào cũng được. Trung thu này bạn viết thêm một class mới và không đụng vào `checkout`.
 
-## Bên trong máy
+Nhận lời rồi mà quên viết hàm thì máy nhắc:
 
-Trong `checkout` chỉ có một dòng `discount.apply(total)`, mà có tới hai hàm `apply`. Máy chọn hàm nào, và chọn lúc nào? Bấm từng dòng, để ý `this` trong `apply()` và loại của object đó.
+```java fails
+interface Discount {
+    int apply(int total);
+}
+
+record AmountOff(int amount) implements Discount {
+}
+
+void main() {
+    Discount discount = new AmountOff(20000);
+}
+```
+
+```output
+error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
+```
+
+Câu này dài, đọc phần cuối là đủ: thiếu `apply(int)` mà `Discount` yêu cầu.
+
+Viết hàm rồi nhưng thiếu chữ `public` cũng không qua:
+
+```java fails
+interface Discount {
+    int apply(int total);
+}
+
+record AmountOff(int amount) implements Discount {
+    int apply(int total) {
+        return total - amount;
+    }
+}
+
+void main() {
+    Discount discount = new AmountOff(20000);
+}
+```
+
+```output
+attempting to assign weaker access privileges; was public
+```
+
+Hàm khai trong interface như trên mặc định là `public`, dù bạn không ghi ra. Bên thực hiện không được giấu bớt, nên phải viết `public int apply`. Dòng `@Override` phía trên hàm thì không bắt buộc, nhưng cứ viết: nó nói với trình biên dịch rằng hàm này để thực hiện lời hứa, lỡ gõ sai tên là bị báo ngay.
+
+## Một dòng gọi, hai hàm chạy
+
+Trong `checkout` có đúng một dòng `discount.apply(total)`, mà chương trình có tới hai hàm `apply`. Xem máy chọn thế nào. Bấm từng dòng và để ý `this` mỗi lần vào `apply()` là object loại gì.
 
 ```java trace
 interface Discount {
@@ -97,61 +135,13 @@ void main() {
 280000
 ```
 
-Có hai việc xảy ra ở hai thời điểm:
+Lúc biên dịch, máy chỉ biết biến có kiểu `Discount`. Nó kiểm tra kiểu này có hứa hàm `apply` không, có thì cho qua. Tới lúc chạy nó mới nhìn object thật. Object nào trong bộ nhớ cũng ghi mình thuộc class nào, máy lần theo đó mà gọi `apply` của đúng class ấy.
 
-1. **Lúc biên dịch**, máy chỉ nhìn kiểu của biến là `Discount`. Nó kiểm tra kiểu này có hứa hàm `apply` hay không.
-2. **Lúc chạy**, máy nhìn object thật. Mỗi object trong bộ nhớ đều ghi nó thuộc class nào. Máy theo đó tìm tới `apply` của đúng class ấy.
+Không chọn sớm hơn được, vì cùng một dòng code mà vòng đầu gặp `PercentOff`, vòng sau gặp `AmountOff`. Ở quán thật thì còn tuỳ khách nhập mã gì. Cách chọn hàm này tên là dynamic dispatch. Còn việc một lời gọi mà mỗi object làm theo cách của nó thì gọi là đa hình (polymorphism).
 
-Cách chọn hàm theo object thật lúc chạy gọi là **dynamic dispatch**. Nó phải chờ tới lúc chạy vì cùng một dòng code ở trên, vòng đầu gặp `PercentOff`, vòng sau gặp `AmountOff`. Trong chương trình thật, loại giảm giá còn tuỳ khách nhập mã gì.
+## Đừng tách sớm quá
 
-## Chỗ hay sai
-
-**Hứa mà không làm.** Khai `implements` nhưng thiếu hàm:
-
-```java fails
-interface Discount {
-    int apply(int total);
-}
-
-record AmountOff(int amount) implements Discount {
-}
-
-void main() {
-    Discount discount = new AmountOff(20000);
-}
-```
-
-```output
-error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
-```
-
-Đọc phần cuối: còn thiếu `apply(int)` mà `Discount` yêu cầu.
-
-**Quên chữ `public`.**
-
-```java fails
-interface Discount {
-    int apply(int total);
-}
-
-record AmountOff(int amount) implements Discount {
-    int apply(int total) {
-        return total - amount;
-    }
-}
-
-void main() {
-    Discount discount = new AmountOff(20000);
-}
-```
-
-```output
-attempting to assign weaker access privileges; was public
-```
-
-Hàm khai trong interface mặc định là `public`, dù bạn không ghi. Bên làm theo không được giấu bớt đi, nên phải viết `public int apply`.
-
-**Tạo interface cho mọi thứ.** Mới có một cách làm thì một class là đủ. Khi có cách thứ hai, bạn tách interface ra lúc đó.
+Học xong bài này dễ sinh tật tạo interface cho mọi thứ. Quán mới có một kiểu giảm giá thì một class là đủ, thêm interface thì muốn đọc một việc phải mở hai file. Đợi kiểu thứ hai xuất hiện rồi tách, lúc đó bạn cũng biết rõ hai bên giống nhau ở chỗ nào.
 
 ## Tự làm
 

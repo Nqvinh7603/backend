@@ -5,19 +5,19 @@ minutes: 120
 kind: project
 ---
 
-Each of the last eighteen lessons added one piece. This one adds the final piece, then tries the whole API the way a real person would: sign up, record spending, look at the report, and get things wrong on purpose.
+At the end of the month Lan opens the expense tracker to find out one thing: where did the money go? Your API has all the data to answer, and just lacks a path for the question. It is the last piece after eighteen lessons. Once it is in place, you will try the whole API the way a real person would, including getting things wrong on purpose.
 
-## What you will build
+## One question, 22 requests
 
-Call `GET /api/reports/monthly?month=2026-12` and the API tells you how much you spent this month and on what:
+Call `GET /api/reports/monthly?month=2026-12` and the API answers:
 
 ```json
 {"month":"2026-12","total":94000,"categories":[{"categoryId":1,"name":"Food","total":60000},{"categoryId":2,"name":"Coffee","total":29000},{"categoryId":null,"name":null,"total":5000}]}
 ```
 
-You also get a file `requests.http` with 22 requests. Run it from top to bottom and you know whether the API still works.
+With it comes a file `requests.http` holding 22 requests. Run it from top to bottom and you know whether the API still works.
 
-Every request passes through these stations. If you cannot say what one of them does, open that lesson again:
+Before you write anything, try to tell the story of one request as it passes these stations. If you get stuck at one, open that lesson again:
 
 | Station | Job | Lesson |
 | --- | --- | --- |
@@ -27,12 +27,7 @@ Every request passes through these stations. If you cannot say what one of them 
 | Repository | Sends SQL, always with the owner | [Everyone sees only their own data](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
 | Errors | Turns exceptions into 4xx | [Proper responses](https://steelreed.com/en/learn/tra-loi-dung-chuan/) |
 
-## Break it down
-
-1. Write the monthly report.
-2. Rebuild an empty database.
-3. Run the request file and compare the answers.
-4. Put it on GitHub.
+The work comes in four parts: write the report, rebuild an empty database, run the request file and compare the answers, put it on GitHub.
 
 ## Step 1: the monthly report
 
@@ -57,7 +52,7 @@ public record MonthlyReport(YearMonth month, long total, List<CategoryTotal> cat
 }
 ```
 
-Let the database do the adding. Do not read every expense into Java:
+Leave the adding to the database, so that you do not have to read every expense into Java:
 
 ```java file="src/main/java/com/example/expenses/report/ReportRepository.java"
 package com.example.expenses.report;
@@ -77,9 +72,9 @@ public interface ReportRepository extends Repository<Expense, Long> {
 }
 ```
 
-- `new …CategoryTotal(…)` in JPQL: each row of the result becomes a record. You have to write the full package name.
-- `left join`: expenses without a category are still counted. With a plain `join`, the 5,000 đồng for parking would vanish from the report.
-- `extends Repository`: this parent type comes with no methods at all. A report only reads, so it needs no `save` and no `delete`. Import `org.springframework.data.repository.Repository`, not the annotation of the same name.
+`new …CategoryTotal(…)` in JPQL turns each row of the result into a record, and you have to write the full package name. The word `left` in front of `join` keeps the expenses without a category. With a plain `join`, the 5,000 đồng for parking would vanish from the report and nothing would tell you.
+
+This interface extends `Repository`, a parent type with no methods at all, because a report only reads and needs no `save` or `delete`. Import `org.springframework.data.repository.Repository`, not the annotation of the same name.
 
 The real SQL that Hibernate sends is close to what you wrote in stage 3:
 
@@ -87,7 +82,7 @@ The real SQL that Hibernate sends is close to what you wrote in stage 3:
 select c1_0.id,c1_0.name,sum(e1_0.amount) from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.owner_id=? and e1_0.spent_on>=? and e1_0.spent_on<? group by c1_0.id,c1_0.name order by sum(e1_0.amount) desc
 ```
 
-The service turns the month into a range of days and adds up the total. With no expenses, `sum()` of a stream gives 0:
+The service turns the month into a range of days and adds up the total. For a month without expenses, `sum()` of a stream gives 0:
 
 ```java file="src/main/java/com/example/expenses/report/ReportService.java"
 package com.example.expenses.report;
@@ -138,7 +133,7 @@ public class ReportController {
 
 ## Step 2: start from nothing
 
-The first command **deletes all the data** in the database on your machine. That way ids start from 1 again and match the table in step 3. It also proves that somebody who downloads your code can build every table. Without Docker, run `drop table expense, category, app_user, flyway_schema_history;` in `psql`:
+The first command below deletes all the data in the database on your machine. That way ids start from 1 again and match the table in step 3. Without Docker, run `drop table expense, category, app_user, flyway_schema_history;` in `psql`:
 
 ```bash
 docker compose down -v
@@ -295,7 +290,7 @@ Compare each answer:
 | 21 | 404 | `Expense 1 not found` |
 | 22 | 200 | `"total":0`, because Minh has spent nothing |
 
-Stop at the first one that is wrong. For a 500, read the app's log and find the last `Caused by` line. For an unexpected 401, check whether your token is more than an hour old.
+Stop at the first one that is wrong, because later requests build on earlier ones. For a 500, read the app's log and find the last `Caused by` line. For an unexpected 401, check whether your token is more than an hour old.
 
 ## Step 4: put it on GitHub
 

@@ -4,153 +4,17 @@ goal: Let people create an account without your database holding anybody's passw
 minutes: 35
 ---
 
-To give each person their own expenses you have to know who is who, so you need accounts. But a table of accounts can leak, for example through a forgotten backup. Many people use one password everywhere, so a password lost by your tracker opens their email as well.
+To give each person their own ledger you need accounts, and a table of accounts has a column for the password. Suppose a backup of the database is one day left where anyone can download it. Lan uses one password everywhere, so whoever finds that file can open Lan's email as well.
 
-## In plain words
+You can hardly promise that the table will never leak. You can make that column useless to the person who finds it.
 
-Do not store the password. Store its **hash**: the result of a calculation that only runs one way. You can get from the password to the hash, but from the hash the only way back is to guess and try.
+## What to put in the password column
 
-It is like a fingerprint: comparing two prints tells you whether they belong to the same person, but you cannot rebuild the person from a print.
+Some calculations run only one way. Getting from the password to the result is quick; from the result back to the password, all anyone can do is guess and try. The result is called a hash. We store the hash, and at login we hash the password that was just typed and compare.
 
-At login, the server hashes the password that was just typed and compares it with the stored hash.
+Hashing is different from encryption. Encrypted data can be opened again with a key; nobody can open a hash, not even you. A website that can send you your old password is a website that stores it.
 
-## Try it
-
-**1. The library.** Add to `pom.xml`:
-
-```xml file="pom.xml"
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-security</artifactId>
-</dependency>
-```
-
-Add only this, restart, and every request in `requests.http` gets a 401. Spring Security locks everything by default.
-
-**2. The table.** Create `V3__create_app_user.sql`:
-
-```sql file="src/main/resources/db/migration/V3__create_app_user.sql"
-create table app_user (
-    id            bigint generated always as identity primary key,
-    email         varchar(254) not null unique,
-    password_hash varchar(255) not null
-);
-```
-
-**3. The entity and repository**, in a new package `auth`. Write `AppUser` the way you wrote `Category`, with three fields `id`, `email`, `passwordHash`, a getter for each, and the constructor `AppUser(String email, String passwordHash)`:
-
-```java file="src/main/java/com/example/expenses/auth/AppUserRepository.java"
-package com.example.expenses.auth;
-
-// ...
-
-public interface AppUserRepository extends JpaRepository<AppUser, Long> {
-
-    boolean existsByEmail(String email);
-
-    Optional<AppUser> findByEmail(String email);
-}
-```
-
-**4. What comes in and what goes out:**
-
-```java file="src/main/java/com/example/expenses/auth/RegisterRequest.java"
-package com.example.expenses.auth;
-
-// ...
-
-public record RegisterRequest(
-        @NotBlank @Email @Size(max = 254) String email,
-        @NotNull @Size(min = 8, max = 72) String password) {
-
-    // The text form of a record lists every field. Without this, one log line would leak the password.
-    @Override
-    public String toString() {
-        return "RegisterRequest[email=" + email + "]";
-    }
-}
-```
-
-```java file="src/main/java/com/example/expenses/auth/UserResponse.java"
-package com.example.expenses.auth;
-
-// ...
-
-public record UserResponse(Long id, String email) {
-}
-```
-
-`@Email` is checked together with the other rules: the text must look like an email address. It cannot tell whether that mailbox exists.
-
-**5. The configuration**, `SecurityConfig`:
-
-```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
-package com.example.expenses.auth;
-
-// ...
-
-@Configuration
-public class SecurityConfig {
-
-    // Without this method Spring Security locks every path. Everything is open for now; the next lesson locks it.
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http
-                .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
-                .build();
-    }
-
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
-}
-```
-
-Spring runs these two `@Bean` methods at startup and keeps what they return. The first is the set of access rules, wide open for now. The next lesson locks it and explains the `csrf` line. The second is the hashing machine, which uses the **BCrypt** algorithm by default.
-
-**6. `AuthService`:**
-
-```java file="src/main/java/com/example/expenses/auth/AuthService.java"
-// BCrypt works on at most 72 bytes, and one Vietnamese letter can take 3 bytes.
-private static final int MAX_PASSWORD_BYTES = 72;
-
-// ...
-
-public UserResponse register(RegisterRequest request) {
-    if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-        throw new InvalidFieldException("password", "is too long");
-    }
-    String email = normalize(request.email());
-    if (users.existsByEmail(email)) {
-        throw new ConflictException("This email is already registered");
-    }
-    AppUser user = users.save(new AppUser(email, passwordEncoder.encode(request.password())));
-    log.info("Registered user {}", user.getId());
-    return new UserResponse(user.getId(), user.getEmail());
-}
-
-private String normalize(String email) {
-    return email.toLowerCase(Locale.ROOT);
-}
-```
-
-Mark the class with `@Service`. The constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`. Declare `log` as in `CategoryService`. `Locale.ROOT` keeps the lower-casing independent of the language of the machine.
-
-**7. `AuthController`**, with `@RestController`, `@RequestMapping("/api/auth")` and an `AuthService` from the constructor:
-
-```java file="src/main/java/com/example/expenses/auth/AuthController.java"
-@PostMapping("/register")
-@ResponseStatus(HttpStatus.CREATED)
-public UserResponse register(@Valid @RequestBody RegisterRequest request) {
-    return authService.register(request);
-}
-```
-
-## Inside the machine
-
-Why not an ordinary hash such as SHA-256? Look at two people who picked the same password:
+A well-known hash is SHA-256. Try it on Lan and Minh, who happen to have picked the same password:
 
 ```java run
 import java.security.MessageDigest;
@@ -178,33 +42,151 @@ Lan with a salt:  25882238b631a01e
 Minh with a salt: 13c048256bcac499
 ```
 
-The first two lines are identical. A thief only has to work out the hashes of common passwords once, then look for them across the whole table. Mix in a random string that is different for each person, called a **salt**, and the prepared list is worthless.
+The first two lines are identical. A thief only has to work out the hashes of common passwords once, then look for them across the whole table. In the last two lines a random string, different for each person, was mixed in. It is called a salt, and it makes the prepared list worthless.
 
-One problem remains: SHA-256 was built to be fast, which makes guessing fast too. BCrypt is slow on purpose. This is a real value from `password_hash`:
+SHA-256 has another drawback for this job: it was built to be fast, which makes guessing fast too. BCrypt is slow on purpose, and takes care of the salt by itself. This is a real value:
 
 ```text
 {bcrypt}$2a$10$nc34ra.V6gvAOFX/J.wLkOccvcZ4GfhxDeqZN1PruX2lAKLYi.I5S
 ```
 
-| Part | Meaning |
-| --- | --- |
-| `{bcrypt}` | Which algorithm. Thanks to it, old hashes can still be checked after you switch algorithms |
-| `$2a$` | The BCrypt version |
-| `10$` | How slow: 2^10 = 1,024 rounds. Adding 1 makes it twice as slow |
-| Next 22 characters | The salt |
-| Last 31 characters | The hash |
+`{bcrypt}` names the algorithm, so old hashes can still be checked after you switch to another. `$2a$` is the version. `10` is how slow it is: 2^10 = 1,024 rounds, and adding 1 doubles that. The next 22 characters are the salt and the last 31 are the hash.
 
-A salt is not a secret, so it sits right there. At login, `matches` reads the salt and the cost, repeats the calculation with the password just typed, and compares the last 31 characters.
+None of this saves a password as guessable as `12345678`, and it does not hide the password on its way to the server. The latter is the job of HTTPS.
 
-A hash protects passwords when **the table leaks**. It does not save a password as guessable as `12345678`, and it does not hide the password on its way to the server. That is the job of HTTPS.
+## The table and the library
 
-## Common mistakes
+Add to `pom.xml`:
 
-**Calling a hash "encryption".** Encrypted data can be opened again with a key. Nobody can open a hash, not even you. A website that can send you your old password is a website that stores it.
+```xml file="pom.xml"
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-security</artifactId>
+</dependency>
+```
 
-**Logging the whole request.** A record prints all of its fields, so `log.info("{}", request)` writes the password into the log file. That is what the `toString` in step 4 is for.
+Create `V3__create_app_user.sql`:
 
-**Believing `existsByEmail` is enough.** Two requests with the same email arriving together both see "not there yet". The `unique` constraint in the table is what stops the second one.
+```sql file="src/main/resources/db/migration/V3__create_app_user.sql"
+create table app_user (
+    id            bigint generated always as identity primary key,
+    email         varchar(254) not null unique,
+    password_hash varchar(255) not null
+);
+```
+
+If you restart the app now, every request in `requests.http` gets a 401, because Spring Security locks everything by default. Create `SecurityConfig` in a new package `auth` to open it for the time being:
+
+```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
+package com.example.expenses.auth;
+
+// ...
+
+@Configuration
+public class SecurityConfig {
+
+    // Without this method Spring Security locks every path. Everything is open for now; the next lesson locks it.
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        return http
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+}
+```
+
+The first method is the set of access rules; the next lesson locks it and explains the `csrf` line. The second is the hashing machine, which uses BCrypt by default.
+
+## Taking a registration
+
+In `auth`, write `AppUser` the way you wrote `Category`, with three fields `id`, `email`, `passwordHash`, a getter for each, and the constructor `AppUser(String email, String passwordHash)`. Then the repository:
+
+```java file="src/main/java/com/example/expenses/auth/AppUserRepository.java"
+package com.example.expenses.auth;
+
+// ...
+
+public interface AppUserRepository extends JpaRepository<AppUser, Long> {
+
+    boolean existsByEmail(String email);
+
+    Optional<AppUser> findByEmail(String email);
+}
+```
+
+What comes in and what goes out:
+
+```java file="src/main/java/com/example/expenses/auth/RegisterRequest.java"
+package com.example.expenses.auth;
+
+// ...
+
+public record RegisterRequest(
+        @NotBlank @Email @Size(max = 254) String email,
+        @NotNull @Size(min = 8, max = 72) String password) {
+
+    // The text form of a record lists every field. Without this, one log line would leak the password.
+    @Override
+    public String toString() {
+        return "RegisterRequest[email=" + email + "]";
+    }
+}
+```
+
+```java file="src/main/java/com/example/expenses/auth/UserResponse.java"
+package com.example.expenses.auth;
+
+// ...
+
+public record UserResponse(Long id, String email) {
+}
+```
+
+A record prints all of its fields, so one `log.info("{}", request)` puts the password in the log file. The `toString` above prevents that. `@Email` only checks that the text looks like an email address; it cannot tell whether that mailbox exists.
+
+`AuthService` is marked with `@Service`, its constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`, and `log` is declared as in `CategoryService`:
+
+```java file="src/main/java/com/example/expenses/auth/AuthService.java"
+// BCrypt works on at most 72 bytes, and one Vietnamese letter can take 3 bytes.
+private static final int MAX_PASSWORD_BYTES = 72;
+
+// ...
+
+public UserResponse register(RegisterRequest request) {
+    if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+        throw new InvalidFieldException("password", "is too long");
+    }
+    String email = normalize(request.email());
+    if (users.existsByEmail(email)) {
+        throw new ConflictException("This email is already registered");
+    }
+    AppUser user = users.save(new AppUser(email, passwordEncoder.encode(request.password())));
+    log.info("Registered user {}", user.getId());
+    return new UserResponse(user.getId(), user.getEmail());
+}
+
+private String normalize(String email) {
+    return email.toLowerCase(Locale.ROOT);
+}
+```
+
+`Locale.ROOT` keeps the lower-casing independent of the language of the machine. Two requests with the same email arriving together may both get past `existsByEmail`; the `unique` constraint in the table then stops the second one.
+
+Last comes `AuthController`, with `@RestController`, `@RequestMapping("/api/auth")` and an `AuthService` from the constructor:
+
+```java file="src/main/java/com/example/expenses/auth/AuthController.java"
+@PostMapping("/register")
+@ResponseStatus(HttpStatus.CREATED)
+public UserResponse register(@Valid @RequestBody RegisterRequest request) {
+    return authService.register(request);
+}
+```
 
 ## Your turn
 

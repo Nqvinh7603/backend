@@ -4,17 +4,13 @@ goal: Use a library somebody else wrote, and know how it got onto your machine.
 minutes: 25
 ---
 
-An expense has the note `Pho bo, large`. You cut the line with `split(",")` and the note breaks in two. In the project lesson you avoided this by putting the note last. You cannot do that with other people's files, and reading CSV correctly has more cases than you would think. Somebody has already written that part.
+An expense has the note `Pho bo, large`. You cut the line with `split(",")` and the note breaks in two. In the stage 2 project you got around it by putting the note last, but when somebody else sends you a file, the order of its columns is up to them.
 
-## In plain words
+Reading CSV correctly has more cases than it seems, and people have already written the code and given it away. Such ready-made code is called a library. It comes as a `.jar` file, a zip archive full of `.class` files.
 
-A **library** is code written by others for you to call, packed into a `.jar` file. That file is a zip archive full of `.class` files.
+## Say what you need
 
-**Maven** is a program that takes care of libraries and of the build, the steps that turn code into something that runs. You write what you need in a file called `pom.xml`. Maven downloads it, downloads the libraries that library needs, and compiles.
-
-`pom.xml` is like the ingredient list of a dish. Send the list to anyone and they can buy everything themselves; you do not have to send the shopping bag.
-
-## Try it
+Maven is the program for that. You write which library you need in a file called `pom.xml`; Maven downloads it and compiles it together with your code.
 
 1. In IntelliJ choose **New**, **Project**, **Java**. Name it `expense-reader`, set **Build system** to **Maven**, pick JDK 25 and clear **Add sample code**.
 2. Open `pom.xml` and replace everything with this:
@@ -90,14 +86,13 @@ Parking: 5000
 Total: 65000
 ```
 
-The note with the comma is still whole.
+The note with the comma is still whole. `setHeader()` and `setSkipHeaderRecord(true)` say that the first line holds column names, which is why `row.get("note")` can look a value up by name. `total += x` is short for `total = total + x`.
 
-- `groupId`, `artifactId` and `version` together are the **coordinates**: who wrote it, what it is called, which version. The three lines near the top are the coordinates of your own project.
-- `maven.compiler.release` is the Java version to compile for.
-- `setHeader()` and `setSkipHeaderRecord(true)` say that the first line holds column names, not data. That is why `row.get("note")` can look a value up by name.
-- `total += x` is short for `total = total + x`.
+In `pom.xml`, the lines `groupId`, `artifactId` and `version` say who wrote a library, what it is called and which version you want. Together they are its coordinates. The three near the top are the coordinates of your own project. `maven.compiler.release` is the Java version to compile for.
 
-## Inside the machine
+## Where the .jar file is
+
+There is no `.jar` anywhere in your project folder. So where does Java get `CSVFormat` from?
 
 ```mermaid
 flowchart LR
@@ -108,11 +103,11 @@ flowchart LR
     C -->|"classpath"| E["javac and java"]
 ```
 
-1. Maven reads `pom.xml` and looks for the `.jar` files in the store on your machine, the folder `.m2/repository` inside your user folder.
-2. If a file is missing, Maven downloads it from **Maven Central**, the public store of the Java world, and keeps it there. The next project that needs the same version does not download it again.
-3. Maven hands the list of `.jar` files to `javac` and `java`. That list is the **classpath**: the places where Java may look for classes. `import` downloads nothing; it only lets you call a class by its short name.
+Maven keeps a store on your machine, the folder `.m2/repository` inside your user folder, and looks there first. If the file is missing, Maven downloads it from Maven Central, the public store of the Java world, and keeps it in `.m2` so the next build does not have to.
 
-Open the **Maven** panel on the right and look under **Dependencies**. You declared one library and got three:
+Then it hands the list of `.jar` files to `javac` and `java`. The list of places where Java may look for classes is the classpath. An `import` line downloads nothing; it only lets you call a class by its short name.
+
+Open the **Maven** panel on the right and look under **Dependencies**. You declared one library and there are three:
 
 ```text
 com.example:expense-reader:jar:1.0
@@ -121,21 +116,11 @@ com.example:expense-reader:jar:1.0
    \- commons-codec:commons-codec:jar:1.19.0:compile
 ```
 
-`commons-csv` has a `pom.xml` of its own, which declares that it needs the other two. Maven follows the trail to the end. A library that is pulled in this way is a **transitive dependency**.
+`commons-csv` has a `pom.xml` of its own, which says it needs the other two, so Maven fetched them as well. A library pulled in like this is a transitive dependency.
 
-Maven also runs its work in a fixed order. Ask for one step and every step before it runs too:
+## When Java cannot see the library
 
-| Step | Work |
-| --- | --- |
-| `compile` | Compiles `src/main/java` into `target/classes` |
-| `test` | Compiles and runs the tests in `src/test/java` |
-| `package` | Packs a `.jar` file into `target` |
-
-Everybody keeps their code in `src/main/java`, so Maven does not have to ask. Open a Maven project you have never seen and you know where to look for the code.
-
-## Common mistakes
-
-**Having the `import` but not the entry in `pom.xml`**, or editing `pom.xml` and forgetting to sync:
+Take out the `<dependency>` block, or edit `pom.xml` and forget to sync, and the same code gives you:
 
 ```java fails
 import org.apache.commons.csv.CSVFormat;
@@ -151,11 +136,21 @@ public class Main {
 error: package org.apache.commons.csv does not exist
 ```
 
-The class is not on the classpath. Add the `<dependency>` block and sync. Do not download the `.jar` and copy it into the project by hand.
+The class is not on the classpath. Put the `<dependency>` block back and sync. Do not download the `.jar` and copy it in by hand, because the next person who downloads your code will be missing it again.
 
-**Mistyping the coordinates.** Maven reports `Could not find artifact` with the coordinates it looked for. Compare them letter by letter with the library's page on [central.sonatype.com](https://central.sonatype.com).
+One wrong letter in the coordinates and Maven reports `Could not find artifact`, with the coordinates it looked for. Compare them letter by letter with the library's page on [central.sonatype.com](https://central.sonatype.com).
 
-**Committing the `target` folder.** It can always be created again. Keep `target/` in `.gitignore`.
+## From code to a file you can run
+
+The steps that turn code into something you can take away and run are called the build. Maven does them in a fixed order, and asking for one step runs every step before it too.
+
+| Step | Work |
+| --- | --- |
+| `compile` | Compiles `src/main/java` into `target/classes` |
+| `test` | Compiles and runs the tests in `src/test/java` |
+| `package` | Packs a `.jar` file into `target` |
+
+Every Maven project keeps its code in `src/main/java`, so in a project you have never seen you know where to look. The `target` folder can always be created again, so put `target/` in `.gitignore` and do not commit it.
 
 ## Your turn
 

@@ -4,17 +4,36 @@ goal: Viết gọn đoạn code chọn kết quả theo một giá trị, và đ
 minutes: 12
 ---
 
-Sổ chi tiêu lưu nhóm chi bằng mã số: 1 là ăn uống, 2 là đi lại, 3 là tiền điện, 4 là tiền nước. In tên nhóm bằng `if` thì được, nhưng phải lặp lại `code ==` ở mỗi nhánh. Có mười nhóm thì đọc rất mỏi mắt.
+Sổ chi tiêu không lưu chữ "Ăn uống" mà lưu mã số cho gọn: 1 là ăn uống, 2 là đi lại, 3 là tiền điện, 4 là tiền nước. Cuối tháng in ra cho người đọc thì phải đổi mã thành tên. Việc này `if` làm được.
 
-## Nói dễ hiểu
+## Bốn lần viết code ==
 
-**`switch`** nhìn vào một giá trị rồi chọn đúng một nhánh khớp với nó.
+Người dùng gõ mã `4`:
 
-Giống bảng chỉ dẫn trong thang máy toà nhà: tầng 1 là lễ tân, tầng 2 là phòng khám, tầng 3 là văn phòng. Có số tầng, bạn dò trong bảng là ra tên.
+```java run stdin="4"
+void main() {
+    int code = Integer.parseInt(IO.readln());
+    String category;
+    if (code == 1) {
+        category = "Ăn uống";
+    } else if (code == 2) {
+        category = "Đi lại";
+    } else if (code == 3 || code == 4) {
+        category = "Hoá đơn";
+    } else {
+        category = "Khác";
+    }
+    IO.println("Nhóm chi: " + category);
+}
+```
 
-## Viết thử
+```output
+Nhóm chi: Hoá đơn
+```
 
-Người dùng gõ `4`.
+Chạy đúng. Nhưng câu nào cũng hỏi về `code`, nhánh nào cũng gán vào `category`, và mắt bạn phải lướt qua hết mớ lặp lại đó mới thấy phần đáng đọc là mã nào ra tên nào.
+
+`switch` giữ lại đúng phần đáng đọc:
 
 ```java run stdin="4"
 void main() {
@@ -33,23 +52,55 @@ void main() {
 Nhóm chi: Hoá đơn
 ```
 
-| Phần | Nghĩa |
-| --- | --- |
-| `switch (code)` | Giá trị đem ra so |
-| `case 1 -> "Ăn uống";` | Nếu là 1 thì kết quả là `"Ăn uống"` |
-| `case 3, 4 -> …` | Nhiều giá trị chung một kết quả, cách nhau bằng dấu phẩy |
-| `default -> …` | Mọi giá trị còn lại |
-| `};` | Hết `switch`, rồi dấu `;` kết thúc lệnh gán `String category = …` |
+Giá trị đem ra so nằm trong ngoặc tròn. Mỗi `case` là một dòng trong bảng tra: gặp 1 thì ra `"Ăn uống"`. Nhiều mã chung một tên thì viết liền nhau, `case 3, 4`. `default` hứng mọi mã còn lại.
 
-Cả cụm `switch { … }` cho ra **một giá trị**, giống như `2 + 3` cho ra 5. Vì vậy bạn cất được nó vào biến. Cách dùng này gọi là **switch expression**.
+Cả cụm từ chữ `switch` tới dấu `}` cho ra một giá trị, như `2 + 3` cho ra 5, nên cất thẳng vào biến được. Tên của cách dùng này là switch expression. `switch` cũng tra được theo `String`, ví dụ `case "M" -> 5_000;`, và nó phân biệt chữ hoa với chữ thường.
 
-`switch` cũng nhận `String`, ví dụ `case "M" -> 5_000;`. Nó so nội dung của chữ, và phân biệt chữ hoa với chữ thường.
+## Hai lần bị máy nhắc
 
-Không cần kết quả mà chỉ cần làm một việc, bạn viết `case 1 -> IO.println("Ăn uống");` và bỏ phần gán.
+Thử bỏ dòng `default` đi:
 
-## Bên trong máy
+```java fails
+void main() {
+    int code = 5;
+    String category = switch (code) {
+        case 1 -> "Ăn uống";
+        case 2 -> "Đi lại";
+    };
+    IO.println(category);
+}
+```
 
-Bấm từng dòng để xem máy đi đâu. Mã xe: 1 là xe đạp, 2 là xe máy, 3 là ô tô. Người dùng gõ `3`.
+```output
+error: the switch expression does not cover all possible input values
+```
+
+Câu báo lỗi nói `switch` này chưa lo hết các giá trị có thể có. `category` phải nhận được một cái tên trong mọi trường hợp, mà mã 5 thì chưa ai lo. `int` có hơn 4 tỷ giá trị, liệt kê không nổi, nên cần `default`.
+
+Đây là chỗ `switch` hơn hẳn chuỗi `if`. Quên một trường hợp trong `if`, chương trình thường vẫn chạy và in ra kết quả sai. Quên ở đây thì nó chưa chạy đã bị chặn.
+
+Lần thứ hai thường là vì dấu chấm phẩy:
+
+```java fails
+void main() {
+    int code = 2;
+    String category = switch (code) {
+        case 1 -> "Ăn uống";
+        default -> "Khác";
+    }
+    IO.println(category);
+}
+```
+
+```output
+Main.java:6: error: ';' expected
+```
+
+Cả khối trên nhiều dòng nhưng thật ra chỉ là một lệnh gán, bắt đầu từ `String category =`. Lệnh gán nào cũng phải kết thúc bằng `;`, nên sau dấu `}` cuối cùng còn một dấu nữa.
+
+## Máy đi thẳng tới nhánh cần tới
+
+Bãi xe đánh mã 1 cho xe đạp, 2 cho xe máy, 3 cho ô tô. Xe vừa vào mang mã 3:
 
 ```java trace stdin="3"
 void main() {
@@ -68,55 +119,17 @@ void main() {
 Phí: 25000
 ```
 
-- Máy nhảy thẳng tới nhánh 3, không ghé nhánh 1 và nhánh 2. Lúc biên dịch, Java đã lập sẵn một bảng ghi giá trị nào thì đi tới nhánh nào. Khi chạy, JVM chỉ việc tra bảng đó.
-- Chạy xong một nhánh, máy ra khỏi `switch`. Các nhánh khác không chạy.
-- Với vài nhánh, `switch` và `if` nhanh gần như nhau. Chọn `switch` vì dễ đọc và khó viết sót.
+Bấm từng dòng sẽ thấy máy tới thẳng nhánh 3, không ghé nhánh 1 và 2. Lúc biên dịch, Java đã lập sẵn một bảng ghi giá trị nào thì đi tới nhánh nào, JVM chỉ việc tra. Xong một nhánh là ra khỏi `switch`.
 
-Vì sao khó viết sót? `fee` phải nhận được một giá trị trong mọi trường hợp. Trình biên dịch thấy có số chưa được nhánh nào lo thì từ chối luôn, không đợi tới lúc chạy.
+Nghe thì nhanh hơn `if`, nhưng với vài nhánh thì không đo ra khác biệt. Lý do để chọn `switch` vẫn là dễ đọc và khó viết sót.
 
-## Chỗ hay sai
+## Chỗ switch không giúp được
 
-**Thiếu `default`.** Nhóm chi mã 5 thì sao?
+"Từ 6 tới 15 tuổi" là một khoảng. Viết bằng `switch` thì phải kê đủ mười số, sang giá tiền thì kê không xuể. Gặp khoảng thì quay về `if` với `>=` và `<=`.
 
-```java fails
-void main() {
-    int code = 5;
-    String category = switch (code) {
-        case 1 -> "Ăn uống";
-        case 2 -> "Đi lại";
-    };
-    IO.println(category);
-}
-```
+Nếu chỉ cần làm một việc chứ không cần kết quả, bạn viết `case 1 -> IO.println("Ăn uống");` và bỏ phần gán ở đầu.
 
-```output
-error: the switch expression does not cover all possible input values
-```
-
-`switch` này chưa lo hết các giá trị có thể có. `int` có hơn 4 tỷ giá trị, không liệt kê hết được, nên cần `default`.
-
-**Quên `;` sau dấu `}` cuối.**
-
-```java fails
-void main() {
-    int code = 2;
-    String category = switch (code) {
-        case 1 -> "Ăn uống";
-        default -> "Khác";
-    }
-    IO.println(category);
-}
-```
-
-```output
-Main.java:6: error: ';' expected
-```
-
-Đây là một lệnh gán trải trên nhiều dòng. Lệnh gán nào cũng kết thúc bằng `;`.
-
-**Dùng `switch` cho khoảng giá trị.** "Từ 6 tới 15 tuổi" là một khoảng, không phải vài giá trị rời nhau. Trường hợp đó dùng `if` với `>=` và `<=` gọn hơn nhiều.
-
-Trong code cũ, bạn sẽ gặp `case 1:` với dấu hai chấm. Ở kiểu đó, mỗi nhánh phải tự kết thúc bằng lệnh `break`, quên thì máy chạy tiếp xuống nhánh dưới. Kiểu mũi tên không có chuyện này.
+Còn trong code cũ, bạn sẽ thấy `case 1:` với dấu hai chấm. Kiểu đó bắt mỗi nhánh phải tự kết thúc bằng lệnh `break`. Quên một chữ `break` thì máy chạy luôn xuống nhánh dưới. Viết mới thì cứ dùng mũi tên.
 
 ## Tự làm
 
@@ -124,8 +137,8 @@ Người dùng nhập một tháng, bạn in ra số ngày của tháng đó. Nh
 
 ## Tự kiểm tra
 
-::::deep[Vì sao `switch` ở trên cần `default`, còn `if` thì viết thiếu `else` cũng được?]
-`switch` ở trên phải cho ra một giá trị để cất vào biến, nên mọi trường hợp đều phải có kết quả. Câu lệnh `if` chỉ quyết định có chạy một đoạn code hay không, không chạy gì cũng được.
+::::deep[Vì sao `switch` đổi mã ra tên cần `default`, còn `if` thì viết thiếu `else` cũng được?]
+`switch` đó phải cho ra một giá trị để cất vào biến, nên mọi trường hợp đều phải có kết quả. Câu lệnh `if` chỉ quyết định có chạy một đoạn code hay không, không chạy gì cũng được.
 ::::
 
 ::::deep[Chuyện gì xảy ra nếu bạn viết `case 2` ở hai nhánh khác nhau?]

@@ -4,20 +4,7 @@ goal: Chặn người đã đăng nhập đọc và sửa dữ liệu của ngư
 minutes: 40
 ---
 
-API đã bắt đăng nhập. Minh có tài khoản hợp lệ, có token hợp lệ. Minh đổi số cuối của đường dẫn và đọc được từng khoản chi của Lan. Trước khi sửa, hãy tự tay làm việc đó.
-
-## Nói dễ hiểu
-
-Có hai câu hỏi khác nhau:
-
-- **Xác thực** (authentication): bạn là ai? Token trả lời câu này.
-- **Phân quyền** (authorization): bạn có được đụng vào **thứ này** không? Chưa ai trả lời câu này.
-
-Giống khách sạn: có thẻ thì vào được toà nhà, nhưng thẻ phòng 201 không được mở phòng 202. Lỗ hổng thiếu câu hỏi thứ hai có tên là **IDOR** (insecure direct object reference).
-
-## Viết thử
-
-**1. Tấn công trước.** Đặt dòng `@minh` ở **đầu** `requests.http`, cạnh `@lan`, hai request ở cuối. Đăng nhập bằng Minh rồi dán token vào:
+API đã bắt đăng nhập, và Minh có tài khoản đàng hoàng. Tối nay bạn đóng vai Minh. Đặt dòng `@minh` ở đầu `requests.http`, cạnh `@lan`, hai request ở cuối. Đăng nhập bằng Minh rồi dán token vào:
 
 ```http file="requests.http"
 @minh = dán-token-vào-đây
@@ -33,13 +20,23 @@ GET http://localhost:8080/api/expenses/1
 Authorization: Bearer {{minh}}
 ```
 
+Request thứ hai trả về:
+
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000,"category":{"id":1,"name":"Food"}}
 ```
 
-Mã 200. Với `PUT` và `DELETE`, Minh còn sửa và xoá được.
+Đó là bữa phở của Lan. Minh chỉ đổi con số cuối đường dẫn thành số 2, 3, 4 là đọc được cả sổ. Gửi `PUT` hay `DELETE` thì sửa và xoá được luôn.
 
-**2. Ghi chủ vào từng dòng.** Tạo `V4__add_owner.sql`:
+## Có thẻ vào toà nhà, chưa có quyền vào phòng
+
+Token trả lời câu "bạn là ai", tiếng Anh gọi là authentication, xác thực. Câu còn lại là "bạn có được đụng vào thứ này không", gọi là authorization, phân quyền, và chưa dòng code nào của ta hỏi câu đó. Như ở khách sạn, thẻ nào cũng mở được cửa toà nhà, nhưng thẻ phòng 201 không được mở phòng 202.
+
+Lỗ hổng này phổ biến tới mức có tên riêng, IDOR (insecure direct object reference). Muốn bịt nó thì mỗi khoản chi phải có chủ, và mỗi câu hỏi gửi database phải nói rõ chủ là ai.
+
+## Ghi chủ vào từng dòng
+
+Tạo `V4__add_owner.sql`:
 
 ```sql file="src/main/resources/db/migration/V4__add_owner.sql"
 alter table category add column owner_id bigint references app_user (id);
@@ -59,7 +56,7 @@ alter table category add constraint category_owner_name_key unique (owner_id, na
 create index expense_owner_spent_on_idx on expense (owner_id, spent_on desc, id desc);
 ```
 
-Đã có khoản chi mà chưa có tài khoản nào thì file này lỗi, vì không biết giao dòng cũ cho ai. Hãy đăng ký Lan trước.
+Các dòng cũ được giao cho người dùng đầu tiên. Đã có khoản chi mà chưa có tài khoản nào thì file này lỗi, nên hãy đăng ký Lan trước.
 
 Trong `Expense` và `Category`, thêm trường này, hàm `getOwner()`, và `AppUser owner` làm tham số đầu của constructor. `optional = false` nghĩa là lúc nào cũng phải có chủ:
 
@@ -68,26 +65,7 @@ Trong `Expense` và `Category`, thêm trường này, hàm `getOwner()`, và `Ap
 private AppUser owner;
 ```
 
-**3. Lấy id người gọi từ token.** Trong package `auth`:
-
-```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
-package com.example.expenses.auth;
-
-// ...
-
-public final class CurrentUser {
-
-    private CurrentUser() {
-    }
-
-    /** The user id that TokenService put into the token. Spring Security has already checked the signature. */
-    public static Long idOf(Jwt jwt) {
-        return Long.valueOf(jwt.getSubject());
-    }
-}
-```
-
-**4. Đưa chủ vào câu hỏi gửi database.** `ExpenseRepository`: thêm điều kiện vào `search`, và thay `findById`:
+Rồi đưa điều kiện về chủ vào `ExpenseRepository`, trong `search` và thay cho `findById`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -114,7 +92,7 @@ Optional<Category> findByIdAndOwnerId(Long id, Long ownerId);
 boolean existsByOwnerIdAndName(Long ownerId, String name);
 ```
 
-**5. Service nhận `ownerId` ở mọi hàm.** `ExpenseService` nhận thêm `AppUserRepository users`:
+Service nhận `ownerId` ở mọi hàm. `ExpenseService` nhận thêm `AppUserRepository users`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 public PageResponse<ExpenseResponse> list(Long ownerId, YearMonth month, Long categoryId, int page, int size) {
@@ -164,7 +142,9 @@ private Category findCategory(Long ownerId, Long categoryId) {
 }
 ```
 
-`getReferenceById` tạo một proxy chỉ mang id, không chạy `SELECT`: ghi cột `owner_id` thì chỉ cần id.
+`getReferenceById` tạo một proxy chỉ mang id và không chạy `SELECT`, vì ghi cột `owner_id` thì chỉ cần id.
+
+Nhìn kỹ `findCategory`. Nó cũng cần `ownerId`, dù ta đang nói về khoản chi. Thiếu nó thì Minh tạo khoản chi của mình nhưng ghi `"categoryId": 1`, và tên nhóm của Lan hiện ra trong câu trả lời. Id nào có trong request cũng phải kiểm tra.
 
 `CategoryService` cũng nhận thêm `AppUserRepository users`:
 
@@ -198,7 +178,28 @@ private Category find(Long ownerId, Long id) {
 }
 ```
 
-**6. Hai controller** thêm `jwt` vào mọi hàm và truyền id người gọi xuống trước tiên. Ví dụ:
+## Hỏi ai mới biết người gọi là ai
+
+Có một cách viết trông hợp lý mà hỏng ngay: `GET /api/expenses?ownerId=1`. Ai cũng gõ được số 1. Id của người gọi chỉ được lấy từ token, vì token có chữ ký. Trong package `auth`:
+
+```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
+package com.example.expenses.auth;
+
+// ...
+
+public final class CurrentUser {
+
+    private CurrentUser() {
+    }
+
+    /** The user id that TokenService put into the token. Spring Security has already checked the signature. */
+    public static Long idOf(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
+    }
+}
+```
+
+Hai controller thêm `jwt` vào mọi hàm và truyền id người gọi xuống trước tiên. `@AuthenticationPrincipal` bảo Spring lấy người đang gọi từ `SecurityContextHolder` đưa vào đây. Ví dụ một hàm:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping("/{id}")
@@ -207,9 +208,7 @@ public ExpenseResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long 
 }
 ```
 
-`@AuthenticationPrincipal`: trước khi gọi hàm, Spring lấy người đang gọi từ `SecurityContextHolder` và đưa vào đây.
-
-## Bên trong máy
+Giờ hai con số gặp nhau từ hai nguồn, một số do người gọi viết, một số Minh không đổi được:
 
 ```mermaid
 flowchart LR
@@ -225,17 +224,11 @@ Câu SQL thật, bỏ bớt cột:
 select ... from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.id=? and e1_0.owner_id=?
 ```
 
-Hai con số tới từ hai nguồn. `id` do người gọi viết, muốn ghi gì cũng được. `owner_id` nằm trong token có chữ ký, Minh không đổi được. Điều kiện nằm ngay trong câu SQL, nên dữ liệu của Lan không rời khỏi database.
+Điều kiện nằm ngay trong câu SQL, nên dữ liệu của Lan không rời khỏi database.
 
-Vì sao 404 mà không phải 403? Trả 403 là xác nhận "có khoản số 1, nhưng của người khác". Trả 404 thì Minh không phân biệt được với một khoản không tồn tại.
+Ta trả 404, không trả 403. 403 là xác nhận "có khoản số 1, nhưng của người khác". Với 404, Minh không phân biệt được nó với một khoản không tồn tại.
 
-## Chỗ hay sai
-
-**Nhận `ownerId` từ request.** `GET /api/expenses?ownerId=1` thì ai cũng ghi được số 1. Id của người gọi chỉ được lấy từ token.
-
-**Quên dữ liệu đi kèm.** Minh tạo khoản chi của chính mình nhưng ghi `"categoryId": 1` là nhóm của Lan. Không kiểm tra thì tên nhóm của Lan hiện ra. Mọi id trong request đều phải kiểm tra, vì vậy `findCategory` cũng cần `ownerId`.
-
-**Dùng id khó đoán thay cho kiểm tra.** Id dài và ngẫu nhiên khó dò hơn, nhưng nó vẫn lộ qua link được chia sẻ hay log. Có id không có nghĩa là có quyền.
+Có người chọn cách khác là đổi id thành chuỗi dài ngẫu nhiên cho khó đoán. Khó dò hơn thật, nhưng id vẫn lộ qua link được chia sẻ hay file log. Làm thêm thì được, thay cho việc kiểm tra thì không.
 
 ## Tự làm
 

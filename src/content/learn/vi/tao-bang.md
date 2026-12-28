@@ -4,17 +4,13 @@ goal: Tạo một bảng có kiểu dữ liệu và luật rõ ràng, để data
 minutes: 16
 ---
 
-Code Java của bạn đã kiểm tra số dư không được âm. Tháng sau có thêm một app điện thoại cùng dùng dữ liệu đó, và người viết quên kiểm tra. Thế là trong bảng có ví âm 200.000 đồng. Luật chỉ nằm ở một chương trình thì chương trình khác không biết.
+Code Java của bạn đã chặn số dư âm. Tháng sau có thêm một app điện thoại dùng chung dữ liệu, người viết app đó quên kiểm tra, và trong bảng xuất hiện một cái ví âm 200.000 đồng. Luật nằm trong chương trình này thì chương trình kia không biết.
 
-## Nói dễ hiểu
+Muốn ai cũng phải theo thì luật phải nằm ở chỗ ai cũng đi qua, tức là ngay trong bảng.
 
-`CREATE TABLE` tạo một bảng mới. Với mỗi cột, bạn khai báo hai thứ: **kiểu dữ liệu** (data type) và **ràng buộc** (constraint), tức là luật mà giá trị phải theo.
+## Khai luật lúc tạo bảng
 
-Bảng giống tờ đơn có ô bắt buộc và ô số. Người nhận đơn trả lại ngay nếu bạn bỏ trống ô bắt buộc. Database cũng trả lại như vậy, bất kể đơn do ai nộp.
-
-## Viết thử
-
-Tạo bảng ví tiền, thêm hai ví bằng câu `INSERT` rồi xem lại:
+`CREATE TABLE` tạo một bảng mới. Dưới đây là bảng ví tiền, kèm hai câu `INSERT` để thêm hai ví:
 
 ```sql run
 CREATE TABLE wallet (
@@ -43,30 +39,37 @@ INSERT 0 1
   2 | Ngân hàng |       0 | 2026-12-02
 ```
 
-Bạn không ghi `id` mà nó vẫn có. Ví thứ hai không ghi `balance` nên được 0.
+Mỗi cột khai kiểu dữ liệu (data type), rồi tới các ràng buộc (constraint), tức là luật mà giá trị phải theo. Nó giống tờ đơn có ô bắt buộc và ô chỉ được điền số: điền sai thì bị trả lại, bất kể ai nộp.
 
-| Phần | Nghĩa |
-| --- | --- |
-| `bigint`, `text`, `date` | Số nguyên lớn, chữ, ngày. Còn có `boolean`, `numeric` (số thập phân chính xác), `timestamptz` (thời điểm). |
-| `PRIMARY KEY` | **Khoá chính**: giá trị nhận ra đúng một dòng. Không trùng, không trống. |
-| `GENERATED ALWAYS AS IDENTITY` | PostgreSQL tự phát số tăng dần. |
-| `NOT NULL` | Bắt buộc có giá trị. NULL là tên gọi của ô trống. |
-| `UNIQUE` | Không trùng với dòng khác. |
-| `DEFAULT 0` | Không ghi thì lấy 0. |
-| `CHECK (…)` | Điều kiện bạn tự đặt, sai là từ chối. |
+Cột `id` là số nguyên lớn, và `GENERATED ALWAYS AS IDENTITY` bảo PostgreSQL tự phát số tăng dần, nên bạn không ghi `id` mà ví nào cũng có. `PRIMARY KEY` biến nó thành khoá chính: giá trị nhận ra đúng một dòng, không trùng và không trống.
 
-Tiền ghi bằng `bigint` đếm số đồng: tiền đồng không dùng phần lẻ, và số nguyên cộng trừ luôn đúng. `integer` chỉ tới khoảng 2,1 tỷ, nhiều căn nhà đã vượt.
+`name` là chữ (`text`). `NOT NULL` nghĩa là bắt buộc có, vì NULL là tên gọi của một ô trống. `UNIQUE` nghĩa là không được trùng với ví khác.
 
-## Bên trong máy
+`balance` có `DEFAULT 0`, nên ví ngân hàng không ghi số dư thì được 0. `CHECK (balance >= 0)` là điều kiện bạn tự đặt, sai là bị từ chối. Cuối cùng, `opened_on` là một ngày, kiểu `date`.
 
-Khi nhận một câu `INSERT`, PostgreSQL đi qua từng chốt:
+Bạn sẽ còn gặp `boolean` cho đúng sai, `numeric` cho số thập phân chính xác, và `timestamptz` cho một thời điểm có cả ngày lẫn giờ.
 
-1. Đổi giá trị sang kiểu của cột. Chữ `abc` không đổi được sang `bigint` thì dừng.
-2. Điền `DEFAULT` và lấy số tiếp theo cho `id`.
-3. Kiểm tra `NOT NULL` và `CHECK`.
-4. Kiểm tra trùng cho `PRIMARY KEY` và `UNIQUE`. Mỗi luật này có một mục lục riêng, nên máy không phải dò cả bảng.
+## Tiền thì dùng kiểu nào
 
-Vướng ở đâu thì cả câu lệnh bị huỷ, bảng giữ nguyên như chưa có gì. Thử thêm một ví trùng tên:
+Ở trên tiền là `bigint`, đếm bằng đồng. Tiền đồng không có phần lẻ, và số nguyên cộng trừ luôn đúng. `integer` chỉ tới khoảng 2,1 tỷ, một căn nhà đã có thể vượt.
+
+Còn `real`, kiểu số có phần thập phân? Cất thử 20.000.001 đồng vào đó. `CAST` là phép đổi kiểu:
+
+```sql run
+SELECT CAST(20000001 AS real) AS balance;
+```
+
+```output
+ balance
+---------
+   2e+07
+```
+
+`2e+07` là 20.000.000. Mất một đồng mà không có lỗi nào được báo. `real` chỉ giữ số gần đúng, như `double` của Java nhưng còn ít chữ số hơn. Tiền có phần lẻ thì dùng `numeric`.
+
+## Nộp một ví trùng tên
+
+Bảng đã có ví "Tiền mặt". Thêm một ví nữa cùng tên:
 
 ```sql fails
 INSERT INTO wallet (name, opened_on)
@@ -78,7 +81,7 @@ ERROR:  duplicate key value violates unique constraint "wallet_name_key"
 DETAIL:  Key (name)=(Tiền mặt) already exists.
 ```
 
-Giờ thêm một ví hợp lệ và nhìn `id`:
+Giờ thêm một ví hợp lệ, rồi nhìn cột `id`:
 
 ```sql run
 INSERT INTO wallet (name, opened_on)
@@ -96,13 +99,18 @@ INSERT 0 1
   4 | Tiết kiệm
 ```
 
-Ví mới mang số 4, không phải 3. Số 3 đã phát ở bước 2 cho câu bị từ chối và không lấy lại. Nếu phải trả số về, mọi người đang thêm dòng sẽ phải đứng chờ nhau. Vì vậy `id` chỉ để nhận ra dòng, đừng dùng nó để đếm.
+Ví mới mang số 4. Số 3 đi đâu? Nhận một câu `INSERT`, PostgreSQL làm lần lượt:
 
-Java đã kiểm tra rồi thì sao vẫn cần luật ở đây? Giả sử hai người cùng tạo ví "Du lịch" một lúc. Hai chương trình cùng hỏi "đã có tên này chưa", cùng nhận câu trả lời "chưa", rồi cùng thêm. Java ở mỗi bên đều không sai. Chỉ nơi mọi lần ghi đều đi qua mới thấy được cả hai.
+1. Đổi giá trị sang kiểu của cột. Chữ `abc` không đổi được sang `bigint` thì dừng ở đây.
+2. Điền `DEFAULT` và lấy số tiếp theo cho `id`.
+3. Kiểm tra `NOT NULL` và `CHECK`.
+4. Kiểm tra trùng cho `PRIMARY KEY` và `UNIQUE`, tra bằng mục lục riêng nên không phải dò cả bảng.
 
-## Chỗ hay sai
+Ví trùng tên lấy số 3 ở bước 2 rồi mới bị chặn ở bước 4. Bảng giữ nguyên, nhưng số đã phát thì không lấy lại, vì làm vậy mọi người đang thêm dòng sẽ phải chờ nhau. Vì thế đừng dùng `id` để đếm xem có bao nhiêu ví.
 
-**Quên `NOT NULL` hoặc `CHECK`.** Cột không khai gì thì được phép trống. Có luật thì dữ liệu sai bị chặn ngay:
+## Cái ví âm ở đầu bài
+
+Giờ app điện thoại kia gửi tới một ví âm:
 
 ```sql fails
 INSERT INTO wallet (name, balance, opened_on)
@@ -114,21 +122,9 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (5, Ví điện tử, -200000, 2026-12-04).
 ```
 
-`wallet_balance_check` là tên PostgreSQL tự đặt cho luật của cột `balance`. Đọc tên là biết luật nào bị phạm.
+`wallet_balance_check` là tên PostgreSQL tự đặt cho luật của cột `balance`. Quên viết `CHECK` thì câu này chạy êm, cũng như quên `NOT NULL` thì cột được phép trống.
 
-**Lưu tiền bằng `real`.** `real` là số gần đúng như `double` của Java, nhưng còn giữ được ít chữ số hơn:
-
-```sql run
-SELECT CAST(20000001 AS real) AS balance;
-```
-
-```output
- balance
----------
-   2e+07
-```
-
-`CAST` đổi kiểu của một giá trị. `2e+07` nghĩa là 20.000.000: một đồng đã mất, và không có lỗi nào được báo. Tiền dùng `bigint`, hoặc `numeric` nếu có phần lẻ.
+Java vẫn nên kiểm tra trước để báo cho người dùng một câu dễ hiểu, chỉ là đừng dựa hết vào nó. Lan và An cùng tạo ví "Du lịch" một lúc: hai chương trình cùng hỏi "có tên này chưa", cùng nghe "chưa", rồi cùng thêm. Java hai bên đều không sai, chỉ `UNIQUE` trong bảng mới thấy cả hai lần ghi.
 
 ## Tự làm
 
@@ -144,8 +140,8 @@ Thêm một nhóm hàng cho cửa hàng. Bảng ở đó dùng `integer` và kh�
 Cả câu bị huỷ, không có dòng nào được thêm. Bạn không bao giờ thấy một dòng chỉ có nửa số cột.
 ::::
 
-::::deep[Đã có `UNIQUE` trong database thì Java còn cần kiểm tra trùng tên không?]
-Nên có, để báo cho người dùng bằng lời dễ hiểu trước khi ghi. Nhưng `UNIQUE` mới là chốt cuối, vì nó thấy cả những lần ghi cùng lúc.
+::::deep[Câu INSERT ghi rõ `balance` là NULL. `DEFAULT 0` có cứu được không?]
+Không, câu đó bị từ chối. `DEFAULT` chỉ dùng khi bạn không nhắc tới cột, còn ở đây bạn đã nói rõ là để trống.
 ::::
 
 ## Khi phỏng vấn hỏi

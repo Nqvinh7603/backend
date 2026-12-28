@@ -2,52 +2,41 @@
 title: Answering "why"
 goal: Explain every choice in your project, and stay calm when you do not know.
 minutes: 25
-skip: Inside the machine
 ---
 
-"Why PostgreSQL?" Sometimes the honest answer is "because the lesson used it". Stop there, and nobody can tell whether you understand what you are using.
+"Why PostgreSQL?"
 
-## In plain words
+"Because the lesson used it."
 
-A "why" question asks about a **trade-off**: what you gain and what you give up by choosing this. You do the same when you choose between a motorbike and the bus.
+That is honest, and sometimes it is exactly what happened. But if you stop there, nobody can tell whether you understand what you are using.
 
-Four steps, one or two sentences each:
+## What you gain, what you give up
 
-1. **The need**: a concrete task in the project.
-2. **The options**: at least two.
-3. **Why this one**: it fits the need from step 1.
-4. **What it costs**: every option has a price. Without this step you sound like an advert.
+A "why" question asks about a trade-off: what you gain and what you give up by choosing this. You weigh things the same way every morning when you choose between the motorbike and the bus. The answer above only needs to go on:
 
-Starting with "at first I used it because the lesson did" is fine, as long as all four steps follow.
+> At first I used it because the lesson did. But several people write to my project at once, and an interrupted write must not damage the data. My first version saved to a CSV file. I moved to PostgreSQL because it has transactions, foreign keys and `CHECK` to keep bad data out, and indexes for fast searches. The price is one more program to run, back up and upgrade. For one user on one machine, a file is enough.
 
-## Try it
+Listen closely and there are four steps: the need, the options, why this one, and what it costs. The last is the one people forget. Without it you sound like an advert.
 
-**Why PostgreSQL and not a file?**
+Do not run down the other option. Files have their place, and if you can say when you would choose one, people believe you more. And do not say "because it is popular" or "because it is fast" when you have not measured it.
 
-| Step | Answer |
-| --- | --- |
-| The need | Many people write at once, filter by month, and an interrupted write must not damage the data |
-| The options | A CSV file, like my first version, or a database |
-| Why this one | It has transactions, foreign keys and `CHECK` to keep bad data out, and indexes for fast searches |
-| What it costs | One more program to run, back up and upgrade. For one user on one machine, a file is enough |
+## Three more from the expense tracker
 
-The four answers below follow the same steps, written the way you would say them.
+Why write DTOs instead of returning the entity?
 
-### Why DTOs instead of returning the entity?
+> The API should accept and return only what I allow. If I return the entity, every new column becomes a public field, maybe even the password hash. If I accept the entity, callers can set the owner of an expense themselves. For that I have to write extra classes and code that copies data back and forth.
 
-"The API should accept and return only what I allow. If I return the entity, every new column becomes a public field, maybe even the password hash. If I accept the entity, callers can set the owner of an expense themselves. The price is extra classes and code that copies data back and forth."
+Why JWT and not sessions?
 
-### Why JWT and not sessions?
+> With sessions, the server keeps a list of who is logged in. With JWT, the information is in the token and the server only checks the signature. I chose JWT because different kinds of programs call the API and the server has nothing to store. The weak spot is that a token is hard to take back before it expires, so I keep the lifetime short. With one website and one server, sessions would be a good choice too.
 
-"The server has to know who is calling on every request. With sessions, the server keeps a list of who is logged in. With JWT, the information is in the token and the server only checks the signature. I chose JWT because different kinds of programs call the API and the server has nothing to store. The price is that a token is hard to take back before it expires, so I keep the lifetime short. With one website and one server, sessions would be a good choice too."
+Why Flyway?
 
-### Why Flyway?
+> The tables on my machine, in the tests and on the server must be the same. Doing it by hand, sooner or later I will forget one place. If Hibernate updates the tables, it cannot know that I renamed a column; it just adds a new one. Flyway runs numbered SQL files in order, each one once. It is a little awkward that I can no longer edit a file that has run. If I made a mistake, I write the next file.
 
-"The tables on my machine, in the tests and on the server must be the same. Doing it by hand, sooner or later I will forget one place. If Hibernate updates the tables, it cannot know that I renamed a column; it just adds a new one. Flyway runs numbered SQL files in order, each one once, and the files live in Git. The price is that I can no longer edit a file that has run. If I made a mistake, I write the next file."
+## An answer you can run
 
-### Why not store money as double?
-
-This one comes with evidence you can run:
+Some choices can be proved right in front of them. Why not store money as `double`?
 
 ```java run
 public class Main {
@@ -67,27 +56,17 @@ public class Main {
 false
 ```
 
-"Money has to be exact, and `double` can only hold something close to 0.1. The đồng has no smaller unit, so I use `long`: compact, and sums are always exact. For dollars or interest rates I would use `BigDecimal`, and then I have to choose how to round."
+> Money has to be exact, and `double` can only hold something close to 0.1. The đồng has no smaller unit, so I use `long`: compact, and sums are always exact. For dollars or interest rates I would use `BigDecimal`, and then I have to choose how to round.
 
-## Common mistakes
+## When you run out of answers
 
-**"Because it is popular" or "because it is fast".** If you have not measured it, do not say fast.
-
-**Running down the other option.** Files, sessions and `double` all have their place. Be able to say when you would choose them.
-
-**Guessing when you do not know.** Some interviewers keep asking until you run out of answers, to see what you do there. A good reply has three parts:
-
-1. What I am sure of.
-2. What I do not know, said plainly.
-3. How I would find out.
+Some interviewers keep asking until you no longer know, to see what you do there. Guessing is the worst thing you can do. Say what you are sure of, say plainly what you do not know, then say how you would find out.
 
 ## Your turn
 
 1. List five things you chose in the project, such as Docker, pagination or Testcontainers.
-2. Write the four steps for each, one sentence per step.
+2. Write the four steps for each, one sentence per step. If one has no "what it costs", it is not finished.
 3. Ask someone to say nothing but "why?" three times in a row after each of your answers.
-
-You are done when all five have a "what it costs".
 
 ## Check yourself
 

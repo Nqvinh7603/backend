@@ -1,9 +1,16 @@
 // Đọc một bài học: dùng chung cho scripts/learn/check.mjs và trang bài (apps/web/src/features/learn/server).
 import { createHash } from "node:crypto";
 
-export const HEADINGS = {
-  vi: ["Nói dễ hiểu", "Viết thử", "Bên trong máy", "Chỗ hay sai", "Tự làm", "Tự kiểm tra", "Khi phỏng vấn hỏi"],
-  en: ["In plain words", "Try it", "Inside the machine", "Common mistakes", "Your turn", "Check yourself", "When an interviewer asks"],
+// Ba mục cuối là chỗ cố định của trang bài. Các mục phía trên đặt tên theo nội dung bài (docs/writing-voice.md).
+export const CLOSING = {
+  vi: ["Tự làm", "Tự kiểm tra", "Khi phỏng vấn hỏi"],
+  en: ["Your turn", "Check yourself", "When an interviewer asks"],
+};
+
+// Bộ đề mục cũ, từng nằm y hệt trong hơn 70 bài.
+export const TEMPLATE = {
+  vi: ["Nói dễ hiểu", "Viết thử", "Bên trong máy", "Chỗ hay sai"],
+  en: ["In plain words", "Try it", "Inside the machine", "Common mistakes"],
 };
 
 export function frontmatterOf(text) {

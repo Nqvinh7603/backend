@@ -4,17 +4,7 @@ goal: Giữ cho object không bao giờ rơi vào trạng thái sai, dù code �
 minutes: 15
 ---
 
-Ví có 100.000 đồng, bạn trừ 500.000 đồng, và ví còn âm 400.000. Ngoài đời không có cái ví nào như vậy, nhưng chương trình vẫn chạy. Nếu có 20 chỗ trong code trừ tiền trong ví, bạn phải nhớ kiểm tra số dư đủ cả 20 chỗ.
-
-## Nói dễ hiểu
-
-**Đóng gói** (encapsulation) nghĩa là object tự giữ dữ liệu của nó. Code bên ngoài muốn thay đổi gì thì gọi hàm, và hàm đó kiểm tra trước khi làm.
-
-Giống như rút tiền ở quầy ngân hàng. Bạn không tự thò tay vào két mà nói số tiền, nhân viên xem số dư rồi mới đưa. Mọi lần rút đều qua một chỗ biết luật.
-
-## Viết thử
-
-Khi trường để mở, ai cũng ghi vào được:
+Chiếc ví này có 100.000 đồng. Có người viết một dòng trừ đi 500.000:
 
 ```java run
 class Wallet {
@@ -32,7 +22,11 @@ void main() {
 -400000
 ```
 
-Giờ để ví tự giữ luật của nó:
+Ngoài đời không có cái ví nào còn âm 400.000, nhưng chương trình cứ thế chạy tiếp. Bạn thêm một câu `if` kiểm tra số dư là xong chỗ này. Khổ nỗi trong code có tới 20 chỗ trừ tiền, và bạn phải nhớ thêm đủ cả 20.
+
+## Rút tiền thì ra quầy
+
+Ngân hàng không để khách tự thò tay vào két. Khách nói số tiền, nhân viên xem số dư rồi mới đưa, nên lần rút nào cũng đi qua một chỗ biết luật. Chiếc ví cũng nên có một cái quầy như vậy:
 
 ```java run
 class Wallet {
@@ -65,15 +59,17 @@ true
 70000
 ```
 
-- `private`: chỉ code trong class `Wallet` được đụng tới `balance`.
-- `public`: code ở đâu cũng gọi được.
-- `withdraw` trả về `false` khi từ chối, và lúc đó số dư giữ nguyên.
-- `getBalance` cho xem số dư mà không cho sửa. Hàm kiểu này gọi là **getter**.
-- `= 100000` ngay chỗ khai báo trường là giá trị mà ví nào cũng có lúc mới tạo.
+Lần rút 500.000 bị từ chối, `withdraw` trả về `false` và số dư giữ nguyên. Lần rút 30.000 thì được.
 
-## Bên trong máy
+Chữ `private` trước `balance` nghĩa là chỉ code trong class `Wallet` được đụng tới trường này. Chữ `public` trước hai hàm thì ngược lại, code ở đâu cũng gọi được. `getBalance` cho người ngoài xem số dư mà không sửa được, loại hàm này hay được gọi là getter. Còn `= 100000` ở chỗ khai báo là số tiền ví nào cũng có lúc mới tạo.
 
-Người chặn bạn là trình biên dịch. Nó thấy code ở class khác đụng vào trường `private` thì từ chối, nên chương trình sai không có cơ hội chạy:
+Object tự giữ dữ liệu của mình, ai muốn đổi thì phải đi qua hàm: cách làm đó tên là đóng gói (encapsulation).
+
+Có quầy rồi thì cũng phải nghe câu trả lời của quầy. Viết `wallet.withdraw(500000);` rồi dòng sau in "Đã trả tiền" thì nó vẫn in, dù ví đã từ chối. Hãy viết `if (wallet.withdraw(500000)) { … }`. Vài bài nữa bạn học exception, một cách báo lỗi mà nơi gọi khó bỏ sót hơn.
+
+## Ai đứng canh chữ private
+
+Người canh là trình biên dịch. Code ở class khác đụng vào trường `private` thì nó không dịch, nên chương trình sai không có cơ hội chạy:
 
 ```java fails
 class Wallet {
@@ -92,9 +88,13 @@ class Main {
 error: balance has private access in Wallet
 ```
 
-Ở đây `main` nằm trong `class Main` riêng, và điều đó quan trọng. Với file chỉ viết `void main()` trần, Java gói cả file vào một class lớn. Code trong cùng một class lớn vẫn đụng được `private` của nhau. Khi mỗi class một file như dự án thật, `private` chặn đúng như trên.
+Để ý là lần này `main` nằm trong `class Main` riêng. Khi file chỉ có `void main()` trần, Java gói cả file vào một class lớn, và code trong cùng class lớn vẫn đụng được `private` của nhau. Bạn thử `wallet.balance = -400000` ở ví dụ phía trên thì sẽ thấy nó lọt. Dự án thật để mỗi class một file nên `private` chặn đúng như ở đây.
 
-Lợi ích lớn nhất là bạn **chứng minh** được một điều. Chỉ `withdraw` sửa `balance`, và nó không trừ quá số dư. Vậy ví không thể âm. Muốn tin điều đó, bạn chỉ cần đọc một class. Bấm từng dòng để xem lần rút đầu bị từ chối và `balance` giữ nguyên.
+Không ghi `private` lẫn `public` thì chỉ code cùng package dùng được. Package là một nhóm class đặt chung thư mục, tên ghi ở dòng đầu file, ví dụ `package sochitieu;`. Class ở package khác muốn dùng thì nó phải `public`, rồi bạn `import` vào. Chương trình một file chưa cần tới.
+
+## Tin được là ví không âm
+
+Giờ ai hỏi "ví có khi nào âm không", bạn trả lời được mà không phải đọc cả chương trình. Chỉ `withdraw` sửa được `balance`, và nó không bao giờ trừ quá số đang có. Bấm từng dòng để xem lần rút đầu bị chặn ở đâu:
 
 ```java trace
 class Wallet {
@@ -121,11 +121,7 @@ void main() {
 false true
 ```
 
-Không ghi `private` hay `public` thì sao? Khi đó chỉ code cùng **package** dùng được. Package là một nhóm class đặt chung thư mục, ghi ở dòng đầu file, ví dụ `package sochitieu;`. Muốn dùng một class của package khác, class đó phải là `public`, rồi bạn `import` nó vào. Chương trình một file chưa cần package.
-
-## Chỗ hay sai
-
-**Trường `private` nhưng có hàm cho gán thẳng.**
+Nhưng chỉ cần thêm một hàm là mất hết:
 
 ```java run
 class Wallet {
@@ -151,9 +147,7 @@ void main() {
 -400000
 ```
 
-Hàm này gọi là **setter**. Nó nhận gì cũng ghi, nên khoá cửa rồi mà vẫn đưa chìa cho mọi người. Hãy viết hàm theo việc có thật ngoài đời, như `withdraw` hay `deposit` (nạp tiền), và kiểm tra luật ở trong đó.
-
-**Bỏ qua câu trả lời của hàm.** Viết `wallet.withdraw(500000);` rồi in "Đã trả tiền" ngay dòng sau thì vẫn in, dù ví đã từ chối. Hãy hỏi kết quả: `if (wallet.withdraw(500000)) { … }`. Vài bài nữa bạn học **exception**, cách báo lỗi mà nơi gọi khó bỏ sót hơn.
+`setBalance` là một setter, đưa gì nó cũng ghi. Cửa đã khoá mà chìa thì phát cho mọi người. Nhiều công cụ tạo sẵn getter với setter cho mọi trường, bạn đừng bấm theo thói quen. Đặt hàm theo việc có thật ngoài đời, như `withdraw` hay `deposit` (nạp tiền), rồi kiểm tra luật ở trong đó.
 
 ## Tự làm
 

@@ -4,17 +4,11 @@ goal: Trả lời tám câu hỏi SQL và database hay gặp từ bốn ý bạn
 minutes: 30
 ---
 
-Bạn đã viết `JOIN`, tạo index, mở transaction. Khi bị hỏi, dễ nhớ tên mà quên lý do. Bài này gom chúng về bốn ý.
+Người phỏng vấn đưa cho bạn cây bút và một yêu cầu: "Từ ngày 10/12, nhóm nào có ít hơn hai khoản chi, và hết bao nhiêu? Tính cả nhóm chưa chi gì."
 
-## Nói dễ hiểu
+Bạn đã viết những câu khó hơn vậy. Cái khó lúc này là vừa viết vừa nói được vì sao.
 
-Các câu hỏi trong bài này xoay quanh bốn việc database làm: chạy câu lệnh theo **thứ tự** nào, **giữ luật** gì giúp bạn, **tìm nhanh** bằng cách nào, và làm sao để việc dở dang **không hỏng** dữ liệu.
-
-Cách ôn như bài trước: che câu trả lời, nói thành tiếng, rồi so.
-
-## Viết thử
-
-Một câu SQL chứa bốn câu hỏi phỏng vấn. Yêu cầu: từ ngày 10/12, nhóm nào có ít hơn hai khoản chi, và hết bao nhiêu?
+## Viết câu này và giải thích từng dòng
 
 ```sql run
 SELECT c.name, count(e.id) AS times, coalesce(sum(e.amount), 0) AS total
@@ -33,57 +27,42 @@ ORDER BY total DESC, c.name;
  Sức khoẻ |     0 |      0
 ```
 
-Thử giải thích từng dòng trước khi đọc tiếp.
+Che phần dưới lại, tự giải thích trước đã.
 
-- `LEFT JOIN` giữ cả nhóm chưa có khoản nào.
-- Điều kiện ngày để ở `WHERE` thì những nhóm đó bị bỏ, vì ngày của chúng là NULL.
-- Số khoản chỉ có sau khi gom nhóm, nên phải lọc bằng `HAVING`.
-- `count(*)` đếm dòng, nên nhóm trống vẫn ra 1. `count(e.id)` bỏ qua NULL nên ra 0.
+`LEFT JOIN` để giữ cả nhóm chưa có khoản nào. Điều kiện ngày nằm ở `ON`. Nếu đưa nó xuống `WHERE` thì các nhóm trống bị bỏ, vì ngày của chúng là NULL. Số khoản chỉ có sau khi gom nhóm nên phải lọc bằng `HAVING`. Và phải là `count(e.id)`: `count(*)` đếm dòng, nhóm trống cũng ra 1.
 
-## Bên trong máy
-
-### Ý 1: thứ tự chạy khác thứ tự viết
+Hai câu hỏi rất hay gặp nằm gọn trong đó. "`WHERE` khác `HAVING` thế nào" và "điều kiện ở `ON` khác gì ở `WHERE`" đều trả lời được từ thứ tự chạy:
 
 ```text
 FROM, JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 ```
 
-**`WHERE` khác `HAVING` thế nào?** `WHERE` lọc từng dòng trước khi gom, `HAVING` lọc từng nhóm sau khi gom. ([Gom nhóm](https://steelreed.com/learn/gom-nhom-group-by/))
+`ON` được xét lúc ghép, `WHERE` lọc từng dòng sau khi ghép, `HAVING` lọc từng nhóm sau khi gom. ([Gom nhóm](https://steelreed.com/learn/gom-nhom-group-by/), [LEFT JOIN và NULL](https://steelreed.com/learn/left-join-va-null/))
 
-**Với `LEFT JOIN`, điều kiện ở `ON` khác gì ở `WHERE`?** `ON` được xét lúc ghép, không khớp thì dòng bên trái vẫn ở lại. `WHERE` chạy sau khi ghép, nên bỏ luôn dòng đó. ([LEFT JOIN và NULL](https://steelreed.com/learn/left-join-va-null/))
+## Rồi họ hỏi sang cái bảng
 
-### Ý 2: database giữ luật thay bạn
+Vì sao tách nhóm chi ra bảng riêng? Để mỗi sự thật nằm ở một chỗ, đổi tên nhóm chỉ sửa một dòng. ([Thiết kế bảng](https://steelreed.com/learn/thiet-ke-bang/))
 
-**Vì sao tách thành nhiều bảng?** Để mỗi sự thật nằm ở một chỗ. Tên nhóm nằm trong `category` thì đổi tên chỉ sửa một dòng. ([Thiết kế bảng](https://steelreed.com/learn/thiet-ke-bang/))
+Java kiểm tra rồi, cần gì khoá ngoại với `UNIQUE`? Giữa lúc Java kiểm tra và lúc ghi, request khác có thể chen vào. Chỉ database thấy được mọi lần ghi, nên luật ở đó mới chắc. ([Tạo bảng](https://steelreed.com/learn/tao-bang/))
 
-**Đã kiểm tra ở Java, cần gì khoá ngoại và `UNIQUE`?** Giữa lúc Java kiểm tra và lúc ghi, request khác có thể chen vào. Chỉ database thấy được mọi lần ghi, nên luật ở đó mới chắc. ([Tạo bảng](https://steelreed.com/learn/tao-bang/))
+Index làm nhanh bằng cách nào? Giá trị được xếp sẵn trong một cây, máy đi qua vài trang là tới. Đổi lại, mỗi lần ghi phải cập nhật thêm index, và nó tốn chỗ trên đĩa. ([Index](https://steelreed.com/learn/index/))
 
-### Ý 3: index là một bản chép có thứ tự
+Có index mà máy vẫn đọc cả bảng thì sao? Có thể bảng nhỏ, câu lấy quá nhiều dòng, hoặc cột bị bọc trong một hàm như `lower(note)`. Chạy `EXPLAIN` để biết. Nghe "trang này chậm" mà trả lời ngay "thêm index" thì hơi vội: trang gọi 100 câu nhỏ thì index không chữa được.
 
-**Index làm nhanh bằng cách nào, và giá của nó?** Giá trị được xếp sẵn trong một cây, nên máy đi qua vài trang là tới. Đổi lại, mỗi lần ghi phải cập nhật thêm index và tốn chỗ trên đĩa. ([Index](https://steelreed.com/learn/index/))
+## Câu cuối thường là transaction
 
-**Có index mà máy vẫn đọc cả bảng, vì sao?** Bảng nhỏ, câu lấy quá nhiều dòng, hoặc cột bị bọc trong một hàm như `lower(note)`. Chạy `EXPLAIN` để biết.
+Nói định nghĩa trước: nhiều câu lệnh gộp thành một việc, xong hết hoặc không có gì xảy ra. ACID là trọn vẹn, đúng luật đã khai báo, không thấy phần dở dang của nhau, đã `COMMIT` thì còn. ([Transaction](https://steelreed.com/learn/transaction/))
 
-### Ý 4: xong hết, hoặc không có gì xảy ra
+Rồi họ hỏi: hai người cùng trừ tiền một ví thì sao? Nhiều người trả lời "bọc trong transaction là được", và đó là chỗ sai. Ở mức mặc định của PostgreSQL, hai transaction vẫn cùng đọc được số dư cũ. Đọc ra Java, tính rồi ghi lại thì một lần trừ có thể bị đè mất.
 
-**Transaction và ACID là gì?** Transaction gộp nhiều câu lệnh thành một việc. Bốn chữ ACID: trọn vẹn, đúng luật đã khai báo, không thấy phần dở dang của nhau, đã `COMMIT` thì còn. ([Transaction](https://steelreed.com/learn/transaction/))
-
-**Hai người cùng trừ tiền một ví thì sao?** Đọc số dư ra Java, tính rồi ghi lại thì một lần trừ có thể bị đè mất. Để database tính trong một câu `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. Người sau phải chờ khoá, rồi được xét lại với số dư mới.
-
-## Chỗ hay sai
-
-**"Chậm thì thêm index."** Hãy bắt đầu từ việc đo: câu nào chậm, `EXPLAIN` nói gì. Gọi 100 câu nhỏ thì index không chữa được.
-
-**Nghĩ rằng cứ bọc transaction là hai người không đè lên nhau.** Ở mức mặc định của PostgreSQL, hai transaction vẫn cùng đọc được số dư cũ. Phải dùng `UPDATE` có điều kiện, hoặc khoá dòng lúc đọc.
+Để database tính trong một câu `UPDATE … SET balance = balance - 200000 WHERE … AND balance >= 200000`. Người sau phải chờ khoá, rồi được xét lại với số dư mới. Cách khác là khoá dòng ngay lúc đọc.
 
 ## Tự làm
 
-1. Che phần trả lời, nói cả tám câu.
-2. Mở [Luyện SQL](https://steelreed.com/practice/sql/), chọn ba bài về `JOIN` và `GROUP BY`. Vừa viết vừa nói: "em lấy từ bảng này, ghép bảng kia, lọc, rồi gom".
+1. Viết lại câu SQL đầu bài trên giấy, không nhìn, vừa viết vừa nói lý do từng dòng.
+2. Mở [Luyện SQL](https://steelreed.com/practice/sql/), chọn ba bài về `JOIN` và `GROUP BY`. Làm thành tiếng: "em lấy từ bảng này, ghép bảng kia, lọc, rồi gom".
 3. Lấy một câu truy vấn thật trong log của Sổ chi tiêu, thay mỗi dấu `?` bằng một giá trị, chạy `EXPLAIN` và giải thích từng dòng.
 4. Làm thêm ở các chủ đề [SQL](https://steelreed.com/interview/sql-queries/), [Thiết kế dữ liệu](https://steelreed.com/interview/data-modeling/) và [Transaction](https://steelreed.com/interview/transactions/).
-
-Bạn đã xong khi giải thích được câu SQL đầu bài mà không nhìn phần chú thích.
 
 ## Tự kiểm tra
 

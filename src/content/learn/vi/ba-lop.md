@@ -4,25 +4,13 @@ goal: Biết mỗi dòng code nên nằm ở controller, service hay repository,
 minutes: 25
 ---
 
-Có luật mới: không ghi khoản chi của ngày mai. Đặt câu `if` đó ở đâu? Để trong controller thì chạy được. Rồi bạn thêm chức năng nhập từ file CSV, nó không đi qua controller, và khoản chi năm 2099 lọt vào sổ.
+Có luật mới: không ghi khoản chi của ngày mai. Câu `if` đó đặt ở đâu?
 
-## Nói dễ hiểu
+Đặt trong `ExpenseController` thì chạy được. Tháng sau bạn làm thêm chức năng nhập từ file CSV. Nó không đi qua controller, không gặp câu `if` nào, và một khoản chi năm 2099 lọt vào sổ.
 
-Chia ứng dụng thành ba lớp, mỗi lớp trả lời một câu hỏi:
+## Một chỗ cho luật
 
-| Lớp | Trả lời câu | Không được biết |
-| --- | --- | --- |
-| **Controller** | Request muốn gì, trả lời ra sao | Luật của ứng dụng, cách cất dữ liệu |
-| **Service** | Theo luật thì có được làm không | HTTP, JSON, SQL |
-| **Repository** | Cất và lấy dữ liệu thế nào | Luật, HTTP |
-
-Giống như ở ngân hàng: quầy nhận giấy tờ, bộ phận nghiệp vụ xét có được rút không, thủ kho mở két. Đổi mẫu giấy ở quầy thì thủ kho không phải học lại gì.
-
-Lời gọi chỉ đi một chiều: controller gọi service, service gọi repository.
-
-## Viết thử
-
-**Tạo `ExpenseService`** trong package `expense`:
+Luật cần nằm ở nơi mà đường nào vào cũng phải đi qua. Ta thêm một lớp đứng giữa controller và repository, gọi là service. Tạo `ExpenseService` trong package `expense`:
 
 ```java
 package com.example.expenses.expense;
@@ -64,9 +52,9 @@ public class ExpenseService {
 }
 ```
 
-`@Service` làm cùng việc như `@Repository` ở bài trước: Spring thấy nó lúc khởi động thì tạo một object và giữ. Tên khác để người đọc biết lớp này chứa luật.
+Spring đối xử với `@Service` như với `@Repository` ở bài trước, thấy nó lúc khởi động thì tạo một object và giữ. Tên khác là để người đọc biết class này chứa luật.
 
-**Sửa `ExpenseController`**: giờ nó chỉ nhận dữ liệu và chuyển đi.
+`ExpenseController` giờ chỉ còn nhận dữ liệu và chuyển đi:
 
 ```java
 @RestController
@@ -101,7 +89,7 @@ public class ExpenseController {
 }
 ```
 
-**Tạo `TimeConfig`** trong package mới `com.example.expenses.common`:
+`Clock` trong constructor của service là class có sẵn của Java. Bạn không dán nhãn lên code của Java được, nên phải tạo bean theo cách khác. Thêm `TimeConfig` trong package mới `com.example.expenses.common`:
 
 ```java
 package com.example.expenses.common;
@@ -119,9 +107,9 @@ public class TimeConfig {
 }
 ```
 
-`Clock` là class có sẵn của Java, nên bạn không dán nhãn lên nó được. `@Configuration` báo cho Spring: class này có các hàm tạo bean. `@Bean`: lúc khởi động hãy gọi hàm này một lần, giữ kết quả, đưa cho ai cần `Clock`.
+`@Configuration` báo cho Spring là class này có các hàm tạo bean. Lúc khởi động, nó gọi hàm có nhãn `@Bean` một lần, giữ kết quả, và đưa cho ai cần `Clock`.
 
-## Bên trong máy
+## Ai được biết gì
 
 ```mermaid
 flowchart LR
@@ -131,9 +119,17 @@ flowchart LR
     C -->|"sai luật"| E["Ném exception"]
 ```
 
-Với máy, ba lớp chỉ là ba object giữ tham chiếu tới nhau. Một request là một chuỗi lời gọi hàm trên cùng một luồng: vào sâu dần, rồi quay ra. Java không bắt bạn chia như vậy. Ranh giới có ích vì mỗi phần đổi vì một lý do riêng. Bài sau bạn thay `Map` bằng PostgreSQL, và trong ba lớp chỉ repository phải sửa.
+Lời gọi chỉ đi một chiều. Controller biết HTTP: request muốn gì, trả lời ra sao. Service biết luật, và không biết gì về HTTP, JSON hay SQL. Repository chỉ biết cất và lấy. Ngân hàng cũng làm vậy: quầy nhận giấy tờ, bộ phận nghiệp vụ xét có được rút không, thủ kho mở két. Đổi mẫu giấy ở quầy thì thủ kho không phải học lại gì.
 
-Vì sao service nhận `Clock` mà không gọi `LocalDate.now()`? Hàm đó hỏi đồng hồ và múi giờ của máy đang chạy. Server thường đặt giờ UTC, chậm hơn Việt Nam 7 tiếng. `Clock.fixed` là đồng hồ đứng yên ở một thời điểm, nhờ nó ta thử được 1 giờ 30 sáng ngày 21:
+Java không bắt bạn chia như thế. Với máy, đây chỉ là ba object giữ tham chiếu tới nhau, và một request là một chuỗi lời gọi hàm trên cùng một luồng. Cái lợi nằm ở lúc sửa. Bài sau bạn thay `Map` bằng PostgreSQL, và trong ba lớp chỉ repository phải đổi.
+
+Sẽ có lúc bạn muốn cho controller gọi thẳng repository cho nhanh, nhất là khi service chỉ có một dòng. Làm vậy là mở lại con đường đi vòng qua luật.
+
+## Hôm nay là ngày nào
+
+Service hỏi `LocalDate.now(clock)`, không gọi `LocalDate.now()` trống. Hàm trống đó xem đồng hồ và múi giờ của máy đang chạy, mà server thường đặt giờ UTC, chậm hơn Việt Nam 7 tiếng.
+
+Thử lúc 1 giờ 30 sáng ngày 21 ở Việt Nam, có người ghi tô phở khuya vừa ăn. `Clock.fixed` là đồng hồ đứng yên ở một thời điểm:
 
 ```java run
 import java.time.Clock;
@@ -161,21 +157,19 @@ Hôm nay 2026-12-20, bị từ chối: true
 Hôm nay 2026-12-21, bị từ chối: false
 ```
 
-Cùng một lúc, cùng một khoản chi. Tính theo UTC thì người ăn khuya bị từ chối oan.
+Cùng một lúc, cùng một khoản chi, tính theo UTC thì người ta bị từ chối oan. Bean `Clock` ở trên ghi rõ giờ Việt Nam để tránh chuyện này.
 
-## Chỗ hay sai
+## Luật chạy đúng mà vẫn ra 500
 
-**Controller gọi thẳng repository "cho nhanh".** Đường đó đi vòng qua luật. Khoản chi năm 2099 lại lọt vào.
-
-**Service trả lời bằng ngôn ngữ HTTP**, như `return "404"`. Chức năng nhập file cũng gọi service này mà không có HTTP nào. Service ném exception, còn đổi thành mã nào là việc của lớp web.
-
-**Tưởng 500 là do Spring hỏng.** Gửi `spentOn` năm 2099 thì nhận về:
+Gửi một khoản có `spentOn` năm 2099 thì nhận về:
 
 ```json
 {"timestamp":"2026-12-27T14:13:55.780Z","status":500,"error":"Internal Server Error","path":"/api/expenses"}
 ```
 
-Luật đã chạy đúng, nhưng chưa ai nói cho Spring biết exception này nghĩa là "bên gọi gửi sai". Bài Trả lời đúng chuẩn sẽ sửa.
+Khoản chi đã bị chặn, đúng ý ta. Có điều 500 nghĩa là server hỏng, trong khi lỗi là của người gửi. Service ném exception, còn chưa ai nói cho Spring biết exception đó nên thành mã nào.
+
+Đừng vá bằng cách cho service `return "404"` hay một mã nào khác. Chức năng nhập file cũng gọi service này, và ở đó không có HTTP. Đổi exception thành mã là việc của lớp web, bài Trả lời đúng chuẩn sẽ làm.
 
 ## Tự làm
 

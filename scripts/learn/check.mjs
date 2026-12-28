@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { blocksOf, frontmatterOf, HEADINGS, traceKey, wordsOf } from "./lesson.mjs";
+import { blocksOf, CLOSING, frontmatterOf, TEMPLATE, traceKey, wordsOf } from "./lesson.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "../../src/content/learn");
@@ -47,11 +47,14 @@ for (const slug of slugs) {
     const headings = [...body.replace(/^```[\s\S]*?^```/gm, "").matchAll(/^## (.+)$/gm)].map((match) => match[1].trim());
     // Bài dự án và sổ ôn có khuôn riêng (README).
     const isProject = data.kind === "project" || data.kind === "sheet";
-    const known = HEADINGS[locale];
+    const template = TEMPLATE[locale].filter((heading) => headings.includes(heading));
+    if (template.length) problems.push(`${name}: đề mục khuôn cũ: ${template.join(" | ")}`);
+    const prose = body.replace(/^```[\s\S]*?^```/gm, "").replace(/^:::interview[\s\S]*?^:::$/gm, "");
+    const bold = (prose.match(/^(?:- |\d+\. )?\*\*/gm) ?? []).length;
+    if (bold > 1) problems.push(`${name}: ${bold} đoạn mở bằng chữ in đậm`);
     if (!isProject) {
-      const expected = known.filter((heading) => headings.includes(heading));
-      if (headings.join("|") !== expected.join("|")) problems.push(`${name}: mục sai tên hoặc sai thứ tự: ${headings.join(" | ")}`);
-      for (const heading of known.slice(0, 6)) if (!headings.includes(heading) && !(data.skip ?? "").includes(heading)) problems.push(`${name}: thiếu mục "${heading}"`);
+      const closing = CLOSING[locale].filter((heading) => headings.includes(heading));
+      if (headings.slice(-closing.length).join("|") !== closing.join("|") || !closing.includes(CLOSING[locale][0])) problems.push(`${name}: ba mục cuối phải là ${CLOSING[locale].join(" | ")}`);
       const checks = (body.match(/^::::deep\[/gm) ?? []).length;
       if (checks !== 3) problems.push(`${name}: cần đúng 3 khối ::::deep, đang có ${checks}`);
     }
