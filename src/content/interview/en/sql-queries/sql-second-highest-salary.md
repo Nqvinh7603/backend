@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Take the **distinct** salary values (`DISTINCT`), sort descending, skip the first and take one; **wrap it in a subquery** so a missing value gives **NULL**. The more general way is **`DENSE_RANK()`**.
+Take the distinct salaries with `DISTINCT`, sort descending, skip the first and take one. Wrap it in a subquery so a missing value gives NULL. The more general way is `DENSE_RANK()`.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   O -->|"not enough levels"| N["Scalar subquery<br/>returns NULL"]
 ```
 
-
 **3 points to say:**
 
 1. `DISTINCT` + `OFFSET`, wrapped in a subquery.
 2. `DENSE_RANK` handles ties.
 3. No second value returns NULL.
 
-## 1. What are the ways to write it?
+## 1. Get the second salary with `OFFSET` or `DENSE_RANK`
 
-Like contest prizes: two people tied at 100 points share first place, and the person with 90 is second, not third.
+Three employees earn 100, 100 and 90. The question asks for the second-highest salary, so the answer is 90, even though the second row is still 100.
 
 ```sql
 -- Way 1: DISTINCT + OFFSET, wrapped to give NULL
@@ -55,22 +54,18 @@ SELECT MAX(salary) FROM
 WHERE rk = 2;
 ```
 
-## 2. What about ties?
+Way 1 is short and enough for this exact question. Interviewers often go on to ask for it per department, or for who earns that salary, and way 2 is easier to adapt. For the Nth salary, use `OFFSET` N − 1 or `rk = N`.
 
-Salaries `[100, 100, 90]`: the second highest is **90**.
+## 2. `ROW_NUMBER` and `RANK` get ties wrong
 
-| Function | Result |
-|---|---|
-| `ROW_NUMBER` | 1, 2, 3 → rank 2 is 100 (wrong) |
-| `RANK` | 1, 1, 3 → no rank 2 |
-| `DENSE_RANK` | 1, 1, 2 → rank 2 is 90 (right) |
+On 100, 100, 90, `ROW_NUMBER` gives 1, 2, 3, so number 2 is someone earning 100. `RANK` puts the first two at 1 and jumps to 3, so filtering on `rk = 2` finds no rows. `DENSE_RANK` gives 1, 1, 2 with no gap, and rank 2 is 90 as it should be.
 
-## 3. What if there's no second value?
+## 3. Return one NULL row when there is only one salary
 
-Return **one NULL row**. An empty scalar subquery and `MAX()` over nothing both give NULL; a bare `LIMIT/OFFSET` gives 0 rows.
+If everyone earns 100, a bare `LIMIT 1 OFFSET 1` returns 0 rows. Placed as a subquery inside `SELECT`, the empty result becomes a single NULL. In way 2, `MAX()` over no rows also gives NULL, which is why `MAX` is there even though every `rk = 2` row has the same salary.
 
 ## Follow-up questions
 
-- **Second highest per department?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
-- **Salaries with NULL?** PostgreSQL sorts NULL first with `DESC`; add `WHERE salary IS NOT NULL`.
-- **Trap:** "`ORDER BY salary DESC LIMIT 1 OFFSET 1` is enough." Without `DISTINCT`, `[100, 100, 90]` gives 100.
+- **What about the second highest per department?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
+- **What if some salaries are NULL?** PostgreSQL sorts NULL first with `DESC`, so NULL takes rank 1. Add `WHERE salary IS NOT NULL`.
+- **Trap:** Without `DISTINCT`, `OFFSET 1` skips one 100 row and returns the other. Test data with no equal salaries won't reveal it.

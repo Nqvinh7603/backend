@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`VARCHAR2(50)` mặc định là **50 byte, không phải 50 ký tự**. Trong UTF-8, chữ có dấu tiếng Việt chiếm **2 hoặc 3 byte**. Khai báo **`VARCHAR2(50 CHAR)`**.
+`VARCHAR2(50)` mặc định chứa 50 byte. Trong UTF-8, chữ có dấu tiếng Việt chiếm 2 hoặc 3 byte, nên 40 ký tự có thể vượt 50 byte. Khai báo `VARCHAR2(50 CHAR)` để đếm theo ký tự.
 
 | Chuỗi | Ký tự | Byte |
 |---|---|---|
@@ -39,17 +39,17 @@ quiz:
 2. Khai báo `VARCHAR2(50 CHAR)`.
 3. App và cột phải đếm cùng đơn vị.
 
-## 1. Vì sao lúc test không thấy lỗi?
+## 1. Địa chỉ 40 ký tự chiếm 52 byte trong UTF-8
 
-Dữ liệu test hay gõ `test`, `abc`: chữ không dấu, 1 ký tự là 1 byte. Khách thật nhập địa chỉ có dấu thì:
+Địa chỉ ở dòng cuối bảng trên có hai chữ 2 byte (`đ`, `ư`) và năm chữ 3 byte (`ố`, `ờ`, `ễ`, `ị`, `ậ`). Cộng lại dư 12 byte so với số ký tự, thành 52, và Oracle từ chối lệnh ghi:
 
 ```text
 ORA-12899: value too large for column "APP"."CUSTOMER"."ADDRESS" (actual: 52, maximum: 50)
 ```
 
-PostgreSQL và MySQL đếm `varchar(50)` theo ký tự, nên lỗi này chỉ lộ ra khi sang Oracle.
+Dữ liệu test thường là `test`, `abc`, mỗi chữ đúng 1 byte, nên không làm lộ lỗi. PostgreSQL và MySQL đếm `varchar(50)` theo ký tự, vì vậy schema chuyển từ đó sang Oracle dễ gặp lỗi này.
 
-## 2. Sửa thế nào?
+## 2. Đổi cột sang `VARCHAR2(50 CHAR)`
 
 ```sql
 ALTER TABLE customer MODIFY (address VARCHAR2(50 CHAR));
@@ -60,15 +60,14 @@ FROM user_tab_columns
 WHERE data_type = 'VARCHAR2' AND char_used = 'B';
 ```
 
-Đổi từ byte sang ký tự chỉ nới rộng cột, nên dữ liệu cũ luôn vừa.
+Lệnh `ALTER` này chỉ nới rộng cột, dữ liệu cũ vẫn vừa. Câu thứ hai liệt kê các cột khác cần sửa cùng đợt.
 
-## 3. Phía Java khớp thế nào?
+## 3. `@Size(max = 50)` trong Java không đếm byte
 
-- `@Size(max = 50)` đếm `String.length()`, không đếm byte. Cột đếm byte thì app cho qua mà database từ chối.
-- Hibernate sinh bảng thì tự viết `varchar2(50 char)`. Script Flyway viết tay hay quên chữ `CHAR`.
+`@Size` đếm theo `String.length()`. Nếu cột đếm byte, địa chỉ 40 ký tự qua được validation rồi mới bị database từ chối. Hibernate tự sinh bảng thì ghi sẵn `varchar2(50 char)`, còn script Flyway viết tay hay thiếu chữ `CHAR`, nên kiểm tra chỗ đó khi review.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt `NLS_LENGTH_SEMANTICS = CHAR` cho cả database?** Tài liệu Oracle khuyên không đặt ở mức instance. Ghi `CHAR` ngay trong từng cột.
+- **Đặt `NLS_LENGTH_SEMANTICS = CHAR` cho cả database được không?** Tài liệu Oracle khuyên không đặt ở mức instance. Ghi `CHAR` ngay trong từng cột.
 - **`VARCHAR2(4000 CHAR)` chứa đủ 4.000 chữ có dấu?** Không. Trần vẫn là 4.000 byte, hoặc 32.767 byte khi `MAX_STRING_SIZE = EXTENDED`. Dài hơn thì dùng `CLOB`.
-- **Bẫy:** đổi sang `NVARCHAR2` cho chắc. Database đã là `AL32UTF8` thì `VARCHAR2` lưu tiếng Việt bình thường; vấn đề chỉ ở đơn vị đếm.
+- **Bẫy:** Đổi sang `NVARCHAR2` là sửa nhầm chỗ. Database `AL32UTF8` đã lưu được tiếng Việt trong `VARCHAR2`, chỉ có đơn vị đếm là sai.

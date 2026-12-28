@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-SQL chia nhóm: **DDL** (cấu trúc bảng), **DML** (dữ liệu), **DCL** (phân quyền), **TCL** (transaction). `DELETE` xoá **từng dòng**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
+DDL định nghĩa bảng, DML đọc ghi dữ liệu, DCL phân quyền, TCL điều khiển transaction. `DELETE` xoá từng dòng, `TRUNCATE` xoá sạch dữ liệu nhưng giữ bảng, `DROP` xoá cả bảng.
 
 ```mermaid
 flowchart TD
@@ -34,33 +34,37 @@ flowchart TD
   S --> D["TCL: giao dịch<br/>COMMIT, ROLLBACK, SAVEPOINT"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `TRUNCATE` thuộc DDL, nhanh.
 2. `DELETE` có `WHERE`, chạy trigger.
 3. Xoá lượng lớn thì xoá theo lô.
 
-## 1. Ba lệnh xoá khác nhau ra sao?
+## 1. `DELETE`, `TRUNCATE` và `DROP` trên cùng bảng `access_log`
 
-Giống dọn tủ: lấy ra từng món (`DELETE`), đổ sạch tủ nhưng giữ tủ (`TRUNCATE`), vứt luôn cái tủ (`DROP`).
+Giả sử `access_log` đang đầy dữ liệu test và cần dọn trước ngày chạy thật. `DELETE FROM access_log` dọn được, nhưng database phải đánh dấu xoá và ghi log cho từng dòng, bảng càng lớn càng lâu. `TRUNCATE access_log` bỏ luôn vùng dữ liệu nên xong rất nhanh, còn cột, index và quyền vẫn nguyên. `DROP TABLE access_log` thì mất cả bảng, lệnh `INSERT` tiếp theo sẽ lỗi.
 
-| | `DELETE` | `TRUNCATE` | `DROP` |
-|---|---|---|---|
-| Nhóm | DML | DDL | DDL |
-| `WHERE` | có | không | không |
-| Tốc độ | chậm, ghi log từng dòng | rất nhanh | nhanh |
-| Rollback | có | PostgreSQL có; MySQL không | như `TRUNCATE` |
+Ở đây chọn `TRUNCATE`. Chỉ xoá một phần thì phải dùng `DELETE`, hai lệnh kia không nhận `WHERE`. `TRUNCATE` cũng bị từ chối nếu có bảng khác giữ foreign key trỏ tới bảng này.
 
-## 2. Xoá 100 triệu dòng bằng `DELETE` có sao không?
+## 2. `TRUNCATE` rollback được trên PostgreSQL, không được trên MySQL
 
-Có. Nó sinh log khổng lồ, giữ lock lâu và để lại bảng phình.
+PostgreSQL cho DDL nằm trong transaction, nên chạy `TRUNCATE` hay `DROP` rồi `ROLLBACK` thì dữ liệu còn nguyên. MySQL và Oracle tự commit khi gặp hai lệnh này, `ROLLBACK` sau đó không lấy lại được gì. `DELETE` thì rollback được trên cả ba.
 
-- Cần xoá hết: dùng `TRUNCATE`.
-- Xoá một phần lớn: **xoá theo lô** (ví dụ 10.000 dòng mỗi vòng), hoặc chia **partition** theo thời gian rồi xoá cả partition.
+## 3. Xoá log cũ trong bảng 100 triệu dòng theo từng lô
+
+Một lệnh `DELETE` cho hàng chục triệu dòng sinh rất nhiều log, giữ lock tới khi commit và để bảng phình. Chia nhỏ ra, mỗi lô một transaction:
+
+```sql
+-- PostgreSQL: lặp lại tới khi xoá được 0 dòng
+DELETE FROM access_log
+WHERE id IN (SELECT id FROM access_log
+             WHERE created_at < DATE '2026-01-01' LIMIT 10000);
+```
+
+Phải dọn hằng tháng thì chia partition theo tháng rồi `DROP` partition cũ.
 
 ## Câu hỏi nối tiếp
 
-- **`TRUNCATE` có chạy trigger `ON DELETE` không?** Không chạy trigger theo dòng.
-- **Đặt tên cột `order`, `user` được không?** Phải đặt trong ngoặc kép ở mọi nơi, dễ lỗi; đặt tên khác như `sort_order`.
-- **Bẫy:** "`TRUNCATE` là `DELETE` nhanh hơn và luôn rollback được." Trên MySQL nó tự commit.
+- **`TRUNCATE` có chạy trigger `ON DELETE` không?** Không, vì nó không xử lý từng dòng.
+- **Đặt tên cột là `order` được không?** Được, nhưng lần nào cũng phải đặt trong ngoặc kép (MySQL dùng backtick). Nên đặt `sort_order`.
+- **Bẫy:** Coi `TRUNCATE` như một `DELETE` chạy nhanh. Trên MySQL nó commit luôn cả những thay đổi trước đó trong transaction.

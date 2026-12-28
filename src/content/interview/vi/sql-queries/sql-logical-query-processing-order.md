@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thứ tự **logic**: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. Alias sinh ra ở bước `SELECT`, nên `WHERE` **chưa thấy alias**, còn `ORDER BY` **dùng được**.
+Thứ tự logic: `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`. Alias sinh ra ở bước `SELECT`, nên `WHERE` chưa thấy, còn `ORDER BY` dùng được.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   O --> L["LIMIT / OFFSET"]
 ```
 
-
 **3 ý phải nói:**
 
 1. FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY.
 2. `WHERE` không thấy alias.
 3. Optimizer có thể chạy khác thứ tự.
 
-## 1. Đánh số một câu cụ thể?
+## 1. `SELECT` viết đầu câu nhưng xử lý ở bước 5
 
-Giống nấu ăn: lấy nguyên liệu, nhặt bỏ cái hỏng, chia phần, bỏ phần không đạt, rồi mới bày đĩa và đặt tên món.
+Đọc câu dưới đây theo số ở cuối dòng, đừng đọc từ trên xuống:
 
 ```sql
 SELECT customer_id, SUM(amount) AS total      -- 5
@@ -56,17 +55,20 @@ ORDER BY total DESC                           -- 6  alias dùng được
 LIMIT 10;                                     -- 7
 ```
 
-## 2. Thứ tự này gây lỗi gì?
+`WHERE` bỏ đơn chưa thanh toán khi dữ liệu còn là từng dòng. Phần còn lại được gom theo khách, `HAVING` bỏ những khách mua từ 1.000 trở xuống. Tới bước 5 mới có cột tên `total`, vừa kịp cho `ORDER BY`.
 
-- **`WHERE total > 1000` lỗi**: lặp lại biểu thức, dùng `HAVING`, hoặc bọc subquery rồi lọc ngoài.
-- **Window function trong `WHERE` lỗi**: `ROW_NUMBER()` tính ở bước `SELECT`; muốn "top N mỗi nhóm" phải bọc subquery.
+## 2. `WHERE` báo lỗi khi dùng alias hoặc window function
 
-## 3. Database có chạy đúng thứ tự đó không?
+`WHERE total > 1000` lỗi vì ở bước 2 chưa có `total`. Cách sửa tuỳ alias đó là gì. Biểu thức trên từng dòng như `price * qty` thì viết lại nguyên biểu thức trong `WHERE`. Hàm gộp như `SUM(amount)` thì đưa xuống `HAVING`.
 
-**Không nhất thiết.** Thứ tự logic quy định **ý nghĩa**; optimizer được chạy khác (lọc sớm hơn, dùng index để khỏi sắp xếp) miễn kết quả không đổi. Xem `EXPLAIN` để biết thực tế.
+`ROW_NUMBER()` cũng được tính ở bước `SELECT`, nên không lọc được trong `WHERE` cùng cấp. Muốn lấy top 3 mỗi nhóm thì bọc câu đó thành subquery rồi lọc `rn <= 3` ở câu ngoài.
+
+## 3. Optimizer được đổi thứ tự nếu kết quả giữ nguyên
+
+Bảy bước trên quy định câu SQL có nghĩa gì. Khi chạy thật, database có thể đọc `orders` bằng index theo `status`, hoặc lấy sẵn thứ tự từ index để khỏi sort. Muốn biết nó làm gì thì xem `EXPLAIN`.
 
 ## Câu hỏi nối tiếp
 
-- **Điều kiện đặt `WHERE` hay `HAVING`?** Không dùng hàm gộp thì đặt `WHERE` để lọc sớm.
-- **Phân trang cần gì?** `ORDER BY` có cột duy nhất (thêm `id`), vì `LIMIT` áp cuối cùng.
-- **Bẫy:** "Database chạy đúng thứ tự chữ viết trong câu SQL." Câu viết bắt đầu bằng `SELECT`, nhưng `SELECT` chạy gần cuối.
+- **Điều kiện nên đặt ở `WHERE` hay `HAVING`?** Không dùng hàm gộp thì đặt ở `WHERE`, để bớt dòng trước khi gom nhóm.
+- **Phân trang bằng `LIMIT` cần gì?** `ORDER BY` phải kết thúc bằng cột duy nhất như `id`, nếu không các dòng bằng nhau có thể nhảy trang.
+- **Bẫy:** Thấy `GROUP BY total` chạy trên PostgreSQL hay MySQL rồi tưởng `WHERE` cũng nhận alias. Đó là phần mở rộng riêng cho `GROUP BY`.

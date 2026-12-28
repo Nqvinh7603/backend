@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`INNER JOIN` keeps only pairs **matching in both tables**; `LEFT JOIN` keeps **every left row**, with NULL where the right side has no match. JOIN adds **columns**; appending **rows** is `UNION`'s job.
+`INNER JOIN` keeps only pairs that match in both tables. `LEFT JOIN` keeps every left row, with NULL where the right side has no match. A JOIN combines columns; appending rows is the job of `UNION`.
 
 ```mermaid
 flowchart TD
@@ -34,27 +34,25 @@ flowchart TD
   Q -->|"relation in one table"| S["Self join"]
 ```
 
-
 **3 points to say:**
 
 1. INNER keeps only matches.
 2. LEFT keeps every left row.
 3. Self join for relations within one table.
 
-## 1. What does each JOIN return?
+## 1. INNER JOIN drops the 3 customers without orders
 
-Like matching a class list with a score list: INNER keeps only students with scores; LEFT keeps the whole class, leaving blanks for those without.
+`customers` has 10 people and 3 of them have bought nothing. A report written with `INNER JOIN orders` shows only 7 customers, because the other 3 have no order to pair with. Switch to `LEFT JOIN` and all 10 appear, those three with NULL in the order columns.
 
 | Type | Result |
 |---|---|
 | `INNER` | only rows matching on both sides |
-| `LEFT` | all left rows + matching right or NULL |
+| `LEFT` | all left rows, right matched or NULL |
+| `RIGHT` | like `LEFT` with the tables swapped |
 | `FULL OUTER` | everything from both sides |
 | `CROSS` | every pair, m × n rows |
 
-## 2. When do you need `LEFT JOIN`?
-
-When you must **keep rows with "nothing"**, or find **things that never happened**:
+## 2. LEFT JOIN with `IS NULL` finds products never sold
 
 ```sql
 SELECT p.id, p.name
@@ -63,17 +61,19 @@ LEFT JOIN order_item oi ON oi.product_id = p.id
 WHERE oi.product_id IS NULL;   -- products never sold
 ```
 
-## 3. What is a self join for?
+A product that has sold gets a value in `oi.product_id` and is removed by `WHERE`, which leaves only products that matched nothing. This filter is called an anti-join. `NOT EXISTS` gives the same result.
 
-When the relation lives **inside one table**, such as employees and managers:
+## 3. A self join reads the manager's name from `employee` itself
 
 ```sql
 SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
 ```
 
+A manager is an employee too, so the table appears twice under two aliases: `e` for the employee, `m` for the manager. The director has a NULL `manager_id`, and an `INNER JOIN` here would drop them from the list.
+
 ## Follow-up questions
 
-- **Filtering the right table in `WHERE` after `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
-- **What does a 1–N join do?** Parent rows repeat, so the parent's `SUM` and `COUNT` can be wrong.
-- **Trap:** "Use `UNION` to keep unmatched rows." `UNION` appends rows; it doesn't combine columns.
+- **What if you filter a right-table column in `WHERE` after a `LEFT JOIN`?** The NULL rows are dropped and you get an INNER JOIN. To keep them, move the condition into `ON`.
+- **How does a 1–N join affect totals?** A customer with 3 orders becomes 3 rows, so `SUM` on a customer column counts it 3 times.
+- **Trap:** `UNION` is the wrong tool for keeping unmatched rows. It appends rows and doesn't combine columns.

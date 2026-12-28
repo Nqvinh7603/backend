@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **primary key** identifies rows: **exactly one** per table, **never NULL**. A **unique key** also blocks duplicates, but you can have **many** and the column **may be NULL**. A key is a **data rule**; an index is a **lookup structure**.
+A primary key identifies rows: at most one per table, never NULL. A unique key also blocks duplicates, but a table can have several and the column may be NULL. A key is a data constraint; an index is a structure for fast lookup.
 
 ```mermaid
 flowchart TD
@@ -33,31 +33,15 @@ flowchart TD
   FK["Child foreign key"] -->|"points to"| PK
 ```
 
-
-
 **3 points to say:**
 
 1. PK: one, not NULL; unique: many.
 2. Unique allows many NULL rows.
 3. PostgreSQL FKs get no automatic index.
 
-## 1. How do they differ?
+## 1. `id` as the primary key, `UNIQUE` on `email`
 
-Like ID papers: your national ID (PK) everyone has, exactly one; an email or phone number (unique) never repeats, but some people don't have one.
-
-| | Primary key | Unique key |
-|---|---|---|
-| Count | 1 per table | many |
-| NULL | no | yes |
-| Used for | identifying rows, foreign key target | email, order code |
-
-## 2. Does unique allow several NULLs?
-
-Yes. In standard SQL, NULL doesn't equal NULL, so many rows with `email IS NULL` are valid. PostgreSQL 15+ has `UNIQUE NULLS NOT DISTINCT` if you want only one NULL.
-
-## 3. How should you choose the PK?
-
-Use a **surrogate key** (auto-increment `bigint` or UUIDv7) as the PK, and put `UNIQUE` on the **natural key** (email, tax ID):
+Two columns in this `users` table must not repeat, yet only `id` is the primary key:
 
 ```sql
 CREATE TABLE users (
@@ -66,10 +50,18 @@ CREATE TABLE users (
 );
 ```
 
-When the business changes (say, emails can change), the PK stays stable.
+`email` is a natural key: it means something outside the database, so one day a user will change it. If it were the primary key, every table pointing to it would have to change too. `id` is a surrogate key that only identifies the row, so nothing ever forces an update. Pick an auto-increment `bigint` or a UUIDv7 as the primary key and put `UNIQUE` on things like email or tax ID.
+
+## 2. A `UNIQUE` column accepts many NULL rows
+
+Drop `NOT NULL` from `email`, insert two rows without an email, and PostgreSQL takes both. SQL does not treat NULL as equal to NULL, so the rows don't count as duplicates. Since PostgreSQL 15 you can write `UNIQUE NULLS NOT DISTINCT` to allow only one NULL row.
+
+## 3. The database checks keys with a unique index
+
+When you declare a primary or unique key, PostgreSQL creates a unique index and uses it to look for duplicates on every write. An ordinary index only speeds up lookups and lets values repeat.
 
 ## Follow-up questions
 
-- **When is a composite primary key used?** Many-to-many link tables like `(user_id, course_id)`.
-- **What is a foreign key?** A column pointing to another table's PK, like `orders.user_id REFERENCES users(id)`: the DB blocks orders for users that don't exist.
-- **Trap:** "Foreign keys always come with an index." PostgreSQL doesn't create one; without it, joins and parent deletes are slow.
+- **When do you use a composite primary key?** In a many-to-many link table, for example `(user_id, course_id)`.
+- **What is a foreign key?** A column pointing to another table's primary key (or unique key). `orders.user_id REFERENCES users(id)` blocks orders for users that don't exist.
+- **Trap:** Many people believe a foreign key comes with an index. PostgreSQL doesn't create one, so deleting a user scans the whole `orders` table.

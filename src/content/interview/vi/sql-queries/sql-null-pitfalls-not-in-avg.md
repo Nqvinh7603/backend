@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-So sánh với NULL cho kết quả **không biết** (UNKNOWN), mà `WHERE` chỉ giữ TRUE. Vì vậy `x NOT IN (1, 2, NULL)` **không bao giờ đúng**; `AVG`, `SUM`, `COUNT(col)` **bỏ qua NULL**.
+So sánh với NULL cho ra UNKNOWN, mà `WHERE` chỉ giữ TRUE. Vì vậy `x NOT IN (1, 2, NULL)` không bao giờ đúng. `AVG`, `SUM`, `COUNT(col)` thì bỏ qua NULL.
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,15 @@ flowchart TD
   A --> W["WHERE chỉ giữ TRUE<br/>kết quả rỗng"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. So với NULL ra UNKNOWN.
 2. Dùng `NOT EXISTS` thay `NOT IN`.
 3. Hàm gộp bỏ qua NULL.
 
-## 1. Vì sao `NOT IN` ra rỗng?
+## 1. Một `customer_id` NULL làm `NOT IN` trả về rỗng
 
-Giống hỏi "bạn có khác người lạ kia không?" khi không biết người lạ là ai: câu trả lời là "không biết", không phải "có".
+Danh sách khách chưa mua hàng đang chạy đúng, tới hôm có một đơn khách vãng lai với `customer_id` NULL thì trống trơn, không báo lỗi gì.
 
 ```sql
 -- Rỗng nếu có đơn nào customer_id IS NULL
@@ -53,23 +51,24 @@ SELECT * FROM customer c
 WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
 ```
 
-`id NOT IN (a, b, NULL)` nghĩa là `id <> a AND id <> b AND id <> NULL`; vế cuối không biết, nên cả câu **không thể TRUE**.
+Database hiểu câu đầu là `id <> a AND id <> b AND id <> NULL`. Vế cuối là UNKNOWN, nên cả điều kiện chỉ có thể là FALSE hoặc UNKNOWN. `NOT EXISTS` chỉ hỏi có dòng khớp hay không, đơn có `customer_id` NULL không khớp ai nên không ảnh hưởng.
 
-## 2. Hàm gộp sai thế nào?
+## 2. `AVG` chia cho số dòng khác NULL
 
-- `AVG(score)` với `10, NULL, 6` cho **8** (chia 2), không phải 5,33. Nếu NULL nghĩa là 0 điểm thì dùng `AVG(COALESCE(score, 0))`.
-- Chia cho 0: viết `100.0 * completed / NULLIF(total, 0)` để ra NULL thay vì lỗi.
+Ba bài kiểm tra có điểm `10, NULL, 6` thì `AVG(score)` ra 8, tức 16 chia 2. Nếu NULL nghĩa là bỏ thi và phải tính 0 điểm, viết `AVG(COALESCE(score, 0))` để ra 5,33.
 
-## 3. So sánh với NULL đúng cách?
+Cũng có lúc NULL giúp được việc: `100.0 * completed / NULLIF(total, 0)` trả NULL khi `total` bằng 0, thay vì lỗi chia cho 0.
+
+## 3. Cú pháp so sánh có tính tới NULL
 
 | Muốn | Viết |
 |---|---|
-| Là NULL | `col IS NULL` (không phải `= NULL`) |
-| Coi NULL như một giá trị | PostgreSQL `IS DISTINCT FROM`, MySQL `<=>` |
-| Lấy cả NULL khi lọc "khác X" | `col <> 'X' OR col IS NULL` |
+| Là NULL | `col IS NULL` |
+| So bằng, coi hai NULL là bằng nhau | PostgreSQL `IS NOT DISTINCT FROM`, MySQL `<=>` |
+| Khác X, lấy cả NULL | `(col <> 'X' OR col IS NULL)` |
 
 ## Câu hỏi nối tiếp
 
-- **`WHERE col = NULL` trả gì?** Luôn rỗng.
-- **Phòng từ gốc thế nào?** Đặt `NOT NULL` cho mọi cột không có lý do để rỗng.
-- **Bẫy:** "`NOT IN` và `NOT EXISTS` luôn tương đương." Chỉ khi cột không có NULL.
+- **`WHERE col = NULL` trả gì?** Luôn rỗng, kể cả khi cột có NULL.
+- **Phòng từ gốc thế nào?** Đặt `NOT NULL` cho mọi cột không có lý do để trống.
+- **Bẫy:** Đổi qua lại `NOT IN` và `NOT EXISTS` mà không xem cột có NULL không. Hai cách chỉ cho cùng kết quả khi cả hai cột đem so đều không NULL.

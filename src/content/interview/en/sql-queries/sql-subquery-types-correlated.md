@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **subquery** is a `SELECT` inside another statement. A **correlated subquery** uses **a column of the outer query**, so logically it reruns for every outer row; a plain subquery runs once on its own.
+A subquery is a `SELECT` inside another statement. A correlated subquery uses a column of the outer query, so logically it reruns for every outer row. A plain subquery runs once on its own.
 
 ```mermaid
 flowchart TD
@@ -33,14 +33,15 @@ flowchart TD
   C --> F["Planner often<br/>flattens into a join"]
 ```
 
-
 **3 points to say:**
 
 1. Four kinds: scalar, row, column, table.
 2. Correlated uses outer-query columns.
-3. The planner often turns it into a join.
+3. `EXISTS` and `IN` are often turned into joins.
 
-## 1. What do the four kinds look like?
+## 1. Four kinds of subquery: scalar, row, column, table
+
+The names follow the shape of what the parentheses return, and that shape decides where the subquery can stand:
 
 ```sql
 SELECT name, (SELECT AVG(salary) FROM employee) AS avg_all FROM employee;        -- scalar: 1 value
@@ -50,9 +51,7 @@ SELECT * FROM employee WHERE dept_id IN (SELECT id FROM dept WHERE name = 'IT');
 SELECT * FROM (SELECT * FROM employee WHERE salary > 1000) AS t;                 -- table
 ```
 
-## 2. What is a correlated subquery?
-
-Like comparing each student with the average of **their own class**: for each student, you recompute that class's average.
+## 2. A correlated subquery averages each person's own department
 
 ```sql
 SELECT e.name, e.salary FROM employee e
@@ -60,11 +59,11 @@ WHERE e.salary > (SELECT AVG(salary) FROM employee
                   WHERE dept_id = e.dept_id);   -- e.dept_id comes from the outer query
 ```
 
-"Logically" because the planner often rewrites it as a join; it really loops only when it can't be flattened.
+Run the part in parentheses by itself and it fails, because there is no `e`. That is how you recognize a correlated subquery.
 
-## 3. Is there an alternative?
+Whether the database really loops depends on the query. PostgreSQL usually turns `EXISTS` and `IN` into a semi join and reads each table once. For an `AVG` comparison like this one it keeps the subquery and reruns it for each employee, shown as a `SubPlan` in `EXPLAIN`. Oracle and SQL Server can rewrite this query as a join on their own.
 
-The same task with a **window function** reads the table once:
+## 3. Use a window function instead to read the table once
 
 ```sql
 SELECT name, salary FROM (
@@ -72,8 +71,10 @@ SELECT name, salary FROM (
 ) t WHERE salary > dept_avg;
 ```
 
+Each department's average is computed once and attached to its rows. Prefer this for a large table on PostgreSQL. For a small one, pick whichever reads better.
+
 ## Follow-up questions
 
-- **A scalar subquery returns two rows?** A runtime error; add a condition or an aggregate.
-- **A scalar subquery returns no rows?** It gives NULL, and comparing with NULL silently drops the row.
-- **Trap:** "A correlated subquery always runs N times." That's the logical meaning; the real plan is often a join.
+- **What if a scalar subquery returns two rows?** A runtime error. Add a condition that leaves one row, or use an aggregate.
+- **What if a scalar subquery returns no rows?** It gives NULL, and the comparison with NULL drops the outer row without any warning.
+- **Trap:** Guessing how often it runs from the way the SQL is written. Some queries become a join and some really loop, so check `loops` in `EXPLAIN ANALYZE`.

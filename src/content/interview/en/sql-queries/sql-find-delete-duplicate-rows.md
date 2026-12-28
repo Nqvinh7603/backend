@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Find** them with `GROUP BY ... HAVING COUNT(*) > 1`. **Delete** with `ROW_NUMBER()` numbering rows inside each group, removing rows with `rn > 1`. Then **add `UNIQUE`** so the database blocks duplicates from now on.
+Find them with `GROUP BY ... HAVING COUNT(*) > 1`. Delete them by numbering each group with `ROW_NUMBER()` and removing rows with `rn > 1`. Then add `UNIQUE` so the database blocks new duplicates.
 
 ```mermaid
 flowchart TD
@@ -34,45 +34,45 @@ flowchart TD
   U --> A["App writes with<br/>ON CONFLICT"]
 ```
 
-
 **3 points to say:**
 
 1. Find with `HAVING`, delete with `ROW_NUMBER`.
 2. Merge child rows before deleting.
 3. Add `UNIQUE`, write with `ON CONFLICT`.
 
-## 1. How do you write the three steps?
+## 1. Number rows with `ROW_NUMBER`, then delete `rn > 1`
 
-Like cleaning a phone's contacts: find names saved several times, keep the oldest, then turn on a warning for duplicates.
+`An@x.com` has `id` 7 and `an@x.com` has `id` 12. They share the same `lower(email)`, so they fall in one group: `id` 7 gets number 1 and stays, `id` 12 gets number 2 and is deleted.
 
 ```sql
 -- 1. Find
-SELECT lower(email), COUNT(*) FROM users GROUP BY lower(email) HAVING COUNT(*) > 1;
+SELECT lower(email), COUNT(*) FROM users
+WHERE email IS NOT NULL GROUP BY lower(email) HAVING COUNT(*) > 1;
 -- 2. Delete, keeping the smallest id (PostgreSQL)
 DELETE FROM users u
 USING (SELECT id, ROW_NUMBER() OVER (PARTITION BY lower(email) ORDER BY id) AS rn
-       FROM users) d
+       FROM users WHERE email IS NOT NULL) d
 WHERE u.id = d.id AND d.rn > 1;
 -- 3. Block it later
 CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (lower(email));
 ```
 
-## 2. What needs care in production?
+The `email IS NOT NULL` condition is required. `PARTITION BY` puts all NULLs in one group, so without it every user with no email is deleted except one.
 
-- **Agree on what "duplicate" means**: case-sensitive or not, whitespace.
-- **Merge child rows first**: orders of deleted users must move to the kept row.
-- **Delete in batches** of a few thousand rows, and keep a list of deleted ids.
+## 2. Move orders to the kept row before deleting
 
-## 3. How should the app write to avoid new duplicates?
+Orders of user 12 need their `user_id` changed to 7 first. Otherwise the foreign key blocks the delete, or `ON DELETE CASCADE` takes the orders with it. Before any of this, agree with the business side on what counts as a duplicate, for example whether extra spaces matter. On a big table, delete a few thousand rows at a time and keep a copy of what you removed.
 
-Use an **upsert** instead of check-then-insert:
+## 3. Write with `ON CONFLICT` once the unique index exists
 
 ```sql
 INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- MySQL: ON DUPLICATE KEY UPDATE
 ```
 
+Code that runs a `SELECT` to check and then an `INSERT` leaves a gap between the two, enough for another request to insert the same email. With `ON CONFLICT` the database checks and writes in one statement.
+
 ## Follow-up questions
 
-- **Why did duplicates appear?** Two requests both checked "not there yet" and both inserted, or an unsafe retry.
-- **Adding `UNIQUE` while duplicates remain?** The command fails rather than cleaning up; clean first.
-- **Trap:** "Clean once and you're done." Without `UNIQUE`, duplicates come back.
+- **Why did duplicates appear in the first place?** Two requests both saw nothing there and both inserted, or a client retried a request that had already succeeded.
+- **What if you add `UNIQUE` while duplicates remain?** The command fails. With `CONCURRENTLY` it also leaves an `INVALID` index that you must `DROP` before trying again.
+- **Trap:** If you clean up and never add `UNIQUE`, two concurrent requests will create a new duplicate.
