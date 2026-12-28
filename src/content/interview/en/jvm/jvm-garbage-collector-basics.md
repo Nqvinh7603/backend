@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **GC** frees objects on the **heap** that the program **can no longer reach** from a GC root (local variables, static fields). No references only means **eligible**; **the JVM decides when**.
+The GC frees heap objects the program can no longer reach, starting from GC roots such as local variables and static fields. Losing every reference only makes an object eligible; the JVM decides when to free it.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,7 @@ flowchart TD
 2. No references does not mean freed now.
 3. `System.gc()` is only a hint.
 
-## 1. What does "unreachable" mean?
-
-Think of a balloon on a string: while the string still leads to someone's hand (a GC root), it stays; cut the string and it is gone.
+## 1. The second line abandons object 1
 
 ```java
 Order a = new Order();   // a points to object 1
@@ -50,21 +48,22 @@ List<Order> list = new ArrayList<>();
 list.add(a);             // object 2 stays alive: a and list point to it
 ```
 
-## 2. When does GC run?
+The variable `a` is a GC root. After the second line, following `a` only leads to object 2, so object 1 is garbage, though it stays on the heap for a while. If you now set `a = null`, object 2 survives because `list` still leads to it.
 
-- **When the heap is nearly full** (usually the young area, where new objects are born): GC runs on its own.
-- Most objects die young, so a young collection usually takes a few ms.
-- **`System.gc()`**: the JVM may ignore it; real code does not call it.
-- If there is still no room after collecting, you get `OutOfMemoryError`.
+## 2. The young area fills up and GC runs
 
-## 3. With a GC, what do developers still have to care about?
+New objects are born in the young area. When it runs out of room, the JVM starts a collection on its own, copies the survivors elsewhere and reclaims the rest. Most objects die very early, so there is usually little to copy and the collection is short.
 
-- Do not hold references you no longer need: an ever-growing static cache is a memory leak.
-- GC does not close files or connections: use try-with-resources.
-- `finalize()` is deprecated; do not use it to release resources.
+The JVM is free to ignore `System.gc()`, so real code shouldn't rely on it. If there still isn't enough room after collecting, you get `OutOfMemoryError`.
+
+## 3. What the GC won't clean up for you
+
+A `static Map` used as a cache, with entries added and never removed, keeps everything inside it alive. The GC sees that something still points to those objects and leaves them alone. That is a memory leak.
+
+Files and connections are also yours to close, with try-with-resources. Don't count on `finalize()`; it has been deprecated since Java 9.
 
 ## Follow-up questions
 
-- **Does GC pause the app?** Yes, short stop-the-world pauses (all threads stop); see [How does GC decide what is garbage?](https://steelreed.com/en/interview/jvm/java-gc-reachability-generations-references/).
-- **Are two objects pointing at each other collected?** Yes, if the whole group is unreachable from GC roots; Java does not count references.
-- **Trap:** "Setting `null` deletes the object at once." It only becomes eligible; the JVM decides when.
+- **Does GC pause the app?** Yes, in short stretches called stop-the-world, when every app thread stands still. See [How does GC decide what is garbage?](https://steelreed.com/en/interview/jvm/java-gc-reachability-generations-references/).
+- **Are two objects pointing at each other collected?** Yes, if no GC root leads to them. Java does not count references.
+- **Trap:** Setting variables to `null` everywhere to "free memory" only clutters the code. The object still sits there waiting for the GC, and locals are gone when the method ends anyway.

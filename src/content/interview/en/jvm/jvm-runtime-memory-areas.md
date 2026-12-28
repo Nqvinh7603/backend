@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Shared**: the **heap** (objects) and **metaspace** (class information). **Per thread**: the **stack** (local variables). **Statics live on the heap** since Java 7.
+All threads share the heap (objects, arrays) and metaspace (class information). Each thread has its own stack for local variables, plus a PC register. Static variables have lived on the heap since Java 7.
 
 ```mermaid
 flowchart TD
@@ -35,25 +35,13 @@ flowchart TD
   T --> K["JVM stack, PC register,<br/>native method stack"]
 ```
 
-
-
 **3 points to say:**
 
 1. Heap and metaspace shared, stacks per thread.
 2. Statics on the heap, class metadata in metaspace.
 3. Metaspace replaced PermGen in Java 8.
 
-## 1. What does each area hold?
-
-Like an office: the shared warehouse (heap) holds goods, the filing cabinet (metaspace) holds their descriptions, and each employee has a desk (stack) for scratch paper.
-
-| Area | Scope | Holds | When full |
-|---|---|---|---|
-| Heap | shared | objects, arrays, static fields | `OutOfMemoryError: Java heap space` |
-| Metaspace | shared | class metadata | `OutOfMemoryError: Metaspace` |
-| Stack | per thread | local variables, references | `StackOverflowError` |
-
-## 2. Where does each piece of code live?
+## 1. What goes where when `inc()` is called
 
 ```java
 static int total;          // value on the heap (with the Class object)
@@ -63,14 +51,24 @@ void inc() {
 }
 ```
 
-## 3. Where did PermGen go?
+The calling thread gets a new frame on its stack, holding `step` and `o`. When the method returns the frame is gone, while the `Order` object stays on the heap until the GC comes. Ten threads calling it have ten separate `step` variables but share one `total`, so changing `total` needs synchronization.
 
-- Up to Java 6: class metadata and statics lived in **PermGen**, fixed in size, often failing with `PermGen space`.
-- Java 7: statics and the string pool moved to the heap.
-- Java 8: PermGen was replaced by **metaspace**, outside the heap (native memory).
+The description of the class, such as its field names and method bytecode, sits in metaspace.
+
+## 2. Reading the error to find the full area
+
+| Error in the log | Area | Common cause |
+|---|---|---|
+| `OutOfMemoryError: Java heap space` | heap | holding too many objects |
+| `OutOfMemoryError: Metaspace` | metaspace | classes loaded and never unloaded |
+| `StackOverflowError` | one thread's stack | recursion that never ends |
+
+## 3. PermGen in older articles
+
+Up to Java 6, class metadata and static fields shared PermGen, an area with a fixed ceiling that often failed with `PermGen space`. Java 7 moved statics and the string pool to the heap. Java 8 dropped PermGen and put the metadata in metaspace, which is native memory outside the heap. If an old script still sets `-XX:MaxPermSize`, you can delete it.
 
 ## Follow-up questions
 
-- **How big is each thread's stack?** `-Xss`, usually 1 MB; many threads also use memory outside the heap.
-- **Should you cap metaspace?** Yes, set `-XX:MaxMetaspaceSize` so class leaks show up early.
-- **Trap:** "Primitives always live on the stack." A primitive field of an object lives on the heap with the object; only local variables are on the stack.
+- **How big is each thread's stack?** Usually 1 MB, set with `-Xss`. It sits outside the heap, so many threads make the process bigger.
+- **Should you cap metaspace?** Yes, set `-XX:MaxMetaspaceSize` so class leaks show up early. By default it has no ceiling.
+- **Trap:** Many people answer that primitives always live on the stack. An object's `int` field is on the heap with the object; only local variables are on the stack.

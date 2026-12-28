@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **dual write** writes to both the DB and Kafka **without a shared transaction**, so one can succeed while the other fails. The standard fix: a **transactional outbox**, writing the event to a table in the same transaction and publishing afterwards.
+A dual write goes to the DB and Kafka with no shared transaction, so sometimes one succeeds and the other fails. The fix is a transactional outbox: write the event to a table in the same transaction as the data, then publish from that table.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,13 @@ flowchart TD
 2. Events share the data's transaction.
 3. The outbox delivers at least once.
 
-## 1. Why not call `send()` inside `@Transactional`?
+## 1. Stock reserved for an order that doesn't exist
 
-Like writing in the ledger while phoning the customer: if the ledger entry then fails, you can't take back the call.
+Inside a `@Transactional` method the service saves the order, calls `kafkaTemplate.send()`, and then the DB commit fails. The order rolls back, but `OrderCreated` is already on Kafka and the inventory service has acted on it. By default `@Transactional` manages only the DB and can't call the event back.
 
-- `kafkaTemplate.send()` then the DB commit fails: **the event went out but the order rolled back**.
-- Commit the DB then `send()`, crash in between: **the order is saved but the event is lost**, silently.
+Turn it around, commit first and `send()` afterwards, and it breaks differently: the app dies in between, so the order is saved and the event never leaves.
 
-`@Transactional` doesn't cover Kafka; the DB and Kafka share no transaction.
-
-## 2. How do you write an outbox?
+## 2. Two `INSERT`s, one `COMMIT`
 
 ```sql
 BEGIN;
@@ -58,18 +55,16 @@ INSERT INTO outbox(id, aggregate_id, type, payload) VALUES (...);
 COMMIT;
 ```
 
-A separate process reads `outbox` and publishes to Kafka, keyed by the **aggregate id** (e.g. `orderId`) to keep order.
+The order and its event now succeed or fail together. A separate process reads the `outbox` table and sends to Kafka, using `aggregate_id` as the key so that all events of one order share a partition. If Kafka is down for a while, the events wait in the table.
 
-## 3. Poller or CDC?
+## 3. Who reads the outbox table
 
-| | Poller | CDC (Debezium) |
-|---|---|---|
-| How | query the outbox periodically | read the DB's log |
-| Pros | simple | near real time, commit order |
-| Cons | delay per cycle, DB load | more infrastructure |
+The simple option is a poller: a scheduled job that queries unsent rows, sends them and marks them. It adds a little delay and a little DB load, and there is nothing new to set up.
+
+CDC, usually Debezium, reads the DB's log directly. It is faster and follows commit order, but you now have another system to look after. Start with a poller and move to CDC once the delay or the query load is a real problem.
 
 ## Follow-up questions
 
-- **Can the outbox send duplicates?** Yes: published but not yet marked sent means a resend, so consumers must be idempotent.
-- **Why not CDC the business table directly?** It turns your internal schema into a public contract; the outbox lets you design events on purpose.
-- **Trap:** "Publishing after commit is safe enough." A crash between the two steps loses the event silently.
+- **Can the outbox send duplicates?** Yes. If the process dies after sending but before marking the row, it sends again, so consumers must be idempotent.
+- **Why not CDC the business table directly?** Other services would depend on your column names, and a schema change would break them.
+- **Trap:** Moving `send()` after the commit and calling it done. The failure gets rarer, but events are still lost, with no log line to tell you where to look.

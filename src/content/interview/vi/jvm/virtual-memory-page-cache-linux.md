@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bộ nhớ ảo** cho mỗi process vùng địa chỉ riêng. **Page fault** lấy trang từ RAM thì rẻ, từ đĩa thì rất chậm. RAM trống làm **page cache**, nên xem cột **`available`**.
+Bộ nhớ ảo cho mỗi process vùng địa chỉ riêng. Chạm trang chưa ánh xạ là page fault: có sẵn trong RAM thì rẻ, phải đọc đĩa thì rất chậm. RAM trống làm page cache.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,13 @@ flowchart TD
   T -->|"Chưa, phải đọc đĩa"| Ma["Major fault<br/>chậm hàng nghìn lần"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Bộ nhớ ảo cô lập process.
 2. RAM trống làm cache; xem `available`.
 3. `write()` chưa bền tới khi `fsync`.
 
-## 1. `free` báo còn ít RAM có đáng lo không?
-
-Giống tủ lạnh: ngăn trống được để tạm đồ ăn thừa (cache), cần chỗ thì dọn ra ngay.
+## 1. Máy 31 GiB chỉ còn 0,6 GiB `free`
 
 ```text
 $ free -h
@@ -52,21 +48,24 @@ $ free -h
 Mem:     31Gi   12Gi  0.6Gi        18Gi        18Gi
 ```
 
-18 GiB đang làm cache nhưng kernel trả lại ngay khi process cần. Chỉ đáng lo khi `available` thấp hoặc máy bắt đầu swap (`si/so` trong `vmstat` khác 0).
+Nhìn cột `free` thì tưởng sắp hết RAM. Thật ra 18 GiB đang giữ nội dung các file vừa đọc ghi, để lần sau khỏi ra đĩa. Process nào cần thêm bộ nhớ, kernel lấy lại từ đây.
 
-## 2. Vì sao PostgreSQL và Kafka không chiếm hết RAM?
+Đáng lo là khi `available` xuống thấp, hoặc cột `si`, `so` trong `vmstat 1` cứ khác 0, tức máy đang swap. Chạy `drop_caches` chỉ làm các lần đọc sau chậm đi.
 
-Mọi lần đọc ghi file đều đi qua page cache.
+## 2. PostgreSQL và Kafka trông vào page cache
 
-- **PostgreSQL**: tự cache khoảng 25% RAM, phần còn lại dựa vào page cache.
-- **Kafka**: ghi log tuần tự, để page cache phục vụ consumer đọc dữ liệu mới.
+PostgreSQL thường đặt `shared_buffers` khoảng 25% RAM. Trang không có trong đó vẫn có thể nằm ở page cache, khỏi phải đọc đĩa.
 
-## 3. `write()` xong rồi mất điện thì sao?
+Kafka ghi nối vào cuối log và consumer thường đọc đúng đoạn vừa ghi, còn nằm trong page cache. Vì vậy heap của broker để vừa phải, chừa RAM cho kernel.
 
-`write()` trả về khi dữ liệu **mới vào page cache**, chưa xuống đĩa; mất điện là mất. Muốn bền phải `fsync` (Java: `FileChannel.force(true)`). Database fsync log khi commit.
+## 3. Mất điện ngay sau `write()`
+
+`write()` trả về khi dữ liệu mới vào page cache. App chết lúc này thì không sao, kernel vẫn ghi tiếp xuống đĩa. Cả máy mất điện thì đoạn đó mất.
+
+Muốn chắc phải gọi `fsync`, trong Java là `FileChannel.force(true)`. Database mặc định fsync log khi commit.
 
 ## Câu hỏi nối tiếp
 
-- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Cấp phát lazy: trang chỉ thật sự có khi được chạm tới lần đầu.
-- **JVM với swap có sao không?** GC chạm cả heap; trang bị swap ra đĩa làm pause từ mili giây thành giây.
-- **Bẫy:** "RAM trống là RAM tốt." RAM không dùng làm cache là RAM lãng phí.
+- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Kernel mới hứa địa chỉ thôi. Trang chỉ được cấp RAM khi bị chạm tới lần đầu.
+- **JVM với swap có sao không?** Có. GC chạm trang nào đã ra đĩa là phải đọc lại, pause từ mili giây có thể thành giây.
+- **Bẫy:** Đặt cảnh báo theo cột `free` thì gần như lúc nào cũng réo, vì Linux cố tình dùng hết RAM trống. Đặt theo `available`.

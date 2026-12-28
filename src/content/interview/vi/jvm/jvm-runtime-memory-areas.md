@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Dùng chung**: **heap** (object, mảng) và **metaspace** (thông tin về class). **Riêng mỗi thread**: **stack** (biến local) và **PC register**. **Biến static nằm trong heap** từ Java 7.
+Mọi thread dùng chung heap (object, mảng) và metaspace (thông tin về class). Mỗi thread có stack riêng chứa biến local. Biến static nằm trên heap từ Java 7.
 
 ```mermaid
 flowchart TD
@@ -35,25 +35,13 @@ flowchart TD
   T --> K["JVM stack, PC register,<br/>native method stack"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Heap, metaspace dùng chung; stack riêng mỗi thread.
 2. Static field ở heap, metadata class ở metaspace.
 3. PermGen bị thay bằng metaspace từ Java 8.
 
-## 1. Mỗi vùng chứa gì?
-
-Giống một văn phòng: kho chung (heap) chứa hàng hoá, tủ hồ sơ (metaspace) chứa bản mô tả hàng, mỗi nhân viên có bàn riêng (stack) để giấy nháp.
-
-| Vùng | Phạm vi | Chứa | Đầy thì |
-|---|---|---|---|
-| Heap | chung | object, mảng, static field | `OutOfMemoryError: Java heap space` |
-| Metaspace | chung | metadata class | `OutOfMemoryError: Metaspace` |
-| Stack | mỗi thread | biến local, tham chiếu | `StackOverflowError` |
-
-## 2. Một đoạn code nằm ở đâu?
+## 1. Gọi `inc()` thì cái gì nằm ở đâu
 
 ```java
 static int total;          // giá trị trong heap (cùng object Class)
@@ -63,14 +51,24 @@ void inc() {
 }
 ```
 
-## 3. PermGen đi đâu rồi?
+Thread gọi `inc()` có thêm một frame trên stack, trong đó có `step` và `o`. Method xong thì frame biến mất, còn object `Order` ở lại heap chờ GC. Mười thread cùng gọi thì có mười `step` riêng nhưng chỉ một `total` chung, nên sửa `total` phải lo đồng bộ.
 
-- Đến Java 6: metadata class và static ở **PermGen**, cố định kích thước, hay báo `PermGen space`.
-- Java 7: static và string pool chuyển vào heap.
-- Java 8: PermGen bị thay bằng **metaspace**, nằm ở bộ nhớ ngoài heap (native memory).
+Bản mô tả class, gồm tên field và bytecode của method, nằm ở metaspace.
+
+## 2. Đọc dòng lỗi để biết vùng nào đầy
+
+| Lỗi trong log | Vùng | Hay do |
+|---|---|---|
+| `OutOfMemoryError: Java heap space` | heap | giữ quá nhiều object |
+| `OutOfMemoryError: Metaspace` | metaspace | nạp class mãi không gỡ |
+| `StackOverflowError` | stack của một thread | đệ quy không dừng |
+
+## 3. PermGen trong các bài viết cũ
+
+Tới Java 6, metadata class và static field nằm chung trong PermGen, vùng có trần cố định nên hay báo `PermGen space`. Java 7 chuyển static và string pool sang heap. Java 8 bỏ hẳn PermGen, đưa metadata sang metaspace ở bộ nhớ native, ngoài heap. Script cũ còn cờ `-XX:MaxPermSize` thì xoá được rồi.
 
 ## Câu hỏi nối tiếp
 
-- **Stack mỗi thread lớn bao nhiêu?** `-Xss`, thường 1 MB; nhiều thread cũng tốn bộ nhớ ngoài heap.
-- **Có nên giới hạn metaspace?** Nên đặt `-XX:MaxMetaspaceSize` để rò class lộ ra sớm.
-- **Bẫy:** "Primitive luôn nằm trên stack." Field primitive của object nằm trong heap cùng object; chỉ biến local mới ở stack.
+- **Stack mỗi thread lớn bao nhiêu?** Thường 1 MB, chỉnh bằng `-Xss`. Phần này nằm ngoài heap, nên nhiều thread thì process phình ra.
+- **Có nên giới hạn metaspace?** Nên, đặt `-XX:MaxMetaspaceSize` để rò class lộ ra sớm. Mặc định nó không có trần.
+- **Bẫy:** Nhiều người trả lời primitive luôn ở stack. Field `int` của một object nằm trên heap cùng object đó, chỉ biến local mới ở stack.

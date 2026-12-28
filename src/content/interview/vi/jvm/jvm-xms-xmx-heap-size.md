@@ -23,13 +23,13 @@ quiz:
 
 ## Trả lời ngắn
 
-**`-Xms`** là heap **lúc khởi động**, **`-Xmx`** là heap **tối đa**. Không đặt thì trần heap mặc định là **1/4 RAM** JVM thấy (trong container là memory limit).
+`-Xms` là heap lúc khởi động, `-Xmx` là trần heap. Không đặt thì trần bằng 1/4 RAM mà JVM thấy; trong container, RAM đó là memory limit.
 
 | Cờ | Nghĩa | Mặc định |
 |---|---|---|
 | `-Xms` | heap lúc khởi động | 1/64 RAM |
 | `-Xmx` | heap tối đa | 1/4 RAM |
-| `-Xss` | stack mỗi thread | 1 MB (Linux 64-bit) |
+| `-Xss` | stack mỗi thread | 1 MB (Linux x64) |
 | `-XX:MaxRAMPercentage` | trần heap theo % RAM | 25 |
 
 **3 ý phải nói:**
@@ -38,29 +38,29 @@ quiz:
 2. Không đặt: trần bằng 1/4 RAM.
 3. Process luôn lớn hơn Xmx.
 
-## 1. Đặt thế nào?
+## 1. Container 1 GB mà heap chỉ được 256 MB
 
-Giống thuê kho: `-Xms` là diện tích thuê ngay, `-Xmx` là diện tích tối đa chủ kho cho nới ra.
+Chạy `java -jar app.jar` không kèm cờ nào thì ra vậy: 1/4 của 1 GB là 256 MB. App có thể báo `OutOfMemoryError: Java heap space` trong khi container còn dư RAM. Khai trần bằng một trong hai cách:
 
 ```bash
 java -Xms512m -Xmx512m -jar app.jar        # heap cố định 512 MB
 java -XX:MaxRAMPercentage=75 -jar app.jar  # container: trần heap = 75% memory limit
 ```
 
-## 2. Có nên đặt Xms bằng Xmx?
+Với container nên chọn cách thứ hai, vì sau này nâng limit thì heap tự lớn theo.
 
-- **Server chạy riêng một service**: thường đặt bằng nhau, heap không phải nới ra thu vào khi tải đổi.
-- **Máy dev chạy nhiều thứ**: để Xms nhỏ cho đỡ chiếm RAM.
-- Cần heap nhiều hơn Xmx: `OutOfMemoryError: Java heap space`.
+## 2. Chừa RAM cho phần ngoài heap
 
-## 3. Đặt Xmx bằng toàn bộ RAM được không?
+JVM còn cần chỗ cho metaspace, stack của từng thread, code cache và buffer native. Đặt Xmx bằng cả limit thì tổng sẽ vượt limit và kernel kill process. Kubernetes ghi `OOMKilled`, còn log Java không có dòng lỗi nào.
 
-- Không. Ngoài heap, JVM còn dùng metaspace, stack mỗi thread, code cache, buffer native.
-- Trong container, process vượt memory limit bị kill (OOMKilled), không kịp báo lỗi Java.
-- Mốc an toàn: heap khoảng 50–75% RAM hoặc limit.
+Bắt đầu với heap khoảng 50–75% limit. App nhiều thread hoặc dùng nhiều buffer native thì nghiêng về 50%.
+
+## 3. Khi nào cho Xms bằng Xmx
+
+Server chỉ chạy một service thì nên đặt bằng nhau, heap khỏi nới ra co vào theo tải. Máy dev chạy nhiều thứ thì để Xms nhỏ cho đỡ chiếm RAM.
 
 ## Câu hỏi nối tiếp
 
-- **Xem JVM đang dùng giá trị nào?** `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize`, hoặc `jcmd <pid> VM.flags` với app đang chạy.
-- **Hết heap thì tăng Xmx luôn?** Chỉ khi chắc không phải rò rỉ bộ nhớ; rò rỉ thì tăng chỉ hoãn lỗi.
-- **Bẫy:** "Xmx 2 GB thì process chiếm tối đa 2 GB." Process luôn lớn hơn, xem [Vì sao RSS của JVM lớn hơn -Xmx?](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **Xem JVM đang dùng giá trị nào?** `jcmd <pid> VM.flags` với app đang chạy; `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize` để xem mặc định.
+- **Hết heap thì tăng Xmx luôn?** Chỉ khi chắc không có rò rỉ bộ nhớ. Có rò rỉ thì tăng chỉ hoãn lỗi.
+- **Bẫy:** Đặt Xmx 2 GB rồi cấp container đúng 2 GB là chờ ngày bị kill, vì process luôn lớn hơn heap. Xem [Vì sao RSS của JVM lớn hơn -Xmx?](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
