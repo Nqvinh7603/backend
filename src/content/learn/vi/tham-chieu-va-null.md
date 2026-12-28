@@ -4,13 +4,13 @@ goal: Biết lúc nào hai biến cùng chỉ một object, và vì sao có lỗ
 minutes: 15
 ---
 
-Lan có 100 nghìn trong ví và muốn biết mua xong ly trà sữa 30 nghìn thì còn bao nhiêu. Chỉ là tính thử, nên bạn chép ví của Lan sang một biến khác rồi trừ trên bản chép. Tính xong, nhìn lại ví thật: cũng mất 30 nghìn.
+Lan có 100 nghìn trong ví và muốn biết mua xong ly trà sữa 30 nghìn thì còn bao nhiêu. Chỉ là tính thử, nên bạn gán ví của Lan sang một biến khác rồi trừ trên biến đó. Tính xong, nhìn lại ví thật: cũng mất 30 nghìn.
 
-Không dòng nào báo lỗi. Chuyện này chỉ hiểu được khi biết biến thật sự đang giữ cái gì.
+Không dòng nào báo lỗi. Muốn hiểu vì sao, bạn cần biết một biến thật sự chứa gì.
 
-## Chép số và chép ví
+## Gán biến int chép giá trị, gán biến object chép tham chiếu
 
-Đặt hai lần chép cạnh nhau, một lần với `int`, một lần với `Wallet`:
+Đặt hai lần gán cạnh nhau, một lần với `int`, một lần với `Wallet`:
 
 ```java run
 class Wallet {
@@ -38,15 +38,15 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` chép con số 100, sau đó `a` và `b` không còn dính gì tới nhau. Với `int`, `long`, `double`, `boolean`, `char`, biến giữ luôn giá trị. Nhóm này gọi là kiểu nguyên thuỷ (primitive type).
+`int b = a` chép con số 100, sau đó `a` và `b` độc lập với nhau. Với `int`, `long`, `double`, `boolean`, `char`, biến chứa luôn giá trị. Nhóm này gọi là kiểu nguyên thuỷ (primitive type).
 
-Biến kiểu object thì chỉ giữ địa chỉ, cho biết object nằm ở đâu trong bộ nhớ. Địa chỉ đó gọi là tham chiếu (reference). `Wallet copy = lan` chép địa chỉ sang một tờ giấy thứ hai, nhưng nhà thì vẫn một căn. Ai theo tờ nào tới sơn lại cửa, người kia tới sau cũng thấy cửa mới.
+Biến kiểu object thì chỉ chứa tham chiếu (reference), tức là thông tin cho biết object nằm ở đâu trong bộ nhớ, giống như một địa chỉ. `Wallet copy = lan` chép tham chiếu đó sang biến `copy`, còn object `Wallet` vẫn chỉ có một. Hai biến cùng chỉ tới object này, nên sửa `balance` qua `copy` thì đọc qua `lan` cũng thấy số mới.
 
-Muốn đếm có mấy cái ví thì đếm số lần `new Wallet()` chạy. Ở đây chạy đúng một lần. Vậy để tính thử mà không đụng ví thật, bạn phải `new` một ví thứ hai rồi chép từng trường sang.
+Muốn biết có mấy object `Wallet` thì đếm số lần `new Wallet()` chạy. Ở đây chạy đúng một lần. Vậy để tính thử mà không sửa ví thật, bạn phải dùng `new` tạo một ví thứ hai rồi chép từng trường sang.
 
-## Đưa ví cho một hàm
+## Truyền object vào hàm là truyền bản chép của tham chiếu
 
-Bài về hàm nói rằng Java chép giá trị vào tham số, nên hàm không sửa được biến của bạn. Thử với một object xem còn đúng không. Bấm từng dòng và nhìn số `#`, hai biến cùng số là đang chỉ vào một object.
+Bài về hàm nói rằng Java chép giá trị vào tham số, nên hàm không sửa được biến của bạn. Thử với một object xem còn đúng không. Bấm từng dòng và nhìn số `#`, hai biến cùng số là đang chỉ tới một object.
 
 ```java trace
 class Wallet {
@@ -70,13 +70,13 @@ void main() {
 70
 ```
 
-Vẫn đúng là chép. Có điều thứ nằm trong `copy` là địa chỉ, nên biến `wallet` của hàm nhận được một bản chép của địa chỉ và dẫn tới đúng cái ví đó. Hàm sửa được bên trong ví là vì vậy.
+Java vẫn chép giá trị vào tham số. Nhưng giá trị trong `copy` là một tham chiếu, nên biến `wallet` của hàm nhận bản chép của tham chiếu đó và chỉ tới cùng một object. Vì vậy hàm sửa được `balance` bên trong ví.
 
-Trong khung trên, các biến và object nằm ở hai vùng nhớ. Biến ở stack, mỗi hàm đang chạy có một ngăn, hàm xong thì bỏ ngăn. Object ở heap, và được giữ lại chừng nào chương trình còn đường đi tới nó từ một biến đang dùng. Khi `spend` kết thúc, biến `wallet` mất, còn cái ví thì không.
+Trong khung trên, các biến và object nằm ở hai vùng nhớ. Biến nằm ở stack: mỗi hàm đang chạy có một phần riêng trong đó, hàm chạy xong thì phần đó bị bỏ. Object nằm ở heap, và được giữ lại chừng nào chương trình còn tới được nó từ một biến đang dùng. Khi `spend` kết thúc, biến `wallet` mất, còn object ví thì vẫn còn.
 
-## Hai ví giống hệt nhau
+## Toán tử == so sánh tham chiếu của hai object
 
-Hai ví đều có 0 đồng, dùng `==` để so thì ra gì?
+Tạo hai ví đều có 0 đồng rồi so sánh bằng `==`:
 
 ```java run
 class Wallet {
@@ -97,11 +97,11 @@ false
 true
 ```
 
-`==` so hai tờ giấy xem có ghi cùng một địa chỉ không, nó không vào nhà xem đồ đạc. `first` và `second` là hai lần `new` nên là hai địa chỉ. `String` cũng là object, đó là lý do bạn đã học so chuỗi bằng `equals`.
+`==` kiểm tra hai biến có chỉ tới cùng một object không, nó không so các trường bên trong. `first` và `second` tạo từ hai lần `new` nên là hai object khác nhau, dù số dư bằng nhau. `String` cũng là object, đó là lý do bạn đã học so chuỗi bằng `equals`.
 
-## Tờ giấy chưa ghi địa chỉ
+## Biến mang giá trị null và lỗi NullPointerException
 
-Biến kiểu object có thể chưa chỉ tới đâu cả. Giá trị đó viết là `null`. Đi theo một tờ giấy trắng thì gặp lỗi này, và người đi làm lâu năm vẫn gặp:
+Biến kiểu object có thể không chỉ tới object nào. Giá trị đó viết là `null`. Đọc một trường hay gọi một hàm qua biến đang là `null` thì gặp lỗi này, và người đi làm lâu năm vẫn gặp:
 
 ```java fails
 class Wallet {
@@ -119,16 +119,16 @@ java.lang.NullPointerException
 Cannot read field "balance"
 ```
 
-Máy nói nó đang định đọc `balance` thì phát hiện không có object nào. Nhìn biến đứng trước dấu chấm, rồi lần ngược lên xem đáng lẽ nó được gán ở đâu. Nhiều người chữa bằng cách thêm `if (wallet != null)` cho hết báo lỗi. Làm vậy thì chương trình im, còn chỗ quên gán vẫn nằm đó.
+Thông báo cho biết chương trình đang định đọc `balance` thì không có object nào để đọc. Nhìn biến đứng trước dấu chấm, rồi lần ngược lên xem đáng lẽ nó được gán ở đâu. Nhiều người chữa bằng cách thêm `if (wallet != null)` cho hết báo lỗi. Làm vậy thì lỗi không hiện nữa, nhưng chỗ quên gán vẫn chưa được sửa.
 
 ## Tự làm
 
-Cho một chương trình tính giá thử cho khách. Nó đang làm hỏng đơn hàng gốc vì hai biến cùng chỉ một object. Sửa để đơn gốc giữ nguyên.
+Cho một chương trình tính giá thử cho khách. Nó đang làm sai đơn hàng gốc vì hai biến cùng chỉ tới một object. Sửa để đơn gốc giữ nguyên.
 
 ## Tự kiểm tra
 
 ::::deep[Sau `Wallet b = a; b = new Wallet();`, sửa `b.balance` có làm `a` đổi không?]
-Không. Lệnh thứ hai cho `b` một địa chỉ mới, còn `a` vẫn giữ địa chỉ cũ. Gán lại biến khác với sửa object mà biến chỉ tới.
+Không. Lệnh thứ hai cho `b` chỉ tới một object mới, còn `a` vẫn chỉ tới object cũ. Gán lại biến khác với sửa object mà biến chỉ tới.
 ::::
 
 ::::deep[Hàm nhận một `int` rồi cộng 10 vào nó. Biến ở nơi gọi có đổi không, vì sao?]
@@ -136,13 +136,13 @@ Không. Hàm nhận một bản chép của con số và chỉ sửa bản chép
 ::::
 
 ::::deep[Không còn biến, trường hay ô mảng nào chỉ tới một object thì sao?]
-Chương trình không còn cách nào dùng nó nữa. Bộ dọn rác (garbage collector) của Java được phép thu hồi chỗ nhớ đó và tự chọn lúc làm, bạn không phải tự xoá.
+Chương trình không còn cách nào dùng nó nữa. Bộ dọn rác (garbage collector) của Java được phép thu hồi vùng nhớ đó và tự chọn thời điểm, bạn không phải tự xoá.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[Java truyền tham trị hay tham chiếu?]{level=junior}
-**Java luôn truyền tham trị: hàm nhận một bản chép của thứ nằm trong biến.**
+**Java luôn truyền tham trị: hàm nhận một bản chép của giá trị trong biến.**
 
-Với kiểu nguyên thuỷ như `int`, thứ đó là chính giá trị. Với object, thứ đó là tham chiếu, nên hàm sửa được bên trong object nhưng không thể bắt biến ở nơi gọi trỏ sang object khác. Nên kèm một ví dụ: viết `wallet = new Wallet()` trong hàm thì biến ở bên ngoài vẫn chỉ vào ví cũ.
+Với kiểu nguyên thuỷ như `int`, đó là chính con số. Với object, đó là tham chiếu, nên hàm sửa được bên trong object nhưng không thể làm biến ở nơi gọi chỉ sang object khác. Nên kèm một ví dụ: viết `wallet = new Wallet()` trong hàm thì biến ở bên ngoài vẫn chỉ tới ví cũ.
 :::
