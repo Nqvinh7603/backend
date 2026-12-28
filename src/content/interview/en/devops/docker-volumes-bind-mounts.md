@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Files written inside a container live in a **temporary writable layer** and are **lost when the container is deleted**. Data to keep goes in a **volume**, which lives outside the container. Three kinds: **named volume**, **bind mount**, **tmpfs**.
+Removing a container removes the files written in it, so data you want to keep must live outside. A named volume is managed by Docker, a bind mount is a host folder, and tmpfs lives in RAM.
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,15 @@ flowchart TD
   Q -->|"no need to keep"| L["Writable layer, gone on rm"]
 ```
 
-
 **3 points to say:**
 
 1. Named volumes for DB data.
 2. Bind mounts for code and config in dev.
 3. `down` keeps volumes, `down -v` deletes them.
 
-## 1. How do the three differ?
+## 1. Running `docker rm` on a Postgres container
 
-Like a hotel room versus a luggage locker: things left in the room (container) are cleared at checkout; things in the locker (volume) are still there when you return.
-
-| | Named volume | Bind mount | tmpfs |
-|---|---|---|---|
-| Lives in | Docker-managed area | a host folder you choose | RAM |
-| Survives `docker rm` | yes | yes | no |
-| Fits | DB data, uploads | code, config in dev | temp files, secrets |
+Without a volume you named, the tables and rows belong to that one container. Remove it, start another, and you get an empty database. The first line below puts the data in a named volume, `pgdata`, so the next container that mounts it finds everything.
 
 ```bash
 docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
@@ -58,18 +51,21 @@ docker run -d -v pgdata:/var/lib/postgresql postgres:18                         
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```
 
-## 2. Mounting over a folder that has files in the image?
+The last line is a bind mount: edit a file in `config` on your machine and the container sees it at once. It depends on each machine's paths and file permissions, so keep DB data in a named volume. tmpfs is for temp files or secrets and is gone when the container stops.
 
-- **Empty named volume**: Docker copies the image's existing content into it the first time.
-- **Bind mount**: **hides** the image's content; an empty host folder means the app sees nothing.
+## 2. After mounting, the image's files disappear
 
-## 3. Cleaning up volumes?
+The image ships `/app/config/application.yml`, you bind mount an empty host folder at `/app/config`, and the app says the file is missing. A bind mount hides everything that was in the target folder.
 
-`docker volume ls` to list, `docker volume rm pgdata` to delete the data for good. With compose, `docker compose down` keeps volumes; only `down -v` deletes them.
+A named volume differs: if it is empty, Docker copies the image's existing files into it on the first mount.
+
+## 3. Cleaning up volumes without losing the database
+
+`docker volume ls` lists them and `docker volume rm pgdata` deletes one for good. With Compose, `docker compose down` keeps named volumes, so the data is there on the next `up`. Only adding `-v` deletes them.
 
 ## Follow-up questions
 
 - **Backing up a PostgreSQL volume?** Use `pg_dump`; copying raw files while the DB runs can give a broken copy.
 - **Two containers sharing one volume?** Possible, but two PostgreSQL servers on one data folder will corrupt it.
 - **Permission denied on a bind mount?** The UID running in the container differs from the folder's owner on the host; `chown` the folder to that UID.
-- **Trap:** "`docker compose down` loses DB data." Only `down -v` deletes volumes; but a wrong mount path can still lose data.
+- **Trap:** Declaring a volume doesn't make the data safe by itself. Mount it at the wrong path and Postgres writes somewhere else, which you only discover after removing the container.

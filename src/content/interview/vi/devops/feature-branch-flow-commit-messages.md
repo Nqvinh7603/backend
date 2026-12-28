@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi tính năng một **nhánh ngắn** tách từ `main` mới nhất, **commit nhỏ** có message rõ, đẩy lên và mở **Pull Request**. CI xanh, có người duyệt thì mới merge, rồi xoá nhánh.
+Tách một nhánh ngắn từ `main` mới nhất, commit từng phần nhỏ, đẩy lên rồi mở Pull Request. CI xanh, có người duyệt thì merge và xoá nhánh. Message viết dạng `type(scope): mô tả`.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Một commit một ý.
 3. Merge qua PR, không đẩy thẳng `main`.
 
-## 1. Các lệnh chính
+## 1. Nhận ticket "cho huỷ đơn trước khi giao"
 
-Giống viết nháp ở trang riêng rồi mới chép vào sổ chung.
+Kéo `main` về trước, để nhánh không bắt đầu từ code cũ. Làm xong một phần chạy được thì commit phần đó, đừng dồn tới cuối ngày.
 
 ```bash
 git switch main && git pull
@@ -53,19 +53,23 @@ git add -p && git commit -m "feat(order): allow cancel before shipping"
 git push -u origin feat/cancel-order    # rồi mở PR
 ```
 
-## 2. Conventional Commits là gì?
+`git add -p` hỏi từng đoạn có đưa vào commit không, nhờ vậy dòng log dò lỗi không lọt theo.
 
-Quy ước `type(scope): mô tả ngắn`:
+Trong PR, ghi ngắn gọn đổi gì, vì sao và đã thử thế nào. Người review đỡ phải đoán.
 
-- `feat`: tính năng mới; `fix`: sửa lỗi.
-- `refactor`, `test`, `docs`, `chore`: không đổi hành vi với người dùng.
-- Thay đổi phá tương thích: thêm `!` (`feat(api)!: ...`) hoặc dòng `BREAKING CHANGE:`.
+## 2. Sáu tháng sau có người đọc `git log`
 
-Lợi ích: đọc `git log` hiểu ngay, công cụ tự sinh changelog và tăng version.
+Họ đang tìm commit làm sai phí ship, và `update code` không giúp được gì. `fix(shipping): return zero fee for empty cart` thì đọc một dòng là biết. Đó là dạng Conventional Commits, phần đầu là loại thay đổi:
+
+- `feat` cho tính năng mới, `fix` cho sửa lỗi.
+- `refactor`, `test`, `docs`, `chore` khi người dùng không thấy gì khác.
+- Thêm `!` như `feat(api)!: ...`, hoặc dòng `BREAKING CHANGE:`, khi phá tương thích.
+
+Viết đều theo dạng này thì công cụ tự sinh được changelog và tự tăng version.
 
 ## Câu hỏi nối tiếp
 
 - **`main` đi trước nhánh của bạn?** Kéo `main` vào nhánh (merge hoặc rebase), giải conflict, chạy test lại.
 - **Squash khi merge?** Hợp khi commit trong nhánh lặt vặt; PR thành đúng một commit trên `main`. Đổi lại mất các bước lẻ, `git bisect` chỉ ra tới mức PR.
 - **PR 2.000 dòng, hai ngày chưa ai review xong?** Tách thành các PR nhỏ nối tiếp nhau, mỗi PR một ý; PR to hay được duyệt qua loa và lọt lỗi.
-- **Bẫy:** "Một commit cuối ngày 'update code' cho mọi thay đổi." Không review và không revert riêng từng phần được.
+- **Bẫy:** Gộp sửa lỗi, refactor và format vào một commit thì lúc bản sửa gây sự cố, muốn revert nó phải bỏ luôn cả hai thứ kia.

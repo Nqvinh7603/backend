@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use a **multi-stage build**: the build stage has JDK and Maven, the runtime stage **only a JRE**; split the jar into **library and code layers** so code changes rebuild only a small part. Run **as non-root**, with an **array-form** `ENTRYPOINT`.
+Use a multi-stage build: the first stage has the JDK and Maven to build, the second only a JRE to run. Split the jar into library and code layers so a code change ships only the small part. Run as a normal user, with an array-form `ENTRYPOINT`.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   U --> T["Tag by commit SHA"]
 ```
 
-
 **3 points to say:**
 
 1. JDK to build, JRE to run.
 2. Libraries first, code after.
 3. Non-root, array-form `ENTRYPOINT`.
 
-## 1. A sample Dockerfile
+## 1. Edit one controller, rebuild only the code layer
 
-Like a furniture workshop: the tools (JDK, Maven) stay in the workshop; only the table (JRE + app) goes to the customer.
+Change a line in `src` and build again with this file. The `go-offline` step comes before `COPY src`, so it is served from cache and Maven doesn't download the libraries again. In the second stage the `dependencies` layer is unchanged too and only `application` is new, which keeps push and pull small.
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -67,15 +66,17 @@ USER 10001
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
-## 2. Why each decision?
+The JDK, Maven and the source code stay behind in the `build` stage; the final image has none of them.
 
-- **Array form**: the shell form runs through `/bin/sh` as PID 1, SIGTERM never reaches the JVM, and after the grace period it's SIGKILLed.
-- **Non-root**: if the container is compromised, root is a disaster.
-- **Immutable tags** by commit or digest, never `latest`.
+## 2. When Kubernetes stops the pod
+
+The kubelet sends SIGTERM to PID 1. With an array-form `ENTRYPOINT`, PID 1 is the JVM, so Spring Boot gets the signal and finishes the requests in progress. In shell form PID 1 is `/bin/sh`, the signal never reaches the JVM, and SIGKILL cuts it off when the grace period ends.
+
+`USER 10001` means that whoever breaks into the app doesn't start out as root in the container. Tag the image with the commit SHA, so a look at the pod tells you which code is running and which version to roll back to.
 
 ## Follow-up questions
 
 - **A 900 MB image that builds in 8 minutes?** Usually one stage with JDK and `.m2`; add `.dockerignore` and multi-stage.
 - **Can you skip the Dockerfile?** `./mvnw spring-boot:build-image` or Jib, which split layers for you.
 - **CI still downloads every library on each build?** A fresh runner has no layer cache; push the cache to a registry with `docker buildx build --cache-to` / `--cache-from`.
-- **Trap:** "The smallest image is always best." Debuggability and the cost of patching vulnerabilities count too.
+- **Trap:** Pick a base image only because it is the smallest and you may find, mid-incident, that it has no shell to look around with. Weigh debugging and security patching too.

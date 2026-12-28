@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **multi-stage build**: stage build có JDK và Maven, stage chạy **chỉ có JRE**; tách jar thành **lớp thư viện và lớp code** để đổi code chỉ build lại phần nhỏ. Chạy **không phải root**, `ENTRYPOINT` **dạng mảng**.
+Dùng multi-stage build: stage đầu có JDK và Maven để build, stage sau chỉ có JRE để chạy. Tách jar thành layer thư viện và layer code, để sửa code chỉ phải đẩy phần nhỏ.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   U --> T["Tag theo commit SHA"]
 ```
 
-
 **3 ý phải nói:**
 
 1. JDK để build, JRE để chạy.
 2. Thư viện trước, code sau.
 3. Non-root, `ENTRYPOINT` dạng mảng.
 
-## 1. Dockerfile mẫu
+## 1. Sửa một controller, chỉ layer code phải build lại
 
-Giống xưởng đóng đồ gỗ: dụng cụ (JDK, Maven) để ở xưởng, chỉ giao cái bàn (JRE + app) cho khách.
+Đổi một dòng trong `src` rồi build lại với file này. Bước `go-offline` nằm trước `COPY src` nên lấy từ cache, Maven không tải lại thư viện. Sang stage sau, layer `dependencies` cũng y như cũ, chỉ `application` là mới, nên push và pull đều nhẹ.
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -67,15 +66,17 @@ USER 10001
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
-## 2. Vì sao từng quyết định?
+JDK, Maven và mã nguồn ở lại stage `build`, image cuối không có chúng.
 
-- **Dạng mảng**: dạng shell chạy qua `/bin/sh` làm PID 1, SIGTERM không tới JVM, hết grace period thì bị SIGKILL.
-- **Không root**: container bị chiếm quyền thì root là thảm hoạ.
-- **Tag immutable** theo commit hoặc digest, không dùng `latest`.
+## 2. Lúc Kubernetes dừng pod
+
+Kubelet gửi SIGTERM cho PID 1. Với `ENTRYPOINT` dạng mảng, PID 1 là JVM, Spring Boot nhận được và làm nốt request đang dở. Viết dạng shell thì PID 1 là `/bin/sh`, tín hiệu không tới JVM, hết grace period là SIGKILL cắt ngang.
+
+`USER 10001` để ai chiếm được app cũng không có sẵn quyền root trong container. Image thì gắn tag theo commit SHA, nhìn pod là biết đang chạy code nào và rollback đúng bản đó.
 
 ## Câu hỏi nối tiếp
 
 - **Image 900 MB, build 8 phút?** Thường do một stage có cả JDK và `.m2`; thêm `.dockerignore` và multi-stage.
-- **Không viết Dockerfile được không?** `./mvnw spring-boot:build-image` hoặc Jib, tự tách lớp.
+- **Không viết Dockerfile được không?** `./mvnw spring-boot:build-image` hoặc Jib, tự tách layer.
 - **CI vẫn tải lại thư viện mỗi lần build?** Runner mới không có layer cache; đẩy cache lên registry bằng `docker buildx build --cache-to` / `--cache-from`.
-- **Bẫy:** "Image nhỏ nhất luôn tốt nhất." Còn phải tính khả năng debug và chi phí vá lỗi bảo mật.
+- **Bẫy:** Chọn image nền chỉ vì nhỏ nhất, tới lúc có sự cố mới thấy trong đó không có shell để vào xem. Tính cả chuyện gỡ lỗi và vá bảo mật.

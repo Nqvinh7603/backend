@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Dockerfile** is the recipe for an image: which base image, what to copy in, which commands run at build time, and which program runs when the container starts. `docker build` reads top to bottom, and **each instruction is a cached step**.
+A Dockerfile lists the steps to build an image: which base image, what to copy in, what runs at build time and what runs at container start. `docker build` goes top to bottom and caches each step.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,15 @@ flowchart TD
   M --> E["ENTRYPOINT / CMD<br/>runs at start"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. A changed step reruns along with every step after it.
 2. `RUN` at build, `CMD` at start.
 3. Put rarely changing steps first.
 
-## 1. A minimal Dockerfile for Spring Boot?
+## 1. Five instructions that run a Spring Boot app
 
-Like a recipe written step by step: change an ingredient at one step and everything from that step on must be cooked again.
+After `mvn package`, the `target` folder holds `app.jar`. Another machine needs Java 25 and the right command to run it, so both go into the Dockerfile:
 
 ```dockerfile
 # base image with Java 25
@@ -60,26 +57,29 @@ EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-## 2. Common instructions?
+Write `ENTRYPOINT` as an array, as above. As a plain string Docker runs it through a shell, so the stop signal can end at the shell and the JVM gets no chance to shut down cleanly.
+
+## 2. What runs at build time and what runs at start
 
 | Instruction | Does |
 |---|---|
 | `FROM` | picks the base image |
-| `RUN` | runs a command **at build time** (install packages, build code) |
-| `COPY` | copies files into the image (use instead of `ADD`) |
-| `ENV` / `ARG` | `ENV` also exists at runtime; `ARG` only at build |
-| `CMD` / `ENTRYPOINT` | runs **when the container starts** |
+| `RUN` | runs at build time: install packages, build code |
+| `COPY` | copies files into the image, use instead of `ADD` |
+| `ARG` | a variable that exists only at build time |
+| `ENV` | a variable for both build and run time |
+| `ENTRYPOINT` | the main program when the container starts |
+| `CMD` | default arguments, can be overridden in `docker run` |
 
-`ENTRYPOINT` is the main program; `CMD` is default arguments, easy to override. Always use the **JSON array form**, or the JVM runs through a shell and misses the stop signal.
+## 3. One line of code changes, Maven downloads everything again
 
-## 3. How do you build fast?
+You see this when Maven builds inside Docker and `COPY . .` comes before the dependency download. The code changed, so the `COPY` step loses its cache and so does every step after it. Copy `pom.xml` and download the libraries first, then copy the code, and the next build reuses the library step.
 
-- Add a **`.dockerignore`** (`.git`, `node_modules`) so extra files aren't sent.
-- Copy `pom.xml` and download libraries **first**, copy code **after**: editing code doesn't re-download libraries.
+Add a `.dockerignore` so `.git` and `node_modules` aren't sent to the build.
 
 ## Follow-up questions
 
 - **Does `EXPOSE` open a port on the host?** No, it's a note; `-p` opens it.
 - **Does deleting a file in a later step shrink the image?** No; download, use and delete must be in one `RUN`.
 - **Need a token at build time (private Maven repo)?** `RUN --mount=type=secret`; `ARG` and `ENV` stay visible in `docker history`.
-- **Trap:** "Put `COPY . .` at the top for simplicity." Editing one line of code then reruns every later step, including the library download.
+- **Trap:** Moving the library download into `CMD` does speed up the build, but every container start downloads it all again, and without a network the app won't come up.

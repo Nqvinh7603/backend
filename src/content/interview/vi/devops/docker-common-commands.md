@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia lệnh theo việc: **image** (`build`, `pull`, `push`), **container** (`run`, `ps`, `stop`, `rm`), **gỡ lỗi** (`logs`, `inspect`, `exec`, `stats`), **dọn dẹp** (`system df`, `prune`). Quan trọng nhất là **chẩn đoán được container lỗi**.
+Chạy container thì `build`, `run`, `ps`, `stop`, `rm`. Nó chết thì `ps -a` xem exit code, `logs` xem app in gì, `inspect` xem `OOMKilled`. Đĩa đầy thì `system df` rồi `prune`.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   D --> E["docker stats<br/>CPU, RAM so giới hạn"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `run -d -p -e --name` để chạy.
 2. Gỡ lỗi: `ps -a`, `logs`, `inspect`.
 3. Exit code 137 là bị SIGKILL.
 
-## 1. Chạy và quản lý container?
+## 1. Từ `build` tới `rm` với service order
 
-Giống dùng máy giặt: chọn chương trình rồi bấm chạy (`run`), xem máy nào đang chạy (`ps`), dừng (`stop`), dọn đi (`rm`).
+Năm lệnh dưới đi hết vòng đời một container ở máy dev. `-d` là chạy nền, `-p` nối cổng ra máy bạn, `-e` truyền biến môi trường, `--name` để lệnh sau khỏi chép ID.
 
 ```bash
 docker build -t shop/order:1.4.0 .
@@ -54,25 +53,27 @@ docker stop order    # gửi SIGTERM, 10 giây sau mới SIGKILL
 docker rm order
 ```
 
-## 2. Container lỗi thì xem gì?
+## 2. Container `order` vừa chết
 
-| Lệnh | Trả lời câu hỏi |
+Đừng `rm` vội, xoá container là mất luôn log. Tra theo thứ tự này:
+
+| Lệnh | Cho biết |
 |---|---|
 | `docker ps -a` | còn sống không, exit code bao nhiêu |
 | `docker logs --tail 200 order` | app in gì trước khi chết |
 | `docker inspect order` | biến môi trường, mount, `OOMKilled` |
-| `docker exec -it order sh` | vào trong xem file, thử gọi mạng |
+| `docker exec -it order sh` | file và mạng bên trong, khi container còn chạy |
 | `docker stats` | CPU, RAM so với giới hạn |
 
-Exit code **137** = bị SIGKILL, thường do vượt RAM; **143** = nhận SIGTERM rồi thoát; **1** thường là app tự thoát vì lỗi.
+Exit code 1 thường là app tự thoát vì lỗi, đọc log là ra. 137 là 128 + 9, tức bị SIGKILL, hay gặp nhất do vượt RAM. 143 là nhận SIGTERM rồi thoát.
 
-## 3. Dọn dẹp an toàn?
+## 3. Đĩa đầy vì image cũ
 
-Xem `docker system df` trước, rồi `docker system prune` để xoá container đã dừng, image không tag và build cache.
+`docker system df` cho biết thứ gì đang chiếm chỗ. Sau đó `docker system prune` xoá container đã dừng, network không ai dùng, image không tag và build cache. Volume thì nó để yên.
 
 ## Câu hỏi nối tiếp
 
 - **`stop` khác `kill`?** `stop` gửi SIGTERM rồi chờ; `kill` gửi SIGKILL ngay, app không kịp dọn.
 - **Docker Compose dùng lệnh nào?** `docker compose` (v2); bản `docker-compose` v1 đã ngừng hỗ trợ.
 - **Exit 137 mà `OOMKilled` là `false`?** Bị `docker kill`, hoặc `docker stop` chờ hết 10 giây vì app không xử lý SIGTERM.
-- **Bẫy:** "`docker system prune -a --volumes` cho sạch." Nó xoá mọi image và volume không gắn container nào: Docker 23+ chỉ volume vô danh, bản cũ hơn xoá cả named volume chứa dữ liệu database.
+- **Bẫy:** Thêm `-a --volumes` vào `prune` là xoá cả image và volume không container nào dùng. Từ Docker 23 chỉ mất volume vô danh, bản cũ hơn xoá cả named volume chứa database.

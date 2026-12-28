@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A name passes through **several caches** before the **authoritative name server**. Ask each layer which one still holds the old IP; caches keep it until the **TTL** (the record's time to live) runs out.
+A name goes through several caches before it reaches the authoritative name server. Ask each layer to find the one still holding the old IP. The TTL is how long a record may stay in a cache.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Ask the authoritative server for the real record.
 3. Caches keep the old IP until the TTL ends.
 
-## 1. Which command checks each layer?
+## 1. `curl -v` still prints the old IP
 
-Like asking for directions: ask the nearest person first, and if they are wrong, go all the way to the map maker.
+Route 53 has the new IP, yet the `Trying` line from `curl -v` shows the old one. `curl` and your app go through the system resolver, which reads `/etc/hosts` before DNS. Run these from top to bottom. When one of them returns the new IP, the stale layer sits before it.
 
 ```bash
 getent hosts api.example.com            # what the app sees, incl. /etc/hosts
@@ -53,21 +53,21 @@ dig api.example.com @ns-123.awsdns-15.com  # authoritative: the real record
 dig +trace api.example.com              # walk down from the root
 ```
 
-## 2. Which layer usually holds the old IP?
+## 2. Clearing the old IP, layer by layer
 
-- **`/etc/hosts`**: a line someone added for a test and forgot.
-- **Machine cache**: `resolvectl flush-caches` on Ubuntu.
-- **External resolver**: you cannot flush it; wait for the TTL (second column in `dig` output).
-- **JVM**: caches for only 30 seconds by default (`networkaddress.cache.ttl`). The usual culprit is a **connection pool** or keep-alive still holding connections to the old IP: set a max lifetime or restart the app.
+Open `/etc/hosts` first, since it often has a line someone added for a test and forgot. Then clear the machine's cache, which on Ubuntu is `resolvectl flush-caches`. You can't flush an external resolver, so you wait. The second column of the `dig` output is the number of seconds left.
 
-## 3. The domain does not resolve at all?
+If `getent` already returns the new IP but a Java app still calls the old one, look at its connection pool or keep-alive: an open connection never asks DNS again. Set a max lifetime on the pool or restart the app. The JVM's own DNS cache lasts only 30 seconds by default (`networkaddress.cache.ttl`), so it is rarely to blame.
 
-- `dig` returns `NXDOMAIN`: the record does not exist, or it is in the wrong **hosted zone**.
-- The domain's name servers (`dig NS example.com`) must match the hosted zone's NS.
+## 3. When `dig` returns no IP at all
+
+Read the word after `status:` in the output:
+
+- `NXDOMAIN`: the record doesn't exist, or was created in the wrong hosted zone. Compare `dig NS example.com` with the hosted zone's NS; they must match.
 - `SERVFAIL`: usually a DNSSEC error or a name server not answering.
 
 ## Follow-up questions
 
-- **Before changing an IP?** Lower the TTL to 60 seconds, wait out the old TTL, then switch.
-- **Why "failed once, works later"?** "Does not exist" answers are cached too (negative caching).
-- **Trap:** seeing `dig @8.8.8.8` correct and concluding "DNS is fine", forgetting the app reads `/etc/hosts` first.
+- **What do you do before changing an IP?** Lower the TTL to 60 seconds, wait out the old TTL, then switch.
+- **Why does a brand-new record fail at first and work later?** "Does not exist" answers are cached too (negative caching).
+- **Trap:** If you stop once `dig @8.8.8.8` shows the new IP, you miss the stale line in `/etc/hosts` and the app keeps calling the wrong server.

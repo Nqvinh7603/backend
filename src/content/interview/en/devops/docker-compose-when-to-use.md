@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Docker Compose** describes **several containers running together** (app, DB, cache) in **one YAML file**, started and stopped with `docker compose up` / `down`. It fits **dev, testing and small one-machine systems**; for many machines use Kubernetes.
+Docker Compose declares the app, DB and cache in one YAML file and starts them all with `docker compose up`. It fits dev machines, testing and small systems on one server. Once you need several machines, use Kubernetes.
 
 ```mermaid
 flowchart TD
@@ -36,17 +36,15 @@ flowchart TD
   D --> V["Volume keeps data"]
 ```
 
-
-
 **3 points to say:**
 
 1. Services call each other by name.
 2. `depends_on` is only start order.
 3. Many machines means Kubernetes.
 
-## 1. A minimal compose file?
+## 1. A newcomer clones the repo and types one command
 
-Like a menu for the whole meal: list the dishes, which to cook first, then one command and the kitchen makes them all.
+Without Compose, a new teammate has to install the right Postgres and Redis versions and ask around for the dev password. With this file at the root of the repo, `docker compose up` is enough:
 
 ```yaml
 services:
@@ -55,31 +53,37 @@ services:
     ports: ["8080:8080"]
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shop
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: dev
+      SPRING_DATA_REDIS_HOST: redis
     depends_on:
       db: { condition: service_healthy }
+      redis: { condition: service_started }
   db:
     image: postgres:18
     environment: { POSTGRES_DB: shop, POSTGRES_PASSWORD: dev }
     volumes: ["pgdata:/var/lib/postgresql"]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:8
 volumes:
   pgdata:
 ```
 
-Compose creates its own network, so `app` can reach `db:5432`.
+Compose creates a network for this group, so `app` reaches `db:5432` and `redis:6379` by service name.
 
-## 2. What does `depends_on` guarantee?
+## 2. The app is up before Postgres is ready
 
-- The short form only guarantees the `db` container **starts first**, not that Postgres is **ready for connections**.
-- To really wait: add a `healthcheck` to `db` and `condition: service_healthy`.
-- The app should still retry connecting at startup.
+With the short form, `depends_on: [db]`, Compose starts the `db` container and then starts `app` right away. Postgres is still initialising, so the app connects and gets `Connection refused`.
 
-## 3. When not to use Compose?
+That's why the file above gives `db` a `healthcheck` and uses `condition: service_healthy`: `app` waits until `pg_isready` succeeds. The app should still retry its connection, because the DB can restart later on.
 
-When you need **many machines**, automatic replacement of dead containers, autoscaling, zero-downtime deploys. On one machine with few services, Compose is still **simple and sensible**.
+## 3. When one machine is no longer enough
+
+Compose looks after a single machine. If that machine dies, everything on it dies, and there is no autoscaling or rolling deploy. When you need those, move to Kubernetes. For a few services on one VPS, stay with Compose, since it is easier to run.
 
 ## Follow-up questions
 
 - **`down` versus `down -v`?** `down` keeps volumes; `down -v` deletes them, losing data.
 - **Does Spring Boot use Compose directly?** The `spring-boot-docker-compose` module runs `compose.yaml` when the app starts in dev.
-- **Trap:** "Calling `localhost:5432` inside the container reaches the DB." `localhost` is the app container itself; call `db:5432`.
+- **Trap:** Carry `localhost:5432` over from your dev setup and the app in the container calls itself and gets refused. Under Compose it has to be `db:5432`.

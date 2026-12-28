@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Group commands by job: **images** (`build`, `pull`, `push`), **containers** (`run`, `ps`, `stop`, `rm`), **debugging** (`logs`, `inspect`, `exec`, `stats`), **cleanup** (`system df`, `prune`). Most important is **diagnosing a failing container**.
+Day to day it's `build`, `run`, `ps`, `stop` and `rm` to run containers. When one dies, `ps -a` gives the exit code, `logs` shows what the app printed, and `inspect` shows its config and `OOMKilled`. When the disk fills up, `system df`, then `prune`.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   D --> E["docker stats<br/>CPU, RAM vs limit"]
 ```
 
-
 **3 points to say:**
 
 1. `run -d -p -e --name` to start.
 2. Debug: `ps -a`, `logs`, `inspect`.
 3. Exit code 137 means SIGKILL.
 
-## 1. Running and managing containers?
+## 1. From `build` to `rm` with the order service
 
-Like a washing machine: pick a program and start it (`run`), see which machines are running (`ps`), stop one (`stop`), clear it out (`rm`).
+These five commands cover a container's whole life on a dev machine. `-d` runs it in the background, `-p` connects a port to your machine, `-e` passes an environment variable, and `--name` saves you from copying IDs into the later commands.
 
 ```bash
 docker build -t shop/order:1.4.0 .
@@ -54,25 +53,27 @@ docker stop order    # sends SIGTERM, SIGKILL after 10 seconds
 docker rm order
 ```
 
-## 2. What do you check when a container fails?
+## 2. The `order` container just died
 
-| Command | Answers |
+Don't `rm` it yet, because its logs go with it. Work down this list:
+
+| Command | Tells you |
 |---|---|
 | `docker ps -a` | is it alive, what exit code |
 | `docker logs --tail 200 order` | what the app printed before dying |
 | `docker inspect order` | env vars, mounts, `OOMKilled` |
-| `docker exec -it order sh` | look at files, test the network inside |
+| `docker exec -it order sh` | files and network inside, while it is running |
 | `docker stats` | CPU and RAM versus limits |
 
-Exit code **137** = SIGKILL, usually from exceeding RAM; **143** = got SIGTERM and exited; **1** is usually the app exiting on an error.
+Exit code 1 is usually the app quitting on an error, and the log will say which. 137 is 128 + 9, a SIGKILL, most often for going over its RAM limit. 143 means it got SIGTERM and exited.
 
-## 3. Cleaning up safely?
+## 3. A disk full of old images
 
-Check `docker system df` first, then `docker system prune` removes stopped containers, untagged images and build cache.
+`docker system df` shows how much space images, containers, volumes and build cache take. Then `docker system prune` removes stopped containers, unused networks, untagged images and build cache. It leaves volumes alone.
 
 ## Follow-up questions
 
 - **`stop` versus `kill`?** `stop` sends SIGTERM and waits; `kill` sends SIGKILL at once, so the app can't clean up.
 - **Which command for Compose?** `docker compose` (v2); the old `docker-compose` v1 is no longer supported.
 - **Exit 137 but `OOMKilled` is `false`?** It was `docker kill`ed, or `docker stop` ran out its 10 seconds because the app ignores SIGTERM.
-- **Trap:** "`docker system prune -a --volumes` to clean everything." It removes every image and volume no container uses: anonymous volumes only on Docker 23+, but named volumes holding database data on older versions.
+- **Trap:** Adding `-a --volumes` to `prune` also removes every image and volume no container uses. Since Docker 23 that means anonymous volumes only; older versions delete named volumes too, database included.

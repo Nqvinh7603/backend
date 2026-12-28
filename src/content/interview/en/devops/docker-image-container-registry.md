@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An **image** is a **read-only template** made of layers; a **container** is **one run** of an image, with an extra **temporary writable layer**. A **registry** (Docker Hub, GHCR, ECR) stores and shares images, like GitHub for code.
+An image is a read-only package of layers holding the app and everything it needs. A container is one run of that image, with its own writable layer. A registry (Docker Hub, GHCR, ECR) is where you `push` images so other machines can `pull` them.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,30 @@ flowchart TD
   I2 -->|"docker run"| C2["Container 2 + writable layer"]
 ```
 
-
 **3 points to say:**
 
 1. One image, many containers.
 2. Editing a container doesn't change the image.
 3. Tags can change; digests can't.
 
-## 1. How do images and containers differ?
+## 1. Edit a file in a container, then start a new one
 
-Like the IntelliJ installer and an open IntelliJ: one installer opens many windows, and closing a window doesn't harm the installer.
+You `docker exec` into a container, change a config file, and the app behaves. The next day you start a new container from the same image and the file is back to the original.
 
-| | Image | Container |
-|---|---|---|
-| Nature | static, read-only template | running process + writable layer |
-| Created by | `docker build`, `docker pull` | `docker run <image>` |
-| Deleted by | `docker rmi` | `docker rm` |
+The image is never written to. On each `docker run`, Docker puts a writable layer on top of the image's layers, and your edit lives only there. `docker rm` deletes the container along with that layer, while the image stays until you `docker rmi` it. For a change that lasts, edit the Dockerfile and rebuild.
 
-Editing a file in a container only changes that container's writable layer; a new container from the same image sees the original file. For a lasting change, edit the Dockerfile and rebuild.
-
-## 2. What's in an image name?
+## 2. Reading `ghcr.io/shop/order-service:1.4.0`
 
 ```text
 ghcr.io/shop/order-service:1.4.0
 └registry┘ └repository──────┘ └tag┘
 ```
 
-- No registry means Docker Hub by default.
-- **Tags can change**: `1.4` today and next week can be two different images.
-- A **digest** (`@sha256:…`) is computed from content and **never changes**.
+Leave out the registry and Docker assumes Docker Hub. A tag is only a label: push a different image under the same tag and the label moves to it. A digest (`@sha256:…`) is computed from the content, so the same digest always means the same image.
 
-## 3. How do you push to a registry?
+## 3. Getting the image from the build machine to the server
+
+The tag has to include the registry name, because that is how `docker push` knows where to send it. On the server you `docker pull` the same name.
 
 ```bash
 docker login ghcr.io
@@ -76,7 +69,7 @@ docker push ghcr.io/shop/order-service:1.4.0
 
 ## Follow-up questions
 
-- **Is data inside a container kept?** No; deleting the container loses its writable layer. Data to keep goes in a **volume**.
+- **Is data written inside a container kept?** It survives a stop but goes when the container is removed. Data to keep belongs in a volume.
 - **Why avoid the `latest` tag?** You can't tell which version runs, and rollback is hard; production uses specific versions or digests.
 - **Built on an Apple-silicon Mac, `exec format error` on the server?** Wrong CPU architecture (arm64 versus amd64); build with `docker buildx build --platform linux/amd64`.
-- **Trap:** "Editing a file in a running container edits the image." The image and other containers stay unchanged.
+- **Trap:** Patch production through `docker exec`, forget the Dockerfile, and the bug returns on the next deploy, because the new container comes from the old image.

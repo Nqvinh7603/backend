@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`-p 8080:80` chuyển traffic tới **cổng 8080 của máy host** vào **cổng 80 của container**; thứ tự luôn là **`host:container`**. `EXPOSE` trong Dockerfile **chỉ là ghi chú**, không mở gì.
+`-p 8080:80` chuyển traffic từ cổng 8080 của host vào cổng 80 của container. `EXPOSE` chỉ ghi chú app nghe cổng nào. `-P` mở mọi cổng đã `EXPOSE` ra cổng ngẫu nhiên trên host.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   O["Container cùng network"] -->|"gọi thẳng cổng 80"| C
 ```
 
-
 **3 ý phải nói:**
 
 1. Thứ tự luôn là `host:container`.
 2. App phải nghe `0.0.0.0`.
 3. Đừng mở cổng DB ra mọi IP.
 
-## 1. Các cách viết `-p`?
+## 1. Log báo app đã lên mà trình duyệt không vào được
 
-Giống số máy lẻ của khách sạn: gọi số tổng đài 8080 (host) thì được nối vào phòng 80 (container).
+Spring Boot in `Tomcat started on port 8080`, còn `localhost:8080` trên máy bạn báo từ chối kết nối. Cổng 8080 đó nằm trong mạng riêng của container. Phải publish bằng `-p` thì máy host mới có đường vào:
 
 ```bash
 docker run -p 8080:8080 app             # mọi IP của host → container 8080
@@ -52,21 +51,21 @@ docker run -p 127.0.0.1:8080:8080 app   # chỉ chính máy host gọi được
 docker run -p 9000:8080 app             # host 9000 → container 8080
 ```
 
-## 2. Publish rồi mà vẫn không gọi được?
+## 2. Đã có `-p` mà vẫn không vào được
 
-- **App chỉ nghe `127.0.0.1` trong container**: traffic từ ngoài vào bị từ chối. Cho app nghe `0.0.0.0` (Spring Boot mặc định đã vậy).
-- **Viết ngược thứ tự**: app nghe 8080 mà viết `-p 8080:80` thì không tới đâu.
-- **Cổng host đã bị chiếm**: lỗi "port is already allocated".
+Xem địa chỉ app đang nghe trước. Traffic đi vào qua card mạng của container, nên app chỉ nghe `127.0.0.1` bên trong sẽ không nhận được. Cho nó nghe `0.0.0.0`; Spring Boot mặc định đã vậy, còn nhiều dev server frontend thì chưa.
 
-## 3. Publish cổng có rủi ro gì?
+Kế đến là sai cổng: app nghe 8080 mà gõ `-p 8080:80` thì cổng 80 không ai nghe. Còn lỗi `port is already allocated` nghĩa là cổng phía host đã có container khác giữ.
 
-- Mặc định bind **mọi địa chỉ** của host: chạy DB với `-p 5432:5432` trên VPS là **mở ra Internet**.
-- Docker tự ghi luật tường lửa riêng nên **ufw không chặn** được cổng đã publish; muốn lọc thì thêm luật vào chain `DOCKER-USER`.
-- Chỉ publish thứ cần ra ngoài (reverse proxy 80/443); DB dùng network nội bộ, hoặc `127.0.0.1:5432:5432`.
+## 3. `-p 5432:5432` trên VPS
+
+Viết vậy là Postgres nhận kết nối từ cả Internet. Bật ufw cũng không chặn được, vì luật tường lửa Docker tự ghi đi trước ufw. Muốn lọc thì thêm luật vào chain `DOCKER-USER`.
+
+Gọn hơn là không publish DB, vì app cùng network gọi thẳng được. Cần vào từ chính VPS thì dùng `127.0.0.1:5432:5432`. Chỉ reverse proxy nên mở ra ngoài.
 
 ## Câu hỏi nối tiếp
 
 - **Container gọi container có cần `-p`?** Không; cùng network thì gọi `db:5432` bằng cổng gốc.
 - **Trên Kubernetes thì sao?** Không dùng `-p`; dùng Service và Ingress.
-- **`-P` (chữ hoa) làm gì?** Publish mọi cổng `EXPOSE` ra cổng ngẫu nhiên của host; xem bằng `docker port`. Hợp chạy thử, không hợp production.
-- **Bẫy:** "Có `EXPOSE 8080` là gọi được từ ngoài." Không có `-p` thì không có gì được mở.
+- **Khi nào dùng `-P`?** Lúc chạy thử nhanh, xem cổng được cấp bằng `docker port`. Production cần cổng cố định nên không dùng.
+- **Bẫy:** Thêm `EXPOSE 8080` vào Dockerfile rồi chờ gọi được từ ngoài là chờ mãi. Thiếu `-p` thì không cổng nào mở.
