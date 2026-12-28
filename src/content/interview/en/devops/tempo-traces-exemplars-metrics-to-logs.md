@@ -15,9 +15,9 @@ quiz:
     - "Raise Prometheus retention to 1 year"
     - "Write every trace to Elasticsearch and search by time"
   answer: 1
-  why: "An exemplar attaches a sample traceId to the histogram without creating new series. A `trace_id` label on the metric explodes cardinality and takes Prometheus down."
+  why: "An exemplar attaches a sample traceId to the histogram without creating new series. A `trace_id` label on the metric pushes cardinality too high and can crash Prometheus."
   wrong:
-    - "One `trace_id` per request turns every request into a new time series; cardinality explodes and Prometheus runs out of RAM."
+    - "One `trace_id` per request turns every request into a new time series; cardinality grows too high and Prometheus runs out of RAM."
     - "Retention only keeps metrics longer; a metric is still an aggregate and points to no single request."
     - "A time search returns thousands of traces with no link to the p99 point, and storing every trace in Elasticsearch is costly."
 ---

@@ -4,13 +4,13 @@ goal: Use a library somebody else wrote, and know how it got onto your machine.
 minutes: 25
 ---
 
-An expense has the note `Pho bo, large`. You cut the line with `split(",")` and the note breaks in two. In the stage 2 project you got around it by putting the note last, but when somebody else sends you a file, the order of its columns is up to them.
+An expense has the note `Pho bo, large`. You cut the line with `split(",")` and the note is split into two parts. In the stage 2 project you got around it by putting the note last, but when somebody else sends you a file, the order of its columns is up to them.
 
-Reading CSV correctly has more cases than it seems, and people have already written the code and given it away. Such ready-made code is called a library. It comes as a `.jar` file, a zip archive full of `.class` files.
+CSV is a text file with one record per line and commas between the columns. Reading it correctly means handling many cases, and people have already written that code and shared it for free. Such ready-made code is called a library. It comes as a `.jar` file, a zip archive full of `.class` files.
 
-## Say what you need
+## Declare a library in pom.xml
 
-Maven is the program for that. You write which library you need in a file called `pom.xml`; Maven downloads it and compiles it together with your code.
+Maven is a program that downloads libraries and builds Java projects. You write which library you need in a file called `pom.xml`; Maven downloads it and compiles it together with your code.
 
 1. In IntelliJ choose **New**, **Project**, **Java**. Name it `expense-reader`, set **Build system** to **Maven**, pick JDK 25 and clear **Add sample code**.
 2. Open `pom.xml` and replace everything with this:
@@ -90,7 +90,7 @@ The note with the comma is still whole. `setHeader()` and `setSkipHeaderRecord(t
 
 In `pom.xml`, the lines `groupId`, `artifactId` and `version` say who wrote a library, what it is called and which version you want. Together they are its coordinates. The three near the top are the coordinates of your own project. `maven.compiler.release` is the Java version to compile for.
 
-## Where the .jar file is
+## Find the .jar file in .m2 and Maven Central
 
 There is no `.jar` anywhere in your project folder. So where does Java get `CSVFormat` from?
 
@@ -103,7 +103,7 @@ flowchart LR
     C -->|"classpath"| E["javac and java"]
 ```
 
-Maven keeps a store on your machine, the folder `.m2/repository` inside your user folder, and looks there first. If the file is missing, Maven downloads it from Maven Central, the public store of the Java world, and keeps it in `.m2` so the next build does not have to.
+Maven keeps downloaded libraries in a store on your machine, the folder `.m2/repository` inside your user folder, and looks there first. If the file is missing, Maven downloads it from Maven Central, the public online store of Java libraries, and keeps it in `.m2` so the next build does not have to.
 
 Then it hands the list of `.jar` files to `javac` and `java`. The list of places where Java may look for classes is the classpath. An `import` line downloads nothing; it only lets you call a class by its short name.
 
@@ -118,9 +118,9 @@ com.example:expense-reader:jar:1.0
 
 `commons-csv` has a `pom.xml` of its own, which says it needs the other two, so Maven fetched them as well. A library pulled in like this is a transitive dependency.
 
-## When Java cannot see the library
+## Fix "package does not exist" when a library is missing
 
-Take out the `<dependency>` block, or edit `pom.xml` and forget to sync, and the same code gives you:
+If you delete the `<dependency>` block, or add it to `pom.xml` and forget to sync, the same code no longer compiles:
 
 ```java fails
 import org.apache.commons.csv.CSVFormat;
@@ -136,13 +136,13 @@ public class Main {
 error: package org.apache.commons.csv does not exist
 ```
 
-The class is not on the classpath. Put the `<dependency>` block back and sync. Do not download the `.jar` and copy it in by hand, because the next person who downloads your code will be missing it again.
+This error means Java cannot find that package on the classpath. Put the `<dependency>` block back and sync. Do not download the `.jar` and copy it in by hand, because the next person who downloads your code will be missing it again.
 
 One wrong letter in the coordinates and Maven reports `Could not find artifact`, with the coordinates it looked for. Compare them letter by letter with the library's page on [central.sonatype.com](https://central.sonatype.com).
 
-## From code to a file you can run
+## Run the build steps: compile, test, package
 
-The steps that turn code into something you can take away and run are called the build. Maven does them in a fixed order, and asking for one step runs every step before it too.
+The steps that turn code into a `.jar` file are together called the build. Maven does them in a fixed order, and asking for one step runs every step before it too.
 
 | Step | Work |
 | --- | --- |
@@ -178,5 +178,5 @@ Only the downloaded copies. The next build downloads them again, so it is slower
 :::interview[What does Maven do for a Java project?]{level=junior}
 **Maven downloads the exact library versions declared in `pom.xml`, and runs the build steps in a fixed order.**
 
-It also brings in indirect libraries. When two libraries need different versions of the same thing, Maven keeps only one, and `mvn dependency:tree` shows you which.
+It also downloads indirect libraries, the ones your libraries need. When two libraries need different versions of the same thing, Maven keeps only one, and `mvn dependency:tree` shows you which.
 :::

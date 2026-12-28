@@ -17,17 +17,17 @@ Trước khi tin một hàm đệ quy, đếm xem nó tự gọi lại mình m�
 :::
 
 ::::sheet
-### Bảng sắp xếp cần thuộc
-**Ổn định** (stable) nghĩa là phần tử có khoá bằng nhau giữ nguyên thứ tự ban đầu. Merge sort và heap sort luôn O(n log n).
+### Độ phức tạp và tính ổn định của thuật toán sắp xếp
+Sắp xếp **ổn định** (stable) giữ thứ tự ban đầu của các phần tử có khoá bằng nhau.
 
 | Thuật toán | Xấu nhất | Ổn định |
 | --- | --- | --- |
-| Merge sort | O(n log n), thêm O(n) | Có |
+| Merge sort | O(n log n), thêm O(n) bộ nhớ | Có |
 | Quick sort | O(n²) | Không |
-| Heap sort | O(n log n), thêm O(1) | Không |
+| Heap sort | O(n log n), thêm O(1) bộ nhớ | Không |
 
-### Độ phức tạp hàm đệ quy
-Viết **hệ thức truy hồi** T(n): thời gian tính theo chính nó với đầu vào nhỏ hơn. Bộ nhớ gồm cả **stack**: `sum(n)` tốn O(n).
+### Tính độ phức tạp đệ quy bằng hệ thức truy hồi
+**Hệ thức truy hồi** T(n) viết thời gian chạy theo chính nó với đầu vào nhỏ hơn. Bộ nhớ phải tính cả stack, nên `sum(n)` đệ quy tốn O(n).
 
 | Hệ thức | Ví dụ | Thời gian |
 | --- | --- | --- |
@@ -35,8 +35,8 @@ Viết **hệ thức truy hồi** T(n): thời gian tính theo chính nó với 
 | 2T(n/2) + O(n) | merge sort | O(n log n) |
 | T(n−1) + T(n−2) | Fibonacci đệ quy thuần | O(1,618ⁿ) |
 
-### Memoization: nhớ bài toán con
-Bài toán con lặp lại thì lưu kết quả, mũ sụp xuống tuyến tính: `fib(30)` đệ quy thuần tốn 2,7 triệu lời gọi.
+### Memoization lưu kết quả bài toán con
+Khi bài toán con lặp lại, **memoization** lưu kết quả để mỗi bài chỉ tính một lần. `fib(30)` đệ quy thuần tốn 2,7 triệu lời gọi.
 
 ```java
 static long fibIter(int n) {
@@ -49,8 +49,8 @@ static long fibIter(int n) {
 }
 ```
 
-### Khi nào khử đệ quy
-Java **không tối ưu tail call**. Độ sâu phụ thuộc dữ liệu (cây danh mục, comment lồng nhau) thì đẩy việc vào `ArrayDeque` trên heap.
+### Khi nào thay đệ quy bằng vòng lặp
+Java không tối ưu tail call. Nếu độ sâu do dữ liệu quyết định, hãy dùng vòng lặp với `ArrayDeque`.
 
 ```mermaid
 flowchart TD
@@ -61,27 +61,27 @@ flowchart TD
   D -->|không| K["Giữ đệ quy"]
 ```
 
-### Arrays.sort trong Java
-Hai thuật toán khác nhau vì hai giá trị primitive bằng nhau thì không phân biệt được, còn hai object bằng nhau thì có.
+### Arrays.sort dùng Dual-Pivot Quicksort và TimSort
+Java dùng hai thuật toán vì hai primitive bằng nhau không phân biệt được, còn hai object thì có.
 
-- `int[]`: **Dual-Pivot Quicksort**, nhanh, sắp tại chỗ
-- `Object[]`, `List.sort`: **TimSort**, ổn định, thêm O(n)
-- TimSort gần O(n) với dữ liệu gần như đã sắp
-- Comparator không bắc cầu: TimSort có thể ném lỗi
+- `int[]` dùng Dual-Pivot Quicksort, nhanh và sắp tại chỗ.
+- `Object[]` và `List.sort` dùng **TimSort**, ổn định, tốn thêm O(n) bộ nhớ.
+- TimSort chạy gần O(n) khi dữ liệu gần như đã sắp.
+- TimSort có thể ném lỗi khi comparator không bắc cầu.
 
 ### Ghi nhớ
 - Mỗi bước đệ quy phải tiến gần điều kiện dừng.
-- Gọi `pow(x, n/2)` hai lần thì mất O(log n), thành O(n).
-- Memoize bằng mảng hoặc `get` rồi `put`, không `computeIfAbsent`.
+- Gọi `pow(x, n/2)` hai lần ở mỗi tầng làm O(log n) thành O(n).
+- Memoize bằng mảng hoặc `get` rồi `put`, tránh `computeIfAbsent`.
 - Duyệt đồ thị bằng stack vẫn cần tập `visited`.
 ### Điểm phỏng vấn
-- Memoization khác tabulation? → Top-down đệ quy so với bottom-up vòng lặp.
-- Vì sao `int[]` và `Object[]` sắp khác nhau? → Object cần ổn định nên dùng TimSort.
-- Đệ quy sập StackOverflowError trên production? → Chuyển sang vòng lặp với `ArrayDeque`.
+- Memoization khác tabulation thế nào? → Memoization đệ quy từ trên xuống, tabulation lặp từ dưới lên.
+- Vì sao `int[]` và `Object[]` sắp khác nhau? → Object cần sắp ổn định nên Java dùng TimSort.
+- Sửa StackOverflowError do đệ quy thế nào? → Chuyển sang vòng lặp với `ArrayDeque`.
 ### Lỗi thường gặp
-- Tăng `-Xss` để chữa `StackOverflowError`: chỉ là chữa cháy.
-- Gọi đệ quy trong `HashMap.computeIfAbsent`: ném `ConcurrentModificationException`.
-- `long` tràn số im lặng: `powerOfTwo(64)` trả về 0.
+- Tăng `-Xss` để chữa `StackOverflowError` thì dữ liệu sâu hơn vẫn lỗi.
+- Gọi đệ quy trong `HashMap.computeIfAbsent` ném `ConcurrentModificationException`.
+- `long` tràn số mà không báo lỗi, ví dụ `pow(2, 64)` trả về 0.
 ::::
 
 Cầu thang có n bậc, mỗi lần bước một hoặc hai bậc, hỏi có bao nhiêu cách leo. Lời giải gọn trong một dòng:
@@ -92,17 +92,17 @@ static long ways(int n) { return n < 2 ? 1 : ways(n - 1) + ways(n - 2); }
 
 Test với `n = 20` xanh, chạy chưa tới một phần nghìn giây. Lên production có người gửi `n = 50`. Mình thử trên một máy Mac đời mới với JDK 25, câu trả lời ra sau 21 giây. Đáp số vẫn đúng, chỉ là hàm này đã tự gọi mình hơn 40 tỉ lần.
 
-## Đếm số lần gọi
+## Tính độ phức tạp của hàm đệ quy bằng hệ thức truy hồi
 
-Vẽ các lời gọi ra giấy thì được một cái cây: `ways(50)` ở gốc, dưới nó là `ways(49)` và `ways(48)`, mỗi cái lại rẽ đôi tiếp. Thời gian chạy tỉ lệ với số nút trên cây đó. `n = 20` có 21.891 nút, cứ thêm một bậc thì cây to ra khoảng 1,6 lần, nên tới 50 là không chờ nổi.
+Vẽ các lời gọi ra giấy thì được một cái cây: `ways(50)` ở gốc, dưới nó là `ways(49)` và `ways(48)`, mỗi cái lại rẽ đôi tiếp. Thời gian chạy tỉ lệ với số nút trên cây đó. `n = 20` có 21.891 nút, cứ thêm một bậc thì cây to ra khoảng 1,6 lần, nên tới 50 thì phải chờ hàng chục giây.
 
-Người ta viết gọn việc đếm này thành một hệ thức, gọi là hệ thức truy hồi. `T(n) = T(n − 1) + T(n − 2)` nghĩa là việc cỡ n tốn bằng việc cỡ n − 1 cộng việc cỡ n − 2. Hai dạng khác hay gặp hiền hơn nhiều. Mỗi bước bỏ đi một nửa và chỉ đi tiếp một nhánh, như tìm kiếm nhị phân, thì `T(n) = T(n/2) + O(1)`, ra O(log n). Chia đôi rồi làm cả hai nửa, xong gộp lại như merge sort, thì ra O(n log n).
+Người ta viết gọn việc đếm này thành một hệ thức, gọi là hệ thức truy hồi. `T(n) = T(n − 1) + T(n − 2)` nghĩa là việc cỡ n tốn bằng việc cỡ n − 1 cộng việc cỡ n − 2. Hai dạng khác hay gặp chạy nhanh hơn nhiều. Mỗi bước bỏ đi một nửa và chỉ đi tiếp một nhánh, như tìm kiếm nhị phân, thì `T(n) = T(n/2) + O(1)`, ra O(log n). Chia đôi rồi làm cả hai nửa, xong gộp lại như merge sort, thì ra O(n log n).
 
-Khi đọc code của người khác, mình nhìn số lần hàm tự gọi lại trước nhất. Thêm một lần gọi nằm khuất trong biểu thức là đủ đổi hẳn hạng. Bài 1 ở dưới có đúng cái bẫy đó.
+Khi đọc code của người khác, mình nhìn số lần hàm tự gọi lại trước nhất. Chỉ cần thêm một lần gọi trong biểu thức, độ phức tạp có thể tăng từ O(log n) lên O(n). Bài 1 ở dưới có đúng lỗi đó.
 
-## Nhớ lại thứ đã tính
+## Dùng memoization để không tính lại bài toán con
 
-Trong cái cây kia, `ways(48)` được tính hai lần, `ways(47)` ba lần, càng xuống dưới càng lặp nhiều. Vậy thì tính xong cất vào mảng, lần sau lấy ra dùng. Cách này tên là memoization. Ví dụ với Fibonacci, bài có cùng hình dạng:
+Trong cây lời gọi ở trên, `ways(48)` được tính hai lần, `ways(47)` ba lần, càng xuống dưới càng lặp nhiều. Vì vậy tính xong thì lưu kết quả vào mảng, lần sau lấy ra dùng. Cách này tên là memoization. Ví dụ với Fibonacci, bài có cùng hình dạng:
 
 ```java
 static long fibMemo(int n, long[] memo) {     // O(n), mỗi n tính một lần
@@ -116,7 +116,7 @@ Hơn 40 tỉ lần gọi còn lại khoảng một trăm. Nhiều người thíc
 
 Với riêng bài này, một vòng lặp giữ hai số gần nhất còn đơn giản hơn nữa và không tốn mảng. Memoization đáng dùng khi thứ tự tính khó xếp thành vòng lặp.
 
-## Cây danh mục sâu một trăm nghìn tầng
+## Thay đệ quy bằng ArrayDeque để tránh StackOverflowError
 
 Mỗi lời gọi chưa trả về giữ một khoảng trên stack của thread. Java không tự biến lời gọi cuối hàm thành vòng lặp như vài ngôn ngữ khác, nên gọi sâu bao nhiêu thì tốn stack bấy nhiêu. Mình thử đếm nút trên một cây chỉ có một nhánh: sâu 12.000 tầng còn chạy, 100.000 tầng thì `StackOverflowError`.
 
@@ -154,7 +154,7 @@ static long pow(long x, int n) {
 ::::deep[Lời giải Bài 1]
 Mỗi tầng gọi `pow(x, n / 2)` hai lần, nên hệ thức là T(n) = 2T(n/2) + O(1), tức O(n). Đếm số lần gọi với `n = 1024` thì ra 4.095, bản viết đúng chỉ 12. Muốn có test thì cho hàm tăng một biến đếm rồi so.
 
-Lỗi thứ hai là tràn số mà không ai báo. `pow(10, 19)` vượt `Long.MAX_VALUE`, hàm trả về `-8446744073709551616`. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
+Lỗi thứ hai là tràn số mà Java không báo lỗi. `pow(10, 19)` vượt `Long.MAX_VALUE`, hàm trả về `-8446744073709551616`. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
 
 Tiện tay chặn luôn `n` âm, vì bản cũ trả một số sai cho trường hợp đó.
 
@@ -169,7 +169,7 @@ static long pow(long x, int n) {
 ```
 ::::
 
-### Bài 2: Sắp danh sách đơn hàng
+### Bài 2: Sắp xếp đơn hàng theo trạng thái rồi theo ngày
 
 Cần đơn xếp theo trạng thái, cùng trạng thái thì đơn mới nhất lên trước. AI đưa hai cách, hôm nay cả hai đều ra kết quả đúng. Bạn chọn cách nào, và điều gì xảy ra thì bạn đổi ý?
 
@@ -189,7 +189,7 @@ Chọn (B). Ý định nằm trọn ở một chỗ và đúng với mọi thu�
 (A) có lý khi người dùng bấm lần lượt vào từng cột trên màn hình, vì lúc đó mỗi lần bấm đúng là một lượt sắp.
 ::::
 
-### Bài 3: Một bài viết trả 500
+### Bài 3: StackOverflowError khi hiển thị comment lồng nhau
 
 Trang bài viết lỗi 500 với đúng một bài. Log có `StackOverflowError` cùng 1.024 dòng `at CommentRenderer.render(CommentRenderer.java:42)`. Bài đó có chuỗi trả lời sâu 12.000 tầng, do một con bot tự trả lời chính nó. Có người đề nghị đặt `-Xss16m`. Bạn làm gì trong 15 phút đầu, và sửa gốc ra sao?
 

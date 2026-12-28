@@ -13,7 +13,7 @@ quiz:
     - "Throughput rises almost 7x because more threads work in parallel"
     - "Latency drops because work is split across threads, each doing less"
     - "Little changes: thread 11 onwards just waits for a connection"
-    - "CPU hits 100% because threads waiting on I/O still burn CPU"
+    - "CPU hits 100% because threads waiting on I/O still use CPU"
   answer: 2
   why: "By Little's Law only about 200 × 0.05 = 10 threads are busy, and the DB has just 10 connections, so extra threads only queue for the pool. Size the pool by the resource behind it."
   wrong:

@@ -15,7 +15,7 @@ quiz:
     - "Mỗi transaction sửa một aggregate, cái còn lại cập nhật qua event"
     - "`Order` giữ tham chiếu object tới `Inventory` và sửa thẳng nó"
   answer: 2
-  why: "Một transaction sửa một aggregate; giữa các aggregate tham chiếu bằng id và eventual consistency. Sửa cả hai trong một transaction làm aggregate phình và gây lock contention."
+  why: "Một transaction sửa một aggregate; giữa các aggregate tham chiếu bằng id và eventual consistency. Sửa cả hai trong một transaction làm ranh giới quá rộng và gây lock contention."
   wrong:
     - "Sửa hai aggregate trong một transaction giữ lock rộng và lâu hơn, dễ tranh chấp. Quy tắc là mỗi transaction một aggregate."
     - "Tồn kho được nhiều đơn dùng chung và có vòng đời riêng, nên không thể nằm trong một `Order`."

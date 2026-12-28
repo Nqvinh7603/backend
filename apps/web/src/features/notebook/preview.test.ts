@@ -65,7 +65,9 @@ describe.each(
   it("Given locked blocks, Then none of their content is in the page data or the rendered HTML; footers of locked pages are gone", () => {
     const locked = written.flatMap((page, pageIndex) => page.blocks.filter((_, index) => pageIndex > 0 || index >= FREE_BLOCKS));
     expect(locked.length).toBeGreaterThan(0);
-    for (const secret of locked.flatMap((block) => secretTexts(block, locale))) {
+    // Tên khối vẫn hiện ở bản xem trước, nên chữ đã có trong tên khối (như "BeanFactoryPostProcessor") không phải nội dung khoá.
+    const titles = locked.flatMap((block) => strings(block.title, locale));
+    for (const secret of locked.flatMap((block) => secretTexts(block, locale)).filter((item) => !titles.some((title) => title.includes(item)))) {
       expect(serialized.includes(secret), `data leaks: ${secret}`).toBe(false);
       expect(
         html.includes(secret.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;")),

@@ -81,7 +81,7 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
   // Menu từ API (thứ tự, ẩn hiện, nhãn đặt ở /admin/access); chưa có hay API lỗi thì menu tĩnh.
   const { items: menuItems } = useMenu();
   const groups = menuItems ? groupsFromMenu(locale, labels.menu, menuItems) : navGroups(locale, labels.menu);
-  // Bài của chặng 7 tới 12 mở từ Lộ trình: menu vẫn tô Lộ trình, không nhảy sang Thư viện hay Bài tập.
+  // Bài của chặng 8 tới 13 mở từ Lộ trình: menu vẫn tô Lộ trình, không nhảy sang Thư viện hay Bài tập.
   const isFromRoadmap = useFromRoadmap();
   const current = activeKey(groups, isFromRoadmap ? PATH_HOME : pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
@@ -145,7 +145,7 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
         <ImpersonationBar locale={locale} />
         <ViewAsBar locale={locale} />
         {banner}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background px-4 sm:px-6">
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
           </Button>
@@ -344,7 +344,7 @@ function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavG
   const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
   const cell = "press flex flex-col items-center justify-center gap-0.5 text-meta font-medium";
   return (
-    <nav className="shell-bottom-bar fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
+    <nav className="shell-bottom-bar fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label={label}>
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = item.key === current;

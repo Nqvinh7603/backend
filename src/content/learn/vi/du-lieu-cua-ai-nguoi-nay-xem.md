@@ -4,7 +4,7 @@ goal: Chặn người đã đăng nhập đọc và sửa dữ liệu của ngư
 minutes: 40
 ---
 
-API đã bắt đăng nhập, và Minh có tài khoản đàng hoàng. Tối nay bạn đóng vai Minh. Đặt dòng `@minh` ở đầu `requests.http`, cạnh `@lan`, hai request ở cuối. Đăng nhập bằng Minh rồi dán token vào:
+API đã bắt đăng nhập, và Minh có một tài khoản hợp lệ. Trong bài này bạn đóng vai Minh để thử đọc dữ liệu của Lan. Đặt dòng `@minh` ở đầu `requests.http`, cạnh `@lan`, hai request ở cuối. Đăng nhập bằng Minh rồi dán token vào:
 
 ```http file="requests.http"
 @minh = dán-token-vào-đây
@@ -26,15 +26,15 @@ Request thứ hai trả về:
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000,"category":{"id":1,"name":"Food"}}
 ```
 
-Đó là bữa phở của Lan. Minh chỉ đổi con số cuối đường dẫn thành số 2, 3, 4 là đọc được cả sổ. Gửi `PUT` hay `DELETE` thì sửa và xoá được luôn.
+Đó là khoản chi của Lan. Minh chỉ cần đổi số cuối đường dẫn thành 2, 3, 4 là đọc được mọi khoản chi của Lan. Gửi `PUT` hay `DELETE` thì sửa và xoá được luôn.
 
-## Có thẻ vào toà nhà, chưa có quyền vào phòng
+## Phân biệt authentication, authorization và lỗ hổng IDOR
 
-Token trả lời câu "bạn là ai", tiếng Anh gọi là authentication, xác thực. Câu còn lại là "bạn có được đụng vào thứ này không", gọi là authorization, phân quyền, và chưa dòng code nào của ta hỏi câu đó. Như ở khách sạn, thẻ nào cũng mở được cửa toà nhà, nhưng thẻ phòng 201 không được mở phòng 202.
+Token cho server biết người gọi là ai, việc này gọi là xác thực (authentication). Server còn phải kiểm tra người đó có được đọc hay sửa đúng khoản chi này không, gọi là phân quyền (authorization). Code của ta chưa có dòng nào làm việc thứ hai.
 
-Lỗ hổng này phổ biến tới mức có tên riêng, IDOR (insecure direct object reference). Muốn bịt nó thì mỗi khoản chi phải có chủ, và mỗi câu hỏi gửi database phải nói rõ chủ là ai.
+Lỗ hổng này phổ biến tới mức có tên riêng là IDOR (insecure direct object reference): người dùng đổi id trong request là lấy được dữ liệu không thuộc về mình. Để sửa, mỗi khoản chi phải ghi chủ là ai, và mỗi câu truy vấn phải lọc theo chủ.
 
-## Ghi chủ vào từng dòng
+## Thêm cột owner_id và lọc mọi truy vấn theo chủ
 
 Tạo `V4__add_owner.sql`:
 
@@ -56,16 +56,16 @@ alter table category add constraint category_owner_name_key unique (owner_id, na
 create index expense_owner_spent_on_idx on expense (owner_id, spent_on desc, id desc);
 ```
 
-Các dòng cũ được giao cho người dùng đầu tiên. Đã có khoản chi mà chưa có tài khoản nào thì file này lỗi, nên hãy đăng ký Lan trước.
+Các dòng cũ được gán cho người dùng đầu tiên. Nếu đã có khoản chi mà chưa có tài khoản nào thì file này chạy lỗi, nên hãy đăng ký tài khoản cho Lan trước.
 
-Trong `Expense` và `Category`, thêm trường này, hàm `getOwner()`, và `AppUser owner` làm tham số đầu của constructor. `optional = false` nghĩa là lúc nào cũng phải có chủ:
+Trong `Expense` và `Category`, thêm trường dưới đây, hàm `getOwner()`, và `AppUser owner` làm tham số đầu của constructor. `optional = false` nghĩa là lúc nào cũng phải có chủ:
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY, optional = false)
 private AppUser owner;
 ```
 
-Rồi đưa điều kiện về chủ vào `ExpenseRepository`, trong `search` và thay cho `findById`:
+Rồi thêm điều kiện về chủ vào `ExpenseRepository`, trong `search` và trong `findByIdAndOwnerId`, hàm dùng thay cho `findById`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -82,7 +82,7 @@ Page<Expense> search(Long ownerId, LocalDate from, LocalDate to, Long categoryId
 Optional<Expense> findByIdAndOwnerId(Long id, Long ownerId);
 ```
 
-`CategoryRepository` cũng vậy:
+`CategoryRepository` cũng lọc theo chủ:
 
 ```java file="src/main/java/com/example/expenses/category/CategoryRepository.java"
 List<Category> findByOwnerIdOrderByName(Long ownerId);
@@ -92,7 +92,7 @@ Optional<Category> findByIdAndOwnerId(Long id, Long ownerId);
 boolean existsByOwnerIdAndName(Long ownerId, String name);
 ```
 
-Service nhận `ownerId` ở mọi hàm. `ExpenseService` nhận thêm `AppUserRepository users`:
+Trong service, hàm nào cũng nhận thêm `ownerId`. Constructor của `ExpenseService` nhận thêm `AppUserRepository users`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 public PageResponse<ExpenseResponse> list(Long ownerId, YearMonth month, Long categoryId, int page, int size) {
@@ -142,11 +142,11 @@ private Category findCategory(Long ownerId, Long categoryId) {
 }
 ```
 
-`getReferenceById` tạo một proxy chỉ mang id và không chạy `SELECT`, vì ghi cột `owner_id` thì chỉ cần id.
+`getReferenceById` trả về một proxy, tức là object đại diện chỉ mang id, và không chạy `SELECT`. Như vậy là đủ, vì ghi cột `owner_id` thì chỉ cần id.
 
-Nhìn kỹ `findCategory`. Nó cũng cần `ownerId`, dù ta đang nói về khoản chi. Thiếu nó thì Minh tạo khoản chi của mình nhưng ghi `"categoryId": 1`, và tên nhóm của Lan hiện ra trong câu trả lời. Id nào có trong request cũng phải kiểm tra.
+Hàm `findCategory` cũng cần `ownerId`, dù ta đang làm với khoản chi. Nếu thiếu, Minh có thể tạo khoản chi của mình với `"categoryId": 1`, và tên nhóm của Lan hiện ra trong câu trả lời. Id nào có trong request cũng phải được kiểm tra chủ.
 
-`CategoryService` cũng nhận thêm `AppUserRepository users`:
+Constructor của `CategoryService` cũng nhận thêm `AppUserRepository users`:
 
 ```java file="src/main/java/com/example/expenses/category/CategoryService.java"
 public List<CategoryResponse> list(Long ownerId) {
@@ -178,9 +178,9 @@ private Category find(Long ownerId, Long id) {
 }
 ```
 
-## Hỏi ai mới biết người gọi là ai
+## Lấy id người dùng từ JWT và trả 404 khi sai chủ
 
-Có một cách viết trông hợp lý mà hỏng ngay: `GET /api/expenses?ownerId=1`. Ai cũng gõ được số 1. Id của người gọi chỉ được lấy từ token, vì token có chữ ký. Trong package `auth`:
+Đừng nhận id người gọi qua tham số như `GET /api/expenses?ownerId=1`, vì ai cũng gõ được số 1. Chỉ lấy id đó từ token, vì token có chữ ký nên người dùng không sửa được. Tạo class này trong package `auth`:
 
 ```java file="src/main/java/com/example/expenses/auth/CurrentUser.java"
 package com.example.expenses.auth;
@@ -199,7 +199,7 @@ public final class CurrentUser {
 }
 ```
 
-Hai controller thêm `jwt` vào mọi hàm và truyền id người gọi xuống trước tiên. `@AuthenticationPrincipal` bảo Spring lấy người đang gọi từ `SecurityContextHolder` đưa vào đây. Ví dụ một hàm:
+Trong hai controller, hàm nào cũng nhận thêm `jwt` và truyền id người gọi cho service ở tham số đầu. `@AuthenticationPrincipal` bảo Spring lấy người đang gọi từ `SecurityContextHolder` và truyền vào tham số này. Ví dụ một hàm:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping("/{id}")
@@ -208,7 +208,7 @@ public ExpenseResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long 
 }
 ```
 
-Giờ hai con số gặp nhau từ hai nguồn, một số do người gọi viết, một số Minh không đổi được:
+Câu truy vấn giờ dùng hai con số. Id khoản chi lấy từ đường dẫn, do người gọi viết. Id của chủ lấy từ token, Minh không đổi được:
 
 ```mermaid
 flowchart LR
@@ -224,11 +224,11 @@ Câu SQL thật, bỏ bớt cột:
 select ... from expense e1_0 left join category c1_0 on c1_0.id=e1_0.category_id where e1_0.id=? and e1_0.owner_id=?
 ```
 
-Điều kiện nằm ngay trong câu SQL, nên dữ liệu của Lan không rời khỏi database.
+Điều kiện về chủ nằm ngay trong câu SQL, nên database không trả dữ liệu của Lan về cho app.
 
-Ta trả 404, không trả 403. 403 là xác nhận "có khoản số 1, nhưng của người khác". Với 404, Minh không phân biệt được nó với một khoản không tồn tại.
+Ta trả 404, không trả 403, vì 403 xác nhận khoản số 1 có tồn tại và thuộc về người khác. Với 404, Minh không biết được khoản đó của người khác hay không tồn tại.
 
-Có người chọn cách khác là đổi id thành chuỗi dài ngẫu nhiên cho khó đoán. Khó dò hơn thật, nhưng id vẫn lộ qua link được chia sẻ hay file log. Làm thêm thì được, thay cho việc kiểm tra thì không.
+Có người đổi id thành chuỗi dài ngẫu nhiên cho khó đoán. Nhưng id vẫn có thể lộ qua link được chia sẻ hay file log, nên dù làm thêm cách này, bạn vẫn phải kiểm tra chủ.
 
 ## Tự làm
 
@@ -239,19 +239,19 @@ Có người chọn cách khác là đổi id thành chuỗi dài ngẫu nhiên 
 ```
 
 2. Gửi cùng request bằng `{{lan}}`: vẫn 200.
-3. Đây là phần chứng minh. Với token của Minh, gửi `PUT` và `DELETE` vào `/api/expenses/1`, rồi `POST` một khoản có `"categoryId": 1`. Kết quả phải là 404, 404 và 400.
-4. Xem lại khoản số 1 bằng `{{lan}}`: không đổi chữ nào.
+3. Kiểm tra cả sửa, xoá và tạo. Với token của Minh, gửi `PUT` và `DELETE` vào `/api/expenses/1`, rồi `POST` một khoản có `"categoryId": 1`. Kết quả phải là 404, 404 và 400.
+4. Xem lại khoản số 1 bằng `{{lan}}`: nội dung phải y như cũ.
 
 Bằng `curl`: `curl -i -H "Authorization: Bearer TOKEN_CUA_MINH" http://localhost:8080/api/expenses/1`.
 
 ## Tự kiểm tra
 
 ::::deep[Đọc khoản chi bằng `findById`, rồi `if` so chủ trong Java. Có đúng không?]
-Đúng nếu lần nào cũng nhớ viết `if`. Đưa `ownerId` vào hàm tìm thì khó quên hơn: thiếu nó là không gọi được hàm.
+Đúng nếu lần nào cũng nhớ viết `if`. Đưa `ownerId` vào hàm tìm thì khó quên hơn, vì thiếu tham số đó thì code không biên dịch.
 ::::
 
 ::::deep[Trang web chỉ hiện khoản chi của chính người dùng. Vì sao vẫn phải chặn ở server?]
-Không ai bắt buộc phải dùng trang web của bạn. Request viết tay tới thẳng API.
+Người dùng có thể tự viết request và gửi thẳng tới API, không qua trang web của bạn.
 ::::
 
 ::::deep[Minh gửi `PUT` kèm `"ownerId": 2` trong JSON để chiếm khoản chi. Vì sao không được?]
@@ -261,7 +261,7 @@ Không ai bắt buộc phải dùng trang web của bạn. Request viết tay t�
 ## Khi phỏng vấn hỏi
 
 :::interview[401 và 403 khác nhau thế nào? Bạn chặn người dùng đọc dữ liệu của nhau ra sao?]{level=junior}
-**401 là chưa biết bạn là ai, 403 là biết rồi nhưng không cho. Em chặn bằng cách đưa id người dùng, lấy từ token, vào chính câu truy vấn.**
+**401 là server chưa biết người gọi là ai, 403 là đã biết nhưng người đó không có quyền. Em chặn bằng cách đưa id người dùng, lấy từ token, vào chính câu truy vấn.**
 
 Không có dòng nào khớp thì em trả 404, để không lộ rằng dòng đó tồn tại. Em thử bằng tài khoản thứ hai với cả đọc, sửa và xoá.
 :::

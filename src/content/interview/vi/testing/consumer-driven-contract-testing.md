@@ -9,7 +9,7 @@ tags: [contract-testing, pact, spring-cloud-contract, microservices]
 posts: [microservices-ranh-gioi-service, ci-cd-pipeline-cho-backend]
 related: [wiremock-third-party-api-tests, testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, rest-api-versioning-breaking-changes]
 quiz:
-  question: "Team Order đổi field `total` thành `amount` trong response. Mọi test của Order xanh, nhưng Checkout vỡ trên production. Test nào chặn được từ trước?"
+  question: "Team Order đổi field `total` thành `amount` trong response. Mọi test của Order xanh, nhưng Checkout lỗi trên production. Test nào chặn được từ trước?"
   options:
     - "Thêm unit test cho controller của Order"
     - "Contract test: Checkout ghi lại field nó cần, CI của Order kiểm lại trước khi deploy"

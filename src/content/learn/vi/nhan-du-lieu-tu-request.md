@@ -4,11 +4,11 @@ goal: Viết API ghi, xem, xoá khoản chi, và gửi request tới nó từ In
 minutes: 35
 ---
 
-`/hello` lúc nào cũng trả một câu. API Sổ chi tiêu thì phải nghe người gọi nói: cho xem khoản số 1, chỉ lấy khoản từ 20.000 đồng, ghi giúp một tô phở.
+`/hello` lúc nào cũng trả về cùng một câu. API Sổ chi tiêu thì phải trả lời theo yêu cầu của client (phía gửi request): xem khoản chi số 1, chỉ lấy các khoản từ 20.000 đồng, hay ghi thêm một tô phở.
 
-Ba lời nhờ đó nằm ở ba chỗ khác nhau trong request. Số 1 nằm ngay trong đường dẫn, `/api/expenses/1`. Mức 20.000 nằm ở query, `?minAmount=20000`. Còn cả khoản chi thì nằm trong body, viết bằng JSON. Spring có một nhãn cho mỗi chỗ, và bạn dán nhãn lên tham số của hàm.
+Dữ liệu của ba yêu cầu đó nằm ở ba chỗ khác nhau trong request. Số 1 nằm ngay trong đường dẫn, `/api/expenses/1`. Mức 20.000 nằm ở query, `?minAmount=20000`. Còn cả khoản chi thì nằm trong body, viết bằng JSON. Spring có một annotation (nhãn bắt đầu bằng `@`) cho mỗi chỗ, viết trước tham số của hàm.
 
-## Bốn hàm cho bốn việc
+## Viết API với @PathVariable, @RequestParam, @RequestBody
 
 Làm tiếp trên project `expenses`. Xoá `HelloController`, rồi tạo package `com.example.expenses.expense` với hai class. Class đầu là `Expense.java`:
 
@@ -69,11 +69,11 @@ public class ExpenseController {
 }
 ```
 
-`@RequestMapping("/api/expenses")` là phần đầu chung, nhãn trên từng hàm nối vào sau nó. `{id}` khớp với bất kỳ chữ gì ở vị trí đó, và tên trong ngoặc phải trùng tên tham số `id`. Request không gửi `minAmount` thì `defaultValue` cho nó bằng 0, bỏ phần này đi thì thiếu `minAmount` là 400.
+`@RequestMapping("/api/expenses")` là phần đầu chung của đường dẫn, phần ghi ở từng hàm được nối vào sau nó. `{id}` khớp với bất kỳ chữ gì ở vị trí đó, và tên trong ngoặc phải trùng với tên tham số `id`. Khi request không gửi `minAmount`, `defaultValue` cho nó giá trị 0. Nếu bỏ `defaultValue`, request thiếu `minAmount` sẽ nhận lỗi 400.
 
-Tạm thời dữ liệu nằm trong một cái `Map`. Không dùng `HashMap` được, vì Tomcat xử lý nhiều request cùng lúc, mỗi request trên một luồng (thread), tức là một dòng công việc chạy song song với các dòng khác. Hai luồng cùng ghi vào `HashMap` có thể làm mất dữ liệu. `ConcurrentHashMap` và `AtomicLong` là `Map` và bộ đếm chịu được chuyện đó. `incrementAndGet()` cộng 1 rồi trả ra số mới.
+Tạm thời dữ liệu nằm trong một `Map`. Không dùng `HashMap` được, vì Tomcat, web server nằm trong ứng dụng Spring Boot, xử lý nhiều request cùng lúc, mỗi request trên một luồng (thread), tức là một dòng công việc chạy song song với các dòng khác. Hai luồng cùng ghi vào `HashMap` có thể làm mất dữ liệu. `ConcurrentHashMap` và `AtomicLong` là `Map` và bộ đếm dùng an toàn khi nhiều luồng cùng ghi. `incrementAndGet()` cộng 1 rồi trả ra số mới.
 
-## Gửi POST từ đâu
+## Gửi request POST bằng file .http hoặc curl
 
 Thanh địa chỉ của trình duyệt chỉ gửi được `GET`. Tạo file `requests.http` ở thư mục gốc, ngang hàng `pom.xml`:
 
@@ -94,23 +94,23 @@ GET http://localhost:8080/api/expenses/1
 DELETE http://localhost:8080/api/expenses/1
 ```
 
-Đây là mẫu HTTP bạn đã học, `###` ngăn các request. Chạy ứng dụng, bấm tam giác xanh cạnh request đầu tiên:
+Đây là dạng HTTP bạn đã học, `###` ngăn cách các request. Chạy ứng dụng, bấm tam giác xanh cạnh request đầu tiên:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000}
 ```
 
-Tam giác này thuộc bản Ultimate của IntelliJ. Hết hạn dùng thử thì mở cùng file đó bằng [VS Code](https://code.visualstudio.com), cài tiện ích **REST Client** (miễn phí), rồi bấm **Send Request**.
+Nút chạy file `.http` này thuộc gói Ultimate (trả phí) của IntelliJ. Hết hạn dùng thử thì mở file đó bằng [VS Code](https://code.visualstudio.com), cài tiện ích **REST Client** (miễn phí), rồi bấm **Send Request**.
 
-Ai quen dòng lệnh thì dùng `curl` (Windows: `curl.exe`). Để JSON trong file `expense.json` ở thư mục gốc, vì PowerShell xử lý dấu ngoặc kép theo kiểu riêng:
+Nếu quen dòng lệnh, bạn dùng `curl` (Windows: `curl.exe`). Lưu JSON vào file `expense.json` ở thư mục gốc, vì gõ thẳng trong PowerShell hay bị lỗi dấu ngoặc kép:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
 ```
 
-## JSON thành Expense ở đoạn nào
+## Hiểu cách Jackson đổi JSON thành object, lỗi 400 và 415
 
-Bạn gửi chữ, còn hàm `create` nhận được hẳn một object. Ở giữa có người đổi giúp:
+Bạn gửi JSON, tức là chữ, còn hàm `create` nhận được một object `Expense`. Spring đã đổi giúp ở giữa:
 
 ```mermaid
 flowchart LR
@@ -121,19 +121,19 @@ flowchart LR
     C -->|"không đổi được"| F["400"]
 ```
 
-DispatcherServlet tìm hàm khớp cả method lẫn đường dẫn. Đúng đường dẫn mà sai method thì nó trả 405. Tìm được rồi, nó thấy `@RequestBody` trên tham số nên đưa body cho Jackson. Jackson lấy giá trị theo tên trường, đổi `"2026-12-20"` thành `LocalDate` rồi gọi constructor của `Expense`. Hàm của bạn trả về object nào thì Jackson lại viết object đó thành JSON.
+DispatcherServlet là phần của Spring nhận mọi request và tìm hàm khớp cả method lẫn đường dẫn. Đúng đường dẫn mà sai method thì nó trả 405. Sau đó Spring thấy `@RequestBody` trên tham số nên đưa body cho Jackson, thư viện đọc và viết JSON. Jackson lấy giá trị theo tên trường, đổi `"2026-12-20"` thành `LocalDate` rồi gọi constructor của `Expense`. Hàm của bạn trả về object nào thì Jackson lại viết object đó thành JSON.
 
-Việc đổi này diễn ra trước khi hàm của bạn chạy, nên hỏng ở đây thì hàm không được gọi. Có hai cách hỏng bạn sẽ gặp sớm.
+Việc đổi này diễn ra trước khi hàm của bạn chạy, nên đổi không được thì hàm không được gọi. Có hai lỗi hay gặp ở bước này.
 
-Quên `Content-Type` thì Spring không biết body viết bằng gì, và trả 415. Trong `requests.http`, dòng đó nằm ngay dưới dòng `POST`, rồi một dòng trống, rồi mới tới JSON.
+Nếu quên `Content-Type`, Spring không biết body viết theo định dạng nào và trả 415. Trong `requests.http`, dòng đó nằm ngay dưới dòng `POST`, rồi một dòng trống, rồi mới tới JSON.
 
-Gửi thiếu `amount` thì nhận 400, và response không nói vì sao. Lý do nằm trong log của ứng dụng:
+Nếu gửi thiếu `amount`, bạn nhận 400, và response không nói vì sao. Lý do nằm trong log của ứng dụng:
 
 ```text
 JSON parse error: Cannot map `null` into type `long`
 ```
 
-`long` không chứa được `null` nên bị từ chối. Thiếu `spentOn` thì lại lọt, vì `LocalDate` nhận `null`. Bài DTO và validation sẽ bịt chỗ này.
+`long` không chứa được `null` nên bị từ chối. Nhưng request thiếu `spentOn` vẫn được nhận, vì biến kiểu `LocalDate` chứa được `null`. Bài DTO và kiểm tra dữ liệu vào sẽ dạy cách chặn.
 
 ## Tự làm
 
@@ -143,7 +143,7 @@ JSON parse error: Cannot map `null` into type `long`
 4. `GET /api/expenses/99`: 200 với body trống. Đáng lẽ phải là 404, và `POST` đáng lẽ là 201. Bài Trả lời đúng chuẩn sẽ sửa.
 5. Chạy lại ứng dụng rồi `GET /api/expenses`: ra `[]`. Dữ liệu chỉ ở trong RAM.
 
-Rồi làm bài có máy chấm: tự khớp `/api/expenses/{id}` với một đường dẫn.
+Sau đó làm bài có máy chấm: tự viết đoạn code so `/api/expenses/{id}` với một đường dẫn.
 
 ## Tự kiểm tra
 
@@ -156,7 +156,7 @@ Id do server đếm. Hàm `create` không dùng `request.id()`.
 ::::
 
 ::::deep[Vì sao điều kiện lọc nằm ở query, không nằm ở đường dẫn?]
-Bộ lọc chỉ thu hẹp danh sách, bỏ đi thì request vẫn có nghĩa. Thêm điều kiện thứ hai cũng chỉ cần nối `&`.
+Bộ lọc chỉ thu hẹp danh sách, bỏ nó đi thì request vẫn có nghĩa. Muốn thêm điều kiện thứ hai, chỉ cần nối bằng `&`.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -164,5 +164,5 @@ Bộ lọc chỉ thu hẹp danh sách, bỏ đi thì request vẫn có nghĩa. T
 :::interview[@PathVariable và @RequestParam khác nhau thế nào?]{level=junior}
 **`@PathVariable` lấy một đoạn của đường dẫn để chỉ đúng một thứ. `@RequestParam` lấy giá trị ở query, thường để lọc hay phân trang.**
 
-`/api/expenses/1` thiếu số 1 thì thành một request khác. `?minAmount=20000` thiếu đi thì vẫn là danh sách đó, và ta đặt được giá trị mặc định. Cả hai đều được đổi kiểu trước, sai kiểu thì ra 400.
+Bỏ số 1 khỏi `/api/expenses/1` thì thành một request khác. Bỏ `?minAmount=20000` thì vẫn là danh sách đó, và mình đặt được giá trị mặc định. Cả hai đều được đổi kiểu trước khi hàm chạy, sai kiểu thì trả về 400.
 :::

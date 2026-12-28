@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Cache không bảo đảm có mặt: gặp runner khác hoặc cache bị xoá là job `deploy` không thấy jar."
     - "Mỗi job chạy trong môi trường mới, có thể trên runner khác, nên file của job trước không tự có."
-    - "Jar là sản phẩm build: commit vào repo làm repo phình, dễ lệch với code, và pipeline phải có quyền push."
+    - "Jar là sản phẩm build: commit vào repo làm repo nặng thêm, dễ lệch với code, và pipeline phải có quyền push."
 ---
 
 ## Trả lời ngắn

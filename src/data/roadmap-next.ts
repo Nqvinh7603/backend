@@ -1,6 +1,6 @@
-// Phần sau của lộ trình (/roadmap/, chặng 7 tới 12): học khi đã có một API đang chạy. Tên chặng là tên kỹ thuật người học đọc là biết học gì
+// Phần sau của lộ trình (/roadmap/, chặng 8 tới 13): học khi đã có một API đang chạy. Tên chặng là tên kỹ thuật người học đọc là biết học gì
 // (chủ dự án chốt 28/12/2026), không viết kiểu ví von: đa luồng, giám sát, cache, message queue, vận hành, thiết kế hệ thống. Bài học
-// "hoc-tiep-gi" (cuối chặng 6) kể cùng thứ tự này; đổi ở đây thì đổi cả ở đó.
+// "hoc-tiep-gi" (cuối chặng 7) kể cùng thứ tự này; đổi ở đây thì đổi cả ở đó.
 //   post       bài viết trong thư viện (src/content/posts)
 //   exercise   bài Java có máy chấm (apps/api/src/main/resources/exercises)
 //   note       học bài này để làm gì, một câu

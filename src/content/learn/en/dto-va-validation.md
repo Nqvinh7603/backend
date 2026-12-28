@@ -4,7 +4,7 @@ goal: Decide what a client may send, and stop bad data before it reaches the ser
 minutes: 30
 ---
 
-Expense number 1 is a bowl of pho for 45,000 đồng. Send a request that adds an expense, but slip an `id` into it:
+Expense number 1 is a bowl of pho for 45,000 đồng. Send a request that adds an expense, but include an `id` field:
 
 ```http file="requests.http"
 ### Meant to add, but it overwrites
@@ -14,13 +14,13 @@ Content-Type: application/json
 {"id": 1, "spentOn": "2026-12-20", "note": "Overwritten", "amount": 1}
 ```
 
-The server answers `200`, and the pho is gone. The last lesson said why: when `save` gets an object that already has an `id`, it changes that row. We wrote a method for adding and a caller used it for changing, just because we let them fill in the `id`.
+The server answers `200`, and the pho expense has been overwritten. The last lesson said why: when `save` gets an object that already has an `id`, it changes the row with that `id`. The method was written for adding, but a caller can use it for changing, because the API accepts the `id` they send.
 
-## A form with only the boxes you may fill in
+## DTOs separate request and response data from the entity
 
-At a bank counter you fill in a form, while the ledger behind the counter is written by the staff. If the form has no box for "balance", nobody can change their own balance. An API needs such a form too: one class only to carry data in, another to carry data out, both separate from the entity. A class like this is called a DTO (data transfer object).
+The fix is to stop accepting the entity `Expense` (the class that maps to a database table) straight from the client. You write one class with only the fields a client may send, and another with the fields the API returns. If the request class has no `id` field, a client cannot choose the `id`. A class used only to carry data like this is called a DTO (data transfer object).
 
-Once there is a form, it can be checked. Add the validation library to `pom.xml` and click Sync:
+The DTO is also where you write the rules for checking incoming data, which is called validation. Add the validation library to `pom.xml` and click Sync:
 
 ```xml file="pom.xml"
         <dependency>
@@ -57,9 +57,9 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
 }
 ```
 
-The rules sit right on the fields. `@NotBlank` wants at least one character that is not whitespace. `@Size(max = 200)` matches `varchar(200)` in the table, and `@Positive` means greater than 0. Those last two let `null` pass, which is why `amount` needs `@NotNull` as well.
+The rules are written right on the fields. `@NotNull` requires a value. `@NotBlank` requires at least one character that is not whitespace. `@Size(max = 200)` matches `varchar(200)` in the table, and `@Positive` means greater than 0. `@Size` and `@Positive` let `null` pass, which is why `amount` needs `@NotNull` as well.
 
-The controller takes a form and returns a form. The `delete` method stays as it is:
+The controller takes an `ExpenseRequest` and returns an `ExpenseResponse`. The `delete` method stays as it is:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @GetMapping
@@ -100,9 +100,9 @@ The controller takes a form and returns a form. The `delete` method stays as it 
     }
 ```
 
-`new Expense(…)` always creates an object without an `id`, so this `save` always adds a row. If a caller sends an `id` anyway, Jackson ignores it, because `ExpenseRequest` has no such field.
+`new Expense(…)` always creates an object without an `id`, so this `save` always adds a row. If a caller sends an `id` anyway, Jackson, the library that turns JSON into objects, ignores it, because `ExpenseRequest` has no such field.
 
-## Where a bad form is handed back
+## @Valid returns 400 before the controller runs
 
 ```mermaid
 flowchart LR
@@ -113,9 +113,9 @@ flowchart LR
     E --> F["Expense and database"]
 ```
 
-Seeing `@Valid` on the parameter, Spring hands the new object to a library called Hibernate Validator. It comes from the same family as Hibernate but never touches the database. If any rule is broken, Spring answers 400, and your `create` method has not been called at all.
+When a parameter has `@Valid`, Spring passes the new object to a library called Hibernate Validator to be checked. It belongs to the same project as Hibernate but does not work with the database. If any rule is broken, Spring answers 400 and your `create` method is not called.
 
-The annotations on the record are still only labels, and somebody has to go and read them. Here is a tiny validator that uses reflection again. `getRecordComponents()` lists the fields of the record, and `getAccessor().invoke(form)` reads the value of one:
+The annotations on the record check nothing by themselves; they are information attached to the fields for other code to read. Here is a tiny validator that uses reflection, a way for code to read the structure of a class while the program runs. `getRecordComponents()` lists the fields of the record, and `getAccessor().invoke(form)` reads the value of one:
 
 ```java run
 import java.lang.annotation.Retention;
@@ -152,21 +152,21 @@ Created: Form[note=Pho bo, amount=null, place=null]
 amount: missing
 ```
 
-`@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without complaint; the problem shows only when `check` walks through the fields.
+`@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without an error; the problem is found only when `check` goes through the fields.
 
-In Spring, `@Valid` is that call to `check`. Forget it and nothing warns you. Send a note that is a single space and the server accepts it (your `id` may differ):
+In Spring, `@Valid` plays the role of that call to `check`. If you forget it, the rules are not checked and nothing warns you. The server then accepts a note that is a single space (your `id` may differ):
 
 ```json
 {"id":2,"spentOn":"2026-12-20","note":" ","amount":5}
 ```
 
-So after writing a rule, send one request that breaks it, and believe the rule only when you see the 400.
+So after writing a rule, send one request that breaks it and make sure the server answers 400.
 
-## Is checking twice a waste?
+## You need both API validation and a database CHECK
 
-The table has had `check (amount > 0)` since the Flyway lesson. If you relied on that alone, a negative amount would still be stopped, but the caller would get a 500, as if the server were broken, when the mistake was theirs. The check in the API reports early and blames the right side. The check in the database also stops SQL typed by hand. Keep both.
+The table has had `check (amount > 0)` since the Flyway lesson. If you relied on that alone, a negative amount would still be stopped, but the caller would get a 500, as if the server were broken, when the mistake was theirs. The check in the API reports the problem early and with the correct status, 400. The `check` constraint in the database also stops bad data from SQL typed by hand. Keep both.
 
-The way out has a similar reason. Today `Expense` holds no secrets, but later the table of users will have a column with the hashed password, and returning that entity would expose it. With a DTO, you choose which fields leave. The price is one or two more places to edit whenever you add a field.
+The data you return needs a DTO as well. Today `Expense` holds no secrets, but later the table of users will have a column with the hashed password (turned into a string that cannot be turned back), and returning that entity would expose it. With a DTO, you choose which fields are returned. The drawback is one or two more places to edit whenever you add a field.
 
 ## Your turn
 
@@ -198,12 +198,12 @@ You got it right when the first request returns a **new** `id`:
 {"id":3,"spentOn":"2026-12-22","note":"Bun cha","amount":50000}
 ```
 
-The second returns 400, and bun cha has not overwritten expense number 1. The 400 does not yet say which field is wrong. The next lesson fixes that.
+The second returns 400, and expense number 1 has not been overwritten. The 400 does not yet say which field is wrong. The next lesson fixes that.
 
 ## Check yourself
 
 ::::deep[Why is `amount` in `ExpenseRequest` a `Long` and not a `long`?]
-A `long` is never `null`, so `@NotNull` would have nothing to catch. With `Long`, a field missing from the JSON becomes `null`, and the rule reports the field by name.
+A `long` is never `null`, so `@NotNull` could never detect a missing field. With `Long`, a field missing from the JSON becomes `null`, and the rule reports the field by name.
 ::::
 
 ::::deep[Why does the rule "not in the future" stay in the service?]
@@ -219,5 +219,5 @@ Yes. Anybody can send a request straight to the API without the web page, as you
 :::interview[Why not use the entity directly as request and response?]{level=junior}
 **Because an entity describes a table, while a DTO describes what a client may send and see. The two change for different reasons.**
 
-If you accept the entity, clients can send fields that are not theirs to set, such as `id` or the owner. If you return it, sensitive columns leak easily, and renaming a column breaks clients. The price of a DTO is a few lines of conversion.
+If you accept the entity, clients can send fields that are not theirs to set, such as `id` or the owner. If you return it, sensitive columns leak easily, and renaming a column breaks clients. The drawback of a DTO is a few extra lines of conversion.
 :::

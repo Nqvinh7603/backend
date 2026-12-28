@@ -6,9 +6,9 @@ minutes: 17
 
 You move 200,000 đồng from your cash wallet to your bank account. To the database that is two `UPDATE`s, one that subtracts and one that adds. The first has just finished when the power goes out. You turn the machine back on: the cash wallet is 200,000 short and the bank has received nothing.
 
-You need a way to tell the database that these two belong together, and if one is missing, forget both.
+You need to tell the database to treat these two as one action: either both take effect, or neither does.
 
-## Wrap the two together
+## Group statements with BEGIN and COMMIT
 
 Create two wallets, cash and bank, then move the money:
 
@@ -42,13 +42,13 @@ COMMIT
   2 | Ngân hàng | 1200000
 ```
 
-`BEGIN` opens the wrapper and `COMMIT` seals it. Everything in between either happens completely or counts as never having run. The wrapper is called a transaction.
+The group of statements between `BEGIN` and `COMMIT` is called a transaction. `BEGIN` starts it and `COMMIT` saves its changes for good. Everything in between either happens completely or counts as never having run.
 
-Without `BEGIN`, each statement is a wrapper of its own and is sealed as soon as it finishes. In the power cut above, the subtraction had already been sealed.
+Without `BEGIN`, each statement is a transaction of its own and is committed as soon as it finishes. In the power cut above, the subtraction had already been saved and the addition had not run.
 
-## Taking it back
+## Undo changes with ROLLBACK
 
-While the wrapper is open you can change your mind with `ROLLBACK`. Here is an `UPDATE` where somebody forgot the `WHERE`:
+Until you `COMMIT`, you can undo every change in the transaction with `ROLLBACK`. Here is an `UPDATE` where somebody forgot the `WHERE`:
 
 ```sql run
 BEGIN;
@@ -74,9 +74,9 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-Both wallets went to 0 and came back. That is why many people who have to fix important data by hand type `BEGIN` first, make the change, look at it with a `SELECT`, and only then `COMMIT`.
+After the `UPDATE` both wallets were at 0, and after `ROLLBACK` the old balances were back. That is why many people who have to fix important data by hand type `BEGIN` first, make the change, look at it with a `SELECT`, and only then `COMMIT`.
 
-## An error halfway
+## One failed statement cancels the whole transaction
 
 Now move 600,000 when the wallet holds only 300,000. I add first and subtract second on purpose:
 
@@ -91,7 +91,7 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (1, Tiền mặt, -300000).
 ```
 
-The addition ran, the subtraction was refused because a balance may not go below zero. Did the bank just get 600,000 out of thin air? Look at the table:
+The addition ran, the subtraction was refused because a balance may not go below zero. So did the bank receive 600,000? Try to read the table:
 
 ```sql fails
 SELECT * FROM wallet;
@@ -101,7 +101,7 @@ SELECT * FROM wallet;
 ERROR:  current transaction is aborted, commands ignored until end of transaction block
 ```
 
-You are not even allowed to read. Once a statement fails, the whole wrapper is spoiled, and everything is refused until you close it. Even if you type `COMMIT`, PostgreSQL does a `ROLLBACK`:
+The `SELECT` is refused too. Once a statement in a transaction fails, PostgreSQL refuses everything after it until you end the transaction. Even if you type `COMMIT`, PostgreSQL does a `ROLLBACK`:
 
 ```sql run
 COMMIT;
@@ -116,15 +116,15 @@ ROLLBACK
   2 | Ngân hàng | 1200000
 ```
 
-The 600,000 added to the bank was taken back too.
+The 600,000 added to the bank was undone too, and the balances are as before.
 
-## How the machine remembers
+## The write-ahead log keeps committed data after a power cut
 
-A power cut wipes everything in memory, so how does PostgreSQL know which transactions were sealed?
+A power cut wipes everything in memory (RAM). When the machine starts again, PostgreSQL still has to know which transactions were committed.
 
-It keeps a journal on disk, called the write-ahead log. Every change goes into the journal first and into the data files afterwards, and `COMMIT` reports success only once the "committed" record is safely on disk. When the machine comes back, PostgreSQL reads the journal and redoes whatever was committed but had not reached the data files. A transaction without a "committed" record is dropped.
+It keeps a journal on disk, called the write-ahead log (WAL). Every change goes into the journal first and into the data files afterwards, and `COMMIT` reports success only once the "committed" record is safely on disk. When the machine comes back, PostgreSQL reads the journal and redoes whatever was committed but had not reached the data files. A transaction without a "committed" record is dropped.
 
-## Two people, one wallet
+## UPDATE locks the row when two transactions change one wallet
 
 The cash wallet holds 300,000. An and Bình both want to take 200,000, at the same moment. Each runs this in a transaction of their own:
 
@@ -133,13 +133,13 @@ UPDATE wallet SET balance = balance - 200000
 WHERE id = 1 AND balance >= 200000;
 ```
 
-An is slightly faster. From the moment An's `UPDATE` runs, row 1 is locked until An commits, and Bình's statement waits. When An commits, Bình may continue, and PostgreSQL checks the condition again on the new balance, 100,000. That is not enough, so Bình gets `UPDATE 0`: no row was changed.
+An is slightly faster. From the moment An's `UPDATE` runs, row 1 is locked until An commits, and Bình's statement waits. When An commits, Bình's statement continues, and PostgreSQL checks the condition again on the new balance, 100,000. That is not enough, so Bình gets `UPDATE 0`: no row was changed.
 
-People who only read do not wait. Until An commits, they still see the old balance.
+A plain `SELECT` does not wait. Until An commits, readers still see the old balance.
 
-What if An and Bình read the balance into Java, did the maths there and ran `SET balance = 100000`? Both would read 300,000 and both would write 100,000. They take 400,000 and the wallet drops by 200,000. `BEGIN` and `COMMIT` around it do not help, because the number came from old data. Let the database subtract, as above.
+Suppose the Java programs of An and Bình read the balance, did the maths themselves and ran `SET balance = 100000`. Both would read 300,000 and both would write 100,000. They take 400,000 and the wallet drops by 200,000. This bug is called a lost update. Just adding `BEGIN` and `COMMIT` does not help, because the number came from old data. Let the database subtract, as above.
 
-And since somebody may be waiting for your lock, never open a transaction and leave it open. Send the email or wait for the button press before `BEGIN` or after `COMMIT`.
+An open transaction keeps its locks and others keep waiting, so keep transactions short. Do slow work, such as sending an email or waiting for a button press, before `BEGIN` or after `COMMIT`.
 
 ## Your turn
 
@@ -160,7 +160,7 @@ Bình's statement is valid; by the time its turn came, no row met the condition 
 ::::
 
 ::::deep[You run just one UPDATE. Do you need `BEGIN`?]
-It is not required, because a single statement is already a transaction. Use `BEGIN` when you want to look at the result before confirming it.
+It is not required, because a single statement is already a transaction. Use `BEGIN` when you want to look at the result before you `COMMIT`.
 ::::
 
 ## When an interviewer asks
@@ -168,5 +168,5 @@ It is not required, because a single statement is already a transaction. Use `BE
 :::interview[What is a transaction, and what does ACID mean?]{level=junior}
 **A transaction is a group of statements treated as one action: all of it happens or none of it does. ACID names the four things it guarantees.**
 
-Atomicity: all or nothing. Consistency: the data still obeys the rules you declared. Isolation: transactions running at the same time do not see each other's unfinished work. Durability: once committed, it stays, even through a power cut.
+Atomicity: all or nothing. Consistency: the data still obeys the rules you declared. Isolation: transactions running at the same time do not see each other's uncommitted changes. Durability: once committed, it stays, even through a power cut.
 :::

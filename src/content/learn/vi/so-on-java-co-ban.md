@@ -5,27 +5,27 @@ minutes: 10
 kind: sheet
 ---
 
-Lấy tay che cột bên phải của bảng dưới, nhìn cột trái và nói thành lời. Chỗ nào ngắc ngứ thì mở đúng bài đó ra xem lại, còn các bài khác cứ để yên.
+Lấy tay che cột bên phải của bảng dưới, nhìn tên khái niệm ở cột trái và giải thích thành lời. Khái niệm nào chưa giải thích được thì mở đúng bài đó ra xem lại, không cần đọc lại các bài khác.
 
-## Mỗi thứ một câu
+## Bảng tóm tắt các khái niệm Java cơ bản
 
-| Thứ | Nhớ là |
+| Khái niệm | Cần nhớ |
 | --- | --- |
 | [Chương trình](https://steelreed.com/learn/chuong-trinh-dau-tien/) | Trình biên dịch kiểm tra cả file, dịch ra bytecode, JVM chạy bytecode. |
 | [Biến](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | Một chỗ có tên trong bộ nhớ, giữ một giá trị. Dấu `=` tính vế phải trước, rồi cất vào vế trái. |
-| [Kiểu dữ liệu](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | `int`, `long` cho số nguyên, `double` cho số lẻ gần đúng, `boolean` cho đúng sai, `String` cho chữ. |
+| [Kiểu dữ liệu](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | `int`, `long` cho số nguyên, `double` cho số thập phân (lưu gần đúng), `boolean` cho đúng hoặc sai, `String` cho chữ. |
 | [Đầu vào](https://steelreed.com/learn/nhap-va-tinh/) | Luôn là chữ. Muốn tính thì đổi bằng `Integer.parseInt`. |
 | [if](https://steelreed.com/learn/re-nhanh-if/) | Xét từ trên xuống, dừng ở điều kiện đúng đầu tiên. |
 | [switch](https://steelreed.com/learn/chon-voi-switch/) | So một giá trị với vài giá trị cố định, cho ra một kết quả. |
-| [for](https://steelreed.com/learn/vong-lap-for/) | Lặp khi biết trước số lần. Biến đếm hết đời cùng vòng lặp. |
-| [while](https://steelreed.com/learn/vong-lap-while/) | Lặp chừng nào điều kiện còn đúng, chỉ hỏi trước mỗi vòng. |
+| [for](https://steelreed.com/learn/vong-lap-for/) | Lặp khi biết trước số lần. Hết vòng lặp thì không dùng được biến đếm nữa. |
+| [while](https://steelreed.com/learn/vong-lap-while/) | Lặp chừng nào điều kiện còn đúng. Điều kiện chỉ được xét trước mỗi vòng. |
 | [Hàm](https://steelreed.com/learn/ham/) | Đoạn code có tên: nhận tham số, trả kết quả bằng `return`. |
 | [Mảng](https://steelreed.com/learn/mang/) | Dãy ô cùng kiểu, số ô cố định, ô đầu tiên mang số 0. |
 | [Chuỗi](https://steelreed.com/learn/chuoi/) | Không sửa được. Hàm như `strip` trả về một chuỗi mới. |
 
-## Ba ly nước, một đoạn code
+## Ví dụ kết hợp hàm, switch, mảng, for và if
 
-Quán bán ly cỡ S, M, L, giá gốc 30.000, cỡ lớn hơn thì cộng thêm. Đoạn này có hàm, `switch`, mảng, `for` và `if`. Đoán xem nó in ra gì rồi hãy nhìn xuống.
+Quán bán ly cỡ S, M, L, giá gốc 30.000, cỡ lớn hơn thì cộng thêm tiền. Đoạn code tính giá từng ly và tổng tiền, có dùng hàm, `switch`, mảng, `for` và `if`. Đoán xem nó in ra gì rồi hãy nhìn xuống.
 
 ```java run
 int feeFor(String size) {
@@ -55,20 +55,20 @@ Ly lớn: 40000
 Tổng: 105000
 ```
 
-## Sáu chỗ hay viết nhầm
+## Sáu lỗi Java người mới hay mắc
 
-| Viết | Chuyện xảy ra | Nên viết |
+| Bạn viết | Kết quả | Nên viết |
 | --- | --- | --- |
 | `7 / 2` | Ra `3`, phần lẻ bị bỏ | `7.0 / 2` |
 | `"Tổng: " + 2 + 3` | Ra `Tổng: 23` | `"Tổng: " + (2 + 3)` |
 | `name == "Lan"` | So hai chuỗi có phải cùng một object không, dễ sai | `name.equals("Lan")` |
-| `i <= a.length` | Đi quá ô cuối, ném lỗi lúc chạy | `i < a.length` |
+| `i <= a.length` | Đọc quá ô cuối của mảng, chương trình báo lỗi lúc chạy | `i < a.length` |
 | `text.strip();` | Kết quả bị bỏ đi, `text` vẫn như cũ | `text = text.strip();` |
-| `int` cho số trên 2,1 tỷ | Tràn thành số âm, không báo gì | `long` |
+| Tính bằng `int` ra số trên 2,1 tỷ | Tràn số: kết quả sai, thường thành số âm, không báo lỗi | Tính bằng `long` |
 
-## Tự hỏi mình
+## Câu hỏi ôn tập Java cơ bản
 
-Trả lời thành tiếng trước, rồi mới mở ra so.
+Trả lời thành tiếng trước, rồi mới mở đáp án ra so.
 
 ::::deep[Vì sao thiếu một dấu chấm phẩy thì cả chương trình không chạy, kể cả các dòng phía trên?]
 Trình biên dịch kiểm tra cả file trước khi chạy. Còn một lỗi thì chưa có bytecode, nên JVM chưa có gì để chạy.
@@ -91,9 +91,9 @@ Tên lỗi và câu mô tả ở dòng đầu, rồi dòng đầu tiên có tên
 ::::
 
 ::::deep[Vì sao tách một đoạn code ra thành hàm, khi viết hết trong `main` vẫn chạy?]
-Quy tắc nằm ở một chỗ nên chỉ phải sửa một lần. Tên hàm nói thay cho lời giải thích, và bạn thử riêng được từng hàm.
+Cách tính nằm ở một chỗ nên khi thay đổi chỉ phải sửa một lần. Tên hàm cho người đọc biết đoạn code làm gì, và bạn thử riêng được từng hàm.
 ::::
 
-## Đi tiếp khi nào
+## Bài kiểm tra trước khi sang chặng 2
 
-Mở một file trống và viết lại trò đoán số mà không xem bài cũ. Quên tên một lệnh thì cứ tra, đi làm rồi vẫn tra hằng ngày. Viết xong được thì sang chặng 2. Nếu ngồi trước file trống mà không biết bắt đầu từ đâu, làm lại vài bài tập của chặng này rồi thử lần nữa.
+Mở một file trống và viết lại trò đoán số mà không xem bài cũ. Quên tên một lệnh thì cứ tra, người đi làm vẫn tra hằng ngày. Viết xong và chạy đúng thì sang chặng 2. Nếu ngồi trước file trống mà không biết bắt đầu từ đâu, làm lại vài bài tập của chặng này rồi thử lần nữa.

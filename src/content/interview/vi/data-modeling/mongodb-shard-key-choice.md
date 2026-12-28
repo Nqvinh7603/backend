@@ -8,7 +8,7 @@ tags: [mongodb, nosql, sharding, scalability]
 posts: [chon-database-sql-nosql-newsql]
 related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashing-resharding, partition-vs-sharding]
 quiz:
-  question: "`orders` dùng shard key `{ createdAt: 1 }`. Cụm có 4 shard nhưng một shard luôn gánh hết lệnh insert. Vì sao?"
+  question: "`orders` dùng shard key `{ createdAt: 1 }`. Cụm có 4 shard nhưng một shard luôn nhận hết lệnh insert. Vì sao?"
   options:
     - "Query không có shard key nên bị gửi tới mọi shard"
     - "Hashed index không thể unique nên insert bị chậm"

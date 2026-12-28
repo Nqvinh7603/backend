@@ -18,7 +18,7 @@ quiz:
   why: "One-way push only needs SSE: it runs over normal HTTP, and the browser reconnects and resumes from `Last-Event-ID`. Save WebSocket for when clients also send continuously."
   wrong:
     - "SSE and long polling also let the server push. WebSocket is only needed when the client must send continuously too."
-    - "Each viewer fires 10 requests a second, mostly with nothing new. Server load multiplies with the audience."
+    - "Each viewer sends 10 requests a second, mostly with nothing new. Server load multiplies with the audience."
     - "Unary means the server only answers when asked; it cannot push. Browsers also need gRPC-Web on top."
 ---
 

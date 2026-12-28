@@ -8,9 +8,9 @@ Lan ghi tên nhóm vào từng khoản chi: "Ăn uống", "Ăn uống", "Ăn uô
 
 Sổ chi tiêu mẫu tránh chuyện này bằng cách ghi tên nhóm một lần duy nhất, ở bảng `category`. Khoản chi chỉ giữ con số `category_id`, tức là `id` của nhóm. Đổi tên nhóm thì sửa đúng một dòng.
 
-Đổi lại, mở bảng `expense` ra bạn chỉ thấy số.
+Đổi lại, khi mở bảng `expense` bạn chỉ thấy số của nhóm, không thấy tên. Muốn có tên, bạn phải lấy dữ liệu từ cả hai bảng.
 
-## Đổi con số thành cái tên
+## Cú pháp JOIN và điều kiện ON
 
 Đây là các khoản chi từ ngày 7 tới 12/12. `BETWEEN a AND b` lấy từ `a` tới `b`, tính cả hai đầu:
 
@@ -30,7 +30,7 @@ ORDER BY spent_on;
  2026-12-12 | Gửi xe tháng 12 |           2
 ```
 
-Nhóm 3 là nhóm gì? Bạn phải sang bảng `category` tra. Giống nhật ký cuộc gọi chỉ giữ số máy, muốn biết ai gọi thì tra danh bạ. `JOIN` làm việc tra đó cho cả bảng một lượt:
+Nhóm 3 là nhóm gì? Bạn phải sang bảng `category` tra. `JOIN` nối hai bảng lại và tra tên cho mọi dòng trong một câu SQL:
 
 ```sql run
 SELECT e.spent_on, e.note, c.name
@@ -50,13 +50,13 @@ ORDER BY e.spent_on;
 
 `JOIN category c` nói bảng muốn ghép thêm. `ON c.id = e.category_id` nói hai dòng nào đi với nhau: `id` của nhóm bằng con số khoản chi đang giữ.
 
-Chữ `e` và `c` là tên ngắn đặt cho hai bảng, để khỏi viết dài. Đã đặt rồi thì phải dùng, viết lại `expense.note` là máy báo lỗi.
+Chữ `e` và `c` là tên ngắn (alias) đặt cho hai bảng, để khỏi viết dài. Đã đặt alias thì phải dùng nó, viết `expense.note` trong câu này sẽ bị báo lỗi.
 
-Trước khi ghép có bốn dòng, sau khi ghép còn ba. Khoản "Mừng cưới" biến mất.
+Trước khi ghép có bốn dòng, sau khi ghép còn ba. Khoản "Mừng cưới" không có trong kết quả.
 
-## Ghép từng cặp
+## Cách INNER JOIN ghép từng cặp dòng
 
-Bạn có thể tự làm việc của máy bằng tay. Lấy từng khoản chi, tìm trong `category` những dòng làm điều kiện `ON` đúng.
+`JOIN` viết một mình là cách viết tắt của `INNER JOIN`. Để hiểu nó ghép thế nào, bạn thử làm bằng tay: lấy từng khoản chi, tìm trong `category` những dòng làm điều kiện `ON` đúng.
 
 Cà phê sáng giữ số 1, tìm được "Ăn uống", ra một dòng. Tiền điện giữ số 3, tìm được "Nhà ở", ra một dòng. Tới "Mừng cưới", ô `category_id` để trống nên không nhóm nào khớp, và không có cặp thì không có dòng nào được viết ra. Gửi xe giữ số 2, ra "Đi lại".
 
@@ -64,9 +64,9 @@ Luật của `JOIN` chỉ có vậy: mỗi cặp khớp nhau cho ra một dòng.
 
 Máy thường không dò cả `category` cho từng khoản chi như bạn vừa làm. Một cách PostgreSQL hay dùng là đọc `category` một lần, bỏ vào một bảng băm (hash table, thứ nằm bên trong `HashMap`) theo `id`, rồi mỗi khoản chi tra ra ngay. Nó tự chọn cách theo cỡ hai bảng, và cách nào cũng ra cùng những dòng đó.
 
-## Ghép nhầm mà không ai báo
+## Lỗi sai điều kiện ON và lỗi ambiguous column
 
-Máy ghép theo đúng điều kiện bạn viết, kể cả khi điều kiện đó vô nghĩa:
+PostgreSQL ghép theo đúng điều kiện bạn viết. Điều kiện sai về ý nghĩa thì câu lệnh vẫn chạy, không có lỗi nào hiện ra:
 
 ```sql run
 SELECT e.note, c.name
@@ -84,9 +84,9 @@ LIMIT 3;
  Phở bò              | Nhà ở
 ```
 
-Tiền phòng thành ăn uống, phở bò thành nhà ở. Câu này so `id` của khoản chi với `id` của nhóm. Hai cột đều là số nên máy thấy ổn. "Đổ xăng" ra đúng chỉ vì tình cờ, và chính những dòng đúng như vậy làm người ta tin cả bảng. Viết xong một câu `JOIN`, hãy dò vài dòng bạn biết chắc đáp án.
+Tiền phòng bị xếp vào ăn uống, phở bò bị xếp vào nhà ở. Câu này so `id` của khoản chi với `id` của nhóm, trong khi phải so `category_id`. Hai cột đều là số nên PostgreSQL so được và không báo lỗi. "Đổ xăng" ra đúng nhóm chỉ do trùng hợp, nên nhìn riêng dòng đó bạn sẽ tưởng câu lệnh đúng. Viết xong một câu `JOIN`, hãy kiểm tra vài dòng bạn biết chắc đáp án.
 
-Có một kiểu nhầm thì máy chặn giúp:
+Còn khi tên cột không rõ thuộc bảng nào, PostgreSQL sẽ báo lỗi:
 
 ```sql fails
 SELECT id, note, name
@@ -98,7 +98,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` nghĩa là hiểu được hai cách. Bảng nào cũng có `id`, máy không đoán bạn muốn cái nào. Khi đã ghép bảng, hãy ghi tên bảng trước mọi cột. Cột hôm nay chỉ có ở một bảng thì sang năm có thể có ở cả hai, và câu đang chạy tốt bỗng báo lỗi.
+`ambiguous` nghĩa là hiểu được hai cách. Cả hai bảng đều có cột `id`, và PostgreSQL không tự chọn thay bạn. Khi đã ghép bảng, hãy ghi tên bảng hoặc alias trước mọi cột, như `e.id`, `c.name`. Một cột hôm nay chỉ có ở một bảng, sau này bảng kia có thể được thêm cột cùng tên, và câu đang chạy tốt sẽ báo lỗi này.
 
 ## Tự làm
 

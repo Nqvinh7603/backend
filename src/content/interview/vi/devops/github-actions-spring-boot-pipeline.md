@@ -46,8 +46,8 @@ flowchart TD
 22 giờ production báo lỗi, việc đầu tiên là xem nó đang chạy commit nào. Tag `order:latest` bị ghi đè sau mỗi lần build nên không cho biết, và cũng không còn tag cũ để lùi về. Tag bằng `github.sha` thì có cả hai:
 
 ```yaml
-- uses: actions/checkout@v5
-- uses: actions/setup-java@v5
+- uses: actions/checkout@v7
+- uses: actions/setup-java@v6
   with: { distribution: temurin, java-version: "25", cache: maven }  # cache ~/.m2
 - run: ./mvnw -B verify                          # unit + Testcontainers
 - run: docker build -t ghcr.io/shop/order:${{ github.sha }} .

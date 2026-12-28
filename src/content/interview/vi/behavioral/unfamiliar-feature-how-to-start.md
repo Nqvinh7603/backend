@@ -15,10 +15,10 @@ quiz:
     - "Chọn ngay thư viện phổ biến nhất rồi bắt tay code"
     - "Làm rõ thế nào là xong bằng tiêu chí chấp nhận, gửi lại xác nhận"
   answer: 3
-  why: "Làm rõ \"xong\" trước khi tìm công nghệ, rồi mới spike có timebox. Hỏi ngay khi chưa thử và im lặng ôm việc là hai thái cực người phỏng vấn muốn bạn tránh."
+  why: "Làm rõ \"xong\" trước khi tìm công nghệ, rồi mới spike có timebox. Hỏi ngay khi chưa thử và im lặng tự làm một mình là hai thái cực người phỏng vấn muốn bạn tránh."
   wrong:
     - "Hỏi khi chưa tự tìm hiểu gì làm tốn thời gian senior và cho thấy bạn chưa thử tự làm rõ bài toán."
-    - "Im lặng ôm việc thì đi sai hướng cũng không ai biết, tới lúc báo mới lộ là làm lệch yêu cầu."
+    - "Im lặng tự làm thì đi sai hướng cũng không ai biết, tới lúc báo mới lộ là làm lệch yêu cầu."
     - "Chưa rõ thế nào là xong thì chưa biết thư viện nào hợp. Chọn theo độ phổ biến là giải khi chưa hiểu đề."
 ---
 

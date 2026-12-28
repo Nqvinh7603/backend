@@ -19,7 +19,7 @@ quiz:
   why: "The JVM also has metaspace, thread stacks and direct buffers outside the heap, all counted against the memory limit; a ~75% heap leaves room for them. `-Xmx2g` with a 2 GiB limit is almost certain to be OOMKilled."
   wrong:
     - "Beyond the heap there are metaspace, thread stacks and direct buffers. Together they pass 2 GiB and the pod is OOMKilled."
-    - "With no limit a leaking pod can eat the node's RAM and take other pods down with it."
+    - "With no limit a leaking pod can use all the node's RAM and get other pods killed."
     - "The cgroup counts all of the process's memory, off-heap included. A 100% heap leaves no room for that part."
 ---
 

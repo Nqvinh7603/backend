@@ -4,7 +4,7 @@ goal: Quyết định client được gửi gì, và chặn dữ liệu sai trư
 minutes: 30
 ---
 
-Khoản chi số 1 đang là phở bò, 45.000 đồng. Gửi thử một request thêm mới, nhưng nhét thêm `id` vào:
+Khoản chi số 1 đang là phở bò, 45.000 đồng. Hãy gửi thử một request thêm mới, nhưng ghi thêm trường `id`:
 
 ```http file="requests.http"
 ### Thêm mà lại thành sửa
@@ -14,13 +14,13 @@ Content-Type: application/json
 {"id": 1, "spentOn": "2026-12-20", "note": "Overwritten", "amount": 1}
 ```
 
-Server trả `200`, và bát phở biến mất. Bài trước đã nói vì sao: `save` gặp object có sẵn `id` thì đi sửa dòng đó. Mình viết hàm để thêm, người gọi lại dùng nó để sửa, chỉ vì mình để họ điền cả ô `id`.
+Server trả `200`, và khoản phở bò bị ghi đè. Bài trước đã nói vì sao: `save` gặp object có sẵn `id` thì sửa dòng có `id` đó. Hàm này viết ra để thêm, nhưng người gọi sửa được khoản cũ vì API nhận cả `id` họ gửi.
 
-## Tờ phiếu chỉ có những ô được điền
+## DTO tách dữ liệu request và response khỏi entity
 
-Ở quầy ngân hàng, bạn điền vào tờ phiếu, còn cuốn sổ bên trong do nhân viên ghi. Phiếu không có ô "số dư" thì chẳng ai tự sửa được số dư của mình. API cũng cần tờ phiếu như vậy: một class chỉ để chở dữ liệu vào, một class chở dữ liệu ra, tách khỏi entity. Loại class này gọi là DTO (data transfer object).
+Cách sửa là không nhận thẳng entity `Expense` (class ứng với một bảng trong database) từ client nữa. Bạn viết một class chỉ chứa những trường client được gửi, và một class chứa những trường API trả về. Class cho request không có trường `id` thì client không thể chọn `id`. Loại class chỉ dùng để chuyển dữ liệu như vậy gọi là DTO (data transfer object).
 
-Đã có phiếu thì kiểm tra phiếu luôn. Thêm thư viện validation vào `pom.xml` rồi bấm Sync:
+DTO cũng là nơi ghi luật kiểm tra dữ liệu gửi lên (validation). Thêm thư viện validation vào `pom.xml` rồi bấm Sync:
 
 ```xml file="pom.xml"
         <dependency>
@@ -57,9 +57,9 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
 }
 ```
 
-Luật ghi ngay trên từng trường. `@NotBlank` đòi ít nhất một ký tự khác khoảng trắng. `@Size(max = 200)` khớp với `varchar(200)` trong bảng, `@Positive` là lớn hơn 0. Hai luật sau bỏ qua `null`, nên `amount` cần thêm `@NotNull`.
+Luật được ghi ngay trên từng trường. `@NotNull` đòi trường phải có giá trị. `@NotBlank` đòi ít nhất một ký tự khác khoảng trắng. `@Size(max = 200)` khớp với `varchar(200)` trong bảng, `@Positive` đòi số lớn hơn 0. `@Size` và `@Positive` bỏ qua `null`, nên `amount` cần thêm `@NotNull`.
 
-Controller nhận phiếu, trả phiếu. Hàm `delete` giữ nguyên:
+Controller nhận `ExpenseRequest` và trả về `ExpenseResponse`. Hàm `delete` giữ nguyên:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @GetMapping
@@ -100,9 +100,9 @@ Controller nhận phiếu, trả phiếu. Hàm `delete` giữ nguyên:
     }
 ```
 
-`new Expense(…)` luôn tạo object chưa có `id`, nên `save` ở đây luôn là thêm mới. Người gọi có gửi `id` thì Jackson cũng bỏ qua, vì `ExpenseRequest` không có trường đó.
+`new Expense(…)` luôn tạo object chưa có `id`, nên `save` ở đây luôn là thêm mới. Người gọi có gửi `id` thì Jackson, thư viện đổi JSON thành object, cũng bỏ qua, vì `ExpenseRequest` không có trường đó.
 
-## Phiếu sai bị trả lại ở đâu
+## @Valid trả 400 trước khi controller chạy
 
 ```mermaid
 flowchart LR
@@ -113,9 +113,9 @@ flowchart LR
     E --> F["Expense và database"]
 ```
 
-Thấy `@Valid` ở tham số, Spring đưa object vừa tạo cho thư viện Hibernate Validator. Nó cùng nhà với Hibernate nhưng không đụng tới database. Có luật nào sai thì Spring trả 400, và hàm `create` chưa hề được gọi.
+Khi tham số có `@Valid`, Spring đưa object vừa tạo cho thư viện Hibernate Validator kiểm tra. Thư viện này thuộc cùng dự án với Hibernate nhưng không làm việc với database. Nếu có luật nào bị vi phạm, Spring trả 400 và hàm `create` không được gọi.
 
-Còn các annotation trên record thì vẫn chỉ là nhãn, phải có ai đi đọc. Đây là một bộ kiểm tra tí hon, dùng lại reflection. `getRecordComponents()` liệt kê các trường của record, `getAccessor().invoke(form)` lấy giá trị của một trường:
+Các annotation trên record không tự kiểm tra gì, chúng chỉ là thông tin để code khác đọc. Dưới đây là một bộ kiểm tra rất nhỏ, dùng reflection (cách để code đọc cấu trúc của một class lúc chạy). `getRecordComponents()` liệt kê các trường của record, `getAccessor().invoke(form)` lấy giá trị của một trường:
 
 ```java run
 import java.lang.annotation.Retention;
@@ -152,21 +152,21 @@ public class Main {
 amount: thiếu
 ```
 
-`@interface` tạo ra một annotation mới, `RUNTIME` giữ nó lại tới lúc chạy. Object sai vẫn được tạo bình thường, tới lúc `check` đi qua từng trường thì lỗi mới lộ.
+`@interface` tạo ra một annotation mới, `RUNTIME` giữ nó lại tới lúc chạy. Object sai vẫn được tạo bình thường, tới lúc `check` đi qua từng trường thì lỗi mới được phát hiện.
 
-Trong Spring, `@Valid` chính là lời gọi `check` đó. Quên nó thì không có gì nhắc bạn cả. Gửi ghi chú chỉ gồm một dấu cách, server vẫn nhận (`id` của bạn có thể khác):
+Trong Spring, `@Valid` có vai trò như lời gọi `check` đó. Nếu bạn quên `@Valid`, các luật không được kiểm tra và cũng không có cảnh báo nào. Khi đó gửi ghi chú chỉ gồm một dấu cách, server vẫn nhận (`id` của bạn có thể khác):
 
 ```json
 {"id":2,"spentOn":"2026-12-20","note":" ","amount":5}
 ```
 
-Vì vậy viết luật xong thì gửi thử một request sai, thấy 400 mới tin.
+Vì vậy viết luật xong, hãy gửi thử một request sai để chắc server trả 400.
 
-## Kiểm tra hai lần có thừa không
+## Kiểm tra dữ liệu ở API và CHECK ở database đều cần
 
-Bảng đã có `check (amount > 0)` từ bài Flyway. Nếu chỉ dựa vào nó thì số tiền âm vẫn bị chặn, nhưng người gọi nhận 500 như thể server hỏng, trong khi họ mới là người gửi sai. Lớp ở API báo sớm và báo đúng. Lớp ở database thì chặn được cả câu SQL gõ tay. Nên giữ cả hai.
+Bảng đã có `check (amount > 0)` từ bài Flyway. Nếu chỉ dựa vào nó thì số tiền âm vẫn bị chặn, nhưng người gọi nhận 500 như thể server hỏng, trong khi họ mới là người gửi sai. Kiểm tra ở API báo lỗi sớm và trả đúng mã 400. Ràng buộc `check` ở database chặn được cả câu SQL gõ tay. Vì vậy nên giữ cả hai.
 
-Chiều ra cũng có lý do tương tự. Hôm nay `Expense` chưa có gì bí mật, nhưng sau này bảng người dùng có cột mật khẩu đã băm, trả thẳng entity là lộ luôn cột đó. Với DTO, trường nào ra ngoài là do bạn chọn. Đổi lại, mỗi lần thêm trường bạn phải sửa thêm một hai chỗ.
+Dữ liệu trả về cũng cần DTO. Hiện giờ `Expense` chưa có gì bí mật, nhưng sau này bảng người dùng có cột mật khẩu đã băm (biến thành chuỗi không đọc ngược được), và trả thẳng entity là lộ cột đó. Với DTO, bạn chọn trường nào được trả về. Đổi lại, mỗi lần thêm trường bạn phải sửa thêm một hai chỗ.
 
 ## Tự làm
 
@@ -192,22 +192,22 @@ Content-Type: application/json
 curl http://localhost:8080/api/expenses/1
 ```
 
-Bạn đã đúng khi request đầu trả về một `id` **mới**:
+Bạn đã làm đúng khi request đầu trả về một `id` **mới**:
 
 ```json
 {"id":3,"spentOn":"2026-12-22","note":"Bun cha","amount":50000}
 ```
 
-Request thứ hai trả 400, và khoản số 1 không bị bún chả ghi đè. Câu trả lời 400 chưa nói trường nào sai. Bài sau sửa chỗ đó.
+Request thứ hai trả 400, và khoản số 1 không bị ghi đè. Câu trả lời 400 chưa nói trường nào sai. Bài sau sửa chỗ đó.
 
 ## Tự kiểm tra
 
 ::::deep[Vì sao `amount` trong `ExpenseRequest` là `Long` mà không phải `long`?]
-`long` không bao giờ là `null`, nên `@NotNull` không có gì để bắt. Với `Long`, thiếu trường trong JSON thì giá trị là `null` và luật báo đúng tên trường.
+`long` không bao giờ là `null`, nên `@NotNull` không bao giờ phát hiện được trường bị thiếu. Với `Long`, thiếu trường trong JSON thì giá trị là `null` và luật báo đúng tên trường.
 ::::
 
 ::::deep[Vì sao luật "không được ở tương lai" vẫn nằm trong service?]
-Luật này cần biết hôm nay là ngày nào theo giờ Việt Nam, và service đang giữ `Clock` cho việc đó. Annotation hợp với luật chỉ cần nhìn vào chính giá trị.
+Luật này cần biết hôm nay là ngày nào theo giờ Việt Nam, và service đang giữ `Clock` cho việc đó. Annotation hợp với những luật chỉ cần xét chính giá trị của trường.
 ::::
 
 ::::deep[Trang web đã kiểm tra form trước khi gửi. Server có cần kiểm tra nữa không?]
@@ -219,5 +219,5 @@ Có. Bất kỳ ai cũng gửi được request thẳng tới API mà không qua
 :::interview[Vì sao không dùng thẳng entity làm request và response?]{level=junior}
 **Vì entity mô tả bảng, còn DTO mô tả những gì client được gửi và được thấy. Hai thứ đó thay đổi vì lý do khác nhau.**
 
-Nhận thẳng entity thì client gửi được cả trường không dành cho họ, như `id` hay chủ sở hữu. Trả thẳng entity thì dễ lộ cột nhạy cảm, và đổi tên cột là làm hỏng client. Cái giá của DTO là thêm vài dòng chuyển đổi.
+Nhận thẳng entity thì client gửi được cả trường không dành cho họ, như `id` hay chủ sở hữu. Trả thẳng entity thì dễ lộ cột nhạy cảm, và đổi tên cột là làm hỏng client. Nhược điểm của DTO là phải viết thêm vài dòng chuyển đổi.
 :::

@@ -4,9 +4,9 @@ goal: Work out money without losing a đồng, and pick the right type for a dat
 minutes: 17
 ---
 
-The bank charges a 1.5% card fee on 1,234,567 đồng. The lesson on variables told you not to use `double` for money, and a `long` cannot hold 1.5. This calls for another type.
+The bank charges a 1.5% card fee on 1,234,567 đồng. The lesson on variables told you not to use `double` for money, and a `long` holds only whole numbers, so it cannot store 1.5. Java has the type `BigDecimal` for this.
 
-## Working out 1.5%
+## Calculate a percentage fee with BigDecimal and RoundingMode
 
 ```java run
 void main() {
@@ -23,9 +23,9 @@ void main() {
 Fee: 18519
 ```
 
-`BigDecimal` is an exact decimal number. It is an object, so `+ - * /` do not work on it and you call `add`, `subtract`, `multiply` and `divide`. The exact fee is 18518.505. The last two arguments of `divide` say to keep 0 decimal places and round up from one half, which gives 18519.
+`BigDecimal` is an exact decimal number. It is an object, so `+ - * /` do not work on it and you call `add`, `subtract`, `multiply` and `divide`. The exact fee is 18518.505. The last two arguments of `divide` say to keep 0 decimal places and to round up when the fraction is 0.5 or more (`HALF_UP`), which gives 18519.
 
-Leave those two out and it works on some days and not on others:
+Leave those two out and a division that comes out exactly still works, but one that does not throws an exception:
 
 ```java fails
 void main() {
@@ -37,13 +37,13 @@ void main() {
 java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
 ```
 
-100,000 divided by 3 never ends, so there is no exact result to return, and Java refuses. When you divide, always say how to round.
+100,000 divided by 3 is 33333.333… and never ends, so there is no exact result to return. When you divide, always say how to round.
 
-The total itself is fine as a `long`, because Vietnamese money has no fractions. Bring in `BigDecimal` for interest rates, percentages or dollars.
+The total itself can stay a `long`, because Vietnamese money has no fractions. Use `BigDecimal` for interest rates, percentages or dollars.
 
-## Why "1.5" is in quotes
+## Create BigDecimal from a string and compare with compareTo
 
-This is what `double` hides from you:
+This example shows why we write `"1.5"` in quotes and do not pass in a `double`:
 
 ```java run
 void main() {
@@ -59,9 +59,9 @@ void main() {
 0.3
 ```
 
-A `double` stores a number in bits, and 0.1 written in bits never ends, just like 1/3 in decimals. The machine keeps the nearest number. On the second line 0.1 passes through a `double` on its way into the `BigDecimal`, so it was off before it got there. Creating one from a string avoids that, because a `BigDecimal` keeps two whole numbers: the digits, and how many of them come after the decimal point, called the scale. Creating one from a `long`, like `new BigDecimal(total)`, is exact as well.
+A `double` stores a number in binary (only 0s and 1s), and 0.1 written in binary never ends, just like 1/3 in decimals. So a `double` keeps the nearest number it can. On the second line 0.1 is a `double`, so it was already off before it became a `BigDecimal`. Creating one from a string avoids that, because a `BigDecimal` keeps exactly the digits you wrote, plus how many of them come after the decimal point, called the scale. Creating one from a `long`, like `new BigDecimal(total)`, is exact as well.
 
-The scale makes `equals` a little surprising:
+`equals` compares the scale too, so two equal numbers can still count as different:
 
 ```java run
 void main() {
@@ -77,11 +77,11 @@ false
 true
 ```
 
-2.5 has scale 1 and 2.50 has scale 2, so `equals` says they differ. To ask about the value, use `compareTo`: 0 means equal, negative means smaller, positive means larger.
+2.5 has scale 1 and 2.50 has scale 2, so `equals` says they differ. To compare the values, use `compareTo`: 0 means equal, negative means smaller, positive means larger.
 
-## One month after 31 January
+## Add months, compare and format dates with LocalDate
 
-If a date is stored as the string `"31/1/2026"`, the computer cannot answer that. A `LocalDate` can:
+If a date is stored as the string `"31/1/2026"`, Java cannot add a month to it. With `LocalDate`, a date without a time, it can:
 
 ```java run
 void main() {
@@ -101,9 +101,9 @@ true
 true
 ```
 
-It knows that February 2026 has only 28 days. A `YearMonth` is one month of one year, which is what you filter a monthly report by. To print a date the Vietnamese way, pass the pattern `dd/MM/yyyy`; capital `MM` is the month, lowercase `mm` is minutes. `LocalDate.parse` reads year-month-day, and a day that does not exist, such as `2026-02-30`, makes it throw `DateTimeParseException`.
+`plusMonths` knows that February 2026 has only 28 days. A `YearMonth` is one month of one year, which is what you filter a monthly report by. To print a date the Vietnamese way, pass the pattern `dd/MM/yyyy`; capital `MM` is the month, lowercase `mm` is minutes. `LocalDate.parse` reads year-month-day, and a day that does not exist, such as `2026-02-30`, makes it throw `DateTimeParseException`.
 
-Now push a payment back by a week. Written like this, the due date does not move:
+Now move a payment's due date back by a week. The first call to `plusDays` does not change it:
 
 ```java run
 void main() {
@@ -120,9 +120,9 @@ void main() {
 2027-01-03
 ```
 
-The date types and `BigDecimal` are like `String` and never change themselves. `plusDays` returns a new date, and you have to keep it.
+The date types and `BigDecimal` are like `String`: once created, an object cannot change (it is immutable). `plusDays` returns a new date, and you have to assign it to a variable.
 
-## One moment, two dates
+## Store a moment with Instant and convert it with ZoneId
 
 An order is created at 1:30 a.m. on the 27th in Ho Chi Minh City. In London it is still the 26th. To record when something happened so that everyone everywhere reads the same moment, use an `Instant`:
 
@@ -139,9 +139,9 @@ void main() {
 2026-12-26
 ```
 
-An `Instant` counts time from the beginning of 1970 in UTC, the world's reference time, and carries no time zone. The `Z` in the string means UTC, and the `T` separates the date from the time. You only get a date once you choose where you are standing, with `atZone`.
+An `Instant` counts time from the beginning of 1970 in UTC, the international standard time that time zones are based on, and carries no time zone. The `Z` in the string means UTC, and the `T` separates the date from the time. To find out which date that is, you have to choose a time zone with `atZone`.
 
-There is one more type, `LocalDateTime`, with a date and a time but no word about where. It suits an appointment at "9 in the morning". It does not suit the moment an order was created.
+There is one more type, `LocalDateTime`, with a date and a time but no time zone. It suits an appointment at "9 in the morning". It does not suit the moment an order was created.
 
 ## Your turn
 

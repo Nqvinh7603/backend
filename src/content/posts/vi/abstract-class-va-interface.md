@@ -17,17 +17,17 @@ Bên gọi chỉ nên biết một interface, nhờ đó thay được cài đ�
 :::
 
 ::::sheet
-### Hai công cụ trừu tượng
-**Trừu tượng** là giữ hành vi phía gọi cần, giấu chi tiết cài đặt. Cả hai đều không `new` trực tiếp được.
+### So sánh abstract class và interface
+Cả hai đều giấu chi tiết cài đặt và không `new` trực tiếp được.
 
 | | Abstract class | Interface |
 | --- | --- | --- |
 | Field instance, constructor | Có | Không |
 | Kế thừa | `extends` một | `implements` nhiều |
-| Dùng khi | Cùng họ, chia sẻ code | Khả năng chung |
+| Dùng khi | Lớp con chung dữ liệu | Chỉ cần một hợp đồng |
 
-### Interface hiện đại
-"Interface chỉ có abstract method" chỉ đúng tới Java 7. Từ Java 8 có **`default`** và `static`, Java 9 có `private`; vẫn không có trạng thái instance.
+### Method default, static, private trong interface
+Java 8 thêm `default` và `static`, Java 9 thêm `private`. Interface vẫn không có field riêng cho từng object.
 
 ```java
 interface Notifier {
@@ -40,8 +40,8 @@ interface Notifier {
 }
 ```
 
-### Xung đột default method
-Hai interface cùng default method thì class **bắt buộc override**. Không xung đột thì method của class luôn thắng ("**class wins**").
+### Hai interface trùng default method
+Class cài cả hai interface thì phải tự override method bị trùng. Nếu lớp cha đã có sẵn method đó thì Java dùng bản của lớp cha.
 
 ```java
 class C implements A, B {
@@ -51,15 +51,15 @@ class C implements A, B {
 }
 ```
 
-### Sealed interface
-Java 17: chỉ class trong `permits` được cài đặt, nên compiler kiểm tra **`switch` đủ trường hợp**, không cần `default`.
+### Sealed interface và switch đủ nhánh
+**Sealed interface** (Java 17) chỉ cho các class trong `permits` cài đặt. Nhờ vậy compiler biết `switch` đã đủ nhánh hay chưa.
 
 - `sealed interface PaymentResult permits Success, Failure`
-- Kết hợp record và switch pattern matching
-- Thêm trường hợp mới: switch thiếu sẽ lỗi biên dịch
+- Thường dùng cùng record và pattern matching
+- Thêm loại mới thì `switch` nào thiếu nhánh sẽ lỗi biên dịch
 
-### Thứ tự khởi tạo
-**Static trước instance, cha trước con**, initializer trước thân constructor. Phần static chỉ chạy một lần khi nạp class.
+### Thứ tự khởi tạo của lớp cha và lớp con
+Java chạy phần static trước, rồi dựng xong phần của lớp cha mới tới lớp con. Phần static chỉ chạy một lần, khi class được dùng lần đầu.
 
 ```mermaid
 flowchart TD
@@ -71,23 +71,23 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Backend dùng interface nhiều hơn: dễ thay cài đặt, dễ mock.
-- Default method sinh ra để tiến hoá interface đã public.
-- Abstract class có constructor, chạy qua `super(...)`.
-- Lần `new Child()` thứ hai chỉ chạy phần instance.
+- Bên gọi chỉ biết interface thì dễ thay cài đặt và dễ viết test.
+- `default` giúp thêm method mà không làm hỏng class cũ.
+- Constructor của abstract class chạy qua `super(...)`.
+- Lần `new Child()` thứ hai không chạy lại phần static.
 ### Điểm phỏng vấn
-- Khi nào abstract class, khi nào interface? → Cùng họ chia sẻ trạng thái, hay hợp đồng.
-- Hai interface cùng default method? → Phải override, gọi lại bằng `A.super.hello()`.
-- Sealed interface giúp gì? → Sum type, compiler kiểm tra switch đủ.
+- Khi nào dùng abstract class? → Khi các lớp con chung field và các bước.
+- Hai interface trùng default method thì sao? → Class phải override, gọi bản gốc bằng `A.super.hello()`.
+- Sealed interface giúp gì? → Compiler báo lỗi khi `switch` thiếu nhánh.
 ### Lỗi thường gặp
-- Constructor cha gọi method bị override: field con còn `null`, gây NPE.
-- Để `this` lộ ra (listener, thread) ngay trong constructor.
+- Constructor lớp cha gọi method bị override lúc field lớp con còn `null`, gây NPE.
+- Đưa `this` cho listener hoặc thread khác ngay trong constructor.
 - Nghĩ abstract class bắt buộc có ít nhất một method abstract.
 ::::
 
 `CheckoutService` gọi thẳng `StripeClient` ở 14 chỗ. Lúc chỉ có Stripe thì không ai phiền. Rồi công ty ký với VNPay, và thêm một cổng thanh toán nghĩa là mở lại cả 14 chỗ đó để chèn `if`. Test của checkout cũng gọi sandbox của Stripe thật, mỗi lần chạy CI chậm thêm 6 phút.
 
-## Cắt 14 chỗ gọi về một interface
+## Tách StripeClient ra sau interface PaymentGateway
 
 Đọc lại 14 chỗ kia sẽ thấy checkout chỉ cần đúng một việc: trừ tiền cho đơn này, rồi cho biết kết quả. Nó không cần biết Stripe hay VNPay, gọi HTTP hay gRPC. Ghi đúng nhu cầu đó ra thành một interface:
 
@@ -103,9 +103,9 @@ public sealed interface PaymentResult permits Success, Failure { }
 
 `CheckoutService` nhận một `PaymentGateway` qua constructor. Chạy thật thì đưa `StripeGateway`, test thì đưa một bản giả viết vài dòng, và 6 phút kia biến mất. Thêm VNPay là thêm một class, checkout không phải sửa.
 
-Trong đoạn code có hai thứ đáng để ý. `supportsRefund` có sẵn thân hàm nhờ `default`, nên thêm nó vào một interface đang có nhiều class cài đặt mà không class nào vỡ. Còn `PaymentResult` là `sealed`, tức chỉ có đúng hai loại kết quả. Sau này thêm loại thứ ba, `switch` nào chưa xử lý là không biên dịch được. Muốn giữ được cái lợi đó thì đừng viết nhánh `default` trong `switch`. Kiểu này hợp với một tập đã đóng như kết quả hay trạng thái. `PaymentGateway` thì phải để mở, vì mai mốt còn cổng khác.
+Trong đoạn code có hai thứ đáng để ý. `supportsRefund` có sẵn thân hàm nhờ `default`, nên thêm nó vào một interface đang có nhiều class cài đặt mà không class nào vỡ. Còn `PaymentResult` là `sealed`, tức chỉ có đúng hai loại kết quả. Sau này thêm loại thứ ba, `switch` nào chưa xử lý là không biên dịch được. Muốn giữ được cái lợi đó thì đừng viết nhánh `default` trong `switch`. `sealed` hợp với những thứ có số loại cố định như kết quả hay trạng thái. `PaymentGateway` thì không nên `sealed`, vì sau này còn thêm cổng khác.
 
-## VnpayGateway chết lúc khởi động
+## Constructor lớp cha gọi method bị ghi đè gây NullPointerException
 
 Viết tới class thứ hai thì thấy hai cổng giống nhau khá nhiều: cùng tạo request, gọi HTTP, đọc response. Gom phần chung lên một lớp cha `BasePaymentGateway` nghe rất hợp lý. Bản đó lên staging, `VnpayGateway` ném `NullPointerException` ngay lúc khởi động, ở một field `private final` được gán giá trị đàng hoàng.
 
@@ -122,7 +122,7 @@ VnpayGateway(Path keyDir) {
 
 Cách này cứu được code cũ khi bạn không sửa được lớp cha. Còn ở lớp cha của mình thì sửa tận gốc vẫn hơn. Bật `-Xlint:this-escape` khi biên dịch, `javac` sẽ cảnh báo constructor nào của class `public` gọi method có thể bị ghi đè.
 
-## Khi nào thì đáng có lớp cha
+## Khi nào nên dùng abstract class
 
 Abstract class làm được hai việc mà interface không làm được: có field riêng cho từng object, và có constructor. Đổi lại, một class chỉ có một lớp cha, trong khi cài bao nhiêu interface cũng được.
 
@@ -140,15 +140,15 @@ public abstract class HttpGateway implements PaymentGateway {
 }
 ```
 
-`charge` là `final` nên không lớp con nào đổi được trình tự, chúng chỉ điền hai chỗ còn trống. Cách viết này có tên là Template Method. Checkout vẫn chỉ biết `PaymentGateway`. Mai này có cổng gọi bằng SDK riêng, nó cài thẳng interface và không đụng tới lớp cha.
+`charge` là `final` nên không lớp con nào đổi được trình tự, chúng chỉ viết `buildRequest` và `parse`. Cách viết này có tên là Template Method. Checkout vẫn chỉ biết `PaymentGateway`. Mai này có cổng gọi bằng SDK riêng, nó cài thẳng interface và không đụng tới lớp cha.
 
-Nếu thứ dùng chung chỉ là vài hàm như ký request hay định dạng số tiền, mình không dựng lớp cha. Cho chúng vào một class `RequestSigner` rồi truyền vào constructor, dễ test hơn và không ai bị buộc vào cây kế thừa. Cũng nên dừng lại khi thấy lớp con phải ghi đè một method chỉ để ném `UnsupportedOperationException`. Lúc đó lớp cha đang hứa một việc mà con nó không làm được. [SOLID với ví dụ Java](https://steelreed.com/posts/solid-voi-vi-du-java/) nói kỹ hơn về chỗ này.
+Nếu thứ dùng chung chỉ là vài hàm như ký request hay định dạng số tiền, mình không dựng lớp cha. Cho chúng vào một class `RequestSigner` rồi truyền vào constructor, dễ test hơn và không ai bị buộc vào cây kế thừa. Cũng nên dừng lại khi thấy lớp con phải ghi đè một method chỉ để ném `UnsupportedOperationException`. Lúc đó lớp cha khai báo một việc mà lớp con không làm được. [SOLID với ví dụ Java](https://steelreed.com/posts/solid-voi-vi-du-java/) nói kỹ hơn về chỗ này.
 
 ## Bài tập
 
-### Bài 1: Duyệt `BaseNotifier` AI viết
+### Bài 1: Tìm lỗi khởi tạo trong `BaseNotifier`
 
-Mô tả PR ghi "chỉ refactor, không đổi hành vi". Lên staging thì `EmailNotifier` ném `NullPointerException` lúc khởi động. Tìm lỗi, nói xem test nào bắt được nó, rồi sửa.
+AI refactor phần gửi thông báo thành abstract class. Mô tả PR ghi "chỉ refactor, không đổi hành vi". Lên staging thì `EmailNotifier` ném `NullPointerException` lúc khởi động. Tìm lỗi, nói xem test nào bắt được nó, rồi sửa.
 
 ```java
 abstract class BaseNotifier {
@@ -167,14 +167,14 @@ class EmailNotifier extends BaseNotifier {
 ```
 
 ::::deep[Lời giải Bài 1]
-Constructor của `BaseNotifier` gọi `loadTemplate()` trước khi `templateDir` được gán. JVM báo đúng chỗ: `Cannot invoke "java.nio.file.Path.resolve(String)" because "this.templateDir" is null`. Một test chỉ có `new EmailNotifier()` là đủ đỏ.
+Constructor của `BaseNotifier` gọi `loadTemplate()` trước khi `templateDir` được gán. JVM báo đúng chỗ: `Cannot invoke "java.nio.file.Path.resolve(String)" because "this.templateDir" is null`. Một test chỉ có `new EmailNotifier()` là đủ bắt được lỗi này.
 
 Sửa ít nhất có thể: viết một factory `EmailNotifier.create(dir)` đọc file trước, rồi đưa nội dung lên bằng `super(template)`. Tốt hơn là bỏ luôn lớp cha. Template chỉ là dữ liệu, truyền một `TemplateLoader` vào là xong.
 
 Câu "không đổi hành vi" trong PR cũng sai. Chuyển việc đọc file vào constructor lớp cha là đổi thứ tự khởi tạo.
 ::::
 
-### Bài 2: Lễ tân có được gán phòng không
+### Bài 2: Chọn abstract class hay interface cho nhân viên khách sạn
 
 Khách sạn có lễ tân và lao công, chỉ lao công được gán phòng để dọn. AI đưa hai phương án. (A) Abstract class `Employee` có sẵn `assign(Room)`, `Receptionist` ghi đè bằng `throw new UnsupportedOperationException()`. (B) `Employee` cài interface `Payable`, chỉ `Housekeeper` cài thêm `RoomAssignable`. Bạn chọn cái nào, và điều gì sẽ làm bạn đổi ý?
 

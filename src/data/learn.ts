@@ -46,7 +46,7 @@ export const learnStages: LearnStage[] = [
     id: "oop",
     title: { vi: "OOP và Collections", en: "OOP and collections" },
     outcome: { vi: "Viết được ứng dụng quản lý chi tiêu, lưu dữ liệu ra file", en: "Write an expense tracker that saves its data to a file" },
-    why: { vi: "Code Spring Boot dùng class, interface và object ở khắp nơi. Nắm chắc OOP trước thì tới chặng 4 sẽ đọc hiểu được.", en: "Spring Boot code uses classes, interfaces and objects everywhere. Learn OOP well first and stage 4 will be readable." },
+    why: { vi: "Code Spring Boot dùng class, interface và object ở khắp nơi. Nắm chắc OOP trước thì tới chặng 5 sẽ đọc hiểu được.", en: "Spring Boot code uses classes, interfaces and objects everywhere. Learn OOP well first and stage 5 will be readable." },
     hours: 22,
     lessons: [
       { slug: "class-va-object", exercise: "hoc-class-khoan-chi", questions: ["oop-design/java-class-object-constructor"], posts: ["lap-trinh-huong-doi-tuong"] },
@@ -70,11 +70,11 @@ export const learnStages: LearnStage[] = [
     ],
   },
   {
-    id: "sql-va-git",
-    title: { vi: "SQL và Git", en: "SQL and Git" },
-    outcome: { vi: "Tạo được bảng, viết được JOIN và GROUP BY, đưa code lên GitHub", en: "Create tables, write JOIN and GROUP BY queries, put your code on GitHub" },
-    why: { vi: "Ứng dụng có nhiều người dùng cần lưu dữ liệu trong database, và SQL là ngôn ngữ để đọc và ghi dữ liệu đó. Git lưu lịch sử sửa code và giúp nhiều người cùng làm trên một dự án.", en: "An app with many users keeps its data in a database, and SQL is the language for reading and writing it. Git keeps the history of your code and lets several people work on one project." },
-    hours: 18,
+    id: "sql",
+    title: { vi: "SQL và PostgreSQL", en: "SQL and PostgreSQL" },
+    outcome: { vi: "Tạo được bảng, viết được JOIN và GROUP BY, thêm được index", en: "Create tables, write JOIN and GROUP BY queries, add an index" },
+    why: { vi: "Ứng dụng có nhiều người dùng cần lưu dữ liệu trong database, và SQL là ngôn ngữ để đọc và ghi dữ liệu đó.", en: "An app with many users keeps its data in a database, and SQL is the language for reading and writing it." },
+    hours: 14,
     lessons: [
       { slug: "database-la-gi", sql: "learn-select-columns", posts: ["database"] },
       { slug: "loc-va-sap-xep", sql: "learn-where-order-limit", questions: ["sql-queries/sql-logical-query-processing-order"] },
@@ -86,10 +86,20 @@ export const learnStages: LearnStage[] = [
       { slug: "thiet-ke-bang", questions: ["data-modeling/database-normalization-1nf-2nf-3nf", "data-modeling/foreign-keys-and-relationship-tables"], posts: ["quy-trinh-data-modeling-va-table-template"] },
       { slug: "index", questions: ["sql-queries/how-database-index-works-btree", "sql-queries/how-to-choose-indexes"], posts: ["index-ben-trong-b-tree-clustered-heap"] },
       { slug: "transaction", questions: ["transactions/acid-transaction-properties"], posts: ["transaction-isolation-locking"] },
+      { slug: "so-on-sql" },
+    ],
+  },
+  {
+    id: "git",
+    title: { vi: "Git và GitHub", en: "Git and GitHub" },
+    outcome: { vi: "Lưu được từng lần sửa code, làm việc trên nhánh, mở được pull request", en: "Save each change to your code, work on branches, open a pull request" },
+    why: { vi: "Git lưu lịch sử sửa code để bạn xem lại hay quay về bản cũ. GitHub giữ code đó trên mạng và giúp nhiều người cùng làm một dự án. Từ chặng sau, project lớn dần nên cần có Git trước.", en: "Git keeps the history of your code, so you can look back or return to an earlier version. GitHub keeps that code online and lets several people work on one project. The project grows from the next stage on, so learn Git first." },
+    hours: 4,
+    lessons: [
       { slug: "git-luu-lich-su", questions: ["devops/git-object-model-commit-branch", "devops/git-reset-revert-reflog-undo"], posts: ["git"] },
       { slug: "git-nhanh", questions: ["devops/git-merge-vs-rebase", "devops/merge-conflict-resolution"], posts: ["git-branching-merge-rebase"] },
       { slug: "github-va-pull-request", questions: ["devops/feature-branch-flow-commit-messages", "behavioral/code-review-purpose-pr-preparation"], posts: ["code-review-hieu-qua"] },
-      { slug: "so-on-sql-va-git" },
+      { slug: "so-on-git" },
     ],
   },
   {

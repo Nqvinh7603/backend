@@ -8,7 +8,7 @@ tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
 related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak, java-outofmemoryerror-types-memory-leak]
 quiz:
-  question: "Hàm đệ quy duyệt một danh sách liên kết 1 triệu node thì chết. Lỗi nào, sửa thế nào?"
+  question: "Hàm đệ quy duyệt một danh sách liên kết 1 triệu node thì dừng vì lỗi. Lỗi nào, sửa thế nào?"
   options:
     - "`OutOfMemoryError`; tăng `-Xmx`"
     - "`StackOverflowError`; tăng `-Xmx`"

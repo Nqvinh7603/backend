@@ -8,16 +8,16 @@ tags: [llm, cost, observability, incident]
 posts: [observability-cho-llm-call]
 related: [llm-call-what-to-measure, llm-prompt-content-logging-pii, prompt-regression-ci-gate-and-model-alias]
 quiz:
-  question: "Hoá đơn LLM tăng 8 lần trong một tháng, tổng token theo endpoint không chỉ ra thủ phạm. Bước điều tra tiếp theo?"
+  question: "Hoá đơn LLM tăng 8 lần trong một tháng, tổng token theo endpoint không cho thấy phần nào gây tăng. Bước điều tra tiếp theo?"
   options:
     - "Đổi ngay sang model rẻ nhất cho mọi tính năng để cắt chi phí"
     - "Tách token theo feature, model, prompt version, xem phân phối mỗi request"
     - "Mở ticket với provider vì chắc chắn họ đã tính tiền sai tháng này"
     - "Tắt prompt caching vì cache làm tăng số token tính tiền"
   answer: 1
-  why: "Tổng che mất chỗ phình; xem phân phối token vào mỗi request theo feature và prompt version mới lộ ra lịch sử nhét nguyên, RAG lấy quá nhiều đoạn hay agent lặp tool. Đổi model mù quáng không sửa nguyên nhân."
+  why: "Số tổng không cho biết phần nào tăng. Xem phân phối token vào của mỗi request theo feature và prompt version mới thấy request gửi kèm toàn bộ lịch sử chat, RAG lấy quá nhiều đoạn hay agent gọi lặp tool. Đổi model không sửa được nguyên nhân."
   wrong:
-    - "Giá mỗi token giảm nhưng chỗ phình vẫn còn và chưa ai biết nó ở đâu; chất lượng thì có thể tụt."
+    - "Giá mỗi token giảm nhưng lượng token thừa vẫn còn và chưa ai biết nó đến từ đâu; chất lượng có thể giảm."
     - "Hoá đơn tính từ token bạn gửi. Chưa xem `usage` của chính mình thì chưa có cơ sở nói provider tính sai."
     - "Token đọc từ cache được tính rẻ hơn token vào thường, nên tắt cache chỉ làm hoá đơn tăng thêm."
 ---

@@ -59,7 +59,7 @@ for (const slug of slugs) {
       if (checks !== 3) problems.push(`${name}: cần đúng 3 khối ::::deep, đang có ${checks}`);
     }
     const words = wordsOf(body);
-    if (locale === "vi" && words > 900) problems.push(`${name}: ${words} chữ, dài quá 900`);
+    if (locale === "vi" && words > 1000) problems.push(`${name}: ${words} chữ, dài quá 1000`);
     if (/[—]|!\s|\p{Extended_Pictographic}/u.test(body.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`]*`/g, ""))) problems.push(`${name}: có gạch ngang dài, dấu chấm than hoặc emoji`);
     const blocks = blocksOf(body);
     pair[locale] = { headings: headings.length, code: blocks.map((block) => block.lang).join(","), body };

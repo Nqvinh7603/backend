@@ -80,7 +80,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   // "Đọc tiếp trên lộ trình" chỉ hiện khi cụm bài không có bài sau và bài đó không nằm trong cụm (khỏi hai nút "tiếp" trùng nhau).
   const hasSeriesNext = series ? !!seriesNeighbors(series).next : false;
   const inSeries = (candidate: string) => !!series?.entries.some((entry) => entry.slug === candidate);
-  // Bài thuộc chặng 7 tới 12 thì đầu bài, cột phải và cuối bài đều theo chặng: không kèm thanh "Cụm bài" có số thứ tự khác.
+  // Bài thuộc chặng 8 tới 13 thì đầu bài, cột phải và cuối bài đều theo chặng: không kèm thanh "Cụm bài" có số thứ tự khác.
   const next = !place && nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
   const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4);
   const relatedTitle = strings.web.relatedPosts;
@@ -176,7 +176,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           )}
         </div>
         <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
+          <div data-aside-scroll className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
             {place && <StageAside locale={lang} place={place} />}
             {!place && related.length > 0 && (

@@ -4,20 +4,20 @@ goal: Keep your expenses in PostgreSQL, so they survive a restart of the app.
 minutes: 35
 ---
 
-Record a few expenses, stop the app, start it again and call `GET /api/expenses`: you get `[]`. `ExpenseRepository` keeps everything in a `Map` in memory, so when the app stops the ledger is blank.
+Record a few expenses, stop the app, start it again and call `GET /api/expenses`: you get `[]`, an empty list. `ExpenseRepository` keeps everything in a `Map` in memory, so when the app stops the data is lost.
 
-In stage 3 you already had PostgreSQL to look after data. It is a separate program, and the app talks to it over the network even when both are on one machine. Today the two meet.
+In stage 3 you already used PostgreSQL to store data. It is a separate program, and the app sends it SQL over a network connection even when both run on one machine. This lesson connects the app to PostgreSQL.
 
 ## Start PostgreSQL with Docker
 
-Docker runs a piece of software in its own box, with everything that software needs already inside, so you do not have to install PostgreSQL by hand. Stage 5 explains it properly; for now a few commands will do.
+Docker runs a piece of software in a separate environment called a container, with everything that software needs already inside, so you do not have to install PostgreSQL by hand. Stage 6 explains it properly; for now a few commands will do.
 
 - Windows, macOS: install [Docker Desktop](https://docs.docker.com/desktop/) and open it. If Windows says WSL is missing, run `wsl --install` in PowerShell as administrator and restart.
 - Ubuntu: install [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), and put `sudo` before the `docker` commands below.
 
-Type `docker compose version`. If you see a version number, you are ready. If your machine cannot run Docker, install [PostgreSQL 19](https://www.postgresql.org/download/) directly, open `psql` as the user `postgres`, run `create user expenses password 'expenses';` and `create database expenses owner expenses;`, and jump ahead to creating the table.
+Type `docker compose version`. If you see a version number, you are ready. If your machine cannot run Docker, install [PostgreSQL 19](https://www.postgresql.org/download/) directly, open `psql` as the user `postgres`, run `create user expenses password 'expenses';` and `create database expenses owner expenses;`, and go on to the section about creating the table.
 
-Create `compose.yaml` next to `pom.xml`. The spaces at the start of a line say what belongs to what, so keep them:
+Create `compose.yaml` next to `pom.xml`. The spaces at the start of a line say which entry sits inside which, so keep them:
 
 ```yaml file="compose.yaml"
 services:
@@ -43,13 +43,13 @@ volumes:
   db-data:
 ```
 
-`volumes` stores the data outside the box, so it stays when the box is removed. `healthcheck` keeps asking whether the database is ready. Start it; `-d` runs it in the background and `--wait` waits until it is ready:
+`volumes` stores the data outside the container, so it stays when the container is removed. `healthcheck` checks every 5 seconds whether the database is ready. Start it with the command below; `-d` runs it in the background and `--wait` waits until it is ready:
 
 ```bash
 docker compose up -d --wait
 ```
 
-## Create the expense table
+## Create the expense table with psql
 
 Open `psql` (without Docker, drop the `docker compose exec db` part and add `-h localhost`):
 
@@ -57,7 +57,7 @@ Open `psql` (without Docker, drop the `docker compose exec db` part and add `-h 
 docker compose exec db psql -U expenses -d expenses
 ```
 
-Save this statement as `table.sql` and paste it into `psql`, which answers `CREATE TABLE`. Type `\q` to leave:
+Save this statement as `table.sql` and paste it into `psql`, which prints `CREATE TABLE` when the table has been created. Type `\q` to leave:
 
 ```sql file="table.sql"
 create table expense (
@@ -68,9 +68,9 @@ create table expense (
 );
 ```
 
-## Tell the app where to go
+## Configure Spring Boot to connect to PostgreSQL
 
-Java ships with a set of interfaces for sending SQL, called JDBC. The part behind them for PostgreSQL is in a separate library, the driver. Add both to `<dependencies>` and click Sync. `runtime` means the driver is needed only while the app runs; your code never calls it directly:
+Java ships with a set of interfaces for sending SQL, called JDBC. The code that implements them for PostgreSQL is in a separate library, the driver. Add Spring Boot's JDBC starter and the driver to `<dependencies>` and click Sync. `runtime` means the driver is needed only while the app runs; your code never calls it directly:
 
 ```xml file="pom.xml"
         <dependency>
@@ -93,11 +93,11 @@ spring.datasource.username=expenses
 spring.datasource.password=expenses
 ```
 
-The password now sits in plain text in two files, and Git will carry it to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this. Stage 5 moves it out of the code.
+The password now sits in plain text in two files, and Git will carry it to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this. Stage 6 moves it out of the code.
 
-## Rewrite ExpenseRepository
+## Rewrite ExpenseRepository with JdbcClient
 
-The methods keep their names, so `ExpenseService` does not change by a single letter:
+Spring's `JdbcClient` sends SQL and reads the results. The methods keep their names, so `ExpenseService` does not change:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
@@ -146,13 +146,13 @@ public class ExpenseRepository {
 }
 ```
 
-`"""` opens and closes a string of several lines. `.query(Expense.class)` turns each row into an `Expense`; the column `spent_on` goes into `spentOn`. `returning` asks PostgreSQL to send back the row it just wrote, including the new `id`.
+`"""` opens and closes a string of several lines. `.query(Expense.class)` turns each row into an `Expense`; the value of the column `spent_on` goes into the field `spentOn`. `returning` asks PostgreSQL to send back the row it just wrote, including the new `id`.
 
-`:id` is a gap, and `.param("id", id)` fills it. The SQL and the values travel separately, so if somebody writes the note `'; drop table expense; --`, PostgreSQL still treats it as text. Had you glued strings together with `+`, that text could become a real command. That hole is called SQL injection.
+`:id` is a placeholder, and `.param("id", id)` fills it in. The SQL and the values travel separately, so if somebody writes the note `'; drop table expense; --`, PostgreSQL still treats it as text. If you built the SQL by joining strings with `+`, that text could run as a real command and delete the table. That vulnerability is called SQL injection.
 
-Delete `ExpensesApplicationTests.java` in `src/test`. That generated file starts the whole app, so from the next lesson on it would demand a database.
+Delete `ExpensesApplicationTests.java` in `src/test`. That generated test starts the whole app, so from the next lesson on it would fail without a database.
 
-## Borrow a connection, give it back
+## Use the HikariCP connection pool and read connection errors
 
 ```mermaid
 flowchart LR
@@ -163,9 +163,9 @@ flowchart LR
     E -->|"rows"| C
 ```
 
-Opening a connection to PostgreSQL is expensive: a trip over the network, a password check, and a process that PostgreSQL creates just to serve it. A library called HikariCP keeps a group of connections open, 10 at most by default, and each statement here borrows one and gives it back. The group is a connection pool.
+Opening a connection to PostgreSQL is expensive: a trip over the network, a password check, and a process that PostgreSQL creates just to serve it. A library called HikariCP keeps a group of connections open, 10 at most by default, and each statement here takes one, uses it and returns it for the next statement. This group of open connections is called a connection pool.
 
-It opens connections only when the first statement runs. So if you forget to start the database, the app still starts, the first request gets a 500, and the log says:
+It opens connections only when the first statement runs. So if you forget to start the database, the app still starts, the first request that needs the database gets a 500, and the log says:
 
 ```text
 java.net.ConnectException: Connection refused
@@ -177,9 +177,9 @@ With a wrong password, the log says:
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-Compare the two files. Changing the password in `compose.yaml` later has no effect, because PostgreSQL reads it only when it creates the database for the first time.
+Compare the user and password in `compose.yaml` and `application.properties`. Changing the password in `compose.yaml` later has no effect, because PostgreSQL reads it only when it creates the database for the first time.
 
-And if Docker says `port is already allocated` or `address already in use`, another program holds port 5432. Change the line to `"127.0.0.1:5433:5432"`, and use `5433` in `application.properties`.
+And if Docker says `port is already allocated` or `address already in use`, another program is using port 5432. Change the line to `"127.0.0.1:5433:5432"`, and use `5433` in `application.properties`.
 
 ## Your turn
 
@@ -221,7 +221,7 @@ The eleventh waits until a connection is returned. If it waits longer than 30 se
 ::::
 
 ::::deep[Why is the data still there after `docker compose down`?]
-The command removes the box, while the data lives outside it in the volume `db-data`. Only `-v` deletes the volume as well.
+The command removes the container, while the data lives outside it in the volume `db-data`. Only `-v` deletes the volume as well.
 ::::
 
 ## When an interviewer asks
@@ -229,5 +229,5 @@ The command removes the box, while the data lives outside it in the volume `db-d
 :::interview[What is a connection pool, and why do you need one?]{level=junior}
 **It is a group of open database connections that are reused, because opening a new one for every statement is slow.**
 
-The pool also caps the number of connections, so a rush of requests does not overload the database. Spring Boot uses HikariCP, with at most 10 connections by default.
+The pool also caps the number of connections, so a large number of requests does not overload the database. Spring Boot uses HikariCP, with at most 10 connections by default.
 :::

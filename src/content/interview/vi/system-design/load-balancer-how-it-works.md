@@ -10,16 +10,16 @@ related: [l4-vs-l7-load-balancer, scale-up-vs-scale-out, service-discovery-eurek
 quiz:
   question: "Request có thời gian xử lý rất khác nhau, từ vài ms tới vài giây. Thuật toán chia tải nào hợp hơn round robin?"
   options:
-    - "Hash theo IP để mỗi client dính một server"
+    - "Hash theo IP để mỗi client gắn với một server"
     - "Round robin kèm sticky session theo cookie"
     - "Least connections: gửi tới server đang ít kết nối nhất"
     - "Luôn gửi tới server đầu tiên còn khoẻ trong danh sách"
   answer: 2
-  why: "Round robin chia đều số request chứ không chia đều tải, nên server dính request dài bị dồn. Least connections nhìn số request đang mở; hash và sticky chỉ để dính client vào một máy."
+  why: "Round robin chia đều số request chứ không chia đều tải, nên server gặp request dài bị dồn việc. Least connections nhìn số request đang mở; hash và sticky chỉ để gắn client với một máy."
   wrong:
-    - "Hash theo IP chỉ để client dính một server. Nó không nhìn tải, server dính request dài vẫn bị dồn."
+    - "Hash theo IP chỉ để gắn client với một server. Nó không nhìn tải, server gặp request dài vẫn bị dồn việc."
     - "Sticky session giữ client ở một máy vì session, còn cách chia vẫn là round robin không nhìn tải."
-    - "Server đầu danh sách nhận hết tải, các máy còn lại ngồi không. Đó không phải chia tải."
+    - "Server đầu danh sách nhận hết tải, các máy còn lại không có việc. Đó không phải chia tải."
 ---
 
 ## Trả lời ngắn

@@ -4,9 +4,9 @@ goal: Lọc, sắp xếp, cộng dữ liệu bằng một chuỗi bước đọc
 minutes: 18
 ---
 
-"Hai món ăn uống tốn nhất tháng này là gì?" Câu hỏi chỉ có một dòng. Viết bằng vòng lặp thì phải lọc ra một danh sách, sắp xếp nó, cắt lấy hai phần tử, rồi lấy từng ghi chú. Hơn chục dòng code, và người đọc phải tự đoán ngược ra câu hỏi.
+"Hai món ăn uống tốn nhất tháng này là gì?" Câu hỏi chỉ có một dòng. Viết bằng vòng lặp thì phải lọc ra một danh sách, sắp xếp nó, cắt lấy hai phần tử, rồi lấy từng ghi chú. Code dài hơn chục dòng, và người đọc phải đọc hết mới hiểu nó trả lời câu hỏi nào.
 
-## Câu trả lời đọc từ trên xuống
+## Lọc, sắp xếp, gom nhóm và cộng dữ liệu bằng Stream
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -45,19 +45,19 @@ Tổng: 435000
 Chưa có khoản giải trí
 ```
 
-Đọc đoạn tạo `top` theo từng dòng: từ mọi khoản chi, giữ lại khoản ăn uống, xếp từ đắt tới rẻ, lấy 2 khoản đầu, đổi mỗi khoản thành ghi chú của nó, gom thành danh sách. Nó gần như chép lại câu hỏi.
+Đọc đoạn tạo `top` theo từng dòng: từ mọi khoản chi, giữ lại khoản ăn uống, xếp từ đắt tới rẻ, lấy 2 khoản đầu, đổi mỗi khoản thành ghi chú của nó, gom thành danh sách. Thứ tự các dòng code gần như trùng với cách bạn nói câu hỏi.
 
-Mỗi `.stream()` mở ra một dây chuyền, như băng chuyền phân loại trái cây: quả hư bị loại, quả tốt được dán nhãn rồi đóng thùng. Dây chuyền không chứa dữ liệu, và danh sách `all` vẫn y nguyên sau khi chạy. Danh sách mà `toList` trả về thì không sửa được.
+Stream là một chuỗi bước xử lý, lần lượt nhận từng phần tử từ một nguồn, ở đây là danh sách `all`. Mỗi lần gọi `.stream()` là tạo một stream mới. Stream không chứa dữ liệu, và danh sách `all` vẫn y nguyên sau khi chạy. Danh sách mà `toList` trả về thì không sửa được.
 
-Để tính tổng, `mapToLong` đổi mỗi khoản thành một số `long` rồi `sum` cộng lại. Dùng `long` vì cộng nhiều số `int` có thể vượt quá sức chứa của `int`.
+Để tính tổng, `mapToLong` đổi mỗi khoản thành một số `long` rồi `sum` cộng lại. Dùng `long` vì tổng của nhiều số `int` có thể vượt quá giới hạn của `int` (khoảng 2,1 tỷ).
 
-Đoạn dài nhất là `collect(Collectors.groupingBy(…))`. Nó làm đúng việc bạn đã làm bằng tay ở bài Map: chia các khoản theo nhóm, cộng tiền trong mỗi nhóm, trả ra một `Map`. Tham số đầu là lấy khoá ở đâu, tham số sau là gộp mỗi nhóm thế nào.
+Đoạn dài nhất là `collect(Collectors.groupingBy(…))`. Nó làm đúng việc bạn đã tự viết ở bài Map: chia các khoản theo nhóm, cộng tiền trong mỗi nhóm, trả về một `Map`. Tham số đầu cho biết lấy khoá từ đâu, tham số sau cho biết tính gì trên mỗi nhóm.
 
-## Khi không có khoản nào
+## Optional và lỗi NoSuchElementException khi gọi get()
 
-Dòng cuối hỏi khoản giải trí đầu tiên, mà tháng này chưa có khoản nào. `findFirst` không trả về `null`, nó trả về một `Optional`: một chiếc hộp, hoặc có đúng một giá trị, hoặc rỗng. Nhìn kiểu trả về là biết có thể không có gì.
+Dòng cuối hỏi khoản giải trí đầu tiên, mà tháng này chưa có khoản nào. Khi không tìm thấy, `findFirst` không trả về `null`. Nó luôn trả về một `Optional`: một object chứa đúng một giá trị, hoặc rỗng. Nhìn kiểu trả về là biết có thể không có kết quả.
 
-`map` đổi thứ trong hộp nếu có. `orElse` lấy nó ra, hộp rỗng thì dùng giá trị bạn đưa. Còn mở thẳng bằng `get()` thì có ngày gặp:
+`map` đổi giá trị bên trong `Optional`, nếu có. `orElse` lấy giá trị đó ra, còn khi `Optional` rỗng thì trả về giá trị thay thế bạn đưa. Nếu gọi `get()` mà không kiểm tra trước, chương trình báo lỗi khi `Optional` rỗng:
 
 ```java fails
 void main() {
@@ -70,11 +70,11 @@ void main() {
 java.util.NoSuchElementException: No value present
 ```
 
-Không có khoản nào trên 100.000 nên hộp rỗng. Có giá trị thay thế hợp lý thì dùng `orElse(0)`. Chỉ muốn làm gì đó khi có thì dùng `ifPresent(a -> …)`.
+Không có khoản nào trên 100.000 nên `Optional` rỗng. Có giá trị thay thế hợp lý thì dùng `orElse(0)`. Chỉ muốn làm gì đó khi có giá trị thì dùng `ifPresent(a -> …)`.
 
-## Từng khoản đi hết dây chuyền
+## Stream lười (lazy): có bước cuối thì các bước giữa mới chạy
 
-Nhìn code dễ tưởng máy lọc xong cả danh sách rồi mới sang bước đổi. Cho mỗi bước in ra một dòng để xem:
+Nhìn code dễ tưởng `filter` lọc xong cả danh sách rồi `map` mới bắt đầu. Cho mỗi bước in ra một dòng để xem:
 
 ```java trace
 void main() {
@@ -103,13 +103,13 @@ lọc 90000
 [45k, 90k]
 ```
 
-45000 đi qua cả hai bước rồi 12000 mới được lấy ra. Số 70000 thì không ai đụng tới, vì đã đủ 2 kết quả. Các bước giữa như `filter`, `map`, `limit` lúc viết ra chỉ được ghi nhận. Tới bước cuối là `toList`, dây chuyền mới chạy và kéo từng phần tử đi qua. Người ta gọi như vậy là lười (lazy). Nhờ thế nó dừng sớm được, và không phải tạo danh sách tạm ở giữa.
+45000 đi qua cả hai bước rồi 12000 mới được lấy ra. Số 70000 không được xử lý, vì đã đủ 2 kết quả. Các bước giữa như `filter`, `map`, `limit` gọi là intermediate operation: khi bạn gọi, stream chỉ ghi nhận chúng. Bước cuối như `toList` gọi là terminal operation: tới lúc này stream mới chạy và đưa từng phần tử qua các bước. Cách chạy này gọi là lười (lazy). Nhờ thế stream dừng sớm được, và không phải tạo danh sách tạm ở giữa.
 
-`sorted` thì không làm thế được. Muốn biết khoản nào đắt nhất phải xem hết, nên nó gom mọi phần tử tới chỗ nó rồi mới cho đi tiếp.
+`sorted` là ngoại lệ. Muốn biết khoản nào đắt nhất phải xem hết, nên nó gom mọi phần tử nhận được, sắp xếp, rồi mới chuyển sang bước sau.
 
-## Mỗi dây chuyền chạy một lần
+## Mỗi stream chỉ dùng được một lần
 
-Cất stream vào biến để dùng hai lần thì lần thứ hai hỏng:
+Lưu stream vào một biến rồi dùng hai lần thì lần thứ hai báo lỗi:
 
 ```java fails
 void main() {
@@ -123,16 +123,16 @@ void main() {
 java.lang.IllegalStateException: stream has already been operated upon or closed
 ```
 
-`count()` đếm phần tử, và nó cũng là một bước cuối. Đếm xong là dây chuyền đã chạy hết. Cần hai kết quả thì gọi `.stream()` từ danh sách gốc hai lần, vì danh sách mới là chỗ giữ dữ liệu.
+`count()` đếm phần tử, và nó cũng là một bước cuối. Stream đã chạy bước cuối thì không dùng lại được. Cần hai kết quả thì gọi `.stream()` trên danh sách gốc hai lần, vì dữ liệu nằm trong danh sách.
 
 ## Tự làm
 
-In ra những khoản tốn nhất của một nhóm, rồi tổng tiền của nhóm đó. Mỗi phần là một dây chuyền ngắn.
+In ra những khoản tốn nhất của một nhóm, rồi tổng tiền của nhóm đó. Mỗi phần viết bằng một stream ngắn.
 
 ## Tự kiểm tra
 
 ::::deep[Viết `all.stream().filter(e -> { IO.println("x"); return true; });` rồi thôi. Màn hình in gì?]
-Không in gì. Không có bước cuối thì dây chuyền không bao giờ chạy.
+Không in gì. Không có bước cuối thì các bước giữa không bao giờ chạy.
 ::::
 
 ::::deep[Đổi chỗ thành `.limit(2)` trước, `.filter(…)` sau thì kết quả có khác không?]
@@ -140,7 +140,7 @@ Có thể khác. Lúc đó stream lấy 2 phần tử đầu tiên rồi mới l
 ::::
 
 ::::deep[Hàm tìm kiếm trả về `Optional` hơn trả về `null` ở điểm nào?]
-Kiểu trả về nói rõ là có thể không có kết quả, và bạn phải mở hộp mới dùng được. Với `null`, nơi gọi quên kiểm tra thì tới lúc chạy mới gặp `NullPointerException`.
+Kiểu trả về nói rõ là có thể không có kết quả, và nơi gọi phải lấy giá trị ra khỏi `Optional` mới dùng được. Với `null`, nơi gọi quên kiểm tra thì tới lúc chạy mới gặp `NullPointerException`.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -148,5 +148,5 @@ Kiểu trả về nói rõ là có thể không có kết quả, và bạn phả
 :::interview[Stream "lười" nghĩa là gì?]{level=junior}
 **Các bước giữa như `filter`, `map` chưa chạy gì cho tới khi có bước cuối như `toList` hay `sum`.**
 
-Khi chạy, từng phần tử đi hết dây chuyền rồi mới tới phần tử sau, trừ những bước cần xem hết như `sorted`. Nhờ vậy `limit` hay `findFirst` dừng sớm được. Một stream chỉ chạy một lần.
+Khi chạy, từng phần tử đi qua hết các bước rồi mới tới phần tử sau, trừ những bước cần xem hết như `sorted`. Nhờ vậy `limit` hay `findFirst` dừng sớm được. Một stream chỉ chạy một lần.
 :::

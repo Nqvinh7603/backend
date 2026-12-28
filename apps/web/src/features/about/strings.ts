@@ -10,7 +10,7 @@ const strings = {
   vi: {
     title: "Giới thiệu SteelReed",
     lead: (posts: number, questions: number) =>
-      `SteelReed dạy Java backend từ số 0 tới lúc tự tin đi phỏng vấn: lộ trình sáu chặng, mỗi bài đều có chỗ tự viết code, thêm ${posts} bài viết đào sâu và ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc. Có phần miễn phí và gói trả phí, bằng tiếng Việt và tiếng Anh.`,
+      `SteelReed dạy Java backend từ số 0 tới lúc tự tin đi phỏng vấn: lộ trình bảy chặng, mỗi bài đều có chỗ tự viết code, thêm ${posts} bài viết đào sâu và ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc. Có phần miễn phí và gói trả phí, bằng tiếng Việt và tiếng Anh.`,
     metaDescription: "SteelReed là gì, dành cho ai, học theo cách nào và ai đứng sau: lộ trình Java backend từ số 0, bài viết, câu hỏi phỏng vấn và dự án thật.",
     forWhoTitle: "Dành cho ai",
     forWho: [
@@ -22,7 +22,7 @@ const strings = {
     howTitle: "Học như thế nào",
     howLead: "Bắt đầu từ lộ trình. Các phần còn lại dùng khi bạn cần.",
     steps: [
-      { title: "Đi theo lộ trình", body: "Sáu chặng, mỗi bài một ý và có chỗ tự viết code. Hết một chặng là có một thứ chạy được do bạn làm.", path: "/roadmap/" },
+      { title: "Đi theo lộ trình", body: "Bảy chặng, mỗi bài một ý và có chỗ tự viết code. Hết một chặng là có một thứ chạy được do bạn làm.", path: "/roadmap/" },
       { title: "Đọc sâu thêm", body: "Khi muốn đào kỹ một chủ đề, ví dụ vì sao @Transactional không rollback, tìm bài về nó ở đây.", path: "/posts/" },
       { title: "Ôn câu hỏi theo lịch nhắc", body: "Câu nào bạn nhớ thì lâu mới hỏi lại, câu nào quên thì được hỏi lại sớm.", path: "/interview/" },
       { title: "Luyện tiếng Anh phỏng vấn", body: "Từ và câu mẫu lấy từ chính các bài bạn đã đọc.", path: "/vocab/" },
@@ -65,7 +65,7 @@ const strings = {
     howTitle: "How it works",
     howLead: "Start with the path. Use the rest when you need it.",
     steps: [
-      { title: "Follow the path", body: "Six stages, one idea per lesson, and you write code in each. At the end of a stage you have something running that you made.", path: "/roadmap/" },
+      { title: "Follow the path", body: "Seven stages, one idea per lesson, and you write code in each. At the end of a stage you have something running that you made.", path: "/roadmap/" },
       { title: "Go deeper", body: "When you want to dig into one topic, such as why @Transactional did not roll back, look for its article here.", path: "/posts/" },
       { title: "Review questions on a schedule", body: "A question you remember stays away for a while. One you forgot comes back soon.", path: "/interview/" },
       { title: "Practise interview English", body: "Words and model sentences taken from the articles you have read.", path: "/vocab/" },

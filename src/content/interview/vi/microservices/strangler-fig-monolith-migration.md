@@ -21,7 +21,7 @@ quiz:
   wrong:
     - "Dữ liệu là phần khó quay lui nhất. Tách DB khi service mới chưa chạy traffic thật là bước đầu rủi ro nhất."
     - "Hai lệnh ghi không chung transaction: một bên lỗi là hai DB lệch nhau mà không ai biết. CDC đọc từ log nên không sót."
-    - "Dùng chung DB mãi thì service mới vẫn dính schema của monolith, không deploy và scale độc lập được."
+    - "Dùng chung DB mãi thì service mới vẫn phụ thuộc schema của monolith, không deploy và scale độc lập được."
 ---
 
 ## Trả lời ngắn

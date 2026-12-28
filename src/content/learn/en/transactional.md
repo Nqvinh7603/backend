@@ -4,7 +4,7 @@ goal: Turn several database operations in one Java method into a single action, 
 minutes: 30
 ---
 
-You have two categories, Coffee and Food, and want to merge Coffee into Food. That takes two steps: move every expense to Food, then delete Coffee. Written the obvious way it becomes a loop. The code below throws in the middle on purpose, to play the part of a power cut:
+You have two categories, Coffee and Food, and want to merge Coffee into Food. That takes two steps: move every expense to Food, then delete Coffee. The most obvious way to write it is a loop. The code below throws between the two steps on purpose, to simulate the server losing power halfway:
 
 ```java
 for (Expense expense : expenses.findByCategory(source)) {
@@ -18,9 +18,9 @@ if (moved > 0) {
 categories.delete(source);
 ```
 
-In a real run the coffee ended up in Food, and the empty category Coffee was still there. Every call to a repository's `save` or `delete` is a transaction of its own, confirmed as soon as it is done. In the [Transactions](https://steelreed.com/en/learn/transaction/) lesson you cured this with `BEGIN` and `COMMIT`. In Java, you ask Spring to type them for you.
+In a real run the expenses had moved to Food, but the empty category Coffee had not been deleted. The reason is that every call to a repository's `save` or `delete` is a transaction of its own, committed as soon as it is done. In the [Transactions](https://steelreed.com/en/learn/transaction/) lesson you grouped several SQL statements with `BEGIN` and `COMMIT`. In Java, Spring sends those two commands for you when a method has the `@Transactional` annotation.
 
-## Merging inside one transaction
+## Using @Transactional to put both steps in one transaction
 
 Create `MergeResponse.java` in the package `category`:
 
@@ -78,7 +78,7 @@ private Category find(Long id) {
 }
 ```
 
-`@Transactional` asks Spring to open a transaction before the method runs, `COMMIT` when it finishes and `ROLLBACK` when it throws. Both repositories can share one transaction, because Spring ties the database connection to the thread that is handling the request.
+`@Transactional` tells Spring to open a transaction before the method runs, `COMMIT` when it finishes and `ROLLBACK` when it throws. Both repositories can share one transaction, because Spring ties the database connection to the thread that is handling the request.
 
 Add the path to `CategoryController`:
 
@@ -89,9 +89,9 @@ public MergeResponse merge(@PathVariable Long id, @PathVariable Long otherId) {
 }
 ```
 
-## The one standing in front
+## @Transactional works through a proxy, so internal calls skip it
 
-A label cannot open a transaction by itself. At startup, Spring sees that `CategoryService` has a method with this label, so it creates one more object that stands in front of it, called a proxy. The controller receives the proxy, not the real object. Written by hand, it would look like this:
+An annotation is only a marker and cannot open a transaction by itself. At startup, Spring sees that `CategoryService` has a method marked `@Transactional`, so it creates one more object that wraps the real one, called a proxy, and gives the proxy to the controller. Written by hand, a proxy would look like this:
 
 ```java run
 class CategoryService {
@@ -156,19 +156,19 @@ The controller gets the error: power cut
   delete the empty category
 ```
 
-Look at the last two lines: the call to `mergeAll` has no `BEGIN`. At that point we are inside the real object, and `mergeAll` calls its own `merge`, so the call never passes through the proxy.
+The last two lines come from `mergeAll`, and there is no `BEGIN`. The proxy forwards the call to the real object, and there `mergeAll` calls `merge` on that same object, so this call to `merge` does not go through the proxy.
 
-This is the most common way for `@Transactional` to stop working, and nothing reports an error. Put the label on the method that is called from outside, or move the other method to a different class.
+This is the most common case where `@Transactional` has no effect, and Spring reports no error. To fix it, put `@Transactional` on the method that other classes call (here `mergeAll`), or move `merge` to a different class.
 
-## Which errors roll back
+## @Transactional rolls back on RuntimeException and Error
 
-In the code above the proxy catches only `RuntimeException`. The real Spring is close to that: by default it rolls back for `RuntimeException` and `Error`. For a checked exception such as `IOException` it still does a `COMMIT`. If you need something else, write `@Transactional(rollbackFor = Exception.class)`.
+In the code above the proxy catches only `RuntimeException`. The real Spring is close to that: by default it rolls back for `RuntimeException` and `Error`. For a checked exception (the kind Java forces you to `catch` or declare with `throws`) such as `IOException`, it still does a `COMMIT`. To roll back on those too, write `@Transactional(rollbackFor = Exception.class)`.
 
 And if you `catch` an error inside the method and ignore it, the proxy sees nothing wrong and commits as well.
 
-## Why update no longer needs save
+## Hibernate updates changed entities through dirty checking
 
-The log of one real merge, shortened. To see it on your machine, add `logging.level.org.springframework.orm.jpa=debug` to `application.properties`:
+Here is the log of one real merge, shortened. To see it on your machine, add `logging.level.org.springframework.orm.jpa=debug` to `application.properties`:
 
 ```text
 Creating new transaction with name [com.example.expenses.category.CategoryService.merge]
@@ -179,7 +179,7 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-The `delete` goes out after the line "Initiating transaction commit", although the code called it earlier. Hibernate collects changes and deletions of entities and usually sends them just before `COMMIT`. At that moment it also compares every entity it loaded with the copy it took when loading, and sends an `UPDATE` where they differ.
+The `delete` goes out after the line "Initiating transaction commit", although the code called it earlier. Hibernate, the library underneath your repositories, collects changes and deletions of entities and usually sends them to the database just before `COMMIT`. At that moment it also compares every entity loaded in the transaction with the copy it kept when loading. If a field of an entity has changed, Hibernate sends an `UPDATE` for that entity. This mechanism is called dirty checking.
 
 So the method that edits an expense in `ExpenseService` can drop its `save`:
 
@@ -195,7 +195,7 @@ public ExpenseResponse update(Long id, ExpenseRequest request) {
 }
 ```
 
-It is shorter, but somebody reading it for the first time will think you forgot, which is why the project keeps that comment at the top.
+The code is shorter, but somebody reading it for the first time may think you forgot to call `save`, so the project keeps a comment at the top to explain.
 
 ## Your turn
 
@@ -227,7 +227,7 @@ On the command line: `curl -i -X POST http://localhost:8080/api/categories/3/mer
 ## Check yourself
 
 ::::deep[What happens if you remove `@Transactional` from the final `merge`?]
-The request answers 500 and the log says `No active transaction for update or delete query`. A `@Modifying` query refuses to run without a transaction. This is a lucky mistake, because it shows up at once.
+The request answers 500 and the log says `No active transaction for update or delete query`. A `@Modifying` query refuses to run without a transaction. This mistake is easy to notice because it shows up on the very first call.
 ::::
 
 ::::deep[Why should you not send an email in the middle of a `@Transactional` method?]
@@ -235,7 +235,7 @@ The request answers 500 and the log says `No active transaction for update or de
 ::::
 
 ::::deep[Why does `@Transactional` not work on a `private` method?]
-The proxy is a subclass that overrides the method to slip the `BEGIN` in. A subclass cannot override a `private` method, so the annotation is ignored.
+The proxy is a subclass that overrides the method to open a transaction before calling the real one. A subclass cannot override a `private` method, so the annotation is ignored.
 ::::
 
 ## When an interviewer asks

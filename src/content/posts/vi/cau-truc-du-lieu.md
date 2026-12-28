@@ -18,8 +18,8 @@ Array đặt các phần tử liền nhau nên tới thẳng được bất cứ
 :::
 
 ::::sheet
-### Array: các ô liền kề
-Mảng là dãy phần tử cùng kiểu nằm ở các ô nhớ **liền kề**, nên địa chỉ ô `i` tính thẳng: `base + i * size`. Đọc theo index là O(1).
+### Array: các phần tử nằm liền nhau trong bộ nhớ
+Mảng lưu các phần tử cùng kiểu trong những ô nhớ liền nhau. Địa chỉ phần tử `i` tính được ngay bằng `base + i * size`, nên đọc theo index là O(1).
 
 | | Mảng tĩnh | Mảng động |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ Mảng là dãy phần tử cùng kiểu nằm ở các ô nhớ **liền kề**
 | Java | `int[]`, `String[]` | `ArrayList<E>` |
 | Khi đầy | Không đổi được | Tạo mảng lớn hơn, copy sang |
 
-### Linked list: node nối nhau
-Mỗi phần tử là một **node** rời, giữ dữ liệu và tham chiếu `next`. Chèn/xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n).
+### Linked list: các node nối nhau bằng tham chiếu
+Mỗi **node** giữ dữ liệu và tham chiếu `next` tới node kế tiếp. Khi đã có node thì chèn hoặc xoá là O(1), nhưng đi tới node đó là O(n).
 
 ```mermaid
 flowchart LR
@@ -37,8 +37,8 @@ flowchart LR
   B --> C["30"]
 ```
 
-### Array hay linked list
-Big-O nói linked list chèn rẻ, nhưng CPU đọc theo **cache line** 64 byte. Mảng liền kề được đọc trước; linked list nhảy con trỏ, dễ cache miss.
+### So sánh ArrayList và LinkedList
+CPU đọc bộ nhớ theo **cache line** 64 byte, nên phần tử kế tiếp của mảng thường đã có trong cache. Node của linked list nằm rải rác nên hay cache miss.
 
 | | ArrayList | LinkedList |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ Big-O nói linked list chèn rẻ, nhưng CPU đọc theo **cache line** 64 byte
 | Chèn/xoá ở đầu | O(n) | O(1) |
 | Bộ nhớ mỗi phần tử | 4 byte | ~24 byte |
 
-### Doubly list và sentinel
-**Sentinel** là node giả luôn tồn tại ở hai đầu, nên node thật nào cũng có `prev`, `next` khác `null`. Chèn phải gán đủ bốn con trỏ.
+### Doubly linked list và node sentinel
+**Sentinel** là node giả luôn có ở hai đầu, nên `prev` và `next` của node thật không bao giờ `null`. Khi chèn phải gán đủ bốn tham chiếu.
 
 ```java
 Node pred = succ.prev;
@@ -57,38 +57,38 @@ pred.next = node;
 succ.prev = node; // hay bị quên
 ```
 
-### Stack và queue
-**Stack** là LIFO, chỉ đụng đỉnh, như chồng đĩa. **Queue** là FIFO, thêm cuối lấy đầu, như hàng mua vé. Mọi thao tác O(1).
+### Stack (LIFO) và queue (FIFO)
+Stack lấy ra phần tử vào sau cùng (LIFO). Queue lấy ra phần tử vào trước nhất (FIFO). Thêm và lấy đều là O(1).
 
-- Stack: call stack, undo, kiểm tra ngoặc, DFS
-- Queue: BFS, hàng đợi job, thread pool
-- Java: dùng `ArrayDeque` cho cả hai
-- `offer/poll/peek` trả `false`/`null` thay vì ném exception
+- Stack dùng cho call stack, undo, kiểm tra ngoặc, DFS.
+- Queue dùng cho BFS, hàng đợi job, thread pool.
+- Trong Java, dùng `ArrayDeque` cho cả hai.
+- `poll` và `peek` trả `null` khi rỗng, không ném exception.
 
 ### Ghi nhớ
-- Mặc định `ArrayList`; stack hay queue thì `ArrayDeque`.
-- Mảng Java luôn là object trên heap.
-- Xoá cuối trên singly list vẫn O(n), kể cả có `tail`.
-- Stack và queue không có truy cập ngẫu nhiên.
+- Danh sách dùng `ArrayList`, stack và queue dùng `ArrayDeque`.
+- Mảng trong Java luôn là object trên heap.
+- Xoá node cuối của singly linked list là O(n), kể cả có `tail`.
+- Stack và queue không đọc được phần tử theo index.
 ### Điểm phỏng vấn
-- Vì sao đọc mảng O(1), linked list O(n)? → Mảng tính thẳng địa chỉ, list phải duyệt.
-- Queue bằng hai stack? → Đổ `in` sang `out` khi rỗng, amortized O(1).
-- Cache locality hơn Big-O thế nào? → Cache miss ~100 ns, đọc L1 ~1 ns.
+- Vì sao đọc mảng O(1), linked list O(n)? → Mảng tính ra địa chỉ, linked list phải đi qua từng node.
+- Làm queue bằng hai stack thế nào? → Khi `out` rỗng thì đổ hết `in` sang, amortized O(1).
+- Vì sao duyệt mảng nhanh hơn dù cùng O(n)? → Đọc cache L1 mất ~1 ns, cache miss mất ~100 ns.
 ### Lỗi thường gặp
-- Tin Big-O mà chọn `LinkedList`: `ArrayList` thường nhanh hơn, kể cả chèn giữa.
-- Chèn vào doubly list quên `succ.prev = node`, duyệt ngược bị sai.
-- Nghĩ mảng tĩnh Java nằm trên stack như trong C.
+- Chọn `LinkedList` để chèn giữa, dù `ArrayList` thường nhanh hơn.
+- Quên `succ.prev = node` khi chèn, nên duyệt ngược bị sai.
+- Nghĩ mảng Java nằm trên stack như mảng cục bộ trong C.
 ::::
 
 Job cuối ngày đi qua 100.000 đơn bằng một vòng `for`, mỗi vòng gọi `orders.get(i)`. `orders` là một `ArrayList`, chạy hết vài mili giây. Rồi có người đọc được rằng `LinkedList` chèn nhanh hơn, nên đổi một chữ ở chỗ tạo danh sách. Kết quả vẫn đúng, nhưng riêng việc đi qua danh sách đã mất hơn 4 giây (đo trên JDK 25, máy khác sẽ ra số khác).
 
 Hai class đều là danh sách, đều có `get`, `add`, `remove`. Chúng khác ở cách cất dữ liệu.
 
-## Dãy ô liền nhau và những ô rời
+## Array và linked list lưu dữ liệu trong bộ nhớ thế nào
 
-Array (mảng) là một dãy ô nhớ nằm sát nhau, giống dãy tủ gửi đồ có đánh số. Cần ô 500 thì tính ra chỗ rồi tới thẳng, dãy có mười ô hay một triệu ô cũng vậy. `ArrayList` giữ một array bên trong, đầy thì nó tạo array lớn hơn và chép sang.
+Array (mảng) là một dãy ô nhớ nằm sát nhau và được đánh số. Cần phần tử thứ 500 thì máy tính ra địa chỉ rồi đọc thẳng ô đó, mảng có một nghìn hay một triệu phần tử cũng vậy. `ArrayList` giữ một array bên trong, đầy thì nó tạo array lớn hơn và chép sang.
 
-Linked list (danh sách liên kết) thì mỗi phần tử nằm một nơi, kèm địa chỉ của phần tử kế tiếp. Một phần tử cùng địa chỉ đi kèm gọi là node. Muốn tới phần tử 500 phải lần qua 499 cái trước nó. `LinkedList` của Java nối cả hai chiều nên đi được từ đầu nào gần hơn, nhưng vẫn phải đi.
+Linked list (danh sách liên kết) thì mỗi phần tử nằm một nơi, kèm địa chỉ của phần tử kế tiếp. Một phần tử cùng địa chỉ đi kèm gọi là node. Muốn tới phần tử thứ 500 phải đi qua 499 phần tử trước nó. `LinkedList` của Java nối cả hai chiều nên đi được từ đầu nào gần hơn, nhưng vẫn phải đi.
 
 Vòng lặp kia gọi `get(0)`, `get(1)`, `get(2)`… và lần nào cũng đi lại từ một đầu. 100.000 lần, trung bình mỗi lần 25.000 bước, tổng cộng 2,5 tỉ bước.
 
@@ -96,17 +96,17 @@ Người ta ghi chi phí `get` của array là O(1), nghĩa là danh sách dài 
 
 Viết `for (Order o : orders)` thì cả `LinkedList` cũng chạy xong trong vài mili giây, vì vòng lặp nhớ mình đang đứng ở node nào và chỉ bước tiếp. Trừ khi thật sự cần số thứ tự, cứ viết kiểu này.
 
-## Chèn nhanh, sau khi đã tới nơi
+## Chi phí chèn phần tử vào LinkedList và ArrayList
 
-Lời khen "linked list chèn O(1)" chỉ kể nửa sau câu chuyện. Đang đứng ở đúng node thì chèn chỉ là sửa vài địa chỉ. Nhưng phải đi tới đó trước, và đoạn đi là O(n).
+Câu "linked list chèn O(1)" chỉ đúng khi bạn đã có sẵn node ở chỗ cần chèn. Lúc đó chèn chỉ là sửa vài địa chỉ. Nhưng trước hết phải đi tới node đó, và việc đi này là O(n).
 
-`ArrayList` chèn vào giữa thì phải đẩy các phần tử phía sau lùi một ô, cũng O(n). Trên máy thật, đẩy như vậy lại nhanh hơn đi. Mỗi lần đọc bộ nhớ, CPU lấy luôn một cụm 64 byte liền nhau, nên đi dọc array thì ô kế tiếp thường đã có sẵn. Node nằm rải rác nên mỗi bước có thể phải chờ khoảng 100 nano giây, trong khi thứ đã có sẵn chỉ mất chừng 1.
+`ArrayList` chèn vào giữa thì phải đẩy các phần tử phía sau lùi một ô, cũng O(n). Trên máy thật, dời các phần tử của array lại nhanh hơn đi qua từng node. Mỗi lần đọc bộ nhớ, CPU lấy luôn một cụm 64 byte liền nhau, nên đi dọc array thì ô kế tiếp thường đã có sẵn. Node nằm rải rác nên mỗi bước có thể phải chờ khoảng 100 nano giây, trong khi thứ đã có sẵn chỉ mất chừng 1.
 
 Vì vậy mình dùng `ArrayList` gần như mọi lúc. Đọc theo vị trí, thêm vào cuối, đi hết danh sách, nó đều nhanh. Chỗ cần tới `LinkedList` thì rất hiếm.
 
-## Lấy ra ở đầu hàng
+## Dùng ArrayDeque làm queue và stack trong Java
 
-Có một việc `ArrayList` làm dở. Giả sử nó giữ 100.000 việc đang chờ, và bạn gọi `jobs.remove(0)` để lấy việc đầu tiên. Mỗi lần như thế, cả phần còn lại dồn lên một ô. Lấy hết mất khoảng 360 mili giây.
+`ArrayList` chậm khi phải lấy phần tử ở đầu danh sách. Giả sử nó giữ 100.000 việc đang chờ, và bạn gọi `jobs.remove(0)` để lấy việc đầu tiên. Mỗi lần như thế, cả phần còn lại dồn lên một ô. Lấy hết mất khoảng 360 mili giây.
 
 Vào trước ra trước, như xếp hàng mua vé, là hàng đợi (queue). Java có `ArrayDeque` cho việc này. Nó cũng dùng array nhưng nhớ đầu hàng đang ở ô nào, lấy một việc chỉ là dời dấu đó đi. Vẫn 100.000 việc, lấy hết chưa tới 1 mili giây. Chính class đó làm luôn được ngăn xếp (stack), vào sau ra trước, như chồng đĩa:
 
@@ -136,7 +136,7 @@ flowchart LR
 
 ## Bài tập
 
-### Bài 1: Duyệt hàm `isBalanced`
+### Bài 1: Tìm lỗi trong hàm kiểm tra ngoặc `isBalanced`
 
 Hàm này kiểm tra dấu ngoặc có đóng mở đúng không: gặp ngoặc mở thì cất vào stack, gặp ngoặc đóng thì lấy cái trên cùng ra so. AI ghi "O(n), xử lý mọi trường hợp, đã test với `([]{})` và `(]`". Tìm trường hợp nó bỏ sót, viết test, rồi sửa.
 
@@ -161,7 +161,7 @@ Test: `assertFalse(isBalanced("(()"))`. Viết cho đủ thì có ba kiểu sai:
 Sửa dòng cuối thành `return stack.isEmpty();`.
 ::::
 
-### Bài 2: Đọc một sự cố
+### Bài 2: Tìm nguyên nhân trang báo cáo chậm từ profiler
 
 Trang xuất báo cáo nửa năm nay đều nhanh, 99% request xong trong 60 mili giây. Một khách lớn nhập vào 150.000 dòng, con số đó lên 9 giây, một nhân CPU chạy 100%, log không có lỗi. Công cụ đo (profiler) cho thấy 94% thời gian nằm ở `java.util.LinkedList.node(int)`, được gọi từ `ReportService.render`. Bạn đọc được gì từ đó, làm gì ngay, và sửa lâu dài ra sao?
 

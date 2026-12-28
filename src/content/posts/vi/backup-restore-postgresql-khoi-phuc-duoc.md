@@ -15,11 +15,11 @@ tags: [postgresql, backup, restore, operations]
 Bản backup nào chưa restore thử thì chưa biết có dùng được không. Database nhỏ và chịu mất tới một ngày thì `pg_dump -Fc` mỗi đêm là đủ, miễn có một bản nằm ngoài server. Không chịu mất quá vài phút thì cần base backup cộng với WAL được lưu liên tục.
 :::
 
-Ba giờ chiều, một dev chạy `DELETE` mà quên `WHERE` trên bảng đơn hàng. Bản dump gần nhất là lúc 2 giờ sáng, nghĩa là mất 13 giờ đơn. Nghe đã đau, nhưng vẫn còn cứu được phần lớn. Rồi người trực mở file dump ra: 0 byte. Đĩa đầy từ ba tuần trước, cron vẫn chạy đều mỗi đêm và không ai nhận được lời báo nào.
+Ba giờ chiều, một dev chạy `DELETE` mà quên `WHERE` trên bảng đơn hàng. Bản dump gần nhất là lúc 2 giờ sáng, nghĩa là mất 13 giờ đơn. Mất như vậy là nhiều, nhưng phần lớn dữ liệu vẫn còn cứu được. Rồi người trực mở file dump ra: 0 byte. Đĩa đầy từ ba tuần trước, cron vẫn chạy đều mỗi đêm và không ai nhận được cảnh báo nào.
 
-Server của bạn cũng có một cái cron như thế thì việc đầu tiên là xem bản dump đêm qua có mở được không.
+Nếu server của bạn cũng có một cron như thế, việc đầu tiên là xem bản dump đêm qua có mở được không.
 
-## Restore thử bản dump đêm qua
+## Kiểm tra bản dump PostgreSQL bằng pg_restore
 
 Lấy file dump về một máy khác, tạo một database trống rồi đổ vào:
 
@@ -32,11 +32,11 @@ psql -U postgres -d shop_restore -c "select count(*), max(created_at) from order
 
 Lệnh chạy hết mà không báo lỗi vẫn chưa đủ, nên mới có câu `select` ở cuối. Số dòng phải gần với production, và bản ghi mới nhất phải sát giờ dump.
 
-Nhớ bấm giờ từ lúc bắt đầu tải file. Sếp hỏi "hỏng thì bao lâu chạy lại được", bạn trả lời bằng con số này. Tên gọi của nó là RTO. Mỗi tháng làm lại một lần, và nên tập với bản nằm ngoài server, vì hôm server cháy thì bạn chỉ còn bản đó.
+Nhớ bấm giờ từ lúc bắt đầu tải file. Sếp hỏi "hỏng thì bao lâu chạy lại được", bạn trả lời bằng con số này. Thời gian khôi phục tối đa chấp nhận được gọi là RTO, và lần đo này cho biết bạn có đạt được RTO hay không. Mỗi tháng làm lại một lần, và nên tập với bản nằm ngoài server, vì khi server hỏng hẳn thì bạn chỉ còn bản đó.
 
-## Sửa lại cái cron
+## Sửa script cron pg_dump và đẩy bản sao lên S3
 
-Script cần thêm vài dòng so với một lệnh `pg_dump` trần:
+Script backup cần thêm vài dòng ngoài lệnh `pg_dump`:
 
 ```bash
 TS=$(date +%F_%H%M)
@@ -49,11 +49,11 @@ aws s3 cp "/backup/shop_$TS.dump" "s3://acme-db-backup/shop/"       # bản ngo�
 
 Dòng cuối đưa một bản ra khỏi server. Quy tắc quen thuộc là 3-2-1: ba bản dữ liệu tính cả bản đang chạy, trên hai loại nơi lưu, một bản ở chỗ khác. Chỗ khác nên là bucket ở tài khoản AWS khác hoặc vùng khác, và user chạy backup chỉ được ghi, không được xoá.
 
-Về cảnh báo, chỉ báo khi script lỗi là chưa đủ, vì cron chết hẳn thì chẳng có script nào chạy để mà lỗi. Hãy báo khi bản mới nhất trên S3 đã quá một ngày tuổi.
+Về cảnh báo, chỉ báo khi script lỗi là chưa đủ, vì nếu cron ngừng chạy thì script không chạy và cũng không có lỗi nào để báo. Hãy báo khi bản mới nhất trên S3 đã quá một ngày tuổi.
 
-## Khi mất 13 giờ là quá nhiều
+## Khôi phục về một thời điểm (PITR) bằng base backup và WAL
 
-Dù script chạy hoàn hảo, `pg_dump` mỗi đêm vẫn có thể làm bạn mất gần trọn một ngày. Mức mất tối đa chấp nhận được gọi là RPO, và người trả lời là bên kinh doanh.
+Dù script chạy hoàn hảo, `pg_dump` mỗi đêm vẫn có thể làm bạn mất gần trọn một ngày dữ liệu, như 13 giờ đơn hàng ở đầu bài. Lượng dữ liệu tối đa chấp nhận mất, tính theo thời gian, gọi là RPO, và bên kinh doanh là người quyết định con số này.
 
 Postgres ghi mọi thay đổi vào WAL trước khi ghi vào bảng. Giữ một bản chép nguyên cả cụm, gọi là base backup, rồi lưu liên tục các file WAL sau đó, bạn phát lại được tới đúng 14:59, một phút trước lệnh `DELETE`. Cách này tên là point-in-time recovery, viết tắt PITR. Base backup lấy bằng:
 
@@ -104,5 +104,5 @@ Server chạy bằng Docker Compose thì đọc tiếp [Docker Compose cho produ
 | restore drill | /rɪˈstɔːr drɪl/ | buổi tập khôi phục | "We run a restore drill every month and record the time." |
 | point-in-time recovery | /pɔɪnt ɪn taɪm rɪˈkʌv.ɚ.i/ | khôi phục về một thời điểm | "With WAL archiving we can do point-in-time recovery." |
 | recovery point objective | /rɪˈkʌv.ɚ.i pɔɪnt əbˈdʒek.tɪv/ | dữ liệu mất tối đa | "Our RPO is five minutes." |
-| recovery time objective | /rɪˈkʌv.ɚ.i taɪm əbˈdʒek.tɪv/ | thời gian chết tối đa | "The drill showed our real RTO is forty minutes." |
+| recovery time objective | /rɪˈkʌv.ɚ.i taɪm əbˈdʒek.tɪv/ | thời gian chết tối đa | "Our RTO is one hour, and the last drill took forty minutes." |
 | off-site copy | /ˌɑːfˈsaɪt ˈkɑː.pi/ | bản sao ngoài server | "One copy always lives off-site in another account." |

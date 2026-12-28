@@ -12,13 +12,13 @@ quiz:
   question: "Bạn cần chạy một đoạn code đúng một lần, sau khi Tomcat đã lắng nghe và mọi `ApplicationRunner` đã chạy xong. Chọn chỗ nào?"
   options:
     - "`ContextRefreshedEvent`, vì lúc đó mọi bean đã sẵn sàng"
-    - "`ApplicationReadyEvent`, vì nó bắn sau web server và các runner"
+    - "`ApplicationReadyEvent`, vì nó phát sau web server và các runner"
     - "`BeanPostProcessor.postProcessAfterInitialization`, vì đó là bước cuối tạo bean"
     - "`@PostConstruct` trên `@Configuration`, vì chạy trước auto-configuration"
   answer: 1
-  why: "`ApplicationReadyEvent` bắn cuối cùng, sau web server và các runner. Ở `ContextRefreshedEvent` port đã mở nhưng chưa runner nào chạy, và nó có thể bắn lại khi có context con."
+  why: "`ApplicationReadyEvent` được phát cuối cùng, sau web server và các runner. Ở `ContextRefreshedEvent` port đã mở nhưng chưa runner nào chạy, và nó có thể được phát lại khi có context con."
   wrong:
-    - "Bean đã sẵn sàng thật, nhưng lúc đó chưa runner nào chạy, và event này có thể bắn nhiều lần khi có context con."
+    - "Bean đã sẵn sàng thật, nhưng lúc đó chưa runner nào chạy, và event này có thể được phát nhiều lần khi có context con."
     - "Nó được gọi cho từng bean trong lúc tạo bean, tức nhiều lần và trước khi web server lẫn runner chạy."
     - "`@PostConstruct` chạy lúc bean đó vừa được tạo, giữa quá trình refresh, khi Tomcat chưa lắng nghe và chưa runner nào chạy."
 ---

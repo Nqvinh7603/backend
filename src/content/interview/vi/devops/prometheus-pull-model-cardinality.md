@@ -12,7 +12,7 @@ quiz:
   options:
     - "Không sao, Prometheus nén tốt"
     - "Chỉ tốn thêm vài MB"
-    - "Số time series bùng lên hàng triệu, Prometheus ngốn RAM, chậm hoặc OOM"
+    - "Số time series tăng lên hàng triệu, Prometheus tốn RAM, chậm hoặc OOM"
     - "Prometheus tự bỏ nhãn đó"
   answer: 2
   why: "Mỗi tổ hợp giá trị nhãn là một time series riêng, giữ trong RAM. Nhãn không giới hạn giá trị (user_id, email, URL thật) nhân số series lên hàng triệu."

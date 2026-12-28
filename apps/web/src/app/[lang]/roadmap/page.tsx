@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/roadmap">)
   return pageMetadata({ locale: lang, path: PATH_HOME, title: text.metaTitle, description: text.lead, siteName: getStrings(lang).siteTitle });
 }
 
-// Lộ trình: sáu chặng từ số 0 (src/data/learn.ts), rồi sáu chặng lên Middle và Senior (src/data/roadmap-next.ts). Lộ trình ôn phỏng vấn (tám chặng câu hỏi) ở /roadmap/interview/.
+// Lộ trình: bảy chặng từ số 0 (src/data/learn.ts), rồi sáu chặng lên Middle và Senior (src/data/roadmap-next.ts). Lộ trình ôn phỏng vấn (tám chặng câu hỏi) ở /roadmap/interview/.
 export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();

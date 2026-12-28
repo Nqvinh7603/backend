@@ -8,14 +8,14 @@ tags: [classic-design, url-shortener, caching]
 posts: [thiet-ke-url-shortener, uoc-luong-back-of-the-envelope]
 related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions, back-of-envelope-qps-and-downtime]
 quiz:
-  question: "URL shortener có lượt đọc gấp ~100 lần ghi, đỉnh ~35K redirect/s. Thành phần nào gánh chính đường đọc?"
+  question: "URL shortener có lượt đọc gấp ~100 lần ghi, đỉnh ~35K redirect/s. Thành phần nào phục vụ phần lớn lượt đọc?"
   options:
     - "Counter token range để sinh mã nhanh hơn"
     - "Kafka để xử lý redirect theo kiểu bất đồng bộ"
     - "Redis cache-aside trước kho key-value, cache cả mã không tồn tại"
     - "Ghi analytics đồng bộ vào DB chính mỗi lần redirect"
   answer: 2
-  why: "Redirect là đọc `code → long_url`, nên cache-aside trên Redis gánh phần lớn, kể cả mã không tồn tại để chặn dò mã đâm vào DB. Token range chỉ phục vụ đường ghi, Kafka dành cho analytics."
+  why: "Redirect là đọc `code → long_url`, nên cache-aside trên Redis phục vụ phần lớn, và lưu cả mã không tồn tại để request dò mã không xuống DB. Token range chỉ phục vụ đường ghi, Kafka dành cho analytics."
   wrong:
     - "Đúng là counter sinh mã nhanh, nhưng đó là đường ghi. Redirect chỉ tra `code → long_url`."
     - "Redirect phải trả `Location` ngay trong response, không đẩy qua hàng đợi được. Kafka hợp với analytics."

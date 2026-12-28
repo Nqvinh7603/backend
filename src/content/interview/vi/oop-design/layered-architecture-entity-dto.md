@@ -15,7 +15,7 @@ quiz:
     - "Cho controller gọi thẳng repository để bớt một tầng"
     - "Đổi mọi quan hệ sang `EAGER` để JSON luôn đủ dữ liệu"
   answer: 0
-  why: "Ở ranh giới controller dữ liệu vào ra là DTO, không phải entity JPA, để không lộ field nhạy cảm hay dính lazy loading. Open-in-view chỉ che lỗi và giữ kết nối DB suốt request, nên tắt đi."
+  why: "Ở ranh giới controller dữ liệu vào ra là DTO, không phải entity JPA, để không lộ field nhạy cảm hay gặp lỗi lazy loading. Open-in-view chỉ che lỗi và giữ kết nối DB suốt request, nên tắt đi."
   wrong:
     - "Open-in-view chỉ che lỗi lazy và giữ kết nối DB suốt request; `passwordHash` vẫn lộ ra JSON."
     - "Bớt tầng không đổi thứ được trả ra: JSON vẫn là entity với `passwordHash` và quan hệ lazy."

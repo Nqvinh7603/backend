@@ -12,7 +12,7 @@ quiz:
   question: "Presigned URL upload bị lộ trong log. Điều nào đúng?"
   options:
     - "Gọi API của S3 để thu hồi riêng URL đó"
-    - "Không thu hồi từng URL được; hạn ngắn làm nó chết nhanh, thêm cách xoá object hoặc chặn bằng policy"
+    - "Không thu hồi được; đặt hạn ngắn, xoá object hoặc chặn bằng policy"
     - "URL chỉ dùng được một lần nên không sao"
     - "Đổi tên bucket là mọi URL cũ mất hiệu lực"
   answer: 1

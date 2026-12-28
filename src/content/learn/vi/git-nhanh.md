@@ -4,11 +4,11 @@ goal: Thử một ý mới mà không làm hỏng bản đang chạy, rồi gộ
 minutes: 30
 ---
 
-Bạn đang thêm báo cáo theo tuần cho Sổ chi tiêu, mới được một nửa nên chương trình chưa chạy được. Đúng lúc đó An nhắn: bản đang dùng cộng sai tiền, sửa ngay giúp. Bản đang dùng thì giờ lẫn với đống code dang dở.
+Bạn đang thêm báo cáo theo tuần cho Sổ chi tiêu, mới được một nửa nên chương trình chưa chạy được. Đúng lúc đó An nhắn: bản đang dùng cộng sai tiền, sửa ngay giúp. Nhưng code bản đó giờ đã lẫn với phần báo cáo viết dở.
 
-Nếu lúc bắt đầu làm báo cáo bạn rẽ sang một nhánh (branch) thì đã khác. Commit của báo cáo nối vào nhánh đó, còn `main` vẫn là bản chạy được, lúc nào cũng quay về sửa được.
+Để tránh chuyện này, hãy tạo một nhánh (branch), tức là một chuỗi commit tách riêng, trước khi làm báo cáo. Commit của báo cáo nằm trên nhánh đó, còn nhánh chính `main` vẫn là bản chạy được.
 
-## Rẽ nhánh
+## Tạo nhánh mới bằng git switch -c
 
 Tập trong một repo nháp:
 
@@ -74,11 +74,11 @@ git switch main
 Switched to branch 'main'
 ```
 
-Mở lại `Main.java`: dòng `bus` biến mất. Đừng lo, nó vẫn nằm ở nhánh `xe-buyt`. Khi bạn chuyển về `main`, Git thay file trong thư mục cho khớp với `main`.
+Mở lại `Main.java`, bạn không còn thấy dòng `bus`. Nó vẫn nằm trong commit ở nhánh `xe-buyt`. Khi bạn chuyển về `main`, Git thay file trong thư mục cho khớp với `main`.
 
-## Gộp về main
+## Gộp nhánh vào main bằng git merge
 
-Đứng ở nhánh muốn nhận, gọi tên nhánh muốn lấy. Việc này gọi là merge:
+Gộp một nhánh vào nhánh khác gọi là merge. Khi đang ở nhánh nhận thay đổi (`main`), chạy `git merge` kèm tên nhánh cần gộp, rồi xoá nhánh đó:
 
 ```bash
 git merge xe-buyt
@@ -93,9 +93,9 @@ Fast-forward
 Deleted branch xe-buyt (was c222ad3).
 ```
 
-Chữ `Fast-forward` cho biết Git đã đi đường tắt. Từ lúc bạn rẽ ra, `main` chưa có gì mới, nên Git chỉ dời tên `main` lên commit mới nhất. Tên nhánh `xe-buyt` giờ thừa nên xoá được. Các commit vẫn còn, vì từ `main` đi tới được chúng.
+Chữ `Fast-forward` cho biết Git không phải tạo thêm commit nào. Từ lúc bạn tách nhánh, `main` chưa có commit mới, nên Git chỉ chuyển tên `main` sang commit mới nhất của `xe-buyt`. Xoá tên nhánh `xe-buyt` thì các commit vẫn còn, vì giờ chúng nằm trong lịch sử của `main`.
 
-## Hai bên sửa cùng một dòng
+## Gỡ conflict khi hai nhánh sửa cùng một dòng
 
 Nhánh `hom-nay` đổi câu chữ của dòng in:
 
@@ -128,7 +128,7 @@ git switch main
 Switched to branch 'main'
 ```
 
-Trong lúc đó, trên `main` có người sửa đúng dòng này theo ý khác:
+Trong lúc đó, trên `main` có người sửa đúng dòng này theo cách khác:
 
 ```java file="Main.java"
 void main() {
@@ -153,7 +153,7 @@ CONFLICT (content): Merge conflict in Main.java
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-Đây là conflict (xung đột). Để gộp, Git tìm commit chung gần nhất, ở đây là "Thêm tiền xe buýt", rồi xem mỗi bên đã đổi gì so với nó. Chỗ nào chỉ một bên đổi thì lấy bên đó. Còn dòng này hai bên đổi theo hai cách, Git không biết ý ai đúng nên ghi cả hai vào file và chờ bạn:
+Đây là conflict (xung đột). Để gộp, Git tìm commit chung gần nhất, ở đây là "Thêm tiền xe buýt", rồi xem mỗi bên đã đổi gì so với nó. Chỗ nào chỉ một bên đổi thì lấy bên đó. Còn dòng này hai bên đổi theo hai cách, Git không biết nên lấy bản nào nên ghi cả hai vào file và chờ bạn chọn:
 
 ```text same="Main.java"
 <<<<<<< HEAD
@@ -163,7 +163,7 @@ Automatic merge failed; fix conflicts and then commit the result.
 >>>>>>> hom-nay
 ```
 
-Phía trên `=======` là của nhánh bạn đang đứng, phía dưới là của nhánh kéo vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai ý, và xoá ba dòng dấu:
+Phía trên `=======` là bản của nhánh hiện tại (`HEAD`), phía dưới là của nhánh được gộp vào. Viết lại thành bản bạn muốn, ở đây là giữ cả hai thay đổi, và xoá ba dòng đánh dấu:
 
 ```java file="Main.java"
 void main() {
@@ -174,7 +174,7 @@ void main() {
 }
 ```
 
-Chạy thử chương trình trước đã. Git không cản bạn commit cả dấu `<<<<<<<`, tới lúc dịch Java mới kêu. Chạy đúng rồi thì `git add` để báo đã gỡ xong:
+Chạy thử trước khi commit. Nếu bạn quên xoá dấu `<<<<<<<`, Git vẫn cho commit, tới lúc biên dịch Java mới báo lỗi. Chạy đúng rồi thì `git add` để báo đã gỡ xong conflict:
 
 ```bash
 git add Main.java
@@ -193,7 +193,7 @@ git log --oneline --graph
 * 1e69496 Tính tổng hai khoản chi
 ```
 
-Lần này `main` có commit riêng nên không đi đường tắt được. Git tạo một commit gộp (merge commit) có hai cha:
+Lần này `main` có commit riêng nên không fast-forward được. Git tạo một commit gộp (merge commit). Commit thường có một cha là commit ngay trước nó, còn commit gộp có hai cha:
 
 ```mermaid
 flowchart RL
@@ -205,9 +205,11 @@ flowchart RL
     T(["hom-nay"]) -.-> H
 ```
 
-Merge kiểu này mà không có conflict thì Git mở Vim hỏi lời ghi, gõ `:wq` rồi `Enter` để nhận câu có sẵn. Gặp conflict mà chưa muốn gỡ, chạy `git merge --abort`, project trở về như trước khi merge.
+Nếu merge kiểu này không có conflict, Git mở trình soạn thảo, thường là Vim, để hỏi lời ghi. Gõ `:wq` rồi `Enter` để dùng câu có sẵn. Chưa muốn gỡ conflict thì chạy `git merge --abort`, project trở về như trước.
 
-## Một nhánh nặng bao nhiêu
+## Nhánh trong Git là một cái tên trỏ tới commit
+
+Xem Git lưu gì cho nhánh `main` và `HEAD`:
 
 ```bash
 git rev-parse main
@@ -219,9 +221,9 @@ git symbolic-ref HEAD
 refs/heads/main
 ```
 
-Một nhánh chỉ là một cái tên giữ một mã commit, giống cái kẹp đánh dấu trang. Khi bạn commit, Git tạo commit mới có cha là commit hiện tại rồi dời cái kẹp sang. `HEAD` cho biết bạn đang đứng ở nhánh nào.
+Một nhánh chỉ là một cái tên đi kèm mã của một commit. Khi bạn commit, Git tạo commit mới có cha là commit hiện tại, rồi cho tên nhánh trỏ sang đó. `HEAD` cho biết bạn đang ở nhánh nào.
 
-Tạo nhánh nhẹ như vậy nên cứ mỗi việc một nhánh. Chỉ cần nhớ commit trước khi chuyển. Thử thêm một dòng rồi chuyển ngay:
+Tạo nhánh rất nhanh và gần như không tốn chỗ, nên mỗi việc cứ tạo một nhánh. Nhớ commit trước khi chuyển nhánh. Thử thêm một dòng rồi chuyển mà không commit:
 
 ```java file="Main.java"
 void main() {
@@ -244,9 +246,9 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git dừng lại để khỏi đè lên phần chưa lưu. (`stash` là cất tạm, bạn chưa cần.) Nhưng nếu file đó giống nhau ở hai nhánh thì Git cho đi, và phần sửa dở theo bạn sang nhánh kia. Nên xem `git status` trước khi chuyển.
+Git dừng lại để khỏi ghi đè lên phần chưa commit. (`stash` là cất tạm, bạn chưa cần.) Nhưng nếu file đó giống nhau ở hai nhánh thì Git vẫn cho chuyển, và phần sửa dở đi theo sang nhánh kia. Nên xem `git status` trước khi chuyển.
 
-Đọc tài liệu cũ bạn sẽ thấy `git checkout`, nó làm việc của cả `git switch` lẫn `git restore`.
+Tài liệu cũ dùng `git checkout` cho cả hai việc: chuyển nhánh (`git switch`) và bỏ thay đổi trong file (`git restore`).
 
 ## Tự làm
 
@@ -258,26 +260,26 @@ Tự gây một conflict trong Sổ chi tiêu rồi gỡ nó.
 4. Merge nhánh vào, gặp conflict thì `git merge --abort`. `git status` lại báo `working tree clean`.
 5. Merge lại, gỡ conflict, chạy thử, `git add`, commit.
 
-Bạn đã đúng khi `git log --oneline --graph` có hình tách ra rồi nhập lại, và `git grep "<<<<<<<"` (tìm chữ trong các file Git theo dõi) không in gì.
+Bạn đã đúng khi `git log --oneline --graph` có hai đường tách ra rồi nhập lại, và `git grep "<<<<<<<"` (tìm chữ trong các file Git theo dõi) không in gì.
 
 ## Tự kiểm tra
 
 ::::deep[Vì sao tạo nhánh gần như tức thì, dù project có hàng nghìn file?]
-Git chỉ ghi thêm một cái tên và một mã commit. Không file nào bị chép.
+Git chỉ ghi thêm một cái tên và một mã commit, không chép file nào của project.
 ::::
 
 ::::deep[Một nhánh sửa đầu file, nhánh kia sửa cuối file. Merge có conflict không?]
-Thường là không, vì mỗi chỗ chỉ một bên đổi. Nhưng chưa chắc đã đúng: một bên đổi tên hàm, bên kia vẫn gọi tên cũ. Gộp xong phải chạy lại.
+Thường là không, vì mỗi chỗ chỉ một bên đổi. Nhưng code chưa chắc đúng: một bên đổi tên hàm, bên kia vẫn gọi tên cũ. Gộp xong phải chạy lại.
 ::::
 
 ::::deep[Xoá nhánh `hom-nay` sau khi gộp thì có mất commit nào không?]
-Không. Commit gộp có hai cha, nên từ `main` vẫn tới được commit của nhánh đó.
+Không. Commit gộp có hai cha, nên commit của nhánh đó vẫn nằm trong lịch sử của `main`.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[Fast-forward và merge commit khác nhau thế nào?]{level=junior}
-**Fast-forward chỉ dời tên nhánh lên trước, merge commit (commit gộp) là một commit mới có hai cha.**
+**Fast-forward chỉ chuyển tên nhánh sang commit mới hơn, merge commit (commit gộp) là một commit mới có hai cha.**
 
-Nhánh đích chưa có gì mới từ lúc tách thì chỉ cần dời tên. Cả hai bên đều có commit mới thì phải có một commit nối hai đường lại.
+Nhánh đích chưa có commit mới từ lúc tách thì chỉ cần chuyển tên nhánh. Cả hai bên đều có commit mới thì cần thêm một commit để nối hai nhánh.
 :::

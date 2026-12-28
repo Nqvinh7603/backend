@@ -7,13 +7,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { api, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProUser } from "@/features/api/client";
+import { api, type InboxPage, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProUser } from "@/features/api/client";
 import { planChangeLine } from "@/features/pro/price-change";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { BANK_REF_MAX, BANK_REF_MIN, canSubmitConfirm, normalizeBankRef } from "./confirm-order";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
-import { dateParam, formatVnd, grantDays, todayParam } from "./pro-format";
+import { dateParam, formatVnd, GRANT_TERMS, grantDays, grantExpiry, todayParam, type GrantTerm } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
 import { MaxLaunchSection } from "./pro-timeline-view";
 import { LoadError, TableSkeleton } from "./list-states";
@@ -106,7 +106,13 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
   const [tier, setTier] = useState<"PRO" | "MAX">("PRO");
   const [maxDays, setMaxDays] = useState("30");
   const [email, setEmail] = useState(initialEmail);
-  const [expiresAt, setExpiresAt] = useState("");
+  const [checkedEmail, setCheckedEmail] = useState(initialEmail.trim());
+  const [term, setTerm] = useState<GrantTerm>("7");
+  const [date, setDate] = useState("");
+  const expiresAt = grantExpiry(term, date);
+  // Đang có đơn chờ trả thì tặng lúc này dễ làm người ta thôi trả: nhắc, không chặn.
+  const inbox = useResource<InboxPage>(checkedEmail.includes("@") ? `/admin/pro/inbox?${new URLSearchParams({ kind: "ORDER", status: "PENDING", q: checkedEmail, size: "10", page: "1" })}` : null);
+  const pending = inbox.data?.items.flatMap((item) => (item.kind === "ORDER" && item.order.user.email.toLowerCase() === checkedEmail.toLowerCase() ? [item.order] : []))[0];
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [notify, setNotify] = useState(true);
@@ -119,6 +125,7 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
       onClose={onClose}
       onSubmit={async () => {
         const address = email.trim();
+        if (tier === "PRO" && term === "date" && !dateParam(date)) throw new Error(text.grantDate);
         const common = { email: address, note: note.trim() || undefined, message: notify ? message.trim() || undefined : undefined, notify };
         if (tier === "MAX") await api("/admin/pro/grants/max", { method: "POST", body: { ...common, days: toInt(maxDays) } });
         else await api("/admin/pro/grants", { method: "POST", body: { ...common, expiresAt: dateParam(expiresAt) } });
@@ -127,7 +134,13 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
     >
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="grant-email">{text.email}</Label>
-        <Input id="grant-email" type="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@gmail.com" className="h-11 md:h-10" />
+        <Input id="grant-email" type="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} onBlur={() => setCheckedEmail(email.trim())} placeholder="ten@gmail.com" className="h-11 md:h-10" />
+        {pending && (
+          <p role="status" className="flex items-start gap-2 text-ui text-warning">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+            <span className="min-w-0 wrap-anywhere">{text.grantPending(pending.code, pending.plan, formatVnd(pending.amountVnd))}</span>
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="grant-tier">{text.tierField}</Label>
@@ -148,7 +161,25 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
           <p className="text-meta text-muted-foreground">{text.maxGrantNote}</p>
         </div>
       ) : (
-        <DateField locale={locale} id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
+        <>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="grant-term">{text.grantTerm}</Label>
+            <Select value={term} onValueChange={(value) => setTerm(value as GrantTerm)}>
+              <SelectTrigger id="grant-term" className="h-11 md:h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {GRANT_TERMS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {text.grantTerms[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {term !== "date" && expiresAt && <p className="text-meta text-muted-foreground tabular-nums">{text.grantUntil(expiresAt.split("-").reverse().join("/"))}</p>}
+          </div>
+          {term === "date" && <DateField locale={locale} id="grant-expires" label={text.grantDate} value={date} onChange={setDate} />}
+        </>
       )}
       <TextField id="grant-note" label={text.note} value={note} onChange={setNote} isMultiline />
       <div className="flex flex-col gap-1.5">

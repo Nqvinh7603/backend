@@ -17,11 +17,11 @@ Ansible giữ phần việc phải làm trên máy, viết sao cho chạy lại 
 
 Cuối tuần, một người trong team SSH vào vá hệ điều hành cho 10 máy web, reboot máy cuối cùng rồi gập laptop đi ngủ. Sáng thứ Hai cả cụm vẫn trả lời, chỉ chậm hơn mọi ngày. Dò một lúc mới thấy có một máy không phục vụ gì cả: máy đã lên, app trên đó thì không. Chẳng ai biết nó nằm im từ lúc nào.
 
-Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những việc cứ lặp lại sau khi hệ thống đã chạy, dân vận hành gọi chung là day-2. Làm nhiều thành quen tay, mà đã quen tay thì ít ai ghi lại hay kiểm tra bước cuối.
+Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những việc cứ lặp lại sau khi hệ thống đã chạy, dân vận hành gọi chung là day-2. Vì làm nhiều thành quen nên ít ai ghi lại các bước hay kiểm tra bước cuối.
 
-## Viết buổi vá máy thành playbook
+## Playbook Ansible vá server theo từng đợt
 
-Đây là cả buổi hôm đó viết lại bằng Ansible:
+Đây là toàn bộ việc vá máy hôm đó, viết lại bằng Ansible:
 
 ```yaml
 - hosts: "{{ target }}"
@@ -52,13 +52,13 @@ Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những v
 
 Đoạn hay bị bỏ quên là chỗ đợi `/readiness`. Thiếu nó thì job báo xanh trong khi app đang chết, và vì đã xanh nên không ai vào xem nữa. Playbook restart service cũng cần đúng đoạn đó.
 
-Việc thứ ba nên đưa vào sớm là dọn log. Tìm file cũ hơn 14 ngày bằng `ansible.builtin.find`, xoá bằng `ansible.builtin.file` với `state: absent`, đừng viết `rm -rf`. Dùng module thì lần đầu chạy được với `--check --diff`: nó kể sẽ đổi những gì mà chưa đụng vào máy. Vì sao log làm đầy đĩa thì xem [bài này](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
+Việc thứ ba nên đưa vào sớm là dọn log. Tìm file cũ hơn 14 ngày bằng `ansible.builtin.find`, xoá bằng `ansible.builtin.file` với `state: absent`, đừng viết `rm -rf`. Dùng module thì lần đầu chạy được với `--check --diff`: nó liệt kê những gì sẽ đổi mà chưa sửa gì trên máy. Vì sao log làm đầy đĩa thì xem [bài này](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
 
 Chạy lại playbook lần thứ hai mà kết quả vẫn như cũ gọi là [idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/). Nhờ vậy đang chạy dở mà đứt mạng thì cứ chạy lại từ đầu. Khi playbook nhiều lên, đọc thêm cách [chia role và giấu mật khẩu bằng Vault](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
 
-## Ai được bấm nút
+## Phân quyền chạy playbook bằng Rundeck
 
-Tới đây playbook chạy được từ laptop của bất cứ ai có khoá SSH vào production. Nghĩa là muốn cho dev tự restart app thì phải đưa khoá cho dev. Rundeck đứng ở giữa để khỏi phải làm vậy.
+Tới đây playbook chạy được từ laptop của bất cứ ai có khoá SSH vào production. Nghĩa là muốn cho dev tự restart app thì phải đưa khoá cho dev. Rundeck giữ khoá và chạy playbook thay cho họ, nên bạn không phải đưa khoá cho ai.
 
 ```mermaid
 flowchart LR
@@ -72,9 +72,9 @@ Mỗi playbook thành một job. Người bấm chọn `env` và `target` từ d
 
 Quyền thì chia theo mức nguy hiểm. Dev được restart app ở cả staging và prod. Vá máy và dọn đĩa ở prod để cho nhóm vận hành. Lịch vá mình sẽ đặt staging đêm thứ Ba, prod đêm thứ Năm, để có hai ngày xem bản vá có gây chuyện gì không. Job xong hay lỗi đều nhắn vào kênh chat của team.
 
-Đổi lại, bạn có thêm một server phải nuôi, mà server này giữ khoá vào mọi máy khác. Team hai ba người với vài playbook thì chạy từ CI là đủ. [Bài so sánh với cron và AWX](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/) nói kỹ hơn chỗ này.
+Đổi lại, bạn phải vận hành thêm một server, mà server này giữ khoá vào mọi máy khác. Team hai ba người với vài playbook thì chạy từ CI là đủ. [Bài so sánh với cron và AWX](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/) nói kỹ hơn chỗ này.
 
-## Khi có người hỏi hôm qua ai đụng vào máy này
+## Xem lịch sử chạy job trong Rundeck để audit
 
 Rundeck lưu sẵn ai chạy job nào, lúc mấy giờ, tham số gì. Output của Ansible ghi task nào `changed`, tức là máy đã bị đổi ở đâu. Đẩy cả hai về Loki hoặc Elasticsearch thì vài tháng sau vẫn tìm ra.
 
@@ -82,9 +82,9 @@ Còn một chỗ hở: chính cái job cũng sửa được trên giao diện, v
 
 ## Bài tập
 
-### Bài 1: Dev cần tự restart app
+### Bài 1: Tạo job Rundeck cho dev tự restart app
 
-Dev muốn tự restart `order-api` ở prod mỗi khi app treo, khỏi phải gọi người trực. Bạn dựng job này thế nào để đưa cho họ mà vẫn ngủ được?
+Dev muốn tự restart `order-api` ở prod mỗi khi app treo, khỏi phải gọi người trực. Bạn dựng job này thế nào để giao cho họ mà prod vẫn an toàn?
 
 ::::deep[Lời giải Bài 1]
 Một job `restart-order-api` gọi playbook có `serial: 1`: rút một máy khỏi load balancer, restart, đợi readiness trả 200, trả lại, rồi mới sang máy tiếp theo. Tham số chỉ có `env`, chọn từ danh sách.

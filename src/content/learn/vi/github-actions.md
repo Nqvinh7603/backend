@@ -1,14 +1,14 @@
 ---
 title: GitHub Actions
-goal: Mỗi lần push, một máy khác tự chạy hết test, và chỉ khi xanh mới đóng image.
+goal: Mỗi lần push, GitHub tự chạy hết test, và chỉ build image khi mọi test đều qua.
 minutes: 40
 ---
 
 Sáu giờ kém mười, bạn sửa một câu báo lỗi, thấy nhỏ quá nên push luôn không chạy test. Sáng hôm sau `main` hỏng, và người phát hiện là một người khác vừa kéo code về.
 
-Quên thì ai cũng quên. Để khỏi phải nhớ, giao việc chạy test cho một chiếc máy khác, cứ có code mới là nó chạy. Việc này gọi là CI (continuous integration), và GitHub có sẵn dịch vụ làm nó, tên là GitHub Actions.
+Ai cũng có lúc quên, nên các nhóm thường để một máy khác tự chạy test mỗi khi có code mới. Việc này gọi là CI (continuous integration), và GitHub có sẵn dịch vụ để làm, tên là GitHub Actions.
 
-## Nhờ một máy khác chạy test
+## Viết workflow GitHub Actions để tự động chạy test
 
 Tạo nhánh `them-ci`, rồi tạo file dưới đây. Phải đúng đường dẫn, vì GitHub chỉ tìm ở `.github/workflows`:
 
@@ -38,9 +38,9 @@ jobs:
       - run: ./mvnw -B verify
 ```
 
-Cả file là một workflow. `on` nói khi nào chạy: có commit mới trên `main`, và có pull request. `permissions` chỉ cho nó đọc code.
+Cả file là một workflow, tức là quy trình tự động GitHub chạy giúp bạn. `on` quy định khi nào chạy: khi có commit mới trên `main`, và khi có pull request. `permissions` chỉ cho workflow đọc code.
 
-Trong `jobs` có một job tên `test`, làm lần lượt từng step. Dòng `uses` gọi một step người khác viết sẵn, tên là action: `checkout` tải code của bạn về, `setup-java` cài JDK 25 và giữ lại thư viện Maven đã tải cho lần sau. Dòng `run` là lệnh của bạn. `verify` biên dịch, chạy mọi test rồi đóng jar, còn `-B` tắt các câu hỏi, vì không có ai ngồi đó trả lời.
+Trong `jobs` có một job (công việc) tên `test`, chạy lần lượt từng bước (step). Dòng `uses` dùng một bước người khác viết sẵn, gọi là action: `checkout` tải code của bạn về, `setup-java` cài JDK 25 và giữ lại thư viện Maven đã tải cho lần sau. Dòng `run` là lệnh bạn tự viết. `verify` biên dịch, chạy mọi test và đóng gói file jar, còn `-B` bảo Maven đừng dừng lại để hỏi.
 
 Push nhánh và mở pull request:
 
@@ -52,25 +52,25 @@ gh pr create --fill
 gh pr checks --watch
 ```
 
-Lệnh cuối đợi và báo kết quả. Muốn đọc log từng bước thì vào trang PR, bấm vào `test`.
+Lệnh cuối đợi rồi báo kết quả: xanh là đạt, đỏ là có lỗi. Muốn đọc log từng bước thì vào trang PR, bấm vào `test`.
 
-Làm trên Windows thì lần đầu hay đỏ với câu `./mvnw: Permission denied`. Linux đòi file có quyền "được chạy", mà Windows không có quyền đó để ghi vào Git. Bật một lần rồi commit:
+Nếu bạn dùng Windows, lần đầu hay gặp lỗi `./mvnw: Permission denied`. Linux chỉ chạy file có quyền thực thi (execute), mà Windows không có quyền này nên Git chưa ghi lại. Bật một lần rồi commit:
 
 ```bash
 git update-index --chmod=+x mvnw
 ```
 
-## Chiếc máy đó không biết gì về bạn
+## Runner chạy job trên máy ảo mới và báo lỗi qua exit code
 
-Máy chạy job gọi là runner, một máy ảo Linux vừa được tạo ra cho riêng job này, xong thì bỏ. Nó không có database của bạn, không có `.env`, không có file bạn quên commit. Vì vậy test xanh ở đó đáng tin hơn xanh trên máy bạn.
+Máy chạy job gọi là runner, ở đây là máy ảo Linux tạo riêng cho job này và bị xoá khi job xong. Nó không có database của bạn, không có `.env`, không có file bạn quên commit. Vì vậy test đạt trên runner đáng tin hơn test đạt trên máy bạn.
 
-Runner không đọc chữ trong log để biết test hỏng. Nó nhìn mã thoát (exit code): lệnh nào kết thúc cũng trả về một số, 0 là ổn. Có test hỏng thì Maven trả số khác 0, step đó đỏ, các step sau bị bỏ qua, và cả job đỏ.
+Runner không đọc chữ trong log để biết test hỏng. Nó xem mã thoát (exit code): lệnh nào kết thúc cũng trả về một số, 0 là thành công. Khi có test hỏng, Maven trả về số khác 0, step đó đỏ, các step sau bị bỏ qua, và cả job đỏ.
 
-Gặp test lúc xanh lúc đỏ, đừng bấm chạy lại cho tới khi xanh. Thường nó có lỗi thật, về giờ giấc hoặc thứ tự chạy.
+Test lúc đạt lúc hỏng dù code không đổi thì đừng bấm chạy lại cho tới khi xanh. Thường nó có lỗi thật, ví dụ phụ thuộc giờ chạy hoặc thứ tự các test.
 
-## Xanh rồi mới đóng image
+## Build Docker image và đẩy lên GHCR sau khi test đạt
 
-Thêm job thứ hai để build image và đưa lên GHCR, registry của GitHub. YAML hiểu cấu trúc qua khoảng thụt đầu dòng, nên `image` phải thụt đúng bằng `test`. Lệch một dấu cách là GitHub báo `Invalid workflow file` ở tab Actions.
+Thêm job thứ hai để build image và đưa lên GHCR, kho chứa image (registry) của GitHub. YAML hiểu cấu trúc qua khoảng thụt đầu dòng, nên `image` phải thụt vào đúng bằng `test`. Lệch một dấu cách là GitHub báo `Invalid workflow file` ở tab Actions.
 
 ```yaml file=".github/workflows/ci.yml"
   image:
@@ -107,7 +107,7 @@ Thêm job thứ hai để build image và đưa lên GHCR, registry của GitHub
           cache-to: type=gha,mode=max
 ```
 
-Dòng quan trọng là `needs: test`: test đỏ thì job này không chạy, code hỏng không thành image. Dòng `if` giới hạn thêm, chỉ push vào `main` mới tạo image, pull request thì không.
+Dòng quan trọng là `needs: test`: job `image` chỉ chạy khi job `test` đạt, nên code có test hỏng không thành image. Dòng `if` giới hạn thêm: chỉ push vào `main` mới tạo image.
 
 ```mermaid
 flowchart LR
@@ -118,16 +118,16 @@ flowchart LR
     D --> F["GHCR"]
 ```
 
-Hai job là hai máy khác nhau, nên `image` phải `checkout` lại từ đầu. Vì runner nào cũng trống, `cache-from` và `cache-to` cất các layer lại cho lần sau.
+Hai job là hai máy khác nhau, nên `image` phải `checkout` lại từ đầu. Runner mới không giữ gì từ lần trước, nên `cache-from` và `cache-to` lưu các layer (các lớp tạo nên image) để lần sau build nhanh hơn.
 
-`GITHUB_TOKEN` là mật khẩu GitHub tự tạo cho mỗi job và huỷ khi job xong, bạn không phải cất gì. Mỗi image có hai tên, `latest` và mã commit. `latest` luôn bị bản mới ghi đè, còn mã commit cho biết image nào ra từ code nào.
+`GITHUB_TOKEN` là mật khẩu tạm GitHub tự tạo cho mỗi job và huỷ khi job xong, bạn không phải lưu gì. Mỗi image có hai tag (nhãn phiên bản): `latest` và mã commit. `latest` luôn chuyển sang bản mới nhất, còn mã commit cho biết image được build từ code nào.
 
-Repo public dùng runner thường của GitHub miễn phí. Repo private có một số phút miễn phí mỗi tháng, hết thì job không chạy nữa, trừ khi bạn trả thêm tiền.
+Repo public được dùng runner tiêu chuẩn của GitHub miễn phí. Repo private có một số phút miễn phí mỗi tháng, dùng hết thì job không chạy nữa, trừ khi bạn trả thêm tiền.
 
 ## Tự làm
 
 1. Tạo workflow chỉ có job `test`, mở PR, đợi xanh.
-2. Trên nhánh đó, làm hỏng một luật: trong `rejectFutureDate` đổi `isAfter` thành `isBefore`. Commit, push. PR phải đỏ, và log chỉ đúng test hỏng.
+2. Trên nhánh đó, cố ý làm sai một điều kiện kiểm tra: trong `rejectFutureDate` đổi `isAfter` thành `isBefore`. Commit, push. PR phải đỏ, và log ghi đúng tên test hỏng.
 3. Sửa lại, push, đợi xanh.
 4. Thêm job `image`, push, rồi merge PR.
 
@@ -139,21 +139,21 @@ Bạn đã đúng khi:
 ## Tự kiểm tra
 
 ::::deep[Vì sao CI cần chạy trên pull request, không chỉ trên `main`?]
-Trên `main` thì đã muộn, lỗi vào rồi. Chạy ở PR thì bạn biết trước khi gộp.
+Chạy trên `main` thì lúc biết, code lỗi đã được gộp. Chạy trên PR thì bạn biết trước khi gộp.
 ::::
 
 ::::deep[Test xanh trên máy bạn nhưng đỏ trên CI. Nghĩ tới những gì?]
-Thứ máy bạn có mà repo không có: file quên commit, biến môi trường, database đang bật sẵn. Sau đó là khác biệt về múi giờ và hệ điều hành.
+Những thứ máy bạn có mà repo không có: file quên commit, biến môi trường, database đang bật sẵn. Sau đó là khác biệt về múi giờ và hệ điều hành.
 ::::
 
 ::::deep[Vì sao image cần tag là mã commit khi đã có `latest`?]
-`latest` luôn bị ghi đè bởi bản mới. Khi bản mới hỏng, bạn cần gọi đúng tên bản cũ để quay lại.
+`latest` luôn chuyển sang bản mới. Khi bản mới có lỗi, bạn cần tag của bản cũ để chạy lại nó.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[CI trong dự án của bạn làm những gì?]{level=junior}
-**Mỗi pull request, một máy sạch biên dịch và chạy hết test, kể cả test với PostgreSQL thật. Gộp vào `main` thì nó chạy lại, rồi đóng image và đưa lên registry.**
+**Với mỗi pull request, một máy ảo mới biên dịch code và chạy hết test, kể cả test với PostgreSQL thật. Khi gộp vào `main`, CI chạy lại test, rồi build image và đẩy lên registry.**
 
-Job đóng image cần job test xanh, nên bản hỏng không thành image. Mỗi image mang mã commit, nhờ vậy em biết bản nào đang chạy và quay lại được.
+Job build image chỉ chạy khi job test đạt, nên code có test hỏng không thành image. Mỗi image có tag là mã commit, nhờ vậy em biết bản nào đang chạy và quay lại bản cũ được.
 :::

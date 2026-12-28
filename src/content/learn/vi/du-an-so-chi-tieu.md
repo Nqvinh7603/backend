@@ -5,11 +5,11 @@ minutes: 90
 kind: project
 ---
 
-Sổ chi tiêu theo bạn từ đầu chặng mà tới giờ vẫn là những mẩu code rời, mỗi bài một mẩu. Giờ ghép lại thành một chương trình tối nay mở lên ghi tiền ăn trưa được.
+Trong chặng này, mỗi bài bạn viết một đoạn code cho Sổ chi tiêu. Dự án này ghép chúng thành một chương trình dùng được để ghi chi tiêu hằng ngày.
 
-## Cuốn sổ nhận lệnh gõ
+## Các lệnh add, list và report của Sổ chi tiêu
 
-Dòng có dấu `>` là bạn gõ, còn lại là máy trả lời:
+Lệnh `add` thêm một khoản chi, `list` in các khoản theo ngày, `report` in tổng từng nhóm trong tháng. Dòng có dấu `>` là bạn gõ, còn lại là kết quả:
 
 ```text
 > add 2026-12-03 TRANSPORT 90000 Đổ xăng
@@ -25,18 +25,18 @@ TRANSPORT: 90000
 Tổng: 135000
 ```
 
-## Sáu bước, bước nào cũng có thứ để chạy
+## Chia dự án Sổ chi tiêu thành sáu bước
 
-Làm xong bước nào chạy bước đó, bước sau dùng lại kiểu dữ liệu của bước trước:
+Làm xong bước nào thì chạy thử bước đó, vì bước sau dùng lại code của bước trước:
 
 1. Mô tả một khoản chi, chặn số tiền sai.
 2. Giữ nhiều khoản, xếp theo ngày.
 3. Tính tổng theo nhóm trong một tháng.
-4. Hiểu câu lệnh người dùng gõ, sai thì báo.
-5. Ghép lại và nộp cho máy chấm.
+4. Đọc lệnh người dùng gõ, báo lỗi khi sai.
+5. Ghép lại và nộp cho máy chấm (hệ thống chấm bài tự động).
 6. Lưu ra file trên máy của bạn.
 
-## Bước 1: một khoản chi
+## Bước 1: tạo record Expense và kiểm tra số tiền
 
 ```java run
 enum Category {
@@ -66,11 +66,11 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Phở bò]
 Báo lỗi: Số tiền phải lớn hơn 0
 ```
 
-Đoạn `Expense { … }` là constructor viết gọn ở bài Exception. Kiểm tra ở đây thì khoản chi 0 đồng không lọt được, dù đến từ bàn phím hay từ file.
+Đoạn `Expense { … }` là constructor viết gọn ở bài Exception, chạy mỗi khi tạo một khoản chi. Vì vậy không thể tạo khoản chi 0 đồng, dù dữ liệu đến từ bàn phím hay file.
 
-## Bước 2: cuốn sổ
+## Bước 2: lưu các khoản chi trong class Ledger
 
-Class `Ledger` giữ danh sách sau chữ `private`. Bên ngoài muốn thêm hay xem đều phải qua hai hàm của nó.
+Class `Ledger` (sổ ghi chép) giữ danh sách trong một trường `private`. Code bên ngoài phải gọi `add` để thêm và `byDate` để xem.
 
 ```java run
 enum Category {
@@ -111,9 +111,9 @@ void main() {
 
 Tiền xăng nhập trước mà in sau, vì `byDate()` trả về một danh sách mới đã xếp theo ngày. Danh sách gốc vẫn theo thứ tự nhập, và hai khoản cùng ngày cũng giữ thứ tự đó.
 
-Cho ngắn, bước 2, 3 và 6 bỏ phần kiểm tra số tiền. Chương trình của bạn thì giữ lại.
+Để code ngắn hơn, bước 2, 3 và 6 bỏ phần kiểm tra số tiền. Chương trình của bạn vẫn cần phần đó.
 
-## Bước 3: báo cáo tháng
+## Bước 3: tính tổng theo nhóm trong tháng bằng stream
 
 ```java run
 enum Category {
@@ -156,11 +156,11 @@ TRANSPORT: 90000
 Tổng: 164000
 ```
 
-Bún chả ngày 30/11 không lọt vào báo cáo tháng 12. Duyệt theo `Category.values()` thì tháng nào cũng ra cùng một thứ tự nhóm, còn gom bằng `HashMap` thì thứ tự không chắc.
+Khoản ngày 30/11 không được tính vào báo cáo tháng 12. `Category.values()` trả về các nhóm theo thứ tự khai báo, nên tháng nào cũng in cùng thứ tự. `HashMap` thì không đảm bảo thứ tự.
 
-## Bước 4: hiểu câu lệnh
+## Bước 4: đọc lệnh add và báo lỗi khi gõ sai
 
-Thử bốn lệnh `add`, ba lệnh sau hỏng theo ba kiểu: ngày không có thật, sai tên nhóm, thiếu phần cuối.
+Thử bốn lệnh `add`, ba lệnh sau sai theo ba kiểu: ngày không có thật, sai tên nhóm, thiếu phần cuối.
 
 ```java run stdin="add 2026-12-01 FOOD 45000 Phở bò\nadd 2026-02-30 FOOD 50000 Bún chả\nadd 2026-12-03 FOD 50000 Bún chả\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
@@ -208,19 +208,19 @@ Không ghi được: No enum constant Main.Category.FOD
 Không ghi được: Cần đủ ngày, nhóm, số tiền, ghi chú
 ```
 
-`startsWith("add ")` hỏi dòng có mở đầu bằng `add ` không, `substring(4)` lấy phần từ ký tự thứ năm trở đi.
+`startsWith("add ")` kiểm tra dòng có bắt đầu bằng `add ` không, `substring(4)` lấy phần từ ký tự thứ năm trở đi.
 
-`split(" ", 4)` cắt thành tối đa 4 phần. Phần cuối giữ nguyên dấu cách nên `Phở bò` không bị cắt đôi. Gõ thiếu thì mảng ngắn hơn 4 ô, nên phải kiểm tra trước khi đụng tới `parts[3]`. `Category.valueOf("FOOD")` đổi chữ thành giá trị enum, không có tên đó thì ném `IllegalArgumentException`.
+`split(" ", 4)` cắt thành tối đa 4 phần. Phần cuối giữ nguyên dấu cách nên `Phở bò` không bị cắt đôi. Gõ thiếu thì mảng ngắn hơn 4 ô, nên phải kiểm tra độ dài trước khi đọc `parts[3]`. `Category.valueOf("FOOD")` đổi chữ thành giá trị enum, không có tên đó thì ném `IllegalArgumentException`.
 
-`parse` chỉ ném lỗi, còn `main` báo cho người dùng rồi lặp tiếp. Dấu `|` trong `catch` nghĩa là bắt một trong hai kiểu. Số tiền không phải số, hoặc không lớn hơn 0, cũng rơi vào đây. Khi hết dữ liệu vào, `IO.readln()` trả về `null`, nên `while` phải hỏi trước.
+`parse` chỉ ném lỗi, còn `main` báo cho người dùng rồi lặp tiếp. Dấu `|` trong `catch` nghĩa là bắt một trong hai kiểu. Số tiền không phải số, hoặc không lớn hơn 0, cũng được bắt ở đây. Khi hết dữ liệu vào, `IO.readln()` trả về `null`, nên `while` phải kiểm tra `null` trước.
 
-## Bước 5: ghép lại
+## Bước 5: ghép các lệnh add, list và report
 
-Tới lượt bạn nối các mảnh: `add` thêm vào sổ, `list` in theo ngày, `report` in tổng từng nhóm. Xong lệnh nào chạy thử lệnh đó. Bản nộp cho máy chấm chưa dùng file.
+Bước này bạn tự ghép các phần đã viết thành ba lệnh `add`, `list`, `report`. Xong lệnh nào chạy thử lệnh đó. Bản nộp cho máy chấm chưa cần lưu ra file.
 
-## Bước 6: lưu ra file
+## Bước 6: lưu khoản chi ra file CSV
 
-Bước này làm trên máy của bạn. Mỗi khoản thành một dòng, ghi chú đứng cuối để `split(",", 4)` không cắt vào dấu phẩy của nó.
+Bước này làm trên máy của bạn. File CSV ghi mỗi khoản chi thành một dòng, các phần cách nhau bằng dấu phẩy. Ghi chú đứng cuối để `split(",", 4)` không cắt ở dấu phẩy trong ghi chú.
 
 ```java run
 enum Category {
@@ -268,11 +268,11 @@ void main() throws IOException {
 Cà phê, bánh mì
 ```
 
-`Files.write` ghi một danh sách, mỗi phần tử một dòng. Chép chương trình ở bước 5 về máy, rồi nối vào:
+`Files.write` ghi một danh sách, mỗi phần tử một dòng. Chép chương trình ở bước 5 về máy, rồi thêm phần lưu file:
 
 1. Đặt bốn hàm `toLine`, `fromLine`, `save`, `load` cạnh `main`.
 2. Trong `Ledger`, thêm trường `private final Path file = Path.of("so-chi-tieu.csv");` và hàm `void open() throws IOException { expenses.addAll(load(file)); }`. `addAll` thêm mọi phần tử của một list.
-3. Trong hàm `add` của `Ledger`, ngay sau khi thêm khoản chi, gọi `save(file, expenses);`. Đợi tới lúc thoát mới lưu thì tắt ngang là mất những khoản vừa nhập.
+3. Trong hàm `add` của `Ledger`, ngay sau khi thêm khoản chi, gọi `save(file, expenses);`. Nếu đợi lúc thoát mới lưu, đóng cửa sổ giữa chừng là mất dữ liệu.
 4. Trong `main`, gọi `ledger.open();` ngay sau khi tạo sổ. Đổi điều kiện của `while` như ở bước 4 để gõ `exit` là thoát.
 5. Ghi thêm `throws IOException` vào `add` của `Ledger` và vào `main`.
 
@@ -285,21 +285,21 @@ Chương trình trên máy bạn đã đúng khi:
 - Báo cáo của một tháng không có khoản nào in `Tổng: 0`.
 
 ::::deep[Vì sao kiểm tra số tiền trong `Expense` mà không để trong `parse`?]
-Khoản chi còn được tạo ở chỗ khác, như lúc đọc file. Đặt trong record thì mọi đường đều phải qua phép kiểm tra đó.
+Khoản chi còn được tạo ở chỗ khác, như lúc đọc file. Đặt trong record thì khoản chi được tạo ở đâu cũng được kiểm tra.
 ::::
 
 ::::deep[Vì sao tách `Ledger` ra khỏi phần đọc lệnh và in?]
-Để sau này đổi màn hình gõ lệnh thành trang web mà không phải đụng vào phần tính toán.
+Để sau này đổi màn hình gõ lệnh thành trang web mà không phải sửa phần tính toán.
 ::::
 
 ::::deep[Hai người cùng mở file này trên hai máy và cùng ghi thì sao?]
 Người lưu sau ghi đè lên người lưu trước. File không có cách nào biết điều đó, và đây là lý do chặng sau dùng database.
 ::::
 
-## Làm thêm
+## Tính năng làm thêm cho Sổ chi tiêu
 
 - Lệnh `delete 3` xoá khoản thứ ba trong danh sách.
 - Lệnh `top 2026-12` in ba khoản lớn nhất của tháng.
 - Đặt hạn mức cho từng nhóm và báo khi vượt.
 
-Giữ dự án này lại. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 4, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.
+Giữ dự án này lại. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 5, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.

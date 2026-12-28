@@ -22,7 +22,7 @@ import "./learn.css";
 
 type Text = ReturnType<typeof learnStrings>["path"];
 
-// Lộ trình (/roadmap/): sáu chặng từ số 0, rồi sáu chặng lên Middle và Senior. Đầu trang: bài nên học tiếp (một nút); người chưa biết mình bắt đầu ở đâu thì nhìn ba biển trên đường.
+// Lộ trình (/roadmap/): bảy chặng từ số 0, rồi sáu chặng lên Middle và Senior. Đầu trang: bài nên học tiếp (một nút); người chưa biết mình bắt đầu ở đâu thì nhìn ba biển trên đường.
 // Từng chặng là một trạm trên đường (cùng hình với trang chủ), vạch nối tô dần theo số bài đã học. Chặng đang học mở sẵn, hay mở theo #id. Tiến độ đọc từ kho trên máy sau hydrate, nên trang tĩnh giống nhau cho mọi người.
 // legacyIds: #chặng của lộ trình ôn phỏng vấn cũ (tới 27/12/2026 cũng ở /roadmap/), gặp thì đưa sang trang mới của nó.
 export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Locale; stages: StageInfo[]; nextStages: NextStageInfo[]; legacyIds: string[] }) {
@@ -93,7 +93,7 @@ export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Lo
   );
 }
 
-// Bài nên học tiếp: khối lớn nhất của trang, một nút. Chưa học bài nào thì là bài đầu tiên; học hết sáu chặng đầu thì là chặng 7.
+// Bài nên học tiếp: khối lớn nhất của trang, một nút. Chưa học bài nào thì là bài đầu tiên; học hết bảy chặng đầu thì là chặng 8.
 function NextLesson({ locale, text, progress, after }: { locale: Locale; text: Text; progress: ReturnType<typeof pathProgress>; after: NextStageInfo }) {
   const next = progress.next;
   const look = stageLook(next?.stage.id ?? after.id);
@@ -147,7 +147,7 @@ function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, le
   );
 }
 
-// Chặng 7 tới 12: bài viết và bài tập có sẵn. Đọc hết bài (hoặc bấm "Đã học") và nộp đúng bài tập thì có dấu tích.
+// Chặng 8 tới 13: bài viết và bài tập có sẵn. Đọc hết bài (hoặc bấm "Đã học") và nộp đúng bài tập thì có dấu tích.
 function NextStageItem({ locale, text, stage, isOpen, onToggle }: { locale: Locale; text: Text; stage: NextStageInfo; isOpen: boolean; onToggle: () => void }) {
   const isDone = useStepDone();
   const total = stage.steps.length;

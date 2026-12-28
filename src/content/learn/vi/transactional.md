@@ -4,7 +4,7 @@ goal: Gộp nhiều thao tác với database trong một hàm Java thành một 
 minutes: 30
 ---
 
-Bạn có hai nhóm Coffee và Food, giờ muốn gộp Coffee vào Food. Việc này có hai bước: chuyển hết khoản chi sang Food, rồi xoá Coffee. Viết tự nhiên thì thành một vòng lặp. Đoạn dưới đây cố ý ném lỗi ở giữa để giả làm cúp điện:
+Bạn có hai nhóm Coffee và Food, giờ muốn gộp Coffee vào Food. Việc này có hai bước: chuyển hết khoản chi sang Food, rồi xoá Coffee. Cách dễ nghĩ ra nhất là một vòng lặp. Đoạn dưới đây cố ý ném lỗi giữa hai bước để giả lập mất điện:
 
 ```java
 for (Expense expense : expenses.findByCategory(source)) {
@@ -18,9 +18,9 @@ if (moved > 0) {
 categories.delete(source);
 ```
 
-Chạy thật thì cà phê đã nằm trong Food, còn nhóm Coffee rỗng vẫn đó. Mỗi lần gọi `save` hay `delete` của repository là một transaction riêng, xong câu nào chốt câu đó. Ở bài [Transaction](https://steelreed.com/learn/transaction/) bạn chữa chuyện này bằng `BEGIN` và `COMMIT`. Trong Java thì nhờ Spring gõ hộ.
+Chạy thật thì các khoản chi đã chuyển sang Food, còn nhóm Coffee rỗng chưa bị xoá, vì mỗi lần gọi `save` hay `delete` của repository là một transaction riêng, `COMMIT` ngay khi chạy xong. Ở bài [Transaction](https://steelreed.com/learn/transaction/) bạn đã gộp nhiều câu SQL bằng `BEGIN` và `COMMIT`. Trong Java, Spring gửi hai lệnh đó khi hàm có annotation `@Transactional`.
 
-## Gộp nhóm trong một transaction
+## Dùng @Transactional để gộp hai bước vào một transaction
 
 Tạo `MergeResponse.java` trong package `category`:
 
@@ -78,7 +78,7 @@ private Category find(Long id) {
 }
 ```
 
-`@Transactional` nhờ Spring mở transaction trước khi hàm chạy, `COMMIT` khi hàm chạy xong, `ROLLBACK` khi hàm ném lỗi. Hai repository dùng chung được một transaction, vì Spring gắn kết nối database vào luồng đang chạy request.
+`@Transactional` yêu cầu Spring mở transaction trước khi hàm chạy, `COMMIT` khi hàm chạy xong, `ROLLBACK` khi hàm ném lỗi. Hai repository dùng chung được một transaction, vì Spring gắn kết nối database vào luồng (thread) đang xử lý request.
 
 Thêm đường dẫn vào `CategoryController`:
 
@@ -89,9 +89,9 @@ public MergeResponse merge(@PathVariable Long id, @PathVariable Long otherId) {
 }
 ```
 
-## Người đứng trước object thật
+## @Transactional chạy qua proxy nên gọi nội bộ không có tác dụng
 
-Nhãn thì không tự mở transaction được. Lúc khởi động, Spring thấy `CategoryService` có hàm mang nhãn này nên tạo thêm một object đứng trước nó, gọi là proxy. Controller nhận proxy chứ không nhận object thật. Tự viết thì nó như sau:
+Annotation không tự mở được transaction. Lúc khởi động, Spring thấy `CategoryService` có hàm mang `@Transactional` nên tạo thêm một object bọc ngoài object thật, gọi là proxy, rồi đưa proxy cho controller. Nếu tự viết, proxy có dạng như sau:
 
 ```java run
 class CategoryService {
@@ -156,19 +156,19 @@ Controller nhận lỗi: mất điện
   xoá nhóm rỗng
 ```
 
-Để ý hai dòng cuối: lần gọi `mergeAll` không có `BEGIN` nào. Khi đó ta đang ở bên trong object thật, `mergeAll` gọi `merge` của chính nó, nên không đi qua proxy.
+Hai dòng cuối là kết quả của `mergeAll`, và không có `BEGIN` nào. Proxy chuyển lời gọi sang object thật, rồi `mergeAll` gọi `merge` của chính object đó, nên lần gọi `merge` này không đi qua proxy.
 
-Đây là cách `@Transactional` hay mất tác dụng nhất, và không có lỗi nào được báo. Đặt nhãn lên hàm mà bên ngoài gọi vào, hoặc chuyển hàm kia sang class khác.
+Đây là trường hợp `@Transactional` mất tác dụng hay gặp nhất, và Spring không báo lỗi. Cách sửa là đặt annotation lên hàm được class khác gọi (ở đây là `mergeAll`), hoặc chuyển `merge` sang class khác.
 
-## Lỗi nào thì rollback
+## @Transactional rollback với RuntimeException và Error
 
-Trong code trên, proxy chỉ bắt `RuntimeException`. Spring thật cũng gần như vậy: mặc định nó rollback với `RuntimeException` và `Error`. Checked exception như `IOException` thì nó vẫn `COMMIT`. Muốn khác thì ghi `@Transactional(rollbackFor = Exception.class)`.
+Trong code trên, proxy chỉ bắt `RuntimeException`. Spring thật cũng gần như vậy: mặc định nó rollback với `RuntimeException` và `Error`. Với checked exception (loại lỗi Java bắt bạn phải `catch` hoặc khai báo `throws`) như `IOException`, nó vẫn `COMMIT`. Muốn rollback với cả loại này thì ghi `@Transactional(rollbackFor = Exception.class)`.
 
 Còn nếu bạn tự `catch` trong hàm rồi bỏ qua, proxy không thấy lỗi nào nên cũng `COMMIT`.
 
-## Vì sao update không cần save nữa
+## Hibernate tự UPDATE entity đã sửa nhờ dirty checking
 
-Log của một lần gộp thật, đã rút gọn. Muốn xem trên máy mình thì thêm `logging.level.org.springframework.orm.jpa=debug` vào `application.properties`:
+Dưới đây là log của một lần gộp thật, đã rút gọn. Muốn xem trên máy mình thì thêm `logging.level.org.springframework.orm.jpa=debug` vào `application.properties`:
 
 ```text
 Creating new transaction with name [com.example.expenses.category.CategoryService.merge]
@@ -179,7 +179,7 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-Câu `delete` đi sau dòng "Initiating transaction commit", dù trong code nó được gọi trước đó. Hibernate gom các lần sửa và xoá entity lại, thường tới ngay trước `COMMIT` mới gửi. Cũng lúc ấy, nó so từng entity đã đọc với bản chép lúc đọc lên, khác chỗ nào thì gửi `UPDATE`.
+Câu `delete` đi sau dòng "Initiating transaction commit", dù trong code nó được gọi trước đó. Hibernate, thư viện chạy bên dưới repository, gom các lần sửa và xoá entity lại, thường tới ngay trước `COMMIT` mới gửi. Cũng lúc đó, nó so từng entity đã đọc với bản sao giữ từ lúc đọc. Entity nào bị đổi thì nó gửi `UPDATE`. Cơ chế này gọi là dirty checking.
 
 Nhờ vậy hàm sửa khoản chi trong `ExpenseService` bỏ được dòng `save`:
 
@@ -195,7 +195,7 @@ public ExpenseResponse update(Long id, ExpenseRequest request) {
 }
 ```
 
-Gọn thật, nhưng người đọc code lần đầu sẽ tưởng bạn quên, nên trong dự án có dòng chú thích ở trên cùng.
+Code ngắn hơn, nhưng người đọc lần đầu dễ tưởng bạn quên gọi `save`, nên dự án có dòng chú thích ở trên cùng.
 
 ## Tự làm
 
@@ -227,7 +227,7 @@ Dùng dòng lệnh thì gõ `curl -i -X POST http://localhost:8080/api/categorie
 ## Tự kiểm tra
 
 ::::deep[Bỏ `@Transactional` khỏi `merge` bản cuối thì chuyện gì xảy ra?]
-Request trả 500, trong log có `No active transaction for update or delete query`. Câu `@Modifying` không chịu chạy khi chưa có transaction. Lỗi này may mắn, vì nó lộ ra ngay.
+Request trả 500, trong log có `No active transaction for update or delete query`. Câu `@Modifying` không chịu chạy khi chưa có transaction. Lỗi này dễ phát hiện vì nó xuất hiện ngay lần gọi đầu tiên.
 ::::
 
 ::::deep[Vì sao không nên gửi email ở giữa hàm `@Transactional`?]
@@ -235,7 +235,7 @@ Email đã gửi thì `ROLLBACK` không lấy lại được. Trong lúc chờ m
 ::::
 
 ::::deep[Vì sao `private` không hợp với `@Transactional`?]
-Proxy là class con và ghi đè hàm để chen `BEGIN` vào. Hàm `private` thì class con không ghi đè được, nên annotation bị bỏ qua.
+Proxy là class con và ghi đè hàm để mở transaction trước khi gọi hàm thật. Hàm `private` thì class con không ghi đè được, nên annotation bị bỏ qua.
 ::::
 
 ## Khi phỏng vấn hỏi

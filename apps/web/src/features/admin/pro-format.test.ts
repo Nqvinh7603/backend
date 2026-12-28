@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateParam, detailEntries, formatVnd, grantDays, parseProDays, questionLink, todayParam, withQuery } from "./pro-format";
+import { dateParam, detailEntries, formatVnd, grantDays, grantExpiry, parseProDays, questionLink, todayParam, withQuery } from "./pro-format";
 
 describe("formatVnd", () => {
   it("Given 79000, Then 79.000đ", () => expect(formatVnd(79000)).toBe("79.000đ"));
@@ -60,4 +60,16 @@ describe("grantDays", () => {
     expect(grantDays("2026-12-01", now)).toBe(1);
   });
   it("Given no end date, Then null (no expiry)", () => expect(grantDays("", now)).toBeNull());
+});
+
+describe("grantExpiry", () => {
+  const now = new Date(2026, 11, 29, 6, 3);
+  it("Given 7 days on 29 December, Then it ends on 5 January and the mail says 7 days", () => {
+    expect(grantExpiry("7", "", now)).toBe("2027-01-05");
+    expect(grantDays(grantExpiry("7", "", now), now)).toBe(7);
+  });
+  it("Given a picked date or no end date, Then the date is kept or left empty", () => {
+    expect(grantExpiry("date", "2027-02-01", now)).toBe("2027-02-01");
+    expect(grantExpiry("forever", "2027-02-01", now)).toBe("");
+  });
 });

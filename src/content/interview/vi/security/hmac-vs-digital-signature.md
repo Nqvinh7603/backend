@@ -12,14 +12,14 @@ quiz:
   question: "Webhook gửi kèm `sha256(secret + body)` để bên nhận kiểm tra. Vấn đề là gì và nên dùng gì?"
   options:
     - "Không vấn đề, SHA-256 đủ mạnh nên ghép secret là an toàn"
-    - "Tự chế dễ dính length extension; dùng HMAC chuẩn, so constant-time"
+    - "Tự viết dễ bị length extension; dùng HMAC chuẩn, so constant-time"
     - "Nên đổi sang MD5 để nhanh hơn với body lớn"
     - "Chỉ cần HTTPS là đủ, có thể bỏ chữ ký đi"
   answer: 1
-  why: "`sha256(secret + message)` dính length extension attack: biết hash là nối thêm dữ liệu được mà không cần secret. HMAC miễn nhiễm; HTTPS chỉ bảo vệ đường truyền, không bảo vệ chính thông điệp."
+  why: "`sha256(secret + message)` bị length extension attack: biết hash là nối thêm dữ liệu được mà không cần secret. HMAC miễn nhiễm; HTTPS chỉ bảo vệ đường truyền, không bảo vệ chính thông điệp."
   wrong:
     - "SHA-256 mạnh ở chống va chạm, nhưng ai biết hash vẫn tính tiếp được hash của body có nối thêm dữ liệu."
-    - "MD5 cũng dính length extension, lại còn bị phá về va chạm. Vấn đề ở đây không phải tốc độ."
+    - "MD5 cũng bị length extension, lại còn bị phá về va chạm. Vấn đề ở đây không phải tốc độ."
     - "HTTPS chỉ bảo vệ đường truyền, không cho biết ai gửi. Ai biết URL webhook cũng POST tới được."
 ---
 

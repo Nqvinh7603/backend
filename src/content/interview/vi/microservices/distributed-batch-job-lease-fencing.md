@@ -8,7 +8,7 @@ tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]
 related: [distributed-scheduled-jobs-quartz-shedlock, idempotency-distributed-systems, redis-lock-fencing-token]
 quiz:
-  question: "Worker A giành chunk với lease 60 giây rồi bị GC pause 90 giây; worker B đã lấy lại chunk. A tỉnh dậy định ghi kết quả. Cái gì chặn A?"
+  question: "Worker A giành chunk với lease 60 giây rồi bị GC pause 90 giây; worker B đã lấy lại chunk. A chạy tiếp và định ghi kết quả. Cái gì chặn A?"
   options:
     - "`FOR UPDATE SKIP LOCKED` tự huỷ transaction của A khi lease hết"
     - "Không cần chặn: A và B cho cùng kết quả nên ghi hai lần vô hại"

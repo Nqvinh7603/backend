@@ -17,17 +17,17 @@ Callers should only know an interface, so you can swap the implementation and wr
 :::
 
 ::::sheet
-### Two tools for abstraction
-**Abstraction** keeps the behaviour callers need and hides the implementation. Neither can be instantiated directly with `new`.
+### Abstract class and interface compared
+Both hide the implementation, and neither can be created with `new`.
 
 | | Abstract class | Interface |
 | --- | --- | --- |
 | Instance fields, constructor | Yes | No |
 | Inheritance | `extends` one | `implements` many |
-| Use when | One family sharing code | A shared capability |
+| Use when | Subclasses share data | Callers need a contract |
 
-### The modern interface
-"Interfaces only have abstract methods" was true up to Java 7. Java 8 added **`default`** and `static`, Java 9 `private`; still no instance state.
+### Default, static and private interface methods
+Java 8 added `default` and `static`, and Java 9 added `private`. Interfaces still have no fields for each object.
 
 ```java
 interface Notifier {
@@ -40,8 +40,8 @@ interface Notifier {
 }
 ```
 
-### Clashing default methods
-Two interfaces with the same default method: the class **must override** it. Without a clash, a class method always wins ("**class wins**").
+### Two interfaces with the same default method
+A class that implements both must override it. If its parent class already has that method, Java uses the parent's.
 
 ```java
 class C implements A, B {
@@ -51,15 +51,15 @@ class C implements A, B {
 }
 ```
 
-### Sealed interfaces
-Java 17: only classes listed in `permits` may implement it, so the compiler checks the **`switch` is exhaustive**, no `default` needed.
+### Sealed interfaces and exhaustive switch
+Only classes listed in `permits` may implement a **sealed interface** (Java 17). The compiler then checks that a `switch` covers every case.
 
 - `sealed interface PaymentResult permits Success, Failure`
-- Combine with records and switch pattern matching
-- Add a new case: incomplete switches fail to compile
+- Often used with records and pattern matching
+- A `switch` that misses a new type won't compile
 
-### Initialization order
-**Static before instance, parent before child**, initializers before the constructor body. The static part runs once, when the class loads.
+### Initialization order of parent and child classes
+Java runs the static parts first, then finishes the parent's part before the child's. Static parts run once, when the class is first used.
 
 ```mermaid
 flowchart TD
@@ -71,23 +71,23 @@ flowchart TD
 ```
 
 ### Remember
-- Backends favour interfaces: easy to swap implementations and mock.
-- Default methods exist to evolve an already-public interface.
-- Abstract classes have constructors, run through `super(...)`.
-- A second `new Child()` runs only the instance part.
+- Callers that know only an interface are easy to test.
+- `default` lets you add a method without breaking old classes.
+- An abstract class's constructor runs through `super(...)`.
+- A second `new Child()` doesn't run the static part again.
 ### Interview points
-- Abstract class or interface? → Shared family state, or a contract.
-- Two interfaces, same default method? → Must override, delegate via `A.super.hello()`.
-- What do sealed interfaces give you? → Sum types, compiler-checked exhaustive switch.
+- When do you use an abstract class? → When subclasses share fields and steps.
+- What if two interfaces share a default method? → Override it and call `A.super.hello()`.
+- What do sealed interfaces give you? → A compile error when a `switch` misses a case.
 ### Common mistakes
-- Parent constructor calls an overridden method: child field still `null`, NPE.
-- Leaking `this` (listeners, threads) from inside a constructor.
+- The parent constructor calls an overridden method while child fields are still `null`.
+- Passing `this` to a listener or thread inside a constructor.
 - Thinking an abstract class must have at least one abstract method.
 ::::
 
 `CheckoutService` calls `StripeClient` directly in 14 places. With only Stripe around, nobody minds. Then the company signs with VNPay, and adding a second gateway means reopening all 14 to squeeze in an `if`. The checkout tests also call the real Stripe sandbox, which makes every CI run 6 minutes slower.
 
-## Fourteen calls behind one interface
+## Moving StripeClient behind a PaymentGateway interface
 
 Read those 14 places again, and checkout needs just one thing: charge this order and tell me how it went. It doesn't need to know about Stripe or VNPay, HTTP or gRPC. Write exactly that need down as an interface:
 
@@ -103,9 +103,9 @@ public sealed interface PaymentResult permits Success, Failure { }
 
 `CheckoutService` takes a `PaymentGateway` through its constructor. Production passes a `StripeGateway`, tests pass a fake of a few lines, and those 6 minutes are gone. Adding VNPay means adding a class, with no change in checkout.
 
-Two things in the code deserve a look. `supportsRefund` has a body thanks to `default`, so you can add it to an interface that many classes already implement without breaking any of them. And `PaymentResult` is `sealed`, meaning there are exactly two kinds of result. Add a third later, and any `switch` that doesn't handle it won't compile. To keep that benefit, leave the `default` branch out of the `switch`. This suits a closed set, such as results or statuses. `PaymentGateway` has to stay open, because more gateways will come.
+Two things in the code deserve a look. `supportsRefund` has a body thanks to `default`, so you can add it to an interface that many classes already implement without breaking any of them. And `PaymentResult` is `sealed`, meaning there are exactly two kinds of result. Add a third later, and any `switch` that doesn't handle it won't compile. To keep that benefit, leave the `default` branch out of the `switch`. `sealed` suits things with a fixed number of kinds, such as results or statuses. `PaymentGateway` shouldn't be `sealed`, because more gateways will be added.
 
-## VnpayGateway dies at startup
+## NullPointerException from an overridden method in the constructor
 
 With the second class written, the two gateways turn out to have a lot in common: build a request, make an HTTP call, read the response. Moving the common part into a parent called `BasePaymentGateway` sounds sensible. That version goes to staging, and `VnpayGateway` throws a `NullPointerException` at startup, on a `private final` field that clearly has a value assigned.
 
@@ -122,7 +122,7 @@ VnpayGateway(Path keyDir) {
 
 This rescues old code when you can't change the parent. In a parent class of your own, fixing the cause is still better. Compile with `-Xlint:this-escape` and `javac` warns about constructors of `public` classes that call an overridable method.
 
-## When a parent class is worth it
+## When to use an abstract class
 
 An abstract class can do two things an interface can't: it has fields for each object, and it has a constructor. In return, a class gets only one parent, while it can implement as many interfaces as it likes.
 
@@ -140,15 +140,15 @@ public abstract class HttpGateway implements PaymentGateway {
 }
 ```
 
-`charge` is `final`, so no subclass can change the sequence; they only fill in the two blanks. This is called the Template Method pattern. Checkout still knows only `PaymentGateway`. If a gateway with its own SDK comes along, it implements the interface directly and never touches the parent.
+`charge` is `final`, so no subclass can change the sequence; they only write `buildRequest` and `parse`. This is called the Template Method pattern. Checkout still knows only `PaymentGateway`. If a gateway with its own SDK comes along, it implements the interface directly and never touches the parent.
 
-When all you share is a few functions, such as signing a request or formatting an amount, I don't build a parent class. Put them in a `RequestSigner` and pass it to the constructor; it is easier to test and nobody is tied to an inheritance tree. Also stop when a subclass has to override a method just to throw `UnsupportedOperationException`. The parent is promising something its child can't do. [SOLID with Java examples](https://steelreed.com/en/posts/solid-voi-vi-du-java/) goes further into this.
+When all you share is a few functions, such as signing a request or formatting an amount, I don't build a parent class. Put them in a `RequestSigner` and pass it to the constructor; it is easier to test and nobody is tied to an inheritance tree. Also stop when a subclass has to override a method just to throw `UnsupportedOperationException`. The parent then declares something the child can't do. [SOLID with Java examples](https://steelreed.com/en/posts/solid-voi-vi-du-java/) goes further into this.
 
 ## Exercises
 
-### Exercise 1: Review the AI's `BaseNotifier`
+### Exercise 1: Find the initialization bug in `BaseNotifier`
 
-The PR says "refactor only, no behavior change". On staging, `EmailNotifier` throws a `NullPointerException` at startup. Find the bug, say which test would catch it, then fix it.
+An AI refactored the notification code into an abstract class. The PR says "refactor only, no behavior change". On staging, `EmailNotifier` throws a `NullPointerException` at startup. Find the bug, say which test would catch it, then fix it.
 
 ```java
 abstract class BaseNotifier {
@@ -174,7 +174,7 @@ The smallest fix is a factory `EmailNotifier.create(dir)` that reads the file fi
 "No behavior change" in the PR is wrong as well. Moving the file read into the parent's constructor changes the initialization order.
 ::::
 
-### Exercise 2: Can a receptionist be given a room
+### Exercise 2: Abstract class or interface for hotel employees
 
 A hotel has receptionists and housekeepers, and only housekeepers are assigned rooms to clean. The AI offers two designs. (A) An abstract class `Employee` with `assign(Room)`, which `Receptionist` overrides with `throw new UnsupportedOperationException()`. (B) `Employee` implements the interface `Payable`, and only `Housekeeper` also implements `RoomAssignable`. Which one do you pick, and what would change your mind?
 

@@ -10,12 +10,13 @@
 .ns-buy button, .ns-buy .ps-action { min-height: 48px; }
 
 .ns-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 28px; }
-.ns-slot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
+.ns-slot { position: relative; display: flex; flex-direction: column; }
 .ns-book { position: relative; display: flex; justify-content: center; padding: 28px 6px 0; cursor: pointer; outline-offset: 2px; }
 .ns-book > svg { width: 100%; max-width: 168px; height: auto; overflow: hidden; border-radius: 4px 12px 12px 4px; transition: transform var(--dur-slow) var(--ease-out); }
 .ns-book[aria-pressed="true"] > svg { transform: translateY(-20px); }
-/* Thanh kệ: một tấm trắng liền, bo ở hai đầu; ô của cuốn đang mở tô xanh. */
-.ns-plank { display: flex; min-height: 76px; flex-direction: column; justify-content: space-between; border: 1px solid var(--border); border-left-width: 0; background: var(--card); padding: 6px 6px 6px 8px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+/* Thanh kệ: một tấm trắng liền, bo ở hai đầu; ô của cuốn đang mở tô xanh. Ô giãn bằng ô cao nhất trong hàng, để tên
+   hai, ba dòng không đẩy bìa của cuốn đó lên. */
+.ns-plank { display: flex; flex: 1; min-height: 86px; flex-direction: column; justify-content: space-between; border: 1px solid var(--border); border-left-width: 0; background: var(--card); padding: 6px 6px 6px 8px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .ns-plank > :last-child { color: var(--muted-foreground); }
 .ns-slot:is(:nth-child(4n + 1)) .ns-plank { border-left-width: 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
 .ns-slot:is(:nth-child(4n)) .ns-plank { border-radius: 0 var(--radius-xl) var(--radius-xl) 0; }

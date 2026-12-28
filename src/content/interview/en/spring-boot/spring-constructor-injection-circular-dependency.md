@@ -8,7 +8,7 @@ tags: [di, constructor-injection, circular-dependency]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-primary, spring-bean-lifecycle-beanpostprocessor]
 quiz:
-  question: "`A` takes `B` in its constructor and `B` takes `A` in its constructor, on Spring Boot 3. What happens?"
+  question: "`A` takes `B` in its constructor and `B` takes `A` in its constructor, on Spring Boot 4. What happens?"
   options:
     - "Startup fails: neither bean can be created first, the cycle is reported"
     - "Spring creates an early proxy to break the cycle and the app runs fine"

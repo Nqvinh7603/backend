@@ -8,7 +8,7 @@ tags: [oracle, isolation-level, mvcc, undo]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking, transaction-gay-hai-va-cach-tim]
 related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql, lost-update-write-skew-serializable]
 quiz:
-  question: "A report reads the orders table for 40 minutes while the app keeps writing, then dies with ORA-01555. Why?"
+  question: "A report reads the orders table for 40 minutes while the app keeps writing, then fails with ORA-01555. Why?"
   options:
     - "The app locked the table and the report waited too long"
     - "The report read uncommitted data"

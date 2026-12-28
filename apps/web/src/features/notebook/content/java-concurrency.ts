@@ -1,6 +1,6 @@
 import type { Notebook } from "../types";
 
-// Sổ tay Java concurrency: thread, synchronized và volatile, executor, CompletableFuture, virtual thread. Theo Java 21/25.
+// Sổ tay Java concurrency: thread, synchronized và volatile, executor, CompletableFuture, virtual thread. Theo Java 25 LTS.
 // Luật độ dài ở types.ts.
 export const javaConcurrency: Notebook = {
   id: "java-concurrency",
@@ -13,19 +13,19 @@ export const javaConcurrency: Notebook = {
   pages: [
     {
       id: "threads",
-      title: { vi: "Thread", en: "Threads" },
+      title: { vi: "Thread trong Java", en: "Threads in Java" },
       topics: ["concurrency"],
       blocks: [
         {
           id: "process-thread",
-          title: { vi: "Process và thread", en: "Process vs thread" },
+          title: { vi: "Khác nhau giữa process và thread", en: "Process vs thread" },
           key: {
-            vi: "Các thread trong một process chung heap, mỗi thread một stack riêng.",
-            en: "Threads in one process share the heap; each has its own stack.",
+            vi: "Các thread trong một process dùng chung heap, còn mỗi thread có stack riêng.",
+            en: "Threads in one process share the heap, while each thread has its own stack.",
           },
           hook: {
-            vi: "Chung heap: trao đổi rẻ, nhưng dễ giẫm chân nhau.",
-            en: "Shared heap: cheap to share, easy to collide.",
+            vi: "Biến cục bộ nằm trên stack riêng, nhưng object nó trỏ tới có thể dùng chung.",
+            en: "A local variable lives on its own stack, but the object it points to may be shared.",
           },
           points: [],
           art: {
@@ -33,46 +33,46 @@ export const javaConcurrency: Notebook = {
             head: ["", { vi: "Riêng", en: "Own" }, { vi: "Chung", en: "Shared" }],
             rows: [
               ["Process", { vi: "bộ nhớ, tài nguyên", en: "memory, resources" }, { vi: "gần như không", en: "almost nothing" }],
-              ["Thread", { vi: "stack, PC", en: "stack, PC" }, { vi: "heap, biến static", en: "heap, static fields" }],
+              ["Thread", "stack, program counter", { vi: "heap, biến static", en: "heap, static fields" }],
             ],
           },
         },
         {
           id: "start-run",
-          title: "start() vs run()",
+          title: { vi: "Khác nhau giữa start() và run()", en: "start() vs run()" },
           key: {
-            vi: "start() tạo thread mới; gọi run() chỉ chạy trên thread hiện tại.",
-            en: "start() spawns a new thread; calling run() runs on the current one.",
+            vi: "start() tạo một thread mới để chạy; gọi run() thì chạy trên thread hiện tại.",
+            en: "start() runs the task on a new thread; calling run() runs it on the current thread.",
           },
           points: [
             {
-              vi: "Gọi start() lần hai: IllegalThreadStateException.",
-              en: "Calling start() twice: IllegalThreadStateException.",
+              vi: "Gọi start() lần thứ hai sẽ ném IllegalThreadStateException.",
+              en: "Calling start() a second time throws IllegalThreadStateException.",
             },
             {
-              vi: "Thực tế dùng executor, ít khi `new Thread`.",
-              en: "In practice use an executor, rarely `new Thread`.",
+              vi: "Code thật thường gửi việc vào executor, ít khi tự `new Thread`.",
+              en: "Real code usually submits tasks to an executor and rarely calls `new Thread`.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "Thread t = new Thread(() -> work());" },
-              { code: "t.start();", note: { vi: "thread mới", en: "new thread" } },
-              { code: "t.run();", note: { vi: "cùng thread: sai", en: "same thread: wrong" } },
+              { code: "t.start();", note: { vi: "chạy trên thread mới", en: "runs on a new thread" } },
+              { code: "t.run();", note: { vi: "sai: vẫn chạy trên thread hiện tại", en: "wrong: still the current thread" } },
             ],
           },
         },
         {
           id: "states",
-          title: { vi: "Vòng đời thread", en: "Thread lifecycle" },
+          title: { vi: "Vòng đời và sáu trạng thái của thread", en: "Thread lifecycle and its six states" },
           key: {
-            vi: "Sáu trạng thái: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED.",
-            en: "Six states: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED.",
+            vi: "Thread có sáu trạng thái: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING và TERMINATED.",
+            en: "A thread has six states: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED.",
           },
           hook: {
-            vi: "BLOCKED chỉ là chờ monitor; chờ Lock là WAITING.",
-            en: "BLOCKED means waiting for a monitor; waiting on a Lock is WAITING.",
+            vi: "Thread chờ vào `synchronized` là BLOCKED, còn chờ `ReentrantLock.lock()` là WAITING.",
+            en: "A thread waiting to enter `synchronized` is BLOCKED; one waiting in `ReentrantLock.lock()` is WAITING.",
           },
           points: [],
           art: {
@@ -82,7 +82,7 @@ export const javaConcurrency: Notebook = {
               { vi: "Khi nào", en: "When" },
             ],
             rows: [
-              ["RUNNABLE", { vi: "đang chạy, chờ CPU, cả khi chặn I/O", en: "running, ready, even blocked on I/O" }],
+              ["RUNNABLE", { vi: "đang chạy, chờ CPU, hoặc platform thread đang chờ I/O", en: "running, waiting for CPU, or a platform thread blocked on I/O" }],
               ["BLOCKED", { vi: "chờ vào synchronized", en: "waiting to enter synchronized" }],
               ["WAITING", "wait(), join(), park()"],
               ["TIMED_WAITING", "sleep(ms), wait(ms), join(ms)"],
@@ -91,15 +91,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "race",
-          title: "Race condition",
+          title: { vi: "Race condition khi nhiều thread chạy count++", en: "Race condition when threads run count++" },
           key: {
-            vi: "`count++` là đọc, cộng, ghi: hai thread chạy cùng lúc thì mất lượt cộng.",
-            en: "`count++` is read, add, write: two threads at once lose increments.",
+            vi: "`count++` gồm đọc, cộng, ghi; hai thread chạy xen nhau có thể mất một lần cộng.",
+            en: "`count++` is a read, an add and a write, so two interleaved threads can lose an increment.",
           },
           points: [
             {
-              vi: "Sửa: synchronized, AtomicInteger, hoặc đừng chia sẻ.",
-              en: "Fix: synchronized, AtomicInteger, or don't share.",
+              vi: "Cách sửa: dùng `synchronized`, AtomicInteger, hoặc không chia sẻ biến đó.",
+              en: "To fix it, use `synchronized` or AtomicInteger, or stop sharing the variable.",
+            },
+            {
+              vi: "Test thường không bắt được vì lỗi phụ thuộc lịch chạy thread.",
+              en: "Tests often miss it because the bug depends on thread scheduling.",
             },
           ],
           art: {
@@ -108,25 +112,29 @@ export const javaConcurrency: Notebook = {
               { vi: "A đọc 5", en: "A reads 5" },
               { vi: "B đọc 5", en: "B reads 5" },
               { vi: "A ghi 6", en: "A writes 6" },
-              { vi: "B ghi 6: mất một lượt", en: "B writes 6: one lost" },
+              { vi: "B ghi 6: mất một lần cộng", en: "B writes 6: one increment lost" },
             ],
           },
         },
         {
           id: "interrupt",
-          title: "Interrupt",
+          title: { vi: "Dừng thread bằng interrupt()", en: "Stopping a thread with interrupt()" },
           key: {
-            vi: "interrupt() chỉ bật cờ nhờ dừng; thread phải tự kiểm và tự thoát.",
-            en: "interrupt() only sets a please-stop flag; the thread must check it and exit.",
+            vi: "interrupt() chỉ bật cờ yêu cầu dừng; code trong thread phải tự kiểm tra và thoát.",
+            en: "interrupt() only sets a flag asking the thread to stop; its code must check and exit.",
           },
           points: [
             {
-              vi: "Khi ném InterruptedException, cờ đã bị xoá.",
-              en: "When InterruptedException is thrown, the flag is cleared.",
+              vi: "Thread đang sleep() sẽ nhận InterruptedException và cờ bị xoá.",
+              en: "A thread in sleep() gets an InterruptedException and its flag is cleared.",
             },
             {
-              vi: "Đừng nuốt im lặng: bật lại cờ hoặc ném tiếp.",
-              en: "Never swallow it: restore the flag or rethrow.",
+              vi: "Bắt được thì bật lại cờ hoặc ném tiếp, đừng bỏ qua.",
+              en: "When you catch it, restore the flag or rethrow; never ignore it.",
+            },
+            {
+              vi: "Vòng lặp tính toán phải tự kiểm tra `isInterrupted()`.",
+              en: "A compute loop has to check `isInterrupted()` itself.",
             },
           ],
           art: {
@@ -143,67 +151,71 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "daemon",
-          title: "Daemon thread",
+          title: { vi: "Daemon thread và lúc JVM thoát", en: "Daemon threads and JVM exit" },
           key: {
-            vi: "JVM thoát khi chỉ còn daemon thread; thread thường giữ JVM sống.",
-            en: "The JVM exits when only daemon threads remain; normal threads keep it alive.",
+            vi: "JVM thoát khi chỉ còn daemon thread; một thread thường còn chạy thì JVM chưa thoát.",
+            en: "The JVM exits once only daemon threads remain; one running non-daemon thread keeps it up.",
           },
           points: [
             {
-              vi: "Daemon bị cắt ngang, `finally` có thể không chạy.",
-              en: "Daemons are cut off; `finally` may never run.",
+              vi: "JVM thoát là daemon dừng ngay, khối `finally` có thể không chạy.",
+              en: "Daemon threads stop abruptly at JVM exit, so `finally` may not run.",
             },
             {
-              vi: "Gọi setDaemon(true) trước start().",
-              en: "Call setDaemon(true) before start().",
+              vi: "Phải gọi setDaemon(true) trước start(), nếu không sẽ ném exception.",
+              en: "Call setDaemon(true) before start(), or it throws an exception.",
             },
             {
-              vi: "Virtual thread luôn là daemon.",
-              en: "Virtual threads are always daemon.",
+              vi: "Virtual thread luôn là daemon, setDaemon(false) sẽ ném exception.",
+              en: "Virtual threads are always daemon; setDaemon(false) throws an exception.",
             },
           ],
         },
         {
           id: "deadlock",
-          title: "Deadlock",
+          title: { vi: "Deadlock giữa hai thread", en: "Deadlock between two threads" },
           key: {
-            vi: "Hai thread giữ khoá và chờ khoá của nhau: treo mãi, JVM không tự gỡ.",
-            en: "Two threads hold locks the other needs: stuck forever; the JVM won't break it.",
+            vi: "Deadlock là hai thread giữ khoá của mình và chờ khoá của nhau mãi mãi.",
+            en: "A deadlock is two threads each holding a lock and waiting forever for the other's.",
           },
           hook: {
-            vi: "DB tự rollback một bên; JVM thì không.",
-            en: "A database rolls one side back; the JVM doesn't.",
+            vi: "Database tự phát hiện deadlock và rollback một transaction; JVM để các thread treo.",
+            en: "A database detects a deadlock and rolls back one transaction; the JVM leaves the threads stuck.",
           },
           points: [
             {
-              vi: "Khoá theo cùng một thứ tự toàn cục.",
-              en: "Acquire locks in one global order.",
+              vi: "Phòng tránh bằng cách luôn lấy khoá theo cùng một thứ tự.",
+              en: "Prevent it by always taking the locks in the same order.",
             },
             {
-              vi: "Hoặc tryLock có timeout.",
-              en: "Or use tryLock with a timeout.",
+              vi: "tryLock có timeout cho phép bỏ cuộc rồi thử lại.",
+              en: "tryLock with a timeout lets a thread give up and retry.",
             },
             {
-              vi: "Tìm bằng thread dump (jstack): báo deadlock.",
-              en: "Find it with a thread dump (jstack): it reports deadlocks.",
+              vi: "Thread dump từ `jstack` chỉ ra các thread đang deadlock.",
+              en: "A thread dump from `jstack` names the deadlocked threads.",
             },
           ],
         },
         {
           id: "threadlocal",
-          title: "ThreadLocal",
+          title: { vi: "ThreadLocal trong thread pool", en: "ThreadLocal in a thread pool" },
           key: {
-            vi: "ThreadLocal: mỗi thread giữ một bản riêng của biến.",
-            en: "ThreadLocal: each thread holds its own copy of a variable.",
+            vi: "ThreadLocal cho mỗi thread một giá trị riêng của cùng một biến.",
+            en: "ThreadLocal gives each thread its own value of the same variable.",
           },
           points: [
             {
-              vi: "Thread trong pool sống lâu: luôn remove() trong finally.",
-              en: "Pooled threads live long: always remove() in finally.",
+              vi: "Thread trong pool được dùng lại, nên gọi remove() trong `finally`.",
+              en: "Pool threads are reused, so call remove() in `finally`.",
             },
             {
-              vi: "Quên remove: rò bộ nhớ, lộ dữ liệu request trước.",
-              en: "Forget it: memory leaks, the previous request's data leaks.",
+              vi: "Quên remove() thì rò bộ nhớ và lộ dữ liệu request trước.",
+              en: "Without remove() you leak memory and expose the previous request's data.",
+            },
+            {
+              vi: "Transaction của Spring, SecurityContext và MDC đều dựa trên ThreadLocal.",
+              en: "Spring transactions, SecurityContext and MDC all rely on ThreadLocal.",
             },
           ],
         },
@@ -215,8 +227,8 @@ export const javaConcurrency: Notebook = {
             en: "What states can a Java thread be in?",
           },
           a: {
-            vi: "NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED; BLOCKED là chờ monitor.",
-            en: "NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED; BLOCKED means waiting for a monitor.",
+            vi: "Có sáu trạng thái: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING và TERMINATED. BLOCKED là chờ vào synchronized, còn WAITING là chờ thread khác đánh thức hoặc kết thúc.",
+            en: "There are six: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED. BLOCKED means waiting to enter synchronized; WAITING means waiting for another thread to wake it or finish.",
           },
           question: { topic: "concurrency", slug: "java-thread-lifecycle-states" },
         },
@@ -226,27 +238,27 @@ export const javaConcurrency: Notebook = {
             en: "What do you do after catching InterruptedException?",
           },
           a: {
-            vi: "Bật lại cờ bằng interrupt() hoặc ném tiếp; đừng nuốt im lặng.",
-            en: "Restore the flag with interrupt() or rethrow; never swallow it.",
+            vi: "Em ném tiếp nếu method cho phép; nếu không thì gọi Thread.currentThread().interrupt() để bật lại cờ rồi thoát. Bỏ qua exception thì code bên ngoài không biết thread đã được yêu cầu dừng.",
+            en: "I rethrow it if the method allows; otherwise I call Thread.currentThread().interrupt() to restore the flag and then exit. If I ignore it, the calling code never learns the thread was asked to stop.",
           },
           question: { topic: "concurrency", slug: "interruptedexception-handling" },
         },
         {
           q: { vi: "Race condition là gì?", en: "What is a race condition?" },
           a: {
-            vi: "Kết quả phụ thuộc thứ tự chạy của thread, như `count++` mất lượt.",
-            en: "The result depends on thread timing, like `count++` losing updates.",
+            vi: "Là lỗi khi kết quả phụ thuộc vào thứ tự chạy của các thread. Ví dụ hai thread cùng chạy `count++`, cả hai đọc 5 rồi cùng ghi 6, nên mất một lần cộng.",
+            en: "It is a bug where the result depends on the order threads run in. For example, two threads run `count++`, both read 5 and both write 6, so one increment is lost.",
           },
           question: { topic: "concurrency", slug: "java-race-condition" },
         },
       ],
       recall: [
-        { vi: "Thread chung heap, riêng stack.", en: "Threads share the heap, not stacks." },
-        { vi: "start() tạo thread, run() thì không.", en: "start() spawns a thread; run() doesn't." },
-        { vi: "BLOCKED: chờ vào synchronized.", en: "BLOCKED: waiting to enter synchronized." },
-        { vi: "count++ không nguyên tử.", en: "count++ is not atomic." },
-        { vi: "Bắt InterruptedException: bật lại cờ.", en: "Caught InterruptedException: restore the flag." },
-        { vi: "ThreadLocal trong pool: luôn remove().", en: "ThreadLocal in a pool: always remove()." },
+        { vi: "Các thread chung heap, mỗi thread có stack riêng.", en: "Threads share the heap; each has its own stack." },
+        { vi: "start() tạo thread mới, run() chạy trên thread hiện tại.", en: "start() uses a new thread; run() uses the current one." },
+        { vi: "BLOCKED là đang chờ vào khối synchronized.", en: "BLOCKED means waiting to enter a synchronized block." },
+        { vi: "count++ gồm ba bước nên không nguyên tử.", en: "count++ takes three steps, so it isn't atomic." },
+        { vi: "Bắt InterruptedException thì bật lại cờ hoặc ném tiếp.", en: "After catching InterruptedException, restore the flag or rethrow." },
+        { vi: "Dùng ThreadLocal trong pool phải remove() trong finally.", en: "With ThreadLocal in a pool, call remove() in finally." },
       ],
     },
     {
@@ -259,21 +271,21 @@ export const javaConcurrency: Notebook = {
       blocks: [
         {
           id: "three-problems",
-          title: { vi: "Ba vấn đề", en: "Three problems" },
+          title: { vi: "Tính nguyên tử, tính nhìn thấy và thứ tự lệnh", en: "Atomicity, visibility and ordering" },
           key: {
-            vi: "Code đa luồng phải đúng ba thứ: nguyên tử, nhìn thấy, thứ tự.",
-            en: "Concurrent code must get three things right: atomicity, visibility, ordering.",
+            vi: "Code đa luồng đúng cần ba điều: tính nguyên tử, tính nhìn thấy và thứ tự.",
+            en: "Correct concurrent code needs three things: atomicity, visibility and ordering.",
           },
           hook: {
-            vi: "volatile = nhìn thấy; synchronized = nhìn thấy + độc quyền.",
-            en: "volatile = visibility; synchronized = visibility + exclusion.",
+            vi: "volatile đảm bảo tính nhìn thấy và thứ tự; synchronized đảm bảo cả ba.",
+            en: "volatile guarantees visibility and ordering; synchronized guarantees all three.",
           },
           points: [],
           art: {
             kind: "table",
             head: [{ vi: "Vấn đề", en: "Problem" }, { vi: "Lỗi", en: "Bug" }, "synchronized", "volatile"],
             rows: [
-              [{ vi: "Nguyên tử", en: "Atomicity" }, { vi: "count++ mất lượt", en: "count++ loses updates" }, "✓", "✗"],
+              [{ vi: "Nguyên tử", en: "Atomicity" }, { vi: "count++ mất lần cộng", en: "count++ loses increments" }, "✓", "✗"],
               [{ vi: "Nhìn thấy", en: "Visibility" }, { vi: "thread khác đọc giá trị cũ", en: "another thread reads a stale value" }, "✓", "✓"],
               [{ vi: "Thứ tự", en: "Ordering" }, { vi: "JIT, CPU đảo lệnh", en: "JIT or CPU reorders" }, "✓", "✓"],
             ],
@@ -281,15 +293,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "synchronized",
-          title: "synchronized",
+          title: { vi: "Khoá monitor với synchronized", en: "Locking a monitor with synchronized" },
           key: {
-            vi: "synchronized lấy monitor của một object: mỗi lúc chỉ một thread ở trong.",
-            en: "synchronized takes an object's monitor: one thread inside at a time.",
+            vi: "synchronized lấy monitor của một object, nên mỗi lúc chỉ một thread chạy đoạn đó.",
+            en: "synchronized takes an object's monitor, so only one thread runs that code at a time.",
           },
           points: [
             {
-              vi: "Nên khoá object `private final`, đừng khoá chuỗi.",
-              en: "Lock a `private final` object, never a string.",
+              vi: "Hai method synchronized của cùng object chặn nhau vì chung `this`.",
+              en: "Two synchronized methods of one object block each other: both lock `this`.",
+            },
+            {
+              vi: "Khoá trên object `private final`; String có thể bị nơi khác khoá.",
+              en: "Lock on a `private final` object; other code may lock the same String.",
             },
           ],
           art: {
@@ -307,15 +323,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "reentrant",
-          title: { vi: "Tái nhập", en: "Reentrancy" },
+          title: { vi: "Khoá tái nhập (reentrant)", en: "Reentrant locking" },
           key: {
-            vi: "Thread đang giữ khoá được vào lại chính khoá đó: JVM đếm số lần.",
-            en: "A thread holding a lock may enter it again: the JVM counts the holds.",
+            vi: "Thread đang giữ khoá được vào lại chính khoá đó, JVM đếm số lần vào.",
+            en: "A thread that holds a lock can enter it again, and the JVM counts the entries.",
           },
           points: [
             {
-              vi: "Thoát hết các lần vào thì mới nhả khoá.",
-              en: "Released only when every hold has exited.",
+              vi: "Số lần đếm về 0 thì khoá mới được nhả.",
+              en: "The lock is released only when the count returns to 0.",
+            },
+            {
+              vi: "ReentrantLock cũng vậy: unlock() phải đủ số lần lock().",
+              en: "ReentrantLock works the same way: each lock() needs its own unlock().",
             },
           ],
           art: {
@@ -334,15 +354,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "happens-before",
-          title: "Happens-before",
+          title: { vi: "Quan hệ happens-before", en: "The happens-before relation" },
           key: {
-            vi: "A happens-before B: B chắc chắn thấy mọi thứ A đã ghi.",
-            en: "A happens-before B: B is guaranteed to see everything A wrote.",
+            vi: "A happens-before B nghĩa là B chắc chắn thấy mọi thứ A đã ghi.",
+            en: "A happens-before B means B is guaranteed to see everything A wrote.",
           },
           points: [
             {
-              vi: "Không có quan hệ này: không cam kết thấy gì.",
-              en: "Without this relation: no visibility guarantee at all.",
+              vi: "Thiếu quan hệ này, thread khác có thể đọc giá trị cũ.",
+              en: "Without it, another thread may read a stale value.",
+            },
+            {
+              vi: "Tính bắc cầu: ghi biến thường trước biến volatile cũng được thấy.",
+              en: "It is transitive: plain writes made before a volatile write are visible too.",
             },
           ],
           art: {
@@ -358,15 +382,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "volatile",
-          title: "volatile",
+          title: { vi: "Biến volatile làm cờ dừng thread", en: "A volatile field as a stop flag" },
           key: {
-            vi: "volatile cho nhìn thấy và thứ tự, không cho nguyên tử.",
-            en: "volatile gives visibility and ordering, not atomicity.",
+            vi: "volatile đảm bảo tính nhìn thấy và thứ tự, nhưng không làm count++ nguyên tử.",
+            en: "volatile guarantees visibility and ordering, but it doesn't make count++ atomic.",
           },
           points: [
             {
-              vi: "Hợp khi giá trị mới không phụ thuộc giá trị cũ.",
-              en: "Fits when the new value doesn't depend on the old.",
+              vi: "Dùng khi giá trị mới không phụ thuộc giá trị cũ.",
+              en: "Use it when the new value doesn't depend on the old one.",
+            },
+            {
+              vi: "Mảng volatile chỉ áp dụng cho tham chiếu, phần tử thì không.",
+              en: "On an array, volatile covers the reference, not the elements.",
             },
           ],
           art: {
@@ -374,26 +402,30 @@ export const javaConcurrency: Notebook = {
             lines: [
               {
                 code: "volatile boolean running = true;",
-                note: { vi: "cờ dừng: đúng", en: "stop flag: correct" },
+                note: { vi: "đúng: cờ dừng thread", en: "correct: a stop flag" },
               },
               {
                 code: "volatile int count; count++;",
-                note: { vi: "vẫn mất lượt", en: "still loses updates" },
+                note: { vi: "sai: vẫn mất lần cộng", en: "wrong: still loses increments" },
               },
             ],
           },
         },
         {
           id: "atomic",
-          title: { vi: "Atomic và CAS", en: "Atomics and CAS" },
+          title: { vi: "AtomicInteger và CAS (compare-and-swap)", en: "AtomicInteger and CAS (compare-and-swap)" },
           key: {
-            vi: "AtomicInteger dùng CAS: so sánh rồi đổi, trượt thì thử lại, không khoá.",
-            en: "AtomicInteger uses CAS: compare and swap, retry on failure, no lock.",
+            vi: "AtomicInteger dùng CAS: giá trị chưa đổi thì ghi, đã đổi thì đọc lại và thử.",
+            en: "AtomicInteger uses CAS: it writes if the value is unchanged, otherwise rereads and retries.",
           },
           points: [
             {
-              vi: "Tranh chấp cao chỉ để đếm: LongAdder nhanh hơn.",
-              en: "High-contention counting only: LongAdder is faster.",
+              vi: "Rất nhiều thread cùng đếm thì LongAdder nhanh hơn AtomicLong.",
+              en: "When many threads count at once, LongAdder is faster than AtomicLong.",
+            },
+            {
+              vi: "Lỗi ABA: giá trị đổi rồi về cũ, dùng AtomicStampedReference.",
+              en: "ABA problem: a value changes and changes back; use AtomicStampedReference.",
             },
           ],
           art: {
@@ -401,7 +433,7 @@ export const javaConcurrency: Notebook = {
             lines: [
               {
                 code: "counter.incrementAndGet();",
-                note: { vi: "++ nguyên tử", en: "atomic ++" },
+                note: { vi: "cộng 1 nguyên tử", en: "atomic increment" },
               },
               {
                 code: "map.merge(key, 1, Integer::sum);",
@@ -415,15 +447,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "reentrantlock",
-          title: "synchronized vs ReentrantLock",
+          title: { vi: "Khác nhau giữa synchronized và ReentrantLock", en: "synchronized vs ReentrantLock" },
           key: {
-            vi: "Mặc định synchronized; cần tryLock, timeout, fair hay nhiều Condition thì ReentrantLock.",
-            en: "Default to synchronized; for tryLock, timeouts, fairness or several Conditions, ReentrantLock.",
+            vi: "Mặc định dùng synchronized; cần tryLock, timeout hoặc khoá công bằng thì dùng ReentrantLock.",
+            en: "Use synchronized by default, and ReentrantLock when you need tryLock, a timeout or fairness.",
           },
           points: [
             {
-              vi: "Cả hai đều tái nhập, đều đảm bảo happens-before.",
-              en: "Both are reentrant and both give happens-before.",
+              vi: "Cả hai đều tái nhập được và đảm bảo happens-before.",
+              en: "Both are reentrant and both guarantee happens-before.",
+            },
+            {
+              vi: "ReentrantLock tạo được nhiều Condition; synchronized chỉ có một hàng chờ.",
+              en: "ReentrantLock can have several Conditions; synchronized has a single wait set.",
             },
           ],
           art: {
@@ -433,22 +469,26 @@ export const javaConcurrency: Notebook = {
               { code: "try { work(); }" },
               {
                 code: "finally { lock.unlock(); }",
-                note: { vi: "quên là giữ khoá mãi", en: "forget it: held forever" },
+                note: { vi: "thiếu dòng này thì khoá không được nhả", en: "without this the lock is never released" },
               },
             ],
           },
         },
         {
           id: "dcl",
-          title: "Double-checked locking",
+          title: { vi: "volatile trong double-checked locking", en: "volatile in double-checked locking" },
           key: {
-            vi: "Singleton kiểm hai lần phải có volatile, kẻo thread khác thấy object dựng dở.",
-            en: "A double-checked singleton needs volatile, or another thread may see a half-built object.",
+            vi: "Thiếu volatile trong double-checked locking, thread khác có thể thấy object chưa khởi tạo xong.",
+            en: "Without volatile in double-checked locking, another thread may see a partly constructed object.",
           },
           points: [
             {
-              vi: "Gọn hơn: holder class hoặc enum.",
-              en: "Simpler: a holder class or an enum.",
+              vi: "Kiểm tra lần hai vì thread khác có thể vừa tạo xong.",
+              en: "The second check is there because another thread may have just created it.",
+            },
+            {
+              vi: "Holder class hoặc enum gọn hơn: JVM chỉ khởi tạo một lần.",
+              en: "A holder class or an enum is simpler: the JVM initializes it once.",
             },
           ],
           art: {
@@ -469,8 +509,8 @@ export const javaConcurrency: Notebook = {
             en: "How does volatile differ from synchronized?",
           },
           a: {
-            vi: "volatile chỉ cho nhìn thấy và thứ tự; synchronized thêm độc quyền, nên nguyên tử.",
-            en: "volatile gives visibility and ordering; synchronized adds exclusion, hence atomicity.",
+            vi: "volatile đảm bảo thread khác thấy giá trị mới nhất, nhưng không khoá nên count++ vẫn sai. synchronized cho mỗi lúc một thread vào, nên cả đoạn code bên trong là nguyên tử.",
+            en: "volatile makes other threads see the latest value, but it doesn't lock, so count++ is still wrong. synchronized lets one thread in at a time, so the whole block is atomic.",
           },
           question: { topic: "concurrency", slug: "volatile-happens-before" },
         },
@@ -480,8 +520,8 @@ export const javaConcurrency: Notebook = {
             en: "How does synchronized work?",
           },
           a: {
-            vi: "Lấy monitor của object, tái nhập được; nhả khoá happens-before lần khoá sau.",
-            en: "It takes the object's monitor, reentrantly; unlock happens-before the next lock.",
+            vi: "Thread phải lấy được monitor của object thì mới vào, thread khác tới sau sẽ BLOCKED. Khi nhả khoá, mọi thay đổi của nó được thread lấy khoá tiếp theo nhìn thấy.",
+            en: "A thread must take the object's monitor to enter; later threads become BLOCKED. When it releases the lock, the next thread to take it sees all of its changes.",
           },
           question: { topic: "concurrency", slug: "synchronized-how-it-works" },
         },
@@ -491,19 +531,19 @@ export const javaConcurrency: Notebook = {
             en: "When use ReentrantLock over synchronized?",
           },
           a: {
-            vi: "Khi cần tryLock, timeout, khoá công bằng hoặc nhiều Condition.",
-            en: "When you need tryLock, timeouts, fairness or several Conditions.",
+            vi: "Em dùng ReentrantLock khi cần tryLock có timeout, khoá công bằng hoặc nhiều Condition. Còn lại em dùng synchronized vì ngắn hơn và JVM tự nhả khoá khi có exception.",
+            en: "I use ReentrantLock when I need tryLock with a timeout, fairness or several Conditions. Otherwise I use synchronized: it is shorter, and the JVM releases the lock on an exception.",
           },
           question: { topic: "concurrency", slug: "synchronized-vs-reentrantlock" },
         },
       ],
       recall: [
-        { vi: "Ba thứ: nguyên tử, nhìn thấy, thứ tự.", en: "Three things: atomicity, visibility, ordering." },
-        { vi: "synchronized method thường: khoá this.", en: "synchronized instance method: locks this." },
-        { vi: "synchronized tái nhập được.", en: "synchronized is reentrant." },
+        { vi: "Cần đủ nguyên tử, nhìn thấy và thứ tự.", en: "You need atomicity, visibility and ordering." },
+        { vi: "Method thường có synchronized thì khoá trên this.", en: "A synchronized instance method locks on this." },
+        { vi: "Thread đang giữ khoá được vào lại khoá đó.", en: "A thread holding a lock can enter it again." },
         { vi: "volatile không làm count++ nguyên tử.", en: "volatile doesn't make count++ atomic." },
-        { vi: "Đếm nhiều thread: AtomicInteger, LongAdder.", en: "Shared counters: AtomicInteger, LongAdder." },
-        { vi: "unlock() luôn trong finally.", en: "unlock() always in finally." },
+        { vi: "Nhiều thread cùng đếm: dùng AtomicInteger hoặc LongAdder.", en: "For shared counters, use AtomicInteger or LongAdder." },
+        { vi: "Với ReentrantLock, luôn gọi unlock() trong finally.", en: "With ReentrantLock, always call unlock() in finally." },
       ],
     },
     {
@@ -516,81 +556,99 @@ export const javaConcurrency: Notebook = {
       blocks: [
         {
           id: "why-pool",
-          title: { vi: "Vì sao cần pool", en: "Why a pool" },
+          title: { vi: "Lý do dùng thread pool", en: "Why use a thread pool" },
           key: {
-            vi: "Thread nền tạo tốn kém: pool tái dùng thread và giới hạn số lượng.",
-            en: "Platform threads are costly to create: a pool reuses them and caps their number.",
+            vi: "Thread pool dùng lại thread có sẵn và giới hạn số thread chạy cùng lúc.",
+            en: "A thread pool reuses existing threads and limits how many run at once.",
           },
           points: [
             {
-              vi: "Mỗi thread nền giữ một thread OS và stack riêng.",
-              en: "Each platform thread holds an OS thread and its own stack.",
+              vi: "Mỗi platform thread chiếm một thread hệ điều hành và stack riêng.",
+              en: "Each platform thread takes up an OS thread and its own stack.",
+            },
+            {
+              vi: "Virtual thread tạo rất rẻ nên không cần pool.",
+              en: "Virtual threads are cheap to create, so they don't need a pool.",
             },
           ],
           art: {
             kind: "flow",
             steps: [
               "submit(task)",
-              { vi: "hàng đợi", en: "queue" },
-              { vi: "worker rảnh lấy", en: "a free worker takes it" },
-              { vi: "chạy", en: "run" },
+              { vi: "việc vào hàng đợi", en: "task is queued" },
+              { vi: "worker rảnh lấy việc", en: "a free worker takes it" },
+              { vi: "worker chạy việc", en: "the worker runs it" },
             ],
           },
         },
         {
           id: "tpe-flow",
           title: {
-            vi: "ThreadPoolExecutor nhận việc",
-            en: "How ThreadPoolExecutor takes a task",
+            vi: "Thứ tự ThreadPoolExecutor xử lý việc mới",
+            en: "How ThreadPoolExecutor handles a new task",
           },
           key: {
-            vi: "Core trước, rồi hàng đợi, rồi thêm thread tới max, cuối cùng từ chối.",
-            en: "Core threads first, then the queue, then extra threads up to max, then reject.",
+            vi: "Pool tạo thread tới core, rồi xếp hàng đợi, rồi tăng tới max, rồi từ chối.",
+            en: "The pool adds threads up to core, then queues, then grows to max, then rejects.",
           },
           hook: {
-            vi: "Hàng đợi vô hạn thì không bao giờ vượt core.",
-            en: "With an unbounded queue, it never grows past core.",
+            vi: "Hàng đợi không giới hạn thì không bao giờ đầy, nên pool không vượt quá core.",
+            en: "An unbounded queue never fills up, so the pool never grows past core.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Thread vượt core tự kết thúc khi rảnh quá keepAliveTime.",
+              en: "Threads above core end after being idle longer than keepAliveTime.",
+            },
+          ],
           art: {
             kind: "flow",
             steps: [
-              { vi: "< core: thread mới", en: "< core: new thread" },
-              { vi: "vào hàng đợi", en: "enqueue" },
-              { vi: "đầy: thêm tới max", en: "full: grow to max" },
-              { vi: "vẫn đầy: từ chối", en: "still full: reject" },
+              { vi: "chưa đủ core: tạo thread", en: "below core: add a thread" },
+              { vi: "đủ core: vào hàng đợi", en: "at core: queue it" },
+              { vi: "hàng đợi đầy: tăng tới max", en: "queue full: grow to max" },
+              { vi: "đã tới max: từ chối", en: "at max: reject" },
             ],
           },
         },
         {
           id: "factories",
-          title: { vi: "Bẫy của Executors.*", en: "Executors.* traps" },
+          title: { vi: "Rủi ro của newFixedThreadPool và newCachedThreadPool", en: "Risks of newFixedThreadPool and newCachedThreadPool" },
           key: {
-            vi: "Factory tiện nhưng giấu thứ vô hạn: production thì tự dựng ThreadPoolExecutor.",
-            en: "The factories hide something unbounded: in production, build a ThreadPoolExecutor.",
+            vi: "newFixedThreadPool không giới hạn hàng đợi, còn newCachedThreadPool không giới hạn số thread.",
+            en: "newFixedThreadPool has an unbounded queue, and newCachedThreadPool has an unbounded thread count.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Production nên tự tạo ThreadPoolExecutor với hàng đợi có giới hạn.",
+              en: "In production, create a ThreadPoolExecutor with a bounded queue.",
+            },
+          ],
           art: {
             kind: "table",
-            head: ["", { vi: "Vô hạn", en: "Unbounded" }, { vi: "Rủi ro", en: "Risk" }],
+            head: ["", { vi: "Không giới hạn", en: "Unbounded" }, { vi: "Rủi ro", en: "Risk" }],
             rows: [
-              ["newFixedThreadPool", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn, OOM", en: "backlog, OOM" }],
-              ["newSingleThreadExecutor", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn, OOM", en: "backlog, OOM" }],
-              ["newCachedThreadPool", { vi: "số thread", en: "thread count" }, { vi: "hàng nghìn thread", en: "thousands of threads" }],
+              ["newFixedThreadPool", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn lại, hết heap", en: "tasks pile up, heap runs out" }],
+              ["newSingleThreadExecutor", { vi: "hàng đợi", en: "queue" }, { vi: "việc dồn lại, hết heap", en: "tasks pile up, heap runs out" }],
+              ["newCachedThreadPool", { vi: "số thread", en: "thread count" }, { vi: "tạo hàng nghìn thread", en: "thousands of threads" }],
             ],
           },
         },
         {
           id: "rejection",
-          title: { vi: "Chính sách từ chối", en: "Rejection policies" },
+          title: { vi: "RejectedExecutionHandler khi pool đầy", en: "RejectedExecutionHandler when the pool is full" },
           key: {
-            vi: "Hết chỗ thì RejectedExecutionHandler quyết; mặc định AbortPolicy ném exception.",
-            en: "When full, the RejectedExecutionHandler decides; the default AbortPolicy throws.",
+            vi: "Khi pool đầy, RejectedExecutionHandler xử lý việc mới; mặc định là AbortPolicy ném exception.",
+            en: "When the pool is full, a RejectedExecutionHandler handles new tasks; the default AbortPolicy throws.",
           },
           points: [
             {
-              vi: "Sau shutdown(), việc mới cũng bị từ chối.",
-              en: "After shutdown(), new tasks are rejected too.",
+              vi: "Sau shutdown(), việc gửi thêm cũng bị từ chối.",
+              en: "After shutdown(), newly submitted tasks are rejected too.",
+            },
+            {
+              vi: "CallerRunsPolicy không mất việc nhưng có thể chặn thread xử lý request.",
+              en: "CallerRunsPolicy loses no tasks but can block the request thread.",
             },
           ],
           art: {
@@ -604,23 +662,27 @@ export const javaConcurrency: Notebook = {
                   en: "throws RejectedExecutionException (default)",
                 },
               ],
-              ["CallerRunsPolicy", { vi: "thread gửi tự chạy: hãm tốc", en: "the submitter runs it: backpressure" }],
-              ["DiscardPolicy", { vi: "bỏ im lặng", en: "drops it silently" }],
+              ["CallerRunsPolicy", { vi: "thread gửi việc tự chạy việc đó", en: "the submitting thread runs it" }],
+              ["DiscardPolicy", { vi: "bỏ việc mới, không báo lỗi", en: "drops the new task without an error" }],
               ["DiscardOldestPolicy", { vi: "bỏ việc cũ nhất trong hàng đợi, thử lại", en: "drops the oldest queued task, retries" }],
             ],
           },
         },
         {
           id: "sizing",
-          title: { vi: "Chọn số thread", en: "Sizing the pool" },
+          title: { vi: "Công thức chọn số thread cho pool", en: "A formula for thread pool size" },
           key: {
-            vi: "CPU-bound ≈ số core; I/O-bound nhiều hơn, theo tỉ lệ chờ trên tính.",
-            en: "CPU-bound ≈ core count; I/O-bound more, by the wait-to-compute ratio.",
+            vi: "Việc tính toán dùng số thread bằng số core; việc chờ I/O cần nhiều hơn.",
+            en: "CPU-bound work needs about one thread per core; I/O-bound work needs more.",
           },
           points: [
             {
-              vi: "Việc nào cũng gọi DB: vượt pool kết nối là thừa.",
-              en: "If every task hits the DB, beyond the connection pool is waste.",
+              vi: "Ví dụ 8 core, chờ 90 ms, tính 10 ms: 80 thread.",
+              en: "Example: 8 cores, 90 ms waiting, 10 ms computing gives 80 threads.",
+            },
+            {
+              vi: "Việc nào cũng gọi DB thì thread thừa chỉ chờ connection.",
+              en: "If every task uses the DB, extra threads just wait for a connection.",
             },
           ],
           art: {
@@ -628,40 +690,48 @@ export const javaConcurrency: Notebook = {
             lines: [
               {
                 code: "threads = cores * (1 + wait / compute)",
-                note: { vi: "điểm xuất phát, rồi đo lại", en: "a starting point, then measure" },
+                note: { vi: "số ban đầu, sau đó load test để chỉnh", en: "a first guess, then tune with a load test" },
               },
             ],
           },
         },
         {
           id: "exceptions",
-          title: { vi: "Exception trong pool", en: "Exceptions in a pool" },
+          title: { vi: "Exception trong execute() và submit()", en: "Exceptions in execute() and submit()" },
           key: {
-            vi: "execute() để exception giết worker; submit() giấu nó trong Future tới khi get().",
-            en: "execute() lets the exception kill the worker; submit() hides it in the Future until get().",
+            vi: "execute() làm worker chết vì exception; submit() giữ exception trong Future tới khi gọi get().",
+            en: "With execute() an exception ends the worker; submit() keeps it in the Future until get().",
           },
           points: [
             {
-              vi: "submit() mà không get(): lỗi biến mất không dấu vết.",
-              en: "submit() without get(): the error vanishes without a trace.",
+              vi: "Dùng submit() mà không gọi get() thì không thấy lỗi.",
+              en: "If you use submit() and never call get(), you never see the error.",
             },
             {
-              vi: "execute(): pool thay worker, lỗi tới UncaughtExceptionHandler.",
-              en: "execute(): the pool replaces the worker; the error hits the UncaughtExceptionHandler.",
+              vi: "Với execute(), pool tạo worker mới, lỗi tới UncaughtExceptionHandler.",
+              en: "With execute(), the pool adds a new worker and the UncaughtExceptionHandler gets the error.",
+            },
+            {
+              vi: "scheduleAtFixedRate dừng hẳn sau lần chạy đầu tiên ném exception.",
+              en: "scheduleAtFixedRate stops for good after the first run that throws.",
             },
           ],
         },
         {
           id: "shutdown",
-          title: { vi: "Tắt pool", en: "Shutting down" },
+          title: { vi: "Tắt pool với shutdown() và shutdownNow()", en: "Stopping a pool with shutdown() and shutdownNow()" },
           key: {
-            vi: "shutdown() ngừng nhận, chạy nốt; shutdownNow() interrupt và trả lại việc chưa chạy.",
-            en: "shutdown() stops intake and drains; shutdownNow() interrupts and returns queued tasks.",
+            vi: "shutdown() ngừng nhận việc và chạy nốt; shutdownNow() interrupt thread, trả lại việc chưa chạy.",
+            en: "shutdown() takes no new tasks and finishes the rest; shutdownNow() interrupts and returns queued tasks.",
           },
           points: [
             {
-              vi: "Java 19+: ExecutorService là AutoCloseable, close() chờ xong.",
-              en: "Java 19+: ExecutorService is AutoCloseable; close() waits.",
+              vi: "Từ Java 19, close() gọi shutdown() và chờ mọi việc xong.",
+              en: "Since Java 19, close() calls shutdown() and waits for every task.",
+            },
+            {
+              vi: "shutdownNow() không dừng được việc bỏ qua interrupt.",
+              en: "shutdownNow() can't stop a task that ignores interrupts.",
             },
           ],
           art: {
@@ -670,7 +740,7 @@ export const javaConcurrency: Notebook = {
               { code: "pool.shutdown();" },
               {
                 code: "if (!pool.awaitTermination(30, SECONDS)) pool.shutdownNow();",
-                note: { vi: "chờ có hạn", en: "bounded wait" },
+                note: { vi: "chờ tối đa 30 giây", en: "waits at most 30 seconds" },
               },
             ],
           },
@@ -683,8 +753,8 @@ export const javaConcurrency: Notebook = {
             en: "How does ThreadPoolExecutor handle a new task?",
           },
           a: {
-            vi: "Dưới core thì tạo thread, rồi xếp hàng, đầy thì thêm tới max, rồi từ chối.",
-            en: "Below core it adds a thread, then queues, then grows to max, then rejects.",
+            vi: "Nếu số thread chưa đủ core thì pool tạo thread mới, đủ rồi thì đưa việc vào hàng đợi. Hàng đợi đầy mới tăng thread tới max; tới max mà vẫn đầy thì từ chối theo RejectedExecutionHandler.",
+            en: "Below core size the pool adds a thread; at core size it queues the task. Only when the queue is full does it grow to max, and at max with a full queue it rejects through the RejectedExecutionHandler.",
           },
           question: { topic: "concurrency", slug: "executorservice-thread-pool-basics" },
         },
@@ -694,8 +764,8 @@ export const javaConcurrency: Notebook = {
             en: "How do you size a thread pool?",
           },
           a: {
-            vi: "CPU-bound theo số core; I/O-bound nhân theo tỉ lệ chờ, rồi đo.",
-            en: "CPU-bound by core count; I/O-bound scaled by wait ratio, then measure.",
+            vi: "Việc tính toán thì em lấy số thread bằng số core. Việc chờ I/O thì em lấy số core nhân với (1 + thời gian chờ / thời gian tính), rồi load test và so với số connection của DB để chỉnh.",
+            en: "For CPU-bound work I use one thread per core. For I/O-bound work I start from cores × (1 + wait time / compute time), then load test and check it against the DB connection pool.",
           },
           question: { topic: "concurrency", slug: "thread-pool-sizing" },
         },
@@ -705,19 +775,19 @@ export const javaConcurrency: Notebook = {
             en: "Where does an exception in a pooled task go?",
           },
           a: {
-            vi: "execute(): tới UncaughtExceptionHandler; submit(): nằm trong Future tới khi get().",
-            en: "execute(): to the UncaughtExceptionHandler; submit(): kept in the Future until get().",
+            vi: "Với execute(), exception tới UncaughtExceptionHandler và worker đó bị thay. Với submit(), exception nằm trong Future, chỉ hiện ra khi gọi get(), nên em luôn gọi get() hoặc tự bắt và ghi log trong task.",
+            en: "With execute() it reaches the UncaughtExceptionHandler and the worker is replaced. With submit() it stays in the Future until get(), so I always call get() or catch and log inside the task.",
           },
           question: { topic: "concurrency", slug: "exception-in-executor-and-async-thread" },
         },
       ],
       recall: [
-        { vi: "Core, hàng đợi, max, rồi từ chối.", en: "Core, queue, max, then reject." },
-        { vi: "Hàng đợi vô hạn: không vượt core.", en: "Unbounded queue: never past core." },
-        { vi: "Mặc định AbortPolicy ném exception.", en: "Default AbortPolicy throws." },
-        { vi: "CallerRunsPolicy: hãm tốc người gửi.", en: "CallerRunsPolicy: slows the submitter." },
-        { vi: "submit() giấu exception trong Future.", en: "submit() hides exceptions in the Future." },
-        { vi: "Tắt pool: shutdown rồi awaitTermination.", en: "Shut down: shutdown, then awaitTermination." },
+        { vi: "Đủ core, đầy hàng đợi, tới max, rồi từ chối.", en: "Order: fill core, fill the queue, grow to max, reject." },
+        { vi: "Hàng đợi không giới hạn thì pool không vượt core.", en: "With an unbounded queue the pool never exceeds core." },
+        { vi: "Pool đầy, mặc định AbortPolicy ném exception.", en: "When the pool is full, the default AbortPolicy throws." },
+        { vi: "CallerRunsPolicy bắt thread gửi việc tự chạy.", en: "CallerRunsPolicy makes the submitting thread run the task." },
+        { vi: "submit() giữ exception trong Future tới khi get().", en: "submit() keeps the exception in the Future until get()." },
+        { vi: "Tắt pool: gọi shutdown() rồi awaitTermination().", en: "To stop a pool, call shutdown(), then awaitTermination()." },
       ],
     },
     {
@@ -727,12 +797,17 @@ export const javaConcurrency: Notebook = {
       blocks: [
         {
           id: "future-vs-cf",
-          title: "Future vs CompletableFuture",
+          title: { vi: "Khác nhau giữa Future và CompletableFuture", en: "Future vs CompletableFuture" },
           key: {
-            vi: "Future chỉ có get() chặn; CompletableFuture nối bước, gộp, bắt lỗi không chặn.",
-            en: "Future only has a blocking get(); CompletableFuture chains, combines and handles errors without blocking.",
+            vi: "Future phải chặn ở get(); CompletableFuture nối bước tiếp theo và bắt lỗi không cần chặn.",
+            en: "Future makes you block on get(); CompletableFuture chains steps and handles errors without blocking.",
           },
-          points: [],
+          points: [
+            {
+              vi: "CompletableFuture tự đặt kết quả được bằng complete(), Future thì không.",
+              en: "You can set a CompletableFuture's result with complete(); Future has no such method.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -744,66 +819,66 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "default-pool",
-          title: { vi: "Pool mặc định", en: "The default pool" },
+          title: { vi: "supplyAsync và ForkJoinPool.commonPool()", en: "supplyAsync and ForkJoinPool.commonPool()" },
           key: {
-            vi: "Không truyền executor thì các hàm *Async chạy trên ForkJoinPool.commonPool().",
-            en: "Without an executor, the *Async methods run on ForkJoinPool.commonPool().",
+            vi: "Không truyền executor thì supplyAsync chạy trên ForkJoinPool.commonPool().",
+            en: "Without an executor, supplyAsync runs on ForkJoinPool.commonPool().",
           },
           points: [
             {
-              vi: "commonPool mặc định số core − 1, dùng chung cả JVM.",
-              en: "commonPool defaults to cores − 1 threads, shared JVM-wide.",
+              vi: "commonPool có số core trừ một thread, dùng chung cả JVM.",
+              en: "commonPool has one thread fewer than the core count, shared by the whole JVM.",
             },
             {
-              vi: "Máy ≤ 2 core: mặc định mỗi việc một thread mới.",
-              en: "On ≤ 2 cores, by default each task gets a new thread.",
+              vi: "Thread của commonPool là daemon: JVM thoát thì việc dở mất.",
+              en: "Its threads are daemon threads, so unfinished work is lost when the JVM exits.",
             },
             {
-              vi: "Việc chặn I/O: luôn truyền executor riêng.",
-              en: "Blocking I/O: always pass your own executor.",
+              vi: "Việc chờ I/O cần truyền executor riêng.",
+              en: "For blocking I/O, pass your own executor.",
             },
           ],
         },
         {
           id: "compose",
-          title: "thenApply, thenCompose, thenCombine",
+          title: { vi: "Khác nhau giữa thenApply, thenCompose và thenCombine", en: "thenApply vs thenCompose vs thenCombine" },
           key: {
-            vi: "thenApply đổi kết quả; thenCompose nối bước trả CF; thenCombine gộp hai CF.",
-            en: "thenApply maps the result; thenCompose chains a CF-returning step; thenCombine merges two CFs.",
+            vi: "thenApply đổi kết quả; thenCompose nối bước trả CompletableFuture; thenCombine gộp hai kết quả.",
+            en: "thenApply maps the result; thenCompose chains a step returning a CompletableFuture; thenCombine merges two results.",
           },
           hook: {
-            vi: "thenApply với hàm trả CF: ra CF lồng CF.",
-            en: "thenApply with a CF-returning function: you get CF<CF<T>>.",
+            vi: "Dùng thenApply với hàm trả CompletableFuture sẽ ra `CompletableFuture<CompletableFuture<T>>`.",
+            en: "Using thenApply with a function that returns a CompletableFuture gives `CompletableFuture<CompletableFuture<T>>`.",
           },
           points: [],
           art: {
             kind: "table",
             head: [{ vi: "Hàm", en: "Method" }, { vi: "Giống", en: "Like" }, { vi: "Dùng khi", en: "Use when" }],
             rows: [
-              ["thenApply", "map", { vi: "biến đổi thường", en: "a plain transform" }],
-              ["thenCompose", "flatMap", { vi: "bước sau cũng async", en: "the next step is async too" }],
-              ["thenCombine", "zip", { vi: "cần hai kết quả độc lập", en: "two independent results" }],
+              ["thenApply", "map", { vi: "bước sau chỉ đổi giá trị", en: "the next step only transforms the value" }],
+              ["thenCompose", "flatMap", { vi: "bước sau cũng bất đồng bộ", en: "the next step is async too" }],
+              ["thenCombine", "zip", { vi: "cần kết quả của hai việc độc lập", en: "you need two independent results" }],
             ],
           },
         },
         {
           id: "async-suffix",
-          title: "thenApply vs thenApplyAsync",
+          title: { vi: "Khác nhau giữa thenApply và thenApplyAsync", en: "thenApply vs thenApplyAsync" },
           key: {
-            vi: "thenApply chạy trên thread vừa hoàn tất bước trước, hoặc thread gọi nếu đã xong.",
-            en: "thenApply runs on the thread that completed the prior stage, or the caller if already done.",
+            vi: "thenApply chạy trên thread vừa xong bước trước, hoặc thread gọi nếu đã xong.",
+            en: "thenApply runs on the thread that finished the previous step, or the caller if already done.",
           },
           points: [
             {
-              vi: "Bước nặng hoặc chặn: dùng bản Async kèm executor.",
-              en: "Heavy or blocking step: use the Async form with an executor.",
+              vi: "Bước nặng hoặc chờ I/O: dùng thenApplyAsync và truyền executor.",
+              en: "For a heavy or blocking step, use thenApplyAsync and pass an executor.",
             },
           ],
           art: {
             kind: "table",
             head: ["", { vi: "Chạy trên", en: "Runs on" }],
             rows: [
-              ["thenApply(f)", { vi: "thread hoàn tất hoặc thread gọi", en: "completing thread or caller" }],
+              ["thenApply(f)", { vi: "thread xong bước trước, hoặc thread gọi", en: "the thread that finished the previous step, or the caller" }],
               ["thenApplyAsync(f)", { vi: "pool mặc định (commonPool)", en: "default pool (commonPool)" }],
               ["thenApplyAsync(f, ex)", "ex"],
             ],
@@ -811,15 +886,19 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "all-of",
-          title: "allOf / anyOf",
+          title: { vi: "Chờ nhiều việc với allOf và anyOf", en: "Waiting for several tasks with allOf and anyOf" },
           key: {
-            vi: "allOf chờ tất cả và trả CompletableFuture<Void>: lấy từng kết quả bằng join().",
-            en: "allOf waits for all and returns CompletableFuture<Void>: read each result with join().",
+            vi: "allOf chờ tất cả nhưng trả `CompletableFuture<Void>`, nên lấy từng kết quả bằng join().",
+            en: "allOf waits for all but returns `CompletableFuture<Void>`, so read each result with join().",
           },
           points: [
             {
-              vi: "anyOf: cái đầu tiên xong, kể cả lỗi, là xong.",
-              en: "anyOf: completes with the first to finish, errors included.",
+              vi: "allOf vẫn chờ các việc còn lại khi một việc lỗi.",
+              en: "allOf still waits for the others when one task fails.",
+            },
+            {
+              vi: "anyOf lấy việc xong đầu tiên, kể cả khi việc đó lỗi.",
+              en: "anyOf takes the first task to finish, even if it failed.",
             },
           ],
           art: {
@@ -828,22 +907,26 @@ export const javaConcurrency: Notebook = {
               { code: "CompletableFuture.allOf(price, stock).join();" },
               {
                 code: "return new View(price.join(), stock.join());",
-                note: { vi: "đã xong, không chặn", en: "already done, no wait" },
+                note: { vi: "đã xong nên không phải chờ", en: "already done, so no waiting" },
               },
             ],
           },
         },
         {
           id: "errors",
-          title: { vi: "Xử lý lỗi", en: "Error handling" },
+          title: { vi: "Bắt lỗi với exceptionally, handle và whenComplete", en: "Handling errors with exceptionally, handle and whenComplete" },
           key: {
-            vi: "Lỗi bỏ qua các bước sau; bắt ở cuối chuỗi bằng exceptionally hoặc handle.",
-            en: "An error skips the later steps; catch it at the end with exceptionally or handle.",
+            vi: "Khi một bước lỗi, các bước sau bị bỏ qua cho tới exceptionally hoặc handle.",
+            en: "When a step fails, the following steps are skipped until exceptionally or handle.",
           },
           points: [
             {
-              vi: "join() ném CompletionException; get() ném ExecutionException (checked).",
-              en: "join() throws CompletionException; get() throws checked ExecutionException.",
+              vi: "join() ném CompletionException, là unchecked nên không bắt buộc try/catch.",
+              en: "join() throws CompletionException, which is unchecked, so try/catch is optional.",
+            },
+            {
+              vi: "get() ném ExecutionException, là checked nên phải bắt hoặc khai báo.",
+              en: "get() throws ExecutionException, which is checked, so catch or declare it.",
             },
           ],
           art: {
@@ -852,25 +935,29 @@ export const javaConcurrency: Notebook = {
             rows: [
               ["exceptionally", { vi: "lỗi", en: "the error" }, { vi: "có: giá trị dự phòng", en: "yes: a fallback" }],
               ["handle", { vi: "kết quả hoặc lỗi", en: "result or error" }, { vi: "có", en: "yes" }],
-              ["whenComplete", { vi: "kết quả hoặc lỗi", en: "result or error" }, { vi: "không: để log", en: "no: for logging" }],
+              ["whenComplete", { vi: "kết quả hoặc lỗi", en: "result or error" }, { vi: "không: dùng để ghi log", en: "no: use it for logging" }],
             ],
           },
         },
         {
           id: "timeout",
-          title: "Timeout",
+          title: { vi: "Đặt timeout với orTimeout và completeOnTimeout", en: "Timeouts with orTimeout and completeOnTimeout" },
           key: {
-            vi: "Luôn đặt timeout: orTimeout báo lỗi, completeOnTimeout trả giá trị dự phòng.",
-            en: "Always set a timeout: orTimeout fails, completeOnTimeout supplies a fallback.",
+            vi: "Khi quá hạn, orTimeout báo TimeoutException, còn completeOnTimeout trả giá trị dự phòng.",
+            en: "When time runs out, orTimeout fails with TimeoutException and completeOnTimeout returns a fallback.",
           },
           points: [
             {
-              vi: "Timeout không dừng việc đang chạy bên dưới.",
-              en: "A timeout doesn't stop the work running underneath.",
+              vi: "Quá hạn rồi, việc bên dưới vẫn chạy và giữ thread.",
+              en: "After the timeout, the underlying task keeps running and holding its thread.",
             },
             {
-              vi: "cancel(true) cũng không interrupt thread đang chạy.",
-              en: "cancel(true) doesn't interrupt the running thread either.",
+              vi: "cancel(true) cũng không interrupt thread đang chạy việc đó.",
+              en: "cancel(true) doesn't interrupt the thread running it either.",
+            },
+            {
+              vi: "Đặt thêm timeout ở HTTP client để thread được trả lại.",
+              en: "Set a timeout on the HTTP client too, so the thread is freed.",
             },
           ],
           art: {
@@ -886,15 +973,23 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "context",
-          title: { vi: "Mất ngữ cảnh", en: "Lost context" },
+          title: { vi: "Mất transaction và SecurityContext khi đổi thread", en: "Losing the transaction and SecurityContext on another thread" },
           key: {
-            vi: "Thứ gắn ThreadLocal (MDC, SecurityContext, @Transactional) không theo sang thread của pool.",
-            en: "ThreadLocal-bound state (MDC, SecurityContext, @Transactional) doesn't follow you into pool threads.",
+            vi: "Transaction, SecurityContext và MDC nằm trong ThreadLocal nên không sang thread của pool.",
+            en: "The transaction, SecurityContext and MDC live in ThreadLocals, so pool threads don't see them.",
           },
           points: [
             {
-              vi: "Truyền qua tham số, hoặc bọc executor để chép ngữ cảnh.",
-              en: "Pass values as arguments, or wrap the executor to copy context.",
+              vi: "DelegatingSecurityContextExecutor chép SecurityContext sang thread của pool.",
+              en: "DelegatingSecurityContextExecutor copies the SecurityContext to pool threads.",
+            },
+            {
+              vi: "Với MDC, chép bằng TaskDecorator hoặc truyền giá trị qua tham số.",
+              en: "For MDC, copy it with a TaskDecorator or pass the values as arguments.",
+            },
+            {
+              vi: "Method `@Async` không nằm trong transaction của nơi gọi.",
+              en: "An `@Async` method doesn't join its caller's transaction.",
             },
           ],
         },
@@ -906,8 +1001,8 @@ export const javaConcurrency: Notebook = {
             en: "What does CompletableFuture add over Future?",
           },
           a: {
-            vi: "Nối bước, gộp nhiều việc, bắt lỗi và timeout mà không chặn thread.",
-            en: "Chaining, combining, error handling and timeouts without blocking a thread.",
+            vi: "Future chỉ lấy kết quả bằng get(), và get() chặn thread. CompletableFuture cho em nối bước tiếp theo, gộp nhiều việc, bắt lỗi và đặt timeout mà thread không phải đứng chờ.",
+            en: "With Future you get the result through get(), which blocks the thread. CompletableFuture lets me chain steps, combine tasks, handle errors and set timeouts without a thread waiting.",
           },
           question: { topic: "concurrency", slug: "completablefuture-vs-future" },
         },
@@ -917,8 +1012,8 @@ export const javaConcurrency: Notebook = {
             en: "How do you call three services in parallel with a timeout?",
           },
           a: {
-            vi: "supplyAsync với executor riêng, orTimeout từng cái, allOf rồi join().",
-            en: "supplyAsync on your own executor, orTimeout on each, allOf then join().",
+            vi: "Em gọi supplyAsync ba lần với executor riêng, gắn orTimeout cho từng cái, rồi allOf(...).join() và lấy từng kết quả. Service nào không bắt buộc thì em dùng completeOnTimeout để có giá trị dự phòng.",
+            en: "I call supplyAsync three times on my own executor, add orTimeout to each, then allOf(...).join() and read each result. For an optional service I use completeOnTimeout with a fallback value.",
           },
           question: { topic: "concurrency", slug: "completablefuture-parallel-calls-timeout" },
         },
@@ -928,18 +1023,18 @@ export const javaConcurrency: Notebook = {
             en: "How does thenApply differ from thenApplyAsync?",
           },
           a: {
-            vi: "thenApply chạy trên thread hoàn tất; Async đẩy sang executor, mặc định commonPool.",
-            en: "thenApply runs on the completing thread; Async hands off to an executor, commonPool by default.",
+            vi: "thenApply thường chạy ngay trên thread vừa xong bước trước. thenApplyAsync gửi bước đó sang executor, mặc định là commonPool, nên em dùng nó khi bước sau nặng hoặc chờ I/O và luôn truyền executor riêng.",
+            en: "thenApply usually runs right on the thread that finished the previous step. thenApplyAsync submits the step to an executor, commonPool by default, so I use it for heavy or blocking steps and always pass my own executor.",
           },
         },
       ],
       recall: [
-        { vi: "*Async không executor: commonPool.", en: "*Async without an executor: commonPool." },
-        { vi: "I/O chặn: truyền executor riêng.", en: "Blocking I/O: pass your own executor." },
-        { vi: "thenCompose như flatMap, thenCombine gộp hai.", en: "thenCompose is flatMap; thenCombine merges two." },
-        { vi: "thenApply chạy trên thread hoàn tất.", en: "thenApply runs on the completing thread." },
-        { vi: "allOf rồi join() từng cái.", en: "allOf, then join() each one." },
-        { vi: "Timeout không dừng việc bên dưới.", en: "A timeout doesn't stop the work." },
+        { vi: "Không truyền executor thì supplyAsync dùng commonPool.", en: "Without an executor, supplyAsync uses commonPool." },
+        { vi: "Việc chờ I/O thì truyền executor riêng.", en: "For blocking I/O, pass your own executor." },
+        { vi: "thenCompose giống flatMap, thenCombine gộp hai kết quả.", en: "thenCompose is like flatMap; thenCombine merges two results." },
+        { vi: "thenApply chạy trên thread vừa xong bước trước.", en: "thenApply runs on the thread that finished the previous step." },
+        { vi: "Chờ bằng allOf rồi join() từng cái.", en: "Wait with allOf, then join() each one." },
+        { vi: "orTimeout không dừng việc đang chạy bên dưới.", en: "orTimeout doesn't stop the task that is running." },
       ],
     },
     {
@@ -949,12 +1044,17 @@ export const javaConcurrency: Notebook = {
       blocks: [
         {
           id: "what",
-          title: { vi: "Virtual thread là gì", en: "What a virtual thread is" },
+          title: { vi: "Khác nhau giữa virtual thread và platform thread", en: "Virtual thread vs platform thread" },
           key: {
-            vi: "Thread nhẹ do JVM lập lịch, chạy nhờ trên vài carrier thread (Java 21, JEP 444).",
-            en: "A lightweight thread scheduled by the JVM onto a few carrier threads (Java 21, JEP 444).",
+            vi: "Virtual thread là thread nhẹ do JVM lập lịch trên một số ít carrier thread.",
+            en: "A virtual thread is a lightweight thread that the JVM schedules onto a few carrier threads.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Virtual thread chính thức từ Java 21 (JEP 444).",
+              en: "Virtual threads have been final since Java 21 (JEP 444).",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "Platform", "Virtual"],
@@ -967,83 +1067,92 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "unmount",
-          title: { vi: "Chặn I/O thì nhả carrier", en: "Blocking I/O frees the carrier" },
+          title: { vi: "Mount và unmount virtual thread khi chờ I/O", en: "Mounting and unmounting around blocking I/O" },
           key: {
-            vi: "Gặp I/O chặn, virtual thread tháo khỏi carrier; carrier đi chạy thread khác.",
-            en: "On blocking I/O the virtual thread unmounts; the carrier runs another one.",
-          },
-          hook: {
-            vi: "Viết code chặn kiểu cũ, được thông lượng như async.",
-            en: "Write plain blocking code, get async-like throughput.",
+            vi: "Virtual thread chờ I/O mạng thì rời carrier, nên carrier chạy được virtual thread khác.",
+            en: "A virtual thread waiting on network I/O leaves its carrier, which can then run another one.",
           },
           points: [
             {
-              vi: "Carrier là một ForkJoinPool, mặc định cỡ số core.",
-              en: "Carriers are a ForkJoinPool sized to the core count by default.",
+              vi: "Carrier thuộc một ForkJoinPool riêng, mặc định bằng số core.",
+              en: "Carriers belong to a dedicated ForkJoinPool, sized to the core count by default.",
+            },
+            {
+              vi: "Đọc ghi file thường vẫn giữ carrier, khác với I/O mạng.",
+              en: "File reads and writes usually keep the carrier, unlike network I/O.",
             },
           ],
           art: {
             kind: "flow",
             steps: [
-              { vi: "chạy trên carrier", en: "run on a carrier" },
-              { vi: "chặn I/O: unmount", en: "block on I/O: unmount" },
-              { vi: "I/O xong", en: "I/O ready" },
-              { vi: "mount lại, carrier bất kỳ", en: "remount on any carrier" },
+              { vi: "mount: chạy trên carrier", en: "mount: run on a carrier" },
+              { vi: "chờ I/O: unmount", en: "wait for I/O: unmount" },
+              { vi: "I/O xong", en: "I/O is ready" },
+              { vi: "mount lại trên carrier bất kỳ", en: "mount again on any carrier" },
             ],
           },
         },
         {
           id: "create",
-          title: { vi: "Tạo virtual thread", en: "Creating virtual threads" },
+          title: { vi: "Tạo virtual thread trong Java và Spring Boot", en: "Creating virtual threads in Java and Spring Boot" },
           key: {
-            vi: "Mỗi việc một virtual thread; không cần, cũng không nên pool chúng.",
-            en: "One virtual thread per task; there is no need, and no point, to pool them.",
+            vi: "Mỗi việc chạy trên một virtual thread mới, không đưa virtual thread vào pool.",
+            en: "Run each task on a new virtual thread, and don't pool virtual threads.",
           },
-          points: [],
+          points: [
+            {
+              vi: "`spring.threads.virtual.enabled` cho Tomcat chạy mỗi request trên virtual thread.",
+              en: "`spring.threads.virtual.enabled` makes Tomcat run each request on a virtual thread.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
               { code: "Thread.ofVirtual().start(task);" },
               { code: "Executors.newVirtualThreadPerTaskExecutor()" },
-              { code: "spring.threads.virtual.enabled=true", note: "Spring Boot 3.2+" },
+              { code: "spring.threads.virtual.enabled=true", note: { vi: "có từ Spring Boot 3.2", en: "since Spring Boot 3.2" } },
             ],
           },
         },
         {
           id: "when",
-          title: { vi: "Khi nào dùng", en: "When to use them" },
+          title: { vi: "Loại việc phù hợp với virtual thread", en: "Workloads that suit virtual threads" },
           key: {
-            vi: "Tăng thông lượng cho việc chờ I/O nhiều; không làm code tính toán nhanh hơn.",
-            en: "They raise throughput for I/O-heavy work; they don't speed up CPU-bound code.",
+            vi: "Virtual thread tăng số request phục vụ cùng lúc, không làm code tính toán nhanh hơn.",
+            en: "Virtual threads let you serve more requests at once; they don't speed up CPU-bound code.",
           },
           hook: {
-            vi: "Nhiều làn xe hơn, không phải xe chạy nhanh hơn.",
-            en: "More lanes, not faster cars.",
+            vi: "Một request chậm vì câu query chậm thì đổi sang virtual thread vẫn chậm như cũ.",
+            en: "A request that is slow because of a slow query stays just as slow on a virtual thread.",
           },
           points: [],
           art: {
             kind: "table",
             head: [
-              { vi: "Việc", en: "Workload" },
-              { vi: "Hợp?", en: "Fit?" },
+              { vi: "Loại việc", en: "Workload" },
+              { vi: "Có nên dùng", en: "Use them?" },
             ],
             rows: [
-              [{ vi: "web gọi DB, HTTP", en: "web calls to DB, HTTP" }, { vi: "rất hợp", en: "great" }],
-              [{ vi: "tính toán nặng", en: "heavy compute" }, { vi: "không lợi: pool cỡ số core", en: "no gain: a core-sized pool" }],
+              [{ vi: "request chờ DB, gọi HTTP", en: "requests waiting on a DB or HTTP call" }, { vi: "nên dùng", en: "yes" }],
+              [{ vi: "tính toán nặng", en: "heavy computation" }, { vi: "không: dùng pool bằng số core", en: "no: use a pool sized to the cores" }],
             ],
           },
         },
         {
           id: "limit",
-          title: { vi: "Giới hạn tài nguyên", en: "Limiting resources" },
+          title: { vi: "Giới hạn số lời gọi cùng lúc bằng Semaphore", en: "Limiting concurrent calls with a Semaphore" },
           key: {
-            vi: "Thread hết là giới hạn; DB, API ngoài thì vẫn có hạn: chặn bằng Semaphore.",
-            en: "Threads stop being the limit; DBs and APIs still are: cap them with a Semaphore.",
+            vi: "Virtual thread rất nhiều nhưng DB và API ngoài có hạn, nên giới hạn bằng Semaphore.",
+            en: "Virtual threads are plentiful but DBs and external APIs aren't, so limit calls with a Semaphore.",
           },
           points: [
             {
-              vi: "Pool kết nối DB thành nút cổ chai mới.",
-              en: "The DB connection pool becomes the new bottleneck.",
+              vi: "Pool kết nối DB thường cạn trước, virtual thread phải chờ connection.",
+              en: "The DB connection pool usually runs out first, and virtual threads wait for a connection.",
+            },
+            {
+              vi: "Chọn số permit theo mức API ngoài chịu được.",
+              en: "Set the number of permits to what the external API can handle.",
             },
           ],
           art: {
@@ -1056,46 +1165,50 @@ export const javaConcurrency: Notebook = {
         },
         {
           id: "pinning",
-          title: "Pinning",
+          title: { vi: "Pinning virtual thread và JEP 491", en: "Virtual thread pinning and JEP 491" },
           key: {
-            vi: "Pinned: virtual thread chặn mà không nhả carrier, carrier đứng chờ theo.",
-            en: "Pinned: the virtual thread blocks without releasing its carrier, which idles with it.",
+            vi: "Pinning là virtual thread bị chặn mà không nhả carrier, nên carrier cũng phải chờ.",
+            en: "Pinning is when a virtual thread blocks without releasing its carrier, so the carrier waits too.",
           },
           points: [
             {
-              vi: "Bắt bằng JFR: sự kiện `jdk.VirtualThreadPinned`.",
-              en: "Catch it with JFR: the `jdk.VirtualThreadPinned` event.",
+              vi: "Tìm chỗ bị pin bằng sự kiện JFR `jdk.VirtualThreadPinned`.",
+              en: "Find pinned code with the JFR event `jdk.VirtualThreadPinned`.",
             },
             {
-              vi: "Kẹt ở JDK 21: thay synchronized quanh I/O bằng ReentrantLock.",
-              en: "Stuck on JDK 21: swap synchronized around I/O for ReentrantLock.",
+              vi: "Còn dùng JDK 21: đổi synchronized quanh I/O sang ReentrantLock.",
+              en: "Still on JDK 21: replace synchronized around I/O with ReentrantLock.",
             },
           ],
           art: {
             kind: "table",
-            head: [{ vi: "Chặn khi đang trong", en: "Blocking while inside" }, "JDK 21–23", "JDK 24+ (JEP 491)"],
+            head: [{ vi: "Bị chặn khi đang ở trong", en: "Blocking while inside" }, "JDK 21–23", "JDK 24+ (JEP 491)"],
             rows: [
-              ["synchronized, Object.wait()", "pin", { vi: "hết pin", en: "no pin" }],
-              [{ vi: "native, hàm FFM", en: "native, FFM call" }, "pin", { vi: "vẫn pin", en: "still pins" }],
-              [{ vi: "khởi tạo class", en: "class initializer" }, "pin", { vi: "vẫn pin", en: "still pins" }],
+              ["synchronized, Object.wait()", "pin", { vi: "không còn pin", en: "no longer pins" }],
+              [{ vi: "code native gọi ngược lại Java", en: "native code calling back into Java" }, "pin", { vi: "vẫn pin", en: "still pins" }],
+              [{ vi: "khối static khởi tạo class", en: "a static class initializer" }, "pin", { vi: "vẫn pin", en: "still pins" }],
             ],
           },
         },
         {
           id: "scoped-value",
-          title: "ThreadLocal vs ScopedValue",
+          title: { vi: "Khác nhau giữa ThreadLocal và ScopedValue", en: "ThreadLocal vs ScopedValue" },
           key: {
-            vi: "Triệu thread là triệu bản ThreadLocal: ưu tiên ScopedValue (chính thức từ Java 25).",
-            en: "A million threads mean a million ThreadLocal copies: prefer ScopedValue (final in Java 25).",
+            vi: "ScopedValue chỉ đọc và tự hết hạn theo phạm vi, hợp với nhiều virtual thread.",
+            en: "ScopedValue is read-only and ends with its scope, which suits large numbers of virtual threads.",
           },
           points: [
             {
-              vi: "ThreadLocal vẫn chạy, chỉ tốn bộ nhớ.",
-              en: "ThreadLocal still works; it just costs memory.",
+              vi: "ScopedValue chính thức từ Java 25 (JEP 506).",
+              en: "ScopedValue is final since Java 25 (JEP 506).",
             },
             {
-              vi: "Đừng cache object đắt trong ThreadLocal: thread không tái dùng.",
-              en: "Don't cache costly objects in ThreadLocal: threads aren't reused.",
+              vi: "ThreadLocal vẫn chạy trên virtual thread, nhưng mỗi thread một bản.",
+              en: "ThreadLocal still works on virtual threads, but each thread keeps a copy.",
+            },
+            {
+              vi: "Đừng cache object đắt trong ThreadLocal vì virtual thread không dùng lại.",
+              en: "Don't cache costly objects in ThreadLocal, because virtual threads aren't reused.",
             },
           ],
           art: {
@@ -1104,7 +1217,7 @@ export const javaConcurrency: Notebook = {
               { code: "static final ScopedValue<User> USER = ScopedValue.newInstance();" },
               {
                 code: "ScopedValue.where(USER, user).run(() -> handle());",
-                note: { vi: "chỉ đọc, hết phạm vi là hết", en: "read-only, gone after the scope" },
+                note: { vi: "chỉ đọc được bên trong run()", en: "readable only inside run()" },
               },
             ],
           },
@@ -1117,8 +1230,8 @@ export const javaConcurrency: Notebook = {
             en: "What problem do virtual threads solve?",
           },
           a: {
-            vi: "Thread-per-request với hàng triệu việc chờ I/O, không cần code async.",
-            en: "Thread-per-request at millions of I/O waits, without async code.",
+            vi: "Mỗi platform thread chiếm một thread hệ điều hành, nên server chờ I/O nhiều sẽ hết thread trước khi hết CPU. Virtual thread rời carrier khi chờ, nên em vẫn viết code tuần tự mà phục vụ được nhiều request hơn.",
+            en: "Each platform thread takes an OS thread, so a server that mostly waits on I/O runs out of threads before CPU. Virtual threads leave the carrier while waiting, so I keep writing sequential code and serve more requests.",
           },
           question: { topic: "concurrency", slug: "java-virtual-threads" },
         },
@@ -1128,8 +1241,8 @@ export const javaConcurrency: Notebook = {
             en: "What is pinning, and how much did JDK 24 fix?",
           },
           a: {
-            vi: "JEP 491 bỏ pin do synchronized; native và khởi tạo class vẫn pin.",
-            en: "JEP 491 removed synchronized pinning; native calls and class init still pin.",
+            vi: "Pinning là virtual thread bị chặn mà không nhả được carrier. JDK 24 với JEP 491 đã hết pin khi chặn trong synchronized; còn chặn khi có code native trên stack hoặc đang khởi tạo class thì vẫn pin.",
+            en: "Pinning is when a virtual thread blocks and can't release its carrier. JDK 24, through JEP 491, no longer pins inside synchronized; blocking with native code on the stack or during class initialization still pins.",
           },
           question: { topic: "concurrency", slug: "virtual-thread-pinning-jep-491" },
         },
@@ -1139,19 +1252,19 @@ export const javaConcurrency: Notebook = {
             en: "Why ScopedValue over ThreadLocal?",
           },
           a: {
-            vi: "Bất biến, có phạm vi rõ, tự dọn; rẻ khi có hàng triệu thread.",
-            en: "Immutable, clearly scoped, self-cleaning; cheap across millions of threads.",
+            vi: "ScopedValue không có hàm set, chỉ có giá trị trong phạm vi của run() và tự hết khi ra ngoài, nên không có chuyện quên remove(). ThreadLocal sửa được ở bất kỳ đâu và giữ giá trị tới khi thread kết thúc hoặc gọi remove().",
+            en: "ScopedValue has no setter, is bound only inside run() and ends when run() returns, so there is no remove() to forget. A ThreadLocal can be changed anywhere and keeps its value until the thread ends or you call remove().",
           },
           question: { topic: "concurrency", slug: "scopedvalue-vs-threadlocal" },
         },
       ],
       recall: [
         { vi: "Virtual thread chính thức từ Java 21.", en: "Virtual threads: final since Java 21." },
-        { vi: "Chặn I/O thì nhả carrier.", en: "Blocking I/O frees the carrier." },
-        { vi: "Không pool virtual thread.", en: "Never pool virtual threads." },
-        { vi: "Việc CPU: không nhanh hơn.", en: "CPU-bound work: no faster." },
-        { vi: "JDK 24+: synchronized hết pin.", en: "JDK 24+: synchronized no longer pins." },
-        { vi: "Giới hạn DB, API bằng Semaphore.", en: "Cap DBs and APIs with a Semaphore." },
+        { vi: "Virtual thread chờ I/O mạng thì nhả carrier.", en: "A virtual thread waiting on network I/O frees its carrier." },
+        { vi: "Tạo virtual thread mới cho mỗi việc, không pool.", en: "Create a new virtual thread per task; don't pool them." },
+        { vi: "Virtual thread không làm việc tính toán nhanh hơn.", en: "Virtual threads don't make CPU-bound work faster." },
+        { vi: "Từ JDK 24, synchronized không còn gây pinning.", en: "Since JDK 24, synchronized no longer causes pinning." },
+        { vi: "Giới hạn lời gọi API ngoài bằng Semaphore.", en: "Limit external API calls with a Semaphore." },
       ],
     },
   ],

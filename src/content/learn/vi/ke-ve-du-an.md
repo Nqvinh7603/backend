@@ -4,11 +4,11 @@ goal: Kể Sổ chi tiêu trong 60 tới 90 giây, rồi trả lời được nh
 minutes: 25
 ---
 
-"Em giới thiệu dự án gần đây đi." Câu này gần như buổi nào cũng gặp, và nhiều người trả lời: "Dạ dự án của em dùng Spring Boot, JPA, Flyway, Docker." Người nghe biết bạn đã cài những gì. Còn nó giúp ai, bạn đã nghĩ gì khi làm, họ vẫn chưa biết.
+"Em giới thiệu dự án gần đây đi." Câu này gần như buổi nào cũng gặp, và nhiều người trả lời: "Dạ dự án của em dùng Spring Boot, JPA, Flyway, Docker." Người phỏng vấn mới biết bạn dùng công nghệ nào, chưa biết dự án giúp ai và bạn đã quyết định những gì.
 
-## Nghe thử một lượt
+## Mẫu giới thiệu dự án trong 80 giây
 
-Đọc đoạn này thành tiếng, mất khoảng 80 giây. Quyết định và lỗi trong đó là ví dụ, sau này bạn thay bằng của mình.
+Đọc đoạn này thành tiếng, mất khoảng 80 giây. Quyết định kỹ thuật và lỗi trong đó là ví dụ, bạn hãy thay bằng của mình.
 
 > Em làm Sổ chi tiêu, một API để ghi khoản chi và xem mỗi tháng tiêu bao nhiêu cho từng nhóm. Em tự làm từ đầu tới cuối.
 >
@@ -20,17 +20,17 @@ minutes: 25
 >
 > Hiện giờ em chưa giới hạn số lần đăng nhập sai. Nếu làm tiếp, em sẽ làm phần đó trước.
 
-Có năm phần nối nhau: việc cần giải quyết, nó là gì và chạy ở đâu, một quyết định, một lỗi, rồi điều còn thiếu. Quyết định và lỗi chiếm hơn nửa thời gian, mỗi thứ từ 20 tới 25 giây, vì ở đó người nghe thấy bạn suy nghĩ. Công nghệ chỉ chiếm một câu.
+Đoạn này có năm phần theo thứ tự: vấn đề cần giải quyết, chức năng và nơi chạy, một quyết định kỹ thuật, một lỗi đã sửa, và điều còn thiếu. Quyết định và lỗi chiếm hơn nửa thời gian, mỗi phần từ 20 tới 25 giây, vì hai phần đó cho thấy cách bạn suy nghĩ. Công nghệ chỉ chiếm một câu.
 
-Mỗi thứ chỉ kể một. Bạn đang đưa cho họ một tấm bản đồ nhỏ để họ chọn chỗ hỏi sâu, chưa cần dẫn đi hết.
+Chỉ kể một quyết định và một lỗi, vì người phỏng vấn sẽ tự chọn chỗ muốn hỏi sâu.
 
-Lỗi được kể theo thứ tự bạn đã trải qua: thấy gì, xem ở đâu, nguyên nhân là gì, sửa xong kiểm tra ra sao. Còn câu cuối nói thẳng một chỗ thiếu có thật, kèm việc sẽ làm.
+Kể lỗi theo thứ tự bạn đã làm: thấy hiện tượng gì, tìm ở đâu, nguyên nhân là gì, sửa thế nào, kiểm tra lại ra sao. Phần cuối nói thẳng một điều dự án còn thiếu thật, kèm việc bạn sẽ làm.
 
-Nếu bạn làm một mình thì nói "em", đừng nói "bọn em", kẻo người nghe không biết phần nào của bạn. Làm theo bài học hay có AI giúp cũng cứ nói, rồi kể phần bạn tự quyết định.
+Nếu bạn làm một mình thì nói "em", đừng nói "bọn em", kẻo người nghe không biết phần nào của bạn. Nếu bạn làm theo bài học hoặc có AI giúp thì cứ nói thật, rồi kể phần bạn tự quyết định.
 
-## Tìm lại lỗi bạn đã sửa
+## Tìm lại lỗi đã sửa bằng git log
 
-Ngồi nhớ thì thường không ra lỗi nào đáng kể. Git nhớ giúp bạn. Lệnh này tìm các commit có chữ "fix" hoặc "sửa":
+Nếu không nhớ ra lỗi nào, hãy tìm trong lịch sử commit. Lệnh này liệt kê commit có chữ "fix" hoặc "sửa" trong lời nhắn:
 
 ```bash
 git log --oneline -i --grep=fix --grep=sửa
@@ -38,28 +38,30 @@ git log --oneline -i --grep=fix --grep=sửa
 
 Chọn lỗi mà bạn đã phải đi tìm nguyên nhân. Lỗi nhỏ mà kể rõ cách tìm vẫn hay hơn lỗi lớn kể mơ hồ.
 
-## Họ sẽ hỏi tiếp
+## Chuẩn bị câu hỏi phỏng vấn tiếp theo về dự án
 
-Mỗi câu bạn nói gợi ra một câu hỏi, nên đoán trước được. Nói "lọc theo người đăng nhập" thì sẽ có câu "server biết ai đang gọi bằng cách nào", bạn chuẩn bị đường đi của token từ lúc đăng nhập. Nói "từ 5 câu còn 2" thì họ hỏi hai câu đó là gì: một câu lấy trang, một câu đếm tổng số dòng. Nói "đang chạy trên server" thì họ hỏi server hỏng thì sao, bạn kể bản sao lưu và lần đã thử khôi phục.
+Người phỏng vấn thường hỏi tiếp về những điều bạn vừa nói, nên bạn chuẩn bị trước được. Với đoạn mẫu trên, có ba câu dễ gặp.
+
+Nếu họ hỏi server biết ai đang gọi bằng cách nào, hãy giải thích token: server tạo token lúc đăng nhập, client gửi kèm trong mỗi request, server kiểm tra token để biết người gọi. Nếu họ hỏi 2 câu SQL còn lại làm gì, hãy trả lời: một câu lấy các khoản chi của trang đang xem, một câu đếm tổng số dòng để phân trang. Nếu họ hỏi server hỏng thì sao, hãy kể bạn sao lưu database thế nào và đã thử khôi phục ra sao.
 
 ## Tự làm
 
 1. Viết năm phần, mỗi phần nhiều nhất ba câu, bằng dữ kiện của bạn.
-2. Cất giấy đi, bấm giờ, nói thành tiếng và ghi âm. Đừng học thuộc từng chữ, quên một câu là đứng hình. Nhớ mỗi phần một ý, lời thì mỗi lần một khác.
+2. Cất giấy đi, bấm giờ, nói thành tiếng và ghi âm. Đừng học thuộc từng chữ, vì quên một câu là dễ bị khựng lại. Chỉ cần nhớ ý chính của mỗi phần, câu chữ mỗi lần nói có thể khác nhau.
 3. Nghe lại, gạch những câu mà người chưa biết dự án sẽ không hiểu.
 4. Nói lại tới khi nằm trong 60 tới 90 giây.
 5. Viết ra năm câu người ta có thể hỏi tiếp và tập trả lời.
 
-Kể cho một người bạn nghe. Họ nói lại đúng dự án để làm gì là bạn đã kể được.
+Sau đó kể cho một người bạn nghe. Nếu họ nói lại đúng dự án dùng để làm gì thì bạn đã trình bày rõ.
 
 ## Tự kiểm tra
 
 ::::deep[Mới nói 20 giây, người hỏi cắt ngang để hỏi về JWT. Bạn làm gì?]
-Trả lời ngay câu đó. Họ đã chọn được chỗ muốn nghe, nên không cần quay lại nói nốt bài đã chuẩn bị.
+Trả lời ngay câu đó. Họ đã chọn được phần muốn hỏi, nên bạn không cần quay lại nói nốt phần đã chuẩn bị.
 ::::
 
 ::::deep[Vì sao nên tự nói ra điều dự án còn thiếu?]
-Vì nó cho thấy bạn nhìn được giới hạn của việc mình làm.
+Vì điều đó cho thấy bạn biết dự án của mình còn thiếu gì và nên làm gì tiếp.
 ::::
 
 ::::deep[Vì sao việc cần giải quyết phải đứng trước công nghệ?]
@@ -71,5 +73,5 @@ Chưa biết dự án làm gì thì người nghe không đánh giá được l�
 :::interview[Dự án này đã có người dùng thật chưa?]{level=junior}
 **Chưa có thì nói chưa: đây là dự án em làm để học, hiện chỉ có em dùng.**
 
-Rồi nói điều bạn đã làm để nó giống thật: có HTTPS, có test, có sao lưu và đã thử khôi phục. Nói thêm điều bạn chưa biết vì chưa có người dùng, như nó chịu được bao nhiêu người cùng lúc. Bịa ra số người dùng thì câu hỏi tiếp theo sẽ là "đông nhất lúc mấy giờ".
+Rồi nói những việc bạn đã làm như với một dự án thật: có HTTPS, có test, có sao lưu và đã thử khôi phục. Nói thêm điều bạn chưa biết vì chưa có người dùng, như app chịu được bao nhiêu người dùng cùng lúc. Đừng bịa số người dùng, vì khi họ hỏi tiếp "giờ nào đông người dùng nhất" thì bạn không trả lời được.
 :::

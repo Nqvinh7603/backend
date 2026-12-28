@@ -32,15 +32,15 @@ public void pay(long orderId) {
 
 Read top to bottom, there is little to complain about. The tests take the same path: one buyer, one click, items in stock. To see the bugs, read it three more times, each time with a different situation in mind.
 
-## The customer clicks twice
+## Two simultaneous requests charge the customer twice
 
-The network is slow and the customer clicks "Pay" again. Both requests read `isPaid() = false`, both carry on, and both charge. `@Transactional` doesn't prevent it, because at the default isolation level two transactions can still read the same old state. `synchronized` doesn't help either: the lock is released while [the transaction hasn't committed yet](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/), and with two pods, each pod has its own lock.
+The network is slow and the customer clicks "Pay" again. Both requests read `isPaid() = false`, both carry on, and both charge. `@Transactional` doesn't prevent it, because at the default isolation level two transactions can still read the same old state. `synchronized` isn't enough either: the lock is released while [the transaction hasn't committed yet](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/), and with two pods, each pod has its own lock.
 
 Both requests have to go through the database, so let the database do the blocking: `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`. The request that changes one row continues; the one that gets 0 rows back stops, because somebody else is already on it. In a review, a `find` followed by an `if` followed by a `save` is reason enough to ask this question.
 
-## You can't tell whether the money was taken
+## Retrying a payment after a timeout needs an idempotency key
 
-Now only one request continues. It calls the payment gateway, waits, and times out. Was the customer charged? You can't know: maybe the call never arrived, or maybe the gateway took the money and its answer got lost. Call again and you may charge twice. Don't, and the order hangs.
+Now only one request continues. It calls the payment gateway, waits, and times out. Was the customer charged? You can't know: maybe the call never arrived, or maybe the gateway took the money and its answer got lost. Call again and you may charge twice. If you don't call again, the order stays stuck.
 
 So the call has to carry an idempotency key, a fixed code for this exact piece of work, so the gateway recognises the second call as the same job:
 
@@ -52,19 +52,19 @@ The key must be identical on every retry. If you see `UUID.randomUUID()` generat
 
 You meet it on the receiving side too: the gateway sends its webhook twice, Kafka redelivers a message after a rebalance. Store the event's id in a column with a unique constraint, and when the second insert fails, skip the event.
 
-## The charge succeeds, then the stock update fails
+## Rollback cannot refund a charge made through the gateway
 
 `charge` succeeds, then `decrease` throws because the item is sold out. The transaction rolls back, the order returns to "unpaid", and the customer's money is gone. Rollback only undoes what lives in your own database.
 
-There is a quieter bug too. While it waits for the gateway, the transaction holds a connection. Spring Boot's default pool has 10 of them, so if the gateway slows down, ten paying customers are enough to leave the whole app waiting.
+There is another bug that is harder to spot. While it waits for the gateway, the transaction holds a connection. Spring Boot's default pool has 10 of them, so if the gateway slows down, ten paying customers are enough to leave the whole app waiting.
 
-The fix is to split the work into two steps. The first is a short transaction: change the order's status, decrease the stock, and write a row to an outbox table saying this order needs to be charged. If the item is sold out, it fails here and nobody has lost anything. The second step starts after the commit: a job reads the outbox, calls the gateway and updates the order with the result. If the charge fails, it puts the items back in stock.
+The fix is to split the work into two steps. The first is a short transaction: change the order's status, decrease the stock, and write a row to an outbox table saying this order needs to be charged. If the item is sold out, it fails here, before the customer has been charged. The second step starts after the commit: a job reads the outbox, calls the gateway and updates the order with the result. If the charge fails, it puts the items back in stock.
 
-In return, customers will see "processing" for a while, and you need another job to sweep up orders stuck in that state. For customers' money, it is worth it.
+In return, customers will see "processing" for a while, and you need another job to sweep up orders stuck in that state. Since this is customers' money, the extra work is worth it.
 
-## Have the AI write the three missing tests
+## Three tests: race condition, retry and failure halfway
 
-Finding the questions is your part. Writing the tests can go back to the AI:
+Asking the three questions is your job, but the AI can write the tests:
 
 - Let 20 threads call `pay` on one order at once (`ExecutorService` and `CountDownLatch`). The fake gateway may receive only one call.
 - Let the first call time out, then call again. Both calls to the gateway must carry the same key.
@@ -76,7 +76,7 @@ Two more bugs slip past single-threaded tests in the same way: [`parallelStream`
 
 ## Exercises
 
-### Exercise 1: the "faster" consumer
+### Exercise 1: A Kafka consumer that hands work to a thread pool
 
 AI changed a Kafka consumer: the listener now just calls `executor.submit(...)` and returns, and lag drops from 50,000 to 0. You are reviewing the PR. Which of the three questions catches the bug?
 

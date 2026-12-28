@@ -15,9 +15,9 @@ quiz:
     - "Tăng retention của Prometheus lên 1 năm"
     - "Ghi mọi trace vào Elasticsearch để tìm theo thời gian"
   answer: 1
-  why: "Exemplar gắn một traceId mẫu vào histogram mà không tạo series mới. Label `trace_id` trên metric làm cardinality bùng nổ, Prometheus sập."
+  why: "Exemplar gắn một traceId mẫu vào histogram mà không tạo series mới. Label `trace_id` trên metric làm cardinality tăng quá lớn, Prometheus có thể sập."
   wrong:
-    - "Mỗi request một `trace_id` thì mỗi request thành một time series mới; cardinality nổ và Prometheus hết RAM."
+    - "Mỗi request một `trace_id` thì mỗi request thành một time series mới; cardinality tăng quá lớn và Prometheus hết RAM."
     - "Retention chỉ giữ metric lâu hơn; metric vẫn là số gộp, không chỉ ra request cụ thể nào."
     - "Tìm theo thời gian ra hàng nghìn trace mà không biết cái nào ứng với điểm p99; lưu mọi trace vào Elasticsearch cũng rất tốn."
 ---

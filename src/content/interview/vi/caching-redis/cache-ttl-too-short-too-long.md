@@ -15,7 +15,7 @@ quiz:
     - "DB quá tải vì TTL dài làm miss nhiều hơn"
     - "Giá cũ có thể hiển thị tới 24 giờ, đến khi TTL hết hạn"
   answer: 3
-  why: "TTL là lưới an toàn khi xoá chủ động thất bại; TTL càng dài thì dữ liệu cũ sống càng lâu. TTL dài không làm miss tăng, DB gánh tải là cái hại của TTL quá ngắn."
+  why: "TTL là lưới an toàn khi xoá chủ động thất bại; TTL càng dài thì dữ liệu cũ sống càng lâu. TTL dài không làm miss tăng, DB nhận nhiều truy vấn là cái hại của TTL quá ngắn."
   wrong:
     - "Redis không biết gì về DB. Key chỉ đổi khi app ghi, xoá hoặc khi TTL hết."
     - "Redis không so giá trị với DB, nên nó vẫn trả giá cũ như bình thường, không báo lỗi gì."

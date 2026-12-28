@@ -19,7 +19,7 @@ You ask Claude Code which machines are running in Singapore. A harmless question
 
 Installing the Agent Toolkit for AWS takes a few commands. What deserves more attention is which permissions you hand the agent, and how far they really hold it back.
 
-## How the agent reaches AWS
+## Claude Code calls AWS through the AWS MCP Server
 
 The toolkit is made of skills that AWS writes and the agent loads when needed, a few AWS CLI commands to install and manage them, and the AWS MCP Server, which AWS runs and the agent calls. AWS charges nothing extra; you pay for the resources the agent creates or uses.
 
@@ -32,9 +32,9 @@ flowchart LR
   I -->|"no"| X["AccessDenied"]
 ```
 
-As the picture shows, IAM still makes the decision. The MCP Server passes calls on with your credentials and gives the agent no extra permissions. To call an API, the agent uses the `aws___run_script` tool: it writes a piece of Python and runs it in a sandbox with your IAM permissions. This whole post is about that tool.
+As the picture shows, IAM still makes the decision. The MCP Server passes calls on with your credentials and gives the agent no extra permissions. To call an API, the agent uses the `aws___run_script` tool: it writes a piece of Python and runs it in a sandbox with your IAM permissions. That is why the steps below focus on limiting the permissions this tool uses.
 
-## Create the role before you install
+## Create a view-only IAM role for the agent
 
 The setup wizard picks up the default credentials on your machine, and those are often the broadest you have. So do the role first. Create one called `AgentReadOnly`, let your user [assume it](https://steelreed.com/en/interview/devops/aws-sts-assume-role-cross-account-oidc/), then attach a managed policy:
 
@@ -44,7 +44,7 @@ aws iam attach-role-policy \
   --policy-arn arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
 ```
 
-`ViewOnlyAccess` can list resources and see their configuration, but not read the data inside. `ReadOnlyAccess` sounds just as gentle, yet it can read the contents of your files in S3. Use it only when the agent really needs that.
+`ViewOnlyAccess` can list resources and see their configuration, but not read the data inside. `ReadOnlyAccess` sounds just as safe, yet it can read the contents of your files in S3. Use it only when the agent really needs that.
 
 Add the role as a profile in `~/.aws/config`:
 
@@ -63,7 +63,7 @@ aws sts get-caller-identity --profile agent-readonly
 
 The `Arn` must contain `AgentReadOnly`. If it shows another name, fix the profile before you install anything.
 
-## Install it and point it at that role
+## Install the Agent Toolkit and point it at the view-only role
 
 You need AWS CLI 2.35.0 or later:
 
@@ -104,15 +104,15 @@ The command mentions a region twice. The one in the URL is where the MCP server 
 
 Restart Claude Code when you are done.
 
-## Ask it who it is
+## Check the agent's role with sts get-caller-identity
 
 Type `/mcp`; the AWS server should show as connected. Then ask: "Use the AWS MCP Server to call sts get-caller-identity and show me the Arn." The answer must contain `AgentReadOnly`. If you see your own user name, `--profile` hasn't taken effect, so go back one step.
 
-## Bash is the second path
+## Block the agent from running aws in Bash
 
-Claude Code can run shell commands. If it types `aws s3 rm` in Bash, the call goes straight from your machine with your default profile and never touches the MCP Server. The view-only role you just gave to MCP plays no part here.
+Claude Code can run shell commands. If it types `aws s3 rm` in Bash, the call goes straight from your machine with your default profile and never touches the MCP Server. The view-only role you just gave to MCP doesn't limit this call.
 
-First, start Claude Code with `AWS_PROFILE=agent-readonly claude`, so that `aws` in Bash lands on the view-only role too. Then add this to `.claude/settings.json`, changing `aws-mcp` if your server has another name:
+First, start Claude Code with `AWS_PROFILE=agent-readonly claude`, so that `aws` in Bash uses the view-only role too. Then add this to `.claude/settings.json`, changing `aws-mcp` if your server has another name:
 
 ```json
 {
@@ -128,13 +128,13 @@ First, start Claude Code with `AWS_PROFILE=agent-readonly claude`, so that `aws`
 
 `ask` makes the agent stop so that you can read the script before it runs. `deny` blocks the `aws` command in Bash. Both leave a gap: a Python script that calls boto3 matches neither rule, and it can pick another profile by itself. To be sure, admin rights shouldn't be lying around on your machine while the agent works. Give the `default` profile a narrow user that can only assume the role. Keep the broad permissions in a separate profile, sign in when you need them, and sign out afterwards.
 
-## When something must be written, and when you look back
+## Run write commands yourself and review calls in CloudTrail
 
 If something has to be created or changed, let the agent write the command or the Terraform code, read it, then run it yourself with your own profile.
 
 To see what the agent did, use CloudTrail. Calls through MCP have `aws-mcp.amazonaws.com` in the `invokedBy` field, but AWS classifies them as data events, so you only see them after turning on data event logging for your trail. Commands run in Bash don't carry that mark. There the separate role helps again: if you see `AgentReadOnly`, it was the agent.
 
-## Common errors during setup
+## Common Agent Toolkit setup errors
 
 | What you see | Why | Fix |
 |---|---|---|
@@ -144,7 +144,7 @@ To see what the agent did, use CloudTrail. Calls through MCP have `aws-mcp.amazo
 | `InvalidSignatureException` | Often a wrong clock on your machine | Fix the time; it must be within 5 minutes of AWS |
 | The agent sees resources you don't recognise | Wrong profile or account | Ask for `sts get-caller-identity` again |
 
-## Telling it in an interview
+## Answering interview questions about AI agent access to AWS
 
 If you did this in a personal account, tell it just like that:
 

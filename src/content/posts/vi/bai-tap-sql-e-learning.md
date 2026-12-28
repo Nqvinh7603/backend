@@ -17,8 +17,8 @@ Join từ khoá xuống chương rồi xuống bài làm mỗi chương lặp l�
 :::
 
 ::::sheet
-### Dữ liệu nằm ở đâu
-**Rating** thuộc lượt đăng ký `user_course`, không thuộc `course`. Tiến độ từng bài nằm ở `user_course_lesson`; bài thuộc khoá qua chương.
+### Rating và tiến độ học nằm ở bảng nào
+Rating thuộc lượt đăng ký `user_course`. Tiến độ từng bài nằm ở `user_course_lesson`, còn bài thuộc khoá thông qua chương.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,8 @@ flowchart TD
   L --> UCL
 ```
 
-### Fan-out khi join xuống con
-Join `course → chapter → lesson` làm mỗi chương **lặp lại** theo số bài, nên `COUNT(ch.id)` ra số bài chứ không phải số chương.
+### Join nhân dòng (fan-out) làm COUNT đếm sai
+Join `course → chapter → lesson` làm mỗi chương lặp lại theo số bài (**fan-out**), nên `COUNT(ch.id)` trả về số bài.
 
 ```sql
 SELECT c.name,
@@ -43,52 +43,52 @@ LEFT JOIN lesson l   ON l.chapter_id = ch.id
 GROUP BY c.id, c.name;
 ```
 
-### LEFT JOIN: lọc ở ON
-Điều kiện trên bảng bên phải đặt ở **`ON`**. Đặt ở `WHERE` thì dòng NULL bị loại, LEFT JOIN thành INNER JOIN.
+### LEFT JOIN: điều kiện bảng phải đặt ở ON
+Điều kiện trên bảng bên phải cần đặt ở `ON`. Đặt ở `WHERE` thì dòng NULL bị loại, kết quả giống INNER JOIN.
 
 | Đặt `status = 'DONE'` ở | Kết quả |
 | --- | --- |
-| `ON` | Học viên chưa học vẫn hiện, đếm 0 |
-| `WHERE` | Mất học viên chưa học gì |
+| `ON` | Học viên chưa học vẫn hiện với 0 bài |
+| `WHERE` | Học viên chưa học bị mất |
 
-### Tỉ lệ phần trăm và xếp hạng
-Tổng số bài và số bài DONE tính ở **hai CTE riêng** (tránh fan-out), cả hai chỉ đếm bài `ACTIVE`, rồi mới ghép.
+### Tính phần trăm hoàn thành và xếp hạng
+Đếm tổng số bài và số bài DONE trong hai CTE riêng, cùng lọc `ACTIVE`, rồi mới ghép lại.
 
-- `100.0 * done / NULLIF(total, 0)`: tránh chia nguyên và chia 0
-- Tử và mẫu lọc khác nhau: tỉ lệ vượt 100%
-- `LIMIT 5` cắt ngang đồng hạng; muốn giữ dùng `DENSE_RANK`
-- Xếp theo điểm trung bình: cần ngưỡng số lượt đánh giá
+- `100.0 * done / NULLIF(total, 0)` tránh chia số nguyên và chia cho 0.
+- Tử và mẫu lọc khác nhau thì tỉ lệ có thể vượt 100%.
+- `LIMIT 5` cắt mất dòng đồng hạng, muốn giữ thì dùng `DENSE_RANK`.
+- Xếp hạng theo điểm trung bình cần số lượt đánh giá tối thiểu.
 
-### Review schema như một PR
-Schema đủ để học JOIN, nhưng là PR thật thì có nhiều chỗ cần sửa.
+### Các lỗi thiết kế trong schema E-Learning
+Schema này đủ để luyện JOIN, nhưng cần sửa bốn chỗ trước khi dùng thật.
 
 | Vấn đề | Đề xuất |
 | --- | --- |
-| Ba bảng user, teacher, admin | Một `account` + role |
-| `status varchar` tự do | `ENUM` hoặc `CHECK` |
-| Không có `completed_at` | Thêm cột, ghi một lần |
+| Ba bảng user, teacher, admin | Gộp thành `account` có vai trò |
+| `status varchar` nhận mọi chuỗi | Dùng `ENUM` hoặc `CHECK` |
+| Không có `completed_at` | Thêm cột, chỉ ghi một lần khi học xong |
 | Cột tên `order` (từ khoá) | Đổi thành `position` |
 
 ### Ghi nhớ
-- Đếm cha sau khi join xuống con: `COUNT(DISTINCT)` hoặc CTE.
-- Với `SUM`, `DISTINCT` không cứu được: tổng hợp trước khi join.
-- `updated_date` là lúc sửa dòng, không phải lúc hoàn thành.
-- MySQL kiểm tra lại foreign key bằng `SHOW CREATE TABLE`.
+- Đếm bảng cha sau khi join bảng con bằng `COUNT(DISTINCT)` hoặc CTE.
+- `DISTINCT` không sửa được `SUM`, nên phải tính tổng trước khi join.
+- `updated_date` là lúc sửa dòng, có thể khác lúc hoàn thành.
+- Kiểm tra foreign key trong MySQL bằng `SHOW CREATE TABLE`.
 ### Điểm phỏng vấn
-- Vì sao rating ở `user_course`? → Thuộc tính của quan hệ N–M học viên và khoá.
-- Tính % hoàn thành thế nào? → Hai CTE đếm riêng, LEFT JOIN, `NULLIF`, `100.0`.
-- `course_id` dư thừa ở bảng tiến độ? → Có thể lệch, cần kiểm tra hoặc FK ghép.
+- Vì sao rating nằm ở `user_course`? → Vì nó thuộc quan hệ nhiều-nhiều giữa học viên và khoá.
+- Tính phần trăm hoàn thành thế nào? → Đếm trong hai CTE, LEFT JOIN rồi chia, dùng `100.0` và `NULLIF`.
+- Cột `course_id` ở bảng tiến độ có rủi ro gì? → Nó có thể lệch, cần câu kiểm tra hoặc khoá ngoại ghép.
 ### Lỗi thường gặp
-- `course_id` trong `user_course_lesson` lệch với `lesson → chapter → course`, không constraint nào báo.
-- Viết `REFERENCES` inline trong MySQL: bị bỏ qua, không có foreign key.
-- Lọc bảng phải của LEFT JOIN ở `WHERE`, mất dòng.
+- `course_id` trong `user_course_lesson` lệch với `lesson → chapter → course` mà không constraint nào báo.
+- MySQL 8.4 bỏ qua `REFERENCES` viết ngay sau cột, nên không có foreign key.
+- Lọc bảng phải của LEFT JOIN ở `WHERE` làm mất dòng.
 ::::
 
 Bạn nhờ AI viết dashboard cho một trang học online, câu nào cũng chạy, không báo lỗi. Người phụ trách khoá "SQL cơ bản" mở ra xem. Khoá có 4 chương và 37 bài, mà cột số chương ghi 37. Kéo xuống bảng tiến độ thì thấy 40 học viên đã học xong 112%.
 
 Hai con số này sai vì hai lý do khác nhau. Con số đầu dễ tìm hơn.
 
-## Bốn chương bị đếm thành 37
+## Join nhân dòng (fan-out) làm COUNT đếm sai số chương
 
 ```mermaid
 flowchart LR
@@ -101,13 +101,13 @@ flowchart LR
 
 Muốn có cả số chương lẫn số bài thì câu SQL phải đi từ `course` xuống `chapter`, rồi xuống `lesson`. Chương nào có 10 bài thì sau khi join, dòng của chương đó xuất hiện 10 lần. Cả khoá thành 37 dòng, và `COUNT(ch.id)` đếm đúng 37 dòng ấy. Hiện tượng này tên là fan-out.
 
-Nếu chỉ đếm thì `COUNT(DISTINCT ch.id)` là xong. Tính tổng thì `DISTINCT` không giúp được, vì hai chương cùng dài 90 phút sẽ bị cộng có một lần. Nên trước khi viết, bạn thử nói ra một dòng kết quả là gì, rồi gom xong ở từng cấp mới ghép các cấp lại.
+Nếu chỉ đếm thì `COUNT(DISTINCT ch.id)` là xong. Tính tổng thì `DISTINCT` không giúp được, vì hai chương cùng dài 90 phút sẽ bị cộng có một lần. Vì vậy trước khi viết, hãy xác định mỗi dòng kết quả ứng với cái gì, rồi tính xong ở từng cấp mới ghép các cấp lại.
 
-Điểm đánh giá cũng dính chuyện này. `rating` nằm ở `user_course`, vì nó là của một học viên cho một khoá. Lỡ join thêm xuống tiến độ từng bài rồi mới lấy trung bình, người học 30 bài được tính điểm 30 lần. Cột này còn có thể NULL, nên khi xếp hạng khoá, hãy thêm `HAVING COUNT(uc.rating) >= 10`, kẻo khoá có đúng một lượt 5 sao lại đứng đầu.
+Điểm đánh giá cũng bị lỗi này. `rating` nằm ở `user_course`, vì nó là của một học viên cho một khoá. Lỡ join thêm xuống tiến độ từng bài rồi mới lấy trung bình, người học 30 bài được tính điểm 30 lần. Cột này còn có thể NULL, nên khi xếp hạng khoá, hãy thêm `HAVING COUNT(uc.rating) >= 10`, nếu không, khoá chỉ có một lượt 5 sao sẽ đứng đầu.
 
-## Phần trăm cần hai phép đếm riêng
+## Phần trăm hoàn thành cần hai CTE đếm riêng
 
-Mẫu là số bài của khoá, tử là số bài học viên đã xong. Mỗi bên gom riêng trong một CTE rồi ghép vào danh sách đăng ký. Câu dưới chạy được ở cả MySQL 8.4 và PostgreSQL:
+Trong tỉ lệ hoàn thành, mẫu là số bài của khoá, tử là số bài học viên đã xong. Mỗi bên gom riêng trong một CTE rồi ghép vào danh sách đăng ký. Câu dưới chạy được ở cả MySQL 8.4 và PostgreSQL:
 
 ```sql
 WITH course_size AS (            -- mẫu: số bài ACTIVE mỗi khoá
@@ -131,13 +131,13 @@ LEFT JOIN course_size cs ON cs.course_id = uc.course_id
 LEFT JOIN done d ON d.user_id = uc.user_id AND d.course_id = uc.course_id;
 ```
 
-Để ý hai bên cùng lọc `ACTIVE`. Ẩn đi vài bài mà chỉ mẫu biết chuyện đó thì ai học xong từ trước sẽ vượt 100%. `NULLIF` lo cho khoá chưa có bài nào, `100.0` để PostgreSQL không chia số nguyên, còn hai `LEFT JOIN` giữ lại người đã đăng ký mà chưa học, với số 0.
+Cả hai bên cùng lọc `ACTIVE`. Nếu ẩn vài bài mà chỉ mẫu có bộ lọc này thì ai học xong từ trước sẽ vượt 100%. `NULLIF` xử lý khoá chưa có bài nào, `100.0` để PostgreSQL không chia số nguyên, còn hai `LEFT JOIN` giữ lại người đã đăng ký mà chưa học, với số 0.
 
-## 112% đến từ đợt nhập dữ liệu
+## course_id bị lệch làm tỉ lệ hoàn thành vượt 100%
 
-Câu trên dashboard gần giống hệt câu này, chỉ thiếu dòng `AND ch.course_id = ucl.course_id`. Người viết thấy nó thừa, vì bảng tiến độ đã có sẵn `course_id` rồi.
+Dashboard ra 112% vì câu SQL của nó gần giống câu ở mục trên, chỉ thiếu dòng `AND ch.course_id = ucl.course_id`. Người viết thấy nó thừa, vì bảng tiến độ đã có sẵn `course_id` rồi.
 
-Nhưng một bài thuộc khoá nào là do đường `lesson → chapter → course` quyết định. `course_id` trong bảng tiến độ chỉ là bản chép lại, và bản chép thì có lúc sai. Script nhập dữ liệu cũ đã ghi tiến độ của bài khoá khác dưới mã khoá SQL. Mẫu chỉ đếm bài của khoá SQL, tử đếm luôn cả bài lạ. Dựng lại rất nhanh: khoá 10 bài, học viên xong cả 10, thêm 2 dòng tiến độ của khoá khác. Thiếu dòng kiểm thì ra 120.00, có nó thì ra 100.00.
+Nhưng một bài thuộc khoá nào là do đường `lesson → chapter → course` quyết định. `course_id` trong bảng tiến độ chỉ là bản chép lại, và bản chép thì có lúc sai. Script nhập dữ liệu cũ đã ghi tiến độ của bài khoá khác dưới mã khoá SQL. Mẫu chỉ đếm bài của khoá SQL, tử đếm luôn cả bài của khoá khác. Dựng lại rất nhanh: khoá 10 bài, học viên xong cả 10, thêm 2 dòng tiến độ của khoá khác. Thiếu dòng kiểm thì ra 120.00, có nó thì ra 100.00.
 
 Dừng script nhập trước, thêm điều kiện vào báo cáo, rồi đếm xem đã lệch bao nhiêu dòng để dọn:
 
@@ -149,15 +149,15 @@ JOIN chapter ch ON ch.id = l.chapter_id
 WHERE ch.course_id <> ucl.course_id;
 ```
 
-## Khoá ngoại có trong migration, không có trong bảng
+## MySQL 8.4 bỏ qua REFERENCES viết ngay sau tên cột
 
 Migration ghi `lesson_id BIGINT NOT NULL REFERENCES lesson(id)`, vậy mà `SHOW CREATE TABLE user_course_lesson` không có dòng `FOREIGN KEY` nào. MySQL 8.4 đọc được cách viết này rồi bỏ qua. MySQL 9.7 thì tạo khoá ngoại thật. Viết `FOREIGN KEY (...)` thành một dòng riêng ở cuối bảng thì bản nào cũng chạy đúng.
 
-Riêng lỗi ở đây, khoá ngoại tới `lesson` vẫn chưa chặn được, vì bài của khoá khác cũng là bài có thật. Muốn database tự chặn thì thêm `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho cặp `(lesson_id, course_id)` trỏ tới đó. Lúc này `lesson` cũng mang một cột chép, và nó lại cần được buộc vào `chapter`. Nếu dữ liệu chỉ vào qua một service, mình để câu đếm lệch ở trên chạy mỗi đêm là đủ.
+Riêng lỗi 112% ở trên, khoá ngoại tới `lesson` vẫn chưa chặn được, vì bài của khoá khác cũng là bài có thật. Muốn database tự chặn thì thêm `course_id` vào `lesson`, đặt `UNIQUE (id, course_id)`, rồi cho cặp `(lesson_id, course_id)` trỏ tới đó. Lúc này `lesson` cũng mang một cột chép, và nó lại cần được buộc vào `chapter`. Nếu dữ liệu chỉ vào qua một service, mình để câu đếm lệch ở trên chạy mỗi đêm là đủ.
 
 ## Bài tập
 
-### Bài 1: Một câu cho gọn, không cần CTE
+### Bài 1: Tính phần trăm hoàn thành bằng một câu không có CTE
 
 AI gửi bản này, ghi "gọn hơn bản CTE, kết quả như nhau". Người mới xong 2 trên 10 bài hiện 100%, người chưa học thì hiện NULL. Lỗi ở đâu, dữ liệu nhỏ nhất nào đủ để chứng minh, và sửa thế nào?
 
@@ -177,10 +177,10 @@ GROUP BY uc.user_id, uc.course_id;
 
 Người chưa học thì `ucl.status` là NULL ở mọi dòng, và `SUM` của toàn NULL là NULL.
 
-Sửa bằng cách thêm `AND ucl.lesson_id = l.id AND ucl.status = 'DONE'` vào `ON`, rồi tính `100.0 * COUNT(ucl.lesson_id) / NULLIF(COUNT(l.id), 0)`. Vẫn còn một chỗ hở: `JOIN chapter` là join thường, nên khoá chưa có chương nào mở thì mất luôn lượt đăng ký. Bản hai CTE giữ được những dòng đó.
+Sửa bằng cách thêm `AND ucl.lesson_id = l.id AND ucl.status = 'DONE'` vào `ON`, rồi tính `100.0 * COUNT(ucl.lesson_id) / NULLIF(COUNT(l.id), 0)`. Vẫn còn một lỗi: `JOIN chapter` là join thường, nên khoá chưa có chương nào mở thì mất luôn lượt đăng ký. Bản hai CTE giữ được những dòng đó.
 ::::
 
-### Bài 2: Ba bảng tài khoản hay một
+### Bài 2: Gộp ba bảng user, teacher, admin thành account
 
 Schema đang có ba bảng `user`, `teacher`, `admin` với cùng mấy cột đăng nhập. AI đề nghị gộp thành một bảng `account` có cột `role`. Sắp tới giảng viên sẽ được mua khoá học. Bạn chọn bên nào, và khi nào thì đổi ý?
 

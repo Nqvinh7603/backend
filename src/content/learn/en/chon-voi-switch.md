@@ -4,11 +4,11 @@ goal: Pick a result based on one value in a few clear lines, and let the compile
 minutes: 12
 ---
 
-The expense tracker does not store the word "Food". It stores a short code: 1 is food, 2 is transport, 3 is electricity, 4 is water. When the month is printed for a person to read, each code has to become a name again. An `if` can do that.
+The expense tracker does not store the word "Food". It stores a short code: 1 is food, 2 is transport, 3 is electricity, 4 is water. When the month is printed for a person to read, each code has to become a name again. An `if` can do that, but a `switch` is shorter.
 
-## Writing code == four times
+## Replace an if else chain with a switch expression
 
-The user types the code `4`:
+First, the version with `if`. The user types the code `4`:
 
 ```java run stdin="4"
 void main() {
@@ -31,9 +31,9 @@ void main() {
 Category: Bills
 ```
 
-It works. But every question is about `code`, every branch assigns to `category`, and your eyes have to get past all that repetition to find the part worth reading: which code gives which name.
+It works. But `code ==` is repeated four times and so is `category =`, which makes it hard to see what matters: which code gives which name.
 
-A `switch` keeps just that part:
+With `switch`, only the pairs of code and name are left:
 
 ```java run stdin="4"
 void main() {
@@ -52,11 +52,11 @@ void main() {
 Category: Bills
 ```
 
-The value to look up goes in the parentheses. Each `case` is one line of a lookup table: 1 gives `"Food"`. Codes that share a name go together, `case 3, 4`. `default` catches every other code.
+The value to compare goes in the parentheses. Each `case` is one branch, with the value to the left of the arrow and the result to the right: if `code` is 1, the result is `"Food"`. Codes that share a name go together, `case 3, 4`. `default` is the branch for every other code.
 
-Everything from the word `switch` to the closing `}` produces one value, the way `2 + 3` produces 5, so you can store it straight in a variable. Used like this it is called a switch expression. A `switch` can also look up a `String`, for example `case "M" -> 5_000;`, and capital and small letters count as different.
+Everything from the word `switch` to the closing `}` produces one value, the way `2 + 3` produces 5, so you can store it straight in a variable. Used like this it is called a switch expression. A `switch` can also compare a `String`, for example `case "M" -> 5_000;`, and capital and small letters count as different.
 
-## Two complaints from the compiler
+## Fix a missing default and a missing semicolon
 
 Take the `default` line away:
 
@@ -75,11 +75,11 @@ void main() {
 error: the switch expression does not cover all possible input values
 ```
 
-The message says this `switch` does not cover every value it might get. `category` needs a name in every case, and nobody has dealt with code 5. An `int` has more than 4 billion possible values, far too many to list, so you need a `default`.
+The message says this `switch` does not have a branch for every value it might get. `category` needs a value in every case, and code 5 matches no branch. An `int` has more than 4 billion possible values, far too many to list, so you need a `default`.
 
-This is where `switch` clearly beats a chain of `if`s. Forget a case in an `if` and the program usually still runs and prints something wrong. Forget it here and the program never starts.
+This is where `switch` clearly beats a chain of `if`s. Forget a case in an `if` and the program usually still runs and prints something wrong. Forget one in this `switch` and the compiler reports an error before the program runs.
 
-The second complaint tends to be about a semicolon:
+The second common error is a missing semicolon:
 
 ```java fails
 void main() {
@@ -96,9 +96,9 @@ void main() {
 Main.java:6: error: ';' expected
 ```
 
-The block covers many lines, but it is a single assignment that began at `String category =`. Every assignment ends with a `;`, so one more is due after the last `}`.
+The block covers many lines, but it is a single assignment that began at `String category =`. Every assignment ends with a `;`, so the closing `}` of the `switch` needs a `;` after it.
 
-## Straight to the right branch
+## Watch switch go straight to the matching branch
 
 A car park uses 1 for bicycles, 2 for motorbikes and 3 for cars. The vehicle coming in has code 3:
 
@@ -119,17 +119,17 @@ void main() {
 Fee: 25000
 ```
 
-Step through it and you will see the computer go straight to branch 3 without stopping at 1 or 2. While compiling, Java prepared a table of which value leads to which branch, and the JVM only has to look it up. After one branch, it leaves the `switch`.
+Step through it and you will see the computer go straight to branch 3 without comparing with 1 and 2 first. While compiling, Java prepared a table of which value leads to which branch, and the JVM (the program that runs Java code) only has to look it up. After running one branch, it leaves the `switch`.
 
-That sounds faster than `if`, but with a handful of branches you could not measure the difference. The reasons to pick `switch` are still that it reads better and is harder to leave incomplete.
+That sounds faster than `if`, but with a handful of branches the difference is too small to notice. The reasons to pick `switch` are still that it reads better and is harder to leave incomplete.
 
-## Where switch does not help
+## Use if for ranges and read old-style switch
 
-"Aged 6 to 15" is a range. With `switch` you would list ten numbers, and for prices the list would never end. For ranges, go back to `if` with `>=` and `<=`.
+"Aged 6 to 15" is a range. With `switch` you would have to list ten numbers, and for prices you could not list them all. When the condition is a range, use `if` with `>=` and `<=`.
 
-If you want something done and need no result, write `case 1 -> IO.println("Food");` and drop the assignment at the front.
+If each branch only has to do something, such as print, and produces no value, write `case 1 -> IO.println("Food");` and drop the assignment at the front.
 
-In older code you will see `case 1:` with a colon. That style makes every branch end itself with `break`. Leave one `break` out and the computer runs on into the branch below. In new code, use the arrow.
+In older code you will see `case 1:` with a colon. That style makes every branch end itself with `break`. Leave one `break` out and the computer goes on to run the branch below, even though the value does not match. In new code, use the arrow.
 
 ## Your turn
 

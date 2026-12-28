@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Đó là gọi API trực tiếp: service đặt hàng phải biết service điểm thưởng và sửa code mỗi lần có tính năng mới."
     - "Event nêu việc đã xảy ra, không ra lệnh. Gửi đích danh thì producer lại biết consumer, coupling quay về."
-    - "Chờ xác nhận là gọi đồng bộ: service điểm thưởng chết thì không đặt được hàng. Event-driven là để tránh điều đó."
+    - "Chờ xác nhận là gọi đồng bộ: service điểm thưởng ngừng chạy thì không đặt được hàng. Event-driven là để tránh điều đó."
 ---
 
 ## Trả lời ngắn

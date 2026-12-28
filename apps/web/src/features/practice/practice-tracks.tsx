@@ -36,7 +36,7 @@ export function TracksView({ locale, java, sql, counts, track = "java" }: { loca
             href={tab.href}
             scroll={false}
             aria-current={isActive ? "page" : undefined}
-            className={cn("inline-flex items-center gap-1.5 rounded-md px-3 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", isActive ? "bg-card font-semibold text-foreground shadow-card" : "font-medium text-muted-foreground hover:text-foreground")}
+            className={cn("inline-flex items-center gap-1.5 rounded-md px-3 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", isActive ? "bg-card font-semibold text-foreground shadow-card dark:bg-border-strong" : "font-medium text-muted-foreground hover:text-foreground")}
           >
             {tab.label}
             <span className="font-medium text-muted-foreground tabular-nums">{tab.count}</span>

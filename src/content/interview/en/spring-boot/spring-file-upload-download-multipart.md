@@ -16,7 +16,7 @@ quiz:
     - "Use the client name, since `MultipartFile` already sanitizes paths"
     - "Rejecting files larger than `max-file-size` is enough"
   answer: 1
-  why: "A client name can contain `../` to write outside the folder, and extensions can lie. Generate the name and check magic bytes; `MultipartFile` does not sanitize the name."
+  why: "A client name can contain `../` to write outside the folder, and extensions can be faked. Generate the name and check magic bytes; `MultipartFile` does not sanitize the name."
   wrong:
     - "The name still contains `../`, so the file is written outside the upload folder. A `.png` extension does not prove it is an image either."
     - "`getOriginalFilename()` returns exactly what the client sent, `../` included. Spring does not sanitize it."

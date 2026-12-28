@@ -5,13 +5,13 @@ minutes: 30
 skip: When an interviewer asks
 ---
 
-For eleven lessons your code has been running on a SteelReed server. From here on it lives on your computer as a real file, and in the next lesson you will write a game there.
+For eleven lessons your code has been running on a SteelReed server. From this lesson on, your code is a file on your own computer and runs there. In the next lesson you will write a game that way.
 
-There are two things to install. The JDK (Java Development Kit) holds the compiler and the JVM. IntelliJ IDEA is the program you write code in, the kind known as an IDE. Set aside about half an hour.
+There are two things to install. The JDK (Java Development Kit) holds the compiler, which translates your code, and the JVM, which runs the translated code. IntelliJ IDEA is the program you write code in, the kind known as an IDE. Set aside about half an hour.
 
-## First, the JDK
+## Install JDK 25 (Temurin)
 
-The version used here is Temurin 25, which is free and gets updates for years (LTS).
+The version used here is Temurin 25, which is free. Java 25 is an LTS (long-term support) release, so it gets fixes for years.
 
 On Windows, open Terminal or PowerShell and run the command below. If `winget` is missing, download the `.msi` file from [adoptium.net](https://adoptium.net/temurin/releases/?version=25), open it and keep the default options.
 
@@ -31,7 +31,7 @@ sudo apt update
 sudo apt install temurin-25-jdk
 ```
 
-When it is done, open a new command-line window (where you type commands: Terminal, or PowerShell on Windows) and ask:
+When it is done, open a new command-line window (where you type commands: Terminal, or PowerShell on Windows) and check the version:
 
 ```bash
 java -version
@@ -39,11 +39,11 @@ java -version
 
 If the first line contains `openjdk version "25`, you are ready. The digits after that may differ.
 
-If you get `not recognized` or `command not found`, you are probably typing in a window that was open before the installation. Open a new one, and if that does not help, run the installer again. A number other than 25 means another version of Java comes first; uninstall it if nothing needs it.
+If you get `not recognized` or `command not found`, you are probably typing in a window that was open before the installation. Open a new one, and if that does not help, run the installer again. A number other than 25 means the computer has another version of Java and is using that one; uninstall it if nothing needs it.
 
-## IntelliJ IDEA and a first project
+## Install IntelliJ IDEA and create a first project
 
-Get it from [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/). On Windows, run the `.exe` file. On macOS, open the `.dmg` file for your chip and drag the icon into Applications. On Ubuntu, run `sudo snap install intellij-idea --classic`. After the 30-day trial of Ultimate, the free part is still enough.
+Get it from [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/). On Windows, run the `.exe` file. On macOS, open the `.dmg` file for your chip and drag the icon into Applications. On Ubuntu, run `sudo snap install intellij-idea --classic`. You get a 30-day trial of the paid features (Ultimate). After that, the free part is still enough for these lessons.
 
 Now create a project, a folder that holds one program and its settings:
 
@@ -67,9 +67,9 @@ Running on my own computer
 
 Click the green triangle next to `void main()` and choose **Run**. The text appears in the panel at the bottom. Try deleting the `;`: IntelliJ marks the spot in red before you run anything.
 
-## Running it from the command line
+## Run a Java file from the command line
 
-Servers usually have no green triangle to click, so you will need this sooner or later. Open the **Terminal** panel in IntelliJ. These five commands work on all three systems:
+Servers usually have no IntelliJ with a button to click, so you need to know how to run a program with a command. Open the **Terminal** panel in IntelliJ. These five commands work on Windows, macOS and Linux:
 
 | Command | What it does |
 | --- | --- |
@@ -85,11 +85,11 @@ Type `cd src`, then:
 java Main.java
 ```
 
-You get the same result as with the button. The command line looks for a program called `java` in a list of folders known as PATH. `java` sees the `.java` ending, so it has the file compiled to bytecode first, and then the JVM finds the `main` method and calls it.
+You get the same result as with the button. The command line looks for a program called `java` in a list of folders known as PATH. `java` sees the `.java` ending, so it first compiles the file to bytecode (the form of code the JVM reads), and then the JVM finds the `main` method and calls it.
 
-If accented letters turn into question marks on Windows, the window is using an old character table. Type `chcp 65001` and run the program again.
+If accented letters turn into question marks on Windows, the window is using an old character table that lacks those letters. Type `chcp 65001` to switch to UTF-8 and run the program again.
 
-## The longer main in older code
+## Read public static void main in older code
 
 Code written for older Java, and Spring Boot code, uses this form:
 
@@ -105,7 +105,7 @@ public class Main {
 Hello
 ```
 
-`public class Main` is a class, the frame around the methods. For a compact file, Java adds that frame for you. `System.out.println` is the older way to print, with the same result as `IO.println`.
+`public class Main { ... }` declares a class, the part that surrounds the methods. For a compact file with only `void main()`, Java adds the class for you. `System.out.println` is the older way to print, with the same result as `IO.println`.
 
 `public` lets code elsewhere call the method, and `static` lets it be called before any object has been created. Stage 2 explains both words properly. `String[] args` is an array of strings holding whatever is typed after the file name: with `java Main.java Lan`, `args[0]` is `"Lan"`.
 

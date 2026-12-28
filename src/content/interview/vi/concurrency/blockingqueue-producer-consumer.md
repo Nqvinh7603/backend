@@ -14,7 +14,7 @@ quiz:
     - "Producer tự chậm lại khi hàng đợi có sẵn 1000 phần tử"
     - "Hàng đợi ném exception ngay khi consumer không theo kịp"
     - "Consumer tự tạo thêm thread để đuổi kịp tốc độ của producer"
-    - "Hàng đợi cứ phình ra tới khi hết heap: OutOfMemoryError"
+    - "Hàng đợi dài thêm mãi tới khi hết heap: OutOfMemoryError"
   answer: 3
   why: "Không truyền capacity thì `LinkedBlockingQueue` giới hạn ở `Integer.MAX_VALUE`, nên `put` gần như không bao giờ phải chờ. Truyền capacity để `put` chặn producer lại (backpressure)."
   wrong:

@@ -11,7 +11,7 @@ quiz:
   question: "Topic có 6 partition, một group chạy 8 consumer cùng `group.id`. Điều gì xảy ra?"
   options:
     - "8 consumer chia đều, mỗi consumer nhận 3/4 partition"
-    - "6 consumer mỗi cái một partition, 2 consumer ngồi chơi"
+    - "6 consumer mỗi cái một partition, 2 consumer không có việc"
     - "Mỗi consumer đọc cả 6 partition, mỗi message tới 8 nơi"
     - "Kafka tự tạo thêm 2 partition cho đủ số consumer"
   answer: 1

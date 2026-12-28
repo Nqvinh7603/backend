@@ -15,7 +15,7 @@ coverIcon: "lucide:scan-eye"
 Khi duyệt code AI viết, thử hình dung hai request vào cùng lúc, rồi một lời gọi bị gửi lại, rồi một lỗi ném ra ở giữa. Test đi kèm PR thường chỉ chạy một luồng, một lần, và mọi bước đều suôn sẻ. Cả ba câu hỏi đều viết được thành test, nên cứ bắt AI viết nốt rồi hãy bấm duyệt.
 :::
 
-Một PR do AI viết: 200 dòng, test xanh, phần mô tả rất chắc tay. Bạn đọc một lượt, thấy ổn, bấm duyệt. Ba tuần sau có đơn bị trừ tiền hai lần, còn kho thì bán lố 12 món.
+Một PR do AI viết: 200 dòng, test xanh, phần mô tả viết rất tự tin. Bạn đọc một lượt, thấy ổn, bấm duyệt. Ba tuần sau có đơn bị trừ tiền hai lần, còn kho thì bán lố 12 món.
 
 Đoạn thanh toán trong PR đó trông thế này:
 
@@ -32,15 +32,15 @@ public void pay(long orderId) {
 
 Đọc từ trên xuống thì chẳng có gì để chê. Test đi kèm cũng đi đúng đường đó: một người mua, bấm một lần, kho còn hàng. Muốn thấy lỗi, bạn đọc lại thêm ba lượt, mỗi lượt với một tình huống khác.
 
-## Khách bấm nút hai lần
+## Hai request cùng lúc làm khách bị trừ tiền hai lần
 
-Mạng chậm, khách bấm "Thanh toán" thêm cái nữa. Hai request cùng đọc ra `isPaid() = false`, cùng đi tiếp và cùng trừ tiền. `@Transactional` không ngăn được, vì ở mức cô lập mặc định hai transaction vẫn đọc được cùng một trạng thái cũ. Thêm `synchronized` cũng không xong: khoá nhả ra khi [transaction còn chưa commit](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/), và app chạy hai pod thì mỗi pod giữ một khoá riêng.
+Mạng chậm, khách bấm "Thanh toán" thêm cái nữa. Hai request cùng đọc ra `isPaid() = false`, cùng đi tiếp và cùng trừ tiền. `@Transactional` không ngăn được, vì ở mức cô lập mặc định hai transaction vẫn đọc được cùng một trạng thái cũ. Thêm `synchronized` cũng không đủ: khoá nhả ra khi [transaction còn chưa commit](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/), và app chạy hai pod thì mỗi pod giữ một khoá riêng.
 
 Cả hai request đều phải đi qua database, nên để database chặn: `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`. Request nào sửa được một dòng thì đi tiếp, nhận về 0 dòng thì dừng vì đã có người làm rồi. Khi duyệt PR, cứ thấy `find`, rồi `if`, rồi `save` là nên hỏi câu này.
 
-## Không biết tiền đã trừ hay chưa
+## Gọi lại cổng thanh toán sau timeout cần idempotency key
 
-Giờ chỉ còn một request đi tiếp. Nó gọi cổng thanh toán, chờ một lúc rồi timeout. Tiền đã trừ chưa? Bạn không biết được: có thể lời gọi chưa tới nơi, cũng có thể cổng đã thu mà câu trả lời bị lạc. Gọi lại thì sợ thu hai lần, không gọi thì đơn treo.
+Giờ chỉ còn một request đi tiếp. Nó gọi cổng thanh toán, chờ một lúc rồi timeout. Tiền đã trừ chưa? Bạn không biết được: có thể lời gọi chưa tới nơi, cũng có thể cổng đã thu tiền nhưng câu trả lời bị mất trên đường về. Gọi lại thì có thể thu hai lần, không gọi lại thì đơn kẹt ở đó.
 
 Vì vậy lời gọi phải mang theo một idempotency key, tức một mã cố định cho đúng việc này, để cổng nhận ra lần gọi sau là của cùng một việc:
 
@@ -52,19 +52,19 @@ Key phải giống hệt nhau ở mọi lần gọi lại. Thấy `UUID.randomUU
 
 Bên nhận cũng gặp chuyện này: cổng gửi webhook hai lần, Kafka giao lại message sau rebalance. Lưu mã sự kiện vào một cột có unique constraint, lần thứ hai insert không được thì bỏ qua.
 
-## Trừ tiền xong thì kho báo lỗi
+## Rollback không hoàn được tiền đã thu qua cổng thanh toán
 
 `charge` chạy xong, `decrease` ném lỗi vì hết hàng. Transaction rollback, đơn quay về "chưa trả", còn tiền của khách thì đã đi. Rollback chỉ hoàn tác được những gì nằm trong database của bạn.
 
 Còn một lỗi khó thấy hơn. Suốt lúc chờ cổng trả lời, transaction giữ một connection. Pool mặc định của Spring Boot có 10 connection, nên cổng chậm lại là mười khách đang trả tiền đủ làm cả app đứng chờ.
 
-Cách sửa là tách ra hai nhịp. Nhịp đầu là một transaction ngắn: đổi trạng thái đơn, trừ kho, và ghi một dòng vào bảng outbox nói rằng đơn này cần thu tiền. Hết hàng thì lỗi ngay ở đây, chưa ai mất gì. Commit xong mới tới nhịp hai: một job đọc outbox, gọi cổng, có kết quả thì cập nhật đơn, thu không được thì trả hàng về kho.
+Cách sửa là tách ra hai bước. Bước đầu là một transaction ngắn: đổi trạng thái đơn, trừ kho, và ghi một dòng vào bảng outbox nói rằng đơn này cần thu tiền. Nếu hết hàng thì lỗi xảy ra ngay ở đây, khi khách chưa bị trừ tiền. Commit xong mới tới bước hai: một job đọc outbox, gọi cổng, có kết quả thì cập nhật đơn, thu không được thì trả hàng về kho.
 
-Đổi lại, khách sẽ thấy đơn "đang xử lý" một lúc, và bạn phải quét thêm những đơn kẹt lâu ở trạng thái đó. Với tiền của khách thì đáng.
+Đổi lại, khách sẽ thấy đơn "đang xử lý" một lúc, và bạn phải quét thêm những đơn kẹt lâu ở trạng thái đó. Vì đây là tiền của khách nên phần việc thêm đó đáng làm.
 
-## Bắt AI viết nốt ba test
+## Ba test cho race condition, gọi lại và lỗi giữa chừng
 
-Tìm ra câu hỏi là việc của bạn, viết test thì giao lại cho AI được:
+Bạn là người đặt ra ba câu hỏi, còn việc viết test thì giao lại cho AI được:
 
 - Cho 20 luồng gọi `pay` cùng lúc trên một đơn (`ExecutorService` và `CountDownLatch`). Cổng thanh toán giả chỉ được nhận một lời gọi.
 - Cho lần gọi đầu timeout rồi gọi lại. Hai lời gọi sang cổng phải mang cùng một key.
@@ -76,7 +76,7 @@ Hai lỗi nữa cũng lọt qua test một luồng theo kiểu này: [`parallelS
 
 ## Bài tập
 
-### Bài 1: consumer "nhanh hơn"
+### Bài 1: Kafka consumer đẩy việc sang thread pool
 
 AI sửa một Kafka consumer: listener chỉ gọi `executor.submit(...)` rồi trả về ngay, lag giảm từ 50.000 xuống 0. Bạn duyệt PR này. Câu nào trong ba câu trên bắt được lỗi?
 

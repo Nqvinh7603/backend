@@ -6,9 +6,9 @@ minutes: 40
 
 Reread the answers from the last few lessons and you feel you understand them all. Now close the laptop and say aloud what an index is. Quite likely you stumble on the first sentence. Understanding what you read and saying it are different skills, and an interview only hears the second.
 
-## Twenty-five minutes with your phone
+## Run a 25-minute mock interview with a phone recorder
 
-A mock interview is the friendly match before the season starts: unfamiliar questions, a running clock, and you have to speak. You can do it alone.
+A mock interview is practice under conditions close to the real thing: you do not know the questions in advance, time is limited, and you have to speak. You can do it alone.
 
 1. Choose five questions: one about your project, one "why", one on Java, one on SQL, one on Spring. Draw them at random or let someone else choose, so that you do not practise only what you like.
 2. Start recording on your phone. Read the question aloud.
@@ -17,7 +17,7 @@ A mock interview is the friendly match before the season starts: unfamiliar ques
 
 The [mock interview](https://steelreed.com/en/interview/mock/) page gives you questions, a 2-minute timer and a place to grade yourself. If that page is not open for your account, questions on paper work too.
 
-Hearing your own voice is awkward, but listen anyway. Graded by feeling, every answer was "probably fine". Give each one points for three things:
+Hearing your own voice is awkward, but it is how you find out where you left something out or rambled. If you grade by feeling, every answer seems fine. Grade each answer on three things, 0 to 2 points each, 6 at most:
 
 | Aspect | 0 | 1 | 2 |
 | --- | --- | --- | --- |
@@ -27,17 +27,17 @@ Hearing your own voice is awkward, but listen anyway. Graded by feeling, every a
 
 If an answer gets fewer than 4 points, reopen the lesson, fix it, and say it again the same day. After a few sessions alone, ask someone to question you. They do not have to know any code; they only read out the question and now and then add "what does that mean?".
 
-## The real one
+## Prepare before, during and after the real interview
 
 The day before, reread the job ad and write down three things they need and where your project shows each one. Check that your project link still opens. Test your microphone, camera and network, or look up the route. Learn nothing new and go to bed early.
 
-Once you are in, listen to the whole question, and ask if it is unclear. "Let me think for a moment" is allowed. Answer first, explain second, then stop. If you do not know, do what you practised earlier: say what you know, what you do not, and how you would find out.
+During the interview, listen to the whole question, and ask if it is unclear. "Let me think for a moment" is allowed. Answer first, explain second, then stop. If you do not know, do what you practised earlier: say what you know, what you do not, and how you would find out.
 
-Back home, within an hour, write down every question you remember and mark the ones that went badly. No other review list will be closer to reality.
+Back home, within an hour, write down every question you remember and mark the ones that went badly. That is the most realistic review list you can have for the next interview.
 
-## When they choose someone else
+## Learn from an interview rejection
 
-Sooner or later you will get a rejection. It says this one was not a match, and some of the reasons you will never see, such as a change of plans. It cannot tell you whether you are able to do this job.
+Sooner or later you will get a rejection. It only says that you were not chosen this time. Some reasons you will never be told, such as a change in the company's hiring plans. One rejection is not enough to conclude whether you can do this job.
 
 Divide a sheet of paper into two columns. One is for what you can fix, such as "I could not explain indexes". The other is for what you cannot, such as "they wanted three years of experience". Work only on the first. You can also ask for feedback, though not everyone replies.
 

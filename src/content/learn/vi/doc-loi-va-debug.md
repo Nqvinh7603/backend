@@ -4,11 +4,11 @@ goal: Đọc được thông báo lỗi của Java và lần ra dòng code gây 
 minutes: 16
 ---
 
-Khoa chạy chương trình tính tiền chi trung bình mỗi ngày và nhận về ba dòng tiếng Anh màu đỏ. Khoa không đọc, đổi đại một chỗ rồi chạy lại. Vẫn đỏ. Đổi thêm chỗ nữa, giờ thì thành lỗi khác. Trong ba dòng đầu tiên đó đã có sẵn tên file, số dòng và lý do.
+Khoa chạy chương trình tính tiền chi trung bình mỗi ngày và nhận về ba dòng tiếng Anh màu đỏ. Khoa không đọc, sửa đại một chỗ rồi chạy lại. Chương trình vẫn báo lỗi. Sửa thêm chỗ nữa thì ra lỗi khác. Thật ra ba dòng đầu tiên đã ghi sẵn tên file, số dòng và lý do gây lỗi.
 
-## Chưa chạy dòng nào đã hỏng
+## Đọc lỗi biên dịch (compile error)
 
-Loại này do trình biên dịch báo. Nó soát cả file, thấy sai thì dừng:
+Lỗi biên dịch được báo trước khi chương trình chạy. Trình biên dịch kiểm tra cả file, nếu thấy code sai thì báo lỗi, và chương trình không chạy dòng nào:
 
 ```java fails
 void main() {
@@ -26,9 +26,9 @@ Main.java:3: error: cannot find symbol
 1 error
 ```
 
-Đọc từ đầu dòng: file `Main.java`, dòng 3, không tìm thấy cái tên này. Dấu `^` chỉ vào chỗ có vấn đề, và `symbol` ghi rõ cái tên lạ là biến `totl`. So với dòng tạo biến ở trên là thấy gõ thiếu một chữ a.
+Đọc từ đầu dòng: file `Main.java`, dòng 3, không tìm thấy cái tên này. Dấu `^` chỉ vào chỗ có vấn đề, và `symbol` ghi rõ cái tên lạ là biến `totl`. So với dòng tạo biến `total` ở trên thì thấy tên này gõ thiếu chữ `a`.
 
-Số dòng là nơi máy nhận ra lỗi, có khi nằm sau nơi bạn viết sai. Ở đoạn này dòng 3 mở `{` mà không ai đóng:
+Số dòng cho biết nơi trình biên dịch nhận ra lỗi, có khi nằm sau nơi bạn viết sai. Ở đoạn này, dòng 3 mở `{` nhưng không có dấu `}` đóng lại:
 
 ```java fails
 void main() {
@@ -42,13 +42,13 @@ void main() {
 Main.java:5: error: reached end of file while parsing
 ```
 
-Máy lấy dấu `}` ở dòng 5 đóng cho `if`, rồi đọc tới hết file mà `main` vẫn còn mở. Dòng bị báo trông đúng thì nhìn ngược lên trên.
+Trình biên dịch dùng dấu `}` ở dòng 5 để đóng khối `if`, rồi đọc tới hết file mà khối `main` vẫn chưa được đóng. Nếu dòng bị báo lỗi trông vẫn đúng, hãy kiểm tra các dòng phía trên nó.
 
-Có khi một dấu thiếu kéo ra cả chục lỗi. Đừng sửa cả chục. Sửa lỗi đầu tiên rồi biên dịch lại, nhiều lỗi sau sẽ tự hết.
+Thiếu một dấu có thể khiến trình biên dịch báo cả chục lỗi. Hãy sửa lỗi đầu tiên rồi biên dịch lại, nhiều lỗi phía sau sẽ tự hết.
 
-## Đang chạy thì dừng ngang
+## Đọc stack trace khi chương trình dừng vì exception
 
-Đây là chương trình của Khoa. Chưa có ngày nào được ghi, nên 90.000 đồng bị chia cho 0:
+Loại lỗi thứ hai xảy ra khi chương trình đang chạy, gọi là exception. Đây là chương trình của Khoa. Chưa có ngày nào được ghi, nên 90.000 đồng bị chia cho 0:
 
 ```java fails
 int average(int total, int days) {
@@ -68,11 +68,11 @@ Exception in thread "main" java.lang.ArithmeticException: / by zero
 	at Main.main(Main.java:8)
 ```
 
-Dòng đầu nói chuyện gì xảy ra: `ArithmeticException` là lỗi tính toán, `/ by zero` là chia cho 0. Các dòng `at` nói ở đâu. Lỗi nổ ở hàm `average`, dòng 2, và hàm đó được gọi từ `main`, dòng 8.
+Dòng đầu nói chuyện gì xảy ra: `ArithmeticException` là lỗi tính toán, `/ by zero` là chia cho 0. Các dòng `at` cho biết lỗi ở đâu. Lỗi xảy ra trong hàm `average`, dòng 2, và hàm đó được gọi từ `main`, dòng 8.
 
-Danh sách này tên là stack trace. Nó chính là chồng ngăn nhớ ở bài [Hàm](https://steelreed.com/learn/ham/), chụp lại đúng lúc hỏng: ngăn mới nhất trên cùng, `main` dưới cùng. Chia cho 0 thì không có con số nào để trả về, nên máy bỏ dở `average`, bỏ dở luôn `main`, rồi in chồng đó ra và dừng.
+Danh sách này tên là stack trace. Nó liệt kê các hàm đang chạy dở lúc lỗi xảy ra, theo thứ tự của chồng ngăn nhớ (stack) bạn đã gặp ở bài [Hàm](https://steelreed.com/learn/ham/): hàm được gọi sau cùng nằm trên cùng, `main` nằm dưới cùng. Khi gặp phép chia cho 0, Java dừng `average`, dừng luôn `main`, in stack trace rồi kết thúc chương trình.
 
-Mở dòng 2 thì công thức chẳng có gì sai. Số 0 từ `main` đưa sang. Vì vậy đọc xong dòng trên cùng, đi dần xuống dưới và hỏi giá trị sai này từ đâu tới.
+Công thức ở dòng 2 không sai. Số 0 là do `main` truyền vào. Vì vậy hãy đọc tiếp các dòng `at` bên dưới để tìm xem giá trị sai từ đâu tới.
 
 Stack trace có khi mở đầu bằng những cái tên bạn chưa thấy bao giờ:
 
@@ -91,13 +91,13 @@ Exception in thread "main" java.lang.NumberFormatException: For input string: "3
 	at Main.main(Main.java:2)
 ```
 
-Ba dòng giữa là code có sẵn của Java. Bỏ qua chúng, đi xuống tới dòng đầu tiên có tên file của bạn, ở đây là `Main.java:2`. Chuỗi `"35.000"` có dấu chấm nên không đổi thành số nguyên được.
+Ba dòng giữa là code có sẵn của Java. Bạn bỏ qua chúng và tìm dòng đầu tiên có tên file của mình, ở đây là `Main.java:2`. Chuỗi `"35.000"` có dấu chấm nên không đổi thành số nguyên được.
 
-## Chạy êm mà ra 0%
+## Debug chương trình không báo lỗi nhưng ra kết quả sai
 
-Tháng này chi 1200 nghìn, riêng ăn uống 300, tức là 25%. Chương trình không báo lỗi gì, chỉ in ra 0%. Không có stack trace vì máy đã làm đúng từng lệnh bạn viết, có điều lệnh đó khác với ý bạn.
+Tháng này chi 1200 nghìn đồng, trong đó ăn uống 300 nghìn, tức là 25%. Chương trình không báo lỗi gì nhưng in ra 0%. Không có stack trace vì mọi lệnh đều chạy được, chỉ có công thức bị sai.
 
-Cách thô sơ mà được việc là in một biến ở giữa chừng ra xem:
+Cách tìm lỗi đơn giản nhất là in giá trị của một biến ở giữa chương trình:
 
 ```java run
 void main() {
@@ -115,9 +115,9 @@ DEBUG ratio = 0
 Ăn uống chiếm 0%
 ```
 
-`ratio` đã bằng 0 từ trước phép nhân, vậy khỏi tìm ở phía sau. Hai số nguyên chia nhau thì phần lẻ bị bỏ, 300 / 1200 ra 0. Nhân trước rồi mới chia, `food * 100 / total`, thì ra 25. Sửa xong nhớ xoá dòng `DEBUG`.
+`ratio` đã bằng 0 trước khi nhân với 100, nên lỗi nằm ở phép chia phía trên. Khi chia hai số nguyên, Java bỏ phần thập phân, nên 300 / 1200 ra 0. Nếu nhân trước rồi mới chia, `food * 100 / total`, thì kết quả là 25. Sửa xong nhớ xoá dòng `DEBUG`.
 
-Việc đi tìm rồi sửa lỗi như vậy gọi là debug. Phần mềm viết code có công cụ riêng cho nó, tên là debugger. Bạn đánh dấu một dòng, gọi là breakpoint, chương trình chạy tới đó thì dừng cho bạn xem mọi biến, rồi đi từng dòng theo tay bạn bấm. Khung "Chạy từng dòng" ở các bài trước hoạt động giống vậy. Bài sau cài máy xong bạn sẽ dùng thử.
+Việc đi tìm rồi sửa lỗi như vậy gọi là debug. Phần mềm viết code có công cụ riêng cho việc này, tên là debugger. Bạn đánh dấu một dòng, gọi là đặt breakpoint. Chương trình chạy tới dòng đó thì tạm dừng để bạn xem giá trị các biến, rồi mỗi lần bạn bấm nút, nó chạy thêm một dòng. Khung "Chạy từng dòng" ở các bài trước hoạt động giống vậy. Bài sau bạn sẽ dùng thử debugger thật.
 
 ## Tự làm
 

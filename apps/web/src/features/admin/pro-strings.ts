@@ -1,3 +1,4 @@
+import type { GrantTerm } from "./pro-format";
 import type { EntitlementSource, OrderStatus, ProAlertKind, ProRequestStatus } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 
@@ -35,6 +36,11 @@ const strings = {
     grant: "Cấp Pro",
     grantTitle: "Cấp Pro theo email",
     grantBody: "Tài khoản phải đã tồn tại. Ghi chú nội bộ chỉ quản trị viên thấy, không gửi cho người nhận.",
+    grantTerm: "Thời hạn",
+    grantTerms: { "1": "1 ngày", "7": "7 ngày", "30": "30 ngày", date: "Chọn ngày hết hạn", forever: "Không hết hạn" } satisfies Record<GrantTerm, string>,
+    grantDate: "Hết hạn vào",
+    grantUntil: (day: string) => `Dùng tới hết ngày ${day}.`,
+    grantPending: (code: string, plan: string, amount: string) => `Người này đang có đơn chờ thanh toán: ${code}, gói ${plan}, ${amount}. Nên đợi họ trả tiền rồi hãy tặng.`,
     grantMessage: "Lời nhắn gửi người nhận (tuỳ chọn)",
     grantNotify: "Gửi email báo cho người nhận",
     grantMailPreview: (days: number | null) =>
@@ -180,6 +186,11 @@ const strings = {
     grant: "Grant Pro",
     grantTitle: "Grant Pro by email",
     grantBody: "The account must already exist. The internal note is for admins only and never sent to the user.",
+    grantTerm: "Length",
+    grantTerms: { "1": "1 day", "7": "7 days", "30": "30 days", date: "Pick an end date", forever: "No end date" },
+    grantDate: "Expires on",
+    grantUntil: (day: string) => `Works until the end of ${day}.`,
+    grantPending: (code: string, plan: string, amount: string) => `This person has an unpaid order: ${code}, plan ${plan}, ${amount}. Better wait for the payment before giving Pro away.`,
     grantMessage: "Message to the recipient (optional)",
     grantNotify: "Email the recipient",
     grantMailPreview: (days: number | null) =>

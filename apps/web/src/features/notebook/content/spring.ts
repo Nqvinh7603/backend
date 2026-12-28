@@ -1,6 +1,6 @@
 import type { Notebook } from "../types";
 
-// Sổ tay Spring: container và bean trước, rồi auto-configuration, @Transactional, MVC và Security. Đúng với Spring Boot 3.x/4.x.
+// Sổ tay Spring: container và bean trước, rồi auto-configuration, @Transactional, MVC và Security. Đúng với Spring Boot 4.2 (12/2026).
 // Luật độ dài ở types.ts (test giữ).
 export const spring: Notebook = {
   id: "spring",
@@ -13,38 +13,52 @@ export const spring: Notebook = {
   pages: [
     {
       id: "ioc-di",
-      title: { vi: "IoC và DI", en: "IoC and DI" },
+      title: { vi: "IoC, DI và Spring bean", en: "IoC, DI and Spring beans" },
       topics: ["spring-boot"],
       blocks: [
         {
           id: "ioc-di",
-          title: { vi: "IoC và DI", en: "IoC vs DI" },
+          title: {
+            vi: "Inversion of Control và Dependency Injection",
+            en: "Inversion of Control and Dependency Injection",
+          },
           key: {
-            vi: "IoC: Spring tạo và nối object; DI là cách nối.",
-            en: "IoC: Spring creates and wires objects; DI is how it wires them.",
+            vi: "IoC là giao việc tạo object cho Spring, DI là cách Spring truyền phụ thuộc.",
+            en: "IoC means Spring creates your objects; DI is how Spring passes them their dependencies.",
           },
           hook: {
-            vi: "Như gọi món: bạn không tự nấu, bếp mang tới.",
-            en: "Like ordering food: you don't cook, the kitchen delivers.",
+            vi: "Lỗi hay gặp: tự `new` một service rồi gặp NullPointerException, vì Spring không inject vào object đó.",
+            en: "Common mistake: you `new` a service yourself and get a NullPointerException, because Spring never injected into that object.",
           },
           points: [
             {
-              vi: "Container là `ApplicationContext`, object nó quản lý là bean.",
-              en: "The container is the `ApplicationContext`; its objects are beans.",
+              vi: "Container là `ApplicationContext`, object do nó quản lý gọi là bean.",
+              en: "The container is the `ApplicationContext`; the objects it manages are called beans.",
+            },
+            {
+              vi: "Không tự `new` phụ thuộc nên test dễ thay bằng mock.",
+              en: "Classes don't `new` their dependencies, so tests can pass in mocks.",
             },
           ],
         },
         {
           id: "injection-types",
-          title: { vi: "Ba kiểu inject", en: "Three ways to inject" },
+          title: {
+            vi: "Constructor, setter và field injection",
+            en: "Constructor, setter and field injection",
+          },
           key: {
-            vi: "Dùng constructor injection: field final, dễ test.",
-            en: "Use constructor injection: final fields, easy to test.",
+            vi: "Nên dùng constructor injection vì field để được final và test không cần Spring.",
+            en: "Prefer constructor injection: fields can be final and tests don't need Spring.",
           },
           points: [
             {
-              vi: "Một constructor thì không cần `@Autowired`.",
-              en: "A single constructor needs no `@Autowired`.",
+              vi: "Class chỉ có một constructor thì không cần ghi `@Autowired`.",
+              en: "A class with a single constructor doesn't need `@Autowired`.",
+            },
+            {
+              vi: "Constructor có quá nhiều tham số là dấu hiệu nên tách class.",
+              en: "Too many constructor parameters is a sign the class should be split.",
             },
           ],
           art: {
@@ -57,16 +71,16 @@ export const spring: Notebook = {
               [
                 "Constructor",
                 {
-                  vi: "mặc định, phụ thuộc bắt buộc",
-                  en: "default, required deps",
+                  vi: "nên dùng mặc định, cho phụ thuộc bắt buộc",
+                  en: "the default choice, for required dependencies",
                 },
               ],
-              ["Setter", { vi: "phụ thuộc tuỳ chọn", en: "optional deps" }],
+              ["Setter", { vi: "phụ thuộc không bắt buộc", en: "optional dependencies" }],
               [
                 "Field (@Autowired)",
                 {
-                  vi: "tránh: giấu phụ thuộc, khó test",
-                  en: "avoid: hides deps, hard to test",
+                  vi: "nên tránh vì khó thấy phụ thuộc và khó test",
+                  en: "avoid: dependencies are hidden and tests are harder",
                 },
               ],
             ],
@@ -74,54 +88,64 @@ export const spring: Notebook = {
         },
         {
           id: "component-vs-bean",
-          title: "@Component vs @Bean",
+          title: {
+            vi: "Khai báo bean bằng @Component và @Bean",
+            en: "Declaring beans with @Component and @Bean",
+          },
           key: {
-            vi: "@Component cho class của bạn, @Bean cho class thư viện.",
-            en: "@Component for your classes, @Bean for library classes.",
+            vi: "Dùng @Component cho class mình viết, dùng @Bean cho class của thư viện.",
+            en: "Use @Component for classes you write and @Bean for classes from a library.",
           },
           points: [
             {
-              vi: "@Service, @Repository, @Controller đều là @Component.",
-              en: "@Service, @Repository, @Controller are all @Component.",
+              vi: "@Service, @Repository và @Controller đều là @Component.",
+              en: "@Service, @Repository and @Controller are all @Component.",
             },
             {
-              vi: "@Bean là method, thường đặt trong class @Configuration.",
-              en: "@Bean is a method, usually in a @Configuration class.",
+              vi: "@Repository còn đổi lỗi database thành `DataAccessException` của Spring.",
+              en: "@Repository also translates database errors into Spring's `DataAccessException`.",
+            },
+            {
+              vi: "@Bean đặt trên method, thường nằm trong class @Configuration.",
+              en: "@Bean goes on a method, usually inside a @Configuration class.",
             },
           ],
         },
         {
           id: "bean-scopes",
-          title: { vi: "Bean scope", en: "Bean scopes" },
+          title: {
+            vi: "Bean scope: singleton, prototype, request, session",
+            en: "Bean scopes: singleton, prototype, request, session",
+          },
           key: {
-            vi: "Mặc định singleton: một instance cho mỗi container.",
-            en: "Default is singleton: one instance per container.",
+            vi: "Bean mặc định là singleton, mỗi container chỉ tạo một instance dùng chung.",
+            en: "Beans are singletons by default: each container creates one shared instance.",
           },
           points: [
             {
-              vi: "Singleton dùng chung mọi thread: đừng giữ state đổi được.",
-              en: "Singletons are shared by threads: keep no mutable state.",
+              vi: "Nhiều thread dùng chung singleton, nên đừng giữ state thay đổi được.",
+              en: "Many threads share a singleton, so keep no mutable state in it.",
             },
             {
-              vi: "Prototype tiêm vào singleton chỉ tạo một lần.",
-              en: "A prototype injected into a singleton is created once.",
+              vi: "Prototype inject vào singleton chỉ được tạo một lần.",
+              en: "A prototype injected into a singleton is created only once.",
             },
             {
-              vi: "Cần bản mới mỗi lần: `ObjectProvider<T>.getObject()`.",
-              en: "Need a fresh one each time: `ObjectProvider<T>.getObject()`.",
+              vi: "Muốn bản mới mỗi lần gọi thì dùng `ObjectProvider<T>.getObject()`.",
+              en: "To get a new instance on each call, use `ObjectProvider<T>.getObject()`.",
             },
           ],
           art: {
             kind: "table",
-            head: ["Scope", { vi: "Số bản", en: "Instances" }],
+            head: ["Scope", { vi: "Số instance", en: "Instances" }],
             rows: [
-              ["singleton", { vi: "1 / container", en: "1 per container" }],
-              ["prototype", { vi: "mỗi lần lấy một bản", en: "new on every lookup" }],
+              ["singleton", { vi: "một cho mỗi container", en: "one per container" }],
+              ["prototype", { vi: "tạo mới mỗi lần lấy từ container", en: "a new one on every lookup" }],
               [
                 "request / session",
                 {
-                  vi: "1 / request, 1 / session",
-                  en: "1 per request / session",
+                  vi: "một cho mỗi HTTP request hoặc session",
+                  en: "one per HTTP request or session",
                 },
               ],
             ],
@@ -130,49 +154,65 @@ export const spring: Notebook = {
         {
           id: "qualifier-primary",
           title: {
-            vi: "Nhiều bean cùng kiểu",
-            en: "Several beans of one type",
+            vi: "@Primary và @Qualifier khi có nhiều bean cùng kiểu",
+            en: "@Primary and @Qualifier with several beans of one type",
           },
           key: {
-            vi: "@Primary là mặc định, @Qualifier chọn đích danh.",
-            en: "@Primary is the default, @Qualifier picks by name.",
+            vi: "@Primary đánh dấu bean mặc định, @Qualifier chỉ rõ bean cần dùng tại chỗ inject.",
+            en: "@Primary marks the default bean; @Qualifier names the bean you want at the injection point.",
           },
           points: [
             {
-              vi: "Thiếu cả hai, tên biến không khớp bean: NoUniqueBeanDefinitionException.",
-              en: "Neither, and no bean matches the parameter name: NoUniqueBeanDefinitionException.",
+              vi: "Có cả hai thì @Qualifier được ưu tiên hơn @Primary.",
+              en: "When both are present, @Qualifier takes priority over @Primary.",
+            },
+            {
+              vi: "Thiếu cả hai thì Spring chọn bean trùng tên tham số.",
+              en: "With neither, Spring picks the bean whose name matches the parameter.",
+            },
+            {
+              vi: "Inject `List<T>` để nhận tất cả bean cùng kiểu.",
+              en: "Inject a `List<T>` to receive every bean of that type.",
             },
           ],
           hook: {
-            vi: "@Qualifier thắng @Primary.",
-            en: "@Qualifier beats @Primary.",
+            vi: "Lỗi NoUniqueBeanDefinitionException nghĩa là có nhiều bean cùng kiểu mà Spring không biết chọn bean nào.",
+            en: "NoUniqueBeanDefinitionException means several beans have the same type and Spring can't tell which one to use.",
           },
         },
         {
           id: "circular",
-          title: { vi: "Phụ thuộc vòng", en: "Circular dependencies" },
+          title: { vi: "Phụ thuộc vòng (circular dependency)", en: "Circular dependencies" },
           key: {
-            vi: "A cần B, B cần A: Spring Boot từ chối khởi động.",
-            en: "A needs B, B needs A: Spring Boot refuses to start.",
+            vi: "Bean A cần B, B cần A thì Spring Boot mặc định không khởi động.",
+            en: "If bean A needs B and B needs A, Spring Boot refuses to start by default.",
           },
           points: [
             {
-              vi: "Cấm mặc định từ Boot 2.6; vòng qua constructor thì luôn lỗi.",
-              en: "Banned by default since Boot 2.6; constructor cycles always fail.",
+              vi: "Vòng qua constructor vẫn lỗi dù bật `spring.main.allow-circular-references`.",
+              en: "Constructor cycles still fail with `spring.main.allow-circular-references` on.",
             },
             {
-              vi: "Sửa: tách service thứ ba, dùng event; tạm thời `@Lazy`.",
-              en: "Fix: extract a third service or use an event; `@Lazy` as a stopgap.",
+              vi: "Nên tách phần dùng chung ra service thứ ba hoặc dùng event.",
+              en: "Move the shared part to a third service, or use an event.",
+            },
+            {
+              vi: "`@Lazy` chỉ là cách tạm, vòng phụ thuộc vẫn còn.",
+              en: "`@Lazy` is only a stopgap; the cycle is still there.",
             },
           ],
+          hook: {
+            vi: "Spring Boot chặn phụ thuộc vòng từ bản 2.6, nên dự án cũ khi nâng cấp hay gặp lỗi này.",
+            en: "Spring Boot has blocked cycles since 2.6, so old projects often hit this error when they upgrade.",
+          },
         },
       ],
       questions: [
         {
-          q: { vi: "IoC và DI khác nhau thế nào?", en: "IoC vs DI?" },
+          q: { vi: "IoC và DI khác nhau thế nào?", en: "What is the difference between IoC and DI?" },
           a: {
-            vi: "IoC là nguyên lý giao việc tạo object; DI là cách hiện thực nó.",
-            en: "IoC is the principle of handing over creation; DI is how it is done.",
+            vi: "IoC là nguyên lý: việc tạo và quản lý object giao cho container thay vì code của mình. DI là cách Spring thực hiện nguyên lý đó, bằng cách truyền phụ thuộc vào qua constructor hoặc setter.",
+            en: "IoC is the principle: the container creates and manages objects instead of my code. DI is how Spring applies it, by passing dependencies in through a constructor or a setter.",
           },
           question: {
             topic: "spring-boot",
@@ -185,8 +225,8 @@ export const spring: Notebook = {
             en: "Is a singleton bean thread-safe?",
           },
           a: {
-            vi: "Không tự động; an toàn khi bean không giữ state đổi được.",
-            en: "Not by itself; safe only when it holds no mutable state.",
+            vi: "Không. Spring chỉ bảo đảm có một instance, không khoá gì giúp mình. Bean an toàn khi nó không giữ state thay đổi được, ví dụ service chỉ có các field final trỏ tới repository.",
+            en: "No. Spring only guarantees a single instance; it adds no locking. The bean is safe when it holds no mutable state, for example a service whose only fields are final references to repositories.",
           },
           question: {
             topic: "spring-boot",
@@ -195,12 +235,12 @@ export const spring: Notebook = {
         },
         {
           q: {
-            vi: "Vì sao nên constructor injection?",
+            vi: "Vì sao nên dùng constructor injection?",
             en: "Why prefer constructor injection?",
           },
           a: {
-            vi: "Field final, test không cần Spring, lộ phụ thuộc vòng lúc khởi động.",
-            en: "Final fields, tests without Spring, cycles fail fast at startup.",
+            vi: "Vì field để được final và object tạo ra là đủ phụ thuộc ngay. Khi unit test em chỉ cần `new` class đó với mock, không phải chạy Spring. Phụ thuộc vòng cũng báo lỗi ngay lúc khởi động.",
+            en: "Fields can be final and the object has all its dependencies as soon as it exists. In a unit test I just `new` the class with mocks, without starting Spring. Circular dependencies also fail at startup.",
           },
           question: {
             topic: "spring-boot",
@@ -210,45 +250,53 @@ export const spring: Notebook = {
       ],
       recall: [
         {
-          vi: "IoC là nguyên lý, DI là cách làm.",
-          en: "IoC is the principle, DI the method.",
+          vi: "IoC là nguyên lý, DI là cách thực hiện.",
+          en: "IoC is the principle, DI is how it is done.",
         },
         {
-          vi: "Ưu tiên constructor injection.",
-          en: "Prefer constructor injection.",
+          vi: "Constructor injection cho field final và dễ test.",
+          en: "Constructor injection gives final fields and easy tests.",
         },
         {
-          vi: "@Component: class mình. @Bean: class thư viện.",
-          en: "@Component: your class. @Bean: library class.",
+          vi: "@Component cho class mình, @Bean cho class thư viện.",
+          en: "@Component for your classes, @Bean for library classes.",
         },
         {
-          vi: "Mặc định singleton, không giữ state.",
-          en: "Singleton by default, keep no state.",
+          vi: "Bean mặc định là singleton, đừng giữ state.",
+          en: "Beans are singletons by default; keep no state in them.",
         },
-        { vi: "@Qualifier thắng @Primary.", en: "@Qualifier beats @Primary." },
         {
-          vi: "Phụ thuộc vòng bị cấm từ Boot 2.6.",
-          en: "Circular deps banned since Boot 2.6.",
+          vi: "@Qualifier được ưu tiên hơn @Primary.",
+          en: "@Qualifier takes priority over @Primary.",
+        },
+        {
+          vi: "Boot mặc định chặn phụ thuộc vòng từ 2.6.",
+          en: "Boot has blocked circular dependencies by default since 2.6.",
         },
       ],
     },
     {
       id: "bean-lifecycle",
-      title: { vi: "Vòng đời bean", en: "Bean lifecycle" },
+      title: { vi: "Vòng đời của Spring bean", en: "Spring bean lifecycle" },
       topics: ["spring-boot"],
       blocks: [
         {
           id: "steps",
-          title: { vi: "Các bước", en: "The steps" },
+          title: { vi: "Các bước trong vòng đời bean", en: "Steps in the bean lifecycle" },
           key: {
-            vi: "Bean đi: tạo → inject → init → bọc proxy → dùng → destroy.",
-            en: "A bean goes: create → inject → init → proxy → use → destroy.",
+            vi: "Spring tạo bean, inject phụ thuộc, chạy hàm init, bọc proxy, rồi huỷ khi đóng context.",
+            en: "Spring creates the bean, injects dependencies, runs init methods, wraps it in a proxy, and destroys it when the context closes.",
           },
-          hook: {
-            vi: "Như đóng xe: khung → lắp đồ → kiểm tra → sơn logo → giao.",
-            en: "Like building a car: chassis → parts → inspection → badge → delivery.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Với constructor injection, bước tạo và bước inject là một.",
+              en: "With constructor injection, creating and injecting are the same step.",
+            },
+            {
+              vi: "Chỉ bean cần AOP như `@Transactional`, `@Async` mới được bọc proxy.",
+              en: "Only beans that need AOP, such as `@Transactional` or `@Async`, get a proxy.",
+            },
+          ],
           art: {
             kind: "flow",
             steps: [
@@ -263,182 +311,227 @@ export const spring: Notebook = {
         },
         {
           id: "init-hooks",
-          title: { vi: "Ba cách init", en: "Three init hooks" },
+          title: {
+            vi: "@PostConstruct, InitializingBean và initMethod",
+            en: "@PostConstruct, InitializingBean and initMethod",
+          },
           key: {
-            vi: "Thứ tự: @PostConstruct → afterPropertiesSet → initMethod.",
-            en: "Order: @PostConstruct → afterPropertiesSet → initMethod.",
+            vi: "Spring gọi @PostConstruct trước, rồi afterPropertiesSet, cuối cùng là initMethod.",
+            en: "Spring calls @PostConstruct first, then afterPropertiesSet, and initMethod last.",
           },
           points: [
             {
-              vi: "Nên dùng @PostConstruct (`jakarta.annotation`), không buộc vào Spring.",
-              en: "Prefer @PostConstruct (`jakarta.annotation`): no Spring coupling.",
+              vi: "Nên dùng @PostConstruct vì code không phụ thuộc vào Spring.",
+              en: "Prefer @PostConstruct: it doesn't tie your code to Spring.",
+            },
+            {
+              vi: "Field `@Autowired` còn null trong constructor, tới @PostConstruct mới có.",
+              en: "An `@Autowired` field is still null in the constructor; it is set by @PostConstruct.",
+            },
+            {
+              vi: "Từ Boot 3, import từ `jakarta.annotation`, không còn là `javax`.",
+              en: "Since Boot 3 you import it from `jakarta.annotation`, no longer `javax`.",
             },
           ],
           art: {
             kind: "table",
             head: [
               { vi: "Cách", en: "Hook" },
-              { vi: "Khai ở", en: "Declared on" },
+              { vi: "Khai báo ở đâu", en: "Where it is declared" },
             ],
             rows: [
-              ["@PostConstruct", { vi: "method của bean", en: "a bean method" }],
-              ["InitializingBean.afterPropertiesSet()", { vi: "implement interface Spring", en: "a Spring interface" }],
-              ["@Bean(initMethod = \"init\")", { vi: "class thư viện, không sửa được", en: "library classes you can't edit" }],
+              ["@PostConstruct", { vi: "trên một method của bean", en: "on a method of the bean" }],
+              ["InitializingBean.afterPropertiesSet()", { vi: "bean implement interface của Spring", en: "the bean implements a Spring interface" }],
+              ["@Bean(initMethod = \"init\")", { vi: "trên @Bean, cho class thư viện không sửa được", en: "on @Bean, for library classes you can't edit" }],
             ],
           },
         },
         {
           id: "postconstruct-trap",
-          title: { vi: "Bẫy @PostConstruct", en: "The @PostConstruct trap" },
+          title: {
+            vi: "@Transactional không có tác dụng trong @PostConstruct",
+            en: "@Transactional has no effect in @PostConstruct",
+          },
           key: {
-            vi: "@PostConstruct chạy trên object gốc, trước khi có proxy.",
-            en: "@PostConstruct runs on the raw object, before the proxy exists.",
+            vi: "@PostConstruct chạy trước khi bean có proxy, nên @Transactional của chính nó không có tác dụng.",
+            en: "@PostConstruct runs before the bean has its proxy, so the bean's own @Transactional has no effect.",
           },
           points: [
             {
-              vi: "Gọi method @Transactional ở đây: không có transaction.",
-              en: "Call a @Transactional method here: no transaction.",
+              vi: "Cần transaction ở đây thì dùng TransactionTemplate.",
+              en: "If you need a transaction here, use TransactionTemplate.",
             },
             {
-              vi: "Việc nặng lúc khởi động: ApplicationRunner hoặc ApplicationReadyEvent.",
-              en: "Heavy startup work: ApplicationRunner or ApplicationReadyEvent.",
+              vi: "Việc nặng lúc khởi động nên để ở ApplicationRunner.",
+              en: "Put heavy startup work in an ApplicationRunner.",
+            },
+            {
+              vi: "@PostConstruct ném lỗi thì ứng dụng không khởi động được.",
+              en: "If @PostConstruct throws, the application fails to start.",
             },
           ],
         },
         {
           id: "post-processors",
-          title: "BeanPostProcessor vs BeanFactoryPostProcessor",
-          key: {
-            vi: "BFPP sửa định nghĩa bean; BPP sửa từng object bean.",
-            en: "A BFPP edits bean definitions; a BPP edits each bean object.",
+          title: {
+            vi: "BeanPostProcessor và BeanFactoryPostProcessor",
+            en: "BeanPostProcessor and BeanFactoryPostProcessor",
           },
-          hook: {
-            vi: "BFPP sửa bản vẽ, BPP sửa sản phẩm.",
-            en: "BFPP edits the blueprint, BPP edits the product.",
+          key: {
+            vi: "BeanFactoryPostProcessor sửa định nghĩa bean, BeanPostProcessor xử lý từng object bean đã tạo.",
+            en: "A BeanFactoryPostProcessor changes bean definitions; a BeanPostProcessor works on each bean object once created.",
           },
           points: [
             {
-              vi: "Khai báo BFPP bằng @Bean: method phải `static`.",
-              en: "Declare a BFPP with @Bean: make the method `static`.",
+              vi: "Method @Bean trả về BeanFactoryPostProcessor phải là `static`.",
+              en: "A @Bean method that returns a BeanFactoryPostProcessor should be `static`.",
+            },
+            {
+              vi: "Thiếu `static` thì class @Configuration chứa nó bị tạo quá sớm.",
+              en: "Without `static`, its @Configuration class is created too early.",
+            },
+            {
+              vi: "`@Autowired` cũng do một BeanPostProcessor xử lý.",
+              en: "`@Autowired` is itself handled by a BeanPostProcessor.",
             },
           ],
           art: {
             kind: "table",
-            head: ["", { vi: "Chạy khi", en: "Runs" }, { vi: "Ví dụ", en: "Example" }],
+            head: ["", { vi: "Chạy khi nào", en: "Runs" }, { vi: "Ví dụ", en: "Example" }],
             rows: [
-              ["BFPP", { vi: "trước khi tạo bean", en: "before beans exist" }, { vi: "thay `${...}` bằng giá trị", en: "resolves `${...}`" }],
-              ["BPP", { vi: "quanh init từng bean", en: "around each bean's init" }, { vi: "tạo proxy @Transactional, @Async", en: "creates @Transactional, @Async proxies" }],
+              ["BeanFactoryPostProcessor", { vi: "trước khi tạo các bean", en: "before the beans are created" }, { vi: "thay `${...}` bằng giá trị thật", en: "replaces `${...}` with real values" }],
+              ["BeanPostProcessor", { vi: "trước và sau bước init của từng bean", en: "before and after each bean's init" }, { vi: "tạo proxy cho @Transactional, @Async", en: "creates proxies for @Transactional, @Async" }],
             ],
           },
         },
         {
           id: "eager-lazy",
-          title: { vi: "Tạo sớm hay lười", en: "Eager or lazy" },
+          title: { vi: "Tạo bean lúc khởi động và @Lazy", en: "Creating beans at startup and @Lazy" },
           key: {
-            vi: "Singleton tạo sẵn lúc khởi động: cấu hình sai lộ ngay.",
-            en: "Singletons are created at startup: bad config fails fast.",
+            vi: "Singleton được tạo ngay lúc khởi động, nên cấu hình sai sẽ báo lỗi sớm.",
+            en: "Singletons are created at startup, so a wrong configuration fails early.",
           },
           points: [
             {
-              vi: "`@Lazy`: chỉ tạo khi được dùng lần đầu.",
-              en: "`@Lazy`: created on first use only.",
+              vi: "`@Lazy` hoãn việc tạo bean tới lần dùng đầu tiên.",
+              en: "`@Lazy` delays creating the bean until it is first used.",
             },
             {
-              vi: "`spring.main.lazy-initialization=true`: khởi động nhanh, lỗi lộ muộn.",
-              en: "`spring.main.lazy-initialization=true`: faster startup, errors surface later.",
+              vi: "Bean `@Lazy` vẫn được tạo sớm nếu singleton khác cần nó.",
+              en: "A `@Lazy` bean is still created early if another singleton needs it.",
+            },
+            {
+              vi: "`spring.main.lazy-initialization=true` giúp khởi động nhanh nhưng lỗi lộ muộn.",
+              en: "`spring.main.lazy-initialization=true` starts faster, but errors show up later.",
             },
           ],
         },
         {
           id: "destroy",
-          title: { vi: "Dọn dẹp khi tắt", en: "Cleanup on shutdown" },
+          title: { vi: "@PreDestroy và graceful shutdown", en: "@PreDestroy and graceful shutdown" },
           key: {
-            vi: "@PreDestroy chạy khi context đóng, với singleton.",
-            en: "@PreDestroy runs when the context closes, for singletons.",
+            vi: "Khi context đóng, Spring gọi @PreDestroy của singleton để giải phóng tài nguyên.",
+            en: "When the context closes, Spring calls @PreDestroy on singletons so they can release resources.",
           },
           points: [
             {
-              vi: "Prototype: Spring không gọi destroy, bạn tự dọn.",
-              en: "Prototype: Spring never calls destroy; clean up yourself.",
+              vi: "Spring không gọi @PreDestroy cho prototype, bạn phải tự dọn.",
+              en: "Spring never calls @PreDestroy on prototypes; clean those up yourself.",
             },
             {
-              vi: "@Bean tự gọi `close()` hoặc `shutdown()` nếu class có.",
-              en: "@Bean calls `close()` or `shutdown()` automatically if present.",
+              vi: "Bean khai bằng @Bean được tự gọi `close()` hoặc `shutdown()`.",
+              en: "For beans declared with @Bean, Spring calls `close()` or `shutdown()` by itself.",
             },
             {
-              vi: "Boot 3.4+: mặc định graceful shutdown, chờ request đang chạy.",
-              en: "Boot 3.4+: graceful shutdown by default, waits for in-flight requests.",
+              vi: "Từ Boot 3.4, graceful shutdown bật sẵn, chờ request đang chạy xong.",
+              en: "Since Boot 3.4 graceful shutdown is on by default and waits for running requests.",
             },
           ],
+          hook: {
+            vi: "`kill -9` dừng tiến trình ngay nên @PreDestroy không chạy, hãy dùng `kill` (gửi SIGTERM).",
+            en: "`kill -9` stops the process at once, so @PreDestroy never runs; use plain `kill`, which sends SIGTERM.",
+          },
         },
       ],
       questions: [
         {
           q: { vi: "Vòng đời bean gồm những bước nào?", en: "What are the steps of a bean's lifecycle?" },
           a: {
-            vi: "Tạo, inject, @PostConstruct, BPP bọc proxy, dùng, @PreDestroy khi đóng.",
-            en: "Create, inject, @PostConstruct, BPP wraps a proxy, use, @PreDestroy on close.",
+            vi: "Spring tạo object, inject phụ thuộc, rồi gọi @PostConstruct. Sau đó BeanPostProcessor bọc proxy nếu bean cần AOP và bean sẵn sàng để dùng. Khi context đóng, Spring gọi @PreDestroy.",
+            en: "Spring creates the object, injects its dependencies, then calls @PostConstruct. A BeanPostProcessor then wraps it in a proxy if it needs AOP, and the bean is ready to use. When the context closes, Spring calls @PreDestroy.",
           },
           question: { topic: "spring-boot", slug: "spring-bean-lifecycle-beanpostprocessor" },
         },
         {
           q: {
-            vi: "Gọi method @Transactional trong @PostConstruct có transaction không?",
-            en: "Does a @Transactional call in @PostConstruct get a transaction?",
+            vi: "Trong @PostConstruct gọi method @Transactional của chính bean đó thì có transaction không?",
+            en: "If @PostConstruct calls a @Transactional method of the same bean, is there a transaction?",
           },
           a: {
-            vi: "Không: proxy chưa có, và gọi qua `this` cũng bỏ qua proxy.",
-            en: "No: the proxy doesn't exist yet, and a `this` call skips it anyway.",
+            vi: "Không. Lúc đó bean chưa có proxy, và gọi qua `this` cũng không đi qua proxy. Em sẽ dùng TransactionTemplate, hoặc chuyển việc đó sang một bean khác gọi sau khi ứng dụng đã khởi động xong.",
+            en: "No. The bean has no proxy at that point, and a call through `this` wouldn't go through it anyway. I would use TransactionTemplate, or move the work to another bean that runs once the application has started.",
           },
         },
       ],
       recall: [
-        { vi: "Tạo → inject → init → proxy → destroy.", en: "Create → inject → init → proxy → destroy." },
-        { vi: "Proxy sinh sau @PostConstruct.", en: "The proxy comes after @PostConstruct." },
-        { vi: "BFPP sửa bản vẽ, BPP sửa sản phẩm.", en: "BFPP edits blueprints, BPP edits products." },
-        { vi: "Việc nặng lúc khởi động: ApplicationRunner.", en: "Heavy startup work: ApplicationRunner." },
-        { vi: "Prototype không được gọi @PreDestroy.", en: "Prototypes never get @PreDestroy." },
+        { vi: "Bean: tạo → inject → init → proxy → destroy.", en: "Bean: create → inject → init → proxy → destroy." },
+        { vi: "Proxy được tạo sau khi @PostConstruct chạy.", en: "The proxy is created after @PostConstruct runs." },
+        { vi: "BeanFactoryPostProcessor sửa định nghĩa bean trước khi tạo.", en: "BeanFactoryPostProcessor changes bean definitions before creation." },
+        { vi: "BeanPostProcessor xử lý từng bean và tạo proxy.", en: "BeanPostProcessor handles each bean and creates proxies." },
+        { vi: "Việc nặng lúc khởi động để ở ApplicationRunner.", en: "Heavy startup work goes in an ApplicationRunner." },
+        { vi: "Spring không gọi @PreDestroy cho bean prototype.", en: "Spring never calls @PreDestroy on prototype beans." },
       ],
     },
     {
       id: "auto-configuration",
-      title: { vi: "Auto-configuration", en: "Auto-configuration" },
+      title: { vi: "Auto-configuration trong Spring Boot", en: "Auto-configuration in Spring Boot" },
       topics: ["spring-boot"],
       blocks: [
         {
           id: "spring-boot-application",
-          title: "@SpringBootApplication",
+          title: { vi: "Ba annotation trong @SpringBootApplication", en: "The three annotations in @SpringBootApplication" },
           key: {
-            vi: "@SpringBootApplication gộp ba annotation làm một.",
-            en: "@SpringBootApplication bundles three annotations into one.",
+            vi: "@SpringBootApplication gộp cấu hình, auto-configuration và quét component vào một annotation.",
+            en: "@SpringBootApplication combines configuration, auto-configuration and component scanning in one annotation.",
           },
           points: [
             {
-              vi: "Quét từ package của class main trở xuống.",
-              en: "Scans from the main class's package downwards.",
+              vi: "Spring chỉ quét package của class main và các package con.",
+              en: "Spring only scans the main class's package and its subpackages.",
             },
           ],
+          hook: {
+            vi: "Lỗi hay gặp: đặt class ngoài package của class main nên Spring không thấy bean, báo NoSuchBeanDefinitionException.",
+            en: "Common mistake: a class outside the main class's package is never scanned, and you get NoSuchBeanDefinitionException.",
+          },
           art: {
             kind: "table",
-            head: ["Annotation", { vi: "Làm gì", en: "Does" }],
+            head: ["Annotation", { vi: "Tác dụng", en: "What it does" }],
             rows: [
-              ["@SpringBootConfiguration", { vi: "class này là @Configuration", en: "this class is a @Configuration" }],
-              ["@EnableAutoConfiguration", { vi: "bật auto-config", en: "turns on auto-config" }],
-              ["@ComponentScan", { vi: "tìm @Component trong package", en: "finds @Component classes" }],
+              ["@SpringBootConfiguration", { vi: "đánh dấu class này là @Configuration", en: "marks this class as a @Configuration" }],
+              ["@EnableAutoConfiguration", { vi: "bật auto-configuration", en: "turns on auto-configuration" }],
+              ["@ComponentScan", { vi: "tìm các class có @Component", en: "finds classes with @Component" }],
             ],
           },
         },
         {
           id: "how-it-loads",
-          title: { vi: "Boot tìm auto-config ở đâu", en: "Where Boot finds auto-configs" },
+          title: {
+            vi: "File AutoConfiguration.imports và cách Boot nạp cấu hình",
+            en: "AutoConfiguration.imports and how Boot loads configuration",
+          },
           key: {
             vi: "Boot đọc danh sách class trong file `AutoConfiguration.imports`, rồi lọc bằng @Conditional.",
-            en: "Boot reads class names from `AutoConfiguration.imports`, then filters them by @Conditional.",
+            en: "Boot reads a list of classes from `AutoConfiguration.imports`, then filters them with @Conditional.",
           },
           points: [
             {
-              vi: "Từ Boot 3, `spring.factories` không còn khai auto-config.",
-              en: "Since Boot 3, `spring.factories` no longer lists auto-configs.",
+              vi: "Từ Boot 3, `spring.factories` không còn dùng để khai auto-configuration.",
+              en: "Since Boot 3, `spring.factories` is no longer used to list auto-configurations.",
+            },
+            {
+              vi: "Boot xét auto-configuration sau khi đã đọc bean bạn khai.",
+              en: "Boot evaluates auto-configurations after reading the beans you declared.",
             },
           ],
           art: {
@@ -453,69 +546,93 @@ export const spring: Notebook = {
         },
         {
           id: "conditions",
-          title: { vi: "Các điều kiện hay gặp", en: "Common conditions" },
-          key: {
-            vi: "Auto-config chỉ chạy khi mọi điều kiện @Conditional đúng.",
-            en: "An auto-config applies only when all its @Conditional checks pass.",
+          title: {
+            vi: "Điều kiện @ConditionalOnClass, @ConditionalOnMissingBean",
+            en: "Conditions: @ConditionalOnClass, @ConditionalOnMissingBean",
           },
-          points: [],
+          key: {
+            vi: "Auto-configuration chỉ tạo bean khi mọi điều kiện @Conditional đi kèm đều đúng.",
+            en: "An auto-configuration creates its beans only when all of its @Conditional checks pass.",
+          },
+          points: [
+            {
+              vi: "Với @ConditionalOnProperty, `matchIfMissing = true` nghĩa là thiếu property vẫn bật.",
+              en: "On @ConditionalOnProperty, `matchIfMissing = true` keeps it on when the property is missing.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["Annotation", { vi: "Đúng khi", en: "True when" }],
             rows: [
               ["@ConditionalOnClass", { vi: "class có trên classpath", en: "the class is on the classpath" }],
-              ["@ConditionalOnMissingBean", { vi: "bạn chưa khai bean đó", en: "you haven't defined that bean" }],
-              ["@ConditionalOnProperty", { vi: "property có và khác false", en: "the property is set (not false)" }],
+              ["@ConditionalOnMissingBean", { vi: "chưa có bean nào thuộc kiểu đó", en: "no bean of that type exists yet" }],
+              ["@ConditionalOnProperty", { vi: "property có giá trị và khác false", en: "the property is set and isn't false" }],
             ],
           },
         },
         {
           id: "back-off",
-          title: { vi: "Bạn ghi đè, Boot lùi", en: "You override, Boot backs off" },
+          title: { vi: "Ghi đè bean mặc định của Spring Boot", en: "Overriding Spring Boot's default beans" },
           key: {
-            vi: "Bạn khai bean cùng kiểu: auto-config lùi nhờ @ConditionalOnMissingBean.",
-            en: "Define a bean of that type: the auto-config backs off via @ConditionalOnMissingBean.",
+            vi: "Khai bean cùng kiểu thì Boot không tạo bean mặc định nữa, nhờ @ConditionalOnMissingBean.",
+            en: "Declare a bean of the same type and Boot skips its default one, thanks to @ConditionalOnMissingBean.",
           },
           hook: {
-            vi: "Boot dọn bàn sẵn, bạn bày lại món nào thì món đó của bạn.",
-            en: "Boot sets the table; any dish you bring replaces its own.",
+            vi: "Lỗi hay gặp: tự khai `SecurityFilterChain` thì cấu hình bảo mật mặc định của Boot không còn, phải khai đủ luật.",
+            en: "Common mistake: once you declare your own `SecurityFilterChain`, Boot's default security rules are gone, so you must write all of them.",
           },
           points: [
             {
-              vi: "Tắt hẳn: `@SpringBootApplication(exclude = X.class)`.",
-              en: "Turn one off: `@SpringBootApplication(exclude = X.class)`.",
+              vi: "Tắt hẳn một auto-configuration bằng `@SpringBootApplication(exclude = X.class)`.",
+              en: "Turn an auto-configuration off with `@SpringBootApplication(exclude = X.class)`.",
+            },
+            {
+              vi: "Chỉ đổi vài giá trị thì sửa property, không cần khai bean.",
+              en: "To change a few values, set properties; you don't need your own bean.",
             },
           ],
         },
         {
           id: "starters",
-          title: "Starter",
+          title: "Spring Boot starter",
           key: {
-            vi: "Starter là gói dependency; jar có trên classpath thì điều kiện đúng.",
-            en: "A starter is a dependency bundle; its jars on the classpath make conditions pass.",
+            vi: "Starter gom sẵn các dependency, và jar có trên classpath sẽ kích hoạt auto-configuration.",
+            en: "A starter bundles dependencies, and having those jars on the classpath triggers auto-configuration.",
           },
           points: [
             {
-              vi: "Starter web kéo Spring MVC, Jackson, Tomcat nhúng.",
-              en: "The web starter pulls in Spring MVC, Jackson, embedded Tomcat.",
+              vi: "`spring-boot-starter-webmvc` gồm Spring MVC, Jackson và Tomcat nhúng.",
+              en: "`spring-boot-starter-webmvc` brings Spring MVC, Jackson and embedded Tomcat.",
             },
             {
-              vi: "Version do Boot quản lý, không ghi tay.",
-              en: "Boot manages the versions; don't pin them by hand.",
+              vi: "Từ Boot 4, tên này thay cho `spring-boot-starter-web`.",
+              en: "Since Boot 4, that name replaces `spring-boot-starter-web`.",
+            },
+            {
+              vi: "Boot quản lý version, nên không ghi version vào từng dependency.",
+              en: "Boot manages versions, so don't write one on each dependency.",
             },
           ],
         },
         {
           id: "properties",
-          title: { vi: "Thứ tự property", en: "Property precedence" },
+          title: { vi: "Thứ tự ưu tiên property trong Spring Boot", en: "Property precedence in Spring Boot" },
           key: {
-            vi: "Nguồn ở trên thắng: dòng lệnh > biến môi trường > file yml.",
-            en: "Higher sources win: command line > environment variables > yml files.",
+            vi: "Tham số dòng lệnh ghi đè biến môi trường, biến môi trường ghi đè file yml.",
+            en: "Command-line arguments override environment variables, which override yml files.",
+          },
+          hook: {
+            vi: "Sửa application.yml mà giá trị không đổi thì kiểm tra xem có biến môi trường nào đang ghi đè.",
+            en: "If you edit application.yml and nothing changes, check whether an environment variable is overriding it.",
           },
           points: [
             {
-              vi: "Gom property vào record có kiểu: `@ConfigurationProperties`.",
-              en: "Bind properties to a typed record: `@ConfigurationProperties`.",
+              vi: "Gom property cùng nhóm vào record có kiểu bằng `@ConfigurationProperties`.",
+              en: "Bind related properties to a typed record with `@ConfigurationProperties`.",
+            },
+            {
+              vi: "`SERVER_PORT` và `server.port` là cùng một property.",
+              en: "`SERVER_PORT` and `server.port` are the same property.",
             },
           ],
           art: {
@@ -530,29 +647,44 @@ export const spring: Notebook = {
         },
         {
           id: "debug",
-          title: { vi: "Vì sao bean bật / tắt", en: "Why a bean is on or off" },
+          title: {
+            vi: "Xem báo cáo auto-configuration với --debug",
+            en: "Reading the auto-configuration report with --debug",
+          },
           key: {
-            vi: "Chạy với `--debug` để xem báo cáo điều kiện.",
-            en: "Run with `--debug` to see the conditions report.",
+            vi: "Chạy ứng dụng với `--debug` để xem auto-configuration nào bật, tắt và vì sao.",
+            en: "Run the application with `--debug` to see which auto-configurations are on or off, and why.",
+          },
+          hook: {
+            vi: "Tìm trong phần Negative matches của báo cáo để biết điều kiện nào không đạt.",
+            en: "Look under Negative matches in the report to see which condition failed.",
           },
           points: [
             {
-              vi: "App đang chạy: Actuator `/actuator/conditions`.",
-              en: "A running app: Actuator `/actuator/conditions`.",
+              vi: "Ứng dụng đang chạy thì xem ở Actuator `/actuator/conditions`.",
+              en: "For a running application, open Actuator's `/actuator/conditions`.",
+            },
+            {
+              vi: "Endpoint này không mở sẵn qua HTTP, phải khai mới dùng được.",
+              en: "That endpoint isn't exposed over HTTP by default; you have to expose it.",
             },
           ],
         },
         {
           id: "custom-starter",
-          title: { vi: "Tự viết auto-config", en: "Writing your own auto-config" },
+          title: { vi: "Tự viết auto-configuration", en: "Writing your own auto-configuration" },
           key: {
-            vi: "Class @AutoConfiguration + một dòng trong file imports.",
-            en: "An @AutoConfiguration class + one line in the imports file.",
+            vi: "Viết class @AutoConfiguration rồi ghi tên đầy đủ của nó vào file `AutoConfiguration.imports`.",
+            en: "Write an @AutoConfiguration class, then add its full name to the `AutoConfiguration.imports` file.",
           },
           points: [
             {
-              vi: "Luôn để @ConditionalOnMissingBean cho người dùng ghi đè.",
-              en: "Always add @ConditionalOnMissingBean so users can override.",
+              vi: "Thêm @ConditionalOnMissingBean để người dùng khai bean thay thế được.",
+              en: "Add @ConditionalOnMissingBean so users can supply their own bean.",
+            },
+            {
+              vi: "Đừng để @ComponentScan quét class này, chỉ nạp qua file imports.",
+              en: "Keep it out of @ComponentScan; load it only through the imports file.",
             },
           ],
           art: {
@@ -569,78 +701,97 @@ export const spring: Notebook = {
         {
           q: { vi: "Auto-configuration hoạt động thế nào?", en: "How does auto-configuration work?" },
           a: {
-            vi: "Đọc danh sách trong file imports, lọc bằng @Conditional, bean của bạn thắng.",
-            en: "Read the imports list, filter by @Conditional; your own beans win.",
+            vi: "Boot đọc danh sách class trong file `AutoConfiguration.imports`, rồi dùng @Conditional để quyết định class nào được áp dụng, ví dụ có thư viện trên classpath hay không. Nếu em đã khai bean cùng kiểu thì Boot không tạo bean mặc định nữa.",
+            en: "Boot reads a list of classes from `AutoConfiguration.imports`, then uses @Conditional to decide which ones apply, for example whether a library is on the classpath. If I have already declared a bean of that type, Boot skips its default one.",
           },
           question: { topic: "spring-boot", slug: "spring-boot-auto-configuration-how-it-works" },
         },
         {
           q: { vi: "@SpringBootApplication gồm những gì?", en: "What is inside @SpringBootApplication?" },
           a: {
-            vi: "@SpringBootConfiguration, @EnableAutoConfiguration, @ComponentScan.",
-            en: "@SpringBootConfiguration, @EnableAutoConfiguration, @ComponentScan.",
+            vi: "Nó gồm @SpringBootConfiguration để đánh dấu class cấu hình, @EnableAutoConfiguration để bật auto-configuration và @ComponentScan để quét bean từ package của class main trở xuống.",
+            en: "It contains @SpringBootConfiguration, which marks a configuration class, @EnableAutoConfiguration, which turns on auto-configuration, and @ComponentScan, which looks for beans from the main class's package down.",
           },
           question: { topic: "spring-boot", slug: "springbootapplication-and-starters" },
         },
         {
-          q: { vi: "Cùng property ở nhiều nơi thì nơi nào thắng?", en: "Same property in many places: which wins?" },
+          q: {
+            vi: "Một property khai ở nhiều nơi thì Spring Boot lấy giá trị nào?",
+            en: "If a property is set in several places, which value does Spring Boot use?",
+          },
           a: {
-            vi: "Dòng lệnh, rồi biến môi trường, rồi file profile, cuối là file mặc định.",
-            en: "Command line, then environment variables, then profile files, then the default file.",
+            vi: "Tham số dòng lệnh được ưu tiên nhất, rồi tới biến môi trường, rồi file theo profile như application-prod.yml, cuối cùng là application.yml. Nhờ vậy cùng một file jar chạy được ở nhiều môi trường.",
+            en: "Command-line arguments come first, then environment variables, then profile files such as application-prod.yml, and application.yml last. That lets the same jar run in different environments.",
           },
           question: { topic: "spring-boot", slug: "spring-boot-property-precedence-configurationproperties" },
         },
       ],
       recall: [
-        { vi: "@SpringBootApplication gộp ba annotation.", en: "@SpringBootApplication bundles three annotations." },
-        { vi: "Danh sách auto-config: file AutoConfiguration.imports.", en: "Auto-config list: AutoConfiguration.imports." },
-        { vi: "@Conditional đúng thì mới tạo bean.", en: "Beans only when @Conditional passes." },
-        { vi: "Bean của bạn thắng bean của Boot.", en: "Your bean beats Boot's bean." },
-        { vi: "Dòng lệnh > env > yml.", en: "Command line > env > yml." },
-        { vi: "Gỡ rối: --debug xem báo cáo điều kiện.", en: "Debug: --debug shows the conditions report." },
+        { vi: "@SpringBootApplication gồm cấu hình, auto-configuration và quét component.", en: "@SpringBootApplication: configuration, auto-configuration and component scan." },
+        { vi: "Boot đọc danh sách từ file AutoConfiguration.imports.", en: "Boot reads its list from AutoConfiguration.imports." },
+        { vi: "Mọi @Conditional đều đúng thì mới tạo bean.", en: "Beans are created only when every @Conditional passes." },
+        { vi: "Bạn khai bean thì Boot bỏ bean mặc định.", en: "Declare your own bean and Boot skips its default." },
+        { vi: "Ưu tiên: dòng lệnh, biến môi trường, file yml.", en: "Priority: command line, environment variables, yml files." },
+        { vi: "Chạy --debug để xem báo cáo auto-configuration.", en: "Run with --debug to see the auto-configuration report." },
       ],
     },
     {
       id: "transactional",
-      title: { vi: "@Transactional", en: "@Transactional" },
+      title: { vi: "@Transactional trong Spring", en: "@Transactional in Spring" },
       topics: ["transactions", "spring-boot"],
       blocks: [
         {
           id: "aop-proxy",
           title: {
-            vi: "Proxy: phép màu của Spring",
-            en: "Proxies: Spring's magic",
+            vi: "@Transactional hoạt động qua AOP proxy",
+            en: "@Transactional works through an AOP proxy",
           },
           key: {
-            vi: "@Transactional chạy nhờ proxy bọc quanh bean.",
-            en: "@Transactional works through a proxy around the bean.",
+            vi: "Spring bọc bean trong proxy, proxy mở transaction rồi commit hoặc rollback khi method kết thúc.",
+            en: "Spring wraps the bean in a proxy that opens a transaction, then commits or rolls back when the method ends.",
           },
           points: [
             {
-              vi: "Spring Boot mặc định proxy CGLIB (lớp con).",
-              en: "Spring Boot defaults to CGLIB (subclass) proxies.",
+              vi: "Spring Boot mặc định dùng CGLIB, tạo lớp con của bean.",
+              en: "Spring Boot uses CGLIB by default, which subclasses the bean.",
+            },
+            {
+              vi: "Transaction gắn với thread, nên method `@Async` không dùng chung transaction.",
+              en: "A transaction is bound to its thread, so an `@Async` method doesn't share it.",
             },
           ],
           art: {
             kind: "flow",
-            steps: ["caller", { vi: "proxy: mở tx", en: "proxy: begin tx" }, { vi: "bean thật", en: "real bean" }, { vi: "proxy: commit", en: "proxy: commit" }],
+            steps: [
+              { vi: "nơi gọi", en: "caller" },
+              { vi: "proxy mở transaction", en: "proxy begins transaction" },
+              { vi: "method của bean", en: "bean method" },
+              { vi: "proxy commit hoặc rollback", en: "proxy commits or rolls back" },
+            ],
           },
         },
         {
           id: "self-invocation",
-          title: { vi: "Bẫy gọi nội bộ", en: "The self-invocation trap" },
+          title: {
+            vi: "Gọi this.method() làm @Transactional mất tác dụng",
+            en: "Calling this.method() bypasses @Transactional",
+          },
           key: {
-            vi: "Gọi `this.method()` bỏ qua proxy: không có transaction.",
-            en: "Calling `this.method()` skips the proxy: no transaction.",
+            vi: "Gọi method trong cùng class không đi qua proxy, nên @Transactional không có tác dụng.",
+            en: "A call within the same class doesn't go through the proxy, so @Transactional has no effect.",
+          },
+          hook: {
+            vi: "`@Async` và `@Cacheable` cũng mất tác dụng khi gọi trong cùng class, vì đều chạy qua proxy.",
+            en: "`@Async` and `@Cacheable` stop working on same-class calls too, because they also rely on the proxy.",
           },
           points: [
             {
-              vi: "Method private hay final cũng không qua proxy.",
-              en: "Private or final methods skip the proxy too.",
+              vi: "@Transactional trên method private hoặc final cũng không có tác dụng.",
+              en: "@Transactional on a private or final method has no effect either.",
             },
             {
-              vi: "Sửa: tách sang bean khác hoặc dùng TransactionTemplate.",
-              en: "Fix: move it to another bean or use TransactionTemplate.",
+              vi: "Nên tách method sang bean khác hoặc dùng TransactionTemplate.",
+              en: "Move the method to another bean, or use TransactionTemplate.",
             },
           ],
           art: {
@@ -649,73 +800,89 @@ export const spring: Notebook = {
               {
                 code: "public void a() { b(); }",
                 note: {
-                  vi: "this.b(): không qua proxy",
-                  en: "this.b(): no proxy",
+                  vi: "tức là this.b(), không qua proxy",
+                  en: "same as this.b(), skips the proxy",
                 },
               },
               {
                 code: "@Transactional public void b() { … }",
-                note: { vi: "không có tx!", en: "no tx!" },
+                note: { vi: "không mở transaction", en: "opens no transaction" },
               },
             ],
           },
         },
         {
           id: "rollback",
-          title: { vi: "Khi nào rollback", en: "When it rolls back" },
+          title: {
+            vi: "@Transactional rollback khi gặp RuntimeException",
+            en: "@Transactional rolls back on RuntimeException",
+          },
           key: {
-            vi: "Mặc định chỉ rollback khi RuntimeException hoặc Error.",
-            en: "By default it rolls back only on RuntimeException or Error.",
+            vi: "@Transactional mặc định chỉ rollback khi method ném ra RuntimeException hoặc Error.",
+            en: "By default @Transactional rolls back only when the method throws a RuntimeException or an Error.",
+          },
+          hook: {
+            vi: "UnexpectedRollbackException: hai bean dùng chung một transaction, bean trong đã lỗi nên bean ngoài không commit được nữa.",
+            en: "UnexpectedRollbackException: two beans share one transaction, the inner one failed, so the outer one can no longer commit.",
           },
           points: [
             {
-              vi: "Checked exception vẫn commit; cần thì `rollbackFor = Exception.class`.",
-              en: "A checked exception still commits; use `rollbackFor = Exception.class`.",
+              vi: "Checked exception vẫn commit, muốn rollback thì khai `rollbackFor = Exception.class`.",
+              en: "Checked exceptions still commit; to roll back, set `rollbackFor = Exception.class`.",
             },
             {
-              vi: "Tự catch lỗi trong cùng method: tx vẫn commit.",
-              en: "Catch it inside the same method: the tx still commits.",
+              vi: "Bắt lỗi rồi không ném lại thì transaction vẫn commit.",
+              en: "If you catch the exception and don't rethrow it, the transaction still commits.",
             },
             {
-              vi: "Bean @Transactional bên trong ném lỗi, ngoài catch: UnexpectedRollbackException.",
-              en: "Inner @Transactional bean throws, outer catches: UnexpectedRollbackException.",
+              vi: "Lỗi từ bean @Transactional khác thì bắt lại vẫn bị rollback.",
+              en: "If it came from another @Transactional bean, catching it still ends in rollback.",
             },
           ],
         },
         {
           id: "propagation",
-          title: "Propagation",
+          title: "Propagation: REQUIRED, REQUIRES_NEW, NESTED",
           key: {
-            vi: "REQUIRED dùng chung tx; REQUIRES_NEW mở tx riêng.",
-            en: "REQUIRED joins the tx; REQUIRES_NEW opens its own.",
+            vi: "REQUIRED dùng chung transaction đang có, REQUIRES_NEW luôn mở một transaction riêng.",
+            en: "REQUIRED joins the current transaction; REQUIRES_NEW always opens a separate one.",
           },
-          points: [],
+          points: [
+            {
+              vi: "REQUIRES_NEW giữ thêm một connection, dễ làm cạn connection pool.",
+              en: "REQUIRES_NEW holds a second connection and can exhaust the connection pool.",
+            },
+            {
+              vi: "NESTED dùng savepoint của JDBC, JpaTransactionManager mặc định không hỗ trợ.",
+              en: "NESTED uses JDBC savepoints; JpaTransactionManager doesn't support it by default.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
               { vi: "Kiểu", en: "Kind" },
-              { vi: "Làm gì", en: "Does" },
+              { vi: "Tác dụng", en: "What it does" },
             ],
             rows: [
               [
                 "REQUIRED",
                 {
-                  vi: "mặc định: có thì dùng, chưa có thì tạo",
-                  en: "default: join or create",
+                  vi: "mặc định: có transaction thì dùng, chưa có thì tạo",
+                  en: "default: joins a transaction or creates one",
                 },
               ],
               [
                 "REQUIRES_NEW",
                 {
-                  vi: "treo tx ngoài, commit riêng (log audit)",
-                  en: "suspend outer, commit alone (audit log)",
+                  vi: "tạm dừng transaction ngoài, commit riêng (ví dụ audit log)",
+                  en: "suspends the outer one, commits separately (e.g. audit log)",
                 },
               ],
               [
                 "NESTED",
                 {
-                  vi: "savepoint trong cùng tx",
-                  en: "savepoint in the same tx",
+                  vi: "tạo savepoint trong cùng transaction",
+                  en: "creates a savepoint in the same transaction",
                 },
               ],
             ],
@@ -724,25 +891,25 @@ export const spring: Notebook = {
         {
           id: "where",
           title: {
-            vi: "Đặt @Transactional ở đâu",
-            en: "Where to put @Transactional",
+            vi: "Đặt @Transactional ở tầng service",
+            en: "Put @Transactional on the service layer",
           },
           key: {
-            vi: "Đặt ở method public của tầng service.",
-            en: "Put it on public methods of the service layer.",
-          },
-          hook: {
-            vi: "Một use case = một transaction.",
-            en: "One use case = one transaction.",
+            vi: "Đặt @Transactional ở method public của service, mỗi nghiệp vụ là một transaction.",
+            en: "Put @Transactional on public service methods, so each use case is one transaction.",
           },
           points: [
             {
-              vi: "Chỉ đọc: `readOnly = true`, Hibernate bỏ flush và dirty checking.",
-              en: "Read-only: `readOnly = true`; Hibernate skips flush and dirty checking.",
+              vi: "Method chỉ đọc nên khai `readOnly = true`, Hibernate bỏ dirty checking.",
+              en: "Mark read-only methods `readOnly = true`; Hibernate then skips dirty checking.",
             },
             {
-              vi: "Đừng gọi HTTP chậm bên trong transaction.",
-              en: "Don't make slow HTTP calls inside a transaction.",
+              vi: "Đừng gọi API ngoài trong transaction, vì connection bị giữ lâu.",
+              en: "Don't call external APIs in a transaction: the connection is held too long.",
+            },
+            {
+              vi: "Thiếu nó, mỗi lần gọi repository là một transaction riêng.",
+              en: "Without it, each repository call is its own transaction.",
             },
           ],
         },
@@ -750,12 +917,12 @@ export const spring: Notebook = {
       questions: [
         {
           q: {
-            vi: "Sao @Transactional không chạy khi gọi nội bộ?",
-            en: "Why does @Transactional fail on self-calls?",
+            vi: "Vì sao @Transactional không có tác dụng khi gọi method trong cùng class?",
+            en: "Why does @Transactional have no effect when called from the same class?",
           },
           a: {
-            vi: "Gọi qua `this` không đi qua proxy nên không ai mở transaction.",
-            en: "A call through `this` bypasses the proxy, so nobody opens a transaction.",
+            vi: "Vì transaction do proxy mở, mà gọi qua `this` thì vào thẳng object thật, không đi qua proxy. Em thường tách method đó sang một bean khác, hoặc dùng TransactionTemplate.",
+            en: "The proxy is what opens the transaction, and a call through `this` goes straight to the real object without passing the proxy. I usually move the method to another bean or use TransactionTemplate.",
           },
           question: {
             topic: "transactions",
@@ -765,11 +932,11 @@ export const spring: Notebook = {
         {
           q: {
             vi: "REQUIRES_NEW và NESTED khác nhau thế nào?",
-            en: "REQUIRES_NEW vs NESTED?",
+            en: "What is the difference between REQUIRES_NEW and NESTED?",
           },
           a: {
-            vi: "REQUIRES_NEW là tx riêng commit độc lập; NESTED là savepoint trong tx ngoài.",
-            en: "REQUIRES_NEW is a separate tx; NESTED is a savepoint inside the outer one.",
+            vi: "REQUIRES_NEW mở transaction riêng và commit độc lập, transaction ngoài rollback cũng không ảnh hưởng. NESTED chỉ là savepoint: phần bên trong rollback riêng được, nhưng transaction ngoài rollback thì mất cả hai.",
+            en: "REQUIRES_NEW opens a separate transaction that commits on its own, even if the outer one rolls back. NESTED is only a savepoint: the inner part can roll back alone, but if the outer transaction rolls back, both are lost.",
           },
           question: {
             topic: "transactions",
@@ -779,11 +946,11 @@ export const spring: Notebook = {
         {
           q: {
             vi: "JDK dynamic proxy và CGLIB khác nhau thế nào?",
-            en: "JDK dynamic proxy vs CGLIB?",
+            en: "What is the difference between a JDK dynamic proxy and CGLIB?",
           },
           a: {
-            vi: "JDK proxy theo interface; CGLIB tạo lớp con, không bọc được final.",
-            en: "JDK proxies need an interface; CGLIB subclasses and cannot wrap final.",
+            vi: "JDK dynamic proxy cần bean có interface và chỉ chặn được method trong interface đó. CGLIB tạo lớp con của class nên không cần interface, nhưng không xử lý được class final và method final. Spring Boot mặc định dùng CGLIB.",
+            en: "A JDK dynamic proxy needs an interface and only intercepts the methods on it. CGLIB generates a subclass, so it needs no interface, but it can't handle final classes or final methods. Spring Boot uses CGLIB by default.",
           },
           question: {
             topic: "spring-boot",
@@ -793,43 +960,58 @@ export const spring: Notebook = {
       ],
       recall: [
         {
-          vi: "@Transactional chạy qua proxy.",
-          en: "@Transactional runs through a proxy.",
+          vi: "Proxy là nơi mở và commit transaction.",
+          en: "The proxy opens and commits the transaction.",
         },
         {
-          vi: "Gọi this.method() bỏ qua proxy.",
-          en: "this.method() skips the proxy.",
+          vi: "Gọi this.method() thì @Transactional không có tác dụng.",
+          en: "With this.method(), @Transactional has no effect.",
         },
         {
           vi: "Checked exception mặc định vẫn commit.",
-          en: "Checked exceptions commit by default.",
+          en: "Checked exceptions still commit by default.",
         },
         {
-          vi: "REQUIRES_NEW: transaction riêng, commit riêng.",
-          en: "REQUIRES_NEW: its own transaction and commit.",
+          vi: "REQUIRES_NEW mở transaction riêng và commit riêng.",
+          en: "REQUIRES_NEW opens and commits its own transaction.",
         },
         {
-          vi: "Đặt ở method public tầng service.",
-          en: "Put it on public service methods.",
+          vi: "Đặt @Transactional ở method public của service.",
+          en: "Put @Transactional on public service methods.",
+        },
+        {
+          vi: "Không gọi API ngoài khi transaction đang mở.",
+          en: "Don't call external APIs while a transaction is open.",
         },
       ],
     },
     {
       id: "mvc-security",
-      title: { vi: "Spring MVC và Security", en: "Spring MVC and Security" },
+      title: { vi: "Spring MVC và Spring Security", en: "Spring MVC and Spring Security" },
       topics: ["web-api", "security"],
       blocks: [
         {
           id: "request-flow",
-          title: { vi: "Đường đi của request", en: "How a request flows" },
+          title: {
+            vi: "DispatcherServlet và đường đi của request",
+            en: "DispatcherServlet and the request flow",
+          },
           key: {
-            vi: "Mọi request qua filter, rồi DispatcherServlet chia tới controller.",
-            en: "Every request passes the filters, then DispatcherServlet routes it to a controller.",
+            vi: "Request đi qua các filter, tới DispatcherServlet, rồi được chuyển cho đúng controller.",
+            en: "A request passes the filters, reaches DispatcherServlet, and is handed to the right controller.",
           },
           points: [
             {
-              vi: "Object trả về thành JSON nhờ HttpMessageConverter (Jackson).",
-              en: "The returned object becomes JSON via an HttpMessageConverter (Jackson).",
+              vi: "HandlerMapping tìm method của controller khớp với URL và HTTP method.",
+              en: "HandlerMapping finds the controller method for the URL and HTTP method.",
+            },
+            {
+              vi: "HttpMessageConverter dùng Jackson để đổi object trả về thành JSON.",
+              en: "An HttpMessageConverter uses Jackson to turn the returned object into JSON.",
+            },
+            {
+              vi: "Boot 4 dùng Jackson 3, package đổi thành `tools.jackson`.",
+              en: "Boot 4 uses Jackson 3, whose package is now `tools.jackson`.",
             },
           ],
           art: {
@@ -839,34 +1021,61 @@ export const spring: Notebook = {
         },
         {
           id: "binding",
-          title: { vi: "Lấy dữ liệu từ request", en: "Reading the request" },
-          key: {
-            vi: "@RestController = @Controller + @ResponseBody: trả thẳng JSON.",
-            en: "@RestController = @Controller + @ResponseBody: returns JSON directly.",
+          title: {
+            vi: "@PathVariable, @RequestParam và @RequestBody",
+            en: "@PathVariable, @RequestParam and @RequestBody",
           },
-          points: [],
+          key: {
+            vi: "@PathVariable lấy từ đường dẫn, @RequestParam lấy từ query string, @RequestBody lấy từ body.",
+            en: "@PathVariable reads the path, @RequestParam reads the query string, @RequestBody reads the body.",
+          },
+          hook: {
+            vi: "Thấy `@Valid` không kiểm tra gì thì xem dự án đã có `spring-boot-starter-validation` chưa.",
+            en: "If `@Valid` checks nothing, see whether the project has `spring-boot-starter-validation`.",
+          },
+          points: [
+            {
+              vi: "@RestController gồm @Controller và @ResponseBody, nên object trả về thành JSON.",
+              en: "@RestController is @Controller plus @ResponseBody, so returned objects become JSON.",
+            },
+            {
+              vi: "@RequestParam mặc định bắt buộc, thiếu tham số thì trả 400.",
+              en: "@RequestParam is required by default; a missing parameter gives 400.",
+            },
+          ],
           art: {
             kind: "table",
-            head: ["Annotation", { vi: "Lấy từ", en: "Reads" }],
+            head: ["Annotation", { vi: "Dùng cho", en: "Used for" }],
             rows: [
               ["@PathVariable", "/users/{id}"],
               ["@RequestParam", "?page=2"],
-              ["@RequestBody", { vi: "body JSON → object", en: "JSON body → object" }],
-              ["@Valid", { vi: "kiểm DTO; sai thì 400", en: "validates the DTO; 400 if invalid" }],
+              ["@RequestBody", { vi: "đổi body JSON thành object", en: "turns the JSON body into an object" }],
+              ["@Valid", { vi: "kiểm tra DTO, không hợp lệ thì trả 400", en: "validates the DTO, returns 400 if invalid" }],
             ],
           },
         },
         {
           id: "errors",
-          title: { vi: "Xử lý lỗi một chỗ", en: "Errors in one place" },
+          title: {
+            vi: "Xử lý exception với @RestControllerAdvice",
+            en: "Handling exceptions with @RestControllerAdvice",
+          },
           key: {
-            vi: "@RestControllerAdvice gom xử lý lỗi của mọi controller.",
-            en: "@RestControllerAdvice handles errors for every controller in one place.",
+            vi: "@RestControllerAdvice gom phần xử lý exception của mọi controller vào một class.",
+            en: "@RestControllerAdvice puts exception handling for every controller in one class.",
           },
           points: [
             {
-              vi: "Trả `ProblemDetail` (RFC 9457) cho format lỗi chuẩn.",
-              en: "Return `ProblemDetail` (RFC 9457) for a standard error format.",
+              vi: "Nên trả `ProblemDetail` theo RFC 9457 để lỗi có định dạng chuẩn.",
+              en: "Return a `ProblemDetail` (RFC 9457) so errors have a standard format.",
+            },
+            {
+              vi: "Nó không bắt được exception ném ra từ filter.",
+              en: "It can't catch exceptions thrown in a filter.",
+            },
+            {
+              vi: "Handler khai đúng kiểu exception được chọn trước handler của `Exception`.",
+              en: "A handler for the exact exception type is chosen before one for `Exception`.",
             },
           ],
           art: {
@@ -875,7 +1084,7 @@ export const spring: Notebook = {
               { code: "@ExceptionHandler(NotFoundException.class)" },
               {
                 code: "ProblemDetail notFound(NotFoundException e) {",
-                note: { vi: "→ 404 JSON", en: "→ 404 JSON" },
+                note: { vi: "trả về 404 dạng JSON", en: "returns 404 as JSON" },
               },
               { code: "  return ProblemDetail.forStatus(404); }" },
             ],
@@ -883,55 +1092,72 @@ export const spring: Notebook = {
         },
         {
           id: "filter-vs-interceptor",
-          title: "Filter vs Interceptor",
+          title: { vi: "Filter và HandlerInterceptor", en: "Filter and HandlerInterceptor" },
           key: {
-            vi: "Filter thuộc Servlet, chạy trước; Interceptor thuộc Spring MVC, quanh controller.",
-            en: "A Filter belongs to Servlet and runs first; an Interceptor belongs to Spring MVC, around the controller.",
+            vi: "Filter thuộc Servlet và chạy trước, HandlerInterceptor thuộc Spring MVC và chạy quanh controller.",
+            en: "A Filter belongs to the Servlet API and runs first; a HandlerInterceptor belongs to Spring MVC and runs around the controller.",
           },
           hook: {
-            vi: "Filter là bảo vệ cổng toà nhà, Interceptor là lễ tân từng tầng.",
-            en: "A Filter is the building's guard; an Interceptor is the floor receptionist.",
+            vi: "Cần biết method controller nào sắp chạy thì dùng HandlerInterceptor, cần đọc hoặc bọc cả request thì dùng Filter.",
+            en: "Use a HandlerInterceptor when you need to know which controller method will run; use a Filter when you need to read or wrap the whole request.",
           },
-          points: [],
+          points: [
+            {
+              vi: "`preHandle` trả về `false` thì controller không được gọi.",
+              en: "If `preHandle` returns `false`, the controller isn't called.",
+            },
+          ],
           art: {
             kind: "table",
-            head: ["", "Filter", "Interceptor"],
+            head: ["", "Filter", "HandlerInterceptor"],
             rows: [
-              [{ vi: "Thấy", en: "Sees" }, { vi: "mọi request vào app", en: "every request to the app" }, { vi: "request qua DispatcherServlet", en: "requests via DispatcherServlet" }],
-              [{ vi: "Biết handler", en: "Knows the handler" }, { vi: "không", en: "no" }, { vi: "có", en: "yes" }],
-              [{ vi: "Dùng cho", en: "Use for" }, { vi: "security, CORS, log", en: "security, CORS, logging" }, { vi: "kiểm theo controller", en: "per-controller checks" }],
+              [{ vi: "Xử lý", en: "Handles" }, { vi: "mọi request vào ứng dụng", en: "every request to the application" }, { vi: "request đi qua DispatcherServlet", en: "requests that go through DispatcherServlet" }],
+              [{ vi: "Biết method controller nào", en: "Knows the controller method" }, { vi: "không", en: "no" }, { vi: "có", en: "yes" }],
+              [{ vi: "Dùng cho", en: "Use for" }, { vi: "security, CORS, ghi log", en: "security, CORS, logging" }, { vi: "kiểm tra theo từng controller", en: "per-controller checks" }],
             ],
           },
         },
         {
           id: "threads",
-          title: { vi: "Mỗi request một thread", en: "One thread per request" },
+          title: { vi: "Tomcat thread pool và virtual thread", en: "Tomcat thread pool and virtual threads" },
           key: {
-            vi: "Tomcat cấp mỗi request một thread, mặc định tối đa 200.",
-            en: "Tomcat gives each request a thread, 200 at most by default.",
+            vi: "Tomcat dùng một thread cho mỗi request, mặc định tối đa 200 thread.",
+            en: "Tomcat uses one thread per request, with at most 200 threads by default.",
           },
           points: [
             {
-              vi: "Gọi chậm (DB, HTTP) giữ thread: hết thread thì request xếp hàng.",
-              en: "Slow calls (DB, HTTP) hold the thread; when none are left, requests queue.",
+              vi: "Database hay API chậm giữ thread lâu, request mới phải chờ.",
+              en: "A slow database or API holds threads for longer, so new requests wait.",
             },
             {
-              vi: "Java 21+: `spring.threads.virtual.enabled=true` dùng virtual thread.",
-              en: "Java 21+: `spring.threads.virtual.enabled=true` uses virtual threads.",
+              vi: "Bật virtual thread bằng `spring.threads.virtual.enabled=true`, cần Java 21 trở lên.",
+              en: "Turn on virtual threads with `spring.threads.virtual.enabled=true` on Java 21 or later.",
+            },
+            {
+              vi: "Virtual thread không làm tăng số connection của database pool.",
+              en: "Virtual threads don't add connections to the database pool.",
             },
           ],
         },
         {
           id: "security-chain",
-          title: { vi: "Spring Security là chuỗi filter", en: "Spring Security is a filter chain" },
+          title: { vi: "SecurityFilterChain và phân quyền theo URL", en: "SecurityFilterChain and URL authorization" },
           key: {
-            vi: "Security chặn request ở tầng filter, trước khi tới DispatcherServlet.",
-            en: "Security stops requests at the filter layer, before DispatcherServlet.",
+            vi: "Spring Security kiểm tra request ở tầng filter, trước khi tới DispatcherServlet.",
+            en: "Spring Security checks requests in the filter layer, before they reach DispatcherServlet.",
           },
           points: [
             {
-              vi: "401: chưa xác thực. 403: đã xác thực, thiếu quyền.",
-              en: "401: not authenticated. 403: authenticated, not allowed.",
+              vi: "401 là chưa xác thực, 403 là không đủ quyền.",
+              en: "401 means not authenticated; 403 means not allowed.",
+            },
+            {
+              vi: "`hasRole(\"ADMIN\")` tìm quyền có tên `ROLE_ADMIN`.",
+              en: "`hasRole(\"ADMIN\")` looks for an authority named `ROLE_ADMIN`.",
+            },
+            {
+              vi: "Luật được xét từ trên xuống, nên `anyRequest()` đứng cuối.",
+              en: "Rules are checked from top to bottom, so `anyRequest()` goes last.",
             },
           ],
           art: {
@@ -941,26 +1167,34 @@ export const spring: Notebook = {
               { code: '  .requestMatchers("/admin/**").hasRole("ADMIN")' },
               {
                 code: "  .anyRequest().authenticated());",
-                note: { vi: "luật trên cùng khớp trước", en: "first matching rule wins" },
+                note: { vi: "các URL còn lại phải đăng nhập", en: "all other URLs need a login" },
               },
             ],
           },
         },
         {
           id: "jwt-stateless",
-          title: { vi: "API dùng JWT", en: "APIs with JWT" },
+          title: { vi: "Xác thực API bằng JWT", en: "Authenticating an API with JWT" },
           key: {
-            vi: "API JWT là stateless: không session, mỗi request tự mang token.",
-            en: "A JWT API is stateless: no session, every request carries its token.",
+            vi: "API dùng JWT không giữ session, mỗi request phải gửi kèm token.",
+            en: "An API that uses JWT keeps no session; every request has to send its token.",
+          },
+          hook: {
+            vi: "Hay bị hỏi thêm: JWT đã cấp khó thu hồi trước khi hết hạn, nên để hạn ngắn và dùng refresh token.",
+            en: "A common follow-up: an issued JWT is hard to revoke before it expires, so keep it short-lived and use a refresh token.",
           },
           points: [
             {
-              vi: "Mặc định kiểm chữ ký, `exp`; tự cấu hình thêm `iss`, `aud`.",
-              en: "Checks signature and `exp` by default; configure `iss`, `aud` yourself.",
+              vi: "Spring kiểm chữ ký và `exp`, khai `issuer-uri` thì kiểm thêm `iss`.",
+              en: "Spring checks the signature and `exp`; set `issuer-uri` and it checks `iss` too.",
             },
             {
-              vi: "Tắt CSRF chỉ an toàn khi token không nằm trong cookie.",
-              en: "Disabling CSRF is safe only when the token is not in a cookie.",
+              vi: "Muốn kiểm `aud` thì phải khai thêm property `audiences`.",
+              en: "To check `aud`, you also have to set the `audiences` property.",
+            },
+            {
+              vi: "Chỉ tắt CSRF khi token gửi qua header, không qua cookie.",
+              en: "Disable CSRF only when the token travels in a header, not in a cookie.",
             },
           ],
           art: {
@@ -973,15 +1207,27 @@ export const spring: Notebook = {
         },
         {
           id: "passwords",
-          title: { vi: "Lưu mật khẩu", en: "Storing passwords" },
+          title: { vi: "Lưu mật khẩu với BCrypt hoặc Argon2", en: "Storing passwords with BCrypt or Argon2" },
           key: {
-            vi: "Băm mật khẩu bằng BCrypt hoặc Argon2, không bao giờ mã hoá hai chiều.",
-            en: "Hash passwords with BCrypt or Argon2; never encrypt them reversibly.",
+            vi: "Mật khẩu phải được băm bằng BCrypt hoặc Argon2, không mã hoá kiểu giải ngược được.",
+            en: "Passwords must be hashed with BCrypt or Argon2, never encrypted in a way that can be reversed.",
+          },
+          hook: {
+            vi: "Đừng băm mật khẩu bằng MD5 hay SHA-256: hai hàm này chạy quá nhanh nên dễ bị dò.",
+            en: "Don't hash passwords with MD5 or SHA-256: they run so fast that guessing is cheap.",
           },
           points: [
             {
-              vi: "Hàm băm chậm có muối: dò từ điển rất tốn.",
-              en: "A slow, salted hash makes dictionary attacks expensive.",
+              vi: "Salt riêng khiến hai mật khẩu giống nhau có hash khác nhau.",
+              en: "A separate salt gives two identical passwords different hashes.",
+            },
+            {
+              vi: "Khi đăng nhập, dùng `matches()` để so, không so hai chuỗi hash.",
+              en: "At login, compare with `matches()`; don't compare two hash strings.",
+            },
+            {
+              vi: "BCrypt chỉ xử lý được mật khẩu dài tối đa 72 byte.",
+              en: "BCrypt can only handle passwords of up to 72 bytes.",
             },
           ],
           art: {
@@ -989,7 +1235,7 @@ export const spring: Notebook = {
             lines: [
               {
                 code: "PasswordEncoderFactories.createDelegatingPasswordEncoder()",
-                note: { vi: "lưu dạng {bcrypt}$2a$...", en: "stores {bcrypt}$2a$..." },
+                note: { vi: "hash lưu có dạng {bcrypt}$2a$...", en: "stored hash looks like {bcrypt}$2a$..." },
               },
             ],
           },
@@ -999,35 +1245,35 @@ export const spring: Notebook = {
         {
           q: { vi: "Request đi qua Spring MVC thế nào?", en: "How does a request flow through Spring MVC?" },
           a: {
-            vi: "Filter → DispatcherServlet → HandlerMapping → Interceptor → Controller → converter ra JSON.",
-            en: "Filter → DispatcherServlet → HandlerMapping → Interceptor → Controller → converter to JSON.",
+            vi: "Request qua các filter rồi tới DispatcherServlet. DispatcherServlet hỏi HandlerMapping để biết method nào xử lý, chạy các interceptor, rồi gọi controller. Object trả về được HttpMessageConverter đổi thành JSON.",
+            en: "The request passes the filters and reaches DispatcherServlet. It asks HandlerMapping which method handles the request, runs the interceptors, then calls the controller. An HttpMessageConverter turns the returned object into JSON.",
           },
           question: { topic: "spring-boot", slug: "spring-mvc-dispatcherservlet-request-flow" },
         },
         {
-          q: { vi: "Filter và HandlerInterceptor khác nhau thế nào?", en: "Filter vs HandlerInterceptor?" },
+          q: { vi: "Filter và HandlerInterceptor khác nhau thế nào?", en: "What is the difference between a Filter and a HandlerInterceptor?" },
           a: {
-            vi: "Filter của Servlet, chạy trước, thấy mọi request; Interceptor biết controller nào.",
-            en: "A Filter is Servlet-level, runs first, sees everything; an Interceptor knows the controller.",
+            vi: "Filter thuộc Servlet, chạy trước DispatcherServlet và áp dụng được cho mọi request, nên hợp với security và CORS. HandlerInterceptor thuộc Spring MVC, chạy sau khi đã chọn được controller nên biết method nào sắp xử lý.",
+            en: "A Filter belongs to the Servlet API, runs before DispatcherServlet and can apply to every request, so it suits security and CORS. A HandlerInterceptor belongs to Spring MVC and runs after the controller is chosen, so it knows which method will handle the request.",
           },
           question: { topic: "spring-boot", slug: "servlet-filter-vs-handlerinterceptor" },
         },
         {
-          q: { vi: "401 và 403 khác nhau thế nào?", en: "401 vs 403?" },
+          q: { vi: "401 và 403 khác nhau thế nào?", en: "What is the difference between 401 and 403?" },
           a: {
-            vi: "401: chưa biết bạn là ai. 403: biết rồi nhưng không cho.",
-            en: "401: we don't know who you are. 403: we know, and the answer is no.",
+            vi: "401 là chưa xác thực: thiếu token, token sai hoặc hết hạn, client cần đăng nhập lại. 403 là đã biết người dùng là ai nhưng họ không có quyền, đăng nhập lại cũng không giải quyết được.",
+            en: "401 means not authenticated: the token is missing, invalid or expired, and the client needs to log in again. 403 means the server knows who the user is but they lack permission, so logging in again won't help.",
           },
           question: { topic: "security", slug: "authentication-vs-authorization-401-403" },
         },
       ],
       recall: [
-        { vi: "Filter → DispatcherServlet → Controller → JSON.", en: "Filter → DispatcherServlet → Controller → JSON." },
-        { vi: "@RestController = @Controller + @ResponseBody.", en: "@RestController = @Controller + @ResponseBody." },
-        { vi: "Lỗi gom ở @RestControllerAdvice.", en: "Errors go to @RestControllerAdvice." },
-        { vi: "Security chạy ở tầng filter.", en: "Security runs at the filter layer." },
-        { vi: "401 chưa xác thực, 403 thiếu quyền.", en: "401 unauthenticated, 403 forbidden." },
-        { vi: "Mật khẩu: BCrypt hoặc Argon2.", en: "Passwords: BCrypt or Argon2." },
+        { vi: "Request: Filter → DispatcherServlet → Interceptor → Controller.", en: "Request: Filter → DispatcherServlet → Interceptor → Controller." },
+        { vi: "@RestController gồm @Controller và @ResponseBody.", en: "@RestController is @Controller plus @ResponseBody." },
+        { vi: "@RestControllerAdvice xử lý exception của mọi controller.", en: "@RestControllerAdvice handles exceptions from every controller." },
+        { vi: "Spring Security chạy ở filter, trước DispatcherServlet.", en: "Spring Security runs in filters, before DispatcherServlet." },
+        { vi: "401 là chưa xác thực, 403 là thiếu quyền.", en: "401 is not authenticated, 403 is not allowed." },
+        { vi: "Băm mật khẩu bằng BCrypt hoặc Argon2.", en: "Hash passwords with BCrypt or Argon2." },
       ],
     },
   ],

@@ -6,11 +6,11 @@ minutes: 35
 
 Có người muốn chạy thử app của bạn trên máy họ. Họ phải cài đúng JDK 25, tải source code về, rồi đợi Maven kéo hết thư viện. Còn PostgreSQL thì chỉ gõ một cái tên image là có.
 
-App của bạn cũng thành image được. Công thức nằm trong một file tên `Dockerfile`, Docker đọc từ trên xuống và làm từng bước.
+App của bạn cũng đóng thành image được. Các bước tạo image được ghi trong một file tên `Dockerfile`, Docker đọc file này từ trên xuống và chạy từng lệnh.
 
-## Giấu bớt file trước khi bắt đầu
+## File .dockerignore giữ .env ngoài image
 
-Lúc làm image, Docker lấy file từ thư mục dự án. Trong đó có thứ không nên lấy, nhất là `.env`. Tạo `.dockerignore` ở thư mục gốc, cạnh `pom.xml`:
+Lúc tạo image, Docker lấy file từ thư mục dự án. File `.env` chứa mật khẩu và khoá bí mật nên không được đưa vào image. Tạo `.dockerignore` ở thư mục gốc, cạnh `pom.xml`:
 
 ```text file=".dockerignore"
 # Only pom.xml, the Maven wrapper and src are needed to build the image.
@@ -21,13 +21,13 @@ Lúc làm image, Docker lấy file từ thư mục dự án. Trong đó có th�
 !src
 ```
 
-Dòng `*` bỏ qua tất cả, dấu `!` là trừ ra. Docker không nhìn thấy file bị bỏ qua, nên `.env` không có đường vào image.
+Dòng `*` bỏ qua tất cả, dấu `!` đánh dấu file được giữ lại. Lệnh `COPY` không thấy những file bị bỏ qua, nên `.env` không thể lọt vào image.
 
-Cũng đừng viết `ENV JWT_SECRET=...` trong Dockerfile. Bí mật đã vào image thì ai tải image về cũng đọc được, kể cả khi một bước sau đã xoá nó. Bí mật chỉ đưa vào lúc bật container.
+Cũng đừng viết `ENV JWT_SECRET=...` trong Dockerfile. Mật khẩu hay khoá đã nằm trong image thì ai tải image về cũng đọc được, kể cả khi một bước sau đã xoá nó. Hãy truyền chúng vào lúc bật container.
 
-## Đóng gói một nơi, chạy một nơi
+## Dockerfile multi-stage tách bước build và bước chạy
 
-Để đóng gói app thì cần JDK, Maven và source code. Để chạy thì chỉ cần Java và app. Vì vậy Dockerfile dưới đây có hai chặng, mỗi chặng bắt đầu bằng một dòng `FROM`: chặng đầu đóng gói, chặng sau chỉ lấy thành phẩm. Cách này gọi là multi-stage build. Tạo file tên `Dockerfile`, không có đuôi:
+Để đóng gói app thì cần JDK, Maven và source code. Để chạy thì chỉ cần Java và app. Vì vậy Dockerfile dưới đây có hai chặng, mỗi chặng bắt đầu bằng một dòng `FROM`: chặng đầu đóng gói app, chặng sau chỉ chép app đã đóng gói sang. Cách này gọi là multi-stage build. Tạo file tên `Dockerfile`, không có đuôi:
 
 ```dockerfile file="Dockerfile"
 # Stage 1: build the jar with the JDK. Nothing from this stage ends up in the final image unless we copy it.
@@ -71,19 +71,19 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
 | `EXPOSE` | Ghi chú app nghe ở cổng nào. Nó không mở cổng |
 | `ENTRYPOINT` | Lệnh chạy lúc bật container |
 
-Trong chặng đầu, `dependency:go-offline` tải thư viện về trước, `package` đóng app thành một file jar. Test được bỏ qua vì sắp tới có CI, một máy khác chạy test hộ bạn. `-Djarmode=tools … extract --layers` tách file jar ra, thư viện một bên, code của bạn một bên. Lát nữa bạn sẽ thấy tách để làm gì.
+Trong chặng đầu, `dependency:go-offline` tải thư viện về trước, `package` đóng app thành một file jar, tức là một file chứa code đã biên dịch cùng các thư viện. Test được bỏ qua vì sắp tới có CI, hệ thống tự chạy test mỗi khi bạn đẩy code lên. `-Djarmode=tools … extract --layers` tách file jar thành phần thư viện và phần code của bạn. Mục về layer cache bên dưới giải thích lý do.
 
-Tên image cũng nói lên hai chặng: `jdk` có trình biên dịch, `jre` chỉ có phần để chạy.
+Image `jdk` ở chặng đầu có trình biên dịch, image `jre` ở chặng sau chỉ có phần cần để chạy Java.
 
-## Build, rồi ngó vào trong
+## Lệnh docker build tạo image từ Dockerfile
 
-`-t` đặt tên cho image, dấu chấm cuối là lấy file từ thư mục này:
+`-t` đặt tên cho image, dấu chấm ở cuối bảo Docker lấy file từ thư mục hiện tại:
 
 ```bash
 docker build --progress=plain -t expense-tracker:local .
 ```
 
-Lần đầu mất vài phút vì phải tải. Xong thì nhìn thử bên trong, `--entrypoint` cho chạy lệnh khác thay cho `java`:
+Lần đầu mất vài phút vì phải tải thư viện. Build xong, hãy xem trong image có gì. `--entrypoint` cho phép chạy một lệnh khác thay cho `java`:
 
 ```bash
 docker run --rm --entrypoint ls expense-tracker:local
@@ -96,11 +96,11 @@ lib
 uid=999(app) gid=999(app) groups=999(app)
 ```
 
-Không có source code, không có Maven, và người chạy là `app`.
+Trong image không có source code, không có Maven, và app chạy bằng user `app`.
 
-## Sửa một dòng rồi build lại
+## Layer cache giúp Docker build lại nhanh hơn
 
-Lần thứ hai nhanh hơn hẳn. Mỗi lệnh trong Dockerfile tạo ra một layer (lớp), là phần file mà lệnh đó thêm vào, và Docker cất các lớp lại. Trước khi làm một bước, nó hỏi: bước này và mọi bước trước nó có y như lần trước không? Có thì dùng lại lớp cũ. Chương trình này làm đúng như thế:
+Lần build thứ hai nhanh hơn hẳn. Mỗi lệnh làm thay đổi file, như `COPY` và `RUN`, tạo ra một layer (lớp) chứa thay đổi đó, và Docker lưu các lớp lại. Trước khi chạy một bước, Docker kiểm tra bước này và mọi bước trước nó có giống hệt lần build trước không, với `COPY` thì so cả nội dung file. Nếu giống, Docker dùng lại lớp cũ, gọi là layer cache. Chương trình dưới đây mô phỏng quy tắc đó:
 
 ```java run
 import java.util.HashSet;
@@ -139,9 +139,9 @@ LÀM      chép src bản 2
 LÀM      đóng gói
 ```
 
-"Đóng gói" không đổi chữ nào mà vẫn phải làm lại, vì bước ngay trước nó đã đổi. Vậy nên thứ ít đổi phải đứng trên. Đổi chỗ, chép `src` trước khi tải thư viện, thì image vẫn đúng nhưng sửa một chữ là tải lại tất cả. Thử thật một lần, riêng bước tải mất 354 giây.
+Bước "đóng gói" không đổi chữ nào mà vẫn phải làm lại, vì bước ngay trước nó đã đổi. Vì vậy thứ ít thay đổi nên đặt ở trên. Nếu chép `src` trước khi tải thư viện, mỗi lần sửa code Docker phải tải lại toàn bộ thư viện. Trong một lần chạy thử, riêng bước tải mất 354 giây.
 
-Việc tách file jar cũng vì lý do này. `docker history expense-tracker:local` cho thấy lớp thư viện nặng 55,3 MB, lớp code của bạn 43,6 kB. Sửa code rồi đưa lên server thì chỉ lớp nhỏ phải gửi đi.
+File jar được tách ra cũng vì lý do này. `docker history expense-tracker:local` cho thấy lớp thư viện nặng 55,3 MB, lớp code của bạn 43,6 kB. Sửa code rồi đưa lên server thì chỉ lớp nhỏ phải gửi đi.
 
 ## Tự làm
 
@@ -152,7 +152,7 @@ Việc tách file jar cũng vì lý do này. `docker history expense-tracker:loc
 #11 CACHED
 ```
 
-`CACHED` là dùng lại. Bước `[build 7/8] RUN ./mvnw -B -q package` thì phải chạy thật.
+`CACHED` nghĩa là Docker dùng lại lớp cũ. Bước `[build 7/8] RUN ./mvnw -B -q package` thì phải chạy lại.
 
 2. Trả câu báo lỗi về như cũ, build lần nữa.
 3. Bật app trong container:
@@ -161,14 +161,14 @@ Việc tách file jar cũng vì lý do này. `docker history expense-tracker:loc
 docker run --rm expense-tracker:local
 ```
 
-Bạn đã đúng khi log có hai ý này, rồi container tự tắt:
+Bạn đã làm đúng khi log có hai dòng này, rồi container tự tắt:
 
 ```text
 Starting ExpensesApplication v0.0.1-SNAPSHOT using Java 25.0.5.1 with PID 1 (/app/app.jar started by app in /app)
 Message    : Connection to localhost:5432 refused.
 ```
 
-App đã chạy trong image. Nó chỉ chưa tìm thấy database, và bài sau nối hai thứ lại.
+App đã khởi động được trong container. Nó dừng vì chưa kết nối được tới database, bài sau sẽ làm việc đó.
 
 ## Tự kiểm tra
 
@@ -177,7 +177,7 @@ Chạy được, nhưng nặng hơn, và ai chiếm được container thì có 
 ::::
 
 ::::deep[Bạn thêm một thư viện vào `pom.xml`. Những bước nào phải làm lại?]
-Từ `COPY mvnw pom.xml ./` trở xuống, gồm cả bước tải thư viện. Bước đó đổi thì mọi bước sau nó đều mất lớp cũ.
+Từ `COPY mvnw pom.xml ./` trở xuống, gồm cả bước tải thư viện. Khi bước đó đổi, mọi bước sau nó đều không dùng lại được lớp cũ.
 ::::
 
 ::::deep[`RUN java …` và `ENTRYPOINT ["java", …]` khác nhau thế nào?]

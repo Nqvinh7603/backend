@@ -6,11 +6,11 @@ minutes: 50
 
 Nhờ `@EntityGraph`, hàm `search` lấy một trang khoản chi kèm tên nhóm chỉ bằng 2 câu SQL. Tháng sau có người dọn code và xoá mất dòng đó. Trang có 3 nhóm giờ gửi 5 câu, app chậm dần, còn các test bạn đã viết thì vẫn xanh.
 
-Mock chỉ trả lại điều bạn dặn, nên nó không biết câu SQL nào được gửi, cũng không biết cột nào vừa đổi tên. Muốn biết thì phải đưa SQL cho PostgreSQL. Test cho nhiều phần chạy cùng nhau như vậy gọi là test tích hợp (integration test).
+Mock chỉ trả lại kết quả bạn định trước, nên nó không biết câu SQL nào được gửi, cũng không biết cột nào vừa đổi tên. Muốn kiểm tra thì phải chạy SQL trên PostgreSQL. Test cho nhiều phần chạy cùng nhau như vậy gọi là test tích hợp (integration test).
 
-## Một PostgreSQL dùng xong bỏ
+## Bật PostgreSQL riêng cho test bằng Testcontainers
 
-Database ở `compose.yaml` đang có dữ liệu của bạn, đừng cho test ghi vào đó. Testcontainers là thư viện Java biết gọi Docker: trước khi test chạy, nó bật một PostgreSQL mới tinh, test xong thì xoá.
+Database ở `compose.yaml` đang có dữ liệu của bạn, đừng cho test ghi vào đó. Testcontainers là thư viện Java điều khiển Docker: trước khi test chạy, nó bật một container PostgreSQL mới và trống, test xong thì xoá.
 
 Thêm vào `pom.xml` ba thư viện, cái nào cũng có `<scope>test</scope>`:
 
@@ -33,9 +33,9 @@ public class TestcontainersConfiguration {
 }
 ```
 
-`PostgreSQLContainer` lấy từ `org.testcontainers.postgresql`. `@TestConfiguration` là `@Configuration` chỉ dùng cho test nào gọi tới nó. Nhờ `@ServiceConnection`, lúc khởi động Spring Boot hỏi container địa chỉ và mật khẩu, rồi dùng chúng thay ba dòng `spring.datasource`.
+`PostgreSQLContainer` lấy từ `org.testcontainers.postgresql`. `@TestConfiguration` là `@Configuration` chỉ dùng cho những test có `@Import` nó. Nhờ `@ServiceConnection`, lúc khởi động Spring Boot lấy địa chỉ và mật khẩu từ container, rồi dùng chúng thay ba dòng `spring.datasource`.
 
-Mở Docker trước khi chạy test. Quên thì log có câu `Could not find a valid Docker environment`. Còn khi mọi thứ ổn, log rút gọn là:
+Mở Docker trước khi chạy test. Nếu quên, log có câu `Could not find a valid Docker environment`. Khi mọi thứ chạy đúng, log rút gọn là:
 
 ```text
 Creating container for image: postgres:19
@@ -43,11 +43,11 @@ Container is started (JDBC URL: jdbc:postgresql://localhost:32771/test?loggerLev
 Migrating schema "public" to version "1 - create expense"
 ```
 
-Cổng là số ngẫu nhiên nên không đụng cổng 5432 của bạn. Dòng cuối là Flyway chạy các file migration thật, vì vậy migration hỏng thì test ở bài này đỏ hết.
+Cổng là số ngẫu nhiên nên không trùng với cổng 5432 của bạn. Dòng cuối là Flyway chạy các file migration thật, vì vậy migration hỏng thì mọi test ở bài này đều đỏ.
 
-Trên mạng nhiều dự án dùng H2 cho nhanh, một database nhỏ chạy ngay trong Java. Nhanh hơn thật. Nhưng H2 không hiểu SQL giống hệt PostgreSQL, nên xanh ở đó chưa chắc chạy được trên server.
+Trên mạng nhiều dự án dùng H2, một database nhỏ chạy ngay trong chương trình Java. H2 khởi động nhanh hơn, nhưng không hiểu SQL giống hệt PostgreSQL, nên test xanh với H2 chưa chắc chạy được trên server.
 
-## Cho máy đếm số câu SQL
+## Đếm số câu SQL trong @DataJpaTest để phát hiện N+1
 
 Tạo `ExpenseRepositoryTest.java` cạnh `ExpenseServiceTest`:
 
@@ -99,22 +99,22 @@ class ExpenseRepositoryTest {
 
 `@DataJpaTest` chỉ tạo bean của phần database, bọc mỗi test trong một transaction rồi `ROLLBACK`. Hàm có `@BeforeEach` chạy trước mỗi test, ở đây là để ghi sẵn năm khoản chi. `TestEntityManager` ghi entity mà không qua repository đang được kiểm tra.
 
-`Statistics` (`org.hibernate.stat`) là chỗ Hibernate đếm số câu SQL đã chuẩn bị để gửi, và test đòi con số đó bằng 2. Từ giờ N+1 quay lại thì có người báo.
+`Statistics` (`org.hibernate.stat`) là nơi Hibernate đếm số câu SQL đã chuẩn bị để gửi, và test yêu cầu con số đó bằng 2. Nếu lỗi N+1 quay lại, tức là mỗi nhóm chi lại tốn thêm một câu SQL, test sẽ đỏ.
 
-Hai dòng `flush` và `clear` trông thừa mà không bỏ được. Trong một transaction, JPA giữ lại các entity vừa lưu. Không xoá trí nhớ đó thì nhóm chi có sẵn trong bộ nhớ, và test không thấy được N+1.
+Hai dòng `flush` và `clear` trông thừa nhưng phải có. Trong một transaction, JPA giữ các entity vừa lưu trong bộ nhớ. `flush` gửi các câu lệnh ghi còn chờ xuống database, `clear` xoá các entity khỏi bộ nhớ đó. Thiếu `clear` thì JPA lấy nhóm chi từ bộ nhớ, không gửi câu SQL nào, và test không phát hiện được N+1.
 
-## Lan và Minh cùng dùng app
+## Test cả app với @SpringBootTest và hai người dùng
 
-Giờ tới cả app: hai người đăng ký, đăng nhập, rồi một người thử xem đồ của người kia. App cần `JWT_SECRET`, nên cho test một khoá riêng trong `src/test/resources/config/application.properties`:
+Giờ tới cả app: Lan và Minh cùng đăng ký, đăng nhập, rồi Minh thử xem khoản chi của Lan. App cần `JWT_SECRET`, nên cho test một khoá riêng trong `src/test/resources/config/application.properties`:
 
 ```properties
 # Added on top of src/main/resources/application.properties when tests run.
 app.jwt.secret=only-for-tests-only-for-tests-only-for-tests
 ```
 
-Nhớ thư mục `config`. Đặt thẳng ở `src/test/resources` thì file này che mất file cấu hình chính, vì trùng tên.
+Nhớ đặt file trong thư mục `config`. Nếu đặt thẳng ở `src/test/resources`, file này che mất file cấu hình chính, vì trùng tên.
 
-Tạo `ApiClient.java` cạnh `TestcontainersConfiguration`, đóng vai một người đã đăng nhập:
+Tạo `ApiClient.java` cạnh `TestcontainersConfiguration`. Class này gọi API thay cho một người đã đăng nhập:
 
 ```java
 /** Calls the API as one signed-in user, so that the tests read like a story. */
@@ -171,7 +171,7 @@ public class ApiClient {
 }
 ```
 
-Nhờ nó, `ExpenseFlowTest.java` đọc như một câu chuyện:
+Nhờ nó, `ExpenseFlowTest.java` ngắn và chỉ còn các bước của tình huống cần kiểm tra:
 
 ```java
 // The whole app with a real PostgreSQL. Only the network between client and server is missing.
@@ -200,11 +200,11 @@ class ExpenseFlowTest {
 
 `@SpringBootTest` tạo mọi bean như khi chạy app, `@AutoConfigureMockMvc` thêm `MockMvcTester`. Ở đây không còn mock nào, token được ký và kiểm tra thật.
 
-Test này cũng không có `ROLLBACK`: mỗi request tự `COMMIT` như ngoài đời, dữ liệu nằm lại cho tới khi container bị xoá. Vì vậy mỗi test dùng email riêng, và chỉ hỏi về dữ liệu do chính nó tạo ra. Một câu như "cả bảng có đúng 3 dòng" chỉ đúng khi test chạy một mình.
+Test này cũng không có `ROLLBACK`: mỗi request tự `COMMIT` như khi app chạy thật, dữ liệu nằm lại cho tới khi container bị xoá. Vì vậy mỗi test dùng email riêng, và chỉ kiểm tra dữ liệu do chính nó tạo ra. Một câu như "cả bảng có đúng 3 dòng" chỉ đúng khi test chạy một mình.
 
 ## Tự làm
 
-1. Chạy `ExpenseRepositoryTest` cho xanh. Bỏ `@EntityGraph` ở hàm `search` rồi chạy lại. Lần này có test bắt được: 2 câu, cộng 3 câu cho 3 nhóm. Trả `@EntityGraph` về.
+1. Chạy `ExpenseRepositoryTest` cho xanh. Bỏ `@EntityGraph` ở hàm `search` rồi chạy lại. Lần này test đỏ vì có 5 câu SQL: 2 câu như cũ, cộng 3 câu cho 3 nhóm. Xong thì thêm lại `@EntityGraph`.
 
 ```text
 expected: 2L
@@ -217,15 +217,15 @@ expected: 2L
 ## Tự kiểm tra
 
 ::::deep[Đổi tên cột trong một migration mà quên sửa entity. Test nào đỏ?]
-Hai test của bài này. `ddl-auto=validate` so entity với bảng thật lúc khởi động và từ chối chạy. Các test dùng mock vẫn xanh.
+Cả hai class test của bài này. `ddl-auto=validate` so entity với bảng thật lúc khởi động, thấy thiếu cột thì app không khởi động. Các test dùng mock vẫn xanh.
 ::::
 
 ::::deep[Vì sao không viết mọi test bằng `@SpringBootTest` với database thật?]
-Chúng chậm hơn, và khi đỏ thì có nhiều nơi để tìm lỗi hơn. Luật tính toán để unit test lo. Test tích hợp giữ cho SQL và vài luồng quan trọng.
+Chúng chậm hơn, và khi đỏ thì có nhiều nơi để tìm lỗi hơn. Các luật và phép tính nên kiểm tra bằng unit test. Test tích hợp dành cho câu SQL và vài luồng quan trọng.
 ::::
 
 ::::deep[Vì sao viết `postgres:19` mà không viết `postgres:latest`?]
-`latest` là bản mới nhất lúc tải về, nên một ngày nó thành bản 20 mà bạn không hay. Test phải dùng đúng phiên bản của server.
+`latest` là bản mới nhất lúc tải về, nên một ngày nó thành bản 20 mà bạn không biết. Test phải dùng đúng phiên bản của server.
 ::::
 
 ## Khi phỏng vấn hỏi

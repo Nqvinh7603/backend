@@ -340,7 +340,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
       {header}
 
       {/* Thanh lệnh: dính dưới header của app; điện thoại xuống dòng để nút nào cũng thấy. */}
-      <div className="sticky top-14 z-20 -mx-4 mt-4 border-y border-border bg-background/95 px-4 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky top-14 z-20 -mx-4 mt-4 border-y border-border bg-background px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex min-h-14 flex-wrap items-center gap-2 py-2 sm:flex-nowrap sm:gap-3 sm:overflow-x-auto">
           <Timer held={held!} minutes={lab.minutes} t={t} />
           <span className="mx-1 h-8 w-px shrink-0 bg-border" aria-hidden="true" />

@@ -17,16 +17,16 @@ HashMap uses `hashCode` to pick a bucket and only then compares with `equals`, s
 :::
 
 ::::sheet
-### What an immutable object is
-**Immutable** means read-only once created; "changing" it returns a new object. Like a printed receipt: share it across threads without locks.
+### How to write an immutable class
+An **immutable** object never changes once created; a different value needs a new object. Threads can share it without locks.
 
 - Every field `private final`, no setters
 - A `final` class so subclasses can't add state
-- **Defensive copies** of mutable fields (`List`, `Date`, arrays)
-- "Change" with a `withX(...)` method returning a new object
+- Copies of mutable fields such as `List`, `Date` and arrays
+- A `withX(...)` method that returns a new object
 
-### Records: immutable in one line
-A Java 16+ `record` generates the constructor, accessors, `equals`, `hashCode`, `toString`. But it's only **shallowly** immutable: you still need `List.copyOf`.
+### Records are only shallowly immutable
+Since Java 16, a `record` generates the constructor, accessors, `equals`, `hashCode` and `toString`. It is only **shallowly immutable**, so a `List` field still needs `List.copyOf`.
 
 ```java
 record Customer(String name, List<String> tags) {
@@ -37,8 +37,8 @@ record Customer(String name, List<String> tags) {
 }
 ```
 
-### equals goes with hashCode
-Override `equals` and you **must** override `hashCode`: equal objects need equal hashes, because `HashMap` picks the **bucket** by hash first.
+### Override hashCode whenever you override equals
+Objects that are `equals` must have the same `hashCode`, because `HashMap` picks the **bucket** by hash before it compares with `equals`.
 
 ```mermaid
 flowchart TD
@@ -48,8 +48,8 @@ flowchart TD
   H -.->|"different hash despite equals"| M["Wrong bucket: not found"]
 ```
 
-### What final locks
-`final` locks the **reference**, not the object: a `final List` still accepts `add`. The meaning depends on where it goes.
+### final on variables, methods and classes
+A `final` variable can't be reassigned, but its object can still change, so a `final List` still accepts `add`.
 
 | Placed on | Meaning |
 | --- | --- |
@@ -58,27 +58,27 @@ flowchart TD
 | Class | Nobody can extend it |
 | `static final` | A class constant |
 
-### The static final constant trap
-A primitive or `String` `static final` is a **compile-time constant**: javac copies the value straight into every class that uses it.
+### static final constants are copied at compile time
+A primitive or `String` `static final` set to a fixed value is a **compile-time constant**. javac copies the value into every class that uses it.
 
-- Change `MAX = 20`, rebuild only `Config`: callers still see 10
-- Shared library: don't make changeable values public constants
+- Change `MAX` from 10 to 20, rebuild only `Config`, and callers still see 10
+- In a shared library, don't make changeable values public constants
 - Use a `static int max()` method or read from config
-- Truly fixed constants (`Math.PI`) are fine to inline
+- Copying is harmless for constants that never change, such as `Math.PI`
 
 ### Remember
-- `static` and `final` are independent axes.
-- `==` compares identity; `equals` compares content if overridden.
-- Enums can be compared with `==`: each constant is unique.
+- `static` and `final` are independent of each other.
+- `==` compares references; `equals` compares content if overridden.
+- Enums can be compared with `==` because each constant is unique.
 - `toString` must not print passwords, tokens or card numbers.
 ### Interview points
-- Why does `equals` need `hashCode`? → HashMap picks the bucket by hash before `equals`.
-- Is a record fully immutable? → No, shallow only; copy collections.
-- Can a `final List` take new elements? → Yes; `final` only blocks reassignment.
+- Why does `equals` need `hashCode`? → HashMap picks the bucket by hash before calling `equals`.
+- Is a record fully immutable? → No, only shallowly, so you still copy collections.
+- Can a `final List` take new elements? → Yes, `final` only blocks reassignment.
 ### Common mistakes
-- Forgetting `hashCode`: `HashSet.contains` returns `false` for an object it holds.
-- Comparing strings with `==`: `"a" == new String("a")` is `false`.
-- A record holding a mutable `List` without `List.copyOf`.
+- Forgetting `hashCode`, so `HashSet.contains` returns `false` for an object it holds.
+- Comparing strings with `==`, although `"a" == new String("a")` is `false`.
+- Letting a record hold a mutable `List` without `List.copyOf`.
 ::::
 
 ::::lab
@@ -125,7 +125,7 @@ sessions.size();                                // 1
 
 `remove(key)` can't delete it either. The system finds no session, creates a new one, and the old one stays behind. After a week the map holds 380,000 sessions nobody can reach and the heap is full. The log had not shown a single exception all week.
 
-## The map picks a bucket first, then compares
+## HashMap finds a key by hashCode first, then equals
 
 A `HashMap` doesn't compare keys one by one. It calls `hashCode()`, uses that number to pick a bucket, and only compares `equals` with the keys in that bucket. That is how a map with a million entries stays fast.
 
@@ -139,13 +139,13 @@ flowchart LR
   B2 --> N["null, even though size() = 1"]
 ```
 
-Searching with the old email does reach bucket 3, but the key sitting there now has the new email, so `equals` returns `false`. Both roads are closed.
+Searching with the old email does reach bucket 3, but the key sitting there now has the new email, so `equals` returns `false`. Neither email finds the session.
 
-Once you see this, the rule interviewers like to ask about makes sense by itself: two objects that are `equals` must have the same `hashCode`. Write `equals` and forget `hashCode`, and two identical copies usually land in two buckets, so a `HashSet` keeps both and `contains` returns `false`. The reverse isn't required. Different objects share a hash all the time, and the map just compares once more.
+This lookup explains a rule interviewers like to ask about: two objects that are `equals` must have the same `hashCode`. Write `equals` and forget `hashCode`, and two identical copies usually land in two buckets, so a `HashSet` keeps both and `contains` returns `false`. The reverse isn't required. Different objects share a hash all the time, and the map just compares once more.
 
-## Values shouldn't change
+## Write immutable value objects with records
 
-The way to keep a key from getting lost is to let nobody change it. Money, emails and date ranges are already like that: 100,000 dong is 100,000 dong, and a different amount is a different object. These are called value objects. Since Java 16 I write them as a `record`, which generates `equals` and `hashCode` from all the fields.
+For a `HashMap` to always find a key again, the key must be an object nobody can change. Money, emails and date ranges suit this because they are just values: for a different amount, you create a different object. These are called value objects. Since Java 16 I write them as a `record`, which generates `equals` and `hashCode` from all the fields.
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -166,27 +166,27 @@ final List<String> xs = new ArrayList<>();
 xs.add("a");                                             // allowed: final only forbids reassignment
 ```
 
-There are two things a `record` won't do for you. `BigDecimal` treats `100.0` and `100.00` as different, because it also compares the number of decimal places (the scale). `Money` brings every amount to two places in its constructor, and throws if someone passes `1.005`, which beats quietly rounding a customer's money.
+There are two things a `record` won't do for you. `BigDecimal` treats `100.0` and `100.00` as different, because it also compares the number of decimal places (the scale). `Money` brings every amount to two places in its constructor, and throws if someone passes `1.005`, because rounding a customer's money without telling anyone is more dangerous.
 
-The other one is the `List`. A record only keeps a reference to the list it was given, so when the caller adds an element, the record changes too. `List.copyOf` makes a copy that can't be modified. The last line of the code shows the same thing: `final` stops you from pointing `xs` at another list, but you can `add` to the list as much as you like.
+The other one is copying the `List`. A record only keeps a reference to the list it was given, so when the caller adds an element, the record changes too. `List.copyOf` makes a copy that can't be modified. The last line of the code shows the same thing: `final` stops you from pointing `xs` at another list, but you can still `add` to the list itself.
 
-Back to the session cache: turning `UserKey` into a `record` isn't enough. When the email changes, the new key differs from the old one, and the old session is still orphaned. I would take `email` out and use `userId` alone. Anything the user can change doesn't belong in a key.
+Back to the session cache: turning `UserKey` into a `record` isn't enough. When the email changes, the new key differs from the old one, and the old session still stays behind in the map. I would take `email` out and use `userId` alone. Anything the user can change doesn't belong in a key.
 
-## Compare orders by their number
+## Base JPA entity equals and hashCode on a stable identifier
 
-An `Order` that is `NEW` today and `PAID` tomorrow is still the same order. Compare every field, and a status change loses the order inside its `Set`, just like the session. Lombok's `@Data` generates exactly that kind of comparison, so keep it off JPA entities.
+An `Order` that is `NEW` today and `PAID` tomorrow is still the same order. If you compare every field, the `Set` can't find the order again once its status changes, just like the session. Lombok's `@Data` generates exactly that kind of comparison, so keep it off JPA entities.
 
 If the order has an identifier created before it is saved, such as an order number or a UUID made in the constructor, comparing by that is simplest. If all you have is a database-generated id, you must also handle the time when it is `null`; the [JPA entity question](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/) and Exercise 2 below pick that up. Services and connections can keep the default `equals`, since nobody needs to compare their contents.
 
-## The 3 that stayed in the old class
+## static final constants are copied into classes at compile time
 
-`final` has one more surprise. Your company's shared library has `public static final int MAX_RETRY = 3`. You change it to 5 and release it, the service swaps the jar without rebuilding, and it still retries exactly 3 times.
+A `static final` constant can also cause a confusing bug when you upgrade a library. Your company's shared library has `public static final int MAX_RETRY = 3`. You change it to 5 and release it, the service swaps the jar without rebuilding, and it still retries exactly 3 times.
 
 When the service was compiled, the compiler copied the number 3 straight into the service's own class. Open that class with `javap -c -constants` and you see the constant right there, with no instruction that reads from the library. This only happens with primitives and with `String`s set to a constant. If a number may change between library versions, put it behind a method such as `static int maxRetry()`, or move it to config.
 
 ## Exercises
 
-### Exercise 1: Review the AI's `Money`
+### Exercise 1: Find the equals and hashCode bug in `Money`
 
 The AI hands you this class and says "compares by value, `100.0` equals `100.00`". Find the bug, write a test that fails because of it, then fix it.
 
@@ -212,15 +212,15 @@ set.add(new Money(new BigDecimal("100.0"), "VND"));
 assertTrue(set.contains(new Money(new BigDecimal("100.00"), "VND")));   // fails: contains returns false
 ```
 
-Fix it by bringing the scale to one value in the constructor, as the `record` above does, then use plain `equals` and `hashCode`. Hashing `amount.stripTrailingZeros()` is also correct, but doing it once in the constructor leaves less for the next reader to work out.
+Fix it by bringing the scale to one value in the constructor, as the `record` above does, then use plain `equals` and `hashCode`. Hashing `amount.stripTrailingZeros()` is also correct, but doing it once in the constructor is easier for the next reader to understand.
 ::::
 
-### Exercise 2: `equals` for an entity
+### Exercise 2: Choose equals and hashCode for a JPA entity
 
 `Customer` holds a `Set<Order>`. `Order` is a JPA entity whose status goes from `NEW` to `PAID`. The AI offers two options: (A) put Lombok's `@Data` on it; (B) `equals` by `id`, where an object with a `null` id only equals itself, and `hashCode` returns a constant per class. Which one do you pick, and when would you use a third way?
 
 ::::deep[Solution 2]
-Pick B. With A, changing `status` changes the hash and the order gets lost in the `Set`. `@Data` also reads lazy relations when it computes the hash.
+Pick B. With A, changing `status` changes the hash, so the `Set` can't find the order again. `@Data` also reads lazy relations when it computes the hash.
 
 B keeps the hash fixed from before the save until the object is gone. In exchange, all orders share one bucket, so `contains` compares them one after another. For a customer with a few dozen orders that is nothing to worry about.
 

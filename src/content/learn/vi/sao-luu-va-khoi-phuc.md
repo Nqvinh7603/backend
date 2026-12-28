@@ -4,13 +4,13 @@ goal: Mỗi đêm có một bản sao của database ở nơi khác, và bạn �
 minutes: 40
 ---
 
-Tối thứ sáu, bạn vào database trên server xoá một khoản chi thử, và gõ `DELETE` quên `WHERE`. Lan mất sạch ba tháng ghi chép. Code thì có GitHub giữ, image có GHCR giữ. Còn dữ liệu của Lan chỉ có đúng một bản, trong volume trên server, và volume vừa làm đúng điều bạn bảo.
+Tối thứ sáu, bạn vào database trên server xoá một khoản chi thử, và gõ `DELETE` quên `WHERE`. Mọi khoản chi Lan ghi trong ba tháng bị xoá hết. Code còn trên GitHub, image còn trên GHCR (kho chứa image của GitHub). Còn dữ liệu của Lan chỉ có đúng một bản, trong volume trên server, và bản đó vừa bị xoá.
 
-Phải có một bản chép cất riêng, gọi là bản sao lưu (backup), và phải biết dựng lại dữ liệu từ nó, tức là khôi phục (restore).
+Muốn lấy lại được, bạn cần một bản chép để ở nơi khác, gọi là bản sao lưu (backup), và phải biết đưa dữ liệu từ bản đó trở lại database, gọi là khôi phục (restore).
 
-## Chép cả database ra một file
+## Sao lưu PostgreSQL ra file bằng pg_dump
 
-PostgreSQL có sẵn chương trình `pg_dump`, đọc cả database rồi ghi ra một file. Bọc nó trong một script để gọi cho gọn. Trong dự án, tạo `scripts/backup.sh`:
+PostgreSQL có sẵn chương trình `pg_dump`, đọc cả database rồi ghi ra một file. Ta đặt lệnh đó trong một script. Trong dự án, tạo `scripts/backup.sh`:
 
 ```bash file="scripts/backup.sh"
 #!/usr/bin/env bash
@@ -32,13 +32,13 @@ find backups -name 'expenses-*.dump' -mtime +14 -delete
 echo "Saved $FILE ($(wc -c < "$FILE" | tr -d ' ') bytes)"
 ```
 
-`set -euo pipefail` là một lệnh hỏng thì dừng ngay, không chạy tiếp như không có gì. `cd "$(dirname "$0")/.."` đứng về thư mục chứa `scripts`, dù ai gọi từ đâu. Dòng `find` xoá bản cũ hơn khoảng 14 ngày.
+`set -euo pipefail` làm script dừng ngay khi một lệnh lỗi, không chạy tiếp các lệnh sau. `cd "$(dirname "$0")/.."` chuyển về thư mục chứa `scripts`, dù bạn gọi script từ thư mục nào. Dòng `find` xoá bản cũ hơn khoảng 14 ngày.
 
-Trong lúc chép, người dùng vẫn ghi, mà bản sao không bị nửa cũ nửa mới. `pg_dump` đọc mọi bảng trong một transaction, và nhìn dữ liệu như lúc nó bắt đầu. Còn chép thẳng thư mục của volume thì mỗi file ở một thời điểm, ghép lại có thể không mở được.
+Trong lúc `pg_dump` chạy, người dùng vẫn ghi dữ liệu được mà bản sao vẫn nhất quán, vì `pg_dump` đọc mọi bảng trong một transaction và chỉ thấy dữ liệu lúc nó bắt đầu. Nếu chép thẳng thư mục của volume khi database đang chạy, mỗi file thuộc một thời điểm khác nhau, và PostgreSQL có thể không mở được.
 
-## Đường về
+## Khôi phục database bằng pg_restore
 
-Có file rồi, giờ viết chiều ngược lại, `scripts/restore.sh`:
+Đã có file sao lưu, giờ viết script đưa dữ liệu từ file đó vào một database, `scripts/restore.sh`:
 
 ```bash file="scripts/restore.sh"
 #!/usr/bin/env bash
@@ -70,11 +70,11 @@ for table in app_user category expense; do
 done
 ```
 
-`$1` là chữ thứ nhất bạn gõ sau tên script, `$2` là chữ thứ hai. Không ghi database nào thì nó khôi phục vào một database mới tên `expenses_restore`, không đụng tới dữ liệu đang chạy. Gặp database đã có bảng thì nó dừng.
+`$1` là tham số thứ nhất bạn gõ sau tên script (tên file), `$2` là tham số thứ hai (tên database). Nếu bạn không ghi tên database, script khôi phục vào một database mới tên `expenses_restore` và không đụng tới dữ liệu đang chạy. Nếu database đã có bảng, script dừng.
 
-## Hẹn ba giờ sáng
+## Chạy sao lưu tự động mỗi đêm bằng cron
 
-Cho Git biết hai file này được chạy:
+Đánh dấu trong Git rằng hai file này có quyền thực thi:
 
 ```bash
 git add scripts
@@ -97,21 +97,21 @@ scripts/backup.sh
 Saved backups/expenses-2026-12-27-215707.dump (9769 bytes)
 ```
 
-Được rồi thì hẹn giờ bằng cron, chương trình có sẵn trên Linux. Gõ `crontab -e`, thêm vào cuối:
+Script chạy đúng rồi thì đặt lịch bằng cron, chương trình chạy lệnh theo giờ trên Linux. Gõ `crontab -e`, thêm vào cuối:
 
 ```text
 0 3 * * * cd /home/deploy/expenses && scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-Năm ô đầu là phút, giờ, ngày, tháng, thứ, dấu `*` là "mọi". Vậy là 3 giờ sáng mỗi ngày theo giờ của server, thường là UTC, tức 10 giờ sáng ở Việt Nam. Phần `>>` ghi kết quả vào `backup.log`.
+Năm ô đầu là phút, giờ, ngày, tháng, thứ, dấu `*` nghĩa là "mọi". Dòng này chạy script lúc 3 giờ sáng mỗi ngày theo giờ của server, thường là UTC, tức 10 giờ sáng ở Việt Nam. Phần `>>` ghi kết quả vào `backup.log`.
 
-Đêm nào database tắt thì `pg_dump` lỗi, mà dấu `>` đã kịp tạo ra một file rỗng. Script ghi vào tên `.part` trước là vì vậy: file rỗng đó không bao giờ mang đuôi `.dump`. Nhưng cũng không ai nhắn cho bạn biết. Thỉnh thoảng phải tự vào xem ngày của bản mới nhất.
+Đêm nào database tắt thì `pg_dump` lỗi, mà dấu `>` đã kịp tạo ra một file rỗng. Vì vậy script ghi vào tên `.part` trước: file rỗng đó không bao giờ mang đuôi `.dump`. Script không gửi thông báo khi lỗi, nên thỉnh thoảng bạn phải tự kiểm tra ngày của bản mới nhất.
 
-Sao lưu mỗi đêm nghĩa là có thể mất gần một ngày dữ liệu. Với sổ chi tiêu thì chịu được, với ngân hàng thì không.
+Sao lưu mỗi đêm nghĩa là có thể mất gần một ngày dữ liệu. Mức đó chấp nhận được với sổ chi tiêu, còn với ngân hàng thì không.
 
-## Một bản ở nhà
+## Chép bản sao lưu ra ngoài server bằng scp
 
-Server mất thì bản sao trên đó mất theo. Từ máy bạn, lấy cả thư mục về:
+Nếu server hỏng, các bản sao lưu nằm trên đó cũng mất. Từ máy của bạn, chép cả thư mục về:
 
 ```bash
 scp -r deploy@203.0.113.10:expenses/backups .
@@ -119,7 +119,7 @@ scp -r deploy@203.0.113.10:expenses/backups .
 
 Trong đó có email và mọi khoản chi của người dùng, đừng để ở repo hay thư mục chia sẻ. `.gitignore` phải có dòng `backups/`.
 
-Cả đường đi trông như sau. Nhánh `pg_restore` hay bị bỏ qua, mà chưa khôi phục thử thì chưa biết file có dùng được không. Bạn làm nó ngay bây giờ:
+Sơ đồ dưới đây là toàn bộ quá trình. Bước `pg_restore` hay bị bỏ qua, mà chưa khôi phục thử thì chưa biết file có dùng được không. Bạn sẽ làm bước đó trong phần Tự làm:
 
 ```mermaid
 flowchart LR
@@ -168,7 +168,7 @@ Volume chỉ giữ trạng thái hiện tại. Xoá nhầm, hỏng ổ đĩa hay
 ::::
 
 ::::deep[Vì sao script khôi phục từ chối database đã có bảng?]
-Lúc cần khôi phục là lúc đang hoảng, dễ gõ nhầm tên. Từ chối thì cùng lắm mất thêm một phút, còn ghi đè thì mất dữ liệu đang có.
+Khi cần khôi phục, bạn thường đang vội và dễ gõ nhầm tên database. Bị từ chối thì chỉ phải gõ lại lệnh, còn ghi đè nhầm thì mất dữ liệu đang có.
 ::::
 
 ::::deep[Server cháy, bạn có bản sao trên laptop. Các bước dựng lại là gì?]

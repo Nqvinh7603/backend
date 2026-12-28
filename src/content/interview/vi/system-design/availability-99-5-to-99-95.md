@@ -17,7 +17,7 @@ quiz:
     - "Chuyển DB sang máy cấu hình mạnh hơn"
     - "Thêm Redis cache để giảm tải đọc cho DB"
   answer: 1
-  why: "Lỗi do deploy thì thêm server không cứu được, vì mọi instance cùng chạy bản lỗi. Canary chặn bản lỗi ở vài phần trăm traffic, rollback nhanh rút ngắn mỗi sự cố."
+  why: "Lỗi do deploy thì thêm server không giúp được, vì mọi instance cùng chạy bản lỗi. Canary chặn bản lỗi ở vài phần trăm traffic, rollback nhanh rút ngắn mỗi sự cố."
   wrong:
     - "Mọi server cùng chạy bản lỗi, nên gấp đôi số máy thì vẫn lỗi y như cũ."
     - "Máy DB mạnh hơn giúp khi DB quá tải, còn downtime ở đây đến từ các lần deploy lỗi."

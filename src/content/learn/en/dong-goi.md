@@ -22,11 +22,11 @@ void main() {
 -400000
 ```
 
-No real wallet can hold minus 400,000, yet the program carries on. One `if` that checks the balance would fix this spot. The trouble is that 20 places in the code take money out, and you have to remember all 20.
+A wallet's balance must not be negative, yet the program carries on without an error. One `if` that checks the balance would fix this line. But if 20 places in the code take money out, you have to remember to add the `if` to all 20.
 
-## Go to the counter
+## A private field makes all code withdraw through withdraw()
 
-A bank does not let customers reach into the safe. You name an amount, the clerk looks at your balance and then hands the money over, so every withdrawal passes one place that knows the rules. The wallet could use a counter like that:
+A safer way is to stop outside code from changing `balance` directly. The class `Wallet` gets a method `withdraw`, which checks the balance before it subtracts. Every withdrawal has to call it, so the `if` is written only once:
 
 ```java run
 class Wallet {
@@ -61,15 +61,15 @@ true
 
 The withdrawal of 500,000 is refused: `withdraw` returns `false` and the balance stays as it was. The 30,000 goes through.
 
-The word `private` in front of `balance` means that only code inside the class `Wallet` may touch the field. `public` in front of the two methods is the opposite, code anywhere may call them. `getBalance` lets others see the balance without changing it, and methods like it are called getters. The `= 100000` next to the field is what every new wallet starts with.
+The word `private` in front of `balance` means that only code inside the class `Wallet` may read or change the field. `public` in front of the two methods is the opposite, code anywhere may call them. `getBalance` lets others see the balance without changing it, and methods like it are called getters. The `= 100000` next to the field is what every new wallet starts with.
 
-An object that looks after its own data, and makes everyone go through its methods to change it: that is encapsulation.
+The object keeps its data `private`, and outside code has to call the object's methods to change it. This is called encapsulation.
 
-A counter only helps if you listen to its answer. Write `wallet.withdraw(500000);`, print "Paid" on the next line, and it prints even though the wallet refused. Write `if (wallet.withdraw(500000)) { … }` instead. In a few lessons you will meet exceptions, a way to report a failure that is harder for the caller to miss.
+The code that calls `withdraw` has to check what it returns. If you write `wallet.withdraw(500000);` and print "Paid" on the next line, the message appears even though the wallet refused. Write `if (wallet.withdraw(500000)) { … }` instead. In a few lessons you will meet exceptions, a way to report a failure that is harder for the caller to miss.
 
-## Who enforces private
+## The compiler rejects access to another class's private field
 
-The compiler does. When code in another class touches a `private` field, it refuses to compile, so the wrong program never gets to run:
+The compiler checks the `private` rule. When code in another class reads or changes a `private` field, the compiler reports an error and stops, so the wrong program never gets to run:
 
 ```java fails
 class Wallet {
@@ -88,13 +88,13 @@ class Main {
 error: balance has private access in Wallet
 ```
 
-Notice that `main` now sits in its own `class Main`. When a file has a bare `void main()`, Java wraps the whole file in one big class, and code inside the same big class can still reach each other's `private` parts. Try `wallet.balance = -400000` in the earlier example and it slips through. Real projects keep one class per file, and there `private` blocks exactly as shown here.
+Notice that `main` now sits in its own `class Main`. When a file has `void main()` with no class around it, Java wraps the whole file in one big class, and code inside the same big class can still use each other's `private` fields. Try `wallet.balance = -400000` in the earlier example and the program runs without an error. Real projects usually keep one class per file, and there `private` blocks exactly as shown here.
 
 With neither `private` nor `public`, only code in the same package has access. A package is a group of classes kept in one folder and named on the first line of the file, for example `package expensetracker;`. To be used from another package, a class must be `public` and be brought in with `import`. A one-file program does not need packages yet.
 
-## Knowing the wallet cannot go negative
+## A setter without checks defeats private
 
-If somebody asks whether the balance can ever drop below zero, you can now answer without reading the whole program. Only `withdraw` changes `balance`, and it never takes more than there is. Step through to see where the first withdrawal is stopped:
+In the `Wallet` class above, only `withdraw` changes `balance`, and it never takes more than there is. Reading this one class is enough to be sure that the balance never drops below zero. Step through to see where the first withdrawal is stopped:
 
 ```java trace
 class Wallet {
@@ -121,7 +121,7 @@ void main() {
 false true
 ```
 
-One extra method is enough to lose all that:
+Add one method like `setBalance` below, and the balance can be negative again:
 
 ```java run
 class Wallet {
@@ -147,7 +147,7 @@ void main() {
 -400000
 ```
 
-`setBalance` is a setter, and it writes whatever it is given. The door is locked, but everyone has a key. Many tools will generate a getter and a setter for every field; do not accept them out of habit. Name methods after things that really happen, such as `withdraw` or `deposit`, and check the rule inside.
+`setBalance` is a setter, a method that assigns a new value to a field. It checks nothing, so code anywhere can set a negative balance even though `balance` is still `private`. Many tools will generate a getter and a setter for every field; do not add them out of habit. Name methods after what users really do, such as `withdraw` or `deposit`, and check the rule inside.
 
 ## Your turn
 
@@ -172,5 +172,5 @@ No. Open up only what the outside really needs. A setter that checks nothing is 
 :::interview[What is encapsulation and why do we need it?]{level=junior}
 **Encapsulation means an object guards its own data and allows changes only through methods that check the rules.**
 
-The object cannot end up in a wrong state, and each rule lives in one place, so it is easy to change. Making fields `private` is only the tool. Add a plain setter for every field and the rules are bypassed again.
+The object cannot end up in a wrong state, and each rule lives in one place, so it is easy to change. Making fields `private` is not enough on its own. If every field gets a plain setter, the rules are bypassed again.
 :::

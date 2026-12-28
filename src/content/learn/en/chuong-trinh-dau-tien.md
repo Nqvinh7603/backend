@@ -8,7 +8,7 @@ Cloud Cafe has just put a screen by its door and wants it to show a greeting and
 
 There is nothing to install yet: you write the code right here on the page.
 
-## Make the screen say something
+## Print text on the screen with IO.println
 
 Run this and see what comes out:
 
@@ -37,9 +37,9 @@ Each `IO.println(…)` tells the computer to print what is in the parentheses an
 
 Look again at the last two lines of the output. Both say `20 + 2`, but one was printed as written and the other became 22. The quotes make the difference: with them it is text and stays as it is, without them it is a sum, so the computer works it out first.
 
-## One missing semicolon
+## The ';' expected error when a semicolon is missing
 
-Everyone who starts with Java meets this one, so let's meet it now:
+Beginners often forget the `;`. The code below leaves one out on purpose, so you can see how Java reports it:
 
 ```java fails
 void main() {
@@ -54,13 +54,13 @@ Main.java:2: error: ';' expected
                                        ^
 ```
 
-It looks scary, but it tells you where to go. In the file `Main.java`, on line 2, the computer was expecting a `;`, and the `^` points at the spot.
+This message tells you where the mistake is. In the file `Main.java`, on line 2, Java expected a `;` and did not find one. The `^` points at the place where it belongs.
 
-Notice that nothing was printed at all, not even the second line, which was fine. To see why, follow your code before it runs.
+Nothing was printed at all, not even the second line, which was fine. To see why, you need to know which steps Java takes before it runs your code.
 
-## From your text to the screen
+## Java compiles code to bytecode and the JVM runs it
 
-The part of the machine that does the work is the CPU, and it cannot read `IO.println`. It only understands machine code, sequences of numbers that each stand for one tiny step. Something has to translate:
+The part of the machine that does the work is the CPU, and it cannot read `IO.println`. It only understands machine code, sequences of numbers that each stand for one tiny step. So Java code has to be translated in a few steps:
 
 ```mermaid
 flowchart LR
@@ -70,15 +70,15 @@ flowchart LR
     D --> E["Screen"]
 ```
 
-The first translator is the compiler. It reads the whole file and checks it against the rules of Java, and one mistake is enough to make it report an error and stop. That is why a single missing `;` keeps every line from running.
+The first step is done by the compiler, a program that reads the whole file, checks it against the rules of Java and translates it into another form. One mistake is enough to make it report an error and stop. That is why a single missing `;` keeps every line from running.
 
 If all is well, it turns your code into bytecode, short instructions written for the JVM. The JVM (Java Virtual Machine) is another program. It reads the bytecode, has the CPU do each step and puts the text on the screen.
 
-Why not go straight to machine code? Every kind of CPU has its own, and Windows and Linux do things differently too. Java translates once, into bytecode, and leaves the rest to the JVM on each machine. On SteelReed all of this happens on a server far away, and the result is sent back to your browser.
+Java does not go straight to machine code because every kind of CPU has its own, and Windows and Linux run programs in different ways. The compiler produces bytecode once, and the JVM on each machine turns it into instructions that machine understands. On SteelReed all of this happens on a server far away, and the result is sent back to your browser.
 
-## Upper and lower case
+## The cannot find symbol error when upper or lower case is wrong
 
-One more you will meet soon:
+Another common beginner mistake is using the wrong upper or lower case in a name:
 
 ```java fails
 void main() {

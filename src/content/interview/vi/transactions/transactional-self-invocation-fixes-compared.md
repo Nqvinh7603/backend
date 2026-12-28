@@ -20,7 +20,7 @@ quiz:
   wrong:
     - "Transaction sẽ bao cả 5 giây gọi API, giữ một connection suốt thời gian đó."
     - "Gọi method trong cùng class không đi qua proxy, và method `private` cũng không proxy được, nên annotation bị bỏ qua."
-    - "Chạy được, nhưng không gọn: phải bật cấu hình, method ghi phải `public`, và code dính chặt vào Spring AOP."
+    - "Chạy được, nhưng không gọn: phải bật cấu hình, method ghi phải `public`, và code phụ thuộc chặt vào Spring AOP."
 ---
 
 ## Trả lời ngắn

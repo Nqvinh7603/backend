@@ -18,7 +18,7 @@ type Props = {
   topic: string;
   // Bài tập thuộc một bài học của Lộ trình: thanh trên dẫn về bài học (features/learn).
   lessonNav: WorkspaceNav | null;
-  // Bài tập thuộc chặng 7 tới 12: thanh trên khi mở từ Lộ trình.
+  // Bài tập thuộc chặng 8 tới 13: thanh trên khi mở từ Lộ trình.
   roadmapNav?: WorkspaceNav;
 };
 

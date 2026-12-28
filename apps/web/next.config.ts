@@ -89,6 +89,8 @@ const nextConfig: NextConfig = {
         { source: `${prefix}/mentor`, destination: `${prefix}/pro/`, permanent: false },
         { source: `${prefix}/mentor/`, destination: `${prefix}/pro/`, permanent: false },
       ]),
+      // Chặng "SQL và Git" tách thành hai chặng (29/12/2026), sổ ôn cũng tách theo.
+      ...["", "/en"].map((prefix) => ({ source: `${prefix}/learn/so-on-sql-va-git/`, destination: `${prefix}/learn/so-on-sql/`, permanent: true })),
       // Bài đã gộp: ba bài generics thành một (generics-trong-java).
       ...["generics-type-erasure", "generics-wildcard-va-pecs"].flatMap((slug) => [
         { source: `/posts/${slug}`, destination: "/posts/generics-trong-java/", permanent: true },

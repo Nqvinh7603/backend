@@ -1,6 +1,6 @@
 ---
 title: "Java Core"
-description: "Types, String, equals/hashCode, exceptions, generics, lambdas, the Stream API and Java 17–21 features."
+description: "Types, String, equals/hashCode, exceptions, generics, lambdas, the Stream API and Java 17–25 features."
 order: 10
 concise: true
 subtopics:

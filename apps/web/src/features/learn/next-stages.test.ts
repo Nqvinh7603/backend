@@ -9,7 +9,7 @@ import { nextStages } from "@shared/data/roadmap-next";
 const root = path.resolve(process.cwd(), "../..");
 const steps = nextStages.flatMap((stage) => stage.steps);
 
-describe("roadmap stages 7 to 12", () => {
+describe("roadmap stages 8 to 13", () => {
   it("Given a step, Then its article (vi and en) or exercise really exists, and no step comes twice", () => {
     for (const step of steps) {
       const files = "post" in step ? ["vi", "en"].map((locale) => `src/content/posts/${locale}/${step.post}.md`) : [`apps/api/src/main/resources/exercises/${step.exercise}`];
@@ -27,7 +27,7 @@ describe("roadmap stages 7 to 12", () => {
     }
   });
 
-  it("Given the last lesson of stage 6, Then it sends people to stage 7", () => {
+  it("Given the last lesson of stage 7, Then it sends people to stage 8", () => {
     for (const locale of ["vi", "en"]) expect(readFileSync(path.join(root, `src/content/learn/${locale}/hoc-tiep-gi.md`), "utf8")).toContain(`/roadmap/#${nextStages[0].id})`);
   });
 });

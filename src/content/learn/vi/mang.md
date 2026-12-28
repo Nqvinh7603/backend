@@ -4,9 +4,9 @@ goal: Giữ nhiều giá trị cùng kiểu dưới một cái tên và duyệt 
 minutes: 14
 ---
 
-Bảy biến `day1`, `day2`… `day7` giữ tiền chi của một tuần. Cộng lại thì phải gõ đủ bảy cái tên. Ghi cả tháng là ba mươi biến, mà vòng lặp cũng bó tay, vì nó không ghép chữ `day` với con số thành tên biến được.
+Bảy biến `day1`, `day2`… `day7` giữ tiền chi của một tuần. Muốn cộng lại, bạn phải gõ đủ bảy cái tên. Ghi cả tháng thì cần ba mươi biến. Vòng lặp cũng không giúp được, vì Java không cho ghép chữ `day` với một con số để thành tên biến.
 
-## Nhiều ngày, một cái tên
+## Khai báo mảng và truy cập từng ô bằng chỉ số
 
 ```java run
 void main() {
@@ -32,11 +32,11 @@ Tổng: 200000
 
 `spending` là một mảng (array): một dãy ô cùng kiểu, mang chung một tên. Kiểu của nó viết là `int[]`, đọc là "mảng số nguyên". Cặp ngoặc nhọn tạo mảng với sẵn ba giá trị bên trong.
 
-Muốn chỉ vào một ô thì viết tên mảng kèm số của ô trong ngoặc vuông, giống như nói tên dãy tủ gửi đồ và số tủ. Con số ấy gọi là chỉ số (index), và ô đầu tiên mang số 0. `spending[1] = 35_000` vì vậy sửa ngày thứ hai. `spending.length` cho biết mảng có mấy ô.
+Muốn đọc hay sửa một ô, viết tên mảng rồi số của ô đó trong ngoặc vuông. Con số ấy gọi là chỉ số (index), và ô đầu tiên mang số 0. Vì vậy `spending[1] = 35_000` sửa ngày thứ hai. `spending.length` cho biết mảng có mấy ô.
 
-Vòng lặp giờ có việc để làm. `i` chạy 0, 1, 2 và `spending[i]` lần lượt là từng ngày. Tuần hay tháng thì ba dòng đó vẫn y nguyên.
+Giờ bạn dùng được vòng lặp để cộng. `i` chạy 0, 1, 2 và `spending[i]` lần lượt là tiền của từng ngày. Mảng có 7 ngày hay 30 ngày thì vòng lặp đó vẫn giữ nguyên.
 
-Vì đếm từ 0 nên mảng 3 ô có ô cuối mang số 2, không có ô số 3. Viết `<=` là đi quá:
+Vì đếm từ 0 nên mảng 3 ô có ô cuối mang số 2, không có ô số 3. Nếu viết `<=` trong điều kiện, vòng lặp sẽ hỏi tới ô số 3:
 
 ```java fails
 void main() {
@@ -51,19 +51,19 @@ void main() {
 java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
 ```
 
-`Index 3 out of bounds for length 3`: bạn hỏi ô số 3, mảng chỉ dài 3. Ba ô đầu vẫn in ra bình thường rồi chương trình mới gãy. Trình biên dịch không chặn được, vì phải chạy thì mới biết `i` bằng mấy.
+`Index 3 out of bounds for length 3`: bạn hỏi ô số 3, mảng chỉ có 3 ô. Ba ô đầu vẫn in ra bình thường rồi chương trình mới dừng vì lỗi. Trình biên dịch không báo trước, vì nó không kiểm tra `i` sẽ bằng mấy khi chạy.
 
-## Vì sao ô đầu mang số 0
+## Cách mảng nằm trong bộ nhớ và chỉ số bắt đầu từ 0
 
-Các ô của mảng nằm sát nhau trong bộ nhớ và rộng bằng nhau. Một ô `int` rộng 4 byte, mỗi byte là 8 bit. Máy chỉ nhớ chỗ mảng bắt đầu, còn chỗ của từng ô thì tính ra:
+Các ô của mảng nằm sát nhau trong bộ nhớ và rộng bằng nhau. Một ô `int` rộng 4 byte, mỗi byte là 8 bit. Máy chỉ cần biết mảng bắt đầu ở đâu, rồi tính ra vị trí của từng ô:
 
 ```text
 chỗ của ô i = chỗ bắt đầu + i × 4
 ```
 
-Chỉ số như vậy là khoảng cách tới ô đầu tiên, và ô đầu tiên cách chính nó 0 ô. Lấy ô thứ một triệu cũng tốn một phép tính như lấy ô đầu.
+Như vậy chỉ số cho biết một ô cách ô đầu tiên bao nhiêu ô. Ô đầu tiên cách chính nó 0 ô nên mang số 0. Lấy ô thứ một triệu cũng chỉ tốn một lần tính như lấy ô đầu.
 
-Nằm sát nhau cũng có giá của nó. Chỗ ngay sau mảng có thể đang chứa thứ khác, nên mảng không nới ra được. Số ô chốt lúc tạo, sau đó không thêm, không bớt.
+Cách xếp này có một nhược điểm. Vùng nhớ ngay sau mảng có thể đang chứa dữ liệu khác, nên mảng không dài thêm được. Số ô được cố định lúc tạo mảng, sau đó bạn không thêm hay bớt ô được.
 
 Khi chưa biết giá trị, bạn chỉ cần nói số ô. Đoạn này tạo 3 ô để ghi số cốc nước đã uống mỗi ngày:
 
@@ -86,11 +86,11 @@ void main() {
 
 Vừa tạo xong thì cả ba ô đều là 0. Ngày thứ hai không ai ghi nên vẫn là 0, tổng ra 14.
 
-Trong khung chạy từng dòng, `cups` hiện `#1` chứ không hiện các con số. Mảng nằm ở một vùng nhớ khác tên là heap, biến chỉ giữ đường dẫn tới đó. Bài [Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/) sẽ nói kỹ.
+Trong khung chạy từng dòng, `cups` hiện `#1` chứ không hiện các con số. Mảng nằm ở một vùng nhớ khác tên là heap, biến `cups` chỉ giữ thông tin mảng nằm ở đâu. Bài [Tham chiếu và null](https://steelreed.com/learn/tham-chieu-va-null/) sẽ nói kỹ.
 
-## Khi chỉ cần giá trị
+## Duyệt mảng bằng vòng lặp for-each
 
-Đếm xem mấy ngày tiêu trên 100 nghìn thì đâu cần biết đó là ô số mấy. Java có cách viết ngắn hơn cho việc này, tên là for-each:
+Khi đếm số ngày tiêu trên 100 nghìn, bạn chỉ cần giá trị trong ô, không cần biết đó là ô số mấy. Java có cách viết ngắn hơn cho việc này, tên là for-each:
 
 ```java run
 void main() {
@@ -109,9 +109,9 @@ void main() {
 Số ngày chi trên 100 nghìn: 1
 ```
 
-Đọc là "với mỗi `amount` trong `spending`". Không có `i` nên cũng không có chuyện đi quá ô cuối. Cứ chọn cách này trước, cần chỉ số mới quay lại `for` thường.
+Đọc là "với mỗi `amount` trong `spending`". Không có `i` nên bạn không thể viết nhầm chỉ số vượt quá ô cuối. Hãy ưu tiên cách này, và dùng `for` thường khi cần tới chỉ số.
 
-Có một việc nó không làm được là sửa mảng:
+For-each không sửa được các số trong mảng:
 
 ```java run
 void main() {
@@ -140,11 +140,11 @@ Từ 0 đến 4. `a[4]` là ô cuối và bằng 0, vì mảng số vừa tạo 
 ::::
 
 ::::deep[Vì sao nên viết `i < cups.length` mà không viết `i < 3`?]
-Mai mảng có 5 ô thì `cups.length` tự thành 5, còn số 3 thì bạn phải nhớ đi sửa. Quên sửa là hai ô cuối bị bỏ qua mà không có thông báo lỗi nào.
+Nếu sau này mảng có 5 ô, `cups.length` tự thành 5, còn số 3 thì bạn phải nhớ sửa lại. Quên sửa thì hai ô cuối bị bỏ qua mà không có thông báo lỗi nào.
 ::::
 
 ::::deep[Bạn cần thêm ngày thứ 8 vào mảng 7 ô. Làm được không?]
-Không thêm thẳng được, vì số ô đã chốt lúc tạo. Phải tạo mảng mới 8 ô rồi chép từng giá trị sang. Chặng sau bạn sẽ gặp `List`, thứ tự làm việc đó giúp bạn.
+Không thêm thẳng được, vì số ô đã cố định lúc tạo mảng. Phải tạo mảng mới 8 ô rồi chép từng giá trị sang. Chặng sau bạn sẽ gặp `List`, kiểu dữ liệu tự làm việc đó cho bạn.
 ::::
 
 ## Khi phỏng vấn hỏi

@@ -5,9 +5,9 @@ minutes: 120
 kind: project
 ---
 
-At the end of the month Lan opens the expense tracker to find out one thing: where did the money go? Your API has all the data to answer, and just lacks a path for the question. It is the last piece after eighteen lessons. Once it is in place, you will try the whole API the way a real person would, including getting things wrong on purpose.
+At the end of the month Lan opens the expense tracker to see how much money went to each category this month. Your API has all the data, but no path that returns such a report. It is the last feature of the API after eighteen lessons. Once it is written, you will try the whole API the way a real person would, including requests that are wrong on purpose.
 
-## One question, 22 requests
+## The goal: a monthly report API and 22 test requests
 
 Call `GET /api/reports/monthly?month=2026-12` and the API answers:
 
@@ -15,23 +15,23 @@ Call `GET /api/reports/monthly?month=2026-12` and the API answers:
 {"month":"2026-12","total":94000,"categories":[{"categoryId":1,"name":"Food","total":60000},{"categoryId":2,"name":"Coffee","total":29000},{"categoryId":null,"name":null,"total":5000}]}
 ```
 
-With it comes a file `requests.http` holding 22 requests. Run it from top to bottom and you know whether the API still works.
+With it comes a file `requests.http` holding 22 requests. Run them all and compare the answers, and you know whether the API still works.
 
-Before you write anything, try to tell the story of one request as it passes these stations. If you get stuck at one, open that lesson again:
+Before you write anything, try to explain how one request passes through the parts below. If you cannot explain one of them, open that lesson again:
 
-| Station | Job | Lesson |
+| Part | Job | Lesson |
 | --- | --- | --- |
 | Filter | Checks the token | [Logging in with a JWT](https://steelreed.com/en/learn/dang-nhap-bang-jwt/) |
 | Controller | Turns JSON into a DTO, validates it | [DTOs and validating input](https://steelreed.com/en/learn/dto-va-validation/) |
-| Service | Rules, transactions | [The three layers of an application](https://steelreed.com/en/learn/ba-lop/), [@Transactional](https://steelreed.com/en/learn/transactional/) |
-| Repository | Sends SQL, always with the owner | [Everyone sees only their own data](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
+| Service | Checks the business rules, opens transactions | [The three layers of an application](https://steelreed.com/en/learn/ba-lop/), [@Transactional](https://steelreed.com/en/learn/transactional/) |
+| Repository | Sends SQL, always filtered by the owner of the data | [Everyone sees only their own data](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
 | Errors | Turns exceptions into 4xx | [Proper responses](https://steelreed.com/en/learn/tra-loi-dung-chuan/) |
 
-The work comes in four parts: write the report, rebuild an empty database, run the request file and compare the answers, put it on GitHub.
+The project has four steps: write the report, recreate an empty database, run the request file and compare the answers, push it to GitHub.
 
-## Step 1: the monthly report
+## Step 1: write the monthly report API
 
-Create a package `report`. Two records give the answer its shape:
+Create a package `report`. The two records below describe the JSON that the API returns:
 
 ```java file="src/main/java/com/example/expenses/report/CategoryTotal.java"
 package com.example.expenses.report;
@@ -52,7 +52,7 @@ public record MonthlyReport(YearMonth month, long total, List<CategoryTotal> cat
 }
 ```
 
-Leave the adding to the database, so that you do not have to read every expense into Java:
+The database adds up the amounts, so the app does not have to read every expense into Java:
 
 ```java file="src/main/java/com/example/expenses/report/ReportRepository.java"
 package com.example.expenses.report;
@@ -72,7 +72,7 @@ public interface ReportRepository extends Repository<Expense, Long> {
 }
 ```
 
-`new …CategoryTotal(…)` in JPQL turns each row of the result into a record, and you have to write the full package name. The word `left` in front of `join` keeps the expenses without a category. With a plain `join`, the 5,000 đồng for parking would vanish from the report and nothing would tell you.
+This query is written in JPQL, a language like SQL that uses class and field names in place of table and column names. `new …CategoryTotal(…)` turns each row of the result into a record, and you have to write the full package name. The word `left` in front of `join` keeps the expenses without a category. With a plain `join`, the 5,000 đồng for parking would be missing from the report, with no error to tell you.
 
 This interface extends `Repository`, a parent type with no methods at all, because a report only reads and needs no `save` or `delete`. Import `org.springframework.data.repository.Repository`, not the annotation of the same name.
 
@@ -129,9 +129,9 @@ public class ReportController {
 }
 ```
 
-`month` has no `required = false`, so leaving it out is a 400.
+`month` has no `required = false`, so a request without it gets a 400.
 
-## Step 2: start from nothing
+## Step 2: recreate an empty database
 
 The first command below deletes all the data in the database on your machine. That way ids start from 1 again and match the table in step 3. Without Docker, run `drop table expense, category, app_user, flyway_schema_history;` in `psql`:
 
@@ -140,9 +140,9 @@ docker compose down -v
 docker compose up -d --wait
 ```
 
-Start the app. In the log, Flyway must run all four files, V1 to V4.
+Start the app. In the log, Flyway (the tool that runs the SQL files creating your tables, in order) must run all four files, V1 to V4.
 
-## Step 3: run the whole request file
+## Step 3: check the API with requests.http
 
 Replace the contents of `requests.http` with this. After requests 2 and 20, paste the tokens after `@lan` and `@minh`:
 
@@ -290,9 +290,9 @@ Compare each answer:
 | 21 | 404 | `Expense 1 not found` |
 | 22 | 200 | `"total":0`, because Minh has spent nothing |
 
-Stop at the first one that is wrong, because later requests build on earlier ones. For a 500, read the app's log and find the last `Caused by` line. For an unexpected 401, check whether your token is more than an hour old.
+Stop and fix the first one that is wrong, because later requests build on earlier ones. For a 500, read the app's log and find the last `Caused by` line. For a 401 on any request other than number 3, check whether your token is more than an hour old.
 
-## Step 4: put it on GitHub
+## Step 4: push the project to GitHub
 
 Remove both tokens from `requests.http`. Search the project for `JWT_SECRET`: you may only find `${JWT_SECRET}`, never the real key. `.idea` must be listed in `.gitignore`, because IntelliJ may keep environment variables there.
 
@@ -313,7 +313,7 @@ The project is finished when:
 - All 22 requests give the right answer, starting from an empty database.
 - You send number 13 again after the merge: Food is 89,000 and the total is still 94,000.
 - You stop the app, start it again, and the data is still there.
-- You can describe the path of request 6 without looking at the code.
+- You can explain which parts request 6 passes through without looking at the code.
 
 ::::deep[Why is the monthly total still 94,000 after the merge?]
 A merge only changes the `category_id` column, not the amounts. A different total would mean that the merge had lost or doubled an expense.
@@ -324,13 +324,13 @@ From `sub` in the token, through `CurrentUser.idOf(jwt)`. If it came from the pa
 ::::
 
 ::::deep[Why not read all the expenses and add them with a stream, as in stage 2?]
-The result is the same, but every row has to cross the network and sit in the app's memory. The database adds them where they are and sends back a few rows.
+The result is the same, but every row has to cross the network and sit in the app's memory. When the database does the adding, it sends back only a few rows.
 ::::
 
-## Go further
+## Extra features for the expense tracker API
 
 - `GET /api/reports/yearly?year=2026`: twelve monthly totals.
 - `DELETE /api/categories/{id}`: answer 409 if the category still has expenses.
 - Search expenses by a word in the note, still with pages.
 
-Sending 22 requests by hand after every change is something you will sooner or later skip. The next stage starts by having the machine send them and compare the answers.
+Sending 22 requests by hand after every change is slow, so sooner or later you will skip it. The next stage starts with automated tests, where the computer sends the requests and compares the answers.

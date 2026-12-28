@@ -17,11 +17,11 @@ Ansible holds the work to be done on the machines, written so that running it ag
 
 Over the weekend someone on the team SSHed in to patch the operating system on 10 web servers, rebooted the last one, closed the laptop and went to bed. On Monday morning the cluster still answered, just slower than usual. It took a while to notice that one machine was serving nothing: the server was up, the app on it wasn't. Nobody could say how long it had been like that.
 
-Patching, restarting a stuck app, clearing a full disk and rotating certificates are the jobs that keep coming back once a system is live. Operations people call them day-2 work. You do them so often that your hands know the steps, and then nobody writes them down or checks the last one.
+Patching, restarting a stuck app, clearing a full disk and rotating certificates are the jobs that keep coming back once a system is live. Operations people call them day-2 work. They become routine, so few people write the steps down or check the last one.
 
-## The patching evening as a playbook
+## An Ansible playbook that patches servers in batches
 
-Here is that whole evening written in Ansible:
+Here is all of that patching work written in Ansible:
 
 ```yaml
 - hosts: "{{ target }}"
@@ -56,9 +56,9 @@ The third job worth moving early is log cleanup. Find files older than 14 days w
 
 When a second run leaves the same result, the playbook is called [idempotent](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/). That is what lets you start again from the top when the network drops halfway. Once you have more than a few playbooks, read about [splitting them into roles and hiding passwords with Vault](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/).
 
-## Who gets to press the button
+## Controlling who can run playbooks with Rundeck
 
-So far the playbook runs from the laptop of anyone who holds an SSH key to production. If you want developers to restart their own app, you would have to give them that key. Rundeck sits in between so that you don't.
+So far the playbook runs from the laptop of anyone who holds an SSH key to production. If you want developers to restart their own app, you would have to give them that key. Rundeck holds the key and runs the playbook for them, so you don't have to hand it out.
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ Permissions follow the danger. Developers may restart the app in staging and in 
 
 The price is one more server to look after, and this one holds the keys to all the others. A team of two or three with a few playbooks can run them from CI. The [comparison with cron and AWX](https://steelreed.com/en/interview/devops/rundeck-runbook-automation-acl-audit/) goes further into this.
 
-## When someone asks who touched this server yesterday
+## Using Rundeck job history as an audit trail
 
 Rundeck already records who ran which job, at what time and with which options. Ansible's output marks the tasks that `changed`, so you can see what was altered on the machine. Send both to Loki or Elasticsearch and you can still find them months later.
 
@@ -82,9 +82,9 @@ One gap remains. The job itself can be edited in the web interface, and the run 
 
 ## Exercises
 
-### Exercise 1: Developers want to restart the app themselves
+### Exercise 1: Build a Rundeck job so developers can restart the app
 
-Developers want to restart `order-api` in prod whenever it hangs, without calling whoever is on duty. How do you build a job you can hand over and still sleep at night?
+Developers want to restart `order-api` in prod whenever it hangs, without calling whoever is on duty. How do you build a job you can hand over while keeping prod safe?
 
 ::::deep[Solution to Exercise 1]
 One job, `restart-order-api`, calls a playbook with `serial: 1`: take a host out of the load balancer, restart, wait for readiness to return 200, put it back, then move to the next. The only option is `env`, picked from a list.

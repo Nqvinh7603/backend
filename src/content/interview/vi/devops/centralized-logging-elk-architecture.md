@@ -17,7 +17,7 @@ quiz:
   answer: 0
   why: "Kafka giữ log bền khi kho phía sau chậm, nên đợt đột biến không làm mất log. App ghi thẳng vào ES thì ES chậm sẽ kéo app chậm theo và log bị rơi."
   wrong:
-    - "Ghi thẳng thì ES chậm là app chậm theo hoặc phải vứt log, đúng vào lúc đột biến."
+    - "Ghi thẳng thì ES chậm là app chậm theo hoặc phải bỏ log, đúng vào lúc đột biến."
     - "File trong container mất khi container bị thay, và log đột biến có thể làm đầy đĩa trước khi kịp gửi."
     - "DEBUG sinh nhiều log hơn hẳn, làm đợt tăng vọt nặng thêm."
 ---

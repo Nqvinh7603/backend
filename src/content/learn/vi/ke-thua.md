@@ -6,11 +6,11 @@ minutes: 16
 
 Công ty trả lương cho Lan ở văn phòng và Minh đi giao hàng. Cả hai có tên, có lương cơ bản, phiếu lương in cùng một mẫu. Khác duy nhất một chỗ là Minh được thêm 15.000 đồng mỗi chuyến.
 
-Viết hai class rời thì phần giống nhau bị chép hai lần. Mai kế toán đổi mẫu phiếu lương, bạn sửa bên Lan và quên bên Minh.
+Nếu viết hai class riêng thì phần giống nhau bị chép hai lần. Khi kế toán đổi mẫu phiếu lương, bạn dễ sửa class này mà quên class kia.
 
-## Minh cũng là một nhân viên
+## Kế thừa class bằng extends và super
 
-Có thể viết `Shipper` dựa trên `Employee`, nhận lại hết những gì đã có rồi chỉ thêm phần khác:
+Bạn có thể viết `Shipper` (người giao hàng) dựa trên `Employee` (nhân viên), dùng lại những gì đã có và chỉ thêm phần khác:
 
 ```java run
 class Employee {
@@ -60,13 +60,13 @@ Minh: 6800000 đồng
 
 `extends Employee` cho `Shipper` sẵn `name`, `baseSalary` và `payslip()`. Cách này gọi là kế thừa (inheritance), `Employee` là class cha, `Shipper` là class con.
 
-Constructor của con mở đầu bằng `super(name, baseSalary)`, tức là gọi constructor của cha để cha điền phần của cha. Hàm `salary()` trong `Shipper` thay cho bản cùng tên của cha, và bên trong nó `super.salary()` gọi lại bản cũ để lấy lương cơ bản, rồi cộng tiền chuyến.
+Constructor của con mở đầu bằng `super(name, baseSalary)`, tức là gọi constructor của cha để gán giá trị cho các trường của cha. Hàm `salary()` trong `Shipper` thay cho hàm cùng tên của cha, việc này gọi là ghi đè (override). Bên trong nó, `super.salary()` gọi hàm của cha để lấy lương cơ bản, rồi cộng thêm tiền các chuyến.
 
-Nếu cha có trường `private` thì trường đó vẫn nằm trong object con, chỉ là code của con không đụng thẳng vào được. Muốn mở cho class con thì có mức `protected`, dùng được ở class con và ở code cùng package.
+Nếu cha có trường `private` thì trường đó vẫn nằm trong object con, nhưng code của con không đọc hay gán trực tiếp được. Muốn cho class con dùng thì khai là `protected`, khi đó code cùng package cũng dùng được.
 
-## Phiếu lương gọi salary nào
+## Ghi đè hàm với @Override và abstract class
 
-Hàm `payslip()` chỉ được viết ở `Employee`, và nó gọi `salary()`. Với Minh thì bản nào chạy? Bấm từng dòng và nhìn `this`:
+Hàm `payslip()` chỉ được viết ở `Employee`, và nó gọi `salary()`. Bấm từng dòng và nhìn `this` để biết với Minh, `salary()` của class nào chạy:
 
 ```java trace
 class Employee {
@@ -100,9 +100,9 @@ void main() {
 Lương: 6800000
 ```
 
-`new Shipper()` tạo ra một object duy nhất, chứa cả trường của cha lẫn của con. Khi đi vào `payslip()`, `this` vẫn là object `Shipper` đó, nên máy chọn `salary()` của `Shipper`. Dòng gọi nằm trong class cha hay biến có kiểu `Employee` cũng không đổi được điều này. Đây là dynamic dispatch bạn đã gặp ở bài Interface.
+`new Shipper()` tạo ra một object duy nhất, chứa cả trường của cha lẫn của con. Khi đi vào `payslip()`, `this` vẫn là object `Shipper` đó, nên Java chọn `salary()` của `Shipper`. Kết quả vẫn vậy dù dòng gọi nằm trong class cha và biến có kiểu `Employee`. Đây là dynamic dispatch (chọn hàm theo object thật lúc chạy) bạn đã gặp ở bài Interface.
 
-Vì bản của con được chọn âm thầm như vậy, gõ sai tên hàm là một lỗi khó tìm. May là có `@Override`:
+Nếu gõ sai tên hàm ở class con thì hàm của cha vẫn chạy mà không báo lỗi, rất khó tìm. `@Override` giúp trình biên dịch phát hiện lỗi này:
 
 ```java fails
 class Employee {
@@ -127,13 +127,13 @@ void main() {
 error: method does not override or implement a method from a supertype
 ```
 
-Bỏ dòng `@Override` đi thì đoạn này biên dịch được, `salery()` thành một hàm mới chẳng ai gọi, và lương in ra 5000000.
+Bỏ dòng `@Override` đi thì đoạn này biên dịch được, `salery()` thành một hàm mới không được gọi ở đâu, và lương in ra là 5000000.
 
-Có hai điều nữa bạn sẽ gặp khi đọc code. Class không ghi `extends` thì có cha là `Object`, class gốc của Java, nên object nào cũng có `toString()` và `equals()`. Và nếu công ty không có ai chỉ là "nhân viên chung chung", người ta viết `abstract class Employee` với một dòng `abstract int salary();` không thân hàm. Class trừu tượng (abstract class) như thế không `new` được, class con phải tự viết `salary()`, còn `payslip()` thì vẫn dùng chung.
+Khi đọc code, bạn sẽ gặp thêm hai điều. Thứ nhất, class không ghi `extends` thì có cha là `Object`, class gốc của Java, nên object nào cũng có `toString()` và `equals()`. Thứ hai, nếu ai cũng thuộc một loại nhân viên cụ thể, người ta viết `abstract class Employee` với dòng `abstract int salary();` không có thân hàm. Đây là class trừu tượng (abstract class), không tạo object bằng `new` được. Class con phải tự viết `salary()`, còn `payslip()` thì vẫn dùng chung.
 
-## Tháng sau Minh vào văn phòng
+## Dùng composition khi cách tính lương thay đổi
 
-Minh nghỉ chạy xe, chuyển sang làm văn phòng. Rắc rối ở chỗ object đã tạo là `Shipper` thì mãi mãi là `Shipper`. Cách tính lương lại là thứ thay đổi được, nên hợp hơn là để nó làm một trường, có kiểu là interface:
+Tháng sau Minh thôi giao hàng và chuyển sang làm văn phòng. Kế thừa không hợp với việc này, vì object đã tạo là `Shipper` thì không đổi sang class khác được. Phần thay đổi ở đây là cách tính lương, nên hãy để nó thành một trường của `Employee`, có kiểu là interface:
 
 ```java run
 interface PayRule {
@@ -172,9 +172,9 @@ void main() {
 5000000
 ```
 
-Tháng sau chỉ cần gán `rule` khác, Minh vẫn là object cũ. (`FixedPay()` để ngoặc trống vì nó không cần mang dữ liệu nào.) Ghép object bằng cách giữ object khác trong một trường gọi là composition.
+Khi Minh đổi việc, chỉ cần gán `rule` khác, Minh vẫn là object cũ. (`FixedPay()` để ngoặc trống vì nó không cần mang dữ liệu nào.) Giữ object khác trong một trường rồi gọi hàm của nó là composition.
 
-Để chọn giữa hai cách, thử đọc thành câu "con là một cha". Người giao hàng là một nhân viên, nghe được. Giỏ hàng là một món hàng, nghe sai rồi. Câu đó đúng, và sẽ còn đúng mãi, thì hãy dùng `extends`. Còn phân vân thì chọn interface cộng một trường. Code Spring Boot ở chặng Web cũng chủ yếu viết theo lối này.
+Để chọn giữa hai cách, hãy thay tên hai class vào câu "class con là một loại class cha". "Người giao hàng là một loại nhân viên" thì đúng. "Giỏ hàng là một loại món hàng" thì sai. Nếu câu đó đúng và sau này vẫn đúng thì dùng `extends`. Nếu còn phân vân thì dùng composition: một trường có kiểu interface. Code Spring Boot ở chặng Web cũng chủ yếu viết theo cách này.
 
 ## Tự làm
 
@@ -183,15 +183,15 @@ Hoàn thành cách tính lương cho nhân viên giao hàng, có thưởng từ 
 ## Tự kiểm tra
 
 ::::deep[Biến kiểu `Employee` đang dẫn tới object `Shipper`. Gọi `salary()` thì bản nào chạy?]
-Bản của `Shipper`. Kiểu của biến quyết định được gọi hàm nào, còn object thật quyết định bản nào chạy.
+Hàm của `Shipper`. Kiểu của biến quyết định bạn được gọi những hàm nào, còn object thật quyết định hàm của class nào chạy.
 ::::
 
 ::::deep[Vì sao constructor của `Shipper` phải gọi `super(…)`?]
-Object `Shipper` chứa cả phần của `Employee`, và phần đó do constructor của `Employee` điền. Class cha đòi tên và lương thì con phải đưa.
+Object `Shipper` chứa cả phần của `Employee`, và constructor của `Employee` gán giá trị cho phần đó. Nó cần tên và lương nên con phải truyền vào.
 ::::
 
 ::::deep[Vì sao không nên cho `Cart` (giỏ hàng) kế thừa một class khác chỉ để mượn vài hàm?]
-Giỏ hàng sẽ nhận cả những hàm không hợp với nó. Cần mượn việc thì giữ object kia trong một trường rồi gọi.
+Giỏ hàng sẽ có cả những hàm không hợp với nó. Muốn dùng lại hàm của class kia thì giữ object của nó trong một trường rồi gọi.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -199,5 +199,5 @@ Giỏ hàng sẽ nhận cả những hàm không hợp với nó. Cần mượn 
 :::interview[Khi nào dùng kế thừa, khi nào dùng composition?]{level=junior}
 **Dùng kế thừa khi con thật sự là một loại của cha và không đổi loại, còn lại nên dùng composition.**
 
-Kế thừa buộc chặt con vào cha, sửa cha là con chịu ảnh hưởng. Composition giữ phần thay đổi trong một trường kiểu interface, nên thay được cả lúc đang chạy. Ví dụ cách tính lương: nhân viên chuyển bộ phận thì chỉ cần gán cách tính khác.
+Kế thừa làm class con phụ thuộc chặt vào class cha, nên sửa cha thì con bị ảnh hưởng. Composition giữ phần thay đổi trong một trường kiểu interface, nên thay được cả lúc đang chạy. Ví dụ cách tính lương: nhân viên chuyển bộ phận thì chỉ cần gán cách tính khác.
 :::

@@ -1,5 +1,5 @@
 ---
-title: "Một unit test tốt trông như thế nào với AAA và JUnit 5?"
+title: "Một unit test tốt trông như thế nào với AAA và JUnit 6?"
 level: junior
 access: free
 order: 120
@@ -56,7 +56,7 @@ assertThat(total).isEqualTo(80_000);                    // Assert
 
 Nếu `PricingService` gọi thẳng `LocalDate.now()` thì sang 28/11 là hết giảm giá, code không đổi mà test đỏ. Cho service nhận `java.time.Clock` qua constructor, chạy thật thì truyền `Clock.systemUTC()`, trong test thì truyền `Clock.fixed(...)`. UUID và số ngẫu nhiên cũng làm vậy, đưa nguồn sinh từ ngoài vào.
 
-## 3. Chuyển test JUnit 4 sang JUnit 5 và 6
+## 3. Chuyển test JUnit 4 sang JUnit 6
 
 Code cũ đổi sang bản mới chủ yếu là thay tên:
 

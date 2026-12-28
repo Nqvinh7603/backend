@@ -20,7 +20,7 @@ quiz:
   why: "ERROR chỉ dành cho lỗi hệ thống cần người xử lý; lỗi do client (400, 404) không phải ERROR. Ghi chúng ở ERROR làm alert nhiễu và che mất lỗi thật."
   wrong:
     - "Server đã làm đúng việc khi từ chối dữ liệu sai; không có gì hỏng để ai phải sửa."
-    - "Validation fail là luồng đã lường trước; stack trace cho mỗi request sai chỉ làm ngập log."
+    - "Validation fail là luồng đã lường trước; stack trace cho mỗi request sai chỉ làm log dài và khó đọc."
     - "4xx là lỗi phía client. Chỉ 5xx mới là lỗi của hệ thống."
 ---
 

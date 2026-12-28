@@ -4,11 +4,11 @@ goal: Giữ lại những dòng không có cặp, và lọc đúng những ô c�
 minutes: 16
 ---
 
-Bài trước, khoản "Mừng cưới" 500.000 đồng rơi khỏi kết quả vì chưa được xếp nhóm. Nếu cộng tiền từ câu đó, bạn sẽ tưởng tháng này mình tiêu ít hơn nửa triệu. Máy không báo lỗi gì, vì `JOIN` vẫn làm đúng việc của nó.
+Bài trước, khoản "Mừng cưới" 500.000 đồng không có trong kết quả vì chưa được xếp nhóm. Nếu cộng tiền từ câu đó, bạn sẽ tưởng tháng này mình tiêu ít hơn nửa triệu. PostgreSQL không báo lỗi, vì `JOIN` chỉ trả về những dòng ghép được với bảng kia.
 
-## Giữ đủ dòng bên trái
+## LEFT JOIN giữ đủ dòng của bảng bên trái
 
-Thêm một chữ `LEFT`:
+Muốn giữ cả khoản chưa xếp nhóm, thêm chữ `LEFT` trước `JOIN`:
 
 ```sql run
 SELECT e.note, c.name AS category,
@@ -28,13 +28,13 @@ ORDER BY e.spent_on;
  Gửi xe tháng 12 | Đi lại   | Đi lại
 ```
 
-`LEFT JOIN` hứa thêm một điều: mọi dòng của bảng đứng bên trái, ở đây là `expense`, đều có mặt. Dòng nào không tìm được cặp thì các cột lấy từ bảng bên phải để trống. Giống điểm danh theo danh sách lớp, ai vắng vẫn còn tên trên giấy.
+`LEFT JOIN` giữ lại mọi dòng của bảng bên trái, tức là bảng viết trước chữ `LEFT JOIN`, ở đây là `expense`. Dòng nào không ghép được với dòng nào của bảng bên phải thì các cột lấy từ bảng bên phải để trống.
 
-Ô trống đó có tên là NULL. Cột `label` cho người xem một chữ dễ đọc hơn nhờ `COALESCE(a, b)`, nó lấy giá trị đầu tiên không NULL.
+Ô trống đó có tên là NULL. Cột `label` thay ô trống bằng chữ "Chưa xếp nhóm" nhờ hàm `COALESCE(a, b)`, hàm này trả về giá trị đầu tiên không NULL.
 
-## Ô trống nghĩa là không biết
+## So sánh với NULL phải dùng IS NULL
 
-Giờ tìm mọi khoản chưa xếp nhóm. Câu đầu là cách ai cũng viết lần đầu, câu sau mới đúng:
+Giờ tìm mọi khoản chưa xếp nhóm. Câu đầu dùng dấu `=` như khi so với số và bị sai, câu sau dùng `IS NULL` mới đúng:
 
 ```sql run
 SELECT id, note FROM expense WHERE category_id = NULL;
@@ -51,7 +51,7 @@ SELECT id, note FROM expense WHERE category_id IS NULL ORDER BY id;
  14 | Quà Giáng sinh
 ```
 
-Câu đầu không ra dòng nào. NULL nghĩa là không biết, hoặc không có. Nó khác số 0, cũng khác chuỗi rỗng. So một thứ với "không biết" thì câu trả lời cũng là không biết:
+Câu đầu không ra dòng nào. NULL nghĩa là không biết, hoặc không có. Nó khác số 0, cũng khác chuỗi rỗng. So sánh một giá trị với NULL thì kết quả cũng là NULL:
 
 ```sql run
 SELECT 1 = 1 AS a,
@@ -67,13 +67,13 @@ SELECT 1 = 1 AS a,
  t |   |   | t |
 ```
 
-`t` là đúng, ô trống là NULL. Bạn không rõ tuổi của hai người lạ, hỏi họ có bằng tuổi nhau không thì đành chịu, nên `NULL = NULL` cũng không ra đúng. 100 cộng với một số không biết thì vẫn không biết. Vì vậy SQL có phép riêng để hỏi ô trống: `IS NULL` và `IS NOT NULL`.
+`t` là đúng, ô trống là NULL. Hai giá trị đều chưa biết thì không thể khẳng định chúng bằng nhau, nên `NULL = NULL` cũng không ra đúng. 100 cộng với một số không biết thì vẫn không biết. Vì vậy SQL có phép riêng để kiểm tra ô trống: `IS NULL` và `IS NOT NULL`.
 
-`WHERE` chỉ giữ dòng có điều kiện đúng. Sai thì bỏ, không biết cũng bỏ. Nhớ điều này khi viết `category_id <> 1`: hai khoản chưa xếp nhóm cũng biến mất, muốn giữ phải thêm `OR category_id IS NULL`.
+`WHERE` chỉ giữ dòng có điều kiện đúng. Dòng có điều kiện sai hoặc NULL đều bị bỏ. Vì vậy `category_id <> 1` (khác 1) cũng bỏ luôn hai khoản chưa xếp nhóm, muốn giữ chúng phải thêm `OR category_id IS NULL`.
 
-## Nhóm nào chưa tiêu đồng nào
+## LEFT JOIN và IS NULL tìm dòng không có cặp
 
-Đổi bảng đứng bên trái thì câu hỏi cũng đổi. Đặt `category` bên trái, mọi nhóm đều có mặt, rồi chỉ giữ những nhóm không ghép được khoản chi nào:
+Giờ tìm nhóm chi chưa có khoản nào. Đặt `category` bên trái để mọi nhóm đều có trong kết quả ghép, rồi chỉ giữ những nhóm không ghép được khoản chi nào:
 
 ```sql run
 SELECT c.name
@@ -88,9 +88,9 @@ WHERE e.id IS NULL;
  Sức khoẻ
 ```
 
-Câu này kiểm tra cột `e.id` vì nó là khoá chính, khoản chi có thật không bao giờ trống ở đây. Nó trống thì chỉ có một lý do là không ghép được gì.
+Câu này kiểm tra cột `e.id` vì nó là khoá chính (primary key), cột định danh từng dòng và không bao giờ NULL ở một khoản chi có thật. Nếu `e.id` là NULL thì chắc chắn nhóm đó không ghép được với khoản chi nào.
 
-## Điều kiện đặt nhầm chỗ
+## Điều kiện ở WHERE làm mất dòng của LEFT JOIN
 
 Lan muốn xem đủ năm nhóm, nhóm nào có khoản chi ngày 5/12 thì ghi kèm:
 
@@ -109,9 +109,9 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
 ```
 
-Chỉ còn hai nhóm, dù đã viết `LEFT JOIN`. Máy tính câu này như theo hai bước. Bước một ghép: nhóm "Sức khoẻ" không có cặp nên được giữ lại, với `e.spent_on` là NULL. Bước hai mới tới `WHERE`, hỏi NULL có bằng ngày 5/12 không, câu trả lời là không biết, và nhóm này bị bỏ. Nhóm "Đi lại" và "Nhà ở" chỉ ghép được với khoản của ngày khác, nên cũng bị bỏ.
+Chỉ còn hai nhóm, dù đã viết `LEFT JOIN`. Có thể hiểu PostgreSQL xử lý câu này theo hai bước. Bước một là ghép bảng: nhóm "Sức khoẻ" không có cặp nên được giữ lại, với `e.spent_on` là NULL. Bước hai là lọc bằng `WHERE`: so NULL với ngày 5/12 ra NULL, nên nhóm này bị bỏ. Nhóm "Đi lại" và "Nhà ở" chỉ ghép được với khoản của ngày khác, nên cũng bị bỏ.
 
-Điều kiện này cần có mặt ngay lúc ghép, nên nó thuộc về `ON`:
+Điều kiện này phải được xét ngay lúc ghép bảng, nên đặt nó trong `ON`:
 
 ```sql run
 SELECT c.name, e.note
@@ -131,11 +131,11 @@ ORDER BY c.id;
  Sức khoẻ |
 ```
 
-Đủ năm nhóm. Khi một câu `LEFT JOIN` ra ít dòng hơn bạn nghĩ, hãy tìm trong `WHERE` xem có cột nào của bảng bên phải không.
+Kết quả có đủ năm nhóm. Khi một câu `LEFT JOIN` ra ít dòng hơn bạn nghĩ, hãy tìm trong `WHERE` xem có cột nào của bảng bên phải không.
 
 ## Tự làm
 
-Tìm người đã đăng ký mà chưa đặt đơn nào. Trước khi viết, tự hỏi: bảng nào phải giữ đủ dòng? Bảng đó đứng bên trái.
+Tìm người đã đăng ký mà chưa đặt đơn nào. Trước khi viết, xác định bảng nào phải giữ đủ dòng và đặt bảng đó bên trái.
 
 ## Tự kiểm tra
 
@@ -148,7 +148,7 @@ Tìm người đã đăng ký mà chưa đặt đơn nào. Trước khi viết, 
 ::::
 
 ::::deep[Chuyện gì xảy ra nếu dùng `COALESCE(amount, 0)` cho một khoản chưa biết số tiền?]
-Báo cáo sẽ coi "chưa biết" là "không tốn đồng nào". Số ra đẹp nhưng sai nghĩa. Chỉ thay NULL khi giá trị thay thế thật sự đúng với câu hỏi.
+Báo cáo sẽ coi "chưa biết" là "không tốn đồng nào". Tổng tiền vẫn tính ra được nhưng sai ý nghĩa. Chỉ thay NULL khi giá trị thay thế thật sự đúng với câu hỏi.
 ::::
 
 ## Khi phỏng vấn hỏi

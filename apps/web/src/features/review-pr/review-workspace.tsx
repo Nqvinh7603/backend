@@ -456,7 +456,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
       </div>
 
       {/* Điện thoại: thanh nộp dính đáy, ngay trên thanh menu dưới (h-16). pr-20: chừa chỗ cho Otto ở góc phải, không che nút. */}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 py-3 pr-20 pl-4 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background py-3 pr-20 pl-4 lg:hidden">
         {result ? (
           <div className="flex items-center gap-3">
             <p className="tabular-nums">
