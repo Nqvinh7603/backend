@@ -165,3 +165,11 @@ export const learnStages: LearnStage[] = [
 ];
 
 export const learnLessons: LearnLesson[] = learnStages.flatMap((stage) => stage.lessons);
+
+// Bài nào đọc miễn phí (chủ dự án chốt giới hạn phần 1 ngày 28/12/2026): cả chặng 1, rồi ba bài đầu của mỗi chặng sau. Bài còn lại cần
+// Pro; tài khoản miễn phí mở được bằng lượt đọc thử mỗi ngày, chung lượt với bài viết Pro. proxy.ts chọn bản đầy đủ hay bản phần đầu bài.
+const FREE_STAGES = 1;
+const FREE_LESSONS_PER_STAGE = 3;
+const freeSlugs = new Set(learnStages.flatMap((stage, index) => (index < FREE_STAGES ? stage.lessons : stage.lessons.slice(0, FREE_LESSONS_PER_STAGE)).map((lesson) => lesson.slug)));
+export const isFreeLesson = (slug: string) => freeSlugs.has(slug);
+export const LESSON_COUNTS = { free: freeSlugs.size, total: learnStages.reduce((sum, stage) => sum + stage.lessons.length, 0) };

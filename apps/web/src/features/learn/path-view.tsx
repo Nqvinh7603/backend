@@ -122,12 +122,14 @@ type StageProps = { locale: Locale; text: Text; stage: StageInfo; tally: Tally; 
 
 function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, lessons, nextSlug }: StageProps) {
   const isEmpty = stage.lessons.length === 0;
+  const free = stage.lessons.filter((lesson) => !lesson.isPro).length;
   const meta = isEmpty ? (
     <span>{text.writing}</span>
   ) : (
     <>
       <span>{tally.done > 0 ? text.done(tally.done, tally.total) : text.lessons(tally.total)}</span>
       <span>{text.hours(stage.hours)}</span>
+      {free > 0 && <span>{free === stage.lessons.length ? text.freeAll : text.free(free)}</span>}
       {isCurrent && <strong className="font-semibold">{text.current}</strong>}
     </>
   );
@@ -238,6 +240,7 @@ function LessonRow({ locale, text, lesson, number, isDone, isNext }: { locale: L
         <span className="min-w-0 flex-1">
           <span className="path-lesson-title">
             {lesson.title}
+            {lesson.isPro && <span className="path-lesson-kind">Pro</span>}
             {lesson.kind !== "lesson" && <span className="path-lesson-kind">{lesson.kind === "project" ? text.project : text.sheet}</span>}
           </span>
           <span className="path-lesson-goal">{lesson.goal}</span>

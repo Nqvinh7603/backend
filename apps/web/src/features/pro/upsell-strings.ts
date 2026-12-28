@@ -28,6 +28,13 @@ const strings = {
     trialNote: { answers: "Bạn đang đọc câu chuyên sâu bằng lượt dùng thử Pro.", code: "Bài Pro: lần chạy đầu tiên hôm nay tính 1 lượt, chạy lại bài này không tính thêm.", mock: "Thành viên miễn phí: 1 buổi phỏng vấn thử Pro mỗi ngày.", posts: "Bạn đang đọc bài Pro bằng lượt đọc thử." },
     unlockedToday: "Bài này đã mở bằng lượt dùng thử hôm nay. Chạy và nộp lại không tính thêm lượt.",
     upgrade: "Xem gói Pro",
+    // Bài học Pro của Lộ trình.
+    lesson: {
+      title: "Học tiếp bài này với Pro",
+      body: (minutes: number) => `Còn khoảng ${minutes} phút học: phần giải thích còn lại, code mẫu và bài tập của bài.`,
+      value: (lessons: number) => `Học đủ ${lessons} bài của lộ trình từ số 0 và đọc mọi bài viết`,
+      guestTry: { title: "Đọc trọn bài này miễn phí", cta: "Đăng ký miễn phí để học tiếp", body: (n: number) => `Tài khoản miễn phí mở được ${n} bài Pro mỗi ngày, tính cả bài học và bài viết. Đăng ký xong bạn quay lại đúng bài này và bài tự mở bằng 1 lượt.` },
+    },
     post: {
       title: "Đọc tiếp với Pro",
       body: (minutes: number) => `Còn khoảng ${minutes} phút đọc: phần đi sâu, ví dụ đầy đủ và những chỗ hay sai khi làm thật.`,
@@ -66,6 +73,12 @@ const strings = {
     trialNote: { answers: "You are reading an in-depth answer with a Pro trial.", code: "Pro exercise: the first run today uses 1 trial; running it again costs nothing.", mock: "Free members: 1 Pro mock interview a day.", posts: "You are reading a Pro post with a trial read." },
     unlockedToday: "This exercise is unlocked by today's trial. Running and submitting it again uses no extra trial.",
     upgrade: "See Pro plans",
+    lesson: {
+      title: "Finish this lesson with Pro",
+      body: (minutes: number) => `About ${minutes} more minutes: the rest of the explanation, the sample code and the exercise.`,
+      value: (lessons: number) => `All ${lessons} lessons of the roadmap, and every post`,
+      guestTry: { title: "Read this whole lesson for free", cta: "Sign up free to keep learning", body: (n: number) => `A free account opens ${n} Pro ${n === 1 ? "read" : "reads"} a day, lessons and posts together. Once signed up you come back to this lesson and it opens with 1 trial.` },
+    },
     post: {
       title: "Keep reading with Pro",
       body: (minutes: number) => `About ${minutes} more minutes of reading: the deep dive, full examples and the mistakes people make in real projects.`,

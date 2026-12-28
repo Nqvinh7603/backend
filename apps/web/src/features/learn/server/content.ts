@@ -3,13 +3,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
+import { cutTeaser } from "@/features/posts/paywall";
 import { renderMarkdown, type Heading } from "@/features/posts/server/markdown";
 import { localePath, type Locale } from "@/lib/i18n";
-import { learnStages } from "@shared/data/learn";
+import { isFreeLesson, learnStages } from "@shared/data/learn";
 import { codeLines, prepareLesson, splitAtMarks } from "../blocks";
 import { neighbors } from "../path";
 import { learnStrings } from "../strings";
-import { lessonPath, PATH_HOME, type LessonInfo, type LessonPart, type StageInfo, type TraceStep } from "../types";
+import { lessonPath, PATH_HOME, type LessonInfo, type LessonLock, type LessonPart, type StageInfo, type TraceStep } from "../types";
 
 // Bài học "Học từ số 0": src/content/learn/{vi,en}/<slug>.md ở gốc repo, thứ tự ở src/data/learn.ts. Trong image Docker, LEARN_DIR
 // trỏ tới bản chép kèm theo. Bài có trong learn.ts mà chưa có file thì chưa hiện; chặng chưa có bài nào vẫn hiện tên, ghi "Đang viết".
@@ -24,7 +25,7 @@ async function readLesson(locale: Locale, slug: string): Promise<{ info: LessonI
     return null;
   }
   const { data, content } = matter(raw);
-  return { info: { slug, title: String(data.title), goal: String(data.goal ?? ""), minutes: Number(data.minutes ?? 10), kind: data.kind === "project" || data.kind === "sheet" ? data.kind : "lesson" }, body: content };
+  return { info: { slug, title: String(data.title), goal: String(data.goal ?? ""), minutes: Number(data.minutes ?? 10), kind: data.kind === "project" || data.kind === "sheet" ? data.kind : "lesson", isPro: !isFreeLesson(slug) }, body: content };
 }
 
 export async function getStages(locale: Locale): Promise<StageInfo[]> {
@@ -64,14 +65,16 @@ export async function lessonNavOf(locale: Locale, exercise: { java: string } | {
   return { listHref: href(entry.slug), listLabel: learnStrings(locale).lesson.backToLesson, position: around.stage.lessons[around.index].title, next: around.next && { href: href(around.next.slug), title: around.next.title } };
 }
 
-export async function getLesson(locale: Locale, slug: string): Promise<{ info: LessonInfo; parts: LessonPart[]; headings: Heading[] } | null> {
+// mode "teaser": chỉ dựng phần đầu bài (features/posts/paywall.ts), phần sau chỗ cắt không bao giờ có trong HTML hay RSC của bản này.
+export async function getLesson(locale: Locale, slug: string, mode: "full" | "teaser" = "full"): Promise<{ info: LessonInfo; parts: LessonPart[]; headings: Heading[]; lock?: LessonLock } | null> {
   "use cache";
   cacheLife("max");
   const entry = learnStages.flatMap((stage) => stage.lessons).find((lesson) => lesson.slug === slug);
   const lesson = entry && (await readLesson(locale, slug));
   if (!entry || !lesson) return null;
   const labels = learnStrings(locale).lesson;
-  const { text, traces } = prepareLesson(lesson.body, { result: labels.result, error: labels.error, input: labels.input, practiceHeading: PRACTICE_HEADING[locale] }, Boolean(entry.exercise ?? entry.sql));
+  const cut = mode === "teaser" ? cutTeaser(lesson.body, "pro") : null;
+  const { text, traces } = prepareLesson(cut ? cut.teaser : lesson.body, { result: labels.result, error: labels.error, input: labels.input, practiceHeading: PRACTICE_HEADING[locale] }, !cut && Boolean(entry.exercise ?? entry.sql));
   const { html, headings } = await renderMarkdown(text);
   const parts = await Promise.all(
     splitAtMarks(html).map(async (part): Promise<LessonPart> => {
@@ -80,7 +83,8 @@ export async function getLesson(locale: Locale, slug: string): Promise<{ info: L
       return readTrace(part.mark.slice("trace:".length), traces);
     }),
   );
-  return { info: lesson.info, parts, headings };
+  const lock = cut ? { minutes: Math.max(1, Math.round((1 - cut.teaserWords / cut.words) * lesson.info.minutes)), outline: cut.outline } : undefined;
+  return { info: lesson.info, parts, headings, lock };
 }
 
 async function readTrace(key: string, traces: ReturnType<typeof prepareLesson>["traces"]): Promise<LessonPart> {

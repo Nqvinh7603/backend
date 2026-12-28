@@ -29,6 +29,8 @@ import type { Locale, Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
 import { viewerOf } from "@/features/access/audience";
 import { MenuProvider, useMenu } from "./menu-provider";
+import { useFromRoadmap } from "@/features/learn/from-roadmap";
+import { PATH_HOME } from "@/features/learn/types";
 import { activeKey, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SeasonGreeting } from "@/features/season/season-greeting";
 import { SearchCommand } from "./search-command";
@@ -79,7 +81,9 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
   // Menu từ API (thứ tự, ẩn hiện, nhãn đặt ở /admin/access); chưa có hay API lỗi thì menu tĩnh.
   const { items: menuItems } = useMenu();
   const groups = menuItems ? groupsFromMenu(locale, labels.menu, menuItems) : navGroups(locale, labels.menu);
-  const current = activeKey(groups, pathname);
+  // Bài của chặng 7 tới 12 mở từ Lộ trình: menu vẫn tô Lộ trình, không nhảy sang Thư viện hay Bài tập.
+  const isFromRoadmap = useFromRoadmap();
+  const current = activeKey(groups, isFromRoadmap ? PATH_HOME : pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
   const sidebarNav = useRef<HTMLElement>(null);
 

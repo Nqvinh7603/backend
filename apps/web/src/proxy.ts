@@ -16,6 +16,7 @@ import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { shareIdOf } from "@/features/share/result-card";
 import { isHumanNavigation, LAND_MARKER_COOKIE, LAND_MARKER_MAX_AGE, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, refFromUrl, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
+import { lessonTarget } from "@/features/learn/gate";
 import { contentTarget, createPreviewAccess, postTeaserTarget } from "@/features/content/server/preview-access";
 import { createPostReader, isDocumentRequest } from "@/features/access/server/post-read";
 import type { Access } from "@/features/content/status";
@@ -300,6 +301,10 @@ async function route(request: NextRequest): Promise<Response> {
   const postAccess: Access = target?.type === "post" && content ? content.access : "free";
   const isProPost = postAccess !== "free";
   if (isProPost && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+  // Bài học Pro của Lộ trình (features/learn/gate.ts): cùng cách với bài viết Pro, hai bản ở một URL.
+  const lesson = lessonTarget(normalized);
+  if (lesson && (lesson.isPro || lesson.isTeaser) && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+  if (lesson?.isTeaser) return NextResponse.redirect(new URL(`${isEnglish ? "/en" : ""}/learn/${lesson.slug}/${request.nextUrl.search}`, request.url), 308);
   if (pathname.startsWith("/_next/") || hasFileSuffix(pathname)) return NextResponse.next();
 
   // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
@@ -350,7 +355,7 @@ async function route(request: NextRequest): Promise<Response> {
   }
   // Trang một câu hỏi mở cho khách: có cookie phiên thì vẫn hỏi API, để thành viên nhận bản đầy đủ (cookie hỏng: bản khách).
   const isQuestionPage = !isGated && proRoute?.kind === "question";
-  if ((isQuestionPage || previewItem || isProPost) && sessionId && !session) {
+  if ((isQuestionPage || previewItem || isProPost || lesson?.isPro) && sessionId && !session) {
     session = applyViewAs(await checkSession.info(sessionId), viewAsCookie);
     if (session.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
   }
@@ -413,6 +418,12 @@ async function route(request: NextRequest): Promise<Response> {
     rewriteTo = decision === "full" ? null : teaser;
     // Khách và máy tìm kiếm nhận cùng bản phần đầu bài (lập chỉ mục được, không cloaking); người đăng nhập: không lập chỉ mục.
     headers = isGated || isPreview || session?.state === "valid" ? MEMBER_HEADERS : GUEST_PREVIEW_HEADERS;
+  }
+  if (lesson?.isPro) {
+    // Lượt đọc thử chung với bài viết Pro; tiền tố để tên bài học không trùng tên bài viết.
+    const decision = await gatePost(request, `learn-${lesson.slug}`, "pro", session, sessionId, "lesson_paywall");
+    rewriteTo = decision === "full" ? null : `/${locale}/learn/${lesson.slug}/teaser/`;
+    headers = session?.state === "valid" ? MEMBER_HEADERS : GUEST_PREVIEW_HEADERS;
   }
   if (pro && session) {
     const decision = await gatePro(request, pro, session, sessionId!, locale);
@@ -510,10 +521,10 @@ async function gateExercise(request: NextRequest, item: { kind: string; slug: st
 //   chưa Pro + bài pro_only             → teaser, không hỏi API (lượt thử không mở được)
 //   chưa Pro + bài pro, tự mở trang     → hỏi API: còn lượt hôm nay (hay bài đã mở hôm nay) thì full, hết lượt → teaser
 //   chưa Pro + bài pro, RSC / prefetch  → chỉ hỏi bài đã mở hôm nay chưa (peek), không trừ lượt
-async function gatePost(request: NextRequest, slug: string, access: Exclude<Access, "free">, session: EffectiveSession | null, sessionId: string | undefined): Promise<"full" | "teaser"> {
+async function gatePost(request: NextRequest, slug: string, access: Exclude<Access, "free">, session: EffectiveSession | null, sessionId: string | undefined, surface = "post_paywall"): Promise<"full" | "teaser"> {
   const isDocument = isDocumentRequest(request.headers, request.nextUrl.searchParams) && !isPrefetch(request.headers);
   if (session?.state !== "valid" || !sessionId) {
-    if (isDocument && isHumanNavigation(request.headers)) void countGuestUpsell(request, "post_paywall");
+    if (isDocument && isHumanNavigation(request.headers)) void countGuestUpsell(request, surface);
     return "teaser";
   }
   const isPro = session.tier === "PRO" || session.bypass === true;
