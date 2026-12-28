@@ -39,7 +39,7 @@ flowchart TD
 2. Write only: `List<? super Integer>`.
 3. Read and write: `List<T>`.
 
-## 1. The compiler stops at line two
+## 1. Why `List<Integer>` can't be assigned to `List<Number>`
 
 ```java
 List<Integer> ints = new ArrayList<>();
@@ -49,7 +49,7 @@ nums.add(3.14);             // if allowed, an Integer list would hold a Double
 
 Line two fails with `List<Integer> cannot be converted to List<Number>`. Suppose it were allowed: `nums` and `ints` are the same list, line three puts `3.14` in, and later some other code takes an `Integer` out of `ints` and gets a `ClassCastException`. Java stops you early so the bug never travels that far. The word for this is invariant.
 
-## 2. Writing `sum` and `fill` for many kinds of list
+## 2. Use `? extends` to read, `? super` to write
 
 ```java
 double sum(List<? extends Number> xs) { ... }        // takes List<Integer>, List<Double>
@@ -60,9 +60,9 @@ void fill(List<? super Integer> out) { out.add(1); } // takes List<Number>, List
 
 `fill` only writes. A list of `Integer`, `Number` or `Object` can hold a `1`, so declare `? super Integer`. Reading from it only guarantees an `Object`. With `List<Number>` the `add` would still work, but the method would reject a `List<Object>`.
 
-## 3. `Collections.copy` uses both
+## 3. PECS in the `Collections.copy` signature
 
-Its signature is `copy(List<? super T> dest, List<? extends T> src)`. You read from the source, so it is `extends`; you write to the destination, so it is `super`. That is what PECS stands for: producer extends, consumer super.
+The signature is `copy(List<? super T> dest, List<? extends T> src)`. You read from the source, so it is `extends`; you write to the destination, so it is `super`. That is what PECS stands for: producer extends, consumer super.
 
 ## Follow-up questions
 

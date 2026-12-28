@@ -39,7 +39,7 @@ flowchart TD
 2. Common ones: `Function`, `Predicate`, `Consumer`, `Supplier`.
 3. A lambda that only calls an existing method becomes `User::getName`.
 
-## 1. What `filter` and `map` expect from you
+## 1. A lambda implements the interface's abstract method
 
 In `orders.stream().filter(o -> o.isPaid())`, `filter` is waiting for a `Predicate<Order>`. That interface has exactly one abstract method, `test`, so the compiler knows `o -> o.isPaid()` is the body of `test`. With two abstract methods it couldn't tell which one you meant, and it reports an error.
 
@@ -54,7 +54,7 @@ Four interfaces you meet every day:
 | `Consumer<T>` | T → nothing | `forEach(log::info)` |
 | `Supplier<T>` | nothing → T | `orElseGet(User::new)` |
 
-## 2. From `s -> s.length()` to `String::length`
+## 2. When to use a method reference instead of a lambda
 
 ```java
 Runnable r = () -> log.info("hi");               // no parameter

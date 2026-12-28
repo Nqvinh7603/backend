@@ -42,7 +42,7 @@ flowchart TD
 2. MDC là `ThreadLocal`, phải chép.
 3. Trả traceId cho client.
 
-## 1. Log trong controller có traceId, log trong `@Async` thì trống
+## 1. Vì sao `@Async` làm mất traceId
 
 Controller ghi "đã nhận đơn" kèm traceId, rồi gọi một method `@Async` để gửi mail. Dòng "gửi mail lỗi" lại không có traceId, nên lọc theo request sẽ không thấy nó.
 
@@ -59,13 +59,13 @@ ThreadPoolTaskExecutor asyncExecutor() {
 
 Khoá MDC bạn tự đặt, như `userId`, thì không được chép theo. Nếu tự viết decorator, gọi `MDC.clear()` trong `finally`, kẻo task sau in traceId của task trước. Xem thêm [ThreadLocal rò rỉ trong thread pool](https://steelreed.com/interview/concurrency/threadlocal-leak-context-propagation/).
 
-## 2. Ghi gì về một request
+## 2. Log request và response an toàn
 
 Method, path, status, thời gian xử lý và traceId là đủ cho phần lớn lần gỡ lỗi. Body thì mặc định đừng ghi, vì trong đó có thể có mật khẩu hay số thẻ. Header cũng vậy: che `Authorization` và cookie.
 
 Khi cần ghi vài trường trong body, lập danh sách trường được phép. Sau này ai thêm trường nhạy cảm mới, nó không tự lọt vào log.
 
-## 3. Khách gửi kèm một mã khi báo lỗi
+## 3. Trả traceId cho client trong header
 
 Trả traceId trong header response, client hiện nó ở màn hình lỗi. Bộ phận hỗ trợ dán mã đó vào ô tìm log là ra đúng request, rồi mở được cả trace.
 

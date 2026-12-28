@@ -39,7 +39,7 @@ Three common errors: the certificate expired, the server doesn't send the interm
 2. Browsers hide a missing chain.
 3. Alert 14 days before expiry.
 
-## 1. Ask the server which certificate it sends
+## 1. Checking the certificate with `openssl s_client`
 
 The file on disk can be right while the server sends something else, so ask from the outside:
 
@@ -54,13 +54,13 @@ The first command shows the dates and the names in the SAN. The second shows the
 
 Keep `-servername` (SNI). Without it, a server hosting several sites may return another site's certificate.
 
-## 2. Chrome opens it, Java says `PKIX path building failed`
+## 2. Missing intermediate chain: Java says `PKIX path building failed`
 
 The leaf is signed by an intermediate CA, and the server has to send that CA's certificate along with it. When it's missing, Chrome finds or downloads it, so you never see a problem. Java stops there, and so does curl, with `unable to get local issuer certificate`.
 
 In Nginx, point `ssl_certificate` at `/etc/letsencrypt/live/<name>/fullchain.pem` in place of `cert.pem`, then reload.
 
-## 3. The server is fine and the client still objects
+## 3. Client-side causes: wrong clock or missing CA
 
 Look at the client's clock: if its date is off, a valid certificate reads as "expired" or "not yet valid". If the certificate comes from your company's internal CA, Java doesn't know that CA yet, so add it to the truststore with `keytool -importcert`.
 

@@ -39,13 +39,13 @@ Drift is when real infrastructure no longer matches state, usually because someo
 2. Refactor with `moved`, no destroy.
 3. Blocks replace manual `terraform state` commands.
 
-## 1. The nightly job reports exit code 2
+## 1. Detecting drift with a scheduled `plan`
 
 In the afternoon someone opened an extra port in the console for a test and forgot to close it. That night a job runs `terraform plan -detailed-exitcode`, gets 2, which means the plan contains changes, and posts to chat. To see only what AWS changed compared with state, run `terraform plan -refresh-only`.
 
 If the port is really needed, write it into the code. If it was a mistake, `apply` puts things back.
 
-## 2. Adopting a bucket, moving a DB into a module
+## 2. Using `import` and `moved` blocks
 
 The bucket `acme-logs` was created by hand long ago, and the DB sits in the root and has to move into `module.db`. Both are declared as blocks:
 

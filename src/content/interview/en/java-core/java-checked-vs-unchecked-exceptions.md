@@ -40,21 +40,21 @@ flowchart TD
 2. When wrapping an error, always keep the original (`cause`).
 3. Don't catch an `Error` like running out of memory.
 
-## 1. `unreported exception IOException`
+## 1. The compiler makes you handle checked exceptions
 
-Call `Files.readString(path)` with nothing around it and `javac` stops on that line with this message. `IOException` extends `Exception`, so the compiler makes you choose: catch it here, or put `throws IOException` in the method signature and leave it to the caller. Whether the file exists makes no difference.
+Call `Files.readString(path)` with nothing around it and `javac` stops on that line with `unreported exception IOException`. `IOException` extends `Exception`, so the compiler makes you choose: catch it here, or put `throws IOException` in the method signature and leave it to the caller. Whether the file exists makes no difference.
 
 `IllegalArgumentException` extends `RuntimeException`. You can write `throw new IllegalArgumentException("amount < 0")` anywhere and nobody has to declare it.
 
 The two keywords are easy to mix up: `throw` throws right now, `throws` is the notice in the signature.
 
-## 2. Picking the parent of your own exception
+## 2. Choosing the parent class for a custom exception
 
 Ask whether the caller can do anything about it. If a config file is broken and there is a fallback file, checked makes sense. If an order exceeds stock, the layers in between can only pass it up, so extend `RuntimeException` and let `@RestControllerAdvice` turn it into a response.
 
 Spring adds one more reason: by default `@Transactional` rolls back only on an unchecked exception or an `Error`.
 
-## 3. Wrapping `SQLException` without losing it
+## 3. Keeping the cause when wrapping `SQLException`
 
 ```java
 try {

@@ -40,7 +40,7 @@ flowchart TD
 2. The same hash does not mean `equals`, and that is allowed.
 3. Use the same fields for both; simplest is a `record`.
 
-## 1. `contains` returns `false` right after `add`
+## 1. Forgetting `hashCode` makes `contains` return `false`
 
 ```java
 Set<Money> set = new HashSet<>();   // Money has equals, FORGOT hashCode
@@ -52,7 +52,7 @@ The two objects are `equals`, but `HashSet` doesn't ask that first. It calls `ha
 
 The compiler says nothing. The bug usually shows up as duplicates in a `Set`, or as `map.get` returning `null` for a key you know is there.
 
-## 2. Let a `record` generate both
+## 2. Using a `record` to generate `equals` and `hashCode`
 
 ```java
 record Money(long amount, String currency) {} // equals + hashCode generated
@@ -64,9 +64,9 @@ For plain data, pick a `record`: add a field later and there is no second method
 
 Don't change a field that feeds the hash while the object is a key. The new hash points to another bucket while the entry still sits in the old one, so lookups miss it.
 
-## 3. JPA entities with a generated `id`
+## 3. `equals` and `hashCode` for JPA entities
 
-This is that same problem of a hash changing midway: `id` is `null` before saving and gets a number afterwards. The entity version is covered in [Implementing equals/hashCode for a JPA entity](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+An entity with a generated `id` also has its hash change midway: `id` is `null` before saving and gets a number afterwards. The entity version is covered in [Implementing equals/hashCode for a JPA entity](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Follow-up questions
 

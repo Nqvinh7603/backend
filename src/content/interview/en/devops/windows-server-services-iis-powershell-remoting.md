@@ -40,7 +40,7 @@ The work is the same as on Linux, with different tools. Many hosts still means a
 2. PowerShell returns objects you can filter by property.
 3. Patches often reboot: drain the host from the load balancer first.
 
-## 1. Every page returns 503 after a deploy
+## 1. IIS returns 503 when the Application Pool stops
 
 IIS still accepts requests, but the site's Application Pool has stopped, so no process is left to handle them. The usual cause is a new release with missing config that keeps killing the `w3wp` process. By default, 5 crashes within 5 minutes make rapid-fail protection stop the pool.
 
@@ -55,7 +55,7 @@ Get-NetTCPConnection -LocalPort 8080               # like ss -ltnp
 
 An ASP.NET Core app that only fails during startup usually returns 500.30 while the pool keeps running. A health check in the pipeline should catch either case.
 
-## 2. Where Linux people trip up
+## 2. File locks, AD accounts and Ansible on Windows
 
 Windows locks files that are in use, so copying over them fails. The deploy script has to stop the pool, or drop an `app_offline.htm` into the site folder before copying.
 

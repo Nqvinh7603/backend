@@ -39,13 +39,13 @@ flowchart TD
 2. Input sai trả 400, không để thành 500.
 3. Lưu database bằng tên hoặc mã, không lưu `ordinal()`.
 
-## 1. Gõ nhầm `"PIAD"` mà vẫn biên dịch
+## 1. Enum chặn giá trị sai lúc biên dịch
 
-`order.setStatus("PIAD")` chạy trót lọt nếu tham số là `String`. Đơn đó nằm trong database với trạng thái không ai lọc ra được, tới khi khách hỏi mới biết. Đổi tham số sang `OrderStatus` thì gõ `OrderStatus.PIAD` là đỏ ngay trong IDE.
+Gõ nhầm `order.setStatus("PIAD")` vẫn biên dịch được nếu tham số là `String`. Đơn đó nằm trong database với trạng thái không ai lọc ra được, tới khi khách hỏi mới biết. Đổi tham số sang `OrderStatus` thì gõ `OrderStatus.PIAD` là đỏ ngay trong IDE.
 
 Thêm trạng thái mới cũng đỡ sót. `switch` dạng biểu thức mà thiếu một hằng, lại không có `default`, thì không biên dịch được.
 
-## 2. Mỗi hằng mang theo một mã
+## 2. Constructor và field của enum
 
 Enum có constructor, và nó luôn `private`. Java tự gọi đúng một lần cho mỗi hằng khi nạp class, bạn không `new` thêm được.
 
@@ -59,14 +59,14 @@ enum OrderStatus {
 
 Nhờ vậy `PAID` luôn đi cùng mã `"D"`, khỏi cần một `Map` tra mã để riêng ở chỗ khác.
 
-## 3. Client gửi `paid` viết thường
+## 3. Parse enum từ input bằng `valueOf`
 
 ```java
 OrderStatus.valueOf("paid");   // IllegalArgumentException
 OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // chuẩn hoá trước
 ```
 
-`valueOf` so đúng từng ký tự, nên `paid` không khớp `PAID`. Hãy `trim` và viết hoa trước. Vẫn không khớp thì bắt `IllegalArgumentException`, trả 400 kèm các giá trị hợp lệ; để lọt ra ngoài là thành 500, trông như server hỏng.
+`valueOf` so đúng từng ký tự, nên client gửi `paid` viết thường thì không khớp `PAID`. Hãy `trim` và viết hoa trước. Vẫn không khớp thì bắt `IllegalArgumentException`, trả 400 kèm các giá trị hợp lệ; để lọt ra ngoài là thành 500, trông như server hỏng.
 
 Phần lưu xuống database và trả qua API nằm ở câu [Lưu enum xuống DB và trả qua API](https://steelreed.com/interview/jpa-hibernate/enum-persistence-db-api/).
 

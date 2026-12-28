@@ -40,15 +40,15 @@ flowchart TD
 2. Pin versions, upgrade via PR.
 3. Don't wrap a single resource in a module.
 
-## 1. The caller only gives a name, an image and a port
+## 1. Designing module inputs and outputs
 
-Another team needs to run an ECS service. They pass those three values, and the module creates the IAM role, log group and security group. To get there, keep inputs few, each with a `description`, `type`, `validation` and a safe default. Outputs are only what the caller uses next, usually IDs and ARNs.
+Another team needs to run an ECS service. They pass only a name, an image and a port, and the module creates the IAM role, log group and security group. To get there, keep inputs few, each with a `description`, `type`, `validation` and a safe default. Outputs are only what the caller uses next, usually IDs and ARNs.
 
 Keep `provider` blocks in the root and pass them in; don't put them in child modules.
 
-## 2. One commit in the module repo changes prod
+## 2. Pinning module versions with `version` and `ref`
 
-It happens when `source` points at Git with no `ref`: `init` on a fresh CI machine takes the latest default branch, so prod gets whatever was merged last. Pin the version:
+One commit in the module repo can change prod when `source` points at Git with no `ref`: `init` on a fresh CI machine takes the latest default branch, so prod gets whatever was merged last. Pin the version:
 
 ```hcl
 module "vpc" {
@@ -62,7 +62,7 @@ module "svc" {
 
 If you write the module, renaming a resource inside it is a breaking change too, because its address in state changes. Add a `moved` block and bump the major version.
 
-## 3. When it's too early to extract
+## 3. When not to extract a module
 
 Used in one place, write it inline and extract it the second time you need it. By then you know which parts really have to be inputs.
 

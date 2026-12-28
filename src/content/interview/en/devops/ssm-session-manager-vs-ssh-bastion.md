@@ -40,7 +40,7 @@ The SSM Agent on the machine calls out to AWS, and Session Manager opens a shell
 2. IAM access, CloudTrail audit.
 3. The agent needs a way out on 443.
 
-## 1. `TargetNotConnected` on a running machine
+## 1. Fixing `TargetNotConnected` in Session Manager
 
 You type `aws ssm start-session` and get `TargetNotConnected`, while the EC2 console still says running. AWS never dials into the machine: the agent has to call out and register first. So check three things on that instance:
 
@@ -50,7 +50,7 @@ You type `aws ssm start-session` and get `TargetNotConnected`, while the EC2 con
 
 Your laptop needs the AWS CLI plus the Session Manager plugin; without the plugin `start-session` fails too.
 
-## 2. Connecting `psql` to RDS through EC2
+## 2. Tunnelling to RDS with SSM port forwarding
 
 ```bash
 aws ssm start-session --target i-0abc123 \
@@ -61,7 +61,7 @@ psql -h localhost -p 5432 -U app    # the DB stays private, nothing opened to th
 
 The connection to RDS leaves from the EC2 instance, so the RDS security group must allow that instance on port 5432.
 
-## 3. Jobs that still need SSH
+## 3. When you still need SSH
 
 Ansible and `scp` speak real SSH. Run SSH through Session Manager and they work, still with no open port. If you can't install the agent on a machine, EC2 Instance Connect Endpoint gives you SSH into the private subnet, again without a bastion.
 

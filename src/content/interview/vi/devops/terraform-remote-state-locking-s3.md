@@ -40,13 +40,13 @@ flowchart TD
 2. `use_lockfile` thay bảng DynamoDB.
 3. Không lock thì hai apply ghi đè state.
 
-## 1. Hai người cùng `apply`, một resource biến mất khỏi state
+## 1. Hai `apply` cùng lúc ghi đè state
 
 Dev A và Dev B chạy `apply` gần như cùng lúc, cả hai đọc cùng một bản state cũ. A tạo xong một load balancer và ghi state. Vài giây sau B ghi bản của mình lên, trong đó không có load balancer kia.
 
 Nó vẫn chạy trên AWS và vẫn tính tiền, nhưng Terraform không còn biết tới. Lần `apply` sau sẽ tìm cách tạo thêm một cái nữa.
 
-## 2. Một dòng để khoá
+## 2. Khoá state bằng `use_lockfile`
 
 ```hcl
 terraform {
@@ -60,9 +60,9 @@ terraform {
 }
 ```
 
-Terraform ghi file `.tflock` với điều kiện file đó chưa có. A ghi được thì B bị S3 từ chối và dừng lại, xong việc A xoá file. Cách cũ cũng khoá như vậy nhưng phải nuôi thêm một bảng DynamoDB, nên dự án mới cứ dùng `use_lockfile`.
+Terraform ghi file `.tflock` với điều kiện file đó chưa có. A ghi được thì B bị S3 từ chối và dừng lại, xong việc A xoá file. Cách cũ cũng khoá như vậy nhưng phải quản lý thêm một bảng DynamoDB, nên dự án mới hãy dùng `use_lockfile`.
 
-## 3. Ai đọc được bucket là đọc được mật khẩu
+## 3. Bảo mật bucket chứa state
 
 State có thể chứa mật khẩu DB dạng chữ thường. Vì vậy bucket phải chặn public, mã hoá bằng SSE-KMS, và chỉ CI cùng vài người có quyền. Bật versioning để state hỏng còn quay lại bản trước. Mỗi môi trường một `key`.
 
@@ -72,4 +72,4 @@ Role chạy Terraform cần `s3:GetObject`, `PutObject`, `DeleteObject` trên c�
 
 - **Lock bị kẹt vì CI chết giữa chừng?** Xác nhận không ai đang chạy, rồi `terraform force-unlock <LOCK_ID>`.
 - **Chuyển từ DynamoDB sang lockfile?** Bật cả hai một thời gian, rồi bỏ `dynamodb_table`.
-- **Bẫy:** `force-unlock` trong lúc apply của người khác còn chạy là tự tay mở đường cho hai bên ghi đè state.
+- **Bẫy:** `force-unlock` trong lúc apply của người khác còn chạy thì hai bên có thể ghi đè state của nhau.

@@ -41,9 +41,9 @@ flowchart TD
 2. Mảng so bằng `Arrays.equals`.
 3. Enum so bằng `==` là đúng và an toàn.
 
-## 1. Test xanh, lên prod admin không vào được
+## 1. Vì sao so chuỗi bằng `==` bị sai
 
-Code viết `if (role == "ADMIN")`. Trong test, `role` cũng được gán `"ADMIN"` viết thẳng, mà các chuỗi viết thẳng giống nhau thì dùng chung một object trong string pool, nên `==` ra `true`. Trên prod, `role` đọc từ request là một object mới. Chữ vẫn là ADMIN, `==` ra `false`.
+Code viết `if (role == "ADMIN")`. Trong test, `role` cũng được gán `"ADMIN"` viết thẳng, mà các chuỗi viết thẳng giống nhau thì dùng chung một object trong string pool, nên `==` ra `true`. Trên prod, `role` đọc từ request là một object mới. Chữ vẫn là ADMIN nhưng `==` ra `false`, nên admin không vào được.
 
 Dựng lại bằng `new String` là thấy ngay:
 
@@ -56,7 +56,7 @@ a.equals(b);   // true (cùng nội dung)
 
 Sửa thành `"ADMIN".equals(role)`. Đặt hằng đứng trước thì `role` có `null` cũng chỉ ra `false`, không ném lỗi.
 
-## 2. Tra cách so theo kiểu
+## 2. Cách so sánh theo từng kiểu dữ liệu
 
 | Kiểu | Cách so | Ghi chú |
 |---|---|---|

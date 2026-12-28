@@ -41,9 +41,9 @@ flowchart TD
 2. Compare arrays with `Arrays.equals`.
 3. Comparing enums with `==` is correct and safe.
 
-## 1. Tests pass, then admins are locked out in production
+## 1. Why comparing strings with `==` fails
 
-The code says `if (role == "ADMIN")`. In the test, `role` is also assigned the literal `"ADMIN"`, and identical literals share one object in the string pool, so `==` gives `true`. In production `role` is read from a request and is a new object. The letters still spell ADMIN, and `==` gives `false`.
+The code says `if (role == "ADMIN")`. In the test, `role` is also assigned the literal `"ADMIN"`, and identical literals share one object in the string pool, so `==` gives `true`. In production `role` is read from a request and is a new object. The letters still spell ADMIN, but `==` gives `false`, so admins can't get in.
 
 `new String` reproduces it right away:
 
@@ -56,7 +56,7 @@ a.equals(b);   // true (same content)
 
 Change it to `"ADMIN".equals(role)`. With the constant in front, a `null` role simply gives `false` instead of throwing.
 
-## 2. How to compare, by type
+## 2. How to compare each data type
 
 | Type | How | Note |
 |---|---|---|

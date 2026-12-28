@@ -40,15 +40,15 @@ flowchart TD
 2. Pin version, nâng qua PR.
 3. Đừng bọc một resource thành module.
 
-## 1. Người gọi chỉ khai tên, image và port
+## 1. Thiết kế input và output của module
 
-Đội khác cần chạy một service ECS. Họ đưa vào ba giá trị đó, còn IAM role, log group và security group thì module tự tạo. Muốn được vậy, giữ ít input, mỗi input có `description`, `type`, `validation` và mặc định an toàn. Output chỉ gồm thứ người gọi cần dùng tiếp, thường là ID và ARN.
+Đội khác cần chạy một service ECS. Họ chỉ truyền tên, image và port, còn IAM role, log group và security group thì module tự tạo. Muốn được vậy, giữ ít input, mỗi input có `description`, `type`, `validation` và mặc định an toàn. Output chỉ gồm thứ người gọi cần dùng tiếp, thường là ID và ARN.
 
 Block `provider` để ở root rồi truyền vào, đừng đặt trong module con.
 
-## 2. Một commit ở repo module làm đổi prod
+## 2. Khoá version module bằng `version` và `ref`
 
-Chuyện này xảy ra khi `source` trỏ tới Git mà không có `ref`: `init` trên máy CI mới lấy bản mới nhất của nhánh mặc định, ai vừa merge gì là prod nhận nấy. Khoá version lại:
+Một commit ở repo module có thể làm đổi prod khi `source` trỏ tới Git mà không có `ref`: `init` trên máy CI mới lấy bản mới nhất của nhánh mặc định, gồm cả thay đổi vừa merge. Khoá version lại:
 
 ```hcl
 module "vpc" {
@@ -62,7 +62,7 @@ module "svc" {
 
 Phía người viết module, đổi tên một resource bên trong cũng là thay đổi phá vỡ, vì địa chỉ trong state đổi theo. Thêm `moved` block và tăng version chính.
 
-## 3. Lúc chưa nên tách
+## 3. Khi nào chưa nên tách module
 
 Mới dùng ở một chỗ thì viết thẳng, tới lần thứ hai hãy rút ra. Khi đó bạn mới biết phần nào thật sự cần thành input.
 

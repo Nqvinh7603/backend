@@ -40,7 +40,7 @@ Việc vận hành giống Linux, chỉ khác công cụ. Có nhiều máy thì 
 2. PowerShell trả object, lọc được theo thuộc tính.
 3. Patch hay reboot: rút máy khỏi load balancer trước.
 
-## 1. Deploy xong, trang nào cũng ra 503
+## 1. IIS trả 503 vì Application Pool dừng
 
 IIS vẫn nhận request, nhưng Application Pool của site đã dừng nên không còn tiến trình nào xử lý. Hay gặp nhất là bản mới thiếu cấu hình làm tiến trình `w3wp` chết liên tục. Mặc định chết 5 lần trong 5 phút thì rapid-fail protection tự dừng pool.
 
@@ -55,7 +55,7 @@ Get-NetTCPConnection -LocalPort 8080               # như ss -ltnp
 
 App ASP.NET Core chỉ hỏng lúc khởi động thì thường trả 500.30, pool vẫn chạy. Bước kiểm health trong pipeline phải bắt được cả hai.
 
-## 2. Chỗ người quen Linux hay vấp
+## 2. Khoá file, tài khoản AD, Ansible trên Windows
 
 File đang chạy bị khoá, chép đè lên là lỗi. Vì vậy script deploy phải dừng pool, hoặc đặt `app_offline.htm` vào thư mục site trước khi chép.
 

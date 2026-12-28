@@ -40,13 +40,13 @@ flowchart TD
 2. `use_lockfile` replaces the DynamoDB table.
 3. Without a lock, two applies overwrite state.
 
-## 1. Two people `apply`, and a resource drops out of state
+## 1. Two `apply` runs at once overwrite state
 
 Dev A and Dev B run `apply` at almost the same time, and both read the same old state. A finishes creating a load balancer and writes state. Seconds later B writes their own copy over it, and that copy has no load balancer.
 
 It still runs on AWS and still costs money, but Terraform no longer knows about it. The next `apply` will try to create another one.
 
-## 2. One line for the lock
+## 2. Locking state with `use_lockfile`
 
 ```hcl
 terraform {
@@ -62,7 +62,7 @@ terraform {
 
 Terraform writes the `.tflock` object on the condition that it doesn't exist yet. If A gets it, S3 refuses B and B stops; A deletes the object when done. The old way locks just as well but needs a DynamoDB table on the side, so use `use_lockfile` in new projects.
 
-## 3. Whoever reads the bucket reads the passwords
+## 3. Securing the state bucket
 
 State can hold the DB password in plain text. So the bucket needs Block Public Access, SSE-KMS encryption, and access for CI and a few people only. Turn on versioning so you can go back when a state gets corrupted. Use one `key` per environment.
 

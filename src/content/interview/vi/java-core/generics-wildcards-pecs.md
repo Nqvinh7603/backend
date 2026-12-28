@@ -39,7 +39,7 @@ flowchart TD
 2. Chỉ ghi vào: `List<? super Integer>`.
 3. Vừa đọc vừa ghi: `List<T>`.
 
-## 1. Compiler chặn ở dòng thứ hai
+## 1. Vì sao `List<Integer>` không gán được cho `List<Number>`
 
 ```java
 List<Integer> ints = new ArrayList<>();
@@ -49,7 +49,7 @@ nums.add(3.14);             // nếu được phép, list Integer chứa Double
 
 Dòng hai báo `List<Integer> cannot be converted to List<Number>`. Thử giả sử nó cho qua: `nums` và `ints` là cùng một list, dòng ba bỏ `3.14` vào, rồi đoạn code khác lấy `Integer` từ `ints` ra và nhận `ClassCastException`. Java chặn sớm để lỗi không trôi tới đó. Tính chất này gọi là invariant.
 
-## 2. Viết `sum` và `fill` cho nhiều kiểu list
+## 2. Dùng `? extends` để đọc, `? super` để ghi
 
 ```java
 double sum(List<? extends Number> xs) { ... }        // nhận List<Integer>, List<Double>
@@ -60,9 +60,9 @@ void fill(List<? super Integer> out) { out.add(1); } // nhận List<Number>, Lis
 
 `fill` chỉ ghi. List của `Integer`, `Number` hay `Object` đều chứa được số `1`, nên khai `? super Integer`. Lúc đọc ra thì chỉ chắc nó là `Object`. Nếu khai `List<Number>`, method vẫn `add` được nhưng không nhận `List<Object>`.
 
-## 3. `Collections.copy` dùng cả hai
+## 3. PECS trong chữ ký của `Collections.copy`
 
-Chữ ký của nó là `copy(List<? super T> dest, List<? extends T> src)`. Nguồn để đọc nên là `extends`, đích để ghi nên là `super`. PECS viết tắt đúng chuyện này: producer extends, consumer super.
+Chữ ký của method này là `copy(List<? super T> dest, List<? extends T> src)`. Nguồn để đọc nên là `extends`, đích để ghi nên là `super`. PECS viết tắt đúng chuyện này: producer extends, consumer super.
 
 ## Câu hỏi nối tiếp
 

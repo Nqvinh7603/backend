@@ -40,11 +40,11 @@ Workspace cho nhiều state trên cùng một code và thường cùng một quy
 2. Prod: thư mục, state, account riêng.
 3. Khác biệt môi trường nằm ở biến.
 
-## 1. Quên `terraform workspace select dev`
+## 1. Rủi ro apply nhầm prod khi dùng workspace
 
 Sáng xem prod, chiều quay lại sửa dev, và terminal vẫn đứng ở workspace `prod`. Gõ `terraform apply` lúc này là code dev chạy thẳng lên prod, vì credentials AWS vẫn là một bộ. Thứ duy nhất khác nhau giữa hai workspace là tên state. Tài liệu của HashiCorp cũng nói workspace không hợp khi các môi trường cần quyền riêng.
 
-## 2. Mỗi môi trường một thư mục
+## 2. Mỗi môi trường một thư mục và state riêng
 
 ```text
 repo modules, service/    # code dùng chung, phát hành bằng Git tag
@@ -57,7 +57,7 @@ Dev đang thử v2.1.0 còn prod vẫn ở v2.0.3. Source Git khoá version bằ
 
 CI của prod assume role trong account prod, dev không có quyền đó. Có đứng nhầm thư mục thì AWS cũng từ chối. Cái giá là file backend và provider lặp lại ở từng thư mục.
 
-## 3. Chỗ workspace vẫn tiện
+## 3. Khi nào nên dùng workspace
 
 Môi trường tạm cho từng PR: tạo workspace, chạy thử, merge xong thì `destroy`. Cùng một hạ tầng lặp ở nhiều region với cùng quyền cũng hợp.
 

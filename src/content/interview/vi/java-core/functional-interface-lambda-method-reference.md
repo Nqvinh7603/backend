@@ -39,7 +39,7 @@ flowchart TD
 2. Hay gặp: `Function`, `Predicate`, `Consumer`, `Supplier`.
 3. Lambda chỉ gọi lại method có sẵn thì viết `User::getName`.
 
-## 1. Thứ mà `filter` và `map` chờ bạn đưa vào
+## 1. Lambda cài method abstract của functional interface
 
 Viết `orders.stream().filter(o -> o.isPaid())` thì `filter` đang chờ một `Predicate<Order>`. Interface này có đúng một method abstract là `test`, nên compiler biết ngay đoạn `o -> o.isPaid()` là thân của `test`. Có hai method abstract thì nó không biết bạn đang viết cái nào, và báo lỗi.
 
@@ -54,7 +54,7 @@ Bốn interface gặp hằng ngày:
 | `Consumer<T>` | T → không gì | `forEach(log::info)` |
 | `Supplier<T>` | không gì → T | `orElseGet(User::new)` |
 
-## 2. Từ `s -> s.length()` sang `String::length`
+## 2. Khi nào dùng method reference thay lambda
 
 ```java
 Runnable r = () -> log.info("hi");               // không tham số

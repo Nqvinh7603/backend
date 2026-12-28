@@ -41,13 +41,13 @@ flowchart TD
 2. OIDC, with `sub` pinned to the repo.
 3. Two roles: read-only plan, approved apply.
 
-## 1. Taking `AWS_SECRET_ACCESS_KEY` out of the repo secrets
+## 1. Replacing access keys with OIDC
 
-That key never expires by itself. If it leaks once, through a log or a rogue action, someone else can use it until a person remembers to delete it. With OIDC, GitHub signs a token for each job that lives for minutes. AWS reads which repo and environment the token belongs to and, if that matches the trust policy, hands out temporary credentials. Details: [STS AssumeRole and OIDC](https://steelreed.com/en/interview/devops/aws-sts-assume-role-cross-account-oidc/).
+An `AWS_SECRET_ACCESS_KEY` stored in the repo secrets never expires by itself. If it leaks once, through a log or a rogue action, someone else can use it until a person remembers to delete it. With OIDC, GitHub signs a token for each job that lives for minutes. AWS reads which repo and environment the token belongs to and, if that matches the trust policy, hands out temporary credentials. Details: [STS AssumeRole and OIDC](https://steelreed.com/en/interview/devops/aws-sts-assume-role-cross-account-oidc/).
 
 The claim to pin is `sub`, because `aud` is the same for every repo that uses AWS.
 
-## 2. The checks in front of prod
+## 2. Protecting the prod environment
 
 - The `prod` environment has required reviewers and only accepts the `main` branch.
 - The trust policy says `sub = repo:acme/infra:environment:prod` (repos created after 15 July 2026: `repo:acme@123/infra@456:environment:prod`).
@@ -56,7 +56,7 @@ The claim to pin is `sub`, because `aud` is the same for every repo that uses AW
 
 The "read-only" plan role still has to write the state lock file (`.tflock`), otherwise plan stops at the lock step.
 
-## 3. The PR plan is old by the time you merge
+## 3. Planning again on `main` before apply
 
 While your PR waits for review, another one merges and the infrastructure changes. So plan again on `main`, save it to a file, let the approver read it, then apply that same file:
 

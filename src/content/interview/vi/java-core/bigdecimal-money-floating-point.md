@@ -40,9 +40,9 @@ flowchart TD
 2. `divide` luôn kèm số chữ số và cách làm tròn.
 3. So bằng `compareTo`: `equals` coi `2.0` khác `2.00`.
 
-## 1. Cộng 0.1 mười lần không ra 1
+## 1. Sai số của `double` khi cộng 0.1
 
-Chạy vòng lặp đó với `double` sẽ được `0.9999999999999999`. Ở hệ 2, 0.1 là một dãy lặp vô hạn, máy phải cắt bớt nên con số cất trong RAM đã lệch từ đầu.
+Cộng 0.1 mười lần bằng `double` sẽ được `0.9999999999999999`. Ở hệ 2, 0.1 là một dãy lặp vô hạn, máy phải cắt bớt nên con số cất trong RAM đã lệch từ đầu.
 
 ```java
 0.1 + 0.2;          // 0.30000000000000004
@@ -51,9 +51,9 @@ Chạy vòng lặp đó với `double` sẽ được `0.9999999999999999`. Ở h
 
 Lệch nhỏ vậy vẫn mất tiền khi làm tròn. `1.005 * 100` ra `100.49999999999999`, nên `Math.round` trả 100, trong khi 100,5 làm tròn phải là 101.
 
-## 2. Chia 100.000 đồng cho 3 người
+## 2. Chia `BigDecimal` cần scale và `RoundingMode`
 
-Phép chia này không hết, nên phải nói rõ giữ mấy chữ số và làm tròn kiểu nào. Bỏ trống thì `BigDecimal` ném lỗi chứ không tự đoán.
+Chia 100.000 đồng cho 3 người thì không hết, nên phải nói rõ giữ mấy chữ số và làm tròn kiểu nào. Bỏ trống thì `BigDecimal` ném lỗi chứ không tự đoán.
 
 ```java
 new BigDecimal(0.1);    // 0.1000000000000000055... (mang theo sai số)
@@ -66,9 +66,9 @@ Làm tròn tới đồng thì mỗi người 33.333, cộng lại mới được
 
 Cũng nhớ gán lại kết quả: `total.add(x)` trả object mới, còn `total` giữ nguyên.
 
-## 3. `2.0` và `2.00` có bằng nhau không?
+## 3. So sánh `BigDecimal` bằng `compareTo`
 
-Với `equals` thì không, vì nó so cả số chữ số sau dấu phẩy (scale). Một số tiền đọc từ cột `NUMERIC(12,2)` ra `2.00`, đem `equals` với `2.0` trong code là `false`. So tiền thì viết `a.compareTo(b) == 0`.
+`equals` coi `2.0` và `2.00` là khác nhau, vì nó so cả số chữ số sau dấu phẩy (scale). Một số tiền đọc từ cột `NUMERIC(12,2)` ra `2.00`, đem `equals` với `2.0` trong code là `false`. So tiền thì viết `a.compareTo(b) == 0`.
 
 Cột trong database cũng phải là `DECIMAL`/`NUMERIC`. Dùng `FLOAT` thì sai số quay lại.
 

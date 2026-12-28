@@ -40,21 +40,21 @@ flowchart TD
 2. Gói lỗi lại thì luôn giữ lỗi gốc (`cause`).
 3. `Error` như hết bộ nhớ thì không bắt.
 
-## 1. `unreported exception IOException`
+## 1. Compiler bắt xử lý checked exception
 
-Gọi `Files.readString(path)` mà không làm gì thêm, `javac` dừng ở đúng dòng đó với thông báo trên. `IOException` kế thừa `Exception`, nên compiler bắt bạn chọn: `catch` tại chỗ, hoặc ghi `throws IOException` lên chữ ký method để người gọi lo. File có tồn tại hay không cũng vậy.
+Gọi `Files.readString(path)` mà không làm gì thêm, `javac` dừng ở đúng dòng đó với thông báo `unreported exception IOException`. `IOException` kế thừa `Exception`, nên compiler bắt bạn chọn: `catch` tại chỗ, hoặc ghi `throws IOException` lên chữ ký method để người gọi lo. File có tồn tại hay không cũng vậy.
 
 `IllegalArgumentException` thì kế thừa `RuntimeException`. Bạn viết `throw new IllegalArgumentException("amount < 0")` ở đâu cũng được, không ai phải khai báo.
 
 Hai từ dễ lẫn: `throw` là lệnh ném ngay lúc đó, `throws` là lời báo trước trên chữ ký.
 
-## 2. Đặt lớp cha cho exception tự viết
+## 2. Chọn lớp cha cho exception tự viết
 
 Hỏi xem người gọi có làm được gì với lỗi này không. Đọc file cấu hình hỏng thì còn file dự phòng, checked là hợp lý. Đơn hàng không đủ tồn kho thì các tầng giữa chỉ biết chuyền lên, nên chọn `RuntimeException` và để `@RestControllerAdvice` đổi thành response.
 
 Trong Spring còn một lý do nữa: `@Transactional` mặc định chỉ rollback khi gặp unchecked exception hoặc `Error`.
 
-## 3. Gói `SQLException` mà vẫn thấy lỗi gốc
+## 3. Giữ lỗi gốc khi gói `SQLException`
 
 ```java
 try {

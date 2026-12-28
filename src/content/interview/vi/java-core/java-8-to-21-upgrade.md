@@ -40,9 +40,9 @@ flowchart TD
 2. Spring Boot 3 cần Java 17, đổi `javax` sang `jakarta`.
 3. Đo latency, GC, RAM trước và sau.
 
-## 1. Build xanh, container vừa bật đã tắt
+## 1. Flag và API cũ bị xoá
 
-Log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Code không sai gì, chỉ là flag cũ trong script khởi động. Từ 8 lên 21 có vài mốc dễ vỡ như vậy:
+Container vừa bật đã tắt, log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Code không sai, lỗi ở flag cũ trong script khởi động. Từ 8 lên 21 có vài mốc dễ lỗi:
 
 | Mốc | Thay đổi | Hậu quả hay gặp |
 |---|---|---|
@@ -51,13 +51,13 @@ Log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Code không sai gì, ch�
 | 14 | xoá bộ GC CMS | JDK 14 bỏ qua flag cũ, từ 15 không khởi động |
 | 16, 17 | khoá API nội bộ, bỏ `--illegal-access` | `InaccessibleObjectException` |
 
-## 2. Thư viện đi trước JDK
+## 2. Nâng thư viện trước JDK
 
-Lombok, Mockito và agent giám sát đụng sâu vào bytecode hoặc API nội bộ, nên bản cũ hay chết trên JDK 21. Phải lên bản mới, không còn cờ nào mở khoá hàng loạt.
+Lombok, Mockito và agent giám sát đụng sâu vào bytecode hoặc API nội bộ, nên bản cũ hay lỗi trên JDK 21. Phải lên bản mới, không còn cờ nào mở khoá hàng loạt.
 
 Spring Boot thì đi hai bước: lên 2.7 trước, rồi mới sang 3 và đổi `javax.*` thành `jakarta.*`. Lúc hỏng còn biết tại bước nào.
 
-## 3. Thứ tự làm
+## 3. Các bước nâng cấp
 
 1. Kiểm kê: `jdeps --jdk-internals`, danh sách thư viện, JVM flags.
 2. Nâng công cụ build và thư viện, chạy test trên JDK mới.
@@ -70,4 +70,4 @@ Cuối 2026, dự án mới thường nhắm Java 25 và Spring Boot 4.
 
 - **Nhảy thẳng 8 lên 21 được không?** Được, nhưng vẫn phải đọc hướng dẫn nâng cấp của 9, 11, 17.
 - **Rollback thế nào?** Giữ sẵn image cũ; tính năng rủi ro bật bằng cờ (feature flag).
-- **Bẫy:** Tính công theo việc đổi số `sourceCompatibility` thì trễ hạn chắc. Phần lớn công sức nằm ở thư viện và flag.
+- **Bẫy:** Tính công theo việc đổi số `sourceCompatibility` thì dễ trễ hạn. Phần lớn công sức nằm ở thư viện và flag.

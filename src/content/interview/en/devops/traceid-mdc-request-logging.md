@@ -42,7 +42,7 @@ flowchart TD
 2. The MDC is a `ThreadLocal`; copy it across threads.
 3. Return the traceId to the client.
 
-## 1. The controller log has a traceId, the `@Async` log has none
+## 1. Why `@Async` loses the traceId
 
 The controller logs "order received" with a traceId, then calls an `@Async` method to send the email. The "email failed" line has no traceId, so filtering by request never finds it.
 
@@ -59,13 +59,13 @@ ThreadPoolTaskExecutor asyncExecutor() {
 
 MDC keys you set yourself, such as `userId`, are not copied. If you write your own decorator, call `MDC.clear()` in `finally`, or the next task prints the previous one's traceId. More in [ThreadLocal leaks in thread pools](https://steelreed.com/en/interview/concurrency/threadlocal-leak-context-propagation/).
 
-## 2. What to log about a request
+## 2. Logging requests and responses safely
 
 Method, path, status, duration and traceId are enough for most debugging. Leave bodies out by default, because they may carry passwords or card numbers. The same goes for headers: mask `Authorization` and cookies.
 
 When you do need a few body fields, keep a list of the ones allowed. If someone later adds a sensitive field, it won't slip into the logs by itself.
 
-## 3. The customer sends a code with the bug report
+## 3. Returning the traceId to the client in a header
 
 Return the traceId in a response header and let the client show it on the error screen. Support pastes that code into log search, lands on the right request, and can open the whole trace from there.
 

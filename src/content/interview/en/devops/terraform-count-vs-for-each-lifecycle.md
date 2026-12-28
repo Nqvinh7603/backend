@@ -39,7 +39,7 @@ quiz:
 2. Switching one resource on or off: `count`.
 3. Delete the block and `prevent_destroy` goes too.
 
-## 1. You remove "an" and the plan also changes "binh" and "chi"
+## 1. `count` shifts indexes when you remove an item
 
 With `count`, the list `["an", "binh", "chi"]` sits in state as `u[0]`, `u[1]`, `u[2]`. Take "an" out and two items are left: `u[0]` now has to be "binh", `u[1]` has to be "chi", and `u[2]` is deleted. A user can at least be renamed. For an S3 bucket, a new name means deleting the old bucket and creating another.
 
@@ -60,9 +60,9 @@ Put `prevent_destroy = true` on databases and the state bucket: any plan that wo
 
 `ignore_changes = [desired_count]` is for a field that autoscaling adjusts, so Terraform doesn't pull it back to the number in the code.
 
-## 3. A PR deletes the block, and `prevent_destroy` with it
+## 3. `prevent_destroy` stops working when the block is deleted
 
-The setting lives inside the resource block. Delete the block and it is gone, so Terraform plans the destroy as usual. For RDS, also set `deletion_protection = true` so AWS refuses the delete, keep backups, and read the `destroy` lines closely when you review a plan.
+`prevent_destroy` lives inside the resource block. Delete the block and it is gone, so Terraform plans the destroy as usual. For RDS, also set `deletion_protection = true` so AWS refuses the delete, keep backups, and read the `destroy` lines closely when you review a plan.
 
 ## Follow-up questions
 

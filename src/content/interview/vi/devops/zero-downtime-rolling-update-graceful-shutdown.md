@@ -43,7 +43,7 @@ sequenceDiagram
 2. `preStop` sleep trước khi tắt.
 3. Tổng thời gian dưới grace period.
 
-## 1. Hai việc chạy song song khi xoá pod
+## 1. Vì sao tắt pod gây lỗi 502
 
 Kubernetes báo gỡ pod khỏi Service, cùng lúc đó bắt đầu tắt pod. Tắt thì nhanh, còn load balancer phải vài giây sau mới biết. Trong mấy giây ấy request vẫn được gửi tới một cổng đã đóng, và người dùng nhận 502.
 
@@ -59,7 +59,7 @@ spec:
           sleep: { seconds: 10 }
 ```
 
-## 2. 10 + 25 phải nhỏ hơn 45
+## 2. Đặt `terminationGracePeriodSeconds` đủ dài
 
 `preStop` cũng tính vào `terminationGracePeriodSeconds`. Ngủ 10 giây, tắt êm tối đa 25 giây, còn dư 10 giây. Vượt 45 giây thì pod bị SIGKILL (exit 137), request dở mất theo.
 
@@ -68,7 +68,7 @@ server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-## 3. Đã có `preStop` mà vẫn 502
+## 3. Đã có `preStop` mà vẫn lỗi 502
 
 Soát lần lượt:
 
@@ -82,4 +82,4 @@ Soát lần lượt:
 - **PodDisruptionBudget có giúp không?** Không. Nó giới hạn số pod bị đuổi khi drain node hay nâng cluster, rollout không hỏi tới nó.
 - **Kafka consumer khi tắt?** Ngừng nhận việc mới, xử lý xong việc đang làm, commit offset.
 - **Kiểm chứng thế nào?** Bắn tải liên tục trong lúc rollout, số lỗi phải bằng 0.
-- **Bẫy:** Chỉ lo readiness là mới xong nửa đường pod lên. Phần lớn 502 lúc deploy đến từ pod đang tắt.
+- **Bẫy:** Chỉ cấu hình readiness thì mới lo được lúc pod khởi động. Phần lớn 502 lúc deploy đến từ pod đang tắt.

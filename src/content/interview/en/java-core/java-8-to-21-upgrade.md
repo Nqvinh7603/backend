@@ -40,9 +40,9 @@ flowchart TD
 2. Spring Boot 3 needs Java 17 and moves `javax` to `jakarta`.
 3. Measure latency, GC and memory before and after.
 
-## 1. The build is green and the container dies on start
+## 1. Flags and APIs removed between Java 8 and 21
 
-The log says `Unrecognized VM option 'UseConcMarkSweepGC'`. The code is fine; the start script still carries an old flag. Between 8 and 21 there are a few versions where things like this break:
+The build is green but the container dies on start, and the log says `Unrecognized VM option 'UseConcMarkSweepGC'`. The code is fine; the start script still carries an old flag. Between 8 and 21 there are a few versions where things like this break:
 
 | Version | Change | Typical effect |
 |---|---|---|
@@ -51,13 +51,13 @@ The log says `Unrecognized VM option 'UseConcMarkSweepGC'`. The code is fine; th
 | 14 | removes the CMS GC | JDK 14 ignores the old flag, 15 and later won't start |
 | 16, 17 | locks internals, drops `--illegal-access` | `InaccessibleObjectException` |
 
-## 2. Libraries move before the JDK
+## 2. Upgrading libraries before the JDK
 
 Lombok, Mockito and monitoring agents reach deep into bytecode or JDK internals, so old versions often fail on JDK 21. There is no longer a flag that unlocks everything at once; they need newer versions.
 
 Take Spring Boot in two steps: go to 2.7 first, then to 3 with the move from `javax.*` to `jakarta.*`. Split that way, when something breaks you know which step did it.
 
-## 3. The order of work
+## 3. Steps to upgrade from Java 8 to 21
 
 1. Inventory: `jdeps --jdk-internals`, the dependency list, JVM flags.
 2. Upgrade build tools and libraries, run the tests on the new JDK.

@@ -40,11 +40,11 @@ Workspaces give you several states over the same code and usually the same permi
 2. Prod: own directory, state and account.
 3. Environment differences live in variables.
 
-## 1. Forgetting `terraform workspace select dev`
+## 1. The risk of applying to prod with workspaces
 
 You looked at prod in the morning, came back to dev in the afternoon, and the terminal is still on the `prod` workspace. Type `terraform apply` now and dev code goes straight to prod, because the AWS credentials are the same set. The only thing that differs between the two workspaces is the state name. HashiCorp's docs also say workspaces don't fit when environments need separate access.
 
-## 2. One directory per environment
+## 2. One directory and one state per environment
 
 ```text
 modules repo, service/    # shared code, released as Git tags
@@ -57,7 +57,7 @@ Dev is trying v2.1.0 while prod stays on v2.0.3. Git sources pin a version with 
 
 Prod CI assumes a role in the prod account, and dev has no such permission. Even from the wrong directory, AWS says no. The price is backend and provider files repeated in each directory.
 
-## 3. Where workspaces are still handy
+## 3. When to use workspaces
 
 Temporary environments per PR: create a workspace, try the change, `destroy` it after the merge. The same stack repeated across regions with the same permissions fits too.
 

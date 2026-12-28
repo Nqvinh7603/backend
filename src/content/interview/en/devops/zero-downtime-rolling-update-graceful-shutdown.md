@@ -43,7 +43,7 @@ sequenceDiagram
 2. `preStop` sleep before shutdown.
 3. Total time under the grace period.
 
-## 1. Two things run in parallel when a pod is deleted
+## 1. Why shutting down a pod causes 502s
 
 Kubernetes starts removing the pod from the Service and starts shutting it down at the same moment. Shutdown is quick, while the load balancer finds out a few seconds later. In that gap requests still go to a port that is already closed, and users see a 502.
 
@@ -59,7 +59,7 @@ spec:
           sleep: { seconds: 10 }
 ```
 
-## 2. 10 + 25 has to stay under 45
+## 2. Setting a long enough `terminationGracePeriodSeconds`
 
 `preStop` counts against `terminationGracePeriodSeconds` too. Ten seconds of sleep plus at most 25 of graceful shutdown leaves 10 to spare. Go past 45 and the pod is SIGKILLed (exit 137), along with whatever it was serving.
 
@@ -68,7 +68,7 @@ server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-## 3. `preStop` is there and the 502s remain
+## 3. Still getting 502s with `preStop` in place
 
 Go through these:
 

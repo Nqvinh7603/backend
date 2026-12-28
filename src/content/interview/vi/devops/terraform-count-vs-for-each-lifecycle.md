@@ -39,7 +39,7 @@ quiz:
 2. Bật/tắt một resource: `count`.
 3. Xoá block là mất luôn `prevent_destroy`.
 
-## 1. Xoá "an" mà plan đòi sửa cả "binh" và "chi"
+## 1. `count` dịch index khi xoá phần tử
 
 Danh sách `["an", "binh", "chi"]` tạo bằng `count` nằm trong state là `u[0]`, `u[1]`, `u[2]`. Bỏ "an" đi thì `u[0]` nay phải là "binh", `u[1]` phải là "chi", còn `u[2]` bị xoá. User thì còn đổi tên được. Với S3 bucket, đổi tên nghĩa là xoá bucket cũ rồi tạo bucket mới.
 
@@ -52,7 +52,7 @@ resource "aws_iam_user" "u" {
 }
 ```
 
-## 2. Ba cờ trong `lifecycle`
+## 2. Ba tuỳ chọn trong `lifecycle`
 
 DB và bucket chứa state nên có `prevent_destroy = true`: plan nào định xoá chúng sẽ báo lỗi.
 
@@ -60,9 +60,9 @@ DB và bucket chứa state nên có `prevent_destroy = true`: plan nào định 
 
 `ignore_changes = [desired_count]` dành cho field do autoscaling chỉnh, để Terraform đừng kéo về số trong code.
 
-## 3. PR xoá block thì `prevent_destroy` đi theo
+## 3. `prevent_destroy` mất tác dụng khi xoá block
 
-Cờ này nằm trong chính block resource. Xoá block là cờ cũng biến mất, Terraform lên plan xoá như thường. Với RDS, bật thêm `deletion_protection = true` để AWS từ chối lệnh xoá, giữ backup, và đọc kỹ các dòng `destroy` khi review plan.
+`prevent_destroy` nằm trong chính block resource. Xoá block là nó cũng mất theo, Terraform lên plan xoá như thường. Với RDS, bật thêm `deletion_protection = true` để AWS từ chối lệnh xoá, giữ backup, và đọc kỹ các dòng `destroy` khi review plan.
 
 ## Câu hỏi nối tiếp
 

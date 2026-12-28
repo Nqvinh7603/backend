@@ -39,7 +39,7 @@ Ba lỗi hay gặp: chứng chỉ hết hạn, server thiếu chain trung gian, 
 2. Trình duyệt che lỗi thiếu chain.
 3. Cảnh báo trước hạn 14 ngày.
 
-## 1. Hỏi thẳng server đang gửi chứng chỉ nào
+## 1. Kiểm chứng chỉ bằng `openssl s_client`
 
 File trên đĩa đúng mà server vẫn có thể gửi bản khác, nên hỏi từ ngoài:
 
@@ -54,13 +54,13 @@ Lệnh đầu cho xem hạn và SAN, lệnh sau xem chain: chỉ một khối `B
 
 Thiếu `-servername` (SNI), server nhiều site có thể trả chứng chỉ của site khác.
 
-## 2. Chrome mở được, Java báo `PKIX path building failed`
+## 2. Thiếu chain trung gian: Java báo `PKIX path building failed`
 
 Chứng chỉ lá do một CA trung gian ký, và server phải gửi kèm chứng chỉ của CA đó. Chrome thấy thiếu thì tự tìm hoặc tải về, nên không lộ lỗi. Java thì dừng, curl cũng vậy: `unable to get local issuer certificate`.
 
 Trong Nginx, trỏ `ssl_certificate` tới `/etc/letsencrypt/live/<tên>/fullchain.pem` thay cho `cert.pem`, rồi reload.
 
-## 3. Server đúng hết mà client vẫn chê
+## 3. Lỗi phía client: sai giờ hoặc thiếu CA
 
 Xem đồng hồ máy client: lệch ngày thì chứng chỉ còn hạn cũng thành "hết hạn" hay "chưa có hiệu lực". Nếu chứng chỉ do CA nội bộ ký thì phải thêm CA đó vào truststore của Java bằng `keytool -importcert`.
 

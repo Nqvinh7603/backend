@@ -39,13 +39,13 @@ flowchart TD
 2. Bad user input returns 400, not 500.
 3. Store the name or a code in the database, never `ordinal()`.
 
-## 1. A typo like `"PIAD"` still compiles
+## 1. Enums catch wrong values at compile time
 
-`order.setStatus("PIAD")` goes through without complaint when the parameter is a `String`. The order sits in the database with a status no filter finds, until a customer asks about it. Make the parameter an `OrderStatus` and `OrderStatus.PIAD` turns red in the IDE at once.
+A typo like `order.setStatus("PIAD")` still compiles when the parameter is a `String`. The order sits in the database with a status no filter finds, until a customer asks about it. Make the parameter an `OrderStatus` and `OrderStatus.PIAD` turns red in the IDE at once.
 
 Adding a status gets safer too. A `switch` expression that misses a constant and has no `default` won't compile.
 
-## 2. Each constant carries its own code
+## 2. Enum constructors and fields
 
 An enum can have a constructor, and it is always `private`. Java calls it exactly once per constant when the class is initialized; you can't `new` another one.
 
@@ -59,14 +59,14 @@ enum OrderStatus {
 
 So `PAID` always travels with its code `"D"`, and there is no separate lookup `Map` to maintain.
 
-## 3. The client sends `paid` in lowercase
+## 3. Parsing an enum from input with `valueOf`
 
 ```java
 OrderStatus.valueOf("paid");   // IllegalArgumentException
 OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // normalise first
 ```
 
-`valueOf` compares character by character, so `paid` doesn't match `PAID`. Trim and uppercase it first. If it still doesn't match, catch the `IllegalArgumentException` and return 400 with the valid values; let it escape and it becomes a 500, as if your server had broken.
+`valueOf` compares character by character, so a lowercase `paid` from the client doesn't match `PAID`. Trim and uppercase it first. If it still doesn't match, catch the `IllegalArgumentException` and return 400 with the valid values; let it escape and it becomes a 500, as if your server had broken.
 
 Saving to the database and returning it from an API are covered in [Storing enums in the DB and returning them via the API](https://steelreed.com/en/interview/jpa-hibernate/enum-persistence-db-api/).
 

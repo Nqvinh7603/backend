@@ -41,13 +41,13 @@ flowchart TD
 2. OIDC, khoá `sub` theo repo.
 3. Hai role: plan chỉ đọc, apply có duyệt.
 
-## 1. Bỏ `AWS_SECRET_ACCESS_KEY` khỏi secret của repo
+## 1. Thay access key bằng OIDC
 
-Key đó không tự hết hạn. Lộ một lần, qua log hay một action lạ, là người khác dùng được tới khi có ai nhớ ra mà xoá. Với OIDC, GitHub ký cho mỗi job một token sống vài phút. AWS đọc xem token thuộc repo và environment nào, khớp trust policy thì cấp credentials tạm. Chi tiết: [STS AssumeRole và OIDC](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/).
+`AWS_SECRET_ACCESS_KEY` lưu trong secret của repo không tự hết hạn. Lộ một lần, qua log hay một action lạ, là người khác dùng được tới khi có ai nhớ ra mà xoá. Với OIDC, GitHub ký cho mỗi job một token sống vài phút. AWS đọc xem token thuộc repo và environment nào, khớp trust policy thì cấp credentials tạm. Chi tiết: [STS AssumeRole và OIDC](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/).
 
 Claim cần khoá là `sub`, vì `aud` của mọi repo dùng AWS đều giống nhau.
 
-## 2. Các lớp chặn trước prod
+## 2. Các lớp bảo vệ môi trường prod
 
 - Environment `prod` có người duyệt bắt buộc và chỉ nhận nhánh `main`.
 - Trust policy ghi `sub = repo:acme/infra:environment:prod` (repo tạo sau 15/7/2026: `repo:acme@123/infra@456:environment:prod`).
@@ -56,7 +56,7 @@ Claim cần khoá là `sub`, vì `aud` của mọi repo dùng AWS đều giống
 
 Role plan tuy "chỉ đọc" vẫn phải ghi được file lock của state (`.tflock`), không thì plan dừng ngay ở bước lock.
 
-## 3. Plan trên PR đã cũ lúc merge
+## 3. Plan lại trên `main` trước khi apply
 
 Trong lúc PR chờ review, một PR khác merge trước và hạ tầng đổi. Vì vậy hãy plan lại trên `main`, lưu ra file, cho người duyệt đọc rồi apply đúng file đó:
 

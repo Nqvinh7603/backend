@@ -39,13 +39,13 @@ Drift là khi hạ tầng thật lệch với state, thường do ai đó sửa 
 2. Refactor dùng `moved`, không destroy.
 3. Block thay lệnh `terraform state` tay.
 
-## 1. Job ban đêm báo exit code 2
+## 1. Phát hiện drift bằng `plan` chạy theo lịch
 
 Buổi chiều có người mở thêm một port trên console để thử rồi quên đóng. Đêm đó job chạy `terraform plan -detailed-exitcode`, trả về 2, nghĩa là plan có thay đổi, và nhắn vào chat. Muốn xem riêng phần AWS đã đổi so với state thì chạy `terraform plan -refresh-only`.
 
 Port đó cần thật thì viết nó vào code. Mở nhầm thì `apply` để đưa về như cũ.
 
-## 2. Nhận bucket có sẵn, dời DB vào module
+## 2. Dùng block `import` và `moved`
 
 Bucket `acme-logs` được tạo tay từ trước, còn DB đang ở root, cần chuyển vào `module.db`:
 

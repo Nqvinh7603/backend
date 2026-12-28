@@ -40,7 +40,7 @@ SSM Agent trên máy tự gọi ra AWS, Session Manager mở shell qua kết n�
 2. Quyền theo IAM, CloudTrail ghi lại.
 3. Agent cần đường ra 443.
 
-## 1. `TargetNotConnected` dù máy đang chạy
+## 1. Sửa lỗi `TargetNotConnected` của Session Manager
 
 Gõ `aws ssm start-session` thì nhận `TargetNotConnected`, trong khi console EC2 vẫn báo running. AWS không tự gọi vào máy: agent phải gọi ra và đăng ký trước. Vậy nên kiểm ba thứ trên máy đó:
 
@@ -50,7 +50,7 @@ Gõ `aws ssm start-session` thì nhận `TargetNotConnected`, trong khi console 
 
 Còn laptop của bạn cần AWS CLI kèm Session Manager plugin, thiếu plugin thì `start-session` cũng lỗi.
 
-## 2. Nối `psql` tới RDS qua EC2
+## 2. Mở tunnel tới RDS bằng SSM port forwarding
 
 ```bash
 aws ssm start-session --target i-0abc123 \
@@ -61,7 +61,7 @@ psql -h localhost -p 5432 -U app    # DB vẫn private, không mở gì ra inter
 
 Kết nối tới RDS đi ra từ EC2, nên security group của RDS phải cho EC2 đó vào port 5432.
 
-## 3. Những việc vẫn cần SSH
+## 3. Khi nào vẫn cần SSH
 
 Ansible và `scp` nói chuyện bằng SSH thật. Cho SSH chạy xuyên qua Session Manager là dùng được, vẫn không mở port. Máy nào không cài được agent thì dùng EC2 Instance Connect Endpoint để SSH vào private subnet, cũng khỏi cần bastion.
 

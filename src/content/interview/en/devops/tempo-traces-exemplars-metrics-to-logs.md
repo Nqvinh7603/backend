@@ -39,19 +39,19 @@ flowchart LR
 2. Exemplars link metrics to traces.
 3. Every log line needs the traceId.
 
-## 1. Clicking a dot on the p99 chart
+## 1. Exemplars link metrics to traces
 
 The p99 of `/checkout` jumps to 3 seconds, and the chart has a few small dots on it. Each dot is an exemplar: the traceId of one sample request, stored with the histogram without adding a series. Click it and Grafana asks Tempo for that traceId and opens that slow trace.
 
 Because Tempo looks up by traceId, it needs no full index. The cost shows when you search by condition: TraceQL has to scan blocks, which is slower than a direct traceId lookup.
 
-## 2. The jump to logs comes back empty
+## 2. Why a trace shows no logs
 
 The trace opens, but "Logs for this span" returns nothing. The usual reason is a name mismatch: logs write `trace_id` while the query and the regex look for `traceId`. Pick one name and use it in every service.
 
 If only the logs from `@Async` methods are missing, the traceId was dropped at the thread switch, since the MDC doesn't follow along. Use Micrometer context propagation on the executor.
 
-## 3. Where each link is switched on
+## 3. Configuring the links between metrics, traces and logs
 
 | Link | Setup |
 |---|---|

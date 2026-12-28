@@ -40,7 +40,7 @@ flowchart TD
 2. Cùng hash chưa chắc `equals`, vẫn hợp lệ.
 3. Dùng cùng các field cho cả hai, gọn nhất là `record`.
 
-## 1. Vừa `add` xong mà `contains` trả `false`
+## 1. Quên `hashCode` làm `contains` trả `false`
 
 ```java
 Set<Money> set = new HashSet<>();   // Money có equals, QUÊN hashCode
@@ -52,7 +52,7 @@ Hai object này `equals` nhau, nhưng `HashSet` không hỏi tới `equals` ngay
 
 Compiler không báo gì. Lỗi thường lộ ra dưới dạng `Set` có phần tử trùng, hoặc `map.get` trả `null` dù key rõ ràng đã có.
 
-## 2. Để `record` sinh cả hai
+## 2. Dùng `record` để sinh `equals` và `hashCode`
 
 ```java
 record Money(long amount, String currency) {} // tự sinh equals + hashCode
@@ -64,9 +64,9 @@ Chỉ chứa dữ liệu thì chọn `record`, sau này thêm field cũng không
 
 Field đã tính vào hash thì đừng đổi khi object đang làm key. Đổi xong hash mới chỉ sang bucket khác, còn entry vẫn nằm ở bucket cũ, tìm không ra nữa.
 
-## 3. Entity JPA có `id` tự sinh
+## 3. `equals` và `hashCode` cho entity JPA
 
-Đây là đúng tình huống đổi hash giữa chừng: `id` là `null` trước khi lưu, lưu xong mới có số. Cách viết riêng cho entity nằm ở câu [Cài equals/hashCode cho entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+Entity có `id` tự sinh cũng bị đổi hash giữa chừng: `id` là `null` trước khi lưu, lưu xong mới có số. Cách viết riêng cho entity nằm ở câu [Cài equals/hashCode cho entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Câu hỏi nối tiếp
 
