@@ -4,14 +4,13 @@ goal: Let the machine re-check the rules of your app every time you change the c
 minutes: 35
 ---
 
-Your `requests.http` holds 22 requests. Today you change one line in `ExpenseService`, and to be sure nothing broke you send every one of them and read every answer. The first time you do all 22. By the tenth time you send the three or four you are used to, and the bug is in one you skipped.
+Your `requests.http` holds 22 requests. Today you change one line in `ExpenseService`, and to be sure nothing broke you send every one of them and read every answer. The first time you do all 22. By the tenth time you send only the three or four you know best, and the bug is in one you skipped.
 
-Comparing a result with what you expected is work a machine can do, and it never gets bored.
+Comparing the actual result with the expected one is work a machine can do, and it runs every check every time.
 
-## Let the code compare for you
+## Write a method that compares results, the idea of unit tests
 
-Take one small rule: an expense may not be dated tomorrow.
-
+Take one rule of the app: an expense may not be dated in the future.
 ```java run
 import java.time.LocalDate;
 
@@ -40,15 +39,15 @@ Passed: today is not in the future
 Passed: tomorrow is in the future
 ```
 
-There is nothing clever in `check`. If the result is what you expected, it moves on; if not, it throws and says what was different. A method that tries out a small part of the app and compares the result like this is called a unit test.
+If the result is what you expected, `check` prints "Passed". If not, it throws an error that states the expected value and the actual one. A method that tries out a small part of the app and compares the result like this is called a unit test.
 
-The "small part" is usually one class running alone, with no server and no database. That is why dozens of tests finish in a few seconds, and why you will actually run them after each change.
+The "small part" is usually one class running alone, with no server and no database. That is why dozens of tests finish in a few seconds, and why it is practical to run them after each change.
 
-## A first test for ExpenseService
+## Write a unit test for ExpenseService with JUnit and Mockito
 
-In the project you do not have to write `check` yourself. `spring-boot-starter-webmvc-test` in your `pom.xml` has been bringing in three libraries since day one: JUnit finds the tests and runs them, AssertJ compares results with `assertThat`, and Mockito makes stand-ins.
+In the project you do not have to write `check` yourself. `spring-boot-starter-webmvc-test` in your `pom.xml` already includes three libraries: JUnit finds the tests and runs them, AssertJ compares results with `assertThat`, and Mockito creates fake objects that replace real ones.
 
-You need stand-ins because `ExpenseService` asks for three repositories, and a real repository needs a database. Mockito creates an object with all the methods of a repository and nothing inside. That object is called a mock.
+You need fake objects because the constructor of `ExpenseService` takes three repositories, and a real repository needs a database. Mockito creates an object that has all the methods of a repository but no code behind them. That object is called a mock.
 
 Create `ExpenseServiceTest.java` in `src/test/java/com/example/expenses/expense`:
 
@@ -104,17 +103,17 @@ class ExpenseServiceTest {
 What is new in there:
 
 - `import static` lets you call a `static` method without the class name in front.
-- `@Test` (`org.junit.jupiter.api`) is the label that tells JUnit which methods are tests.
-- `mock(...)` makes a stand-in. Until you tell it otherwise, its methods return `null`, `0` or an empty list, depending on the type.
-- `when(...).thenAnswer(...)` is an instruction: whoever calls `save` with anything gets that same thing back.
-- `isThrownBy` demands that the code in the lambda throws exactly this kind of exception.
-- `verifyNoInteractions(expenses)` demands that nobody has called the repository, so nothing was saved.
+- `@Test` (`org.junit.jupiter.api`) is the annotation that tells JUnit which methods are tests.
+- `mock(...)` creates a mock. Until you define a result, its methods return `null`, `0` or an empty list, depending on the return type.
+- `when(...).thenAnswer(...)` defines a result for the mock: when `save` is called with any object (`any()`), it returns that same object.
+- `isThrownBy` checks that the code in the lambda throws this kind of exception.
+- `verifyNoInteractions(expenses)` checks that no method of this repository was called, so nothing was saved.
 
-Click the green triangle next to the class name. Both tests are green.
+Click the green triangle next to the class name to run them. Both tests are green, so they passed. Red means failed.
 
-## Make it fail once
+## Break the code to see whether the unit test fails
 
-A test that is green from the start has not yet shown that it guards anything. Open `ExpenseService`, turn the line `rejectFutureDate(request.spentOn());` in `create` into a comment, and run again. `rejectsAnExpenseOfTomorrow` goes red:
+A test that is green from the start has not yet shown that it can catch a mistake. Open `ExpenseService`, turn the line `rejectFutureDate(request.spentOn());` in `create` into a comment, and run again. `rejectsAnExpenseOfTomorrow` goes red:
 
 ```text
 Expecting actual throwable to be an instance of:
@@ -123,11 +122,11 @@ but was:
   java.lang.NullPointerException: Cannot invoke "com.example.expenses.expense.Expense.getCategory()" because "expense" is null
 ```
 
-With the rule gone, the code went on to `save`, the mock had no instructions and returned `null`, and the code tripped over that `null`. So the test is red because the rule is missing, which is what it is there to notice. Put the line back, run again, green.
+With the rule gone, the code went on to `save`, the mock had no defined result and returned `null`, and the code called a method on that `null`, which threw a different error. The test is red, so it did notice that the rule is missing. Uncomment the line and run again, and the test is green.
 
-Some tests can never go red. `assertThat(created.amount());` has lost the comparison that should follow, so it checks nothing. When you later let an AI write tests, try the same trick: break one line of code and see whether anything complains.
+Some tests can never go red. `assertThat(created.amount());` is missing the comparison that should follow, so it checks nothing. When you let an AI write tests, do the same: break one line of code and see whether any test goes red.
 
-## How JUnit calls those methods
+## Write a tiny JUnit to understand how it runs tests
 
 JUnit is only a program that calls your methods. One that finishes without throwing has passed. In miniature it looks like this, where `Runnable` is an interface that ships with Java and has one method, `run()`, and `Throwable` is the parent of every kind of error:
 
@@ -166,17 +165,17 @@ RED   takes 10 percent off: expected 90000, got 99990
 GREEN splits by three
 ```
 
-The middle one is red and the one after it still runs. The real JUnit also creates a new `ExpenseServiceTest` object for every `@Test` method, so each test gets fresh mocks, untouched by the instructions of the one before.
+The middle one is red and the one after it still runs. The real JUnit also creates a new `ExpenseServiceTest` object for every `@Test` method, so results defined for a mock in one test do not affect another.
 
-## A clock that stands still
+## Use Clock.fixed to test a rule that depends on today's date
 
-The service receives one more thing from outside: the clock. In the test, `Clock` stands still at 1:30 in the morning of 21 December 2026, so "tomorrow" is always the 22nd. If the service called `LocalDate.now()` instead of `LocalDate.now(clock)`, then from 22 December 2026 on `rejectsAnExpenseOfTomorrow` would be red although nobody touched the code. A test has to give the same result whatever day you run it.
+The constructor of the service also takes a `Clock`, an object that tells the current time. In the test, `Clock.fixed` creates a clock that always returns 1:30 in the morning of 21 December 2026, Vietnam time, so "tomorrow" is always the 22nd. If the service called `LocalDate.now()` instead of `LocalDate.now(clock)`, then from 22 December 2026 on `rejectsAnExpenseOfTomorrow` would be red although nobody touched the code. A test has to give the same result whatever day you run it.
 
 ## Your turn
 
 Write a third test, `rejectsACategoryOfAnotherUser`: user 1 puts an expense into category 9, which is not theirs.
 
-1. Tell the mock: `when(categories.findByIdAndOwnerId(9L, 1L)).thenReturn(Optional.empty());`
+1. Define the result for the mock: `when(categories.findByIdAndOwnerId(9L, 1L)).thenReturn(Optional.empty());`
 2. Call `create` with 21 December and category `9L`. Expect an `InvalidFieldException` whose `getField()` is `categoryId`, and no call to the expense repository.
 3. In `rejectFutureDate`, change `spentOn.isAfter(...)` to `!spentOn.isBefore(...)`. Run again: the "today" test must be red and say `must not be in the future`. The third test is red too, because the date stops it before it reaches the category. Put the code back.
 4. Run it on the command line (Windows: `.\mvnw.cmd`):
@@ -194,15 +193,15 @@ Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
 ## Check yourself
 
 ::::deep[Why not test the date rule by starting the whole app and sending a request?]
-You would wait for the app to start, and it needs a database. When something fails, you still have to find out whether the cause is JSON, login, SQL or the rule. A red unit test leaves you one place to look.
+You would wait for the app to start, and it needs a database. When something fails, you still have to find out whether the cause is JSON, login, SQL or the rule. When a unit test is red, you only have to look in the class being tested.
 ::::
 
 ::::deep[What happens if you remove `when(expenses.save(any()))...` from the first test?]
-`save` returns `null`, `ExpenseResponse.from` throws a `NullPointerException`, and the test is red. The code is fine. The test did not give the mock enough instructions.
+`save` returns `null`, `ExpenseResponse.from` throws a `NullPointerException`, and the test is red. The code is fine. The test did not define what the mock should return.
 ::::
 
 ::::deep[Every unit test is green. Does that mean the app works?]
-No. A mock does not know whether the SQL is right, whether the JSON can be read, or who may come in. The next two lessons take care of those.
+No. A mock does not know whether the SQL is right, whether the JSON can be read, or which users may call the API. The next two lessons show how to test those parts.
 ::::
 
 ## When an interviewer asks
@@ -210,5 +209,5 @@ No. A mock does not know whether the SQL is right, whether the JSON can be read,
 :::interview[How do you test a rule that depends on today's date?]{level=junior}
 **I do not call `LocalDate.now()` directly. The service receives a `Clock` through its constructor, and the test passes in `Clock.fixed`.**
 
-That lets the test hit the exact border between "today" and "tomorrow", time zone included, and give the same result on any day. I also make the test fail once before I trust it.
+That lets the test hit the exact border between "today" and "tomorrow", time zone included, and give the same result on any day. I also make the test fail once to be sure it can catch the mistake.
 :::

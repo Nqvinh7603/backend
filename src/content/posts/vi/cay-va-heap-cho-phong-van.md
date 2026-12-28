@@ -17,18 +17,18 @@ Phần lớn đề về cây giải được bằng cách hỏi hai con trước
 :::
 
 ::::sheet
-### Duyệt cây nhị phân
-Mỗi nút có tối đa hai con. **DFS** đi sâu bằng stack (hoặc call stack), **BFS** đi từng tầng bằng queue.
+### Bốn cách duyệt cây nhị phân
+Mỗi nút có tối đa hai con. **DFS** đi sâu từng nhánh nhờ stack, **BFS** đi từng tầng nhờ queue.
 
 | Cách duyệt | Thứ tự | Dùng khi |
 | --- | --- | --- |
 | Preorder | gốc, trái, phải | sao chép, serialize |
-| Inorder | trái, gốc, phải | BST ra dãy tăng |
-| Postorder | trái, phải, gốc | chiều cao, xoá cây |
-| Level order | từng tầng | in theo tầng, gần gốc nhất |
+| Inorder | trái, gốc, phải | lấy dãy tăng dần từ BST |
+| Postorder | trái, phải, gốc | tính chiều cao, xoá cây |
+| Level order | từng tầng | in theo tầng |
 
-### Khuôn hỏi hai con rồi gộp
-Hầu hết bài cây là đệ quy **hỏi hai con rồi gộp**: chiều cao, đường kính, LCA đều O(n). Cây lệch sâu n thì dùng stack tường minh.
+### Giải bài cây nhị phân bằng đệ quy
+Hàm đệ quy tính kết quả ở hai con rồi gộp ở nút cha, nên chiều cao, đường kính và LCA đều tốn O(n). Cây quá sâu thì dùng vòng lặp với stack riêng.
 
 ```mermaid
 flowchart TD
@@ -39,8 +39,8 @@ flowchart TD
   Q -->|"Median luồng số"| T["Hai heap"]
 ```
 
-### Kiểm tra BST bằng khoảng
-**BST**: mọi nút trái nhỏ hơn, mọi nút phải lớn hơn **cả cây con**. Truyền khoảng `(low, high)` xuống, không chỉ so với con trực tiếp.
+### Kiểm tra BST bằng khoảng giá trị low, high
+Trong **BST**, cả cây con trái nhỏ hơn nút cha, cả cây con phải lớn hơn. Hàm kiểm tra phải truyền khoảng `(low, high)` xuống từng nút.
 
 ```java
 boolean valid(TreeNode n, long low, long high) {
@@ -52,44 +52,44 @@ boolean valid(TreeNode n, long low, long high) {
 }
 ```
 
-### Heap và PriorityQueue
-**Heap** là cây gần đầy đủ lưu trong mảng, cha luôn nhỏ hơn con (min-heap). Xem nhỏ nhất O(1), thêm hoặc lấy O(log n).
+### Heap và PriorityQueue trong Java
+**Heap** là cây nhị phân lưu trong mảng, ở min-heap thì cha không lớn hơn con. Xem số nhỏ nhất tốn O(1), thêm hoặc lấy ra tốn O(log n).
 
-- `new PriorityQueue<>()` mặc định là **min-heap**
-- Max-heap: `Comparator.reverseOrder()`
-- `remove(o)` bất kỳ là O(n): tránh trong vòng lặp
-- Duyệt bằng `for` không ra thứ tự; phải `poll()` lần lượt
+- `new PriorityQueue<>()` mặc định là min-heap
+- Muốn max-heap thì truyền `Comparator.reverseOrder()`
+- `remove(o)` tốn O(n), nên tránh gọi trong vòng lặp
+- Vòng `for` không đi theo thứ tự, phải `poll()` từng cái
 
-### Top-K, median, TreeMap
-Giữ **min-heap kích thước K** để lấy K số lớn nhất: gốc là số cần vứt đi. Cần "gần x nhất" trên tập đang đổi thì dùng `TreeMap`.
+### Tìm top-K, trung vị và giá trị gần nhất
+Giữ một min-heap K phần tử để lấy K số lớn nhất. Tìm giá trị gần x nhất trong tập hay thay đổi thì dùng `TreeMap`.
 
 | Bài toán | Cách | Chi phí |
 | --- | --- | --- |
 | Top-K lớn nhất | Min-heap kích thước K | O(n log K) |
-| Median luồng số | Max-heap + min-heap | Thêm O(log n) |
-| Gộp K danh sách | Heap các đầu danh sách | O(N log k) |
-| Lân cận ≤ x, ≥ x | `TreeMap` floor, ceiling | O(log n) |
+| Trung vị của luồng số | Max-heap và min-heap | Mỗi lần thêm O(log n) |
+| Gộp K danh sách đã sắp | Heap các phần tử đầu | O(N log K) |
+| Giá trị gần x nhất | `floorKey`, `ceilingKey` của `TreeMap` | O(log n) |
 
 ### Ghi nhớ
-- DFS tốn O(chiều cao), BFS tốn O(độ rộng).
-- Inorder của BST ra dãy tăng: dùng tìm phần tử nhỏ thứ k.
-- Hai heap của median lệch nhau tối đa một phần tử.
-- Dữ liệu ở DB: để `ORDER BY ... LIMIT K` có index làm.
+- DFS tốn bộ nhớ O(chiều cao), BFS tốn O(độ rộng).
+- Duyệt inorder BST ra dãy tăng, nên tìm được số nhỏ thứ k.
+- Hai heap tính trung vị lệch nhau tối đa một phần tử.
+- Dữ liệu đã ở database thì dùng `ORDER BY ... LIMIT K`.
 ### Điểm phỏng vấn
-- `PriorityQueue` là min hay max-heap? → Min-heap; max-heap truyền `reverseOrder()`.
-- 100 số lớn nhất trong 10 triệu? → Min-heap kích thước 100, O(n log K).
-- Median luồng quá lớn cho RAM? → Đếm bucket hoặc t-digest, HDRHistogram.
+- `PriorityQueue` là min hay max-heap? → Mặc định là min-heap.
+- Lấy 100 số lớn nhất trong 10 triệu số? → Dùng min-heap 100 phần tử, tốn O(n log K).
+- Tính trung vị khi luồng số không vừa RAM? → Tính gần đúng bằng t-digest hoặc HDRHistogram.
 ### Lỗi thường gặp
-- Đệ quy trên cây lệch 100.000 nút: `StackOverflowError`.
-- Comparator viết `b - a`: tràn số, heap xếp nhầm không báo lỗi.
-- Kiểm tra BST chỉ so cha với con trực tiếp.
+- Đệ quy trên cây lệch 100.000 nút gây `StackOverflowError`.
+- Comparator `b - a` bị tràn số, heap xếp sai mà không báo lỗi.
+- Hàm kiểm tra BST chỉ so nút cha với con trực tiếp.
 ::::
 
 Người phỏng vấn đưa bạn một cây nhị phân và hỏi: đường đi dài nhất giữa hai nút bất kỳ có mấy cạnh? Tên gọi của nó là đường kính của cây. Bạn nhìn cây, thấy có quá nhiều cặp nút, và bắt đầu nghĩ tới chuyện thử hết.
 
 Thử đứng ở một nút duy nhất. Đường dài nhất đi qua nút này phải xuống sâu hết cỡ ở bên trái, rồi xuống sâu hết cỡ ở bên phải. Vậy nó chỉ cần hỏi mỗi con một câu: phía bạn sâu bao nhiêu?
 
-## Hỏi hai con rồi gộp lại
+## Tính đường kính cây nhị phân bằng đệ quy
 
 ```java
 int best = 0;                                 // đường kính lớn nhất tìm được
@@ -102,23 +102,23 @@ int height(TreeNode n) {
 }
 ```
 
-Để ý có hai con số khác nhau. `l + r` là câu trả lời nếu đường đi gãy khúc ở đây. `1 + max(l, r)` là thứ nút cha cần, vì đi tiếp lên trên thì chỉ mang theo được một nhánh. Nhiều người trả nhầm số thứ nhất và loay hoay cả buổi.
+Để ý có hai con số khác nhau. `l + r` là câu trả lời nếu đường đi gãy khúc ở đây. `1 + max(l, r)` là thứ nút cha cần, vì đi tiếp lên trên thì chỉ mang theo được một nhánh. Nhiều người trả nhầm số thứ nhất rồi mất cả buổi tìm lỗi.
 
 Mỗi nút được ghé một lần, nên O(n). Chiều cao, tổ tiên chung gần nhất, cây có cân không, đều là hàm này với phần gộp khác đi. Vì vậy khi gặp đề lạ, cứ nói thành tiếng: "nếu hai con đã trả lời xong thì em làm gì ở nút này". Người phỏng vấn nghe được bạn đang nghĩ gì, và thường câu đó cũng chính là lời giải.
 
 Nói xong độ phức tạp thì nhắc thêm một ý về stack. Đệ quy tốn stack theo chiều cao cây, cây cân thì chỉ vài chục tầng, còn cây lệch 100.000 nút là `StackOverflowError`. Cách viết bằng vòng lặp có ở [bài đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/).
 
-## Khi đề nhắc tới tầng
+## Duyệt cây theo tầng bằng queue và duyệt BST theo thứ tự
 
-"In cây theo từng tầng", "nút lá gần gốc nhất": hỏi hai con không còn tiện nữa, vì các nút cùng tầng nằm ở những nhánh khác nhau. Dùng một `ArrayDeque` làm hàng đợi, lấy một nút ra thì đẩy hai con của nó vào cuối. Chỗ hay sai là quên đọc `queue.size()` ra một biến trước vòng `for`. Con số đó cho biết tầng này có mấy nút, để lâu nó đổi vì các con đã chen vào.
+Với đề như "in cây theo từng tầng" hay "tìm nút lá gần gốc nhất", cách hỏi hai con không còn tiện nữa, vì các nút cùng tầng nằm ở những nhánh khác nhau. Dùng một `ArrayDeque` làm hàng đợi, lấy một nút ra thì đẩy hai con của nó vào cuối. Chỗ hay sai là quên đọc `queue.size()` ra một biến trước vòng `for`. Con số đó cho biết tầng này có mấy nút. Đọc muộn thì nó đã đổi, vì các nút con được thêm vào queue.
 
 Còn khi đề nói đây là cây tìm kiếm nhị phân (BST), hãy nhớ mọi nút bên trái đều nhỏ hơn, mọi nút bên phải đều lớn hơn, tính cả cháu chắt. Duyệt trái, gốc, phải sẽ ra dãy tăng dần, nên "phần tử nhỏ thứ k" chỉ là đếm tới k rồi dừng.
 
-## Một trăm số lớn nhất trong mười triệu
+## Tìm K số lớn nhất bằng PriorityQueue
 
-Sắp cả mười triệu số rồi lấy 100 số đầu thì đúng, nhưng phí. Bạn chỉ cần giữ 100 ứng viên tốt nhất từ đầu tới giờ. Có số mới thì so với ứng viên yếu nhất, thắng thì thế chỗ.
+Đề cho mười triệu số và cần 100 số lớn nhất. Sắp xếp hết rồi lấy 100 số đầu thì đúng, nhưng tốn công thừa. Bạn chỉ cần giữ 100 số lớn nhất từ đầu tới giờ. Có số mới thì so với số nhỏ nhất trong nhóm đó, lớn hơn thì thay vào.
 
-Việc "cho xem phần tử yếu nhất" là việc của heap, trong Java là `PriorityQueue`. Mặc định nó để số nhỏ nhất ở đầu (min-heap), vừa khéo là số cần loại:
+Heap cho xem ngay phần tử nhỏ nhất, trong Java là `PriorityQueue`. Mặc định nó để số nhỏ nhất ở đầu (min-heap), đúng là số cần loại:
 
 ```java
 static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4], k=2 -> 5
@@ -144,11 +144,11 @@ max.offer(2_000_000_000);
 max.peek();                                   // -2000000000
 ```
 
-Hai tỉ trừ âm hai tỉ là bốn tỉ, vượt quá `int` và quay về số âm. Heap tưởng số âm kia lớn hơn. Không có exception nào, chỉ có kết quả sai. Viết `new PriorityQueue<>(Comparator.reverseOrder())` là xong, dài hơn vài chữ mà không phải nghĩ.
+Hai tỉ trừ âm hai tỉ là bốn tỉ, vượt quá `int` và quay về số âm. Vì vậy heap xếp số âm hai tỉ lên trước. Không có exception nào, chỉ có kết quả sai. Hãy viết `new PriorityQueue<>(Comparator.reverseOrder())`, cách này không trừ nên không bị tràn số.
 
 ## Bài tập
 
-### Bài 1: Duyệt `isValidBST`
+### Bài 1: Tìm lỗi trong hàm kiểm tra BST `isValidBST`
 
 AI viết hàm kiểm tra một cây có phải BST không, ghi "O(n), đã test 3 cây mẫu". Tìm một cây làm hàm trả lời sai, rồi sửa.
 
@@ -177,7 +177,7 @@ static boolean isValidBST(TreeNode n, long low, long high) {  // gọi với Lon
 Cách khác là duyệt trái, gốc, phải rồi kiểm dãy có tăng nghiêm ngặt không.
 ::::
 
-### Bài 2: Mười sản phẩm bán chạy
+### Bài 2: Lấy top 10 sản phẩm bán chạy từ 50 triệu dòng
 
 Bảng có 50 triệu sự kiện, cần 10 sản phẩm bán chạy nhất hôm nay. AI đưa ba cách: (A) đọc hết lên Java rồi `sort`; (B) đọc hết lên Java, dùng min-heap 10 phần tử; (C) `GROUP BY product_id ORDER BY total DESC LIMIT 10` trong database. Bạn chọn cách nào, và khi nào thì đổi?
 
@@ -189,7 +189,7 @@ Chọn (C). Dữ liệu đang ở database thì để database cộng, đừng k
 (A) không có lúc nào hơn (B) nếu chỉ cần 10 dòng.
 ::::
 
-### Bài 3: Trung vị của một luồng số
+### Bài 3: Tính trung vị của một luồng số
 
 Thiết kế class có `addNum(int)` và `findMedian()`, được gọi xen kẽ hàng triệu lần. Nói ý tưởng và độ phức tạp trước khi viết code hay nhờ AI.
 

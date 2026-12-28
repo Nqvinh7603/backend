@@ -17,8 +17,8 @@ A `LEFT JOIN` keeps every row on the left, but one condition on the right-hand t
 :::
 
 ::::sheet
-### The order a SELECT runs
-A SELECT runs in a **logical order** different from how it's written. That's why a SELECT alias can't be used in `WHERE`, but can in `ORDER BY`.
+### Execution order of a SELECT statement
+A SELECT doesn't run in the order it's written. `WHERE` runs before `SELECT`, so it can't use an alias, but `ORDER BY` runs later and can.
 
 ```mermaid
 flowchart TD
@@ -31,17 +31,17 @@ flowchart TD
   G --> H["LIMIT"]
 ```
 
-### Counting after a LEFT JOIN
-When the task says "**including those with none**", use a LEFT JOIN and count a right-side column. Unmatched rows have NULLs on the right.
+### COUNT(column) after a LEFT JOIN
+When the task says "including those with none", use a `LEFT JOIN` and count a right-hand column. Unmatched rows have NULL there and aren't counted.
 
 | Function | Counts | Publisher with no books |
 | --- | --- | --- |
 | `COUNT(*)` | rows | 1 (wrong) |
-| `COUNT(b.book_id)` | non-NULL rows | 0 |
+| `COUNT(b.book_id)` | non-NULL values | 0 |
 | `COUNT(DISTINCT col)` | distinct values | 0 |
 
-### Filter the right table in ON
-`WHERE` runs after the JOIN and drops NULL rows, so a right-table condition in `WHERE` turns a LEFT JOIN into an **INNER JOIN**.
+### Put right-hand table conditions in ON
+`WHERE` runs after the JOIN and drops rows whose right side is NULL. A right-hand condition placed there turns a `LEFT JOIN` into an `INNER JOIN`.
 
 ```sql
 SELECT e.name, COUNT(i.invoice_no)
@@ -53,16 +53,16 @@ LEFT JOIN book_invoice i
 GROUP BY e.emp_id, e.name;
 ```
 
-### Index-friendly conditions
-Wrapping a column in a function (`DATE(col)`, `DATEDIFF`) makes the condition **non-sargable**: the DB computes the function per row instead of using the index.
+### WHERE conditions that can use an index
+Wrapping a column in a function such as `DATE(col)` makes the condition **non-sargable**: the database computes the function for every row and can't use the index.
 
 - Wrong: `DATEDIFF(NOW(), due_date) > 7`
 - Right: `due_date < CURDATE() - INTERVAL 7 DAY`
-- "Has ever had one": `EXISTS`, no duplicate rows
-- Check with `EXPLAIN`
+- For "has ever had one", use `EXISTS` to avoid duplicate rows
+- Check the result with `EXPLAIN`
 
-### Normalising and denormalising
-**Normalise** so each fact lives in one place, avoiding update anomalies. Denormalise deliberately for fast reads.
+### Normalization and denormalization
+**Normalization** stores each fact once, so updates can't leave conflicting copies. **Denormalization** duplicates data for faster reads.
 
 | Form | Example violation |
 | --- | --- |
@@ -71,18 +71,18 @@ Wrapping a column in a function (`DATE(col)`, `DATEDIFF`) makes the condition **
 | 3NF | `dept_name` in the `employee` table |
 
 ### Remember
-- `WHERE` filters rows before grouping, `HAVING` groups after.
-- If it can go in `WHERE`, put it there: fewer rows to group.
-- Top N keeping ties: `DENSE_RANK` or `RANK`.
-- Denormalising means knowing who keeps the copy in sync.
+- `WHERE` filters rows before grouping, `HAVING` filters groups afterwards.
+- Filter in `WHERE` when you can, so fewer rows are grouped.
+- For a top N with ties, use `DENSE_RANK` or `RANK`.
+- When you denormalize, decide what keeps the copies in sync.
 ### Interview points
-- WHERE vs HAVING? → Rows before grouping, versus groups after aggregation.
-- ROW_NUMBER, RANK, DENSE_RANK? → 1-2-3-4, 1-2-2-4, 1-2-2-3 on ties.
-- `DATE(created_at) = CURDATE()` getting slower? → Non-sargable; rewrite as a range.
+- WHERE vs HAVING? → WHERE filters rows before grouping, HAVING filters groups.
+- ROW_NUMBER, RANK, DENSE_RANK? → A tie for second gives 1-2-3-4, 1-2-2-4 and 1-2-2-3.
+- Why does `DATE(created_at) = CURDATE()` get slower? → It can't use the index; rewrite it as a range.
 ### Common mistakes
-- `COUNT(*)` after a LEFT JOIN counts an unmatched row as 1.
-- Filtering the right table in `WHERE`, so the result never shows 0.
-- Using a SELECT alias in `WHERE`: it doesn't exist yet.
+- Using `COUNT(*)` after a LEFT JOIN, which counts an unmatched row as 1.
+- Filtering the right-hand table in `WHERE`, so the result never shows 0.
+- Using a SELECT alias in `WHERE`, where it doesn't exist yet.
 ::::
 
 Twelve people worked at the library today. The end-of-day report has 9 rows. This is the SQL an AI wrote for it, on MySQL, with no error and no warning:
@@ -97,7 +97,7 @@ GROUP BY e.emp_id, e.name;
 
 Whoever wrote it knew to use a `LEFT JOIN` so that people without invoices would stay. Three of them are gone anyway.
 
-## Three people fall out at WHERE
+## A WHERE condition drops rows from a LEFT JOIN
 
 The database runs a statement in a different order from the one we write:
 
@@ -110,7 +110,7 @@ The `LEFT JOIN` did its job: the three people without invoices are still there, 
 
 That condition belongs in `ON`. There it only decides which invoices get attached, and the employees stay as they are. A condition on the left-hand table, such as only the morning shift, still goes in `WHERE`. A condition on the count itself, like "who issued more than 20", has to wait until the groups exist, so it goes in `HAVING`.
 
-## No invoices, and the count says 1
+## COUNT(*) after a LEFT JOIN counts people with no invoices as 1
 
 With the condition moved, the report has all 12 rows, but those three people now have 1 invoice each. They still take up one row after the join even though its right side is empty, and `COUNT(*)` counts rows. Count a column of the right-hand table instead, `COUNT(i.invoice_no)`, and the NULL is skipped, giving 0. Reports of books per publisher often go wrong this way: a publisher who has just signed and has no books yet shows "1 book".
 
@@ -128,17 +128,17 @@ GROUP BY e.emp_id, e.name;                                       -- 12 rows
 
 PostgreSQL writes `INTERVAL '1 day'`. When I review a report query, I first look for the word "including" in the request. If it's there, the test data needs someone who has nothing yet, because on tidy data the wrong version and the right one give the same result.
 
-## A year later, nine seconds
+## Wrapping a date column in a function stops index use
 
 The corrected version has one more change: `DATE(i.date_out) = CURRENT_DATE` became a range from the start of today up to the start of tomorrow. The result is the same. The difference is whether the database can use an index.
 
-The "overdue by more than 7 days" report shows what that costs. It ran in 40 ms at launch. A year later `book_invoice` has 8 million rows, the report takes 9 seconds, and `EXPLAIN` says `type: ALL`, `rows: 8100000`, meaning it reads the whole table. Its condition is:
+The "overdue by more than 7 days" report shows how slow a query gets without the index. It ran in 40 ms at launch. A year later `book_invoice` has 8 million rows, the report takes 9 seconds, and `EXPLAIN` says `type: ALL`, `rows: 8100000`, meaning it reads the whole table. Its condition is:
 
 ```sql
 WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
 ```
 
-An index is sorted by `due_date`. Here the column is wrapped in a function, so the database has to compute `DATEDIFF` for every row before it knows which ones it needs. Move the arithmetic to the other side and the column stands alone:
+An index on `due_date` stores the values in the order of that column. Here the column is wrapped in a function, so the database has to compute `DATEDIFF` for every row before it knows which ones it needs. Move the arithmetic to the other side and the column stands alone:
 
 ```sql
 WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
@@ -148,7 +148,7 @@ Add an index on `(return_date, due_date)` and look at `EXPLAIN` again; `type` sh
 
 ## Exercises
 
-### Exercise 1: Members who never borrowed
+### Exercise 1: Find members who never borrowed with NOT IN
 
 The AI wrote this and says it "works on both MySQL and PostgreSQL". It does run, but production returns 0 rows although 300 cards have never been used. The column `book_invoice.card_no` allows NULL. Where is the bug, what is the least data you need to reproduce it, and how do you fix it?
 
@@ -170,7 +170,7 @@ WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
 `NOT EXISTS` only asks whether a matching row is there, so a NULL can't spoil it. If every invoice must have a card, also make the column `NOT NULL`.
 ::::
 
-### Exercise 2: Three gifts for the top borrowers
+### Exercise 2: Choose LIMIT or DENSE_RANK for a top 3 with ties
 
 The library gives a gift to the 3 members who borrowed most this month. The top five have 41, 38, 38, 38 and 30 loans. The AI offers two ways: `ORDER BY total DESC LIMIT 3`, or everyone with `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Which one do you choose?
 

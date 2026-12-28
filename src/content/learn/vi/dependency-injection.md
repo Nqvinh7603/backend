@@ -4,13 +4,13 @@ goal: Tách phần cất dữ liệu ra một class riêng, và để Spring đ�
 minutes: 25
 ---
 
-Mai bạn viết thêm trang báo cáo, và nó cần các khoản chi. Nhưng cái `Map` đang nằm trong `ExpenseController` với chữ `private`. Cho trang báo cáo tự `new` một `Map` riêng thì nó có một cuốn sổ trống. Khoản chi ghi ở controller không bao giờ sang tới đó.
+Mai bạn viết thêm trang báo cáo, và nó cần các khoản chi. Nhưng `Map` chứa các khoản chi là trường `private` của `ExpenseController`, class khác không đọc được. Nếu trang báo cáo tự `new` một `Map` riêng thì `Map` đó trống, và khoản chi lưu ở controller không bao giờ có trong đó.
 
-Phải tách phần cất dữ liệu ra ngoài, rồi cho cả hai cùng dùng một cái.
+Cách giải quyết là tách phần lưu dữ liệu ra một class riêng, rồi cho controller và trang báo cáo dùng chung một object của class đó.
 
-## Dọn dữ liệu ra khỏi controller
+## Class @Repository giữ dữ liệu thay cho controller
 
-Tạo `ExpenseRepository` trong package `expense`. Code bên trong chuyển nguyên từ controller sang:
+Tạo `ExpenseRepository` trong package `expense`. Repository là tên thường dùng cho class chuyên lưu và lấy dữ liệu. Code bên trong chuyển nguyên từ controller sang:
 
 ```java
 package com.example.expenses.expense;
@@ -45,7 +45,7 @@ public class ExpenseRepository {
 }
 ```
 
-`List.copyOf` đưa ra một bản chép không sửa được, để bên ngoài không lỡ tay đổi cuốn sổ.
+`List.copyOf` trả về một bản sao không sửa được, để code bên ngoài không vô tình thêm hay xoá khoản chi.
 
 Trong `ExpenseController`, bỏ hai trường cũ và nhận repository qua constructor:
 
@@ -86,13 +86,13 @@ public class ExpenseController {
 
 Chạy lại và gửi các request trong `requests.http`. Kết quả y như trước, client không biết bên trong đã đổi.
 
-Object mà một class cần để làm việc gọi là dependency của nó. Controller giờ không tự tạo dependency nữa, nó chỉ ghi ở constructor là "tôi cần một `ExpenseRepository`" rồi chờ người đưa tới. Cách làm này tên là dependency injection, viết tắt DI. Giống đầu bếp trong quán nói cần thịt với rau, còn ai đi chợ thì đầu bếp không phải biết.
+Object mà một class cần để làm việc gọi là dependency của nó. `ExpenseController` cần `ExpenseRepository`, nhưng giờ không tự tạo nó nữa. Controller khai báo tham số đó ở constructor, và code bên ngoài tạo object rồi truyền vào. Cách làm này tên là dependency injection, viết tắt DI.
 
-## Người đi chợ là Spring
+## Spring tạo bean và truyền vào constructor
 
-Bạn không viết `new ExpenseController(…)` ở đâu cả, vậy Spring biết phải đưa gì vào constructor bằng cách nào?
+Bạn không viết `new ExpenseController(…)` ở đâu cả. Spring gọi constructor đó thay bạn, và nó biết phải truyền gì vào nhờ reflection. Reflection là tính năng của Java cho phép chương trình đọc thông tin về class lúc đang chạy, ví dụ constructor nhận tham số kiểu gì.
 
-Java cho phép chương trình hỏi về chính các class của nó, gọi là reflection. Dòng đầu của `main` dưới đây hỏi constructor của `ExpenseController` cần gì. Những dòng sau là việc Spring làm thay bạn. Bấm từng dòng, để ý số `#` của repository:
+Dòng đầu của `main` dưới đây in ra constructor của `ExpenseController`. Những dòng sau tự làm bằng tay những việc Spring làm thay bạn. Bấm từng dòng, để ý số `#` của repository:
 
 ```java trace
 class ExpenseRepository {
@@ -132,9 +132,9 @@ public ExpenseController(ExpenseRepository)
 1
 ```
 
-Controller ghi số 1, trang báo cáo đọc ra số 1, vì hai bên giữ tham chiếu tới cùng một repository.
+Code gán `saved` bằng 1 qua controller, rồi đọc qua trang báo cáo cũng ra 1, vì hai bên giữ tham chiếu tới cùng một repository.
 
-Lúc khởi động Spring làm đúng như vậy. Nó tìm các class có nhãn `@RestController`, `@Repository`. Định tạo `ExpenseController` thì nó đọc constructor, thấy cần `ExpenseRepository`, nên tạo repository trước rồi đưa vào. Xong nó giữ cả hai tới khi ứng dụng dừng. Phần giữ các object này gọi là container, và mỗi object trong đó gọi là một bean.
+Lúc khởi động, Spring làm đúng như vậy. Nó tìm các class có nhãn (annotation) `@RestController`, `@Repository`. Trước khi tạo `ExpenseController`, nó đọc constructor, thấy cần `ExpenseRepository`, nên tạo repository trước rồi truyền vào. Sau đó Spring giữ cả hai object tới khi ứng dụng dừng. Phần của Spring tạo và giữ các object này gọi là container, và mỗi object trong đó gọi là một bean.
 
 Nếu quên nhãn `@Repository`, code vẫn biên dịch nhưng ứng dụng không khởi động được:
 
@@ -142,17 +142,17 @@ Nếu quên nhãn `@Repository`, code vẫn biên dịch nhưng ứng dụng kh�
 Parameter 0 of constructor in com.example.expenses.expense.ExpenseController required a bean of type 'com.example.expenses.expense.ExpenseRepository' that could not be found.
 ```
 
-Câu này dài mà đọc được: tham số đầu tiên (đếm từ 0) của constructor cần một `ExpenseRepository`, và container không có. Xem class đó đã có nhãn chưa, có nằm trong package gốc không.
+Thông báo này nghĩa là tham số đầu tiên (đếm từ 0) của constructor cần một bean kiểu `ExpenseRepository`, nhưng container không có. Hãy kiểm tra class đó đã có nhãn chưa, và có nằm trong package gốc hoặc package con của nó không.
 
-Đáng ngại hơn là khi bạn quen tay viết `new ExpenseRepository()` trong controller. Không có lỗi nào được báo. Chỉ là lại có hai cuốn sổ như lúc đầu, ghi bên này thì bên kia không thấy.
+Một lỗi khó phát hiện hơn là tự viết `new ExpenseRepository()` trong controller. Ứng dụng vẫn chạy, nhưng có hai repository, mỗi cái giữ một `Map` riêng, nên khoản chi lưu ở controller không hiện ở trang báo cáo.
 
-## Một object cho mọi người
+## Bean mặc định là singleton, mọi request dùng chung
 
-Mặc định mỗi bean chỉ có một object, gọi là singleton. Một nghìn người gửi request thì vẫn là controller đó, repository đó. Với cuốn sổ thì đây là điều ta muốn.
+Mặc định Spring chỉ tạo một object cho mỗi bean, gọi là singleton. Một nghìn người gửi request thì tất cả vẫn dùng chung một controller và một repository. Nhờ vậy mọi request đều thấy cùng một danh sách khoản chi.
 
-Nhưng nó cũng có nghĩa là đừng cất dữ liệu riêng của một request, như tên người đang gọi, vào trường của controller. Request khác chạy cùng lúc sẽ ghi đè lên.
+Vì object được dùng chung, đừng lưu dữ liệu riêng của một request, ví dụ tên người đang gọi, vào trường của controller. Request khác chạy cùng lúc sẽ ghi đè lên.
 
-Spring còn vài cách đưa dependency vào, bạn sẽ thấy trong code cũ. Khoá học này dùng constructor, vì trường để `final` được, và ai tự tạo controller mà quên đưa repository thì code không biên dịch.
+Spring còn vài cách đưa dependency vào, bạn sẽ thấy trong code cũ. Khoá học này dùng constructor vì trường khai báo `final` được, và quên truyền repository thì code không biên dịch.
 
 ## Tự làm
 
@@ -174,13 +174,13 @@ Một. Mỗi request chạy trên một luồng, và các luồng gọi vào cù
 ::::
 
 ::::deep[Muốn thử controller với một repository giả, DI giúp gì?]
-Bạn tự gọi `new ExpenseController(…)` và đưa đồ giả vào. Nếu controller tự `new` repository bên trong thì không thay được.
+Bạn tự gọi `new ExpenseController(…)` và truyền repository giả vào. Nếu controller tự `new` repository bên trong thì không thay được.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[Dependency injection là gì, vì sao nên nhận qua constructor?]{level=junior}
-**Class nhận object nó cần từ bên ngoài thay vì tự tạo. Qua constructor thì thiếu là không tạo được, và trường để `final` được.**
+**Dependency injection là cách để class nhận object nó cần từ bên ngoài thay vì tự tạo. Nhận qua constructor thì không thể tạo object khi thiếu dependency, và trường khai báo `final` được.**
 
-Trong Spring, container tạo các bean và đưa chúng vào constructor. Việc giao quyền tạo và nối object cho framework gọi là inversion of control (IoC), còn DI là cách Spring thực hiện ý đó. Khi viết test, bạn tự đưa đồ giả vào mà không cần Spring.
+Trong Spring, container tạo các bean và đưa chúng vào constructor. Việc giao quyền tạo và nối object cho framework gọi là inversion of control (IoC), còn DI là cách Spring thực hiện ý đó. Khi viết test, bạn tự truyền object giả vào constructor mà không cần chạy Spring.
 :::

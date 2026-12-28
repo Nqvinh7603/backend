@@ -6,9 +6,9 @@ minutes: 35
 
 Lan nhắn: "Tối qua lúc chín giờ mười lăm, bấm lưu khoản chi thì nó lỗi". Màn hình của Lan chỉ có câu "Something went wrong on our side". Sáng nay bạn thử lại thì chạy bình thường, mà trên server cũng không có IntelliJ để dừng từng dòng.
 
-Thứ còn lại từ tối qua là những gì app đã tự ghi ra, gọi là log.
+Để biết lỗi tối qua là gì, bạn đọc log: những dòng chữ app tự ghi ra trong lúc chạy.
 
-## Đọc một dòng log
+## Đọc một dòng log của Spring Boot
 
 Bạn đã viết một dòng log ở `CategoryService`:
 
@@ -22,13 +22,13 @@ Mỗi `{}` nhận một giá trị, theo thứ tự. Gộp hai nhóm rồi nhìn
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-Từ trái sang là thời điểm, mức nghiêm trọng, số của tiến trình, tên app, thread đang chạy request, class ghi dòng này (tên package viết tắt), rồi nội dung. Chuyện của Lan thì tìm quanh 21:15. Nhiều request chạy cùng lúc thì các dòng xen vào nhau, và tên thread giúp bạn gỡ ra.
+Từ trái sang là thời điểm, mức nghiêm trọng, số của tiến trình (chương trình đang chạy), tên app, tên thread (luồng) đang chạy request, class ghi dòng này (tên package viết tắt), rồi nội dung. Lỗi của Lan thì tìm quanh 21:15. Khi nhiều request chạy cùng lúc, dòng log của chúng xen vào nhau. Tên thread giúp bạn phân biệt chúng.
 
-Spring Boot in log ra màn hình, không tự ghi file, đóng cửa sổ là mất. Trên server, Docker giữ phần chữ này lại và `docker compose logs` đọc ra.
+Mặc định Spring Boot chỉ in log ra màn hình, đóng cửa sổ là mất. Trên server, Docker lưu lại log và bạn xem bằng `docker compose logs`.
 
-## App không bật lên nữa
+## Đọc Caused by khi app Spring Boot không khởi động
 
-Tắt app, chạy `docker compose stop` để tắt database, rồi bật app lại. Bỏ các dòng `at` đi, màn hình còn:
+Tắt app, chạy `docker compose stop` để tắt database, rồi bật app lại. App báo lỗi và dừng. Bỏ các dòng `at` đi, log còn:
 
 ```text
 Application run failed
@@ -40,27 +40,27 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-Nguyên nhân thật nằm dưới cùng. Driver không nối được nên ném `PSQLException`. Flyway bọc nó trong lỗi của mình rồi ném tiếp, Spring lại bọc thêm. Java in lớp ngoài cùng trước, mỗi `Caused by` là bóc đi một lớp.
+Nguyên nhân gốc nằm ở dòng dưới cùng. Driver, thư viện nối Java với PostgreSQL, không kết nối được nên ném `PSQLException`. Flyway đặt lỗi đó vào trong exception của mình rồi ném tiếp, Spring cũng làm như vậy. Java in exception ngoài cùng trước, và mỗi dòng `Caused by` là nguyên nhân của exception ngay trên nó.
 
 Vì vậy hãy đọc theo thứ tự này:
 
-1. Tìm khung `APPLICATION FAILED TO START`. Có nó thì Spring đã viết sẵn lý do ở phần `Description`.
-2. Không có thì kéo xuống `Caused by` cuối cùng, rồi đọc ngược lên một, hai cái. Ở đây là không nối được tới `localhost:5432`.
-3. Lỗi trong code của bạn thì tìm dòng `at com.example.expenses...` đầu tiên và mở file đó ra.
+1. Tìm khung `APPLICATION FAILED TO START`. Nếu có, Spring đã viết sẵn lý do ở phần `Description`.
+2. Nếu không có, kéo xuống `Caused by` cuối cùng, rồi đọc ngược lên một, hai dòng. Ở đây app không kết nối được tới database ở `localhost:5432`.
+3. Nếu lỗi nằm trong code của bạn, tìm dòng `at com.example.expenses...` đầu tiên và mở file đó ra.
 
 Chạy `docker compose start` rồi bật lại app.
 
-Đọc được vậy là nhờ code ghi đủ. `log.error("Lỗi: " + e.getMessage())` để lại đúng một câu, không biết hỏng ở dòng nào. Hãy đưa cả exception vào cuối, không cần `{}`:
+Đọc được vậy là nhờ log có cả exception. `log.error("Lỗi: " + e.getMessage())` chỉ ghi một câu, không cho biết lỗi ở dòng nào. Hãy truyền cả exception làm tham số cuối, không cần `{}`:
 
 ```java
 log.error("Unexpected error", e);
 ```
 
-## Hỏi kỹ một chỗ thôi
+## Đặt mức log cho từng package với logging.level
 
-Dòng log lúc nãy có chữ `INFO`. Đó là mức (level). `ERROR` là hỏng và cần người xem, như một lỗi 500 không lường trước. `WARN` là lạ nhưng app tự xử lý được, như khi database từ chối một thay đổi. `INFO` là việc đáng nhớ đã xảy ra. `DEBUG` là chi tiết để tìm lỗi, `TRACE` còn chi tiết hơn. Mặc định Spring Boot in từ `INFO` trở lên.
+Dòng log lúc nãy có chữ `INFO`. Đó là mức log (level). `ERROR` là lỗi cần có người xem, như một lỗi 500 không lường trước. `WARN` là chuyện bất thường nhưng app vẫn xử lý được, như khi database từ chối một thay đổi. `INFO` là việc bình thường đáng ghi lại. `DEBUG` là chi tiết để tìm lỗi, `TRACE` còn chi tiết hơn. Mặc định Spring Boot in từ `INFO` trở lên.
 
-Muốn xem SQL mà bật `DEBUG` cho tất cả thì bạn chìm trong chữ. Logback, thư viện ghi log, cho đặt mức theo từng nơi. Mỗi logger mang tên đầy đủ của class. Chưa ai đặt mức cho nó thì Logback hỏi package cha, rồi cha của cha, tới `root`:
+Khi muốn xem SQL, đừng bật `DEBUG` cho cả app, vì log sẽ quá dài. Logback, thư viện ghi log của Spring Boot, cho đặt mức riêng cho từng package. Đối tượng ghi log gọi là logger, thường mang tên đầy đủ của class. Logger chưa được đặt mức thì Logback lấy mức của package chứa nó, rồi package cao hơn, cuối cùng là mức chung tên `root`:
 
 ```java run
 import java.util.List;
@@ -98,11 +98,11 @@ INFO com.example.expenses.CategoryService: gộp nhóm 1 vào 2
 DEBUG org.hibernate.SQL: select ... from category
 ```
 
-Có hai dòng `DEBUG`, chỉ dòng của Hibernate được in. Trong `application.properties`, dòng `logging.level.org.hibernate.SQL=debug` làm đúng việc đó.
+Trong hai dòng `DEBUG`, chỉ dòng của Hibernate được in. Trong app thật, thêm `logging.level.org.hibernate.SQL=debug` vào `application.properties` để xem SQL.
 
-## Mật khẩu trong nhật ký
+## Không ghi mật khẩu và token vào log
 
-Log được giữ lâu và nhiều người đọc. In cả request đăng nhập là mật khẩu nằm luôn ở đó:
+Log được giữ lâu và nhiều người đọc. Nếu in cả request đăng nhập, mật khẩu sẽ nằm trong log:
 
 ```java run
 public class Main {
@@ -128,7 +128,7 @@ public class Main {
 Đăng nhập: Safe[email=lan@example.com]
 ```
 
-Viết lại `toString` chỉ chặn được việc in cả object. Ai viết `request.password()` vào log thì vẫn lộ. Header `Authorization` cũng không được ghi, vì ai có token thì dùng được tài khoản đó tới khi token hết hạn. Trước khi dán log cho AI hỏi, xoá mật khẩu, token, email trong đó.
+Viết lại `toString` chỉ có tác dụng khi in cả object. Ghi thẳng `request.password()` vào log thì vẫn lộ. Cũng đừng ghi header `Authorization`, vì nó chứa token, và ai có token thì dùng được tài khoản đó tới khi token hết hạn. Trước khi dán log cho AI hỏi, hãy xoá mật khẩu, token, email.
 
 ## Tự làm
 
@@ -144,20 +144,20 @@ java.lang.NullPointerException: Cannot invoke "com.example.expenses.category.Cat
 	at com.example.expenses.expense.ExpenseResponse.from(ExpenseResponse.java:17) ~[classes/:na]
 ```
 
-4. Dòng `at` đầu tiên là nơi máy vấp, dòng thứ hai là nơi đã đưa `null` vào. Bấm vào tên file để mở đúng dòng. Trả code về và gửi lại: 200.
+4. Dòng `at` đầu tiên là nơi xảy ra lỗi, dòng thứ hai là nơi gọi hàm đó và truyền `null` vào. Bấm vào tên file để mở đúng dòng. Sửa code về như cũ, chạy lại app và gửi lại: 200.
 
 ## Tự kiểm tra
 
 ::::deep[Vì sao không bật `DEBUG` cho mọi thứ trên server?]
-Dòng cần tìm chìm giữa hàng trăm dòng khác, ổ đĩa đầy nhanh, và log chi tiết dễ lộ dữ liệu của người dùng.
+Dòng cần tìm bị lẫn giữa rất nhiều dòng khác, ổ đĩa đầy nhanh, và log chi tiết dễ lộ dữ liệu của người dùng.
 ::::
 
 ::::deep[Trả 404 vì không có khoản chi số 99 thì có nên ghi `ERROR` không?]
-Không. App làm đúng việc của nó. Ghi `ERROR` cho chuyện bình thường thì tới lúc hỏng thật không ai để ý nữa.
+Không. App đã xử lý đúng. Nếu ghi `ERROR` cho cả chuyện bình thường, khi có lỗi thật sẽ không ai để ý nữa.
 ::::
 
 ::::deep[Log có `Caused by`, nhưng không có dòng nào của `com.example`. Nghĩ tới đâu trước?]
-Tới môi trường và cấu hình: database tắt, sai mật khẩu, thiếu biến môi trường. Thường là lỗi xảy ra trước khi code của bạn được gọi.
+Kiểm tra môi trường và cấu hình trước: database tắt, sai mật khẩu, thiếu biến môi trường. Thường là lỗi xảy ra trước khi code của bạn được gọi.
 ::::
 
 ## Khi phỏng vấn hỏi

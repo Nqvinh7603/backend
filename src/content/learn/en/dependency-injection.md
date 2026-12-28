@@ -4,13 +4,13 @@ goal: Move data storage into its own class and let Spring hand it to whoever nee
 minutes: 25
 ---
 
-Tomorrow you add a report page, and it needs the expenses. But the `Map` sits in `ExpenseController`, marked `private`. If the report page makes a `Map` of its own with `new`, it gets an empty ledger, and nothing saved through the controller ever reaches it.
+Tomorrow you add a report page, and it needs the expenses. But the `Map` that holds them is a `private` field of `ExpenseController`, so no other class can read it. If the report page creates a `Map` of its own with `new`, that `Map` is empty, and nothing saved through the controller ever appears in it.
 
-The storage has to move out, and both have to use the same one.
+The solution is to move the storage into its own class, and have the controller and the report page share one object of that class.
 
-## Moving the data out of the controller
+## A @Repository class stores the data for the controller
 
-Create `ExpenseRepository` in the package `expense`. The code inside comes straight from the controller:
+Create `ExpenseRepository` in the package `expense`. Repository is the usual name for a class whose job is to store and fetch data. The code inside comes straight from the controller:
 
 ```java
 package com.example.expenses.expense;
@@ -45,7 +45,7 @@ public class ExpenseRepository {
 }
 ```
 
-`List.copyOf` hands out a copy that cannot be changed, so nobody outside alters the ledger by accident.
+`List.copyOf` hands out a copy that cannot be changed, so code outside cannot add or remove expenses by accident.
 
 In `ExpenseController`, remove the two old fields and take the repository through the constructor:
 
@@ -86,13 +86,13 @@ public class ExpenseController {
 
 Restart and send the requests in `requests.http`. The answers are the same as before; the client cannot tell that anything inside has changed.
 
-An object that a class needs to do its work is a dependency of that class. The controller no longer creates its dependency. Its constructor just says "I need an `ExpenseRepository`" and waits for somebody to bring one. This is called dependency injection, or DI. A cook in a restaurant asks for meat and vegetables in the same way, and does not need to know who went to the market.
+An object that a class needs to do its work is a dependency of that class. `ExpenseController` needs `ExpenseRepository` but no longer creates it. The constructor declares a parameter of type `ExpenseRepository`, and code outside creates that object and passes it in. This is called dependency injection, or DI.
 
-## Spring goes to the market
+## Spring creates beans and passes them to constructors
 
-You never wrote `new ExpenseController(…)`, so how does Spring know what to put into the constructor?
+You never wrote `new ExpenseController(…)`. Spring calls that constructor for you, and it knows what to pass in thanks to reflection. Reflection is a Java feature that lets a program read information about classes while it runs, such as the parameter types of a constructor.
 
-Java lets a program ask questions about its own classes, which is called reflection. The first line of `main` below asks what the constructor of `ExpenseController` needs. The lines after it are the work Spring does for you. Step through them and watch the `#` number of the repository:
+The first line of `main` below prints the constructor of `ExpenseController`. The lines after it do by hand what Spring does for you. Step through them and watch the `#` number of the repository:
 
 ```java trace
 class ExpenseRepository {
@@ -132,9 +132,9 @@ public ExpenseController(ExpenseRepository)
 1
 ```
 
-The controller writes a 1 and the report reads a 1, because both hold a reference to the same repository.
+The code sets `saved` to 1 through the controller and reads 1 through the report, because both hold a reference to the same repository.
 
-At startup Spring does just that. It finds the classes labelled `@RestController` and `@Repository`. About to create `ExpenseController`, it reads the constructor, sees that an `ExpenseRepository` is needed, creates that first and passes it in. Then it keeps both until the application stops. The part that keeps these objects is the container, and each object in it is called a bean.
+At startup Spring does just that. It finds the classes with the annotations (labels) `@RestController` and `@Repository`. Before creating `ExpenseController`, it reads the constructor, sees that an `ExpenseRepository` is needed, creates that first and passes it in. Then it keeps both until the application stops. The part of Spring that creates and keeps these objects is the container, and each object in it is called a bean.
 
 Forget the label `@Repository` and the code still compiles, but the application cannot start:
 
@@ -142,15 +142,15 @@ Forget the label `@Repository` and the code still compiles, but the application 
 Parameter 0 of constructor in com.example.expenses.expense.ExpenseController required a bean of type 'com.example.expenses.expense.ExpenseRepository' that could not be found.
 ```
 
-It is long but readable: the first parameter (counting from 0) of the constructor needs an `ExpenseRepository`, and the container has none. Check that the class has its label and sits inside the root package.
+The message says that the first parameter (counting from 0) of the constructor needs a bean of type `ExpenseRepository`, and the container has none. Check that the class has its label and sits in the root package or a package below it.
 
-More worrying is writing `new ExpenseRepository()` in the controller out of habit. Nothing reports an error. You simply have two ledgers again, and what you save in one is missing in the other.
+A mistake that is harder to notice is writing `new ExpenseRepository()` in the controller yourself. The application still runs, but there are two repositories, each with its own `Map`, so expenses saved through the controller do not show up in the report.
 
-## One object for everybody
+## Beans are singletons by default, shared by all requests
 
-By default there is only one object per bean, called a singleton. A thousand people send requests and they all reach the same controller and the same repository. For a ledger, that is what we want.
+By default Spring creates only one object per bean, called a singleton. When a thousand people send requests, they all use the same controller and the same repository. That is why every request sees the same list of expenses.
 
-It also means you must not keep anything that belongs to one request, such as the caller's name, in a field of a controller. Another request running at the same moment would overwrite it.
+Because the object is shared, you must not keep anything that belongs to one request, such as the caller's name, in a field of a controller. Another request running at the same moment would overwrite it.
 
 Spring has a few other ways to hand over a dependency, and you will see them in older code. This course uses the constructor, because the field can be `final`, and anyone who creates a controller by hand and forgets the repository gets code that does not compile.
 
@@ -180,7 +180,7 @@ You call `new ExpenseController(…)` yourself and pass in the fake. If the cont
 ## When an interviewer asks
 
 :::interview[What is dependency injection, and why through the constructor?]{level=junior}
-**A class receives the objects it needs from outside and does not create them. Through the constructor, nothing can be missing, and the field can be `final`.**
+**Dependency injection means a class receives the objects it needs from outside and does not create them. With constructor injection, the object cannot be created without its dependencies, and the field can be `final`.**
 
 In Spring the container creates the beans and passes them to constructors. Handing the creation and wiring of objects to a framework is called inversion of control (IoC); DI is how Spring does it. In a test you can pass in a fake yourself, without Spring.
 :::

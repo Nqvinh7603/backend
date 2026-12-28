@@ -4,11 +4,11 @@ goal: Write one class or method that works for many types and is still type-chec
 minutes: 13
 ---
 
-You write a class `Box` to hold a note, so its field is a `String`. The next day you need a box for an amount, and you copy the class and change `String` to `Integer`. The day after, a box for a date. Three classes, identical line by line except for one word, and any bug you find has to be fixed in all three.
+You write a class `Box` to hold a note, so its field is a `String`. The next day you need to hold an amount, and you copy the class and change `String` to `Integer`. The day after, you copy it again to hold a date. The three classes are identical line by line except for the type name, and any bug you find has to be fixed in all three.
 
-## A box that takes anything
+## An Object field and the ClassCastException it causes
 
-Every class has `Object` as its ancestor, so a field of type `Object` can hold any object at all. Then a single `Box` is enough:
+Every class inherits from `Object`, directly or through a parent class, so a field of type `Object` can hold any object at all. So you could write a single class `Box`:
 
 ```java fails
 class Box {
@@ -27,11 +27,11 @@ void main() {
 java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer
 ```
 
-The weak spot is `(Integer)`. That is a cast: you promise the compiler that there is an `Integer` in the box, and it believes you. Only at run time does it turn out to be the string `"45000"`. If the line that puts it in and the line that takes it out are in two different files, this is tiresome to track down.
+The problem is `(Integer)`. That is a cast: you tell the compiler that `value` is an `Integer`, and it believes you. Only at run time does Java see that the real value is the string `"45000"`, and it throws a `ClassCastException`. If the line that sets the value and the line that reads it are in two different files, this is hard to track down.
 
-## Leave the type blank
+## Declare a generic class and method with a type parameter T
 
-A factory that makes crates does not have one model for books and another for bowls. It makes one, with an empty label, and the buyer fills it in. Java has exactly that, called generics:
+Generics let you write a class without choosing a specific type yet. You put a name, here `T`, where the type would go. Whoever uses the class writes the real type later:
 
 ```java run
 class Box<T> {
@@ -67,11 +67,11 @@ Pho: 50000
 Books
 ```
 
-The `T` in `class Box<T>` is the empty label. Inside the class you use it like any other type. Writing `Box<Integer>` fills in the label, and from then on `get()` returns an `Integer` without a cast. `T` is just the customary name, from the word "type".
+The `T` in `class Box<T>` is called a type parameter. Inside the class you use it like any other type. Writing `Box<Integer>` chooses `Integer` for `T`, and from then on `get()` returns an `Integer` and you need no cast. The name `T` is only a convention, from the word "type".
 
-A single method can have its own label, like `last`. In `<T> T last(List<T> items)`, the leading `<T>` announces that this method has a blank, and the `T` after it is the return type.
+A method can have its own type parameter too, like `last`. In `<T> T last(List<T> items)`, the leading `<T>` declares the type parameter of this method, and the `T` after it is the return type.
 
-The `List<Expense>` you have been using is a crate with its label filled in. Put the wrong thing in and you hear about it at compile time:
+The `List<Expense>` you have been using is generics too, with `Expense` as the chosen type. Add a value of the wrong type to the list and the compiler reports an error at once:
 
 ```java fails
 void main() {
@@ -84,11 +84,11 @@ void main() {
 error: incompatible types: String cannot be converted to Integer
 ```
 
-It is the same mistake as in the first example, except that it shows up before anyone has run the program. Convert the data to the right type and it is gone: `amounts.add(Integer.parseInt("45000"))`.
+It is the same mix-up of text and number as in the first example, but it shows up at compile time, before the program runs. Convert the data to the right type and the error is gone: `amounts.add(Integer.parseInt("45000"))`.
 
-## The label comes off before the program runs
+## Type erasure: type parameters are removed after compiling
 
-The compiler is the one who reads the label. By the time the program runs, it is gone:
+Only the compiler uses `<String>` and `<Integer>`, for its checks. When the program runs, the two objects below belong to the same class:
 
 ```java trace
 class Box<T> {
@@ -108,11 +108,11 @@ void main() {
 true
 ```
 
-`getClass()` asks an object which class it belongs to, and both boxes answer `Box`. After checking every use, the compiler erases `T`, puts `Object` in its place, and inserts the cast where you call `get()`. This is called type erasure. Underneath, it is still the `Object` box from the beginning. The promise is now written by the compiler, after it has checked everything that goes in.
+`getClass()` tells you which class an object belongs to, and both objects belong to `Box`. After checking every use, the compiler erases `T`, puts `Object` in its place, and inserts a cast where you read the value. This is called type erasure. So at run time, `Box<T>` is like the `Box` with an `Object` field at the start of the lesson. The difference is that the compiler writes the cast, after it has checked every value that goes in.
 
-That seems roundabout, and there is a reason. Generics only arrived in Java 5, and code written before that had to keep working next to new code.
+Java works this way because generics only arrived in Java 5, and code written before that had to keep working next to new code.
 
-It also leaves a limit that you will run into:
+Type erasure also leaves a limit that you will run into:
 
 ```java fails
 void main() {
@@ -128,7 +128,7 @@ found:    int
 
 `T` is replaced by `Object`, and an `int` is a primitive type, not an object. Use `Integer` for `int` and `Long` for `long`.
 
-The same regard for old code is why `List amounts = new ArrayList();`, with no label, still compiles. Java then stops checking, and you are back with the box that takes anything. If you catch yourself leaving out the `< >`, fill it in.
+Also to keep old code working, Java still compiles `List amounts = new ArrayList();`, with no type in `< >`. This is called a raw type. The compiler then stops checking the type of the elements, and you can get a `ClassCastException` at run time again. If you catch yourself leaving out the `< >`, add it.
 
 ## Your turn
 
@@ -137,15 +137,15 @@ You get a class that can only remember notes. Turn it into one that works for bo
 ## Check yourself
 
 ::::deep[Why is an error at compile time better than one at run time?]
-You see it while you are still writing. A run-time error appears only when somebody reaches that branch, possibly a customer, months later.
+You see it while you are still writing the code. A run-time error appears only when the program reaches that piece of code, possibly on a customer's machine, months later.
 ::::
 
 ::::deep[Are `Box<String>` and `Box<Integer>` two different classes?]
-No. At run time there is one class, `Box`. The two spellings differ only in the eyes of the compiler.
+No. At run time there is one class, `Box`. Only the compiler tells the two spellings apart.
 ::::
 
 ::::deep[In `<T> T last(List<T> items)`, why is the leading `<T>` needed?]
-It says that `T` is a blank belonging to this method. Without it, Java looks for a class called `T` and reports `cannot find symbol`.
+It declares that `T` is a type parameter of this method. Without it, Java looks for a class called `T` and reports `cannot find symbol`.
 ::::
 
 ## When an interviewer asks

@@ -18,32 +18,32 @@ Tiền và thời gian của LLM API đi theo số token, nên hai chatbot cùng
 :::
 
 ::::sheet
-### Công thức
+### Cách tính chi phí và độ trễ của LLM API
 - Chi phí = token vào × giá vào + token ra × giá ra
-- Latency ≈ thời gian tới token đầu + số token ra × thời gian mỗi token
-- Tính theo tác vụ hoàn thành, cộng cả retry và vòng gọi tool
+- Độ trễ ≈ thời gian tới token đầu + số token ra × thời gian mỗi token
+- Tính cho cả tác vụ, gồm retry và các vòng gọi tool
 
-### Năm đòn bẩy
-- **Cache prompt**: prefix cố định, đọc từ cache rẻ hơn nhiều
-- **Batch**: khoảng 50%, kết quả trong 24 giờ
-- **Model nhỏ hơn**: rẻ tới vài chục lần, phải đo chất lượng
-- **Ít token ra**: giới hạn độ dài, yêu cầu ngắn
-- **Ít token vào**: ít đoạn RAG hơn, tóm tắt lịch sử
+### Năm cách giảm chi phí và độ trễ
+- **Prompt caching** giảm giá phần đầu prompt lặp lại
+- **Batch API** giảm 50%, trả kết quả trong 24 giờ
+- Model nhỏ rẻ hơn nhiều nhưng phải đo chất lượng
+- Yêu cầu trả lời ngắn để giảm token ra
+- Gửi ít đoạn RAG và tóm tắt lịch sử để giảm token vào
 
 ### Điểm phỏng vấn
-- Vì sao cache không trúng? → Prefix đổi: giờ hiện tại, id request, thứ tự tool.
-- Giảm p99 nhanh nhất? → Giảm token ra và stream.
+- Vì sao cache không trúng? → Phần đầu prompt bị đổi, do giờ, mã request hoặc thứ tự tool.
+- Giảm p99 bằng cách nào? → Yêu cầu model trả lời ngắn hơn.
 ::::
 
 Chatbot hỗ trợ của một cửa hàng gửi kèm 30 trang chính sách trong mỗi câu hỏi, khoảng 20.000 token. Một ngày có 50.000 câu, nhân lên là 1 tỉ token vào. Với Claude Sonnet 5.6 theo giá tháng 12/2026, 1 triệu token vào là 2 USD, 1 triệu token ra là 10 USD. Vậy riêng việc đọc đã tốn 2.000 USD mỗi ngày. Câu trả lời trung bình 400 token, thêm 200 USD nữa. Trong khi đó người dùng vẫn than chậm, p99 là 9 giây.
 
 Tách hoá đơn ra hai dòng như vậy là biết bắt đầu từ đâu. Hơn chín phần mười số tiền trả cho việc model đọc lại đúng 30 trang của câu hỏi trước.
 
-## Ba mươi trang đọc đi đọc lại
+## Giảm tiền token vào bằng prompt caching
 
 Provider có thể giữ kết quả đã tính cho phần đầu của prompt, gọi là prompt caching. Request sau mở đầu giống hệt thì phần đó tính giá đọc cache, với Sonnet 5.6 là 0,10 USD cho 1 triệu token. Một tỉ token ở trên còn khoảng 100 USD một ngày, và chữ đầu tiên cũng ra sớm hơn.
 
-Đổi lại, lần ghi vào cache đắt hơn giá thường 25%, và cache chỉ sống 5 phút kể từ lần dùng gần nhất. Chatbot có khách hỏi liên tục thì gần như chỉ trả tiền đọc. Tính năng nội bộ mỗi giờ vài câu thì ghi hoài mà chẳng mấy khi được đọc, bật cache còn tốn thêm.
+Đổi lại, lần ghi vào cache đắt hơn giá thường 25%, và cache chỉ sống 5 phút kể từ lần dùng gần nhất. Chatbot có khách hỏi liên tục thì gần như chỉ trả tiền đọc. Tính năng nội bộ mỗi giờ chỉ có vài câu hỏi thì cache thường hết hạn trước khi được đọc lại, nên bật cache còn tốn thêm.
 
 "Giống hệt" ở đây là từng byte một, tính từ đầu prompt. Vì vậy thứ tự ghép prompt quyết định cache có trúng hay không:
 
@@ -59,23 +59,23 @@ Ngày giờ, mã request hay tên khách mà nằm trên đầu là mọi thứ 
 
 Với Claude, cache không tự bật. Trong Spring AI, đặt `spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_ONLY`, vì mặc định là `NONE`. Prompt ngắn quá mức tối thiểu (512 token với các model Claude hiện hành) thì bị bỏ qua mà không có lỗi nào. Bật xong nhớ xem `getCacheReadInputTokens()` trong `usage` có khác 0 không, đừng chỉ nhìn cấu hình.
 
-## Chín giây nằm ở câu trả lời
+## Giảm độ trễ p99 bằng câu trả lời ngắn hơn
 
-Model đọc prompt khá nhanh, còn token ra thì sinh lần lượt từng cái. Câu trả lời dài gấp đôi thì chờ gần gấp đôi, mà mỗi token ra lại đắt gấp năm token vào. Nên muốn kéo p99 xuống thì yêu cầu viết ngắn ngay trong prompt, kiểu "tối đa 5 câu", hoặc trả JSON theo schema.
+Phần lớn 9 giây chờ là lúc model viết câu trả lời. Model đọc prompt khá nhanh, còn token ra thì sinh lần lượt từng cái. Câu trả lời dài gấp đôi thì chờ gần gấp đôi, mà mỗi token ra lại đắt gấp năm token vào. Nên muốn kéo p99 xuống thì yêu cầu viết ngắn ngay trong prompt, kiểu "tối đa 5 câu", hoặc trả JSON theo schema.
 
-Nhiều người đặt `max_tokens` rồi tưởng là xong. Nó chỉ là cái phanh: chạm ngưỡng thì câu bị cắt ngang, model không biết mà viết gọn lại. Các model Claude mới còn suy nghĩ trước khi trả lời, phần đó cũng tính tiền như token ra, nên việc dễ thì hạ `effort` xuống.
+Nhiều người đặt `max_tokens` rồi tưởng là xong. Tham số này chỉ giới hạn số token. Chạm ngưỡng thì câu trả lời bị cắt ngang, vì model không biết ngưỡng đó để viết gọn lại. Các model Claude mới còn suy nghĩ trước khi trả lời, phần đó cũng tính tiền như token ra, nên việc dễ thì hạ `effort` xuống.
 
 Với chat thì stream từng chữ về. Tổng thời gian vẫn vậy, nhưng người dùng được đọc sớm nên đỡ sốt ruột.
 
-## Việc ban đêm và chuyện đổi model
+## Giảm chi phí bằng Batch API và model rẻ hơn
 
 Phân loại 200.000 ticket cũ hay tóm tắt cuối ngày thì không có ai ngồi chờ. Gửi qua Batch API, giá còn một nửa, kết quả về trong vòng 24 giờ.
 
-Đổi model là bước hấp dẫn nhất trên giấy. Claude Haiku 5.5 rẻ bằng một phần hai mươi Sonnet 5.6, miễn là prompt không quá 100.000 token. Phân loại, trích thông tin thì nó thường làm được. Mình vẫn để bước này sau cùng, vì mấy bước trước hầu như không đụng tới chất lượng câu trả lời, còn bước này thì có. Trước khi đổi, hãy có một [tập câu hỏi để chấm](https://steelreed.com/posts/danh-gia-output-llm/).
+Nhìn vào bảng giá thì đổi model có vẻ lợi nhất. Claude Haiku 5.5 rẻ bằng một phần hai mươi Sonnet 5.6, miễn là prompt không quá 100.000 token. Phân loại, trích thông tin thì nó thường làm được. Mình vẫn để bước này sau cùng, vì mấy bước trước hầu như không đụng tới chất lượng câu trả lời, còn bước này thì có. Trước khi đổi, hãy có một [tập câu hỏi để chấm](https://steelreed.com/posts/danh-gia-output-llm/).
 
-## Biết ai đã tiêu bao nhiêu
+## Giới hạn và đo số token theo từng người dùng
 
-Một người viết script gọi chatbot cả đêm là đủ làm hỏng mọi con số ở trên. Vì vậy đặt hạn mức theo người dùng và ghi lại token sau mỗi lần gọi:
+Chỉ cần một người viết script gọi chatbot cả đêm là chi phí vượt xa các con số đã tính ở trên. Vì vậy đặt hạn mức theo người dùng và ghi lại token sau mỗi lần gọi:
 
 ```java
 String answer(String userId, String question) {
@@ -99,11 +99,11 @@ String answer(String userId, String question) {
 }
 ```
 
-Hạn mức kiểm trước, cộng sau, nên vài request chạy cùng lúc có thể vượt một chút. Với hạn mức ngày thì chấp nhận được. Một điểm nữa: với Claude, `getPromptTokens()` đã gồm cả token đọc từ cache. Muốn quy ra tiền cho đúng thì đếm riêng phần cache, vì giá hai loại lệch nhau hai mươi lần.
+Hạn mức kiểm trước, cộng sau, nên vài request chạy cùng lúc có thể vượt một chút. Với hạn mức ngày thì chấp nhận được. Một điểm nữa: với Claude, `getPromptTokens()` đã gồm cả token đọc từ cache. Muốn quy ra tiền cho đúng thì đếm riêng phần cache, vì với Sonnet 5.6 giá hai loại lệch nhau hai mươi lần.
 
 ## Bài tập
 
-### Bài 1: Cache đã bật mà không trúng
+### Bài 1: Sửa lỗi prompt caching đã bật mà cache không trúng
 
 AI mở PR ghi "đã bật prompt caching, chi phí sẽ giảm 90%". Sau một ngày, token đọc từ cache vẫn bằng 0. Tìm lỗi và sửa.
 
@@ -118,7 +118,7 @@ chat.prompt().system(system).user(question).call().content();
 Đưa `POLICY_DOC` lên đầu, ngày xuống cuối hoặc vào tin nhắn của user, và chỉ ghi ngày thôi, bỏ giờ. Để chắc là đã sửa đúng, gửi hai request liên tiếp rồi kiểm token đọc từ cache của request thứ hai lớn hơn 0. Trên production thì đặt cảnh báo khi tỉ lệ đọc cache tụt.
 ::::
 
-### Bài 2: Hoá đơn tăng gấp ba
+### Bài 2: Tìm nguyên nhân hoá đơn LLM tăng gấp ba sau deploy
 
 Số request không đổi, hoá đơn tuần này gấp 3 tuần trước. Dashboard cho thấy token vào mỗi request từ 6.000 lên 19.000, tỉ lệ đọc cache từ 70% xuống 2%, bắt đầu từ bản deploy thứ Ba. Chuyện gì đã xảy ra, 15 phút đầu làm gì, và sửa gốc thế nào?
 

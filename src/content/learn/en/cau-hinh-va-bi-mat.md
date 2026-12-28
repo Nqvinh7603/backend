@@ -4,13 +4,13 @@ goal: Run the same build of the app in different places without changing code, a
 minutes: 35
 ---
 
-`application.properties` says the database is at `localhost` and the password is `expenses`. On a server the address is different, and the password had better be. You could edit the file and rebuild for each place, until the day you forget to change it back: either the app on your machine writes to the real database, or the real password is on GitHub.
+`application.properties` says the database is at `localhost` and the password is `expenses`. On a server the address is different, and the password must be too. You could edit the file and rebuild for each place, but forgetting to change it back just once causes a serious problem: either the app on your machine writes to the real database, or the real password is on GitHub.
 
 Values that change with the place are called configuration. It is better to have one build of the app and let each place pass in its own configuration.
 
-## Leave gaps in application.properties
+## Read environment variables in application.properties
 
-You have passed in a value like this before, with `JWT_SECRET`. It is an environment variable: a name and a value that a program receives when it is started. Do the same for the three `spring.datasource` lines:
+You have passed a value into the app from outside before, with `JWT_SECRET`. That is an environment variable: a name and a value that a program receives when it is started. Do the same for the three `spring.datasource` lines:
 
 ```properties
 # The defaults match compose.yaml, so the app runs on your machine without any setup.
@@ -20,9 +20,9 @@ spring.datasource.username=${DB_USER:expenses}
 spring.datasource.password=${DB_PASSWORD:expenses}
 ```
 
-`${DB_URL:...}` means: use the variable `DB_URL` if it exists, otherwise use what follows the first colon. The `compose.prod.yaml` in the comment arrives in the Docker Compose lesson.
+`${DB_URL:...}` means: use the variable `DB_URL` if it exists, otherwise use the default value written after the first colon. You will create the `compose.prod.yaml` mentioned in the comment in the Docker Compose lesson.
 
-Pass in a wrong password and see whether the app listens. macOS, Linux:
+To make sure the app reads the environment variable, pass in a wrong password. On macOS, Linux:
 
 ```bash
 DB_PASSWORD=wrong ./mvnw spring-boot:run
@@ -44,9 +44,9 @@ org.postgresql.util.PSQLException: FATAL: password authentication failed for use
 
 It used your password `wrong` and ignored the default. Keep in mind that a variable set in one terminal window does not reach IntelliJ or another window.
 
-## What may go to GitHub
+## Keep secrets out of Git with .env and .gitignore
 
-The password `expenses` may stay in the file, because the database port is open only to your machine and the data is for practice. The password on the server and `JWT_SECRET` may never. Whoever has them can act in place of the app, which is why this kind of setting has its own name: a secret.
+The password `expenses` may stay in the file, because the database port is open only to your machine and the data is for practice. The password on the server and `JWT_SECRET` must never go into Git. Anyone with the password may get into the database, and anyone with `JWT_SECRET` can create login tokens. A value that has to be kept private like this is called a secret.
 
 On the server, the secrets will live in a file called `.env`. Whoever sets up the server has to know what to fill in, so Git keeps a sample with only the names. Create `.env.example` in the root folder:
 
@@ -60,7 +60,7 @@ DB_PASSWORD=replace-me
 JWT_SECRET=replace-me
 ```
 
-Then check that `.gitignore` has these two lines. The `!` means "except this one":
+Then check that `.gitignore` has these two lines. The first tells Git to ignore `.env`, and the `!` in the second means "except this one":
 
 ```text
 .env
@@ -71,25 +71,25 @@ It is Docker Compose that reads `.env`. Spring Boot does not, so putting one in 
 
 If you ever commit a secret, change the secret at once. Deleting it in a later commit is not enough, because Git history still has it. A new `JWT_SECRET` makes every token issued so far invalid and everybody has to log in again.
 
-## Two places set the same value
+## Override Spring settings by order of precedence
 
-At startup, Spring collects settings from many sources. The three you will meet most, strongest first:
+At startup, Spring collects settings from many sources. If several sources set the same value, Spring uses the one with the higher precedence. The three you will meet most, highest first:
 
 1. A command-line argument: `--server.port=8082`
 2. An environment variable: `SERVER_PORT=8081`
 3. `application.properties` inside the app
 
-Set the first two at the same time and the stronger one wins:
+Set both the command-line argument and the environment variable, and the app uses port 8082 from the command line:
 
 ```text
 Tomcat started on port 8082 (http) with context path '/'
 ```
 
-Environment variable names have no dots, so `app.jwt.lifetime` is written `APP_JWT_LIFETIME`. Any line in the file can be overridden this way.
+Environment variable names have no dots, so `app.jwt.lifetime` is written `APP_JWT_LIFETIME`. Any line in `application.properties` can be overridden by an environment variable this way.
 
-## Forgetting JWT_SECRET
+## Check for a missing JWT_SECRET at startup
 
-Once everything is collected, Spring fills in the `${...}` parts. Written in Java, that is no more than this:
+Once everything is collected, Spring replaces the `${...}` parts with real values. The Java code below imitates that step:
 
 ```java run
 import java.util.Map;
@@ -120,7 +120,7 @@ expenses
 ${JWT_SECRET}
 ```
 
-The last line looks like a misprint, but that is what happens. When Spring Boot fills a record such as `JwtProperties` and a variable has no value, it leaves the text `${JWT_SECRET}` as it is. Your app refuses to start only because of the `@Size(min = 32)` you wrote in that record:
+The last line shows what Spring Boot really does. When it fills a record such as `JwtProperties` and a variable has no value, it leaves the text `${JWT_SECRET}` as it is. With the variable missing, your app refuses to start only because of the `@Size(min = 32)` you wrote in that record:
 
 ```text
 Property: app.jwt.secret
@@ -128,9 +128,9 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-`@NotNull` would let it through, because a piece of text is not `null`. And `@Size` is partly luck: `${JWT_SECRET}` is just 13 characters long. Name the variable `EXPENSE_TRACKER_JWT_SIGNING_SECRET` and the text is 37 characters long. The app then starts normally, with a key that everybody who reads the code knows.
+With only `@NotNull` the app would still start, because the text `${JWT_SECRET}` is not `null`. And `@Size` catches it partly by luck: `${JWT_SECRET}` is just 13 characters long. Name the variable `EXPENSE_TRACKER_JWT_SIGNING_SECRET` and the text is 37 characters long. The app then starts normally, with a key that everybody who reads the code knows.
 
-An environment variable is no safe either. It keeps the secret out of Git and out of the app file, but anyone who administers the server, or may use Docker on it, can still read it.
+An environment variable keeps the secret out of Git and out of the app file, but anyone who administers the server, or may use Docker on it, can still read it.
 
 ## Your turn
 
@@ -171,5 +171,5 @@ Everyone with access to the repo can read the password, including tools and buil
 :::interview[How do you manage settings and passwords for different environments?]{level=junior}
 **I build the app once and pass in the values for each place as environment variables. Secrets never go into Git.**
 
-The repo has only an `.env.example` with the names of the variables. The app checks its secrets at startup and refuses to run without them, so the mistake shows up during the deploy.
+The repo has only an `.env.example` with the names of the variables. The app checks its secrets at startup and refuses to run without them, so the mistake shows up during the deploy (when the app is put on the server).
 :::

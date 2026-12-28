@@ -4,13 +4,13 @@ goal: Put your code on GitHub, merge changes through pull requests, and keep pas
 minutes: 35
 ---
 
-One afternoon a cup of coffee tips over a laptop, and it never turns on again. The expense tracker was on it, all thirty commits. Git keeps history carefully, but it kept it on the very machine that just died.
+One afternoon a cup of coffee tips over a laptop, and it never turns on again. The expense tracker, all thirty commits of it, was only on that laptop. Git kept the full history, but it kept it on the very machine that just broke.
 
-GitHub is a website that holds another copy of your repo. Once it is there, other people can read the code and comment on it, employers included.
+GitHub is a website that stores another copy of your repo online. If your computer breaks, the code is still there, and other people, employers included, can read the code and comment on it.
 
-## Put the repo online
+## Put a repo on GitHub with gh and git push
 
-Create an account at [github.com](https://github.com), then install `gh`, GitHub's command-line tool. Windows: `winget install --id GitHub.cli`. macOS and Linux: see [cli.github.com](https://cli.github.com). Open a new window and log in:
+Create an account at [github.com](https://github.com), then install `gh`, GitHub's command-line tool. Windows: `winget install --id GitHub.cli`. macOS and Linux: see [cli.github.com](https://cli.github.com). Open a new terminal window and log in:
 
 ```bash skip
 gh auth login
@@ -53,7 +53,7 @@ Now create the repo on GitHub. With `--private` only you can see it; with `--pub
 gh repo create github-practice --private --source=. --remote=origin
 ```
 
-This command also tells the repo on your machine that there is a copy elsewhere, called a remote, and names it `origin`. Sending commits there is called pushing. Below, `tenban` stands for your account name:
+This command also saves the address of the GitHub repo in the repo on your machine. A copy of the repo that lives somewhere else is called a remote, and this one is named `origin`. Sending commits to a remote is called pushing. Below, `tenban` stands for your account name:
 
 ```bash
 git remote -v
@@ -68,9 +68,9 @@ To https://github.com/tenban/github-practice.git
 branch 'main' set up to track 'origin/main'.
 ```
 
-`-u` remembers that `main` goes with `origin/main`, so next time `git push` is enough. Git also prints a few counting lines, which you can ignore.
+`-u` remembers that `main` on your machine matches `main` on `origin`, so next time `git push` is enough. Git also prints a few progress lines, which you can ignore.
 
-## Open a pull request
+## Create a pull request with gh pr create
 
 You want the README to say how to run the program. Do it on a branch:
 
@@ -112,13 +112,13 @@ The branch is on GitHub now, but `main` has not changed. A pull request (PR) is 
 gh pr create --fill
 ```
 
-Open the link it prints, go to Files changed, and read every line as if somebody else had written it. This is called a review. If all is well, click Merge pull request, Confirm merge, then Delete branch.
+Open the link it prints, go to Files changed, and read every line as if somebody else had written it. This is called a review. If you find no problems, click Merge pull request, Confirm merge, then Delete branch.
 
-People read a small PR properly, so keep each one to a single job. A commit message should say what changed, too: "Reject negative amounts" helps the reader more than "fix code".
+Reviewers can only read a PR carefully when it is small, so keep each one to a single job. A commit message should also say what changed: "Reject negative amounts" helps the reader more than "fix code".
 
-## Get what is new
+## Update main on your machine with git pull
 
-The PR was merged on GitHub, and `main` on your machine is still the old one:
+The PR was merged on GitHub, but `main` on your machine is still the old version. Pull the new commits, then delete the merged branch:
 
 ```bash
 git switch main
@@ -138,7 +138,7 @@ Fast-forward
 Deleted branch how-to-run (was 2bc2a5b).
 ```
 
-The second line looks odd: Git says `up to date with 'origin/main'` although GitHub already has a newer commit. `origin/main` is only a note on your machine about the last time the two talked. It is `git pull` that asks GitHub, downloads the missing commits and merges them into `main`. The full circle looks like this:
+The second line is easy to misread: Git says `up to date with 'origin/main'` although GitHub already has a newer commit. That is because `origin/main` only records what GitHub looked like the last time your machine connected to it. When you run `git pull`, Git asks GitHub, downloads the missing commits and merges them into `main`. The whole process looks like this:
 
 ```mermaid
 flowchart LR
@@ -148,9 +148,9 @@ flowchart LR
     D -->|"pull"| A
 ```
 
-Sometimes it is the push that gets refused, with the words `rejected` and `fetch first`. GitHub accepts your commit only if it follows on from the newest one there, so that you do not wipe out someone else's work by accident. Run `git pull --no-rebase --no-edit` to merge their part, then push again. Do not add `--force`: it drops those commits from the branch on GitHub.
+Sometimes a push is refused, with the words `rejected` and `fetch first`. It means GitHub has commits that your machine does not have, and it refuses so that you do not overwrite someone else's code. Run `git pull --no-rebase --no-edit` to merge their commits, then push again. Do not add `--force`: it removes their commits from the branch on GitHub.
 
-On a new computer, copy the whole repo, history included, with `git clone`:
+On a new computer, download the whole repo, history included, with `git clone`:
 
 ```bash
 cd ..
@@ -161,18 +161,18 @@ git clone https://github.com/tenban/github-practice.git my-copy
 Cloning into 'my-copy'...
 ```
 
-## Once pushed, a password is public
+## Keep passwords and API keys out of GitHub
 
-Never push passwords, API keys (secret strings used to call a service in your name), `.env` files or anybody's private data. Deleting the file and committing does not help, because the old commit still has it. If it does happen, change the password or cancel the key right away and tidy the history later.
+Never push passwords, API keys (secret strings used to call a service in your name), `.env` files or anybody's private data. Deleting the file and committing again does not help, because the old commit still has it. If it does happen, treat the password as leaked: change it or cancel the key right away, and only then remove it from the Git history.
 
-This is easy to run into when AI writes code for you, because it edits files and runs commands on your behalf. Let it work on its own branch. Before you merge, check `git status` for files you do not recognise and read every line of `git diff main`. If there is a line you do not understand, do not merge yet.
+This mistake is also easy to make when AI writes code for you, because it edits files and runs commands on your behalf. Let it work on its own branch. Before you merge, check `git status` for files you do not recognise and read every line of `git diff main`. If there is a line you do not understand, do not merge yet.
 
 ## Your turn
 
 Put your real expense tracker on GitHub.
 
 1. Write `README.md`: what the program does, how to run it, one example of what you type and what comes out.
-2. Run `git log --oneline -- "*.env" "*.csv"`. It should print nothing. If it prints something, delete the `.git` folder, fix `.gitignore`, then run `git init` and commit again.
+2. Run `git log --oneline -- "*.env" "*.csv"`. It should print nothing. If it prints something, delete the `.git` folder (this also removes the old commit history), fix `.gitignore`, then run `git init` and commit again.
 3. Create a repo `so-chi-tieu` with `--public` and push `main`.
 4. Start a branch, change one small thing, and open a PR that says what changed and how you tried it.
 5. Read Files changed, merge, then pull.
@@ -182,11 +182,11 @@ Open the repo's link in a private window: you should see the README and no `.ide
 ## Check yourself
 
 ::::deep[You commit three times, and your computer dies before you push. What does GitHub have?]
-Only what you pushed last. A commit is written to the repo on your machine and nowhere else.
+Only the commits you pushed before that. A commit is written only to the repo on your machine.
 ::::
 
 ::::deep[The repo is private. Is it fine to commit a password?]
-No. Everyone you invite can read it, and the repo may become public one day. Secrets belong outside Git.
+No. Everyone you invite can read it, and the repo may be made public later. Keep passwords and keys outside Git.
 ::::
 
 ::::deep[Why open a PR when you work alone?]
@@ -196,7 +196,7 @@ It makes you read the whole change before it reaches `main`, and it keeps the re
 ## When an interviewer asks
 
 :::interview[You pushed a database password to GitHub by mistake. What do you do first?]{level=junior}
-**Change the password right away, because anything pushed counts as leaked.**
+**Change the password right away, because a password that has been pushed must be treated as leaked.**
 
 Deleting the file, or even the history, does not take back copies that others have downloaded. After changing it, tell your team, check whether anyone used the old password, and move it out of the code.
 :::

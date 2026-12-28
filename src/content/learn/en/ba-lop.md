@@ -6,11 +6,11 @@ minutes: 25
 
 A new rule: nobody may record tomorrow's expenses. Where does that `if` go?
 
-In `ExpenseController` it works. Next month you add an import from a CSV file. It does not pass through the controller, never meets the `if`, and an expense from 2099 slips into the ledger.
+In `ExpenseController` it works. Next month you add an import from a CSV file (a text file with one expense per line and commas between the columns). The import does not go through the controller, so that `if` never runs, and an expense from 2099 is saved anyway.
 
-## One place for the rules
+## Put business rules in the service
 
-A rule has to live where every way in must pass. So we add a layer between the controller and the repository, called a service. Create `ExpenseService` in the package `expense`:
+A requirement such as "no expenses dated tomorrow" is called a business rule, or just a rule in this lesson. It has to live in code that every feature that records an expense must call. So we add a layer between the controller and the repository, called a service. Create `ExpenseService` in the package `expense`:
 
 ```java
 package com.example.expenses.expense;
@@ -54,7 +54,7 @@ public class ExpenseService {
 
 Spring treats `@Service` just like `@Repository` in the last lesson: it sees the label at startup, creates one object and keeps it. The different name tells people that this class holds the rules.
 
-`ExpenseController` now only takes data in and passes it on:
+`ExpenseController` now only reads data from the request and calls the service:
 
 ```java
 @RestController
@@ -89,7 +89,7 @@ public class ExpenseController {
 }
 ```
 
-The `Clock` in the service's constructor is a class that comes with Java. You cannot put a label on Java's own code, so its bean is made another way. Add `TimeConfig` in a new package `com.example.expenses.common`:
+The `Clock` in the service's constructor is a class that comes with Java. You cannot edit Java's own code to add a label such as `@Service`, so its bean (an object that Spring creates and keeps) is made another way. Add `TimeConfig` in a new package `com.example.expenses.common`:
 
 ```java
 package com.example.expenses.common;
@@ -107,9 +107,9 @@ public class TimeConfig {
 }
 ```
 
-`@Configuration` tells Spring that this class has methods that create beans. At startup it calls the method labelled `@Bean` once, keeps the result, and hands it to whoever needs a `Clock`.
+`@Configuration` tells Spring that this class has methods that create beans. At startup it calls the method labelled `@Bean` once, keeps the result, and passes it to the constructor of any class that needs a `Clock`.
 
-## Who may know what
+## Split work between controller, service and repository
 
 ```mermaid
 flowchart LR
@@ -119,17 +119,17 @@ flowchart LR
     C -->|"not allowed"| E["Throws an exception"]
 ```
 
-Calls go one way only. The controller knows HTTP: what the request wants and how to reply. The service knows the rules, and nothing about HTTP, JSON or SQL. The repository only stores and fetches. A bank works like this too: the counter takes the form, another department decides whether the withdrawal is allowed, the vault keeper opens the safe. If the form changes, the vault keeper has nothing new to learn.
+Calls go one way only: the controller calls the service, and the service calls the repository. The controller handles HTTP: it reads the request and sends the response. The service checks the rules, and its code contains nothing about HTTP, JSON or SQL. The repository only stores and fetches data. With this split, changing an API URL means editing only the controller.
 
-Java does not force this split on you. To the machine these are three objects holding references to each other, and a request is a chain of method calls on one thread. The gain comes when something changes. In the next lesson you replace the `Map` with PostgreSQL, and of the three layers only the repository has to change.
+Java does not force this split on you. To the machine these are three objects holding references to each other, and a request is a chain of method calls on one thread. The benefit shows when you have to change the code. In the next lesson you replace the `Map` with PostgreSQL, and of the three layers only the repository has to change.
 
-There will be days when you want the controller to call the repository directly, to save time, especially when the service method is one line long. That reopens the path around the rules.
+There will be days when you want the controller to call the repository directly, to save time, especially when the service method is one line long. That request then skips the service, and any rule you add to the service later will not be checked.
 
-## Which day is today
+## Get today's date in Vietnam time with Clock
 
-The service asks for `LocalDate.now(clock)`, not a bare `LocalDate.now()`. The bare one looks at the clock and time zone of the machine it runs on, and servers are usually set to UTC, 7 hours behind Vietnam.
+The service calls `LocalDate.now(clock)`, not `LocalDate.now()` with no argument. Without an argument, Java uses the clock and time zone of the machine it runs on, and servers are usually set to UTC (the international standard time), 7 hours behind Vietnam.
 
-Say it is 1:30 in the morning on the 21st in Vietnam, and somebody records the late bowl of pho they have just had. `Clock.fixed` is a clock stopped at one moment:
+Say it is 1:30 in the morning on the 21st in Vietnam, and somebody records the late bowl of pho they have just had. In UTC it is still the 20th. `Clock.fixed` is a clock stopped at one moment:
 
 ```java run
 import java.time.Clock;
@@ -157,9 +157,9 @@ Today is 2026-12-20, refused: true
 Today is 2026-12-21, refused: false
 ```
 
-The same moment, the same expense, and going by UTC that person is refused for no reason. The `Clock` bean above names the Vietnamese time zone to prevent this.
+The same moment, the same expense, but going by UTC a valid expense is refused. The `Clock` bean above names the Vietnamese time zone to prevent this.
 
-## The rule works and you still get a 500
+## Read the 500 error caused by a service exception
 
 Send an expense with a `spentOn` in 2099 and you get:
 
@@ -167,9 +167,9 @@ Send an expense with a `spentOn` in 2099 and you get:
 {"timestamp":"2026-12-27T14:13:55.780Z","status":500,"error":"Internal Server Error","path":"/api/expenses"}
 ```
 
-The expense was stopped, as we wanted. But 500 means that the server broke, while the mistake was the sender's. The service throws an exception, and nobody has told Spring which status that exception should become.
+The expense was stopped, as we wanted. But 500 means that the server failed, while here the sender entered a wrong date. The service throws an exception, and we have not told Spring which HTTP status it should become, so the result is 500.
 
-Do not patch this by letting the service `return "404"` or any other code. The file import calls this service too, and there is no HTTP there. Turning exceptions into status codes is a job for the web layer, and the lesson on proper responses does it.
+Do not fix this by letting the service `return "404"` or any other code. The file import calls this service too, and there is no HTTP there. Turning exceptions into status codes is a job for the web layer, and the lesson on proper responses does it.
 
 ## Your turn
 
@@ -185,7 +185,7 @@ The service. It is a rule of the application, and it has to hold whether the exp
 ::::
 
 ::::deep[Your service has a single `if` right now. Is it a waste?]
-It is thin today, yes. In return, the next rule has a place to go, and you never have to hunt for the path that skips the rules.
+It has very little code today. In return, you know where to write the next rule, and every feature that calls the service gets checked.
 ::::
 
 ::::deep[Why not call `LocalDate.now()` right in the service?]
@@ -197,5 +197,5 @@ The result would depend on the time zone of the machine. And in a test you could
 :::interview[Why split into controller, service and repository?]{level=junior}
 **So that each layer changes for one reason: the controller with the API, the service with the rules, the repository with the storage.**
 
-The rules live in the service, so every way in has to pass through them, and you can try them without a server or a database. The price is more classes, and for a very small feature the service only passes calls along. Teams keep it anyway, so everyone knows where to look.
+The rules live in the service, so the API and the file import both go through them, and you can test them without a server or a database. The price is more classes, and for a very small feature the service only passes calls along. Teams keep it anyway, so everyone knows where to look.
 :::

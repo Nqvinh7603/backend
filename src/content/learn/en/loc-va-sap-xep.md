@@ -4,13 +4,13 @@ goal: Get exactly the rows you need, in the right order, with WHERE, ORDER BY an
 minutes: 15
 ---
 
-December is nearly over and you want to know which three expenses ate the most money. With 14 rows you can see it by eye. With 14,000 you cannot. You could load everything into Java and filter with a stream, but then 14,000 rows travel so that you can use three.
+December is nearly over and you want to know which three expenses were the largest. With 14 rows you can find them by eye, with 14,000 you cannot. You could load everything into Java and filter with a stream, but then the database sends 14,000 rows when you only need three.
 
-It is better to say what you want in the query itself.
+It is better to put the conditions in the SQL query, so that the database sends back only those three rows.
 
-## The three biggest
+## Get the top three with WHERE, ORDER BY and LIMIT
 
-Counting from 5 December:
+This query gets the three largest expenses from 5 December on:
 
 ```sql run
 SELECT spent_on, note, amount
@@ -36,7 +36,7 @@ The `id` after the comma is for ties: when two amounts are equal, the smaller `i
 
 Dates are written year-month-day, in single quotes. Comparisons look much like Java: `<`, `<=`, `>`, `>=`. Equality, though, is a single `=`, and "not equal" is `<>`.
 
-You write `SELECT` first, but the query is understood in another order:
+You write `SELECT` first, but you can think of PostgreSQL as processing the query in another order:
 
 1. `FROM`: take the rows of the table.
 2. `WHERE`: test each row and keep it if the condition is true.
@@ -44,11 +44,11 @@ You write `SELECT` first, but the query is understood in another order:
 4. `ORDER BY`: sort what is left.
 5. `LIMIT`: keep the first few.
 
-`LIMIT` comes last, so it cuts after the sorting. That is how you get the three biggest expenses. If it cut first, you would get some three expenses.
+`LIMIT` comes last, so it cuts after the sorting. That is how you get the three biggest expenses. If it cut before sorting, you would get any three expenses.
 
-## Leaving ORDER BY out
+## Without ORDER BY the row order is not fixed
 
-Run a query without `ORDER BY`, see the rows come out neatly by `id`, and it is tempting to think they always will. Change one row in the middle and ask again. The `UPDATE` below turns the beef phở into chicken phở; the lesson on adding, changing and deleting explains it properly:
+Run a query without `ORDER BY`, see the rows come out neatly by `id`, and it is tempting to think they always will. Change one row in the middle and run the `SELECT` again. The `UPDATE` below turns the beef phở into chicken phở; the lesson on adding, changing and deleting explains it properly:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -75,11 +75,11 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Expense number 3 jumped to the end. PostgreSQL never sorted anything. It reads the pages and returns rows as it meets them. When you change a row, the new version is written into free space, so the position moves. A growing table or a different route through the data changes the order too. If you need an order, write it down.
+Expense number 3 jumped to the end. PostgreSQL did not sort anything either time. It stores rows in pages, which are blocks of data on disk, and returns rows in the order it reads them. When you change a row, the new version is written into free space, so its position moves. The order can also change when the table grows or PostgreSQL picks another way to read it. If you need an order, state it with `ORDER BY`.
 
-## Searching text
+## Search text with LIKE and ILIKE
 
-How much went on coffee this month? The notes are worded in all sorts of ways, so look for "cà phê" (coffee) anywhere in them:
+You want to see this month's coffee expenses. The notes do not follow one pattern, so look for "cà phê" (coffee) anywhere in them:
 
 ```sql run
 SELECT note, amount
@@ -95,9 +95,9 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-`%` stands for any run of characters, including none at all. `ILIKE` ignores upper and lower case. Its sibling `LIKE` does not, and with `LIKE` you would lose the row `Cà phê sáng` because of its capital `C`. `ILIKE` belongs to PostgreSQL and a few other databases, so do not count on it elsewhere.
+`%` stands for any run of characters, including none at all. `ILIKE` ignores upper and lower case. `LIKE` matches patterns in the same way but is case-sensitive, so with `LIKE` you would lose the row `Cà phê sáng` because of its capital `C`. `ILIKE` exists only in PostgreSQL and a few other databases, so it may not work if you switch to another one.
 
-With Java habits, sooner or later you will put text in double quotes:
+If you are used to Java, it is easy to put a string in double quotes:
 
 ```sql fails
 SELECT note, amount
@@ -109,9 +109,9 @@ WHERE note = "Tiền điện";
 ERROR:  column "Tiền điện" does not exist
 ```
 
-The message says there is no column `Tiền điện`. PostgreSQL went looking for a column, because in SQL double quotes wrap the names of columns and tables. Text always takes single quotes.
+The message says there is no column `Tiền điện`. PostgreSQL reads it as a column name, because in SQL double quotes wrap the names of columns and tables. Strings always take single quotes.
 
-## Two categories, one minimum
+## Use parentheses when WHERE has both AND and OR
 
 Each expense keeps the number of its category in `category_id`: 1 is food and drink, 2 is transport. You want the expenses in these two, from 100,000 đồng up:
 
@@ -134,7 +134,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-A 35,000 coffee still got in. `AND` is worked out before `OR`, just as multiplication comes before addition, so the machine read "category 1 at any price, or category 2 from 100,000". A pair of parentheses says what you meant:
+The 35,000 đồng coffee is still in the result. PostgreSQL evaluates `AND` before `OR`, just as multiplication comes before addition, so it read the condition as "category 1 at any price, or category 2 from 100,000". Add a pair of parentheses so that `OR` is evaluated first:
 
 ```sql run
 SELECT category_id, note, amount
@@ -161,11 +161,11 @@ Find the shop's three cheapest devices still on sale. You need `WHERE`, `ORDER B
 ## Check yourself
 
 ::::deep[Your query has no `ORDER BY`, yet ten runs gave the right order. Can you rely on it?]
-No. Those ten times the pages happened to be read along the same route. One changed row or a bigger table is enough to change the order.
+No. Those ten times PostgreSQL happened to read the pages in the same way. One changed row or a bigger table is enough to change the order.
 ::::
 
 ::::deep[Why add `id` at the end of `ORDER BY amount` when you use `LIMIT 3`?]
-When two amounts are equal, `amount` cannot say which comes first, so you may get one of them today and the other tomorrow. `id` never repeats, so the order is fixed.
+When two amounts are equal, `amount` cannot decide which comes first, so each run may return a different one. `id` never repeats, so the order is fixed.
 ::::
 
 ::::deep[What does `WHERE note LIKE 'Vé%'` find, and what does it miss?]
@@ -177,5 +177,5 @@ It finds notes that **start** with `Vé` (ticket), such as `Vé xem phim`. It mi
 :::interview[In what order does a SELECT without ORDER BY return rows?]{level=junior}
 **No order is guaranteed.**
 
-The database is free to read the table by the fastest route and return rows as it meets them. That order changes when data is updated, when an index (a lookup structure, covered later) is added, or when the table grows. For paging or for "the latest ones", write `ORDER BY`, with a column that never repeats at the end.
+The database is free to choose the fastest way to read the table and return rows as it meets them. That order changes when data is updated, when an index (a lookup structure, covered later) is added, or when the table grows. For paging or for "the latest ones", write `ORDER BY`, with a column that never repeats at the end.
 :::

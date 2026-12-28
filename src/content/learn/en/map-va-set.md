@@ -6,11 +6,11 @@ minutes: 18
 
 At the end of the month you want to know how much went on food and how much on transport. The first idea is one variable per category: `foodTotal`, `transportTotal`. Two days later there is a category "pets", and you have to open the code to add a third variable.
 
-The contacts on your phone do not have that problem. Give a name, get a number, and a new person is just one more line.
+The contacts on your phone do not have that problem. You look up a name and get a number, and a new person is just one more line of data.
 
-## Hand in a category, get an amount
+## Map stores keys and values, Set drops duplicates
 
-The type that works like a contact list is `Map`. It keeps pairs, with a key on one side and a value on the other. Step through to see the two food expenses end up in one place:
+In Java, the type that looks things up this way is `Map`. It keeps pairs, each with a key to look up and the value you get back. Here the key is the category name and the value is the total. `HashMap` is the most common kind of `Map`. Step through to see the two food expenses added under the same key:
 
 ```java trace
 void main() {
@@ -37,7 +37,7 @@ true
 false
 ```
 
-Each key appears once, and a `put` on an existing key overwrites the old value. That is why the loop first reads the old number and then adds to it. These are the methods you will use a lot:
+Each key appears once, and a `put` on an existing key replaces the old value. That is why the loop first reads the old number and then adds to it. These are the methods you will use a lot:
 
 | Code | Meaning |
 | --- | --- |
@@ -53,9 +53,9 @@ When you loop over a `HashMap`, do not count on any order. `LinkedHashMap` keeps
 
 The end of the example also uses a `Set`, which is like a map with only keys: it holds elements without duplicates. `add` returns `true` when the element is new and `false` when it was already there.
 
-## You put it in and cannot find it
+## HashMap finds a key with hashCode and equals
 
-Strings work fine as keys. Now try a class of your own:
+Strings work fine as keys. Now try a class of your own as the key:
 
 ```java run
 class Category {
@@ -86,7 +86,7 @@ null
 
 You have only just called `put`, and yet with the class `get` gives `null`, while the record gives the right answer. To see why, look at how a `HashMap` finds a key.
 
-It does not go through the pairs one by one. Inside is an array of buckets. The map first calls the key's `hashCode()` to get an `int`, and from that number it works out which bucket to go to. A bucket may hold several different keys, so next it calls `equals()` to find the right one. The class below replaces those two methods and prints a line each time it is asked. The part `other instanceof Category that` means: if `other` is a `Category`, call it `that`.
+It does not go through the pairs one by one. Inside a `HashMap` is an array, and each slot of that array is called a bucket and holds pairs. The map first calls the key's `hashCode()` to get an `int`, and from that number it works out which bucket the key belongs in. A bucket may hold several different keys, so next it calls `equals()` to find the right one. The class below replaces those two methods and prints a line each time one of them is called. The part `other instanceof Category that` means: if `other` is a `Category`, call it `that`.
 
 ```java run
 class Category {
@@ -129,13 +129,13 @@ get
 
 The key used in `get` is a different object and the value is still found. The same `hashCode` leads the map to the right bucket, and `equals` confirms the match.
 
-The class in the previous example has neither method. By default `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s, so the map goes to the wrong bucket. A record comes with both, computed from its contents.
+The class in the previous example has neither method. By default `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s, so the map looks in the wrong bucket and does not find the key. A record comes with both methods, computed from its fields.
 
-This gives you a hard rule when you write them yourself: two objects that are `equals` must have the same `hashCode`. The reverse is not required, and two different keys may share a number. The least trouble is to use a `record`, a `String` or an `enum` as the key.
+This gives you a hard rule when you write them yourself: two objects that are `equals` must have the same `hashCode`. The reverse is not required, and two different keys may have the same `hashCode`. The simplest choice is a `record`, a `String` or an `enum` as the key, because they already have both methods right.
 
-## A key changed behind the map's back
+## HashMap cannot find a key that changed after put
 
-Another way to lose data is to use something changeable as a key:
+A lookup also fails when the key is an object that can change, and you change it after `put`:
 
 ```java run
 void main() {
@@ -154,7 +154,7 @@ null
 Keys: 1
 ```
 
-On `put`, the map files the key in a bucket according to its `hashCode` at that moment. You add an element to `key`, its `hashCode` changes, and the map has no way of knowing that it should file it again. The 45,000 is still in there and nobody can look it up. A key should be something that never changes.
+On `put`, the map files the key in a bucket according to its `hashCode` at that moment. You add an element to `key`, its `hashCode` changes, and the map has no way of knowing that it should file it again. The 45,000 is still in the map, but `get` cannot find it. So choose keys that cannot change after they are created.
 
 ## Your turn
 
@@ -167,7 +167,7 @@ Add up the amounts for each category, and print the categories in the order they
 ::::
 
 ::::deep[If every key returned 1 from `hashCode`, would the map be wrong?]
-It would still be right, because `equals` tells the keys apart. But everything lands in one bucket, so the map can no longer go straight to the right place and gets slower.
+It would still be right, because `equals` tells the keys apart. But every key lands in one bucket, so the map has to search among all of them and gets slower.
 ::::
 
 ::::deep[How do you count how many different categories there are?]
@@ -179,5 +179,5 @@ Put every category name into a `Set` and call `size()`. Duplicates are ignored f
 :::interview[How does a HashMap find a key?]{level=junior}
 **It uses `hashCode` to pick a bucket, then `equals` to find the exact key in that bucket.**
 
-Because it goes straight to one bucket, the average lookup time hardly changes as the map grows. That is why overriding `equals` means overriding `hashCode` too. Forget one of them and looking up a key with the same contents may find nothing.
+Because it only has to search one bucket, the average lookup time hardly changes as the map grows. That is why overriding `equals` means overriding `hashCode` too. Forget one of them and looking up a key with the same contents may find nothing.
 :::

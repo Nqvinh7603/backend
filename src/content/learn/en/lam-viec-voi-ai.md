@@ -12,11 +12,11 @@ public void delete(Long ownerId, Long id) {
 }
 ```
 
-It compiles. You try deleting an empty category, and it works. You try one that still has expenses, get a 409, and nothing is lost. The method is short and looks like its neighbours. Ready to merge?
+It compiles. You try deleting an empty category, and it works. You try one that still has expenses, get a 409, and nothing is lost. The method is short and looks like the ones around it. But it is not ready to merge.
 
-## Minh can delete Lan's category
+## The missing permission check in AI-written code
 
-Look at the first parameter again. The method takes `ownerId` and then forgets it, so anybody who is logged in can delete somebody else's category. Trying it alone, you would never notice. A test with two people notices at once:
+Look at the first parameter again. The method takes `ownerId` but never uses it, so anybody who is logged in can delete somebody else's category. With a single account you would never notice. A test with two users catches it at once:
 
 ```text
 CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
@@ -24,11 +24,11 @@ expected: 404
  but was: 204
 ```
 
-Changing it to `categories.delete(find(ownerId, id));` repairs it. The more interesting question is why wrong code looked so good. A language model continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on. So even its wrong code is tidy and in the right style. And the rule "only the owner may delete" is something you never told it.
+Changing it to `categories.delete(find(ownerId, id));` fixes it, because `find` only looks among the categories of `ownerId`. A language model continues a piece of text in the most plausible way, based on the enormous amount of text it was trained on. So even its wrong code is tidy and in the right style. And the rule "only the owner may delete" is something you never told it.
 
-## When it stops
+## How an AI agent works: a loop that calls tools
 
-An AI agent is such a model with permission to use tools: read files, change files, run commands. Inside, it is a loop. In this miniature the answers of the model are written in advance:
+An AI agent is such a model with permission to use tools: read files, change files, run commands. Inside, it is a loop: the model picks an action, a tool carries it out, and the result goes back to the model. The program below simulates that loop, with the model's answers written in advance:
 
 ```java run
 import java.util.ArrayList;
@@ -84,11 +84,11 @@ public class Main {
 5. done
 ```
 
-The model knows only what is in `history`. A rule you did not write or a file it did not open does not exist for it. And what pulled it back on course in turn 3 was a red test. Without tests, it stops when the code looks finished.
+The model knows only what is in `history`. A rule you did not write or a file it did not open does not exist for it. In turn 3 it knew it had to keep fixing because of a red test, meaning a test that failed. Without tests, it stops when the code looks finished.
 
-## Hand it over again, with rules
+## How to write a prompt with rules, limits and tests
 
-Give it the same task again, this time as you would to a colleague who types very fast and joined the project this morning:
+The request you send to an AI is called a prompt. The agent knows nothing about your project yet, so the prompt has to state everything it needs. Here is the same task again:
 
 ```text
 Task: add DELETE /api/categories/{id}.
@@ -106,26 +106,26 @@ Check: write CategoryDeleteTest for all three rules, modelled on ExpenseFlowTest
 Run ./mvnw verify and show me the result.
 ```
 
-The rules use things you can measure: a status code, data that is kept or gone. "Read first" points to an example to follow. "Do not" keeps the change small enough for you to read all of it. The check lets it notice its own mistakes and repair them before it is your turn.
+The rules state things you can check: which status code comes back, and whether the data is kept or gone. "Read first" points to an example to follow. "Do not" keeps the change small enough for you to read all of it. The check lets it find and fix its own mistakes before you read the code.
 
 Rules that every task needs, such as "money is a whole number of đồng", go into a file in the root folder. Many agents read `AGENTS.md` or `CLAUDE.md` by themselves when they start.
 
-Some things you do not hand over. Do not paste `.env`, tokens or user data into a chat, do not let an agent SSH into the live server, and type commands that delete data yourself.
+Some things should not be handed to an agent. Do not paste `.env`, tokens or user data into a chat, do not let an agent SSH into the live server, and type commands that delete data yourself.
 
-## Read before you merge
+## How to review AI-written code before merging
 
-Let it work on a branch of its own. When it says it is done:
+Let the agent work on a branch of its own. When it says it is done, look at the changes against `main`:
 
 ```bash
 git status
 git diff main
 ```
 
-Read the tests first. If a test was deleted, loosened, or only compares with what the mock returned, green means nothing. Then read the code, and look hardest at four things: who may do this, money, migrations, and what happens if it fails halfway.
+Read the tests first. If a test was deleted, loosened, or only compares with what a mock (a fake object in tests) returned, a green result proves nothing. Then read the code, and look hardest at four things: who may do this, money, migrations, and what happens if it fails halfway.
 
-It learned from a lot of old code, so it often writes `@MockBean` or `spring-boot-starter-web`. Check method names and version numbers in the official documentation.
+The model learned from a lot of old code, so it often writes old names such as `@MockBean` or `spring-boot-starter-web`. With Spring Boot 4 you use `@MockitoBean` and `spring-boot-starter-webmvc`. Check method names and version numbers in the official documentation.
 
-Reading like this takes time, sometimes longer than the agent took to write. But when the app breaks at midnight, you are the one who gets up to repair it.
+Reading like this takes time, sometimes longer than the agent took to write. But when the app breaks, you are the one who has to fix it.
 
 ## Your turn
 
@@ -142,7 +142,7 @@ You got it right when `./mvnw verify` says `BUILD SUCCESS` and you can explain w
 ## Check yourself
 
 ::::deep[The agent says "done, all tests are green". What do you look at first?]
-The diff of the tests. Do they ask about the right rules, and was an old test deleted or changed? Only then read the code.
+The diff of the tests. Do they check the right rules, and was an old test deleted or changed? Only then read the code.
 ::::
 
 ::::deep[Why does a category in use lead to a 409 although the service does not check?]

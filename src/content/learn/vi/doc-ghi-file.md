@@ -4,11 +4,11 @@ goal: Lưu dữ liệu ra file để tắt chương trình rồi mở lại vẫ
 minutes: 16
 ---
 
-Tối qua bạn ngồi nhập 20 khoản chi rồi tắt máy. Sáng nay mở chương trình lên, sổ trống trơn.
+Tối qua bạn ngồi nhập 20 khoản chi rồi tắt máy. Sáng nay mở lại chương trình, danh sách khoản chi trống trơn.
 
-Biến và object nằm trong RAM, bộ nhớ máy dùng lúc đang chạy. Chương trình dừng thì hệ điều hành (Windows, macOS…) lấy lại phần RAM đó cho việc khác. Muốn sáng mai còn dữ liệu thì phải chép nó xuống ổ đĩa, thành một file.
+Biến và object nằm trong RAM, bộ nhớ máy dùng lúc đang chạy. Chương trình dừng thì hệ điều hành (Windows, macOS…) lấy lại phần RAM đó cho việc khác. Muốn sáng mai còn dữ liệu thì phải ghi nó vào một file trên ổ đĩa.
 
-## Ghi hai khoản rồi đọc lại
+## Ghi và đọc file bằng Files.writeString và Files.readAllLines
 
 Chương trình này tạo một file tạm để thử, xong thì xoá:
 
@@ -34,13 +34,13 @@ Phở bò: 45000
 Đổ xăng: 90000
 ```
 
-`Path` là đường dẫn tới file, với cuốn sổ thật thì viết `Path.of("so-chi-tieu.csv")`. `writeString` ghi một chuỗi xuống đó, với `\n` là ký tự xuống dòng. `readAllLines` đọc cả file lên, mỗi dòng thành một phần tử của danh sách.
+`Path` là đường dẫn tới file. Chương trình Sổ chi tiêu thật sẽ viết `Path.of("so-chi-tieu.csv")`. `writeString` ghi một chuỗi vào file, với `\n` là ký tự xuống dòng. `readAllLines` đọc cả file lên, mỗi dòng thành một phần tử của danh sách.
 
-Mỗi dòng một khoản, các phần cách nhau bằng dấu phẩy, kiểu file này tên là CSV. Đọc lên thì `split(",")` cắt ra từng phần.
+Mỗi khoản nằm trên một dòng, các phần cách nhau bằng dấu phẩy. Kiểu file này tên là CSV. Khi đọc lên, `split(",")` cắt dòng ra từng phần.
 
-Chữ `throws IOException` phải có vì đĩa có thể đầy, file có thể bị ai đó xoá. Code đúng cũng gặp, nên Java xếp nó vào loại checked exception.
+Phải có `throws IOException` vì việc đọc ghi file có thể thất bại dù code đúng: đĩa có thể đầy, file có thể bị ai đó xoá. `IOException` là checked exception, Java bắt bạn xử lý hoặc khai báo nó.
 
-Lần ghi thứ hai có thêm `StandardOpenOption.APPEND`, nghĩa là nối vào cuối. Quên nó thì sao:
+Lần ghi thứ hai có thêm `StandardOpenOption.APPEND`, nghĩa là ghi nối vào cuối file. Nếu quên nó, kết quả như sau:
 
 ```java run
 void main() throws IOException {
@@ -56,11 +56,11 @@ void main() throws IOException {
 [Đổ xăng,90000]
 ```
 
-Phở bò biến mất. Không dặn gì thì `writeString` xoá nội dung cũ rồi mới ghi, không hỏi lại câu nào.
+Dòng phở bò đã mất. Nếu không có `APPEND`, `writeString` xoá nội dung cũ rồi mới ghi, và không cảnh báo gì.
 
-## Ngày đầu tiên chưa có sổ
+## Xử lý NoSuchFileException khi file chưa tồn tại
 
-Chương trình thật sẽ đọc sổ ngay khi mở lên. Lần chạy đầu tiên thì sổ đã có đâu:
+Chương trình thật đọc file ngay khi mở lên, nhưng ở lần chạy đầu tiên file chưa tồn tại:
 
 ```java fails
 void main() throws IOException {
@@ -72,11 +72,11 @@ void main() throws IOException {
 java.nio.file.NoSuchFileException: chua-co.csv
 ```
 
-Hỏi trước bằng `Files.exists(file)`, chưa có thì coi như sổ rỗng. Còn nếu chắc chắn file có đó mà vẫn gặp lỗi này, in `file.toAbsolutePath()` ra xem Java đang tìm ở đâu. Đường dẫn ngắn được tính từ thư mục nơi bạn chạy chương trình.
+Hãy kiểm tra trước bằng `Files.exists(file)`, nếu file chưa có thì dùng một danh sách rỗng. Nếu file đã có mà vẫn gặp lỗi này, in `file.toAbsolutePath()` để xem Java đang tìm ở đâu. Đường dẫn tương đối như `chua-co.csv` được tính từ thư mục nơi bạn chạy chương trình.
 
-## Chữ Phở nặng 5 byte
+## Lưu chữ tiếng Việt bằng bảng mã UTF-8
 
-Ổ đĩa chỉ giữ được byte, tức là các số từ 0 tới 255. Muốn cất chữ thì phải có một bảng quy ước chữ nào thành những byte nào. Bảng phổ biến nhất bây giờ là UTF-8, và các hàm `Files` trong bài này dùng nó nếu bạn không nói gì thêm.
+Ổ đĩa chỉ giữ được byte, tức là các số từ 0 tới 255. Muốn lưu chữ thì phải có một bảng quy ước chữ nào được ghi thành những byte nào, gọi là bảng mã (encoding). Bảng mã phổ biến nhất bây giờ là UTF-8, và các hàm `Files` trong bài này mặc định dùng nó.
 
 ```java run
 void main() throws IOException {
@@ -91,11 +91,11 @@ void main() throws IOException {
 3 ký tự, 5 byte
 ```
 
-`P` và `h` mỗi chữ một byte, `ở` tốn ba. File ghi bằng UTF-8 mà đọc bằng bảng khác thì tiếng Việt thành chữ lạ, dù các byte trong file vẫn nguyên.
+`P` và `h` mỗi chữ chiếm một byte, `ở` chiếm ba byte. Nếu file ghi bằng UTF-8 mà chương trình khác đọc bằng bảng mã khác, chữ tiếng Việt sẽ hiện thành ký tự lạ. Các byte trong file vẫn đúng.
 
-## Mở ra thì phải đóng lại
+## Đóng file bằng try-with-resources
 
-Sổ vài trăm dòng thì `readAllLines` là đủ. File vài gigabyte mà đọc một lần thì tốn RAM, nên người ta mở ra rồi đọc từng dòng:
+Với file vài trăm dòng, `readAllLines` là đủ. Với file vài gigabyte, đọc hết một lần tốn rất nhiều RAM, nên người ta mở file rồi đọc từng dòng:
 
 ```java
 try (BufferedReader reader = Files.newBufferedReader(file)) {
@@ -107,11 +107,11 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-`readLine()` đưa ra dòng kế tiếp, hết file thì trả `null` và vòng lặp dừng.
+`readLine()` trả về dòng kế tiếp. Khi hết file, nó trả về `null` và vòng lặp dừng.
 
-Hệ điều hành chỉ cho mở một số file có hạn cùng lúc. Quên đóng nhiều lần thì tới lúc không mở thêm được nữa. `readAllLines` với `writeString` tự đóng giúp bạn. Khi tự mở thì đặt vào ngoặc của `try` như trên, rời khối là file được đóng, kể cả khi có exception. Cách viết này tên là try-with-resources.
+Hệ điều hành giới hạn số file một chương trình được mở cùng lúc. Quên đóng nhiều lần thì chương trình không mở thêm file được nữa. `readAllLines` và `writeString` tự đóng file giúp bạn. Khi tự mở file, hãy đặt lệnh mở vào ngoặc của `try` như trên. Ra khỏi khối `try` là file được đóng, kể cả khi có exception. Cách viết này tên là try-with-resources.
 
-Nó dùng được cho mọi object thuộc interface `AutoCloseable`, tức là có hàm `close()`. Bấm từng dòng với một cuốn sổ giả, để ý `close()` chạy trước cả `catch`:
+Cách này dùng được cho mọi object thuộc interface `AutoCloseable`, tức là có hàm `close()`. Bấm từng dòng với class `Notebook` tự viết, để ý `close()` chạy trước khối `catch`:
 
 ```java trace
 class Notebook implements AutoCloseable {
@@ -151,7 +151,7 @@ Bài này làm trên máy của bạn, vì cần một file thật.
 ## Tự kiểm tra
 
 ::::deep[Vì sao file ghi bằng máy này mở ở máy khác lại thành chữ lạ?]
-Hai bên dùng hai bảng quy ước khác nhau. Dữ liệu chưa hỏng gì, đọc bằng đúng bảng đã dùng lúc ghi thì chữ trở lại.
+Hai bên dùng hai bảng mã khác nhau. Dữ liệu chưa hỏng, đọc lại bằng đúng bảng mã đã dùng lúc ghi thì chữ hiện đúng.
 ::::
 
 ::::deep[Chỉ viết `reader.close()` ở dòng cuối thì thiếu gì so với try-with-resources?]
@@ -159,7 +159,7 @@ Nếu một dòng phía trên ném exception thì dòng `close()` không chạy,
 ::::
 
 ::::deep[Hai chương trình cùng đọc sổ, mỗi bên thêm một khoản rồi ghi lại cả file. Chuyện gì xảy ra?]
-Bên ghi sau xoá mất khoản của bên ghi trước. File không tự lo việc nhiều người ghi cùng lúc. Đó là một lý do người ta dùng database (cơ sở dữ liệu), phần bạn học ở chặng sau.
+Bên ghi sau xoá mất khoản của bên ghi trước. Bản thân file không có cơ chế sắp xếp khi nhiều chương trình cùng ghi. Đó là một lý do người ta dùng database (cơ sở dữ liệu), phần bạn học ở chặng sau.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -167,5 +167,5 @@ Bên ghi sau xoá mất khoản của bên ghi trước. File không tự lo vi�
 :::interview[Try-with-resources để làm gì?]{level=junior}
 **Để những thứ đã mở, như file hay kết nối, luôn được đóng khi rời khối `try`, kể cả khi có exception.**
 
-Nó nhận mọi object có interface `AutoCloseable` và gọi `close()` giúp bạn. Mở nhiều thứ thì chúng được đóng theo thứ tự ngược lại. So với tự đóng trong `finally`, code ngắn hơn và khó quên hơn.
+Nó nhận mọi object có interface `AutoCloseable` và tự gọi `close()`. Nếu mở nhiều object trong cùng một `try`, chúng được đóng theo thứ tự ngược với lúc mở. So với tự đóng trong `finally`, code ngắn hơn và khó quên hơn.
 :::

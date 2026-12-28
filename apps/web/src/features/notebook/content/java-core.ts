@@ -1,6 +1,6 @@
 import type { Notebook } from "../types";
 
-// Sổ tay Java core: mỗi trang một chủ đề con, Junior → Senior, đúng với Java 21/25. Luật độ dài ở types.ts (test giữ).
+// Sổ tay Java core: mỗi trang một chủ đề con, Junior → Senior, theo Java 25 LTS. Luật độ dài ở types.ts (test giữ).
 export const javaCore: Notebook = {
   id: "java-core",
   title: { vi: "Java core", en: "Java core" },
@@ -12,55 +12,64 @@ export const javaCore: Notebook = {
   pages: [
     {
       id: "oop",
-      title: { vi: "OOP", en: "OOP" },
+      title: { vi: "OOP trong Java", en: "OOP in Java" },
       topics: ["oop-design"],
       blocks: [
         {
           id: "four-pillars",
-          title: { vi: "Bốn trụ cột", en: "The four pillars" },
+          title: { vi: "Bốn tính chất của OOP", en: "The four pillars of OOP" },
           key: {
-            vi: "OOP có bốn trụ: trừu tượng, đa hình, kế thừa, đóng gói.",
-            en: "OOP has four pillars: abstraction, polymorphism, inheritance, encapsulation.",
+            vi: "OOP có bốn tính chất: trừu tượng, đa hình, kế thừa và đóng gói.",
+            en: "OOP has four pillars: abstraction, polymorphism, inheritance and encapsulation.",
           },
           hook: {
-            vi: "Nhớ chữ A PIE: Abstraction, Polymorphism, Inheritance, Encapsulation.",
-            en: "Remember A PIE: Abstraction, Polymorphism, Inheritance, Encapsulation.",
+            vi: "Hay nhầm hai cái: đóng gói bảo vệ dữ liệu, trừu tượng giấu cách cài đặt.",
+            en: "Two are often mixed up: encapsulation protects data, abstraction hides the implementation.",
           },
           points: [],
           art: {
             kind: "table",
             head: [
-              { vi: "Trụ", en: "Pillar" },
-              { vi: "Một dòng", en: "In one line" },
+              { vi: "Tính chất", en: "Pillar" },
+              { vi: "Nghĩa là", en: "Meaning" },
             ],
             rows: [
               [
                 { vi: "Trừu tượng", en: "Abstraction" },
-                { vi: "lộ làm gì, giấu làm thế nào", en: "show what, hide how" },
+                { vi: "cho biết làm được gì, giấu cách làm", en: "shows what it does, hides how" },
               ],
               [
                 { vi: "Đa hình", en: "Polymorphism" },
-                { vi: "cùng lời gọi, hành vi theo object thật", en: "same call, behaviour of the real object" },
+                { vi: "cùng lời gọi, hành vi theo object thật", en: "same call, behaviour of the actual object" },
               ],
               [
                 { vi: "Kế thừa", en: "Inheritance" },
-                { vi: "lớp con dùng lại lớp cha", en: "a subclass reuses its parent" },
+                { vi: "lớp con dùng lại và mở rộng lớp cha", en: "a subclass reuses and extends its parent" },
               ],
               [
                 { vi: "Đóng gói", en: "Encapsulation" },
-                { vi: "field private, đổi qua method", en: "private fields, changed via methods" },
+                { vi: "field private, chỉ đổi qua method", en: "private fields, changed only via methods" },
               ],
             ],
           },
         },
         {
           id: "access-modifiers",
-          title: { vi: "Phạm vi truy cập", en: "Access modifiers" },
+          title: { vi: "Access modifier: private, protected, public", en: "Access modifiers: private, protected, public" },
           key: {
-            vi: "Mở càng ít càng tốt: field mặc định để private.",
-            en: "Open as little as possible: fields start private.",
+            vi: "Nên để field là private và chỉ mở rộng phạm vi khi thật sự cần.",
+            en: "Keep fields private and widen access only when you really need to.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Class ngoài cùng chỉ có thể là public hoặc package-private.",
+              en: "A top-level class can only be public or package-private.",
+            },
+            {
+              vi: "Method trong interface mặc định là public.",
+              en: "Interface methods are public by default.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
@@ -74,21 +83,25 @@ export const javaCore: Notebook = {
                 { vi: "cùng package", en: "same package" },
               ],
               ["protected", { vi: "cùng package + lớp con", en: "same package + subclasses" }],
-              ["public", { vi: "mọi nơi", en: "everyone" }],
+              ["public", { vi: "mọi nơi (nếu dùng module thì package phải được exports)", en: "everywhere (with modules, the package must be exported)" }],
             ],
           },
         },
         {
           id: "overload-override",
-          title: { vi: "Overload và override", en: "Overload vs override" },
+          title: { vi: "Khác nhau giữa overload và override", en: "Overload vs override" },
           key: {
-            vi: "Overload chọn lúc compile, override chọn lúc chạy.",
-            en: "Overloads are chosen at compile time, overrides at runtime.",
+            vi: "Compiler chọn overload theo kiểu khai báo, JVM chọn override theo object thật.",
+            en: "The compiler picks overloads by declared type; the JVM picks overrides by the actual object.",
           },
           points: [
             {
-              vi: "Overload: cùng tên, khác tham số, chọn theo kiểu khai báo.",
-              en: "Overload: same name, different parameters, picked by declared type.",
+              vi: "Overload là cùng tên method nhưng khác danh sách tham số.",
+              en: "Overloads share a method name but have different parameter lists.",
+            },
+            {
+              vi: "Hai method chỉ khác kiểu trả về thì lỗi compile.",
+              en: "Two methods that differ only in return type do not compile.",
             },
             {
               vi: "Method static, private, final không override được.",
@@ -108,20 +121,25 @@ export const javaCore: Notebook = {
         },
         {
           id: "abstract-vs-interface",
-          title: { vi: "Abstract class hay interface", en: "Abstract class or interface" },
+          title: { vi: "Khác nhau giữa abstract class và interface", en: "Abstract class vs interface" },
           key: {
-            vi: "Interface là năng lực (can-do), abstract class là khung chung (is-a).",
-            en: "An interface is a capability (can-do), an abstract class a shared base (is-a).",
+            vi: "Abstract class giữ state chung cho lớp con, interface mô tả khả năng của class.",
+            en: "An abstract class holds state shared by its subclasses; an interface describes what a class can do.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Hai interface trùng default method thì class phải tự override.",
+              en: "If two interfaces share a default method, the class must override it.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "abstract class", "interface"],
             rows: [
               [
                 { vi: "Field", en: "Fields" },
-                { vi: "có state", en: "instance state" },
-                { vi: "chỉ hằng static final", en: "static final constants only" },
+                { vi: "có field của từng object", en: "instance fields allowed" },
+                { vi: "chỉ có hằng static final", en: "static final constants only" },
               ],
               [
                 "Constructor",
@@ -143,60 +161,73 @@ export const javaCore: Notebook = {
         },
         {
           id: "composition",
-          title: { vi: "Composition hơn kế thừa", en: "Composition over inheritance" },
+          title: { vi: "Composition thay cho kế thừa", en: "Composition over inheritance" },
           key: {
-            vi: "Ưu tiên has-a (chứa object) hơn is-a (kế thừa).",
-            en: "Prefer has-a (hold an object) over is-a (inherit).",
+            vi: "Nên chứa object khác trong field thay vì kế thừa chỉ để dùng lại code.",
+            en: "Hold another object in a field instead of inheriting just to reuse code.",
           },
           hook: {
-            vi: "Xe có động cơ, xe không phải là động cơ.",
-            en: "A car has an engine; a car is not an engine.",
+            vi: "Chỉ nên kế thừa khi lớp con thay được lớp cha ở mọi chỗ.",
+            en: "Inherit only when the subclass can stand in for its parent everywhere.",
           },
           points: [
             {
-              vi: "Kế thừa buộc chặt lớp con vào chi tiết lớp cha.",
-              en: "Inheritance ties a subclass to its parent's internals.",
+              vi: "Lớp con dễ hỏng khi lớp cha đổi cách cài đặt.",
+              en: "A subclass can break when its parent changes its implementation.",
             },
             {
-              vi: "Composition đổi hành vi bằng cách thay object bên trong.",
-              en: "Composition changes behaviour by swapping the inner object.",
+              vi: "Composition cho phép thay object bên trong, kể cả lúc chạy.",
+              en: "Composition lets you swap the inner object, even at runtime.",
             },
           ],
         },
         {
           id: "solid",
-          title: "SOLID",
+          title: { vi: "SOLID: năm nguyên tắc thiết kế class", en: "SOLID: five class design principles" },
           key: {
-            vi: "SOLID là năm luật giúp code dễ đổi mà không vỡ.",
-            en: "SOLID is five rules for code that changes without breaking.",
+            vi: "SOLID là năm nguyên tắc thiết kế giúp sửa code ít ảnh hưởng chỗ khác.",
+            en: "SOLID is five design principles that keep a change from affecting other code.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Nhận một interface qua constructor là cách áp dụng chữ D.",
+              en: "Taking an interface through the constructor applies the D.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
-              { vi: "Chữ", en: "Letter" },
-              { vi: "Ý chính", en: "Idea" },
+              { vi: "Nguyên tắc", en: "Principle" },
+              { vi: "Nghĩa là", en: "Meaning" },
             ],
             rows: [
-              ["S", { vi: "một class, một lý do để đổi", en: "one class, one reason to change" }],
-              ["O", { vi: "thêm tính năng bằng code mới, không sửa cũ", en: "extend with new code, don't edit old" }],
-              ["L", { vi: "lớp con thay được lớp cha, không sai", en: "a subclass can replace its parent safely" }],
-              ["I", { vi: "interface nhỏ, đúng nhu cầu", en: "small, focused interfaces" }],
-              ["D", { vi: "phụ thuộc abstraction, không vào class cụ thể", en: "depend on abstractions, not concrete classes" }],
+              ["Single responsibility", { vi: "mỗi class chỉ có một lý do để sửa", en: "a class has one reason to change" }],
+              ["Open/closed", { vi: "thêm tính năng bằng class mới, ít sửa code cũ", en: "add features with new classes, not by editing old ones" }],
+              ["Liskov substitution", { vi: "lớp con thay được lớp cha mà chương trình vẫn đúng", en: "a subclass can replace its parent and the program stays correct" }],
+              ["Interface segregation", { vi: "chia interface nhỏ, không bắt implement method thừa", en: "small interfaces, no unneeded methods to implement" }],
+              ["Dependency inversion", { vi: "phụ thuộc vào interface thay vì class cụ thể", en: "depend on interfaces instead of concrete classes" }],
             ],
           },
         },
         {
           id: "sealed",
-          title: { vi: "Java 21: sealed + record", en: "Java 21: sealed + record" },
+          title: { vi: "sealed interface, record và switch pattern", en: "Sealed interfaces, records and pattern switch" },
           key: {
-            vi: "sealed giới hạn lớp con; switch biết đủ case, không cần default.",
-            en: "sealed limits the subtypes; switch knows every case, no default needed.",
+            vi: "sealed giới hạn các lớp con, nhờ đó switch đủ case không cần default.",
+            en: "sealed limits the subtypes, so a switch that covers them all needs no default.",
           },
           points: [
             {
-              vi: "Thêm lớp con mới: switch thiếu case báo lỗi compile.",
-              en: "Add a new subtype: an incomplete switch fails to compile.",
+              vi: "Thêm lớp con mới thì switch thiếu case sẽ lỗi compile.",
+              en: "Add a subtype and any switch missing that case fails to compile.",
+            },
+            {
+              vi: "Lớp con phải là final, sealed hoặc non-sealed; record vốn final.",
+              en: "Subclasses must be final, sealed or non-sealed; records are already final.",
+            },
+            {
+              vi: "sealed có từ Java 17, switch pattern có từ Java 21.",
+              en: "sealed arrived in Java 17, pattern switch in Java 21.",
             },
           ],
           art: {
@@ -216,50 +247,59 @@ export const javaCore: Notebook = {
         {
           q: { vi: "Bốn tính chất của OOP là gì?", en: "What are the four pillars of OOP?" },
           a: {
-            vi: "Trừu tượng, đa hình, kế thừa, đóng gói; mỗi cái kèm ví dụ Java.",
-            en: "Abstraction, polymorphism, inheritance, encapsulation, each with a Java example.",
+            vi: "Trừu tượng, đa hình, kế thừa và đóng gói. Ví dụ đóng gói là để field private rồi kiểm tra dữ liệu trong method; đa hình là gọi `a.speak()` và chạy đúng bản của Dog.",
+            en: "Abstraction, polymorphism, inheritance and encapsulation. Encapsulation, for example, is a private field validated in a method; polymorphism is calling `a.speak()` and getting Dog's version.",
           },
           question: { topic: "oop-design", slug: "oop-four-pillars-java" },
         },
         {
           q: { vi: "Abstract class và interface khác nhau thế nào?", en: "Abstract class vs interface?" },
           a: {
-            vi: "Abstract class giữ state, kế thừa một; interface là năng lực, implement nhiều.",
-            en: "An abstract class holds state, single inheritance; an interface is a capability, implement many.",
+            vi: "Abstract class có field riêng cho từng object và constructor, nhưng mỗi class chỉ kế thừa được một. Interface không giữ state, đổi lại một class implement được nhiều interface.",
+            en: "An abstract class can have instance fields and a constructor, but a class extends only one. An interface holds no state, but a class can implement many.",
           },
           question: { topic: "oop-design", slug: "abstract-class-vs-interface" },
         },
         {
           q: { vi: "Vì sao ưu tiên composition hơn kế thừa?", en: "Why composition over inheritance?" },
           a: {
-            vi: "Ít buộc chặt, đổi hành vi bằng cách thay object, dễ test.",
-            en: "Looser coupling, swap behaviour by swapping objects, easier to test.",
+            vi: "Vì class không bị phụ thuộc vào cách cài đặt của lớp cha. Muốn đổi hành vi thì thay object bên trong, và khi test có thể truyền object giả vào.",
+            en: "Because the class does not depend on a parent's implementation. You change behaviour by swapping the inner object, and tests can pass in a fake one.",
           },
           question: { topic: "oop-design", slug: "composition-over-inheritance" },
         },
       ],
       recall: [
-        { vi: "Bốn trụ: A PIE.", en: "Four pillars: A PIE." },
-        { vi: "Field mặc định private.", en: "Fields start private." },
-        { vi: "Overload lúc compile, override lúc chạy.", en: "Overload at compile time, override at runtime." },
-        { vi: "Interface: năng lực. Abstract class: khung chung.", en: "Interface: capability. Abstract class: shared base." },
-        { vi: "Ưu tiên composition hơn kế thừa.", en: "Prefer composition over inheritance." },
-        { vi: "sealed + switch: compiler kiểm đủ case.", en: "sealed + switch: compiler checks every case." },
+        { vi: "OOP: trừu tượng, đa hình, kế thừa, đóng gói.", en: "OOP: abstraction, polymorphism, inheritance, encapsulation." },
+        { vi: "Để field private, chỉ mở khi cần.", en: "Keep fields private; open them only when needed." },
+        { vi: "Overload chọn lúc compile, override chọn lúc chạy.", en: "Overloads are chosen at compile time, overrides at runtime." },
+        { vi: "Abstract class có state, interface implement được nhiều.", en: "An abstract class has state; a class can implement many interfaces." },
+        { vi: "Chỉ dùng lại code thì chọn composition.", en: "To reuse code only, choose composition." },
+        { vi: "Switch trên sealed type được compiler kiểm đủ case.", en: "The compiler checks that a switch on a sealed type covers every case." },
       ],
     },
     {
       id: "string-immutability",
-      title: { vi: "String và immutable", en: "Strings and immutability" },
+      title: { vi: "String và class immutable", en: "Strings and immutable classes" },
       topics: ["java-core"],
       blocks: [
         {
           id: "stack-heap",
-          title: { vi: "Stack và heap", en: "Stack vs heap" },
+          title: { vi: "Khác nhau giữa stack và heap", en: "Stack vs heap" },
           key: {
-            vi: "Biến cục bộ nằm trên stack, object nằm trên heap.",
-            en: "Local variables live on the stack, objects on the heap.",
+            vi: "Biến cục bộ nằm trên stack của thread, còn object nằm trên heap dùng chung.",
+            en: "Local variables live on the thread's stack, while objects live on the shared heap.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Java luôn truyền theo giá trị; với object là chép tham chiếu.",
+              en: "Java always passes by value; for objects it copies the reference.",
+            },
+            {
+              vi: "Đệ quy không có điểm dừng gây StackOverflowError.",
+              en: "Recursion without a base case causes StackOverflowError.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "Stack", "Heap"],
@@ -281,17 +321,25 @@ export const javaCore: Notebook = {
         {
           id: "string-pool",
           title: {
-            vi: "String pool, == và equals",
-            en: "String pool, == and equals",
+            vi: "String pool và so sánh chuỗi bằng equals",
+            en: "The String pool and comparing strings with equals",
           },
           key: {
-            vi: "Với object, `==` so tham chiếu, `equals` so nội dung.",
-            en: "For objects, `==` compares references, `equals` compares content.",
+            vi: "Với String, `==` so sánh tham chiếu còn `equals` so sánh nội dung.",
+            en: "For Strings, `==` compares references and `equals` compares content.",
           },
           points: [
             {
-              vi: "Literal giống nhau dùng chung một bản trong pool.",
-              en: "Equal literals share one copy in the pool.",
+              vi: "Các literal giống nhau dùng chung một object trong pool.",
+              en: "Identical literals share one object in the pool.",
+            },
+            {
+              vi: "`intern()` trả về bản trong pool của chuỗi đó.",
+              en: "`intern()` returns the pooled copy of that string.",
+            },
+            {
+              vi: "String pool nằm trong heap từ Java 7.",
+              en: "The String pool has lived in the heap since Java 7.",
             },
           ],
           art: {
@@ -300,8 +348,8 @@ export const javaCore: Notebook = {
               {
                 code: 'String a = "hi", b = "hi"; a == b',
                 note: {
-                  vi: "true: cùng bản pool",
-                  en: "true: same pooled copy",
+                  vi: "true: cùng object trong pool",
+                  en: "true: same pooled object",
                 },
               },
               {
@@ -315,66 +363,83 @@ export const javaCore: Notebook = {
         {
           id: "why-immutable",
           title: {
-            vi: "Vì sao String immutable",
+            vi: "Lý do String là immutable",
             en: "Why String is immutable",
           },
           key: {
-            vi: "Không đổi được nên chia sẻ an toàn và làm key tốt.",
-            en: "It cannot change, so it is safe to share and a good key.",
+            vi: "String immutable nên dùng chung an toàn và làm key của HashMap ổn định.",
+            en: "String is immutable, so it is safe to share and stable as a HashMap key.",
           },
           hook: {
-            vi: "Như con dấu khắc sẵn: ai cầm cũng in ra cùng chữ.",
-            en: "Like a carved stamp: whoever holds it prints the same text.",
+            vi: "Lỗi hay gặp: gọi `s.toUpperCase()` mà quên gán lại, `s` vẫn như cũ.",
+            en: "Common mistake: calling `s.toUpperCase()` without assigning the result; `s` stays the same.",
           },
           points: [
             {
-              vi: "Dùng chung trong pool không sợ ai sửa.",
-              en: "Pooled safely: nobody can edit it.",
+              vi: "Nhiều biến dùng chung một chuỗi trong pool vẫn an toàn.",
+              en: "Many variables can share one pooled string without affecting each other.",
             },
             {
-              vi: "An toàn giữa các thread, không cần khoá.",
-              en: "Thread-safe without locks.",
+              vi: "Nhiều thread đọc cùng một String mà không cần khoá.",
+              en: "Many threads can read the same String without locking.",
             },
             {
-              vi: "`hashCode` tính một lần rồi nhớ.",
-              en: "`hashCode` is computed once and cached.",
+              vi: "String nhớ lại `hashCode` nên tra HashMap nhiều lần nhanh hơn.",
+              en: "String caches its `hashCode`, so repeated HashMap lookups are faster.",
             },
           ],
         },
         {
           id: "string-builder",
           title: {
-            vi: "String, StringBuilder, StringBuffer",
-            en: "String, StringBuilder, StringBuffer",
+            vi: "Khác nhau giữa String, StringBuilder, StringBuffer",
+            en: "String vs StringBuilder vs StringBuffer",
           },
           key: {
-            vi: "Nối chuỗi trong vòng lặp: dùng StringBuilder.",
-            en: "Concatenating in a loop: use StringBuilder.",
+            vi: "Khi nối chuỗi trong vòng lặp, nên dùng StringBuilder thay cho dấu `+`.",
+            en: "When you concatenate in a loop, use StringBuilder instead of `+`.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Dùng `+` trong vòng lặp tạo chuỗi mới ở mỗi lượt.",
+              en: "Using `+` in a loop creates a new string on every pass.",
+            },
+            {
+              vi: "Nối vài chuỗi trong một câu lệnh thì `+` vẫn ổn.",
+              en: "Joining a few strings in one statement with `+` is fine.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Đổi được", en: "Mutable" }, "Thread-safe"],
             rows: [
               ["String", { vi: "không", en: "no" }, { vi: "có (immutable)", en: "yes (immutable)" }],
-              ["StringBuilder", { vi: "có", en: "yes" }, { vi: "không, nhanh", en: "no, fast" }],
-              ["StringBuffer", { vi: "có", en: "yes" }, { vi: "có, chậm hơn", en: "yes, slower" }],
+              ["StringBuilder", { vi: "có", en: "yes" }, { vi: "không", en: "no" }],
+              ["StringBuffer", { vi: "có", en: "yes" }, { vi: "có, method là synchronized", en: "yes, methods are synchronized" }],
             ],
           },
         },
         {
           id: "integer-cache",
-          title: { vi: "Bẫy == với wrapper", en: "The == trap with wrappers" },
+          title: { vi: "Integer cache và so sánh Integer bằng equals", en: "The Integer cache and comparing Integers with equals" },
           key: {
-            vi: "Wrapper là object: so bằng `equals`, đừng dùng `==`.",
-            en: "Wrappers are objects: compare with `equals`, not `==`.",
+            vi: "Integer là object nên phải so sánh giá trị bằng `equals`, đừng dùng `==`.",
+            en: "Integer is an object, so compare values with `equals`, not `==`.",
           },
           points: [
             {
-              vi: "Unboxing `null` ném NullPointerException.",
-              en: "Unboxing `null` throws NullPointerException.",
+              vi: "Gán Integer đang `null` cho biến int ném NullPointerException.",
+              en: "Assigning a `null` Integer to an int throws NullPointerException.",
+            },
+            {
+              vi: "So sánh Integer với int thì Java so sánh giá trị.",
+              en: "Comparing an Integer with an int compares the values.",
             },
           ],
+          hook: {
+            vi: "Test với số nhỏ vẫn chạy đúng, tới số từ 128 trở lên mới sai.",
+            en: "Tests with small numbers pass; the bug appears from 128 upwards.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -395,31 +460,41 @@ export const javaCore: Notebook = {
         {
           id: "immutable-class",
           title: {
-            vi: "Viết class immutable",
-            en: "Writing an immutable class",
+            vi: "Cách viết class immutable",
+            en: "How to write an immutable class",
           },
           key: {
-            vi: "final class, field private final, không setter.",
-            en: "final class, private final fields, no setters.",
+            vi: "Class immutable là final, mọi field đều private final và không có setter.",
+            en: "An immutable class is final, all its fields are private final, and it has no setters.",
           },
           points: [
             {
-              vi: "Field mutable (List): chép khi nhận và khi trả.",
-              en: "Mutable fields (List): copy on the way in and out.",
+              vi: "Chép List ngay trong constructor để bên ngoài không sửa được.",
+              en: "Copy a List in the constructor so callers cannot change it.",
             },
             {
-              vi: "`record` lo phần lớn, List vẫn tự chép.",
-              en: "A `record` does most of it; copy Lists yourself.",
+              vi: "`List.copyOf` trả bản không sửa được, getter khỏi chép lại.",
+              en: "`List.copyOf` returns an unmodifiable copy, so the getter need not copy again.",
+            },
+            {
+              vi: "Phần tử trong List cũng phải immutable.",
+              en: "The elements inside the List must be immutable too.",
             },
           ],
+          hook: {
+            vi: "`record` có sẵn field final nhưng không tự chép List.",
+            en: "A `record` gives you final fields but does not copy Lists for you.",
+          },
           art: {
             kind: "code",
             lines: [
               {
                 code: "record Order(List<Item> items) {",
-                note: { vi: "constructor gọn", en: "compact constructor" },
               },
-              { code: "  Order { items = List.copyOf(items); } }" },
+              {
+                code: "  Order { items = List.copyOf(items); } }",
+                note: { vi: "compact constructor: chép List", en: "compact constructor: copies the List" },
+              },
             ],
           },
         },
@@ -431,8 +506,8 @@ export const javaCore: Notebook = {
             en: "Why is String immutable?",
           },
           a: {
-            vi: "Để dùng chung trong pool, an toàn đa luồng, làm key ổn định.",
-            en: "To pool it, share it across threads and use it as a stable key.",
+            vi: "Để các literal giống nhau dùng chung một object trong pool, nhiều thread đọc mà không cần khoá, và hashCode không đổi khi làm key của HashMap.",
+            en: "So identical literals can share one pooled object, threads can read it without locks, and its hashCode never changes when it is a HashMap key.",
           },
           question: {
             topic: "java-core",
@@ -445,8 +520,8 @@ export const javaCore: Notebook = {
             en: "String vs StringBuilder vs StringBuffer?",
           },
           a: {
-            vi: "String không đổi; Builder đổi được, nhanh; Buffer đổi được, synchronized.",
-            en: "String is immutable; Builder is mutable and fast; Buffer is mutable and synchronized.",
+            vi: "String không đổi được. StringBuilder đổi được nhưng không thread-safe, em dùng khi nối chuỗi trong vòng lặp. StringBuffer giống StringBuilder nhưng method là synchronized, nay ít dùng.",
+            en: "String is immutable. StringBuilder is mutable but not thread-safe; I use it to build strings in loops. StringBuffer is the same with synchronized methods and is rarely used today.",
           },
           question: {
             topic: "java-core",
@@ -459,8 +534,8 @@ export const javaCore: Notebook = {
             en: "How do you design an immutable class?",
           },
           a: {
-            vi: "final, field private final, không setter, chép phòng thủ field mutable.",
-            en: "final, private final fields, no setters, defensive copies of mutable fields.",
+            vi: "Em để class final, field private final, không viết setter. Field kiểu List thì chép bằng `List.copyOf` trong constructor. Với class chỉ chứa dữ liệu, em dùng record.",
+            en: "I make the class final with private final fields and no setters. A List field is copied with `List.copyOf` in the constructor. For plain data classes I use a record.",
           },
           question: { topic: "java-core", slug: "java-immutable-class-design" },
         },
@@ -471,21 +546,21 @@ export const javaCore: Notebook = {
           en: "Objects on the heap, locals on the stack.",
         },
         {
-          vi: "So nội dung dùng equals, không dùng ==.",
+          vi: "So sánh nội dung bằng equals, đừng dùng ==.",
           en: "Compare content with equals, not ==.",
         },
         {
-          vi: "Literal giống nhau dùng chung pool.",
-          en: "Equal literals share the pool.",
+          vi: "Literal giống nhau dùng chung object trong pool.",
+          en: "Identical literals share one pooled object.",
         },
         {
-          vi: "Nối chuỗi trong vòng lặp: StringBuilder.",
-          en: "Loop concatenation: StringBuilder.",
+          vi: "Nối chuỗi trong vòng lặp thì dùng StringBuilder.",
+          en: "Use StringBuilder to concatenate in a loop.",
         },
-        { vi: "Integer cache -128..127.", en: "Integer cache: -128..127." },
+        { vi: "Integer từ -128 đến 127 được cache sẵn.", en: "Integers from -128 to 127 are cached." },
         {
-          vi: "Immutable: final, private final, chép List.",
-          en: "Immutable: final, private final, copy Lists.",
+          vi: "Class immutable: field final, không setter, chép List.",
+          en: "Immutable class: final fields, no setters, copied Lists.",
         },
       ],
     },
@@ -497,35 +572,52 @@ export const javaCore: Notebook = {
         {
           id: "contract",
           title: {
-            vi: "Hợp đồng equals / hashCode",
-            en: "The equals / hashCode contract",
+            vi: "Quy ước giữa equals và hashCode",
+            en: "The equals and hashCode contract",
           },
           key: {
-            vi: "equals bằng nhau thì hashCode phải bằng nhau.",
-            en: "Equal by equals means equal hashCode.",
+            vi: "Hai object bằng nhau theo `equals` thì bắt buộc phải có cùng `hashCode`.",
+            en: "Two objects that are equal by `equals` must have the same `hashCode`.",
           },
           hook: {
-            vi: "Cùng người thì cùng số nhà; cùng số nhà chưa chắc cùng người.",
-            en: "Same person, same address; same address, not always same person.",
+            vi: "Chiều ngược lại không đúng: cùng `hashCode` chưa chắc `equals` trả true.",
+            en: "The reverse does not hold: the same `hashCode` does not mean `equals` returns true.",
           },
           points: [
             {
-              vi: "Hash trùng mà equals khác: được, gọi là va chạm.",
-              en: "Same hash, different equals: allowed, a collision.",
+              vi: "Hai object khác nhau mà trùng hash gọi là hash collision.",
+              en: "Two different objects with the same hash are a hash collision.",
+            },
+            {
+              vi: "`equals` phải phản xạ, đối xứng, bắc cầu và nhất quán.",
+              en: "`equals` must be reflexive, symmetric, transitive and consistent.",
+            },
+            {
+              vi: "`x.equals(null)` phải trả false, không được ném lỗi.",
+              en: "`x.equals(null)` must return false, not throw.",
             },
           ],
         },
         {
           id: "how-lookup",
           title: {
-            vi: "HashMap tìm key thế nào",
-            en: "How HashMap finds a key",
+            vi: "Cách HashMap dùng hashCode và equals để tìm key",
+            en: "How HashMap uses hashCode and equals to find a key",
           },
           key: {
-            vi: "hashCode chọn ngăn, equals tìm đúng key trong ngăn.",
-            en: "hashCode picks the bucket, equals finds the key in it.",
+            vi: "HashMap dùng `hashCode` để chọn bucket, rồi dùng `equals` để tìm đúng key.",
+            en: "HashMap uses `hashCode` to pick the bucket, then `equals` to find the exact key.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Trong bucket, HashMap so hash trước, trùng mới gọi `equals`.",
+              en: "Inside a bucket, it compares hashes first and calls `equals` only on a match.",
+            },
+            {
+              vi: "`hashCode` trả hằng số vẫn đúng nhưng tra cứu chậm.",
+              en: "A constant `hashCode` is still correct, but lookups get slow.",
+            },
+          ],
           art: {
             kind: "flow",
             steps: ["hashCode()", { vi: "chọn bucket", en: "pick bucket" }, "equals()", { vi: "tìm thấy", en: "found" }],
@@ -533,12 +625,21 @@ export const javaCore: Notebook = {
         },
         {
           id: "forget-hashcode",
-          title: { vi: "Quên override hashCode", en: "Forgetting hashCode" },
+          title: { vi: "Lỗi override equals mà quên hashCode", en: "Overriding equals but forgetting hashCode" },
           key: {
-            vi: "Override equals mà quên hashCode: HashSet tìm không thấy.",
-            en: "Override equals, forget hashCode: HashSet cannot find it.",
+            vi: "Override `equals` mà quên `hashCode` thì HashSet không tìm thấy object bằng nó.",
+            en: "If you override `equals` but not `hashCode`, HashSet cannot find an equal object.",
           },
-          points: [],
+          points: [
+            {
+              vi: "HashSet còn chứa được hai phần tử bằng nhau theo `equals`.",
+              en: "A HashSet can also end up holding two elements that are equal.",
+            },
+            {
+              vi: "`ArrayList.contains` vẫn đúng vì chỉ dùng `equals`.",
+              en: "`ArrayList.contains` still works because it only uses `equals`.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -546,8 +647,8 @@ export const javaCore: Notebook = {
               {
                 code: "set.contains(new Point(1, 2))",
                 note: {
-                  vi: "false: hash mặc định khác nhau",
-                  en: "false: default hashes differ",
+                  vi: "gần như luôn false: hash mặc định khác nhau",
+                  en: "almost always false: default hashes differ",
                 },
               },
             ],
@@ -555,21 +656,29 @@ export const javaCore: Notebook = {
         },
         {
           id: "write-it",
-          title: { vi: "Viết cho đúng", en: "Writing them right" },
+          title: { vi: "Cách viết equals và hashCode", en: "How to write equals and hashCode" },
           key: {
-            vi: "So cùng các field, băm cùng các field.",
-            en: "Compare the same fields you hash.",
+            vi: "`equals` so sánh những field nào thì `hashCode` tính từ đúng những field đó.",
+            en: "`hashCode` should be computed from the same fields that `equals` compares.",
           },
           points: [
             {
-              vi: "Hoặc dùng `record`: sinh sẵn cả hai.",
-              en: "Or use a `record`: both are generated.",
+              vi: "Tham số của `equals` phải là Object, viết Point là overload.",
+              en: "`equals` must take an Object; taking a Point is an overload.",
+            },
+            {
+              vi: "Thêm `@Override` để compiler báo khi viết sai chữ ký.",
+              en: "Add `@Override` so the compiler flags a wrong signature.",
+            },
+            {
+              vi: "`record` sinh sẵn cả hai method từ mọi thành phần.",
+              en: "A `record` generates both methods from all its components.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "return x == p.x && Objects.equals(name, p.name);" },
+              { code: "return o instanceof Point p && x == p.x && Objects.equals(name, p.name);" },
               {
                 code: "return Objects.hash(x, name);",
                 note: {
@@ -582,15 +691,19 @@ export const javaCore: Notebook = {
         },
         {
           id: "mutable-key",
-          title: { vi: "Bẫy key đổi được", en: "The mutable key trap" },
+          title: { vi: "Lỗi sửa key sau khi đưa vào HashMap, HashSet", en: "Mutating a key inside a HashMap or HashSet" },
           key: {
-            vi: "Key đổi field sau khi put thì không tìm lại được.",
-            en: "Change a key's field after put and it is lost.",
+            vi: "Sửa field dùng để tính hash sau khi thêm key thì không tìm lại được key.",
+            en: "If you change a field used in the hash after adding a key, you cannot find it again.",
           },
           points: [
             {
               vi: "Key nên immutable: String, Integer, record có field immutable.",
               en: "Keys should be immutable: String, Integer, a record of immutable fields.",
+            },
+            {
+              vi: "`remove` cũng không xoá được nên entry nằm lại trong bộ nhớ.",
+              en: "`remove` fails too, so the entry stays in memory.",
             },
           ],
           art: {
@@ -603,8 +716,8 @@ export const javaCore: Notebook = {
               {
                 code: "set.contains(p)",
                 note: {
-                  vi: "false: nằm ở bucket cũ",
-                  en: "false: stuck in the old bucket",
+                  vi: "false: entry vẫn lưu theo hash cũ",
+                  en: "false: the entry is stored under the old hash",
                 },
               },
             ],
@@ -614,20 +727,20 @@ export const javaCore: Notebook = {
       questions: [
         {
           q: {
-            vi: "Override equals sao phải override hashCode?",
-            en: "Why override hashCode with equals?",
+            vi: "Vì sao override equals thì phải override hashCode?",
+            en: "Why must you override hashCode when you override equals?",
           },
           a: {
-            vi: "HashMap chọn bucket theo hash trước; hash lệch thì không tới equals.",
-            en: "HashMap picks the bucket by hash first; a wrong hash never reaches equals.",
+            vi: "Vì HashMap và HashSet tìm theo hash trước. Hai object bằng nhau mà khác hash thì HashMap không gọi tới equals, nên tra không ra hoặc lưu trùng.",
+            en: "Because HashMap and HashSet search by hash first. If equal objects have different hashes, equals is never called, so lookups miss or duplicates get stored.",
           },
           question: { topic: "java-core", slug: "equals-hashcode-contract" },
         },
         {
           q: { vi: "== và equals khác nhau thế nào?", en: "== vs equals?" },
           a: {
-            vi: "`==` so tham chiếu; `equals` so nội dung khi class override.",
-            en: "`==` compares references; `equals` compares content when overridden.",
+            vi: "`==` so sánh giá trị với kiểu primitive và so sánh tham chiếu với object. `equals` so sánh nội dung nếu class đã override; nếu chưa thì nó giống `==`.",
+            en: "`==` compares values for primitives and references for objects. `equals` compares content if the class overrides it; otherwise it behaves like `==`.",
           },
           question: {
             topic: "java-core",
@@ -640,8 +753,8 @@ export const javaCore: Notebook = {
             en: "What if you mutate a key inside a HashMap?",
           },
           a: {
-            vi: "Hash đổi, entry kẹt ở bucket cũ: get trả null.",
-            en: "The hash changes, the entry is stuck in the old bucket: get returns null.",
+            vi: "Nếu field đó tham gia tính hashCode thì hash mới khác hash đã lưu, nên `get` trả null dù entry vẫn còn trong map. Vì vậy em dùng key immutable.",
+            en: "If that field is part of hashCode, the new hash no longer matches the stored one, so `get` returns null although the entry is still there. That is why I use immutable keys.",
           },
           question: {
             topic: "collections-dsa",
@@ -651,40 +764,44 @@ export const javaCore: Notebook = {
       ],
       recall: [
         {
-          vi: "equals bằng thì hashCode bằng.",
-          en: "Equal objects, equal hashCodes.",
+          vi: "Hai object equals nhau phải có cùng hashCode.",
+          en: "Equal objects must have the same hashCode.",
         },
         {
-          vi: "Hash trùng chưa chắc equals.",
-          en: "Same hash, not always equal.",
+          vi: "Cùng hashCode chưa chắc đã equals nhau.",
+          en: "The same hashCode does not guarantee equality.",
         },
         {
-          vi: "hashCode chọn ngăn, equals tìm key.",
-          en: "hashCode picks, equals finds.",
+          vi: "hashCode chọn bucket, equals tìm đúng key.",
+          en: "hashCode picks the bucket, equals finds the key.",
         },
         {
-          vi: "Dùng chung field cho equals và hash.",
-          en: "Same fields for equals and hash.",
+          vi: "equals và hashCode dùng cùng các field.",
+          en: "equals and hashCode use the same fields.",
         },
-        { vi: "Key nên immutable.", en: "Keys should be immutable." },
+        { vi: "Key của HashMap nên là object immutable.", en: "HashMap keys should be immutable objects." },
       ],
     },
     {
       id: "collections",
-      title: { vi: "Collections", en: "Collections" },
+      title: { vi: "Java Collections", en: "Java Collections" },
       topics: ["collections-dsa"],
       blocks: [
         {
           id: "pick-one",
-          title: { vi: "Cần gì, dùng gì", en: "Need → use" },
+          title: { vi: "Cách chọn List, Set, Map và Deque", en: "Choosing between List, Set, Map and Deque" },
           key: {
-            vi: "List có thứ tự, Set không trùng, Map là key → value.",
-            en: "List is ordered, Set has no duplicates, Map is key → value.",
+            vi: "List giữ thứ tự, Set không chứa phần tử trùng, Map lưu cặp key và value.",
+            en: "A List keeps order, a Set has no duplicates, and a Map stores key-value pairs.",
           },
           points: [
             {
-              vi: "Map không kế thừa Collection.",
-              en: "Map does not extend Collection.",
+              vi: "Map không kế thừa interface Collection.",
+              en: "Map does not extend the Collection interface.",
+            },
+            {
+              vi: "Từ Java 21, List và Deque có chung `getFirst`, `getLast`, `reversed`.",
+              en: "Since Java 21, List and Deque share `getFirst`, `getLast` and `reversed`.",
             },
           ],
           art: {
@@ -704,72 +821,80 @@ export const javaCore: Notebook = {
         },
         {
           id: "big-o",
-          title: { vi: "Bảng Big-O", en: "Big-O table" },
+          title: { vi: "Độ phức tạp Big-O của các collection", en: "Big-O of the common collections" },
           key: {
-            vi: "Hash O(1), cây O(log n), quét danh sách O(n).",
-            en: "Hash O(1), tree O(log n), scanning a list O(n).",
+            vi: "HashMap tra key trung bình O(1), TreeMap O(log n), tìm trong List là O(n).",
+            en: "HashMap finds a key in O(1) on average, TreeMap in O(log n), searching a List is O(n).",
           },
           points: [
             {
-              vi: "* khấu hao: thỉnh thoảng nới mảng, trung bình O(1).",
-              en: "* amortized: the array grows sometimes, O(1) on average.",
+              vi: "* Thỉnh thoảng phải nới mảng, tính trung bình vẫn O(1).",
+              en: "* The array sometimes has to grow, but the amortized cost is O(1).",
+            },
+            {
+              vi: "`contains` trên List phải duyệt từng phần tử, tốn O(n).",
+              en: "`contains` on a List checks elements one by one: O(n).",
             },
           ],
           art: {
             kind: "table",
-            head: ["", { vi: "tìm", en: "find" }, { vi: "thêm", en: "add" }, { vi: "xoá", en: "remove" }],
+            head: ["", { vi: "Đọc", en: "Read" }, { vi: "Thêm", en: "Add" }, { vi: "Xoá", en: "Remove" }],
             rows: [
-              ["ArrayList", "get(i) O(1)", { vi: "cuối O(1)*", en: "end O(1)*" }, { vi: "giữa O(n)", en: "middle O(n)" }],
-              ["LinkedList", "O(n)", { vi: "hai đầu O(1)", en: "ends O(1)" }, "O(n)"],
-              ["HashMap", "O(1)", "O(1)", "O(1)"],
-              ["TreeMap", "O(log n)", "O(log n)", "O(log n)"],
+              ["ArrayList", "get(i) O(1)", { vi: "cuối O(1)*, giữa O(n)", en: "end O(1)*, middle O(n)" }, { vi: "cuối O(1), giữa O(n)", en: "end O(1), middle O(n)" }],
+              ["LinkedList", "get(i) O(n)", { vi: "hai đầu O(1), giữa O(n)", en: "ends O(1), middle O(n)" }, { vi: "hai đầu O(1), giữa O(n)", en: "ends O(1), middle O(n)" }],
+              ["HashMap", "get(key) O(1)", "O(1)", "O(1)"],
+              ["TreeMap", "get(key) O(log n)", "O(log n)", "O(log n)"],
             ],
           },
         },
         {
           id: "arraylist-vs-linkedlist",
           title: {
-            vi: "ArrayList hay LinkedList",
-            en: "ArrayList or LinkedList",
+            vi: "Khác nhau giữa ArrayList và LinkedList",
+            en: "ArrayList vs LinkedList",
           },
           key: {
-            vi: "Gần như luôn chọn ArrayList: mảng tự nới ~1.5 lần.",
-            en: "Pick ArrayList almost always: an array that grows ~1.5x.",
+            vi: "Nên mặc định chọn ArrayList vì đọc theo index O(1) và ít tốn bộ nhớ.",
+            en: "Default to ArrayList: reading by index is O(1) and it uses less memory.",
           },
           hook: {
-            vi: "Mảng = dãy nhà liền kề; LinkedList = nhà rải rác.",
-            en: "Array = houses in a row; LinkedList = scattered houses.",
+            vi: "Hay nhầm: LinkedList chèn giữa vẫn O(n) vì phải duyệt tới vị trí đó.",
+            en: "Common mistake: inserting in the middle of a LinkedList is still O(n), because it must walk there first.",
           },
           points: [
             {
-              vi: "LinkedList tốn 2 con trỏ mỗi node, cache kém.",
-              en: "LinkedList costs two pointers per node, poor cache use.",
+              vi: "ArrayList đầy thì tạo mảng mới lớn khoảng 1.5 lần.",
+              en: "A full ArrayList allocates a new array about 1.5 times larger.",
             },
             {
-              vi: "Cần hàng đợi: ArrayDeque.",
-              en: "Need a queue: ArrayDeque.",
+              vi: "Mỗi node LinkedList giữ thêm hai tham chiếu trước và sau.",
+              en: "Each LinkedList node also stores previous and next references.",
+            },
+            {
+              vi: "Cần queue hoặc stack thì dùng ArrayDeque.",
+              en: "For a queue or a stack, use ArrayDeque.",
             },
           ],
         },
         {
           id: "hashmap-inside",
-          title: { vi: "HashMap bên trong", en: "Inside HashMap" },
+          title: { vi: "Cấu trúc bên trong của HashMap", en: "How HashMap works inside" },
           key: {
-            vi: "HashMap = mảng bucket + list/tree, O(1) trung bình.",
-            en: "HashMap = bucket array + list/tree, O(1) on average.",
+            vi: "HashMap là mảng các bucket, mỗi bucket chứa linked list hoặc cây đỏ-đen.",
+            en: "A HashMap is an array of buckets, each holding a linked list or a red-black tree.",
           },
           points: [
             {
-              vi: "16 bucket, load factor 0.75: vượt 75% thì gấp đôi.",
-              en: "16 buckets, load factor 0.75: past 75% full, it doubles.",
+              vi: "Mặc định 16 bucket; vượt 12 entry (75%) thì gấp đôi mảng.",
+              en: "It starts with 16 buckets and doubles past 12 entries (75%).",
             },
             {
-              vi: "Bucket ≥ 8 node (mảng ≥ 64) thành cây đỏ-đen.",
-              en: "Bucket ≥ 8 nodes (table ≥ 64) becomes a red-black tree.",
+              vi: "Bucket vượt 8 node thì chuyển thành cây nếu mảng ≥ 64.",
+              en: "A bucket that grows past 8 nodes becomes a tree if the table is ≥ 64.",
             },
             {
-              vi: "Một key `null` được; không thread-safe.",
-              en: "One `null` key allowed; not thread-safe.",
+              vi: "HashMap cho phép một key `null` và không thread-safe.",
+              en: "HashMap allows one `null` key and is not thread-safe.",
             },
           ],
           art: {
@@ -779,36 +904,58 @@ export const javaCore: Notebook = {
         },
         {
           id: "sets",
-          title: { vi: "Ba loại Set", en: "Three kinds of Set" },
+          title: { vi: "Khác nhau giữa HashSet, LinkedHashSet, TreeSet", en: "HashSet vs LinkedHashSet vs TreeSet" },
           key: {
-            vi: "HashSet là HashMap chỉ dùng key.",
-            en: "HashSet is a HashMap that only uses keys.",
+            vi: "Ba loại Set khác nhau ở thứ tự duyệt; HashSet không bảo đảm thứ tự nào.",
+            en: "The three Sets differ in iteration order; HashSet guarantees none.",
           },
-          points: [],
+          points: [
+            {
+              vi: "HashSet bên trong là một HashMap, phần tử làm key.",
+              en: "A HashSet is backed by a HashMap whose keys are the elements.",
+            },
+            {
+              vi: "TreeSet coi hai phần tử trùng khi `compareTo` trả về 0.",
+              en: "TreeSet treats two elements as duplicates when `compareTo` returns 0.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Thứ tự", en: "Order" }, { vi: "Thêm / tìm", en: "Add / find" }],
             rows: [
-              ["HashSet", { vi: "không", en: "none" }, "O(1)"],
-              ["LinkedHashSet", { vi: "thứ tự chèn", en: "insertion" }, "O(1)"],
-              ["TreeSet", { vi: "sắp xếp, cấm null", en: "sorted, no null" }, "O(log n)"],
+              ["HashSet", { vi: "không bảo đảm", en: "not guaranteed" }, "O(1)"],
+              ["LinkedHashSet", { vi: "thứ tự thêm vào", en: "insertion order" }, "O(1)"],
+              ["TreeSet", { vi: "sắp xếp, mặc định không nhận null", en: "sorted, no null by default" }, "O(log n)"],
             ],
           },
         },
         {
           id: "fail-fast",
-          title: { vi: "Iterator fail-fast", en: "Fail-fast iterators" },
+          title: { vi: "ConcurrentModificationException khi xoá trong vòng lặp", en: "ConcurrentModificationException when removing in a loop" },
           key: {
-            vi: "Sửa list khi đang duyệt (không qua iterator): thường ném ConcurrentModificationException.",
-            en: "Changing a list mid-loop (not via the iterator) usually throws ConcurrentModificationException.",
+            vi: "Gọi `list.remove` trong vòng for-each thường ném ConcurrentModificationException, kể cả chỉ một thread.",
+            en: "Calling `list.remove` inside a for-each loop usually throws ConcurrentModificationException, even with one thread.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Iterator phát hiện list bị sửa từ bên ngoài thì ném lỗi.",
+              en: "The iterator throws when it notices the list was changed elsewhere.",
+            },
+            {
+              vi: "Xoá bằng `iterator.remove()` cũng an toàn như `removeIf`.",
+              en: "Removing with `iterator.remove()` is as safe as `removeIf`.",
+            },
+            {
+              vi: "Java không bảo đảm luôn ném, đừng viết code dựa vào nó.",
+              en: "Java does not guarantee the exception, so never rely on it.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
               {
-                code: "for (var x : list) list.remove(x);",
-                note: { vi: "sai: thường CME", en: "wrong: usually CME" },
+                code: "for (var x : list) if (x < 0) list.remove(x);",
+                note: { vi: "sai: thường ném lỗi", en: "wrong: usually throws" },
               },
               {
                 code: "list.removeIf(x -> x < 0);",
@@ -820,36 +967,53 @@ export const javaCore: Notebook = {
         {
           id: "concurrent",
           title: {
-            vi: "Nhiều thread: ConcurrentHashMap",
-            en: "Many threads: ConcurrentHashMap",
+            vi: "ConcurrentHashMap cho nhiều thread",
+            en: "ConcurrentHashMap for multiple threads",
           },
           key: {
-            vi: "Khoá từng bucket, đọc không khoá, cấm `null`.",
-            en: "Locks per bucket, lock-free reads, no `null`.",
+            vi: "ConcurrentHashMap chỉ khoá một bucket khi ghi, còn đọc thì không cần khoá.",
+            en: "ConcurrentHashMap locks only one bucket on writes, and reads take no lock.",
           },
           points: [
             {
-              vi: "Bucket rỗng ghi bằng CAS, có sẵn thì khoá node đầu.",
-              en: "Empty bucket: CAS write; busy bucket: lock its head node.",
+              vi: "Bucket rỗng thì ghi bằng CAS, có node thì khoá node đầu.",
+              en: "It writes to an empty bucket with CAS, otherwise it locks the head node.",
             },
             {
-              vi: "Kiểm rồi ghi: `computeIfAbsent`, `merge`.",
-              en: "Check-then-write: `computeIfAbsent`, `merge`.",
+              vi: "Gọi `get` rồi `put` vẫn race; hãy dùng `computeIfAbsent`, `merge`.",
+              en: "`get` followed by `put` can still race; use `computeIfAbsent` or `merge`.",
+            },
+            {
+              vi: "Key và value đều không được là `null`.",
+              en: "Neither keys nor values can be `null`.",
             },
           ],
           hook: {
-            vi: "synchronizedMap khoá cả nhà; ConcurrentHashMap khoá từng phòng.",
-            en: "synchronizedMap locks the house; ConcurrentHashMap locks one room.",
+            vi: "`Collections.synchronizedMap` dùng một khoá cho cả map nên các thread phải chờ nhau.",
+            en: "`Collections.synchronizedMap` uses one lock for the whole map, so threads wait for each other.",
           },
         },
         {
           id: "lru",
-          title: { vi: "LinkedHashMap và LRU", en: "LinkedHashMap and LRU" },
+          title: { vi: "LRU cache với LinkedHashMap", en: "LRU cache with LinkedHashMap" },
           key: {
-            vi: "LinkedHashMap thứ tự truy cập = LRU cache có sẵn.",
-            en: "An access-ordered LinkedHashMap is a ready-made LRU cache.",
+            vi: "LinkedHashMap xếp theo thứ tự truy cập và override `removeEldestEntry` là thành LRU cache.",
+            en: "An access-ordered LinkedHashMap with `removeEldestEntry` overridden becomes an LRU cache.",
           },
-          points: [],
+          points: [
+            {
+              vi: "LRU bỏ phần tử lâu nhất chưa được dùng tới.",
+              en: "LRU evicts the entry that has gone unused the longest.",
+            },
+            {
+              vi: "Không thread-safe: ở chế độ này `get` cũng sửa thứ tự.",
+              en: "It is not thread-safe: in this mode even `get` changes the order.",
+            },
+            {
+              vi: "Dự án thật thường dùng Caffeine vì có TTL và thread-safe.",
+              en: "Real projects often use Caffeine, which has TTL and is thread-safe.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -861,10 +1025,10 @@ export const javaCore: Notebook = {
                 },
               },
               {
-                code: "removeEldestEntry(e) { return size() > cap; }",
+                code: "protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > cap; }",
                 note: {
-                  vi: "bỏ cái lâu không dùng",
-                  en: "evict least recently used",
+                  vi: "quá cap thì bỏ phần tử cũ nhất",
+                  en: "past cap, drop the eldest entry",
                 },
               },
             ],
@@ -875,19 +1039,19 @@ export const javaCore: Notebook = {
         {
           q: { vi: "HashMap hoạt động thế nào?", en: "How does HashMap work?" },
           a: {
-            vi: "Hash chọn bucket, equals tìm key; đông thì resize hoặc thành cây.",
-            en: "Hash picks the bucket, equals finds the key; crowded means resize or treeify.",
+            vi: "HashMap lấy hash của key để chọn bucket, rồi dùng equals tìm đúng key trong đó. Số entry vượt 75% số bucket thì mảng gấp đôi; một bucket quá nhiều node thì chuyển từ linked list sang cây đỏ-đen.",
+            en: "It hashes the key to pick a bucket, then uses equals to find the key there. Past 75% of the bucket count the table doubles, and a bucket with too many nodes turns from a linked list into a red-black tree.",
           },
           question: { topic: "collections-dsa", slug: "hashmap-internals" },
         },
         {
           q: {
-            vi: "ArrayList hay LinkedList?",
-            en: "ArrayList or LinkedList?",
+            vi: "Khi nào chọn ArrayList, khi nào chọn LinkedList?",
+            en: "When do you choose ArrayList or LinkedList?",
           },
           a: {
-            vi: "ArrayList: get O(1), cache tốt; LinkedList hiếm khi thắng.",
-            en: "ArrayList: O(1) get, cache-friendly; LinkedList rarely wins.",
+            vi: "Em mặc định dùng ArrayList vì đọc theo index là O(1) và các tham chiếu nằm liền nhau nên duyệt nhanh. LinkedList chỉ nhanh khi thêm, xoá ở hai đầu, mà việc đó em dùng ArrayDeque.",
+            en: "I default to ArrayList: reads by index are O(1) and its references sit next to each other, so iteration is fast. LinkedList is only fast at both ends, and for that I use ArrayDeque.",
           },
           question: {
             topic: "collections-dsa",
@@ -900,8 +1064,8 @@ export const javaCore: Notebook = {
             en: "How is ConcurrentHashMap thread-safe?",
           },
           a: {
-            vi: "CAS cho bucket rỗng, khoá node đầu từng bucket, đọc không khoá.",
-            en: "CAS on empty buckets, a lock per bucket head, lock-free reads.",
+            vi: "Khi ghi vào bucket rỗng, nó dùng CAS. Bucket đã có node thì nó khoá node đầu của riêng bucket đó, nên các thread ghi vào bucket khác vẫn chạy. Đọc không cần khoá.",
+            en: "It writes to an empty bucket with CAS. If the bucket has nodes, it locks only that bucket's head node, so writes to other buckets continue. Reads take no lock.",
           },
           question: {
             topic: "collections-dsa",
@@ -910,44 +1074,49 @@ export const javaCore: Notebook = {
         },
       ],
       recall: [
-        { vi: "Map không phải Collection.", en: "Map is not a Collection." },
-        { vi: "Mặc định chọn ArrayList.", en: "Default to ArrayList." },
+        { vi: "Map không kế thừa Collection.", en: "Map does not extend Collection." },
+        { vi: "Cần List thì mặc định chọn ArrayList.", en: "When you need a List, default to ArrayList." },
         {
-          vi: "HashMap: 16 bucket, 0.75, gấp đôi.",
-          en: "HashMap: 16 buckets, 0.75, doubles.",
+          vi: "HashMap có 16 bucket, đầy 75% thì gấp đôi.",
+          en: "HashMap has 16 buckets and doubles past 75% full.",
         },
         {
-          vi: "≥ 8 node, mảng ≥ 64 thì thành cây.",
-          en: "≥ 8 nodes, table ≥ 64: treeify.",
+          vi: "Bucket quá 8 node, mảng ≥ 64 thì thành cây.",
+          en: "A bucket past 8 nodes becomes a tree if the table is ≥ 64.",
         },
         {
-          vi: "Xoá khi duyệt: removeIf.",
-          en: "Remove while iterating: removeIf.",
+          vi: "Xoá phần tử khi đang duyệt thì dùng removeIf.",
+          en: "Use removeIf to remove elements while iterating.",
         },
         {
-          vi: "ConcurrentHashMap cấm null.",
-          en: "ConcurrentHashMap rejects null.",
+          vi: "ConcurrentHashMap không nhận key hay value null.",
+          en: "ConcurrentHashMap rejects null keys and values.",
         },
       ],
     },
     {
       id: "exceptions",
-      title: { vi: "Exception", en: "Exceptions" },
+      title: { vi: "Exception trong Java", en: "Exceptions in Java" },
       topics: ["java-core"],
       blocks: [
         {
           id: "hierarchy",
-          title: { vi: "Cây exception", en: "The exception tree" },
+          title: { vi: "Cây kế thừa Throwable, Error và Exception", en: "The Throwable, Error and Exception hierarchy" },
           key: {
-            vi: "Mọi lỗi là Throwable: Error thì đừng bắt, Exception thì xử lý.",
-            en: "Every error is a Throwable: don't catch Error, handle Exception.",
+            vi: "Throwable có hai nhánh: Error thường không nên bắt, Exception là lỗi ứng dụng xử lý.",
+            en: "Throwable has two branches: Error, which you normally don't catch, and Exception, which applications handle.",
           },
-          points: [],
+          points: [
+            {
+              vi: "`catch (Exception e)` không bắt được OutOfMemoryError vì nó là Error.",
+              en: "`catch (Exception e)` does not catch OutOfMemoryError, because it is an Error.",
+            },
+          ],
           art: {
             kind: "table",
             head: [{ vi: "Lớp (con của Throwable)", en: "Class (under Throwable)" }, { vi: "Loại", en: "Kind" }, { vi: "Ví dụ", en: "Example" }],
             rows: [
-              ["Error", { vi: "unchecked, JVM hỏng: đừng bắt", en: "unchecked, JVM trouble: don't catch" }, "OutOfMemoryError"],
+              ["Error", { vi: "unchecked, sự cố nghiêm trọng của JVM", en: "unchecked, serious JVM problem" }, "OutOfMemoryError"],
               ["Exception", "checked", "IOException, SQLException"],
               [
                 { vi: "RuntimeException (con của Exception)", en: "RuntimeException (extends Exception)" },
@@ -959,15 +1128,19 @@ export const javaCore: Notebook = {
         },
         {
           id: "checked-unchecked",
-          title: { vi: "Checked và unchecked", en: "Checked vs unchecked" },
+          title: { vi: "Khác nhau giữa checked và unchecked exception", en: "Checked vs unchecked exceptions" },
           key: {
-            vi: "Checked phải catch hoặc khai `throws`; unchecked thì compiler không ép.",
-            en: "Checked must be caught or declared with `throws`; unchecked is not enforced.",
+            vi: "Compiler bắt phải catch hoặc khai `throws` với checked exception, còn unchecked thì không.",
+            en: "The compiler makes you catch or declare checked exceptions with `throws`, but not unchecked ones.",
           },
           points: [
             {
-              vi: "Spring bọc lỗi JDBC thành DataAccessException (unchecked).",
-              en: "Spring wraps JDBC errors in DataAccessException (unchecked).",
+              vi: "Spring chuyển SQLException thành DataAccessException, một unchecked exception.",
+              en: "Spring turns SQLException into DataAccessException, which is unchecked.",
+            },
+            {
+              vi: "Mặc định `@Transactional` không rollback khi gặp checked exception.",
+              en: "By default `@Transactional` does not roll back on a checked exception.",
             },
           ],
           art: {
@@ -981,19 +1154,23 @@ export const javaCore: Notebook = {
         },
         {
           id: "try-with-resources",
-          title: "try-with-resources",
+          title: { vi: "Đóng tài nguyên bằng try-with-resources", en: "Closing resources with try-with-resources" },
           key: {
-            vi: "Thứ gì `AutoCloseable` thì mở trong try-with-resources, đừng tự close.",
-            en: "Open anything `AutoCloseable` in try-with-resources; don't close it by hand.",
+            vi: "try-with-resources tự đóng mọi tài nguyên `AutoCloseable`, kể cả khi có exception.",
+            en: "try-with-resources closes every `AutoCloseable` resource for you, even when an exception is thrown.",
           },
           points: [
             {
-              vi: "Đóng theo thứ tự ngược lúc mở.",
-              en: "Closed in reverse order of opening.",
+              vi: "Tài nguyên mở sau được đóng trước.",
+              en: "The resource opened last is closed first.",
             },
             {
-              vi: "Lỗi khi close thành suppressed, không che lỗi chính.",
-              en: "A close failure becomes suppressed; the main error survives.",
+              vi: "Lỗi khi close được gắn vào lỗi chính, xem bằng `getSuppressed()`.",
+              en: "A close failure is attached to the main error; read it with `getSuppressed()`.",
+            },
+            {
+              vi: "Khối `catch` chạy sau khi tài nguyên đã đóng.",
+              en: "The `catch` block runs after the resources are closed.",
             },
           ],
           art: {
@@ -1009,30 +1186,39 @@ export const javaCore: Notebook = {
         },
         {
           id: "finally",
-          title: "finally",
+          title: { vi: "Khi nào khối finally chạy", en: "When the finally block runs" },
           key: {
-            vi: "finally chạy cả khi try `return` hay ném lỗi.",
-            en: "finally runs even when try returns or throws.",
+            vi: "Khối finally vẫn chạy khi try đã `return` hoặc ném exception.",
+            en: "The finally block still runs when try returns or throws an exception.",
           },
           points: [
             {
-              vi: "Không chạy nếu `System.exit()` hoặc JVM chết.",
-              en: "It does not run on `System.exit()` or a JVM crash.",
+              vi: "finally không chạy khi gọi `System.exit()` hoặc JVM bị kill.",
+              en: "It does not run if you call `System.exit()` or the JVM is killed.",
             },
             {
-              vi: "Đừng `return` trong finally: nó nuốt mất exception.",
-              en: "Never `return` in finally: it swallows the exception.",
+              vi: "Đừng `return` trong finally vì exception đang ném sẽ bị mất.",
+              en: "Never `return` in finally, because the exception being thrown is lost.",
+            },
+            {
+              vi: "Gán lại biến primitive trong finally không đổi giá trị đã return.",
+              en: "Reassigning a primitive in finally does not change the returned value.",
             },
           ],
         },
         {
           id: "final-finally-finalize",
-          title: "final, finally, finalize",
+          title: { vi: "Khác nhau giữa final, finally và finalize", en: "final vs finally vs finalize" },
           key: {
-            vi: "Ba từ giống nhau, ba việc khác hẳn nhau.",
-            en: "Three similar words, three unrelated things.",
+            vi: "`final` chặn thay đổi, `finally` dọn dẹp sau try, còn `finalize()` không nên dùng nữa.",
+            en: "`final` prevents change, `finally` cleans up after try, and `finalize()` should no longer be used.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Biến `final` trỏ tới List thì vẫn thêm phần tử được.",
+              en: "You can still add elements to a List held in a `final` variable.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
@@ -1040,23 +1226,31 @@ export const javaCore: Notebook = {
               { vi: "Là gì", en: "What" },
             ],
             rows: [
-              ["final", { vi: "biến không gán lại, method không override, class không kế thừa", en: "no reassign, no override, no subclass" }],
-              ["finally", { vi: "khối dọn dẹp luôn chạy sau try", en: "cleanup block that runs after try" }],
-              ["finalize()", { vi: "deprecated để xoá (Java 18); dùng try-with-resources, Cleaner", en: "deprecated for removal (Java 18); use try-with-resources, Cleaner" }],
+              ["final", { vi: "biến không gán lại, method không override, class không kế thừa được", en: "variable can't be reassigned, method can't be overridden, class can't be extended" }],
+              ["finally", { vi: "khối dọn dẹp chạy sau try và catch", en: "cleanup block that runs after try and catch" }],
+              ["finalize()", { vi: "method GC gọi trước khi thu hồi object, Java 18 đánh dấu sẽ xoá; thay bằng try-with-resources hoặc Cleaner", en: "method the GC calls before reclaiming an object, marked for removal in Java 18; use try-with-resources or Cleaner" }],
             ],
           },
         },
         {
           id: "catch-well",
-          title: { vi: "Bắt cho đúng", en: "Catching well" },
+          title: { vi: "Cách catch và bọc lại exception", en: "Catching and wrapping exceptions" },
           key: {
-            vi: "Bắt lỗi cụ thể, bọc lại thì giữ cause, đừng nuốt.",
-            en: "Catch specific errors, keep the cause when wrapping, never swallow.",
+            vi: "Nên catch đúng loại exception, và khi bọc lại phải truyền exception gốc làm cause.",
+            en: "Catch the specific exception type, and pass the original as the cause when you wrap it.",
           },
           points: [
             {
-              vi: "`catch (Exception e) {}` rỗng: lỗi biến mất không dấu vết.",
-              en: "An empty `catch (Exception e) {}`: the error vanishes without trace.",
+              vi: "Khối `catch` rỗng làm mất lỗi, log không có gì để tra.",
+              en: "An empty `catch` block hides the error and leaves nothing in the log.",
+            },
+            {
+              vi: "Đừng vừa log vừa ném lại, một lỗi sẽ hiện nhiều lần.",
+              en: "Don't log and rethrow, or one error shows up several times.",
+            },
+            {
+              vi: "Phải catch lớp con trước lớp cha, ngược lại lỗi compile.",
+              en: "Catch subclasses before their parent, or it does not compile.",
             },
           ],
           art: {
@@ -1064,7 +1258,7 @@ export const javaCore: Notebook = {
             lines: [
               {
                 code: "catch (IOException | SQLException e) {",
-                note: { vi: "multi-catch", en: "multi-catch" },
+                note: { vi: "bắt hai loại trong một khối", en: "two types in one block" },
               },
               {
                 code: '  throw new ImportException("import failed", e); }',
@@ -1075,15 +1269,19 @@ export const javaCore: Notebook = {
         },
         {
           id: "cost",
-          title: { vi: "Giá của exception", en: "The cost of exceptions" },
+          title: { vi: "Chi phí hiệu năng của stack trace", en: "The performance cost of stack traces" },
           key: {
-            vi: "Đắt nhất là chụp stack trace; đừng dùng exception cho luồng thường.",
-            en: "Capturing the stack trace costs most; don't use exceptions for normal flow.",
+            vi: "Tạo exception tốn nhất ở bước ghi stack trace, nên đừng dùng nó thay `if`.",
+            en: "The costly part of creating an exception is filling in the stack trace, so don't use it instead of `if`.",
           },
           points: [
             {
-              vi: "Lỗi nghiệp vụ ném nhiều: có thể tắt stack trace.",
-              en: "Business errors thrown often: you can disable the stack trace.",
+              vi: "Call stack càng sâu thì ghi stack trace càng tốn.",
+              en: "The deeper the call stack, the more the trace costs.",
+            },
+            {
+              vi: "Exception nghiệp vụ ném rất nhiều thì có thể tắt stack trace.",
+              en: "For business exceptions thrown very often, you can turn the stack trace off.",
             },
           ],
           art: {
@@ -1091,7 +1289,7 @@ export const javaCore: Notebook = {
             lines: [
               {
                 code: "super(msg, null, false, false);",
-                note: { vi: "không suppressed, không stack trace", en: "no suppression, no stack trace" },
+                note: { vi: "trong constructor: tắt suppressed và stack trace", en: "in the constructor: no suppression, no stack trace" },
               },
             ],
           },
@@ -1101,50 +1299,55 @@ export const javaCore: Notebook = {
         {
           q: { vi: "Checked và unchecked exception khác nhau thế nào?", en: "Checked vs unchecked exceptions?" },
           a: {
-            vi: "Checked bị compiler ép xử lý; unchecked (RuntimeException) thì không.",
-            en: "The compiler forces you to handle checked ones; unchecked (RuntimeException) are not forced.",
+            vi: "Checked exception như IOException phải được catch hoặc khai `throws`, nếu không sẽ lỗi compile. Unchecked gồm RuntimeException, Error và các lớp con, compiler không bắt xử lý.",
+            en: "A checked exception such as IOException must be caught or declared with `throws`, or the code does not compile. Unchecked means RuntimeException, Error and their subclasses, which the compiler does not enforce.",
           },
           question: { topic: "java-core", slug: "java-checked-vs-unchecked-exceptions" },
         },
         {
           q: { vi: "try-with-resources xử lý lỗi khi close ra sao?", en: "How does try-with-resources handle close errors?" },
           a: {
-            vi: "Lỗi close gắn vào lỗi chính dạng suppressed, không ghi đè nó.",
-            en: "The close error is attached to the main one as suppressed, not replacing it.",
+            vi: "Nếu khối try đã ném lỗi thì lỗi khi close được gắn vào lỗi đó, lấy ra bằng `getSuppressed()`. Nếu chỉ có close lỗi thì lỗi close được ném ra như bình thường.",
+            en: "If the try block already threw, the close error is attached to it and available from `getSuppressed()`. If only close fails, that error is thrown as usual.",
           },
           question: { topic: "java-core", slug: "try-with-resources-suppressed-exceptions" },
         },
         {
           q: { vi: "final, finally, finalize khác nhau thế nào?", en: "final vs finally vs finalize?" },
           a: {
-            vi: "final khoá thay đổi, finally luôn chạy, finalize đã deprecated.",
-            en: "final locks changes, finally always runs, finalize is deprecated.",
+            vi: "`final` là từ khoá chặn gán lại, override hoặc kế thừa. `finally` là khối chạy sau try để dọn dẹp. `finalize()` là method GC gọi trước khi thu hồi object, đã deprecated và sẽ bị xoá.",
+            en: "`final` is a keyword that stops reassignment, overriding or subclassing. `finally` is a cleanup block that runs after try. `finalize()` is a method the GC calls before reclaiming an object; it is deprecated for removal.",
           },
           question: { topic: "java-core", slug: "java-final-finally-finalize" },
         },
       ],
       recall: [
-        { vi: "Error đừng bắt, Exception thì xử lý.", en: "Don't catch Error; handle Exception." },
-        { vi: "Checked: catch hoặc throws.", en: "Checked: catch or throws." },
-        { vi: "Tài nguyên mở bằng try-with-resources.", en: "Open resources with try-with-resources." },
-        { vi: "Đừng return trong finally.", en: "Never return in finally." },
-        { vi: "Bọc lỗi nhớ truyền cause.", en: "When wrapping, pass the cause." },
-        { vi: "Stack trace đắt: không điều khiển luồng.", en: "Stack traces are costly: not for flow control." },
+        { vi: "Không bắt Error, chỉ xử lý Exception.", en: "Don't catch Error; handle Exception." },
+        { vi: "Checked exception phải catch hoặc khai throws.", en: "Checked exceptions must be caught or declared with throws." },
+        { vi: "Mở file, kết nối bằng try-with-resources.", en: "Open files and connections with try-with-resources." },
+        { vi: "return trong finally làm mất exception.", en: "A return in finally loses the exception." },
+        { vi: "Bọc exception phải truyền exception gốc làm cause.", en: "When wrapping, pass the original exception as the cause." },
+        { vi: "Tạo stack trace tốn, đừng ném exception thay if.", en: "Stack traces are costly; don't throw instead of using if." },
       ],
     },
     {
       id: "generics",
-      title: { vi: "Generics", en: "Generics" },
+      title: { vi: "Generics trong Java", en: "Generics in Java" },
       topics: ["java-core"],
       blocks: [
         {
           id: "why",
-          title: { vi: "Generics để làm gì", en: "Why generics" },
+          title: { vi: "Lợi ích của generics", en: "What generics give you" },
           key: {
-            vi: "Generics bắt sai kiểu lúc compile, khỏi ép kiểu tay.",
-            en: "Generics catch type errors at compile time, no manual casts.",
+            vi: "Generics giúp compiler phát hiện sai kiểu sớm và bỏ được việc ép kiểu tay.",
+            en: "Generics let the compiler catch type errors early and remove manual casts.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Viết `List<T>` một lần, dùng được cho mọi kiểu object.",
+              en: "`List<T>` is written once and works for any object type.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -1161,12 +1364,21 @@ export const javaCore: Notebook = {
         },
         {
           id: "generic-method",
-          title: { vi: "Method generic và bound", en: "Generic methods and bounds" },
+          title: { vi: "Generic method và giới hạn kiểu với extends", en: "Generic methods and bounds with extends" },
           key: {
-            vi: "Khai `<T>` trước kiểu trả về; `extends` đặt giới hạn cho T.",
-            en: "Declare `<T>` before the return type; `extends` bounds T.",
+            vi: "Generic method khai `<T>` trước kiểu trả về, và `extends` giới hạn T được nhận.",
+            en: "A generic method declares `<T>` before its return type, and `extends` limits what T can be.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Compiler tự suy ra T từ tham số, ít khi phải ghi.",
+              en: "The compiler infers T from the arguments, so you rarely write it.",
+            },
+            {
+              vi: "Nhiều giới hạn nối bằng `&`, class phải đứng trước interface.",
+              en: "Join several bounds with `&`; a class must come before interfaces.",
+            },
+          ],
           art: {
             kind: "code",
             lines: [
@@ -1179,15 +1391,19 @@ export const javaCore: Notebook = {
         },
         {
           id: "erasure",
-          title: "Type erasure",
+          title: { vi: "Type erasure và các giới hạn của generics", en: "Type erasure and the limits of generics" },
           key: {
-            vi: "Kiểu generic bị xoá khi compile: runtime chỉ thấy bound (thường là Object).",
-            en: "Generic types are erased at compile time: runtime sees the bound (usually Object).",
+            vi: "Compiler xoá kiểu generic, nên lúc chạy `List<String>` và `List<Integer>` cùng một class.",
+            en: "The compiler erases generic types, so at runtime `List<String>` and `List<Integer>` are the same class.",
           },
           points: [
             {
-              vi: "Cần kiểu lúc chạy: truyền `Class<T>` vào.",
-              en: "Need the type at runtime: pass a `Class<T>`.",
+              vi: "T được thay bằng giới hạn của nó, không có thì Object.",
+              en: "T is replaced by its bound, or by Object if it has none.",
+            },
+            {
+              vi: "Cần biết kiểu lúc chạy thì truyền thêm `Class<T>`.",
+              en: "If you need the type at runtime, pass a `Class<T>`.",
             },
           ],
           art: {
@@ -1197,42 +1413,55 @@ export const javaCore: Notebook = {
               { vi: "Vì", en: "Because" },
             ],
             rows: [
-              ["new T(), new T[n]", { vi: "runtime không biết T", en: "runtime does not know T" }],
-              ["List<int>", { vi: "chỉ nhận object: List<Integer>", en: "objects only: List<Integer>" }],
-              ["f(List<String>) + f(List<Integer>)", { vi: "xoá xong trùng chữ ký", en: "same signature after erasure" }],
+              ["new T(), new T[n]", { vi: "lúc chạy không biết T là gì", en: "T is unknown at runtime" }],
+              ["List<int>", { vi: "generics chỉ nhận object, dùng List<Integer>", en: "generics take objects only, use List<Integer>" }],
+              ["f(List<String>) + f(List<Integer>)", { vi: "hai method trùng chữ ký sau khi xoá kiểu", en: "both methods have the same signature after erasure" }],
             ],
           },
         },
         {
           id: "invariance",
-          title: { vi: "List<Integer> không phải List<Number>", en: "List<Integer> is not a List<Number>" },
+          title: { vi: "Invariance: List<Integer> không gán được cho List<Number>", en: "Invariance: List<Integer> cannot be assigned to List<Number>" },
           key: {
-            vi: "Generics bất biến: Integer là Number, nhưng List<Integer> không là List<Number>.",
-            en: "Generics are invariant: Integer is a Number, List<Integer> is not a List<Number>.",
+            vi: "Integer là lớp con của Number nhưng `List<Integer>` không gán được cho `List<Number>`.",
+            en: "Integer is a subclass of Number, but a `List<Integer>` cannot be assigned to a `List<Number>`.",
           },
           points: [
             {
-              vi: "Nếu được, ai đó sẽ add Double vào list Integer.",
-              en: "Otherwise someone could add a Double to an Integer list.",
+              vi: "Nếu gán được thì có thể thêm Double vào list Integer.",
+              en: "If it could, you could add a Double to a list of Integers.",
             },
             {
-              vi: "Mảng thì covariant: lỗi dời sang runtime (ArrayStoreException).",
-              en: "Arrays are covariant: the error moves to runtime (ArrayStoreException).",
+              vi: "Mảng thì gán được, nhưng thêm sai kiểu ném ArrayStoreException.",
+              en: "Arrays allow it, but storing the wrong type throws ArrayStoreException.",
+            },
+            {
+              vi: "Method chỉ đọc nên nhận `List<? extends Number>`.",
+              en: "A method that only reads should take `List<? extends Number>`.",
             },
           ],
         },
         {
           id: "pecs",
-          title: "PECS: extends / super",
+          title: { vi: "PECS: khi nào dùng ? extends và ? super", en: "PECS: when to use ? extends and ? super" },
           key: {
-            vi: "PECS: Producer `extends`, Consumer `super`.",
-            en: "PECS: Producer `extends`, Consumer `super`.",
+            vi: "Tham số chỉ để đọc thì dùng `? extends`, chỉ để ghi thì dùng `? super`.",
+            en: "Use `? extends` for a parameter you only read from and `? super` for one you only write to.",
           },
           hook: {
-            vi: "Đọc ra dùng extends, ghi vào dùng super.",
-            en: "Reading out: extends. Writing in: super.",
+            vi: "Ví dụ có sẵn trong JDK: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
+            en: "The JDK has a good example: `Collections.copy(List<? super T> dest, List<? extends T> src)`.",
           },
-          points: [],
+          points: [
+            {
+              vi: "PECS viết tắt của Producer Extends, Consumer Super.",
+              en: "PECS stands for Producer Extends, Consumer Super.",
+            },
+            {
+              vi: "Vừa đọc vừa ghi cùng một list thì dùng `List<T>`.",
+              en: "If you both read from and write to a list, use `List<T>`.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Đọc ra", en: "Read" }, { vi: "Thêm vào", en: "Add" }],
@@ -1244,12 +1473,21 @@ export const javaCore: Notebook = {
         },
         {
           id: "wildcard-vs-raw",
-          title: { vi: "List<?>, List<Object>, List", en: "List<?>, List<Object>, List" },
+          title: { vi: "Khác nhau giữa List<?>, List<Object> và raw List", en: "List<?> vs List<Object> vs raw List" },
           key: {
-            vi: "`List<?>` an toàn nhưng chỉ đọc; raw `List` tắt kiểm tra kiểu.",
-            en: "`List<?>` is safe but read-only; raw `List` turns type checks off.",
+            vi: "`List<?>` nhận mọi List và vẫn kiểm tra kiểu, raw `List` thì bỏ kiểm tra.",
+            en: "`List<?>` accepts any List and stays type-checked, while a raw `List` drops the checks.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Với `List<?>` vẫn gọi được `remove` và `clear`.",
+              en: "You can still call `remove` and `clear` on a `List<?>`.",
+            },
+            {
+              vi: "Raw List chỉ còn để tương thích code trước Java 5.",
+              en: "Raw List exists only for compatibility with code from before Java 5.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
@@ -1270,15 +1508,19 @@ export const javaCore: Notebook = {
         },
         {
           id: "type-token",
-          title: { vi: "Giữ kiểu qua erasure", en: "Keeping types past erasure" },
+          title: { vi: "TypeReference giữ kiểu generic lúc chạy", en: "TypeReference keeps generic types at runtime" },
           key: {
-            vi: "Erasure xoá kiểu ở object, chữ ký class và field vẫn giữ.",
-            en: "Erasure strips types from objects; class and field signatures keep them.",
+            vi: "TypeReference giúp Jackson biết đúng kiểu `List<User>` dù generics bị xoá khi compile.",
+            en: "TypeReference tells Jackson the exact type `List<User>` even though generics are erased.",
           },
           points: [
             {
-              vi: "Lớp con ẩn danh `{}` ghi lại kiểu cha đầy đủ.",
-              en: "An anonymous subclass `{}` records the full parent type.",
+              vi: "Cặp `{}` tạo lớp con ẩn danh, file class lưu kiểu cha.",
+              en: "The `{}` creates an anonymous subclass whose class file stores the parent type.",
+            },
+            {
+              vi: "Truyền `List.class` thì Jackson trả về list chứa Map.",
+              en: "With `List.class`, Jackson gives you a list of Maps.",
             },
           ],
           art: {
@@ -1286,11 +1528,11 @@ export const javaCore: Notebook = {
             lines: [
               {
                 code: "new TypeReference<List<User>>() {}",
-                note: { vi: "Jackson đọc ra List<User>", en: "Jackson sees List<User>" },
+                note: { vi: "Jackson: đọc JSON thành List<User>", en: "Jackson: parses JSON into List<User>" },
               },
               {
                 code: "new ParameterizedTypeReference<List<User>>() {}",
-                note: { vi: "bản của Spring", en: "Spring's version" },
+                note: { vi: "Spring: dùng với RestClient", en: "Spring: used with RestClient" },
               },
             ],
           },
@@ -1300,35 +1542,35 @@ export const javaCore: Notebook = {
         {
           q: { vi: "Generics để làm gì?", en: "What are generics for?" },
           a: {
-            vi: "Bắt sai kiểu lúc compile, bỏ ép kiểu, viết code dùng lại cho nhiều kiểu.",
-            en: "Catch type errors at compile time, drop casts, reuse code across types.",
+            vi: "Để compiler báo sai kiểu ngay khi compile thay vì ném ClassCastException lúc chạy. Em không phải ép kiểu tay, và một class hay method dùng được cho nhiều kiểu.",
+            en: "They let the compiler report type errors instead of a ClassCastException at runtime. I don't need manual casts, and one class or method works for many types.",
           },
           question: { topic: "java-core", slug: "java-generics-purpose-and-generic-methods" },
         },
         {
-          q: { vi: "Type erasure giới hạn gì?", en: "What does type erasure limit?" },
+          q: { vi: "Type erasure gây ra những giới hạn nào?", en: "What limits does type erasure cause?" },
           a: {
-            vi: "Không `new T()`, không `List<int>`, không overload chỉ khác tham số kiểu.",
-            en: "No `new T()`, no `List<int>`, no overloads that differ only by type argument.",
+            vi: "Vì lúc chạy không còn T nên không viết được `new T()`, không dùng được `List<int>`, và không overload được hai method chỉ khác nhau ở `List<String>` với `List<Integer>`.",
+            en: "Since T is gone at runtime, you cannot write `new T()`, use `List<int>`, or overload two methods that differ only in `List<String>` versus `List<Integer>`.",
           },
           question: { topic: "java-core", slug: "java-type-erasure-limitations" },
         },
         {
           q: { vi: "PECS là gì?", en: "What is PECS?" },
           a: {
-            vi: "Nguồn đọc ra dùng `? extends`, đích ghi vào dùng `? super`.",
-            en: "A source you read from uses `? extends`; a sink you write to uses `? super`.",
+            vi: "PECS là Producer Extends, Consumer Super. List để đọc dữ liệu ra thì khai `? extends T`, list để ghi dữ liệu vào thì khai `? super T`, nhờ đó method nhận được nhiều kiểu list hơn.",
+            en: "PECS means Producer Extends, Consumer Super. A list you read from is declared `? extends T`, a list you write to is `? super T`, so the method accepts more kinds of list.",
           },
           question: { topic: "java-core", slug: "generics-wildcards-pecs" },
         },
       ],
       recall: [
-        { vi: "Generics bắt sai kiểu lúc compile.", en: "Generics catch type errors at compile time." },
-        { vi: "Runtime đã xoá kiểu: không new T().", en: "Types are erased: no new T()." },
-        { vi: "List<Integer> không phải List<Number>.", en: "List<Integer> is not a List<Number>." },
-        { vi: "PECS: đọc extends, ghi super.", en: "PECS: read extends, write super." },
-        { vi: "List<?> chỉ đọc; tránh raw List.", en: "List<?> is read-only; avoid raw List." },
-        { vi: "TypeReference giữ kiểu qua erasure.", en: "TypeReference keeps types past erasure." },
+        { vi: "Generics giúp phát hiện sai kiểu lúc compile.", en: "Generics catch type errors at compile time." },
+        { vi: "Kiểu bị xoá lúc chạy nên không new T().", en: "Types are erased at runtime, so no new T()." },
+        { vi: "List<Integer> không gán được cho List<Number>.", en: "List<Integer> cannot be assigned to List<Number>." },
+        { vi: "PECS: đọc ra dùng extends, ghi vào dùng super.", en: "PECS: extends to read, super to write." },
+        { vi: "List<?> không thêm được phần tử, trừ null.", en: "You cannot add to a List<?>, except null." },
+        { vi: "TypeReference giữ được kiểu List<User> lúc chạy.", en: "TypeReference keeps List<User> at runtime." },
       ],
     },
   ],

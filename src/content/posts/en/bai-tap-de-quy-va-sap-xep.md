@@ -17,17 +17,17 @@ Before you trust a recursive function, count how many times it calls itself and 
 :::
 
 ::::sheet
-### The sorting table to know
-**Stable** means elements with equal keys keep their original order. Merge sort and heap sort are always O(n log n).
+### Complexity and stability of sorting algorithms
+A **stable** sort keeps elements with equal keys in their original order.
 
 | Algorithm | Worst case | Stable |
 | --- | --- | --- |
-| Merge sort | O(n log n), O(n) extra | Yes |
+| Merge sort | O(n log n), O(n) extra memory | Yes |
 | Quick sort | O(n²) | No |
-| Heap sort | O(n log n), O(1) extra | No |
+| Heap sort | O(n log n), O(1) extra memory | No |
 
-### Complexity of recursion
-Write the **recurrence** T(n): time expressed in terms of itself on a smaller input. Memory includes the **stack**: `sum(n)` uses O(n).
+### Recursion complexity with a recurrence
+A **recurrence** T(n) expresses the running time in terms of itself on a smaller input. Memory includes the stack, so a recursive `sum(n)` uses O(n).
 
 | Recurrence | Example | Time |
 | --- | --- | --- |
@@ -35,8 +35,8 @@ Write the **recurrence** T(n): time expressed in terms of itself on a smaller in
 | 2T(n/2) + O(n) | merge sort | O(n log n) |
 | T(n−1) + T(n−2) | naive Fibonacci | O(1.618ⁿ) |
 
-### Memoization: remember subproblems
-When subproblems repeat, store their results and exponential collapses to linear: naive `fib(30)` makes 2.7 million calls.
+### Memoization stores subproblem results
+When subproblems repeat, **memoization** stores each result so it is computed once. Naive `fib(30)` makes 2.7 million calls.
 
 ```java
 static long fibIter(int n) {
@@ -49,8 +49,8 @@ static long fibIter(int n) {
 }
 ```
 
-### When to remove recursion
-Java does **not optimise tail calls**. If depth depends on data (category trees, nested comments), push the work onto an `ArrayDeque` on the heap.
+### When to replace recursion with a loop
+Java doesn't optimise tail calls. If the data decides the depth, use a loop with an `ArrayDeque`.
 
 ```mermaid
 flowchart TD
@@ -61,27 +61,27 @@ flowchart TD
   D -->|no| K["Keep recursion"]
 ```
 
-### Arrays.sort in Java
-Two different algorithms, because equal primitives are indistinguishable while equal objects are not.
+### Arrays.sort uses Dual-Pivot Quicksort and TimSort
+Java uses two algorithms because equal primitives cannot be told apart, while equal objects can.
 
-- `int[]`: **Dual-Pivot Quicksort**, fast, in place
-- `Object[]`, `List.sort`: **TimSort**, stable, O(n) extra
-- TimSort is near O(n) on nearly sorted data
-- Non-transitive comparator: TimSort may throw an exception
+- `int[]` uses Dual-Pivot Quicksort, fast and in place.
+- `Object[]` and `List.sort` use **TimSort**, stable with O(n) extra memory.
+- TimSort is nearly O(n) on almost sorted data.
+- TimSort may throw if the comparator is not transitive.
 
 ### Remember
 - Every recursive step must move toward the base case.
-- Calling `pow(x, n/2)` twice loses O(log n), giving O(n).
-- Memoize with an array or `get` then `put`, not `computeIfAbsent`.
+- Calling `pow(x, n/2)` twice per level turns O(log n) into O(n).
+- Memoize with an array or `get` then `put`, and avoid `computeIfAbsent`.
 - Graph traversal with a stack still needs a `visited` set.
 ### Interview points
-- Memoization vs tabulation? → Top-down recursion versus bottom-up loop.
-- Why do `int[]` and `Object[]` sort differently? → Objects need stability, so TimSort.
-- Recursion hits StackOverflowError in production? → Rewrite as a loop with `ArrayDeque`.
+- How do memoization and tabulation differ? → Memoization recurses top-down, tabulation loops bottom-up.
+- Why do `int[]` and `Object[]` sort differently? → Objects need a stable sort, so Java uses TimSort.
+- How do you fix a StackOverflowError from recursion? → Rewrite it as a loop with `ArrayDeque`.
 ### Common mistakes
-- Raising `-Xss` to fix `StackOverflowError`: only a band-aid.
-- Recursing inside `HashMap.computeIfAbsent`: throws `ConcurrentModificationException`.
-- `long` overflows silently: `powerOfTwo(64)` returns 0.
+- Raising `-Xss` to fix `StackOverflowError` still fails on deeper data.
+- Recursing inside `HashMap.computeIfAbsent` throws `ConcurrentModificationException`.
+- `long` overflows without an error, so `pow(2, 64)` returns 0.
 ::::
 
 A staircase has n steps and you climb one or two at a time. How many ways are there to reach the top? The answer fits on one line:
@@ -92,17 +92,17 @@ static long ways(int n) { return n < 2 ? 1 : ways(n - 1) + ways(n - 2); }
 
 The test with `n = 20` passes in under a millisecond. Then somebody sends `n = 50` in production. On a recent Mac with JDK 25 the answer took 21 seconds. It was correct; the function had just called itself more than 40 billion times.
 
-## Counting the calls
+## Work out recursion complexity with a recurrence
 
-Draw the calls on paper and you get a tree: `ways(50)` at the root, `ways(49)` and `ways(48)` below it, each splitting again. The running time follows the number of nodes in that tree. For `n = 20` there are 21,891 of them, and every extra step makes the tree about 1.6 times bigger, so by 50 nobody can wait for it.
+Draw the calls on paper and you get a tree: `ways(50)` at the root, `ways(49)` and `ways(48)` below it, each splitting again. The running time follows the number of nodes in that tree. For `n = 20` there are 21,891 of them, and every extra step makes the tree about 1.6 times bigger, so at 50 you wait for tens of seconds.
 
-The short way to write this count is a recurrence. `T(n) = T(n − 1) + T(n − 2)` says that a job of size n costs as much as one of size n − 1 plus one of size n − 2. Two other common shapes are far kinder. If each step throws away half and follows only one branch, as binary search does, then `T(n) = T(n/2) + O(1)` and you get O(log n). If you split in half, do both halves and then merge, as merge sort does, you get O(n log n).
+The short way to write this count is a recurrence. `T(n) = T(n − 1) + T(n − 2)` says that a job of size n costs as much as one of size n − 1 plus one of size n − 2. Two other common forms run much faster. If each step throws away half and follows only one branch, as binary search does, then `T(n) = T(n/2) + O(1)` and you get O(log n). If you split in half, do both halves and then merge, as merge sort does, you get O(n log n).
 
-When I read someone else's code, the number of self-calls is the first thing I look at. One extra call tucked inside an expression is enough to change the class entirely. Exercise 1 below has exactly that trap.
+When I read someone else's code, the number of self-calls is the first thing I look at. One extra call inside an expression can take the complexity from O(log n) to O(n). Exercise 1 below has exactly that bug.
 
-## Remember what you already computed
+## Use memoization to avoid recomputing subproblems
 
-In that tree `ways(48)` is computed twice, `ways(47)` three times, and it gets worse further down. So store each result in an array and read it back next time. This is called memoization. Here it is for Fibonacci, which has the same shape:
+In the call tree above, `ways(48)` is computed twice, `ways(47)` three times, and it gets worse further down. So store each result in an array and read it back next time. This is called memoization. Here it is for Fibonacci, which has the same shape:
 
 ```java
 static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
@@ -114,9 +114,9 @@ static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
 
 More than 40 billion calls become about a hundred. Many people like to swap the array for a `HashMap` and write `computeIfAbsent(n, k -> …)` because it is shorter. Don't do that when the inner function recurses: the map gets modified while it is already being modified, and you get a `ConcurrentModificationException`. Use `get` and then `put`.
 
-For this particular problem, a loop that keeps the last two numbers is simpler still and needs no array. Memoization earns its place when the order of computation is hard to arrange as a loop.
+For this particular problem, a loop that keeps the last two numbers is simpler still and needs no array. Memoization is worth using when the order of computation is hard to arrange as a loop.
 
-## A category tree a hundred thousand levels deep
+## Replace recursion with ArrayDeque to avoid StackOverflowError
 
 Every call that hasn't returned holds some space on the thread's stack. Java doesn't turn a call at the end of a method into a loop the way a few other languages do, so the deeper you go, the more stack you use. I counted the nodes of a tree with a single branch: 12,000 levels still worked, 100,000 levels gave a `StackOverflowError`.
 
@@ -154,7 +154,7 @@ static long pow(long x, int n) {
 ::::deep[Solution 1]
 Every level calls `pow(x, n / 2)` twice, so the recurrence is T(n) = 2T(n/2) + O(1), which is O(n). Counting the calls for `n = 1024` gives 4,095, while the correct version makes 12. To test it, let the function increment a counter and compare.
 
-The second bug is an overflow that nobody reports. `pow(10, 19)` is larger than `Long.MAX_VALUE`, and the function returns `-8446744073709551616`. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
+The second bug is an overflow that Java does not report. `pow(10, 19)` is larger than `Long.MAX_VALUE`, and the function returns `-8446744073709551616`. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
 
 Reject negative `n` while you are there, because the old version returns a wrong number for it.
 
@@ -169,7 +169,7 @@ static long pow(long x, int n) {
 ```
 ::::
 
-### Exercise 2: Sort a list of orders
+### Exercise 2: Sort orders by status, then by date
 
 Orders have to be sorted by status, newest first within the same status. The AI offers two versions, and today both give the right result. Which one do you pick, and what would change your mind?
 
@@ -189,7 +189,7 @@ Pick (B). The intent is in one place, and it is correct with any sorting algorit
 (A) makes sense when users click column headers one after another on a screen, because then each click really is one sorting pass.
 ::::
 
-### Exercise 3: One post returns 500
+### Exercise 3: StackOverflowError when rendering nested comments
 
 The post page returns 500 for exactly one post. The log shows a `StackOverflowError` with 1,024 lines of `at CommentRenderer.render(CommentRenderer.java:42)`. That post has a reply chain 12,000 levels deep, written by a bot answering itself. Someone suggests `-Xss16m`. What do you do in the first 15 minutes, and what is the real fix?
 

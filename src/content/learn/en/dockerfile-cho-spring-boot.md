@@ -6,11 +6,11 @@ minutes: 35
 
 Somebody wants to try your app on their own machine. That means installing JDK 25, downloading your source code and waiting while Maven fetches every library. For PostgreSQL, you only had to type the name of an image.
 
-Your app can become an image too. The recipe is a file named `Dockerfile`, which Docker reads from top to bottom, carrying out each step.
+Your app can become an image too. The steps for making it are written in a file named `Dockerfile`, which Docker reads from top to bottom, running each instruction.
 
-## Hide some files first
+## .dockerignore keeps .env out of the image
 
-While making an image, Docker takes files from your project folder. Some things in there must not be taken, `.env` above all. Create `.dockerignore` in the root folder, next to `pom.xml`:
+While making an image, Docker takes files from your project folder. Some of them must not end up in the image, above all `.env`, which holds passwords and secret keys. Create `.dockerignore` in the root folder, next to `pom.xml`:
 
 ```text file=".dockerignore"
 # Only pom.xml, the Maven wrapper and src are needed to build the image.
@@ -21,13 +21,13 @@ While making an image, Docker takes files from your project folder. Some things 
 !src
 ```
 
-The `*` ignores everything, and `!` makes an exception. Docker cannot see ignored files, so `.env` has no way into the image.
+The `*` ignores everything, and `!` marks a file to keep. `COPY` cannot see ignored files, so `.env` cannot get into the image.
 
 Do not write `ENV JWT_SECRET=...` in the Dockerfile either. Once a secret is in an image, anyone who downloads the image can read it, even if a later step deleted it. Secrets are passed in only when the container starts.
 
-## Pack in one place, run in another
+## A multi-stage Dockerfile separates building from running
 
-Packing the app takes the JDK, Maven and the source code. Running it takes only Java and the app. So the Dockerfile below has two stages, each starting with a `FROM` line: the first one packs, the second one takes only the finished product. This is called a multi-stage build. Create a file named `Dockerfile`, with no extension:
+Packaging the app takes the JDK, Maven and the source code. Running it takes only Java and the app. So the Dockerfile below has two stages, each starting with a `FROM` line: the first one packages the app, the second one copies in only the packaged app. This is called a multi-stage build. Create a file named `Dockerfile`, with no extension:
 
 ```dockerfile file="Dockerfile"
 # Stage 1: build the jar with the JDK. Nothing from this stage ends up in the final image unless we copy it.
@@ -71,11 +71,11 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
 | `EXPOSE` | A note saying which port the app listens on. It does not open the port |
 | `ENTRYPOINT` | The command to run when the container starts |
 
-In the first stage, `dependency:go-offline` downloads the libraries ahead of time and `package` packs the app into one jar file. The tests are skipped here because you will soon have CI, another machine that runs them for you. `-Djarmode=tools … extract --layers` splits the jar, libraries on one side and your code on the other. You will see why in a moment.
+In the first stage, `dependency:go-offline` downloads the libraries ahead of time and `package` turns the app into one jar file, which holds your compiled code together with the libraries. The tests are skipped here because you will soon have CI, a system that runs them every time you push code. `-Djarmode=tools … extract --layers` splits the jar into the libraries and your own code. The section on the layer cache below explains why.
 
-The image names tell the two stages apart as well: `jdk` includes the compiler, `jre` holds only what is needed to run.
+The two stages use two different images: the `jdk` one includes the compiler, the `jre` one holds only what is needed to run Java.
 
-## Build it and look inside
+## docker build creates the image from the Dockerfile
 
 `-t` gives the image a name, and the dot at the end means "take the files from this folder":
 
@@ -83,7 +83,7 @@ The image names tell the two stages apart as well: `jdk` includes the compiler, 
 docker build --progress=plain -t expense-tracker:local .
 ```
 
-The first build takes a few minutes because it downloads a lot. Then see what is in there; `--entrypoint` runs another command in place of `java`:
+The first build takes a few minutes because it downloads a lot. When it is done, look at what the image contains; `--entrypoint` runs another command in place of `java`:
 
 ```bash
 docker run --rm --entrypoint ls expense-tracker:local
@@ -96,11 +96,11 @@ lib
 uid=999(app) gid=999(app) groups=999(app)
 ```
 
-No source code, no Maven, and the user is `app`.
+The image has no source code and no Maven, and the app runs as the user `app`.
 
-## Change one line and build again
+## The layer cache makes Docker rebuild faster
 
-The second build is much faster. Every instruction in the Dockerfile produces a layer, the files that this instruction added, and Docker keeps the layers. Before each step it asks: are this step and every step before it the same as last time? If so, it reuses the old layer. This program follows the same rule:
+The second build is much faster. Every instruction that changes files, such as `COPY` and `RUN`, produces a layer holding those changes, and Docker keeps the layers. Before each step it checks whether this step and every step before it are the same as last time; for `COPY` it compares the contents of the files too. If they are the same, it reuses the old layer. This is called the layer cache. The program below imitates that rule:
 
 ```java run
 import java.util.HashSet;
@@ -139,9 +139,9 @@ RUN    copy src version 2
 RUN    package
 ```
 
-Not a letter of "package" changed, and still it runs again, because the step right before it changed. So things that rarely change belong at the top. If you swap them and copy `src` before downloading the libraries, the image is still correct, but changing one letter downloads everything again. In one real try, that download step alone took 354 seconds.
+The "package" step did not change at all, and still it runs again, because the step right before it changed. So things that rarely change belong at the top. If you swap them and copy `src` before downloading the libraries, the image is still correct, but changing one letter downloads everything again. In one test run, that download step alone took 354 seconds.
 
-Splitting the jar follows the same reasoning. `docker history expense-tracker:local` shows 55.3 MB for the layer with the libraries and 43.6 kB for the layer with your code. After a code change, only the small layer has to travel to the server.
+The jar is split for the same reason. `docker history expense-tracker:local` shows 55.3 MB for the layer with the libraries and 43.6 kB for the layer with your code. After a code change, only the small layer has to be sent to the server.
 
 ## Your turn
 
@@ -152,7 +152,7 @@ Splitting the jar follows the same reasoning. `docker history expense-tracker:lo
 #11 CACHED
 ```
 
-`CACHED` means reused. The step `[build 7/8] RUN ./mvnw -B -q package` has to run for real.
+`CACHED` means that Docker reused the old layer. The step `[build 7/8] RUN ./mvnw -B -q package` has to run again, without `CACHED`.
 
 2. Put the message back and build once more.
 3. Start the app in a container:
@@ -161,23 +161,23 @@ Splitting the jar follows the same reasoning. `docker history expense-tracker:lo
 docker run --rm expense-tracker:local
 ```
 
-You got it right when the log says these two things and the container then stops by itself:
+You got it right when the log has these two lines and the container then stops by itself:
 
 ```text
 Starting ExpensesApplication v0.0.1-SNAPSHOT using Java 25.0.5.1 with PID 1 (/app/app.jar started by app in /app)
 Message    : Connection to localhost:5432 refused.
 ```
 
-The app runs inside the image. It just cannot find a database yet, and the next lesson connects the two.
+The app starts inside the container. It stops because it cannot reach a database yet, and the next lesson connects the two.
 
 ## Check yourself
 
 ::::deep[Why not run the app from the image that has the JDK and Maven?]
-It would work, but it is larger, and anyone who breaks into the container finds a compiler and your source code waiting. The running app needs neither.
+It would work, but it is larger, and anyone who breaks into the container finds a compiler and your source code there. The running app needs neither.
 ::::
 
 ::::deep[You add a library to `pom.xml`. Which steps have to run again?]
-Everything from `COPY mvnw pom.xml ./` down, including the download. Once that step changes, every step after it loses its old layer.
+Everything from `COPY mvnw pom.xml ./` down, including the download. Once that step changes, no step after it can reuse its old layer.
 ::::
 
 ::::deep[What is the difference between `RUN java …` and `ENTRYPOINT ["java", …]`?]

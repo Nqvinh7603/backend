@@ -4,13 +4,13 @@ goal: Tra dữ liệu theo khoá, và hiểu vì sao có khi bỏ vào rồi mà
 minutes: 18
 ---
 
-Cuối tháng bạn muốn biết ăn uống hết bao nhiêu, đi lại hết bao nhiêu. Cách đầu tiên nghĩ ra là mỗi nhóm một biến: `foodTotal`, `transportTotal`. Được hai hôm thì có nhóm "thú cưng", và bạn phải mở code ra thêm biến thứ ba.
+Cuối tháng bạn muốn biết ăn uống hết bao nhiêu, đi lại hết bao nhiêu. Cách đầu tiên nghĩ ra là mỗi nhóm một biến: `foodTotal`, `transportTotal`. Hai hôm sau có thêm nhóm "thú cưng", và bạn phải mở code ra thêm biến thứ ba.
 
-Danh bạ điện thoại không có chuyện đó. Đưa tên thì ra số, thêm người mới chỉ là thêm một dòng.
+Danh bạ điện thoại không gặp vấn đề này. Tìm theo tên thì ra số điện thoại, thêm người mới chỉ là thêm một dòng.
 
-## Đưa tên nhóm, nhận số tiền
+## Map lưu cặp khoá và giá trị, Set loại phần tử trùng
 
-Kiểu dữ liệu làm việc như danh bạ là `Map`. Nó giữ từng cặp, một bên là khoá (key), một bên là giá trị (value). Bấm từng dòng để xem hai khoản ăn uống dồn vào một chỗ:
+Trong Java, kiểu dữ liệu tra cứu theo cách đó là `Map`. Nó giữ từng cặp gồm khoá (key) để tra và giá trị (value) nhận được. Ở đây khoá là tên nhóm, giá trị là tổng tiền. `HashMap` là loại `Map` hay dùng nhất. Bấm từng dòng để xem hai khoản ăn uống được cộng vào cùng một khoá:
 
 ```java trace
 void main() {
@@ -37,7 +37,7 @@ true
 false
 ```
 
-Mỗi khoá chỉ có mặt một lần, `put` lại khoá cũ thì giá trị mới đè lên giá trị cũ. Vì vậy trong vòng lặp phải lấy số cũ ra trước rồi mới cộng. Mấy hàm bạn sẽ dùng nhiều:
+Mỗi khoá chỉ có mặt một lần. Nếu `put` một khoá đã có, giá trị mới thay giá trị cũ. Vì vậy trong vòng lặp phải lấy số cũ ra trước rồi mới cộng. Mấy hàm bạn sẽ dùng nhiều:
 
 | Viết | Nghĩa |
 | --- | --- |
@@ -47,15 +47,15 @@ Mỗi khoá chỉ có mặt một lần, `put` lại khoá cũ thì giá trị m
 | `containsKey(k)` | Có khoá này không |
 | `keySet()` | Mọi khoá, để duyệt: `for (String key : totals.keySet())` |
 
-Hai dòng trong vòng lặp hay được viết gọn thành `totals.merge(categories[i], amounts[i], Integer::sum)`: chưa có khoá thì đặt, có rồi thì cộng thêm. `Integer::sum` là cách đưa hàm cộng cho `merge`, bài Lambda sẽ nói kỹ.
+Hai dòng trong vòng lặp hay được viết gọn thành `totals.merge(categories[i], amounts[i], Integer::sum)`: chưa có khoá thì đặt giá trị, có rồi thì cộng thêm. `Integer::sum` là cách đưa hàm cộng cho `merge`, bài Lambda sẽ nói kỹ.
 
-Khi duyệt `HashMap`, đừng trông vào thứ tự nào cả. Muốn giữ thứ tự thêm vào thì dùng `LinkedHashMap`, muốn xếp theo khoá thì dùng `TreeMap`.
+Khi duyệt `HashMap`, đừng dựa vào thứ tự của các khoá. Muốn giữ thứ tự thêm vào thì dùng `LinkedHashMap`, muốn xếp theo khoá thì dùng `TreeMap`.
 
 Cuối ví dụ còn có `Set`, giống một map chỉ có khoá: nó giữ các phần tử không trùng nhau. `add` trả về `true` khi phần tử là mới, `false` khi đã có.
 
-## Bỏ vào rồi mà tra không ra
+## HashMap tìm khoá bằng hashCode và equals
 
-Dùng chuỗi làm khoá thì ổn. Giờ thử dùng class của mình:
+Dùng chuỗi làm khoá thì tra được bình thường. Giờ thử dùng class tự viết làm khoá:
 
 ```java run
 class Category {
@@ -84,9 +84,9 @@ null
 45000
 ```
 
-Rõ ràng vừa `put` xong, vậy mà với class thì `get` ra `null`, còn với record thì ra đúng. Muốn biết vì sao, phải xem `HashMap` tìm một khoá thế nào.
+Cả hai lần đều vừa `put` xong, nhưng với class thì `get` ra `null`, còn với record thì ra đúng. Để hiểu vì sao, hãy xem `HashMap` tìm một khoá thế nào.
 
-Nó không dò từng cặp từ đầu tới cuối. Bên trong là một mảng các giỏ (bucket). Trước hết map gọi `hashCode()` của khoá để lấy một số `int`, rồi từ số đó tính ra giỏ cần tới. Trong giỏ có thể có vài khoá khác nhau, nên nó gọi tiếp `equals()` để tìm đúng khoá. Class dưới đây viết lại hai hàm đó và in ra mỗi lần bị hỏi. Phần `other instanceof Category that` nghĩa là: nếu `other` là một `Category` thì gọi nó là `that`.
+Nó không dò từng cặp từ đầu tới cuối. Bên trong `HashMap` là một mảng, mỗi ô của mảng gọi là một giỏ (bucket) và chứa các cặp. Trước hết map gọi `hashCode()` của khoá để lấy một số `int`, rồi từ số đó tính ra khoá nằm ở giỏ nào. Trong một giỏ có thể có vài khoá khác nhau, nên map gọi tiếp `equals()` để tìm đúng khoá. Class dưới đây viết lại hai hàm đó và in ra một dòng mỗi lần chúng được gọi. Phần `other instanceof Category that` nghĩa là: nếu `other` là một `Category` thì gọi nó là `that`.
 
 ```java run
 class Category {
@@ -129,13 +129,13 @@ get
 
 Khoá lúc `get` là một object khác mà vẫn tìm ra, vì cùng `hashCode` nên map tới đúng giỏ, rồi `equals` xác nhận.
 
-Class ở ví dụ trước không viết hai hàm này. Khi đó `equals` chỉ đúng nếu hai biến chỉ cùng một object, còn `hashCode` của hai object thường khác nhau, nên map đi nhầm giỏ. Record thì có sẵn cả hai, tính từ nội dung.
+Class ở ví dụ trước không viết hai hàm này. Khi đó `equals` chỉ đúng nếu hai biến chỉ cùng một object, còn `hashCode` của hai object thường khác nhau, nên map tìm ở sai giỏ và không thấy khoá. Record thì có sẵn cả hai hàm, tính từ nội dung các trường.
 
-Từ đây có một luật bắt buộc khi tự viết: hai object `equals` nhau thì `hashCode` phải bằng nhau. Chiều ngược lại thì không cần, hai khoá khác nhau trùng số cũng không sao. Đỡ mệt nhất là dùng `record`, `String` hoặc `enum` làm khoá.
+Từ đây có một luật bắt buộc khi tự viết: hai object `equals` nhau thì `hashCode` phải bằng nhau. Chiều ngược lại thì không bắt buộc: hai khoá khác nhau có `hashCode` trùng nhau vẫn được. Đơn giản nhất là dùng `record`, `String` hoặc `enum` làm khoá.
 
-## Khoá bị sửa sau lưng map
+## HashMap không tìm thấy khoá đã bị sửa sau khi put
 
-Một cách khác để mất dữ liệu là lấy một thứ sửa được làm khoá:
+Bạn cũng không tra ra dữ liệu khi dùng một object sửa được làm khoá, rồi sửa nó sau khi `put`:
 
 ```java run
 void main() {
@@ -154,7 +154,7 @@ null
 Số khoá: 1
 ```
 
-Lúc `put`, map xếp khoá vào giỏ theo `hashCode` cũ. Bạn thêm phần tử vào `key`, `hashCode` đổi theo, nhưng map không biết để xếp lại. 45.000 vẫn nằm trong đó mà không ai tra ra được. Khoá nên là thứ không bao giờ đổi.
+Lúc `put`, map xếp khoá vào giỏ theo `hashCode` cũ. Bạn thêm phần tử vào `key`, `hashCode` đổi theo, nhưng map không biết để xếp lại. Số 45.000 vẫn nằm trong map mà `get` không tìm ra. Vì vậy hãy chọn khoá là object không thay đổi được sau khi tạo.
 
 ## Tự làm
 
@@ -167,7 +167,7 @@ Cộng tiền theo từng nhóm chi, nhóm nào xuất hiện trước thì in t
 ::::
 
 ::::deep[Nếu mọi khoá đều trả về `hashCode` là 1, map có sai không?]
-Vẫn đúng, vì `equals` phân biệt được các khoá. Nhưng tất cả dồn vào một giỏ, nên map mất lợi thế đi thẳng tới chỗ cần tìm và chậm đi.
+Vẫn đúng, vì `equals` phân biệt được các khoá. Nhưng tất cả nằm chung một giỏ, nên map phải tìm giữa mọi khoá trong giỏ đó và chạy chậm đi.
 ::::
 
 ::::deep[Muốn đếm có bao nhiêu nhóm chi khác nhau thì dùng gì?]
@@ -179,5 +179,5 @@ Bỏ mọi tên nhóm vào một `Set` rồi gọi `size()`. Tên trùng tự b�
 :::interview[HashMap tìm một khoá như thế nào?]{level=junior}
 **Nó dùng `hashCode` để chọn giỏ, rồi dùng `equals` để tìm đúng khoá trong giỏ đó.**
 
-Nhờ đi thẳng tới một giỏ, thời gian tìm trung bình gần như không đổi khi map lớn lên. Vì vậy viết lại `equals` thì phải viết lại `hashCode`. Quên một trong hai thì tra bằng một khoá có cùng nội dung có thể không ra.
+Vì chỉ phải tìm trong một giỏ, thời gian tìm trung bình gần như không đổi khi map lớn lên. Vì vậy viết lại `equals` thì phải viết lại `hashCode`. Quên một trong hai thì tra bằng một khoá có cùng nội dung có thể không ra.
 :::

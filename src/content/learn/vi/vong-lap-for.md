@@ -4,9 +4,9 @@ goal: Cho máy lặp lại một việc đúng số lần bạn muốn.
 minutes: 12
 ---
 
-In lời nhắc uống nước cho 5 giờ làm việc thì chép dòng `IO.println` năm lần, sửa con số ở mỗi dòng, cũng xong. Cả tuần 40 giờ thì chép 40 lần. Chép xong mới thấy câu nhắc viết sai chính tả, vậy là sửa đủ 40 chỗ.
+Để in lời nhắc uống nước cho 5 giờ làm việc, bạn có thể chép dòng `IO.println` năm lần rồi sửa con số ở mỗi dòng. Với cả tuần 40 giờ, bạn phải chép 40 lần. Nếu sau đó phát hiện câu nhắc viết sai chính tả, bạn phải sửa đủ 40 chỗ.
 
-## Một dòng code cho năm lần nhắc
+## Cú pháp vòng lặp for có ba phần trong ngoặc tròn
 
 ```java run
 void main() {
@@ -26,11 +26,11 @@ Giờ thứ 5: uống một cốc nước
 Xong
 ```
 
-`for` bảo máy chạy lại đoạn nằm trong cặp `{ }`. Việc chạy đi chạy lại như vậy gọi là vòng lặp (loop), còn đoạn được chạy lại gọi là thân vòng lặp. Muốn nhắc 40 giờ thì đổi số 5 thành 40. Câu nhắc sai chính tả cũng chỉ còn một chỗ để sửa.
+`for` bảo máy chạy đoạn code trong cặp `{ }` nhiều lần. Việc chạy đi chạy lại như vậy gọi là vòng lặp (loop), còn đoạn được chạy lại gọi là thân vòng lặp. Muốn nhắc 40 giờ thì đổi số 5 thành 40. Câu nhắc sai chính tả cũng chỉ còn một chỗ để sửa.
 
-Trong ngoặc tròn có ba phần, cách nhau bằng dấu chấm phẩy. Đọc chúng như lúc bạn chạy bộ quanh sân. `int hour = 1` là câu nhẩm trước khi xuất phát, "đang ở vòng 1", chỉ nói một lần. `hour <= 5` là câu tự hỏi trước mỗi vòng, "còn trong 5 vòng không", còn đúng thì chạy tiếp. `hour++` là lúc xong một vòng thì đếm thêm một. Nó là cách viết gọn của `hour = hour + 1`.
+Trong ngoặc tròn có ba phần, cách nhau bằng dấu chấm phẩy. Phần đầu, `int hour = 1`, tạo biến đếm và cho nó giá trị 1. Phần này chỉ chạy một lần, trước khi lặp. Phần giữa, `hour <= 5`, là điều kiện. Máy kiểm tra nó trước mỗi vòng: đúng thì chạy thân vòng lặp, sai thì dừng. Phần cuối, `hour++`, chạy sau mỗi vòng và tăng biến đếm thêm 1. Nó là cách viết gọn của `hour = hour + 1`.
 
-Dấu so sánh ở phần giữa rất dễ viết lệch. Bỏ mất dấu `=`:
+Dấu so sánh ở phần giữa rất dễ viết nhầm. Đoạn dưới đây muốn in từ 1 đến 5 nhưng viết `<` thay cho `<=`:
 
 ```java run
 void main() {
@@ -47,11 +47,11 @@ void main() {
 4
 ```
 
-Số 5 biến mất. Khi `i` bằng 5, máy hỏi `5 < 5`, sai, nên dừng trước khi in. Vòng lặp nào chạy thừa hoặc thiếu một lần thì cứ lấy giá trị cuối cùng ra thử tay như vậy là lộ ngay. Code trong nghề hay đặt tên biến đếm là `i`, nên từ đây bạn sẽ gặp nó nhiều.
+Số 5 không được in ra. Khi `i` bằng 5, máy kiểm tra `5 < 5`, thấy sai, nên dừng trước khi in. Khi một vòng lặp chạy thừa hoặc thiếu một lần, hãy thay giá trị cuối cùng của biến đếm vào điều kiện như vậy để tìm ra chỗ sai. Lập trình viên thường đặt tên biến đếm là `i`, nên từ đây bạn sẽ gặp tên này nhiều.
 
-## Đi theo biến đếm
+## Biến đếm của for tăng sau mỗi vòng và mất khi lặp xong
 
-Máy không hề biết trước nó sẽ lặp mấy lần. Nó hỏi, chạy thân, đếm thêm một, rồi quay lại hỏi. Đoạn này cộng 1 + 2 + 3, bạn bấm từng dòng và nhìn `i` với `total`:
+Máy không tính trước số lần lặp. Nó kiểm tra điều kiện, chạy thân, tăng biến đếm, rồi quay lại kiểm tra điều kiện. Đoạn này cộng 1 + 2 + 3. Bạn bấm chạy từng dòng và theo dõi giá trị của `i` và `total`:
 
 ```java trace
 void main() {
@@ -67,9 +67,9 @@ void main() {
 Tổng: 6
 ```
 
-Đếm thử số lần máy ghé dòng `for`: bốn lần, dù thân chỉ chạy ba. Lần thứ tư `i` đã là 4, câu hỏi `4 <= 3` sai nên máy đi tiếp xuống dưới. Lần hỏi cuối đó là cách duy nhất để nó biết mình xong việc.
+Máy kiểm tra điều kiện ở dòng `for` bốn lần, dù thân chỉ chạy ba lần. Ở lần thứ tư, `i` là 4, điều kiện `4 <= 3` sai nên máy thoát vòng lặp và chạy dòng phía dưới. Phải có lần kiểm tra cuối này thì máy mới biết cần dừng.
 
-Đi thêm một bước nữa thì `i` biến mất khỏi khung bên cạnh, còn `total` vẫn ở đó. Biến tạo trong ngoặc của `for` chỉ sống trong vòng lặp ấy. Gọi tên nó ở ngoài thì máy từ chối:
+Bấm thêm một bước nữa thì `i` biến mất khỏi khung hiển thị biến, còn `total` vẫn ở đó. Biến tạo trong ngoặc của `for` chỉ dùng được trong vòng lặp đó. Nếu dùng nó ở ngoài, chương trình không biên dịch được:
 
 ```java fails
 void main() {
@@ -85,7 +85,7 @@ error: cannot find symbol
 symbol:   variable i
 ```
 
-Lại là `cannot find symbol`, không tìm thấy cái tên này. Bài đầu tiên gặp câu này vì gõ sai chữ hoa chữ thường, lần này tên đúng nhưng biến đã hết đời. Giá trị nào cần dùng sau vòng lặp thì tạo biến ở trước `for`, như `total`.
+Lỗi `cannot find symbol` nghĩa là Java không tìm thấy tên này. Ở bài đầu tiên, bạn gặp lỗi này vì gõ sai chữ hoa chữ thường. Lần này tên viết đúng, nhưng biến `i` không còn tồn tại sau vòng lặp. Giá trị nào cần dùng sau vòng lặp thì tạo biến ở trước `for`, như `total`.
 
 ## Tự làm
 

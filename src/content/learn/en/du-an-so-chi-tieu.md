@@ -5,11 +5,11 @@ minutes: 90
 kind: project
 ---
 
-The expense tracker has been with you all through this stage, but so far it is loose pieces: records in one lesson, streams in another, files in a third. Today you join them into a program you can open tonight to write down what lunch cost.
+In this stage you have written many pieces of the expense tracker, each in its own lesson: records in one, streams in another, files in a third. This project joins them into a complete program that you can open tonight to write down what lunch cost.
 
-## A tracker you talk to in commands
+## The add, list and report commands of the expense tracker
 
-Lines with `>` are what you type, the rest is the program answering:
+`add` records an expense, `list` prints the expenses by date, and `report` prints the total of each category in one month. Lines with `>` are what you type, the rest is the program answering:
 
 ```text
 > add 2026-12-03 TRANSPORT 90000 Petrol
@@ -27,18 +27,18 @@ Tổng: 135000
 
 The judged version prints its messages in Vietnamese: `Đã ghi` means "saved" and `Tổng` means "total". The exercise gives you the exact text to copy.
 
-## Six steps, each with something to run
+## Split the expense tracker into six steps
 
 Run each step when you finish it. Later steps reuse the types from earlier ones:
 
 1. Describe one expense and refuse a wrong amount.
 2. Keep many expenses, sorted by date.
 3. Add up each category for one month.
-4. Understand a typed command, and say so when it is wrong.
-5. Put it together and submit it to the judge.
+4. Read a typed command, and report an error when it is wrong.
+5. Put it together and submit it to the judge (the system that grades submissions automatically).
 6. Save to a file on your computer.
 
-## Step 1: one expense
+## Step 1: create the Expense record and check the amount
 
 ```java run
 enum Category {
@@ -68,11 +68,11 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Pho]
 Error: The amount must be above 0
 ```
 
-`Expense { … }` is the compact constructor from the lesson on exceptions. With the check in this place, a 0 đồng expense cannot slip in later, whether it comes from the keyboard or from a file.
+`Expense { … }` is the compact constructor from the lesson on exceptions, and it runs every time an expense is created. With the check here, a 0 đồng expense cannot be created, whether the data comes from the keyboard or from a file.
 
-## Step 2: the ledger
+## Step 2: keep the expenses in a Ledger class
 
-The class `Ledger` keeps its list behind `private`. Anyone outside who wants to add or look has to go through its two methods.
+The class `Ledger` (a book of accounts) keeps the list of expenses in a `private` field. Outside code that wants to add or view expenses has to call its two methods, `add` and `byDate`.
 
 ```java run
 enum Category {
@@ -115,7 +115,7 @@ The petrol was entered first and printed second, because `byDate()` returns a ne
 
 To keep the code here short, steps 2, 3 and 6 leave out the check on the amount. Keep it in your own program.
 
-## Step 3: the monthly report
+## Step 3: total each category for a month with streams
 
 ```java run
 enum Category {
@@ -158,11 +158,11 @@ TRANSPORT: 90000
 Total: 164000
 ```
 
-The expense from 30 November stays out of the December report. Looping over `Category.values()` lists the categories in the same order every month, while with a `HashMap` the order would be anyone's guess.
+The expense from 30 November is not counted in the December report. `Category.values()` returns the categories in the order they are declared, so every report uses the same order. With a `HashMap`, the order would not be guaranteed.
 
-## Step 4: understand a command
+## Step 4: read the add command and report typing errors
 
-Try four `add` commands. The last three are broken in three ways: a date that does not exist, a misspelled category, a missing last part.
+The program below tries four `add` commands. The last three are wrong in three ways: a date that does not exist, a misspelled category, a missing last part.
 
 ```java run stdin="add 2026-12-01 FOOD 45000 Pho\nadd 2026-02-30 FOOD 50000 Bun cha\nadd 2026-12-03 FOD 50000 Bun cha\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
@@ -210,21 +210,21 @@ Could not save: No enum constant Main.Category.FOD
 Could not save: Need a date, category, amount and note
 ```
 
-In `main`, `startsWith("add ")` asks whether the line begins with `add `, and `substring(4)` takes everything from the fifth character on and passes it to `parse`.
+In `main`, `startsWith("add ")` checks whether the line begins with `add `, and `substring(4)` takes everything from the fifth character on and passes it to `parse`.
 
-`split(" ", 4)` cuts into at most 4 parts. Because of that 4, the last part keeps its spaces and a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 slots, so check before you touch `parts[3]`. `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` when there is no such name.
+`split(" ", 4)` cuts into at most 4 parts. Because of that 4, the last part keeps its spaces and a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 elements, so check its length before you read `parts[3]`. `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` when there is no such name.
 
-`parse` only throws and prints nothing. `main` is the one that tells the user, and then lets the loop go on. The `|` in `catch` means either of the two types, and an amount that is not a number, or not above 0, ends up here too.
+`parse` only throws and prints nothing. `main` is the one that tells the user, and then lets the loop go on. The `|` in `catch` means either of the two types, and an amount that is not a number, or not above 0, is caught here too.
 
 The check `line != null` is there because `IO.readln()` returns `null` when the input has ended.
 
-## Step 5: put it together
+## Step 5: combine the add, list and report commands
 
-Your turn to connect the pieces: `add` puts an expense in the ledger, `list` prints by date, `report` prints the total of each category. Finish one command and run it before you start the next. The version you submit to the judge only reads commands and prints results, with no files yet.
+In this step you combine the parts yourself into the commands `add`, `list` and `report`. Finish one command and run it before you start the next. The version you submit to the judge only reads commands and prints results, with no files yet.
 
-## Step 6: save to a file
+## Step 6: save the expenses to a CSV file
 
-Do this step on your own computer. Each expense becomes one line, and the note is last on purpose. It is `split(",", 4)` again that lets a note with a comma in it read back whole.
+Do this step on your own computer. Each expense becomes one line, with its parts separated by commas. A file like this is called CSV. The note comes last, so `split(",", 4)` does not cut a note that contains a comma into several parts.
 
 ```java run
 enum Category {
@@ -272,7 +272,7 @@ Expenses read back: 1
 Coffee, sandwich
 ```
 
-`Files.write` writes a list, one element per line. Copy your program from step 5 to your computer, then connect the two:
+`Files.write` writes a list, one element per line. Copy your program from step 5 to your computer, then add the saving part as follows:
 
 1. Put the four methods `toLine`, `fromLine`, `save` and `load` next to `main`.
 2. In `Ledger`, add the field `private final Path file = Path.of("expenses.csv");` and the method `void open() throws IOException { expenses.addAll(load(file)); }`. `addAll` adds every element of a list.
@@ -289,18 +289,18 @@ The program on your computer is right when:
 - The report for a month with no expenses prints `Tổng: 0`.
 
 ::::deep[Why check the amount in `Expense` and not in `parse`?]
-Expenses are created elsewhere too, such as when the file is read. Inside the record, every path has to pass the same check.
+Expenses are created elsewhere too, such as when the file is read. With the check inside the record, an expense has to pass it wherever it is created.
 ::::
 
 ::::deep[Why keep `Ledger` apart from reading commands and printing?]
-So that you can later replace the typed commands with a web page without touching the calculations.
+So that you can later replace the typed commands with a web page without changing the calculations.
 ::::
 
 ::::deep[What if two people open this file on two computers and both save?]
 Whoever saves last overwrites the other. A file has no way of knowing, and that is why the next stage uses a database.
 ::::
 
-## Go further
+## Extra features for the expense tracker
 
 - A command `delete 3` that removes the third expense in the list.
 - A command `top 2026-12` that prints the three largest expenses of the month.

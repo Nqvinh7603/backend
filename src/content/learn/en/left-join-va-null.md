@@ -4,11 +4,11 @@ goal: Keep the rows that have no partner, and filter empty cells correctly.
 minutes: 16
 ---
 
-In the last lesson the 500,000 đồng wedding gift dropped out of the result because it has no category. Add up the money from that query and you would think you spent half a million less this month. The machine reports no error, because `JOIN` did exactly what it is meant to do.
+In the last lesson the 500,000 đồng wedding gift dropped out of the result because it has no category. Add up the money from that query and you would think you spent half a million less this month. PostgreSQL reports no error, because `JOIN` returns only rows that match a row in the other table.
 
-## Keep every row on the left
+## LEFT JOIN keeps every row of the left table
 
-Add the word `LEFT`:
+To keep the expense without a category too, add the word `LEFT` before `JOIN`:
 
 ```sql run
 SELECT e.note, c.name AS category,
@@ -28,13 +28,13 @@ ORDER BY e.spent_on;
  Gửi xe tháng 12 | Đi lại   | Đi lại
 ```
 
-`LEFT JOIN` makes one extra promise: every row of the table on the left, here `expense`, will be there. If a row finds no partner, the columns from the right table are left empty. It is like calling the register in class: an absent student is still on the list.
+`LEFT JOIN` keeps every row of the left table, the one written before the words `LEFT JOIN`, here `expense`. If a row matches nothing in the right table, the columns from the right table are left empty.
 
-That empty cell has a name, NULL. The `label` column shows the reader something friendlier ("no category yet") with `COALESCE(a, b)`, which takes the first value that is not NULL.
+That empty cell has a name, NULL. The `label` column replaces the empty cell with "No category" using the function `COALESCE(a, b)`, which returns the first value that is not NULL.
 
-## Empty means unknown
+## Comparing with NULL requires IS NULL
 
-Now find every expense without a category. The first query is how everybody writes it the first time; the second is the right one:
+Now find every expense without a category. The first query uses `=`, as you would with a number, and is wrong; the second uses `IS NULL` and is right:
 
 ```sql run
 SELECT id, note FROM expense WHERE category_id = NULL;
@@ -51,7 +51,7 @@ SELECT id, note FROM expense WHERE category_id IS NULL ORDER BY id;
  14 | Quà Giáng sinh
 ```
 
-The first returns nothing. NULL means unknown, or not there. It is not the number 0, and it is not an empty string. Compare anything with "unknown" and the answer is unknown too:
+The first returns nothing. NULL means unknown, or not there. It is not the number 0, and it is not an empty string. Compare any value with NULL and the result is NULL too:
 
 ```sql run
 SELECT 1 = 1 AS a,
@@ -67,13 +67,13 @@ SELECT 1 = 1 AS a,
  t |   |   | t |
 ```
 
-`t` is true, and an empty cell is NULL. If you do not know the ages of two strangers and somebody asks whether they are the same age, you cannot say, so `NULL = NULL` does not come out true either. 100 plus an unknown number is still unknown. That is why SQL has separate tests for empty cells: `IS NULL` and `IS NOT NULL`.
+`t` is true, and an empty cell is NULL. When two values are both unknown, you cannot claim that they are equal, so `NULL = NULL` does not come out true either. 100 plus an unknown number is still unknown. That is why SQL has separate tests for empty cells: `IS NULL` and `IS NOT NULL`.
 
-`WHERE` keeps a row only when its condition is true. False is dropped, and unknown is dropped as well. Remember that when you write `category_id <> 1`: the two expenses without a category disappear too, and keeping them takes `OR category_id IS NULL`.
+`WHERE` keeps a row only when its condition is true. Rows where it is false or NULL are dropped. So `category_id <> 1` (not equal to 1) also drops the two expenses without a category, and to keep them you add `OR category_id IS NULL`.
 
-## Which category has cost nothing
+## LEFT JOIN with IS NULL finds rows without a match
 
-Put the other table on the left and you ask another question. With `category` on the left, every category is present. Then keep only those that found no expense:
+Now find the category that has no expenses. Put `category` on the left so that every category is in the joined result, then keep only those that matched no expense:
 
 ```sql run
 SELECT c.name
@@ -88,9 +88,9 @@ WHERE e.id IS NULL;
  Sức khoẻ
 ```
 
-The answer is health. The query tests `e.id` because it is a primary key, which a real expense never leaves empty. If it is empty, the only reason is that nothing was paired.
+The answer is "Sức khoẻ" (health). The query tests `e.id` because it is the primary key, the column that identifies each row and is never NULL in a real expense. If `e.id` is NULL, that category certainly matched no expense.
 
-## A condition in the wrong place
+## A condition in WHERE removes rows from a LEFT JOIN
 
 Lan wants to see all five categories, with the expenses of 5 December next to those that have any:
 
@@ -109,9 +109,9 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
 ```
 
-Only two are left, in spite of the `LEFT JOIN`. The query is worked out as if in two steps. The pairing comes first: health has no partner, so it is kept with a NULL `e.spent_on`. Then `WHERE` asks whether NULL equals 5 December, the answer is unknown, and health is thrown out. Transport and housing were paired only with expenses from other days, so they go too.
+Only two are left, in spite of the `LEFT JOIN`. You can think of PostgreSQL as handling this query in two steps. The first is joining the tables: health has no partner, so it is kept with a NULL `e.spent_on`. The second is filtering with `WHERE`: comparing NULL with 5 December gives NULL, so health is dropped. Transport and housing were paired only with expenses from other days, so they go too.
 
-This condition has to be there during the pairing, so it belongs in `ON`:
+This condition has to be checked while the tables are being joined, so put it in `ON`:
 
 ```sql run
 SELECT c.name, e.note
@@ -131,7 +131,7 @@ ORDER BY c.id;
  Sức khoẻ |
 ```
 
-All five are back. When a `LEFT JOIN` gives fewer rows than you expected, look in `WHERE` for a column of the right-hand table.
+The result has all five categories. When a `LEFT JOIN` gives fewer rows than you expected, look in `WHERE` for a column of the right-hand table.
 
 ## Your turn
 
@@ -148,7 +148,7 @@ Find people who signed up but never ordered. Before writing, ask yourself which 
 ::::
 
 ::::deep[What happens if you use `COALESCE(amount, 0)` for an expense whose amount is not known yet?]
-The report treats "not known" as "cost nothing". The total looks tidy but says the wrong thing. Replace NULL only when the replacement is a true answer to your question.
+The report treats "not known" as "cost nothing". You still get a total, but it means the wrong thing. Replace NULL only when the replacement is a true answer to your question.
 ::::
 
 ## When an interviewer asks

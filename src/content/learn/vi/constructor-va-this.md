@@ -4,11 +4,11 @@ goal: Tạo object có đủ dữ liệu ngay từ đầu, và hiểu this là a
 minutes: 12
 ---
 
-Trong sổ có một dòng `null: 35000 đồng`. Ai đó đã tạo một khoản chi rồi quên gán `note`, và chẳng có gì nhắc họ. Nếu tháng này có 40 khoản, mỗi khoản điền bằng tay hai ba dòng, thì sớm muộn cũng sót thêm.
+Trong sổ có một dòng `null: 35000 đồng`. Ai đó đã tạo một khoản chi rồi quên gán `note`, và Java không báo lỗi gì. Nếu tháng này có 40 khoản, mỗi khoản phải viết hai ba dòng gán, thì sớm muộn cũng quên thêm.
 
-Tốt hơn là thiếu dữ liệu thì khỏi tạo. Thư viện vẫn làm vậy: chưa cho biết họ tên và năm sinh thì thủ thư chưa in thẻ, nên không bao giờ có tấm thẻ để trống tên.
+Tốt hơn là không cho tạo object khi còn thiếu dữ liệu. Thư viện cũng làm vậy khi cấp thẻ: bạn phải khai họ tên và năm sinh thì thủ thư mới in thẻ, nên không có tấm thẻ nào để trống tên. Trong Java, constructor làm việc này.
 
-## Đòi đủ mới cho tạo
+## Viết constructor để bắt buộc truyền đủ dữ liệu
 
 ```java run
 class Expense {
@@ -36,9 +36,9 @@ Sách Java: 120000
 
 Đoạn `Expense(String note, int amount) { … }` là constructor (hàm tạo). Máy tự chạy nó mỗi khi có `new Expense(…)`. Trông nó giống một hàm, nhưng tên phải trùng tên class và phía trước không có kiểu trả về, kể cả `void`.
 
-Hai giá trị trong ngoặc của `new` đi vào hai tham số theo đúng thứ tự. Rồi `this.note = note` lấy tham số `note` ở bên phải, cất vào trường `note` của object ở bên trái. `this` là "chính object này", tức tờ phiếu đang được điền.
+Hai giá trị trong ngoặc của `new` đi vào hai tham số theo đúng thứ tự. Rồi `this.note = note` lấy tham số `note` ở bên phải, cất vào trường `note` của object ở bên trái. `this` là "chính object này", tức object đang được tạo.
 
-Mỗi khoản chi giờ gọn trong một dòng. Nếu ai đó vẫn quen tay viết như bài trước:
+Mỗi khoản chi giờ chỉ cần một dòng. Nếu ai đó vẫn viết `new Expense()` như bài trước:
 
 ```java fails
 class Expense {
@@ -62,11 +62,11 @@ required: String,int
 found:    no arguments
 ```
 
-Máy từ chối ngay lúc biên dịch, đúng điều mình muốn. Đọc hai dòng cuối là đủ hiểu: constructor cần một chuỗi và một số, bạn chưa đưa gì. Còn `Main.Expense` vẫn là class `Expense` của bạn, chữ `Main` lấy từ tên file `Main.java`.
+Trình biên dịch báo lỗi trước khi chương trình chạy, đúng điều ta muốn. Hai dòng cuối cho biết lý do: `required` là constructor cần một chuỗi và một số, `found` là bạn chưa truyền gì. Còn `Main.Expense` vẫn là class `Expense` của bạn, chữ `Main` lấy từ tên file `Main.java`.
 
-Vậy sao bài trước viết `new Expense()` lại được? Vì class chưa có constructor nào thì Java tự thêm một cái rỗng, không tham số. Bạn viết cái đầu tiên của mình thì nó thôi không thêm nữa.
+Bài trước viết `new Expense()` được vì khi class chưa có constructor nào, Java tự thêm một constructor rỗng, không tham số. Khi bạn đã tự viết constructor thì Java không thêm nữa.
 
-## Một dòng new làm ba việc
+## Lệnh new cấp bộ nhớ, chạy constructor rồi trả về object
 
 Bấm từng dòng và để ý object `#1`. Lúc mới xuất hiện nó còn trống, rồi từng trường được điền.
 
@@ -93,13 +93,13 @@ Cà phê: 35000
 
 Chỉ một dòng `new Expense("Cà phê", 35000)` mà máy làm lần lượt:
 
-1. Dành chỗ cho object, các trường mang giá trị ban đầu là `null` và 0.
-2. Chạy constructor, với `this` là object vừa có chỗ.
-3. Đưa object đã điền xong cho biến ở bên trái dấu `=`.
+1. Dành một chỗ trong bộ nhớ cho object, các trường mang giá trị ban đầu là `null` và 0.
+2. Chạy constructor, với `this` là object ở bước 1.
+3. Gán object đã có đủ dữ liệu cho biến ở bên trái dấu `=`.
 
-## Thiếu chữ this, phiếu trắng trơn
+## Quên this trong constructor làm trường không được gán
 
-Chữ `this.` nhìn hơi thừa. Thử bỏ nó đi:
+Đoạn dưới đây bỏ `this.` trong constructor để xem chuyện gì xảy ra:
 
 ```java run
 class Expense {
@@ -122,7 +122,7 @@ void main() {
 null: 0
 ```
 
-Không có lỗi nào, chỉ có một khoản chi trống. Trong constructor đang có hai thứ cùng tên `note`, là tham số và trường. Bạn viết `note` trơn thì Java hiểu là tham số, cái ở gần hơn. Thế là `note = note` gán tham số cho chính nó, còn trường thì không ai đụng tới.
+Chương trình không báo lỗi, nhưng khoản chi không có dữ liệu. Trong constructor đang có hai thứ cùng tên `note`, là tham số và trường. Khi bạn viết `note` mà không có `this.`, Java hiểu đó là tham số, vì tham số che mất trường trùng tên. Vì vậy `note = note` gán tham số cho chính nó, còn trường vẫn giữ giá trị ban đầu.
 
 Hàm `describe()` ở bài trước không cần `this.` vì trong đó chỉ có một thứ tên `note`. Trong constructor, tham số thường được đặt trùng tên với trường cho dễ đọc, nên bạn sẽ gõ `this.` ở đây rất nhiều.
 
@@ -133,11 +133,11 @@ Viết constructor cho thẻ thư viện. Nó nhận tên, tuổi và năm làm 
 ## Tự kiểm tra
 
 ::::deep[Vì sao nên đòi `note` và `amount` trong constructor thay vì gán sau khi tạo?]
-Gán sau thì có thể quên và không ai báo. Constructor đòi đủ thì thiếu một giá trị là không biên dịch được.
+Nếu gán sau, bạn có thể quên mà Java không báo. Khi constructor yêu cầu đủ, thiếu một giá trị là code không biên dịch được.
 ::::
 
 ::::deep[Một class có 3 trường, constructor chỉ gán 2. Trường còn lại ra sao?]
-Nó giữ giá trị ban đầu: 0, `false` hoặc `null` tuỳ kiểu. Máy không báo gì, nên hãy tự rà lại constructor khi thêm trường mới.
+Nó giữ giá trị ban đầu: 0, `false` hoặc `null` tuỳ kiểu. Máy không báo gì, nên hãy tự kiểm tra lại constructor khi thêm trường mới.
 ::::
 
 ::::deep[Trong một chương trình, `this` có luôn là cùng một object không?]
@@ -149,5 +149,5 @@ Không. `this` tuỳ theo lần gọi: object đang được `new` tạo ra, ho�
 :::interview[Constructor khác hàm thường ở điểm nào?]{level=junior}
 **Constructor chạy một lần khi `new` tạo object, mang tên class và không có kiểu trả về.**
 
-Việc của nó là đưa object vào trạng thái dùng được ngay. Hàm thường thì gọi bao nhiêu lần cũng được, sau khi object đã có. Nếu bạn không viết constructor nào, Java tự thêm một cái không tham số.
+Nhiệm vụ của nó là gán đủ dữ liệu để object dùng được ngay. Hàm thường thì gọi bao nhiêu lần cũng được, sau khi object đã có. Nếu bạn không viết constructor nào, Java tự thêm một cái không tham số.
 :::

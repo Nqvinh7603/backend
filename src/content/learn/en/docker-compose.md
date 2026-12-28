@@ -4,13 +4,13 @@ goal: Start the app, the database and the HTTPS front door with one command, the
 minutes: 45
 ---
 
-At the end of the last lesson your app ran in a container and stopped at once, because there is no database at `localhost` in there. A server needs a database, the app, and one more program that takes care of HTTPS. If you have to start all three by hand after every restart, in the right order and with the right passwords, sooner or later you will get it wrong.
+At the end of the last lesson your app ran in a container and stopped at once, because there is no database at `localhost` in there. A server needs a database, the app, and one more program that accepts HTTPS connections. If you have to start all three by hand after every restart, in the right order and with the right passwords, sooner or later you will get it wrong.
 
-You already use Docker Compose to start one container from `compose.yaml`. Starting three is the same thing with a longer file.
+Docker Compose starts several containers with one command, following the settings in a file. You already use it to start one container from `compose.yaml`. Starting three needs a longer file.
 
-## Is the app alive
+## Add a health check with Spring Boot Actuator
 
-With several containers, Compose has to know whether the app is up before it lets anybody in. Actuator is a Spring Boot library that adds the path `/actuator/health` for Compose to ask:
+Compose has to check whether the app is ready for requests, which is called a health check. The Spring Boot library Actuator adds the path `/actuator/health` for this:
 
 ```xml file="pom.xml"
         <dependency>
@@ -19,17 +19,17 @@ With several containers, Compose has to know whether the app is up before it let
         </dependency>
 ```
 
-Whoever asks has no token, so open this one path in `SecurityConfig`, right above the line `.anyRequest()`:
+The checking request has no token, so allow this one path in `SecurityConfig`, right above the line `.anyRequest()`:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 .requestMatchers("/actuator/health/**").permitAll()
 ```
 
-A stranger who calls it sees only `UP` or `DOWN`. By default Actuator offers nothing else over HTTP. The code has changed, so build the image again with the command from the last lesson.
+Somebody who is not logged in sees only `UP` (working) or `DOWN` (failing). By default Actuator offers nothing else over HTTP. The code has changed, so build the image again with the command from the last lesson.
 
-## A file for the server
+## Write compose.prod.yaml for the database and the app
 
-Create `compose.prod.yaml` next to `compose.yaml`. Each entry under `services` is one container, starting with the database:
+Create `compose.prod.yaml` for the server, next to `compose.yaml`. Each entry under `services` describes one container, starting with the database:
 
 ```yaml file="compose.prod.yaml"
 services:
@@ -50,9 +50,9 @@ services:
       retries: 10
 ```
 
-With `restart: unless-stopped`, Docker starts the container again if it dies or the machine restarts, unless you stopped it yourself. `${DB_PASSWORD:?...}` comes from the `.env` file next to this one; if it is missing, Compose stops and prints the rest of the text. There is no `ports`, so the database cannot be reached from outside.
+With `restart: unless-stopped`, Docker starts the container again if it stops with an error or the machine restarts, unless you stopped it yourself. `${DB_PASSWORD:?...}` comes from the `.env` file next to this one; if it is missing, Compose stops and prints the text after the `?`. The `healthcheck` part runs `pg_isready` to check whether PostgreSQL accepts connections. There is no `ports`, so the database cannot be reached from outside.
 
-Below it, add the app:
+Below it, add the `app` service:
 
 ```yaml file="compose.prod.yaml"
   app:
@@ -82,11 +82,11 @@ Below it, add the app:
       retries: 3
 ```
 
-`environment` holds the variables that `application.properties` is waiting for. `depends_on` with `service_healthy` means the app starts only once the database answers. The long line in `healthcheck` does the job of `curl`: it sends a request to `/actuator/health/readiness` and looks for `"UP"`. `mem_limit` lets the app use at most 512 MB.
+`environment` sets the environment variables that `application.properties` reads. `depends_on` with `service_healthy` means the app starts only once the health check of the database passes. The long line in `healthcheck` does the job of `curl`: it sends a request to `/actuator/health/readiness` and looks for `"UP"`. `mem_limit` lets the app use at most 512 MB.
 
-## Caddy at the front door
+## Use Caddy as a reverse proxy for HTTPS
 
-The last service is `caddy`. It takes HTTPS from outside and passes the requests on to `app`. A program like this is called a reverse proxy:
+The last service is `caddy`. It takes HTTPS requests from outside and passes them on to `app`. A program that does this is called a reverse proxy. Caddy also obtains and renews the HTTPS certificate:
 
 ```yaml file="compose.prod.yaml"
   caddy:
@@ -110,7 +110,7 @@ volumes:
   caddy-data:
 ```
 
-`${HTTP_PORT:-80}` means 80 unless you set something else. Caddy reads its settings from a `Caddyfile`, so create one in the same folder. It says to compress the answers and pass the requests on to `app` on port 8080:
+`${HTTP_PORT:-80}` means port 80 unless you set the variable `HTTP_PORT`. Caddy reads its settings from a `Caddyfile`, so create one in the same folder. The content below tells Caddy to compress the answers and pass the requests on to `app` on port 8080:
 
 ```text file="Caddyfile"
 {$SITE_ADDRESS} {
@@ -129,7 +129,7 @@ SITE_ADDRESS=expenses.example.com
 APP_IMAGE=ghcr.io/your-github-name/expense-tracker:latest
 ```
 
-## Why it says db and not localhost
+## Reach other containers by service name instead of localhost
 
 ```mermaid
 flowchart LR
@@ -141,23 +141,23 @@ flowchart LR
     D --> E["Volume db-data"]
 ```
 
-Inside a container, `localhost` means that container itself. There is no PostgreSQL inside the `app` container, which is why it failed in the last lesson.
+Inside a container, `localhost` means that container itself. There is no PostgreSQL inside the `app` container, which is why the app could not connect in the last lesson.
 
-Compose creates a private network for the three containers, and Docker answers the question "where is `db`?". The address may change whenever a container is recreated, but the name of the service does not. So `DB_URL` says `db:5432` and the `Caddyfile` says `app:8080`.
+Compose creates a private network for the three containers. In that network, Docker turns a service name such as `db` into the IP address of the container. The IP address may change whenever a container is recreated, but the name of the service does not. So `DB_URL` says `db:5432` and the `Caddyfile` says `app:8080`.
 
-## Do not start it in the project folder
+## Run in a separate folder so the volume is not shared
 
-Compose names volumes after the folder. Two files in one folder, both with `db-data`, share one database. PostgreSQL reads `POSTGRES_PASSWORD` only when it creates the database for the first time, so it keeps the old one and refuses the new password in `.env`:
+Compose puts the folder name in front of the volume name. The two compose files are in the same folder and both declare `db-data`, so they share one database. PostgreSQL reads `POSTGRES_PASSWORD` only when it creates the database for the first time, so the existing database refuses the new password in `.env`:
 
 ```text
 FATAL: password authentication failed for user "expenses"
 ```
 
-That is why you use a separate folder below. And in any folder, do not type `down -v` out of habit. `down` removes the containers and the network. With `-v` it removes the volumes too, which deletes the database without asking.
+That is why "Your turn" below uses a separate folder. In any folder, do not type `docker compose down -v` out of habit. `down` removes the containers and the network. With `-v` it removes the volumes too, which deletes the database without asking.
 
 ## Your turn
 
-1. Next to the project folder, create a folder `expenses-server`. Copy into it `compose.prod.yaml`, `Caddyfile`, and `.env.example` renamed to `.env`. A real server will hold no more than that, and no source code.
+1. Next to the project folder, create a folder `expenses-server`. Copy into it `compose.prod.yaml`, `Caddyfile`, and `.env.example` renamed to `.env`. A real server needs only those three files, and no source code.
 2. Edit `.env`. The two secrets come from the `openssl` commands written in the file (on Windows, run them in Git Bash):
 
 ```text
@@ -167,7 +167,7 @@ HTTP_PORT=8081
 HTTPS_PORT=8443
 ```
 
-3. In that folder, start everything and say hello (PowerShell: `curl.exe`):
+3. In that folder, start the containers and call the health check (PowerShell: use `curl.exe`):
 
 ```bash
 docker compose -f compose.prod.yaml up -d --wait
@@ -197,15 +197,15 @@ You got it right when `curl` answers `"status":"UP"`, the `PORTS` column has an 
 ## Check yourself
 
 ::::deep[Why does `DB_URL` say `db:5432` although the database publishes no port?]
-`ports` opens a door to the outside of the machine. Containers on the same network call each other directly and never use that door.
+`ports` is only needed for connections from outside the Compose network. Containers on the same network call each other directly.
 ::::
 
 ::::deep[What if you remove `condition: service_healthy` from the app?]
-The app may start before PostgreSQL is ready, fail to connect and exit. `restart` brings it back, so it works in the end, but the log fills up with errors that mean nothing.
+The app may start before PostgreSQL is ready, fail to connect and exit. `restart` brings it back, so it works in the end, but the log contains many connection errors.
 ::::
 
 ::::deep[What happens if you change `DB_PASSWORD` in `.env` and run `up` again?]
-The app uses the new password while the database keeps the old one, so the app cannot get in. A real change has to happen in PostgreSQL as well, with `ALTER ROLE`.
+The app uses the new password while the database keeps the old one, so the app cannot connect. To change the password, you have to change it in PostgreSQL as well, with `ALTER ROLE`.
 ::::
 
 ## When an interviewer asks
@@ -213,5 +213,5 @@ The app uses the new password while the database keeps the old one, so the app c
 :::interview[In Docker Compose, how does the app find the database?]{level=junior}
 **By its service name. Compose puts the containers on one network, and Docker turns the name into an address.**
 
-`localhost` would be wrong, because inside a container it means that container. The database does not need a published port. The app waits until the database is healthy through `depends_on` with `service_healthy`.
+`localhost` would be wrong, because inside a container it means that container. The database does not need a published port. The app waits until the database is ready through `depends_on` with `service_healthy`.
 :::

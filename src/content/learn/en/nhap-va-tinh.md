@@ -4,9 +4,9 @@ goal: Read what the user types, turn it into numbers, and calculate the right re
 minutes: 15
 ---
 
-An sells peach tea at 25,000 đồng a glass. The first customer buys 3, so An writes a program with 25,000 and 3 in it and gets 75,000. The next one buys 5, and An opens the code to turn the 3 into a 5. By the tenth customer, An would like the program to ask.
+An sells peach tea at 25,000 đồng a glass. The first customer buys 3, so An writes a program with 25,000 and 3 in it and gets 75,000. The next one buys 5, and An opens the code to turn the 3 into a 5. By the tenth customer, An wants the program to ask for the price and the quantity, so the code can stay as it is.
 
-## Three questions, one bill
+## Read input with IO.readln and Integer.parseInt
 
 In this run An types `Peach tea`, `25000` and `3`. The output box shows only what the program prints, not what An types.
 
@@ -31,11 +31,11 @@ How many?
 Peach tea: 75000 đồng
 ```
 
-At `IO.readln()` the computer stops and waits. An types a line and presses Enter, and that line is handed to the program. Whatever a program receives from outside is called input.
+At `IO.readln()` the program stops and waits. An types a line and presses Enter, and the program receives that line. Whatever a program receives from outside is called input.
 
-Input always arrives as text, even when it is nothing but digits. To the computer, a freshly typed `"25000"` is like a phone number on a piece of paper: five digits in a row that you cannot multiply yet. `Integer.parseInt(…)` takes that text and gives back an `int`. In `Integer.parseInt(IO.readln())` the part inside the parentheses goes first, so a line is read and then converted. If you need a `long`, there is `Long.parseLong(…)`.
+Input always arrives as text, even when it is nothing but digits. The `"25000"` that An typed is five characters in a row, and you cannot multiply it yet. `Integer.parseInt(…)` takes that text and gives back an `int`. In `Integer.parseInt(IO.readln())` the part inside the parentheses goes first, so a line is read and then converted. If you need a `long`, there is `Long.parseLong(…)`.
 
-`*` multiplies. The `+` on the last line, though, adds nothing. As soon as one side is a `String`, it joins the two sides into one piece of text. That is where many odd-looking totals come from:
+`*` multiplies. The `+` on the last line does not do addition. When one side is a `String` (text), `+` joins the two sides into one piece of text. This is why beginners often print a wrong total:
 
 ```java run
 void main() {
@@ -51,7 +51,7 @@ Total: 5
 
 Java works from left to right. In the first line `"Total: "` is joined with 2 to make text, and that text is joined with 3. With parentheses, the addition happens first.
 
-## Somebody types 45.000
+## Get a NumberFormatException when the input is not a number
 
 An copies a price from the sign, dot included:
 
@@ -68,11 +68,11 @@ java.lang.NumberFormatException: For input string: "45.000"
 
 The program stops on that line. `NumberFormatException` means the text is not in the form of a number, and the message repeats exactly what was typed. `parseInt` accepts no dots and no spaces.
 
-The compiler did not object this time, because it cannot know what An is going to type. The error exists only while the program runs. Catching errors like this comes in stage 2; until then, type numbers with nothing in between.
+The compiler did not object this time, because it cannot know what An is going to type. The error appears only while the program runs. Stage 2 teaches how to handle errors like this. Until then, type the digits with nothing in between.
 
-## 100,000 đồng between three people
+## Divide whole numbers and get the remainder with %
 
-Step through and notice that `text` has quotes and `total` does not:
+This program splits 100,000 đồng evenly between three people. Step through and notice that the value of `text` has quotes and `total` does not:
 
 ```java trace stdin="100000"
 void main() {
@@ -91,13 +91,13 @@ Each pays 33333, left over 1
 
 `text` is six characters, and each one is kept in memory as a code number. The character `1`, for example, is number 49. `parseInt` goes through the digits and works out the real number.
 
-100,000 divided by 3 is 33,333.33…, yet `each` is just 33333. When Java divides two whole numbers it throws away everything after the point. It does not round: `7 / 2` is 3. The đồng left over comes from `%`, the remainder of a division: 33333 × 3 is 99999, which is 1 short.
+100,000 divided by 3 is 33,333.33…, yet `each` is just 33333. When Java divides two whole numbers it throws away everything after the point. It does not round: `7 / 2` is 3. The đồng left over comes from `%`, the remainder of a division: 33333 × 3 is 99999, which leaves 1 out of 100000.
 
-When one line has several operations, `*`, `/` and `%` go before `+` and `-`, and equals go from left to right. Parentheses change the order, just as they did at school.
+When one line has several operations, `*`, `/` and `%` go before `+` and `-`, and operations of the same rank go from left to right. Parentheses change the order, just as they did at school.
 
-## Two flats, one negative price
+## Avoid int overflow by using long
 
-Each flat costs 1.5 billion đồng, and you buy two:
+A flat costs 1.5 billion đồng. This program works out the price of two:
 
 ```java run
 void main() {
@@ -110,9 +110,9 @@ void main() {
 -1294967296
 ```
 
-The answer should be 3 billion, which is more than the 2.1 billion an `int` can hold. Once it passes its largest value, an `int` wraps around to its most negative one and keeps counting, like an old odometer rolling over. This is called overflow.
+The answer should be 3 billion, but an `int` can hold only up to about 2.1 billion. When a result passes the largest value, an `int` goes back to its most negative value and keeps counting from there, so here the result is negative. This is called overflow.
 
-The worrying part is that Java says nothing, and the program carries on with the wrong number. If a number could get large, make it a `long` from the start.
+Java reports no error on overflow, and the program carries on with the wrong number. If a number could get large, as money can, make it a `long` from the start.
 
 ## Your turn
 

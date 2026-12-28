@@ -4,11 +4,11 @@ goal: Tạo một bảng có kiểu dữ liệu và luật rõ ràng, để data
 minutes: 16
 ---
 
-Code Java của bạn đã chặn số dư âm. Tháng sau có thêm một app điện thoại dùng chung dữ liệu, người viết app đó quên kiểm tra, và trong bảng xuất hiện một cái ví âm 200.000 đồng. Luật nằm trong chương trình này thì chương trình kia không biết.
+Code Java của bạn đã chặn số dư âm. Tháng sau có thêm một app điện thoại dùng chung dữ liệu, người viết app đó quên kiểm tra, và trong bảng xuất hiện một cái ví âm 200.000 đồng. Phép kiểm tra viết trong chương trình này không có tác dụng với chương trình kia.
 
-Muốn ai cũng phải theo thì luật phải nằm ở chỗ ai cũng đi qua, tức là ngay trong bảng.
+Muốn mọi chương trình đều phải theo thì luật phải nằm ở nơi mọi lần ghi đều đi qua, tức là ngay trong bảng.
 
-## Khai luật lúc tạo bảng
+## Khai báo kiểu dữ liệu và ràng buộc trong CREATE TABLE
 
 `CREATE TABLE` tạo một bảng mới. Dưới đây là bảng ví tiền, kèm hai câu `INSERT` để thêm hai ví:
 
@@ -39,21 +39,21 @@ INSERT 0 1
   2 | Ngân hàng |       0 | 2026-12-02
 ```
 
-Mỗi cột khai kiểu dữ liệu (data type), rồi tới các ràng buộc (constraint), tức là luật mà giá trị phải theo. Nó giống tờ đơn có ô bắt buộc và ô chỉ được điền số: điền sai thì bị trả lại, bất kể ai nộp.
+Mỗi cột khai báo kiểu dữ liệu (data type), rồi tới các ràng buộc (constraint), tức là luật mà giá trị phải theo. Dòng nào vi phạm thì PostgreSQL từ chối ghi.
 
-Cột `id` là số nguyên lớn, và `GENERATED ALWAYS AS IDENTITY` bảo PostgreSQL tự phát số tăng dần, nên bạn không ghi `id` mà ví nào cũng có. `PRIMARY KEY` biến nó thành khoá chính: giá trị nhận ra đúng một dòng, không trùng và không trống.
+Cột `id` có kiểu `bigint`, tức là số nguyên lớn. `GENERATED ALWAYS AS IDENTITY` bảo PostgreSQL tự sinh số tăng dần, nên bạn không ghi `id` mà ví nào cũng có. `PRIMARY KEY` đặt cột này làm khoá chính: giá trị xác định đúng một dòng, không trùng và không trống.
 
-`name` là chữ (`text`). `NOT NULL` nghĩa là bắt buộc có, vì NULL là tên gọi của một ô trống. `UNIQUE` nghĩa là không được trùng với ví khác.
+`name` là chữ (`text`). `NOT NULL` nghĩa là bắt buộc có giá trị, vì NULL là cách SQL ghi một ô không có giá trị. `UNIQUE` nghĩa là không được trùng với ví khác.
 
-`balance` có `DEFAULT 0`, nên ví ngân hàng không ghi số dư thì được 0. `CHECK (balance >= 0)` là điều kiện bạn tự đặt, sai là bị từ chối. Cuối cùng, `opened_on` là một ngày, kiểu `date`.
+`balance` có `DEFAULT 0`, nên ví ngân hàng không ghi số dư thì được 0. `CHECK (balance >= 0)` là điều kiện bạn tự đặt, dòng nào không thoả thì bị từ chối. Cuối cùng, `opened_on` là một ngày, kiểu `date`.
 
-Bạn sẽ còn gặp `boolean` cho đúng sai, `numeric` cho số thập phân chính xác, và `timestamptz` cho một thời điểm có cả ngày lẫn giờ.
+Bạn sẽ còn gặp `boolean` cho giá trị đúng hoặc sai, `numeric` cho số thập phân chính xác, và `timestamptz` cho một thời điểm có cả ngày lẫn giờ.
 
-## Tiền thì dùng kiểu nào
+## Dùng bigint hoặc numeric cho cột tiền, tránh real
 
-Ở trên tiền là `bigint`, đếm bằng đồng. Tiền đồng không có phần lẻ, và số nguyên cộng trừ luôn đúng. `integer` chỉ tới khoảng 2,1 tỷ, một căn nhà đã có thể vượt.
+Ở trên tiền là `bigint`, đếm bằng đồng. Tiền đồng không có phần lẻ, và số nguyên cộng trừ luôn chính xác. Kiểu số nguyên nhỏ hơn là `integer` chỉ chứa được tới khoảng 2,1 tỷ, giá một căn nhà đã có thể vượt.
 
-Còn `real`, kiểu số có phần thập phân? Cất thử 20.000.001 đồng vào đó. `CAST` là phép đổi kiểu:
+`real` là kiểu số có phần thập phân. Thử đổi 20.000.001 đồng sang kiểu đó bằng `CAST`, phép đổi kiểu:
 
 ```sql run
 SELECT CAST(20000001 AS real) AS balance;
@@ -67,7 +67,7 @@ SELECT CAST(20000001 AS real) AS balance;
 
 `2e+07` là 20.000.000. Mất một đồng mà không có lỗi nào được báo. `real` chỉ giữ số gần đúng, như `double` của Java nhưng còn ít chữ số hơn. Tiền có phần lẻ thì dùng `numeric`.
 
-## Nộp một ví trùng tên
+## UNIQUE từ chối tên trùng và làm cột id bị nhảy số
 
 Bảng đã có ví "Tiền mặt". Thêm một ví nữa cùng tên:
 
@@ -81,7 +81,7 @@ ERROR:  duplicate key value violates unique constraint "wallet_name_key"
 DETAIL:  Key (name)=(Tiền mặt) already exists.
 ```
 
-Giờ thêm một ví hợp lệ, rồi nhìn cột `id`:
+PostgreSQL từ chối vì tên đã có. Giờ thêm một ví hợp lệ, rồi nhìn cột `id`:
 
 ```sql run
 INSERT INTO wallet (name, opened_on)
@@ -99,18 +99,18 @@ INSERT 0 1
   4 | Tiết kiệm
 ```
 
-Ví mới mang số 4. Số 3 đi đâu? Nhận một câu `INSERT`, PostgreSQL làm lần lượt:
+Ví mới mang số 4, bảng không có số 3. Lý do nằm ở các bước PostgreSQL làm khi nhận một câu `INSERT`:
 
 1. Đổi giá trị sang kiểu của cột. Chữ `abc` không đổi được sang `bigint` thì dừng ở đây.
 2. Điền `DEFAULT` và lấy số tiếp theo cho `id`.
 3. Kiểm tra `NOT NULL` và `CHECK`.
-4. Kiểm tra trùng cho `PRIMARY KEY` và `UNIQUE`, tra bằng mục lục riêng nên không phải dò cả bảng.
+4. Kiểm tra trùng cho `PRIMARY KEY` và `UNIQUE`, tra bằng chỉ mục (index, dữ liệu phụ giúp tìm nhanh một giá trị) nên không phải dò cả bảng.
 
-Ví trùng tên lấy số 3 ở bước 2 rồi mới bị chặn ở bước 4. Bảng giữ nguyên, nhưng số đã phát thì không lấy lại, vì làm vậy mọi người đang thêm dòng sẽ phải chờ nhau. Vì thế đừng dùng `id` để đếm xem có bao nhiêu ví.
+Ví trùng tên lấy số 3 ở bước 2 rồi mới bị chặn ở bước 4. Bảng giữ nguyên, nhưng PostgreSQL không lấy lại số đã cấp, vì làm vậy các câu lệnh đang thêm dòng sẽ phải chờ nhau. Vì thế đừng dùng `id` để đếm số ví.
 
-## Cái ví âm ở đầu bài
+## CHECK từ chối số dư âm từ mọi chương trình
 
-Giờ app điện thoại kia gửi tới một ví âm:
+Giờ app điện thoại ở đầu bài gửi tới một ví âm:
 
 ```sql fails
 INSERT INTO wallet (name, balance, opened_on)
@@ -122,18 +122,18 @@ ERROR:  new row for relation "wallet" violates check constraint "wallet_balance_
 DETAIL:  Failing row contains (5, Ví điện tử, -200000, 2026-12-04).
 ```
 
-`wallet_balance_check` là tên PostgreSQL tự đặt cho luật của cột `balance`. Quên viết `CHECK` thì câu này chạy êm, cũng như quên `NOT NULL` thì cột được phép trống.
+`wallet_balance_check` là tên PostgreSQL tự đặt cho ràng buộc `CHECK` của cột `balance`. Nếu quên viết `CHECK`, ví âm này được ghi vào bảng mà không có lỗi nào. Tương tự, quên `NOT NULL` thì cột được phép trống.
 
-Java vẫn nên kiểm tra trước để báo cho người dùng một câu dễ hiểu, chỉ là đừng dựa hết vào nó. Lan và An cùng tạo ví "Du lịch" một lúc: hai chương trình cùng hỏi "có tên này chưa", cùng nghe "chưa", rồi cùng thêm. Java hai bên đều không sai, chỉ `UNIQUE` trong bảng mới thấy cả hai lần ghi.
+Java vẫn nên kiểm tra trước để báo cho người dùng một câu dễ hiểu, nhưng như vậy chưa đủ. Ví dụ Lan và An cùng tạo ví "Du lịch" một lúc: hai chương trình cùng hỏi database đã có tên này chưa, cùng nhận câu trả lời là chưa, rồi cùng thêm. Code Java hai bên đều không sai, chỉ ràng buộc `UNIQUE` trong bảng mới phát hiện được lần ghi thứ hai bị trùng.
 
 ## Tự làm
 
-Thêm một nhóm hàng cho cửa hàng. Bảng ở đó dùng `integer` và không tự phát số, nên bạn tự ghi `id`.
+Thêm một nhóm hàng cho cửa hàng. Bảng ở đó dùng `integer` và không tự sinh số, bạn tự ghi `id`.
 
 ## Tự kiểm tra
 
 ::::deep[Bạn đổi `id` thành 1, 2, 3 cho liền mạch. Vì sao không nên?]
-`id` là thứ nơi khác dùng để chỉ tới dòng này. Đổi nó thì mọi chỗ đang giữ số cũ sẽ chỉ sai. Khoảng trống giữa các số không gây hại gì.
+Nơi khác dùng `id` để chỉ tới dòng này. Đổi nó thì mọi chỗ đang giữ số cũ sẽ chỉ sai dòng. Khoảng trống giữa các số không gây hại gì.
 ::::
 
 ::::deep[Chuyện gì xảy ra nếu một câu INSERT vi phạm luật ở cột cuối cùng?]

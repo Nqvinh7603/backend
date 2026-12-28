@@ -17,8 +17,8 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 :::
 
 ::::sheet
-### Cache đo bằng hit rate
-Cache giữ một bản sao để đọc lại nhanh, nhờ vậy database đỡ việc. Tải còn lại của DB là `(1 − h) × lượt đọc`, với h là hit rate, tỉ lệ đọc trúng cache. Hit rate từ 95% lên 99% thì tải giảm 5 lần.
+### Hit rate quyết định tải còn lại của database
+**Hit rate** là tỉ lệ lượt đọc trúng cache. Gọi tỉ lệ đó là h thì database còn phải chịu `(1 − h) × lượt đọc`, nên hit rate tăng từ 95% lên 99% làm tải giảm 5 lần.
 
 ```mermaid
 flowchart TD
@@ -27,8 +27,8 @@ flowchart TD
   C -- "hit 99%: lọt 100 query/s" --> D
 ```
 
-### Đọc theo cache-aside
-App tự đọc cache, miss thì đọc DB rồi ghi vào cache kèm TTL. Redis hỏng thì vẫn đọc được DB.
+### Đọc dữ liệu theo cache-aside
+Với **cache-aside**, app hỏi cache trước, không có thì đọc DB rồi cất kết quả vào cache kèm TTL. Khi Redis hỏng, app vẫn đọc được từ DB.
 
 ```mermaid
 sequenceDiagram
@@ -52,8 +52,8 @@ writeCache(key, toJson(view));        // 4. nạp kèm TTL
 return view;
 ```
 
-### Writer xoá, không ghi giá trị
-Ghi giá trị mới vào cache thì hai writer có thể `SET` ngược thứ tự với DB. Lệnh xoá không mang giá trị, và xoá hai lần cũng như một.
+### Xoá key khi cập nhật để tránh race condition
+Nếu hai request cùng `SET` giá trị mới, thứ tự ghi vào cache có thể ngược với thứ tự ghi vào DB. Lệnh `DEL` không mang giá trị nên chạy theo thứ tự nào cũng đúng.
 
 ```mermaid
 sequenceDiagram
@@ -68,8 +68,8 @@ sequenceDiagram
   Note over S: đổi SET thành DEL: thứ tự nào cũng đúng
 ```
 
-### Commit trước, xoá sau
-Xoá trước thì reader nạp lại bản cũ suốt lần ghi DB. Commit rồi xoá thì chỉ lệch khi cả lần ghi lọt vào khe dưới 1 ms, rất hiếm, và TTL giới hạn nó.
+### Commit database trước, xoá key sau
+Nếu xoá key trước khi commit, một lượt đọc chen vào giữa sẽ cất lại bản cũ. Xoá sau commit thì hiếm khi lệch, và chỉ lệch tới hết TTL.
 
 ```mermaid
 sequenceDiagram
@@ -92,8 +92,8 @@ void onChanged(CustomerChanged e) { // sau COMMIT
 }
 ```
 
-### Khi lần xoá thất bại
-DB và Redis không có transaction chung, nên `UPDATE` thành công mà `DEL` lỗi thì cache cũ đến hết TTL. Cần có cách thử lại.
+### Xử lý khi lệnh DEL lỗi: retry, outbox hoặc CDC
+DB và Redis không có transaction chung. Nếu `UPDATE` thành công mà `DEL` lỗi, cache giữ bản cũ đến hết TTL, nên phải có cách thử lại.
 
 ```mermaid
 flowchart TD
@@ -108,18 +108,18 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Combo mặc định: đọc cache-aside, ghi write-around, kèm TTL.
-- Write-back chỉ cho counter, like; không cho số dư, đơn hàng.
-- Double delete chỉ thu hẹp khoảng lệch, không đóng hẳn.
-- Số dư để duyệt rút tiền: đừng quyết định từ cache.
+- Cách mặc định là đọc cache-aside, ghi DB rồi xoá key (write-around), kèm TTL.
+- Write-back hợp với lượt xem, không dùng cho số dư hay đơn hàng.
+- Xoá key hai lần làm race hiếm hơn nhưng không hết hẳn.
+- Khi duyệt rút tiền, đọc số dư từ database.
 ### Điểm phỏng vấn
-- Update hay delete key? → Delete: idempotent, không race giữa hai writer.
-- Xoá trước hay sau ghi DB? → Sau commit, kèm TTL ngắn vừa phải.
-- Xoá cache thất bại? → Retry, outbox hoặc CDC, luôn có TTL.
+- Nên ghi đè hay xoá key? → Xoá, vì thứ tự nào cũng đúng.
+- Xoá key trước hay sau khi ghi DB? → Sau khi commit, kèm TTL.
+- Xoá key bị lỗi thì sao? → Thử lại, dùng outbox hoặc CDC, luôn có TTL.
 ### Lỗi thường gặp
-- Xoá cache trong `@Transactional`: thực chất là xoá trước commit.
-- Nạp cache từ replica đang trễ, nạp lại bản cũ dù xoá đúng thứ tự.
-- Set key không kèm TTL: lần xoá lỗi là sai mãi.
+- Xoá key trong method `@Transactional`, tức là xoá trước khi commit.
+- Nạp cache từ replica đang trễ nên cất lại bản cũ.
+- Key không có TTL, lệnh xoá lỗi thì sai tới lần sửa sau.
 ::::
 
 ::::lab
@@ -150,11 +150,11 @@ delete after commit : before {"accountId":1,"balance":1000.00} | after transfer 
 
 API hồ sơ khách hàng mất 80 ms. Bạn đặt Redis phía trước, còn 5 ms. Rồi một khách sửa tuổi từ 33 thành 34, bấm F5 vẫn thấy 33. Mười phút sau F5 lại thì đúng, dù chẳng ai sửa gì thêm.
 
-## Số 33 nằm ở đâu
+## Vì sao cache-aside trả dữ liệu cũ sau khi cập nhật
 
-App đang đọc theo kiểu cache-aside: hỏi Redis trước, có thì trả luôn. Không có (cache miss) thì đọc database, cất kết quả vào Redis kèm hạn sống (TTL) mười phút, rồi trả về. Khi khách sửa tuổi, code chỉ ghi vào database. Bản 33 trong Redis nằm yên cho tới khi hết hạn.
+App đang đọc theo kiểu cache-aside: hỏi Redis trước, có thì trả luôn. Không có (cache miss) thì đọc database, cất kết quả vào Redis kèm hạn sống (TTL) mười phút, rồi trả về. Khi khách sửa tuổi, code chỉ ghi vào database. Redis vẫn giữ số 33 cho tới khi key hết hạn, nên F5 vẫn thấy 33.
 
-Vậy lúc ghi cũng phải động tới cache. Dòng cuối trong hình là việc còn thiếu:
+Vậy lúc ghi cũng phải xử lý key trong cache. Dòng cuối trong hình là bước còn thiếu:
 
 ```mermaid
 sequenceDiagram
@@ -167,17 +167,17 @@ sequenceDiagram
   Note over A,D: Ghi: commit DB, rồi DEL key
 ```
 
-Chỉ một dòng, nhưng làm gì với key và làm lúc nào thì dễ sai.
+Bước này chỉ có một dòng code, nhưng dễ sai ở hai điểm là làm gì với key và làm vào lúc nào.
 
-## Xoá key, đừng ghi số mới vào
+## Cập nhật dữ liệu thì xoá key, đừng SET giá trị mới
 
-Nhiều người sẽ nghĩ tới việc `SET` luôn số 34 vào Redis. Một người sửa thì đúng. Có hai request cùng sửa thì khác: request đầu ghi 34, request sau ghi 35, database giữ 35. Nhưng lệnh `SET` của request đầu tới Redis sau cùng, và cache giữ 34 cho tới hết TTL.
+Nhiều người sẽ nghĩ tới việc `SET` luôn số 34 vào Redis. Khi chỉ có một người sửa thì cách này đúng. Khi hai request cùng sửa thì có thể sai: request đầu ghi 34, request sau ghi 35, database giữ 35. Nhưng lệnh `SET` của request đầu tới Redis sau cùng, và cache giữ 34 cho tới hết TTL.
 
 `DEL` không mang theo giá trị nào. Hai lệnh xoá tới theo thứ tự nào thì key cũng trống, và lượt đọc sau sẽ lấy số đúng từ database.
 
-## Commit xong rồi mới xoá
+## Xoá key sau khi commit với @TransactionalEventListener
 
-Nếu xoá key trước rồi mới ghi database, một lượt đọc chen vào giữa sẽ thấy key trống, đọc ra 33 và cất lại 33. Key đông người đọc thì gần như lần sửa nào cũng dính.
+Nếu xoá key trước rồi mới ghi database, một lượt đọc chen vào giữa sẽ thấy key trống, đọc ra 33 và cất lại 33. Với key có nhiều người đọc, gần như lần sửa nào cũng gặp lỗi này.
 
 Đặt lệnh xoá sau lệnh `UPDATE` mà cả hai nằm trong một method `@Transactional` thì vẫn là lỗi đó. Lúc xoá, transaction chưa commit, nên người khác vẫn đọc ra 33. Phải đợi commit:
 
@@ -203,21 +203,21 @@ void evict(CustomerChanged e) {
 }
 ```
 
-`redis` ở đây là một lớp bọc mỏng do bạn viết, nuốt lỗi khi đọc và ghi cache. Nhớ đặt timeout ngắn: client Lettuce mặc định chờ tới 60 giây, nên Redis treo là API treo theo dù database vẫn khoẻ.
+`redis` ở đây là một lớp bọc mỏng do bạn viết, bắt lỗi khi đọc và ghi cache rồi coi như cache miss. Nhớ đặt timeout ngắn: client Lettuce mặc định chờ tới 60 giây, nên Redis treo là API treo theo dù database vẫn khoẻ.
 
 Để ý thêm: publish event khi không có transaction nào đang chạy thì listener bị bỏ qua mà không báo gì, nên quên `@Transactional` ở `updateAge` là lỗi F5 quay lại. Phần thử lại chỉ nên hai ba lần, vì người dùng đang chờ response.
 
-## Những khe còn lại
+## Race condition còn lại, replica trễ và lệnh DEL lỗi
 
-Đúng thứ tự rồi vẫn còn một khe rất hẹp. Một lượt đọc bị miss, đọc ra 33 ngay trước khi bạn commit, rồi chậm lại và cất 33 vào Redis sau lệnh `DEL`. Chuyện này hiếm, và TTL giới hạn nó ở mười phút. Dữ liệu không chịu được thì xoá thêm lần nữa sau vài trăm mili giây, hoặc lưu kèm version để bản cũ không đè được bản mới.
+Xoá đúng thứ tự rồi vẫn còn một race condition hiếm gặp. Một lượt đọc bị miss, đọc ra 33 ngay trước khi bạn commit, rồi chậm lại và cất 33 vào Redis sau lệnh `DEL`. Khi đó cache sai tối đa khoảng mười phút, tới lúc hết TTL. Nếu dữ liệu không được phép sai lâu như vậy thì xoá thêm lần nữa sau vài trăm mili giây, hoặc lưu kèm version để bản cũ không đè được bản mới.
 
-Đọc từ replica thì khe rộng hơn nhiều. Replica trễ một giây là lượt đọc sau khi xoá vẫn lấy về bản cũ rồi cất vào cache. Khi miss, hãy đọc từ primary.
+Đọc từ replica thì lỗi này dễ xảy ra hơn nhiều. Nếu replica trễ một giây, lượt đọc ngay sau khi xoá key vẫn lấy về bản cũ rồi cất vào cache. Khi miss, hãy đọc từ primary.
 
-Còn lại là lúc `DEL` không tới nơi: mạng rớt, Redis đang chuyển máy, pod bị kill ngay sau commit. App một service thì thử lại cộng với TTL là đủ để bắt đầu. Đã có sẵn bảng outbox thì ghi key cần xoá vào đó, cùng transaction với `UPDATE`, để pod chết cũng không quên. Khi nhiều service cùng ghi một bảng, dùng CDC, chẳng hạn Debezium đọc log của database rồi xoá key, khỏi phải đi sửa từng chỗ ghi.
+Trường hợp cuối là lệnh `DEL` không tới được Redis vì mạng rớt, Redis đang failover hoặc pod bị kill ngay sau commit. App một service thì thử lại cộng với TTL là đủ để bắt đầu. Đã có sẵn bảng outbox thì ghi key cần xoá vào đó, cùng transaction với `UPDATE`, để pod chết thì key đó vẫn được xoá sau. Khi nhiều service cùng ghi một bảng, dùng CDC, chẳng hạn Debezium đọc log của database rồi xoá key, khỏi phải đi sửa từng chỗ ghi.
 
-## Dữ liệu nào hợp với cách này
+## Dữ liệu nào nên dùng cache-aside
 
-Cache-aside hợp với thứ đọc nhiều, sửa ít, sai vài phút không sao: sản phẩm, hồ sơ, bài viết. Để biết nó có ích không, nhìn hit rate, tức tỉ lệ lượt đọc trúng cache. Với 10.000 lượt đọc mỗi giây, hit rate 95% để lọt 500 query xuống database, 99% chỉ để lọt 100.
+Cache-aside hợp với dữ liệu đọc nhiều, sửa ít và được phép cũ vài phút, như sản phẩm, hồ sơ, bài viết. Để biết nó có ích không, nhìn hit rate, tức tỉ lệ lượt đọc trúng cache. Với 10.000 lượt đọc mỗi giây, hit rate 95% để lọt 500 query xuống database, 99% chỉ để lọt 100.
 
 Danh mục nhỏ gần như không đổi, như tỉnh thành, thì để hẳn trong RAM của app bằng Caffeine. Lượt xem thì cộng dồn trong Redis rồi định kỳ ghi xuống database, chấp nhận mất một ít nếu Redis chết. Còn số dư lúc duyệt rút tiền thì đọc thẳng database.
 
@@ -225,7 +225,7 @@ Khi cache đã chạy đúng, việc tiếp theo là chuyện nó hỏng hoặc 
 
 ## Bài tập
 
-### Bài 1: Tìm race trong code AI viết
+### Bài 1: Tìm race condition trong code xoá cache khi đổi giá
 
 Trang sản phẩm thỉnh thoảng hiện giá cũ hàng giờ liền. AI viết đoạn dưới và ghi chú "đã xoá cache khi đổi giá". Tìm nguyên nhân và sửa.
 
@@ -249,7 +249,7 @@ Có ba lỗi cộng vào nhau:
 Sửa: ghi database, publish event, xoá key ở `AFTER_COMMIT` có thử lại. Đặt TTL cho mọi key. Đưa phần audit ra ngoài transaction hoặc qua outbox.
 ::::
 
-### Bài 2: Chọn chiến lược cho từng loại dữ liệu
+### Bài 2: Chọn cách cache và TTL cho từng loại dữ liệu
 
 Một sàn thương mại điện tử có (a) danh sách tỉnh thành, (b) chi tiết sản phẩm, giá đổi vài lần một ngày, (c) lượt xem sản phẩm, (d) số dư ví. Mỗi thứ bạn cache thế nào, TTL bao lâu?
 

@@ -4,13 +4,13 @@ goal: Mở được API của bạn ở tên miền riêng, có HTTPS, và mỗi
 minutes: 60
 ---
 
-Image đã nằm trên GHCR, server đã có Docker. Tới cuối bài này, Lan mở được API của bạn bằng một cái tên có `https://` ở đầu, và mỗi lần bạn merge thì server tự lên bản mới.
+Image đã nằm trên GHCR, server đã có Docker. Tới cuối bài này, người khác mở được API của bạn bằng một địa chỉ `https://`, và mỗi lần bạn merge vào `main` thì server tự chạy bản mới.
 
-Ta bật bằng tay một lần cho hiểu, rồi mới giao cho máy làm.
+Bạn làm bằng tay một lần để hiểu từng bước, sau đó để GitHub Actions làm tự động.
 
-## Đặt tên cho địa chỉ IP
+## Trỏ tên miền về server bằng bản ghi DNS loại A
 
-Tên miền (domain) là cái tên bạn thuê theo năm. Để nó dẫn tới server, vào trang nơi bạn mua tên miền, thêm một bản ghi DNS: loại `A`, tên `expenses`, giá trị là IP của server. Đợi vài phút rồi hỏi:
+Tên miền (domain) là tên như `example.com`, bạn thuê theo năm. DNS là hệ thống đổi tên miền thành địa chỉ IP. Để tên miền dẫn tới server, vào trang nơi bạn mua tên miền, thêm một bản ghi DNS: loại `A`, tên `expenses`, giá trị là IP của server. Đợi vài phút rồi hỏi:
 
 ```bash
 nslookup expenses.example.com
@@ -18,9 +18,9 @@ nslookup expenses.example.com
 
 Phải ra đúng IP của server (thay tên và IP trong bài bằng của bạn). Nhà cung cấp có tường lửa riêng thì cũng mở cổng 80 và 443 ở đó.
 
-Làm việc này trước khi bật app, lát nữa bạn sẽ thấy vì sao.
+Làm việc này trước khi bật app, vì tên miền trỏ đúng thì mới xin được chứng chỉ HTTPS.
 
-## Bật bằng tay lần đầu
+## Chạy Docker Compose trên server lần đầu
 
 Từ thư mục dự án, chép hai file lên server. `scp` là chép file qua SSH:
 
@@ -47,15 +47,15 @@ cd expenses
 docker compose -f compose.prod.yaml up -d --wait
 ```
 
-Từ máy bạn, lần này không có `-k`:
+Từ máy bạn, gọi thử API, lần này không thêm `-k` (tuỳ chọn bỏ qua lỗi chứng chỉ):
 
 ```bash
 curl https://expenses.example.com/actuator/health
 ```
 
-## Chứng chỉ ở đâu ra
+## Lấy chứng chỉ HTTPS từ Let's Encrypt bằng Caddy
 
-HTTPS là HTTP đi trong một lớp mã hoá tên là TLS, nên chủ Wi-Fi quán cà phê không đọc và không sửa được gì ở giữa đường. Nhưng trình duyệt cần biết nó đang nói chuyện với đúng `expenses.example.com`. Giấy xác nhận điều đó là chứng chỉ (certificate), do một tổ chức mà trình duyệt tin ký tên.
+HTTPS là HTTP được mã hoá bằng giao thức TLS, nên người quản lý Wi-Fi không đọc hay sửa được nội dung. Trình duyệt còn cần biết nó kết nối đúng `expenses.example.com`. Chứng chỉ (certificate) xác nhận điều đó, do một tổ chức mà trình duyệt tin tưởng ký.
 
 ```mermaid
 flowchart LR
@@ -65,13 +65,13 @@ flowchart LR
     L["Let's Encrypt"] -->|"kiểm tra tên miền"| C
 ```
 
-Caddy tự xin giấy này từ Let's Encrypt, miễn phí, và tự gia hạn. Let's Encrypt đưa một câu đố, tự tra DNS rồi gọi tới tên miền để lấy lời giải. Chỉ máy mà DNS trỏ tới mới trả lời được, vì vậy phải trỏ DNS và mở cổng trước.
+Caddy là web server nhận request HTTPS rồi chuyển vào `app`. Nó tự xin và tự gia hạn chứng chỉ từ Let's Encrypt, tổ chức cấp chứng chỉ miễn phí. Trước khi cấp, Let's Encrypt gửi cho Caddy một yêu cầu kiểm tra (challenge), tra DNS rồi gọi tới tên miền để lấy câu trả lời. Chỉ máy mà DNS trỏ tới mới trả lời được, vì vậy phải trỏ DNS và mở cổng trước.
 
 `curl` báo lỗi chứng chỉ thì xem `docker compose -f compose.prod.yaml logs caddy`. Hay gặp nhất là DNS trỏ sai, hoặc cổng 80, 443 bị chặn. Sửa xong nguyên nhân hãy thử lại, vì Let's Encrypt chỉ cho sai vài lần mỗi giờ.
 
-## Giao việc cho GitHub
+## Deploy tự động bằng GitHub Actions qua SSH
 
-Đưa một bản mới lên server gọi là deploy. Để GitHub làm được, nó phải vào được server, bằng một khoá riêng của nó. Tạo cặp mới ở một thư mục ngoài dự án (Windows: Git Bash), không đặt mật khẩu vì không có ai ngồi đó gõ:
+Đưa một bản mới lên server gọi là deploy. GitHub Actions cần một khoá SSH riêng để đăng nhập vào server. Tạo cặp khoá mới ở một thư mục ngoài dự án (Windows: Git Bash), không đặt mật khẩu vì job chạy tự động:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C "github-actions" -f deploy-key
@@ -79,7 +79,7 @@ cat deploy-key.pub | ssh deploy@203.0.113.10 "cat >> ~/.ssh/authorized_keys"
 ssh-keyscan 203.0.113.10 > known-hosts
 ```
 
-`ssh-keyscan` lấy khoá công khai của server, để GitHub nhận ra máy giả. Cất tất cả vào kho bí mật của repo, rồi xoá file `deploy-key` trên máy bạn:
+`ssh-keyscan` lấy khoá công khai của server, để GitHub Actions biết nó kết nối đúng server. Lưu các giá trị này vào GitHub Secrets, nơi giữ giá trị bí mật của repo (`SITE_URL` không bí mật nên lưu thành biến), rồi xoá file `deploy-key` trên máy bạn:
 
 ```bash
 gh secret set SSH_PRIVATE_KEY -R tenban/expense-tracker < deploy-key
@@ -128,9 +128,9 @@ Cuối `ci.yml`, thêm job `deploy`, ngang hàng với `image`:
 
 `image` chỉ chạy khi push vào `main`, nên `deploy` cũng vậy. `up` thay container `app`, giữ nguyên database. `.env` không được chép đi đâu.
 
-Bản mới hỏng thì `--wait` làm job đỏ, nhưng server lúc đó đã chạy bản hỏng. Vào `.env`, đổi `latest` thành mã của commit tốt gần nhất rồi chạy lại `up -d --wait`. Sửa xong code nhớ đổi về `latest`, nếu không các lần deploy sau vẫn lấy bản cũ. Cách này không lùi được migration đã chạy.
+Bản mới bị lỗi thì `--wait` làm job thất bại (đỏ), nhưng server đã chạy bản đó. Muốn quay lại bản cũ, vào `.env` trên server, đổi `latest` thành mã của commit tốt gần nhất rồi chạy lại `up -d --wait`. Sửa xong code nhớ đổi về `latest`, nếu không các lần deploy sau vẫn lấy bản cũ. Cách này không hoàn tác được migration đã chạy.
 
-Sửa `Caddyfile` thì phải chạy thêm `docker compose -f compose.prod.yaml restart caddy`, vì Caddy chỉ đọc file lúc khởi động.
+Sửa `Caddyfile` thì phải chạy thêm `docker compose -f compose.prod.yaml restart caddy`, vì Caddy không tự đọc lại file.
 
 ## Tự làm
 
@@ -148,7 +148,7 @@ Bạn đã đúng khi câu mới hiện ra ở tên miền của bạn mà bạn
 ::::
 
 ::::deep[Vì sao tạo khoá riêng cho GitHub Actions mà không dùng khoá của bạn?]
-Khoá đó lộ thì bạn xoá một dòng trên server là xong, còn bạn vẫn vào được.
+Khoá đó bị lộ thì bạn chỉ cần xoá dòng của nó trong `authorized_keys`, khoá của bạn vẫn dùng được.
 ::::
 
 ::::deep[Lúc deploy, app có ngừng phục vụ không?]
@@ -160,5 +160,5 @@ Có, trong lúc container cũ đã tắt mà cái mới còn đang khởi độn
 :::interview[Từ lúc bạn gộp code tới lúc người dùng thấy bản mới, chuyện gì xảy ra?]{level=junior}
 **GitHub Actions chạy test, đóng image và đẩy lên registry, rồi SSH vào server để tải image mới và khởi động lại app.**
 
-App không khoẻ thì job đỏ. Bí mật nằm trong `.env` trên server, không nằm trong image. Muốn lùi thì em chạy lại image mang mã commit cũ.
+App không khoẻ thì job đỏ. Bí mật nằm trong `.env` trên server, không nằm trong image. Muốn quay lại bản cũ thì em chạy image mang mã commit cũ.
 :::

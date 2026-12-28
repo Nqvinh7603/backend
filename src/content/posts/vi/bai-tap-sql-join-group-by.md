@@ -17,8 +17,8 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 :::
 
 ::::sheet
-### Thứ tự chạy của SELECT
-Câu SELECT chạy theo **thứ tự logic** khác thứ tự viết. Vì vậy alias của SELECT không dùng được trong `WHERE`, nhưng dùng được trong `ORDER BY`.
+### Thứ tự thực thi của câu SELECT
+Câu SELECT chạy khác thứ tự viết. `WHERE` chạy trước `SELECT` nên không dùng được alias, còn `ORDER BY` chạy sau nên dùng được.
 
 ```mermaid
 flowchart TD
@@ -31,17 +31,17 @@ flowchart TD
   G --> H["LIMIT"]
 ```
 
-### Đếm đúng sau LEFT JOIN
-Đề có chữ "**kể cả … chưa có**" thì dùng LEFT JOIN và đếm cột bên phải. Dòng không khớp có bên phải NULL.
+### COUNT(cột) sau LEFT JOIN
+Đề có chữ "kể cả … chưa có" thì dùng `LEFT JOIN` và đếm một cột của bảng bên phải. Dòng không khớp có cột đó là NULL nên không được đếm.
 
 | Hàm | Đếm gì | NXB chưa có sách |
 | --- | --- | --- |
 | `COUNT(*)` | số dòng | 1 (sai) |
-| `COUNT(b.book_id)` | dòng có giá trị | 0 |
+| `COUNT(b.book_id)` | giá trị khác NULL | 0 |
 | `COUNT(DISTINCT col)` | giá trị khác nhau | 0 |
 
-### Lọc bảng phải trong ON
-`WHERE` chạy sau JOIN và loại dòng NULL, nên điều kiện trên bảng bên phải đặt trong `WHERE` biến LEFT JOIN thành **INNER JOIN**.
+### Điều kiện của bảng bên phải đặt trong ON
+`WHERE` chạy sau JOIN và loại dòng có bên phải là NULL. Điều kiện của bảng bên phải đặt ở đó biến `LEFT JOIN` thành `INNER JOIN`.
 
 ```sql
 SELECT e.name, COUNT(i.invoice_no)
@@ -53,16 +53,16 @@ LEFT JOIN book_invoice i
 GROUP BY e.emp_id, e.name;
 ```
 
-### Viết điều kiện dùng được index
-Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sargable**: DB phải tính hàm trên từng dòng thay vì tra index.
+### Viết điều kiện WHERE dùng được index
+Bọc cột trong hàm như `DATE(col)` làm điều kiện thành **non-sargable**, tức là database phải tính hàm trên từng dòng và không tra được index.
 
 - Sai: `DATEDIFF(NOW(), due_date) > 7`
 - Đúng: `due_date < CURDATE() - INTERVAL 7 DAY`
-- "Đã từng có": `EXISTS`, không sinh dòng trùng
-- Kiểm tra bằng `EXPLAIN`
+- Hỏi "đã từng có chưa" thì dùng `EXISTS` để tránh dòng trùng
+- Kiểm tra lại bằng `EXPLAIN`
 
 ### Normalization và denormalization
-**Normalize** để mỗi sự thật lưu một nơi, tránh dị thường khi cập nhật. Denormalize có chủ đích để đọc nhanh.
+**Normalization** lưu mỗi thông tin ở một nơi để cập nhật không làm lệch dữ liệu. **Denormalization** lưu lặp để đọc nhanh hơn.
 
 | Dạng | Vi phạm ví dụ |
 | --- | --- |
@@ -72,17 +72,17 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 
 ### Ghi nhớ
 - `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau.
-- Lọc được ở `WHERE` thì lọc ở `WHERE`: ít dòng để nhóm.
-- Top N giữ đồng hạng: `DENSE_RANK` hoặc `RANK`.
-- Denormalize phải biết ai giữ dữ liệu đồng bộ.
+- Lọc được ở `WHERE` thì lọc ở đó để ít dòng phải nhóm.
+- Top N giữ đồng hạng thì dùng `DENSE_RANK` hoặc `RANK`.
+- Khi denormalize, phải có nơi chịu trách nhiệm đồng bộ các bản sao.
 ### Điểm phỏng vấn
-- WHERE khác HAVING? → Lọc dòng trước nhóm, so với lọc nhóm sau tổng hợp.
-- ROW_NUMBER, RANK, DENSE_RANK? → 1-2-3-4, 1-2-2-4, 1-2-2-3 khi đồng điểm.
-- `DATE(created_at) = CURDATE()` chậm dần? → Non-sargable; viết lại thành khoảng trên cột.
+- WHERE khác HAVING? → WHERE lọc dòng trước khi nhóm, HAVING lọc nhóm.
+- ROW_NUMBER, RANK, DENSE_RANK? → Khi đồng hạng 2, chúng cho 1-2-3-4, 1-2-2-4 và 1-2-2-3.
+- Vì sao `DATE(created_at) = CURDATE()` chậm dần? → Không dùng được index, hãy viết thành khoảng ngày.
 ### Lỗi thường gặp
-- `COUNT(*)` sau LEFT JOIN: đếm dòng không khớp thành 1.
-- Lọc bảng bên phải trong `WHERE`, kết quả không bao giờ có 0.
-- Dùng alias của SELECT trong `WHERE`: alias chưa tồn tại.
+- Dùng `COUNT(*)` sau LEFT JOIN làm dòng không khớp được đếm là 1.
+- Lọc bảng bên phải trong `WHERE` nên kết quả không bao giờ có 0.
+- Dùng alias của SELECT trong `WHERE` khi alias chưa tồn tại.
 ::::
 
 Thư viện có 12 nhân viên đi làm hôm nay. Báo cáo cuối ngày có 9 dòng. Câu SQL AI viết là đây, chạy trên MySQL, không lỗi, không cảnh báo:
@@ -97,7 +97,7 @@ GROUP BY e.emp_id, e.name;
 
 Người viết biết phải dùng `LEFT JOIN` để giữ cả người chưa lập phiếu nào. Vậy mà ba người đó vẫn mất.
 
-## Ba người rơi ở bước WHERE
+## Điều kiện WHERE làm mất dòng của LEFT JOIN
 
 Database chạy câu lệnh theo thứ tự khác với thứ tự ta viết:
 
@@ -108,9 +108,9 @@ flowchart LR
 
 `LEFT JOIN` làm đúng việc của nó: ba người không có phiếu vẫn còn, các cột của `book_invoice` mang giá trị NULL. Tới `WHERE`, phép so NULL với ngày hôm nay không ra đúng cũng không ra sai, nó ra UNKNOWN, và `WHERE` chỉ giữ những dòng đúng. Vì vậy một điều kiện trên bảng bên phải đặt ở `WHERE` là đủ biến `LEFT JOIN` thành join thường.
 
-Chỗ của điều kiện đó là trong `ON`. Ở đó nó chỉ quyết định phiếu nào được ghép vào, còn nhân viên thì giữ nguyên. Điều kiện trên bảng bên trái, ví dụ chỉ lấy nhân viên ca sáng, vẫn để ở `WHERE`. Còn điều kiện trên kết quả đếm, như "ai lập trên 20 phiếu", phải chờ nhóm xong nên nằm ở `HAVING`.
+Điều kiện đó phải đặt trong `ON`. Ở đó nó chỉ quyết định phiếu nào được ghép vào, còn nhân viên thì giữ nguyên. Điều kiện trên bảng bên trái, ví dụ chỉ lấy nhân viên ca sáng, vẫn để ở `WHERE`. Còn điều kiện trên kết quả đếm, như "ai lập trên 20 phiếu", phải chờ nhóm xong nên nằm ở `HAVING`.
 
-## Không có phiếu nào mà đếm ra 1
+## COUNT(*) sau LEFT JOIN đếm người không có phiếu thành 1
 
 Chuyển điều kiện xong, báo cáo đủ 12 dòng, nhưng ba người kia mỗi người có 1 phiếu. Người ấy vẫn chiếm một dòng sau khi join, dù phần bên phải trống, mà `COUNT(*)` thì đếm dòng. Đếm một cột của bảng bên phải, `COUNT(i.invoice_no)`, thì NULL bị bỏ qua và ra 0. Báo cáo sách theo nhà xuất bản hay sai kiểu này: nhà xuất bản mới ký, chưa có cuốn nào, mà hiện "1 sách".
 
@@ -128,17 +128,17 @@ GROUP BY e.emp_id, e.name;                                       -- 12 dòng
 
 PostgreSQL thì viết `INTERVAL '1 day'`. Khi duyệt một câu báo cáo, mình tìm chữ "kể cả" trong đề trước. Có chữ đó thì dữ liệu thử phải có một người chưa có gì, vì với dữ liệu đẹp thì bản sai và bản đúng cho ra cùng kết quả.
 
-## Một năm sau, chín giây
+## Bọc cột ngày trong hàm làm truy vấn không dùng được index
 
 Trong bản sửa còn một thay đổi nữa: `DATE(i.date_out) = CURRENT_DATE` thành một khoảng từ đầu ngày hôm nay tới trước đầu ngày mai. Kết quả như nhau, khác ở chỗ database có dùng được index hay không.
 
-Báo cáo "quá hạn hơn 7 ngày" cho thấy cái giá. Lúc ra mắt nó chạy 40 ms. Một năm sau `book_invoice` có 8 triệu dòng, nó mất 9 giây, và `EXPLAIN` ghi `type: ALL`, `rows: 8100000`, tức là đọc cả bảng. Điều kiện của nó là:
+Báo cáo "quá hạn hơn 7 ngày" cho thấy không dùng được index thì chậm tới mức nào. Lúc ra mắt nó chạy 40 ms. Một năm sau `book_invoice` có 8 triệu dòng, nó mất 9 giây, và `EXPLAIN` ghi `type: ALL`, `rows: 8100000`, tức là đọc cả bảng. Điều kiện của nó là:
 
 ```sql
 WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
 ```
 
-Index sắp theo `due_date`. Ở đây cột bị bọc trong hàm, nên database phải tính `DATEDIFF` cho từng dòng rồi mới biết dòng nào cần. Chuyển phép tính sang vế bên kia thì cột đứng một mình:
+Index trên `due_date` lưu các giá trị theo thứ tự của cột này. Ở đây cột bị bọc trong hàm, nên database phải tính `DATEDIFF` cho từng dòng rồi mới biết dòng nào cần. Chuyển phép tính sang vế bên kia thì cột đứng một mình:
 
 ```sql
 WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
@@ -148,7 +148,7 @@ Thêm index `(return_date, due_date)` rồi xem lại `EXPLAIN`, `type` phải t
 
 ## Bài tập
 
-### Bài 1: Thành viên chưa từng mượn sách
+### Bài 1: Tìm thành viên chưa từng mượn sách bằng NOT IN
 
 AI viết câu này, ghi "chạy trên cả MySQL lẫn PostgreSQL". Đúng là chạy, nhưng production trả về 0 dòng, trong khi có 300 thẻ chưa mượn lần nào. Cột `book_invoice.card_no` cho phép NULL. Lỗi ở đâu, cần ít nhất dữ liệu gì để dựng lại, và bạn sửa thế nào?
 
@@ -170,7 +170,7 @@ WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
 `NOT EXISTS` chỉ hỏi có dòng nào khớp không, nên NULL không làm hỏng được. Nếu phiếu nào cũng bắt buộc có thẻ thì đặt luôn `NOT NULL` cho cột.
 ::::
 
-### Bài 2: Ba phần quà cho người mượn nhiều nhất
+### Bài 2: Chọn LIMIT hoặc DENSE_RANK để lấy top 3 khi bằng điểm
 
 Thư viện tặng quà cho 3 thành viên mượn nhiều nhất tháng. Số lượt của năm người đứng đầu là 41, 38, 38, 38, 30. AI đưa hai cách: `ORDER BY total DESC LIMIT 3`, hoặc lấy những ai có `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Bạn chọn cách nào?
 
