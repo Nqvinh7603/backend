@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Logs without a limit **fill the disk** sooner or later. Every log source needs a **cap**: **journald** has `SystemMaxUse`, log files have **logrotate**, containers have a **log driver** with `max-size`.
+Put a cap on each log source: `SystemMaxUse` for journald, logrotate for files, and the log driver's `max-size` for containers.
 
 | Log source | Where to set the cap |
 | --- | --- |
@@ -39,9 +39,9 @@ Logs without a limit **fill the disk** sooner or later. Every log source needs a
 2. A deleted file that is still open still uses disk.
 3. Alert on disk before it is full.
 
-## 1. Journald and log files?
+## 1. The journal is holding 3.9 GB
 
-Like an office bin: if nobody empties it on a schedule, it spills onto the floor.
+`journalctl --disk-usage` gives you that number right away. By default journald stops at 10% of the filesystem, 4 GB at most, which is still a good chunk of a small VPS. Nothing stops the files your app writes itself, so those need logrotate.
 
 ```bash
 journalctl --disk-usage                 # Archived and active journals take up 3.9G
@@ -50,27 +50,20 @@ sudo journalctl --vacuum-size=500M      # shrink to 500 MB now
 sudo logrotate -d /etc/logrotate.d/app  # dry run, changes nothing
 ```
 
-Set `SystemMaxUse=500M`, then `systemctl restart systemd-journald` to keep the cap for good.
+The vacuum command cleans up once. To keep it that way, set `SystemMaxUse=500M` and run `systemctl restart systemd-journald`.
 
-## 2. Docker logs?
+## 2. Docker sets no log limit by default
 
-The default `json-file` driver has **no limit**: a chatty container fills `/var/lib/docker`.
+The `json-file` driver keeps writing to `/var/lib/docker` until the space runs out. In `daemon.json`, switch to the `local` driver (it rotates and compresses on its own), or keep `json-file` and add `"max-size": "10m"` and `"max-file": "3"`, which is about 30 MB per container.
 
-- `daemon.json`: `"log-driver": "local"`, or `json-file` with `"max-size": "10m", "max-file": "3"`.
-- Restart Docker after editing, and only **new** containers pick it up: run `docker compose up -d --force-recreate`.
-- Compose can set it per service with a `logging:` block.
+After editing, restart Docker and recreate the containers with `docker compose up -d --force-recreate`.
 
-## 3. Deleted, but the disk is still full?
+## 3. After `rm`, `df` still says 100%
 
-`rm` only removes the name; while the app keeps the file open, the space is not returned.
-
-- `sudo lsof +L1`: lists deleted files that are still open.
-- Empty it instead of deleting: `: > /var/log/app/app.log`.
-- Or restart the process holding it.
+`rm` only removes the file's name. While the app has it open the data stays on disk, and `sudo lsof +L1` lists exactly those files. Restarting the app gives the space back. Next time, empty the file instead of deleting it: `: > /var/log/app/app.log`.
 
 ## Follow-up questions
 
-- **Can `copytruncate` lose lines?** It can lose a few written during the copy; an app that reopens its file on a signal is safer.
-- **Stop it happening again?** Alert at 80% disk, log to stdout, ship logs to one place.
-- **What does a cap cost?** Old lines are deleted on rotation; if you need long history, ship logs to a central store.
-- **Trap:** editing `daemon.json` and assuming running containers are capped; they must be recreated.
+- **Can `copytruncate` lose lines?** It can lose a few written during the copy. An app that reopens its file on a signal is safer.
+- **Where do old logs go once there is a cap?** They are deleted on rotation. If you need long history, ship logs to a central store.
+- **Trap:** If you edit `daemon.json`, restart Docker and stop there, existing containers keep logging without a limit, because log settings are fixed when a container is created.

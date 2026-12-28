@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**ERROR** is a failure someone must handle, **WARN** an anomaly already handled, **INFO** an important business event, **DEBUG** for diagnosis, off in production. In containers, write logs to **stdout** as **JSON**.
+ERROR needs a human, WARN is an anomaly already handled, INFO is a business event, and DEBUG stays off in production. Containers write JSON to stdout.
 
 ```mermaid
 flowchart TD
@@ -37,39 +37,33 @@ flowchart TD
   Q -->|"client sent bad data, 4xx"| N["Not an ERROR"]
 ```
 
-
-
 **3 points to say:**
 
 1. Client mistakes aren't ERROR.
 2. Containers log to stdout.
 3. JSON logs with fixed fields.
 
-## 1. When is each level used?
+## 1. Woken at midnight by a 400
 
-Like a building's alarms: ERROR is the fire bell, call someone now; WARN is a yellow light; INFO is the visitor log; DEBUG is a camera turned on only to investigate.
+The alert counts ERROR lines, and the log shows only a client that left out the `email` field. The server was right to reject it and there is nothing to fix. Log those at INFO and keep ERROR for when the system really breaks: the DB connection is lost, or a payment dies halfway.
 
-- **ERROR**: a request failed from a **system fault** and needs an alert. Client errors (400, 404) are **not ERROR**, or alerts turn into noise.
-- **WARN**: a retry succeeded, a fallback was used.
-- **INFO**: startup, an order created, a job finished.
-- **DEBUG**: turned on briefly for one logger via `/actuator/loggers`.
+If the second attempt worked, or a fallback had to step in, that is WARN. INFO is for normal events worth remembering, such as an order created or a job finished. When you need a closer look, turn DEBUG on for one logger through `/actuator/loggers`.
 
-## 2. Why stdout?
+## 2. The container goes, and its log file goes too
 
-Writing files inside a container means **losing logs** when it's deleted and files **filling the disk**. With stdout, an agent on the node (Fluent Bit, Vector) collects and ships them.
+Every deploy starts a new container, and files inside the old one disappear. If the container lives long, the file grows until the disk is full. Write to stdout and Docker or Kubernetes keeps the output, then an agent on the node such as Fluent Bit or Vector collects and ships it.
 
-## 3. What does a JSON log look like?
+## 3. Finding order `A123` among millions of lines
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
  "traceId":"4bf92f35","orderId":"A123","msg":"order created"}
 ```
 
-You can search by `orderId` and count errors per service; a stack trace stays in one field. Spring Boot 3.4+ enables it with `logging.structured.format.console=ecs`.
+Each piece of information has its own field, so filtering `orderId` for `A123` finds it, and counting errors per `service` is just as easy. A multi-line stack trace stays inside one field. Spring Boot 3.4+ turns this on with `logging.structured.format.console=ecs`; field names then follow the ECS standard, for example `message` instead of `msg`.
 
 ## Follow-up questions
 
-- **How do you write a log line?** `log.error("payment failed for {}", id, ex)`: use `{}`, exception as the last argument.
-- **Log everything?** No; logs cost storage, and never log sensitive data.
-- **Paged all night for ERRORs that are 400s?** Validation failures logged at ERROR: log them at INFO, alert on the 5xx rate.
-- **Trap:** "Log exceptions at ERROR in every layer." Log once where it's handled, to avoid duplicates.
+- **How do you write a log line?** `log.error("payment failed for {}", id, ex)`: use `{}` and put the exception last.
+- **Should you log everything?** No. Storage costs money, and passwords, tokens and card numbers must never be logged.
+- **Trap:** If every layer catches the exception, logs ERROR and rethrows it, one failure becomes three or four stack traces. Log it once, where it is handled.

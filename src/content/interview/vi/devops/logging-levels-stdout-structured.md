@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý, **INFO** là sự kiện nghiệp vụ, **DEBUG** để chẩn đoán, tắt ở production. Trong container, ghi log ra **stdout** dạng **JSON**.
+ERROR cần người xử lý, WARN là bất thường đã tự xử lý, INFO là sự kiện nghiệp vụ, DEBUG tắt ở production. Container ghi JSON ra stdout.
 
 ```mermaid
 flowchart TD
@@ -37,39 +37,33 @@ flowchart TD
   Q -->|"client gửi sai, 4xx"| N["Không phải ERROR"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Lỗi do client không phải ERROR.
 2. Container ghi ra stdout.
 3. Log JSON có trường cố định.
 
-## 1. Mỗi mức dùng khi nào?
+## 1. Bị gọi dậy lúc nửa đêm vì một lỗi 400
 
-Giống báo động trong toà nhà: ERROR là chuông cháy, gọi người ngay; WARN là đèn vàng; INFO là sổ ghi chép ra vào; DEBUG là camera chỉ bật khi cần điều tra.
+Cảnh báo kêu theo số dòng ERROR, mở log ra thì chỉ là client gửi thiếu trường `email`. Server đã từ chối đúng, chẳng có gì để sửa. Những lỗi như vậy ghi INFO, để ERROR cho lúc hệ thống hỏng thật: mất kết nối DB, thanh toán chết giữa chừng.
 
-- **ERROR**: request thất bại do **lỗi hệ thống**, cần cảnh báo. Lỗi do client (400, 404) **không phải ERROR**, nếu không cảnh báo thành nhiễu.
-- **WARN**: thử lại thành công, dùng phương án dự phòng.
-- **INFO**: khởi động, đơn hàng được tạo, job chạy xong.
-- **DEBUG**: bật tạm cho một logger qua `/actuator/loggers`.
+Gọi lần hai mới được, hoặc phải dùng phương án dự phòng, thì ghi WARN. INFO dành cho việc bình thường đáng nhớ, như đơn hàng vừa tạo hay job vừa chạy xong. Cần xem kỹ hơn thì bật DEBUG tạm cho một logger qua `/actuator/loggers`.
 
-## 2. Vì sao ghi ra stdout?
+## 2. Container bị xoá, file log mất theo
 
-Ghi file trong container thì xoá container là **mất log**, file phình **đầy đĩa**. Ghi stdout thì agent trên node (Fluent Bit, Vector) thu và gửi đi.
+Mỗi lần deploy là một container mới, file nằm trong container cũ đi luôn. Nếu nó sống lâu thì file lại phình tới đầy đĩa. Ghi ra stdout thì Docker hoặc Kubernetes giữ hộ, rồi agent trên node như Fluent Bit hay Vector gom và gửi đi.
 
-## 3. Log JSON trông thế nào?
+## 3. Tìm đơn `A123` trong hàng triệu dòng
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
  "traceId":"4bf92f35","orderId":"A123","msg":"order created"}
 ```
 
-Tìm được theo `orderId`, đếm lỗi theo service; stack trace nằm gọn trong một trường. Spring Boot 3.4+ bật bằng `logging.structured.format.console=ecs`.
+Mỗi thông tin nằm ở một trường nên lọc `orderId` bằng `A123` là ra, đếm lỗi theo `service` cũng dễ. Stack trace nhiều dòng thì nằm gọn trong một trường. Spring Boot 3.4+ bật bằng `logging.structured.format.console=ecs`, khi đó tên trường theo chuẩn ECS, ví dụ `message` thay cho `msg`.
 
 ## Câu hỏi nối tiếp
 
-- **Viết câu log thế nào?** `log.error("payment failed for {}", id, ex)`: dùng `{}`, exception ở tham số cuối.
-- **Có nên log mọi thứ?** Không; log tốn tiền lưu trữ, và không log dữ liệu nhạy cảm.
-- **Bị gọi cả đêm vì ERROR toàn lỗi 400?** Lỗi validation ghi nhầm ERROR: hạ xuống INFO, cảnh báo theo tỉ lệ 5xx.
-- **Bẫy:** "Log exception ở ERROR ở mọi tầng." Log một lần ở nơi xử lý, tránh trùng lặp.
+- **Viết câu log thế nào?** `log.error("payment failed for {}", id, ex)`: dùng `{}`, exception để cuối.
+- **Có nên log mọi thứ không?** Không. Lưu log tốn tiền, và mật khẩu, token, số thẻ không được vào log.
+- **Bẫy:** Tầng nào cũng bắt exception, ghi ERROR rồi ném tiếp thì một lỗi thành ba bốn stack trace. Ghi một lần ở nơi xử lý nó.

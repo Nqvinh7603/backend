@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Metrics** answer "**is there a problem, how big, since when**" and drive alerts; **traces** answer "**where is it slow**"; **logs** answer "**what exactly happened**". Investigate in that order, linked by **traceId**.
+Start with metrics to see when it got slow, open a trace to see where, then read the logs for that traceId to learn why.
 
 ```mermaid
 flowchart TD
@@ -33,37 +33,30 @@ flowchart TD
   L --> C["Cause: timeout, pool"]
 ```
 
-
-
 **3 points to say:**
 
 1. Metrics for alerting.
 2. Traces narrow it down, logs give detail.
 3. Round numbers like 5 seconds are usually timeouts.
 
-## 1. What are the investigation steps?
+## 1. p99 starts climbing at 10:05
 
-Like a doctor visit: take the temperature (metrics) to know there's a fever; an X-ray (traces) to find where; lab tests (logs) to know what it is.
+The chart gives you a time, so look at what else happened at 10:05: a deploy, a long GC pause, a pool out of connections. Split the chart by pod as well. If one pod is slow, suspect it or its node; if all of them are, suspect something shared such as the DB.
 
-1. **Metrics**: when did p99 rise; does it match a deploy, GC, connection pool waits? **One pod or all?**
-2. **Traces**: filter traces over 3 seconds; is the slow span the DB, the payment gateway, or a **gap with no span** (waiting for a thread, GC)?
-3. **Logs**: filter by traceId for retries, timeouts, SQL.
+Metrics are aggregated numbers, so they are cheap, cover every request and suit alerts.
 
-## 2. What does exactly 5 seconds suggest?
+## 2. Opening a trace longer than 3 seconds
 
-Usually **a timeout**, not real slow work: a DNS retry (the Linux resolver waits 5 s), a connect timeout, or a retry after a timeout.
+Filter for traces over 3 seconds in that window and find the longest span. It may be a SQL query or a call to the payment gateway. Sometimes there is a gap no span covers, which means the request was waiting for a thread or the JVM was in GC.
 
-## 3. How do the three signals differ?
+Take the traceId and filter the logs with it. You get only that request's lines: the retry, the timeout error, the SQL that ran. Logs hold the most detail and cost the most to store, so they come last, once you know what to look for.
 
-| | Metrics | Traces | Logs |
-|---|---|---|---|
-| Question | how many, trends | where in the call chain | what detail |
-| Cost | low | medium (sampled) | high |
-| For alerts | main | rare | limited |
+## 3. Why exactly 5 seconds
+
+Work that is really slow takes 3 seconds one time and 7 the next. When it is 5 every time, there is almost certainly a timeout behind it. Suspect DNS first: the Linux resolver waits 5 seconds by default before asking again. After that, check the connect timeouts in your HTTP client and pool settings.
 
 ## Follow-up questions
 
-- **What do you alert on?** SLOs (share of requests under 300 ms), not CPU thresholds.
-- **Why p99 instead of the average?** The average hides the few very slow requests.
-- **The slow request has no trace?** Head sampling dropped it: use tail sampling or exemplars.
-- **Trap:** "Centralized logs are enough." Without metrics and traces you don't know where to start.
+- **What do you alert on?** An SLO, such as the share of requests under 300 ms. High CPU doesn't always mean users feel it.
+- **The slow request has no trace?** Head sampling dropped it. Use tail sampling to keep slow traces.
+- **Trap:** With only centralized logs, you end up grepping the whole system without knowing which service or what time to look at.

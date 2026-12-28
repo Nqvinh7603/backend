@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A conflict happens when two branches **change the same lines** and Git can't choose. Open the file, **understand both changes**, write the correct combination, remove the markers, **build and run the tests**, then `git add` and finish.
+When two branches change the same lines, Git stops and asks you. Read both versions, write the correct one, remove the markers, build and test, then `git add`.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. No markers doesn't mean correct.
 3. Too messy? `--abort` and start over.
 
-## 1. How do you read the markers?
+## 1. Git leaves both versions in the file
 
-Like two people editing the same sentence in a document: you read both, then write the final sentence.
+You run `git merge origin/main`, Git stops halfway and writes this into `OrderService.java`:
 
 ```text
 <<<<<<< HEAD
@@ -54,17 +54,22 @@ BigDecimal fee = shipping.fee(cart, customer.tier()); // main
 >>>>>>> origin/main
 ```
 
-The right result usually combines both intents rather than picking a side. Turn on `git config merge.conflictStyle zdiff3` (Git 2.35+; `diff3` on older versions) to also see the common base, which makes each side's intent clearer.
+Above `=======` is yours, below it is `main`. Someone on `main` made the shipping fee depend on the customer's tier. Keep your own line and the code may still run, but high-tier customers lose their discount. So find out what each side was trying to do and write a version that keeps both; if it isn't clear, ask the author.
 
-## 2. Tips to get fewer conflicts
+Turn on `git config merge.conflictStyle zdiff3` (Git 2.35+, `diff3` on older versions) to also see the original from before either side changed it.
+
+## 2. Markers gone, now build and test
+
+Git has no idea whether the code compiles. Build and run the tests locally first, and once they pass, `git add` and `git commit`. If your edits have become a mess, `git merge --abort` puts the branch back to where it was before the merge.
+
+## 3. Fewer conflicts next time
 
 - Bring `main` into your branch often and keep PRs small.
-- Don't mix reformatting a whole file with logic changes.
-- Generated files and lock files: don't edit by hand, rerun the generator.
+- Put whole-file reformatting in its own PR.
+- Lock files and generated files: rerun the generator, don't edit by hand.
 
 ## Follow-up questions
 
-- **What changes during a rebase?** After fixing each commit, `git add` then `git rebase --continue`; to give up, `git rebase --abort`. The sides are swapped: during a rebase `ours` is the target branch (`main`) and `theirs` is your commit.
-- **A clean merge that still breaks the build?** A semantic conflict: one side renames a function, the other adds a call to the old name. Git can't see it; only the build and tests catch it.
-- **Conflicts resolved by AI?** Review the diff like new code and run the tests; AI often keeps one side and drops the other.
-- **Trap:** "Just pick 'Accept ours' to be quick." You've silently deleted a colleague's change.
+- **What changes during a rebase?** After fixing each commit, `git add` then `git rebase --continue`. The sides swap: `ours` is `main` and `theirs` is your commit.
+- **The merge was clean but the build broke?** One side renamed a function and the other added a call to the old name. Git can't see that; only the build and tests catch it.
+- **Trap:** Clicking "Accept ours" to be quick deletes what a colleague just did, and often nobody notices until it reaches production.

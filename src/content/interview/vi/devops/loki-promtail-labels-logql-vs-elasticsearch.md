@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Elasticsearch** index **toàn bộ nội dung** log: tìm nhanh nhưng tốn đĩa, RAM. **Loki** chỉ index **vài label**, nội dung nén trên object storage nên rẻ.
+Elasticsearch index toàn bộ nội dung log nên tìm nhanh mà tốn máy. Loki chỉ index vài label, nội dung nén trên object storage nên rẻ.
 
 | | Elasticsearch | Loki |
 |---|---|---|
@@ -39,14 +39,15 @@ quiz:
 2. Giá trị nhiều (`user_id`) để trong log.
 3. Lọc label trước, lọc chữ sau.
 
-## 1. Tình huống: Loki chậm sau một thay đổi nhỏ
+## 1. Thêm label `user_id`, vài ngày sau Loki đuối
 
-- **Triệu chứng:** truy vấn Grafana timeout, ingester tốn RAM, log báo vượt giới hạn số stream.
-- **Nguyên nhân:** ai đó thêm label `user_id` trong cấu hình agent gửi log. Mỗi user thành một stream riêng.
-- **Sửa:** bỏ label đó, để `user_id` trong log JSON, lọc bằng `| json`.
-- **Nói khi phỏng vấn:** "Label chỉ dùng cho giá trị ít, như app, namespace, level."
+Truy vấn trên Grafana timeout, ingester ngốn RAM, log của Loki báo vượt giới hạn số stream. Thay đổi gần nhất là label `user_id` trong cấu hình agent, thêm vào để lọc theo người dùng.
 
-## 2. LogQL cơ bản
+Loki gom log thành stream theo tổ hợp label. App có 3 pod và 4 level thì nhiều nhất 12 stream. Thêm `user_id` với 100.000 người dùng, con số đó có thể lên 1.200.000, mỗi stream chỉ có vài dòng nên nén kém và index phình ra.
+
+Cách sửa là bỏ label đó, để `user_id` trong dòng log JSON rồi lọc lúc truy vấn. Label chỉ nên có ít giá trị, như app, namespace, level.
+
+## 2. Truy vấn LogQL đọc từ trái sang
 
 ```logql
 {namespace="prod", app="order-api"} |= "timeout"            # chọn stream, lọc chữ
@@ -55,10 +56,10 @@ quiz:
 sum by (app) (rate({namespace="prod"} |= "ERROR" [5m]))      # số lỗi mỗi giây, ra metric
 ```
 
-Bộ chọn `{...}` càng hẹp, truy vấn càng nhanh. `{namespace="prod"} |= "abc"` trên 7 ngày là quét gần cả kho.
+Phần `{...}` chọn stream bằng index, nên càng hẹp thì càng ít dữ liệu phải đọc. Vì vậy `{namespace="prod"} |= "abc"` trên 7 ngày rất chậm: nó đọc log của mọi app trong prod. Thêm `app` và rút ngắn thời gian trước đã.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào vẫn chọn Elasticsearch?** Cần tìm full-text nhanh trên lượng lớn, tổng hợp phức tạp, hoặc log là dữ liệu cho team bảo mật, kiểm toán.
-- **Promtail còn dùng không?** Không: Promtail hết hỗ trợ (end of life) từ 02/03/2026. Dùng **Grafana Alloy** (`alloy convert` chuyển cấu hình); Fluent Bit, Vector cũng gửi được vào Loki. Quy tắc label không đổi.
-- **Bẫy:** "Loki rẻ nên gắn label thoải mái." Rẻ chỉ khi label ít; xem [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).
+- **Khi nào vẫn chọn Elasticsearch?** Khi phải tìm chữ bất kỳ thật nhanh trên lượng lớn, hoặc team bảo mật, kiểm toán cần tổng hợp phức tạp.
+- **Promtail còn dùng không?** Không, nó hết hỗ trợ từ 02/03/2026. Chuyển sang Grafana Alloy bằng `alloy convert`.
+- **Bẫy:** Thấy Loki rẻ rồi gắn label thoải mái thì mất luôn cái rẻ đó. Xem thêm [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).

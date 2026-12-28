@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Embedded Tomcat **can face the Internet directly**, but **Nginx** does the front-door work better: **TLS**, **static files**, **buffering slow clients**, compression, rate limiting, **load balancing** across instances. The app listens only on internal port 8080.
+Embedded Tomcat can face the Internet on its own. You put Nginx in front so it takes care of TLS, static files, slow clients and load balancing.
 
 ```mermaid
 flowchart TD
@@ -35,28 +35,21 @@ flowchart TD
   N --> A2["Spring Boot :8081"]
 ```
 
-
-
 **3 points to say:**
 
-1. Nginx handles TLS, static files, slow clients.
-2. The JVM runs as a normal user on 8080.
+1. Nginx handles TLS and static files.
+2. The JVM runs as a normal user.
 3. Configure forwarded headers on both sides.
 
-## 1. What does Nginx take on?
+## 1. A phone on a weak network uploads a photo
 
-Like a hotel receptionist: greets guests, checks papers, gives directions, so the chef (app) just cooks.
+The photo trickles in over a full minute. If Tomcat is on the outside, one thread sits reading for that whole minute, and a few hundred such users take every thread. Nginx by default receives the full request before passing it on, so Tomcat is only busy during the real work.
 
-| Job | Why Nginx does it better |
-|---|---|
-| TLS, HTTP/2 | configured in one place, certificates renewed automatically |
-| Static files | no JVM memory used |
-| Slow clients, uploads | reads the full request first, so Tomcat threads aren't held |
-| Several instances | load balancing, draining one instance during deploys |
+Nginx also serves static files straight from disk without touching the JVM. The TLS certificate is set up and renewed in one place.
 
-Ports under 1024 need root, so Nginx holds 80/443 and the JVM runs as a normal user.
+On Linux, ports under 1024 normally need root. Nginx holds 80 and 443 while the app listens on 8080 as a normal user, so taking over the app doesn't hand over the machine.
 
-## 2. A minimal config?
+## 2. A config for two instances
 
 ```nginx
 upstream app { server 127.0.0.1:8080; server 127.0.0.1:8081; }
@@ -71,11 +64,17 @@ server {
 }
 ```
 
-Nginx calls the app over HTTP, so the app only knows the user came via HTTPS from `X-Forwarded-Proto`. Spring Boot must be set to read it (`server.forward-headers-strategy=native`), or it redirects to `http://`.
+The `upstream` block splits requests between ports 8080 and 8081. During a deploy you restart one port at a time while the other keeps answering.
+
+## 3. In over HTTPS, redirected to `http://`
+
+Nginx has removed TLS and calls the app over HTTP, so the app believes the user came over HTTP too. `X-Forwarded-Proto` carries the real scheme across. Spring Boot has to be told to read it with `server.forward-headers-strategy=native`; miss either side and the redirect stays wrong.
+
+Keep 8080 closed to the outside: anyone calling it directly is on plain HTTP and skips Nginx's TLS.
 
 ## Follow-up questions
 
-- **On Kubernetes, Nginx next to every app?** Usually not; an Ingress or cloud load balancer already sits at the front.
-- **Changing config without downtime?** `nginx -t && nginx -s reload`.
-- **Users see 502 on every app deploy?** Nginx calls in while the app restarts. Run two instances and restart one at a time; a request over 60 seconds gets a 504 from `proxy_read_timeout`.
-- **Trap:** "With Nginx in front, the app needs no timeouts." The app still needs its own timeouts for the DB and outbound calls.
+- **On Kubernetes, do you need Nginx next to every app?** Usually not; an Ingress or cloud load balancer is already there.
+- **How do you change the config without downtime?** `nginx -t && nginx -s reload`.
+- **How does a 502 differ from a 504?** 502 means Nginx couldn't reach the app, for example during a restart. 504 means the app didn't answer within `proxy_read_timeout`, 60 seconds by default.
+- **Trap:** If you drop timeouts in the app because Nginx is there, a hung DB gets users a 504 while the Tomcat threads stay stuck behind it.

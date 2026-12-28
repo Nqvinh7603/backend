@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-File có **chủ (user)**, **nhóm (group)** và quyền **r/w/x** cho chủ, nhóm, người khác. Cho app **user riêng**, `chown` thư mục cho user đó; **777** là ai cũng ghi được.
+Mỗi file có một chủ, một nhóm và quyền đọc, ghi, chạy cho từng bên. Tạo user riêng cho app rồi `chown` thư mục cho user đó.
 
 | Số | Quyền | Dùng cho |
 |---|---|---|
@@ -39,16 +39,18 @@ File có **chủ (user)**, **nhóm (group)** và quyền **r/w/x** cho chủ, nh
 2. `chown` đúng chủ thay vì nới quyền.
 3. 777: mọi tiến trình sửa được file.
 
-## 1. Đọc quyền thế nào?
+## 1. Đọc `-rw-r-----` ra số 640
 
-Giống chìa khoá phòng trọ: chủ nhà (user) có chìa đủ, người cùng nhà (group) chỉ vào xem, người lạ (others) không có chìa. Mỗi chữ số là tổng: **r**ead = 4, **w**rite = 2, e**x**ecute = 1.
+Bỏ ký tự đầu, chín ký tự còn lại chia làm ba cụm: chủ, nhóm, người khác. Trong mỗi cụm `r` là 4, `w` là 2, `x` là 1, cộng lại thành một chữ số.
 
 ```bash
 ls -l /opt/order-api
 # -rw-r----- 1 app app  52M app.jar   → 640: app đọc ghi, nhóm app đọc
 ```
 
-## 2. Tạo user cho app và cấp quyền?
+Ở đây chủ có `rw-` là 6, nhóm có `r--` là 4, người khác không có gì là 0.
+
+## 2. Tạo user `app` và giao thư mục cho nó
 
 ```bash
 sudo useradd --system --shell /usr/sbin/nologin app   # user không đăng nhập được
@@ -58,17 +60,14 @@ sudo chmod 750 /opt/order-api
 sudo chmod 600 /etc/order-api/app.env                  # mật khẩu DB
 ```
 
-Người deploy được thêm vào nhóm: `sudo usermod -aG app deploy` (thiếu `-a` là mất các nhóm cũ; đăng nhập lại mới có hiệu lực).
+App ghi được log vì nó là chủ thư mục, không cần nới quyền cho ai. Người deploy cần vào xem thì thêm vào nhóm bằng `sudo usermod -aG app deploy`, đăng nhập lại mới có hiệu lực. Quên `a` là user đó rơi khỏi các nhóm phụ cũ, có thể mất luôn `sudo`.
 
-## 3. Vì sao 777 nguy hiểm?
+## 3. Đặt 777 thì ai cũng thay được `app.jar`
 
-- Mọi user và mọi tiến trình đều **sửa được** file, kể cả tiến trình bị hacker chiếm.
-- Ai đó thay `app.jar` là code lạ chạy bằng quyền của app.
-- SSH từ chối key nếu file key quá rộng quyền; nhiều công cụ cũng vậy.
+Mọi user và mọi tiến trình trên máy đều ghi được, kể cả một service khác vừa bị chiếm. Nó chép đè `app.jar`, lần restart sau code lạ chạy bằng quyền của app và đọc được mật khẩu DB. SSH còn từ chối private key mà người khác đọc được.
 
 ## Câu hỏi nối tiếp
 
-- **`sudo` khác đăng nhập root?** `sudo` cho từng lệnh, có log ai chạy gì; root đăng nhập thẳng thì không biết ai.
-- **Thư mục cần quyền `x` để làm gì?** Để đi vào (`cd`) và mở file bên trong.
-- **Quyền đúng mà vẫn Permission denied?** Thư mục cha thiếu `x` (`namei -l <file>`), hoặc SELinux/AppArmor chặn.
-- **Bẫy:** "Lỗi Permission denied thì `chmod 777` cho xong." Tìm đúng user đang chạy (`ps -o user= -p <pid>`) rồi `chown`.
+- **Thư mục cần quyền `x` để làm gì?** Để `cd` vào và mở file bên trong.
+- **Quyền đúng mà vẫn Permission denied?** Thư mục cha thiếu `x` (xem bằng `namei -l <file>`), hoặc SELinux/AppArmor chặn.
+- **Bẫy:** Gặp Permission denied mà gõ `chmod 777` là chưa biết app chạy bằng user nào. Xem `ps -o user= -p <pid>` rồi `chown` cho đúng.

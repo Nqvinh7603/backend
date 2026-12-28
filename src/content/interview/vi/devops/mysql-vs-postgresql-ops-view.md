@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Khác nhau ở **cách vận hành**: PostgreSQL mỗi kết nối **một process**, cần **vacuum** dọn dòng cũ; MySQL mỗi kết nối **một thread**, dọn bằng **purge**.
+PostgreSQL tốn một process cho mỗi kết nối và cần vacuum dọn dòng cũ. MySQL dùng thread và dọn bằng purge.
 
 | Việc | PostgreSQL | MySQL (InnoDB) |
 | --- | --- | --- |
@@ -40,29 +40,26 @@ Khác nhau ở **cách vận hành**: PostgreSQL mỗi kết nối **một proce
 2. Theo dõi autovacuum và bloat.
 3. Nâng major PostgreSQL phải lên kế hoạch.
 
-## 1. Kết nối khác nhau thế nào?
+## 1. Mười pod, mỗi pod một pool 20 kết nối
 
-Giống quán ăn: PostgreSQL mỗi khách một nhân viên riêng (process), MySQL nhiều khách một nhân viên chia việc (thread).
+Cộng lại 200 kết nối, vượt mức mặc định của cả hai DB. Với PostgreSQL đó là 200 process trên máy DB, mỗi process giữ bộ nhớ riêng, nên cần giảm pool phía app hoặc đặt PgBouncer ở giữa để nhiều client dùng chung.
 
-- Process tốn RAM hơn nên PostgreSQL hay đặt **PgBouncer** hoặc pool phía app.
-- Cả hai: `max_connections` quá cao thì RAM cạn trước CPU.
+MySQL mở 200 thread trong cùng một process, nhẹ hơn nhưng mỗi thread vẫn tốn buffer riêng.
 
-## 2. Việc dọn dẹp hằng ngày?
+## 2. UPDATE liên tục, số dòng không đổi mà đĩa vẫn tăng
 
-- **PostgreSQL**: xem `pg_stat_user_tables` (cột `n_dead_tup`, `last_autovacuum`); transaction mở lâu chặn vacuum.
-- **MySQL**: theo dõi `History list length` trong `SHOW ENGINE INNODB STATUS`; cũng do transaction dài.
-- Cả hai: cảnh báo transaction chạy quá vài phút.
+Mỗi UPDATE trong PostgreSQL ghi một bản dòng mới, bản cũ (dead tuple) nằm lại trong bảng chờ autovacuum. Dọn không kịp thì bảng phình. Xem `n_dead_tup` và `last_autovacuum` trong `pg_stat_user_tables`.
 
-## 3. Backup và replication?
+MySQL sửa tại chỗ và để bản cũ trong undo log, xem `History list length` trong `SHOW ENGINE INNODB STATUS`.
 
-| | PostgreSQL | MySQL |
-| --- | --- | --- |
-| Logic | `pg_dump` | `mysqldump --single-transaction` |
-| Replication | stream WAL (vật lý) | binlog (theo dòng), GTID |
+Thủ phạm ở cả hai thường là một transaction mở quá lâu. Đặt cảnh báo khi nó quá vài phút.
+
+## 3. Lệnh backup và đường nhân bản
+
+Backup dạng logic dùng `pg_dump` hoặc `mysqldump --single-transaction`. Thiếu cờ đó, dump MySQL có thể lệch giữa các bảng. Để có replica, PostgreSQL thường stream WAL nên replica phải cùng bản major, còn MySQL gửi binlog.
 
 ## Câu hỏi nối tiếp
 
-- **Isolation mặc định?** PostgreSQL Read Committed, MySQL Repeatable Read.
-- **Chọn cái nào cho dự án mới?** Team quen cái nào; cần JSON, extension (PostGIS, pgvector) thì nghiêng PostgreSQL.
-- **Vacuum bị chặn lâu thì PostgreSQL gặp gì nặng nhất?** Transaction ID wraparound: sát ngưỡng khoảng 2 tỷ, DB ngừng nhận ghi tới khi vacuum xong. Theo dõi `age(datfrozenxid)`.
-- **Bẫy:** tăng `max_connections` lên 2000 để hết lỗi "too many connections"; RAM cạn, nên dùng pool.
+- **Isolation mặc định?** PostgreSQL là Read Committed, MySQL là Repeatable Read.
+- **Vacuum bị chặn lâu thì sao?** Transaction ID cạn dần. Sát ngưỡng khoảng 2 tỷ, PostgreSQL ngừng nhận ghi. Theo dõi `age(datfrozenxid)`.
+- **Bẫy:** Gặp "too many connections" mà nâng `max_connections` lên 2000 thì hết lỗi này tới hết RAM. Dùng pool.
