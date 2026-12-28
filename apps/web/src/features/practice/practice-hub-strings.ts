@@ -10,8 +10,6 @@ const vi = {
   startGuest: "Làm bài Java đầu tiên",
   startMember: "Mở danh sách bài Java",
   sample: "Xem bài mẫu",
-  // Chỉ hub-specimens.tsx dùng, trang Luyện tập không còn hiện khung xem mẫu: xoá cùng file đó.
-  specimen: { task: "Đề bài", sqlEmpty: "Viết truy vấn để có kết quả ở đây.", pass: "Đạt", notYet: "Chưa đạt", firstLabs: "Các bài đầu tiên" },
   challenge: "Mỗi ngày có một câu trắc nghiệm hoặc một bài sửa code ngắn.",
   challengeLink: "Làm thử thách hôm nay",
   groups: { write: "Viết code", read: "Đọc và sửa code", build: "Dự án và hạ tầng", watch: "Mô phỏng" } as Record<HubGroupKey, string>,
@@ -33,7 +31,6 @@ const en: PracticeHubStrings = {
   startGuest: "Do the first Java exercise",
   startMember: "Open the Java exercises",
   sample: "See a sample",
-  specimen: { task: "Task", sqlEmpty: "Write a query to fill this in.", pass: "Passed", notYet: "Not yet", firstLabs: "The first labs" },
   challenge: "There is one short quiz question or code fix every day.",
   challengeLink: "Do today's challenge",
   groups: { write: "Write code", read: "Read and fix code", build: "Project and infrastructure", watch: "Simulations" },

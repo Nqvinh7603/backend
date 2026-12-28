@@ -5,7 +5,7 @@ for (const width of [390, 1440]) {
   test(`bốn nhóm bài, khách mở được bài mẫu, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/practice/");
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Viết code", "Đọc và sửa code", "Dự án và hạ tầng", "Mô phỏng"]);
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Viết code", "Đọc và sửa code", "Dự án và hạ tầng", "Mô phỏng"]);
     await expect(page.locator(".kind")).toHaveCount(7);
     await expect(page.locator(".ps-action:visible")).toHaveCount(1);
     await expect(page.locator(".ps-action:visible")).toBeInViewport();
