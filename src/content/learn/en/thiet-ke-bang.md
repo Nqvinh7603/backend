@@ -6,15 +6,15 @@ minutes: 18
 
 Lan is going home for Tết, the Lunar New Year, and wants to know what the whole trip costs: bus tickets, presents, lucky money. Those expenses sit in different categories, so Lan needs a "Tết" tag on them. Some carry two tags, "Tết" and "Family".
 
-A `tag` column holds one tag per expense. Columns `tag1`, `tag2`, `tag3` get you stuck at the fourth. Squeeze `'Tết, Gia đình'` (New Year, family) into one cell and a search with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival, while renaming a tag means editing text row after row.
+A `tag` column holds one tag per expense. With three columns `tag1`, `tag2`, `tag3` there is no room for a fourth tag. Put `'Tết, Gia đình'` (New Year, family) in one cell and a search with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival, while renaming a tag means editing text row after row.
 
-## Write a sentence, underline the nouns
+## Turn nouns into tables, link one-to-many with a foreign key
 
-Before creating tables, write down on paper what you need to store:
+Before creating tables, write down on paper what you need to store and underline the nouns:
 
 > Each expense belongs to at most one category. An expense can have many tags, and a tag can be used on many expenses.
 
-A noun that stands on its own becomes a table: expense, category, tag. Facts that describe it, such as a date or an amount, become columns. The words "one" and "many" tell you how the tables are linked.
+A noun that you need to store separately becomes a table: expense, category, tag. Facts that describe it, such as a date or an amount, become columns of that table. The words "one" and "many" tell you how the tables are linked.
 
 Category and expense are one-to-many. An expense has a single category, so one cell holding that category's `id` is enough. A column like that is called a foreign key, and the `expense` table you have used all along declares it with `REFERENCES`:
 
@@ -28,11 +28,11 @@ CREATE TABLE expense (
 );
 ```
 
-`category_id` has no `NOT NULL`, which is why some expenses can be without a category.
+`category_id` has no `NOT NULL`, so it may be left empty. That is how you record an expense without a category.
 
-## The table in the middle
+## Store many-to-many relationships in a join table
 
-Tags are harder. An expense has many tags and a tag has many expenses, which is called many-to-many. Whichever side holds the other, it does not fit in one cell. So you put a join table in between, and each of its rows records one tag on one expense:
+An expense has many tags and a tag has many expenses, which is called many-to-many. A cell holds only one `id`, so a foreign key in either table is not enough. You need an extra table, called a join table, where each row records one tag on one expense:
 
 ```sql run
 CREATE TABLE tag (
@@ -99,9 +99,9 @@ erDiagram
     }
 ```
 
-## Pointing at a category that is not there
+## Foreign keys reject a category that does not exist
 
-A foreign key is also a rule. Record an expense in category 99:
+A foreign key is also a constraint, a rule PostgreSQL checks whenever the data changes. Try to record an expense in category 99, which does not exist:
 
 ```sql fails
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -113,7 +113,7 @@ ERROR:  insert or update on table "expense" violates foreign key constraint "exp
 DETAIL:  Key (category_id)=(99) is not present in table "category".
 ```
 
-PostgreSQL looked for 99 in `category` before letting you write. The other side is guarded too. Delete the food and drink category while expenses still point at it, and:
+PostgreSQL looked for `id` 99 in `category`, did not find it and refused the row. It also checks when you delete from `category`. Delete the food and drink category while some expenses still belong to it, and:
 
 ```sql fails
 DELETE FROM category WHERE id = 1;
@@ -124,13 +124,13 @@ ERROR:  update or delete on table "category" violates foreign key constraint "ex
 DETAIL:  Key (id)=(1) is still referenced from table "expense".
 ```
 
-So the table never holds an expense that points at nothing. Sometimes you do want things to go together: when an expense is deleted, its tag links should probably go as well. For that, declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
+So the table never holds an expense whose category does not exist. If you want the tag links of an expense to be deleted together with the expense, declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
 
-## Same number, different facts
+## Normalization, and when to store data twice
 
-Each fact should be written in one place, which is why category names have a table to themselves. But do not merge things just because they look the same. A shop has a price column in its product table, and it still has to write the price at the time of purchase on every order line. Today the two numbers are equal. Next month the product costs more, and the old invoice must stay as it was.
+Each fact should be written in one place, so that a change is made only once. That is why category names have their own table. Splitting tables this way is called normalization. But two columns with the same value are not always the same fact. A shop has a price column in its product table, and it still has to write the price at the time of purchase on every order line. Today the two numbers are equal. Next month the product costs more, and the old invoice must stay as it was.
 
-People also repeat data on purpose, for speed, such as a stored total per month. The price is that every change to an expense has to change the total too, and forgetting once makes it wrong. Do it only after measuring that adding up directly is too slow.
+People also repeat data on purpose to read it faster, such as a stored total per month. This is called denormalization. The cost is that every change to an expense has to change the total too, and forgetting once makes it wrong. Do it only after measuring that adding up directly is too slow.
 
 ## Your turn
 
@@ -140,8 +140,8 @@ Design tables for a language school: each course has one teacher, a teacher teac
 2. Write `CREATE TABLE` for `teacher`, `course`, `student` and `enrollment`. A table named in `REFERENCES` has to be created first.
 3. Add one teacher, two courses, two students and three enrollments.
 4. Write a `SELECT` that prints student names with course names.
-5. Paste everything into the editor of any exercise in [SQL practice](https://steelreed.com/en/practice/sql/) and press Run. Ignore the grading; you are only borrowing the place.
-6. Add each bad statement before the `SELECT`, one at a time, and watch it being refused.
+5. Paste everything into the editor of any exercise in [SQL practice](https://steelreed.com/en/practice/sql/) and press Run. Ignore the grading, you only need the editor.
+6. Add each bad statement before the `SELECT`, one at a time, and watch PostgreSQL refuse it.
 
 You have it right when the `SELECT` gives three rows, enrolling in course number 99 is refused, and enrolling the same student twice in one course is refused too.
 
@@ -156,7 +156,7 @@ In `enrollment` itself. The date does not belong to the student or to the course
 ::::
 
 ::::deep[What happens if you drop the foreign key and check only in Java?]
-Between the moment Java sees the category and the moment it writes the expense, somebody else may delete the category. The expense then points at nothing, and `JOIN` silently leaves it out.
+Between the moment Java sees the category and the moment it writes the expense, somebody else may delete the category. The expense then points at a category that no longer exists, and `JOIN` silently leaves it out.
 ::::
 
 ## When an interviewer asks

@@ -4,9 +4,9 @@ goal: Tính tiền không lệch một đồng, và dùng đúng kiểu cho ngà
 minutes: 17
 ---
 
-Ngân hàng thu phí thẻ 1,5% trên 1.234.567 đồng. Bài Biến đã dặn đừng dùng `double` cho tiền, mà `long` thì không chứa được số 1,5. Phải có một kiểu khác cho chỗ này.
+Ngân hàng thu phí thẻ 1,5% trên 1.234.567 đồng. Bài Biến đã dặn đừng dùng `double` cho tiền, mà `long` chỉ chứa số nguyên nên không giữ được số 1,5. Java có kiểu `BigDecimal` cho việc này.
 
-## Tính phí 1,5%
+## Tính phí phần trăm bằng BigDecimal và RoundingMode
 
 ```java run
 void main() {
@@ -23,9 +23,9 @@ void main() {
 Phí: 18519
 ```
 
-`BigDecimal` là kiểu số thập phân chính xác. Nó là object nên không dùng được `+ - * /`, bạn gọi `add`, `subtract`, `multiply`, `divide`. Phí đúng là 18518,505. Hai tham số cuối của `divide` bảo máy giữ 0 chữ số lẻ và từ nửa trở lên thì làm tròn lên, nên ra 18519.
+`BigDecimal` là kiểu số thập phân chính xác. Nó là object nên không dùng được `+ - * /`, bạn gọi `add`, `subtract`, `multiply`, `divide`. Phí đúng là 18518,505. Hai tham số cuối của `divide` yêu cầu giữ 0 chữ số sau dấu phẩy và làm tròn lên khi phần lẻ từ 0,5 trở lên (`HALF_UP`), nên ra 18519.
 
-Bỏ hai tham số đó đi thì có lúc chạy, có lúc không:
+Nếu bỏ hai tham số đó, phép chia hết vẫn chạy, còn phép chia không hết thì ném exception:
 
 ```java fails
 void main() {
@@ -37,13 +37,13 @@ void main() {
 java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
 ```
 
-100.000 chia 3 dài vô tận, máy không có kết quả chính xác để trả về nên từ chối. Khi chia, cứ ghi rõ cách làm tròn.
+100.000 chia 3 ra 33333,333… dài vô tận, không có kết quả chính xác để trả về. Khi chia, luôn ghi rõ cách làm tròn.
 
-Còn bản thân tổng chi thì giữ bằng `long` là vừa đẹp, vì tiền Việt không có phần lẻ. Dùng `BigDecimal` khi có lãi suất, phần trăm hay đô la.
+Riêng tổng chi thì vẫn lưu bằng `long`, vì tiền Việt không có phần lẻ. Dùng `BigDecimal` khi có lãi suất, phần trăm hay đô la.
 
-## Vì sao phải viết "1.5" trong ngoặc kép
+## Tạo BigDecimal từ chuỗi và so sánh bằng compareTo
 
-Đây là thứ `double` giấu bạn:
+Ví dụ này cho thấy vì sao viết `"1.5"` trong ngoặc kép, không đưa thẳng `double` vào:
 
 ```java run
 void main() {
@@ -59,9 +59,9 @@ void main() {
 0.3
 ```
 
-`double` giữ số bằng bit, và 0,1 viết theo bit thì dài vô tận, giống 1/3 trong hệ mười. Máy giữ số gần nhất. Dòng thứ hai lấy 0.1 đi qua `double` rồi mới vào `BigDecimal`, nên nó lệch từ trước khi vào. Tạo từ chuỗi thì không, vì `BigDecimal` giữ hai số nguyên: các chữ số, và số chữ số đứng sau dấu phẩy, gọi là scale. Tạo từ `long` như `new BigDecimal(total)` cũng vẫn đúng.
+`double` lưu số theo hệ nhị phân (chỉ có 0 và 1), và 0,1 viết theo hệ đó thì dài vô tận, giống 1/3 trong hệ mười. `double` chỉ giữ số gần nhất. Ở dòng thứ hai, 0.1 là một `double` nên đã lệch trước khi thành `BigDecimal`. Tạo từ chuỗi thì không lệch, vì `BigDecimal` lưu đúng các chữ số bạn viết, kèm số chữ số đứng sau dấu phẩy, gọi là scale. Tạo từ `long` như `new BigDecimal(total)` cũng chính xác.
 
-Vì có scale nên so bằng `equals` hơi bất ngờ:
+Vì `equals` so cả scale nên hai số bằng nhau vẫn có thể bị coi là khác:
 
 ```java run
 void main() {
@@ -77,11 +77,11 @@ false
 true
 ```
 
-2.5 có scale 1, 2.50 có scale 2, `equals` coi là khác. Hỏi về giá trị thì dùng `compareTo`: 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
+2.5 có scale 1, 2.50 có scale 2, `equals` coi là khác. Muốn so giá trị thì dùng `compareTo`: 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
 
-## Một tháng sau ngày 31 tháng 1
+## Cộng tháng, so sánh và định dạng ngày với LocalDate
 
-Ngày chi mà lưu thành chuỗi `"31/1/2026"` thì máy không trả lời được câu này. `LocalDate` thì có:
+Nếu lưu ngày chi thành chuỗi `"31/1/2026"` thì Java không cộng thêm một tháng được. `LocalDate`, kiểu ngày không kèm giờ, thì cộng được:
 
 ```java run
 void main() {
@@ -101,9 +101,9 @@ true
 true
 ```
 
-Nó biết tháng 2 năm 2026 chỉ có 28 ngày. `YearMonth` là một tháng của một năm, hợp để lọc báo cáo tháng. In ra theo kiểu Việt Nam thì đưa mẫu `dd/MM/yyyy`, nhớ `MM` viết hoa là tháng, `mm` viết thường là phút. `LocalDate.parse` đọc dạng năm-tháng-ngày, gặp ngày không có thật như `2026-02-30` thì ném `DateTimeParseException`.
+`plusMonths` biết tháng 2 năm 2026 chỉ có 28 ngày nên trả về 28/2. `YearMonth` là một tháng của một năm, hợp để lọc báo cáo tháng. In ra theo kiểu Việt Nam thì đưa mẫu `dd/MM/yyyy`, nhớ `MM` viết hoa là tháng, `mm` viết thường là phút. `LocalDate.parse` đọc dạng năm-tháng-ngày, gặp ngày không có thật như `2026-02-30` thì ném `DateTimeParseException`.
 
-Hẹn trả tiền sau một tuần, viết thế này thì hẹn vẫn nằm yên:
+Dời ngày hẹn trả tiền thêm một tuần. Lần gọi `plusDays` đầu không làm ngày hẹn đổi:
 
 ```java run
 void main() {
@@ -120,11 +120,11 @@ void main() {
 2027-01-03
 ```
 
-Các kiểu ngày giờ và `BigDecimal` giống `String`, không bao giờ tự đổi. `plusDays` trả ra một ngày mới, bạn phải nhận lấy nó.
+Các kiểu ngày giờ và `BigDecimal` giống `String`: object đã tạo thì không thay đổi được (immutable). `plusDays` trả về một ngày mới, bạn phải gán kết quả đó vào biến.
 
-## Cùng một lúc, hai ngày khác nhau
+## Lưu thời điểm bằng Instant và đổi múi giờ bằng ZoneId
 
-Một đơn hàng tạo lúc 1 giờ 30 sáng ngày 27 ở Sài Gòn. Ở London lúc đó vẫn là ngày 26. Muốn ghi lại lúc việc xảy ra mà ở đâu đọc cũng ra một thời điểm, dùng `Instant`:
+Một đơn hàng tạo lúc 1 giờ 30 sáng ngày 27 ở Sài Gòn. Ở London lúc đó vẫn là ngày 26. Muốn ghi lúc một việc xảy ra để ở nước nào đọc cũng hiểu là cùng một thời điểm, dùng `Instant`:
 
 ```java run
 void main() {
@@ -139,9 +139,9 @@ void main() {
 2026-12-26
 ```
 
-`Instant` đếm thời gian từ đầu năm 1970 theo giờ UTC, giờ gốc của thế giới, và không mang múi giờ. Chữ `Z` trong chuỗi nghĩa là UTC, `T` ngăn ngày với giờ. Chọn nơi đang đứng bằng `atZone` thì mới ra ngày.
+`Instant` đếm thời gian từ đầu năm 1970 theo UTC, giờ chuẩn quốc tế mà các múi giờ dựa vào, và không kèm múi giờ nào. Chữ `Z` trong chuỗi nghĩa là UTC, `T` ngăn ngày với giờ. Muốn biết đó là ngày nào, bạn phải chọn múi giờ bằng `atZone`.
 
-Còn một kiểu nữa là `LocalDateTime`, có ngày có giờ mà không nói ở đâu. Nó hợp với lịch hẹn "9 giờ sáng", không hợp để ghi lúc tạo đơn.
+Còn một kiểu nữa là `LocalDateTime`, có ngày và giờ nhưng không cho biết ở múi giờ nào. Nó hợp với lịch hẹn "9 giờ sáng", không hợp để ghi lúc tạo đơn.
 
 ## Tự làm
 
