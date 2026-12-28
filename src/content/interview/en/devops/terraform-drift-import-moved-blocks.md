@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Drift** is when real infrastructure differs from state, usually because someone changed it in the console. Detect it with **scheduled plans**. Fix state with reviewed code: **`import`** for existing resources, **`moved`** for address changes, **`removed`** to stop managing something.
+Drift is when real infrastructure no longer matches state, usually because someone changed it by hand in the console. Run plans on a schedule to catch it.
 
 | Situation | Block | Since |
 |---|---|---|
@@ -36,16 +36,18 @@ quiz:
 **3 points to say:**
 
 1. Scheduled plans catch drift.
-2. Refactor with `moved`, never destroy.
+2. Refactor with `moved`, no destroy.
 3. Blocks replace manual `terraform state` commands.
 
-## 1. How do you detect drift?
+## 1. The nightly job reports exit code 2
 
-Like a stock check: the ledger says 10 boxes, the shelf has 9. A nightly job runs `terraform plan -detailed-exitcode` (exit 2 means changes) and posts to chat. `plan -refresh-only` shows what AWS changed compared with state.
+In the afternoon someone opened an extra port in the console for a test and forgot to close it. That night a job runs `terraform plan -detailed-exitcode`, gets 2, which means the plan contains changes, and posts to chat. To see only what AWS changed compared with state, run `terraform plan -refresh-only`.
 
-On drift: if the manual change was right, put it in code; if wrong, `apply` pulls it back.
+If the port is really needed, write it into the code. If it was a mistake, `apply` puts things back.
 
-## 2. What do `import` and `moved` look like?
+## 2. Adopting a bucket, moving a DB into a module
+
+The bucket `acme-logs` was created by hand long ago, and the DB sits in the root and has to move into `module.db`. Both are declared as blocks:
 
 ```hcl
 import {
@@ -58,13 +60,13 @@ moved {
 }
 ```
 
-## 3. Why are blocks better than manual commands?
+Without `moved`, Terraform takes the new address for a different DB, so it plans to delete the old one and create an empty one.
 
-`terraform import` or `terraform state mv` edit state immediately, with no review, and must be retyped for every environment. Blocks live in the PR, run the same in dev and prod, and the plan shows them first.
+The commands `terraform import` and `terraform state mv` do the job too, but they edit state the moment you press Enter, before anyone can review, and you retype them for every environment. Prefer blocks, because they sit in the PR and show up in the plan before anything runs.
 
 ## Follow-up questions
 
-- **When do you delete a `moved` block?** Once every state (and every module consumer) has applied it; shared modules keep them longer.
-- **Stop manual edits at the source?** Remove human write access in the console; only the CI role changes things.
-- **Moving a resource to another state (splitting a project)?** `moved` only works inside one state. Use `removed` with `destroy = false` in the old state and `import` in the new one.
-- **Trap:** changing code to match drift without reading the plan, keeping a wrong change forever.
+- **When do you delete a `moved` block?** Once every state has applied it; shared modules keep them longer.
+- **How do you stop manual edits at the source?** Remove people's write access in the console, so only the CI role can change things.
+- **Moving a resource to another state?** `moved` only works inside one state. Use `removed` with `destroy = false` in the old state and `import` in the new one.
+- **Trap:** Copy drift straight into the code to get a clean plan and you may have just approved a port opened by mistake. Read the plan first.

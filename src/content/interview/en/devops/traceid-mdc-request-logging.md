@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Put the **traceId into the MDC** (per-thread storage) at the start of a request and print it on every log line. **Spring Boot 3 and 4** do this for you; but on **another thread** you must **copy the context** over.
+At the start of a request, put the traceId into the MDC (per-thread storage) so every log line prints it. Spring Boot does this for you once Micrometer Tracing is on the classpath.
 
 ```mermaid
 flowchart TD
@@ -36,19 +36,17 @@ flowchart TD
   T --> H["Return traceId in header"]
 ```
 
-
-
 **3 points to say:**
 
-1. TraceId in the MDC, printed in every log.
+1. TraceId in the MDC.
 2. The MDC is a `ThreadLocal`; copy it across threads.
 3. Return the traceId to the client.
 
-## 1. Why does `@Async` lose the traceId?
+## 1. The controller log has a traceId, the `@Async` log has none
 
-Like a name badge on one employee's shirt: when work is handed to someone else, they don't get the badge unless you pass it along.
+The controller logs "order received" with a traceId, then calls an `@Async` method to send the email. The "email failed" line has no traceId, so filtering by request never finds it.
 
-The MDC is a `ThreadLocal`, so a task on an executor thread doesn't see the traceId. Attach a **`ContextPropagatingTaskDecorator`** to the executor: it carries the tracing context, and the tracer refills the traceId in the MDC (your own MDC keys are not copied):
+The MDC is a `ThreadLocal`, and `@Async` runs on another thread from the executor, where the MDC is empty. Attach a `ContextPropagatingTaskDecorator` so the tracing context travels with the task and the tracer fills the traceId back in:
 
 ```java
 @Bean
@@ -59,20 +57,20 @@ ThreadPoolTaskExecutor asyncExecutor() {
 }
 ```
 
-If you write your own, remember **`MDC.clear()` in `finally`**, or the next request carries the previous traceId. Details in [ThreadLocal leaks in thread pools](https://steelreed.com/en/interview/concurrency/threadlocal-leak-context-propagation/).
+MDC keys you set yourself, such as `userId`, are not copied. If you write your own decorator, call `MDC.clear()` in `finally`, or the next task prints the previous one's traceId. More in [ThreadLocal leaks in thread pools](https://steelreed.com/en/interview/concurrency/threadlocal-leak-context-propagation/).
 
-## 2. How do you log requests safely?
+## 2. What to log about a request
 
-- Log **general info**: method, path, status, duration, traceId; **don't log full bodies** by default.
-- **Mask sensitive data**: `Authorization`, cookies, passwords, card numbers; use **a list of fields allowed** in logs.
+Method, path, status, duration and traceId are enough for most debugging. Leave bodies out by default, because they may carry passwords or card numbers. The same goes for headers: mask `Authorization` and cookies.
 
-## 3. How does the traceId help with a bug report?
+When you do need a few body fields, keep a list of the ones allowed. If someone later adds a sensitive field, it won't slip into the logs by itself.
 
-Return the traceId in a **response header** so support can look it up, then jump from one log line to the whole trace.
+## 3. The customer sends a code with the bug report
+
+Return the traceId in a response header and let the client show it on the error screen. Support pastes that code into log search, lands on the right request, and can open the whole trace from there.
 
 ## Follow-up questions
 
-- **Kafka consumers?** Trace context travels in message headers; the listener restores it.
-- **Why an allow list over a block list?** Newly added sensitive fields don't leak into logs by default.
-- **`CompletableFuture.supplyAsync`?** It runs on the common ForkJoinPool, where no decorator applies: pass a decorated executor.
-- **Trap:** "The MDC spreads to every thread." It's a `ThreadLocal`; copy it explicitly.
+- **What about Kafka consumers?** Trace context travels in message headers, and the listener restores it.
+- **What about `CompletableFuture.supplyAsync`?** It runs on the common ForkJoinPool, which has no decorator. Pass in an executor that has one.
+- **Trap:** Test one request, see traceIds in the log and call it done, and you miss the lines written on other threads, like the failed email above.

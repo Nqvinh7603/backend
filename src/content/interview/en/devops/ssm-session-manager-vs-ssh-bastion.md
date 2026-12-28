@@ -25,13 +25,13 @@ quiz:
 
 ## Short answer
 
-**Session Manager** (part of AWS Systems Manager) opens a shell through the **SSM Agent** on the machine, which **calls out** to AWS. No port 22, no bastion (jump host), no SSH keys; **IAM** decides who gets in, and **CloudTrail** records who opened each session.
+The SSM Agent on the machine calls out to AWS, and Session Manager opens a shell over that connection. You need no port 22, bastion (jump host) or SSH keys.
 
 | | Bastion + SSH | Session Manager |
 |---|---|---|
 | Inbound port | 22 on the bastion | none |
 | Who gets in | whoever holds a key | IAM policy |
-| Audit | your problem | CloudTrail; command logs to S3/CloudWatch if enabled |
+| Audit | up to you | CloudTrail; command logs to S3/CloudWatch if enabled |
 | Extra box to patch | the bastion | none |
 
 **3 points to say:**
@@ -40,31 +40,33 @@ quiz:
 2. IAM access, CloudTrail audit.
 3. The agent needs a way out on 443.
 
-## 1. What does it need?
+## 1. `TargetNotConnected` on a running machine
 
-Like a receptionist who calls you, instead of a back door left open.
+You type `aws ssm start-session` and get `TargetNotConnected`, while the EC2 console still says running. AWS never dials into the machine: the agent has to call out and register first. So check three things on that instance:
 
-- The SSM Agent (preinstalled on Amazon Linux and Ubuntu AMIs).
-- An instance profile with `AmazonSSMManagedInstanceCore`.
-- Outbound HTTPS to `ssm` and `ssmmessages`: NAT or **interface VPC endpoints**. Agents before 3.3.40 also need `ec2messages`.
-- Your laptop: the AWS CLI plus the **Session Manager plugin**, or `start-session` fails.
+- The SSM Agent is running (it comes preinstalled on Amazon Linux and Ubuntu AMIs).
+- The instance profile has `AmazonSSMManagedInstanceCore`.
+- HTTPS 443 reaches `ssm` and `ssmmessages`, through NAT or interface VPC endpoints. Agents before 3.3.40 also need `ec2messages`.
 
-## 2. How do you tunnel to RDS?
+Your laptop needs the AWS CLI plus the Session Manager plugin; without the plugin `start-session` fails too.
+
+## 2. Connecting `psql` to RDS through EC2
 
 ```bash
 aws ssm start-session --target i-0abc123 \
   --document-name AWS-StartPortForwardingSessionToRemoteHost \
   --parameters host=db.xxx.rds.amazonaws.com,portNumber=5432,localPortNumber=5432
-psql -h localhost -p 5432 -U app    # the DB stays private, nothing opened
+psql -h localhost -p 5432 -U app    # the DB stays private, nothing opened to the internet
 ```
 
-## 3. When do you still use SSH?
+The connection to RDS leaves from the EC2 instance, so the RDS security group must allow that instance on port 5432.
 
-- Tools that need real SSH (Ansible, `scp`): run SSH **through** Session Manager, still no open port.
-- No agent possible: **EC2 Instance Connect Endpoint** gives SSH into private subnets without a bastion.
+## 3. Jobs that still need SSH
+
+Ansible and `scp` speak real SSH. Run SSH through Session Manager and they work, still with no open port. If you can't install the agent on a machine, EC2 Instance Connect Endpoint gives you SSH into the private subnet, again without a bastion.
 
 ## Follow-up questions
 
-- **Limit who reaches which machine?** IAM policy on instance tags, e.g. only `Env=dev`.
-- **Can session logs leak secrets?** Yes; encrypt them with KMS. Port forwarding and SSH sessions have no content log, only the CloudTrail event.
-- **Trap:** attaching the SSM role but forgetting the agent's way out, so the machine never comes online.
+- **How do you limit who reaches which machine?** An IAM policy on instance tags, for example only `Env=dev`.
+- **Can session logs leak secrets?** Yes, so encrypt them with KMS. Port forwarding and SSH sessions have no content log, only the CloudTrail event.
+- **Trap:** Attach the SSM role in a subnet with no NAT or endpoints and the machine never comes online. Opening port 22 won't change that.

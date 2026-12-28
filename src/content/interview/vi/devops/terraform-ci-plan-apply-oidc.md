@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-PR chạy **`plan`** bằng role **chỉ đọc**. Merge và được duyệt mới **`apply`** bằng role ghi. CI lấy quyền AWS qua **OIDC** (token ký số đổi lấy quyền vài phút), không lưu key.
+PR chạy `plan` bằng role chỉ đọc. Merge và có người duyệt rồi mới `apply` bằng role ghi. CI đổi token OIDC lấy quyền AWS tạm thời, không lưu key.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,32 @@ flowchart TD
 2. OIDC, khoá `sub` theo repo.
 3. Hai role: plan chỉ đọc, apply có duyệt.
 
-## 1. Vì sao OIDC thay access key?
+## 1. Bỏ `AWS_SECRET_ACCESS_KEY` khỏi secret của repo
 
-Như vé vào cổng có giờ hết hạn thay chìa khoá photo được. Key trong secret CI sống mãi, lộ là mất. Token OIDC sống vài phút; AWS kiểm repo, nhánh trong token trước khi cho assume role. Chi tiết: [STS AssumeRole và OIDC](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/).
+Key đó không tự hết hạn. Lộ một lần, qua log hay một action lạ, là người khác dùng được tới khi có ai nhớ ra mà xoá. Với OIDC, GitHub ký cho mỗi job một token sống vài phút. AWS đọc xem token thuộc repo và environment nào, khớp trust policy thì cấp credentials tạm. Chi tiết: [STS AssumeRole và OIDC](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/).
 
-## 2. Bảo vệ prod gồm gì?
+Claim cần khoá là `sub`, vì `aud` của mọi repo dùng AWS đều giống nhau.
 
-- **Environment `prod`** có người duyệt bắt buộc; chỉ nhánh `main` vào được.
-- Trust policy khoá `sub = repo:acme/infra:environment:prod` (repo tạo sau 15/7/2026: `repo:acme@123/infra@456:environment:prod`).
-- `concurrency` một job prod mỗi lúc, cộng state lock.
+## 2. Các lớp chặn trước prod
+
+- Environment `prod` có người duyệt bắt buộc và chỉ nhận nhánh `main`.
+- Trust policy ghi `sub = repo:acme/infra:environment:prod` (repo tạo sau 15/7/2026: `repo:acme@123/infra@456:environment:prod`).
+- `concurrency` cho một job prod mỗi lúc, cộng thêm state lock.
 - PR từ fork không bao giờ nhận role.
-- Role plan "chỉ đọc" vẫn phải ghi được file lock của state (`.tflock`); thiếu quyền thì plan lỗi ngay ở bước lock.
 
-## 3. Apply đúng thứ đã review?
+Role plan tuy "chỉ đọc" vẫn phải ghi được file lock của state (`.tflock`), không thì plan dừng ngay ở bước lock.
+
+## 3. Plan trên PR đã cũ lúc merge
+
+Trong lúc PR chờ review, một PR khác merge trước và hạ tầng đổi. Vì vậy hãy plan lại trên `main`, lưu ra file, cho người duyệt đọc rồi apply đúng file đó:
 
 ```bash
 terraform plan -out=tfplan        # lưu plan đã review
 terraform apply tfplan            # state đổi từ lúc plan: "Saved plan is stale", dừng
 ```
 
-Plan trên PR có thể cũ khi main đã đổi. Cách an toàn: plan lại trên `main`, người duyệt xem plan đó rồi apply đúng file.
-
 ## Câu hỏi nối tiếp
 
-- **Plan cần đọc secret?** Role plan vẫn đọc được state, nên state phải mã hoá và hạn chế.
+- **Plan có đụng tới secret không?** Có, role plan đọc được state, nên state phải mã hoá và hạn chế người đọc.
 - **Có cần Atlantis hay HCP Terraform?** Khi nhiều team, cần lock theo PR và UI duyệt.
-- **Bẫy:** role apply có `AdministratorAccess` và không khoá `sub`. IAM nay từ chối tạo mới trust policy GitHub kiểu này, nhưng role cũ vẫn chạy.
+- **Bẫy:** Role apply có `AdministratorAccess` mà quên khoá `sub` thì repo của người lạ cũng vào được prod. IAM nay từ chối tạo mới trust policy GitHub kiểu này, nhưng role cũ vẫn chạy.

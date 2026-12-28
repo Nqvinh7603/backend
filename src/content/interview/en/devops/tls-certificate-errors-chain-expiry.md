@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three common errors: the certificate **expired**, the server **does not send the intermediate chain** (the issuer's certificate), or the **name is not in the SAN** (the list of names the certificate covers). One `openssl s_client` command shows all three.
+Three common errors: the certificate expired, the server doesn't send the intermediate chain, or the name isn't in the SAN (the list of names the certificate covers).
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -36,35 +36,36 @@ Three common errors: the certificate **expired**, the server **does not send the
 **3 points to say:**
 
 1. Check with `openssl s_client` and `-servername`.
-2. Browsers hide a missing chain; other clients do not.
+2. Browsers hide a missing chain.
 3. Alert 14 days before expiry.
 
-## 1. Which command checks the certificate?
+## 1. Ask the server which certificate it sends
 
-Like checking a passport: the expiry date, the name, and the issuing office's stamp.
+The file on disk can be right while the server sends something else, so ask from the outside:
 
 ```bash
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null \
-  | openssl x509 -noout -subject -issuer -dates   # notAfter=Mar 1 2027 GMT
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName   # notAfter=Mar 1 2027 GMT
 openssl s_client -connect api.example.com:443 -servername api.example.com -showcerts </dev/null
 # count the BEGIN CERTIFICATE blocks; the end says "Verify return code: 0 (ok)"
 ```
 
-## 2. Why does Chrome work while the app fails?
+The first command shows the dates and the names in the SAN. The second shows the chain: a single `BEGIN CERTIFICATE` block means the server is sending only the leaf.
 
-- Chrome remembers and downloads a missing intermediate itself.
-- Java says `PKIX path building failed`; curl says `unable to get local issuer certificate`.
-- Fix: Nginx `ssl_certificate /etc/letsencrypt/live/<name>/fullchain.pem;` (not `cert.pem`).
+Keep `-servername` (SNI). Without it, a server hosting several sites may return another site's certificate.
 
-## 3. Any other causes?
+## 2. Chrome opens it, Java says `PKIX path building failed`
 
-- **No `-servername`** (SNI): the server returns the default certificate of another site.
-- **Wrong system clock**: "not yet valid" or "expired" on a valid certificate.
-- **Internal CA**: import it into Java's truststore with `keytool -importcert`.
+The leaf is signed by an intermediate CA, and the server has to send that CA's certificate along with it. When it's missing, Chrome finds or downloads it, so you never see a problem. Java stops there, and so does curl, with `unable to get local issuer certificate`.
+
+In Nginx, point `ssl_certificate` at `/etc/letsencrypt/live/<name>/fullchain.pem` in place of `cert.pem`, then reload.
+
+## 3. The server is fine and the client still objects
+
+Look at the client's clock: if its date is off, a valid certificate reads as "expired" or "not yet valid". If the certificate comes from your company's internal CA, Java doesn't know that CA yet, so add it to the truststore with `keytool -importcert`.
 
 ## Follow-up questions
 
-- **Avoid surprise expiry?** An uptime check reads `notAfter` and alerts at 14 days left.
-- **Does a wildcard cover `a.b.example.com`?** No: `*.example.com` covers one level only, and not the bare `example.com`.
-- **Renewed, but clients still get the old certificate?** Nginx was not reloaded, or a load balancer/CDN in front holds another copy. Compare `notAfter` of the file on disk with what the server returns.
-- **Trap:** turning off certificate checks in the app (`-k`, trust-all) to "make it work"; the chain is still broken and an eavesdropper can step in.
+- **Does a wildcard cover `a.b.example.com`?** No. `*.example.com` covers one level only, and not the bare `example.com`.
+- **Renewed, but clients still get the old one?** Nginx wasn't reloaded, or a load balancer/CDN in front holds another copy. Compare `notAfter` in the file with what the server returns.
+- **Trap:** Add `-k` or trust-all to get the app running and anyone in the middle can pose as the server, while the chain is still missing.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Remote state** là state để chung ở S3. **Lock** (khoá) cho mỗi lúc chỉ một lệnh ghi state. S3 tự khoá bằng **`use_lockfile = true`** (Terraform 1.10, GA từ 1.11); khoá DynamoDB đã **deprecated** (sắp bỏ).
+State để chung ở S3, và lock cho mỗi lúc một lệnh được ghi. Bật `use_lockfile = true` (có từ Terraform 1.10, GA ở 1.11); khoá bằng DynamoDB đã deprecated.
 
 ```mermaid
 flowchart TD
@@ -40,11 +40,13 @@ flowchart TD
 2. `use_lockfile` thay bảng DynamoDB.
 3. Không lock thì hai apply ghi đè state.
 
-## 1. Thiếu lock thì hỏng gì?
+## 1. Hai người cùng `apply`, một resource biến mất khỏi state
 
-Như hai người cùng sửa một file Excel rồi lưu đè. Hai `apply` cùng lúc đọc state cũ, mỗi bên ghi bản của mình. Kết quả: resource có trên AWS nhưng **mất khỏi state** (mồ côi, tốn tiền) hoặc bị tạo trùng.
+Dev A và Dev B chạy `apply` gần như cùng lúc, cả hai đọc cùng một bản state cũ. A tạo xong một load balancer và ghi state. Vài giây sau B ghi bản của mình lên, trong đó không có load balancer kia.
 
-## 2. Cấu hình gọn
+Nó vẫn chạy trên AWS và vẫn tính tiền, nhưng Terraform không còn biết tới. Lần `apply` sau sẽ tìm cách tạo thêm một cái nữa.
+
+## 2. Một dòng để khoá
 
 ```hcl
 terraform {
@@ -58,14 +60,16 @@ terraform {
 }
 ```
 
-## 3. Bucket state cần gì?
+Terraform ghi file `.tflock` với điều kiện file đó chưa có. A ghi được thì B bị S3 từ chối và dừng lại, xong việc A xoá file. Cách cũ cũng khoá như vậy nhưng phải nuôi thêm một bảng DynamoDB, nên dự án mới cứ dùng `use_lockfile`.
 
-- **Versioning**: state hỏng thì quay về bản trước.
-- **Mã hoá** (SSE-KMS) và chặn public: state chứa mật khẩu dạng chữ thường.
-- IAM chỉ cho CI và vài người; mỗi môi trường một `key`. Role cần `s3:GetObject`, `PutObject`, `DeleteObject` trên cả file `<key>.tflock`.
+## 3. Ai đọc được bucket là đọc được mật khẩu
+
+State có thể chứa mật khẩu DB dạng chữ thường. Vì vậy bucket phải chặn public, mã hoá bằng SSE-KMS, và chỉ CI cùng vài người có quyền. Bật versioning để state hỏng còn quay lại bản trước. Mỗi môi trường một `key`.
+
+Role chạy Terraform cần `s3:GetObject`, `PutObject`, `DeleteObject` trên cả `<key>.tflock`.
 
 ## Câu hỏi nối tiếp
 
 - **Lock bị kẹt vì CI chết giữa chừng?** Xác nhận không ai đang chạy, rồi `terraform force-unlock <LOCK_ID>`.
 - **Chuyển từ DynamoDB sang lockfile?** Bật cả hai một thời gian, rồi bỏ `dynamodb_table`.
-- **Bẫy:** `force-unlock` khi apply khác vẫn chạy, hai bên ghi đè state.
+- **Bẫy:** `force-unlock` trong lúc apply của người khác còn chạy là tự tay mở đường cho hai bên ghi đè state.

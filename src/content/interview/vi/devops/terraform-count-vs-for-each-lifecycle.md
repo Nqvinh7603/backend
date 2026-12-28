@@ -25,23 +25,25 @@ quiz:
 
 ## Trả lời ngắn
 
-**`count`** đánh số resource 0, 1, 2; **`for_each`** gắn theo **key** (tên). Xoá phần tử giữa list thì `count` dịch số, thay nhầm resource; `for_each` chỉ xoá đúng key đó.
+`count` nhận diện resource theo số thứ tự, `for_each` theo key. Xoá một phần tử giữa danh sách thì `count` dịch số các phần tử sau, `for_each` chỉ xoá đúng key đó.
 
 | | `count` | `for_each` |
 |---|---|---|
 | Địa chỉ | `aws_iam_user.u[0]` | `aws_iam_user.u["an"]` |
-| Xoá phần tử giữa | dịch index, thay nhầm | chỉ xoá key đó |
+| Xoá phần tử giữa | dịch index, sửa nhầm | chỉ xoá key đó |
 | Hợp khi | bật/tắt: `count = var.on ? 1 : 0` | danh sách có tên |
 
 **3 ý phải nói:**
 
-1. Danh sách có tên: dùng `for_each`.
-2. `count` chỉ để bật/tắt một resource.
-3. `prevent_destroy` không cứu được khi xoá block.
+1. Danh sách có tên: `for_each`.
+2. Bật/tắt một resource: `count`.
+3. Xoá block là mất luôn `prevent_destroy`.
 
-## 1. Vì sao `count` nguy hiểm?
+## 1. Xoá "an" mà plan đòi sửa cả "binh" và "chi"
 
-Như xếp hàng theo số thứ tự: người số 0 về, cả hàng dịch lên, ai cũng "đổi số". Với DB hay bucket, dịch index nghĩa là xoá rồi tạo lại.
+Danh sách `["an", "binh", "chi"]` tạo bằng `count` nằm trong state là `u[0]`, `u[1]`, `u[2]`. Bỏ "an" đi thì `u[0]` nay phải là "binh", `u[1]` phải là "chi", còn `u[2]` bị xoá. User thì còn đổi tên được. Với S3 bucket, đổi tên nghĩa là xoá bucket cũ rồi tạo bucket mới.
+
+Dùng `for_each` thì địa chỉ đi theo tên, hai người kia không bị đụng tới:
 
 ```hcl
 resource "aws_iam_user" "u" {
@@ -50,18 +52,20 @@ resource "aws_iam_user" "u" {
 }
 ```
 
-## 2. `lifecycle` dùng khi nào?
+## 2. Ba cờ trong `lifecycle`
 
-- **`prevent_destroy = true`**: plan nào xoá resource này thì báo lỗi. Hợp với DB, bucket state.
-- **`create_before_destroy`**: tạo bản mới trước, xoá bản cũ sau; tên phải khác nhau, dùng `name_prefix`.
-- **`ignore_changes = [desired_count]`**: field do autoscaling đổi, Terraform đừng kéo về.
+DB và bucket chứa state nên có `prevent_destroy = true`: plan nào định xoá chúng sẽ báo lỗi.
 
-## 3. `prevent_destroy` không bảo vệ gì?
+`create_before_destroy` tạo bản mới xong mới xoá bản cũ. Hai bản cùng tồn tại một lúc nên tên phải khác nhau, thường dùng `name_prefix`.
 
-Xoá cả block resource khỏi code thì cờ cũng mất theo, Terraform xoá bình thường. Lớp chặn thật nằm ở AWS: `deletion_protection = true` cho RDS, backup, và review dòng `destroy` trong plan.
+`ignore_changes = [desired_count]` dành cho field do autoscaling chỉnh, để Terraform đừng kéo về số trong code.
+
+## 3. PR xoá block thì `prevent_destroy` đi theo
+
+Cờ này nằm trong chính block resource. Xoá block là cờ cũng biến mất, Terraform lên plan xoá như thường. Với RDS, bật thêm `deletion_protection = true` để AWS từ chối lệnh xoá, giữ backup, và đọc kỹ các dòng `destroy` khi review plan.
 
 ## Câu hỏi nối tiếp
 
-- **Đã lỡ dùng `count`, muốn đổi sang `for_each`?** Viết `moved` block cho từng địa chỉ, plan không còn destroy.
-- **Key của `for_each` lấy từ ID resource khác?** Không được: key phải biết lúc plan.
-- **Bẫy:** tin `prevent_destroy` là đủ, rồi một PR xoá block làm mất DB.
+- **Đã lỡ dùng `count`, muốn đổi sang `for_each`?** Viết `moved` block cho từng địa chỉ, plan sẽ không còn destroy.
+- **Key của `for_each` lấy từ ID resource sắp tạo được không?** Không, key phải biết được lúc plan.
+- **Bẫy:** Chỉ dựa vào `prevent_destroy` thì một PR dọn code xoá nhầm block cũng đủ làm mất DB.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Module** là một thư mục `.tf` có **input** (variable) và **output**, gọi như một hàm. Module tốt gói **một khối có nghĩa** (VPC, service ECS kèm IAM), **pin version** và đổi version qua PR.
+Module là một thư mục `.tf` có input và output, gọi như gọi hàm. Nên gói một khối có nghĩa, chẳng hạn VPC hay service ECS kèm IAM.
 
 ```mermaid
 flowchart TD
@@ -40,15 +40,15 @@ flowchart TD
 2. Pin version, nâng qua PR.
 3. Đừng bọc một resource thành module.
 
-## 1. Module tốt trông thế nào?
+## 1. Người gọi chỉ khai tên, image và port
 
-Như ổ cắm chuẩn: bên ngoài chỉ thấy vài lỗ cắm (input, output), bên trong đi dây gì kệ nó.
+Đội khác cần chạy một service ECS. Họ đưa vào ba giá trị đó, còn IAM role, log group và security group thì module tự tạo. Muốn được vậy, giữ ít input, mỗi input có `description`, `type`, `validation` và mặc định an toàn. Output chỉ gồm thứ người gọi cần dùng tiếp, thường là ID và ARN.
 
-- Input ít, có `description`, `type`, `validation`; giá trị mặc định an toàn.
-- Output đủ cho người gọi (ID, ARN), không lộ chi tiết thừa.
-- Không đặt block `provider` trong module con; root truyền vào.
+Block `provider` để ở root rồi truyền vào, đừng đặt trong module con.
 
-## 2. Pin version thế nào?
+## 2. Một commit ở repo module làm đổi prod
+
+Chuyện này xảy ra khi `source` trỏ tới Git mà không có `ref`: `init` trên máy CI mới lấy bản mới nhất của nhánh mặc định, ai vừa merge gì là prod nhận nấy. Khoá version lại:
 
 ```hcl
 module "vpc" {
@@ -60,16 +60,16 @@ module "svc" {
 }
 ```
 
-Đổi tên resource bên trong module là thay đổi phá vỡ: thêm `moved` block và tăng version chính.
+Phía người viết module, đổi tên một resource bên trong cũng là thay đổi phá vỡ, vì địa chỉ trong state đổi theo. Thêm `moved` block và tăng version chính.
 
-## 3. Khi nào không tách module?
+## 3. Lúc chưa nên tách
 
-- Bọc đúng một resource, chỉ đổi tên tham số: thêm một lớp mà không gói gì.
-- Module "làm mọi thứ" với 50 biến và `count` khắp nơi: khó đọc hơn code thẳng.
-- Mới dùng một chỗ: viết thẳng trước, lặp lần hai mới rút ra.
+Mới dùng ở một chỗ thì viết thẳng, tới lần thứ hai hãy rút ra. Khi đó bạn mới biết phần nào thật sự cần thành input.
+
+Module bọc đúng một resource rồi đổi tên tham số chỉ bắt người đọc mở thêm một file. Module 50 biến với `count` khắp nơi còn khó đọc hơn code thẳng.
 
 ## Câu hỏi nối tiếp
 
-- **Thử module mới mà không ảnh hưởng prod?** Nâng version ở dev trước, prod giữ version cũ.
-- **Module lồng nhiều tầng?** Giữ một tầng; lồng sâu làm plan khó đọc.
-- **Bẫy:** `source` Git không có `ref`, module đổi là prod đổi theo.
+- **Thử bản module mới mà không ảnh hưởng prod?** Nâng version ở dev trước, prod giữ version cũ.
+- **Module lồng nhiều tầng có sao không?** Nên giữ một tầng; lồng sâu làm địa chỉ dài và plan khó đọc.
+- **Bẫy:** Pin `?ref=main` thì cũng như chưa pin, vì nhánh vẫn chạy tiếp. Dùng tag hoặc commit SHA.

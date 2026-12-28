@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Workspace** là nhiều state cho **cùng một code và cùng quyền**. Prod cần tách thật: **mỗi môi trường một thư mục, một state, một account AWS riêng**, gọi chung module.
+Workspace cho nhiều state trên cùng một code và thường cùng một quyền. Prod nên có thư mục, state và account AWS riêng, gọi chung module với dev.
 
 | | Workspace | Thư mục riêng |
 |---|---|---|
@@ -36,15 +36,15 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Workspace không phải ranh giới bảo mật.
+1. Workspace không tách quyền.
 2. Prod: thư mục, state, account riêng.
 3. Khác biệt môi trường nằm ở biến.
 
-## 1. Vì sao workspace chưa đủ cho prod?
+## 1. Quên `terraform workspace select dev`
 
-Như một chìa khoá mở cả nhà kho lẫn két sắt: chỉ khác bạn nhớ mở cửa nào. Workspace dùng chung code, chung credentials; tài liệu của HashiCorp cũng nói nó không hợp khi cần tách quyền giữa môi trường.
+Sáng xem prod, chiều quay lại sửa dev, và terminal vẫn đứng ở workspace `prod`. Gõ `terraform apply` lúc này là code dev chạy thẳng lên prod, vì credentials AWS vẫn là một bộ. Thứ duy nhất khác nhau giữa hai workspace là tên state. Tài liệu của HashiCorp cũng nói workspace không hợp khi các môi trường cần quyền riêng.
 
-## 2. Bố cục hay gặp
+## 2. Mỗi môi trường một thư mục
 
 ```text
 repo modules, service/    # code dùng chung, phát hành bằng Git tag
@@ -53,15 +53,16 @@ envs/prod/main.tf         # source = "git::https://git.example.com/infra/modules
 envs/prod/backend.tf      # key = "prod/terraform.tfstate"
 ```
 
-Source Git khoá version bằng `?ref=`; tham số `version` chỉ dùng được với module từ registry. Mỗi thư mục có backend `key` riêng; CI của prod assume role trong **account prod**, dev không có quyền đó.
+Dev đang thử v2.1.0 còn prod vẫn ở v2.0.3. Source Git khoá version bằng `?ref=`, tham số `version` chỉ dùng được với module từ registry.
 
-## 3. Workspace còn dùng vào đâu?
+CI của prod assume role trong account prod, dev không có quyền đó. Có đứng nhầm thư mục thì AWS cũng từ chối. Cái giá là file backend và provider lặp lại ở từng thư mục.
 
-- Môi trường tạm cho từng PR hay từng nhánh, xoá sau khi merge.
-- Cùng hạ tầng lặp ở nhiều region, cùng quyền.
+## 3. Chỗ workspace vẫn tiện
+
+Môi trường tạm cho từng PR: tạo workspace, chạy thử, merge xong thì `destroy`. Cùng một hạ tầng lặp ở nhiều region với cùng quyền cũng hợp.
 
 ## Câu hỏi nối tiếp
 
-- **Code prod và dev lệch nhau dần?** Cùng module, chỉ khác version và biến; nâng dev trước rồi prod.
+- **Làm sao để prod và dev không lệch nhau dần?** Dùng cùng module, chỉ khác version và biến; nâng dev trước rồi tới prod.
 - **Tool như Terragrunt giúp gì?** Bớt lặp file backend và provider giữa các thư mục.
-- **Bẫy:** `if terraform.workspace == "prod"` rải trong code, mỗi môi trường thành một nhánh logic.
+- **Bẫy:** Rải `if terraform.workspace == "prod"` khắp code thì prod chạy một nhánh logic mà dev chưa bao giờ thử. Đưa chỗ khác nhau ra biến.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **module** is a folder of `.tf` files with **inputs** (variables) and **outputs**, called like a function. A good module wraps **one meaningful unit** (a VPC, an ECS service with its IAM), **pins its version** and changes version through a PR.
+A module is a folder of `.tf` files with inputs and outputs, called like a function. It should wrap one meaningful unit, such as a VPC or an ECS service with its IAM.
 
 ```mermaid
 flowchart TD
@@ -40,15 +40,15 @@ flowchart TD
 2. Pin versions, upgrade via PR.
 3. Don't wrap a single resource in a module.
 
-## 1. What does a good module look like?
+## 1. The caller only gives a name, an image and a port
 
-Like a standard wall socket: outside you see a few holes (inputs, outputs); the wiring inside is its own business.
+Another team needs to run an ECS service. They pass those three values, and the module creates the IAM role, log group and security group. To get there, keep inputs few, each with a `description`, `type`, `validation` and a safe default. Outputs are only what the caller uses next, usually IDs and ARNs.
 
-- Few inputs, each with `description`, `type`, `validation`; safe defaults.
-- Outputs the caller needs (IDs, ARNs), nothing extra.
-- No `provider` block in child modules; the root passes it in.
+Keep `provider` blocks in the root and pass them in; don't put them in child modules.
 
-## 2. How do you pin versions?
+## 2. One commit in the module repo changes prod
+
+It happens when `source` points at Git with no `ref`: `init` on a fresh CI machine takes the latest default branch, so prod gets whatever was merged last. Pin the version:
 
 ```hcl
 module "vpc" {
@@ -60,16 +60,16 @@ module "svc" {
 }
 ```
 
-Renaming a resource inside a module is a breaking change: add a `moved` block and bump the major version.
+If you write the module, renaming a resource inside it is a breaking change too, because its address in state changes. Add a `moved` block and bump the major version.
 
-## 3. When not to extract a module?
+## 3. When it's too early to extract
 
-- It wraps exactly one resource and only renames arguments: a layer that wraps nothing.
-- A "does everything" module with 50 variables and `count` everywhere: harder to read than plain code.
-- Used in one place so far: write it inline, extract on the second use.
+Used in one place, write it inline and extract it the second time you need it. By then you know which parts really have to be inputs.
+
+A module that wraps one resource and renames its arguments just makes readers open another file. One with 50 variables and `count` everywhere is harder to read than plain code.
 
 ## Follow-up questions
 
-- **Try a new module version without touching prod?** Bump it in dev first; prod stays on the old version.
-- **Modules nested many levels deep?** Keep one level; deep nesting makes plans hard to read.
-- **Trap:** a Git `source` with no `ref`, so prod changes whenever the module does.
+- **How do you try a new module version without touching prod?** Bump it in dev first; prod stays on the old version.
+- **Is deep nesting a problem?** Keep to one level; deep nesting gives long addresses and plans that are hard to read.
+- **Trap:** Pinning `?ref=main` is the same as not pinning, because the branch keeps moving. Use a tag or a commit SHA.
