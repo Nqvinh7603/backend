@@ -31,16 +31,16 @@ flowchart LR
 :::
 
 ::::sheet
-### What review is for
-Two goals: **quality control** (product and codebase) and **growing people**. As a side effect knowledge spreads and the **bus factor** (how many people can leave before the project stalls) goes up.
+### Goals of code review
+Code review keeps quality up and helps people on the team learn from each other. As more people know the code, the **bus factor** (how many people can leave before the project stalls) goes up.
 
-- Product: bugs, security holes, behaviour that misses requirements
-- Codebase: design, maintainability, consistency
-- People: reviewer and author learn from each other
-- Not a test replacement, not a place for personal taste
+- Find bugs, security holes and behaviour that misses requirements
+- Keep the design consistent and maintainable
+- Reviewer and author learn from each other
+- Review doesn't replace tests or enforce personal taste
 
-### The life of a PR
-The author carries most of the load: **self-review**, write the description, assign reviewers only when CI is green. Big changes get a group review.
+### The pull request review process
+The author self-reviews, writes the description and assigns reviewers only when CI is green. Big changes get a group review.
 
 ```mermaid
 flowchart TD
@@ -55,25 +55,25 @@ flowchart TD
   G -- no --> J["Approve, merge"]
 ```
 
-### Read a PR in order
-Read **description → tests → design files** (interfaces, entities, migrations) → details. Don't read only the diff: bugs hide where something should have changed too.
+### What order to read a pull request in
+Read the description first, then the tests, the design files (interfaces, entities, migrations) and finally the details. Open code outside the diff too, because bugs are often in places that should have changed.
 
-- Changed a return value without checking callers
-- Added an enum value without checking the `switch`es
-- Added a column without a migration
-- Backend: also concurrency, timeouts, security, N+1
+- If a return value changed, check the callers
+- If an enum value was added, check the `switch`es
+- If a column was added, look for the migration
+- In backend code, also check concurrency, timeouts, security, N+1
 
-### Small PRs get real reviews
-Google: about **100 lines** is reasonable, 1,000 is too large. The ~400-line figure comes from SmartBear's study at Cisco, not Google.
+### Pull request size and how to split one
+Google says about 100 lines is reasonable and 1,000 is too large. The often-quoted 400-line figure comes from SmartBear's study at Cisco.
 
 | How to split | Example |
 | --- | --- |
-| Refactor apart from behaviour | Rename the package in its own PR |
+| Separate refactoring from behaviour changes | Rename the package in its own PR |
 | Expand/contract migration | Add column, backfill, then drop old one |
-| Feature flag | Merge parts while still switched off |
+| Feature flag | Merge parts while the feature is off |
 
-### Labelled comments
-Comment on the **code**, not the person; explain why and offer an alternative. **Labels** tell the author what blocks the merge.
+### Comment labels: TODO, NIT, OPTIONAL, FYI
+Comment on the code, explain why and offer an alternative. Labels tell the author which comments block the merge.
 
 | Label | Meaning | Blocks merge? |
 | --- | --- | --- |
@@ -83,47 +83,47 @@ Comment on the **code**, not the person; explain why and offer an alternative. *
 | `FYI` | Just so you know | No |
 
 ### Remember
-- What a machine can check goes in CI: format, lint, ArchUnit, secrets.
-- First response within one working day at most.
+- CI checks format, lint, ArchUnit rules and secrets.
+- Reviewers give a first response within one working day.
 - Praise specifically so the author knows what to keep.
-- Block on fast, reliable checks; fix flaky checks at once.
+- Block merges only on fast, reliable checks, and fix flaky ones at once.
 ### Interview points
-- How many lines is right? → The smaller the better, ~100 per Google.
-- 30 comments about formatting? → Put a formatter in CI; taste becomes NIT.
-- Review becoming a bottleneck? → Small PRs, measured response time, CODEOWNERS.
+- How many lines should a PR have? → The smaller the better; Google suggests about 100.
+- What if a PR gets 30 formatting comments? → Run a formatter in CI and label matters of taste NIT.
+- How do you fix slow reviews? → Split PRs, measure response time, spread reviewers with CODEOWNERS.
 ### Common mistakes
-- Unlabelled comments: every matter of taste becomes a merge condition.
-- Reading only the diff, missing callers and `switch`es that should change.
-- A hard 90% coverage threshold: breeds empty tests to hit the number.
+- Comments have no labels, so matters of taste block the merge too.
+- Reading only the diff misses callers and `switch`es that should change.
+- A hard 90% coverage threshold leads people to write empty tests.
 ::::
 
-## 1. The problem
+## AI produces PRs faster than people can review them
 
 A five-person team turns on coding agents: weekly PRs go from 20 to 55, averaging 900 lines, with 2 days to first review. A 1,500-line PR gets approved after two minutes; a 40-line PR gets 30 comments about naming.
 
-## 2. Key idea
+## Three common code review problems and their fixes
 
-A reviewer's reading capacity is fixed; the amount of code isn't. Review breaks when people read what machines could, or read too much at once. Finding every bug is the job of tests and CI.
+A reviewer can read only so much code carefully in a day, while the amount waiting for review keeps growing. Review stops working when people check what machines could check, or have to read too much at once. Finding every bug is the job of tests and CI.
 
-| Failure mode | Sign | Fix |
+| Problem | Sign | Fix |
 | --- | --- | --- |
-| Rubber stamp | 1,500-line PR approved in 2 minutes | split PRs, set a response-time target |
-| Battlefield | 30 comments about naming | move rules to CI, taste is a `NIT` |
-| Bottleneck | 2-day waits, one senior reviews everything | `CODEOWNERS`, measure time to first review |
+| Approving without reading | 1,500-line PR approved in 2 minutes | split PRs, set a response-time target |
+| Arguing over small details | 30 comments about naming | move rules to CI, label matters of taste `NIT` |
+| Slow reviews | 2-day waits, one senior reviews everything | `CODEOWNERS`, measure time to first review |
 
-### 2.1 Which layer checks what?
+### Splitting review work between CI, AI and people
 
 | Approach | Use when | Don't use when |
 | --- | --- | --- |
 | Peer review before merge | the default; anything touching money, security, schema | docs, small config with fast rollback |
-| AI first pass | diff summaries, common bugs, missing tests | replacing a human signature in high-risk areas |
+| AI first pass | diff summaries, common bugs, missing tests | replacing human approval in high-risk areas |
 | Blocking CI checks | fast, reliable checks: build, tests, format, secrets | slow, flaky checks, or ones needing judgment |
 
-**Comment labels**: `TODO` (bug or risk, blocks merge), `NIT` (small detail), `OPTIONAL` (suggestion), `FYI` (for information), plus `QUESTION` and `PRAISE`. Every `TODO` states the consequence and a fix.
+Give every comment one label: `TODO` (bug or risk, blocks merge), `NIT` (small detail), `OPTIONAL` (suggestion), `FYI` (for information), `QUESTION` or `PRAISE`. Every `TODO` states the consequence and a fix.
 
-## 3. In Java
+## Checking Java architecture rules with ArchUnit
 
-Rules reviewers keep repeating become ArchUnit tests, so nobody has to repeat them:
+Turn the conventions reviewers keep repeating into ArchUnit tests, so CI checks them instead of a person:
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -152,7 +152,7 @@ Other languages: dependency-cruiser for TypeScript, import-linter for Python.
 - Reading order for a PR: description, tests, design files, then details; also open callers, `switch`es and DTOs that should have changed.
 ::::
 
-## 4. Working with AI
+## Using AI in code review
 
 **Hand to AI:** summarizing the diff by risk area, drafting the PR description, proposing how to split a big PR, suggesting missing tests.
 
@@ -163,9 +163,9 @@ Other languages: dependency-cruiser for TypeScript, import-linter for Python.
 - [ ] "No behavior change" comes with evidence: characterization tests written first, not just "tests still green".
 - [ ] PRs over ~400 meaningful changed lines were asked to split, even when an agent wrote them.
 
-## 5. Exercises
+## Exercises
 
-### Exercise 1: Review an AI-written endpoint
+### Exercise 1: Review an AI-written order search endpoint
 
 An agent opens a PR "Add an API to search orders by status, tested manually". Write labelled comments, each `TODO` with a consequence and a fix.
 
@@ -195,21 +195,21 @@ public List<OrderDto> search(@RequestParam String status, @RequestParam String f
 5. **TODO**: no pagination, `SELECT *`: a common status returns hundreds of thousands of rows.
 6. **QUESTION**: is there a list of valid `status` values? If so, use an enum.
 
-"Tested manually" with a few real statuses exposes none of these: review reads failure and load behavior, not just the happy path.
+"Tested manually" with a few real statuses exposes none of these. A reviewer also has to consider what happens on errors and under heavy load, beyond the case where everything works.
 ::::
 
-### Exercise 2: Read the team's review metrics
+### Exercise 2: Analyze a team's code review metrics
 
 After three months with agents: median time to first review 31 hours; median PR 870 lines; 58% of PRs over 500 lines approved in under 5 minutes; 40% of comments about formatting and naming; one senior reviews 70% of PRs. Diagnose it and name three things to do this week.
 
 ::::deep[Solution 2]
-All three failure modes from section 2.
+This team has all three problems from the table near the top of the post.
 
-1. Turn on blocking formatter and linter checks in CI, and treat taste as `NIT`: most of that 40% disappears.
+1. Turn on blocking formatter and linter checks in CI, and label matters of taste `NIT`: most of that 40% disappears.
 2. `CODEOWNERS` by directory; the senior is required only in high-risk areas.
 3. A size convention (warn above 400 meaningful changed lines) for people and agents alike, written into `AGENTS.md`; target first review within one working day.
 
-A 5-minute approval of a 500-line PR is a signal, not a crime: ask the reviewer what they relied on.
+A 5-minute approval of a 500-line PR is a sign worth looking into. Ask the reviewer what they based the approval on before blaming anyone.
 ::::
 
 ## Summary
@@ -218,7 +218,7 @@ A 5-minute approval of a 500-line PR is a signal, not a crime: ask the reviewer 
 - CI for hard rules, AI for the first pass, humans for design, behavior and risk.
 - Only small PRs get really read; split with separate refactors, stacked PRs, feature flags.
 - Every comment has a label; only `TODO` blocks, with a consequence and a fix.
-- A rule repeated twice becomes a machine check.
+- When you have to repeat a convention a second time, turn it into an automated CI check.
 
 Further reading: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
 

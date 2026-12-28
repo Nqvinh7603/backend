@@ -18,43 +18,43 @@ An agent knows only what is written in the repo and what a machine reports back.
 :::
 
 ::::sheet
-### What an agent needs
-| Need | Where it lives |
+### What a coding agent needs
+| Need | Where to put it |
 | --- | --- |
 | Build, test, run-locally commands | AGENTS.md |
 | Mandatory conventions | ArchUnit, linters, tests |
-| Fast feedback | module tests < 60 s |
-| Knowing where to edit | package by feature, clear names |
-| Forbidden actions | hooks, permissions, CI |
+| Fast feedback | Module tests under 60 seconds |
+| Knowing where to edit | Packages by feature, clear names |
+| Forbidden actions | Hooks, permissions, branch protection |
 
-### AGENTS.md
-An open format, "a README for agents". Codex, Copilot coding agent, Cursor, Gemini CLI and others read it; the file closest to the edited directory wins. Claude Code reads AGENTS.md when the repo has no CLAUDE.md, or imports it with `@AGENTS.md`.
+### The AGENTS.md instruction file
+AGENTS.md is a README for agents, read by Codex, Copilot coding agent, Cursor and Gemini CLI. The file closest to the edited directory takes priority. Claude Code reads it when the repo has no CLAUDE.md, or when CLAUDE.md has the line `@AGENTS.md`.
 
-### Which rule goes where
-- Needs context, flexible → AGENTS.md
-- Must always hold → automated check
-- Must never happen → hooks, permissions, CI block it
-- Needs judgment → human review
+### Choosing AGENTS.md, a test or a hook
+- General guidance goes in AGENTS.md
+- Mandatory conventions become tests
+- Forbidden actions are blocked by hooks and permissions
+- Anything needing judgment goes to a human reviewer
 
 ### Remember
-- Keep context files short (Claude Code advises < 200 lines per file).
-- A review comment repeated 3 times becomes a check.
-- Error messages carry a reason and a fix.
+- Keep AGENTS.md short; Claude Code advises under 200 lines.
+- Turn a review comment into a test the third time you write it.
+- Error messages should give a reason and a fix.
 ### Interview points
-- How do you make a codebase agent-friendly? → Fast feedback, machine-checked conventions.
-- Is AGENTS.md enough? → No; it's context, not law.
-- Measuring it? → Share of agent PRs merged without changes, test loop time.
+- How do you make a codebase agent-friendly? → Make tests fast and check conventions with tests.
+- Is AGENTS.md enough? → No, because nothing forces the agent to follow it.
+- How do you measure it? → Track agent PRs merged without changes, and test time.
 ### Common mistakes
-- An 800-line AGENTS.md copied from the README.
-- "Never do X" rules that live only in a context file.
-- Flaky tests leading the agent to disable tests to go green.
+- AGENTS.md runs to 800 lines because it copies the README.
+- A ban is written only in AGENTS.md and nothing blocks the action.
+- Flaky tests lead the agent to disable tests so CI passes.
 ::::
 
 A team handed a coding agent 60 tickets in one month. 24 PRs were sent back, for the same reasons over and over: controllers calling repositories directly, `LocalDateTime.now()` all over the place, `@Disabled` on tests that failed. The reviewers were annoyed, since everyone on the team knows these things.
 
 The agent doesn't. It has what is in the repo and what the machine prints when it runs a command. Someone in their first week at the company lacks exactly the same information, but they can turn to the person next to them and ask. The agent guesses and carries on.
 
-## Write down what the agent is guessing
+## Writing an AGENTS.md for coding agents
 
 Start with an `AGENTS.md` at the root of the repo. Think of it as a README for agents. Codex, Copilot coding agent, Cursor and Gemini CLI all read it. Claude Code reads it too when the repo has no `CLAUDE.md`; if you already have one, add the line `@AGENTS.md` to it.
 
@@ -73,11 +73,11 @@ The most useful part is the test command with its running time. Once the file is
 
 Keep it short. Claude Code advises staying under 200 lines, because agents follow long files less reliably. Documentation for one module can stay in that module, with a single line here pointing to it.
 
-## The third time you say it, make it a test
+## Checking architecture conventions with ArchUnit tests
 
-AGENTS.md is only advice. Claude Code's own documentation says plainly that the file is context and nothing enforces it. Tell the agent "controllers don't call repositories" and most of the time it listens, until the one time it forgets.
+AGENTS.md is only advice. Claude Code's own documentation says plainly that the file is context and nothing enforces it. Tell the agent "controllers don't call repositories" and most of the time it does as told, but sooner or later it will miss one.
 
-So when a machine can check a convention, let it. In Java, ArchUnit turns architecture conventions into ordinary JUnit tests:
+So when a convention can be checked automatically, write it as a test. In Java, ArchUnit turns architecture conventions into ordinary JUnit tests:
 
 ```java
 @AnalyzeClasses(packages = "com.shop", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -101,15 +101,15 @@ class ArchitectureTest {
 
 The text in `because(...)` appears in the failure message, so write it as an instruction for the fix. An agent that reads "inject java.time.Clock" knows what to do on the next run. The second rule only catches `LocalDateTime.now()` without arguments; if your code also uses `Instant.now()` or `LocalDate.now()`, add rules for those.
 
-Switch these on in an old repo and you will almost certainly see a wall of red. `FreezingArchRule` records the violations you already have and reports only new ones, so you can clean up the rest gradually. TypeScript has dependency-cruiser and Python has import-linter for the same job.
+Switch these on in an old repo and you will almost certainly see a lot of violations. `FreezingArchRule` records the violations you already have and reports only new ones, so you can clean up the rest gradually. TypeScript has dependency-cruiser and Python has import-linter for the same job.
 
 Whether a function name is clear or the business logic is right still takes a human reader. But when you write the same comment for the third time and a machine could check it, make it a test. The agent can write the rule for you, as long as you see it fail on a piece of bad code before you trust it.
 
-## Some things have to be blocked up front
+## Blocking risky actions with hooks, permissions and branch protection
 
 If the agent edits a migration that has already run, reads `.env` or pushes straight to `main`, hearing about it from CI is too late. Block these with hooks, with the permissions you give the agent, and with branch protection.
 
-## A test suite that takes 14 minutes
+## Making tests fast enough for the agent to fix its own errors
 
 The full suite of the team from the beginning took 14 minutes, so the agent ran only the tests for the file it had just changed and opened the PR. Its working loop looks like this:
 
@@ -123,13 +123,13 @@ flowchart LR
 
 The faster the feedback comes back, the more the agent fixes on its own before you have to read the PR. Aim for module tests under 60 seconds. Separating unit tests from integration tests, sharing one set of Testcontainers across the suite and removing every `Thread.sleep` usually gets you most of the way.
 
-Flaky tests, the ones that pass and fail at random, do more harm than slow ones. After a few reruns that turn green, people and agents alike conclude that red can be ignored, and `@Disabled` starts showing up in PRs.
+Flaky tests, the ones that pass and fail at random, do more harm than slow ones. After a few reruns that turn green, people and agents alike conclude that failing tests can be ignored, and `@Disabled` starts showing up in PRs.
 
 After a month, look at two numbers: what share of the agent's PRs were merged without changes, and how many seconds one module's tests take. To put these checks in a pipeline, see [CI/CD for Spring Boot backends](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
 
 ## Exercises
 
-### Exercise 1: Which lines stay in AGENTS.md
+### Exercise 1: Choose what belongs in AGENTS.md
 
 The AI drafted a five-line AGENTS.md for you. Which lines stay, which become a test, and which do you delete?
 
@@ -144,17 +144,17 @@ The AI drafted a five-line AGENTS.md for you. Which lines stay, which become a t
 ::::deep[Solution 1]
 1. Delete. It can't be checked and doesn't change what the agent does.
 2. Keep. This is the line an agent needs most, and it comes with a running time.
-3. Keep a short line and add an ArchUnit rule. If you write "never", a machine should be watching.
+3. Keep a short line and add an ArchUnit rule. If you write "never", there should be a test for it.
 4. Delete it now and change the password: it is already in the Git history, so removing the line isn't enough. Write "get the staging connection from the vault" instead.
-5. Keep. One line of directions is cheaper than copying the whole payment document in here.
+5. Keep. One line pointing to the payment document keeps this file short, with no need to copy the whole thing in here.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: Fix a flaky test using LocalDateTime.now() and Thread.sleep
 
 For two weeks, 30% of the agent's PRs fail CI in `OrderExpiryTest`, and a rerun passes. In the last three PRs the agent added `@RetryingTest(3)` or `@Disabled` and wrote "flaky test, unrelated". The test uses `LocalDateTime.now()` and `Thread.sleep(1000)`. What is the cause, what do you do in the next 15 minutes, and what is the real fix?
 
 ::::deep[Solution 2]
-The test relies on the real clock and one second of sleep. On a busy CI machine one second isn't enough, so it fails at random. The agent can't tell that from a real failure and takes the shortest route to green.
+The test relies on the real clock and one second of sleep. On a busy CI machine one second isn't enough, so it fails at random. The agent can't tell that from a real failure and picks the quickest way to make CI pass.
 
 In the next 15 minutes, send back the PRs that add `@Disabled` or retries, and open an issue saying this test is flaky so nobody else wastes time on it.
 
