@@ -1,6 +1,6 @@
 ---
 title: "Ví dụ đặt phòng khách sạn: API, chống overbooking và kế hoạch triển khai Spring Boot"
-description: "Danh sách API, chống overbooking bằng update có điều kiện, idempotency key, cấu trúc package, controller, service, truy vấn tìm kiếm, các mốc triển khai và chiến lược test với Testcontainers."
+description: "20 luồng tranh một phòng cuối cùng và 3 người đặt được. Bài này sửa bằng một câu UPDATE có điều kiện, xử lý việc app gửi lại request, rồi viết test nhiều luồng để biết chắc là đã hết."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -14,21 +14,7 @@ coverIcon: "springboot"
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  R["POST /bookings<br/>+ Idempotency-Key"] --> U["UPDATE room_inventory<br/>WHERE total - booked >= qty"]
-  U -->|"số dòng = số đêm"| OK["201 + Location"]
-  U -->|"thiếu đêm"| RB["rollback, 409"]
-  R -.->|"gửi lại"| UQ["UNIQUE (user_id, key):<br/>trả booking cũ"]
-```
-
-- Tìm: `GET` + query param; đặt: `POST /bookings` + `Idempotency-Key` → 201 + `Location`, hết phòng 409.
-- Chống overbooking bằng **một UPDATE có điều kiện** `total - booked >= qty`; số dòng ≠ số đêm thì rollback.
-- Chốt chặn idempotency thật là `UNIQUE (user_id, idempotency_key)`, không phải câu `findBy...` đầu method.
-- Package theo tính năng, trong chia layer controller → service → repository; khoá bằng ArchUnit.
-- Test trên MySQL thật (Testcontainers): 20 thread tranh 1 phòng → đúng 1 thành công.
-
-**Đọc tiếp nếu:** pet project của bạn có chức năng đặt chỗ và chưa có test đồng thời nào.
+Đọc số phòng rồi mới trừ là để hở một khe cho người khác chen vào, nên gộp cả hai vào một câu `UPDATE` có điều kiện và so số dòng bị đổi với số đêm. Request gửi lại được chặn bằng khoá duy nhất trong database, rồi trả về đơn đã có. Cả hai chỉ đáng tin khi có test nhiều luồng chạy trên đúng loại database của production.
 :::
 
 ::::sheet
@@ -99,31 +85,13 @@ Nhiều unit test ở đáy, ít E2E ở đỉnh. Giá trị nhất là **test �
 - Gọi `this.create(...)` trong cùng class, bỏ qua transaction.
 ::::
 
-## 1. Vấn đề
+Bản đầu của hàm đặt phòng viết rất tự nhiên: đọc số phòng trống, còn đủ thì trừ đi và lưu đơn. Test một luồng xanh. Bạn viết thêm một test cho 20 luồng cùng đặt căn phòng cuối, và có 3 đơn thành công.
 
-Bản đầu của `create` đọc số phòng trống, đủ thì trừ và lưu booking. Test một luồng xanh. Chạy 20 thread cùng đặt phòng cuối cùng: 3 booking thành công. App mobile gửi lại request khi mạng chập: thêm booking thứ tư.
+Thêm `@Transactional` cũng vậy, vì hàm vốn đã có. Transaction giữ cho mọi thứ cùng lưu hoặc cùng bỏ, nó không ngăn hai người cùng đọc thấy "còn 1".
 
-## 2. Ý chính
+## Kiểm tra và trừ trong cùng một câu lệnh
 
-Như quầy vé: chỉ xé vé khi ghế còn trống **ngay lúc xé**, không phải lúc khách hỏi "còn ghế không". Đọc rồi mới ghi (**check-then-act**) để hở một khoảng cho request khác chen vào.
-
-Gộp "kiểm tra" và "trừ" vào **một câu UPDATE có điều kiện** trên mọi đêm. InnoDB `UPDATE` đọc bản mới nhất và giữ khoá ghi tới commit, nên request thứ hai chờ rồi không cập nhật được dòng nào. Thành công **khi và chỉ khi số dòng bị ảnh hưởng bằng số đêm**; thiếu thì ném `RuntimeException` để rollback cả các đêm đã trừ.
-
-| Cách chống overbooking | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Update có điều kiện** | mặc định: một câu SQL, không đọc trước | điều kiện quá phức tạp để viết trong SQL |
-| `SELECT ... FOR UPDATE` | kiểm tra nhiều bước trong Java | khoá nhiều dòng không cùng thứ tự: deadlock |
-| Khoá lạc quan (`version`) | contention thấp | phòng hot, ngày lễ: retry liên tục |
-| Giữ chỗ trên Redis có TTL | tải rất cao (flash sale) | pet project: thêm hệ thống, hai nguồn sự thật |
-
-### 2.1 API và cấu trúc code
-
-- **Tìm** là `GET /api/v1/hotels?city=&sleeps=&checkin=&checkout=`: chỉ đọc, cache được, chia sẻ link được. Lỗi dạng **Problem Details** (RFC 9457).
-- **Đặt** là `POST /api/v1/bookings` kèm header `Idempotency-Key`: 201 + `Location`, hết phòng 409, coupon không hợp lệ 422.
-- **Package theo tính năng** (`hotel`, `inventory`, `booking`), bên trong `api → application → infra`: không đi ngược, không nhảy cóc; entity không ra khỏi service. Khoá quy tắc bằng **ArchUnit**.
-- **Số đêm** theo nửa mở `[checkin, checkout)`, nhất quán giữa tồn kho, số đêm và giá. "Hôm nay" theo múi giờ khách sạn: inject `Clock`, không dùng `@FutureOrPresent` với JVM chạy UTC.
-
-## 3. Trong Java
+Khe hở nằm giữa lúc đọc và lúc ghi. Nếu database vừa kiểm tra vừa trừ trong một câu thì không còn khe nào:
 
 ```java
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
@@ -134,7 +102,19 @@ public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Ro
           AND total_rooms - booked_rooms >= :qty""", nativeQuery = true)
     int reserve(long roomTypeId, LocalDate checkin, LocalDate checkout, int qty);
 }
+```
 
+Bảng `room_inventory` từ [phần 1](https://steelreed.com/posts/pet-project-thuc-hanh/) có một dòng cho mỗi đêm. Khách ở ba đêm thì câu này phải đổi được ba dòng. Người tới sau chờ khoá dòng của người tới trước, và khi được chạy thì MySQL kiểm điều kiện trên số liệu mới nhất, thấy hết phòng, nên không đổi dòng nào.
+
+Đổi được ít hơn số đêm nghĩa là có đêm đã kín. Lúc đó ném một `RuntimeException`, những đêm vừa trừ cũng được trả lại. Để ý `stay_date < :checkout`: khách trả phòng ngày 5 thì không chiếm đêm mùng 5. Viết nhầm thành `<=` là lệch một đêm ở mọi đơn.
+
+Khoá trước bằng `SELECT … FOR UPDATE` cũng đúng, và cần tới khi phải kiểm tra nhiều bước bằng Java. Mình để nó làm lựa chọn thứ hai, vì khoá bị giữ lâu hơn. Khoá lạc quan với cột `version` thì hợp chỗ ít tranh chấp. Phòng ngày lễ ai cũng bấm thì phần lớn sẽ phải thử lại.
+
+## App gửi lại, khách có hai đơn
+
+Khách bấm đặt trên điện thoại, mạng chập, app không nhận được câu trả lời nên gửi lại. Server thấy hai yêu cầu hợp lệ. Muốn phân biệt, app phải gửi kèm một mã sinh ra lúc khách bấm, để trong header `Idempotency-Key`, và gửi lại thì giữ nguyên mã cũ. Database giữ khoá duy nhất trên cặp người dùng và mã đó.
+
+```java
 @Transactional
 public BookingResponse create(long userId, String idemKey, CreateBookingRequest req) {
     int nights = (int) ChronoUnit.DAYS.between(req.checkin(), req.checkout());
@@ -147,44 +127,67 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-Hai request cùng key đến đồng thời đều không thấy booking cũ qua `findBy...`; request thứ hai vi phạm `UNIQUE`, bắt `DataIntegrityViolationException` ở **ngoài** `create` (transaction đó đã bị đánh dấu rollback-only, nhờ vậy số đêm vừa trừ cũng được trả lại) rồi đọc booking đã có trong transaction mới. Tiền là `BigDecimal`, so bằng `compareTo` (`2.0` không `equals` `2.00`).
+Lần thứ hai vi phạm `UNIQUE`, cả transaction bị bỏ, số phòng vừa trừ cũng được trả lại. Bắt lỗi đó ở bên ngoài `create`, đọc đơn đã có rồi trả về cho app. Bắt ở bên trong thì không được, vì transaction ấy đã hỏng. Chỗ gọi phải nằm ở một bean khác, nếu không `@Transactional` sẽ [không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/). Bài 1 còn một cái bẫy ngay ở đoạn này.
 
-::::deep[Chiến lược test]
-- **Unit**: `PricingService` (giá theo đêm, phí, coupon, làm tròn), quy tắc trạng thái booking.
-- **Integration trên MySQL thật** (Testcontainers): H2 không giống MySQL về khoá và `CHECK`. Test chính: khoá còn 1 phòng, 20 thread đặt cùng lúc qua `CountDownLatch`, kỳ vọng đúng 1 thành công, 19 nhận `RoomUnavailableException`, `booked_rooms` = `total_rooms`.
-- **Idempotency**: hai request cùng key song song, kỳ vọng một booking.
-- **API**: MockMvc kiểm 201 + `Location`, 409 dạng `application/problem+json`, 400 khi `checkout <= checkin`.
-- **Kiến trúc**: ArchUnit test controller không gọi repository, `domain` không phụ thuộc `api`.
-- Các mốc M0 (skeleton, CI) tới M6 (load test p95 < 300 ms ở 50 req/s): mốc nào cũng có định nghĩa "xong" đo được.
-::::
+Đơn mới ở trạng thái chờ và giữ phòng 15 phút. Một job dọn những đơn quá hạn, cũng bằng câu lệnh có điều kiện `WHERE status = 'PENDING'`, để khách vừa trả tiền xong thì job không huỷ mất.
 
-## 4. Làm việc với AI
+## API nói gì với bên gọi
 
-**Giao cho AI:** controller, DTO có Bean Validation, mapper, test MockMvc, cấu hình Testcontainers.
+Tìm phòng là `GET /api/v1/hotels` với điều kiện nằm trên URL, nên chép link gửi bạn bè được. Đặt phòng là `POST /api/v1/bookings`, thành công trả 201 kèm địa chỉ của đơn mới, hết phòng trả 409. Phân biệt 409 với 400 rất đáng: 400 là "bạn gửi sai", còn 409 là "bạn gửi đúng nhưng muộn mất rồi", và app sẽ hiện hai màn hình khác nhau.
 
-**Tự kiểm:**
+"Hôm nay" cũng là một chỗ dễ lệch. Server chạy giờ UTC, khách sạn ở Hà Nội, lúc 6 giờ sáng thì server vẫn nghĩ là hôm qua. Truyền `Clock` vào và tính theo múi giờ của khách sạn.
 
-- [ ] Không có check-then-act trên tồn kho; số dòng bị đổi được so với số đêm.
-- [ ] Có `UNIQUE (user_id, idempotency_key)` và xử lý `DataIntegrityViolationException`.
-- [ ] Ngoại lệ nghiệp vụ là unchecked; `create` được gọi qua proxy.
-- [ ] Test đồng thời chạy trên MySQL thật, không H2.
-- [ ] "Hôm nay" lấy từ `Clock` theo múi giờ khách sạn.
+## Hai mươi luồng trên MySQL thật
 
-## 5. Bài tập
+Test đáng viết nhất của dự án này: còn đúng 1 phòng, 20 luồng cùng chờ ở một `CountDownLatch` rồi cùng chạy. Mong đợi 1 đơn thành công, 19 lần `RoomUnavailableException`, và `booked_rooms` bằng `total_rooms`. Chạy test này trên bản cũ trước để thấy nó đỏ, nếu không bạn chưa biết nó có bắt được lỗi không.
 
-### Bài 1: Duyệt `create` "đã chống overbooking"
+Dùng Testcontainers để chạy đúng MySQL. H2 khoá dòng theo cách khác, nên xanh trên H2 không nói được gì. Kể được test này lúc phỏng vấn, kèm con số 3 đơn trước khi sửa, thuyết phục hơn nhiều so với câu "em có xử lý đồng thời".
 
-AI viết: `if (inventoryRepo.available(roomTypeId, checkin, checkout) >= qty) { inventoryRepo.decrement(...); bookings.save(...); }` trong `@Transactional`, kèm test một luồng xanh. Tìm lỗi, nêu test chứng minh, sửa.
+## Làm phần nào trước
+
+Code thì chia theo tính năng: `hotel`, `inventory`, `booking`, mỗi thư mục có controller, service, repository của nó. Sửa chuyện đặt phòng thì chỉ mở một thư mục. Thứ tự làm cũng nên theo mốc chạy được: bộ khung có CI, tìm phòng, đặt phòng kèm test nhiều luồng, rồi mới đo tải xem có đạt 300 ms ở 50 request mỗi giây không.
+
+## Bài tập
+
+### Bài 1: Đặt được rồi mà app báo hết phòng
+
+Hàm bọc ngoài `create` do AI viết như sau. Khách đặt trúng căn phòng cuối cùng, mạng chập, app gửi lại với cùng mã, và nhận 409 hết phòng. Vì sao, và sửa thế nào?
+
+```java
+public BookingResponse book(long userId, String idemKey, CreateBookingRequest req) {
+    try {
+        return bookingService.create(userId, idemKey, req);
+    } catch (DataIntegrityViolationException e) {
+        return bookings.findByUserIdAndIdempotencyKey(userId, idemKey)
+                .map(BookingResponse::from).orElseThrow(() -> e);
+    }
+}
+```
 
 ::::deep[Lời giải Bài 1]
-- Check-then-act: hai request cùng đọc "còn 1", cùng trừ. `@Transactional` ở isolation mặc định không chặn (đọc thường là snapshot).
-- Test: Testcontainers MySQL, phòng còn 1, 20 thread qua `CountDownLatch`; đếm booking: > 1.
-- Sửa: một `UPDATE ... WHERE total_rooms - booked_rooms >= :qty` trên mọi đêm, so số dòng với số đêm, thiếu thì ném `RuntimeException`. Giữ `CHECK (booked_rooms BETWEEN 0 AND total_rooms)` làm lưới cuối.
+Lần gửi lại chạy `reserve` trước. Phòng cuối đã bị chính khách này lấy, nên `reserve` đổi 0 dòng và ném `RoomUnavailableException`. Code chưa kịp tới lúc chèn đơn, nên `UNIQUE` không có cơ hội lên tiếng.
+
+Tìm đơn theo mã trước khi đặt, và khi gặp một trong hai lỗi thì tìm lại lần nữa:
+
+```java
+public BookingResponse book(long userId, String idemKey, CreateBookingRequest req) {
+    var existing = bookings.findByUserIdAndIdempotencyKey(userId, idemKey);
+    if (existing.isPresent()) return BookingResponse.from(existing.get());
+    try {
+        return bookingService.create(userId, idemKey, req);
+    } catch (DataIntegrityViolationException | RoomUnavailableException e) {
+        return bookings.findByUserIdAndIdempotencyKey(userId, idemKey)
+                .map(BookingResponse::from).orElseThrow(() -> e);
+    }
+}
+```
+
+Câu tìm đầu tiên lo cho lần gửi lại tới sau. Câu tìm trong `catch` lo cho hai request tới cùng lúc, khi cả hai đều chưa thấy đơn nào. Test: còn 1 phòng, gửi hai lần cùng mã, một lần nối tiếp và một lần song song, lần nào cũng phải nhận về cùng một đơn.
 ::::
 
-### Bài 2: Mở rộng yêu cầu: huỷ phòng
+### Bài 2: Thêm việc huỷ phòng
 
-Product muốn "huỷ miễn phí nếu còn hơn 24 giờ trước check-in". Viết BDD và chỉ ra những gì phải đổi.
+Sản phẩm muốn "huỷ miễn phí nếu còn hơn 24 giờ trước giờ nhận phòng". Viết các kịch bản, rồi chỉ ra những gì phải đổi.
 
 ::::deep[Lời giải Bài 2]
 ```gherkin
@@ -202,18 +205,10 @@ Scenario: Huỷ hai lần
   Then 200 cùng trạng thái, số phòng không bị cộng lần nữa
 ```
 
-Phải đổi: thêm chuyển `CONFIRMED/PENDING → CANCELLED`; câu trả phòng có điều kiện `WHERE status IN ('PENDING','CONFIRMED')` để chỉ trả một lần; "24 giờ trước check-in" tính theo múi giờ khách sạn, nên cần cột `time_zone` cho hotel. Yêu cầu nhỏ kéo theo đổi schema: nên phát hiện ở bước spec.
+Đơn cần đường đi mới từ chờ hoặc đã xác nhận sang đã huỷ. Trả phòng phải đi kèm điều kiện: đổi trạng thái với `WHERE status IN ('PENDING','CONFIRMED')`, được 1 dòng mới cộng phòng lại. Nếu không, huỷ hai lần là dư ra một phòng không có thật.
+
+Câu "24 giờ trước giờ nhận phòng" tính theo giờ của khách sạn, nên bảng khách sạn cần thêm cột múi giờ. Một dòng yêu cầu mà phải đổi bảng, và viết kịch bản trước là để thấy điều đó sớm.
 ::::
-
-## Tóm tắt
-
-- Check-then-act gây overbooking; một UPDATE có điều kiện thì không.
-- So số dòng bị đổi với số đêm; `RuntimeException` rollback các đêm đã trừ.
-- Chốt chặn idempotency là `UNIQUE`, không phải `findBy`.
-- Package theo tính năng, ba layer, khoá bằng ArchUnit.
-- Test trên MySQL thật: 20 thread tranh 1 phòng, đúng 1 thắng.
-
-Đọc tiếp: [Phần 3: Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2).
 
 ## Từ vựng tiếng Anh
 

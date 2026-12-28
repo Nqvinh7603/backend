@@ -1,6 +1,6 @@
 ---
 title: "Requirements analysis and data design through a hotel booking example"
-description: "Using a hotel booking example to turn a vague brief into a verifiable spec (open questions, scope, BDD, measurable NFRs), then designing the entities, reviewing the design, the ERD and the DDL, seen through a senior engineer's eyes, then applying the method to the E-Learning pet project."
+description: "The brief is one sentence: users search for a hotel and book a room. We go from there to the things worth asking, scenarios you can check, a few numbers, and only then the tables, including why a single available_rooms column isn't enough."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -13,21 +13,7 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 > **Backend practice** series: **1. Requirements and data design** · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Open questions"] --> P["Scope + out of scope"]
-  P --> B["BDD"]
-  B --> N["Measurable NFRs"]
-  N --> D["Entities, review, DDL"]
-```
-
-- The process: open questions → scope (including "out of scope") → BDD → NFRs with numbers → design.
-- NFRs need a number, a load and a way to measure: "p95 < 300 ms at 50 req/s", not "must be fast".
-- Inventory per **room type × night** (`room_inventory`), not an `available_rooms` column.
-- The last safety net: `CHECK` (MySQL 8.0.16+) and a unique idempotency key in the DB.
-- A booking stores a **price snapshot**; money uses `DECIMAL`, never `FLOAT/DOUBLE`.
-
-**Read on if:** you're starting a pet project with nothing but a vague one-line brief.
+Before you open the IDE, write down what the brief leaves out and settle the answers yourself. Turn each requirement into a scenario or a number you can measure, because only those can be checked. For room booking, availability has to be stored per night, and the database has to be the last line of defence.
 :::
 
 ::::sheet
@@ -98,38 +84,19 @@ Five changes before production; the biggest is per-night inventory. A booking st
 - E-Learning: updating lesson progress and enrollment in two transactions.
 ::::
 
-## 1. The problem
+You pick a hotel booking site as your pet project. The brief is one sentence: "users search hotels by location, number of guests and dates, view the details, then book a room". It sounds clear enough, so that evening you open the IDE and create a room type table with an `available_rooms` column that goes down by one on each booking.
 
-The brief: "users search hotels by location, guests and dates; view details; then book". A dev opens the IDE and adds an `available_rooms` column to the room type. A week later, December bookings eat January's rooms, and two people both book the last room.
+A week later, bookings for December have used up January's rooms as well. Then two people both manage to book the last room. Fixing the first problem means changing the table, and changing the table means changing most of the code you have written.
 
-## 2. Key idea
+## What to ask first
 
-A specification is the blueprint before building. In a pet project you decide yourself and **write down the assumptions**.
+Both bugs were in the brief, in the parts where it says nothing. Read it again and underline every vague word. Is "location" a city name or a radius around a point? Are weekends priced differently? How long do you hold a room for someone who hasn't paid? And the one most often skipped: what if two people press book on the last room at the same time?
 
-| Step | What to do | Example |
-| --- | --- | --- |
-| **Open questions** | list what's unclear | is "location" a city or coordinates? does price vary by date? **what if two people book the last room?** |
-| **Scope** | write down "out of scope" too, to stop scope creep | out: real payments, cancellations/refunds, multiple currencies |
-| **BDD** | Given / When / Then covering happy path, edge cases, errors | see section 3 |
-| **NFRs with numbers** | a number + a load + how to measure | search p95 < 300 ms at 50 req/s; never overbook |
-| **Design** | nouns become entities, then review where it will break | the 5 spots below |
+At work you ask whoever wrote the requirement. In a pet project there is nobody to ask, so you answer yourself and write it down, including the things you decide not to do. The first version might have no real payments, no cancellations and no other currencies. That "not doing" list saves you from still being stuck on version one three months later. In an interview it also shows that you know what you left out and why.
 
-### 2.1 Five places the first design breaks
+## Write the answers as scenarios
 
-| # | First design | Fix |
-| --- | --- | --- |
-| 1 | One `available_rooms` column | **`room_inventory`**: room type × night, total rooms, booked, that night's price |
-| 2 | Bookings without a status | `PENDING → CONFIRMED → COMPLETED`, or `CANCELLED`/`EXPIRED` |
-| 3 | Images and amenities as comma-separated text | `hotel_image`, `amenity` tables + a join table |
-| 4 | Reviews not tied to a stay | a unique `booking_id`: no "fake" reviews |
-| 5 | Money as `FLOAT/DOUBLE` | `DECIMAL`; the booking stores the price at booking time, not a join to the current price |
-
-| Enforcing rules | Use when | Don't use when |
-| --- | --- | --- |
-| DB constraints (`CHECK`, `UNIQUE`, FK) | invariants that must never break: no overbooking, no duplicate bookings | business rules that change often (coupons, promotions) |
-| Checks in code | friendly error messages, complex rules | as the only safety net |
-
-## 3. Worked example
+"No double bookings" is a wish. To know whether it is done, turn it into a concrete story with a beginning and an end:
 
 ```gherkin
 Scenario: Two people race for the last room
@@ -142,6 +109,20 @@ Scenario: Resending the same request
   When I resend exactly that request with the same key
   Then I get the original booking back, with no second booking
 ```
+
+This Given, When, Then style is called BDD. The nice part is that each scenario turns directly into a test, and writing them brings out cases you hadn't thought of. The second scenario usually only appears when somebody asks: what if the network drops and the app sends it again?
+
+Don't write scenarios for everything. The normal path, a few failures, and the places where two people compete are enough for a first version.
+
+## "Fast" needs a number
+
+Then there are the requirements that aren't features, such as "search must be fast". Nobody can get that wrong, and nobody can check it either. Add three things and it becomes usable: a threshold, a load, and a way to measure. For example: "95% of searches answer in under 300 ms at 50 requests per second, measured with k6 against 10,000 hotels".
+
+The first number may be a guess. Guessing and then measuring is still better, because when it comes out at 900 ms you know you need an index, while with the word "fast" you can argue all evening.
+
+## One row per night
+
+Now for the tables. What you have to answer is "does this room type have space from the 2nd to the 5th?", and each night in that range has a different number of free rooms. So store one row per room type per night, and keep that night's price there too:
 
 ```sql
 CREATE TABLE room_inventory (
@@ -157,61 +138,43 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-Before 8.0.16, MySQL accepts `CHECK` syntax and ignores it. Each BDD scenario becomes a test; the "never overbook" NFR becomes a concurrency test plus a constraint.
+The `CHECK` line is the last net. If the code has a race, or somebody runs an UPDATE by hand, the database still won't let the booked rooms exceed the total. MySQL before 8.0.16 accepts this syntax and quietly ignores it, so check by trying to insert a bad row. `UNIQUE (user_id, idempotency_key)` does the same for the resend scenario.
 
-::::deep[Applying it to E-Learning]
-- **Open questions**: how many teachers per course; what "lesson completed" means (90% of the video watched? the student clicks?); when an enrolment moves START → PROCESSING → DONE; can you rate before finishing.
-- **BDD**: enrol in a course; duplicate enrolment (409); finishing the last lesson marks the course DONE; you can't mark a lesson from another course.
-- **NFRs**: "my courses" p95 < 300 ms with 50 enrolments per student; progress updates p95 < 150 ms and idempotent.
-- **Trap**: `user_course.status` and `user_course_lesson.status` are two sources for one truth. Update both in **one transaction**, write down the rule for adding lessons to a DONE course, and run a reconciliation query regularly.
-::::
+Rules that must never break belong in the database like this. Rules that change often, such as discount codes, belong in the code, where you can edit them quickly and return a decent error message.
 
-## 4. Working with AI
+Look over the booking table once more. It has to store the price at booking time and not look up the current one, because if the hotel raises its price next week, old bookings mustn't change. Money is `DECIMAL`, since `DOUBLE` drifts after a few additions. And it needs a status from the start: on hold, confirmed, expired, cancelled.
 
-**Delegate to AI:** listing open questions from the brief, drafting BDD, generating the ERD and DDL from the entity list.
+[Part 2](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/) writes the statement that takes rooms from this table so that two people can't both win.
 
-**Check yourself:**
+## Exercises
 
-- [ ] There's an "out of scope" list and written assumptions.
-- [ ] Every NFR has a number, a load and a measurement method.
-- [ ] There are scenarios for concurrent contention and resent requests.
-- [ ] Inventory is per night, not one total column; money is `DECIMAL`.
-- [ ] Key invariants have DB constraints, not just code checks.
+### Exercise 1: A database for a messaging app
 
-## 5. Exercises
-
-### Exercise 1: Design a messaging app's database
-
-Users chat 1–1 or create group rooms. AI proposes two message tables: `direct_message(sender, receiver, …)` and `group_message(group_id, …)`. How would you design it?
+Users message each other one to one, or create rooms for several people. The AI proposes two tables: `direct_message(sender, receiver, …)` and `group_message(group_id, …)`. How would you design it?
 
 ::::deep[Solution to Exercise 1]
-- **Treat a 1–1 chat as a conversation** with exactly two members: one `conversation` table, one `conversation_member(conversation_id, user_id, last_read_message_id)`, one `message(conversation_id, sender_id, content, created_at, deleted_at)`. Two message tables double the queries and code.
-- A `direct_key` column = "lower id:higher id" + unique: two people only ever have **one** 1–1 chat, even when both click "message" at once.
-- `last_read_message_id` instead of a per-message read table: one row per person per room instead of per person per message.
-- Load older messages with keyset pagination: `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`, not `OFFSET`.
-- Billions of messages: partition/shard by `conversation_id`.
+Two message tables mean that every later feature, from search to deleting a message, has to be written twice. Treat a private chat as a room that has two people. That leaves three tables: `conversation`, `conversation_member(conversation_id, user_id, last_read_message_id)` and `message(conversation_id, sender_id, content, created_at)`.
+
+Two people who press "message" on each other at the same moment could create two rooms. Prevent that with a `direct_key` column that joins the two ids, smaller first, and make it unique.
+
+For read receipts, you only need to remember the last message each person has seen, which is `last_read_message_id`. Storing every message for every person means 100 rows per message in a room of 100.
+
+Load older messages with `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`. With `OFFSET`, scrolling gets slower the further up you go.
 ::::
 
-### Exercise 2: Review AI-written NFRs
+### Exercise 2: Rewrite the AI's requirements
 
-AI wrote: "The system must be fast, stable, secure and easy to scale". Rewrite it as 4 verifiable NFRs for hotel booking.
+The AI wrote: "The system must be fast, stable, secure and easy to scale". Rewrite it as requirements you can check for the booking site.
 
 ::::deep[Solution to Exercise 2]
-- **Fast**: search p95 < 300 ms at 50 req/s with 10,000 hotels; verified with a k6 load test.
-- **Stable**: 99.9% monthly availability (~43 minutes downtime); an uptime monitor.
-- **Correct**: rooms booked per night ≤ total rooms; a concurrency test + `CHECK`. Bookings idempotent by `Idempotency-Key` for 24 hours.
-- **Secure**: only the booking's owner or an admin can view it; authorization tests. Drop "easy to scale", or turn it into a threshold ("handles 5x current load by adding instances").
+Fast: 95% of searches under 300 ms at 50 requests per second with 10,000 hotels, measured with k6.
+
+Stable: up 99.9% of each month, which allows about 43 minutes of downtime, monitored from outside. For a pet project on one machine, 99% is more honest.
+
+Secure: only the booking's owner and an admin can see it, with a test that logs in as someone else and expects an error.
+
+Drop "easy to scale", or turn it into "adding one instance handles twice the load". The most important requirement is also missing: on no night may the booked rooms exceed the total, checked by a test where many threads book at once.
 ::::
-
-## Summary
-
-- Open questions → scope → BDD → NFRs with numbers → design.
-- The most skipped question: two people booking the last room.
-- Inventory per room type × night; bookings store a price snapshot.
-- Money is `DECIMAL`; invariants get `CHECK` and `UNIQUE` in the DB.
-- Write down assumptions and the out-of-scope list.
-
-Next: [Part 2: APIs and overbooking](/en/posts/pet-project-api-va-trien-khai).
 
 ## Useful phrases for interviews
 

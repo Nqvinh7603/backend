@@ -1,6 +1,6 @@
 ---
 title: "Bên trong Java Collections: ArrayList, LinkedList, ArrayDeque và HashMap"
-description: "ArrayList tăng kích thước thế nào, vì sao LinkedList và Stack hiếm khi là lựa chọn đúng, HashMap tính hash, treeify và resize ra sao, Sequenced Collections của Java 21, bảng Big-O tổng hợp, và tự viết lại ArrayList, LinkedList."
+description: "100.000 tài khoản vào HashMap mất 38 ms, đổi đúng một dòng trong hashCode thì mất gần 5 phút. Mở HashMap, ArrayList, LinkedList và ArrayDeque ra xem bên trong có gì, để đoán được lúc nào chúng chậm và lúc nào chúng giữ rác."
 date: 2026-11-17
 area: dsa
 level: senior
@@ -13,22 +13,7 @@ tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequence
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · **4. Bên trong ArrayList, HashMap**
 
 :::summary
-```mermaid
-flowchart LR
-  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
-  M --> I["index = hash & (n - 1)"]
-  I --> T["table[index]"]
-  T --> B1["Node"] --> B2["Node"]
-  T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
-```
-
-- `ArrayList`: mảng cấp phát lazy, 10 ô ở lần `add` đầu, đầy thì tăng ~1,5 lần; `add` cuối là O(1) **amortized**.
-- `LinkedList` thường thua cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node ~24 byte, rải rác trong heap.
-- Stack và queue dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
-- `HashMap`: index = `hash & (n - 1)`; bucket ≥ 8 node và table ≥ 64 thì thành cây; vượt 0,75 thì gấp đôi.
-- Key mutable: đổi field tham gia `hashCode` sau `put` thì không `get` lại được.
-
-**Đọc tiếp nếu:** bạn sắp phỏng vấn senior Java, hoặc từng thấy `HashMap.get` trả `null` cho key vừa `put`.
+Biết bên trong một collection là mảng hay là các mẩu nối nhau thì tự đoán được nó nhanh chậm ở đâu. `HashMap` sống nhờ `hashCode` tốt và key không đổi. Danh sách thì `ArrayList`, ngăn xếp và hàng đợi thì `ArrayDeque`, còn hàng đợi giữa các thread phải có giới hạn.
 :::
 
 ::::sheet
@@ -127,86 +112,61 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 - Key sai cả `hashCode` lẫn `equals` thì index hỏng khác hôm nay thế nào?
 ::::
 
-## 1. Vấn đề
+Đưa 100.000 tài khoản vào `HashMap` với key bình thường, đo được 38 mili giây. Giữ nguyên mọi thứ, chỉ sửa `hashCode()` của key thành `return 42`, thì mất 282 giây, gần 5 phút. Chương trình vẫn đúng, `equals` vẫn đúng, không có cảnh báo nào.
 
-Cache phiên đăng nhập dùng `HashMap<Session, User>` với `Session` có field `lastSeen` tham gia `hashCode`. Mỗi lần cập nhật `lastSeen`, entry "biến mất": `get` trả `null`, map phình lên **2 triệu entry** không ai lấy lại được, rồi `OutOfMemoryError`.
+Muốn hiểu vì sao thì phải nhìn vào cái mảng nằm bên trong.
 
-## 2. Ý chính
+## HashMap đi thẳng tới một ngăn
 
-Mỗi collection là một cấu trúc cụ thể: mảng, mảng vòng, danh sách liên kết, bảng băm. Biết cấu trúc là suy ra được chi phí và bẫy.
+`HashMap` giữ một mảng các ngăn (bucket), số ngăn luôn là luỹ thừa của 2. Khi bạn `put` hay `get`, nó gọi `hashCode()` của key, trộn các bit cao xuống thấp, rồi lấy vài bit cuối làm số ngăn. Không phải tìm, nó biết ngay cần mở ngăn nào. Trong ngăn có thể có vài key khác nhau, lúc đó nó mới dùng `equals` để nhận ra đúng cái cần.
 
-| Cấu trúc | Bên trong | Bẫy |
-| --- | --- | --- |
-| `ArrayList` | mảng, đầy thì tạo mảng `old + (old >> 1)` rồi copy | lần resize tốn O(n): spike latency |
-| `LinkedList` | node đôi (item, next, prev) | `get(i)` O(n); cache kém; GC vất vả |
-| `ArrayDeque` | mảng vòng, `head`/`tail` chạy vòng | không nhận `null` |
-| `HashMap` | mảng bucket lũy thừa 2, list hoặc cây trong bucket | key mutable; `hashCode()` hằng số dồn mọi key vào một bucket |
+```mermaid
+flowchart LR
+  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> T["table[index]"]
+  T --> B1["Node"] --> B2["Node"]
+  T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
+```
 
-Tăng theo cấp số nhân nên tổng copy cho n lần `add` là O(n). Tăng theo hằng số cộng (`+10` mỗi lần) mới sai: O(n²).
+Cứ quá 75% số ngăn thì nó gấp đôi mảng, nên bình thường mỗi ngăn chỉ có một hai phần tử, và tra một lần gần như không tốn gì. `return 42` phá đúng chỗ này: cả 100.000 key chui vào một ngăn.
 
-### 2.1 Dùng gì khi nào?
+Java có lưới đỡ. Ngăn đã có 8 phần tử mà còn thêm, và mảng có từ 64 ngăn, thì ngăn đó đổi từ danh sách sang cây đỏ-đen. Nhưng cây cần biết đi trái hay đi phải, và khi mọi hash bằng nhau thì nó phải dựa vào `compareTo`. Cũng đo với 100.000 tài khoản, key xấu có `Comparable` chỉ mất 173 mili giây. Key xấu mà không có `Comparable` thì cây không giúp được, đó là con số 5 phút.
 
-| Cần | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `ArrayList` | truy cập index, thêm cuối, biết trước kích thước thì `new ArrayList<>(n)` | chèn xoá đầu liên tục |
-| `ArrayDeque` | stack, queue một luồng | cần `null` hay đa luồng |
-| `HashMap` | tìm theo key, O(1) trung bình | đa luồng: `ConcurrentHashMap` |
-| `TreeMap` | key có thứ tự, range | chỉ cần tìm chính xác |
-| `ArrayBlockingQueue` | producer/consumer có **backpressure** | queue không giới hạn: dồn việc tới OOM |
+Ít ai viết `return 42`. Cái gặp ngoài đời là key có thể thay đổi: `hashCode` tính trên một field, `put` xong field đó đổi, và `get` đi tới một ngăn khác. Bài 2 là hậu quả của nó.
 
-`List.of(...)` immutable; `Arrays.asList(...)` có kích thước cố định và bọc mảng gốc.
+## ArrayList đầy thì dọn sang mảng lớn hơn
 
-## 3. Trong Java
+`ArrayList` là một mảng cộng với một số đếm. Lần `add` đầu tiên nó xin 10 ô, đầy thì xin mảng mới lớn hơn khoảng 1,5 lần rồi chép hết sang. Lần chép đó tốn O(n), nhưng mảng càng lớn thì càng lâu mới phải chép lại, nên chia đều ra mỗi `add` vẫn là O(1). Người ta gọi như vậy là amortized.
 
-Key immutable, queue có giới hạn, stack bằng `ArrayDeque`.
+Tăng theo tỉ lệ là điều làm nên chuyện. Nếu mỗi lần chỉ thêm 10 ô thì tổng công chép thành O(n²). Khi biết trước số phần tử, viết `new ArrayList<>(10_000)` là khỏi chép lần nào.
+
+## LinkedList thua ngay ở chỗ nó được khen
+
+Sách hay viết `LinkedList` chèn vào giữa là O(1). Đúng, nếu bạn đã đứng sẵn ở đó. Còn thường thì bạn phải đi từ đầu tới vị trí cần chèn, mỗi bước là nhảy sang một node nằm đâu đó trong bộ nhớ, và CPU phải chờ. `ArrayList` phải dịch các phần tử phía sau, nhưng đó là một lần chép khối nhớ liền nhau, việc mà CPU làm rất nhanh. Mỗi node của `LinkedList` còn tốn khoảng 24 byte, so với 4 byte cho một ô của `ArrayList`.
+
+Mình chưa gặp mấy chỗ `LinkedList` là lựa chọn đúng. Ngay cả khi thêm bớt ở hai đầu, `ArrayDeque` cũng hơn: nó là một mảng chạy vòng, không tạo node nào. Dùng nó cho cả ngăn xếp lẫn hàng đợi, thay cho class `Stack` cũ mà method nào cũng `synchronized`.
+
+## Hàng đợi giữa hai thread phải biết từ chối
+
+Khi một thread bỏ việc vào và thread khác lấy ra, câu cần nghĩ là bên lấy chậm hơn thì sao. Hàng đợi không giới hạn thì cứ dài ra tới khi `OutOfMemoryError`, thường vào đúng giờ cao điểm. Cho nó một con số:
 
 ```java
-record SessionKey(String id) {}                       // record: equals, hashCode theo id, bất biến
-Map<SessionKey, User> sessions = new HashMap<>();
-sessions.put(new SessionKey("s1"), user);
-sessions.get(new SessionKey("s1"));                   // user
-
 Deque<Integer> stack = new ArrayDeque<>();
 stack.push(1); stack.push(2);
 stack.pop();                                          // 2
 
 BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false khi đầy: báo quá tải thay vì OOM
-
-List<Integer> ids = new ArrayList<>(10_000);          // biết trước: không resize
-ids.add(42);
-ids.getLast();                                        // Java 21, thay ids.get(ids.size() - 1)
 ```
 
-Ngôn ngữ khác: Go `map` và slice (`append` cũng tăng theo cấp số nhân); Python `dict` và `list` cùng ý tưởng.
+`offer` trả về `false` là lúc bạn còn quyết được: trả 503, bỏ bớt, hay chờ. Cách để bên chậm ghìm bên nhanh lại như vậy gọi là backpressure. Nhớ là `Executors.newFixedThreadPool` dùng hàng đợi không giới hạn, muốn có giới hạn phải tự tạo `ThreadPoolExecutor`.
 
-::::deep[HashMap và ArrayList: chi tiết hay bị hỏi]
-- Hash được trộn bằng `h ^ (h >>> 16)` vì `& (n - 1)` chỉ lấy các bit thấp. Table luôn lũy thừa 2 để dùng `&` thay cho `%`.
-- Resize gấp đôi: mỗi entry hoặc giữ index, hoặc dịch thêm đúng `oldCapacity`; không cần tính lại hash.
-- Table nhỏ hơn 64 thì resize thay vì treeify; cây giảm còn 6 node thì về lại list. Cho phép một key `null` (bucket 0).
-- Nhiều luồng cùng `put` vào `HashMap` có thể mất dữ liệu.
-- `ArrayList.remove(index)` dịch phần tử bằng `System.arraycopy` rồi gán ô cuối `null`; tự viết mà quên bước này là memory leak.
-- `modCount` cho iterator **fail-fast**: sửa list khi đang duyệt ném `ConcurrentModificationException`. Đó là cơ chế lộ bug, không phải đồng bộ.
-- `ArrayList<Integer>` tốn hơn `int[]` nhiều lần do boxing (mỗi `Integer` ~16 byte).
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** chọn collection theo mẫu truy cập, test hiệu năng với JMH, cài lại một cấu trúc để học.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Key của `HashMap`, phần tử của `HashSet` immutable (record, `String`).
-- [ ] Không dùng `Stack`, `Vector`, `Hashtable` trong code mới.
-- [ ] Queue giữa producer và consumer có giới hạn.
-- [ ] `HashMap` không bị nhiều thread cùng ghi.
-- [ ] Không sửa collection trong for-each; dùng `removeIf` hoặc `Iterator.remove()`.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt `ArrayList` tự viết
 
-AI viết, mô tả "đã test add một phần tử". Tìm lỗi, nêu test chứng minh, sửa.
+AI viết và ghi "đã test add một phần tử". Tìm lỗi, nêu test chứng minh, rồi sửa.
 
 ```java
 class MyList {
@@ -220,33 +180,29 @@ class MyList {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `capacity` không bao giờ được gán, luôn 0. Lần đầu `size == capacity` đúng, mảng lên 1 ô. Lần hai `size = 1 ≠ 0` nên không tăng, `array[1]` ném `ArrayIndexOutOfBoundsException`.
-- Tăng thêm 1 ô mỗi lần (nếu sửa đúng điều kiện) là tăng hằng số: n lần `add` tốn O(n²) copy.
+`capacity` không được gán ở đâu cả nên luôn là 0. Lần thêm đầu, `size == capacity` đúng, mảng lên 1 ô. Lần hai `size` là 1, điều kiện sai, mảng không lớn thêm và bạn nhận `Index 1 out of bounds for length 1`. Test thêm 3 phần tử là đỏ ngay.
 
-Test: `add` 3 phần tử rồi kiểm `size() == 3`; và một test 100.000 phần tử đo thời gian.
-
-Sửa: bỏ `capacity`, so `size == array.length`; tăng `Math.max(10, old + (old >> 1))`; dùng generic `<E>`.
+Bỏ `capacity` đi, so `size == array.length`. Sửa xong vẫn còn một lỗi nữa: mỗi lần chỉ lớn thêm một ô, nên n lần thêm tốn O(n²). Tăng lên `Math.max(10, old + (old >> 1))`, và thêm một test với 100.000 phần tử để thấy khác biệt.
 ::::
 
-### Bài 2: Đọc sự cố map phình to
+### Bài 2: Heap tăng 200 MB mỗi giờ
 
-Sau release, heap tăng đều 200 MB mỗi giờ; histogram: `HashMap$Node` tăng không ngừng, nằm trong `SessionCache.map`. Code: `map.put(session, user)` khi đăng nhập, `session.touch()` (cập nhật `lastSeen`) mỗi request, `map.get(session)` để kiểm tra. Chẩn đoán, sửa.
+Sau một bản release, heap tăng đều 200 MB mỗi giờ. Histogram cho thấy `HashMap$Node` cứ nhiều lên, nằm trong `SessionCache.map`. Code gọi `map.put(session, user)` khi đăng nhập, `session.touch()` ở mỗi request để cập nhật `lastSeen`, và `map.get(session)` để kiểm tra. `hashCode` của `Session` tính trên cả `lastSeen`. Chuyện gì xảy ra, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-**Chẩn đoán:** `lastSeen` tham gia `hashCode`. Sau `touch()`, hash đổi, `get` tìm sai bucket và trả `null`; code đăng nhập lại và `put` thêm entry mới. Entry cũ vẫn bị map giữ nhưng không ai lấy được: memory leak.
+Sau `touch()`, `hashCode` ra số khác nên `get` mở nhầm ngăn và trả `null`. Người dùng bị coi là chưa đăng nhập, đăng nhập lại, `put` thêm một entry mới. Entry cũ vẫn nằm trong map mà không ai tìm tới được nữa, và GC không dọn vì map còn giữ nó.
 
-**Sửa:** key là `record SessionKey(String id)`, immutable; `lastSeen` nằm trong value. Dùng cache có giới hạn và TTL (Caffeine) thay cho `HashMap` trần. Thêm test: `put`, đổi trạng thái, `get` vẫn ra.
+Key chỉ nên chứa thứ không đổi, còn `lastSeen` chuyển sang phần value:
+
+```java
+record SessionKey(String id) {}                       // record: equals, hashCode theo id, bất biến
+Map<SessionKey, User> sessions = new HashMap<>();
+sessions.put(new SessionKey("s1"), user);
+sessions.get(new SessionKey("s1"));                   // user
+```
+
+Sửa key rồi thì map này vẫn chỉ có vào mà không có ra. Dùng Caffeine với kích thước tối đa và thời hạn, nó cũng chịu được nhiều thread, điều mà `HashMap` không làm được. Test: `put`, gọi `touch()`, `get` vẫn phải ra.
 ::::
-
-## Tóm tắt
-
-- `ArrayList` tăng ~1,5 lần nên `add` cuối O(1) amortized.
-- `LinkedList` hiếm khi đúng; stack và queue dùng `ArrayDeque`.
-- `HashMap`: `hash & (n - 1)`, cây khi bucket ≥ 8 và table ≥ 64, gấp đôi khi vượt 0,75.
-- Key phải immutable; đa luồng dùng `ConcurrentHashMap`.
-- Queue production có giới hạn để có backpressure.
-
-Đọc thêm: [Phần 3: TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator).
 
 ## Từ vựng tiếng Anh
 

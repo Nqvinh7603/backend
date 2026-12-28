@@ -1,6 +1,6 @@
 ---
 title: "Operating systems for backend engineers: kernel, system calls, processes and threads"
-description: "The kernel and system calls, user mode and kernel mode, processes, threads and the PCB, context switches, the Linux scheduler, and how they show up in the JVM and in containers: 1:1 threads, virtual threads, CPU quotas, PID 1 and SIGTERM."
+description: "A pod uses only 40% of its CPU yet sometimes answers 50 to 100 ms late, and every deploy drops a few requests. In both cases the operating system is doing its job. This post goes from those two problems to quotas, threads, system calls and SIGTERM."
 date: 2026-11-18
 area: concurrency
 level: mid
@@ -13,21 +13,7 @@ tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 > **Operating systems for backend engineers** series: **1. Kernel, processes and threads** · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
 :::summary
-```mermaid
-flowchart TB
-  A["Applications: JVM, PostgreSQL, Nginx"] -->|"system call"| K["Kernel"]
-  K --> C["CPU: the scheduler hands out time slices"]
-  K --> M["Memory"]
-  K --> D["Disks, network cards"]
-```
-
-- A **system call** is a trap into kernel mode, ~100 ns to a few µs; the harm comes from calling it too often.
-- To Linux, a thread is just a task sharing page tables; Java platform threads are 1:1, virtual threads M:N.
-- Linux load average also counts tasks waiting on disk, so high load doesn't always mean a CPU shortage.
-- A CPU limit is a quota per 100 ms period: low average usage can still be **throttled**, raising p99.
-- A shell-form `ENTRYPOINT` makes `sh` PID 1, and Java never receives SIGTERM.
-
-**Read on if:** you've seen load 40 with idle CPUs, `unable to create native thread` with heap to spare, or requests cut off on every deploy.
+A container's CPU limit is counted per 100 ms, so a pod with low average usage can still be made to stand and wait. Java threads are operating system threads, with limits of their own outside the heap. During a deploy, only process number 1 in the container gets the shutdown signal, so make sure that process is Java.
 :::
 
 ::::sheet
@@ -83,7 +69,7 @@ flowchart TD
 ```
 
 ### Signals and PID 1
-Stopping a pod: Kubernetes sends **SIGTERM** to PID 1, waits 30 seconds, then **SIGKILL**. A shell-form `ENTRYPOINT` makes `sh` PID 1, and it doesn't forward signals.
+Stopping a pod: Kubernetes sends **SIGTERM** to PID 1, waits 30 seconds, then **SIGKILL**. A shell-form `ENTRYPOINT` usually makes `sh` PID 1, and `sh` doesn't forward signals.
 
 - Exec form: `["java", "-jar", "app.jar"]`
 - Or `exec java $JAVA_OPTS -jar app.jar`
@@ -102,107 +88,90 @@ Stopping a pod: Kubernetes sends **SIGTERM** to PID 1, waits 30 seconds, then **
 ### Common mistakes
 - Raising `-Xmx` for `unable to create native thread`.
 - Unbuffered `FileInputStream.read()` per byte: one syscall per byte.
-- Shell-form `ENTRYPOINT`: Java misses SIGTERM, no graceful shutdown.
+- A start script without `exec`: Java misses SIGTERM, no graceful shutdown.
 ::::
 
-## 1. The problem
+The dashboard says the pod uses only 40% of the CPU it was given. Even so, p99 now and then jumps by 50 to 100 ms, at no particular time. The log says nothing and the code says nothing, because the slow part sits underneath both.
 
-A pod uses **40%** of its CPU limit, yet p99 occasionally gains 50–100 ms. The same week, every deploy fails 0.5% of requests with 502, and the log never shows "Commencing graceful shutdown".
+That same week, about 0.5% of requests fail with 502 on every deploy. The two sound unrelated, but the answer to each is in the operating system.
 
-## 2. Key idea
+## Eight threads spend the budget in 12.5 ms
 
-The **kernel** is the only part that touches hardware directly. Applications in **user mode** read files or send packets through system calls. Reading a file byte by byte without a buffer is one syscall per byte.
+`limits.cpu: 1` sounds like "one core", but it is a share of time. In every 100 ms, all the threads in the container together may use 100 ms of CPU. If the node has 8 cores and 8 of your threads happen to compute at once, the share is gone after 12.5 ms. For the remaining 87.5 ms the whole container stands still, including the thread that is answering a customer. This is called throttling.
 
-A **process** has its own memory; **threads** run inside it and share that memory. To Linux, a thread is a `task_struct` sharing page tables. `top -H -p <pid>` lists each thread.
+The dashboard averages over a minute, so it doesn't show. The kernel's own counter does:
 
-| Symptom | Root cause | Check with |
-| --- | --- | --- |
-| Load 40 on 8 cores, CPU idle | load includes tasks waiting on disk (`D`) | `vmstat 1` columns `wa`, `b`; `iostat -x 1` |
-| `unable to create native thread` | hit `ulimit -u`, `pids.max`, or out of virtual memory for stacks | `ls /proc/<pid>/task \| wc -l` |
-| p99 up despite low usage | quota used up within the 100 ms period | `nr_throttled` in `cpu.stat` |
-| Requests cut during deploys | Java isn't PID 1 and never gets SIGTERM | exit code 137 instead of 143 |
+```bash
+kubectl exec <pod> -- cat /sys/fs/cgroup/cpu.stat   # nr_throttled climbing steadily means throttling
+```
 
-### 2.1 Why does a container get throttled?
+For an API that needs steady response times, I usually set only the CPU request and leave out the limit. The request still reserves your share when the node is busy, and you can use more when it is idle. The price is that a misbehaving pod can take CPU from its neighbours, so on a node shared by several teams you still want a limit, just a generous one.
 
-`limits.cpu: 1` means every 100 ms, all threads together get 100 ms of CPU. 8 threads on 8 cores burn the quota in 12.5 ms, then **the whole container** freezes for 87.5 ms. Usage is averaged per minute; the quota is counted per 100 ms.
+If you remove the limit, remember one thing. The JVM looks at the quota to guess how many cores it has, and from that picks the number of threads for the GC and the `ForkJoinPool`. Without a quota it sees the whole node, and on a 64-core machine it creates a lot of threads. Set `-XX:ActiveProcessorCount` to state the number you want.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| CPU limit | you must contain noisy neighbours on the node | latency-sensitive services with many parallel threads |
-| CPU request only | API services needing a stable p99 | tight nodes needing hard isolation |
-| Virtual threads | I/O-bound work | pure CPU work |
+## Java threads are on Linux's books
 
-The JVM derives `availableProcessors()` from the quota (GC threads, `ForkJoinPool`); override with `-XX:ActiveProcessorCount`.
+Who decides which thread gets to run? The kernel, the core of the operating system. It lets each thread run for a few milliseconds and then switches to another. Every Java platform thread is a real thread that the kernel has to schedule, and `top -H -p <pid>` lists them one by one.
 
-## 3. In practice
+A switch costs a few microseconds, plus the time while the CPU's caches are still cold. So for pure computation, having more threads than cores only adds the cost of switching back and forth.
 
-An exec-form Dockerfile: Java is PID 1.
+Waiting for a database or an HTTP call is different, because a waiting thread uses no CPU. Virtual threads were made for this: thousands of them share a few real threads, and whichever is waiting gives up its place.
+
+One error that often gets the wrong treatment is `OutOfMemoryError: unable to create native thread`. People see OutOfMemory, raise `-Xmx`, and it fails even sooner. Thread stacks live outside the heap, so a bigger heap leaves less room for threads. Count them with `ls /proc/<pid>/task | wc -l`, compare with `ulimit -u` and the container's `pids.max`, then look for the place that creates threads without a limit.
+
+The kernel also stands between you and the hardware. Your code isn't allowed to touch the disk or the network card itself. It has to ask the kernel, and each request is a system call that costs from about 100 nanoseconds to a few microseconds. Once is nothing. Read a file byte by byte without a buffer and you ask once per byte, and a 20 MB file takes several seconds. That story is in [part 3](https://steelreed.com/en/posts/io-model-epoll-va-file-descriptor/).
+
+## Who gets the shutdown signal during a deploy
+
+To replace a pod, Kubernetes sends SIGTERM to process number 1 in the container, waits 30 seconds, and kills it with SIGKILL if it is still there. When Spring Boot gets SIGTERM, it finishes the requests in progress and then stops; this has been the default since 3.4. That leaves one condition: process number 1 has to be Java.
 
 ```dockerfile
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre-noble
 COPY app.jar /app/app.jar
 # exec: Java replaces the shell as PID 1 and receives SIGTERM
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-Stopping a pod: SIGTERM to PID 1, wait `terminationGracePeriodSeconds` (30 s by default), then SIGKILL. Exit 143 is SIGTERM, 137 is SIGKILL. Spring Boot below 3.4 needs `server.shutdown=graceful`; it is the default since 3.4. To count a process's syscalls: `strace -c -f -p <pid>` (slows it badly, use briefly).
+The word `exec` makes the difference: Java takes the shell's place and doesn't sit underneath it. To check quickly, run `cat /proc/1/cmdline` in the pod and look at the exit code. 143 means Java stopped by itself after SIGTERM, 137 means it was killed by SIGKILL.
 
-::::deep[Context switches, the scheduler, and sequential versus interleaved]
-- A **context switch** saves the old thread's registers and loads the new one: 1–5 µs directly, more indirectly because caches and the TLB go cold. Switching processes also swaps page tables.
-- Many **voluntary** switches (yielding for I/O or locks) signal waiting; many **involuntary** ones (time slice used up) signal too many threads for the cores, or quota throttling.
-- Since Linux 6.6 the scheduler is **EEVDF** (CFS before that): fair sharing in time slices of a few ms, plus virtual deadlines for latency-sensitive tasks.
-- Pure CPU work on 1 core, 16 jobs of 50 ms each: run one after another, the first finishes at 50 ms and the average is ~425 ms; interleaved in small slices, every job finishes near 800 ms. With I/O waits or fairness needs, interleaving wins. Don't put CPU-bound and I/O-bound work in the same pool.
-- `System.nanoTime()` usually doesn't enter the kernel thanks to the **vDSO** (~20 ns), except on some VMs whose clocksource doesn't support it.
-::::
-
-## 4. Working with AI
-
-**Hand to AI:** Dockerfiles, Kubernetes manifests, summarising `vmstat` output and thread dumps.
-
-**Check in AI-written code:**
-
-- [ ] `ENTRYPOINT` is exec form or uses `exec`; Java is PID 1.
-- [ ] Graceful shutdown is on (default since Spring Boot 3.4) and the grace period exceeds the shutdown time.
-- [ ] Latency-sensitive services have no tight CPU limit, or `nr_throttled` has been checked.
-- [ ] Thread counts are bounded; no new thread per request.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a Dockerfile
 
-The AI wrote the Dockerfile below, calling it "standard, with `JAVA_OPTS`". Every deploy, ~0.5% of requests fail with 502 and the log never shows "Commencing graceful shutdown". Why, and how do you fix it?
+The AI wrote these two files with the note "uses exec form, shuts down gracefully". On every deploy about 0.5% of requests fail with 502, and the log never shows "Commencing graceful shutdown". Why, and how do you fix it?
 
 ```dockerfile
-FROM eclipse-temurin:21-jre
-COPY app.jar /app/app.jar
-ENTRYPOINT java $JAVA_OPTS -jar /app/app.jar
+FROM eclipse-temurin:25-jre-noble
+COPY app.jar start.sh /app/
+ENTRYPOINT ["/app/start.sh"]
+```
+
+```bash
+#!/bin/sh
+java $JAVA_OPTS -jar /app/app.jar
 ```
 
 ::::deep[Solution to Exercise 1]
-Shell form makes `/bin/sh -c` PID 1; `sh` doesn't forward SIGTERM to Java, Spring never shuts down gracefully, and the pod is SIGKILLed after 30 seconds (exit 137).
+The Dockerfile does use exec form, but what it runs is the script. Process number 1 is `sh` and Java is its child. SIGTERM reaches `sh`, `sh` doesn't pass it on, and 30 seconds later the whole pod gets SIGKILL with exit code 137.
 
-Fix: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]`. Add `server.shutdown: graceful`, `spring.lifecycle.timeout-per-shutdown-phase: 20s`, `terminationGracePeriodSeconds: 40`, and a `preStop` `sleep 5`, because removing the endpoint from the Service happens in parallel with SIGTERM.
+One word fixes it: `exec java $JAVA_OPTS -jar /app/app.jar`.
+
+A few 502s may remain, because Kubernetes removes the pod from the Service in parallel with sending SIGTERM. Add a `preStop` that sleeps for 5 seconds, and set `terminationGracePeriodSeconds` above the sleep plus the shutdown time, for example 40 seconds. Details are in [the graceful shutdown post](https://steelreed.com/en/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+
+`ENTRYPOINT java $JAVA_OPTS -jar app.jar` without square brackets deserves suspicion as well. Some shells step aside for Java and some don't, so don't rely on it.
 ::::
 
-### Exercise 2: Read a high-load incident
+### Exercise 2: Load 40 with an idle CPU
 
-An 8-core machine has load average 40, `top` shows 12% user CPU, `vmstat 1` shows `b` = 30 and `wa` = 70. API p99 rises from 200 ms to 4 s. A colleague proposes adding 8 cores. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+An 8-core machine shows a load average of 40. `top` reports 12% user CPU. In `vmstat 1`, column `b` is 30 and `wa` is 70. API p99 has gone from 200 ms to 4 seconds. A colleague suggests adding 8 cores. What do you think, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** Linux load counts tasks waiting on disk (`D`). `b` = 30 and `wa` = 70 mean an I/O bottleneck, not a CPU shortage; more cores won't help.
-- **15 minutes:** `iostat -x 1` to find the disk at ~100% `%util` with high `await`; `iotop` or `pidstat -d 1` to find the heavy writer (often log floods, backups, a hung NFS mount). Pause it.
-- **Root fix:** asynchronous logging or a lower log level, separate data and log disks, backups outside peak hours; alert on disk `await`.
+More cores won't help. Load average on Linux also counts threads waiting for the disk. `b` at 30 and `wa` at 70 say that the CPU is idle and everyone is queueing at the disk.
+
+In the first 15 minutes, run `iostat -x 1` to see which disk has a high `await`, then `pidstat -d 1` to see which process is writing so much. It is usually a flood of logs, a backup, or a network drive that hangs. Pause it.
+
+After that, move logs off the data disk, lower the log level, and shift backups out of peak hours. Alert on the disk's `await`, because load average doesn't tell you where things are stuck.
 ::::
-
-## Summary
-
-- A system call is a trap; only calling it too often hurts.
-- A Linux thread is a task; platform threads are 1:1, virtual threads M:N.
-- `unable to create native thread` is an OS limit, not the heap.
-- High load with idle CPUs: look for disk bottlenecks.
-- CPU quota is counted per 100 ms; Java must be PID 1 to receive SIGTERM.
-
-Read more: [Part 2: Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm).
 
 ## Useful phrases for interviews
 

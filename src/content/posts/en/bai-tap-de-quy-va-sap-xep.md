@@ -1,6 +1,6 @@
 ---
 title: "Algorithm practice: recursion, sorting and turning recursion into loops"
-description: "Why a recursive function that passes tests at n = 20 hangs a request at n = 50: reading complexity from a recurrence, memoization, replacing recursion with an ArrayDeque, choosing a sort by stability, and exercises reviewing AI-written recursion and sorting code."
+description: "A one-line recursive function answers instantly at n = 20 and takes over 20 seconds at n = 50. From there: counting the calls, remembering results, dropping recursion when the data goes too deep, and sorting by several keys safely."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -13,22 +13,7 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · **4. Recursion and sorting** · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart TD
-  R["Recursive function"] --> Q{"Repeated subproblems?"}
-  Q -->|yes| M["Memoization"]
-  Q -->|no| D{"Depth driven by data?"}
-  D -->|yes| L["Loop + ArrayDeque"]
-  D -->|no| K["Keep the recursion"]
-```
-
-- Complexity of a recursive function: write the **recurrence** T(n), e.g. T(n) = T(n/2) + O(1) gives O(log n).
-- What decides it is branches × size per branch: calling `pow(x, n/2)` twice turns O(log n) into O(n).
-- Repeated subproblems call for **memoization**: Fibonacci drops from O(1.618ⁿ) to O(n).
-- Data-driven depth calls for a loop + `ArrayDeque`: Java has no tail-call optimization, and raising `-Xss` is a band-aid.
-- `List.sort` uses **stable** TimSort; one full comparator is safer than sorting in several passes.
-
-**Read on if:** you're about to review a recursive function or sort an AI wrote, or a service just threw `StackOverflowError` on real data.
+Before you trust a recursive function, count how many times it calls itself and how deep it goes. If the same work is computed again and again, keep the results in an array. If the depth is decided by user data, write a loop with an `ArrayDeque`, because Java's stack is not large and raising `-Xss` only postpones the failure.
 :::
 
 ::::sheet
@@ -99,29 +84,25 @@ Two different algorithms, because equal primitives are indistinguishable while e
 - `long` overflows silently: `powerOfTwo(64)` returns 0.
 ::::
 
-## 1. The problem
+A staircase has n steps and you climb one or two at a time. How many ways are there to reach the top? The answer fits on one line:
 
-`ways(n) = ways(n - 1) + ways(n - 2)` passes its test with `n = 20` in 1 ms, about 22,000 calls. Production calls it with `n = 50`: over **40 billion** calls, and the request hangs for minutes. The loop version: 50 steps.
+```java
+static long ways(int n) { return n < 2 ? 1 : ways(n - 1) + ways(n - 2); }
+```
 
-## 2. Key idea
+The test with `n = 20` passes in under a millisecond. Then somebody sends `n = 50` in production. On a recent Mac with JDK 25 the answer took 21 seconds. It was correct; the function had just called itself more than 40 billion times.
 
-A recursive function costs **the number of nodes in its call tree**. Each call also holds a **stack frame** until it returns, so memory is O(depth). For every recursive function, ask three things: what's the recurrence, do subproblems repeat, does the depth depend on the data.
+## Counting the calls
 
-| Recurrence | Example | Time | Stack depth |
-| --- | --- | --- | --- |
-| T(n) = T(n − 1) + O(1) | sum 1..n | O(n) | O(n) |
-| T(n) = T(n / 2) + O(1) | fast power | O(log n) | O(log n) |
-| T(n) = 2T(n / 2) + O(n) | merge sort | O(n log n) | O(log n) |
-| T(n) = T(n − 1) + T(n − 2) + O(1) | naive Fibonacci | O(1.618ⁿ) | O(n) |
+Draw the calls on paper and you get a tree: `ways(50)` at the root, `ways(49)` and `ways(48)` below it, each splitting again. The running time follows the number of nodes in that tree. For `n = 20` there are 21,891 of them, and every extra step makes the tree about 1.6 times bigger, so by 50 nobody can wait for it.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Plain recursion | trees, divide and conquer, small known depth | simple linear problems |
-| Memoization | subproblems repeat | `n` is large enough to overflow the stack |
-| Loop + `ArrayDeque` | data-driven depth: category trees, nested comments | balanced trees a few dozen levels deep |
-| `List.sort` (TimSort) | sorting objects that need **stability** (equal keys keep their order) | primitives: `Arrays.sort(int[])` is faster |
+The short way to write this count is a recurrence. `T(n) = T(n − 1) + T(n − 2)` says that a job of size n costs as much as one of size n − 1 plus one of size n − 2. Two other common shapes are far kinder. If each step throws away half and follows only one branch, as binary search does, then `T(n) = T(n/2) + O(1)` and you get O(log n). If you split in half, do both halves and then merge, as merge sort does, you get O(n log n).
 
-## 3. In Java
+When I read someone else's code, the number of self-calls is the first thing I look at. One extra call tucked inside an expression is enough to change the class entirely. Exercise 1 below has exactly that trap.
+
+## Remember what you already computed
+
+In that tree `ways(48)` is computed twice, `ways(47)` three times, and it gets worse further down. So store each result in an array and read it back next time. This is called memoization. Here it is for Fibonacci, which has the same shape:
 
 ```java
 static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
@@ -129,7 +110,19 @@ static long fibMemo(int n, long[] memo) {     // O(n), each n computed once
     if (memo[n] != 0) return memo[n];
     return memo[n] = fibMemo(n - 1, memo) + fibMemo(n - 2, memo);
 }
+```
 
+More than 40 billion calls become about a hundred. Many people like to swap the array for a `HashMap` and write `computeIfAbsent(n, k -> …)` because it is shorter. Don't do that when the inner function recurses: the map gets modified while it is already being modified, and you get a `ConcurrentModificationException`. Use `get` and then `put`.
+
+For this particular problem, a loop that keeps the last two numbers is simpler still and needs no array. Memoization earns its place when the order of computation is hard to arrange as a loop.
+
+## A category tree a hundred thousand levels deep
+
+Every call that hasn't returned holds some space on the thread's stack. Java doesn't turn a call at the end of a method into a loop the way a few other languages do, so the deeper you go, the more stack you use. I counted the nodes of a tree with a single branch: 12,000 levels still worked, 100,000 levels gave a `StackOverflowError`.
+
+Merge sort and balanced trees are only a few dozen levels deep, so keep the recursion there because it reads well. The ones to worry about are trees that users build, such as nested categories or replies to replies. For those, keep the list of remaining work yourself, where it lives on the heap:
+
+```java
 static int count(Category root) {             // not limited by -Xss
     Deque<Category> stack = new ArrayDeque<>(List.of(root));
     int total = 0;
@@ -142,24 +135,13 @@ static int count(Category root) {             // not limited by -Xss
 }
 ```
 
-Don't memoize with a recursive `HashMap.computeIfAbsent`: it throws `ConcurrentModificationException`. Other languages: Python defaults to a 1,000-frame limit; Node.js throws `RangeError: Maximum call stack size exceeded`.
+If the data can form a circle, where A is a child of B and B is a child of A, this loop never ends. In that case add a `Set` of the nodes you have already visited.
 
-## 4. Working with AI
-
-**Hand to AI:** writing the recurrence, turning recursion into a loop, generating degenerate data (a single-branch tree 100,000 levels deep, an already sorted array).
-
-**Check yourself in AI-written code:**
-
-- [ ] There are tests for `n = 0`, negative `n`, empty input.
-- [ ] No identical subcall is made twice; store it in a variable.
-- [ ] If depth depends on user data, there's a loop version or a depth limit.
-- [ ] `long` multiplication that can overflow uses `Math.multiplyExact` or `BigInteger`.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a fast power function
 
-The AI says "fast power, O(log n), tested `pow(2, 10) == 1024`". The test passes. Find two bugs, name tests that prove them, fix it.
+The AI says "fast power, O(log n), tested `pow(2, 10) == 1024`". The test passes. Find two bugs, think of a test that exposes each one, then fix it.
 
 ```java
 static long pow(long x, int n) {
@@ -170,9 +152,11 @@ static long pow(long x, int n) {
 ```
 
 ::::deep[Solution 1]
-- **Not O(log n):** each level calls `pow(x, n / 2)` twice, T(n) = 2T(n/2) + O(1), which is O(n). Counting calls for `n = 1024`: 4,095, versus 12 for the right version.
-- **Silent overflow:** `pow(10, 19)` exceeds `Long.MAX_VALUE` and returns garbage. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
-- Negative `n` returns a wrong value instead of failing.
+Every level calls `pow(x, n / 2)` twice, so the recurrence is T(n) = 2T(n/2) + O(1), which is O(n). Counting the calls for `n = 1024` gives 4,095, while the correct version makes 12. To test it, let the function increment a counter and compare.
+
+The second bug is an overflow that nobody reports. `pow(10, 19)` is larger than `Long.MAX_VALUE`, and the function returns `-8446744073709551616`. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
+
+Reject negative `n` while you are there, because the old version returns a wrong number for it.
 
 ```java
 static long pow(long x, int n) {
@@ -185,9 +169,9 @@ static long pow(long x, int n) {
 ```
 ::::
 
-### Exercise 2: Choose how to sort orders
+### Exercise 2: Sort a list of orders
 
-Orders must be sorted by status, newest first within a status. The AI offers two versions, and both are correct today. Pick one, give the reason and the condition that would flip it.
+Orders have to be sorted by status, newest first within the same status. The AI offers two versions, and today both give the right result. Which one do you pick, and what would change your mind?
 
 ```java
 // (A) two passes
@@ -198,32 +182,24 @@ orders.sort(comparing(Order::status).thenComparing(Order::createdAt, reverseOrde
 ```
 
 ::::deep[Solution 2]
-- (A) only works because TimSort is **stable**. The intent is spread over two lines, and nothing shows it depends on stability.
-- Pick (B): one pass, intent in one place, correct with any algorithm.
-- (A) breaks when the logic moves somewhere unstable: Go's `sort.Slice`, or SQL `ORDER BY status` without `created_at`.
-- (A) makes sense when a user clicks column headers one after another in a UI.
+Pick (B). The intent is in one place, and it is correct with any sorting algorithm.
+
+(A) works because `List.sort` keeps elements with equal keys in their original order, which is called being [stable](https://steelreed.com/en/posts/thuat-toan-co-ban-phan-2/). The second pass sorts by status without disturbing the date order from the first. Nobody can see that by reading the two lines. Once someone removes one of them, or moves the logic to Go's `sort.Slice`, or to SQL with `ORDER BY status` and no `created_at`, the dates come out shuffled.
+
+(A) makes sense when users click column headers one after another on a screen, because then each click really is one sorting pass.
 ::::
 
-### Exercise 3: Read an incident
+### Exercise 3: One post returns 500
 
-The post page returns 500 for exactly one post. Log: `StackOverflowError` with 1,024 lines of `at CommentRenderer.render(CommentRenderer.java:42)`. The post has a reply chain 12,000 levels deep from a bot replying to itself. Someone suggests `-Xss16m`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+The post page returns 500 for exactly one post. The log shows a `StackOverflowError` with 1,024 lines of `at CommentRenderer.render(CommentRenderer.java:42)`. That post has a reply chain 12,000 levels deep, written by a bot answering itself. Someone suggests `-Xss16m`. What do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution 3]
-- `render` recurses by comment depth, and users decide the depth.
-- `-Xss16m` only moves the limit: it applies to every thread, and a bot making 200,000 levels breaks it again.
-- 15 minutes: cap render depth (past 50 levels show "continue thread"), block the bot account.
-- Root fix: render with a loop and `ArrayDeque`; cap nesting depth on write; add a test with a 100,000-level single-branch tree.
+`render` recurses by comment depth, and users can make that depth anything they like. `-Xss16m` applies to every thread that uses the default stack size, and when the bot reaches level 200,000 the page breaks again.
+
+In the first 15 minutes, render only down to level 50 with a "continue thread" button below that, then block the bot account.
+
+The real fix is to render with a loop and an `ArrayDeque`, cap the depth when a comment is written, and add a test with a single-branch tree 100,000 levels deep.
 ::::
-
-## Summary
-
-- Write T(n) first, then state the complexity and stack depth.
-- Calling `pow(x, n/2)` twice throws away the O(log n) advantage.
-- Repeated subproblems: memoization; large `n`: a loop.
-- Data-driven depth: a loop + `ArrayDeque`, not a bigger `-Xss`.
-- `long` overflows silently: `Math.multiplyExact` or `BigInteger`.
-
-Further reading: [Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan).
 
 ## Useful phrases for interviews
 

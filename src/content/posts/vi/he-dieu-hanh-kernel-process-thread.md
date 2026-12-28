@@ -1,6 +1,6 @@
 ---
 title: "Hệ điều hành cho backend: kernel, system call, process và thread"
-description: "Kernel và system call, user mode và kernel mode, process, thread và PCB, context switch, scheduler của Linux, và cách chúng hiện ra trong JVM và container: thread 1:1, virtual thread, CPU quota, PID 1 và SIGTERM."
+description: "Pod chỉ dùng 40% CPU mà thỉnh thoảng vẫn chậm thêm 50 tới 100 ms, còn mỗi lần deploy lại rơi vài request. Cả hai đều do hệ điều hành làm đúng việc của nó. Bài này đi từ hai chuyện đó tới quota, thread, system call và SIGTERM."
 date: 2026-11-18
 area: concurrency
 level: mid
@@ -13,21 +13,7 @@ tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 > Cụm bài **Hệ điều hành cho backend**: **1. Kernel, process và thread** · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor)
 
 :::summary
-```mermaid
-flowchart TB
-  A["Ứng dụng: JVM, PostgreSQL, Nginx"] -->|"system call"| K["Kernel"]
-  K --> C["CPU: scheduler chia time slice"]
-  K --> M["Bộ nhớ"]
-  K --> D["Đĩa, card mạng"]
-```
-
-- **System call** là một trap sang kernel mode, ~100 ns đến vài µs; cái hại là gọi quá dày.
-- Với Linux, thread chỉ là một task dùng chung bảng trang; platform thread Java là 1:1, virtual thread là M:N.
-- Load average trên Linux đếm cả task chờ đĩa, nên load cao chưa chắc là thiếu CPU.
-- CPU limit là quota theo chu kỳ 100 ms: usage trung bình thấp vẫn bị **throttle**, tăng p99.
-- `ENTRYPOINT` dạng shell khiến `sh` là PID 1, Java không nhận SIGTERM.
-
-**Đọc tiếp nếu:** bạn từng gặp load 40 mà CPU rảnh, `unable to create native thread` dù heap còn trống, hay request bị cắt mỗi lần deploy.
+CPU limit trong container được tính theo từng 100 ms, nên pod dùng trung bình thấp vẫn có lúc bị bắt đứng chờ. Thread của Java là thread của hệ điều hành, có giới hạn riêng nằm ngoài heap. Lúc deploy, chỉ process số 1 trong container nhận được tín hiệu tắt, nên hãy chắc rằng đó là Java.
 :::
 
 ::::sheet
@@ -83,7 +69,7 @@ flowchart TD
 ```
 
 ### Signal và PID 1
-Dừng pod: Kubernetes gửi **SIGTERM** tới PID 1, chờ 30 giây rồi **SIGKILL**. `ENTRYPOINT` dạng shell làm `sh` là PID 1 và không chuyển tiếp signal.
+Dừng pod: Kubernetes gửi **SIGTERM** tới PID 1, chờ 30 giây rồi **SIGKILL**. `ENTRYPOINT` dạng shell thường làm `sh` là PID 1, và `sh` không chuyển tiếp signal.
 
 - Dạng exec: `["java", "-jar", "app.jar"]`
 - Hoặc `exec java $JAVA_OPTS -jar app.jar`
@@ -102,107 +88,90 @@ Dừng pod: Kubernetes gửi **SIGTERM** tới PID 1, chờ 30 giây rồi **SIG
 ### Lỗi thường gặp
 - Tăng `-Xmx` khi gặp `unable to create native thread`.
 - `FileInputStream.read()` từng byte không buffer: mỗi byte một syscall.
-- `ENTRYPOINT` dạng shell: Java không nhận SIGTERM, mất graceful shutdown.
+- Script khởi động thiếu `exec`: Java không nhận SIGTERM, mất graceful shutdown.
 ::::
 
-## 1. Vấn đề
+Dashboard nói pod chỉ dùng 40% CPU được cấp. Vậy mà p99 thỉnh thoảng vọt thêm 50 tới 100 ms, không theo giờ nào cả. Đọc log không ra gì, đọc code cũng không ra gì, vì chỗ chậm nằm dưới cả hai.
 
-Pod dùng **40%** CPU limit nhưng p99 thỉnh thoảng thêm 50–100 ms. Cùng tuần, mỗi lần deploy có 0,5% request lỗi 502 và log không có dòng "Commencing graceful shutdown".
+Cùng tuần đó, mỗi lần deploy có khoảng 0,5% request lỗi 502. Hai chuyện nghe không liên quan, nhưng câu trả lời đều ở tầng hệ điều hành.
 
-## 2. Ý chính
+## Tám thread tiêu hết phần trong 12,5 ms
 
-**Kernel** là phần duy nhất chạm thẳng phần cứng. Ứng dụng ở **user mode** đọc file hay gửi gói tin phải qua system call. Đọc file từng byte không buffer là mỗi byte một syscall.
+`limits.cpu: 1` nghe như "một core", thật ra nó là một phần chia theo thời gian. Cứ mỗi 100 ms, mọi thread trong container cộng lại được dùng 100 ms CPU. Node có 8 core, và có lúc 8 thread của bạn cùng tính toán thì sau 12,5 ms là hết phần. 87,5 ms còn lại cả container đứng yên, kể cả thread đang trả lời khách. Hiện tượng này gọi là throttling.
 
-**Process** có bộ nhớ riêng; **thread** chạy bên trong, dùng chung bộ nhớ. Với Linux, thread là một `task_struct` dùng chung bảng trang. `top -H -p <pid>` liệt kê từng thread.
+Dashboard lấy trung bình theo phút nên không thấy. Muốn thấy thì xem bộ đếm của kernel:
 
-| Hiện tượng | Gốc rễ | Xem bằng |
-| --- | --- | --- |
-| Load 40 trên 8 core, CPU rảnh | load tính cả task chờ đĩa (`D`) | `vmstat 1` cột `wa`, `b`; `iostat -x 1` |
-| `unable to create native thread` | chạm `ulimit -u`, `pids.max`, hết bộ nhớ ảo cho stack | `ls /proc/<pid>/task \| wc -l` |
-| p99 tăng dù usage thấp | hết quota trong chu kỳ 100 ms | `nr_throttled` trong `cpu.stat` |
-| Request bị cắt khi deploy | Java không phải PID 1, không nhận SIGTERM | exit code 137 thay vì 143 |
+```bash
+kubectl exec <pod> -- cat /sys/fs/cgroup/cpu.stat   # nr_throttled tăng đều là đang bị hãm
+```
 
-### 2.1 Vì sao container bị throttle?
+Với API cần phản hồi đều, mình thường chỉ đặt CPU request và bỏ limit. Request vẫn giữ phần cho bạn khi node đông, còn lúc rảnh thì được dùng thêm. Đổi lại, một pod chạy sai có thể lấn CPU của hàng xóm, nên node dùng chung với nhiều đội thì vẫn cần limit, chỉ là đặt rộng ra.
 
-`limits.cpu: 1` nghĩa là mỗi 100 ms, mọi thread cộng lại được 100 ms CPU. 8 thread trên 8 core tiêu hết quota sau 12,5 ms, rồi **cả container** đóng băng 87,5 ms. Usage là trung bình theo phút, quota tính từng 100 ms.
+Bỏ limit thì nhớ một việc. JVM nhìn quota để đoán mình có mấy core, từ đó chọn số thread cho GC và `ForkJoinPool`. Không có quota, nó thấy cả node, và trên máy 64 core nó sẽ tạo rất nhiều thread. Đặt `-XX:ActiveProcessorCount` để nói rõ con số bạn muốn.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| CPU limit | cần chặn hàng xóm ồn trên node | service nhạy độ trễ, nhiều thread song song |
-| Chỉ CPU request | service API cần p99 ổn định | node chật, cần cô lập cứng |
-| Virtual thread | việc chờ I/O | việc thuần CPU |
+## Thread của Java nằm trong sổ của Linux
 
-JVM tính `availableProcessors()` từ quota (số thread GC, `ForkJoinPool`); ghi đè bằng `-XX:ActiveProcessorCount`.
+Ai quyết định thread nào được chạy? Kernel, phần lõi của hệ điều hành. Nó cho mỗi thread chạy vài mili giây rồi đổi sang thread khác. Mỗi platform thread của Java là một thread thật mà kernel phải xếp lịch, và `top -H -p <pid>` liệt kê được từng cái.
 
-## 3. Trong thực tế
+Mỗi lần đổi thread tốn vài micro giây, cộng thêm lúc cache của CPU còn nguội. Vì vậy việc thuần tính toán mà mở nhiều thread hơn số core thì chỉ tốn thêm công đổi qua đổi lại.
 
-Dockerfile dạng exec: Java là PID 1.
+Việc chờ database hay chờ HTTP thì khác, thread nằm chờ chứ không dùng CPU. Virtual thread sinh ra cho chỗ này: hàng nghìn cái chạy chung trên vài thread thật, cái nào đang chờ thì nhường chỗ.
+
+Một lỗi hay bị chữa nhầm là `OutOfMemoryError: unable to create native thread`. Thấy chữ OutOfMemory, nhiều người tăng `-Xmx`, và nó càng hỏng nhanh. Stack của thread nằm ngoài heap, nên heap to ra thì chỗ cho thread càng ít. Đếm bằng `ls /proc/<pid>/task | wc -l`, so với `ulimit -u` và `pids.max` của container, rồi đi tìm chỗ nào tạo thread mà không có giới hạn.
+
+Kernel còn đứng giữa bạn và phần cứng. Code của bạn không được tự chạm vào đĩa hay card mạng. Nó phải nhờ kernel, mỗi lần nhờ là một system call, tốn từ khoảng 100 nano giây tới vài micro giây. Một lần thì không đáng gì. Đọc file từng byte không qua buffer thì mỗi byte một lần nhờ, và file 20 MB mất tới vài giây. Chuyện đó có ở [phần 3](https://steelreed.com/posts/io-model-epoll-va-file-descriptor/).
+
+## Lúc deploy, ai nhận được tín hiệu tắt
+
+Khi thay pod, Kubernetes gửi SIGTERM cho process số 1 trong container, chờ 30 giây, chưa tắt thì giết bằng SIGKILL. Spring Boot nhận SIGTERM thì làm nốt request đang dở rồi mới tắt, từ bản 3.4 đây là mặc định. Vậy chỉ còn một điều kiện: process số 1 phải là Java.
 
 ```dockerfile
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre-noble
 COPY app.jar /app/app.jar
 # exec: Java thay chỗ shell thành PID 1, nhận SIGTERM
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-Dừng pod: SIGTERM tới PID 1, chờ `terminationGracePeriodSeconds` (mặc định 30 s), rồi SIGKILL. Exit 143 là SIGTERM, 137 là SIGKILL. Spring Boot dưới 3.4 cần `server.shutdown=graceful`, từ 3.4 là mặc định. Đếm syscall của một process: `strace -c -f -p <pid>` (làm chậm hẳn, chỉ dùng ngắn).
+Chữ `exec` làm nên khác biệt: Java thế chỗ cái shell, không nằm bên dưới nó. Cách kiểm nhanh là chạy `cat /proc/1/cmdline` trong pod, và nhìn exit code. 143 là Java tự tắt sau SIGTERM, 137 là bị SIGKILL.
 
-::::deep[Context switch, scheduler và tuần tự hay xen kẽ]
-- **Context switch** lưu thanh ghi của thread cũ, nạp thread mới: trực tiếp 1–5 µs, gián tiếp lớn hơn vì cache và TLB nguội. Khác process thì đổi thêm bảng trang.
-- **Voluntary** (tự nhường vì chờ I/O, lock) nhiều là dấu hiệu chờ; **involuntary** (hết time slice) nhiều là quá nhiều thread so với core hoặc bị quota hãm.
-- Scheduler Linux từ 6.6 là **EEVDF** (trước đó CFS): chia công bằng theo time slice vài ms, thêm hạn chót ảo cho task cần độ trễ thấp.
-- Việc thuần CPU trên 1 core, 16 việc mỗi việc 50 ms: chạy lần lượt thì việc đầu xong ở 50 ms, trung bình ~425 ms; chạy xen kẽ từng lát nhỏ thì việc nào cũng xong gần mốc 800 ms. Nhưng có chờ I/O hay cần công bằng thì xen kẽ thắng. Không để việc CPU-bound và việc chờ I/O chung pool.
-- `System.nanoTime()` thường không vào kernel nhờ **vDSO** (~20 ns), trừ một số máy ảo có clocksource không hỗ trợ.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** Dockerfile, manifest Kubernetes, tóm tắt `vmstat` và thread dump.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] `ENTRYPOINT` dạng exec hoặc có `exec`; Java là PID 1.
-- [ ] Graceful shutdown bật (mặc định từ Spring Boot 3.4) và grace period lớn hơn thời gian shutdown.
-- [ ] Service nhạy độ trễ không đặt CPU limit chặt, hoặc đã xem `nr_throttled`.
-- [ ] Số thread có giới hạn; không tạo thread mới cho mỗi request.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt Dockerfile
 
-AI viết Dockerfile dưới, mô tả "chuẩn, có `JAVA_OPTS`". Mỗi lần deploy, ~0,5% request lỗi 502, log không có "Commencing graceful shutdown". Vì sao, sửa thế nào?
+AI viết hai file này và ghi "đã dùng dạng exec, tắt êm được". Mỗi lần deploy, khoảng 0,5% request lỗi 502, log không có dòng "Commencing graceful shutdown". Vì sao, và sửa thế nào?
 
 ```dockerfile
-FROM eclipse-temurin:21-jre
-COPY app.jar /app/app.jar
-ENTRYPOINT java $JAVA_OPTS -jar /app/app.jar
+FROM eclipse-temurin:25-jre-noble
+COPY app.jar start.sh /app/
+ENTRYPOINT ["/app/start.sh"]
+```
+
+```bash
+#!/bin/sh
+java $JAVA_OPTS -jar /app/app.jar
 ```
 
 ::::deep[Lời giải Bài 1]
-Dạng shell khiến `/bin/sh -c` là PID 1; `sh` không chuyển SIGTERM cho Java, Spring không graceful shutdown, pod bị SIGKILL sau 30 giây (exit 137).
+Dockerfile đúng là dạng exec, nhưng thứ được chạy là script. Process số 1 là `sh`, Java là con của nó. SIGTERM tới `sh`, `sh` không chuyển đi, 30 giây sau cả pod bị SIGKILL và exit code là 137.
 
-Sửa: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]`. Kèm `server.shutdown: graceful`, `spring.lifecycle.timeout-per-shutdown-phase: 20s`, `terminationGracePeriodSeconds: 40`, và `preStop` `sleep 5` vì việc gỡ endpoint khỏi Service chạy song song với SIGTERM.
+Sửa một chữ: `exec java $JAVA_OPTS -jar /app/app.jar`.
+
+Vẫn có thể còn vài lỗi 502, vì Kubernetes gỡ pod khỏi Service song song với lúc gửi SIGTERM. Thêm `preStop` ngủ 5 giây, và đặt `terminationGracePeriodSeconds` lớn hơn tổng thời gian ngủ cộng thời gian tắt, ví dụ 40 giây. Chi tiết ở [bài graceful shutdown](https://steelreed.com/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+
+`ENTRYPOINT java $JAVA_OPTS -jar app.jar` không ngoặc vuông cũng đáng nghi. Có bản shell tự nhường chỗ cho Java, có bản không, nên đừng dựa vào nó.
 ::::
 
-### Bài 2: Đọc sự cố load cao
+### Bài 2: Load 40 mà CPU rảnh
 
-Máy 8 core, load average 40, `top` cho CPU user 12%, `vmstat 1` có cột `b` = 30, `wa` = 70. API p99 từ 200 ms lên 4 s. Đồng nghiệp đề xuất thêm 8 core. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Máy 8 core, load average 40. `top` báo CPU user 12%. `vmstat 1` có cột `b` là 30 và `wa` là 70. API p99 từ 200 ms lên 4 giây. Đồng nghiệp đề nghị thêm 8 core. Bạn nghĩ sao, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** load trên Linux đếm cả task chờ đĩa (`D`). `b` = 30 và `wa` = 70 nghĩa là nghẽn I/O, không phải thiếu CPU; thêm core không giúp.
-- **15 phút:** `iostat -x 1` tìm đĩa có `%util` ~100% và `await` cao; `iotop` hoặc `pidstat -d 1` tìm process ghi nhiều (thường là log dồn dập, backup, NFS treo). Tạm dừng job đó.
-- **Sửa gốc:** log ghi bất đồng bộ hoặc giảm mức log, tách đĩa dữ liệu khỏi đĩa log, đặt lịch backup ngoài giờ cao điểm; alert theo `await` của đĩa.
+Thêm core không giúp được. Load average trên Linux đếm cả thread đang chờ đĩa. `b` là 30 và `wa` là 70 nói rằng CPU rảnh, mọi người đang xếp hàng ở đĩa.
+
+Trong 15 phút đầu, chạy `iostat -x 1` xem đĩa nào có `await` cao, rồi `pidstat -d 1` xem process nào đang ghi nhiều. Thường là log dồn dập, một bản backup, hoặc ổ mạng bị treo. Tạm dừng nó.
+
+Sau đó tách log khỏi đĩa dữ liệu, giảm mức log, dời backup ra ngoài giờ cao điểm. Đặt cảnh báo theo `await` của đĩa, vì load average không cho biết nghẽn ở đâu.
 ::::
-
-## Tóm tắt
-
-- System call là trap; gọi quá dày mới hại.
-- Thread Linux là task; platform thread 1:1, virtual thread M:N.
-- `unable to create native thread` là giới hạn OS, không phải heap.
-- Load cao mà CPU rảnh: xem nghẽn đĩa.
-- CPU quota tính từng 100 ms; Java phải là PID 1 để nhận SIGTERM.
-
-Đọc thêm: [Phần 2: Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm).
 
 ## Từ vựng tiếng Anh
 

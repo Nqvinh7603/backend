@@ -1,6 +1,6 @@
 ---
 title: "Interview practice: binary trees, BSTs and heaps in Java"
-description: "Patterns for tree and heap interview problems: ask both children then combine, level-order BFS, BST validation with a min-max range, top-K with a min-heap, median with two heaps, TreeMap for nearest ranges; plus the stack overflow and overflowing comparator traps."
+description: "Work through one tree problem and one heap problem as if you were in the interview: ask both children and combine, walk level by level, keep the top 100 out of ten million numbers, and the b - a comparator that is wrong without any error."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -13,22 +13,7 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 > Series **Algorithm interview practice**: **1. Trees and heaps** · [2. Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-dong)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"What does the task ask?"} -->|"info about the whole tree"| R["Recursion: ask both children, combine"]
-  Q -->|"by level, nearest the root"| B["BFS with a queue"]
-  Q -->|"ordered, BST"| I["Inorder or a min-max range"]
-  Q -->|"top K, median"| H["Heap"]
-  Q -->|"nearest range"| M["TreeMap floor, ceiling"]
-```
-
-- Tree problems: recursion that "asks both children then combines" (height, diameter, LCA), O(n); "by level" means BFS.
-- BST: inorder gives ascending order; validation must pass a **(min, max) range** down, not just compare with children.
-- `PriorityQueue` is a **min-heap** by default; the K largest use a min-heap of size K, O(n log K).
-- Median of a stream: two heaps that differ by at most one element.
-- Recursion on a skewed tree overflows the stack; a `b - a` comparator overflows integers.
-
-**Read on if:** you're preparing for algorithm interviews, or reviewing AI code with trees or a `PriorityQueue`.
+Most tree problems can be solved by asking the two children first and combining at the parent, and any problem that mentions levels wants a queue. For the K largest elements, keep a min-heap of exactly K. The two places people lose points are skewed trees that overflow the stack and comparators written as a subtraction.
 :::
 
 ::::sheet
@@ -100,38 +85,42 @@ Keep a **min-heap of size K** for the K largest: its root is the one to throw ou
 - Validating a BST by comparing only parent and direct children.
 ::::
 
-## 1. The problem
+The interviewer hands you a binary tree and asks: how many edges are on the longest path between any two nodes? This is called the diameter of the tree. You look at it, see far too many pairs of nodes, and start thinking about trying them all.
 
-A candidate writes `isValidBST` comparing each node with its two children, passes 3 sample tests, then fails the 4th. AI-written code with `new PriorityQueue<>((a, b) -> b - a)` works for months, then misorders once large negative numbers show up. Neither bug throws.
+Try standing on a single node. The longest path through this node has to go as deep as possible on the left and as deep as possible on the right. So it only needs to ask each child one thing: how deep is your side?
 
-## 2. Key idea
-
-Most tree problems use one pattern: **ask both children, combine at the current node**, O(n). A **BST** (binary search tree): every node in the left subtree is smaller and the right subtree larger, so inorder gives ascending order. A **heap** is a nearly complete tree stored in an array with the smallest element at the root (min-heap): peek O(1), add or remove O(log n).
-
-| The task says | Pattern | Complexity |
-| --- | --- | --- |
-| height, diameter, LCA | postorder recursion | O(n) time, O(h) stack |
-| by level, distance from root | BFS, read `queue.size()` before the for loop | O(n) |
-| validate BST, kth smallest | inorder or a `(low, high)` range | O(n), can stop early |
-| K largest, K most frequent | min-heap of size K | O(n log K) |
-| merge K sorted lists | heap holding each list's head | O(N log K) |
-| median of a stream | max-heap for the low half + min-heap for the high half | O(log n) per number |
-
-| Structure | Use when | Don't use when |
-| --- | --- | --- |
-| `PriorityQueue` | you keep needing the smallest (or largest) | you remove arbitrary elements: `remove(o)` is O(n) |
-| `TreeMap`/`TreeSet` | "nearest to x", non-overlapping room bookings | you only need the smallest |
-| Full sort | you need complete order | K is much smaller than n, or the data is a stream |
-
-## 3. In Java
+## Ask both children, then combine
 
 ```java
-static boolean isValidBST(TreeNode n, long low, long high) {  // call with Long.MIN_VALUE, Long.MAX_VALUE
-    if (n == null) return true;
-    if (n.val <= low || n.val >= high) return false;            // long: handles Integer.MIN_VALUE
-    return isValidBST(n.left, low, n.val) && isValidBST(n.right, n.val, high);
-}
+int best = 0;                                 // largest diameter found so far
 
+int height(TreeNode n) {
+    if (n == null) return 0;
+    int l = height(n.left), r = height(n.right);
+    best = Math.max(best, l + r);             // path that bends at this node
+    return 1 + Math.max(l, r);                // answer for the parent
+}
+```
+
+Notice that there are two different numbers. `l + r` is the answer if the path bends here. `1 + max(l, r)` is what the parent needs, because a path that continues upward can only take one branch with it. Plenty of people return the first by mistake and stay stuck for the rest of the session.
+
+Each node is visited once, so it is O(n). Height, lowest common ancestor and "is this tree balanced" are all this function with a different combining step. So when the problem is new to you, say it out loud: "if both children have already answered, what do I do at this node?" The interviewer can hear how you think, and quite often that sentence is the solution.
+
+After the complexity, add a word about the stack. Recursion uses stack in proportion to the height, which is a few dozen levels for a balanced tree, while a skewed tree of 100,000 nodes ends in a `StackOverflowError`. The loop version is in [the recursion post](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/).
+
+## When the problem mentions levels
+
+"Print the tree level by level", "the leaf closest to the root": asking both children is no longer convenient, because nodes on one level sit in different branches. Use an `ArrayDeque` as a queue, and each time you take a node out, add its two children at the end. The usual mistake is not reading `queue.size()` into a variable before the `for` loop. That number tells you how many nodes this level has, and it changes as soon as the children start joining.
+
+If the problem says it is a binary search tree (BST), remember that everything on the left is smaller and everything on the right is larger, grandchildren included. Visiting left, root, right gives ascending order, so "the kth smallest element" is just counting to k and stopping.
+
+## The hundred largest out of ten million
+
+Sorting all ten million and taking the first 100 is correct but wasteful. You only have to keep the best 100 candidates so far. When a new number arrives, compare it with the weakest candidate and replace it if the new one wins.
+
+"Show me the weakest one" is what a heap does, and in Java that is `PriorityQueue`. By default the smallest is at the front (a min-heap), which happens to be the one you want to drop:
+
+```java
 static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4], k=2 -> 5
     PriorityQueue<Integer> heap = new PriorityQueue<>();         // min-heap
     for (int x : nums) {
@@ -140,28 +129,28 @@ static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4
     }
     return heap.peek();
 }
-
-PriorityQueue<Integer> max = new PriorityQueue<>(Comparator.reverseOrder());  // not b - a
 ```
 
-Iterating a `PriorityQueue` with for-each or `toString()` isn't sorted; only repeated `poll()` is. Other languages: Python's `heapq` is min-heap only (negate for a max-heap); Go has `container/heap`.
+Using a min-heap to find large numbers sounds backwards, so interviewers like to ask about it. The cost is O(n log K), you only hold K numbers in memory, and it works even when the numbers arrive one by one from a stream.
 
-## 4. Working with AI
+A heap only knows its front element. Print it with a `for` loop and the order looks random; for real order you have to `poll()` one at a time. If the question is "the last booking before 10 o'clock", a heap can't help, and you want a [`TreeMap`](https://steelreed.com/en/posts/treemap-comparator-va-iterator/) with `floorKey`.
 
-**Hand to AI:** generating random trees and 100,000-node skewed trees for tests, turning a recursive version into an `ArrayDeque` loop, comparing results with a brute-force version.
+To have the largest in front, reverse the comparator. This version is all over the internet, and it works until the day a large negative number shows up:
 
-**Check yourself in AI-written code:**
+```java
+PriorityQueue<Integer> max = new PriorityQueue<>((a, b) -> b - a);
+max.offer(-2_000_000_000);
+max.offer(2_000_000_000);
+max.peek();                                   // -2000000000
+```
 
-- [ ] BST validation passes a range down, with `long` bounds.
-- [ ] Comparators use `Integer.compare` or `Comparator.reverseOrder()`, never subtraction.
-- [ ] User-built trees (nested comments, categories) have a loop version or a depth limit.
-- [ ] Tests cover an empty tree, one node, a skewed tree, `Integer.MIN_VALUE`/`MAX_VALUE`.
+Two billion minus negative two billion is four billion, which doesn't fit in an `int` and wraps around to a negative number. The heap concludes that the negative one is larger. There is no exception, only a wrong result. Write `new PriorityQueue<>(Comparator.reverseOrder())`: a few more characters and nothing to think about.
 
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review `isValidBST`
 
-The AI says "O(n), tested on 3 sample trees". Find a tree that breaks it, then fix it.
+The AI wrote a function that checks whether a tree is a BST, with the note "O(n), tested on 3 sample trees". Find a tree that makes it answer wrongly, then fix it.
 
 ```java
 static boolean isValidBST(TreeNode n) {
@@ -173,27 +162,39 @@ static boolean isValidBST(TreeNode n) {
 ```
 
 ::::deep[Solution 1]
-Tree: root `5`, left `4`, right `6`, and `6` has a left child `3`. Every parent–child pair is fine, but `3` sits in the **right** subtree of `5`. The function returns `true`; the answer is `false`.
+Take root `5`, left child `4`, right child `6`, and give `6` a left child `3`. Every parent and child pair is fine, but `3` sits in the right branch of `5`. The function returns `true` and the answer is `false`.
 
-Fix: pass a `(low, high)` range as in section 3. Alternative: inorder traversal checking strictly increasing values.
+Comparing with the parent alone isn't enough: each node has to fall inside the range allowed by all the nodes above it. Pass that range down:
+
+```java
+static boolean isValidBST(TreeNode n, long low, long high) {  // call with Long.MIN_VALUE, Long.MAX_VALUE
+    if (n == null) return true;
+    if (n.val <= low || n.val >= high) return false;            // long: handles Integer.MIN_VALUE
+    return isValidBST(n.left, low, n.val) && isValidBST(n.right, n.val, high);
+}
+```
+
+Another way is to visit left, root, right and check that the values are strictly increasing.
 ::::
 
-### Exercise 2: Choose how to get the top 10
+### Exercise 2: Ten best-selling products
 
-A table of 50 million events; you need today's 10 best-selling products. The AI offers: (A) load everything into Java and `sort`; (B) load everything into Java with a size-10 min-heap; (C) `GROUP BY product_id ORDER BY total DESC LIMIT 10` in the database. Pick one, give the reason and when the choice flips.
+A table holds 50 million events and you need today's 10 best-selling products. The AI offers three ways: (A) load everything into Java and `sort`; (B) load everything into Java and use a min-heap of 10; (C) `GROUP BY product_id ORDER BY total DESC LIMIT 10` in the database. Which one do you choose, and when would you switch?
 
 ::::deep[Solution 2]
-- Pick **(C)**: when the data is in the database, let the database aggregate instead of pulling 50 million rows over the network. A suitable index or a daily summary table makes it faster still.
-- (B) beats (A) once the data is in the application: O(n log 10) time and O(10) memory versus O(n log n) and the whole array.
-- Switch to (B) when the data is a **stream** (Kafka, logs) not in a database: each event touches the heap once.
+Choose (C). The data is already in the database, so let the database add it up and don't pull 50 million rows over the network. An index that suits the date condition, or a daily summary table, makes it faster still.
+
+Switch to a heap when the data is a stream, read from Kafka for example, and isn't in a table yet. You still have to count per product in a `HashMap` first, and only then run the totals through a heap of 10. The heap doesn't replace the counting.
+
+(A) never beats (B) if you only need 10 rows.
 ::::
 
-### Exercise 3: Median of a stream
+### Exercise 3: The median of a stream
 
-Design a class with `addNum(int)` and `findMedian()`, called alternately millions of times. State the idea and complexity before asking an AI for code.
+Design a class with `addNum(int)` and `findMedian()`, called alternately millions of times. State the idea and the complexity before you write code or ask an AI for it.
 
 ::::deep[Solution 3]
-The low half in a **max-heap** `low`, the high half in a **min-heap** `high`; `low` has at most one more element than `high`. `addNum` is O(log n), `findMedian` O(1).
+Split the numbers into two halves. The lower half goes into a max-heap `low`, the upper half into a min-heap `high`, and `low` may hold at most one more. The median is right at the front of the two heaps, so `findMedian` is O(1) and `addNum` is O(log n).
 
 ```java
 PriorityQueue<Integer> low = new PriorityQueue<>(Comparator.reverseOrder());
@@ -209,18 +210,8 @@ double findMedian() {
 }
 ```
 
-Verify against a re-sort-after-every-number version on 10,000 random numbers. The `(long)` avoids overflow when adding two large values.
+The `(long)` keeps the sum of two large numbers from overflowing. To check it, feed in 10,000 random numbers and after each one compare with sorting the whole list and taking the middle.
 ::::
-
-## Summary
-
-- Tree problems: ask both children then combine, O(n); by level means BFS.
-- BST validation: pass a `(low, high)` range with `long` bounds.
-- K largest: a min-heap of size K.
-- Median of a stream: two heaps differing by at most one element.
-- No subtraction in comparators; skewed trees need a loop version.
-
-Further reading: [Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-dong).
 
 ## Useful phrases for interviews
 
@@ -234,7 +225,3 @@ Further reading: [Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-
 - "For a running median I keep two heaps balanced within one element."
 - "TreeMap is a red-black tree, so floor and ceiling queries are O(log n)."
 - "I avoid subtraction in comparators because it can overflow."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

@@ -1,6 +1,6 @@
 ---
 title: "Giao tiếp trong system design, phần 1: đường đi của một message, Protobuf, REST hay gRPC"
-description: "Năm điều cần cân nhắc khi các thành phần nói chuyện với nhau, đường đi của một message qua serialization, protocol, mô hình xử lý và network I/O, Reactor pattern (không phải Actor model), HTTP/2, JSON hay Protobuf và luật tương thích, REST hay gRPC giữa backend, và cái bẫy load balancing gRPC trên Kubernetes."
+description: "Chuyển sang gRPC để chịu 30.000 request mỗi giây, tăng từ 3 lên 10 pod mà 7 pod mới ngồi không. Bài này gỡ chuyện đó trước, rồi nói về luật sửa file .proto, deadline, và lúc nào REST vẫn là lựa chọn nên giữ."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,19 +13,7 @@ tags: [system-design, grpc, protobuf, rest, http2, serialization]
 > Cụm bài **Giao tiếp trong system design**: **1. Đường đi của một message, REST hay gRPC** · [2. Bất đồng bộ, realtime và case study phát hiện gian lận](/posts/giao-tiep-realtime-va-message-broker)
 
 :::summary
-```mermaid
-flowchart LR
-  A["Logic"] --> B["Serialization"] --> C["Protocol"] --> D["Mô hình xử lý"] --> E["Network I/O"]
-  E --> N(("Mạng"))
-```
-
-- Năm điều cân nhắc: **delivery guarantee, tương thích, hiệu năng, xử lý lỗi, bảo mật**.
-- Message đi qua logic → serialization → protocol → mô hình xử lý → network I/O.
-- Protobuf: **không bao giờ đổi số thứ tự hay kiểu của field đã có**.
-- REST cho API công khai và đa số service; gRPC cho đường gọi nội bộ nóng hoặc streaming.
-- gRPC qua Service của Kubernetes dồn mọi request vào một pod.
-
-**Đọc tiếp nếu:** bạn đang chọn giữa REST và gRPC, hay sắp sửa một file `.proto` đã có client dùng.
+REST vẫn đủ cho API công khai và phần lớn service nội bộ. gRPC đáng dùng ở đường gọi nội bộ rất nóng hoặc cần streaming, và nó kéo theo hai việc phải lo: chia tải theo từng request, và giữ nguyên số của field trong file `.proto`. Dùng cái nào thì mỗi lời gọi cũng phải có hạn chót.
 :::
 
 ::::sheet
@@ -95,36 +83,29 @@ REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp
 - Chọn giao thức chỉ vì nhanh hơn, bỏ qua chi phí vận hành.
 ::::
 
-## 1. Vấn đề
+Service định giá vừa chuyển sang gRPC để chịu 30.000 request mỗi giây. Ngày đầu tải lên cao, team tăng từ 3 lên 10 pod rồi chờ p99 giảm. Nó đứng yên ở 450 ms. Mở dashboard ra: 3 pod cũ chạy 85% CPU, 7 pod mới 3%.
 
-Service định giá chuyển sang gRPC để chịu **30.000 RPS**. Scale từ 3 lên 10 pod, p99 không giảm: 7 pod mới gần như không nhận request nào. Cùng tháng, một PR "đổi tên field cho rõ" làm app cũ đọc số điện thoại vào ô email.
+Autoscaling không hỏng, và code cũng không hỏng.
 
-## 2. Ý chính
+## Bảy pod ngồi không
 
-Cách các thành phần nói chuyện là quyết định kiến trúc khó đổi nhất sau database. Hỏi năm câu trước khi chọn công nghệ: mất hay trùng message thì sao, client cũ và server mới có sống chung được không, cần nhanh tới đâu, lỗi báo thế nào, mã hoá và xác thực ra sao.
+Service kiểu `ClusterIP` của Kubernetes chia tải theo kết nối. Mỗi khi có kết nối TCP mới, nó chọn một pod, và từ đó mọi thứ trên kết nối ấy đi về pod đã chọn. Với HTTP/1.1, client mở nhiều kết nối và thay chúng thường xuyên, nên tải tự rải ra.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| REST + JSON | API công khai, đối tác, mobile, đa số service nội bộ | đường gọi nội bộ hàng chục nghìn RPS, message nhỏ |
-| REST trên HTTP/2 | muốn multiplexing, nén header mà không đổi cách lập trình | LB cũ không hiểu HTTP/2 |
-| gRPC + Protobuf | nội bộ tải cao, streaming, đội đa ngôn ngữ cần hợp đồng chặt | trình duyệt gọi thẳng (cần gRPC-Web và proxy) |
+gRPC chạy trên HTTP/2, vốn cho nhiều request đi xen nhau trên một kết nối. Client mở một kết nối tới một pod rồi dùng nó cả ngày. Pod sinh ra sau không có ai nối tới.
 
-### 2.1 Protobuf tương thích thế nào?
+Trong 15 phút đầu, khởi động lại dần các client để chúng nối lại là tải rải ra. Cách lâu dài là chia theo từng request, và có hai đường. Đã có service mesh như Linkerd, hay một proxy hiểu HTTP/2 như Envoy, thì để nó làm. Chưa có thì cho client tự chia: Service kiểu headless trả về địa chỉ của mọi pod, client bật `round_robin`. Với cách này nhớ đặt thêm `MAX_CONNECTION_AGE` ở server, vì client thường chỉ hỏi lại danh sách địa chỉ khi có kết nối bị đóng. Thiếu nó thì pod mới vẫn có thể bị bỏ quên.
 
-Trên đường truyền, field Protobuf được nhận diện bằng **số thứ tự**, không phải tên.
+## Trên đường truyền, field chỉ còn là một con số
 
-- **Thêm** field với số mới: an toàn, bên cũ bỏ qua field lạ.
-- **Đổi số** hay **đổi kiểu**: vỡ, thường không có lỗi nào báo.
-- **Xoá** field: đánh dấu `reserved` cả số lẫn tên để không ai dùng lại.
-- Đổi tên giữ số: binary vẫn chạy, nhưng JSON mapping của Protobuf vỡ.
+Thay đổi lớn thứ hai khi bỏ JSON là message không còn tự kể nó có gì. JSON gửi kèm tên `"email"`. Protobuf chỉ gửi số 4 cùng giá trị, bên nhận tra file `.proto` của mình xem số 4 là gì. Nhờ vậy nó nhỏ và nhanh hơn, và cũng vì vậy mà sửa `.proto` nguy hiểm hơn vẻ ngoài.
 
-### 2.2 Vì sao gRPC dồn vào một pod?
+Trong lúc deploy cuốn chiếu, bản cũ và bản mới luôn sống chung một thời gian, chưa kể app trên điện thoại khách có khi cả năm không cập nhật. Thêm field với số mới thì an toàn, bên cũ gặp số lạ sẽ bỏ qua. Đổi số, đổi kiểu, hay lấy lại số của một field đã xoá thì bên cũ đọc sai, và thường không có lỗi nào hiện ra. Khi xoá field, ghi `reserved` cho cả số và tên để không ai dùng lại.
 
-Service `ClusterIP` cân bằng ở tầng 4, theo **connection**. gRPC ghép mọi request lên một connection HTTP/2 sống lâu, nên client nào bám pod nấy. Sửa: cân bằng phía client (headless Service + `round_robin`), L7 proxy hoặc service mesh (Envoy, Linkerd), hoặc giới hạn tuổi connection (`MAX_CONNECTION_AGE`).
+Con người sẽ quên luật này. Cho `buf breaking` chạy trong CI, so file `.proto` với nhánh chính, là chặn được gần hết.
 
-## 3. Trong Java
+## Hạn chót đi cùng lời gọi
 
-gRPC truyền **deadline** (hạn chót tuyệt đối) qua cả chuỗi gọi, nên service phía sau tự bỏ việc khi hết giờ.
+Phần mình thích ở gRPC là deadline. Bạn nói "việc này phải xong trong 300 ms", và hạn đó đi theo lời gọi sang service kế tiếp, rồi kế tiếp nữa. Service ở cuối chuỗi biết không còn ai chờ thì bỏ việc, khỏi tính cho xong một kết quả không ai lấy.
 
 ```java
 try {
@@ -142,40 +123,29 @@ try {
 // server treo 1 s -> DEADLINE_EXCEEDED sau ~300 ms
 ```
 
-REST trên HTTP/2 trong Spring Boot: `server.http2.enabled=true`. Ngôn ngữ khác: Go dùng `context.WithTimeout` truyền vào stub; Node.js `@grpc/grpc-js` có option `deadline`.
+gRPC không có hạn mặc định. Quên đặt là chờ vô hạn, nên hãy coi lời gọi thiếu deadline như một lỗi khi duyệt code. Phía REST cũng vậy, cần đủ connect timeout và read timeout.
 
-::::deep[Đường đi của một message: tầng nào gánh gì]
-| Tầng | Gánh mối lo | Ví dụ lựa chọn |
-| --- | --- | --- |
-| Logic | xử lý lỗi | timeout, retry, fallback |
-| Serialization | tương thích, hiệu năng | JSON, Protobuf, Avro |
-| Protocol | delivery guarantee, bảo mật | HTTP/1.1, HTTP/2, AMQP, Kafka, MQTT |
-| Mô hình xử lý | hiệu năng | thread-per-request, Reactor, virtual thread |
-| Network I/O | hiệu quả | blocking, non-blocking, epoll |
+## Chọn REST hay gRPC
 
-- **Reactor** (Netty, Nginx, Redis): event loop theo dõi I/O trên nhiều **kết nối**, worker pool tính toán. **Actor** (Akka, Erlang) là mô hình lập trình: mỗi actor có hộp thư, xử lý từng **message**. Hai thứ khác nhau.
-- Không retry là *at-most-once* (có thể mất); có retry là *at-least-once* (có thể trùng); muốn như *exactly-once* thì bên nhận phải idempotent.
-- HTTP/2 server push gần như đã chết (Chrome gỡ năm 2022); server chủ động gửi thì dùng SSE, WebSocket hoặc gRPC streaming.
-- Cái giá của gRPC: không curl được (cần `grpcurl`), chỉ khoảng 16 mã lỗi, LB hay WAF cũ có thể không hiểu HTTP/2 tới backend.
-::::
+Một lời gọi đi qua cùng một chuỗi bước, dù dùng cái nào:
 
-## 4. Làm việc với AI
+```mermaid
+flowchart LR
+  A["Logic"] --> B["Serialization"] --> C["Protocol"] --> D["Mô hình xử lý"] --> E["Network I/O"]
+  E --> N(("Mạng"))
+```
 
-**Giao cho AI:** sinh file `.proto` và stub, client có deadline, test tương thích giữa bản cũ và bản mới.
+REST với gRPC khác nhau ở bước đóng gói (JSON hay Protobuf) và bước giao thức (HTTP/1.1 hay HTTP/2). Các bước còn lại giống nhau. Vậy nên trước khi đổi, hãy đo xem thời gian đang mất ở đâu. Nếu p99 là 200 ms và 180 ms nằm ở câu query thì đổi cách đóng gói chẳng được gì.
 
-**Tự kiểm trong code AI viết:**
+Mình bắt đầu bằng REST cho API công khai, cho đối tác, cho mobile và cho phần lớn service nội bộ. Ai cũng gọi được bằng `curl`, lỗi đọc là hiểu, proxy nào cũng hiểu nó. Muốn nhiều request chung kết nối thì bật `server.http2.enabled=true`, code không phải đổi.
 
-- [ ] Không đổi số hay kiểu của field đã có; field xoá có `reserved` cả số lẫn tên.
-- [ ] CI chạy `buf breaking` so với nhánh chính.
-- [ ] Mọi lời gọi gRPC có deadline; lời gọi REST có connect và read timeout.
-- [ ] gRPC trên Kubernetes có cân bằng theo request, không chỉ `ClusterIP`.
-- [ ] Mã lỗi gRPC được ánh xạ: `UNAVAILABLE`, `DEADLINE_EXCEEDED` mới retry.
+gRPC đáng tiền khi service nội bộ gọi nhau hàng chục nghìn lần mỗi giây với message nhỏ, khi cần đẩy dữ liệu liên tục hai chiều, hoặc khi nhiều đội viết nhiều ngôn ngữ và cần một bản hợp đồng để sinh code. Đổi lại, trình duyệt không gọi thẳng được, gỡ lỗi phải có `grpcurl`, và bạn phải tự lo chia tải như ở trên. Trộn cả hai là chuyện bình thường: REST ở ngoài, gRPC ở vài đường nóng bên trong.
 
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt thay đổi `.proto`
 
-AI mô tả PR: "đổi tên cho rõ, thêm phone, không ảnh hưởng client". Thay đổi nào phá vỡ client cũ? Sửa thế nào?
+AI mô tả PR: "đổi tên cho rõ, thêm phone, không ảnh hưởng client". Thay đổi nào làm hỏng client cũ, và sửa thế nào?
 
 ```protobuf
 // trước
@@ -185,32 +155,38 @@ message User { string id = 1; string full_name = 2; string age = 3; string phone
 ```
 
 ::::deep[Lời giải Bài 1]
-- `name` → `full_name` cùng số 2: binary **không vỡ**, nhưng **vỡ** với ai dùng JSON mapping, vì tên field JSON đổi.
-- `age` từ `int32` sang `string`: **vỡ**, kiểu wire khác nhau.
-- `phone` dùng lại số 4 của `email`: **vỡ nặng nhất**; client cũ đọc số điện thoại vào email mà không có lỗi nào.
+Nặng nhất là `phone` lấy lại số 4 của `email`. Cả hai đều là chuỗi, nên app cũ đọc số điện thoại vào ô email mà không báo gì.
 
-Sửa: giữ `age` là `int32` (cần chuỗi thì thêm field số 5); `reserved 4; reserved "email";` rồi thêm `phone = 6`. Thêm `buf breaking` vào CI để PR kiểu này bị chặn tự động.
+`age` đổi từ `int32` sang `string` thì cách đóng gói khác nhau. Bên cũ không nhận ra field số 3 nữa, và tuổi thành 0.
+
+`name` thành `full_name` giữ nguyên số 2 nên dạng nhị phân vẫn chạy. Nó chỉ hỏng với ai chuyển message sang JSON, vì ở đó tên field mới là thứ được gửi đi.
+
+Sửa: giữ `name` và `age` như cũ, ghi `reserved 4; reserved "email";` rồi thêm `phone = 5`. Thêm `buf breaking` vào CI.
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Retry khi hết giờ
 
-Service định giá chạy gRPC sau Service `ClusterIP`. Scale từ 3 lên 10 pod, p99 vẫn 450 ms; dashboard: 3 pod cũ CPU 85%, 7 pod mới CPU 3%. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Payment service đôi lúc trả lời chậm. AI thêm đoạn này vào chỗ gọi thanh toán, ghi "lỗi tạm thời thì thử lại, tăng độ ổn định". Chuyện gì có thể xảy ra với khách?
+
+```java
+for (int i = 0; i < 3; i++) {
+    try {
+        return paymentStub.withDeadlineAfter(300, TimeUnit.MILLISECONDS).charge(request);
+    } catch (StatusRuntimeException e) {
+        Status.Code code = e.getStatus().getCode();
+        if (code != Status.Code.DEADLINE_EXCEEDED && code != Status.Code.UNAVAILABLE) throw e;
+    }
+}
+throw new PaymentUnavailableException(request.getOrderId());
+```
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** cân bằng tầng 4 theo connection; client giữ connection HTTP/2 tới 3 pod cũ, pod mới không nhận gì.
-- **15 phút:** rolling restart các client để chúng mở connection mới, rải lại tải.
-- **Sửa gốc:** headless Service + client `round_robin`, hoặc service mesh cân bằng theo request; đặt `MAX_CONNECTION_AGE` ở server để client định kỳ kết nối lại; alert khi CPU giữa các pod lệch nhiều.
+`DEADLINE_EXCEEDED` chỉ nói rằng mình đã thôi chờ. Bên kia có thể đã trừ tiền xong ở mili giây thứ 310. Thử lại là khách bị trừ hai lần, xui thì ba lần.
+
+Lời gọi chỉ đọc thì thử lại thoải mái. Lời gọi làm thay đổi dữ liệu phải gửi kèm một idempotency key giống nhau cho cả ba lần, và bên nhận phải kiểm tra key đó.
+
+Còn hai chỗ nữa. Ba lần liền nhau không nghỉ sẽ dồn thêm tải lên service đang chậm, nên cần chờ một lúc giữa các lần, có thêm chút ngẫu nhiên. Và mỗi lần có hạn riêng 300 ms, cộng lại thành 900 ms, trong khi người gọi phía trên có thể đã bỏ đi từ lâu. Đặt một hạn chung cho cả vòng lặp.
 ::::
-
-## Tóm tắt
-
-- Năm điều cân nhắc; hiệu năng không đứng đầu.
-- Protobuf: không đổi số hay kiểu field; xoá thì `reserved`.
-- REST ra ngoài và cho đa số service; gRPC cho đường nóng hoặc streaming.
-- gRPC luôn có deadline.
-- gRPC trên Kubernetes cần cân bằng theo request.
-
-Đọc thêm: [Phần 2: Bất đồng bộ, realtime và case study phát hiện gian lận](/posts/giao-tiep-realtime-va-message-broker).
 
 ## Từ vựng tiếng Anh
 

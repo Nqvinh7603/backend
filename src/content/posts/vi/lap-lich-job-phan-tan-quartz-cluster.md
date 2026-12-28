@@ -1,6 +1,6 @@
 ---
 title: "Lập lịch job phân tán: Quartz cluster, misfire và chia job lớn cho nhiều worker"
-description: "Mô hình Job, JobDetail, Trigger, JobStore của Quartz, @DisallowConcurrentExecution và @PersistJobDataAfterExecution, Quartz cluster dùng JDBC JobStore và khoá dòng QRTZ_LOCKS thế nào, misfire và chạy bù, cấu hình với Spring Boot, và cách biến một job gửi email cho 10 triệu user chạy 2 ngày thành các chunk chạy song song có lease."
+description: "Job gửi email cho 10 triệu người chạy mất hai ngày, bật Quartz cluster 8 pod thì vẫn hai ngày. Bài này nói cluster thật ra lo việc gì, cách chia một job lớn cho nhiều máy cùng làm, và nên làm gì với những lần chạy bị lỡ."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -11,22 +11,7 @@ tags: [quartz, job-scheduling, distributed-systems, batch, spring-boot]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  T["Trigger"] --> S["Scheduler mỗi node"]
-  S -->|"FOR UPDATE trên QRTZ_LOCKS"| DB[("Bảng QRTZ_* chung")]
-  S --> J["Job lập kế hoạch: 1 node"]
-  J --> C[("job_chunk")]
-  W["Worker mọi node"] -->|"SKIP LOCKED + lease"| C
-```
-
-- Quartz tách **việc** (Job, JobDetail) khỏi **lịch** (Trigger), lưu trong JobStore; mỗi lần chạy là một instance Job mới.
-- Cluster: khoá dòng `QRTZ_LOCKS` để mỗi lần kích hoạt chỉ chạy trên **một** node; node chết thì node khác chạy lại.
-- Misfire: lỡ giờ quá `misfireThreshold` (60 giây) thì chạy bù một lần, bỏ qua, hoặc chạy hết.
-- Cluster **không** chia một job cho nhiều node: job lớn thì chia chunk, worker giành bằng lease.
-- Các node phải đồng bộ giờ (NTP), nếu không trigger chạy sai giờ hoặc chạy hai lần.
-
-**Đọc tiếp nếu:** `@Scheduled` cộng ShedLock không còn đủ: cần lịch động, chạy bù, hoặc job quá lớn cho một máy.
+Quartz cluster giữ cho mỗi lần tới giờ chỉ một máy chạy job, và máy đó chết thì máy khác chạy lại. Nó không chia một job cho nhiều máy, việc đó bạn tự làm bằng cách cắt thành từng phần và cho worker giành phần có thời hạn. Dù chia thế nào, job vẫn phải chịu được việc chạy hai lần.
 :::
 
 ::::sheet
@@ -141,42 +126,56 @@ Bỏ bảng key ở bước 3 và điều kiện `AND status IN (...)` ở bư�
 - Ví là service khác: trừ tiền xong thì crash trước khi đánh dấu `PAID`. Lượt sau làm gì?
 ::::
 
-## 1. Vấn đề
+Job gửi email cho 10 triệu người chạy trên một pod. Mỗi email mất 17 ms, nhân lên là gần hai ngày. Team bật Quartz cluster, tăng lên 8 pod, và chờ nó còn sáu tiếng. Nó vẫn mất hai ngày. Bảy pod kia không làm gì.
 
-Job gửi email cho 10 triệu user chạy trên một pod mất 2 ngày (17 ms mỗi email). Bật Quartz cluster với 8 pod vẫn mất 2 ngày: cluster chỉ chọn **một** node chạy job, không chia việc.
+Cấu hình đúng cả. Chỉ là cluster của Quartz được làm ra cho một việc khác.
 
-## 2. Ý chính
+## Tới giờ thì một máy chạy
 
-**Quartz** có bốn mảnh: **Job** (code), **JobDetail** (tên + `JobDataMap`), **Trigger** (khi nào chạy), **JobStore** (nơi lưu). Khác `@Scheduled`, lịch tạo lúc chạy và sống qua restart. Mỗi lần kích hoạt tạo instance Job mới, nên trạng thái để trong `JobDataMap`, không trong field.
+Mỗi pod có một bộ lịch riêng, và tới 2 giờ sáng cả 8 bộ lịch cùng muốn chạy. Quartz cho chúng dùng chung các bảng `QRTZ_*` trong database. Pod nào khoá được dòng `TRIGGER_ACCESS` trong bảng `QRTZ_LOCKS` (bằng `SELECT … FOR UPDATE`) thì được nhận lượt đó, những pod khác tới sau và thấy lượt ấy đã có người nhận.
 
-### 2.1 Cluster chạy thế nào?
+Các pod cũng định kỳ báo mình còn sống. Pod đang chạy job mà im quá lâu thì bị coi là chết, và job nào khai `requestRecovery()` sẽ được pod khác chạy lại từ đầu. Từ đầu, nên phần đã làm có thể bị làm lần nữa. Đồng hồ các máy lệch nhau thì còn có thể chạy lại một job vẫn đang chạy, vì vậy hãy chắc rằng NTP bật ở mọi máy.
 
-Không có master. Mọi node dùng **JDBC JobStore** trên cùng database, bật `isClustered=true`. Node nào giành được khoá dòng `TRIGGER_ACCESS` trong `QRTZ_LOCKS` (`SELECT … FOR UPDATE`) thì nhận trigger. Node định kỳ check-in; im quá lâu là bị coi chết, job có `requestsRecovery` được node khác chạy lại. Vì thế job phải **idempotent**.
+Vậy cluster cho bạn hai thứ: không chạy trùng khi mọi việc êm, và có người thay khi một máy chết. Nếu chỉ cần thứ đầu thì `@Scheduled` với ShedLock nhẹ hơn nhiều, có ở [bài cron job](https://steelreed.com/posts/cron-job/). Quartz đáng công khi lịch được tạo lúc chạy, ví dụ mỗi khách tự chọn giờ nhận báo cáo, hoặc khi bạn cần quyết định rõ chuyện chạy bù.
 
-Cluster để **chịu lỗi** và **không chạy trùng**, không để chia tải.
+## Cắt mười triệu thành một nghìn phần
 
-### 2.2 Lỡ giờ thì sao?
+Muốn 8 pod cùng làm thì phải có thứ để chia. Job của Quartz giờ chỉ lập kế hoạch: cắt người dùng theo khoảng `user_id`, 10.000 người một phần, ghi 1.000 dòng vào bảng `job_chunk` rồi kết thúc sau vài giây. Worker ở mọi pod tới bảng đó lấy từng phần về làm.
 
-App tắt 3 giờ, job mỗi 5 phút:
+```mermaid
+flowchart LR
+  T["Trigger"] --> S["Scheduler mỗi node"]
+  S -->|"FOR UPDATE trên QRTZ_LOCKS"| DB[("Bảng QRTZ_* chung")]
+  S --> J["Job lập kế hoạch: 1 node"]
+  J --> C[("job_chunk")]
+  W["Worker mọi node"] -->|"SKIP LOCKED + lease"| C
+```
 
-| Misfire instruction (cron) | Hành vi | Hợp với |
-| --- | --- | --- |
-| `FIRE_ONCE_NOW` (mặc định) | chạy bù **1** lần | đồng bộ, dọn dẹp |
-| `DO_NOTHING` | bỏ lần lỡ, chờ lần kế | tin "buổi sáng" |
-| `IGNORE_MISFIRE_POLICY` | chạy bù **36** lần | hiếm khi đúng |
+Hai worker không được lấy cùng một phần, và worker chết giữa chừng thì phần của nó phải quay lại. Một câu SQL lo cả hai:
 
-Job theo kỳ nên đọc **kỳ cần xử lý** từ dữ liệu ("ngày cuối đã tính"), không từ giờ chạy.
+```sql
+UPDATE job_chunk
+SET status = 'RUNNING', owner = :worker, lease_until = now() + interval '5 minutes'
+WHERE id = (
+    SELECT id FROM job_chunk
+    WHERE job_id = :job AND (status = 'PENDING' OR (status = 'RUNNING' AND lease_until < now()))
+    ORDER BY id LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, from_user_id, to_user_id;
+```
 
-### 2.3 Job lớn chia thế nào?
+`SKIP LOCKED` làm worker thứ hai bỏ qua dòng đang bị giữ và lấy dòng kế, khỏi đứng chờ. `lease_until` là hạn giữ phần việc: quá 5 phút mà chưa xong thì người khác được lấy. 10.000 email mỗi cái 17 ms là khoảng 3 phút, nên 5 phút là vừa, còn việc dài hơn thì worker phải gia hạn trong lúc làm.
 
-Scheduler chỉ kích hoạt **job lập kế hoạch**. Job đó chia theo khoảng `user_id` (10.000 user mỗi chunk), ghi vào bảng `job_chunk`. Worker trên mọi node giành chunk bằng `FOR UPDATE SKIP LOCKED` kèm **lease** (`lease_until`). Worker chết thì lease hết hạn, chunk được giành lại.
+Cắt theo khoảng id, đừng dùng `LIMIT 10000 OFFSET ?`. Càng về sau `OFFSET` càng chậm, và có người bị xoá giữa chừng là cả trang bị xô, có người nhận hai lần, có người không nhận.
 
-| Cách chia | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Bảng chunk + `SKIP LOCKED` | đã có DB, cần xem tiến độ bằng SQL | hàng triệu chunk, DB chính đã nặng |
-| Mỗi chunk một message (SQS, Kafka) | worker scale theo hàng đợi | cần "dừng cả job", tiến độ có sẵn |
+## Tới lúc thêm máy cũng vô ích
 
-## 3. Trong Java
+Tám pod mỗi pod một luồng thì còn khoảng sáu tiếng. Muốn nhanh hơn thì thêm luồng, cho tới khi chạm giới hạn của bên gửi email. Họ cho 1.000 email mỗi giây thì nhanh nhất cũng gần 3 giờ, thêm máy không giúp được nữa, và bạn cần một bộ giới hạn tốc độ dùng chung cho mọi worker.
+
+## Job nhớ gì giữa hai lần chạy
+
+Mỗi lần tới giờ, Quartz tạo một object job mới. Bạn lưu "đã đồng bộ tới đơn số mấy" vào một field thì lần sau field đó trống trơn. Thứ cần nhớ để trong `JobDataMap`:
 
 ```java
 @DisallowConcurrentExecution          // theo JobKey: hai lần chạy không chồng nhau, kể cả khác node
@@ -197,70 +196,49 @@ public class SyncOrdersJob extends QuartzJobBean {
 // spring.quartz.job-store-type=jdbc, ...jobStore.isClustered=true, ...scheduler.instanceId=AUTO
 ```
 
-Cron của Quartz có giây ở đầu và dùng `?` cho một trong hai field ngày.
+Hai annotation ở trên đi thành cặp. `@PersistJobDataAfterExecution` ghi map lại sau khi chạy, `@DisallowConcurrentExecution` không cho lần sau bắt đầu khi lần trước chưa xong. Thiếu cái thứ hai, hai lần chạy chồng nhau sẽ ghi đè mốc của nhau.
 
-::::deep[SQL giành chunk có lease]
+## Máy tắt ba tiếng, job chạy mỗi 5 phút
+
+Bật lại lúc 4 giờ sáng, 36 lần chạy đã lỡ. Trễ quá 60 giây thì Quartz gọi là misfire và hỏi bạn muốn sao. Mặc định với lịch cron là chạy bù một lần (`FIRE_ONCE_NOW`), hợp với việc đồng bộ hay dọn dẹp, vì một lần là gom hết phần tồn. `DO_NOTHING` bỏ qua và chờ lần kế, hợp với thứ quá giờ thì vô duyên. `IGNORE_MISFIRE_POLICY` chạy đủ 36 lần, mình gần như chưa thấy chỗ nào cần.
+
+Cách chắc hơn là đừng để job dựa vào số lần chạy. Cho nó đọc từ dữ liệu xem đã làm tới đâu, rồi làm tiếp phần còn thiếu.
+
+## Bài tập
+
+### Bài 1: Worker quay lại sau sáu phút
+
+AI viết phần kết thúc của worker như sau, ghi "xong thì đánh dấu DONE". Worker A nhận phần số 7, gửi được nửa chừng thì đứng 6 phút vì một đợt GC dài. Chuyện gì xảy ra tiếp theo, và bạn sửa gì?
+
 ```sql
-UPDATE job_chunk
-SET status = 'RUNNING', owner = :worker, lease_until = now() + interval '5 minutes'
-WHERE id = (
-    SELECT id FROM job_chunk
-    WHERE job_id = :job AND (status = 'PENDING' OR (status = 'RUNNING' AND lease_until < now()))
-    ORDER BY id LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING id, from_user_id, to_user_id;
+UPDATE job_chunk SET status = 'DONE' WHERE id = :id;
+```
 
--- Chỉ chủ lease mới đánh dấu xong
+::::deep[Lời giải Bài 1]
+Phút thứ 5, thời hạn của A hết và worker B lấy phần số 7. Phút thứ 6, A tỉnh lại, không biết mình đã mất phần, gửi nốt rồi đánh dấu `DONE`. Nếu B chết ngay sau đó thì không ai làm lại phần này, vì nó đã `DONE`.
+
+Chỉ người đang giữ phần mới được đánh dấu xong:
+
+```sql
 UPDATE job_chunk SET status = 'DONE' WHERE id = :id AND owner = :worker AND status = 'RUNNING';
 ```
 
-Điều kiện `owner = :worker` là **fencing**: worker bị GC dừng lâu, quay lại sau khi mất lease, không ghi đè được. Email nó đã gửi thì không thu hồi được, nên từng email vẫn idempotent theo `campaign_id + user_id`. Quota 1.000 email/s thì 10 triệu email vẫn gần 3 giờ: cần rate limiter chung.
+Được 0 dòng thì A biết mình đã mất phần và dừng lại. Cách chặn người giữ cũ như vậy gọi là fencing.
+
+Câu SQL này không thu hồi được email đã gửi. A và B cùng gửi cho một số người, nên trước khi gửi phải ghi `campaign_id + user_id` vào một bảng có khoá duy nhất, chèn được mới gửi. Cách này chấp nhận sót một email nếu worker chết ngay sau khi chèn, với thư quảng cáo thì vẫn hơn là gửi hai lần. Test: chạy 8 worker, giết một cái đang giữ phần, rồi kiểm mọi phần đều `DONE` và không ai có hai dòng.
 ::::
 
-## 4. Làm việc với AI
+### Bài 2: Chọn cách chạy bù
 
-**Giao cho AI:** cấu hình Quartz JDBC, migration bảng `QRTZ_*`, code worker giành chunk.
-
-**Tự kiểm:**
-
-- [ ] Mọi instance trỏ vào bảng `QRTZ_*` đều bật `isClustered=true`.
-- [ ] Job không giữ trạng thái trong field; job `requestsRecovery` chạy lại được.
-- [ ] Có `@PersistJobDataAfterExecution` thì có `@DisallowConcurrentExecution`.
-- [ ] Chia chunk theo khoảng id, không theo `OFFSET`; `complete` kiểm `owner`.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt "đã chạy song song trên 8 node"
-
-AI viết trong PR: "bật Quartz cluster 8 node, job gửi email giờ chạy song song, nhanh gấp 8". Job là một `QuartzJobBean` duyệt `SELECT * FROM users LIMIT 10000 OFFSET ?`. Câu nào sai, và đề xuất gì?
-
-::::deep[Lời giải Bài 1]
-- Sai: cluster chỉ cho **một** node nhận mỗi lần kích hoạt, nên vẫn tuần tự, vẫn 2 ngày.
-- `OFFSET` chậm dần và lệch trang khi bảng thay đổi.
-- Đề xuất: job lập kế hoạch tạo 1.000 chunk theo khoảng `user_id`; worker ở mọi node giành chunk bằng `SKIP LOCKED` + lease; gửi idempotent theo `campaign_id + user_id`; rate limiter chung theo quota nhà cung cấp email.
-- Test: 8 worker, giết một worker khi đang giữ chunk; kết quả mọi chunk `DONE`, không chunk nào xong hai lần.
-::::
-
-### Bài 2: Chọn misfire instruction
-
-App tắt từ 01:00 tới 04:00. Chọn cho: (a) đồng bộ đơn mỗi 5 phút, (b) "bản tin buổi sáng" lúc 03:00, (c) tính lãi theo ngày lúc 02:00.
+App tắt từ 1 giờ tới 4 giờ sáng. Chọn cách xử lý cho: (a) đồng bộ đơn mỗi 5 phút, (b) bản tin buổi sáng lúc 3 giờ, (c) tính lãi theo ngày lúc 2 giờ.
 
 ::::deep[Lời giải Bài 2]
-- **(a)** `FIRE_ONCE_NOW`: một lần lúc 04:00 lấy hết đơn từ mốc cuối.
-- **(b)** `DO_NOTHING`, hoặc tự kiểm trong job: quá 07:00 thì bỏ.
-- **(c)** Đừng dựa vào số lần chạy bù. Job đọc "ngày cuối đã tính lãi", tính tiếp từng ngày tới hôm qua, khoá duy nhất `(account_id, date)`. Khi đó `FIRE_ONCE_NOW` là đủ.
+(a) `FIRE_ONCE_NOW`. Một lần lúc 4 giờ lấy hết đơn kể từ mốc cuối.
+
+(b) Bản tin trễ một tiếng thì vẫn nên gửi, trễ tới trưa thì thôi. Quartz không biết ranh giới đó, nên để chạy bù một lần và tự kiểm trong job: quá 7 giờ thì bỏ.
+
+(c) Đừng trông vào số lần chạy bù. Job đọc ngày cuối cùng đã tính lãi, tính lần lượt từng ngày còn thiếu tới hôm qua, và bảng lãi có khoá duy nhất `(account_id, date)`. Khi đó tắt một đêm hay ba đêm đều ra đúng số, và chạy bù một lần là đủ.
 ::::
-
-## Tóm tắt
-
-- Job, JobDetail, Trigger, JobStore; trạng thái ở `JobDataMap`.
-- Cluster dùng khoá `QRTZ_LOCKS`: không chạy trùng, chịu node chết, không chia tải.
-- Job phải idempotent; các node phải đồng bộ giờ.
-- Misfire: chọn theo bản chất job, đọc kỳ cần xử lý từ dữ liệu.
-- Job lớn: chia chunk, giành bằng `SKIP LOCKED` + lease, fencing theo `owner`.
-
-Đọc thêm: [Cron job và @Scheduled](/posts/cron-job).
 
 ## Từ vựng tiếng Anh
 
@@ -276,7 +254,3 @@ App tắt từ 01:00 tới 04:00. Chọn cho: (a) đồng bộ đơn mỗi 5 ph�
 | lease | /liːs/ | quyền giữ có thời hạn | "A worker holds a five-minute lease and renews it while working." |
 | fencing | /ˈfen.sɪŋ/ | chặn chủ cũ | "Fencing on the owner column stops a stale worker from marking the chunk done." |
 | clock skew | /klɑːk skjuː/ | đồng hồ lệch | "Clock skew between nodes can make Quartz recover a job that is still running." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

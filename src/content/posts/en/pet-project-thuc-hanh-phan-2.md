@@ -1,6 +1,6 @@
 ---
 title: "Judgment drills for backend interviews: Java Core, Spring Boot and the web"
-description: "Memorised answers break at the next question: what would you do. How to answer through the failure mode and the evidence, which defaults to pick (equals, pass-by-value, interfaces, constructor injection, idempotency), and drills on reviewing AI-written code, choosing designs and reading incidents."
+description: "Giving the right definition in five seconds and then going silent at the next question is very common in interviews. This post practises what comes next: when does this break, how would you know, and what do you choose."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · **3. Interview review** · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  D["Memorised<br/>definition"] --> F["When it breaks"]
-  F --> E["Proof via<br/>tests, commands, numbers"]
-  E --> Q["Default and<br/>when to change it"]
-```
-
-- Good interview questions and production incidents ask the same thing: "when this breaks, what do you do".
-- Answer in four steps: a one-line definition, where it breaks, how to prove it, the default choice.
-- `Integer` compared with `==` works up to 127 and fails from 128; override `equals` and you must override `hashCode`.
-- Java always passes by value; overloads are chosen at compile time, overrides at runtime.
-- POST isn't idempotent: retrying after a timeout creates duplicates without an idempotency key.
-
-**Read on if:** you're about to interview for a backend role, or often have AI draft your answers.
+Interviewers open with a definition, but the points are in what they ask next: when does it break, and what do you do about it. For each fundamental, have one example that makes it fail and one default choice, with the case where you would change it. When you talk about a project, only use numbers you measured yourself.
 :::
 
 ::::sheet
@@ -94,42 +81,25 @@ HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell yo
 - Writing "p95 < 200 ms" without being able to explain how you measured it.
 ::::
 
-## 1. The problem
+"Is POST idempotent?" You answer at once: no, calling it twice creates two records. Correct, and it took five seconds.
 
-A candidate answers "POST isn't idempotent" in five seconds. Next question: "The gateway retries after a 2-second timeout and 1.8% of bookings are duplicated. What do you do?" Silence. Memorisation stops exactly where the interviewer starts scoring.
+The interviewer goes on: "Our gateway just turned on retries after a 2-second timeout. Now 1.8% of bookings are duplicated. What do you do?" Many people stop here, although their first answer already held nearly everything they need.
 
-## 2. Key idea
+## Keep talking after the definition
 
-Every fundamental has a specific **failure point**, and interviewers ask about it. Answer in four steps: **one sentence** of definition, **where it breaks** (which input goes wrong), **evidence** (a red test, a log, a number), the **default** and when you'd change it.
+Anyone who has studied can give the definition, so it doesn't set you apart. What they want to hear is that you have seen it break, or at least thought about it. Try the answer again:
 
-| Fundamental | Where it breaks | In other languages |
-| --- | --- | --- |
-| `==` compares identity, `equals` content | `Integer` 128 and above compared with `==` is `false` | Python `is` on numbers outside -5..256 |
-| `equals` goes with `hashCode` | a `HashSet` holding two "equal" elements | Python sets `__hash__` to `None` when you define `__eq__` |
-| Pass by value | reassigning a parameter isn't seen by the caller | Go, Python, JavaScript too |
-| POST isn't idempotent | retry after timeout creates duplicates | every HTTP API with retries |
+> "POST isn't idempotent, so it gets dangerous when something resends automatically. The first request may well have finished; only its answer came late. I'd look for pairs of identical bookings about 2 seconds apart to confirm it. Right away I'd turn off retries for POST, and after that add an idempotency key."
 
-### 2.1 Defaults to pick, and when to change them
+It is still about half a minute, and it has the failure, a way to prove it, what to do now and what to do later. Exercise 2 below goes through this case with the numbers.
 
-The last column is where you score.
+If you study this way, each concept only needs one extra thing to remember: an example that makes it fail. If `equals` doesn't come with `hashCode`, a `HashSet` holds two equal elements. A `final` variable still lets you change the object inside. Once you have the example, the definition comes back by itself.
 
-| Default | Use when | Don't use when (switch to) |
-| --- | --- | --- |
-| Interfaces for contracts | you need mocks, several providers | subclasses share state and an algorithm skeleton: abstract class |
-| `ArrayList` | index access, sequential scans | adds/removes at both ends: `ArrayDeque` |
-| Constructor injection, `final` fields | required dependencies | optional dependencies: setter injection |
-| Path variable `/users/1` | identifying one resource | filtering, sorting, paging: query params |
-| `PUT` with a client-generated id | operations that must retry safely | server-generated ids: `POST` + idempotency key |
+## Two Java questions that look easy
 
-Tell project stories in six points: name, role, team size, features, **the problem and how you solved it**, **results with numbers you measured**. Every number on a CV gets "how did you measure that?".
-
-## 3. In Java
+"Is Java pass by value or pass by reference" confuses people because they try to remember the words. The code is clearer:
 
 ```java
-Integer reserved = 200, requested = 200;
-System.out.println(reserved == requested);      // false: outside the -128..127 cache
-System.out.println(reserved.equals(requested)); // true
-
 static void print(Object o) { System.out.println("Object"); }
 static void print(String s) { System.out.println("String"); }
 Object o = "hello";
@@ -142,33 +112,29 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Other languages: C# has `ReferenceEquals` and `Equals`; Node.js compares objects with `===` by identity.
+Look at the lower part first. The method gets a copy of the reference, as if you copied a house address onto another piece of paper. Go to that address and repaint the wall, and the owner sees it. Cross out the address on your own paper and write a different one, and the other person's paper stays the same. So Java always passes by value, and for objects the value being copied is the reference.
 
-::::deep[Common fundamentals, answered by where they break]
-- **JDK, JRE, JVM**: the JVM runs bytecode (JIT, GC); the JDK adds `javac`, `jcmd`. Since Java 11 Oracle ships no separate JRE; use `jlink` or a Temurin image.
-- **Encapsulation**: getters/setters for every field aren't encapsulation; the object guards its own invariants (`Wallet.withdraw` checks the balance). Prefer composition over inheritance (fragile base class).
-- **`final`** on a reference: no reassignment, but the object inside can still change. `final` fields are guaranteed visible after the constructor by the Java Memory Model.
-- **Overloading** is chosen at compile time by declared type; **overriding** at runtime by actual type. Static methods can't be overridden.
-- **Spring DI**: constructor injection for `final` fields, tests without Spring; field injection hides dependencies.
-- **HTTPS**: TLS 1.3 handshakes in 1 RTT, the certificate proves the server; HSTS forces browsers onto HTTPS.
-::::
+The upper part is about overloading. What `o` really holds is a `String`, but the compiler only sees that it was declared as `Object`, so it picks the `Object` version. Overriding works the other way, chosen at runtime by the actual type. The follow-up is usually "so can a static method be overridden", and the answer is no, because it is also chosen at compile time.
 
-## 4. Working with AI
+## Have a choice ready, and know when you'd change it
 
-**Delegate to AI:** generating questions from your CV, playing an interviewer who digs deeper, grading answers against the four steps.
+"ArrayList or LinkedList", "interface or abstract class", "constructor or field injection". When you get a comparison, don't recite two columns of pros and cons. Say what you choose, then say when you would change.
 
-**Check AI-drafted answers:**
+For lists I use `ArrayList`, and only move to `ArrayDeque` when adding and removing at both ends. For a contract between classes I use an interface, and move to an abstract class when the subclasses share state and share the same steps. In Spring I pass dependencies through the constructor, because the fields can be `final` and a test only needs `new`. A setter is for a dependency that is truly optional.
 
-- [ ] There's a concrete failure point (an input, a number), not just a definition.
-- [ ] There's a way to prove it: a test, a command, a metric.
-- [ ] It says when to change the default.
-- [ ] Every number is one you measured and can explain.
+The "when I'd change" part shows that you have really used it. If you can't come up with one, that is where to study more.
 
-## 5. Exercises
+## When they ask about your project
 
-### Exercise 1: Review an `Integer` refactor with "unchanged behaviour"
+Give the name and your role quickly, then go straight to one problem: what happened, what you tried, what you chose in the end, and the result. For the booking project in this series, the story worth telling is [20 threads fighting over one room](https://steelreed.com/en/posts/pet-project-api-va-trien-khai/).
 
-AI changed `int qty` to `Integer qty` to allow null, noting "just a refactor, tests still green". Tests use quantities 2 and 5. Find the bug, name a test, fix it.
+For any number on your CV, have the answer to "measured with what" ready. "p95 under 200 ms" without the tool, the load and the number of rows is worse than leaving it out. It is fine to have an AI draft your answers, but the numbers have to be yours. I find AI more useful as the interviewer who won't let go: paste in your CV and tell it to keep asking "and then what" until you get stuck.
+
+## Exercises
+
+### Exercise 1: "Just a refactor, behaviour unchanged"
+
+The AI changed `int qty` to `Integer qty` to allow null, with that note. The tests use quantities 2 and 5 and are still green. Find the bug, name a test, then fix it.
 
 ```java
 record Line(String sku, Integer qty) {}
@@ -178,30 +144,22 @@ boolean sameQuantity(Line ordered, Line shipped) {
 ```
 
 ::::deep[Solution to Exercise 1]
-- `==` on two `Integer`s compares identity. From -128 to 127, `Integer.valueOf` returns cached objects, so tests pass; from 128, each boxing creates a new object: `128` gives `false`.
-- Test: a `@ParameterizedTest` with 127, 128, 1000 and `null`.
-- Fix: `return Objects.equals(ordered.qty(), shipped.qty());`. The cache's upper bound can be changed with `-XX:AutoBoxCacheMax`, so a test that passes on one machine can fail on another.
+With `Integer`, `==` asks whether both sides are the same object. Java keeps ready-made objects from -128 to 127 and reuses them, so 2 and 5 still work. From 128 up, each one is a new object, and an order of 128 pieces is treated as a short delivery.
+
+Test with 127, 128, 1000 and `null`. Change it to `Objects.equals(ordered.qty(), shipped.qty())`. The limit of 127 can even be moved with the `-XX:AutoBoxCacheMax` flag, so it may be green on one machine and red on another.
 ::::
 
-### Exercise 2: Read the duplicate-booking incident
+### Exercise 2: 220 duplicate bookings in an hour
 
-After enabling gateway retries (2-second timeout, 1 retry), one hour shows 12,400 `POST /bookings`, 3.1% timeouts, 220 duplicate bookings (same customer, room and dates, ~2 seconds apart). The app logs no errors. Diagnose, act within 15 minutes, fix the root cause.
+After the gateway turned on retries (2-second timeout, 1 retry), one hour has 12,400 `POST /bookings`, 3.1% timeouts, and 220 duplicates: same guest, same room, same dates, about 2 seconds apart. The app's log shows no errors. What happened, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the first request is slow but succeeds; after 2 seconds the gateway resends and the server creates a second booking. The ~2-second gap and clean logs are the giveaway.
-- **15 minutes:** turn off retries for `POST` at the gateway (keep them for GET); query the duplicates to cancel or refund; tell customer support.
-- **Root fix:** the client sends an `Idempotency-Key` (a UUID per click), the server stores the key with the result and returns the old result on a repeat; `UNIQUE (user_id, idempotency_key)` as the final net. Find out why the first request took over 2 seconds.
+The first request took more than 2 seconds but still finished. The gateway doesn't know that, sends it again, and the app obediently creates a second booking. The log is clean because to the app both succeeded. The 2-second gap matching the timeout is the evidence.
+
+In the first 15 minutes, turn off retries for `POST` at the gateway and leave them on for `GET`. Pull the list of 220 bookings, cancel or refund the extra ones, and tell customer support before the customers call.
+
+After that, the client sends an `Idempotency-Key` for each click, the server stores it under `UNIQUE (user_id, idempotency_key)`, and returns the old booking when it sees the key again. Only then turn retries back on. One thing is easy to forget: find out why 3.1% of requests take more than 2 seconds.
 ::::
-
-## Summary
-
-- Answer in four steps: definition, failure point, evidence, default.
-- Compare wrappers with `equals`; override `equals` and override `hashCode`.
-- Java passes by value; overloads at compile time, overrides at runtime.
-- POST needs an idempotency key before you turn on retries.
-- Tell projects through problems solved and numbers you measured.
-
-Next: [Part 4: Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 ## Useful phrases for interviews
 
