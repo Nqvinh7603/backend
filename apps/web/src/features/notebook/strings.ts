@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     title: "Sổ tay",
-    lead: "Mỗi chủ đề gói trong vài trang, đọc khoảng 5 phút để nhớ lại trước khi luyện câu phỏng vấn.",
+    lead: "Mỗi chủ đề được tóm tắt trong vài trang, đọc khoảng 5 phút để nhớ lại trước khi luyện câu hỏi phỏng vấn.",
     subject: "Chủ đề",
     page: (index: number, total: number) => `Trang ${index}/${total}`,
     blocks: (count: number) => `${count} khái niệm`,
@@ -23,7 +23,7 @@ const strings = {
     reveal: "Chạm để xem",
     tapToReveal: "Chạm để lật",
     entry: "Đọc sổ tay 5 phút trước khi luyện",
-    entryHint: "Lý thuyết cốt lõi trước, câu hỏi sẽ dễ vào hơn.",
+    entryHint: "Đọc lý thuyết cốt lõi trước thì bạn hiểu câu hỏi nhanh hơn.",
     steps: {
       label: "Cách học chủ đề này",
       notebook: "Sổ tay (5 phút)",
@@ -77,7 +77,7 @@ const strings = {
     reveal: "Tap to show",
     tapToReveal: "Tap to flip",
     entry: "Read the 5-minute notebook first",
-    entryHint: "Core theory first, and the questions click faster.",
+    entryHint: "Read the core theory first and the questions are easier to understand.",
     steps: {
       label: "How to study this topic",
       notebook: "Notebook (5 min)",

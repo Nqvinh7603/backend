@@ -17,7 +17,7 @@ const strings = {
     labDone: "Đã xong mọi bài tập hiện có.",
     labAction: "Làm tiếp",
     eyebrow: (questions: number) => `${questions} câu Java backend, Junior tới Senior`,
-    heroLead: "Bấm vào một khối để tắt nó, xem tải dồn đi đâu, rồi đọc câu phỏng vấn hỏi về đúng chỗ đó.",
+    heroLead: "Bấm vào một khối để tắt nó, xem tải chuyển sang đâu, rồi đọc câu hỏi phỏng vấn về phần đó.",
     stage: {
       label: "Mô phỏng một hệ thống bán hàng",
       kill: (name: string) => `Tắt ${name}`,
@@ -54,7 +54,7 @@ const strings = {
     labDone: "All current exercises are done.",
     labAction: "Continue",
     eyebrow: (questions: number) => `${questions} Java backend questions, Junior to Senior`,
-    heroLead: "Click a block to kill it, watch where the load goes, then read the interview question about that exact spot.",
+    heroLead: "Click a block to turn it off, see where the load goes, then read the interview question about that part.",
     stage: {
       label: "Simulation of a small shop system",
       kill: (name: string) => `Kill ${name}`,
