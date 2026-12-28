@@ -133,7 +133,7 @@ Fix: bind `email` with `user.#` (every user event) and `sms` with `user.*.vip`. 
 - Durability needs a quorum queue, persistent messages and publisher confirms.
 - RabbitMQ for task queues and routing; Kafka for a replayable event log.
 
-Read more: [Kafka or RabbitMQ: choosing by 8 real scenarios](/en/posts/kafka-vs-rabbitmq-khi-nao-chon).
+Read more: [Kafka or RabbitMQ: choose by the job you need done](/en/posts/kafka-vs-rabbitmq-khi-nao-chon).
 
 ## Useful phrases for interviews
 

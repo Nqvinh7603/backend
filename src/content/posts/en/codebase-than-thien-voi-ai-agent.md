@@ -1,6 +1,6 @@
 ---
 title: "An AI-agent-friendly codebase: AGENTS.md, fast tests, machine-checked conventions"
-description: "An agent codes only as well as its feedback loop: build and test commands written down in AGENTS.md, module tests under a minute, architecture conventions checked by ArchUnit instead of review comments, clear module boundaries. Which rule goes where."
+description: "Coding agents break your conventions because nothing told them the conventions exist. This post goes from a first AGENTS.md, to ArchUnit tests that replace review comments, to a test suite fast enough for the agent to run."
 date: 2026-11-27
 area: oop-design
 level: mid
@@ -14,21 +14,7 @@ coverIcon: "lucide:bot"
 > **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · **10. An AI-agent-friendly codebase**
 
 :::summary
-```mermaid
-flowchart LR
-  C["Read context<br/>AGENTS.md, sample code"] --> E["Edit code"]
-  E --> F["Machine feedback<br/>compile, tests, ArchUnit"]
-  F -->|red, with a reason| E
-  F -->|green| P["Open a PR"]
-```
-
-- An agent loops "read, edit, run checks, edit again"; when the loop is fast and clear the code is good, when it's slow or silent the agent guesses.
-- AGENTS.md records build and test commands, structure and conventions; short, specific, verifiable.
-- Mandatory rules live in **automated checks** (ArchUnit, linters, tests); AGENTS.md is only context, and agents can ignore it.
-- Module tests run under 60 seconds without flakiness; an agent won't run a 14-minute suite after every edit.
-- Error messages say how to fix: `because("controllers go through services")` helps people and agents.
-
-**Read on if:** coding-agent PRs keep coming back for "breaking conventions", or you're writing your repo's first AGENTS.md.
+An agent knows only what is written in the repo and what a machine reports back. Put build commands, test commands and the folder layout in AGENTS.md. Turn mandatory conventions into tests so the build fails by itself, because advice in a file sometimes gets ignored. Aim for module tests under 60 seconds.
 :::
 
 ::::sheet
@@ -64,24 +50,34 @@ An open format, "a README for agents". Codex, Copilot coding agent, Cursor, Gemi
 - Flaky tests leading the agent to disable tests to go green.
 ::::
 
-## 1. The problem
+A team handed a coding agent 60 tickets in one month. 24 PRs were sent back, for the same reasons over and over: controllers calling repositories directly, `LocalDateTime.now()` all over the place, `@Disabled` on tests that failed. The reviewers were annoyed, since everyone on the team knows these things.
 
-A team gives a coding agent 60 tickets in a month. 40% of PRs are sent back: controllers calling repositories directly, `LocalDateTime.now()` everywhere, `@Disabled` on failing tests. All three conventions are things "everyone on the team knows". The suite takes 14 minutes, so the agent only runs tests for the files it changed.
+The agent doesn't. It has what is in the repo and what the machine prints when it runs a command. Someone in their first week at the company lacks exactly the same information, but they can turn to the person next to them and ask. The agent guesses and carries on.
 
-## 2. Key idea
+## Write down what the agent is guessing
 
-An agent only knows what's **written down** or **reported by a machine**. A convention that lives in a reviewer's head doesn't exist for the agent. Put each rule at the cheapest level that's still reliable enough:
+Start with an `AGENTS.md` at the root of the repo. Think of it as a README for agents. Codex, Copilot coding agent, Cursor and Gemini CLI all read it. Claude Code reads it too when the repo has no `CLAUDE.md`; if you already have one, add the line `@AGENTS.md` to it.
 
-| Where | Use when | Don't use when |
-| --- | --- | --- |
-| AGENTS.md | build/test commands, folder structure, "for feature X, read package Y" | rules whose violation is serious |
-| Automated checks (ArchUnit, Checkstyle, tests) | architectural invariants, banned APIs | rules that need judgment ("readable function names") |
-| Hooks, permissions, branch protection | don't edit applied migrations, don't read `.env`, don't push to `main` | style suggestions |
-| Human review | design, business logic, trade-offs | things a machine can check |
+```text
+## Commands
+- Unit tests for one module: ./mvnw -q -pl order test   (≈ 20 s)
+- Everything before a PR: ./mvnw verify                 (≈ 4 min)
+## Architecture
+- web -> service -> persistence; ArchitectureTest checks it.
+- Time comes from an injected Clock, never now().
+## When a test fails
+- Don't add @Disabled or retries; report back with the log.
+```
 
-A review comment repeated a third time becomes a check. Claude Code's docs say it plainly: CLAUDE.md is context, not enforced configuration; to block an action, use a hook. New team members hit exactly these problems; agents just surface them faster.
+The most useful part is the test command with its running time. Once the file is written, go to a clean machine and type every command in it. A wrong command here costs the agent more time than a missing one.
 
-## 3. In Java
+Keep it short. Claude Code advises staying under 200 lines, because agents follow long files less reliably. Documentation for one module can stay in that module, with a single line here pointing to it.
+
+## The third time you say it, make it a test
+
+AGENTS.md is only advice. Claude Code's own documentation says plainly that the file is context and nothing enforces it. Tell the agent "controllers don't call repositories" and most of the time it listens, until the one time it forgets.
+
+So when a machine can check a convention, let it. In Java, ArchUnit turns architecture conventions into ordinary JUnit tests:
 
 ```java
 @AnalyzeClasses(packages = "com.shop", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -103,40 +99,39 @@ class ArchitectureTest {
 }
 ```
 
-Other languages: TypeScript uses dependency-cruiser; Python has import-linter; Go uses golangci-lint and `internal/` directories.
+The text in `because(...)` appears in the failure message, so write it as an instruction for the fix. An agent that reads "inject java.time.Clock" knows what to do on the next run. The second rule only catches `LocalDateTime.now()` without arguments; if your code also uses `Instant.now()` or `LocalDate.now()`, add rules for those.
 
-::::deep[A sample AGENTS.md and sub-60-second tests]
-```text
-## Commands
-- Unit tests for one module: ./mvnw -q -pl order test   (≈ 20 s)
-- Everything before a PR: ./mvnw verify                 (≈ 4 min)
-## Architecture
-- web -> service -> persistence; ArchitectureTest checks it.
-- Time comes from an injected Clock, never now().
-## When a test fails
-- Don't add @Disabled or retries; report back with the log.
+Switch these on in an old repo and you will almost certainly see a wall of red. `FreezingArchRule` records the violations you already have and reports only new ones, so you can clean up the rest gradually. TypeScript has dependency-cruiser and Python has import-linter for the same job.
+
+Whether a function name is clear or the business logic is right still takes a human reader. But when you write the same comment for the third time and a machine could check it, make it a test. The agent can write the rule for you, as long as you see it fail on a piece of bad code before you trust it.
+
+## Some things have to be blocked up front
+
+If the agent edits a migration that has already run, reads `.env` or pushes straight to `main`, hearing about it from CI is too late. Block these with hooks, with the permissions you give the agent, and with branch protection.
+
+## A test suite that takes 14 minutes
+
+The full suite of the team from the beginning took 14 minutes, so the agent ran only the tests for the file it had just changed and opened the PR. Its working loop looks like this:
+
+```mermaid
+flowchart LR
+  C["Read context<br/>AGENTS.md, sample code"] --> E["Edit code"]
+  E --> F["Machine feedback<br/>compile, tests, ArchUnit"]
+  F -->|red, with a reason| E
+  F -->|green| P["Open a PR"]
 ```
 
-Keep the file under about 200 lines, with no secrets. Fast tests: separate unit from integration, share Testcontainers across the suite, use `Clock.fixed(...)` instead of `Thread.sleep`. Flaky tests teach agents that "red means run again".
-::::
+The faster the feedback comes back, the more the agent fixes on its own before you have to read the PR. Aim for module tests under 60 seconds. Separating unit tests from integration tests, sharing one set of Testcontainers across the suite and removing every `Thread.sleep` usually gets you most of the way.
 
-## 4. Working with AI
+Flaky tests, the ones that pass and fail at random, do more harm than slow ones. After a few reruns that turn green, people and agents alike conclude that red can be ignored, and `@Disabled` starts showing up in PRs.
 
-**Hand to AI:** scanning the repo for build/test commands and timings, drafting AGENTS.md, turning repeated review comments into ArchUnit rules, finding flaky tests in CI history.
+After a month, look at two numbers: what share of the agent's PRs were merged without changes, and how many seconds one module's tests take. To put these checks in a pipeline, see [CI/CD for Spring Boot backends](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
 
-**Check yourself in AI-written output:**
-
-- [ ] Every command in AGENTS.md runs on a clean machine, with accurate timings.
-- [ ] No generic lines ("write clean code", "follow best practices").
-- [ ] Every "always" or "never" rule has a matching automated check.
-- [ ] ArchUnit rules have a `because(...)` explaining the fix, and pass on current code (or use `FreezingArchRule`).
-- [ ] No secrets or sensitive internal URLs in context files.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Which lines stay in AGENTS.md
 
-The AI's draft AGENTS.md has five lines. For each: keep, turn into an automated check, or delete?
+The AI drafted a five-line AGENTS.md for you. Which lines stay, which become a test, and which do you delete?
 
 ```text
 1. Always write clean, maintainable code.
@@ -147,32 +142,24 @@ The AI's draft AGENTS.md has five lines. For each: keep, turn into an automated 
 ```
 
 ::::deep[Solution 1]
-- **1, delete**: not specific, not verifiable, wastes context.
-- **2, keep**: exactly what an agent needs most, with a timing.
-- **3, keep a short line and add an ArchUnit rule**: "never" must be machine-checked.
-- **4, delete now and rotate the password**: a secret in the repo, readable by everyone. Write "get the staging connection from the vault".
-- **5, keep**: points to detailed context without stuffing it into the main file.
+1. Delete. It can't be checked and doesn't change what the agent does.
+2. Keep. This is the line an agent needs most, and it comes with a running time.
+3. Keep a short line and add an ArchUnit rule. If you write "never", a machine should be watching.
+4. Delete it now and change the password: it is already in the Git history, so removing the line isn't enough. Write "get the staging connection from the vault" instead.
+5. Keep. One line of directions is cheaper than copying the whole payment document in here.
 ::::
 
 ### Exercise 2: Read an incident
 
-For two weeks, 30% of agent PRs fail CI in `OrderExpiryTest`; a rerun passes. In the last three PRs the agent added `@RetryingTest(3)` or `@Disabled`, saying "flaky test, unrelated". The test uses `LocalDateTime.now()` and `Thread.sleep(1000)`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+For two weeks, 30% of the agent's PRs fail CI in `OrderExpiryTest`, and a rerun passes. In the last three PRs the agent added `@RetryingTest(3)` or `@Disabled` and wrote "flaky test, unrelated". The test uses `LocalDateTime.now()` and `Thread.sleep(1000)`. What is the cause, what do you do in the next 15 minutes, and what is the real fix?
 
 ::::deep[Solution 2]
-- The test depends on the real clock and sleep timing; on a busy CI machine one second isn't enough. The agent can't tell flakiness from a real failure, so it takes the cheapest route to green: disable the test.
-- 15 minutes: reject PRs that add `@Disabled`/retries; log the test in a known-flaky issue.
-- Root fix: inject a `Clock`, use `Clock.fixed(...)` and advance time manually, drop `Thread.sleep`. Add the `noSystemClock` rule, a CI check that fails when a PR adds `@Disabled` without an issue link, and an AGENTS.md line "report unrelated red tests, don't disable them".
+The test relies on the real clock and one second of sleep. On a busy CI machine one second isn't enough, so it fails at random. The agent can't tell that from a real failure and takes the shortest route to green.
+
+In the next 15 minutes, send back the PRs that add `@Disabled` or retries, and open an issue saying this test is flaky so nobody else wastes time on it.
+
+For the real fix, inject a `Clock` into the code that works out order expiry, use `Clock.fixed(...)` in the test and move time forward yourself, and drop `Thread.sleep`. Then add the `noSystemClock` rule, make CI fail when a PR adds `@Disabled` without an issue link, and put a line in AGENTS.md: "report unrelated red tests, don't disable them".
 ::::
-
-## Summary
-
-- Agent quality depends on the feedback loop: context, speed, clarity of errors.
-- AGENTS.md is short and specific, with commands and timings.
-- "Never" rules must be machine-checked or hard-blocked.
-- ArchUnit rules carry a `because` that explains the fix.
-- Module tests under 60 seconds, not flaky.
-
-Further reading: [CI/CD for Spring Boot backends](/en/posts/ci-cd-pipeline-cho-backend).
 
 ## Useful phrases for interviews
 

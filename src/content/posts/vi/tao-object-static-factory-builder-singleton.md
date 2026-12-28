@@ -1,6 +1,6 @@
 ---
 title: "Tạo object đúng cách: static factory, builder, singleton và vì sao \"chỉ một instance\" hay vỡ"
-description: "Constructor buộc người gọi quyết định thứ tự tham số, việc tạo mới và class cụ thể. Khi nào chuyển quyết định đó vào static factory, builder hay container; singleton đúng nghĩa trong phạm vi nào và bốn cách phá nó; object thừa, reference lỗi thời, Cleaner thay finalize; cách duyệt builder và singleton do AI viết."
+description: "Đảo hai tham số cùng kiểu mà code vẫn biên dịch, một singleton viết đúng mà vẫn sinh 37 cặp đơn trùng mã. Khi nào dùng constructor, builder, static factory hay bean Spring, và vì sao phải hỏi \"một trong phạm vi nào\"."
 date: 2026-11-19
 area: oop-design
 level: mid
@@ -11,21 +11,7 @@ tags: [static-factory, builder-pattern, singleton, object-creation, effective-ja
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  Q["Ai quyết định object<br/>được tạo thế nào?"] --> C["Người gọi: constructor"]
-  Q --> K["Chính class: static factory, builder"]
-  Q --> D["Container: bean Spring"]
-  Q --> DB["Database: sequence cho cả cụm"]
-```
-
-- **Constructor** bắt người gọi ghép tham số theo vị trí, luôn tạo object mới, đúng một class cụ thể.
-- **Static factory** (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn.
-- **Builder** hợp khi nhiều tham số tuỳ chọn và có constraint giữa field: kiểm một chỗ trong `build()`.
-- "Chỉ một instance" luôn có **phạm vi**: mỗi ClassLoader, mỗi container, hay cả cụm; nhiều pod là nhiều JVM.
-- Leak thật là **reference lỗi thời**; dọn tài nguyên bằng try-with-resources, không `finalize`.
-
-**Đọc tiếp nếu:** service của bạn có `getInstance()` tự viết, hoặc bạn sắp duyệt builder AI sinh.
+Constructor là đủ khi có vài tham số khác kiểu. Nhiều tham số tuỳ chọn thì dùng builder, cần đặt tên cho cách tạo hoặc trả lại object có sẵn thì dùng static factory. Còn khi nghe "chỉ được có một", hỏi lại là một trong phạm vi nào: một app hay cả cụm máy.
 :::
 
 ::::sheet
@@ -94,49 +80,51 @@ Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là 
 - Tự viết object pool cho object nhẹ.
 ::::
 
-## 1. Vấn đề
-
-`OrderNumberGenerator` là singleton tự viết, giữ `AtomicLong` nạp từ `max(order_no)` lúc khởi động. Service scale từ 1 lên 3 pod; ngày đầu có **37 cặp đơn trùng mã**. Code không đổi một dòng, test vẫn xanh.
-
-## 2. Ý chính
-
-Mỗi lần tạo object có vài quyết định ẩn. Constructor giao gần hết cho người gọi, và "chỉ một" thì không ai nói rõ trong phạm vi nào. Chuyển quyết định về chỗ biết rõ nhất: class biết ràng buộc của nó, container biết vòng đời, database biết "duy nhất trong cả cụm".
-
-| Cách tạo | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Constructor | vài tham số khác kiểu; framework cần (JPA, Jackson) | nhiều tham số cùng kiểu: đảo `adults` và `children` vẫn biên dịch |
-| Static factory | cần tên, cache, trả lớp con ẩn, trả `Optional` | class được thiết kế để kế thừa |
-| Builder | từ khoảng bốn tham số, nhiều cái tuỳ chọn | record 2–4 field nghĩa rõ |
-| Bean Spring (singleton) | có Spring, cần inject và mock | "duy nhất" phải đúng trên nhiều pod |
-| Enum một hằng, holder idiom | ngoài container: bảng tra immutable | có dependency cần thay trong test |
-| DB sequence | duy nhất trên cả cụm: mã đơn, số hoá đơn | chỉ cần duy nhất trong một process |
-
-### 2.1 Singleton vỡ ở đâu?
-
-- `private` constructor + field `static` chỉ chặn `new`. **Reflection**, **serialization**, `clone()` và nhiều ClassLoader vẫn tạo được bản thứ hai; enum chặn được ba cách đầu.
-- Bean singleton của Spring là "một mỗi container", không phải một mỗi cụm.
-- Bean singleton dùng chung giữa các thread: không giữ trạng thái đổi theo request.
-
-### 2.2 Object thừa có đáng lo không?
-
-Tạo object trong Java rẻ, chỉ lo ở hot path: 200 triệu phép cộng với `Long sum` mất 302 ms, `long sum` mất 54 ms. `Pattern`, `ObjectMapper` dựng một lần rồi giữ lại. Leak thật là mảng tự quản lý quên gán `null` ô đã lấy ra.
-
-## 3. Trong Java
+Trong pull request bạn đang duyệt có dòng này:
 
 ```java
-// Static factory: có tên, trả object có sẵn
-public static Money of(BigDecimal amount, String currency) {
-    if (amount.signum() == 0 && currency.equals("VND")) return ZERO_VND;
-    return new Money(amount, currency);
-}
+new FlightSearch("HAN", "DAD", departure, returnDate, 2, 1);
+```
 
-// Builder: bắt buộc ở builder(), tuỳ chọn có tên, kiểm ràng buộc ở build()
+Hai người lớn một trẻ em, hay một người lớn hai trẻ em? Phải mở class ra mới biết. Người viết đảo hai số cuối thì code vẫn biên dịch, test dùng 1 và 1 vẫn xanh, chỉ có khách là nhận giá vé sai. Compiler kiểm được kiểu của tham số, mà ở đây cả hai đều là `int`.
+
+## Gọi tên từng tham số
+
+Builder cho người đọc thấy số nào là gì:
+
+```java
 FlightSearch s = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
         .returnOn(LocalDate.of(2026, 12, 24))
         .adults(2).children(1)
         .build();   // from == to hay ngày về trước ngày đi -> IllegalArgumentException
+```
 
-// Lazy singleton ngoài Spring: holder idiom, không lock
+Thứ bắt buộc nằm trong `builder(...)`, thiếu là không gọi được. Thứ tuỳ chọn thì gọi bằng tên. Và vì mọi đường đều đi qua `build()`, đó là chỗ kiểm những luật dính tới nhiều field, như ngày về phải sau ngày đi. Viết bằng setter thì không có chỗ nào như vậy, object còn dở dang mà ai cũng cầm được.
+
+Đổi lại bạn có thêm một class phải giữ. Mình chỉ dùng builder khi có từ bốn tham số trở lên và nhiều cái bỏ trống được. Một record ba field nghĩa rõ ràng thì cứ `new`. Dùng `@Builder` của Lombok thì nhớ là nó chỉ sinh ra phần gọi tên, các luật bạn vẫn phải tự viết.
+
+## Gọi tên cho chính việc tạo
+
+Constructor luôn mang tên class và luôn tạo ra object mới. Một method `static` thì được đặt tên và được chọn trả về cái gì:
+
+```java
+public static Money of(BigDecimal amount, String currency) {
+    if (amount.signum() == 0 && currency.equals("VND")) return ZERO_VND;
+    return new Money(amount, currency);
+}
+```
+
+Số 0 đồng gặp ở khắp nơi, nên method này đưa lại một object có sẵn. Làm vậy an toàn vì `Money` không đổi được sau khi tạo. Bạn đã dùng kiểu này nhiều rồi: `List.of`, `Duration.ofSeconds`, `Integer.valueOf`. Tên gọi của nó là static factory, và nó còn trả về được class con: `List.of` đưa bạn một class nội bộ của JDK mà bạn không cần biết tên. Chỗ dở là nó nằm lẫn với các method static khác nên khó tìm hơn constructor, vì vậy cứ theo tên quen: `of`, `from`, `valueOf`.
+
+Cũng đừng vì vậy mà dùng lại object khắp nơi. Tạo object trong Java rất rẻ, chỉ đáng lo trong vòng lặp nóng: cộng 200 triệu lần với `Long sum` mất 302 ms, đổi sang `long sum` còn 54 ms. Thứ nên dựng một lần rồi giữ lại là những cái đắt như `Pattern` hay `ObjectMapper`.
+
+## Chỉ cần một object cho cả app
+
+Có Spring thì khai báo bean là xong. Mặc định mỗi container giữ một cái, inject được, test thay được bằng mock. Thấy `getInstance()` tự viết trong một dự án Spring thì nên hỏi lại. Nhiều request cùng dùng chung bean đó một lúc, nên đừng cất dữ liệu của một request vào field. Bean cũng sống tới khi tắt app, một `Map` làm cache trong đó mà không bao giờ xoá sẽ phình tới lúc hết bộ nhớ.
+
+Không có Spring, ví dụ khi viết thư viện, thì dùng cách này:
+
+```java
 public final class Lazy {
     private Lazy() {}
     private static final class Holder { static final Lazy INSTANCE = new Lazy(); }
@@ -144,25 +132,23 @@ public final class Lazy {
 }
 ```
 
-Ngôn ngữ khác: Go dùng hàm `NewX` và `sync.Once`; Kotlin, Python có tham số đặt tên nên ít cần builder; module Node.js là singleton mỗi process.
+JVM chỉ khởi tạo `Holder` khi có người gọi `get()`, và tự lo chuyện nhiều thread gọi cùng lúc, nên bạn không cần viết khoá.
 
-## 4. Làm việc với AI
+Constructor `private` chỉ chặn được chữ `new`. Reflection, serialization, `clone()`, hay class bị nạp bởi hai ClassLoader vẫn tạo ra được cái thứ hai. Phần lớn ứng dụng không gặp chuyện này. Cần chặn thật thì viết enum một hằng: thử tạo thêm bằng reflection, JVM ném `Cannot reflectively create enum objects`. Riêng hai ClassLoader thì enum cũng chịu.
 
-**Giao cho AI:** sinh builder và test cho mọi constraint, tìm mọi `getInstance()`, field `static` có trạng thái và `finalize()` trong repo.
+## Một object, ba pod, 37 cặp đơn trùng mã
 
-**Tự kiểm trong code AI viết:**
+`OrderNumberGenerator` là một singleton viết đúng bài. Lúc khởi động nó đọc `max(order_no)` từ database, rồi mỗi đơn mới tăng một `AtomicLong`. Chạy một pod thì không sao. Hôm service tăng từ 1 lên 3 pod, ngày đầu có 37 cặp đơn trùng mã. Code không đổi dòng nào, test vẫn xanh.
 
-- [ ] `build()` copy mọi collection (`List.copyOf`); dùng lại builder không làm đổi object đã tạo.
-- [ ] Constraint giữa field nằm trong `build()` hoặc compact constructor.
-- [ ] Không có singleton tự viết khi đã có Spring.
-- [ ] Thứ phải duy nhất trên cả cụm đến từ database, không từ counter trong RAM.
-- [ ] Không có `finalize()` hay `clone()` mới; tài nguyên đóng bằng try-with-resources.
+Mỗi pod là một JVM riêng, nên có ba singleton. Cả ba cùng đọc một số `max` rồi cùng đếm tiếp từ đó. Bean Spring cũng y như vậy, vì nó là một trong mỗi container.
 
-## 5. Bài tập
+Thứ phải duy nhất trên cả cụm thì để database giữ. Đổi sang một sequence, mỗi lần cần mã thì gọi `nextval('order_no_seq')`, và đặt unique constraint cho cột mã đơn để lỡ sai lần nữa thì câu INSERT báo lỗi ngay. Lần sau ai đó bảo cái này phải là singleton, hỏi thêm một câu: một trong một pod, hay một trong cả hệ thống.
+
+## Bài tập
 
 ### Bài 1: Builder "immutable"
 
-AI mô tả: "`FlightSearch` immutable, builder dùng lại được cho nhiều lần tìm".
+AI viết builder cho `FlightSearch` và ghi: "immutable, builder dùng lại được cho nhiều lần tìm".
 
 ```java
 private FlightSearch(Builder b) {
@@ -178,7 +164,7 @@ public FlightSearch build() {
 Tìm lỗi, viết test chứng minh, sửa.
 
 ::::deep[Lời giải Bài 1]
-Object và builder dùng chung một `ArrayList`. Dùng lại builder thì object đã tạo bị sửa theo:
+Object và builder đang dùng chung một `ArrayList`. Dùng lại builder thì object tạo trước đó bị đổi theo:
 
 ```java
 var b = FlightSearch.builder("HAN", "SGN", d).airline("VN");
@@ -187,28 +173,20 @@ b.airline("VJ");
 assertEquals(List.of("VN"), first.airlines());   // đỏ: [VN, VJ]
 ```
 
-Sửa: `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai: `build()` bỏ sót constraint giữa field: `from == to`, ngày về trước ngày đi, quá 2 trẻ em mỗi người lớn. Kiểm tất cả và báo mọi lỗi một lần.
+Sửa bằng `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai là `build()` bỏ sót các luật dính nhiều field: `from == to`, ngày về trước ngày đi, quá 2 trẻ em cho mỗi người lớn. Nên kiểm hết rồi báo mọi lỗi trong một lần.
 ::::
 
-### Bài 2: Chỗ sinh mã đơn hàng
+### Bài 2: Viết lại singleton cho an toàn hơn
 
-Quay lại mục 1. AI đưa: (A) giữ singleton, viết lại bằng holder idiom với `AtomicLong`; (B) bean Spring gọi `nextval('order_no_seq')`. Chọn cho 3 pod; khi nào A vẫn chấp nhận được?
+Với vụ 37 cặp đơn trùng, AI đề nghị giữ `OrderNumberGenerator` nhưng viết lại bằng `Holder` như ở trên, "để thread-safe tuyệt đối". Cách đó có hết trùng không? Khi nào giữ bộ đếm trong bộ nhớ vẫn ổn? Và kế toán cần số hoá đơn liên tục không được nhảy số, dùng sequence có được không?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. A sửa lỗi không có thật (khởi tạo đã thread-safe) mà bỏ qua lỗi thật: mỗi pod một JVM, một `AtomicLong` riêng, cùng nạp một `max` rồi cùng tăng. Sequence là nguồn duy nhất trên cả cụm; bean bọc lời gọi nên mock được.
+Không hết. Việc khởi tạo vốn đã an toàn, `AtomicLong` cũng vậy. Trùng là do ba JVM có ba bộ đếm, viết lại kiểu gì thì vẫn là ba.
 
-A chấp nhận được khi chỉ có một process (job batch, CLI), hoặc mỗi node có id riêng ghép vào mã (kiểu Snowflake). Sequence không liên tục (rollback làm mất số): đừng dùng khi luật bắt số hoá đơn không có lỗ.
+Bộ đếm trong bộ nhớ dùng được khi chỉ có một process, như job batch hay công cụ dòng lệnh, hoặc khi mỗi máy có một id riêng ghép vào mã, theo [kiểu Snowflake](https://steelreed.com/interview/system-design/distributed-id-generation-snowflake/).
+
+Sequence có thể nhảy số, vì transaction rollback thì số đã lấy không được trả lại. Hoá đơn bắt buộc liên tục thì đừng dùng sequence; giữ số hiện tại trong một dòng của bảng, khoá dòng đó và tăng lên trong cùng transaction tạo hoá đơn. Chậm hơn, vì mọi hoá đơn phải xếp hàng.
 ::::
-
-## Tóm tắt
-
-- Static factory có tên, trả object cache hoặc lớp con ẩn.
-- Builder khi nhiều tham số tuỳ chọn; constraint kiểm trong `build()`, collection luôn copy.
-- Singleton trong Spring là bean; ngoài Spring dùng holder idiom hoặc enum.
-- "Duy nhất trên cụm" thuộc về database.
-- Không `finalize`, không `clone`: try-with-resources và copy constructor.
-
-Đọc thêm: [Object bất biến, equals và hashCode](/posts/bat-bien-equals-hashcode-va-final).
 
 ## Từ vựng tiếng Anh
 

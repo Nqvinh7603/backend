@@ -1,6 +1,6 @@
 ---
 title: "Lộ trình Automation Test với Java cho người mới: học gì trước"
-description: "Đi từ nền tảng kiểm thử, Java vừa đủ, Selenium WebDriver, TestNG hoặc JUnit 5, Page Object, đến API test với REST Assured và chạy trên CI. Mỗi chặng học gì, làm bài tập gì, và câu phỏng vấn nào thường gặp."
+description: "Đang test tay và muốn chuyển sang automation thì học gì trước. Đi từ cách chọn ca test, Java vừa đủ, Selenium, Page Object tới test API và chạy trên CI, bám theo một tính năng mã giảm giá, khoảng 9 tới 14 tuần."
 date: 2026-12-14
 area: devops-tooling
 level: junior
@@ -11,48 +11,30 @@ tags: [automation-test, selenium, java, testng, rest-assured, roadmap]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["1. Nền tảng kiểm thử"] --> B["2. Java vừa đủ"]
-  B --> C["3. Selenium WebDriver"]
-  C --> D["4. TestNG / JUnit 5<br/>Page Object"]
-  D --> E["5. API test<br/>REST Assured"]
-  E --> F["6. CI, báo cáo<br/>chạy song song"]
-```
-
-- Học **nền tảng kiểm thử trước**: tự động hoá một ca test tồi chỉ cho ra kết quả tồi nhanh hơn.
-- **Java vừa đủ**: class, collection, exception, Maven. Chưa cần Spring.
-- Selenium xong thì học ngay **wait và Page Object**, đừng dừng ở "bấm được nút".
-- **API test** và **CI** là thứ nhà tuyển dụng hỏi nhiều ở mức middle.
-
-**Đọc tiếp nếu:** bạn đang test tay và muốn chuyển sang automation, hoặc là dev muốn viết test UI tử tế.
+Học cách chọn ca test trước, rồi Java vừa đủ, rồi Selenium. Sau đó tới Page Object, test qua API và chạy trên CI. Học đều thì mất khoảng 9 tới 14 tuần, và có thể bám theo đúng một tính năng từ đầu tới cuối.
 :::
 
-## 1. Nền tảng kiểm thử (1–2 tuần)
+Bạn đang test tay cho một trang bán hàng. Hai tuần ra bản mới một lần, lần nào cũng ngồi bấm lại 60 ca cũ, hết trọn một ngày. Bạn muốn để máy bấm, tìm bài hướng dẫn thì bài nào cũng mở Selenium ra ngay từ phút đầu.
 
-Trước khi viết code, cần biết **test cái gì**. Phỏng vấn automation vẫn hỏi phần này.
+Đi theo đường đó thì sớm có một script bấm được nút, và cũng sớm bỏ nó, vì đổi giao diện một lần là hỏng. Thứ tự dưới đây chậm hơn ở mấy tuần đầu, và bám theo một tính năng: mã giảm 10% cho đơn từ 500.000 đồng.
 
-- Thiết kế test case: phân vùng tương đương, giá trị biên, bảng quyết định.
-- Vòng đời bug, severity và priority, viết bug report.
-- Smoke, sanity, regression khác nhau thế nào.
+## Tuần 1 và 2: thử số nào, bỏ số nào
 
-Câu nên ôn: [vòng đời bug, severity và priority](https://steelreed.com/interview/automation-testing/bug-life-cycle-severity-priority/) · [smoke, sanity, regression](https://steelreed.com/interview/automation-testing/smoke-sanity-regression-testing/).
+Chưa cần mở máy. Viết ra giấy: đơn bao nhiêu tiền thì thử? 499.999 không được giảm, 500.000 được, 500.001 được. Lỗi hay nằm đúng ở mép, vì người viết code dễ nhầm `>` với `>=`. Chọn số sát mép như vậy gọi là giá trị biên, và đi cùng nó là [phân vùng tương đương](https://steelreed.com/interview/automation-testing/equivalence-partitioning-boundary-value/): 600.000 với 700.000 giống nhau, thử một số là đủ.
 
-## 2. Java vừa đủ (2–3 tuần)
+Rồi mã hết hạn, khách mới, khách cũ. Ghép các điều kiện lại thành [bảng quyết định](https://steelreed.com/interview/automation-testing/decision-table-state-transition-testing/) thì thấy ngay mình còn sót ca nào. Ca viết dở thì máy chạy nhanh tới đâu cũng chỉ cho ra kết quả dở.
 
-Không cần thành dev backend. Cần đọc và viết được:
+Phỏng vấn automation vẫn hỏi phần này, thường kèm hai câu: [severity khác priority ra sao](https://steelreed.com/interview/automation-testing/bug-life-cycle-severity-priority/) và [smoke, sanity, regression](https://steelreed.com/interview/automation-testing/smoke-sanity-regression-testing/) khác nhau chỗ nào.
 
-| Chủ đề | Dùng vào đâu trong test |
-| --- | --- |
-| Class, object, kế thừa | Page Object, `BasePage` |
-| `List`, `Map` | dữ liệu test, kiểm danh sách trên trang |
-| Exception, try-with-resources | xử lý lỗi, đóng tài nguyên |
-| Maven, `pom.xml` | thêm thư viện, chạy `mvn test` |
-| Lambda cơ bản | `wait.until(d -> ...)` |
+## Java, học tới đây thì dừng
 
-## 3. Selenium WebDriver (2–3 tuần)
+Hai tới ba tuần, không cần thành dev backend. Class, object và kế thừa là chính, vì lát nữa mỗi trang web sẽ thành một class. `List` và `Map` để giữ dữ liệu test, kiểm danh sách sản phẩm. Exception thì học kỹ một chút: test đỏ là hiện ra một stack trace, và bạn phải tự đọc được nó. Lambda chỉ cần hiểu dòng `wait.until(d -> ...)`. Maven đủ để thêm thư viện và gõ `mvn test`.
 
-Hiểu **WebDriver nói chuyện với trình duyệt thế nào**, rồi luyện ba thứ quyết định test bền hay không: locator, wait, ngữ cảnh (iframe, tab, alert).
+Spring, JPA, đa luồng để sau. Chưa biết gì về Java thì đi theo [lộ trình học từ đầu](https://steelreed.com/learn/) tới hết phần exception.
+
+## Để Chrome tự bấm
+
+Bây giờ mới tới Selenium, khoảng hai tới ba tuần:
 
 ```java
 WebDriver driver = new ChromeDriver();
@@ -61,43 +43,41 @@ driver.get("https://shop.local/login");
 wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector("[data-testid='login-submit']"))).click();
 ```
 
-Câu nên ôn: [WebDriver và W3C protocol](https://steelreed.com/interview/automation-testing/selenium-webdriver-architecture-w3c/) · [chọn locator bền](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/) · [implicit, explicit, fluent wait](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
+Dòng đầu mở Chrome. Selenium bây giờ tự tìm driver cho đúng bản Chrome, nên bỏ qua các hướng dẫn bảo tải `chromedriver` về máy. Dòng cuối là dòng đáng học nhất: chờ tới khi nút bấm được, lâu nhất 10 giây, được lúc nào bấm lúc đó. Người mới hay viết `Thread.sleep(3000)` ở chỗ này. Hôm mạng nhanh thì phí ba giây, hôm mạng chậm thì vẫn đỏ. Xem thêm [các kiểu wait](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
 
-## 4. Khung test: TestNG hoặc JUnit 5, Page Object (2 tuần)
+`data-testid` là thuộc tính dev gắn riêng cho test. Nút đổi màu, đổi chỗ, đổi chữ thì test vẫn tìm ra. Trang chưa có thì xin dev thêm, không xin được mới tính tới [các cách chọn locator khác](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/).
 
-Chọn một framework và học sâu: annotation vòng đời, group, data provider, chạy song song. Tổ chức code theo **Page Object** để đổi giao diện chỉ sửa một chỗ.
+Sau đó tập với [iframe, tab mới, hộp thoại](https://steelreed.com/interview/automation-testing/selenium-iframe-window-alert-file-upload/), và đọc qua [WebDriver nói chuyện với trình duyệt thế nào](https://steelreed.com/interview/automation-testing/selenium-webdriver-architecture-w3c/) vì câu này hay bị hỏi.
 
-Câu nên ôn: [TestNG hay JUnit 5](https://steelreed.com/interview/automation-testing/testng-vs-junit5-automation/) · [Page Object Model và Page Factory](https://steelreed.com/interview/automation-testing/page-object-model-vs-page-factory/).
+## Dev đổi tên nút, 20 test cùng đỏ
 
-## 5. API test với REST Assured (1–2 tuần)
+Bạn đã có 20 test, test nào cũng bắt đầu bằng đăng nhập. Một hôm `login-submit` đổi thành `signin-submit` và bạn phải sửa 20 chỗ.
 
-Phần lớn quy tắc nghiệp vụ nên kiểm qua API: nhanh hơn, ít vỡ hơn UI. Dùng API để tạo dữ liệu cho test UI.
+Page Object chữa đúng bệnh này. Viết một class `LoginPage` giữ locator và thao tác của trang đăng nhập, test chỉ gọi `loginPage.loginAs(user)`. Lần sau đổi tên nút thì sửa một dòng. Dành khoảng hai tuần cho phần này, cùng với một framework để chạy test. Gặp chữ Page Factory thì xem [bài so sánh](https://steelreed.com/interview/automation-testing/page-object-model-vs-page-factory/).
 
-Câu nên ôn: [REST Assured và khi nào test qua API](https://steelreed.com/interview/automation-testing/rest-assured-api-vs-ui-tests/) · [khi nào nên tự động hoá](https://steelreed.com/interview/automation-testing/when-to-automate-vs-manual-testing/).
+Framework thì chọn TestNG hoặc JUnit rồi học kỹ một cái, ưu tiên cái mà nơi bạn muốn vào đang dùng. Chưa biết thì mình chọn TestNG cho bộ test giao diện, vì chia nhóm, nạp nhiều bộ dữ liệu và chạy song song đều có sẵn. Dự án Spring đã có JUnit thì dùng luôn JUnit. JUnit nay là bản 6, nhưng tài liệu viết cho JUnit 5 vẫn học được. Chi tiết ở [TestNG hay JUnit](https://steelreed.com/interview/automation-testing/testng-vs-junit5-automation/).
 
-## 6. CI, báo cáo, chạy song song (1–2 tuần)
+## Mười tổ hợp mã giảm giá, không cần mở trình duyệt
 
-Chạy headless trên GitHub Actions, chụp màn hình khi fail, báo cáo Allure, rồi Selenium Grid với Docker. Đây là phần phân biệt người "viết được script" với người "dựng được bộ test cho đội".
+Quay lại tờ giấy tuần đầu. Mã giảm giá của bạn có chừng mười tổ hợp. Kiểm qua giao diện thì cả mười lần đều phải đăng nhập, thêm hàng, mở giỏ, chỉ để đọc một con số.
 
-## 7. Bài tập cuối lộ trình
+Gọi thẳng API giỏ hàng bằng REST Assured thì nhanh hơn nhiều và ít khi hỏng vì giao diện. Phần lớn quy tắc tính tiền nên kiểm ở đây, giao diện chỉ giữ lại một hai luồng quan trọng nhất, như đặt hàng từ đầu tới cuối. API còn tạo sẵn user và sản phẩm cho test giao diện, khỏi bấm từng bước. Học một tới hai tuần, đọc [khi nào test qua API](https://steelreed.com/interview/automation-testing/rest-assured-api-vs-ui-tests/) và [khi nào nên tự động hoá](https://steelreed.com/interview/automation-testing/when-to-automate-vs-manual-testing/).
+
+## Chạy lúc bạn đang ngủ
+
+Bộ test chỉ chạy trên máy bạn thì chỉ giúp được mình bạn. Một tới hai tuần cuối, đưa nó lên [GitHub Actions ở chế độ headless](https://steelreed.com/interview/automation-testing/selenium-headless-ci-github-actions/), mỗi lần đỏ thì chụp lại màn hình. Thêm [báo cáo Allure](https://steelreed.com/interview/automation-testing/allure-report-automation/) để người khác trong đội đọc được, rồi [Selenium Grid với Docker](https://steelreed.com/interview/automation-testing/selenium-grid-parallel-docker/) khi bộ test đã dài và cần chạy song song.
+
+Vị trí mid bị hỏi nhiều về phần này và phần API. Lên CI rồi bạn sẽ gặp test lúc xanh lúc đỏ, khi đó đọc [7 nguyên nhân test flaky](https://steelreed.com/posts/test-flaky-selenium-7-nguyen-nhan/). Muốn tự dò chỗ hổng thì mở [bộ câu hỏi Tester](https://steelreed.com/interview/automation-testing/).
+
+## Bài tập
 
 ### Bài 1: bộ test cho một trang bán hàng mẫu
 
-Viết 5 test UI (đăng nhập, tìm sản phẩm, thêm giỏ, áp mã giảm giá, đặt hàng) và 10 test API cho giỏ hàng. Chạy trên GitHub Actions, lưu screenshot khi fail.
+Viết 5 test giao diện (đăng nhập, tìm sản phẩm, thêm vào giỏ, áp mã giảm giá, đặt hàng) và 10 test API cho giỏ hàng. Chạy trên GitHub Actions, đỏ thì lưu lại ảnh màn hình.
 
 ::::deep[Gợi ý Bài 1]
-Tạo user và sản phẩm qua API trong `@BeforeMethod`, mỗi test một email có UUID. Page Object cho LoginPage, ProductPage, CartPage. Chỉ luồng đặt hàng cần UI từ đầu đến cuối; các tổ hợp mã giảm giá kiểm qua API. Workflow: `mvn -B test`, bước `upload-artifact` với `if: failure()`.
+Tạo user và sản phẩm qua API trong `@BeforeMethod`, mỗi test một email có UUID để các test không giẫm lên nhau. Viết Page Object cho `LoginPage`, `ProductPage`, `CartPage`. Chỉ luồng đặt hàng cần đi giao diện từ đầu tới cuối, các tổ hợp mã giảm giá kiểm qua API. Trong workflow, chạy `mvn -B test` rồi thêm bước `upload-artifact` với `if: failure()`.
 ::::
-
-## Tóm tắt
-
-- Nền tảng kiểm thử trước, công cụ sau.
-- Java vừa đủ để viết Page Object và đọc stack trace.
-- Selenium: locator bền và explicit wait quan trọng hơn thuộc lệnh.
-- TestNG hoặc JUnit 5, Page Object, rồi API test với REST Assured.
-- CI, báo cáo và chạy song song đưa bạn lên mức middle.
-
-Toàn bộ câu phỏng vấn của chủ đề: [Tester: Manual và Automation](https://steelreed.com/interview/automation-testing/). Bài tiếp theo: [test flaky trong Selenium: 7 nguyên nhân và cách sửa](https://steelreed.com/posts/test-flaky-selenium-7-nguyen-nhan/).
 
 ## Từ vựng tiếng Anh
 

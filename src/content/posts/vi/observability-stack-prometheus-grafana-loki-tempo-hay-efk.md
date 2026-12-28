@@ -1,6 +1,6 @@
 ---
-title: "Observability stack thực chiến: Prometheus + Grafana + Loki + Tempo hay EFK, chọn thế nào"
-description: "Team nhỏ và vừa nên dựng giám sát bằng gì: metric với Prometheus, Grafana, Alertmanager; log với Loki hay EFK (Elasticsearch, Fluent Bit, Kibana); trace với Tempo. Bảng so sánh chi phí, công sức vận hành, khả năng tìm kiếm, và thứ tự dựng từng bước."
+title: "Chọn stack giám sát cho team nhỏ: Prometheus, Grafana, Loki, Tempo hay EFK"
+description: "Có cảnh báo mà mất một giờ mới tìm ra request chậm thì thiếu gì? Bài đi theo thứ tự nên dựng: số liệu và cảnh báo với Prometheus, log với Loki hay EFK, rồi Tempo cho trace, kèm mốc để biết khi nào nên thêm món tiếp theo."
 date: 2026-12-16
 area: devops-tooling
 level: mid
@@ -12,6 +12,37 @@ tags: [observability, prometheus, grafana, loki, tempo, efk, elasticsearch]
 ---
 
 :::summary
+Số liệu và cảnh báo thì cứ chọn Prometheus, Grafana và Alertmanager, gần như không phải nghĩ. Log mới là chỗ phải cân nhắc: Loki rẻ và nhẹ, EFK tìm chữ tốt hơn nhưng tốn người nuôi. Trace để sau cùng, và ba thứ chỉ thật sự có ích khi nối được với nhau bằng traceId.
+:::
+
+p99 của `/checkout` tăng vọt lúc 21 giờ và cảnh báo bắn đúng như đã cài. Nhìn dashboard là thấy độ trễ leo từ lúc nào. Nhưng để biết request nào chậm và chậm ở đâu thì người trực phải SSH vào từng server, grep từng file log, mất một giờ.
+
+Team này đã có số liệu (metric), tức là biết có chuyện và biết từ mấy giờ. Họ chưa có hai thứ còn lại. Log kể chuyện gì xảy ra trong một request cụ thể. Trace cho biết request đó đi qua những service nào, dừng lâu ở đâu. Mỗi loại cần một chỗ chứa riêng, và nên dựng lần lượt.
+
+## Số liệu và cảnh báo trước
+
+Phần này ít ai cãi nhau. Prometheus định kỳ tới lấy số từ `/actuator/prometheus` của app, Grafana vẽ, Alertmanager gộp các cảnh báo rồi gửi cho người trực.
+
+Có hai chỗ nên làm đúng từ ngày đầu. Đừng gắn `user_id` hay URL đầy đủ làm nhãn (label), vì mỗi giá trị khác nhau đẻ ra một chuỗi số riêng và Prometheus ngốn RAM rất nhanh. Còn cảnh báo thì đặt theo thứ khách cảm nhận được, như tỉ lệ lỗi 5xx và p99, kèm `runbook_url` để người bị gọi dậy biết mở gì ra trước. Khi số cảnh báo nhiều lên, bạn sẽ cần tới [route, group và inhibit của Alertmanager](https://steelreed.com/interview/devops/alertmanager-routing-grouping-inhibition/).
+
+Mới dựng được tới đây đã hơn hẳn có đủ ba món mà không ai được báo.
+
+## Log là chỗ tốn tiền
+
+Log chiếm phần lớn dung lượng và chi phí. Hai lựa chọn hay gặp là Loki và EFK, viết tắt của Elasticsearch, Fluent Bit và Kibana.
+
+Loki chỉ đánh index vài nhãn như `app`, `namespace`, `level`, còn nội dung log nén lại rồi đẩy lên S3 hoặc kho tương tự. Vì vậy nó rẻ, và một binary là chạy được. Đổi lại, tìm một chữ hiếm trong 30 ngày log thì chậm, vì nó phải quét. Elasticsearch đánh index cả nội dung nên tìm gì cũng nhanh, thống kê theo trường nào cũng được. Cái giá là đĩa SSD, heap JVM, shard, chính sách xoá log cũ, những lần nâng cấp, và một người thật sự biết nuôi nó.
+
+Hãy nhớ lại lần gần nhất bạn mở log. Nếu câu bạn gõ là "lỗi của `order-api` trong 15 phút qua" thì chọn Loki. Nếu công việc hằng ngày là "tìm mọi request có mã đơn `ORD-123` trong ba tuần, nhóm theo khách hàng", hay bên bảo mật cần lục log để kiểm toán, thì EFK mới đáng tiền.
+
+Chọn Loki thì dùng Grafana Alloy để gom log. Nhiều bài hướng dẫn cũ vẫn chỉ cài Promtail, bản đó đã hết hỗ trợ từ tháng 3/2026. Muốn đi sâu hơn thì có [nhãn trong Loki](https://steelreed.com/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) và [EFK trên Kubernetes](https://steelreed.com/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/).
+
+## Gắn traceId, rồi mới thêm Tempo
+
+Gom log về một chỗ rồi, việc kế tiếp chưa cần cài thêm gì: cho mọi dòng log mang theo `traceId`. Micrometer Tracing hoặc OpenTelemetry đặt sẵn mã này vào MDC, bạn chỉ cần in nó ra trong log JSON. Từ đó cầm một mã là lọc được mọi dòng của đúng một request. Mã này để trong nội dung log, đừng đưa nó lên làm nhãn của Loki.
+
+Khi request đi qua nhiều service và bạn hay phải hỏi "chậm ở khúc nào", thêm Tempo. Nó cũng để dữ liệu trên object storage và không có index đầy đủ nên giữ nhiều trace vẫn rẻ.
+
 ```mermaid
 flowchart LR
   A["App: metric, log JSON,<br/>trace OpenTelemetry"] --> P["Prometheus<br/>metric"]
@@ -23,100 +54,27 @@ flowchart LR
   P --> AM["Alertmanager<br/>báo người trực"]
 ```
 
-- **Metric** gần như ai cũng chọn **Prometheus + Grafana + Alertmanager**.
-- **Log** là chỗ phải chọn: **Loki** rẻ và nhẹ, **EFK** tìm full-text mạnh nhưng nặng.
-- **Trace** dùng **Tempo** nếu đã ở hệ Grafana; nối metric, log, trace bằng **traceId**.
-- Team nhỏ: dựng theo thứ tự metric → cảnh báo → log → trace.
+Thứ đáng công nhất là các đường nối trong Grafana. Exemplar gắn traceId vào điểm trên biểu đồ, bấm vào đỉnh p99 là mở được trace chậm; Prometheus cần bật cờ `--enable-feature=exemplar-storage` mới giữ được chúng. Từ trace bấm tiếp sang log của đúng request đó. Một giờ grep ở đầu bài còn lại vài cú bấm. Cách cấu hình từng đường có ở [Tempo và exemplar](https://steelreed.com/interview/devops/tempo-traces-exemplars-metrics-to-logs/).
 
-**Đọc tiếp nếu:** bạn sắp dựng giám sát cho vài service, hoặc phỏng vấn DevOps hỏi "vì sao chọn stack này".
-:::
+## Dừng ở đâu là vừa
 
-## 1. Ba tín hiệu, ba câu hỏi
+Một VPS hoặc cụm nhỏ với dưới năm service thì Prometheus, Grafana, Alertmanager và Loki là đủ, chưa cần trace. Lên tới khoảng năm tới ba mươi service trên Kubernetes thì thêm Tempo và OpenTelemetry Collector, giữ log 14 tới 30 ngày. Khi có yêu cầu kiểm toán, chuyển phần log cần tìm sâu sang EFK hoặc OpenSearch, số liệu vẫn để ở Prometheus.
 
-Mỗi tín hiệu trả lời một câu hỏi khác nhau khi có sự cố:
+Không có ai để nuôi mấy thứ này thì thuê Grafana Cloud, Elastic Cloud hoặc dịch vụ của cloud bạn đang dùng. Họ tính tiền theo GB log, nên đo trước xem mỗi ngày app ghi ra bao nhiêu.
 
-- **Metric**: có chuyện gì không, từ lúc nào? (tỉ lệ lỗi, p99, CPU)
-- **Log**: chuyện gì xảy ra ở request đó? (lỗi, tham số, stack trace)
-- **Trace**: request chậm ở service nào, bước nào?
-
-Stack tốt là stack cho bạn **đi từ metric sang trace sang log trong vài cú bấm**, không phải stack có nhiều công cụ nhất.
-
-## 2. Metric: ít tranh cãi
-
-**Prometheus** kéo metric từ `/actuator/prometheus`, **Grafana** vẽ dashboard, **Alertmanager** gộp và gửi cảnh báo. Đây gần như mặc định cho Kubernetes và cả VPS.
-
-Hai việc cần làm đúng ngay từ đầu:
-
-- Giữ label ít giá trị (không `user_id`, không URL đầy đủ), nếu không Prometheus phình RAM.
-- Cảnh báo theo triệu chứng người dùng thấy (lỗi 5xx, p99, SLO), có `runbook_url`.
-
-Đọc thêm: [Alertmanager route, group, inhibit](https://steelreed.com/interview/devops/alertmanager-routing-grouping-inhibition/) · [silence và Karma](https://steelreed.com/interview/devops/alertmanager-silences-karma-alert-fatigue/).
-
-## 3. Log: Loki hay EFK
-
-Đây là quyết định lớn nhất, vì log chiếm phần lớn dung lượng và chi phí. (Promtail, agent cũ của Loki, đã hết hỗ trợ từ 03/2026; dùng Grafana Alloy.)
-
-| Tiêu chí | Loki + Grafana Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
-| --- | --- | --- |
-| Cách index | chỉ label (app, namespace, level) | full-text mọi trường |
-| Lưu ở đâu | object storage (S3, MinIO), rẻ | đĩa SSD của cluster ES |
-| RAM, công sức vận hành | thấp, một binary chạy được | cao: shard, heap JVM, ILM, nâng cấp |
-| Tìm chữ hiếm trong 30 ngày | chậm (quét) | nhanh |
-| Phân tích, tổng hợp | cơ bản (LogQL ra metric) | mạnh (aggregation, Kibana Lens) |
-| Hợp với | team nhỏ, đã dùng Grafana, lọc theo service và thời gian | cần tìm kiếm sâu, bảo mật, audit, log là dữ liệu cho team khác |
-
-Một cách nghĩ đơn giản: nếu cách bạn đọc log hằng ngày là "lỗi của `order-api` 15 phút qua", **Loki đủ**. Nếu cần "tìm mọi request có mã đơn `ORD-123` trong 3 tuần, nhóm theo khách hàng", **EFK** đáng tiền hơn.
-
-Chi tiết: [Loki và label cardinality](https://steelreed.com/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK trên Kubernetes](https://steelreed.com/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/).
-
-## 4. Trace: Tempo
-
-Tempo để dữ liệu ở object storage, không có index đầy đủ (tra theo **traceId**, TraceQL thì quét block), nên giữ nhiều trace vẫn rẻ. Giá trị thật nằm ở **đường nối**:
-
-- **Exemplar**: từ điểm p99 trên dashboard, bấm sang trace chậm.
-- **Trace to logs**: từ trace, mở log của đúng request đó trong Loki.
-- **Derived field**: từ dòng log có `traceId`, mở trace.
-
-Muốn nối được thì mọi log phải có `traceId` (OpenTelemetry hoặc Micrometer Tracing gắn vào MDC). Xem [Tempo và exemplar](https://steelreed.com/interview/devops/tempo-traces-exemplars-metrics-to-logs/).
-
-## 5. Chọn theo cỡ team
-
-| Tình huống | Gợi ý |
-| --- | --- |
-| 1–5 service, 1 VPS hoặc cluster nhỏ | Prometheus + Grafana + Alertmanager + Loki; trace để sau |
-| 5–30 service trên Kubernetes | thêm Tempo, OpenTelemetry Collector, giữ log 14–30 ngày |
-| Có yêu cầu audit, bảo mật, tìm kiếm sâu | metric vẫn Prometheus, log chuyển sang EFK hoặc OpenSearch |
-| Không muốn tự vận hành | Grafana Cloud, Elastic Cloud hoặc dịch vụ của cloud; tính tiền theo GB log |
-
-Thứ tự dựng cho team nhỏ: **metric → cảnh báo → log → trace**. Có cảnh báo tốt mà chưa có trace vẫn hơn có đủ ba mà không ai được báo.
-
-## 6. Tình huống: có cảnh báo, không tìm ra nguyên nhân
-
-Một tình huống hay gặp ở team mới dựng giám sát:
-
-- **Triệu chứng:** cảnh báo p99 của `/checkout` bắn lúc 21h. Dashboard thấy rõ độ trễ tăng, nhưng mất một giờ tìm log trên từng server mới ra request chậm.
-- **Nguyên nhân:** có metric nhưng log nằm rải rác, không có `traceId`; không có trace nên không biết chậm ở service nào.
-- **Sửa:** gom log về Loki với label `app`, `namespace`; gắn `traceId` vào mọi dòng log; thêm Tempo và bật exemplar. Lần sau: bấm điểm p99 → trace chậm → log của đúng request đó.
-- **Nói khi phỏng vấn:** "Metric báo có chuyện, trace chỉ ra chỗ, log giải thích vì sao. Ba thứ phải nối được với nhau bằng traceId."
-
-## 7. Bài tập
+## Bài tập
 
 ### Bài 1: Chọn kho log
 
-Team 4 người, 8 service Spring Boot trên một cluster Kubernetes nhỏ, khoảng 20GB log mỗi ngày, chủ yếu đọc log theo service khi có lỗi. Chọn Loki hay EFK, giữ log bao lâu?
+Team 4 người, 8 service Spring Boot trên một cụm Kubernetes nhỏ, khoảng 20GB log mỗi ngày. Họ chủ yếu mở log theo từng service khi có lỗi. Chọn Loki hay EFK, giữ log bao lâu?
 
 ::::deep[Lời giải Bài 1]
-**Loki**, lưu trên object storage, giữ khoảng 14 ngày. Cách đọc log là lọc theo service và thời gian, đúng thế mạnh của Loki; 20GB/ngày với EFK cần vài node ES có SSD và người lo shard, ILM, nâng cấp. Label chỉ gồm `namespace`, `app`, `level`; `traceId` để trong log JSON. Khi nào có yêu cầu tìm kiếm sâu hay audit thì cân nhắc EFK cho riêng phần log đó.
+Chọn Loki, lưu trên object storage, giữ khoảng 14 ngày. Team này đọc log theo service và khoảng thời gian, đúng kiểu Loki làm tốt. Với 20GB mỗi ngày, EFK cần vài node Elasticsearch có SSD và một người lo shard, xoá log cũ, nâng cấp, mà team chỉ có bốn người.
+
+Nhãn chỉ gồm `namespace`, `app`, `level`; `traceId` nằm trong log JSON. Sau này có yêu cầu kiểm toán thì đưa riêng phần log đó sang EFK.
 ::::
 
-## Tóm tắt
-
-- Metric: Prometheus + Grafana + Alertmanager gần như mặc định.
-- Log: Loki rẻ, nhẹ, lọc theo label; EFK tìm full-text và phân tích mạnh nhưng nặng.
-- Trace: Tempo rẻ vì không có index đầy đủ; nối metric, log, trace bằng exemplar và traceId.
-- Team nhỏ dựng theo thứ tự metric → cảnh báo → log → trace.
-
-Câu phỏng vấn liên quan: [Loki và LogQL](https://steelreed.com/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK trên Kubernetes](https://steelreed.com/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/) · [Tempo và exemplar](https://steelreed.com/interview/devops/tempo-traces-exemplars-metrics-to-logs/) · [silence và Karma](https://steelreed.com/interview/devops/alertmanager-silences-karma-alert-fatigue/) · [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).
+Người phỏng vấn hay hỏi tiếp chuyện [gom log cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/), cũng là bài toán này ở cỡ lớn hơn.
 
 ## Từ vựng tiếng Anh
 

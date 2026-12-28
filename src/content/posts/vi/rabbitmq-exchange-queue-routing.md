@@ -133,7 +133,7 @@ Sửa: `email` bind `user.#` (mọi sự kiện user), `sms` bind `user.*.vip`. 
 - Bền cần quorum queue, message persistent và publisher confirm.
 - RabbitMQ cho task queue và routing; Kafka cho log sự kiện đọc lại được.
 
-Đọc thêm: [Kafka hay RabbitMQ: chọn theo 8 tình huống thật](/posts/kafka-vs-rabbitmq-khi-nao-chon).
+Đọc thêm: [Kafka hay RabbitMQ: chọn theo việc bạn cần làm](/posts/kafka-vs-rabbitmq-khi-nao-chon).
 
 ## Từ vựng tiếng Anh
 

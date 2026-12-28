@@ -1,6 +1,6 @@
 ---
-title: "Designing REST APIs that don't break clients: URLs, pagination, versioning, errors, caching and Spring Boot structure"
-description: "An API is a contract with clients you don't control. The six REST constraints, URL conventions, offset vs cursor, a compatibility policy and versioning (built into Spring Framework 7), RFC 9457 errors, ETags, choosing REST, gRPC or GraphQL, layering a Spring Boot project, and how to review an AI-generated API."
+title: "Designing a REST API in Spring Boot that doesn't break old apps"
+description: "You can redeploy a server in minutes, but you can't call back the old app on a customer's phone. This post goes through the usual ways clients break: changed fields, pagination, returned entities, ids that are too large, inconsistent errors and two people editing at once."
 date: 2026-11-17
 area: api-web
 level: mid
@@ -13,25 +13,12 @@ tags: [rest-api, pagination, api-versioning, problem-details, http-caching, laye
 > **Web and REST APIs** series: [1. The web and HTTP](/en/posts/web-va-rest-api) · **2. REST API design and Spring Boot**
 
 :::summary
-```mermaid
-flowchart LR
-  S["Server deploys a new version"] --> H{"Contract<br/>still kept?"}
-  H -->|"Field added"| OK["Old apps keep working"]
-  H -->|"Renamed, retyped"| X["Old apps break"]
-```
-
-- **An API is a contract** with clients you don't control: old mobile apps, partners; they don't deploy with you.
-- URLs are plural nouns, methods are verbs; only **DTOs** leave the service, never entities.
-- Offset is slow on deep pages and repeats items when data changes; a **cursor** is stable but can't jump pages.
-- A **compatibility policy** matters more than where the version goes: renaming, removing or retyping is breaking.
-- Errors follow **RFC 9457 Problem Details**; ETag + `If-Match` is optimistic locking over HTTP.
-
-**Read on if:** you are about to open an API to mobile or partners, or once crashed an old app by "just changing one field".
+Adding a field leaves old apps working; renaming, removing or retyping one breaks them. Long lists and partner APIs should page with a cursor so that rows don't repeat. Let only DTOs out, send large ids as strings, and return every error in the same format.
 :::
 
 ::::sheet
 ### Spring Boot and REST
-Spring Boot = Spring + **auto-configuration** + starters/BOM + an embedded server, run with `java -jar`. **REST** is an architectural style: resources have URLs, exchanged as JSON over standard HTTP methods.
+Spring Boot is Spring plus auto-configuration, starters and an embedded server, run with `java -jar`. REST is an architectural style: resources have URLs, exchanged as JSON over standard HTTP methods.
 
 - Every default can be overridden
 - Six REST constraints, including stateless
@@ -39,7 +26,7 @@ Spring Boot = Spring + **auto-configuration** + starters/BOM + an embedded serve
 - Almost nobody does HATEOAS
 
 ### URL conventions
-HTTP methods are already verbs, so URLs are **plural nouns**, kebab-case, versioned. JSON naming only has to be **consistent**.
+HTTP methods are already verbs, so URLs are plural nouns, kebab-case, versioned. Any JSON naming style works as long as it is consistent.
 
 | Action | Request |
 | --- | --- |
@@ -48,7 +35,7 @@ HTTP methods are already verbs, so URLs are **plural nouns**, kebab-case, versio
 | Not CRUD | `POST /v1/orders/145/cancel` |
 
 ### Offset or cursor
-`LIMIT 10 OFFSET 1000` still reads and drops 1000 rows, and repeats or skips items when data changes. A **cursor (keyset)** remembers where the last page ended.
+`LIMIT 10 OFFSET 1000` still reads and drops 1000 rows, and repeats or skips items when data changes. A cursor (keyset) remembers where the last page ended.
 
 ```sql
 SELECT id, title, created_at FROM courses
@@ -58,7 +45,7 @@ LIMIT 20;
 ```
 
 ### Versioning and one error format
-Where the version goes matters less than the **compatibility policy**. Errors follow **RFC 9457 Problem Details**, with a `trace_id` and no stack trace.
+The version can go anywhere, as long as it is clear which changes break clients. Errors follow RFC 9457 Problem Details, with a `trace_id` and no stack trace.
 
 | Change | Kind |
 | --- | --- |
@@ -67,7 +54,7 @@ Where the version goes matters less than the **compatibility policy**. Errors fo
 | Retire the old version | Announce via `Deprecation`, `Sunset` |
 
 ### Caching and ETags
-`no-cache` may store but must revalidate with the server; `no-store` never stores. An **ETag** is the response's version number.
+`no-cache` may store but must revalidate with the server; `no-store` never stores. An ETag is the response's version number.
 
 ```mermaid
 sequenceDiagram
@@ -80,7 +67,7 @@ sequenceDiagram
 ```
 
 ### Layers and DTOs
-Split controller → service → repository, one job per layer, and expose only **DTOs**. In a large project, consider packaging by feature.
+Split controller → service → repository, one job per layer, and expose only DTOs. In a large project, consider packaging by feature.
 
 ```mermaid
 flowchart TD
@@ -131,39 +118,29 @@ Switch to `offset`: fetch page 1 (`limit=2&offset=0`), insert a transfer, fetch 
 - What breaks if you return `200` with `{"error": ...}`?
 ::::
 
-## 1. The problem
+A team changes `price` from the number `250000` to the object `{"amount": 250000, "currency": "VND"}`, because it is more correct. The website is updated together with the server and works fine. But 30% of users are still on an old version of the app. It expects a number, gets an object, and crashes on the cart screen.
 
-A team changes `price` from the number `250000` to the object `{"amount": 250000, "currency": "VND"}` to be "more correct". **30% of users** are on an old app version: it fails to parse and crashes on the cart screen. The same week, a partner reports page 2 repeating orders from page 1.
+The server can be redeployed in minutes, but the app on a customer's phone can't be called back. So before every change, think of the oldest client that is still running.
 
-## 2. Key idea
+## Adding is fine, changing breaks
 
-The server changes in one deploy; clients don't. Design for **the oldest client still running**; the default is to add, not to modify.
+The team could have kept `price` and added a new field, say `priceInfo`, for the object. Old apps read the old field, new apps read the new one. Adding a field or an endpoint is compatible as long as clients ignore fields they don't know, so write that into your API docs. Renaming, removing, changing a type, or keeping the name but changing the meaning all break old clients.
 
-| Decision | Cost of getting it wrong |
-| --- | --- |
-| Returning entities instead of DTOs | leaks sensitive fields, the DB schema becomes the contract, lazy loading during serialization |
-| Offset pagination for feeds | slow deep pages, repeated or skipped items |
-| No compatibility policy | every field change breaks old apps |
-| Errors in a different shape everywhere, returned as 200 | clients can't tell "fix the request" from "retry" |
-| `long` ids as JSON numbers | JavaScript rounds ids above 2^53 |
+If you have to break something, open `/v2` and keep `/v1` running next to it. Warn users with the `Deprecation` and `Sunset` headers, and switch it off once the logs show no more callers. For a public API, put the version in the URL, where it is easy to spot in logs. If you prefer a header, Spring Framework 7 (Boot 4) has `@GetMapping(version = "1.1")` built in; also set `spring.mvc.apiversion.*` so it knows where to read the version.
 
-### 2.1 Which technique?
+The server's own tests don't catch this, because the server and its tests move to the new name together. An AI asked to "tidy up the DTOs" is the easiest way to get it. Have CI compare the old and new OpenAPI files with `oasdiff` and fail on a breaking change.
 
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| Cursor pagination | feeds, public APIs, big tables | small admin tables that need page jumps |
-| URI versioning (`/v1`) | public APIs | compatible changes: no new version needed |
-| ETag + `If-Match` | several people edit one resource (`412` if it changed) | write-once resources |
-| gRPC | internal services, low latency | browsers calling directly |
-| GraphQL | many client types need different data | you want simple HTTP caching, small team |
+## Page 2 repeats an order from page 1
 
-### 2.2 Small conventions, big consequences
+The same week, a partner reports that page 2 contains an order they already saw on page 1. The API pages with `LIMIT 10 OFFSET 10`. Between the two calls a new order arrived at the top, everything moved down by one, and the last order of page 1 slid onto page 2. Offset also gets slower the deeper you go: to skip 1000 rows, the database still has to read those 1000 rows.
 
-- Adding fields or endpoints is compatible. Renaming, removing, retyping or changing meaning is **breaking**. Retire versions with `Deprecation` and `Sunset` headers.
-- Timestamps are RFC 3339 strings in UTC; money is never a `double`.
-- A creating POST returns `201` with `Location`; errors return `application/problem+json` with only a `trace_id`, no stack traces.
+With a cursor, the client sends back the position of the last order it saw, and the server continues from there: `WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC`. A new order at the top changes nothing. The `id` has to be there because two orders can be created at the same moment.
 
-## 3. In Java
+The price is that a cursor can't jump straight to page 37. For a small admin table, offset is fine. For feeds, large tables and partner APIs, use a cursor. Either way, cap `size`, at 100 for example.
+
+## Don't let entities out
+
+Returning an `@Entity` straight from the controller is quick, until the table gains a sensitive column and it shows up in the JSON by itself. Renaming a column becomes an API change too. Jackson also follows lazy relations and fires extra queries while the response is being written. So the service returns a DTO:
 
 ```java
 public record CourseResponse(String id, String title, long version) {}   // string id: safe for JS
@@ -189,57 +166,45 @@ class ApiExceptionHandler {
 }
 ```
 
-Spring Framework 7 (Boot 4) has built-in API versioning: `@GetMapping(version = "1.1")`. Other languages: NestJS uses DTO classes and exception filters; ASP.NET Core ships `ProblemDetails`.
+The `id` in the DTO is a string, because JavaScript keeps integers exact only up to 2^53, and larger ids get rounded. Send timestamps as RFC 3339 strings in UTC, and don't use `double` for money.
 
-::::deep[What REST really is]
-REST is an architectural style, not a protocol: resources have URLs, and clients exchange representations (JSON) through standard HTTP methods. Six constraints: Client-Server, **Stateless** (each request carries everything needed), Cacheable, Uniform Interface, Layered System, Code on Demand (optional).
+Errors should share one format too, and Spring ships `ProblemDetail`, which follows RFC 9457. Clients look at the status to decide whether to fix the request or wait and retry, so don't return `200` with `{"error": ...}`. Add a `trace_id` so you can find the logs, and leave the stack trace out.
 
-"Stateless" is about *conversation* state; business data still lives in the database, and sessions in Redis still scale horizontally. Most "REST" APIs only reach level 2 of the Richardson Maturity Model (right methods and status codes); very few do HATEOAS. Say so in interviews.
-::::
+As for what comes in, an endpoint like `/me/...` takes the user from the token; don't trust a `user_id` sent by the client.
 
-## 4. Working with AI
+## Two people edit the same course
 
-**Give the AI:** OpenAPI from your endpoint table, DTOs and mappers, a `@RestControllerAdvice` in the repo's error format, contract tests for each status code.
+You and a colleague both open a course at version 7. They save first, you save second, and their work is gone without anyone noticing.
 
-**Check in AI-written code:**
+The `.eTag(...)` line in the code above helps here. `GET` returns the header `ETag: "7"`. When saving, the client sends `If-Match: "7"`, and if the course is already at 8, the server answers `412` so the client loads it again. You have to write the `If-Match` comparison for `PUT` yourself, and the entity still needs `@Version` so that two saves at the very same moment don't slip through. Reads benefit too: the client sends `If-None-Match: "7"`, and if nothing has changed, Spring answers `304` with no body.
 
-- [ ] No `@Entity` in any controller return type.
-- [ ] Diff old and new OpenAPI with `oasdiff`: no renamed, removed or retyped fields within a version.
-- [ ] Lists have a maximum `size`; cursors have an `id` tie-breaker.
-- [ ] Large `long` ids go out as JSON strings.
-- [ ] `/me/...` endpoints take the user from the token, not a client-sent `user_id`.
+## When REST isn't a good fit
 
-## 5. Exercises
+If internal services call each other constantly and need low latency, gRPC suits them better, but browsers can't call it directly. GraphQL is worth considering when the website, the app and your partners need very different slices of data; in return, HTTP caching gets harder to use. For a small team, REST is nearly always enough. From here, [Advanced REST API design](https://steelreed.com/en/posts/thiet-ke-rest-api-nang-cao/) covers idempotent methods, URLs behind a gateway and sorting.
+
+## Exercises
 
 ### Exercise 1: Renaming a field
 
-Product wants `fullName` renamed to `name` in `GET /v1/users/{id}`. The AI offers: (A) rename it in v1 and write a release note; (B) add `name`, keep `fullName` marked deprecated, send `Deprecation`/`Sunset`, remove it in v2. Choose, and say what would change your choice.
+Product wants `fullName` renamed to `name` in `GET /v1/users/{id}`. The AI offers two ways: (A) rename it in v1 and put it in the release notes; (B) add `name`, keep `fullName` marked as deprecated, send `Deprecation`/`Sunset`, and remove it only in v2. Which do you choose, and what would change your mind?
 
 ::::deep[Solution to Exercise 1]
-Choose **B**: adding a field is compatible, and old clients still read `fullName`. (A) is breaking: old apps read `null`.
+Choose B. Old clients can still read `fullName`, while with A old apps read `null`.
 
-The choice flips when you **control every client** and deploy together (an internal frontend in the same repo, no mobile or partners). Before removing `fullName` in v2, measure who still calls it (logs by `User-Agent` or API key), don't guess.
+A is acceptable when you control every client and deploy them together, for example when the only one is an internal frontend in the same repo. Before you remove `fullName` in v2, measure who still calls it, using logs by `User-Agent` or API key.
 ::::
 
 ### Exercise 2: Rounded ids
 
-After switching ids to Snowflake, the frontend reports "order not found". Logs: `GET /v1/orders/1234567890123456800` returns 404; the DB has order `1234567890123456789`; the list JSON returns `"id": 1234567890123456789`. Diagnose, the 15-minute action, the root fix.
+After ids moved to Snowflake, the frontend reports "order not found". The log shows `GET /v1/orders/1234567890123456800` returning 404. The database has order `1234567890123456789`, and the list JSON returns `"id": 1234567890123456789`. What happened, what do you do in the next 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis**: the id exceeds 2^53; `JSON.parse` reads it as a double and rounds it, and the frontend calls back with the wrong id.
-- **15 minutes**: add an `id_str` string field (adding is compatible) and have the frontend use it.
-- **Root fix**: every DTO serializes `long` ids as strings; write it into the API conventions and add a contract test on the type of `id`.
+The id is larger than 2^53. `JSON.parse` reads it as a double and rounds it to `...6800`, and the frontend calls back with that wrong id.
+
+In the next 15 minutes, add an `id_str` string field and have the frontend use it. This only adds a field, so other clients aren't affected.
+
+For the real fix, every DTO sends `long` ids as strings. Write that into your API conventions and add a test that checks the type of `id` in the JSON.
 ::::
-
-## Summary
-
-- An API is a contract with clients you don't control; the default is to add, not modify.
-- Only DTOs leave the service; large ids are strings.
-- Feeds and public APIs use cursors with a tie-breaker.
-- Renaming, removing and retyping are breaking; retire with `Deprecation` and `Sunset`.
-- Errors as Problem Details; ETag + `If-Match` for optimistic locking.
-
-Read more: [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao).
 
 ## Useful phrases for interviews
 

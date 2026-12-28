@@ -1,6 +1,6 @@
 ---
 title: "3 questions to ask when reviewing AI-written code"
-description: "AI-written code is usually right on the happy path and wrong when two requests arrive together, when it gets called twice, or when it fails halfway. Three short questions to catch those bugs in Spring code, with examples and fixes."
+description: "AI-written code often passes every test, then breaks when a customer clicks twice, when a call is sent again, or when something fails halfway. This post reads one Spring payment method with those three questions."
 date: 2026-12-13
 area: spring
 level: mid
@@ -12,97 +12,77 @@ coverIcon: "lucide:scan-eye"
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["AI-written code, tests green"] --> Q1["Two requests at once?"]
-  Q1 --> Q2["Called a second time?"]
-  Q2 --> Q3["Fails halfway?"]
-  Q3 --> M["Merge"]
-```
-
-- AI tests usually run **one thread, once, no failures**; production is the opposite.
-- Question 1: what if **two requests arrive together**? Look for read-then-write with no database guard.
-- Question 2: what if it is **called again**? Retries, resent webhooks and Kafka redelivery are real.
-- Question 3: if it **fails halfway**, is the data still right? Check transaction boundaries and outside calls.
-- One test per question: run in parallel, call twice, throw halfway.
-
-**Read on if:** you review PRs written by Copilot, Cursor or Claude every day.
+When you review AI-written code, picture two requests arriving together, then a call being sent again, then an error thrown in the middle. The tests that come with the PR usually run one thread, once, with every step going well. All three questions can be written as tests, so have the AI write them before you approve.
 :::
 
-## 1. The problem
+A PR written by AI: 200 lines, green tests, a very confident description. You read it once, it looks fine, you approve. Three weeks later some orders have been charged twice and the store has oversold 12 items.
 
-An AI-written PR: 200 lines, green tests, a confident description. Three weeks later, orders are charged twice and the store oversells 12 items. The code is not wrong on the normal path; it is wrong in three places tests never touch.
-
-## 2. Three questions
-
-Sample code AI wrote for "pay an order":
+The payment part of that PR looks like this:
 
 ```java
 @Transactional
 public void pay(long orderId) {
     Order order = orderRepo.findById(orderId).orElseThrow();
-    if (order.isPaid()) return;                       // (1) check, then act
-    paymentGateway.charge(order.total());             // (3) real money inside a transaction
+    if (order.isPaid()) return;                       // already paid, nothing to do
+    paymentGateway.charge(order.total());             // calls the payment gateway, real money
     order.markPaid();
-    stockService.decrease(order.items());             // (3) what if this throws?
+    stockService.decrease(order.items());
 }
 ```
 
-### 2.1 What if two requests arrive together?
+Read top to bottom, there is little to complain about. The tests take the same path: one buyer, one click, items in stock. To see the bugs, read it three more times, each time with a different situation in mind.
 
-Two clicks on "Pay" both read `isPaid() = false` and both charge. `@Transactional` does not turn **read-then-write** into one step; `synchronized` releases the lock before the commit and is useless with 2 pods.
+## The customer clicks twice
 
-Fix: let the database guard it, e.g. `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`; 0 rows means someone else got there first.
+The network is slow and the customer clicks "Pay" again. Both requests read `isPaid() = false`, both carry on, and both charge. `@Transactional` doesn't prevent it, because at the default isolation level two transactions can still read the same old state. `synchronized` doesn't help either: the lock is released while [the transaction hasn't committed yet](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/), and with two pods, each pod has its own lock.
 
-### 2.2 What if it is called a second time?
+Both requests have to go through the database, so let the database do the blocking: `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`. The request that changes one row continues; the one that gets 0 rows back stops, because somebody else is already on it. In a review, a `find` followed by an `if` followed by a `save` is reason enough to ask this question.
 
-The client times out and resends, the payment gateway sends the webhook twice, Kafka redelivers after a rebalance. Every call with a side effect needs an **idempotency key**, stored behind a unique constraint.
+## You can't tell whether the money was taken
+
+Now only one request continues. It calls the payment gateway, waits, and times out. Was the customer charged? You can't know: maybe the call never arrived, or maybe the gateway took the money and its answer got lost. Call again and you may charge twice. Don't, and the order hangs.
+
+So the call has to carry an idempotency key, a fixed code for this exact piece of work, so the gateway recognises the second call as the same job:
 
 ```java
 paymentGateway.charge(order.total(), "order-" + orderId);   // gateway returns the old result on a repeated key
 ```
 
-### 2.3 What if it fails halfway?
+The key must be identical on every retry. If you see `UUID.randomUUID()` generated right before the call, there is effectively no key.
 
-`charge` succeeds, then `decrease` throws: the transaction rolls back, the order goes back to "unpaid", but **the money is gone**. Rollback cannot undo an outside call. Also, an HTTP call inside a transaction holds a connection the whole time it waits.
+You meet it on the receiving side too: the gateway sends its webhook twice, Kafka redelivers a message after a rebalance. Store the event's id in a column with a unique constraint, and when the second insert fails, skip the event.
 
-Fix: write the state and an **outbox** row in a short transaction, call the gateway after commit, update the order when the result comes back.
+## The charge succeeds, then the stock update fails
 
-| Question | Sign in the code | Test that proves it |
-| --- | --- | --- |
-| Two requests at once? | `find`, then `if`, then `save` | 20 threads at once, count the results |
-| Called again? | charge, email or publish with no key | call twice, side effect happens once |
-| Fails halfway? | HTTP/Kafka inside `@Transactional` | mock throws at the last step, check the data |
+`charge` succeeds, then `decrease` throws because the item is sold out. The transaction rolls back, the order returns to "unpaid", and the customer's money is gone. Rollback only undoes what lives in your own database.
 
-## 3. Working with AI
+There is a quieter bug too. While it waits for the gateway, the transaction holds a connection. Spring Boot's default pool has 10 of them, so if the gateway slows down, ten paying customers are enough to leave the whole app waiting.
 
-**Hand to AI:** writing the parallel test (`ExecutorService` + `CountDownLatch`), the call-twice test and the fail-halfway test for the code it just wrote.
+The fix is to split the work into two steps. The first is a short transaction: change the order's status, decrease the stock, and write a row to an outbox table saying this order needs to be charged. If the item is sold out, it fails here and nobody has lost anything. The second step starts after the commit: a job reads the outbox, calls the gateway and updates the order with the result. If the charge fails, it puts the items back in stock.
 
-**Check yourself in AI-written code:**
+In return, customers will see "processing" for a while, and you need another job to sweep up orders stuck in that state. For customers' money, it is worth it.
 
-- [ ] Every read-then-write has a unique constraint, a `WHERE` condition or a version.
-- [ ] Calls that charge, email or publish carry an idempotency key.
-- [ ] No HTTP or Kafka calls inside `@Transactional`.
-- [ ] No `synchronized`, `parallelStream` or home-made thread pool around a transaction.
+## Have the AI write the three missing tests
 
-## 4. Exercises
+Finding the questions is your part. Writing the tests can go back to the AI:
+
+- Let 20 threads call `pay` on one order at once (`ExecutorService` and `CountDownLatch`). The fake gateway may receive only one call.
+- Let the first call time out, then call again. Both calls to the gateway must carry the same key.
+- Let the last step throw, then read the database again and check that order, stock and money agree.
+
+The first test has to run against a real database, for example through Testcontainers, because a mocked repository doesn't lock any rows. And run all three on the old code first. A new test that is already green on broken code isn't checking the right thing yet.
+
+Two more bugs slip past single-threaded tests in the same way: [`parallelStream` inside `@Transactional`](https://steelreed.com/en/interview/concurrency/parallel-stream-inside-transactional/) and [`@Cacheable` returning someone else's profile](https://steelreed.com/en/interview/caching-redis/cacheable-key-leaks-user-data/). For a fuller list to review PRs with, see the [risk-based checklist for AI-written code](https://steelreed.com/en/posts/duyet-code-ai-viet/).
+
+## Exercises
 
 ### Exercise 1: the "faster" consumer
 
-AI changed a Kafka consumer: the listener just calls `executor.submit(...)` and returns, and lag drops from 50,000 to 0. Reviewing the PR, which of the three questions catches the bug?
+AI changed a Kafka consumer: the listener now just calls `executor.submit(...)` and returns, and lag drops from 50,000 to 0. You are reviewing the PR. Which of the three questions catches the bug?
 
 ::::deep[Solution to Exercise 1]
-Question 3: if the pod dies with work still in the pool, the offset is already committed and the work is gone. Lag dropped because of the early commit, not because work finished. Details: [Kafka consumer handing records to a thread pool](https://steelreed.com/en/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
+The third one, failing halfway. Once the listener returns, the offset gets committed while the work is still sitting in the pool. If the pod dies at that moment, that work is gone and Kafka won't deliver it again. Lag reached 0 only because of the early commit. Details in [Kafka consumer handing records to a thread pool](https://steelreed.com/en/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
 ::::
-
-## Summary
-
-- AI tests run one thread, once, with no failures; ask the other three questions.
-- Two requests at once: let the database guard it, do not trust an `if` in code.
-- Called again: every side effect needs an idempotency key.
-- Fails halfway: rollback does not undo outside calls; call after commit or use an outbox.
-
-Related interview questions: [synchronized on a @Transactional method](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable leaking another user's profile](https://steelreed.com/en/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream inside @Transactional](https://steelreed.com/en/interview/concurrency/parallel-stream-inside-transactional/). Further reading: [Reviewing AI-written code: a risk-based checklist](/en/posts/duyet-code-ai-viet).
 
 ## Useful phrases for interviews
 

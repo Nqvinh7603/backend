@@ -1,6 +1,6 @@
 ---
-title: "Cache-aside, write-around and keeping the cache consistent with the database"
-description: "Where caches live, how to measure them, read and write strategies, why invalidation is hard, and a three-attempt case study: update or delete the cache, in which order, which race survives, and how to close it with TTLs, retries, CDC and versions."
+title: "Cache-aside: you changed the data and the page still shows the old value"
+description: "Putting Redis in front of the database makes the API fast, and then a customer edits their profile, presses F5 and still sees the old value. This post goes from that bug to a safe way of writing, which is commit first and delete the key after, and to the gaps that remain."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -13,29 +13,12 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 > **Caching** series: **1. Cache-aside and invalidation** · [2. Cache failures: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration) · [3. Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review)
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant A as App
-  participant C as Redis
-  participant D as DB
-  A->>C: GET (miss)
-  A->>D: SELECT
-  A->>C: SET key EX ttl
-  Note over A,D: Write: commit DB, then DEL key
-```
-
-- Hit rate from 95% to 99%: latency barely changes, DB load drops **5 times**.
-- The most common combo: read with **cache-aside**, write the DB then **delete** the key, with a TTL.
-- Writers delete the key, they don't write the value: two writers can `SET` in the opposite order from the DB.
-- Delete **after commit**, not inside `@Transactional`; deleting first leaves a gap for the whole DB write.
-- DB and Redis share no transaction: `DEL` can fail, so you need retries, an outbox or CDC.
-
-**Read on if:** you're about to put Redis in front of a table that changes, or users report "I changed it but F5 still shows the old value".
+On a read, ask Redis first; if the value isn't there, read the database and store it with a TTL. On a write, commit to the database and only then delete the key, and don't write the new value into the cache. The delete can still fail because the database and Redis share no transaction, so retry it and always have a TTL behind it.
 :::
 
 ::::sheet
 ### Measure a cache by hit rate
-A cache keeps a copy for fast re-reads; it's the database's shield. **Hit rate** (share of reads served by the cache) decides DB load: `(1 − h) × reads`; 95% to 99% cuts it **fivefold**.
+A cache keeps a copy for fast re-reads, so the database has less to do. What still reaches the DB is `(1 − h) × reads`, where h is the hit rate, the share of reads served by the cache. Going from 95% to 99% cuts that load fivefold.
 
 ```mermaid
 flowchart TD
@@ -45,7 +28,7 @@ flowchart TD
 ```
 
 ### Reading with cache-aside
-**Cache-aside**: the app reads the cache itself; on a miss it reads the DB and stores the result with a TTL. If Redis dies, the DB still serves reads.
+The app reads the cache itself; on a miss it reads the DB and stores the result with a TTL. If Redis dies, the DB still serves reads.
 
 ```mermaid
 sequenceDiagram
@@ -70,7 +53,7 @@ return view;
 ```
 
 ### Writers delete, not write
-Writing the new value into the cache lets two writers `SET` it **in the opposite order** to the DB. **Deleting** carries no value and is idempotent.
+Writing the new value into the cache lets two writers `SET` it in the opposite order to the DB. A delete carries no value, and deleting twice is the same as once.
 
 ```mermaid
 sequenceDiagram
@@ -86,7 +69,7 @@ sequenceDiagram
 ```
 
 ### Commit first, delete after
-Delete first and readers reload the old value for the whole DB write. **Commit then delete** only goes wrong if a full write fits a sub-1 ms gap: very rare, and the TTL caps it.
+Delete first and readers reload the old value for the whole DB write. Commit then delete only goes wrong if a full write fits a sub-1 ms gap, which is very rare, and the TTL caps it.
 
 ```mermaid
 sequenceDiagram
@@ -110,7 +93,7 @@ void onChanged(CustomerChanged e) { // after COMMIT
 ```
 
 ### When the delete fails
-The DB and Redis **share no transaction**: `UPDATE` succeeds, `DEL` fails, and the cache stays stale until the TTL. You need retries.
+The DB and Redis share no transaction, so if `UPDATE` succeeds and `DEL` fails, the cache stays stale until the TTL. You need retries.
 
 ```mermaid
 flowchart TD
@@ -165,44 +148,46 @@ Turn the listener into a plain `@EventListener` (it deletes inside the transacti
 - Would you use the cached balance to check for sufficient funds in a transfer?
 ::::
 
-## 1. The problem
+The customer profile API takes 80 ms. You put Redis in front of it and it takes 5 ms. Then a customer changes their age from 33 to 34, presses F5, and still sees 33. Ten minutes later F5 shows the right number, although nobody has changed anything since.
 
-Redis takes the profile API from 80 ms to 5 ms. Then a customer changes their age from 33 to 34, F5 still shows 33, and it's right only ten minutes later. The question of this post: when data changes, how do you keep the cache from lying, or bound how long it lies.
+## Where the 33 lives
 
-## 2. Key idea
+The app reads with cache-aside: it asks Redis first and returns the value if it is there. If it isn't (a cache miss), it reads the database, stores the result in Redis with a time to live (TTL) of ten minutes, and returns it. When the customer changes their age, the code writes only to the database. The 33 in Redis sits there until it expires.
 
-**Cache-aside**: the app reads the cache itself, and on a miss reads the DB and writes the cache with a TTL. On writes, **commit the DB first, delete the key after**. Why delete instead of update: two writers' `SET`s can reach Redis in the opposite order from the DB, while `DEL` carries no value, so any order is correct.
+So a write has to touch the cache as well. The last line in the picture is the missing piece:
 
-| Write order | Stale window | On a hot key |
-| --- | --- | --- |
-| Update cache then DB, or DB then update cache | until TTL when two writers race | common |
-| Delete cache, then write DB | the whole DB write: a missing reader reloads the old value | almost certain |
-| **Commit DB, then delete cache** | only when a reader reads the DB **before** commit and `SET`s **after** the `DEL` | rare, bounded by TTL |
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant C as Redis
+  participant D as DB
+  A->>C: GET (miss)
+  A->>D: SELECT
+  A->>C: SET key EX ttl
+  Note over A,D: Write: commit DB, then DEL key
+```
 
-### 2.1 Which strategy?
+It is one line, but what you do to the key, and when, is easy to get wrong.
 
-| Strategy | Use when | Don't use when |
-| --- | --- | --- |
-| Cache-aside + delete after commit | business data: products, profiles | decisions that need exact numbers (balance at withdrawal) |
-| Write-back (write cache, flush DB in batches) | counters, views, last-seen | balances, orders |
-| Local cache (Caffeine) | small, rarely changing lists: provinces, config | data changed by other users' requests |
-| No cache | data that must be exactly right | |
+## Delete the key, don't write the new value
 
-### 2.2 What gaps remain?
+The first idea is usually to `SET` 34 in Redis right away. With one person editing, that works. With two requests it can go wrong: the first writes 34, the second writes 35, and the database holds 35. But the first request's `SET` reaches Redis last, so the cache holds 34 until the TTL runs out.
 
-- **`DEL` fails** (timeout, failover, pod killed): the cache keeps the old value until TTL. Retry, or an **outbox** (write the key to delete in the same transaction), or **CDC** (Debezium reads binlog/WAL and deletes).
-- **Loading from a lagging read replica**: the right order still reloads the old value. Load from the primary on a miss.
-- **The rare slow-reader race**: if you can't tolerate it, add a second delete a few hundred ms later, or version + tombstone.
+`DEL` carries no value. Whichever order two deletes arrive in, the key ends up empty, and the next read fetches the right number from the database.
 
-## 3. In Java
+## Commit first, then delete
+
+If you delete the key and then write the database, a read that slips in between finds the key empty, reads 33 and stores 33 again. On a key that many people read, nearly every edit will hit this.
+
+Putting the delete after the `UPDATE` inside the same `@Transactional` method is still the same bug. When the delete runs, the transaction hasn't committed, so everyone else still reads 33. You have to wait for the commit:
 
 ```java
 public Customer find(long id) {
     String key = "customer:v1:" + id;
-    Customer cached = redis.get(key);                    // short timeout: works even if Redis is down
+    Customer cached = redis.get(key);                    // returns null on error or timeout, treated as a miss
     if (cached != null) return cached;
     Customer c = repo.findById(id).orElseThrow();        // read the primary, not a replica
-    redis.set(key, c, Duration.ofMinutes(10).plusSeconds(rnd.nextInt(60)));  // TTL with jitter
+    redis.set(key, c, Duration.ofMinutes(10).plusSeconds(rnd.nextInt(60)));  // random extra so keys don't expire together
     return c;
 }
 
@@ -218,25 +203,31 @@ void evict(CustomerChanged e) {
 }
 ```
 
-Other languages: Go and Node.js have no built-in commit hook; call `DEL` after a successful `tx.Commit()`, or use an outbox.
+`redis` here is a thin wrapper you write yourself, which swallows errors when reading and filling the cache. Give it a short timeout: the Lettuce client waits up to 60 seconds by default, so if Redis hangs, your API hangs with it even though the database is healthy.
 
-## 4. Working with AI
+One more thing: if you publish the event while no transaction is running, the listener is skipped without a word, so forgetting `@Transactional` on `updateAge` brings the F5 bug back. Keep the retries to two or three, because the user is waiting for the response.
 
-**Hand to AI:** writing the cache-aside layer, integration tests with Testcontainers Redis, CDC connector config.
+## The gaps that remain
 
-**Check yourself in AI-written code:**
+With the right order there is still one very narrow gap. A read misses, reads 33 just before you commit, gets held up, and stores 33 in Redis after your `DEL`. It is rare, and the TTL limits it to ten minutes. If the data can't tolerate that, delete once more a few hundred milliseconds later, or store a version with the value so that an old copy can't overwrite a newer one.
 
-- [ ] Writers `DEL` the key; they don't `SET` the new value.
-- [ ] The delete runs after commit (`AFTER_COMMIT`, `afterCommit`), not in the middle of `@Transactional`.
-- [ ] Every key has a TTL, with jitter so they don't expire together.
-- [ ] The Redis client has a short timeout; a Redis failure falls back to the DB, not a 500.
-- [ ] The miss path reads the primary; the delete has retries or an outbox.
+Reading from a replica makes the gap much wider. If the replica is one second behind, a read after the delete still fetches the old value and puts it in the cache. On a miss, read from the primary.
 
-## 5. Exercises
+Then there is the `DEL` that never arrives: the network drops, Redis is failing over, the pod is killed right after the commit. For a single-service app, retries plus a TTL are enough to start with. If you already have an outbox table, write the key to delete there in the same transaction as the `UPDATE`, so it survives a dead pod. When several services write to the same table, use CDC, for example Debezium reading the database's log and deleting the keys, so you don't have to fix every place that writes.
+
+## Which data suits this
+
+Cache-aside suits things that are read a lot, changed rarely, and harmless if wrong for a few minutes: products, profiles, articles. To see whether it is helping, look at the hit rate, the share of reads served by the cache. At 10,000 reads per second, a 95% hit rate lets 500 queries through to the database, and 99% lets through only 100.
+
+A small list that almost never changes, such as provinces, can live in the app's own memory with Caffeine. View counts can be added up in Redis and written to the database at intervals, if you accept losing a few when Redis dies. For the balance when approving a withdrawal, read the database directly.
+
+Once the cache is correct, the next worry is what happens when it fails or expires all at once. That is in [Cache failures](https://steelreed.com/en/posts/su-co-cache-avalanche-breakdown-penetration/).
+
+## Exercises
 
 ### Exercise 1: Find the race in AI-written code
 
-The code below sometimes shows an old price on the product page for hours. The AI says "the cache is cleared when the price changes". Find the cause and fix it.
+The product page sometimes shows an old price for hours. AI wrote the code below with the note "the cache is cleared when the price changes". Find the cause and fix it.
 
 ```java
 @Transactional
@@ -249,37 +240,25 @@ public void updatePrice(long id, BigDecimal price) {
 ```
 
 ::::deep[Solution 1]
-Three bugs compound:
+Three bugs add up:
 
-- The delete runs **before** the DB write and before commit: the stale window spans the whole transaction, including 300 ms of HTTP. Any reader that misses in that window reloads the old price.
-- Keys have no TTL, so the old price lives until the next price change.
-- The HTTP call inside the transaction lengthens it and holds the row lock longer.
+- The key is deleted before the database write and before the commit. Any read that falls in that window stores the old price again.
+- The 300 ms HTTP call sits inside the transaction, which stretches the window and holds the row lock longer.
+- The key has no TTL, so the old price lives until the next price change.
 
-Fix: write the DB, publish an event, delete at `AFTER_COMMIT` with retries; TTL on every key; move the audit out of the transaction (or through an outbox).
+The fix: write the database, publish an event, delete the key at `AFTER_COMMIT` with retries. Put a TTL on every key. Move the audit out of the transaction, or through an outbox.
 ::::
 
 ### Exercise 2: Choose a strategy per data type
 
-A marketplace has (a) the list of provinces, (b) product details (price changes a few times a day), (c) product view counts, (d) wallet balances. Choose a strategy and TTL.
+A marketplace has (a) the list of provinces, (b) product details, with prices that change a few times a day, (c) product view counts, (d) wallet balances. How do you cache each one, and with what TTL?
 
 ::::deep[Solution 2]
-| Data | Strategy | TTL |
-| --- | --- | --- |
-| Provinces | local cache, loaded at startup | a few hours |
-| Product details | cache-aside + delete after commit, CDC if many write paths | 5–15 minutes, with jitter |
-| View counts | write-back: `INCR` in Redis, a job flushes to the DB every minute | none |
-| Wallet balance | never decide from cache; display only | 0–5 seconds |
+- Provinces: cache in the app's memory, loaded at startup, TTL of a few hours.
+- Product details: cache-aside, delete the key after commit, TTL of 5 to 15 minutes with a random extra. Add CDC if many places write.
+- View counts: `INCR` in Redis, and a job writes them to the database every minute. No TTL.
+- Wallet balance: cache for display only, 5 seconds at most. To decide on a withdrawal, read the database.
 ::::
-
-## Summary
-
-- Hit rate from 95% to 99% cuts DB load 5 times.
-- Writers delete the key; they don't `SET` the new value.
-- Commit the DB first, delete after, with a TTL; deleting inside `@Transactional` deletes before commit.
-- Loading from a lagging replica puts old values back into the cache.
-- `DEL` can fail: retries, an outbox or CDC.
-
-Further reading: [Cache incidents: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration).
 
 ## Useful phrases for interviews
 

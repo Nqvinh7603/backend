@@ -1,6 +1,6 @@
 ---
 title: "Asked \"why doesn't @Transactional work\" in an interview: 5 causes and a model answer"
-description: "\"Why didn't @Transactional roll back?\" comes up in almost every Spring interview. The interviewer wants to hear that you understand proxies. A 30-second model answer, the 5 common causes with their fixes, and the follow-up questions that usually come next."
+description: "The code has @Transactional, it failed, and the data is still in the table. How to trace the cause from the Spring proxy, an answer that fits in half a minute, and three questions interviewers tend to ask next."
 date: 2026-12-21
 area: spring
 level: mid
@@ -12,58 +12,66 @@ tags: [interview, spring, transactional, proxy, transactions]
 ---
 
 :::summary
-- The interviewer doesn't need you to recite the docs. They want to hear: **`@Transactional` works through a proxy**, and anything that skips the proxy gets no transaction.
-- **Cause 1:** a method calls another method in the same class (`this.save()`), bypassing the proxy.
-- **Causes 2 and 3:** the method is `private` or `final`; checked exceptions **don't roll back** by default.
-- **Causes 4 and 5:** your own `try/catch` swallows the exception; the work runs on **another thread** (`@Async`, parallel streams).
-- Naming each cause **and its fix** is enough to pass this question at mid level.
-
-**Read on if:** you have a Spring Boot interview coming up and only know "add `@Transactional` and you get a transaction".
+`@Transactional` works through a wrapper around your bean, called a proxy. When something didn't roll back, check two things in order: did the call go through the proxy, and which exception left the method. Say that, with the fixes, and you have answered this question at mid level.
 :::
 
-## 1. What the interviewer wants to hear
+The interviewer shows you the code below and tells you a story: last night it was importing 500 orders, the disk filled up at order 213, and the method failed and stopped. Order 213 should have disappeared. This morning it is still in the table, just without an invoice.
 
-The question usually sounds like: "I added `@Transactional`, it failed halfway, and the data was still saved. Why?". It separates people who use the framework out of habit from people who know how it works.
+```java
+@Service
+class OrderService {
+    public void importAll(List<Order> orders) throws IOException {
+        for (Order o : orders) place(o);
+    }
 
-There is one key idea: Spring wraps the bean in a **proxy**. The proxy opens a transaction before calling the real method and commits or rolls back afterwards. Any call that **doesn't go through the proxy** gets no transaction.
+    @Transactional
+    public void place(Order o) throws IOException {
+        orderRepo.save(o);
+        invoiceFile.write(o);   // disk full: IOException
+    }
+}
+```
 
-## 2. A 30-second model answer
+"`place` clearly has `@Transactional`, so why was there no rollback?" Many people find one bug and stop there. This code has two.
 
-> "`@Transactional` works through a Spring AOP proxy. So it has no effect when a method calls another method in the same class, when the method is private or final, or when the object isn't a Spring bean. Also, by default Spring only rolls back on RuntimeException and Error; a checked exception still commits unless you set `rollbackFor`. And if I catch the exception myself without rethrowing, Spring never sees the error, so it commits."
+## The first bug is the line that calls place(o)
 
-## 3. The five common causes
+Spring doesn't change the code of `OrderService`. At startup it creates another object around it, called a proxy, and hands that object to anyone who injects `OrderService`. When a controller calls `place`, it meets the proxy first. The proxy opens a transaction, calls the real method, then commits or rolls back.
 
-| # | Cause | Fix |
-|---|---|---|
-| 1 | Calling `this.method()` in the same class | move it to another bean, or use `TransactionTemplate` |
-| 2 | `private` or `final` method | make it `public`, not `final` |
-| 3 | Throwing a checked exception | `rollbackFor = Exception.class` |
-| 4 | `try/catch` swallows the exception | rethrow, or `setRollbackOnly()` |
-| 5 | Running on another thread | each thread opens its own transaction |
+`importAll` is already inside the real object. The line `place(o)` means `this.place(o)`: it goes straight to the method, and the proxy never knows about the call. No transaction is opened, so `save` has already stored its row by the time the invoice is written.
 
-Go deeper on each:
+The fix I would reach for first is moving `place` to another bean, say `OrderWriter`, and injecting that. If only a few lines need a transaction, wrap those lines in a `TransactionTemplate` and skip the extra class. The other options are in [this comparison](https://steelreed.com/en/interview/transactions/transactional-self-invocation-fixes-compared/).
 
-- [@Transactional pitfalls: self-invocation, checked exceptions, readOnly](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/)
-- [Self-invocation fixes compared](https://steelreed.com/en/interview/transactions/transactional-self-invocation-fixes-compared/)
-- [JDK dynamic proxies and CGLIB](https://steelreed.com/en/interview/spring-boot/spring-jdk-dynamic-proxy-vs-cglib/)
-- [Parallel streams inside @Transactional](https://steelreed.com/en/interview/concurrency/parallel-stream-inside-transactional/)
+## Fixed, and order 213 is still there
 
-## 4. Common follow-up questions
+You split the bean, run it again, and the order is still in the table. This time there really was a transaction. The problem is the type of exception: `invoiceFile.write` throws `IOException`, a checked exception, and by default Spring only rolls back on `RuntimeException` and `Error`. On an `IOException` it commits first and then lets the exception out.
 
-**"The inner method fails, the outer method catches it and carries on, then commit throws `UnexpectedRollbackException`. Why?"**
-The inner method shares the transaction (`REQUIRED`), so its failure marks the whole transaction rollback-only. Use `REQUIRES_NEW` for the part that is allowed to fail on its own. Review: [REQUIRES_NEW and NESTED](https://steelreed.com/en/interview/transactions/transactional-propagation-requires-new-nested/).
+Adding `rollbackFor = Exception.class` to the annotation fixes it. Since Spring 6.2 you can also change the rule for the whole app with `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`, so nobody has to remember it on each method. The full rules are in [@Transactional pitfalls](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-**"Does `readOnly = true` block writes?"**
-Not quite. Entity changes inside it are silently lost, with no error. Review: [what readOnly actually does](https://steelreed.com/en/interview/transactions/transactional-readonly-what-it-does/).
+## When they only ask out loud
 
-**"Does putting `synchronized` on a `@Transactional` method prevent duplicates?"**
-No, the lock is released before the proxy commits. Review: [synchronized and @Transactional](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/).
+A common version is "tell me some cases where `@Transactional` has no effect". You have about half a minute:
 
-## 5. What order to study in
+> "`@Transactional` works through a Spring proxy, so first I check whether the call goes through that proxy. A call within the same class, or a private or final method, gets no transaction. If it does go through, I look at the exception: by default only RuntimeException and Error roll back, and a checked exception still commits unless rollbackFor is set. After that I look for a catch block that hides the exception, or writes running on another thread."
 
-1. What a proxy is, and why a same-class call loses the transaction.
-2. Rollback rules: unchecked rolls back, checked commits.
-3. Propagation: `REQUIRED` and `REQUIRES_NEW`.
-4. `readOnly`, timeouts and long transactions.
+Telling it in the order you would debug is easier to remember than a list of five causes. Any part of it can get one deeper question.
 
-All transaction questions, easy to hard: [Transaction interview prep](https://steelreed.com/en/interview/transactions/).
+A `private` method is skipped with no error at all. Don't say "it must be public", though: since Spring 6, `protected` and package-private methods are transactional too when the proxy is made with CGLIB. `final` is stranger. The proxy can't override the method, so the code runs on the proxy object itself, where `orderRepo` is `null`, and you usually get a `NullPointerException` before you even think about transactions. The reason is in [JDK dynamic proxies and CGLIB](https://steelreed.com/en/interview/spring-boot/spring-jdk-dynamic-proxy-vs-cglib/).
+
+If you `catch` and only write a log line, the proxy sees a method that ended normally, and commits. Rethrow it. If the exception really has to stay inside, call `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
+
+A transaction belongs to the thread that opened it. Writes inside `@Async` or a [parallel stream](https://steelreed.com/en/interview/concurrency/parallel-stream-inside-transactional/) run on another thread with another connection, so they stay even when the outer method rolls back. Each thread has to open its own transaction.
+
+## Three questions that tend to follow
+
+"The inner method fails, the outer one catches it and carries on, and then commit throws `UnexpectedRollbackException`." Both methods share one transaction (`REQUIRED` is the default), so when the inner one throws, the whole transaction is marked rollback-only. A part that is allowed to fail on its own, such as an audit entry, can run with `REQUIRES_NEW`. Mention the price as well: each request then holds two connections at once. See [REQUIRES_NEW and NESTED](https://steelreed.com/en/interview/transactions/transactional-propagation-requires-new-nested/).
+
+"Does `readOnly = true` block writes?" With Hibernate entities you can call setters all you like: no error, and no UPDATE either. The change is silently lost, which is worse than being blocked. See [what readOnly actually does](https://steelreed.com/en/interview/transactions/transactional-readonly-what-it-does/).
+
+"Can I add `synchronized` to a `@Transactional` method so we never sell the same item twice?" No, because the lock is released when the method ends and the proxy commits after that. The next request slips into that gap and reads the old number. See [synchronized and @Transactional](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/).
+
+## The evening before
+
+Rebuild the code from the top of this post on your own machine, print `TransactionSynchronizationManager.isActualTransactionActive()` inside `place`, and count the rows after each fix. You will see `false` with one row, then `true` and still one row, and only then zero.
+
+If you have time left, go on to propagation, `readOnly` and timeouts in the [transaction interview section](https://steelreed.com/en/interview/transactions/).

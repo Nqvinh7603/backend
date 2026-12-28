@@ -1,6 +1,6 @@
 ---
 title: "Java exceptions: checked vs unchecked, try-catch-finally and the call stack"
-description: "A failure must tell the caller what it can do: fix the input, retry, or stop. The Throwable hierarchy, checked vs unchecked, try-catch-finally, try-with-resources, propagation through the call stack, the cost of stack traces, and how to review AI-written error handling."
+description: "A payment method catches everything and returns null, and 1,200 orders hang without anyone noticing. From there: throwing exceptions that tell the caller what to do, checked and unchecked, where to catch, and closing files without losing the error."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, sta
 > **Exceptions and error handling** series: **1. Exceptions in Java** · [2. Custom exceptions and error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot)
 
 :::summary
-```mermaid
-flowchart LR
-  F["An error happens"] --> I["Bad input:<br/>caller fixes and resends"]
-  F --> T["Transient:<br/>caller retries"]
-  F --> B["Bug, environment:<br/>stop, log, return 500"]
-```
-
-- Every error must answer one question: what can the caller **do**: fix the input, retry, or stop.
-- Exceptions separate where an error is *detected* from where it is *decided*; catch at the layer with enough context, not at every layer.
-- Checked: the compiler forces "catch or declare `throws`"; unchecked (`RuntimeException`, `Error`) doesn't. Catch subclasses before superclasses.
-- `finally` runs even when `try` throws or returns; open resources with try-with-resources; `return` inside `finally` swallows the exception.
-- Keep the `cause` when wrapping; don't swallow errors or throw plain `Exception`; the cost is capturing the stack trace.
-
-**Read on if:** your code has `catch (Exception e)`, or you're about to review AI-written retry or error handling code.
+A good exception tells the caller whether to fix the data, try again or stop. Catch it only where there is something to do about it, keep the original cause when you wrap it, and open files and connections with try-with-resources. The two quickest ways to make an error vanish are a `catch` that returns `null` and a `return` inside `finally`.
 :::
 
 ::::sheet
@@ -65,9 +52,9 @@ try {
 ### finally and try-with-resources
 **`finally`** runs even when `try` throws or returns. For resources, use **try-with-resources**: it closes in reverse order and keeps `close()` failures as suppressed exceptions.
 
-- No exception: `cleanup` and the code after both run
-- Exception not caught here: `cleanup` runs, code after doesn't
-- Exceptions: `System.exit()`, a JVM crash, a hung thread
+- No exception: `finally` and the code after it both run
+- An exception no `catch` matches: `finally` runs, the code after it doesn't
+- `finally` is skipped by: `System.exit()`, a JVM crash, a hung thread
 - A `return` in `finally` swallows the `try` exception
 
 ### Using exceptions well
@@ -126,36 +113,35 @@ Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. T
 - Writing the ledger throws `IOException` after the debit: where do you wrap it, how do you keep the `cause`, and what about the balance?
 ::::
 
-## 1. The problem
+Your payment method runs quietly for months, until one evening the payment gateway is slow and every call times out after 3 seconds:
 
-The payment gateway times out after 3 seconds. `pay()` has `catch (Exception e) { log.error(...); return null; }`, and the controller returns 200 with an empty body. In one peak hour, **1,200 orders** sit at "processing" forever, and nobody knows whether to retry or tell the customer.
+```java
+Receipt pay(Gateway gateway, Order order) {
+    try {
+        return gateway.charge(order);
+    } catch (Exception e) {
+        log.error("pay failed", e);
+        return null;
+    }
+}
+```
 
-## 2. Key idea
+There is a `try` and there is a log line, so at a glance it looks careful. But the controller receives `null` and returns 200 with an empty body. After one peak hour, 1,200 orders are stuck at "processing". Customers don't know whether to click again or wait. The log has every error, while everything above `pay()` believes the job is done.
 
-The place that detects an error rarely knows what to do; it carries enough information for the boundary layer (controller, consumer, job) to decide.
+## Tell the caller what to do next
 
-| Error kind | What the caller can do | Java | The boundary returns |
-| --- | --- | --- | --- |
-| Bad input, business rule broken | fix and resend | `IllegalArgumentException`, a business exception | 400, 409 with a reason |
-| Transient (timeout, lost connection) | retry later | `SocketTimeoutException` wrapped in your own exception | bounded retry, or 503 |
-| Bug, broken environment | nothing, just stop | `NullPointerException`, `OutOfMemoryError` | 500, log the full stack trace |
+`pay()` doesn't know who is calling, so it can't decide by itself. Its job is to report the problem properly, and the caller has three ways to go.
 
-### 2.1 Checked or unchecked?
+```mermaid
+flowchart LR
+  F["An error happens"] --> I["Bad input:<br/>caller fixes and resends"]
+  F --> T["Transient:<br/>caller retries"]
+  F --> B["Bug, environment:<br/>stop, log, return 500"]
+```
 
-`Throwable` splits into `Error` (the JVM is in trouble, don't catch) and `Exception`. **Checked** means an `Exception` outside `RuntimeException`: the compiler forces catch or `throws`; the JVM doesn't care.
+A negative amount or an expired discount code means the customer has to fix it and send again, so the API returns 400 or 409 with the reason. A timeout may work in a moment, so try a few more times and return 503 if it still fails. A `null` where none is allowed, or a machine out of memory, can't be rescued by anyone above: stop, log the full stack trace, return 500.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Unchecked business exception | a rule is broken and the caller needs a code and data | "nothing found" is a normal result |
-| `Optional` | "not found" is a valid result | the caller must not ignore the error |
-| Checked exception | narrow API, nearby caller that can really recover | the error must pass through lambdas, streams, many layers |
-| `catch (Exception e)` | the outermost handler: `@RestControllerAdvice`, a consumer loop | in business code |
-
-A `return` inside `finally` **swallows** the exception from `try`. Open resources (`Connection`, streams) with **try-with-resources**: they close themselves, and errors while closing are kept as suppressed.
-
-## 3. In Java
-
-Throw the kind of error that says what the caller can do, and keep the `cause` when wrapping.
+Here is `pay()` rewritten so that the three are kept apart:
 
 ```java
 Receipt pay(Gateway gateway, Order order) {
@@ -172,34 +158,37 @@ Receipt pay(Gateway gateway, Order order) {
 // timeout -> PaymentUnavailableException, cause=java.net.SocketTimeoutException: Read timed out
 ```
 
-Other languages: Go's `fmt.Errorf("charge %s: %w", id, err)` keeps the cause; Node.js has `new Error(msg, { cause })`.
+`throw` stops the method on that line. The JVM walks back up through the methods still waiting for a result, which is called the call stack, and looks for the first `catch` of a matching type. If nobody catches it, the thread stops and prints a stack trace.
 
-::::deep[The cost of exceptions, and NPEs without stack traces]
-- The expensive part of an exception is **capturing the stack trace** at creation, not the `throw`. Don't use exceptions for normal control flow (checking whether an email exists).
-- **Helpful NullPointerExceptions** (Java 14+) name the null variable: `Cannot invoke "Order.id()" because "order" is null`.
-- HotSpot enables `-XX:+OmitStackTraceInFastThrow` by default: when the same NPE is thrown repeatedly in JIT-compiled code, the JVM reuses one instance **without a stack trace**. Production logs have full `at` lines at first and only a bare `java.lang.NullPointerException` hours later.
-- When catching `InterruptedException`, call `Thread.currentThread().interrupt()` or rethrow; swallowing it means the thread can't be stopped.
-::::
+Look at the `e` at the end of each `throw` inside a `catch`. That is the original cause. Leave it out and the log only says "gateway timeout", with nothing about where it broke. The order of the two `catch` blocks matters as well: `SocketTimeoutException` is a subclass of `IOException`, so it goes first. Swap them and the code doesn't compile: `exception SocketTimeoutException has already been caught`.
 
-## 4. Working with AI
+## The compiler insists on IOException and ignores IllegalArgumentException
 
-AI tends to handle errors "to be safe": catch `Exception`, return `null`, retry everything; happy-path tests still pass.
+Everything you can throw is a `Throwable`, which splits into `Error` and `Exception`. An `Error` means the JVM itself is in trouble, for example out of memory; don't catch it. `Exception` splits again. `RuntimeException` and its subclasses are unchecked, and so is `Error`: the compiler says nothing. The rest, such as `IOException`, are checked: you have to `catch` them or write `throws` on the method.
 
-**Hand to AI:** listing the exceptions a method can throw, an `assertThrows` test per branch, summarising long stack traces.
+For my own business exceptions I choose unchecked. A checked one makes every method in between declare `throws`, although none of them can do anything about the error, and it gets in the way as soon as you use a lambda or a stream. It is only worth it when the caller is right next to the code and really has a way to recover.
 
-**Check in AI-written code:**
+Don't throw for ordinary situations either. Looking up an email and finding nothing is a valid result, so return an `Optional`. The expensive part of an exception is creating it, because the JVM has to capture the whole call stack.
 
-- [ ] No `catch (Exception e)` outside the outermost handler; no `catch` that returns `null`.
-- [ ] Every wrapped exception passes the `cause`.
-- [ ] Retries only for transient errors, bounded, on idempotent operations.
-- [ ] Resources are opened with try-with-resources; no `return` inside `finally`.
-- [ ] Tests check both the exception type and that state is unchanged (balance, data).
+## Catch it where there is something to do
 
-## 5. Exercises
+Before you write `catch`, try saying out loud what you will do after catching. Turning it into a clearer exception, as `pay()` just did, is something. So is retrying. If the answer is only "log it", let it pass, because when every layer catches, logs and rethrows, one error shows up five times in the log.
+
+`catch (Exception e)` does have its place, at the very outside: Spring's `@RestControllerAdvice`, a loop that reads messages, a background job. Catching there means one bad message doesn't take down the whole consumer. [Part 2](https://steelreed.com/en/posts/xu-ly-loi-spring-boot/) continues from here with Spring Boot.
+
+One exception that often gets swallowed by mistake is `InterruptedException`. It is a message to the thread that says "please stop". If you can't rethrow it, call `Thread.currentThread().interrupt()`, otherwise the thread never learns that it was asked to stop.
+
+## Closing files without losing the error
+
+`finally` runs whether `try` ended normally, threw, or returned halfway, so people used to close files there. The trap is writing `return` inside it: the exception on its way out is dropped, and the method returns as if nothing had happened.
+
+These days, open files, `Connection`s and streams with try-with-resources: `try (var in = Files.newInputStream(path)) { … }`. They close by themselves when the block ends, the last one opened first. If closing fails too, the original exception still comes out, and the closing error is attached to it and shows up in the stack trace under `Suppressed`.
+
+## Exercises
 
 ### Exercise 1: Review a retry function
 
-The AI says: "fault tolerant, retries 3 times". Find the bugs, name a test that proves them, fix it.
+You ask an AI to make `pay()` more fault tolerant, and it gives you this with the note "retries 3 times, safe". The happy-path test still passes. Find the bugs, think of a test that turns it red, then fix it.
 
 ```java
 Receipt payWithRetry(Gateway gateway, Order order) {
@@ -215,32 +204,24 @@ Receipt payWithRetry(Gateway gateway, Order order) {
 ```
 
 ::::deep[Solution to Exercise 1]
-1. **Retries every exception**: a declined card still hits the gateway 3 times, and an NPE from a bug is "retried" too. Test: a fake gateway that always throws `CardDeclinedException`; assert one call and a `CardDeclinedException`. The current code calls 3 times and reports "gateway down".
-2. **Loses the cause**: the final exception doesn't carry the original error.
-3. **Retries a charge without an idempotency key**: a timeout doesn't mean nothing was charged; a retry may charge twice.
+1. It retries on every exception. A declined card still hits the gateway 3 times, and a `NullPointerException` from a bug is "retried" too. Test: a fake gateway that always throws `CardDeclinedException`; check that it was called once and that you get a `CardDeclinedException`. This code calls it 3 times and reports "gateway down".
+2. The final exception doesn't carry the original cause.
+3. A timeout doesn't mean the card wasn't charged. Calling again without an idempotency key can charge the customer twice.
 
-Fix: catch only `PaymentUnavailableException` (transient), back off between attempts, send the same idempotency key on every attempt, and rethrow with the last error as the `cause`.
+The fix: call the `pay()` above in place of `gateway.charge`, catch only the temporary error (`PaymentUnavailableException`), wait a little between attempts, send the same idempotency key every time, and when the attempts run out, throw again with the last error as the `cause`.
 ::::
 
-### Exercise 2: Read a missing-stack-trace incident
+### Exercise 2: The log lost its stack traces
 
-After 6 hours the service logs only bare `java.lang.NullPointerException` lines, no `at` lines, about 40,000 per minute. Right after startup there were full stack traces. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+After 6 hours the service only logs `java.lang.NullPointerException`, with no `at` lines, about 40,000 times a minute. Right after startup the stack traces were complete. What is going on, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** `OmitStackTraceInFastThrow`: a repeated NPE in JIT-compiled code reuses an instance without a stack trace.
-- **15 minutes:** search the logs for the first occurrences after the latest startup; they still have the full trace and the null variable name. If logs have rotated away, restart one instance with `-XX:-OmitStackTraceInFastThrow`.
-- **Root fix:** stop nulls at the boundary (validate input, `Objects.requireNonNull` in constructors); alert on error rate. No need to disable the flag permanently.
+When the same spot keeps throwing an NPE, HotSpot compiles that code and reuses one ready-made exception that has no stack trace. The flag is called `OmitStackTraceInFastThrow` and it is on by default. In a test on JDK 25 with a loop that only throws NPEs, the stack trace disappeared after about 6,600 times; your machine will give a different number.
+
+In the first 15 minutes, search the log for the earliest errors after the latest startup. Those still have their `at` lines, and the message says which variable was null: `Cannot invoke "Order.id()" because "order" is null`. If the old logs are gone, restart one machine with `-XX:-OmitStackTraceInFastThrow`.
+
+The real fix is to stop `null` at the entrance, by validating requests and using `Objects.requireNonNull` in constructors. Add an alert on the error rate so that next time you hear about it sooner than 6 hours. The flag doesn't have to stay off.
 ::::
-
-## Summary
-
-- Three error groups: bad input, transient, bug; the caller handles each differently.
-- Checked exceptions must be caught or declared; catch subclasses before superclasses.
-- Catch where a decision is made; keep the `cause` when wrapping; never swallow errors.
-- Try-with-resources for resources; no `return` inside `finally`.
-- Retry only transient errors, bounded, on idempotent operations.
-
-Read more: [Part 2: Custom exceptions and error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
 
 ## Useful phrases for interviews
 
