@@ -1,8 +1,8 @@
 ---
 title: "Đưa project ví điện tử vào CV thì phỏng vấn hỏi gì?"
-description: "Bảy câu hay bị hỏi vặn khi CV có project ví điện tử: hai lệnh trừ tiền cùng lúc, client gửi lại, deadlock, sổ cái, Kafka, Redis, deploy. Mỗi câu có ý phải nói, câu trả lời yếu, và mẫu dòng CV chỉ ghi thứ bạn làm thật."
+description: "CV có project ví điện tử thì người phỏng vấn sẽ hỏi vặn vào chỗ nó hỏng. Bảy câu dễ gặp kèm cách trả lời, câu trả lời nghe là biết chưa làm, và cách viết lại dòng CV từ những thứ bạn làm thật."
 date: 2026-12-28
-area: system-design
+area: work
 level: mid
 access: free
 kind: practice
@@ -12,6 +12,13 @@ tags: [pet-project, e-wallet, cv, interview, spring-boot, postgresql]
 ---
 
 :::summary
+Ví điện tử là project tốt để đưa vào CV, vì sai một đồng là thấy ngay nên có nhiều chuyện thật để kể. Người phỏng vấn sẽ hỏi chỗ nó hỏng, và câu trả lời thuyết phục nhất là một test hoặc một con số bạn tự đo. Phần nào chưa làm thì đừng ghi.
+:::
+
+CV của bạn có dòng "Xây ví điện tử với microservices, Kafka, Redis". Người phỏng vấn đọc xong, gật đầu, rồi hỏi: "Ví còn 100 nghìn, em bấm rút 80 nghìn trên hai điện thoại cùng lúc thì sao?" Bạn đáp là có dùng `@Transactional`. Họ hỏi tiếp: "Có nó rồi thì vì sao không rút được hai lần?"
+
+Tên công nghệ thì ai cũng ghi được, nên họ sẽ hỏi vào chỗ nó hỏng. Dòng nào trong CV cũng đi qua con đường này:
+
 ```mermaid
 flowchart LR
   C["Dòng trong CV"] --> Q["Hỏi: làm thế nào?"]
@@ -19,19 +26,9 @@ flowchart LR
   W --> E["Bằng chứng: test, con số"]
 ```
 
-- Ví điện tử là project tốt cho CV vì sai một đồng là thấy ngay, nên có nhiều thứ thật để nói.
-- Nhưng ai cũng ghi được "Kafka, Redis, microservices". Câu hỏi sẽ nhắm vào **chỗ nó hỏng**.
-- Mỗi dòng CV nên có sẵn một **bằng chứng**: một test, một con số bạn tự đo, một lần bạn cố tình phá.
-- Phần nào chưa làm thì bỏ khỏi CV, hoặc nói thẳng là chưa làm.
+## Ba câu về tiền gần như chắc chắn gặp
 
-**Đọc tiếp nếu:** bạn sắp đưa một project cá nhân có tiền, đơn hàng hay số dư vào CV.
-:::
-
-## 1. Bảy câu dễ bị hỏi
-
-### 1.1 Hai lệnh cùng rút từ một tài khoản, chuyện gì xảy ra?
-
-**Phải nói:** đọc số dư, trừ trong Java rồi ghi lại là sai, vì hai lệnh cùng đọc một số dư cũ. Sửa bằng cách khoá dòng (`SELECT ... FOR UPDATE`), hoặc gộp kiểm tra và trừ vào một câu SQL:
+Câu rút tiền cùng lúc là câu đầu. Nếu code đọc số dư lên, trừ trong Java rồi ghi lại, thì hai request cùng đọc được 100, cùng thấy đủ tiền, và cả hai đều rút xong. `@Transactional` không ngăn chuyện này, vì ở [mức cô lập mặc định](https://steelreed.com/interview/transactions/isolation-levels-read-anomalies/) của PostgreSQL, hai transaction vẫn được đọc cùng một số cũ. Hãy để database vừa kiểm tra vừa trừ trong một câu:
 
 ```sql
 UPDATE account SET balance = balance - :amount
@@ -39,76 +36,41 @@ WHERE id = :id AND balance >= :amount;
 -- 0 dòng: không đủ tiền
 ```
 
-**Trả lời yếu:** "Em có dùng `@Transactional`". Ở mức cô lập mặc định của PostgreSQL (Read Committed), transaction không tự chặn lỗi này.
+Request thứ hai phải chờ request đầu, rồi thấy chỉ còn 20 nên không sửa được dòng nào. Cách khác là khoá dòng đó lại trước khi đọc bằng `SELECT ... FOR UPDATE`.
 
-### 1.2 Client mất mạng rồi gửi lại, sao không trừ hai lần?
+Câu thứ hai: "Đang chuyển tiền thì mất mạng, app gửi lại, sao không bị trừ hai lần?" App phải gửi kèm một mã riêng cho mỗi lần bấm nút, gọi là `Idempotency-Key`. Server lưu mã này vào một cột không cho trùng, trong cùng transaction với lệnh chuyển. Gặp lại mã cũ thì trả kết quả cũ. Họ hay hỏi thêm: cùng mã mà khác số tiền thì sao? Đó là lỗi của bên gọi, phải từ chối.
 
-**Phải nói:** client gửi kèm `Idempotency-Key`. Server lưu key vào cột unique, **cùng transaction** với lệnh chuyển. Gặp lại key cũ thì trả kết quả cũ.
+Câu thứ ba: "A chuyển cho B, đúng lúc đó B chuyển cho A." Mỗi lệnh khoá tài khoản nguồn trước rồi chờ tài khoản kia, thế là hai bên chờ nhau mãi, gọi là deadlock. PostgreSQL phát hiện được và huỷ một lệnh, nhưng người dùng sẽ thấy lỗi. Tránh từ đầu bằng cách luôn khoá theo một thứ tự, ví dụ tài khoản có id nhỏ trước, dù tiền đi chiều nào.
 
-**Hỏi vặn:** "Cùng key nhưng khác số tiền?" Đó là lỗi của client, phải từ chối, không được trả kết quả cũ.
+## Số dư không kể được tiền đi đâu
 
-### 1.3 A chuyển cho B, cùng lúc B chuyển cho A. Có deadlock không?
+Câu tiếp theo thường là "đã có cột số dư, thêm sổ cái làm gì?". Số dư cho biết còn bao nhiêu, nhưng khách gọi hỏi "sao tôi mất 50 nghìn" thì nó không trả lời được. Sổ cái (ledger) là bảng ghi từng lần tiền ra vào. Mỗi lần chuyển ghi hai dòng, một dòng trừ, một dòng cộng, cộng lại bằng 0. Ghi nhầm thì thêm một dòng ngược lại, không sửa dòng cũ. Lúc nào cũng cộng sổ lại được để xem số dư có đúng không. Project chưa có bảng này thì thêm nó trước khi nghĩ tới Kafka.
 
-**Phải nói:** có, nếu mỗi lệnh khoá tài khoản nguồn trước. Luôn khoá hai tài khoản theo cùng một thứ tự, ví dụ id nhỏ trước, thì không tạo được vòng chờ.
+## Kafka, Redis và bản deploy lúc chúng hỏng
 
-**Trả lời yếu:** "Database tự xử lý". Đúng là PostgreSQL phát hiện và huỷ một lệnh, nhưng người dùng nhận lỗi, và bạn phải nói được ai thử lại.
+"Sao cần Kafka?" mà đáp "để chịu tải cao" thì câu tiếp theo sẽ là "tải bao nhiêu?". Lý do thật thường nhỏ hơn: gửi thông báo không được làm chậm hay làm hỏng lệnh chuyển tiền, nên đẩy nó ra ngoài. Rồi kể luôn cái giá. Lưu database xong mà app chết trước khi gửi thì mất message, vì thế mới có bảng outbox: ghi message vào database cùng transaction rồi gửi sau. Bên nhận có lúc nhận hai lần nên phải tự bỏ bản trùng.
 
-### 1.4 Đã có cột số dư, cần sổ cái làm gì?
+"Redis chết thì ví còn chạy không?" Nếu nó chỉ làm cache thì app đọc thẳng database, chậm hơn nhưng vẫn đúng. Số dư dùng để trừ tiền thì lấy từ database, không lấy từ cache.
 
-**Phải nói:** số dư cho biết còn bao nhiêu, sổ cái cho biết **vì sao** còn bấy nhiêu. Mỗi lần chuyển ghi hai dòng, tổng bằng 0. Ghi nhầm thì thêm dòng đảo, không sửa dòng cũ.
+"Bản mới lỗi thì em làm gì?" Kể bạn biết nó lỗi bằng cách nào, quay về bản cũ ra sao, và code cũ có chạy được với bảng đã sửa không. Mới chạy trên máy mình thì cứ nói là chưa deploy. Nói vậy đỡ hại hơn nhiều so với bịa ra rồi bị hỏi tiếp.
 
-### 1.5 Sao cần Kafka ở đây?
+## Viết lại dòng CV
 
-**Phải nói:** để việc phụ như gửi thông báo không làm chậm hay làm hỏng lệnh chuyển tiền. Rồi nói luôn cái giá: ghi database xong mà chết trước khi gửi thì mất sự kiện, nên cần outbox. Consumer có thể nhận trùng, nên phải tự lọc.
+Dòng CV dễ nói chuyện thường kể một vấn đề, cách bạn xử lý, và thứ chứng minh nó chạy. "Xây ví điện tử với microservices, Kafka, Redis" có thể thành:
 
-**Trả lời yếu:** "Để hệ thống chịu tải cao". Câu tiếp theo sẽ là "tải bao nhiêu?".
+> Chuyển tiền không bị trừ hai lần khi client gửi lại: lưu `Idempotency-Key` cùng transaction, có test gửi 20 request song song.
 
-### 1.6 Redis chết thì ví còn chạy không?
+"Hệ thống chịu tải cao" thì đổi thành bạn đã thử tải bằng k6, tìm ra câu SQL nào chậm, số trước và sau khi sửa. Đây chỉ là mẫu, hãy ghi việc bạn đã làm và con số bạn tự đo.
 
-**Phải nói:** từng chỗ đang dùng Redis sẽ ra sao. Cache mất thì đọc từ database, chậm hơn. Số dư dùng để trừ tiền **không** lấy từ cache.
+Ghi ít công nghệ thôi. Chạy thử Kubernetes một lần mà ghi vào thì sẽ bị hỏi như người dùng nó hằng ngày. Phần do AI viết vẫn ghi được, miễn là bạn giải thích được từng dòng.
 
-### 1.7 Bản mới bị lỗi, bạn làm gì?
+## Trước khi bấm gửi CV
 
-**Phải nói:** biết bản mới lỗi bằng cách nào (health check, tỉ lệ lỗi), quay về bản cũ ra sao, và migration có chạy được với code cũ không. Chỉ chạy trên máy mình thì nói là chưa deploy.
+Thử bốn việc này:
 
-## 2. Viết vào CV thế nào
-
-Dòng CV tốt gồm **vấn đề, cách làm, bằng chứng**. So hai cách viết:
-
-| Dòng dễ bị hỏi khó | Dòng có sẵn câu trả lời |
-| --- | --- |
-| Xây ví điện tử với microservices, Kafka, Redis | Chuyển tiền không trừ hai lần khi client gửi lại: `Idempotency-Key` lưu cùng transaction, có test gửi 20 request song song |
-| Hệ thống chịu tải cao | Load test bằng k6, tìm ra một câu SQL chậm và sửa, ghi số trước và sau |
-| Áp dụng CI/CD | Mỗi lần push, GitHub Actions chạy test với PostgreSQL thật qua Testcontainers |
-
-Cột bên phải chỉ là mẫu. **Chỉ ghi dòng nào bạn đã làm**, và thay bằng con số bạn tự đo.
-
-:::pitfall[Ghi thừa một công nghệ là tự mở thêm một mảng câu hỏi]
-Ghi "Kubernetes" vì đã chạy thử một lần thì vẫn bị hỏi như người dùng Kubernetes. CV của project cá nhân nên có ít công nghệ, thứ nào cũng nói được chỗ hỏng.
-:::
-
-## 3. Tự thử trước khi nộp CV
-
-Làm được cả bốn mục thì hãy đưa project vào CV:
-
-- [ ] Có test cho nhiều lệnh cùng rút một tài khoản, và test đó **đỏ** khi bỏ khoá.
+- [ ] Có test cho nhiều lệnh cùng rút một tài khoản, và test đó đỏ khi bạn bỏ khoá hoặc bỏ điều kiện `balance >= :amount`.
 - [ ] Gửi lại cùng một request 10 lần, số dư chỉ đổi một lần.
-- [ ] Đóng code, vẽ lại đường đi của một lệnh chuyển tiền trong hai phút.
-- [ ] Với mỗi công nghệ trong CV, nói được: bỏ nó đi thì mất gì, nó chết thì sao.
+- [ ] Đóng code lại, vẽ đường đi của một lệnh chuyển tiền trong hai phút.
+- [ ] Với mỗi công nghệ trong CV, nói được bỏ nó đi thì mất gì.
 
-Phần nào do AI viết thì vẫn ghi được, miễn là bạn giải thích được từng dòng và đã tự kiểm nó.
-
-## 4. Làm thật từ đầu
-
-Chưa có project để kể thì bắt đầu từ phần nhỏ nhất: tài khoản, số dư và ràng buộc trong database. [Chương 1 của khoá Tự viết một ví điện tử](https://steelreed.com/courses/ewallet/1/) đọc miễn phí, có sẵn dự án khởi đầu và bộ test chấm trên máy bạn. Các chương sau là phần trả phí, đi tới Kafka, Redis và deploy lên AWS.
-
-Ôn thêm:
-
-- [Giới thiệu project gần nhất của bạn](https://steelreed.com/interview/behavioral/introduce-your-recent-project/)
-- [Mức cô lập và các lỗi đọc](https://steelreed.com/interview/transactions/isolation-levels-read-anomalies/)
-- [Kiểu dữ liệu cho tiền trong SQL](https://steelreed.com/interview/data-modeling/sql-data-types-money-int-varchar/)
-
-## Tham khảo
-
-- [PostgreSQL: Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
-- [PostgreSQL: Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)
+Chưa có project thì bắt đầu từ phần nhỏ nhất là tài khoản, số dư và ràng buộc trong database. [Chương 1 của khoá Tự viết một ví điện tử](https://steelreed.com/courses/ewallet/1/) đọc miễn phí, có sẵn dự án khởi đầu và bộ test chấm trên máy bạn, các chương sau là phần trả phí. Có project rồi thì tập câu [giới thiệu project gần nhất](https://steelreed.com/interview/behavioral/introduce-your-recent-project/), buổi phỏng vấn thường bắt đầu từ đó.

@@ -1,6 +1,6 @@
 ---
 title: "Database: chọn kiểu dữ liệu, primary key, NULL và đổi schema trước khi bảng lớn"
-description: "Vì sao id INT, tiền FLOAT, chuỗi utf8 hay primary key UUID v4 chọn trong 5 phút lại tốn cả đêm để sửa khi bảng đã tỉ dòng. Kiểu dữ liệu, primary key, NULL, các nhóm lệnh SQL và cách đổi schema an toàn trên MySQL 8.4 và PostgreSQL, kèm cách duyệt migration AI viết."
+description: "Câu CREATE TABLE viết trong năm phút, năm năm sau làm cả shop không đặt được đơn. Tạo lại bảng orders từng cột một để biết chọn kiểu nào cho id, tiền, chữ và giờ, NULL giấu dữ liệu ra sao, và đổi một bảng đã lớn thế nào cho khỏi treo."
 date: 2026-11-17
 area: database
 level: junior
@@ -13,20 +13,7 @@ tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 > Cụm bài **Database**: **1. Bảng và SQL cơ bản** · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  A["CREATE TABLE: chọn kiểu, khoá, NULL"] --> B["5 năm: 2 tỉ dòng"]
-  B --> C["Đổi kiểu = chép lại cả bảng"]
-  A --> D["Chọn đúng từ đầu: ALTER chỉ sửa metadata"]
-```
-
-- Kiểu cột là lời hứa khó đổi: tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
-- InnoDB: primary key là clustered index, nên ngắn và tăng dần; cần UUID thì dùng v7, tránh v4.
-- NULL là "không biết": `= NULL` không bao giờ đúng, `<>` và `NOT IN` âm thầm bỏ dòng NULL.
-- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; transaction dài giữ metadata lock vẫn treo bảng.
-- Đổi tên hay tách cột khi rolling deploy: expand/contract qua Flyway hoặc Liquibase, không dùng `ddl-auto=update`.
-
-**Đọc tiếp nếu:** bạn sắp duyệt migration AI viết, hoặc chọn kiểu id cho một bảng sẽ lớn.
+Kiểu cột, khoá chính và việc cho để trống hay không được chọn trong vài phút lúc tạo bảng, nhưng đổi lại rất tốn khi bảng đã lớn. Mặc định an toàn là id `BIGINT`, tiền `DECIMAL`, chữ `utf8mb4`, giờ lưu theo UTC, cột nào bắt buộc thì ghi `NOT NULL`. Sau này phải đổi thì chia thành nhiều bước nhỏ, mỗi bước một file migration.
 :::
 
 ::::sheet
@@ -96,31 +83,11 @@ flowchart TD
 - `LIMIT` không `ORDER BY`: thứ tự không xác định, lệch trang.
 ::::
 
-## 1. Vấn đề
+Bạn làm trang bán hàng đầu tiên và cần một bảng để lưu đơn. Câu `CREATE TABLE` mất năm phút: `id INT`, `total FLOAT`, chạy được là xong. Năm năm sau, giữa đêm khuyến mãi, không ai đặt được đơn nữa. Lệnh thêm đơn nào cũng báo trùng khoá, vì id đã chạm 2.147.483.647, số lớn nhất mà kiểu `INT` chứa được. Đổi sang kiểu rộng hơn thì phải chép lại cả bảng 300 GB, mấy giờ liền không ai ghi được gì.
 
-Shop chạy 5 năm, bảng `orders` khai `id INT`. Đêm khuyến mãi, id chạm 2.147.483.647, mọi INSERT mới lỗi trùng khoá. Đổi sang `BIGINT` là chép lại bảng 300 GB, chặn ghi nhiều giờ.
+Database ở đây là phần mềm giữ dữ liệu trong các bảng, như MySQL hay PostgreSQL. Bảng trông giống một trang tính, chỉ khác là cột nào cũng có kiểu. Mình tạo lại bảng đơn hàng, lần này nghĩ kỹ từng cột. Bạn dùng loại nào thì đọc đoạn SQL của loại đó.
 
-## 2. Ý chính
-
-Kiểu và khoá quyết định cách dữ liệu nằm trên đĩa; đổi chúng là viết lại mọi dòng và mọi index. Mỗi cột là một lời hứa về miền giá trị, mức tăng tối đa và cách so sánh. Hứa chặt từ đầu (`NOT NULL`, `CHECK`, kiểu đủ rộng): nới lỏng rẻ hơn siết lại.
-
-| Chọn sai | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| `id INT` | INSERT lỗi ở 2.147.483.647 | `INT` có dấu chỉ 4 byte |
-| Tiền `FLOAT`/`DOUBLE` | đối soát lệch vài đồng | 0.1 + 0.2 ≠ 0.3 trong số nhị phân |
-| Charset `utf8` | emoji lỗi `Incorrect string value` | `utf8` của MySQL là `utf8mb3`, 3 byte mỗi ký tự |
-| PK UUID v4 | INSERT chậm dần, index phình | ghi rơi ngẫu nhiên vào cây B+tree |
-| Cột cho phép NULL | `<>`, `NOT IN` mất dòng | so với NULL ra UNKNOWN |
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `BIGINT` cho id | bảng có thể lớn, hoặc không chắc | bảng tra cứu nhỏ |
-| `DECIMAL(p, s)` | tiền, số lượng cần chính xác | số đo chấp nhận sai số |
-| Surrogate PK + `UNIQUE` natural key | hầu hết bảng nghiệp vụ | bảng nối N–M (PK ghép) |
-| UUID v7, lưu `BINARY(16)` | id sinh ở nhiều nơi, hoặc lộ ra URL | một database, id nội bộ |
-| Cho phép NULL | "chưa biết" khác "không có" | có mặc định hợp lý: `NOT NULL DEFAULT` |
-
-## 3. Trong SQL
+## Tạo lại bảng orders
 
 ```sql
 -- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' để lưu UTC)
@@ -137,68 +104,70 @@ CREATE TABLE orders (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- thay cho SERIAL
   public_id  uuid          NOT NULL UNIQUE DEFAULT uuidv7(),
   total      numeric(12,2) NOT NULL CHECK (total >= 0),
+  status     varchar(20)   NOT NULL DEFAULT 'NEW',
   created_at timestamptz   NOT NULL DEFAULT now()
 );
 ```
 
-Ngôn ngữ khác: JPA `@GeneratedValue(strategy = IDENTITY)` tắt batch insert, trên PostgreSQL nên dùng `SEQUENCE`; Node `pg` trả `numeric` dạng chuỗi.
+`id` là khoá chính (primary key), giá trị dùng để chỉ đúng một dòng, không trùng và không được trống. `BIGINT` tốn thêm 4 byte mỗi dòng so với `INT`, đổi lại chứa được hơn 9 tỉ tỉ, dùng không hết.
 
-::::deep[ALTER trên bảng lớn và expand/contract]
-- MySQL 8.4 chạy `ALTER` theo ba thuật toán: **INSTANT** (sửa metadata, ví dụ thêm cột), **INPLACE** (dựng lại index, cho ghi đồng thời), **COPY** (chép lại bảng, chặn ghi; ví dụ đổi kiểu cột). Ghi rõ `ALGORITHM=INSTANT` để MySQL báo lỗi thay vì lặng lẽ COPY.
-- Mọi `ALTER`, kể cả INSTANT, cần **metadata lock** độc quyền một khoảnh khắc. Transaction dài đang mở trên bảng làm `ALTER` chờ, và mọi câu sau xếp hàng sau `ALTER`.
-- Bảng rất lớn: gh-ost hoặc pt-online-schema-change tạo bảng bóng rồi đổi tên.
-- **Expand/contract** khi đổi tên cột: thêm cột mới, code ghi cả hai, backfill theo lô, code đọc cột mới, cuối cùng mới xoá cột cũ. Không làm trong cùng lần deploy.
-- PostgreSQL: tạo index trên bảng lớn bằng `CREATE INDEX CONCURRENTLY`.
-::::
+`total` là tiền. `FLOAT` và `DOUBLE` lưu số theo hệ nhị phân nên 0.1 + 0.2 ra 0.30000000000000004, cộng nhiều đơn lại là lệch với kế toán vài đồng. `DECIMAL(12,2)` giữ đúng từng chữ số, tối đa 12 số, trong đó 2 số sau dấu phẩy.
 
-## 4. Làm việc với AI
+`utf8mb4` ở dòng cuối là bảng mã cho chữ. MySQL còn một tên nghe giống hơn là `utf8`, nhưng nó chỉ dành 3 byte cho mỗi ký tự, khách gõ một cái emoji là gặp lỗi `Incorrect string value`. Còn `created_at` thì lưu theo UTC, giờ chuẩn chung của thế giới, lúc hiện ra màn hình mới [đổi sang giờ Việt Nam](https://steelreed.com/posts/luu-ngay-gio-trong-database-va-json/).
 
-**Giao cho AI:** migration Flyway nháp, dữ liệu mẫu có ca biên (NULL, emoji, số tiền lẻ), tra thuật toán `ALTER` theo phiên bản (rồi đối chiếu tài liệu).
+## Một id dùng bên trong, một id đưa ra ngoài
 
-**Tự kiểm trong code AI viết:**
+Đưa id tăng dần lên địa chỉ web như `/orders/1042` thì ai cũng đoán được đơn kế tiếp và biết shop có chừng bao nhiêu đơn. `public_id` là mã đưa ra ngoài, một UUID dài 128 bit, máy nào tự sinh cũng gần như không thể trùng.
 
-- [ ] Id của bảng có thể lớn là `BIGINT`, kể cả mọi cột foreign key trỏ vào nó.
-- [ ] Tiền là `DECIMAL`/`numeric`; charset `utf8mb4`.
-- [ ] Mỗi cột cho phép NULL có lý do; query trên nó không dùng `<>`/`NOT IN` bỏ quên NULL.
-- [ ] `ALTER` trên bảng lớn ghi rõ `ALGORITHM` và đặt `lock_wait_timeout` ngắn.
-- [ ] Đổi tên hay xoá cột theo expand/contract, không cùng lần deploy code mới.
+Lấy luôn UUID làm khoá chính cho gọn thì vướng cách lưu. InnoDB, phần lưu trữ mặc định của MySQL, xếp các dòng trên đĩa theo khoá chính, giống danh bạ xếp theo tên. Id tăng dần thì dòng mới luôn nằm ở cuối. UUID v4 ngẫu nhiên nên dòng mới cứ chen vào giữa, bảng càng lớn ghi càng chậm. Nếu thật sự cần UUID làm khoá chính thì chọn v7, nó mở đầu bằng thời gian nên gần như tăng dần.
 
-## 5. Bài tập
+## Ô trống không bằng thứ gì cả
 
-### Bài 1: Duyệt câu "khách chưa xác minh email"
+Cột nào không ghi `NOT NULL` thì được để trống, và ô trống có tên là NULL. NULL nghĩa là "chưa biết", khác số 0 và khác chuỗi rỗng. So sánh bất cứ thứ gì với một điều chưa biết thì kết quả cũng là chưa biết, mà `WHERE` chỉ giữ những dòng chắc chắn đúng.
 
-Cột `email_verified TINYINT NULL` thêm hai năm trước; 18.000 tài khoản cũ là NULL. AI viết câu dưới, mô tả "đơn giản, chạy đúng". Mail nhắc chỉ tới 2.400 người thay vì 20.400. Tìm lỗi, nêu dữ liệu chứng minh, sửa.
+Viết `phone = NULL` thì không tìm ra ai cả, phải viết `phone IS NULL`. Câu `phone <> '0900000000'` thì lặng lẽ bỏ qua luôn người chưa có số. `NOT IN` gặp danh sách có một NULL là không trả về dòng nào, nên mình dùng `NOT EXISTS`.
+
+Vì thế bảng ở trên không cho cột nào để trống. Chỉ nên cho khi "chưa biết" có nghĩa thật, như ngày giao của một đơn chưa giao.
+
+## Bảng đã lớn mà vẫn phải đổi
+
+Lệnh đổi bảng là `ALTER TABLE`. Thêm một cột thì MySQL chỉ sửa phần mô tả bảng, xong ngay. Đổi kiểu cột thì nó chép lại cả bảng và chặn ghi suốt lúc chép. Viết thêm `ALGORITHM=INSTANT` vào cuối lệnh thì khi không làm nhanh được, MySQL báo lỗi cho bạn biết, khỏi âm thầm chép 300 GB.
+
+Lệnh nhanh vẫn có thể làm treo bảng. `ALTER` cần khoá phần mô tả bảng (metadata lock) trong chốc lát. Nếu có một transaction, tức nhóm lệnh cùng thành công hoặc cùng huỷ, đang mở dở trên bảng đó thì `ALTER` phải chờ, và mọi lệnh tới sau lại chờ `ALTER`. Chạy `SET SESSION lock_wait_timeout = 5;` trước, quá 5 giây thì nó tự bỏ cuộc.
+
+Đổi tên cột còn vướng lúc deploy, vì code cũ và code mới chạy cạnh nhau vài phút. Hãy thêm cột mới và cho code ghi vào cả hai, chép dữ liệu cũ sang, chuyển code sang đọc cột mới, sau cùng mới xoá cột cũ. Cách đi vòng này gọi là expand/contract. Các lệnh đổi bảng thì để trong file SQL có đánh số, gọi là migration, cho Flyway hay Liquibase chạy theo thứ tự trên mọi máy.
+
+Có nhiều bảng rồi thì phải [nối chúng lại](https://steelreed.com/posts/database-erd-join-group-by/), đó là bài 2.
+
+## Bài tập
+
+### Bài 1: Khách chưa xác minh email
+
+Cột `email_verified TINYINT NULL` được thêm hai năm trước, 18.000 tài khoản cũ vẫn để NULL. AI viết câu dưới đây để gửi mail nhắc. Mail chỉ tới 2.400 người, đáng lẽ là 20.400. Lỗi ở đâu, dữ liệu nào làm nó lộ ra, và sửa thế nào?
 
 ```sql
 SELECT id, email FROM account WHERE email_verified <> 1;
 ```
 
 ::::deep[Lời giải Bài 1]
-- `NULL <> 1` là UNKNOWN, và `WHERE` chỉ giữ dòng TRUE: 18.000 dòng rơi.
-- Dữ liệu: ba dòng `email_verified` là 1, 0, NULL. Mong đợi 2 dòng; thực tế 1.
-- Sửa query: `WHERE email_verified = 0 OR email_verified IS NULL`; MySQL viết gọn `WHERE NOT (email_verified <=> 1)`, PostgreSQL `IS DISTINCT FROM 1`.
-- Sửa gốc: NULL ở đây nghĩa là "chưa xác minh". Backfill thành 0 theo lô, đổi cột thành `NOT NULL DEFAULT 0`.
+`NULL <> 1` cho kết quả "chưa biết", `WHERE` không giữ, nên 18.000 dòng rơi mất. Muốn thấy lỗi thì tạo ba dòng có `email_verified` là 1, 0 và NULL. Bạn chờ 2 dòng, câu trên trả về 1.
+
+Sửa câu lệnh thành `WHERE email_verified = 0 OR email_verified IS NULL`. PostgreSQL có cách viết gọn là `IS DISTINCT FROM 1`, MySQL là `NOT (email_verified <=> 1)`.
+
+Sửa tận gốc thì để ý NULL ở đây chỉ có nghĩa "chưa xác minh", tức là 0. Đổi các dòng cũ thành 0 theo từng lô, rồi đặt cột thành `NOT NULL DEFAULT 0`.
 ::::
 
-### Bài 2: Đọc một sự cố
+### Bài 2: Thêm một cột làm treo API
 
-14:02 chạy `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. Tới 14:06, p99 API từ 80 ms lên 30 giây, connection pool cạn. `SHOW PROCESSLIST`: `ALTER` ở `Waiting for table metadata lock`, 212 câu khác chờ sau nó. `innodb_trx` có một transaction mở từ 13:24, đang ngủ. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+14:02 có người chạy `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. Bốn phút sau, API từ 80 ms lên 30 giây. `SHOW PROCESSLIST` cho thấy lệnh `ALTER` đang ở `Waiting for table metadata lock`, 212 lệnh khác chờ sau nó. Bảng `innodb_trx` có một transaction mở từ 13:24 và đang ngủ. Vì sao treo, và bạn làm gì trước?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** INSTANT vẫn cần metadata lock độc quyền. Transaction từ 13:24 giữ MDL shared trên `orders`, `ALTER` chờ, mọi câu mới xếp hàng sau `ALTER`.
-- **15 phút:** `KILL` câu `ALTER` để hàng đợi chạy lại; tìm session của transaction 13:24 qua `trx_mysql_thread_id` rồi `KILL` nếu bị bỏ quên. Chạy lại với `SET SESSION lock_wait_timeout = 5;`.
-- **Sửa gốc:** tìm nơi mở transaction dài (job báo cáo, `@Transactional` gọi HTTP ở giữa). Pipeline migration kiểm `innodb_trx` trước khi chạy và đặt `lock_wait_timeout` ngắn mặc định.
+Transaction mở từ 13:24 vẫn giữ khoá đọc trên phần mô tả bảng `orders`. `ALTER` cần khoá đó cho riêng mình nên đứng chờ, dù là INSTANT. Mọi lệnh mới lại xếp sau `ALTER`.
+
+Việc đầu tiên là `KILL` lệnh `ALTER`, hàng chờ sẽ chạy tiếp ngay. Sau đó tìm phiên làm việc của transaction 13:24 qua cột `trx_mysql_thread_id`, chắc là bị bỏ quên thì `KILL` nốt. Lúc chạy lại thì đặt `SET SESSION lock_wait_timeout = 5;` trước.
+
+Về lâu dài, tìm xem ai mở transaction lâu như vậy. Hay gặp là một job báo cáo, hoặc một method `@Transactional` gọi sang dịch vụ khác ở giữa. Bước chạy migration nên tự xem `innodb_trx` trước và luôn đặt `lock_wait_timeout` ngắn.
 ::::
-
-## Tóm tắt
-
-- Tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
-- PK InnoDB ngắn và tăng dần; cần UUID thì v7.
-- NULL là "không biết": `<>` và `NOT IN` bỏ dòng NULL.
-- `ALTER` nào cũng cần metadata lock; đặt `lock_wait_timeout` ngắn.
-- Đổi schema khi rolling deploy: expand/contract qua migration.
-
-Đọc thêm: [ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by).
 
 ## Từ vựng tiếng Anh
 

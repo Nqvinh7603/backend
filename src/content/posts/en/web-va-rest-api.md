@@ -1,6 +1,6 @@
 ---
 title: "Where one HTTP request travels: DNS, TLS, methods, status codes, HTTP/2, HTTP/3 and CORS"
-description: "Follow one request through DNS, TCP and TLS to HTTP to see why retrying a POST creates duplicate orders, why a missing timeout takes a service down, how to pick status codes, HTTP/2 or HTTP/3, and why Postman works while the browser reports a CORS error; plus how to review an AI-written HTTP client."
+description: "A customer taps the order button once and ends up with two orders. We follow the request from the phone to the server to see what happens when the network drops, which requests can be sent again, why you need timeouts, and why Postman works while the browser reports a CORS error."
 date: 2026-11-17
 area: api-web
 level: mid
@@ -13,21 +13,7 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 > **Web and REST APIs** series: **1. The web and HTTP** · [2. REST API design and Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot)
 
 :::summary
-```mermaid
-flowchart LR
-  U["Client"] --> D["DNS"] --> T["TCP / QUIC"] --> S["TLS"] --> H["HTTP request"]
-  H --> R{"Response?"}
-  R -->|"Yes"| C["Read the status code"]
-  R -->|"Timeout"| Q["Did the server<br/>do it or not?"]
-```
-
-- A request goes through DNS, TCP (or QUIC) and TLS before HTTP; any hop can fail.
-- A timeout doesn't tell you whether the server did the work; retry only idempotent operations.
-- POST isn't idempotent: a retry duplicates unless you have an Idempotency-Key and a UNIQUE constraint.
-- Status codes are a contract: 4xx means fix the request, retry 502/503/504 with backoff, 429 per `Retry-After`.
-- Share the HTTP client and always set timeouts; CORS is enforced by the browser and doesn't replace authentication.
-
-**Read on if:** you've seen duplicate orders after a flaky network, or been asked "is PATCH idempotent?".
+When no answer comes back, the client can't tell whether the server did the work. GET, PUT and DELETE can be sent again, while POST needs a code that prevents duplicates (an Idempotency-Key). Every outgoing call needs a timeout, and the status code tells you whether to fix the request or wait and try again.
 :::
 
 ::::sheet
@@ -106,51 +92,47 @@ Browsers enforce the **same-origin policy**; **CORS** is how a server says which
 - Reflecting any incoming `Origin` to "fix" a CORS error.
 ::::
 
-## 1. The problem
+A customer taps "Place order" on their phone, an order of 1,250,000 VND. The server saves it, then the 4G signal drops and the answer never reaches the phone. The app waits, sees nothing, and sends the order again by itself. The next morning the shop calls to confirm two orders, and the customer is surprised, because they tapped once.
 
-A mobile app sends `POST /v1/orders` for 1,250,000 VND. The server saves the order, then 4G drops and the app resends: the customer has **two orders**. The same week the payment service hangs for 40 seconds; the client has no timeout, so **all 200 Tomcat threads get stuck**.
+What the app did was reasonable. Follow that request on its way and you will see what the app knew at that moment and what it didn't.
 
-## 2. Key idea
+## From the phone to the server
 
-A request goes through **DNS**, **TCP** (or QUIC) and **TLS** before it reaches HTTP. Any hop can fail. With no response, the client **doesn't know** whether the server did the work. Every outbound call needs three answers: is resending safe, whose fault is the error, how long do I wait at most.
+The app wants to send `POST https://api.example.com/v1/orders`. First it asks DNS, a kind of phone book, which IP address belongs to `api.example.com`. With the address it opens a TCP connection: the two sides greet each other, and from then on any lost packet is sent again. Next comes TLS, the part behind the "s" in https. The server shows a certificate to prove who it is, and from here on the data is encrypted.
 
-### 2.1 Which methods can be resent?
+Only now does the HTTP request leave. It has a method (`POST`), a path, some headers, and a body with the order. The server does its work and returns a status code together with data, usually JSON.
 
-**Safe**: doesn't change server state. **Idempotent**: calling once or N times leaves the same final state.
+```mermaid
+flowchart LR
+  U["Client"] --> D["DNS"] --> T["TCP / QUIC"] --> S["TLS"] --> H["HTTP request"]
+  H --> R{"Response?"}
+  R -->|"Yes"| C["Read the status code"]
+  R -->|"Timeout"| Q["Did the server<br/>do it or not?"]
+```
 
-| Method | Safe | Idempotent |
-| --- | --- | --- |
-| GET, HEAD, OPTIONS | Yes | Yes |
-| PUT, DELETE | No | Yes |
-| POST | No | **No** |
-| PATCH | No | Not guaranteed |
+Any of these steps can break. If it breaks before the server receives the request, there is no order. If it breaks on the way back, the order exists. From the app both look exactly the same: time ran out and nothing came.
 
-- A second `DELETE` that returns 404 is still idempotent.
-- Retrying a POST is only safe with an **Idempotency-Key** header and a **UNIQUE constraint** on the key column.
-- GET must never have side effects: crawlers call GET whenever they like.
+## Requests you can send again
 
-### 2.2 What does the status code say?
+Since it can't know, the app may only send again when sending twice has the same effect as sending once. That property is called idempotent.
 
-- **4xx**: the client fixes the request, no retry. 401 not authenticated, 403 not allowed, 409 conflict.
-- **429**: rate limited, retry after the `Retry-After` header.
-- **502, 503, 504**: temporary failure, retry with backoff.
-- Don't return `200` with `{"success": false}`: monitoring and retries rely on the status code.
+`GET` only reads, so send it as often as you like, provided you never write a `GET` API that deletes or changes something. `PUT` overwrites the whole record, and doing it twice gives the same result. So does `DELETE`: the second one may return 404, but the thing is still deleted. `PATCH` depends: setting a new name is fine, "add 1" is not.
 
-### 2.3 What do I use when?
+`POST` creates something new, so two of them are two orders. The cure is for the app to generate a code for each tap of the button and send it in an `Idempotency-Key` header, using the same code when it sends again. The server stores the code in a column with a `UNIQUE` constraint, meaning the database refuses duplicates. When it sees an old code, it returns the earlier result.
 
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| Retry with backoff | GET, PUT, DELETE; 502/503/504, 429, connection errors | POST, PATCH without an Idempotency-Key |
-| Idempotency-Key + UNIQUE | creating orders, moving money | GET, PUT are already idempotent |
-| HTTP/2 (many requests on one connection) | many parallel requests to one host, gRPC | the LB → app hop is fine on HTTP/1.1 |
-| HTTP/3 (QUIC over UDP) | mobile clients, lossy networks; usually enabled at the CDN | internal services |
-| **CORS** configuration | a browser on another origin calls the API | as a replacement for authentication |
+## Read the status code before trying again
 
-**CORS** is how the server tells the browser which origins may read the response. Postman and curl aren't browsers, so they ignore it.
+When an answer does come, look at its number. 2xx means done. 4xx means something is wrong with the request, and sending it again unchanged will fail again: 401 is not logged in, 403 is logged in but not allowed, 409 is a clash with existing data. 429 is the exception, it means you are calling too often, so wait as long as the `Retry-After` header says and call again.
 
-## 3. In Java
+5xx means the fault is on the server's side. For 502, 503 and 504 you can try again, waiting longer each time (backoff) so the server can recover, and the rule from the previous section still applies.
 
-One shared client, always with two timeouts.
+When you write an API yourself, don't return 200 with `{"success": false}`. Monitoring tools and retry libraries only look at the status code, and on 200 they assume all is well.
+
+## Put a limit on waiting
+
+That same week the payment service hangs, and each call to it stands still for 40 seconds. The shop's server has 200 threads, and each thread looks after one customer. The call to the payment service has no time limit, so one by one all 200 threads end up waiting, and even the product pages, which have nothing to do with payments, go down.
+
+Every outgoing call needs two numbers: how long to wait for the connection to open, and how long to wait for the answer.
 
 ```java
 // Build once (a bean) and share it: the client keeps a connection pool
@@ -168,13 +150,10 @@ HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.o
 System.out.println(response.version() + " " + response.statusCode());   // HTTP_2 200
 ```
 
-Spring: use `RestClient`; `RestTemplate` is deprecated since Spring Framework 7.1. Other languages: Go needs `http.Client{Timeout: ...}` because the default has none; Node.js uses `AbortSignal.timeout(...)`.
+Create the client once and share it, because it keeps open connections ready for reuse. A new client per request goes through DNS, TCP and TLS all over again every time. `HTTP_2` lets many requests share one connection. HTTP/3 slows down less on networks that lose packets, and you usually switch it on at your CDN rather than in code.
 
-::::deep[Default timeouts, connection pools and TLS]
-- `HttpURLConnection` and `SimpleClientHttpRequestFactory` default to a connect timeout and read timeout of 0, meaning **wait forever**.
-- A new client per request throws away the connection pool, pays DNS + TCP + TLS every time, and can exhaust ephemeral ports with connections stuck in `TIME_WAIT`.
-- HTTP/2 removes blocking at the HTTP layer, but one lost TCP packet stalls every stream (**head-of-line blocking**); HTTP/3 runs on QUIC, so only that stream slows down.
-- TLS is usually **terminated** (decrypted) at the load balancer; the app learns the original request was HTTPS from `X-Forwarded-Proto`. Enable only TLS 1.2 and 1.3.
+::::deep[Timeouts for Spring's RestClient]
+In Spring, use `RestClient`. `RestTemplate` has been deprecated since Spring Framework 7.1. If you choose `SimpleClientHttpRequestFactory`, set both timeouts, because its default is 0, which means wait forever.
 
 ```java
 @Bean
@@ -187,11 +166,14 @@ RestClient paymentClient(RestClient.Builder builder) {
 ```
 ::::
 
-::::deep[CORS: preflight and Spring configuration]
-- *Origin* = scheme + host + port: `https://app.example.com` and `https://api.example.com` are two origins.
-- For JSON, PUT/PATCH/DELETE or an `Authorization` header, the browser sends a **preflight** `OPTIONS` first and only sends the real request if allowed.
-- List origins explicitly. `*` doesn't work with credentials; reflecting any `Origin` lets any malicious page read the logged-in user's data.
-- With Spring Security, also enable `http.cors(Customizer.withDefaults())`. Otherwise the security filter rejects the preflight (no token) with 401/403 and the browser still reports a "CORS error".
+## Postman works, the browser doesn't
+
+Build a site at `https://app.example.com` that calls an API at `https://api.example.com`, and you will soon see a red error with the word CORS in it. To the browser these are two different origins, and it doesn't let JavaScript from one origin read answers from the other. That is what stops a strange page from reading your data on a site where you are logged in.
+
+CORS is how the server tells the browser which origins may read its answers. List each origin explicitly, and don't allow all of them just to make the error go away. Postman and curl don't check any of this, so the API still has to verify logins itself.
+
+::::deep[Configuring CORS in Spring]
+For a request with JSON, with an `Authorization` header, or using `PUT`, `PATCH` or `DELETE`, the browser first sends an `OPTIONS` request to ask for permission, called a preflight. Only if it is allowed does the real request go out.
 
 ```java
 registry.addMapping("/api/**")
@@ -201,25 +183,19 @@ registry.addMapping("/api/**")
         .allowCredentials(true)
         .maxAge(3600);   // the browser caches the preflight result for 1 hour
 ```
+
+With Spring Security, also turn on `http.cors(Customizer.withDefaults())`. The preflight carries no token, so without this line it is blocked with 401 or 403, and the browser still reports a CORS error.
+
+You can't use `*` together with `allowCredentials(true)`. Some people get around that by sending back whatever `Origin` arrives, and then any page can read the data of a logged-in user.
 ::::
 
-## 4. Working with AI
+[Part 2](https://steelreed.com/en/posts/thiet-ke-rest-api-spring-boot/) designs an API of its own with Spring Boot.
 
-**Hand to AI:** generating a client from OpenAPI, WireMock tests for timeouts and 503.
+## Exercises
 
-**Check in AI-written code:**
+### Exercise 1: "Duplicates prevented with an Idempotency-Key"
 
-- [ ] The client is a shared bean, not created inside a method.
-- [ ] There is a connect timeout and a read timeout: search for `setReadTimeout`, `.timeout(`.
-- [ ] Only idempotent methods or requests with an Idempotency-Key are retried; no retry on 4xx (except 408, 429).
-- [ ] The Idempotency-Key has a UNIQUE constraint, not just `findByKey` then `save`.
-- [ ] CORS lists explicit origins, no `*` and no reflected `Origin`.
-
-## 5. Exercises
-
-### Exercise 1: Review an Idempotency-Key that "prevents duplicates"
-
-The AI wrote in the PR: "duplicates prevented with an Idempotency-Key". Find the bug, name a test that proves it, fix it.
+An AI writes this. Send two identical requests one second apart and you do get a single order. Find the case that still creates two, write a test for it, then fix it.
 
 ```java
 @Transactional
@@ -235,32 +211,24 @@ public OrderResponse createOnce(String key, CreateOrderRequest req) {
 ```
 
 ::::deep[Solution to Exercise 1]
-This is check-then-act: two requests with the same key arriving in parallel both see `findByKey` empty and both create an order. `@Transactional` at READ COMMITTED doesn't stop it.
+Two requests with the same key arrive at the same moment. Both look for the key, neither finds it, and both create an order. `@Transactional` doesn't prevent this, because at the default level (Read Committed in PostgreSQL) one transaction can't see what the other hasn't committed yet.
 
-Test: two threads call `createOnce("k1", req)` behind a `CountDownLatch` on a real DB (Testcontainers), then count orders: 2.
+Test: have two threads call `createOnce("k1", req)`, use a `CountDownLatch` so they start together, and run it on a real database with Testcontainers. Count the orders and you get 2.
 
-Fix: a UNIQUE constraint on `key`; `INSERT` the key record **first** (status `IN_PROGRESS`), then create the order, in the same transaction. The second request violates UNIQUE, catches it and reads back the result, or returns 409 if the first one isn't done yet.
+Fix: put `UNIQUE` on the `key` column, and insert the row with the key before creating the order, in the same transaction. The second request has to wait on its insert until the first one finishes, and then gets a duplicate error. Catch that error outside the transaction, read the stored result in a new transaction, and return it to the client.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: Checkout goes from 300 ms to 30 seconds
 
-p99 of `/checkout` goes from 300 ms to 30 s; `tomcat.threads.busy` is 200/200. Thread dump: 190 threads parked in `SocketInputStream.read`, all calling `payments.internal`. Diagnose it, say what you do in the next 15 minutes, and fix the root cause.
+`/checkout` normally takes 300 ms and now takes 30 seconds. `tomcat.threads.busy` shows 200/200. A thread dump (a record of where each thread is standing) shows 190 threads stopped in `SocketInputStream.read`, all calling `payments.internal`. What is happening, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the payment service hangs; the client has no read timeout, so each request holds a Tomcat thread until all 200 are gone.
-- **15 minutes:** switch payments off with a feature flag or fail `/checkout` fast with 503; a restart won't help while payments still hang. Tell the payments team.
-- **Root fix:** a read timeout based on the SLA (say 5 s), a circuit breaker and a separate pool for payments, an alert on `tomcat.threads.busy`. See [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+The payment service hangs, the call to it has no read timeout, and each customer holds a thread until there are none left.
+
+For now, switch payments off or have `/checkout` return 503 immediately, so the other pages come back, and tell the payments team. Restarting the server won't help while the other side still hangs.
+
+For the long run, set a read timeout, 5 seconds for example. Add a circuit breaker, a part that stops calling by itself when the other side keeps failing, and an alert for when the number of busy threads gets high. The details are in [Timeouts, retries and circuit breakers](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 ::::
-
-## Summary
-
-- A timeout doesn't tell you whether the server did the work; only retry what is idempotent.
-- Retrying a POST is safe with an Idempotency-Key + UNIQUE constraint.
-- 4xx: fix the request; 502/503/504: retry with backoff.
-- Share one HTTP client and always set a connect timeout and a read timeout.
-- CORS is enforced by the browser and doesn't replace authentication.
-
-Next: [Part 2: REST API design and Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot).
 
 ## Useful phrases for interviews
 

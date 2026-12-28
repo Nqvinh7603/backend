@@ -1,6 +1,6 @@
 ---
 title: "Git: commit là snapshot, staging area và object model"
-description: "Vì sao một commit gọn quyết định bạn revert, bisect và review được hay không: ba vùng của Git, object model (blob, tree, commit), Conventional Commits, hoàn tác trong ngày bằng restore và amend, và cách duyệt commit do AI agent tạo."
+description: "Sửa bug có 3 dòng mà commit kéo theo 300 dòng format và cả file .env. Làm lại buổi đó cho gọn: chọn đúng thứ vào commit, viết message, nhìn vào bên trong một commit, và sửa lại khi lỡ tay."
 date: 2026-11-17
 area: devops-tooling
 level: junior
@@ -13,21 +13,7 @@ tags: [staging-area, object-model, conventional-commits, commit-hygiene, git-ame
 > Cụm bài **Git**: **1. Commit và object model** · [2. Branching, merge, rebase và PR](/posts/git-branching-merge-rebase)
 
 :::summary
-```mermaid
-flowchart TD
-  W["Working directory"] -->|"git add"| S["Staging area"]
-  S -->|"git commit"| C["Commit = snapshot"]
-  C --> T["tree, blob theo hash"]
-  B["Branch = file chứa hash"] --> C
-```
-
-- Git là VCS phân tán: mỗi bản clone có đủ lịch sử; commit, log, diff chạy offline.
-- **Staging area** là bản nháp commit: chọn đúng thay đổi nào đi cùng nhau, kể cả từng đoạn với `git add -p`.
-- Commit là **snapshot** cả cây; file không đổi dùng lại blob cũ vì cùng nội dung thì cùng hash.
-- Branch chỉ là con trỏ; amend và rebase tạo commit **mới**, nên chỉ amend commit chưa push.
-- Commit một ý, message `type(scope): description`; lỡ push secret thì **rotate ngay**, xoá lịch sử sau.
-
-**Đọc tiếp nếu:** bạn để AI agent tự commit, hoặc từng không revert được một bug vì nó nằm chung commit với 300 dòng format.
+Git gỡ lại được từng commit một, nên mỗi commit chỉ nên chứa một ý. Chọn bằng `git add -p`, đọc lại bằng `git diff --staged` rồi mới commit. Commit chưa push thì sửa thoải mái, đã push thì thêm commit mới, còn lỡ push mật khẩu hay key thì đổi key trước rồi hẵng dọn lịch sử.
 :::
 
 ::::sheet
@@ -91,33 +77,15 @@ Lịch sử **immutable**: amend tạo commit **mới** với hash mới. Chưa 
 - Amend commit đã push lên nhánh người khác đang dùng.
 ::::
 
-## 1. Vấn đề
+Bug tính phí giao hàng sửa có 3 dòng. Nhưng lúc lưu file, công cụ format xếp lại thêm 300 dòng ở 14 file. AI agent, con bot đang viết code giúp bạn, gõ `git add .` kéo luôn file `.env` có key của cổng thanh toán, rồi commit lên `main` với lời ghi "fix stuff".
 
-AI agent sửa bug tính phí trong **3 dòng**, nhưng formatter đổi thêm 300 dòng ở 14 file, rồi `git add .` kéo luôn `.env`. Commit "fix stuff" lên `main`. Ba ngày sau cần revert riêng phần sửa phí thì không tách được, còn key cổng thanh toán đã lộ.
+Ba ngày sau, cách tính phí mới hoá ra sai và cần gỡ gấp. Git có sẵn lệnh `git revert` để gỡ, nhưng nó gỡ cả commit. Muốn bỏ 3 dòng thì phải bỏ luôn 300 dòng kia. Còn cái key thì ai đọc được repo cũng đã thấy.
 
-## 2. Ý chính
+Mình quay lại buổi hôm đó, đúng lúc vừa sửa xong 3 dòng.
 
-Đơn vị để revert, bisect, review là **một commit**: trộn hai ý thì không gỡ riêng được.
+## Chọn thứ đi chung một commit
 
-Git là kho key-value theo nội dung. **Blob** là nội dung một file, **tree** là một thư mục, **commit** trỏ tới tree gốc và commit cha. Hash commit tính từ tree, cha, tác giả, message, nên sửa bất cứ thứ gì là ra hash mới.
-
-| Thao tác | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `git add -p` (stage từng đoạn) | một lần sửa chứa hai ý | thay đổi đã gọn một ý |
-| `git add .` | vừa đọc `git status`, `.gitignore` tốt | chưa xem `git status`, có file lạ |
-| `git commit --amend` | sửa commit cuối **chưa push** | commit đã push lên nhánh người khác dùng |
-| Commit `style` riêng cho formatter | formatter đổi nhiều dòng | format nằm đúng dòng bạn sửa |
-
-### 2.1 Message viết thế nào?
-
-Theo **Conventional Commits**: `type(scope): description`. Đặc tả chỉ định nghĩa `feat` và `fix`; `style`, `refactor`, `perf`, `test` là quy ước phổ biến (Angular, commitlint). Dấu `!` hoặc footer `BREAKING CHANGE:` nghĩa là tăng major.
-
-- Subject thể mệnh lệnh, khoảng 72 ký tự: "add", không "added".
-- Body giải thích **vì sao**; diff đã cho thấy cái gì.
-
-## 3. Trong thực tế
-
-Đọc lại đúng thứ sắp commit trước khi commit; mọi thói quen khác xoay quanh việc đó.
+Commit là một mốc ghi lại trạng thái của code. Từ lúc bạn sửa file tới lúc thành commit, Git có một chỗ đứng giữa tên là staging area, coi như bản nháp của commit sắp tới. `git add` đưa thay đổi vào bản nháp, `git commit` đóng bản nháp thành một mốc.
 
 ```bash
 git status                     # file nào sửa, stage, chưa theo dõi
@@ -130,43 +98,57 @@ git commit --amend --no-edit   # gộp thay đổi đang stage vào commit cuố
 git log --oneline --graph --decorate
 ```
 
-IntelliJ và VS Code cũng cho stage từng dòng.
+`git add -p` đưa ra từng đoạn đã sửa và hỏi có lấy không, bạn gõ `y` hoặc `n`. Nhờ vậy 3 dòng sửa phí thành một commit, 300 dòng format thành commit khác. Ba ngày sau chỉ cần `git revert` đúng cái đầu.
 
-::::deep[Object model: tự kiểm chứng bằng lệnh]
+Nếu chỉ tập được một thói quen thì hãy tập `git diff --staged`. Nó cho bạn đọc lại đúng những gì sắp vào commit, và `.env` sẽ lộ ra ở đó. Để agent tự commit thì càng phải đọc, vì nó hay gom hết mọi file đã đổi. Ghi `.env` vào file `.gitignore` ngay từ đầu thì `git add .` cũng bỏ qua nó.
+
+## Lời ghi cho người đọc sau này
+
+"fix stuff" không giúp được ai. Nhiều team viết theo Conventional Commits, dạng `loại(phạm vi): mô tả`, như hai commit ở trên. Hay gặp nhất là `feat` cho tính năng mới, `fix` cho sửa bug, `style` khi chỉ đổi cách trình bày, `refactor` khi viết lại mà chương trình vẫn chạy y như cũ. Thêm dấu `!` trước dấu hai chấm khi thay đổi làm hỏng code của người đang dùng.
+
+Dòng đầu viết ngắn, khoảng 72 ký tự, bằng động từ nguyên thể như "add", "remove". Cần nói thêm thì cách một dòng rồi viết lý do. Đã sửa cái gì thì mở diff ra là thấy, còn vì sao sửa thì không ai đoán được.
+
+## Bên trong một commit
+
+Nhiều người nghĩ commit lưu phần khác nhau giữa hai lần. Thử tạo một repo nhỏ có hai file, commit hai lần mà lần sau chỉ sửa `b.txt`:
+
 ```bash
 git init -b main lab && cd lab
 echo "hello" > a.txt && echo "world" > b.txt
 git add . && git commit -qm "first"
 echo "world v2" > b.txt && git commit -qam "second"
-git cat-file -p HEAD^{tree}     # a.txt trỏ cùng blob với commit đầu
-git ls-tree HEAD~1 a.txt        # cùng hash blob
-cat .git/refs/heads/main        # branch chỉ là một dòng hash
+git ls-tree HEAD~1               # commit đầu:  a.txt ce01362…  b.txt cc628cc…
+git ls-tree HEAD                 # commit sau:  a.txt ce01362…  b.txt bfb3e77…
+cat .git/refs/heads/main         # branch chỉ là một dòng hash
 ```
 
-- File không đổi không bị lưu lần hai: repo không phình theo số commit.
-- Branch chỉ chứa một hash nên tạo nhánh gần như miễn phí; `HEAD` trỏ tới branch đang đứng.
-- Ý tưởng định danh theo nội dung không riêng Git: layer Docker image cũng dùng digest `sha256:`.
-::::
+Commit thứ hai vẫn ghi đủ cả hai file. Nó là ảnh chụp (snapshot) của toàn bộ thư mục. `ce01362` là mã tính ra từ chính nội dung file, gọi là hash. `a.txt` không đổi nên hash vẫn vậy, và Git dùng lại bản đã lưu, không tốn thêm chỗ.
 
-## 4. Làm việc với AI
+```mermaid
+flowchart TD
+  W["Working directory"] -->|"git add"| S["Staging area"]
+  S -->|"git commit"| C["Commit = snapshot"]
+  C --> T["tree, blob theo hash"]
+  B["Branch = file chứa hash"] --> C
+```
 
-Agent viết code nhanh nhưng commit tham: nó stage mọi thứ đã đổi. Bạn giữ quyền quyết định cái gì đi chung một commit.
+Trong hình, blob là nội dung một file, tree là danh sách tên file của một thư mục. Commit cũng có hash riêng, tính từ tree, commit trước nó, tác giả và lời ghi. Sửa bất cứ thứ gì trong đó thì ra một hash khác, tức là một commit khác. Còn nhánh (branch) chỉ là cái tên trỏ tới một commit, nên tạo nhánh gần như không tốn gì.
 
-**Giao cho AI:** soạn message từ `git diff --staged`, đề xuất cách tách một đống thay đổi thành vài commit.
+## Lỡ tay thì sửa thế nào
 
-**Tự kiểm trong commit AI tạo:**
+`git commit --amend` gộp thêm thay đổi vào commit cuối. Theo đoạn trên thì thật ra nó tạo commit mới thay cho commit cũ. Chưa push thì cứ dùng. Đã push lên nhánh có người khác làm chung thì họ còn giữ commit cũ, hai bên sẽ lệch nhau, nên hãy thêm một commit sửa.
 
-- [ ] `git diff --staged --name-only` không có `.env`, file build, log.
-- [ ] Mỗi commit một ý; formatter nằm ở commit `style` riêng.
-- [ ] Type khớp diff: "refactor" mà đổi hành vi là sai.
-- [ ] Agent không `--amend` hay `push --force` commit đã push.
-- [ ] Commit nào cũng build và pass test, để `git bisect` dùng được.
+`git restore <file>` bỏ những gì bạn sửa mà chưa `git add`, và mất hẳn, không lấy lại được. Thêm `--staged` thì chỉ rút khỏi bản nháp, file vẫn còn nguyên.
 
-## 5. Bài tập
+Riêng key đã push thì coi như lộ. Vào trang của bên cấp key, thu hồi nó và lấy key mới, xong mới tính chuyện xoá khỏi lịch sử.
 
-### Bài 1: Duyệt commit "chỉ refactor"
+Làm một mình thì chừng này đủ dùng. Có thêm người thì cần tới [nhánh, merge và rebase](https://steelreed.com/posts/git-branching-merge-rebase/).
 
-Agent báo: "Đã refactor phần tính phí cho gọn, không đổi hành vi." Trong `FeeCalculator.java` có `- if (subtotal >= 500_000)` thành `+ if (subtotal > 500_000)`. Tìm các vấn đề, nêu cách chứng minh, làm lại commit.
+## Bài tập
+
+### Bài 1: Commit "chỉ refactor"
+
+Agent báo: "Đã refactor phần tính phí cho gọn, không đổi hành vi." Commit chưa push. Trong `FeeCalculator.java` có dòng `- if (subtotal >= 500_000)` đổi thành `+ if (subtotal > 500_000)`. Có những vấn đề gì, chứng minh thế nào, và bạn làm lại commit này ra sao?
 
 ```text
 refactor(fee): clean up FeeCalculator
@@ -178,32 +160,26 @@ refactor(fee): clean up FeeCalculator
 ```
 
 ::::deep[Lời giải Bài 1]
-1. **`.env` bị commit**: đã push thì coi như lộ, rotate key trước. Chưa push: `git restore --staged .env`, thêm vào `.gitignore`.
-2. **Đổi hành vi giấu trong "refactor"**: giỏ đúng 500.000 mất miễn phí vận chuyển. Chứng minh bằng test ở biên `subtotal = 500_000`; test cũ bị sửa là dấu hiệu agent chỉnh test cho khớp code mới.
-3. **212 dòng ở `MemberDiscount.java`** gần như chắc là format: tách commit `style`.
+File `.env` nằm trong commit. May là chưa push. Nếu đã push thì đổi key trước rồi làm gì thì làm.
 
-Làm lại: `git reset --soft HEAD~1` (chưa push), rồi `git add -p` thành `style: ...`, `refactor(fee): ...` (test cũ không sửa), và nếu `>` là cố ý thì `fix(fee): ...` kèm lý do.
+Chữ "refactor" không đúng, vì `>=` thành `>` làm giỏ hàng đúng 500.000 mất miễn phí giao hàng. Viết một test với `subtotal = 500_000` là thấy. File test cũ cũng bị sửa 6 dòng, nên xem kỹ: có khi agent đã chỉnh test cho khớp với code mới.
+
+212 dòng ở `MemberDiscount.java` gần như chắc chắn chỉ là format, nên tách thành commit `style`.
+
+Làm lại: `git reset HEAD~1` bỏ commit cuối nhưng giữ nguyên mọi thay đổi trong file, và đưa chúng ra khỏi staging. Thêm `.env` vào `.gitignore`. Sau đó `git add -p` để chia thành `style: ...` và `refactor(fee): ...`, lần này không động tới test cũ. Nếu đổi sang `>` là cố ý thì cho nó một commit `fix(fee): ...` riêng, ghi rõ lý do.
 ::::
 
-### Bài 2: Đọc sự cố key bị lộ
+### Bài 2: Key bị lộ 38 phút
 
-10:02 agent push commit có `.env` chứa key cổng thanh toán; 10:40 bạn phát hiện. Đồng nghiệp đề xuất "chạy `git filter-repo` xoá khỏi lịch sử rồi force push là xong". Việc làm trong 15 phút và sửa gốc?
+10:02 agent push một commit có `.env` chứa key cổng thanh toán. 10:40 bạn phát hiện. Đồng nghiệp bảo: "Chạy `git filter-repo` xoá khỏi lịch sử rồi force push là xong." Bạn làm gì trong 15 phút đầu, và làm sao để không lặp lại?
 
 ::::deep[Lời giải Bài 2]
-- **15 phút:** rotate key (thu hồi key cũ, cấp mới, cập nhật secret store), xem log truy cập của key cũ từ 10:02, báo người phụ trách bảo mật. Xoá lịch sử **không** thu hồi được key: mọi clone, fork, cache CI từ 10:02 vẫn có commit cũ.
-- **Sau đó:** `git filter-repo` là dọn dẹp, không phải biện pháp chặn; báo mọi người clone lại.
-- **Sửa gốc:** `.env` vào `.gitignore`, secret lấy từ secret manager, quét secret trong pre-commit và CI, agent không tự push nhánh chung.
+Thu hồi key cũ, lấy key mới và cập nhật vào nơi app đọc cấu hình. Sau đó xem key cũ đã được dùng ở đâu từ 10:02, và báo người phụ trách bảo mật.
+
+Xoá lịch sử không thu hồi được key. Ai đã clone, fork, hoặc máy CI nào đã tải code về từ 10:02 thì vẫn còn commit cũ. `git filter-repo` để dọn dẹp về sau cũng được, nhớ báo mọi người clone lại.
+
+Để không lặp lại: đưa `.env` vào `.gitignore`, để key trong một nơi giữ bí mật (secret manager), cho công cụ quét key chạy trước mỗi commit và trên CI, và không cho agent tự push lên nhánh chung.
 ::::
-
-## Tóm tắt
-
-- Commit là snapshot; file không đổi dùng lại blob theo hash.
-- Branch là file chứa hash; amend, rebase tạo commit mới.
-- Chỉ amend commit chưa push; đã push thì thêm commit sửa.
-- Một commit một ý; đọc `git diff --staged` trước khi commit.
-- Lỡ push secret: rotate ngay, xoá lịch sử sau.
-
-Đọc thêm: [Phần 2: Branching, merge, rebase và PR](/posts/git-branching-merge-rebase).
 
 ## Từ vựng tiếng Anh
 
