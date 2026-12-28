@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Container **cùng một network** gọi nhau trực tiếp; trên **network tự tạo** thì gọi được **bằng tên** nhờ DNS nội bộ. Driver hay gặp: **bridge** (một máy), **host**, **none**, **overlay** (nhiều máy).
+Container cùng network gọi thẳng được nhau. Trên network tự tạo thì gọi bằng tên, nhờ DNS nội bộ của Docker. Driver thường dùng là bridge.
 
 ```mermaid
 flowchart TD
@@ -37,22 +37,15 @@ flowchart TD
   A -->|"localhost"| A2["Chính container app"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Bridge mặc định không gọi bằng tên.
 2. `localhost` là chính container.
 3. Cùng network không cần `-p`.
 
-## 1. Vì sao gọi `db:5432` lúc được lúc không?
+## 1. `UnknownHostException: db` trên bridge mặc định
 
-Giống tổng đài nội bộ công ty: chỉ phòng ban có danh bạ (network tự tạo) mới gọi nhau bằng tên; mạng chung không có danh bạ thì phải nhớ số (IP).
-
-| | Bridge mặc định | Bridge tự tạo |
-|---|---|---|
-| Gọi bằng tên | không, chỉ bằng IP | có |
-| Cô lập | mọi container chung một mạng | chỉ container được gắn vào |
+App Spring Boot báo lỗi này khi hai container chạy bằng `docker run` mà không có `--network`. Chúng nằm chung bridge mặc định, nơi chỉ gọi nhau được bằng IP, và IP có thể đổi khi container chạy lại. Tạo một network rồi gắn cả hai vào:
 
 ```bash
 docker network create shop
@@ -61,21 +54,22 @@ docker run -d --name order --network shop \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/postgres shop/order:1.4.0
 ```
 
-Docker Compose tự tạo network riêng, nên trong compose gọi bằng tên service là chạy.
+Giờ `db` được DNS của Docker đổi ra IP. Container không gắn vào `shop` thì không gọi được hai container này, nên network riêng cũng cô lập tốt hơn. Docker Compose tự tạo network như vậy, vì thế trong Compose gọi tên service là được.
 
-## 2. Các driver khác nhau thế nào?
+## 2. Chọn driver bridge, host, none hay overlay
 
-- **bridge**: mạng riêng trên một máy; cần `-p` để bên ngoài gọi vào.
-- **host**: dùng chung mạng của máy, không cần `-p`.
-- **none**: không có mạng.
-- **overlay**: nối container trên nhiều máy. Kubernetes thì dùng plugin mạng riêng (CNI).
+Ứng dụng web trên một máy thì dùng bridge, mở port ra ngoài bằng `-p`. Các driver còn lại cho nhu cầu riêng:
 
-## 3. Trong container gọi `localhost` thì tới đâu?
+- `host`: dùng thẳng mạng của máy, không cần `-p`, dễ đụng port.
+- `none`: không có mạng ngoài, hợp với job chỉ xử lý file.
+- `overlay`: nối container trên nhiều máy trong Docker Swarm. Kubernetes dùng plugin mạng riêng (CNI).
 
-**Chính container đó**, không phải máy host. Muốn gọi dịch vụ trên máy host thì dùng `host.docker.internal`: có sẵn trên Docker Desktop, còn Linux phải thêm `--add-host=host.docker.internal:host-gateway`.
+## 3. `localhost` trong container là chính container đó
+
+App gọi `localhost:5432` thì tìm Postgres ngay trong container của app và nhận `Connection refused`. Muốn gọi dịch vụ chạy trên máy host, dùng `host.docker.internal`. Docker Desktop có sẵn tên này, còn trên Linux phải thêm `--add-host=host.docker.internal:host-gateway`.
 
 ## Câu hỏi nối tiếp
 
-- **Hai container ở hai network khác nhau nói chuyện được không?** Không, trừ khi gắn một bên vào cả hai network.
-- **DNS đúng mà vẫn không vào được?** App trong container có thể chỉ nghe `127.0.0.1` thay vì `0.0.0.0`.
-- **Bẫy:** "Muốn container gọi nhau thì phải `-p`." `-p` chỉ để bên ngoài máy gọi vào.
+- **Hai container ở hai network khác nhau gọi nhau được không?** Không, trừ khi gắn một bên vào cả hai network.
+- **DNS đúng mà vẫn không kết nối được?** App đích có thể chỉ nghe `127.0.0.1` thay vì `0.0.0.0`.
+- **Bẫy:** Thêm `-p 5432:5432` để app gọi được DB. Trong cùng network không cần, mà port DB lại mở ra ngoài máy.

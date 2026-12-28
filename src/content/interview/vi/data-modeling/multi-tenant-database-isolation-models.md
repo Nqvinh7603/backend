@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba mức cách ly tăng dần: **chung bảng có `tenant_id`**, **schema riêng**, **database riêng**. Càng cách ly càng an toàn, nhưng **vận hành càng đắt**. Thực tế thường **kết hợp**.
+Có ba mức: chung bảng có `tenant_id`, schema riêng, database riêng. Thường tenant nhỏ ở chung bảng, tenant lớn hoặc có yêu cầu pháp lý thì tách ra.
 
 ```mermaid
 flowchart TD
@@ -42,22 +42,9 @@ flowchart TD
 2. Chung bảng: chặn quên `WHERE` tự động.
 3. Tenant lớn tách riêng.
 
-## 1. Ba mô hình khác nhau thế nào?
+## 1. Quên `WHERE tenant_id` là lộ dữ liệu
 
-Giống ở chung cư: chung bảng là phòng trọ chung nhà, schema riêng là căn hộ cùng toà, database riêng là nhà riêng.
-
-| Tiêu chí | Chung bảng | Schema riêng | DB riêng |
-|---|---|---|---|
-| Số tenant hợp lý | hàng chục nghìn | hàng trăm | hàng chục |
-| Migration | 1 lần | N lần | N lần |
-| Rủi ro lộ dữ liệu | cao | thấp | rất thấp |
-| Backup một tenant | khó | được | dễ |
-
-## 2. Chung bảng làm sao cho đúng?
-
-Mọi tenant chỉ cách nhau một điều kiện `WHERE`; quên một lần là **lộ dữ liệu**.
-- `tenant_id` **đứng đầu** primary key và index: `PRIMARY KEY (tenant_id, id)`.
-- Không dựa vào việc nhớ lọc: dùng **Row-Level Security** (RLS) của PostgreSQL hoặc Hibernate `@TenantId`.
+`SELECT * FROM invoice WHERE status = 'UNPAID'` chạy đúng cú pháp, test một tenant cũng xanh, nhưng trên bảng chung nó trả hoá đơn của mọi khách hàng. Row-Level Security (RLS) của PostgreSQL tự thêm điều kiện lọc:
 
 ```sql
 ALTER TABLE invoice ENABLE ROW LEVEL SECURITY;
@@ -65,14 +52,20 @@ CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
 ```
 
-Owner của bảng và superuser **bỏ qua RLS**: app dùng role khác, hoặc bật `FORCE ROW LEVEL SECURITY` (không chặn superuser).
+Superuser và owner của bảng bỏ qua RLS, nên app phải kết nối bằng role khác. `FORCE ROW LEVEL SECURITY` áp luật cho cả owner, nhưng vẫn không chặn superuser. Hibernate có `@TenantId`, song native query không được lọc.
 
-## 3. Khi nào tách riêng?
+Đặt `tenant_id` đứng đầu khoá, `PRIMARY KEY (tenant_id, id)`, để lọc theo tenant dùng được index.
 
-Khách enterprise cần dữ liệu nằm ở một nước nhất định, khoá mã hoá riêng, hoặc tải lớn làm chậm người khác. Có **bảng routing tenant → vị trí** ngay từ đầu thì sau này chuyển dễ.
+## 2. Schema riêng và database riêng tốn công vận hành
+
+Bảng chung chứa được hàng chục nghìn tenant và migration chỉ chạy một lần. Schema riêng hợp với hàng trăm tenant, database riêng với hàng chục, vì mỗi migration phải chạy lại cho từng tenant. Bù lại, dữ liệu khó lộ chéo hơn và backup riêng một khách dễ hơn.
+
+## 3. Bảng routing giúp chuyển tenant về sau
+
+Nên bắt đầu bằng chung bảng. Tách khi khách cần dữ liệu nằm ở một nước nhất định, cần khoá mã hoá riêng, hoặc tải của họ làm chậm người khác. Có bảng `tenant → vị trí` từ đầu thì lúc tách không phải sửa code nghiệp vụ.
 
 ## Câu hỏi nối tiếp
 
-- **Chuyển một tenant lớn ra DB riêng thế nào?** Copy theo `tenant_id` + CDC, cutover, đổi bảng routing.
+- **Chuyển một tenant lớn ra DB riêng thế nào?** Copy theo `tenant_id`, bắt kịp thay đổi bằng CDC, rồi đổi bảng routing.
 - **Báo cáo xuyên tenant chạy ở đâu?** Kho phân tích riêng, không quét DB vận hành.
-- **Bẫy:** Đặt tenant id bằng `SET` cấp session khi dùng PgBouncer chế độ transaction. Phải dùng `SET LOCAL` trong mỗi transaction.
+- **Bẫy:** Dùng `SET` cấp session sau PgBouncer chế độ transaction thì tenant id có thể dính sang request khác. Dùng `SET LOCAL` trong mỗi transaction.

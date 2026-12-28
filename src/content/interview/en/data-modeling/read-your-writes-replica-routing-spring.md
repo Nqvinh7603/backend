@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use an **`AbstractRoutingDataSource`** that picks primary or replica by the transaction's `readOnly`, wrapped in a **`LazyConnectionDataSourceProxy`**. **Read-your-writes**: return the just-written data directly, or **pin to the primary** for a few seconds.
+`AbstractRoutingDataSource` picks primary or replica from `readOnly`, wrapped in `LazyConnectionDataSourceProxy`. Send users who just wrote to the primary for a few seconds so they see their own data.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Just wrote: read the primary.
 3. Payments and stock read the primary.
 
-## 1. How is the routing written?
+## 1. Choosing the DataSource from the `readOnly` flag
 
-Like bank counters: deposits go to the main counter, enquiries to a side counter; the clerk must know your errand before pointing you to one.
+`@Transactional(readOnly = true)` doesn't send a query to a replica by itself. You write a DataSource that reads the flag and returns the name of the target:
 
 ```java
 class RoutingDs extends AbstractRoutingDataSource {
@@ -57,23 +57,22 @@ class RoutingDs extends AbstractRoutingDataSource {
 }
 ```
 
-## 2. Where does it usually go wrong?
+Without `LazyConnectionDataSourceProxy`, the transaction takes its connection before Spring sets the `readOnly` flag, so every query goes to the primary. The proxy waits until the first SQL statement to get a connection, and by then the flag is set.
 
-- **No `LazyConnectionDataSourceProxy`**: the transaction grabs a connection **before** the `readOnly` flag is set, so every query hits the primary.
-- Forgetting `@Transactional(readOnly = true)`: the `readOnly` flag is off, so the query goes to the primary.
-- Marking `readOnly` on a read that decides a write (check balance, then deduct): it reads stale data.
-- The replica's DB user can write: misrouting goes unnoticed. Use a read-only user.
+Give the replica a DB user with read permission only. A misrouted write then fails at once.
 
-## 3. Levels of read-your-writes?
+## 2. Replica lag hides what the user just saved
 
-| Approach | Pro | Con |
-|---|---|---|
-| return the written data in the response | simplest | only helps the next screen |
-| pin to the primary for N seconds after writing | easy | N must exceed typical lag |
-| carry the log position (LSN/GTID), pick a replica that reached it | precise | track each replica |
+A user changes an address, reloads, and still sees the old one. The write went to the primary, and the reload read from a replica that hadn't received the change yet. The simplest fix is to return the new data in the response, but that only helps the next screen.
+
+Usually it is better to pin that user to the primary for a few seconds after a write, longer than the replica lag you normally see. For precision, carry the log position (LSN or GTID) and read only from a replica that has reached it.
+
+## 3. Check a balance on the primary before deducting
+
+A balance read from a replica can be out of date, which makes the decision to deduct wrong too. A read that decides a write belongs in the write transaction, without `readOnly`.
 
 ## Follow-up questions
 
-- **What is data "going back in time"?** Two reads hit two replicas with different lag; pin each user to one replica.
-- **A replica lagging too much?** Remove it from the read pool automatically.
-- **Trap:** "`readOnly = true` automatically goes to a replica." Only if you build the routing datasource yourself.
+- **Why can a reload show older data than the previous load?** The two reads hit replicas with different lag; keep each user on one replica.
+- **What if a replica lags too much?** Remove it from the read pool automatically.
+- **Trap:** Forgetting `readOnly = true` raises no error; the replica sits idle while the primary carries everything.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**ENTRYPOINT** is the main program; **CMD** is the default arguments, easy to override. Use the **exec form** (JSON array) so the JVM is **PID 1** and receives the stop signal.
+ENTRYPOINT is the main program and CMD is its default arguments. Use the exec form (a JSON array) so the JVM is PID 1 and receives the stop signal.
 
 | | `docker run img` | `docker run img --debug` |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ quiz:
 2. Shell form: the JVM never sees SIGTERM.
 3. A startup script must call `exec java`.
 
-## 1. How do exec form and shell form differ?
+## 1. Shell form makes `/bin/sh` PID 1
 
-Like calling someone directly versus through a receptionist: the receptionist (shell) takes the call but never passes "please hang up" to the person in the room (the JVM).
+You type `docker stop`, the container takes exactly 10 seconds to go away, and the log has no line about shutdown. Open the Dockerfile and check whether ENTRYPOINT has square brackets.
 
 ```dockerfile
 # shell form: /bin/sh -c ..., sh is PID 1
@@ -49,13 +49,15 @@ ENTRYPOINT java -jar app.jar
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-## 2. What breaks if SIGTERM never arrives?
+Docker sends the stop signal, SIGTERM, to PID 1. In shell form PID 1 is `sh`, and it doesn't pass the signal on to the java process.
 
-`docker stop` (or Kubernetes deleting a pod) sends **SIGTERM** (a polite stop request). If the JVM never gets it, Spring Boot skips graceful shutdown. After the grace period (Docker 10 s, Kubernetes 30 s) comes **SIGKILL**: in-flight requests are cut, exit code 137.
+## 2. After the grace period, SIGKILL cuts running requests
 
-## 3. What if you need a startup script?
+The JVM doesn't know it is about to stop, so Spring Boot never runs graceful shutdown. Docker waits 10 seconds, Kubernetes 30 by default, and then sends SIGKILL. Requests in progress are cut off, the container ends with exit code 137, and every deploy spends that full wait.
 
-The script reads environment variables, then runs the app. Its last line must be `exec`, so java replaces the shell as PID 1.
+## 3. A startup script needs `exec java` on its last line
+
+Sometimes you have to read environment variables before starting the app, so you need a script. `exec` then lets java replace the shell and keep PID 1:
 
 ```sh
 #!/bin/sh
@@ -63,9 +65,10 @@ export JAVA_OPTS="-XX:MaxRAMPercentage=75"
 exec java $JAVA_OPTS -jar /app/app.jar   # exec: java becomes PID 1
 ```
 
+The Dockerfile still calls the script in exec form: `ENTRYPOINT ["/app/start.sh"]`.
+
 ## Follow-up questions
 
-- **How do you override ENTRYPOINT at run time?** `docker run --entrypoint sh img`.
-- **What else does shell form cost?** A shell-form `ENTRYPOINT` ignores `CMD` and `docker run` arguments; and every deploy waits the full 10 seconds for the kill.
-- **Is that always so?** It depends on the shell in the image. In `eclipse-temurin:25-jre` `sh` stays PID 1; in the `-alpine` image the shell steps aside.
-- **Trap:** "`server.shutdown=graceful` is enough." If the signal never reaches the JVM, that setting never runs.
+- **How do you override ENTRYPOINT at run time?** `docker run --entrypoint sh img`. A shell-form ENTRYPOINT ignores both `CMD` and the arguments of `docker run`.
+- **Does this happen in every image?** It depends on the shell. In `eclipse-temurin:25-jre` `sh` stays PID 1; in the `-alpine` image the shell steps aside.
+- **Trap:** Setting `server.shutdown=graceful` and assuming you're covered. If the signal never reaches the JVM, that setting never runs.

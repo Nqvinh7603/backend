@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SAST** đọc source tìm lỗi code, **SCA** tìm thư viện có CVE, **Trivy** quét lỗ hổng trong image. **SBOM** là danh sách mọi thành phần trong image.
+SAST đọc source tìm lỗi code, SCA tìm thư viện có CVE, Trivy quét image. SBOM là danh sách mọi thành phần trong image.
 
 | Bước | Công cụ ví dụ | Chạy lúc |
 |---|---|---|
@@ -42,9 +42,9 @@ quiz:
 2. Chặn theo mức độ, không chặn tất cả.
 3. SBOM để biết ngay mình có dính CVE mới không.
 
-## 1. Trivy trong pipeline
+## 1. Trivy trả exit code 1 để dừng pipeline
 
-Như soi hành lý ở sân bay: soi trước khi lên máy bay, không đợi bay rồi mới soi.
+Image `shop-api` vừa build xong, OpenSSL trong base image có lỗ hổng CRITICAL đã có bản vá. Lệnh quét bên dưới trả exit code 1, job dừng và image không được deploy.
 
 ```yaml
 - name: Scan image
@@ -55,14 +55,20 @@ Như soi hành lý ở sân bay: soi trước khi lên máy bay, không đợi b
   run: trivy image --format cyclonedx -o sbom.json registry.example.com/shop-api:${GITHUB_SHA}
 ```
 
-## 2. Giữ pipeline dùng được
+Cách sửa là nâng base image rồi build lại. Lệnh thứ hai xuất SBOM, lưu cùng bản phát hành.
 
-- Chặn CRITICAL, HIGH đã có bản vá; còn lại chỉ báo cáo.
-- Lỗ hổng không ảnh hưởng: ghi vào `.trivyignore` kèm lý do và hạn xem lại.
-- Base image nhỏ (distroless, chiseled) ít gói, ít lỗ hổng.
+## 2. Chỉ chặn CRITICAL và HIGH đã có bản vá
+
+`--ignore-unfixed` bỏ qua lỗ hổng chưa có bản vá, vì chặn build thì dev cũng chưa sửa được. Các lỗi này vẫn cần báo cáo và hạn xem lại.
+
+Lỗ hổng app không dùng tới thì ghi vào `.trivyignore` kèm lý do. Base image nhỏ như distroless ít gói nên cũng ít cảnh báo.
+
+## 3. CVE mới xuất hiện sau khi đã deploy
+
+Image sạch lúc build có thể dính CVE công bố tuần sau. Mỗi ngày hãy quét lại SBOM của các bản đang chạy, sẽ biết service nào chứa thư viện lỗi.
 
 ## Câu hỏi nối tiếp
 
-- **CVE mới ra khi image đã chạy?** Quét lại SBOM hằng ngày, không chỉ lúc build.
+- **SAST khác DAST thế nào?** SAST đọc source, chạy được trong PR. DAST gửi request vào app đang chạy, nên cần staging.
 - **CI cần quyền lên cloud?** Dùng OIDC thay key dài hạn; xem [Terraform trong CI với OIDC](https://steelreed.com/interview/devops/terraform-ci-plan-apply-oidc/).
-- **Bẫy:** bật mọi công cụ ở chế độ chặn tất cả: pipeline đỏ suốt, team tắt luôn cả bộ quét.
+- **Bẫy:** Bật mọi công cụ ở chế độ chặn ngay ngày đầu. Pipeline đỏ suốt vì lỗi cũ, rồi team tắt luôn cả bộ quét.

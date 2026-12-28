@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Run as **root** and an attacker who takes over the app has root, one step closer to the node; use a **regular user**. **HEALTHCHECK** only matters to Docker and Compose; Kubernetes **ignores** it and uses **probes**.
+If the container runs as root, whoever takes over the app has root in it and an easier way out to the node. HEALTHCHECK is for Docker and Compose; Kubernetes ignores it and uses probes.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Kubernetes adds `runAsNonRoot`.
 3. HEALTHCHECK for Compose, probes for Kubernetes.
 
-## 1. How do you run as non-root?
+## 1. Set `USER` in the Dockerfile
 
-Like handing out staff badges instead of a master key: lose a badge and only a few rooms open.
+`docker run --rm --entrypoint id my-app` prints `uid=0(root)` when neither the Dockerfile nor the base image sets `USER`. If the app has a hole that allows arbitrary commands, those commands run as root. With a kernel bug or a host directory mounted by mistake, root in the container can become root on the node.
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
@@ -54,9 +54,11 @@ USER 10001
 EXPOSE 8080
 ```
 
-## 2. What else does Kubernetes lock down?
+Put these lines after the steps that need root, such as installing packages. User `10001` only needs to be able to read the app files.
 
-`securityContext` (the pod's security settings) rejects a misconfigured pod right at start.
+## 2. `runAsNonRoot` blocks root images on Kubernetes
+
+Someone may break the Dockerfile later, so declare it in the manifest too and let the cluster check:
 
 ```yaml
 securityContext:
@@ -66,13 +68,16 @@ securityContext:
   capabilities: { drop: ["ALL"] }
 ```
 
-## 3. When do you need HEALTHCHECK?
+An image that runs as root stops at `CreateContainerConfigError`. A `USER` given by name is rejected as well, because the kubelet can't tell whether that name is root.
 
-With **Docker Compose**: `depends_on` with `condition: service_healthy` waits for Postgres to be ready before starting the app. In distroless images (no shell, no curl) the check command must be a program already in the image.
+## 3. HEALTHCHECK for Compose, probes for Kubernetes
+
+In Compose, the app declares `depends_on` with `condition: service_healthy` and starts only after Postgres passes its healthcheck. On Kubernetes you have to declare liveness and readiness probes in the manifest, otherwise a hung pod keeps getting traffic.
+
+A distroless image has no shell or curl, so the HEALTHCHECK command must call a program already in the image.
 
 ## Follow-up questions
 
 - **`readOnlyRootFilesystem` breaks Spring Boot?** Tomcat writes to `/tmp`; mount an `emptyDir` there.
-- **Force non-root across the cluster?** Pod Security Admission at `restricted` level per namespace.
-- **Does Docker restart an `unhealthy` container?** No: Docker and Compose only change its status. Swarm, or Kubernetes probes, replace the container.
-- **Trap:** "Containers are isolated, so root inside is harmless." A kernel bug or a bad mount turns root in the container into root on the node.
+- **How do you force non-root across the cluster?** Pod Security Admission at the `restricted` level, per namespace.
+- **Trap:** Believing Docker restarts an `unhealthy` container. Docker and Compose only change its status; Swarm or a Kubernetes liveness probe is what replaces the container.
