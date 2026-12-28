@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
 }
 
 // Trang chủ. Thành viên: thẻ "Việc hôm nay" (features/home/member-home.tsx). Khách (27/12/2026): học từ số 0 (khung
-// "Chạy từng dòng", "Bạn đang ở đâu?", sáu chặng), rồi mới tới phần ôn phỏng vấn: bản đồ hệ thống, dán JD, mục lục chủ đề, ba bài mới.
+// "Chạy từng dòng", mười hai chặng có ba nhãn nên bắt đầu từ đâu), rồi mới tới phần ôn phỏng vấn: bản đồ hệ thống, dán JD, mục lục chủ đề, ba bài mới.
 // Câu dẫn dài (lead) vẫn là mô tả trang cho máy tìm kiếm; trên trang là một câu ngắn.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
