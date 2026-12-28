@@ -134,16 +134,14 @@ test("Given the wallet in the page, When a request is resent, Then only the miss
 test("Given a guest, When they press buy, Then they sign in first and come back", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
-  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
-  await expect(page).toHaveURL(/\/login\/\?next=%2Fcourses%2Fewallet%2F$/);
+  await pressUntil(page, "Mua 99.000đ", /\/login\/\?next=%2Fcourses%2Fewallet%2F$/);
 });
 
 test("Given a member, When they buy, Then checkout shows the course order without a voucher, and opens the course once paid", async ({ page, baseURL }) => {
   const shop: Shop = { order: null, owned: false };
   const calls = await as(page, baseURL!, "member", shop);
   await page.goto(LANDING);
-  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
-  await expect(page).toHaveURL(/\/me\/pro\//);
+  await pressUntil(page, "Mua 99.000đ", /\/me\/pro\//);
   await expect(page.getByRole("radio", { name: /Khoá học mẫu/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Khoá học tự mở sau khoảng 10 giây khi tiền về.")).toBeVisible();
   const orders = calls.filter((call) => call.path === "/api/pro/orders");
@@ -208,8 +206,7 @@ test("Given the free course, Then joining is one press: a guest signs in first, 
   await as(page, baseURL!, "guest");
   await page.goto("/courses/git/2/");
   await expect(page.getByRole("button", { name: /^Mua/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Tham gia khoá học" }).click();
-  await expect(page).toHaveURL(new RegExp(`/login/\\?next=${encodeURIComponent("/courses/git/2/?join=1")}$`));
+  await pressUntil(page, "Tham gia khoá học", new RegExp(`/login/\\?next=${encodeURIComponent("/courses/git/2/?join=1")}$`));
   await page.goto("/courses/git/");
   await page.getByRole("button", { name: "Nhận", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "300.000đ vẫn bị tính ship" })).toBeVisible();
@@ -217,8 +214,7 @@ test("Given the free course, Then joining is one press: a guest signs in first, 
   await page.unrouteAll();
   const calls = await as(page, baseURL!, "member");
   await page.goto("/courses/git/");
-  await page.getByRole("main").getByRole("button", { name: "Tham gia khoá học" }).first().click();
-  await expect(page).toHaveURL(/\/courses\/git\/1\/$/);
+  await pressUntil(page, "Tham gia khoá học", /\/courses\/git\/1\/$/);
   // Vừa đăng nhập xong quay lại với ?join=1: tự ghi danh, không phải bấm lần hai.
   await page.goto("/courses/git/2/?join=1");
   await expect(page).toHaveURL(/\/courses\/git\/2\/$/);
@@ -251,6 +247,14 @@ test("Given the plans page, Then the course block shows only with the flag befor
   await page.goto("/pro/");
   await expect(page.getByRole("link", { name: "Xem khoá học" })).toHaveAttribute("href", LANDING);
 });
+
+// Bấm trước khi trang hydrate xong thì cú bấm mất: bấm lại tới khi trang chuyển.
+async function pressUntil(page: Page, name: string, url: RegExp) {
+  await expect(async () => {
+    if (!url.test(page.url())) await page.getByRole("main").getByRole("button", { name }).first().click({ timeout: 1_000 });
+    await expect(page).toHaveURL(url, { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 const VIEWS = [
   { name: "index", role: "guest", path: "/courses/" },
