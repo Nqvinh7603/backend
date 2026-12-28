@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Prometheus **phát hiện** và gửi cảnh báo; **Alertmanager** quyết định **gửi cho ai, gộp thế nào, chặn cái gì**. **Inhibit** chặn cảnh báo hệ quả, **silence** tắt tạm lúc bảo trì.
+Prometheus phát hiện lỗi và gửi cảnh báo. Alertmanager quyết định gửi cho ai, gộp thế nào và chặn cái gì.
 
 | Tính năng | Ví dụ |
 |---|---|
@@ -40,9 +40,9 @@ Prometheus **phát hiện** và gửi cảnh báo; **Alertmanager** quyết đ�
 2. Gộp và chặn để tránh bão cảnh báo.
 3. Critical gọi người, warning vào chat.
 
-## 1. Cấu hình mẫu
+## 1. Một node chết, 40 pod cùng kêu
 
-Như tổng đài: một sự cố có 40 cuộc gọi báo, tổng đài gom lại và chỉ chuyển một cuộc cho kỹ sư.
+3 giờ sáng, `NodeDown` bắn ở mức critical, kèm 40 cảnh báo pod mức warning. Với cấu hình dưới đây, điện thoại người trực chỉ đổ chuông vì `NodeDown`. Cảnh báo pod có cùng nhãn `node` nên bị inhibit rule chặn.
 
 ```yaml
 route:
@@ -60,17 +60,18 @@ inhibit_rules:
     equal: [node]
 ```
 
-Nhãn trong `equal` mà cả hai alert đều thiếu vẫn tính là bằng nhau: thiếu `node` là chặn nhầm warning khác.
+Hai bên cùng thiếu nhãn `node` vẫn tính là bằng nhau, nên warning không liên quan có thể bị chặn nhầm.
 
-## 2. Rule tốt trông thế nào?
+## 2. 30 giây, 5 phút, 4 giờ
 
-- Có `for: 5m` để không bắn vì gai ngắn.
-- Có nhãn `severity`, `team` để route đúng người.
-- Có `runbook_url`: người trực biết bước đầu tiên phải làm gì.
+Giả sử node vẫn sống, 40 pod lỗi vì một bản deploy hỏng. Chúng cùng `alertname` và `cluster` nên vào một nhóm. Alertmanager gom trong 30 giây rồi gửi một tin. Thêm pod lỗi thì ít nhất 5 phút sau mới báo tiếp. Chưa ai sửa thì 4 giờ sau nhắc lại.
+
+## 3. Nhãn và runbook trong rule
+
+Rule phải gắn sẵn `severity` và `team` thì mới route đúng người. Thêm `for: 5m` để một gai ngắn không gọi ai dậy, và `runbook_url` để người trực biết bước đầu tiên.
 
 ## Câu hỏi nối tiếp
 
-- **Xoay ca trực, leo thang?** Alertmanager gửi sang PagerDuty hoặc Grafana IRM để lo lịch trực.
 - **Alertmanager chạy nhiều bản?** Các bản tạo cluster, tự bỏ tin trùng; Prometheus gửi tới tất cả.
-- **Đã gộp mà 40 pod vẫn kêu riêng lẻ?** `group_by` có nhãn `pod` nên mỗi pod một nhóm: gộp theo `alertname, cluster`.
-- **Bẫy:** cảnh báo nào cũng `critical`: người trực quen bỏ qua, đến lúc có sự cố thật thì không ai dậy.
+- **Đã gộp mà 40 pod vẫn kêu riêng lẻ?** `group_by` có nhãn `pod` nên mỗi pod một nhóm. Bỏ nhãn đó đi.
+- **Bẫy:** Gắn `critical` cho mọi cảnh báo. Người trực quen tay bỏ qua, tới sự cố thật thì không ai dậy.

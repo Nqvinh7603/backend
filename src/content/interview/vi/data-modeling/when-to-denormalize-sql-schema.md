@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chỉ khi đã đo được** trang đọc nhiều chậm vì JOIN, và cách rẻ hơn không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** và **chọn rõ một cơ chế đồng bộ**.
+Khi đã đo được trang đọc nhiều chậm vì JOIN hay đếm gộp, và cách rẻ hơn không đủ. Lưu thêm bản dư thừa thì chọn rõ một cách giữ nó đúng.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,13 @@ flowchart TD
 2. Một cơ chế đồng bộ duy nhất.
 3. Có job đối soát.
 
-## 1. Đo gì trước khi denormalize?
+## 1. Trang "Khoá học của tôi" đếm lại mỗi lần mở
 
-Giống ghi sẵn số dư lên bìa sổ tiết kiệm: xem nhanh, nhưng mỗi lần gửi rút phải nhớ sửa bìa, quên là sai.
+Mỗi khoá trên trang cần một thanh % tiến độ, nên query phải JOIN sang bảng tiến độ rồi `COUNT` số bài đã xong. Bảng đó lên hàng trăm triệu dòng thì trang có thể chậm, nhưng khoan thêm cột. Chạy `EXPLAIN ANALYZE`, xem p95 của trang, rồi thử index, viết lại query, cache, materialized view.
 
-- `EXPLAIN ANALYZE` và độ trễ p95 của trang chậm.
-- Thử index, viết lại query, cache, materialized view trước.
-- Chú ý: `order_item.unit_price` (giá lúc mua) là **sự thật lịch sử**, không phải denormalize.
+Vẫn chậm thì mới lưu sẵn số đếm vào `user_course.completed_lessons`.
 
-## 2. Ví dụ thật?
-
-% tiến độ trên trang "Khoá học của tôi": bảng tiến độ hàng trăm triệu dòng thì lưu sẵn `user_course.completed_lessons`.
+## 2. Cộng một ngay lúc đánh dấu bài xong
 
 ```sql
 -- cùng transaction với việc đánh dấu hoàn thành bài học
@@ -59,18 +55,16 @@ UPDATE user_course SET completed_lessons = completed_lessons + 1
 WHERE user_id = ? AND course_id = ?;
 ```
 
-## 3. Đồng bộ bằng cơ chế nào?
+Hai thao tác chung transaction nên cùng commit hoặc cùng rollback. Chỉ cộng khi lần đánh dấu thật sự đổi trạng thái bài học. Người học bấm "hoàn thành" hai lần mà cộng cả hai thì số đếm đã lệch.
 
-| Cơ chế | Ưu | Nhược |
-|---|---|---|
-| cùng transaction | luôn đúng | ghi chậm hơn, dòng nóng |
-| trigger | không quên được | logic ẩn, khó debug |
-| event/CDC | không chặn ghi | trễ vài giây |
+## 3. Trigger, event và job đối soát
 
-Kèm **job đối soát** so giá trị dư thừa với nguồn và sửa chỗ lệch.
+Nên bắt đầu bằng cùng transaction, vì đọc lúc nào cũng đúng. Đổi lại ghi chậm hơn, và nhiều người cùng sửa một dòng thì phải chờ nhau. Tới lúc đó hãy chuyển sang event hoặc CDC, số hiển thị trễ vài giây. Trigger thì không ai quên được, nhưng logic nằm khuất trong DB, khó debug.
+
+Cách nào cũng cần job định kỳ đếm lại từ bảng gốc và sửa chỗ lệch.
 
 ## Câu hỏi nối tiếp
 
-- **Báo cáo thì sao?** Kho phân tích dùng mô hình denormalized (bảng fact + dimension), nạp qua ETL/CDC; OLTP vẫn normalized.
-- **Cột dư thừa có thể mâu thuẫn không?** Có; dùng composite foreign key, ví dụ `(lesson_id, course_id)`, để chặn.
-- **Bẫy:** "Normalize luôn chậm." Nhiều JOIN trên index tốt vẫn chỉ vài ms; bottleneck thường là thiếu index.
+- **`order_item.unit_price` có phải denormalize không?** Không. Đó là giá lúc mua, một sự thật lịch sử, nên không sửa theo giá mới.
+- **Cột dư thừa có thể mâu thuẫn không?** Có. Composite foreign key như `(lesson_id, course_id)` chặn được.
+- **Bẫy:** Đổ lỗi cho JOIN khi chưa đo. JOIN có index tốt thường chỉ vài ms, nên bỏ nó đi trang vẫn chậm mà lại thêm một cột phải giữ cho đúng.

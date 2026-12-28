@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ALB** chia tải HTTP ở tầng 7 (đọc path, host). **NLB** chuyển TCP/UDP ở tầng 4, rất nhanh, có **IP tĩnh**. **API Gateway** quản lý API: xác thực, giới hạn, tính tiền **theo request**.
+ALB chia tải HTTP theo path, host. NLB chuyển TCP/UDP, có IP tĩnh. API Gateway lo xác thực, giới hạn và tính tiền theo request.
 
 | | ALB | NLB | API Gateway |
 |---|---|---|---|
@@ -40,26 +40,22 @@ quiz:
 2. IP tĩnh, TCP/UDP, TLS passthrough: NLB.
 3. Lambda, API key, ít traffic: API Gateway.
 
-## 1. Chọn theo câu hỏi nào?
+## 1. Báo cáo chạy 40 giây
 
-Như cổng toà nhà: lễ tân đọc giấy tờ (ALB), cửa quay chỉ đếm người (NLB), quầy vé tính tiền từng lượt (API Gateway).
+Đặt sau API Gateway, client nhận lỗi 504 ở giây 29 dù service vẫn đang tính (REST API regional xin tăng được). Đặt sau ALB thì qua, vì idle timeout mặc định là 60 giây. Việc còn dài hơn thì trả mã job ngay rồi xử lý bất đồng bộ.
 
-- Cần route `/api/*` và `/admin/*`, gắn WAF, đăng nhập OIDC ở cổng: ALB.
-- Cần IP whitelist, giữ IP client gốc, TCP lạ (MQTT, DB proxy): NLB.
-- API cho Lambda, usage plan theo khách, không muốn trông server: API Gateway.
+## 2. Đối tác đòi IP cố định để whitelist
 
-## 2. Bẫy hay gặp
+Dùng NLB, gắn Elastic IP cho từng AZ rồi đưa đối tác danh sách đó. IP của ALB và API Gateway thay đổi theo thời gian, ai ghi cứng là có ngày mất kết nối.
 
-- **Timeout**: API Gateway cắt integration ở 29 s (REST regional xin tăng được). Việc dài hơn: job bất đồng bộ.
-- **Tiền**: traffic đều và lớn thì tính theo request đắt hơn hẳn ALB.
-- **IP**: IP của ALB đổi; khách hardcode IP sẽ gãy.
+Vẫn cần route `/api/*` và `/admin/*` thì đặt NLB phía trước, trỏ vào ALB. WAF và đăng nhập OIDC cũng gắn ở ALB.
 
-## 3. Ghép nhiều tầng được không?
+## 3. Tiền theo giờ và tiền theo request
 
-Được: CloudFront → ALB, hoặc NLB → ALB khi vừa cần IP tĩnh vừa cần route HTTP. API Gateway gọi vào ALB private qua **VPC link**.
+Service Spring Boot chạy cả ngày, traffic lớn và đều thì ALB rẻ hơn hẳn. API Gateway có lợi khi ít request, khi phía sau là Lambda, hoặc khi cần usage plan theo từng khách. Nó cũng gọi được vào ALB private qua VPC link.
 
 ## Câu hỏi nối tiếp
 
-- **WebSocket?** ALB và API Gateway đều được; kết nối giữ lâu thường hợp ALB hơn.
+- **WebSocket?** ALB và API Gateway đều được; kết nối giữ lâu thường hợp ALB hơn, vì API Gateway cắt mỗi kết nối sau 2 giờ.
 - **Health check khác gì?** ALB kiểm HTTP path; NLB mặc định kiểm TCP, chọn được HTTP/HTTPS.
-- **Bẫy:** đưa API upload file lớn qua API Gateway, đụng giới hạn payload 10 MB.
+- **Bẫy:** Cho upload file lớn đi qua API Gateway thì đụng giới hạn payload 10 MB. Để client đẩy thẳng lên S3 bằng presigned URL.

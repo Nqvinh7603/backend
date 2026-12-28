@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Một bộ **role** dùng chung, mỗi môi trường một **inventory**, secret mã hoá bằng **Vault**. **Handler** chỉ restart khi cấu hình thật sự đổi.
+Một bộ role dùng chung, mỗi môi trường một inventory, secret mã hoá bằng Vault. Handler chỉ restart khi cấu hình thật sự đổi.
 
 | Thành phần | Dùng để |
 |---|---|
@@ -39,12 +39,9 @@ Một bộ **role** dùng chung, mỗi môi trường một **inventory**, secre
 2. Đổi cấu hình thì rolling, có kiểm health.
 3. `--check` không mô phỏng được `shell`.
 
-## 1. Tình huống: đổi một dòng config, cả cụm cùng restart
+## 1. Sửa một dòng config, web lỗi 502
 
-- **Triệu chứng:** sửa `application.yml`, chạy playbook, 20 server restart cùng lúc, web lỗi 502 vài phút.
-- **Nguyên nhân:** handler restart chạy trên mọi máy song song, không có `serial`.
-- **Sửa:** `serial: 2`, chờ readiness trước khi sang đợt sau; `any_errors_fatal: true` để hỏng là dừng.
-- **Nói khi phỏng vấn:** "Thay đổi lan dần từng đợt nhỏ, đợt đầu hỏng thì dừng."
+Đổi một timeout trong `application.yml.j2` rồi chạy playbook cho 20 server, máy nào cũng gọi handler restart. Mặc định Ansible làm 5 máy một lượt, nhưng lệnh restart trả về trước khi app lên xong, nên gần như cả cụm cùng đang khởi động. Playbook này đi 2 máy một đợt:
 
 ```yaml
 - hosts: web
@@ -59,14 +56,18 @@ Một bộ **role** dùng chung, mỗi môi trường một **inventory**, secre
   systemd: { name: app, state: restarted }
 ```
 
-## 2. Vault và inventory động
+`serial` không biết app đã nhận request được chưa. Thêm vào `post_tasks` một task `uri` gọi endpoint readiness, thử lại tới khi đạt. Đợt đầu hỏng thì `any_errors_fatal` dừng playbook, 18 máy còn lại giữ cấu hình cũ.
 
-- Mỗi môi trường một vault ID: `--vault-id prod@prompt`. Staging không mở được secret prod.
-- Plugin `amazon.aws.aws_ec2` lấy máy theo tag, không sửa tay danh sách IP.
-- Trước khi chạy thật: `--check --diff --limit web01`.
+## 2. Tách prod khỏi staging
+
+Hai môi trường chung `roles/`, khác inventory và khác mật khẩu Vault. Chạy prod thì thêm `--vault-id prod@prompt`; chỉ có mật khẩu staging thì không mở được secret prod. Trên AWS, plugin `amazon.aws.aws_ec2` lấy máy theo tag, khỏi sửa tay danh sách IP.
+
+## 3. Thử trước trên `web01`
+
+`--check --diff --limit web01` in ra dòng nào trong file sẽ đổi. Task `shell` và `command` bị bỏ qua, vì Ansible không đoán được script làm gì. Nên dùng module chuyên dụng, không có thì khai `creates:` hoặc `removes:`.
 
 ## Câu hỏi nối tiếp
 
 - **Test role thế nào?** Molecule chạy role hai lần; lần hai phải `changed=0`.
 - **Role lấy từ đâu?** Ansible Galaxy hoặc collection, khoá version trong `requirements.yml`.
-- **Bẫy:** tin `--check` cho task `shell`. Xem [Ansible cơ bản và idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/).
+- **Bẫy:** Thấy `--check` xanh là chạy thật luôn, trong khi `./migrate.sh` chưa hề được thử. Xem [Ansible cơ bản và idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/).

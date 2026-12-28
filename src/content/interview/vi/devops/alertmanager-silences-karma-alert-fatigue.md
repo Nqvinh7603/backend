@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Inhibition** là luật cố định trong config. **Silence** là tắt tay, có hạn. **Karma** gom cảnh báo từ nhiều Alertmanager vào một màn hình.
+Inhibition là luật cố định trong config. Silence là tắt tay, có hạn. Karma gom cảnh báo từ nhiều Alertmanager vào một màn hình.
 
 | | Inhibition | Silence |
 |---|---|---|
@@ -38,26 +38,29 @@ quiz:
 2. Silence hẹp, có hạn, ghi lý do.
 3. Cảnh báo không ai xử lý thì sửa hoặc xoá.
 
-## 1. Tình huống: silence quá rộng che mất sự cố thật
+## 1. Silence 12 giờ che mất lỗi thanh toán
 
-- **Triệu chứng:** đêm bảo trì DB, sáng ra mới biết service thanh toán lỗi từ 2 giờ sáng mà không ai bị gọi.
-- **Nguyên nhân:** người trực tạo silence `severity=critical` 12 giờ cho "đỡ ồn".
-- **Sửa:** silence theo `alertname` và `instance` cụ thể, đúng khung giờ bảo trì.
-- **Nói khi phỏng vấn:** "Silence càng hẹp càng tốt, và luôn có giờ hết hạn."
+22h bắt đầu bảo trì DB, người trực tắt luôn `severity=critical` trong 12 giờ cho đỡ ồn. 2 giờ sáng service thanh toán lỗi. Cảnh báo vẫn bắn, nhưng cũng là critical nên bị chặn, tới sáng mới có người biết.
+
+Bảo trì chỉ đụng một DB trong một giờ, vậy silence cũng chỉ rộng chừng đó:
 
 ```bash
 amtool silence add alertname=PostgresDown instance=db-1 \
   --duration=1h --author=oncall --comment="Bảo trì DB, ticket OPS-123"
 ```
 
-## 2. Karma và alert fatigue
+Inhibit rule không hợp ở đây: nó cần một cảnh báo gốc đang bắn, và nằm lại trong config sau khi bảo trì xong.
 
-- **Karma:** xem cảnh báo của nhiều cluster cùng lúc. Hai cluster cùng lỗi DNS là biết sự cố chung. Thấy luôn silence nào đang chạy và ai tạo.
-- **Mỗi tuần:** xem cảnh báo bắn nhiều mà không ai làm gì. Sửa ngưỡng, hạ xuống warning, hoặc xoá.
-- Cảnh báo theo triệu chứng người dùng thấy (lỗi, độ trễ), kèm `runbook_url`.
+## 2. Hai cluster cùng lỗi DNS trên Karma
+
+Mỗi cluster một Alertmanager, nhưng trên Karma cảnh báo của chúng nằm cạnh nhau nên dễ nhận ra sự cố chung. Karma cũng hiện silence đang chạy và người tạo.
+
+## 3. Dọn cảnh báo mỗi tuần
+
+Lọc những cảnh báo bắn nhiều mà không ai làm gì, rồi sửa ngưỡng, hạ xuống warning hoặc xoá. Cái giữ lại nên báo theo thứ người dùng thấy, như tỉ lệ lỗi hay độ trễ, kèm `runbook_url`.
 
 ## Câu hỏi nối tiếp
 
-- **Silence hết hạn khi sự cố chưa xong?** Cảnh báo bắn lại. Đúng thiết kế: buộc người trực xem lại.
+- **Silence hết hạn khi sự cố chưa xong?** Cảnh báo bắn lại, buộc người trực phải xem.
 - **Nhiều bản Alertmanager có chung silence không?** Có, các bản trong một cluster đồng bộ silence với nhau.
-- **Bẫy:** dùng silence dài hạn thay cho sửa rule. Xem [route, group, inhibit](https://steelreed.com/interview/devops/alertmanager-routing-grouping-inhibition/).
+- **Bẫy:** Gia hạn silence hết tuần này qua tuần khác thay vì sửa rule, tới lúc lỗi thật thì không ai nghe. Xem [route, group, inhibit](https://steelreed.com/interview/devops/alertmanager-routing-grouping-inhibition/).

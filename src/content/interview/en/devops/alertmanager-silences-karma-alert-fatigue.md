@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Inhibition** is a fixed rule in config. A **silence** is a manual, time-boxed mute for planned work. **Karma** shows alerts from several Alertmanagers on one screen.
+Inhibition is a fixed rule in config. A silence is a manual mute with an end time. Karma shows alerts from several Alertmanagers on one screen.
 
 | | Inhibition | Silence |
 |---|---|---|
@@ -38,26 +38,29 @@ quiz:
 2. Silences are narrow, time-boxed and explained.
 3. Alerts nobody acts on get fixed or deleted.
 
-## 1. Scenario: a broad silence hides a real incident
+## 1. A 12-hour silence hides a payments failure
 
-- **Symptom:** after a night of DB maintenance, the team learns in the morning that payments failed from 2 a.m. and nobody was paged.
-- **Cause:** on-call created a 12-hour silence on `severity=critical` "to keep it quiet".
-- **Fix:** silence by the specific `alertname` and `instance`, only for the maintenance window.
-- **What to say:** "A silence should be as narrow as possible and always expire."
+DB maintenance starts at 22:00 and on-call mutes all of `severity=critical` for 12 hours to keep things quiet. At 2 a.m. the payments service starts failing. The alert does fire, but it is critical too, so it is muted and nobody knows until morning.
+
+The maintenance touches one DB for one hour, so the silence should cover exactly that:
 
 ```bash
 amtool silence add alertname=PostgresDown instance=db-1 \
   --duration=1h --author=oncall --comment="DB maintenance, ticket OPS-123"
 ```
 
-## 2. Karma and alert fatigue
+An inhibit rule doesn't fit here: it needs a source alert that is firing, and it stays in the config after the work is done.
 
-- **Karma:** see alerts from several clusters at once. Two clusters failing DNS together means a shared incident. It also shows active silences and who made them.
-- **Every week:** review alerts that fire often while nobody acts. Fix the threshold, downgrade to warning, or delete.
-- Alert on symptoms users feel (errors, latency), with a `runbook_url`.
+## 2. Two clusters failing DNS, side by side in Karma
+
+With one Alertmanager per cluster, on-call has to open each of them. In Karma, DNS alerts from both clusters sit next to each other, so a shared incident is easy to spot. It also lists active silences and who created them.
+
+## 3. A weekly clean-up
+
+Pick out the alerts that fire often while nobody does anything, then fix the threshold, downgrade them to warning or delete them. Those you keep should follow what users notice, such as error rate or latency, and carry a `runbook_url`.
 
 ## Follow-up questions
 
-- **Silence expires before the incident ends?** The alert fires again. By design: it forces on-call to look.
+- **Silence expires before the incident ends?** The alert fires again, by design, so on-call has to look.
 - **Do Alertmanager replicas share silences?** Yes, replicas in one cluster sync silences with each other.
-- **Trap:** long silences instead of fixing the rule. See [routing, grouping and inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/).
+- **Trap:** Extending a silence week after week instead of fixing the rule, so nobody hears the real failure. See [routing, grouping and inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/).

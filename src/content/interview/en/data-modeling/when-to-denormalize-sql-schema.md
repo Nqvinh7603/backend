@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Only once you've measured** that a hot read path is slow because of JOINs or aggregation, and cheaper fixes aren't enough. Then add **deliberate redundant data** and **pick one clear sync mechanism**.
+When you have measured that a busy read is slow because of JOINs or aggregation, and cheaper fixes fall short. Then store the redundant copy and pick one clear way to keep it correct.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,13 @@ flowchart TD
 2. One sync mechanism only.
 3. A reconciliation job.
 
-## 1. What do you measure before denormalizing?
+## 1. "My courses" recounts on every visit
 
-Like writing the balance on the cover of a savings book: quick to read, but every deposit or withdrawal must update the cover too, and forgetting makes it wrong.
+Each course on the page needs a progress bar, so the query joins the progress table and runs a `COUNT` of finished lessons. With hundreds of millions of rows in there the page may get slow, but don't add a column yet. Run `EXPLAIN ANALYZE`, check the page's p95, then try an index, a query rewrite, a cache or a materialized view.
 
-- `EXPLAIN ANALYZE` and the p95 latency of the slow page.
-- Try indexes, query rewrites, caching, materialized views first.
-- Note: `order_item.unit_price` (price at purchase) is **historical fact**, not denormalization.
+If it is still slow, store the count in `user_course.completed_lessons`.
 
-## 2. A real example?
-
-Progress % on a "My courses" page: with a progress table of hundreds of millions of rows, store `user_course.completed_lessons` ahead of time.
+## 2. Adding one when a lesson is marked done
 
 ```sql
 -- in the same transaction as marking the lesson complete
@@ -59,18 +55,16 @@ UPDATE user_course SET completed_lessons = completed_lessons + 1
 WHERE user_id = ? AND course_id = ?;
 ```
 
-## 3. Which sync mechanism?
+Both changes share a transaction, so they commit or roll back together. Add one only if the lesson's state really changed. If a learner clicks "complete" twice and both clicks count, the number is already wrong.
 
-| Mechanism | Pro | Con |
-|---|---|---|
-| same transaction | always right | slower writes, hot rows |
-| trigger | can't be forgotten | hidden logic, hard to debug |
-| event/CDC | doesn't block writes | a few seconds' lag |
+## 3. Triggers, events and the reconciliation job
 
-Plus a **reconciliation job** that compares redundant values with the source and fixes gaps.
+Start with the same transaction, because reads are always right. In exchange, writes are slower, and people updating the same row wait for each other. When that hurts, move to events or CDC and accept a number that lags by a few seconds. A trigger can't be forgotten, but its logic is tucked away in the DB and hard to debug.
+
+Whichever you choose, run a scheduled job that recounts from the source table and repairs the differences.
 
 ## Follow-up questions
 
-- **What about reporting?** An analytics store uses a denormalized model (fact + dimension tables) loaded via ETL/CDC; OLTP stays normalized.
-- **Can redundant columns contradict each other?** Yes; use a composite foreign key, e.g. `(lesson_id, course_id)`, to block it.
-- **Trap:** "Normalization is always slow." Many JOINs on good indexes still take a few ms; the bottleneck is usually a missing index.
+- **Is `order_item.unit_price` denormalization?** No. It is the price at purchase, a historical fact, so it must not follow later price changes.
+- **Can redundant columns contradict each other?** Yes. A composite foreign key such as `(lesson_id, course_id)` blocks it.
+- **Trap:** Blaming the JOIN before measuring. A well-indexed JOIN usually takes a few ms, so the page stays slow after you remove it and you own one more column to keep correct.

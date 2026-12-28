@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**App of Apps**: one root Application points at a folder of child Applications. **ApplicationSet** generates Applications from a template (per folder, per cluster). **Sync waves** set the order within one sync.
+App of Apps is one root Application that manages child Applications. ApplicationSet generates Applications from a template. Sync waves set the order within one sync.
 
 | Tool | Solves |
 |---|---|
@@ -40,9 +40,9 @@ quiz:
 2. ApplicationSet avoids copied YAML.
 3. Waves and hooks give order.
 
-## 1. An ApplicationSet per folder
+## 1. Adding the folder `apps/prod/payment`
 
-Like a contract template: write it once, fill in each client's name.
+Merge that folder into `main` and the ApplicationSet below generates an Application called `payment-prod`, deployed into the `payment` namespace.
 
 ```yaml
 kind: ApplicationSet
@@ -62,14 +62,22 @@ spec:
       syncPolicy: { automated: { prune: true, selfHeal: true } }
 ```
 
-## 2. Risks at scale
+This works well when the apps share a shape. To bootstrap a cluster with cert-manager, monitoring and ingress, each configured its own way, App of Apps is easier to read.
 
-- One AppProject per team: nobody deploys into another team's namespace by mistake.
-- A wave only proceeds when the previous one is healthy: health checks must be right or the sync stalls. Child apps are the opposite: since Argo CD 1.8 the `Application` kind has no health check by default, so waves between child apps do not wait for each other until you add it back.
-- PRs to the config repo need review like code, because merging is deploying.
+## 2. Pods start before the Secret exists
+
+If the Deployment starts before External Secrets has created the Secret, its pods fail. Add the `argocd.argoproj.io/sync-wave` annotation: Secret `-1`, migration Job `0`, Deployment `1`. A wave starts only when the previous one is healthy, so a wrong health check stalls the sync.
+
+A PreSync hook runs before every wave, even `-1`. If the migration needs that Secret, keep it in a wave.
+
+Between child apps, waves don't wait by default: since Argo CD 1.8 the `Application` kind ships without a health check, and you have to add it back.
+
+## 3. Several teams on one Argo CD
+
+Give each team an AppProject so nobody deploys into another team's namespace by mistake. Review PRs to the config repo like code, because merging is deploying.
 
 ## Follow-up questions
 
-- **App of Apps or ApplicationSet?** App of Apps for a set of different apps; ApplicationSet for one app copied to many places.
+- **App of Apps or ApplicationSet?** App of Apps for a set of different apps; ApplicationSet for one template copied to many places.
 - **GitOps basics?** See [GitOps: Argo CD vs a push pipeline](https://steelreed.com/en/interview/devops/gitops-argocd-vs-push-deploy/).
-- **Trap:** the generator reads a wrong path after a folder rename: the ApplicationSet sees no apps and deletes every child app. Guard with `syncPolicy.applicationsSync: create-update` (never delete Applications) or `preserveResourcesOnDeletion: true` (keep the workloads).
+- **Trap:** Rename the folder, forget the generator, and the ApplicationSet finds no apps and deletes every child. Guard with `syncPolicy.applicationsSync: create-update` (never delete Applications) or `preserveResourcesOnDeletion: true` (keep the workloads).

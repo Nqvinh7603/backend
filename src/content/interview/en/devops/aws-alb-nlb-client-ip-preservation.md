@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **ALB** opens a new connection to the app, so the real IP is in **`X-Forwarded-For`**. An **NLB** forwards packets and **preserves the client IP** (instance targets) or sends it via **Proxy Protocol v2**.
+An ALB opens a new connection to the app, so the real IP is in `X-Forwarded-For`. An NLB can preserve the client IP, or pass it along with Proxy Protocol v2.
 
 ```mermaid
 flowchart LR
@@ -40,34 +40,29 @@ flowchart LR
 2. NLB: preserve the IP or Proxy Protocol.
 3. Preserved IPs mean security groups allow client IPs.
 
-## 1. Getting the IP behind an ALB
+## 1. Every log line says `10.0.1.5`
 
-Like a letter forwarded by a post office: the new envelope shows the post office, the real sender is written inside.
+That is the ALB's address. It accepts the client's connection, reads the HTTP and opens another connection to the app, so `getRemoteAddr()` only ever sees the ALB. Spring Boot needs one line to take the client IP from the header:
 
 ```properties
 # Tomcat RemoteIpValve, trusts internal IP ranges
 server.forward-headers-strategy=native
 ```
 
-Then `getRemoteAddr()` returns the client IP. Read the header **from the right**, skipping your own proxies; the first entry can be forged by the client.
+## 2. A client sends its own fake `X-Forwarded-For`
 
-## 2. NLB: preserve the IP or Proxy Protocol?
+The client writes `9.9.9.9` and the ALB appends the real address, giving `9.9.9.9, 1.2.3.4`. Code that takes the first entry is fooled. Read from the right and skip your own proxies; the first IP left is the client. `RemoteIpValve` does exactly that.
 
-| Option | When |
-|---|---|
-| Client IP preservation | instance targets: on by default. IP targets with TCP/TLS: off by default, can be enabled when the target is in the same VPC (or a peered VPC in the same region) |
-| Proxy Protocol v2 | the IP can't be preserved: traffic through PrivateLink or a Transit Gateway, or preservation is off |
+## 3. How far an NLB preserves the IP
 
-Proxy Protocol adds a binary header at the start of each connection: the receiver (Nginx `listen 443 proxy_protocol;`) must expect it, or every request fails.
+With instance targets, preservation is on by default. With IP targets over TCP/TLS it is off by default, and you can enable it when the target is in the same VPC or a peered VPC in the same region.
 
-## 3. ALB or NLB?
+Traffic through PrivateLink or a Transit Gateway can't keep the IP, so use Proxy Protocol v2 there. It puts a binary header at the start of the connection, so the receiver must expect it too (Nginx: `listen 443 proxy_protocol;`), or every request fails.
 
-- **ALB**: HTTP, routing by path/host, WAF, OIDC authentication.
-- **NLB**: TCP/UDP, static IPs, gRPC or TLS straight to the app, PrivateLink.
-- Need both: an NLB in front (static IPs) pointing at an ALB.
+Don't pick an NLB just to see the IP. HTTP that needs path routing, WAF or OIDC belongs behind an ALB; an NLB is for TCP/UDP, static IPs and TLS that goes straight to the app.
 
 ## Follow-up questions
 
 - **Full ALB vs NLB vs API Gateway comparison?** See [ALB, NLB or API Gateway](https://steelreed.com/en/interview/devops/aws-alb-vs-nlb-vs-api-gateway/).
 - **Health checks pass after enabling preservation, but clients time out?** The target's security group allows only the VPC range, not client IPs.
-- **Trap:** with client IP preservation, an instance calling itself through the NLB hangs (the reply never goes back through the NLB).
+- **Trap:** With client IP preservation, an instance that calls itself through the NLB hangs, because the reply never goes back through the NLB.
