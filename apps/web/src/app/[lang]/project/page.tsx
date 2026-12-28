@@ -77,6 +77,13 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                     {practice.projectTitle}
                   </h2>
                   <p className="mt-1 max-w-prose text-desc text-muted-foreground">{practice.projectLead}</p>
+                  <p className="mt-2 max-w-prose text-desc text-muted-foreground">
+                    {practice.courseNote}{" "}
+                    <Link href={localePath(lang, "/courses/ewallet/")} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
+                      {practice.courseLink}
+                    </Link>
+                    .
+                  </p>
                   <Link href={localePath(lang, `/posts/${PROJECT_INTRO_SLUG}/`)} className="mt-1 inline-flex h-9 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                     {text.intro}
                   </Link>
