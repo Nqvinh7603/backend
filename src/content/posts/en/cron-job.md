@@ -18,23 +18,23 @@ All `@Scheduled` knows is when to ring. It doesn't know which time zone your cus
 
 ::::sheet
 ### What a cron job is
-A **cron job** is a task that runs **on a schedule** or at a set time: cleaning old data, morning emails, end-of-day reconciliation. The name comes from Unix's `cron` daemon.
+A **cron job** is a task that runs on a schedule or at a set time. The name comes from Unix's `cron` daemon.
 
-- Hard-delete rows `INACTIVE` for over X months
+- Delete rows that have been `INACTIVE` for over X months
 - Send a report at 7 a.m. Monday to Friday
 - Delete expired refresh tokens every night
 
-### Three cron dialects
-There is no single cron standard, so expressions **don't copy** between systems. Use **day names** (`MON`, `FRI`), not numbers.
+### Cron expressions in Unix, Spring and Quartz
+Each system has its own cron syntax. Write day names (`MON`, `FRI`) instead of numbers.
 
 | | Unix | Spring | Quartz |
 | --- | --- | --- | --- |
-| Fields | 5 | 6, with seconds | 6–7, with year |
-| Numeric weekday | 0–7, 0 = Sun | 0–7, 1 = MON | 1–7, 1 = Sun |
-| Day + weekday | OR | AND | Not allowed |
+| Fields | 5 | 6, with seconds | 6–7, with seconds |
+| Numeric weekday | 0–7, 1 = Monday | 0–7, 1 = Monday | 1–7, 1 = Sunday |
+| Day and weekday both set | Either one matches | Both must match | Not allowed |
 
-### Scheduling with @Scheduled
-Enable `@EnableScheduling` and put `@Scheduled` on a no-arg `void` method. **`fixedRate`** measures between starts, **`fixedDelay`** from the end of the previous run.
+### Scheduling with @Scheduled in Spring Boot
+Add `@EnableScheduling` and put `@Scheduled` on a no-argument `void` method. `fixedRate` counts from the last start, `fixedDelay` from the last end.
 
 ```java
 @Scheduled(fixedRate = 60_000)
@@ -45,8 +45,8 @@ void refreshRates() { ... }
 void sendDailySummary() { ... }
 ```
 
-### Running on several pods
-`@Scheduled` knows nothing about clusters: 3 pods run the job 3 times. **ShedLock** uses a DB row as a lock; whichever pod grabs it runs the job.
+### ShedLock prevents duplicate runs on several pods
+Each pod runs `@Scheduled` itself, so 3 pods run the job 3 times. **ShedLock** uses a database row as a lock, and only its holder runs the job.
 
 ```mermaid
 sequenceDiagram
@@ -59,44 +59,44 @@ sequenceDiagram
   L-->>B: 0 rows: skip
 ```
 
-### Default traps of @Scheduled
-`@Scheduled` is simple but **keeps no state**. You handle threads, error monitoring, idempotency and time zones yourself.
+### Default limits of @Scheduled
+`@Scheduled` keeps no run history, so you must track failures yourself.
 
-- All jobs share **one thread**: raise `pool.size`
-- Exceptions are logged and swallowed: add metrics, alerts
-- Missed runs are lost, never caught up
-- DST: a 02:30 job is skipped or runs twice
+- All jobs share one thread, so raise `pool.size`
+- Spring only logs a failed job, so add metrics and alerts
+- Missed runs are not made up later
+- A 02:30 job may be skipped or repeated when clocks change
 
 ### Remember
-- `5L` is Friday in Spring, Thursday in Quartz.
+- `5L` is the month's last Friday in Spring, last Thursday in Quartz.
 - Always set `zone`; don't rely on the JVM time zone.
-- `lockAtMostFor` must exceed the real run time.
-- Delete by condition, not by a precomputed id list.
+- `lockAtMostFor` must be longer than the longest run.
+- Delete by condition so a cleanup job can be rerun safely.
 ### Interview points
-- `fixedRate` vs `fixedDelay`? → fixedRate from start, fixedDelay from end.
-- Job runs on every pod? → ShedLock, Quartz cluster or Kubernetes CronJob.
-- With a lock, still need idempotency? → Yes: locks expire, retries, manual runs.
+- How do `fixedRate` and `fixedDelay` differ? → `fixedRate` counts from the last start, `fixedDelay` from the last end.
+- How do you avoid duplicate runs across pods? → Use ShedLock, a Quartz cluster or Kubernetes CronJob.
+- Does a locked job still need to be idempotent? → Yes, because locks can expire.
 ### Common mistakes
-- Pasting a 6-field Spring expression into crontab.guru.
-- A heavy job hogs the only thread; the per-minute job waits 40 minutes.
-- Enabling virtual threads and assuming `fixedRate` still never overlaps.
+- Checking a 6-field Spring expression on crontab.guru, which only knows 5.
+- Letting a heavy job hold the only thread, so other jobs wait.
+- Enabling virtual threads without knowing `fixedRate` runs can then overlap.
 ::::
 
 You write a job that emails a daily summary, set `@Scheduled(cron = "0 0 7 * * *")`, try it on your own machine, and the email arrives at 7 every morning. In production, on 3 pods, customers call to ask why they got three identical emails at 2 in the afternoon.
 
-That is two mistakes, and neither one shows on a dev machine.
+There are two mistakes here: the job runs in the wrong time zone, and it runs once on every pod. Neither one shows on a dev machine.
 
-## Seven in the morning, in which time zone
+## Set the time zone and write cron expressions in Spring
 
 The container runs on UTC. Seven o'clock UTC is 14:00 in Vietnam, and your own machine was already on Vietnam time, so nothing looked odd. Adding `zone = "Asia/Ho_Chi_Minh"` to the annotation fixes it. Write `zone` on every job, even when the server's clock happens to be right, because one day somebody will change the image.
 
-Read the expression again while you are there. Spring has six fields: second, minute, hour, day, month, weekday. Unix cron, which is what crontab.guru understands, has five and no seconds. Paste a Unix expression into Spring and the app won't start; it says `Cron expression must consist of 6 fields (found 5 in "0 1 * * *")`. That is the friendly failure. Copying from Quartz is worse: both accept six fields, but a 5 in the last one means Friday in Spring and Thursday in Quartz. Write `FRI` and you have nothing to remember.
+The cron expression needs checking too. Spring has six fields: second, minute, hour, day, month, weekday. Unix cron, which is what crontab.guru understands, has five and no seconds. Paste a Unix expression into Spring and the app won't start; it says `Cron expression must consist of 6 fields (found 5 in "0 1 * * *")`. That mistake is easy to spot. One copied from Quartz is harder to notice: both accept six fields, but a 5 in the last one means Friday in Spring and Thursday in Quartz. Write `FRI` and you have nothing to remember.
 
 If you serve customers in places with daylight saving time, keep jobs out of the hours between 1 and 3 a.m. A 2:30 job on New York time doesn't run on the day the clocks go forward, and on Berlin time it runs twice on the day they go back.
 
-## Three pods, three emails
+## Use ShedLock when @Scheduled runs on several pods
 
-`@Scheduled` lives inside the app, so each pod is its own alarm clock and all three ring. The usual answer is to let them compete for one row in the database: whoever manages to update the row runs the job, and the others skip. That is what ShedLock does:
+`@Scheduled` lives inside the app, so each pod runs the job on its own schedule and three pods send three emails. The usual answer is to have the pods update the same row in the database: the pod whose update succeeds runs the job, and the others skip it. That is what ShedLock does:
 
 ```mermaid
 sequenceDiagram
@@ -131,23 +131,23 @@ The number to think about is `lockAtMostFor`. It is when the lock releases itsel
 
 A lock makes duplicate runs rarer but doesn't rule them out: it can expire, and some day a person will rerun the job by hand because they think it failed. So after each email, store a "sent to this user for this day" record with a UNIQUE constraint, and skip it next time. A cleanup job should delete by condition, such as `updated_at < cutoff`, which gives the same result however often it runs.
 
-## The cleanup job that kept OTPs waiting
+## Raise pool.size so a slow job doesn't block the others
 
-Something else happened that week. The job that expires OTPs every minute went quiet for 40 minutes. The reason was the cleanup of old data, which took exactly that long. By default every `@Scheduled` method in the app shares one thread, so one slow job puts all the others in a queue.
+The system had another problem that week. The job that expires OTPs every minute stopped running for 40 minutes. The reason was the cleanup of old data, which took exactly that long. By default every `@Scheduled` method in the app shares one thread, so one slow job makes all the others wait.
 
 Raising `spring.task.scheduling.pool.size` to 4, as in the code above, is enough for most apps. Another option is virtual threads, where every run gets its own thread, but then `cron` and `fixedRate` jobs can overlap with themselves if the last run hasn't finished. When the next run must wait for the previous one, use `fixedDelay`, which starts counting only after the last run has ended.
 
-A job that is truly heavy should leave the web app. Kubernetes has CronJob for this: its own resources, and `concurrencyPolicy: Forbid` so runs don't overlap.
+A job that needs a lot of memory or runs for hours should move out of the web app. Kubernetes has CronJob for this, with its own resources and `concurrencyPolicy: Forbid` so runs don't overlap.
 
-## The day the job doesn't run
+## Detect and catch up on missed @Scheduled runs
 
-When a job throws, Spring writes a log line and waits for the next slot. If the app is being deployed at exactly 7 o'clock, that run is gone and nothing makes up for it. Nobody notices either one until a customer asks.
+When a job throws, Spring writes a log line and waits for the next slot. If the app is being deployed at exactly 7 o'clock, that run is lost and Spring doesn't make up for it. Nobody notices either case until a customer asks.
 
-So record the last successful run and raise an alert when it gets too old; that catches both failures and runs that never happened. For work that must not be skipped, run the job every hour and have it ask the database "is there a report for yesterday yet?", and do the work if there isn't. A missed slot is then covered by the next one.
+So record the last successful run and raise an alert when it gets too old; that catches both failures and runs that never happened. For work that must not be skipped, run the job every hour and have it check the database for yesterday's report, then create the report if it isn't there. A missed run is then covered by the next one.
 
 ## Exercises
 
-### Exercise 1: Review an AI-written reconciliation job
+### Exercise 1: Find the bugs in an AI-written @Scheduled job
 
 The AI wrote the job below and noted "runs at 1 a.m. daily, safe when scaling". The service runs 4 pods in UTC containers. Find the bugs and fix them.
 
@@ -164,10 +164,10 @@ The app won't start, because five fields is Unix syntax. Change it to `0 0 1 * *
 
 Four pods run it, so every payment enters the ledger four times. Add ShedLock, plus UNIQUE `(payment_id)` on `ledger` with an upsert, so a manual rerun doesn't double anything either.
 
-Last, the missed slot. If a deploy was under way that night, the previous day never gets reconciled. The next run should look for days that aren't finished and catch up.
+Last, the missed run. If a deploy was under way that night, the previous day never gets reconciled. The next run should look for days that aren't finished and catch up.
 ::::
 
-### Exercise 2: Choose where a heavy job runs
+### Exercise 2: Choose @Scheduled or Kubernetes CronJob for a heavy job
 
 A report export runs for 2 hours every night and needs 3 GB of RAM. The web service has 6 pods of 1 GB each. The AI proposes `@Scheduled` with ShedLock inside the web service. Would you take that or a Kubernetes CronJob, and why?
 
