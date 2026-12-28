@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "GitLab CI cho Spring Boot: từ commit tới production"
-description: "Dựng pipeline GitLab CI cho service Spring Boot: stage test, build image và deploy; GitLab Runner và executor; biến protected và masked; môi trường staging và production; nút duyệt tay trước production và rollback từ trang Environments."
+description: "Team 5 người deploy bằng cách SSH vào server rồi build ngay trên đó, một lần kéo phải dependency mới và app lỗi 20 phút. Dựng pipeline GitLab CI để chỉ build image một lần, chạy đúng image đó ở staging và production, và có một người bấm nút cuối."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,6 +12,15 @@ tags: [gitlab-ci, ci-cd, spring-boot, docker, deployment]
 ---
 
 :::summary
+Pipeline tốt cho production chạy đúng cái image đã qua test, không build lại ở đâu nữa. Trên GitLab, việc đó gồm một job test, một job build gắn mã commit, và các job deploy chỉ nhận image đã có sẵn. Nút deploy production chỉ hiện trên nhánh chính, và chỉ những người được phép mới bấm được.
+:::
+
+Team có 5 người, deploy bằng cách SSH vào server rồi gõ `git pull && ./mvnw package`. Một lần như thế, Maven trên server kéo về một bản dependency mới hơn bản mọi người vẫn chạy ở máy mình. App lỗi 20 phút. Trong lúc cuống lên tìm cách quay lại, câu hỏi khó nhất hoá ra là production đang chạy commit nào.
+
+## Production chạy đúng thứ đã test
+
+Lần build trên server và lần build đã test là hai lần khác nhau, dù cùng một commit. Chỉ cần một dependency khai theo khoảng phiên bản hay SNAPSHOT vừa ra bản mới là kết quả đã khác. Cách chắc ăn là build đúng một lần, đóng thành image, gắn mã commit, rồi đưa chính image đó đi qua từng môi trường.
+
 ```mermaid
 flowchart TD
   C["Push lên nhánh"] --> T["test: mvnw verify"]
@@ -20,51 +29,7 @@ flowchart TD
   S --> P["deploy_prod: người bấm"]
 ```
 
-- **`.gitlab-ci.yml`** ở gốc repo: stage chạy lần lượt, job trong một stage chạy song song.
-- **GitLab Runner** chạy job; executor `docker` cho build và test, runner riêng có quyền cho deploy.
-- Image build **một lần** trên `main`, tag bằng commit SHA; staging và production chạy đúng image đó.
-- Secret là biến **protected + masked**; production là **protected environment** với `when: manual`.
-- Rollback: trang **Environments**, deploy lại lần chạy trước.
-
-**Đọc tiếp nếu:** team bạn dùng GitLab và đang deploy bằng tay, hoặc pipeline đang build lại image ở mỗi môi trường.
-:::
-
-## 1. Vấn đề
-
-Team 5 người, deploy bằng cách SSH vào server và chạy `git pull && ./mvnw package`. Một lần build trên production kéo về bản dependency mới, app lỗi 20 phút. Không ai biết production đang chạy commit nào.
-
-## 2. Ý chính
-
-Pipeline là băng chuyền: mỗi commit đi qua cùng các trạm, theo cùng thứ tự. Thứ lên production là **đúng image đã qua test**, không phải bản build lại. Người chỉ xuất hiện ở một chỗ: bấm nút production.
-
-| Mảnh | Trong GitLab | Việc của nó |
-| --- | --- | --- |
-| Pipeline | `.gitlab-ci.yml`, `stages`, job | thứ tự các bước |
-| Máy chạy | GitLab Runner, executor | nơi job chạy |
-| Secret | CI/CD variables: protected, masked | không lộ ra log, không vào nhánh lạ |
-| Môi trường | `environment`, protected environment | ai deploy được, đang chạy bản nào |
-
-### 2.1 Job deploy trông thế nào?
-
-- `deploy_staging`: `rules` chỉ chạy trên nhánh mặc định, `environment: staging`, tự động.
-- `deploy_prod`: giống hệt nhưng thêm `when: manual` và `environment: production`.
-- Cả hai chỉ gọi `./deploy.sh "$IMAGE"` trên máy đích; không build gì.
-
-### 2.2 Chọn executor nào?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| `docker`: test và build, mỗi job một container sạch | job cần sửa chính máy chạy runner |
-| `shell` trên máy đích: deploy lên chính máy đó, chỉ cho nhánh protected | runner nhận job từ mọi nhánh và MR |
-| runner GitLab host sẵn: repo trên gitlab.com, không cần vào mạng nội bộ | cần vào DB hay server trong mạng kín |
-
-### 2.3 Chạy thật hay vấp ở đâu?
-
-- **Job build lỗi ở `docker build`**: `docker:dind` cần runner có `privileged = true`. Chỉ cho runner đó chạy nhánh protected; runner privileged mở cho mọi MR có thể bị chiếm cả máy.
-- **Pipeline đứng ở "blocked"**: `when: manual` đặt trong `rules` làm job thành bắt buộc (`allow_failure: false`), stage sau và auto-merge phải chờ người bấm. Với cổng production thì đúng ý; chỗ không muốn chặn thì thêm `allow_failure: true`.
-- **Rollback báo "manifest unknown"**: chính sách dọn registry đã xoá tag SHA cũ. Giữ tag của vài lần deploy production gần nhất.
-
-## 3. Pipeline mẫu
+File `.gitlab-ci.yml` ở gốc repo viết ra đúng đường đi đó:
 
 ```yaml
 stages: [test, build, deploy]
@@ -73,39 +38,62 @@ variables:
   IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
 test:
   stage: test
-  image: eclipse-temurin:25-jdk
+  image: eclipse-temurin:25-jdk-noble
   cache: { key: maven, paths: [.m2/repository] }
   script: ./mvnw -B verify                        # unit và integration test
-  artifacts: { reports: { junit: target/surefire-reports/TEST-*.xml } }
+  artifacts: { reports: { junit: [target/surefire-reports/TEST-*.xml, target/failsafe-reports/TEST-*.xml] } }
 build:
   stage: build
-  image: docker:27
-  services: [docker:27-dind]
+  image: docker:29
+  services: [docker:29-dind]
   rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH }]
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build -t "$IMAGE" . && docker push "$IMAGE"
-# deploy_staging, deploy_prod: như mục 2.1
+deploy_staging:
+  stage: deploy
+  tags: [staging-shell]
+  environment: staging
+  rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH }]
+  script: ./deploy.sh "$IMAGE"
+deploy_prod:
+  stage: deploy
+  needs: [deploy_staging]                         # staging xong mới bấm được
+  tags: [prod-shell]
+  environment: production
+  rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH, when: manual }]
+  script: ./deploy.sh "$IMAGE"
 ```
 
-Nền tảng khác: GitHub Actions cùng ý tưởng với `jobs`, `environment` và required reviewers; service Go hay Node.js chỉ đổi lệnh test.
+Các stage chạy lần lượt. Mọi nhánh đều chạy `test`, còn từ `build` trở đi chỉ chạy trên nhánh chính. Mật khẩu registry đi vào `docker login` qua stdin, vì viết thẳng `-p` thì nó nằm trong danh sách process.
 
-## 4. Làm việc với AI
+Để ý hai job deploy: không có `docker build`, không có `mvnw`. Chúng chỉ nhận `$IMAGE` và gọi script trên máy đích. Khi duyệt pipeline của người khác, hay do AI viết, đây là chỗ mình nhìn trước tiên.
 
-**Giao cho AI:** viết `.gitlab-ci.yml` từ mô tả các bước, đọc log job đỏ, đề xuất cache.
+## Nút bấm production
 
-**Tự kiểm:**
+`when: manual` biến `deploy_prod` thành một cái nút. Ai có quyền chạy pipeline trên nhánh chính cũng bấm được, nên vào phần cài đặt của project, khai `production` là protected environment và chọn ra những người được bấm. Tính năng này cần gói Premium. Ở gói miễn phí thì siết bằng cách giới hạn ai được merge vào nhánh chính.
 
-- [ ] Job deploy không có `docker build` hay `mvnw package`; chỉ nhận `$IMAGE` đã build.
-- [ ] Mọi job deploy có `rules` giới hạn nhánh và có `environment`.
-- [ ] Secret production là biến protected + masked, không viết trong YAML.
-- [ ] `echo "$PASS" | docker login --password-stdin`, không truyền mật khẩu qua `-p`.
+Khoá SSH hay token để ở CI/CD variables và đánh dấu protected, để chỉ nhánh được bảo vệ mới đọc được. Đánh dấu thêm masked để nó không hiện ra trong log.
 
-## 5. Bài tập
+Dòng `environment` còn cho bạn một trang lịch sử: môi trường nào đang chạy commit nào, ai deploy, lúc mấy giờ. Muốn quay về thì vào trang Environments, chọn lần deploy trước và bấm rollback. GitLab chạy lại đúng job cũ với image cũ, không build gì. Câu hỏi khó nhất hôm nọ giờ mở trang đó ra là có.
+
+## Runner nào chạy job nào
+
+Runner là chương trình nhận job về chạy. Test và build hợp với executor `docker`, mỗi job một container sạch. Deploy lên một máy riêng thì đặt trên chính máy đó một runner kiểu `shell`, gắn tag như `prod-shell`.
+
+Cẩn thận với runner build image. `docker:dind` cần chế độ privileged, tức là job trong đó gần như có quyền trên cả máy. Hãy để những runner như vậy, và runner nằm trên máy production, chỉ nhận job từ nhánh được bảo vệ. Repo trên gitlab.com mà không cần vào mạng nội bộ thì dùng luôn runner có sẵn của họ cho đỡ phải nuôi.
+
+## Hai lần kẹt thường gặp
+
+Pipeline đứng ở trạng thái "blocked". Khi `when: manual` nằm trong `rules`, GitLab coi job đó là bắt buộc và đợi có người bấm. Với cửa vào production thì đúng ý. Job bấm tay nào không quan trọng thì thêm `allow_failure: true` để pipeline đi tiếp.
+
+Bấm rollback mà báo "manifest unknown". Chính sách dọn registry đã xoá mất image của lần deploy cũ. Cấu hình cho nó giữ lại ít nhất vài bản production gần nhất, và thử rollback một lần lúc đang rảnh.
+
+## Bài tập
 
 ### Bài 1: Duyệt job production AI viết
 
-AI mô tả: "deploy nhanh, có nút duyệt, an toàn". Tìm lỗi.
+AI mô tả job này là "deploy nhanh, có nút duyệt, an toàn". Tìm lỗi.
 
 ```yaml
 deploy_prod:
@@ -119,20 +107,16 @@ deploy_prod:
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Build lại** ở production và tag `latest`: chạy thứ chưa từng test, rollback không biết về đâu. Dùng `$IMAGE` (tag SHA) đã build ở `main`.
-- `rules: - when: manual` không có `if`: nút deploy production hiện ở **mọi nhánh** và MR. Thêm `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`.
-- Thiếu `environment: production`: không có lịch sử deploy, không dùng được protected environment để giới hạn người bấm.
-- `-p 8080:8080` publish ra `0.0.0.0`, đi vòng qua firewall; bind `127.0.0.1` và để Nginx đứng trước.
+Nó build lại ngay lúc deploy và gắn tag `latest`. Thứ lên production chưa từng qua test, và lúc cần lùi thì không biết lùi về đâu. Dùng `$IMAGE` đã build trên nhánh chính.
+
+`when: manual` không kèm điều kiện nào, nên nút deploy production hiện ở pipeline của mọi nhánh. Thêm `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`.
+
+Thiếu `environment: production` thì không có lịch sử deploy, và cũng không giới hạn được ai bấm.
+
+`-p 8080:8080` mở cổng ra mọi địa chỉ, đi vòng qua firewall của máy. Đổi thành `127.0.0.1:8080:8080` và để Nginx đứng trước.
 ::::
 
-## Tóm tắt
-
-- Stage lần lượt, job song song; pipeline nằm trong repo.
-- Build image một lần, tag SHA, deploy đúng image đó.
-- Protected + masked cho secret; protected environment cho production.
-- `when: manual` kèm `rules` giới hạn nhánh; rollback từ trang Environments.
-
-Đọc thêm: [Deploy Spring Boot lên VPS Linux](/posts/deploy-spring-boot-vps-systemd-nginx).
+Phần máy chủ, từ systemd tới Nginx và blue-green, có ở bài [deploy Spring Boot lên VPS Linux](https://steelreed.com/posts/deploy-spring-boot-vps-systemd-nginx/).
 
 ## Từ vựng tiếng Anh
 
@@ -143,7 +127,3 @@ deploy_prod:
 | protected variable | /prəˈtek.tɪd ˈver.i.ə.bəl/ | biến chỉ vào nhánh protected | "The production key is a protected, masked variable." |
 | manual job | /ˈmæn.ju.əl dʒɑːb/ | job chờ người bấm | "Production is a manual job on the default branch." |
 | environment | /ɪnˈvaɪ.rən.mənt/ | nơi deploy có lịch sử | "We roll back by redeploying from the Environments page." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

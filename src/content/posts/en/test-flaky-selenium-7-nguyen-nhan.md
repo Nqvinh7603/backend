@@ -1,6 +1,6 @@
 ---
 title: "Flaky Selenium tests: 7 causes and how to fix them"
-description: "Tests that pass and fail with no code change make the whole team stop trusting the suite. The seven most common causes in Selenium with Java (sleeps, wrong waits, weak locators, stale elements, shared data, order dependence, the CI environment) and how to fix each at the root."
+description: "Every morning 4 to 8 Selenium tests are red, a re-run turns them green, and then a real bug slips through because everyone thinks \"flaky again\". How to catch such a test in the act, seven common causes with their fixes, and what to do with it until it is fixed."
 date: 2026-12-14
 area: devops-tooling
 level: mid
@@ -11,6 +11,11 @@ tags: [automation-test, selenium, flaky-test, wait, ci]
 ---
 
 :::summary
+A test that is sometimes green and sometimes red always has a cause, and running it again only hides it. Most of the time the test clicks before the page is ready, or two tests share data. Run one test a few dozen times, look at the screenshot from a red run, and fix that spot. Tests you can't fix yet leave the merge gate and get an owner.
+:::
+
+The suite has 300 tests and runs every night. Every morning 4 to 8 of them are red, and a re-run turns them green. Little by little nobody opens the errors any more; red means pressing "re-run". Then one day a test is red because of a real bug. The person on duty runs it again twice, lets it through when it turns green, and the bug goes to production.
+
 ```mermaid
 flowchart LR
   F["Flaky test"] --> T["Timing: sleeps, wrong waits"]
@@ -19,35 +24,19 @@ flowchart LR
   F --> E["CI differs from local"]
 ```
 
-- A flaky test always has a cause; **retries only hide it**.
-- Most of it comes from **waiting the wrong way** and **shared data**.
-- Reproduce by **running one test many times**, then read screenshots and logs.
-- Track each test's flaky rate, **quarantine** the ones over the threshold and fix them on a deadline.
+## Catch it red once
 
-**Read on if:** your Selenium suite turns a few tests red every night and nobody trusts it any more.
-:::
+Reading the test and guessing tends to take a morning and fix the wrong thing. Pick one test that fails often, run it 20 to 50 times in a row, and save a screenshot, the HTML and the console log whenever it is red. The screenshot usually tells you at once: the spinner is still turning, a cookie banner covers the button, or the page is showing its mobile version.
 
-## 1. The problem
+If it never turns red when repeated, that is a clue too. The test may only fail when it runs together with others, or only on the CI machine.
 
-A 300-test suite runs every night. Every morning 4–8 tests are red, and a re-run turns them green. Soon everyone clicks "re-run" instead of reading the error, and a real bug reaches production because "it's probably flaky again".
+## The test clicks before the page is ready
 
-## 2. Seven causes
+The first cause is `Thread.sleep`. Two seconds are too few on a slow machine and wasted on a fast one. Wait for a condition instead, with an explicit wait.
 
-### 2.1 `Thread.sleep`
+The second is waiting for the wrong condition. `presenceOfElementLocated` only says the element is in the page, and a spinner may still be covering it. If you want to click, wait for `elementToBeClickable`, and for the spinner to disappear. Turn implicit waits off as well, because [mixing the two kinds](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) makes the waiting time hard to predict.
 
-A fixed sleep is too short on a slow machine and wasted on a fast one. Replace it with an explicit wait on a condition. Details: [implicit, explicit and fluent waits](https://steelreed.com/en/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
-
-### 2.2 Waiting for the wrong condition, or mixing implicit and explicit waits
-
-`presenceOfElementLocated` only says the element is in the DOM, not that it can be clicked. If a spinner still covers it, the click misses. Wait for `elementToBeClickable` or for the spinner to disappear. Turn implicit waits off.
-
-### 2.3 Locators tied to layout
-
-Absolute XPath, generated classes, "the nth item". A small layout change breaks them, or worse, they find a different element. Use `data-testid`. Details: [choosing stable locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/).
-
-### 2.4 Stale elements
-
-Holding a `WebElement` across a re-render (filtering a table, a React re-render). Keep the `By` and find again once the page is stable.
+The third is holding on to an element for too long. You find the first row of a table, click a filter, the table is drawn again, and the element in your hand is no longer on the page. Selenium throws `StaleElementReferenceException`. Keep the locator (`By`), wait for the old table to go, and find it again:
 
 ```java
 WebElement old = driver.findElement(FIRST_ROW);
@@ -56,50 +45,43 @@ wait.until(ExpectedConditions.stalenessOf(old));
 String text = wait.until(ExpectedConditions.visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-Details: [StaleElementReferenceException](https://steelreed.com/en/interview/automation-testing/selenium-stale-element-flaky-tests/).
+This is right when the table is drawn completely anew. Some pages only change the text inside the old row, and then `stalenessOf` waits in vain, so wait for the content instead. There are more examples in [this question on stale elements](https://steelreed.com/en/interview/automation-testing/selenium-stale-element-flaky-tests/).
 
-### 2.5 Shared data
+## Finding the wrong element
 
-Every test logs in with the same account and the same cart. Run them in parallel and they step on each other. Each test creates its own data through the API with a unique suffix. Details: [test data and environment config](https://steelreed.com/en/interview/automation-testing/automation-test-data-environment-config/).
+The fourth is a locator tied to the layout: an XPath from the root of the page, a class generated by the build tool, or "the third button". Add one banner and it points at a different button, and sometimes the test stays green because the wrong click causes no error. Ask the developers to add `data-testid` in the places tests use. [Choosing stable locators](https://steelreed.com/en/interview/automation-testing/selenium-locator-strategy-stable-selectors/) covers the case where you can't change the HTML.
 
-### 2.6 Order-dependent tests
+## One test breaks another
 
-Test B uses the order test A created. Run B alone, or change the order, and it fails. Each test must set up its own preconditions.
+The fifth is shared data. When every test logs in with the same account and they run in parallel, one adds an item to the cart while another is counting the cart. Let each test create its own account and data through the API, with a unique suffix in the names.
 
-### 2.7 CI differs from your machine
+The sixth is depending on order. Test B uses the order created by test A, so B alone is red. Try shuffling the order and those tests give themselves away. [Test data and environment config](https://steelreed.com/en/interview/automation-testing/automation-test-data-environment-config/) shows a way to organise both.
 
-Headless opens a small window so the page shows its mobile layout, CI machines are slower, and parallel tests fight for CPU. Set `--window-size=1920,1080` and cap parallel sessions to the CPU you have. Details: [running headless on GitHub Actions](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/).
+## Red only on CI
 
-## 3. The process
+The seventh is a CI machine that differs from yours. In headless mode the window is small, the page switches to its mobile version, and the button you need is inside a hidden menu. Set `--window-size=1920,1080`. CI machines also have less CPU, and with many browsers open at once every one of them is slow, so limit the number of sessions to the number of CPUs. The full setup is in [running headless on GitHub Actions](https://steelreed.com/en/interview/automation-testing/selenium-headless-ci-github-actions/).
 
-| Step | What to do |
-| --- | --- |
-| Detect | record every run, compute each test's failure rate |
-| Reproduce | run it 20–50 times with screenshots, HTML, console logs |
-| Quarantine | take tests over the threshold out of the merge gate, give them an owner |
-| Fix | fix the root cause from the 7 groups above, don't raise timeouts blindly |
-| Prevent | ban `Thread.sleep` with a lint rule, review test code |
+## Until it is fixed
 
-## 4. Exercise
+Record each test's result every night so you know which ones fail often. A test that fails more than the limit your team agreed on leaves the merge gate, keeps running every night, and gets an owner and a deadline. Without a deadline the quarantine turns into a graveyard, and what those tests used to check is no longer checked by anyone.
 
-### Exercise 1: a test that flips
+Raising a timeout to get past it only moves the red to another day. As for `Thread.sleep`, block it with a lint rule so newcomers don't bring it back.
 
-The "add to cart" test fails about 1 in 10 runs on CI with `ElementClickInterceptedException`. It has never failed locally. How do you investigate and fix it?
+## Exercises
+
+### Exercise 1: Red once in ten runs
+
+The "add to cart" test is red in about 1 of 10 runs on CI with `ElementClickInterceptedException`. It has never been red on a local machine. How do you investigate and fix it?
 
 ::::deep[Solution to Exercise 1]
-This exception means another element covered the button at click time, usually a spinner, a toast or a cookie banner. CI is slower, so the spinner stays longer. Check the failure screenshot to see what covers it. Fix: wait for `invisibilityOfElementLocated(spinner)` and then `elementToBeClickable(button)`; dismiss the cookie banner once during setup or set the consent cookie in code. Don't work around it with a JavaScript click, because real users are covered too.
+The error means that at the moment of the click another element was lying over the button, usually a spinner, a toast or a cookie banner. The CI machine is slower, so the spinner stays longer, which is why you never see it locally. Look at the screenshot of a red run to know which one it was.
+
+If it is the spinner, wait for `invisibilityOfElementLocated(spinner)` and then `elementToBeClickable(button)`. If it is the cookie banner, close it once during setup, or set the consent cookie beforehand.
+
+Don't get around it by clicking through JavaScript. That can click a covered button, and a real user can't.
 ::::
 
-## Summary
-
-- Flakiness has a concrete cause; retries are a bandage.
-- Wait on conditions, turn implicit waits off, drop `Thread.sleep`.
-- `data-testid` locators, keep the `By`, find again after a re-render.
-- Each test creates its own data and doesn't depend on order.
-- CI: a fixed window size and as many parallel sessions as the machine can take.
-- Measure, quarantine and fix on a deadline so the team trusts the suite again.
-
-Previous post: [an automation testing roadmap with Java for beginners](https://steelreed.com/en/posts/lo-trinh-automation-test-java/). All interview questions: [Testing: Manual and Automation](https://steelreed.com/en/interview/automation-testing/).
+If you are new to Selenium, see the [automation testing roadmap with Java](https://steelreed.com/en/posts/lo-trinh-automation-test-java/). If you have an interview coming up, there is a [question set for testers](https://steelreed.com/en/interview/automation-testing/).
 
 ## English vocabulary
 

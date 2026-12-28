@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Thiết kế DR trên AWS: RTO, RPO và 4 chiến lược"
-description: "Chọn chiến lược disaster recovery trên AWS theo RTO và RPO: backup & restore, pilot light, warm standby và multi-site; dịch vụ dùng cho từng cách, failover bằng Route 53, và những lý do khiến DR không chạy khi cần."
+description: "Một shop online xoá nhầm bảng đơn hàng, restore mất 4 giờ và mất luôn 18 giờ đơn. Cách hỏi ra hai con số RTO và RPO, chọn một trong bốn mức dự phòng trên AWS cho vừa tiền, và những chỗ khiến lúc chuyển region không chạy."
 date: 2026-12-11
 area: devops-tooling
 level: senior
@@ -12,6 +12,21 @@ tags: [aws, disaster-recovery, availability, rto, rpo]
 ---
 
 :::summary
+Trước khi chọn dịch vụ nào, hỏi người làm kinh doanh hai câu: ngừng bao lâu thì chịu được, và mất bao nhiêu phút dữ liệu thì chịu được. Có hai con số đó và ngân sách thì chọn mức rẻ nhất còn đạt. Multi-AZ không cứu được khi xoá nhầm hay khi mất cả region, và bản dự phòng chưa từng diễn tập thì đừng tính là có.
+:::
+
+Một shop online chạy ở region Singapore, database là RDS bật Multi-AZ, mỗi ngày có người bấm một bản snapshot. Backup tự động thì đang tắt. Một buổi chiều, ai đó xoá nhầm bảng đơn hàng. Multi-AZ chép ngay lệnh xoá đó sang bản dự phòng. Restore từ snapshot mất 4 giờ, và 18 giờ đơn hàng kể từ lúc bấm snapshot thì mất hẳn. Trước hôm đó chưa ai từng thử restore.
+
+Bản sao nào chép theo thời gian thực cũng chép luôn cả lỗi. Multi-AZ giữ cho bạn khi một trung tâm dữ liệu hỏng, còn xoá nhầm thì phải có backup tự động của RDS để quay về đúng phút trước khi lệnh xoá chạy. Bật nó lên là việc của hôm nay, chưa cần bàn tới region thứ hai.
+
+## Hai con số phải hỏi trước
+
+Rồi sếp hỏi "Singapore sập cả region thì sao". Đừng trả lời bằng tên dịch vụ vội. Hỏi lại hai điều. Ngừng bao lâu thì chịu được, con số đó là RTO. Mất bao nhiêu phút dữ liệu thì chịu được, con số đó là RPO. Ở vụ vừa rồi, RTO thực tế là 4 giờ, RPO là 18 giờ, chỉ là chẳng ai từng đồng ý với hai số đó.
+
+Ai cũng sẽ nói "không được mất gì cả". Đưa kèm giá tiền thì câu trả lời thực tế hơn nhiều. Chốt xong thì ghi lại, có người ký.
+
+## Bốn mức, từ rẻ tới đắt
+
 ```mermaid
 flowchart TD
   B["Business: RTO, RPO, ngân sách"] --> C{"RPO dưới vài phút?"}
@@ -23,94 +38,51 @@ flowchart TD
   W -->|"có"| MS["Multi-site"]
 ```
 
-- **RTO**: bao lâu thì chạy lại. **RPO**: mất tối đa bao nhiêu phút dữ liệu.
-- Bốn chiến lược đi từ rẻ, chậm (backup & restore) tới đắt, nhanh (multi-site).
-- Chọn cái **rẻ nhất vẫn đạt** con số business ký, không chọn cái "xịn" nhất.
-- Multi-AZ chống mất một AZ, **không** phải DR cho mất region hay xoá nhầm.
-- DR chưa diễn tập là DR chưa có: restore thử ít nhất mỗi quý.
+Rẻ nhất là backup and restore. AWS Backup chép bản sao sang region khác, có chuyện thì dựng lại tất cả bằng Terraform. Mất vài giờ, và mất dữ liệu từ lần backup cuối. Công cụ nội bộ thì chừng này là đủ.
 
-**Đọc tiếp nếu:** sếp hỏi "region Singapore sập thì sao?" và bạn chưa có con số để trả lời.
-:::
+Pilot light giữ sẵn phần khó dựng nhất là dữ liệu: một read replica ở region kia, hoặc Aurora Global Database. App thì tắt, khi cần mới bật lên. Dữ liệu mất vài giây tới vài phút, chạy lại sau vài chục phút, tiền thêm chủ yếu là cái database phụ. Phần lớn hệ thống bán hàng cỡ vừa mình sẽ bắt đầu ở đây.
 
-## 1. Vấn đề
+Warm standby là pilot light mà app đã chạy sẵn vài máy, chuyển sang chỉ còn là tăng số máy, mất vài phút. Đắt nhất là multi-site, hai region cùng nhận khách. Tiền gần gấp đôi, và khó hơn nữa là hai nơi cùng ghi một đơn hàng thì ai đúng. Chỉ nên đi tới đó khi mỗi phút ngừng đắt hơn cả hai thứ cộng lại.
 
-Một shop online chạy ở một region, RDS Multi-AZ, mỗi ngày một snapshot tay; backup tự động (khôi phục theo thời điểm) đang tắt. Một lần xoá nhầm bảng đơn hàng: Multi-AZ chép luôn lệnh xoá, restore snapshot mất 4 giờ và mất 18 giờ đơn hàng. Không ai từng thử restore.
+## Kịch bản cho đêm phải chuyển
 
-## 2. Ý chính
-
-DR giống phương án mất điện của bệnh viện. Phòng khám nhỏ có hộp nến; bệnh viện lớn có máy phát chạy sẵn. Câu hỏi không phải "cách nào tốt nhất" mà "mất điện bao lâu thì chấp nhận được, và trả bao nhiêu cho điều đó".
-
-| Chiến lược | Region phụ có gì | RTO / RPO gần đúng | Chi phí thêm |
-| --- | --- | --- | --- |
-| Backup & restore | backup copy sang | giờ / giờ | thấp nhất |
-| Pilot light | DB replicate, app tắt | chục phút / phút | DB phụ |
-| Warm standby | bản thu nhỏ đang chạy | phút / giây | DB + vài máy |
-| Multi-site | bản đầy đủ nhận traffic | gần 0 / gần 0 | gần gấp đôi |
-
-### 2.1 Mỗi cách dùng dịch vụ gì?
-
-- **Backup & restore**: AWS Backup copy sang region khác, Terraform dựng lại toàn bộ.
-- **Pilot light**: RDS cross-region read replica hoặc Aurora Global Database; S3 Cross-Region Replication.
-- **Warm standby**: thêm ASG hoặc ECS service ở region phụ với số máy nhỏ.
-- **Multi-site**: Route 53 latency routing, DynamoDB global tables hoặc thiết kế ghi tránh xung đột.
-
-### 2.2 Chọn thế nào?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| Pilot light: RPO phút, RTO chục phút, ngân sách vừa | chỉ là tool nội bộ chịu được nửa ngày |
-| Multi-site: mỗi phút ngừng mất rất nhiều tiền | team chưa xử lý được ghi trùng giữa hai region |
-
-### 2.3 Người phỏng vấn hay xoáy vào đâu?
-
-- **Failover phụ thuộc chính region đang hỏng**: sửa bản ghi DNS bằng tay cần control plane của Route 53, vốn chạy ở us-east-1. Nên dùng bản ghi failover kèm health check đặt sẵn: chúng tự chuyển ở data plane, không cần gọi API.
-- **Split brain**: region cũ sống lại mà vẫn nhận ghi thì có hai primary lệch nhau. Chặn bản cũ (dừng app, chặn ghi) trước khi promote.
-- **Quay về (failback)**: sau khi promote, primary cũ đã lỗi thời. Dựng lại nó làm replica của primary mới, chờ bắt kịp, chuyển trong một khung giờ đã lên lịch, và đối soát phần ghi chưa kịp replicate.
-- Đánh đổi: RPO càng nhỏ thì replication càng gần đồng bộ, trả bằng độ trễ ghi và tiền.
-
-## 3. Runbook failover mẫu
+Lúc cần tới thì mọi người đang hoảng, nên từng bước phải viết sẵn:
 
 ```text
 # Pilot light: ap-southeast-1 sập, chuyển sang ap-southeast-2
 1. Xác nhận sự cố ở mức region (AWS Health, nhiều AZ cùng lỗi)   # không failover vì một AZ
 2. Promote read replica ở ap-southeast-2 thành DB chính          # ghi lại giờ, đối soát sau
-3. terraform apply -var="dr_active=true" trong envs/dr            # dựng ECS, ALB từ code
+3. terraform apply -var="dr_active=true" trong envs/dr            # nâng số task ECS từ 0; ALB đã có sẵn
 4. Kiểm /actuator/health, chạy smoke test đặt hàng
-5. Route 53: đổi bản ghi failover sang ALB của region phụ          # TTL thấp đặt sẵn
+5. Xem Route 53 đã trỏ sang ALB của region phụ chưa (dig)         # health check tự chuyển, TTL thấp đặt sẵn
 6. Báo khách, theo dõi lỗi và độ trễ 1 giờ đầu
 ```
 
-Nền tảng khác: GCP và Azure có cùng bốn mức; tên dịch vụ khác, cách nghĩ giống hệt.
+Bước 5 cố tình không có ai sửa DNS bằng tay. API sửa bản ghi của Route 53 chạy ở us-east-1, đúng lúc sự cố lớn có thể không gọi được. Bản ghi failover kèm health check thì đặt sẵn từ trước, và việc chuyển hướng theo health check vẫn chạy khi API đó hỏng. Vì vậy ALB ở region phụ cũng phải dựng sẵn, có chỗ cho bản ghi trỏ tới.
 
-## 4. Làm việc với AI
+Để ý luôn state của Terraform. Nếu bucket state nằm ở Singapore thì lúc Singapore sập, bước 3 không chạy được.
 
-**Giao cho AI:** viết runbook từ sơ đồ hạ tầng, sinh Terraform cho region phụ, ước tính chi phí từng chiến lược.
+## Những chỗ hay hỏng
 
-**Tự kiểm:**
+Thứ thiếu ở region phụ thường rất nhỏ: image chưa chép sang ECR bên đó, secret chưa có, key KMS không dùng được, hoặc quota EC2 của account ở region ấy chỉ đủ vài máy. Đọc sơ đồ thì không thấy, chạy thử mới thấy.
 
-- [ ] RTO và RPO là con số business đã ký, ghi trong tài liệu.
-- [ ] Đã restore thử backup sang region phụ trong quý này, đo được thời gian.
-- [ ] Image ECR, secret, AMI, key KMS đều có ở region phụ.
-- [ ] Quota EC2, RDS ở region phụ đủ cho tải thật.
+Nguy hiểm hơn là Singapore sống lại trong lúc bạn đã ghi ở nơi mới. Hai database cùng nhận ghi thì dữ liệu lệch nhau, gỡ rất khổ. Phải chặn ghi ở bản cũ trước khi đưa bản mới lên làm chính. Lúc quay về cũng vậy, dựng bản cũ thành replica của bản mới, đợi nó đuổi kịp rồi chuyển vào một giờ đã hẹn. Những đơn chưa kịp chép sang lúc sự cố thì phải đối soát tay.
 
-## 5. Bài tập
+Mỗi quý chạy thử một lần, bấm giờ, ghi số đo được bên cạnh số đã ký. Lần đầu gần như chắc chắn sẽ không đạt, và biết điều đó trong giờ hành chính thì vẫn hơn. Các câu hay bị hỏi thêm về phần này có ở [trang phỏng vấn DR](https://steelreed.com/interview/devops/aws-disaster-recovery-strategies-rto-rpo/).
+
+## Bài tập
 
 ### Bài 1: Chọn giữa hai thiết kế AI đưa
 
-Hệ thống đặt lịch khám: RTO 1 giờ, RPO 5 phút, ngân sách DR tối đa 20% chi phí hiện tại. AI đề xuất (A) multi-site active/active, hoặc (B) snapshot RDS mỗi 4 giờ copy sang region khác. Chọn gì?
+Hệ thống đặt lịch khám cần RTO 1 giờ, RPO 5 phút, tiền thêm cho DR tối đa 20% chi phí hiện tại. AI đưa hai phương án: (A) multi-site, hai region cùng chạy; (B) snapshot RDS mỗi 4 giờ rồi chép sang region khác. Bạn chọn gì?
 
 ::::deep[Lời giải Bài 1]
-- (A) đạt số nhưng gần gấp đôi chi phí, vượt ngân sách; ghi ở hai region còn cần xử lý xung đột lịch hẹn.
-- (B) rẻ nhưng RPO tới 4 giờ, không đạt 5 phút.
-- Chọn **pilot light**: Aurora Global Database hoặc RDS cross-region replica (RPO giây tới phút), app dựng bằng Terraform trong RTO 1 giờ. Điều kiện đổi lựa chọn: RTO xuống vài phút thì lên warm standby.
+Không chọn cái nào. (A) đạt cả hai số nhưng tốn gần gấp đôi, và phải giải thêm chuyện hai region cùng nhận một lịch hẹn. (B) rẻ nhưng có thể mất tới 4 giờ dữ liệu, trong khi chỉ được mất 5 phút.
+
+Pilot light vừa với đề bài: Aurora Global Database hoặc RDS cross-region replica giữ dữ liệu trễ vài giây tới vài phút, app bật lên bằng Terraform trong vòng 1 giờ. Nhớ tính giá database phụ xem có nằm trong 20% không, và theo dõi độ trễ của replica, vượt 5 phút là phải báo động.
+
+Nếu sau này RTO rút xuống còn vài phút thì để app chạy sẵn ở region phụ, thành warm standby.
 ::::
-
-## Tóm tắt
-
-- Chốt RTO, RPO, ngân sách trước, rồi mới chọn chiến lược.
-- Bốn mức: backup & restore, pilot light, warm standby, multi-site.
-- Replicate chép cả lỗi; xoá nhầm cần point-in-time restore.
-- Chưa diễn tập thì chưa có DR.
 
 ## Từ vựng tiếng Anh
 
@@ -119,9 +91,5 @@ Hệ thống đặt lịch khám: RTO 1 giờ, RPO 5 phút, ngân sách DR tối
 | recovery time objective | /rɪˈkʌv.ɚ.i taɪm əbˈdʒek.tɪv/ | thời gian chạy lại tối đa | "Our RTO is one hour." |
 | recovery point objective | /rɪˈkʌv.ɚ.i pɔɪnt əbˈdʒek.tɪv/ | lượng dữ liệu mất tối đa | "An RPO of five minutes needs continuous replication." |
 | pilot light | /ˈpaɪ.lət laɪt/ | chỉ giữ phần lõi chạy sẵn | "We run a pilot light in a second region." |
-| failover | /ˈfeɪlˌoʊ.vɚ/ | chuyển sang hệ dự phòng | "Failover is a Route 53 change plus a replica promotion." |
+| failover | /ˈfeɪlˌoʊ.vɚ/ | chuyển sang hệ dự phòng | "Failover is a replica promotion; Route 53 health checks move the traffic." |
 | game day | /ɡeɪm deɪ/ | buổi diễn tập sự cố | "We run a DR game day every quarter." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

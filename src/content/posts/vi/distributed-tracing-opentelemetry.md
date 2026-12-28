@@ -1,6 +1,6 @@
 ---
 title: "Distributed tracing với OpenTelemetry: trace, span, traceparent và sampling"
-description: "Một request đi qua gateway, booking, payment và Kafka thì debug thế nào: trace và span, header W3C traceparent, chọn giữa spring-boot-starter-opentelemetry của Spring Boot 4, Java agent và starter của OTel, OTLP và Collector, head và tail sampling có cấu hình Collector đã chạy thử, nối log với trace, duyệt cấu hình tracing do AI viết."
+description: "Khách báo đặt phòng mất 3 giây, request đi qua năm service và không dòng log nào nối được với dòng nào. Cách một mã trace đi theo request qua HTTP, qua thread, qua Kafka, cấu hình trên Spring Boot 4, và nên giữ lại bao nhiêu trace."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,21 +11,7 @@ tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  G["gateway"] -->|"traceparent"| B["booking"]
-  B -->|"traceparent"| P["payment"]
-  G & B & P -->|"OTLP"| C["Collector: sampling"]
-  C --> S["Kho + giao diện"]
-```
-
-- **Trace** là hành trình một request (`trace_id` 16 byte); **span** là một đoạn việc (`span_id` 8 byte, có cha).
-- `traceparent` đúng: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`, hex chữ thường; bản sai định dạng bị bỏ qua.
-- Context nằm trong `ThreadLocal`: mất khi nhảy thread, qua broker hay outbox nếu không ai mang theo.
-- Spring Boot 4 có `spring-boot-starter-opentelemetry`, mặc định giữ 10% trace; Java agent phủ nhiều thư viện hơn. Chỉ chọn một.
-- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling giữ lỗi nhưng Collector có trạng thái, routing theo trace id.
-
-**Đọc tiếp nếu:** bạn có từ ba service trở lên gọi nhau, hoặc sắp duyệt cấu hình tracing, sampling do AI viết.
+Tracing gắn cho mỗi request một mã, và mọi service trên đường đi đều ghi lại đoạn việc của mình dưới mã đó. Trace hay đứt ở những chỗ không ai mang mã theo: thread khác, Kafka, bảng outbox. Spring Boot 4 mặc định chỉ giữ 10% số trace, nên trước khi cần tới một request lỗi cụ thể, hãy quyết định xem bạn muốn giữ những trace nào.
 :::
 
 ::::sheet
@@ -90,32 +76,29 @@ Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling*
 - Mỗi service một tỷ lệ sampling riêng: trace bị khuyết đoạn.
 ::::
 
-## 1. Vấn đề
+Khách nhắn là đặt phòng mất 3 giây. Request đó đi qua gateway, booking-service, payment-service, một topic Kafka rồi tới notification-service. Năm service ghi năm luồng log. Mở từng cái ra thì cái nào cũng có hàng nghìn dòng trong phút đó, và không có gì cho biết dòng nào là của người khách này.
 
-Khách báo đặt phòng mất 3 giây. Request đi qua gateway → booking-service → payment-service → Kafka → notification-service; năm service ghi năm luồng log riêng, không dòng nào cho biết thuộc request nào.
+## Một mã đi theo request
 
-## 2. Ý chính
+Service đầu tiên nhận request sẽ sinh ra một mã, gọi là trace id. Từ đó mỗi đoạn việc, như một lần gọi HTTP hay một lần gửi message, được ghi thành một span: bắt đầu lúc nào, kéo dài bao lâu, do span nào gọi ra. Gom mọi span có chung trace id rồi xếp theo cha con thì được bức tranh của đúng request đó, và 3 giây nằm ở đâu là nhìn thấy ngay.
 
-Mỗi service chỉ thấy đoạn của mình. Cần một id đi theo request qua mọi ranh giới, và mỗi bước ghi lại cha của nó: như vận đơn của một kiện hàng, mỗi kho đóng một dấu có giờ vào, giờ ra, kèm số vận đơn. Chuẩn header là **W3C Trace Context**, nên Go, Node.js, .NET hay proxy đều đọc cùng `traceparent`.
+Mã này đi từ service này sang service kia trong header `traceparent`:
 
-| Ranh giới | Context đi bằng | Hay đứt vì |
-| --- | --- | --- |
-| HTTP, gRPC | header `traceparent` | tự ghép header, client tạo bằng `new` không có instrumentation |
-| Thread khác trong process | `ThreadLocal` được bọc lại | `@Async`, executor tự tạo không bọc |
-| Kafka, RabbitMQ | header của message | outbox relay tự viết, consumer xử lý theo lô |
+```text
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+```
 
-### 2.1 Instrument bằng gì, giữ bao nhiêu?
+Bốn phần là phiên bản, trace id, id của span đang gọi, và cờ cho biết trace này có được giữ lại không. Đây là chuẩn của W3C nên service viết bằng Go hay Node.js cũng đọc được. Sai định dạng thì bên nhận lặng lẽ bỏ qua rồi mở trace mới, nên đừng tự ghép chuỗi này bằng tay.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `spring-boot-starter-opentelemetry` | app Spring Boot 4, cấu hình trong `application.yml` | cần span cho thư viện không hỗ trợ Micrometer Observation |
-| Java agent của OTel | phủ nhiều thư viện, không sửa code | native image, đã có agent APM khác |
-| Head sampling `parentbased` | luôn bật, tỷ lệ chỉ đặt ở gateway | phải giữ chắc mọi trace lỗi |
-| Tail sampling ở Collector | giữ mọi trace lỗi, chậm, luồng thanh toán | vài trăm request/giây: giữ 100% với hạn lưu ngắn rẻ hơn |
+```mermaid
+flowchart LR
+  G["gateway"] -->|"traceparent"| B["booking"]
+  B -->|"traceparent"| P["payment"]
+  G & B & P -->|"OTLP"| C["Collector: sampling"]
+  C --> S["Kho + giao diện"]
+```
 
-Mỗi service **một** cách instrument: agent chạy chung với starter là span trùng, hai trace id cho một request. Span name là route template (`GET /bookings/{id}`), id để trong attribute.
-
-## 3. Trong Spring Boot
+## Bật lên trong Spring Boot 4
 
 ```yaml
 # build: org.springframework.boot:spring-boot-starter-opentelemetry
@@ -136,60 +119,55 @@ management:
           endpoint: http://otel-collector:4318/v1/traces
 ```
 
-Log Logback có sẵn `[traceId-spanId]`. HTTP client tạo từ `RestClient.Builder` được inject, không `new`. Ngôn ngữ khác: Go dùng `go.opentelemetry.io/otel` và `otelhttp`; Node.js có `@opentelemetry/auto-instrumentations-node`.
+Có dependency và đoạn cấu hình này thì HTTP đi vào và đi ra đều có span, còn log tự có thêm `[traceId-spanId]`. Điều kiện là HTTP client phải tạo từ `RestClient.Builder` do Spring đưa cho. Client bạn tự `new` thì không ai gắn header giúp.
 
-::::deep[Tail sampling và vận hành Collector]
-- Tail sampling quyết định **sau** khi đủ mọi span của trace, nên mọi span của một trace phải tới **cùng** một Collector. Hai tầng: Collector agent (sidecar, DaemonSet) với exporter `loadbalancing` theo `traceID`, rồi nhóm Collector chạy `tail_sampling`.
-- SDK phải gửi 100% span tới Collector: với Spring Boot 4 đặt `probability: 1.0`, vì mặc định chỉ 10%.
-- Chính sách hay dùng: giữ 100% trace lỗi, 100% trace trên 2 giây, 100% trace có `payment-service`, 5% phần còn lại.
-- Theo dõi metric `otelcol_processor_tail_sampling_*` và bộ nhớ Collector; quá tải thì thêm head sampling ở gateway.
-- Processor `redaction` xoá email, token khỏi attribute trước khi lưu.
-::::
+Cách khác là chạy app kèm Java agent của OpenTelemetry (`-javaagent`). Nó phủ nhiều thư viện hơn mà không phải sửa code, đổi lại không dùng được với native image. App Spring Boot 4 thì mình bắt đầu bằng starter, khi nào thiếu span ở một thư viện quan trọng mới tính tới agent. Chỉ chọn một, vì chạy cả hai là mỗi việc bị ghi hai lần.
 
-## 4. Làm việc với AI
+Đặt tên span theo mẫu đường dẫn, `GET /bookings/{id}`, còn id thật để trong attribute. Tên mà chứa id thì mỗi đơn thành một tên riêng, không gộp lại để so sánh được nữa.
 
-**Giao cho AI:** cấu hình Collector, sinh traffic thử (một request lỗi, một chậm, một thành công), tóm tắt waterfall dài thành "chậm ở đâu, chờ ai".
+## Những chỗ trace bị đứt
 
-**Tự kiểm trong code AI viết:**
+Bên trong một process, mã trace nằm ở `ThreadLocal`, nghĩa là nó dính vào thread đang chạy. Việc nhảy sang thread khác thì mã ở lại. Dòng `propagate-context: true` lo cho `@Async` chạy trên executor của Spring Boot. Executor bạn tự tạo thì phải tự bọc.
 
-- [ ] Mỗi service một cách instrument; không vừa `-javaagent` vừa starter.
-- [ ] Không tự ghép `traceparent`; HTTP client tạo từ builder có instrumentation.
-- [ ] Span name là route template, không chứa id.
-- [ ] Sampler `parentbased` ở mọi service; biết mặc định là 10% (Spring) hay 100% (agent).
-- [ ] `@Async`, executor tự tạo, outbox relay đều mang context.
+Qua Kafka thì mã đi trong header của message. Spring Kafka làm được việc này nhưng mặc định đang tắt, phải bật cả hai đầu: `spring.kafka.template.observation-enabled` bên gửi và `spring.kafka.listener.observation-enabled` bên nhận.
 
-## 5. Bài tập
+Khó thấy nhất là bảng outbox. Request ghi message vào bảng rồi trả lời khách, một job khác lát sau mới đọc bảng và gửi đi. Lúc đó request gốc đã xong từ lâu, job chẳng biết gì về trace của nó. Muốn nối lại thì lưu luôn `traceparent` vào bảng cùng với message, lúc gửi thì đặt lại vào header.
+
+## Giữ lại bao nhiêu
+
+Ở 2.000 request mỗi giây, ghi hết là khoảng 3,5 TB mỗi ngày. Vì vậy Spring Boot mặc định chỉ giữ 10%. Service đầu tiên quyết định, các service sau làm theo, cách này gọi là head sampling. Nó rẻ, và trace nào đã giữ thì giữ trọn. Dở ở chỗ lúc quyết định chưa ai biết request sẽ chậm hay lỗi, nên người khách 3 giây ở đầu bài có chín phần mười khả năng không để lại trace nào.
+
+Tail sampling thì đợi trace chạy xong mới quyết. Collector giữ mọi trace lỗi, mọi trace quá 2 giây, và chừng 5% phần còn lại. Muốn vậy app phải gửi hết về, tức là đặt `probability: 1.0`, và mọi span của một trace phải về cùng một Collector. Chạy nhiều Collector thì cần thêm một lớp phía trước chia theo trace id, lại thêm thứ phải trông.
+
+Hệ thống chỉ vài trăm request mỗi giây thì mình giữ 100% và để hạn lưu ngắn. Lớn hơn mà lỗi nào cũng cần tra thì mới dựng tail sampling. Cách nào cũng nên trả `traceId` trong response lỗi, để khi khách báo bạn có mã mà dán vào ô tìm kiếm.
+
+## Bài tập
 
 ### Bài 1: Duyệt filter chuyển tiếp `traceparent`
 
-Gateway không chạy agent. AI viết filter "giữ nguyên trace qua mọi service": đọc `traceparent` đến, thiếu thì sinh mới, rồi gửi **nguyên header đó** xuống booking-service. Gateway nhận `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. Header gửi xuống phải trông thế nào, filter sai ở đâu?
+Gateway không chạy agent. AI viết cho nó một filter "giữ nguyên trace qua mọi service": đọc `traceparent` tới, thiếu thì sinh mới, rồi gửi nguyên header đó xuống booking-service. Gateway nhận được `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. Header gửi xuống phải trông thế nào, và filter sai ở đâu?
 
 ::::deep[Lời giải Bài 1]
-- Trace id `4bf92f3577b34da6a3ce929d0e0e4736`, parent span `00f067aa0ba902b7`, flags `01`: đã được sample.
-- Gateway phải tạo span của nó với span id mới, ví dụ `53995c3f42cd8ad8`, và gửi `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: trace id giữ nguyên, parent-id là span **của gateway**.
-- Filter chuyển nguyên header nên booking-service nhận nhầm cha, cây span thiếu tầng gateway. Sửa: dùng `W3CTraceContextPropagator` hoặc chạy agent, không tự ghép chuỗi.
-- Parent-id toàn số 0 là không hợp lệ: header bị bỏ qua, trace mới bắt đầu.
+Gateway phải tạo span của chính nó với một id mới, ví dụ `53995c3f42cd8ad8`, rồi gửi `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`. Trace id và cờ giữ nguyên, phần thứ ba là span của gateway.
+
+Filter chuyển nguyên header nên booking-service nhận nhầm cha. Trace vẫn liền nhưng tầng gateway biến mất, thời gian nằm ở gateway không ai thấy.
+
+Sửa bằng `W3CTraceContextPropagator` hoặc cho gateway chạy agent. Nếu vẫn tự ghép thì nhớ span id toàn số 0 là không hợp lệ, bên nhận sẽ bỏ qua cả header.
 ::::
 
-### Bài 2: Đọc trace bị đứt ở Kafka
+### Bài 2: Trace dừng lại ở Kafka
 
-Trên giao diện, trace của `POST /bookings` dừng ở span `send booking-created`; phần notification-service xuất hiện thành trace riêng. Sự việc bắt đầu sau khi AI "dọn" code gửi message sang một outbox relay. Liệt kê nguyên nhân và cách kiểm.
+Trace của `POST /bookings` dừng ở span `send booking-created`, phần notification-service hiện thành một trace riêng. Chuyện bắt đầu sau khi AI "dọn" code gửi message sang một outbox relay. Có những nguyên nhân nào, và bạn kiểm ra sao?
 
 ::::deep[Lời giải Bài 2]
-- Message không mang `traceparent`: xem bằng `kafka-console-consumer --property print.headers=true`. Outbox relay đọc DB rồi gửi nên context của request gốc không còn. Sửa: lưu `traceparent` vào bảng outbox lúc ghi, đặt lại vào header khi gửi.
-- notification-service tắt instrumentation Kafka: xem log khởi động.
-- Consumer xử lý theo lô: một span xử lý message từ nhiều trace, instrumentation dùng **span link** thay vì quan hệ cha con; mở link để tới trace gốc.
+Xem message có header không trước đã: `kafka-console-consumer --property print.headers=true`. Không thấy `traceparent` thì lỗi ở relay, nó đọc bảng rồi gửi mà không mang theo gì. Lưu `traceparent` vào bảng outbox lúc ghi, đặt lại vào header lúc gửi.
+
+Có header mà trace vẫn tách thì xem bên nhận: notification-service đã bật observation cho listener chưa.
+
+Nếu consumer đọc theo lô thì tách ra là bình thường. Một span xử lý message của nhiều request nên không thể có một cha, instrumentation dùng span link để nối. Mở link đó là tới trace gốc.
 ::::
 
-## Tóm tắt
-
-- Trace là hành trình, span là một đoạn có cha; `traceparent` mang context qua HTTP và message.
-- Context mất ở thread khác, broker, outbox nếu không ai mang theo.
-- Mỗi service một cách instrument; span name là route template.
-- Head sampling rẻ nhưng bỏ sót lỗi; tail sampling cần routing theo trace id.
-- Spring Boot 4 mặc định giữ 10%; tail sampling cần SDK gửi 100%.
-
-Đọc thêm: [Observability cho LLM call](/posts/observability-cho-llm-call).
+Trace của một lần gọi LLM có thêm vài thứ riêng, xem [Observability cho LLM call](https://steelreed.com/posts/observability-cho-llm-call/).
 
 ## Từ vựng tiếng Anh
 

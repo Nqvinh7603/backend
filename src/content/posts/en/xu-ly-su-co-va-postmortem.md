@@ -1,6 +1,6 @@
 ---
 title: "Handling production incidents and writing postmortems"
-description: "The incident lifecycle (detect, triage, mitigate, resolve, learn), SEV levels, incident commander/comms/ops roles, the mitigation-first mindset, communication templates, debugging step by step from metrics to logs to traces, eight common backend incident patterns with signal, first action and fix, a blameless postmortem template with a worked example, action items that actually prevent recurrence, and on-call."
+description: "Four minutes after a deploy, 15% of checkouts fail. Five engineers jump in and it still takes 33 minutes. Walk through that afternoon again to see who should do what, why you roll back before you look for the cause, what to save before a restart, and how to write a postmortem that stops it happening again."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -10,25 +10,8 @@ series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]
 ---
 
-At 2 a.m. the API returns 503, five people open dashboards at once, each chasing their own theory, and nobody tells customers. This post is the process that avoids that scene: who does what, the order to debug in, how to write a postmortem so the failure doesn't repeat.
-
 :::summary
-```mermaid
-flowchart LR
-  D["Detect"] --> T["Classify the SEV"]
-  T --> R["Assign roles: IC, comms, ops"]
-  R --> M["Mitigate: rollback, flag off, shed load"]
-  M --> F["Fix the root cause"]
-  F --> P["Blameless postmortem"]
-```
-
-- Lifecycle: detect → triage → **mitigate** → resolve → learn.
-- **Mitigate first**, find the cause later: if errors started after a change, roll it back first.
-- Three roles: the **incident commander** coordinates (and doesn't debug), comms informs, ops does the technical work.
-- Debugging: what just changed → metrics (where, since when) → logs (what error) → traces (slow where).
-- A **blameless postmortem** asks "what let the system allow this", not "who did it"; action items have an owner and a date.
-
-**Read on if:** you are joining an on-call rotation.
+In an incident the first job is to make the errors stop for users; understanding why comes later. One person coordinates and doesn't debug, one keeps customers informed, and the rest fix. Afterwards, write down what happened, ask how the system let the mistake through, and hand out specific tasks with names on them.
 :::
 
 ::::sheet
@@ -107,42 +90,47 @@ Ask "**what let** this happen", not "who did it". **Action items** have an owner
 - Action item "remind the team to double-check": the same mistake repeats.
 ::::
 
-## 1. The problem
+At 14:02 a deploy finishes. At 14:06 checkout starts failing for 15% of requests. Five engineers enter the chat channel almost together. Two restart pods. One raises the connection pool to 100. One hurries out a patch. The fifth reads logs. Nobody rolls back the 14:02 deploy, and nobody tells the customers.
 
-The deploy finishes at 14:02; at 14:06 checkout fails 15% of the time. Five engineers jump into the channel: two restart pods, one raises the pool to 100, one rushes out a patch. Nobody rolls back, nobody tells customers. The incident lasts **33 minutes** instead of 5, and the restarts wipe the thread dumps needed to find the cause.
+It takes 33 minutes for the errors to stop, when going back would have taken about 5. And when they sit down to look for the cause they are stuck, because the restarts have wiped every trace from the pods.
 
-## 2. Key idea
+All five are good engineers and all of them were working. What they didn't have was an agreement, made beforehand, on who does what.
 
-Like a fire crew: the commander stands back and sees the whole scene, one person reports, the rest fight the fire; the investigation comes after the fire is out.
+## One person who doesn't debug
 
-| Role | Does |
-| --- | --- |
-| **Incident commander (IC)** | coordinates, decides on rollback, calls in people; **doesn't** debug |
-| **Comms** | updates inside and outside on a schedule: what's affected, what's being done, when the next update comes |
-| **Ops / experts** | technical work, telling the IC before risky actions |
+The first person in the channel should take the coordinating role, called incident commander, and say so out loud. This person doesn't open the logs. They ask who is doing what, decide whether to roll back, call in more people, and make sure only one change happens at a time. If three people change three things and the errors stop, nobody knows which one did it.
 
-When unsure, declare a **higher SEV**: downgrading SEV2 to SEV3 costs a few messages; declaring SEV3 for a real SEV1 costs the first 30 minutes.
+Someone else handles the news. Customers and managers want to know what is broken, what is being done, and when they will hear more. With a time given, nobody has to come in and ask "is it fixed yet":
 
-### 2.1 Mitigate how?
+```text
+[SEV2] Card payments partially failing - IN PROGRESS
+Impact: ~30% of card transactions failing since 14:05. E-wallets unaffected.
+Doing: rolled back the 14:00 release, watching the error rate.
+IC: @an  Comms: @binh  Channel: #inc-payment  Next update: 14:45
+```
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Roll back deploy/config | errors after a change (the default) | a migration dropped columns, data changed format |
-| Turn off a feature flag | a new feature fails | there's no kill switch |
-| Scale out | load really increased | the bottleneck is the DB or downstream |
-| Fix forward | rollback is unsafe and the patch is tiny and certain | you're still guessing the cause |
+SEV is the severity, judged by how users are affected. If you aren't sure, go high. Lowering a SEV2 to a SEV3 costs a few messages, while calling a big incident SEV3 costs the first half hour, because too few people come.
 
-### 2.2 Common incident patterns
+```mermaid
+flowchart LR
+  D["Detect"] --> T["Classify the SEV"]
+  T --> R["Assign roles: IC, comms, ops"]
+  R --> M["Mitigate: rollback, flag off, shed load"]
+  M --> F["Fix the root cause"]
+  F --> P["Blameless postmortem"]
+```
 
-| Pattern | Signal | First action |
-| --- | --- | --- |
-| Exhausted connection pool | `active = max`, `pending > 0` | find what holds connections; roll back if after a deploy |
-| Slow query after a deploy | p99 and DB CPU rise right at deploy time | roll back |
-| OOMKilled | exit 137, no stack trace | heap dump, then restart |
+## Go back first, understand later
 
-**Restarting before collecting evidence** wipes the heap, thread dumps and pool state: pull one failing pod out of the load balancer, collect evidence, then restart the rest.
+The first question is what just changed. If errors start 4 minutes after a deploy, roll that deploy back without waiting to know what is wrong with it. Yesterday's version ran all day, and a patch written in 10 minutes has been tried by nobody. If the feature is behind a flag, turning the flag off is faster still.
 
-## 3. In practice
+Sometimes you can't go back, for example when a migration has dropped a column the old version needs. Only then fix forward, with a very small patch. Adding pods helps only when the load has really grown. If the database is the bottleneck, more pods are just more people pushing at the same door.
+
+When nothing has changed, go from wide to narrow. Metrics tell you which service is failing and since when. Logs tell you what the error is. Traces tell you which step is slow.
+
+## Save the evidence, then restart
+
+A restart often stops the errors, and it also erases what would have told you why. If you have a few minutes, take one broken pod out of the load balancer and collect these from it. Restart the others.
 
 ```bash
 kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
@@ -153,16 +141,15 @@ openssl s_client -connect host:443 -servername host </dev/null \
   | openssl x509 -noout -checkend 2592000     # exit 1 if it expires within 30 days
 ```
 
-```text
-[SEV2] Card payments partially failing - IN PROGRESS
-Impact: ~30% of card transactions failing since 14:05. E-wallets unaffected.
-Doing: rolled back the 14:00 release, watching the error rate.
-IC: @an  Comms: @binh  Channel: #inc-payment  Next update: 14:45
-```
+The two `jcmd` commands need a JDK in the image. If the image only has a JRE, `kill -3 1` also prints a thread dump into the container's log. A heap dump freezes the JVM for a while, so take the pod out of traffic first. If you see exit code 137, that container is already dead and has no heap left to dump: take it from another pod whose memory is climbing.
 
-Don't try three changes at once: one hypothesis at a time.
+The last command is for the kind of incident where everything breaks at the same moment and nobody deployed anything. It is usually an expired certificate.
 
-::::deep[A postmortem template]
+## Write it down so it doesn't come back
+
+Within a day or two, while people still remember, write the postmortem. The outline is short:
+
+::::deep[Postmortem outline]
 ```markdown
 # Postmortem: <title> (SEV<n>, <date>)
 ## Summary          2–3 sentences: what happened, impact, how it was fixed
@@ -172,57 +159,43 @@ Don't try three changes at once: one hypothesis at a time.
 ## What went well / where we got lucky
 ## Action items     task | owner | due | ticket
 ```
-
-"Engineer A ran the wrong command" fixes nothing; "production delete commands need no confirmation" can be fixed. The "lucky" section matters: "luckily it happened during office hours" is a gap waiting for next time. Write one for every SEV1/SEV2 and near miss.
 ::::
 
-## 4. Working with AI
+The hard part is writing it without blaming anyone. "Engineer A ran the wrong command" gives you nothing to fix, and next time A will hide it. "The delete command in production doesn't ask for confirmation" can be fixed. Ask how the system let the mistake through.
 
-**Give the AI:** summarizing logs and thread dumps into groups, drafting the timeline from the incident channel, drafting the postmortem.
+The part about luck is worth writing too. "Luckily it happened during office hours" means it would have been worse at night, and you have just found something to do.
 
-**Check in the AI's draft:**
+Finally pick three to five tasks, each with a name and a date. A good task changes the system, such as making CI reject a certain kind of query. "Be more careful next time" is forgotten within weeks. An AI can put the timeline together from the chat channel, but check it against the logs and the deploy history, because it tends to mix up time zones.
 
-- [ ] The timeline has time zones and matches logs and deploy history.
-- [ ] No sentence blames a person; the question is "what let the system allow this".
-- [ ] 3–5 action items, each with an owner, due date and ticket.
-- [ ] Action items change the system (automatic guards, alerts), not "be more careful".
+## Exercises
 
-## 5. Exercises
+### Exercise 1: You are coordinating
 
-### Exercise 1: You are the IC
-
-Deploy done at 14:02. At 14:06: `/checkout` p99 went from 180 ms to 4 s, 5xx at 15%. `hikaricp.connections.active = 30 = max`, `pending = 60`. DB CPU 95%, pod CPU 20%. Which SEV, what's the first action, and which two proposals do you reject?
+The same 14:02 incident, now with numbers. The p99 of `/checkout` went from 180 ms to 4 seconds, 5xx is 15%. `hikaricp.connections.active` is 30, which is the maximum, and `pending` is 60. Database CPU is 95%, pod CPU 20%. Which SEV do you declare, what do you do first, and which two suggestions do you turn down?
 
 ::::deep[Solution to Exercise 1]
-- **SEV1**: checkout is the money path; downgrade later if few users are affected.
-- It matches "slow query after a deploy exhausting the pool": a full pool with waiters, high DB CPU but low pod CPU, starting 4 minutes after the deploy.
-- **First action**: roll back the 14:02 release; in parallel, one person captures long-running queries (`pg_stat_activity` by `now() - query_start`) and a few slow traces as evidence.
-- **Reject**: raising `maximumPoolSize` to 100 (the DB is at 95% CPU; more connections mean more concurrent queries); scaling out pods (pods aren't the bottleneck, and new ones open more DB connections).
+Declare SEV1, because checkout is where the money comes in. Lower it later if few people are affected.
+
+Roll back the 14:02 deploy right away. Meanwhile ask one person to save evidence: the long-running queries in `pg_stat_activity` and a few slow traces. The numbers suggest the new version has a heavy query. The database is busy, the query holds its connection for a long time, the pool runs dry and requests queue.
+
+Turn down raising the pool to 100. The database is already at 95% CPU, and more connections mean more queries at once. Turn down adding pods too, because the pods are idle and each new one opens another set of connections to the database.
 ::::
 
 ### Exercise 2: Rewrite the action items
 
-A postmortem for an expired certificate lists: "Remember to renew certificates", "Add monitoring", "Write documentation". Rewrite them.
+After an expired certificate, the postmortem lists three tasks: "Remember to renew certificates", "Add monitoring", "Write documentation". Rewrite them so someone can do them.
 
 ::::deep[Solution to Exercise 2]
-| Weak | Strong |
-| --- | --- |
-| Remember to renew certificates | Automatic ACME renewal (cert-manager) for every public domain; owner, due date, ticket |
-| Add monitoring | A daily `openssl ... -checkend 2592000` job for every domain and internal certificate, alerting under 30 days |
-| Write documentation | An "expired certificate" runbook: check commands, manual renewal, reload, linked from the alert |
+The most valuable one is to stop having to remember: let every public domain renew itself through ACME, for example with cert-manager. The maximum lifetime of public certificates is being cut step by step, so renewing by hand will only get more painful.
 
-Priority order: eliminate (auto-renewal) → detect early (alert) → reduce damage (runbook). Maximum public TLS certificate lifetimes are shrinking, so manual renewal no longer works.
+The second is to know early when that fails: a daily job runs `openssl ... -checkend 2592000` for every domain, internal certificates included, and raises an alert below 30 days.
+
+The third is a runbook called "expired certificate", linked from that alert, with the command to check, how to renew by hand and how to reload.
+
+Each task gets one person's name, one date and one ticket.
 ::::
 
-## Summary
-
-- Mitigate first, find the cause later; errors after a change mean roll back.
-- The IC coordinates and doesn't debug; when unsure, declare a higher SEV.
-- Debug: recent changes → metrics → logs → traces.
-- Collect evidence before restarting.
-- Blameless postmortems; action items change the system and have owners and dates.
-
-Read more: [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+Many incidents spread because one service keeps waiting for another. Continue with [Timeouts, retries and circuit breakers](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 
 ## Useful phrases for interviews
 
@@ -235,7 +208,3 @@ Read more: [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-c
 - "Every action item has an owner and a due date, and we track completion."
 - "Each alert links to a runbook with the first steps."
 - "Non-actionable alerts cause alert fatigue, so we delete them."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

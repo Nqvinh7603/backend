@@ -1,6 +1,6 @@
 ---
 title: "Distributed tracing with OpenTelemetry: traces, spans, traceparent and sampling"
-description: "How to debug a request that crosses a gateway, booking, payment and Kafka: traces and spans, the W3C traceparent header, choosing between Spring Boot 4's spring-boot-starter-opentelemetry, the Java agent and the OTel starter, OTLP and the Collector, head vs tail sampling with a Collector config that was actually run, linking logs to traces, and reviewing AI-written tracing config."
+description: "A customer says booking a room took 3 seconds. The request crossed five services and no log line can be tied to another. How a trace id follows a request over HTTP, across threads and through Kafka, how to set it up in Spring Boot 4, and how many traces to keep."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,21 +11,7 @@ tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  G["gateway"] -->|"traceparent"| B["booking"]
-  B -->|"traceparent"| P["payment"]
-  G & B & P -->|"OTLP"| C["Collector: sampling"]
-  C --> S["Storage + UI"]
-```
-
-- A **trace** is one request's journey (`trace_id`, 16 bytes); a **span** is one piece of work (`span_id`, 8 bytes, with a parent).
-- A correct `traceparent`: `00-<trace 32 hex>-<parent span 16 hex>-<flags>`, lowercase hex; malformed headers are ignored.
-- Context lives in a `ThreadLocal`: it's lost across threads, brokers or outboxes unless something carries it.
-- Spring Boot 4 has `spring-boot-starter-opentelemetry`, keeping 10% of traces by default; the Java agent covers more libraries. Pick one.
-- Head sampling is cheap but misses errors; tail sampling keeps errors but makes the Collector stateful, routed by trace id.
-
-**Read on if:** you have three or more services calling each other, or you're about to review AI-written tracing and sampling config.
+Tracing gives each request an id, and every service on the way records its own piece of work under that id. Traces tend to break where nobody carries the id along: another thread, Kafka, an outbox table. Spring Boot 4 keeps only 10% of traces by default, so decide which ones you want to keep before the day you need one particular failed request.
 :::
 
 ::::sheet
@@ -90,32 +76,29 @@ Keeping everything is about 3.5 TB/day at 2,000 requests/s, so you **sample**. H
 - A different sampling ratio per service leaves gaps in traces.
 ::::
 
-## 1. The problem
+A customer writes that booking a room took 3 seconds. That request went through the gateway, booking-service, payment-service, a Kafka topic and then notification-service. Five services write five streams of logs. Open any of them and there are thousands of lines for that minute, with nothing to say which ones belong to this customer.
 
-A customer says booking takes 3 seconds. The request goes gateway → booking-service → payment-service → Kafka → notification-service; five services write five separate log streams, and no line says which request it belongs to.
+## One id follows the request
 
-## 2. Key idea
+The first service to receive the request creates an id, the trace id. From then on, each piece of work, such as an HTTP call or sending a message, is recorded as a span: when it started, how long it took, and which span called it. Collect all spans with the same trace id, arrange them by parent and child, and you have the picture of that one request, with the 3 seconds in plain sight.
 
-Each service only sees its own part. You need an id that follows the request across every boundary, with each step recording its parent: like a parcel's waybill, where every depot stamps in and out times plus the waybill number. The header standard is **W3C Trace Context**, so Go, Node.js, .NET and proxies all read the same `traceparent`.
+The id travels from service to service in the `traceparent` header:
 
-| Boundary | Context travels via | Usually breaks because |
-| --- | --- | --- |
-| HTTP, gRPC | the `traceparent` header | hand-built headers, clients created with `new` and no instrumentation |
-| Another thread in the process | a wrapped `ThreadLocal` | `@Async`, unwrapped custom executors |
-| Kafka, RabbitMQ | message headers | a hand-written outbox relay, batch consumers |
+```text
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+```
 
-### 2.1 What to instrument with, how much to keep?
+The four parts are the version, the trace id, the id of the calling span, and a flag that says whether this trace is being kept. It is a W3C standard, so a service written in Go or Node.js reads it too. If the format is wrong, the receiver quietly ignores it and starts a new trace, so don't glue this string together by hand.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| `spring-boot-starter-opentelemetry` | Spring Boot 4 apps, config in `application.yml` | you need spans for libraries without Micrometer Observation support |
-| The OTel Java agent | broad library coverage, no code changes | native images, another APM agent already present |
-| Head sampling `parentbased` | always on, rate set only at the gateway | every error trace must be kept |
-| Tail sampling in the Collector | keep every error, slow and payment trace | a few hundred requests/s: keeping 100% with short retention is cheaper |
+```mermaid
+flowchart LR
+  G["gateway"] -->|"traceparent"| B["booking"]
+  B -->|"traceparent"| P["payment"]
+  G & B & P -->|"OTLP"| C["Collector: sampling"]
+  C --> S["Storage + UI"]
+```
 
-**One** instrumentation per service: the agent plus a starter means duplicate spans and two trace ids per request. Span names are route templates (`GET /bookings/{id}`); ids go in attributes.
-
-## 3. In Spring Boot
+## Turning it on in Spring Boot 4
 
 ```yaml
 # build: org.springframework.boot:spring-boot-starter-opentelemetry
@@ -136,60 +119,55 @@ management:
           endpoint: http://otel-collector:4318/v1/traces
 ```
 
-Logback logs include `[traceId-spanId]`. Build HTTP clients from the injected `RestClient.Builder`, never `new`. Other languages: Go uses `go.opentelemetry.io/otel` and `otelhttp`; Node.js has `@opentelemetry/auto-instrumentations-node`.
+With the dependency and this config, HTTP calls coming in and going out get spans, and log lines gain `[traceId-spanId]`. The condition is that your HTTP client is made from the `RestClient.Builder` Spring gives you. Nobody adds the header to a client you create with `new`.
 
-::::deep[Tail sampling and running the Collector]
-- Tail sampling decides **after** a trace's spans have arrived, so every span of a trace must reach the **same** Collector. Two tiers: agent Collectors (sidecar, DaemonSet) with a `loadbalancing` exporter keyed on `traceID`, then a group of Collectors running `tail_sampling`.
-- SDKs must send 100% of spans to the Collector: on Spring Boot 4 set `probability: 1.0`, since the default is 10%.
-- A common policy: keep 100% of error traces, 100% above 2 seconds, 100% touching `payment-service`, 5% of the rest.
-- Watch `otelcol_processor_tail_sampling_*` metrics and Collector memory; under overload add head sampling at the gateway.
-- A `redaction` processor strips emails and tokens from attributes before storage.
+The other way is to run the app with OpenTelemetry's Java agent (`-javaagent`). It covers more libraries without touching your code, but it doesn't work with native images. For a Spring Boot 4 app I would start with the starter, and consider the agent only when spans are missing for a library that matters. Pick one, because running both records everything twice.
+
+Name spans after the route template, `GET /bookings/{id}`, and put the real id in an attribute. If the name contains the id, every booking gets a name of its own and you can no longer group them to compare.
+
+## Where traces break
+
+Inside a process, the trace id sits in a `ThreadLocal`, which means it is attached to the running thread. When the work jumps to another thread, the id stays behind. The line `propagate-context: true` takes care of `@Async` on Spring Boot's executor. An executor you made yourself has to be wrapped by you.
+
+Through Kafka, the id travels in the message headers. Spring Kafka can do this, but it is off by default and has to be turned on at both ends: `spring.kafka.template.observation-enabled` for the sender and `spring.kafka.listener.observation-enabled` for the receiver.
+
+The hardest one to notice is an outbox table. The request writes a message to the table and answers the customer, and some time later another job reads the table and sends it. By then the original request is long over and the job knows nothing about its trace. To join them, store `traceparent` in the table with the message and put it back in the header when you send.
+
+## How many to keep
+
+At 2,000 requests a second, recording everything is about 3.5 TB a day. That is why Spring Boot keeps 10% by default. The first service decides and the others follow, which is called head sampling. It is cheap, and a trace that is kept is kept whole. The weak point is that nobody knows yet whether the request will be slow or fail, so the customer with the 3-second booking has a nine in ten chance of leaving no trace at all.
+
+Tail sampling waits until the trace is finished. The Collector keeps every trace with an error, every trace over 2 seconds, and around 5% of the rest. For that, the app has to send everything, so `probability: 1.0`, and all spans of one trace have to reach the same Collector. With several Collectors you need another layer in front that splits by trace id, which is one more thing to look after.
+
+With a few hundred requests a second, I would keep 100% and set a short retention. Tail sampling is worth building when you are bigger than that and need to look up every error. Either way, return the `traceId` in error responses, so that when a customer complains you have something to paste into the search box.
+
+## Exercises
+
+### Exercise 1: Review a filter that forwards `traceparent`
+
+The gateway runs no agent. An AI writes a filter for it that "keeps the trace intact across services": read the incoming `traceparent`, create one if it's missing, and send that same header on to booking-service. The gateway receives `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. What should the outgoing header look like, and what is wrong with the filter?
+
+::::deep[Solution to Exercise 1]
+The gateway has to create a span of its own with a new id, say `53995c3f42cd8ad8`, and send `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`. The trace id and the flag stay the same, and the third part is the gateway's span.
+
+The filter forwards the header unchanged, so booking-service gets the wrong parent. The trace is still in one piece, but the gateway has vanished from it and nobody can see the time spent there.
+
+Fix it with `W3CTraceContextPropagator`, or run the agent in the gateway. If you still build the string yourself, remember that a span id of all zeros is invalid and makes the receiver ignore the whole header.
 ::::
 
-## 4. Working with AI
+### Exercise 2: The trace stops at Kafka
 
-**Hand to AI:** Collector config, test traffic (one failing, one slow, one successful request), summarizing a long waterfall into "slow where, waiting on whom".
+The trace of `POST /bookings` ends at the span `send booking-created`, and the notification-service part shows up as a separate trace. It started after an AI "cleaned up" the sending code into an outbox relay. What could cause it, and how do you check?
 
-**Check yourself in AI-written code:**
+::::deep[Solution to Exercise 2]
+First see whether the message has the header: `kafka-console-consumer --property print.headers=true`. If `traceparent` isn't there, the relay is at fault, because it reads the table and sends without carrying anything along. Store `traceparent` in the outbox table when writing, and set it as a header when sending.
 
-- [ ] One instrumentation per service; never `-javaagent` plus a starter.
-- [ ] No hand-built `traceparent`; HTTP clients come from instrumented builders.
-- [ ] Span names are route templates without ids.
-- [ ] A `parentbased` sampler everywhere; you know the default is 10% (Spring) or 100% (agent).
-- [ ] `@Async`, custom executors and outbox relays all carry context.
+If the header is there and the trace is still split, look at the receiver: has notification-service turned on observation for its listener?
 
-## 5. Exercises
-
-### Exercise 1: Review a `traceparent` forwarding filter
-
-The gateway runs no agent. The AI wrote a filter that "keeps the trace across every service": read the incoming `traceparent`, generate one if missing, and send **that exact header** to booking-service. The gateway receives `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. What should the outgoing header look like, and where is the filter wrong?
-
-::::deep[Solution 1]
-- Trace id `4bf92f3577b34da6a3ce929d0e0e4736`, parent span `00f067aa0ba902b7`, flags `01`: sampled.
-- The gateway must create its own span with a new span id, e.g. `53995c3f42cd8ad8`, and send `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: same trace id, with the **gateway's** span as parent.
-- Forwarding the header unchanged gives booking-service the wrong parent, so the span tree is missing the gateway level. Fix: use `W3CTraceContextPropagator` or run the agent; never build the string by hand.
-- An all-zero parent id is invalid: the header is ignored and a new trace starts.
+If the consumer reads in batches, the split is normal. One span handles messages from many requests, so it can't have a single parent, and the instrumentation uses span links instead. Open the link and you are in the original trace.
 ::::
 
-### Exercise 2: Read a trace broken at Kafka
-
-In the UI, the `POST /bookings` trace stops at the `send booking-created` span; notification-service's work shows up as a separate trace. It started after the AI "cleaned up" message sending into an outbox relay. List the causes and how to check.
-
-::::deep[Solution 2]
-- Messages carry no `traceparent`: check with `kafka-console-consumer --property print.headers=true`. The outbox relay reads the DB and sends, so the original request's context is gone. Fix: store `traceparent` in the outbox table on write, and put it back in the header on send.
-- notification-service has Kafka instrumentation disabled: check its startup logs.
-- Batch consumers: one span processes messages from many traces, so instrumentation uses **span links** instead of parent–child; follow the link to the original trace.
-::::
-
-## Summary
-
-- A trace is the journey, a span is one piece with a parent; `traceparent` carries context over HTTP and messages.
-- Context is lost across threads, brokers and outboxes unless carried.
-- One instrumentation per service; span names are route templates.
-- Head sampling is cheap but misses errors; tail sampling needs routing by trace id.
-- Spring Boot 4 keeps 10% by default; tail sampling needs SDKs sending 100%.
-
-Further reading: [Observability for LLM calls](/en/posts/observability-cho-llm-call).
+Tracing an LLM call has a few things of its own: see [Observability for LLM calls](https://steelreed.com/en/posts/observability-cho-llm-call/).
 
 ## Useful phrases for interviews
 

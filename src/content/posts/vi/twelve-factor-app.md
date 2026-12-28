@@ -1,6 +1,6 @@
 ---
 title: "12-Factor App: 12 nguyên tắc cho ứng dụng chạy trên cloud, áp dụng với Spring Boot và Kubernetes"
-description: "12 yếu tố của 12factor.net nhìn từ năm 2026: yếu tố nào Kubernetes đã làm sẵn, yếu tố nào vẫn là việc của bạn (config và secret, process không trạng thái, tắt êm khi SIGTERM, log ra stdout, migration là admin process), áp dụng với Java 25, Spring Boot 4, Docker; kèm ứng dụng thuần JDK chạy thử SIGTERM và cách duyệt Dockerfile, manifest do AI viết."
+description: "Hai team dùng chung một Kubernetes: một bên lên 20 pod trong một phút, một bên mỗi lần deploy là khách bị đăng xuất và gặp lỗi 502. Mười hai nguyên tắc của 12factor.net giải thích khác biệt đó, xếp theo thứ tự bạn sẽ gặp khi đưa một app Spring Boot lên cloud."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,22 +11,7 @@ tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["Một codebase"] --> B["Build image một lần"]
-  B --> C["Release = image + config"]
-  E["Config từ môi trường"] --> C
-  C --> D["Run: nhiều process không trạng thái"]
-  D --> L["Log ra stdout"]
-```
-
-- **Config** nằm ngoài code và image; phép thử: mở mã nguồn repo ngay mà không lộ secret.
-- **Build image một lần**, tag bằng commit SHA, promote cùng image qua mọi môi trường.
-- **Process không trạng thái**: session, file ở backing service; `@Scheduled` trên 5 pod là job chạy 5 lần.
-- **Tắt êm** khi SIGTERM: `ENTRYPOINT` dạng exec, `preStop` sleep, grace period đủ dài.
-- Kubernetes làm sẵn port, scale, restart; config, trạng thái, tắt êm, log vẫn là việc của code.
-
-**Đọc tiếp nếu:** mỗi lần deploy lại có vài lỗi 502, hoặc bạn sắp duyệt Dockerfile và manifest do AI viết.
+Mười hai nguyên tắc này gom lại quanh một ý: nền tảng có thể tắt, bật, nhân bản app của bạn bất cứ lúc nào, nên app đừng giữ riêng thứ gì. Kubernetes đã lo sẵn một phần. Phần còn lại nằm trong code của bạn: config để ngoài image, không giữ trạng thái trong process, tắt cho êm và ghi log ra stdout.
 :::
 
 ::::sheet
@@ -93,40 +78,24 @@ Process bị dừng bất cứ lúc nào, nên phải khởi động nhanh và *
 - `ENTRYPOINT java -jar` dạng shell: hết 30 giây thì bị SIGKILL.
 ::::
 
-## 1. Vấn đề
+Hai team chạy chung một cụm Kubernetes. Team A tăng từ 2 lên 20 pod trong một phút, bản mới có lỗi thì quay về trong 30 giây. Team B thì build riêng một file jar cho mỗi môi trường. Lần nào deploy client cũng thấy vài chục lỗi 502, tăng số pod lên thì người dùng bị đăng xuất.
 
-Team A scale từ 2 lên 20 pod trong một phút và rollback trong 30 giây. Team B build lại jar cho từng môi trường; mỗi lần deploy client thấy **vài chục lỗi 502**, scale lên là người dùng bị đăng xuất. Hai team dùng cùng Kubernetes; khác nhau ở cách viết ứng dụng.
+Nền tảng giống hệt nhau, nên khác biệt nằm ở cách viết app. Năm 2011 kỹ sư của Heroku gom những điều app cần có để sống được trên một nền tảng như vậy thành mười hai mục, đăng ở 12factor.net. Đọc theo thứ tự của họ thì hơi khô, nên bài này đi theo những gì team B gặp.
 
-## 2. Ý chính
+## Một image đi qua mọi môi trường
 
-Trên cloud, nền tảng bật, tắt, nhân bản process bất cứ lúc nào. Thứ ứng dụng giữ riêng (config cứng, session trong RAM, file local, log trong file) sẽ mất hoặc lệch. Như container hàng tiêu chuẩn: đóng gói một lần, cảng nào cũng bốc dỡ được, chỉ khác tờ khai (config).
+Team B build ba lần cho ba môi trường, vì URL và mật khẩu database nằm trong `application-prod.yml`, đóng luôn vào jar. Như vậy thứ chạy ở production chưa từng được test, và ai đọc được repo là có mật khẩu.
 
-| Nhóm | Yếu tố 12-factor | Ai lo |
-| --- | --- | --- |
-| Nền tảng gần như làm sẵn | II dependencies (image), VII port binding, VIII concurrency (Deployment, HPA), một nửa V (registry, rollback) | Container và Kubernetes |
-| Vẫn là việc của code | **III config**, **VI không trạng thái**, **IX tắt êm**, **XI log ra stdout** | Bạn |
-| Việc của quy trình | I codebase, X dev/prod parity, XII admin process | Team và pipeline |
+```mermaid
+flowchart LR
+  A["Một codebase"] --> B["Build image một lần"]
+  B --> C["Release = image + config"]
+  E["Config từ môi trường"] --> C
+  C --> D["Run: nhiều process không trạng thái"]
+  D --> L["Log ra stdout"]
+```
 
-### 2.1 Bốn yếu tố vẫn hay sai
-
-| Yếu tố | Vi phạm hay gặp | Sửa |
-| --- | --- | --- |
-| III Config | `application-prod.yml` chứa mật khẩu trong repo | biến môi trường, Secret mount file, secret manager |
-| VI Processes | `HttpSession` + sticky session; file vào `/tmp/uploads`; `@Scheduled` trên mọi pod | Spring Session + Redis; S3; CronJob hoặc ShedLock, job idempotent |
-| IX Disposability | `ENTRYPOINT java -jar` dạng shell: JVM không nhận SIGTERM | dạng exec; `preStop` sleep; grace period > preStop + drain |
-| XI Logs | `logging.file.name` trong container | JSON ra stdout (`logging.structured.format.console=ecs`) |
-
-### 2.2 Khi nào nới ra?
-
-| Áp dụng chặt | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Không trạng thái | API, consumer | database, broker: StatefulSet và volume |
-| Biến môi trường | config thường | secret: mount file an toàn hơn |
-| Migration lúc khởi động | một service, migration nhanh | nhiều replica khởi động cùng lúc: chạy Job riêng trước rollout |
-
-H2 trong test mà production là PostgreSQL là vi phạm dev/prod parity: dùng Testcontainers.
-
-## 3. Trong Spring Boot và Kubernetes
+Mỗi service một codebase, thư viện khai đủ trong `pom.xml`, build một lần ra image gắn mã commit. Ghép image với config của từng môi trường thì được một bản release, và quay lại chỉ là chạy release trước. Config là những gì khác nhau giữa các môi trường. Muốn biết đã tách hết chưa thì tự hỏi: giờ mở mã nguồn repo này cho cả thế giới xem thì có lộ gì không.
 
 ```yaml
 # application.yml (Spring Boot 4): local có mặc định, production ghi đè bằng env
@@ -150,34 +119,37 @@ lifecycle:
     sleep: { seconds: 5 }                   # chờ ingress gỡ pod trước khi đóng listener
 ```
 
-Relaxed binding: `spring.datasource.url` đọc được từ `SPRING_DATASOURCE_URL`. Ngôn ngữ khác: Go bắt SIGTERM bằng `signal.NotifyContext` rồi `server.Shutdown(ctx)`; Node.js `process.on("SIGTERM")` rồi `server.close()`.
+URL database có giá trị mặc định cho máy dev. Mật khẩu thì cố tình không có, thiếu là app không khởi động, còn hơn chạy lên rồi mới lỗi. Biến môi trường tiện cho config thường, nhưng dễ lộ qua log hay trang debug, nên secret mình mount thành file hoặc lấy từ secret manager.
 
-::::deep[Thứ tự khi Kubernetes tắt một pod]
-1. Pod chuyển sang Terminating; Kubernetes **đồng thời** gỡ pod khỏi Endpoints và chạy `preStop`.
-2. `preStop` sleep vài giây để ingress và kube-proxy kịp ngừng gửi request mới.
-3. SIGTERM tới JVM: Spring báo readiness DOWN, ngừng nhận request mới, chờ request đang chạy trong `timeout-per-shutdown-phase`.
-4. Hết `terminationGracePeriodSeconds` (tính từ lúc bắt đầu `preStop`) mà chưa xong thì SIGKILL: exit 137.
+Cũng trong nhóm này là giữ máy dev giống production. Hay lệch nhất là test bằng H2 trong khi production chạy PostgreSQL. Dùng Testcontainers để test trên đúng PostgreSQL.
 
-Thiếu bước 2: ứng dụng đóng listener trước khi ingress ngừng gửi, client thấy 502. Worker đọc hàng đợi: nhận SIGTERM thì NACK job đang dở, và mọi job phải chạy lại được vì SIGKILL vẫn có thể xảy ra.
-::::
+## Thêm pod mà không ai bị đăng xuất
 
-## 4. Làm việc với AI
+Khách của team B bị đăng xuất vì `HttpSession` nằm trong RAM của một pod. Request sau rơi vào pod khác thì pod đó không biết khách là ai. Bật sticky session thì tạm yên, cho tới lần deploy kế tiếp, khi pod giữ session bị thay.
 
-**Giao cho AI:** Dockerfile nhiều tầng, manifest Deployment và Job migration, chuyển `application-*.yml` sang biến môi trường.
+Cách chữa là process không giữ gì cần sống lâu hơn một request. Session đưa ra Redis bằng Spring Session, file khách tải lên thì đưa lên S3. Database, Redis, S3 đều là dịch vụ gắn vào qua config, đổi sang cái khác chỉ là đổi URL. Lúc đó pod nào trả lời cũng như nhau, và muốn chịu thêm tải thì thêm process.
 
-**Tự kiểm trong code AI viết:**
+Có một thứ hay bị quên khi thêm pod: `@Scheduled`. Năm pod thì job gửi báo cáo chạy năm lần, khách nhận năm email. Tách nó ra CronJob của Kubernetes, hoặc dùng ShedLock để mỗi lần chỉ một pod được chạy. Cách nào thì job cũng nên chạy lại được mà không gây hại.
 
-- [ ] `grep -rniE 'password|secret|token' src/main/resources` không ra giá trị thật.
-- [ ] `ENTRYPOINT` dạng exec, hoặc script kết thúc bằng `exec java`.
-- [ ] Image tag là commit SHA hoặc digest, không `latest`; CI không build lại cho từng môi trường.
-- [ ] `terminationGracePeriodSeconds` > `preStop` + `timeout-per-shutdown-phase`.
-- [ ] Mọi `@Scheduled` có CronJob, worker 1 replica hoặc ShedLock, và job idempotent.
+## Vài chục lỗi 502 mỗi lần deploy
 
-## 5. Bài tập
+Pod có thể bị tắt bất cứ lúc nào, nên app phải lên nhanh và tắt êm. Kubernetes báo tắt bằng SIGTERM. Dockerfile viết `ENTRYPOINT java -jar app.jar` thì process chính thường là shell. Nó nhận tín hiệu mà không chuyển cho JVM, hết giờ thì tất cả bị giết ngang. Dạng mảng như ở đoạn cấu hình trên đưa tín hiệu thẳng tới Java. Spring Boot nhận được thì ngừng nhận request mới và làm nốt request đang dở. Đó là mặc định từ 3.4, ghi `graceful` ra cho rõ.
+
+Còn một khe nữa. Lúc Kubernetes tắt pod, load balancer phải vài giây sau mới biết để ngừng gửi. `preStop` ngủ 5 giây là để chờ đoạn đó. Rồi cộng lại: 5 giây ngủ, 20 giây làm nốt, nên `terminationGracePeriodSeconds` để 40 là còn dư.
+
+## Mấy việc còn lại
+
+Log thì in ra stdout, để nền tảng gom. Ghi vào file trong container thì pod mất là log mất theo. Spring Boot tự mở cổng HTTP, không cần cài Tomcat riêng, nên mục port binding coi như có sẵn.
+
+Migration database nên chạy như một việc riêng, dùng cùng image, trước khi thay pod. Để Flyway chạy lúc app khởi động vẫn ổn với service nhỏ và migration nhanh. Migration lâu thì pod đứng đợi, bị coi là chết rồi bị khởi động lại giữa chừng. Lúc đó hãy chuyển sang một Kubernetes Job.
+
+Đừng ép mọi thứ theo mười hai mục này. Database và message broker sinh ra để giữ trạng thái, chúng cần StatefulSet và volume, hoặc thuê bản managed cho đỡ lo.
+
+## Bài tập
 
 ### Bài 1: "Zero-downtime" AI viết
 
-AI mô tả "zero-downtime, đã bật graceful shutdown":
+AI giới thiệu cấu hình này là "zero-downtime, đã bật graceful shutdown". Tìm hai lỗi khiến request vẫn bị cắt khi deploy.
 
 ```yaml
 # Dockerfile
@@ -189,34 +161,25 @@ lifecycle: { preStop: { sleep: { seconds: 10 } } }
 spring.lifecycle.timeout-per-shutdown-phase: 20s
 ```
 
-Tìm hai lỗi khiến request vẫn bị cắt khi deploy.
-
 ::::deep[Lời giải Bài 1]
-- **`ENTRYPOINT` dạng shell**: PID 1 là `/bin/sh -c`, JVM không nhận SIGTERM, graceful shutdown không chạy; hết grace period là SIGKILL (exit 137). Sửa: `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`.
-- **Ngân sách thời gian**: preStop 10 giây + drain 20 giây = 30 giây, lớn hơn grace period 20 giây. Spring chỉ còn khoảng 10 giây trước SIGKILL. Sửa: `terminationGracePeriodSeconds: 40` hoặc giảm drain.
-- **Chứng minh**: `docker stop` mất đúng 10 giây và exit 137 thay vì 143; trên cluster chạy tải trong lúc `kubectl rollout restart` và đếm 5xx.
+`ENTRYPOINT` viết dạng shell nên SIGTERM có thể không tới JVM, và phần tắt êm không chạy. Đổi thành `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`.
+
+Cộng thời gian lại cũng không đủ. Ngủ 10 giây rồi làm nốt 20 giây là 30, trong khi chỉ được cho 20. Spring mới làm được khoảng 10 giây thì bị giết. Tăng `terminationGracePeriodSeconds` lên 40.
+
+Kiểm lỗi đầu bằng `docker stop`: nếu lệnh mất đúng 10 giây và container thoát với mã 137 thì JVM không nhận được tín hiệu, còn 143 là có nhận. Kiểm cả hai bằng cách cho chạy tải trong lúc `kubectl rollout restart` rồi đếm lỗi 5xx.
 ::::
 
-### Bài 2: Đề xuất của AI
+### Bài 2: Hai đề xuất cho service 4 replica
 
-Service chạy 4 replica. AI đề xuất: (c) session trong `HttpSession` với sticky session thì "giữ sticky, tăng timeout"; (e) job đối soát `@Scheduled(cron = "0 0 2 * * *")` thì "thêm `synchronized`". Đề xuất nào sai, sửa thế nào?
+Service chạy 4 replica. Người dùng hay bị đăng xuất, AI bảo giữ sticky session và tăng timeout. Job đối soát `@Scheduled(cron = "0 0 2 * * *")` chạy bốn lần mỗi đêm, AI bảo thêm `synchronized`. Hai đề xuất này sai ở đâu?
 
 ::::deep[Lời giải Bài 2]
-Cả hai sai.
+Sticky session vẫn mất khi pod giữ nó bị thay, mà pod thì bị thay mỗi lần deploy. Đưa session ra Redis bằng Spring Session rồi tắt sticky session.
 
-- **(c)**: sticky session vẫn mất session khi pod bị thay (deploy, scale, node bị thu hồi). Dùng Spring Session với Redis hoặc token không trạng thái; tắt sticky session.
-- **(e)**: `synchronized` chỉ khoá trong một JVM; 4 replica vẫn chạy job 4 lần lúc 2 giờ. Chuyển thành CronJob, hoặc dùng ShedLock (khoá trong DB), và làm job idempotent.
+`synchronized` chỉ khoá trong một JVM. Bốn replica là bốn JVM, job vẫn chạy bốn lần lúc 2 giờ sáng. Chuyển thành CronJob, hoặc dùng ShedLock để khoá nằm trong database. Và cho job tự nhận ra phần nào đã đối soát, phòng khi nó bị chạy lại.
 ::::
 
-## Tóm tắt
-
-- Config từ môi trường; repo mở mã nguồn được ngay mà không lộ secret.
-- Build image một lần, promote cùng digest.
-- Process không trạng thái; `@Scheduled` trên nhiều pod cần khoá hoặc CronJob.
-- Tắt êm: exec entrypoint, `preStop`, grace period đủ dài.
-- Log JSON ra stdout; Testcontainers thay H2.
-
-Đọc thêm: [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
+Phần build image và đưa qua các môi trường được làm kỹ hơn ở [CI/CD cho backend](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
 
 ## Từ vựng tiếng Anh
 

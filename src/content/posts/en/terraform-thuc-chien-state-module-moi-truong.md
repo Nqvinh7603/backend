@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Terraform in practice: state, modules and environments"
-description: "Set Terraform up for a team: shared state in S3 locked with use_lockfile, versioned modules, one directory and one account per environment, refactoring with moved blocks, and a pipeline that plans on the PR and applies after approval through OIDC."
+description: "Four people run Terraform from their laptops with the state in the repo, and renaming one resource nearly deletes the production database. Move state to S3 with a lock, rename with moved blocks, separate dev from prod, and let CI be the only place that applies."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,59 +12,16 @@ tags: [terraform, iac, aws, ci-cd]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  M["versioned modules/"] --> D["envs/dev"]
-  M --> P["envs/prod"]
-  D --> SD["dev state: S3 + lock"]
-  P --> SP["prod state: S3 + lock, own account"]
-  P --> CI["CI: plan on PR, apply after approval"]
-```
-
-- **State** shared in S3, versioned, encrypted, locked with `use_lockfile = true` (Terraform 1.11+).
-- A **module** wraps one meaningful unit and pins its version; versions change through PRs.
-- **One directory, one state, one AWS account per environment**; a workspace is not a permission boundary.
-- Refactor with **`moved`**, adopt old resources with **`import`**: no destroy, always reviewed.
-- CI: **plan on the PR** with a read-only role, **apply after approval** through OIDC, no access keys.
-
-**Read on if:** your team has a few `.tf` files run from laptops and has started to fear every `apply`.
+Terraform remembers what it created in a state file, and most team accidents come from that file. Keep it in one shared place with a lock, separate it per environment, and declare renames with `moved`. Then let only CI apply, from a plan that a person has read.
 :::
 
-## 1. The problem
+The plan says it will `destroy` the production database. All the author did was rename a resource to make it easier to read, and luckily somebody took the time to read the plan to the end.
 
-A team of 4 runs Terraform from laptops, with state in the repo. Two people apply at once and a security group vanishes from state. Once, renaming a resource made the plan show `destroy` for the prod database; luckily someone read it.
+It is the second scare for this team of 4. Everyone runs Terraform from a laptop, and the state file is committed to the repo. The time before, two people applied at almost the same moment, the second overwrote the first one's state, and a security group disappeared from it. It still exists on AWS, but Terraform no longer knows about it.
 
-## 2. Key idea
+Both times it was about the state. Terraform doesn't ask AWS "what have I created". It looks it up in this file, which says which name in the code belongs to which resource out there. If the file is wrong or the names don't match, the plan it works out is wrong too.
 
-Terraform is like accounting: **state** is the ledger, code is the plan, `plan` is the reconciliation. The ledger lives in one place, one person writes at a time, and every entry is approved.
-
-| Piece | Job | Breaks without it |
-| --- | --- | --- |
-| S3 backend + lock | shared state, one writer at a time | overwritten state, orphaned resources |
-| Versioned modules | reuse, change on purpose | edit the module and prod changes too |
-| Directory + account per env | real permission split | wrong workspace means applying to prod |
-| `moved`, `import` | fix state with code | a refactor deletes and recreates the DB |
-| CI plan/apply | every change reviewed | applies from laptops nobody knows about |
-
-### 2.1 Workspaces or directories?
-
-| Use when | Don't use when |
-| --- | --- |
-| Separate directories: long-lived dev, staging, prod with different access | you only need a temporary env for a few hours |
-| Workspaces: temporary per-PR envs with the same access | you must stop dev from touching prod |
-
-### 2.2 How do you refactor without destroying?
-
-Change a resource's address (rename it, move it into a module, `count` to `for_each`) and Terraform thinks it's a new resource. Add a `moved` block (`from`, `to`); the plan shows only "has moved". For hand-made resources use an `import` block and run `terraform plan -generate-config-out=generated.tf` to get draft code.
-
-### 2.3 What catches people out?
-
-- **`Error acquiring the state lock` while nobody is applying**: a CI job was killed mid-apply and left the lock. Confirm no run is active, then `terraform force-unlock <LOCK_ID>`. Never get past it with `-lock=false`.
-- **The plan changes things nobody touched**: someone edited in the console (drift). Decide per resource: put the change into code, or let the apply revert it.
-- **State holds secrets in plain text** (DB passwords, keys): restrict the bucket to the CI role, keep versioning on, never commit state.
-- Trade-off: one state per environment is simple, but a big state makes every plan slow and every mistake wide. Split by blast radius (network, data, app).
-
-## 3. Sample config
+## Getting state out of the repo
 
 ```hcl
 # envs/prod/main.tf
@@ -78,35 +35,61 @@ terraform {
     use_lockfile = true                       # lock with a .tflock object in S3
   }
 }
+```
+
+With state in S3, everybody reads the same copy. `use_lockfile` lets one person write at a time, and the second has to wait. Older articles tell you to create a DynamoDB table for the lock; since Terraform 1.11 you don't need it. Turn on versioning for the bucket so there is a way back. The state also contains things like the database password in readable form, so very few people should have access to that bucket.
+
+Now and then you get `Error acquiring the state lock` when nobody is running anything. Usually a CI job was cut off halfway and left its lock behind. Ask the team to be sure, then release it with `terraform force-unlock <LOCK_ID>`. Don't add `-lock=false` to get past it, because that puts you right back to two people overwriting each other.
+
+## Dev and prod stand apart
+
+```mermaid
+flowchart TD
+  M["versioned modules/"] --> D["envs/dev"]
+  M --> P["envs/prod"]
+  D --> SD["dev state: S3 + lock"]
+  P --> SP["prod state: S3 + lock, own account"]
+  P --> CI["CI: plan on PR, apply after approval"]
+```
+
+Each environment gets its own directory, its own state and its own AWS account. With separate accounts, someone who only has rights in dev can't touch prod, whatever they mistype. Terraform also has workspaces, several states behind one directory, and there choosing the wrong workspace means applying straight to prod. I would only use them for temporary environments, created for a pull request and then deleted. What the environments share goes into a module:
+
+```hcl
 module "api" {
   source = "git::https://github.com/acme/tf-modules.git//ecs-service?ref=v2.1.0"
   name   = "api"
   cpu    = 1024                               # dev uses 256, same module
 }
+```
+
+The `?ref=v2.1.0` part pins the version. Without it, someone edits the module and the next apply changes prod, even though not one line in the prod directory is different. With it, dev moves to the new version first, runs for a few days, and then a PR changes the number for prod.
+
+In return, each new environment is one more nearly identical directory to keep in step. If the state of one environment grows too large, split it by how dangerous it is, with the network in one, the database in another and the app in a third, so that a change to the app has no chance of touching the database.
+
+## Renaming without deleting
+
+When you rename a resource or move it into a module, Terraform sees an old name disappear and a new one appear. It takes that as delete one, create the other. You have to tell it the two are the same thing:
+
+```hcl
 moved {
   from = aws_ecs_service.api
   to   = module.api.aws_ecs_service.this      # plan: "has moved", no destroy
 }
 ```
 
-Other tools: OpenTofu works almost identically; with CDK or Pulumi the ideas of state and environments stay the same.
+Run the plan again and `destroy` turns into "has moved". For a resource somebody once created by hand, use an `import` block to take it in, along with `terraform plan -generate-config-out=generated.tf` to get a first draft of the code. Both live in the code, so they can be reviewed, unlike a command that edits state from someone's laptop.
 
-## 4. Working with AI
+## Only CI applies
 
-**Delegate to AI:** writing a module from a description, generating `moved` blocks during a refactor, explaining a long plan.
+When a PR is opened, CI runs the plan with a role that can only read, and posts the result on the PR. After someone approves and it is merged, CI applies with a different role. Both roles get temporary credentials through OIDC, so there is no access key in the CI variables. The prod role should also be limited to the exact repo and environment allowed to borrow it.
 
-**Check yourself:**
+Whoever reviews the plan looks first for the word `destroy` and the sign `-/+` (delete and create again). If either stands next to a database or a bucket, stop and ask. When the plan wants to change something the PR never mentions, somebody has probably edited it by hand in the console. Bring that change into the code, or let Terraform put it back, but choose one instead of applying to make it go away.
 
-- [ ] The plan has no `destroy` or `-/+` lines for DBs or buckets unless you meant it.
-- [ ] Every Git `source` has a `?ref=` tag; every registry module has a `version`.
-- [ ] The backend has `use_lockfile = true`; the state bucket has versioning.
-- [ ] No access keys in CI variables; the prod role pins `sub` to the repo and environment.
+## Exercises
 
-## 5. Exercises
+### Exercise 1: Review a PR written by AI
 
-### Exercise 1: Review an AI-written PR
-
-The AI says: "grouped three IAM users into one list, nothing changes". The plan shows 3 to add, 3 to destroy.
+The AI describes the PR as "group three IAM users into a list to tidy up, nothing changes". The plan says 3 to add, 3 to destroy. What is wrong, and how do you fix it?
 
 ```hcl
 variable "users" { default = ["an", "binh", "chi"] }
@@ -117,17 +100,12 @@ resource "aws_iam_user" "u" {
 ```
 
 ::::deep[Solution to Exercise 1]
-- The old code had three separate resources; now the addresses are `u[0]`, `u[1]`, `u[2]`. Without `moved`, Terraform can't tell which old resource is which.
-- With `count`, removing "an" later shifts indexes and replaces the wrong users. Use `for_each = toset(var.users)` and `name = each.key`.
-- Add one `moved` block per user, with `from = aws_iam_user.an` and `to = aws_iam_user.u["an"]` on separate lines (a one-line block takes a single argument); the plan must show 0 to destroy.
+There used to be three separate resources, and now their names are `u[0]`, `u[1]`, `u[2]`. With no `moved`, Terraform thinks these are three new users.
+
+On top of that, `count` numbers by position. Remove "an" from the list later and "binh" slides down to number 0, so Terraform edits the wrong person. Switch to `for_each = toset(var.users)` with `name = each.key`.
+
+Then add a `moved` block for each user, `from = aws_iam_user.an` and `to = aws_iam_user.u["an"]`, on two lines because a one-line block accepts only one argument. Merge only when the plan says 0 to destroy.
 ::::
-
-## Summary
-
-- Shared state in S3: versioning, encryption, `use_lockfile`.
-- Pin module versions; upgrade through PRs, dev first, prod after.
-- Separate environments by directory and account, not just workspaces.
-- Refactor with `moved`, adopt old resources with `import`; no surprise destroys in the plan.
 
 ## Useful phrases for interviews
 
@@ -136,7 +114,3 @@ resource "aws_iam_user" "u" {
 - "Separate states per environment keep the blast radius small."
 - "We pin every module to a tag and upgrade dev first."
 - "We refactor with moved blocks, never by destroying."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

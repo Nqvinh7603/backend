@@ -1,6 +1,6 @@
 ---
 title: "Logging for backends: log levels, structured logs, MDC and a centralized log pipeline with ELK or Loki"
-description: "What to log at which level, turning on the JSON logging built into Spring Boot 3.4+ (ECS, Logstash, GELF), carrying traceId through MDC and thread pools, never leaking passwords or tokens, shipping logs via stdout → Fluent Bit → Elasticsearch/Kibana or Loki, or OTLP, with how to estimate volume and how to review logging config written by AI."
+description: "Two in the morning, 5% of payments fail, the logs are spread over 30 pods and no line has an order id. How to write logs so that next time one filter finds it: Spring Boot's built-in JSON logs, a traceId that follows the request, what must never be logged, and Elasticsearch or Loki."
 date: 2026-11-19
 area: devops-tooling
 level: mid
@@ -11,21 +11,7 @@ tags: [logging, elk, structured-logging, mdc, observability]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["App: JSON to stdout"] --> F["Agent on the node"]
-  F --> ES[("Elasticsearch")]
-  F -.->|cheaper| LO[("Loki")]
-  A -.->|OTLP| C["OTel Collector"]
-```
-
-- Pick the level by asking "who needs to read this line, and when"; ERROR must be worth waking the on-call.
-- Log JSON with fixed fields (`traceId`, `orderId`); Spring Boot 3.4+ turns it on with `logging.structured.format.console=ecs`.
-- Log each error once, where it's handled; MDC is a ThreadLocal, so carry it across thread pools yourself.
-- Never log passwords, tokens, OTPs or full card numbers; mask inside the application.
-- The app writes only to stdout; an agent ships to Elasticsearch/OpenSearch or Loki.
-
-**Read on if:** you're about to turn on JSON logs for a Spring Boot service, or choose between ELK and Loki.
+A log line is useful when the person reading it at night can tell at once which order and which request it is about. Write JSON logs with fixed fields, let the traceId follow the request, and use ERROR only for things worth waking someone up. The app writes to stdout, and an agent outside it collects the lines into Elasticsearch or Loki.
 :::
 
 ::::sheet
@@ -94,38 +80,13 @@ flowchart TD
 - User-supplied keys as field names, blowing the 1,000-field limit.
 ::::
 
-## 1. The problem
+`Payment failed`. That is the line the engineer on call finds, repeated hundreds of times over 30 pods, at 2 a.m. while 5% of payments are failing. There is no order id and no request id. Grepping pod by pod, it takes 40 minutes to piece together what happened to a single customer.
 
-2 a.m., 5% of payments fail. Logs are free text spread across 30 pods, with no `orderId` or `traceId`; grepping each pod takes 40 minutes. Last week someone turned on DEBUG: 1.24 TB of logs a day, and the Elasticsearch cluster filled its disks before the app fell over.
+The reflex the next morning is usually "log more". This team had tried that the week before: someone turned on DEBUG in production, the logs reached 1.24 TB a day, and the Elasticsearch cluster ran out of disk before the app had any trouble. What is missing here is information in each line.
 
-## 2. Key idea
+## Give every line an id to search by
 
-Logs are a flight recorder: enough to reconstruct what happened, not every noise. **Metrics** answer "is something wrong", **traces** answer "which hop is slow", **logs** answer "what happened to this request". A good log line has **context**: `payment failed orderId=98765 provider=vnpay code=24`, not `Payment failed`.
-
-### 2.1 Which level?
-
-| Level | When | Example |
-| --- | --- | --- |
-| ERROR | couldn't do the job, a human must look | DB lost after retries, a `500` |
-| WARN | abnormal, handled automatically | second retry succeeded |
-| INFO | business and lifecycle events | payment succeeded |
-| DEBUG | investigation, off by default | outbound call parameters |
-
-Validation errors, `404`s and wrong passwords are normal client behaviour: INFO or not logged. Log each exception **once**, where the decision to handle it is made (usually `@RestControllerAdvice`). Lower layers add context and rethrow; logging and rethrowing at every layer turns one error into three stack traces.
-
-### 2.2 Where do logs go?
-
-The app writes only to **stdout**. A DaemonSet agent (Fluent Bit, Vector, OTel Collector) reads files on the node, adds Kubernetes metadata and ships them. The app doesn't depend on the log system, and logs survive pod deletion.
-
-| Store | Use when | Don't use when |
-| --- | --- | --- |
-| **Elasticsearch/OpenSearch** | full-text search, aggregations, security analysis | little disk/RAM, nobody to run a cluster |
-| **Loki + Grafana** | high-volume ops logs; indexes only labels, cheap | frequent content search over wide time ranges |
-| **Cloud** (CloudWatch, Cloud Logging) | you don't want to run it | high volume, ingest fees too high |
-
-Loki can't handle high-cardinality labels (`userId`, `traceId`): keep them in the content.
-
-## 3. In Java
+The line `payment failed orderId=98765 provider=vnpay code=24` tells you which order, which provider and which error. Written as JSON, `orderId` is a field of its own, so you can filter on it without a regex. Spring Boot has had this built in since 3.4:
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ and 4.x); keep text logs locally
@@ -140,37 +101,50 @@ log.atInfo()
    .addKeyValue("orderId", order.id())        // its own JSON field, filterable as orderId:98765
    .addKeyValue("provider", r.provider())
    .log("payment succeeded");
-// {"@timestamp":"...","log.level":"INFO","message":"payment succeeded","orderId":98765,
-//  "provider":"vnpay","traceId":"4bf92f35...","spanId":"00f067aa...","service.name":"order-service"}
+// {"@timestamp":"...","log":{"level":"INFO","logger":"PaymentService"},"service":{"name":"order-service",
+//  "environment":"prod"},"message":"payment succeeded","traceId":"4bf92f35...","spanId":"00f067aa...",
+//  "orderId":98765,"provider":"vnpay", ...}
 ```
 
-Micrometer Tracing puts `traceId` and `spanId` into the **MDC** (a map bound to the current thread), so they appear on every line. With your own `logback-spring.xml` you must use `StructuredLogEncoder`, or the properties above do nothing. Other languages: Go `log/slog` with `JSONHandler`; Node.js pino; Python structlog.
+`addKeyValue` adds a field to that one line. You don't have to write `traceId` and `spanId`: with Micrometer Tracing they appear on every line of the same request. Find one failing line, filter by its `traceId`, and you get the whole story, including the parts in other services.
 
-::::deep[MDC across thread pools and sensitive data]
-**MDC is a ThreadLocal.** `@Async`, `CompletableFuture` and hand-made executors all lose it. Use a `TaskDecorator` (capture `MDC.getCopyOfContextMap()` on the calling thread, set it in the task, restore in `finally`) or context propagation. Across Kafka, the trace id travels in a header. Forget `MDC.clear()` and the next pooled thread carries a stale id.
+If you turned it on and still see plain text, check whether the project has a `logback-spring.xml`. That file replaces the default configuration, so `StructuredLogEncoder` has to be declared in it.
 
-**Never log:** passwords, access/refresh tokens, `Authorization`, `Cookie`, OTPs, full card numbers, CVVs, national ID numbers. Mask in the app, don't wait for Logstash: once data leaves the process it's in a file on the node and in Kafka buffers. `log.info("Updated {}", user)` with Lombok's `@Data` prints the password hash; log the id and chosen fields, use `@ToString.Exclude`.
+## Another thread has no traceId
 
-**Operations:** Logback's `AsyncAppender` has a 256-event queue by default and drops INFO and below when nearly full. `addKeyValue` keys taken from user input grow the field count without bound; Elasticsearch rejects past 1,000 fields per index by default.
-::::
+Those two ids live in the MDC, a map attached to the running thread. When work moves to `@Async`, a `CompletableFuture` or your own executor, it moves to another thread, and the log lines there lose the ids. Declare a `TaskDecorator` that copies the map over and puts things back when the work is done.
 
-## 4. Working with AI
+Anything you `MDC.put` yourself has to be cleaned up in a `finally`. Threads are reused for later requests, so if you forget, one customer's log lines carry another customer's id, and whoever reads them will believe it.
 
-**Delegate to AI:** profile-based `logback-spring.xml`, an access-log filter, a masking function with tests, Kibana/LogQL queries.
+## Which lines are worth waking someone for
 
-**Check yourself:**
+I choose the level by thinking about who will read the line. ERROR needs a person, such as losing the database after retries. WARN is something odd that the app dealt with. INFO is for business events such as a successful payment. DEBUG stays off; when you need it, turn it on for one package through `/actuator/loggers` and then off again. A customer mistyping a password or calling a path that doesn't exist is an ordinary event. Log those as ERROR and within days nobody looks at ERROR any more.
 
-- [ ] Boot 3.4+ uses the built-in `logging.structured.format.*`; adding `logstash-logback-encoder` needs a reason.
-- [ ] No logging of `Authorization`, `Cookie`, login or payment bodies.
-- [ ] Every `MDC.put` has an `MDC.clear()` or restore in `finally`.
-- [ ] No `log.error(...)` followed by `throw e` in lower layers.
-- [ ] The `prod` profile doesn't enable DEBUG for `root` or the app's packages.
+Log each exception once, where it is handled, usually in `@RestControllerAdvice`. Lower layers add context and rethrow. If every layer logs and rethrows, one failure shows up as three stack traces and your error counts are wrong too.
 
-## 5. Exercises
+Some things must not be logged at any level: passwords, tokens, the `Authorization` and `Cookie` headers, one-time codes, card numbers, national id numbers. Stop them inside the app. If you wait for Logstash to mask them, they are already in a file on the node. The most common leak looks harmless: `log.info("Updated {}", user)`, where `User` has Lombok's `@Data` and `toString` prints the password hash.
 
-### Exercise 1: Review a "safe, masked" log filter
+## Collecting them in one place
 
-Find at least three bugs.
+The app only writes to stdout. On each node an agent such as Fluent Bit reads the logs, adds the pod name and sends them on. That way the logs survive when a pod is deleted, and if the log store dies it doesn't take the app with it.
+
+```mermaid
+flowchart LR
+  A["App: JSON to stdout"] --> F["Agent on the node"]
+  F --> ES[("Elasticsearch")]
+  F -.->|cheaper| LO[("Loki")]
+  A -.->|OTLP| C["OTel Collector"]
+```
+
+To choose where to store them, look at how your team searches. Loki only indexes a few labels, such as service name and environment, so it is much cheaper. It fits when you usually know which service and what time, and then filter the content. Don't use `userId` or `traceId` as a label: with that many different values Loki slows right down. Elasticsearch indexes all of the content and finds any word quickly, but it needs more disk, more RAM and someone to look after the cluster.
+
+For a small team that already uses Grafana, I would choose Loki. If you often need full-text search, or the security people need to analyse logs, Elasticsearch is worth the money. If nobody has time to look after either, use your cloud's logging service and keep an eye on the bill.
+
+## Exercises
+
+### Exercise 1: Review a "safe, masked" logging filter
+
+This filter was introduced as safe. Find at least three problems, then think of a test that proves the worst one.
 
 ```java
 protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -185,32 +159,28 @@ protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
 ```
 
 ::::deep[Solution to Exercise 1]
-- `MDC.put` without `MDC.clear()` in `finally`: the next pooled thread carries the wrong `userId`, even when an exception is thrown.
-- The `Authorization` header is printed raw; `LogMasker` isn't applied to it. Drop it entirely, don't mask it.
-- Bodies are logged for every endpoint, unbounded: login, payment and uploads go straight into logs. Log metadata only; if you truly need bodies, truncate to a few KB and keep an exclusion list.
-- Missing `status` and `durationMs`; use `addKeyValue` so they become JSON fields.
-- Test: call `/login` with `Authorization: Bearer x`, capture logs with `OutputCaptureExtension`, assert `Bearer x` and the password don't appear.
+The `Authorization` header is printed in full. `LogMasker` is only applied to the body. Drop this header from the log altogether.
+
+The body is logged for every endpoint, login and payment included, with no limit on length. All you need is the method, path, status and duration, and the filter is missing exactly the last two.
+
+`MDC.put` has no cleanup in a `finally`, so the next request on that thread carries the wrong `userId`. Taking `userId` from a header the client sends can't be trusted either.
+
+If `chain.doFilter` throws, there is no log line at all, just when you need it most. Move the logging into the `finally` as well.
+
+Test: call `/login` with `Authorization: Bearer x`, read the log with `OutputCaptureExtension`, and check that neither `Bearer x` nor the password is in it.
 ::::
 
-### Exercise 2: Read the log-cluster incident
+### Exercise 2: The log cluster's disk is nearly full
 
-Elasticsearch disks at 92%. 40 pods, 150 requests/s each, 4 log lines per request, 600 bytes per line; 1 replica, 14-day retention. Estimate the volume, act within 15 minutes, fix the root cause.
+The Elasticsearch disk is at 92%. There are 40 pods, each with 150 requests a second, 4 log lines per request, 600 bytes per line, 1 replica, and 14 days of retention. Work out the volume, what you do in the first 15 minutes, and the real fix.
 
 ::::deep[Solution to Exercise 2]
-- 40 × 150 × 4 = 24,000 lines/s × 600 bytes = 14.4 MB/s ≈ **1.24 TB/day**. Rough estimate: stored ≈ raw, ×2 for the replica, 14 days ≈ **35 TB**.
-- **15 minutes:** aggregate by `service.name` and `log.level` to find the noisiest service; lower its level via `/actuator/loggers`; delete the oldest indices early.
-- **Root fix:** 1 INFO line per request → ~8.7 TB for 14 days, 4x less from log discipline alone. DEBUG off by default; keep error logs longer than INFO; drop health-check access logs.
+40 × 150 × 4 = 24,000 lines a second, times 600 bytes is 14.4 MB a second, about 1.24 TB a day. Assume the size on disk is close to the raw logs, double it for the replica, and 14 days is about 35 TB.
+
+In the first 15 minutes, count by `service.name` and `log.level` to find the noisiest service, lower its level through `/actuator/loggers`, then delete a few of the oldest indices early.
+
+The real fix is one INFO line per request, which brings 14 days down to about 8.7 TB. Drop access logs for health checks. Keep error logs longer than INFO.
 ::::
-
-## Summary
-
-- Pick levels by "who reads it, and when"; client errors aren't ERROR.
-- Log each exception once, where it's handled.
-- JSON logs with `traceId`; Boot 3.4+ enables them with `logging.structured.format.console`.
-- MDC is a ThreadLocal: carry it across pools, clear it in `finally`.
-- Never log secrets; mask in the app; the app writes only to stdout.
-
-Further reading: [Observability for LLM calls](/en/posts/observability-cho-llm-call).
 
 ## Useful phrases for interviews
 
@@ -222,7 +192,3 @@ Further reading: [Observability for LLM calls](/en/posts/observability-cho-llm-c
 - "The app only writes to stdout; a DaemonSet agent ships logs with a disk buffer."
 - "Loki indexes labels only, so it's much cheaper but slower for full-text search."
 - "Most of our log cost came from DEBUG logging per request; cutting it saved four times the storage."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.
