@@ -4,17 +4,17 @@ goal: Đọc được một request và một response, và biết chuyện gì 
 minutes: 25
 ---
 
-Bạn vừa ăn tô phở ngoài đường, muốn ghi 45.000 đồng vào Sổ chi tiêu bằng điện thoại. Sổ thì nằm trong máy tính ở nhà. Điện thoại phải gửi được khoản chi tới máy đó, và máy đó phải hiểu nó đang nhờ việc gì. Trình duyệt và trang web làm việc này mỗi ngày, nên xem chúng nói gì với nhau trước.
+Bạn vừa ăn tô phở ngoài đường, muốn ghi 45.000 đồng vào Sổ chi tiêu bằng điện thoại. Chương trình Sổ chi tiêu lại chạy trên máy tính ở nhà. Điện thoại phải gửi được khoản chi tới máy đó, và máy đó phải hiểu điện thoại yêu cầu việc gì. Trình duyệt và trang web cũng trao đổi theo cách này, nên ta xem chúng gửi gì cho nhau trước.
 
-## Đọc một cuộc hỏi đáp
+## Cấu trúc của HTTP request và response
 
-`curl` là chương trình gửi yêu cầu tới trang web từ dòng lệnh. Windows và macOS có sẵn, Ubuntu thì `sudo apt install curl`. Windows gõ `curl.exe`, vì ở PowerShell cũ `curl` là lệnh khác. `-v` in cả phần thường bị giấu:
+`curl` là chương trình gửi yêu cầu tới trang web từ dòng lệnh. Windows và macOS có sẵn, Ubuntu thì `sudo apt install curl`. Windows gõ `curl.exe`, vì ở PowerShell cũ `curl` là lệnh khác. `-v` in cả những phần thường không hiện:
 
 ```bash
 curl -v http://example.com/
 ```
 
-Rút gọn, dấu `>` là phần gửi đi, dấu `<` là phần nhận về:
+Kết quả đã rút gọn, dấu `>` là phần gửi đi, dấu `<` là phần nhận về:
 
 ```text
 > GET / HTTP/1.1
@@ -27,7 +27,7 @@ Rút gọn, dấu `>` là phần gửi đi, dấu `<` là phần nhận về:
 <!doctype html><html lang=en>...
 ```
 
-Bên hỏi gọi là client, như `curl`, trình duyệt hay app điện thoại. Bên trả lời là server, một chương trình chạy sẵn. Lời hỏi gọi là request, lời đáp là response, và bản quy ước cách viết chúng tên là HTTP. Cả hai cùng một mẫu:
+Bên gửi yêu cầu gọi là client, như `curl`, trình duyệt hay app điện thoại. Bên trả lời là server, một chương trình đang chạy và chờ sẵn. Yêu cầu gọi là request, câu trả lời gọi là response, và HTTP là bộ quy tắc về cách viết chúng. Cả hai cùng một mẫu:
 
 1. Dòng đầu. Request ghi việc cần làm (`GET`) và đường dẫn (`/`), response ghi kết quả (`200`).
 2. Các header, là thông tin kèm theo, mỗi dòng một `Tên: giá trị`.
@@ -40,16 +40,16 @@ Chữ đứng đầu request gọi là method. `GET` là xem, `POST` là gửi d
 | --- | --- |
 | 2xx | Đã làm xong |
 | 3xx | Thường là thứ bạn cần nằm ở địa chỉ khác |
-| 4xx | Bên hỏi sai, ví dụ 404: không có đường dẫn này |
-| 5xx | Server hỏng giữa chừng |
+| 4xx | Request sai, ví dụ 404: không có đường dẫn này |
+| 5xx | Server gặp lỗi khi xử lý request |
 
-## Tìm ra đúng máy, đúng chương trình
+## URL, cổng và DNS giúp client tìm đúng server
 
 Sau này API của bạn sẽ có địa chỉ (URL) kiểu này: `http://localhost:8080/api/expenses?minAmount=20000`.
 
-Đọc từ trái sang. `http` là nói chuyện bằng HTTP, còn `https` là HTTP có mã hoá. `localhost` là máy cần hỏi, ở đây là chính máy đang gửi. `8080` là cổng (port), con số chỉ ra chương trình nào trên máy đó. `/api/expenses` là đường dẫn, nói cần thứ gì. Sau dấu `?` là điều kiện thêm, gọi là query.
+Đọc từ trái sang. `http` cho biết hai bên trao đổi bằng HTTP, còn `https` là HTTP có mã hoá. `localhost` là máy nhận request, ở đây là chính máy đang gửi. `8080` là cổng (port), con số chỉ ra chương trình nào trên máy đó. `/api/expenses` là đường dẫn, cho biết cần dữ liệu nào. Phần sau dấu `?` là điều kiện thêm, gọi là query.
 
-Địa chỉ `http://example.com/` không ghi cổng, khi đó `http` dùng cổng 80 và `https` dùng 443. Còn tên `example.com` thì mạng không hiểu, vì mạng tìm máy theo số. Client phải hỏi trước:
+Địa chỉ `http://example.com/` không ghi cổng, khi đó `http` dùng cổng 80 và `https` dùng 443. Còn `example.com` là tên miền. Mạng tìm máy theo địa chỉ IP, là một dãy số, nên client phải hỏi địa chỉ đó trước:
 
 ```mermaid
 flowchart LR
@@ -59,11 +59,11 @@ flowchart LR
     C -->|"4. response"| A
 ```
 
-DNS là cuốn danh bạ của Internet, nó đổi tên miền thành địa chỉ IP như `172.66.147.243`. Có số rồi, client mở kết nối tới máy đó. Kết nối giống một đường ống: client ghi request vào, server đọc rồi ghi response vào chính ống đó.
+DNS là hệ thống đổi tên miền thành địa chỉ IP như `172.66.147.243`. Có địa chỉ rồi, client mở kết nối tới đúng cổng trên máy đó. Client gửi request qua kết nối, server gửi response về cũng qua đó.
 
-## Tự đóng cả hai vai
+## Tự viết HTTP client và server bằng Socket trong Java
 
-Nếu HTTP chỉ là chữ chạy trong ống thì Java gửi bằng tay cũng được. `Socket` là một đầu ống, `ServerSocket` là thứ ngồi chờ người khác nối vào:
+Request và response ở trên chỉ là các dòng chữ, nên ta tự gửi bằng Java được. Chương trình này vừa là client vừa là server. `Socket` là một đầu của kết nối, còn `ServerSocket` chờ client kết nối tới:
 
 ```java run
 import java.io.BufferedReader;
@@ -107,13 +107,13 @@ Server đọc: Host: localhost
 Client đọc: HTTP/1.1 200 OK
 ```
 
-`try` mở ba thứ, cách nhau bằng `;`, và tự đóng hết khi xong. Số 0 nghĩa là "chọn giúp một cổng trống". `accept()` nhận kết nối vừa tới, còn `\r\n` là cách HTTP xuống dòng. Server dừng đọc ở dòng trống, vì header hết ở đó.
+`try` mở ba object, cách nhau bằng `;`, và tự đóng cả ba khi xong. Số 0 nghĩa là để hệ điều hành chọn một cổng trống. `accept()` nhận kết nối vừa tới, còn `\r\n` là cặp ký tự xuống dòng mà HTTP quy định. Server dừng đọc ở dòng trống, vì header hết ở đó.
 
-HTTP/2 và HTTP/3 gói đúng những phần này thành byte cho nhanh hơn. Dùng HTTPS thì người đứng giữa đường biết bạn nối tới máy nào nhưng không đọc được nội dung.
+HTTP/2 và HTTP/3 gửi đúng những phần này ở dạng nhị phân thay cho dòng chữ để nhanh hơn. Khi dùng HTTPS, người theo dõi đường mạng biết bạn kết nối tới máy nào nhưng không đọc được nội dung.
 
-## Gọi mà không ai nghe
+## Lỗi Failed to connect khi cổng không có server
 
-Gọi vào một cổng không có chương trình nào chờ:
+Thử gửi request tới một cổng không có chương trình nào đang chờ:
 
 ```bash
 curl http://localhost:8080/
@@ -123,9 +123,9 @@ curl http://localhost:8080/
 curl: (7) Failed to connect to localhost port 8080 after 0 ms: Could not connect to server
 ```
 
-Không có mã trạng thái, vì chẳng ai nhận request. Còn 404 là câu trả lời của một server đang sống.
+Không có mã trạng thái, vì không có server nào nhận request. Mã 404 thì khác, đó là câu trả lời của một server đang chạy.
 
-Mở `localhost` trên điện thoại cũng gặp lỗi này, vì lúc đó `localhost` là chính chiếc điện thoại.
+Mở `localhost` trên điện thoại cũng không tới được máy tính của bạn, vì khi đó `localhost` là chính chiếc điện thoại.
 
 ## Tự làm
 
@@ -136,21 +136,21 @@ Mở `localhost` trên điện thoại cũng gặp lỗi này, vì lúc đó `lo
 ## Tự kiểm tra
 
 ::::deep[Vì sao cần cổng, có địa chỉ IP rồi mà?]
-IP chỉ tới chiếc máy. Trên đó có nhiều chương trình cùng chờ, cổng chọn ra một.
+IP chỉ cho biết máy nào. Trên máy đó có nhiều chương trình cùng chờ, cổng cho biết request dành cho chương trình nào.
 ::::
 
 ::::deep[Chuyện gì xảy ra nếu client quên gửi dòng trống sau header?]
-Server tưởng header chưa hết nên chờ tiếp, còn client chờ trả lời. Hai bên chờ nhau tới khi một bên bỏ cuộc.
+Server tưởng header chưa hết nên chờ tiếp, còn client chờ trả lời. Hai bên chờ nhau tới khi một bên hết thời gian chờ.
 ::::
 
 ::::deep[`GET` là "chỉ xem". Có gì ngăn server xoá dữ liệu khi nhận `GET` không?]
-Không. Đó là lời hứa giữa những người viết web, và trình duyệt tin vào nó. Nó có thể tự gửi `GET` trước để mở trang nhanh hơn, nên đừng xoá gì khi nhận `GET`.
+Không. Đây chỉ là quy ước của HTTP. Trình duyệt dựa vào nó và có thể tự gửi `GET` trước để mở trang nhanh hơn, nên đừng xoá dữ liệu khi nhận `GET`.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[Chuyện gì xảy ra khi bạn gõ một địa chỉ web rồi nhấn Enter?]{level=junior}
-**Trình duyệt hỏi DNS để lấy địa chỉ IP, mở kết nối tới server, gửi request HTTP, nhận response rồi vẽ trang.**
+**Trình duyệt hỏi DNS để lấy địa chỉ IP, mở kết nối tới server, gửi request HTTP, nhận response rồi hiển thị trang.**
 
 Với `https`, hai bên thống nhất khoá mã hoá rồi mới gửi request. Trang còn cần ảnh, CSS, JavaScript, nên trình duyệt gửi tiếp nhiều request nữa.
 :::
