@@ -42,7 +42,7 @@ flowchart TD
 2. `depends_on` is only start order.
 3. Many machines means Kubernetes.
 
-## 1. A newcomer clones the repo and types one command
+## 1. A compose file for Spring Boot, PostgreSQL and Redis
 
 Without Compose, a new teammate has to install the right Postgres and Redis versions and ask around for the dev password. With this file at the root of the repo, `docker compose up` is enough:
 
@@ -72,13 +72,13 @@ volumes:
 
 Compose creates a network for this group, so `app` reaches `db:5432` and `redis:6379` by service name.
 
-## 2. The app is up before Postgres is ready
+## 2. Wait for Postgres with a healthcheck
 
 With the short form, `depends_on: [db]`, Compose starts the `db` container and then starts `app` right away. Postgres is still initialising, so the app connects and gets `Connection refused`.
 
 That's why the file above gives `db` a `healthcheck` and uses `condition: service_healthy`: `app` waits until `pg_isready` succeeds. The app should still retry its connection, because the DB can restart later on.
 
-## 3. When one machine is no longer enough
+## 3. When to move from Compose to Kubernetes
 
 Compose looks after a single machine. If that machine dies, everything on it dies, and there is no autoscaling or rolling deploy. When you need those, move to Kubernetes. For a few services on one VPS, stay with Compose, since it is easier to run.
 

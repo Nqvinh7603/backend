@@ -41,7 +41,7 @@ flowchart TD
 2. App phải nghe `0.0.0.0`.
 3. Đừng mở cổng DB ra mọi IP.
 
-## 1. Log báo app đã lên mà trình duyệt không vào được
+## 1. Publish cổng container ra host bằng `-p`
 
 Spring Boot in `Tomcat started on port 8080`, còn `localhost:8080` trên máy bạn báo từ chối kết nối. Cổng 8080 đó nằm trong mạng riêng của container. Phải publish bằng `-p` thì máy host mới có đường vào:
 
@@ -51,15 +51,15 @@ docker run -p 127.0.0.1:8080:8080 app   # chỉ chính máy host gọi được
 docker run -p 9000:8080 app             # host 9000 → container 8080
 ```
 
-## 2. Đã có `-p` mà vẫn không vào được
+## 2. Có `-p` nhưng vẫn không kết nối được
 
 Xem địa chỉ app đang nghe trước. Traffic đi vào qua card mạng của container, nên app chỉ nghe `127.0.0.1` bên trong sẽ không nhận được. Cho nó nghe `0.0.0.0`; Spring Boot mặc định đã vậy, còn nhiều dev server frontend thì chưa.
 
 Kế đến là sai cổng: app nghe 8080 mà gõ `-p 8080:80` thì cổng 80 không ai nghe. Còn lỗi `port is already allocated` nghĩa là cổng phía host đã có container khác giữ.
 
-## 3. `-p 5432:5432` trên VPS
+## 3. Không publish cổng database ra Internet
 
-Viết vậy là Postgres nhận kết nối từ cả Internet. Bật ufw cũng không chặn được, vì luật tường lửa Docker tự ghi đi trước ufw. Muốn lọc thì thêm luật vào chain `DOCKER-USER`.
+Chạy `-p 5432:5432` trên VPS là Postgres nhận kết nối từ cả Internet. Bật ufw cũng không chặn được, vì luật tường lửa Docker tự ghi đi trước ufw. Muốn lọc thì thêm luật vào chain `DOCKER-USER`.
 
 Gọn hơn là không publish DB, vì app cùng network gọi thẳng được. Cần vào từ chính VPS thì dùng `127.0.0.1:5432:5432`. Chỉ reverse proxy nên mở ra ngoài.
 
@@ -68,4 +68,4 @@ Gọn hơn là không publish DB, vì app cùng network gọi thẳng được. 
 - **Container gọi container có cần `-p`?** Không; cùng network thì gọi `db:5432` bằng cổng gốc.
 - **Trên Kubernetes thì sao?** Không dùng `-p`; dùng Service và Ingress.
 - **Khi nào dùng `-P`?** Lúc chạy thử nhanh, xem cổng được cấp bằng `docker port`. Production cần cổng cố định nên không dùng.
-- **Bẫy:** Thêm `EXPOSE 8080` vào Dockerfile rồi chờ gọi được từ ngoài là chờ mãi. Thiếu `-p` thì không cổng nào mở.
+- **Bẫy:** Thêm `EXPOSE 8080` vào Dockerfile thì từ ngoài vẫn không gọi được. Thiếu `-p` thì không cổng nào mở.

@@ -41,7 +41,7 @@ flowchart TD
 2. Rebase private branches, merge into shared ones.
 3. Force push with `--force-with-lease`.
 
-## 1. D and E meet C
+## 1. How merge and rebase change the history
 
 The feature branch has two commits, D and E. Meanwhile `main` gained C.
 
@@ -55,15 +55,15 @@ After rebase: A ─ B ─ C ─ D' ─ E'
 
 Merge creates M and leaves the hashes of D and E alone, so you can still see that two people worked in parallel. Rebase copies D and E into D' and E' after C. The changes are the same, but to Git these are different commits.
 
-## 2. Picking one for a pull request
+## 2. Merge, rebase or squash for a pull request
 
 While the PR is open and you are the only one on the branch, rebase onto `main` to catch up. To bring it into `main`, merge through the PR. Squash a small, single-purpose PR: it becomes one commit, which is also easy to `revert`. Squashing a big PR throws away the intermediate steps and makes a bad commit harder to find.
 
 If someone else is working on the branch, don't rebase it. The commits they build on would be swapped for different ones.
 
-## 3. After the rebase, the push is rejected
+## 3. Push after a rebase with `--force-with-lease`
 
-The remote still has the old D and E, so a normal push fails and you have to force it. Use `git push --force-with-lease`: it refuses if the remote has commits you haven't seen. A bare `--force` overwrites everything, including what a teammate pushed a minute ago.
+After a rebase the remote still has the old D and E, so a normal push fails and you have to force it. Use `git push --force-with-lease`: it refuses if the remote has commits you haven't seen. A bare `--force` overwrites everything, including what a teammate pushed a minute ago.
 
 ## Follow-up questions
 

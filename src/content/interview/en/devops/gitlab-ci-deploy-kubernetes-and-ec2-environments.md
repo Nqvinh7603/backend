@@ -39,13 +39,13 @@ flowchart LR
 2. One environment per target.
 3. Each target rolls itself back when health checks fail.
 
-## 1. A green pipeline, and four EC2 hosts still on `v41`
+## 1. Deploy EC2 with instance refresh, not an SSH loop
 
 After the `v42` release Kubernetes runs the new version, but only 2 of the 6 EC2 hosts do. The EC2 job loops over the hosts with SSH. It failed on host 3 and stopped, yet the script still exited 0, so GitLab called it a success.
 
 Replace the loop with a new launch template and an Auto Scaling Group instance refresh, with auto rollback on. The command that starts a refresh returns immediately, so the script has to wait for the result and exit non-zero when the refresh fails.
 
-## 2. Two jobs, two environments
+## 2. Separate jobs and environments for Kubernetes and EC2
 
 ```yaml
 .deploy:
@@ -68,7 +68,7 @@ deploy_ec2:
 
 To limit who can press deploy, use protected environments (Premium): only the release group may deploy, and you can require approvals on top.
 
-## 3. Taking only EC2 back to `v41`
+## 3. Roll back only EC2 from the Environments page
 
 Open the Environments page, pick `production/ec2` and click Rollback. GitLab reruns the `v41` deploy job with the old artifact and builds nothing. Kubernetes stays on `v42`.
 

@@ -39,7 +39,7 @@ Cache makes jobs faster (downloaded libraries such as `.m2`); losing it breaks n
 2. Artifacts pass files between jobs.
 3. Key the cache on a lock file like `pom.xml`.
 
-## 1. The `build` job leaves two things behind
+## 1. Cache Maven libraries, save the jar as an artifact
 
 On its first run Maven downloads every library into `.m2/repository`, compiles, and packages a jar into `target/`. The libraries are useful next time, so they go in the cache. The deploy job is waiting for the jar, so that is declared as an artifact.
 
@@ -60,7 +60,7 @@ build:
 
 A runner with no cache downloads everything again: slower, but the build is still correct. A deploy job without its jar simply fails.
 
-## 2. Settings that make a pipeline slow or wrong
+## 2. Common cache and artifacts mistakes
 
 Caching the whole `target/` folder is the nastiest one, because classes from an old build leak into the new one. Cache only the downloaded libraries.
 

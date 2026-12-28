@@ -40,7 +40,7 @@ quiz:
 2. Use `rules`, drop `only/except`.
 3. Production: manual job plus a protected environment.
 
-## 1. `unit-test` is done, but deploy still waits for `lint`
+## 1. Use `needs` to avoid waiting for the whole stage
 
 The test stage has two jobs: `unit-test` takes 3 minutes and `lint` takes 10. With `stages` alone, deploy waits the full 10 although it uses nothing from `lint`. With `needs` its turn comes after 3:
 
@@ -57,11 +57,11 @@ deploy-prod:
 
 The price is that `deploy-prod` can run even when `lint` is red. Any job that must be green before production belongs in `needs`.
 
-## 2. The deploy button only exists on `main`
+## 2. Use `rules` to deploy only from `main`
 
 The `rules` above are read top-down and the first match wins. On `main` the job appears and waits for a click. On other branches nothing matches, so the job is left out of the pipeline. To limit who can click, make `production` a protected environment, with approvers if you want them.
 
-## 3. A shared repo where only `api/` changed
+## 3. Use `rules: changes` in a monorepo
 
 ```yaml
 api-test:

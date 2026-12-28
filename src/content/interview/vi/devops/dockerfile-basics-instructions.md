@@ -41,7 +41,7 @@ flowchart TD
 2. `RUN` lúc build, `CMD` lúc start.
 3. Thứ ít đổi đặt trước.
 
-## 1. Năm lệnh đủ chạy một app Spring Boot
+## 1. Dockerfile cơ bản cho app Spring Boot
 
 Sau `mvn package`, thư mục `target` có `app.jar`. Máy khác muốn chạy nó thì cần Java 25 và đúng câu lệnh, cả hai ghi vào Dockerfile:
 
@@ -71,9 +71,9 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | `ENTRYPOINT` | chương trình chính khi container start |
 | `CMD` | tham số mặc định, ghi đè được khi `docker run` |
 
-## 3. Sửa một dòng code, Maven tải lại cả thư viện
+## 3. Thứ tự lệnh để tận dụng cache
 
-Gặp khi build Maven trong Docker mà `COPY . .` đứng trước bước tải thư viện. Code đổi thì bước `COPY` mất cache, kéo theo mọi bước sau. Chép `pom.xml` và tải thư viện trước, rồi mới chép code, thì lần sau dùng lại được thư viện.
+Sửa một dòng code mà Maven tải lại hết là do `COPY . .` đứng trước bước tải thư viện. Code đổi thì bước `COPY` mất cache, kéo theo mọi bước sau. Chép `pom.xml` và tải thư viện trước, rồi mới chép code, thì lần sau dùng lại được thư viện.
 
 Thêm `.dockerignore` để `.git`, `node_modules` khỏi bị gửi vào build.
 

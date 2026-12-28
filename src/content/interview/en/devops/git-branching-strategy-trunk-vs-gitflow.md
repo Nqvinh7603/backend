@@ -42,19 +42,19 @@ flowchart TD
 2. PR review and CI are still required.
 3. Git Flow for parallel versions.
 
-## 1. `feature/voucher` lives for three weeks
+## 1. Trunk-based splits a big feature into small PRs
 
-During those weeks `main` keeps taking everyone else's code, so on merge day all the conflicts arrive together.
+Say `feature/voucher` lives for three weeks. Meanwhile `main` keeps taking everyone else's code, so on merge day all the conflicts arrive together.
 
 Trunk-based splits the voucher work into small PRs, each merged within a day or two. Conflicts still happen, just a few lines at a time. Unfinished voucher code goes into `main` too, behind a flag that is off, so customers never see it.
 
-## 2. Where Git Flow earns its keep
+## 2. When to use Git Flow
 
 Git Flow adds a `develop` branch and collects changes into batches through `release/*`. Libraries and mobile apps need that: 2.x is out, but people still run 1.x and it still needs fixes.
 
 An API that deploys every day has no old version to look after. The extra branches only delay code on its way to production, so pick trunk-based there.
 
-## 3. Daily merges need a CI you can trust
+## 3. What daily merges require from CI
 
 Every merge may be deployed. Keep CI under 10 minutes, have branch protection require a review and green checks, and quarantine flaky tests right away.
 

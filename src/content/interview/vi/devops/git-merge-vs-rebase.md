@@ -41,7 +41,7 @@ flowchart TD
 2. Rebase nhánh riêng, merge vào nhánh chung.
 3. Force push bằng `--force-with-lease`.
 
-## 1. D và E gặp C
+## 1. Merge và rebase thay đổi lịch sử thế nào
 
 Nhánh feature có hai commit D, E. Trong lúc đó `main` có thêm C.
 
@@ -55,15 +55,15 @@ Sau rebase:  A ─ B ─ C ─ D' ─ E'
 
 Merge tạo M và để D, E nguyên hash, đọc lại vẫn thấy hai người làm song song. Rebase chép D, E thành D', E' nằm sau C. Nội dung thay đổi như cũ, nhưng với Git đó là commit khác.
 
-## 2. Chọn cách nào cho một PR
+## 2. Chọn merge, rebase hay squash cho PR
 
 Khi PR còn mở và chỉ mình bạn làm trên nhánh đó, rebase lên `main` để cập nhật. Lúc đưa vào `main` thì merge qua PR. PR nhỏ, một mục đích thì nên squash: cả PR thành một commit, sau này cần `revert` cũng gọn. PR lớn mà squash thì mất các bước trung gian, tìm commit gây lỗi sẽ khó hơn.
 
 Nhánh có người khác đang làm cùng thì đừng rebase. Commit họ đang dựa vào sẽ bị thay bằng commit khác.
 
-## 3. Rebase xong, push bị từ chối
+## 3. Push sau rebase bằng `--force-with-lease`
 
-Remote vẫn giữ D, E cũ nên push thường không qua, phải force. Hãy dùng `git push --force-with-lease`: remote mà có commit bạn chưa thấy thì nó từ chối. `--force` trơn ghi đè hết, kể cả commit đồng đội vừa đẩy lên.
+Rebase xong, remote vẫn giữ D, E cũ nên push thường không qua, phải force. Hãy dùng `git push --force-with-lease`: remote mà có commit bạn chưa thấy thì nó từ chối. `--force` trơn ghi đè hết, kể cả commit đồng đội vừa đẩy lên.
 
 ## Câu hỏi nối tiếp
 

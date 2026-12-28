@@ -42,15 +42,15 @@ flowchart TD
 2. Reset chỉ cho commit chưa push.
 3. Reflog không cứu file chưa commit.
 
-## 1. Commit lỗi đã nằm trên `main`
+## 1. Revert commit đã push
 
-Đồng đội đã pull nó về rồi. Chạy `git revert <commit>`, Git tạo một commit làm ngược lại, mọi người pull như thường là xong.
+Đồng đội đã pull commit lỗi trên `main`. Chạy `git revert <commit>`, Git tạo một commit làm ngược lại, mọi người pull như thường là xong.
 
 Nếu bạn reset `main` rồi force push, máy họ vẫn giữ commit lỗi. Ai đó pull rồi push là nó quay lại.
 
-## 2. Commit còn ở máy mình
+## 2. Amend và reset commit chưa push
 
-Quên một file hay gõ sai message thì `git commit --amend`. Lệnh này tạo commit mới với hash mới, nên push rồi thì đừng dùng. Muốn lùi nhiều commit thì dùng `git reset`, khác nhau ở chỗ giữ lại những gì:
+Quên một file hay gõ sai message thì `git commit --amend`. Lệnh này tạo commit có hash mới, nên push rồi thì đừng dùng. Muốn lùi nhiều commit thì dùng `git reset`, khác nhau ở chỗ giữ lại những gì:
 
 | Lệnh | Branch | Vùng staging | File đang sửa |
 |---|---|---|---|
@@ -58,11 +58,11 @@ Quên một file hay gõ sai message thì `git commit --amend`. Lệnh này tạ
 | `--mixed` (mặc định) | dịch | xoá | giữ |
 | `--hard` | dịch | xoá | ghi đè, mất sửa đổi |
 
-Muốn gộp 3 commit thành một, chạy `git reset --soft HEAD~3` rồi commit lại.
+Gộp 3 commit thành một: `git reset --soft HEAD~3` rồi commit lại.
 
-## 3. Lỡ tay `reset --hard`
+## 3. Khôi phục commit bằng `git reflog`
 
-Commit chưa mất ngay. Git ghi lại mỗi lần HEAD di chuyển, tìm dòng trước lúc reset rồi quay về:
+Sau `reset --hard`, commit chưa mất ngay. Git ghi lại mỗi lần HEAD di chuyển, tìm dòng trước lúc reset rồi quay về:
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
@@ -70,7 +70,7 @@ git reset --hard HEAD@{2}  # quay về đó, hoặc
 git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 ```
 
-Nhật ký này chỉ có trên máy bạn và giữ khoảng 30–90 ngày. Sửa đổi chưa từng `add` hay commit thì không có trong đó, `reset --hard` xong là mất hẳn.
+Nhật ký này chỉ có trên máy bạn và giữ khoảng 30–90 ngày. Sửa đổi chưa từng `add` hay commit không có trong đó, `reset --hard` là mất hẳn.
 
 ## Câu hỏi nối tiếp
 

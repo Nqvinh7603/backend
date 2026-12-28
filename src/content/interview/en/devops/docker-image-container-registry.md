@@ -42,13 +42,13 @@ flowchart TD
 2. Editing a container doesn't change the image.
 3. Tags can change; digests can't.
 
-## 1. Edit a file in a container, then start a new one
+## 1. Images are read-only, containers get a writable layer
 
 You `docker exec` into a container, change a config file, and the app behaves. The next day you start a new container from the same image and the file is back to the original.
 
 The image is never written to. On each `docker run`, Docker puts a writable layer on top of the image's layers, and your edit lives only there. `docker rm` deletes the container along with that layer, while the image stays until you `docker rmi` it. For a change that lasts, edit the Dockerfile and rebuild.
 
-## 2. Reading `ghcr.io/shop/order-service:1.4.0`
+## 2. Registry, repository, tag and digest in an image name
 
 ```text
 ghcr.io/shop/order-service:1.4.0
@@ -57,7 +57,7 @@ ghcr.io/shop/order-service:1.4.0
 
 Leave out the registry and Docker assumes Docker Hub. A tag is only a label: push a different image under the same tag and the label moves to it. A digest (`@sha256:…`) is computed from the content, so the same digest always means the same image.
 
-## 3. Getting the image from the build machine to the server
+## 3. Move an image to the server with push and pull
 
 The tag has to include the registry name, because that is how `docker push` knows where to send it. On the server you `docker pull` the same name.
 

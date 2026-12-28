@@ -41,7 +41,7 @@ flowchart TD
 2. `RUN` at build, `CMD` at start.
 3. Put rarely changing steps first.
 
-## 1. Five instructions that run a Spring Boot app
+## 1. A basic Dockerfile for a Spring Boot app
 
 After `mvn package`, the `target` folder holds `app.jar`. Another machine needs Java 25 and the right command to run it, so both go into the Dockerfile:
 
@@ -71,9 +71,9 @@ Write `ENTRYPOINT` as an array, as above. As a plain string Docker runs it throu
 | `ENTRYPOINT` | the main program when the container starts |
 | `CMD` | default arguments, can be overridden in `docker run` |
 
-## 3. One line of code changes, Maven downloads everything again
+## 3. Order the steps to reuse the build cache
 
-You see this when Maven builds inside Docker and `COPY . .` comes before the dependency download. The code changed, so the `COPY` step loses its cache and so does every step after it. Copy `pom.xml` and download the libraries first, then copy the code, and the next build reuses the library step.
+Maven downloads everything again after a one-line change when `COPY . .` comes before the dependency download. The code changed, so the `COPY` step loses its cache and so does every step after it. Copy `pom.xml` and download the libraries first, then copy the code, and the next build reuses the library step.
 
 Add a `.dockerignore` so `.git` and `node_modules` aren't sent to the build.
 

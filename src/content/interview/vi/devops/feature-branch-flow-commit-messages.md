@@ -42,7 +42,7 @@ flowchart TD
 2. Một commit một ý.
 3. Merge qua PR, không đẩy thẳng `main`.
 
-## 1. Nhận ticket "cho huỷ đơn trước khi giao"
+## 1. Tạo nhánh, commit từng phần, mở PR
 
 Kéo `main` về trước, để nhánh không bắt đầu từ code cũ. Làm xong một phần chạy được thì commit phần đó, đừng dồn tới cuối ngày.
 
@@ -57,9 +57,9 @@ git push -u origin feat/cancel-order    # rồi mở PR
 
 Trong PR, ghi ngắn gọn đổi gì, vì sao và đã thử thế nào. Người review đỡ phải đoán.
 
-## 2. Sáu tháng sau có người đọc `git log`
+## 2. Viết commit message theo Conventional Commits
 
-Họ đang tìm commit làm sai phí ship, và `update code` không giúp được gì. `fix(shipping): return zero fee for empty cart` thì đọc một dòng là biết. Đó là dạng Conventional Commits, phần đầu là loại thay đổi:
+Sáu tháng sau có người tìm commit làm sai phí ship, và `update code` không giúp được gì. `fix(shipping): return zero fee for empty cart` thì đọc một dòng là biết. Đó là dạng Conventional Commits, phần đầu là loại thay đổi:
 
 - `feat` cho tính năng mới, `fix` cho sửa lỗi.
 - `refactor`, `test`, `docs`, `chore` khi người dùng không thấy gì khác.

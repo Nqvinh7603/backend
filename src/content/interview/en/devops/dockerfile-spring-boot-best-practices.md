@@ -42,7 +42,7 @@ flowchart TD
 2. Libraries first, code after.
 3. Non-root, array-form `ENTRYPOINT`.
 
-## 1. Edit one controller, rebuild only the code layer
+## 1. Multi-stage build with a layered jar
 
 Change a line in `src` and build again with this file. The `go-offline` step comes before `COPY src`, so it is served from cache and Maven doesn't download the libraries again. In the second stage the `dependencies` layer is unchanged too and only `application` is new, which keeps push and pull small.
 
@@ -68,9 +68,9 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 
 The JDK, Maven and the source code stay behind in the `build` stage; the final image has none of them.
 
-## 2. When Kubernetes stops the pod
+## 2. Handle SIGTERM correctly and run as non-root
 
-The kubelet sends SIGTERM to PID 1. With an array-form `ENTRYPOINT`, PID 1 is the JVM, so Spring Boot gets the signal and finishes the requests in progress. In shell form PID 1 is `/bin/sh`, the signal never reaches the JVM, and SIGKILL cuts it off when the grace period ends.
+When Kubernetes stops a pod, the kubelet sends SIGTERM to PID 1. With an array-form `ENTRYPOINT`, PID 1 is the JVM, so Spring Boot gets the signal and finishes the requests in progress. In shell form PID 1 is `/bin/sh`, the signal never reaches the JVM, and SIGKILL cuts it off when the grace period ends.
 
 `USER 10001` means that whoever breaks into the app doesn't start out as root in the container. Tag the image with the commit SHA, so a look at the pod tells you which code is running and which version to roll back to.
 

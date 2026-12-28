@@ -41,7 +41,7 @@ flowchart TD
 2. Gỡ lỗi: `ps -a`, `logs`, `inspect`.
 3. Exit code 137 là bị SIGKILL.
 
-## 1. Từ `build` tới `rm` với service order
+## 1. Chạy container từ `build` tới `rm`
 
 Năm lệnh dưới đi hết vòng đời một container ở máy dev. `-d` là chạy nền, `-p` nối cổng ra máy bạn, `-e` truyền biến môi trường, `--name` để lệnh sau khỏi chép ID.
 
@@ -53,7 +53,7 @@ docker stop order    # gửi SIGTERM, 10 giây sau mới SIGKILL
 docker rm order
 ```
 
-## 2. Container `order` vừa chết
+## 2. Tìm lý do container bị dừng
 
 Đừng `rm` vội, xoá container là mất luôn log. Tra theo thứ tự này:
 
@@ -67,7 +67,7 @@ docker rm order
 
 Exit code 1 thường là app tự thoát vì lỗi, đọc log là ra. 137 là 128 + 9, tức bị SIGKILL, hay gặp nhất do vượt RAM. 143 là nhận SIGTERM rồi thoát.
 
-## 3. Đĩa đầy vì image cũ
+## 3. Dọn đĩa bằng `docker system prune`
 
 `docker system df` cho biết thứ gì đang chiếm chỗ. Sau đó `docker system prune` xoá container đã dừng, network không ai dùng, image không tag và build cache. Volume thì nó để yên.
 

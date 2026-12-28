@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Web service chỉ chạy một bản thì dùng trunk-based: nhánh sống tối đa 1–2 ngày, merge vào `main`, việc dở để sau feature flag. Git Flow dành cho sản phẩm nuôi nhiều phiên bản.
+Web service chỉ chạy một bản thì dùng trunk-based: nhánh sống tối đa 1–2 ngày, merge vào `main`, việc dở để sau feature flag. Git Flow dành cho sản phẩm duy trì nhiều phiên bản.
 
 ```mermaid
 flowchart TD
@@ -42,19 +42,19 @@ flowchart TD
 2. Vẫn có PR review, CI bắt buộc.
 3. Git Flow cho nhiều phiên bản.
 
-## 1. Nhánh `feature/voucher` sống ba tuần
+## 1. Trunk-based chia tính năng lớn thành PR nhỏ
 
-Trong ba tuần đó `main` nhận thêm code của cả team, nên tới ngày merge thì conflict dồn hết vào một lần.
+Nếu nhánh `feature/voucher` sống ba tuần, `main` nhận thêm nhiều code và conflict dồn hết vào ngày merge.
 
 Trunk-based chia phần voucher thành nhiều PR nhỏ, mỗi nhánh merge trong một hai ngày. Conflict vẫn có nhưng mỗi lần chỉ một ít. Code voucher chưa xong vẫn vào `main`, nằm sau một flag đang tắt nên khách không thấy.
 
-## 2. Chỗ Git Flow đáng công
+## 2. Khi nào nên dùng Git Flow
 
 Git Flow có thêm nhánh `develop` và gom thay đổi thành từng đợt qua `release/*`. Thư viện hay app mobile cần vậy, vì bản 2.x đã ra mà bản 1.x còn người dùng và vẫn phải vá lỗi.
 
-API deploy hằng ngày thì không có bản cũ nào để nuôi. Thêm nhánh chỉ làm code lên production chậm hơn, nên chọn trunk-based.
+API deploy hằng ngày thì không có bản cũ nào phải duy trì. Thêm nhánh chỉ làm code lên production chậm hơn, nên chọn trunk-based.
 
-## 3. Muốn merge hằng ngày thì CI phải tin được
+## 3. Yêu cầu về CI khi merge hằng ngày
 
 Mỗi lần merge là một lần có thể deploy. CI nên xong dưới 10 phút, branch protection bắt buộc có review và check xanh, test chập chờn (flaky) thì tách riêng ngay.
 

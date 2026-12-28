@@ -42,7 +42,7 @@ flowchart TD
 2. One idea per commit.
 3. Merge through a PR, never push straight to `main`.
 
-## 1. Picking up the ticket "allow cancelling before shipping"
+## 1. Create a branch, commit in pieces, open a PR
 
 Pull `main` first so the branch doesn't start from old code. When a piece works, commit that piece instead of saving everything for the end of the day.
 
@@ -57,9 +57,9 @@ git push -u origin feat/cancel-order    # then open a PR
 
 In the PR, say briefly what changed, why, and how you tested it, so the reviewer doesn't have to guess.
 
-## 2. Six months later, someone reads `git log`
+## 2. Write commit messages with Conventional Commits
 
-They're hunting for the commit that broke the shipping fee, and `update code` tells them nothing. `fix(shipping): return zero fee for empty cart` answers in one line. That is the Conventional Commits format, and it starts with the type of change:
+Six months later someone reads `git log` to find the commit that broke the shipping fee, and `update code` tells them nothing. `fix(shipping): return zero fee for empty cart` answers in one line. That is the Conventional Commits format, and it starts with the type of change:
 
 - `feat` for a new feature, `fix` for a bug fix.
 - `refactor`, `test`, `docs`, `chore` when users see no difference.

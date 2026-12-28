@@ -41,9 +41,9 @@ flowchart TD
 2. Bind mount cho code, config khi dev.
 3. `down` giữ volume, `down -v` xoá.
 
-## 1. `docker rm` một container Postgres
+## 1. Giữ dữ liệu Postgres bằng named volume
 
-Không gắn volume có tên thì bảng và dữ liệu đi theo đúng container đó. Xoá nó, chạy container mới là gặp một database trống. Dòng đầu dưới đây đưa dữ liệu ra named volume `pgdata`, container sau gắn lại là thấy đủ.
+Không gắn volume có tên thì bảng và dữ liệu đi theo container Postgres. Xoá nó, chạy container mới là gặp một database trống. Dòng đầu dưới đây đưa dữ liệu ra named volume `pgdata`, container sau gắn lại là thấy đủ.
 
 ```bash
 docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
@@ -53,13 +53,13 @@ docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app  
 
 Dòng cuối là bind mount: sửa file trong `config` trên máy, container thấy ngay. Nó dính vào đường dẫn và quyền file của từng máy, nên dữ liệu DB cứ để named volume. Còn tmpfs dành cho file tạm hay secret, container dừng là hết.
 
-## 2. Mount xong thì file trong image biến mất
+## 2. Bind mount che file trong image
 
 Image có sẵn `/app/config/application.yml`, bạn bind mount một thư mục host rỗng vào `/app/config`, app báo không thấy file. Bind mount che toàn bộ nội dung cũ của thư mục đích.
 
 Named volume thì khác: volume đang rỗng thì lần gắn đầu Docker chép file từ image sang.
 
-## 3. Dọn volume mà không mất database
+## 3. Xoá volume mà không mất database
 
 `docker volume ls` liệt kê, `docker volume rm pgdata` xoá hẳn. Với Compose, `docker compose down` giữ named volume, lần `up` sau dữ liệu vẫn còn. Thêm `-v` mới xoá.
 

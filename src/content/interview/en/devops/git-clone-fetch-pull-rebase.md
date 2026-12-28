@@ -40,7 +40,7 @@ flowchart TD
 2. `pull` is fetch, then integrate.
 3. Rebase only unpushed commits.
 
-## 1. Checking a colleague's push with edits still open
+## 1. See new remote commits with `git fetch`
 
 You `clone`d the repo last week and have a few uncommitted files. `git fetch` only updates `origin/main`, your machine's record of the remote branch. Your branch and files stay as they are, so fetch, read the log, and when it looks fine commit your own work and integrate:
 
@@ -50,7 +50,7 @@ git log --oneline HEAD..origin/main   # what the remote has that you don't
 git rebase origin/main                # or git merge origin/main
 ```
 
-## 2. `pull` integrates into the branch you are on
+## 2. How `git pull` differs from `git pull --rebase`
 
 Say the remote gained C while you committed D, both growing from B:
 

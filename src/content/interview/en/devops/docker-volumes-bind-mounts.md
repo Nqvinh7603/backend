@@ -41,9 +41,9 @@ flowchart TD
 2. Bind mounts for code and config in dev.
 3. `down` keeps volumes, `down -v` deletes them.
 
-## 1. Running `docker rm` on a Postgres container
+## 1. Keep Postgres data in a named volume
 
-Without a volume you named, the tables and rows belong to that one container. Remove it, start another, and you get an empty database. The first line below puts the data in a named volume, `pgdata`, so the next container that mounts it finds everything.
+Without a volume you named, the tables and rows belong to the Postgres container. Remove it, start another, and you get an empty database. The first line below puts the data in a named volume, `pgdata`, so the next container that mounts it finds everything.
 
 ```bash
 docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
@@ -53,7 +53,7 @@ docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app  
 
 The last line is a bind mount: edit a file in `config` on your machine and the container sees it at once. It depends on each machine's paths and file permissions, so keep DB data in a named volume. tmpfs is for temp files or secrets and is gone when the container stops.
 
-## 2. After mounting, the image's files disappear
+## 2. A bind mount hides the image's files
 
 The image ships `/app/config/application.yml`, you bind mount an empty host folder at `/app/config`, and the app says the file is missing. A bind mount hides everything that was in the target folder.
 

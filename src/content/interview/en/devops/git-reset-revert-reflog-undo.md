@@ -42,13 +42,13 @@ flowchart TD
 2. Reset and amend only for unpushed commits.
 3. Reflog saves commits, not uncommitted files.
 
-## 1. The bad commit is already on `main`
+## 1. Undo a pushed commit with `git revert`
 
-Your teammates have pulled it. Run `git revert <commit>` and Git creates a commit that does the opposite; everyone pulls as usual and it's over.
+The bad commit is on `main` and your teammates have pulled it. Run `git revert <commit>` and Git creates a commit that does the opposite; everyone pulls as usual and it's over.
 
 If you reset `main` and force push instead, their machines still hold the bad commit. One of them pulls, pushes, and it is back.
 
-## 2. The commit is still only on your machine
+## 2. Fix unpushed commits with `--amend` and `reset`
 
 For a forgotten file or a typo in the message, use `git commit --amend`. It makes a new commit with a new hash, so leave it alone once you've pushed. To go back several commits use `git reset`; the modes differ in what they keep:
 
@@ -60,9 +60,9 @@ For a forgotten file or a typo in the message, use `git commit --amend`. It make
 
 To squash 3 commits into one, run `git reset --soft HEAD~3` and commit again.
 
-## 3. A `reset --hard` you didn't mean
+## 3. Recover lost commits with `git reflog`
 
-The commit isn't gone yet. Git records every move of HEAD, so find the line from before the reset and go back:
+After an accidental `reset --hard`, the commit isn't gone yet. Git records every move of HEAD, so find the line from before the reset and go back:
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry

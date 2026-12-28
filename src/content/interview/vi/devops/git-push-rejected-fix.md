@@ -42,9 +42,9 @@ flowchart TD
 2. Non-fast-forward: `pull --rebase`, test, push lại.
 3. Không force push nhánh chung.
 
-## 1. `! [rejected] main -> main (fetch first)`
+## 1. Lỗi `fetch first` và `non-fast-forward`
 
-Dòng này nghĩa là remote có commit mà máy bạn chưa tải về. Nếu đã fetch rồi mà vẫn push thì chữ trong ngoặc đổi thành `non-fast-forward`, nguyên nhân y hệt:
+Dòng `! [rejected] main -> main (fetch first)` nghĩa là remote có commit mà máy bạn chưa tải về. Nếu đã fetch rồi mà vẫn push thì chữ trong ngoặc đổi thành `non-fast-forward`, nguyên nhân y hệt:
 
 ```text
 remote main:  A ─ B ─ C        (đồng nghiệp đã push C)
@@ -61,7 +61,7 @@ git push
 
 Đừng bỏ bước test. Hai người sửa hai file khác nhau thì không có conflict, nhưng ghép lại vẫn có thể hỏng.
 
-## 2. Các dòng lỗi khác
+## 2. Các lỗi push khác và cách xử lý
 
 | Thông báo | Nguyên nhân | Xử lý |
 |---|---|---|
@@ -70,7 +70,7 @@ git push
 | `Permission denied`, `403` | sai tài khoản, token hết hạn | kiểm credential |
 | `Large files` | file quá 100 MB trên GitHub | gỡ file khỏi các commit chưa push (amend, rebase), rồi dùng Git LFS |
 
-## 3. Force push trên nhánh của riêng bạn
+## 3. Khi nào được force push
 
 Sau khi rebase một nhánh chỉ mình bạn dùng, push thường sẽ bị từ chối và force là đúng. Dùng `--force-with-lease`, lý do nằm ở câu [Merge và rebase khác nhau thế nào](https://steelreed.com/interview/devops/git-merge-vs-rebase/).
 

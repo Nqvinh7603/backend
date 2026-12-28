@@ -42,7 +42,7 @@ flowchart TD
 2. Thư viện trước, code sau.
 3. Non-root, `ENTRYPOINT` dạng mảng.
 
-## 1. Sửa một controller, chỉ layer code phải build lại
+## 1. Multi-stage build và tách layer cho jar
 
 Đổi một dòng trong `src` rồi build lại với file này. Bước `go-offline` nằm trước `COPY src` nên lấy từ cache, Maven không tải lại thư viện. Sang stage sau, layer `dependencies` cũng y như cũ, chỉ `application` là mới, nên push và pull đều nhẹ.
 
@@ -68,9 +68,9 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 
 JDK, Maven và mã nguồn ở lại stage `build`, image cuối không có chúng.
 
-## 2. Lúc Kubernetes dừng pod
+## 2. Nhận SIGTERM đúng cách và chạy non-root
 
-Kubelet gửi SIGTERM cho PID 1. Với `ENTRYPOINT` dạng mảng, PID 1 là JVM, Spring Boot nhận được và làm nốt request đang dở. Viết dạng shell thì PID 1 là `/bin/sh`, tín hiệu không tới JVM, hết grace period là SIGKILL cắt ngang.
+Khi Kubernetes dừng pod, kubelet gửi SIGTERM cho PID 1. Với `ENTRYPOINT` dạng mảng, PID 1 là JVM, Spring Boot nhận được và làm nốt request đang dở. Viết dạng shell thì PID 1 là `/bin/sh`, tín hiệu không tới JVM, hết grace period là SIGKILL cắt ngang.
 
 `USER 10001` để ai chiếm được app cũng không có sẵn quyền root trong container. Image thì gắn tag theo commit SHA, nhìn pod là biết đang chạy code nào và rollback đúng bản đó.
 

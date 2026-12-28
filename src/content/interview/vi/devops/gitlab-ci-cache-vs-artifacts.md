@@ -39,7 +39,7 @@ Cache để chạy nhanh hơn (thư viện tải về như `.m2`), mất cũng k
 2. Artifact chuyền file giữa các job.
 3. Key cache theo file khoá như `pom.xml`.
 
-## 1. Job `build` để lại hai thứ
+## 1. Cache thư viện Maven, jar là artifact
 
 Lần đầu chạy, Maven tải toàn bộ thư viện về `.m2/repository`, biên dịch rồi đóng gói ra file jar trong `target/`. Thư viện thì lần sau dùng lại được, nên cho vào cache. Jar thì job deploy đang chờ, nên khai là artifact.
 
@@ -60,7 +60,7 @@ build:
 
 Runner chưa có cache thì tải lại từ đầu, chậm hơn nhưng vẫn build đúng. Job deploy mà thiếu jar thì hỏng ngay.
 
-## 2. Cấu hình làm pipeline chậm hoặc sai
+## 2. Lỗi hay gặp với cache và artifacts
 
 Cache cả thư mục `target/` là lỗi khó chịu nhất, vì class của lần build cũ lẫn vào bản mới. Chỉ cache thư viện tải về thôi.
 

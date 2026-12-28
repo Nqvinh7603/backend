@@ -41,7 +41,7 @@ flowchart TD
 2. Build once, promote the same image.
 3. Log in to the cloud via OIDC, no stored keys.
 
-## 1. The image tag tells you the commit
+## 1. Tag the image with the git SHA
 
 It's 10 pm, production is failing, and the first thing to find out is which commit it runs. `order:latest` is overwritten by every build, so it can't tell you, and there is no older tag to go back to. Tagging with `github.sha` gives you both:
 
@@ -56,13 +56,13 @@ It's 10 pm, production is failing, and the first thing to find out is which comm
 
 The push line needs a `docker login` to GHCR first and the `packages: write` permission. Publish images only on pushes to `main`: in a PR, `github.sha` is a temporary merge commit that isn't on `main`.
 
-## 2. Production gets the image staging ran
+## 2. Deploy the staging image to production
 
 The `deploy-prod` job declares `needs: deploy-staging` and `environment: production`. That environment holds its own secrets and the list of approvers. Once someone approves, the job points the manifest at the SHA that just ran in staging and builds nothing.
 
 Add `concurrency: deploy-prod` so two deploys never overlap.
 
-## 3. Giving the pipeline fewer permissions
+## 3. Limit pipeline access with OIDC and `permissions`
 
 If an AWS access key stored as a secret leaks, others can use it until you revoke it. With OIDC (`permissions: id-token: write`) each run only gets short-lived credentials. Default `permissions` to `contents: read` and grant more only on the job that needs it.
 

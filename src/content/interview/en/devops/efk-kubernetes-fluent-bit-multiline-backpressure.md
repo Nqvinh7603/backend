@@ -38,13 +38,13 @@ Fluent Bit runs as a DaemonSet on every node, reads container logs, adds pod met
 2. One-line JSON from the app is the cleanest.
 3. Buffer on disk, with limits, and watch retries.
 
-## 1. Kibana is empty for the 15 minutes of the incident
+## 1. Buffer logs on disk when Elasticsearch is slow
 
 Traffic jumps, the apps log heavily, and an overloaded Elasticsearch answers `429`. Fluent Bit holds the unsent logs in memory and stops reading files once it hits `Mem_Buf_Limit`. The apps keep writing, so the kubelet rotates each file at 10 MB and gradually deletes the old ones. Any line Fluent Bit hadn't read by then is gone.
 
 The fix is to buffer on disk with `storage.type filesystem`, cap the size so the node doesn't fill up, and alert on failed retries. To survive an Elasticsearch outage of several hours, put Kafka in between.
 
-## 2. Turning a 40-line stack trace into one record
+## 2. Merge a multi-line stack trace into one record
 
 Read line by line, every `at com.shop…` becomes its own record, which is painful to search in Kibana. In the config below, the `cri` parser rejoins lines the container runtime split, and the `multiline` filter with the `java` parser merges the whole stack trace.
 

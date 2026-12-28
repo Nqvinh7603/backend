@@ -41,7 +41,7 @@ flowchart TD
 2. The app must listen on `0.0.0.0`.
 3. Don't publish DB ports on every IP.
 
-## 1. The log says it started, the browser can't connect
+## 1. Publish a container port to the host with `-p`
 
 Spring Boot prints `Tomcat started on port 8080`, yet `localhost:8080` on your machine refuses the connection. That port 8080 is inside the container's own network. The host has no way in until you publish it with `-p`:
 
@@ -51,15 +51,15 @@ docker run -p 127.0.0.1:8080:8080 app   # only the host itself can call
 docker run -p 9000:8080 app             # host 9000 → container 8080
 ```
 
-## 2. `-p` is there and it still fails
+## 2. Why the connection fails even with `-p`
 
 Check which address the app listens on first. Traffic arrives on the container's network interface, so an app bound only to `127.0.0.1` inside never receives it. Bind it to `0.0.0.0`; Spring Boot does so by default, many frontend dev servers don't.
 
 Next, look for a wrong container port: the app listens on 8080 but you typed `-p 8080:80`, so traffic goes to port 80 where nothing listens. The error `port is already allocated` means another container holds the port on the host side.
 
-## 3. `-p 5432:5432` on a VPS
+## 3. Don't publish the database port to the Internet
 
-Written that way, Postgres accepts connections from any address, the Internet included. Turning on ufw doesn't help, because Docker writes its own firewall rules that apply before ufw's. To filter, add rules to the `DOCKER-USER` chain.
+With `-p 5432:5432` on a VPS, Postgres accepts connections from any address, the Internet included. Turning on ufw doesn't help, because Docker writes its own firewall rules that apply before ufw's. To filter, add rules to the `DOCKER-USER` chain.
 
 It is simpler not to publish the DB at all. An app on the same network reaches it directly, and if you need access from the VPS itself, use `127.0.0.1:5432:5432`. Only the reverse proxy should face outward.
 

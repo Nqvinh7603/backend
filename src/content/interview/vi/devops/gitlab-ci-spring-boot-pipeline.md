@@ -41,7 +41,7 @@ flowchart TD
 2. Biến protected chỉ vào nhánh protected.
 3. Production cần người bấm.
 
-## 1. Từ `git push` tới nút deploy
+## 1. Các stage từ test tới deploy production
 
 Push lên `main`, GitLab đọc `.gitlab-ci.yml` rồi chạy test, build image tag theo SHA, tự deploy lên staging. Tới production thì pipeline dừng ở job này:
 
@@ -57,15 +57,15 @@ deploy_prod:
 
 Người trực xem staging ổn thì bấm chạy. Image đưa lên là image đã qua staging, vì cùng một `$CI_COMMIT_SHORT_SHA`. File đầy đủ ở bài [GitLab CI cho Spring Boot](https://steelreed.com/posts/gitlab-ci-cho-spring-boot/).
 
-## 2. Runner chạy job ở đâu
+## 2. Chọn executor cho GitLab Runner
 
-Tuỳ executor. Cứ bắt đầu bằng `docker`: mỗi job một container mới, job trước không để lại rác cho job sau. Khi có nhiều job và cần tự co giãn thì chuyển sang `kubernetes`, mỗi job là một pod. Còn `shell` chạy lệnh thẳng trên máy cài runner, chỉ hợp khi cần deploy lên chính máy đó.
+Executor quyết định job chạy ở đâu. Cứ bắt đầu bằng `docker`: mỗi job một container mới, job trước không để lại rác cho job sau. Khi có nhiều job và cần tự co giãn thì chuyển sang `kubernetes`, mỗi job là một pod. Còn `shell` chạy lệnh thẳng trên máy cài runner, chỉ hợp khi cần deploy lên chính máy đó.
 
 Có nhiều runner thì gắn `tags:` cho job để chọn đúng cái.
 
-## 3. Token production rỗng trên nhánh `feature/x`
+## 3. Biến protected và masked trong GitLab CI
 
-Biến đặt Protected thì chỉ pipeline của nhánh hoặc tag protected nhận được, nên nhánh feature thấy rỗng là đúng. Masked lại là chuyện khác: job vẫn dùng được biến, chỉ có log in ra `[MASKED]`. SSH private key nhiều dòng thì không mask được, hãy dùng biến kiểu File hoặc mã hoá base64.
+Biến đặt Protected thì chỉ pipeline của nhánh hoặc tag protected nhận được, nên token production rỗng trên nhánh feature là đúng. Masked lại là chuyện khác: job vẫn dùng được biến, chỉ có log in ra `[MASKED]`. SSH private key nhiều dòng thì không mask được, hãy dùng biến kiểu File hoặc mã hoá base64.
 
 Đặt thêm `production` làm protected environment để chỉ người được chỉ định deploy được.
 

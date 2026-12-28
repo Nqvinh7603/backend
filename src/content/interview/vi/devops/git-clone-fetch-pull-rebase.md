@@ -40,7 +40,7 @@ flowchart TD
 2. `pull` là fetch rồi tích hợp.
 3. Rebase chỉ commit chưa push.
 
-## 1. Xem đồng nghiệp push gì khi đang sửa dở
+## 1. Xem commit mới trên remote bằng `git fetch`
 
 Bạn đã `clone` repo từ tuần trước và đang có vài file chưa commit. `git fetch` chỉ cập nhật `origin/main`, tức bản ghi của máy bạn về nhánh trên remote. Nhánh và file của bạn y nguyên, nên cứ fetch rồi đọc log, thấy ổn hãy commit phần của mình và tích hợp:
 
@@ -50,7 +50,7 @@ git log --oneline HEAD..origin/main   # remote có gì mình chưa có
 git rebase origin/main                # hoặc git merge origin/main
 ```
 
-## 2. `pull` tích hợp luôn vào nhánh đang đứng
+## 2. `git pull` khác `git pull --rebase` thế nào
 
 Giả sử remote có thêm C, còn bạn đã commit D, cả hai cùng mọc từ B:
 

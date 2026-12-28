@@ -41,7 +41,7 @@ flowchart TD
 2. Protected secrets only reach protected branches.
 3. Production needs a click and an `environment`.
 
-## 1. From `git push` to the deploy button
+## 1. Stages from tests to production deploy
 
 Push to `main` and GitLab reads `.gitlab-ci.yml`, runs the tests, builds an image tagged with the SHA and deploys it to staging. For production the pipeline stops at this job:
 
@@ -57,15 +57,15 @@ deploy_prod:
 
 Someone checks staging and clicks run. What goes out is the image staging already ran, because `$CI_COMMIT_SHORT_SHA` is the same. The full file is in the post [GitLab CI for Spring Boot](https://steelreed.com/en/posts/gitlab-ci-cho-spring-boot/).
 
-## 2. Where the runner runs a job
+## 2. Choose an executor for GitLab Runner
 
-That depends on the executor. Start with `docker`: every job gets a fresh container, so nothing is left over from the previous one. When you have many jobs and want autoscaling, move to `kubernetes`, where each job is a pod. `shell` runs commands directly on the runner's host and only makes sense for deploying to that same host.
+The executor decides where a job runs. Start with `docker`: every job gets a fresh container, so nothing is left over from the previous one. When you have many jobs and want autoscaling, move to `kubernetes`, where each job is a pod. `shell` runs commands directly on the runner's host and only makes sense for deploying to that same host.
 
 With several runners, put `tags:` on a job to pick the right one.
 
-## 3. The production token is empty on `feature/x`
+## 3. Protected and masked variables in GitLab CI
 
-A Protected variable only reaches pipelines on protected branches or tags, so an empty value on a feature branch is expected. Masked is a separate setting: the job can still use the variable, only the log shows `[MASKED]`. A multi-line SSH private key can't be masked; use a File-type variable or base64-encode it.
+A Protected variable only reaches pipelines on protected branches or tags, so an empty production token on a feature branch is expected. Masked is a separate setting: the job can still use the variable, only the log shows `[MASKED]`. A multi-line SSH private key can't be masked; use a File-type variable or base64-encode it.
 
 Make `production` a protected environment as well, so only named people can deploy to it.
 

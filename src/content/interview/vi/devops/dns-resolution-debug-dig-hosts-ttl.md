@@ -42,7 +42,7 @@ flowchart TD
 2. Hỏi thẳng name server gốc.
 3. Cache giữ IP cũ tới hết TTL.
 
-## 1. `curl -v` vẫn in ra IP cũ
+## 1. Tìm lớp DNS còn giữ IP cũ
 
 Route 53 đã có IP mới mà dòng `Trying` của `curl -v` vẫn là IP cũ. `curl` và app hỏi qua resolver của hệ thống, nơi `/etc/hosts` được đọc trước DNS. Chạy các lệnh dưới từ trên xuống, tới lệnh nào ra IP mới thì chỗ kẹt nằm ở lớp trước nó.
 
@@ -53,15 +53,15 @@ dig api.example.com @ns-123.awsdns-15.com  # name server gốc: bản ghi thật
 dig +trace api.example.com              # đi từ root xuống
 ```
 
-## 2. Gỡ IP cũ ở từng lớp
+## 2. Xoá cache DNS ở từng lớp
 
 Mở `/etc/hosts` trước, vì hay có dòng ai đó thêm lúc test rồi quên. Sau đó xoá cache máy, Ubuntu dùng `resolvectl flush-caches`. Resolver bên ngoài thì đành chờ, cột thứ hai của `dig` là số giây còn lại.
 
 Nếu `getent` đã ra IP mới mà app Java vẫn gọi IP cũ, xem connection pool hoặc keep-alive: kết nối đang mở thì không hỏi lại DNS. Đặt max lifetime cho pool hoặc restart app. Cache DNS của JVM mặc định chỉ 30 giây (`networkaddress.cache.ttl`), ít khi do nó.
 
-## 3. Khi `dig` không trả IP nào
+## 3. Lỗi NXDOMAIN và SERVFAIL
 
-Đọc chữ sau `status:` trong kết quả:
+Khi `dig` không trả IP nào, đọc chữ sau `status:`
 
 - `NXDOMAIN`: bản ghi không tồn tại, hoặc được tạo nhầm hosted zone. So `dig NS example.com` với NS của hosted zone, hai bên phải trùng.
 - `SERVFAIL`: thường do lỗi DNSSEC hoặc name server không trả lời.

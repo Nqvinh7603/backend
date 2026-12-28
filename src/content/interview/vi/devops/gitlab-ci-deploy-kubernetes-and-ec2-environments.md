@@ -39,13 +39,13 @@ flowchart LR
 2. Mỗi nơi một environment.
 3. Mỗi nơi tự quay lại khi health check fail.
 
-## 1. Pipeline xanh mà bốn máy EC2 vẫn chạy `v41`
+## 1. Deploy EC2 bằng instance refresh thay vòng lặp SSH
 
 Sau khi phát hành `v42`, Kubernetes đã lên bản mới. Trong 6 máy EC2 thì chỉ 2 máy lên theo. Job EC2 là một vòng lặp SSH từng máy, tới máy thứ 3 thì lỗi và dừng, nhưng script vẫn thoát mã 0 nên GitLab coi là thành công.
 
 Thay vòng lặp đó bằng launch template mới và instance refresh của Auto Scaling Group, bật auto rollback. Lệnh bắt đầu refresh trả về ngay, nên script phải chờ kết quả và thoát mã khác 0 khi refresh hỏng.
 
-## 2. Hai job, hai environment
+## 2. Tách job và environment cho Kubernetes và EC2
 
 ```yaml
 .deploy:
@@ -68,7 +68,7 @@ deploy_ec2:
 
 Người bấm deploy thì giới hạn bằng protected environment (bản Premium): chỉ nhóm release được deploy, có thể bắt thêm người duyệt.
 
-## 3. Lùi riêng EC2 về `v41`
+## 3. Rollback riêng EC2 trên trang Environments
 
 Vào trang Environments, chọn `production/ec2` rồi bấm Rollback. GitLab chạy lại job deploy của `v41` với artifact cũ, không build lại. Kubernetes vẫn ở `v42`.
 

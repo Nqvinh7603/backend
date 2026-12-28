@@ -40,7 +40,7 @@ quiz:
 2. Dùng `rules`, bỏ `only/except`.
 3. Production: bấm tay và protected environment.
 
-## 1. `unit-test` xong rồi mà deploy còn chờ `lint`
+## 1. Dùng `needs` để không phải chờ cả stage
 
 Stage test có hai job, `unit-test` chạy 3 phút và `lint` chạy 10 phút. Theo `stages`, job deploy phải đợi đủ 10 phút dù chẳng dùng gì của `lint`. Khai `needs` thì sau 3 phút là tới lượt nó:
 
@@ -57,11 +57,11 @@ deploy-prod:
 
 Đổi lại, `lint` có đỏ thì `deploy-prod` vẫn chạy được. Job nào phải xanh trước khi lên production thì ghi nó vào `needs`.
 
-## 2. Nút deploy chỉ có trên `main`
+## 2. Dùng `rules` để chỉ deploy từ `main`
 
 Phần `rules` ở trên đọc từ trên xuống, khớp dòng nào thì dùng dòng đó. Trên `main` job hiện ra và chờ người bấm. Trên nhánh khác không dòng nào khớp nên job không vào pipeline. Muốn giới hạn ai được bấm thì đặt `production` làm protected environment, có thể bắt thêm người duyệt.
 
-## 3. Repo chung, chỉ sửa `api/`
+## 3. Dùng `rules: changes` trong monorepo
 
 ```yaml
 api-test:

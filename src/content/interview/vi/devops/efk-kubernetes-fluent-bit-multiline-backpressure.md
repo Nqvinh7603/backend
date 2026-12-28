@@ -38,13 +38,13 @@ Fluent Bit chạy DaemonSet, đọc log container trên mỗi node, gắn metada
 2. App ghi JSON một dòng là gọn nhất.
 3. Buffer ra đĩa, có giới hạn, theo dõi retry.
 
-## 1. Kibana trống đúng 15 phút có sự cố
+## 1. Đệm log ra đĩa khi Elasticsearch chậm
 
 Tải tăng vọt, app ghi log dồn dập, Elasticsearch quá tải và trả `429`. Fluent Bit giữ log chưa gửi được trong RAM, chạm `Mem_Buf_Limit` thì ngừng đọc file. App vẫn ghi tiếp, kubelet thấy file đủ 10 MB thì xoay vòng rồi xoá dần file cũ. Dòng nào chưa kịp đọc là mất.
 
 Cách chữa là đệm ra đĩa bằng `storage.type filesystem`, đặt trần dung lượng để khỏi đầy node, và cảnh báo khi retry thất bại. Muốn chịu được Elasticsearch chết hàng giờ thì đặt Kafka ở giữa.
 
-## 2. Gom stack trace 40 dòng thành một bản ghi
+## 2. Gom stack trace nhiều dòng thành một bản ghi
 
 Đọc từng dòng thì mỗi dòng `at com.shop…` thành một bản ghi, rất khó tìm trong Kibana. Ở dưới, parser `cri` ghép lại dòng bị container runtime cắt, còn filter `multiline` với parser `java` gom cả stack trace.
 

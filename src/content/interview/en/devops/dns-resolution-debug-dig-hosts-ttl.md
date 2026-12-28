@@ -42,7 +42,7 @@ flowchart TD
 2. Ask the authoritative server for the real record.
 3. Caches keep the old IP until the TTL ends.
 
-## 1. `curl -v` still prints the old IP
+## 1. Find the DNS layer that still holds the old IP
 
 Route 53 has the new IP, yet the `Trying` line from `curl -v` shows the old one. `curl` and your app go through the system resolver, which reads `/etc/hosts` before DNS. Run these from top to bottom. When one of them returns the new IP, the stale layer sits before it.
 
@@ -53,15 +53,15 @@ dig api.example.com @ns-123.awsdns-15.com  # authoritative: the real record
 dig +trace api.example.com              # walk down from the root
 ```
 
-## 2. Clearing the old IP, layer by layer
+## 2. Clear the DNS cache at each layer
 
 Open `/etc/hosts` first, since it often has a line someone added for a test and forgot. Then clear the machine's cache, which on Ubuntu is `resolvectl flush-caches`. You can't flush an external resolver, so you wait. The second column of the `dig` output is the number of seconds left.
 
 If `getent` already returns the new IP but a Java app still calls the old one, look at its connection pool or keep-alive: an open connection never asks DNS again. Set a max lifetime on the pool or restart the app. The JVM's own DNS cache lasts only 30 seconds by default (`networkaddress.cache.ttl`), so it is rarely to blame.
 
-## 3. When `dig` returns no IP at all
+## 3. NXDOMAIN and SERVFAIL errors
 
-Read the word after `status:` in the output:
+When `dig` returns no IP, read the word after `status:`
 
 - `NXDOMAIN`: the record doesn't exist, or was created in the wrong hosted zone. Compare `dig NS example.com` with the hosted zone's NS; they must match.
 - `SERVFAIL`: usually a DNSSEC error or a name server not answering.

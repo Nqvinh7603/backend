@@ -42,9 +42,9 @@ flowchart TD
 2. Non-fast-forward: `pull --rebase`, test, push again.
 3. Never force push to a shared branch.
 
-## 1. `! [rejected] main -> main (fetch first)`
+## 1. The `fetch first` and `non-fast-forward` errors
 
-This line says the remote has commits your machine hasn't downloaded. If you already fetched and push anyway, the text in brackets becomes `non-fast-forward`; the cause is the same:
+The line `! [rejected] main -> main (fetch first)` says the remote has commits your machine hasn't downloaded. If you already fetched and push anyway, the text in brackets becomes `non-fast-forward`; the cause is the same:
 
 ```text
 remote main:  A ─ B ─ C        (a teammate pushed C)
@@ -61,7 +61,7 @@ git push
 
 Don't skip the tests. Two people editing different files get no conflict, yet the combination can still be broken.
 
-## 2. The other error lines
+## 2. Other push errors and how to fix them
 
 | Message | Cause | Fix |
 |---|---|---|
@@ -70,7 +70,7 @@ Don't skip the tests. Two people editing different files get no conflict, yet th
 | `Permission denied`, `403` | wrong account, expired token | check credentials |
 | `Large files` | file over 100 MB on GitHub | remove it from the unpushed commits (amend, rebase), then use Git LFS |
 
-## 3. Force pushing your own branch
+## 3. When a force push is acceptable
 
 After you rebase a branch only you use, a normal push is rejected and forcing it is the right move. Use `--force-with-lease`; the reason is in [Merge versus rebase](https://steelreed.com/en/interview/devops/git-merge-vs-rebase/).
 

@@ -42,13 +42,13 @@ flowchart TD
 2. Sửa trong container không đổi image.
 3. Tag đổi được, digest thì không.
 
-## 1. Sửa file trong container rồi chạy container mới
+## 1. Image chỉ đọc, container có layer ghi riêng
 
 Vào container bằng `docker exec`, sửa một file cấu hình, app chạy đúng ý. Hôm sau chạy container mới từ cùng image thì file lại như cũ.
 
 Lý do là image không bao giờ bị ghi. Mỗi lần `docker run`, Docker đặt thêm một layer ghi lên trên các layer của image, và bản sửa chỉ nằm ở layer đó. `docker rm` xoá container cùng layer ghi, còn image vẫn nguyên cho tới khi bạn `docker rmi`. Muốn thay đổi còn mãi thì sửa Dockerfile và build lại.
 
-## 2. Đọc tên `ghcr.io/shop/order-service:1.4.0`
+## 2. Registry, repository, tag và digest trong tên image
 
 ```text
 ghcr.io/shop/order-service:1.4.0
@@ -57,7 +57,7 @@ ghcr.io/shop/order-service:1.4.0
 
 Bỏ phần registry thì Docker hiểu là Docker Hub. Tag chỉ là cái nhãn, đẩy image khác lên cùng tag là nhãn chuyển sang image mới. Digest (`@sha256:…`) tính từ nội dung, nên cùng digest thì chắc chắn cùng một image.
 
-## 3. Đưa image từ máy build sang server
+## 3. Đưa image lên server bằng push và pull
 
 Tag phải mang tên registry, vì `docker push` nhìn vào đó để biết đẩy đi đâu. Trên server chỉ cần `docker pull` đúng tên này.
 

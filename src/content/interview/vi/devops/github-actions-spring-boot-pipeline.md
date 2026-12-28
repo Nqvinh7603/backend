@@ -41,7 +41,7 @@ flowchart TD
 2. Build một lần, promote cùng image.
 3. Cloud login bằng OIDC, không lưu key.
 
-## 1. Nhìn tag image là ra commit
+## 1. Tag image bằng git SHA
 
 22 giờ production báo lỗi, việc đầu tiên là xem nó đang chạy commit nào. Tag `order:latest` bị ghi đè sau mỗi lần build nên không cho biết, và cũng không còn tag cũ để lùi về. Tag bằng `github.sha` thì có cả hai:
 
@@ -56,13 +56,13 @@ flowchart TD
 
 Dòng push cần `docker login` vào GHCR trước và quyền `packages: write`. Chỉ nên đẩy image khi push vào `main`, vì trong PR `github.sha` là commit merge tạm, không nằm trên `main`.
 
-## 2. Production nhận lại image của staging
+## 2. Deploy production bằng image của staging
 
 Job `deploy-prod` khai `needs: deploy-staging` và `environment: production`. Environment này giữ secret riêng và danh sách người duyệt. Có người bấm duyệt thì job đổi tag trong manifest sang SHA vừa chạy ở staging, không build gì thêm.
 
 Đặt thêm `concurrency: deploy-prod` để hai lần deploy không chạy chồng nhau.
 
-## 3. Bớt quyền cho pipeline
+## 3. Giới hạn quyền bằng OIDC và `permissions`
 
 Access key AWS lưu trong secret mà lộ thì người khác dùng được tới khi bạn thu hồi. Đăng nhập bằng OIDC (`permissions: id-token: write`) thì mỗi lần chạy chỉ nhận credential ngắn hạn. `permissions` mặc định để `contents: read`, job nào cần thêm thì khai ở job đó.
 

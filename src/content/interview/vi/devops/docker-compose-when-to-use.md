@@ -42,7 +42,7 @@ flowchart TD
 2. `depends_on` chỉ là thứ tự start.
 3. Nhiều máy thì Kubernetes.
 
-## 1. Người mới clone repo, gõ một lệnh là chạy
+## 1. File compose cho Spring Boot, PostgreSQL và Redis
 
 Không có Compose, người mới vào dự án phải tự cài đúng bản Postgres, Redis rồi hỏi mật khẩu dev. Để file này ở gốc repo thì họ chỉ cần `docker compose up`:
 
@@ -72,13 +72,13 @@ volumes:
 
 Compose tạo một network riêng cho cụm này, nên `app` gọi được `db:5432` và `redis:6379` bằng tên service.
 
-## 2. App lên trước khi Postgres sẵn sàng
+## 2. Chờ Postgres sẵn sàng bằng healthcheck
 
 Viết gọn `depends_on: [db]` thì Compose start container `db` trước, rồi start `app` luôn. Postgres còn đang khởi tạo, app kết nối và nhận `Connection refused`.
 
 Vì vậy file trên có `healthcheck` cho `db` và `condition: service_healthy`: `app` đợi tới khi `pg_isready` báo được. App vẫn nên tự thử kết nối lại, vì DB có thể restart lúc đang chạy.
 
-## 3. Lúc một máy không còn đủ
+## 3. Khi nào chuyển từ Compose sang Kubernetes
 
 Compose chỉ lo cho một máy. Máy đó chết thì cả cụm chết, và nó cũng không tự co giãn hay deploy cuốn chiếu. Cần những thứ này thì chuyển sang Kubernetes. Vài service trên một VPS thì cứ dùng Compose cho dễ vận hành.
 

@@ -41,7 +41,7 @@ flowchart TD
 2. Debug: `ps -a`, `logs`, `inspect`.
 3. Exit code 137 means SIGKILL.
 
-## 1. From `build` to `rm` with the order service
+## 1. Running a container, from `build` to `rm`
 
 These five commands cover a container's whole life on a dev machine. `-d` runs it in the background, `-p` connects a port to your machine, `-e` passes an environment variable, and `--name` saves you from copying IDs into the later commands.
 
@@ -53,7 +53,7 @@ docker stop order    # sends SIGTERM, SIGKILL after 10 seconds
 docker rm order
 ```
 
-## 2. The `order` container just died
+## 2. Find out why a container stopped
 
 Don't `rm` it yet, because its logs go with it. Work down this list:
 
@@ -67,7 +67,7 @@ Don't `rm` it yet, because its logs go with it. Work down this list:
 
 Exit code 1 is usually the app quitting on an error, and the log will say which. 137 is 128 + 9, a SIGKILL, most often for going over its RAM limit. 143 means it got SIGTERM and exited.
 
-## 3. A disk full of old images
+## 3. Free disk space with `docker system prune`
 
 `docker system df` shows how much space images, containers, volumes and build cache take. Then `docker system prune` removes stopped containers, unused networks, untagged images and build cache. It leaves volumes alone.
 
