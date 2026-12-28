@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`git revert`** creates a **new commit that undoes** another, safe for shared branches. **`git reset`** moves the branch back to an older commit, **rewriting history**, so use it only for **unpushed** commits. Lost a commit? **`git reflog`** almost always saves you.
+If the commit is on a shared branch, `git revert` adds a new commit that undoes it. If it isn't pushed yet, use `--amend` or `git reset`; both rewrite history. If a commit goes missing, look in `git reflog`.
 
 ```mermaid
 flowchart TD
@@ -36,32 +36,33 @@ flowchart TD
   R -->|"oops"| L["git reflog, reset back"]
 ```
 
-
-
 **3 points to say:**
 
 1. Revert for shared branches.
 2. Reset and amend only for unpushed commits.
 3. Reflog saves commits, not uncommitted files.
 
-## 1. How do the three reset modes differ?
+## 1. The bad commit is already on `main`
 
-Like fixing a diary: revert adds a line "yesterday's entry was wrong, here's the fix"; reset tears out the page, fine only if nobody has read it.
+Your teammates have pulled it. Run `git revert <commit>` and Git creates a commit that does the opposite; everyone pulls as usual and it's over.
+
+If you reset `main` and force push instead, their machines still hold the bad commit. One of them pulls, pushes, and it is back.
+
+## 2. The commit is still only on your machine
+
+For a forgotten file or a typo in the message, use `git commit --amend`. It makes a new commit with a new hash, so leave it alone once you've pushed. To go back several commits use `git reset`; the modes differ in what they keep:
 
 | Command | Branch | Staging area | Edited files |
 |---|---|---|---|
 | `--soft` | moves | kept | kept |
 | `--mixed` (default) | moves | cleared | kept |
-| `--hard` | moves | cleared | **overwritten, edits lost** |
+| `--hard` | moves | cleared | overwritten, edits lost |
 
-`reset --soft HEAD~3` is a common way to squash 3 commits into one.
+To squash 3 commits into one, run `git reset --soft HEAD~3` and commit again.
 
-## 2. Revert or reset?
+## 3. A `reset --hard` you didn't mean
 
-- A commit already pushed to `main` and pulled by teammates: always **revert**.
-- `commit --amend` fixes the last commit (message, forgotten file); it makes a new hash, so **don't amend pushed commits**.
-
-## 3. How do you recover a lost commit?
+The commit isn't gone yet. Git records every move of HEAD, so find the line from before the reset and go back:
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
@@ -69,11 +70,11 @@ git reset --hard HEAD@{2}  # go back there, or
 git branch rescue a1b2c3d  # rebuild a branch deleted by mistake
 ```
 
-The reflog **exists only on your machine** and is kept about 30–90 days. Edits **never staged or committed** and wiped by `reset --hard` can't be recovered.
+This journal exists only on your machine and is kept about 30–90 days. Edits you never staged or committed aren't in it, and after `reset --hard` they are gone for good.
 
 ## Follow-up questions
 
 - **Finding the bad commit among 500?** `git bisect`, about 9 steps by halving.
 - **Copying a commit to another branch?** Use `cherry-pick`; see [How to use git cherry-pick](https://steelreed.com/en/interview/devops/git-cherry-pick-usage/).
-- **Reverting a merge commit?** `git revert -m 1 <merge>`. To merge that branch again later you must first revert the revert, otherwise Git treats those commits as already merged.
-- **Trap:** "`reset --hard` deletes commits forever, immediately." They stay in the reflog for a while.
+- **Reverting a merge commit?** `git revert -m 1 <merge>`. To merge that branch again later you must first revert the revert.
+- **Trap:** Trusting reflog to save everything and running `reset --hard` with half-edited files around. The commits can be found again, the edits can't.

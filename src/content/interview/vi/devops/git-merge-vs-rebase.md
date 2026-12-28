@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Merge** giữ nguyên lịch sử, nối hai nhánh bằng **merge commit** (hoặc **fast-forward**). **Rebase** phát lại commit của mình lên đỉnh nhánh đích thành **commit mới, hash mới**, lịch sử thẳng.
+Merge giữ nguyên lịch sử và nối hai nhánh bằng merge commit (hoặc fast-forward). Rebase phát lại commit của mình lên đỉnh nhánh đích, thành commit mới với hash mới, lịch sử thẳng.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   P -->|"có"| F["push --force-with-lease"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Merge giữ lịch sử, rebase làm thẳng.
 2. Rebase nhánh riêng, merge vào nhánh chung.
 3. Force push bằng `--force-with-lease`.
 
-## 1. Lịch sử trông thế nào?
+## 1. D và E gặp C
 
-Giống hai người viết tiếp cùng một câu chuyện: merge là ghép hai đoạn và ghi rõ chỗ nối; rebase là viết lại đoạn của mình như thể bắt đầu sau đoạn của người kia.
+Nhánh feature có hai commit D, E. Trong lúc đó `main` có thêm C.
 
 ```text
 Trước:       A ─ B ─ C          (main)
@@ -55,22 +53,20 @@ Sau merge:   A ─ B ─ C ───── M  (M có hai cha: C và E)
 Sau rebase:  A ─ B ─ C ─ D' ─ E'
 ```
 
-## 2. Ba cách đưa code vào?
+Merge tạo M và để D, E nguyên hash, đọc lại vẫn thấy hai người làm song song. Rebase chép D, E thành D', E' nằm sau C. Nội dung thay đổi như cũ, nhưng với Git đó là commit khác.
 
-| | Merge | Rebase | Squash merge |
-|---|---|---|---|
-| Lịch sử | đúng thực tế, có nhánh | thẳng | một commit mỗi PR |
-| Hash cũ | giữ | đổi | mất commit lẻ |
+## 2. Chọn cách nào cho một PR
 
-Rebase chỉ nguy hiểm khi viết lại commit **người khác đã dựa vào**.
+Khi PR còn mở và chỉ mình bạn làm trên nhánh đó, rebase lên `main` để cập nhật. Lúc đưa vào `main` thì merge qua PR. PR nhỏ, một mục đích thì nên squash: cả PR thành một commit, sau này cần `revert` cũng gọn. PR lớn mà squash thì mất các bước trung gian, tìm commit gây lỗi sẽ khó hơn.
 
-## 3. Force push an toàn thế nào?
+Nhánh có người khác đang làm cùng thì đừng rebase. Commit họ đang dựa vào sẽ bị thay bằng commit khác.
 
-Rebase nhánh đã push thì phải force push. Dùng `git push --force-with-lease`: nó từ chối nếu remote có commit bạn chưa thấy, nên không xoá việc của người khác. `--force` trơn thì ghi đè bất kể.
+## 3. Rebase xong, push bị từ chối
+
+Remote vẫn giữ D, E cũ nên push thường không qua, phải force. Hãy dùng `git push --force-with-lease`: remote mà có commit bạn chưa thấy thì nó từ chối. `--force` trơn ghi đè hết, kể cả commit đồng đội vừa đẩy lên.
 
 ## Câu hỏi nối tiếp
 
 - **Conflict lặp lại ở từng commit khi rebase?** Bật `git config rerere.enabled true` để Git nhớ cách giải.
-- **`--force-with-lease` có hở không?** Có: IDE tự `fetch` nền thì lease luôn khớp, bạn vẫn đè mất commit chưa xem. Thêm `--force-if-includes` (Git 2.30+).
-- **Squash hợp khi nào?** PR nhỏ, một mục đích; PR lớn thì mất các bước trung gian.
-- **Bẫy:** "Rebase nguy hiểm nói chung." Chỉ nguy hiểm khi viết lại lịch sử đã chia sẻ.
+- **`--force-with-lease` có hở không?** Có. IDE tự `fetch` nền thì lease vẫn khớp dù bạn chưa xem commit mới. Thêm `--force-if-includes` (Git 2.30+).
+- **Bẫy:** Push bị từ chối sau rebase mà chạy `git pull` kiểu merge thì D, E cũ quay lại, mỗi thay đổi nằm trong lịch sử hai lần.

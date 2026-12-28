@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Merge** keeps history as it happened, joining two branches with a **merge commit** (or a **fast-forward**). **Rebase** replays your commits on top of the target branch as **new commits with new hashes**, giving a straight history.
+Merge keeps history as it happened and joins two branches with a merge commit (or a fast-forward). Rebase replays your commits on top of the target branch as new commits with new hashes, so history is straight.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   P -->|"yes"| F["push --force-with-lease"]
 ```
 
-
-
 **3 points to say:**
 
 1. Merge keeps history, rebase straightens it.
 2. Rebase private branches, merge into shared ones.
 3. Force push with `--force-with-lease`.
 
-## 1. What does history look like?
+## 1. D and E meet C
 
-Like two people continuing one story: merge joins the two parts and marks the seam; rebase rewrites your part as if it began after theirs.
+The feature branch has two commits, D and E. Meanwhile `main` gained C.
 
 ```text
 Before:       A ─ B ─ C          (main)
@@ -55,22 +53,20 @@ After merge:  A ─ B ─ C ───── M  (M has two parents: C and E)
 After rebase: A ─ B ─ C ─ D' ─ E'
 ```
 
-## 2. Three ways to bring code in?
+Merge creates M and leaves the hashes of D and E alone, so you can still see that two people worked in parallel. Rebase copies D and E into D' and E' after C. The changes are the same, but to Git these are different commits.
 
-| | Merge | Rebase | Squash merge |
-|---|---|---|---|
-| History | true to reality, branched | straight | one commit per PR |
-| Old hashes | kept | changed | individual commits lost |
+## 2. Picking one for a pull request
 
-Rebase is only dangerous when it rewrites commits **others depend on**.
+While the PR is open and you are the only one on the branch, rebase onto `main` to catch up. To bring it into `main`, merge through the PR. Squash a small, single-purpose PR: it becomes one commit, which is also easy to `revert`. Squashing a big PR throws away the intermediate steps and makes a bad commit harder to find.
 
-## 3. How do you force push safely?
+If someone else is working on the branch, don't rebase it. The commits they build on would be swapped for different ones.
 
-Rebasing a pushed branch needs a force push. Use `git push --force-with-lease`: it refuses if the remote has commits you haven't seen, so you don't erase others' work. A bare `--force` overwrites regardless.
+## 3. After the rebase, the push is rejected
+
+The remote still has the old D and E, so a normal push fails and you have to force it. Use `git push --force-with-lease`: it refuses if the remote has commits you haven't seen. A bare `--force` overwrites everything, including what a teammate pushed a minute ago.
 
 ## Follow-up questions
 
 - **The same conflict on every commit while rebasing?** Set `git config rerere.enabled true` so Git remembers the resolution.
-- **Any hole in `--force-with-lease`?** Yes: an IDE that fetches in the background keeps the lease satisfied, so you still overwrite commits you never saw. Add `--force-if-includes` (Git 2.30+).
-- **When does squash fit?** Small, single-purpose PRs; big PRs lose their intermediate steps.
-- **Trap:** "Rebase is dangerous in general." Only when it rewrites shared history.
+- **Any hole in `--force-with-lease`?** Yes. If your IDE fetches in the background, the lease still matches although you never looked at the new commits. Add `--force-if-includes` (Git 2.30+).
+- **Trap:** Running a merging `git pull` when the push is rejected after a rebase brings the old D and E back, and every change sits in history twice.

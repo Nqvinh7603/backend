@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi push: **build + test** với cache Maven, rồi build image **một lần**, tag bằng **git SHA**. Staging và production dùng **đúng image đó**, production qua **environment có người duyệt**.
+Mỗi push chạy build và test với cache Maven, rồi build image đúng một lần, tag bằng git SHA. Staging và production dùng cùng image đó, production phải có người duyệt qua environment.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Build một lần, promote cùng image.
 3. Cloud login bằng OIDC, không lưu key.
 
-## 1. Job build và test viết thế nào?
+## 1. Nhìn tag image là ra commit
 
-Giống in mã vạch lên từng hộp hàng: nhìn mã là biết lô nào, ngày nào.
+22 giờ production báo lỗi, việc đầu tiên là xem nó đang chạy commit nào. Tag `order:latest` bị ghi đè sau mỗi lần build nên không cho biết, và cũng không còn tag cũ để lùi về. Tag bằng `github.sha` thì có cả hai:
 
 ```yaml
 - uses: actions/checkout@v5
@@ -54,20 +54,22 @@ Giống in mã vạch lên từng hộp hàng: nhìn mã là biết lô nào, ng
 - run: docker push ghcr.io/shop/order:${{ github.sha }}
 ```
 
-## 2. Promote lên production thế nào?
+Dòng push cần `docker login` vào GHCR trước và quyền `packages: write`. Chỉ nên đẩy image khi push vào `main`, vì trong PR `github.sha` là commit merge tạm, không nằm trên `main`.
 
-- Job `deploy-prod` có `needs: deploy-staging` và `environment: production` (cần người duyệt, secret riêng).
-- Không build lại: chỉ đổi tag image trong manifest sang SHA đã chạy ở staging.
-- `concurrency: deploy-prod` để hai lần deploy không chạy chồng nhau.
+## 2. Production nhận lại image của staging
 
-## 3. Giữ pipeline an toàn thế nào?
+Job `deploy-prod` khai `needs: deploy-staging` và `environment: production`. Environment này giữ secret riêng và danh sách người duyệt. Có người bấm duyệt thì job đổi tag trong manifest sang SHA vừa chạy ở staging, không build gì thêm.
 
-- Đăng nhập AWS, GCP bằng **OIDC** (`permissions: id-token: write`), không lưu access key.
-- Ghim action bên thứ ba theo **commit SHA**, không theo tag dễ bị đổi.
-- `permissions` tối thiểu: mặc định `contents: read`.
+Đặt thêm `concurrency: deploy-prod` để hai lần deploy không chạy chồng nhau.
+
+## 3. Bớt quyền cho pipeline
+
+Access key AWS lưu trong secret mà lộ thì người khác dùng được tới khi bạn thu hồi. Đăng nhập bằng OIDC (`permissions: id-token: write`) thì mỗi lần chạy chỉ nhận credential ngắn hạn. `permissions` mặc định để `contents: read`, job nào cần thêm thì khai ở job đó.
+
+Action bên thứ ba nên ghim theo commit SHA, vì tag có thể bị trỏ sang code khác.
 
 ## Câu hỏi nối tiếp
 
-- **PR từ fork có đọc được secret?** Không; đừng đổi sang `pull_request_target` để "sửa".
+- **PR từ fork có đọc được secret?** Không. Đừng đổi sang `pull_request_target` để lách, code lạ có thể lấy được secret.
 - **Build chậm vì Docker?** Dùng cache layer của Buildx (`cache-from: type=gha`).
-- **Bẫy:** "Build lại image từ cùng commit cho production cũng vậy." Base image, thư viện có thể đã đổi; image khác thứ đã test.
+- **Bẫy:** Build lại từ cùng commit cho production vẫn có thể ra image khác, vì base image hay thư viện đã đổi. Bản đó chưa ai test.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Read the error first**. Most often **the remote has commits you don't** (`non-fast-forward`): `git pull --rebase`, run tests, push again. Other causes: **a protected branch**, **a server hook**, **permissions**, **a file too large**.
+Read the error line first. Most often the remote has commits you don't (`non-fast-forward`): `git pull --rebase`, run the tests, push again. The rest are a protected branch, a server hook, permissions or a file that is too large.
 
 ```mermaid
 flowchart TD
@@ -36,22 +36,22 @@ flowchart TD
   M -->|"403, Large files"| A["Fix access / use Git LFS"]
 ```
 
-
-
 **3 points to say:**
 
 1. Read the error before doing anything.
 2. Non-fast-forward: `pull --rebase`, test, push again.
 3. Never force push to a shared branch.
 
-## 1. What does "non-fast-forward" mean?
+## 1. `! [rejected] main -> main (fetch first)`
 
-Like adding to a shared notebook after a classmate wrote new pages: read their pages and write below them, don't tear theirs out.
+This line says the remote has commits your machine hasn't downloaded. If you already fetched and push anyway, the text in brackets becomes `non-fast-forward`; the cause is the same:
 
 ```text
 remote main:  A ─ B ─ C        (a teammate pushed C)
 local main:   A ─ B ─ D        (you committed D on B)
 ```
+
+Accepting your push would drop C from the remote branch, so Git refuses. Bring C in, put D on top and push again:
 
 ```bash
 git pull --rebase origin main   # D is replayed on top of C
@@ -59,7 +59,9 @@ git pull --rebase origin main   # D is replayed on top of C
 git push
 ```
 
-## 2. Reading the other errors?
+Don't skip the tests. Two people editing different files get no conflict, yet the combination can still be broken.
+
+## 2. The other error lines
 
 | Message | Cause | Fix |
 |---|---|---|
@@ -68,12 +70,12 @@ git push
 | `Permission denied`, `403` | wrong account, expired token | check credentials |
 | `Large files` | file over 100 MB on GitHub | remove it from the unpushed commits (amend, rebase), then use Git LFS |
 
-## 3. When is force push allowed?
+## 3. Force pushing your own branch
 
-Only on **your own branch** after a rebase, with `--force-with-lease`; details in [Merge versus rebase](https://steelreed.com/en/interview/devops/git-merge-vs-rebase/).
+After you rebase a branch only you use, a normal push is rejected and forcing it is the right move. Use `--force-with-lease`; the reason is in [Merge versus rebase](https://steelreed.com/en/interview/devops/git-merge-vs-rebase/).
 
 ## Follow-up questions
 
-- **Accidentally `--force`d away someone's commits?** They still have them locally; find them in `git reflog` and push again.
-- **Blocked because of a secret?** Fix the commit containing it and **revoke the secret**, since it may have leaked.
-- **Trap:** "`pull` failed, so `push -f` to be quick." That's the fastest way to erase a teammate's work.
+- **Accidentally `--force`d away someone's commits?** Their machine still has them; find them in `git reflog` and push again.
+- **Blocked because of a secret?** Fix the commit that contains it and revoke the secret too, since it may have leaked.
+- **Trap:** If `pull` reports a conflict and you reach for `push -f` to get it over with, your teammate's commit C disappears from `main`, and it may be a day before anyone notices.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Build once** and deploy the same artifact everywhere. **One job and one environment per target**, each with its own approvals and rollback.
+Build once and deploy the same artifact everywhere. Kubernetes and EC2 each get their own job and environment, so approvals and rollback are separate too.
 
 ```mermaid
 flowchart LR
@@ -39,12 +39,13 @@ flowchart LR
 2. One environment per target.
 3. Each target rolls itself back when health checks fail.
 
-## 1. Scenario: Kubernetes is green, EC2 is half old, half new
+## 1. A green pipeline, and four EC2 hosts still on `v41`
 
-- **Symptom:** the pipeline passes. Kubernetes runs `v42`, but of 6 EC2 hosts, 2 run `v42` and 4 still run `v41`.
-- **Cause:** the EC2 job loops over hosts with SSH; host 3 failed, but the script still exited 0.
-- **Fix:** deploy EC2 with a new launch template + an Auto Scaling Group **instance refresh** with auto rollback; split the two environments so you see which target broke.
-- **What to say:** "A deploy must fail loudly and roll back per target."
+After the `v42` release Kubernetes runs the new version, but only 2 of the 6 EC2 hosts do. The EC2 job loops over the hosts with SSH. It failed on host 3 and stopped, yet the script still exited 0, so GitLab called it a success.
+
+Replace the loop with a new launch template and an Auto Scaling Group instance refresh, with auto rollback on. The command that starts a refresh returns immediately, so the script has to wait for the result and exit non-zero when the refresh fails.
+
+## 2. Two jobs, two environments
 
 ```yaml
 .deploy:
@@ -63,14 +64,16 @@ deploy_ec2:
   script: ./deploy/ec2-instance-refresh.sh "$CI_COMMIT_TAG"
 ```
 
-## 2. Approvals and rollback
+`helm --atomic` rolls back by itself if the pods aren't up within 5 minutes (Helm 4 calls the flag `--rollback-on-failure`). `resource_group` keeps two deploys to the same target from overlapping.
 
-- **Protected environments** (Premium): only the release group can deploy, and a deploy can require approvals.
-- **resource_group:** two deploys to the same target never overlap.
-- **Rollback:** the Rollback button on the Environments page reruns the previous release's deploy job, per target.
+To limit who can press deploy, use protected environments (Premium): only the release group may deploy, and you can require approvals on top.
+
+## 3. Taking only EC2 back to `v41`
+
+Open the Environments page, pick `production/ec2` and click Rollback. GitLab reruns the `v41` deploy job with the old artifact and builds nothing. Kubernetes stays on `v42`.
 
 ## Follow-up questions
 
 - **DB migrations?** Run them once, before both targets, and keep them backward compatible since the targets may run two versions at once.
 - **Why not build per target?** Two builds can produce two different things.
-- **Trap:** one shared deploy job for both targets: one failure forces rolling back both. See [needs, rules and protected environments](https://steelreed.com/en/interview/devops/gitlab-ci-needs-dag-rules/).
+- **Trap:** With one deploy job for both targets, a failure on EC2 means rolling back a healthy Kubernetes too. See [needs, rules and protected environments](https://steelreed.com/en/interview/devops/gitlab-ci-needs-dag-rules/).

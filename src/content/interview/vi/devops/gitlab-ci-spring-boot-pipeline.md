@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`.gitlab-ci.yml`** khai báo **stage** (bước) và **job** (việc); **GitLab Runner** (chương trình chạy job) chạy từng job. Secret là biến **protected + masked**; production có **`environment`** và **`when: manual`** chờ người bấm.
+`.gitlab-ci.yml` khai báo các stage và job, GitLab Runner nhận từng job về chạy. Secret là biến protected và masked. Job production có `environment` và `when: manual` để chờ người bấm.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Biến protected chỉ vào nhánh protected.
 3. Production cần người bấm.
 
-## 1. Job deploy production trông thế nào?
+## 1. Từ `git push` tới nút deploy
 
-Giống dây chuyền nhà máy: mỗi trạm làm một việc, trạm cuối phải có quản đốc ký mới xuất hàng.
+Push lên `main`, GitLab đọc `.gitlab-ci.yml` rồi chạy test, build image tag theo SHA, tự deploy lên staging. Tới production thì pipeline dừng ở job này:
 
 ```yaml
 deploy_prod:
@@ -55,26 +55,22 @@ deploy_prod:
       when: manual
 ```
 
-File đầy đủ (test, cache Maven, build image) ở bài [GitLab CI cho Spring Boot](https://steelreed.com/posts/gitlab-ci-cho-spring-boot/).
+Người trực xem staging ổn thì bấm chạy. Image đưa lên là image đã qua staging, vì cùng một `$CI_COMMIT_SHORT_SHA`. File đầy đủ ở bài [GitLab CI cho Spring Boot](https://steelreed.com/posts/gitlab-ci-cho-spring-boot/).
 
-## 2. Runner và executor là gì?
+## 2. Runner chạy job ở đâu
 
-| Executor | Job chạy ở đâu | Hợp khi |
-|---|---|---|
-| `docker` | container mới mỗi job | phổ biến nhất, sạch sẽ |
-| `shell` | thẳng trên máy cài runner | deploy lên chính máy đó |
-| `kubernetes` | pod trong cluster | nhiều job, tự co giãn |
+Tuỳ executor. Cứ bắt đầu bằng `docker`: mỗi job một container mới, job trước không để lại rác cho job sau. Khi có nhiều job và cần tự co giãn thì chuyển sang `kubernetes`, mỗi job là một pod. Còn `shell` chạy lệnh thẳng trên máy cài runner, chỉ hợp khi cần deploy lên chính máy đó.
 
-Gắn `tags:` cho job để chọn đúng runner.
+Có nhiều runner thì gắn `tags:` cho job để chọn đúng cái.
 
-## 3. Giữ secret thế nào?
+## 3. Token production rỗng trên nhánh `feature/x`
 
-- **Protected**: chỉ pipeline của nhánh hoặc tag protected thấy biến.
-- **Masked**: giá trị bị che thành `[MASKED]` trong log. Giá trị nhiều dòng như SSH private key không mask được: dùng biến kiểu File (protected) hoặc mã hoá base64.
-- **Protected environment**: chỉ người được chỉ định deploy được vào `production`.
+Biến đặt Protected thì chỉ pipeline của nhánh hoặc tag protected nhận được, nên nhánh feature thấy rỗng là đúng. Masked lại là chuyện khác: job vẫn dùng được biến, chỉ có log in ra `[MASKED]`. SSH private key nhiều dòng thì không mask được, hãy dùng biến kiểu File hoặc mã hoá base64.
+
+Đặt thêm `production` làm protected environment để chỉ người được chỉ định deploy được.
 
 ## Câu hỏi nối tiếp
 
-- **`rules` khác `only/except`?** `rules` là cách hiện tại, đọc từ trên xuống, khớp luật đầu tiên; `only/except` đã cũ.
+- **`rules` khác `only/except`?** `rules` là cách hiện tại, khớp luật đầu tiên từ trên xuống; `only/except` đã cũ.
 - **Rollback?** Mở trang Environments, bấm deploy lại lần chạy cũ.
-- **Bẫy:** runner `shell` chạy trên máy production cho mọi nhánh: ai mở MR cũng chạy lệnh trên production.
+- **Bẫy:** Đặt runner `shell` trên máy production rồi cho nhánh nào cũng dùng thì ai push được nhánh là chạy được lệnh trên production.

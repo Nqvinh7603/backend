@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`stages`**: chạy theo lượt, stage sau chờ **mọi** job stage trước. **`needs`**: job chạy ngay khi job nó cần xong (DAG). **`rules`** quyết định job có chạy không.
+`stages` chạy theo lượt, stage sau chờ mọi job của stage trước. `needs` cho job chạy ngay khi những job nó cần đã xong (DAG). `rules` quyết định job có vào pipeline không.
 
 | Từ khoá | Làm gì |
 |---|---|
@@ -36,13 +36,13 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Stage là hàng rào, `needs` là mũi tên.
+1. Stage chờ cả lượt, `needs` chờ đúng job.
 2. Dùng `rules`, bỏ `only/except`.
 3. Production: bấm tay và protected environment.
 
-## 1. Deploy production cần gì?
+## 1. `unit-test` xong rồi mà deploy còn chờ `lint`
 
-Stage như cả lớp chờ bạn chậm nhất nộp bài; `needs` cho bạn nào xong phần mình cần thì đi trước.
+Stage test có hai job, `unit-test` chạy 3 phút và `lint` chạy 10 phút. Theo `stages`, job deploy phải đợi đủ 10 phút dù chẳng dùng gì của `lint`. Khai `needs` thì sau 3 phút là tới lượt nó:
 
 ```yaml
 deploy-prod:
@@ -55,7 +55,13 @@ deploy-prod:
       when: manual
 ```
 
-## 2. Monorepo thì sao?
+Đổi lại, `lint` có đỏ thì `deploy-prod` vẫn chạy được. Job nào phải xanh trước khi lên production thì ghi nó vào `needs`.
+
+## 2. Nút deploy chỉ có trên `main`
+
+Phần `rules` ở trên đọc từ trên xuống, khớp dòng nào thì dùng dòng đó. Trên `main` job hiện ra và chờ người bấm. Trên nhánh khác không dòng nào khớp nên job không vào pipeline. Muốn giới hạn ai được bấm thì đặt `production` làm protected environment, có thể bắt thêm người duyệt.
+
+## 3. Repo chung, chỉ sửa `api/`
 
 ```yaml
 api-test:
@@ -65,11 +71,10 @@ api-test:
         compare_to: refs/heads/main
 ```
 
-Chỉ test phần bị đổi nên pipeline nhanh hơn. Thiếu `compare_to`, pipeline nhánh chỉ so với lần push trước nên dễ bỏ sót; với nhánh mới, tag và pipeline theo lịch thì `changes` luôn tính là có đổi.
+Sửa frontend thì `api-test` không chạy. Nhớ khai `compare_to`. Thiếu nó, pipeline nhánh chỉ so với lần push trước nên dễ bỏ sót, còn nhánh mới, tag và pipeline theo lịch thì luôn tính là có đổi.
 
 ## Câu hỏi nối tiếp
 
-- **Ai được bấm deploy production?** Protected environment: chỉ nhóm được phép, có thể bắt thêm người duyệt.
 - **Mỗi service một pipeline riêng?** Pipeline cha con: `trigger: include:`.
 - **Mỗi lần push chạy hai pipeline?** Job khớp cả luật nhánh lẫn luật merge request; thêm `workflow: rules` để chỉ giữ một loại.
-- **Bẫy:** trộn `only` với `rules` trong cùng một job: GitLab báo lỗi cấu hình.
+- **Bẫy:** Thêm `rules` vào job cũ mà quên xoá `only` thì GitLab báo lỗi cấu hình và cả pipeline không chạy.

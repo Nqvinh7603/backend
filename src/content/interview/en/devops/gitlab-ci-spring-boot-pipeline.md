@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`.gitlab-ci.yml`** declares **stages** (steps) and **jobs** (tasks); a **GitLab Runner** (the program that runs jobs) executes each one. Secrets are **protected + masked** variables; production has an **`environment`** and **`when: manual`**, waiting for a click.
+`.gitlab-ci.yml` declares the stages and jobs, and a GitLab Runner picks up each job and runs it. Secrets are protected, masked variables. The production job has an `environment` and `when: manual`, so it waits for a click.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Protected secrets only reach protected branches.
 3. Production needs a click and an `environment`.
 
-## 1. What does the production deploy job look like?
+## 1. From `git push` to the deploy button
 
-Like a factory line: each station does one thing, and the last one needs a supervisor's signature before goods ship.
+Push to `main` and GitLab reads `.gitlab-ci.yml`, runs the tests, builds an image tagged with the SHA and deploys it to staging. For production the pipeline stops at this job:
 
 ```yaml
 deploy_prod:
@@ -55,26 +55,22 @@ deploy_prod:
       when: manual
 ```
 
-The full file (tests, Maven cache, image build) is in the post [GitLab CI for Spring Boot](https://steelreed.com/en/posts/gitlab-ci-cho-spring-boot/).
+Someone checks staging and clicks run. What goes out is the image staging already ran, because `$CI_COMMIT_SHORT_SHA` is the same. The full file is in the post [GitLab CI for Spring Boot](https://steelreed.com/en/posts/gitlab-ci-cho-spring-boot/).
 
-## 2. What are runners and executors?
+## 2. Where the runner runs a job
 
-| Executor | Where the job runs | Good when |
-|---|---|---|
-| `docker` | a fresh container per job | most common, clean |
-| `shell` | directly on the runner host | deploying to that same host |
-| `kubernetes` | a pod in a cluster | many jobs, autoscaling |
+That depends on the executor. Start with `docker`: every job gets a fresh container, so nothing is left over from the previous one. When you have many jobs and want autoscaling, move to `kubernetes`, where each job is a pod. `shell` runs commands directly on the runner's host and only makes sense for deploying to that same host.
 
-Put `tags:` on a job to pick the right runner.
+With several runners, put `tags:` on a job to pick the right one.
 
-## 3. How do you keep secrets?
+## 3. The production token is empty on `feature/x`
 
-- **Protected**: only pipelines on protected branches or tags see the variable.
-- **Masked**: the value shows as `[MASKED]` in logs. Multi-line values such as an SSH private key cannot be masked: use a File-type variable (protected) or base64-encode it.
-- **Protected environment**: only named people can deploy to `production`.
+A Protected variable only reaches pipelines on protected branches or tags, so an empty value on a feature branch is expected. Masked is a separate setting: the job can still use the variable, only the log shows `[MASKED]`. A multi-line SSH private key can't be masked; use a File-type variable or base64-encode it.
+
+Make `production` a protected environment as well, so only named people can deploy to it.
 
 ## Follow-up questions
 
-- **`rules` vs `only/except`?** `rules` is the current way, evaluated top-down, first match wins; `only/except` is legacy.
+- **`rules` vs `only/except`?** `rules` is the current way, first match from the top wins; `only/except` is legacy.
 - **Rollback?** Open Environments and re-run the deploy of an older pipeline.
-- **Trap:** a `shell` runner on the production host that runs every branch, so anyone opening an MR runs commands on production.
+- **Trap:** Put a `shell` runner on the production host and let every branch use it, and anyone who can push a branch can run commands on production.

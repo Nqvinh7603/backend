@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Cache** makes jobs **faster** (downloaded libraries like `.m2`); losing it is never wrong, just slower. **Artifacts** are a job's **output** (jar, test reports) that later jobs need.
+Cache makes jobs faster (downloaded libraries such as `.m2`); losing it breaks nothing. Artifacts are a job's output (jar, test reports), which GitLab stores and hands to later jobs.
 
 | | cache | artifacts |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Artifacts pass files between jobs.
 3. Key the cache on a lock file like `pom.xml`.
 
-## 1. How do you write it?
+## 1. The `build` job leaves two things behind
 
-Like a kitchen: cache is the spice rack, restock it if empty; an artifact is the finished dish carried to the next table.
+On its first run Maven downloads every library into `.m2/repository`, compiles, and packages a jar into `target/`. The libraries are useful next time, so they go in the cache. The deploy job is waiting for the jar, so that is declared as an artifact.
 
 ```yaml
 build:
@@ -58,16 +58,21 @@ build:
     expire_in: 1 week
 ```
 
-## 2. Common mistakes?
+A runner with no cache downloads everything again: slower, but the build is still correct. A deploy job without its jar simply fails.
 
-- Caching the whole `target/` folder: old build output leaks into new builds.
-- Huge artifacts: slow pipelines, wasted storage.
-- A job that needs no files can set `dependencies: []` to skip downloads.
-- A job that only reads the cache sets `policy: pull` so it does not re-upload the cache every run.
+## 2. Settings that make a pipeline slow or wrong
+
+Caching the whole `target/` folder is the nastiest one, because classes from an old build leak into the new one. Cache only the downloaded libraries.
+
+The others just waste time:
+
+- Every later job has to download a huge artifact. List only the files you need.
+- A job that needs no files can set `dependencies: []`.
+- A job that only reads the cache sets `policy: pull`, so it doesn't compress and upload the cache again every run.
 
 ## Follow-up questions
 
-- **Cache seems useless?** Each runner machine has its own cache unless you configure a shared one (S3).
+- **Cache seems useless?** With several runner machines and no shared cache (S3), each machine keeps its own.
 - **Test results on the merge request?** Declare `artifacts: reports: junit:`.
 - **Feature branches have a cache, yet `main` downloads everything again?** By default protected branches use a separate cache from unprotected ones.
-- **Trap:** "Pass the jar to deploy through the cache, it's faster." The first time the cache is empty, deploy breaks.
+- **Trap:** Passing the jar to deploy through the cache may work for a month, until the job lands on another runner and deploy can't find the file.

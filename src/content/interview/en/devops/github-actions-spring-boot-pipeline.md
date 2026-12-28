@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-On every push: **build and test** with a Maven cache, then build the image **once**, tagged with the **git SHA**. Staging and production run **that same image**; production goes through an **environment with an approver**.
+Every push runs build and tests with a Maven cache, then builds the image exactly once, tagged with the git SHA. Staging and production run that same image, and production needs an approval through an environment.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Build once, promote the same image.
 3. Log in to the cloud via OIDC, no stored keys.
 
-## 1. How do you write the build and test job?
+## 1. The image tag tells you the commit
 
-Like printing a barcode on every box: one look tells you the batch and the date.
+It's 10 pm, production is failing, and the first thing to find out is which commit it runs. `order:latest` is overwritten by every build, so it can't tell you, and there is no older tag to go back to. Tagging with `github.sha` gives you both:
 
 ```yaml
 - uses: actions/checkout@v5
@@ -54,20 +54,22 @@ Like printing a barcode on every box: one look tells you the batch and the date.
 - run: docker push ghcr.io/shop/order:${{ github.sha }}
 ```
 
-## 2. How do you promote to production?
+The push line needs a `docker login` to GHCR first and the `packages: write` permission. Publish images only on pushes to `main`: in a PR, `github.sha` is a temporary merge commit that isn't on `main`.
 
-- A `deploy-prod` job with `needs: deploy-staging` and `environment: production` (approvers, its own secrets).
-- No rebuild: just point the manifest at the SHA that ran in staging.
-- `concurrency: deploy-prod` so two deploys never overlap.
+## 2. Production gets the image staging ran
 
-## 3. How do you keep the pipeline safe?
+The `deploy-prod` job declares `needs: deploy-staging` and `environment: production`. That environment holds its own secrets and the list of approvers. Once someone approves, the job points the manifest at the SHA that just ran in staging and builds nothing.
 
-- Log in to AWS or GCP with **OIDC** (`permissions: id-token: write`), no stored access keys.
-- Pin third-party actions to a **commit SHA**, not a movable tag.
-- Minimal `permissions`: `contents: read` by default.
+Add `concurrency: deploy-prod` so two deploys never overlap.
+
+## 3. Giving the pipeline fewer permissions
+
+If an AWS access key stored as a secret leaks, others can use it until you revoke it. With OIDC (`permissions: id-token: write`) each run only gets short-lived credentials. Default `permissions` to `contents: read` and grant more only on the job that needs it.
+
+Pin third-party actions to a commit SHA, because a tag can be moved to different code.
 
 ## Follow-up questions
 
-- **Can PRs from forks read secrets?** No; don't switch to `pull_request_target` to "fix" it.
+- **Can PRs from forks read secrets?** No. Don't switch to `pull_request_target` to get around it; untrusted code could then take the secrets.
 - **Slow Docker builds?** Use the Buildx layer cache (`cache-from: type=gha`).
-- **Trap:** "Rebuilding the image from the same commit for production is the same thing." Base images and libraries may have changed; it's not what you tested.
+- **Trap:** Rebuilding the same commit for production can still give a different image, because the base image or a library has changed. Nobody has tested that one.

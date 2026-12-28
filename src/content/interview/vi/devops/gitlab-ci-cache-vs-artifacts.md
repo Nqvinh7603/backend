@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cache** để **chạy nhanh hơn** (thư viện tải về như `.m2`), mất cũng không sai. **Artifacts** là **kết quả** của job (jar, báo cáo test), phải chuyền sang job sau.
+Cache để chạy nhanh hơn (thư viện tải về như `.m2`), mất cũng không sai. Artifacts là kết quả của job (jar, báo cáo test), được chuyền sang job sau.
 
 | | cache | artifacts |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Artifact chuyền file giữa các job.
 3. Key cache theo file khoá như `pom.xml`.
 
-## 1. Viết thế nào?
+## 1. Job `build` để lại hai thứ
 
-Giống bếp: cache là tủ gia vị, hết thì mua lại; artifact là món đã nấu, phải bưng sang bàn kế.
+Lần đầu chạy, Maven tải toàn bộ thư viện về `.m2/repository`, biên dịch rồi đóng gói ra file jar trong `target/`. Thư viện thì lần sau dùng lại được, nên cho vào cache. Jar thì job deploy đang chờ, nên khai là artifact.
 
 ```yaml
 build:
@@ -58,16 +58,21 @@ build:
     expire_in: 1 week
 ```
 
-## 2. Lỗi hay gặp?
+Runner chưa có cache thì tải lại từ đầu, chậm hơn nhưng vẫn build đúng. Job deploy mà thiếu jar thì hỏng ngay.
 
-- Cache cả thư mục `target/`: build cũ lẫn vào build mới.
-- Artifact quá to: pipeline chậm, tốn dung lượng.
-- Job không cần file nào thì đặt `dependencies: []` để khỏi tải.
-- Job chỉ đọc cache thì đặt `policy: pull` để khỏi nén và đẩy lại cache mỗi lần.
+## 2. Cấu hình làm pipeline chậm hoặc sai
+
+Cache cả thư mục `target/` là lỗi khó chịu nhất, vì class của lần build cũ lẫn vào bản mới. Chỉ cache thư viện tải về thôi.
+
+Mấy chỗ còn lại chỉ tốn thời gian:
+
+- Artifact quá to thì mỗi job sau đều phải tải. Chỉ khai file cần dùng.
+- Job không cần file nào thì đặt `dependencies: []`.
+- Job chỉ đọc cache thì đặt `policy: pull`, khỏi nén và đẩy lại cache mỗi lần.
 
 ## Câu hỏi nối tiếp
 
-- **Cache không có tác dụng?** Mỗi runner một máy, không cấu hình cache chung (S3) thì mỗi máy một cache riêng.
+- **Cache không có tác dụng?** Có nhiều máy runner mà không cấu hình cache chung (S3) thì mỗi máy một cache riêng.
 - **Xem kết quả test ngay trên merge request?** Khai báo `artifacts: reports: junit:`.
 - **Nhánh feature đã có cache mà `main` vẫn tải lại hết?** Mặc định nhánh protected dùng cache riêng, không chung với nhánh thường.
-- **Bẫy:** "Dùng cache chuyền jar sang job deploy cho nhanh." Lần nào cache trống là deploy hỏng.
+- **Bẫy:** Chuyền jar sang job deploy bằng cache có thể chạy tốt cả tháng, tới hôm job rơi vào runner khác thì deploy không tìm thấy file.
