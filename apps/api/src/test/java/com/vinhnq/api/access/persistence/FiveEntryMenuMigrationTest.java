@@ -54,6 +54,30 @@ class FiveEntryMenuMigrationTest extends IntegrationTestSupport {
 			.isEqualTo("Đọc");
 	}
 
+	@Test
+	void givenTheMenuOfV101_whenMigratingToV102_thenTheRoadmapLabelAndTheCourseEntryAreBack() {
+		migrate("101");
+
+		migrate("102");
+
+		assertThat(keys("group_key = 'main' and visible")).containsExactly("roadmap", "exercises", "interview", "course",
+				"posts", "pro");
+		assertThat(jdbc.queryForObject("select label_vi || '/' || label_en from " + table + " where key = 'roadmap'",
+				String.class))
+			.isEqualTo("Lộ trình/Roadmap");
+	}
+
+	@Test
+	void givenAnAdminAlreadyShowedTheCourseEntry_whenMigratingToV102_thenItsPlaceStays() {
+		migrate("101");
+		jdbc.update("update " + table + " set visible = true, sort_order = 45 where key = 'course'");
+
+		migrate("102");
+
+		assertThat(jdbc.queryForObject("select sort_order from " + table + " where key = 'course'", Integer.class))
+			.isEqualTo(45);
+	}
+
 	private List<String> keys(String where) {
 		return jdbc.queryForList("select key from " + table + " where " + where + " order by group_key, sort_order, key",
 				String.class);

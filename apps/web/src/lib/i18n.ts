@@ -58,7 +58,6 @@ const web = {
     menu: {
       groups: { mine: "Của tôi", admin: "Quản trị" },
       today: "Hôm nay",
-      learn: "Học",
       learnPath: "Lộ trình học Java từ số 0",
       interviewPath: "Lộ trình ôn phỏng vấn",
       courses: "Khoá học",
@@ -139,7 +138,6 @@ const web = {
     menu: {
       groups: { mine: "Yours", admin: "Admin" },
       today: "Today",
-      learn: "Learn",
       learnPath: "Learn Java from zero",
       interviewPath: "Interview roadmap",
       courses: "Courses",
