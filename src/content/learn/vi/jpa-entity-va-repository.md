@@ -4,11 +4,11 @@ goal: Để Hibernate viết SQL thay bạn, và biết chính xác nó gửi c�
 minutes: 35
 ---
 
-Nhìn lại `ExpenseRepository`: bốn hàm, mỗi hàm một câu SQL viết tay. Thêm một cột `place` là phải sửa ba câu. Sắp tới có bảng nhóm chi, rồi bảng người dùng, và bạn sẽ gõ lại gần như y hệt từng ấy câu cho mỗi bảng.
+Nhìn lại `ExpenseRepository`: bốn hàm, mỗi hàm một câu SQL viết tay. Thêm một cột `place` là phải sửa ba câu. Sắp tới có bảng nhóm chi, rồi bảng người dùng, mỗi bảng lại cần những câu SQL gần giống như vậy.
 
-Những câu đó đoán được từ chính class `Expense`: tên bảng là tên class, tên cột là tên trường. Có thư viện làm việc đoán này, tên là Hibernate.
+Những câu đó suy ra được từ class `Expense`: tên bảng theo tên class, tên cột theo tên trường. Thư viện Hibernate đọc class rồi sinh ra SQL.
 
-## Expense trở thành entity
+## Biến class Expense thành entity bằng @Entity
 
 Trong `pom.xml`, đổi `spring-boot-starter-jdbc` thành thư viện dưới đây (nó đã gồm phần JDBC) rồi bấm Sync:
 
@@ -28,9 +28,9 @@ spring.jpa.open-in-view=false
 logging.level.org.hibernate.SQL=debug
 ```
 
-`validate` bảo Hibernate lúc khởi động so class với bảng, lệch thì dừng. Đừng dùng `create` với dữ liệu thật, nó xoá bảng rồi tạo lại. `open-in-view=false` nghĩa là xong việc với database ở service là thôi, bài Quan hệ và N+1 cho thấy vì sao. Dòng cuối in mọi câu SQL ra log, cứ để đó trong lúc học.
+`validate` bảo Hibernate so class với bảng lúc khởi động, nếu không khớp thì app dừng. Đừng dùng `create` với dữ liệu thật, nó xoá bảng rồi tạo lại. `open-in-view=false` nghĩa là việc đọc database phải xong trong service, bài Quan hệ và N+1 giải thích vì sao. Dòng cuối in mọi câu SQL ra log, cứ để vậy trong lúc học.
 
-Giờ sửa `Expense`. Nó không còn là record được, vì Hibernate tạo object rỗng trước rồi mới điền từng trường, còn trường của record thì không điền sau được. Khi IntelliJ gợi ý `import`, chọn tên bắt đầu bằng `jakarta.persistence`:
+Giờ sửa `Expense`. Nó phải đổi từ record sang class thường, vì Hibernate tạo object rỗng trước rồi mới điền từng trường, còn trường của record thì không gán lại được sau khi tạo. Khi IntelliJ gợi ý `import`, chọn tên bắt đầu bằng `jakarta.persistence`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
 package com.example.expenses.expense;
@@ -81,13 +81,13 @@ public class Expense {
 
 Class được ghép với một bảng như thế này gọi là entity, và việc ghép object với bảng gọi là ORM (object-relational mapping). `@Entity` ghép class với bảng `expense`, trường `spentOn` với cột `spent_on`. `@Id` đánh dấu khoá chính. `@GeneratedValue` với `IDENTITY` là để database tự sinh `id`, rồi Hibernate chép số đó về object.
 
-Sau này thêm trường vào class thì nhớ thêm file migration. Quên thì app dừng ngay lúc khởi động nhờ `validate`. Ví dụ khi bảng thiếu cột `note`:
+Sau này thêm trường vào class thì nhớ thêm file migration để tạo cột. Nếu quên, `validate` làm app dừng ngay lúc khởi động. Ví dụ khi bảng thiếu cột `note`:
 
 ```text
 Schema validation: missing column [note] in table [expense]
 ```
 
-## Repository không còn dòng SQL nào
+## Tạo repository bằng JpaRepository, không viết SQL
 
 Xoá hết nội dung class `ExpenseRepository`, thay bằng một interface. `<Expense, Long>` là kiểu của entity và kiểu của khoá chính:
 
@@ -104,7 +104,7 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 }
 ```
 
-`save`, `findById`, `deleteById` có sẵn trong `JpaRepository`. Hàm còn lại thì chính cái tên dài ngoằng đó là câu truy vấn. Trong `ExpenseService`, sửa ba hàm:
+`save`, `findById`, `deleteById` có sẵn trong `JpaRepository`. Với hàm còn lại, Spring Data đọc tên hàm để tạo câu truy vấn: lọc `amount >= ?`, rồi sắp xếp theo `spentOn` và `id`, đều giảm dần. Trong `ExpenseService`, sửa ba hàm:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public List<Expense> list(long minAmount) {
@@ -123,11 +123,11 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     }
 ```
 
-Trước đây `list` kéo cả bảng về rồi lọc bằng Java. Giờ PostgreSQL lọc, chỉ dòng nào cần mới đi qua mạng.
+Trước đây `list` lấy cả bảng về rồi lọc bằng Java. Giờ PostgreSQL lọc và chỉ gửi về những dòng cần dùng.
 
-## Hibernate gửi câu gì
+## Xem câu SQL do Hibernate sinh ra trong log
 
-SQL thật trong log, đặt dưới lời gọi sinh ra nó:
+Dưới đây là SQL thật lấy từ log, mỗi câu đặt dưới lời gọi hàm sinh ra nó:
 
 ```text
 save(expense), id == null
@@ -149,11 +149,11 @@ save(expense), id == 1
     update expense set amount=?,note=?,spent_on=? where id=?
 ```
 
-`e1_0` là tên tắt Hibernate đặt cho bảng, `?` là chỗ trống có giá trị gửi riêng. Hai lần `save` ra hai việc khác nhau. Object chưa có `id` thì `save` thêm dòng mới, đã có `id` thì nó tìm dòng đó rồi sửa. Nhớ chi tiết này, đầu bài sau nó sẽ gây chuyện.
+`e1_0` là tên tắt Hibernate đặt cho bảng, `?` là chỗ dành cho giá trị được gửi riêng. Hai lần gọi `save` làm hai việc khác nhau. Object chưa có `id` thì `save` thêm dòng mới, đã có `id` thì nó tìm dòng đó rồi sửa. Hãy nhớ chi tiết này, vì nó gây ra một lỗi ở đầu bài sau.
 
-## Ai viết ruột cho interface
+## Spring Data tạo object cho repository bằng Proxy
 
-Bạn chỉ khai một interface mà vẫn gọi được, vì lúc khởi động Spring Data tạo một object làm theo nó. Mọi lời gọi rơi vào một hàm chung, và hàm này nhìn tên hàm được gọi để biết phải làm gì. Java có sẵn công cụ cho việc đó, tên là `Proxy`. Bản thu nhỏ:
+Bạn chỉ khai một interface mà vẫn gọi được, vì lúc khởi động Spring Data tạo một object thực hiện interface đó. Mọi lời gọi được chuyển tới một hàm chung, hàm này dựa vào tên hàm được gọi để biết phải làm gì. Java có sẵn công cụ cho việc đó, tên là `Proxy`. Đây là bản đơn giản:
 
 ```java run
 import java.lang.reflect.Proxy;
@@ -183,15 +183,15 @@ where amount = ?   giá trị: 45000
 where note = ?   giá trị: Pho bo
 ```
 
-`newProxyInstance` nhận bộ nạp class của Java, các interface cần làm theo, và hàm chung, ở đây là một lambda. Lambda nhận object, hàm được gọi và các giá trị truyền vào. `Class<?>` là "class kiểu gì cũng được".
+`newProxyInstance` nhận bộ nạp class của Java, các interface cần thực hiện, và hàm chung, ở đây là một lambda. Lambda nhận object, hàm được gọi và các giá trị truyền vào. `Class<?>` nghĩa là class thuộc kiểu nào cũng được.
 
-Spring Data làm kỹ hơn bản này. Nó đọc các tên hàm ngay lúc khởi động và so với trường của entity, nên gõ sai thành `findByAmout…` vẫn biên dịch được nhưng app không chạy:
+Spring Data làm nhiều hơn đoạn code này. Nó đọc các tên hàm ngay lúc khởi động và so với các trường của entity. Gõ sai thành `findByAmout…` thì code vẫn biên dịch được nhưng app không khởi động:
 
 ```text
 No property 'amout' found for type 'Expense'; Did you mean 'amount'
 ```
 
-Còn ba cái tên hay bị gọi lẫn: JPA là bản quy ước của Java, gồm các annotation như `@Entity`. Hibernate làm theo quy ước đó và sinh SQL. Spring Data JPA đứng trên cùng, viết sẵn repository.
+Có ba tên hay bị dùng lẫn. JPA là bản đặc tả (specification) của Java, quy định các annotation như `@Entity` và cách chúng hoạt động. Hibernate là thư viện làm theo đặc tả đó và sinh SQL. Spring Data JPA dùng Hibernate ở bên dưới và tạo sẵn repository cho bạn.
 
 ## Tự làm
 
@@ -237,17 +237,17 @@ Hibernate tạo object rỗng trước rồi điền giá trị từng cột. Th
 ::::
 
 ::::deep[Vì sao lọc `minAmount` trong SQL tốt hơn lọc bằng Java?]
-Lọc bằng Java thì cả bảng phải đi qua mạng và nằm trong bộ nhớ. Bảng có một triệu dòng mà chỉ cần mười thì phí gần hết.
+Lọc bằng Java thì cả bảng phải đi qua mạng và nằm trong bộ nhớ. Bảng có một triệu dòng mà chỉ cần mười thì gần như tất cả được gửi đi vô ích.
 ::::
 
 ::::deep[Đã có Hibernate, vì sao vẫn cần biết SQL?]
-Hibernate chỉ gõ thay bạn, PostgreSQL vẫn chạy SQL. Chậm hay sai thì bạn phải đọc được câu trong log mới biết vì sao.
+Hibernate chỉ viết SQL thay bạn, còn PostgreSQL vẫn chạy SQL. Khi truy vấn chậm hoặc sai, bạn phải đọc được câu SQL trong log mới tìm ra nguyên nhân.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[JPA, Hibernate và Spring Data JPA khác nhau thế nào?]{level=junior}
-**JPA là bản quy ước, Hibernate là thư viện làm theo quy ước đó, Spring Data JPA là lớp tiện dụng ở trên.**
+**JPA là bản đặc tả, Hibernate là thư viện làm theo đặc tả đó, Spring Data JPA là thư viện tạo sẵn repository dựa trên JPA.**
 
 Bạn đánh dấu entity bằng annotation của JPA. Hibernate đọc chúng, sinh SQL và gửi qua JDBC. Spring Data JPA tạo repository từ interface, nên bạn không phải viết các hàm như `save` hay `findById`.
 :::

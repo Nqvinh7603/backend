@@ -4,11 +4,11 @@ goal: Write an expense as JSON, and choose API paths that other people can guess
 minutes: 20
 ---
 
-A phone app sends the server one line: `20/12, pho, 45`. The server has to guess: 45 đồng or 45 thousand, which part is the date, and which year? HTTP leaves room for a body but does not say how to write it, so the two sides have to agree on something.
+A phone app sends the server one line: `20/12, pho, 45`. The server has to guess: 45 đồng or 45 thousand, which part is the date, and which year? HTTP lets you send data in the body but does not say which format to use, so the two sides have to agree on one.
 
-## Writing so that nobody has to guess
+## JSON syntax
 
-What most people agree on today is JSON. Every value travels with its name:
+The most widely used format today is JSON. In JSON every value comes with its name, so the receiver knows which part is the date and which is the amount:
 
 ```json
 {
@@ -19,9 +19,9 @@ What most people agree on today is JSON. Every value travels with its name:
 }
 ```
 
-`{ }` is an object, much like a record in Java, and `[ ]` is an array, close to a `List`. Inside you may put strings, numbers, `true`, `false` or `null`, and an object can hold other objects. JSON has no type for dates. People write a date as a string in year-month-day order, which is what `LocalDate.parse` reads.
+`{ }` is an object, much like a record in Java, and `[ ]` is an array, close to a `List`. A value is a string, a number, `true`, `false`, `null`, an array or another object. JSON has no type for dates. People write a date as a string in year-month-day order, which is what `LocalDate.parse` reads.
 
-JSON looks enough like Java that fingers go wrong. Both of these lines are broken:
+These two lines contain common syntax errors:
 
 ```text
 {"note": "Pho bo", "amount": 45000,}
@@ -30,11 +30,11 @@ JSON looks enough like Java that fingers go wrong. Both of these lines are broke
 
 The first has an extra comma at the end. The second uses single quotes, and JSON accepts only double quotes, for field names too.
 
-## Gluing strings, and the quote that breaks it
+## Convert Java objects to JSON with Jackson
 
 Inside a program an expense is an object in memory, while only bytes travel over a network. The sender turns the object into text (serialize) and the receiver turns the text into a new object (deserialize).
 
-It sounds like joining a few strings. Try it; `\"` is how you write a double quote inside a string:
+Try doing this yourself by joining strings. In Java code, `\"` is how you write a double quote inside a string:
 
 ```java run
 public class Main {
@@ -57,15 +57,15 @@ public class Main {
 {"id":2,"note":"Lunch at "Ba Lan"","amount":30000}
 ```
 
-The second line is broken. The receiver reads `"Lunch at "` as the whole string and then meets `Ba`, which makes no sense there. Correct JSON is `"Lunch at \"Ba Lan\""`. There are many more such cases, so nobody does this by hand. Spring Boot leaves it to a library called Jackson, in both directions.
+The second line is invalid JSON. The receiver reads `"Lunch at "` as the whole string, then meets `Ba` and reports a syntax error. Correct JSON is `"Lunch at \"Ba Lan\""`. Other characters need special handling too, such as line breaks, so real projects use a library. Spring Boot uses one called Jackson to turn objects into JSON and JSON into objects.
 
 The receiver knows that the body is JSON because a header says so: `Content-Type: application/json`.
 
-## Naming the paths
+## Name REST API paths after resources
 
-Now where do you send it? You could invent `/addExpense` and `/removeOne`, and everyone else would have to look each one up. Most APIs choose something easier to guess: the path says only which thing, and the method says what to do with it.
+Next, choose the path to send the JSON to. If you invent `/addExpense` and `/removeOne`, everyone else has to look each one up. Most APIs choose something easier to guess: the path says which data the request is about, and the method says what to do with it.
 
-| Task | Request | Answer when all is well |
+| Task | Request | Answer on success |
 | --- | --- | --- |
 | See all expenses | `GET /api/expenses` | 200 and an array |
 | See expense 1 | `GET /api/expenses/1` | 200 and an object |
@@ -73,17 +73,17 @@ Now where do you send it? You could invent `/addExpense` and `/removeOne`, and e
 | Replace expense 1 | `PUT /api/expenses/1`, JSON in the body | 200 |
 | Delete expense 1 | `DELETE /api/expenses/1` | 204: done, no body |
 
-The path is a plural noun, and adding `/1` picks one element. So anyone can guess the path for categories: `/api/categories`. The thing a path points to is called a resource, and this style is the most used part of a set of design principles named REST.
+The path is a plural noun, and adding `/1` picks one element. So anyone can guess the path for categories: `/api/categories`. The data a path points to is called a resource. REST is a set of principles for designing APIs, and naming paths this way is its most used part.
 
-When things go wrong, three codes come up often: 400 when the data sent is wrong, 404 when there is no such expense, 500 when the server's code throws an exception that nobody catches.
+When there is an error, three codes come up often: 400 when the data sent is wrong, 404 when there is no such expense, 500 when the server's code throws an exception that nobody catches.
 
-## The network dropped: is it safe to send again?
+## Idempotent: which requests are safe to send again
 
-The phone has just sent its request when the signal goes, and no response arrives. It cannot tell whether the server did the work.
+The phone has just sent its request when the signal goes, and no response arrives. The app cannot tell whether the server processed the request.
 
-If the request was `DELETE /api/expenses/1`, send it again: deleting twice leaves the data as if you had deleted once. The same goes for `PUT`. This property is called idempotent. A `POST` sent again may become two bowls of pho. Because the method stands on its own at the start of the request, a client can see at a glance when repeating is safe.
+If the request was `DELETE /api/expenses/1`, send it again: deleting twice leaves the data as if you had deleted once. The same goes for `PUT`. A request that leaves the server's data the same whether it is sent once or many times is called idempotent. `POST` is not: sending it again may create two identical expenses. The method comes at the very start of the request, so a client can use it to decide which requests are safe to repeat.
 
-So keep verbs out of the path, as in `GET /api/deleteExpense?id=1`. Browsers trust `GET` to be harmless and may send one ahead of time to open a page faster.
+So keep verbs out of the path, as in `GET /api/deleteExpense?id=1`. By convention `GET` only reads data, so a browser may send one ahead of time to open a page faster. With this path, that early request would delete the expense.
 
 ## Your turn
 
@@ -105,7 +105,7 @@ The server may have saved it already, with only the response lost. Sending it ag
 ::::
 
 ::::deep[What harm is there in answering 200 with `{"error": "not found"}`?]
-A program calling the API looks at the status code first. It sees 200, assumes all is well, and goes on to read an expense that is not there.
+A program calling the API looks at the status code first. It sees 200, assumes success, and goes on to read an expense that is not in the body.
 ::::
 
 ## When an interviewer asks

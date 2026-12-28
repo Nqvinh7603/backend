@@ -4,11 +4,11 @@ goal: Viết một khoản chi thành JSON, và đặt đường dẫn cho API m
 minutes: 20
 ---
 
-App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, đâu là ngày, năm nào? HTTP có chỗ cho body nhưng không quy định bên trong viết ra sao, nên hai bên phải tự thống nhất.
+App điện thoại gửi lên server một dòng: `20/12, phở bò, 45`. Server phải đoán: 45 đồng hay 45 nghìn, đâu là ngày, năm nào? HTTP cho phép gửi dữ liệu trong body nhưng không quy định body phải viết theo định dạng nào, nên hai bên phải tự thống nhất.
 
-## Viết để không ai phải đoán
+## Cú pháp JSON
 
-Cách viết được dùng nhiều nhất hiện nay là JSON. Mỗi giá trị đi kèm tên của nó:
+Định dạng được dùng nhiều nhất hiện nay là JSON. Trong JSON, mỗi giá trị đi kèm tên của nó, nên bên nhận biết đâu là ngày, đâu là số tiền:
 
 ```json
 {
@@ -19,9 +19,9 @@ Cách viết được dùng nhiều nhất hiện nay là JSON. Mỗi giá trị
 }
 ```
 
-Cặp `{ }` là một object, gần giống record trong Java, và `[ ]` là một mảng, gần với `List`. Giá trị là chuỗi, số, `true`, `false`, `null` hoặc object khác. JSON không có kiểu ngày. Người ta viết ngày thành chuỗi theo thứ tự năm, tháng, ngày, đúng dạng `LocalDate.parse` đọc được.
+Cặp `{ }` là một object, gần giống record trong Java, và `[ ]` là một mảng, gần với `List`. Giá trị là chuỗi, số, `true`, `false`, `null`, một mảng hoặc một object khác. JSON không có kiểu ngày. Người ta viết ngày thành chuỗi theo thứ tự năm, tháng, ngày, đúng dạng `LocalDate.parse` đọc được.
 
-Hai dòng này gõ theo thói quen, và đều sai:
+Hai dòng sau có lỗi cú pháp hay gặp:
 
 ```text
 {"note": "Pho bo", "amount": 45000,}
@@ -30,11 +30,11 @@ Hai dòng này gõ theo thói quen, và đều sai:
 
 Dòng đầu thừa dấu phẩy cuối. Dòng sau dùng ngoặc đơn, mà JSON chỉ nhận ngoặc kép, kể cả cho tên trường.
 
-## Tự nối chuỗi rồi vấp dấu ngoặc
+## Chuyển object Java thành JSON với Jackson
 
-Khoản chi trong chương trình là một object nằm ở bộ nhớ, còn qua mạng chỉ đi được byte. Bên gửi phải đổi object thành chữ (tiếng Anh gọi là serialize), bên nhận đổi chữ thành một object mới (deserialize).
+Khoản chi trong chương trình là một object nằm trong bộ nhớ, còn mạng chỉ truyền được byte. Bên gửi phải đổi object thành chữ (tiếng Anh gọi là serialize), bên nhận đổi chữ thành một object mới (deserialize).
 
-Nghe như chỉ cần nối vài chuỗi. Thử xem, với `\"` là cách viết một dấu ngoặc kép nằm bên trong chuỗi:
+Thử tự làm việc này bằng cách nối chuỗi. Trong code Java, `\"` là cách viết một dấu ngoặc kép nằm bên trong chuỗi:
 
 ```java run
 public class Main {
@@ -57,15 +57,15 @@ public class Main {
 {"id":2,"note":"Quán "Bà Lan"","amount":30000}
 ```
 
-Dòng thứ hai hỏng. Bên nhận đọc tới `"Quán "` là tưởng hết chuỗi, rồi gặp chữ `Bà` không biết để làm gì. JSON đúng phải là `"Quán \"Bà Lan\""`. Còn nhiều trường hợp như vậy, nên không ai nối tay cả. Spring Boot giao việc này cho thư viện Jackson, đổi cả hai chiều.
+Dòng thứ hai là JSON sai. Bên nhận đọc tới `"Quán "` thì hiểu là chuỗi đã hết, rồi gặp chữ `Bà` nên báo lỗi cú pháp. JSON đúng phải là `"Quán \"Bà Lan\""`. Còn những ký tự khác cũng phải xử lý riêng, như dấu xuống dòng, nên dự án thật dùng thư viện. Spring Boot dùng Jackson, thư viện đổi được cả hai chiều.
 
-Còn bên nhận biết body viết bằng JSON nhờ một header: `Content-Type: application/json`.
+Bên nhận biết body viết bằng JSON nhờ một header: `Content-Type: application/json`.
 
-## Đặt tên cho đường dẫn
+## Đặt đường dẫn REST API theo resource
 
-Giờ gửi nó vào đâu? Bạn có thể đặt `/addExpense`, `/removeOne`, và người khác phải mở tài liệu cho từng cái. Phần lớn API chọn cách dễ đoán hơn: đường dẫn chỉ nói tới thứ gì, còn method nói làm gì với nó.
+Tiếp theo là chọn đường dẫn để gửi JSON tới. Nếu bạn đặt `/addExpense`, `/removeOne` thì người khác phải tra tài liệu cho từng đường dẫn. Phần lớn API chọn cách dễ đoán hơn: đường dẫn chỉ ra dữ liệu nào, còn method nói cần làm gì với nó.
 
-| Việc | Request | Ổn thì trả |
+| Việc | Request | Thành công thì trả |
 | --- | --- | --- |
 | Xem mọi khoản | `GET /api/expenses` | 200 và một mảng |
 | Xem khoản số 1 | `GET /api/expenses/1` | 200 và một object |
@@ -73,17 +73,17 @@ Giờ gửi nó vào đâu? Bạn có thể đặt `/addExpense`, `/removeOne`, 
 | Thay khoản số 1 | `PUT /api/expenses/1`, body là JSON | 200 |
 | Xoá khoản số 1 | `DELETE /api/expenses/1` | 204: xong, không có body |
 
-Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Nhờ vậy ai cũng đoán ra đường dẫn của nhóm chi: `/api/categories`. Thứ mà đường dẫn chỉ tới gọi là resource, còn lối thiết kế này là phần hay dùng nhất của REST.
+Đường dẫn là danh từ số nhiều, thêm `/1` là chọn một phần tử. Nhờ vậy ai cũng đoán ra đường dẫn của nhóm chi: `/api/categories`. Dữ liệu mà đường dẫn chỉ tới gọi là resource (tài nguyên). REST là một bộ nguyên tắc thiết kế API, cách đặt đường dẫn này là phần hay dùng nhất.
 
-Không ổn thì hay gặp 400 khi dữ liệu gửi lên sai, 404 khi không có khoản đó, 500 khi code của server ném lỗi mà không ai bắt.
+Các mã lỗi hay gặp là 400 khi dữ liệu gửi lên sai, 404 khi không có khoản chi đó, 500 khi code của server ném exception mà không chỗ nào bắt.
 
-## Mạng rớt thì gửi lại được không
+## Idempotent: request nào gửi lại được khi mất mạng
 
-Điện thoại vừa gửi xong thì mất sóng. Nó không biết server đã làm hay chưa.
+Điện thoại vừa gửi request xong thì mất sóng. App không biết server đã xử lý request đó hay chưa.
 
-Nếu request đó là `DELETE /api/expenses/1` thì cứ gửi lại: xoá hai lần, dữ liệu vẫn như xoá một lần. `PUT` cũng thế. Tính chất này gọi là idempotent. Còn `POST` gửi lại có thể thành hai tô phở. Nhờ method nằm riêng ở đầu request, client nhìn là biết lúc nào gửi lại được.
+Nếu request đó là `DELETE /api/expenses/1` thì cứ gửi lại: xoá hai lần, dữ liệu vẫn như xoá một lần. `PUT` cũng thế. Gửi nhiều lần mà dữ liệu trên server vẫn như gửi một lần thì gọi là idempotent. `POST` không có tính chất này: gửi lại có thể tạo ra hai khoản chi giống nhau. Method nằm ngay đầu request, nên client biết request nào gửi lại được.
 
-Vì vậy đừng nhét động từ vào đường dẫn kiểu `GET /api/deleteExpense?id=1`. Trình duyệt tin rằng `GET` là vô hại và có thể tự gửi trước để mở trang cho nhanh.
+Vì vậy đừng đặt động từ vào đường dẫn như `GET /api/deleteExpense?id=1`. Theo quy ước, `GET` chỉ đọc dữ liệu, nên trình duyệt có thể tự gửi trước để mở trang nhanh hơn, và khoản chi sẽ bị xoá ngoài ý muốn.
 
 ## Tự làm
 
@@ -105,7 +105,7 @@ Có thể server đã ghi rồi, chỉ response bị mất. Gửi lại sẽ th�
 ::::
 
 ::::deep[Trả mã 200 kèm `{"error": "not found"}` thì hại gì?]
-Chương trình gọi API xem mã trạng thái trước. Thấy 200, nó đọc tiếp một khoản chi không có.
+Chương trình gọi API xem mã trạng thái trước. Thấy 200, nó hiểu là thành công và đọc tiếp một khoản chi không có trong body.
 ::::
 
 ## Khi phỏng vấn hỏi

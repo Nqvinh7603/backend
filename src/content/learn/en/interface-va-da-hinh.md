@@ -6,11 +6,11 @@ minutes: 18
 
 The shop has two discounts: regulars get 10% off, new customers get a flat 20,000 đồng off. The checkout method has an `if` for each, and it works. Then a holiday brings a third kind, the next holiday a fourth, and every time you open the checkout method again. Once, while adding the newest discount, you break the one for regulars.
 
-Checkout does not need to know what kind of discount it is. It only has to hand over a total and get back the amount to pay.
+The checkout method does not need to know which kind of discount applies. It only has to pass in a total and get back the amount to pay.
 
-## One socket for every discount
+## Declare an interface and write classes that implement it
 
-A wall socket does not care whether you plug in a fan or a rice cooker; if the plug fits, there is power. In Java that socket is an `interface`:
+In Java, an `interface` declares the methods a class must have. Here the interface is called `Discount`, and each kind of discount is a record that implements it:
 
 ```java run
 interface Discount {
@@ -49,11 +49,11 @@ To pay: 270000
 To pay: 280000
 ```
 
-`Discount` says one thing: anyone who wants to be a discount must have a method `apply` that takes a total and gives back an `int`. The line ends with `;` and has no body, because an interface says what is needed and leaves the how to others.
+`Discount` declares a single method: every kind of discount must have a method `apply` that takes a total and returns an `int`. The line ends with `;` and has no body, because an interface only says which methods are required, and each class writes its own calculation.
 
-`PercentOff` and `AmountOff` write `implements Discount` to sign up, and each has its own version of `apply`. These are records; an ordinary class does it the same way. The parameter of `checkout` has the type `Discount`, so any object that has signed up can be passed in. For the next holiday you write one more class and leave `checkout` alone.
+`PercentOff` and `AmountOff` write `implements Discount`, which commits them to having every method of `Discount`, and each has its own version of `apply`. These are records; an ordinary class does it the same way. The parameter of `checkout` has the type `Discount`, so you can pass in an object of any class that implements `Discount`. For the next holiday you write one more class and do not change `checkout`.
 
-If you sign up and forget the method, the compiler reminds you:
+If you write `implements Discount` and forget the method `apply`, the compiler reports an error:
 
 ```java fails
 interface Discount {
@@ -72,9 +72,9 @@ void main() {
 error: AmountOff is not abstract and does not override abstract method apply(int) in Discount
 ```
 
-It is a long sentence, but the end is enough: `apply(int)`, which `Discount` asks for, is missing.
+You only need the end of this message: `AmountOff` is missing the method `apply(int)`, which `Discount` requires.
 
-Writing the method without `public` does not pass either:
+Writing the method without `public` is an error too:
 
 ```java fails
 interface Discount {
@@ -96,11 +96,11 @@ void main() {
 attempting to assign weaker access privileges; was public
 ```
 
-A method declared this way in an interface is `public` even though you did not write it. The class that implements it may not hide it, so it has to be `public int apply`. The line `@Override` above the method is optional, but keep it: it tells the compiler that this method is there to fulfil the promise, so a misspelled name is caught at once.
+A method declared this way in an interface is `public` even though you did not write it. The class that implements it may not give it narrower access, so it has to be `public int apply`. The line `@Override` above the method is optional, but you should write it. It tells the compiler that this method implements one declared in the interface, so a misspelled name is reported at once.
 
-## One call, two methods
+## Polymorphism: Java picks the method from the object at run time
 
-`checkout` contains a single `discount.apply(total)`, yet the program has two `apply` methods. See how the choice is made. Step through and check what kind of object `this` is each time you enter `apply()`.
+`checkout` contains a single `discount.apply(total)`, yet the program has two `apply` methods. The code below shows which one Java picks. Step through and check what kind of object `this` is each time you enter `apply()`.
 
 ```java trace
 interface Discount {
@@ -135,13 +135,13 @@ void main() {
 280000
 ```
 
-At compile time all that is known is that the variable has type `Discount`. The compiler checks that this type promises an `apply` method and lets it through. Only at run time does Java look at the actual object. Every object in memory records which class it belongs to, and Java follows that to the `apply` of that very class.
+At compile time all that is known is that the variable has type `Discount`. The compiler checks that `Discount` declares an `apply` method and accepts the call. Only at run time does Java look at the actual object. Every object in memory records which class it belongs to, and Java uses that to call the `apply` of that class.
 
-The choice cannot be made earlier, because the same line meets a `PercentOff` in the first round and an `AmountOff` in the second. In a real shop it also depends on the voucher code a customer types. This way of choosing is called dynamic dispatch. One call that each object answers in its own way is called polymorphism.
+Java cannot choose at compile time, because the same line meets a `PercentOff` in the first pass of the loop and an `AmountOff` in the second. In a real app it also depends on the voucher code a customer types. Choosing the method at run time is called dynamic dispatch. When the same call is carried out differently by each kind of object, that is called polymorphism.
 
-## Do not split too early
+## When to create an interface
 
-After this lesson it is tempting to create an interface for everything. While the shop has a single kind of discount, one class is enough, and an interface would only mean opening two files to read one thing. Wait for the second kind. By then you will also know what the two really have in common.
+You do not need an interface for every class. While the shop has a single kind of discount, one class is enough, and an interface would only make readers open two files to understand one thing. Create the interface when the second kind appears. By then you will also know which methods the two have in common.
 
 ## Your turn
 
@@ -150,7 +150,7 @@ Add a discount you often see in shopping apps: a percentage off, up to a maximum
 ## Check yourself
 
 ::::deep[After `Discount d = new PercentOff(10);`, what happens if you call `d.percent()`, and why?]
-It does not compile. The type of `d` is `Discount`, which only promises `apply`. The compiler does not consider what the actual object is.
+It does not compile. The type of `d` is `Discount`, which only declares `apply`. The compiler does not consider what the actual object is.
 ::::
 
 ::::deep[Why can't the compiler pick the right `apply` in advance?]
@@ -158,7 +158,7 @@ A `Discount` variable can lead to objects of many classes, depending on data at 
 ::::
 
 ::::deep[Why does `checkout` stay the same when a new discount appears?]
-It relies only on the promised `apply` and names no class. A new class that keeps the promise can be passed in and works.
+It only calls the `apply` declared in `Discount` and names no class. A new class that implements `Discount` can be passed in and works.
 ::::
 
 ## When an interviewer asks
