@@ -16,8 +16,8 @@ import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 
 const TEXT = {
-  vi: { title: "Gói và quyền lợi", lead: "Tạo tài khoản là miễn phí. Pro mở thêm câu chuyên sâu, phỏng vấn thử và chấm bài tự động.", meta: "So sánh gói SteelReed: đọc thử miễn phí không cần tài khoản, thành viên miễn phí, và Pro cho câu phỏng vấn Java backend chuyên sâu." },
-  en: { title: "Plans and features", lead: "An account is free. Pro adds in-depth questions, mock interviews and automatic grading.", meta: "Compare SteelReed plans: try it free without an account, free membership, and Pro for in-depth Java backend interview questions." },
+  vi: { title: "Gói và quyền lợi", heading: "Bạn cần gói nào?", lead: "Mới học thì cứ dùng phần miễn phí, chưa cần mua gì. Sắp đi phỏng vấn thì Pro là đủ. Đi làm rồi, muốn tập review code và xử lý sự cố thì lấy Pro Max.", meta: "So sánh gói SteelReed: đọc thử miễn phí không cần tài khoản, thành viên miễn phí, và Pro cho câu phỏng vấn Java backend chuyên sâu." },
+  en: { title: "Plans and features", heading: "Which plan do you need?", lead: "Just starting out? Stay on the free part, there is nothing to buy yet. If an interview is coming up, Pro is enough. If you already work and want to practise code review and incidents, take Pro Max.", meta: "Compare SteelReed plans: try it free without an account, free membership, and Pro for in-depth Java backend interview questions." },
 };
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/pro">): Promise<Metadata> {
@@ -46,7 +46,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
     }
   }
   return (
-    <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} offers={bannerOffers(banners)} proof={proof} samples={samples} notebooks={<><NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} /><CourseBlock locale={lang} launched={course !== null} priceVnd={course?.priceVnd ?? null} /></>}>
+    <PlansCompare locale={lang} title={TEXT[lang].heading} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} offers={bannerOffers(banners)} proof={proof} samples={samples} notebooks={<><NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} /><CourseBlock locale={lang} launched={course !== null} priceVnd={course?.priceVnd ?? null} /></>}>
       <ProReferralLine locale={lang} />
     </PlansCompare>
   );

@@ -25,7 +25,7 @@ export function NotebookBlock({ locale, from }: { locale: Locale; from: string |
           <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{notebook.lead}</p>
           <p className="mt-2 text-ui text-foreground">{notebook.lifetime}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Button asChild size="lg" className="press">
+            <Button asChild size="lg" variant="outline" className="press">
               <Link href={localePath(locale, "/notebooks/")} prefetch={false}>
                 {text.open}
               </Link>

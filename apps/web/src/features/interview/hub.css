@@ -83,6 +83,7 @@
 .hub-progress > span { display: block; height: 100%; border-radius: 2px; background: var(--tech); transform-origin: 0 50%; }
 /* --art-room: phần đáy ô mà logo chiếm (tính cả phiến sáng của nền tối), chữ ở đáy không lấn vào. */
 .hub-tile { --art-w: 72px; --art-right: 4px; --art-room: calc(var(--art-w) * 0.69 + var(--art-right) - 12px); }
+.hub-tile .tt-note { -webkit-line-clamp: 2; }
 .hub-tile .tt-art { right: var(--art-right); bottom: 10px; width: var(--art-w); }
 .hub-tile .tt-count { flex-flow: column; gap: 0; max-width: calc(100% - var(--art-room)); margin-top: auto; padding-top: 12px; }
 .hub-tile .tt-number { font-size: 28px; line-height: 32px; }

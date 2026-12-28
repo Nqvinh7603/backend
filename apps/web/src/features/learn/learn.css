@@ -72,7 +72,7 @@
 }
 .lesson-body .prose .callout { max-width: none; border-radius: var(--radius-2xl); }
 
-/* Lộ trình: hàng bài học trong một chặng, và ba lối vào. */
+/* Lộ trình: hàng bài học trong một chặng. */
 .path-lessons { overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
 .path-lessons > li + li { border-top: 1px solid var(--border); }
 .path-lesson { display: flex; min-height: 64px; align-items: center; gap: 14px; padding: 10px 16px; outline-offset: -2px; }
@@ -84,18 +84,30 @@
 .path-lesson-goal { display: block; font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-wrap: pretty; overflow-wrap: anywhere; }
 .path-lesson-minutes { flex: none; font-size: 13px; line-height: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .path-lesson-arrow { width: 18px; height: 18px; flex: none; color: var(--muted-foreground); }
-.entry { display: flex; height: 100%; align-items: flex-start; gap: 14px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); padding: 16px; box-shadow: var(--elevation-card); }
-.entry-art { width: 48px; flex: none; }
-.entry-title { display: block; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--foreground); }
-.entry-body { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-wrap: pretty; }
 @media (hover: hover) {
   .path-lesson:hover .path-lesson-title { color: var(--primary); }
   .path-lesson:hover .path-lesson-arrow { color: var(--primary); }
-  .entry:hover { border-color: color-mix(in srgb, var(--tech) 45%, var(--border)); box-shadow: var(--elevation-card-hover); }
 }
 @media (max-width: 479px) { .path-lesson-arrow { display: none; } }
 
-/* Hình vẽ có mảng trắng: trên thẻ trắng thì đổi mảng đó sang xanh nhạt cho khỏi chìm. */
-html:not(.dark) .entry-art:not(:has(image)) { --nb-cream: #bfd4fb; }
-/* Logo trong khung 200×160 đứng lệch phải và nhỏ: ở ô nhỏ thì kéo về giữa và phóng lên. */
-.entry-art:has(image) { transform: translateX(-13.5%) scale(1.7); }
+/* Lộ trình là một con đường đi dọc: ô logo của mỗi chặng nằm trên vạch, vạch tô xanh theo phần đã học. Ô logo và biển: home-path.css. */
+.rp { --hp-tile: 60px; --rp-gap: 16px; }
+.rp-stage { position: relative; padding-bottom: 12px; scroll-margin-top: 80px; }
+.rp-stage:not(:last-child)::before, .rp-stage:not(:last-child)::after { position: absolute; top: calc(var(--hp-tile) + 8px); bottom: -8px; left: calc(var(--hp-tile) / 2 - 1px); width: 2px; background: var(--border-strong); content: ""; }
+.rp-stage:not(:last-child)::after { background: var(--primary); transform: scaleY(var(--done, 0)); transform-origin: top; transition: transform var(--dur-slow) var(--ease-out); }
+.rp-stage:has(> .hp-sign)::before, .rp-stage:has(> .hp-sign)::after { top: calc(var(--hp-tile) + 32px); }
+.rp-stage > .hp-sign { position: relative; z-index: 1; display: table; margin-top: 4px; margin-bottom: 2px; }
+.rp-head { position: relative; display: flex; width: 100%; align-items: flex-start; gap: var(--rp-gap); padding-block: 8px; border-radius: var(--radius-2xl); text-align: left; cursor: pointer; outline-offset: 2px; }
+.rp-head .hp-tile { position: relative; z-index: 1; flex: none; }
+.rp-check { position: absolute; right: -6px; bottom: -6px; display: grid; width: 22px; height: 22px; place-items: center; border: 2px solid var(--background); border-radius: 9999px; background: var(--primary); color: var(--primary-foreground); }
+.rp-title { display: block; font-size: 19px; font-weight: 600; line-height: 26px; color: var(--foreground); text-wrap: balance; }
+.rp-outcome { display: block; max-width: 68ch; margin-top: 2px; font-size: 15px; line-height: 22px; color: var(--foreground); text-wrap: pretty; }
+.rp-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.rp-panel { position: relative; z-index: 1; background: var(--background); padding-block: 8px 20px; }
+@media (hover: hover) { .rp-head:hover .hp-tile { border-color: var(--tech); } .rp-head:hover .rp-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } }
+@media (min-width: 768px) {
+  .rp { --hp-tile: 76px; --rp-gap: 24px; }
+  .rp-title { font-size: 22px; line-height: 30px; }
+  .rp-panel { margin-left: calc(var(--hp-tile) + var(--rp-gap)); }
+}
+@media (prefers-reduced-motion: reduce) { .rp-stage::after { transition: none; } }

@@ -56,8 +56,8 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>
-        <HubLinks locale={lang} className="mt-6" />
         {tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}
+        <HubLinks locale={lang} className="mt-10" />
       </StageBody>
     </StagePage>
   );

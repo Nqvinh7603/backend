@@ -24,7 +24,7 @@ export function CourseBlock({ locale, launched, priceVnd }: { locale: Locale; la
           <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{t.body}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3">
-          <Button asChild size="lg">
+          <Button asChild size="lg" variant="outline">
             <Link href={localePath(locale, coursePath("ewallet"))} prefetch={false}>
               {t.open}
             </Link>
