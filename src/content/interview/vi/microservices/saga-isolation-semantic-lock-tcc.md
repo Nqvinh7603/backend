@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi bước saga **commit riêng**, nên saga khác **thấy hoặc ghi đè trạng thái dở dang**. Chống bằng **semantic lock**, **version**, hoặc **TCC** khi tài nguyên **giữ chỗ được** (tiền, tồn kho, ghế).
+Mỗi bước saga commit riêng, nên saga khác thấy hoặc ghi đè được trạng thái dở dang. Chặn bằng semantic lock hoặc version; dùng TCC khi tài nguyên giữ chỗ được.
 
 ```mermaid
 flowchart TD
@@ -42,17 +42,15 @@ flowchart TD
 2. Semantic lock có timeout.
 3. TCC: giữ chỗ rồi xác nhận hoặc huỷ.
 
-## 1. Có những cách chống nào?
+## 1. Trạng thái `APPROVAL_PENDING` chặn saga khác sửa cùng đơn
 
-Giống treo biển "đang sửa" lên cửa phòng: người khác thấy biển thì chờ, không xông vào.
+Đơn 42 vừa được tạo, bước trừ tiền còn đang chạy thì khách bấm huỷ. Saga huỷ đổi đơn sang `CANCELLED`, vài giây sau saga đặt hàng ghi đè thành `APPROVED`. Khách đã huỷ mà vẫn bị trừ tiền.
 
-- **Semantic lock**: bước đầu đặt `order.status = APPROVAL_PENDING`; saga khác gặp trạng thái này thì chờ hoặc từ chối. Cần **timeout** để không kẹt mãi.
-- **Cập nhật giao hoán**: `balance = balance - 100` thay vì ghi đè số dư đã đọc.
-- **Version**: `UPDATE … WHERE version = ?`, lệch thì đọc lại.
+Với semantic lock, bước đầu của saga đặt `status = APPROVAL_PENDING`, saga khác thấy vậy thì chờ hoặc từ chối. Trạng thái đó cần timeout, nếu không đơn sẽ kẹt mãi khi saga chết.
 
-Nâng isolation level từng DB không giúp được: trạng thái dở dang nằm **giữa** các transaction.
+Với số dư, viết `balance = balance - 100` thay vì ghi đè số đã đọc. Dữ liệu khác thì thêm `WHERE version = ?`, lệch thì đọc lại. Nâng isolation level của từng DB không giúp được, vì hai saga đụng nhau giữa các transaction đã commit.
 
-## 2. TCC hoạt động thế nào?
+## 2. TCC giữ chỗ trước, trừ thật sau
 
 ```text
 Try:     available -= 100, frozen += 100   // chỉ khi available >= 100
@@ -60,16 +58,14 @@ Confirm: frozen -= 100                     // trừ thật
 Cancel:  frozen -= 100, available += 100   // nhả phần giữ
 ```
 
-Người khác **không thấy tiền "đã trừ rồi hoàn"**, chỉ thấy phần bị giữ.
+Saga trừ tiền luôn rồi hoàn lại nếu bước sau lỗi. Với TCC, tiền chỉ bị giữ cho tới khi mọi bên đồng ý. Chọn TCC cho số dư, tồn kho, ghế. Bước không giữ chỗ được, như gọi API đối tác, thì dùng saga.
 
-## 3. TCC phải xử lý những ca khó nào?
+## 3. Cancel có thể tới trước Try
 
-- **Cancel tới mà Try chưa chạy** (Try bị timeout): ghi nhận và trả thành công.
-- **Try tới sau Cancel**: phải từ chối, nếu không tài nguyên bị giữ mãi.
-- Confirm, Cancel bị gọi lại nhiều lần: phải idempotent.
+Try bị timeout nên bên điều phối gửi Cancel, và Cancel tới trước. Service ghi nhận Cancel rồi trả thành công, và từ chối Try tới muộn, nếu không 100 đồng kia bị giữ mãi. Confirm và Cancel có thể bị gọi lại nên phải idempotent.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào dùng saga thay TCC?** Bước không giữ chỗ được (gọi API đối tác), hoặc chấp nhận trạng thái dở dang hiện ra.
-- **Áp mọi cách chống cho mọi saga?** Không: chọn theo rủi ro nghiệp vụ.
-- **Bẫy:** "TCC là 2PC nên chậm như 2PC." TCC không giữ lock DB qua mạng; nó giữ chỗ ở mức nghiệp vụ.
+- **Khi nào saga là đủ?** Khi nghiệp vụ chấp nhận lộ trạng thái dở dang.
+- **Áp mọi cách chống cho mọi saga?** Không, chọn theo rủi ro nghiệp vụ.
+- **Bẫy:** TCC trông giống 2PC nhưng không giữ lock DB qua mạng. Mỗi bước là một transaction ngắn.

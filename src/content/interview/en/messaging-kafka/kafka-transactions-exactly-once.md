@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Kafka transaction** bundles **writes to many partitions + the offset commit** into one atomic unit; **`read_committed`** consumers see only committed data. Exactly-once **holds only inside Kafka**; writing a DB or calling an API **still needs idempotency**.
+A Kafka transaction bundles writes to many partitions and the offset commit into one unit: all of it takes effect or none of it does. `read_committed` consumers see only committed data. Exactly-once holds only inside Kafka; writing a DB or calling an API still needs idempotency.
 
 ```mermaid
 flowchart TD
@@ -43,24 +43,24 @@ flowchart TD
 2. Consumers must use `read_committed`.
 3. Outside Kafka you still need idempotency.
 
-## 1. How does it work underneath?
+## 1. The transaction covers the output message and the input offset
 
-Like a transfer within one bank: debit here, credit there, both or neither. But the bank can't unsend the text message it already sent you.
+A service reads orders from topic A, builds an invoice and writes it to topic B. If it dies after writing B but before committing the offset on A, the restart reads the same order and writes a second invoice.
 
-- The producer has a `transactional.id`, calls `beginTransaction`, writes, `sendOffsetsToTransaction`, then `commitTransaction`.
-- The broker writes commit or abort markers into the log; `read_committed` skips aborted data, `read_uncommitted` still sees it.
+A transaction closes that gap. A producer with a `transactional.id` calls `beginTransaction`, writes to B, calls `sendOffsetsToTransaction` to put A's offset in the same transaction, then `commitTransaction`. The broker writes a commit or abort marker into the log. `read_committed` consumers skip aborted records, while `read_uncommitted` (the default) still sees them.
 
-## 2. How are zombie producers fenced?
+## 2. The epoch fences off an old producer
 
-An old instance considered dead keeps running. Each start with the same `transactional.id` bumps the **epoch**; the broker rejects producers with an old epoch.
+Sometimes an instance is presumed dead, a new one takes over, and then the old one wakes up and keeps writing. When the new instance calls `initTransactions` with the same `transactional.id`, the broker bumps the epoch. From then on every write carrying the old epoch is rejected.
 
-## 3. Why is idempotency still needed?
+## 3. The database doesn't roll back with Kafka
 
-- A transaction aborts after the DB write: the DB **keeps** the row, and reprocessing repeats it.
-- Emails and payment APIs can't be rolled back.
+If processing also inserts a row into PostgreSQL and the Kafka transaction then aborts, that row stays in the DB. The message is read again and inserted again. The usual guard is to store the message id under a `UNIQUE` constraint, in the same DB transaction as the business data.
+
+A sent email or a payment API call can't be taken back either, so those need their own idempotency key.
 
 ## Follow-up questions
 
-- **Lag grows on a transactional topic with no consumer errors?** A hanging transaction blocks `read_committed` readers (stuck LSO).
+- **Lag grows on a transactional topic with no consumer errors?** A hanging transaction holds the LSO (last stable offset) in place, so `read_committed` readers can't move past it.
 - **How does Kafka Streams enable it?** `processing.guarantee=exactly_once_v2`.
-- **Trap:** "Turn on transactions and emails or payments happen only once." External side effects are never rolled back.
+- **Trap:** If you turn on transactions and drop the duplicate check around payments, each abort and reread may charge the customer again.

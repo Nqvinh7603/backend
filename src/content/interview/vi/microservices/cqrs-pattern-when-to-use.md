@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CQRS** tách **mô hình ghi** khỏi **mô hình đọc** (dữ liệu gộp sẵn cho màn hình). Đáng dùng khi đọc và ghi **lệch rõ rệt**; CRUD đơn giản thì **thừa**.
+CQRS tách mô hình ghi khỏi mô hình đọc (dữ liệu gộp sẵn cho màn hình). Nên dùng khi nhu cầu đọc và ghi khác nhau rõ rệt; CRUD đơn giản thì thừa.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,24 @@ flowchart TD
 2. Chọn mức thấp nhất đủ dùng.
 3. Cái giá: đọc có thể trễ vài giây.
 
-## 1. Vì sao phải tách?
+## 1. Màn hình đọc và lệnh ghi cần dữ liệu khác dạng
 
-Giống nhà hàng: bếp (ghi) cần quy trình chặt, thực đơn (đọc) cần dễ xem.
+Danh sách đơn cần tên khách, tổng tiền và trạng thái giao hàng, nên câu `SELECT` phải join bốn bảng. Lệnh đặt đơn thì cần bảng chuẩn hoá, constraint và transaction để không bán quá tồn kho.
 
-- **Ghi** cần normalization, constraint, transaction.
-- **Đọc** cần nhanh, lọc nhiều chiều, thường muốn dữ liệu gộp sẵn.
+Dùng chung một bộ bảng thì thêm index cho màn hình đọc sẽ làm mỗi lần ghi chậm hơn. CQRS cho mỗi bên một mô hình riêng.
 
-## 2. Có những mức nào?
+## 2. Tách class trước, tách database sau
 
-| Mức | Cách làm | Hợp với |
-|---|---|---|
-| 1 | Cùng DB, tách class đọc và ghi | Phần lớn dự án |
-| 2 | Cùng DB, bảng hoặc view riêng cho đọc | Báo cáo, trang tổng hợp |
-| 3 | Hai kho: PostgreSQL ghi, Elasticsearch đọc, đồng bộ qua Kafka | Đọc gấp trăm lần ghi, cần search |
-| 4 | Thêm event sourcing | Cần audit, dựng lại trạng thái |
+Phần lớn dự án chỉ cần tách class đọc và class ghi trên cùng một DB. Báo cáo chậm thì thêm bảng hoặc view riêng để đọc, vẫn trong DB đó.
 
-## 3. Vừa đặt đơn xong mà danh sách chưa thấy?
+Ghi vào PostgreSQL và đọc từ Elasticsearch chỉ đáng khi đọc gấp nhiều lần ghi và cần search, vì phải đồng bộ qua Kafka và debug ở hai nơi. Event sourcing là lựa chọn riêng, khi cần audit hoặc dựng lại trạng thái cũ.
 
-Đó là **eventual consistency**: phía đọc cập nhật sau vài giây. Cách xử lý:
+## 3. Đơn vừa đặt chưa hiện trong danh sách
 
-- Trả dữ liệu vừa ghi ngay trong response.
-- Vài giây sau khi ghi, đọc của chính user đó đi vào phía ghi.
-- Theo dõi độ trễ đồng bộ như một metric có cảnh báo.
+Khi đồng bộ bằng event, phía đọc có thể trễ vài giây so với phía ghi. Đây là eventual consistency. Trả luôn đơn vừa tạo trong response, hoặc cho user đó đọc từ phía ghi trong vài giây. Nên đặt cảnh báo độ trễ.
 
 ## Câu hỏi nối tiếp
 
 - **Khi nào không nên?** CRUD đơn giản, domain còn đổi liên tục, hoặc nghiệp vụ không chịu được đọc trễ.
-- **Read model hỏng thì sao?** Dựng lại bằng cách phát lại event; nên có sẵn công cụ rebuild.
-- **Bẫy:** "Dùng read replica là đã làm CQRS." Replica cùng một mô hình dữ liệu; CQRS là **mô hình khác** cho phía đọc.
+- **Read model hỏng thì sao?** Phát lại event hoặc nạp lại từ DB ghi; nên có sẵn công cụ rebuild.
+- **Bẫy:** Có read replica chưa phải là CQRS. Replica chép nguyên các bảng của primary, nên câu join chậm vẫn phải join.

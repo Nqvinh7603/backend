@@ -16,7 +16,7 @@ quiz:
     - "200 OK with the first result, silently ignoring the new body"
     - "400 because keys cannot be reused within 24 hours"
   answer: 1
-  why: "An idempotency key is a contract for one intent. Same key with a different payload hash is a client error; you must not apply the new body to the old charge. Return the stored result only when the payload matches."
+  why: "Each idempotency key is tied to one payment intent. Same key with a different payload hash is a client error; you must not apply the new body to the old charge. Return the stored result only when the payload matches."
   wrong:
     - "A key is bound to one payment intent. Charging more under the same key is the double charge the key exists to prevent."
     - "The client believes 200k was charged while it was 100k. Its bug gets hidden instead of surfaced."
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Idempotency key plus **payload hash**: mismatch is **422**, match returns the stored response, first request still running is **409**.
+Store the key with a hash of the payload. If the hash matches, return the stored response; if it differs, return 422; if the first request is still running, return 409.
 
 ```mermaid
 flowchart TD
@@ -36,30 +36,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. Compare payload hash, not just the key.
-2. Mismatch is a client error; do not “merge” a new body.
-3. The last line of defense is still UNIQUE on `order_id` / ledger; see [TTL and PROCESSING](https://steelreed.com/en/interview/microservices/payment-idempotency-key-failures-ttl/).
+1. Compare the payload hash as well as the key.
+2. A mismatch is a client error; never apply the new body.
+3. The last guard is UNIQUE on `order_id`; see [TTL and PROCESSING](https://steelreed.com/en/interview/microservices/payment-idempotency-key-failures-ttl/).
 
-## 1. What do you persist?
+## 1. Store `request_hash` with the key to detect a changed body
 
-Like a receipt number: the same number with a different amount is rejected, not overwritten.
+Two requests carry `Idempotency-Key: abc` for order 42, first for 100k, then for 200k. If the server compares only the key, it replays the 100k result and the client believes it collected 200k. To catch this, the server has to remember the first body:
 
 ```sql
 CREATE TABLE idempotency_keys (
-  key TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  key TEXT NOT NULL,
   request_hash BYTEA NOT NULL,
   status TEXT NOT NULL,
   response_status INT,
   response_body JSONB,
-  created_at TIMESTAMPTZ NOT NULL
+  created_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (client_id, key)
 );
 ```
 
-Hash only fields that **define the charge**; omit trace headers and client timestamps.
+Hash only the fields that decide the charge, such as the amount and `order_id`. Trace ids and client timestamps change on every send, so leave them out.
 
-## 2. How is this different from generic REST headers?
+## 2. HTTP status for each way a key is reused
 
-[REST idempotency keys](https://steelreed.com/en/interview/web-api/idempotency-key-rest-api/) describe the general flow; payment APIs **must** check the payload because money cannot be undone by caching a response.
+[REST idempotency keys](https://steelreed.com/en/interview/web-api/idempotency-key-rest-api/) describe the general flow. A payment API must also check the payload, because a wrong charge has to be refunded.
 
 | Case | HTTP |
 |---|---|
@@ -68,14 +70,14 @@ Hash only fields that **define the charge**; omit trace headers and client times
 | Reused key, different body | `422 Unprocessable Content` |
 | Reused key, first request still running | `409 Conflict`, client retries later |
 
-## 3. What do mobile SDKs get wrong?
+## 3. Mobile apps often create the key at the wrong moment
 
-- One key per **session** then change amount mid-flow → mismatch; document one key per **user action**.
-- Retry after crash: the hashed fields must match the first call; normalise before hashing (field order, `100` vs `100.0`).
-- Payment webhooks: idempotency on gateway `transaction_id`, not the client header.
+The app creates one key for the whole session, the customer goes back, changes the amount, taps pay and gets a 422. Create a new key each time the customer confirms a payment, and keep that key for its retries.
 
-## Follow-ups
+The server also needs to normalise before hashing. A different field order, or `100` versus `100.0`, is still the same request.
 
-- **Client-generated or server-issued keys?** Random UUID is fine with server-side storage; avoid guessable keys.
-- **Idempotency key on GET?** Not needed; safe methods.
-- **Trap:** “Same key always returns 200.” A matching payload replays the first status; a different payload gets `422`.
+## Follow-up questions
+
+- **Client-generated or server-issued keys?** A random UUID from the client is fine; avoid guessable keys.
+- **How do you deduplicate the gateway's webhooks?** By the gateway's `transaction_id`, since a webhook doesn't carry the client's header.
+- **Trap:** Returning 200 for every repeated key hides errors: if the first call was declined, the retry must get that same decline.

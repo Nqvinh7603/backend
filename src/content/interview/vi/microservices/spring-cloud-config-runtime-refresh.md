@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Spring Cloud Config** đọc cấu hình từ **Git** và phát cho các service; client refresh lúc chạy, không cần restart. Đổi an toàn: **review qua Git**, **validate**, rồi refresh **theo đợt**.
+Spring Cloud Config đọc cấu hình từ Git và phát cho các service; client nạp lại lúc chạy, không cần restart. Muốn an toàn: review, validate, rồi refresh theo đợt.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Validate để giá trị sai bị từ chối.
 3. Refresh từng đợt, không cùng lúc.
 
-## 1. Refresh lúc chạy hoạt động thế nào?
+## 1. `/actuator/refresh` gắn giá trị mới vào bean đang chạy
 
-Giống đổi bảng giá ở chuỗi cửa hàng: in thử ở một cửa hàng, ổn rồi mới phát cho cả chuỗi.
+Mức giảm giá đổi từ 20 lên 30 bằng một commit vào repo cấu hình. Config Server đọc được ngay, nhưng các service đang chạy vẫn dùng 20 cho tới khi có lệnh gọi `/actuator/refresh`. Lúc đó Spring gọi setter của bean này với giá trị mới:
 
 ```java
 @ConfigurationProperties("pricing") @Validated
@@ -54,17 +54,15 @@ public class PricingProps {                        // class có setter; record k
 }
 ```
 
-- `@ConfigurationProperties` có setter được **gắn lại giá trị mới** khi refresh; record (constructor binding) thì không.
-- Bean `@RefreshScope` bị **tạo lại** ở lần dùng kế tiếp.
-- **Spring Cloud Bus** (qua Kafka, RabbitMQ) báo refresh tới mọi instance.
+Record nhận giá trị qua constructor nên không gắn lại được. Bean có `@RefreshScope` thì được tạo lại ở lần dùng kế tiếp.
 
-## 2. Làm sao refresh an toàn cho 50 instance?
+## 2. Refresh vài instance trước khi tới đủ 50
 
-- **Canary**: refresh vài instance trước, xem metric, rồi mới tới phần còn lại. Broadcast cùng lúc đẩy giá trị sai tới cả 50.
-- Secret để ở **Vault**, không để trong Git.
-- Biết giới hạn: DataSource, port, kích thước pool vẫn cần restart.
+Gọi refresh trên hai, ba instance và xem metric. Ổn thì làm tiếp từng đợt, có vấn đề thì revert commit rồi refresh lại. Spring Cloud Bus gửi lệnh refresh tới mọi instance qua Kafka hoặc RabbitMQ; tiện, nhưng một giá trị sai cũng tới cả 50 cùng lúc.
 
-## 3. Spring Cloud còn gồm gì?
+Port, DataSource và kích thước pool vẫn cần restart. Mật khẩu thì để ở Vault, đừng commit vào Git.
+
+## 3. Các thành phần Spring Cloud hay dùng
 
 | Vấn đề | Thành phần |
 |---|---|
@@ -73,10 +71,10 @@ public class PricingProps {                        // class có setter; record k
 | Chia tải phía client | Spring Cloud LoadBalancer |
 | Chịu lỗi | CircuitBreaker + Resilience4j |
 
-Ribbon, Hystrix, Zuul 1 đã ngừng.
+Ribbon, Hystrix và Zuul 1 đã ngừng phát triển, dự án mới đừng dùng.
 
 ## Câu hỏi nối tiếp
 
 - **Trên Kubernetes còn cần Config Server?** Thường thay bằng ConfigMap, Secret; vẫn giữ Gateway, Resilience4j.
-- **Feature flag để trong Config Server?** Nên dùng hệ chuyên dụng (Unleash) vì flag đổi thường và cần nhắm theo user.
-- **Bẫy:** "`@RefreshScope` đổi được mọi thứ không cần restart." Bean hạ tầng như connection pool không tự khởi tạo lại an toàn.
+- **Feature flag để trong Config Server?** Nên dùng hệ chuyên dụng như Unleash, vì flag đổi thường xuyên và cần bật theo user.
+- **Bẫy:** Gắn `@RefreshScope` lên connection pool rồi refresh lúc đang có tải thì pool cũ bị đóng, query đang chạy có thể lỗi.

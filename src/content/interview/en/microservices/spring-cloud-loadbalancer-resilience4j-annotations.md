@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Spring Cloud LoadBalancer** picks an instance on the client side, round-robin by default. **Resilience4j** wraps a call with annotations to survive failures: retry, circuit breaking, limits on time and on the number of calls.
+Spring Cloud LoadBalancer picks an instance on the client side, round-robin by default. Resilience4j wraps a call with annotations that retry it, cut it off or limit the load.
 
 | Annotation | Job |
 |---|---|
@@ -37,11 +37,13 @@ quiz:
 
 **3 points to say:**
 
-1. LoadBalancer runs in the client, not as a server in the middle.
+1. LoadBalancer runs inside the client.
 2. By default Retry wraps CircuitBreaker.
 3. The fallback sits in the same class, with one extra exception parameter.
 
-## 1. How do you use LoadBalancer?
+## 1. `@LoadBalanced` turns a service name into an instance address
+
+The order service calls `http://inventory/stock/1`, yet DNS has no machine named `inventory`. This bean makes the call work:
 
 ```java
 @Bean
@@ -51,13 +53,13 @@ WebClient.Builder webClientBuilder() {
 }
 ```
 
-Call `http://inventory/stock/1`: the name `inventory` is replaced by the address of one instance taken from service discovery.
+Before sending, LoadBalancer gets the list of `inventory` instances from service discovery, picks one and replaces the name with its real address. The request goes straight to that instance, with no load balancer machine in between.
 
-## 2. What do the Resilience4j annotations look like?
+## 2. Put the fallback on `@Retry` so the retries actually run
 
 ```java
-@CircuitBreaker(name = "inventory", fallbackMethod = "fallback")
-@Retry(name = "inventory")
+@CircuitBreaker(name = "inventory")
+@Retry(name = "inventory", fallbackMethod = "fallback")
 public Stock getStock(String sku) {
     return client.getStock(sku);
 }
@@ -67,10 +69,14 @@ public Stock fallback(String sku, Throwable ex) {
 }
 ```
 
+By default Retry sits outside CircuitBreaker, whichever annotation you write first. Every retry therefore passes through the circuit breaker and counts toward its failure rate.
+
+The fallback runs once the attempts are used up. On `@CircuitBreaker` it would turn the first error into `Stock.unknown`, so Retry would see a success and never try again.
+
 Failure thresholds, attempt counts and wait times go in `application.yml` under that `name`.
 
 ## Follow-up questions
 
 - **Can you change the balancing algorithm?** Yes, `RandomLoadBalancer` ships next to round-robin.
 - **Can you retry every error?** No. Retry only idempotent calls and temporary errors.
-- **Trap:** these annotations run on AOP. Calling the method from its own class through `this.` gives no retry and no circuit breaker.
+- **Trap:** These annotations run on AOP. Calling `this.getStock(...)` from the same class gives you no retry and no circuit breaker, and nothing warns you.

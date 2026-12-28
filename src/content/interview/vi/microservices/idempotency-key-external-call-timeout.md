@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Timeout nghĩa là "không biết"**: bên kia có thể đã xử lý. Chỉ gửi lại khi có **idempotency key**; không có thì **hỏi trạng thái** theo mã của mình, đánh dấu **`UNKNOWN`** chờ **đối soát**.
+Timeout nghĩa là chưa biết kết quả. Chỉ gửi lại khi có idempotency key. Không có thì hỏi trạng thái theo mã tham chiếu, vẫn chưa rõ thì đánh dấu `UNKNOWN` chờ đối soát.
 
 ```mermaid
 flowchart TD
@@ -41,16 +41,15 @@ flowchart TD
 2. Không giữ transaction khi chờ HTTP.
 3. Không có key thì chỉ hỏi.
 
-## 1. Vì sao không cứ thế gửi lại?
+## 1. `Read timed out` không cho biết tiền đã trừ hay chưa
 
-Giống gửi tiền qua bưu điện mà mất biên lai: chưa biết tiền đã tới chưa thì gửi thêm lần nữa có thể thành trả hai lần. Phải hỏi bưu điện trước.
+Log ghi `SocketTimeoutException: Read timed out` khi gọi cổng thanh toán. Request đã đi, chỉ có response chưa về. Cổng có thể đã trừ tiền, nên gửi lại không kèm key dễ trừ lần hai.
 
-- **Connect timeout**: request chưa đi, retry an toàn hơn.
-- **Read timeout**: request có thể đã xử lý, chỉ retry khi có key.
+Connect timeout thì retry an toàn hơn, vì kết nối chưa mở được nên request chưa đi.
 
-## 2. Gọi ra ngoài thì lưu key thế nào?
+## 2. Lưu key trước và sau lời gọi HTTP bằng hai transaction
 
-Làm **hai pha**, không giữ transaction mở trong lúc chờ HTTP:
+Giữ transaction mở trong lúc chờ cổng sẽ chiếm một connection của pool. Vì vậy commit key trước, gọi cổng, rồi lưu kết quả trong transaction thứ hai:
 
 ```text
 1. INSERT key(status=IN_PROGRESS, locked_until=now()+30s)   -- commit
@@ -58,17 +57,16 @@ Làm **hai pha**, không giữ transaction mở trong lúc chờ HTTP:
 3. UPDATE status=COMPLETED, response=...                     -- commit
 ```
 
-- Trùng khi đang `IN_PROGRESS`: trả `409`. Cùng key mà body khác: `422`.
-- Process chết giữa bước 2 và 3: lease hết hạn cho lần sau làm tiếp; an toàn vì phía ngoài cũng chống trùng theo key.
+Request trùng khi key còn `IN_PROGRESS` nhận `409`. Cùng key mà body khác nhận `422`.
 
-## 3. Trạng thái `UNKNOWN` xử lý ra sao?
+Nếu process chết giữa bước 2 và 3, lần gọi sau chờ qua `locked_until` rồi làm tiếp với cùng key; cổng nhận ra key nên không trừ thêm. Đặt HTTP timeout ngắn hơn 30 giây để khóa không hết hạn khi request đầu còn chờ.
 
-- Màn hình hiện "đang xử lý", không cho khách bấm trả lại.
-- Job định kỳ hỏi trạng thái, chuyển `SUCCESS` hoặc `FAILED`.
-- Sau N lần vẫn không rõ thì đưa vào đối soát cuối ngày.
+## 3. Giao dịch `UNKNOWN` chờ job hỏi lại cổng
+
+Màn hình hiện "đang xử lý" và khóa nút thanh toán. Một job định kỳ hỏi cổng theo mã tham chiếu rồi chuyển sang `SUCCESS` hoặc `FAILED`. Hỏi N lần chưa rõ thì chờ đối soát cuối ngày.
 
 ## Câu hỏi nối tiếp
 
-- **Đối tác không hỗ trợ key?** Gửi mã tham chiếu của mình làm id duy nhất bên đó nếu được; không thì chỉ hỏi trạng thái.
-- **Mọi thứ trong một DB thì sao?** Claim key, đổi dữ liệu và lưu response trong **cùng một transaction** là đủ.
-- **Bẫy:** "Timeout là thất bại, cứ gửi lại." Đó là cách trừ tiền khách hai lần.
+- **Đối tác không hỗ trợ key?** Gửi mã tham chiếu làm id duy nhất nếu được; không thì chỉ hỏi trạng thái.
+- **Mọi thứ trong một DB thì sao?** Claim key, đổi dữ liệu và lưu response trong cùng một transaction là đủ.
+- **Bẫy:** Timeout mà báo khách "thanh toán thất bại" thì khách trả lại và có thể bị trừ tiền hai lần.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Old messages stay in the topic and services deploy at different times, so schemas must stay **compatible**. A **Schema Registry** rejects breaking changes **at write time**.
+Old messages stay in the topic and services deploy at different times, so old and new schemas must stay compatible. A Schema Registry rejects a breaking change when the producer registers it.
 
 | Mode | Guarantee | Deploy first |
 |---|---|---|
@@ -39,30 +39,24 @@ Old messages stay in the topic and services deploy at different times, so schema
 2. The mode decides whether consumers or producers upgrade first.
 3. A truly breaking change moves to a `v2` topic.
 
-## 1. Which changes are safe?
+## 1. Renaming `amount` deletes one field and adds another
 
-Like reprinting a paper form: add an "optional" box and people holding the old form can still hand it in; rename a box and the clerk can't find it.
+The producer renames the `amount` field of `OrderCreated` to `total` and deploys while consumers still use the old schema. Avro matches fields by name, so those consumers can't find `amount`. If it has a default, they get that default and compute the wrong total; if it doesn't, decoding fails.
 
-| Change | Result |
-|---|---|
-| Add a field with a default | safe |
-| Remove a field that has a default | safe |
-| Rename a field | breaking (delete + add) |
-| Change `int` to `string` | breaking |
+Adding a field with a default is safe: when an old message lacks `discount`, the new consumer fills in the default. Removing a field that had a default is safe too. Changing `int` to `string` breaks.
 
-## 2. How does the Schema Registry stop it?
+## 2. The Schema Registry compares the new schema with the previous one
 
-- The producer registers the schema; the registry checks it under the mode and rejects a mismatch.
-- A message carries only a **schema id**; the consumer looks up the exact writer schema.
-- Check compatibility in CI, not in prod.
+The producer registers its schema before sending. The registry compares it with the previous version under the configured mode, and on a mismatch it returns an error and the message is never written. Run the same check in CI.
 
-## 3. What if you must make a breaking change?
+Each message carries only a schema id. The consumer uses that id to fetch the exact writer schema.
 
-- Create `orders.v2` and have the producer write to both topics.
-- Move consumers to `v2` gradually; retire the old topic once nobody reads it.
+## 3. A breaking change needs an `orders.v2` topic
+
+Have the producer write to both topics during the move while consumers switch to `v2` one by one. Once nobody reads the old topic, retire it.
 
 ## Follow-up questions
 
 - **Plain JSON, no registry?** Consumers ignore unknown fields, new fields are always optional, add contract tests.
-- **`BACKWARD` vs `BACKWARD_TRANSITIVE`?** `TRANSITIVE` compares with every older version, not just the previous one; needed when the topic keeps data long.
-- **Trap:** "Renaming a field is just a refactor." For consumers the old field disappears; see [poison pills and DLQs](https://steelreed.com/en/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
+- **`BACKWARD` vs `BACKWARD_TRANSITIVE`?** `TRANSITIVE` compares with every older version, while `BACKWARD` checks only the previous one. You need it when the topic keeps data for a long time.
+- **Trap:** Treat a rename as an internal refactor and consumers keep failing to decode the same message; see [poison pills and DLQs](https://steelreed.com/en/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).

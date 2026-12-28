@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka **ghi tuần tự nối đuôi**, dựa vào **page cache của OS**, **gom batch có nén**, và đẩy dữ liệu ra mạng bằng **zero-copy**. **Partition** cho chạy song song trên nhiều đĩa, nhiều broker.
+Kafka chỉ ghi nối vào cuối file, để page cache của OS lo phần cache, gom message thành batch nén và gửi ra mạng bằng zero-copy. Partition chia tải ra nhiều đĩa, nhiều broker.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,26 @@ flowchart TD
 2. Batch nén, zero-copy, partition.
 3. Cần RAM dư cho page cache.
 
-## 1. Những kỹ thuật nào làm nên tốc độ?
+## 1. Broker nối cả batch vào cuối file log
 
-Giống chép sổ: viết liền mạch xuống trang cuối nhanh hơn nhiều so với lật tìm chỗ trống để chèn.
+Trên đĩa của broker, mỗi partition là một dãy file log. Message mới luôn được nối vào cuối, và ghi tuần tự như vậy nhanh ngay cả trên HDD.
 
-- **Ghi tuần tự**: đĩa, kể cả HDD, ghi nối đuôi rất nhanh.
-- **Page cache**: OS cache sẵn, khỏi giữ thêm cache trong JVM.
-- **Batch + nén**: producer nén, broker giữ nguyên, consumer giải nén.
-- **Zero-copy** (`sendfile`): dữ liệu đi thẳng từ page cache ra socket, không qua bộ nhớ ứng dụng.
+Producer gom nhiều message thành một batch và nén trước khi gửi. Ở cấu hình mặc định, broker lưu nguyên batch đã nén, consumer tự giải nén. Mạng và đĩa đều đỡ tải.
 
-## 2. Zero-copy có luôn hoạt động không?
+## 2. Consumer đọc thẳng từ page cache qua `sendfile`
 
-Không. Bật **TLS** thì dữ liệu phải được đọc lên để mã hoá trước khi gửi, nên mất zero-copy và CPU broker tăng.
+Dữ liệu vừa ghi vẫn còn trong page cache, tức phần RAM mà OS dùng để cache file. Consumer theo kịp producer sẽ đọc từ đó, broker không cần cache thêm trong JVM.
 
-## 3. Đánh đổi là gì?
+Lệnh `sendfile` chuyển dữ liệu từ page cache ra socket mà không chép qua bộ nhớ của broker, gọi là zero-copy. Khi bật TLS, broker phải đọc dữ liệu lên để mã hoá nên mất zero-copy và CPU tăng. Các kỹ thuật còn lại không đổi.
 
-- Latency từng message không thấp nhất, vì chờ gom batch.
-- Cần **RAM dư** cho page cache; consumer đọc dữ liệu cũ phải xuống đĩa và đẩy dữ liệu nóng khỏi cache.
+## 3. Đổi lại, Kafka cần RAM dư và chờ gom batch
+
+Đừng cấp gần hết RAM cho heap, vì page cache cần phần còn lại. Consumer đọc lại dữ liệu tuần trước sẽ bắt broker đọc đĩa và đẩy dữ liệu mới ra khỏi cache.
+
+Tăng `linger.ms` để gom batch lớn hơn thì throughput tăng, nhưng từng message tới nơi muộn hơn.
 
 ## Câu hỏi nối tiếp
 
 - **Không fsync từng message sao gọi là bền?** Độ bền đến từ nhiều bản sao trên nhiều broker.
-- **Consumer chậm ảnh hưởng gì tới broker?** Đọc đĩa nhiều, làm chậm cả consumer khác.
-- **Bẫy:** "Kafka nhanh vì giữ mọi thứ trong RAM." Nó ghi đĩa, chỉ là ghi theo cách đĩa thích nhất.
+- **Consumer chậm ảnh hưởng gì tới broker?** Đọc đĩa nhiều hơn, làm chậm cả consumer khác.
+- **Bẫy:** Nói Kafka giữ mọi thứ trong RAM là sai. Message nằm trong file log trên đĩa, RAM chỉ là cache.

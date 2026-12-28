@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Kafka **writes sequentially by appending**, relies on the **OS page cache**, **batches with compression**, and sends data to the network with **zero-copy**. **Partitions** spread work across many disks and brokers.
+Kafka only appends to the end of files, leaves caching to the OS page cache, groups messages into compressed batches and sends them to the network with zero-copy. Partitions spread the load across many disks and brokers.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,26 @@ flowchart TD
 2. Compressed batches, zero-copy, partitions.
 3. Needs spare RAM for the page cache.
 
-## 1. Which techniques make it fast?
+## 1. The broker appends whole batches to the end of a log file
 
-Like writing in a notebook: writing straight on at the last page is much faster than flipping around for gaps to squeeze lines into.
+On the broker's disk each partition is a series of log files. New messages always go at the end, and sequential writes like that are fast even on an HDD.
 
-- **Sequential writes**: disks, even HDDs, append very fast.
-- **Page cache**: the OS caches, so no extra cache inside the JVM.
-- **Batching + compression**: the producer compresses, the broker stores as is, the consumer decompresses.
-- **Zero-copy** (`sendfile`): data goes straight from page cache to socket, skipping application memory.
+The producer groups many messages into a batch and compresses it before sending. With default settings the broker stores the compressed batch as it is, and the consumer does the decompressing. Both the network and the disk carry fewer bytes.
 
-## 2. Does zero-copy always work?
+## 2. Consumers read from the page cache through `sendfile`
 
-No. With **TLS**, data must be read up and encrypted before sending, so zero-copy is lost and broker CPU rises.
+Data that was just written is still in the page cache, the RAM the OS uses to cache files. A consumer that keeps up is served from there, so the broker doesn't need a second cache inside the JVM.
 
-## 3. What are the trade-offs?
+The `sendfile` call moves data from the page cache to the socket without copying it through the broker's own memory. That is zero-copy. With TLS on, the broker has to read the data up and encrypt it before sending, so zero-copy is lost and CPU rises. The other techniques are unaffected.
 
-- Per-message latency isn't the lowest, because of batching.
-- It needs **spare RAM** for the page cache; consumers reading old data hit the disk and push hot data out of cache.
+## 3. In return, Kafka needs spare RAM and waits to fill batches
+
+Don't give most of the machine's RAM to the heap, because the page cache needs what is left. A consumer rereading last week's data makes the broker read from disk and also pushes fresh data out of the cache.
+
+Raising `linger.ms` to fill bigger batches lifts throughput, but each message arrives later.
 
 ## Follow-up questions
 
 - **No fsync per message, so how is it durable?** Durability comes from copies on several brokers.
-- **How do slow consumers affect the broker?** More disk reads, slowing other consumers too.
-- **Trap:** "Kafka is fast because it keeps everything in RAM." It writes to disk, just in the way disks like best.
+- **How do slow consumers affect the broker?** More disk reads, which slow other consumers down too.
+- **Trap:** Saying Kafka keeps everything in RAM is wrong. Messages live in log files on disk, and the RAM is only the OS cache.
