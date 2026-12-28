@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka kiểm **hai thứ khác nhau**: **heartbeat** chứng minh process còn sống; **`max.poll.interval.ms`** (mặc định 5 phút) chứng minh vòng xử lý còn chạy. Hai lần `poll()` cách quá ngưỡng thì consumer **tự rời group**.
+Heartbeat cho biết process còn sống, mất quá `session.timeout.ms` thì consumer bị loại. `max.poll.interval.ms` (mặc định 5 phút) giới hạn khoảng cách giữa hai lần `poll()`; quá hạn thì consumer tự rời group.
 
 ```mermaid
 flowchart TD
@@ -42,28 +42,26 @@ flowchart TD
 2. Giảm `max.poll.records` trước.
 3. Việc dài: tách ra, idempotent.
 
-## 1. Triệu chứng là gì?
+## 1. Batch 8 phút vượt `max.poll.interval.ms`
 
-Giống ca trực: bảo vệ thấy bạn còn ngồi đó (heartbeat), nhưng quản lý thấy 8 phút chưa xong việc nào thì giao việc cho người khác.
+500 record, mỗi record gọi một API mất gần một giây, vậy cả batch mất khoảng 8 phút. Thread heartbeat chạy riêng nên vẫn báo đều. Tới phút thứ 5 chưa thấy `poll()` tiếp, consumer rời group và partition được giao cho consumer khác.
 
-- Lag tăng mà không có lỗi rõ ràng.
-- Log có "leaving group" hoặc "poll timeout expired".
-- Commit lỗi, cùng batch bị xử lý **lặp đi lặp lại**.
+Ba phút sau batch cũ xử lý xong nhưng commit bị lỗi, vì partition đã đổi chủ. Consumer mới đọc lại đúng batch đó và cũng quá hạn. Log có "leaving group" hoặc "poll timeout has expired", còn lag cứ tăng.
 
-## 2. Sửa theo thứ tự nào?
+## 2. Giảm `max.poll.records` trước khi tăng timeout
 
-1. **Giảm `max.poll.records`** để mỗi batch xong nhanh.
-2. Làm việc xử lý nhanh hơn: gom ghi DB, bớt gọi mạng.
-3. Tăng `max.poll.interval.ms` nếu batch dài là hợp lý.
+Cũng tốc độ đó, `max.poll.records=100` cho batch khoảng 1,6 phút, nằm gọn trong hạn. Sau đó mới tối ưu phần xử lý, như gom nhiều lệnh ghi DB hay bớt gọi mạng.
 
-## 3. Việc rất dài thì làm sao?
+Chỉ tăng `max.poll.interval.ms` khi batch dài là hợp lý. Đổi lại, consumer bị treo thật cũng lâu bị phát hiện hơn.
 
-- `pause()` partition, xử lý ở thread khác, vẫn gọi `poll()` đều, xong thì `resume()`.
-- Hoặc chuyển việc sang hàng đợi công việc riêng.
-- Side effect phải **idempotent** vì vẫn có thể bị xử lý lại.
+## 3. Record chạy nhiều phút cần `pause()` hoặc hàng đợi riêng
+
+Bạn có thể `pause()` partition, xử lý ở thread khác và vẫn gọi `poll()` đều. Việc xong thì commit rồi `resume()`. Nếu việc kéo dài hàng chục phút, nên chuyển nó sang hàng đợi công việc riêng.
+
+Cả hai cách vẫn có thể xử lý lại một record, nên thao tác ghi phải idempotent.
 
 ## Câu hỏi nối tiếp
 
-- **Heartbeat bị loại khi nào?** Mất heartbeat quá `session.timeout.ms` (45 giây): process chết, GC pause dài.
+- **Khi nào consumer bị loại vì heartbeat?** Khi mất heartbeat quá `session.timeout.ms` (45 giây), thường do process chết hoặc GC pause dài.
 - **Đặt `heartbeat.interval.ms` thế nào?** Khoảng một phần ba `session.timeout.ms`.
-- **Bẫy:** "Heartbeat đều là consumer khoẻ." Heartbeat chạy ở thread riêng, không chứng minh vòng xử lý đang chạy.
+- **Bẫy:** Chỉ nhìn heartbeat để kết luận consumer khoẻ là sai. Vòng xử lý có thể treo hẳn mà thread heartbeat vẫn gửi đều.

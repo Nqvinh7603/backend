@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-A leak happens when **a long-lived object** (a global listener, a static cache) **holds a lambda or inner class** that holds `this` or big data. Find it with a **heap dump**.
+A leak happens when a long-lived object (a global listener, a static cache) holds a lambda or inner class that in turn holds `this` or large data. Find it with a heap dump, fix it by unregistering.
 
 ```mermaid
 flowchart TD
@@ -36,42 +36,39 @@ flowchart TD
   X --> D["Heap dump, MAT<br/>path to GC roots"]
 ```
 
-
-
 **3 points to say:**
 
 1. Inner classes hold `Outer.this`, lambdas what they use.
 2. Common: listeners, static caches.
 3. Fix: unregister, bound caches.
 
-## 1. What do inner classes and lambdas hold?
+## 1. A listener that is never unregistered keeps every `Report`
 
-Like tying a rope to a post: the post (a long-lived object) never leaves, so whatever is tied to it can't leave either.
-
-- **Non-static inner class**: secretly holds `Outer.this` (since JDK 18 `javac` drops it when the class never uses the outer instance).
-- **Lambda**: holds what it uses; calling an instance method means holding `this`.
-- **Static nested class**: doesn't hold the outer object, so it's safer.
-
-## 2. What does a real case look like?
+`generate(report)` finishes and returns, yet the `Report` stays in the heap. The lambda registered on `bus` uses `report` and calls `onProgress`, so it holds both `report` and `this`:
 
 ```java
-void generate(Report report) {            // report weighs several MB
-  bus.register(e -> onProgress(report, e)); // bus lives for the whole app, holds report + this
-  // never unregistered → every call adds one more report
+void generate(Report report) {              // report weighs 5 MB
+  bus.register(e -> onProgress(report, e)); // bus lives as long as the app
+  // no unregister: every call keeps one more report
 }
 ```
 
-A few days later the heap is full of listeners, each holding a large `Report`.
+With 5 MB reports, 200 calls leave about 1 GB that can't be reclaimed.
 
-## 3. How do you find and fix it?
+## 2. Which references lambdas and inner classes hold
 
-1. Sign: the heap **after each GC** keeps growing until OOM.
+A lambda holds only the variables it uses, plus `this` if it touches an instance field or method. A non-static inner class silently holds `Outer.this`. Since JDK 18, `javac` drops that reference if the class never uses the outer instance. A static nested class doesn't hold the outer object, which makes it a good fit for long-lived listeners and tasks.
+
+## 3. Finding the retained object with a heap dump
+
+1. Watch how much heap is left after each GC. If that level climbs for hours, suspect a leak.
 2. Take a dump: `jcmd <pid> GC.heap_dump /tmp/heap.hprof`.
-3. Open it in Eclipse MAT: classes with unusual instance counts (`$$Lambda`, `Outer$1`), and their path to a GC root.
-4. Fix: unregister in `finally`, bounded caches (Caffeine `maximumSize`), `ThreadLocal.remove()`.
+3. Open it in Eclipse MAT, look for classes with unusual instance counts (`$$Lambda`, `Outer$1`) and follow the path to GC roots.
+
+In this example the path leads to `bus`. Keep the lambda in a variable and `unregister` that same variable in `finally`. If the dump points to a cache instead, give it a limit such as Caffeine's `maximumSize`.
 
 ## Follow-up questions
 
-- **Is one heap dump enough?** Comparing two dumps hours apart shows clearly what grows.
-- **`WeakReference` for listeners?** Helpful, but no substitute for explicit unregistering.
-- **Trap:** "Java has a GC, so it can't leak memory." The GC only frees objects nobody holds; a forgotten reference is still a leak.
+- **Is one heap dump enough?** Take two, a few hours apart; comparing them shows which class is growing.
+- **Can you use `WeakReference` for listeners?** It helps, but you should still unregister explicitly.
+- **Trap:** Don't assume the GC makes leaks impossible in Java. It only frees objects nobody references, so one forgotten listener can still end in OOM.

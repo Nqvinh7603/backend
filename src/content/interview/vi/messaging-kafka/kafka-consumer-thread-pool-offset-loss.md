@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kafka coi record là **xong khi listener trả về**. Đẩy sang thread pool rồi trả về thì offset **commit trước khi việc chạy**; pod chết là việc trong pool **mất hẳn**.
+Listener trả về là record được coi như xong. Đẩy record sang thread pool rồi trả về ngay thì offset được commit trước khi việc chạy; pod chết thì việc còn trong pool mất hẳn.
 
 ```mermaid
 flowchart TD
@@ -41,13 +41,15 @@ flowchart TD
 2. Muốn nhanh: thêm partition, tăng `concurrency`.
 3. Consumer phải idempotent.
 
-## 1. Tăng tốc đúng cách
+## 1. Offset được commit trong khi record còn nằm trong pool
 
-Giống thủ kho ký "đã nhận" khi hàng mới để ngoài cửa: hàng bị mất thì giấy vẫn ghi đã nhận.
+`executor.submit()` chỉ xếp việc vào hàng đợi trong RAM rồi trả về ngay. Listener vì thế chạy qua 500 record rất nhanh, Spring Kafka commit offset, và lag trên biểu đồ giảm gần về 0.
 
-- **Song song theo partition**: `concurrency = 6` cho topic 6 partition, mỗi thread một partition, vẫn giữ thứ tự theo key.
-- **Xử lý theo batch**: nhận lô, ghi DB một lần, rồi mới commit.
-- Thật cần pool riêng: chỉ commit offset tới record **liên tục đã xong** (thư viện như Confluent Parallel Consumer làm việc này).
+Giả sử pool mới làm xong 300 đơn thì pod bị kill. 200 đơn còn lại mất cùng RAM. Consumer khởi động lại sẽ đọc từ offset đã commit, nên Kafka không gửi lại các đơn đó.
+
+## 2. Tăng `concurrency` để xử lý song song theo partition
+
+Topic có 6 partition thì đặt `concurrency = 6`. Mỗi thread giữ một partition, thứ tự theo key vẫn đúng, và listener chỉ trả về khi đơn đã xử lý xong:
 
 ```java
 @KafkaListener(topics = "orders", concurrency = "6")
@@ -56,14 +58,14 @@ public void on(OrderEvent e) {
 }
 ```
 
-## 2. Duyệt code consumer AI viết
+Nếu vẫn chậm thì nhận theo lô và ghi DB một lần trước khi commit. Dùng pool riêng thì khó hơn: record 10 và 12 xong mà 11 đang chạy thì chỉ được commit hết record 10. Confluent Parallel Consumer đã lo sẵn phần này.
 
-- Có `submit`, `CompletableFuture.runAsync` hay `@Async` trong listener: hỏi offset commit lúc nào.
-- `enable.auto.commit=true` cộng xử lý bất đồng bộ: gần như chắc mất message.
-- Kiểm thử: kill pod giữa lúc đang xử lý, đếm lại số đơn.
+## 3. Kiểm tra code consumer do AI viết
+
+Tìm `submit`, `CompletableFuture.runAsync` và `@Async` trong listener, rồi xem offset được commit lúc nào. `enable.auto.commit=true` đi cùng xử lý bất đồng bộ cũng gây mất message. Để kiểm chứng, kill pod khi đang xử lý rồi đếm lại số đơn.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn cách commit offset?** Xem [Các cách commit offset](https://steelreed.com/interview/messaging-kafka/kafka-offset-commit-strategies/).
-- **Xử lý chậm làm consumer bị đá khỏi group?** Giảm `max.poll.records` hoặc tách việc nặng ra hàng đợi riêng có lưu bền.
-- **Bẫy:** "Lag giảm là nhanh hơn." Lag giảm vì offset được commit sớm, không phải vì việc đã xong.
+- **Chọn cách commit offset thế nào?** Xem [Các cách commit offset](https://steelreed.com/interview/messaging-kafka/kafka-offset-commit-strategies/).
+- **Xử lý chậm làm consumer bị loại khỏi group thì sao?** Giảm `max.poll.records` hoặc chuyển việc nặng sang hàng đợi có lưu bền.
+- **Bẫy:** Thấy lag giảm mà kết luận consumer nhanh hơn là vội. Lag tính theo offset đã commit, nên commit sớm cũng làm nó giảm.

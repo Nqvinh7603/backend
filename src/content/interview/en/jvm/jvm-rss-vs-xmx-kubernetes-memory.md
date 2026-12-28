@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`-Xmx` only limits the heap**; real memory (RSS) also holds metaspace, stacks and GC data. A 1 GB heap often uses **1.4–1.8 GB**. Over the limit means **OOMKilled**, exit **137**.
+`-Xmx` only limits the heap. Real memory (RSS) also includes metaspace, stacks and GC data, so a 1 GB heap often uses 1.4–1.8 GB. Go over the limit and the container is OOMKilled with exit code 137.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,15 @@ flowchart TD
   R -->|"+ 10–20% headroom"| L["Memory limit<br/>requests = limits"]
 ```
 
-
-
 **3 points to say:**
 
 1. RSS = heap + much outside it.
 2. OOMKilled comes from the kernel, no Java log.
 3. Heap at 60–75% of the limit.
 
-## 1. What makes up RSS?
+## 1. The RSS of a service running with `-Xmx1500m`
 
-Like renting a warehouse: the storage floor (heap) is not everything; there are aisles, desks and lockers too.
+`kubectl top pod` shows about 2,000 MB although the heap may only reach 1,500 MB. The difference is memory the JVM uses outside the heap:
 
 | Part | Example |
 |---|---|
@@ -53,17 +51,15 @@ Like renting a warehouse: the storage floor (heap) is not everything; there are 
 | Metaspace + JIT-compiled code | 200 MB |
 | Stacks of 200 threads | ~100 MB |
 | GC structures, off-heap buffers | ~200 MB |
-| **Total** | **~2,000 MB** → limit 2.2–2.5 GiB |
+| Total | ~2,000 MB |
 
-## 2. `OutOfMemoryError` vs `OOMKilled`?
+A limit of about 2.2–2.5 GiB suits this service.
 
-| | `OutOfMemoryError` | `OOMKilled` |
-|---|---|---|
-| Caused by | the JVM | the kernel |
-| When | one JVM area runs out | total RSS exceeds the limit |
-| Trace | a stack trace | no log, pod restarts, exit 137 |
+## 2. The JVM throws `OutOfMemoryError`, the kernel causes `OOMKilled`
 
-## 3. How do you set the limit?
+When the heap or metaspace runs out, the JVM throws `OutOfMemoryError` and you get a stack trace to read. When the container's total memory passes its limit, the kernel sends `SIGKILL`. The JVM stops on the spot and has no time to log. Look at `kubectl describe pod` instead: reason `OOMKilled`, exit code 137 (128 + 9).
+
+## 3. Sizing the heap as a percentage of the memory limit
 
 ```text
 -XX:MaxRAMPercentage=70          # heap = 70% of the container limit
@@ -71,10 +67,10 @@ Like renting a warehouse: the storage floor (heap) is not everything; there are 
 -XX:NativeMemoryTracking=summary # check: jcmd <pid> VM.native_memory summary
 ```
 
-Set memory `requests` equal to `limits`, load test, then add 10–20% headroom.
+Run a load test, read the Native Memory Tracking numbers, then leave another 10–20%. Set memory `requests` equal to `limits` so the node always reserves enough for the pod.
 
 ## Follow-up questions
 
-- **OOMKilled while the heap isn't full?** Suspect an ever-growing thread count, off-heap buffers, or glibc malloc (try `MALLOC_ARENA_MAX=2`).
-- **Can a Java pod use swap?** No; the GC touches the whole heap, and swapped pages make pauses explode.
-- **Trap:** "Set `-Xmx` equal to the memory limit." That guarantees OOMKilled, because nothing is left for off-heap memory.
+- **OOMKilled while the heap isn't full: what do you check?** A thread count that keeps growing, off-heap buffers, or glibc malloc (try `MALLOC_ARENA_MAX=2`).
+- **Can a Java pod use swap?** Better not. The GC has to walk the heap, and hitting swapped pages makes pauses jump.
+- **Trap:** Setting `-Xmx` equal to the memory limit leaves no room for off-heap memory. The pod runs fine at first, then gets OOMKilled as the heap grows.

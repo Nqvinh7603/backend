@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Start from the target throughput**: take the larger of throughput divided by one partition's capacity and throughput divided by one consumer's capacity, then **multiply by a growth factor**. Don't create huge numbers: **6–60** is usually enough.
+Divide the target throughput by what one partition can take, then by what one consumer can handle. Keep the larger number and multiply it by a growth factor. Most topics need only 6–60 partitions.
 
 ```mermaid
 flowchart TD
@@ -42,25 +42,24 @@ flowchart TD
 2. Apply the growth factor up front.
 3. Too many partitions cost too.
 
-## 1. How do you size a new topic?
+## 1. A 60 MB/s topic needs at least 12 partitions
 
-Like opening checkout counters: count customers per hour, divide by one counter's capacity, then add room for peak season.
+A load test gives two numbers: one partition takes 10 MB/s of writes, and one consumer handles 5 MB/s. Writing needs 60 / 10 = 6 partitions. Reading needs 60 / 5 = 12 consumers.
 
-- 60 MB/s, a partition writes 10 MB/s: need 6. A consumer handles 5 MB/s: need 12.
-- Each partition has one consumer per group, so take **12**.
-- Multiply by 2–3 years of growth, because adding partitions later **breaks per-key ordering**.
-- Measure consumer capacity with a **load test**, don't guess.
+Within a group, a partition is assigned to only one consumer. With 6 partitions the seventh consumer has nothing to do and the group tops out at 30 MB/s. So the answer is 12.
 
-## 2. What do too many partitions cost?
+## 2. Apply the growth factor before creating the topic
 
-- Smaller batches, worse compression.
-- When a broker dies, many leaders must be re-elected: **slower failover**.
-- Heavier rebalances, more file handles and memory.
+If you expect traffic to double over the next 2–3 years, create 24 partitions now. Going from 12 to 24 later remaps keys: order `A-17` on partition 5 may move to partition 17, and the order of its events is no longer guaranteed. Kafka also won't let you reduce the partition count of an existing topic.
 
-Pick a number **divisible by many numbers** (12, 24, 48) so it splits evenly as consumer counts change.
+Pick a number with many divisors, such as 12, 24 or 48. With 24 partitions, 6, 8 or 12 consumers all get equal shares.
+
+## 3. What a topic with too many partitions costs
+
+Spread the same messages over more partitions and each batch gets smaller and compresses worse. When a broker dies, more partitions have to elect a new leader, so recovery takes longer. Rebalances get heavier too, and brokers use more file handles and memory.
 
 ## Follow-up questions
 
-- **More consumers than partitions?** The extras sit idle.
-- **How do you answer convincingly?** Show the calculation, not a gut-feel number.
-- **Trap:** "More partitions are always faster." Past a point, latency and operational cost grow faster than throughput.
+- **What if there are more consumers than partitions?** The extra ones get no partition and only wait to replace a consumer that dies.
+- **What do you answer without measurements?** State your throughput assumptions, calculate from them, and say you would load test to correct the number.
+- **Trap:** Creating a few hundred partitions to be safe doesn't make a small topic faster. Batches get smaller, and both latency and operating work go up.

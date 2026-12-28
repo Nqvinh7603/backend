@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Kafka treats a record as **done when the listener returns**. Hand it to a pool and return, and the offset is **committed before the work runs**; if the pod dies, queued work is **gone**.
+A record counts as done when the listener returns. Hand it to a thread pool and return at once, and the offset is committed before the work runs; if the pod dies, whatever is left in the pool is gone.
 
 ```mermaid
 flowchart TD
@@ -41,13 +41,15 @@ flowchart TD
 2. For speed: more partitions, higher `concurrency`.
 3. The consumer must be idempotent.
 
-## 1. Speeding up the right way
+## 1. Offsets are committed while records still sit in the pool
 
-Like a warehouse clerk signing "received" while the goods still sit outside the door: if they vanish, the paper still says received.
+`executor.submit()` only puts the task on an in-memory queue and returns. The listener therefore races through 500 records, Spring Kafka commits the offset, and lag on the chart falls to almost 0.
 
-- **Parallel by partition**: `concurrency = 6` for a 6-partition topic, one thread per partition, order per key kept.
-- **Process in batches**: take a batch, write to the DB once, then commit.
-- If you really need your own pool: commit only up to the last **contiguous finished** record (libraries like Confluent Parallel Consumer do this).
+Say the pool has finished 300 orders when the pod is killed. The other 200 disappear with its memory. After the restart the consumer reads from the committed offset, so Kafka doesn't send those orders again.
+
+## 2. Raise `concurrency` to process partitions in parallel
+
+For a topic with 6 partitions, set `concurrency = 6`. Each thread owns one partition, order per key is kept, and the listener returns only once the order has been handled:
 
 ```java
 @KafkaListener(topics = "orders", concurrency = "6")
@@ -56,14 +58,14 @@ public void on(OrderEvent e) {
 }
 ```
 
-## 2. Reviewing an AI-written consumer
+If that is still too slow, take records in batches and write to the DB once before committing. Your own pool is harder: with records 10 and 12 done and 11 still running, you may only commit through record 10. Confluent Parallel Consumer already takes care of this.
 
-- `submit`, `CompletableFuture.runAsync` or `@Async` inside a listener: ask when the offset is committed.
-- `enable.auto.commit=true` plus async processing: message loss is nearly certain.
-- Test it: kill the pod mid-processing and count the orders again.
+## 3. Checking consumer code written by AI
+
+Search listeners for `submit`, `CompletableFuture.runAsync` and `@Async`, then work out when the offset is committed. `enable.auto.commit=true` combined with async processing loses messages too. To verify, kill the pod while it is processing and count the orders again.
 
 ## Follow-up questions
 
-- **Choosing a commit strategy?** See [Offset commit strategies](https://steelreed.com/en/interview/messaging-kafka/kafka-offset-commit-strategies/).
-- **Slow processing gets the consumer kicked from the group?** Lower `max.poll.records` or move heavy work to a separate durable queue.
-- **Trap:** "Lag dropped, so it is faster." Lag dropped because offsets were committed early, not because the work was done.
+- **How do you choose a commit strategy?** See [Offset commit strategies](https://steelreed.com/en/interview/messaging-kafka/kafka-offset-commit-strategies/).
+- **What if slow processing gets the consumer removed from the group?** Lower `max.poll.records` or move heavy work to a durable queue.
+- **Trap:** Falling lag doesn't prove the consumer got faster. Lag is based on committed offsets, so committing early lowers it too.

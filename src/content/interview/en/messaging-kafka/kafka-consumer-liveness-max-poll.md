@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Kafka checks **two different things**: the **heartbeat** proves the process is alive; **`max.poll.interval.ms`** (default 5 minutes) proves the processing loop is moving. If two `poll()` calls are too far apart, the consumer **leaves the group**.
+The heartbeat shows the process is alive; without one for `session.timeout.ms` the consumer is removed. `max.poll.interval.ms` (default 5 minutes) limits the gap between two `poll()` calls; past it, the consumer leaves the group by itself.
 
 ```mermaid
 flowchart TD
@@ -42,28 +42,26 @@ flowchart TD
 2. Lower `max.poll.records` first.
 3. Long work: split it out, stay idempotent.
 
-## 1. What are the symptoms?
+## 1. An 8-minute batch exceeds `max.poll.interval.ms`
 
-Like a work shift: the guard sees you're still at your desk (heartbeat), but the manager sees no task finished in 8 minutes and hands your work to someone else.
+Take 500 records, each calling an API for nearly a second: the batch needs about 8 minutes. Heartbeats run on their own thread, so they keep going out. At minute 5 there has been no new `poll()`, so the consumer leaves the group and its partitions go to another consumer.
 
-- Lag grows with no obvious error.
-- Logs show "leaving group" or "poll timeout expired".
-- Commits fail and the same batch is processed **over and over**.
+Three minutes later the old batch finishes, but the commit fails because the partitions have a new owner. That owner reads the same batch again and runs over the limit too. The log shows "leaving group" or "poll timeout has expired" while lag keeps growing.
 
-## 2. In what order do you fix it?
+## 2. Lower `max.poll.records` before raising the timeout
 
-1. **Lower `max.poll.records`** so each batch finishes fast.
-2. Make processing faster: batch DB writes, fewer network calls.
-3. Raise `max.poll.interval.ms` if long batches are legitimate.
+At the same speed, `max.poll.records=100` gives batches of about 1.6 minutes, well inside the limit. After that, work on the processing itself, for example by batching DB writes or making fewer network calls.
 
-## 3. What about very long work?
+Raise `max.poll.interval.ms` only when long batches are legitimate. The cost is that a consumer that really hangs takes longer to be noticed.
 
-- `pause()` the partitions, process on another thread, keep calling `poll()`, then `resume()`.
-- Or move the work to a separate job queue.
-- Side effects must be **idempotent**, since reprocessing can still happen.
+## 3. Records that take minutes need `pause()` or a separate queue
+
+You can `pause()` the partitions, process on another thread and keep calling `poll()`. When the work is done, commit and `resume()`. If a job runs for tens of minutes, move it to a separate job queue.
+
+Either way a record can still be processed twice, so writes must be idempotent.
 
 ## Follow-up questions
 
-- **When does the heartbeat get you evicted?** No heartbeat for `session.timeout.ms` (45 s): dead process, long GC pause.
-- **How to set `heartbeat.interval.ms`?** About a third of `session.timeout.ms`.
-- **Trap:** "Steady heartbeats mean a healthy consumer." Heartbeats run on their own thread and don't prove the loop is moving.
+- **When is a consumer removed because of heartbeats?** After `session.timeout.ms` (45 s) without one, usually from a dead process or a long GC pause.
+- **How do you set `heartbeat.interval.ms`?** About a third of `session.timeout.ms`.
+- **Trap:** Don't call a consumer healthy just because it sends heartbeats. The processing loop can be completely stuck while the heartbeat thread carries on.

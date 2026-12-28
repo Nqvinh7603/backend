@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Rò rỉ khi **object sống lâu** (listener toàn cục, cache static) **giữ lambda hay inner class**, mà nó lại giữ `this` hoặc dữ liệu lớn. Tìm bằng **heap dump**.
+Rò rỉ xảy ra khi object sống lâu giữ một lambda hay inner class, còn lambda đó lại giữ `this` hoặc dữ liệu lớn. Tìm bằng heap dump.
 
 ```mermaid
 flowchart TD
@@ -36,42 +36,39 @@ flowchart TD
   X --> D["Heap dump, MAT<br/>path to GC roots"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Inner class giữ `Outer.this`, lambda giữ thứ nó dùng.
 2. Hay gặp: listener, cache static.
 3. Sửa: huỷ đăng ký, giới hạn cache.
 
-## 1. Inner class và lambda giữ gì?
+## 1. Listener không huỷ đăng ký giữ lại từng `Report`
 
-Giống buộc dây vào cột: cột (object sống lâu) không bao giờ đi, nên thứ bị buộc vào cũng không đi được.
-
-- **Inner class không static**: giữ ngầm `Outer.this` (từ JDK 18 `javac` bỏ tham chiếu này nếu class không dùng tới outer).
-- **Lambda**: giữ những gì nó dùng tới; gọi method của instance là giữ `this`.
-- **Static nested class**: không giữ outer, an toàn hơn.
-
-## 2. Tình huống thật trông thế nào?
+`generate(report)` chạy xong và trả về, nhưng `Report` vẫn nằm trong heap. Lambda đăng ký vào `bus` dùng `report` và gọi `onProgress`, nên nó giữ cả `report` lẫn `this`:
 
 ```java
-void generate(Report report) {            // report nặng vài MB
-  bus.register(e -> onProgress(report, e)); // bus sống suốt ứng dụng, giữ report + this
-  // không bao giờ unregister → mỗi lần gọi thêm một report
+void generate(Report report) {              // report nặng 5 MB
+  bus.register(e -> onProgress(report, e)); // bus sống suốt ứng dụng
+  // không unregister: mỗi lần gọi giữ thêm một report
 }
 ```
 
-Vài ngày sau heap đầy listener, mỗi cái giữ một `Report` lớn.
+Với report 5 MB, gọi 200 lần là khoảng 1 GB không thu hồi được.
 
-## 3. Tìm và sửa thế nào?
+## 2. Lambda và inner class giữ những tham chiếu nào
 
-1. Dấu hiệu: heap **sau mỗi GC** tăng dần, cuối cùng OOM.
+Lambda chỉ giữ biến nó dùng tới; có đụng field hay method của instance thì giữ thêm `this`. Inner class không static thì giữ ngầm `Outer.this`. Từ JDK 18, `javac` bỏ tham chiếu này nếu class không dùng tới outer. Static nested class không giữ outer, nên hợp với listener hay task sống lâu.
+
+## 3. Tìm object bị giữ bằng heap dump
+
+1. Xem heap còn lại sau mỗi lần GC. Mức này tăng dần qua nhiều giờ là dấu hiệu rò rỉ.
 2. Lấy dump: `jcmd <pid> GC.heap_dump /tmp/heap.hprof`.
-3. Mở bằng Eclipse MAT: class có số instance bất thường (`$$Lambda`, `Outer$1`), xem đường giữ tới GC root.
-4. Sửa: unregister trong `finally`, cache có giới hạn (Caffeine `maximumSize`), `ThreadLocal.remove()`.
+3. Mở bằng Eclipse MAT, tìm class có số instance bất thường (`$$Lambda`, `Outer$1`) rồi xem path to GC roots.
+
+Trong ví dụ, đường này dẫn về `bus`. Lưu lambda vào một biến rồi `unregister` đúng biến đó trong `finally`. Nếu dump chỉ ra cache thì đặt giới hạn, như `maximumSize` của Caffeine.
 
 ## Câu hỏi nối tiếp
 
-- **Một heap dump có đủ không?** So hai dump cách nhau vài giờ thấy rõ cái gì tăng.
-- **Dùng `WeakReference` cho listener được không?** Có ích, nhưng không thay được việc huỷ đăng ký rõ ràng.
-- **Bẫy:** "Java có GC nên không rò bộ nhớ." GC chỉ dọn object không ai giữ; tham chiếu bị quên vẫn là rò rỉ.
+- **Một heap dump có đủ không?** Nên lấy hai bản cách nhau vài giờ, so với nhau sẽ thấy class nào tăng.
+- **Dùng `WeakReference` cho listener được không?** Có ích, nhưng vẫn nên huỷ đăng ký rõ ràng.
+- **Bẫy:** Đừng tin có GC thì Java không rò bộ nhớ. GC chỉ dọn object không còn ai tham chiếu, nên một listener bị quên vẫn dẫn tới OOM.

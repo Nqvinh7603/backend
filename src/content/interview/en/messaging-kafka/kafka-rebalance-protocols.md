@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Eager** makes every consumer **release all partitions**, stopping the whole group. **Cooperative** and **KIP-848** (GA in Kafka 4.0) move **only what must move**. Smooth rolling deploys also need **static membership** and graceful shutdown.
+Eager makes every consumer release all its partitions, so the whole group stops. Cooperative and KIP-848 (GA in Kafka 4.0) move only the partitions that have to move. A smooth rolling deploy also needs static membership.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,26 @@ flowchart TD
 2. Cooperative moves only what's needed.
 3. Static membership holds the seat on restart.
 
-## 1. How do the three protocols differ?
+## 1. Eager stops the group, cooperative keeps what doesn't change
 
-Like a factory shift change: eager stops the whole floor to reassign machines; cooperative has only the leaving worker hand over their machine.
+The first of 50 pods shuts down for the new version. Under eager, the other 49 must also release all their partitions and wait for a new assignment. When the new pod joins, the group stops once more, and this repeats for every pod.
 
-| | Eager | Cooperative | KIP-848 |
-|---|---|---|---|
-| Pause | whole group | moved partitions | moved partitions |
-| Who assigns | a consumer | a consumer | the broker |
+Cooperative lets pods keep the partitions that don't change owner and carry on; only those of the stopped pod need a new one. KIP-848 moves partitions incrementally too, but the broker works out the assignment instead of a consumer in the group. Choose KIP-848 if both broker and client support it, otherwise `CooperativeStickyAssignor`.
 
-## 2. Smooth rolling deploy of 10 pods?
+## 2. Static membership for a 50-pod rolling deploy
 
-- Use the cooperative assignor or KIP-848.
-- **Static membership** (`group.instance.id`): a pod returning with the same id causes **no rebalance**.
-- **Graceful shutdown**: commit, then leave the group cleanly.
-- Deploy a few pods at a time, watching lag and rebalance counts.
+1. Give each pod its own fixed `group.instance.id`, for example its StatefulSet pod name.
+2. On `SIGTERM`, finish the current batch, commit and close the consumer.
+3. Replace a few pods at a time, watching lag and the number of rebalances.
 
-## 3. What does static membership cost?
+A pod that returns with the same id before `session.timeout.ms` runs out gets its old partitions back, and the other pods aren't affected.
 
-If a pod really dies, its partitions **sit idle until `session.timeout.ms`**, and lag grows meanwhile. Set the timeout to just cover a restart.
+## 3. `session.timeout.ms` decides how long partitions wait
+
+While the seat is held, nobody reads the stopped pod's partitions. If the pod is really dead, lag grows there until the timeout ends. Measure how long a restart takes and set the timeout slightly above it. With KIP-848 this limit is set on the broker (`group.consumer.session.timeout.ms`).
 
 ## Follow-up questions
 
-- **Switch eager to cooperative on a live group?** Two rolling bounces: add both assignors, then remove the old one.
-- **What does KIP-848 need?** Client and broker both supporting the new protocol.
-- **Trap:** "Cooperative rebalances never pause anything." Moved partitions still pause while ownership changes.
+- **How do you switch a live group from eager to cooperative?** Two rolling restarts: list both assignors in the first, drop the old one in the second.
+- **What does KIP-848 need?** Brokers on 4.0 or later, and `group.protocol=consumer` on the client.
+- **Trap:** Cooperative still pauses something. Nobody reads a moved partition until its new owner takes over, so constant restarts still build up lag.

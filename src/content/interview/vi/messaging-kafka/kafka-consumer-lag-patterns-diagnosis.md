@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đọc lag **theo từng partition và theo thời gian**, rồi so **tốc độ vào** với **tốc độ xử lý**. Mỗi dạng trỏ tới một nhóm nguyên nhân.
+Đọc lag theo từng partition và theo thời gian, rồi so tốc độ message vào với tốc độ xử lý. Mỗi dạng biểu đồ có nhóm nguyên nhân riêng.
 
 ```mermaid
 flowchart TD
@@ -43,7 +43,9 @@ flowchart TD
 2. Offset đứng yên khác offset nhích chậm.
 3. Răng cưa thường là rebalance.
 
-## 1. Lệnh đầu tiên
+## 1. So `CURRENT-OFFSET` giữa hai lần chạy lệnh
+
+Chạy lệnh này hai lần, cách nhau một phút:
 
 ```bash
 kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group order-sync
@@ -51,11 +53,9 @@ kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group order-
 # 3          120400          188900          68500  consumer-2-...
 ```
 
-Chạy hai lần cách nhau một phút: `CURRENT-OFFSET` có tăng không, tăng bao nhiêu.
+Partition 3 còn 68.500 message chưa xử lý. Nếu lần sau `CURRENT-OFFSET` vẫn là 120400 thì consumer đang kẹt. Nếu số này có tăng nhưng chậm hơn `LOG-END-OFFSET` thì consumer vẫn chạy, chỉ là không theo kịp.
 
-## 2. Bốn dạng hay gặp
-
-Giống hàng chờ ở bốn quầy: cả bốn cùng dài, một quầy dài, một quầy đứng im, hay cả siêu thị cứ đóng cửa rồi mở lại.
+## 2. Tra nguyên nhân theo dạng biểu đồ lag
 
 | Dạng | Thường do | Xem gì |
 |---|---|---|
@@ -64,12 +64,14 @@ Giống hàng chờ ở bốn quầy: cả bốn cùng dài, một quầy dài, 
 | Một partition đứng yên | message lỗi bị retry mãi, thread treo | log lỗi, thread dump |
 | Răng cưa | rebalance lặp lại | log join/leave group |
 
-## 3. Cảnh báo theo gì?
+Răng cưa hay đi kèm dòng log `consumer poll timeout has expired`: batch xử lý quá `max.poll.interval.ms`, consumer rời group và lag dồn lên trong lúc chia lại partition.
 
-Lag đổi ra **giây** (exporter ước lượng thời gian chờ) và cảnh báo khi **tăng liên tục nhiều phút**, không theo một con số offset cố định.
+## 3. Cảnh báo theo số giây trễ
+
+10.000 message có thể là hai giây ở topic này và một giờ ở topic khác. Nên đổi lag ra thời gian chờ bằng exporter, rồi cảnh báo khi nó tăng liên tục nhiều phút.
 
 ## Câu hỏi nối tiếp
 
-- **Lag tăng thì thêm consumer luôn?** Xem [consumer lag và scale](https://steelreed.com/interview/messaging-kafka/kafka-consumer-lag-scaling/).
-- **Message độc làm kẹt partition?** Đưa sang DLQ sau vài lần thử, xem [poison pill và DLQ](https://steelreed.com/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
-- **Bẫy:** nhìn tổng lag của group. Một partition kẹt bị che bởi các partition khác bằng 0.
+- **Lag tăng thì thêm consumer luôn được không?** Chỉ có ích khi lag đều và số consumer còn ít hơn số partition, xem [consumer lag và scale](https://steelreed.com/interview/messaging-kafka/kafka-consumer-lag-scaling/).
+- **Message lỗi làm kẹt partition thì sao?** Đưa sang DLQ sau vài lần thử, xem [poison pill và DLQ](https://steelreed.com/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
+- **Bẫy:** Chỉ theo dõi tổng lag của group thì dễ bỏ sót một partition đang kẹt, vì các partition còn lại đều gần 0.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`send()` is **asynchronous**: it puts the record in a **per-partition buffer** and returns a `Future` at once; a **background thread** sends batches when full or when `linger.ms` expires. But it still **blocks up to `max.block.ms`** (60 s) waiting for metadata or a full buffer.
+`send()` puts the record in a buffer and returns a `Future`; a background thread sends records in batches. It can still block for up to `max.block.ms` (60 s) when metadata is missing or the buffer is full.
 
 ```mermaid
 flowchart TD
@@ -41,31 +41,29 @@ flowchart TD
 2. Linger, batching, compression give throughput.
 3. A broken cluster can hang `send()`.
 
-## 1. How do you call `send()` properly?
+## 1. `send()` returns a `Future` before the broker has the record
 
-Like dropping a letter in the post office box: dropping it doesn't mean it arrived. To know, wait for the receipt.
+An `OrderCreated` event is serialized, assigned a partition from its `orderId`, and placed in that partition's buffer. At this point `send()` has returned and the broker has received nothing. To learn the outcome, attach a callback:
 
 ```java
 template.send("orders", orderId, event)
         .whenComplete((res, ex) -> { if (ex != null) log.error("send failed", ex); });
 ```
 
-The producer is thread-safe: use **one instance** for the whole application.
+The producer retries temporary errors by itself. If the record still isn't delivered after `delivery.timeout.ms` (2 minutes by default), the callback gets an error. The producer is thread-safe, so the whole application shares one instance.
 
-## 2. What do `linger.ms` and `batch.size` do?
+## 2. `linger.ms` and `batch.size` decide when a batch leaves
 
-- A few ms of `linger.ms` lets the producer gather more records; the default is 5 ms since Kafka 4.0, 0 before.
-- Large batches + compression (`lz4`, `zstd`): high throughput for a few ms of latency.
+The sender thread sends a batch once it reaches `batch.size` or has waited `linger.ms`, whichever comes first. `linger.ms` defaults to 5 ms since Kafka 4.0; before that it was 0. For throughput, raise both and turn on `lz4` or `zstd`, since larger batches compress better. Each message then waits a few ms longer.
 
-## 3. A broken cluster hangs `send()` for 60 s?
+## 3. `max.block.ms` holds the calling thread when the cluster is down
 
-- The calling thread blocks up to `max.block.ms` without metadata or with a full buffer.
-- Lower `max.block.ms` for APIs that must answer fast, or write an **outbox** row in the DB and publish later.
+Without a connection to the cluster the producer can't fetch metadata, so `send()` waits on the very thread that is handling the request, for up to 60 seconds. A full buffer has the same effect.
 
-Very large messages (a 50 MB file): store the file in object storage and send a **reference** through Kafka (claim-check).
+Lower `max.block.ms` for APIs that must answer quickly. If the event must not be lost, write it to an outbox table in the same transaction as the order and publish it later.
 
 ## Follow-up questions
 
-- **Which metrics matter?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
-- **Does `linger.ms=0` make it faster?** Each message leaves sooner, but small batches lower total throughput.
-- **Trap:** "When `send()` returns, the message is on the broker." It has only reached an in-memory buffer.
+- **Which metrics do you watch?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
+- **Can you send a 50 MB file through Kafka?** Better to put the file in object storage and send a reference to it (claim-check).
+- **Trap:** If you call `send()` and ignore the `Future`, send errors go unnoticed. The API reports success while the event never reached the broker.

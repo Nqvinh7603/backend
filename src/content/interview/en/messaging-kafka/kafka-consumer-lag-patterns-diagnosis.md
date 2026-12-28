@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Read lag **per partition and over time**, then compare the **incoming rate** with the **processing rate**. Each chart shape points to a group of causes, so diagnose before you scale.
+Read lag per partition and over time, then compare the incoming rate with the processing rate. Each chart shape has its own group of causes, so diagnose before you scale.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Look at lag per partition, not just the total.
+1. Look at lag per partition; the total hides problems.
 2. A stuck offset is different from a slow one.
 3. A sawtooth is usually rebalancing.
 
-## 1. The first command
+## 1. Comparing `CURRENT-OFFSET` between two runs
+
+Run this command twice, a minute apart:
 
 ```bash
 kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group order-sync
@@ -51,11 +53,9 @@ kafka-consumer-groups.sh --bootstrap-server kafka:9092 --describe --group order-
 # 3          120400          188900          68500  consumer-2-...
 ```
 
-Run it twice a minute apart: does `CURRENT-OFFSET` move, and by how much?
+Partition 3 has 68,500 messages waiting. If `CURRENT-OFFSET` is still 120400 the second time, the consumer is stuck. If it grows, but more slowly than `LOG-END-OFFSET`, the consumer is working and just can't keep up.
 
-## 2. Four common shapes
-
-Like queues at four checkouts: all four long, one long, one not moving at all, or the whole shop closing and reopening.
+## 2. Looking up the cause by the shape of the lag chart
 
 | Shape | Usually | Look at |
 |---|---|---|
@@ -64,12 +64,14 @@ Like queues at four checkouts: all four long, one long, one not moving at all, o
 | One partition, not moving | a bad message retried forever, a hung thread | error log, thread dump |
 | Sawtooth | repeated rebalances | join/leave group logs |
 
-## 3. What to alert on
+A sawtooth often comes with the log line `consumer poll timeout has expired`: a batch ran past `max.poll.interval.ms`, the consumer left the group, and lag built up while partitions were reassigned.
 
-Turn lag into **seconds** (an exporter estimates the wait time) and alert when it **keeps rising for several minutes**, not on a fixed offset count.
+## 3. Alerting on seconds of delay
+
+10,000 messages may be two seconds of work on one topic and an hour on another. Use an exporter to turn lag into waiting time, and alert when it keeps rising for several minutes.
 
 ## Follow-up questions
 
-- **Lag rising, add consumers right away?** See [consumer lag and scaling](https://steelreed.com/en/interview/messaging-kafka/kafka-consumer-lag-scaling/).
-- **A poison message blocks a partition?** Send it to a DLQ after a few tries; see [poison pills and DLQs](https://steelreed.com/en/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
-- **Trap:** watching the group's total lag. One stuck partition hides behind the others at 0.
+- **Lag is rising, so do you add consumers right away?** That only helps when lag is even and there are fewer consumers than partitions; see [consumer lag and scaling](https://steelreed.com/en/interview/messaging-kafka/kafka-consumer-lag-scaling/).
+- **What if a bad message blocks a partition?** Send it to a DLQ after a few tries; see [poison pills and DLQs](https://steelreed.com/en/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).
+- **Trap:** If you only watch the group's total lag, it is easy to miss one stuck partition while all the others sit near 0.

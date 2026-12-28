@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JIT** dịch **code chạy nhiều** sang mã máy tối ưu: interpreter → **C1** → **C2**. Vì vậy service mới khởi động **chạy chậm lúc đầu**, và benchmark tự viết **đo sai**.
+JIT dịch code chạy nhiều sang mã máy: interpreter, rồi C1, rồi C2. Vì vậy service vừa khởi động chạy chậm lúc đầu, và benchmark tự viết dễ đo lẫn cả giai đoạn đó.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,29 @@ flowchart TD
   S -->|"che warm-up"| R["Readiness probe, slow start<br/>CDS/AOT cache"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Code nóng được dịch dần: C1 rồi C2.
 2. Pod mới chậm; dùng readiness probe, AOT cache.
 3. Benchmark bằng JMH.
 
-## 1. JIT chạy thế nào?
+## 1. JIT đưa method từ interpreter lên C1 rồi C2
 
-Giống người mới vào nghề: lúc đầu đọc hướng dẫn từng bước (interpreter), làm nhiều thì thuộc lòng và làm nhanh (mã máy).
+Ngay sau deploy, cùng một endpoint có thể chậm gấp nhiều lần rồi tự nhanh dần. Lúc mới chạy, JVM thực thi bytecode từng lệnh bằng interpreter và đếm số lần gọi mỗi method.
 
-| Tầng | Làm gì | Khi nào |
-|---|---|---|
-| Interpreter | chạy từng lệnh bytecode | lúc đầu |
-| C1 | dịch nhanh, tối ưu nhẹ | method bắt đầu "ấm" |
-| C2 | tối ưu mạnh | code thật sự nóng |
+Method được gọi đủ nhiều thì C1 dịch nhanh ra mã máy, tối ưu ít. Nếu nó vẫn được gọi liên tục, C2 dịch lại với tối ưu mạnh hơn, dựa trên số liệu thu được lúc chạy.
 
-## 2. Warm-up ảnh hưởng production ra sao?
+## 2. Giảm ảnh hưởng của warm-up khi deploy
 
-Ngay sau deploy, latency có thể cao gấp nhiều lần. Cách giảm:
+- Readiness probe chỉ báo sẵn sàng sau khi đã gọi thử các endpoint chính.
+- Tăng traffic dần cho pod mới bằng slow start hoặc canary.
+- Dùng AOT cache (Java 24+) để khỏi nạp class lại từ đầu; Java 25 lưu thêm profile cho JIT.
 
-- **Readiness probe** chỉ báo sẵn sàng sau khi đã gọi thử các endpoint chính.
-- **Tăng traffic dần** cho pod mới (slow start, canary).
-- **AOT cache** (Java 24+, Java 25 lưu thêm profile cho JIT) để nạp class sẵn.
-- GraalVM native image khi cần khởi động tính bằng mili giây.
+Nếu cần khởi động tính bằng mili giây thì xét GraalVM native image, đổi lại build lâu hơn.
 
-## 3. Vì sao benchmark tự viết đo sai?
+## 3. JMH tách warm-up khỏi kết quả benchmark
 
-JIT có thể bỏ code mà kết quả không ai dùng, và các lần đầu còn chạy interpreter. **JMH** lo warm-up và chặn việc bỏ code:
+Vòng lặp đo bằng `System.nanoTime()` gộp cả những lần chạy bằng interpreter. JIT còn có thể bỏ hẳn đoạn code mà kết quả không ai dùng, khi đó bạn đang đo một vòng lặp rỗng. JMH chạy warm-up riêng, còn `Blackhole` nhận kết quả để JIT không bỏ code:
 
 ```java
 @Benchmark
@@ -74,6 +67,6 @@ public void parse(Blackhole bh) { bh.consume(Integer.parseInt("12345")); }
 
 ## Câu hỏi nối tiếp
 
-- **Phân biệt warm-up với bug?** Latency cao lặp lại ngay sau mỗi deploy rồi tự hết là warm-up.
-- **Giới hạn CPU thấp ảnh hưởng gì?** Thread JIT tranh CPU với request, warm-up kéo dài.
-- **Bẫy:** "Chạy vòng lặp 1000 lần rồi lấy trung bình là đủ." Thiếu warm-up, kết quả có thể sai gấp nhiều lần.
+- **Phân biệt warm-up với bug thế nào?** Latency tăng ngay sau mỗi lần deploy rồi tự giảm thường là warm-up.
+- **Giới hạn CPU thấp ảnh hưởng gì?** Thread JIT tranh CPU với request nên warm-up kéo dài.
+- **Bẫy:** Chạy vòng lặp 1000 lần rồi lấy trung bình vẫn tính cả những lần chưa được JIT dịch, nên kết quả có thể lệch nhiều lần.

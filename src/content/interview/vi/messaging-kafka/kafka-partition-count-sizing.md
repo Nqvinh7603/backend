@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tính từ throughput mục tiêu**: lấy số lớn hơn giữa throughput chia sức một partition và throughput chia sức một consumer, rồi **nhân hệ số tăng trưởng**. Đừng tạo thật nhiều: thường **6–60** là đủ.
+Lấy throughput mục tiêu chia cho sức một partition, rồi chia cho sức một consumer. Chọn số lớn hơn và nhân hệ số tăng trưởng. Phần lớn topic chỉ cần 6–60 partition.
 
 ```mermaid
 flowchart TD
@@ -42,25 +42,24 @@ flowchart TD
 2. Nhân trước hệ số tăng trưởng.
 3. Quá nhiều partition cũng tốn.
 
-## 1. Tính cho một topic mới thế nào?
+## 1. Topic 60 MB/s cần ít nhất 12 partition
 
-Giống mở quầy thu ngân: đếm khách mỗi giờ, chia cho sức một quầy, rồi chừa thêm cho mùa cao điểm.
+Load test cho hai con số: một partition ghi được 10 MB/s, một consumer xử lý được 5 MB/s. Phía ghi cần 60 / 10 = 6 partition. Phía đọc cần 60 / 5 = 12 consumer.
 
-- 60 MB/s, một partition ghi 10 MB/s: cần 6. Một consumer xử lý 5 MB/s: cần 12.
-- Mỗi partition chỉ một consumer trong group, nên lấy **12**.
-- Nhân hệ số tăng trưởng 2–3 năm, vì tăng partition sau này **phá thứ tự theo key**.
-- Đo sức consumer bằng **load test**, không đoán.
+Trong một group, mỗi partition chỉ giao cho một consumer. Với 6 partition thì chỉ 6 consumer có việc, cả group xử lý được 30 MB/s. Vậy lấy 12.
 
-## 2. Quá nhiều partition tốn gì?
+## 2. Nhân hệ số tăng trưởng trước khi tạo topic
 
-- Batch nhỏ hơn, nén kém hơn.
-- Broker chết thì nhiều leader phải bầu lại, **failover chậm**.
-- Rebalance nặng, tốn file handle và bộ nhớ.
+Dự kiến lưu lượng gấp đôi trong 2–3 năm thì tạo luôn 24 partition. Để sau này mới tăng từ 12 lên 24 thì key bị chia lại: đơn `A-17` đang ở partition 5 có thể chuyển sang partition 17, và event của đơn đó không còn chắc đúng thứ tự. Kafka cũng không cho giảm số partition.
 
-Chọn số **chia hết cho nhiều số** (12, 24, 48) để chia đều khi số consumer thay đổi.
+Nên chọn số chia hết cho nhiều số. Với 24 partition thì 6, 8 hay 12 consumer đều chia hết.
+
+## 3. Chi phí khi topic có quá nhiều partition
+
+Cùng lượng message mà chia cho nhiều partition hơn thì mỗi batch nhỏ lại và nén kém đi. Broker chết thì nhiều partition phải bầu lại leader, nên phục hồi lâu hơn. Rebalance cũng nặng hơn, broker tốn thêm file handle và bộ nhớ.
 
 ## Câu hỏi nối tiếp
 
-- **Consumer nhiều hơn partition thì sao?** Phần dư ngồi không.
-- **Trả lời sao cho thuyết phục?** Đưa phép tính cụ thể, không đưa con số cảm tính.
-- **Bẫy:** "Nhiều partition hơn luôn nhanh hơn." Qua một ngưỡng, độ trễ và chi phí vận hành tăng nhanh hơn throughput.
+- **Consumer nhiều hơn partition thì sao?** Phần dư ngồi chờ, chỉ có việc khi consumer khác chết.
+- **Chưa có số đo thì trả lời thế nào?** Nêu giả định về throughput, tính từ đó rồi load test để chỉnh lại.
+- **Bẫy:** Tạo vài trăm partition cho chắc không làm topic nhỏ nhanh hơn. Batch nhỏ đi, độ trễ và công vận hành đều tăng.
