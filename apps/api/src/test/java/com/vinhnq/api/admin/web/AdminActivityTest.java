@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,9 @@ class AdminActivityTest extends IntegrationTestSupport {
 
 	private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
+	/** Three days apart: a test also reads the day before and after its own. A random day once hit another test's. */
+	private static final AtomicInteger NEXT_DAY = new AtomicInteger();
+
 	private AppUser owner;
 
 	private LocalDate day;
@@ -37,7 +41,7 @@ class AdminActivityTest extends IntegrationTestSupport {
 	@BeforeEach
 	void setUp() {
 		owner = existingUser(SystemRole.OWNER);
-		day = LocalDate.of(2040, 1, 1).plusDays(ThreadLocalRandom.current().nextInt(0, 20_000));
+		day = LocalDate.of(2040, 1, 1).plusDays(3L * NEXT_DAY.getAndIncrement());
 	}
 
 	@Test

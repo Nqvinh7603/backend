@@ -314,11 +314,14 @@ class CodeRunTest extends IntegrationTestSupport {
 			.getContentAsString();
 		for (Exercise any : catalog.all()) {
 			for (TestCase hidden : any.hidden()) {
-				// Every string contains the empty one: a test with no input has nothing to leak.
-				if (!hidden.input().isEmpty()) {
-					assertThat(body).doesNotContain(json.writeValueAsString(hidden.input()).replaceAll("^\"|\"$", ""));
+				for (String secret : List.of(hidden.input(), hidden.expected())) {
+					// Every string contains the empty one: a test with no input has nothing to leak. Another exercise's
+					// "1" also turns up in this one's public examples by chance, so only longer data counts there.
+					boolean own = any.slug().equals(SLUG);
+					if (own ? !secret.isEmpty() : secret.length() >= 6) {
+						assertThat(body).doesNotContain(json.writeValueAsString(secret).replaceAll("^\"|\"$", ""));
+					}
 				}
-				assertThat(body).doesNotContain(json.writeValueAsString(hidden.expected()).replaceAll("^\"|\"$", ""));
 			}
 		}
 		mvc.perform(get("/api/code/exercises/no-such-exercise").with(signedInAs(user))).andExpect(status().isNotFound());
