@@ -27,7 +27,7 @@
 @keyframes me-rise { from { transform: scaleY(0); } }
 
 /* Ba việc tiếp theo. */
-.me-jobs { display: grid; gap: 12px; }
+.me-jobs { display: grid; gap: 12px; margin-top: 14px; }
 .me-job { position: relative; display: flex; min-width: 0; min-height: 168px; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); padding: 16px 20px 12px; outline-offset: 2px; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out); }
 .me-job-main { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 18px; font-weight: 600; line-height: 25px; text-wrap: pretty; overflow-wrap: anywhere; }
 .me-job-more { display: -webkit-box; overflow: hidden; margin-top: 4px; padding-right: 96px; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 14px; line-height: 20px; color: var(--muted-foreground); }
