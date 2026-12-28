@@ -7,7 +7,7 @@ const strings = {
   vi: {
     title: "Kiểm tra trình độ Java backend",
     band: { questions: "câu trắc nghiệm", seconds: "giây mỗi câu", areas: "mảng kiến thức", start: "Bắt đầu", rounds: "Hai vòng", total: "~45 phút cả hai vòng" },
-    lead: "Hai vòng như một buổi phỏng vấn thật: 20 câu trắc nghiệm từ Java core tới system design, rồi một bài code chạy test thật. Biết ngay bạn đang ở Junior, Middle hay Senior và còn hổng ở đâu.",
+    lead: "Hai vòng như một buổi phỏng vấn thật: 20 câu trắc nghiệm từ Java core tới system design, rồi một bài code chạy test thật. Làm xong biết mình đang ở Junior, Middle hay Senior và nên ôn phần nào trước.",
     metaDescription: "Thử 8 câu Java backend trong khoảng 3 phút, không cần đăng nhập. Muốn kết quả đầy đủ thì làm bài 20 câu có giờ: biết bạn ở Junior, Middle hay Senior, mảng nào cần ôn.",
     rounds: [
       { title: "Vòng 1: Trắc nghiệm", body: "20 câu từ Junior tới Senior, qua 7 mảng. Mỗi câu 60 giây, hết giờ tự sang câu sau.", meta: "~20 phút" },
@@ -149,7 +149,7 @@ const strings = {
   en: {
     title: "Java backend level test",
     band: { questions: "timed questions", seconds: "seconds each", areas: "areas", start: "Start", rounds: "Two rounds", total: "~45 min for both" },
-    lead: "Two rounds like a real interview: 20 timed questions from Java core to system design, then one coding problem graded by real tests. Find out whether you're Junior, Middle or Senior, and where the gaps are.",
+    lead: "Two rounds like a real interview: 20 timed questions from Java core to system design, then one coding problem graded by real tests. At the end you see whether you're at Junior, Middle or Senior level and what to study first.",
     metaDescription: "Try 8 Java backend questions in about 3 minutes, no login. For the full picture, take the timed 20-question test: Junior, Middle or Senior, and what to study.",
     rounds: [
       { title: "Round 1: Questions", body: "20 questions from Junior to Senior, across 7 areas. 60 seconds each; time-outs move on.", meta: "~20 min" },

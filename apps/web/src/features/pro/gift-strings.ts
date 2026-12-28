@@ -32,7 +32,7 @@ const strings = {
       expired: "Mã này đã hết hạn.",
       usedUp: "Mã này đã hết suất. Hẹn bạn ở đợt tặng sau.",
       alreadyUsed: "Bạn đã dùng mã này rồi.",
-      membersOnly: "Mã này dành cho thành viên mới chưa từng có Pro. Cảm ơn bạn đã đồng hành.",
+      membersOnly: "Mã này dành cho thành viên mới chưa từng có Pro.",
       holdExpired: "Mã đã hết hạn giữ chỗ: 7 ngày đã qua mà chưa đủ số câu và bài.",
       rateLimited: "Bạn thử hơi nhiều lần. Đợi vài phút rồi thử lại nhé.",
       unknown: "Chưa dùng được mã lúc này. Thử lại sau ít phút.",

@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     title: "Sổ tay",
-    lead: "Lý thuyết cốt lõi của từng chủ đề, đọc trong 5 phút trước khi luyện câu phỏng vấn.",
+    lead: "Mỗi chủ đề gói trong vài trang, đọc khoảng 5 phút để nhớ lại trước khi luyện câu phỏng vấn.",
     subject: "Chủ đề",
     page: (index: number, total: number) => `Trang ${index}/${total}`,
     blocks: (count: number) => `${count} khái niệm`,
@@ -58,7 +58,7 @@ const strings = {
   },
   en: {
     title: "Notebook",
-    lead: "The core theory of each topic, a 5-minute read before you practise the interview questions.",
+    lead: "Each topic in a few pages: about 5 minutes to refresh your memory before you practise the questions.",
     subject: "Topic",
     page: (index: number, total: number) => `Page ${index}/${total}`,
     blocks: (count: number) => `${count} concepts`,

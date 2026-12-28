@@ -71,7 +71,7 @@ export function SavedSkeleton({ locale }: { locale: Locale }) {
       <div className="mb-4 min-h-11" />
       <ul className="sv-list" aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => (
-          <li key={index} className="flex min-h-[88px] items-center border-t border-border px-4 first:border-t-0">
+          <li key={index} className="flex min-h-[72px] items-center border-t border-border px-4 first:border-t-0">
             <Skeleton className="h-5 w-2/3" />
           </li>
         ))}
