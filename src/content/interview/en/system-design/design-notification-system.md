@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Business services **don't call providers directly**; they call a **Notification API**, which pushes into **queues per channel and priority**; workers send within quota, retry transient errors, and send exhausted ones to a **DLQ**.
+Business services call a Notification API, which puts messages into queues by channel and priority. Workers send within quota and move a message to the DLQ once its retries run out.
 
 ```mermaid
 flowchart TD
@@ -35,39 +35,41 @@ flowchart TD
   W -->|"retries exhausted"| D["DLQ, alert"]
 ```
 
-
 **3 points to say:**
 
-1. Decouple from the business flow.
-2. Separate topics by priority: OTP never waits on marketing.
+1. Decouple sending from the business flow.
+2. Separate topics: OTPs never wait on marketing.
 3. At-least-once plus an idempotency key.
 
-## 1. What is the flow?
-
-Like a post office with its own express counter: urgent letters don't queue behind a truckload of flyers.
+## 1. Decoupling checkout from sending with an outbox and Kafka
 
 ```text
 order-service → outbox → Notification API → Kafka (otp | transactional | marketing)
   → worker → SMS/email/push provider
 ```
 
-16 million/day ≈ 185 messages/s, peak ~2,800/s. A slow provider **doesn't break checkout**.
+`order-service` writes the order and an outbox row in one transaction, then answers the customer. If the SMS provider is 30 seconds slow, the order still goes through and only the message is late.
 
-## 2. Which errors are retried?
+16 million messages a day is about 185 per second, with a peak near 2,800. Providers put a quota on the send rate, so a promotion of 5 million messages stays queued for a long time. With their own topic and workers, OTPs never stand behind it.
+
+## 2. Retrying only transient errors
 
 | Error | Handling |
 |---|---|
-| Timeout, 5xx, 429 | Retry with backoff + jitter |
-| 400, blocked number | No retry, mark failed |
-| Retries exhausted | **DLQ** (dead-letter queue), alert |
+| Timeout, 5xx, 429 | Retry with backoff and jitter |
+| 400, blocked number | No retry, mark as failed |
+| Retries exhausted | Move to the DLQ (dead-letter queue), alert |
 
-## 3. How do you avoid sending an OTP twice?
+Jitter is a random extra delay, so thousands of messages that failed together don't all retry in the same second.
 
-- Key `otp:{request_id}`, **`SET NX`** in Redis before sending.
-- Frequency caps ("3 promos/day") apply **only to marketing**, never to OTP.
+## 3. Preventing duplicate OTPs with `SET NX`
+
+Kafka can deliver a message twice. Before sending, the worker runs `SET otp:{request_id} 1 NX EX 300`. If the key can't be set, another worker already has this message, so skip it. If the provider returns a clear error, delete the key so the retry can still send.
+
+The cap of 3 promotions a day applies only to marketing. Apply it to OTPs by mistake and users can't log in.
 
 ## Follow-up questions
 
-- **SMS provider down?** Circuit breaker, switch to a backup provider.
-- **Are more consumers enough?** No; OTP still waits behind the backlog in a shared queue.
-- **Trap:** "Exactly-once with external providers." It doesn't exist; only at-least-once plus dedup.
+- **The SMS provider goes down?** A circuit breaker stops the calls and traffic moves to a backup provider.
+- **Is adding consumers to a shared queue enough?** No. OTPs still wait for the backlog ahead, and the quota still caps the send rate.
+- **Trap:** Don't promise exactly-once with an outside provider. When a call times out you can't tell whether the message went out, so at-least-once plus dedup is all you get.

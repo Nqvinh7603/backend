@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Stream over SSE** (the server pushes text piece by piece) so the first words appear in ~1 second. In front of the GPUs sit **token-based limits** and **per-plan queues**.
+The chat API pushes text to the client piece by piece over SSE. In front of the GPUs sit a token limit per plan and a queue that serves paid plans first.
 
 ```mermaid
 flowchart TD
@@ -39,30 +39,30 @@ flowchart TD
 
 1. Stream so the first words show early.
 2. Limit by tokens, not by requests.
-3. Per-plan queues shield scarce GPUs.
+3. Per-plan queues protect the GPUs under overload.
 
-## 1. Why stream?
+## 1. Streaming the answer over SSE
 
-Like a storyteller speaking sentence by sentence instead of going silent for 30 seconds and then reading it all. A 500-token answer takes 10–20 seconds; streamed, the first word appears in ~1 second. SSE connections stay open long, so use virtual threads or WebFlux instead of tying up classic threads.
+The model needs 10–20 seconds to generate 500 tokens. If you wait for all of them, the user stares at an empty screen the whole time. Push each piece over SSE and they start reading after about 1 second, even though the total time is the same.
 
-## 2. How is cost estimated?
+The price is a connection held open for 10–20 seconds per answer. Use virtual threads or WebFlux so thousands of waiting connections don't use up the server's threads.
 
-| Measure | Example |
-| --- | --- |
-| Tokens per turn | 2,000 in + 500 out |
-| Turns per day | 1 million users × 10 = 10 million |
-| Tokens per day | ~25 billion: the number that sets the bill |
+## 2. Estimating 25 billion tokens a day
 
-Cut it: trim long history (summarise), **prompt caching** for the system part, a small model for easy questions.
+Say one turn has 2,000 tokens in, history included, and 500 out. A million users with 10 turns a day make 10 million turns, or 25 billion tokens. That number sets the bill, so the limit should also count input and output tokens per minute for each plan.
 
-## 3. GPUs overloaded?
+There are three ways to bring it down:
 
-- Bounded queue; when full, return `429` with a retry time.
-- Paid plans first; the free plan can fall back to a cheaper model.
-- Provider errors: switch to a backup, see [provider outages](https://steelreed.com/en/interview/ai-llm/llm-provider-outage-fallback/).
+- Summarise long history before sending it back to the model.
+- Turn on prompt caching for the system prompt.
+- Route easy questions to a small model.
+
+## 3. A bounded queue for GPU overload
+
+An endless queue only makes everyone wait until they time out. Put a bound on it and return `429` with `Retry-After` when it is full. Paid plans are taken first, and the free plan can move to a cheaper model. If the model provider fails, switch to a backup; see [handling provider outages](https://steelreed.com/en/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## Follow-up questions
 
-- **The user closes the tab mid-answer?** Cancel the model call so you don't pay for unused tokens.
-- **When to save messages?** Save the question at once, the answer when the stream ends or is cut.
-- **Trap:** "Limiting requests is enough." One 100k-token prompt costs as much as hundreds of normal requests.
+- **The user closes the tab mid-answer?** Cancel the model call right away, or you keep paying for tokens nobody reads.
+- **When do you save messages?** Save the question on arrival and the answer when the stream ends or is cut.
+- **Trap:** If you limit only the number of requests, a 100k-token prompt passes as easily as a "hello", yet it uses as many tokens as 40 of the turns above.

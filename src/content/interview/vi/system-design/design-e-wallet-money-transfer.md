@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chuyển tiền là **một transaction ACID**: **khoá hai tài khoản theo thứ tự id**, kiểm số dư, ghi hai bút toán **double-entry**, lưu **`Idempotency-Key` unique**; sự kiện ra ngoài đi qua **outbox**.
+Mỗi lần chuyển tiền là một transaction ACID: khoá hai tài khoản theo thứ tự id, kiểm số dư, ghi hai bút toán double-entry, lưu `Idempotency-Key` unique. Sự kiện đi qua outbox.
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,19 @@ flowchart TD
   E --> O["Commit cùng outbox"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Khoá theo thứ tự id để tránh deadlock.
 2. Idempotency key unique trong DB.
-3. Tiền là số nguyên, không `double`.
+3. Tiền là số nguyên, không dùng `double`.
 
-## 1. Vì sao khoá theo thứ tự id?
+## 1. Khoá hai tài khoản theo id tăng dần để tránh deadlock
 
-Giống hai người cùng giành hai cái ghế: nếu ai cũng phải chạm ghế số nhỏ trước thì không ai kẹt chờ nhau.
+Tài khoản 7 chuyển cho tài khoản 12, đúng lúc 12 chuyển lại cho 7. Nếu lệnh nào cũng khoá người gửi trước, lệnh thứ nhất giữ 7 và chờ 12, lệnh thứ hai giữ 12 và chờ 7. Hai bên kẹt tới khi database phát hiện deadlock và huỷ một bên.
 
-A→B khoá A rồi chờ B, B→A khoá B rồi chờ A: **deadlock**. Khoá theo id tăng dần thì cả hai cùng khoá tài khoản nhỏ hơn trước.
+Khoá theo id tăng dần thì cả hai cùng xin tài khoản 7 trước. Lệnh tới sau chờ ở đó, chưa giữ gì mà lệnh kia cần, nên không có vòng chờ.
 
-## 2. Code chuyển tiền
+## 2. Số dư, bút toán và outbox trong cùng một transaction
 
 ```java
 @Transactional
@@ -66,14 +63,14 @@ public Transfer transfer(String key, long from, long to, long amount) {
 }
 ```
 
-**Double-entry**: mỗi transfer có một bút ghi nợ và một bút ghi có, tổng **bằng 0**.
+Số dư được đọc sau khi đã khoá, nên không lệnh nào sửa được nó giữa lúc kiểm và lúc trừ. Double-entry nghĩa là mỗi lần chuyển có một bút ghi nợ và một bút ghi có, cộng lại bằng 0. Trước đó phải kiểm `amount > 0` và `from != to`.
 
-## 3. Idempotency làm ở đâu?
+## 3. Unique constraint chặn hai request trùng `Idempotency-Key`
 
-**Unique constraint** trong DB để chính DB chặn hai request song song: bên thua bị rollback, gửi lại thì nhận kết quả cũ. Kiểm trước khi vào: `amount > 0`, `from != to`. Cùng key nhưng nội dung khác trả **422**.
+Người dùng bấm hai lần, hai request song song có thể cùng chưa thấy key. Unique constraint chỉ cho một bên ghi được. Bên thua rollback, gửi lại thì nhận kết quả cũ. Cùng key mà số tiền hay người nhận khác đi thì trả 422.
 
 ## Câu hỏi nối tiếp
 
-- **Chuyển giữa hai ngân hàng?** Saga + outbox, đối soát cuối ngày.
-- **Ví merchant quá nóng?** Chia sub-account.
-- **Bẫy:** "`@Transactional` là đủ." Không khoá hay version thì vẫn bị lost update.
+- **Chuyển giữa hai ngân hàng thì sao?** Dùng saga với outbox, đối soát cuối ngày.
+- **Ví merchant nhận tiền liên tục, khoá bị tranh nhiều?** Chia thành nhiều sub-account, số dư là tổng của chúng.
+- **Bẫy:** Chỉ gắn `@Transactional` mà không khoá dòng hay kiểm version thì hai lệnh cùng đọc một số dư cũ, lệnh sau ghi đè lệnh trước (lost update).

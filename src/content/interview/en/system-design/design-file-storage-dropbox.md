@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Split files into **4 MB chunks** named by their **content hash**. Chunks live in S3, **metadata** (which chunks make a file, which version) lives in the DB.
+The client splits a file into 4 MB chunks named by content hash. Chunks live in S3, while the DB keeps the metadata: which chunks make up a file and which version it is on.
 
 ```mermaid
 flowchart TD
@@ -36,31 +36,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. Hash-named chunks: upload only changes, dedup for free.
-2. Bytes go straight to S3; servers hold only metadata.
+1. Upload only changed chunks, store nothing twice.
+2. Bytes go straight to S3.
 3. On a conflict, keep both copies.
 
-## 1. Why chunk?
+## 1. 4 MB chunks mean only the edited part is uploaded
 
-Like moving house with numbered boxes: change one item and you carry back one box. Chunks with the same hash (same content, even from other users) are stored once: **dedup** (deduplication).
+A 200 MB file splits into 50 chunks. Replace a line with one of the same length and only one chunk gets a new hash, so the client sends 4 MB instead of the whole file.
 
-## 2. The upload flow?
+Chunks with the same hash, even from other users, are stored once. This is called deduplication, or dedup.
 
-1. The client sends its list of chunk hashes; the server returns those it lacks.
-2. The client uploads missing chunks to S3 with a **presigned URL** (a pre-signed link that expires in minutes).
-3. The client commits: a new `file_version` points to the chunk list.
+## 2. Uploading missing chunks to S3 with presigned URLs
 
-## 3. Sync and conflicts?
+1. The client sends its list of hashes; the server returns the ones it doesn't have.
+2. The client uploads those chunks to S3 through presigned URLs (links signed in advance that expire within minutes).
+3. The client reports that it is done; the server creates a new `file_version` pointing at the chunk list.
 
-| Situation | How |
-| --- | --- |
-| Other devices must know | long polling or WebSocket says "new version" |
-| Two devices edit one version | conditional write `version = ?`; the loser saves a "conflicted copy" |
-| Offline | the client queues changes and sends them later |
+A 10 GB file has 2,560 chunks. If the network drops during step 2, the client resends the hash list and continues with the missing ones.
+
+## 3. Syncing devices and handling two edits of one version
+
+When a new version exists, the server tells the other devices over WebSocket or long polling. An offline device queues its changes and sends them later.
+
+Suppose a laptop and a phone both edit version 5. The server writes with the condition `version = 5`, so the first to arrive creates version 6 and the second is rejected. The second device saves its file as a "conflicted copy" for the user to merge.
 
 ## Follow-up questions
 
-- **When are chunks deleted?** Reference counting; chunks no version points to are cleaned up after a few days.
-- **Insert 1 byte at the start?** With fixed-size chunks every later chunk shifts and its hash changes; cut chunks by content (rolling hash).
-- **A 10 GB file?** Multipart upload, resuming from the unfinished chunk.
-- **Trap:** "Stream files through the app server." It wastes bandwidth and threads; let the client talk to S3 directly.
+- **When are chunks deleted?** Once no version points to them; wait a few days, then clean up.
+- **What if one byte is inserted at the start?** Fixed-size chunks all shift and every hash changes. Cutting by content (a rolling hash) changes only the first few.
+- **Trap:** Streaming files through the app server ties up its bandwidth and connections.

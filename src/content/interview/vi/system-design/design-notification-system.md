@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Service nghiệp vụ **không gọi thẳng nhà cung cấp** mà gọi **Notification API**, đẩy vào **hàng đợi theo kênh và ưu tiên**; worker gửi dưới quota, retry lỗi tạm thời, hết lượt thì vào **DLQ**.
+Service nghiệp vụ gọi Notification API, API đẩy tin vào hàng đợi theo kênh và ưu tiên. Worker gửi trong quota, hết lượt retry thì chuyển vào DLQ.
 
 ```mermaid
 flowchart TD
@@ -35,41 +35,41 @@ flowchart TD
   W -->|"hết lượt retry"| D["DLQ, alert"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Tách khỏi luồng nghiệp vụ.
-2. Topic riêng theo ưu tiên: OTP không chờ marketing.
+2. Topic riêng: OTP không chờ marketing.
 3. At-least-once cộng idempotency key.
 
-## 1. Luồng đi thế nào?
-
-Giống bưu điện có quầy chuyển phát nhanh riêng: thư khẩn không phải xếp sau xe tải quảng cáo.
+## 1. Tách việc gửi tin khỏi đặt hàng bằng outbox và Kafka
 
 ```text
 order-service → outbox → Notification API → Kafka (otp | transactional | marketing)
   → worker → nhà cung cấp SMS/email/push
 ```
 
-16 triệu tin/ngày ≈ 185 tin/s, đỉnh ~2.800 tin/s. Nhà cung cấp chậm thì **không kéo hỏng đặt hàng**.
+`order-service` ghi đơn hàng và một dòng outbox trong cùng transaction rồi trả lời khách. Nhà cung cấp SMS chậm 30 giây thì đơn vẫn đặt xong, chỉ có tin nhắn tới muộn.
 
-## 2. Lỗi nào retry?
+16 triệu tin mỗi ngày là khoảng 185 tin/s, đỉnh khoảng 2.800 tin/s. Tốc độ gửi bị quota giới hạn, nên đợt khuyến mãi 5 triệu tin phải xếp hàng rất lâu. OTP có topic và worker riêng thì không phải chờ.
+
+## 2. Chỉ retry lỗi tạm thời
 
 | Lỗi | Xử lý |
 |---|---|
-| Timeout, 5xx, 429 | Retry có backoff + jitter |
+| Timeout, 5xx, 429 | Retry có backoff và jitter |
 | 400, số bị chặn | Không retry, đánh dấu thất bại |
-| Hết lượt | **DLQ** (hàng đợi lỗi), alert |
+| Hết lượt retry | Chuyển vào DLQ (hàng đợi lỗi), alert |
 
-## 3. Không gửi OTP hai lần thế nào?
+Jitter là khoảng chờ ngẫu nhiên, để các tin lỗi cùng lúc không gửi lại cùng một giây.
 
-- Key `otp:{request_id}`, **`SET NX`** trong Redis trước khi gửi.
-- Giới hạn tần suất ("3 tin khuyến mãi/ngày") **chỉ áp cho marketing**, không áp cho OTP.
+## 3. Chống gửi trùng OTP bằng `SET NX`
+
+Kafka có thể giao trùng tin. Trước khi gửi, worker chạy `SET otp:{request_id} 1 NX EX 300`. Không đặt được key thì bỏ qua, vì tin đã có worker xử lý. Nhà cung cấp báo lỗi thì xoá key để còn retry được.
+
+Giới hạn 3 tin khuyến mãi mỗi ngày chỉ áp cho marketing. Áp nhầm vào OTP là người dùng không đăng nhập được.
 
 ## Câu hỏi nối tiếp
 
-- **Nhà cung cấp SMS chết?** Circuit breaker, chuyển sang nhà dự phòng.
-- **Thêm consumer có đủ không?** Không; OTP vẫn chờ phần tồn phía trước trong cùng hàng đợi.
-- **Bẫy:** "Exactly-once với nhà cung cấp ngoài." Không có; chỉ có at-least-once cộng dedup.
+- **Nhà cung cấp SMS ngừng hoạt động?** Circuit breaker chuyển sang nhà dự phòng.
+- **Thêm consumer cho hàng đợi chung có đủ không?** Không. OTP vẫn chờ phần tồn phía trước, và quota vẫn giới hạn tốc độ gửi.
+- **Bẫy:** Đừng hứa exactly-once với nhà cung cấp ngoài. Lời gọi timeout thì không biết tin đã đi hay chưa, nên chỉ có at-least-once cộng chống trùng.

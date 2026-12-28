@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Frontier** (kho URL chờ tải) chia **hàng đợi theo host**, mỗi host một nhịp. URL đã thấy chặn bằng **Bloom filter**, trang trùng chặn bằng **hash nội dung**.
+Frontier là kho URL chờ tải, giữ một hàng đợi cho mỗi host và cho tải theo nhịp của host đó.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Bloom filter chặn URL cũ, hash chặn trang trùng.
 3. ~400 trang/s, ~100 TB/tháng.
 
-## 1. Ước lượng ra con số nào?
+## 1. Ước lượng 400 trang/s và 100 TB mỗi tháng
 
-Giống người phát tờ rơi: không gõ cửa một nhà 100 lần một phút. 1 tỷ trang/tháng ≈ **400 trang/s**; trang ~100 KB ≈ **100 TB/tháng**: lưu ở object storage, không ở DB.
+Một tháng có khoảng 2,6 triệu giây, nên 1 tỷ trang là gần 400 trang mỗi giây. Mỗi trang khoảng 100 KB thì tốn chừng 100 TB, nên HTML nằm ở object storage như S3, DB chỉ giữ URL và trạng thái.
 
-## 2. Frontier gồm gì?
+## 2. Frontier chia hàng đợi theo host để không làm sập site
 
-- **Ưu tiên**: trang hay đổi, trang quan trọng được tải trước.
-- **Theo host**: mỗi host một hàng, worker chỉ lấy host đã tới lượt (cách 1–5 giây).
-- **robots.txt**: cache theo host, tôn trọng `Disallow` và `Crawl-delay`.
+Giả sử hàng đợi chung có 2 triệu URL của cùng một domain. 500 worker cùng gọi một site thì site có thể sập, IP của crawler bị chặn.
 
-## 3. Chống trùng và bẫy?
+Vì vậy mỗi host có hàng riêng, một kết nối, hai lần tải cách nhau 1–5 giây. Cache robots.txt theo host và làm theo `Disallow`, `Crawl-delay`. Trang quan trọng hoặc hay đổi được tải trước.
 
-| Vấn đề | Cách làm |
-| --- | --- |
-| URL đã thấy | chuẩn hoá URL, Bloom filter (thi thoảng báo nhầm "đã thấy", chấp nhận) |
-| Nội dung trùng | hash nội dung; gần trùng dùng SimHash |
-| Bẫy lịch vô tận | giới hạn độ sâu và số trang mỗi host |
+## 3. Loại URL trùng, nội dung trùng và trang sinh vô tận
+
+`example.com/a` và `example.com/a#top` là một trang, nên chuẩn hoá URL trước khi hỏi Bloom filter. Bloom filter tốn ít RAM nhưng thỉnh thoảng báo nhầm "đã thấy" và bỏ sót một trang, chấp nhận được.
+
+Hai URL khác nhau có thể trả về cùng nội dung, nên so hash trước khi lưu. Trang chỉ khác vài chữ thì dùng SimHash. Trang lịch có nút "tháng sau" vô tận, nên phải giới hạn độ sâu và số trang mỗi host.
 
 ## Câu hỏi nối tiếp
 
-- **Worker chết giữa chừng?** URL lấy ra có lease; hết hạn thì trả lại frontier.
-- **Tải lại khi nào?** Theo tần suất đổi: báo mỗi giờ, trang tĩnh mỗi tháng.
-- **Bẫy:** "Thêm worker là nhanh hơn." Nút thắt là nhịp mỗi host; cần nhiều host song song.
+- **Worker chết khi đang tải thì sao?** URL lấy ra có lease, hết hạn thì quay lại frontier.
+- **Khi nào tải lại một trang?** Theo tần suất thay đổi: trang báo mỗi giờ, trang tĩnh mỗi tháng.
+- **Bẫy:** Thêm worker chưa chắc nhanh hơn, vì mỗi host có nhịp riêng. Mỗi host 2 giây một trang thì 400 trang/s cần khoảng 800 host song song.

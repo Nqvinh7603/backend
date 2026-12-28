@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lưu job vào **bảng có index theo `run_at`**; poller lấy job tới hạn bằng **`SKIP LOCKED`**, gắn **lease** (hạn giữ) rồi đẩy sang queue. Job phải **idempotent**.
+Job nằm trong bảng có index theo `run_at`. Mỗi giây, poller lấy job tới hạn, ghi hạn giữ (lease) rồi đẩy sang queue cho worker.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,40 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. SKIP LOCKED: nhiều poller không giành nhau.
-2. Lease hết hạn thì nhận lại: không mất job.
-3. At-least-once, nên job idempotent.
+1. `SKIP LOCKED`: nhiều poller không giành nhau một job.
+2. Lease hết hạn thì nhận lại job.
+3. At-least-once, nên job phải idempotent.
 
-## 1. Vì sao không `@Scheduled` quét bảng?
+## 1. Tải trung bình 115 job/s, đỉnh 8 giờ sáng gấp 10
 
-Giống hộp nhắc việc theo ngày: mỗi sáng chỉ mở ngăn của hôm nay. 10 triệu job/ngày ≈ 115 job/s, đỉnh 8 giờ sáng gấp 10 lần. Mọi instance cùng `@Scheduled` thì chạy trùng; một instance thì chết là dừng cả hệ thống.
+10 triệu lời nhắc chia cho 86.400 giây ra khoảng 115 job mỗi giây. Nhiều người đặt nhắc vào 8 giờ sáng, giả sử đỉnh gấp 10 thì là 1.150 job mỗi giây.
 
-## 2. Lấy job thế nào?
+Nếu chỉ một instance chạy `@Scheduled` quét bảng, instance đó chết là không ai được nhắc. Bật trên mọi instance mà không khoá dòng thì hai máy đọc trúng cùng một job và người dùng nhận hai tin. Vì vậy cho nhiều poller chạy song song và để database chia dòng.
+
+## 2. Poller nhận job bằng `SKIP LOCKED` và lease 5 phút
 
 ```sql
+-- trong một transaction
 SELECT id FROM job WHERE status = 'PENDING' AND run_at <= now()
 ORDER BY run_at LIMIT 500 FOR UPDATE SKIP LOCKED;
--- rồi UPDATE status = 'RUNNING', lease_until = now() + 5 phút
+UPDATE job SET status = 'RUNNING', lease_until = now() + interval '5 minutes'
+WHERE id = ANY(:ids);
+
+-- chạy định kỳ: trả job quá hạn giữ về hàng chờ
+UPDATE job SET status = 'PENDING'
+WHERE status = 'RUNNING' AND lease_until < now();
 ```
 
-## 3. Khi quy mô lớn hơn?
+Dòng đang bị poller khác khoá thì `SELECT` bỏ qua, không đứng chờ. Câu cuối cứu job của worker đã chết, và cả job đã đổi trạng thái nhưng chưa kịp vào queue.
 
-| Vấn đề | Cách làm |
-| --- | --- |
-| Bảng quá lớn | chia partition theo ngày, xoá partition cũ |
-| Job sắp tới hạn | Redis sorted set theo giờ chạy, lấy bằng `ZRANGEBYSCORE` |
-| Huỷ, dời lịch | cập nhật `run_at` có điều kiện theo `version` |
+## 3. Chia partition theo ngày khi bảng job phình to
+
+Bảng thêm 10 triệu dòng mỗi ngày, nên chia theo ngày của `run_at` và xoá cả partition cũ. Nếu quét mỗi giây vẫn nặng, nạp trước job của vài phút tới vào Redis sorted set theo giờ chạy, lấy bằng `ZRANGE ... BYSCORE`.
+
+Khi người dùng dời lịch, cập nhật `run_at` kèm điều kiện `version` và `status = 'PENDING'` để không sửa nhầm job đang chạy.
 
 ## Câu hỏi nối tiếp
 
-- **GC pause dài hơn lease?** Dùng fencing token; xem [lease và fencing](https://steelreed.com/interview/microservices/distributed-batch-job-lease-fencing/).
-- **Trễ bao nhiêu thì được?** Lời nhắc trễ vài giây được; OTP không đi đường này.
-- **Bẫy:** "Kafka có hẹn giờ sẵn." Kafka không hẹn giờ từng tin; cần tầng lịch riêng.
+- **GC pause dài hơn lease thì sao?** Hai worker có thể cùng giữ một job. Dùng fencing token, xem [lease và fencing](https://steelreed.com/interview/microservices/distributed-batch-job-lease-fencing/).
+- **Trễ bao nhiêu thì chấp nhận được?** Lời nhắc trễ vài giây không sao. OTP không đi đường này.
+- **Bẫy:** Định dùng Kafka để hẹn giờ thì sẽ kẹt, vì Kafka không cho đặt giờ giao từng tin. Vẫn cần tầng lịch riêng.

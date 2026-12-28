@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tính sẵn **top 5 cho từng prefix** (đoạn đầu chữ), tra một lần. Tần suất tìm kiếm được tổng hợp **offline** rồi đẩy bản mới định kỳ.
+Tính sẵn top 5 gợi ý cho từng prefix (phần chữ đã gõ), mỗi request chỉ là một lần tra. Job chạy nền cập nhật bảng này từ log tìm kiếm.
 
 ```mermaid
 flowchart TD
@@ -37,33 +37,28 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Tra top-k tính sẵn, không duyệt cây khi đọc.
-2. Đường ghi offline, tách khỏi đường đọc.
+1. Tra top 5 tính sẵn, không duyệt cây.
+2. Đường ghi tách khỏi đường đọc.
 3. Client debounce và cache kết quả.
 
-## 1. Trie hay bảng prefix?
+## 1. Lưu sẵn top 5 cho từng prefix
 
-Giống mục lục từ điển: mở chữ "ca" là thấy ngay 5 từ hay tra nhất, không lật cả cuốn.
+Người dùng gõ "ca", và có thể hàng chục nghìn từ khoá bắt đầu như vậy. Nếu lúc này mới duyệt hết nhánh "ca" của trie (cây chữ cái) rồi sắp theo độ phổ biến thì prefix càng ngắn càng chậm.
 
-| Cách | Hợp khi |
-| --- | --- |
-| Trie (cây chữ cái) trong RAM | dữ liệu vừa một máy |
-| Bảng `prefix → top5` trong Redis | nhiều máy đọc chung |
-| Elasticsearch completion | cần sửa lỗi gõ, nhiều ngôn ngữ |
+Nên bắt đầu với bảng `prefix → top5` trong Redis để nhiều instance đọc chung. Trie trong RAM bớt một lượt gọi mạng nhưng dữ liệu phải vừa một máy. Cần chịu được lỗi gõ thì dùng completion suggester của Elasticsearch.
 
-## 2. Cập nhật tần suất thế nào?
+## 2. Job mỗi giờ tính lại tần suất từ log tìm kiếm
 
-- Ghi log tìm kiếm vào Kafka; job mỗi giờ đếm, tính lại top 5 cho prefix bị ảnh hưởng.
-- Không sửa trie theo từng lượt tìm: ghi đồng thời làm khoá cả cây.
-- Lọc từ cấm trước khi đẩy bản mới.
+Mỗi lượt tìm được ghi vào Kafka. Cứ mỗi giờ, job đếm lại, lọc từ cấm và chỉ cập nhật những prefix có thay đổi.
 
-## 3. Giảm tải từ client?
+Đừng cập nhật trie ngay trong lượt tìm kiếm. Nhiều request cùng tăng bộ đếm ở các node gần gốc sẽ tranh khoá, làm chậm cả người đang đọc.
 
-- **Debounce** (chờ người dùng dừng gõ ~150 ms) rồi mới gọi API.
-- Cache trình duyệt và CDN cho prefix ngắn: "a", "b" ai cũng gõ.
+## 3. Debounce 150 ms và cache prefix ngắn ở CDN
+
+Gõ "camera" là 6 phím. Client chờ ngừng gõ khoảng 150 ms rồi mới gọi API (debounce), nên gõ liền một mạch thì chỉ có một request. Prefix ngắn như "a", "b" ai cũng gõ, nên cache ở trình duyệt và CDN.
 
 ## Câu hỏi nối tiếp
 
-- **Xu hướng nóng trong 5 phút?** Thêm luồng đếm thời gian thực, trộn với bảng mỗi giờ.
-- **Cá nhân hoá?** Trộn lịch sử của người dùng ở service, sau khi lấy top chung.
-- **Bẫy:** "`LIKE 'abc%'` có index là đủ." Vẫn phải đếm và sắp mỗi lần gõ.
+- **Từ khoá vừa nổi lên trong 5 phút thì sao?** Thêm luồng đếm thời gian thực rồi trộn với bảng mỗi giờ.
+- **Cá nhân hoá thế nào?** Lấy top chung trước, rồi trộn lịch sử của người dùng ở service.
+- **Bẫy:** `LIKE 'abc%'` có index vẫn chậm với prefix ngắn. Database vẫn phải đọc hết các từ khớp rồi sắp theo độ phổ biến ở mỗi lần gõ.

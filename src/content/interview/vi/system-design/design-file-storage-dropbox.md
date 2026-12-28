@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia file thành **khối 4 MB** đặt tên bằng **hash nội dung**. Khối nằm ở S3, **metadata** (file gồm khối nào, bản mấy) ở DB.
+Client chia file thành khối 4 MB, đặt tên khối bằng hash nội dung. Khối nằm ở S3, còn DB giữ metadata: file gồm khối nào, bản mấy.
 
 ```mermaid
 flowchart TD
@@ -36,31 +36,32 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Khối theo hash: chỉ tải phần đổi, chống trùng.
-2. Byte đi thẳng S3, server chỉ giữ metadata.
+1. Chỉ tải khối đổi, không lưu trùng.
+2. Byte đi thẳng tới S3.
 3. Xung đột thì giữ cả hai bản.
 
-## 1. Vì sao chia khối?
+## 1. Chia khối 4 MB để chỉ tải phần đã sửa
 
-Giống chuyển nhà bằng thùng đánh số: đổi một món chỉ mang lại một thùng. Khối trùng hash (cùng nội dung, kể cả của người khác) chỉ lưu một lần: **dedup** (chống trùng).
+File 200 MB có 50 khối. Thay một dòng mà độ dài không đổi thì chỉ một khối đổi hash, client chỉ gửi 4 MB.
 
-## 2. Luồng tải lên?
+Khối trùng hash, kể cả của người khác, chỉ lưu một lần. Việc này gọi là dedup (chống trùng).
 
-1. Client gửi danh sách hash khối; server trả hash nào chưa có.
-2. Client tải khối thiếu lên S3 bằng **presigned URL** (link ký sẵn, hết hạn sau vài phút).
-3. Client chốt: `file_version` mới trỏ vào danh sách khối.
+## 2. Tải khối thiếu lên S3 bằng presigned URL
 
-## 3. Đồng bộ và xung đột?
+1. Client gửi danh sách hash, server trả về những hash chưa có.
+2. Client tải khối đó lên S3 qua presigned URL (link ký sẵn, hết hạn sau vài phút).
+3. Client báo xong, server tạo `file_version` mới trỏ vào danh sách khối.
 
-| Tình huống | Cách làm |
-| --- | --- |
-| Thiết bị khác cần biết | long polling hoặc WebSocket báo "có bản mới" |
-| Hai máy sửa cùng bản | ghi có điều kiện `version = ?`; thua thì lưu "bản xung đột" |
-| Mất mạng | hàng đợi thay đổi ở client, gửi lại sau |
+File 10 GB có 2.560 khối. Mất mạng ở bước 2 thì client gửi lại danh sách hash và tải tiếp khối còn thiếu.
+
+## 3. Đồng bộ thiết bị và xử lý hai máy cùng sửa một bản
+
+Có bản mới thì server báo các thiết bị khác qua WebSocket hoặc long polling. Máy đang mất mạng thì gửi thay đổi sau.
+
+Giả sử laptop và điện thoại cùng sửa từ bản 5. Server ghi với điều kiện `version = 5`, nên máy gửi trước tạo bản 6, máy sau bị từ chối. File của máy đó được lưu thành "bản xung đột" để người dùng tự gộp.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá khối khi nào?** Đếm tham chiếu; khối không còn bản nào trỏ tới thì dọn sau vài ngày.
-- **Chèn 1 byte ở đầu file?** Khối cỡ cố định thì mọi khối phía sau lệch, hash đổi hết; cắt khối theo nội dung (rolling hash).
-- **File 10 GB?** Multipart upload, tiếp tục từ khối dở.
-- **Bẫy:** "Cho file chạy qua app server." Tốn băng thông và thread; để client nói thẳng với S3.
+- **Xoá khối khi nào?** Vài ngày sau khi không còn bản nào trỏ tới.
+- **Chèn 1 byte ở đầu file thì sao?** Khối cỡ cố định bị lệch và đổi hash hết. Cắt theo nội dung (rolling hash) thì chỉ vài khối đầu đổi.
+- **Bẫy:** Cho file chạy qua app server thì mỗi lượt tải chiếm băng thông và kết nối của server.
