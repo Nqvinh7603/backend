@@ -1,5 +1,5 @@
 ---
-title: "Unit-testing a service with JUnit 5 and Mockito: which cases do you test, and how do you check \"nothing is written on failure\"?"
+title: "Unit-testing a service with JUnit 6 and Mockito: which cases do you test, and how do you check \"nothing is written on failure\"?"
 level: junior
 access: pro
 order: 140

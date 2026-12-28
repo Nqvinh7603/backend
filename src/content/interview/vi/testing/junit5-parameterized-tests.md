@@ -1,5 +1,5 @@
 ---
-title: "Parameterized test trong JUnit 5 là gì, và khi nào dùng @CsvSource hay @MethodSource?"
+title: "Parameterized test trong JUnit 6 là gì, và khi nào dùng @CsvSource hay @MethodSource?"
 level: junior
 access: pro
 order: 150
@@ -65,5 +65,5 @@ Method test bắt đầu có `if` theo tham số là dấu hiệu nên tách. B�
 ## Câu hỏi nối tiếp
 
 - **Cần thư viện gì?** `junit-jupiter-params`, có sẵn trong `spring-boot-starter-test`.
-- **JUnit 6 có khác không?** Các annotation trên vẫn dùng như ở JUnit 5.
+- **JUnit 5 có khác không?** Các annotation trên dùng y như vậy.
 - **Bẫy:** Vòng `for` trong một `@Test` dừng ngay ở bộ sai đầu tiên, các bộ sau không chạy, và báo cáo chỉ có một test đỏ.

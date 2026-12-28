@@ -1,5 +1,5 @@
 ---
-title: "TestNG or JUnit 5 for automation tests: how do annotations, groups, data providers and parallel runs differ?"
+title: "TestNG or JUnit 6 for automation tests: how do annotations, groups, data providers and parallel runs differ?"
 level: mid
 access: pro
 order: 430

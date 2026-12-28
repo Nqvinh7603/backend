@@ -1,5 +1,5 @@
 ---
-title: "What does a good unit test look like with AAA and JUnit 5?"
+title: "What does a good unit test look like with AAA and JUnit 6?"
 level: junior
 access: free
 order: 120

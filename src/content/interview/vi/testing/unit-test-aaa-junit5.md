@@ -1,5 +1,5 @@
 ---
-title: "Một unit test tốt trông như thế nào với AAA và JUnit 5?"
+title: "Một unit test tốt trông như thế nào với AAA và JUnit 6?"
 level: junior
 access: free
 order: 120

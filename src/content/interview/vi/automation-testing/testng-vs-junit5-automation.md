@@ -1,5 +1,5 @@
 ---
-title: "TestNG hay JUnit 5 cho automation test? Annotation, group, data provider và chạy song song khác gì?"
+title: "TestNG hay JUnit 6 cho automation test? Annotation, group, data provider và chạy song song khác gì?"
 level: mid
 access: pro
 order: 430
