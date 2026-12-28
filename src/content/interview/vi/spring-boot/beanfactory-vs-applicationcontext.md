@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**BeanFactory** là container gốc: giữ định nghĩa bean, tạo bean và inject. **ApplicationContext** kế thừa nó, thêm event, i18n, đọc resource và tự đăng ký `BeanPostProcessor`. App thật luôn dùng `ApplicationContext`.
+`BeanFactory` là container gốc, tạo bean và inject. `ApplicationContext` kế thừa nó, thêm event, i18n, đọc resource. App thật dùng `ApplicationContext`.
 
 | | BeanFactory | ApplicationContext |
 |---|---|---|
@@ -38,23 +38,23 @@ quiz:
 2. Context tạo singleton ngay lúc khởi động.
 3. Lỗi cấu hình lộ sớm, không chờ request.
 
-## 1. Vì sao tạo bean sớm lại tốt?
+## 1. `required a bean of type 'PaymentClient' that could not be found`
 
-Giống kiểm tra đủ đồ trước khi mở quán, thay vì khách gọi món mới biết hết nguyên liệu. Thiếu bean hay sai cấu hình thì app **dừng ngay lúc start**, không phải lúc user gọi request đầu tiên.
+Dòng log này hiện ra khi `OrderService` cần `PaymentClient` mà chưa ai khai báo. App tắt luôn, chưa nhận request nào. `ApplicationContext` tạo hết singleton lúc khởi động nên thiếu một bean là biết ngay, và bản lỗi bị chặn từ lúc deploy.
 
-## 2. Spring Boot dùng cái nào?
+`BeanFactory` thuần chỉ tạo bean khi có người hỏi tới. Cùng lỗi đó sẽ nằm im tới lần đầu gọi `getBean(OrderService.class)`. Bean gắn `@Lazy` trong context cũng giấu lỗi kiểu này, nên đừng gắn chỉ để app lên nhanh hơn.
 
-`SpringApplication.run()` tạo và trả về một `ApplicationContext`. Với app web, context này khởi động luôn Tomcat nhúng.
+## 2. `SpringApplication.run()` trả về một context
 
 ```java
 ApplicationContext ctx = SpringApplication.run(ShopApplication.class, args);
 OrderService service = ctx.getBean(OrderService.class);
 ```
 
-Trong code nghiệp vụ, đừng gọi `getBean`; hãy inject qua constructor.
+Với app web, context này khởi động luôn Tomcat nhúng. Hai dòng trên hợp để thử nhanh trong `main`. Trong code nghiệp vụ thì nhận `OrderService` qua constructor; gọi `getBean` khắp nơi làm class dính vào Spring và khó viết unit test.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao AOP và `@Transactional` cần `ApplicationContext`?** Chúng chạy nhờ `BeanPostProcessor` tạo proxy, thứ context tự đăng ký.
 - **Khi nào dùng `BeanFactory` trực tiếp?** Gần như không bao giờ trong app thông thường.
-- **Bẫy:** "Đó là hai container riêng." `ApplicationContext` chính là một `BeanFactory`: interface này kế thừa interface kia.
+- **Bẫy:** Tả chúng như hai container đứng riêng là sai quan hệ. Interface `ApplicationContext` kế thừa `BeanFactory`, nên context nào cũng dùng được như một `BeanFactory`.

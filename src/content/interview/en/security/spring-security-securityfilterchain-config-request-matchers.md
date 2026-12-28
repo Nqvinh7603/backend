@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Declare a `SecurityFilterChain` bean. Inside `authorizeHttpRequests`, each `requestMatchers(...)` is one rule. Rules are checked in order and **the first match wins**, so `anyRequest()` always goes last.
+Declare a `SecurityFilterChain` bean where each `requestMatchers(...)` is one rule. Spring reads them top to bottom and stops at the first one that matches.
 
 | Rule | Meaning |
 |---|---|
@@ -39,7 +39,7 @@ Declare a `SecurityFilterChain` bean. Inside `authorizeHttpRequests`, each `requ
 2. End with `anyRequest()`.
 3. `hasRole` adds the `ROLE_` prefix itself.
 
-## 1. What does the code look like?
+## 1. Walking `/admin/users` through three rules
 
 ```java
 @Bean
@@ -52,16 +52,18 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 }
 ```
 
-## 2. How does `hasRole` differ from `hasAuthority`?
+`/admin/users` misses the first line and matches the second, so Spring asks for the ADMIN role and reads no further. `/orders` misses both, falls to `anyRequest()` and only needs a login. Try putting `/**` with `permitAll()` at the top: every request matches there and the rules below are never checked.
 
-`hasRole("ADMIN")` is a shortcut for `hasAuthority("ROLE_ADMIN")`. Use `hasAuthority` for fine-grained permissions such as `order:read`.
+## 2. Next week someone adds `/reports`
 
-## 3. Why end with `anyRequest()`?
+They forget to touch the security config. Thanks to `anyRequest().authenticated()`, anonymous visitors still can't get in. Anyone with an account can, though, so a sensitive system should use `anyRequest().denyAll()`: an endpoint without a rule stays shut, and the first test run shows it.
 
-A new endpoint with no rule of its own stays locked. The rule list becomes an allow list.
+## 3. The DB says `ADMIN`, the login works, and it's still a 403
+
+`hasRole("ADMIN")` looks for an authority named `ROLE_ADMIN`, while you loaded the plain string `ADMIN` from the DB, so the two don't match. Add the prefix when loading, or change the rule to `hasAuthority("ADMIN")`. Fine-grained permissions such as `order:read` use `hasAuthority` as well.
 
 ## Follow-up questions
 
 - **What if you configure nothing?** By default Spring Security requires every request to be authenticated.
 - **401 versus 403?** 401: not logged in. 403: logged in but lacking permission.
-- **Trap:** putting `/api/**` `permitAll()` before `/api/admin/**`. The first rule matches first, so the admin pages are open to everyone.
+- **Trap:** Putting `/api/**` `permitAll()` above `/api/admin/**` opens the admin pages to everyone, and the app still starts normally.

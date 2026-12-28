@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**SQL injection** happens when input is **concatenated into the SQL** and read as commands. The main defense: **parameterized queries**, with values sent **separately from the statement**; whatever can't be bound gets a **whitelist**.
+SQL injection happens when input is concatenated into a SQL statement and the DB runs it as a command. Pass values as parameters, and whitelist column names.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Column names and `ORDER BY` need a whitelist.
 3. The DB user gets minimal privileges.
 
-## 1. What do wrong and right look like?
+## 1. Typing `' OR '1'='1` into the name search box
 
-Like filling in a form: concatenation lets the customer write extra commands onto the form; parameters only let them fill in the blank boxes.
+The concatenated line below becomes `WHERE name = '' OR '1'='1'`. The second half is always true, so the DB returns the whole `users` table.
 
 ```java
 "SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → everything leaks
@@ -50,24 +50,26 @@ var ps = conn.prepareStatement("SELECT * FROM users WHERE name = ?");
 ps.setString(1, name);                                  // safe: the value is only data
 ```
 
-## 2. What doesn't `PreparedStatement` cover?
+With `?`, the SQL is fixed and the value travels separately. The DB looks for someone literally named `' OR '1'='1`, finds nobody and returns nothing.
 
-- Column names and sort direction: can't be bound, pick from an allowed list.
-- JPQL or native queries that still concatenate.
-- MyBatis `${}` (concatenation) instead of `#{}` (parameter).
+## 2. The `sort` parameter is still open
+
+`ORDER BY ?` doesn't help, because the DB takes the bound value as a string constant and never as a column name. You have to check it against an allowed list yourself:
 
 ```java
 String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
 ```
 
-## 3. What does defense in depth include?
+An unknown value here falls back to `created_at`; a public API should rather return 400 so callers know they mistyped. Treat `ASC`/`DESC` the same way.
 
-- The app's DB user has no DDL rights and isn't a superuser.
-- Code scanners (Semgrep, SonarQube) flag concatenation.
-- Never return detailed SQL errors to clients.
+In review, also look for `@Query` or native queries glued together with `+`, and for `${}` in MyBatis. `${}` concatenates; `#{}` is the parameter.
+
+## 3. How much one missed spot costs
+
+That depends on what the app's DB user may do. Don't give it DDL rights or superuser, so that one hole doesn't extend to dropping tables. Detailed SQL errors go to the log and never to the client. Run Semgrep or SonarQube in CI to catch concatenation before the merge.
 
 ## Follow-up questions
 
 - **What is second-order injection?** Dirty data is saved first, then later concatenated into another SQL statement.
 - **Is JPA automatically safe?** Only with parameters; concatenating in `@Query` is still vulnerable.
-- **Trap:** "Escaping quotes is enough." Cases get missed; use parameters or a whitelist.
+- **Trap:** Escaping quotes does nothing for `ORDER BY`: a column name isn't inside quotes, so the payload doesn't need one.

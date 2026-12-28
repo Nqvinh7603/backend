@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**BeanFactory** is the root container: it holds bean definitions, creates beans and injects them. **ApplicationContext** extends it with events, i18n, resource loading and automatic `BeanPostProcessor` registration. Real apps always use `ApplicationContext`.
+`BeanFactory` is the root container: it creates beans and injects them. `ApplicationContext` extends it with events, i18n and resource loading. Real apps use `ApplicationContext`.
 
 | | BeanFactory | ApplicationContext |
 |---|---|---|
@@ -38,23 +38,23 @@ quiz:
 2. The context creates singletons at startup.
 3. Configuration errors show early, not at request time.
 
-## 1. Why is early creation good?
+## 1. `required a bean of type 'PaymentClient' that could not be found`
 
-Like checking the stock before the shop opens, instead of finding out when a customer orders. A missing bean or a wrong setting **stops the app at startup**, not on a user's first request.
+This log line appears when `OrderService` needs a `PaymentClient` nobody declared. The app shuts down before taking a single request. `ApplicationContext` creates every singleton at startup, so a missing bean shows immediately and the broken build is stopped at deploy time.
 
-## 2. Which one does Spring Boot use?
+A plain `BeanFactory` creates a bean only when someone asks for it. The same mistake would stay hidden until the first `getBean(OrderService.class)`. A `@Lazy` bean inside a context hides problems the same way, so don't add it just to start faster.
 
-`SpringApplication.run()` creates and returns an `ApplicationContext`. For a web app, that context also starts the embedded Tomcat.
+## 2. `SpringApplication.run()` hands you a context
 
 ```java
 ApplicationContext ctx = SpringApplication.run(ShopApplication.class, args);
 OrderService service = ctx.getBean(OrderService.class);
 ```
 
-In business code, do not call `getBean`; inject through the constructor.
+In a web app this context also starts the embedded Tomcat. The two lines above are fine for a quick try in `main`. In business code, take `OrderService` through the constructor; calling `getBean` everywhere ties the class to Spring and makes it hard to unit test.
 
 ## Follow-up questions
 
 - **Why do AOP and `@Transactional` need an `ApplicationContext`?** They rely on a `BeanPostProcessor` that creates proxies, which the context registers for you.
 - **When do you use `BeanFactory` directly?** Almost never in an ordinary app.
-- **Trap:** "They are two separate containers." An `ApplicationContext` is a `BeanFactory`: one interface extends the other.
+- **Trap:** Describing them as two separate containers gets the relationship wrong. The `ApplicationContext` interface extends `BeanFactory`, so any context can be used as one.

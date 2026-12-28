@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chữ ký một mình không chống gửi lại**: request hợp lệ bị bắt lại vẫn hợp lệ. Phải **ký cả timestamp và nonce**, cộng **idempotency theo mã sự kiện**; xoay secret bằng **`kid`**.
+Chữ ký chỉ chống sửa, request bị bắt lại vẫn hợp lệ. Ký kèm timestamp và nonce, xử lý idempotent, xoay secret bằng `kid`.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Kiểm chữ ký trước rồi mới ghi nonce.
 3. Mỗi đối tác một secret.
 
-## 1. Kiểm request đến thế nào?
+## 1. Webhook ký lúc 10:00, gửi lại lúc 11:00
 
-Giống séc có ghi ngày: chữ ký chứng minh séc thật, nhưng phải xem ngày để không ai đem tờ séc cũ đi rút lần nữa.
+Kẻ gửi lại không sửa byte nào nên HMAC vẫn khớp. Muốn chặn, bên gửi ký trên `timestamp + "." + nonce + "." + rawBody`, bên nhận kiểm lần lượt:
 
-- Kiểm chữ ký trên `timestamp + "." + rawBody`.
-- Timestamp lệch quá 5 phút: từ chối.
-- Nonce đã thấy trong Redis (TTL ≥ cửa sổ): từ chối.
-- Mã sự kiện đã xử lý trong bảng `processed_events`: trả 200, không làm lại.
+1. Timestamp lệch quá 5 phút thì từ chối. Bản gửi lúc 11:00 dừng ở đây.
+2. HMAC sai thì từ chối.
+3. Nonce đã có trong Redis thì từ chối, để chặn bản gửi lại trong vòng 5 phút.
 
-## 2. Xoay secret không downtime ra sao?
+Giữ nonce 10 phút, vì timestamp được lệch 5 phút về cả hai phía. Nonce phải nằm trong phần được ký, nếu không kẻ gửi lại chỉ việc thay nonce mới.
 
-- Nạp cả khoá cũ `k1` và khoá mới `k2`, chọn theo `kid` trong header.
-- Bên gửi chuyển sang ký bằng `k2`.
-- Chờ hết request ký bằng `k1` rồi gỡ khoá cũ.
+## 2. Đối tác tự gửi lại vì chưa nhận được 200
 
-## 3. Vì sao idempotency vẫn bắt buộc?
+Mạng chậm, đối tác ký lại với timestamp và nonce mới nên qua hết ba bước. Lưu `event_id` UNIQUE vào bảng `processed_events`, cùng transaction với phần xử lý. Gặp mã đã có thì trả 200 và không làm lại.
 
-Bên gửi tự retry khi không nhận được 200 kịp thời; cùng một sự kiện có thể tới nhiều lần một cách hợp lệ, nên xử lý phải chạy được nhiều lần mà kết quả như một lần.
+## 3. Đổi `k1` sang `k2` khi webhook vẫn chạy
+
+Bên nhận nạp cả hai khoá trước, chọn theo `kid` trong header, rồi bên gửi mới chuyển sang ký bằng `k2`. Làm ngược thì mọi webhook ký bằng `k2` bị từ chối. Khi log không còn `kid=k1` thì gỡ khoá cũ. Riêng khi `k1` đã lộ thì gỡ ngay, chấp nhận rớt vài request.
 
 ## Câu hỏi nối tiếp
 
 - **Ký bằng RSA thì có chống gửi lại không?** Không, mọi loại chữ ký đều chỉ chống sửa.
 - **Xoay khoá mã hoá dữ liệu thì sao?** Lưu `keyId` cạnh dữ liệu, mã hoá lại dần ở nền.
-- **Bẫy:** "Đã ký HMAC thì không ai gửi lại được." Request bắt được vẫn có chữ ký hợp lệ.
+- **Bẫy:** Ghi nonce trước khi kiểm chữ ký thì ai cũng nhét được nonce rác vào Redis, và có thể chiếm trước nonce của request thật.

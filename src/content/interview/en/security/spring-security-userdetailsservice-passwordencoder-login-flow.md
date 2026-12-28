@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`UserDetailsService` loads the user by username. `PasswordEncoder` compares the typed password with the stored hash. `DaoAuthenticationProvider` calls both; on success the `Authentication` goes into the `SecurityContextHolder`.
+`UserDetailsService` finds the user by username and `PasswordEncoder` compares the typed password with the stored hash. `DaoAuthenticationProvider` calls one, then the other.
 
 | Part | Job |
 |---|---|
@@ -38,14 +38,18 @@ quiz:
 2. Passwords are stored as hashes, never in plain text.
 3. You write two beans; Spring does the rest.
 
-## 1. How does the login flow go?
+## 1. From the Log in button to `SecurityContextHolder`
 
-1. A filter reads username and password and builds a `UsernamePasswordAuthenticationToken`.
-2. `DaoAuthenticationProvider` calls `loadUserByUsername`.
-3. `PasswordEncoder.matches` compares password and hash.
-4. On success the `Authentication` goes into the `SecurityContextHolder`.
+Lan types an email and a password and presses Log in. The server goes through four steps:
 
-## 2. What does the code look like?
+1. A filter wraps the two values in a `UsernamePasswordAuthenticationToken`.
+2. `DaoAuthenticationProvider` calls `loadUserByUsername` to get the user and the hash.
+3. `PasswordEncoder.matches` hashes the typed password with the salt kept inside the stored hash, then compares the two hashes.
+4. If they match, the `Authentication` goes into `SecurityContextHolder`, where later code reads who is calling.
+
+Wrong password or unknown email, Spring reports `BadCredentialsException` by default, so someone probing can't tell which emails exist.
+
+## 2. The two beans you write
 
 ```java
 @Bean
@@ -64,8 +68,10 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
+The first bean only translates your user table into the `UserDetails` Spring understands, which is why no line in it compares a password. `.roles("ADMIN")` adds the prefix and gives `ROLE_ADMIN`. If your role column already holds `ROLE_ADMIN`, use `.authorities(...)`, because `.roles` throws an exception on it.
+
 ## Follow-up questions
 
 - **What does `UserDetails` hold?** The username, the hashed password and the list of authorities.
 - **What happens at sign-up?** Call `passwordEncoder.encode(raw)` before saving.
-- **Trap:** "`PasswordEncoder` decrypts the hash to compare." A hash is one-way; `matches()` hashes the typed password again and compares.
+- **Trap:** Write `encode(raw).equals(hash)` yourself and even the right password fails, because BCrypt makes a new salt on every `encode`. Call `matches`.

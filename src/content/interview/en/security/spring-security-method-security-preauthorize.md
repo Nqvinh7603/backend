@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`@PreAuthorize` checks permission on the method itself with an expression, before the method runs. Turn it on with `@EnableMethodSecurity`. URL rules guard by path; `@PreAuthorize` guards by business rule and can read the arguments.
+`@PreAuthorize` checks a permission expression before the method runs, and it can read the arguments. URL rules only look at the path and HTTP method.
 
 | | URL rules | `@PreAuthorize` |
 |---|---|---|
@@ -38,7 +38,7 @@ quiz:
 2. The expression can read arguments: `#id`.
 3. Denied: `AccessDeniedException`, a 403.
 
-## 1. What does the code look like?
+## 1. `nam` calls `find("lan")`
 
 ```java
 @Configuration
@@ -55,23 +55,27 @@ class AccountService {
 }
 ```
 
-## 2. When do you use `@PostAuthorize`?
+`nam` is logged in, so the URL rule lets the request through. At `find`, Spring compares `#username`, which is `lan`, with the logged-in name, `nam`. They differ, so it throws `AccessDeniedException` and the method body never runs.
 
-When you need the result to decide:
+Remove `@EnableMethodSecurity` and the code still compiles and the app still starts, but the other two annotations check nothing.
+
+## 2. When you must load it to know who owns it
+
+For `read(id)` the owner is inside the record, so the check has to wait for the result:
 
 ```java
 @PostAuthorize("returnObject.owner == authentication.name")
 public Account read(Long id) { }
 ```
 
-The method still runs to the end before the check, so it only suits reads.
+By the time access is denied, the method has finished. Keep `@PostAuthorize` on reads, since an email already sent can't be taken back.
 
-## 3. Which one should you use?
+## 3. Keep both layers
 
-Both. URL rules block early in the filter. `@PreAuthorize` protects the service even when a job or a consumer calls it, with no HTTP involved.
+URL rules do the coarse blocking in the filter, such as `/admin/**` needing the ADMIN role. `@PreAuthorize` sits on services for business rules, and it still applies when a job or a consumer calls in. Nobody is logged in there, so the job has to set an `Authentication` first; without one Spring throws an exception.
 
 ## Follow-up questions
 
 - **What is on by default?** `@PreAuthorize`, `@PostAuthorize`, `@PreFilter`, `@PostFilter`.
 - **`hasRole` or `hasAuthority`?** `hasRole('ADMIN')` checks the `ROLE_ADMIN` authority; `hasAuthority` checks the exact string you wrote.
-- **Trap:** method security runs on Spring AOP. A `this.close(id)` call inside the same class gets no permission check at all.
+- **Trap:** A `this.close(id)` call inside the same class skips the Spring AOP proxy, so a normal user can close accounts too.

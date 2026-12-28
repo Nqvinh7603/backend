@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`UserDetailsService` tải user theo username. `PasswordEncoder` so password gõ vào với hash đã lưu. `DaoAuthenticationProvider` gọi cả hai; đúng thì `Authentication` được đặt vào `SecurityContextHolder`.
+`UserDetailsService` tìm user theo username, `PasswordEncoder` so password gõ vào với hash đã lưu. `DaoAuthenticationProvider` gọi lần lượt cả hai.
 
 | Thành phần | Việc |
 |---|---|
@@ -38,14 +38,18 @@ quiz:
 2. Password lưu dạng hash, không lưu dạng rõ.
 3. Bạn viết hai bean, Spring lo phần còn lại.
 
-## 1. Luồng đăng nhập đi thế nào?
+## 1. Từ nút Đăng nhập tới `SecurityContextHolder`
 
-1. Filter đọc username và password, tạo `UsernamePasswordAuthenticationToken`.
-2. `DaoAuthenticationProvider` gọi `loadUserByUsername`.
-3. `PasswordEncoder.matches` so password với hash.
-4. Đúng: `Authentication` vào `SecurityContextHolder`.
+Lan gõ email, password rồi bấm Đăng nhập. Phía server chạy bốn bước:
 
-## 2. Code trông thế nào?
+1. Filter gói hai giá trị đó thành `UsernamePasswordAuthenticationToken`.
+2. `DaoAuthenticationProvider` gọi `loadUserByUsername` để lấy user kèm hash.
+3. `PasswordEncoder.matches` hash lại password vừa gõ bằng salt nằm sẵn trong hash đã lưu, rồi so hai hash.
+4. Khớp thì `Authentication` được đặt vào `SecurityContextHolder`, code phía sau đọc ở đó để biết ai đang gọi.
+
+Sai password hay email không tồn tại, Spring mặc định đều báo `BadCredentialsException`, để người dò không biết email nào có thật.
+
+## 2. Hai bean bạn phải viết
 
 ```java
 @Bean
@@ -64,8 +68,10 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
+Bean đầu chỉ dịch bảng user của bạn sang `UserDetails` mà Spring hiểu, nên trong đó không có dòng nào so password. `.roles("ADMIN")` tự thêm tiền tố thành `ROLE_ADMIN`. Nếu cột role đã ghi sẵn `ROLE_ADMIN` thì dùng `.authorities(...)`, vì `.roles` sẽ ném exception.
+
 ## Câu hỏi nối tiếp
 
 - **`UserDetails` chứa gì?** Username, password đã hash và danh sách authority.
 - **Lúc đăng ký làm gì?** Gọi `passwordEncoder.encode(raw)` rồi mới lưu.
-- **Bẫy:** "`PasswordEncoder` giải mã hash để so." Hash là một chiều; `matches()` hash lại password gõ vào rồi so.
+- **Bẫy:** Tự viết `encode(raw).equals(hash)` thì gõ đúng password vẫn trượt, vì BCrypt sinh salt mới mỗi lần `encode`. Phải gọi `matches`.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SQL injection** là khi input được **nối thẳng vào câu SQL** và bị hiểu thành lệnh. Phòng bằng **query có tham số**; phần không bind được thì **whitelist**.
+SQL injection xảy ra khi input được nối vào câu SQL và DB chạy nó như lệnh. Giá trị thì truyền bằng tham số, tên cột thì whitelist.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Tên cột, `ORDER BY` phải whitelist.
 3. User DB chỉ có quyền tối thiểu.
 
-## 1. Sai và đúng trông thế nào?
+## 1. Gõ `' OR '1'='1` vào ô tìm tên
 
-Giống điền phiếu: nối chuỗi là để khách tự viết thêm dòng lệnh vào phiếu; tham số là khách chỉ được điền vào ô trống có sẵn.
+Dòng nối chuỗi dưới đây biến thành `WHERE name = '' OR '1'='1'`. Vế sau luôn đúng nên DB trả về cả bảng `users`.
 
 ```java
 "SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → lộ hết
@@ -50,24 +50,26 @@ var ps = conn.prepareStatement("SELECT * FROM users WHERE name = ?");
 ps.setString(1, name);                                  // an toàn: giá trị chỉ là dữ liệu
 ```
 
-## 2. `PreparedStatement` không che được chỗ nào?
+Với dấu `?`, câu SQL cố định, giá trị đi riêng. DB tìm người có tên đúng là `' OR '1'='1`, không thấy ai, trả về rỗng.
 
-- Tên cột, hướng sắp xếp: không bind được, phải chọn từ danh sách cho phép.
-- JPQL hoặc native query vẫn nối chuỗi.
-- MyBatis `${}` (nối chuỗi) thay vì `#{}` (tham số).
+## 2. Tham số `sort` vẫn hở
+
+`ORDER BY ?` không giúp được, vì DB coi giá trị bind là hằng chuỗi chứ không coi là tên cột. Phải tự đối chiếu với danh sách cho phép:
 
 ```java
 String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
 ```
 
-## 3. Phòng thủ nhiều lớp gồm gì?
+Giá trị lạ ở đây rơi về `created_at`; API công khai thì nên trả 400 để người gọi biết mình gõ sai. Hướng `ASC`/`DESC` cũng làm như vậy.
 
-- User DB của ứng dụng không có quyền DDL, không phải superuser.
-- Công cụ quét code (Semgrep, SonarQube) bắt chỗ nối chuỗi.
-- Không trả lỗi SQL chi tiết ra ngoài.
+Khi review, tìm thêm `@Query` hay native query ghép bằng dấu `+`, và `${}` trong MyBatis. `${}` nối chuỗi, `#{}` mới là tham số.
+
+## 3. Sót một chỗ thì mất bao nhiêu
+
+Còn tuỳ user DB của app được làm gì. Đừng cho nó quyền DDL hay superuser, để một lỗ hổng không kéo theo việc xoá bảng. Lỗi SQL chi tiết chỉ ghi log, không trả ra ngoài. Cho Semgrep hoặc SonarQube quét trong CI để bắt chỗ nối chuỗi trước khi merge.
 
 ## Câu hỏi nối tiếp
 
 - **Second-order injection là gì?** Dữ liệu bẩn lưu vào DB trước, sau đó bị nối vào câu SQL khác.
 - **JPA có tự an toàn không?** Chỉ khi dùng tham số; nối chuỗi trong `@Query` vẫn bị.
-- **Bẫy:** "Escape dấu nháy là đủ." Dễ sót trường hợp; dùng tham số hoặc whitelist.
+- **Bẫy:** Escape dấu nháy không cứu được `ORDER BY`: tên cột không nằm trong nháy, nên payload chẳng cần dấu nháy nào.

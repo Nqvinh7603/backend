@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**IoC** là nguyên lý: code **không tự tạo dependency** mà giao cho framework. **DI** là cách làm IoC: dependency được **truyền vào**. **`ApplicationContext`** là container tạo và quản lý các **bean**.
+IoC là nguyên lý: class không tự tạo dependency mà để framework lo. DI là cách làm: truyền dependency vào. `ApplicationContext` tạo và giữ các bean.
 
 ```mermaid
 flowchart TD
@@ -34,18 +34,15 @@ flowchart TD
   T["Unit test"] -->|"new với mock"| S
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. IoC là nguyên lý, DI là kỹ thuật.
 2. Bean là object Spring quản lý.
 3. Lợi ích thật: test không cần container.
 
-## 1. Không có DI thì sao?
+## 1. Test tính tổng tiền mà lại gọi sang VNPAY
 
-Giống quán ăn tự trồng rau, tự nuôi gà: muốn đổi nhà cung cấp là phải đập đi làm lại. DI là để người khác giao rau tới cửa.
+Bạn chỉ muốn kiểm phép cộng, nhưng `OrderService` tự `new VnpayClient()` bên trong nên test nào cũng kéo theo client thật.
 
 ```java
 // Gắn chặt: không thay được bằng mock
@@ -57,23 +54,16 @@ class OrderService { private final PaymentClient client = new VnpayClient(); }
 }
 ```
 
-## 2. Lợi ích thật của DI là gì?
+Bản dưới nhận `PaymentClient` qua constructor. Test viết `new OrderService(mockClient)` là xong, không phải chờ Spring khởi động. Sau này đổi cổng thanh toán, bạn viết thêm một class implement `PaymentClient`, còn `OrderService` giữ nguyên.
 
-- **Test**: `new OrderService(mockClient)`, không cần khởi động Spring.
-- **Kiến trúc**: nghiệp vụ chỉ phụ thuộc interface, đổi hạ tầng không phải sửa nghiệp vụ.
+## 2. Ai gọi constructor đó khi app chạy thật
 
-## 3. BeanFactory khác ApplicationContext thế nào?
+`ApplicationContext`. Lúc khởi động nó thấy `@Service` trên `OrderService`, xem constructor cần gì, tìm bean `PaymentClient` rồi truyền vào. Object do nó tạo và giữ như vậy gọi là bean, mặc định mỗi khai báo một object dùng chung.
 
-| | BeanFactory | ApplicationContext |
-|---|---|---|
-| Vai trò | Gốc: tạo và tra bean | Mở rộng BeanFactory |
-| Singleton | Tạo khi cần | Tạo sẵn lúc khởi động |
-| Thêm | | Event, profile, i18n |
-
-Spring Boot gần như luôn dùng `ApplicationContext`.
+Việc tạo object đã chuyển từ `OrderService` sang container, và chữ "đảo ngược" trong IoC nói về chuyện đó. Bạn cũng sẽ gặp tên `BeanFactory`: nó là phần lõi tạo và tra bean. `ApplicationContext` kế thừa nó, tạo sẵn singleton lúc khởi động và thêm event, profile, i18n. Spring Boot dùng `ApplicationContext`.
 
 ## Câu hỏi nối tiếp
 
 - **Constructor, setter hay field injection?** Constructor cho dependency bắt buộc; tránh `@Autowired` trên field.
 - **IoC có rộng hơn DI không?** Có: event listener, template method cũng là IoC.
-- **Bẫy:** "Dùng Spring là có DI tốt." Inject 12 dependency vào một class vẫn là thiết kế tồi.
+- **Bẫy:** Một class inject 12 dependency vẫn chạy với Spring, nhưng test phải dựng 12 mock. Đó là lúc nên tách class.

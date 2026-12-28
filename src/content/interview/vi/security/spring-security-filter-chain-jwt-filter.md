@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Request đi qua **chuỗi filter bảo mật trước khi tới `DispatcherServlet`**. Lỗi token xảy ra trong filter nên **`@RestControllerAdvice` không thấy**; trả lỗi bằng **`AuthenticationEntryPoint`** và **`AccessDeniedHandler`**.
+Request đi hết chuỗi filter bảo mật rồi mới tới `DispatcherServlet`. Token hỏng bị chặn ngay trong filter nên `@RestControllerAdvice` không hề thấy.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,31 @@ flowchart TD
 2. Bắt `Exception` chung biến 403 thành 500.
 3. Ưu tiên `oauth2ResourceServer`, không tự viết filter.
 
-## 1. Request đi qua những gì?
+## 1. Token hết hạn, breakpoint trong advice không dừng
 
-Giống vào sân bay: qua cổng an ninh (filter) trước, rồi mới tới cửa lên máy bay (controller). Bị giữ ở an ninh thì cửa lên máy bay không bao giờ biết.
+Gọi API bằng token hết hạn, bạn nhận 401 với body rỗng dù advice đã viết sẵn JSON lỗi. `DelegatingFilterProxy` giao request cho `FilterChainProxy`, nó chọn `SecurityFilterChain` khớp URL, rồi filter đọc Bearer token từ chối luôn tại đó. `DispatcherServlet` đứng sau cả chuỗi, mà advice chỉ nghe được lỗi từ đó trở vào.
 
-- `DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain` khớp URL.
-- Hết chuỗi filter mới tới `DispatcherServlet` và controller.
+## 2. Đặt JSON lỗi vào entry point
 
 ```java
-http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(denied));
+http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
+        .authenticationEntryPoint(entryPoint))                      // token hỏng, hết hạn
+    .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint)  // không gửi token
+        .accessDeniedHandler(denied));                              // thiếu quyền
 ```
 
-## 2. Vì sao người thiếu quyền lại nhận 500?
+Phải khai entry point ở cả hai chỗ. Chỉ có `exceptionHandling` thì token hết hạn vẫn ra body rỗng, vì filter đọc token dùng entry point riêng của nó.
 
-`@PreAuthorize` ném `AccessDeniedException` bên trong controller; `@ExceptionHandler(Exception.class)` bắt chung và trả 500. Bắt exception cụ thể, hoặc ném lại `AccessDeniedException`.
+## 3. Thiếu quyền lại ra 500
 
-## 3. Filter JWT tự viết hay sai chỗ nào?
+`@PreAuthorize` ném `AccessDeniedException` khi request đã vào trong `DispatcherServlet`, nên lần này advice bắt được, và `@ExceptionHandler(Exception.class)` sẽ trả 500. Thêm handler riêng cho `AccessDeniedException` rồi ném lại, chuỗi filter sẽ trả 403.
 
-- Gắn `@Component` thì filter bị đăng ký hai lần: một lần trong chuỗi bảo mật, một lần ở servlet.
-- Quên kiểm `exp`, `aud` hoặc nuốt exception rồi cho qua.
+## 4. Filter JWT tự viết
+
+Gắn `@Component` lên filter là Spring Boot đăng ký nó thêm một lần ở servlet container, ngoài chuỗi bảo mật. Code tự viết cũng hay quên kiểm `exp`, `aud`, hoặc nuốt exception rồi cho request đi tiếp.
 
 ## Câu hỏi nối tiếp
 
 - **Nhiều chain cho API và web?** Khai báo nhiều `SecurityFilterChain` với `securityMatcher` và `@Order`.
 - **Xem filter nào đang chạy?** Bật log `org.springframework.security` mức DEBUG.
-- **Bẫy:** "`@RestControllerAdvice` bắt được lỗi JWT." Lỗi xảy ra trong filter, trước Spring MVC.
+- **Bẫy:** Thêm `@ExceptionHandler(JwtException.class)` rồi yên tâm. Method đó không bao giờ chạy khi filter từ chối token, client vẫn nhận body rỗng.
