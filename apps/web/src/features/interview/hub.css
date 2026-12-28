@@ -1,5 +1,5 @@
 /* Trang Phỏng vấn (23/12/2026): thẻ câu tiếp theo và thẻ câu trắc nghiệm. Mục lục chủ đề: group-entry.css. */
-.try { container-type: inline-size; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; margin-top: 40px; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); --nb-tint: var(--foreground); --nb-soft: var(--muted); --nb-light: var(--muted-foreground); --tech: var(--foreground); --tile-ink: var(--foreground); }
+.try { container-type: inline-size; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; margin-top: 40px; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); --tile-action: var(--primary); --tile-action-ink: var(--primary-foreground); --tile-ink-2: var(--muted-foreground); --nb-tint: var(--foreground); --nb-soft: var(--muted); --nb-light: var(--muted-foreground); --tech: var(--foreground); --tile-ink: var(--foreground); }
 .try-steps { display: flex; gap: 4px; padding: 16px 16px 0; }
 .try-steps span { height: 4px; flex: 1; border-radius: 2px; background: var(--border-strong); opacity: 0.6; }
 .try-steps [data-state="now"] { background: var(--nb-tint); opacity: 1; }
@@ -62,7 +62,7 @@
 .hub-stage .ps-in { gap: 20px; padding-bottom: 20px; }
 .hub-body { padding-top: 12px; }
 .hub-next { padding: 16px; }
-.hub-next-title { display: -webkit-box; min-height: 52px; margin-top: 2px; overflow: hidden; font-size: 18px; font-weight: 600; line-height: 26px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; overflow-wrap: anywhere; }
+.hub-next-title { min-height: 52px; margin-top: 2px; font-size: 18px; font-weight: 600; line-height: 26px; text-wrap: pretty; overflow-wrap: anywhere; }
 .hub-next-actions { display: flex; min-height: 64px; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 8px; }
 .hub-more { display: flex; flex-direction: column; align-items: flex-start; }
 .hub-more a { display: inline-flex; min-height: 32px; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }

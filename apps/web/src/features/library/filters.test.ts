@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, emptyFilters, gridPosts, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
+import { applyFilters, emptyFilters, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
 
 describe("stage chips", () => {
   const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", look: { cover: "all", art: "post" }, stage: stage ? { id: stage, label: stage.toUpperCase() } : undefined });
@@ -16,18 +16,6 @@ describe("stage chips", () => {
 
   it("counts posts per stage in roadmap order and skips stages with no post", () => {
     expect(stageCounts(posts, ["java-basics", "dsa", "spring"]).map((item) => [item.value, item.count])).toEqual([["java-basics", 1], ["dsa", 2]]);
-  });
-});
-
-describe("gridPosts", () => {
-  const items = [{ slug: "lead" }, { slug: "a" }, { slug: "b" }];
-
-  it("given page 1 without filters, then the lead post is not repeated in the grid", () => {
-    expect(gridPosts(items, emptyFilters, "lead").map((item) => item.slug)).toEqual(["a", "b"]);
-  });
-
-  it("given a filter, a text search or a later page, then the grid is exactly the results", () => {
-    for (const change of [{ stage: "dsa" }, { q: "kafka" }, { page: 2 }]) expect(gridPosts(items, { ...emptyFilters, ...change }, "lead")).toEqual(items);
   });
 });
 

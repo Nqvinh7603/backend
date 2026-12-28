@@ -15,9 +15,9 @@ export const GROUP_HOOKS: Record<string, readonly string[]> = {
 
 export type GroupHook = { title: string; href: string };
 
-export function hooksOf(groupId: string, deck: readonly Pick<QuestionCard, "title" | "href">[]): GroupHook[] {
-  return (GROUP_HOOKS[groupId] ?? []).flatMap((slug) => {
-    const card = deck.find((item) => item.href.endsWith(`/${slug}/`));
-    return card ? [{ title: card.title, href: card.href }] : [];
-  });
+// Thiếu câu đã chọn (đang ẩn) thì lấy câu đầu của nhóm cho đủ hai.
+export function hooksOf(group: { id: string; topics: readonly { id: string }[] }, deck: readonly Pick<QuestionCard, "title" | "href" | "topic">[]): GroupHook[] {
+  const inGroup = deck.filter((card) => group.topics.some((topic) => topic.id === card.topic));
+  const picked = (GROUP_HOOKS[group.id] ?? []).flatMap((slug) => inGroup.find((card) => card.href.endsWith(`/${slug}/`)) ?? []);
+  return [...picked, ...inGroup.filter((card) => !picked.includes(card))].slice(0, 2).map(({ title, href }) => ({ title, href }));
 }

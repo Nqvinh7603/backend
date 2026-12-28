@@ -25,7 +25,7 @@
 @container (min-width: 860px) {
   .kinds-list { grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); grid-template-rows: repeat(6, auto) 1fr; column-gap: 48px; margin-top: 32px; border-top: 0; }
   .kinds-list > li { display: contents; }
-  .kind { grid-column: 1; border-radius: var(--radius-lg); padding: 10px 14px; }
+  .kind { grid-column: 1; align-self: start; border-radius: var(--radius-lg); padding: 10px 14px; }
   .kind[aria-expanded="true"] { background: var(--muted); }
   .kind[aria-expanded="true"] .kind-number { color: var(--foreground); }
   .kind-panel { grid-row: 1 / -1; grid-column: 2; min-height: 31rem; padding: 0; }

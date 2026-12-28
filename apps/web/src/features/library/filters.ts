@@ -126,12 +126,6 @@ export function pageWindow(page: number, pageCount: number): (number | "gap")[] 
   return [1, "gap", page - 1, page, page + 1, "gap", pageCount];
 }
 
-// Bài lớn đầu trang (leadSlug) luôn ở đó; trang 1 chưa lọc thì lưới bỏ bài ấy ra để không hiện hai lần. Đang lọc, tìm hay ở trang
-// sau thì lưới là đúng danh sách kết quả.
-export function gridPosts<T extends { slug: string }>(items: T[], filters: LibraryFilters, leadSlug: string | undefined) {
-  return filters.page > 1 || hasActiveFilters(filters) ? items : items.filter((item) => item.slug !== leadSlug);
-}
-
 // Ô chặng: chặng có bài, theo thứ tự lộ trình, kèm số bài.
 export function stageCounts(posts: LibraryPost[], order: string[]) {
   const counts = new Map<string, { value: string; label: string; count: number }>();
