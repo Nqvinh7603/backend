@@ -43,7 +43,8 @@
 .rm-band-number { width: 44px; flex: none; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .rm-band-title { font-size: 19px; font-weight: 600; line-height: 26px; text-wrap: balance; }
 .rm-band-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--tile-ink-2); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.rm-band-art { display: none; width: 104px; flex: none; }
+.rm-band-art { width: 48px; flex: none; }
+.rm-band-art:has(image) { transform: translateX(-13.5%) scale(1.7); }
 .rm-band-bar { position: absolute; inset: auto 16px 10px; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--border); }
 .rm-band-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform-origin: left; transition: transform var(--dur-slow) var(--ease-out); }
 .rm-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--border); box-shadow: var(--elevation-card); }
@@ -72,7 +73,8 @@
   .rm-band-bar { inset-inline: 24px; }
   .rm-band-number { width: 56px; font-size: 48px; line-height: 56px; }
   .rm-band-title { font-size: 22px; line-height: 30px; }
-  .rm-band-art { display: block; }
+  .rm-band-art { width: 104px; }
+  .rm-band-art:has(image) { transform: none; }
 }
 @container (min-width: 860px) {
   .rm-total-number { margin-left: -0.05em; font-size: 88px; line-height: 88px; }

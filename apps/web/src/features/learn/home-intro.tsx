@@ -8,12 +8,12 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { EntryChooser } from "./entry-chooser";
 import { learnStrings } from "./strings";
 import { TracePlayer } from "./trace-player";
-import { lessonPath, PATH_HOME, type LessonPart, type StageInfo } from "./types";
+import { lessonPath, PATH_HOME, type LessonPart, type NextStageInfo, type StageInfo } from "./types";
 import "./learn.css";
 
 // Đầu trang chủ của khách (27/12/2026): học Java backend từ số 0. Bên phải là chính khung "Chạy từng dòng" của bài học, bấm được ngay;
-// dưới là "Bạn đang ở đâu?" và sáu chặng kèm việc tự làm được sau mỗi chặng.
-export function HomeIntro({ locale, stages, demo }: { locale: Locale; stages: StageInfo[]; demo: Extract<LessonPart, { kind: "trace" }> | null }) {
+// dưới là "Bạn đang ở đâu?", sáu chặng đầu kèm việc tự làm được sau mỗi chặng, và một hàng ngắn cho sáu chặng sau.
+export function HomeIntro({ locale, stages, nextStages, demo }: { locale: Locale; stages: StageInfo[]; nextStages: NextStageInfo[]; demo: Extract<LessonPart, { kind: "trace" }> | null }) {
   const strings = learnStrings(locale);
   const text = strings.home;
   const first = stages[0]?.lessons[0];
@@ -59,6 +59,22 @@ export function HomeIntro({ locale, stages, demo }: { locale: Locale; stages: St
                   <span className="stage-card-title">{stage.title}</span>
                   <span className="stage-card-text">{stage.outcome}</span>
                   <ArrowRight className="stage-card-arrow" aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+        <h3 className="mt-8 text-item text-foreground">{text.nextTitle}</h3>
+        <ol start={nextStages[0].number} className="stage-links">
+          {nextStages.map((stage) => {
+            const look = stageLook(stage.id);
+            return (
+              <li key={stage.id} data-nb-book={look.cover} style={techStyle(look.art)}>
+                <Link href={localePath(locale, `${PATH_HOME}#${stage.id}`)} className="stage-link">
+                  <TopicArt art={look.art} className="entry-art" />
+                  <span className="min-w-0">
+                    {stage.number}. {stage.title}
+                  </span>
                 </Link>
               </li>
             );

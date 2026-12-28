@@ -21,6 +21,13 @@ const LOOKS: Record<string, StageLook> = {
   "web-spring": { cover: "spring", art: "spring" },
   "len-mang": { cover: "docker-devops", art: "devops" },
   "phong-van": { cover: "all", art: "talk" },
+  // Sáu chặng lên Middle và Senior (src/data/roadmap-next.ts).
+  "nhieu-nguoi-cung-luc": { cover: "java-concurrency", art: "threads" },
+  "do-roi-moi-lam-nhanh": { cover: "system-design", art: "monitor" },
+  redis: { cover: "system-design", art: "memory" },
+  "hang-doi": { cover: "system-design", art: "distributed" },
+  "van-hanh": { cover: "docker-devops", art: "kubernetes" },
+  "thiet-ke": { cover: "java-concurrency", art: "dsa" },
 };
 const OTHER: StageLook = { cover: "all", art: "post" };
 

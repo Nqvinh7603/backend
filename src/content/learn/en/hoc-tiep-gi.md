@@ -24,6 +24,8 @@ Then there is email. After sign-up you have to send one, but the mail server tak
 
 Last comes the day when one server cannot carry the load, or when it breaks and the whole service stops. Now you have to put everything above together and decide what to choose and what to give up, which is system design. Read [The four-step process](https://steelreed.com/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
 
+Stages 7 to 12 of [the path](https://steelreed.com/en/roadmap/#nhieu-nguoi-cung-luc) follow this same order, with articles and exercises in each.
+
 Add one thing at a time to the expense tracker. Put Kafka into an app with one user to decorate your CV and somebody will certainly ask "why?". If it is already there, be honest: "I added it to learn; a project this size does not need it".
 
 ## So that you do not forget
