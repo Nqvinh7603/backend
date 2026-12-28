@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Safe**: the request **changes no data** on the server. **Idempotent**: sending it once or N times leaves **the same final state**. PUT and DELETE are idempotent but not safe; POST is neither.
+Safe means the request doesn't ask to change data. Idempotent means sending it once or N times leaves the server in the same final state. PUT and DELETE are idempotent but not safe; POST is neither.
 
 | Method | Safe | Idempotent |
 |---|---|---|
@@ -37,15 +37,9 @@ quiz:
 
 1. Idempotent methods can be retried automatically.
 2. Idempotency is about state, not the response.
-3. Code can break idempotency.
+3. Careless code can break idempotency.
 
-## 1. Why do these properties matter?
-
-Like pressing the lift button: once or ten times, the lift comes once (idempotent); feeding coins into a vending machine ten times gets ten cans (not idempotent).
-
-A client that times out **doesn't know whether the server handled it**. With idempotent methods, clients and proxies can **retry automatically**. POST needs an **idempotency key**.
-
-## 2. Concrete examples?
+## 1. Repeating PUT, DELETE and POST gives different results
 
 ```http
 PUT /users/42/email {"email":"a@x.com"}  ×3 → email is still a@x.com
@@ -53,14 +47,22 @@ DELETE /carts/7                           ×2 → cart still deleted; 2nd may be
 POST /orders                              ×2 → 2 orders
 ```
 
-A second DELETE returning `404` is still **idempotent**, since the final state is the same.
+`PUT` assigns a fixed value, so the third call just writes the email that is already there. The second `DELETE` returns `404` and is still idempotent, because cart 7 is gone after either call. `POST` creates one more order each time.
 
-## 3. Does safe mean nothing is written?
+## 2. After a timeout, only idempotent methods can be retried automatically
 
-No. GET can still be logged or bump a view count. "Safe" means **the client doesn't ask for data changes**. A GET that charges money is wrong.
+A client that times out can't tell whether the server never got the request, or finished it and the response was lost. With `PUT` and `DELETE` the client or a proxy can simply send it again and the final state is still right.
+
+Resending `POST /orders` may create a second order. To retry it, attach an idempotency key so the server recognises the earlier request.
+
+## 3. GET is still safe when the server logs it or counts a view
+
+Safe describes what the client asks for. A client calls `GET /products/9` to read; if the server writes a log line or bumps a view counter on its own, `GET` is still safe.
+
+A `GET` that charges money is wrong. Browsers may prefetch links, so the charge can happen without anyone clicking.
 
 ## Follow-up questions
 
-- **How do you make POST idempotent?** An idempotency key + a results table with UNIQUE.
-- **Is PUT always idempotent?** Not if the code generates a new id or sends an email each call.
-- **Trap:** "Idempotent means identical responses." Only the server state must match.
+- **How do you make POST idempotent?** The server stores the idempotency key with the result in a table with a UNIQUE constraint, and returns the old result for a repeated key.
+- **Is PUT always idempotent?** Not if the code generates a new id or sends another email on each call.
+- **Trap:** Many people see `204` then `404` and conclude DELETE isn't idempotent. The definition only looks at server state, so the two responses may differ.

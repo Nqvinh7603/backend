@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`maxThreads` (200)** is how many requests are **handled at once**, **`maxConnections` (8,192)** how many **connections are kept**. Request 201 **waits for a thread**; extra connections go to the OS queue.
+`maxThreads` (200) is how many requests are processed at once, `maxConnections` (8,192) is how many connections Tomcat keeps. Request 201 waits for a free thread. Extra connections sit in the OS queue, and once that is full, clients time out or get refused.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,13 @@ flowchart TD
   E -->|"all threads busy"| W["request waits"]
 ```
 
-
 **3 points to say:**
 
 1. Request 201 waits; it isn't rejected.
 2. Idle connections don't use threads.
 3. The real limit is usually the DB pool.
 
-## 1. What path does a connection take?
-
-Like a café: there are seats (connections) and baristas (threads). A customer sitting without ordering doesn't need a barista.
+## 1. Connection 9,000 is past both `maxConnections` and `acceptCount`
 
 ```text
 client → OS queue (acceptCount=100)
@@ -52,20 +49,24 @@ client → OS queue (acceptCount=100)
        → worker threads (maxThreads=200), the rest wait
 ```
 
-## 2. How do connections and threads differ?
+Suppose 9,000 clients hold connections at the same time. Tomcat accepts the first 8,192 and about 100 more sit in the kernel queue. Connection 9,000 has nowhere to go, so the client gets a connect timeout or a refusal, depending on the operating system.
 
-| | Connection | Request being handled |
-|---|---|---|
-| Costs | One socket | One thread |
-| Limit | `maxConnections` | `maxThreads` |
-| Idle keep-alive | Still counted | Uses no thread |
+Request 201 already has a connection and only lacks a thread. It stands in the executor's queue and the client sees higher latency.
 
-## 3. Does raising `maxThreads` help?
+## 2. An idle keep-alive connection uses no thread
 
-Only if threads mostly **wait on I/O** and **what's behind can cope**. With a 20-connection DB pool, 1,000 threads just wait. Estimate with **Little's Law**: 1,000 requests/second × 100 ms ≈ **100 threads**.
+Each connection costs one socket and always counts toward `maxConnections`, even when it sends nothing. A thread is assigned only when a request arrives, and it returns to the pool once the response is sent.
+
+That is how 200 threads can serve thousands of connections. The `Poller` thread watches the idle ones and calls a worker only when data arrives.
+
+## 3. Work out `maxThreads` with Little's Law before raising it
+
+A service takes 1,000 requests a second at 100 ms each, so on average 1,000 × 0.1 = 100 requests are in progress. 200 threads are enough.
+
+Raising `maxThreads` only helps when threads mostly wait on I/O and the systems behind can take more. With 20 connections in the DB pool, 1,000 threads can still run only 20 SQL statements at once.
 
 ## Follow-up questions
 
-- **What about virtual threads?** The 200-thread cap goes away, the bottleneck moves to the DB pool; use a semaphore.
-- **Why do health checks fail when threads are full?** Health checks need a thread too; use a separate management port.
-- **Trap:** "200 threads means at most 200 users." One thread serves many requests one after another.
+- **What if you turn on virtual threads?** The 200-thread cap goes away and requests pile up at the DB pool, so you need a semaphore to hold some back.
+- **Why do health checks fail when threads are full?** A health check needs a thread too. Move it to a separate management port.
+- **Trap:** Concluding that 200 threads can serve only 200 users is wrong. One thread handles request after request.

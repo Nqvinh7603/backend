@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-WebSocket is only a two-way pipe. **STOMP** adds message frames with a `destination`, so clients can SUBSCRIBE and SEND. Spring routes by prefix: `/app` to `@MessageMapping` methods, `/topic` and `/queue` to the broker.
+WebSocket only carries data both ways. STOMP adds message frames with a `destination`, so clients can SUBSCRIBE and SEND. Spring routes by prefix: `/app` goes to `@MessageMapping` methods, `/topic` and `/queue` go to the broker.
 
 | Destination | Goes to |
 |---|---|
@@ -39,7 +39,9 @@ WebSocket is only a two-way pipe. **STOMP** adds message frames with a `destinat
 2. `/app` goes to controllers, `/topic` to the broker.
 3. The broker sends to every subscriber.
 
-## 1. How do you configure it?
+## 1. Configuring the `/ws` endpoint and the routing prefixes
+
+`addEndpoint("/ws")` declares the URL where clients open the WebSocket connection. The last two lines decide which messages go to controllers and which go to the broker:
 
 ```java
 @Configuration
@@ -55,7 +57,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 }
 ```
 
-## 2. How does one message travel?
+## 2. A message sent to `/app/chat` is broadcast on `/topic/chat`
 
 ```java
 @Controller
@@ -66,16 +68,20 @@ class ChatController {
 ```
 
 1. The client SUBSCRIBEs to `/topic/chat`.
-2. The client SENDs to `/app/chat`.
-3. The method runs; its return value goes to `/topic/chat` by default.
+2. The client SENDs to `/app/chat`. Spring strips `/app`, and the rest matches `@MessageMapping("/chat")`.
+3. The method runs and its return value goes to `/topic/chat` by default.
 4. The broker sends it to every subscriber.
 
-## 3. How do you send from a service?
+To send the result somewhere else, put `@SendTo` on the method.
 
-Inject `SimpMessagingTemplate`: `convertAndSend("/topic/chat", msg)`, or `convertAndSendToUser(username, "/queue/notify", msg)` for one user.
+## 3. Services send messages with `SimpMessagingTemplate`
+
+Many messages don't start from a client, for example when an order changes status. Inject `SimpMessagingTemplate` into the service and call `convertAndSend("/topic/chat", msg)`.
+
+For a single person, use `convertAndSendToUser(username, "/queue/notify", msg)`, and have that user's client SUBSCRIBE to `/user/queue/notify`.
 
 ## Follow-up questions
 
-- **What is the simple broker?** A broker that lives in the app's memory, enough for one instance.
-- **Why STOMP at all?** Plain WebSocket has no channels or subscriptions; you would design the message format yourself.
-- **Trap:** "`@MessageMapping("/chat")` receives messages sent to `/chat`." The client must send to `/app/chat`.
+- **What is the simple broker?** A broker running in the app's memory, enough for one instance. Several instances need an external broker such as RabbitMQ.
+- **Why use STOMP?** Plain WebSocket has no channels or subscriptions, so you would have to define the message format yourself.
+- **Trap:** If the client sends to `/chat` because it saw `@MessageMapping("/chat")`, the method never runs. The right address is `/app/chat`; the annotation only holds the part after the prefix.

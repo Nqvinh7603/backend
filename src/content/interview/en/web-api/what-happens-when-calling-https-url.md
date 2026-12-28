@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The client **looks up DNS** for the IP, opens a **TCP connection** on port 443, does the **TLS handshake**, then sends the **HTTP request**. Each step can be slow on its own, so each needs **its own timeout**.
+The client looks up DNS for the IP, opens a TCP connection to port 443, does the TLS handshake and only then sends the HTTP request. Any step can be slow, so you need both a connect timeout and a timeout for the response.
 
 ```mermaid
 flowchart TD
@@ -35,24 +35,23 @@ flowchart TD
   P["connection pool"] -->|"later requests skip DNS, TCP, TLS"| H
 ```
 
-
 **3 points to say:**
 
 1. URL → DNS → TCP → TLS → HTTP.
 2. A pool skips DNS, TCP and TLS.
 3. Keep the connect timeout short.
 
-## 1. What are the steps in order?
+## 1. Five steps from the URL to the HTTP response
 
-Like sending a parcel: look up the address (DNS), call to check someone's home (TCP), check their ID (TLS), then hand it over (HTTP).
+The code has a single `client.send(...)` line, but the client has to finish four jobs before it can send the request:
 
-1. **Parse the URL**: `https`, host `api.example.com`, port 443, path `/orders`.
-2. **DNS**: check the JVM/OS cache, then ask a DNS server.
-3. **TCP**: a three-step handshake, one round trip.
-4. **TLS**: check the certificate, agree on keys; TLS 1.3 takes one round trip.
-5. **HTTP**: send the request, read the response.
+1. Parse the URL: scheme `https`, host `api.example.com`, port 443, path `/orders`.
+2. Look up DNS: JVM and OS caches, then a DNS server.
+3. Open TCP: a three-way handshake, one round trip (RTT).
+4. TLS handshake: check the certificate and agree on keys. TLS 1.3 takes 1 RTT.
+5. Send the HTTP request and read the response, at least 1 more RTT.
 
-## 2. Setting timeouts in Java?
+## 2. Connect timeout and request timeout in `HttpClient`
 
 ```java
 HttpClient client = HttpClient.newBuilder()
@@ -62,12 +61,16 @@ HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/ord
     .timeout(Duration.ofSeconds(5)).build();    // waiting for the response
 ```
 
-## 3. Why does a connection pool matter?
+If the host is down, `connectTimeout` fails the call after 2 seconds. If the connection works but the server never answers, `timeout` stops it at 5 seconds. Leave both out and the calling thread can wait a very long time.
 
-Later requests reuse an open connection, so they **skip DNS, TCP and TLS** and only need one round trip for HTTP. Each call saves two round trips and the handshake CPU.
+## 3. A connection pool skips DNS, TCP and TLS for later requests
+
+Say one RTT is 50 ms. The first call needs three, for TCP, TLS and HTTP, which is 150 ms before counting DNS and the server's own work. The next call takes an open connection from the pool, so it needs only 50 ms.
+
+Java's `HttpClient` keeps this pool for you, as long as requests share one instance.
 
 ## Follow-up questions
 
-- **When does a connect timeout happen?** The host is down or unreachable, a firewall drops packets, or the queue is full.
-- **Is a read timeout enough?** No; a server dribbling one byte at a time holds the request forever, so add a total deadline.
-- **Trap:** "A server is a machine." A server is a program listening on a port; one machine runs many servers.
+- **When does a connect timeout happen?** When the host is down or unreachable, a firewall drops packets, or the server's connection queue is full.
+- **Is a read timeout alone enough?** No. A server sending one byte at a time never lets the read timeout expire, so add a deadline for the whole call.
+- **Trap:** If "server" only means a machine to you, port numbers are hard to explain. A server is a program listening on a port, and one machine can run many of them.

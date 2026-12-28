@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-WebSocket chỉ là ống truyền hai chiều. **STOMP** thêm khung tin nhắn có `destination` để client SUBSCRIBE và SEND. Spring định tuyến theo tiền tố: `/app` vào method `@MessageMapping`, `/topic` và `/queue` vào broker.
+WebSocket chỉ truyền dữ liệu hai chiều. STOMP thêm khung tin nhắn có `destination` để client SUBSCRIBE và SEND. Spring định tuyến theo tiền tố: `/app` vào method `@MessageMapping`, `/topic` và `/queue` vào broker.
 
 | Destination | Đi đâu |
 |---|---|
@@ -39,7 +39,9 @@ WebSocket chỉ là ống truyền hai chiều. **STOMP** thêm khung tin nhắn
 2. `/app` vào controller, `/topic` vào broker.
 3. Broker phát tin cho mọi subscriber.
 
-## 1. Cấu hình thế nào?
+## 1. Cấu hình endpoint `/ws` và các tiền tố định tuyến
+
+`addEndpoint("/ws")` khai báo URL để client mở kết nối WebSocket. Hai dòng cuối quyết định tin nào vào controller, tin nào vào broker:
 
 ```java
 @Configuration
@@ -55,7 +57,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 }
 ```
 
-## 2. Một tin nhắn đi thế nào?
+## 2. Tin gửi tới `/app/chat` được phát ra `/topic/chat`
 
 ```java
 @Controller
@@ -66,16 +68,20 @@ class ChatController {
 ```
 
 1. Client SUBSCRIBE `/topic/chat`.
-2. Client SEND tới `/app/chat`.
-3. Method chạy; giá trị trả về mặc định được gửi tới `/topic/chat`.
-4. Broker phát cho mọi subscriber.
+2. Client SEND tới `/app/chat`. Spring bỏ tiền tố `/app`, phần còn lại khớp với `@MessageMapping("/chat")`.
+3. Method chạy, giá trị trả về mặc định được gửi tới `/topic/chat`.
+4. Broker phát tin đó cho mọi subscriber.
 
-## 3. Gửi từ service thế nào?
+Muốn gửi kết quả tới destination khác thì đặt `@SendTo` trên method.
 
-Inject `SimpMessagingTemplate`: `convertAndSend("/topic/chat", msg)`, hoặc `convertAndSendToUser(username, "/queue/notify", msg)` cho một user.
+## 3. Service gửi tin bằng `SimpMessagingTemplate`
+
+Nhiều tin không bắt đầu từ client, chẳng hạn khi đơn hàng đổi trạng thái. Lúc đó inject `SimpMessagingTemplate` vào service và gọi `convertAndSend("/topic/chat", msg)`.
+
+Gửi riêng một người thì dùng `convertAndSendToUser(username, "/queue/notify", msg)`, còn client của người đó SUBSCRIBE `/user/queue/notify`.
 
 ## Câu hỏi nối tiếp
 
-- **Simple broker là gì?** Broker chạy trong RAM của app, đủ cho một instance.
-- **Vì sao cần STOMP?** WebSocket thuần không có khái niệm kênh hay subscribe; bạn phải tự định dạng tin.
-- **Bẫy:** "`@MessageMapping("/chat")` nhận tin gửi tới `/chat`." Client phải gửi tới `/app/chat`.
+- **Simple broker là gì?** Broker chạy trong bộ nhớ của app, đủ cho một instance. Nhiều instance thì cần broker ngoài như RabbitMQ.
+- **Vì sao cần STOMP?** WebSocket thuần không có kênh hay subscribe, bạn phải tự định nghĩa định dạng tin.
+- **Bẫy:** Client gửi tới `/chat` vì thấy `@MessageMapping("/chat")` thì method không chạy. Địa chỉ đúng là `/app/chat`, annotation chỉ ghi phần sau tiền tố.

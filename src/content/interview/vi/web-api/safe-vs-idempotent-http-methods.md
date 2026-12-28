@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Safe**: request **không đổi dữ liệu** trên server. **Idempotent**: gửi một lần hay N lần thì **trạng thái cuối như nhau**. PUT và DELETE idempotent nhưng không safe; POST không có cả hai.
+Safe là request không yêu cầu đổi dữ liệu. Idempotent là gửi một hay N lần thì trạng thái cuối như nhau. PUT, DELETE idempotent nhưng không safe, POST thiếu cả hai.
 
 | Method | Safe | Idempotent |
 |---|---|---|
@@ -35,17 +35,11 @@ quiz:
 
 **3 ý phải nói:**
 
-1. Idempotent thì retry tự động được.
+1. Method idempotent thì retry tự động được.
 2. Idempotent xét trạng thái, không xét response.
-3. Code có thể phá idempotent.
+3. Code viết sai có thể phá idempotent.
 
-## 1. Vì sao hai tính chất này quan trọng?
-
-Giống bấm nút thang máy: bấm một lần hay mười lần thang vẫn chỉ tới một lần (idempotent); còn bỏ tiền vào máy bán nước mười lần là mười lon (không idempotent).
-
-Client bị timeout **không biết server đã xử lý chưa**. Method idempotent thì client, proxy **retry tự động** được. POST thì cần **idempotency key**.
-
-## 2. Ví dụ cụ thể?
+## 1. Gửi lặp PUT, DELETE và POST cho kết quả khác nhau
 
 ```http
 PUT /users/42/email {"email":"a@x.com"}  ×3 → email vẫn là a@x.com
@@ -53,14 +47,22 @@ DELETE /carts/7                           ×2 → giỏ vẫn bị xoá; lần 2
 POST /orders                              ×2 → 2 đơn
 ```
 
-DELETE lần hai trả `404` vẫn **idempotent**, vì trạng thái cuối giống nhau.
+`PUT` gán một giá trị cố định, nên lần thứ ba chỉ ghi lại đúng email đã có. `DELETE` lần hai trả `404` mà vẫn idempotent, vì sau lần nào giỏ số 7 cũng không còn. `POST` thì mỗi lần tạo thêm một đơn.
 
-## 3. Safe có nghĩa là không ghi gì?
+## 2. Timeout chỉ được retry tự động khi method idempotent
 
-Không. GET vẫn được ghi log, tăng lượt xem. "Safe" là **client không yêu cầu thay đổi dữ liệu**. GET trừ tiền thì sai.
+Client chờ quá hạn thì không biết server chưa nhận request, hay đã xử lý xong mà response bị mất. Với `PUT` và `DELETE`, client hoặc proxy cứ gửi lại, trạng thái cuối vẫn đúng.
+
+Gửi lại `POST /orders` có thể tạo đơn thứ hai. Muốn retry thì phải kèm idempotency key để server nhận ra yêu cầu cũ.
+
+## 3. GET vẫn safe khi server ghi log hoặc đếm lượt xem
+
+Safe nói về điều client yêu cầu. Client gọi `GET /products/9` để đọc; server tự ghi log hay tăng lượt xem thì `GET` vẫn safe.
+
+Một `GET` trừ tiền thì sai. Trình duyệt có thể tải trước link, nên tiền bị trừ dù không ai bấm.
 
 ## Câu hỏi nối tiếp
 
-- **Làm POST idempotent thế nào?** Idempotency key + bảng lưu kết quả có UNIQUE.
-- **PUT có luôn idempotent?** Không nếu code sinh id mới hay gửi email mỗi lần gọi.
-- **Bẫy:** "Idempotent nghĩa là response giống hệt nhau." Chỉ trạng thái server phải giống.
+- **Làm POST idempotent thế nào?** Server lưu idempotency key cùng kết quả vào bảng có UNIQUE, gặp key trùng thì trả kết quả cũ.
+- **PUT có luôn idempotent không?** Không, nếu mỗi lần gọi code lại sinh id mới hoặc gửi thêm email.
+- **Bẫy:** Nhiều người thấy `204` rồi `404` liền kết luận DELETE không idempotent. Định nghĩa chỉ xét trạng thái server, hai response được phép khác nhau.

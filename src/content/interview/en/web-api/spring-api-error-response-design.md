@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Errors follow **RFC 9457 (Problem Details)**, plus a **stable `code`** for machines and a **`traceId`** to find the logs. **Never return stack traces**.
+Error bodies follow RFC 9457 (Problem Details), plus a stable `code` field for machines and a `traceId` for finding the logs. Stack traces are written to the log only and never sent to clients.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   A -->|"stack trace"| L["written to log only"]
 ```
 
-
 **3 points to say:**
 
 1. The body follows RFC 9457.
 2. Clients rely on `code`.
 3. Stack traces stay in the logs.
 
-## 1. What does an error response look like?
+## 1. Clients branch on `code`, people read `detail`
 
-Like a repair-shop fault slip: an error code for the technician, a description for the customer, a slip number to find the file.
+A mobile app gets a `409` when placing an order. The status alone doesn't say whether the item is out of stock or the order is a duplicate, so the body has to:
 
 ```json
 { "type": "https://errors.acme.vn/order-out-of-stock", "status": 409,
@@ -53,22 +52,22 @@ Like a repair-shop fault slip: an error code for the technician, a description f
   "code": "ORDER_OUT_OF_STOCK", "traceId": "4bf92f3577b34da6" }
 ```
 
-## 2. Why no stack traces?
+The app compares `code` with `ORDER_OUT_OF_STOCK` and shows the right screen. `detail` is for people, so rewording or translating it doesn't break the app.
 
-- **Leaks internals**: table names, SQL, library versions, all useful to attackers.
-- **Useless to users**: they can't read it.
-- **Use `traceId`**: details are in the logs, found by this id.
+## 2. Stack traces reveal table names, SQL and library versions
 
-Spring Boot doesn't return stack traces by default; don't turn them on in production.
+An attacker reading a stack trace learns which libraries you run and which versions, then looks up published vulnerabilities for exactly those. Users can't do anything with it.
 
-## 3. What does a multi-service system need?
+A customer reporting a problem only needs to send the `traceId`; search the logs for it and the full exception is there. Spring Boot doesn't return stack traces by default, so don't turn them on in production.
 
-- **A shared catalogue of error codes**, documented; rewording a message never breaks clients.
-- **The gateway maps downstream errors** into ones meaningful to the client, keeping the `traceId`.
-- Use Spring's **`ProblemDetail`**, adding `code` and `traceId` with `setProperty(...)`.
+## 3. All services share one list of `code` values
+
+If the order service returns `OUT_OF_STOCK` and the inventory service returns `NO_STOCK` for the same error, clients have to handle both. Keep one documented list of error codes and never change the meaning of a published one.
+
+The gateway turns downstream errors into ones the client understands and keeps the `traceId`. In Spring, `@RestControllerAdvice` returns a `ProblemDetail`, with `code` and `traceId` added through `setProperty(...)`.
 
 ## Follow-up questions
 
-- **Where does translation happen?** On the client by `code`, or on the server by `Accept-Language`.
-- **How should a login API report errors?** The same message for "no such user" and "wrong password".
-- **Trap:** "Send exception details so the frontend can debug fast." Debug with the `traceId` and logs.
+- **Where are error messages translated?** On the client by `code`, or on the server from the `Accept-Language` header.
+- **How should a login API report errors?** With the same message for an unknown user and a wrong password, so nobody can probe which emails have accounts.
+- **Trap:** Returning exception details so the frontend can debug means anyone calling the API can read them too. A `traceId` is enough to find the log line.

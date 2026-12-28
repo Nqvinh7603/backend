@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`maxThreads` (200)** là số request **xử lý cùng lúc**, **`maxConnections` (8.192)** là số **kết nối được giữ**. Request thứ 201 **chờ thread**; vượt kết nối thì vào hàng chờ OS.
+`maxThreads` (200) giới hạn request xử lý cùng lúc, `maxConnections` (8.192) giới hạn kết nối. Request thứ 201 chờ thread rảnh. Kết nối vượt mức vào hàng chờ OS, đầy thì timeout.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,13 @@ flowchart TD
   E -->|"thread bận hết"| W["request xếp hàng"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Request thứ 201 chờ, không bị từ chối.
 2. Kết nối rảnh không chiếm thread.
 3. Giới hạn thật thường là pool DB.
 
-## 1. Đường đi của một kết nối?
-
-Giống quán cà phê: có ghế (kết nối) và nhân viên pha chế (thread). Khách ngồi chơi không gọi món thì không tốn nhân viên.
+## 1. Kết nối thứ 9.000 vượt cả `maxConnections` lẫn `acceptCount`
 
 ```text
 client → hàng chờ OS (acceptCount=100)
@@ -54,20 +49,24 @@ client → hàng chờ OS (acceptCount=100)
        → thread xử lý (maxThreads=200), còn lại xếp hàng
 ```
 
-## 2. Kết nối và thread khác nhau ở đâu?
+Giả sử 9.000 client cùng giữ kết nối. Tomcat nhận 8.192 kết nối đầu, khoảng 100 kết nối tiếp theo nằm ở hàng chờ của kernel. Kết nối thứ 9.000 không còn chỗ, nên client bị connect timeout hoặc từ chối, tuỳ hệ điều hành.
 
-| | Kết nối | Request đang xử lý |
-|---|---|---|
-| Tốn | Một socket | Một thread |
-| Giới hạn | `maxConnections` | `maxThreads` |
-| Keep-alive đang rảnh | Vẫn tính | Không chiếm thread |
+Request thứ 201 đã có kết nối, chỉ thiếu thread. Nó đứng trong hàng đợi của executor và client thấy latency tăng.
 
-## 3. Tăng `maxThreads` có giải quyết?
+## 2. Kết nối keep-alive đang rảnh không chiếm thread
 
-Chỉ khi thread chủ yếu **chờ I/O** và **phía sau chịu được**. Pool DB chỉ 20 connection thì 1.000 thread cũng đứng chờ. Ước lượng bằng **Little's Law**: 1.000 request/giây × 100 ms ≈ **100 thread**.
+Mỗi kết nối tốn một socket và luôn tính vào `maxConnections`, kể cả lúc không gửi gì. Thread chỉ được cấp khi có request, trả response xong thì quay về pool.
+
+Thread `Poller` theo dõi các kết nối rảnh và chỉ gọi worker khi có dữ liệu tới, nên 200 thread phục vụ được hàng nghìn kết nối.
+
+## 3. Tính `maxThreads` bằng Little's Law trước khi tăng
+
+Service nhận 1.000 request mỗi giây, mỗi request mất 100 ms, vậy trung bình cần 1.000 × 0,1 = 100 thread. Mức 200 là đủ.
+
+Tăng `maxThreads` chỉ có ích khi thread chủ yếu chờ I/O và phía sau còn chịu được. Pool DB có 20 connection thì 1.000 thread vẫn chỉ chạy được 20 câu SQL cùng lúc.
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread thì sao?** Hết giới hạn 200 thread, bottleneck dời sang pool DB; cần semaphore.
-- **Vì sao health check fail khi thread đầy?** Health check cũng cần thread; tách port quản trị riêng.
-- **Bẫy:** "200 thread nghĩa là tối đa 200 người dùng." Một thread phục vụ nhiều request nối tiếp.
+- **Bật virtual thread thì sao?** Hết giới hạn 200 thread, request dồn xuống pool DB, cần semaphore để chặn bớt.
+- **Vì sao health check fail khi thread đầy?** Nó cũng cần thread, nên tách sang port quản trị riêng.
+- **Bẫy:** Suy ra 200 thread chỉ phục vụ được 200 người dùng là sai. Một thread xử lý hết request này tới request khác.

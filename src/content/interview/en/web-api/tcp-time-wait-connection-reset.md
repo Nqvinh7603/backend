@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**TIME_WAIT** is the side that **closed first** holding the connection for **60 seconds** so late packets don't mix into a new one. **Connection reset** means the other side sent an **RST** to cut it off.
+TIME_WAIT is the state where the side that closed first keeps the connection for another 60 seconds, so late packets don't mix into a new one. "Connection reset by peer" means the other side sent an RST to cut the connection.
 
 ```mermaid
 flowchart TD
@@ -35,36 +35,34 @@ flowchart TD
   R --> I["fix: client idle shortest"]
 ```
 
-
 **3 points to say:**
 
 1. Running out of ports: reuse connections.
 2. Resets often come from closed idle connections.
 3. Idle timeouts: client < LB < server.
 
-## 1. How does TIME_WAIT exhaust ports?
+## 1. Opening 500 connections a second uses up the ephemeral ports
 
-Like a car park that must leave a space empty for a minute after each car leaves: constant comings and goings fill it even when it isn't busy.
+A service calls a payment API 500 times a second, opening a new connection and closing it each time. A closed connection holds its source port for 60 seconds, so the service needs 500 × 60 = 30,000 ports.
 
-- Each outgoing connection uses **one source port**; by default there are about **28 thousand**.
-- 500 connections/second to one destination, each held 60 seconds → **30 thousand** → no ports left, error `Cannot assign requested address`.
+Linux has only about 28,000 ports per destination by default, so new connections fail with `Cannot assign requested address`. The fix is a connection pool or keep-alive, so many requests share one connection.
 
-**The right fix**: **reuse connections** (connection pools, keep-alive), not kernel tweaks.
-
-## 2. Where does "connection reset by peer" come from?
+## 2. The timing of `Connection reset by peer` points to its cause
 
 | Cause | Sign |
 |---|---|
 | Keep-alive connection closed while idle | Error on the first request after a quiet spell |
 | Server restart, OOM, deploy | Errors cluster at deploy time |
-| Load balancer or firewall cut it | Exactly after N idle minutes |
+| Load balancer or firewall cut it | Error after exactly N idle minutes |
 
-## 3. How do you investigate?
+The first row happens when the server closes an idle connection just as the client picks it up to send again. Give the client the shortest idle timeout and it always drops the connection first.
 
-Match error times with deploys; use `tcpdump` to see who sends the RST; compare idle timeouts along the path (app, LB, NAT).
+## 3. Use `tcpdump` to see which side sends the RST
+
+Start by comparing the error times with the deploy schedule. If they don't match, run `tcpdump` on both client and server: if the client receives an RST the server never sent, a device in between cut the connection. Then compare the idle timeouts of the app, LB and NAT.
 
 ## Follow-up questions
 
-- **How is `Connection refused` different?** Nobody listens on that port, so it's rejected immediately.
-- **Can you use `tcp_tw_recycle`?** No; it was removed from Linux because it broke clients behind NAT.
-- **Trap:** "Lots of TIME_WAIT is a bug to switch off." It's correct TCP; fix the lack of connection reuse.
+- **How is `Connection refused` different?** No program is listening on that port, so the connection is rejected at once.
+- **Can you enable `tcp_tw_recycle`?** No, it was removed from Linux because it dropped connections from clients behind NAT.
+- **Trap:** Seeing lots of TIME_WAIT and trying to switch it off fixes the wrong thing. TCP is working correctly; the fault is code that opens a new connection per request.

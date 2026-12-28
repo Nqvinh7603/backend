@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đặt **deadline tổng ở cửa ngoài** rồi **truyền xuống**, **tầng trong ngắn hơn tầng ngoài**. Dependency chậm nguy hiểm vì **giữ thread và connection**.
+Đặt deadline tổng ở gateway rồi truyền phần thời gian còn lại xuống, tầng trong ngắn hơn tầng ngoài. Thiếu nó, một dependency chậm sẽ giữ hết thread và connection của service gọi tới.
 
 ```mermaid
 flowchart TD
@@ -35,28 +35,25 @@ flowchart TD
   X --> P["bulkhead, circuit breaker,<br/>fallback"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. Chia thời gian từ ngoài vào.
+1. Chia thời gian từ ngoài vào trong.
 2. Bulkhead, circuit breaker, fallback.
 3. Chỉ retry ở một tầng.
 
-## 1. Vì sao một API chậm làm sập cả service?
+## 1. API đối tác chậm giữ hết 200 thread Tomcat sau 4 giây
 
-Giống một quầy thu ngân bị kẹt máy: khách xếp hàng dồn sang các quầy khác, cả siêu thị tắc.
+Khi API đối tác trả lời trong 100 ms, 50 request mỗi giây chỉ chiếm khoảng 5 thread. Khi nó chậm lên 30 giây, mỗi giây có thêm 50 thread đứng chờ, nên sau 4 giây cả 200 thread của Tomcat đều bận.
 
-Tomcat có **200 thread**. API đối tác từ 100 ms tăng lên 30 giây, 50 request/giây gọi nó: sau **4 giây** cả 200 thread đều đứng chờ. Mọi endpoint khác xếp hàng theo, health check fail, lỗi lan ngược.
+Endpoint khác cũng phải xếp hàng, health check fail, và service gọi tới bạn cạn thread theo.
 
-## 2. Chia timeout thế nào?
+## 2. Timeout tầng trong ngắn hơn tầng ngoài
 
-- **Từ ngoài vào**: gateway 2 giây → A 1,8 giây → B 1,2 giây → C 800 ms.
-- **Connect timeout** ngắn (~500 ms), **read timeout** theo p99 của dependency.
-- **Retry ở một tầng**: 4 tầng, mỗi tầng retry 3 lần là **3⁴ = 81 lần** gọi xuống đáy.
+Gateway có 2 giây cho cả request. Nó chờ A tối đa 1,8 giây, A chờ B 1,2 giây, B chờ C 800 ms. Khi C chậm, B vẫn kịp trả lỗi trước khi A bỏ cuộc. gRPC có sẵn deadline, REST thì tự gửi thời gian còn lại qua header.
 
-## 3. Cách ly lỗi thế nào?
+Connect timeout để khoảng 500 ms, read timeout dựa vào p99 của dependency. Chỉ retry ở một tầng: cả bốn tầng đều thử 3 lần thì tầng đáy có thể nhận 3⁴ = 81 lời gọi.
+
+## 3. Bulkhead và circuit breaker cách ly lời gọi tới đối tác
 
 ```java
 @CircuitBreaker(name = "partner", fallbackMethod = "cachedRates")
@@ -64,12 +61,10 @@ Tomcat có **200 thread**. API đối tác từ 100 ms tăng lên 30 giây, 50 r
 CompletableFuture<Rates> rates() { return partnerClient.fetchRates(); }
 ```
 
-- **Bulkhead**: chỉ tính năng đó lỗi, phần khác vẫn chạy.
-- **Circuit breaker**: lỗi nhiều thì ngắt, trả lỗi ngay.
-- **Fallback**: trả dữ liệu cache.
+Bulkhead giới hạn số lời gọi đồng thời, nên đối tác chậm không chiếm hết tài nguyên. Khi tỉ lệ lỗi vượt ngưỡng, circuit breaker tạm ngừng gọi. Cả hai trường hợp đều chuyển sang `cachedRates` để trả dữ liệu cache.
 
 ## Câu hỏi nối tiếp
 
-- **Virtual thread có giải quyết?** Không hẳn; pool connection và dependency vẫn cạn, vẫn cần timeout.
-- **Bước không cần kết quả ngay?** Chuyển sang gọi bất đồng bộ qua event.
-- **Bẫy:** "Đặt timeout dài cho chắc." Timeout dài biến một dependency chậm thành sự cố toàn hệ thống.
+- **Virtual thread có giải quyết không?** Không hẳn. Connection pool vẫn cạn, nên vẫn cần timeout.
+- **Bước không cần kết quả ngay thì sao?** Gửi event để xử lý bất đồng bộ.
+- **Bẫy:** Đặt timeout 60 giây cho chắc thì mỗi thread bị giữ tới 60 giây, một dependency chậm đủ làm nghẽn cả hệ thống.

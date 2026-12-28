@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lỗi theo chuẩn **RFC 9457 (Problem Details)**, thêm **`code` ổn định** cho máy đọc và **`traceId`** để tra log. **Không trả stack trace**.
+Body lỗi theo chuẩn RFC 9457 (Problem Details), thêm field `code` ổn định cho máy đọc và `traceId` để tra log. Stack trace chỉ ghi vào log, không trả cho client.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,15 @@ flowchart TD
   A -->|"stack trace"| L["chỉ ghi vào log"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Body theo RFC 9457.
 2. Client dựa vào `code`.
 3. Stack trace chỉ nằm trong log.
 
-## 1. Một error response trông thế nào?
+## 1. Client rẽ nhánh theo `code`, người dùng đọc `detail`
 
-Giống phiếu báo lỗi ở trạm bảo hành: có mã lỗi để thợ tra, có mô tả cho khách đọc, có số phiếu để tìm hồ sơ.
+App mobile nhận `409` khi đặt hàng. Chỉ nhìn status thì app không biết là hết hàng hay trùng đơn, nên body phải nói rõ:
 
 ```json
 { "type": "https://errors.acme.vn/order-out-of-stock", "status": 409,
@@ -55,22 +52,22 @@ Giống phiếu báo lỗi ở trạm bảo hành: có mã lỗi để thợ tra
   "code": "ORDER_OUT_OF_STOCK", "traceId": "4bf92f3577b34da6" }
 ```
 
-## 2. Vì sao không trả stack trace?
+App so `code` với `ORDER_OUT_OF_STOCK` để hiện đúng màn hình. `detail` dành cho người đọc, đổi chữ hay dịch đều không làm hỏng app.
 
-- **Lộ nội bộ**: tên bảng, câu SQL, phiên bản thư viện, có ích cho kẻ tấn công.
-- **Vô ích với người dùng**: họ không đọc được.
-- **Dùng `traceId`**: chi tiết nằm trong log, tìm bằng id này.
+## 2. Stack trace làm lộ tên bảng, câu SQL và phiên bản thư viện
 
-Spring Boot mặc định không trả stack trace; đừng bật lên trên production.
+Kẻ tấn công đọc stack trace là biết hệ thống dùng thư viện nào, bản nào, rồi tìm lỗ hổng đã công bố của bản đó. Người dùng thì không cần nó.
 
-## 3. Hệ nhiều service cần gì?
+Khách báo lỗi chỉ cần gửi `traceId`, bạn tìm id này trong log là thấy đủ exception. Spring Boot mặc định không trả stack trace, đừng bật lên ở production.
 
-- **Danh sách mã lỗi chung**, có tài liệu; đổi câu chữ không làm vỡ client.
-- **Gateway chuyển lỗi của service phía sau** thành lỗi có nghĩa với client, giữ `traceId`.
-- Dùng **`ProblemDetail`** của Spring, thêm `code`, `traceId` bằng `setProperty(...)`.
+## 3. Nhiều service dùng chung một danh sách `code`
+
+Nếu service đơn hàng trả `OUT_OF_STOCK` còn service kho trả `NO_STOCK` cho cùng một lỗi, client phải xử lý cả hai. Vì vậy cần một danh sách mã lỗi chung, có tài liệu, và không đổi nghĩa mã đã phát hành.
+
+Gateway chuyển lỗi của service phía sau thành lỗi client hiểu được và giữ nguyên `traceId`. Trong Spring, `@RestControllerAdvice` trả về `ProblemDetail`, thêm `code` và `traceId` bằng `setProperty(...)`.
 
 ## Câu hỏi nối tiếp
 
-- **Đa ngôn ngữ làm ở đâu?** Ở client theo `code`, hoặc server theo `Accept-Language`.
-- **API đăng nhập báo lỗi thế nào?** Cùng một thông báo cho "không có user" và "sai mật khẩu".
-- **Bẫy:** "Trả chi tiết exception để frontend debug nhanh." Debug bằng `traceId` và log.
+- **Dịch thông báo lỗi ở đâu?** Ở client theo `code`, hoặc ở server theo header `Accept-Language`.
+- **API đăng nhập báo lỗi thế nào?** Trả cùng một thông báo cho user không tồn tại và sai mật khẩu, để không ai dò được tài khoản.
+- **Bẫy:** Trả chi tiết exception cho frontend dễ debug thì ai gọi API cũng đọc được. Có `traceId` là đủ tìm ra log.
