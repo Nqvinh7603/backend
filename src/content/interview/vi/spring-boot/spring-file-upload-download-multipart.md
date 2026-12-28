@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Upload nhận **`MultipartFile`** có giới hạn kích thước; download trả **`Resource`** kèm **`Content-Disposition: attachment`**. Phần khó là an toàn: **tự sinh tên file**, **kiểm nội dung thật**, **stream**.
+Upload nhận `MultipartFile` có giới hạn kích thước, download trả `Resource` kèm `Content-Disposition: attachment`. Server tự đặt tên file, kiểm nội dung thật và luôn stream.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,19 @@ flowchart TD
   S -->|"download, luôn stream"| D["Resource + Content-Disposition"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Tự sinh tên file, không dùng tên client.
 2. Kiểm magic bytes, không tin đuôi file.
 3. File lớn: upload thẳng lên storage.
 
-## 1. Phải kiểm những gì?
+## 1. Tên file `../../etc/cron.d/job.png` gây path traversal
 
-Giống nhận bưu kiện lạ: không tin nhãn dán bên ngoài, phải mở ra xem bên trong thật là gì.
+`getOriginalFilename()` trả về đúng chuỗi client gửi, kể cả `../`. Ghép chuỗi đó vào thư mục upload là file có thể bị ghi ra ngoài thư mục. Vì vậy hãy lưu theo UUID do server sinh; tên gốc chỉ nên giữ trong DB để hiển thị.
 
-- **Tên file**: lưu theo UUID do server sinh. Dùng tên `../../etc/cron.d/job.png` làm đường dẫn là ghi file ra ngoài thư mục (path traversal).
-- **Loại file**: đọc **magic bytes** (vài byte đầu của file), whitelist loại cho phép; đuôi file và `Content-Type` do client tự đặt.
-- **Kích thước**: quá giới hạn trả **413**.
+Đuôi `.png` và header `Content-Type` cũng do client đặt. Muốn biết file có thật là ảnh không thì đọc magic bytes, tức vài byte đầu của file, rồi so với danh sách loại được phép.
 
-## 2. Upload viết thế nào?
+## 2. Kiểm magic bytes trước khi lưu `MultipartFile`
 
 ```java
 @PostMapping(value = "/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -64,12 +59,14 @@ ResponseEntity<FileResponse> upload(@RequestParam("file") MultipartFile file) th
 }
 ```
 
-## 3. File vài trăm MB thì sao?
+File được chuyển qua `InputStream`. Gọi `file.getBytes()` sẽ nạp cả file vào heap, vài người upload cùng lúc là có thể hết bộ nhớ. File vượt giới hạn thì trả 413.
 
-Đi qua app nghĩa là giữ một thread suốt lúc upload. Tốt hơn: client xin **presigned URL** (link tạm có hạn) rồi **upload thẳng lên S3/MinIO**; app chỉ xử lý sau đó.
+## 3. Upload file vài trăm MB bằng presigned URL
+
+File đi qua app thì một thread bị giữ suốt thời gian upload. Với file lớn, cho client xin presigned URL (link tạm có hạn) rồi gửi thẳng lên S3 hoặc MinIO. App nhận thông báo khi xong và kiểm nội dung sau đó, trước khi cho người khác tải.
 
 ## Câu hỏi nối tiếp
 
-- **Giới hạn mặc định?** `max-file-size` 1 MB, `max-request-size` 10 MB; Nginx có giới hạn riêng.
-- **Download có cần kiểm quyền?** Có; id đoán được mà không kiểm chủ là lỗi IDOR.
-- **Bẫy:** "Kiểm đuôi `.jpg` là đủ." Đuôi do client đặt; phải đọc nội dung.
+- **Giới hạn mặc định là bao nhiêu?** `max-file-size` 1 MB, `max-request-size` 10 MB; Nginx có giới hạn riêng.
+- **Download có cần kiểm quyền?** Có. Id đoán được mà không kiểm chủ file là lỗi IDOR.
+- **Bẫy:** Chỉ kiểm đuôi `.jpg` thì ai cũng qua được bằng cách đổi tên file HTML hay script trước khi gửi.

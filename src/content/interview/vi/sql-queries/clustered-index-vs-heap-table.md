@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**InnoDB** lưu bảng **chính là index theo primary key** (clustered index): dòng xếp theo khoá. **PostgreSQL** lưu bảng dạng **heap** (không thứ tự); mọi index chỉ trỏ tới vị trí của dòng.
+InnoDB lưu bảng ngay trong index theo primary key (clustered index), dòng xếp theo khoá. PostgreSQL lưu dòng trong heap không thứ tự, mọi index chỉ giữ vị trí dòng.
 
 ```mermaid
 flowchart TD
@@ -33,32 +33,27 @@ flowchart TD
   P["PostgreSQL<br/>mọi index, kể cả PK"] -->|"lưu TID"| H["Heap<br/>không thứ tự"]
 ```
 
-
 **3 ý phải nói:**
 
 1. InnoDB: PK nên ngắn và tăng dần.
 2. PostgreSQL: heap, giữ HOT update.
 3. Rebuild index khi đo thấy phình.
 
-## 1. Hai cách lưu khác nhau ra sao?
+## 1. Tra theo email qua clustered index và qua heap
 
-Giống thư viện: InnoDB xếp sách lên kệ theo mã số (PK); PostgreSQL để sách đâu cũng được và dùng thẻ mục lục ghi vị trí.
+Xét câu `SELECT * FROM users WHERE email = ?`, cột `email` có index. Ở InnoDB, index đó chỉ cho ra giá trị PK, ví dụ 42. Database duyệt tiếp cây PK để tìm 42, và dòng dữ liệu nằm ngay trong lá của cây này.
 
-| | InnoDB | PostgreSQL |
-|---|---|---|
-| Bảng xếp theo | PK | không thứ tự |
-| Index phụ chứa | giá trị PK | vị trí dòng |
-| Tra qua index phụ | duyệt hai cây | một cây rồi tới bảng |
+PostgreSQL cũng duyệt index `email`, nhưng nhận được TID, tức số page và vị trí trong page, rồi đọc thẳng page đó trong heap. Tra theo PK cũng vậy.
 
-## 2. Vì sao PK của InnoDB nên ngắn và tăng dần?
+## 2. PK của InnoDB nên ngắn và tăng dần
 
-- Mọi index phụ đều chứa PK, PK dài thì index nào cũng phình.
-- PK tăng dần thì chèn vào cuối; **UUIDv4 ngẫu nhiên** chèn vào giữa, phải tách trang (page split), chậm.
-- UUIDv7 tăng theo thời gian nên đỡ hơn.
+Index phụ nào cũng chép PK vào từng mục của nó. Đổi PK từ `BIGINT` 8 byte sang UUID 16 byte thì bảng 100 triệu dòng tốn thêm khoảng 800 MB cho mỗi index phụ.
 
-## 3. Điểm yếu của heap là gì?
+PK tăng dần thì dòng mới luôn vào cuối cây. UUIDv4 ngẫu nhiên rơi vào giữa, gặp page đầy phải tách đôi (page split) nên `INSERT` chậm. Cần UUID thì chọn UUIDv7, tăng theo thời gian.
 
-`UPDATE` tạo bản dòng mới ở chỗ mới, nên phải sửa mọi index. **HOT update** tránh được khi cột đổi không có index và trang còn chỗ.
+## 3. HOT update giúp PostgreSQL khỏi sửa mọi index
+
+`UPDATE` ở PostgreSQL ghi bản mới của dòng ở vị trí khác, nên thường mọi index đều phải thêm mục. Nếu cột bị đổi không có index và page còn chỗ, bản mới nằm cùng page và index giữ nguyên (HOT update). Bảng hay cập nhật thì chừa chỗ:
 
 ```sql
 ALTER TABLE orders SET (fillfactor = 85);  -- chừa chỗ cho HOT update
@@ -66,6 +61,6 @@ ALTER TABLE orders SET (fillfactor = 85);  -- chừa chỗ cho HOT update
 
 ## Câu hỏi nối tiếp
 
-- **Có cần rebuild index định kỳ?** Không theo lịch; đo thấy phình mới `REINDEX CONCURRENTLY`.
-- **Mô hình nào tốt hơn?** InnoDB nhanh khi tra theo PK; PostgreSQL rẻ khi tra index phụ nhưng nặng hơn khi update.
-- **Bẫy:** "PostgreSQL có clustered index qua lệnh `CLUSTER`." `CLUSTER` chỉ sắp bảng một lần; dữ liệu mới không giữ thứ tự.
+- **Có cần rebuild index định kỳ?** Không; đo thấy phình mới chạy `REINDEX CONCURRENTLY`.
+- **Mô hình nào tốt hơn?** InnoDB lợi khi tra theo PK. PostgreSQL lợi khi tra index phụ, nhưng update nặng hơn.
+- **Bẫy:** Lệnh `CLUSTER` của PostgreSQL chỉ sắp bảng một lần. Dòng ghi sau đó không theo thứ tự như ở InnoDB.

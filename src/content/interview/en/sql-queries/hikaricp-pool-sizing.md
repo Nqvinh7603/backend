@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use **Little's law**: connections needed ≈ **requests per second × time each holds a connection**, plus a margin. The total across instances must stay **below the DB's `max_connections`**. Then load test to adjust.
+By Little's law, connections needed ≈ requests per second × time each one holds a connection, plus a margin. The total across instances must stay below `max_connections`. Then load test and adjust.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,13 @@ flowchart TD
   M --> T["Load test: grow when<br/>waiting and DB has room"]
 ```
 
-
 **3 points to say:**
 
 1. Connections ≈ throughput × hold time.
 2. Total across pods below `max_connections`.
 3. Virtual threads don't need a bigger pool.
 
-## 1. A worked example?
-
-Like staffing checkouts: 500 customers an hour at 1 minute each needs about 8–9 counters, not 500.
+## 1. Sizing a pool for 500 requests per second with Little's law
 
 ```text
 500 req/s × 0.008 s holding a connection = ~4 connections at once
@@ -52,18 +49,20 @@ Add a margin for peaks                    = 8–10 per instance
 20 pods × 10                              = 200 connections to the DB
 ```
 
-PostgreSQL uses one process per connection; too many makes it **slower**, not faster.
+Each pod takes 500 requests a second, and each request holds a connection for 8 ms. One connection can serve 125 requests in a row within a second, so 4 are enough and the rest is margin for peaks.
 
-## 2. Fixed or elastic pool?
+A total of 200 is already past PostgreSQL's default `max_connections = 100`. Each connection is a process. Raising the limit lets the pods connect, but too many processes fighting over the CPU slow every query down. What a DB handles well at once is usually around cores × 2 + disks.
 
-**Small and fixed** (`minimumIdle = maximumPoolSize`) is usually best: no time lost opening connections when load rises.
+## 2. Keeping the pool fixed with `minimumIdle = maximumPoolSize`
 
-## 3. Too many pods?
+An elastic pool has to open connections just as load rises, when the database is busiest. A small fixed pool avoids that, and HikariCP already sets the two values equal by default. Grow it only when a load test shows threads waiting for connections while the database still has capacity.
 
-Put **PgBouncer** in front to funnel thousands of app connections into a few dozen DB connections. Transaction mode breaks session-bound features: session `SET`, advisory locks, `LISTEN/NOTIFY`, server-side prepared statements (before PgBouncer 1.21).
+## 3. Adding PgBouncer when the pods hold too many connections
+
+PgBouncer sits in between and funnels thousands of app connections into a few dozen DB connections. Transaction mode shares them efficiently, but it breaks anything tied to a session: session-level `SET`, session advisory locks, `LISTEN/NOTIFY`, and server-side prepared statements if PgBouncer is older than 1.21.
 
 ## Follow-up questions
 
-- **Grow the pool for virtual threads?** No; the DB still runs only so much in parallel, but keep `connectionTimeout` short since thousands of requests may wait.
-- **Share one pool between API and batch?** Better separate them so batch can't starve the API.
-- **Trap:** "Pool size equals Tomcat threads (200)." Almost always far too big.
+- **Should you grow the pool for virtual threads?** No, the database's capacity hasn't changed. Keep `connectionTimeout` short, since thousands of requests may be waiting.
+- **Can API and batch share a pool?** Better to separate them, so batch jobs can't take all the API's connections.
+- **Trap:** Match the pool to Tomcat's 200 threads and 20 pods can open 4,000 connections, when each pod above needs about 4.

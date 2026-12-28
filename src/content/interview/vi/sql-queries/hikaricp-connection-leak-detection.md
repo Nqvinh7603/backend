@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bật **`leakDetectionThreshold`**: connection bị mượn lâu hơn ngưỡng thì HikariCP log **stack trace nơi mượn**. Kết hợp metric: **`active` không về 0** khi hết tải là dấu hiệu leak thật.
+Bật `leakDetectionThreshold`: connection bị mượn quá ngưỡng thì HikariCP log stack trace nơi mượn. Hết tải mà `active` không về 0 là dấu hiệu leak thật.
 
 ```mermaid
 flowchart TD
@@ -43,35 +43,39 @@ flowchart TD
 2. Stack trace chỉ đúng dòng mượn.
 3. Phân biệt leak thật và giữ lâu.
 
-## 1. Bật thế nào?
+## 1. Metric `active` không về 0 khi hết tải
 
-Giống thư viện ghi tên người mượn sách: quá hạn là biết ai đang giữ.
+Nửa đêm không còn request nào mà biểu đồ vẫn báo 7 connection đang được mượn. Mỗi lần code quên trả, con số đó tăng thêm một, tới khi pool cạn thì request bắt đầu timeout.
+
+| Chỗ xem | Khi có leak thật |
+|---|---|
+| `hikaricp_connections_active` | đứng ở mức cao dù hết tải |
+| `hikaricp_connections_pending` | tăng khi pool cạn, rồi có lỗi timeout |
+| `pg_stat_activity` | có thể thấy `idle in transaction` rất lâu |
+
+Trạng thái `idle` thì chưa kết luận được, vì connection rảnh trong pool cũng hiện như vậy.
+
+## 2. Bật `leak-detection-threshold` để lấy stack trace
 
 ```properties
 # ms, tối thiểu 2000, 0 = tắt
 spring.datasource.hikari.leak-detection-threshold=10000
 ```
 
-Chi phí thấp (một bộ hẹn giờ mỗi lần mượn), chạy được trên production.
+Connection bị giữ quá 10 giây thì log có dòng `Connection leak detection triggered` kèm stack trace lúc mượn. Chi phí chỉ là một bộ hẹn giờ mỗi lần mượn, nên bật được trên production.
 
-## 2. Chỗ hay leak
+Nếu sau đó có dòng `unleaked`, connection đã được trả. Code đó giữ lâu, thường vì transaction dài hoặc gọi HTTP bên trong. Leak thật không bao giờ có dòng này.
+
+## 3. Code JDBC viết tay hay quên trả connection
 
 - Gọi `dataSource.getConnection()` mà không dùng try-with-resources.
-- `Stream<T>` trả từ repository không đóng.
-- Thread tự tạo giữ `Connection` sau khi request xong.
+- Không đóng `Stream` lấy từ `JdbcTemplate.queryForStream`.
+- Thread tự tạo vẫn giữ `Connection` sau khi request xong.
 
-`JdbcTemplate` và repository Spring Data tự trả; leak hầu như nằm ở code JDBC viết tay.
-
-## 3. Soát bằng metric
-
-| Metric | Leak thật |
-|---|---|
-| `hikaricp_connections_active` | đứng ở mức cao dù hết tải |
-| `hikaricp_connections_pending` | tăng dần, rồi lỗi timeout |
-| `pg_stat_activity` | connection `idle` rất lâu từ app |
+Các method khác của `JdbcTemplate` và repository Spring Data tự trả connection, nên xem chúng sau cùng.
 
 ## Câu hỏi nối tiếp
 
 - **Pool cạn, timeout 30 giây?** Xem [lỗi Connection is not available](https://steelreed.com/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/).
-- **Đặt ngưỡng bao nhiêu?** Khoảng gấp đôi transaction dài nhất hợp lệ; thấp quá thì log nhiễu.
-- **Bẫy:** tăng `maximumPoolSize` để hết lỗi. Leak thật thì pool lớn chỉ cạn chậm hơn.
+- **Đặt ngưỡng bao nhiêu?** Khoảng gấp đôi transaction hợp lệ dài nhất; thấp quá thì log nhiễu.
+- **Bẫy:** Tăng `maximumPoolSize` để hết lỗi. Còn leak thì pool lớn hơn chỉ cạn muộn hơn.

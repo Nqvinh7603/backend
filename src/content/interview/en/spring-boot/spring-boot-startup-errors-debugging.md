@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Read the **deepest "Caused by"** and the **`APPLICATION FAILED TO START`** block: that's the root cause. For errors only on staging, **compare systematically** config, data, versions.
+Read the `APPLICATION FAILED TO START` block and the last `Caused by` to find the root cause. If it only fails on staging, compare config, versions and data with your own machine.
 
 ```mermaid
 flowchart TD
@@ -36,35 +36,34 @@ flowchart TD
   D --> R["Reproduce, then fix"]
 ```
 
-
 **3 points to say:**
 
-1. Read the last "Caused by".
+1. Read the last `Caused by`.
 2. `NoSuchMethodError` means a version conflict.
 3. Staging: gather evidence, diff, reproduce.
 
-## 1. Common startup errors?
+## 1. Finding the root cause in a startup stack trace
 
-Like a car that won't start: the first warning light only says "something's wrong"; you have to trace down to know whether it's fuel or a spark plug.
+A failed startup usually prints several `Caused by` blocks in a row. The first is often an `UnsatisfiedDependencyException`, which only names the bean that could not be created. The reason is in the last block. For well-known failures Spring Boot also prints a separate `Description` and `Action`:
 
-| Symptom | Cause |
+| Line in the log | Cause |
 |---|---|
 | `Port 8080 was already in use` | An old instance is still running |
 | `required a bean of type X that could not be found` | Class outside the scan, missing annotation |
 | `NoSuchMethodError` | Two versions of the same library |
 
-## 2. It compiles, yet `NoSuchMethodError`?
+## 2. `NoSuchMethodError` when the classpath has two versions
 
-The runtime classpath **differs** from compile time: two versions of a library, and the old one wins. Check `mvn dependency:tree -Dverbose`, and let **Spring Boot's BOM** manage versions.
+The code was compiled against the newer library, but at runtime the JVM loads an older one that lacks the method. Run `mvn dependency:tree -Dverbose` to see which dependency brings in the old version. The lasting fix is to let Spring Boot's BOM pick versions and remove the ones hand-written in `pom.xml`.
 
-## 3. An error only on staging?
+## 3. Reproducing a staging-only bug
 
-1. **Gather evidence**: logs with `traceId`, timing, frequency.
-2. **Diff**: profile, environment variables (`/actuator/env`), versions, real data, timezone.
-3. **Reproduce**: the same Docker image with staging config.
+1. Pull the logs by `traceId` and note when and how often it fails.
+2. Compare profile, environment variables, versions, timezone and data. `/actuator/env` shows which source each value comes from, though the values themselves are masked by default.
+3. Run that same Docker image with the staging config, and fix only once you see the bug again.
 
 ## Follow-up questions
 
-- **Does Boot suggest a fix?** Yes, the "Action:" section right under the error.
-- **Only fails with several instances?** Usually in-memory caches or duplicate jobs.
-- **Trap:** "Reading the first exception line is enough." The first line is usually just the wrapper.
+- **Does Boot suggest a fix?** Yes, in the `Action:` section right under the description.
+- **It only fails with several instances?** Usually a cache held in each instance's memory, or a job running more than once.
+- **Trap:** Stop at the first exception line and you may fix the wrong bean, since that line usually just wraps the real error below.

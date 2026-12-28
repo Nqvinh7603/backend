@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Pick the index with **data** (the queries costing the most total time), then build it **without blocking writes**: `CREATE INDEX CONCURRENTLY` in PostgreSQL, online DDL or gh-ost in MySQL.
+Index the query that costs the most total time, and build it without blocking writes: `CREATE INDEX CONCURRENTLY` in PostgreSQL, online DDL or gh-ost in MySQL.
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,19 @@ flowchart TD
   C -->|"failed, INVALID"| E["DROP INDEX<br/>CONCURRENTLY"]
 ```
 
-
 **3 points to say:**
 
 1. Choose by total time, verify with `EXPLAIN ANALYZE`.
 2. PostgreSQL: `CONCURRENTLY` plus `lock_timeout`.
 3. Watch it run, keep a rollback plan.
 
-## 1. What do you base the decision on?
+## 1. Picking the query from `pg_stat_statements`
 
-Like fixing roads: fix the stretch with the most traffic jams across the day, not the one with a single long jam.
+A report that takes 40 seconds and runs three times a day costs 120 seconds. A payment lookup takes only 5 ms but runs 2 million times, which costs 10,000 seconds. The second one deserves attention first, so rank by total time.
 
-- Take queries from `pg_stat_statements`, ranked by **calls × time**.
-- Try the index on staging with real-sized data and compare `EXPLAIN ANALYZE` before and after.
-- Remember: every index makes writes a bit slower.
+Try the index on staging with a similar amount of data and compare `EXPLAIN ANALYZE` before and after. Every extra index makes writes a little slower.
 
-## 2. How do you build it in PostgreSQL?
+## 2. Building with `CREATE INDEX CONCURRENTLY` in PostgreSQL
 
 ```sql
 SET lock_timeout = '5s';
@@ -58,19 +55,16 @@ CREATE INDEX CONCURRENTLY idx_payment_ref ON payment (provider_ref);
 -- fails midway: index INVALID → DROP INDEX CONCURRENTLY and retry
 ```
 
-- Not inside a transaction (keep it out of a normal Flyway migration).
-- One long-running transaction will block it.
-- Unique index: clean up duplicates first.
+It can't run inside a transaction, so give it its own Flyway migration. It also has to wait for older transactions to finish; if a wait passes 5 seconds, the command is cancelled and may leave an INVALID index. Check `pg_stat_activity` before you start.
 
-## 3. And MySQL?
+For a unique index, clean up duplicates first. A single duplicate pair makes the build fail.
 
-| Method | Writes while building | Note |
-|---|---|---|
-| `ALGORITHM=INPLACE, LOCK=NONE` | Yes | Still needs a brief metadata lock |
-| gh-ost / pt-osc | Yes | Copies to a new table, avoids replica lag |
+## 3. Online DDL and gh-ost in MySQL
+
+`ALGORITHM=INPLACE, LOCK=NONE` allows writes during the build and needs only a brief metadata lock. The downside is that replicas have to replay the whole statement, so they can fall far behind. For 200 million rows with replicas serving reads, use gh-ost: it copies rows gradually into a new table and slows down when replicas lag.
 
 ## Follow-up questions
 
-- **Why `lock_timeout`?** DDL waiting for a lock blocks every query queued behind it; a short timeout gives up early so you can retry.
-- **Dropping an unused index safely?** `DROP INDEX CONCURRENTLY`; MySQL 8 has invisible indexes to try hiding it first.
-- **Trap:** "`CONCURRENTLY` has no risk." It is slower, uses I/O and can leave an INVALID index.
+- **Why `lock_timeout`?** When DDL that needs a strong lock, such as `ALTER TABLE`, is waiting, every query after it waits too. A short timeout gives up early so you can retry.
+- **How do you drop an unused index safely?** `DROP INDEX CONCURRENTLY`; MySQL 8 has invisible indexes, so you can hide it first.
+- **Trap:** Running `CONCURRENTLY` and never checking the result. If it failed, the INVALID index helps no query but can still slow down writes.

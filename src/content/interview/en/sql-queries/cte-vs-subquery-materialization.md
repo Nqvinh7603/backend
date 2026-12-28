@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **CTE** (`WITH ...`) is a **named** subquery: readable, reusable, can be **recursive**. The trap: a **materialized** CTE (computed first into a temp result) loses the base table's indexes and can be very slow.
+A CTE (`WITH ...`) is a named subquery: readable, reusable, and able to recurse. When it is materialized, it is computed in full first, so filters from the outer query never reach the index.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,13 @@ flowchart TD
   M --> S["Filters on temp result<br/>can be very slow"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. A CTE is a named subquery, same logic.
 2. Materialization blocks filters and indexes.
 3. PostgreSQL 12+ inlines a CTE used once.
 
-## 1. How does materialization slow things down?
-
-Like printing the whole phone book before looking up one person, instead of using the index directly.
+## 1. Filtering customer 42 before or after computing the CTE
 
 ```sql
 WITH recent AS (SELECT * FROM orders WHERE created_at >= now() - interval '30 days')
@@ -55,22 +50,26 @@ SELECT * FROM recent WHERE customer_id = 42;
 -- inlined: use the customer_id index straight to customer 42
 ```
 
-## 2. How does each database treat CTEs?
+This query only needs one customer's orders. If the database materializes `recent`, it collects 30 days of orders from every customer into temporary storage, then checks row by row for customer 42. That storage has no index.
+
+If it inlines the CTE into the outer query, both conditions sit together and the `customer_id` index works right away. The results are identical, but the running times can be very far apart.
+
+## 2. When PostgreSQL and MySQL materialize a CTE
 
 | Database | Behavior |
 |---|---|
 | PostgreSQL ≤ 11 | always materializes |
-| PostgreSQL 12+ | inlines if not recursive and used **once**; used twice → materialized |
+| PostgreSQL 12+ | inlines if not recursive and used once; used twice, it materializes |
 | MySQL 8 | the optimizer decides |
 
-PostgreSQL lets you force it with `AS MATERIALIZED` / `AS NOT MATERIALIZED`.
+In PostgreSQL 12+ you can force either one with `AS MATERIALIZED` or `AS NOT MATERIALIZED`.
 
-## 3. Slower after a refactor: what do you look for?
+## 3. Finding the `CTE Scan` in `EXPLAIN ANALYZE`
 
-Usually a CTE switched from inlined to materialized (because a second reference was added). Open `EXPLAIN ANALYZE` and find a `CTE Scan` node returning many rows that then get filtered hard.
+When a query gets much slower after a refactor, a common reason is that someone referenced the CTE a second time, so PostgreSQL went from inlining to materializing. Open `EXPLAIN ANALYZE` and look for a `CTE Scan` node with a very large `Rows Removed by Filter`. If you find one, try `AS NOT MATERIALIZED` or move the condition inside the CTE.
 
 ## Follow-up questions
 
-- **When do you want materialization?** When an expensive expression is used several times and should run once.
-- **Multi-step reports?** Temp tables, with an index and `ANALYZE` per step.
-- **Trap:** "CTEs are always cached, so faster than subqueries." Materialization may be exactly why it's slow.
+- **When do you want materialization?** When an expensive computation is used several times and should run once.
+- **What about multi-step reports?** Temp tables, because you can add an index and run `ANALYZE` at each step.
+- **Trap:** Turning a subquery into a CTE in the hope that caching makes it faster. Computing it up front may be the very thing that slows the query down.

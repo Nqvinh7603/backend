@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Turn on **`leakDetectionThreshold`**: when a connection is borrowed longer than the threshold, HikariCP logs the **stack trace where it was borrowed**. **`active` not dropping to 0** after traffic stops means a real leak.
+Turn on `leakDetectionThreshold`: when a connection is borrowed past the threshold, HikariCP logs the stack trace of the borrow. If `active` doesn't drop to 0 after traffic stops, you likely have a real leak.
 
 ```mermaid
 flowchart TD
@@ -43,35 +43,39 @@ flowchart TD
 2. The stack trace points at the exact borrow line.
 3. Tell a real leak from a long hold.
 
-## 1. Turning it on
+## 1. The `active` metric stays above 0 with no traffic
 
-Like a library writing down who borrowed a book: when it is overdue, you know who has it.
+It is midnight, no requests are coming in, and the graph still shows 7 borrowed connections. Each time the code forgets to return one, that number goes up by one, until the pool runs dry and requests start timing out.
+
+| Where to look | With a real leak |
+|---|---|
+| `hikaricp_connections_active` | stays high after traffic stops |
+| `hikaricp_connections_pending` | grows once the pool is empty, then timeouts |
+| `pg_stat_activity` | may show `idle in transaction` for a very long time |
+
+Plain `idle` proves nothing, because free connections in the pool show up the same way.
+
+## 2. Getting the stack trace with `leak-detection-threshold`
 
 ```properties
 # ms, minimum 2000, 0 = off
 spring.datasource.hikari.leak-detection-threshold=10000
 ```
 
-It is cheap (one timer per borrow) and safe to run in production.
+When a connection is held for more than 10 seconds, the log shows `Connection leak detection triggered` with the stack trace of the borrow. The cost is one timer per borrow, so it is fine to leave on in production.
 
-## 2. Where leaks usually are
+If an `unleaked` line follows, the connection came back. That code holds it for too long, usually because of a long transaction or an HTTP call inside one. A real leak never logs that line.
+
+## 3. Hand-written JDBC that forgets to return connections
 
 - Calling `dataSource.getConnection()` without try-with-resources.
-- A `Stream<T>` returned from a repository that is never closed.
-- A hand-made thread still holding a `Connection` after the request ends.
+- Not closing the `Stream` from `JdbcTemplate.queryForStream`.
+- A thread you created yourself still holding a `Connection` after the request ends.
 
-`JdbcTemplate` and Spring Data repositories return connections themselves; leaks are almost always in hand-written JDBC.
-
-## 3. Checking with metrics
-
-| Metric | Real leak |
-|---|---|
-| `hikaricp_connections_active` | stays high after traffic stops |
-| `hikaricp_connections_pending` | grows, then timeouts |
-| `pg_stat_activity` | connections from the app `idle` for a very long time |
+The other `JdbcTemplate` methods and Spring Data repositories return connections themselves, so check those last.
 
 ## Follow-up questions
 
 - **Pool exhausted, 30-second timeouts?** See [Connection is not available](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/).
-- **What threshold?** About twice the longest legitimate transaction; too low and the log fills with noise.
-- **Trap:** raising `maximumPoolSize` to make the error go away. With a real leak a bigger pool just runs dry later.
+- **What threshold should you set?** About twice the longest legitimate transaction; too low and the log fills with noise.
+- **Trap:** Raising `maximumPoolSize` to make the error go away. While the leak is there, a bigger pool only runs dry later.

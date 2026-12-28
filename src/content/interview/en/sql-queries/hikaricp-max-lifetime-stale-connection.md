@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Not available** = pool exhausted; **connection closed** = dead socket still pooled. Rotate with **`maxLifetime`** and **`keepalive`**.
+`connection is not available` means the pool is exhausted. `connection closed` means you were handed a dead connection. `maxLifetime` replaces connections by age, and `keepalive` checks the idle ones.
 
 ```mermaid
 flowchart TD
@@ -34,41 +34,34 @@ flowchart TD
 
 **3 points to say:**
 
-1. Two failure modes: **pool exhaustion** vs **bad connections**.
-2. Set `maxLifetime` below DB/firewall kill timeouts (often ~30 minutes → use ~25–29 minutes).
-3. Pool sizing still follows Little’s Law; rotation does not fix long holds.
+1. An exhausted pool and a dead connection are different errors.
+2. Keep `maxLifetime` below the DB or firewall limit.
+3. Rotating connections doesn't fix an exhausted pool.
 
-## 1. Suggested configuration?
+## 1. Telling `connection closed` from a 30-second timeout
 
-Like water in a pitcher: even without use, you refresh it on a schedule (`maxLifetime`), not only when someone complains.
+The database restarts at midnight and every connection opened before that is cut. The pool still holds their JDBC objects, and a thread that uses one gets `SQLException: connection closed`. These errors are scattered and usually follow maintenance or a failover.
+
+An exhausted pool looks different: every connection is busy, and a thread waits the full 30 seconds before it reports [connection is not available](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). Those errors come in bursts under load. Shorten transactions and look for leaks first, then revisit the [pool size](https://steelreed.com/en/interview/sql-queries/hikaricp-pool-sizing/).
+
+## 2. Setting `max-lifetime` and `keepalive-time`
 
 ```yaml
 spring.datasource.hikari:
   maximum-pool-size: 10
-  max-lifetime: 1740000      # < DB/LB idle timeout
-  idle-timeout: 600000
-  keepalive-time: 120000     # HikariCP 4.0+
+  max-lifetime: 1740000      # 29 minutes, < DB/infrastructure connection age limit
+  keepalive-time: 120000     # 2 minutes, < LB/firewall idle timeout
   connection-timeout: 30000
 ```
 
-For pool exhaustion: [connection is not available](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). For sizing: [pool sizing](https://steelreed.com/en/interview/sql-queries/hikaricp-pool-sizing/).
+This example assumes the infrastructure cuts connections after 30 minutes, so the pool replaces them at minute 29. A borrowed connection is replaced only after it is returned. `keepalive-time` covers firewalls that drop silent connections: about every 2 minutes the pool checks an idle connection and discards it if it is broken.
 
-## 2. When do you need validation?
+## 3. HikariCP checks connections when lending them
 
-- Failover or flaky networks: shorten `max-lifetime` temporarily (minutes) or enable `keepalive`.
-- `connectionTestQuery` / JDBC4 `isValid()`: Hikari runs checks on **checkout** when the connection has been idle for more than 500 ms.
-- Do not confuse with **leak detection**: logs when a borrow exceeds `leakDetectionThreshold`.
+If a connection has been idle for more than 500 ms, HikariCP calls `isValid()` before handing it over, so most dead ones are removed here. One that was used a moment ago, or that breaks in the middle of a query, still gets through, so idempotent operations should have a retry. On a flaky network, lower `max-lifetime` to a few minutes for a while.
 
-## 3. How interviewers contrast symptoms?
+## Follow-up questions
 
-| Symptom | Direction |
-|---|---|
-| Concurrent spike, threads block 30s | Shorter transactions, stop holding connections |
-| Sparse errors after maintenance | `maxLifetime`, `keepalive`, failover path |
-| DB connection count never drops | Leak detection, close streams/ResultSets |
-
-## Follow-ups
-
-- **PgBouncer transaction mode?** The app keeps its connection to PgBouncer, which lends a server connection per transaction. Keep `maxLifetime` below `client_idle_timeout` if that is set (off by default).
-- **Raise `maxLifetime` to hours?** More silent dead sockets after LB idle timeouts.
-- **Trap:** “Raise `maximumPoolSize` to fix connection closed.” A bigger pool does not repair dead sockets; it can hide real leaks.
+- **What about PgBouncer transaction mode?** The app keeps its connection to PgBouncer, which lends a server connection per transaction. If `client_idle_timeout` is set (off by default), keep `keepalive-time` below it.
+- **Can you raise `maxLifetime` to a few hours?** Better not. Connections can outlive the infrastructure limit and get cut from the other side.
+- **Trap:** Raising `maximumPoolSize` to fix `connection closed` only gives you more connections that can die, and the error stays.
