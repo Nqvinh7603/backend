@@ -41,11 +41,11 @@ flowchart TD
 2. Namespace cô lập, cgroup giới hạn.
 3. Lỗi kernel host ảnh hưởng mọi container.
 
-## 1. Gõ `ps aux` trên host là thấy app
+## 1. Container là process dùng namespace và cgroup
 
-Host Linux liệt kê luôn process `java -jar app.jar`, cạnh các process khác của máy. Gõ lại trong container thì app là PID 1 và gần như đứng một mình. Namespace tạo ra góc nhìn riêng đó về process, mạng, ổ đĩa.
+Gõ `ps aux` trên host Linux sẽ thấy `java -jar app.jar` cạnh các process khác. Gõ lại trong container thì app là PID 1 và gần như đứng một mình. Namespace tạo ra góc nhìn riêng đó về process, mạng, ổ đĩa.
 
-Cgroup lo phần giới hạn: quá CPU thì process bị bóp chậm, quá RAM thì kernel giết nó.
+Cgroup lo phần giới hạn: quá CPU thì process chạy chậm lại, quá RAM thì kernel giết nó.
 
 File của app nằm trong image, gồm các lớp chỉ đọc. Container thêm một lớp ghi tạm, xoá container là mất, nên dữ liệu cần giữ để ở volume.
 
@@ -55,7 +55,7 @@ Máy ảo thường mất chục giây tới vài phút mới sẵn sàng, đĩa
 
 Đổi lại, kẻ tấn công chiếm được kernel host là chạm tới mọi container. Với máy ảo, họ còn phải vượt qua hypervisor.
 
-## 3. Production dùng cả hai
+## 3. Production chạy container trên máy ảo
 
 Cloud cấp máy ảo làm node, Kubernetes chạy nhiều container trên mỗi node. Chạy code người lạ thì dùng gVisor (chặn syscall trước kernel host) hoặc Firecracker (mỗi việc một máy ảo rất nhỏ).
 

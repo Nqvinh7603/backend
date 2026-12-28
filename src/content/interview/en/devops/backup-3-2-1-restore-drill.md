@@ -41,17 +41,17 @@ flowchart TD
 2. No test restore means no backup.
 3. Alert when the newest backup is too old.
 
-## 1. A `DELETE` without `WHERE` at 11 p.m.
+## 1. RPO and backup frequency
 
-The last backup ran at 1 a.m., so even after you get the table back, 22 hours of orders are gone. The most data you agree to lose is called the RPO. With one backup a day you can lose up to 24 hours; to lose less, back up more often or archive the WAL continuously.
+Run a `DELETE` without `WHERE` at 11 p.m. with the last backup from 1 a.m., and 22 hours of orders are gone. The most data you agree to lose is called the RPO. With one backup a day you can lose up to 24 hours; to lose less, back up more often or archive the WAL continuously.
 
-## 2. Which copy survives which incident
+## 2. Which backup copy for which incident
 
 For a table deleted by mistake, the disk snapshot is enough, and it is fast. Lose the whole region and the snapshot goes too, so you need the S3 copy in another region.
 
 Someone who takes over an admin account will delete the backups as well. Keep the third copy in another account with S3 Object Lock in compliance mode, and nobody can change or delete it until the lock expires.
 
-## 3. The monthly restore
+## 3. Steps for the monthly test restore
 
 1. Create a temporary DB, take the newest backup and start the clock.
 2. Restore, then check row counts of the key tables, that the app starts, and a few business queries.

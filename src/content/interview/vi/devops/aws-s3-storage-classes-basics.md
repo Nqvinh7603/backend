@@ -38,13 +38,13 @@ flowchart LR
 2. Chọn storage class theo tần suất đọc.
 3. Ghi xong đọc thấy ngay: strongly consistent từ 2020.
 
-## 1. Cất một hoá đơn PDF
+## 1. Lưu file bằng PutObject và object key
 
 App xuất hoá đơn rồi gọi `PutObject` với key `invoices/2026/a.pdf`. Key chỉ là một chuỗi. "Thư mục" `2026` trên console được vẽ ra từ phần đầu của key, gọi là prefix.
 
 Lệnh ghi báo thành công thì `GetObject` ngay sau đó thấy bản mới, kể cả khi vừa ghi đè. Muốn đổi một byte cũng phải ghi lại cả object, nên bật versioning nếu cần lấy lại bản cũ. File lớn thì upload multipart: tối đa 10.000 part, mỗi part 5 GiB, tức 48,8 TiB một object.
 
-## 2. Hoá đơn cũ chuyển sang class rẻ hơn
+## 2. Chuyển storage class bằng lifecycle rule
 
 | Class | Dùng khi |
 |---|---|

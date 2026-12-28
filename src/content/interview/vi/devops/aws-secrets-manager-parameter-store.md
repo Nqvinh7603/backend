@@ -38,19 +38,19 @@ flowchart LR
 2. Parameter Store: config và secret đơn giản, rẻ hơn.
 3. Đọc bằng IAM role, mã hoá bằng KMS.
 
-## 1. `DB_PASSWORD` nằm lộ trong task definition
+## 1. Đưa `DB_PASSWORD` ra khỏi task definition của ECS
 
 Mở task definition trên ECS console, ai có quyền xem cũng đọc được mọi biến khai trong mục `environment`. Mật khẩu để ở đó coi như phát cho cả nhóm.
 
 Chuyển nó sang mục `secrets`: task definition chỉ còn giữ ARN, lúc task khởi động ECS mới lấy giá trị thật và đặt vào biến môi trường. Code Spring Boot không phải sửa.
 
-## 2. Mật khẩu RDS một nơi, feature flag một nơi
+## 2. Chọn Secrets Manager hay Parameter Store
 
 Mật khẩu DB và API key nên để ở Secrets Manager, vì nó tự đổi mật khẩu theo lịch, có sẵn cho RDS. Đổi lại, bạn trả tiền theo từng secret và theo lần gọi.
 
 Config, flag và secret ít đổi thì Parameter Store là đủ. Tầng standard miễn phí nhưng không có rotation.
 
-## 3. Đêm mật khẩu tự đổi
+## 3. App nhận mật khẩu mới sau khi rotation
 
 Kết nối đang mở vẫn chạy, kết nối mới thì bị từ chối nếu app còn cầm mật khẩu cũ. Task nhận secret qua biến môi trường rơi đúng vào cảnh này và phải deploy lại.
 

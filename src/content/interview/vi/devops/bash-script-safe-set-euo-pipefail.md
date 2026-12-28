@@ -39,7 +39,7 @@ quiz:
 2. Chặn biến rỗng bằng `${VAR:?}`.
 3. `mkdir -p`, `ln -sfn` để chạy lại được.
 
-## 1. `cp` lỗi mà symlink vẫn đổi
+## 1. Dừng khi lỗi bằng `set -e` và `pipefail`
 
 Đĩa đầy, dòng `cp` dưới đây thất bại. Thiếu `-e` thì Bash chạy tiếp, `current` trỏ sang thư mục không có file jar tử tế và app không lên được nữa. Có `-e`, script dừng ở `cp`.
 
@@ -54,13 +54,13 @@ ln -sfn "$RELEASE_DIR" /opt/order-api/current    # đổi symlink, chạy lại 
 
 Với `pg_dump shop | gzip > shop.sql.gz`, `pg_dump` hỏng mà `gzip` vẫn thành công, nên thiếu `pipefail` là cả dòng được tính là ổn.
 
-## 2. Một biến rỗng thành `rm -rf /*`
+## 2. Chặn biến rỗng trong lệnh `rm -rf`
 
-Đó là `rm -rf $DIR/*` khi `DIR` rỗng. GNU `rm` chỉ từ chối đúng `/`, không cứu được `/*`. `set -u` bắt biến chưa đặt, còn `"${DIR:?}"/*` bắt cả biến đã đặt mà rỗng.
+Khi `DIR` rỗng, `rm -rf $DIR/*` thành `rm -rf /*`. GNU `rm` chỉ từ chối đúng `/`, không cứu được `/*`. `set -u` bắt biến chưa đặt, còn `"${DIR:?}"/*` bắt cả biến đã đặt mà rỗng.
 
 Thiếu quote cũng xoá nhầm: `f="my file"` rồi `rm $f` là xoá hai file `my` và `file`. ShellCheck trong CI bắt được những chỗ này.
 
-## 3. Chạy lại lần hai
+## 3. Viết script idempotent
 
 Deploy đứt giữa chừng thì phải chạy lại được:
 

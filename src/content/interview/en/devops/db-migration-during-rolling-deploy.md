@@ -40,9 +40,9 @@ flowchart TD
 2. Each step is its own release.
 3. Rolling back code doesn't roll back the DB.
 
-## 1. `column "name" does not exist`
+## 1. Renaming a column with expand/contract
 
-Old pods throw this the moment `RENAME COLUMN` finishes, because they still `SELECT name`. To get to `full_name`, go step by step:
+Old pods throw `column "name" does not exist` the moment `RENAME COLUMN` finishes, because they still `SELECT name`. To get to `full_name`, go step by step:
 
 1. Expand: add a nullable `full_name` column, then deploy code that writes both columns and still reads `name`.
 2. Once every pod writes both, copy the old data in batches of a few thousand rows so locks stay short.
@@ -50,11 +50,11 @@ Old pods throw this the moment `RENAME COLUMN` finishes, because they still `SEL
 4. Drop `NOT NULL` on `name`, then deploy code that stops writing it.
 5. Contract: drop `name` in a later release.
 
-## 2. Migrations run in their own Job
+## 2. Running migrations in their own Job
 
 If the app runs Flyway at startup, the first pod holds the lock and the others wait. When a migration outlasts the startup probe, Kubernetes restarts the pod halfway through. Move it into a Job or a pipeline step, and start the rollout only when it is done.
 
-## 3. Adding an index to a table people are writing to
+## 3. `CREATE INDEX` and `ALTER TABLE` without long write locks
 
 On PostgreSQL a plain `CREATE INDEX` blocks writes until it finishes, so use `CREATE INDEX CONCURRENTLY`. It can't run inside a transaction; with Flyway, also set `flyway.postgresql.transactional.lock=false`. If it is interrupted the index is left `INVALID`: drop it and create it again.
 

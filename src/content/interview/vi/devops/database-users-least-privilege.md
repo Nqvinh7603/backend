@@ -39,7 +39,7 @@ Mỗi việc một user, chỉ đủ quyền cho việc đó (least privilege). 
 2. Bảng tạo sau cần default privileges.
 3. Mỗi môi trường một mật khẩu.
 
-## 1. Flyway cần `CREATE TABLE`, app thì không
+## 1. Tách user cho Flyway và app trên PostgreSQL
 
 Lúc chạy, `OrderRepository` chỉ đọc và ghi dòng. Vậy cho app đăng nhập bằng `app_rw`, còn Flyway dùng `migrator` qua `spring.flyway.user`. Trên PostgreSQL:
 
@@ -62,7 +62,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14
 
 `'app'@'10.0.%'` chỉ đăng nhập được từ dải mạng `10.0.x.x`. Cùng tên `app` nhưng khác host là một user khác, có quyền riêng. Cấp bằng `GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'app'@'10.0.%'`, rồi xem lại bằng `SHOW GRANTS FOR 'app'@'10.0.%'`.
 
-## 3. Khi app dính SQL injection
+## 3. Least privilege giảm thiệt hại khi bị SQL injection
 
 Câu SQL của kẻ tấn công chạy bằng quyền của app. Với `app_rw`, chúng đọc và sửa được dữ liệu trong bảng, vẫn rất tệ, nhưng `DROP TABLE` thì bị từ chối. Với `postgres`, chúng xoá được cả database, thậm chí chạy lệnh hệ điều hành qua `COPY ... PROGRAM`. Database nằm trong private subnet cũng vậy, vì câu SQL đi qua chính app.
 

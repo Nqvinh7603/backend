@@ -40,7 +40,7 @@ flowchart LR
 2. SNS fans one message out to many SQS queues.
 3. Use Kafka when you need history and replay.
 
-## 1. The warehouse worker dies halfway through an order
+## 1. Visibility timeout and dead-letter queues in SQS
 
 When a worker receives a message, SQS doesn't delete it yet. It hides the message for the visibility timeout, 30 seconds by default. A worker that finishes calls `DeleteMessage`. If it dies at second 10, the message reappears once the 30 seconds are up and another worker picks it up.
 
@@ -48,13 +48,13 @@ Some orders fail every time because their data is broken. With `maxReceiveCount`
 
 Since a message can arrive twice, the consumer must be idempotent. A standard queue can also deliver out of order; a FIFO queue keeps order within a message group.
 
-## 2. Email and warehouse both need the order
+## 2. Sending one message to many services with SNS
 
-If both services read one queue, any order that email takes never reaches the warehouse. Have the order service publish to an SNS topic and give each service its own subscribed queue. If email breaks, the warehouse keeps going, and each side retries on its own.
+If email and warehouse read one queue, any order that email takes never reaches the warehouse. Have the order service publish to an SNS topic and give each service its own subscribed queue. If email breaks, the warehouse keeps going, and each side retries on its own.
 
-## 3. Reading last week's orders again
+## 3. Replaying old messages with Kafka
 
-SQS can't help, because messages are deleted once processed. Kafka keeps them for the retention period, and a consumer replays them by moving its offset back. The price is that someone has to look after partitions and capacity on MSK; SQS needs almost none of that. If you only hand jobs to workers, choose SQS.
+SQS can't replay: messages are deleted once processed. Kafka keeps them for the retention period, and a consumer replays them by moving its offset back. The price is that someone has to look after partitions and capacity on MSK; SQS needs almost none of that. If you only hand jobs to workers, choose SQS.
 
 ## Follow-up questions
 

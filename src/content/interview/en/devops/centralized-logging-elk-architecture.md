@@ -41,7 +41,7 @@ flowchart TD
 2. Kafka absorbs log spikes.
 3. Every service shares one format.
 
-## 1. How one `log.error` reaches Kibana
+## 1. How a log line travels from the app to Kibana
 
 `log.error("payment failed")` in the Order service prints one JSON line to stdout. The container runtime writes it to a file on the node, and Fluent Bit reads and ships it:
 
@@ -53,7 +53,7 @@ Logs tend to spike exactly when something is wrong. When Elasticsearch can't kee
 
 Every service has to use the same field names: `service`, `level`, `traceId`, UTC time. That is what lets one `traceId` filter pull up logs from the whole chain.
 
-## 2. The Elasticsearch disk hits 95%
+## 2. What to do when the Elasticsearch disk hits 95%
 
 At this point Elasticsearch switches the indexes on that node to read-only, with deletes still allowed. New logs start being rejected, so work in this order:
 
@@ -61,7 +61,7 @@ At this point Elasticsearch switches the indexes on that node to read-only, with
 2. Find the noisiest services, turn off DEBUG, drop useless fields.
 3. Set an index lifecycle (ILM): fast disks for the first days, then cheap storage, delete after 7–30 days.
 
-## 3. Loki, when you mostly filter by service
+## 3. When to choose Loki over Elasticsearch
 
 Elasticsearch indexes the content itself, so text search is fast but eats disk. Loki indexes only labels and keeps the content in object storage, which is much cheaper. If your team mostly filters by service and time range, choose Loki.
 

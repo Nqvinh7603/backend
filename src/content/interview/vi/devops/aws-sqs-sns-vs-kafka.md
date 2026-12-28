@@ -40,7 +40,7 @@ flowchart LR
 2. SNS phát một message tới nhiều SQS.
 3. Kafka khi cần giữ lịch sử và đọc lại.
 
-## 1. Worker kho chết khi đang xử lý đơn
+## 1. Visibility timeout và dead-letter queue trong SQS
 
 Worker lấy message ra, SQS chưa xoá mà chỉ giấu nó đi trong khoảng visibility timeout, mặc định 30 giây. Worker làm xong thì gọi `DeleteMessage`. Nếu nó chết ở giây thứ 10, hết 30 giây message hiện lại và worker khác nhận.
 
@@ -48,13 +48,13 @@ Có đơn lỗi hoài vì dữ liệu hỏng. Đặt `maxReceiveCount` là 5 th�
 
 Vì message có thể tới hai lần, consumer phải idempotent. Standard queue còn có thể sai thứ tự; FIFO queue giữ thứ tự trong cùng message group.
 
-## 2. Email và kho cùng cần một đơn
+## 2. Gửi một message tới nhiều service bằng SNS
 
-Để hai service đọc chung một queue thì đơn nào email lấy, kho sẽ không thấy. Cho order service publish vào một SNS topic, rồi mỗi service đăng ký một queue riêng. Email hỏng thì kho vẫn chạy và mỗi bên tự retry.
+Email và kho đọc chung một queue thì đơn nào email lấy, kho sẽ không thấy. Cho order service publish vào một SNS topic, rồi mỗi service đăng ký một queue riêng. Email hỏng thì kho vẫn chạy và mỗi bên tự retry.
 
-## 3. Khi muốn đọc lại đơn của tuần trước
+## 3. Đọc lại message cũ bằng Kafka
 
-SQS xoá message sau khi xử lý nên chịu. Kafka giữ message theo retention, consumer lùi offset là đọc lại được. Đổi lại, MSK cần người lo partition và dung lượng, SQS gần như không. Chỉ cần giao việc cho worker thì chọn SQS.
+SQS xoá message sau khi xử lý nên không đọc lại được. Kafka giữ message theo retention, consumer lùi offset là đọc lại được. Đổi lại, MSK cần người lo partition và dung lượng, SQS gần như không. Chỉ cần giao việc cho worker thì chọn SQS.
 
 ## Câu hỏi nối tiếp
 

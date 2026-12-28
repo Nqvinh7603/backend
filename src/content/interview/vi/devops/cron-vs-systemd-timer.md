@@ -40,7 +40,7 @@ Việc nhỏ dùng cron, một dòng là xong. Backup và việc không được
 2. Timer có log, chạy bù, không chồng.
 3. Job hỏng phải có cảnh báo.
 
-## 1. Đọc một dòng crontab
+## 1. Cú pháp crontab và PATH của cron
 
 Dòng dưới đây chạy backup lúc 2 giờ sáng mỗi ngày. Lượt trước chưa xong thì `flock -n` bỏ lượt mới.
 
@@ -51,9 +51,9 @@ Dòng dưới đây chạy backup lúc 2 giờ sáng mỗi ngày. Lượt trư�
 
 Script chạy tay thì được mà vào cron lại báo `command not found`, đó là do PATH của cron rất ngắn. Ghi đường dẫn đầy đủ cho từng lệnh, hoặc tự đặt PATH ở đầu script.
 
-## 2. Server tắt đúng 2 giờ sáng
+## 2. Chạy bù bằng `Persistent=true`
 
-cron không nhớ lượt đã lỡ, nên đêm đó không có backup. Timer có `Persistent=true` thì lưu lại lần chạy cuối, máy bật lên thấy thiếu là chạy bù một lần.
+cron không nhớ lượt đã lỡ khi server tắt, nên đêm đó không có backup. Timer có `Persistent=true` thì lưu lần chạy cuối, máy bật lên thấy thiếu là chạy bù một lần.
 
 ```ini
 # /etc/systemd/system/backup.timer  (cạnh backup.service chạy script)
@@ -67,7 +67,7 @@ WantedBy=timers.target
 
 Bật bằng `systemctl enable --now backup.timer`, xem giờ chạy kế tiếp bằng `systemctl list-timers`.
 
-## 3. Việc nào giao cho ai
+## 3. Chọn cron, timer hay `@Scheduled`
 
 Dọn file tạm, lỡ một hôm không sao, thì để cron. Backup thì chọn timer. Còn gửi mail nhắc khách là logic của app, dùng `@Scheduled` để nó được test và deploy cùng code, xem [lập lịch trong Spring](https://steelreed.com/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 

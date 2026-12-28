@@ -38,21 +38,21 @@ flowchart LR
 2. Parameter Store: config and simple secrets, cheaper.
 3. Read via an IAM role, encrypted with KMS.
 
-## 1. `DB_PASSWORD` in plain sight in the task definition
+## 1. Moving `DB_PASSWORD` out of the ECS task definition
 
 Open a task definition in the ECS console and anyone with view access can read every variable under `environment`. A password there has been handed to the whole team.
 
 Move it to the `secrets` section. The task definition then holds only an ARN, and ECS fetches the real value when the task starts and sets it as an environment variable. Your Spring Boot code stays the same.
 
-## 2. RDS passwords in one place, feature flags in another
+## 2. When to use Secrets Manager or Parameter Store
 
 Put DB passwords and API keys in Secrets Manager, because it can change passwords on a schedule and supports RDS out of the box. In return you pay per secret and per call.
 
 For config, flags and secrets that rarely change, Parameter Store is enough. Its standard tier is free but has no rotation.
 
-## 3. The night the password rotates
+## 3. How the app picks up a rotated password
 
-Open connections keep working, but new ones are refused if the app still holds the old password. A task that got its secret through an environment variable is stuck in exactly that spot and needs a redeploy.
+Right after a rotation, open connections keep working, but new ones are refused if the app still holds the old password. A task that got its secret through an environment variable is stuck in exactly that spot and needs a redeploy.
 
 To avoid the redeploy, the app has to read the secret itself, cache it with an expiry, and read it again on an authentication error. Pick the alternating-users strategy as well: the old password works until the next rotation, so the app has time to move over.
 

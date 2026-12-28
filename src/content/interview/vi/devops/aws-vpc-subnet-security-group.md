@@ -41,17 +41,17 @@ flowchart TD
 2. Private ra internet qua NAT gateway.
 3. Security group bảo vệ instance, NACL bảo vệ subnet.
 
-## 1. Một dòng trong route table
+## 1. Route table quyết định subnet public hay private
 
-Lúc tạo subnet, AWS không hỏi bạn muốn public hay private. Thứ quyết định là route table: có dòng `0.0.0.0/0` trỏ tới internet gateway thì subnet đó public, bỏ dòng ấy đi thì thành private.
+Lúc tạo subnet, AWS không hỏi bạn muốn public hay private. Thứ quyết định là route table: có dòng `0.0.0.0/0` trỏ tới internet gateway thì subnet đó public, không có thì là private.
 
 Máy ở public subnet còn cần public IP mới nói chuyện được với internet. Máy ở private thì từ ngoài không có đường vào, nên app và RDS nằm ở đây. Mỗi subnet thuộc đúng một AZ, muốn chịu được một AZ hỏng thì tạo subnet ở ít nhất hai AZ.
 
-## 2. App private gọi API thanh toán
+## 2. Private subnet ra internet qua NAT gateway
 
-App vẫn phải đi ra ngoài. Cho `0.0.0.0/0` của private subnet trỏ tới NAT gateway đặt ở public subnet: app mở kết nối ra được, còn bên ngoài không tự mở kết nối vào. NAT tính tiền theo giờ và theo GB.
+App vẫn phải gọi API bên ngoài. Cho `0.0.0.0/0` của private subnet trỏ tới NAT gateway đặt ở public subnet: app mở kết nối ra được, còn bên ngoài không tự mở kết nối vào. NAT tính tiền theo giờ và theo GB.
 
-## 3. NACL mở 443 mà trình duyệt vẫn treo
+## 3. Security group stateful, NACL stateless
 
 NACL là stateless. Cho request vào port 443 rồi, bạn còn phải mở chiều ra cho gói trả lời. Security group thì stateful: cho vào là tự cho về.
 

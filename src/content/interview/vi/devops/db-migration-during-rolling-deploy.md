@@ -40,9 +40,9 @@ flowchart TD
 2. Mỗi bước là một release.
 3. Rollback deploy không rollback DB.
 
-## 1. `column "name" does not exist`
+## 1. Đổi tên cột theo expand/contract
 
-Pod cũ báo lỗi này ngay sau `RENAME COLUMN`, vì vẫn `SELECT name`. Muốn đổi sang `full_name` thì đi từng bước:
+Pod cũ báo `column "name" does not exist` ngay sau `RENAME COLUMN`, vì vẫn `SELECT name`. Muốn đổi sang `full_name` thì đi từng bước:
 
 1. Expand: thêm cột `full_name` cho phép null, rồi deploy code ghi cả hai cột, vẫn đọc `name`.
 2. Khi mọi pod đã ghi cả hai, chép dữ liệu cũ sang theo lô vài nghìn dòng để không giữ lock lâu.
@@ -50,11 +50,11 @@ Pod cũ báo lỗi này ngay sau `RENAME COLUMN`, vì vẫn `SELECT name`. Muố
 4. Bỏ `NOT NULL` ở `name`, rồi deploy code ngừng ghi cột này.
 5. Contract: xoá `name` ở release sau.
 
-## 2. Migration chạy ở một Job riêng
+## 2. Chạy migration trong một Job riêng
 
 Nếu app chạy Flyway lúc khởi động, pod đầu giữ khoá, các pod khác đứng chờ. Migration dài hơn hạn của startup probe là Kubernetes restart pod giữa chừng. Tách ra một Job hoặc bước pipeline, xong mới rollout.
 
-## 3. Tạo index trên bảng đang có người ghi
+## 3. Tạo index, `ALTER TABLE` không chặn ghi
 
 Trên PostgreSQL, `CREATE INDEX` thường chặn ghi tới khi xong, nên dùng `CREATE INDEX CONCURRENTLY`. Lệnh này không chạy được trong transaction; với Flyway, đặt thêm `flyway.postgresql.transactional.lock=false`. Bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
 

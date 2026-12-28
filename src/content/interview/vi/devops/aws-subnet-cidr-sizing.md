@@ -39,11 +39,11 @@ Số sau dấu `/` là số bit cố định. Số IP = 2^(32 − số đó), r�
 2. Mỗi AZ có subnet riêng.
 3. Không trùng dải với VPC khác hay văn phòng.
 
-## 1. Subnet /24 vừa tạo chỉ còn 251 IP
+## 1. Vì sao subnet /24 chỉ có 251 IP
 
 Bạn tạo `10.0.0.0/24`, chưa chạy máy nào mà console đã báo còn 251 địa chỉ. Còn 8 bit tự do nên có 256, trừ đi năm địa chỉ AWS giữ: `.0` là địa chỉ mạng, `.1` là router của VPC, `.2` dành cho DNS, `.3` để dành, `.255` là broadcast. AWS không hỗ trợ broadcast nhưng vẫn giữ.
 
-## 2. Cắt một VPC /16 cho hai AZ
+## 2. Chia VPC /16 thành subnet cho hai AZ
 
 App cần nhiều IP nhất nên nhận `/20`, còn ALB và RDS chỉ cần `/24`:
 
@@ -63,14 +63,14 @@ DB      AZ b    10.0.49.0/24
 python3 -c "import ipaddress as i; print(i.ip_network('10.0.16.0/20')[-1])"   # 10.0.31.255
 ```
 
-## 3. Văn phòng cũng dùng `10.0.0.0/16`
+## 3. Trùng CIDR với văn phòng hoặc VPC khác
 
-Lúc đó VPN không biết gói tin tới `10.0.1.5` phải đi bên nào. Hai VPC trùng CIDR thì AWS không cho tạo peering luôn.
+Văn phòng cũng dùng `10.0.0.0/16` thì VPN không biết gói tin tới `10.0.1.5` phải đi bên nào. Hai VPC trùng CIDR thì AWS không cho tạo peering luôn.
 
 Lỗi này khó sửa vì subnet tạo rồi không đổi CIDR được, phải dựng subnet mới và chuyển máy sang. VPC hết chỗ thì dễ hơn: gắn thêm CIDR phụ rồi tạo subnet trong đó.
 
 ## Câu hỏi nối tiếp
 
-- **Thứ gì ăn IP ngoài EC2?** ALB, RDS, NAT gateway, interface endpoint, mỗi task Fargate một IP.
+- **Ngoài EC2, thứ gì dùng IP?** ALB, RDS, NAT gateway, interface endpoint, mỗi task Fargate một IP.
 - **Subnet hết IP thì thấy gì?** Tạo instance hay task mới báo lỗi thiếu địa chỉ; Auto Scaling không thêm máy được.
 - **Bẫy:** Con số 254 cho `/24` là của mạng thường, chỉ trừ 2. Trên AWS trừ 5, còn 251.

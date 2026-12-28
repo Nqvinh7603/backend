@@ -43,7 +43,9 @@ sequenceDiagram
 2. `traceparent` mang trace id đi.
 3. Chặng nào không truyền là trace đứt.
 
-## 1. Header Payment nhận được từ Order
+## 1. Truyền trace id bằng header `traceparent`
+
+Order gửi Payment:
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
@@ -54,17 +56,17 @@ Payment đọc header này, giữ nguyên trace id, tạo span mới và ghi `00
 
 Gọi qua Kafka thì `traceparent` nằm trong header của message. Đừng tin `traceparent` từ Internet gửi vào; ở gateway nên mở trace mới.
 
-## 2. Đổi thread là mất context
+## 2. Giữ trace context khi đổi thread
 
-Trong một process, context nằm ở ThreadLocal. Đẩy việc sang executor tự tạo là span ở đó đứng lẻ, nên phải bọc executor để context đi theo.
+Trong một process, context nằm ở ThreadLocal. Đẩy việc sang executor tự tạo là span đứng lẻ, nên phải bọc executor để context đi theo.
 
 OpenTelemetry Java agent làm sẵn việc này cho các executor thông dụng, tạo span cho Spring MVC, JDBC, Kafka, HTTP client và đưa `trace_id` vào MDC để in ra log. Muốn cấu hình trong code Spring Boot thì dùng Micrometer Tracing, thứ thay Sleuth từ Boot 3. Chọn một trong hai, bật cả hai dễ bị span trùng.
 
 Span nên gửi qua Collector. Nó lọc, lấy mẫu, chuyển tiếp, nên đổi backend không phải deploy lại service.
 
-## 3. Khách gửi ảnh lỗi có `traceId`
+## 3. Tìm lỗi bằng `traceId`
 
-Dán mã đó vào Grafana Tempo hay Jaeger, tìm span báo lỗi hoặc span chiếm nhiều thời gian nhất. Sau đó lọc log theo `trace_id` ấy để đọc exception.
+Dán `traceId` khách gửi vào Grafana Tempo hay Jaeger, tìm span báo lỗi hoặc span chiếm nhiều thời gian nhất. Sau đó lọc log theo `trace_id` ấy để đọc exception.
 
 ## Câu hỏi nối tiếp
 

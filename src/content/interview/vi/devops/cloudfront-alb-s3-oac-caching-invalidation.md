@@ -40,21 +40,21 @@ flowchart TD
 2. Cache key gọn thì hit cao.
 3. Deploy bằng tên hash, không invalidation.
 
-## 1. Gọi thẳng vào origin phải bị chặn
+## 1. Chặn gọi thẳng S3 và ALB
 
 Dán URL S3 của `app.js` vào trình duyệt, cấu hình đúng thì nhận `403 AccessDenied`. Bucket policy chỉ cho `cloudfront.amazonaws.com` đọc, kèm điều kiện `AWS:SourceArn` là ARN của distribution. Đó là OAC, bản thay cho OAI cũ.
 
 ALB cũng phải khoá. Security group chỉ mở cho prefix list `com.amazonaws.global.cloudfront.origin-facing`. Danh sách này gồm cả CloudFront của khách hàng AWS khác, nên thêm một header bí mật. Làm mới thì chọn VPC origin, ALB nằm hẳn trong private subnet.
 
-## 2. `User-Agent` làm hit rate về gần 0
+## 2. Chọn cache key để hit rate cao
 
 Cache key quyết định hai request có dùng chung một bản sao không. Đưa `User-Agent` vào key là mỗi phiên bản trình duyệt một bản. Chỉ thêm header, cookie, query thật sự đổi nội dung.
 
 Với `/api/*` thì dùng policy `CachingDisabled`. Response có dữ liệu riêng của user nên trả thêm `Cache-Control: private`.
 
-## 3. Ghi đè `app.js` rồi invalidation
+## 3. Đặt tên file theo hash thay cho invalidation
 
-Các edge không xoá bản cũ cùng lúc, còn bản trong trình duyệt thì invalidation không với tới. Thế là có người nhận HTML mới với JS cũ. Quá hạn mức miễn phí mỗi tháng, invalidation còn tính tiền theo path (`/*` tính là một).
+Invalidation không xoá bản cũ ở mọi edge cùng lúc, và không xoá được bản trong trình duyệt. Thế là có người nhận HTML mới với JS cũ. Quá hạn mức miễn phí mỗi tháng, invalidation còn tính tiền theo path (`/*` tính là một).
 
 Đặt tên theo hash, như `app.3f2a.js`, thì mỗi bản là một URL riêng, cache một năm cũng được. Tải file hash lên trước, `index.html` lên sau và để TTL ngắn. Giữ file cũ ít lâu cho người đang mở trang.
 

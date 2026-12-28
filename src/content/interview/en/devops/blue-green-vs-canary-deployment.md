@@ -42,7 +42,7 @@ flowchart TD
 2. Blue-green rolls back fastest.
 3. Every strategy needs backward compatibility.
 
-## 1. Four pods, three ways to replace them
+## 1. Comparing rolling, blue-green and canary
 
 Once a rolling update has swapped the first of four pods, about 25% of requests already reach the new version. Kubernetes keeps going as long as new pods pass their readiness probe; it never looks at whether payments are dropping. Going back means replacing pods again, which takes minutes.
 
@@ -50,7 +50,7 @@ Blue-green starts four new pods alongside the old ones and then moves all traffi
 
 Canary splits traffic at the ingress or service mesh, so the new version gets 5% however many pods it has. Rolling is enough for an ordinary service. For payments, pick canary.
 
-## 2. A canary for the payment service
+## 2. Canary steps for the payment service
 
 Step through 5% → 25% → 50% → 100%, 10–15 minutes each, and let Argo Rollouts or Flagger drive it. At every step the tool compares new with old on 5xx rate, latency and payment success rate, and rolls back by itself past a threshold.
 

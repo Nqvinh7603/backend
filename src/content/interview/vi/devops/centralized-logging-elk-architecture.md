@@ -41,7 +41,7 @@ flowchart TD
 2. Kafka chịu đột biến log.
 3. Mọi service dùng chung định dạng.
 
-## 1. Một dòng `log.error` đi tới Kibana
+## 1. Log đi từ app tới Kibana
 
 `log.error("payment failed")` trong service Order chỉ in một dòng JSON ra stdout. Container runtime ghi nó vào file trên node, Fluent Bit đọc rồi gửi đi:
 
@@ -53,7 +53,7 @@ Log hay tăng vọt đúng lúc có sự cố. Elasticsearch ghi không kịp th
 
 Mọi service dùng cùng tên trường (`service`, `level`, `traceId`, giờ UTC) thì lọc một `traceId` mới ra log của cả chuỗi.
 
-## 2. Đĩa Elasticsearch chạm 95%
+## 2. Xử lý đĩa Elasticsearch đầy 95%
 
 Tới mức này Elasticsearch tự chuyển các index trên node đó sang chỉ đọc, vẫn cho xoá. Log mới bị từ chối, nên làm theo thứ tự:
 
@@ -61,7 +61,7 @@ Tới mức này Elasticsearch tự chuyển các index trên node đó sang ch�
 2. Tìm service ghi nhiều nhất, tắt DEBUG, bỏ trường thừa.
 3. Đặt vòng đời cho index (ILM): vài ngày đầu ở ổ nhanh, sau đó sang ổ rẻ, xoá sau 7–30 ngày.
 
-## 3. Loki khi chủ yếu lọc theo service
+## 3. Chọn Loki hay Elasticsearch
 
 Elasticsearch đánh index cả nội dung nên tìm chữ rất nhanh nhưng tốn đĩa. Loki chỉ index nhãn, nội dung để ở object storage, rẻ hơn nhiều. Đội bạn thường lọc theo service và khoảng giờ thì chọn Loki.
 

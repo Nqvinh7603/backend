@@ -40,21 +40,21 @@ flowchart TD
 2. A small cache key means a high hit rate.
 3. Deploy with hashed names, not invalidations.
 
-## 1. Direct calls to the origin must fail
+## 1. Blocking direct access to S3 and the ALB
 
 Paste the S3 URL of `app.js` into a browser: with the right setup you get `403 AccessDenied`. The bucket policy lets only `cloudfront.amazonaws.com` read, on the condition that `AWS:SourceArn` is your distribution's ARN. That is OAC, the replacement for the old OAI.
 
 The ALB needs locking too. Its security group opens only to the prefix list `com.amazonaws.global.cloudfront.origin-facing`. That list also covers other AWS customers' CloudFront, so add a secret header too. For a new setup, choose a VPC origin and keep the ALB in a private subnet.
 
-## 2. `User-Agent` drops the hit rate to almost 0
+## 2. Choosing a cache key for a high hit rate
 
 The cache key decides whether two requests can share one copy. Put `User-Agent` in it and every browser version gets its own copy. Add only the headers, cookies and query strings that really change the content.
 
 For `/api/*`, use the `CachingDisabled` policy. Responses with per-user data should also send `Cache-Control: private`.
 
-## 3. Overwriting `app.js`, then invalidating
+## 3. Hashed file names instead of invalidation
 
-Edges don't drop the old copy at the same moment, and an invalidation can't reach the copy inside a browser. So for minutes after a deploy, some people get new HTML with old JS. Beyond the monthly free allowance, invalidations are also billed per path (`/*` counts as one).
+An invalidation doesn't clear every edge at the same moment, and it can't reach the copy inside a browser. So for minutes after a deploy, some people get new HTML with old JS. Beyond the monthly free allowance, invalidations are also billed per path (`/*` counts as one).
 
 With hashed names such as `app.3f2a.js`, each build has its own URL and can be cached for a year. Upload the hashed files first, then `index.html` with a short TTL. Keep the previous build's files for a while for people who still have the page open.
 

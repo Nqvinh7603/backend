@@ -42,9 +42,9 @@ flowchart TD
 2. Build image một lần, promote cùng digest.
 3. Có kết quả dưới 10 phút.
 
-## 1. Từ `git push` tới staging
+## 1. CI từ `git push` tới staging
 
-Vừa push xong, CI chạy lần lượt:
+Push xong, CI chạy lần lượt:
 
 1. `./mvnw test`: biên dịch và chạy unit test, sai là dừng.
 2. `./mvnw verify`: integration test với PostgreSQL, Kafka thật do Testcontainers dựng. H2 hiểu SQL khác PostgreSQL.
@@ -52,11 +52,11 @@ Vừa push xong, CI chạy lần lượt:
 4. Build image, gắn tag theo commit, quét rồi push lên registry.
 5. Deploy lên staging, chạy smoke test gọi vài API chính.
 
-## 2. Bước duyệt trước production
+## 2. Continuous delivery và continuous deployment
 
 Tới đây image đã sẵn sàng. Nếu phải có người bấm duyệt thì đó là continuous delivery, còn test xanh là tự lên production thì gọi là continuous deployment. Đội mới nên giữ bước duyệt tới khi test đã đáng tin và rollback nhanh.
 
-## 3. Cùng commit, build hai lần, hai image
+## 3. Build một image, dùng chung digest
 
 Dockerfile ghi `FROM eclipse-temurin:25-jre`. Sáng build cho staging, chiều build lại cho production, giữa hai lần tag đó có thể đã trỏ sang bản vá mới. Thế là production chạy thứ chưa ai test.
 

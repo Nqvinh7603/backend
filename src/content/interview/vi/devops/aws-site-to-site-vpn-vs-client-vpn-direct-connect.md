@@ -37,15 +37,15 @@ Site-to-Site VPN nối cả mạng văn phòng với VPC, Client VPN nối từn
 2. Route phải có ở hai phía.
 3. Dải IP không được trùng.
 
-## 1. Từ máy `192.168.1.20` tới EC2 `10.0.16.5`
+## 1. Đường đi của gói tin qua Site-to-Site VPN
 
-Gói tin tới router của công ty, thứ AWS gọi là customer gateway. Router mã hoá rồi đẩy qua tunnel. Đầu bên kia là virtual private gateway nếu có một VPC, Transit Gateway nếu có nhiều.
+Gói tin từ máy văn phòng tới router công ty, AWS gọi là customer gateway. Router mã hoá rồi đẩy qua tunnel. Đầu bên kia là virtual private gateway nếu có một VPC, Transit Gateway nếu có nhiều.
 
-Mỗi kết nối VPN có hai tunnel để dự phòng, một tunnel thường tối đa 1,25 Gbps. Route thì khai tĩnh, hoặc chạy BGP để hai bên tự báo route cho nhau.
+Mỗi kết nối VPN có hai tunnel để dự phòng, một tunnel thường tối đa 1,25 Gbps. Route khai tĩnh, hoặc chạy BGP để hai bên tự báo route cho nhau.
 
-## 2. Tunnel Up mà ping vẫn im
+## 2. Tunnel Up nhưng không ping được
 
-Up chỉ cho biết hai đầu đã bắt tay xong. Kiểm tiếp theo thứ tự:
+Up chỉ cho biết hai đầu đã bắt tay xong. Kiểm tiếp:
 
 1. Route table của subnet có đường về `192.168.1.0/24` qua gateway VPN chưa?
 2. Router văn phòng có route tới CIDR của VPC chưa?
@@ -54,7 +54,7 @@ Up chỉ cho biết hai đầu đã bắt tay xong. Kiểm tiếp theo thứ t�
 
 EC2 không cần public IP, vì hai bên gọi nhau bằng IP private.
 
-## 3. Lúc nên kéo đường riêng
+## 3. Khi nào dùng Direct Connect
 
 Nên bắt đầu bằng VPN vì dựng nhanh. Cần băng thông lớn, độ trễ ổn định và chờ kéo đường được thì chuyển sang Direct Connect. Cần mã hoá thì chạy VPN bên trên hoặc dùng MACsec.
 

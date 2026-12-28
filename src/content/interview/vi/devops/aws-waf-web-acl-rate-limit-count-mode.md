@@ -38,28 +38,28 @@ WAF đọc nội dung HTTP (tầng 7): URL, header, body. Security group chỉ x
 2. Managed rule trước, rule riêng sau.
 3. Count trước, Block sau.
 
-## 1. `?id=1' OR '1'='1` đi qua port 443
+## 1. WAF chặn SQL injection ở tầng 7
 
-Security group thấy port 443 đúng rule nên cho qua. WAF gắn ở ALB đọc cả URL, và rule SQL injection trả về 403.
+Security group thấy `?id=1' OR '1'='1` vào port 443 thì cho qua. WAF gắn ở ALB đọc cả URL, và rule SQL injection trả về 403.
 
-## 2. Rule số nhỏ chạy trước
+## 2. Priority của rule và rate-based rule
 
-Rule nằm trong web ACL, xếp theo priority. Gặp Allow hoặc Block là dừng, không rule nào chốt thì dùng default action.
+Rule trong web ACL chạy theo priority, số nhỏ trước. Gặp Allow hoặc Block là dừng, không rule nào chốt thì dùng default action.
 
-Bắt đầu bằng managed rule group, bộ rule AWS viết sẵn. Rồi thêm rate-based rule cho `/login`: IP vượt ngưỡng trong 1, 2, 5 hoặc 10 phút thì bị chặn tới khi giảm.
+Bắt đầu bằng managed rule group AWS viết sẵn. Thêm rate-based rule cho `/login`: IP vượt ngưỡng trong 1, 2, 5 hoặc 10 phút thì bị chặn tới khi giảm.
 
-## 3. Biên tập viên lưu bài thì bị 403
+## 3. Bật rule mới: Count trước, Block sau
 
-Bài có đoạn HTML, managed rule tưởng là tấn công. Nên bật rule mới theo thứ tự:
+Managed rule có thể chặn nhầm bài viết chứa HTML. Nên bật rule mới theo thứ tự:
 
 1. Thêm rule ở chế độ Count, chỉ đếm.
 2. Bật log, xem request khớp trong giờ cao điểm.
 3. Rule nào khớp nhầm thì giữ Count hoặc thêm ngoại lệ hẹp.
 4. Chuyển sang Block, theo dõi số 403.
 
-## 4. Gắn ở CloudFront thì khoá luôn ALB
+## 4. WAF ở CloudFront và chặn gọi thẳng ALB
 
-Gắn WAF ở CloudFront để chặn sớm; web ACL này phải tạo ở `us-east-1`. ALB còn mở ra internet thì kẻ tấn công gọi thẳng ALB là né được WAF.
+Gắn ở CloudFront để chặn sớm; web ACL phải tạo ở `us-east-1`. ALB còn mở ra internet thì kẻ tấn công gọi thẳng, né được WAF.
 
 ## Câu hỏi nối tiếp
 

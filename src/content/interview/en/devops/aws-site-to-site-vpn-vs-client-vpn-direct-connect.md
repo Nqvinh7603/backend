@@ -37,13 +37,13 @@ Site-to-Site VPN joins a whole office network to a VPC, and Client VPN joins sin
 2. Routes are needed on both sides.
 3. IP ranges must not overlap.
 
-## 1. From `192.168.1.20` to EC2 at `10.0.16.5`
+## 1. How a packet travels through a Site-to-Site VPN
 
-The packet leaves an office machine and reaches the company router, which AWS knows as the customer gateway. The router encrypts it and sends it through a tunnel. At the far end sits a virtual private gateway if you have one VPC, or a Transit Gateway if you have many.
+A packet for EC2 at `10.0.16.5` leaves the office machine `192.168.1.20` and reaches the company router, which AWS knows as the customer gateway. The router encrypts it and sends it through a tunnel. At the far end sits a virtual private gateway if you have one VPC, or a Transit Gateway if you have many.
 
 Each VPN connection has two tunnels for redundancy, and a standard tunnel carries up to 1.25 Gbps. Routes are either static or announced by both sides over BGP.
 
-## 2. The tunnel is Up and ping stays silent
+## 2. Tunnel is Up but ping fails: what to check
 
 Up only says the two ends finished their handshake. Check the rest in order:
 
@@ -54,7 +54,7 @@ Up only says the two ends finished their handshake. Check the rest in order:
 
 The instance needs no public IP, since both sides talk on private addresses.
 
-## 3. When a private line is worth it
+## 3. When to use Direct Connect
 
 Start with a VPN because it is quick to set up. Move to Direct Connect when you need high bandwidth and steady latency and can wait for the line to be installed. It is not encrypted by default; if you need that, run a VPN over it or use MACsec.
 

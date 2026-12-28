@@ -40,19 +40,19 @@ flowchart LR
 2. State là sổ ghi resource đang quản lý.
 3. State ở remote backend có lock, không ở Git.
 
-## 1. Thêm một bucket S3 bằng pull request
+## 1. Quy trình plan và apply qua pull request
 
-Bạn viết thêm vài dòng `.tf` và mở PR. CI chạy `terraform plan`, in ra `Plan: 1 to add, 0 to change, 0 to destroy.` Người review đọc dòng đó, đồng ý thì merge, rồi `apply` mới tạo bucket thật.
+Bạn khai bucket S3 trong `.tf` rồi mở PR. CI chạy `terraform plan`, in ra `Plan: 1 to add, 0 to change, 0 to destroy.` Người review đọc dòng đó, đồng ý thì merge, rồi `apply` mới tạo bucket thật.
 
 Nhờ vậy ai đổi gì đều có lịch sử. Staging và prod dựng từ cùng một code, và khi mất cả môi trường thì còn code để dựng lại.
 
-## 2. Terraform nhớ bucket đó ở đâu?
+## 2. State file và remote backend
 
-Trong state file. Nó nối resource tên `logs` trong code với bucket thật trên AWS. Mất state, Terraform tưởng bucket chưa có và đòi tạo lại.
+State file nối resource tên `logs` trong code với bucket thật trên AWS. Mất state, Terraform tưởng bucket chưa có và đòi tạo lại.
 
 Hai người mỗi người giữ một state trên máy cũng vậy: người này không biết resource của người kia, tạo trùng hoặc ghi đè nhau. Để state ở S3 và bật lock, lúc một người đang `apply` thì người kia không chạy được. State có thể chứa mật khẩu dạng chữ thường, nên bật mã hoá và hạn chế người đọc.
 
-## 3. Dấu `-/+` trước tên database
+## 3. Ký hiệu `-/+`: xoá rồi tạo lại
 
 Có thay đổi không sửa tại chỗ được, Terraform phải xoá resource cũ rồi tạo cái mới. `plan` đánh dấu bằng `-/+` kèm chữ `must be replaced`. Thấy nó ở một RDS thì dừng lại, vì `apply` có thể xoá luôn dữ liệu.
 
@@ -60,4 +60,4 @@ Có thay đổi không sửa tại chỗ được, Terraform phải xoá resourc
 
 - **Resource đã có sẵn thì sao?** `terraform import` đưa nó vào state.
 - **Terraform khác CloudFormation?** CloudFormation chỉ cho AWS, AWS giữ state giúp; Terraform dùng được nhiều cloud.
-- **Bẫy:** Mở port tay trên console để chữa cháy rồi quên ghi vào code. Lần `apply` sau Terraform có thể đóng lại đúng port đó.
+- **Bẫy:** Mở port tay trên console lúc có sự cố rồi quên ghi vào code. Lần `apply` sau Terraform có thể đóng lại đúng port đó.

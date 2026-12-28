@@ -42,7 +42,7 @@ flowchart TD
 2. Blue-green rollback nhanh nhất.
 3. Cách nào cũng cần tương thích ngược.
 
-## 1. Bốn pod, ba cách thay
+## 1. So sánh rolling, blue-green và canary
 
 Rolling update đổi pod thứ nhất trong bốn pod là khoảng 25% request đã vào bản mới. Pod mới qua readiness probe là Kubernetes thay tiếp, không xem tỉ lệ thanh toán có tụt không. Quay lại thì thay ngược từng pod, mất vài phút.
 

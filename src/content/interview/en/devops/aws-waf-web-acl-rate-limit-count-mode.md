@@ -38,26 +38,26 @@ WAF reads the HTTP content (layer 7): URL, headers, body. A security group looks
 2. Managed rules first, your own after.
 3. Count first, then Block.
 
-## 1. `?id=1' OR '1'='1` arrives on port 443
+## 1. WAF blocks SQL injection at layer 7
 
-The security group sees port 443, which its rule allows, and lets it through. WAF on the ALB reads the URL too, and its SQL injection rule answers with a 403.
+The security group sees `?id=1' OR '1'='1` on port 443 and lets it through. WAF on the ALB reads the URL too, and its SQL injection rule answers with a 403.
 
-## 2. The lowest number runs first
+## 2. Rule priority and rate-based rules
 
-Rules live in a web ACL and run by priority. The first Allow or Block wins; if no rule decides, the default action applies.
+Rules in a web ACL run by priority, lowest number first. The first Allow or Block wins; if no rule decides, the default action applies.
 
 Start with managed rule groups, which AWS maintains. Then add a rate-based rule for `/login`: an IP over the limit within a 1, 2, 5 or 10 minute window is blocked until its rate drops.
 
-## 3. An editor saves a post and gets a 403
+## 3. Running new rules in Count mode before Block
 
-The post contains HTML and a managed rule took it for an attack. Roll out new rules in this order:
+A managed rule may block a harmless post that contains HTML. Roll out new rules in this order:
 
 1. Add the rule in Count mode, which counts matches and blocks nothing.
 2. Turn on logging and read the matches at peak hours.
 3. If a rule matches valid traffic, keep it in Count or add a narrow exception.
 4. Switch to Block and watch the number of 403s.
 
-## 4. With WAF on CloudFront, close off the ALB
+## 4. WAF on CloudFront and blocking direct calls to the ALB
 
 Attach WAF to CloudFront to block early; that web ACL must be created in `us-east-1`. If the ALB still accepts requests straight from the internet, attackers call its own hostname and avoid WAF.
 

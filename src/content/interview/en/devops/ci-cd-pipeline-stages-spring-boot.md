@@ -42,7 +42,7 @@ flowchart TD
 2. Build the image once, promote the same digest.
 3. Feedback in under 10 minutes.
 
-## 1. From `git push` to staging
+## 1. CI steps from `git push` to staging
 
 As soon as you push, CI runs these in order:
 
@@ -52,11 +52,11 @@ As soon as you push, CI runs these in order:
 4. Build the image, tag it by commit, scan it and push it to the registry.
 5. Deploy to staging and run smoke tests against a few key APIs.
 
-## 2. The approval before production
+## 2. Continuous delivery vs deployment: the approval step
 
 By now the image is ready. If someone has to approve it, that is continuous delivery; if green tests send it to production by themselves, that is continuous deployment. A new team should keep the approval until the tests are trusted and rollback is fast.
 
-## 3. One commit, two builds, two images
+## 3. Build the image once and reuse the same digest
 
 The Dockerfile says `FROM eclipse-temurin:25-jre`. You build for staging in the morning and again for production in the afternoon, and in between that tag may have moved to a newer patch. Production is now running something nobody tested.
 

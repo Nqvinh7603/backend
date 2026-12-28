@@ -40,7 +40,7 @@ Small jobs go in cron, one line and done. Backups and anything that must not be 
 2. Timers give logs, catch-up and no overlap.
 3. A failed job must raise an alert.
 
-## 1. Reading one crontab line
+## 1. Crontab syntax and cron's PATH
 
 The line below runs a backup at 2 a.m. every day. If the previous run is still going, `flock -n` skips the new one.
 
@@ -51,9 +51,9 @@ The line below runs a backup at 2 a.m. every day. If the previous run is still g
 
 When a script works by hand but says `command not found` under cron, the cause is cron's very short PATH. Write the full path of each command, or set PATH yourself at the top of the script.
 
-## 2. The server was off at 2 a.m.
+## 2. Catching up on missed runs with `Persistent=true`
 
-cron has no memory of missed runs, so there is no backup that night. A timer with `Persistent=true` stores its last run, notices the gap when the machine boots and catches up once.
+cron has no memory of missed runs, so a server that is off at 2 a.m. gets no backup. A timer with `Persistent=true` stores its last run, notices the gap when the machine boots and catches up once.
 
 ```ini
 # /etc/systemd/system/backup.timer  (next to backup.service, which runs the script)
@@ -67,7 +67,7 @@ WantedBy=timers.target
 
 Turn it on with `systemctl enable --now backup.timer` and see the next run with `systemctl list-timers`.
 
-## 3. Which job goes where
+## 3. Choosing cron, a timer or `@Scheduled`
 
 Cleaning temp files can miss a day, so leave it to cron. For backups pick the timer and accept writing two files. Reminder emails are app logic: use `@Scheduled` so they are tested and deployed with the code, see [scheduling in Spring](https://steelreed.com/en/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 

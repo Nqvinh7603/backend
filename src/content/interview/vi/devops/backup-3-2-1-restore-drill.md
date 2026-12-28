@@ -41,17 +41,17 @@ flowchart TD
 2. Chưa restore thử là chưa có backup.
 3. Cảnh báo khi backup mới nhất quá cũ.
 
-## 1. `DELETE` quên `WHERE` lúc 23 giờ
+## 1. RPO và tần suất backup
 
-Backup gần nhất chạy lúc 1 giờ sáng, nên lấy lại bảng xong vẫn mất 22 giờ đơn hàng. Mức mất tối đa mà bạn chấp nhận gọi là RPO. Backup mỗi ngày một lần có thể mất tới 24 giờ; muốn ít hơn thì backup dày hơn hoặc lưu WAL liên tục.
+Chạy `DELETE` quên `WHERE` lúc 23 giờ, backup gần nhất từ 1 giờ sáng, thì mất 22 giờ đơn hàng. Mức mất tối đa mà bạn chấp nhận gọi là RPO. Backup mỗi ngày một lần có thể mất tới 24 giờ; muốn ít hơn thì backup dày hơn hoặc lưu WAL liên tục.
 
-## 2. Bản nào còn sống sau từng sự cố
+## 2. Chọn bản backup theo sự cố
 
 Xoá nhầm bảng thì snapshot đĩa là đủ. Mất cả region thì snapshot mất theo, phải dùng bản S3 ở region khác.
 
 Kẻ chiếm được quyền admin sẽ xoá luôn backup. Để bản thứ ba ở tài khoản khác và bật S3 Object Lock chế độ compliance, còn hạn khoá thì không ai xoá được.
 
-## 3. Buổi restore mỗi tháng
+## 3. Các bước restore thử hằng tháng
 
 1. Tạo một DB tạm, lấy backup mới nhất, bắt đầu bấm giờ.
 2. Restore rồi kiểm: số dòng các bảng chính, app khởi động, vài truy vấn nghiệp vụ.

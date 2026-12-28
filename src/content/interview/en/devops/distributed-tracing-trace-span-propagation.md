@@ -43,7 +43,9 @@ sequenceDiagram
 2. `traceparent` carries the trace id.
 3. A hop that drops it splits the trace.
 
-## 1. The header Payment gets from Order
+## 1. Passing the trace id in the `traceparent` header
+
+Order sends Payment:
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
@@ -54,7 +56,7 @@ Payment reads this header, keeps the trace id, starts a new span and records `00
 
 Over Kafka, `traceparent` travels in the message headers. When a request from the internet brings its own `traceparent`, don't trust it; start a new trace at the gateway.
 
-## 2. Switch threads and the context is gone
+## 2. Keeping trace context across threads
 
 Inside a process the context lives in a ThreadLocal. Hand work to an executor you created and its spans stand alone, so wrap the executor to carry the context along.
 
@@ -62,9 +64,9 @@ The OpenTelemetry Java agent does that for common executors, creates spans for S
 
 Send spans through a Collector. It filters, samples and forwards them to the backend, so changing backends needs no service redeploy.
 
-## 3. A customer sends a screenshot with a `traceId`
+## 3. Finding an error by `traceId`
 
-Paste the id into Grafana Tempo or Jaeger and look for the failed span or the one taking most of the time. Once you know which service broke, filter the logs by that same `trace_id` and read the exception.
+Paste the customer's `traceId` into Grafana Tempo or Jaeger and look for the failed span or the one taking most of the time. Once you know which service broke, filter the logs by that same `trace_id` and read the exception.
 
 ## Follow-up questions
 

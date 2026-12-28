@@ -40,19 +40,19 @@ flowchart LR
 2. State is the ledger of resources Terraform manages.
 3. Keep state in a remote backend with locking, never in Git.
 
-## 1. Adding an S3 bucket through a pull request
+## 1. Running plan and apply through a pull request
 
-You add a few lines of `.tf` and open a PR. CI runs `terraform plan`, which prints `Plan: 1 to add, 0 to change, 0 to destroy.` The reviewer reads that line and approves, the PR is merged, and only then does `apply` create the real bucket.
+To add an S3 bucket, you write a few lines of `.tf` and open a PR. CI runs `terraform plan`, which prints `Plan: 1 to add, 0 to change, 0 to destroy.` The reviewer reads that line and approves, the PR is merged, and only then does `apply` create the real bucket.
 
 Every change now has a history. Staging and prod are built from the same code, and if you lose a whole environment you still have the code to rebuild it.
 
-## 2. Where does Terraform remember that bucket?
+## 2. What the state file holds and where to keep it
 
-In the state file. It links the resource called `logs` in your code to the real bucket on AWS. Lose the state and Terraform thinks the bucket doesn't exist and wants to create it again.
+The state file links the resource called `logs` in your code to the real bucket on AWS. Lose the state and Terraform thinks the bucket doesn't exist and wants to create it again.
 
 Two people with a state file each on their own laptops hit the same problem: neither run knows about the other's resources, so they get duplicated or overwritten. Keep the state in S3 with locking on, and while one person runs `apply` the other can't. State may hold passwords in plain text, so encrypt it and limit who can read it.
 
-## 3. A `-/+` next to the database name
+## 3. The `-/+` sign: a resource is deleted and recreated
 
 Some changes can't be made in place, so Terraform deletes the old resource and creates a new one. `plan` marks these with `-/+` and the words `must be replaced`. If you see that on an RDS instance, stop, because `apply` may take the data with it.
 

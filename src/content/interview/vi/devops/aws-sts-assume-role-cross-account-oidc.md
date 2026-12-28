@@ -44,16 +44,16 @@ sequenceDiagram
 2. Chéo account cần hai phía cho phép.
 3. OIDC: khoá `sub`, không key dài hạn.
 
-## 1. CI ở account A bị AccessDenied
+## 1. Assume role chéo account và lỗi AccessDenied
 
-Log của job ghi `is not authorized to perform: sts:AssumeRole`. Role deploy nằm ở account B, nên cả hai bên đều phải cho phép:
+CI chạy ở account A, log của job ghi `is not authorized to perform: sts:AssumeRole`. Role deploy nằm ở account B, nên cả hai bên đều phải cho phép:
 
 - Ở B, trust policy của role tin account A, tốt nhất là tin đúng một role trong A.
 - Ở A, role của CI có policy cho gọi `sts:AssumeRole` lên ARN của role bên B.
 
 Thiếu bên nào cũng ra lỗi trên. Nếu bên gọi là một SaaS, thêm điều kiện `ExternalId` vào trust policy. Nó chặn confused deputy, tức khách khác của SaaS mượn quyền của họ để vào account bạn.
 
-## 2. Job GitHub deploy mà không có access key
+## 2. Deploy từ GitHub, GitLab bằng OIDC
 
 Tạo OIDC identity provider trong IAM cho `token.actions.githubusercontent.com` hoặc `gitlab.com`. Job xin token, gửi cho STS, và trust policy so `aud` cùng `sub` trong token.
 
@@ -64,7 +64,7 @@ Tạo OIDC identity provider trong IAM cho `token.actions.githubusercontent.com`
 
 GitHub cần thêm `permissions: id-token: write`, GitLab khai `id_tokens` trong job.
 
-## 3. Job chạy lâu hơn một giờ
+## 3. Thời hạn credentials và giới hạn của role chaining
 
 Credentials mặc định sống 1 giờ, role cho nâng tối đa 12 giờ. Nhưng đang ở role này mà assume tiếp role khác (role chaining) thì chỉ được 1 giờ.
 

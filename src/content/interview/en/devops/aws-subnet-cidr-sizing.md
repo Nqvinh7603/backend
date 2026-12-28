@@ -39,11 +39,11 @@ The number after `/` is how many bits are fixed. Addresses = 2^(32 − that numb
 2. Each AZ gets its own subnets.
 3. Never overlap other VPCs or the office network.
 
-## 1. A brand-new /24 has only 251 IPs left
+## 1. Why a /24 subnet has only 251 IPs
 
 You create `10.0.0.0/24`, start nothing in it, and the console already says 251 addresses are available. Eight free bits give 256, minus the five AWS keeps: `.0` is the network address, `.1` the VPC router, `.2` is for DNS, `.3` is held for the future and `.255` is broadcast. AWS doesn't support broadcast but reserves the address anyway.
 
-## 2. Cutting a /16 VPC for two AZs
+## 2. Splitting a /16 VPC into subnets for two AZs
 
 The app needs the most IPs, so it gets a `/20`. A `/24` is plenty for the ALB and RDS:
 
@@ -63,9 +63,9 @@ A `/20` steps by 16 in the third number: 0, 16, 32, 48. Everything from `10.0.50
 python3 -c "import ipaddress as i; print(i.ip_network('10.0.16.0/20')[-1])"   # 10.0.31.255
 ```
 
-## 3. The office also uses `10.0.0.0/16`
+## 3. Overlapping CIDRs with the office or another VPC
 
-Now the VPN can't tell which side a packet for `10.0.1.5` belongs to. With two VPCs whose CIDRs overlap, AWS won't create the peering at all.
+If the office also uses `10.0.0.0/16`, the VPN can't tell which side a packet for `10.0.1.5` belongs to. With two VPCs whose CIDRs overlap, AWS won't create the peering at all.
 
 It is hard to fix because a subnet's CIDR can't change after creation: you build new subnets and move the machines. Running out of room in a VPC is easier. Add a secondary CIDR and create subnets there.
 

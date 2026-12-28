@@ -41,17 +41,17 @@ flowchart TD
 2. Private instances reach the internet through a NAT gateway.
 3. A security group guards an instance, a NACL guards a subnet.
 
-## 1. One line in the route table
+## 1. The route table makes a subnet public or private
 
 AWS doesn't ask whether you want a public or private subnet when you create one. The route table decides: with a `0.0.0.0/0` line pointing at an internet gateway the subnet is public, and if you remove that line it becomes private.
 
 A machine in a public subnet also needs a public IP to talk to the internet. A machine in a private one can't be reached from outside, so the app and RDS go there. Each subnet belongs to exactly one AZ, so create subnets in at least two.
 
-## 2. A private app calls a payment API
+## 2. Private subnets reach the internet through a NAT gateway
 
-The app still has to get out. Point the private subnet's `0.0.0.0/0` at a NAT gateway in a public subnet: the app can open connections out, while nobody outside can open one in. NAT is billed per hour and per GB.
+The app still has to call outside APIs. Point the private subnet's `0.0.0.0/0` at a NAT gateway in a public subnet: the app can open connections out, while nobody outside can open one in. NAT is billed per hour and per GB.
 
-## 3. The NACL allows 443 and the browser still hangs
+## 3. Stateful security groups, stateless NACLs
 
 A NACL is stateless. After letting the request in on port 443, you also have to open the way out for the reply. A security group is stateful, so whatever it lets in may answer.
 

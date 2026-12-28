@@ -38,13 +38,13 @@ flowchart LR
 2. Pick the storage class by how often you read.
 3. Write then read sees the new data: strongly consistent since 2020.
 
-## 1. Storing one PDF invoice
+## 1. Storing a file with PutObject and an object key
 
 The app generates an invoice and calls `PutObject` with the key `invoices/2026/a.pdf`. The key is just a string. The `2026` "folder" in the console is drawn from the first part of the key, called the prefix.
 
 Once the write succeeds, a `GetObject` right after it sees the new version, even if you just overwrote the file. Changing one byte still means writing the whole object again, so turn on versioning if you may need the old copy. Large files go up as multipart uploads: at most 10,000 parts of 5 GiB, which makes 48.8 TiB per object.
 
-## 2. Moving old invoices to a cheaper class
+## 2. Moving old objects to cheaper classes with lifecycle rules
 
 | Class | Use when |
 |---|---|

@@ -39,7 +39,7 @@ Put `set -euo pipefail` under the shebang so an error stops the script, quote ev
 2. Block empty variables with `${VAR:?}`.
 3. `mkdir -p`, `ln -sfn` make reruns safe.
 
-## 1. `cp` fails and the symlink moves anyway
+## 1. `set -e` and `pipefail` stop the script on errors
 
 The disk is full and the `cp` line below fails. Without `-e`, Bash carries on, `current` points at a directory with no usable jar, and the app can't start again. With `-e` the script stops at `cp`.
 
@@ -54,13 +54,13 @@ ln -sfn "$RELEASE_DIR" /opt/order-api/current    # swap symlink, safe to rerun
 
 In `pg_dump shop | gzip > shop.sql.gz`, `pg_dump` can fail while `gzip` succeeds, and without `pipefail` the whole line counts as fine.
 
-## 2. An empty variable turns into `rm -rf /*`
+## 2. Blocking empty variables to avoid `rm -rf /*`
 
 With `DIR` empty, `rm -rf $DIR/*` deletes from the root of the machine. GNU `rm` only refuses a bare `/`, so `/*` gets through. `set -u` catches a variable that was never set; `"${DIR:?}"/*` also catches one that is set but empty.
 
 Missing quotes delete the wrong things too: after `f="my file"`, `rm $f` removes two files, `my` and `file`. Run ShellCheck in CI and it points out each of these.
 
-## 3. Running it a second time
+## 3. Writing idempotent scripts that are safe to rerun
 
 A deploy that died halfway has to be safe to run again:
 

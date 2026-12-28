@@ -44,16 +44,16 @@ sequenceDiagram
 2. Cross-account needs both sides to allow.
 3. OIDC: pin `sub`, no long-lived keys.
 
-## 1. CI in account A gets AccessDenied
+## 1. Cross-account assume role and the AccessDenied error
 
-The job log says `is not authorized to perform: sts:AssumeRole`. The deploy role lives in account B, so both sides have to allow the call:
+CI runs in account A and the job log says `is not authorized to perform: sts:AssumeRole`. The deploy role lives in account B, so both sides have to allow the call:
 
 - In B, the role's trust policy trusts account A, or better, one specific role in A.
 - In A, the CI role has a policy allowing `sts:AssumeRole` on the ARN of the role in B.
 
 Missing either one gives that error. If the caller is a SaaS vendor, add an `ExternalId` condition to the trust policy. It stops the confused deputy problem, where another customer of that vendor uses the vendor's access to get into your account.
 
-## 2. A GitHub job deploys with no access key
+## 2. Deploying from GitHub or GitLab with OIDC
 
 Create an OIDC identity provider in IAM for `token.actions.githubusercontent.com` or `gitlab.com`. The job requests a token and sends it to STS, and the trust policy checks the token's `aud` and `sub`.
 
@@ -64,7 +64,7 @@ Create an OIDC identity provider in IAM for `token.actions.githubusercontent.com
 
 GitHub also needs `permissions: id-token: write`; GitLab declares `id_tokens` in the job.
 
-## 3. A job that runs longer than an hour
+## 3. Credential lifetime and the role chaining limit
 
 Credentials last 1 hour by default, and a role can allow up to 12. Assuming a second role from the first one (role chaining) caps you at 1 hour.
 
