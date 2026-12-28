@@ -79,3 +79,28 @@ test("bài của chặng 7 mở từ Lộ trình: menu vẫn ở Lộ trình, c�
   await expect(page.getByRole("link", { name: "Chặng 7: Đa luồng và transaction" })).toBeVisible();
   await expect(current).toHaveCount(0);
 });
+
+for (const [name, path, count, nextTitle] of [
+  ["bài học chặng 4", "/learn/noi-postgresql/", 20, /Flyway/],
+  ["bài viết chặng 7", "/posts/thread-va-concurrency-co-ban/?from=roadmap", 7, /Race condition/],
+] as const) {
+  for (const width of [390, 1243, 1920]) {
+    test(`${name} ${width}px: mở danh sách bài của chặng ngay trên đầu bài, bài đang đọc được tô, bấm là sang bài khác`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await page.screenshot({ path: `test-results/thanh-${count}-${width}.png` });
+      await page.getByRole("button", { name: /Các bài của chặng/ }).click();
+      const list = page.getByRole("dialog").getByRole("list", { name: "Các bài của chặng" });
+      await expect(list.getByRole("link")).toHaveCount(count);
+      await expect(list.locator('[aria-current="page"]')).toBeInViewport();
+      expect(await noSideways(page)).toBe(0);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `test-results/mo-${count}-${width}.png` });
+      const target = list.getByRole("link", { name: nextTitle });
+      const href = (await target.getAttribute("href"))!;
+      await target.click();
+      await expect(page).toHaveURL(new RegExp(href.replace("?", "\\?") + "$"));
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+  }
+}

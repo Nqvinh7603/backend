@@ -33,7 +33,8 @@ import { seriesNeighbors, splitSeriesLine } from "@/features/posts/series";
 import { BasicsLine } from "@/features/learn/basics-line";
 import { basicsOfPost } from "@/features/learn/server/content";
 import { stepPlaceOf } from "@/features/learn/server/next-stages";
-import { StepBack, StepNext } from "@/features/learn/step-place";
+import { StageAside, StageBar } from "@/features/learn/stage-bar";
+import { StepNext } from "@/features/learn/step-place";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
 import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
@@ -79,7 +80,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   // "Đọc tiếp trên lộ trình" chỉ hiện khi cụm bài không có bài sau và bài đó không nằm trong cụm (khỏi hai nút "tiếp" trùng nhau).
   const hasSeriesNext = series ? !!seriesNeighbors(series).next : false;
   const inSeries = (candidate: string) => !!series?.entries.some((entry) => entry.slug === candidate);
-  // Bài thuộc chặng 7 tới 12 thì cuối bài chỉ có một lối đi tiếp: bài sau của chặng.
+  // Bài thuộc chặng 7 tới 12 thì đầu bài, cột phải và cuối bài đều theo chặng: không kèm thanh "Cụm bài" có số thứ tự khác.
   const next = !place && nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
   const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4);
   const relatedTitle = strings.web.relatedPosts;
@@ -100,7 +101,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
       <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
-            {place && <StepBack locale={lang} place={place} />}
+            {place && <StageBar locale={lang} place={place} className="mb-5 px-1" />}
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
             <PostHead look={postLook(post, stage?.id)} title={post.title} description={post.description} />
             <div className="mt-3 flex items-center gap-4 px-1">
@@ -134,8 +135,8 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
             </div>
           </header>
           <BasicsLine locale={lang} basics={basics} className="mt-5 px-1" />
-          {series && <SeriesBar locale={lang} series={series} className="mt-6" />}
-          <div className={series ? "mt-2 xl:hidden" : "mt-6 xl:hidden"}>
+          {series && !place && <SeriesBar locale={lang} series={series} className="mt-6" />}
+          <div className={series && !place ? "mt-2 xl:hidden" : "mt-6 xl:hidden"}>
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <SimulationLinks locale={lang} posts={[slug]} className="mt-6" />
@@ -156,7 +157,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           <CommentSection locale={lang} target={commentTarget("post", slug)} />
           {related.length > 0 && (
-            <section className="mt-14 xl:hidden" aria-labelledby="related-bottom">
+            <section className={place ? "mt-14" : "mt-14 xl:hidden"} aria-labelledby="related-bottom">
               <h2 id="related-bottom" className="text-item text-foreground">
                 {relatedTitle}
               </h2>
@@ -177,7 +178,8 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
         <aside className="hidden xl:block">
           <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
-            {related.length > 0 && (
+            {place && <StageAside locale={lang} place={place} />}
+            {!place && related.length > 0 && (
               <section aria-labelledby="related-aside">
                 <h2 id="related-aside" className="text-label text-muted-foreground">
                   {relatedTitle}

@@ -9,9 +9,10 @@ import { RememberLocked } from "@/features/pro/unlock-note";
 import { localePath, type Locale } from "@/lib/i18n";
 import { FinishLesson } from "./finish-lesson";
 import { PracticeCard } from "./practice-card";
+import { StageAside, StageBar } from "./stage-bar";
 import { learnStrings } from "./strings";
 import { TracePlayer } from "./trace-player";
-import { lessonPath, PATH_HOME, type LessonInfo, type LessonLink, type LessonLock, type LessonNeighbors, type LessonPart, type LessonPractice } from "./types";
+import { lessonPath, PATH_HOME, type LessonInfo, type LessonLink, type LessonLock, type LessonNeighbors, type LessonPart, type LessonPractice, type StagePlace } from "./types";
 import "./learn.css";
 
 type Props = { locale: Locale; lesson: LessonInfo; parts: LessonPart[]; headings: Heading[]; lock?: LessonLock; neighbors: LessonNeighbors; practice: LessonPractice | null; questions: LessonLink[]; posts: LessonLink[] };
@@ -21,27 +22,23 @@ export function LessonView({ locale, lesson, parts, headings, lock, neighbors, p
   const strings = learnStrings(locale);
   const text = strings.lesson;
   const { stage, index, prev } = neighbors;
+  const place: StagePlace = {
+    stage: { number: stage.number, title: stage.title, href: localePath(locale, `${PATH_HOME}#${stage.id}`) },
+    index,
+    steps: stage.lessons.map((item) => ({ kind: "lesson", slug: item.slug, title: item.title, href: localePath(locale, lessonPath(item.slug)), isPro: item.isPro })),
+  };
   return (
     <article className="px-4 py-8 sm:px-8 lg:py-10">
       <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[44rem] xl:mx-0">
           <header>
-            <Link href={localePath(locale, `${PATH_HOME}#${stage.id}`)} className="inline-flex items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-              <ChevronLeft className="size-4" aria-hidden="true" />
-              {strings.path.stage(stage.number)}: {stage.title}
-            </Link>
-            <h1 className="mt-4 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{lesson.title}</h1>
+            <StageBar locale={locale} place={place} />
+            <h1 className="mt-6 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{lesson.title}</h1>
             <p className="mt-2 text-lead text-pretty text-muted-foreground">{lesson.goal}</p>
-            <div className="mt-4 flex items-center gap-4 text-desc text-muted-foreground tabular-nums">
-              <span className="font-semibold text-foreground">{text.of(index + 1, stage.lessons.length)}</span>
-              <span className="h-1 min-w-0 max-w-48 flex-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
-                <span className="block h-full rounded-full bg-primary" style={{ width: `${((index + 1) / stage.lessons.length) * 100}%` }} />
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Clock className="size-4" aria-hidden="true" />
-                {strings.path.minutes(lesson.minutes)}
-              </span>
-            </div>
+            <p className="mt-3 flex items-center gap-1.5 text-desc text-muted-foreground tabular-nums">
+              <Clock className="size-4" aria-hidden="true" />
+              {strings.path.minutes(lesson.minutes)}
+            </p>
           </header>
           {lesson.isPro && !lock && <TrialNote locale={locale} kind="posts" note={text.trial} className="mt-6" />}
           <div className="lesson-body mt-8" data-reading>
@@ -83,8 +80,9 @@ export function LessonView({ locale, lesson, parts, headings, lock, neighbors, p
           )}
         </div>
         <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto pb-6">
+          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={text.onThisPage} />
+            <StageAside locale={locale} place={place} />
           </div>
         </aside>
       </div>

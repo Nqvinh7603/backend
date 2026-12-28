@@ -54,6 +54,7 @@ const vi = {
     stageQuestions: "Câu phỏng vấn của chặng này",
     exercise: "Bài tập",
     step: (number: number, total: number) => `Bài ${number}/${total}`,
+    stageSteps: "Các bài của chặng",
     nextStep: "Bài tiếp theo của chặng",
     nextStageStart: (number: number, title: string) => `Hết chặng này. Tiếp theo là chặng ${number}: ${title}`,
     lastStep: "Bạn đã tới bài cuối của lộ trình",
@@ -65,7 +66,6 @@ const vi = {
   // Đầu bài viết đào sâu.
   basics: { lesson: "Chưa có nền phần này thì học trước:", stage: "Bài nâng cao. Chưa tự viết được API thì học trước:" },
   lesson: {
-    of: (number: number, total: number) => `Bài ${number}/${total}`,
     trial: "Bạn đang học bài Pro bằng lượt đọc thử.",
     goal: "Mục tiêu",
     onThisPage: "Trong bài này",
@@ -166,6 +166,7 @@ const en: LearnStrings = {
     stageQuestions: "Interview questions for this stage",
     exercise: "Exercise",
     step: (number: number, total: number) => `Step ${number}/${total}`,
+    stageSteps: "In this stage",
     nextStep: "Next in this stage",
     nextStageStart: (number: number, title: string) => `That is the end of this stage. Next is stage ${number}: ${title}`,
     lastStep: "This is the last step of the roadmap",
@@ -176,7 +177,6 @@ const en: LearnStrings = {
   },
   basics: { lesson: "New to this? Start with the lesson:", stage: "An advanced article. If you have not built an API yet, start with:" },
   lesson: {
-    of: (number, total) => `Lesson ${number} of ${total}`,
     trial: "You are reading a Pro lesson with a trial read.",
     goal: "Goal",
     onThisPage: "In this lesson",
