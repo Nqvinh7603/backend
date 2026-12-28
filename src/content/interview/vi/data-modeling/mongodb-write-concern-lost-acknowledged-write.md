@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lệnh ghi chạy với **write concern `w: 1`**: primary báo OK khi mới ghi ở chính nó. Primary sập trước khi secondary chép thì lệnh ghi bị **rollback**.
+Lệnh ghi chạy với write concern `w: 1`: primary báo OK khi mới ghi ở chính nó. Primary sập trước khi secondary chép thì lệnh ghi bị rollback.
 
 | | `w: 1` | `w: "majority"` |
 |---|---|---|
@@ -38,9 +38,11 @@ Lệnh ghi chạy với **write concern `w: 1`**: primary báo OK khi mới ghi 
 2. `majority` thì không bị rollback.
 3. Lệnh đọc cũng có mức: `local`, `majority`.
 
-## 1. Mặc định là `majority` rồi, sao vẫn mất?
+## 1. Khoản 250.000 đồng chỉ nằm trên primary
 
-Từ 5.0, write concern mặc định là `majority` với phần lớn cụm. Vẫn có hai đường về `w: 1`: code hoặc connection string tự đặt `w=1`, hoặc cụm có arbiter. 2 member chứa dữ liệu và 1 arbiter thì mặc định là `w: 1`.
+`insertOne` cho đơn 1001 xong trên primary, app nhận OK và báo khách đã thanh toán. Ngay sau đó primary sập. Secondary lên thay chưa hề nhận khoản này, nên máy cũ quay lại phải gỡ nó đi cho khớp.
+
+Đợi đa số member ghi xong thì khoản tiền còn nguyên sau failover:
 
 ```js
 db.payments.insertOne(
@@ -49,16 +51,16 @@ db.payments.insertOne(
 )
 ```
 
-## 2. Read concern liên quan gì?
+## 2. Cụm có arbiter tự về `w: 1`
 
-Read concern mặc định là `local`: đọc được cả dữ liệu chưa tới đa số, có thể bị rollback sau đó. App đọc thấy đơn, gửi mail, rồi đơn biến mất. `majority` chỉ trả dữ liệu đã được đa số xác nhận.
+Từ MongoDB 5.0, phần lớn cụm mặc định là `majority`. Cụm 2 member chứa dữ liệu cộng 1 arbiter thì mặc định là `w: 1`, vì arbiter chỉ bỏ phiếu, không giữ dữ liệu. Cũng nên tìm `w=1` trong code và connection string.
 
-## 3. Đọc từ secondary thì sao?
+## 3. Đọc thấy đơn, gửi mail, rồi đơn biến mất
 
-Read preference mặc định là `primary`. Đọc từ secondary để giảm tải thì có thể nhận dữ liệu cũ.
+Read concern mặc định là `local`, trả cả dữ liệu có thể bị rollback sau đó. Mức `majority` chỉ trả thứ đa số đã xác nhận. Còn đọc từ secondary để giảm tải thì có lúc nhận dữ liệu cũ.
 
 ## Câu hỏi nối tiếp
 
-- **Vậy dùng `majority` cho mọi thứ?** Tiền và đơn hàng thì có. Log hay lượt xem có thể dùng `w: 1` cho nhanh.
-- **Hết `wtimeout` thì lệnh ghi bị huỷ?** Không. App nhận lỗi, nhưng dữ liệu đã ghi không bị gỡ. Coi kết quả là chưa biết, ghi lại theo kiểu idempotent.
-- **Bẫy:** "Có replica set là không mất dữ liệu." Mất hay không là do write concern của từng lệnh ghi.
+- **Vậy dùng `majority` cho mọi thứ?** Tiền và đơn hàng thì có. Log hay lượt xem dùng `w: 1` cho nhanh.
+- **Hết `wtimeout` thì lệnh ghi bị huỷ?** Không, dữ liệu đã ghi vẫn còn. Coi như chưa biết kết quả và thử lại theo kiểu idempotent.
+- **Bẫy:** Thấy có replica set rồi yên tâm là không mất dữ liệu. Bản sao chỉ cứu được những gì đã chép sang.

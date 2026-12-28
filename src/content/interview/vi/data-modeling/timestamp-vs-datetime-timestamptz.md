@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thời điểm hệ thống** lưu thành **một instant UTC**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` quy ước UTC, Java `Instant`. `timestamptz` **không lưu múi giờ**: đổi về UTC khi ghi, theo múi giờ của session khi đọc.
+Lưu một instant UTC: PostgreSQL dùng `timestamptz`, MySQL dùng `DATETIME(6)` và quy ước là UTC, Java dùng `Instant`. `timestamptz` không giữ múi giờ. Nó đổi về UTC khi ghi và theo múi giờ của session khi đọc.
 
 ```mermaid
 flowchart TD
@@ -39,32 +39,29 @@ flowchart TD
 2. MySQL `TIMESTAMP` hết hạn 2038.
 3. Lọc ngày bằng khoảng nửa mở.
 
-## 1. Vì sao lưu UTC?
+## 1. Đơn đặt lúc 00:30 ngày 01/12
 
-Giống mọi chi nhánh cùng chỉnh đồng hồ theo giờ trụ sở: so sánh, sắp xếp không bao giờ lệch; ai muốn xem giờ địa phương thì tự đổi khi hiển thị.
+Giờ Việt Nam là 00:30 ngày 01/12, đổi ra UTC là 17:30 ngày 30/11. Cột `timestamptz` giữ đúng thời điểm đó; ai đọc với session `+07` thì thấy lại 00:30. Còn `timestamp` không múi giờ chỉ giữ mấy con số trên đồng hồ, về sau không biết là giờ của nơi nào.
 
-- **PostgreSQL**: `timestamptz` cho thời điểm; `timestamp` (không múi giờ) chỉ là "giờ đồng hồ", không hợp cho thời điểm.
-- **MySQL**: `TIMESTAMP` chỉ tới 2038-01-19; dùng `DATETIME(6)` quy ước UTC. Khai báo `(6)` để giữ micro giây, mặc định là làm tròn về giây.
+MySQL có `TIMESTAMP` tự đổi UTC, nhưng chỉ chứa tới 19/01/2038. Vì vậy nên chọn `DATETIME(6)` và cả đội thống nhất ghi UTC. Bỏ số `(6)` thì phần lẻ bị làm tròn về giây.
 
-## 2. Lọc theo ngày thế nào cho đúng?
+## 2. Lấy đơn của ngày 01/12 giờ Việt Nam
 
-`WHERE date(created_at) = '2026-12-01'` vừa **phụ thuộc múi giờ của session kết nối**, vừa **bọc cột nên mất index**. Viết khoảng nửa mở với offset rõ ràng:
+`WHERE date(created_at) = '2026-12-01'` tính ngày theo múi giờ của kết nối. Session để UTC thì đơn 00:30 ở trên rơi sang ngày 30/11. Bọc hàm quanh cột còn làm index thường không dùng được. Viết rõ hai đầu kèm offset:
 
 ```sql
 WHERE created_at >= '2026-12-01T00:00+07:00'
   AND created_at <  '2026-12-02T00:00+07:00'
 ```
 
-Lấy ngày theo UTC thì lệch 7 giờ so với ngày Việt Nam.
+## 3. Cột đã lẫn UTC với giờ Việt Nam
 
-## 3. Dữ liệu đã lẫn UTC và giờ địa phương thì sửa sao?
-
-1. Chặn thiệt hại: ép JVM và driver về UTC (`-Duser.timezone=UTC`, `connectionTimeZone=UTC`).
-2. Phân loại dữ liệu cũ theo service hoặc phiên bản đã ghi.
-3. Thêm cột mới UTC, chép và chuyển đổi theo lô, đối soát, rồi bỏ cột cũ.
+1. Chặn dữ liệu sai mới: đặt `-Duser.timezone=UTC` cho JVM và `connectionTimeZone=UTC` cho driver MySQL.
+2. Phân loại dòng cũ theo service hoặc phiên bản đã ghi ra nó.
+3. Thêm cột UTC mới, chép và đổi theo lô, đối soát rồi mới bỏ cột cũ.
 
 ## Câu hỏi nối tiếp
 
-- **Lịch hẹn tương lai thì sao?** Lưu giờ địa phương + zone id, không chỉ instant.
-- **Debug lệch 7 tiếng xem gì?** Múi giờ session DB (`SHOW TimeZone`) và `-Duser.timezone` của JVM.
-- **Bẫy:** "`timestamptz` lưu kèm múi giờ." Nó không nhớ offset gốc; cần thì lưu zone id ở cột riêng.
+- **Lịch hẹn tương lai thì sao?** Lưu giờ địa phương kèm zone id, vì luật múi giờ có thể đổi trước ngày hẹn.
+- **Lệch đúng 7 tiếng thì xem gì trước?** `SHOW TimeZone` của session PostgreSQL và `-Duser.timezone` của JVM.
+- **Bẫy:** Tin rằng `timestamptz` nhớ khách ở múi giờ nào. Offset gốc mất ngay lúc ghi; cần thì lưu zone id ở cột riêng.

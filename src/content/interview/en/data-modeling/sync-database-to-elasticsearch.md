@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Don't dual-write** from the app (save to the DB, then call ES in the same method): use an **outbox** or **CDC**, write to ES **idempotently** by primary key, plus **reconciliation**. ES is only **a copy for searching**.
+Don't save to the DB and then call Elasticsearch in the same method. Take changes from the DB through an outbox or CDC, write them to ES by primary key with a version, and reconcile regularly.
 
 ```mermaid
 flowchart TD
@@ -40,26 +40,33 @@ flowchart TD
 2. Write ES with versions, idempotently.
 3. Be able to reconcile and reindex.
 
-## 1. Why do dual writes break?
+## 1. Two lines that put the data out of sync
 
-Like a cashier who writes the ledger and then copies it onto a noticeboard by hand: forget once and the board is wrong forever, unnoticed.
-- **DB commits, ES fails** (timeout, network): permanently out of sync.
-- **ES succeeds, DB rolls back**: search finds a record that doesn't exist.
-- `@Transactional` can't cover ES: the two systems share no transaction.
+```java
+orderRepo.save(order);     // PostgreSQL
+esClient.index(order);     // HTTP to Elasticsearch
+```
 
-## 2. What does the right architecture look like?
+If the DB has committed and the second call times out, the order is in the DB, search can't find it, and nobody is told. Wrapping both in `@Transactional` brings the opposite bug: ES takes the order, the DB rolls back, and users find an order that doesn't exist. A DB transaction can't take back an HTTP call.
 
-- **Outbox**: write the business table and an `outbox` table in the same transaction; a process reads the outbox and sends it on. Or **CDC** (Debezium reading the DB's log).
-- Send through Kafka with **key = record id**, so changes to the same record stay in order.
-- Write to ES with a version: `PUT /products/_doc/{id}?version={row_version}&version_type=external`; a stale event arriving late is rejected, so retries are safe.
+## 2. One change travelling through the outbox
 
-## 3. What does reconciliation do?
+The service writes the `orders` table and an `outbox` table in the same transaction, so every order has its event. A process reads `outbox` and sends it to Kafka. If you don't want the extra table, use CDC: Debezium reads the DB's log directly.
 
-- Periodically compare counts or checksums by id range and fix the gaps.
-- Have a ready way to **reindex everything** from the DB to recover after incidents or mapping changes.
+The message key is the record id, which keeps the changes to one order in sequence. The consumer writes to ES with the row's version:
+
+```http
+PUT /orders/_doc/1001?version=7&version_type=external
+```
+
+If ES already holds version 7 or later, it answers 409. The consumer treats that as done, so resending is safe however many times it happens.
+
+## 3. Reconciling every night
+
+A bug in the consumer can still leave the two sides different. Run a job that compares counts or checksums by id range and repairs what differs. Also keep a full reindex from the DB ready, for after an incident or when the mapping changes.
 
 ## Follow-up questions
 
-- **How much sync lag is acceptable?** Set a target (e.g. p99 under 5 seconds) and monitor consumer lag.
-- **Is polling by `updated_at` OK?** Simple, but it misses deletes and updates sharing a timestamp.
-- **Trap:** "`@Transactional` around the DB write and ES write makes them atomic." ES doesn't take part in the DB's transaction.
+- **How much lag is acceptable?** Set your own target, say p99 under 5 seconds, and monitor consumer lag.
+- **Is polling by `updated_at` OK?** It's easy to build, but it misses deletes and updates that share a timestamp.
+- **Trap:** Swapping the order and writing ES before the DB. The bug is still there, only reversed: ES has an order the DB doesn't.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Mặc định dùng RDBMS** (PostgreSQL, MySQL) cho dữ liệu nghiệp vụ. **NoSQL** khi truy vấn **đi theo khoá đã biết** và cần vượt một máy. **NewSQL** khi vượt một máy mà **vẫn cần transaction và SQL**.
+Dữ liệu nghiệp vụ thì mặc định PostgreSQL hoặc MySQL. Một máy không đủ thì xem truy vấn: chỉ đi theo khoá thì NoSQL, vẫn cần transaction và SQL thì NewSQL.
 
 ```mermaid
 flowchart TD
@@ -40,30 +40,22 @@ flowchart TD
 2. NoSQL cho truy vấn theo khoá.
 3. NewSQL trả giá bằng độ trễ ghi.
 
-## 1. Chọn theo ví dụ thế nào?
+## 1. Tin nhắn chat và đơn hàng trong cùng một app
 
-Giống chọn xe: xe tải chở được mọi thứ (RDBMS); xe chuyên dụng nhanh trên một tuyến (NoSQL); đoàn xe tải chở nhiều nhưng phải chờ nhau (NewSQL).
+Màn hình chat chỉ cần một câu: 50 tin mới nhất của `channel_id` này. Khi lượng ghi vượt một máy thì Cassandra hợp.
 
-| Dữ liệu | Đặc điểm | Chọn |
-|---|---|---|
-| tin nhắn chat | luôn đọc theo `channel_id`, ghi rất nhiều | Cassandra |
-| đơn hàng, thanh toán | transaction, báo cáo linh hoạt | PostgreSQL |
-| session, OTP, counter | theo khoá, có hạn dùng | Redis |
+Đơn hàng thì trừ kho, tạo đơn, ghi thanh toán phải cùng thành công hoặc cùng huỷ. Tháng sau kế toán lại đòi một báo cáo mới. PostgreSQL làm được cả hai. Còn session, OTP có hạn dùng thì để trong Redis.
 
-## 2. NewSQL tốn gì?
+## 2. Mỗi commit của NewSQL phải chờ đa số
 
-- Mỗi commit cần **đa số bản sao đồng ý**: thêm vài ms trong một vùng, vài chục ms nếu khác vùng.
-- Transaction contention cao vẫn phải thử lại.
-- Vận hành nhiều node.
+CockroachDB, TiDB, Spanner chia dữ liệu ra nhiều node mà vẫn có SQL và transaction. Đổi lại, commit nào cũng đợi đa số bản sao đồng ý: thêm vài ms trong một vùng, vài chục ms nếu khác vùng. Transaction tranh nhau một dòng vẫn phải thử lại, và có nhiều node phải trông.
 
-## 3. "3.000 lệnh ghi mỗi giây, nhất quán mạnh" thì chọn gì?
+## 3. Đề bài "3.000 lệnh ghi mỗi giây, nhất quán mạnh"
 
-**Hỏi mức contention trước.**
-- **Rải trên hàng triệu user**: một máy RDBMS tốt vẫn có thể gánh; vượt thì shard theo user.
-- **Dồn vào vài dòng nóng**: thêm máy không giúp; phải tách dòng nóng hoặc xếp hàng.
+Hỏi lại xem các lệnh ghi đó rơi vào đâu. Rải trên hàng triệu user thì một máy RDBMS tốt vẫn có thể gánh, vượt nữa thì shard theo user. Dồn vào vài dòng, như tồn kho của món đang sale, thì thêm máy không giúp gì; phải tách dòng nóng hoặc cho xếp hàng.
 
 ## Câu hỏi nối tiếp
 
-- **MongoDB embed hay reference?** Embed khi con luôn đọc cùng cha và có giới hạn; reference khi con tăng mãi (bình luận), tránh giới hạn 16 MB.
-- **Dùng nhiều loại DB có tốn gì?** Đồng bộ dữ liệu, vận hành, trực sự cố đều nhân lên.
-- **Bẫy:** "NoSQL luôn nhanh hơn SQL." Nó nhanh cho truy vấn đã thiết kế sẵn, chậm hoặc không làm được truy vấn ngoài dự tính.
+- **MongoDB nên embed hay reference?** Embed khi phần con luôn đọc cùng cha và có giới hạn. Bình luận tăng mãi thì reference, vì document tối đa 16 MB.
+- **Dùng nhiều loại DB tốn gì?** Phải đồng bộ dữ liệu giữa chúng và trực sự cố cho từng loại.
+- **Bẫy:** Chọn NoSQL vì nghe nói nó nhanh. Thêm một màn hình lọc kiểu chưa tính trước là có khi phải dựng bảng mới.

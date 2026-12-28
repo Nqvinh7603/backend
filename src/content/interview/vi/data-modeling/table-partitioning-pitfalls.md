@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Partition** chia một bảng thành nhiều bảng vật lý theo một khoá. Đáng dùng khi bảng **rất lớn**, truy vấn **lọc theo khoá partition**, và cần **xoá dữ liệu cũ theo khối**.
+Partition khi bảng rất lớn, truy vấn lọc theo khoá partition và cần xoá dữ liệu cũ theo khối. Chia `orders` theo `created_at` thì truy vấn thiếu ngày sẽ chậm, primary key cũng phải đổi.
 
 ```mermaid
 flowchart TD
@@ -39,26 +39,26 @@ flowchart TD
 2. Primary key phải chứa partition key.
 3. Lợi lớn nhất: xoá theo khối.
 
-## 1. Partition có làm truy vấn nhanh hơn?
+## 1. Dọn đơn của ba năm trước
 
-Giống cất hoá đơn vào hộp theo tháng: tìm "hoá đơn tháng 3" rất nhanh, nhưng tìm "hoá đơn của khách A" thì phải mở mọi hộp.
-- Truy vấn **có** `created_at`: DB chỉ đọc vài partition (pruning).
-- Truy vấn **chỉ có** `customer_id` hay `id`: dò index của **mọi** partition, có thể chậm hơn bảng thường.
-- Tra theo `id` không nhanh hơn: cây index 3 hay 4 tầng chênh rất ít.
+`DELETE` vài chục triệu dòng chạy rất lâu và để lại cả đống dòng chết cho vacuum. Bảng chia theo tháng thì chỉ cần `DETACH PARTITION` rồi `DROP TABLE`, gần như tức thì. Đây là lý do đáng nhất để partition.
 
-## 2. Partition `orders` theo `created_at` thì cái gì hỏng?
+## 2. `WHERE customer_id = ?` phải dò mọi partition
 
-- **Primary key**: PostgreSQL bắt partition key nằm trong mọi unique, nên PK thành `(id, created_at)`; `id` không còn được đảm bảo duy nhất toàn bảng, FK trỏ tới `orders` cần cả hai cột.
-- **Pruning thất bại** khi bọc cột: `WHERE created_at::date = ?`.
-- **Quên tạo partition tương lai**: insert lỗi. Tạo trước bằng `pg_partman` hoặc job.
-- **Quá nhiều partition**: truy vấn chậm.
+Có `created_at` trong điều kiện, PostgreSQL bỏ qua các tháng không liên quan (pruning). Chỉ có `customer_id` thì nó không biết đơn nằm tháng nào, đành dò index của từng partition. 36 tháng là 36 lần dò, có thể chậm hơn bảng thường.
 
-## 3. Lợi ích lớn nhất là gì?
+Viết `WHERE created_at::date = ?` cũng mất pruning, vì cột đã bị bọc. So sánh thẳng cột với một khoảng thời gian.
 
-**Xoá dữ liệu cũ tức thì** bằng drop partition (PostgreSQL: `DETACH PARTITION` rồi `DROP TABLE`) thay vì `DELETE` chục triệu dòng; vacuum, index nhỏ theo từng partition.
+## 3. `id` không còn duy nhất một mình
+
+PostgreSQL bắt mọi unique phải chứa partition key, nên primary key thành `(id, created_at)`. Từ đó hai dòng trùng `id` nhưng khác `created_at` vẫn lọt vào được. Bảng nào có foreign key tới `orders` cũng phải mang thêm `created_at`.
+
+## 4. Đầu tháng, insert báo lỗi
+
+Chưa ai tạo partition cho tháng mới thì đơn đầu tiên của tháng không có chỗ vào. Tạo trước vài tháng bằng `pg_partman` hoặc một job, kèm cảnh báo. Đừng chia tới hàng nghìn partition, truy vấn sẽ chậm.
 
 ## Câu hỏi nối tiếp
 
-- **Bảng chậm thì partition ngay?** Không, trước hết tối ưu query, index, archive dữ liệu cũ.
-- **Màn hình "phiếu quá hạn" chậm trên 50 triệu dòng?** Index có điều kiện `WHERE returned_at IS NULL` thường đủ.
-- **Bẫy:** "Partition làm mọi truy vấn nhanh hơn." Truy vấn không có khoá partition thường chậm hơn.
+- **Bảng chậm thì partition ngay?** Chưa. Sửa query, index và archive dữ liệu cũ trước.
+- **Màn hình "phiếu quá hạn" chậm trên 50 triệu dòng?** Index có điều kiện `WHERE returned_at IS NULL` thường là đủ.
+- **Bẫy:** Partition để tra theo `id` cho nhanh. Cây index 3 hay 4 tầng chênh rất ít, mà thiếu `created_at` thì phải dò mọi partition.

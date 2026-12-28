@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Money** uses `DECIMAL` + `BigDecimal` (or **an integer in the smallest unit**), **never `FLOAT`/`DOUBLE`**. **`INT(1)` and `INT(11)` are identical**; in PostgreSQL `varchar(n)` and `text` are stored the same way.
+Money uses `DECIMAL` with `BigDecimal`, or an integer in the smallest unit; don't use `FLOAT`/`DOUBLE`. `INT(1)` and `INT(11)` hold the same range. In PostgreSQL, `varchar(n)` and `text` are stored the same way.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `INT(n)`: n is only for display.
 3. Primary keys use `BIGINT` from day one.
 
-## 1. Why not floating point for money?
+## 1. Adding 0.10 ten times doesn't give 1
 
-Like writing 1/3 as 0.333: however many digits you write, it's a little short. Computers store floating point in binary, so 0.1 is also a "never-ending" number.
+The first line here ends up at 0.9999999999999999:
 
 ```java
 double s = 0; for (int i = 0; i < 10; i++) s += 0.10;   // 0.9999999999999999
@@ -50,19 +50,22 @@ BigDecimal.valueOf(0.1);   // 0.1 (don't use new BigDecimal(0.1))
 new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 ```
 
-The error is tiny, but across millions of transactions **reconciliation drifts**; rounding for display can't fix a wrong total. The DB uses `DECIMAL(19, 4)`, or `BIGINT` in cents with a currency-code column.
+`double` stores numbers in binary, where 0.1 never ends, so it gets cut off. Each addition is slightly wrong, and over millions of transactions the books no longer reconcile. Rounding on display only hides it; the total in the DB is still wrong.
 
-## 2. What does the number in `INT(11)` mean?
+In the DB, declare `DECIMAL(19, 4)`. The alternative is a `BIGINT` counting cents, with a currency-code column next to it.
 
-**Only display width**, it doesn't change the range: `INT` is always 4 bytes, max about 2.1 billion. MySQL 8.0.17 deprecated it. If a table's primary key may grow large, use **`BIGINT` from day one**; changing a key's type on a hundred-million-row table is very costly.
+## 2. The 11 in `INT(11)`
 
-## 3. `varchar` or `text`?
+That is display width, deprecated since MySQL 8.0.17. `INT` always takes 4 bytes and tops out at about 2.1 billion. If a table may grow large, make its primary key `BIGINT` the day you create it, because changing the key's type at a hundred million rows is very costly.
 
-- **PostgreSQL**: `varchar(n)` is just `text` with a length limit, no faster.
-- **MySQL**: `TEXT` has real limits: only a prefix can be indexed, and it takes no literal `DEFAULT`; use `VARCHAR` for short strings.
+## 3. `varchar` and `text` depend on the database
+
+In PostgreSQL, `varchar(n)` is `text` with a length limit, at the same speed. Use `varchar(n)` when you want the limit enforced, otherwise `text`.
+
+MySQL is different: a `TEXT` column can only be indexed by prefix and takes no literal `DEFAULT`. For short strings in MySQL, stay with `VARCHAR`.
 
 ## Follow-up questions
 
-- **Which rounding rule for money?** `RoundingMode.HALF_EVEN`, rounding at the last step, not every step.
-- **Why choose column types carefully?** Changing them later needs an online migration, so pick wide enough from the start.
-- **Trap:** "`INT(11)` holds 11-digit numbers" or "`varchar(255)` is faster than `text` in PostgreSQL." Both are wrong.
+- **Which rounding rule for money?** Usually `RoundingMode.HALF_EVEN`, applied once at the last step.
+- **Why take care over column types early?** Changing them later needs an online migration on a live table.
+- **Trap:** Thinking `INT(11)` holds 11-digit numbers. Inserts fail once the id reaches about 2.1 billion, whatever the brackets say.

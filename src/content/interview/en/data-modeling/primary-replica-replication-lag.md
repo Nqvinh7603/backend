@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **primary** takes every write and ships its change log to **replicas**, which replay it and serve reads. **Replication lag** is that delay; while it lasts, reading a replica **shows old data**.
+The primary takes every write and ships its change log to replicas, which replay it and serve reads. The delay between them is replication lag, and reading a replica during that time shows old data.
 
 ```mermaid
 sequenceDiagram
@@ -43,27 +43,26 @@ sequenceDiagram
 2. Lag makes reads see old data.
 3. Big batches often cause lag.
 
-## 1. What bugs does lag cause?
+## 1. "I changed my name and it still shows the old one"
 
-Like a branch noticeboard copied from head office: head office just changed it, the branch hasn't copied it yet, so branch readers still see the old version.
-- A user changes their name, and the profile page reading a replica **still shows the old name**.
-- After creating an order, the detail page **returns 404**.
+A customer reports this, you open the database, and the name is correct. The `UPDATE` committed on the primary, but the profile page reads a replica that hasn't replayed that row yet. Reload a few seconds later and it's fine.
 
-## 2. How do asynchronous and semi-synchronous differ?
+For the same reason, placing an order and landing on its detail page can give a 404: the primary has the order and the replica doesn't know about it.
 
-| Type | Commit returns when | Gain | Cost |
-|---|---|---|---|
-| asynchronous (default) | the primary has written | fast | failover may lose the last few transactions |
-| semi-synchronous (semi-sync) | at least one replica **received** the log | no confirmed transaction is lost | one more network round trip |
+## 2. How far semi-sync waits
 
-Semi-sync waits for the replica to **receive**, not **replay**, so read lag remains.
+Replication is asynchronous by default. The primary answers as soon as it has written, which is fast, but if it dies at the wrong moment the last few transactions can go with it.
 
-## 3. What makes lag grow?
+With MySQL's semi-sync, the primary waits until at least one replica has received the log before reporting success, which costs one more network round trip. If the wait is too long (10 seconds by default) it falls back to asynchronous. Receiving the log doesn't mean it has been replayed, so customers can still see the old name with semi-sync on.
 
-The usual culprit is a **large transaction** (deleting millions of rows, `ALTER TABLE`): the replica replays the whole block. Lag jumping to 10 minutes at 2 a.m. is almost certainly a batch job: split it into batches of a few thousand rows that pause when lag is high.
+For money and orders, that extra round trip is worth paying.
+
+## 3. Lag jumps to 10 minutes at 2 a.m.
+
+Check the batch job schedule first. Deleting millions of rows in one go, or a large `ALTER TABLE`, makes the replica replay the whole block while later changes queue behind it. Split the job into batches of a few thousand rows and have it pause when lag is high.
 
 ## Follow-up questions
 
-- **Making sure users see their own writes?** Return the written data directly, or read from the primary for a few seconds after writing.
-- **Which pages should always read the primary?** Payments, cart, balances; news and listings can read replicas.
-- **Trap:** "More replicas scale writes." Every replica replays every write, so write load doesn't drop.
+- **How do users see their own writes?** Return the data just written, or let that user read from the primary for a few seconds.
+- **Which pages should always read the primary?** Payments, cart, balances. News and listings can read replicas.
+- **Trap:** Adding replicas to handle write load. Every replica has to replay every write, so the write load doesn't drop.

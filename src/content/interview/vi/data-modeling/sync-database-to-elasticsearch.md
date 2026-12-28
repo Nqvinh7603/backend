@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không ghi đôi** từ ứng dụng (lưu DB rồi gọi ES trong cùng hàm): dùng **outbox** hoặc **CDC**, ghi vào ES **idempotent** theo primary key, kèm **đối soát**. ES chỉ là **bản sao để tìm**.
+Đừng lưu DB rồi gọi Elasticsearch trong cùng hàm. Lấy thay đổi từ DB qua outbox hoặc CDC, ghi vào ES theo primary key kèm version, rồi đối soát định kỳ.
 
 ```mermaid
 flowchart TD
@@ -40,26 +40,33 @@ flowchart TD
 2. Ghi ES theo version, idempotent.
 3. Đối soát và reindex được.
 
-## 1. Vì sao ghi đôi hỏng?
+## 1. Hai dòng code làm lệch dữ liệu
 
-Giống thủ quỹ ghi sổ rồi tự tay chép sang bảng thông báo: lỡ quên chép một lần là bảng sai mãi mà không ai biết.
-- **DB commit, ES lỗi** (timeout, mạng): lệch vĩnh viễn.
-- **ES thành công, DB rollback**: tìm thấy bản ghi không tồn tại.
-- `@Transactional` không bao được ES: hai hệ không chung transaction.
+```java
+orderRepo.save(order);     // PostgreSQL
+esClient.index(order);     // HTTP tới Elasticsearch
+```
 
-## 2. Kiến trúc đúng trông thế nào?
+DB đã commit mà lệnh thứ hai timeout thì đơn có trong DB, tìm không ra, và không ai được báo. Bọc `@Transactional` quanh cả hai lại sinh lỗi ngược: ES nhận đơn xong, DB rollback, người dùng tìm thấy đơn không tồn tại. Transaction của DB không kéo lùi được một lệnh HTTP.
 
-- **Outbox**: ghi bảng nghiệp vụ và bảng `outbox` trong cùng transaction; một tiến trình đọc outbox gửi đi. Hoặc **CDC** (Debezium đọc log của DB).
-- Gửi qua Kafka với **key = id bản ghi**, để thay đổi của cùng bản ghi giữ đúng thứ tự.
-- Ghi ES có version: `PUT /products/_doc/{id}?version={row_version}&version_type=external`; sự kiện cũ đến muộn bị từ chối, thử lại an toàn.
+## 2. Đường đi của một thay đổi qua outbox
 
-## 3. Đối soát làm gì?
+Service ghi bảng `orders` và bảng `outbox` trong cùng transaction, nên có đơn là có sự kiện. Một tiến trình đọc `outbox` rồi gửi lên Kafka. Không muốn thêm bảng thì dùng CDC: Debezium đọc thẳng log của DB.
 
-- Định kỳ so số lượng hoặc checksum theo khoảng id, sửa chỗ lệch.
-- Có sẵn cách **reindex toàn bộ** từ DB để khôi phục sau sự cố hoặc khi đổi mapping.
+Key của message là id bản ghi, để các thay đổi của một đơn giữ đúng thứ tự. Consumer ghi vào ES kèm version của dòng:
+
+```http
+PUT /orders/_doc/1001?version=7&version_type=external
+```
+
+Nếu ES đang giữ version 7 trở lên, nó trả 409. Consumer coi đó là đã xong, nên gửi lại bao nhiêu lần cũng an toàn.
+
+## 3. Đối soát mỗi đêm
+
+Consumer có bug thì vẫn lệch. Chạy job so số lượng hoặc checksum theo từng khoảng id rồi sửa chỗ khác nhau. Chuẩn bị sẵn lệnh reindex toàn bộ từ DB cho lúc có sự cố hoặc đổi mapping.
 
 ## Câu hỏi nối tiếp
 
-- **Trễ đồng bộ bao nhiêu là chấp nhận được?** Đặt mục tiêu (ví dụ p99 dưới 5 giây) và theo dõi độ trễ consumer.
-- **Polling theo `updated_at` được không?** Đơn giản, nhưng bỏ sót lệnh xoá và các cập nhật cùng timestamp.
-- **Bẫy:** "`@Transactional` bao quanh ghi DB và ghi ES làm chúng nguyên tử." ES không tham gia transaction của DB.
+- **Trễ bao nhiêu là chấp nhận được?** Tự đặt mục tiêu, ví dụ p99 dưới 5 giây, rồi theo dõi độ trễ của consumer.
+- **Polling theo `updated_at` được không?** Dễ làm, nhưng bỏ sót lệnh xoá và các cập nhật trùng timestamp.
+- **Bẫy:** Đổi thứ tự, ghi ES trước rồi mới ghi DB. Lỗi vẫn còn, chỉ đổi chiều: ES có đơn mà DB không có.

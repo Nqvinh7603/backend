@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tiền** dùng `DECIMAL` + `BigDecimal` (hoặc **số nguyên theo đơn vị nhỏ nhất**), **không bao giờ `FLOAT`/`DOUBLE`**. **`INT(1)` và `INT(11)` giống hệt nhau**; ở PostgreSQL `varchar(n)` và `text` lưu như nhau.
+Tiền dùng `DECIMAL` với `BigDecimal`, hoặc số nguyên theo đơn vị nhỏ nhất; đừng dùng `FLOAT`/`DOUBLE`. `INT(1)` và `INT(11)` chứa được như nhau. Ở PostgreSQL, `varchar(n)` và `text` lưu như nhau.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `INT(n)`: n chỉ để hiển thị.
 3. Primary key dùng `BIGINT` từ đầu.
 
-## 1. Vì sao không dùng số thực cho tiền?
+## 1. Cộng mười lần 0,10 không ra 1
 
-Giống viết 1/3 thành 0,333: viết bao nhiêu chữ số cũng thiếu một chút. Máy tính lưu số thực ở hệ nhị phân nên 0,1 cũng là số "viết mãi không hết".
+Dòng đầu của đoạn này chạy ra 0.9999999999999999:
 
 ```java
 double s = 0; for (int i = 0; i < 10; i++) s += 0.10;   // 0.9999999999999999
@@ -50,19 +50,22 @@ BigDecimal.valueOf(0.1);   // 0.1 (đừng dùng new BigDecimal(0.1))
 new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 ```
 
-Sai số nhỏ, nhưng cộng qua hàng triệu giao dịch thì **đối soát lệch**; làm tròn khi hiển thị không sửa được tổng đã sai. DB dùng `DECIMAL(19, 4)`, hoặc `BIGINT` theo đồng/xu kèm cột mã tiền tệ.
+`double` lưu số ở hệ nhị phân, mà 0,1 viết ở hệ đó thì dài vô hạn nên bị cắt bớt. Mỗi phép cộng lệch một chút, cộng qua hàng triệu giao dịch thì đối soát không khớp. Làm tròn lúc hiển thị chỉ che đi, tổng trong DB vẫn sai.
 
-## 2. Số trong `INT(11)` nghĩa là gì?
+Trong DB khai `DECIMAL(19, 4)`. Cách khác là `BIGINT` đếm theo đồng hoặc xu, kèm một cột mã tiền tệ.
 
-**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8.0.17 đã deprecate nó. Primary key bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu key trên bảng trăm triệu dòng rất đắt.
+## 2. Số 11 trong `INT(11)`
 
-## 3. `varchar` hay `text`?
+Đó là độ rộng hiển thị, MySQL đã deprecate từ 8.0.17. `INT` luôn chiếm 4 byte và chứa tối đa khoảng 2,1 tỷ. Bảng có thể lớn thì đặt primary key là `BIGINT` ngay hôm tạo bảng, vì đổi kiểu key khi đã có trăm triệu dòng rất đắt.
 
-- **PostgreSQL**: `varchar(n)` chỉ là `text` thêm giới hạn độ dài, không nhanh hơn.
-- **MySQL**: `TEXT` có hạn chế thật: chỉ index được phần đầu, không đặt được `DEFAULT` là hằng số; chuỗi ngắn dùng `VARCHAR`.
+## 3. `varchar` và `text` tuỳ database
+
+Trên PostgreSQL, `varchar(n)` là `text` thêm giới hạn độ dài, tốc độ như nhau. Cần chặn độ dài thì dùng `varchar(n)`, không thì `text`.
+
+MySQL thì khác: cột `TEXT` chỉ index được phần đầu và không nhận `DEFAULT` là hằng số. Chuỗi ngắn ở MySQL cứ dùng `VARCHAR`.
 
 ## Câu hỏi nối tiếp
 
-- **Làm tròn tiền theo quy tắc nào?** `RoundingMode.HALF_EVEN`, làm tròn ở bước cuối, không ở từng bước.
-- **Vì sao chọn kiểu cột cẩn thận?** Đổi sau này cần migration online, nên chọn rộng vừa đủ ngay từ đầu.
-- **Bẫy:** "`INT(11)` chứa được số 11 chữ số" hay "`varchar(255)` nhanh hơn `text` ở PostgreSQL." Cả hai đều sai.
+- **Làm tròn tiền theo quy tắc nào?** Thường là `RoundingMode.HALF_EVEN`, làm một lần ở bước cuối.
+- **Sao phải chọn kiểu cột kỹ từ đầu?** Đổi về sau cần migration online trên bảng đang chạy.
+- **Bẫy:** Tưởng `INT(11)` chứa được số 11 chữ số. Id chạm khoảng 2,1 tỷ là insert báo lỗi, dù trong ngoặc ghi số mấy.

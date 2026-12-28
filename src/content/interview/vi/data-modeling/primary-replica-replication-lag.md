@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Primary** nhận mọi lệnh ghi và gửi log thay đổi sang **replica** để phát lại và phục vụ đọc. **Replication lag** là độ trễ đó; trong lúc trễ, đọc replica **thấy dữ liệu cũ**.
+Primary nhận mọi lệnh ghi rồi gửi log sang replica để phát lại và phục vụ đọc. Khoảng trễ đó là replication lag; đọc replica lúc này thì thấy dữ liệu cũ.
 
 ```mermaid
 sequenceDiagram
@@ -43,27 +43,26 @@ sequenceDiagram
 2. Lag làm đọc thấy bản cũ.
 3. Batch lớn hay gây lag.
 
-## 1. Lag gây bug gì?
+## 1. "Em đổi tên rồi mà vẫn hiện tên cũ"
 
-Giống bảng tin chi nhánh chép từ trụ sở: trụ sở vừa sửa, chi nhánh chưa chép kịp thì vẫn hiện bản cũ.
-- User đổi tên, trang hồ sơ đọc replica **vẫn hiện tên cũ**.
-- Tạo đơn xong chuyển sang trang chi tiết thì **báo 404**.
+Khách báo lỗi này, bạn mở database ra thì tên đã đúng. Lệnh `UPDATE` commit ở primary, còn trang hồ sơ đọc từ replica chưa phát lại tới dòng đó. Vài giây sau thì hết.
 
-## 2. Bất đồng bộ và bán đồng bộ khác gì?
+Cùng nguyên nhân, đặt đơn xong chuyển sang trang chi tiết có thể gặp 404: đơn đã có ở primary, replica chưa biết.
 
-| Kiểu | Commit trả về khi | Được | Mất |
-|---|---|---|---|
-| bất đồng bộ (mặc định) | primary ghi xong | nhanh | failover có thể mất vài transaction cuối |
-| bán đồng bộ (semi-sync) | ít nhất một replica **nhận** log | không mất transaction đã báo thành công | chậm thêm một vòng mạng |
+## 2. Semi-sync chờ tới đâu
 
-Bán đồng bộ chỉ chờ replica **nhận**, không chờ **phát lại**, nên vẫn có lag đọc.
+Mặc định replication là bất đồng bộ. Primary ghi xong là trả lời ngay, nhưng nó chết đúng lúc thì có thể mất vài transaction cuối.
 
-## 3. Lag tăng do đâu?
+Với semi-sync của MySQL, primary đợi ít nhất một replica nhận được log rồi mới báo thành công, tốn thêm một vòng mạng. Chờ quá lâu (mặc định 10 giây) nó tự quay về bất đồng bộ. Replica nhận log chưa có nghĩa là đã phát lại, nên bật semi-sync rồi khách vẫn có thể thấy tên cũ.
 
-Thủ phạm hay gặp là **transaction lớn** (xoá hàng triệu dòng, `ALTER TABLE`): replica phát lại cả khối. Lag vọt lên 10 phút lúc 2 giờ sáng gần như chắc là batch job: chia lô vài nghìn dòng, tự dừng khi lag cao.
+Tiền và đơn hàng thì đáng bật.
+
+## 3. Lag vọt lên 10 phút lúc 2 giờ sáng
+
+Xem lịch batch job trước tiên. Một lệnh xoá hàng triệu dòng hay một `ALTER TABLE` lớn khiến replica phải phát lại nguyên khối. Chia thành lô vài nghìn dòng, tự dừng khi lag cao.
 
 ## Câu hỏi nối tiếp
 
-- **Đảm bảo user thấy cái mình vừa ghi?** Trả luôn dữ liệu vừa ghi, hoặc đọc primary vài giây sau khi ghi.
-- **Trang nào nên luôn đọc primary?** Thanh toán, giỏ hàng, số dư; trang tin, danh sách thì đọc replica được.
-- **Bẫy:** "Thêm replica giúp scale ghi." Mỗi replica phát lại mọi lệnh ghi, nên tải ghi không giảm.
+- **Làm sao để user thấy cái mình vừa ghi?** Trả luôn dữ liệu vừa ghi, hoặc cho user đó đọc primary vài giây sau khi ghi.
+- **Trang nào nên luôn đọc primary?** Thanh toán, giỏ hàng, số dư. Trang tin và danh sách đọc replica được.
+- **Bẫy:** Thêm replica để chịu tải ghi. Replica nào cũng phải phát lại đủ mọi lệnh ghi, nên tải ghi không giảm.

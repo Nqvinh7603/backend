@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**System moments** are stored as **one UTC instant**: PostgreSQL `timestamptz`, MySQL `DATETIME(6)` by UTC convention, Java `Instant`. `timestamptz` **doesn't store a time zone**: it converts to UTC on write and to the session's time zone on read.
+Store a UTC instant: `timestamptz` in PostgreSQL, `DATETIME(6)` with a UTC convention in MySQL, `Instant` in Java. `timestamptz` doesn't keep a time zone. It converts to UTC on write and to the session's time zone on read.
 
 ```mermaid
 flowchart TD
@@ -39,32 +39,29 @@ flowchart TD
 2. MySQL `TIMESTAMP` expires in 2038.
 3. Filter days with half-open ranges.
 
-## 1. Why store UTC?
+## 1. An order placed at 00:30 on December 1
 
-Like every branch setting its clocks to head-office time: comparisons and sorting never drift; anyone wanting local time converts it for display.
+It is 00:30 on December 1 in Vietnam, which is 17:30 on November 30 in UTC. A `timestamptz` column keeps that exact moment, and anyone reading with a `+07` session sees 00:30 again. A `timestamp` without time zone keeps only the numbers on the clock, and later nobody can tell whose clock it was.
 
-- **PostgreSQL**: `timestamptz` for moments; `timestamp` (without time zone) is just "wall-clock time", not suited to moments.
-- **MySQL**: `TIMESTAMP` only reaches 2038-01-19; use `DATETIME(6)` by UTC convention. Declare `(6)` to keep microseconds; the default rounds to seconds.
+MySQL's `TIMESTAMP` does convert to UTC, but it only reaches January 19, 2038. So choose `DATETIME(6)` and agree as a team to write UTC. Leave out the `(6)` and fractions are rounded to the second.
 
-## 2. How do you filter by day correctly?
+## 2. Fetching the orders of December 1, Vietnam time
 
-`WHERE date(created_at) = '2026-12-01'` both **depends on the connection's time zone** and **wraps the column, losing the index**. Write a half-open range with an explicit offset:
+`WHERE date(created_at) = '2026-12-01'` works out the day in the connection's time zone. With a UTC session, the 00:30 order above falls on November 30. Wrapping the column in a function also means a plain index can't be used. Spell out both ends with an offset:
 
 ```sql
 WHERE created_at >= '2026-12-01T00:00+07:00'
   AND created_at <  '2026-12-02T00:00+07:00'
 ```
 
-Taking the UTC day instead is 7 hours off the Vietnamese day.
+## 3. A column that already mixes UTC and Vietnam time
 
-## 3. Fixing data already mixing UTC and local time?
-
-1. Stop the damage: force the JVM and driver to UTC (`-Duser.timezone=UTC`, `connectionTimeZone=UTC`).
-2. Classify old data by the service or version that wrote it.
-3. Add a new UTC column, copy and convert in batches, reconcile, then drop the old column.
+1. Stop new bad data: set `-Duser.timezone=UTC` on the JVM and `connectionTimeZone=UTC` on the MySQL driver.
+2. Sort old rows by the service or version that wrote them.
+3. Add a new UTC column, copy and convert in batches, reconcile, and only then drop the old one.
 
 ## Follow-up questions
 
-- **Future appointments?** Store local time + zone id, not just an instant.
-- **Debugging a 7-hour offset: what do you check?** The DB session time zone (`SHOW TimeZone`) and the JVM's `-Duser.timezone`.
-- **Trap:** "`timestamptz` stores the time zone." It doesn't remember the original offset; store a zone id in a separate column if needed.
+- **What about future appointments?** Store local time with a zone id, because time zone rules can change before the date.
+- **Exactly 7 hours off: what do you check first?** `SHOW TimeZone` in the PostgreSQL session and the JVM's `-Duser.timezone`.
+- **Trap:** Believing `timestamptz` remembers which zone the customer was in. The original offset is gone at write time; if you need it, store a zone id in its own column.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Default to an RDBMS** (PostgreSQL, MySQL) for business data. **NoSQL** when queries **follow a known key** and you need to go beyond one machine. **NewSQL** when you go beyond one machine but **still need transactions and SQL**.
+For business data, default to PostgreSQL or MySQL. Choose NoSQL when queries always follow a key you know in advance and one machine isn't enough. Choose NewSQL when one machine isn't enough but you still need transactions and SQL.
 
 ```mermaid
 flowchart TD
@@ -40,30 +40,22 @@ flowchart TD
 2. NoSQL for key-based queries.
 3. NewSQL pays in write latency.
 
-## 1. How do you choose, by example?
+## 1. Chat messages and orders in the same app
 
-Like choosing vehicles: a lorry carries anything (RDBMS); a specialised vehicle is fast on one route (NoSQL); a convoy of lorries carries a lot but must wait for each other (NewSQL).
+The chat screen needs one query: the latest 50 messages for this `channel_id`. Messages pour in and nobody JOINs them to another table, so once writes outgrow one machine, Cassandra fits.
 
-| Data | Traits | Choice |
-|---|---|---|
-| chat messages | always read by `channel_id`, very write-heavy | Cassandra |
-| orders, payments | transactions, flexible reporting | PostgreSQL |
-| sessions, OTPs, counters | by key, with expiry | Redis |
+An order is different. Reducing stock, creating the order and recording the payment must all succeed or all be undone. Next month accounting will also want a new report. PostgreSQL handles both. Sessions and OTPs expire, so keep them in Redis.
 
-## 2. What does NewSQL cost?
+## 2. Every NewSQL commit waits for a majority
 
-- Each commit needs **a majority of replicas to agree**: a few ms within a region, tens of ms across regions.
-- Contended transactions still have to retry.
-- Operating many nodes.
+CockroachDB, TiDB and Spanner spread data over many nodes and still give you SQL and transactions. In return, each commit waits for a majority of replicas to agree: a few extra ms within a region, tens of ms across regions. Transactions fighting over the same row still have to retry, and your team has many more nodes to look after.
 
-## 3. "3,000 writes per second, strong consistency": what do you pick?
+## 3. The "3,000 writes per second, strong consistency" question
 
-**Ask about contention first.**
-- **Spread across millions of users**: one good RDBMS machine may cope; beyond that, shard by user.
-- **Concentrated on a few hot rows**: more machines don't help; split the hot rows or queue.
+Ask where those writes land. Spread over millions of users, one good RDBMS machine may well cope, and beyond that you shard by user. If they hit a few rows, like the stock of one item on sale, more machines don't help. Then you split the hot rows or put the writes in a queue.
 
 ## Follow-up questions
 
-- **MongoDB: embed or reference?** Embed when children are always read with the parent and bounded; reference when they grow forever (comments), avoiding the 16 MB limit.
-- **What does using several DB types cost?** Data sync, operations and on-call all multiply.
-- **Trap:** "NoSQL is always faster than SQL." It's fast for queries designed upfront, slow or impossible for unplanned ones.
+- **MongoDB: embed or reference?** Embed when children are always read with the parent and are bounded. Comments keep growing, so reference them, because a document is limited to 16 MB.
+- **What does running several kinds of DB cost?** You have to sync data between them, and each needs people who can operate it and be on call.
+- **Trap:** Choosing NoSQL because it's said to be fast. It is fast for the queries you designed for; one new screen with a different filter may need a whole new table.

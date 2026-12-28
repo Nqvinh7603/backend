@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Partitioning** splits a table **on one server**: faster filtering, cheap deletion of old data, but **no extra write capacity**. **Sharding** splits across **many servers**: more write capacity, at the cost of shared transactions and JOINs.
+Partitioning splits a table into pieces on one server: faster filtering and cheap deletion of old data, with the same write capacity. Sharding spreads data over many servers, so it can take more writes, but you lose shared transactions and JOINs.
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,29 @@ flowchart TD
 2. Replicas only help reads.
 3. Sharding is the last step.
 
-## 1. How do they differ?
+## 1. Two more replicas, and the primary is still stuck on writes
 
-Like filing records: partitioning splits them into drawers in one cabinet; sharding spreads them across cabinets in several rooms, each with its own clerk.
+Every `INSERT` still goes to the one primary, and then each replica replays all of them. You have more machines to read from, while the primary carries exactly as many writes as before.
 
-| Criterion | Partition | Shard |
-|---|---|---|
-| Lives on | one server | many servers |
-| More write capacity | no | yes |
-| Shared transactions, JOINs | unchanged | lost or very costly |
-| Deleting old data | cheap `DROP PARTITION` | per shard |
+Partitioning the table won't save it either. The pieces share one instance's CPU, disk and write log. It suits tables that grow with time: you clear an old month by dropping its partition, and transactions and JOINs work as they always did.
 
-## 2. What's a sensible scaling order?
+Only sharding moves writes to other machines, because each shard has its own primary. From then on a transaction that touches two shards is very costly, and so is a JOIN between them.
+
+## 2. What to do before sharding
 
 1. Fix queries and indexes.
 2. Cache repeated reads.
-3. Replicas for reads; an analytics store for heavy reports.
+3. Add replicas for reads and move heavy reports to an analytics store.
 4. Partition big time-based tables.
-5. Reduce writes: batch, push non-urgent work to a queue.
+5. Reduce writes: batch them, push non-urgent work to a queue.
 6. Shard when writes or data size exceed one machine.
 
-Replicas **don't help writes**, because every replica still replays every write.
+## 3. Hash or time range
 
-## 3. Split by range or by hash?
-
-- **Hash**: spreads load evenly; the default choice.
-- **Time range**: handy for deleting old data, but all writes pile onto the newest piece.
+For shards, start with hash, because it spreads writes evenly over the machines. A time range sends every new order to the newest piece while the other machines sit idle. Keep ranges for partitions, where the goal is getting rid of old data quickly.
 
 ## Follow-up questions
 
-- **PostgreSQL partitioning limits?** Primary and unique keys must include the partition column; queries without it scan every partition.
-- **How do you justify sharding?** Give concrete thresholds: TB of data, writes per second, restore time.
-- **Trap:** "Partitioning scales writes." All partitions still live on one machine.
+- **PostgreSQL partitioning limits?** Primary and unique keys must include the partition column; queries without it have to check every partition.
+- **How do you justify sharding?** Give concrete thresholds: how many TB, how many writes per second, how long a restore takes.
+- **Trap:** Proposing partitions to cure a write bottleneck. After a big migration, the primary still takes just as many writes.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Shard key tốt **khớp truy vấn chính**, **phân bố đều**, **không đổi**: ví dụ `user_id` cho đơn hàng. Truy vấn theo **chiều khác** dùng **bản sao đánh khoá theo chiều đó**.
+Chọn cột mà truy vấn chính luôn có, giá trị đều, không đổi, như `user_id` cho đơn hàng. Truy vấn theo cột khác thì đọc bản sao đánh khoá theo cột đó.
 
 ```mermaid
 flowchart TD
@@ -39,31 +39,26 @@ flowchart TD
 2. Chiều khác dùng bản sao.
 3. Tránh key tăng dần theo thời gian.
 
-## 1. Tiêu chí chọn shard key?
+## 1. Thử ba cột cho bảng `orders`
 
-Giống chia thư theo tên người nhận: mỗi người lấy thư ở đúng một ngăn; chia theo ngày gửi thì thư hôm nay dồn một ngăn.
-- **Nhiều giá trị, đều**: tránh `country` (vài giá trị, một nước chiếm 90%).
-- **Khớp truy vấn nóng**: mỗi request chính chạm **đúng một shard**.
-- **Không đổi**: đổi key là phải di chuyển dữ liệu.
-- **Không tăng dần**: `created_at` dồn mọi ghi vào shard mới nhất.
+Màn hình "Đơn của tôi" chạy `WHERE user_id = 42`. Shard theo `user_id` thì câu này vào đúng một shard, và hàng triệu user rải khá đều.
 
-## 2. Truy vấn theo chiều khác làm sao?
+`country` thì hỏng: một nước chiếm 90% đơn là một shard gánh 90% tải. `created_at` cũng hỏng vì đơn mới luôn mang giờ lớn nhất, chia theo khoảng thì mọi lệnh ghi dồn vào shard cuối.
 
-Đơn shard theo `user_id`, nhưng người bán cần xem đơn theo `seller_id`.
+Cột hay đổi giá trị cũng loại, vì đổi key là phải chuyển dòng sang máy khác.
 
-| Cách | Hợp với |
-|---|---|
-| Hỏi mọi shard rồi gộp (scatter-gather) | job nội bộ; API thì chậm bằng shard chậm nhất |
-| Bản sao đánh khoá theo `seller_id`, cập nhật qua outbox/CDC | API; chấp nhận trễ vài giây, có job đối soát |
+## 2. Người bán mở danh sách đơn của họ
 
-Nguồn sự thật vẫn là bảng shard theo `user_id`.
+Họ lọc theo `seller_id`, mà đơn của một người bán nằm rải khắp các shard. Hỏi hết mọi shard rồi gộp lại (scatter-gather) thì request chậm bằng shard chậm nhất, chỉ hợp job nội bộ.
 
-## 3. Ví dụ tin nhắn chat?
+Với API đông người gọi, nên giữ thêm bảng `orders_by_seller`, shard theo `seller_id` và cập nhật qua outbox hoặc CDC. Đổi lại là trễ vài giây và thêm một job đối soát. Bảng theo `user_id` vẫn là nguồn sự thật.
 
-Shard theo `channel_id`, trong kênh sắp theo thời gian. Kênh khổng lồ thì thêm **bucket thời gian**: `(channel_id, bucket)`.
+## 3. Kênh chat quá lớn cho một shard
+
+Tin nhắn shard theo `channel_id` nên mở kênh chỉ chạm một shard. Kênh khổng lồ thì thêm bucket thời gian vào key, thành `(channel_id, bucket)` để rải tin ra nhiều shard.
 
 ## Câu hỏi nối tiếp
 
-- **ID toàn cục sinh thế nào?** Snowflake hoặc UUIDv7 thay cho auto-increment từng shard.
-- **Thanh toán chạm hai tài khoản ở hai shard?** Hoãn shard lâu nhất có thể; buộc phải thì saga + khoá idempotency + đối soát.
-- **Bẫy:** Chọn key theo cột có sẵn trong mọi bảng (`created_at`) mà không xét điểm nóng.
+- **ID toàn cục sinh thế nào?** Snowflake hoặc UUIDv7, vì auto-increment của từng shard sẽ trùng nhau.
+- **Thanh toán chạm hai tài khoản ở hai shard?** Hoãn shard càng lâu càng tốt; buộc phải làm thì saga, khoá idempotency và đối soát.
+- **Bẫy:** Chọn `created_at` vì bảng nào cũng có sẵn. Thêm bao nhiêu máy thì lệnh ghi hôm nay vẫn dồn vào một máy.
