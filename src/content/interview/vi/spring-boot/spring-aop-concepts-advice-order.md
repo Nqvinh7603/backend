@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**AOP** tách việc **cắt ngang** (transaction, log, retry) ra khỏi nghiệp vụ, chạy qua **proxy**. Nhiều aspect cùng khớp thì xếp theo **`@Order`**: số nhỏ là **vỏ ngoài**, vào trước và ra sau cùng.
+AOP gom việc lặp lại ở nhiều method (transaction, log, retry) vào aspect, chạy qua proxy. Nhiều aspect thì `@Order` nhỏ bọc ngoài: vào trước, ra sau.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,17 @@ flowchart TD
   M -->|"ra theo chiều ngược"| R
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. AOP tách việc cắt ngang khỏi nghiệp vụ.
 2. `@Order` nhỏ là vỏ ngoài.
 3. Retry phải bọc ngoài transaction.
 
-## 1. Các khái niệm chính là gì?
+## 1. Aspect, pointcut và advice của một lần retry
 
-Giống búp bê Nga lồng nhau: mỗi aspect là một lớp vỏ quanh method, lớp ngoài mở ra trước và đóng lại sau cùng.
+Method nào ghi DB cũng có thể gặp deadlock và cần chạy lại. Thay vì chép vòng lặp retry vào từng method, ta viết nó một lần trong một class gọi là aspect. Pointcut chọn method được áp dụng, ví dụ `@annotation(RetryOnDeadlock)`. Đoạn code chạy tại đó là advice.
 
-- **Aspect**: module chứa logic cắt ngang.
-- **Pointcut**: chọn method nào, ví dụ `@annotation(RetryOnDeadlock)`.
-- **Advice**: code chạy ở đó: `@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`.
-
-## 2. Advice trong một aspect chạy theo thứ tự nào?
+## 2. Thứ tự advice trong cùng một aspect
 
 ```text
 @Around (trước) → @Before → method
@@ -59,12 +52,16 @@ Giống búp bê Nga lồng nhau: mỗi aspect là một lớp vỏ quanh method
 → @Around (sau)
 ```
 
-## 3. Vì sao retry phải nằm ngoài transaction?
+`@Around` nằm ngoài cùng, nên nửa đầu chạy trước tất cả và nửa sau chạy cuối.
 
-Retry nằm trong thì lần thử lại vẫn dùng **transaction đã bị rollback** và thất bại. Transaction mặc định có order thấp nhất, nên retry đặt `@Order(1)` để bọc ngoài: **mỗi lần thử mở transaction mới**.
+## 3. Retry có `@Order` nhỏ hơn transaction
+
+Khi có deadlock, DB huỷ transaction. Retry nằm bên trong thì lần thử sau vẫn dùng transaction hỏng đó và lại thất bại. Retry nằm ngoài thì Spring rollback xong, lần thử sau mở **transaction mới**.
+
+Aspect transaction mặc định có độ ưu tiên thấp nhất, nên chỉ cần đặt `@Order(1)` cho retry. Hai aspect trùng `@Order` thì thứ tự lồng không xác định.
 
 ## Câu hỏi nối tiếp
 
-- **Spring AOP khác AspectJ?** Spring AOP dùng proxy, chỉ chặn lời gọi method đi qua proxy; AspectJ sửa bytecode, chặn được cả self-invocation.
-- **Retry có an toàn không?** Chỉ khi thao tác idempotent hoặc chạy lại cả transaction.
-- **Bẫy:** "`@Order(1)` chạy trước nên xong trước." Nó vào trước nhưng ra sau cùng.
+- **Spring AOP khác AspectJ?** Spring AOP chỉ chặn lời gọi đi qua proxy; AspectJ sửa bytecode nên chặn được cả self-invocation.
+- **Retry có an toàn không?** Chỉ khi thao tác idempotent hoặc cả transaction được chạy lại từ đầu.
+- **Bẫy:** Nghĩ `@Order(1)` vào trước thì cũng xong trước. Nó ra sau cùng, nên đo thời gian ở đây là tính luôn các aspect bên trong.

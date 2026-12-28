@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Filter** (Servlet API) chạy **trước `DispatcherServlet`**; **Interceptor** (Spring MVC) chạy **sau khi đã biết controller nào xử lý**. Exception ném trong filter **không tới `@ControllerAdvice`**.
+Filter thuộc Servlet API, chạy trước `DispatcherServlet`. Interceptor thuộc Spring MVC, chạy khi đã biết controller. Exception ném trong filter không tới `@ControllerAdvice`.
 
 ```mermaid
 flowchart TD
@@ -36,35 +36,25 @@ flowchart TD
   F -->|"exception ở đây"| X["Không tới advice"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Filter: security, CORS, correlation id.
 2. Interceptor biết controller nào sẽ chạy.
 3. Lỗi trong filter không tới advice.
 
-## 1. Hai thứ khác nhau thế nào?
+## 1. Exception trong filter không tới `@ControllerAdvice`
 
-Giống bảo vệ ở cổng toà nhà (filter) và lễ tân ở từng phòng (interceptor): bảo vệ không biết bạn tới phòng nào, lễ tân thì biết.
+Token hết hạn, filter kiểm JWT ném `InvalidTokenException`, client nhận về lỗi 500 dù `@RestControllerAdvice` có sẵn handler cho đúng exception này. `DispatcherServlet` mới là nơi gọi advice, còn filter đứng trước nó. Advice chỉ nhận lỗi phát sinh bên trong, từ controller và interceptor.
 
-| | Filter | HandlerInterceptor |
-|---|---|---|
-| Tầng | Servlet | Spring MVC |
-| Biết controller | Không | Có |
-| Hook | `doFilter` | `preHandle`, `postHandle`, `afterCompletion` |
+Với Spring Security, `AuthenticationEntryPoint` ghi response 401 và `AccessDeniedHandler` ghi 403. Filter JWT tự viết nên bắt exception rồi gọi `AuthenticationEntryPoint`.
 
-## 2. Lỗi trong filter thì ai xử lý?
+## 2. Interceptor đọc được method của controller
 
-`@ControllerAdvice` chỉ bắt lỗi từ controller trong `DispatcherServlet`. Với Spring Security, lỗi đi qua:
+`preHandle` nhận tham số `handler` cho biết method nào sắp chạy, nên đọc được annotation trên đó. Sau controller còn có `postHandle` và `afterCompletion`. Filter chỉ có `doFilter`, nhưng chặn được cả request không vào Spring MVC. Việc chung cho mọi request thì viết filter, việc phụ thuộc controller thì viết interceptor.
 
-- **401** (chưa xác thực): `AuthenticationEntryPoint`.
-- **403** (không có quyền): `AccessDeniedHandler`.
+## 3. `@PreAuthorize` trả 500 vì handler `Exception` chung
 
-## 3. Vì sao `@PreAuthorize` lại trả 500?
-
-`@PreAuthorize` chạy **bên trong controller**, nên `AccessDeniedException` đi vào advice; một handler `Exception` chung bắt luôn và trả 500. Thêm handler riêng:
+`@PreAuthorize` kiểm quyền lúc gọi method, tức là đã ở trong `DispatcherServlet`. `AccessDeniedException` vì thế vào advice và bị handler `Exception` chung đổi thành 500. Thêm handler riêng:
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -75,4 +65,4 @@ ProblemDetail forbidden() { return ProblemDetail.forStatus(HttpStatus.FORBIDDEN)
 
 - **Tránh filter chạy hai lần?** Kế thừa `OncePerRequestFilter`.
 - **Đặt thứ tự filter?** `@Order` hoặc `FilterRegistrationBean`.
-- **Bẫy:** "`@ControllerAdvice` bắt mọi exception trong app." Nó chỉ bắt lỗi trong `DispatcherServlet`.
+- **Bẫy:** Tin rằng `@ControllerAdvice` lo hết lỗi của app. Lỗi từ filter sẽ có định dạng khác, và client phải xử lý hai kiểu response lỗi.

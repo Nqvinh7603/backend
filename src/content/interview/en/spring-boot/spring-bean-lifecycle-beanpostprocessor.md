@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A bean goes through: **definition** → **instantiation** → **injection** → `@PostConstruct` → **proxy creation** → ready → `@PreDestroy`. **`BeanFactoryPostProcessor`** edits definitions before any bean exists; **`BeanPostProcessor`** handles each object.
+A bean is created, injected, runs `@PostConstruct`, and only then gets its proxy. `BeanFactoryPostProcessor` edits definitions before any bean exists; `BeanPostProcessor` handles each object.
 
 ```mermaid
 flowchart TD
@@ -35,42 +35,37 @@ flowchart TD
   P --> R["Ready, then @PreDestroy"]
 ```
 
-
 **3 points to say:**
 
 1. The proxy is created after `@PostConstruct`.
 2. BFPP edits definitions, BPP edits objects.
 3. Heavy startup work goes in a runner.
 
-## 1. What are the steps, in order?
+## 1. From bean definition to context close
 
-Like building a car: blueprint → chassis → fit parts → inspection → paint and badge (proxy) → delivery.
+When the context starts, `ReportService` is only a bean definition: a class name, a scope and its dependencies. From there Spring goes step by step:
 
-1. Load bean definitions; `BeanFactoryPostProcessor` can modify them.
-2. Call the constructor, inject dependencies.
-3. `postProcessBeforeInitialization` → `@PostConstruct`.
-4. `postProcessAfterInitialization`: **proxies for `@Transactional`, `@Async` are created here**.
-5. On context close: `@PreDestroy`.
+1. `BeanFactoryPostProcessor` edits the definitions.
+2. Spring calls the constructor and injects dependencies.
+3. `BeanPostProcessor` runs its before-init step, which calls `@PostConstruct`.
+4. `BeanPostProcessor` runs its after-init step and creates the proxy for `@Transactional` and `@Async`.
+5. When the context closes, `@PreDestroy` runs.
 
-## 2. Does calling a `@Transactional` method in `@PostConstruct` get a transaction?
-
-**No.** `@PostConstruct` runs on the **raw object**; the proxy doesn't exist yet.
+## 2. Calling `@Transactional` from `@PostConstruct` gives no transaction
 
 ```java
 @PostConstruct
 void init() { this.loadDefaults(); }   // loadDefaults is @Transactional: no transaction
 ```
 
-## 3. Where does heavy startup work go?
+`init()` runs at step 3 and the proxy only appears at step 4, so the code is running on the raw object. A call through `this` never goes through the proxy anyway.
 
-| Hook | When it runs |
-|---|---|
-| `@PostConstruct` | Bean done, context not yet |
-| `ApplicationRunner` | After the whole context is ready |
-| `ApplicationReadyEvent` | App ready to take requests |
+## 3. Loading startup data with an `ApplicationRunner`
+
+An `ApplicationRunner` runs once the whole context is ready. Calling `loadDefaults()` on a bean injected into the runner gives you a transaction. Work that must wait until the app is ready for requests goes in `ApplicationReadyEvent`, published after the runners. Keep `@PostConstruct` for light work that belongs to the bean itself.
 
 ## Follow-up questions
 
-- **A BeanFactoryPostProcessor example?** `PropertySourcesPlaceholderConfigurer` resolves `${...}`.
+- **A `BeanFactoryPostProcessor` example?** `PropertySourcesPlaceholderConfigurer` resolves `${...}`.
 - **Declaring a BPP with `@Bean`?** Make the method `static` to avoid creating other beans too early.
-- **Trap:** "`@PostConstruct` runs once the app is ready." It runs mid bean creation, before the proxy exists.
+- **Trap:** Treating `@PostConstruct` as the moment the app is ready. Other beans may not exist yet at that point, and this bean has no proxy.

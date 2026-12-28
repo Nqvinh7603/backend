@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Spring AOP works through a **proxy** wrapped around the bean. A `this.method()` call inside the same class goes straight to the real object and skips the proxy, so the advice does not run. `private` and `final` methods are not wrapped either.
+Spring AOP works through a proxy wrapped around the bean. A `this.method()` call goes straight to the real object, so the advice doesn't run.
 
 | Call | Advice runs? |
 |---|---|
@@ -38,7 +38,9 @@ Spring AOP works through a **proxy** wrapped around the bean. A `this.method()` 
 2. `this.` skips the proxy.
 3. Fix: move the method to another bean.
 
-## 1. What does the bug look like?
+## 1. `this.sendEmail()` skips the proxy
+
+The email goes out after every order, but the log never shows how long `sendEmail()` took, even though it carries `@LogTime`:
 
 ```java
 @Service
@@ -52,20 +54,18 @@ class OrderService {
 }
 ```
 
-`@Transactional`, `@Async`, `@Cacheable` and `@PreAuthorize` are all proxy-based, so they fail the same way.
+The controller holds the proxy, so `placeOrder()` goes through it before reaching the real object. From there `this` is the real object and `sendEmail()` is called directly. `@Transactional`, `@Async`, `@Cacheable` and `@PreAuthorize` fail the same way.
 
-## 2. How do you fix it?
+## 2. Move the method to another bean so a proxy is involved
 
-- **Move it to another bean** (best): `emailService.sendEmail()` goes through a proxy.
-- **Inject the bean into itself** and call through that reference instead of `this`.
-- `AopContext.currentProxy()`: the Spring docs advise against it.
+Prefer moving `sendEmail()` to an `EmailService`: a call between two beans always goes through the proxy. If you can't split the class yet, let the bean inject itself, with `@Lazy` because Spring Boot forbids circular dependencies by default. `AopContext.currentProxy()` works too, but the Spring docs advise against it.
 
-## 3. Why not `private` or `final`?
+## 3. CGLIB can't override `private` and `final` methods
 
-A CGLIB proxy is a subclass generated at runtime. A subclass cannot override a `private` or `final` method, so it has nowhere to put the advice.
+A CGLIB proxy is a subclass generated at runtime that adds advice by overriding methods. Java doesn't allow overriding a `private` or `final` method, so an annotation there has no effect.
 
 ## Follow-up questions
 
 - **How do you catch this?** Write an integration test that calls through the real bean and checks the effect: a log line, a rollback.
 - **What about a `final` class?** CGLIB cannot subclass it, so it cannot be proxied.
-- **Trap:** "`@Transactional` guarantees a transaction." Called internally through `this.`, the annotation is skipped and nothing reports an error.
+- **Trap:** Seeing `@Transactional` and assuming there is a transaction. If the method is called through `this.`, half-written data isn't rolled back and nothing reports an error.

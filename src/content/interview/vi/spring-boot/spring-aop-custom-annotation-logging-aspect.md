@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tạo annotation `@LogTime`, rồi viết một class `@Aspect` có advice `@Around` với pointcut `@annotation(...)`. Method nào gắn `@LogTime` sẽ được advice bọc lại, không phải sửa code nghiệp vụ.
+Tạo annotation `@LogTime`, rồi viết aspect có advice `@Around` với pointcut `@annotation(...)`. Method nào gắn `@LogTime` sẽ được đo.
 
 | Bước | Việc làm |
 |---|---|
@@ -38,7 +38,9 @@ Tạo annotation `@LogTime`, rồi viết một class `@Aspect` có advice `@Aro
 2. Aspect phải là bean: thêm `@Component`.
 3. Chỉ method của Spring bean mới được bọc.
 
-## 1. Annotation trông thế nào?
+## 1. Khai báo `@LogTime` với `RUNTIME`
+
+Hai dòng `System.nanoTime()` và một dòng log, chép vào hai mươi method, là sáu mươi dòng không liên quan tới nghiệp vụ. Thay chúng bằng một annotation:
 
 ```java
 @Target(ElementType.METHOD)
@@ -46,7 +48,9 @@ Tạo annotation `@LogTime`, rồi viết một class `@Aspect` có advice `@Aro
 public @interface LogTime { }
 ```
 
-## 2. Aspect viết thế nào?
+Thiếu `RUNTIME`, Java dùng mức mặc định `CLASS` và Spring không đọc được annotation lúc app chạy.
+
+## 2. Aspect đo method gắn `@LogTime`
 
 ```java
 @Aspect
@@ -65,14 +69,14 @@ class LogTimeAspect {
 }
 ```
 
-Dùng: gắn `@LogTime` lên method của một `@Service`.
+`proceed()` chạy method thật. Dòng log nằm trong `finally` nên method ném exception vẫn được ghi. Muốn đổi định dạng log thì chỉ sửa aspect này.
 
-## 3. Sao không log thẳng trong method?
+## 3. Thiếu `@Component` thì advice không chạy
 
-Log, đo thời gian, audit lặp lại ở rất nhiều method. Gom vào một aspect thì code nghiệp vụ sạch, muốn đổi chỉ sửa một chỗ.
+`@Aspect` chỉ đánh dấu class, component scan không nhặt class đó thành bean. App vẫn khởi động bình thường mà không có dòng log nào. Thêm `@Component` hoặc khai báo aspect bằng `@Bean`.
 
 ## Câu hỏi nối tiếp
 
 - **Đọc tham số của annotation thế nào?** Viết `@annotation(logTime)` và thêm tham số `LogTime logTime` vào method advice.
 - **Còn dùng cho việc gì?** Audit, kiểm quyền, retry, rate limit.
-- **Bẫy:** "Gắn annotation lên method nào cũng chạy." Method `private` hoặc gọi bằng `this.` trong cùng class không đi qua proxy.
+- **Bẫy:** Gắn `@LogTime` lên method `private`, hoặc gọi method bằng `this.` trong cùng class. Lời gọi không qua proxy nên không có log.

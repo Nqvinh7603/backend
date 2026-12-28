@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring AOP chạy qua một **proxy** bọc ngoài bean. Gọi `this.method()` trong cùng class đi thẳng vào object thật, bỏ qua proxy, nên advice không chạy. Method `private` và `final` cũng không được bọc.
+Spring AOP chạy qua proxy bọc ngoài bean. Gọi `this.method()` đi thẳng vào object thật nên advice không chạy.
 
 | Lời gọi | Advice chạy? |
 |---|---|
@@ -38,7 +38,9 @@ Spring AOP chạy qua một **proxy** bọc ngoài bean. Gọi `this.method()` t
 2. `this.` bỏ qua proxy.
 3. Sửa: tách method sang bean khác.
 
-## 1. Lỗi trông thế nào?
+## 1. `this.sendEmail()` không đi qua proxy
+
+Email vẫn được gửi sau mỗi đơn hàng, nhưng log không có thời gian chạy của `sendEmail()` dù method này gắn `@LogTime`:
 
 ```java
 @Service
@@ -52,20 +54,18 @@ class OrderService {
 }
 ```
 
-`@Transactional`, `@Async`, `@Cacheable`, `@PreAuthorize` đều dựa trên proxy nên dính cùng lỗi này.
+Controller giữ proxy, nên `placeOrder()` đi qua proxy rồi mới vào object thật. Từ đây `this` là object thật và `sendEmail()` được gọi trực tiếp. `@Transactional`, `@Async`, `@Cacheable`, `@PreAuthorize` cũng gặp đúng lỗi này.
 
-## 2. Sửa thế nào?
+## 2. Tách method sang bean khác để có proxy
 
-- **Tách sang bean khác** (tốt nhất): `emailService.sendEmail()` đi qua proxy.
-- **Tự inject chính mình** rồi gọi qua tham chiếu đó thay cho `this`.
-- `AopContext.currentProxy()`: docs Spring khuyên tránh.
+Nên chuyển `sendEmail()` sang `EmailService`: lời gọi giữa hai bean luôn qua proxy. Chưa tách được thì cho bean tự inject chính nó, kèm `@Lazy` vì Spring Boot mặc định cấm phụ thuộc vòng. `AopContext.currentProxy()` cũng chạy, nhưng tài liệu Spring khuyên tránh.
 
-## 3. Sao `private` và `final` không được?
+## 3. CGLIB không override được `private` và `final`
 
-CGLIB proxy là một class con sinh lúc chạy. Class con không override được method `private` hay `final`, nên không chèn advice vào được.
+Proxy CGLIB là class con sinh lúc chạy, chèn advice bằng cách override method. Java không cho override method `private` hay `final`, nên annotation ở đó không có tác dụng.
 
 ## Câu hỏi nối tiếp
 
 - **Phát hiện bằng cách nào?** Viết integration test gọi qua bean thật và kiểm hiệu ứng: có log, có rollback.
 - **Class `final` thì sao?** CGLIB không tạo được class con nên không proxy được.
-- **Bẫy:** "Gắn `@Transactional` là chắc chắn có transaction." Gọi nội bộ qua `this.` thì annotation bị bỏ qua, không có lỗi nào báo.
+- **Bẫy:** Thấy `@Transactional` rồi yên tâm là có transaction. Nếu method được gọi qua `this.`, dữ liệu ghi dở không được rollback và không có lỗi nào báo.

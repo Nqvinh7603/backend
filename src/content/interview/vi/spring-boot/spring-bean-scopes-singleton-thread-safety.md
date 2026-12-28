@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Scope mặc định là **singleton**: một object cho cả container. Singleton **không tự thread-safe**: nhiều request chạy cùng lúc trên cùng object, nên bean phải **không giữ trạng thái** (stateless).
+Scope mặc định là singleton: một object cho cả container. Nhiều request dùng chung object đó, nên đừng giữ dữ liệu của request trong field.
 
 ```mermaid
 flowchart TD
@@ -34,18 +34,15 @@ flowchart TD
   S -->|"stateless, biến cục bộ"| Y["An toàn"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Singleton là một object, không tự thread-safe.
 2. Dữ liệu request đi qua tham số.
 3. Prototype trong singleton: dùng `ObjectProvider`.
 
-## 1. Lỗi trông thế nào?
+## 1. Field trong singleton bị request khác ghi đè
 
-Giống một cuốn sổ chung cho cả văn phòng: ai cũng ghi đè vào cùng một trang thì thông tin lẫn lộn.
+User 1 bấm tải báo cáo và nhận về báo cáo của user 2. Lỗi này chỉ hiện khi hai request chạy cùng lúc:
 
 ```java
 @Service class ReportService {
@@ -56,9 +53,11 @@ Giống một cuốn sổ chung cho cả văn phòng: ai cũng ghi đè vào cù
 }
 ```
 
-**Sửa**: truyền qua **tham số** hoặc biến cục bộ; thứ dùng chung thì dùng `AtomicLong`, `ConcurrentHashMap`.
+Thread A gán 1, thread B gán 2, rồi A đọc lại field và thấy 2. Spring không thêm khoá nào cho bean. Hãy bỏ field và truyền `userId` qua tham số, vì tham số thuộc riêng từng thread.
 
-## 2. Spring có những scope nào?
+Field chứa dependency được inject thì an toàn, do không đổi sau khi khởi động. Cần bộ đếm hay map dùng chung thì chọn `AtomicLong`, `ConcurrentHashMap`.
+
+## 2. Các scope và số object được tạo
 
 | Scope | Số object |
 |---|---|
@@ -66,12 +65,12 @@ Giống một cuốn sổ chung cho cả văn phòng: ai cũng ghi đè vào cù
 | `prototype` | Mỗi lần lấy tạo mới |
 | `request` / `session` | Một cho mỗi request / session |
 
-## 3. Inject prototype vào singleton có gì sai?
+## 3. Prototype inject vào singleton chỉ được tạo một lần
 
-Inject chỉ xảy ra **một lần**, nên singleton giữ mãi một object prototype. Muốn mỗi lần một cái mới thì dùng **`ObjectProvider<T>.getObject()`**.
+Spring inject đúng một lần, lúc tạo singleton, nên singleton giữ mãi một object prototype. Muốn mỗi lần có object mới thì inject `ObjectProvider<T>` và gọi `getObject()`.
 
 ## Câu hỏi nối tiếp
 
 - **`ThreadLocal` trong singleton được không?** Được, nhưng phải `remove()` vì thread được tái sử dụng.
-- **Ví dụ bug thật?** `SimpleDateFormat` làm field; thay bằng `DateTimeFormatter`.
-- **Bẫy:** "Singleton của Spring là Singleton pattern." Spring là một object mỗi container, không phải mỗi ClassLoader.
+- **Class nào của JDK hay gây lỗi này?** `SimpleDateFormat` làm field; thay bằng `DateTimeFormatter`.
+- **Bẫy:** Đánh đồng với Singleton pattern. Spring giữ một object cho mỗi bean trong một container; khai báo hai `@Bean` cùng class thì có hai object.
