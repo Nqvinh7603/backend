@@ -41,9 +41,9 @@ flowchart TD
 2. Nhả lock phải so token.
 3. Lock Redis không đảm bảo đúng tuyệt đối.
 
-## 1. Hai instance cùng muốn xử lý đơn 42
+## 1. Lấy lock bằng `SET NX PX` kèm token
 
-Cả hai chạy đoạn code này. `setIfAbsent` là `SET ... NX PX`, nên chỉ instance tới trước nhận `true`, instance kia ném lỗi và dừng.
+Hai instance cùng chạy đoạn code này để xử lý đơn 42. `setIfAbsent` là `SET ... NX PX`, nên chỉ instance tới trước nhận `true`, instance kia ném lỗi.
 
 ```java
 String token = UUID.randomUUID().toString();
@@ -53,17 +53,17 @@ try { process(); } finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42
 // if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 ```
 
-TTL 30 giây để lỡ instance đang giữ lock chết thì lock tự mất. Viết tách thành `SETNX` rồi `EXPIRE` mà app chết đúng giữa hai lệnh thì key nằm đó mãi, không ai lấy được lock nữa.
+TTL 30 giây để instance giữ lock chết thì lock tự mất. Tách thành `SETNX` rồi `EXPIRE` mà app chết đúng giữa hai lệnh thì key nằm đó mãi, không ai lấy được lock.
 
-## 2. A chạy 40 giây, lock chỉ sống 30 giây
+## 2. Nhả lock bằng Lua script so token
 
-Tới giây 30 key hết hạn, B lấy được lock. Giây 40 A làm xong và gọi `DEL`, thế là lock của B bay mất, C lại vào được. Redis không nhớ ai tạo key nên không cản A.
+A chạy 40 giây, lock có TTL 30 giây. Tới giây 30 key hết hạn, B lấy được lock. Giây 40 A gọi `DEL`, xoá luôn lock của B, C lại vào được. Redis không nhớ ai tạo key nên không cản A.
 
-Vì vậy key phải chứa token của người giữ, và lúc nhả phải so token trước. Việc so và xoá nằm trong một script Lua để không lệnh nào chen vào giữa. Tách `GET` rồi `DEL` ở phía app thì vẫn dính lỗi cũ.
+Vì vậy key phải chứa token của người giữ, lúc nhả phải so trước. So và xoá nằm trong một script Lua để không lệnh nào chen vào giữa. Tách `GET` rồi `DEL` ở phía app thì vẫn dính lỗi cũ.
 
-## 3. Khoá nhiều đơn một lúc
+## 3. Tránh deadlock khi khoá nhiều đơn
 
-Sắp id tăng dần rồi lấy lock theo thứ tự đó. Nếu một bên lấy 42 rồi 43, bên kia lấy 43 rồi 42, hai bên sẽ chờ nhau. Đặt thời gian chờ tối đa, lấy không đủ thì nhả hết những lock đã có.
+Sắp id tăng dần rồi lấy lock theo thứ tự đó. Nếu một bên lấy 42 rồi 43, bên kia lấy 43 rồi 42, hai bên sẽ chờ nhau. Đặt thời gian chờ tối đa, lấy không đủ thì nhả hết lock đã có.
 
 ## Câu hỏi nối tiếp
 

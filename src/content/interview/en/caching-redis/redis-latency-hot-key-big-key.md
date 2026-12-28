@@ -39,23 +39,23 @@ flowchart TD
 2. Split big keys and delete them with `UNLINK`.
 3. Cache hot keys locally for a few seconds.
 
-## 1. Someone types `KEYS user:*` on prod
+## 1. `KEYS` blocks Redis: use `SCAN` instead
 
-That command walks the whole keyspace. With tens of millions of keys Redis is busy for seconds, and every `GET` behind it waits.
+`KEYS user:*` walks the whole keyspace. With tens of millions of keys Redis is busy for seconds, and every `GET` behind it waits.
 
 `SLOWLOG GET` shows which commands ran long and `LATENCY DOCTOR` suggests causes. Use `SCAN 0 MATCH user:* COUNT 1000` instead: it covers a little per call and lets other clients in between. Deny `KEYS` and `FLUSHALL` with ACLs.
 
-## 2. A hash with 5 million fields
+## 2. Big keys: read with `HSCAN`, delete with `UNLINK`
 
-`redis-cli --bigkeys` points out keys like this, or strings over 10 MB. Reading the whole thing at once clogs both the thread and the network, so read it in parts with `HSCAN`. Deleting it with `DEL` blocks the thread too; `UNLINK` detaches the key at once and frees the memory in the background.
+`redis-cli --bigkeys` points out hashes with 5 million fields or strings over 10 MB. Reading the whole thing at once clogs both the thread and the network, so read it in parts with `HSCAN`. Deleting it with `DEL` blocks the thread too; `UNLINK` detaches the key at once and frees the memory in the background.
 
-In the long run it has to be split, for example a user's events by day: `user:{id}:events:{yyyymmdd}`.
+In the long run, split it, for example a user's events by day: `user:{id}:events:{yyyymmdd}`.
 
-## 3. One key read 200 thousand times a second
+## 3. Hot keys: local cache and key copies
 
-Cluster computes the slot from the key name, so all those reads go to one node. Resharding just moves the whole load to another node.
+Cluster computes the slot from the key name, so 200 thousand reads a second of one key all go to one node. Resharding just moves the load elsewhere.
 
-Start with a local cache in the app that keeps the value for a few seconds. With 20 instances each asking Redis once a second, that node is down to about 20 reads per second. The cost is data that may be a few seconds old. If that isn't enough, copy the key to `key#0..key#N` and read a random copy, or read from replicas.
+Start by caching the value in the app for a few seconds. With 20 instances each asking Redis once a second, that node is down to about 20 reads per second. The cost is data that may be a few seconds old. If that isn't enough, copy the key to `key#0..key#N` and read a random copy, or read from replicas.
 
 ## Follow-up questions
 

@@ -39,17 +39,17 @@ flowchart TD
 2. Taking a snapshot can nearly double RAM use.
 3. Never use Redis as the primary store for money.
 
-## 1. Snapshot at 10:00, power cut at 10:04
+## 1. How much data RDB and AOF lose in a crash
 
-With RDB alone, Redis comes back with the 10:00 file, and four minutes of carts and sessions are gone.
+Snapshot at 10:00, power cut at 10:04. With RDB alone, Redis comes back with the 10:00 file, and four minutes of carts and sessions are gone.
 
-With AOF as well, the writes from those four minutes were already appended to a log file. Under `appendfsync everysec` Redis forces the data to disk once a second, so only the last second is at risk. Restarting from a plain log is slower because each command is replayed. Turn on both: AOF to lose less, and the RDB file to copy away as a backup.
+With AOF as well, the writes from those four minutes were already appended to a log file. Under `appendfsync everysec` Redis forces the data to disk once a second, so only the last second is at risk. Restarting from a plain log is slower because each command is replayed. Turn on both: AOF to lose less, the RDB file to copy away as a backup.
 
-## 2. RAM can nearly double during a snapshot
+## 2. An RDB snapshot can nearly double RAM use
 
-To take one, Redis calls `fork()` to create a child process. With 20–30 GB of data that call can block for tens to hundreds of ms, and p99 rises at that moment. After that, any memory page changed while the child is still writing the file has to be copied by the operating system. Under heavy writes that means nearly all of them, so a machine already close to its RAM limit can get Redis killed mid-snapshot.
+To take one, Redis calls `fork()` to create a child process. With 20–30 GB of data that call can block for tens to hundreds of ms, and p99 rises. After that, any memory page changed while the child is still writing the file has to be copied by the operating system. Under heavy writes that means nearly all of them, so a machine already close to its RAM limit can get Redis killed mid-snapshot.
 
-## 3. Carts can live in Redis, balances can't
+## 3. When Redis can be the primary data store
 
 Redis works as the primary store when the data fits in RAM and nobody is hurt by losing the last second. Sessions, shopping carts and leaderboards belong there. Keep account balances and orders in PostgreSQL and let Redis hold only a cached copy.
 

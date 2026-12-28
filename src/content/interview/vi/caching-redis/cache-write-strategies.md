@@ -41,19 +41,19 @@ flowchart TD
 2. Write-through vẫn có thể lệch DB.
 3. Với Redis, mặc định là cache-aside.
 
-## 1. Bài viết có 1.000 lượt xem trong 5 giây
+## 1. Write-through và write-back khi đếm lượt xem
 
-Ghi theo kiểu write-through thì mỗi lượt xem là một lần ghi cache cộng một câu `UPDATE`, DB chạy đủ 1.000 câu. Write-back cộng dồn trong Redis, tới giây thứ 5 mới chạy một câu `UPDATE ... SET views = views + 1000`.
+Một bài viết có 1.000 lượt xem trong 5 giây. Ghi theo kiểu write-through thì mỗi lượt xem là một lần ghi cache cộng một câu `UPDATE`, DB chạy đủ 1.000 câu. Write-back cộng dồn trong Redis, tới giây thứ 5 mới chạy một câu `UPDATE ... SET views = views + 1000`.
 
 Đổi lại, Redis chết trước lúc đẩy xuống thì phần đang cộng dồn mất luôn. Lượt xem hay số liệu analytics chịu được chuyện đó.
 
-## 2. Dữ liệu ghi xong có ai đọc lại ngay không?
+## 2. Khi nào dùng write-through, khi nào dùng write-around
 
-Có, và lần nào cũng vậy, thì write-through hợp: cấu hình hệ thống sửa một lần, mọi request đều đọc. Cái giá là phải ghi hai nơi, và cache giữ cả thứ chẳng ai đọc.
+Dữ liệu ghi xong luôn có người đọc lại ngay thì write-through hợp: cấu hình hệ thống sửa một lần, mọi request đều đọc. Cái giá là phải ghi hai nơi, và cache giữ cả thứ chẳng ai đọc.
 
 Log thì ngược lại, ghi nhiều mà hiếm khi mở ra. Cho nó đi thẳng xuống DB (write-around), ai cần đọc thì chịu một lần miss.
 
-## 3. Redis không biết đọc DB của bạn
+## 3. Redis không tự nạp từ DB: dùng cache-aside
 
 Redis chỉ trả về nil khi miss. Muốn cache tự nạp thì cần một lớp biết gọi DB, ví dụ `LoadingCache` của Caffeine chạy trong app. Dùng Redis thì code của bạn tự đọc DB khi miss và xoá key khi ghi, tức cache-aside. Cứ bắt đầu từ cách này.
 

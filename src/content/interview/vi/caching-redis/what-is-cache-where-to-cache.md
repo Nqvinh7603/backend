@@ -41,17 +41,17 @@ flowchart TD
 2. Cái giá: dữ liệu cũ, phải invalidation.
 3. Cache có ở nhiều tầng.
 
-## 1. Một câu JOIN chạy 1.000 lần cho cùng một kết quả
+## 1. Cache giảm tải cho DB như thế nào
 
 Trang sản phẩm 123 cần một câu JOIN nặng, mất 50 ms. Có 1.000 người mở trang thì DB làm lại y nguyên 1.000 lần. Cất kết quả vào Redis sau lần đầu (cache miss), người sau lấy ra trong 0,2–0,5 ms (cache hit). Để trong bộ nhớ app bằng Caffeine thì cỡ 100 ns.
 
 Query có index vốn chỉ mất 1–5 ms, thêm Redis lợi ít hơn nhiều.
 
-## 2. Giá đã sửa mà trang vẫn hiện giá cũ
+## 2. Dữ liệu cũ trong cache và invalidation
 
 Admin đổi giá trong DB, bản sao trong Redis chưa biết gì. Lúc ghi phải xoá key (invalidation), kèm TTL phòng khi quên. Cache đầy thì tự đẩy bớt key ra (eviction). Mất key không mất dữ liệu, lần đọc sau lại nạp từ DB.
 
-## 3. Từ trình duyệt tới DB, tầng nào giữ gì
+## 3. Các tầng cache từ trình duyệt tới DB
 
 | Tầng | Ví dụ | Cache cái gì |
 |---|---|---|

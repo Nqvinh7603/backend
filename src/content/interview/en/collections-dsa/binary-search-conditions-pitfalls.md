@@ -42,9 +42,9 @@ flowchart TD
 2. Write `mid = lo + (hi - lo) / 2` to avoid overflow.
 3. Wrong bound updates loop forever.
 
-## 1. Looking for 25 in `{10, 20, 30}`
+## 1. Implementing binary search with a loop
 
-The first `mid` is 1, where 20 is less than 25, so `lo` moves up to 2. Next `mid` is 2, where 30 is too big, so `hi` drops back to 1. Now `lo` has passed `hi` and the loop stops.
+Look for 25 in `{10, 20, 30}`. The first `mid` is 1, where 20 is less than 25, so `lo` moves up to 2. Next `mid` is 2, where 30 is too big, so `hi` drops back to 1. Now `lo` has passed `hi` and the loop stops.
 
 ```java
 int lo = 0, hi = a.length - 1;
@@ -57,7 +57,7 @@ return -(lo + 1);   // same as Arrays.binarySearch
 
 On an unsorted array this code still runs and returns a wrong answer. Searching for 30 in `{30, 10, 20}` gives −4, meaning "not there", although it sits in the first slot.
 
-## 2. `lo + hi` overflows into a negative number
+## 2. The `lo + hi` overflow and wrong bound updates
 
 With `lo` = 1.5 billion and `hi` = 2 billion, the sum of 3.5 billion passes `Integer.MAX_VALUE` (about 2.1 billion). `(lo + hi) / 2` comes out as −397,483,648 and the array access throws. `lo + (hi - lo) / 2` gives the correct 1.75 billion.
 
@@ -65,7 +65,7 @@ The second bug is in the bounds. The code above counts `hi` as part of the searc
 
 With duplicates, this version returns any one of the matching positions. If you need the first, write the lower bound version.
 
-## 3. The negative result tells you where to insert
+## 3. `Arrays.binarySearch` returns a negative when nothing is found
 
 When nothing is found, `Arrays.binarySearch` returns `-(insertion point) - 1`. The extra 1 keeps an insertion point of 0 negative, so it can't be confused with "found at index 0".
 

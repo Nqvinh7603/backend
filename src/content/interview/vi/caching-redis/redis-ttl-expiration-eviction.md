@@ -40,9 +40,9 @@ flowchart TD
 2. Hết hạn không giải phóng RAM ngay giây đó.
 3. LFU giữ được key nóng.
 
-## 1. `OOM command not allowed when used memory > 'maxmemory'`
+## 1. Lỗi OOM và cách chọn `maxmemory-policy`
 
-Log hiện dòng này khi Redis đầy mà `maxmemory-policy` còn để mặc định. Đọc vẫn chạy, còn `SET` nào cũng bị từ chối. Redis không ghi phần tràn xuống đĩa. Muốn nó tự bỏ key thì chọn policy:
+Log hiện `OOM command not allowed when used memory > 'maxmemory'` khi Redis đầy mà `maxmemory-policy` còn mặc định. Đọc vẫn chạy, còn `SET` nào cũng bị từ chối. Redis không ghi phần tràn xuống đĩa. Muốn tự bỏ key thì chọn policy:
 
 | Chính sách | Ý nghĩa |
 |---|---|
@@ -56,7 +56,7 @@ Log hiện dòng này khi Redis đầy mà `maxmemory-policy` còn để mặc �
 
 Đặt `EX 60` thì sau 60 giây `GET` trả về nil, nhưng chỗ nhớ chưa chắc đã trả lại. Redis chỉ xoá khi có lệnh chạm tới key, hoặc khi quét nền gặp nó: khoảng 10 lượt mỗi giây, mỗi lượt lấy mẫu 20 key có TTL. Replica thì chờ `DEL` từ master.
 
-## 3. Job đọc cả kho một lần đẩy mất key nóng
+## 3. LRU và LFU chọn key để đuổi
 
 LRU chỉ nhìn lần dùng gần nhất. Job đêm đọc lướt cả triệu key lạnh thì chúng đều "vừa mới dùng", key nóng có thể bị đuổi. LFU (từ Redis 4) đếm tần suất, giảm dần theo thời gian, nên key chỉ đọc một lần bị đuổi trước.
 

@@ -41,7 +41,7 @@ flowchart TD
 2. Use `removeIf` or `iterator.remove()`.
 3. Fail-fast does not protect multithreading.
 
-## 1. The stack trace stops at `ArrayList$Itr.next`
+## 1. Removing inside a for-each causes a CME
 
 The log says `ConcurrentModificationException` and points at a harmless-looking for-each. A for-each really runs on an iterator. `list.remove(s)` raises the list's `modCount` while the iterator still holds the old number, so the next `next()` sees the mismatch and throws.
 
@@ -54,13 +54,13 @@ while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // correct
 
 Prefer `removeIf` because it is shorter. Use `it.remove()` when the loop has other work to do with the element.
 
-## 2. `CopyOnWriteArrayList` and `ConcurrentHashMap` don't throw
+## 2. `CopyOnWriteArrayList` and `ConcurrentHashMap` don't throw CME
 
 `CopyOnWriteArrayList` iterates over a snapshot taken when the iterator was created, so elements added later don't show up. Every write copies the whole array, which only suits lists that are read a lot and rarely written.
 
 `ConcurrentHashMap` iterates over the live data, so a change made halfway through may or may not be seen. The Java docs call this weakly consistent; "fail-safe" is just the name people use in interviews.
 
-## 3. With two writers, don't count on a CME
+## 3. Fail-fast does not protect multithreaded code
 
 The `modCount` check is best effort. Two threads changing one `ArrayList` may cause a CME, or may quietly lose elements. If several threads write, use a thread-safe collection from the start, and never write code that catches CME to carry on.
 

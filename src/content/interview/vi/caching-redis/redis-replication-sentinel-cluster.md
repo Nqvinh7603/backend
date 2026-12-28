@@ -39,11 +39,11 @@ flowchart TD
 2. Sentinel cần ít nhất 3 máy.
 3. Cluster: nhiều key cùng lệnh phải cùng slot.
 
-## 1. Client đã nhận OK mà dữ liệu vẫn mất
+## 1. Replication bất đồng bộ có thể mất ghi cuối
 
 Master chạy xong `SET` là trả OK luôn, rồi mới gửi lệnh sang replica. Master chết đúng lúc đó thì replica lên thay không có lệnh `SET` kia. Client không hề biết.
 
-## 2. Ba Sentinel bầu master mới
+## 2. Sentinel chọn master mới khi master chết
 
 Sentinel đứng ngoài canh master, không giữ dữ liệu. Khi master chết:
 
@@ -54,7 +54,7 @@ Sentinel đứng ngoài canh master, không giữ dữ liệu. Khi master chết
 
 Đặt trên ba máy thì mất một máy vẫn còn đa số.
 
-## 3. `MGET` báo lỗi khi chuyển sang Cluster
+## 3. Redis Cluster chia slot và lỗi `CROSSSLOT`
 
 Cluster có 16.384 slot, mỗi master giữ một dải, slot của key là `CRC16(key) mod 16384`. `MGET` hay script Lua chỉ chạy khi các key cùng slot, khác slot là lỗi `CROSSSLOT`.
 

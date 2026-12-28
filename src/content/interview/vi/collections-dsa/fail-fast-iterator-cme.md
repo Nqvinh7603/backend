@@ -41,7 +41,7 @@ flowchart TD
 2. Dùng `removeIf` hoặc `iterator.remove()`.
 3. Fail-fast không bảo vệ đa luồng.
 
-## 1. Stack trace dừng ở `ArrayList$Itr.next`
+## 1. Xoá phần tử trong for-each gây CME
 
 Log báo `ConcurrentModificationException`, dòng code bị chỉ tới là một vòng for-each trông vô hại. For-each thật ra chạy bằng iterator. `list.remove(s)` làm `modCount` của list tăng, còn iterator vẫn giữ con số cũ, nên lần `next()` kế tiếp thấy lệch và ném lỗi.
 
@@ -54,13 +54,13 @@ while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // đúng
 
 Chọn `removeIf` cho gọn. Dùng `it.remove()` khi trong vòng lặp còn việc khác phải làm với phần tử đó.
 
-## 2. `CopyOnWriteArrayList` và `ConcurrentHashMap` không ném
+## 2. `CopyOnWriteArrayList` và `ConcurrentHashMap` không ném CME
 
 `CopyOnWriteArrayList` duyệt trên bản chụp lúc tạo iterator, phần tử thêm sau đó không hiện ra. Mỗi lần ghi nó copy cả mảng, nên chỉ hợp khi đọc nhiều mà ghi rất ít.
 
 `ConcurrentHashMap` duyệt thẳng trên dữ liệu đang có, nên thay đổi giữa chừng có thể thấy hoặc không. Tài liệu Java gọi kiểu này là weakly consistent; "fail-safe" chỉ là tên quen miệng khi phỏng vấn.
 
-## 3. Hai thread cùng ghi thì đừng chờ CME báo
+## 3. Fail-fast không bảo vệ code đa luồng
 
 CME không được bảo đảm. Hai thread cùng sửa một `ArrayList` có thể ra CME, cũng có thể lặng lẽ mất phần tử. Nhiều thread cùng ghi thì dùng collection an toàn luồng ngay từ đầu, và đừng viết code bắt CME để chạy tiếp.
 

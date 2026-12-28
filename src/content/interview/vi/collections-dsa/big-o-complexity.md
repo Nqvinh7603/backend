@@ -41,7 +41,7 @@ flowchart TD
 2. Amortized: trung bình trên cả chuỗi thao tác.
 3. n nhỏ thì hằng số, cache có thể thắng.
 
-## 1. Dữ liệu gấp đôi, vòng lặp lồng nhau chậm gấp bốn
+## 1. Các bậc Big-O thường gặp khi n gấp đôi
 
 Hai vòng `for` lồng nhau dò trùng 1.000 đơn so sánh 1 triệu lượt, 2.000 đơn là 4 triệu.
 
@@ -55,15 +55,15 @@ Hai vòng `for` lồng nhau dò trùng 1.000 đơn so sánh 1 triệu lượt, 2
 
 So 100n bước với n² bước: n = 100 thì bằng nhau, n = 10.000 thì là 1 triệu so với 100 triệu. Nên hằng số bị bỏ.
 
-## 2. `ArrayList.add` thỉnh thoảng tốn O(n) mà vẫn gọi là O(1)
+## 2. Vì sao `ArrayList.add` là amortized O(1)
 
 Mảng đầy thì lần `add` đó phải copy tất cả sang mảng mới to hơn khoảng 1,5 lần, nên càng về sau càng hiếm phải copy. Tổng n lần `add` là O(n), chia đều mỗi lần O(1). Cách tính này gọi là amortized (khấu hao).
 
 Worst case xét đầu vào tệ nhất, như quicksort chọn pivot tệ thành O(n²). Average case lấy trung bình.
 
-## 3. Cùng O(n) mà chạy khác nhau
+## 3. Khi nào Big-O gây hiểu lầm
 
-Duyệt mảng liền nhau nhanh hơn nhiều so với `LinkedList`, vì CPU nạp sẵn các ô kế tiếp vào cache.
+Cùng là O(n) nhưng duyệt mảng liền nhau nhanh hơn nhiều so với `LinkedList`, vì CPU nạp sẵn các ô kế tiếp vào cache.
 
 Mảng dưới khoảng 32 phần tử thì insertion sort O(n²) thường nhanh hơn merge sort O(n log n).
 

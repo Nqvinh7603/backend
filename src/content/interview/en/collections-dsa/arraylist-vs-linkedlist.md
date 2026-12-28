@@ -40,9 +40,9 @@ flowchart TD
 2. `LinkedList` must walk to the node, O(n).
 3. For a double-ended queue use `ArrayDeque`.
 
-## 1. `get(500_000)` on a million-element list
+## 1. `get(i)`: O(1) on `ArrayList`, O(n) on `LinkedList`
 
-`ArrayList` takes the start of the array, adds 500,000 × the slot size and reads that address. `LinkedList` starts from the nearer end and follows close to half a million nodes to get there.
+Call `get(500_000)` on a million-element list. `ArrayList` takes the start of the array, adds 500,000 × the slot size and reads that address. `LinkedList` follows close to half a million nodes from the nearer end.
 
 That is why a `for (int i = 0; …)` loop calling `list.get(i)` on a `LinkedList` becomes O(n²). With a for-each, the iterator remembers where it stands and the whole pass is O(n).
 
@@ -50,9 +50,9 @@ That is why a `for (int i = 0; …)` loop calling `list.get(i)` on a `LinkedList
 
 Linking a new node into a `LinkedList` takes O(1), but `add(500_000, x)` has to reach the spot first, and that walk is O(n). `ArrayList` gets there at once, then shifts the half million elements behind it one slot to the right.
 
-Both are O(n), yet `ArrayList` is usually faster. It moves one contiguous block with `System.arraycopy`, which CPUs do very quickly. The nodes of a `LinkedList` are scattered over the heap, and each step may have to wait for RAM.
+Both are O(n), yet `ArrayList` is usually faster. It moves one contiguous block with `System.arraycopy`, which CPUs do very quickly. `LinkedList` nodes are scattered over the heap, so each step may wait for RAM.
 
-## 3. Where `LinkedList` still fits
+## 3. When to use `LinkedList`
 
 Adding at the end is a draw: O(1) for `LinkedList`, and O(1) for `ArrayList` once the occasional resize is averaged in. On memory `LinkedList` loses, at about 24–32 bytes of node per element against 4–8 bytes.
 

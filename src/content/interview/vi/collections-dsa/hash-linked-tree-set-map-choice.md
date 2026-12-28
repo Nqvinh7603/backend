@@ -40,17 +40,17 @@ flowchart TD
 2. Cần giữ thứ tự chèn: `LinkedHashMap`.
 3. Cần sắp xếp hoặc hỏi khoảng: `TreeMap`.
 
-## 1. Chèn `lan`, `binh`, `an` rồi in ra
+## 1. Thứ tự key trong `HashMap`, `LinkedHashMap` và `TreeMap`
 
-`HashMap` in `[lan, an, binh]`, thứ tự do hash quyết định và có thể đổi khi table giãn. `LinkedHashMap` in `[lan, binh, an]`, đúng thứ tự chèn, vì các entry còn được nối thành một danh sách. `TreeMap` in `[an, binh, lan]`, vì nó giữ key trong cây đỏ-đen.
+Chèn `lan`, `binh`, `an` rồi in các key. `HashMap` in `[lan, an, binh]`, thứ tự do hash quyết định và có thể đổi khi table giãn. `LinkedHashMap` in `[lan, binh, an]`, đúng thứ tự chèn, vì các entry được nối thành danh sách. `TreeMap` in `[an, binh, lan]`, vì nó giữ key trong cây đỏ-đen.
 
 Ba loại `Set` cũng vậy, vì bên trong là một `Map` cùng loại.
 
-Cứ dùng `HashMap` trước. Khi JSON trả ra phải đúng thứ tự đã thêm thì đổi sang `LinkedHashMap`.
+Cứ dùng `HashMap` trước. JSON phải đúng thứ tự đã thêm thì đổi sang `LinkedHashMap`.
 
-## 2. Hỏi mọi sự kiện từ 9h đến 10h
+## 2. Truy vấn theo khoảng với `TreeMap`
 
-`HashMap` phải quét hết các entry. `TreeMap` đi thẳng tới 9h rồi đọc tiếp tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
+Cần mọi sự kiện từ 9h đến 10h thì `HashMap` phải quét hết các entry. `TreeMap` đi thẳng tới 9h rồi đọc tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
@@ -60,11 +60,11 @@ byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất 
 
 `subMap` lấy mốc 9h và bỏ mốc 10h. Chỉ in danh sách đã sắp một lần thì `HashMap` rồi sort là đủ.
 
-## 3. `retainAll` gọi ngược chiều thì chậm
+## 3. Tìm phần tử chung bằng `retainAll`
 
-Cần tìm user có mặt trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set một lần O(1), tổng O(n + m).
+Cần tìm user có trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set một lần O(1), tổng O(n + m).
 
-Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả list, thành O(n × m). Ít dữ liệu thì không ai nhận ra.
+Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả list, thành O(n × m).
 
 ## Câu hỏi nối tiếp
 

@@ -40,11 +40,11 @@ flowchart TD
 2. `LinkedList` phải tìm tới node, O(n).
 3. Hàng đợi hai đầu dùng `ArrayDeque`.
 
-## 1. `get(500_000)` trên list một triệu phần tử
+## 1. `get(i)`: `ArrayList` O(1), `LinkedList` O(n)
 
-`ArrayList` lấy địa chỉ đầu mảng cộng với 500.000 × kích thước một ô rồi đọc thẳng. `LinkedList` bắt đầu từ đầu gần hơn và lần theo gần nửa triệu node mới tới nơi.
+Gọi `get(500_000)` trên list một triệu phần tử. `ArrayList` lấy địa chỉ đầu mảng cộng với 500.000 × kích thước một ô rồi đọc thẳng. `LinkedList` lần theo gần nửa triệu node từ đầu gần hơn.
 
-Vì thế vòng `for (int i = 0; …)` gọi `list.get(i)` trên `LinkedList` thành O(n²). Dùng for-each thì chỉ còn O(n).
+Vì thế vòng `for (int i = 0; …)` gọi `list.get(i)` trên `LinkedList` thành O(n²). Dùng for-each thì còn O(n).
 
 ## 2. Chèn vào giữa, cả hai đều O(n)
 
@@ -52,7 +52,7 @@ Vì thế vòng `for (int i = 0; …)` gọi `list.get(i)` trên `LinkedList` th
 
 Cùng bậc O(n) nhưng `ArrayList` thường nhanh hơn. Nó dời cả khối nhớ liền nhau bằng `System.arraycopy`, CPU làm rất nhanh, còn node của `LinkedList` nằm rải rác trong heap.
 
-## 3. `LinkedList` còn lại chỗ nào
+## 3. Khi nào nên dùng `LinkedList`
 
 Thêm vào cuối thì hai bên ngang nhau: `LinkedList` O(1), `ArrayList` O(1) tính trung bình cả những lần giãn mảng. Bộ nhớ thì `LinkedList` thua, mỗi phần tử tốn khoảng 24–32 byte cho node, còn `ArrayList` tốn 4–8 byte.
 

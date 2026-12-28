@@ -41,7 +41,7 @@ flowchart TD
 2. `Map` is not a `Collection`.
 3. Choose by the operation you call most.
 
-## 1. One email file goes through all four
+## 1. When to use `List`, `Set`, `Map` and `Queue`
 
 Read a file of 500 sign-up emails into a `List` and you keep the line order, can fetch line 10, and still have the duplicates. Pour it into a `Set` and each email is left only once.
 
@@ -49,7 +49,7 @@ To see how many people use each domain you need a `Map`, with the domain as key 
 
 The usual classes for the four are `ArrayList`, `HashSet`, `HashMap` and `ArrayDeque`, in that order.
 
-## 2. `process(new HashMap<>())` doesn't compile
+## 2. `Map` does not extend `Collection`
 
 `List`, `Set` and `Queue` all extend `Collection`. `Map` holds key and value pairs, so it sits on its own branch, and the compiler stops you as soon as you pass it where a `Collection` is expected:
 
@@ -62,7 +62,7 @@ process(map.keySet());                    // fine
 
 The first line declares the variable as `List` rather than `ArrayList`. The rest of the code only knows about `List`, so changing the class behind it doesn't ripple out.
 
-## 3. `contains` inside a loop is a sign to switch
+## 3. Switch from `List` to `HashSet` for frequent `contains`
 
 Filter out already-sent emails with `sentList.contains(email)` and every check searches the whole list. 500 new emails against 10,000 old ones can take up to 5 million comparisons. Make it a `HashSet` and each check is O(1) on average, so about 500 lookups.
 

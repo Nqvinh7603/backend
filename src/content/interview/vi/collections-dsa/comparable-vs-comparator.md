@@ -40,7 +40,7 @@ flowchart TD
 2. `Comparator`: nhiều cách sắp, class nào cũng dùng được.
 3. Kết quả chỉ xét dấu: âm, 0, dương.
 
-## 1. Danh bạ xếp theo tên, bảng lương xếp theo phòng
+## 1. `Comparable` cho thứ tự mặc định, `Comparator` cho thứ tự riêng
 
 Màn danh bạ nhân viên lúc nào cũng xếp theo tên, nên thứ tự đó viết vào `compareTo` của `Employee`. Bảng lương lại cần gom theo phòng, trong mỗi phòng lương cao đứng trước. Thứ tự này chỉ màn đó dùng, nên tạo một `Comparator` tại chỗ:
 
@@ -54,15 +54,15 @@ list.sort(Comparator.comparing(Employee::dept)
 
 Danh bạ thì gọi `list.sort(null)` hoặc `Collections.sort(list)`, Java tự dùng `compareTo`.
 
-## 2. Class nằm trong thư viện thì chỉ còn `Comparator`
+## 2. Dùng `Comparator` cho class không sửa được
 
 `Comparable` đòi sửa chính class đó, mà class trong file jar thì không sửa được. `Comparator` đứng ngoài nên sắp được mọi class, kể cả class không có `compareTo`.
 
 Class của mình thì xem nó có một thứ tự ai cũng nghĩ tới ngay không, như ngày tháng hay số tiền. Có thì cho implement `Comparable`. Còn phải hỏi "xếp theo gì" thì để `Comparator`.
 
-## 3. `2.0` và `2.00` là một hay hai phần tử
+## 3. `compareTo` nên nhất quán với `equals`
 
-`BigDecimal` trả lời khác nhau tuỳ bạn bỏ vào set nào:
+Hai số `BigDecimal` `2.0` và `2.00` được tính là một hay hai phần tử tuỳ loại set:
 
 ```java
 var a = new BigDecimal("2.0"); var b = new BigDecimal("2.00");

@@ -41,7 +41,7 @@ flowchart TD
 2. `ArrayList`: tự giãn, số bị boxing.
 3. Mặc định `ArrayList`; nhiều số thì dùng mảng.
 
-## 1. Mảng ba ô không nhận phần tử thứ tư
+## 1. Mảng có size cố định, `ArrayList` tự giãn
 
 `new int[3]` có các ô 0, 1, 2. Ghi vào ô 3 là nhận exception ngay, muốn rộng hơn thì phải tạo mảng khác rồi chép sang:
 
@@ -55,13 +55,13 @@ list.add(1);                   // tự giãn, không cần biết trước
 
 `ArrayList` cũng giữ một mảng bên trong và làm đúng việc chép đó hộ bạn, mỗi lần đầy thì mảng mới to hơn khoảng 1,5 lần.
 
-## 2. Một triệu số: 4 MB hay 20 MB
+## 2. Bộ nhớ của `int[]` và `ArrayList<Integer>`
 
 Mỗi `int` chiếm 4 byte, nên `int[]` một triệu số tốn khoảng 4 MB và các số nằm liền nhau.
 
 Generics không nhận primitive type, viết `ArrayList<int>` là không compile. Phải dùng `ArrayList<Integer>`, và mỗi số thành một object riêng thường 16 byte, cộng 4 byte tham chiếu trỏ tới nó. Tổng khoảng 20 MB, gấp năm lần. Lúc cộng dồn CPU còn phải lần theo từng tham chiếu để lấy số ra.
 
-## 3. Ngày thường cứ dùng `ArrayList`
+## 3. Khi nào dùng `ArrayList`, khi nào dùng mảng
 
 Danh sách đơn hàng, user, dòng trong file đều không biết trước bao nhiêu phần tử, và `ArrayList` có sẵn `add`, `remove`, `contains`. Mảng thì chỉ có `arr.length`, việc khác phải nhờ class `Arrays`.
 

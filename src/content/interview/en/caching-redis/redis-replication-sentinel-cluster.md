@@ -39,11 +39,11 @@ flowchart TD
 2. Sentinel needs at least 3 machines.
 3. Cluster: keys used together must share a slot.
 
-## 1. The client got OK and the data is still gone
+## 1. Asynchronous replication can lose the last writes
 
 The master runs the `SET`, replies OK, and only then sends the command to the replica. If it dies in that gap, the replica that takes over has never seen the `SET`. The client can't tell.
 
-## 2. Three Sentinels elect a new master
+## 2. Sentinel detects a dead master and promotes a replica
 
 Sentinels are processes that watch the master from outside and hold no data. When the master dies:
 
@@ -54,7 +54,7 @@ Sentinels are processes that watch the master from outside and hold no data. Whe
 
 Put them on three machines, so losing one still leaves a majority.
 
-## 3. `MGET` fails after the move to Cluster
+## 3. Redis Cluster slots and the `CROSSSLOT` error
 
 Cluster has 16,384 slots, each master owns a range of them, and a key's slot is `CRC16(key) mod 16384`. `MGET` or a Lua script only runs when its keys share a slot; otherwise you get `CROSSSLOT`.
 

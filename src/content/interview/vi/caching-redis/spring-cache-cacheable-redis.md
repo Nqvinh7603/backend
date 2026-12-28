@@ -41,9 +41,9 @@ flowchart TD
 2. `@CacheEvict` khi ghi, nên xoá sau commit.
 3. Luôn đặt TTL, cache DTO.
 
-## 1. Gọi `find(1)` hai lần, chỉ thấy một câu SQL
+## 1. `@Cacheable` xử lý hit và miss như thế nào
 
-Lần đầu Redis chưa có `products::1`, proxy cho method chạy, câu `select` hiện trong log và kết quả được ghi vào Redis. Lần sau proxy lấy thẳng từ Redis, thân method không chạy dòng nào.
+Thử gọi `find(1)` hai lần. Lần đầu Redis chưa có `products::1`, proxy cho method chạy, câu `select` hiện trong log và kết quả được ghi vào Redis. Lần sau proxy lấy thẳng từ Redis, thân method không chạy dòng nào.
 
 ```java
 @Cacheable(cacheNames = "products", key = "#id")
@@ -58,13 +58,13 @@ public void update(UpdateProduct cmd) { /* ghi DB */ }
 spring.cache.redis.time-to-live: 10m   # mặc định không hết hạn
 ```
 
-## 2. Có annotation mà SQL vẫn chạy mỗi lần
+## 2. `@Cacheable` không chạy khi gọi qua `this`
 
-Thường là do một method khác trong `ProductService` gọi `this.find(id)`. Lời gọi đó đi thẳng vào object thật, proxy đứng ngoài không biết. Bật `@EnableCaching` cũng không cứu được; chuyển `find` sang bean khác rồi gọi qua bean đó.
+Có annotation mà SQL vẫn chạy mỗi lần thì thường là do một method khác trong `ProductService` gọi `this.find(id)`. Lời gọi đó đi thẳng vào object thật, proxy đứng ngoài không biết. Bật `@EnableCaching` cũng không cứu được; chuyển `find` sang bean khác rồi gọi qua bean đó.
 
 Còn hai chỗ nữa nên xem: method không public, và bean tự `new` chứ không lấy từ Spring.
 
-## 3. Bốn thứ phải chỉnh khi cache nằm ở Redis
+## 3. Cấu hình cần chỉnh khi cache bằng Redis
 
 - Đặt `time-to-live`, chung hoặc riêng cho từng cache.
 - Thay serializer JDK mặc định bằng serializer JSON cho kiểu cụ thể.

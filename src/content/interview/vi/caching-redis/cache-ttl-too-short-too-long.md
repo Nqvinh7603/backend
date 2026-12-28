@@ -40,19 +40,19 @@ flowchart TD
 2. Luôn cộng jitter vào TTL.
 3. Key nóng thì làm mới sớm ở nền.
 
-## 1. Giá đã sửa lúc 9:00 mà khách vẫn thấy giá cũ
+## 1. Hậu quả của TTL quá dài và quá ngắn
 
 Shop hạ giá từ 250.000 xuống 199.000 lúc 9:00. DB ghi xong, lệnh xoá key bị timeout. Nếu key vừa được nạp trước đó với TTL 24 giờ thì tới gần 9:00 hôm sau khách vẫn thấy 250.000. TTL 10 phút thì chậm nhất 9:10 giá mới hiện ra.
 
 Ngắn quá lại hỏng kiểu khác: key mỗi giờ mới có người đọc mà TTL 5 phút thì lần nào cũng miss.
 
-## 2. Hỏi nghiệp vụ trước khi chọn số
+## 2. Chọn TTL theo mức dữ liệu cũ chấp nhận được
 
 Câu cần hỏi là "cũ bao lâu thì chưa ai thiệt?". Danh mục sản phẩm cũ vài phút không sao. Số dư tài khoản thì đừng cache. Chạy rồi thì đo hit rate theo từng loại key, thấp quá thì nới TTL.
 
-## 3. Đừng để cả loạt key hết hạn cùng lúc
+## 3. Thêm jitter để key không hết hạn cùng lúc
 
-Nạp 1.000 key trong một lượt với TTL đúng 600 giây thì 600 giây sau cả 1.000 key cùng mất và DB lãnh trọn. Cộng một khoảng ngẫu nhiên (jitter) để chúng rải ra trong hai phút:
+Nạp 1.000 key trong một lượt với TTL đúng 600 giây thì 600 giây sau cả 1.000 key cùng mất và mọi lượt đọc dồn vào DB. Cộng một khoảng ngẫu nhiên (jitter) để chúng rải ra trong hai phút:
 
 ```java
 Duration ttl = Duration.ofSeconds(600 + ThreadLocalRandom.current().nextLong(-60, 61)); // 9–11 phút

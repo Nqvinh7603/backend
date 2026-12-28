@@ -41,15 +41,15 @@ flowchart TD
 2. Hash khi sửa từng field.
 3. Sorted set cho xếp hạng, O(log N).
 
-## 1. Cộng 10 điểm mà mất 10 điểm
+## 1. Tránh mất cập nhật bằng `HINCRBY`
 
 User đang có 50 điểm, lưu trong một chuỗi JSON. Hai request cùng cộng 10: cả hai đọc ra 50, cùng ghi đè 60. Đáng lẽ phải là 70.
 
-Lưu user bằng hash thì mỗi request chỉ gọi `HINCRBY user:42 points 10`. Redis chạy lần lượt từng lệnh nên ra đúng 70. JSON string hợp khi lúc nào cũng đọc ghi nguyên khối.
+Lưu user bằng hash thì mỗi request chỉ gọi `HINCRBY user:42 points 10`. Redis chạy lần lượt từng lệnh nên ra 70. JSON string hợp khi lúc nào cũng đọc ghi nguyên khối.
 
-Hash nhỏ (mặc định tới 512 field, giá trị ngắn) còn được nén dạng `listpack`, đỡ tốn RAM.
+Hash nhỏ (mặc định tới 512 field, giá trị ngắn) được nén dạng `listpack`, đỡ tốn RAM.
 
-## 2. Tra kiểu theo việc cần làm
+## 2. Chọn kiểu dữ liệu theo bài toán
 
 | Kiểu | Ví dụ dùng | Lệnh tiêu biểu |
 |---|---|---|
@@ -60,9 +60,9 @@ Hash nhỏ (mặc định tới 512 field, giá trị ngắn) còn được nén
 | Sorted set | Leaderboard, hàng đợi trễ | `ZADD`, `ZREVRANK` |
 | Stream | Log sự kiện có consumer group | `XADD`, `XREADGROUP` |
 
-## 3. Hạng của một người giữa 10 triệu người chơi
+## 3. Lấy thứ hạng bằng Sorted set
 
-Để điểm trong hash thì muốn biết hạng phải kéo cả 10 triệu về rồi sort. Sorted set giữ sẵn thứ tự bằng skiplist, kèm một hashtable để tra điểm theo tên. `ZADD` đổi điểm và `ZREVRANK` lấy hạng đều O(log N): 10 triệu phần tử thì cỡ 24 bước.
+Để điểm của 10 triệu người chơi trong hash thì muốn biết hạng phải kéo hết về rồi sort. Sorted set giữ sẵn thứ tự bằng skiplist, kèm một hashtable để tra điểm theo tên. `ZADD` đổi điểm và `ZREVRANK` lấy hạng đều O(log N): 10 triệu phần tử thì cỡ 24 bước.
 
 ## Câu hỏi nối tiếp
 

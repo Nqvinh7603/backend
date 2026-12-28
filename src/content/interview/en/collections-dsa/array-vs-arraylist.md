@@ -41,7 +41,7 @@ flowchart TD
 2. `ArrayList`: grows by itself, numbers get boxed.
 3. Default to `ArrayList`; for lots of numbers use an array.
 
-## 1. A three-slot array won't take a fourth element
+## 1. Arrays have a fixed size, `ArrayList` grows
 
 `new int[3]` has slots 0, 1 and 2. Writing to slot 3 throws right away, and getting more room means creating another array and copying:
 
@@ -55,13 +55,13 @@ list.add(1);                   // grows, no size needed up front
 
 `ArrayList` keeps an array inside too and does that copy for you. Each time it fills up, the new array is about 1.5 times bigger.
 
-## 2. One million numbers: 4 MB or 20 MB
+## 2. Memory use of `int[]` and `ArrayList<Integer>`
 
 An `int` takes 4 bytes, so an `int[]` with a million numbers needs about 4 MB, all side by side.
 
 Generics don't accept primitive types, so `ArrayList<int>` doesn't compile. You have to use `ArrayList<Integer>`, where each number becomes its own object, typically 16 bytes, plus a 4-byte reference pointing to it. That is about 20 MB, five times as much. Summing them also makes the CPU follow each reference to reach the number.
 
-## 3. For everyday code, use `ArrayList`
+## 3. When to use `ArrayList` and when to use an array
 
 With orders, users or lines in a file you rarely know the count in advance, and `ArrayList` comes with `add`, `remove` and `contains`. An array only has `arr.length`; anything else goes through the `Arrays` class.
 

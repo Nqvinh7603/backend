@@ -39,23 +39,23 @@ flowchart TD
 2. Big key thì chia nhỏ, xoá bằng `UNLINK`.
 3. Hot key thì cache local vài giây.
 
-## 1. Ai đó gõ `KEYS user:*` trên prod
+## 1. Lệnh `KEYS` chặn Redis: thay bằng `SCAN`
 
-Lệnh này duyệt cả kho key. Với vài chục triệu key, Redis bận hàng giây và mọi `GET` tới sau phải đợi.
+`KEYS user:*` duyệt toàn bộ key. Với vài chục triệu key, Redis bận hàng giây và mọi `GET` tới sau phải đợi.
 
-`SLOWLOG GET` cho biết lệnh nào đã chạy lâu, `LATENCY DOCTOR` gợi ý nguyên nhân. Thay bằng `SCAN 0 MATCH user:* COUNT 1000`, mỗi lượt duyệt một ít rồi nhường client khác, và dùng ACL cấm `KEYS`, `FLUSHALL`.
+`SLOWLOG GET` cho biết lệnh nào đã chạy lâu, `LATENCY DOCTOR` gợi ý nguyên nhân. Thay bằng `SCAN 0 MATCH user:* COUNT 1000`, mỗi lượt duyệt một ít rồi nhường client khác. Dùng ACL cấm `KEYS`, `FLUSHALL`.
 
-## 2. Hash 5 triệu field
+## 2. Big key: đọc bằng `HSCAN`, xoá bằng `UNLINK`
 
-`redis-cli --bigkeys` tìm ra key kiểu này hay string trên 10 MB. Đọc một phát cả key thì nghẽn cả luồng lẫn băng thông, nên đọc từng phần bằng `HSCAN`. Xoá bằng `DEL` cũng chặn luồng; `UNLINK` gỡ key ra ngay rồi thu hồi bộ nhớ ở nền.
+`redis-cli --bigkeys` tìm ra hash 5 triệu field hay string trên 10 MB. Đọc cả key một lần thì nghẽn cả luồng lẫn băng thông, nên đọc từng phần bằng `HSCAN`. Xoá bằng `DEL` cũng chặn luồng; `UNLINK` gỡ key ngay, thu hồi bộ nhớ ở nền.
 
 Về lâu dài phải chia nhỏ, ví dụ theo ngày: `user:{id}:events:{yyyymmdd}`.
 
-## 3. Một key bị đọc 200 nghìn lần mỗi giây
+## 3. Hot key: cache local và nhân bản key
 
-Cluster tính slot từ tên key, nên từng ấy lượt đọc đều về một node. Resharding chỉ chuyển cả đống tải đó sang node khác.
+Cluster tính slot từ tên key, nên 200 nghìn lượt đọc mỗi giây của một key đều về một node. Resharding chỉ chuyển tải đó sang node khác.
 
-Cache local trong app vài giây là cách thử trước. 20 instance, mỗi cái hỏi Redis mỗi giây một lần, thì node đó còn 20 lượt đọc. Đổi lại, dữ liệu cũ vài giây. Chưa đủ thì nhân key thành `key#0..key#N` rồi đọc ngẫu nhiên một bản, hoặc đọc từ replica.
+Thử cache local trong app vài giây trước. 20 instance, mỗi cái hỏi Redis mỗi giây một lần, thì node đó còn 20 lượt đọc. Đổi lại, dữ liệu cũ vài giây. Chưa đủ thì nhân key thành `key#0..key#N` rồi đọc ngẫu nhiên một bản, hoặc đọc từ replica.
 
 ## Câu hỏi nối tiếp
 

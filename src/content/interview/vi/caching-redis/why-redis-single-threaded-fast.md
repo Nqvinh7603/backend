@@ -40,15 +40,15 @@ flowchart TD
 2. Chuỗi nhiều lệnh không atomic.
 3. Một lệnh chậm chặn tất cả.
 
-## 1. Phần lớn thời gian nằm trên đường mạng
+## 1. Nút thắt là mạng, không phải CPU
 
-Lệnh `GET` chạy trong Redis mất cỡ micro giây. Gói tin đi từ app tới Redis rồi quay về mất 0,1–1 ms, lâu hơn nhiều lần. Thêm luồng chạy lệnh chỉ rút ngắn phần vốn đã rất nhỏ, mà lại phải khoá dữ liệu.
+`GET` chạy trong Redis mất cỡ micro giây. Gói tin đi từ app tới Redis rồi quay về mất 0,1–1 ms, lâu hơn nhiều lần. Thêm luồng chạy lệnh chỉ rút ngắn phần vốn đã rất nhỏ, mà lại phải khoá dữ liệu.
 
 Một instance vì thế dễ đạt hơn 100 nghìn lệnh mỗi giây. Nhiều kết nối quá thì đọc ghi socket mới là chỗ nặng, nên Redis 6 cho bật I/O threads để chia riêng phần đó.
 
-## 2. Hai client cùng trừ kho
+## 2. Race condition giữa `GET` và `SET`
 
-App đọc tồn kho, trừ 1 trong Java rồi ghi lại. Redis chạy đúng thứ tự từng lệnh mà kho vẫn sai:
+Hai client cùng đọc tồn kho, trừ 1 trong Java rồi ghi lại. Redis chạy đúng thứ tự từng lệnh mà kho vẫn sai:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
@@ -57,9 +57,9 @@ A: SET stock 9          B: SET stock 9   // mất một lần trừ
 
 Bán hai món nhưng kho chỉ giảm một. Trừ đơn giản thì dùng `DECR`, đọc và ghi gói trong một lệnh. Cần kiểm tra trước khi trừ thì viết Lua script hoặc dùng `WATCH`/`MULTI`.
 
-## 3. Gõ `KEYS *` trên production
+## 3. Lệnh chậm như `KEYS *` chặn mọi client
 
-Redis duyệt hết mọi key, trong lúc đó không client nào được phục vụ. `DEL` key rất lớn hay Lua script chạy lâu cũng vậy.
+`KEYS *` duyệt hết mọi key, trong lúc đó không client nào được phục vụ. `DEL` key rất lớn hay Lua script chạy lâu cũng vậy.
 
 Duyệt key thì dùng `SCAN`, nó trả từng phần nên lệnh khác xen vào được. Xoá key lớn thì dùng `UNLINK`, bộ nhớ được giải phóng ở luồng nền. `BGSAVE` lưu đĩa đã chạy sẵn ở process con.
 

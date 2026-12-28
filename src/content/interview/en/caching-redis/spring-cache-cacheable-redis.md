@@ -41,9 +41,9 @@ flowchart TD
 2. `@CacheEvict` on writes, ideally after commit.
 3. Always set a TTL; cache DTOs.
 
-## 1. Call `find(1)` twice, see one SQL query
+## 1. How `@Cacheable` handles a hit and a miss
 
-The first time, Redis has no `products::1`, so the proxy lets the method run, the `select` shows up in the log and the result is written to Redis. The second time the proxy takes it straight from Redis and not a line of the method body runs.
+Call `find(1)` twice. The first time, Redis has no `products::1`, so the proxy lets the method run, the `select` shows up in the log and the result is written to Redis. The second time the proxy takes it straight from Redis and not a line of the method body runs.
 
 ```java
 @Cacheable(cacheNames = "products", key = "#id")
@@ -58,13 +58,13 @@ public void update(UpdateProduct cmd) { /* write DB */ }
 spring.cache.redis.time-to-live: 10m   # default: never expires
 ```
 
-## 2. The annotation is there and the SQL still runs every time
+## 2. `@Cacheable` is skipped when called through `this`
 
-Usually another method in `ProductService` is calling `this.find(id)`. That call goes straight to the real object, and the proxy outside never sees it. `@EnableCaching` doesn't help here; move `find` to another bean and call it through that bean.
+If the annotation is there and the SQL still runs every time, usually another method in `ProductService` is calling `this.find(id)`. That call goes straight to the real object, and the proxy outside never sees it. `@EnableCaching` doesn't help here; move `find` to another bean and call it through that bean.
 
 Two more places to look: a method that isn't public, and a bean you created with `new` instead of getting it from Spring.
 
-## 3. Four things to set when the cache is Redis
+## 3. Settings to change when the cache is Redis
 
 - Set `time-to-live`, globally or per cache.
 - Replace the default JDK serializer with a JSON serializer for a concrete type.

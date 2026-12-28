@@ -40,17 +40,19 @@ flowchart TD
 2. A sliding window counter needs only two counters.
 3. Token bucket allows bursts; leaky bucket forces an even rate.
 
-## 1. 200 requests in 2 seconds, all within the rules
+## 1. Fixed window lets double through at the boundary
 
-The limit is 100 requests per minute. A client sends 100 in the last second of one minute (00:59) and 100 more in the first second of the next (01:00). A fixed window keeps one counter per minute and starts from 0 in the new one, so all 200 pass.
+The limit is 100 requests per minute. A client sends 100 at 00:59 (minute:second) and 100 more at 01:00. A fixed window keeps one counter per minute and starts from 0 in the new one, so all 200 pass.
 
-## 2. Looking back over the last 60 seconds
+## 2. Sliding log and sliding window counter
 
-The exact way is a sliding log: store the time of each request and count them. The higher the limit, the more RAM each key takes.
+The exact way is a sliding log: store the time of each request and count those in the last 60 seconds. The higher the limit, the more RAM each key takes.
 
 A sliding window counter keeps only the counts for the previous and current minute and estimates. At 01:15 the 60-second window still covers 75% of the previous minute, so take 75% of that count and add the current one. If the previous minute used all 100, there is room for 25 requests at that point. For most APIs this is good enough.
 
-## 3. A bucket of 10 tokens, refilled at 2 per second
+## 3. Token bucket and leaky bucket
+
+Example: a token bucket of 10 tokens, refilled at 2 per second.
 
 ```text
 tokens = min(cap, tokens + (now − last) × rate)

@@ -41,7 +41,7 @@ flowchart TD
 2. A hash when you edit single fields.
 3. A sorted set for ranking, O(log N).
 
-## 1. Add 10 points twice, get 10 points
+## 1. Use a Hash and `HINCRBY` to avoid lost updates
 
 A user has 50 points, stored inside a JSON string. Two requests each add 10: both read 50, both compute 60, both write it back. It should have been 70.
 
@@ -49,7 +49,7 @@ Store the user as a hash and each request just calls `HINCRBY user:42 points 10`
 
 Small hashes also take less RAM: by default, up to 512 fields with short values are kept in the compact `listpack` form.
 
-## 2. Look up the type by the job
+## 2. Redis data types and their typical uses
 
 | Type | Typical use | Key commands |
 |---|---|---|
@@ -60,9 +60,9 @@ Small hashes also take less RAM: by default, up to 512 fields with short values 
 | Sorted set | Leaderboard, delayed queue | `ZADD`, `ZREVRANK` |
 | Stream | Event log with consumer groups | `XADD`, `XREADGROUP` |
 
-## 3. One player's rank among 10 million
+## 3. Use a Sorted set to get a player's rank
 
-With scores in a hash, reading one player's score is quick, but finding their rank means pulling all 10 million and sorting. A sorted set keeps the order ready in a skiplist, with a hashtable beside it to look up a score by name. `ZADD` to change a score and `ZREVRANK` to get a rank are both O(log N): around 24 steps for 10 million members.
+With 10 million scores in a hash, finding one player's rank means pulling them all and sorting. A sorted set keeps the order ready in a skiplist, with a hashtable beside it to look up a score by name. `ZADD` to change a score and `ZREVRANK` to get a rank are both O(log N): around 24 steps for 10 million members.
 
 ## Follow-up questions
 

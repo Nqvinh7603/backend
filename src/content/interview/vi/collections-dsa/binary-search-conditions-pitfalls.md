@@ -42,9 +42,9 @@ flowchart TD
 2. Viết `mid = lo + (hi - lo) / 2` để tránh tràn số.
 3. Cập nhật biên sai sẽ lặp vô hạn.
 
-## 1. Tìm 25 trong `{10, 20, 30}`
+## 1. Cài đặt binary search bằng vòng lặp
 
-`mid` đầu tiên là 1, gặp 20 nhỏ hơn 25 nên `lo` nhảy lên 2. Lần sau `mid` là 2, gặp 30 lớn hơn nên `hi` lùi về 1. Lúc này `lo` đã vượt `hi`, vòng lặp dừng.
+Tìm 25 trong `{10, 20, 30}`: `mid` đầu tiên là 1, gặp 20 nhỏ hơn 25 nên `lo` nhảy lên 2. Lần sau `mid` là 2, gặp 30 lớn hơn nên `hi` lùi về 1. `lo` vượt `hi`, vòng lặp dừng.
 
 ```java
 int lo = 0, hi = a.length - 1;
@@ -55,17 +55,17 @@ while (lo <= hi) {
 return -(lo + 1);   // giống Arrays.binarySearch
 ```
 
-Mảng chưa sắp thì code vẫn chạy và trả kết quả sai. Tìm 30 trong `{30, 10, 20}` ra −4, tức "không có", dù nó nằm ngay ô đầu.
+Mảng chưa sắp thì code vẫn chạy và trả kết quả sai. Tìm 30 trong `{30, 10, 20}` ra −4, tức "không có", dù nằm ngay ô đầu.
 
-## 2. `lo + hi` tràn thành số âm
+## 2. Lỗi tràn số và lỗi cập nhật biên
 
 Với `lo` = 1,5 tỷ và `hi` = 2 tỷ, tổng vượt `Integer.MAX_VALUE` (khoảng 2,1 tỷ), nên `(lo + hi) / 2` ra −397.483.648 và truy cập mảng ném exception. Viết `lo + (hi - lo) / 2` thì được đúng 1,75 tỷ.
 
 Lỗi thứ hai là biên. Code trên tính cả `hi` vào vùng tìm nên dùng `lo <= hi` và `hi = mid - 1`. Kiểu kia lấy `hi = a.length`, không tính `hi`. Trộn hai kiểu thì bỏ sót phần tử hoặc lặp mãi.
 
-Có phần tử trùng thì code này trả một vị trí bất kỳ. Cần vị trí đầu tiên thì viết bản lower bound.
+Có phần tử trùng thì code trả vị trí bất kỳ. Cần vị trí đầu tiên thì viết lower bound.
 
-## 3. Số âm trả về cho biết chỗ chèn
+## 3. `Arrays.binarySearch` trả số âm khi không tìm thấy
 
 Không tìm thấy thì `Arrays.binarySearch` trả `-(vị trí chèn) - 1`. Trừ thêm 1 để vị trí chèn 0 vẫn ra số âm.
 

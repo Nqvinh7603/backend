@@ -41,7 +41,7 @@ flowchart TD
 2. `Map` không phải `Collection`.
 3. Chọn theo thao tác, không theo thói quen.
 
-## 1. Một file email đi qua cả bốn loại
+## 1. Khi nào dùng `List`, `Set`, `Map`, `Queue`
 
 Đọc file 500 email đăng ký vào `List` thì giữ nguyên thứ tự dòng, lấy được dòng thứ 10 và giữ cả email trùng. Đổ sang `Set` thì mỗi email chỉ còn một.
 
@@ -49,7 +49,7 @@ Muốn biết mỗi tên miền có bao nhiêu người thì cần `Map`, key l�
 
 Class hay dùng cho bốn loại lần lượt là `ArrayList`, `HashSet`, `HashMap` và `ArrayDeque`.
 
-## 2. `process(new HashMap<>())` không compile
+## 2. `Map` không kế thừa `Collection`
 
 `List`, `Set`, `Queue` đều kế thừa `Collection`. `Map` chứa cặp key và value nên đứng riêng một nhánh, compiler chặn ngay khi bạn đưa nó vào chỗ cần `Collection`:
 
@@ -62,7 +62,7 @@ process(map.keySet());                    // đúng
 
 Dòng đầu khai báo biến kiểu `List` thay vì `ArrayList`. Phần code còn lại chỉ biết `List`, đổi class phía sau không phải sửa theo.
 
-## 3. `contains` trong vòng lặp là lúc nên đổi loại
+## 3. Đổi `List` sang `HashSet` khi gọi `contains` nhiều
 
 Lọc email đã gửi bằng `sentList.contains(email)` thì mỗi lần hỏi phải dò cả list. 500 email mới dò trong 10.000 email cũ có thể tới 5 triệu phép so sánh. Đổi `sentList` thành `HashSet`, mỗi lần hỏi trung bình O(1), tức khoảng 500 lần tra.
 

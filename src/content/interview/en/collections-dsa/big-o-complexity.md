@@ -41,7 +41,7 @@ flowchart TD
 2. Amortized: an average over the whole sequence.
 3. For small n, constants and cache can win.
 
-## 1. Twice the data, four times the nested loop
+## 1. Common Big-O classes when n doubles
 
 Two nested `for` loops looking for duplicates in 1,000 orders make 1 million comparisons. With 2,000 orders it is 4 million.
 
@@ -55,15 +55,15 @@ Two nested `for` loops looking for duplicates in 1,000 orders make 1 million com
 
 Constants matter less and less as n grows. Take one algorithm with 100n steps and another with n² steps: at n = 100 they tie, and at n = 10,000 it is 1 million against 100 million.
 
-## 2. `ArrayList.add` sometimes costs O(n) and is still called O(1)
+## 2. Why `ArrayList.add` is amortized O(1)
 
 When the array is full, that `add` has to copy everything into a new one. Each new array is about 1.5 times bigger, though, so copies get rarer as the list grows. The total for n calls to `add` is O(n), which spreads out to O(1) each. That way of counting is called amortized.
 
 Worst case looks at the worst input, like quicksort with a bad pivot becoming O(n²). Average case takes the average over typical inputs.
 
-## 3. Both O(n), yet not equally fast
+## 3. When Big-O is misleading
 
-Walking a contiguous array is much faster than going through the scattered nodes of a `LinkedList`, because the CPU can load the next slots into its cache ahead of time.
+Both are O(n), but walking a contiguous array is much faster than going through the scattered nodes of a `LinkedList`, because the CPU can load the next slots into its cache ahead of time.
 
 On arrays under about 32 elements, O(n²) insertion sort usually beats O(n log n) merge sort.
 

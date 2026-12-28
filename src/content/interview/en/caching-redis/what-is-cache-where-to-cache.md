@@ -41,17 +41,17 @@ flowchart TD
 2. The price: stale data and invalidation.
 3. Caches live at many layers.
 
-## 1. One JOIN runs 1,000 times for the same result
+## 1. How a cache takes load off the DB
 
 The page for product 123 needs a 50 ms JOIN. If 1,000 people open it, the DB repeats the same work 1,000 times. Store the result in Redis after the first read (a cache miss) and everyone else gets it in 0.2–0.5 ms (a cache hit). In the app's own memory with Caffeine it takes around 100 ns.
 
 An indexed query already finishes in 1–5 ms, so Redis buys you much less there.
 
-## 2. The price changed but the page shows the old one
+## 2. Stale data and cache invalidation
 
 An admin updates the price in the DB, and the copy in Redis stays as it was. So a write has to delete the key, with a TTL in case someone forgets. When the cache is full it pushes some keys out by itself (eviction). Losing a key loses no data: the next read loads it from the DB.
 
-## 3. What each layer holds, from browser to DB
+## 3. Cache layers from browser to DB
 
 | Layer | Example | What it caches |
 |---|---|---|

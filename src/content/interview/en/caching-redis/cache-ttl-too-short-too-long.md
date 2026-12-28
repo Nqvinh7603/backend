@@ -40,19 +40,19 @@ flowchart TD
 2. Always add jitter to the TTL.
 3. Refresh hot keys early in the background.
 
-## 1. The price changed at 9:00 and customers still see the old one
+## 1. When the TTL is too long or too short
 
 A shop cuts a price from 250,000 to 199,000 at 9:00. The DB write succeeds, but the key delete times out. If the key had just been loaded with a 24-hour TTL, customers keep seeing 250,000 until almost 9:00 the next day. With a 10-minute TTL the new price shows by 9:10 at the latest.
 
 Cutting the TTL very short fails in another way. If a key is read once an hour and lives 5 minutes, every read misses and the DB is spared nothing.
 
-## 2. Ask the business before picking a number
+## 2. Choose the TTL by acceptable staleness
 
 The question is "how old can this be before someone is harmed?". A product catalogue a few minutes behind is fine. An account balance should not be cached. Once you have a number, measure the hit rate per key type: if it is too low, lengthen the TTL or stop caching that type.
 
-## 3. Don't let a whole batch expire together
+## 3. Add jitter so keys don't expire together
 
-Load 1,000 keys in one go with a TTL of exactly 600 seconds, and 600 seconds later all 1,000 vanish at once and the DB takes the hit. A random offset (jitter) spreads them over two minutes:
+Load 1,000 keys in one go with a TTL of exactly 600 seconds, and 600 seconds later all 1,000 vanish at once and every read goes to the DB. A random offset (jitter) spreads them over two minutes:
 
 ```java
 Duration ttl = Duration.ofSeconds(600 + ThreadLocalRandom.current().nextLong(-60, 61)); // 9–11 minutes

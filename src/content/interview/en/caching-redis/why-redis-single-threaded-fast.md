@@ -40,15 +40,15 @@ flowchart TD
 2. Several commands in a row are not atomic.
 3. One slow command blocks everyone.
 
-## 1. Most of the time goes to the network
+## 1. The bottleneck is the network, not the CPU
 
 A `GET` takes microseconds inside Redis. The packet's trip from the app to Redis and back takes 0.1–1 ms, many times longer. More command threads would only shorten the part that is already tiny, and they would need locks.
 
 That is how one instance easily passes 100,000 commands per second. With a very large number of connections, socket reads and writes become the heavy part, so Redis 6 lets you turn on I/O threads for that work alone.
 
-## 2. Two clients decrement the same stock
+## 2. The race condition between `GET` and `SET`
 
-The app reads the stock, subtracts 1 in Java and writes it back. Redis runs every command in order and the stock is still wrong:
+Two clients read the stock, subtract 1 in Java and write it back. Redis runs every command in order and the stock is still wrong:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
@@ -57,9 +57,9 @@ A: SET stock 9          B: SET stock 9   // one decrement lost
 
 Two items sold, stock down by one. For a plain decrement use `DECR`, which reads and writes in a single command. If you have to check a condition first, write a Lua script or use `WATCH`/`MULTI`.
 
-## 3. Someone types `KEYS *` in production
+## 3. Slow commands like `KEYS *` block every client
 
-Redis has to walk every key, and no client is served while it does. A `DEL` on a huge key or a long Lua script causes the same stall.
+`KEYS *` walks every key, and no client is served meanwhile. A `DEL` on a huge key or a long Lua script causes the same stall.
 
 To walk keys, use `SCAN`: it returns them in chunks, so other commands get a turn. To remove a big key, use `UNLINK`, which frees the memory on a background thread. Saving to disk with `BGSAVE` already happens in a child process.
 

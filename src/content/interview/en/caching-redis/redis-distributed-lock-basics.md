@@ -41,9 +41,9 @@ flowchart TD
 2. Compare the token on release.
 3. A Redis lock does not guarantee absolute correctness.
 
-## 1. Two instances both want order 42
+## 1. Take the lock with `SET NX PX` and a token
 
-Both run the code below. `setIfAbsent` is `SET ... NX PX`, so only the first to arrive gets `true`; the other throws and stops.
+Two instances run the code below for order 42. `setIfAbsent` is `SET ... NX PX`, so only the first to arrive gets `true`; the other throws and stops.
 
 ```java
 String token = UUID.randomUUID().toString();
@@ -55,13 +55,13 @@ try { process(); } finally { redis.execute(UNLOCK_SCRIPT, List.of("lock:order:42
 
 The 30-second TTL is there so the lock disappears if its holder dies. Split it into `SETNX` and then `EXPIRE`, and an app that dies between the two leaves the key there forever, with nobody able to take the lock again.
 
-## 2. A runs for 40 seconds, the lock lives for 30
+## 2. Release the lock with a Lua script that checks the token
 
-At second 30 the key expires and B takes the lock. At second 40 A finishes and calls `DEL`, which wipes out B's lock and lets C in. Redis doesn't remember who created a key, so nothing stops A.
+A runs for 40 seconds, but the lock's TTL is 30. At second 30 the key expires and B takes the lock. At second 40 A finishes and calls `DEL`, which wipes out B's lock and lets C in. Redis doesn't remember who created a key, so nothing stops A.
 
 That is why the key holds its owner's token and release compares it first. The compare and the delete sit in one Lua script so no other command can slip in between. A separate `GET` and `DEL` in the app still has the same bug.
 
-## 3. Locking several orders at once
+## 3. Lock several orders in id order to avoid deadlock
 
 Sort the ids and take the locks in that order. If one side takes 42 then 43 while the other takes 43 then 42, they wait for each other. Set a maximum wait, and if you can't get them all, release the ones you have.
 

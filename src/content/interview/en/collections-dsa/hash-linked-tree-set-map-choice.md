@@ -40,17 +40,17 @@ flowchart TD
 2. Need insertion order: `LinkedHashMap`.
 3. Need sorting or range queries: `TreeMap`.
 
-## 1. Insert `lan`, `binh`, `an` and print the keys
+## 1. Key order in `HashMap`, `LinkedHashMap` and `TreeMap`
 
-`HashMap` prints `[lan, an, binh]`: the hash decides the order, and it can change when the table grows. `LinkedHashMap` prints `[lan, binh, an]`, the insertion order, because its entries are also linked into a list. `TreeMap` prints `[an, binh, lan]`, because it keeps keys in a red-black tree.
+Insert `lan`, `binh`, `an` and print the keys. `HashMap` prints `[lan, an, binh]`: the hash decides the order, and it can change when the table grows. `LinkedHashMap` prints `[lan, binh, an]`, the insertion order, because its entries are also linked into a list. `TreeMap` prints `[an, binh, lan]`, because it keeps keys in a red-black tree.
 
 The three `Set` types behave the same way, since each one has the matching `Map` inside.
 
 Start with `HashMap`. If an API returns JSON and the fields must come out in the order you added them, switch to `LinkedHashMap`, which uses a little more memory for the links.
 
-## 2. Asking for every event from 9:00 to 10:00
+## 2. Range queries with `TreeMap`
 
-A `HashMap` has to scan all its entries to find the ones in range. A `TreeMap` goes straight to 9:00 and reads on until 10:00, which costs O(log n + k), where k is the number of events returned:
+To find every event from 9:00 to 10:00, a `HashMap` has to scan all its entries. A `TreeMap` goes straight to 9:00 and reads on until 10:00, which costs O(log n + k), where k is the number of events returned:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
@@ -60,7 +60,7 @@ byTime.floorKey(LocalTime.of(9, 30));                     // nearest key ≤ 9:3
 
 `subMap` includes 9:00 and leaves out 10:00. If you only need to print a sorted list once, a `HashMap` with one sort at the end is enough.
 
-## 3. `retainAll` is slow when called the wrong way round
+## 3. Find common elements with `retainAll` and `HashSet`
 
 You want the users that appear in two lists of n and m elements. Put one list in a `HashSet` and call `list.retainAll(set)` on the other: each element asks the set once at O(1), O(n + m) in total.
 

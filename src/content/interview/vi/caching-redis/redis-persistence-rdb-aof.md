@@ -39,19 +39,19 @@ flowchart TD
 2. Chụp snapshot có thể làm RAM gần gấp đôi.
 3. Không dùng Redis làm kho chính cho tiền.
 
-## 1. Snapshot lúc 10:00, máy mất điện lúc 10:04
+## 1. RDB và AOF mất bao nhiêu dữ liệu khi crash
 
-Chỉ có RDB thì khi bật lại, Redis nạp file chụp lúc 10:00 và bốn phút giỏ hàng, session sau đó biến mất.
+Snapshot chụp lúc 10:00, máy mất điện lúc 10:04. Chỉ có RDB thì khi bật lại, Redis nạp file đó và bốn phút giỏ hàng, session sau đó biến mất.
 
-Có thêm AOF thì các lệnh ghi trong bốn phút ấy đã được nối vào file log. `appendfsync everysec` ép dữ liệu xuống đĩa mỗi giây một lần, nên chỉ giây cuối có thể mất. Nạp lại từ log thì chậm hơn vì phải chạy lại từng lệnh. Bật cả hai: AOF để mất ít, file RDB để chép đi backup.
+Có thêm AOF thì các lệnh ghi trong bốn phút ấy đã được nối vào file log. `appendfsync everysec` ép dữ liệu xuống đĩa mỗi giây một lần, nên chỉ giây cuối có thể mất. Nạp từ log chậm hơn vì phải chạy lại từng lệnh. Bật cả hai: AOF để mất ít, file RDB để chép đi backup.
 
-## 2. Lúc chụp, RAM có thể phình gần gấp đôi
+## 2. Chụp RDB có thể làm RAM gần gấp đôi
 
-Để chụp, Redis gọi `fork()` tạo một tiến trình con. Với 20–30 GB dữ liệu, lời gọi này có thể chặn hàng chục tới hàng trăm ms. Sau đó trang nhớ nào bị sửa trong lúc tiến trình con đang ghi file thì hệ điều hành phải sao ra một bản. Ghi nhiều thì gần như sao hết, nên phải chừa RAM.
+Để chụp, Redis gọi `fork()` tạo tiến trình con. Với 20–30 GB dữ liệu, lời gọi này có thể chặn hàng chục tới hàng trăm ms. Sau đó trang nhớ nào bị sửa khi tiến trình con đang ghi file thì hệ điều hành phải sao một bản. Ghi nhiều thì gần như sao hết, nên phải chừa RAM.
 
-## 3. Giỏ hàng để ở Redis được, số dư thì không
+## 3. Khi nào dùng Redis làm kho dữ liệu chính
 
-Redis làm kho chính được khi dữ liệu vừa RAM và mất giây cuối cũng không ai kiện. Session, giỏ hàng, bảng xếp hạng nằm trong nhóm đó. Số dư tài khoản và đơn hàng thì để ở PostgreSQL.
+Redis làm kho chính được khi dữ liệu vừa RAM và mất giây cuối vẫn chấp nhận được. Session, giỏ hàng, bảng xếp hạng nằm trong nhóm đó. Số dư tài khoản và đơn hàng để ở PostgreSQL.
 
 ## Câu hỏi nối tiếp
 

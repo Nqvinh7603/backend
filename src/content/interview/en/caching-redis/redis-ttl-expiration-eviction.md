@@ -40,9 +40,9 @@ flowchart TD
 2. Expiry does not free RAM at that exact second.
 3. LFU keeps hot keys in.
 
-## 1. `OOM command not allowed when used memory > 'maxmemory'`
+## 1. The OOM error and choosing a `maxmemory-policy`
 
-This line shows up in the log when Redis is full and `maxmemory-policy` is still the default. Reads work, but each `SET` is refused. Redis does not spill to disk. To let it drop keys, choose a policy:
+`OOM command not allowed when used memory > 'maxmemory'` shows up in the log when Redis is full and `maxmemory-policy` is still the default. Reads work, but each `SET` is refused. Redis does not spill to disk. To let it drop keys, choose a policy:
 
 | Policy | Meaning |
 |---|---|
@@ -56,7 +56,7 @@ This line shows up in the log when Redis is full and `maxmemory-policy` is still
 
 Set `EX 60` and after 60 seconds `GET` returns nil, but the memory may not be back yet. Redis deletes the key only when a command touches it or when a background sweep comes across it. There are about 10 sweeps a second, each sampling 20 keys that have a TTL. Replicas don't delete on their own; they wait for a `DEL` from the master.
 
-## 3. A job that reads everything once pushes out the hot keys
+## 3. How LRU and LFU choose keys to evict
 
 LRU looks only at when a key was last used. If a nightly job skims a million cold keys, to LRU they were all "just used", and hot keys can be evicted. LFU (since Redis 4) counts how often a key is used, with the count decaying over time, so a key read only once still goes first.
 
