@@ -1,6 +1,6 @@
 ---
 title: "Service discovery, central config and gateways: platform or library (Spring Cloud)"
-description: "Why you can't hard-code host:port and per-instance settings; the four jobs every multi-service system must solve (discovery, shared config, one front door, fault tolerance) and whether Kubernetes/a mesh or an in-app library should do them. Spring Cloud (Config, Eureka, LoadBalancer, Gateway, CircuitBreaker) with a real lab; how to review AI-written config."
+description: "With hard-coded addresses, new machines get no calls and dead ones still do. How a service registry works, why half the requests kept failing for 200 seconds with one in place, and when to let Kubernetes do the job instead of Spring Cloud."
 date: 2026-11-19
 area: spring
 level: senior
@@ -11,26 +11,12 @@ tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["Call a service by name"] --> P["Platform: K8s DNS, ConfigMap, mesh"]
-  A --> L["Library: Eureka, Config Server, Resilience4j"]
-  P --> R["The caller still needs timeout + retry"]
-  L --> R
-```
-
-- A multi-service system always solves four jobs: **finding live instances**, **shared config**, **one entry point**, **surviving failures**.
-- Each job lives in one of two places: the **platform** (Kubernetes, Consul, Envoy) or a **library** in the app (Spring Cloud).
-- The service registry is always behind: in the lab, `kill -9` on one instance gave **98/194** failed requests over 200 seconds.
-- So callers always need timeouts and retries; `Retry=2` on the gateway brought the lab to **40/40** successes.
-- On Kubernetes you usually drop Eureka and Config Server and keep the gateway and circuit breakers.
-
-**Read on if:** you are choosing between Eureka and Kubernetes Services, or reviewing gateway config an AI wrote.
+When services call each other, something has to keep the list of machines that are alive, and that list is always a little behind. So the caller still needs short timeouts, and retries for requests that are safe to repeat. If you already run on Kubernetes, let it find machines and hand out configuration, and keep only the gateway from Spring Cloud if you need it.
 :::
 
 ::::sheet
 ### What Spring Cloud is
-Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0/4.1).
+Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0/4.1, 2026.0 with Boot 4.2).
 
 | Problem | Spring Cloud | On Kubernetes |
 | --- | --- | --- |
@@ -97,39 +83,37 @@ Spring Cloud puts infrastructure logic **inside** the Java app; Kubernetes puts 
 - Believing Eureka knows an instance returning 500 is broken.
 ::::
 
-## 1. The problem
+`payment-service` calls `order-service` through a list of six `host:port` addresses in a config file. On Friday evening traffic climbs and the system adds two machines by itself. They sit idle all night, because nobody knows their addresses. That same evening one of the old machines dies, and one call in six keeps going to it.
 
-`payment-service` calls 6 `order-service` instances from a hard-coded `host:port` list. Autoscaling adds 2 instances and they get no requests. A dead instance still gets **1/6** of the calls.
+Editing the file and deploying again helps for a day. Machines come and go all the time, so the list has to be filled in by the machines themselves.
 
-## 2. Key idea
+## The phone book and who keeps it
 
-Addresses and config change all the time, so you need one shared source of truth. That source is always a few to tens of seconds behind: a crashed instance can't announce it, it only disappears after a check cycle.
+The idea is to call each other by name. Wherever `order-service` starts, it reports that address to a shared place, and callers ask that place. This is called service discovery. There are two places to put it.
 
-| Job | Platform does it | Library does it |
-| --- | --- | --- |
-| **Service discovery** (name → live instances) | Kubernetes Service + DNS, Consul DNS | Eureka |
-| **Central config** | ConfigMap, Secret | Config Server |
-| **Gateway** (entry point: auth, rate limits, routing) | Ingress, Gateway API, Envoy | Spring Cloud Gateway |
-| **Fault tolerance** | service mesh (Istio, Linkerd) | Resilience4j |
+```mermaid
+flowchart LR
+  A["Call a service by name"] --> P["Platform: K8s DNS, ConfigMap, mesh"]
+  A --> L["Library: Eureka, Config Server, Resilience4j"]
+  P --> R["The caller still needs timeout + retry"]
+  L --> R
+```
 
-### 2.1 Platform or library?
+The platform can do it. In Kubernetes you call `http://order-service`, and the cluster's DNS and Service take the request to a pod that is ready, whatever language the app is written in. The second place is a library inside the app, and in Java the familiar one is Spring Cloud's Eureka. Each machine registers itself and reports every 30 seconds that it is still alive. Eureka is only a phone book and never forwards requests. Callers download the list and pick a machine themselves.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Platform (K8s Service, ConfigMap) | already on Kubernetes, many languages | on VMs with nobody to run it |
-| Library (Eureka, Config Server) | VMs or bare metal, all Java | already on Kubernetes: two discovery systems |
-| Spring Cloud Gateway | routes and filters with Java logic | only TLS and path routing: Ingress is enough |
-| In-app circuit breaker | you need business fallbacks | the mesh already breaks circuits and no fallback is needed |
+With Eureka, calling from code needs a `RestClient.Builder` marked `@LoadBalanced`. Forget it and `http://order-service` goes to DNS, and you get an `UnknownHostException`.
 
-### 2.2 Why does a dead instance still get requests?
+## One machine killed, 98 of 194 requests failed
 
-- Eureka only learns an instance died from **missing heartbeats**: the lease expires after 90 seconds, eviction runs every 60.
-- Losing 1 of 2 instances drops heartbeats to 50%, below the 85% threshold: **self-preservation** kicks in and Eureka stops evicting.
-- The gateway caches the registry for 30 seconds, and LoadBalancer caches for another 35.
+Put two `order-service` machines behind a gateway with Eureka, `kill -9` one of them, and keep calling for 200 seconds. The result was 96 successes and 98 failures. For more than three minutes, about half the requests still went to the dead machine.
 
-Rules: one system per job; discovery doesn't replace timeouts and retries; changing config at runtime is a production change, so review it and canary it.
+A machine that dies suddenly has no time to say so. Eureka only notices after 90 seconds without a signal, and it sweeps once every 60 seconds. The gateway keeps its own copy of the list and refreshes it every 30 seconds. The component that picks a machine (the LoadBalancer) has another cache of 35 seconds.
 
-## 3. In Java
+There is one more reason here. Losing one of two machines halves the number of signals, which is below the 85% threshold. Eureka assumes its own network may be broken and stops removing entries, so as not to drop machines that are fine. This mode is called self-preservation. It makes sense with a few hundred machines; with two, the dead one stays in the book for good.
+
+You can shorten these numbers, but you can't bring them to zero. Every phone book is behind, including the one in Kubernetes, where the delay is just shorter. The caller has to take care of what's left.
+
+## Try again on another machine
 
 ```properties
 # order-service: fetch config at startup, register with Eureka
@@ -137,7 +121,7 @@ spring.application.name=order-service
 spring.config.import=optional:configserver:http://config:8888
 eureka.client.service-url.defaultZone=http://localhost:18761/eureka
 
-# gateway: route by service name, retry when an instance dies
+# gateway: route by service name, retry when an instance is dead
 spring.cloud.gateway.server.webflux.routes[0].id=orders
 spring.cloud.gateway.server.webflux.routes[0].uri=lb://order-service
 spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/orders/**
@@ -147,25 +131,25 @@ spring.cloud.gateway.server.webflux.httpclient.response-timeout=2s
 # kill -9 one instance: ok=40 fail=0
 ```
 
-Calling another service from code: the `RestClient.Builder` needs `@LoadBalanced`; without it `http://order-service` goes to DNS and throws `UnknownHostException`. Other languages: Go and Node.js usually rely on Kubernetes DNS or a Consul client.
+With `Retry=2` added and the experiment repeated, all 40 calls succeed even though the dead machine is still in the book. Each attempt goes through the machine picker again, so the next one lands on a machine that is alive. The 500 ms connect timeout keeps a failed call from holding the customer up.
 
-## 4. Working with AI
+By default this filter only retries GET requests, and you should leave it that way. `POST /payments` may have taken the money before the connection broke. Retry in one layer only, too: if the gateway tries 3 times and the service inside tries 3 times, one click becomes 9 calls into a system that is already weak. How to choose timeouts, and when to stop calling altogether, is in the [post on timeouts, retries and circuit breakers](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
 
-**Give the AI:** gateway route skeletons, migrating old prefixes to new ones, a script that calls in a loop to count errors when one instance is `kill -9`ed.
+A gateway on WebFlux serves a great many requests with very few threads. One filter that calls JDBC is enough to leave every route waiting. If your team is used to blocking code, choose the MVC version of the gateway.
 
-**Check in AI-written code:**
+## What you can drop on Kubernetes
 
-- [ ] The Spring Cloud version matches the Boot line (2025.1 for Boot 4.0/4.1).
-- [ ] The prefix is `spring.cloud.gateway.server.webflux.*` or `.webmvc.*`, not `spring.cloud.gateway.routes`.
-- [ ] `Retry` covers only GET or endpoints with an idempotency key, and only at one layer.
-- [ ] The gateway has connect and response timeouts.
-- [ ] WebFlux gateway filters don't call JDBC or `block()`.
+With Kubernetes in place I drop Eureka, and usually the Config Server as well, because ConfigMaps and Secrets are enough. Running two phone books side by side only buys you another thing that can disagree. The gateway depends: if all you need is TLS and routing by path, an Ingress or the Gateway API will do; if you need logic in Java, keep Spring Cloud Gateway.
 
-## 5. Exercises
+On virtual machines, with all services in Java and nobody to run Kubernetes, Eureka and the Config Server are still worth using. The Config Server reads from Git, so you get a history of changes.
+
+Before copying configuration from the web, check the version numbers. Spring Cloud 2026.0 goes with Boot 4.2, and 2025.1 goes with Boot 4.0 and 4.1. When they don't match, the app usually dies at startup with a `ClassNotFoundException`.
+
+## Exercises
 
 ### Exercise 1: Review a gateway config
 
-The AI wrote this, described as "resilient: retries every request 3 times, checks quota in a filter":
+An AI writes this, with the note "fault tolerant: retries every request 3 times, checks quotas in a filter":
 
 ```properties
 spring.cloud.gateway.routes[0].uri=lb://payment-service
@@ -173,37 +157,31 @@ spring.cloud.gateway.routes[0].predicates[0]=Path=/api/payments/**
 spring.cloud.gateway.routes[0].filters[0].name=Retry
 spring.cloud.gateway.routes[0].filters[0].args.retries=3
 spring.cloud.gateway.routes[0].filters[0].args.methods=GET,POST
-# QuotaFilter: reads quota with JdbcTemplate
+# QuotaFilter: reads quotas with JdbcTemplate
 spring.cloud.gateway.routes[0].filters[1]=QuotaFilter
 ```
 
-Find the bugs and fix them.
+There are three bugs. Which one is the most dangerous?
 
 ::::deep[Solution to Exercise 1]
-- **Retrying `POST /api/payments`**: the request may have charged the card before the connection dropped; resending charges twice. Retry only GET, or require an idempotency key.
-- **`QuotaFilter` calls JDBC on the event loop**: a few slow requests take every `reactor-http-nio-*` thread and all routes stall. Use `RequestRateLimiter` with reactive Redis, or switch to Gateway Server MVC.
-- **Old prefix**: since 2025.0, use `spring.cloud.gateway.server.webflux.routes`.
+The most dangerous is retrying `POST /api/payments`. The request may have taken the money before the connection was lost, and sending it again takes it twice. Retry GET only, or require an idempotency key.
+
+`QuotaFilter` calls JDBC on the event loop. A few slow requests occupy all the `reactor-http-nio-*` threads and every route stops. Use `RequestRateLimiter` with reactive Redis, or move to the MVC gateway.
+
+The prefix is out of date. Current versions read `spring.cloud.gateway.server.webflux.routes`, so these routes are never loaded and every request gets a 404. Ironically, that is what keeps the other two bugs from doing harm yet.
 ::::
 
-### Exercise 2: A dead instance still gets requests
+### Exercise 2: A colleague wants Eureka to forget faster
 
-Eureka, two `order-service` instances, a gateway route `lb://order-service`, no `Retry` yet. `kill -9` one instance and call once a second for 200 seconds: `ok=96 fail=98`, and the Eureka UI says EMERGENCY. Diagnose, and fix it so users see no errors without waiting for Eureka.
+After the 98-of-194 incident, a colleague suggests turning off self-preservation and cutting the lease from 90 seconds to 10, "so we don't need retries". What do you answer?
 
 ::::deep[Solution to Exercise 2]
-Diagnosis per section 2.2: death is only noticed by missing heartbeats, self-preservation blocks eviction, and two cache layers add delay.
+The dead machine would disappear sooner, but you'd still have more than ten seconds of errors, plus the two caches in the gateway and the LoadBalancer. Trying again on another machine helps from the very first request.
 
-Fix on the caller: `Retry=2` for GET plus a short connect timeout (500 ms). Each attempt goes back through the load balancer and round robin picks the live instance: the rerun gave `ok=40 fail=0` even with the dead instance still registered. On Kubernetes a failing readiness probe removes the pod at once, and Eureka can go.
+It has a risk of its own: a 10-second network hiccup and Eureka removes machines that are perfectly healthy, turning a small incident into a big one.
+
+Suggest the other order: `Retry=2` for GET and a 500 ms connect timeout, then repeat the same `kill -9` experiment and look at the numbers together. With only a few machines, turning off self-preservation can be acceptable, but do it afterwards.
 ::::
-
-## Summary
-
-- Four jobs: discovery, shared config, gateway, fault tolerance; each lives in the platform or a library.
-- The registry is always behind: callers need timeouts and retries.
-- Retry only idempotent requests, and only at one layer.
-- Missing `@LoadBalanced` means `UnknownHostException`.
-- On Kubernetes you usually drop Eureka; never run two discovery systems.
-
-Read more: [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
 
 ## Useful phrases for interviews
 
@@ -216,7 +194,3 @@ Read more: [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-c
 - "On Kubernetes we use Service DNS and ConfigMaps, and keep Resilience4j for circuit breaking."
 - "Our release train has to match the Spring Boot line."
 - "Hard-coded settings on six hosts caused config drift."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

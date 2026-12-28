@@ -1,6 +1,6 @@
 ---
 title: "DTO, response và validation cho REST API Spring Boot"
-description: "ResponseEntity với 201 + Location và 204, envelope hay body thuần, DTO record thay cho entity, map entity sang DTO, PUT và PATCH, quan hệ gửi theo id, custom constraint, normalize trước khi kiểm trùng, Swagger và phân trang trên Spring Boot 4."
+description: "Một API user trả thẳng entity: lộ mật khẩu đã băm, sửa tên thì mất địa chỉ, gán quyền không tồn tại vẫn báo thành công. Sửa từng chỗ với DTO, mã trả về đúng, ràng buộc unique, và một PATCH phân biệt được \"không gửi\" với \"gửi null\"."
 date: 2026-11-18
 area: api-web
 level: mid
@@ -11,23 +11,7 @@ tags: [dto, response-entity, bean-validation, custom-constraint, mapstruct, spri
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Client"] -->|"Request DTO + validate"| CT["Controller"]
-  CT --> SV["Service"]
-  SV --> DB["Entity + UNIQUE trong DB"]
-  SV -->|"Response DTO"| CT
-  CT -->|"201 + Location / 204"| C
-  SV -.->|"ném exception"| AD["ControllerAdvice → ProblemDetail"]
-```
-
-- `POST` tạo mới trả **201 + `Location`**, `DELETE` trả **204 không body**, lỗi thì ném exception.
-- Thành công: envelope gọn (`data`, `meta`) hoặc body thuần; lỗi: **ProblemDetail**; không lặp status trong body.
-- Không trả entity: lộ password, `LazyInitializationException`, đệ quy JSON, khoá chặt schema.
-- PATCH phải phân biệt "không gửi" với "gửi null"; `findAllById` **bỏ qua im lặng** id không tồn tại.
-- Validate trên request DTO, không trên entity; kiểm trùng bằng `UNIQUE`, không chỉ bằng câu SELECT.
-
-**Đọc tiếp nếu:** controller của bạn trả entity JPA, luôn trả 200, hoặc bạn sắp duyệt REST API do AI sinh.
+Đừng để entity JPA đi ra hay đi vào qua API. Nhận bằng một record có validation, trả bằng một record khác chỉ chứa những gì client được thấy. Tạo mới trả 201 kèm `Location`, trùng email thì dựa vào ràng buộc `UNIQUE` của database, và PATCH phải biết field nào client không gửi.
 :::
 
 ::::sheet
@@ -98,31 +82,27 @@ PATCH phải phân biệt **"không gửi"** với **"gửi null"**; record toà
 - Gán kết quả `findAllById` mà không so số lượng id.
 ::::
 
-## 1. Vấn đề
+API user chạy được một tháng thì có bốn phiếu lỗi. Đội mobile thấy trong JSON có `password`, dù đã băm. Trang danh sách thỉnh thoảng trả 500 với `LazyInitializationException`. Một khách đổi tên bằng `PATCH {"name":"An"}` rồi mất luôn địa chỉ. Admin gán quyền `[1, 2, 999]`, hệ thống báo thành công, mà quyền 999 chưa từng tồn tại.
 
-API user trả thẳng entity `User`: JSON có cả `password` (hash), lần khác ném `LazyInitializationException` khi Jackson gọi `getRoles()`. Tạo mới trả 200 không `Location`; PATCH `{"name":"An"}` xoá mất địa chỉ; gán `permissionIds: [1, 2, 999]` thành công dù quyền 999 không tồn tại.
+Controller chỉ có vài dòng, nhận `User` và trả `User`. Cả bốn lỗi đều từ đó, hoặc từ những chỗ người viết tin Spring sẽ báo giúp.
 
-## 2. Ý chính
+## Một record để nhận, một record để trả
 
-**Request DTO** là hợp đồng đầu vào, có validation. **Response DTO** chỉ chứa field được phép lộ. Entity không đi qua biên HTTP; map entity sang DTO **trong transaction** của service.
+`User` là hình dạng của bảng trong database. Trả thẳng nó ra thì cột nào thêm vào sau này cũng tự động ra ngoài. Jackson còn gọi lần lượt mọi getter: chạm vào quan hệ lazy khi transaction đã đóng thì lỗi, gặp `User` trỏ tới `Role` rồi `Role` trỏ ngược về `User` thì đi vòng mãi. Với Jackson 3 của Boot 4 bạn sẽ thấy `Document nesting depth (501) exceeds the maximum allowed`.
 
-| Trả entity `User` ra JSON | Chuyện gì xảy ra |
-| --- | --- |
-| Lộ dữ liệu | `password` và cột nội bộ ra ngoài; thêm cột là lộ thêm |
-| Lazy loading | `LazyInitializationException`, hoặc bật open-in-view rồi N+1 âm thầm |
-| Đệ quy | `User.roles` → `Role.users` → … : `StackOverflowError` |
-| Nhận entity làm `@RequestBody` | **mass assignment**: client gửi thêm `"roles":[...]`, Jackson gán vào |
+Chiều nhận vào còn đáng ngại hơn. Client gửi thêm `"roles":[{"id":1}]` là Jackson gán luôn vào entity, và người ta tự phong mình làm admin. Kiểu lỗ hổng này có tên là mass assignment.
 
-### 2.1 Chọn cách nào?
+```mermaid
+flowchart LR
+  C["Client"] -->|"Request DTO + validate"| CT["Controller"]
+  CT --> SV["Service"]
+  SV --> DB["Entity + UNIQUE trong DB"]
+  SV -->|"Response DTO"| CT
+  CT -->|"201 + Location / 204"| C
+  SV -.->|"ném exception"| AD["ControllerAdvice → ProblemDetail"]
+```
 
-| Quyết định | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `ResponseEntity` | cần 201, 204 hay header riêng | trả lỗi (ném exception, advice lo) |
-| Envelope `{data, meta}` | cần chỗ cố định cho phân trang, cảnh báo | team muốn body thuần, phân trang qua header |
-| `UserResponse.from(user)` | vài chục DTO | mapping phức tạp, nhiều DTO: MapStruct với `unmappedTargetPolicy = ERROR` |
-| PATCH bằng JSON Merge Patch hoặc `JsonNullable` | cần "không gửi" khác "gửi null" | thay toàn bộ (dùng PUT) |
-
-## 3. Trong Spring Boot
+Cách sửa là hai record, mỗi chiều một cái:
 
 ```java
 public record CreateUserRequest(
@@ -146,33 +126,33 @@ public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest
 }
 ```
 
-Lỗi validation qua `@RestControllerAdvice` thành một ProblemDetail (RFC 9457) liệt kê **mọi** field sai một lần. Email trùng: normalize (trim, lowercase) rồi dựa vào `UNIQUE`, bắt `DataIntegrityViolationException` thành 409; câu `existsByEmail` trước khi insert vẫn lọt race. Sau reverse proxy, bật xử lý forwarded headers để `Location` không chứa host nội bộ.
+Gọi `UserResponse.from(user)` bên trong service, khi transaction còn mở. Vài chục DTO thì viết tay như trên vẫn dễ đọc. Nhiều hơn thì dùng MapStruct, đặt `unmappedTargetPolicy = ERROR` để quên một field là không compile được.
 
-::::deep[Quan hệ theo id và custom constraint]
-- Cập nhật role gửi `permissionIds` và **thay toàn bộ**. `findAllById` bỏ qua id không tồn tại, nên so số lượng: thiếu thì ném `ResourceNotFoundException` kèm id thiếu (404), không gán thiếu.
-- **Custom constraint** = annotation (`@StrongPassword`) + `ConstraintValidator`. Quy tắc nhiều field (ngày kết thúc sau ngày bắt đầu) đặt ở mức class.
-- Create và update cần quy tắc khác nhau: tách `CreateUserRequest` và `UpdateUserRequest`, hoặc dùng validation group.
-- Đổi mật khẩu là endpoint riêng (`POST /users/{id}/password`) đòi mật khẩu cũ, không nằm trong PATCH chung.
-- Phân trang: `page`, `size` có giới hạn tối đa; trang sâu dùng keyset.
-::::
+Có một chỗ dễ sập ở dòng mật khẩu. `@Size` đếm ký tự còn BCrypt đếm byte, mà một chữ tiếng Việt có dấu tốn hai, ba byte. Mật khẩu 30 chữ "ậ" qua được validation rồi làm Spring Security ném `password cannot be more than 72 bytes`, khách nhận 500. Muốn chặn đúng thì viết một constraint riêng đếm byte.
 
-## 4. Làm việc với AI
+## Tạo xong thì chỉ cho client chỗ lấy
 
-**Giao cho AI:** request/response DTO từ entity, `@WebMvcTest` cho hợp đồng HTTP, OpenAPI annotation, mapper và test mapping.
+Trả thẳng object thì Spring luôn gửi 200. Tạo mới nên là 201 kèm header `Location` trỏ tới bản ghi vừa tạo, xoá thì 204 và không có body. Những lúc đó mới cần `ResponseEntity`. App nằm sau Nginx mà `Location` lại chứa tên máy nội bộ thì đặt `server.request.header.forwarded.strategy=framework` (trước Boot 4.2 tên là `server.forward-headers-strategy`).
 
-**Tự kiểm trong code AI viết:**
+Lỗi thì đừng dựng response trong từng method. Ném exception, để một `@RestControllerAdvice` đổi thành ProblemDetail và liệt kê hết các field sai trong một lần. [Bài về xử lý lỗi](https://steelreed.com/posts/xu-ly-loi-spring-boot/) làm từ đầu tới cuối phần này. Response thành công thì để trần hay bọc trong `{data, meta}` đều được, miễn cả hệ thống theo một kiểu.
 
-- [ ] Không controller nào nhận hay trả entity JPA.
-- [ ] `POST` tạo mới trả 201 + `Location`; `DELETE` trả 204 không body.
-- [ ] Validation nằm trên request DTO; response không có `password`, token.
-- [ ] Kiểm trùng có `UNIQUE` ở DB và bắt lỗi thành 409.
-- [ ] `findAllById` có so số lượng; PATCH phân biệt "không gửi" với "null".
+## Hai người đăng ký cùng một email
 
-## 5. Bài tập
+`existsByEmail` rồi mới `save` trông rất hợp lý. Hai request tới cùng lúc thì cả hai đều hỏi "có chưa", đều được trả lời "chưa", và bạn có hai tài khoản. Chỉ ràng buộc `UNIQUE` trong database chặn được. Bắt `DataIntegrityViolationException` và trả 409. Câu hỏi trước vẫn nên giữ để có thông báo dễ đọc.
 
-### Bài 1: Duyệt controller AI viết
+Trước khi lưu thì bỏ khoảng trắng hai đầu và đổi về chữ thường, nếu không `An@x.com` với `an@x.com` là hai người.
 
-AI ghi "API user hoàn chỉnh, đã validate". Tìm lỗi, sửa.
+## Địa chỉ mất, và quyền số 999
+
+Khi client gửi `{"name":"An"}`, Jackson dựng DTO với `address` bằng `null`. Mapper chép đủ mọi field sang entity, trong đó có cả `null`. Với DTO thường, "không gửi" và "gửi null để xoá" trông y như nhau. PUT nghĩa là thay toàn bộ nên không vướng chuyện này. PATCH thì phải có cách phân biệt, bài tập 2 đi qua hai cách.
+
+Còn quyền 999 lọt qua vì `findAllById` lặng lẽ bỏ qua id nó không tìm thấy. Đưa ba id, nhận về hai quyền, không có exception. Nhận id bằng `Set<Long>`, so số lượng trước và sau, thiếu thì trả 404 kèm những id bị thiếu.
+
+## Bài tập
+
+### Bài 1: "API user hoàn chỉnh, đã validate"
+
+AI đưa đoạn này. Có ít nhất năm điều cần sửa, bạn tìm được bao nhiêu?
 
 ```java
 @PostMapping("/users")
@@ -183,36 +163,28 @@ public User create(@Valid @RequestBody User user) {     // User là @Entity, có
 ```
 
 ::::deep[Lời giải Bài 1]
-- Nhận entity: mass assignment (client gửi `"roles":[{"id":1}]` hay `"id":5` để ghi đè).
-- Trả entity: lộ `password` hash, lazy loading, đệ quy JSON.
-- Validation trên entity: entity lưu hash nên `@Size` kiểm sai thứ; validate chạy cả ở luồng import.
-- `existsByEmail` rồi `save`: hai request cùng lúc đều qua kiểm tra. Cần `UNIQUE` và bắt lỗi thành 409; normalize email trước.
-- Trả 200 thay vì 201 + `Location`; mật khẩu chưa hash.
-- Sửa như mục 3, kèm `@WebMvcTest` khẳng định 201, `Location`, không có `password`, và trùng ra 409.
+- Nhận entity: client gửi thêm `"roles"` để tự cấp quyền, hoặc `"id": 5` để ghi đè người khác.
+- Trả entity: lộ mật khẩu đã băm, dễ dính lazy loading và JSON lặp.
+- Mật khẩu lưu thẳng, chưa băm. Khi thêm bước băm vào thì `@Size` trên entity lại kiểm chuỗi băm chứ không kiểm mật khẩu.
+- `existsByEmail` rồi `save` vẫn lọt hai request cùng lúc. Cần `UNIQUE`, trả 409, và chuẩn hoá email trước.
+- Trả 200 thay cho 201 kèm `Location`.
+
+Viết `@WebMvcTest` kiểm bốn điều: status 201, có `Location`, JSON không có `password`, và email trùng ra 409.
 ::::
 
-### Bài 2: PATCH xoá mất dữ liệu
+### Bài 2: PATCH mà không mất dữ liệu
 
-`PATCH /users/42` với body `{"name":"An"}` làm `address` thành null. Code AI viết: `mapper.updateEntity(dto, user)` với DTO có đủ field. Giải thích và đề xuất hai cách sửa.
+`PATCH /users/42` với body `{"name":"An"}` làm `address` thành null, vì code gọi `mapper.updateEntity(dto, user)` với một DTO đủ mọi field. Đưa ra hai cách sửa và nói bạn chọn cách nào.
 
 ::::deep[Lời giải Bài 2]
-Jackson đọc field thiếu thành `null`, nên DTO không phân biệt "client không gửi `address`" với "client gửi `address: null`". Mapper chép mọi field, kể cả null, đè lên entity.
+Cách thứ nhất là JSON Merge Patch (RFC 7396). Nhận body dạng `JsonNode`, đắp lên bản hiện tại, rồi validate kết quả. Field không có trong body thì giữ nguyên, field bằng `null` thì xoá.
 
-- **JSON Merge Patch** (RFC 7396): nhận `application/merge-patch+json` dạng `JsonNode`, áp lên bản hiện tại, rồi validate DTO kết quả. Field không có trong body giữ nguyên; field `null` mới là xoá.
-- **`JsonNullable<T>`** (`jackson-databind-nullable`): ba trạng thái (không có, null, có giá trị); mapper chỉ chép field `isPresent()`.
+Cách thứ hai là `JsonNullable<T>` trong `jackson-databind-nullable`. Mỗi field có ba trạng thái: không gửi, gửi null, gửi giá trị. Mapper chỉ chép field nào có mặt. Với Jackson 3 phải đăng ký `JsonNullableJackson3Module`.
 
-Cách nào cũng cần test: body thiếu field giữ giá trị cũ, body có `null` thì xoá.
+Resource ít field thì chọn cách hai, vì DTO vẫn có kiểu rõ ràng và validation chạy như thường. Nhiều field lồng nhau thì merge patch gọn hơn.
+
+Cách nào cũng cần hai test: thiếu field thì giá trị cũ còn nguyên, gửi `null` thì bị xoá.
 ::::
-
-## Tóm tắt
-
-- 201 + `Location` khi tạo, 204 khi xoá; lỗi ném exception, advice trả ProblemDetail.
-- Không trả, không nhận entity; request DTO có validation, response DTO chỉ field được lộ.
-- Map entity sang DTO trong transaction của service.
-- PATCH phân biệt "không gửi" với "null"; `findAllById` phải so số lượng.
-- Kiểm trùng bằng `UNIQUE` trong DB, không chỉ câu SELECT.
-
-Đọc thêm: [Xử lý lỗi tập trung trong Spring Boot](/posts/xu-ly-loi-spring-boot).
 
 ## Từ vựng tiếng Anh
 

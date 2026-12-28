@@ -1,6 +1,6 @@
 ---
 title: "Service discovery, cấu hình tập trung và gateway: nền tảng lo hay thư viện lo (Spring Cloud)"
-description: "Vì sao không viết cứng host:port và cấu hình cho từng instance; bốn việc mọi hệ nhiều service phải giải (discovery, cấu hình chung, cửa vào, chịu lỗi) và chọn để Kubernetes/mesh lo hay để thư viện trong app lo. Spring Cloud (Config, Eureka, LoadBalancer, Gateway, CircuitBreaker) với lab chạy thật; cách duyệt cấu hình AI viết."
+description: "Địa chỉ service viết cứng thì thêm máy không ai gọi tới, máy chết vẫn bị gọi. Danh bạ service hoạt động ra sao, vì sao có nó rồi nửa số request vẫn lỗi suốt 200 giây, và khi nào để Kubernetes lo thay cho Spring Cloud."
 date: 2026-11-19
 area: spring
 level: senior
@@ -11,26 +11,12 @@ tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["Gọi service theo tên"] --> P["Nền tảng lo: K8s DNS, ConfigMap, mesh"]
-  A --> L["Thư viện lo: Eureka, Config Server, Resilience4j"]
-  P --> R["Bên gọi vẫn cần timeout + retry"]
-  L --> R
-```
-
-- Hệ nhiều service luôn phải giải bốn việc: **tìm instance sống**, **cấu hình chung**, **một cửa vào**, **chịu lỗi**.
-- Mỗi việc có hai chỗ đặt: **nền tảng** (Kubernetes, Consul, Envoy) hoặc **thư viện** trong app (Spring Cloud).
-- Danh bạ service luôn trễ: lab `kill -9` một instance, **98/194** request lỗi trong 200 giây.
-- Vì vậy bên gọi luôn cần timeout và retry; `Retry=2` ở gateway đưa lab về **40/40** thành công.
-- Đã chạy Kubernetes thì thường bỏ Eureka và Config Server, giữ gateway và circuit breaker.
-
-**Đọc tiếp nếu:** bạn đang chọn giữa Eureka và Kubernetes Service, hoặc sắp duyệt cấu hình gateway AI viết.
+Khi service gọi nhau, cần một nơi giữ danh sách máy đang sống, và danh sách đó lúc nào cũng trễ. Vì vậy bên gọi vẫn phải có timeout ngắn và retry cho những request gọi lại được. Đã chạy trên Kubernetes thì để nó lo việc tìm máy và cấp cấu hình, Spring Cloud chỉ giữ lại phần gateway nếu bạn cần.
 :::
 
 ::::sheet
 ### Spring Cloud là gì
-Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0/4.1).
+Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0/4.1, 2026.0 với Boot 4.2).
 
 | Bài toán | Spring Cloud | Trên Kubernetes |
 | --- | --- | --- |
@@ -97,39 +83,37 @@ Spring Cloud đặt logic hạ tầng **trong** app Java; Kubernetes đặt nó 
 - Tin rằng Eureka biết instance trả 500 là đã hỏng.
 ::::
 
-## 1. Vấn đề
+`payment-service` gọi `order-service` qua một danh sách sáu địa chỉ `host:port` ghi trong file cấu hình. Tối thứ Sáu tải lên cao, hệ thống tự thêm hai máy nữa. Hai máy đó ngồi không cả buổi vì chẳng ai biết địa chỉ của chúng. Cùng tối ấy một máy cũ chết, và cứ sáu lượt gọi lại có một lượt đi vào chỗ chết.
 
-`payment-service` gọi 6 instance `order-service` qua danh sách `host:port` viết cứng. Autoscale thêm 2 instance thì chúng không nhận request nào. Một instance chết vẫn nhận **1/6** lượt gọi.
+Sửa file rồi deploy lại thì được một hôm. Máy tới máy đi liên tục, danh sách phải do các máy tự khai.
 
-## 2. Ý chính
+## Cuốn danh bạ và người giữ nó
 
-Địa chỉ và cấu hình đổi liên tục, nên cần một nguồn sự thật chung. Nguồn đó luôn trễ vài giây tới vài chục giây: instance crash không kịp báo, nó chỉ biến mất sau một chu kỳ kiểm tra.
+Ý tưởng là gọi nhau bằng tên. `order-service` lên máy nào thì báo máy đó với một nơi chung, bên gọi hỏi nơi đó để lấy địa chỉ. Tìm địa chỉ kiểu này gọi là service discovery. Có hai chỗ đặt nó.
 
-| Việc | Nền tảng làm | Thư viện làm |
-| --- | --- | --- |
-| **Service discovery** (tên → instance sống) | Kubernetes Service + DNS, Consul DNS | Eureka |
-| **Cấu hình tập trung** | ConfigMap, Secret | Config Server |
-| **Gateway** (cửa vào: xác thực, rate limit, route) | Ingress, Gateway API, Envoy | Spring Cloud Gateway |
-| **Chịu lỗi** | service mesh (Istio, Linkerd) | Resilience4j |
+```mermaid
+flowchart LR
+  A["Gọi service theo tên"] --> P["Nền tảng lo: K8s DNS, ConfigMap, mesh"]
+  A --> L["Thư viện lo: Eureka, Config Server, Resilience4j"]
+  P --> R["Bên gọi vẫn cần timeout + retry"]
+  L --> R
+```
 
-### 2.1 Chọn nền tảng hay thư viện?
+Nền tảng có thể lo việc này. Trong Kubernetes, bạn gọi `http://order-service`, DNS và Service của cụm đưa request tới một pod đang sẵn sàng, app viết bằng ngôn ngữ gì cũng được. Chỗ thứ hai là một thư viện nằm trong app, và với Java thì quen nhất là Eureka của Spring Cloud. Mỗi máy tự đăng ký rồi 30 giây báo một lần rằng mình còn sống. Eureka chỉ là danh bạ, nó không chuyển request. Bên gọi tải danh sách về rồi tự chọn máy.
 
-| Chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Nền tảng (K8s Service, ConfigMap) | đã chạy Kubernetes, nhiều ngôn ngữ | chạy VM, không ai vận hành |
-| Thư viện (Eureka, Config Server) | VM hoặc bare metal, toàn Java | đã có Kubernetes: thành hai hệ discovery |
-| Spring Cloud Gateway | route, filter theo logic Java | chỉ cần TLS và route theo path: Ingress đủ |
-| Circuit breaker trong app | cần fallback theo nghiệp vụ | mesh đã ngắt mạch, không cần fallback riêng |
+Dùng Eureka mà gọi từ code thì `RestClient.Builder` phải có `@LoadBalanced`. Quên nó, `http://order-service` bị đem đi tra DNS và bạn nhận `UnknownHostException`.
 
-### 2.2 Vì sao instance chết vẫn nhận request?
+## Tắt nóng một máy, 98 trên 194 request lỗi
 
-- Eureka chỉ biết instance chết khi **thiếu heartbeat**: lease hết sau 90 giây, quét xoá mỗi 60 giây.
-- Mất 1/2 instance làm heartbeat còn 50%, dưới ngưỡng 85%: **self-preservation** bật, Eureka ngừng xoá.
-- Gateway cache registry 30 giây, LoadBalancer cache thêm 35 giây.
+Dựng hai máy `order-service` sau một gateway, dùng Eureka, rồi `kill -9` một máy và gọi đều trong 200 giây. Kết quả là 96 lượt thành công, 98 lượt lỗi. Gần nửa số request vẫn đi vào máy đã chết suốt hơn ba phút.
 
-Quy tắc: một việc một hệ; discovery không thay timeout và retry; đổi cấu hình lúc chạy là thay đổi production, phải review và có canary.
+Máy chết đột ngột thì không kịp báo. Eureka chỉ nhận ra khi thiếu tín hiệu quá 90 giây, và 60 giây mới đi quét một lượt. Gateway giữ bản sao danh sách, 30 giây mới tải lại. Bộ chọn máy (LoadBalancer) lại có cache riêng 35 giây nữa.
 
-## 3. Trong Java
+Ở đây còn thêm một lý do. Mất một trong hai máy là lượng tín hiệu tụt còn một nửa, dưới ngưỡng 85%. Eureka cho rằng có lẽ mạng của chính nó đang hỏng, nên ngừng xoá để khỏi xoá nhầm máy còn sống. Chế độ này gọi là self-preservation. Hợp lý khi có vài trăm máy, còn với hai máy thì máy chết nằm lại trong danh bạ mãi.
+
+Bạn có thể chỉnh cho các con số trên ngắn lại, nhưng không về không được. Danh bạ nào cũng trễ, của Kubernetes cũng vậy, chỉ ngắn hơn. Phần còn lại bên gọi phải tự lo.
+
+## Thử lại ở máy khác
 
 ```properties
 # order-service: lấy cấu hình lúc khởi động, đăng ký vào Eureka
@@ -147,25 +131,25 @@ spring.cloud.gateway.server.webflux.httpclient.response-timeout=2s
 # kill -9 một instance: ok=40 fail=0
 ```
 
-Gọi service khác từ code: `RestClient.Builder` phải có `@LoadBalanced`, thiếu thì `http://order-service` bị tra DNS và ném `UnknownHostException`. Ngôn ngữ khác: Go và Node.js thường dựa vào DNS của Kubernetes hoặc client Consul.
+Thêm `Retry=2` rồi làm lại thí nghiệm, 40 lượt gọi đều thành công dù máy chết vẫn nằm trong danh bạ. Mỗi lần thử đi qua bộ chọn máy lần nữa, nên lần sau rơi vào máy còn sống. Timeout kết nối 500 ms giữ cho lượt gọi hỏng không làm khách chờ lâu.
 
-## 4. Làm việc với AI
+Mặc định filter này chỉ thử lại request GET, và bạn nên để yên như vậy. `POST /payments` có thể đã trừ tiền xong rồi mới đứt mạng. Cũng chỉ retry ở một tầng thôi: gateway thử 3 lần, service bên trong lại thử 3 lần, thì một cú bấm của khách thành 9 lượt gọi vào một hệ thống đang yếu. Cách chọn timeout và lúc nào nên ngắt hẳn có ở [bài về timeout, retry và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 
-**Giao cho AI:** khung route gateway, chuyển prefix cũ sang mới, script gọi liên tục để đếm lỗi khi `kill -9` một instance.
+Gateway chạy trên WebFlux dùng rất ít thread cho rất nhiều request. Một filter gọi JDBC trong đó là đủ làm mọi route đứng lại chờ. Đội bạn quen viết code chặn thì chọn bản gateway MVC.
 
-**Tự kiểm trong code AI viết:**
+## Có Kubernetes rồi thì bỏ bớt
 
-- [ ] Phiên bản Spring Cloud khớp dòng Boot (2025.1 cho Boot 4.0/4.1).
-- [ ] Prefix là `spring.cloud.gateway.server.webflux.*` hoặc `.webmvc.*`, không phải `spring.cloud.gateway.routes`.
-- [ ] `Retry` chỉ cho GET hoặc endpoint có idempotency key, và chỉ ở một tầng.
-- [ ] Gateway có connect và response timeout.
-- [ ] Filter của gateway WebFlux không gọi JDBC hay `block()`.
+Khi cụm đã lo việc tìm máy, mình bỏ Eureka, và thường bỏ luôn Config Server vì ConfigMap với Secret đã đủ. Chạy hai cuốn danh bạ song song là tự mua thêm một thứ có thể lệch. Gateway thì tuỳ: chỉ cần TLS và chia đường theo path thì Ingress hoặc Gateway API làm được, cần logic bằng Java thì giữ Spring Cloud Gateway.
 
-## 5. Bài tập
+Còn chạy trên máy ảo, toàn service Java, không ai vận hành Kubernetes thì Eureka và Config Server vẫn đáng dùng. Config Server đọc cấu hình từ Git nên có lịch sử thay đổi.
+
+Trước khi chép cấu hình từ mạng, xem số phiên bản. Spring Cloud 2026.0 đi với Boot 4.2, bản 2025.1 đi với Boot 4.0 và 4.1. Lệch nhau thì app thường chết lúc khởi động với `ClassNotFoundException`.
+
+## Bài tập
 
 ### Bài 1: Duyệt cấu hình gateway
 
-AI viết, kèm mô tả "chịu lỗi tốt: retry mọi request 3 lần, kiểm quota trong filter":
+AI viết đoạn này, ghi chú "chịu lỗi tốt: retry mọi request 3 lần, kiểm quota trong filter":
 
 ```properties
 spring.cloud.gateway.routes[0].uri=lb://payment-service
@@ -177,33 +161,27 @@ spring.cloud.gateway.routes[0].filters[0].args.methods=GET,POST
 spring.cloud.gateway.routes[0].filters[1]=QuotaFilter
 ```
 
-Tìm lỗi và sửa.
+Có ba lỗi. Lỗi nào nguy hiểm nhất?
 
 ::::deep[Lời giải Bài 1]
-- **Retry `POST /api/payments`**: request có thể đã trừ tiền rồi mới mất kết nối, gửi lại là trừ hai lần. Chỉ retry GET, hoặc bắt buộc idempotency key.
-- **`QuotaFilter` gọi JDBC trên event loop**: vài request chậm là chiếm hết thread `reactor-http-nio-*`, mọi route đứng. Dùng `RequestRateLimiter` với Redis reactive, hoặc chuyển sang Gateway Server MVC.
-- **Prefix cũ**: từ 2025.0 dùng `spring.cloud.gateway.server.webflux.routes`.
+Nguy hiểm nhất là retry `POST /api/payments`. Request có thể đã trừ tiền rồi mới mất kết nối, gửi lại là trừ lần hai. Chỉ retry GET, hoặc bắt buộc có idempotency key.
+
+`QuotaFilter` gọi JDBC trên event loop. Vài request chậm là chiếm hết các thread `reactor-http-nio-*`, mọi route cùng đứng. Dùng `RequestRateLimiter` với Redis reactive, hoặc chuyển sang gateway MVC.
+
+Prefix đã cũ. Bản hiện nay đọc `spring.cloud.gateway.server.webflux.routes`, nên các route này không được nạp và mọi request nhận 404. Trớ trêu là nhờ vậy hai lỗi trên chưa kịp gây hại.
 ::::
 
-### Bài 2: Instance chết vẫn nhận request
+### Bài 2: Người trực muốn hạ thời gian xoá của Eureka
 
-Eureka, hai instance `order-service`, gateway route `lb://order-service`, chưa có `Retry`. `kill -9` một instance, gọi mỗi giây trong 200 giây: `ok=96 fail=98`, Eureka UI báo EMERGENCY. Chẩn đoán và sửa để người dùng không thấy lỗi mà không chờ Eureka.
+Sau sự cố 98 trên 194, một đồng nghiệp đề nghị tắt self-preservation và hạ thời hạn từ 90 giây xuống 10 giây, "khỏi cần retry". Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 2]
-Chẩn đoán theo mục 2.2: thiếu heartbeat mới biết chết, self-preservation chặn việc xoá, thêm hai tầng cache.
+Làm vậy máy chết biến mất nhanh hơn, nhưng vẫn còn hơn chục giây lỗi, cộng thêm hai lớp cache ở gateway và LoadBalancer. Cách gọi lại ở máy khác thì sửa được ngay từ request đầu tiên.
 
-Sửa phía bên gọi: `Retry=2` cho GET cộng connect timeout ngắn (500 ms). Mỗi lần thử đi lại qua load balancer, round robin chọn instance còn sống: chạy lại được `ok=40 fail=0` dù instance chết vẫn trong registry. Chạy trên Kubernetes thì readiness fail là pod bị gỡ ngay, và có thể bỏ Eureka.
+Nó còn có rủi ro riêng: mạng chập 10 giây là Eureka xoá cả những máy đang khoẻ, sự cố nhỏ thành sự cố lớn.
+
+Đề nghị ngược lại: `Retry=2` cho GET và timeout kết nối 500 ms, rồi chạy lại đúng thí nghiệm `kill -9` để cả hai cùng nhìn số. Với vài máy, tắt self-preservation có thể chấp nhận được, nhưng làm sau.
 ::::
-
-## Tóm tắt
-
-- Bốn việc: discovery, cấu hình chung, gateway, chịu lỗi; mỗi việc đặt ở nền tảng hoặc thư viện.
-- Danh bạ luôn trễ: bên gọi cần timeout và retry.
-- Retry chỉ cho request idempotent, và chỉ ở một tầng.
-- Thiếu `@LoadBalanced` là `UnknownHostException`.
-- Trên Kubernetes thường bỏ Eureka, không chạy hai hệ discovery.
-
-Đọc thêm: [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
 
 ## Từ vựng tiếng Anh
 
@@ -220,7 +198,3 @@ Sửa phía bên gọi: `Retry=2` cho GET cộng connect timeout ngắn (500 ms)
 | fail fast | /feɪl fæst/ | lỗi sớm | "The client fails fast if it can't reach the config server." |
 | event loop | /ɪˈvent luːp/ | vòng lặp sự kiện | "Blocking calls on the event loop froze every route." |
 | config drift | /ˈkɒn.fɪɡ drɪft/ | cấu hình lệch giữa các instance | "Hard-coded settings on six hosts caused config drift." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

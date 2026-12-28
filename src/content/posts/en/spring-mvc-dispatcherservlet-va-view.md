@@ -1,6 +1,6 @@
 ---
 title: "Spring MVC: the path of a request through DispatcherServlet, and when you still need views"
-description: "Every request into Spring MVC passes the same point: filters, DispatcherServlet, HandlerMapping, HandlerAdapter, argument resolvers, then an HttpMessageConverter to JSON or a ViewResolver to HTML. Which step produces 404, 405, 400 and 403, why @EnableWebMvc turns off Boot's auto-configuration, when server-side rendering still fits (Thymeleaf, JSP, PRG), and the \"//\" trap with Spring Security, with experiments that were actually run."
+description: "One @EnableWebMvc added to tidy up the config, and after the deploy the admin page has lost its CSS. Following a request from the filters to JSON or HTML shows where 404, 405, 400 and 403 come from, and when rendering on the server is still a good choice."
 date: 2026-11-18
 area: spring
 level: mid
@@ -13,22 +13,7 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 > **Spring MVC end to end** series: **1. DispatcherServlet and views** · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
 :::summary
-```mermaid
-flowchart LR
-  R["Request"] --> F["Filter<br/>401 / 403"] --> D["DispatcherServlet"]
-  D --> M["HandlerMapping<br/>404 / 405"]
-  M --> A["Argument resolver<br/>400"]
-  A --> C["Controller"]
-  C --> J["JSON or view name"]
-```
-
-- Every request enters the **DispatcherServlet**: `HandlerMapping` finds the handler, `HandlerAdapter` calls the controller, the result becomes JSON or HTML.
-- The URL → method table is built **once at startup**; a duplicate mapping stops the app from starting.
-- Each step has its own error codes: filter 401/403, mapping 404/405, binding 400, converter 406/415.
-- `@RestController` writes objects as JSON; `@Controller` returns a **view name**, needed only for server-rendered HTML.
-- In Spring Boot **don't add `@EnableWebMvc`**: MVC auto-config turns off and static files return 404.
-
-**Read on if:** you hit a puzzling 404 or 405, or must keep an old Thymeleaf/JSP admin page alive.
+Every request into Spring MVC goes through one place, the `DispatcherServlet`, and each stage on the way has its own error codes, so the code tells you roughly where things broke. Don't add `@EnableWebMvc` to a Spring Boot app: it switches off the ready-made configuration, including static files. For a small admin page, rendering HTML on the server with Thymeleaf is still less work than a separate frontend.
 :::
 
 ::::sheet
@@ -98,41 +83,49 @@ With Boot, pick **Thymeleaf**: works in a jar, preconfigured. JSP only works whe
 - Mixing up the MVC Model with database entities.
 ::::
 
-## 1. The problem
+The PR adds a single line: `@EnableWebMvc` on `WebConfig`, with the note "to tidy up the CORS config". Tests are green and the review goes through. After the deploy, `GET /css/app.css` turns from 200 into 404 and the admin page is plain black text on white. The `spring.mvc.*` lines in the config file have stopped working too.
 
-A PR adds `@EnableWebMvc` to `WebConfig` "to keep CORS config tidy". Tests pass. After deploy, `GET /css/app.css` goes from **200 to 404**, the admin pages lose their styles, and `spring.mvc.*` properties stop working.
+No test ever requested a static file, so nobody saw it coming. To understand how one annotation can do that, follow a request from the moment it enters the app.
 
-## 2. Key idea
+## From the front door to the controller
 
-Every web framework has a **front controller**: one entry point that takes every request, looks up the route table, builds arguments, calls the handler and turns the result into a response. An error carries the code of the step where it happened.
+```mermaid
+flowchart LR
+  R["Request"] --> F["Filter<br/>401 / 403"] --> D["DispatcherServlet"]
+  D --> M["HandlerMapping<br/>404 / 405"]
+  M --> A["Argument resolver<br/>400"]
+  A --> C["Controller"]
+  C --> J["JSON or view name"]
+```
 
-| Step | Fails when | Code |
+First come the filters, Spring Security among them. They run before Spring MVC knows about the request. Past the filters, the request reaches the `DispatcherServlet`, a single servlet that receives every path. It looks up which method should handle the URL (`HandlerMapping`), builds that method's arguments from the path, query and body, calls the controller, and turns the result into JSON or HTML.
+
+The URL table is built once, at startup. If two methods declare the same path, the app doesn't start, so you find out right away instead of when someone calls it.
+
+Each stage fails in its own way, so the status code tells you which file to open:
+
+| Code | Stage | Usually |
 | --- | --- | --- |
-| Filter (Spring Security) | not logged in, no permission, no CSRF token | 401, 403 |
-| HandlerMapping | no route; route exists but wrong method | 404, 405 |
-| Argument resolver | broken JSON, wrong type, `@Valid` fails | 400 |
-| Message converter | client asks for an unsupported type; sends an unreadable one | 406, 415 |
-| Controller, service | uncaught exception | 500 (or a code from `@ControllerAdvice`) |
+| 401, 403 | filters | not logged in, no permission, missing CSRF token |
+| 404 | URL lookup | no such path |
+| 405 | URL lookup | the path exists, the method is wrong |
+| 400 | building arguments | broken JSON, wrong type, `@Valid` failed |
+| 406, 415 | reading and writing the body | the client asked for or sent an unsupported type |
+| 500 | controller and below | an exception nobody caught |
 
-### 2.1 Which layer, which rendering?
+If you get a 403 and set a breakpoint in the controller, you can wait all day, because the request never got that far.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| `@RestController` + SPA/mobile | many clients, highly interactive UI | a small admin area, one backend team |
-| `@Controller` + Thymeleaf | admin pages, small shops, no frontend team | APIs for mobile or partners |
-| `implements WebMvcConfigurer` | adding CORS, interceptors, resource handlers | |
-| `@EnableWebMvc` | Spring without Boot, configuring everything yourself | a Spring Boot app |
-| Filter | logging, trace ids, authentication for every request | you need to know which controller handles it |
-| `HandlerInterceptor` | you need the chosen handler (per-endpoint timing) | replacing Spring Security |
+The same order tells you where shared work belongs. Logging and trace ids for every request go in a filter. Timing per endpoint goes in a `HandlerInterceptor`, because by the time it runs Spring has already picked the method.
 
-### 2.2 Views: what usually goes wrong?
+## One annotation turns off the defaults
 
-- The controller returns a **logical name** (`"admin/users/list"`); the ViewResolver adds prefix and suffix. View names **don't start with `/`**.
-- After a POST that changes data, always `redirect:` (**Post/Redirect/Get**). On form errors, return the view instead.
-- Never delete or edit via GET: CSRF protection doesn't check GET.
-- **JSP only works when packaged as a war**; new projects use Thymeleaf.
+Spring Boot sets up this whole chain for you: it serves the files in `static/`, reads `spring.mvc.*` and registers the JSON converters. That setup has a condition: if the app declares a complete MVC configuration of its own, Boot steps aside entirely. `@EnableWebMvc` is that declaration. It is meant for Spring without Boot.
 
-## 3. In Java
+When you need CORS, an interceptor or another static folder, let `WebConfig` implement `WebMvcConfigurer` and override only the method you need. Boot keeps doing the rest. After the fix, add a CI step that runs the real jar and requests `/css/app.css`.
+
+## Returning JSON or returning HTML
+
+`@RestController` writes objects as JSON. `@Controller` returns a string, and that string is a view name: Spring adds the folder and the file extension, finds the template and renders HTML.
 
 ```java
 @RestController                                   // = @Controller + @ResponseBody
@@ -149,47 +142,21 @@ class AdminUserController {
     String delete(@PathVariable Long id, RedirectAttributes ra) {
         users.deleteById(id);
         ra.addFlashAttribute("message", "Deleted"); // survives exactly one redirect
-        return "redirect:/admin/users";             // 302 -> GET /admin/users
+        return "redirect:/admin/users";            // 302 -> GET /admin/users
     }
 }
 // GET /admin/users/7/delete -> 405; POST without CSRF -> 403
 ```
 
-Other languages: Express has middleware then a router; Go has `http.ServeMux` with middleware wrapping handlers; NestJS has controllers, interceptors and exception filters.
+The `delete` method has two habits worth keeping. Deletes go through POST, because a browser may prefetch a GET link and the CSRF token is only checked on requests that write. After deleting it redirects, so pressing F5 reloads the list and doesn't submit the form again. This pattern is called Post/Redirect/Get. When a form has errors, do the opposite: return the view with what the user typed, without a redirect.
 
-::::deep[The "//" trap with JSP and Spring Security 6+]
-View name `"/auth/login"` + prefix `/WEB-INF/view/` becomes `/WEB-INF/view//auth/login.jsp`. JSP renders through an internal **forward**, and since Security 6 `authorizeHttpRequests` checks FORWARD and ERROR too.
+If there is a mobile app, a partner calling in, or an interface with a lot of drag and drop, build a JSON API. For an internal page with a few tables and forms and a team of backend developers, I pick Thymeleaf. JSP only works when packaged as a war, and it renders through an internal forward that easily collides with Spring Security, as in Exercise 1. A new project has no reason to choose it.
 
-- Forward not permitted: the login page redirects in a loop.
-- Permitted, but the name starts with `/`: `StrictHttpFirewall` sees `//` and returns **400**.
+## Exercises
 
-```java
-http.authorizeHttpRequests(a -> a
-    .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
-    .requestMatchers("/", "/login", "/css/**").permitAll()
-    .anyRequest().authenticated());
-```
+### Exercise 1: "Login page is permitted now"
 
-Plus rename the view to `"auth/login"`.
-::::
-
-## 4. Working with AI
-
-**Give the AI:** controllers and DTOs following repo conventions, MockMvc tests for each 400/404/405, translating JSP to Thymeleaf.
-
-**Check in AI-written code:**
-
-- [ ] No `@EnableWebMvc` in a Boot app: `grep -r EnableWebMvc src/`.
-- [ ] No hand-declared `ViewResolver` bean when Boot already has one.
-- [ ] View names don't start with `/`.
-- [ ] POSTs end in `redirect:`; deletes and edits never go through GET.
-- [ ] CI has a smoke test that runs the real jar and fetches a static file.
-
-## 5. Exercises
-
-### Exercise 1: "Login page permitted"
-
-A JSP + Spring Security 6 app; the login page redirects in a loop. The AI changes this and says "login page permitted":
+A JSP app on Spring Security 6 or later has a login page that redirects in circles. An AI changes the code to this and says "the login page is permitted now":
 
 ```java
 @GetMapping("/login") String login() { return "/auth/login"; }
@@ -199,33 +166,32 @@ http.authorizeHttpRequests(a -> a
     .anyRequest().authenticated());
 ```
 
-Is it fixed? How do you fix it?
+Does the login page open now? Find what is still wrong and fix it.
 
 ::::deep[Solution to Exercise 1]
-Two bugs remain. The **forward** to `/WEB-INF/view/...login.jsp` doesn't match `/login`, falls into `anyRequest().authenticated()`, and loops. Add `dispatcherTypeMatchers(FORWARD, ERROR).permitAll()`.
+Not yet. A JSP is rendered by an internal forward to `/WEB-INF/view/...`, and since Security 6 that forward is authorized too. The path doesn't match `/login`, so it falls into `anyRequest().authenticated()` and gets sent back to the login page.
 
-Then `"/auth/login"` produces `//` and the firewall returns 400. Rename it to `"auth/login"`. Test: MockMvc `get("/login")` expecting `isOk()` and `forwardedUrl("/WEB-INF/view/auth/login.jsp")`, plus a smoke test on the real war.
+```java
+http.authorizeHttpRequests(a -> a
+    .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
+    .requestMatchers("/", "/login", "/css/**").permitAll()
+    .anyRequest().authenticated());
+```
+
+With that fixed you meet the second bug, a 400. The view name `"/auth/login"` joined to the prefix `/WEB-INF/view/` gives a path containing `//`, and `StrictHttpFirewall` rejects it. Rename the view to `"auth/login"`.
+
+Test with MockMvc: `get("/login")` expects `isOk()` and `forwardedUrl("/WEB-INF/view/auth/login.jsp")`. MockMvc doesn't run real JSPs, so you still need one request against the actual war.
 ::::
 
 ### Exercise 2: An admin page for 5 people
 
-You need an internal admin page: order list, status edits. The team has 2 backend developers and no frontend. The AI offers (A) `@Controller` + Thymeleaf in the existing service; (B) a new React SPA calling a REST API. Pick one and say what would change your choice.
+You need an internal page to list orders and change their status, for 5 users. The team has 2 backend developers and nobody on frontend. An AI offers two options: (A) `@Controller` with Thymeleaf in the existing service, (B) a new React app calling a REST API. Which one do you pick, and what would change your mind?
 
 ::::deep[Solution to Exercise 2]
-Pick **A**: one codebase, one deploy, security via session cookie + the CSRF token Thymeleaf inserts, no CORS or token storage.
+Pick A. One codebase, one deploy. Login uses a session cookie, Thymeleaf puts the CSRF token into the forms for you, and there is no CORS or token storage to worry about.
 
-Switch to **B** when a mobile app or partners need the same API, the UI gets highly interactive (drag and drop, realtime), or a dedicated frontend team appears.
+Move to B when a mobile app or a partner needs those same APIs, when the interface needs drag and drop or live updates, or when a frontend developer joins. The switch won't hurt much if the controllers only ever called services and held no business logic.
 ::::
-
-## Summary
-
-- Filter → DispatcherServlet → HandlerMapping → HandlerAdapter → controller → JSON or view.
-- 401/403 from filters, 404/405 from mapping, 400 from binding, 406/415 from converters.
-- Boot apps: `WebMvcConfigurer`, never `@EnableWebMvc`.
-- Redirect after POST; delete with POST.
-- JSP needs a war; new projects use Thymeleaf.
-
-Read more: [Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring).
 
 ## Useful phrases for interviews
 

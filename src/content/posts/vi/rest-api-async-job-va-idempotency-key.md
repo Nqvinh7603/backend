@@ -1,6 +1,6 @@
 ---
 title: "REST API nâng cao: export bất đồng bộ, Idempotency-Key và tài liệu API"
-description: "REST API ở mức senior, phần 2: export file 500 MB bằng async job (polling, webhook có chữ ký, presigned URL), chống thanh toán trùng bằng Idempotency-Key, response envelope với mã lỗi 6 chữ số, và cách viết tài liệu API cùng API map."
+description: "Nút xuất Excel chạy 4 phút trong khi gateway cắt ở giây thứ 60, và một khách bị báo thanh toán thất bại dù tiền đã trừ. Cách biến việc lâu thành job có phiếu hẹn, và cách để gọi lại một request thanh toán mà không trừ tiền hai lần."
 date: 2026-11-18
 area: api-web
 level: senior
@@ -13,28 +13,7 @@ tags: [idempotency-key, async-job, webhook, response-envelope, api-documentation
 > Cụm bài **REST API nâng cao**: [1. Method idempotent, URL và phân trang](/posts/thiet-ke-rest-api-nang-cao) · **2. Async job, Idempotency-Key và tài liệu API**
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant API
-  participant W as Worker
-  participant S as Object storage
-  C->>API: POST /v1/exports + Idempotency-Key
-  API-->>C: 202, Location: /v1/jobs/001
-  W->>S: ghi file theo luồng
-  C->>API: GET /v1/jobs/001
-  API-->>C: DONE
-  C->>API: GET /v1/jobs/001/result
-  API-->>C: 303 tới presigned URL
-```
-
-- Việc lâu hơn timeout gateway (thường 60 giây) thành async job: `202` + `Location`, hỏi trạng thái, tải qua presigned URL.
-- Worker đọc DB theo luồng, upload multipart: bộ nhớ không đổi dù file to cỡ nào.
-- Webhook ký HMAC trên raw body + timestamp; receiver dedupe theo `event_id`; vẫn giữ API trạng thái.
-- UNIQUE constraint chưa đủ: retry phải nhận **đúng response lần đầu**; khác body → `422`; đang xử lý → `409`.
-- Bẫy số 1: tạo job bằng `GET`; crawler, prefetch, proxy retry đều tạo job nặng mới.
-
-**Đọc tiếp nếu:** API của bạn có nút "Xuất Excel" hoặc thanh toán bị client retry.
+Việc nào lâu hơn timeout của gateway thì nhận trước, làm sau: trả `202` kèm địa chỉ để hỏi tiến độ, xong thì cho tải file từ object storage. Với request có trừ tiền, client gửi kèm một `Idempotency-Key`, và lần gọi lại phải nhận đúng kết quả của lần đầu, đừng trả về một lỗi "trùng". Ghi rõ từng mã lỗi nghĩa là gì, vì client dựa vào đó để biết có nên gọi lại không.
 :::
 
 ::::sheet
@@ -110,39 +89,52 @@ Envelope `meta` + `data` cho mọi response cùng hình dạng. Mã 6 chữ số
 - Mã `400001` đi với HTTP `401`: prefix không khớp status thật.
 ::::
 
-## 1. Vấn đề
+Tuần này có hai chuyện. Thứ Ba, admin bấm "Xuất Excel" cho một file 500 MB. Server cần 4 phút, gateway cắt ở giây thứ 60 và trả `504`. Server không biết gì, vẫn chạy tiếp. Admin tưởng hỏng nên bấm lại, giờ có hai lượt xuất cùng chạy, và pod hết bộ nhớ.
 
-Admin bấm "Xuất Excel", file 500 MB mất 4 phút. Gateway cắt ở 60 giây (`504`), server vẫn chạy; admin bấm lại thành hai job và pod OOM. Cùng tuần, `POST /payments` trừ tiền xong thì mạng đứt, client retry nhận "Duplicated!" và báo thất bại.
+Thứ Sáu, một khách thanh toán. Tiền trừ xong thì mạng đứt, app tự gọi lại, server trả "Duplicated!", app hiện "Thanh toán thất bại". Khách gọi tổng đài.
 
-## 2. Ý chính
+Hai chuyện chung một gốc: câu trả lời không về kịp, và bên gọi không biết bên kia đã làm tới đâu.
 
-**Async job** như tiệm giặt: đưa đồ, nhận phiếu (`202` + `Location`), quay lại hỏi bằng phiếu. **Idempotency-Key** là số phiếu: đưa lại cùng phiếu thì nhận đúng túi đồ cũ, không giặt lần hai.
+## Đưa một tờ phiếu hẹn
 
-| Bước | Request | Response |
-| --- | --- | --- |
-| 1 | `POST /v1/exports` (không bao giờ `GET`) | `202 Accepted`, `Location: /v1/jobs/001` |
-| 2 | `GET /v1/jobs/001` | `PROCESSING` + tiến độ + `Retry-After`, rồi `DONE` hoặc `FAILED` |
-| 3 | `GET /v1/jobs/001/result` | `303` tới **presigned URL** hạn 15 phút; hết hạn thì `410` |
+Mang đồ ra tiệm giặt, bạn không đứng chờ. Người ta đưa phiếu, chiều quay lại hỏi. API xuất file cũng làm vậy.
 
-Worker đọc và ghi **theo luồng**, upload multipart thẳng lên object storage: file không đi qua app server. Worker chết thì lease `locked_until` + `SKIP LOCKED` cho worker khác nhặt job. Giới hạn job mỗi user, vượt thì `429`.
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant API
+  participant W as Worker
+  participant S as Object storage
+  C->>API: POST /v1/exports + Idempotency-Key
+  API-->>C: 202, Location: /v1/jobs/001
+  W->>S: ghi file theo luồng
+  C->>API: GET /v1/jobs/001
+  API-->>C: DONE
+  C->>API: GET /v1/jobs/001/result
+  API-->>C: 303 tới presigned URL
+```
 
-| Cách báo xong | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Polling (`GET` + `Retry-After`) | mặc định: import/export, mọi client | cần tiến độ tức thì cho hàng nghìn client |
-| **Webhook** ký HMAC | đối tác B2B, thanh toán | client sau firewall, không có URL công khai |
+`POST /v1/exports` ghi một job vào bảng rồi trả ngay `202 Accepted`, header `Location` trỏ tới `/v1/jobs/001`. Mã 202 có nghĩa là đã nhận, chưa xong. Client gọi địa chỉ đó vài giây một lần, server kèm `Retry-After` để nói khi nào nên hỏi lại. Xong rồi thì `/result` chuyển hướng tới một link tải có chữ ký, hết hạn sau 15 phút. File đi thẳng từ object storage về máy khách, không qua app. File đã bị dọn thì trả `410`.
 
-Webhook ký `HMAC-SHA256(secret, timestamp + "." + rawBody)`; bên nhận từ chối timestamp cũ, dedupe theo `event_id`.
+Tạo job phải là `POST`. Đặt nó sau một link `GET` thì trình duyệt tải trước, bot quét link, proxy tự gọi lại đều có thể khởi động thêm một lượt xuất 500 MB.
 
-### 2.1 Idempotency-Key làm đúng
+Đang có job giống vậy chạy thì trả lại phiếu cũ. Mỗi người cũng chỉ nên có vài job một lúc, quá thì `429`.
 
-| Câu hỏi | Cách làm |
-| --- | --- |
-| Retry nhận được gì? | **response lần đầu, y nguyên**, không phải "Duplicated!" |
-| Cùng key, khác body? | lưu hash body; khác thì `422` |
-| Hai request cùng lúc? | lần hai chờ ở unique index, hoặc `409` |
-| Lỗi nào thì lưu? | `400` không lưu; kết quả đã chốt (thiếu số dư) thì lưu; lỗi hạ tầng thì rollback cả key |
+## Worker đừng ôm cả file
 
-## 3. Trong Java
+Pod chết hôm thứ Ba vì `findAll()` nạp hết dữ liệu vào bộ nhớ rồi dựng cả file Excel cũng trong bộ nhớ. Worker nên đọc vài nghìn dòng, ghi ra, rồi đọc tiếp. File to gấp mười thì bộ nhớ vẫn thế.
+
+Trên PostgreSQL, driver chỉ đọc từng phần khi tắt `autoCommit` và đặt `fetchSize` lớn hơn 0, quên một trong hai là nó lặng lẽ tải hết. Phần ghi thì dùng `SXSSFWorkbook` hoặc CSV, ghi tới đâu đẩy lên object storage tới đó.
+
+Worker cũng có lúc chết giữa chừng. Khi nhận job nó ghi `locked_until` và gia hạn trong lúc làm. Quá hạn mà không ai gia hạn thì worker khác lấy job đó bằng `SKIP LOCKED` và làm lại.
+
+Để biết khi nào xong, client hỏi định kỳ là đủ cho hầu hết trường hợp. Đối tác có server riêng thì có thể nhận webhook: ký `HMAC-SHA256` trên timestamp cộng nguyên văn body, bên nhận từ chối timestamp cũ và bỏ qua `event_id` đã xử lý. Vẫn giữ API hỏi trạng thái, vì webhook có thể lạc.
+
+## Gọi lại mà không trừ tiền lần nữa
+
+Server hôm thứ Sáu đã chặn trùng thành công. Nó chỉ trả lời sai. Người gọi lại đâu có muốn biết request bị trùng, họ muốn biết lần đầu kết quả ra sao.
+
+Client sinh một mã cho mỗi lần khách bấm thanh toán, gửi trong header `Idempotency-Key`, và giữ nguyên mã đó khi gọi lại. Server lưu mã cùng với response:
 
 ```java
 @Transactional
@@ -161,60 +153,45 @@ public ResponseEntity<PaymentResponse> pay(String clientId, String key, PaymentR
 }
 ```
 
-Hai request cùng key đến song song: insert thứ hai chờ ở unique index tới khi request đầu commit, rồi trả 0 và đọc được response đã lưu. Bắt `DataIntegrityViolationException` thay cho `ON CONFLICT` thì trên PostgreSQL transaction đã hỏng, không đọc tiếp được.
+Hai request cùng mã tới một lúc thì câu `INSERT` thứ hai phải chờ câu thứ nhất commit, rồi đọc được kết quả đã lưu. Đừng thay `ON CONFLICT` bằng cách bắt `DataIntegrityViolationException`: trên PostgreSQL, sau lỗi đó transaction đã hỏng, không đọc thêm được gì.
 
-::::deep[Export theo luồng, mã lỗi 6 chữ số và tài liệu API]
-- **Stream từ DB**: PostgreSQL chỉ dùng cursor phía server khi `autoCommit=false` và `fetchSize > 0`; MySQL Connector/J cần `useCursorFetch=true`. Spring Data `Stream<T>` phải trong transaction và `detach` entity sau mỗi dòng. Excel dùng `SXSSFWorkbook` hoặc xuất CSV.
-- **Timeout mặc định**: Nginx `proxy_read_timeout` 60 giây, AWS ALB idle timeout 60 giây, Cloudflare khoảng 100 giây.
-- **Envelope** `meta` + `data` cho mọi response cùng hình dạng; **mã 6 chữ số** chỉ có ích khi 3 chữ số đầu luôn bằng HTTP status thật (`422001` cho thiếu số dư). Ghi "Status 401" cho mã `400001` làm client đăng xuất nhầm. Hệ thống mới thì Problem Details (RFC 9457) cho lỗi.
-- **Ai sinh key**: client sinh (UUID mỗi thao tác) đúng ý nghĩa nhất; server suy từ nội dung thì chặn nhầm hai giao dịch hợp lệ giống hệt; server cấp trước (`checkout_id`) chắc nhất, tốn một round-trip.
-- **Tài liệu một endpoint**: mục đích, request (header bắt buộc, field, ràng buộc), response, bảng mã lỗi, cURL chạy được.
-::::
+Đoạn này đúng khi tiền nằm trong chính database của bạn. Gọi sang cổng thanh toán bên ngoài thì phải lưu mã trước và commit, gọi xong mới ghi kết quả. Lúc ấy nhánh `409` mới có việc để làm, và [trường hợp cổng không trả lời](https://steelreed.com/interview/microservices/idempotency-key-external-call-timeout/) cần nghĩ riêng.
 
-## 4. Làm việc với AI
+Không phải lỗi nào cũng lưu. Body sai định dạng (`400`) thì không, để khách sửa rồi gửi lại. "Không đủ số dư" là một kết quả thật nên lưu. Database đứt giữa chừng thì mã được rollback cùng mọi thứ khác, gọi lại sẽ chạy như lần đầu.
 
-**Giao cho AI:** OpenAPI cho job API, worker export, bảng `idempotency_keys` và filter, code ký/xác minh webhook kèm test.
+## Viết ra cho người gọi biết
 
-**Tự kiểm:**
+App hôm thứ Sáu hiểu `409` là thất bại vì không ai nói cho nó biết nghĩa khác. Tài liệu của mỗi endpoint nên có header bắt buộc, một lệnh cURL chạy được, và một bảng mã lỗi có cột "client nên làm gì": `409` thì chờ rồi gọi lại cùng mã, `422` thì dừng và sửa code.
 
-- [ ] Tạo job là `POST`; `GET` không có side effect.
-- [ ] Worker không `findAll()`; có fetch size và upload theo luồng.
-- [ ] Retry cùng key nhận đúng response lần đầu; khác body trả `422`; đang chạy trả `409`.
-- [ ] Webhook ký trên raw body, có timestamp, receiver dedupe theo `event_id`.
+Sinh OpenAPI từ code để nó không lệch, và chạy các lệnh cURL mẫu trong CI.
 
-## 5. Bài tập
+## Bài tập
 
-### Bài 1: Duyệt endpoint export AI viết
+### Bài 1: Duyệt endpoint export của AI
 
-AI viết `@GetMapping("/products/jobs/export") ResponseEntity<byte[]> export(@RequestParam String name)` gọi `repo.findAll(spec)`, dựng `XSSFWorkbook`, trả `byte[]`. Mô tả: "đơn giản, chạy tốt với dữ liệu test". Liệt kê lỗi và thiết kế lại.
+AI viết `@GetMapping("/products/jobs/export") ResponseEntity<byte[]> export(@RequestParam String name)`. Bên trong gọi `repo.findAll(spec)`, dựng `XSSFWorkbook`, trả `byte[]`. Nó ghi "đơn giản, chạy tốt với dữ liệu test". Điều gì xảy ra với dữ liệu thật, và bạn thiết kế lại thế nào?
 
 ::::deep[Lời giải Bài 1]
-- `GET` có side effect nặng: crawler, prefetch, link preview, proxy retry đều chạy lại export.
-- Đồng bộ: quá 60 giây là `504` mà server vẫn chạy; giữ thread và connection DB vài phút.
-- `findAll` + `XSSFWorkbook` + `byte[]`: cả kết quả, workbook và file nằm trong heap: OOM với 500 MB.
-- Thiết kế lại: `POST /v1/exports` (Idempotency-Key) → `202` + `Location`; worker stream từ DB (fetch size) qua `SXSSFWorkbook`/CSV, upload multipart lên object storage; `GET /v1/jobs/{id}` có `Retry-After`; `GET /result` → `303` presigned URL, `410` khi hết hạn; giới hạn job mỗi user.
+Quá 60 giây là client nhận `504` trong khi server vẫn làm tiếp, giữ một thread và một connection database suốt mấy phút.
+
+Kết quả truy vấn, workbook và mảng byte cùng nằm trong heap. Vài trăm MB dữ liệu là hết bộ nhớ.
+
+`GET` thì ai cũng gọi lại được, kể cả máy.
+
+Thiết kế lại: `POST /v1/exports` trả `202` kèm `Location`. Worker đọc theo `fetchSize`, ghi bằng `SXSSFWorkbook` hoặc CSV, đẩy multipart lên object storage. `GET /v1/jobs/{id}` có `Retry-After`, `/result` trả `303` tới link có hạn, `410` khi file đã dọn.
 ::::
 
-### Bài 2: Đọc sự cố "thanh toán thất bại nhưng tiền đã trừ"
+### Bài 2: Báo thất bại nhưng tiền đã trừ
 
-Khiếu nại: app báo "thanh toán thất bại" nhưng ngân hàng đã trừ tiền. Log: request đầu `201` sau 9 giây (client timeout ở 8 giây); retry cùng `Idempotency-Key` nhận `409 Duplicated!`, app coi là lỗi. Chẩn đoán và sửa.
+Log cho thấy request đầu trả `201` sau 9 giây. Client đặt timeout 8 giây. Nó gọi lại với cùng `Idempotency-Key`, nhận `409 Duplicated!` và hiện "Thanh toán thất bại". Sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** server chặn trùng đúng, nhưng trả lỗi thay cho kết quả: retry phải nhận **đúng response lần đầu** (`201` + payment). Client hiểu `409` là thất bại.
-- **Sửa server:** lưu response cùng key; retry sau khi xong trả lại `201` y nguyên; chỉ trả `409` khi request đầu **đang** chạy, kèm `Retry-After`.
-- **Sửa client:** `409 REQUEST_IN_PROGRESS` thì chờ rồi retry cùng key, không báo thất bại; tăng timeout client hoặc chuyển thanh toán chậm sang job bất đồng bộ.
-- **Đối soát:** query các key có response `201` mà app ghi nhận thất bại, liên hệ khách.
+Sửa server trước. Lần gọi lại tới sau khi lần đầu đã xong, nên phải trả đúng `201` cùng nội dung payment đã lưu. `409` chỉ dành cho lúc lần đầu còn đang chạy, kèm `Retry-After`.
+
+Sửa client: gặp `409 REQUEST_IN_PROGRESS` thì chờ rồi gọi lại cùng mã, trong lúc đó hiện "đang xử lý". Timeout 8 giây cho một việc có khi mất 9 giây là quá sát, nới ra hoặc chuyển thanh toán chậm thành job.
+
+Rồi đi dọn hậu quả. Tìm các mã đã lưu `201` mà app ghi là thất bại, và liên hệ những khách đó trước khi họ gọi tới.
 ::::
-
-## Tóm tắt
-
-- Việc lâu hơn timeout gateway thành job: `POST` → `202` + `Location` → hỏi trạng thái.
-- Worker đọc và ghi theo luồng; file đi qua presigned URL.
-- Webhook ký HMAC trên raw body + timestamp; vẫn giữ API trạng thái.
-- Idempotency-Key trả đúng response lần đầu; khác body `422`, đang chạy `409`.
-- Không bao giờ tạo job bằng `GET`.
-
-Đọc lại: [Phần 1: Method idempotent, URL và phân trang](/posts/thiet-ke-rest-api-nang-cao).
 
 ## Từ vựng tiếng Anh
 

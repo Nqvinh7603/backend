@@ -1,6 +1,6 @@
 ---
 title: "REST API nâng cao: method idempotent, URL qua gateway, phân trang và sắp xếp"
-description: "Thiết kế REST API ở mức senior, phần 1: tư duy design-first, safe và idempotent cho đúng, quy ước URL khi route qua API gateway, phân trang offset/cursor/deferred join có số đo thật trên PostgreSQL, whitelist sort và mô hình hoá quan hệ N-N."
+description: "Job đối soát đi hết từng trang mà vẫn sót hai giao dịch, vì có dòng bị xoá giữa hai lần gọi. Từ đó đi tới cursor, chỗ nào vẫn dùng số trang được, method nào gọi lại an toàn, và những gì khó đổi khi API đã công khai."
 date: 2026-11-18
 area: api-web
 level: senior
@@ -12,22 +12,8 @@ tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting
 
 > Cụm bài **REST API nâng cao**: **1. Method idempotent, URL và phân trang** · [2. Async job, Idempotency-Key và tài liệu API](/posts/rest-api-async-job-va-idempotency-key)
 
-Sau [quy ước cơ bản](/posts/thiet-ke-rest-api-spring-boot), bài này lo phần API "chạy được trên production": ngữ nghĩa method, URL qua gateway, phân trang bảng hàng chục triệu dòng, sắp xếp và quan hệ. [Phần 2](/posts/rest-api-async-job-va-idempotency-key) nói export file 500 MB, request thanh toán trùng và tài liệu API; nên đọc trước [Web và HTTP](/posts/web-va-rest-api) và [Index](/posts/database-phan-3).
-
 :::summary
-```mermaid
-flowchart LR
-  O["OFFSET 100000"] --> S["đọc rồi vứt 100.000 dòng<br/>sót/lặp khi dữ liệu đổi"]
-  C["cursor: (created_at, id) < (...)"] --> F["đọc đúng 10 dòng<br/>không sót"]
-```
-
-- **Idempotent** = gọi 1 hay N lần thì **trạng thái server** như nhau; DELETE lần hai trả 404 vẫn đúng.
-- PUT, DELETE idempotent; POST không; PATCH không đảm bảo. Retry tự động chỉ an toàn với method idempotent.
-- OFFSET chậm O(offset) và **sót/lặp dòng** khi dữ liệu đổi; job đồng bộ lặp theo số trang sẽ mất dữ liệu.
-- **Cursor**: khoá sort duy nhất (thêm `id`), index khớp `ORDER BY`, cursor mờ; đổi lại không nhảy trang được.
-- Sort phải qua **whitelist**: chống SQL injection và chặn full scan.
-
-**Đọc tiếp nếu:** API của bạn có `?page=` và một job đồng bộ đang lặp qua nó.
+Phân trang bằng số trang vừa chậm dần vừa bỏ sót dòng khi dữ liệu thay đổi giữa hai lần gọi. API công khai và job đồng bộ nên nhớ dòng cuối cùng đã đọc, gọi là cursor. Khi mạng đứt, chỉ GET, PUT, DELETE là gọi lại được mà không phải nghĩ. Tên service trong URL và danh sách cột cho sắp xếp cũng nên quyết từ đầu, vì sửa sau là làm hỏng client.
 :::
 
 ::::sheet
@@ -95,44 +81,25 @@ Chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tê
 - Sort theo `updated_at`: dòng nhảy qua lại giữa các trang.
 ::::
 
-## 1. Vấn đề
+Job đối soát chạy mỗi đêm, gọi `GET /transactions?page=N&size=100` từ trang 0 tới khi hết. Đêm qua, giữa lúc nó đang đọc, có người xoá hai giao dịch ở trang đầu. Mọi dòng phía sau dồn lên hai chỗ. Hai giao dịch đáng lẽ mở đầu trang kế tiếp giờ nằm ở cuối trang vừa đọc xong, và job không quay lại đó nữa.
 
-Job đối soát lặp `GET /transactions?page=N&size=100`. Giữa hai lần gọi, 2 giao dịch ở trang đầu bị xoá, mọi dòng trượt lên 2 chỗ: **2 giao dịch không bao giờ được đối soát**. Trang 1.500 còn mất 800 ms vì DB đọc rồi vứt 150.000 dòng.
+Không có lỗi nào. Hai giao dịch chỉ đơn giản là chưa từng được đối soát. Trong khi đó trang 1.500 mất 800 ms, vì database phải đọc 150.000 dòng rồi bỏ đi để lấy 100 dòng.
 
-## 2. Ý chính
+## Nhớ dòng cuối thay cho số trang
 
-API công khai khó đổi nhất vì bạn không kiểm soát client: thiết kế spec OpenAPI trước, chạy OpenAPI diff trong CI.
+```mermaid
+flowchart LR
+  O["OFFSET 100000"] --> S["đọc rồi vứt 100.000 dòng<br/>sót/lặp khi dữ liệu đổi"]
+  C["cursor: (created_at, id) < (...)"] --> F["đọc đúng 10 dòng<br/>không sót"]
+```
 
-| Method | Safe | Idempotent | Dùng cho |
-| --- | --- | --- | --- |
-| GET, HEAD | có | có | đọc |
-| PUT | không | có | thay toàn bộ resource |
-| DELETE | không | có | xoá |
-| POST | không | không | tạo mới, hành động; idempotent được bằng Idempotency-Key |
-| PATCH | không | không đảm bảo | `{"age": 34}` idempotent, "tăng balance 10" thì không |
-
-### 2.1 Phân trang kiểu nào?
-
-| Kiểu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Cursor (keyset) | API công khai, feed, job đồng bộ | cần "nhảy tới trang 37" |
-| OFFSET + deferred join | trang quản trị cần số trang | job lặp toàn bộ dữ liệu |
-
-Cursor cần ba điều: khoá sort **duy nhất** (thêm `id`), **index khớp** `ORDER BY`, cursor **mờ** (`next_cursor`, không `last_id`). Lấy `limit + 1` dòng để biết `has_next`, khỏi `COUNT(*)`.
-
-### 2.2 URL và sort
-
-- Danh từ số nhiều, có version: `/v1/orders`, `POST /orders/145/cancellation`; kebab-case cho URL.
-- Tên service trong URL (`/order-service/v1/orders`) giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ: tách service là breaking change. API công khai để gateway ánh xạ theo resource.
-- Tên cột trong `ORDER BY` không bind được: chỉ sort theo field trong whitelist, có index, thêm `id` tie-breaker.
-
-## 3. Trong Java
+Số trang là một vị trí, mà vị trí thì xê dịch. Nếu client nhớ dòng cuối đã đọc và lần sau xin những dòng đứng sau nó, thì ai xoá gì ở phía trước cũng không ảnh hưởng. Database nhảy thẳng tới chỗ đó trên index nên trang nào cũng nhanh như trang đầu. Cách này gọi là cursor hoặc keyset pagination.
 
 ```java
 record Cursor(Instant createdAt, long id) {
     String encode() {
         return Base64.getUrlEncoder().withoutPadding()
-                .encodeToString((createdAt.toEpochMilli() + ":" + id).getBytes(UTF_8));
+                .encodeToString((createdAt + "|" + id).getBytes(UTF_8));   // giữ đủ micro giây
     }
 }
 static final Map<String, String> SORTABLE = Map.of("price", "p.price", "created_at", "p.created_at");
@@ -147,9 +114,14 @@ String sql = """
 // trang 1 hay trang 10.000 đều ~0,02 ms; dòng bị xoá giữa hai lần gọi không làm sót dòng khác
 ```
 
-Base64 không phải mã hoá: client decode và sửa được cursor. Luôn áp lại lọc và phân quyền ở mỗi request; đừng nhét `tenant_id` vào cursor rồi tin nó.
+Có mấy chỗ sai là cursor lại sót dòng như cũ. Hai giao dịch có thể cùng `created_at`, nên phải kèm `id` để phân định. Index phải đúng thứ tự với `ORDER BY`. Và đừng đổi thời gian sang mili giây khi đóng gói cursor: PostgreSQL lưu tới micro giây, phần bị cắt đi đủ để vài dòng trong cùng mili giây đó biến mất.
 
-::::deep[Deferred join khi buộc phải dùng OFFSET]
+Lấy dư một dòng để biết còn trang sau không, khỏi phải `COUNT(*)`. Trả cursor ra dưới tên `next_cursor` và coi nó là một chuỗi client không cần hiểu, để sau này bạn đổi cách sắp xếp mà không ai hỏng. Nhưng Base64 ai cũng giải mã được, nên mỗi request vẫn phải kiểm quyền và áp lại điều kiện lọc. Đừng nhét `tenant_id` vào cursor rồi tin nó.
+
+## Khi admin vẫn cần nhảy tới trang 37
+
+Cursor chỉ đi tới từng bước. Trang quản trị cần thanh số trang thì vẫn dùng `OFFSET`, và có cách làm nó đỡ đau: phân trang trên index để lấy mười `id` trước, rồi mới lấy đủ cột cho mười dòng đó.
+
 ```sql
 SELECT u.* FROM (
     SELECT id FROM users ORDER BY created_at DESC, id DESC
@@ -158,26 +130,29 @@ SELECT u.* FROM (
 ORDER BY u.created_at DESC, u.id DESC;
 ```
 
-Phân trang trên index nhỏ chỉ lấy `id`, rồi join lấy cột đầy đủ cho đúng 10 dòng: đo trên bảng 200.000 dòng, buffer đọc giảm khoảng 10 lần. Nhưng **vẫn O(offset)**. Trên PostgreSQL nó chỉ nhanh khi Index Only Scan không phải đọc heap, tức bảng đã `VACUUM`.
-::::
+Đo trên bảng 200.000 dòng, cách này đọc ít hơn khoảng 10 lần. Nó vẫn chậm dần theo số trang, và trên PostgreSQL chỉ nhanh khi bảng đã `VACUUM`. Job quét toàn bộ dữ liệu thì đừng dùng.
 
-## 4. Làm việc với AI
+## Mạng đứt rồi gọi lại
 
-**Giao cho AI:** spec OpenAPI từ danh sách endpoint, test MockMvc cho phân trang, OpenAPI diff trong CI.
+Timeout không cho bạn biết server đã làm hay chưa. Thư viện HTTP, proxy, service mesh nhiều khi tự gọi lại giúp, và gọi lại có an toàn không thì tuỳ method.
 
-**Tự kiểm trong code AI viết:**
+Một method gọi là idempotent khi gọi một lần hay năm lần, trạng thái trên server cuối cùng như nhau. PUT ghi đè toàn bộ nên idempotent. DELETE cũng vậy, dù lần thứ hai trả 404, vì điều được nói tới là dữ liệu chứ không phải response. GET thì còn không đổi gì cả. POST tạo ra thứ mới mỗi lần gọi, nên gọi lại một lệnh chuyển tiền là chuyển lần hai, trừ khi có `Idempotency-Key` như ở [phần 2](https://steelreed.com/posts/rest-api-async-job-va-idempotency-key/).
 
-- [ ] Không có `Sort.by(param)` hay ghép `sort` vào `ORDER BY` không qua whitelist.
-- [ ] API danh sách công khai dùng cursor; `ORDER BY` có `id` tie-breaker.
-- [ ] Có index khớp đúng `ORDER BY` và điều kiện lọc.
-- [ ] Job lặp toàn bộ dữ liệu theo khoá tăng dần, không theo số trang.
-- [ ] Không có POST "tự retry" khi thiếu Idempotency-Key.
+PATCH thì tuỳ nội dung. `{"age": 34}` gửi mấy lần cũng thế. "Cộng thêm 10 vào số dư" thì mỗi lần một khác. Khi thiết kế, cố cho client gửi giá trị cuối cùng họ muốn, đừng gửi phần chênh lệch.
 
-## 5. Bài tập
+## Những thứ khó đổi khi đã có người dùng
+
+Client nội bộ thì nhắn một câu là họ sửa. Client của đối tác thì có khi cả năm. Vì vậy hãy viết đặc tả OpenAPI và cho người dùng nó xem trước khi code, rồi để CI so bản mới với bản cũ và báo khi có thay đổi làm hỏng client.
+
+URL dùng danh từ số nhiều kèm phiên bản: `/v1/orders`. Hành động không khớp với method nào thì biến nó thành danh từ, như `POST /v1/orders/145/cancellation`. Nhiều team để cả tên service vào đường dẫn, `/order-service/v1/orders`, vì gateway dễ chia đường. Gọi nội bộ thì được. Với API công khai, ngày bạn tách `order-service` làm đôi là ngày mọi đối tác phải sửa code, nên để gateway tự ánh xạ `/v1/orders` tới service bên trong.
+
+Tham số `sort` cũng vậy. Tên cột trong `ORDER BY` không truyền như tham số được, ghép thẳng chuỗi client gửi là mở cửa cho SQL injection. Giữ một bảng tên được phép như `SORTABLE` ở trên, mỗi cột trong đó phải có index, và luôn thêm `id` vào cuối.
+
+## Bài tập
 
 ### Bài 1: URL cho lớp học
 
-`course-service` quản lý lớp và học viên. AI đề xuất `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Viết lại cho: liệt kê học viên lớp 7, thêm s9, thêm nhiều học viên một lần, gỡ s9.
+`course-service` quản lý lớp và học viên, chỉ các service nội bộ gọi. AI đề xuất `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Viết lại cho bốn việc: xem học viên lớp 7, thêm s9, thêm nhiều người một lần, gỡ s9.
 
 ::::deep[Lời giải Bài 1]
 ```text
@@ -187,30 +162,22 @@ POST   /course-service/v1/classes/7/students        # {"student_ids": ["s1","s2"
 DELETE /course-service/v1/classes/7/students/s9     # 204; gọi lại 404 vẫn idempotent
 ```
 
-Bulk add: chọn all-or-nothing (một transaction) cho lô nhỏ, hoặc kết quả từng phần tử với `ON CONFLICT DO NOTHING` cho lô lớn; ghi rõ trong tài liệu.
+Thêm một người dùng PUT vì client đã biết trước địa chỉ của nó, và mạng đứt thì cứ gọi lại.
+
+Thêm nhiều người thì phải quyết một điều: một id sai thì bỏ cả lô, hay thêm những người còn lại rồi báo từng kết quả. Lô nhỏ thì bỏ cả lô cho dễ hiểu. Chọn cách nào cũng ghi vào tài liệu.
 ::::
 
-### Bài 2: Chuyển sang cursor
+### Bài 2: Đổi sang cursor mà không làm hỏng ai
 
-Quay lại mục 1. Thiết kế lại `GET /v1/transactions` để job đối soát không sót và trang sâu vẫn nhanh, mà không phá client cũ ngay.
+Thiết kế lại `GET /v1/transactions` ở đầu bài để job không sót giao dịch và trang sâu vẫn nhanh. Vài client cũ còn dùng `?page=`.
 
 ::::deep[Lời giải Bài 2]
-- `GET /v1/transactions?limit=50&cursor=<opaque>`, `ORDER BY created_at DESC, id DESC`.
-- Index `(account_id, created_at DESC, id DESC)` vì luôn lọc theo tài khoản.
-- Trả `next_cursor`, `has_next` (lấy 51 dòng).
-- Job đối soát lặp `id > :last_id` theo khoá tăng dần.
-- Giữ `?page=` một thời gian, gắn header `Deprecation`, đo xem client nào còn dùng.
+Thêm `GET /v1/transactions?limit=50&cursor=<chuỗi mờ>`, sắp theo `created_at DESC, id DESC`, với index `(account_id, created_at DESC, id DESC)` vì lúc nào cũng lọc theo tài khoản. Trả về `next_cursor` và `has_next`, lấy 51 dòng để biết.
+
+Job đối soát thì đi theo `id > :last_id`, tăng dần. Chừa lại vài phút cuối cho lượt sau: `id` được cấp trước khi commit, nên một giao dịch có id nhỏ hơn vẫn có thể hiện ra muộn hơn.
+
+`?page=` giữ thêm một thời gian, gắn header `Deprecation`, ghi log xem ai còn gọi. Tắt khi không còn ai, sau khi đã nhắn riêng những người cuối cùng.
 ::::
-
-## Tóm tắt
-
-- Idempotent nói về trạng thái server, không về response.
-- Retry tự động chỉ an toàn với method idempotent hoặc có Idempotency-Key.
-- OFFSET chậm và sót dòng; API công khai dùng cursor.
-- Cursor: khoá duy nhất, index khớp, cursor mờ, không tin dữ liệu trong cursor.
-- Sort chỉ qua whitelist, luôn có `id` tie-breaker.
-
-Đọc thêm: [Async job và Idempotency-Key](/posts/rest-api-async-job-va-idempotency-key).
 
 ## Từ vựng tiếng Anh
 
