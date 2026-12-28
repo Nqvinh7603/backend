@@ -171,7 +171,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
               )}
             </div>
           </section>
-          <div className="grid content-start gap-3.5">
+          <div className="pl-aside grid content-start gap-3.5">
             <section className="pl-side">
               <p className="text-lead text-foreground">{plan.weakTopics.length > 0 ? t.weakFirst(plan.weakTopics.map((id) => titles[id] ?? id).join(", ")) : t.noLevelTest}</p>
               {plan.weakTopics.length === 0 && (
@@ -201,18 +201,17 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
               </section>
             )}
           </div>
+          <section aria-labelledby="plan-all" className="pl-all">
+            <h2 id="plan-all" className="text-heading text-foreground">
+              {t.wholePlan}
+            </h2>
+            <ol className="pl-days">
+              {plan.plan.map((day) => (
+                <DayBlock key={day.day} day={day} plan={plan} {...rowProps} />
+              ))}
+            </ol>
+          </section>
         </div>
-
-        <section aria-labelledby="plan-all" className="mt-9">
-          <h2 id="plan-all" className="text-heading text-foreground">
-            {t.wholePlan}
-          </h2>
-          <ol className="pl-days">
-            {plan.plan.map((day) => (
-              <DayBlock key={day.day} day={day} plan={plan} {...rowProps} />
-            ))}
-          </ol>
-        </section>
       </StageBody>
     </StagePage>
   );
@@ -251,8 +250,8 @@ function DayBlock({ day, plan, ...rowProps }: { day: PlanDay; plan: PlanView } &
   const done = day.items.filter((item) => item.done).length;
   return (
     <li>
-      {/* Mở sẵn hôm nay và hai ngày tới; ngày khác bấm tên ngày để xem. */}
-      <details className="pl-block group" open={day.day >= plan.today && day.day < plan.today + 3} data-today={day.day === plan.today || undefined} data-done={(day.items.length > 0 && done === day.items.length) || undefined}>
+      {/* Việc hôm nay đã nằm ở khối đầu trang nên các ngày đều gập; chưa tới ngày đầu thì mở sẵn ngày 1. */}
+      <details className="pl-block group" open={plan.today < 1 && day.day === 1} data-today={day.day === plan.today || undefined} data-done={(day.items.length > 0 && done === day.items.length) || undefined}>
         <summary className="pl-block-head">
           <h3 className="flex-1 text-subhead tabular-nums">
             {t.dayNumber(day.day)} <span className="text-ui font-medium">{day.day === plan.today ? t.today : formatDay(day.date, locale)}</span>
@@ -380,16 +379,21 @@ function PlanForm({ locale, t, today, topics, initial, notebookPages, onCancel, 
         <legend className="mb-2 text-ui font-semibold text-foreground">{t.level}</legend>
         <div className="flex flex-wrap gap-2">
           {[null, ...TARGET_LEVELS].map((value) => (
-            <Button key={value ?? "auto"} type="button" variant={level === value ? "default" : "outline"} aria-pressed={level === value} onClick={() => setLevel(value)}>
+            <Button key={value ?? "auto"} type="button" variant="outline" className={cn(level === value && "border-primary bg-primary-light text-primary hover:bg-primary-light hover:text-primary")} aria-pressed={level === value} onClick={() => setLevel(value)}>
               {value ? t.levels[value] : t.levelAuto}
             </Button>
           ))}
         </div>
         {level === null && <p className="text-meta text-muted-foreground">{t.levelAutoHint}</p>}
       </fieldset>
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-ui font-semibold text-foreground">{t.topics}</legend>
-        <div className="pl-groups">
+      {/* Phần tuỳ chọn gập lại để nút lập lộ trình nằm ngay dưới hai mục bắt buộc. */}
+      <details className="group" open={Boolean(initial && initial.focusTopics.length > 0)}>
+        <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-ui font-semibold text-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
+          {t.topics}
+          <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <p className="mb-3 text-meta text-muted-foreground">{t.topicsHint}</p>
+        <div className="pl-groups" role="group" aria-label={t.topics}>
           {INTERVIEW_GROUPS.map((group) => (
             <div key={group.id} data-nb-book={coverOfGroup(group.id)} className="pl-group">
               <p className="pl-group-name">{group.title[locale]}</p>
@@ -404,8 +408,7 @@ function PlanForm({ locale, t, today, topics, initial, notebookPages, onCancel, 
             </div>
           ))}
         </div>
-        <p className="text-meta text-muted-foreground">{t.topicsHint}</p>
-      </fieldset>
+      </details>
       {problem && (
         <p role="alert" className="text-ui text-destructive">
           {problem}

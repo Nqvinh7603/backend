@@ -19,7 +19,7 @@
 .pl-run .pl-goal { background: var(--day); color: var(--day-ink); }
 .pl-goal svg { width: 20px; height: 20px; }
 
-.pl-top { display: grid; gap: 14px; }
+.pl-top { display: grid; align-items: start; gap: 14px; }
 .pl-today { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); }
 .pl-today-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; padding: 18px 20px 0; }
 .pl-today-body { padding: 4px 20px 10px; }
@@ -27,6 +27,7 @@
 .pl-side { border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 20px; }
 .pl-side[data-offer] { background: var(--muted); box-shadow: none; }
 
+.pl-all { min-width: 0; margin-top: 22px; }
 .pl-days { display: grid; align-items: start; gap: 12px; margin-top: 14px; }
 .pl-block { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
 .pl-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 16px; color: var(--foreground); cursor: pointer; list-style: none; outline-offset: -3px; }
@@ -53,9 +54,13 @@
   .pl-big .ps-big { font-size: 64px; line-height: 72px; }
   .pl-big .ps-unit { font-size: 22px; line-height: 32px; }
   .pl-big [data-word] { font-size: 48px; line-height: 72px; }
-  .pl-top { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  /* Cột phải chạy dọc cạnh cả hai khối bên trái, nên thẻ Hôm nay ngắn cũng không để lại khoảng trống. */
+  .pl-top { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .pl-aside { grid-column: 2; grid-row: 1 / span 2; }
+  .pl-all { grid-column: 1; grid-row: 2; }
+  .pl-days { grid-template-columns: minmax(0, 1fr); }
 }
 @container (min-width: 1100px) {
-  .pl-days { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pl-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
