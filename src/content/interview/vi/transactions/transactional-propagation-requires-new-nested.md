@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Propagation** quyết định method làm gì khi đã có transaction: **`REQUIRED`** tham gia, **`REQUIRES_NEW`** mở transaction **độc lập trên connection khác**, **`NESTED`** đặt **savepoint** (điểm quay lui).
+Propagation quyết định method làm gì khi đã có transaction: `REQUIRED` tham gia, `REQUIRES_NEW` mở transaction độc lập trên connection khác, `NESTED` đặt savepoint.
 
 ```mermaid
 flowchart TD
@@ -35,41 +35,37 @@ flowchart TD
   S --> R["Chỉ commit thật<br/>khi ngoài commit"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. REQUIRES_NEW commit riêng, hợp cho audit log.
 2. NESTED chỉ là savepoint, ngoài lỗi thì mất hết.
 3. REQUIRES_NEW giữ hai connection, dễ cạn pool.
 
-## 1. REQUIRES_NEW khác NESTED thế nào?
+## 1. `REQUIRES_NEW` giữ được audit log, `NESTED` thì không
 
-Giống viết nháp: REQUIRES_NEW là viết sang **tờ giấy khác** (giữ được dù tờ chính bị xé), NESTED là **đánh dấu trang** trên cùng tờ.
+`placeOrder` lưu đơn, gọi `auditService.log()`, rồi ném exception vì hết hàng. Nếu `log()` là `REQUIRES_NEW`, Spring treo transaction của đơn, mở transaction khác và commit ngay khi `log()` xong. Đơn rollback, dòng audit vẫn còn.
 
-| | REQUIRES_NEW | NESTED |
+Nếu `log()` là `NESTED`, nó chạy sau một savepoint trên cùng connection. `log()` lỗi thì chỉ quay về savepoint, nhưng cả đơn rollback thì audit mất theo. `JpaTransactionManager` mặc định không cho dùng `NESTED`; kiểu này chủ yếu dành cho JDBC.
+
+## 2. Bốn kiểu propagation còn lại
+
+| Kiểu | Đã có transaction | Chưa có |
 |---|---|---|
-| Connection | Mới | Dùng chung |
-| Ngoài lỗi sau đó | Phần trong vẫn còn | Mất cả phần trong |
-| Hỗ trợ | Mọi nơi | Chủ yếu JDBC |
+| `SUPPORTS` | tham gia | chạy không transaction |
+| `MANDATORY` | tham gia | ném exception |
+| `NOT_SUPPORTED` | treo lại | chạy không transaction |
+| `NEVER` | ném exception | chạy không transaction |
 
-## 2. `UnexpectedRollbackException` từ đâu ra?
+## 3. Nuốt exception của method trong gây `UnexpectedRollbackException`
 
-1. Method trong (`REQUIRED`) ném RuntimeException: **cả transaction** bị đánh dấu chỉ được rollback.
-2. Method ngoài bắt exception rồi chạy tiếp.
-3. Lúc commit, Spring rollback và ném `UnexpectedRollbackException`.
+Method trong chạy `REQUIRED` và ném `RuntimeException`, Spring đánh dấu cả transaction chỉ được rollback. Method ngoài bắt exception rồi chạy tiếp, tới lúc commit mới nhận `UnexpectedRollbackException`. Hãy để exception đi ra, hoặc cho phần được phép lỗi chạy `REQUIRES_NEW`.
 
-Sửa: đừng nuốt exception, hoặc dùng `REQUIRES_NEW`/`NESTED` cho phần được phép lỗi riêng.
+## 4. `REQUIRES_NEW` cần hai connection cho một request
 
-## 3. REQUIRES_NEW nguy hiểm gì?
-
-Mỗi request giữ **hai connection** cùng lúc. Pool 10, có 10 request cùng giữ connection ngoài và chờ connection thứ hai: **tất cả treo**. Tránh dùng trên đường nóng.
+Pool có 10 connection, 10 request cùng giữ connection ngoài và cùng xin cái thứ hai. Không ai trả nên tất cả chờ tới khi HikariCP báo timeout, mặc định 30 giây. Đừng dùng kiểu này ở API có nhiều request.
 
 ## Câu hỏi nối tiếp
 
-- **`MANDATORY` dùng khi nào?** Khi method bắt buộc phải được gọi trong transaction có sẵn.
-- **`NOT_SUPPORTED` để làm gì?** Treo transaction ngoài để method chạy không transaction; connection và khoá bên ngoài vẫn bị giữ, nên không hợp cho việc chậm.
-- **Bẫy:** "NESTED là transaction con độc lập." Nó chỉ là một savepoint.
+- **`MANDATORY` dùng khi nào?** Khi method phải chạy trong transaction có sẵn, như bước trừ tiền của lệnh chuyển khoản.
+- **`NOT_SUPPORTED` có hợp cho việc chậm không?** Không; connection và khoá của transaction ngoài vẫn bị giữ.
+- **Bẫy:** Coi `NESTED` là transaction con độc lập thì sẽ mất dữ liệu tưởng đã lưu, vì nó chỉ commit cùng transaction ngoài.

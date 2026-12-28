@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`readOnly = true` là **gợi ý tối ưu**: Hibernate **bỏ snapshot, không flush**, DB chạy transaction **READ ONLY**. Sửa entity trong đó thì **mất lặng lẽ**.
+`readOnly = true` là gợi ý tối ưu: Hibernate bỏ snapshot, không tự flush, database chạy transaction chỉ đọc. Sửa entity sẽ mất mà không báo lỗi.
 
 | Tầng | `readOnly = true` làm gì |
 |---|---|
@@ -38,15 +38,9 @@ quiz:
 2. Sửa entity: không lỗi, không lưu.
 3. Không tự đọc replica; phải tự định tuyến.
 
-## 1. Nó tiết kiệm được gì?
+## 1. Gọi `setName` trong transaction readOnly không sinh UPDATE
 
-Giống mượn sách đọc tại chỗ: thủ thư không cần ghi lại tình trạng sách lúc đưa, vì bạn không mang về.
-
-- **Snapshot**: bình thường Hibernate giữ bản sao mỗi entity để so lúc flush; readOnly thì bỏ.
-- **Flush**: không flush, không so từng field lúc commit.
-- Danh sách 10.000 entity thì khác biệt thấy rõ ở heap và CPU.
-
-## 2. Ghi trong transaction readOnly thì sao?
+Người dùng đổi tên, API trả 200, tải lại trang vẫn thấy tên cũ. Log không có lỗi nào, vì method bị gắn nhầm `readOnly`:
 
 ```java
 @Transactional(readOnly = true)
@@ -56,12 +50,18 @@ public void rename(long id, String name) {
 // native UPDATE trên PostgreSQL: ERROR: cannot execute UPDATE in a read-only transaction
 ```
 
-## 3. Có tự đọc từ replica không?
+Spring đặt flush mode thành `MANUAL` nên lúc commit Hibernate không flush. Database không nhận câu ghi nào để từ chối. Native UPDATE thì xuống tới database và bị báo lỗi.
 
-Không. Cần `AbstractRoutingDataSource` đọc `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, bọc trong `LazyConnectionDataSourceProxy` để lấy connection sau khi cờ readOnly đã được đặt.
+## 2. Hibernate bỏ snapshot khi chỉ đọc
+
+Bình thường, mỗi entity được load kèm một bản sao giá trị gốc, và lúc flush Hibernate so từng field với bản đó. Load 10.000 entity thì có thêm 10.000 bản sao trong heap. Với readOnly, cả bản sao lẫn bước so sánh đều bỏ được. Entity vẫn nằm trong persistence context, nên danh sách lớn vẫn cần phân trang.
+
+## 3. Đọc replica cần `AbstractRoutingDataSource`
+
+Routing DataSource gọi `TransactionSynchronizationManager.isCurrentTransactionReadOnly()` để chọn primary hay replica. Bọc nó trong `LazyConnectionDataSourceProxy`, để connection chỉ được lấy khi có câu SQL đầu tiên, lúc cờ readOnly đã đặt xong. Thiếu lớp bọc này, transaction readOnly vẫn có thể vào primary.
 
 ## Câu hỏi nối tiếp
 
 - **Method readOnly được gọi từ method ghi?** Nó nhập transaction bên ngoài (`REQUIRED`), cờ readOnly bị bỏ qua.
-- **Đặt ở đâu cho gọn?** `@Transactional(readOnly = true)` ở class service, method ghi ghi đè bằng `@Transactional`; `SimpleJpaRepository` của Spring Data làm đúng vậy.
-- **Bẫy:** "readOnly chặn mọi lệnh ghi." Sửa entity chỉ mất lặng lẽ; xem thêm [dirty checking và flush](https://steelreed.com/interview/jpa-hibernate/jpa-dirty-checking-flush-commit/).
+- **Đặt ở đâu cho gọn?** `@Transactional(readOnly = true)` ở class service, method ghi khai lại `@Transactional`; `SimpleJpaRepository` của Spring Data cũng làm vậy.
+- **Bẫy:** Dùng readOnly làm hàng rào chặn ghi thì lỗi sửa entity sẽ không ai thấy, chỉ có dữ liệu không được lưu. Xem thêm [dirty checking và flush](https://steelreed.com/interview/jpa-hibernate/jpa-dirty-checking-flush-commit/).

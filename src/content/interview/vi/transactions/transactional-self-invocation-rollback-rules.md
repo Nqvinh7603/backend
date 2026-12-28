@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Transactional` chạy qua **proxy** (lớp bọc ngoài bean), nên gọi method trong cùng class (`this.save()`) **bỏ qua proxy** và không có transaction. Mặc định chỉ rollback với **`RuntimeException` và `Error`**: checked exception **vẫn commit**.
+`@Transactional` chạy qua proxy (lớp bọc ngoài bean), nên gọi method trong cùng class không mở transaction. Mặc định chỉ `RuntimeException` và `Error` làm rollback.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,15 @@ flowchart TD
   S["this.place trong class"] -->|"bỏ qua proxy"| N["Không có transaction"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Gọi `this.method()` thì không có transaction.
 2. Checked exception mặc định vẫn commit.
 3. `timeout` không ngắt code Java đang chạy.
 
-## 1. Self-invocation trông thế nào?
+## 1. `this::place` bỏ qua proxy nên không có transaction
 
-Giống gọi thẳng vào phòng giám đốc mà không qua lễ tân: lễ tân (proxy) không biết nên không ghi sổ.
+`place` ghi đơn hàng rồi ghi các dòng hàng. Bước thứ hai lỗi, đáng lẽ đơn phải rollback, nhưng nó vẫn nằm trong database:
 
 ```java
 @Service class OrderService {
@@ -57,22 +52,20 @@ Giống gọi thẳng vào phòng giám đốc mà không qua lễ tân: lễ t�
 }
 ```
 
-Sửa: **tách sang bean khác** hoặc dùng `TransactionTemplate`. Method `private` cũng bị bỏ qua.
+Transaction do proxy mở, mà `this` là object thật nằm sau proxy. Chuyển `place` sang bean khác, hoặc bọc đoạn code bằng `TransactionTemplate`. Method `private` cũng bị bỏ qua vì proxy không chặn được nó.
 
-## 2. Quy tắc rollback ra sao?
+## 2. `IOException` vẫn commit nếu không khai `rollbackFor`
 
-- **RuntimeException, Error**: rollback.
-- **Checked exception** (như `IOException`): commit, trừ khi `rollbackFor = Exception.class`. Đổi cho cả app (Spring 6.2+): `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
-- **Bắt exception rồi nuốt**: không rollback.
+Method lưu đơn xong, xuất file hoá đơn thì ném `IOException`. Đây là checked exception nên Spring vẫn commit, người dùng thấy lỗi mà đơn đã lưu. Khai `rollbackFor = Exception.class`, hoặc từ Spring 6.2 đổi cho cả app bằng `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
 
-## 3. readOnly, timeout làm gì?
+Nếu method tự bắt exception rồi chỉ ghi log, proxy không thấy lỗi nào và cũng commit.
 
-- **`readOnly = true`**: Hibernate bỏ kiểm tra thay đổi; **không tự** sang replica, phải tự cấu hình định tuyến.
-- **`timeout`**: chỉ áp lên câu SQL, **không dừng** vòng lặp Java.
-- Cả hai chỉ có tác dụng ở nơi **transaction bắt đầu**.
+## 3. `timeout` và `readOnly` chỉ có tác dụng ở nơi mở transaction
+
+Đặt `timeout = 5` rồi chạy vòng lặp Java 8 giây thì vòng lặp vẫn chạy hết. Giới hạn này áp lên câu SQL, nên câu SQL kế tiếp mới báo lỗi. `readOnly = true` làm Hibernate bỏ kiểm tra thay đổi, nhưng không tự chuyển sang replica. Method tham gia một transaction có sẵn thì hai giá trị này của nó bị bỏ qua.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt `@Transactional` ở controller được không?** Được nhưng không nên; đặt ở service cho ranh giới rõ.
+- **Đặt `@Transactional` ở controller được không?** Được nhưng không nên; transaction sẽ kéo dài hơn phần cần ghi. Đặt ở service.
 - **Gọi Kafka/HTTP sau khi lưu?** `@TransactionalEventListener(phase = AFTER_COMMIT)` nếu mất được; không được mất thì outbox.
-- **Bẫy:** "Có exception là rollback." Checked exception mặc định vẫn commit.
+- **Bẫy:** Thấy exception trong log chưa có nghĩa là đã rollback. Checked exception mặc định vẫn commit, nên retry có thể tạo đơn thứ hai.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Each row has a **`version` column bumped on every write**. The UPDATE includes **the old version as a condition**: if someone wrote first, **0 rows** change and JPA throws `OptimisticLockException`.
+Every write bumps the `version` column by one. The UPDATE uses the version you read as a condition; if someone wrote first, 0 rows change and JPA throws `OptimisticLockException`.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,15 @@ flowchart TD
   W2 -->|"0 rows"| E["OptimisticLockException<br/>reload or retry"]
 ```
 
-
 **3 points to say:**
 
 1. `@Version` + `WHERE version = ?`, 0 rows means conflict.
 2. Use an integer, not a timestamp.
 3. Bulk UPDATEs don't bump the version.
 
-## 1. What SQL does it produce?
+## 1. `WHERE version = 7` stops the second writer
 
-Like editing a shared document with numbered versions: you edit version 7, but someone already saved version 8, so yours is rejected.
+Two staff members open booking 42 and both get `version = 7`. The first clicks "paid", and Hibernate uses `@Version` to generate the UPDATE:
 
 ```java
 @Entity class Booking { @Id Long id; @Version Long version; }
@@ -54,16 +53,22 @@ UPDATE booking SET status = 'PAID', version = 8
 WHERE id = 42 AND version = 7;   -- 0 rows → conflict
 ```
 
-## 2. What about a form edited over several requests?
+The first writer changes 1 row. The second one's statement also asks for version 7, but the row is now at 8, so it matches 0 rows. Nobody holds a lock between reading and writing.
 
-Send the `version` (or an **ETag**) to the client; it sends it back when saving (`If-Match` header); a mismatch returns **409/412** so the user reloads.
+## 2. A timestamp can repeat across two writes
 
-## 3. What's the trap with bulk UPDATEs?
+MySQL's `DATETIME` is only precise to the second by default. Two writes within one second leave the same value, so the later writer still passes the condition and wipes out the other change. Servers whose clocks disagree cause trouble too. An integer that goes up by one per write doesn't depend on any clock.
 
-A `@Modifying` bulk UPDATE **doesn't bump the version** and skips listeners. Add `SET version = version + 1` and a status condition yourself, or someone holding the old version can still overwrite.
+## 3. An edit form has to carry the version through the client
+
+Return the `version` (or an ETag) with the data and have the client send it back on save. The server compares it with the version in the database and answers 409 on a mismatch, or 412 if the client uses the `If-Match` header. Skip that comparison and the save request loads the newest version itself, so it can still overwrite.
+
+## 4. A bulk UPDATE doesn't bump the version
+
+An UPDATE in `@Modifying` goes straight to the database, past `@Version` and entity listeners. Add `version = version + 1` yourself, or someone holding the old version can still overwrite the row.
 
 ## Follow-up questions
 
-- **What to do on `OptimisticLockException`?** Retry if the work can be recomputed, or return 409. In Spring you catch it as `ObjectOptimisticLockingFailureException`.
+- **What do you do with the conflict error?** Retry in a new transaction if the work can be recomputed, or return 409. In Spring the exception is `ObjectOptimisticLockingFailureException`.
 - **High contention?** Retries pile up; switch to an atomic UPDATE or a pessimistic lock.
-- **Trap:** "`@Version` protects every write path." Only writes through the entity check the version.
+- **Trap:** `@Version` only protects writes made through the entity. A job running hand-written SQL still overwrites data with no exception at all.

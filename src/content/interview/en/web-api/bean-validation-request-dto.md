@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@Valid`** with `@NotBlank`, `@Email` stops **badly shaped** data at the door and returns `400`. Preventing duplicates has to be done by the **database's `UNIQUE` constraint**.
+`@Valid` with `@NotBlank` and `@Email` stops badly formed data and returns `400`. It doesn't know what the database holds, so preventing duplicates takes a `UNIQUE` constraint.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   DB -->|"duplicate"| E2["409 Conflict"]
 ```
 
-
 **3 points to say:**
 
-1. `@Valid` only checks shape.
+1. `@Valid` only checks format.
 2. Business rules live in the service.
 3. The real duplicate guard is `UNIQUE` in the DB.
 
-## 1. How do you validate a DTO?
+## 1. `@Valid` returns `400` before the controller method runs
 
-Like a guard checking tickets at the door: he only checks the ticket looks right; whether the seat is free is someone else's job.
+A client sends `{"email": "", "password": "123"}` to this endpoint:
 
 ```java
 public record CreateUserRequest(
@@ -54,16 +53,20 @@ public record CreateUserRequest(
 ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... } // bad → 400
 ```
 
-## 2. With `existsByEmail`, why still need UNIQUE?
+Jackson turns the JSON into the record, then Spring checks the annotations. The email is empty and the password has 3 characters, so both fields fail, the client gets `400` and the body of `create` never runs. Leave out `@Valid` and the annotations in the record aren't checked, so bad data goes straight to the service.
 
-Two requests with the same email at the same time can **both pass `existsByEmail`** and both insert. Only a **`UNIQUE` index** stops it for sure; catch `DataIntegrityViolationException` and return **`409`**.
+## 2. `existsByEmail` can't stop two simultaneous requests
 
-## 3. One DTO for create and update?
+A user double-clicks the sign-up button. Both requests call `existsByEmail` before either has committed, both get `false`, and both insert. Only a `UNIQUE` index stops the second insert. Spring throws `DataIntegrityViolationException`, and you turn it into a `409`.
 
-Better to **split into two DTOs** (`CreateUserRequest`, `UpdateUserRequest`): the rules stay clear and changing one doesn't affect the other. Validation groups can share one class but are hard to read.
+Do that in a `@RestControllerAdvice`, because with JPA the error may only show up at commit, after the service code has finished. Keep `existsByEmail` too, so most people get a clear message.
+
+## 3. Separate DTOs for create and update
+
+Creating an account requires a password; editing a profile doesn't. With one shared DTO, `@NotBlank` on `password` is always wrong for one of them. Write two records and accept a few repeated fields. Validation groups can keep it in one class but are harder to read.
 
 ## Follow-up questions
 
 - **Validating path and query params?** Spring 6.1+ (Boot 3.2+) checks `@Min` on a `@RequestParam` by itself and returns `400`; older versions need `@Validated` on the class.
-- **How do you return nice errors?** A `@RestControllerAdvice` catches validation errors and returns a `{field, message}` list.
-- **Trap:** "The frontend already validates." Anyone can call the API directly; the server must check too.
+- **How do you return the errors to the client?** A `@RestControllerAdvice` catches validation errors and returns a `{field, message}` list.
+- **Trap:** The server must validate even when the frontend form already does. Anyone can call the API directly with `curl` and send bad data.

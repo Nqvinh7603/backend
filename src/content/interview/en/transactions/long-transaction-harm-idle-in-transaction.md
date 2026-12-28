@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A long transaction **holds locks**, **holds a connection** and drains the pool, and **keeps an old snapshot** so the database can't clean up. **"Idle in transaction"** means you ran `BEGIN` and then just sat there.
+A long transaction holds locks, holds a connection and pins an old snapshot. "Idle in transaction" is a session that has opened a transaction but is running no SQL right now.
 
 ```mermaid
 flowchart TD
@@ -33,35 +33,38 @@ flowchart TD
   L --> S["Pins MVCC snapshot<br/>undo, dead tuples grow"]
 ```
 
-
 **3 points to say:**
 
 1. Three harms: locks, connections, old snapshots.
 2. A read-only transaction still does harm.
 3. Wrap only the SQL; external API calls go outside.
 
-## 1. What exactly goes wrong?
+## 1. An HTTP call inside the transaction holds the lock and connection for an extra second
 
-Like holding the lift door to finish a phone call: one person waits, the whole queue behind is stuck.
+```java
+@Transactional
+public void pay(long orderId) {
+    orderRepo.markPaying(orderId);   // UPDATE, locks the row
+    paymentClient.charge(orderId);   // 1 s of HTTP, transaction still open
+}
+```
 
-- **Locks**: an UPDATE early in the transaction holds its row lock until commit.
-- **Connections**: pool of 10, each transaction holds one for 1 second because of an HTTP call, so you serve only **~10 requests/second**.
-- **Old snapshot**: MySQL can't purge undo, PostgreSQL VACUUM can't remove dead rows, tables bloat.
+The UPDATE takes a few milliseconds, but its row lock lasts until commit, so anyone else changing this order also waits out the HTTP call. The connection isn't back in the pool either. With 10 connections, each held for 1 second per request, the service tops out at about 10 requests per second while the database sits idle.
 
-## 2. Where does idle in transaction come from?
+## 2. With autocommit off, the session goes "idle in transaction"
 
-With `@Transactional`, Spring **turns off autocommit**: every statement belongs to one transaction until commit. If the code does something else midway (calls an API, waits for a user), the session sits "idle in transaction".
+With autocommit on, every statement is its own transaction. On entering a `@Transactional` method, Spring turns autocommit off and the statements that follow share one transaction until commit. While `charge` waits on HTTP, PostgreSQL lists the session as `idle in transaction`; look for it in `pg_stat_activity`. On MySQL, check `information_schema.innodb_trx`.
 
-Find it: `pg_stat_activity` with `state = 'idle in transaction'` (PostgreSQL), `information_schema.innodb_trx` (MySQL).
+## 3. An old snapshot blocks purge and VACUUM
 
-## 3. How do you prevent it?
+The database must keep any row version that an open snapshot might still read. InnoDB can't purge that undo log, and PostgreSQL's VACUUM has to leave the dead rows in place, so tables keep growing.
 
-- The transaction **wraps only SQL**; external I/O happens before or after.
-- Set `idle_in_transaction_session_timeout` (PostgreSQL).
-- Alert when a transaction runs over N seconds.
+## 4. Moving the HTTP call out of the transaction
+
+Save a "paying" status and commit, make the HTTP call, then open a second transaction to record the result. The price is a job that picks up orders left stuck when the app dies between the two steps. On PostgreSQL, also set `idle_in_transaction_session_timeout` to end forgotten sessions.
 
 ## Follow-up questions
 
-- **Catch connections held too long?** HikariCP `leakDetectionThreshold`.
-- **Calling an external API after saving?** Call it after commit, or write to an outbox.
-- **Trap:** "A read-only transaction is harmless." It still holds a connection and an old snapshot.
+- **How do you find code that holds connections too long?** Turn on HikariCP's `leakDetectionThreshold`; the log shows a stack trace of where the connection was borrowed.
+- **Calling an external API after saving?** Call it after commit, or write to an outbox if the call must not be lost.
+- **Trap:** A read-only transaction that runs long still drains the pool, and under REPEATABLE READ it also keeps its old snapshot until it ends.

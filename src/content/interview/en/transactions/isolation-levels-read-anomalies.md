@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **isolation level** decides **how much of other transactions' changes** you see: higher means fewer bad reads but slower. Defaults: **PostgreSQL READ COMMITTED**, **MySQL REPEATABLE READ**.
+The isolation level decides how much of other transactions' changes you see; higher levels are slower. PostgreSQL defaults to READ COMMITTED, InnoDB to REPEATABLE READ.
 
 ```mermaid
 flowchart TD
@@ -33,22 +33,19 @@ flowchart TD
   RR -->|"blocks every anomaly"| S["SERIALIZABLE"]
 ```
 
-
 **3 points to say:**
 
 1. Dirty: reading uncommitted data.
 2. Non-repeatable: the same row reads differently.
 3. Phantom: the same filter returns a different set of rows.
 
-## 1. What are the three bad reads?
+## 1. Three bad reads when two transactions overlap
 
-Like reading a notice board someone is editing: sometimes you see a draft, sometimes the text changed when you look again, sometimes a new line appears.
+Transaction B takes 200 out of an account holding 500 and hasn't committed, yet A already reads 300. If B rolls back, A has just used a balance that never existed. That is a dirty read.
 
-- **Dirty read**: you see someone's **uncommitted** data (which may be undone).
-- **Non-repeatable read**: reading **the same row** again gives a new value.
-- **Phantom read**: counting **the same filter** again shows extra or missing rows.
+If A reads 500, B commits, and A reads the same row again and gets 300, that is a non-repeatable read. A phantom read happens to a set of rows. A counts `WHERE status = 'NEW'` and gets 5, B adds an order and commits, and A's second count is 6.
 
-## 2. Which level blocks which?
+## 2. Which isolation level blocks which anomaly
 
 | Level | Dirty | Non-repeatable | Phantom |
 |---|---|---|---|
@@ -57,12 +54,14 @@ Like reading a notice board someone is editing: sometimes you see a draft, somet
 | REPEATABLE READ | Blocked | Blocked | Standard allows; MySQL, PG block |
 | SERIALIZABLE | Blocked | Blocked | Blocked |
 
-## 3. How do you set it safely?
+PostgreSQL has no dirty reads at any level: ask for READ UNCOMMITTED and it behaves like READ COMMITTED.
 
-Use `@Transactional(isolation = ...)` **per transaction**. Don't `SET SESSION` with a connection pool: the connection goes back to the pool still carrying that setting.
+## 3. Set isolation per transaction and avoid `SET SESSION`
+
+If a report needs two SELECTs to agree, put `@Transactional(isolation = Isolation.REPEATABLE_READ)` on that one method. Spring restores the connection's previous level when the transaction ends. If you run `SET SESSION` yourself, the connection returns to the pool with the new level, and the next request to borrow it runs at the wrong one.
 
 ## Follow-up questions
 
-- **Make the whole system SERIALIZABLE?** No; choose per use case and lock explicitly where needed.
-- **What does the standard table miss?** Lost update and write skew, the two most common bugs.
-- **Trap:** "REPEATABLE READ is safe from every race." Lost update and write skew can still happen.
+- **Make the whole system SERIALIZABLE?** No; transactions would wait on each other or be aborted more often. Use it only where the business case needs it.
+- **What does the standard table miss?** Lost update and write skew, both common when code reads first and writes later.
+- **Trap:** REPEATABLE READ doesn't stop every race. Write skew still gets through; lost updates still happen on InnoDB, while PostgreSQL raises an error and makes you rerun the transaction.

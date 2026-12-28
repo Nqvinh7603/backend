@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Transaction dài **giữ khoá**, **giữ connection** làm cạn pool, và **giữ bản chụp cũ** nên database không dọn được. **"Idle in transaction"** là đã `BEGIN` rồi ngồi chờ.
+Transaction dài giữ khoá, giữ connection và ghim snapshot cũ. "Idle in transaction" là session đã mở transaction nhưng đang không chạy câu SQL nào.
 
 ```mermaid
 flowchart TD
@@ -33,39 +33,38 @@ flowchart TD
   L --> S["Ghim snapshot MVCC<br/>undo, dead tuple phình"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
-1. Ba hại: khoá, connection, bản chụp cũ.
+1. Ba hại: khoá, connection, snapshot cũ.
 2. Transaction chỉ đọc vẫn gây hại.
 3. Chỉ bọc câu SQL, gọi API ngoài để bên ngoài.
 
-## 1. Hại cụ thể thế nào?
+## 1. Gọi HTTP trong transaction giữ khoá và connection thêm một giây
 
-Giống giữ cửa thang máy để nói điện thoại: chỉ một người chờ mà cả hàng phía sau kẹt theo.
+```java
+@Transactional
+public void pay(long orderId) {
+    orderRepo.markPaying(orderId);   // UPDATE, khoá dòng
+    paymentClient.charge(orderId);   // HTTP 1 giây, transaction vẫn mở
+}
+```
 
-- **Khoá**: UPDATE đầu transaction giữ khoá dòng tới khi commit.
-- **Connection**: pool 10 connection, mỗi transaction giữ 1 giây vì gọi HTTP thì chỉ phục vụ **~10 request/giây**.
-- **Bản chụp cũ**: MySQL không dọn undo, PostgreSQL VACUUM không dọn được dòng chết, bảng phình to.
+Câu UPDATE chạy vài mili giây, nhưng khoá dòng được giữ tới lúc commit, nên ai cần sửa đơn này phải chờ cả lời gọi HTTP. Connection cũng chưa về pool. Pool 10 connection, mỗi request giữ một cái 1 giây thì service chỉ chạy được khoảng 10 request mỗi giây, dù database đang rảnh.
 
-## 2. Idle in transaction từ đâu ra?
+## 2. Autocommit tắt nên session đứng "idle in transaction"
 
-Khi có `@Transactional`, Spring **tắt autocommit**: mọi câu nằm trong một transaction tới khi commit. Code làm việc khác giữa chừng (gọi API, chờ người dùng) thì session đứng "idle in transaction".
+Khi autocommit bật, mỗi câu SQL tự là một transaction. Vào method `@Transactional`, Spring tắt autocommit và các câu SQL chung một transaction. Trong lúc `charge` chờ HTTP, PostgreSQL ghi session này là `idle in transaction`; tìm nó trong `pg_stat_activity`. MySQL thì xem `information_schema.innodb_trx`.
 
-Tìm: `pg_stat_activity` với `state = 'idle in transaction'` (PostgreSQL), `information_schema.innodb_trx` (MySQL).
+## 3. Snapshot cũ chặn purge và VACUUM
 
-## 3. Phòng ngừa?
+Database phải giữ những phiên bản dòng mà snapshot đang mở còn có thể đọc. InnoDB không dọn được undo log, còn VACUUM của PostgreSQL phải chừa dòng chết lại, nên bảng to dần.
 
-- Transaction **chỉ bao câu SQL**; I/O ngoài làm trước hoặc sau.
-- Đặt `idle_in_transaction_session_timeout` (PostgreSQL).
-- Cảnh báo khi transaction quá N giây.
+## 4. Tách lời gọi HTTP ra khỏi transaction
+
+Ghi trạng thái "đang thanh toán" rồi commit, gọi HTTP, sau đó mở transaction thứ hai để ghi kết quả. Đổi lại, bạn phải có job xử lý đơn kẹt khi app chết giữa hai bước. Trên PostgreSQL nên đặt thêm `idle_in_transaction_session_timeout` để ngắt session bị bỏ quên.
 
 ## Câu hỏi nối tiếp
 
-- **Bắt connection bị giữ quá lâu?** HikariCP `leakDetectionThreshold`.
-- **Gọi API ngoài sau khi lưu?** Gọi sau commit, hoặc ghi outbox.
-- **Bẫy:** "Transaction chỉ đọc thì vô hại." Nó vẫn giữ connection và bản chụp cũ.
+- **Tìm code giữ connection quá lâu thế nào?** Bật `leakDetectionThreshold` của HikariCP; log sẽ có stack trace chỗ mượn connection.
+- **Gọi API ngoài sau khi lưu?** Gọi sau commit, hoặc ghi outbox nếu không được phép mất.
+- **Bẫy:** Transaction chỉ đọc vẫn làm cạn pool nếu chạy lâu, và ở REPEATABLE READ nó còn giữ snapshot cũ tới lúc kết thúc.

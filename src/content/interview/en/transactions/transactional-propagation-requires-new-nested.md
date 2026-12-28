@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Propagation** decides what a method does when a transaction already exists: **`REQUIRED`** joins it, **`REQUIRES_NEW`** opens an **independent one on another connection**, **`NESTED`** sets a **savepoint** (a point to roll back to).
+Propagation decides what a method does when a transaction already exists: `REQUIRED` joins it, `REQUIRES_NEW` opens an independent one on another connection, `NESTED` sets a savepoint.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,37 @@ flowchart TD
   S --> R["Really commits only<br/>when outer commits"]
 ```
 
-
 **3 points to say:**
 
 1. REQUIRES_NEW commits on its own; good for audit logs.
 2. NESTED is just a savepoint; if the outer fails, all is lost.
 3. REQUIRES_NEW holds two connections and can drain the pool.
 
-## 1. How do REQUIRES_NEW and NESTED differ?
+## 1. `REQUIRES_NEW` keeps the audit log, `NESTED` doesn't
 
-Like drafting: REQUIRES_NEW writes on **a separate sheet** (kept even if the main one is torn up), NESTED puts **a bookmark** on the same sheet.
+`placeOrder` saves an order, calls `auditService.log()`, then throws because stock ran out. If `log()` is `REQUIRES_NEW`, Spring suspends the order's transaction, opens another and commits it as soon as `log()` returns. The order rolls back and the audit row stays.
 
-| | REQUIRES_NEW | NESTED |
+If `log()` is `NESTED`, it runs after a savepoint on the same connection. A failure in `log()` only goes back to the savepoint, but when the whole order rolls back the audit row goes with it. `JpaTransactionManager` doesn't allow `NESTED` by default; it is mainly for JDBC.
+
+## 2. The other four propagation types
+
+| Type | Transaction exists | None yet |
 |---|---|---|
-| Connection | New | Shared |
-| Outer fails later | Inner part stays | Inner part lost too |
-| Support | Everywhere | Mainly JDBC |
+| `SUPPORTS` | joins | runs without one |
+| `MANDATORY` | joins | throws |
+| `NOT_SUPPORTED` | suspends it | runs without one |
+| `NEVER` | throws | runs without one |
 
-## 2. Where does `UnexpectedRollbackException` come from?
+## 3. Swallowing the inner exception causes `UnexpectedRollbackException`
 
-1. The inner method (`REQUIRED`) throws a RuntimeException: **the whole transaction** is marked rollback-only.
-2. The outer method catches it and carries on.
-3. At commit, Spring rolls back and throws `UnexpectedRollbackException`.
+The inner method runs as `REQUIRED` and throws a `RuntimeException`, so Spring marks the whole transaction rollback-only. The outer method catches the exception, carries on, and gets `UnexpectedRollbackException` at commit. Let the exception out, or run the part that is allowed to fail as `REQUIRES_NEW`.
 
-Fix: don't swallow the exception, or use `REQUIRES_NEW`/`NESTED` for the part allowed to fail alone.
+## 4. `REQUIRES_NEW` needs two connections per request
 
-## 3. Why is REQUIRES_NEW dangerous?
-
-Each request holds **two connections** at once. Pool of 10, 10 requests each holding an outer connection and waiting for a second: **everything hangs**. Avoid it on hot paths.
+Take a pool of 10 connections and 10 requests that each hold an outer connection and ask for a second. Nobody gives one back, so all of them wait until HikariCP times out, 30 seconds by default. Keep it off APIs with heavy traffic.
 
 ## Follow-up questions
 
-- **When is `MANDATORY` used?** When a method must be called inside an existing transaction.
-- **What is `NOT_SUPPORTED` for?** Suspending the outer transaction so the method runs without one; the outer connection and locks stay held, so it doesn't suit slow work.
-- **Trap:** "NESTED is an independent child transaction." It's only a savepoint.
+- **When is `MANDATORY` used?** When a method is only correct if the caller has opened a transaction, such as the debit step of a transfer.
+- **Does `NOT_SUPPORTED` suit slow work?** No; the outer transaction's connection and locks stay held.
+- **Trap:** Treat `NESTED` as an independent child transaction and you lose data you thought was saved, because it only commits together with the outer one.

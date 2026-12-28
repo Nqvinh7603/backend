@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`@Transactional` works through a **proxy** (a wrapper around the bean), so calling a method in the same class (`this.save()`) **bypasses the proxy** and gets no transaction. By default it rolls back only on **`RuntimeException` and `Error`**: checked exceptions **still commit**.
+`@Transactional` works through a proxy (a wrapper around the bean), so calling a method in the same class opens no transaction. By default only `RuntimeException` and `Error` cause a rollback.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   S["this.place in class"] -->|"skips proxy"| N["No transaction"]
 ```
 
-
 **3 points to say:**
 
 1. `this.method()` gets no transaction.
 2. Checked exceptions commit by default.
 3. `timeout` doesn't stop running Java code.
 
-## 1. What does self-invocation look like?
+## 1. `this::place` skips the proxy, so there is no transaction
 
-Like walking straight into the manager's office past reception: reception (the proxy) never knows, so nothing is logged.
+`place` writes the order and then its lines. The second step fails and the order should roll back, yet it is still in the database:
 
 ```java
 @Service class OrderService {
@@ -53,22 +52,20 @@ Like walking straight into the manager's office past reception: reception (the p
 }
 ```
 
-Fix: **move it to another bean** or use `TransactionTemplate`. `private` methods are skipped too.
+The proxy opens the transaction, and `this` is the real object behind it. Move `place` to another bean, or wrap the code in a `TransactionTemplate`. `private` methods are skipped as well, because the proxy can't intercept them.
 
-## 2. What are the rollback rules?
+## 2. `IOException` still commits unless you declare `rollbackFor`
 
-- **RuntimeException, Error**: roll back.
-- **Checked exception** (like `IOException`): commits, unless `rollbackFor = Exception.class`. App-wide (Spring 6.2+): `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
-- **Catching and swallowing the exception**: no rollback.
+A method saves an order, then throws an `IOException` while exporting the invoice file. That is a checked exception, so Spring commits: the user sees an error but the order is saved. Declare `rollbackFor = Exception.class`, or since Spring 6.2 change it for the whole app with `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
 
-## 3. What do readOnly and timeout do?
+If the method catches the exception itself and only logs it, the proxy sees no error and commits too.
 
-- **`readOnly = true`**: Hibernate skips change checks; it does **not** route to a replica by itself, you configure that.
-- **`timeout`**: applies only to SQL statements, it **doesn't stop** a Java loop.
-- Both only take effect where **the transaction starts**.
+## 3. `timeout` and `readOnly` only count where the transaction starts
+
+Set `timeout = 5`, run a Java loop for 8 seconds, and the loop still finishes. The limit applies to SQL, so it is the next statement that fails. `readOnly = true` makes Hibernate skip change checks but doesn't switch to a replica. When a method joins an existing transaction, its own values for these two are ignored.
 
 ## Follow-up questions
 
-- **Can I put `@Transactional` on a controller?** You can, but don't; put it on the service for a clear boundary.
+- **Can I put `@Transactional` on a controller?** You can, but don't; the transaction then lasts longer than the writes need. Put it on the service.
 - **Calling Kafka/HTTP after saving?** `@TransactionalEventListener(phase = AFTER_COMMIT)` if losing it is acceptable; otherwise an outbox.
-- **Trap:** "Any exception means rollback." Checked exceptions commit by default.
+- **Trap:** An exception in the log doesn't mean the data was rolled back. Checked exceptions commit by default, so a retry can create a second order.
