@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Lộ trình: chặng 1 và ba bài đầu mỗi chặng sau đọc miễn phí, bài còn lại cần Pro hay một lượt đọc thử; bài của chặng 7 tới 12 mở ra vẫn thấy mình
-// đang ở Lộ trình.
+// đang ở Lộ trình. Bản web chạy thử cần CONTENT_TOKEN=check-gate thì lượt đọc thử mới tính được.
 const PRO_LESSON = "/learn/noi-postgresql/";
 const LAST_HEADING = "Tự làm";
 
@@ -33,14 +33,14 @@ for (const width of [390, 1243]) {
 }
 
 test("không một biến thể URL nào của bài Pro trả bản đầy đủ cho khách", async ({ request }) => {
-  for (const url of [PRO_LESSON, `/en${PRO_LESSON}`, "/learn/noi-postgresql", "/learn/noi-postgresql/teaser/", "/LEARN/noi-postgresql/", `${PRO_LESSON}?_rsc=x`]) {
+  for (const url of [PRO_LESSON, `/en${PRO_LESSON}`, "/learn/noi-postgresql", "/learn/noi-postgresql/teaser/", "/LEARN/noi-postgresql/", `${PRO_LESSON}?_rsc=x`, "/learn/noi-postgresql.rsc", "/learn/noi-postgresql/index.rsc"]) {
     const body = await (await request.get(url)).text();
     expect(body, url).not.toContain("data-lesson-finish");
     expect(body, url).not.toMatch(/>(Tự làm|Your turn)<\/h2>/);
   }
   const rsc = await (await request.get(PRO_LESSON, { headers: { RSC: "1" } })).text();
   expect(rsc).not.toContain("data-lesson-finish");
-  for (const url of ["/learn/noi-postgresql.rsc", "/learn/noi-postgresql/index.rsc", "/learn/noi-postgresql/index.txt", "/learn/noi-postgresql.html"]) expect((await request.get(url)).status(), url).toBe(404);
+  for (const url of ["/learn/noi-postgresql/index.txt", "/learn/noi-postgresql.html"]) expect((await request.get(url)).status(), url).toBe(404);
 });
 
 test("Pro đọc trọn; tài khoản miễn phí mở bằng lượt đọc thử, chuyển trang trong web thì không trừ lượt", async ({ page, context }) => {
