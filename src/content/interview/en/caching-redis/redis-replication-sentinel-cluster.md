@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Redis replication is **asynchronous**, so a failover can **lose the last writes**. **Sentinel** switches master automatically when data **fits on one node**; **Cluster** spreads keys over many masters to **scale writes**.
+Redis replication is asynchronous, so a failover can lose the last writes. If the data fits on one node, use Sentinel to switch masters automatically. If it doesn't, or writes must scale, use Cluster to spread keys over several masters.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,31 @@ flowchart TD
 2. Sentinel needs at least 3 machines.
 3. Cluster: keys used together must share a slot.
 
-## 1. Why can a failover lose data?
+## 1. The client got OK and the data is still gone
 
-Like a secretary who writes the minutes before sending the copy: if they leave suddenly before sending, the copy misses the last line. The master replies OK **before** the replica receives the command.
+The master runs the `SET`, replies OK, and only then sends the command to the replica. If it dies in that gap, the replica that takes over has never seen the `SET`. The client can't tell.
 
-## 2. How does Sentinel switch the master?
+## 2. Three Sentinels elect a new master
+
+Sentinels are processes that watch the master from outside and hold no data. When the master dies:
 
 1. One sentinel sees the master silent for too long.
 2. Once enough sentinels agree (quorum), the master is considered dead.
 3. An elected leader sentinel promotes the best replica.
 4. Clients ask the sentinels which node is the master now.
 
-## 3. How does Cluster split keys?
+Put them on three machines, so losing one still leaves a majority.
 
-- Slot = `CRC16(key) mod 16384`; each master owns a range of slots.
-- Multi-key commands (`MGET`, Lua) only work when keys share a slot; use hash tags: `{order:42}:items` and `{order:42}:total`.
-- `MOVED`: the slot now lives on another node for good; `ASK`: it is moving, redirect just this request.
+## 3. `MGET` fails after the move to Cluster
+
+Cluster has 16,384 slots, each master owns a range of them, and a key's slot is `CRC16(key) mod 16384`. `MGET` or a Lua script only runs when its keys share a slot; otherwise you get `CROSSSLOT`.
+
+The fix is a hash tag: Redis hashes only the part in braces, so `{order:42}:items` and `{order:42}:total` land in the same slot. `MOVED` means the slot now lives on another node for good; `ASK` means it is still moving, so redirect only this call.
+
+Cluster does its own failover, without Sentinel. While the data fits on one node, pick Sentinel and skip the slot worries.
 
 ## Follow-up questions
 
 - **How do you limit split-brain?** `min-replicas-to-write 1` so an isolated master stops taking writes.
 - **Can you read from replicas?** Yes, but they may be stale; avoid it when you must read right after a write.
-- **Trap:** "With replicas, failover never loses data." Async replication still loses the last writes.
+- **Trap:** Treating replicas as insurance against data loss. If failover comes before the replica catches up, the last writes are gone.

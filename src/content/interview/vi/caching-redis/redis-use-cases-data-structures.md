@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Redis** là kho key-value **trong RAM** có sẵn **nhiều kiểu dữ liệu**. Chọn đúng kiểu thì mỗi việc là **một lệnh chạy trên server**, nhanh và không bị xen ngang.
+Redis là kho key-value trong RAM có sẵn nhiều kiểu dữ liệu. Chọn đúng kiểu thì mỗi việc là một lệnh chạy ngay trên server, nhanh và không bị lệnh khác xen ngang.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,15 @@ flowchart TD
 2. Hash khi sửa từng field.
 3. Sorted set cho xếp hạng, O(log N).
 
-## 1. Kiểu nào cho việc gì?
+## 1. Cộng 10 điểm mà mất 10 điểm
 
-Giống hộp đồ nghề: đinh vít thì tua vít, đinh thì búa. Chọn sai kiểu thì phải kéo cả dữ liệu về app để xử lý.
+User đang có 50 điểm, lưu trong một chuỗi JSON. Hai request cùng cộng 10: cả hai đọc ra 50, cùng ghi đè 60. Đáng lẽ phải là 70.
+
+Lưu user bằng hash thì mỗi request chỉ gọi `HINCRBY user:42 points 10`. Redis chạy lần lượt từng lệnh nên ra đúng 70. JSON string hợp khi lúc nào cũng đọc ghi nguyên khối.
+
+Hash nhỏ (mặc định tới 512 field, giá trị ngắn) còn được nén dạng `listpack`, đỡ tốn RAM.
+
+## 2. Tra kiểu theo việc cần làm
 
 | Kiểu | Ví dụ dùng | Lệnh tiêu biểu |
 |---|---|---|
@@ -54,19 +60,12 @@ Giống hộp đồ nghề: đinh vít thì tua vít, đinh thì búa. Chọn sa
 | Sorted set | Leaderboard, hàng đợi trễ | `ZADD`, `ZREVRANK` |
 | Stream | Log sự kiện có consumer group | `XADD`, `XREADGROUP` |
 
-## 2. Hash hay JSON string cho một user?
+## 3. Hạng của một người giữa 10 triệu người chơi
 
-- **Hash**: cần sửa **từng field** (`HINCRBY` điểm thưởng) mà không ghi đè cả object.
-- **JSON string**: luôn đọc ghi **nguyên khối**, object lồng nhau.
-
-Hash nhỏ (mặc định ≤ 512 field) được lưu dạng nén `listpack`, rất tiết kiệm RAM.
-
-## 3. Sorted set nhanh nhờ đâu?
-
-Bên trong là **skiplist + hashtable**: `ZADD` và `ZREVRANK` đều O(log N), lấy top 10 cũng O(log N). Leaderboard hàng chục triệu người chơi vẫn chạy tốt trên một sorted set.
+Để điểm trong hash thì muốn biết hạng phải kéo cả 10 triệu về rồi sort. Sorted set giữ sẵn thứ tự bằng skiplist, kèm một hashtable để tra điểm theo tên. `ZADD` đổi điểm và `ZREVRANK` lấy hạng đều O(log N): 10 triệu phần tử thì cỡ 24 bước.
 
 ## Câu hỏi nối tiếp
 
 - **Khi nào không dùng Redis?** Cần truy vấn tuỳ ý, join, transaction bền, hoặc dữ liệu lớn hơn RAM nhiều.
 - **Xem một key tốn bao nhiêu RAM?** `MEMORY USAGE key`, `OBJECT ENCODING key`.
-- **Bẫy:** "Redis chỉ là cache string." Giá trị lớn nhất là cấu trúc dữ liệu chạy atomic trên server.
+- **Bẫy:** Chỉ kể Redis là chỗ cất JSON. Đọc về, sửa rồi ghi lại thì hai request cùng lúc là mất cập nhật.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Redis runs commands **on one thread**, so a slow command or a **huge key** slows **every client**. A **very hot key** puts all its load on **one node**, so adding nodes does not help.
+Redis runs commands on one thread, so one slow command or one huge key makes every client wait. A very hot key sends all its load to a single node, and adding nodes does nothing for it.
 
 ```mermaid
 flowchart TD
@@ -39,36 +39,26 @@ flowchart TD
 2. Split big keys and delete them with `UNLINK`.
 3. Cache hot keys locally for a few seconds.
 
-## 1. What is a slow command and where do you find it?
+## 1. Someone types `KEYS user:*` on prod
 
-Like a counter with one clerk: one customer with a long errand makes the whole queue wait.
+That command walks the whole keyspace. With tens of millions of keys Redis is busy for seconds, and every `GET` behind it waits.
 
-- `KEYS *` walks the whole keyspace; tens of millions of keys block for seconds. Use `SCAN 0 MATCH user:* COUNT 1000`.
-- Block dangerous commands (`KEYS`, `FLUSHALL`) with ACLs.
-- Find the culprit: `SLOWLOG GET`, `LATENCY DOCTOR`.
+`SLOWLOG GET` shows which commands ran long and `LATENCY DOCTOR` suggests causes. Use `SCAN 0 MATCH user:* COUNT 1000` instead: it covers a little per call and lets other clients in between. Deny `KEYS` and `FLUSHALL` with ACLs.
 
-## 2. How do you handle a big key?
+## 2. A hash with 5 million fields
 
-Examples: a hash with 5 million fields, a string over 10 MB.
+`redis-cli --bigkeys` points out keys like this, or strings over 10 MB. Reading the whole thing at once clogs both the thread and the network, so read it in parts with `HSCAN`. Deleting it with `DEL` blocks the thread too; `UNLINK` detaches the key at once and frees the memory in the background.
 
-| Causes | Fix |
-|---|---|
-| slow reads, heavy bandwidth | split by day: `user:{id}:events:{yyyymmdd}` |
-| deleting blocks the thread | `UNLINK` (deletes in the background) |
-| reading everything at once | read in parts with `HSCAN` |
+In the long run it has to be split, for example a user's events by day: `user:{id}:events:{yyyymmdd}`.
 
-Find them with `redis-cli --bigkeys`.
+## 3. One key read 200 thousand times a second
 
-## 3. How do you handle a hot key?
+Cluster computes the slot from the key name, so all those reads go to one node. Resharding just moves the whole load to another node.
 
-A key read 200 thousand times per second lives on **one node**.
-
-- A local cache in the app for a few seconds: the most effective.
-- Replicate it as `key#0..key#N` and read a random copy.
-- Read from replicas.
+Start with a local cache in the app that keeps the value for a few seconds. With 20 instances each asking Redis once a second, that node is down to about 20 reads per second. The cost is data that may be a few seconds old. If that isn't enough, copy the key to `key#0..key#N` and read a random copy, or read from replicas.
 
 ## Follow-up questions
 
 - **How do you prevent big keys?** Size rules (≤ 10 KB, ≤ 5,000 elements) checked in review.
 - **Infrastructure causes?** Swap, Transparent Huge Pages, a slow disk when writing the AOF.
-- **Trap:** "Redis Cluster solves hot keys." The cluster spreads many keys across nodes; it does not split one key.
+- **Trap:** Adding nodes to the Cluster to rescue one hot key. Cluster never splits a single key, so you pay for machines and p99 stays put.

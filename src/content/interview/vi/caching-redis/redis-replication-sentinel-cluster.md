@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Replication **bất đồng bộ** nên failover có thể **mất lệnh ghi cuối**. **Sentinel** tự chuyển master khi dữ liệu **vừa một node**; **Cluster** chia key ra nhiều master để **scale ghi**.
+Replication bất đồng bộ nên failover có thể mất ghi cuối. Dữ liệu vừa một node thì dùng Sentinel tự đổi master; không vừa thì Cluster chia key ra nhiều node.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,31 @@ flowchart TD
 2. Sentinel cần ít nhất 3 máy.
 3. Cluster: nhiều key cùng lệnh phải cùng slot.
 
-## 1. Vì sao failover có thể mất dữ liệu?
+## 1. Client đã nhận OK mà dữ liệu vẫn mất
 
-Giống thư ký ghi biên bản rồi mới gửi bản sao: thư ký nghỉ đột ngột trước khi gửi thì bản sao thiếu dòng cuối. Master trả OK **trước khi** replica nhận lệnh.
+Master chạy xong `SET` là trả OK luôn, rồi mới gửi lệnh sang replica. Master chết đúng lúc đó thì replica lên thay không có lệnh `SET` kia. Client không hề biết.
 
-## 2. Sentinel chuyển master thế nào?
+## 2. Ba Sentinel bầu master mới
+
+Sentinel đứng ngoài canh master, không giữ dữ liệu. Khi master chết:
 
 1. Một sentinel thấy master im lặng quá lâu.
 2. Đủ số sentinel đồng ý (quorum) thì coi master đã chết.
 3. Một sentinel được bầu làm trưởng, chọn replica tốt nhất để lên master.
 4. Client hỏi sentinel để biết master hiện tại.
 
-## 3. Cluster chia key ra sao?
+Đặt trên ba máy thì mất một máy vẫn còn đa số.
 
-- Slot = `CRC16(key) mod 16384`; mỗi master giữ một dải slot.
-- Lệnh nhiều key (`MGET`, Lua) chỉ chạy khi các key cùng slot; dùng hash tag: `{order:42}:items` và `{order:42}:total`.
-- `MOVED`: slot đã chuyển hẳn sang node khác; `ASK`: đang chuyển, chỉ đổi hướng tạm.
+## 3. `MGET` báo lỗi khi chuyển sang Cluster
+
+Cluster có 16.384 slot, mỗi master giữ một dải, slot của key là `CRC16(key) mod 16384`. `MGET` hay script Lua chỉ chạy khi các key cùng slot, khác slot là lỗi `CROSSSLOT`.
+
+Cách chữa là hash tag: Redis chỉ băm phần trong ngoặc nhọn, nên `{order:42}:items` và `{order:42}:total` về chung một slot. `MOVED` là slot đã sang hẳn node khác, `ASK` là đang chuyển dở, chỉ đổi hướng lần gọi đó.
+
+Cluster tự failover, không cần Sentinel. Nhưng dữ liệu còn vừa một node thì cứ dùng Sentinel cho đỡ lo chuyện slot.
 
 ## Câu hỏi nối tiếp
 
 - **Chống split-brain thế nào?** `min-replicas-to-write 1` để master bị cô lập ngừng nhận ghi.
 - **Đọc từ replica được không?** Được, nhưng có thể cũ; đừng dùng khi cần đọc ngay sau ghi.
-- **Bẫy:** "Có replica là không mất dữ liệu khi failover." Replication bất đồng bộ vẫn mất phần ghi cuối.
+- **Bẫy:** Coi replica là bảo hiểm mất dữ liệu. Replica chưa nhận kịp mà failover thì lệnh ghi cuối vẫn mất.

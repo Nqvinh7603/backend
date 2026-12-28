@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**TTL quá ngắn**: DB gánh tải như không có cache; **quá dài**: dữ liệu cũ sống lâu khi xoá thất bại. Chọn theo mức cũ nghiệp vụ chấp nhận, **thêm jitter**.
+TTL là hạn sống của key. Ngắn quá thì DB vẫn gánh tải, dài quá thì dữ liệu cũ nằm lại lâu khi xoá key lỗi. Chọn theo nghiệp vụ.
 
 ```mermaid
 flowchart TD
@@ -40,34 +40,29 @@ flowchart TD
 2. Luôn cộng jitter vào TTL.
 3. Key nóng thì làm mới sớm ở nền.
 
-## 1. Quá ngắn và quá dài hỏng gì?
+## 1. Giá đã sửa lúc 9:00 mà khách vẫn thấy giá cũ
 
-Giống hạn dùng trên hộp sữa: ngắn quá thì vứt sữa còn tốt, dài quá thì uống phải sữa hỏng.
+Shop hạ giá từ 250.000 xuống 199.000 lúc 9:00. DB ghi xong, lệnh xoá key bị timeout. Nếu key vừa được nạp trước đó với TTL 24 giờ thì tới gần 9:00 hôm sau khách vẫn thấy 250.000. TTL 10 phút thì chậm nhất 9:10 giá mới hiện ra.
 
-| | TTL quá ngắn | TTL quá dài |
-|---|---|---|
-| Tải DB | gần như không giảm | thấp |
-| Dữ liệu cũ | ít | cũ lâu khi xoá key thất bại |
-| Bộ nhớ | ít | đầy key không ai đọc |
+Ngắn quá lại hỏng kiểu khác: key mỗi giờ mới có người đọc mà TTL 5 phút thì lần nào cũng miss.
 
-## 2. Chọn con số thế nào?
+## 2. Hỏi nghiệp vụ trước khi chọn số
 
-- Hỏi nghiệp vụ: danh mục sản phẩm cũ vài phút được, số dư tài khoản thì **không cache**.
-- Key được đọc 1 lần/giờ mà TTL 5 phút thì cache gần như vô ích.
-- Đo hit rate theo loại key.
+Câu cần hỏi là "cũ bao lâu thì chưa ai thiệt?". Danh mục sản phẩm cũ vài phút không sao. Số dư tài khoản thì đừng cache. Chạy rồi thì đo hit rate theo từng loại key, thấp quá thì nới TTL.
 
-## 3. Jitter và làm mới sớm giải quyết gì?
+## 3. Đừng để cả loạt key hết hạn cùng lúc
+
+Nạp 1.000 key trong một lượt với TTL đúng 600 giây thì 600 giây sau cả 1.000 key cùng mất và DB lãnh trọn. Cộng một khoảng ngẫu nhiên (jitter) để chúng rải ra trong hai phút:
 
 ```java
 Duration ttl = Duration.ofSeconds(600 + ThreadLocalRandom.current().nextLong(-60, 61)); // 9–11 phút
 redis.opsForValue().set(key, value, ttl);
 ```
 
-- **Jitter**: key nạp cùng lúc không hết hạn cùng lúc.
-- **Làm mới sớm**: gần hết hạn thì một request nạp lại ở nền, key nóng không bao giờ trống.
+Key rất nóng thì trước khi hết hạn, cho một request nạp lại ở nền.
 
 ## Câu hỏi nối tiếp
 
 - **Không đặt TTL được không?** Chỉ khi việc xoá key tuyệt đối tin cậy (CDC); thực tế vẫn nên có TTL dài.
 - **Gia hạn TTL mỗi lần đọc dùng khi nào?** Session, giỏ hàng; không hợp dữ liệu cần làm tươi.
-- **Bẫy:** "TTL ngắn thì dữ liệu luôn mới." Vẫn cũ tới hết TTL; muốn đúng ngay thì phải xoá key chủ động.
+- **Bẫy:** Đặt TTL ngắn rồi thôi xoá key khi ghi. Người dùng vẫn thấy bản cũ tới lúc hết hạn, nên cần đúng ngay thì phải xoá key.

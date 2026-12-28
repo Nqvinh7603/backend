@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Khác nhau ở cách xử lý **dồn dập**: **fixed window** **lọt gấp đôi ở biên**, **sliding window** làm mượt biên, **token bucket** cho dồn ngắn, **leaky bucket** xả đều.
+Bốn cách khác nhau khi request dồn dập. Fixed window lọt gấp đôi ở biên, sliding window làm mượt biên. Token bucket cho dồn một đợt ngắn, leaky bucket xả đều.
 
 ```mermaid
 flowchart TD
@@ -37,36 +37,32 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Fixed window lọt gấp đôi ở biên.
-2. Sliding window chỉ cần hai counter.
+2. Sliding window counter chỉ cần hai counter.
 3. Token bucket cho dồn, leaky bucket ép đều.
 
-## 1. Fixed window sai ở đâu?
+## 1. 200 request trong 2 giây mà vẫn đúng luật
 
-Giống vé tháng tính theo lịch: dùng hết cuối tháng này, sang đầu tháng sau lại dùng hết tiếp.
+Giới hạn là 100 request mỗi phút. Client gửi 100 cái lúc 00:59 rồi 100 cái nữa lúc 01:00 (phút:giây). Fixed window giữ một counter cho mỗi phút, sang phút mới counter về 0, nên cả 200 đều qua.
 
-Giới hạn 100 request/phút: gửi 100 lúc 00:59 và 100 lúc 01:00 là **200 request trong 2 giây** vẫn hợp lệ.
+## 2. Nhìn lại 60 giây gần nhất
 
-## 2. So sánh các thuật toán?
+Cách chính xác là sliding log: lưu thời điểm từng request rồi đếm. Giới hạn càng cao thì mỗi key càng tốn RAM.
 
-| Thuật toán | Bộ nhớ mỗi key | Burst |
-|---|---|---|
-| Fixed window | 1 counter | gấp 2 ở biên |
-| Sliding log | theo số request | không |
-| Sliding window counter | 2 counter | ít |
-| Token bucket | số token + lần nạp cuối | có, tới dung lượng |
-| Leaky bucket | hàng đợi | không |
+Sliding window counter chỉ giữ số đếm của phút trước và phút này, rồi ước lượng. Tới 01:15, cửa sổ 60 giây còn phủ 75% phút trước, nên lấy 75% số của phút trước cộng số của phút này. Phút trước đã dùng hết 100 thì lúc đó chỉ còn chỗ cho 25 request. Phần lớn API dùng cách này là đủ.
 
-## 3. Token bucket tính thế nào?
+## 3. Xô 10 token, mỗi giây nạp 2
 
 ```text
 tokens = min(cap, tokens + (now − last) × rate)
 cho qua nếu tokens ≥ 1, rồi trừ 1
 ```
 
-Không cần timer, chỉ tính lại khi có request. Guava `RateLimiter`, Bucket4j dùng mô hình này.
+Xô đầy thì client gửi liền 10 request được ngay. Dùng cạn rồi nghỉ 3 giây thì có lại 6 token. Không cần timer, vì chỉ tính khi có request tới. Guava `RateLimiter` và Bucket4j dùng mô hình này.
+
+Leaky bucket xếp request vào hàng đợi rồi cho ra đều. Chọn nó khi hệ thống phía sau chỉ chịu được một nhịp đều.
 
 ## Câu hỏi nối tiếp
 
 - **Bị chặn thì trả gì?** HTTP 429 kèm `Retry-After`.
 - **Limit theo khoá nào?** User id, API key, IP; có thể nhiều tầng (toàn hệ thống, theo khách, theo endpoint).
-- **Bẫy:** "Token bucket và leaky bucket giống nhau." Token bucket cho dồn, leaky bucket ép tốc độ ra không đổi.
+- **Bẫy:** Lẫn token bucket với leaky bucket. Đặt token bucket trước đối tác chỉ chịu tốc độ đều thì đợt dồn vẫn làm họ quá tải.

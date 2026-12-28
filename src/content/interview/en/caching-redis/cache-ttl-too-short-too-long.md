@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**A TTL too short**: the DB carries the load as if there were no cache; **too long**: stale data lives on when a delete fails. Pick it from the staleness the business accepts, and **add jitter**.
+A TTL is how long a key may live. Too short and the DB still carries the load; too long and old data lingers when a delete fails. Pick it from the staleness the business accepts.
 
 ```mermaid
 flowchart TD
@@ -36,38 +36,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. Delete keys on write; the TTL is only a safety net.
+1. Delete keys on write; the TTL is a safety net.
 2. Always add jitter to the TTL.
 3. Refresh hot keys early in the background.
 
-## 1. What breaks when it is too short or too long?
+## 1. The price changed at 9:00 and customers still see the old one
 
-Like the date on a milk carton: too short and you throw away good milk, too long and you drink spoiled milk.
+A shop cuts a price from 250,000 to 199,000 at 9:00. The DB write succeeds, but the key delete times out. If the key had just been loaded with a 24-hour TTL, customers keep seeing 250,000 until almost 9:00 the next day. With a 10-minute TTL the new price shows by 9:10 at the latest.
 
-| | TTL too short | TTL too long |
-|---|---|---|
-| DB load | barely reduced | low |
-| Stale data | little | stale for long when a delete fails |
-| Memory | little | full of keys nobody reads |
+Cutting the TTL very short fails in another way. If a key is read once an hour and lives 5 minutes, every read misses and the DB is spared nothing.
 
-## 2. How do you pick the number?
+## 2. Ask the business before picking a number
 
-- Ask the business: a product catalogue can be a few minutes stale; an account balance should **not be cached**.
-- A key read once an hour with a 5-minute TTL makes the cache nearly useless.
-- Measure the hit rate per key type.
+The question is "how old can this be before someone is harmed?". A product catalogue a few minutes behind is fine. An account balance should not be cached. Once you have a number, measure the hit rate per key type: if it is too low, lengthen the TTL or stop caching that type.
 
-## 3. What do jitter and early refresh solve?
+## 3. Don't let a whole batch expire together
+
+Load 1,000 keys in one go with a TTL of exactly 600 seconds, and 600 seconds later all 1,000 vanish at once and the DB takes the hit. A random offset (jitter) spreads them over two minutes:
 
 ```java
 Duration ttl = Duration.ofSeconds(600 + ThreadLocalRandom.current().nextLong(-60, 61)); // 9–11 minutes
 redis.opsForValue().set(key, value, ttl);
 ```
 
-- **Jitter**: keys loaded together do not expire together.
-- **Early refresh**: near expiry, one request reloads in the background, so a hot key is never empty.
+For a very hot key, let one request reload it in the background shortly before it expires while the others keep reading the current copy.
 
 ## Follow-up questions
 
 - **Can you skip the TTL?** Only if key deletion is completely reliable (CDC); in practice keep a long TTL anyway.
 - **When do you extend the TTL on every read?** Sessions, shopping carts; not for data that must stay fresh.
-- **Trap:** "A short TTL means data is always fresh." It is stale until the TTL ends; to be right at once, delete the key actively.
+- **Trap:** Setting a short TTL and no longer deleting keys on write. Users still see the old value until it expires, so when it must be right at once, delete the key.

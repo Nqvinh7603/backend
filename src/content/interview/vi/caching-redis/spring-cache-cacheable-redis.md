@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Cacheable` là **cache-aside do Spring làm hộ**: một **proxy** bọc bean, **hit** thì trả luôn và **không chạy method**, **miss** thì chạy method rồi ghi Redis. Gọi `this.method()` trong cùng class thì **bỏ qua proxy**.
+`@Cacheable` là cache-aside do Spring làm hộ. Một proxy bọc bean: hit thì trả luôn, không chạy method; miss thì chạy method rồi ghi Redis. Gọi `this.method()` trong cùng class thì bỏ qua proxy.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `@CacheEvict` khi ghi, nên xoá sau commit.
 3. Luôn đặt TTL, cache DTO.
 
-## 1. Code tối thiểu?
+## 1. Gọi `find(1)` hai lần, chỉ thấy một câu SQL
 
-Giống thư ký đứng trước phòng giám đốc: câu hỏi cũ thì thư ký trả lời luôn. Nhưng giám đốc tự hỏi chính mình (`this.find`) thì thư ký không biết.
+Lần đầu Redis chưa có `products::1`, proxy cho method chạy, câu `select` hiện trong log và kết quả được ghi vào Redis. Lần sau proxy lấy thẳng từ Redis, thân method không chạy dòng nào.
 
 ```java
 @Cacheable(cacheNames = "products", key = "#id")
@@ -58,24 +58,23 @@ public void update(UpdateProduct cmd) { /* ghi DB */ }
 spring.cache.redis.time-to-live: 10m   # mặc định không hết hạn
 ```
 
-## 2. Vì sao cache "không ăn"?
+## 2. Có annotation mà SQL vẫn chạy mỗi lần
 
-- **Self-invocation**: `this.find(id)` gọi thẳng object, không qua proxy. `@EnableCaching` cần nhưng không đủ.
-- Method không public, hoặc bean tự `new`.
-- Tham số là object thiếu `equals`/`hashCode`, nên key mỗi lần một khác.
+Thường là do một method khác trong `ProductService` gọi `this.find(id)`. Lời gọi đó đi thẳng vào object thật, proxy đứng ngoài không biết. Bật `@EnableCaching` cũng không cứu được; chuyển `find` sang bean khác rồi gọi qua bean đó.
 
-## 3. Bẫy khi dùng với Redis?
+Còn hai chỗ nữa nên xem: method không public, và bean tự `new` chứ không lấy từ Spring.
 
-| Bẫy | Cách xử lý |
-|---|---|
-| Không đặt TTL | `time-to-live`, hoặc TTL riêng từng cache |
-| Serializer JDK mặc định | serializer JSON theo kiểu cụ thể |
-| Cache entity JPA | cache DTO |
-| Evict trước commit | `transactionAware()`, hoặc xoá sau commit |
-| `sync = true` | chỉ khoá trong một JVM |
+## 3. Bốn thứ phải chỉnh khi cache nằm ở Redis
+
+- Đặt `time-to-live`, chung hoặc riêng cho từng cache.
+- Thay serializer JDK mặc định bằng serializer JSON cho kiểu cụ thể.
+- Cache DTO, đừng cache entity JPA.
+- Bật `transactionAware()` để xoá key sau commit. Xoá trước commit thì request khác kịp đọc bản cũ từ DB và cất lại vào Redis.
+
+Thêm `sync = true` thì nhiều thread cùng miss chỉ một thread nạp, nhưng mặc định chỉ khoá trong một JVM.
 
 ## Câu hỏi nối tiếp
 
 - **Redis sập thì sao?** Mặc định lỗi cache làm hỏng request; cấu hình `CacheErrorHandler` để log rồi đọc DB.
 - **Cache hai tầng Caffeine + Redis?** Không có sẵn; tự ghép `CacheManager`, xoá local cache qua pub/sub.
-- **Bẫy:** "`@Cacheable` lo luôn invalidation." Nó chỉ đọc và ghi; xoá khi dữ liệu đổi là việc của bạn.
+- **Bẫy:** Gắn `@Cacheable` rồi quên đường ghi. Spring không biết dữ liệu trong DB đã đổi, nên thiếu `@CacheEvict` là khách thấy bản cũ tới hết TTL.

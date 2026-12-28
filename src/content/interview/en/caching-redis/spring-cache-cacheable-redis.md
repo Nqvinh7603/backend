@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`@Cacheable` is **cache-aside done by Spring**: a **proxy** wraps the bean; on a **hit** it returns at once and **the method never runs**, on a **miss** it runs the method and writes Redis. Calling `this.method()` inside the class **skips the proxy**.
+`@Cacheable` is cache-aside done for you by Spring. A proxy wraps the bean: on a hit it returns at once and the method never runs; on a miss it runs the method and writes Redis. Calling `this.method()` inside the class skips the proxy.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `@CacheEvict` on writes, ideally after commit.
 3. Always set a TTL; cache DTOs.
 
-## 1. Minimal code?
+## 1. Call `find(1)` twice, see one SQL query
 
-Like a secretary outside the director's office: known questions get answered on the spot. But when the director asks themselves (`this.find`), the secretary never hears it.
+The first time, Redis has no `products::1`, so the proxy lets the method run, the `select` shows up in the log and the result is written to Redis. The second time the proxy takes it straight from Redis and not a line of the method body runs.
 
 ```java
 @Cacheable(cacheNames = "products", key = "#id")
@@ -58,24 +58,23 @@ public void update(UpdateProduct cmd) { /* write DB */ }
 spring.cache.redis.time-to-live: 10m   # default: never expires
 ```
 
-## 2. Why does the cache "not work"?
+## 2. The annotation is there and the SQL still runs every time
 
-- **Self-invocation**: `this.find(id)` calls the object directly, not the proxy. `@EnableCaching` is needed but not enough.
-- The method is not public, or the bean was created with `new`.
-- A parameter object lacks `equals`/`hashCode`, so the key differs every time.
+Usually another method in `ProductService` is calling `this.find(id)`. That call goes straight to the real object, and the proxy outside never sees it. `@EnableCaching` doesn't help here; move `find` to another bean and call it through that bean.
 
-## 3. Traps with Redis?
+Two more places to look: a method that isn't public, and a bean you created with `new` instead of getting it from Spring.
 
-| Trap | Fix |
-|---|---|
-| No TTL | `time-to-live`, or a TTL per cache |
-| Default JDK serializer | a JSON serializer for a concrete type |
-| Caching JPA entities | cache DTOs |
-| Evicting before commit | `transactionAware()`, or evict after commit |
-| `sync = true` | only locks within one JVM |
+## 3. Four things to set when the cache is Redis
+
+- Set `time-to-live`, globally or per cache.
+- Replace the default JDK serializer with a JSON serializer for a concrete type.
+- Cache DTOs, not JPA entities.
+- Turn on `transactionAware()` so keys are deleted after commit. Delete before commit and another request can read the old row from the DB and put it back in Redis.
+
+With `sync = true`, when many threads miss together only one loads the value, but by default the lock covers a single JVM.
 
 ## Follow-up questions
 
 - **What if Redis is down?** By default a cache error fails the request; configure a `CacheErrorHandler` to log and read the DB.
 - **Two-level Caffeine + Redis?** Not built in; compose a `CacheManager` and clear local caches via pub/sub.
-- **Trap:** "`@Cacheable` handles invalidation too." It only reads and writes; evicting on change is your job.
+- **Trap:** Adding `@Cacheable` and forgetting the write path. Spring can't know the row changed, so without `@CacheEvict` customers see the old value until the TTL ends.

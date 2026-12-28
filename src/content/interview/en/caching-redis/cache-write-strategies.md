@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Write-through**: write cache and DB **together**. **Write-back**: **write only the cache**, the DB later in batches. **Write-around**: write the DB, **skipping the cache**. **Read-through**: the cache loads the DB itself on a miss.
+Write-through writes the cache and the DB together. Write-back writes only the cache and updates the DB later in batches. Write-around writes the DB and skips the cache. Read-through is about reads: the cache loads from the DB itself on a miss.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Write-through can still drift from the DB.
 3. With Redis, the default is cache-aside.
 
-## 1. How do the strategies differ?
+## 1. A post gets 1,000 views in 5 seconds
 
-Like bookkeeping at a café: write every order in the ledger at once (write-through), jot on scrap paper and copy at day's end (write-back), or only write the ledger (write-around).
+With write-through, each view is a cache write plus an `UPDATE`, so the DB runs all 1,000 statements. Write-back adds them up in Redis and at the fifth second runs a single `UPDATE ... SET views = views + 1000`.
 
-| Strategy | Write speed | Risk |
-|---|---|---|
-| Write-through | slow (2 writes) | the cache holds data nobody reads |
-| Write-back | very fast | data lost if the cache dies before flushing to the DB |
-| Write-around | same as a DB write | a read right after the write misses |
+The price: if Redis dies before the flush, whatever was still adding up is gone. View counts and analytics can live with that.
 
-## 2. When is write-back worth it?
+## 2. Will anyone read the data right after it is written?
 
-When writes are too many for the DB to take one by one: like/view counters, analytics numbers. Merge many changes into one DB write every few seconds; to avoid losing them, push through a durable queue such as Kafka.
+If the answer is always yes, write-through fits: system config changes once and every request reads it. You pay with slower writes, since there are two of them, and with a cache that also holds things nobody reads.
 
-## 3. Can Redis do read-through itself?
+Logs are the opposite, written constantly and rarely opened. Send them straight to the DB (write-around) and let the occasional reader take one miss.
 
-No, Redis does not know how to read your DB. Read-through needs a library such as Caffeine `LoadingCache`; with Redis the application does cache-aside.
+## 3. Redis can't read your DB
+
+On a miss Redis just returns nil. For a cache that loads itself you need a layer that can call the DB, such as Caffeine's `LoadingCache` running inside the app. With Redis, your own code reads the DB on a miss and deletes the key on a write, which is cache-aside. Start there and move away only when the write load forces you to.
 
 ## Follow-up questions
 
 - **An example for each strategy?** Write-back for counters, write-around for logs, write-through for very read-heavy config.
 - **How does write-back avoid losing data?** Push events into Kafka and let a consumer write the DB.
-- **Trap:** "Write-through keeps cache and DB always in sync." The two writes are not one transaction, so they can still drift.
+- **Trap:** Believing write-through keeps the cache and DB in step. The two writes share no transaction, so if one fails halfway they drift apart.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Redis chạy lệnh **trên một luồng**, nên lệnh chậm hay **key quá to** làm **mọi client** chậm theo. **Key quá nóng** dồn tải vào **một node**, nên thêm node không giúp.
+Redis chạy lệnh trên một luồng, nên một lệnh chậm hay một key quá to làm mọi client chờ theo. Key quá nóng dồn tải vào một node, thêm node không giúp gì.
 
 ```mermaid
 flowchart TD
@@ -39,36 +39,26 @@ flowchart TD
 2. Big key thì chia nhỏ, xoá bằng `UNLINK`.
 3. Hot key thì cache local vài giây.
 
-## 1. Lệnh chậm là gì, tìm ở đâu?
+## 1. Ai đó gõ `KEYS user:*` trên prod
 
-Giống một quầy có một nhân viên: một khách làm thủ tục lâu là cả hàng phải chờ.
+Lệnh này duyệt cả kho key. Với vài chục triệu key, Redis bận hàng giây và mọi `GET` tới sau phải đợi.
 
-- `KEYS *` duyệt cả kho key, vài chục triệu key là chặn hàng giây. Dùng `SCAN 0 MATCH user:* COUNT 1000`.
-- Chặn lệnh nguy hiểm (`KEYS`, `FLUSHALL`) bằng ACL.
-- Tìm thủ phạm: `SLOWLOG GET`, `LATENCY DOCTOR`.
+`SLOWLOG GET` cho biết lệnh nào đã chạy lâu, `LATENCY DOCTOR` gợi ý nguyên nhân. Thay bằng `SCAN 0 MATCH user:* COUNT 1000`, mỗi lượt duyệt một ít rồi nhường client khác, và dùng ACL cấm `KEYS`, `FLUSHALL`.
 
-## 2. Big key xử lý thế nào?
+## 2. Hash 5 triệu field
 
-Ví dụ: hash 5 triệu field, string trên 10 MB.
+`redis-cli --bigkeys` tìm ra key kiểu này hay string trên 10 MB. Đọc một phát cả key thì nghẽn cả luồng lẫn băng thông, nên đọc từng phần bằng `HSCAN`. Xoá bằng `DEL` cũng chặn luồng; `UNLINK` gỡ key ra ngay rồi thu hồi bộ nhớ ở nền.
 
-| Gây ra | Xử lý |
-|---|---|
-| đọc cả key chậm, tốn băng thông | chia theo ngày: `user:{id}:events:{yyyymmdd}` |
-| xoá chặn luồng | `UNLINK` (xoá ở nền) |
-| đọc toàn bộ một lần | đọc từng phần bằng `HSCAN` |
+Về lâu dài phải chia nhỏ, ví dụ theo ngày: `user:{id}:events:{yyyymmdd}`.
 
-Tìm bằng `redis-cli --bigkeys`.
+## 3. Một key bị đọc 200 nghìn lần mỗi giây
 
-## 3. Hot key xử lý thế nào?
+Cluster tính slot từ tên key, nên từng ấy lượt đọc đều về một node. Resharding chỉ chuyển cả đống tải đó sang node khác.
 
-Một key nhận 200 nghìn lượt đọc/giây nằm trên **một node**.
-
-- Cache local vài giây ở app: hiệu quả nhất.
-- Nhân bản thành `key#0..key#N`, đọc ngẫu nhiên.
-- Đọc từ replica.
+Cache local trong app vài giây là cách thử trước. 20 instance, mỗi cái hỏi Redis mỗi giây một lần, thì node đó còn 20 lượt đọc. Đổi lại, dữ liệu cũ vài giây. Chưa đủ thì nhân key thành `key#0..key#N` rồi đọc ngẫu nhiên một bản, hoặc đọc từ replica.
 
 ## Câu hỏi nối tiếp
 
 - **Phòng big key từ đầu?** Quy ước kích thước (≤ 10 KB, ≤ 5.000 phần tử), kiểm trong review.
 - **Nguyên nhân hạ tầng?** Swap, Transparent Huge Pages, đĩa chậm khi ghi AOF.
-- **Bẫy:** "Redis Cluster tự giải quyết hot key." Cluster chia nhiều key ra nhiều node, không chia một key.
+- **Bẫy:** Thêm node vào Cluster để cứu một hot key. Một key không cắt đôi được, nên tốn thêm máy mà p99 vẫn vậy.

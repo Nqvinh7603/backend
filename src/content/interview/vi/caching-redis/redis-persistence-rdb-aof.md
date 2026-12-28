@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RDB** chụp dữ liệu định kỳ: nạp nhanh nhưng **mất thay đổi** từ lần chụp cuối. **AOF** **ghi lại từng lệnh ghi**: `everysec` mất tối đa **1 giây**.
+RDB chụp dữ liệu định kỳ: nạp nhanh nhưng mất thay đổi từ lần chụp cuối. AOF ghi lại từng lệnh ghi; `everysec` thì mất khoảng 1 giây.
 
 ```mermaid
 flowchart TD
@@ -39,30 +39,22 @@ flowchart TD
 2. Chụp snapshot có thể làm RAM gần gấp đôi.
 3. Không dùng Redis làm kho chính cho tiền.
 
-## 1. Hai cách khác nhau thế nào?
+## 1. Snapshot lúc 10:00, máy mất điện lúc 10:04
 
-Giống chụp ảnh căn phòng mỗi giờ (RDB) và ghi nhật ký từng món dời đi (AOF).
+Chỉ có RDB thì khi bật lại, Redis nạp file chụp lúc 10:00 và bốn phút giỏ hàng, session sau đó biến mất.
 
-| | RDB | AOF |
-|---|---|---|
-| Nội dung | ảnh chụp tại một thời điểm | log lệnh ghi |
-| Mất khi crash | từ lần chụp cuối (phút) | `everysec`: khoảng 1 giây |
-| Khôi phục | nhanh | chậm hơn (chạy lại lệnh) |
+Có thêm AOF thì các lệnh ghi trong bốn phút ấy đã được nối vào file log. `appendfsync everysec` ép dữ liệu xuống đĩa mỗi giây một lần, nên chỉ giây cuối có thể mất. Nạp lại từ log thì chậm hơn vì phải chạy lại từng lệnh. Bật cả hai: AOF để mất ít, file RDB để chép đi backup.
 
-## 2. Chụp snapshot có làm Redis chậm không?
+## 2. Lúc chụp, RAM có thể phình gần gấp đôi
 
-Có, một chút. Lệnh `fork()` có thể chặn hàng chục tới hàng trăm ms khi dữ liệu 20–30 GB. Sau đó trang nhớ nào bị sửa trong lúc chụp sẽ bị nhân bản, RAM có thể **gần gấp đôi**: phải chừa RAM.
+Để chụp, Redis gọi `fork()` tạo một tiến trình con. Với 20–30 GB dữ liệu, lời gọi này có thể chặn hàng chục tới hàng trăm ms. Sau đó trang nhớ nào bị sửa trong lúc tiến trình con đang ghi file thì hệ điều hành phải sao ra một bản. Ghi nhiều thì gần như sao hết, nên phải chừa RAM.
 
-## 3. Redis có làm kho chính được không?
+## 3. Giỏ hàng để ở Redis được, số dư thì không
 
-Được, nếu dữ liệu vừa RAM và chấp nhận mất khoảng 1 giây khi crash.
-
-| Hợp | Không hợp |
-|---|---|
-| session, giỏ hàng, bảng xếp hạng | số dư tài khoản, đơn hàng |
+Redis làm kho chính được khi dữ liệu vừa RAM và mất giây cuối cũng không ai kiện. Session, giỏ hàng, bảng xếp hạng nằm trong nhóm đó. Số dư tài khoản và đơn hàng thì để ở PostgreSQL.
 
 ## Câu hỏi nối tiếp
 
-- **`appendfsync always` có chậm không?** Có, mỗi lệnh ghi một lần đồng bộ đĩa, throughput giảm mạnh.
+- **`appendfsync always` có chậm không?** Có, mỗi lệnh ghi phải đợi đồng bộ đĩa, throughput giảm mạnh.
 - **Backup thế nào?** Copy file RDB ra object storage định kỳ, và thử khôi phục thật.
-- **Bẫy:** "Bật AOF `everysec` là không bao giờ mất dữ liệu." Vẫn mất tối đa khoảng 1 giây, cộng phần chưa sang replica khi failover.
+- **Bẫy:** Bật AOF `everysec` rồi hứa là không mất gì. Vẫn mất được khoảng 1 giây, cộng phần chưa kịp sang replica khi failover.

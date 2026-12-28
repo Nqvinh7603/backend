@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An expired key is **not deleted at once**: Redis deletes it when someone reads it, and in periodic sampled sweeps. At `maxmemory` the default **`noeviction`** fails writes; a cache should set **`allkeys-lru`** or **`allkeys-lfu`**.
+An expired key is not deleted at once; it goes when someone reads it or when a periodic sweep finds it. At `maxmemory` the default `noeviction` makes writes fail, so a cache should set `allkeys-lru` or `allkeys-lfu`.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,32 @@ flowchart TD
 
 1. A cache must change `maxmemory-policy` itself.
 2. Expiry does not free RAM at that exact second.
-3. LFU resists a scan pushing hot keys out.
+3. LFU keeps hot keys in.
 
-## 1. When is an expired key deleted?
+## 1. `OOM command not allowed when used memory > 'maxmemory'`
 
-Like expired food in a fridge: it only gets thrown out when someone opens it and notices, or at the regular clean-out.
-
-- **On read**: Redis checks the expiry and deletes if past it.
-- **Periodic sweep**: about 10 times per second it samples 20 keys with a TTL and deletes the expired ones.
-
-Replicas do not delete on their own; they wait for a `DEL` from the master.
-
-## 2. What are the eviction policies?
+This line shows up in the log when Redis is full and `maxmemory-policy` is still the default. Reads work, but each `SET` is refused. Redis does not spill to disk. To let it drop keys, choose a policy:
 
 | Policy | Meaning |
 |---|---|
 | `noeviction` | writes fail; fits when Redis is the primary store |
-| `allkeys-lru` / `allkeys-lfu` | evict the least recently / least frequently used |
-| `volatile-*` | only evict keys that have a TTL |
+| `allkeys-lru` | evict the least recently used key |
+| `allkeys-lfu` | evict the least frequently used key |
+| `volatile-ttl` | evict the key with a TTL closest to expiry |
+| `volatile-lru`, `volatile-lfu` | as above, but only among keys with a TTL |
 
-## 3. How accurate is Redis's LRU?
+## 2. Expired keys still sit in RAM
 
-Approximate: it samples 5 keys and evicts the oldest. LFU (Redis 4+) counts frequency with decay over time, so a one-off scan cannot push hot keys out.
+Set `EX 60` and after 60 seconds `GET` returns nil, but the memory may not be back yet. Redis deletes the key only when a command touches it or when a background sweep comes across it. There are about 10 sweeps a second, each sampling 20 keys that have a TTL. Replicas don't delete on their own; they wait for a `DEL` from the master.
+
+## 3. A job that reads everything once pushes out the hot keys
+
+LRU looks only at when a key was last used. If a nightly job skims a million cold keys, to LRU they were all "just used", and hot keys can be evicted. LFU (since Redis 4) counts how often a key is used, with the count decaying over time, so a key read only once still goes first.
+
+Both are approximate: when Redis needs room it samples 5 keys and evicts the best candidate.
 
 ## Follow-up questions
 
 - **How high should `maxmemory` be?** About 70–80% of the machine's RAM, leaving room for snapshots.
 - **What do you monitor?** A steadily rising `evicted_keys` means the cache is too small.
-- **Trap:** "An expired key frees RAM immediately." It depends on when it is read or swept.
+- **Trap:** Choosing `volatile-lru` when your keys have no TTL. Nothing may be evicted, so writes still fail with OOM.
