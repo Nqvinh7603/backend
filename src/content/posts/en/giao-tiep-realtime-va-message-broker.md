@@ -17,17 +17,17 @@ If the client only needs to receive, use SSE: it is ordinary HTTP and the browse
 :::
 
 ::::sheet
-### Kafka or RabbitMQ
-**Kafka** is an event streaming platform: high throughput, messages kept for replay. **RabbitMQ** is a message broker: flexible routing, TTL, delay, messages deleted once processed.
+### How Kafka and RabbitMQ differ
+**Kafka** is an event streaming platform that keeps messages for replay. **RabbitMQ** is a message broker with flexible routing, TTL and delays, and it deletes processed messages.
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
-| Retention | By time, replayable | Deleted once processed |
+| Retention | By time, replayable | Queues delete once processed |
 | Routing | Topic and key | Exchange, routing key |
 | Exactly-once | Yes, within Kafka | No |
 
-### Server push to clients
-HTTP is the client asking and the server answering. There are four ways to let the server speak first; pick **the simplest one that's enough**.
+### Polling, long polling, SSE and WebSocket
+An HTTP server only answers when the client asks. There are four ways to get new data; pick the simplest one that is enough.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,24 @@ flowchart TD
   S --> W["WebSocket: always-open two-way channel"]
 ```
 
-### SSE or WebSocket
-**SSE** is enough for notifications, prices, progress (one-way, text only). **WebSocket** fits chat, games, collaboration, but it's **stateful**, so it's harder to scale.
+### When to use SSE and when to use WebSocket
+**SSE** sends text one way, enough for notifications, prices and progress. **WebSocket** fits chat and games, but the server holds connections, so it is harder to scale.
 
-- Watch memory and file descriptors per node
-- The load balancer's idle timeout
-- Routing messages to the node holding the user
-- Reconnect storms when a node dies
+- Each node needs enough memory and file descriptors.
+- Heartbeat intervals must be shorter than the load balancer's idle timeout.
+- Messages must reach the node holding the user.
+- Clients reconnect using backoff with jitter.
 
-### Broadcasting to millions of devices
-Use **publish/subscribe** through a broker such as **MQTT** with topics and QoS; browsers speak MQTT over WebSocket. **QUIC** runs on UDP, so a lost packet blocks only one stream.
+### Sending data to millions of devices with MQTT and QUIC
+Devices subscribe to topics on an MQTT broker and choose a QoS level. QUIC runs on UDP, so a lost packet only blocks streams with data in it.
 
-- MQTT: one publish switches on every IoT device at once
-- Order book: snapshot with a sequence, then only diffs
-- Batch updates into roughly 100 ms ticks
-- QUIC retransmits its own packets; it underlies HTTP/3
+- One MQTT publish reaches every subscribed device.
+- An order book sends a sequenced snapshot, then only the changes.
+- Combine updates and send them about every 100 ms.
+- QUIC retransmits lost packets itself and underlies HTTP/3.
 
-### Payment fraud case study
-Score risk **synchronously** in the payment path (p99 100 ms); compute features and learn from feedback **asynchronously** through Kafka.
+### Detecting payment fraud within 100 ms
+Risk scoring runs synchronously because the customer is waiting. Features and feedback are processed asynchronously through Kafka.
 
 ```mermaid
 flowchart TD
@@ -64,25 +64,25 @@ flowchart TD
 ```
 
 ### Remember
-- Kafka keeps for replay; RabbitMQ routes, then deletes.
+- Kafka keeps messages for replay; RabbitMQ deletes them after processing.
 - Kafka has exactly-once within Kafka.
-- One-way means SSE, two-way means WebSocket.
-- Scaling WebSockets means distributing messages across nodes.
+- Use SSE for one-way data, WebSocket for two-way.
+- Scaling WebSocket means routing messages to the right node.
 ### Interview points
-- Does Kafka have exactly-once? → Yes: idempotent producer plus transactions, within Kafka.
-- When SSE over WebSocket? → When the server only pushes one way.
-- Risk API times out? → Let small payments through; challenge or block large ones.
+- Does Kafka have exactly-once? → Yes, with idempotent producers and transactions, within Kafka.
+- When do you use SSE over WebSocket? → When only the server needs to send data.
+- What if the Risk API times out? → Let small payments through; challenge or block large ones.
 ### Common mistakes
-- Thinking scaling WebSockets just means adding machines.
-- Saying Kafka has no exactly-once, as many comparison tables still imply.
-- Saying QUIC "retransmits lost TCP packets": QUIC runs on UDP.
+- Thinking that scaling WebSocket only takes more machines.
+- Saying Kafka has no exactly-once, as some comparison tables still do.
+- Saying QUIC retransmits lost TCP packets, when QUIC runs on UDP.
 ::::
 
-A football app pushes live scores to 1 million viewers over WebSocket. A goal is scored, the load climbs, and one of the nodes holding connections dies. The 200,000 phones on it lose their connection together, and a second later they all call back together. The nodes still standing have to handle all those handshakes, logins and state reloads, and go down one after another.
+A football app pushes live scores to 1 million viewers over WebSocket. A goal is scored, the load climbs, and one of the nodes holding connections dies. The 200,000 phones on it lose their connection together, and a second later they all reconnect together. The remaining nodes have to handle all those handshakes, logins and state reloads at once, and go down one after another.
 
 There are two questions here. Do people watching a score need WebSocket? And if they do, who holds that million connections?
 
-## SSE is enough for listening
+## Use SSE when the client only receives data
 
 The simplest way to find out what's new is to ask again every 30 seconds (polling). For an unread notification count that is fine, so don't build anything more.
 
@@ -90,11 +90,11 @@ If it has to be faster but the data only flows down from the server, such as sco
 
 WebSocket opens a channel in both directions and suits chat, games and shared documents. In exchange, you take over everything the browser was doing for you: heartbeats to know the other side is alive, authentication, reconnecting. Load balancers also like to cut silent connections, so the heartbeat interval must be shorter than their idle timeout.
 
-The score app above only pushes one way. SSE would have been enough.
+The score app above only sends data one way, so SSE is enough.
 
-## Hold the connections somewhere separate
+## Separate the WebSocket gateway and choose a broker behind it
 
-Whichever you choose, a million open connections need memory and file descriptors. Keep them inside your business service and every deploy throws everyone out.
+Whichever you choose, a million open connections need memory and file descriptors. If you keep them inside your business service, every deploy disconnects every user.
 
 ```mermaid
 flowchart TB
@@ -105,17 +105,17 @@ flowchart TB
 
 A gateway only holds connections and passes messages on. The business service sends one message to the broker, and every gateway with someone interested pushes it down. More gateways means more capacity.
 
-The rest is up to the client. When the connection drops, it should wait a random time before calling back, and longer the next time (backoff with jitter). Spread 200,000 phones over 30 seconds and it is under 7,000 a second, which the remaining nodes can take. The server should also limit handshakes per second to protect itself.
+The rest is up to the client. When the connection drops, it should wait a random time before reconnecting, and longer the next time (backoff with jitter). Spread 200,000 phones over 30 seconds and it is under 7,000 a second, which the remaining nodes can take. The server should also limit handshakes per second to protect itself.
 
 When the receivers are weak devices on a shaky network, such as sensors or door locks, there is MQTT. A device subscribes to topics and picks a delivery level: 0 may lose a message, 1 may repeat it, 2 delivers exactly once and is the slowest.
 
-As for the broker behind it, choose by what happens to a message afterwards. If nobody needs old scores, even Redis pub/sub will do. When the events are used elsewhere too, or have to be read again, I choose Kafka. When each message is a job to be done, with routing keys or delays, RabbitMQ. [The comparison post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) goes through the cases one by one.
+As for the broker behind it, choose by whether a message is still needed after it is sent. If nobody needs old scores, Redis pub/sub is enough. When the events are used elsewhere too, or have to be read again, I choose Kafka. When each message is a job to be done, with routing keys or delays, RabbitMQ. [The comparison post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/) goes through the cases one by one.
 
-## Score fraud in 100 ms
+## Scoring payment fraud within 100 ms
 
 A common interview problem: 50 million transactions a day, a peak of about 3,000 a second, and each one needs a risk score before it goes through, with a p99 under 100 ms.
 
-Start by dividing the work according to who is waiting. The customer is looking at the payment screen, so scoring has to be synchronous: Payment calls the Risk API over gRPC with a 100 ms deadline and gets back `ALLOW`, `REVIEW` or `DENY`. Everything else, such as computing features or learning from transactions that are disputed weeks later, goes through Kafka.
+Start by separating the work the customer has to wait for from the work that can happen later. The customer is looking at the payment screen, so scoring has to be synchronous: Payment calls the Risk API over gRPC with a 100 ms deadline and gets back `ALLOW`, `REVIEW` or `DENY`. Everything else, such as computing features or learning from transactions that are disputed weeks later, goes through Kafka.
 
 To make it in 100 ms, the Risk API can't scan a database. It reads numbers prepared in Redis, for instance how many times this card was used in the last hour:
 
@@ -136,7 +136,7 @@ Then the interviewer will ask what happens when the Risk API doesn't answer in t
 
 ## Exercises
 
-### Exercise 1: Choose how to push
+### Exercise 1: Choose polling, SSE, WebSocket or MQTT
 
 Choose polling, SSE, WebSocket or MQTT and explain: (a) the unread notification count on a website; (b) a document that many people edit together; (c) temperatures from 50,000 sensors in cold storage on an unreliable network, plus on/off commands sent back to them.
 
@@ -148,12 +148,12 @@ Choose polling, SSE, WebSocket or MQTT and explain: (a) the unread notification 
 (c) MQTT. Its connections are light and you can choose the delivery level: readings sent every minute can use QoS 0, since losing one is fine; on/off commands use QoS 1 and are written as "set to on", so receiving one twice is still correct. MQTT can also announce that a device has dropped off the network (last will).
 ::::
 
-### Exercise 2: Block when the Risk API times out
+### Exercise 2: Handle a Risk API timeout
 
 An AI wrote Payment so that it calls the Risk API and returns `DENY` when the deadline passes, "to be safe". What do you think of that, what would you propose, and when is `DENY` right?
 
 ::::deep[Solution to Exercise 2]
-It is safe for the fraud team, and the shop is closed. If the Risk API is slow for 5 minutes, nobody can buy anything for 5 minutes.
+It stops fraud, but it also blocks every real customer. If the Risk API is slow for 5 minutes, nobody can buy anything for 5 minutes.
 
 An alternative: keep a few simple rules inside Payment, such as limits and a deny list. On a timeout, fall back to them: small transactions go through, large ones get `REVIEW` or an OTP. Record the event so it can be scored later, and set an alert for when the timeout rate climbs.
 

@@ -17,16 +17,16 @@ REST vẫn đủ cho API công khai và phần lớn service nội bộ. gRPC đ
 :::
 
 ::::sheet
-### Năm điều cần cân nhắc
-Khi hai thành phần nói chuyện, hỏi năm câu trước khi chọn công nghệ. Trong thực tế **đừng đặt hiệu năng lên đầu**: nhanh hơn 20% mà đội không debug được là lựa chọn tồi.
+### Năm tiêu chí chọn cách giao tiếp giữa các service
+Hãy xét delivery guarantee, tương thích, hiệu năng, xử lý lỗi và bảo mật. Đừng đặt hiệu năng lên đầu, vì nhanh mà đội không debug được thì vẫn là lựa chọn kém.
 
-- Delivery guarantee: không retry là at-most-once, có retry là at-least-once
-- Tương thích: client cũ, server mới sống chung khi rolling deploy
-- Hiệu năng, xử lý lỗi (timeout, retry, circuit breaker)
-- Bảo mật: TLS hoặc mTLS giữa service
+- Không retry là at-most-once, có retry thì message có thể đến hai lần (at-least-once).
+- Client cũ và server mới phải chạy chung được khi rolling deploy.
+- Xử lý lỗi gồm timeout, retry và circuit breaker.
+- Bảo mật giữa các service dùng TLS hoặc mTLS.
 
-### Đường đi của một message
-Mỗi lần gọi đi qua cùng một chuỗi **tầng** ở hai phía, mỗi tầng gánh một mối lo. Phía nhận đi ngược lại.
+### Các tầng một message đi qua khi gọi service
+Mỗi lời gọi đi qua cùng một chuỗi tầng ở hai phía, mỗi tầng lo một việc riêng.
 
 ```mermaid
 flowchart TD
@@ -37,8 +37,8 @@ flowchart TD
   E --> F(("Mạng"))
 ```
 
-### Reactor không phải Actor
-**Reactor** tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). **Actor model** là mô hình lập trình đồng thời khác hẳn; gọi chúng là một là sai.
+### Reactor pattern và Actor model khác nhau thế nào
+**Reactor** tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). **Actor model** là mô hình lập trình đồng thời, các actor gửi message cho nhau.
 
 | | Reactor | Actor model |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ flowchart TD
 | Đơn vị | Kết nối và sự kiện I/O | Actor và message |
 | Ví dụ | Netty, event loop | Akka, Erlang |
 
-### JSON hay Protobuf
-JSON là text, đọc được, tương thích dễ. **Protobuf** là binary, nhỏ và nhanh hơn vài lần, nhưng cần schema và giữ luật tương thích nghiêm ngặt.
+### JSON và Protobuf khác nhau thế nào
+JSON là text nên dễ đọc và dễ giữ tương thích. **Protobuf** là dạng nhị phân, nhỏ và nhanh hơn, nhưng cần schema và phải theo luật tương thích chặt.
 
 ```protobuf
 message User {
@@ -59,51 +59,51 @@ message User {
 }
 ```
 
-### REST hay gRPC
-REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp service nội bộ tải cao, cần streaming, cần hợp đồng chặt. Cái giá của gRPC nằm ở **vận hành**.
+### Khi nào dùng REST, khi nào dùng gRPC
+REST hợp với API công khai và trình duyệt. **gRPC** (HTTP/2 và Protobuf) hợp với service nội bộ tải cao, cần streaming hoặc hợp đồng chặt, đổi lại vận hành khó hơn.
 
 | | REST | gRPC |
 | --- | --- | --- |
 | Tương thích | Mọi trình duyệt, công cụ | Trình duyệt cần gRPC-Web |
-| Debug | curl được | Cần `grpcurl`, reflection |
-| Load balancing | L4 hay L7 đều được | Cần L7 hoặc phía client |
+| Debug | Gọi được bằng `curl` | Cần `grpcurl`, reflection |
+| Load balancing | L4 đủ với HTTP/1.1 | Cần L7 hoặc chia ở client |
 
 ### Ghi nhớ
-- HTTP/2: multiplexing, nén header HPACK, binary framing.
-- HTTP/2 server push đã bị Chrome gỡ từ bản 106.
-- REST trên HTTP/2 lấy multiplexing mà không đổi code.
-- Virtual thread: code blocking, runtime multiplex lên epoll.
+- HTTP/2 có multiplexing, nén header bằng HPACK và đóng gói nhị phân.
+- Chrome đã gỡ HTTP/2 server push từ bản 106.
+- REST trên HTTP/2 cũng có multiplexing mà không phải đổi code.
+- Virtual thread cho viết code blocking, runtime chờ I/O bằng epoll.
 ### Điểm phỏng vấn
-- Khi nào chọn gRPC? → Service nội bộ tải cao, streaming, hợp đồng chặt.
-- Luật vàng Protobuf? → Không đổi số thứ tự hay kiểu field đã có.
-- Reactor khác Actor? → Reactor xử lý I/O, Actor là mô hình đồng thời.
+- Khi nào chọn gRPC? → Khi service nội bộ tải cao, cần streaming hoặc hợp đồng chặt.
+- Luật quan trọng nhất khi sửa `.proto`? → Không đổi số hay kiểu của field đã có.
+- Reactor khác Actor model ở đâu? → Reactor xử lý I/O, Actor là mô hình đồng thời.
 ### Lỗi thường gặp
-- gRPC qua `ClusterIP` dồn tải vào một pod vì connection HTTP/2 sống lâu.
-- Dùng lại số field Protobuf đã xoá, đọc nhầm dữ liệu cũ.
-- Chọn giao thức chỉ vì nhanh hơn, bỏ qua chi phí vận hành.
+- Gọi gRPC qua `ClusterIP` làm tải dồn vào vài pod, vì kết nối HTTP/2 sống lâu.
+- Dùng lại số của field Protobuf đã xoá, khiến bên cũ đọc sai dữ liệu.
+- Chọn giao thức chỉ vì nhanh hơn mà bỏ qua chi phí vận hành.
 ::::
 
 Service định giá vừa chuyển sang gRPC để chịu 30.000 request mỗi giây. Ngày đầu tải lên cao, team tăng từ 3 lên 10 pod rồi chờ p99 giảm. Nó đứng yên ở 450 ms. Mở dashboard ra: 3 pod cũ chạy 85% CPU, 7 pod mới 3%.
 
 Autoscaling không hỏng, và code cũng không hỏng.
 
-## Bảy pod ngồi không
+## ClusterIP không chia đều tải cho gRPC
 
 Service kiểu `ClusterIP` của Kubernetes chia tải theo kết nối. Mỗi khi có kết nối TCP mới, nó chọn một pod, và từ đó mọi thứ trên kết nối ấy đi về pod đã chọn. Với HTTP/1.1, client mở nhiều kết nối và thay chúng thường xuyên, nên tải tự rải ra.
 
-gRPC chạy trên HTTP/2, vốn cho nhiều request đi xen nhau trên một kết nối. Client mở một kết nối tới một pod rồi dùng nó cả ngày. Pod sinh ra sau không có ai nối tới.
+gRPC chạy trên HTTP/2, vốn cho nhiều request đi xen nhau trên một kết nối. Client mở một kết nối tới một pod rồi dùng nó cả ngày. Pod tạo ra sau không nhận được kết nối nào.
 
-Trong 15 phút đầu, khởi động lại dần các client để chúng nối lại là tải rải ra. Cách lâu dài là chia theo từng request, và có hai đường. Đã có service mesh như Linkerd, hay một proxy hiểu HTTP/2 như Envoy, thì để nó làm. Chưa có thì cho client tự chia: Service kiểu headless trả về địa chỉ của mọi pod, client bật `round_robin`. Với cách này nhớ đặt thêm `MAX_CONNECTION_AGE` ở server, vì client thường chỉ hỏi lại danh sách địa chỉ khi có kết nối bị đóng. Thiếu nó thì pod mới vẫn có thể bị bỏ quên.
+Trong 15 phút đầu, khởi động lại dần các client để chúng nối lại là tải rải ra. Cách lâu dài là chia theo từng request, và có hai đường. Đã có service mesh như Linkerd, hay một proxy hiểu HTTP/2 như Envoy, thì để nó làm. Chưa có thì cho client tự chia: Service kiểu headless trả về địa chỉ của mọi pod, client bật `round_robin`. Với cách này nhớ đặt thêm `MAX_CONNECTION_AGE` ở server, vì client thường chỉ hỏi lại danh sách địa chỉ khi có kết nối bị đóng. Thiếu nó thì pod mới vẫn có thể không nhận được request.
 
-## Trên đường truyền, field chỉ còn là một con số
+## Protobuf nhận diện field bằng số trong file .proto
 
-Thay đổi lớn thứ hai khi bỏ JSON là message không còn tự kể nó có gì. JSON gửi kèm tên `"email"`. Protobuf chỉ gửi số 4 cùng giá trị, bên nhận tra file `.proto` của mình xem số 4 là gì. Nhờ vậy nó nhỏ và nhanh hơn, và cũng vì vậy mà sửa `.proto` nguy hiểm hơn vẻ ngoài.
+Thay đổi lớn thứ hai khi bỏ JSON là message không còn chứa tên field. JSON gửi kèm tên `"email"`. Protobuf chỉ gửi số 4 cùng giá trị, bên nhận tra file `.proto` của mình xem số 4 là gì. Nhờ vậy nó nhỏ và nhanh hơn, nhưng cũng vì vậy mà sửa file `.proto` dễ gây lỗi hơn nhiều người nghĩ.
 
 Trong lúc deploy cuốn chiếu, bản cũ và bản mới luôn sống chung một thời gian, chưa kể app trên điện thoại khách có khi cả năm không cập nhật. Thêm field với số mới thì an toàn, bên cũ gặp số lạ sẽ bỏ qua. Đổi số, đổi kiểu, hay lấy lại số của một field đã xoá thì bên cũ đọc sai, và thường không có lỗi nào hiện ra. Khi xoá field, ghi `reserved` cho cả số và tên để không ai dùng lại.
 
-Con người sẽ quên luật này. Cho `buf breaking` chạy trong CI, so file `.proto` với nhánh chính, là chặn được gần hết.
+Luật này rất dễ quên. Cho `buf breaking` chạy trong CI, so file `.proto` với nhánh chính, là chặn được gần hết.
 
-## Hạn chót đi cùng lời gọi
+## Deadline của gRPC truyền qua cả chuỗi service
 
 Phần mình thích ở gRPC là deadline. Bạn nói "việc này phải xong trong 300 ms", và hạn đó đi theo lời gọi sang service kế tiếp, rồi kế tiếp nữa. Service ở cuối chuỗi biết không còn ai chờ thì bỏ việc, khỏi tính cho xong một kết quả không ai lấy.
 
@@ -125,7 +125,7 @@ try {
 
 gRPC không có hạn mặc định. Quên đặt là chờ vô hạn, nên hãy coi lời gọi thiếu deadline như một lỗi khi duyệt code. Phía REST cũng vậy, cần đủ connect timeout và read timeout.
 
-## Chọn REST hay gRPC
+## Khi nào dùng REST, khi nào dùng gRPC
 
 Một lời gọi đi qua cùng một chuỗi bước, dù dùng cái nào:
 
@@ -137,13 +137,13 @@ flowchart LR
 
 REST với gRPC khác nhau ở bước đóng gói (JSON hay Protobuf) và bước giao thức (HTTP/1.1 hay HTTP/2). Các bước còn lại giống nhau. Vậy nên trước khi đổi, hãy đo xem thời gian đang mất ở đâu. Nếu p99 là 200 ms và 180 ms nằm ở câu query thì đổi cách đóng gói chẳng được gì.
 
-Mình bắt đầu bằng REST cho API công khai, cho đối tác, cho mobile và cho phần lớn service nội bộ. Ai cũng gọi được bằng `curl`, lỗi đọc là hiểu, proxy nào cũng hiểu nó. Muốn nhiều request chung kết nối thì bật `server.http2.enabled=true`, code không phải đổi.
+Mình bắt đầu bằng REST cho API công khai, cho đối tác, cho mobile và cho phần lớn service nội bộ. Ai cũng gọi được bằng `curl`, lỗi đọc là hiểu, proxy nào cũng hiểu nó. Muốn nhiều request chung kết nối thì bật `server.http2.enabled=true` ở server và dùng client hỗ trợ HTTP/2, code xử lý không phải đổi.
 
-gRPC đáng tiền khi service nội bộ gọi nhau hàng chục nghìn lần mỗi giây với message nhỏ, khi cần đẩy dữ liệu liên tục hai chiều, hoặc khi nhiều đội viết nhiều ngôn ngữ và cần một bản hợp đồng để sinh code. Đổi lại, trình duyệt không gọi thẳng được, gỡ lỗi phải có `grpcurl`, và bạn phải tự lo chia tải như ở trên. Trộn cả hai là chuyện bình thường: REST ở ngoài, gRPC ở vài đường nóng bên trong.
+gRPC đáng dùng khi service nội bộ gọi nhau hàng chục nghìn lần mỗi giây với message nhỏ, khi cần đẩy dữ liệu liên tục hai chiều, hoặc khi nhiều đội viết nhiều ngôn ngữ và cần một file mô tả API chung để sinh code. Đổi lại, trình duyệt không gọi thẳng được, gỡ lỗi phải có `grpcurl`, và bạn phải tự lo chia tải như ở trên. Trộn cả hai là chuyện bình thường: REST ở ngoài, gRPC ở vài lời gọi nội bộ có tải cao.
 
 ## Bài tập
 
-### Bài 1: Duyệt thay đổi `.proto`
+### Bài 1: Tìm thay đổi `.proto` làm hỏng client cũ
 
 AI mô tả PR: "đổi tên cho rõ, thêm phone, không ảnh hưởng client". Thay đổi nào làm hỏng client cũ, và sửa thế nào?
 
@@ -159,12 +159,12 @@ Nặng nhất là `phone` lấy lại số 4 của `email`. Cả hai đều là 
 
 `age` đổi từ `int32` sang `string` thì cách đóng gói khác nhau. Bên cũ không nhận ra field số 3 nữa, và tuổi thành 0.
 
-`name` thành `full_name` giữ nguyên số 2 nên dạng nhị phân vẫn chạy. Nó chỉ hỏng với ai chuyển message sang JSON, vì ở đó tên field mới là thứ được gửi đi.
+`name` thành `full_name` giữ nguyên số 2 nên dạng nhị phân vẫn chạy. Nó hỏng với ai chuyển message sang JSON, vì JSON gửi theo tên field. Code đang gọi `getName()` cũng phải sửa khi sinh lại từ file mới.
 
 Sửa: giữ `name` và `age` như cũ, ghi `reserved 4; reserved "email";` rồi thêm `phone = 5`. Thêm `buf breaking` vào CI.
 ::::
 
-### Bài 2: Retry khi hết giờ
+### Bài 2: Retry lời gọi thanh toán khi hết deadline
 
 Payment service đôi lúc trả lời chậm. AI thêm đoạn này vào chỗ gọi thanh toán, ghi "lỗi tạm thời thì thử lại, tăng độ ổn định". Chuyện gì có thể xảy ra với khách?
 
@@ -181,7 +181,7 @@ throw new PaymentUnavailableException(request.getOrderId());
 ```
 
 ::::deep[Lời giải Bài 2]
-`DEADLINE_EXCEEDED` chỉ nói rằng mình đã thôi chờ. Bên kia có thể đã trừ tiền xong ở mili giây thứ 310. Thử lại là khách bị trừ hai lần, xui thì ba lần.
+`DEADLINE_EXCEEDED` chỉ nói rằng mình đã thôi chờ. Bên kia có thể đã trừ tiền xong ở mili giây thứ 310. Thử lại thì khách có thể bị trừ tiền hai hoặc ba lần.
 
 Lời gọi chỉ đọc thì thử lại thoải mái. Lời gọi làm thay đổi dữ liệu phải gửi kèm một idempotency key giống nhau cho cả ba lần, và bên nhận phải kiểm tra key đó.
 

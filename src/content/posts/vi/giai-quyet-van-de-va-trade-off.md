@@ -17,8 +17,8 @@ Vấn đề là khoảng cách giữa cái một người đang thấy và cái 
 :::
 
 ::::sheet
-### Vấn đề là gì
-Vấn đề là **khoảng cách** giữa thực tế một **stakeholder** (người liên quan) cảm nhận và thực tế họ kỳ vọng. Nên có ba cách đóng khoảng cách, không phải một.
+### Định nghĩa vấn đề và ba cách giải quyết
+Vấn đề là khoảng cách giữa điều một **stakeholder** (người liên quan) đang thấy và điều họ mong đợi. Có ba cách thu hẹp nó.
 
 ```mermaid
 flowchart TD
@@ -27,8 +27,8 @@ flowchart TD
   G --> C["Điều chỉnh kỳ vọng"]
 ```
 
-### Case thang máy giờ cao điểm
-Hai thang quá tải mỗi sáng. Phân rã bằng **causal diagram** (sơ đồ nhân quả) rồi so chi phí từng lá: san **demand** rẻ hơn hẳn tăng **capacity**.
+### Phân tích thang máy quá tải bằng causal diagram
+Hai thang máy quá tải mỗi sáng. **Causal diagram** (sơ đồ nhân quả) giúp so từng hướng, và giãn nhu cầu (demand) rẻ hơn tăng năng lực (capacity).
 
 | Hướng | Chi phí | Thời gian |
 | --- | --- | --- |
@@ -36,16 +36,16 @@ Hai thang quá tải mỗi sáng. Phân rã bằng **causal diagram** (sơ đồ
 | Giãn giờ chấm công (demand) | Gần như 0 | Một tuần |
 | Gương, TV ở sảnh (perception) | Thấp | Một ngày |
 
-### Bảy bước giải quyết
-Bắt đầu bằng **problem statement**: một câu, có stakeholder, có con số, như "p99 4 s lúc 9–10 giờ, mục tiêu < 800 ms". Kết thúc bằng kiểm chứng bằng dữ liệu.
+### Bảy bước giải quyết vấn đề
+Bắt đầu bằng **problem statement**, một câu có stakeholder và con số, như "nhân viên chờ app 4 s (p99) lúc 9 giờ, mục tiêu dưới 800 ms".
 
-- Định nghĩa → phân rã (MECE) → bỏ nhánh phụ (80/20)
-- Phân tích, kế hoạch → thực hiện, đo, làm PoC
-- Kiểm chứng số trước/sau; giả thuyết sai thì phân rã lại
-- Trình bày top-down: ADR, postmortem
+- Định nghĩa vấn đề, phân rã không trùng không sót (MECE), bỏ nhánh phụ (80/20).
+- Phân tích, lập kế hoạch, làm PoC, thực hiện và đo.
+- So số trước và sau, giả thuyết sai thì phân rã lại.
+- Trình bày kết luận trước, lý do sau (ADR, postmortem).
 
-### 5 Whys đến gốc sửa được
-Hỏi "vì sao" lặp lại tới thứ **sửa được ở mức hệ thống**. Ví dụ khách bị trừ tiền hai lần:
+### 5 Whys tìm nguyên nhân gốc sửa được
+Hỏi "vì sao" liên tiếp cho tới khi gặp thứ sửa được trong hệ thống, như ví dụ khách bị trừ tiền hai lần.
 
 ```mermaid
 flowchart TD
@@ -55,36 +55,36 @@ flowchart TD
   D --> E["Gốc: giả định client không retry"]
 ```
 
-### Checklist review hệ phân tán
-Review thiết kế dùng queue hay nhiều service bằng năm câu hỏi:
+### Checklist review thiết kế hệ phân tán
+Hãy hỏi năm điểm sau khi thiết kế có queue hoặc nhiều service.
 
-- **Order**: thứ tự có được đảm bảo?
-- **Duplication**: chạy hai lần thì sao?
-- **Relationship, direction**: ai sở hữu dữ liệu, ai gọi ai?
-- **Consistency**: sync hay async, chấp nhận lệch bao lâu?
+- Thứ tự (order): message đến sai thứ tự thì sao?
+- Chạy lặp (duplication): xử lý hai lần thì sao?
+- Quan hệ và chiều gọi: ai sở hữu dữ liệu, ai gọi ai?
+- Độ lệch (consistency): sync hay async, chấp nhận lệch bao lâu?
 
 ### Ghi nhớ
-- Ba cách: đổi thực tế, đổi cảm nhận, điều chỉnh kỳ vọng.
+- Có ba cách là đổi thực tế, đổi cảm nhận và điều chỉnh kỳ vọng.
 - Problem statement luôn có stakeholder và con số.
-- Đo từ góc người dùng trước khi tối ưu.
-- Sự cố: giảm thiệt hại ngay, sửa tận gốc sau.
+- Đo từ phía người dùng trước khi tối ưu.
+- Khi có sự cố, giảm thiệt hại trước, tìm nguyên nhân gốc sau.
 ### Điểm phỏng vấn
-- Hệ thống quá tải lúc 9 giờ? → Đo trước, thử san demand trước tăng capacity.
-- Sếp bảo "thêm Redis"? → Coi là phương án; hỏi mục tiêu, đo nút thắt.
-- Causal diagram thêm gì cho 5 Whys? → Thấy mọi nhánh khi nhiều nguyên nhân.
+- Hệ thống quá tải lúc 9 giờ thì làm gì? → Đo, thử giãn tải rồi mới tăng capacity.
+- Sếp bảo "thêm Redis" thì sao? → Coi đó là một phương án, hỏi mục tiêu và đo nút thắt.
+- Causal diagram bổ sung gì cho 5 Whys? → Cho thấy mọi nhánh khi lỗi có nhiều nguyên nhân.
 ### Lỗi thường gặp
-- Câu đầu tiên cuộc họp là tên công nghệ, không phải vấn đề.
-- 5 Whys dừng ở "lỗi do người" thay vì lỗ hổng hệ thống.
-- Tối ưu query backend khi thời gian thật nằm ở frontend.
+- Mở đầu cuộc họp bằng tên công nghệ mà chưa nêu vấn đề.
+- Dừng 5 Whys ở "lỗi do người", chưa tới lỗ hổng hệ thống.
+- Tối ưu query khi phần lớn thời gian nằm ở frontend.
 ::::
 
-Sếp ghé bàn: "Báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không?" Câu này dễ nhận lời, vì nghe như một việc rõ ràng. Hai tuần nữa bạn sẽ có thêm một cụm máy phải nuôi, và có khi báo cáo vẫn chậm.
+Sếp ghé bàn: "Báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không?" Câu này dễ nhận lời, vì nghe như một việc rõ ràng. Hai tuần nữa bạn sẽ có thêm một cụm máy phải vận hành, và có khi báo cáo vẫn chậm.
 
 Người làm chuyện này rồi quay lại với một câu trả lời khác. Họ đo, thấy báo cáo tháng mất 45 giây. Họ hỏi kế toán, biết số liệu trễ một giờ cũng không sao. Thế là một bảng tổng hợp, cập nhật mỗi giờ, đưa báo cáo xuống dưới 5 giây mà không thêm hệ thống nào.
 
-## Viết ra trước khi bàn công nghệ
+## Viết problem statement trước khi chọn công nghệ
 
-Khác biệt nằm ở mấy dòng này, viết trong mười phút:
+Người đó có câu trả lời khác nhờ viết ra problem statement (phát biểu vấn đề), mất khoảng mười phút:
 
 ```text
 Stakeholder: kế toán (xem hằng ngày), giám đốc tài chính (xem cuối tháng).
@@ -96,13 +96,13 @@ Giả định:    chậm do query (chưa đo), không do bước xuất Excel.
 Câu hỏi thật: "dùng Elasticsearch" là phương án; mục tiêu là "báo cáo tháng dưới 5 s".
 ```
 
-Hai dòng cuối đáng tiền nhất. "Chậm do query" mới là đoán, nên việc tiếp theo là đo. Còn Elasticsearch được xếp lại đúng chỗ của nó, là một phương án trong vài phương án.
+Hai dòng cuối quan trọng nhất. "Chậm do query" mới là đoán, nên việc tiếp theo là đo. Còn Elasticsearch chỉ là một trong vài phương án.
 
-Khi có người mở đầu bằng tên một công nghệ, bạn không cần cãi. Hỏi "mình đang muốn con số nào thay đổi, và cho ai" là câu chuyện tự quay về. Cũng nên bắt AI làm vậy: yêu cầu nó viết phần này và liệt kê các điều chưa kiểm trước khi được đề xuất gì. Chỉ có lúc hệ thống đang cháy thì khoan, rollback đã rồi hỏi sau.
+Khi có người mở đầu bằng tên một công nghệ, bạn không cần cãi. Hỏi "mình đang muốn con số nào thay đổi, và cho ai" là cuộc trao đổi quay về vấn đề thật. Cũng nên bắt AI làm vậy: yêu cầu nó viết phần này và liệt kê các điều chưa kiểm trước khi được đề xuất gì. Riêng lúc hệ thống đang có sự cố thì rollback trước rồi mới hỏi.
 
-## Hai cái thang máy
+## Ba cách giải quyết: đổi hệ thống, cảm nhận hoặc kỳ vọng
 
-Một toà nhà có hai thang máy, sáng nào cũng chen chúc và nhân viên bực mình. Lắp thêm thang thì mất cả năm và rất nhiều tiền. Có nơi cho giãn giờ vào làm từ 8:00 tới 9:30, gần như không tốn gì. Có nơi đặt gương và TV ở sảnh. Thang vẫn chậm y như cũ, mà lời than giảm hẳn, vì người ta có cái để nhìn.
+Lấy ví dụ một toà nhà có hai thang máy, sáng nào cũng chen chúc và nhân viên bực mình. Lắp thêm thang thì mất cả năm và rất nhiều tiền. Có nơi cho giãn giờ vào làm từ 8:00 tới 9:30, gần như không tốn gì. Có nơi đặt gương và TV ở sảnh. Thang vẫn chậm y như cũ, mà lời than giảm hẳn, vì người ta có cái để nhìn.
 
 ```mermaid
 flowchart LR
@@ -112,25 +112,25 @@ flowchart LR
   S3["Điều chỉnh kỳ vọng"] -.-> E
 ```
 
-Phần mềm cũng có ba hướng đó. Thêm máy là hướng đầu. Dời batch sang giờ khác, đưa việc vào queue hay giới hạn tần suất là giãn giờ vào làm. Hiện khung trang trước khi có dữ liệu, hay trả `202` kèm trạng thái công việc, là cái gương ở sảnh.
+Phần mềm cũng có ba hướng đó. Thêm máy là hướng đầu. Dời batch sang giờ khác, đưa việc vào queue hay giới hạn tần suất là giãn tải, giống như giãn giờ vào làm. Hiện khung trang trước khi có dữ liệu, hay trả `202` kèm trạng thái công việc, là cải thiện cảm nhận, giống như đặt gương ở sảnh.
 
 Mình thường thử giãn tải trước, rồi chỉnh phần cảm nhận, thêm máy sau cùng khi đã đo và thấy hai hướng kia không đủ. Nhớ rằng cảm nhận cũng đo được. API trả lời trong 800 ms mà màn hình trắng 3 giây thì người dùng nói "chậm" là đúng, và tối ưu query thêm nữa cũng không ai thấy.
 
-## Hỏi vì sao, và biết chỗ dừng
+## Dùng 5 Whys để tìm nguyên nhân gốc của sự cố
 
 Sau một sự cố, 5 Whys là hỏi "vì sao" liên tiếp để đi từ triệu chứng về gốc. Con số 5 không quan trọng, chỗ dừng mới quan trọng. Dừng ở "bạn A quên kiểm tra" thì lần sau bạn B sẽ quên. Hỏi thêm một câu nữa, "vì sao quên mà vẫn lên được production", là ra những thứ sửa được: thiếu một test, thiếu ràng buộc unique, không có cảnh báo.
 
 Cách này đi theo một đường thẳng. Khi lỗi cần hai ba điều kiện cùng xảy ra, vẽ sơ đồ nhân quả (causal diagram) ra giấy sẽ thấy đủ các nhánh, và thường chỉ cần cắt một nhánh rẻ nhất.
 
-## Năm chữ để soi một thiết kế có queue
+## Checklist review thiết kế có queue và nhiều service
 
-Hệ thống nhiều service hay hỏng theo vài kiểu quen mặt, nên trước khi duyệt mình hỏi về thứ tự, chạy lặp, chủ dữ liệu, chiều gọi và độ lệch. Message huỷ đơn tới trước message tạo đơn thì sao? Worker chạy lại lần hai thì sao? Có hai service cùng ghi một bảng không? A gọi B rồi B gọi ngược lại A? Vừa ghi xong đọc ở replica thì thấy gì?
+Hệ thống nhiều service thường gặp lại vài kiểu lỗi giống nhau, nên trước khi duyệt mình hỏi về thứ tự, chạy lặp, chủ dữ liệu, chiều gọi và độ lệch. Message huỷ đơn tới trước message tạo đơn thì sao? Worker chạy lại lần hai thì sao? Có hai service cùng ghi một bảng không? A gọi B rồi B gọi ngược lại A? Vừa ghi xong đọc ở replica thì thấy gì?
 
-Hỏi mấy câu này tốn vài phút trong buổi review. Danh sách đầy đủ ở phần tóm lược đầu bài, chép vào template PR của team là dùng được.
+Hỏi mấy câu này tốn vài phút trong buổi review. Danh sách rút gọn ở phần tóm lược đầu bài, chép vào template PR của team là dùng được.
 
 ## Bài tập
 
-### Bài 1: Ba email trong một đêm
+### Bài 1: Dùng 5 Whys cho job gửi trùng ba email
 
 Job nhắc lịch gửi cho khách ba email giống nhau trong một đêm. Hỏi "vì sao" cho tới khi gặp thứ sửa được trong hệ thống.
 
@@ -143,7 +143,7 @@ Job nhắc lịch gửi cho khách ba email giống nhau trong một đêm. Hỏ
 Gốc là giả định không được ghi ra. Sửa bằng hai lớp: khoá cho job để mỗi lần chỉ một pod chạy (ShedLock), và đánh dấu đã gửi theo `reminder_id` với ràng buộc unique, để lỡ chạy lại cũng không sao. Rồi thêm câu "chạy trên nhiều instance thì sao" vào danh sách review.
 ::::
 
-### Bài 2: App chậm lúc 9 giờ sáng
+### Bài 2: Chọn cách xử lý app chậm lúc 9 giờ sáng
 
 Người dùng than app chậm khoảng 8:45 tới 9:30 mỗi sáng. AI đề xuất tăng gấp đôi số pod. Đưa ra ít nhất một phương án cho mỗi hướng ở phần thang máy, và nói khi nào tăng pod là đúng.
 

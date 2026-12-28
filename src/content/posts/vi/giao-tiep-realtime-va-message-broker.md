@@ -17,17 +17,17 @@ Client chỉ cần nhận thì dùng SSE, nó là HTTP thường và trình duy�
 :::
 
 ::::sheet
-### Kafka hay RabbitMQ
-**Kafka** là nền tảng event streaming: throughput cao, giữ message để đọc lại. **RabbitMQ** là message broker: routing linh hoạt, TTL, delay, xoá message khi đã xử lý.
+### Kafka và RabbitMQ khác nhau thế nào
+**Kafka** là nền tảng event streaming, giữ message để đọc lại. **RabbitMQ** là message broker định tuyến linh hoạt, có TTL, hẹn giờ và xoá message đã xử lý.
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
-| Lưu giữ | Theo thời gian, đọc lại được | Xoá khi xử lý xong |
+| Lưu giữ | Theo thời gian, đọc lại được | Queue xoá khi xử lý xong |
 | Routing | Topic và key | Exchange, routing key |
 | Exactly-once | Có, trong phạm vi Kafka | Không |
 
-### Server đẩy xuống client
-HTTP vốn là client hỏi, server trả lời. Có bốn cách để server chủ động báo; chọn **cách đơn giản nhất đủ dùng**.
+### Polling, long polling, SSE và WebSocket
+Với HTTP thường, client hỏi thì server mới trả lời. Có bốn cách để client nhận dữ liệu mới, nên chọn cách đơn giản nhất đủ dùng.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,24 @@ flowchart TD
   S --> W["WebSocket: kênh hai chiều luôn mở"]
 ```
 
-### SSE hay WebSocket
-**SSE** đủ cho thông báo, giá, tiến độ (một chiều, chỉ text). **WebSocket** cho chat, game, cộng tác, nhưng **có trạng thái** nên khó scale.
+### Khi nào dùng SSE, khi nào dùng WebSocket
+**SSE** gửi text một chiều, đủ cho thông báo, giá và tiến độ. **WebSocket** hợp với chat, game, nhưng server phải giữ kết nối nên khó scale hơn.
 
-- Lo bộ nhớ và file descriptor mỗi node
-- Idle timeout của load balancer
-- Routing message tới đúng node giữ user
-- Bão kết nối lại khi một node chết
+- Mỗi node cần đủ bộ nhớ và file descriptor.
+- Heartbeat phải ngắn hơn idle timeout của load balancer.
+- Message phải tới đúng node đang giữ user.
+- Client kết nối lại bằng backoff có jitter.
 
-### Phát tới hàng triệu thiết bị
-Dùng **publish/subscribe** qua broker như **MQTT** với topic và QoS; trình duyệt nói MQTT qua WebSocket. **QUIC** chạy trên UDP, mất một gói chỉ chặn đúng một stream.
+### Gửi dữ liệu tới hàng triệu thiết bị với MQTT và QUIC
+Thiết bị đăng ký topic trên broker MQTT và chọn mức QoS. QUIC chạy trên UDP, mất gói chỉ chặn stream có dữ liệu trong gói đó.
 
-- MQTT: một lệnh publish bật mọi thiết bị IoT cùng lúc
-- Order book: snapshot kèm sequence, sau đó chỉ gửi diff
-- Gộp cập nhật khoảng 100 ms một nhịp
-- QUIC tự gửi lại gói của nó, nền của HTTP/3
+- Một lệnh publish MQTT tới mọi thiết bị đăng ký topic.
+- Order book gửi snapshot kèm số sequence, sau đó chỉ gửi thay đổi.
+- Gộp các cập nhật và gửi khoảng 100 ms một lần.
+- QUIC tự gửi lại gói bị mất và là nền của HTTP/3.
 
-### Case chống gian lận thanh toán
-Chấm điểm rủi ro **đồng bộ** trong đường thanh toán (p99 100 ms); tính đặc trưng và học từ phản hồi làm **bất đồng bộ** qua Kafka.
+### Phát hiện gian lận thanh toán trong 100 ms
+Bước chấm điểm rủi ro chạy đồng bộ vì khách đang chờ. Tính đặc trưng và học từ phản hồi chạy bất đồng bộ qua Kafka.
 
 ```mermaid
 flowchart TD
@@ -64,25 +64,25 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- Kafka giữ để đọc lại; RabbitMQ route rồi xoá.
+- Kafka giữ message để đọc lại, RabbitMQ xoá sau khi xử lý.
 - Kafka có exactly-once trong phạm vi Kafka.
-- Một chiều thì SSE, hai chiều thì WebSocket.
-- Scale WebSocket là bài toán phân phối message giữa node.
+- Dữ liệu một chiều dùng SSE, hai chiều dùng WebSocket.
+- Scale WebSocket cần cách chuyển message tới đúng node.
 ### Điểm phỏng vấn
-- Kafka có exactly-once không? → Có: idempotent producer cộng transaction, trong Kafka.
-- Khi nào SSE thay WebSocket? → Chỉ cần server đẩy xuống một chiều.
-- Risk API quá hạn thì sao? → Cho qua giao dịch nhỏ, chặn hoặc xác thực giao dịch lớn.
+- Kafka có exactly-once không? → Có, nhờ idempotent producer và transaction, trong Kafka.
+- Khi nào dùng SSE thay WebSocket? → Khi chỉ server cần gửi dữ liệu xuống.
+- Risk API quá hạn thì sao? → Cho giao dịch nhỏ qua, bắt xác thực hoặc chặn giao dịch lớn.
 ### Lỗi thường gặp
-- Tưởng scale WebSocket chỉ cần thêm máy.
-- Nói Kafka không có exactly-once, như nhiều bảng so sánh vẫn ghi.
-- Nói QUIC "gửi lại gói TCP bị mất": QUIC chạy trên UDP.
+- Nghĩ rằng scale WebSocket chỉ cần thêm máy.
+- Nói Kafka không có exactly-once, như một số bảng so sánh vẫn ghi.
+- Nói QUIC gửi lại gói TCP bị mất, trong khi QUIC chạy trên UDP.
 ::::
 
-Một app bóng đá đẩy tỉ số trực tiếp cho 1 triệu người xem qua WebSocket. Có bàn thắng, tải lên cao, một node giữ kết nối chết. 200.000 máy trên node đó mất kết nối cùng lúc, và cùng một giây sau chúng đồng loạt gọi lại. Các node còn sống nhận cả đống bắt tay, xác thực, tải lại trạng thái, rồi lần lượt chết theo.
+Một app bóng đá đẩy tỉ số trực tiếp cho 1 triệu người xem qua WebSocket. Có bàn thắng, tải lên cao, một node giữ kết nối chết. 200.000 máy trên node đó mất kết nối cùng lúc, và một giây sau chúng đồng loạt kết nối lại. Các node còn lại phải xử lý cùng lúc hàng loạt lượt bắt tay, xác thực và tải lại trạng thái, rồi lần lượt sập theo.
 
 Có hai câu cần hỏi ở đây. Người xem tỉ số có cần WebSocket không? Và nếu cần thì ai giữ một triệu kết nối đó?
 
-## Chỉ cần nghe thì SSE là đủ
+## Dùng SSE khi client chỉ nhận dữ liệu từ server
 
 Cách đơn giản nhất để biết có gì mới là hỏi lại sau mỗi 30 giây (polling). Với số thông báo chưa đọc thì vậy là ổn, đừng dựng gì thêm.
 
@@ -90,11 +90,11 @@ Cần nhanh hơn mà dữ liệu chỉ đi một chiều từ server xuống, nh
 
 WebSocket mở một kênh hai chiều, hợp với chat, game, soạn chung tài liệu. Đổi lại bạn tự lo mọi thứ trình duyệt vừa làm giúp: heartbeat để biết bên kia còn sống, xác thực, kết nối lại. Load balancer cũng hay cắt những kết nối im lặng, nên nhịp heartbeat phải ngắn hơn idle timeout của nó.
 
-App tỉ số ở trên chỉ đẩy một chiều. SSE đủ rồi.
+App tỉ số ở trên chỉ gửi dữ liệu một chiều nên dùng SSE là đủ.
 
-## Để việc giữ kết nối ở một chỗ riêng
+## Tách WebSocket gateway và chọn broker phía sau
 
-Dù chọn cách nào, một triệu kết nối mở vẫn cần bộ nhớ và file descriptor. Để chúng ngay trong service nghiệp vụ thì mỗi lần deploy là một lần đuổi hết mọi người ra.
+Dù chọn cách nào, một triệu kết nối mở vẫn cần bộ nhớ và file descriptor. Nếu giữ chúng ngay trong service nghiệp vụ thì mỗi lần deploy sẽ ngắt kết nối của mọi người dùng.
 
 ```mermaid
 flowchart TB
@@ -105,17 +105,17 @@ flowchart TB
 
 Gateway chỉ giữ kết nối và chuyển tin. Service nghiệp vụ gửi một message vào broker, gateway nào có người cần thì đẩy xuống. Thêm gateway là thêm sức chứa.
 
-Phần còn lại nằm ở client. Kết nối đứt thì chờ một khoảng ngẫu nhiên rồi mới gọi lại, lần sau chờ lâu hơn (backoff có jitter). 200.000 máy rải ra trong 30 giây thì mỗi giây chưa tới 7.000, các node còn lại chịu được. Server cũng nên giới hạn số bắt tay mỗi giây để tự bảo vệ.
+Phần còn lại nằm ở client. Kết nối đứt thì chờ một khoảng ngẫu nhiên rồi mới kết nối lại, lần sau chờ lâu hơn (backoff có jitter). 200.000 máy rải ra trong 30 giây thì mỗi giây chưa tới 7.000, các node còn lại chịu được. Server cũng nên giới hạn số bắt tay mỗi giây để tự bảo vệ.
 
 Khi bên nhận là thiết bị yếu, mạng chập chờn, như cảm biến hay khoá cửa, thì có MQTT. Thiết bị đăng ký topic và chọn mức giao: 0 có thể mất, 1 có thể trùng, 2 đúng một lần và chậm nhất.
 
-Còn broker ở phía sau, chọn theo số phận của message. Tỉ số cũ không ai cần nữa thì Redis pub/sub cũng xong. Khi sự kiện còn được dùng ở chỗ khác, hoặc cần đọc lại, mình chọn Kafka. Khi mỗi message là một việc phải làm, cần chia theo routing key hay hẹn giờ, thì RabbitMQ. [Bài so sánh](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng trường hợp.
+Còn broker ở phía sau, chọn theo việc message có còn cần sau khi gửi hay không. Tỉ số cũ không ai cần nữa thì dùng Redis pub/sub là đủ. Khi sự kiện còn được dùng ở chỗ khác, hoặc cần đọc lại, mình chọn Kafka. Khi mỗi message là một việc phải làm, cần chia theo routing key hay hẹn giờ, thì RabbitMQ. [Bài so sánh](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng trường hợp.
 
-## Chấm gian lận trong 100 ms
+## Chấm điểm gian lận thanh toán trong 100 ms
 
 Đề hay gặp: 50 triệu giao dịch mỗi ngày, đỉnh khoảng 3.000 mỗi giây, phải chấm rủi ro trước khi cho qua, p99 dưới 100 ms.
 
-Bắt đầu bằng cách chia việc theo người đang chờ. Khách đang nhìn màn hình thanh toán, nên bước chấm phải đồng bộ: Payment gọi Risk API qua gRPC với deadline 100 ms, nhận về `ALLOW`, `REVIEW` hoặc `DENY`. Mọi thứ khác, như tính đặc trưng, học từ những giao dịch bị khiếu nại vài tuần sau, thì đi qua Kafka.
+Bắt đầu bằng cách tách việc khách phải chờ kết quả khỏi những việc làm sau được. Khách đang nhìn màn hình thanh toán, nên bước chấm phải đồng bộ: Payment gọi Risk API qua gRPC với deadline 100 ms, nhận về `ALLOW`, `REVIEW` hoặc `DENY`. Mọi thứ khác, như tính đặc trưng, học từ những giao dịch bị khiếu nại vài tuần sau, thì đi qua Kafka.
 
 Muốn kịp 100 ms thì Risk API không được quét database. Nó đọc những con số đã tính sẵn trong Redis, ví dụ thẻ này quẹt mấy lần trong một giờ qua:
 
@@ -136,7 +136,7 @@ Rồi người phỏng vấn sẽ hỏi: Risk API không trả lời kịp thì 
 
 ## Bài tập
 
-### Bài 1: Chọn đường đẩy
+### Bài 1: Chọn polling, SSE, WebSocket hay MQTT
 
 Chọn polling, SSE, WebSocket hoặc MQTT và giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu nhiều người cùng soạn; (c) nhiệt độ từ 50.000 cảm biến trong kho lạnh, mạng hay rớt, và lệnh bật tắt gửi ngược lại cho chúng.
 
@@ -148,12 +148,12 @@ Chọn polling, SSE, WebSocket hoặc MQTT và giải thích: (a) số thông b�
 (c) MQTT. Kết nối nhẹ, có mức giao để chọn: số đo gửi mỗi phút thì QoS 0, mất một số không sao; lệnh bật tắt thì QoS 1 và viết lệnh dạng "đặt thành bật" để nhận hai lần vẫn đúng. MQTT còn báo được khi một thiết bị rớt mạng (last will).
 ::::
 
-### Bài 2: Risk API quá hạn thì chặn
+### Bài 2: Xử lý khi Risk API quá deadline
 
 AI viết Payment gọi Risk API, quá deadline thì trả `DENY` "cho an toàn". Bạn nghĩ sao, đề xuất cách khác, và khi nào thì `DENY` là đúng?
 
 ::::deep[Lời giải Bài 2]
-An toàn cho bên chống gian lận, còn cửa hàng thì đóng cửa. Risk API chậm 5 phút là 5 phút không ai mua được gì.
+Cách này chặn được gian lận nhưng cũng chặn luôn khách thật. Risk API chậm 5 phút thì trong 5 phút đó không ai mua được gì.
 
 Cách khác: giữ vài luật đơn giản chạy ngay trong Payment, như hạn mức và danh sách đen. Khi quá hạn thì dùng tạm các luật này, giao dịch nhỏ cho qua, giao dịch lớn thì `REVIEW` hoặc OTP. Ghi lại sự kiện để chấm bù sau, và đặt cảnh báo khi tỉ lệ quá hạn tăng.
 
