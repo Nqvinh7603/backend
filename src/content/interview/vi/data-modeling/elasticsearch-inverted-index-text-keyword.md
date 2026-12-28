@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Inverted index** ánh xạ **mỗi từ tới danh sách document** chứa nó, như mục lục cuối sách. **`text`** qua bộ phân tích (analyzer) để tìm full-text; **`keyword`** giữ nguyên chuỗi để lọc chính xác.
+Inverted index lưu mỗi từ kèm danh sách document chứa từ đó. `text` qua analyzer để tìm full-text, `keyword` giữ nguyên chuỗi để lọc chính xác.
 
 ```mermaid
 flowchart TD
@@ -40,23 +40,26 @@ flowchart TD
 2. `text` để tìm, `keyword` để lọc.
 3. Tiếng Việt: bỏ dấu kèm bản có dấu.
 
-## 1. Inverted index là gì?
+## 1. Từ `mini` trỏ tới document 1 và 2
 
-Giống mục lục cuối sách: tra "transaction" thấy ngay trang 12, 40, 87, khỏi lật cả cuốn. Analyzer cắt chuỗi thành từ, đổi chữ thường, tuỳ cấu hình còn bỏ dấu, bỏ HTML; nó chạy **cả lúc ghi lẫn lúc tìm**, hai bên phải giống nhau.
+Lưu document 1 tên "Máy Lạnh Mini" và document 2 tên "Quạt Mini". Elasticsearch cắt tên thành từ, đổi chữ thường, rồi ghi `mini → [1, 2]`, `lạnh → [1]`, `quạt → [2]`. Người dùng gõ "Mini" thì nó tra thẳng dòng `mini`, không phải đọc từng document.
 
-## 2. Khi nào `text`, khi nào `keyword`?
+Phần cắt từ và đổi chữ thường là của analyzer. Nó chạy cả lúc ghi lẫn lúc tìm, và hai bên phải cho ra cùng dạng từ thì mới khớp.
+
+## 2. Lọc `PAID` mà không ra đơn nào
+
+Field `status` bị map thành `text`, nên trong index chỉ còn `paid`. Truy vấn `term` không qua analyzer, nó tìm đúng chữ `PAID` và không thấy. Đổi sang `keyword` là hết.
 
 | Kiểu | Dùng cho | Truy vấn |
 |---|---|---|
 | `text` | tên sản phẩm, mô tả | `match` |
 | `keyword` | mã, email, trạng thái | `term`, sort, aggregate |
-| cả hai | cần cả tìm lẫn lọc | `name` là `text`, `name.raw` là `keyword` |
 
-Trạng thái `PAID` map `text` sẽ thành `paid`, nên `term` với `PAID` không ra gì.
+Field cần cả hai thì khai `name` là `text` kèm field con `name.raw` là `keyword`.
 
-## 3. Tìm tiếng Việt không dấu thế nào?
+## 3. Gõ "may lanh" vẫn ra máy lạnh
 
-Dùng `lowercase` + `asciifolding` (bỏ dấu, `đ` thành `d`). Bỏ dấu làm nhiều từ trùng nhau ("bàn", "bán", "bạn"), nên giữ thêm **field con có dấu** và tăng điểm cho nó:
+Tạo analyzer riêng có `lowercase` và `asciifolding`; bộ lọc sau bỏ dấu, `đ` thành `d`. Bỏ dấu thì "bàn", "bán", "bạn" đều thành `ban`, nên giữ thêm field con `accent` còn dấu và tăng điểm cho nó lúc tìm:
 
 ```json
 "name": { "type": "text", "analyzer": "vi_folding",
@@ -66,5 +69,5 @@ Dùng `lowercase` + `asciifolding` (bỏ dấu, `đ` thành `d`). Bỏ dấu là
 ## Câu hỏi nối tiếp
 
 - **Đổi analyzer của field đã có dữ liệu được không?** Không, phải reindex sang index mới.
-- **Chặn mapping phình thế nào?** `dynamic: strict` để chuỗi lạ không tự thành field mới.
-- **Bẫy:** "Elasticsearch là database chính." Nó là index tìm kiếm; nguồn sự thật nên ở DB quan hệ.
+- **Chặn mapping phình thế nào?** Đặt `dynamic: strict`, document có field lạ sẽ bị từ chối.
+- **Bẫy:** Dùng Elasticsearch làm database chính thì mất transaction và khoá ngoại. Giữ bản gốc ở DB quan hệ, index hỏng thì dựng lại từ đó.

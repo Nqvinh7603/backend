@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Normalization** splits tables so **each fact is stored only once**, so inserts, updates and deletes don't make data contradict itself.
+Normalization splits tables so each fact is stored only once. That way inserts, updates and deletes don't leave data contradicting itself.
 
 ```mermaid
 flowchart TD
@@ -39,29 +39,26 @@ flowchart TD
 2. 2NF: depend on the whole composite key.
 3. 3NF: no dependency through another column.
 
-## 1. What's the easy way to remember it?
+## 1. Searching for `sql` also returns `mysql`
 
-Like a contact list: write the company name on every person and a company rename means a hundred edits; write it once in a company table and it's one edit.
+The `tags` column holds `'java,sql,kafka'`, so you search with `LIKE '%sql%'`, and that matches `mysql` too. A column group like `phone1, phone2, phone3` gets stuck in a similar way: a fourth number needs an `ALTER TABLE`.
 
-Every column depends on **"the key, the whole key, and nothing but the key"**.
+1NF asks for one value per cell. Move tags to a join table `post_tag` and phone numbers to a child table `user_phone(user_id, phone)`.
 
-## 2. What does a 1NF violation look like?
+## 2. The product name sits on every order line
 
-A column `tags = 'java,sql,kafka'` or a column group `phone1, phone2, phone3`.
-- `LIKE '%sql%'` also matches `mysql`, and you can't index each tag.
-- A fourth number needs an `ALTER TABLE`.
+`order_items(order_id, product_id, product_name, qty)` has the composite key `(order_id, product_id)`. You need both key columns to know `qty`, but `product_id` alone gives you `product_name`.
 
-Fix: a child table `user_phone(user_id, phone)` or a join table `post_tag`.
+A column that depends on half the key violates 2NF. Move `product_name` to `product`. A table with a single-column key can't have this problem.
 
-## 3. 2NF and 3NF violations?
+## 3. Renaming a department and missing one employee
 
-- **2NF** only happens with a **composite key**. `order_items(order_id, product_id, product_name, qty)`: `product_name` depends only on `product_id`, part of the key; move it to `product`.
-- **3NF**: `employee(id, dept_id, dept_name)`: `dept_name` depends on `dept_id`, not directly on `id`. Renaming a department means editing thousands of rows; miss one and data contradicts itself.
+In `employee(id, dept_id, dept_name)`, `dept_name` follows `dept_id` and only reaches `id` through it. With 200 people in the department, a rename means 200 updates; miss one row and the department has two names. 3NF removes this transitive dependency: keep the name in a `department` table.
 
-Data repeated across rows signals a 2NF/3NF violation, **not 1NF**.
+To remember all three, there is a line: "the key, the whole key, and nothing but the key".
 
 ## Follow-up questions
 
-- **Does normalization slow things down?** Reads need more JOINs, but writes are compact and consistent. OLTP usually stops at 3NF.
-- **Where does a student's course rating go?** In the join table `user_course`, because it depends on the (user, course) pair.
-- **Trap:** "PostgreSQL has arrays, so a list in one column is fine." Technically yes, but you lose FKs; it only suits simple tags.
+- **Does normalization slow things down?** Reads need more JOINs, writes are compact and consistent. OLTP usually stops at 3NF.
+- **Where does a student's course rating go?** In the join table `user_course`, because it depends on the user and course pair.
+- **Trap:** Seeing a product name repeated across rows and calling it a 1NF violation is wrong. Each cell still holds one value; what's broken is 2NF or 3NF.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Store inventory per **room type × night**, decrement with a **conditional update**. A booking **keeps the price at booking time** (snapshot). Money uses **`NUMERIC`**; coupons are N–M via a **join table**.
+Store inventory per room type and night, and reserve with a conditional update. The booking stores the price at booking time. Money uses `NUMERIC`, coupons go through a join table.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. A booking keeps its booking-time price.
 3. Money never uses `double`.
 
-## 1. How is room inventory stored?
+## 1. Check in on December 30, check out on January 2
 
-Like a meeting-room schedule: each cell is one room on one day, and you check each cell, not just "how many rooms are left".
+This guest stays three nights: the 30th, the 31st and the 1st. Each night is its own inventory row, because the 31st can be sold out while the other two still have rooms.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -50,22 +50,22 @@ CREATE TABLE room_inventory (
   PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-Booking increments `booked_rooms` per night with `UPDATE ... WHERE booked_rooms < total_rooms`. For preventing double booking see [availability and preventing double booking](https://steelreed.com/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
+In one transaction, run an `UPDATE` that increments `booked_rooms` for the three nights where `booked_rooms < total_rooms`. If the database reports 3 rows changed, the booking goes through; if any are missing, roll back all of them. Contention is covered in [availability and preventing double booking](https://steelreed.com/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
-## 2. Why does a booking store its own price?
+## 2. The hotel raises the price after the guest has booked
 
-- The booking-time price is **historical fact**: the guest pays exactly that.
-- Joining to the current price table changes old invoices whenever the hotel edits prices.
-- Tables: `booking(…, total_amount, currency)` and `booking_night(booking_id, stay_date, price)`.
+The guest agreed to 1,000,000 VND and a week later the price is 1,200,000. If the invoice joins to the current price table, the amount on the old booking changes by itself.
 
-## 3. How are money and coupons stored?
+So the booking keeps its own copy: `booking(…, total_amount, currency)` and `booking_night(booking_id, stay_date, price)`. It is split by night because weekends and holidays are usually priced differently.
 
-- `0.1 + 0.2 == 0.3` is false with `double`. Java uses **`BigDecimal`**, the DB `numeric(12,2)` or a `bigint` in the smallest unit, always with a `currency`.
-- Coupons: `booking_coupon(booking_id, coupon_id, discount_amount)`, storing **the actual discount applied**.
-- Cap usage with `UPDATE ... WHERE used < max_uses`.
+## 3. The money and discount columns
+
+With `double`, `0.1 + 0.2 == 0.3` is `false`. Use `BigDecimal` in Java and `numeric(12,2)` or a `bigint` in the smallest unit in the database, always with a `currency`.
+
+`booking_coupon(booking_id, coupon_id, discount_amount)` stores the amount actually taken off, so editing the coupon later leaves old orders alone. Cap usage with `UPDATE ... WHERE used < max_uses`.
 
 ## Follow-up questions
 
-- **Holding a room during payment?** A `HELD` status with `expires_at`; a job releases expired holds.
-- **Must inventory be generated ahead?** Yes, a job pre-creates the next few months; in return "available from A to B" is very fast.
-- **Trap:** "Maximum normalization is always right." A price snapshot is deliberate denormalization to keep historical fact.
+- **Holding a room during payment?** Use a `HELD` status with `expires_at`; a job releases expired holds.
+- **Must inventory be generated ahead?** Yes, a job creates the next few months. In return, asking what is free from A to B is very fast.
+- **Trap:** Seeing the price in both the price table and the booking, then merging them for the sake of normalization, corrupts old invoices. The two numbers are two separate facts.

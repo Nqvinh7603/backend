@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Với `hash % N`, **đổi N làm phần lớn key đổi chỗ**. Cách thực tế: **chia trước nhiều shard logic** rồi chỉ chuyển nguyên khối. **Consistent hashing** chỉ chuyển khoảng **1/(N+1)** key khi thêm máy.
+Với `hash % N`, đổi N là phần lớn key đổi chỗ. Nên chia sẵn nhiều shard logic rồi chuyển nguyên khối. Consistent hashing chỉ chuyển khoảng 1/(N+1) key khi thêm máy.
 
 ```mermaid
 flowchart TD
@@ -39,29 +39,30 @@ flowchart TD
 2. Chia sẵn 1.024 shard logic.
 3. Virtual node giúp tải đều.
 
-## 1. Vì sao `hash % N` khó mở rộng?
+## 1. Từ 8 lên 12 máy, hai phần ba key đổi máy
 
-Giống chia học sinh vào lớp theo "số thứ tự chia cho số lớp lấy dư": mở thêm lớp là gần như cả trường phải đổi lớp.
+Key có hash 13 đang ở máy 5 vì 13 % 8 = 5. Đổi công thức sang `% 12` thì nó phải ở máy 1.
 
-| Đổi số máy | Key phải đổi chỗ |
-|---|---|
-| 8 → 12 với `% N` | khoảng 2/3 |
-| Consistent hashing, N → N+1 | khoảng 1/(N+1) |
+Cứ 24 giá trị hash liên tiếp thì chỉ 8 giữ nguyên máy. Còn lại 2/3 phải chuyển, dù 4 máy mới chỉ cần nhận 1/3.
 
-## 2. Resharding 8 → 12 bằng shard logic thế nào?
+## 2. Chia sẵn 1.024 shard logic
 
-1. `logical = hash(user_id) % 1024`; ban đầu mỗi máy giữ 128 shard logic.
-2. Chọn khoảng 1/3 shard logic chuyển sang 4 máy mới; copy bằng snapshot + CDC (đọc log thay đổi).
-3. Cutover từng nhóm: chặn ghi vài giây, chờ đuổi kịp, đổi bản đồ, mở ghi.
+Dùng `logical = hash(user_id) % 1024`, không đổi số 1.024 nữa. Một bản đồ ghi shard logic nào ở máy nào; 8 máy thì mỗi máy giữ 128. Lên 12 máy:
 
-## 3. Consistent hashing và virtual node chạy ra sao?
+1. Chọn khoảng 1/3 shard logic cho 4 máy mới.
+2. Copy bằng snapshot, rồi chạy CDC (đọc log thay đổi).
+3. Từng nhóm: chặn ghi vài giây, chờ đuổi kịp, sửa bản đồ, mở ghi.
 
-- Máy và key đều được băm lên một **vòng tròn**; key thuộc máy đầu tiên theo chiều kim đồng hồ.
-- Thêm máy: chỉ key trong đoạn vòng của nó chuyển sang.
-- **Virtual node**: mỗi máy thật thành nhiều điểm trên vòng, nên tải đều hơn và máy chết thì phần dồn rải ra nhiều máy.
+Nên chọn cách này cho database, vì bạn quyết được khối nào đi lúc nào.
+
+## 3. Vòng băm và virtual node
+
+Consistent hashing băm cả máy lẫn key lên một vòng tròn, key thuộc máy đầu tiên theo chiều kim đồng hồ. Máy thứ 9 chỉ lấy key ở đoạn ngay trước nó, trung bình 1/9.
+
+Mỗi máy một điểm thì các đoạn rất lệch. Virtual node cho mỗi máy nhiều điểm, nên tải đều hơn, và máy chết thì phần của nó rải ra nhiều máy.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn bao nhiêu shard logic?** Đủ lớn ngay từ đầu (lũy thừa của 2): rẻ lúc đầu, cứu bạn về sau.
-- **Hot key thì sao?** Consistent hashing chia đều key, không chia đều tải khi một key nóng.
-- **Bẫy:** "Consistent hashing loại bỏ việc di chuyển dữ liệu." Nó chỉ giảm lượng phải di chuyển.
+- **Chọn bao nhiêu shard logic?** Dư ra ngay từ đầu, tăng về sau phải băm lại.
+- **Hot key thì sao?** Consistent hashing không giúp được, một key nóng vẫn dồn vào một máy.
+- **Bẫy:** Tưởng consistent hashing thì khỏi chuyển dữ liệu. Máy mới vẫn phải copy phần của nó, dễ nghẽn đúng lúc đang thiếu máy.

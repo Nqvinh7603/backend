@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`volatile`** guarantees **seeing the latest value in the right order**; it does **not** make `count++` atomic. **Happens-before**: if A happens-before B, **B sees everything A wrote**.
+`volatile` guarantees that reads see the latest value in the right order, but it doesn't make `count++` atomic. If A happens-before B, B sees everything A had written.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,7 @@ flowchart TD
 2. Happens-before is transitive.
 3. Publish objects safely so nobody sees a half-built one.
 
-## 1. How does transitivity help?
-
-Like mail with a delivery receipt: once you see the receipt (the volatile variable), you know the letter (data written before it) has arrived.
+## 1. Without `volatile` on `ready`, thread B can print 0
 
 ```java
 data = 42;            // plain field
@@ -51,18 +49,22 @@ ready = true;         // volatile write
 if (ready) print(data);   // guaranteed to print 42
 ```
 
-## 2. Which relations matter?
+If `ready` is a plain field, the compiler and CPU are allowed to swap the two writes. B can see `ready` as `true` while `data` is still 0.
 
-- A `volatile` write happens-before a read that sees it.
-- Releasing a lock happens-before the next acquire.
-- `Thread.start()` and `join()`; `final` fields after the constructor.
+With `volatile`, the write to `ready` happens-before the read that sees `true`. `data = 42` comes before that write and the print comes after that read. Chain them and B is sure to see 42, even though `data` isn't `volatile`.
 
-## 3. What is safe publication?
+## 2. Other places that give you happens-before
 
-Handing an object to another thread so it sees it **fully built**: via static init, a `volatile` or `final` field, a lock, or a concurrent collection. Otherwise it may see fields still at defaults.
+- Releasing a lock, then another thread acquiring that same lock.
+- Calling `Thread.start()`, then the code in the new thread running.
+- A thread finishing, then `join()` returning.
+
+## 3. Handing over an object once it is fully built
+
+Assign `config = new Config()` to a plain field and another thread may get hold of the object while its fields still have default values. Safe publication means passing it through something with happens-before: a `volatile` field, static init, a lock or a concurrent collection. An object with only `final` fields is already safe, as long as its constructor doesn't leak `this`.
 
 ## Follow-up questions
 
-- **When do you use `volatile`?** Stop flags, read-mostly config; one writer, many readers.
-- **What does double-checked locking need?** The instance field must be `volatile`.
-- **Trap:** "Every field must be `volatile`." Thanks to transitivity, plain fields written before a volatile write are visible too.
+- **When do you use `volatile`?** For stop flags or read-mostly config, where one thread writes and many read.
+- **What does double-checked locking need?** The instance field must be `volatile`, or another thread may receive a half-built object.
+- **Trap:** Marking a counter `volatile` still loses counts. Two threads both read 5 and both write 6, so one increment is gone; use `AtomicInteger`.

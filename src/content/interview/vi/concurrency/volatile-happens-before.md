@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`volatile`** bảo đảm **thấy giá trị mới và đúng thứ tự**, **không** làm `count++` nguyên tử. **Happens-before**: A happens-before B thì **mọi thứ A ghi, B đều thấy**.
+`volatile` bảo đảm đọc thấy giá trị mới và đúng thứ tự, nhưng không làm `count++` nguyên tử. A happens-before B nghĩa là những gì A đã ghi, B đều thấy.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,7 @@ flowchart TD
 2. Quan hệ happens-before bắc cầu.
 3. Publish object an toàn để không thấy object dở.
 
-## 1. Tính bắc cầu giúp gì?
-
-Giống gửi thư kèm giấy báo nhận: thấy giấy báo nhận (biến volatile) thì chắc chắn thư (dữ liệu ghi trước đó) đã tới.
+## 1. Bỏ `volatile` ở `ready`, thread B có thể in ra 0
 
 ```java
 data = 42;            // field thường
@@ -51,18 +49,22 @@ ready = true;         // volatile write
 if (ready) print(data);   // chắc chắn in 42
 ```
 
-## 2. Những quan hệ nào quan trọng?
+Khi `ready` là field thường, compiler và CPU được phép đảo hai lệnh ghi. B thấy `ready` đã `true` mà `data` vẫn là 0.
 
-- Ghi `volatile` happens-before lần đọc thấy giá trị đó.
-- Nhả lock happens-before lần lấy lock sau.
-- `Thread.start()` và `join()`; field `final` sau constructor.
+Có `volatile` thì lần ghi `ready` happens-before lần đọc thấy `true`. Lệnh `data = 42` đứng trước lần ghi đó, lệnh in đứng sau lần đọc đó, nối lại thì B chắc chắn thấy 42 dù `data` không `volatile`.
 
-## 3. Safe publication là gì?
+## 2. Những chỗ khác cũng có happens-before
 
-Đưa object cho thread khác sao cho nó thấy object **đã khởi tạo xong**: qua static init, field `volatile` hoặc `final`, lock, hoặc concurrent collection. Thiếu thì có thể thấy field còn mặc định.
+- Nhả lock, rồi thread khác lấy đúng lock đó.
+- Gọi `Thread.start()`, rồi code trong thread mới chạy.
+- Thread chạy xong, rồi `join()` trả về.
+
+## 3. Đưa object sang thread khác khi đã dựng xong
+
+Gán `config = new Config()` vào một field thường thì thread khác có thể cầm được object mà field bên trong còn giá trị mặc định. Safe publication là đưa object qua một chỗ có happens-before: field `volatile`, static init, lock hoặc concurrent collection. Object chỉ có field `final` thì an toàn sẵn, miễn là constructor không để lộ `this`.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào dùng `volatile`?** Cờ dừng, cấu hình đọc nhiều; một thread ghi, nhiều thread đọc.
-- **Double-checked locking cần gì?** Field instance phải `volatile`.
-- **Bẫy:** "Phải đánh dấu mọi field là `volatile`." Nhờ bắc cầu, field thường ghi trước volatile write cũng được thấy.
+- **Khi nào dùng `volatile`?** Cờ dừng hay cấu hình đọc nhiều, nơi một thread ghi và nhiều thread đọc.
+- **Double-checked locking cần gì?** Field instance phải `volatile`, thiếu thì thread khác có thể nhận object dựng dở.
+- **Bẫy:** Đặt `volatile` cho biến đếm rồi yên tâm là mất số. Hai thread cùng đọc 5, cùng ghi 6, đếm thiếu một; dùng `AtomicInteger`.

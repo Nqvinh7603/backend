@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**ACID**: mỗi transaction trọn vẹn, nhất quán, cô lập, bền. **BASE**: chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ. Hệ phân tán đổi chác theo **CAP/PACELC**.
+ACID giữ mỗi transaction trọn vẹn và đúng luật. BASE cho các bản sao tạm lệch nhau để luôn phục vụ được. CAP và PACELC nói về cái giá của lựa chọn đó.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,24 @@ flowchart TD
 2. C của CAP khác C của ACID.
 3. Chọn CP hay AP theo từng luồng.
 
-## 1. ACID và BASE khác nhau thế nào?
+## 1. Chuyển 500.000đ và bấm like
 
-Giống sổ tiết kiệm và bảng tin lớp: sổ tiết kiệm phải đúng từng đồng ngay (ACID); bảng tin cập nhật chậm vài phút cũng không sao (BASE).
+Chuyển tiền là hai lệnh `UPDATE`: trừ ví A, cộng ví B. Lệnh sau lỗi thì lệnh đầu phải được huỷ, nên chỗ này dùng transaction ACID trên PostgreSQL hoặc MySQL.
 
-| Tiêu chí | ACID | BASE |
-|---|---|---|
-| Ưu tiên | đúng, nhất quán | luôn phục vụ, scale ngang |
-| Bản sao | đồng bộ hoặc một node | có thể lệch tạm |
-| Ví dụ | PostgreSQL, MySQL | Cassandra, DynamoDB |
+Lượt like chậm vài giây thì không ai mất gì. Cassandra hay DynamoDB nhận lệnh ghi rồi chép sang bản sao khác sau, bù lại dễ thêm máy. Mặc định cứ chọn ACID, chỉ chuyển luồng nào cần scale và chịu được số cũ.
 
-## 2. Eventual consistency trông ra sao?
+## 2. Vừa sửa profile, tải lại thấy tên cũ
 
-Ngừng ghi thì các bản sao sẽ giống nhau, nhưng **không hứa khi nào**: vừa sửa profile, tải lại vẫn thấy bản cũ. Ứng dụng tự lo: đọc từ primary ngay sau khi ghi, job đối soát.
+Lệnh ghi vào bản sao này, lần đọc lại rơi vào bản sao kia chưa kịp chép. Eventual consistency chỉ hứa rằng ngừng ghi thì các bản sao sẽ giống nhau, không hứa khi nào. Thường chữa bằng cách cho người vừa sửa đọc từ primary.
 
-## 3. CAP và PACELC nói gì?
+## 3. Đứt mạng giữa hai bản sao
 
-- **CAP**: khi mạng bị chia, chọn **A** (vẫn trả lời, có thể cũ) hoặc **C** (từ chối để không sai). C ở đây là "mọi lần đọc thấy lần ghi mới nhất", khác C của ACID (giữ constraint dữ liệu).
-- **PACELC**: lúc bình thường vẫn phải chọn **nhanh** hay **nhất quán**. Cassandra ưu tiên nhanh; Spanner, CockroachDB ưu tiên nhất quán, trả giá bằng độ trễ.
+Theo CAP, chọn A thì vẫn trả lời, có thể bằng dữ liệu cũ. Chọn C thì từ chối, vì C đòi mọi lần đọc thấy lần ghi mới nhất, như thể chỉ có một bản sao (linearizability). C của ACID là chuyện khác: dữ liệu luôn thoả constraint.
+
+PACELC thêm rằng mạng tốt vẫn phải chọn. Cassandra mặc định nghiêng về nhanh; Spanner và CockroachDB nghiêng về nhất quán, chịu thêm độ trễ.
 
 ## Câu hỏi nối tiếp
 
-- **Hệ của bạn chọn CP hay AP?** Theo từng luồng: thanh toán CP, feed/like AP.
+- **Hệ của bạn chọn CP hay AP?** Theo từng luồng: thanh toán CP, feed và like AP.
 - **MySQL một node có nằm trong CAP không?** Không, nó không phân tán.
-- **Bẫy:** coi consistency là công tắc bật/tắt. Nó là một phổ: mạnh nhất, theo nhân quả, đọc thấy mình ghi, cuối cùng.
+- **Bẫy:** Coi consistency là công tắc bật tắt thì dễ chọn quá tay. Ở giữa còn có causal và read-your-writes, nhiều màn hình chỉ cần vậy.

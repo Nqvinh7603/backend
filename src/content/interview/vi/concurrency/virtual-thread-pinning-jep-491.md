@@ -19,12 +19,12 @@ quiz:
   wrong:
     - "Đúng với JDK 24 trở lên, hoặc khi ngủ ngoài `synchronized`. Ở JDK 21, ngủ trong `synchronized` thì carrier bị giữ luôn."
     - "Mỗi task một lock riêng nên không ai tranh lock với ai. Thứ giới hạn là 4 carrier, tức 4 task một lúc chứ không phải 1."
-    - "Virtual thread vẫn dùng `synchronized` được. Trên JDK 21 nó chỉ bị ghim nên chậm đi, không treo."
+    - "Virtual thread vẫn dùng `synchronized` được. Ở ví dụ này trên JDK 21, nó chỉ bị ghim nên chậm đi, không treo."
 ---
 
 ## Trả lời ngắn
 
-**Pinning**: virtual thread chặn mà **không nhả được carrier thread**. JDK 21–23 ghim khi chặn trong `synchronized`; **JDK 24 (JEP 491)** sửa phần này. Native call vẫn ghim.
+Pinning là lúc virtual thread bị chặn mà không nhả được carrier thread. JDK 21–23 ghim khi chặn trong `synchronized`, JDK 24 (JEP 491) đã sửa. Native call vẫn ghim.
 
 ```mermaid
 flowchart TD
@@ -41,23 +41,20 @@ flowchart TD
 2. Lên Java 25 thay vì sửa `synchronized` khắp nơi.
 3. Đo bằng JFR `jdk.VirtualThreadPinned`.
 
-## 1. Pinning tốn bao nhiêu?
+## 1. Cùng 100 task, 2.606 ms và 116 ms
 
-Đo 100 task, 4 carrier, mỗi task `synchronized` rồi `sleep(100)`:
+Đo với 4 carrier, mỗi task cầm một lock riêng rồi `sleep(100)` trong `synchronized`. JDK 21 mất 2.606 ms, JDK 25 mất 116 ms.
 
-| JDK | Thời gian |
-| --- | --- |
-| 21 | 2.606 ms (mỗi lượt chỉ 4 task) |
-| 25 | 116 ms |
+Ở JDK 21, task đang ngủ vẫn giữ carrier, nên mỗi lượt chỉ có 4 task và cần 25 lượt, mỗi lượt 100 ms. Từ JDK 24, task ngủ thì nhả carrier cho task khác, cả 100 task ngủ gần như cùng lúc.
 
-## 2. Tìm pinning thế nào?
+## 2. CPU thấp mà latency cao
 
-- **JFR**: event `jdk.VirtualThreadPinned` có stack trace, mặc định ghi khi bị ghim trên 20 ms.
-- **JDK 21–23**: `-Djdk.tracePinnedThreads=full` in stack khi ghim; JDK 24 đã bỏ cờ này.
-- **Triệu chứng**: CPU thấp, latency cao, thread dump nhiều virtual thread chờ mà carrier đều bận.
+Đó là dấu hiệu hay gặp: carrier đều bị giữ, virtual thread khác xếp hàng, còn CPU thì rảnh. Muốn biết dòng code nào ghim, ghi JFR và tìm event `jdk.VirtualThreadPinned`. Event có sẵn stack trace, mặc định chỉ ghi lần ghim dài hơn 20 ms.
+
+Trên JDK 21–23 còn có cờ `-Djdk.tracePinnedThreads=full` để in stack ngay khi ghim. JDK 24 đã bỏ cờ này, nên script khởi động cũ còn cờ đó thì chuyển sang JFR.
 
 ## Câu hỏi nối tiếp
 
-- **Còn kẹt JDK 21 thì sửa sao?** Đổi `synchronized` bao quanh I/O sang `ReentrantLock`, hoặc nâng driver đã sửa.
-- **Native call ghim thì làm gì?** Cô lập nó: giới hạn bằng `Semaphore` hoặc chạy trên pool platform thread riêng.
-- **Bẫy:** "Pinning là deadlock." Không, nó chỉ giảm số việc chạy song song về bằng số carrier.
+- **Còn kẹt JDK 21 thì sửa sao?** Đổi `synchronized` bao quanh I/O sang `ReentrantLock`, hoặc nâng driver lên bản đã sửa.
+- **Native call ghim thì làm gì?** Giới hạn số lời gọi bằng `Semaphore`, hoặc chạy chúng trên pool platform thread riêng.
+- **Bẫy:** Đừng coi pinning chỉ là chuyện chậm. Nếu mọi carrier bị ghim để chờ một lock, mà virtual thread sắp nhận lock lại không còn carrier để chạy, app treo hẳn.

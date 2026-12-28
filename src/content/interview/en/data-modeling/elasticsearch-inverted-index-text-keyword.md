@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **inverted index** maps **each word to the list of documents** containing it, like the index at the back of a book. **`text`** goes through an analyzer for full-text search; **`keyword`** keeps the string as-is for exact filters, sorting and aggregations.
+An inverted index stores each word with the list of documents containing it. `text` goes through an analyzer for full-text search; `keyword` keeps the string as is for exact filters.
 
 ```mermaid
 flowchart TD
@@ -40,23 +40,26 @@ flowchart TD
 2. `text` to search, `keyword` to filter.
 3. Vietnamese: accent-free plus an accented copy.
 
-## 1. What is an inverted index?
+## 1. The word `mini` points to documents 1 and 2
 
-Like a book's back index: look up "transaction" and see pages 12, 40, 87 at once, no flipping through the whole book. The analyzer splits strings into words, lowercases and, if configured, strips accents or HTML; it runs **at both write and search time**, and both sides must match.
+Save document 1 named "Máy Lạnh Mini" (mini air conditioner) and document 2 named "Quạt Mini" (mini fan). Elasticsearch splits the names into words, lowercases them and records `mini → [1, 2]`, `lạnh → [1]`, `quạt → [2]`. When someone types "Mini" it goes straight to the `mini` entry without reading each document.
 
-## 2. When `text`, when `keyword`?
+Splitting and lowercasing are the analyzer's job. It runs at both write and search time, and both sides have to produce the same form of a word to match.
+
+## 2. Filtering by `PAID` finds no orders
+
+The `status` field was mapped as `text`, so the index only holds `paid`. A `term` query skips the analyzer, looks for exactly `PAID` and finds nothing. Mapping it as `keyword` fixes it.
 
 | Type | Used for | Query |
 |---|---|---|
 | `text` | product names, descriptions | `match` |
 | `keyword` | codes, emails, statuses | `term`, sort, aggregate |
-| both | need search and filtering | `name` is `text`, `name.raw` is `keyword` |
 
-A status `PAID` mapped as `text` becomes `paid`, so a `term` query for `PAID` finds nothing.
+If a field needs both, make `name` a `text` with a `name.raw` sub-field of type `keyword`.
 
-## 3. How do you search Vietnamese without accents?
+## 3. Typing "may lanh" still finds "máy lạnh"
 
-Use `lowercase` + `asciifolding` (strip accents, `đ` to `d`). Stripping accents merges many words ("bàn", "bán", "bạn"), so keep an **accented sub-field** and boost it:
+Create a custom analyzer with `lowercase` and `asciifolding`; the second filter strips accents and turns `đ` into `d`. Without accents "bàn", "bán" and "bạn" all become `ban`, so keep an `accent` sub-field that still has them and boost it when searching:
 
 ```json
 "name": { "type": "text", "analyzer": "vi_folding",
@@ -66,5 +69,5 @@ Use `lowercase` + `asciifolding` (strip accents, `đ` to `d`). Stripping accents
 ## Follow-up questions
 
 - **Can you change the analyzer of a field with data?** No, you reindex into a new index.
-- **How do you stop mappings from bloating?** `dynamic: strict` so unknown strings don't become new fields.
-- **Trap:** "Elasticsearch is the primary database." It's a search index; the source of truth belongs in a relational DB.
+- **How do you stop mappings from bloating?** Set `dynamic: strict`, and documents with unknown fields are rejected.
+- **Trap:** Use Elasticsearch as the main database and you give up transactions and foreign keys. Keep the original in a relational DB, so a broken index can be rebuilt from it.

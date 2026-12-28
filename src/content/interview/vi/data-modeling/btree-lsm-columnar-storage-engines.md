@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**B-tree** sửa tại chỗ: đọc nhanh, ghi random. **LSM-tree** ghi tuần tự rồi gộp file (compaction): ghi rất nhanh, đọc tốn hơn. **Columnar** lưu theo cột: quét phân tích cực nhanh.
+B-tree sửa tại chỗ, đọc nhanh, ghi random. LSM-tree ghi tuần tự rồi gộp file sau, ghi rất nhanh nhưng đọc tốn hơn. Columnar lưu theo cột, quét phân tích rất nhanh.
 
 ```mermaid
 flowchart TD
@@ -39,32 +39,24 @@ flowchart TD
 2. LSM ghi nhanh, trả giá ở đọc.
 3. Columnar cho báo cáo, không cho OLTP.
 
-## 1. Ba kiểu khác nhau thế nào?
+## 1. Một dòng metric được ghi xuống đĩa
 
-Giống ba cách ghi sổ: B-tree là sổ có mục lục, sửa đúng trang; LSM là ghi nối vào cuối sổ rồi định kỳ chép lại cho gọn; columnar là mỗi cột một cuốn riêng, cộng cả cột rất nhanh.
+B-tree tìm đúng page chứa khoá rồi sửa trong page đó. Đọc theo khoá chỉ đi một đường từ gốc xuống lá, nên đây là mặc định cho OLTP.
 
-| Tiêu chí | B-tree | LSM | Columnar |
-|---|---|---|---|
-| Ghi | random, sửa tại chỗ | tuần tự, rất nhanh | theo lô |
-| Đọc một dòng | nhanh | có thể xem nhiều file | chậm |
-| Quét phân tích | trung bình | trung bình | rất nhanh, nén tốt |
-| Hợp với | OLTP | ghi nhiều, metric | báo cáo |
+LSM-tree ghi log, giữ dòng mới trong bộ nhớ, gom đủ thì xả xuống một file đã sắp xếp. Đĩa chỉ ghi tuần tự, hợp với hàng trăm nghìn metric mỗi giây.
 
-## 2. Vì sao insert chậm dần trên bảng nhiều index?
+Columnar cất mỗi cột một chỗ. Bảng 50 cột, tính trung bình một cột thì chỉ đọc cột đó, nhưng chèn một dòng phải chạm cả 50. Dùng cho báo cáo và nạp theo lô.
 
-Mỗi index là một cây; mỗi insert phải chèn vào **từng cây**. Index vượt RAM thì mỗi lần chèn là đọc đĩa ngẫu nhiên. Khoá ngẫu nhiên (UUIDv4) còn tệ hơn vì chèn giữa cây.
-- Bớt index phụ.
-- Dùng khoá tăng dần (UUIDv7).
-- Insert theo lô.
+## 2. Bảng năm index phụ, insert chậm dần
 
-## 3. LSM trả giá ở đâu?
+Mỗi lần insert phải chèn vào bảng và cả năm cây index. Khi các cây lớn hơn RAM, nhiều lần chèn phải chờ đọc đĩa. Khoá UUIDv4 còn nặng hơn vì rơi ngẫu nhiên khắp cây. Bỏ index thừa trước, rồi đổi sang khoá tăng dần như UUIDv7 và insert theo lô.
 
-- Đọc có thể phải xem nhiều file; **bloom filter** giúp bỏ qua file không chứa key.
-- **Compaction** chiếm IO/CPU, có lúc làm độ trễ tăng vọt.
-- Bản ghi xoá để lại "tombstone", chưa compaction thì đọc chậm.
+## 3. Phần LSM để lại cho lúc đọc
+
+Một key có thể nằm ở nhiều file nên đọc phải tìm qua từng file; bloom filter giúp bỏ qua file không chứa key. Compaction gộp file ở nền, có lúc chiếm IO làm độ trễ tăng vọt. Xoá chỉ ghi thêm dấu xoá (tombstone), chưa gộp thì đọc vẫn phải lướt qua.
 
 ## Câu hỏi nối tiếp
 
-- **Kiến trúc hay gặp?** OLTP trên B-tree, đẩy sang columnar qua CDC/Kafka cho báo cáo.
-- **MySQL có LSM không?** MyRocks: vẫn SQL nhưng engine khác.
-- **Bẫy:** "LSM luôn nhanh hơn." Nó đổi tốc độ ghi lấy chi phí đọc và compaction.
+- **Kiến trúc hay gặp?** OLTP trên B-tree, đẩy sang columnar qua CDC và Kafka để làm báo cáo.
+- **MySQL có LSM không?** Có, MyRocks.
+- **Bẫy:** App chủ yếu đọc mà chuyển sang LSM vì nghe nói nhanh thì chỉ nhận về phần đọc tốn hơn và compaction.

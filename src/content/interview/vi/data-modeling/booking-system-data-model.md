@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tồn kho lưu theo **loại phòng × từng đêm**, trừ bằng **update có điều kiện**. Booking **lưu giá lúc đặt** (snapshot). Tiền dùng **`NUMERIC`**; coupon N–M qua **bảng nối**.
+Tồn kho lưu theo loại phòng và từng đêm, giữ chỗ bằng update có điều kiện. Booking lưu giá lúc đặt. Tiền dùng `NUMERIC`, coupon đi qua bảng nối.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Booking giữ giá lúc đặt.
 3. Tiền không dùng `double`.
 
-## 1. Tồn kho phòng lưu thế nào?
+## 1. Nhận phòng 30/12, trả phòng 2/1
 
-Giống bảng xếp lịch phòng họp: mỗi ô là một phòng trong một ngày, kiểm từng ô chứ không chỉ "còn bao nhiêu phòng".
+Khách này ở ba đêm: 30, 31 và 1. Mỗi đêm là một dòng trong bảng tồn kho, vì đêm 31 có thể hết phòng trong khi hai đêm kia còn.
 
 ```sql
 CREATE TABLE room_inventory (
@@ -50,22 +50,22 @@ CREATE TABLE room_inventory (
   PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-Đặt phòng tăng `booked_rooms` từng đêm bằng `UPDATE ... WHERE booked_rooms < total_rooms`. Chống đặt trùng xem [lịch trống và chống đặt trùng](https://steelreed.com/interview/data-modeling/homestay-booking-prevent-double-booking/).
+Trong một transaction, chạy `UPDATE` cộng `booked_rooms` cho ba đêm với điều kiện `booked_rooms < total_rooms`. Database báo sửa đủ 3 dòng thì đặt được, thiếu dòng nào thì rollback cả ba. Phần tranh chấp nằm ở câu [lịch trống và chống đặt trùng](https://steelreed.com/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
-## 2. Vì sao booking lưu giá riêng?
+## 2. Khách sạn tăng giá sau khi khách đã đặt
 
-- Giá lúc đặt là **sự thật lịch sử**: khách trả đúng số đó.
-- Join sang bảng giá hiện tại thì hoá đơn cũ đổi mỗi lần khách sạn chỉnh giá.
-- Bảng: `booking(…, total_amount, currency)` và `booking_night(booking_id, stay_date, price)`.
+Khách chốt 1.000.000đ, tuần sau giá lên 1.200.000đ. Nếu hoá đơn join sang bảng giá hiện tại thì số tiền của booking cũ tự đổi theo.
 
-## 3. Tiền và coupon lưu thế nào?
+Vì vậy booking chép giá về giữ riêng: `booking(…, total_amount, currency)` và `booking_night(booking_id, stay_date, price)`. Tách theo đêm vì giá cuối tuần hay lễ thường khác ngày thường.
 
-- `0.1 + 0.2 == 0.3` sai với `double`. Java dùng **`BigDecimal`**, DB dùng `numeric(12,2)` hoặc `bigint` đơn vị nhỏ nhất, luôn kèm `currency`.
-- Coupon: `booking_coupon(booking_id, coupon_id, discount_amount)`, lưu **số tiền giảm thực tế**.
-- Giới hạn lượt dùng bằng `UPDATE ... WHERE used < max_uses`.
+## 3. Cột tiền và cột giảm giá
+
+Với `double`, `0.1 + 0.2 == 0.3` ra `false`. Java dùng `BigDecimal`, database dùng `numeric(12,2)` hoặc `bigint` theo đơn vị nhỏ nhất, luôn kèm `currency`.
+
+Bảng `booking_coupon(booking_id, coupon_id, discount_amount)` lưu số tiền đã giảm thật, để sửa coupon về sau không đụng tới đơn cũ. Giới hạn lượt dùng bằng `UPDATE ... WHERE used < max_uses`.
 
 ## Câu hỏi nối tiếp
 
-- **Giữ phòng trong lúc thanh toán?** Trạng thái `HELD` có `expires_at`, job nhả phòng khi hết hạn.
-- **Phải sinh inventory trước à?** Có, job sinh sẵn vài tháng tới; đổi lại hỏi "còn phòng từ A đến B" rất nhanh.
-- **Bẫy:** "Normalize tối đa luôn đúng." Snapshot giá là denormalize có chủ đích để giữ sự thật lịch sử.
+- **Giữ phòng trong lúc thanh toán?** Dùng trạng thái `HELD` có `expires_at`, job nhả phòng khi hết hạn.
+- **Phải sinh inventory trước à?** Có, job sinh sẵn vài tháng tới. Bù lại, hỏi còn phòng từ A đến B rất nhanh.
+- **Bẫy:** Thấy giá nằm ở cả bảng giá lẫn booking rồi gộp lại cho đúng normalization là làm sai hoá đơn cũ. Hai con số đó là hai sự thật khác nhau.
