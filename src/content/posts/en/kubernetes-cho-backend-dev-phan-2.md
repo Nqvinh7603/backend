@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes for backend developers part 2: ConfigMaps, Secrets, Ingress, HPA"
-description: "The follow-up to Kubernetes for backend developers: loading config with ConfigMaps and Secrets (env or files, and whether a change restarts pods), exposing many APIs through Ingress or the Gateway API, and letting the HPA add and remove Spring Boot pods on the right metric."
+description: "A ConfigMap changed but the app kept the old number, 10 APIs became 10 load balancers on the bill, and the HPA added 8 pods on every deploy. Three problems from one week, and how to do configuration, incoming traffic and autoscaling properly."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -11,57 +11,24 @@ tags: [kubernetes, configmap, secret, ingress, hpa]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  C["Client"] --> I["Ingress / Gateway"]
-  I --> S["Service"]
-  S --> P["Spring Boot pod"]
-  CM["ConfigMap + Secret"] --> P
-  H["HPA"] -->|"adds, removes pods"| P
-```
-
-- A **ConfigMap** holds config, a **Secret** holds passwords; a Secret is only base64, not encryption.
-- Loaded as **env**, a config change needs a rollout; loaded as **files**, it updates in about a minute.
-- An **Ingress** is one shared HTTP entry for many Services, routing by host and path; it needs a controller.
-- The **HPA** computes `ceil(pods × current / target)`; CPU is a % of requests.
-- Scale-down waits 5 minutes; sudden spikes still need a high enough `minReplicas`.
-
-**Read on if:** your pods already run (see [part 1](/en/posts/kubernetes-cho-backend-dev)) and you now need config, Internet access and autoscaling.
+Kubernetes doesn't restart pods when a ConfigMap changes, so treat every configuration change as a deploy. Let your HTTP APIs share one Gateway or Ingress and keep the Services behind it as `ClusterIP`. The HPA suits load that grows over a few minutes; for a jump within ten seconds, enough pods have to be there already.
 :::
 
-## 1. The problem
+You change `DB_POOL_SIZE` in the ConfigMap from 10 to 20. `kubectl apply` reports success. An hour later the pool is still 10. In the same week, the cloud bill shows 10 load balancers for 10 APIs, and the HPA adds 8 pods after each deploy although there are no more customers than usual.
 
-You change `DB_POOL_SIZE` in a ConfigMap from 10 to 20 and `kubectl apply` succeeds. An hour later the pool is still 10. The same week the cloud bill shows 10 load balancers for 10 APIs, and the HPA adds 8 pods on every deploy.
+[Part 1](https://steelreed.com/en/posts/kubernetes-cho-backend-dev/) already set up pods and Services. This part sorts out those three problems, in that order.
 
-## 2. Key idea
+## The pool is still 10
 
-Part 1 got pods and Services running. This part answers three questions: **how config reaches the pod**, **how Internet traffic gets in**, **when to add pods**. Think of a shop: the price board on the wall (ConfigMap), the cash safe (Secret), one front door with a receptionist (Ingress), and a manager who calls in more staff when the queue grows (HPA).
+A ConfigMap keeps configuration outside the image, and a Secret does the same for passwords. Both get into a pod in one of two ways: as environment variables or as files.
 
-### 2.1 Which way does config reach the pod?
+Environment variables are set once, when the container starts. `kubectl apply` really did change the ConfigMap, but nobody restarted the pods, so the app still holds the number 10. `kubectl rollout restart deploy/order-service` settles it.
 
-| Loaded as | On change | Good for |
-| --- | --- | --- |
-| `env` / `envFrom` | roll the pods | values that rarely change |
-| volume (files) | file updates in ~1 min | certs, config files, Secrets |
-| volume with `subPath` | never updates | avoid |
+With files, Kubernetes updates the file by itself after about a minute, unless you mount it with `subPath`, which never updates. That sounds better, but Spring reads the file once at startup and that's it. In the end the pods still have to be replaced.
 
-A mounted file updates, but the app must re-read it: Spring loads `configtree` once at startup, so without a reload mechanism you still roll the pods. Kubernetes **doesn't restart pods** when a ConfigMap changes. Helm and Kustomize put a config hash in a pod annotation so every change becomes a rollout. Secrets need tight **RBAC** and **etcd encryption**; better still, sync them from Vault or AWS Secrets Manager.
+So I treat every configuration change as a deploy and let a tool remember it for me. Kustomize adds a hash of the content to the ConfigMap's name; with Helm, people put that hash in an annotation on the pod. When the configuration changes, the Deployment's declaration changes with it, and the pods are replaced one after another.
 
-### 2.2 How do you expose many APIs?
-
-A `LoadBalancer` per Service means one billed load balancer each. For HTTP APIs, use **one Ingress** (or the **Gateway API**, its GA successor) routing by `host` and `path`, with TLS in one place and Services as `ClusterIP`. An Ingress object is just rules; a **controller** must read it. The community ingress-nginx stopped maintenance in March 2026.
-
-### 2.3 What does the HPA scale on?
-
-| Use when | Don't use when |
-| --- | --- |
-| API load rises and falls by the hour, CPU `requests` set | the database is the bottleneck |
-| queue workers (scale on lag with KEDA) | scaling on JVM memory |
-| load grows over several minutes | 10-second spikes (flash sales) |
-
-## 3. In Java
-
-Spring Boot reads a Secret mounted as files with `configtree`: each file is a property, the file name is the key.
+## Passwords travel as files
 
 ```yaml
 # Deployment: mount the Secret as files
@@ -79,41 +46,48 @@ containers:
 # in the app: @Value("${spring.datasource.password}") reads the file
 ```
 
-Other languages: Go and Node.js read env vars or files the same way; the reload problem is identical.
+Spring Boot's `configtree` turns each file into a property, with the file name as the key. I prefer files for passwords, because environment variables tend to get printed in error logs and debug pages.
 
-## 4. Working with AI
+A Secret is only written in base64, and anyone who can read the object can read the password. Limit who can read it with RBAC, turn on encryption for etcd, and don't commit the Secret file to Git. If you already have Vault or AWS Secrets Manager, sync from there.
 
-**Give the AI:** writing Ingress/HTTPRoute and HPA manifests and the ConfigMap and Secret mounts.
+## Ten load balancers on the bill
 
-**Check yourself:**
+Every Service of type `LoadBalancer` asks the cloud for one of its own, and each of them costs money. Ten HTTP APIs need only one shared entrance:
 
-- [ ] No Secret YAML is committed to Git.
-- [ ] No `subPath` on files that must update.
-- [ ] Containers have CPU `requests`; the HPA has a `minReplicas` covering base load.
-- [ ] Services behind the Ingress are `ClusterIP`, not `LoadBalancer`.
-- [ ] There is a maintained controller for the Ingress (or Gateway).
+```mermaid
+flowchart TD
+  C["Client"] --> I["Ingress / Gateway"]
+  I --> S["Service"]
+  S --> P["Spring Boot pod"]
+  CM["ConfigMap + Secret"] --> P
+  H["HPA"] -->|"adds, removes pods"| P
+```
 
-## 5. Exercises
+That entrance looks at the domain and the path and passes the request to the right Service. The TLS certificates live in one place too. The ten Services behind it all become `ClusterIP`.
 
-### Exercise 1: a flapping HPA
+There are two ways to write the rules for this entrance, Ingress and the Gateway API. For something new I choose the Gateway API, because that is where new features are added. Whichever you pick, the rules do nothing by themselves: you have to install a controller that reads them and carries them out. Many tutorials still tell you to install ingress-nginx, which stopped being maintained in March 2026.
 
-The AI set an HPA with a 50% CPU target and a 200m CPU request, noting "sensitive so it handles load". Every deploy the pod count jumps from 3 to 10 and back to 3. Cause and fix?
+## Eight extra pods after each deploy
+
+The HPA calculates the number of pods with `ceil(pods × current level / target)`, where CPU is a percentage of `requests`. If a pod declares no `requests`, it can't calculate anything. If they are far too low, the percentage jumps whenever CPU goes up a little. Why CPU goes up on every deploy is for you to find in exercise 1.
+
+The HPA can't cure everything either. If the bottleneck is the database, more pods only push more connections at it. Scaling on JVM memory rarely helps, because the JVM keeps the heap it has asked for and the number of pods hardly ever comes down. And for a flash sale that shoots up in 10 seconds, the HPA arrives late: it needs a few dozen seconds to notice, and a Java pod needs about as long again to start. Keep `minReplicas` high enough, or add pods on a schedule before the sale opens.
+
+Going down is slow on purpose. By default it waits 5 minutes before removing pods. Don't rush to shorten that, because it stops the number of pods from bouncing.
+
+## Exercises
+
+### Exercise 1: The HPA keeps bouncing
+
+The AI configures an HPA with a CPU target of 50% and a CPU request of 200m, with the note "sensitive, so it can take the load". On every deploy the number of pods jumps from 3 to 10 and then back to 3. Why, and how do you fix it?
 
 ::::deep[Solution to Exercise 1]
-- JVM startup burns CPU and the 200m request is too low, so CPU % shoots to several hundred percent and the HPA asks for many pods.
-- Fix: set requests to real steady-state CPU with a 60–70% target; keep the 300-second `scaleDown` stabilization; add a `startupProbe` so unready pods take no load.
-- For I/O-heavy APIs, scale on requests/second per pod instead of CPU.
+A JVM that has just started uses a lot of CPU, because it is loading classes and compiling hot code. Compared with a request of 200m, that becomes several hundred percent, and the HPA works out that it needs many more pods. A few minutes later CPU drops, and the number of pods follows.
+
+Set the request close to the CPU used when the app runs steadily, and raise the target to 60 to 70%. Keep `stabilizationWindowSeconds` for `scaleDown` at 300 seconds. Add a `startupProbe` so that a pod that isn't ready receives no requests.
+
+If the API mostly waits for a database or other APIs, CPU doesn't tell you the load. In that case scale on requests per second per pod.
 ::::
-
-## Summary
-
-- ConfigMaps for config, Secrets for passwords; a Secret is only base64.
-- Env is read once at start; roll out deliberately after a config change.
-- Many HTTP APIs: one Ingress or Gateway, Services as ClusterIP.
-- The HPA works on % of requests; no requests, no CPU scaling.
-- The HPA can't save a sudden spike: keep `minReplicas`, scale on a schedule.
-
-Further reading: [Kubernetes for backend developers (part 1)](/en/posts/kubernetes-cho-backend-dev).
 
 ## Useful phrases for interviews
 
@@ -123,7 +97,3 @@ Further reading: [Kubernetes for backend developers (part 1)](/en/posts/kubernet
 - "We expose all HTTP APIs through one Gateway instead of a load balancer per service."
 - "HPA CPU utilization is relative to requests, so wrong requests mean wrong scaling."
 - "The HPA is too slow for a ten-second burst, so we keep a higher minReplicas before peaks."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

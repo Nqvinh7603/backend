@@ -1,6 +1,6 @@
 ---
 title: "Encoding, hash, mã hoá và chữ ký: chọn đúng công cụ mật mã cho backend"
-description: "Encoding, hashing, encryption, MAC và chữ ký số mỗi cái trả lời câu hỏi gì, HMAC hay chữ ký số cho API, đối xứng hay bất đối xứng, TLS bảo vệ được gì và quản lý secret cho backend."
+description: "Một đơn 2 triệu bị sửa thành 1 đồng dù request đã có chữ ký. Sửa dần từng bước, từ Base64 qua SHA-256, HMAC tới chữ ký số và AES, để biết mỗi thứ bảo vệ được gì và lúc nào cần tới nó."
 date: 2026-11-18
 area: security
 level: mid
@@ -13,22 +13,7 @@ tags: [hashing, encryption, hmac, digital-signature, tls]
 > Cụm bài **Bảo mật backend**: **1. Encoding, hash, mã hoá và chữ ký** · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"Muốn đảm bảo gì?"} -->|"hệ khác đọc được"| E["Encoding"]
-  Q -->|"không bị sửa, khi không có kẻ tấn công"| H["Hash"]
-  Q -->|"đúng bên giữ secret gửi"| M["HMAC"]
-  Q -->|"nhiều bên kiểm, chống chối bỏ"| S["Chữ ký số"]
-  Q -->|"người ngoài không đọc được"| C["Encryption"]
-```
-
-- Encoding (Base64) chỉ đổi định dạng, ai cũng đảo ngược được.
-- Hash thuần chỉ chứng minh toàn vẹn khi **không có kẻ tấn công**; MD5, SHA-1 đã bị phá.
-- HMAC: toàn vẹn + nguồn gốc với secret chung. Chữ ký số: một bên ký, nhiều bên kiểm, chống chối bỏ.
-- AES phải đi với AEAD: `AES/GCM/NoPadding`, không bao giờ `Cipher.getInstance("AES")` (ra ECB).
-- TLS bảo vệ từng chặng; tắt kiểm chứng chỉ là tắt TLS.
-
-**Đọc tiếp nếu:** bạn từng nghe "mật khẩu mã hoá bằng MD5" hay "JWT được mã hoá nên an toàn".
+Base64 chỉ đổi cách viết, ai cũng đọc ngược được. SHA-256 cho biết dữ liệu có đổi hay không; muốn biết ai gửi thì dùng HMAC khi hai bên chung một secret, dùng chữ ký số khi nhiều bên cùng kiểm. Cần giấu nội dung thì mã hoá bằng AES-GCM, còn HTTPS chỉ giữ kín trên từng chặng đường.
 :::
 
 ::::sheet
@@ -96,37 +81,27 @@ flowchart TD
 - Nói chữ ký số là "mã hoá hash bằng khoá bí mật".
 ::::
 
-## 1. Vấn đề
+Khách bấm thanh toán, shop chuyển trình duyệt của họ sang cổng thanh toán với chuỗi `order=981&amount=2000000`. Chuỗi này đi qua máy của khách nên khách sửa được, và shop biết vậy, nên đã ký: gắn thêm `sha256(secret + payload)`. Thế mà vẫn có người trả 1 đồng cho đơn 2 triệu.
 
-Request thanh toán từ merchant đi qua trình duyệt khách. Dev ký bằng `sha256(secret + payload)`. Kẻ tấn công nối thêm `&amount=1` mà không cần secret: đơn 2.000.000 đ chỉ thu 1 đ.
+Muốn thấy chữ ký đó hỏng ở đâu thì thử dựng lại từ đầu, mỗi bước vá một lỗ.
 
-## 2. Ý chính
+## Base64 ai cũng đọc được
 
-Hỏi "mình muốn đảm bảo điều gì?". Mỗi câu trả lời ứng với một công cụ:
+Có người đề nghị đổi cả chuỗi sang Base64 cho khó nhìn. Khách dán vào một trang giải mã là đọc được, sửa xong thì mã lại. Base64 sinh ra để chở dữ liệu nhị phân qua chỗ chỉ nhận chữ, như nhét ảnh vào JSON, và nó không có khoá nào. Header `Authorization: Basic` và phần thân của JWT cũng chỉ là Base64, coi như để trần.
 
-| Muốn biết | Công cụ | Khoá | Đảo ngược |
-| --- | --- | --- | --- |
-| Hệ khác đọc được không | **Encoding** (Base64, URL encoding) | Không | Ai cũng làm được |
-| Có bị đổi không (khi không có kẻ tấn công) | **Hash** (SHA-256) | Không | Không |
-| Bị sửa không **và** đúng bên giữ secret gửi | **MAC** (HMAC-SHA256) | Secret chung | Không |
-| Như trên, người kiểm không giả được | **Chữ ký số** (Ed25519, ECDSA, RSA-PSS) | Cặp khoá | Không |
-| Người ngoài đọc được không | **Encryption** (AES-GCM, ChaCha20-Poly1305) | Có | Với ai giữ khoá |
+## Băm thì người sửa cũng băm được
 
-- **Base64 không phải mã hoá.** `Authorization: Basic` chứa nguyên `username:password`; payload JWT đọc được trên jwt.io.
-- **Hash**: kẻ sửa được dữ liệu cũng tính lại được hash, nên hash thuần chỉ chống lỗi ngẫu nhiên. MD5, SHA-1 tạo va chạm được: chỉ dùng cho checksum, ETag.
-- **Đối xứng và bất đối xứng** khác nhau ở **phân phối khoá**, không ở độ an toàn: AES-256 không yếu hơn RSA-3072. TLS dùng lai: ECDHE thoả thuận session key, AES-GCM mã hoá dữ liệu.
-- **TLS** bảo vệ **từng chặng**, không phủ dữ liệu đi qua trình duyệt người dùng. Nên request thanh toán vẫn cần HMAC dù có HTTPS.
+Bước tiếp theo là gắn thêm `sha256(payload)`. Hash giống dấu vân tay của dữ liệu, đổi một chữ là ra khác hẳn, và từ hash không suy ngược lại được. Nhưng khách sửa `amount` xong thì tính lại hash, chẳng cần biết bí mật gì.
 
-### 2.1 HMAC hay chữ ký số?
+Hash một mình chỉ bắt được lỗi ngẫu nhiên, như file tải về bị hỏng, hoặc tìm hai file trùng nhau. Riêng MD5 và SHA-1 thì người ta còn tạo được hai nội dung khác nhau có cùng hash, nên chỉ để làm checksum.
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **HMAC** | tích hợp một-một: merchant với cổng thanh toán, webhook | nhiều bên chỉ cần kiểm, không được phát |
-| **Chữ ký số** | một bên phát, nhiều bên kiểm: JWKS, hoá đơn điện tử, cần chống chối bỏ | hai bên tin nhau, cần nhanh và đơn giản |
+## Trộn secret vào, nhưng trộn sai cách
 
-HMAC không chống chối bỏ: bên nhận cũng tạo được chữ ký "của" bên gửi.
+Shop ở đầu bài đã làm tới bước này. `sha256(secret + payload)` nghe hợp lý: không có secret thì không tính được.
 
-## 3. Trong Java
+Chỗ hở nằm ở cách SHA-256 chạy. Nó nuốt dữ liệu từng khối, và kết quả cuối cùng cũng chính là trạng thái để nuốt tiếp khối sau. Biết hash và độ dài secret (đoán vài chục lần là ra), người ta tính tiếp được hash của chuỗi cũ nối thêm một đoạn đệm và `&amount=1`. Mình thử bằng một đoạn Python ngắn với secret 16 byte, chữ ký giả khớp hoàn toàn mà không đụng tới secret. Cổng thanh toán lấy `amount` cuối cùng trong chuỗi, và thu 1 đồng. Kiểu này tên là length extension.
+
+HMAC được thiết kế để chặn đúng chuyện đó, nó băm hai lớp cùng với khoá. Java có sẵn, bạn không phải tự ghép gì:
 
 ```java
 static boolean verifyHmac(byte[] key, String data, String sigHex) throws Exception {
@@ -146,62 +121,59 @@ signer.update(payload.getBytes(StandardCharsets.UTF_8));
 byte[] sig = signer.sign();                                  // 64 byte; ai có khoá công khai cũng kiểm được
 ```
 
-Mã hoá: luôn ghi rõ `"AES/GCM/NoPadding"`; `"AES"` trơn là ECB. Ngôn ngữ khác: Go `hmac.Equal`; Node.js `crypto.timingSafeEqual`.
+Nửa trên là HMAC. Để ý chỗ so sánh bằng `MessageDigest.isEqual`. `String.equals` dừng ở ký tự sai đầu tiên, nên đo thời gian trả lời là dò được chữ ký từng chút một.
 
-::::deep[Vì sao sha256(secret + message) sai, và TLS bắt tay ra sao]
-- **Length extension**: SHA-256 có cấu trúc Merkle–Damgård. Biết `sha256(secret || message)` và độ dài secret là tính được `sha256(secret || message || padding || phần_thêm)` không cần secret. HMAC (hash hai lớp với khoá) được thiết kế để chặn đúng điều này.
-- **`String.equals`** dừng ở byte khác đầu tiên: đo thời gian phản hồi là đoán được chữ ký từng byte.
-- **Chữ ký số không phải "mã hoá hash bằng khoá bí mật"**: chỉ đúng với RSA sách giáo khoa; ECDSA và Ed25519 không có phép mã hoá nào.
-- **TLS 1.3**: client gửi khoá ECDHE tạm; server trả khoá ECDHE, **chứng chỉ** (khoá công khai được CA ký) và chữ ký chứng minh giữ khoá bí mật; client kiểm chuỗi CA, tên miền, hạn; hai bên tính cùng khoá phiên. Một vòng đi về.
-- **Tắt kiểm chứng chỉ** (`TrustManager` chấp nhận mọi thứ, `HostnameVerifier` trả `true`) vẫn mã hoá, nhưng ai đứng giữa cũng giả được server. Sửa đúng: CA nội bộ vào truststore riêng (Spring Boot SSL bundles).
-::::
+HMAC chưa chặn được việc gửi lại nguyên một request cũ. Chuyện đó cần ký thêm thời gian và một mã dùng một lần, xem [bài tấn công web](https://steelreed.com/posts/tan-cong-web-va-owasp-top-10/).
 
-## 4. Làm việc với AI
+## Ba mươi service cùng kiểm một token
 
-**Giao cho AI:** code ký và kiểm webhook, cấu hình truststore, quét secret trong CI.
+HMAC dùng chung secret, nên ai kiểm được thì cũng ký được. Giữa shop và cổng thanh toán, hay với webhook của một đối tác, như vậy là ổn. Còn access token cho 30 service nội bộ thì khác, một service lộ secret là có người phát token giả cho cả hệ thống.
 
-**Tự kiểm:**
+Chữ ký số tách làm hai khoá. Bên phát giữ khoá bí mật để ký, ai muốn kiểm thì lấy khoá công khai, như nửa dưới của đoạn code với Ed25519. Vì chỉ một bên ký được, bên đó cũng không chối được là mình đã ký, nên hoá đơn điện tử dùng cách này. Cái giá là phải lo phát khoá, đổi khoá. Hai bên tin nhau và cần đơn giản thì mình vẫn chọn HMAC.
 
-- [ ] Không `Base64` trên mật khẩu, số thẻ như thể đã "bảo vệ".
-- [ ] Ký bằng `Mac.getInstance("Hmac...")`, không tự ghép hash với secret.
-- [ ] So chữ ký bằng `MessageDigest.isEqual`, không `equals`.
-- [ ] Không có `X509TrustManager` rỗng hay `HostnameVerifier` luôn `true`.
-- [ ] Secret nạp từ ngoài code, có `key_id` để xoay.
+## Khi nội dung cũng phải giấu
 
-## 5. Bài tập
+Từ nãy tới giờ `amount` vẫn ai cũng đọc được, và với việc này thì không sao. Số CCCD trong database thì phải giấu, lúc đó mới cần mã hoá. Dùng AES, ghi đủ `AES/GCM/NoPadding`, vì viết `"AES"` trơn thì Java dùng ECB và để lộ những giá trị trùng nhau. RSA và ECC chậm hơn nhiều, người ta dùng chúng để trao khoá và để ký. Phần này làm kỹ ở [bài 2](https://steelreed.com/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/).
+
+Có HTTPS rồi thì sao shop còn phải ký? HTTPS giữ kín từng chặng, từ shop tới trình duyệt, rồi từ trình duyệt tới cổng thanh toán. Ở giữa là máy của khách, nơi mọi thứ được mở ra và sửa được. Cũng đừng tắt kiểm chứng chỉ để "cho chạy được": đường truyền vẫn mã hoá, nhưng bạn không còn biết đang nói chuyện với ai. Gặp CA nội bộ thì thêm nó vào truststore.
+
+Lần sau gặp một việc khác, bắt đầu từ câu mình cần đảm bảo điều gì:
+
+```mermaid
+flowchart LR
+  Q{"Muốn đảm bảo gì?"} -->|"hệ khác đọc được"| E["Encoding"]
+  Q -->|"không bị sửa, khi không có kẻ tấn công"| H["Hash"]
+  Q -->|"đúng bên giữ secret gửi"| M["HMAC"]
+  Q -->|"nhiều bên kiểm, chống chối bỏ"| S["Chữ ký số"]
+  Q -->|"người ngoài không đọc được"| C["Encryption"]
+```
+
+## Bài tập
 
 ### Bài 1: Chọn công cụ
 
-Chọn encoding, hash, MAC, chữ ký số, encryption hay hàm băm mật khẩu: (a) lưu mật khẩu; (b) gửi ảnh trong JSON; (c) kiểm webhook đúng do đối tác gửi; (d) lưu số CCCD, thỉnh thoảng hiển thị lại; (e) access token cho 30 service nội bộ kiểm; (f) dedupe file upload.
+Với mỗi việc, chọn encoding, hash, HMAC, chữ ký số, mã hoá hay hàm băm mật khẩu: (a) lưu mật khẩu; (b) gửi ảnh trong JSON; (c) kiểm webhook đúng là của đối tác; (d) lưu số CCCD, thỉnh thoảng phải hiện lại; (e) access token cho 30 service nội bộ kiểm; (f) tìm file upload trùng nhau.
 
 ::::deep[Lời giải Bài 1]
-- **(a)** Argon2id/bcrypt: chậm, có salt, không đảo ngược.
-- **(b)** Base64: chỉ là định dạng.
-- **(c)** HMAC với secret riêng cho đối tác, so thời gian hằng, kèm timestamp chống phát lại.
-- **(d)** AES-GCM ở ứng dụng với envelope encryption; cần tìm thì thêm blind index.
-- **(e)** Chữ ký số (ES256/EdDSA) qua JWKS: 30 service chỉ giữ khoá công khai, không ai giả được token.
-- **(f)** SHA-256 của nội dung.
+- (a) Argon2id hoặc bcrypt: chậm, có salt, không đảo ngược.
+- (b) Base64, vì chỉ cần đổi định dạng.
+- (c) HMAC với secret riêng cho từng đối tác, kèm timestamp để chống gửi lại.
+- (d) AES-GCM trong ứng dụng, khoá ở KMS. Cần tìm theo số thì thêm blind index.
+- (e) Chữ ký số (ES256 hoặc EdDSA), khoá công khai phát qua JWKS. 30 service chỉ kiểm được, không service nào làm giả được token.
+- (f) SHA-256 của nội dung file.
 ::::
 
 ### Bài 2: Duyệt "đã ký request bằng SHA-256"
 
-AI viết `String sig = sha256Hex(secret + query); if (sig.equals(request.getParameter("sig"))) accept();` và ghi "request đã được ký, chống giả mạo". Tìm hai lỗi và nêu test.
+AI viết `String sig = sha256Hex(secret + query); if (sig.equals(request.getParameter("sig"))) accept();` kèm câu "request đã được ký, chống giả mạo". Tìm hai lỗi và nêu các test cần có.
 
 ::::deep[Lời giải Bài 2]
-- `sha256(secret + query)` bị length extension: kẻ tấn công nối thêm tham số mà vẫn tính ra chữ ký hợp lệ. Dùng `HmacSHA256`.
-- `equals` không thời gian hằng. Dùng `MessageDigest.isEqual` trên byte đã parse.
-- Test: payload gốc qua; payload đổi `amount` bị từ chối; chữ ký sai một byte cuối bị từ chối; chuỗi hex hỏng trả `false`, không ném lỗi.
+`sha256(secret + query)` bị length extension: nối thêm tham số vẫn tính ra chữ ký hợp lệ. Đổi sang `HmacSHA256`.
+
+`equals` dừng ở ký tự sai đầu tiên. Đổi chữ ký hex về byte rồi so bằng `MessageDigest.isEqual`.
+
+Test: payload gốc được nhận, payload đổi `amount` bị từ chối, chữ ký sai một byte cuối bị từ chối, và chuỗi hex hỏng thì trả `false` chứ không ném lỗi 500.
 ::::
-
-## Tóm tắt
-
-- Base64 không bảo vệ gì; hash thuần không chống kẻ tấn công.
-- HMAC cho hai bên chung secret; chữ ký số cho một bên ký, nhiều bên kiểm.
-- Luôn `AES/GCM/NoPadding`, không để mặc định ECB.
-- Không tự ghép `sha256(secret + message)`; so chữ ký thời gian hằng.
-- TLS chỉ phủ từng chặng; tắt kiểm chứng chỉ là tắt TLS.
-
-Đọc tiếp: [Phần 2: Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
 
 ## Từ vựng tiếng Anh
 

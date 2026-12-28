@@ -1,6 +1,6 @@
 ---
 title: "Tấn công web và OWASP Top 10: MITM, SQL injection, XSS, CSRF, DDoS"
-description: "Năm kiểu tấn công kinh điển nhìn từ phía backend Java: cơ chế, phòng thủ đúng chỗ (mTLS và chống replay, PreparedStatement và whitelist ORDER BY, output encoding và CSP nonce, SameSite và CSRF token, rate limiting), OWASP Top 10 bản 2025 ánh xạ sang Spring Security 7, prompt injection ở app gọi LLM và cách duyệt code bảo mật do AI viết."
+description: "Một buổi thử phá chính app của mình: vào không cần mật khẩu, cài script vào bình luận, mượn tay người đang đăng nhập, gửi lại request cũ. Mỗi chỗ hỏng ra sao, sửa ở đâu trong Spring Security 7, và OWASP Top 10 dùng để làm gì."
 date: 2026-11-18
 area: security
 level: mid
@@ -13,21 +13,7 @@ tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · **3. Tấn công web và OWASP Top 10** · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  I["Input là dữ liệu"] --> I2["bind, whitelist, encode lúc xuất"]
-  C["Cookie là ý người dùng"] --> C2["CSRF token, SameSite"]
-  W["Không ai đứng giữa"] --> W2["kiểm chứng chỉ, ký + nonce"]
-  T["Traffic bình thường"] --> T2["rate limit, nhà cung cấp"]
-```
-
-- Phần lớn lỗ hổng web là chỗ code **tin nhầm**: input chỉ là dữ liệu, cookie là ý người dùng, đường truyền sạch.
-- **SQL injection**: bind mọi giá trị; tên cột và `ORDER BY` không bind được nên phải qua whitelist.
-- **XSS**: encode **lúc xuất, theo ngữ cảnh**, thêm CSP nonce. `HttpOnly` không chặn XSS.
-- **CSRF** chỉ xảy ra khi trình duyệt **tự gửi** credential; chữ ký không chống replay nếu thiếu timestamp và nonce.
-- OWASP Top 10 bản 2025 để nâng nhận thức, **ASVS** để kiểm; đừng tắt mặc định của Spring Security 7.
-
-**Đọc tiếp nếu:** bạn sắp duyệt endpoint nhận input hoặc cấu hình Spring Security do AI sinh.
+Bind mọi giá trị vào câu SQL, còn tên cột và `ORDER BY` không bind được thì chỉ nhận những tên có trong danh sách của mình. Dữ liệu người dùng thì encode lúc in ra trang, và giữ CSRF token chừng nào app còn đăng nhập bằng cookie. Request giữa hai backend cần ký kèm thời gian và một mã dùng một lần, vì chữ ký đúng vẫn đúng ở lần gửi thứ hai.
 :::
 
 ::::sheet
@@ -98,39 +84,15 @@ DDoS chỉ **giảm nhẹ** được: L3/L4 giao nhà cung cấp scrubbing, L7 t
 - Lọc "ký tự nguy hiểm" lúc nhập thay vì encode lúc xuất.
 ::::
 
-## 1. Vấn đề
+Ô tên đăng nhập, gõ `' OR 1=1 --`. Ô mật khẩu gõ gì cũng được. Bấm nút, vào thẳng. Câu SQL phía sau khớp cả 4 user trong bảng, và app coi vậy là đăng nhập đúng. Ở trang sản phẩm của cùng app đó, một bình luận chứa `<script>` chạy trên máy mọi người mở trang, kể cả admin.
 
-Form đăng nhập ghép chuỗi SQL: username `' OR 1=1 --` khớp **4 trên 4** user, vào không cần mật khẩu. Cùng app, một bình luận chứa `<script>` chạy trên máy mọi người xem, kể cả admin. Test chức năng vẫn xanh.
+Bộ test vẫn xanh, vì test chỉ gõ những thứ người tử tế hay gõ. Thử đi một vòng như người muốn phá, tới đâu sửa tới đó.
 
-## 2. Ý chính
+## Ô đăng nhập nhận cả câu lệnh
 
-Mỗi kiểu tấn công là một chỗ code tin nhầm. Nguy hiểm nhất là khi **dữ liệu bị hiểu thành lệnh**.
+Code ghép tên đăng nhập vào chuỗi SQL. Dấu nháy trong ô nhập đóng chuỗi sớm, phần còn lại thành lệnh. Cách sửa ai cũng biết là để dấu `?` rồi đưa giá trị vào riêng, database không bao giờ đọc nó như lệnh nữa.
 
-| Kiểu tấn công | Code tin nhầm điều gì | Phòng thủ chính |
-| --- | --- | --- |
-| **SQL injection** | input chỉ là dữ liệu | bind `?`; whitelist tên cột, `ORDER BY` |
-| **XSS** | dữ liệu in ra trang chỉ là chữ | encode lúc xuất; strict CSP nonce là lớp hai |
-| **CSRF** | cookie đi kèm nghĩa là người dùng chủ động gửi | CSRF token + SameSite |
-| **MITM, replay** | không ai đứng giữa, request chỉ đến một lần | kiểm chứng chỉ; mTLS hoặc ký + timestamp + nonce |
-| **DDoS** | traffic luôn bình thường | L3/L4 giao nhà cung cấp; L7 rate limit |
-| **Prompt injection** | nội dung đưa vào LLM chỉ là dữ liệu | coi là không tin cậy, tool quyền tối thiểu |
-
-### 2.1 Phòng thủ nào, ở đâu?
-
-| Phòng thủ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| CSRF token | đăng nhập bằng cookie, Basic auth | API thuần bearer token |
-| Rate limit trước khi hash mật khẩu | đăng nhập, tìm kiếm, export | flood L3/L4 |
-| Ký request + timestamp + nonce | API giữa hai backend | |
-
-### 2.2 Bẫy hay gặp
-
-- `HttpOnly` chỉ chặn **đọc** cookie. Script XSS vẫn `fetch` với `credentials: 'include'`.
-- Gặp 403 CSRF, lỗi PKIX, preflight CORS thì sửa phía gọi, **không tắt** cơ chế.
-- `requestMatchers` khớp theo thứ tự: `/api/**` permitAll đặt trước `/api/admin/**` thì luật admin không bao giờ được xét.
-- Endpoint đăng nhập là mục tiêu DoS rẻ nhất: mỗi lần hash mật khẩu tốn ~100 ms CPU.
-
-## 3. Trong Java
+Chỗ hay sót là sau đó. Tên cột và `ORDER BY` không bind bằng `?` được, nên màn hình có nút sắp xếp thường vẫn còn ghép chuỗi:
 
 ```java
 // SQL: giá trị bind bằng ?, định danh qua whitelist
@@ -148,31 +110,43 @@ http.csrf(Customizer.withDefaults())
         .anyRequest().authenticated());
 ```
 
-Template: Thymeleaf `th:text` encode sẵn; `th:utext` thì không. Ngôn ngữ khác: Go `html/template` encode theo ngữ cảnh; Node.js `pg` bind bằng `$1`.
+Người dùng gửi `created`, code tự tra ra `created_at`. Gửi thứ gì ngoài danh sách thì nhận 400. Nửa dưới của đoạn này là phần Spring Security, lát nữa dùng tới.
 
-::::deep[Chống replay giữa hai backend]
-TLS chống người đứng giữa nếu client **kiểm chứng chỉ**. Rủi ro thật: code tắt kiểm chứng chỉ, TLS kết thúc ở load balancer, TLS không biết client là ai. Giữa hai backend dùng **mTLS** hoặc ký request bằng HMAC trên method, path, timestamp, nonce, body.
+## Bình luận biết chạy
 
-Chữ ký không chặn request hợp lệ bị gửi lại. Ký thêm **timestamp** (từ chối lệch quá 5 phút) và **nonce** (chỉ nhớ trong cửa sổ đó). Thứ tự kiểm: timestamp (rẻ) → chữ ký (`MessageDigest.isEqual`, thời gian hằng) → ghi nonce nguyên tử (`SET nonce 1 NX EX 600`). Ghi nonce trước khi kiểm chữ ký cho phép kẻ tấn công đốt nonce của client thật.
-::::
+Dữ liệu in ra trang mà trình duyệt hiểu thành mã thì gọi là XSS. Sửa ở lúc in ra: Thymeleaf `th:text` đổi `<` thành `&lt;` giúp bạn, `th:utext` thì để nguyên. Lọc ký tự lạ lúc nhập không thay được việc này, vì một chuỗi vô hại trong HTML có thể thành mã khi nằm trong đoạn JavaScript. Nếu cho người dùng soạn HTML thì đưa qua một sanitizer chỉ giữ lại các thẻ cho phép.
 
-## 4. Làm việc với AI
+Lớp thứ hai là header CSP kèm nonce, script nào không mang mã server vừa phát thì trình duyệt không chạy. Còn cờ `HttpOnly` chỉ giấu cookie. Script lạ vẫn gọi API bằng phiên của nạn nhân được, khỏi cần đọc cookie.
 
-**Giao cho AI:** test tấn công (`' OR 1=1 --`, `<script>`, POST cross-site không token, request gửi lại), quét dependency, nháp header CSP.
+## Trang khác bấm hộ người dùng
 
-**Tự kiểm trong code AI viết:**
+Nạn nhân đang đăng nhập app của bạn, rồi mở một trang khác ở tab bên. Trang đó có form tự gửi `POST` sang app bạn. Trình duyệt tự gắn cookie vào, và server thấy một request hoàn toàn hợp lệ. Đây là CSRF.
 
-- [ ] Không SQL/JPQL nào ghép giá trị bằng `+`; `ORDER BY` và tên cột qua whitelist.
-- [ ] Không `th:utext`, `innerHTML`, `dangerouslySetInnerHTML` với dữ liệu người dùng.
-- [ ] Không `csrf.disable()` khi còn đăng nhập bằng cookie.
-- [ ] Không tắt kiểm chứng chỉ, không CORS `*` kèm credentials.
-- [ ] Luật cuối là `anyRequest().denyAll()` hoặc `.authenticated()`.
+Spring Security bật sẵn CSRF token để chặn: form phải kèm một mã mà trang lạ không đọc được. Rắc rối bắt đầu khi form AJAX bị 403, và lời khuyên đầu tiên trên mạng là `csrf.disable()`. 403 đó nghĩa là nó đang làm đúng việc. Hãy gửi token kèm trong header. Chỉ tắt khi API thuần bearer token, không dùng cookie. `SameSite=Lax` đỡ thêm được một phần.
 
-## 5. Bài tập
+Tiện nhìn lại đoạn cấu hình ở trên: luật được xét từ trên xuống. Đặt `/api/**` cho phép tất cả trước dòng `/api/admin/**` thì dòng admin không bao giờ được xét tới.
+
+## Gửi lại đúng request cũ
+
+Đối tác gọi `POST /partner/orders` qua HTTPS. TLS chặn được người đứng giữa, với điều kiện bên gọi có kiểm chứng chỉ. Gặp lỗi PKIX thì thêm CA vào truststore, đừng tắt việc kiểm. Muốn biết chắc ai đang gọi thì dùng mTLS, hoặc bắt họ ký request bằng HMAC.
+
+Ký rồi vẫn còn một lỗ. Ai lấy được một request đã ký, từ log chẳng hạn, thì gửi lại y nguyên và chữ ký vẫn đúng. Vì vậy phải ký cả thời gian và một mã dùng một lần (nonce). Bên nhận từ chối request lệch quá 5 phút, và chỉ cần nhớ các nonce trong khoảng đó. Kiểm cái nào trước cũng quan trọng, bài 2 hỏi đúng chỗ này.
+
+## Làm nghẽn bằng màn đăng nhập
+
+Lũ gói tin ở tầng mạng thì app của bạn không đỡ nổi, để Cloudflare hay AWS Shield lo. Phần của bạn là những endpoint tốn sức. Mỗi lần băm mật khẩu mất khoảng 100 ms CPU, nên mười lượt đăng nhập mỗi giây đã ăn hết một nhân. Giới hạn số lần thử phải đứng trước bước băm, quá thì trả 429.
+
+## OWASP Top 10 để làm gì
+
+Đó là danh sách mười nhóm lỗi hay gặp, bản đang dùng là 2025. Đứng đầu là Broken Access Control: đã đăng nhập, nhưng đọc được đơn của người khác. Nhóm này không có thư viện nào sửa hộ, xem [bài phân quyền](https://steelreed.com/posts/phan-quyen-rbac-sso-va-oauth2/).
+
+Mình dùng danh sách này để biết nên lo gì trước. Khi cần một bảng để kiểm từng mục thì dùng ASVS, cũng của OWASP. App có gọi LLM thì thêm một kiểu tấn công nữa, ở [bài prompt injection](https://steelreed.com/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
+
+## Bài tập
 
 ### Bài 1: Controller bình luận AI viết
 
-App `formLogin`, session cookie. AI ghi "đã sửa lỗi 403 của form AJAX; query dùng `JdbcTemplate` nên an toàn":
+App dùng `formLogin` với session cookie. AI ghi "đã sửa lỗi 403 của form AJAX; query dùng `JdbcTemplate` nên an toàn":
 
 ```java
 @GetMapping("/products/{id}/comments")
@@ -184,35 +158,29 @@ String list(@PathVariable long id, @RequestParam(defaultValue = "created_at") St
 // SecurityConfig: http.csrf(c -> c.disable())
 ```
 
-Tìm lỗ hổng và sửa.
+Có mấy lỗ hổng, và ghép lại thì kẻ tấn công làm được gì?
 
 ::::deep[Lời giải Bài 1]
-| Lỗ hổng | Vì sao | Sửa |
-| --- | --- | --- |
-| SQL injection qua `sort` | ghép vào `ORDER BY`, dò được `password_hash` từng ký tự | whitelist, giá trị lạ trả 400; `id` bind `?` |
-| Stored XSS | `th:utext` chạy `<script>` trên máy admin | `th:text` + CSS `white-space: pre-line` |
-| CSRF | cookie mà tắt CSRF: trang ngoài đăng bình luận dưới tên nạn nhân | bật lại, gửi token trong header `X-CSRF-TOKEN` |
+Tham số `sort` ghép thẳng vào `ORDER BY`. Dùng `JdbcTemplate` không giúp gì khi chuỗi đã bị ghép, và từ đó dò được cả `password_hash` từng ký tự. Dùng danh sách cho phép, giá trị lạ trả 400, còn `id` thì bind bằng `?`.
 
-Ghép lại thành sâu XSS tự lan. 403 lúc đầu nghĩa là CSRF **đang hoạt động đúng**.
+`th:utext` làm `<script>` trong bình luận chạy trên máy người xem. Đổi sang `th:text`, muốn giữ xuống dòng thì thêm CSS `white-space: pre-line`.
+
+CSRF bị tắt trong khi app dùng cookie, nên trang ngoài đăng được bình luận dưới tên nạn nhân. Bật lại và gửi token trong header `X-CSRF-TOKEN`. Lỗi 403 lúc đầu là CSRF đang chạy đúng.
+
+Ghép lại: một trang ngoài đăng bình luận chứa script bằng tài khoản nạn nhân, ai xem bình luận đó lại đăng tiếp. Nó tự lan.
 ::::
 
-### Bài 2: Hai thiết kế chống replay
+### Bài 2: Hai thiết kế chống gửi lại
 
-Đối tác gọi `POST /partner/orders` có chữ ký HMAC. AI đưa: (A) mỗi request một "request id", server ghi id ngay khi tới rồi mới kiểm chữ ký; (B) ký cả timestamp và nonce, kiểm timestamp, rồi chữ ký, rồi mới ghi nonce. Chọn và nói điều gì đổi khi chạy ba instance.
+Đối tác gọi `POST /partner/orders` có chữ ký HMAC. AI đưa hai cách. (A) Mỗi request mang một "request id", server ghi id ngay khi tới rồi mới kiểm chữ ký. (B) Ký cả timestamp và nonce, kiểm timestamp, rồi chữ ký, rồi mới ghi nonce. Bạn chọn cách nào, và điều gì đổi khi chạy ba instance?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. A phải nhớ mọi id mãi mãi (không có cửa sổ thời gian), và ghi id trước khi kiểm chữ ký cho phép kẻ tấn công đốt id của client thật. Ba instance: kho nonce chuyển sang Redis `SET NX EX`. Thêm `key_id` trong header để xoay khoá không gián đoạn.
+Chọn B. Với A, server phải nhớ mọi id mãi mãi vì không có khoảng thời gian nào để quên. Tệ hơn, nó ghi id trước khi kiểm chữ ký, nên người ngoài gửi bừa một id là request thật mang id đó bị từ chối.
+
+Trong B, timestamp kiểm trước vì rẻ nhất, chữ ký kiểm sau bằng `MessageDigest.isEqual`, và chỉ request thật mới được ghi nonce.
+
+Chạy ba instance thì nonce phải nằm ở chỗ chung, ví dụ Redis với `SET nonce 1 NX EX 600`, để ghi và kiểm trong một bước. Thêm `key_id` vào header để sau này đổi khoá mà không phải dừng.
 ::::
-
-## Tóm tắt
-
-- Bind mọi giá trị; whitelist tên cột và `ORDER BY`.
-- Encode lúc xuất theo ngữ cảnh; `HttpOnly` không chặn XSS.
-- Chỉ tắt CSRF khi thuần bearer token.
-- Chống replay: timestamp → chữ ký → nonce.
-- OWASP Top 10 để biết ưu tiên, ASVS để kiểm.
-
-Đọc thêm: [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm).
 
 ## Từ vựng tiếng Anh
 

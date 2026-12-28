@@ -1,6 +1,6 @@
 ---
 title: "Xác thực: Basic, API key, session cookie và JWT"
-description: "Basic auth, API key, session cookie với đủ cờ bảo mật, lưu token ở đâu trên trình duyệt, cấu tạo và bẫy của JWT, refresh token xoay vòng, thu hồi token, passkey (WebAuthn) và Spring Security 7 trên Spring Boot 4."
+description: "Token của 12.000 người bị lấy mất, và nút đăng xuất không giúp được gì. Từ đó đi qua session cookie và JWT: cái nào thu hồi được ngay, JWT phải kiểm những gì, cất ở đâu trên trình duyệt, và khi nào chọn cách nào."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,21 +13,7 @@ tags: [authentication, session-cookie, jwt, refresh-token, spring-security]
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · **4. Xác thực: session, cookie và JWT** · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  L["Đăng nhập: mật khẩu hoặc passkey"] --> S["Session id trong cookie HttpOnly"]
-  L --> J["Access JWT ngắn hạn + refresh token"]
-  S --> R["Server tra store: thu hồi tức thì"]
-  J --> V["Server kiểm chữ ký: thu hồi theo TTL"]
-```
-
-- **401** = chưa xác thực (đăng nhập lại có ích); **403** = biết bạn là ai nhưng không có quyền.
-- **Session cookie**: id ngẫu nhiên, thu hồi tức thì; đặt `HttpOnly`, `Secure`, `SameSite`, `__Host-`.
-- **JWT** được ký, không mã hoá; server cố định thuật toán, kiểm `iss`, `aud`, `exp`.
-- Thu hồi JWT trước hạn cần thêm trạng thái: access 5–15 phút + **refresh xoay vòng**.
-- Token trong `localStorage`, một lỗi XSS là mất. Web dùng BFF; **passkey** thay mật khẩu và chống phishing.
-
-**Đọc tiếp nếu:** bạn đang chọn session hay JWT.
+App web một khối hay vài service thì giữ session trong Redis, trình duyệt chỉ cầm một id trong cookie `HttpOnly`, xoá session là đăng xuất ngay. Có mobile hoặc nhiều service thì dùng JWT sống 5 tới 15 phút kèm refresh token. JWT nào cũng phải kiểm thuật toán, `iss`, `aud` và `exp`, và đừng cất nó trong `localStorage`.
 :::
 
 ::::sheet
@@ -132,36 +118,43 @@ tampered   -> HTTP/1.1 401 Unauthorized WWW-Authenticate: Bearer error="invalid_
 - Service thứ ba cần kiểm token: chia secret HS256 hay đổi cách ký?
 ::::
 
-## 1. Vấn đề
+Một team làm web đặt vé dạng SPA. Đăng nhập xong, server trả về một JWT hạn 30 ngày, web cất vào `localStorage`. Rồi một gói npm bị chèn mã lạ, và token của 12.000 người dùng bị gửi ra ngoài. Team nhắn mọi người đăng xuất rồi đăng nhập lại. Kẻ trộm vẫn vào được như thường, vì token còn hạn 29 ngày và server không có cách nào huỷ nó.
 
-SPA lưu JWT hạn 30 ngày trong `localStorage`. Một gói npm bị chèn mã gửi token của **12.000 người dùng** ra ngoài. Bấm "đăng xuất" không có tác dụng: token còn hạn 29 ngày và server không có cách nào thu hồi.
+## Đăng xuất rồi mà token vẫn chạy
 
-## 2. Ý chính
+Sau khi đăng nhập, trình duyệt phải cầm một thứ để lần sau server nhận ra bạn, và ai cầm được thứ đó thì server coi là bạn. Có hai kiểu, khác nhau ở chỗ server có nhớ gì về bạn hay không.
 
-Mọi credential sau đăng nhập đều là **bearer**: ai cầm cũng dùng được. Hai câu quyết định: JavaScript có đọc được nó không, và server có giữ trạng thái để thu hồi không. Session id là số phiếu gửi xe; JWT là thẻ tên có dấu mộc, bảo vệ chỉ kiểm con dấu.
+```mermaid
+flowchart LR
+  L["Đăng nhập: mật khẩu hoặc passkey"] --> S["Session id trong cookie HttpOnly"]
+  L --> J["Access JWT ngắn hạn + refresh token"]
+  S --> R["Server tra store: thu hồi tức thì"]
+  J --> V["Server kiểm chữ ký: thu hồi theo TTL"]
+```
 
-| Kiểu | Server giữ gì | Thu hồi | Hay hỏng ở đâu |
-| --- | --- | --- | --- |
-| Session cookie | toàn bộ phiên | tức thì | thiếu cờ cookie, không đổi id khi đăng nhập |
-| JWT | chỉ khoá ký | cần thêm trạng thái | không kiểm `aud`, để token chọn thuật toán, lưu ở `localStorage` |
-| Passkey | public key | xoá credential | lối khôi phục khi mất thiết bị |
+Với session, server giữ hồ sơ của phiên đăng nhập, trình duyệt chỉ giữ một id ngẫu nhiên trong cookie. Giống gửi xe: bạn cầm số phiếu, xe nằm trong bãi. Bấm đăng xuất là server xoá hồ sơ, id kia vô dụng ngay lúc đó.
 
-### 2.1 Chọn cách nào?
+JWT mang luôn thông tin trong token, kèm chữ ký của server. Nó giống tấm thẻ tên có đóng dấu, bảo vệ nhìn dấu và ngày hết hạn là cho qua, khỏi gọi hỏi ai. Cũng vì vậy mà thẻ đã phát ra thì không đòi lại được trước ngày ghi trên đó. Nút đăng xuất của team kia chỉ xoá bản trên máy người dùng.
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Session + Redis | web một khối, vài service cùng tin một store | nhiều team, nhiều service không chung store |
-| Access JWT ngắn + refresh xoay vòng | nhiều service, mobile, đã có auth server | chỉ một app web: thêm bẫy mà không được gì |
-| BFF + cookie `HttpOnly` | SPA cần gọi API có token | |
-| Passkey (WebAuthn) | thay mật khẩu cho người dùng cuối | máy gọi máy |
+Con dấu ấy chỉ chống sửa. Nội dung JWT là Base64url, ai cầm cũng đọc được, nên đừng để số điện thoại hay email trong đó.
 
-### 2.2 Bẫy của JWT và refresh token
+## Một app web thì mình chọn session
 
-- **`alg: none`, algorithm confusion**: để token tự chọn thuật toán thì kẻ tấn công đổi RS256 thành HS256 rồi ký bằng public key. Server **cố định** thuật toán.
-- **Chỉ kiểm chữ ký**: chữ ký đúng chỉ chứng minh ai cấp, không chứng minh token dành cho **bạn**. Kiểm `aud`.
-- **Refresh xoay vòng**: token đã dùng xuất hiện lại thì thu hồi cả **family**; cần ân hạn vài chục giây cho người mất mạng giữa chừng.
+Nhiều người né session vì nghe nói khó chạy nhiều máy. Cất nó trong Redis bằng Spring Session thì máy nào cũng đọc được, mỗi request thêm chưa tới 1 ms.
 
-## 3. Trong Spring Security 7 (Spring Boot 4)
+Phần dễ sai là cookie. `HttpOnly` để JavaScript không đọc được id, `Secure` để chỉ gửi qua HTTPS, `SameSite=Lax` để trang khác không mượn được cookie khi gửi POST. Đặt tên bắt đầu bằng `__Host-` thì subdomain không ghi đè được. Trong Spring Boot, mấy thứ này nằm ở `server.servlet.session.cookie.*`.
+
+Đăng nhập xong thì phải đổi session id. Không đổi thì kẻ xấu gài sẵn một id vào máy nạn nhân, chờ họ đăng nhập rồi dùng chung, gọi là session fixation. `formLogin` của Spring Security tự đổi giúp. Tự viết endpoint đăng nhập thì bạn phải lo việc đó, và gọi thêm `securityContextRepository.saveContext(...)`, vì từ bản 6 Spring không tự lưu nữa.
+
+## Nhiều service, thêm app mobile
+
+Mười service của nhiều team khó mà dùng chung một kho session, app mobile lại gọi thẳng API. Lúc đó JWT đỡ việc, với điều kiện nó sống ngắn, 5 tới 15 phút. Hết hạn, client đưa refresh token ra xin cái mới, và refresh token nằm trong database nên huỷ được. Cách làm có ở [bài refresh token xoay vòng](https://steelreed.com/posts/refresh-token-xoay-vong-va-phan-quyen-spring/).
+
+Có lúc cần đuổi một người ngay, không chờ nổi 15 phút. Khi ấy server lại phải nhớ: ghi `jti` của token vào danh sách chặn trong Redis, hoặc tăng số phiên bản token của user để mọi thiết bị rớt cùng lúc. Request nào cũng thêm một lần tra, gần như quay về session. Vì thế chỉ có một app web mà chọn JWT thì nhận đủ bẫy mà không được lợi gì.
+
+## Chữ ký đúng, nhưng token của API khác
+
+Kiểm JWT trong Spring Security 7 chỉ cần chừng này:
 
 ```java
 @Bean
@@ -180,34 +173,21 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 // token aud=notification-api -> 401; alg none -> 401; hết hạn 2 phút -> 401
 ```
 
-Session cho web: `server.servlet.session.cookie.name=__Host-SID`, `http-only=true`, `secure=true`, `same-site=lax`, Spring Session với Redis. Login tự viết phải gọi `securityContextRepository.saveContext(...)`. Passkey: `http.webAuthn(...)`.
+Dòng `jws-algorithms` có mặt vì token tự khai thuật toán của nó trong header. Server tin theo thì người ta ghi `alg: none`, hoặc đổi RS256 thành HS256 rồi ký bằng chính public key của bạn. Thuật toán phải do server định trước.
 
-::::deep[Lưu credential ở đâu trên trình duyệt]
-| | Cookie `HttpOnly` | sessionStorage | localStorage |
-| --- | --- | --- | --- |
-| Tự gửi theo request | có | không | không |
-| JavaScript đọc được | không | có | có |
-| Rủi ro chính | CSRF (chặn bằng `SameSite`, token CSRF) | XSS | XSS, sống mãi |
+Dòng `audiences` hay bị quên hơn. Chữ ký đúng chỉ cho biết auth server đã phát token này, còn phát cho ai thì nằm ở claim `aud`. Token dành cho `notification-api` mà `booking-api` cũng nhận thì một service yếu bị lộ là kéo theo cả đám.
 
-Chỗ nào JavaScript đọc được thì XSS cũng đọc được. SPA nên đi qua **BFF** (backend for frontend): BFF giữ token, trình duyệt chỉ có cookie `__Host-` `HttpOnly`. Đăng nhập phải đổi session id để chặn session fixation.
-::::
+## Vậy SPA cất token ở đâu
 
-## 4. Làm việc với AI
+Chỗ nào JavaScript của bạn đọc được thì mã độc chạy trên trang cũng đọc được, nên `localStorage` và `sessionStorage` đều không ổn. Mình đặt một backend mỏng đứng giữa (backend for frontend, BFF). Nó giữ token, trình duyệt chỉ có cookie `HttpOnly`. Mã độc vẫn gọi được API trong lúc trang đang mở, nhưng không mang token về nhà dùng 29 ngày được.
 
-**Giao cho AI:** `SecurityFilterChain`, test MockMvc cho 401/403/token bị sửa, chuyển cấu hình cũ có `.and()` sang lambda DSL.
+Hai kiểu cũ hơn vẫn có chỗ của nó. Basic auth gửi mật khẩu theo từng request, chỉ nên dùng nội bộ qua TLS. API key hợp với máy gọi máy, server chỉ lưu hash của key. Với người dùng cuối thì passkey đáng thay mật khẩu, vì khoá gắn với đúng tên miền nên trang giả không lừa được, miễn là bạn đã nghĩ cách cho họ vào lại khi mất máy.
 
-**Tự kiểm trong code AI viết:**
-
-- [ ] Thuật toán cố định ở server, không đọc `alg` từ token.
-- [ ] Có kiểm `aud`, không chỉ chữ ký và `exp`.
-- [ ] Không có token trong `localStorage`; session cookie đủ `HttpOnly`, `Secure`, `SameSite`.
-- [ ] Refresh token lưu hash, xoay vòng, có test reuse detection và ân hạn.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: `JwtDecoder` AI viết
 
-AI mô tả "an toàn: đã cố định ES256, kiểm chữ ký và hạn". Cùng auth server còn cấp token cho `notification-api`.
+AI đưa đoạn này kèm câu "an toàn: đã cố định ES256, kiểm chữ ký và hạn". Cùng auth server đó còn cấp token cho `notification-api`.
 
 ```java
 @Bean
@@ -219,35 +199,27 @@ JwtDecoder jwtDecoder() {
 }
 ```
 
-Tìm lỗi, nêu test chứng minh, sửa.
+Tìm lỗi, nghĩ ra một test chứng minh, rồi sửa.
 
 ::::deep[Lời giải Bài 1]
-Không kiểm `iss` lẫn `aud`: token cấp cho `notification-api` có chữ ký đúng, còn hạn, nên `booking-api` chấp nhận.
+Nó không kiểm `iss` lẫn `aud`. Token cấp cho `notification-api` có chữ ký đúng, còn hạn, nên `booking-api` nhận luôn.
 
-Test: ký token có `aud = notification-api` bằng khoá test trong JWKS giả, gọi `/api/flights`, phải nhận `401`; code trên trả `200`.
+Test: ký một token có `aud = notification-api` bằng khoá test trong JWKS giả, gọi `/api/flights`. Phải nhận `401`, còn code trên trả `200`.
 
-Sửa: `decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new JwtClaimValidator<List<String>>("aud", aud -> aud.contains("booking-api"))))`, hoặc chỉ dùng property `issuer-uri` + `audiences`.
+Cách gọn nhất là bỏ bean này, dùng property `issuer-uri` và `audiences`. Muốn giữ bean thì gắn thêm `decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new JwtClaimValidator<List<String>>("aud", aud -> aud != null && aud.contains("booking-api"))))`. Đừng bỏ `aud != null`, vì token không có claim này sẽ làm lambda ném `NullPointerException`.
 ::::
 
 ### Bài 2: Bị đăng xuất hàng loạt
 
-Sau khi bật reuse detection cho refresh token, ticket "tự nhiên bị đăng xuất" từ 5 lên 300 mỗi ngày, 80% từ Android dùng 4G. Log có `reuse detected` cách lần refresh thành công trước 1–3 giây, cùng thiết bị, cùng IP. Tấn công hay lỗi thiết kế?
+Refresh token của bạn chỉ dùng được một lần, dùng lại là thu hồi hết. Sau khi bật tính năng đó, số ticket "tự nhiên bị đăng xuất" từ 5 lên 300 mỗi ngày, 80% từ Android dùng 4G. Log có `reuse detected` cách lần refresh thành công trước 1 tới 3 giây, cùng thiết bị, cùng IP. Đây là tấn công hay lỗi thiết kế?
 
 ::::deep[Lời giải Bài 2]
-Lỗi thiết kế: app mất mạng lúc nhận response, server đã đánh dấu `r1` đã dùng và cấp `r2`, client không nhận được nên gửi lại `r1`, cả family bị thu hồi. Hai tab SPA cùng refresh một lúc cũng vậy.
+Lỗi thiết kế. App mất mạng đúng lúc nhận response: server đã đánh dấu `r1` là dùng rồi và cấp `r2`, còn app không nhận được `r2` nên gửi lại `r1`. Server tưởng bị trộm, thu hồi cả chuỗi. Hai tab của một SPA cùng refresh một lúc cũng ra cảnh này.
 
-15 phút: chuyển reuse detection sang chỉ ghi log bằng feature flag. Sửa gốc: ân hạn vài chục giây trả lại đúng `r2`; client chỉ chạy một luồng refresh mỗi lúc. Đánh dấu đã dùng bằng `UPDATE ... WHERE token_hash = ? AND used_at IS NULL` và kiểm số dòng.
+Trong 15 phút đầu, chuyển phần phát hiện dùng lại sang chỉ ghi log, bằng feature flag. Sau đó thêm khoảng ân hạn vài chục giây, trong khoảng đó gửi lại `r1` thì trả đúng `r2` đã cấp. Phía client chỉ cho một lượt refresh chạy mỗi lúc.
+
+Bước đánh dấu nên là `UPDATE ... WHERE token_hash = ? AND used_at IS NULL` rồi xem đổi được mấy dòng, để hai request song song không cùng thắng.
 ::::
-
-## Tóm tắt
-
-- 401 là chưa xác thực, 403 là thiếu quyền.
-- Session cookie đủ bốn cờ, đổi id khi đăng nhập.
-- JWT: cố định thuật toán, kiểm `iss`, `aud`, `exp`.
-- Access ngắn hạn + refresh xoay vòng có ân hạn.
-- Không token trong `localStorage`; SPA dùng BFF.
-
-Đọc thêm: [Spring Security cho REST API](/posts/spring-security-rest-jwt-resource-server).
 
 ## Từ vựng tiếng Anh
 

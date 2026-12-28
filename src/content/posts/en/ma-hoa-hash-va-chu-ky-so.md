@@ -1,6 +1,6 @@
 ---
 title: "Encoding, hashing, encryption and signatures: picking the right crypto tool as a backend engineer"
-description: "Which question encoding, hashing, encryption, MACs and digital signatures each answer, HMAC or signatures for APIs, symmetric vs asymmetric, what TLS protects, and managing secrets for a backend."
+description: "A 2 million dong order was changed to 1 dong even though the request was signed. We fix it step by step, from Base64 through SHA-256 and HMAC to digital signatures and AES, to see what each one protects and when you need it."
 date: 2026-11-18
 area: security
 level: mid
@@ -13,22 +13,7 @@ tags: [hashing, encryption, hmac, digital-signature, tls]
 > **Backend security** series: **1. Encoding, hashing, encryption and signatures** · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"What must you guarantee?"} -->|"other systems can read it"| E["Encoding"]
-  Q -->|"unchanged, no adversary"| H["Hash"]
-  Q -->|"sent by the secret holder"| M["HMAC"]
-  Q -->|"many verifiers, non-repudiation"| S["Digital signature"]
-  Q -->|"outsiders can't read it"| C["Encryption"]
-```
-
-- Encoding (Base64) only changes format; anyone can reverse it.
-- A plain hash proves integrity only when **there's no attacker**; MD5 and SHA-1 are broken.
-- HMAC: integrity + origin with a shared secret. Digital signature: one party signs, many verify, non-repudiation.
-- AES must come with AEAD: `AES/GCM/NoPadding`, never `Cipher.getInstance("AES")` (that's ECB).
-- TLS protects each hop; disabling certificate checks disables TLS.
-
-**Read on if:** you've heard "passwords are encrypted with MD5" or "JWTs are encrypted so they're safe".
+Base64 only changes how data is written, and anyone can reverse it. SHA-256 tells you whether data changed; to know who sent it, use an HMAC when two sides share a secret and a digital signature when many parties verify. To hide the content, encrypt with AES-GCM, and remember that HTTPS only keeps things private one hop at a time.
 :::
 
 ::::sheet
@@ -96,37 +81,27 @@ flowchart TD
 - Calling a signature "encrypting the hash with the private key".
 ::::
 
-## 1. The problem
+A customer clicks pay, and the shop sends their browser to the payment gateway with `order=981&amount=2000000`. The string passes through the customer's machine, so the customer can edit it. The shop knows that and signs it by adding `sha256(secret + payload)`. Still, someone manages to pay 1 dong for a 2 million dong order.
 
-A merchant's payment request passes through the customer's browser. The dev signs it with `sha256(secret + payload)`. An attacker appends `&amount=1` without knowing the secret: a 2,000,000 VND order collects 1 VND.
+To see where that signature fails, let's build it again from nothing and patch one hole at a time.
 
-## 2. Key idea
+## Anyone can read Base64
 
-Ask "what do I need to guarantee?". Each answer maps to one tool:
+Someone suggests turning the whole string into Base64 so it is harder to look at. The customer pastes it into a decoder, reads it, edits it and encodes it again. Base64 exists to carry binary data through places that only accept text, like an image inside JSON, and there is no key in it. The `Authorization: Basic` header and the body of a JWT are only Base64 as well, so think of them as uncovered.
 
-| You want to know | Tool | Key | Reversible |
-| --- | --- | --- | --- |
-| Can other systems read it | **Encoding** (Base64, URL encoding) | None | By anyone |
-| Was it changed (no adversary) | **Hash** (SHA-256) | None | No |
-| Was it changed **and** sent by the secret holder | **MAC** (HMAC-SHA256) | Shared secret | No |
-| Same, and verifiers can't forge it | **Digital signature** (Ed25519, ECDSA, RSA-PSS) | Key pair | No |
-| Can outsiders read it | **Encryption** (AES-GCM, ChaCha20-Poly1305) | Yes | By key holders |
+## Whoever edits it can hash it again
 
-- **Base64 isn't encryption.** `Authorization: Basic` holds the raw `username:password`; a JWT payload is readable on jwt.io.
-- **Hash**: whoever can change the data can recompute the hash, so a plain hash only guards against accidents. MD5 and SHA-1 collide: use them only for checksums and ETags.
-- **Symmetric vs asymmetric** differ in **key distribution**, not strength: AES-256 isn't weaker than RSA-3072. TLS is hybrid: ECDHE agrees on a session key, AES-GCM encrypts the data.
-- **TLS** protects **each hop**, not data that passes through the user's browser. So a payment request still needs an HMAC over HTTPS.
+The next step is adding `sha256(payload)`. A hash is like a fingerprint of the data: change one letter and it looks completely different, and you can't work backwards from it. But after editing `amount`, the customer just computes the hash again, with no secret needed.
 
-### 2.1 HMAC or a digital signature?
+A hash alone only catches accidents, such as a damaged download, or helps you find two identical files. With MD5 and SHA-1, people can even produce two different contents with the same hash, so use those for checksums only.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| **HMAC** | one-to-one integrations: merchant and payment gateway, webhooks | many parties must verify but never issue |
-| **Digital signature** | one issuer, many verifiers: JWKS, e-invoices, non-repudiation | two trusting parties that want fast and simple |
+## A secret mixed in, the wrong way
 
-HMAC has no non-repudiation: the receiver can also produce the sender's "signature".
+The shop from the beginning got this far. `sha256(secret + payload)` sounds reasonable: without the secret you can't compute it.
 
-## 3. In Java
+The gap is in how SHA-256 works. It swallows data block by block, and the final result is also the state from which it would swallow the next block. Knowing the hash and the length of the secret (a few dozen guesses), you can go on and compute the hash of the old string plus some padding plus `&amount=1`. I tried it with a short Python script and a 16-byte secret, and the forged signature matched exactly without ever using the secret. The gateway takes the last `amount` in the string and charges 1 dong. This is called length extension.
+
+HMAC was designed to stop exactly that, by hashing twice together with the key. It is built into Java, so there is nothing to glue together yourself:
 
 ```java
 static boolean verifyHmac(byte[] key, String data, String sigHex) throws Exception {
@@ -146,62 +121,59 @@ signer.update(payload.getBytes(StandardCharsets.UTF_8));
 byte[] sig = signer.sign();                                  // 64 bytes; anyone with the public key can verify
 ```
 
-Encryption: always spell out `"AES/GCM/NoPadding"`; bare `"AES"` is ECB. Other languages: Go `hmac.Equal`; Node.js `crypto.timingSafeEqual`.
+The top half is the HMAC. Notice that the comparison uses `MessageDigest.isEqual`. `String.equals` stops at the first wrong character, so by measuring response times someone can find the signature bit by bit.
 
-::::deep[Why sha256(secret + message) is wrong, and how the TLS handshake works]
-- **Length extension**: SHA-256 is a Merkle–Damgård construction. Knowing `sha256(secret || message)` and the secret's length lets you compute `sha256(secret || message || padding || extra)` without the secret. HMAC (a keyed two-layer hash) is designed to block exactly this.
-- **`String.equals`** stops at the first differing byte: timing the responses lets you guess a signature byte by byte.
-- **A signature isn't "encrypting the hash with the private key"**: that only holds for textbook RSA; ECDSA and Ed25519 have no encryption step at all.
-- **TLS 1.3**: the client sends an ephemeral ECDHE key; the server returns its ECDHE key, a **certificate** (its public key signed by a CA) and a signature proving it holds the private key; the client checks the CA chain, hostname and expiry; both derive the same session key. One round trip.
-- **Disabling certificate checks** (`TrustManager` accepting everything, `HostnameVerifier` returning `true`) still encrypts, but anyone in the middle can impersonate the server. The proper fix: put the internal CA in a dedicated truststore (Spring Boot SSL bundles).
-::::
+An HMAC doesn't stop someone from sending an old request again unchanged. For that you also sign a timestamp and a one-time code, see [the post on web attacks](https://steelreed.com/en/posts/tan-cong-web-va-owasp-top-10/).
 
-## 4. Working with AI
+## Thirty services checking one token
 
-**Delegate to AI:** webhook signing and verification code, truststore configuration, secret scanning in CI.
+An HMAC uses a shared secret, so whoever can check it can also sign. Between a shop and a gateway, or for one partner's webhook, that is fine. An access token checked by 30 internal services is different: if one service leaks the secret, someone can issue fake tokens for the whole system.
 
-**Check yourself:**
+A digital signature splits this into two keys. The issuer keeps the private key for signing, and anyone who wants to check takes the public key, as in the bottom half of the code with Ed25519. Because only one side can sign, that side can't deny having signed, which is why e-invoices use it. The price is distributing and changing keys. When two sides trust each other and want something simple, I still choose HMAC.
 
-- [ ] No `Base64` on passwords or card numbers as if that "protects" them.
-- [ ] Signing uses `Mac.getInstance("Hmac...")`, not a hash glued to a secret.
-- [ ] Signatures are compared with `MessageDigest.isEqual`, not `equals`.
-- [ ] No empty `X509TrustManager` or always-`true` `HostnameVerifier`.
-- [ ] Secrets are loaded from outside the code, with a `key_id` for rotation.
+## When the content has to be hidden too
 
-## 5. Exercises
+All this time anyone could read `amount`, and for this job that doesn't matter. A national ID in the database does have to be hidden, and that is when you need encryption. Use AES and write `AES/GCM/NoPadding` in full, because with plain `"AES"` Java uses ECB, which reveals values that are equal. RSA and ECC are much slower, and people use them for exchanging keys and for signing. [Part 2](https://steelreed.com/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan/) does this properly.
 
-### Exercise 1: Pick the tool
+If there is HTTPS, why does the shop still have to sign? HTTPS keeps each hop private, from the shop to the browser and then from the browser to the gateway. In between is the customer's machine, where everything is opened and can be edited. Also, never turn off certificate checks "to make it work": the line is still encrypted, but you no longer know who you are talking to. For an internal CA, add it to the truststore.
 
-Choose encoding, hash, MAC, digital signature, encryption or password hashing: (a) storing passwords; (b) sending an image in JSON; (c) checking a webhook really came from a partner; (d) storing national ID numbers that are sometimes displayed again; (e) access tokens verified by 30 internal services; (f) deduplicating uploaded files.
+Next time you have a different job, start from what you need to guarantee:
+
+```mermaid
+flowchart LR
+  Q{"What must you guarantee?"} -->|"other systems can read it"| E["Encoding"]
+  Q -->|"unchanged, no adversary"| H["Hash"]
+  Q -->|"sent by the secret holder"| M["HMAC"]
+  Q -->|"many verifiers, non-repudiation"| S["Digital signature"]
+  Q -->|"outsiders can't read it"| C["Encryption"]
+```
+
+## Exercises
+
+### Exercise 1: Choose the tool
+
+For each job choose encoding, hash, HMAC, digital signature, encryption or a password hash: (a) storing passwords; (b) sending an image in JSON; (c) checking that a webhook really came from a partner; (d) storing a national ID that sometimes has to be shown again; (e) an access token checked by 30 internal services; (f) finding duplicate uploads.
 
 ::::deep[Solution to Exercise 1]
-- **(a)** Argon2id/bcrypt: slow, salted, irreversible.
-- **(b)** Base64: just a format.
-- **(c)** HMAC with a per-partner secret, constant-time comparison, plus a timestamp against replay.
-- **(d)** AES-GCM in the application with envelope encryption; add a blind index if you need to search.
-- **(e)** Digital signatures (ES256/EdDSA) via JWKS: 30 services hold only the public key, none can forge tokens.
-- **(f)** SHA-256 of the content.
+- (a) Argon2id or bcrypt: slow, salted, not reversible.
+- (b) Base64, because only the format has to change.
+- (c) HMAC with a separate secret for each partner, plus a timestamp against replays.
+- (d) AES-GCM in the application with the key in a KMS. Add a blind index if you need to search by number.
+- (e) A digital signature (ES256 or EdDSA) with the public key published through JWKS. The 30 services can check tokens, and none of them can forge one.
+- (f) SHA-256 of the file's content.
 ::::
 
-### Exercise 2: Review "requests are signed with SHA-256"
+### Exercise 2: Review a request "signed with SHA-256"
 
-AI wrote `String sig = sha256Hex(secret + query); if (sig.equals(request.getParameter("sig"))) accept();` and noted "requests are signed against tampering". Find two bugs and name tests.
+The AI writes `String sig = sha256Hex(secret + query); if (sig.equals(request.getParameter("sig"))) accept();` with the note "the request is signed, so it can't be forged". Find two bugs and list the tests you need.
 
 ::::deep[Solution to Exercise 2]
-- `sha256(secret + query)` is open to length extension: an attacker appends parameters and still computes a valid signature. Use `HmacSHA256`.
-- `equals` isn't constant time. Use `MessageDigest.isEqual` on parsed bytes.
-- Tests: the original payload passes; a changed `amount` is rejected; a signature with a wrong last byte is rejected; malformed hex returns `false` instead of throwing.
+`sha256(secret + query)` is open to length extension: you can append parameters and still compute a valid signature. Switch to `HmacSHA256`.
+
+`equals` stops at the first wrong character. Turn the hex signature back into bytes and compare with `MessageDigest.isEqual`.
+
+Tests: the original payload is accepted, a payload with a changed `amount` is rejected, a signature with a wrong last byte is rejected, and a broken hex string returns `false` instead of causing a 500.
 ::::
-
-## Summary
-
-- Base64 protects nothing; a plain hash doesn't stop attackers.
-- HMAC for two parties sharing a secret; signatures for one signer, many verifiers.
-- Always `AES/GCM/NoPadding`, never the ECB default.
-- Never hand-roll `sha256(secret + message)`; compare signatures in constant time.
-- TLS covers each hop only; disabling certificate checks disables TLS.
-
-Next: [Part 2: Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
 
 ## Useful phrases for interviews
 

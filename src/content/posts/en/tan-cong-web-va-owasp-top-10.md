@@ -1,6 +1,6 @@
 ---
 title: "Web attacks and the OWASP Top 10: MITM, SQL injection, XSS, CSRF, DDoS"
-description: "Five classic attacks seen from a Java backend: how they work and where the defenses belong (mTLS and replay protection, PreparedStatement and an ORDER BY allowlist, output encoding and nonce-based CSP, SameSite and CSRF tokens, rate limiting), the OWASP Top 10:2025 mapped to Spring Security 7, prompt injection in apps that call an LLM, and how to review AI-written security code."
+description: "An afternoon of breaking our own app: getting in without a password, planting a script in a comment, borrowing a logged-in user, sending an old request again. How each one works, where to fix it in Spring Security 7, and what the OWASP Top 10 is for."
 date: 2026-11-18
 area: security
 level: mid
@@ -13,21 +13,7 @@ tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · **3. Web attacks and the OWASP Top 10** · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  I["Input is data"] --> I2["bind, whitelist, encode on output"]
-  C["A cookie is the user's intent"] --> C2["CSRF token, SameSite"]
-  W["Nobody in the middle"] --> W2["check certificates, sign + nonce"]
-  T["Traffic is normal"] --> T2["rate limits, a provider"]
-```
-
-- Most web vulnerabilities are places where code **trusts the wrong thing**: input is just data, a cookie means the user's intent, the wire is clean.
-- **SQL injection**: bind every value; column names and `ORDER BY` can't be bound, so whitelist them.
-- **XSS**: encode **on output, per context**, plus a CSP nonce. `HttpOnly` doesn't stop XSS.
-- **CSRF** only happens when the browser **sends credentials itself**; a signature doesn't stop replay without a timestamp and nonce.
-- OWASP Top 10 (2025) raises awareness, **ASVS** is for verification; don't turn off Spring Security 7 defaults.
-
-**Read on if:** you are about to review an endpoint taking input, or Spring Security config an AI generated.
+Bind every value in your SQL, and for column names and `ORDER BY`, which can't be bound, accept only names from your own list. Encode user data when you print it on a page, and keep CSRF tokens for as long as people log in with a cookie. Requests between two backends need a signed timestamp and a one-time code, because a valid signature is still valid the second time.
 :::
 
 ::::sheet
@@ -98,39 +84,15 @@ DDoS can only be **mitigated**: L3/L4 goes to a scrubbing provider, L7 is yours.
 - Filtering "dangerous characters" on input instead of encoding on output.
 ::::
 
-## 1. The problem
+In the username box, type `' OR 1=1 --`. Type anything in the password box. Click, and you're in. The SQL behind it matches all 4 users in the table, and the app takes that as a correct login. On the product page of the same app, a comment containing `<script>` runs on the machine of everyone who opens the page, admins included.
 
-A login form builds SQL by concatenation: username `' OR 1=1 --` matches **4 of 4** users and logs in without a password. In the same app, a comment containing `<script>` runs on every viewer's machine, admins included. Functional tests stay green.
+The tests are still green, because tests only type what decent people type. Let's walk around the app like someone who wants to break it, and fix things as we go.
 
-## 2. Key idea
+## The login box accepts commands
 
-Every attack is a place where code trusts the wrong thing. The worst case is **data interpreted as commands**.
+The code glues the username into an SQL string. The quote in the input closes the string early and the rest becomes a command. Everyone knows the fix: put a `?` there and pass the value separately, so the database never reads it as a command.
 
-| Attack | What the code wrongly trusts | Main defense |
-| --- | --- | --- |
-| **SQL injection** | input is only data | bind `?`; whitelist column names, `ORDER BY` |
-| **XSS** | data printed on a page is just text | encode on output; strict CSP nonce as a second layer |
-| **CSRF** | an attached cookie means the user meant to send it | CSRF token + SameSite |
-| **MITM, replay** | nobody is in the middle, a request arrives once | check certificates; mTLS or sign + timestamp + nonce |
-| **DDoS** | traffic is always normal | L3/L4 to a provider; L7 rate limits |
-| **Prompt injection** | content fed to an LLM is only data | treat it as untrusted, least-privilege tools |
-
-### 2.1 Which defense, where?
-
-| Defense | Use when | Don't use when |
-| --- | --- | --- |
-| CSRF token | cookie or Basic auth logins | pure bearer-token APIs |
-| Rate limit before password hashing | login, search, export | L3/L4 floods |
-| Signed requests + timestamp + nonce | APIs between two backends | |
-
-### 2.2 Common traps
-
-- `HttpOnly` only blocks **reading** the cookie. An XSS script can still `fetch` with `credentials: 'include'`.
-- A CSRF 403, a PKIX error or a CORS preflight failure means fix the caller, **not** disable the protection.
-- `requestMatchers` match in order: `/api/**` permitAll before `/api/admin/**` means the admin rule is never checked.
-- The login endpoint is the cheapest DoS target: each password hash costs ~100 ms of CPU.
-
-## 3. In Java
+What gets missed comes after that. Column names and `ORDER BY` can't be bound with `?`, so a screen with a sort button often still glues strings together:
 
 ```java
 // SQL: values bound with ?, identifiers through a whitelist
@@ -148,31 +110,43 @@ http.csrf(Customizer.withDefaults())
         .anyRequest().authenticated());
 ```
 
-Templates: Thymeleaf `th:text` encodes; `th:utext` doesn't. Other languages: Go's `html/template` encodes per context; Node.js `pg` binds with `$1`.
+The user sends `created` and the code looks up `created_at` itself. Anything outside the list gets a 400. The lower half of this block is the Spring Security part, which we need in a moment.
 
-::::deep[Stopping replay between two backends]
-TLS stops a man in the middle if the client **checks certificates**. Real risks: code that disables certificate checks, TLS terminating at the load balancer, TLS not knowing who the client is. Between two backends use **mTLS** or sign requests with HMAC over method, path, timestamp, nonce and body.
+## A comment that runs
 
-A signature doesn't stop a valid request being resent. Also sign a **timestamp** (reject skew over 5 minutes) and a **nonce** (remembered only within that window). Check order: timestamp (cheap) → signature (`MessageDigest.isEqual`, constant time) → store the nonce atomically (`SET nonce 1 NX EX 600`). Storing the nonce before checking the signature lets an attacker burn a real client's nonces.
-::::
+When data printed on a page is understood by the browser as code, that is XSS. Fix it at the moment of printing: Thymeleaf's `th:text` turns `<` into `&lt;` for you, while `th:utext` leaves it alone. Filtering odd characters on input can't replace this, because a string that is harmless in HTML can become code inside a piece of JavaScript. If users may write HTML, run it through a sanitizer that keeps only the tags you allow.
 
-## 4. Working with AI
+The second layer is a CSP header with a nonce: a script that doesn't carry the code the server just issued won't run. The `HttpOnly` flag only hides the cookie. A foreign script can still call your API with the victim's session, without ever reading it.
 
-**Give the AI:** attack tests (`' OR 1=1 --`, `<script>`, cross-site POST without a token, resent requests), dependency scans, a draft CSP header.
+## Another site clicks for the user
 
-**Check in AI-written code:**
+The victim is logged in to your app and opens a different site in the next tab. That site has a form that sends a `POST` to your app by itself. The browser attaches the cookie, and the server sees a perfectly valid request. This is CSRF.
 
-- [ ] No SQL/JPQL concatenates values with `+`; `ORDER BY` and column names go through a whitelist.
-- [ ] No `th:utext`, `innerHTML` or `dangerouslySetInnerHTML` with user data.
-- [ ] No `csrf.disable()` while logins still use cookies.
-- [ ] No disabled certificate checks, no CORS `*` with credentials.
-- [ ] The last rule is `anyRequest().denyAll()` or `.authenticated()`.
+Spring Security has CSRF tokens on by default to stop it: the form must include a code that a foreign site can't read. The trouble starts when an AJAX form gets a 403 and the first advice online is `csrf.disable()`. That 403 means it is doing its job. Send the token in a header instead. Turn it off only when the API is purely bearer tokens with no cookies. `SameSite=Lax` helps a bit more.
 
-## 5. Exercises
+While we're here, look at the configuration above again: rules are checked from top to bottom. If `/api/**` with permit all comes before `/api/admin/**`, the admin line is never reached.
 
-### Exercise 1: An AI-written comments controller
+## Sending the same old request again
 
-A `formLogin` app with session cookies. The AI notes "fixed the AJAX form's 403; the query uses `JdbcTemplate` so it's safe":
+A partner calls `POST /partner/orders` over HTTPS. TLS stops someone in the middle, provided the caller checks the certificate. If you hit a PKIX error, add the CA to the truststore and leave the check on. To be sure who is calling, use mTLS or make them sign requests with an HMAC.
+
+Even signed, there is one hole left. Anyone who gets hold of a signed request, from a log for example, can send it again unchanged and the signature is still right. So the timestamp and a one-time code (a nonce) have to be signed too. The receiver rejects requests more than 5 minutes off and only has to remember the nonces from that window. The order of the checks matters as well, and exercise 2 asks about exactly that.
+
+## Choking the login page
+
+Your app can't absorb a flood of packets at the network level, so leave that to Cloudflare or AWS Shield. Your part is the expensive endpoints. Hashing a password takes about 100 ms of CPU, so ten logins a second already use up a whole core. The limit on attempts has to come before the hashing, with a 429 beyond it.
+
+## What the OWASP Top 10 is for
+
+It is a list of ten common groups of bugs, and the current edition is from 2025. At the top is Broken Access Control: you are logged in, but you can read someone else's order. No library fixes that group for you, see [the authorization post](https://steelreed.com/en/posts/phan-quyen-rbac-sso-va-oauth2/).
+
+I use the list to decide what to worry about first. When you need something to check item by item, use ASVS, also from OWASP. If your app calls an LLM, there is one more kind of attack, covered in [the prompt injection post](https://steelreed.com/en/posts/prompt-injection-va-bao-mat-ung-dung-llm/).
+
+## Exercises
+
+### Exercise 1: A comment controller written by AI
+
+The app uses `formLogin` with a session cookie. The AI notes "fixed the 403 on the AJAX form; the query uses `JdbcTemplate`, so it's safe":
 
 ```java
 @GetMapping("/products/{id}/comments")
@@ -184,35 +158,29 @@ String list(@PathVariable long id, @RequestParam(defaultValue = "created_at") St
 // SecurityConfig: http.csrf(c -> c.disable())
 ```
 
-Find the vulnerabilities and fix them.
+How many holes are there, and what can an attacker do by combining them?
 
 ::::deep[Solution to Exercise 1]
-| Vulnerability | Why | Fix |
-| --- | --- | --- |
-| SQL injection via `sort` | concatenated into `ORDER BY`; `password_hash` can be extracted char by char | whitelist, unknown values get 400; bind `id` with `?` |
-| Stored XSS | `th:utext` runs `<script>` on the admin's machine | `th:text` + CSS `white-space: pre-line` |
-| CSRF | cookies with CSRF off: another site posts comments as the victim | turn it back on, send the token in an `X-CSRF-TOKEN` header |
+The `sort` parameter is glued straight into `ORDER BY`. `JdbcTemplate` doesn't help once the string has been glued, and from there someone can work out even `password_hash` character by character. Use a list of allowed names, return 400 for anything else, and bind `id` with `?`.
 
-Together they make a self-spreading XSS worm. The original 403 meant CSRF was **working correctly**.
+`th:utext` makes a `<script>` in a comment run on the reader's machine. Change it to `th:text`, and add the CSS `white-space: pre-line` to keep line breaks.
+
+CSRF is off while the app uses cookies, so an outside site can post comments as the victim. Turn it back on and send the token in an `X-CSRF-TOKEN` header. The original 403 was CSRF working correctly.
+
+Combined: an outside page posts a comment with a script from the victim's account, and everyone who views that comment posts another one. It spreads by itself.
 ::::
 
-### Exercise 2: Two replay defenses
+### Exercise 2: Two designs against replays
 
-A partner calls `POST /partner/orders` with an HMAC signature. The AI offers: (A) each request carries a "request id", stored on arrival before the signature check; (B) sign a timestamp and nonce, check the timestamp, then the signature, then store the nonce. Pick one and say what changes with three instances.
+A partner calls `POST /partner/orders` with an HMAC signature. The AI offers two designs. (A) Each request carries a "request id"; the server records the id on arrival and then checks the signature. (B) The timestamp and nonce are signed too; the server checks the timestamp, then the signature, and only then records the nonce. Which do you choose, and what changes with three instances?
 
 ::::deep[Solution to Exercise 2]
-Pick **B**. A must remember every id forever (no time window), and storing the id before checking the signature lets an attacker burn a real client's ids. With three instances the nonce store moves to Redis `SET NX EX`. Add a `key_id` header so keys can rotate without downtime.
+Choose B. With A, the server has to remember every id forever, because there is no window after which it may forget. Worse, it records the id before checking the signature, so an outsider can send a random id and the real request with that id is rejected.
+
+In B, the timestamp comes first because it is the cheapest, the signature follows with `MessageDigest.isEqual`, and only genuine requests get their nonce recorded.
+
+With three instances the nonces need a shared place, for example Redis with `SET nonce 1 NX EX 600`, so that writing and checking happen in one step. Add a `key_id` header so you can change keys later without stopping.
 ::::
-
-## Summary
-
-- Bind every value; whitelist column names and `ORDER BY`.
-- Encode on output per context; `HttpOnly` doesn't stop XSS.
-- Disable CSRF only for pure bearer-token APIs.
-- Replay defense: timestamp → signature → nonce.
-- OWASP Top 10 sets priorities, ASVS is for verification.
-
-Read more: [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm).
 
 ## Useful phrases for interviews
 

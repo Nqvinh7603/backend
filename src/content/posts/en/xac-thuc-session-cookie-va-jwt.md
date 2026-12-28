@@ -1,6 +1,6 @@
 ---
 title: "Authentication: Basic, API keys, session cookies and JWT"
-description: "Basic auth, API keys, session cookies with the right security flags, where to keep tokens in a browser, JWT anatomy and pitfalls, refresh token rotation, token revocation, passkeys (WebAuthn) and Spring Security 7 on Spring Boot 4."
+description: "The tokens of 12,000 people were stolen, and the log out button did nothing. From there we go through session cookies and JWT: which one you can revoke at once, what to check in a JWT, where to keep it in a browser, and when to pick which."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,21 +13,7 @@ tags: [authentication, session-cookie, jwt, refresh-token, spring-security]
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · **4. Authentication: sessions, cookies and JWT** · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  L["Login: password or passkey"] --> S["Session id in an HttpOnly cookie"]
-  L --> J["Short-lived access JWT + refresh token"]
-  S --> R["Server checks the store: instant revocation"]
-  J --> V["Server checks the signature: revocation by TTL"]
-```
-
-- **401** = not authenticated (logging in again helps); **403** = we know who you are, but you lack permission.
-- **Session cookie**: a random id, revocable instantly; set `HttpOnly`, `Secure`, `SameSite`, `__Host-`.
-- A **JWT** is signed, not encrypted; the server pins the algorithm and checks `iss`, `aud`, `exp`.
-- Revoking a JWT early needs state: 5–15-minute access tokens + **rotating refresh tokens**.
-- A token in `localStorage` is one XSS bug away from theft. Web apps use a BFF; **passkeys** replace passwords and resist phishing.
-
-**Read on if:** you are choosing between sessions and JWT.
+For one web app or a handful of services, keep sessions in Redis and give the browser only an id in an `HttpOnly` cookie; deleting the session logs the user out at once. With mobile apps or many services, use JWTs that live 5 to 15 minutes plus a refresh token. Every JWT needs its algorithm, `iss`, `aud` and `exp` checked, and none of them belong in `localStorage`.
 :::
 
 ::::sheet
@@ -132,36 +118,43 @@ Set the TTL to 60 seconds, call `POST /auth/logout` (`204`), then reuse the toke
 - A third service must verify tokens: keep sharing the HS256 secret or change how you sign?
 ::::
 
-## 1. The problem
+A team builds a ticket booking SPA. After login the server returns a JWT that is valid for 30 days, and the web app puts it in `localStorage`. Then an npm package turns out to carry someone else's code, and the tokens of 12,000 users are sent away. The team asks everyone to log out and log in again. The thief still gets in, because the tokens have 29 days left and the server has no way to cancel them.
 
-A SPA stores a 30-day JWT in `localStorage`. A compromised npm package ships the tokens of **12,000 users** off to an attacker. "Log out" does nothing: the tokens have 29 days left and the server has no way to revoke them.
+## Logged out, and the token still works
 
-## 2. Key idea
+After login, the browser has to hold something that lets the server recognise you next time, and whoever holds it is treated as you. There are two kinds, and they differ in whether the server remembers anything about you.
 
-Every post-login credential is a **bearer** credential: whoever holds it can use it. Two questions decide safety: can JavaScript read it, and does the server keep state to revoke it? A session id is a parking ticket, with the car in the lot; a JWT is a stamped name badge anyone can read, and the guard only checks the stamp.
+```mermaid
+flowchart LR
+  L["Login: password or passkey"] --> S["Session id in an HttpOnly cookie"]
+  L --> J["Short-lived access JWT + refresh token"]
+  S --> R["Server checks the store: instant revocation"]
+  J --> V["Server checks the signature: revocation by TTL"]
+```
 
-| Kind | Server keeps | Revocation | Where it usually breaks |
-| --- | --- | --- | --- |
-| Session cookie | the whole session | instant | missing cookie flags, id not rotated on login |
-| JWT | only the signing key | needs extra state | no `aud` check, algorithm chosen by the token, stored in `localStorage` |
-| Passkey | a public key | delete the credential | the recovery path when a device is lost |
+With a session, the server keeps the record of your login and the browser only keeps a random id in a cookie. It works like a car park: you hold the ticket, the car stays in the lot. When you log out, the server deletes the record and the id is worthless from that moment.
 
-### 2.1 Which to choose?
+A JWT carries the information inside the token, together with the server's signature. It is like a stamped name badge: the guard looks at the stamp and the expiry date and lets you through without calling anyone. It is also why a badge that has been handed out can't be taken back before the date printed on it. That team's log out button only deleted the copy on the user's machine.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Session + Redis | a monolithic web app, a few services trusting one store | many teams and services without a shared store |
-| Short access JWT + rotating refresh | many services, mobile, an existing auth server | a single web app: extra traps for no gain |
-| BFF + `HttpOnly` cookie | SPAs that must call token-protected APIs | |
-| Passkeys (WebAuthn) | replacing passwords for end users | machine to machine |
+The stamp only protects against changes. The content of a JWT is Base64url and anyone holding it can read it, so keep phone numbers and emails out of it.
 
-### 2.2 JWT and refresh-token traps
+## For one web app I would pick sessions
 
-- **`alg: none`, algorithm confusion**: let the token pick the algorithm and an attacker switches RS256 to HS256 and signs with the public key. The server **pins** the algorithm.
-- **Signature-only checks**: a valid signature proves who issued the token, not that it's meant for **you**. Check `aud`.
-- **Rotating refresh tokens**: each use invalidates the old token; a used token showing up again revokes the whole **family**. You need a grace period of a few tens of seconds, or a network drop while receiving the response logs real users out.
+Many people avoid sessions because they heard sessions don't work with several servers. Put them in Redis with Spring Session and every server can read them, at less than 1 ms extra per request.
 
-## 3. In Spring Security 7 (Spring Boot 4)
+The part that goes wrong is the cookie. `HttpOnly` keeps the id away from JavaScript, `Secure` sends it over HTTPS only, and `SameSite=Lax` stops other sites from borrowing it on a POST. If the name starts with `__Host-`, a subdomain can't overwrite it. In Spring Boot these live under `server.servlet.session.cookie.*`.
+
+The session id has to change at login. Otherwise an attacker plants an id in the victim's browser, waits for them to log in and shares the session, which is called session fixation. Spring Security's `formLogin` changes it for you. If you write your own login endpoint, that job is yours, and you also have to call `securityContextRepository.saveContext(...)`, because Spring stopped saving it automatically in version 6.
+
+## Many services, and a mobile app
+
+Ten services from several teams can hardly share one session store, and a mobile app calls the API directly. This is where a JWT saves work, provided it is short-lived: 5 to 15 minutes. When it expires, the client presents a refresh token to get a new one, and refresh tokens are stored in the database, so you can cancel them. The details are in [the post on refresh token rotation](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/).
+
+Sometimes you need someone out right now and can't wait 15 minutes. Then the server has to remember things again: put the token's `jti` on a blocklist in Redis, or raise the user's token version so that every device drops at once. Each request now needs a lookup, which is almost a session again. So with a single web app, choosing JWT gives you all the traps and none of the benefit.
+
+## A valid signature on someone else's token
+
+Checking JWTs in Spring Security 7 takes no more than this:
 
 ```java
 @Bean
@@ -180,34 +173,21 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 // token aud=notification-api -> 401; alg none -> 401; expired 2 minutes ago -> 401
 ```
 
-Sessions for web: `server.servlet.session.cookie.name=__Host-SID`, `http-only=true`, `secure=true`, `same-site=lax`, Spring Session with Redis. A hand-written login must call `securityContextRepository.saveContext(...)`. Passkeys: `http.webAuthn(...)`.
+The `jws-algorithms` line is there because a token states its own algorithm in its header. If the server believes it, an attacker can write `alg: none`, or change RS256 to HS256 and sign with your own public key. The server has to decide the algorithm in advance.
 
-::::deep[Where to keep credentials in the browser]
-| | `HttpOnly` cookie | sessionStorage | localStorage |
-| --- | --- | --- | --- |
-| Sent automatically | yes | no | no |
-| Readable by JavaScript | no | yes | yes |
-| Main risk | CSRF (blocked by `SameSite`, CSRF tokens) | XSS | XSS, lives forever |
+The `audiences` line is forgotten more often. A valid signature only tells you that the auth server issued this token. Who it was issued for is in the `aud` claim. If `booking-api` also accepts tokens meant for `notification-api`, one weak service that leaks takes the others down with it.
 
-Anything JavaScript can read, XSS can read too. SPAs should go through a **BFF** (backend for frontend): the BFF holds tokens, the browser only has a `__Host-` `HttpOnly` cookie. Logging in must rotate the session id to block session fixation.
-::::
+## So where does an SPA keep its token
 
-## 4. Working with AI
+Anything your JavaScript can read, malicious code on the page can read too, so neither `localStorage` nor `sessionStorage` is a good place. I would put a thin backend in between (a backend for frontend, or BFF). It holds the token, and the browser only has an `HttpOnly` cookie. Malicious code can still call the API while the page is open, but it can't take the token home and use it for 29 days.
 
-**Give the AI:** the `SecurityFilterChain`, MockMvc tests for 401/403/tampered tokens, migrating old `.and()` config to the lambda DSL.
+Two older kinds still have their place. Basic auth sends the password with every request, so keep it for internal use over TLS. API keys suit machines calling machines, and the server stores only a hash of the key. For end users, passkeys are worth using instead of passwords, because the key is tied to the exact domain and a fake site can't trick anyone, as long as you have decided how people get back in after losing a device.
 
-**Check in AI-written code:**
+## Exercises
 
-- [ ] The algorithm is pinned on the server, never read from the token's `alg`.
-- [ ] `aud` is checked, not just the signature and `exp`.
-- [ ] No tokens in `localStorage`; session cookies have `HttpOnly`, `Secure`, `SameSite`.
-- [ ] Refresh tokens are stored hashed and rotated, with tests for reuse detection and the grace period.
+### Exercise 1: A `JwtDecoder` written by AI
 
-## 5. Exercises
-
-### Exercise 1: An AI-written `JwtDecoder`
-
-The AI says "secure: ES256 is pinned, signature and expiry are checked". The same auth server also issues tokens for `notification-api`.
+The AI gives you this with the note "secure: ES256 is pinned, signature and expiry are checked". The same auth server also issues tokens for `notification-api`.
 
 ```java
 @Bean
@@ -219,35 +199,27 @@ JwtDecoder jwtDecoder() {
 }
 ```
 
-Find the bug, name a test that proves it, fix it.
+Find the bug, think of a test that proves it, then fix it.
 
 ::::deep[Solution to Exercise 1]
-Neither `iss` nor `aud` is checked: a token issued for `notification-api` has a valid signature and hasn't expired, so `booking-api` accepts it.
+It checks neither `iss` nor `aud`. A token issued for `notification-api` has a valid signature and hasn't expired, so `booking-api` accepts it.
 
-Test: sign a token with `aud = notification-api` using a test key in a fake JWKS, call `/api/flights`, expect `401`; the code above returns `200`.
+Test: sign a token with `aud = notification-api` using a test key from a fake JWKS and call `/api/flights`. It should return `401`; the code above returns `200`.
 
-Fix: `decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new JwtClaimValidator<List<String>>("aud", aud -> aud.contains("booking-api"))))`, or just use the `issuer-uri` + `audiences` properties.
+The shortest fix is to drop this bean and use the `issuer-uri` and `audiences` properties. If you want to keep the bean, add `decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), new JwtClaimValidator<List<String>>("aud", aud -> aud != null && aud.contains("booking-api"))))`. Keep the `aud != null`, because a token without that claim makes the lambda throw a `NullPointerException`.
 ::::
 
-### Exercise 2: Mass logouts
+### Exercise 2: Everyone is being logged out
 
-After enabling refresh-token reuse detection, "randomly logged out" tickets go from 5 to 300 a day, 80% from Android on 4G. Logs show `reuse detected` 1–3 seconds after a successful refresh, same device, same IP. Attack or design bug?
+Your refresh tokens can be used only once, and using one again revokes everything. Since that was turned on, tickets saying "I was logged out for no reason" went from 5 to 300 a day, 80% of them from Android on 4G. The log shows `reuse detected` 1 to 3 seconds after the previous successful refresh, same device, same IP. Is this an attack or a design problem?
 
 ::::deep[Solution to Exercise 2]
-A design bug: the app loses the network while receiving the response; the server has already marked `r1` used and issued `r2`, the client never got it and resends `r1`, and the whole family is revoked. Two SPA tabs refreshing at once do the same.
+A design problem. The app lost its connection just as the response was coming back: the server had marked `r1` as used and issued `r2`, but the app never received `r2`, so it sent `r1` again. The server took that for theft and revoked the whole chain. Two tabs of one SPA refreshing at the same moment end the same way.
 
-15 minutes: switch reuse detection to log-only with a feature flag. Root fix: a grace period of a few tens of seconds that returns the same `r2`; the client runs one refresh at a time. Mark tokens used with `UPDATE ... WHERE token_hash = ? AND used_at IS NULL` and check the row count.
+In the first 15 minutes, use a feature flag to make reuse detection only write to the log. After that, add a grace period of a few dozen seconds in which sending `r1` again returns the same `r2`. On the client, allow only one refresh at a time.
+
+Marking the token should be `UPDATE ... WHERE token_hash = ? AND used_at IS NULL` followed by a look at how many rows changed, so two parallel requests can't both win.
 ::::
-
-## Summary
-
-- 401 is unauthenticated, 403 is missing permission.
-- Session cookies with all four flags, id rotated at login.
-- JWT: pin the algorithm, check `iss`, `aud`, `exp`.
-- Short access tokens + rotating refresh tokens with a grace period.
-- No tokens in `localStorage`; SPAs use a BFF.
-
-Read more: [Spring Security for REST APIs](/en/posts/spring-security-rest-jwt-resource-server).
 
 ## Useful phrases for interviews
 

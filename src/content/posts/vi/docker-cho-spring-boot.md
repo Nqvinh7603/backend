@@ -1,6 +1,6 @@
 ---
 title: "Docker cho Spring Boot: image, Dockerfile nhiều stage, JVM trong container và Compose"
-description: "Container là gì (namespace, cgroup), layer và cache khi build, Dockerfile nhiều stage với layered jar, chọn base image, memory của JVM, non-root, PID 1 và graceful shutdown, healthcheck, Docker Compose cho máy dev và quét lỗ hổng image."
+description: "Image 1 GB, sửa một dòng phải chờ build 8 phút, pod bị OOMKilled, lần deploy nào cũng rơi vài chục request. Đọc từng đoạn của một Dockerfile cho Spring Boot để thấy mỗi chuyện đó sửa ở dòng nào."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,24 +11,7 @@ tags: [docker, container, dockerfile, spring-boot, docker-compose, jvm]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  subgraph VM["Máy ảo"]
-    H1["Hypervisor"] --> G1["Kernel khách"] --> A1["JVM A"]
-  end
-  subgraph CT["Container"]
-    K["Một kernel Linux của host"] --> C1["JVM A (namespace + cgroup)"]
-    K --> C2["JVM B (namespace + cgroup)"]
-  end
-```
-
-- Container là **process thường** của Linux: namespace che tầm nhìn, cgroup giới hạn tài nguyên, chung kernel host.
-- Image là chồng layer chỉ đọc; thứ ít đổi (JRE, dependency) đặt trước, code sau.
-- Build ở stage riêng, tách jar bằng `extract --layers`: sửa code chỉ đẩy layer vài KB thay vì fat jar 22 MB.
-- JVM: đặt `-XX:MaxRAMPercentage` (thường 75) thay vì `-Xmx` cứng; `OOMKilled` (137) là kernel giết.
-- `ENTRYPOINT` dạng shell làm Java không nhận SIGTERM, deploy cắt request.
-
-**Đọc tiếp nếu:** image của bạn trên 500 MB, build vài phút mỗi lần sửa một dòng, hoặc deploy làm rơi request.
+Build ở một stage có JDK, chạy ở stage khác chỉ có JRE, và đặt thứ ít đổi lên trước để Docker dùng lại được phần đã làm. Đặt heap bằng `-XX:MaxRAMPercentage=75` để còn chỗ cho phần bộ nhớ ngoài heap. Viết `ENTRYPOINT` dạng mảng để Java nhận được tín hiệu tắt và làm nốt request đang dở.
 :::
 
 ::::sheet
@@ -107,31 +90,9 @@ flowchart TD
 - Gọi `localhost` thay vì tên service trong Docker Compose.
 ::::
 
-## 1. Vấn đề
+Service đặt hàng chạy trong Docker được một thời gian thì ai cũng than. Image nặng 1 GB. Sửa một dòng code phải chờ build 8 phút. Pod có limit 1 GiB, đặt `-Xmx1g`, lâu lâu lại bị `OOMKilled`. Lần deploy nào cũng có 20 tới 30 request lỗi.
 
-Image Spring Boot 1 GB, build 8 phút mỗi lần sửa một dòng code. Pod bị `OOMKilled` với `-Xmx1g` và limit 1 GiB. Mỗi lần deploy có 20–30 request lỗi vì container bị giết giữa chừng.
-
-## 2. Ý chính
-
-Container không phải máy ảo: kernel cho process một thế giới riêng bằng **namespace** (`pid`, `net`, `mnt`, `user`) và giới hạn CPU, RAM bằng **cgroup** (`memory.max`, `cpu.max`). Image là chồng **layer** chỉ đọc; một layer đổi thì mọi layer sau nó build lại, nên thứ ít thay đổi đứng trước.
-
-| Base image | Nén (amd64) | Có shell | Ghi chú |
-| --- | --- | --- | --- |
-| `eclipse-temurin:25-jdk` | 151 MB | có | chỉ để build |
-| `eclipse-temurin:25-jre` | 117 MB | có | glibc, mặc định an toàn |
-| `eclipse-temurin:25-jre-alpine` | 78 MB | có | musl: thư viện native có thể `UnsatisfiedLinkError` |
-| `gcr.io/distroless/java25-debian13` | 73 MB | **không** | glibc, tag `:nonroot` |
-
-### 2.1 Build image bằng gì?
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Dockerfile nhiều stage tự viết | cần kiểm soát mọi thứ | team không muốn tự vá base image |
-| Buildpacks (`spring-boot:build-image`) | muốn layer, non-root, memory calculator sẵn | CI không có Docker daemon |
-| Jib | CI không có Docker daemon | cần `RUN` tuỳ ý |
-| Container (so với máy ảo) | nhiều service một host, khởi động nhanh | cần ranh giới bảo mật mạnh (dùng VM, gVisor, Kata) |
-
-## 3. Dockerfile
+Cả bốn chuyện đều sửa được trong một file. Đây là bản đã sửa, các phần sau đi theo nó:
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -155,34 +116,43 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-`extract --layers` (Spring Boot 3.3+) chia jar thành bốn layer. Đo với Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB. Kèm `.dockerignore` loại `target/`, `.git`.
+## Tám phút cho một dòng code
 
-::::deep[PID 1, healthcheck, Compose và quét lỗ hổng]
-- **PID 1**: dạng shell `ENTRYPOINT java -jar app.jar` biến `sh` thành PID 1, nuốt SIGTERM; Java bị SIGKILL sau grace period, request đang chạy bị cắt. Dạng exec (mảng JSON) để Java là PID 1.
-- `JAVA_TOOL_OPTIONS` JVM tự đọc, không cần shell mở rộng `$JAVA_OPTS`.
-- **OOMKilled (137)** là kernel giết vì RSS vượt `memory.max`, không có stack trace; `OutOfMemoryError` là JVM ném, có trong log.
-- `HEALTHCHECK CMD curl ...` hỏng âm thầm trong image không có `curl` (distroless, `eclipse-temurin:25-jre`). Kubernetes bỏ qua `HEALTHCHECK`, dùng probe.
-- **Compose cho dev**: PostgreSQL, Redis đúng version production, `depends_on` với `condition: service_healthy`.
-- Ghim tag (và digest); quét image bằng Trivy trong CI, chặn CVE nghiêm trọng đã có bản vá.
-::::
+Mỗi lệnh `COPY` hay `RUN` tạo ra một lớp (layer). Lần build sau, lớp nào có đầu vào không đổi thì Docker dùng lại, nhưng đã có một lớp phải làm lại thì mọi lớp sau nó cũng làm lại.
 
-## 4. Làm việc với AI
+Bản cũ chép toàn bộ mã nguồn vào rồi mới tải thư viện, nên sửa một dấu phẩy cũng tải lại từ đầu. Ở trên, `pom.xml` vào trước, thư viện tải xong rồi `src` mới vào. `--mount=type=cache` còn giữ kho Maven lại giữa các lần build, để khi `pom.xml` có đổi thật cũng chỉ tải phần thiếu. Thêm một file `.dockerignore` loại `target/` và `.git`.
 
-**Giao cho AI:** Dockerfile nhiều stage, `.dockerignore`, `compose.yaml` cho dev, đọc kết quả `docker history` và Trivy.
+## Phần không cần thì đừng mang theo
 
-**Tự kiểm trong code AI viết:**
+Dòng `FROM` thứ hai bắt đầu lại từ một image chỉ có JRE. JDK, Maven và mã nguồn ở lại stage đầu, không đi vào bản chạy.
 
-- [ ] Nhiều stage; stage chạy chỉ có JRE và jar đã tách layer.
-- [ ] `COPY pom.xml` và tải dependency trước `COPY src`.
-- [ ] `ENTRYPOINT` dạng exec; Spring Boot dưới 3.4 có `server.shutdown=graceful`.
-- [ ] Chạy bằng user thường; tag base image được ghim.
-- [ ] Không có `-Xmx` bằng đúng memory limit; dùng `MaxRAMPercentage`.
+`extract --layers` tách file jar thành bốn thư mục. Đo với Spring Boot 4.0.9, `dependencies` nặng 21 MB, `application` chỉ 4 KB. Nhờ vậy sửa code thì lần deploy sau chỉ đẩy lên lớp 4 KB.
 
-## 5. Bài tập
+Image nền `25-jre` nặng 117 MB khi nén, bản Alpine 78 MB. Bản nhỏ trông hấp dẫn, nhưng nó dùng musl thay cho glibc, và vài thư viện native sẽ báo `UnsatisfiedLinkError`. Mình để `25-jre` cho tới khi 40 MB đó thành vấn đề thật. Team không muốn tự nuôi Dockerfile thì `./mvnw spring-boot:build-image` làm sẵn gần hết những việc này. Jib cũng vậy, và nó chạy được trên CI không có Docker.
+
+## Limit 1 GiB mà heap cũng 1 GiB
+
+Container là một process Linux bình thường. Kernel che bớt những gì nó thấy (namespace) và đặt trần cho những gì nó dùng (cgroup). Vượt trần bộ nhớ thì kernel giết luôn, mã thoát 137, trong log không có dòng nào vì JVM chưa kịp nói gì.
+
+Heap chỉ là một phần của bộ nhớ JVM. Metaspace, stack của từng thread, direct buffer đều tính vào trần đó. `-Xmx1g` trong 1 GiB là không chừa chỗ nào cho chúng. `MaxRAMPercentage=75` cho heap khoảng 768 MB, và nếu sau này đổi limit thì heap đổi theo. Không đặt gì thì JVM chỉ lấy 25%, hơi phí. Con số 75 là điểm bắt đầu, app nhiều thread thì hạ xuống.
+
+## Hai mươi request rơi mỗi lần deploy
+
+Khi thay phiên bản, Docker hay Kubernetes gửi tín hiệu SIGTERM cho process số 1 trong container, chờ một lúc, chưa tắt thì giết hẳn. Viết `ENTRYPOINT java -jar app.jar` là chạy qua một cái shell. Process số 1 lúc đó thường là shell, nó không chuyển tín hiệu cho Java, và Java bị giết giữa lúc đang trả lời khách. Có bản shell tự nhường chỗ cho Java, nhưng đừng để việc này phụ thuộc vào image nền.
+
+Viết dạng mảng như dòng cuối của Dockerfile thì Java là process số 1. Spring Boot từ 3.4 mặc định làm nốt request đang dở rồi mới tắt, bản cũ hơn phải bật `server.shutdown=graceful`. Cờ JVM thì để trong `JAVA_TOOL_OPTIONS`, JVM tự đọc biến này nên không cần shell để thay `$JAVA_OPTS`. Phần phối hợp với load balancer nằm ở [bài graceful shutdown](https://steelreed.com/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+
+## Trên máy dev và trước khi lên production
+
+Ở máy mình, để `compose.yaml` dựng PostgreSQL và Redis đúng phiên bản production. `depends_on` với `condition: service_healthy` bắt app chờ database sẵn sàng. Từ trong container, gọi database bằng tên service, vì `localhost` ở đó là chính container ấy.
+
+`HEALTHCHECK` gọi `curl` sẽ hỏng, vì `25-jre` không có `curl`. Chạy trên Kubernetes thì bỏ luôn, nó dùng probe của nó. Cuối cùng, ghim tag của image nền theo phiên bản cụ thể và cho Trivy quét trong CI, vì image để yên ba tháng là có lỗ hổng mới dù bạn không sửa dòng nào.
+
+## Bài tập
 
 ### Bài 1: Duyệt Dockerfile
 
-Dockerfile dưới build mất 6 phút mỗi lần sửa một dòng, image hơn 600 MB, mỗi lần deploy có vài request lỗi. Tìm ít nhất sáu vấn đề.
+Dockerfile dưới đây build mất 6 phút mỗi lần sửa một dòng, image hơn 600 MB, lần deploy nào cũng có vài request lỗi. Tìm ít nhất sáu vấn đề.
 
 ```dockerfile
 FROM maven:3-eclipse-temurin-21
@@ -195,37 +165,29 @@ CMD java $JAVA_OPTS -jar target/orders-0.0.1-SNAPSHOT.jar
 ```
 
 ::::deep[Lời giải Bài 1]
-1. **Một stage**: image chạy chứa JDK, Maven, mã nguồn, kho `.m2`.
-2. **`COPY .` trước khi build**: sửa một dòng là tải lại mọi dependency; thiếu `.dockerignore`.
-3. **Tag `maven:3-...` trôi**: tháng sau ra image khác.
-4. **`mvn package` chạy cả test** khi build image: chậm, Testcontainers hỏng vì không có Docker. Test thuộc về CI.
-5. **Fat jar một layer**: mỗi deploy đẩy lại 20+ MB.
-6. **Chạy bằng root.**
-7. **`CMD` dạng shell**: `sh` là PID 1, Java không nhận SIGTERM, request bị cắt: chính là lỗi lúc deploy.
-8. **`-Xmx1g` cứng**: limit 1 GiB thì sẽ `OOMKilled`.
+1. Chỉ có một stage, nên image chạy mang theo JDK, Maven, mã nguồn và cả kho `.m2`.
+2. `COPY .` đứng trước bước build, sửa một dòng là tải lại mọi thư viện. Cũng thiếu `.dockerignore`.
+3. Tag `maven:3-...` trôi theo thời gian, tháng sau build ra một image khác.
+4. `mvn package` chạy cả test trong lúc build image. Nó chậm, và test dùng Testcontainers sẽ hỏng vì trong đó không có Docker. Test nên chạy ở một bước CI riêng.
+5. Fat jar nằm gọn trong một lớp, lần deploy nào cũng đẩy lại hơn 20 MB.
+6. Chạy bằng root.
+7. `CMD` dạng shell, Java có thể không nhận được SIGTERM. Đây là chỗ sinh ra request lỗi lúc deploy.
+8. `-Xmx1g` cứng, đặt limit 1 GiB là sẽ bị `OOMKilled`.
 
-Bản sửa là Dockerfile ở mục 3.
+Bản sửa là Dockerfile ở đầu bài.
 ::::
 
 ### Bài 2: Đọc sự cố OOMKilled
 
-Pod có `memory: 1Gi`, `JAVA_TOOL_OPTIONS=-Xmx1g`. `kubectl describe pod` ghi `OOMKilled`, exit 137; log không có `OutOfMemoryError`. AI đề xuất tăng `-Xmx` lên `1500m`. Bạn trả lời gì?
+Pod có `memory: 1Gi`, `JAVA_TOOL_OPTIONS=-Xmx1g`. `kubectl describe pod` ghi `OOMKilled`, exit 137, log không có `OutOfMemoryError`. AI đề xuất tăng `-Xmx` lên `1500m`. Bạn trả lời thế nào?
 
 ::::deep[Lời giải Bài 2]
-- Kernel giết vì RSS (heap + metaspace + thread stack + direct buffer + code cache) vượt 1 GiB; JVM chưa kịp ném `OutOfMemoryError` vì heap chưa đầy.
-- Tăng `-Xmx` lên 1500m làm tệ hơn: heap được phép vượt cả limit.
-- Sửa: bỏ `-Xmx` cứng, đặt `-XX:MaxRAMPercentage=75` (heap ~768 MB), đo phần ngoài heap bằng Native Memory Tracking; cần heap lớn hơn thì tăng **limit**, không tăng `-Xmx`.
+Kernel giết pod vì tổng bộ nhớ của process vượt 1 GiB, gồm heap, metaspace, stack của thread, direct buffer và code cache. Heap chưa đầy nên JVM không có lý do gì để ném `OutOfMemoryError`.
+
+Tăng `-Xmx` lên `1500m` thì tệ hơn, giờ riêng heap cũng được phép vượt limit.
+
+Bỏ `-Xmx`, đặt `-XX:MaxRAMPercentage=75`, rồi đo phần ngoài heap bằng Native Memory Tracking. Nếu app thật sự cần heap lớn hơn thì tăng limit của pod, heap sẽ tự tăng theo.
 ::::
-
-## Tóm tắt
-
-- Container là process có namespace và cgroup, chung kernel host.
-- Thứ ít đổi đặt trước trong Dockerfile; build nhiều stage, jar tách layer.
-- Base mặc định là JRE trên glibc; Alpine dùng musl.
-- `MaxRAMPercentage` thay cho `-Xmx` cứng; `OOMKilled` là kernel giết.
-- `ENTRYPOINT` dạng exec, chạy non-root, graceful shutdown.
-
-Đọc thêm: [Bộ nhớ ảo, page cache và JVM](/posts/bo-nho-ao-page-cache-va-jvm).
 
 ## Từ vựng tiếng Anh
 
@@ -242,7 +204,3 @@ Pod có `memory: 1Gi`, `JAVA_TOOL_OPTIONS=-Xmx1g`. `kubectl describe pod` ghi `O
 | digest | /ˈdaɪ.dʒest/ | mã băm nội dung image | "We deploy by digest, because tags can be moved." |
 | vulnerability scanning | /ˌvʌl.nɚ.əˈbɪl.ə.ti ˈskæn.ɪŋ/ | quét lỗ hổng | "The pipeline fails on fixable critical vulnerabilities." |
 | graceful shutdown | /ˈɡreɪs.fəl ˈʃʌt.daʊn/ | tắt êm | "With graceful shutdown, in-flight requests finish before the JVM exits." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

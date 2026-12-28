@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes cho backend dev: kiến trúc, Pod, Service, ConfigMap, autoscaling và debug pod lỗi"
-description: "Kubernetes chạy theo trạng thái mong muốn và vòng reconcile, control plane và node gồm những gì, Pod, Deployment, StatefulSet, Job khác nhau ra sao, Service ClusterIP/NodePort/LoadBalancer, Ingress và Gateway API, ConfigMap và Secret, requests/limits với QoS, HPA tính số pod thế nào, và checklist debug Pending, ImagePullBackOff, CrashLoopBackOff, OOMKilled."
+description: "Một pod Spring Boot cần 40 giây để khởi động nhưng cứ tới giây 30 là bị khởi động lại. Lần theo nó để biết Kubernetes giữ số pod ra sao, đặt probe và requests thế nào, và request từ ngoài vào pod bằng đường nào."
 date: 2026-11-19
 area: devops-tooling
 level: mid
@@ -11,22 +11,7 @@ tags: [kubernetes, pod, service, hpa, configmap, debugging]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  U["kubectl apply"] --> API["API server + etcd"]
-  API --> CM["Controller: đủ N pod"]
-  API --> S["Scheduler: chọn node"]
-  S --> K["kubelet chạy container"]
-  C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Pod ready"]
-```
-
-- Kubernetes chạy theo **trạng thái mong muốn**: khai báo YAML, controller liên tục kéo thực tế về cho khớp.
-- Pod có IP **tạm thời**; Deployment giữ số pod, Service cho địa chỉ ổn định tới pod **ready**.
-- `requests` để xếp lịch và cho HPA; vượt memory `limits` bị OOMKilled (exit 137), vượt CPU bị throttle.
-- Secret chỉ là base64; ConfigMap qua biến môi trường không tự cập nhật.
-- Debug: `describe` (xem Events) và `logs --previous`, không chỉ `get pods`.
-
-**Đọc tiếp nếu:** pod của bạn kẹt `CrashLoopBackOff` mà log trống trơn.
+Bạn khai báo muốn có mấy pod như thế nào, Kubernetes liên tục so với cái đang chạy rồi sửa cho khớp. Pod lỗi thì xem Events trong `kubectl describe` và log của lần chạy trước, `kubectl get pods` không đủ để biết lý do. Với Spring Boot, đặt `startupProbe` cho lúc khởi động chậm, đặt `requests`, và gọi nhau qua Service vì IP của pod đổi mỗi lần nó được tạo lại.
 :::
 
 ::::sheet
@@ -102,37 +87,42 @@ flowchart TD
 - Service không có endpoint vì `selector` lệch `labels` của pod.
 ::::
 
-## 1. Vấn đề
+Service của bạn cần 40 giây để khởi động. Liveness probe bắt đầu hỏi thăm từ giây thứ 10, mười giây một lần, hụt ba lần là coi như chết. Thế là cứ tới giây 30 container bị khởi động lại, lần sau y như lần trước, và nó không bao giờ lên nổi.
 
-Spring Boot mất 40 giây để khởi động. Liveness probe kiểm từ giây 10, fail 3 lần là restart. Pod kẹt `CrashLoopBackOff` mãi, trong khi `kubectl get pods` chỉ báo "đang restart".
+Nhìn từ ngoài thì chẳng thấy gì nhiều. `kubectl get pods` báo `CrashLoopBackOff`. Gõ `kubectl logs` thì gần như trống, vì đó là log của container vừa mới bật lại.
 
-## 2. Ý chính
+## Hỏi đúng chỗ thì nó trả lời
 
-Docker chạy container trên một máy. **Kubernetes** vận hành container trên nhiều máy theo kiểu máy điều hoà: bạn đặt "3 pod", **controller** tự đo và sửa tới khi đủ 3. Node chết lúc nửa đêm thì pod được tạo lại ở node khác. Mọi thứ đi qua **API server**, lưu trong **etcd**; **scheduler** chọn node, **kubelet** trên node chạy container.
+```bash
+kubectl describe pod <pod> -n shop        # Events ở cuối: lý do thật
+kubectl logs <pod> -n shop --previous     # log của lần vừa chết
+kubectl get endpointslices -l kubernetes.io/service-name=order-service -n shop
+kubectl port-forward svc/order-service 8080:80 -n shop
+kubectl rollout undo deploy/order-service -n shop
+```
 
-### 2.1 Chọn workload nào?
+Hai lệnh đầu đủ cho phần lớn các ca. `describe` có mục Events ở cuối, trong đó sẽ có `Liveness probe failed`. `--previous` cho xem log của lần chạy vừa chết. Nhìn thêm mã thoát: 1 là app tự lỗi, 137 là bị giết, vì quá bộ nhớ hoặc không tắt kịp.
 
-**Pod** là một hoặc vài container chung IP. Pod chết thì có Pod **mới**, IP mới, nên đừng lưu IP pod.
+Pod đứng ở `Pending` thì Events cho biết vì sao chưa có máy nào nhận nó. `ImagePullBackOff` thường là sai tag, hoặc cluster không có quyền kéo image.
 
-| Loại | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Deployment** | API, worker không trạng thái | cần tên và ổ đĩa cố định |
-| **StatefulSet** | Kafka, database: `kafka-0`, mỗi pod một ổ | service stateless |
-| **DaemonSet** | agent log, monitoring: một pod mỗi node | app nghiệp vụ |
-| **Job / CronJob** | migration, batch chạy xong là thôi | service chạy mãi |
+## Ai đã khởi động lại container
 
-### 2.2 Request đi vào pod thế nào?
+Không ai gõ lệnh cả. Với Kubernetes, bạn không ra lệnh chạy container, bạn nộp một bản khai: tôi muốn 3 pod như thế này. Pod là một hoặc vài container đi chung, có chung một IP. API server nhận bản khai và cất vào etcd. Từ đó các controller cứ so cái đang có với cái đã khai, thiếu thì tạo thêm.
 
-**Service** cho một tên DNS và IP ảo ổn định tới các pod khớp `selector` **và đang ready**. `ClusterIP` (mặc định) chỉ gọi được trong cluster; `LoadBalancer` xin cloud một load balancer. **Ingress** hoặc **Gateway API** route HTTP theo host, path cho nhiều service qua một cửa. "Service không có endpoint" gần như luôn do `selector` lệch `labels`, hoặc mọi pod fail readiness.
+```mermaid
+flowchart LR
+  U["kubectl apply"] --> API["API server + etcd"]
+  API --> CM["Controller: đủ N pod"]
+  API --> S["Scheduler: chọn node"]
+  S --> K["kubelet chạy container"]
+  C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Pod ready"]
+```
 
-### 2.3 requests, limits và autoscale
+Scheduler chọn máy (node) cho từng pod, kubelet trên máy đó chạy container và đi hỏi probe. Chính kubelet đã khởi động lại container của bạn, đúng theo những gì bản khai viết.
 
-- **requests**: phần node giữ chỗ; scheduler dựa vào đó, HPA lấy làm mẫu số.
-- **limits**: giới hạn cứng. Vượt memory thì bị giết (`OOMKilled`, exit 137); vượt CPU thì bị **throttle**, p99 tăng.
-- **HPA**: `desired = ceil(current × metric / target)`. CPU tính theo % **requests**; không đặt requests thì HPA theo CPU không chạy.
-- **Secret** chỉ là base64. Bảo vệ thật ở RBAC, mã hoá etcd, kho secret ngoài.
+Cũng nhờ vậy, một node chết lúc nửa đêm thì pod được tạo lại ở node khác mà không ai phải dậy. Pod mới có IP mới, nên đừng ghi IP của pod vào đâu cả.
 
-## 3. Manifest mẫu
+## Sửa bản khai
 
 ```yaml
 apiVersion: apps/v1
@@ -157,72 +147,48 @@ spec:
           readinessProbe: { httpGet: { path: /actuator/health/readiness, port: 8080 } }
 ```
 
-`startupProbe` cho 60 giây để khởi động; liveness chỉ chạy sau khi startup qua. Đổi ConfigMap không làm pod restart; Helm, Kustomize đặt hash vào annotation để mỗi lần đổi là một rollout.
+`startupProbe` hỏi tối đa 30 lần, cách nhau 2 giây, tức là cho app 60 giây. Trong lúc đó liveness chưa chạy. Liveness chỉ nên hỏi app còn sống không. Nối nó vào database thì hôm database chậm, cả dàn pod sẽ bị khởi động lại cùng lúc. Readiness thì quyết định có gửi request vào pod hay chưa, hụt cũng không bị giết.
 
-::::deep[Debug pod lỗi: triệu chứng và lệnh]
-| Triệu chứng | Nguyên nhân hay gặp | Xem ở đâu |
-| --- | --- | --- |
-| `Pending` | không node nào đủ requests | Events `FailedScheduling` |
-| `ImagePullBackOff` | sai tag, thiếu `imagePullSecrets` | Events |
-| `CrashLoopBackOff` | lỗi cấu hình, liveness giết oan | `logs --previous`, exit code |
-| `OOMKilled` (137) | heap + ngoài heap > limit | `describe` → Last State |
-| `0/1 READY` | readiness sai path/port | Events |
+`requests` là phần tài nguyên giữ chỗ, scheduler dựa vào đó để chọn node. `limits` là trần. Quá trần bộ nhớ thì container bị giết với `OOMKilled`. Quá trần CPU thì chỉ bị bóp lại, và bạn thấy p99 tăng mà không rõ vì sao. Vì vậy bản trên đặt trần cho bộ nhớ và để ngỏ CPU.
 
-```bash
-kubectl describe pod <pod> -n shop        # Events ở cuối: lý do thật
-kubectl logs <pod> -n shop --previous     # log của lần vừa chết
-kubectl get endpointslices -l kubernetes.io/service-name=order-service -n shop
-kubectl port-forward svc/order-service 8080:80 -n shop
-kubectl rollout undo deploy/order-service -n shop
-```
+## Từ Internet vào tới pod
 
-Exit code: `1` lỗi app, `137` = SIGKILL (OOM, hoặc không dừng kịp trong grace period), `143` = SIGTERM (dừng bình thường).
-::::
+Service cho một nhóm pod một cái tên cố định, như `order-service`, và chia request tới những pod khớp `selector` và đang ready. Gọi mà không được thì xem `endpointslices` như trong mấy lệnh ở trên. Danh sách trống thường vì `selector` lệch với `labels`, hoặc chưa pod nào ready.
 
-## 4. Làm việc với AI
+Service kiểu `ClusterIP` chỉ gọi được từ trong cluster. Muốn mở ra Internet thì đặt một Ingress hoặc Gateway ở cửa, chia request theo tên miền và đường dẫn. [Phần 2](https://steelreed.com/posts/kubernetes-cho-backend-dev-phan-2/) làm tiếp chỗ này, cùng với ConfigMap và Secret.
 
-**Giao cho AI:** viết manifest, Helm chart, đọc output `describe` dài.
+## Khi Deployment không hợp
 
-**Tự kiểm:**
+Deployment coi mọi pod như nhau, thay cái nào cũng được, hợp với API và worker. Kafka hay database thì mỗi pod cần tên và ổ đĩa của riêng nó, dùng StatefulSet. Agent gom log cần đúng một cái trên mỗi node, đó là DaemonSet. Việc chạy xong rồi thôi, như migration, thì dùng Job.
 
-- [ ] `selector` của Service khớp `labels` của pod template.
-- [ ] Có `requests` CPU và memory; memory limit đủ cho heap + ngoài heap.
-- [ ] App khởi động chậm có `startupProbe`; liveness không kiểm DB.
-- [ ] Image có tag cố định, Secret không commit vào Git.
+Số `replicas` cũng không cần chỉnh tay mãi. HPA tính lại nó theo tải, bằng `ceil(số pod × mức hiện tại / mục tiêu)`. CPU được tính theo phần trăm của `requests`, nên pod không khai `requests` thì nó không có gì để tính. Bài 1 cho bạn thử vài con số.
 
-## 5. Bài tập
+## Bài tập
 
-### Bài 1: HPA chạy bao nhiêu pod?
+### Bài 1: HPA chạy bao nhiêu pod
 
-AI cấu hình: 4 pod, request CPU 500m, HPA mục tiêu 70%, `minReplicas: 2`, `maxReplicas: 20`, và ghi "đủ cho mọi đợt tăng tải". Tính số pod khi CPU trung bình mỗi pod là 450m, 370m, 2000m. Câu "đủ cho mọi đợt" có đúng không?
+AI cấu hình 4 pod, request CPU 500m, HPA mục tiêu 70%, `minReplicas: 2`, `maxReplicas: 20`, và ghi "đủ cho mọi đợt tăng tải". Tính số pod khi CPU trung bình mỗi pod là 450m, 370m, rồi 2000m. Câu "đủ cho mọi đợt" có đúng không?
 
 ::::deep[Lời giải Bài 1]
-- **450m** = 90% → `ceil(4 × 90/70)` = **6**.
-- **370m** = 74% → lệch dưới 10% (tolerance mặc định), giữ **4**.
-- **2000m** = 400% → 23, kẹp **20**. Con số 400% cho thấy requests đặt quá thấp so với tải thật.
-- Không đúng: HPA phản ứng sau metrics vài chục giây, pod JVM mất thêm hàng chục giây để ready. Giữ `minReplicas` đủ tải nền, scale trước giờ cao điểm. Worker đọc hàng đợi thì scale theo lag (KEDA) hợp hơn CPU.
+450m là 90% của request, `ceil(4 × 90/70)` ra 6 pod.
+
+370m là 74%. Lệch chưa tới 10% so với mục tiêu thì HPA bỏ qua, giữ 4 pod.
+
+2000m là 400%, tính ra 23 và bị chặn ở 20. Con số 400% cũng cho thấy request đặt thấp hơn nhiều so với tải thật.
+
+Câu kia không đúng. HPA chỉ biết tải tăng sau vài chục giây, pod JVM mất thêm hàng chục giây để sẵn sàng. Giữ `minReplicas` đủ cho tải nền, và tăng trước giờ cao điểm. Worker đọc hàng đợi thì nên tính theo số message còn tồn (dùng KEDA), CPU của nó nói lên rất ít.
 ::::
 
 ### Bài 2: Service không trả lời
 
-Pod `payment-service` `Running 1/1`, nhưng gọi `http://payment-service/actuator/health` từ pod khác bị `Connection refused`. Kiểm theo thứ tự nào?
+Pod `payment-service` đang `Running 1/1`, nhưng gọi `http://payment-service/actuator/health` từ pod khác thì bị `Connection refused`. Bạn kiểm theo thứ tự nào?
 
 ::::deep[Lời giải Bài 2]
-1. `kubectl get endpointslices -l kubernetes.io/service-name=payment-service`: rỗng → `selector` lệch `labels` hoặc pod chưa ready.
-2. Có endpoint mà vẫn refused → `targetPort` khác port app nghe, hoặc app chỉ nghe `127.0.0.1`.
-3. `kubectl port-forward pod/<pod> 8080:8080`: gọi được thì lỗi ở Service, không được thì lỗi ở app.
-4. Khác namespace thì gọi `payment-service.<namespace>`. NetworkPolicy chặn thường ra timeout, không phải refused.
+1. `kubectl get endpointslices -l kubernetes.io/service-name=payment-service`. Trống thì `selector` lệch `labels`, hoặc pod chưa ready.
+2. Có endpoint mà vẫn refused thì xem `targetPort` có đúng port app đang nghe không, và app có chỉ nghe ở `127.0.0.1` không.
+3. `kubectl port-forward pod/<pod> 8080:8080` rồi gọi thử. Được thì lỗi ở Service, không được thì lỗi ở app.
+4. Khác namespace thì phải gọi `payment-service.<namespace>`. Còn NetworkPolicy chặn thì thường ra timeout, ít khi ra refused.
 ::::
-
-## Tóm tắt
-
-- Khai báo trạng thái mong muốn; controller tự sửa thực tế cho khớp.
-- Pod tạm thời; Service trỏ tới pod ready qua `selector`.
-- `requests` cho scheduler và HPA; vượt memory limit là OOMKilled 137.
-- App khởi động chậm cần `startupProbe`.
-- Debug bằng Events và `logs --previous`.
-
-Đọc thêm: [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 ## Từ vựng tiếng Anh
 
@@ -238,7 +204,3 @@ Pod `payment-service` `Running 1/1`, nhưng gọi `http://payment-service/actuat
 | throttling | /ˈθrɑː.t̬əl.ɪŋ/ | bị bóp CPU | "CPU throttling explained the p99 spikes." |
 | eviction | /ɪˈvɪk.ʃən/ | bị đuổi khỏi node | "BestEffort pods are evicted first under memory pressure." |
 | crash loop | /kræʃ luːp/ | khởi động rồi chết lặp lại | "The pod was in a crash loop because the liveness probe started too early." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.
