@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Session** giữ trạng thái ở server, **thu hồi tức thì**; **JWT** tự chứa, **kiểm không cần gọi DB**, nhưng **khó thu hồi**. Session **không khó scale**: chỉ cần lưu chung trong Redis.
+Web cùng domain thì chọn session vì thu hồi được ngay. Mobile hoặc nhiều service thì chọn JWT, đổi lại khó thu hồi. Session để trong Redis vẫn scale tốt.
 
 ```mermaid
 flowchart TD
@@ -39,27 +39,24 @@ flowchart TD
 2. Mobile, nhiều service: JWT tiện hơn.
 3. Session chỉ khó scale khi nằm trong RAM.
 
-## 1. Hai cách so với nhau thế nào?
+## 1. Khoá tài khoản: session có tác dụng ngay, JWT phải chờ hết hạn
 
-Giống vào phòng tập: session là tên bạn trong sổ ở quầy, gạch tên là bạn không vào được nữa; JWT là thẻ có hạn in sẵn, thu hồi phải chờ thẻ hết hạn.
+Admin khoá một tài khoản lúc 9:00. Với session, trình duyệt chỉ giữ một ID ngắn; server xoá session trong Redis là request kế tiếp nhận 401.
 
-| | Session | JWT |
-|---|---|---|
-| Client giữ | ID ngắn | token có dữ liệu |
-| Mỗi request | một lần đọc Redis (~0,5 ms) | kiểm chữ ký, không I/O |
-| Thu hồi | xoá key là xong | chờ hết hạn hoặc denylist |
+Với JWT, token nằm ở client. Token cấp lúc 8:59 với hạn 15 phút vẫn dùng được tới khoảng 9:14, vì API chỉ kiểm chữ ký và `exp`. Muốn chặn ngay thì phải tra denylist mỗi request, mất lợi thế không cần I/O.
 
-## 2. "Session khó scale" có đúng không?
+## 2. Mười instance dùng chung session trong Redis
 
-Chỉ đúng khi session nằm trong RAM từng instance, phải dùng sticky session. Với Spring Session + Redis, 10 instance dùng chung một store, Redis chịu hàng chục nghìn thao tác mỗi giây.
+Session khó scale khi nằm trong RAM từng instance. User đăng nhập ở instance 1, request sau vào instance 2 thì không thấy session, nên phải bật sticky session.
 
-## 3. Thực tế chọn thế nào?
+Spring Session chuyển dữ liệu này sang Redis để instance nào cũng đọc được. Mỗi request tốn thêm một lần đọc Redis, khoảng 0,5 ms, và Redis chịu được hàng chục nghìn thao tác mỗi giây. Redis cần có dự phòng.
 
-- Web app cùng domain, cần đăng xuất tức thì: session.
-- Mobile, nhiều API, bên thứ ba: JWT access token ngắn + refresh token.
+## 3. Chọn theo loại client
+
+Web cùng domain cần đăng xuất tức thì thì dùng session cookie `HttpOnly`. App mobile, nhiều API hoặc bên thứ ba thì dùng JWT ngắn hạn kèm refresh token. Có cả hai thì trình duyệt giữ session với BFF (backend riêng cho frontend), còn BFF gọi API bằng token.
 
 ## Câu hỏi nối tiếp
 
-- **Basic auth thì sao?** Gửi mật khẩu mỗi request, chỉ hợp công cụ nội bộ qua HTTPS.
-- **Session có cần chống CSRF không?** Có, vì đi bằng cookie.
-- **Bẫy:** "Nhiều instance thì bắt buộc phải JWT." Session dùng chung Redis scale tốt.
+- **Basic auth thì sao?** Request nào cũng gửi mật khẩu, chỉ hợp công cụ nội bộ qua HTTPS.
+- **Session có cần chống CSRF không?** Có, vì trình duyệt tự gửi cookie theo request.
+- **Bẫy:** Chuyển sang JWT chỉ vì app có nhiều instance. Redis đã giải quyết việc đó, còn JWT thì khó thu hồi.

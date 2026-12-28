@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đó là **IDOR**: endpoint kiểm "được gọi API" nhưng **quên kiểm "bản ghi này có phải của bạn"**. Sửa bằng cách **lọc theo user trong token** ngay trong query.
+Đây là lỗi IDOR: endpoint kiểm đăng nhập nhưng không kiểm đơn hàng thuộc về ai. Sửa bằng cách lọc query theo user ID lấy từ token.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Không tin ID gửi từ client.
 3. UUID không thay được kiểm quyền.
 
-## 1. Sửa thế nào?
+## 1. `findById(124)` trả đơn cho bất kỳ ai đã đăng nhập
 
-Giống tủ đồ có số: biết số tủ người khác không có nghĩa được mở; bảo vệ phải kiểm chìa khoá khớp đúng tủ của bạn.
+User A gửi `GET /orders/124` kèm token hợp lệ của mình. Spring Security cho qua vì A đã đăng nhập, rồi `findById(124)` lấy đúng đơn số 124 của B. Không dòng nào hỏi đơn này của ai.
 
 ```java
 orderRepo.findById(id);                                   // lỗi: ai đổi id cũng xem được
@@ -51,18 +51,22 @@ orderRepo.findByIdAndOwnerId(id, currentUser.id())        // đúng: lọc theo 
     .orElseThrow(NotFoundException::new);                 // trả 404, không lộ bản ghi
 ```
 
-## 2. IDOR hay ẩn ở đâu?
+Với cách thứ hai, đơn của B không khớp điều kiện nên A nhận 404. `currentUser.id()` phải lấy từ token đã xác thực; lấy từ query string hay body thì A chỉ việc gửi ID của B.
+
+## 2. Các endpoint hay thiếu kiểm tra chủ sở hữu
+
+Endpoint xem chi tiết thường được soát trước. Khi review, tìm thêm ở:
 
 - Endpoint sửa, xoá: `PUT /orders/{id}`, `DELETE /files/{id}`.
-- Tham số trong body: `{"accountId": 5}`.
-- Hệ nhiều tenant thiếu điều kiện `tenant_id`.
+- ID nằm trong body: `{"accountId": 5}`.
+- Query của hệ nhiều tenant thiếu điều kiện `tenant_id`.
 
-## 3. Đổi sang UUID có giải quyết không?
+## 3. Đổi ID sang UUID vẫn còn lỗi IDOR
 
-Không. UUID chỉ làm khó đoán; ID lộ qua link, log hoặc email thì vẫn xem được. Phải kiểm quyền thật trên server.
+UUID làm việc dò tuần tự 123, 124, 125 không còn tác dụng. Nhưng ID vẫn có thể lộ qua link chia sẻ, log hoặc email, và ai có nó thì vẫn mở được đơn. Dùng UUID cũng tốt, miễn là query vẫn lọc theo chủ sở hữu.
 
 ## Câu hỏi nối tiếp
 
-- **Test thế nào?** Tạo hai user A, B; A gọi mọi endpoint với ID của B, mong đợi 404 hoặc 403.
-- **Vì sao trả 404 chứ không 403?** Để không xác nhận bản ghi có tồn tại.
-- **Bẫy:** "Đã kiểm role USER nên an toàn." Đó là kiểm theo chức năng; IDOR thiếu kiểm theo bản ghi.
+- **Test thế nào?** Tạo user A và B, cho A gọi mọi endpoint với ID của B, mong đợi 404 hoặc 403.
+- **Vì sao trả 404 thay vì 403?** 403 cho người gọi biết bản ghi đó có tồn tại.
+- **Bẫy:** Thêm `hasRole('USER')` rồi coi như đã sửa. A và B cùng role này nên A vẫn đọc được đơn của B.

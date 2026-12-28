@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**OWASP Top 10** là danh sách **nhóm rủi ro web phổ biến nhất**; bản **2025** vẫn xếp **Broken Access Control** đứng đầu.
+OWASP Top 10 xếp hạng mười nhóm rủi ro bảo mật web phổ biến; bản 2025 vẫn để Broken Access Control đứng đầu. Spring Boot cần soát trước kiểm quyền, query và Actuator.
 
 ```mermaid
 flowchart TD
@@ -41,31 +41,33 @@ flowchart TD
 2. Actuator chỉ mở `health`, `info`.
 3. Query luôn dùng tham số, không nối chuỗi.
 
-## 1. Những mục hay gặp trong Spring Boot?
+## 1. Bốn nhóm rủi ro cần soát trong pull request
 
-Giống kiểm tra an toàn nhà: khoá cửa (phân quyền), không để chìa dưới thảm (cấu hình), không mở cửa cho người lạ (SSRF).
+Một PR thêm endpoint `GET /invoices/{id}` đã đụng tới hai nhóm: ai được xem hoá đơn, và query có nối chuỗi không. Mã trong bảng theo bản 2025:
 
-| Rủi ro | Thói quen trong Spring Boot |
+| Rủi ro | Việc cần làm trong Spring Boot |
 |---|---|
-| Broken Access Control | `@PreAuthorize`, kiểm chủ sở hữu trong query |
-| Injection | `PreparedStatement`, tham số trong JPA |
-| Security Misconfiguration | tắt Actuator nhạy cảm, không lộ stack trace |
-| Software Supply Chain (mới 2025) | quét thư viện, khoá phiên bản |
+| A01 Broken Access Control | `@PreAuthorize`, kiểm chủ sở hữu trong query |
+| A02 Security Misconfiguration | đóng Actuator nhạy cảm, không trả stack trace |
+| A03 Software Supply Chain Failures | quét thư viện, khoá phiên bản |
+| A05 Injection | `PreparedStatement`, tham số trong JPA |
 
-## 2. Vì sao Actuator nguy hiểm?
+## 2. `/actuator/heapdump` làm lộ token trong bộ nhớ
 
-`/actuator/heapdump` chứa token, mật khẩu trong bộ nhớ; `/actuator/env` lộ tên cấu hình, và cả giá trị nếu `show-values` bị bật (Boot 3 mặc định che). Chỉ mở `health`, `info` ra ngoài; đổi đường dẫn chỉ là che giấu.
+Heapdump là bản chụp bộ nhớ của JVM nên đọc ra được token, mật khẩu. `/actuator/env` lộ tên cấu hình, và cả giá trị nếu bật `show-values` (từ Boot 3 mặc định che). Lỗi thường do `include: "*"` thêm lúc debug. Hãy khai rõ:
 
 ```yaml
 management.endpoints.web.exposure.include: health,info
 ```
 
-## 3. Chống SSRF thế nào?
+Đổi đường dẫn `/actuator` không đủ, vì ai tìm ra vẫn gọi được.
 
-Server tự gọi URL do user nhập thì kẻ gian trỏ vào địa chỉ nội bộ. Chỉ cho phép danh sách domain cố định, chặn IP nội bộ.
+## 3. Chặn SSRF khi server tải URL do user nhập
+
+Tính năng lấy ảnh từ link có thể bị trỏ vào `http://169.254.169.254`, nơi máy ảo cloud lấy credential tạm. Chỉ cho phép domain định trước, chặn IP nội bộ sau khi phân giải DNS, không tự theo redirect. Bản 2025 gộp SSRF vào nhóm A01.
 
 ## Câu hỏi nối tiếp
 
-- **Mục nào mới ở bản 2025?** Software Supply Chain Failures và Mishandling of Exceptional Conditions (lỗi thì phải từ chối, không cho qua).
-- **Log thì cần chú ý gì?** Không log token, mật khẩu, dữ liệu cá nhân.
-- **Bẫy:** "OWASP Top 10 là checklist đủ để an toàn." Nó chỉ là các nhóm rủi ro phổ biến nhất.
+- **Bản 2025 có gì mới?** Software Supply Chain Failures, mở rộng từ mục thư viện lỗi thời, và Mishandling of Exceptional Conditions: kiểm quyền gặp lỗi thì phải từ chối.
+- **Log cần chú ý gì?** Không ghi token, mật khẩu, dữ liệu cá nhân.
+- **Bẫy:** Soát đủ mười mục rồi coi app là an toàn. Lỗi nghiệp vụ như dùng một coupon hai lần vẫn phải tự tìm.

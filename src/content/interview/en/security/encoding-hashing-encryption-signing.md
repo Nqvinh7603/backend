@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Encoding** just changes format, **hashing** is one-way, **encryption** needs a key to **read**, **signing** needs a key to **create** a tamper-proof signature. JWTs are usually only signed, so **anyone can read the payload**.
+Encoding only changes how data is written, hashing is one-way, encryption needs a key to read the data back, and signing needs a key to create the signature. A JWT is usually only signed, so anyone holding it can read the payload.
 
 ```mermaid
 flowchart TD
@@ -40,23 +40,30 @@ flowchart TD
 2. A plain hash doesn't prove origin.
 3. Keep sensitive data out of JWTs.
 
-## 1. How do the four differ?
+## 1. Decoding a JWT payload takes no key
 
-Like sending a letter: encoding is writing it in another alphabet (anyone can translate), hashing is the letter's fingerprint, encryption is locking it in a box, signing is a wax seal proving it's genuine.
+Take the middle part of a JWT, run it through a Base64 decoder, and the national ID number appears:
 
-| Technique | Needs a key? | Protects |
-|---|---|---|
-| Encoding (Base64) | no | nothing |
-| Hashing (SHA-256) | no | detects accidental change |
-| Encryption (AES) | yes, to read | secrecy |
-| Signing (HMAC, RSA) | yes, to create | tampering, proof of origin |
+```java
+String payload = "eyJzdWIiOiI0MiIsImNjY2QiOiIwMDEwOTkwMTIzNDUifQ";
+new String(Base64.getUrlDecoder().decode(payload));
+// {"sub":"42","cccd":"001099012345"}
+```
 
-## 2. Is a JWT payload secret?
+The code uses no secret, because Base64URL is an encoding. The usual kind of JWT is a JWS: the server signs the header and payload so that changes are detected, and the content stays in the open. To hide the content use a JWE, or more simply, put only the user ID in the token.
 
-No. A signed JWT (JWS) only Base64URL-encodes the payload; anyone holding the token can decode and read the ID number or email. The signature prevents changes, it doesn't hide anything.
+## 2. A hash detects changes, a signature tells who made it
+
+The SHA-256 of a file tells you whether the download was corrupted. Someone who alters the file can compute a new hash too, since SHA-256 takes no key.
+
+HMAC and digital signatures add a key to that step. With HMAC both sides hold the same secret. With RSA or ECDSA the issuer signs with a private key, and anyone with the public key can verify.
+
+## 3. AES-GCM is for data you must read back
+
+A bank account number that accounting has to see again is encrypted with AES-GCM, with the key kept outside the DB. A password never needs to be read back, so it gets a slow hash.
 
 ## Follow-up questions
 
-- **Symmetric or asymmetric: which is safer?** Both are safe with the right algorithm; asymmetric suits many verifiers.
-- **What about passwords?** A slow salted hash like bcrypt or Argon2, never plain SHA-256.
-- **Trap:** "A signed JWT keeps its data secret." Signing only stops tampering; to hide data you encrypt (JWE).
+- **Symmetric or asymmetric: which is safer?** Both are safe with the right algorithm. Asymmetric is convenient when many parties need to verify.
+- **What about passwords?** bcrypt or Argon2, with a salt. Plain SHA-256 is so fast that guessing is easy.
+- **Trap:** Seeing a signature on the JWT and feeling free to put emails and ID numbers in the payload. Once the token lands in a log, so does that data.

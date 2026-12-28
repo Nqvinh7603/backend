@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use a **slow password hash** with a **salt**: **Argon2id** by default, **bcrypt** is still fine. **SHA-256** is too fast; **encryption** is wrong too, since you never need to read a password back.
+Use a slow, salted password hash: Argon2id first, and bcrypt is still fine. SHA-256 is so fast that guessing is cheap. Encryption can be reversed, and the system never needs to read a password back.
 
 ```mermaid
 flowchart TD
@@ -41,18 +41,19 @@ flowchart TD
 2. A slow function makes guessing expensive.
 3. `DelegatingPasswordEncoder` lets you switch algorithms gradually.
 
-## 1. Why must it be slow?
+## 1. SHA-256 lets an attacker try every 8-letter password
 
-Like a combination lock: if each try takes a millisecond a thief can try millions of codes; if each try takes seconds, guessing is nearly hopeless. A GPU computes SHA-256 billions of times a second, while Argon2id is slow and memory-hungry.
+Suppose the `users` table leaks. A password of 8 lowercase letters has 26⁸ possibilities, about 209 billion. A GPU computes SHA-256 billions of times a second; even at 1 billion, all of them are tried in 209 seconds.
 
-## 2. What are salt and pepper?
+If each hash took 0.1 seconds, trying them one after another would need more than 660 years. Argon2id also demands a lot of RAM per computation, which makes it hard for a GPU to run thousands of guesses in parallel.
 
-| | What | Stops |
-|---|---|---|
-| Salt | random string per user, stored next to the hash | precomputed tables (rainbow tables), two users with the same password sharing a hash |
-| Pepper | a shared secret kept outside the DB | a leaked DB without the pepper is hard to crack |
+## 2. The salt sits next to the hash, the pepper outside the DB
 
-## 3. How do you write it in Spring Security?
+A salt is a random string for each password. Because of it, two users who both chose `123456` have different hashes, and precomputed tables (rainbow tables) are useless. The salt doesn't need to be secret.
+
+A pepper is one shared secret kept in a secret manager. Someone who only got the DB lacks the pepper and can't test guesses. The salt is mandatory and the library handles it; the pepper is an extra layer that comes with key management.
+
+## 3. Switching algorithms gradually with `DelegatingPasswordEncoder`
 
 ```java
 PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -60,9 +61,11 @@ String stored = encoder.encode(raw);       // "{bcrypt}$2a$10$..."
 encoder.matches(raw, stored);              // the {id} prefix names the algorithm
 ```
 
+This factory hashes with bcrypt by default. For Argon2id, build your own `DelegatingPasswordEncoder` with Argon2 as the main encoder. Old `{bcrypt}` hashes still log in, and `upgradeEncoding` tells you which ones to rehash.
+
 ## Follow-up questions
 
 - **Upgrading from stored MD5?** When the user logs in correctly, rehash with Argon2id and overwrite.
 - **What's bcrypt's limit?** It only uses the first 72 bytes of the password.
 - **Which parameters?** OWASP: Argon2id at least 19 MiB, 2 iterations, 1 thread; bcrypt cost 10 or more. Raise them as hardware gets faster.
-- **Trap:** "Salted SHA-256 is enough." A salt doesn't slow guessing; you need a slow function.
+- **Trap:** Adding a salt to SHA-256 and stopping there. Whoever has the DB has the salt too, and still tries billions of guesses a second against each user.

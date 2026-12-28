@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Encoding** chỉ đổi định dạng, **hashing** là một chiều, **encryption** cần khoá để **đọc**, **signing** cần khoá để **ký**. JWT thường chỉ được ký, nên **payload ai cũng đọc được**.
+Encoding chỉ đổi định dạng, hashing là một chiều, encryption cần khoá để đọc, signing cần khoá để ký. JWT thường chỉ được ký nên ai cũng đọc được payload.
 
 ```mermaid
 flowchart TD
@@ -40,23 +40,30 @@ flowchart TD
 2. Hash thuần không chứng minh nguồn gốc.
 3. Không để dữ liệu nhạy cảm trong JWT.
 
-## 1. Bốn thứ khác nhau thế nào?
+## 1. Decode payload JWT không cần khoá
 
-Giống gửi thư: encoding là viết bằng chữ khác (ai cũng dịch được), hashing là dấu vân tay của thư, encryption là khoá thư trong hộp, signing là đóng dấu đỏ để biết thư thật.
+Lấy phần giữa của một JWT, đưa vào Base64 decoder là số CCCD hiện ra:
 
-| Kỹ thuật | Cần khoá? | Bảo vệ gì |
-|---|---|---|
-| Encoding (Base64) | không | không gì cả |
-| Hashing (SHA-256) | không | phát hiện thay đổi vô tình |
-| Encryption (AES) | có, để đọc | bí mật |
-| Signing (HMAC, RSA) | có, để tạo | chống sửa, chứng minh nguồn gốc |
+```java
+String payload = "eyJzdWIiOiI0MiIsImNjY2QiOiIwMDEwOTkwMTIzNDUifQ";
+new String(Base64.getUrlDecoder().decode(payload));
+// {"sub":"42","cccd":"001099012345"}
+```
 
-## 2. Payload JWT có bí mật không?
+Đoạn code không dùng secret nào, vì Base64URL là encoding. Loại JWT hay gặp là JWS: server ký lên header và payload để phát hiện sửa đổi, còn nội dung vẫn để mở. Muốn giấu nội dung thì dùng JWE, hoặc đơn giản hơn là chỉ để user ID trong token.
 
-Không. JWT ký (JWS) chỉ Base64URL payload; ai cầm token cũng decode và đọc được số CCCD, email. Chữ ký chỉ chống sửa, không giấu.
+## 2. Hash phát hiện thay đổi, chữ ký cho biết ai tạo
+
+SHA-256 của một file giúp bạn biết file có bị hỏng lúc tải không. Nhưng kẻ sửa file cũng tính lại được hash mới, vì SHA-256 không cần khoá.
+
+HMAC và chữ ký số thêm khoá vào bước này. Với HMAC, hai bên giữ chung một secret. Với RSA hay ECDSA, bên phát ký bằng private key, còn ai có public key cũng kiểm được.
+
+## 3. AES-GCM dành cho dữ liệu phải đọc lại
+
+Số tài khoản ngân hàng cần hiện lại cho kế toán thì mã hoá bằng AES-GCM và giữ khoá ngoài DB. Mật khẩu thì không bao giờ cần đọc lại, nên dùng hàm băm chậm.
 
 ## Câu hỏi nối tiếp
 
-- **Đối xứng hay bất đối xứng an toàn hơn?** Cả hai an toàn nếu đúng thuật toán; bất đối xứng hợp khi nhiều bên cần kiểm tra.
-- **Mật khẩu thì dùng gì?** Hash chậm có salt như bcrypt, Argon2, không dùng SHA-256 thuần.
-- **Bẫy:** "JWT đã ký nên dữ liệu bên trong được giữ bí mật." Ký chỉ chống sửa; muốn giấu phải mã hoá (JWE).
+- **Đối xứng hay bất đối xứng an toàn hơn?** Cả hai đều an toàn nếu chọn đúng thuật toán. Bất đối xứng tiện khi nhiều bên cần kiểm chữ ký.
+- **Mật khẩu thì dùng gì?** bcrypt hoặc Argon2, có salt. SHA-256 thuần quá nhanh nên dễ bị đoán thử.
+- **Bẫy:** Thấy JWT có chữ ký rồi yên tâm bỏ email, số CCCD vào payload. Token lọt vào log là các dữ liệu đó lọt theo.

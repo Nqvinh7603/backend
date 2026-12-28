@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A JWT is **`header.payload.signature`**, three **base64url** parts: **anyone can read** the payload, the signature only stops tampering. A resource server must check **the signature, `iss`, `aud`, `exp`**.
+A JWT is `header.payload.signature`, three Base64URL parts, so anyone can read the payload and the signature only stops tampering. A resource server checks the signature, `iss`, `aud` and `exp` before it looks at permissions.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Configure both `issuer-uri` and `audiences`.
 3. Bad token: 401; missing permission: 403.
 
-## 1. What do the three parts look like?
+## 1. The fields in the header and payload
 
-Like an envelope with a tamper seal: what's written on the outside anyone can read, the seal only shows nobody opened and changed it.
+Paste an access token into a JWT decoder and you will see these fields:
 
 | Part | Contains |
 |---|---|
@@ -51,7 +51,15 @@ Like an envelope with a tamper seal: what's written on the outside anyone can re
 | Payload | `iss` (issuer), `sub` (user), `aud` (which API), `exp`, `scope` |
 | Signature | signature over header + payload |
 
-## 2. How do you configure a Spring Resource Server?
+Change one character of the payload and the signature no longer matches, so the API answers 401.
+
+## 2. `JwtDecoder` checks the token before the controller runs
+
+`BearerTokenAuthenticationFilter` takes the token from the `Authorization` header and hands it to `JwtDecoder`. The decoder reads `kid`, picks the matching public key from the IdP's JWKS, then checks the signature and the claims. For a valid token, `scope` becomes authorities that `AuthorizationFilter` compares with the endpoint's rules.
+
+All of this needs only the public key. The API doesn't call the IdP on every request.
+
+## 3. Without `audiences`, another API's token is accepted
 
 ```yaml
 spring.security.oauth2.resourceserver.jwt:
@@ -59,10 +67,10 @@ spring.security.oauth2.resourceserver.jwt:
   audiences: orders-api                     # checks aud: issued for this API
 ```
 
-Without `audiences`, a token issued for another API on the same IdP is still accepted, since it uses the same signing key.
+Suppose `reports-api` uses the same IdP. Its tokens carry the same `iss` and the same signing key, so with only `issuer-uri` set, `orders-api` accepts them too. The `audiences` line stops that.
 
 ## Follow-up questions
 
-- **How does `scope` become a permission?** Spring maps it to a `SCOPE_xxx` authority.
-- **What if the signing key changes?** The resource server reloads the JWKS by `kid`.
-- **Trap:** "`issuer-uri` alone is enough." Without checking `aud`, tokens for other APIs get through.
+- **How does `scope` become a permission?** `scope: "orders:read"` becomes the authority `SCOPE_orders:read`.
+- **What if the IdP changes its signing key?** On an unknown `kid`, the resource server reloads the JWKS to get the new key.
+- **Trap:** Trusting a valid signature without looking at `aud`. The signature tells you which IdP issued the token and nothing about which API it was meant for.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Access token ngắn**, **refresh token dài nhưng lưu ở server**. **Xoay vòng**: mỗi lần refresh thì token cũ hết hiệu lực; token cũ **quay lại** là **bị đánh cắp**.
+Access token sống ngắn; refresh token sống dài, lưu ở server để thu hồi. Refresh xong thì token cũ hết hiệu lực; nó quay lại là dấu hiệu bị trộm.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,29 @@ flowchart TD
 2. Lưu SHA-256 của token, không lưu nguyên.
 3. Chống race bằng UPDATE có điều kiện.
 
-## 1. Luồng refresh chạy thế nào?
+## 1. R1 bị gửi lại sau khi đã đổi lấy R2
 
-Giống vé gửi xe đổi mới mỗi lần ra vào: vé cũ đã đổi mà có người mang tới nữa, nghĩa là vé bị sao chép, bãi khoá luôn cả xe đó cho tới khi chủ thật tới xác minh.
+Access token hết hạn sau 15 phút, app gửi refresh token R1 lên `/auth/refresh`. Server đánh dấu R1 đã dùng, trả access token mới kèm R2. R1 và R2 thuộc cùng một family, tức chuỗi token sinh ra từ một lần đăng nhập.
 
-- Client gửi R1 → server cấp access token mới + R2, đánh dấu R1 đã dùng.
-- Ai đó gửi lại R1 → có hai người đang giữ token cùng "family".
-- Server thu hồi cả family, buộc đăng nhập lại.
+Hôm sau server lại nhận R1. App đã có R2, vậy nhiều khả năng có hai bên cùng giữ token. Server không biết bên nào là user thật nên thu hồi cả family và bắt đăng nhập lại.
 
-## 2. Vì sao SHA-256 chứ không BCrypt?
+## 2. Băm refresh token bằng SHA-256 là đủ
 
-Refresh token đã là chuỗi ngẫu nhiên dài, không đoán được; hash nhanh là đủ để lộ DB không dùng lại được token. BCrypt chậm chỉ cần cho mật khẩu do người đặt.
+Refresh token là chuỗi ngẫu nhiên dài, ví dụ 32 byte, nên không ai dò được từ hash. DB lộ thì hash cũng không gửi lên server được. BCrypt chậm là để bảo vệ mật khẩu do người đặt, và salt ngẫu nhiên của nó làm bạn không tra token bằng `WHERE` được.
 
-## 3. Chỗ nào dễ sai khi cài?
+## 3. Hai request cùng gửi R1 một lúc
 
-Hai request refresh cùng lúc với R1 dễ cùng thành công. Dùng một câu UPDATE có điều kiện:
+Nếu code đọc `used_at` rồi mới ghi, cả hai request đều thấy R1 chưa dùng và đều được cấp token mới. Gộp bước kiểm và ghi vào một câu UPDATE:
 
 ```sql
 UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL;
 -- 0 dòng bị ảnh hưởng: token đã dùng → xử lý như bị đánh cắp
 ```
 
+Chỉ một request cập nhật được dòng này. Mặt trái là hai tab của user thật refresh cùng lúc cũng bị đăng xuất, nên client phải gộp các lần refresh.
+
 ## Câu hỏi nối tiếp
 
-- **Access token có lưu ở server không?** Không, nó tự chứa và sống ngắn.
-- **Refresh token gửi tới đâu?** Chỉ tới `/auth/refresh`, cookie `HttpOnly` với `Path` hẹp.
-- **Bẫy:** "Chỉ từ chối R1 là đủ." Kẻ trộm có thể đang giữ R2; phải thu hồi cả family.
+- **Access token có lưu ở server không?** Không, API chỉ kiểm chữ ký và thời hạn.
+- **Refresh token gửi tới đâu?** Chỉ tới `/auth/refresh`, trong cookie `HttpOnly` có `Path` hẹp.
+- **Bẫy:** Từ chối R1 nhưng để R2 sống tiếp. Nếu kẻ trộm đổi R1 trước thì họ đang giữ R2.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JWT là **`header.payload.signature`**, ba phần mã hoá **base64url**: payload **ai cũng đọc được**, chữ ký chỉ chống sửa. Resource server phải kiểm **chữ ký, `iss`, `aud`, `exp`**.
+JWT có dạng `header.payload.signature`, ba phần viết bằng Base64URL nên ai cũng đọc được payload; chữ ký chỉ chống sửa. Resource server kiểm chữ ký, `iss`, `aud`, `exp` rồi mới xét quyền.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Cấu hình cả `issuer-uri` lẫn `audiences`.
 3. Token hỏng: 401; thiếu quyền: 403.
 
-## 1. Ba phần trông thế nào?
+## 1. Các trường trong header và payload
 
-Giống phong bì có dán tem niêm phong: thông tin ghi ngoài phong bì ai cũng đọc được, tem chỉ cho biết phong bì chưa bị bóc sửa.
+Dán một access token vào công cụ decode JWT, bạn sẽ thấy các trường này:
 
 | Phần | Chứa gì |
 |---|---|
@@ -51,7 +51,15 @@ Giống phong bì có dán tem niêm phong: thông tin ghi ngoài phong bì ai c
 | Payload | `iss` (ai phát), `sub` (user), `aud` (cho API nào), `exp`, `scope` |
 | Signature | chữ ký trên header + payload |
 
-## 2. Spring Resource Server cấu hình thế nào?
+Đổi một ký tự trong payload thì chữ ký không còn khớp, và API trả 401.
+
+## 2. `JwtDecoder` kiểm token trước khi vào controller
+
+`BearerTokenAuthenticationFilter` lấy token khỏi header `Authorization` và đưa cho `JwtDecoder`. Decoder nhìn `kid`, chọn public key tương ứng trong JWKS của IdP, kiểm chữ ký rồi tới các claim. Token hợp lệ thì `scope` được đổi thành authority để `AuthorizationFilter` so với luật của endpoint.
+
+Cả quá trình này chỉ cần public key. API không gọi IdP cho từng request.
+
+## 3. Thiếu `audiences` thì token của API khác vẫn hợp lệ
 
 ```yaml
 spring.security.oauth2.resourceserver.jwt:
@@ -59,10 +67,10 @@ spring.security.oauth2.resourceserver.jwt:
   audiences: orders-api                     # kiểm aud: token phát cho đúng API này
 ```
 
-Thiếu `audiences` thì token phát cho API khác cùng IdP vẫn được chấp nhận, vì cùng khoá ký.
+Giả sử `reports-api` dùng chung IdP. Token của nó có cùng `iss` và cùng khoá ký, nên nếu chỉ khai `issuer-uri` thì `orders-api` cũng chấp nhận. Dòng `audiences` chặn trường hợp này.
 
 ## Câu hỏi nối tiếp
 
-- **`scope` thành quyền thế nào?** Spring đổi `scope` thành authority `SCOPE_xxx`.
-- **Khoá ký đổi thì sao?** Resource server tải lại JWKS theo `kid`.
-- **Bẫy:** "Chỉ cần `issuer-uri` là đủ." Không kiểm `aud` thì token của API khác cũng lọt.
+- **`scope` thành quyền thế nào?** `scope: "orders:read"` thành authority `SCOPE_orders:read`.
+- **IdP đổi khoá ký thì sao?** Gặp `kid` lạ, resource server tải lại JWKS để lấy khoá mới.
+- **Bẫy:** Tin vào chữ ký hợp lệ mà không xem `aud`. Chữ ký chỉ cho biết IdP nào đã phát token, không cho biết token dành cho API nào.

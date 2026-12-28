@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**OAuth 2.0** là **uỷ quyền**: cấp **access token** gọi API. **OpenID Connect** thêm **ID token** cho biết ai đăng nhập. **PKCE** làm **code bị lộ cũng vô dụng**.
+OAuth 2.0 cấp access token để gọi API thay user. OpenID Connect thêm ID token cho biết ai đăng nhập. Có PKCE thì code bị lộ không đổi được token.
 
 ```mermaid
 sequenceDiagram
@@ -43,29 +43,28 @@ sequenceDiagram
 2. `state` chống CSRF, `nonce` chống gửi lại.
 3. Implicit và password grant đã bỏ.
 
-## 1. Authorization code + PKCE chạy thế nào?
+## 1. PKCE chặn việc đổi code bị lộ
 
-Giống gửi đồ ở quầy: bạn giữ nửa tấm vé (verifier), quầy giữ hình chiếu của nó (challenge). Ai nhặt được phiếu nhận đồ (code) mà không có nửa vé thì không lấy được đồ.
+Sau khi user đăng nhập, IdP trả code qua URL redirect, dạng `/callback?code=abc&state=xyz`. URL này có thể nằm lại trong log của proxy. Nếu client không có secret, ai lấy được code chưa dùng sẽ đổi được token. PKCE chặn việc đó:
 
-- App tạo `code_verifier` ngẫu nhiên, gửi `code_challenge = SHA256(verifier)`.
-- User đăng nhập ở IdP, app nhận `code` qua redirect.
-- App đổi `code` + `code_verifier` lấy token; IdP kiểm hash khớp.
+1. App tạo `code_verifier` ngẫu nhiên, gửi hash SHA-256 của nó làm `code_challenge` khi gọi `/authorize`.
+2. App nhận `code` qua redirect.
+3. App gửi `code` cùng `code_verifier` tới `/token`; IdP băm lại và so với challenge.
 
-## 2. `state` và `nonce` để làm gì?
+Verifier không xuất hiện trên URL redirect.
 
-| Tham số | Chống |
-|---|---|
-| `state` | CSRF trên callback: kẻ gian cài code của họ vào session của bạn |
-| `nonce` | dùng lại ID token cũ |
+## 2. `state` bảo vệ callback, `nonce` bảo vệ ID token
 
-## 3. Grant nào còn dùng?
+Kẻ tấn công có thể lừa trình duyệt của bạn mở callback chứa code của họ. App chặn bằng cách so `state` trên callback với giá trị đã lưu trong session.
 
-- **Authorization code + PKCE**: mọi app có user.
-- **Client credentials**: service gọi service.
-- Implicit và password grant: đã bỏ trong OAuth 2.1.
+`nonce` được gửi lúc `/authorize` và nằm lại trong ID token. App từ chối token có `nonce` không khớp, nên ID token cũ không dùng lại được.
+
+## 3. Chọn grant theo việc có user hay không
+
+App có user đăng nhập thì dùng authorization code kèm PKCE, cả web, mobile lẫn SPA. Service gọi service, không có user, thì dùng client credentials. OAuth 2.1 bỏ implicit và password grant: implicit để token trên URL, password grant bắt app cầm mật khẩu của user.
 
 ## Câu hỏi nối tiếp
 
 - **Spring Security dùng thế nào?** `oauth2Login(...)` cho đăng nhập, `oauth2ResourceServer(...)` cho API nhận token.
-- **Dùng access token để biết user được không?** Không nên; dùng ID token hoặc endpoint userinfo.
-- **Bẫy:** "Biết `code_challenge` là đổi được code." Không suy ngược được verifier từ hash.
+- **Dùng access token để biết user được không?** Không nên, vì nó dành cho API. Dùng ID token hoặc endpoint userinfo.
+- **Bẫy:** Lo rằng lộ `code_challenge` là hỏng PKCE. Đó là hash SHA-256, không tính ngược ra verifier được.

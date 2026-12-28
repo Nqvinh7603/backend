@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **session** keeps state on the server and **revokes instantly**; a **JWT** is self-contained, **verified without a DB call**, but **hard to revoke**. Sessions **scale fine**: just store them in Redis.
+For a same-domain web app choose sessions, since you can revoke them at once. For mobile or many services choose JWT and accept that revoking early is hard. Sessions kept in Redis scale fine.
 
 ```mermaid
 flowchart TD
@@ -39,27 +39,24 @@ flowchart TD
 2. Mobile and many services: JWT is handier.
 3. Sessions are only hard to scale when kept in RAM.
 
-## 1. How do the two compare?
+## 1. Locking an account: instant with sessions, delayed with JWT
 
-Like a gym: a session is your name in the desk's register, cross it out and you're no longer allowed in; a JWT is a pre-printed pass with an expiry, revoking it means waiting for it to expire.
+An admin locks an account at 9:00. With sessions the browser only holds a short ID; the server deletes the session from Redis and the next request gets a 401.
 
-| | Session | JWT |
-|---|---|---|
-| Client holds | a short ID | a token with data |
-| Per request | one Redis read (~0.5 ms) | verify signature, no I/O |
-| Revocation | delete the key, done | wait for expiry or a denylist |
+With JWT the token sits on the client and carries its own data. One issued at 8:59 with a 15-minute lifetime works until about 9:14, because the API only checks the signature and `exp`. Blocking it at once takes a denylist lookup on every request, and that gives up the advantage of no I/O.
 
-## 2. Is "sessions don't scale" true?
+## 2. Ten instances share sessions in Redis
 
-Only when sessions live in each instance's RAM, needing sticky sessions. With Spring Session + Redis, 10 instances share one store, and Redis handles tens of thousands of operations a second.
+Sessions are hard to scale when each instance keeps them in its own RAM. A user logs in on instance 1, the next request reaches instance 2 and looks logged out, so the load balancer needs sticky sessions.
 
-## 3. How do you choose in practice?
+Spring Session moves this data to Redis, where any instance can read it. That costs one Redis read per request, about 0.5 ms, and Redis handles tens of thousands of operations a second. If Redis dies nobody is logged in, so give it a standby.
 
-- Same-domain web app needing instant logout: sessions.
-- Mobile, many APIs, third parties: short JWT access tokens + refresh tokens.
+## 3. Choose by the kind of client
+
+A same-domain web app that needs instant logout uses an `HttpOnly` session cookie. Mobile apps, many APIs or third parties use short-lived JWTs with a refresh token. With both, the browser keeps a session with a BFF (a backend dedicated to the frontend), and the BFF calls the APIs with a token.
 
 ## Follow-up questions
 
-- **What about Basic auth?** It sends the password every request; only for internal tools over HTTPS.
-- **Do sessions need CSRF protection?** Yes, because they travel in cookies.
-- **Trap:** "Many instances force you onto JWT." Sessions in a shared Redis scale well.
+- **What about Basic auth?** It sends the password on every request, so it only suits internal tools over HTTPS.
+- **Do sessions need CSRF protection?** Yes, because the browser attaches the cookie to requests by itself.
+- **Trap:** Moving to JWT only because the app has many instances. Redis already solves that, while JWT brings the problem of revoking tokens.

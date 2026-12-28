@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **password hash chậm** có **salt**: **Argon2id** mặc định, **bcrypt** vẫn ổn. **SHA-256** quá nhanh; **mã hoá** cũng sai vì không bao giờ cần đọc lại mật khẩu.
+Dùng hàm băm chậm có salt: ưu tiên Argon2id, bcrypt vẫn ổn. SHA-256 quá nhanh nên dễ bị đoán thử. Mã hoá thì giải ngược được, mà mật khẩu không cần đọc lại.
 
 ```mermaid
 flowchart TD
@@ -41,18 +41,19 @@ flowchart TD
 2. Hàm chậm làm việc đoán thử đắt.
 3. `DelegatingPasswordEncoder` để đổi thuật toán dần.
 
-## 1. Vì sao phải chậm?
+## 1. SHA-256 cho phép thử hết mật khẩu 8 chữ thường
 
-Giống khoá số: khoá mở trong một phần nghìn giây thì trộm thử được cả triệu mã; khoá mở mất vài giây mỗi lần thì đoán thử gần như vô vọng. GPU tính SHA-256 hàng tỉ lần mỗi giây, Argon2id thì chậm và tốn RAM.
+Giả sử bảng `users` bị lộ. Mật khẩu gồm 8 chữ cái thường có 26⁸, khoảng 209 tỉ khả năng. GPU tính SHA-256 hàng tỉ lần mỗi giây; chỉ tính 1 tỉ thì 209 giây là thử hết.
 
-## 2. Salt và pepper là gì?
+Nếu mỗi lần băm mất 0,1 giây, thử tuần tự cần hơn 660 năm. Argon2id còn tốn nhiều RAM nên GPU khó thử song song.
 
-| | Là gì | Chống |
-|---|---|---|
-| Salt | chuỗi ngẫu nhiên riêng mỗi user, lưu cạnh hash | bảng tra sẵn (rainbow table), hai user cùng mật khẩu ra cùng hash |
-| Pepper | bí mật chung, để ngoài DB | lộ DB mà không lộ pepper thì khó đoán |
+## 2. Salt nằm cạnh hash, pepper nằm ngoài DB
 
-## 3. Viết trong Spring Security thế nào?
+Salt là chuỗi ngẫu nhiên riêng cho từng mật khẩu. Nhờ nó, hai user cùng đặt `123456` vẫn có hash khác nhau và bảng tính sẵn (rainbow table) không dùng được. Salt không cần giữ kín.
+
+Pepper là một bí mật dùng chung, cất trong secret manager. Kẻ chỉ lấy được DB sẽ thiếu pepper nên không đoán thử được. Salt là bắt buộc, pepper là lớp thêm.
+
+## 3. Đổi thuật toán dần bằng `DelegatingPasswordEncoder`
 
 ```java
 PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -60,9 +61,11 @@ String stored = encoder.encode(raw);       // "{bcrypt}$2a$10$..."
 encoder.matches(raw, stored);              // tiền tố {id} cho biết thuật toán
 ```
 
+Factory này mặc định băm bằng bcrypt. Muốn dùng Argon2id thì tự tạo `DelegatingPasswordEncoder` với Argon2 làm encoder chính. Hash `{bcrypt}` cũ vẫn đăng nhập được, và `upgradeEncoding` báo hash nào cần băm lại.
+
 ## Câu hỏi nối tiếp
 
-- **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, hash lại bằng Argon2id và lưu đè.
+- **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, băm lại bằng Argon2id và lưu đè.
 - **bcrypt có giới hạn gì?** Chỉ dùng 72 byte đầu của mật khẩu.
 - **Tham số bao nhiêu?** OWASP: Argon2id tối thiểu 19 MiB, 2 vòng, 1 luồng; bcrypt cost từ 10. Tăng dần theo phần cứng.
-- **Bẫy:** "SHA-256 có salt là đủ." Salt không làm việc đoán chậm đi; cần hàm chậm.
+- **Bẫy:** Thêm salt vào SHA-256 rồi dừng ở đó. Kẻ có DB cũng có salt, và vẫn thử hàng tỉ lần mỗi giây.

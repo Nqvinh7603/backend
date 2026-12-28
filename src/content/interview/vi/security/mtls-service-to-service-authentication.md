@@ -19,12 +19,12 @@ quiz:
   wrong:
     - "HTTPS đã mã hoá đường truyền rồi, nên API key qua HTTPS cũng có. Đây không phải điểm khác biệt."
     - "Ngược lại: mTLS cần CA nội bộ để cấp và xoay certificate, đó chính là cái giá của nó."
-    - "Danh tính nằm trong certificate của workload. IP của pod đổi sau mỗi lần restart nên không dùng làm danh tính được."
+    - "Danh tính nằm trong certificate của workload. Pod được tạo lại là đổi IP nên không dùng làm danh tính được."
 ---
 
 ## Trả lời ngắn
 
-**mTLS** là TLS **hai chiều**: **cả client lẫn server trình certificate** do CA nội bộ ký, cho **danh tính mạnh** và **mã hoá**; khó ở chỗ **cấp và xoay certificate**.
+mTLS là TLS hai chiều: client và server đều trình certificate do CA nội bộ ký, nên hai bên biết chắc nhau là ai. Phần khó là cấp và xoay certificate.
 
 ```mermaid
 sequenceDiagram
@@ -43,27 +43,26 @@ sequenceDiagram
 2. Private key không bao giờ gửi đi.
 3. Service mesh tự cấp và xoay certificate.
 
-## 1. mTLS khác TLS thường ở đâu?
+## 1. mTLS thêm certificate của client vào TLS handshake
 
-Giống ra vào toà nhà: TLS thường là bạn kiểm thẻ của bảo vệ; mTLS là hai bên cùng kiểm thẻ của nhau.
+`order` mở kết nối tới `payment`. Với TLS thường, chỉ `payment` trình certificate, nên `payment` không biết ai đang gọi mình.
 
-- TLS thường: chỉ server chứng minh danh tính.
-- mTLS: client cũng trình certificate, server kiểm CA ký.
+Bật mTLS thì `payment` đòi thêm certificate của `order` và kiểm chữ ký CA. `order` còn phải ký lên dữ liệu handshake bằng private key, nên chỉ chép được certificate thì không giả làm `order` được.
 
-## 2. So với API key và JWT?
+## 2. API key và JWT vẫn phải gửi bí mật theo request
 
-| Cách | Bí mật gửi đi mỗi request? | Độ mạnh |
-|---|---|---|
-| API key | có, lộ ở log là bị dùng lại | yếu |
-| JWT client credentials | token ngắn hạn | trung bình |
-| mTLS | không, private key ở yên trên máy | mạnh, cần PKI |
+API key dễ làm nhất, nhưng thường sống rất lâu, và lọt vào log của proxy là bị dùng lại. JWT lấy qua client credentials đỡ hơn vì chỉ dùng lại được tới lúc hết hạn. mTLS không gửi bí mật nào, đổi lại bạn phải vận hành CA.
 
-## 3. Service mesh làm gì?
+Ít service thì JWT là đủ. Đã có service mesh hoặc cần danh tính cho từng workload thì chọn mTLS.
 
-Istio, Linkerd tự bật mTLS giữa các service, cấp certificate sống vài giờ và tự xoay, cho viết luật như "chỉ `order` được gọi `payment`".
+## 3. Istio và Linkerd tự xoay certificate
+
+Proxy của mesh lo phần mTLS nên code ứng dụng không phải sửa. Certificate mặc định sống 24 giờ và được xoay trước hạn. Bạn viết được luật như chỉ `order` được gọi `payment`.
+
+Istio mặc định vẫn nhận kết nối không mã hoá (`PERMISSIVE`); muốn bắt buộc mTLS thì chuyển sang `STRICT`.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao không xác thực theo IP?** IP đổi liên tục trong container, và kẻ trong mạng có thể giả mạo.
-- **Certificate hết hạn thì sao?** Gọi lỗi hàng loạt; phải tự động xoay và cảnh báo trước hạn.
-- **Bẫy:** "Mạng nội bộ nên không cần xác thực." Kẻ đã lọt vào mạng sẽ gọi được mọi service.
+- **Vì sao không xác thực theo IP?** Pod được tạo lại là có IP mới, và IP cũ có thể được cấp cho service khác.
+- **Certificate hết hạn thì sao?** Mọi cuộc gọi đều lỗi handshake. Cần xoay tự động và cảnh báo trước.
+- **Bẫy:** Bỏ qua xác thực vì service chỉ chạy trong mạng nội bộ. Kẻ chiếm được một pod sẽ gọi được mọi service.
