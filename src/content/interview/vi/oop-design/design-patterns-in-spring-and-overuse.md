@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring dùng đầy pattern: Singleton (bean), Factory (`BeanFactory`), Proxy (`@Transactional`), Template Method (`JdbcTemplate`), Observer (event). Pattern là **từ vựng để gọi tên giải pháp**, dùng khi **vấn đề đã có**.
+Spring dùng nhiều pattern: bean là Singleton, `BeanFactory` là Factory, `@Transactional` là Proxy, `JdbcTemplate` là Template Method. Chỉ thêm pattern khi vấn đề đã có.
 
 ```mermaid
 flowchart TD
@@ -37,10 +37,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Gắn pattern với class Spring cụ thể.
-2. Không tạo abstraction trước use case thứ hai.
-3. Lặp lần ba mới tách.
+2. Chưa có use case thứ hai thì chưa tách.
+3. Code lặp lần ba mới gom.
 
-## 1. Spring và JDK dùng pattern nào?
+## 1. Nhìn call stack của một method `@Transactional`
+
+Đặt breakpoint trong method đó, bạn thấy `TransactionInterceptor` chạy trước code của mình, và bean được gọi có tên class đuôi `$$SpringCGLIB$$0`. Spring đã bọc bean trong một proxy để mở và đóng transaction. Các pattern khác cũng chỉ ra được tận nơi:
 
 | Pattern | Ở đâu |
 |---|---|
@@ -51,23 +53,20 @@ flowchart TD
 | Decorator | `new BufferedInputStream(new FileInputStream(f))` |
 | Builder | `RestClient.builder()`, `UriComponentsBuilder` |
 
-## 2. Dấu hiệu over-engineering là gì?
+## 2. Năm file mới tới dòng trừ tiền
 
-Giống mua cả bộ dụng cụ 100 món chỉ để vặn một con vít.
-- Interface chỉ có **một implementation mãi mãi**.
-- **Factory của factory**, `XxxManager` chỉ chuyển tiếp lời gọi.
-- Mở một tính năng phải nhảy qua 5 file mới thấy logic thật.
+Mở `PaymentServiceFactoryProvider`, sang factory, sang interface, sang một `PaymentManager` chỉ chuyển tiếp lời gọi, rồi mới tới class làm việc thật. Cả dãy phục vụ đúng một implementation.
 
-Ngoại lệ: interface ở **ranh giới** (cửa ra hệ ngoài) vì đổi sau rất đắt.
+Viết thẳng class cụ thể. Khi có cách làm thứ hai, IDE trích interface giúp bạn, rất rẻ. Spring cũng không đòi interface để tạo proxy, vì CGLIB bọc được class. Riêng chỗ gọi ra hệ ngoài thì nên có interface từ sớm, vì đổi về sau đắt.
 
-## 3. Nói gì khi phỏng vấn?
+## 3. Kể lại khi phỏng vấn
 
-> "Phí vận chuyển có ba hãng, `if/else` ngày càng dài, tôi tách Strategy. Service chỉ có một cách làm thì tôi viết class cụ thể, tách interface khi có use case thứ hai."
+Nói vấn đề trước, tên pattern sau:
 
-Kể **vấn đề trước, pattern sau**; abstraction sai đắt hơn code lặp.
+> "Phí vận chuyển có ba hãng, `if/else` ngày càng dài, tôi tách Strategy. Service chỉ có một cách làm thì tôi viết class cụ thể."
 
 ## Câu hỏi nối tiếp
 
 - **Singleton của Spring khác GoF?** Một instance mỗi container, không chặn `new`; xem [Singleton thread-safe và singleton của Spring](https://steelreed.com/interview/oop-design/singleton-pattern-java-spring/).
 - **`RestTemplate` còn dùng không?** Deprecated từ Spring Framework 7.1, sẽ bị xoá ở 8.0; code mới dùng `RestClient`.
-- **Bẫy:** "Biết nhiều pattern là thiết kế tốt." Người phỏng vấn chấm phần **khi nào không dùng**.
+- **Bẫy:** Kể một mạch mười pattern mà không nói được lúc nào mình bỏ qua chúng thì dễ mất điểm senior. Chuẩn bị sẵn một ví dụ bạn chọn viết thẳng.

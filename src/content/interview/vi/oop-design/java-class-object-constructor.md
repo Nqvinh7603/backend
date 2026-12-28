@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Class** là **bản thiết kế**; **object** là **một thể hiện cụ thể** trên heap, có state riêng. **Constructor** chạy khi `new`: cùng tên class, không kiểu trả về, không được kế thừa.
+Class mô tả field và method. Object là một thể hiện của class trên heap, có dữ liệu riêng. Constructor chạy khi `new`, trùng tên class và không được kế thừa.
 
 ```mermaid
 flowchart TD
@@ -38,23 +38,11 @@ flowchart TD
 
 1. Một class tạo được nhiều object.
 2. Constructor không có kiểu trả về.
-3. Có constructor có tham số là mất default constructor.
+3. Tự viết constructor là mất default constructor.
 
-## 1. Ba thứ khác nhau thế nào?
+## 1. `new User("An")` làm những gì
 
-Giống bản vẽ nhà (class), những ngôi nhà xây theo bản vẽ (object), và đội thợ dựng nhà lúc xây (constructor). Mỗi nhà sơn màu riêng: mỗi object có state riêng.
-
-| Tiêu chí | Constructor | Method |
-|---|---|---|
-| Tên | trùng tên class | tuỳ ý |
-| Kiểu trả về | không có, kể cả `void` | bắt buộc |
-| Kế thừa | không | có |
-
-## 2. Default constructor biến mất khi nào?
-
-Compiler chỉ thêm `User()` khi class **không có constructor nào**. Thêm `User(String name)` là `new User()` lỗi compile; JPA, Jackson cần constructor không tham số sẽ hỏng.
-
-## 3. `this(...)` và `super(...)` dùng thế nào?
+Java cấp chỗ trên heap cho object mới, rồi chạy constructor để điền `name` và `age`. Gọi tiếp `new User("Bình")` thì có object thứ hai với `name` riêng, cùng từ class `User`.
 
 ```java
 class User {
@@ -64,10 +52,22 @@ class User {
 }
 ```
 
-Mỗi constructor gọi **một** trong hai; không ghi thì compiler chèn `super()`. Từ Java 25 được đặt lệnh kiểm tra tham số trước lời gọi này.
+Constructor không ghi kiểu trả về, kể cả `void`. Lỡ viết `void User(String name)` thì nó thành một method thường, `new` không gọi tới.
+
+## 2. Thêm `User(String)` thì mất `User()`
+
+Class chưa có constructor nào thì compiler tự thêm `User()`. Viết `User(String name)` vào là bản tự thêm đó không còn, và mọi chỗ đang gọi `new User()` báo lỗi compile.
+
+JPA cần constructor không tham số để dựng entity từ dữ liệu trong DB, nên entity phải khai báo lại nó, để `protected` là đủ. Jackson cũng cần, trừ khi nó dùng được constructor có tham số, ví dụ qua `@JsonCreator`.
+
+## 3. `this(...)` gọi sang bên cạnh, `super(...)` gọi lên cha
+
+Trong code trên, `User(String name)` chuyển việc cho constructor hai tham số bằng `this(name, 0)`, nên phần gán field chỉ viết một lần. Constructor hai tham số không ghi gì, compiler chèn `super()` giúp.
+
+Mỗi constructor chỉ gọi một trong hai. Từ Java 25, bạn được kiểm tra tham số trước lời gọi này; trước đó nó phải là lệnh đầu tiên.
 
 ## Câu hỏi nối tiếp
 
 - **Constructor `private` được không?** Được: singleton, static factory, class tiện ích.
-- **Object luôn đi qua constructor?** Không: `clone()` và deserialization bỏ qua constructor.
-- **Bẫy:** "Constructor là method trả về `void`." Nó không phải method và không có kiểu trả về.
+- **Object luôn đi qua constructor?** Không: `clone()` và deserialization của Java bỏ qua constructor của class đó.
+- **Bẫy:** Gọi constructor là "method trả về `void`" sẽ bị hỏi vặn ngay. Nó không phải method, không có kiểu trả về và lớp con không thừa hưởng nó.

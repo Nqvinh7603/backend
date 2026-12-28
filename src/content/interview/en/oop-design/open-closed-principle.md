@@ -8,7 +8,7 @@ tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]
 related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-principles-overview]
 quiz:
-  question: "Shipping fees cover 2 carriers so far, handled by one `switch`. Per the page, when should you refactor to Strategy?"
+  question: "Shipping fees cover 2 carriers so far, handled by one `switch`. When should you refactor to Strategy?"
   options:
     - "When a third carrier appears, so the variation point is clear"
     - "From the start, because `switch` always violates OCP"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**OCP**: a module is **open for extension, closed for modification**: add behaviour with **a new class**, not by editing code that works. You get there by **depending on an interface**, usually via **Strategy**.
+Add behavior with a new class and leave working code alone. That works when the code depends on an interface, usually via Strategy.
 
 ```mermaid
 flowchart TD
@@ -35,17 +35,17 @@ flowchart TD
 
 **3 points to say:**
 
-1. Add behaviour with new code.
+1. Add behavior with new code.
 2. Achieved with interfaces and Strategy, not inheritance.
 3. Refactor at the third case.
 
-## 1. How do you spot an OCP violation?
+## 1. Adding MoMo means editing three files
 
-Like plugging a new appliance into a socket: it just works, no rewiring inside the wall.
-- A `switch` on the same "type" (`paymentType`) **repeated in many places**.
-- Adding a type means **editing many files** and retesting old flows.
+The same `switch` on `paymentType` sits in the fee calculation, in refunds and in reporting. To add MoMo you have to find all three, and if you miss the refund one, customers who paid with MoMo don't get their money back. The card and VNPay flows haven't changed, yet they need retesting because their code lives in the files you just edited.
 
-## 2. What does the fix look like?
+A `switch` repeated in several places like this is the time to extract.
+
+## 2. After the split, MoMo is one bean
 
 ```java
 // Before: adding MoMo edits this class
@@ -55,16 +55,16 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 @Component class MomoFee implements FeePolicy { ... }
 ```
 
-The fee code knows only `FeePolicy` (Dependency Inversion), so a new class plugs in without changing it.
+The fee code receives a `List<FeePolicy>` from Spring and looks up the policy by `method()`. It depends only on the interface, which is what Dependency Inversion asks for, so `MomoFee` can be added without changing a line of it.
 
-## 3. When is editing directly fine?
+## 3. When to just edit the code
 
-- **Only 2 cases so far**: a `switch` reads better; extract a Strategy at the third case.
-- **Internal code** of a module you own: editing is cheaper than building a plug-in system.
-- **Sealed + switch**: adding a case makes the compiler point at every place to update, which is safe.
+With only two cases, keep the `switch`: it reads in one place. By the third case you have seen which part keeps changing, so the Strategy you extract will fit. For internal code in a module you own, editing directly is also cheaper than building a plug-in system.
+
+A `sealed` interface with a `switch` is another safe choice. As long as you write no `default`, adding a subtype makes the compiler report every `switch` that doesn't handle it.
 
 ## Follow-up questions
 
 - **Can you be closed to every change?** No; close only against changes likely to happen.
 - **Why not extend through inheritance?** The child ties itself to the parent's details and breaks easily.
-- **Trap:** "OCP means never touching old code." Bug fixes and refactors are still edits; OCP is about adding new behaviour.
+- **Trap:** Read OCP as a ban on editing old code and you won't dare fix a bug. The principle only covers adding new behavior.

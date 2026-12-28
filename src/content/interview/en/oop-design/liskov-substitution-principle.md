@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**LSP**: anywhere the parent type is used, **the child type must work and the program stay correct**. "Is a" in maths (a square is a rectangle) **is not the same as substitutable in behaviour**.
+Wherever the parent type is accepted, passing a child must still work correctly. A square is a rectangle in maths, but a `Square` with setters can't stand in for `Rectangle`.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,7 @@ flowchart TD
 2. Demand no more, promise no less than the parent.
 3. Fix it with split interfaces or composition.
 
-## 1. How does Square/Rectangle break?
-
-Like hiring a driver: the contract says "can drive a manual car"; a replacement who only drives automatics can't stand in, even though they are a driver.
+## 1. Width 5, height 4, and the area is 16
 
 ```java
 void resize(Rectangle r) {
@@ -50,24 +48,24 @@ void resize(Rectangle r) {
 }
 ```
 
-If both are **immutable** (no setters), `new Square(4)` is correct everywhere. The fault lies in mutating behaviour.
+Pass a `Rectangle` and you get 20. Pass a `Square` and `setHeight(4)` also changes the width to 4 to keep all sides equal. Whoever wrote `resize` made no mistake, because `Rectangle` led them to believe width and height are independent.
 
-## 2. What are LSP's three conditions?
+Remove the setters from both classes and `new Square(4)` is correct everywhere. The trouble only exists when an object can change after it is created.
 
-| Condition | The child must | Violation example |
-|---|---|---|
-| Input | not demand more | a child's `withdraw()` also requires an OTP |
-| Result | not promise less | `getPrice()` returns a 10-minute-old price where the parent promised the current one |
-| Parent invariants | keep them | the parent guarantees `balance >= 0`, a child lets it go negative |
+## 2. How far a child may differ from its parent
 
-## 3. Where else does it break in a backend?
+It may not ask for more. The parent's `withdraw()` needs only an amount, so a child that also wants an OTP breaks existing callers. Its result may not fall short of the promise either: if the parent promises the current price, a child whose `getPrice()` returns a 10-minute-old one is in violation.
 
-- `ReadOnlyRepository implements Repository` but `save()` throws `UnsupportedOperationException`.
-- A child throws new exceptions that callers of the parent don't handle.
-- Fix: split interfaces by capability (`Readable`, `Writable`) and run one contract test suite against every implementation.
+Whatever the parent always keeps true, such as `balance >= 0`, the child has to keep too. Throwing a new kind of exception that callers of the parent don't know to catch also breaks the promise.
+
+## 3. A read-only repository that still has `save()`
+
+`ReadOnlyRepository implements Repository`, so it is forced to have a `save()` and ends up throwing `UnsupportedOperationException`. Anyone who takes a `Repository` and calls `save()` gets an error at runtime.
+
+Split it into `Readable` and `Writable`, and let the read-only class implement just `Readable`. If all you want is to reuse the parent's code, choose composition. When an interface has several implementations, run one contract test suite against all of them.
 
 ## Follow-up questions
 
 - **A quick sign of a violation?** An `instanceof` check to special-case one subclass.
-- **Why does it matter for inheritance?** Inherit only when "is a" holds in behaviour, not just in classification.
-- **Trap:** "Overriding with the right signature satisfies LSP." LSP is about behaviour; the compiler can't check it.
+- **When is inheritance the right choice?** When the child behaves as the parent promises; belonging to the same category is not enough.
+- **Trap:** With a matching signature the compiler stays quiet, but LSP is about behaviour. Only tests catch that part.

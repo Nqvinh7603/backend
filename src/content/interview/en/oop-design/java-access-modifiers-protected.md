@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-From narrow to wide: **`private`**, **default** (same package), **`protected`** (adds subclasses in other packages), **`public`**. The trap: a subclass in another package uses `protected` members **only through a reference of its own type**.
+From narrow to wide: `private`, default (same package), `protected` (adds subclasses in other packages), `public`. A subclass in another package can use a `protected` member only through a reference of its own type.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,11 @@ flowchart TD
 
 1. `private` < default < `protected` < `public`.
 2. `protected` is also open to the same package.
-3. Fields are always `private`.
+3. Fields are almost always `private`.
 
-## 1. Where can each modifier be accessed from?
+## 1. Who can read the `age` field of `Animal`
 
-Like rooms in a house: the bedroom (`private`), the living room for the household (default), the family altar room for all relatives (`protected`), the front yard for everyone (`public`).
+Declare it `private int age` and only code inside `Animal` can read it. Drop the word `private` and write nothing, and every class in the package can. `protected` adds subclasses in other packages, and `public` lets everyone in.
 
 | Modifier | Same class | Same package | Subclass, other package | Elsewhere |
 |---|---|---|---|---|
@@ -50,7 +50,9 @@ Like rooms in a house: the bedroom (`private`), the living room for the househol
 | `protected` | ✓ | ✓ | ✓ (conditionally) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
-## 2. What does "conditionally" mean?
+## 2. The line `any.age = 3` doesn't compile
+
+This is the "conditionally" in the table. `age` is `protected`, and `Dog` lives in a different package from `Animal`:
 
 ```java
 public class Dog extends a.Animal {          // different package from Animal
@@ -62,16 +64,14 @@ public class Dog extends a.Animal {          // different package from Animal
 }
 ```
 
-A subclass may touch only "its own" part, not read a sibling's state just because they share a parent.
+The first two lines touch the `age` of a `Dog`, so they are allowed. On the last one the compiler only knows that `any` is an `Animal`, and `Dog` has no right to change a `Cat`'s data just because they share a parent.
 
-## 3. How are they used in practice?
+## 3. Which one to pick when writing code
 
-- **Fields**: almost always `private`.
-- **Default (package-private)**: hide a module's internals; only its API is `public`.
-- **`protected`**: use sparingly, since every subclass depends on it.
+Keep fields `private`. Leave the modifier off classes and methods used only within the package, and save `public` for what others are meant to call. Use `protected` sparingly: a subclass anywhere may be relying on that member, which makes it hard to change later.
 
 ## Follow-up questions
 
-- **Can an override narrow access?** No: `public` can't become `protected`.
+- **Can an override narrow access?** No, `public` can't become `protected`.
 - **When is a `private` constructor used?** Singletons, utility classes, or forcing creation through a static factory.
-- **Trap:** "`protected` is only for subclasses." The same package can access it too; it is wider than default.
+- **Trap:** Many people remember `protected` as "subclasses only" and assume it is tighter than default. Classes in the same package can get in too, so it is wider.

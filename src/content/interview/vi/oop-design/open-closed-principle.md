@@ -8,7 +8,7 @@ tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]
 related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-principles-overview]
 quiz:
-  question: "Phí ship mới có 2 hãng, xử lý bằng một `switch`. Theo page, khi nào nên refactor sang Strategy?"
+  question: "Phí ship mới có 2 hãng, xử lý bằng một `switch`. Khi nào nên refactor sang Strategy?"
   options:
     - "Khi có hãng thứ ba, tức điểm biến thiên đã lộ rõ"
     - "Ngay từ đầu, vì `switch` luôn vi phạm OCP"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**OCP**: module **mở để mở rộng, đóng với sửa đổi**: thêm hành vi bằng **class mới**, không sửa code đang chạy ổn. Làm bằng **phụ thuộc interface**, thường qua **Strategy**.
+Thêm hành vi bằng class mới, không sửa code đang chạy ổn. Muốn vậy thì code phụ thuộc vào interface, thường là qua Strategy.
 
 ```mermaid
 flowchart TD
@@ -39,13 +39,13 @@ flowchart TD
 2. Đạt bằng interface và Strategy, không bằng kế thừa.
 3. Trường hợp thứ ba mới refactor.
 
-## 1. Nhận ra vi phạm OCP thế nào?
+## 1. Thêm MoMo phải sửa ba file
 
-Giống ổ điện cắm thêm thiết bị: cắm vào là chạy, không phải đi lại dây trong tường.
-- `switch` theo cùng một "loại" (`paymentType`) **lặp ở nhiều nơi**.
-- Thêm loại mới phải **sửa nhiều file** và test lại luồng cũ.
+Cùng một `switch` theo `paymentType` nằm ở chỗ tính phí, chỗ hoàn tiền và chỗ làm báo cáo. Thêm MoMo thì phải tìm ra đủ cả ba, sót chỗ hoàn tiền thì khách trả bằng MoMo không được hoàn. Luồng thẻ và VNPay không đổi gì cũng phải test lại, vì code của chúng nằm chung file vừa sửa.
 
-## 2. Sửa trông thế nào?
+`switch` lặp lại ở nhiều nơi như vậy là lúc nên tách.
+
+## 2. Sau khi tách, MoMo là một bean
 
 ```java
 // Trước: thêm MoMo phải sửa class này
@@ -55,16 +55,16 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 @Component class MomoFee implements FeePolicy { ... }
 ```
 
-Code tính phí chỉ biết `FeePolicy` (Dependency Inversion), nên class mới cắm vào không làm nó đổi.
+Code tính phí nhận `List<FeePolicy>` từ Spring rồi tìm policy theo `method()`. Nó chỉ phụ thuộc vào interface, đó cũng là điều Dependency Inversion yêu cầu, nên `MomoFee` thêm vào mà nó không phải đổi dòng nào.
 
-## 3. Khi nào chấp nhận sửa trực tiếp?
+## 3. Lúc nào cứ sửa thẳng
 
-- **Mới 2 trường hợp**: một `switch` dễ đọc hơn; trường hợp thứ ba mới tách Strategy.
-- **Code nội bộ** module mình sở hữu: sửa thẳng rẻ hơn dựng plugin.
-- **Sealed + switch**: thêm case thì compiler chỉ ra mọi chỗ phải sửa, an toàn.
+Mới có hai trường hợp thì để `switch`, đọc một chỗ là hiểu. Tới trường hợp thứ ba, bạn đã thấy rõ phần nào hay thay đổi, lúc đó tách Strategy mới trúng. Code nội bộ của module mình giữ thì sửa thẳng cũng rẻ hơn dựng cơ chế plugin.
+
+`sealed` interface đi với `switch` là một lựa chọn an toàn khác. Miễn là không viết `default`, thêm một kiểu con thì compiler báo lỗi ở mọi `switch` chưa xử lý nó.
 
 ## Câu hỏi nối tiếp
 
 - **Đóng được với mọi thay đổi không?** Không; chỉ đóng với thay đổi có khả năng xảy ra.
 - **Vì sao không dùng kế thừa để mở rộng?** Lớp con dính chặt chi tiết của cha, dễ vỡ.
-- **Bẫy:** "OCP là không bao giờ sửa code cũ." Sửa bug và refactor vẫn là sửa; OCP nói về thêm hành vi mới.
+- **Bẫy:** Hiểu OCP thành cấm sửa code cũ thì bug cũng không dám sửa. Nguyên tắc này chỉ nói về lúc thêm hành vi mới.

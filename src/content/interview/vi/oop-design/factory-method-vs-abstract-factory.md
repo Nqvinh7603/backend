@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Factory Method**: lớp con quyết định tạo **một sản phẩm**. **Abstract Factory**: tạo **cả một họ sản phẩm đi cùng nhau**. Spring hay gặp **factory chọn theo key**.
+Factory Method để lớp con quyết định tạo một sản phẩm. Abstract Factory tạo cả một họ sản phẩm đi cùng nhau. Spring hay gặp nhất factory chọn theo key.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Abstract Factory: một họ sản phẩm khớp nhau.
 3. Key sai thì ném lỗi ngay.
 
-## 1. Hai pattern trông thế nào?
+## 1. Tạo một `Sender`, hay tạo cả bộ S3 và SQS
 
-Giống mua nội thất: Factory Method là thợ tự chọn kiểu ghế; Abstract Factory là mua **cả bộ** bàn ghế tủ cùng một phong cách.
+Job gửi email và job gửi SMS chạy cùng một quy trình, chỉ khác cái `Sender`. Mỗi lớp con của `NotificationJob` override `createSender()` để trả về đúng loại của nó. Vậy là Factory Method.
 
 ```java
 abstract class NotificationJob { abstract Sender createSender(); }   // Factory Method
@@ -50,27 +50,29 @@ interface CloudFactory { BlobClient blob(); QueueClient queue(); }  // Abstract 
 class AwsFactory implements CloudFactory { ... }                    // S3 + SQS đi cùng nhau
 ```
 
-## 2. Review factory dùng `switch` có `default` thế nào?
+`CloudFactory` thì trả về hai thứ phải khớp nhau: file để ở S3 thì hàng đợi là SQS, không lẫn sang hãng khác. Nếu bạn chỉ cần chọn một implementation theo key thì chưa cần tới nó.
+
+## 2. Key `"MOMO "` thừa dấu cách, tiền đi qua VNPay
 
 ```java
 default: return vnpay;   // nguy hiểm: key sai vẫn chạy
 ```
 
-- `default` trả cổng mặc định: typo `"MOMO "` bị nuốt, **tiền đi nhầm cổng**. Ném `IllegalArgumentException` kèm giá trị nhận được.
-- Dùng `enum` thay `String` để compiler kiểm tra.
-- Spring: tiêm `List<PaymentGateway>`, dựng `Map` theo key, **kiểm tra trùng hay thiếu key lúc khởi động**.
+Key đó không khớp `case` nào nên rơi vào `default`. Khách chọn MoMo, tiền đi nhầm cổng, log không báo gì. Trả về một provider rỗng cũng tệ như vậy, vì lỗi bị nuốt mất.
 
-## 3. Bốn loại "factory" khác nhau ra sao?
+Khi review, yêu cầu ném `IllegalArgumentException` kèm giá trị nhận được, và đổi `String` sang `enum` để compiler bắt lỗi gõ trong code. Với Spring, tiêm `List<PaymentGateway>`, dựng `Map` theo key rồi kiểm tra trùng hay thiếu ngay lúc khởi động.
+
+## 3. Bốn thứ cùng mang tên factory
 
 | Loại | Ví dụ |
 |---|---|
 | Static factory method | `List.of`, `Integer.valueOf` |
 | Simple factory theo key | `PaymentGatewayFactory.of(type)` |
 | Factory Method (GoF) | `NotificationJob.createSender()` |
-| Abstract Factory (GoF) | `DocumentBuilderFactory` |
+| Abstract Factory (GoF) | `CloudFactory` |
 
 ## Câu hỏi nối tiếp
 
 - **Factory giúp gì so với `new`?** Code gọi chỉ biết interface; khởi tạo phức tạp (cấu hình, credential) gom về một chỗ.
 - **Vì sao validate lúc startup?** Lỗi cấu hình lộ ngay khi deploy, không đợi request đầu tiên.
-- **Bẫy:** "Abstract Factory là factory có method abstract." Cốt lõi là tạo một họ object khớp nhau.
+- **Bẫy:** Thấy method `abstract` mà gọi là Abstract Factory thì nhầm, vì Factory Method cũng có. Hãy nhìn xem nó tạo một sản phẩm hay một họ.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **`static` member belongs to the class** (exactly one copy); an **instance member belongs to each object**. Static methods have **no `this`**.
+A `static` member belongs to the class, and there is only one copy. An instance member has one copy per object. Static methods have no `this`.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,15 @@ flowchart TD
 2. Mutable statics are dangerous globals.
 3. Use static only for constants and pure functions.
 
-## 1. How do they differ?
+## 1. Customer A opens the cart and sees customer B's items
 
-Like the class noticeboard (static, the whole class sees one) and each student's notebook (instance, one each).
+The service keeps the current user in a static field. A's request writes A there, B's request arrives right after and overwrites it with B, then A's code reads it back and gets B. Both threads are using one and the same variable.
+
+A `static Map` of carts breaks in several ways as well. Two requests writing to one `HashMap` can lose data. With two pods each has its own map, so a cart comes and goes. In tests, data from one test is still there when the next one runs, so changing the order turns them red.
+
+The bean being a singleton doesn't help, because Spring does not handle thread safety for you.
+
+## 2. `reset()` can't tell whose `mine` to set
 
 ```java
 class Counter {
@@ -51,23 +57,16 @@ class Counter {
 }
 ```
 
-## 2. Where does mutable static state break in Spring?
+Create two `Counter` objects and there are two `mine` fields but still one `total`. `Counter.reset()` can be called before any object exists, so the compiler won't let it touch `mine`.
 
-| Problem | Symptom |
-|---|---|
-| Many threads | concurrent requests writing the same `static Map`: lost data |
-| Data leaks | "current user" in a static: user A sees user B's data |
-| Tests | state survives between tests; changing the order fails them |
-| Many servers | one copy per pod, data doesn't match |
+## 3. Where to move that data
 
-## 3. What to use instead?
-
-- **A bean with thread-safe state**: `ConcurrentHashMap`, Caffeine.
-- **Per-request state**: pass it as parameters, or `@RequestScope`.
-- **Data shared across servers**: Redis, a database.
+- Data for one request: pass it as a parameter, or use a `@RequestScope` bean.
+- A cache inside one server: `ConcurrentHashMap` or Caffeine, in an ordinary field of the bean.
+- Data several servers read: Redis or a database.
 
 ## Follow-up questions
 
 - **Can static methods be overridden?** No, only hidden: the call follows the declared type.
-- **What about a static `ThreadLocal`?** With a thread pool you must `remove()`, or it leaks into the next request.
-- **Trap:** "A `static final List` is immutable." `final` only locks the reference; the list can still change; use `List.of`.
+- **What about a static `ThreadLocal`?** With a thread pool you must `remove()`, or the data leaks into the next request.
+- **Trap:** You can still add to and remove from a `static final List`, because `final` only locks the reference. For a fixed list use `List.of`.

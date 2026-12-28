@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Từ hẹp đến rộng: **`private`**, **default** (cùng package), **`protected`** (thêm lớp con ở package khác), **`public`**. Bẫy: lớp con khác package chỉ dùng `protected` **qua tham chiếu kiểu của chính nó**.
+Từ hẹp tới rộng: `private`, default (cùng package), `protected` (thêm lớp con ở package khác), `public`. Lớp con khác package chỉ dùng được `protected` qua tham chiếu kiểu của chính nó.
 
 ```mermaid
 flowchart TD
@@ -37,11 +37,11 @@ flowchart TD
 
 1. `private` < default < `protected` < `public`.
 2. `protected` cũng mở cho cùng package.
-3. Field luôn để `private`.
+3. Field gần như luôn `private`.
 
-## 1. Bốn modifier cho truy cập từ đâu?
+## 1. Ai đọc được field `age` của `Animal`
 
-Giống các phòng trong nhà: phòng ngủ (`private`), phòng khách cho người trong nhà (default), phòng thờ cho cả họ hàng (`protected`), sân trước cho mọi người (`public`).
+Khai báo `private int age` thì chỉ code trong `Animal` đọc được. Bỏ chữ `private`, không ghi gì cả, thì mọi class cùng package đọc được. `protected` mở thêm cho lớp con ở package khác, còn `public` thì ai cũng vào.
 
 | Modifier | Cùng class | Cùng package | Lớp con khác package | Nơi khác |
 |---|---|---|---|---|
@@ -50,7 +50,9 @@ Giống các phòng trong nhà: phòng ngủ (`private`), phòng khách cho ngư
 | `protected` | ✓ | ✓ | ✓ (có điều kiện) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
-## 2. "Có điều kiện" nghĩa là gì?
+## 2. Dòng `any.age = 3` không compile
+
+Chữ "có điều kiện" trong bảng nằm ở đây. `age` là `protected`, còn `Dog` ở khác package với `Animal`:
 
 ```java
 public class Dog extends a.Animal {          // khác package với Animal
@@ -62,16 +64,14 @@ public class Dog extends a.Animal {          // khác package với Animal
 }
 ```
 
-Lớp con chỉ được đụng phần "của mình", không đọc state của lớp anh em chỉ vì cùng cha.
+Hai dòng đầu chạm vào `age` của một `Dog` nên được phép. Tới dòng cuối, compiler chỉ biết `any` là một `Animal`, và `Dog` không có quyền sửa dữ liệu của `Cat` chỉ vì hai lớp chung cha.
 
-## 3. Thực tế dùng thế nào?
+## 3. Chọn cái nào khi viết code
 
-- **Field**: gần như luôn `private`.
-- **Default (package-private)**: giấu phần bên trong module, chỉ API là `public`.
-- **`protected`**: dùng tiết kiệm, vì mọi lớp con đều phụ thuộc vào nó.
+Field cứ để `private`. Class và method chỉ dùng trong nội bộ package thì không ghi modifier, dành `public` cho phần nơi khác được gọi. `protected` nên dùng ít, vì lớp con ở đâu cũng có thể đang dựa vào member đó và bạn khó đổi nó về sau.
 
 ## Câu hỏi nối tiếp
 
-- **Override có được thu hẹp quyền không?** Không: `public` không thể thành `protected`.
+- **Override có được thu hẹp quyền không?** Không, `public` không thể thành `protected`.
 - **Constructor `private` dùng khi nào?** Singleton, class tiện ích, hoặc buộc tạo qua static factory.
-- **Bẫy:** "`protected` chỉ cho lớp con." Cùng package cũng truy cập được; nó rộng hơn default.
+- **Bẫy:** Nhiều người nhớ `protected` là "chỉ lớp con" rồi tưởng nó kín hơn default. Thật ra class cùng package cũng vào được, nên nó rộng hơn.

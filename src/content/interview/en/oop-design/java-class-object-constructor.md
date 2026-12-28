@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **class** is a **blueprint**; an **object** is **one concrete instance** on the heap with its own state. A **constructor** runs on `new`: same name as the class, no return type, not inherited.
+A class describes fields and methods. An object is one instance of it on the heap, with its own data. A constructor runs on `new`, has the same name as the class and is not inherited.
 
 ```mermaid
 flowchart TD
@@ -38,23 +38,11 @@ flowchart TD
 
 1. One class creates many objects.
 2. A constructor has no return type.
-3. Declaring a constructor with parameters removes the default one.
+3. Writing your own constructor removes the default one.
 
-## 1. How do the three differ?
+## 1. What `new User("An")` does
 
-Like a house plan (class), the houses built from it (objects), and the crew that builds each house (constructor). Each house gets its own paint: each object has its own state.
-
-| Criterion | Constructor | Method |
-|---|---|---|
-| Name | same as the class | anything |
-| Return type | none, not even `void` | required |
-| Inherited | no | yes |
-
-## 2. When does the default constructor disappear?
-
-The compiler adds `User()` only when the class has **no constructor at all**. Add `User(String name)` and `new User()` no longer compiles; JPA and Jackson, which need a no-arg constructor, break.
-
-## 3. How do `this(...)` and `super(...)` work?
+Java sets aside room on the heap for the new object, then runs the constructor to fill in `name` and `age`. Call `new User("Binh")` next and you have a second object with its own `name`, from the same `User` class.
 
 ```java
 class User {
@@ -64,10 +52,22 @@ class User {
 }
 ```
 
-Each constructor calls **one** of the two; if you write neither, the compiler inserts `super()`. Since Java 25 you may put argument checks before that call.
+A constructor declares no return type, not even `void`. Write `void User(String name)` by accident and it becomes an ordinary method that `new` never calls.
+
+## 2. Adding `User(String)` takes away `User()`
+
+When a class has no constructor, the compiler adds `User()` for you. Once you write `User(String name)`, that free one is gone and every `new User()` in the code stops compiling.
+
+JPA needs a no-arg constructor to build an entity from DB data, so an entity has to declare it again; `protected` is enough. Jackson needs one too, unless it can use a constructor with parameters, for example through `@JsonCreator`.
+
+## 3. `this(...)` goes sideways, `super(...)` goes up to the parent
+
+In the code above, `User(String name)` hands its work to the two-argument constructor with `this(name, 0)`, so the field assignments are written once. The two-argument constructor calls nothing explicitly, so the compiler inserts `super()`.
+
+Each constructor calls only one of the two. Since Java 25 you may check arguments before that call; earlier it had to be the first statement.
 
 ## Follow-up questions
 
 - **Can a constructor be `private`?** Yes: singletons, static factories, utility classes.
-- **Does every object go through a constructor?** No: `clone()` and deserialization skip it.
-- **Trap:** "A constructor is a method returning `void`." It is not a method and has no return type.
+- **Does every object go through a constructor?** No: `clone()` and Java deserialization skip that class's constructor.
+- **Trap:** Calling a constructor "a method that returns `void`" invites an awkward follow-up. It is not a method, it has no return type, and subclasses don't inherit it.

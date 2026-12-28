@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Factory Method**: a subclass overrides one method to decide **one product**. **Abstract Factory**: one object creates **a whole family of products that go together**. In Spring you mostly meet **a factory picking an implementation by key**.
+Factory Method lets a subclass decide which one product to create. Abstract Factory creates a whole family of products that go together. In Spring you mostly meet a factory that picks by key.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Abstract Factory: a matching family of products.
 3. An unknown key throws immediately.
 
-## 1. What do the two look like?
+## 1. Creating one `Sender`, or a whole S3 and SQS set
 
-Like buying furniture: Factory Method is the carpenter choosing the chair style; Abstract Factory is buying **the whole set** of table, chairs and cabinet in one style.
+The email job and the SMS job run the same steps and differ only in their `Sender`. Each subclass of `NotificationJob` overrides `createSender()` to return its own kind. That is Factory Method.
 
 ```java
 abstract class NotificationJob { abstract Sender createSender(); }   // Factory Method
@@ -50,27 +50,29 @@ interface CloudFactory { BlobClient blob(); QueueClient queue(); }  // Abstract 
 class AwsFactory implements CloudFactory { ... }                    // S3 + SQS together
 ```
 
-## 2. How do you review a `switch` factory with a `default`?
+`CloudFactory` returns two things that have to match: if files live in S3, the queue is SQS and never another vendor's. If all you need is one implementation picked by key, you don't need it yet.
+
+## 2. The key `"MOMO "` has a trailing space and VNPay gets the money
 
 ```java
 default: return vnpay;   // dangerous: a wrong key still runs
 ```
 
-- A `default` returning a fallback gateway swallows a typo like `"MOMO "`: **money goes through the wrong gateway**. Throw `IllegalArgumentException` with the received value.
-- Use an `enum` instead of `String` so the compiler checks it.
-- Spring: inject `List<PaymentGateway>`, build a `Map` by key, **check for duplicate or missing keys at startup**.
+That key matches no `case`, so it falls to `default`. The customer chose MoMo, the money goes through the wrong gateway, and the log says nothing. Returning an empty provider is just as bad, because the error is swallowed.
 
-## 3. How do the four kinds of "factory" differ?
+In review, ask for an `IllegalArgumentException` carrying the received value, and for an `enum` in place of the `String` so the compiler catches typos in code. In Spring, inject `List<PaymentGateway>`, build a `Map` by key and check for duplicate or missing keys at startup.
+
+## 3. Four things that share the name factory
 
 | Kind | Example |
 |---|---|
 | Static factory method | `List.of`, `Integer.valueOf` |
 | Simple factory by key | `PaymentGatewayFactory.of(type)` |
 | Factory Method (GoF) | `NotificationJob.createSender()` |
-| Abstract Factory (GoF) | `DocumentBuilderFactory` |
+| Abstract Factory (GoF) | `CloudFactory` |
 
 ## Follow-up questions
 
 - **What does a factory give you over `new`?** Callers know only the interface; complex setup (config, credentials) lives in one place.
-- **Why validate at startup?** Config errors show up at deploy, not on the first request.
-- **Trap:** "Abstract Factory is a factory with abstract methods." Its core is creating a family of objects that match.
+- **Why validate at startup?** Config errors show up at deploy instead of on the first request.
+- **Trap:** An `abstract` method doesn't make something an Abstract Factory, since Factory Method has one too. Look at whether it creates one product or a family.

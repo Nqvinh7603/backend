@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Member **`static` thuộc về class** (một bản duy nhất), member **instance thuộc về từng object**. Method static **không có `this`**.
+Member `static` thuộc về class, chỉ có một bản. Member instance thì mỗi object giữ một bản. Method static không có `this`.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,15 @@ flowchart TD
 2. Static mutable là biến toàn cục nguy hiểm.
 3. Static chỉ cho hằng số và hàm thuần.
 
-## 1. Khác nhau thế nào?
+## 1. Khách A mở giỏ hàng, thấy đồ của khách B
 
-Giống bảng tin của lớp (static, cả lớp thấy chung) và vở của từng học sinh (instance, mỗi người một cuốn).
+Service cất user hiện tại vào một field static. Request của A ghi A vào đó, request của B tới ngay sau ghi đè thành B, rồi code của A đọc lại và nhận về B. Cả hai thread đang dùng chung đúng một biến.
+
+`static Map` chứa giỏ hàng cũng hỏng theo vài kiểu. Hai request cùng ghi vào một `HashMap` có thể làm mất dữ liệu. Chạy hai pod thì mỗi pod có map riêng, giỏ hàng lúc thấy lúc không. Khi test, dữ liệu của test trước còn nguyên lúc test sau chạy, nên đổi thứ tự là đỏ.
+
+Bean là singleton cũng không giúp gì, vì Spring không lo thread-safety thay bạn.
+
+## 2. `reset()` không biết gán `mine` của ai
 
 ```java
 class Counter {
@@ -51,23 +57,16 @@ class Counter {
 }
 ```
 
-## 2. Static mutable state hỏng ở đâu trong Spring?
+Tạo hai `Counter` thì có hai `mine` nhưng vẫn một `total`. `Counter.reset()` gọi được cả khi chưa có object nào, vậy nên compiler không cho nó chạm vào `mine`.
 
-| Vấn đề | Biểu hiện |
-|---|---|
-| Nhiều thread | nhiều request ghi cùng `static Map` cùng lúc: mất dữ liệu |
-| Rò dữ liệu | lưu "user hiện tại" vào biến static: user A thấy dữ liệu user B |
-| Test | state sống qua các test, đổi thứ tự chạy là fail |
-| Nhiều server | mỗi pod một bản, dữ liệu không khớp nhau |
+## 3. Chuyển dữ liệu đó đi đâu
 
-## 3. Dùng gì thay?
-
-- **Bean có state thread-safe**: `ConcurrentHashMap`, Caffeine.
-- **State theo request**: truyền qua tham số, hoặc `@RequestScope`.
-- **Dữ liệu dùng chung giữa server**: Redis, DB.
+- Dữ liệu của một request: truyền qua tham số, hoặc dùng bean `@RequestScope`.
+- Cache trong một server: `ConcurrentHashMap` hoặc Caffeine, để ở field thường của bean.
+- Dữ liệu nhiều server cùng đọc: Redis hoặc DB.
 
 ## Câu hỏi nối tiếp
 
 - **Method static có override được không?** Không, chỉ bị che: gọi theo kiểu khai báo.
-- **`ThreadLocal` static thì sao?** Với thread pool phải `remove()`, nếu không rò sang request sau.
-- **Bẫy:** "`static final List` là immutable." `final` chỉ khoá tham chiếu, list vẫn thêm xoá được; dùng `List.of`.
+- **`ThreadLocal` static thì sao?** Với thread pool phải `remove()`, nếu không dữ liệu rò sang request sau.
+- **Bẫy:** `static final List` vẫn thêm xoá được phần tử, vì `final` chỉ khoá tham chiếu. Cần danh sách cố định thì dùng `List.of`.

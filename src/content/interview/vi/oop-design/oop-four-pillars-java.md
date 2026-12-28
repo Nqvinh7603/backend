@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa hình**. Java **chỉ cho `extends` một class** nhưng **implement được nhiều interface**.
+Bốn tính chất là đóng gói, trừu tượng, kế thừa và đa hình. Một class chỉ `extends` được một class, nhưng implement được nhiều interface.
 
 | Tính chất | Làm gì | Từ khoá Java |
 |---|---|---|
@@ -35,40 +35,41 @@ Bốn tính chất: **đóng gói**, **trừu tượng**, **kế thừa**, **đa
 
 **3 ý phải nói:**
 
-1. Đóng gói là lộ hành vi, không phải getter/setter.
+1. Đóng gói là lộ hành vi, giấu state.
 2. Một class cha, nhiều interface.
-3. Đa hình qua interface dùng nhiều nhất trong Spring.
+3. Spring dùng nhiều nhất đa hình qua interface.
 
-## 1. Đóng gói đúng nghĩa là gì?
+## 1. Rút 500.000 khi số dư còn 300.000
 
-Giống máy ATM: bạn bấm "rút tiền", máy tự kiểm tra số dư; bạn không được mở két ra tự lấy.
+`withdraw` so số dư trước, thiếu thì ném exception, tài khoản giữ nguyên.
 
 ```java
 class Account {
     private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
+        if (amount.signum() <= 0) throw new IllegalArgumentException("amount must be positive");
         if (balance.compareTo(amount) < 0) throw new InsufficientFundsException();
         balance = balance.subtract(amount);   // quy tắc luôn được giữ
     }
 }
 ```
 
-`setBalance()` public cho mọi người thì chẳng khác field `public`.
+Giờ thêm `setBalance()` public thì ai cũng ghi được số dư bất kỳ, kể cả số âm, và hai dòng kiểm tra thành vô ích. Muốn cộng tiền thì viết `deposit()`.
 
-## 2. Mỗi tính chất trong backend trông thế nào?
+## 2. Ba tính chất còn lại trong một app Spring
 
-- **Trừu tượng**: interface `PaymentGateway`, service không biết VNPay hay Stripe.
-- **Kế thừa**: `AbstractAuditableEntity` chứa `createdAt`, `updatedAt` dùng chung.
-- **Đa hình**: `List<Notifier>` gồm Email, SMS; gọi `notify()` thì mỗi cái tự chạy bản của mình.
+Service thanh toán gọi interface `PaymentGateway`, không biết phía sau là VNPay hay Stripe: đó là trừu tượng. Kế thừa hay gặp ở entity, lấy `createdAt`, `updatedAt` từ `AbstractAuditableEntity`.
 
-## 3. Java có đa kế thừa không?
+Đa hình thì nhìn vào vòng lặp qua `List<Notifier>`: cùng gọi `send(message)`, bản Email gửi email, bản SMS gửi tin nhắn.
 
-- **Class**: không, chỉ `extends` một, để tránh hai lớp cha cùng có state trùng tên (diamond problem).
-- **Interface**: implement nhiều; `default` method cho kế thừa hành vi nhưng không có state.
-- Trùng default method: class phải override và chọn `A.super.m()`.
+## 3. Hai interface cùng có một `default` method
+
+Java không cho `extends` hai class, để tránh hai lớp cha có state trùng tên (diamond problem). Interface không giữ state của object nên implement bao nhiêu cũng được.
+
+Nếu `A` và `B` cùng có `default void m()`, class implement cả hai phải tự override `m()`. Muốn dùng bản của `A` thì gọi `A.super.m()`.
 
 ## Câu hỏi nối tiếp
 
 - **Đa hình có mấy loại?** Overloading (compiler chọn) và overriding (JVM chọn lúc chạy); phỏng vấn thường hỏi loại sau.
-- **Trả lời sao cho ghi điểm?** Ví dụ thật từ dự án thay vì `Animal`/`Dog`.
-- **Bẫy:** "Getter/setter cho mọi field là đóng gói." Đó chỉ là field public đi đường vòng.
+- **Trả lời sao cho ghi điểm?** Lấy ví dụ từ dự án thật thay vì `Animal`/`Dog`.
+- **Bẫy:** Sinh getter/setter cho mọi field rồi gọi đó là đóng gói thì mất điểm, vì chẳng khác field `public`.
