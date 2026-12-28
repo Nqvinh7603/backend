@@ -1,7 +1,7 @@
 ---
-title: "Review sheet: SQL and Git"
-goal: Go over the whole stage in ten minutes and find what is still missing.
-minutes: 12
+title: "Review sheet: SQL"
+goal: Go over the SQL statements you have learned and find what is still shaky.
+minutes: 10
 kind: sheet
 ---
 
@@ -47,29 +47,15 @@ ORDER BY total DESC;
 
 Notice that the date condition sits in `ON`. Move it to `WHERE` and a category without spending, whose date is NULL, is removed, so the result is the same as with a plain `JOIN`.
 
-## Git commands for everyday work
-
-| You want to | Type |
-| --- | --- |
-| See what has changed | `git status`, then `git diff` |
-| Save changes as a commit | `git add <file>`, then `git commit -m "…"` |
-| See the saved commits | `git log --oneline` |
-| Start something without touching `main` | `git switch -c branch-name` |
-| Discard changes in a file before `git add` | `git restore <file>` (they cannot be recovered) |
-| Send a branch to GitHub | `git push -u origin branch-name`, then open a pull request |
-| Get what is new on GitHub | `git switch main`, then `git pull` |
-
-## Common mistakes with SQL and Git
+## Common mistakes in SQL
 
 | You write | What happens | Do instead |
 | --- | --- | --- |
 | `UPDATE expense SET amount = 0;` | Every row becomes 0 | Run a `SELECT` with the same `WHERE` first, then the `UPDATE` |
 | `note = NULL` | No rows at all | `note IS NULL` |
 | Selecting a column that is not in `GROUP BY` | PostgreSQL refuses | Add it to `GROUP BY`, or use an aggregate function such as `SUM` or `MAX` on it |
-| Committing a password and deleting it in the next commit | It is still in the history | Change the password now and list the file in `.gitignore` |
-| Working directly on `main` | Finished and unfinished code get mixed | One branch for each job |
 
-## Review questions on SQL and Git
+## Review questions on SQL
 
 ::::deep[Why put categories in their own table instead of writing the name in every expense?]
 The name is stored in one place, so renaming changes one row. If it is repeated, some rows easily end up with "Food" and others with "food", and `GROUP BY` counts them as two categories.
@@ -87,14 +73,6 @@ If the machine stops between them, money has left one account and reached none. 
 `WHERE` filters rows before they are grouped. `HAVING` filters groups after the totals are known.
 ::::
 
-::::deep[Two people changed the same line and Git reports a conflict. What is it telling you?]
-Git sees two different changes in one place and cannot tell which is right. Read both, write the correct version, then commit.
-::::
+## Write a GROUP BY query before the next stage
 
-::::deep[What does `git pull` do?]
-It fetches the new commits from the remote (the repository on GitHub), then merges them into the branch you are on.
-::::
-
-## Write a GROUP BY query and push to GitHub before the next stage
-
-Move on when you can write "the total for each category in one month" without looking, and the code of your expense tracker is on GitHub. Right now the app still saves its data to a file. In the next stage your Java code will read and write data in PostgreSQL, and other people will reach the app through a web address.
+Move on when you can write "the total for each category in one month" without looking. The next stage is Git: you save each change to your code and put the expense tracker on GitHub.

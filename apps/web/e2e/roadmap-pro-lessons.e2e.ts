@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Lộ trình: chặng 1 và ba bài đầu mỗi chặng sau đọc miễn phí, bài còn lại cần Pro hay một lượt đọc thử; bài của chặng 7 tới 12 mở ra vẫn thấy mình
+// Lộ trình: chặng 1 và ba bài đầu mỗi chặng sau đọc miễn phí, bài còn lại cần Pro hay một lượt đọc thử; bài của chặng 8 tới 13 mở ra vẫn thấy mình
 // đang ở Lộ trình. Bản web chạy thử cần CONTENT_TOKEN=check-gate thì lượt đọc thử mới tính được.
 const PRO_LESSON = "/learn/noi-postgresql/";
 const LAST_HEADING = "Tự làm";
@@ -61,28 +61,28 @@ test("Pro đọc trọn; tài khoản miễn phí mở bằng lượt đọc th�
   await expect(page.locator("[data-lesson-finish]")).toBeVisible();
 });
 
-test("bài của chặng 7 mở từ Lộ trình: menu vẫn ở Lộ trình, có đường về chặng và bài tiếp theo", async ({ page }) => {
+test("bài của chặng 8 mở từ Lộ trình: menu vẫn ở Lộ trình, có đường về chặng và bài tiếp theo", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/roadmap/#nhieu-nguoi-cung-luc");
   await page.locator("#nhieu-nguoi-cung-luc a.path-lesson").first().click();
   await expect(page).toHaveURL(/\/posts\/thread-va-concurrency-co-ban\/\?from=roadmap$/);
   const current = page.locator('aside [aria-current="page"], nav [aria-current="page"]').filter({ hasText: "Lộ trình" });
   await expect(current.first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Chặng 7: Đa luồng và transaction" })).toHaveAttribute("href", "/roadmap/#nhieu-nguoi-cung-luc");
-  await page.screenshot({ path: "test-results/chang-7.png" });
+  await expect(page.getByRole("link", { name: "Chặng 8: Đa luồng và transaction" })).toHaveAttribute("href", "/roadmap/#nhieu-nguoi-cung-luc");
+  await page.screenshot({ path: "test-results/chang-8.png" });
   await page.getByRole("link", { name: "Vào học" }).click();
   await expect(page).toHaveURL(/race-condition-volatile-deadlock\/\?from=roadmap$/);
   await expect(current.first()).toBeVisible();
 
   // Mở từ Thư viện thì menu ở Thư viện, đường về chặng vẫn còn.
   await page.goto("/posts/thread-va-concurrency-co-ban/");
-  await expect(page.getByRole("link", { name: "Chặng 7: Đa luồng và transaction" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Chặng 8: Đa luồng và transaction" })).toBeVisible();
   await expect(current).toHaveCount(0);
 });
 
 for (const [name, path, count, nextTitle] of [
-  ["bài học chặng 4", "/learn/noi-postgresql/", 20, /Flyway/],
-  ["bài viết chặng 7", "/posts/thread-va-concurrency-co-ban/?from=roadmap", 7, /Race condition/],
+  ["bài học chặng 5", "/learn/noi-postgresql/", 20, /Flyway/],
+  ["bài viết chặng 8", "/posts/thread-va-concurrency-co-ban/?from=roadmap", 7, /Race condition/],
 ] as const) {
   for (const width of [390, 1243, 1920]) {
     test(`${name} ${width}px: mở danh sách bài của chặng ngay trên đầu bài, bài đang đọc được tô, bấm là sang bài khác`, async ({ page }) => {

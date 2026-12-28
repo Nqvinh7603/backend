@@ -1,6 +1,6 @@
 ---
 title: Database là gì
-goal: Hiểu vì sao dữ liệu cần một chương trình riêng trông coi, và đọc được nó bằng câu SELECT.
+goal: Hiểu vì sao dữ liệu cần lưu trong database, và đọc được dữ liệu bằng câu SELECT.
 minutes: 14
 ---
 

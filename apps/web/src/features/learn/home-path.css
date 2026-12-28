@@ -1,4 +1,4 @@
-/* Con đường mười hai trạm ở trang chủ (home-path.tsx). Hẹp: đi dọc, vạch nối chạy dưới các ô logo. Rộng: hai hàng sáu trạm, vạch nối ngang.
+/* Con đường mười ba trạm ở trang chủ (home-path.tsx). Hẹp: đi dọc, vạch nối chạy dưới các ô logo. Rộng: phần đầu bảy trạm, phần nâng cao sáu trạm, vạch nối ngang.
    Theo bề rộng của phần nội dung (thanh bên đóng hay mở), không theo màn hình. */
 .hp { container-type: inline-size; --hp-tile: 60px; }
 .hp-road { display: grid; margin-top: 20px; }
@@ -35,5 +35,12 @@ html:not(.dark) .hp-art { --nb-cream: #bfd4fb; }
   .hp-road[data-signs] .hp-stop::before { top: calc(var(--hp-tile) / 2 + 39px); }
   .hp-next { margin-top: 36px; }
 }
-@container (min-width: 40rem) and (max-width: 59.99rem) { .hp-stop:nth-child(3)::before { display: none; } }
-@container (min-width: 60rem) { .hp-road { grid-template-columns: repeat(6, minmax(0, 1fr)); --hp-tile: 84px; } }
+/* Bảy trạm đầu: 4 + 3, đủ rộng thì một hàng. Sáu trạm sau: 3 + 3 rồi một hàng. Trạm cuối hàng không có vạch. */
+@container (min-width: 40rem) and (max-width: 65.99rem) {
+  .hp-road[data-signs] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hp-road[data-signs] .hp-stop:nth-child(4)::before, .hp-road:not([data-signs]) .hp-stop:nth-child(3)::before { display: none; }
+}
+@container (min-width: 66rem) {
+  .hp-road { grid-template-columns: repeat(6, minmax(0, 1fr)); --hp-tile: 84px; }
+  .hp-road[data-signs] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}

@@ -1,6 +1,6 @@
 ---
 title: Đăng nhập bằng JWT
-goal: Phát một token khi đăng nhập, và hiểu Spring Security làm gì với nó ở từng request.
+goal: Tạo JWT khi đăng nhập, và hiểu Spring Security kiểm tra token đó ở từng request.
 minutes: 45
 ---
 

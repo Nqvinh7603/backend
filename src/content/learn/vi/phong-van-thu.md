@@ -1,6 +1,6 @@
 ---
 title: Phỏng vấn thử
-goal: Tự tổ chức một buổi phỏng vấn thử, chấm mình cho thật, và biết làm gì trước, trong, sau buổi thật.
+goal: Tự tổ chức một buổi phỏng vấn thử, tự chấm điểm, và biết làm gì trước, trong, sau buổi thật.
 minutes: 40
 ---
 

@@ -14,10 +14,11 @@ const LOOKS: Record<string, StageLook> = {
   production: { cover: "docker-devops", art: "devops" },
   "system-design": { cover: "system-design", art: "distributed" },
   "senior-skills": { cover: "all", art: "talk" },
-  // Sáu chặng học từ số 0 (src/data/learn.ts).
+  // Bảy chặng học từ số 0 (src/data/learn.ts).
   "java-co-ban": { cover: "java-core", art: "java" },
   oop: { cover: "java-concurrency", art: "oop" },
-  "sql-va-git": { cover: "database", art: "database" },
+  sql: { cover: "database", art: "database" },
+  git: { cover: "automation-testing", art: "git" },
   "web-spring": { cover: "spring", art: "spring" },
   "len-mang": { cover: "docker-devops", art: "devops" },
   "phong-van": { cover: "all", art: "talk" },

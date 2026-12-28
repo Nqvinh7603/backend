@@ -24,7 +24,7 @@ Vấn đề tiếp theo là gửi email khi có người đăng ký, mà máy ch
 
 Vấn đề cuối là một server không xử lý hết request, hoặc nó hỏng thì cả dịch vụ dừng. Lúc này phải kết hợp các công nghệ trên và cân nhắc nhược điểm của chúng, gọi là thiết kế hệ thống (system design). Đọc [Quy trình bốn bước](https://steelreed.com/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
 
-Chặng 7 tới 12 của [lộ trình](https://steelreed.com/roadmap/#nhieu-nguoi-cung-luc) đi đúng thứ tự này, mỗi chặng có bài đọc và bài tập.
+Chặng 8 tới 13 của [lộ trình](https://steelreed.com/roadmap/#nhieu-nguoi-cung-luc) đi đúng thứ tự này, mỗi chặng có bài đọc và bài tập.
 
 Mỗi lần chỉ thêm một công nghệ vào Sổ chi tiêu. Thêm Kafka vào ứng dụng một người dùng thì dễ bị hỏi vì sao. Đã thêm rồi thì nói thật: "Em thêm vào để học, dự án cỡ này chưa cần".
 

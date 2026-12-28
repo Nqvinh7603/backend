@@ -27,7 +27,7 @@ export async function getNextStages(locale: Locale): Promise<NextStageInfo[]> {
   }));
 }
 
-// Bài viết hay bài tập này là bước mấy của chặng nào (chặng 7 tới 12), bước sau là gì. Không thuộc chặng nào: null.
+// Bài viết hay bài tập này là bước mấy của chặng nào (chặng 8 tới 13), bước sau là gì. Không thuộc chặng nào: null.
 export async function stepPlaceOf(locale: Locale, step: { post: string } | { exercise: string }): Promise<StepPlace | null> {
   const [kind, slug] = "post" in step ? (["post", step.post] as const) : (["exercise", step.exercise] as const);
   const stages = await getNextStages(locale);

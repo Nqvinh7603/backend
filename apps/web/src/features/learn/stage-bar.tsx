@@ -10,7 +10,7 @@ import { useStepDone } from "./step-done";
 import { learnStrings } from "./strings";
 import type { StagePlace } from "./types";
 
-// Đầu trang của mọi bài trong lộ trình, từ chặng 1 tới 12: đang ở chặng nào, bài mấy, và mở được danh sách bài của chặng ngay tại chỗ.
+// Đầu trang của mọi bài trong lộ trình, từ chặng 1 tới 13: đang ở chặng nào, bài mấy, và mở được danh sách bài của chặng ngay tại chỗ.
 export function StageBar({ locale, place, className }: { locale: Locale; place: StagePlace; className?: string }) {
   const text = learnStrings(locale).path;
   const [isOpen, setIsOpen] = useState(false);

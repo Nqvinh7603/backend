@@ -10,7 +10,7 @@ In stage 3 you already used PostgreSQL to store data. It is a separate program, 
 
 ## Start PostgreSQL with Docker
 
-Docker runs a piece of software in a separate environment called a container, with everything that software needs already inside, so you do not have to install PostgreSQL by hand. Stage 5 explains it properly; for now a few commands will do.
+Docker runs a piece of software in a separate environment called a container, with everything that software needs already inside, so you do not have to install PostgreSQL by hand. Stage 6 explains it properly; for now a few commands will do.
 
 - Windows, macOS: install [Docker Desktop](https://docs.docker.com/desktop/) and open it. If Windows says WSL is missing, run `wsl --install` in PowerShell as administrator and restart.
 - Ubuntu: install [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), and put `sudo` before the `docker` commands below.
@@ -93,7 +93,7 @@ spring.datasource.username=expenses
 spring.datasource.password=expenses
 ```
 
-The password now sits in plain text in two files, and Git will carry it to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this. Stage 5 moves it out of the code.
+The password now sits in plain text in two files, and Git will carry it to GitHub. That is acceptable here because the port is open only to your own machine, the data is for practice, and the password is used nowhere else. With a real database, never do this. Stage 6 moves it out of the code.
 
 ## Rewrite ExpenseRepository with JdbcClient
 

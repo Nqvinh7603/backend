@@ -68,6 +68,15 @@ export function parseProDays(value: string): { ok: true; days: number | null } |
   return Number.isInteger(days) && days >= 1 && days <= 3650 ? { ok: true, days } : { ok: false };
 }
 
+// Thời hạn chọn nhanh ở hộp Cấp Pro. Mặc định 7 ngày (29/12/2026): trước đó ô ngày để trống nghĩa là tặng Pro không hết hạn, rất dễ bấm nhầm.
+export const GRANT_TERMS = ["1", "7", "30", "date", "forever"] as const;
+export type GrantTerm = (typeof GRANT_TERMS)[number];
+export function grantExpiry(term: GrantTerm, date: string, now = new Date()): string {
+  if (term === "forever") return "";
+  if (term === "date") return date;
+  return todayParam(new Date(now.getFullYear(), now.getMonth(), now.getDate() + Number(term)));
+}
+
 // Số ngày Pro của một lần cấp mới (từ hôm nay đến hết ngày hết hạn, như mail phía API, ít nhất 1); null = không hết hạn
 // hoặc ngày sai dạng. Chỉ để xem trước tiêu đề mail trong hộp Cấp Pro.
 export function grantDays(expiresAt: string, now = new Date()): number | null {

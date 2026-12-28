@@ -4,7 +4,7 @@ import { isTechArt, TechLogo, type TechArtId } from "./tech-logo";
 // Hình của từng chủ đề (một nguồn cho mọi trang). Chủ đề gắn với công nghệ dùng logo thật (tech-logo.tsx); phần còn lại vẽ phẳng cùng kiểu với bìa Sổ tay (kem + hai sắc nhạt của màu nhóm; class .nb-f-*, .nb-s-*).
 // Khung 200×160, đáy hình nằm trên y = 150 để mọi phần đứng cùng một mặt đất.
 type DrawnArtId = "oop" | "talk" | "post" | "dsa" | "threads";
-export type TopicArtId = DrawnArtId | Extract<TechArtId, "java" | "spring" | "qa" | "database" | "distributed" | "devops" | "ai" | "monitor" | "memory" | "kubernetes">;
+export type TopicArtId = DrawnArtId | Extract<TechArtId, "java" | "spring" | "qa" | "database" | "distributed" | "devops" | "ai" | "monitor" | "memory" | "kubernetes" | "git">;
 
 const ART: Record<DrawnArtId, ReactNode> = {
   oop: (

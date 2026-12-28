@@ -10,7 +10,7 @@ Ghi vài khoản chi, tắt app, bật lại, gọi `GET /api/expenses`: ra `[]`
 
 ## Bật PostgreSQL bằng Docker
 
-Docker chạy một phần mềm trong một môi trường tách riêng gọi là container, có sẵn mọi thứ phần mềm đó cần, nên bạn khỏi tự cài PostgreSQL. Chặng 5 nói kỹ về Docker.
+Docker chạy một phần mềm trong một môi trường tách riêng gọi là container, có sẵn mọi thứ phần mềm đó cần, nên bạn khỏi tự cài PostgreSQL. Chặng 6 nói kỹ về Docker.
 
 - Windows, macOS: cài [Docker Desktop](https://docs.docker.com/desktop/) rồi mở lên. Windows báo thiếu WSL thì chạy `wsl --install` trong PowerShell quyền quản trị rồi khởi động lại.
 - Ubuntu: cài [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), và thêm `sudo` trước các lệnh `docker` bên dưới.
@@ -93,7 +93,7 @@ spring.datasource.username=expenses
 spring.datasource.password=expenses
 ```
 
-Mật khẩu đang nằm nguyên văn trong hai file và sẽ theo Git lên GitHub. Ở đây tạm chấp nhận, vì cổng chỉ mở cho máy bạn, dữ liệu là dữ liệu thử, và mật khẩu này không dùng ở đâu khác. Với database thật thì không được làm vậy. Chặng 5 sẽ đưa mật khẩu ra khỏi code.
+Mật khẩu đang nằm nguyên văn trong hai file và sẽ theo Git lên GitHub. Ở đây tạm chấp nhận, vì cổng chỉ mở cho máy bạn, dữ liệu là dữ liệu thử, và mật khẩu này không dùng ở đâu khác. Với database thật thì không được làm vậy. Chặng 6 sẽ đưa mật khẩu ra khỏi code.
 
 ## Viết lại ExpenseRepository bằng JdbcClient
 

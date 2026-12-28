@@ -81,7 +81,7 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
   // Menu từ API (thứ tự, ẩn hiện, nhãn đặt ở /admin/access); chưa có hay API lỗi thì menu tĩnh.
   const { items: menuItems } = useMenu();
   const groups = menuItems ? groupsFromMenu(locale, labels.menu, menuItems) : navGroups(locale, labels.menu);
-  // Bài của chặng 7 tới 12 mở từ Lộ trình: menu vẫn tô Lộ trình, không nhảy sang Thư viện hay Bài tập.
+  // Bài của chặng 8 tới 13 mở từ Lộ trình: menu vẫn tô Lộ trình, không nhảy sang Thư viện hay Bài tập.
   const isFromRoadmap = useFromRoadmap();
   const current = activeKey(groups, isFromRoadmap ? PATH_HOME : pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);

@@ -1,6 +1,6 @@
 ---
 title: Ôn Java theo ý chính
-goal: Trả lời tám câu hỏi Java hay gặp từ bốn ý bạn đã tự tay làm.
+goal: Trả lời được tám câu hỏi Java hay gặp, dựa vào những bài bạn đã làm.
 minutes: 30
 ---
 

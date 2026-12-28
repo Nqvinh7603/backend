@@ -5,7 +5,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { learnStrings } from "./strings";
 import { PATH_HOME, type StepPlace } from "./types";
 
-// Cuối bài viết của chặng 7 tới 12: một lối đi tiếp là bài sau của chặng, giống cuối trang bài học.
+// Cuối bài viết của chặng 8 tới 13: một lối đi tiếp là bài sau của chặng, giống cuối trang bài học.
 export function StepNext({ locale, place, className }: { locale: Locale; place: StepPlace; className?: string }) {
   const text = learnStrings(locale).path;
   const { prev, next, nextStage } = place;

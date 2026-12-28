@@ -1,6 +1,6 @@
 ---
 title: Index
-goal: Hiểu vì sao có index thì tìm nhanh, đọc được EXPLAIN, và biết index lấy đi của bạn cái gì.
+goal: Hiểu vì sao có index thì tìm nhanh, đọc được EXPLAIN, và biết index làm chậm việc ghi.
 minutes: 17
 ---
 

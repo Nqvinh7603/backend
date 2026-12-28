@@ -1,6 +1,6 @@
 ---
 title: Lambda
-goal: Đưa một đoạn hành vi cho hàm khác dùng, như đưa một con số.
+goal: Truyền một đoạn code vào hàm khác như truyền một giá trị.
 minutes: 16
 ---
 

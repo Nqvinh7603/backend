@@ -306,4 +306,4 @@ Whoever saves last overwrites the other. A file has no way of knowing, and that 
 - A command `top 2026-12` that prints the three largest expenses of the month.
 - A limit per category, with a warning when you go over it.
 
-Keep this project. In stage 3 its data moves into a database. In stage 4 it becomes an API: a program that answers requests from a browser or a phone over the network.
+Keep this project. In stage 3 its data moves into a database. In stage 5 it becomes an API: a program that answers requests from a browser or a phone over the network.

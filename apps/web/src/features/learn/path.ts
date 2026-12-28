@@ -15,7 +15,7 @@ export function neighbors(stages: StageInfo[], slug: string): LessonNeighbors | 
 export type PathProgress = {
   done: number;
   total: number;
-  // Bài nên học tiếp: bài chưa học đầu tiên SAU bài xa nhất đã học (người biết Java vào thẳng chặng 4 không bị kéo về bài 1);
+  // Bài nên học tiếp: bài chưa học đầu tiên SAU bài xa nhất đã học (người biết Java vào thẳng chặng 5 không bị kéo về bài 1);
   // hết bài phía sau thì về bài còn sót đầu tiên. Học hết: undefined.
   next?: { lesson: LessonInfo; stage: StageInfo };
   byStage: Record<string, { done: number; total: number }>;
@@ -33,7 +33,7 @@ export function pathProgress(stages: StageInfo[], lessons: Lessons): PathProgres
 // Ba lối vào ở trang chủ và Lộ trình ("Bạn đang ở đâu?"): chưa biết gì, biết Java nhưng chưa làm được web, sắp đi phỏng vấn.
 export const ENTRIES = [
   { key: "zero", stage: "java-co-ban" },
-  { key: "java", stage: "sql-va-git" },
+  { key: "java", stage: "sql" },
   { key: "interview", stage: "phong-van" },
 ] as const;
 export type EntryKey = (typeof ENTRIES)[number]["key"];

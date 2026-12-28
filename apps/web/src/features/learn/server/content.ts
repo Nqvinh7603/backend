@@ -44,7 +44,7 @@ export async function getStages(locale: Locale): Promise<StageInfo[]> {
   );
 }
 
-// Bài viết đào sâu cần nền gì: bài học đầu tiên trỏ tới nó trong learn.ts (`posts`), không có thì chặng 4 cho các mảng nâng cao.
+// Bài viết đào sâu cần nền gì: bài học đầu tiên trỏ tới nó trong learn.ts (`posts`), không có thì chặng 5 cho các mảng nâng cao.
 const ADVANCED_AREAS = new Set(["system-design", "messaging", "concurrency"]);
 
 export async function basicsOfPost(locale: Locale, slug: string, area?: string): Promise<{ title: string; href: string; isStage: boolean } | null> {

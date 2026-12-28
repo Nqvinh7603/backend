@@ -1,6 +1,6 @@
 ---
 title: GitHub Actions
-goal: Mỗi lần push, một máy khác tự chạy hết test, và chỉ khi xanh mới đóng image.
+goal: Mỗi lần push, GitHub tự chạy hết test, và chỉ build image khi mọi test đều qua.
 minutes: 40
 ---
 

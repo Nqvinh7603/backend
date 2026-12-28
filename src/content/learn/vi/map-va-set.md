@@ -1,6 +1,6 @@
 ---
 title: Map và Set
-goal: Tra dữ liệu theo khoá, và hiểu vì sao có khi bỏ vào rồi mà tìm không ra.
+goal: Tra dữ liệu theo khoá, và hiểu vì sao thiếu equals và hashCode thì tra không ra.
 minutes: 18
 ---
 

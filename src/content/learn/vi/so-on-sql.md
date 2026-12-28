@@ -1,7 +1,7 @@
 ---
-title: "Sổ ôn: SQL và Git"
-goal: Nhắc lại cả chặng trong mười phút và tìm ra chỗ còn hổng.
-minutes: 12
+title: "Sổ ôn: SQL"
+goal: Nhắc lại các câu lệnh SQL đã học và tìm ra phần còn chưa chắc.
+minutes: 10
 kind: sheet
 ---
 
@@ -47,29 +47,15 @@ ORDER BY total DESC;
 
 Để ý điều kiện về ngày nằm ở `ON`. Nếu đưa nó xuống `WHERE`, nhóm chưa chi gì có ngày là NULL nên bị loại, và kết quả giống hệt khi dùng `JOIN` thường.
 
-## Các lệnh Git dùng hằng ngày
-
-| Muốn | Gõ |
-| --- | --- |
-| Xem đang có gì thay đổi | `git status`, rồi `git diff` |
-| Lưu thay đổi thành một commit | `git add <file>`, rồi `git commit -m "…"` |
-| Xem các commit đã lưu | `git log --oneline` |
-| Làm việc mới mà không đụng `main` | `git switch -c ten-nhanh` |
-| Bỏ thay đổi chưa `git add` của một file | `git restore <file>` (mất hẳn, không lấy lại được) |
-| Gửi nhánh lên GitHub | `git push -u origin ten-nhanh`, rồi mở pull request |
-| Lấy phần mới từ GitHub về | `git switch main`, rồi `git pull` |
-
-## Lỗi hay gặp khi dùng SQL và Git
+## Lỗi hay gặp khi viết SQL
 
 | Viết | Kết quả | Nên làm |
 | --- | --- | --- |
 | `UPDATE expense SET amount = 0;` | Mọi dòng thành 0 | Chạy `SELECT` với cùng `WHERE` trước, rồi mới `UPDATE` |
 | `note = NULL` | Không ra dòng nào | `note IS NULL` |
 | Chọn cột không nằm trong `GROUP BY` | PostgreSQL từ chối | Đưa cột vào `GROUP BY`, hoặc dùng hàm tổng hợp như `SUM`, `MAX` cho nó |
-| Commit file chứa mật khẩu, rồi xoá ở commit sau | Mật khẩu vẫn còn trong lịch sử | Đổi mật khẩu ngay, thêm file vào `.gitignore` |
-| Sửa thẳng trên `main` | Code đang làm dở lẫn với code đã xong | Mỗi việc một nhánh |
 
-## Câu hỏi ôn tập về SQL và Git
+## Câu hỏi ôn tập về SQL
 
 ::::deep[Vì sao tách nhóm chi ra bảng riêng, không ghi thẳng tên nhóm vào từng khoản chi?]
 Tên chỉ lưu một chỗ thì khi đổi tên, bạn chỉ sửa một dòng. Nếu ghi lặp lại, dễ có dòng "Ăn uống", dòng "ăn uống", và `GROUP BY` tính chúng thành hai nhóm.
@@ -87,14 +73,6 @@ Nếu máy tắt giữa hai câu, tiền đã trừ mà chưa cộng. Trong tran
 `WHERE` lọc từng dòng trước khi gom nhóm. `HAVING` lọc từng nhóm sau khi đã tính tổng.
 ::::
 
-::::deep[Hai người cùng sửa một dòng, Git báo xung đột. Git đang nói gì?]
-Git thấy hai bản sửa khác nhau ở cùng một chỗ và không biết bản nào đúng. Bạn đọc cả hai, viết lại cho đúng, rồi commit.
-::::
+## Tự viết một câu GROUP BY trước khi sang chặng sau
 
-::::deep[`git pull` làm những gì?]
-Tải commit mới từ remote (kho code trên GitHub) về, rồi gộp vào nhánh hiện tại.
-::::
-
-## Viết câu GROUP BY và đẩy code lên GitHub trước khi sang chặng sau
-
-Đi tiếp khi bạn viết được câu "tổng chi mỗi nhóm trong một tháng" mà không nhìn bài, và code Sổ chi tiêu của bạn đã nằm trên GitHub. Lúc này ứng dụng vẫn lưu dữ liệu ra file. Ở chặng sau, code Java của bạn sẽ đọc và ghi dữ liệu trong PostgreSQL, và người khác gọi được ứng dụng qua một địa chỉ web.
+Đi tiếp khi bạn viết được câu "tổng chi mỗi nhóm trong một tháng" mà không nhìn bài. Chặng sau học Git, để lưu lại từng lần sửa code và đưa Sổ chi tiêu lên GitHub.

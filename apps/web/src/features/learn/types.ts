@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 export type LessonInfo = { slug: string; title: string; goal: string; minutes: number; kind: "lesson" | "project" | "sheet"; isPro?: boolean };
 export type StageInfo = { id: string; number: number; title: string; outcome: string; why: string; hours: number; lessons: LessonInfo[] };
 
-// Chặng 7 tới 12 (src/data/roadmap-next.ts): bài viết và bài tập có sẵn trên web, xếp theo thứ tự nên đọc.
+// Chặng 8 tới 13 (src/data/roadmap-next.ts): bài viết và bài tập có sẵn trên web, xếp theo thứ tự nên đọc.
 export type NextStepInfo = { kind: "post" | "exercise"; slug: string; title: string; note: string; minutes: number; href: string; isPro: boolean };
 export type NextStageInfo = { id: string; number: number; title: string; outcome: string; why: string; questionsHref: string; steps: NextStepInfo[] };
 

@@ -24,7 +24,7 @@ The next problem is sending email after sign-up, when the mail server may take 1
 
 The last problem appears when one server cannot handle all the requests, or when it breaks and the whole service stops. Now you have to combine the technologies above, choose an approach and know its downsides. This is called system design. Read [The four-step process](https://steelreed.com/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
 
-Stages 7 to 12 of [the path](https://steelreed.com/en/roadmap/#nhieu-nguoi-cung-luc) follow this same order, with articles and exercises in each.
+Stages 8 to 13 of [the path](https://steelreed.com/en/roadmap/#nhieu-nguoi-cung-luc) follow this same order, with articles and exercises in each.
 
 Add one technology at a time to the expense tracker. If you add Kafka to an app with one user, an interviewer is likely to ask why. If it is already there, be honest: "I added it to learn; a project this size does not need it".
 

@@ -1,6 +1,6 @@
 ---
 title: Constructor và this
-goal: Tạo object có đủ dữ liệu ngay từ đầu, và hiểu this là ai.
+goal: Tạo object có đủ dữ liệu ngay từ đầu, và hiểu this chỉ object nào.
 minutes: 12
 ---
 

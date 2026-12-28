@@ -83,7 +83,7 @@ const strings = {
     brand: {
       name: "SteelReed",
       value: "Đọc đến đâu, chắc đến đó.",
-      benefits: ["Lộ trình sáu chặng từ số 0, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
+      benefits: ["Lộ trình bảy chặng từ số 0, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
       copyright: "© 2026 SteelReed.",
     },
   },

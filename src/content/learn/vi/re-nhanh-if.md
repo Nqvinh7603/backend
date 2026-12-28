@@ -115,7 +115,7 @@ void main() {
 
 9 lớn hơn 5 nên máy dừng luôn ở điều kiện đầu, không xét tới `score >= 8`. Điều kiện nào khó đạt hơn thì đặt lên trước.
 
-## Kết hợp điều kiện với &&, || và !
+## Kết hợp điều kiện bằng `&&`, `||` và `!`
 
 Quán tuyển người từ 18 tới 60 tuổi. Toán viết 18 ≤ tuổi ≤ 60, còn Java phải viết hai phép so sánh rồi nối lại: `age >= 18 && age <= 60`. Dấu `&&` đọc là "và", hai bên cùng đúng thì cả điều kiện mới đúng.
 

@@ -1,6 +1,6 @@
 ---
 title: Docker Compose
-goal: Bật cả app, database và cửa HTTPS bằng một lệnh, đúng cách nó sẽ chạy trên server.
+goal: Chạy app, database và Caddy (HTTPS) bằng một lệnh, đúng cách sẽ chạy trên server.
 minutes: 45
 ---
 

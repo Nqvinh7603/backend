@@ -1,6 +1,6 @@
 ---
 title: Ôn SQL và database
-goal: Trả lời tám câu hỏi SQL và database hay gặp từ bốn ý bạn đã chạy thử.
+goal: Trả lời được tám câu hỏi SQL và database hay gặp, dựa vào những câu lệnh bạn đã chạy.
 minutes: 30
 ---
 

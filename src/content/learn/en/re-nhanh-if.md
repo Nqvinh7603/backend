@@ -115,7 +115,7 @@ Pass
 
 9 is more than 5, so the computer stops at the first condition and never checks `score >= 8`. Put the condition that is harder to meet first, here `score >= 8`.
 
-## Combine conditions with &&, || and !
+## Combine conditions with `&&`, `||` and `!`
 
 A cafe hires people aged 18 to 60. In maths you would write 18 ≤ age ≤ 60. In Java you write two comparisons and connect them: `age >= 18 && age <= 60`. Read `&&` as "and": the whole thing is true only when both sides are.
 

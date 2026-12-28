@@ -77,7 +77,7 @@ export const ewallet: CourseEntry = {
       { title: "So sánh với lời giải", body: "Sau đó bạn trả lời các câu phỏng vấn của chương và tìm lỗi trong một đoạn code do AI viết." },
     ],
     needs: [
-      "Bạn viết được Java cơ bản và đã từng chạy một dự án Spring Boot. Nếu chưa, hãy học hết chặng 4 trong Lộ trình trước.",
+      "Bạn viết được Java cơ bản và đã từng chạy một dự án Spring Boot. Nếu chưa, hãy học hết chặng 5 trong Lộ trình trước.",
       "Máy đã cài JDK 25 và Docker. Bạn không cần cài PostgreSQL, Kafka, Redis hay Maven.",
       "Khoá học đã được chạy trên macOS với 16 GB RAM. Máy 8 GB và Windows chưa được thử, nên bạn hãy học thử chương 1 trước khi mua.",
       "Ba chương cuối cần tài khoản AWS của bạn, tốn khoảng 1,5 USD mỗi ngày khi máy chủ đang bật. Chương 14 có bước xoá toàn bộ tài nguyên trên AWS.",
@@ -133,7 +133,7 @@ export const ewallet: CourseEntry = {
       { title: "Compare with the solution", body: "Then answer the interview questions for the chapter and find the bugs in a piece of code written by an AI." },
     ],
     needs: [
-      "You can write basic Java and have run a Spring Boot project before. If not, finish the Roadmap up to stage 4 first.",
+      "You can write basic Java and have run a Spring Boot project before. If not, finish the Roadmap up to stage 5 first.",
       "JDK 25 and Docker installed. You do not need to install PostgreSQL, Kafka, Redis or Maven.",
       "The course was run on macOS with 16 GB of RAM. Machines with 8 GB and Windows have not been tested, so try chapter 1 before you buy.",
       "The last three chapters need your own AWS account, which costs about 1.5 USD a day while the servers are on. Chapter 14 includes a step that deletes every AWS resource.",

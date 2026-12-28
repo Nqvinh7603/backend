@@ -302,4 +302,4 @@ Người lưu sau ghi đè lên người lưu trước. File không có cách n�
 - Lệnh `top 2026-12` in ba khoản lớn nhất của tháng.
 - Đặt hạn mức cho từng nhóm và báo khi vượt.
 
-Giữ dự án này lại. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 4, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.
+Giữ dự án này lại. Ở chặng 3, dữ liệu của nó chuyển vào database (cơ sở dữ liệu). Ở chặng 5, nó thành một API: chương trình nhận yêu cầu của trình duyệt hay điện thoại qua mạng.
