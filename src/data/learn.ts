@@ -4,7 +4,7 @@
 //   sql        bài SQL chạy trong trình duyệt (src/content/sql-practice/exercises/<slug>.md)
 //   questions  câu phỏng vấn cùng ý, dạng "chủ đề/slug", hiện ở cuối bài
 //   posts      bài viết sâu hơn, đọc thêm sau
-import type { Locale } from "@/lib/i18n";
+import type { Locale } from "../lib/i18n";
 
 export type LearnLesson = { slug: string; exercise?: string; sql?: string; questions?: string[]; posts?: string[] };
 export type LearnStage = {
