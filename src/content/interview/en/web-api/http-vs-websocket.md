@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**HTTP** is **ask and answer**; the server can't send on its own. **WebSocket** upgrades from one HTTP request (**`101`**), and that connection becomes a **long-lived two-way channel**.
+With HTTP, the server only answers when the client asks. WebSocket starts as an HTTP request asking to upgrade, the server replies `101`, and that TCP connection stays open so either side can send at any time.
 
 ```mermaid
 sequenceDiagram
@@ -36,24 +36,19 @@ sequenceDiagram
   S->>C: frame at any time
 ```
 
-
 **3 points to say:**
 
 1. HTTP: the client always speaks first.
 2. WebSocket: two-way on the same TCP connection.
 3. Server-to-client only: use SSE.
 
-## 1. Where do they differ?
+## 1. A new message the client hasn't asked for
 
-Like letters versus a phone call: letters go one at a time and wait for a reply; on the phone the line is open and either side can talk anytime.
+In a support chat, the agent has just replied but the customer's browser hasn't sent any request. Over HTTP the server has nothing to respond to, so the message waits until the customer's next request. Over WebSocket the connection is already open and the server sends it right away.
 
-| | HTTP | WebSocket |
-|---|---|---|
-| Who speaks first | Always the client | Both |
-| Connection | Each request separate | Kept open |
-| Cache, CDN | Usable | No |
+In exchange, messages over WebSocket can't be cached and carry no status codes. Leave product lists and order forms on HTTP. Choose WebSocket when both sides send often, as in chat or games.
 
-## 2. What does the handshake look like?
+## 2. The handshake: `Upgrade`, then `101`
 
 ```http
 GET /chat HTTP/1.1
@@ -62,16 +57,16 @@ Connection: Upgrade
 HTTP/1.1 101 Switching Protocols
 ```
 
-After that there are only **frames** (text, binary, ping, close).
+The first three lines are the request and the last is the response, with the `Sec-WebSocket-*` headers left out. After `101`, the same TCP connection carries only frames: text, binary, ping, pong, close.
 
-## 3. What's hard about long-lived connections?
+## 3. Holding thousands of WebSocket connections across nodes
 
-- **Several nodes**: a message for a user on another node goes through **pub/sub** (Redis, Kafka).
-- **Load balancers** cut silent connections, so send **pings** regularly.
-- **Deploys** drop connections in bulk; clients must **reconnect with a random delay**.
+The customer is connected to node 1 and the agent to node 2, so node 2 has no connection to the customer to send on. Nodes pass messages to each other through pub/sub, usually Redis.
+
+Load balancers cut connections that stay silent too long, so send pings regularly. On every deploy an old node shuts down and all its clients drop together. Have each client wait a random time before reconnecting, so the new node doesn't get them all in one second.
 
 ## Follow-up questions
 
 - **How do you authenticate a WebSocket?** At the handshake, with a session cookie or a short-lived token.
-- **Why check `Origin`?** To stop a foreign page opening a WebSocket with the user's cookie.
-- **Trap:** "WebSocket is faster, so replace all REST." You lose caching, status codes and familiar tools.
+- **Why check `Origin`?** So a foreign page can't open a WebSocket using the user's cookie.
+- **Trap:** Moving all of REST to WebSocket for speed costs you caching and status codes, and you have to write the code that matches responses to requests.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**HTTPS is HTTP over TLS**: data is **encrypted**, **can't be altered unnoticed**, and the server is **verified by a certificate**. The TLS 1.3 handshake costs **one round trip**.
+HTTPS is HTTP over TLS. Data is encrypted, changes made on the way are detected, and a certificate proves it is the right server. The TLS 1.3 handshake costs one round trip.
 
 ```mermaid
 sequenceDiagram
@@ -37,34 +37,31 @@ sequenceDiagram
   S->>C: encrypted HTTP response
 ```
 
-
 **3 points to say:**
 
 1. HTTP sends plain text.
 2. The main cost is the handshake.
 3. TLS ending at the LB: configure forwarded headers.
 
-## 1. How does the TLS 1.3 handshake go?
+## 1. HTTP exposes the login cookie on the wire
 
-Like two strangers meeting: check ID (the certificate), agree on a shared code, then talk in that code.
+Anyone capturing packets on the same Wi-Fi as an `http://` page can read the whole `Cookie` header, which is enough to log in as that user. With HTTPS the captured packets are encrypted, and the receiver rejects any that were altered.
 
-1. **ClientHello**: version, ciphers, key share, host name (SNI).
-2. **ServerHello + Certificate**: the server sends its certificate and key share.
-3. **The client checks the certificate** (trusted CA, right name, not expired); both derive the same session key.
-4. Data is then encrypted with a **symmetric key**, which is very fast.
+## 2. The steps of a TLS 1.3 handshake
 
-## 2. What does TLS give you?
+1. The client sends `ClientHello` with the algorithms it supports, its key share and the host name (SNI).
+2. The server replies with `ServerHello`, its own key share and its certificate.
+3. The client checks that a trusted CA issued the certificate, the host name matches and it hasn't expired.
+4. Both sides derive the same session key and encrypt every request with it.
 
-- **Confidentiality**: outsiders can't read it.
-- **Integrity**: tampering on the way is detected.
-- **Authentication**: it really is that server.
+Say one round trip takes 40 ms: opening TCP costs 40 ms and TLS adds another 40 ms. After that, symmetric encryption is cheap because CPUs have dedicated AES instructions. So keep connections open with keep-alive or a connection pool, and many requests share the cost of one handshake.
 
-## 3. What if TLS ends at the load balancer?
+## 3. TLS ending at the load balancer and `X-Forwarded-Proto`
 
-The app sees `http` from the LB's IP, so it must read **`X-Forwarded-Proto`, `X-Forwarded-For`** (configure forward headers in Spring Boot) and **trust only your own proxy**. Without it, redirects go to `http://`.
+The load balancer decrypts and calls the app over plain HTTP. The app thinks the user came in on `http`, so the redirect after login points to `http://`. The original details are in `X-Forwarded-Proto` and `X-Forwarded-For`; Spring Boot reads them once you set `server.forward-headers-strategy`. Trust these headers only from your own proxy, since any client can send them.
 
 ## Follow-up questions
 
-- **What if the certificate expires?** Clients refuse to connect; renew automatically (cert-manager, ACME).
-- **What is forward secrecy?** A private key leaked later still can't decrypt old traffic.
-- **Trap:** "HTTPS hides the URL." The host name leaks via SNI and DNS; only path, headers and body are encrypted.
+- **What if the certificate expires?** Clients refuse to connect. Renew automatically with ACME or cert-manager.
+- **What is forward secrecy?** Even if the private key leaks later, old traffic still can't be decrypted.
+- **Trap:** HTTPS encrypts the path, headers and body, but the host name usually still shows in DNS and SNI. Don't claim it hides the whole URL.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tạo mới trả **`201 Created`** kèm header **`Location`**, xoá xong trả **`204 No Content`**. **`401`** là chưa biết bạn là ai, **`403`** là biết rồi nhưng bạn **không có quyền**.
+Tạo mới trả `201 Created` kèm header `Location`, xoá xong trả `204 No Content`. Thiếu hoặc sai token là `401`, đăng nhập rồi mà không có quyền là `403`.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,25 @@ flowchart TD
   R -->|"lỗi phía server"| S["5xx: retry + backoff"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. `201` kèm `Location`, `204` khi không có body.
 2. `401` chưa đăng nhập, `403` không có quyền.
 3. `4xx` client sửa; `5xx` có thể retry.
 
-## 1. Những code hay dùng?
+## 1. Tạo booking trả `201` kèm `Location`
 
-Giống đèn giao thông cho client: xanh (2xx) đi tiếp, vàng (4xx) tự sửa rồi đi, đỏ (5xx) chờ rồi thử lại.
+Method dưới đây lưu booking xong thì trả `201`, và header `Location` chỉ tới địa chỉ của booking vừa tạo. Client đọc header đó là biết gọi `GET` ở đâu.
+
+```java
+@PostMapping("/bookings")
+ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
+    BookingResponse b = service.create(req);
+    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b); // 201 + Location
+}
+```
+
+## 2. Bảng tra status code hay dùng
 
 | Code | Khi nào |
 |---|---|
@@ -57,24 +64,14 @@ Giống đèn giao thông cho client: xanh (2xx) đi tiếp, vàng (4xx) tự s�
 | 429 | Vượt giới hạn, kèm `Retry-After` |
 | 500 / 503 | Lỗi app / quá tải |
 
-## 2. Trả 201 trong Spring thế nào?
+## 3. Status code nào được retry
 
-```java
-@PostMapping("/bookings")
-ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
-    BookingResponse b = service.create(req);
-    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b); // 201 + Location
-}
-```
+`400`, `401`, `403`, `404` và `422` gửi lại y nguyên thì vẫn hỏng, client phải sửa request trước. `429` thì chờ đúng số giây trong `Retry-After` rồi gửi lại.
 
-## 3. Code nào retry được?
-
-- **Được**: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng. Với `POST`, `502`, `504` và lỗi mạng chỉ retry khi có idempotency key: server có thể đã xử lý.
-- **Không**: `400`, `401`, `403`, `404`, `422`.
-- **`500`**: chỉ retry nếu thao tác idempotent.
+`502`, `503`, `504` và lỗi mạng thường là tạm thời nên retry được, có giãn cách. Riêng `POST` gặp `502`, `504` hay lỗi mạng thì server có thể đã xử lý xong, chỉ retry khi có idempotency key. `500` cũng chỉ retry nếu thao tác idempotent.
 
 ## Câu hỏi nối tiếp
 
-- **Đơn của người khác: `403` hay `404`?** `403` là đúng nghĩa; trả `404` khi không muốn lộ là nó tồn tại.
+- **Đơn của người khác thì trả `403` hay `404`?** `403` là đúng nghĩa. Trả `404` khi không muốn lộ rằng đơn đó tồn tại.
 - **DELETE lần hai trả gì?** `404` hoặc `204` đều được, miễn ghi rõ trong tài liệu.
-- **Bẫy:** "Trả `200` kèm `"success": false` cho mọi lỗi." Phá retry, cache và cảnh báo theo status.
+- **Bẫy:** Lỗi nào cũng trả `200` kèm `"success": false` thì cảnh báo theo status không kêu, client không biết để retry, còn cache có thể giữ luôn response lỗi.

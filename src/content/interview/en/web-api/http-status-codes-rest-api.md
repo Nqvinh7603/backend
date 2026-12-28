@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Creating returns **`201 Created`** with a **`Location`** header, a successful delete returns **`204 No Content`**. **`401`** means "who are you?", **`403`** means "I know you, but you **may not**".
+Creating returns `201 Created` with a `Location` header, and a finished delete returns `204 No Content`. A missing or bad token is `401`; logged in but not allowed is `403`. Server failures are `5xx`.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,25 @@ flowchart TD
   R -->|"server error"| S["5xx: retry + backoff"]
 ```
 
-
 **3 points to say:**
 
 1. `201` with `Location`, `204` with no body.
 2. `401` not logged in, `403` no permission.
 3. `4xx` the client fixes; `5xx` may be retried.
 
-## 1. Which codes are common?
+## 1. Creating a booking returns `201` with `Location`
 
-Like traffic lights for the client: green (2xx) carry on, amber (4xx) fix yourself and go, red (5xx) wait and try again.
+The method below saves the booking and returns `201`, with a `Location` header holding the new booking's address. The client reads that header to know where to send its `GET`.
+
+```java
+@PostMapping("/bookings")
+ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
+    BookingResponse b = service.create(req);
+    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b); // 201 + Location
+}
+```
+
+## 2. Common status codes to look up
 
 | Code | When |
 |---|---|
@@ -55,24 +64,14 @@ Like traffic lights for the client: green (2xx) carry on, amber (4xx) fix yourse
 | 429 | Rate limited, with `Retry-After` |
 | 500 / 503 | App error / overloaded |
 
-## 2. Returning 201 in Spring?
+## 3. Which status codes can be retried
 
-```java
-@PostMapping("/bookings")
-ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
-    BookingResponse b = service.create(req);
-    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b); // 201 + Location
-}
-```
+Resending the same request after `400`, `401`, `403`, `404` or `422` fails again; the client has to fix it first. For `429`, wait the time given in `Retry-After` and resend.
 
-## 3. Which codes can be retried?
-
-- **Yes**: `502`, `503`, `504`, `429` (honour `Retry-After`), network errors. For a `POST`, retry `502`, `504` and network errors only with an idempotency key: the server may have done the work.
-- **No**: `400`, `401`, `403`, `404`, `422`.
-- **`500`**: only if the operation is idempotent.
+`502`, `503`, `504` and network errors are usually temporary, so retry them with growing delays. A `POST` that hits `502`, `504` or a network error may already have been processed, so retry it only with an idempotency key. Retry `500` only if the operation is idempotent.
 
 ## Follow-up questions
 
-- **Someone else's order: `403` or `404`?** `403` is the literal answer; return `404` when you don't want to reveal it exists.
+- **Someone else's order: `403` or `404`?** `403` is the accurate one. Return `404` when you don't want to reveal that the order exists.
 - **What does a second DELETE return?** `404` or `204`, as long as it's documented.
-- **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching and status-based alerts.
+- **Trap:** If every error comes back as `200` with `"success": false`, status-based alerts stay quiet, clients can't tell when to retry, and a cache may keep the error response.

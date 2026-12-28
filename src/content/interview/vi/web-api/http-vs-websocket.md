@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HTTP** là **hỏi–đáp**, server không tự gửi được. **WebSocket** nâng cấp từ một request HTTP (**`101`**), rồi kết nối đó thành **kênh hai chiều sống lâu**.
+Với HTTP, client hỏi thì server mới trả lời. WebSocket nâng cấp từ một request HTTP (`101`), rồi giữ kết nối TCP đó mở để hai bên gửi bất kỳ lúc nào.
 
 ```mermaid
 sequenceDiagram
@@ -36,26 +36,19 @@ sequenceDiagram
   S->>C: frame bất kỳ lúc nào
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. HTTP: client luôn mở lời.
 2. WebSocket: hai chiều trên cùng TCP.
 3. Chỉ server đẩy xuống thì dùng SSE.
 
-## 1. Hai cách khác nhau ở đâu?
+## 1. Tin nhắn mới mà client chưa hỏi
 
-Giống gửi thư so với gọi điện: thư thì mỗi lần một lá, phải chờ hồi âm; điện thoại thì đường dây mở, hai bên nói lúc nào cũng được.
+Trong khung chat hỗ trợ, nhân viên vừa trả lời nhưng trình duyệt của khách chưa gửi request nào. Với HTTP, server không có gì để trả lời vào, tin phải đợi tới lần khách hỏi tiếp theo. Với WebSocket, kết nối đang mở sẵn nên server gửi tin xuống ngay.
 
-| | HTTP | WebSocket |
-|---|---|---|
-| Ai mở lời | Luôn là client | Cả hai |
-| Kết nối | Mỗi request độc lập | Giữ lâu |
-| Cache, CDN | Dùng được | Không |
+Đổi lại, tin đi qua WebSocket không cache được và không có status code. Danh sách sản phẩm hay form đặt hàng cứ để HTTP. Chọn WebSocket khi cả hai bên cùng gửi thường xuyên, như chat hay game.
 
-## 2. Handshake trông thế nào?
+## 2. Handshake: `Upgrade` rồi `101`
 
 ```http
 GET /chat HTTP/1.1
@@ -64,16 +57,16 @@ Connection: Upgrade
 HTTP/1.1 101 Switching Protocols
 ```
 
-Sau đó chỉ còn các **frame** (text, binary, ping, close).
+Ba dòng đầu là request, dòng cuối là response, đã lược các header `Sec-WebSocket-*`. Sau `101`, cùng kết nối TCP đó chỉ còn chở các frame: text, binary, ping, pong, close.
 
-## 3. Kết nối sống lâu gây khó gì?
+## 3. Giữ hàng nghìn kết nối WebSocket trên nhiều node
 
-- **Nhiều node**: tin cho user ở node khác phải qua **pub/sub** (Redis, Kafka).
-- **Load balancer** cắt kết nối im lặng lâu, nên phải **ping** định kỳ.
-- **Deploy** cắt kết nối hàng loạt, client phải **kết nối lại có độ trễ ngẫu nhiên**.
+Khách nối vào node 1, nhân viên nối vào node 2, nên node 2 không giữ kết nối của khách để gửi. Các node chuyển tin cho nhau qua pub/sub, thường là Redis.
+
+Load balancer cắt kết nối im lặng quá lâu, vì vậy phải gửi ping định kỳ. Mỗi lần deploy, mọi client của node cũ rớt cùng lúc. Cho client chờ ngẫu nhiên rồi mới nối lại, để node mới không nhận tất cả một lượt.
 
 ## Câu hỏi nối tiếp
 
 - **Xác thực WebSocket thế nào?** Ở bước handshake, bằng cookie session hoặc token ngắn hạn.
-- **Kiểm `Origin` để làm gì?** Chặn trang lạ mở WebSocket bằng cookie của người dùng.
-- **Bẫy:** "WebSocket nhanh hơn nên thay hết REST." Mất cache, status code và công cụ quen thuộc.
+- **Kiểm `Origin` để làm gì?** Để trang lạ không mở được WebSocket bằng cookie của người dùng.
+- **Bẫy:** Chuyển hết REST sang WebSocket cho nhanh thì mất cache, status code, và phải tự viết phần ghép response với request.

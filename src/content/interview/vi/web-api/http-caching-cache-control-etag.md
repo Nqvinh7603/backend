@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Cache-Control`** báo trình duyệt, CDN được lưu response **bao lâu, ở đâu**. **ETag** là số phiên bản: chưa đổi thì server trả **`304`** không body.
+`Cache-Control` cho trình duyệt và CDN biết được lưu response ở đâu, dùng trong bao lâu. Hết hạn thì client gửi lại ETag, dữ liệu chưa đổi thì server trả `304` không kèm body.
 
 ```mermaid
 flowchart TD
@@ -35,27 +35,15 @@ flowchart TD
   Q -->|"đã đổi"| O["200 + ETag mới"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. `no-store` cấm lưu.
-2. `no-cache` lưu nhưng phải hỏi lại.
+2. `no-cache` cho lưu nhưng phải hỏi lại.
 3. Dữ liệu cá nhân dùng `private`.
 
-## 1. Các directive chính?
+## 1. Response `304` không có body
 
-Giống hạn dùng trên hộp sữa: còn hạn thì uống luôn, hết hạn thì hỏi cửa hàng xem còn dùng được không.
-
-| Directive | Ý nghĩa |
-|---|---|
-| `max-age=60` | Dùng thẳng trong 60 giây |
-| `public` / `private` | CDN được lưu / chỉ trình duyệt |
-| `no-cache` | Lưu được, nhưng phải hỏi lại mỗi lần |
-| `no-store` | Không lưu ở đâu cả |
-
-## 2. Dùng ETag trong Spring thế nào?
+Mở tab Network rồi tải lại `/products/42` sau hơn một phút, bạn sẽ thấy status `304`. Bản lưu đã quá 60 giây nên trình duyệt hỏi lại server, kèm ETag cũ trong header `If-None-Match`. ETag vẫn khớp, vậy là trình duyệt dùng tiếp bản đang có.
 
 ```java
 return ResponseEntity.ok()
@@ -64,14 +52,24 @@ return ResponseEntity.ok()
     .body(p);
 ```
 
-Lấy ETag từ cột `version` thì server không phải dựng lại response.
+ETag ở đây lấy từ cột `version`. Code này vẫn đọc `p` từ DB, chỉ bớt được phần ghi JSON và gửi body. Muốn bớt cả query nặng thì đọc riêng `version` trước rồi gọi `request.checkNotModified(etag)`.
 
-## 3. Cache response của user đã đăng nhập được không?
+## 2. Các directive của `Cache-Control`
 
-Được, nhưng dùng **`private`**. Đặt `public` cho dữ liệu cá nhân là lỗi rò rỉ kinh điển: **CDN trả hồ sơ người A cho người B**.
+| Directive | Ý nghĩa |
+|---|---|
+| `max-age=60` | Dùng thẳng trong 60 giây, không hỏi server |
+| `public` | CDN và trình duyệt đều được lưu |
+| `private` | Chỉ trình duyệt được lưu |
+| `no-cache` | Được lưu, nhưng phải hỏi lại trước mỗi lần dùng |
+| `no-store` | Không lưu ở đâu cả |
+
+## 3. Hồ sơ người dùng phải để `private`
+
+`GET /me` trả dữ liệu khác nhau cho từng người trên cùng một URL. Nếu response mang `public`, CDN có thể giữ hồ sơ của người A rồi trả cho người B. Đặt `private` thì chỉ trình duyệt của A giữ bản đó. Trang có số dư hay giấy tờ thì nên dùng hẳn `no-store`.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá cache CDN thế nào?** TTL ngắn kèm purge, hoặc tên file có version (`app.3f2a.js`).
-- **`Last-Modified` khác ETag?** Theo thời gian, chính xác tới giây; ETag chính xác hơn.
-- **Bẫy:** "`no-cache` nghĩa là không cache." Đó là `no-store`; `no-cache` vẫn lưu và hỏi lại.
+- **Xoá cache CDN thế nào?** Đặt TTL ngắn và gọi purge khi dữ liệu đổi. File tĩnh thì đổi tên theo nội dung, như `app.3f2a.js`.
+- **`Last-Modified` khác gì ETag?** Nó so theo thời gian, chỉ chính xác tới giây. Hai lần sửa trong cùng một giây thì chỉ ETag phân biệt được.
+- **Bẫy:** Dùng `no-cache` để cấm lưu dữ liệu nhạy cảm thì bản sao vẫn nằm trên máy người dùng. Cấm lưu phải là `no-store`.

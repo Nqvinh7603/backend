@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**PUT** gửi **toàn bộ dữ liệu mới**: field không gửi coi như bị xoá. **PATCH** chỉ gửi **phần cần đổi**, phải phân biệt **không gửi** với **gửi `null`**.
+PUT gửi toàn bộ dữ liệu mới, field nào thiếu coi như bị xoá. PATCH chỉ gửi phần cần đổi, nên DTO phải phân biệt được field không gửi với field gửi `null`.
 
 ```mermaid
 flowchart TD
@@ -35,39 +35,37 @@ flowchart TD
   M -->|"không gửi"| K["giữ nguyên"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. PUT thay toàn bộ, idempotent.
 2. PATCH: vắng mặt khác `null`.
 3. Sửa đồng thời dùng `If-Match`.
 
-## 1. PUT thay thế nghĩa là gì?
+## 1. PUT thiếu `phone` làm mất số điện thoại
 
-Giống nộp lại cả tờ khai mới (PUT) so với gửi giấy "chỉ sửa số điện thoại" (PATCH).
+Màn hình đổi tên chỉ có ô tên, nên frontend gửi `PUT /users/42` với mỗi `name`. Lưu xong, cột `phone` thành `NULL`. Server làm đúng nghĩa của PUT: body là toàn bộ user mới. Muốn giữ số điện thoại thì phải gửi đủ:
 
 ```http
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
 
-Quên gửi `phone` là `phone` bị xoá.
+Chỉ sửa một field thì nên dùng PATCH.
 
-## 2. PATCH có những định dạng nào?
+## 2. JSON Merge Patch và JSON Patch
 
-| Định dạng | Ví dụ | Đặc điểm |
-|---|---|---|
-| JSON Merge Patch | `{"phone": null}` = xoá; field vắng = giữ | Đơn giản |
-| JSON Patch | `[{"op":"replace","path":"/phone","value":"0902"}]` | Mạnh hơn, phức tạp hơn |
+Merge Patch gửi một object giống dữ liệu thật. Body `{"phone": null}` là xoá `phone`, còn `name` vắng mặt thì giữ nguyên. JSON Patch gửi danh sách thao tác, ví dụ `[{"op":"replace","path":"/phone","value":"0902"}]`, và sửa được từng phần tử trong mảng.
 
-## 3. DTO cho PATCH khó ở đâu?
+Hầu hết API nên chọn Merge Patch vì client dễ viết. Điểm yếu của nó là muốn sửa một phần tử thì phải gửi lại cả mảng.
 
-Với Jackson, `String phone` **không phân biệt vắng mặt và `null`**. Cách xử lý: dùng `JsonNullable<String>`, nhận `JsonNode` rồi áp từng field, hoặc tách thành endpoint hành động (`POST /users/42/deactivate`).
+## 3. `String phone` không phân biệt vắng mặt và `null`
+
+Jackson đọc `{}` hay `{"phone": null}` vào DTO thì `phone` đều là `null`, service không biết nên giữ hay xoá. Có thể khai `JsonNullable<String>` để hỏi được field có mặt hay không, hoặc nhận `JsonNode` rồi áp từng field. Thao tác riêng thì tách endpoint, như `POST /users/42/deactivate`.
+
+Hai người cùng sửa một user thì bản lưu sau đè bản trước. Yêu cầu client gửi ETag trong `If-Match`, lệch thì trả `412`.
 
 ## Câu hỏi nối tiếp
 
-- **PATCH có idempotent không?** Tuỳ: "đặt giá trị" thì có, "tăng thêm" thì không.
-- **Tạo bằng PUT được không?** Được, `PUT /files/{uuid}` với id do client chọn.
-- **Bẫy:** "Dùng chung DTO cho PUT và PATCH, bỏ qua field `null`." Khi đó client không xoá được field nào.
+- **PATCH có idempotent không?** Tuỳ thao tác. Đặt `phone` thành `0902` thì có, thêm một phần tử vào cuối mảng thì không.
+- **Tạo mới bằng PUT được không?** Được, khi client tự chọn id, như `PUT /files/{uuid}`.
+- **Bẫy:** Dùng chung một DTO cho PUT và PATCH rồi bỏ qua mọi field `null` thì client không còn cách nào xoá số điện thoại.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**L4** balances by **connection**, without reading content, very fast. **L7** understands HTTP and balances **each request**: routing by path, header, retries.
+An L4 load balancer spreads connections and never reads the content. L7 understands HTTP, so it can spread individual requests. gRPC puts its requests on one long-lived connection, so behind L4 new pods get almost no work.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,32 @@ flowchart TD
   L7 --> A["all pods receive"]
 ```
 
-
 **3 points to say:**
 
 1. L4 per connection, L7 per request.
 2. gRPC uses one long-lived connection.
 3. Behind L4, new pods get almost no traffic.
 
-## 1. How do L4 and L7 differ?
+## 1. Scaling from 3 to 6 pods leaves the new three idle
 
-Like lanes at a building gate: L4 only looks at the number plate to pick a lane, L7 opens the letter to see which office it's for.
+`kubectl scale` has finished and all six pods are `Ready`, yet the requests-per-second chart still shows only three active lines. The gRPC clients opened their HTTP/2 connections earlier and send every request over them. kube-proxy picks a pod once, when a connection opens, so the old connections still lead to the old pods.
 
-| | L4 (NLB, kube-proxy) | L7 (ALB, Nginx, Envoy) |
-|---|---|---|
-| Balances by | Connection | Request |
-| Sees | IP, port | URL, headers, cookies |
-| Features | Few, very fast | Routing, retries, canary |
+## 2. L4 sees IP and port, L7 reads the request
 
-## 2. Why do new gRPC pods get no work?
+L4, such as NLB or kube-proxy, knows only IPs and ports and forwards packets without looking inside. It is very fast and works for any TCP protocol, including PostgreSQL and Kafka.
 
-gRPC runs on **HTTP/2**: the client opens **one long-lived connection** and sends every request over it. L4 only balances **when a connection opens**, so existing clients stay stuck to the old pods.
+L7, such as ALB, Nginx or Envoy, reads URLs, headers and cookies. That lets it route by path, retry, and spread requests that share one connection. The price is extra CPU and latency. Choose L7 for HTTP and gRPC APIs, and L4 for other protocols.
 
-## 3. How do you fix it?
+## 3. Three ways to rebalance gRPC
 
-- **Client-side load balancing**: a headless Service + the `round_robin` policy in the gRPC client.
-- **An L7 proxy or service mesh** (Envoy, Istio) splits each request.
-- **`MAX_CONNECTION_AGE`** on the server: forces clients to reconnect periodically.
+- Let the client balance: use a headless Service so DNS returns each pod's IP, and turn on the `round_robin` policy in the gRPC client.
+- Put an L7 proxy or a service mesh such as Envoy or Istio in between to split each request.
+- Set `MAX_CONNECTION_AGE` on the server so old connections close periodically and clients reconnect.
+
+Pair the first with the third. A gRPC client usually looks up DNS again only when a connection closes, so without `MAX_CONNECTION_AGE` it still doesn't know about the new pods.
 
 ## Follow-up questions
 
-- **When do you pick L4?** Non-HTTP protocols (DB, Kafka), very high speed, or keeping the client IP.
-- **How do you spot uneven load?** Requests per second per pod after scaling.
-- **Trap:** "Add pods and load spreads evenly." Only for new connections.
+- **When do you pick L4?** For non-HTTP protocols, very low latency, or when TLS should go straight through to the app.
+- **How do you spot uneven load?** Look at requests per second for each pod.
+- **Trap:** Adding pods whenever CPU is high. Behind L4 only new connections reach the new pods, and the old ones stay overloaded.

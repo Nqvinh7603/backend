@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**HTTPS là HTTP chạy trên TLS**: dữ liệu được **mã hoá**, **không bị sửa lén**, server được **xác minh bằng certificate**. TLS 1.3 handshake tốn **1 lượt đi-về**.
+HTTPS là HTTP chạy trên TLS. Dữ liệu được mã hoá, bị sửa trên đường thì phát hiện được, và certificate chứng minh đúng server. Handshake của TLS 1.3 tốn một lượt đi về.
 
 ```mermaid
 sequenceDiagram
@@ -37,36 +37,31 @@ sequenceDiagram
   S->>C: HTTP response mã hoá
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. HTTP gửi chữ trần.
 2. Chi phí chính là handshake.
 3. TLS dừng ở LB: cấu hình forwarded headers.
 
-## 1. TLS 1.3 handshake thế nào?
+## 1. HTTP để lộ cookie đăng nhập trên đường truyền
 
-Giống hai người lạ lần đầu gặp: xem giấy tờ (certificate), thống nhất mật mã chung, rồi từ đó nói chuyện bằng mật mã.
+Ai bắt được gói tin trên cùng mạng Wi-Fi với một trang `http://` sẽ đọc được nguyên header `Cookie`, đủ để đăng nhập thay người dùng. Với HTTPS, họ chỉ thấy dữ liệu mã hoá, và gói bị sửa thì bên nhận từ chối.
 
-1. **ClientHello**: client gửi phiên bản, cách mã hoá, phần khoá, tên host (SNI).
-2. **ServerHello + Certificate**: server gửi certificate và phần khoá của mình.
-3. **Client kiểm certificate** (CA tin cậy, đúng tên, còn hạn); hai bên tính ra cùng session key.
-4. Dữ liệu sau đó mã hoá bằng **khoá đối xứng**, rất nhanh.
+## 2. Các bước của TLS 1.3 handshake
 
-## 2. TLS cho ta những gì?
+1. Client gửi `ClientHello`, gồm thuật toán hỗ trợ, phần khoá và tên host (SNI).
+2. Server trả `ServerHello` với phần khoá của mình, kèm certificate.
+3. Client kiểm certificate do CA tin cậy cấp, đúng tên host và còn hạn.
+4. Hai bên tính ra cùng một khoá phiên để mã hoá mọi request.
 
-- **Bí mật**: người ngoài không đọc được.
-- **Toàn vẹn**: sửa trên đường là bị phát hiện.
-- **Xác thực**: đúng là server đó.
+Một lượt đi về mất 40 ms thì mở TCP tốn 40 ms, TLS thêm 40 ms. Sau đó mã hoá đối xứng rất rẻ vì CPU có lệnh riêng cho AES. Giữ kết nối bằng keep-alive hoặc pool thì nhiều request chỉ handshake một lần.
 
-## 3. TLS dừng ở load balancer thì sao?
+## 3. TLS dừng ở load balancer và `X-Forwarded-Proto`
 
-App thấy request là `http` từ IP của LB, nên phải đọc **`X-Forwarded-Proto`, `X-Forwarded-For`** (Spring Boot: cấu hình forward headers) và **chỉ tin proxy của mình**. Thiếu thì redirect sai sang `http://`.
+Load balancer giải mã rồi gọi app bằng HTTP. App tưởng người dùng vào bằng `http` nên redirect nhầm về `http://`. Thông tin gốc nằm trong `X-Forwarded-Proto` và `X-Forwarded-For`; Spring Boot đọc chúng khi đặt `server.forward-headers-strategy`. Chỉ tin chúng khi đến từ proxy của mình, vì client nào cũng tự gửi được.
 
 ## Câu hỏi nối tiếp
 
-- **Certificate hết hạn thì sao?** Client từ chối kết nối; cần tự gia hạn (cert-manager, ACME).
-- **Forward secrecy là gì?** Lộ private key sau này cũng không giải mã được dữ liệu cũ.
-- **Bẫy:** "HTTPS giấu được URL." Tên host vẫn lộ qua SNI và DNS; chỉ path, header, body được mã hoá.
+- **Certificate hết hạn thì sao?** Client từ chối kết nối. Gia hạn tự động bằng ACME hoặc cert-manager.
+- **Forward secrecy là gì?** Private key lộ về sau vẫn không giải mã được dữ liệu cũ.
+- **Bẫy:** HTTPS mã hoá path, header và body, nhưng tên host thường vẫn lộ qua DNS và SNI.

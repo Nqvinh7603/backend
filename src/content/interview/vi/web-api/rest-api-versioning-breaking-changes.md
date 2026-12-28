@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cố **hiếm khi tăng version**: chỉ thay đổi **tương thích ngược**. Buộc phải phá thì làm **`/v2`**, chạy **song song v1** tới khi gần như không ai dùng.
+Ưu tiên thay đổi tương thích ngược để không phải tăng version. Buộc phải phá thì mở `/v2`, chạy song song v1, báo ngày tắt và chờ tới khi gần như không ai gọi v1.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,15 @@ flowchart TD
   M -->|"gần như hết người dùng"| O["tắt v1"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Thêm thì không phá; xoá, đổi tên là phá.
 2. Version trong path.
 3. Báo `Deprecation`, đo traffic.
 
-## 1. Thay đổi nào là breaking?
+## 1. Đổi `total` thành `amount` làm hỏng app bản cũ
 
-Giống đổi giờ mở cửa hàng: thêm giờ mở thì không ai phàn nàn, rút giờ thì khách quen bị hụt.
+Pull request đổi tên field trong DTO, sửa test theo, CI xanh. Deploy xong, app mobile chưa cập nhật vẫn đọc `total` và hiện tổng tiền trống. Log server vẫn toàn `200`.
 
 | Không phá | Phá |
 |---|---|
@@ -55,23 +52,25 @@ Giống đổi giờ mở cửa hàng: thêm giờ mở thì không ai phàn nà
 | Thêm field request tuỳ chọn | Field tuỳ chọn thành bắt buộc |
 | Thêm endpoint | Đổi kiểu dữ liệu, đổi status code |
 
-**Thêm giá trị enum** là vùng xám: client dùng `switch` cứng sẽ vỡ.
+Thêm giá trị enum thì tuỳ client: `switch` không có nhánh mặc định sẽ lỗi.
 
-## 2. Đặt version ở đâu?
+## 2. Version trong path hay header `Accept`
 
-- **Path `/v1/...`**: rõ ràng, dễ route ở gateway, phổ biến nhất.
-- **Header `Accept`**: URL sạch nhưng khó thử bằng trình duyệt.
-- Spring Framework 7 hỗ trợ sẵn: `@GetMapping(version = "1.1")`.
+Nên chọn path `/v1/...`. Nhìn log là biết client dùng bản nào, gateway route dễ, dán vào trình duyệt là thử được. Đặt trong `Accept` thì URL gọn hơn nhưng khó thử tay.
 
-## 3. Quy trình một breaking change?
+Spring Framework 7 có sẵn phần này: cấu hình nơi đọc version một lần, rồi khai `@GetMapping(version = "1.1")`.
 
-1. Làm v2 chạy **cạnh v1**, chung tầng service, chỉ khác DTO.
-2. v1 trả header `Deprecation` và `Sunset: <ngày>`.
-3. **Đo traffic theo version và client**, báo trực tiếp client lớn.
-4. **Contract test** trong CI chặn phá vô tình; tắt v1 sau 6–12 tháng.
+## 3. Các bước tắt v1
+
+1. Làm v2 cạnh v1, chung tầng service, chỉ khác DTO.
+2. v1 trả thêm header `Deprecation` và `Sunset` ghi ngày tắt.
+3. Đo traffic theo version và theo client, liên hệ trực tiếp client lớn.
+4. Tắt v1 khi traffic gần về 0, thường sau 6 tới 12 tháng.
+
+Contract test trong CI giữ cho không ai vô tình phá v1.
 
 ## Câu hỏi nối tiếp
 
-- **Tolerant reader là gì?** Client bỏ qua field lạ (mặc định của Jackson trong Spring Boot).
-- **API nội bộ giữa các service?** Thêm mới, chuyển consumer, rồi xoá cũ, thay vì version.
-- **Bẫy:** "Tăng version cho mọi thay đổi." Mỗi version là thêm chi phí bảo trì.
+- **Tolerant reader là gì?** Client bỏ qua field lạ, như Jackson mặc định trong Spring Boot.
+- **API nội bộ giữa các service thì sao?** Thêm field mới, chuyển hết consumer sang, rồi xoá field cũ. Thường không cần version.
+- **Bẫy:** Thay đổi nào cũng tăng version thì chẳng mấy chốc phải vá cùng một lỗi ở v1, v2 và v3.

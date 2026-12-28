@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Client sinh **một mã duy nhất** cho mỗi thao tác, gửi qua **`Idempotency-Key`** và **giữ nguyên khi retry**. Server lưu mã với **`UNIQUE`**, lần lặp **nhận lại kết quả cũ**.
+Client sinh một mã cho mỗi thao tác, gửi trong header `Idempotency-Key` và giữ nguyên khi retry. Server lưu mã trong cột `UNIQUE`; gặp lại mã cũ thì trả response đã lưu.
 
 ```mermaid
 flowchart TD
@@ -35,36 +35,34 @@ flowchart TD
   K -->|"đang PROCESSING"| C["409"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Sinh mã khi người dùng bấm.
 2. Server lưu mã và response.
 3. Lưu cùng transaction nghiệp vụ.
 
-## 1. Vì sao cần?
+## 1. Timeout không cho biết đơn đã tạo hay chưa
 
-Giống mã vận đơn: bạn gọi hỏi hai lần về cùng một mã, bưu cục không gửi thêm gói thứ hai.
+`POST /orders` mất 3 giây trong khi client chỉ chờ 2 giây. Client báo lỗi, còn server vẫn tạo xong đơn. Client gửi lại thì có đơn thứ hai, không gửi lại thì có thể mất đơn.
 
-Mạng chập chờn: client gửi `POST /orders`, bị timeout, **không biết đơn đã tạo chưa**. Gửi lại mà không có mã thì tạo **đơn thứ hai**.
+Sinh mã lúc người dùng bấm Đặt hàng thì lần gửi lại mang đúng mã cũ, server nhận ra cùng một thao tác. Sinh mã mới cho từng lần gửi thì server coi là đơn mới.
 
-## 2. Server xử lý ra sao?
+## 2. Server xử lý `Idempotency-Key`
 
-1. `INSERT` mã với trạng thái `PROCESSING`. Thành công: đây là lần đầu, xử lý tiếp.
-2. Mã đã có:
-   - Body khác lần đầu → **`422`**.
-   - Đang chạy → **`409`**.
-   - Đã xong → trả **nguyên response đã lưu**.
-3. Tạo đơn và lưu response **trong cùng transaction**; mã hết hạn sau khoảng **24 giờ**.
+Server `INSERT` mã với trạng thái `PROCESSING` và commit ngay. Chèn được là lần đầu, xử lý tiếp. Trùng `UNIQUE` thì đọc dòng đang có:
 
-## 3. Ví dụ đặt phòng?
+- Hash của body khác lần đầu: trả `422`, vì client dùng lại mã cho đơn khác.
+- Còn `PROCESSING`: trả `409`, client chờ rồi thử lại.
+- Đã `DONE`: trả nguyên response đã lưu.
 
-App mobile retry 3 lần `POST /bookings` cùng `Idempotency-Key`: vẫn **chỉ một booking**, cả ba lần nhận `201` cùng `bookingId`.
+## 3. Lưu đơn và response trong cùng transaction
+
+Tạo đơn, lưu response và đổi trạng thái sang `DONE` phải commit cùng nhau. Tách ra mà app tắt ở giữa thì đơn đã có nhưng mã chưa `DONE`.
+
+App tắt trước khi commit thì mã kẹt ở `PROCESSING`. Đặt hạn cho trạng thái này để lần sau được xử lý lại. Mã đã xong thì giữ khoảng 24 giờ.
 
 ## Câu hỏi nối tiếp
 
-- **Dùng Redis `SET NX` được không?** Được cho nhanh, nhưng lưu mã cùng DB trong một transaction mới chắc.
-- **Mã có cần gắn người gọi?** Có (`client_id`), tránh trùng giữa các khách hàng.
-- **Bẫy:** "`SELECT` kiểm mã rồi mới insert." Hai retry đồng thời đều qua; phải dựa vào UNIQUE.
+- **Dùng Redis `SET NX` được không?** Được, nhưng Redis không commit chung với DB. Cần chắc chắn thì lưu mã trong DB.
+- **Mã có cần gắn người gọi?** Có, đặt `UNIQUE (client_id, key)` để hai khách hàng không đụng mã nhau.
+- **Bẫy:** `SELECT` xem có mã chưa rồi mới `INSERT`, không có `UNIQUE`, thì hai retry cùng lúc đều thấy trống và tạo hai đơn.

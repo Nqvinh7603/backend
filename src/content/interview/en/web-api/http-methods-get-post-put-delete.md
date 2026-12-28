@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**GET** reads, **POST** creates or runs an action, **PUT** replaces everything, **PATCH** changes part, **DELETE** removes. Choose **by meaning**, because caches and retries rely on it.
+GET reads, POST creates or runs an action, PUT replaces everything, PATCH changes part, DELETE removes. Pick by meaning, because caches and retry logic act on the method.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,19 @@ flowchart TD
   Q -->|"remove"| D["DELETE"]
 ```
 
-
 **3 points to say:**
 
 1. GET, PUT, DELETE are idempotent.
 2. Searches use GET.
 3. Anything with side effects never uses GET.
 
-## 1. What are the properties of each method?
+## 1. `GET /reports/export` creates extra jobs
 
-Like verbs in a sentence: "look", "add", "replace", "edit", "remove"; use the wrong verb and you're misunderstood.
+A user clicks Export once and the job table shows two rows. The button calls `GET /reports/export`, and browsers, proxies and crawlers all assume a GET only reads. They may prefetch the link or resend it after a network error, and each time the server creates another job. Change it to `POST /exports` and these tools stop calling it on their own.
+
+## 2. Which methods are safe and idempotent
+
+Safe means the call changes no data. Idempotent means that many calls leave the server's data the same as one call, so you can resend after a timeout.
 
 | Method | Meaning | Safe | Idempotent |
 |---|---|---|---|
@@ -54,22 +57,16 @@ Like verbs in a sentence: "look", "add", "replace", "edit", "remove"; use the wr
 | PATCH | Partial change | No | Not necessarily |
 | DELETE | Remove | No | Yes |
 
-**Safe**: changes no data. **Idempotent**: calling many times ends like calling once.
-
-## 2. GET or POST for search?
+## 3. Searching with GET and query params
 
 ```http
 GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
 ```
 
-GET can be cached, shared as a link and retried safely. Use `POST /hotels/search` only when the filter is too complex or the URL too long.
-
-## 3. Why not use GET to create a job?
-
-Infrastructure treats GET as safe, so **crawlers, browser prefetch and proxy retries** may call it again anytime. `GET /reports/export` would create extra jobs. Use `POST /exports`.
+The filter lives in the URL, so users can share the link and the response can be cached. When filters are deeply nested or the URL gets too long, move to `POST /hotels/search` and accept losing both.
 
 ## Follow-up questions
 
 - **Can GET have a body?** Avoid it; many proxies drop or reject a GET body.
-- **What are HEAD and OPTIONS for?** HEAD fetches headers; OPTIONS is used for CORS preflight.
-- **Trap:** "POST is safer than GET because it hides parameters." Both need HTTPS; they differ in meaning.
+- **What are HEAD and OPTIONS for?** HEAD fetches only the headers. Browsers use OPTIONS for the CORS preflight.
+- **Trap:** Picking POST because it seems to hide the parameters. Without HTTPS, an eavesdropper reads a POST body as easily as a GET URL.

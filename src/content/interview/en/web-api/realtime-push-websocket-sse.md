@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Polling** asks periodically, **long polling** waits until there's news, **SSE** pushes **one way**, **WebSocket** goes **both ways**. At large scale the hard part is **holding connections and fanning out**.
+Polling asks at intervals, long polling holds the request until there's news. SSE lets the server push one way, WebSocket works both ways. With a big audience, the hard part is holding connections and fanning out.
 
 ```mermaid
 flowchart TD
@@ -36,37 +36,33 @@ flowchart TD
   W --> F
 ```
 
-
 **3 points to say:**
 
 1. Polling wastes requests.
 2. SSE is one way, WebSocket two ways.
 3. Separate gateways, fan out through a broker.
 
-## 1. How do the four compare?
+## 1. Polling every 5 seconds with 100,000 viewers
 
-Like checking the post office: polling is running over every hour, long polling is waiting there until a letter comes, SSE is a newspaper subscription to your door, WebSocket is a two-way phone call.
+A score page has 100,000 viewers and each page asks again every 5 seconds, so the server gets 20,000 requests per second. Nearly every answer is "nothing new", and viewers can still be up to 5 seconds behind.
 
-| | Polling | Long polling | SSE | WebSocket |
-|---|---|---|---|---|
-| Direction | Client asks | Client asks | Server → client | Both ways |
-| Delay | Per interval | Near instant | Instant | Instant |
-| Auto reconnect | Not needed | DIY | Built in | DIY |
+Long polling cuts that waste: the server holds the request, answers when there is news, and the client sends the next one. If data tens of seconds old is fine, plain polling is enough and the easiest to build.
 
-## 2. SSE or WebSocket?
+## 2. SSE for scores, WebSocket for chat
 
-- **SSE**: the server only pushes down (scores, notifications, a chatbot typing word by word). Plain HTTP, reconnects with `Last-Event-ID`.
-- **WebSocket**: the client also sends constantly (chat, games).
+Score viewers send nothing up, so choose SSE. It is an HTTP response that stays open while the server keeps writing events. After a network drop the browser reconnects by itself and sends `Last-Event-ID`, so a server that still has the old events can resend what was missed.
 
-## 3. Pushing to hundreds of thousands of viewers?
+In chat or games the client sends constantly. That is when you need WebSocket.
 
-- **Gateways hold connections**, separate from business services.
-- **Updates go through a broker** (Kafka, Redis Pub/Sub); each gateway fans out to its own clients.
-- **Batch updates** every 100–250 ms; drop stale ones for slow clients.
-- **Deploy gradually**; clients reconnect with a random delay.
+## 3. Gateways and a broker for hundreds of thousands of connections
+
+- Gateways only hold connections and run apart from business services.
+- Services publish to Kafka or Redis Pub/Sub. Every gateway receives all updates and passes them to its own clients.
+- Batch updates every 100 to 250 ms; for slow clients, drop old versions and send the latest.
+- Deploy one gateway at a time, and have clients wait a random time before reconnecting.
 
 ## Follow-up questions
 
-- **SSE limits on HTTP/1.1?** Browsers open only about 6 connections per domain; HTTP/2 removes the worry.
-- **Why separate gateways?** "Holding connections" and "business logic" scale independently.
-- **Trap:** "WebSocket always beats SSE." For one-way streams SSE is simpler.
+- **What limits SSE on HTTP/1.1?** Browsers open only about 6 connections per domain, so several tabs use them up. HTTP/2 doesn't have this limit.
+- **Why separate gateways?** So you can deploy business code without dropping connections.
+- **Trap:** Choosing WebSocket for a one-way stream means writing the reconnect and resume logic that SSE already supports.

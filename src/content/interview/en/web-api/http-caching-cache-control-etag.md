@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`Cache-Control`** tells browsers and CDNs **how long and where** a response may be stored. **ETag** is a version number: if nothing changed, the server returns **`304`** with no body.
+`Cache-Control` tells browsers and CDNs where a response may be stored and for how long. Once it expires, the client sends the ETag back, and if nothing changed the server answers `304` with no body.
 
 ```mermaid
 flowchart TD
@@ -35,25 +35,15 @@ flowchart TD
   Q -->|"changed"| O["200 + new ETag"]
 ```
 
-
 **3 points to say:**
 
 1. `no-store` forbids storing.
 2. `no-cache` stores but must revalidate.
 3. Personal data uses `private`.
 
-## 1. The main directives?
+## 1. A `304` response has no body
 
-Like the expiry date on a milk carton: before it, drink it; after it, ask the shop whether it's still fine.
-
-| Directive | Meaning |
-|---|---|
-| `max-age=60` | Use directly for 60 seconds |
-| `public` / `private` | CDN may store / browser only |
-| `no-cache` | May store, must ask again each time |
-| `no-store` | Store nowhere |
-
-## 2. Using ETag in Spring?
+Open the Network tab, reload `/products/42` after more than a minute, and you'll see status `304`. The stored copy is past its 60 seconds, so the browser asks the server again and sends the old ETag in `If-None-Match`. The ETag still matches, so the browser keeps using the copy it has.
 
 ```java
 return ResponseEntity.ok()
@@ -62,14 +52,24 @@ return ResponseEntity.ok()
     .body(p);
 ```
 
-Taking the ETag from a `version` column means the server needn't rebuild the response.
+The ETag here comes from a `version` column. This code still reads `p` from the DB; it only saves writing the JSON and sending the body. To skip a heavy query as well, read just `version` first and call `request.checkNotModified(etag)`.
 
-## 3. Can you cache responses for logged-in users?
+## 2. `Cache-Control` directives
 
-Yes, but with **`private`**. Marking personal data `public` is the classic leak: **the CDN serves user A's profile to user B**.
+| Directive | Meaning |
+|---|---|
+| `max-age=60` | Use directly for 60 seconds, no server call |
+| `public` | CDNs and browsers may both store it |
+| `private` | Only the browser may store it |
+| `no-cache` | May be stored, must be checked before each use |
+| `no-store` | Stored nowhere |
+
+## 3. User profiles must be `private`
+
+`GET /me` returns different data for each person at the same URL. If that response is marked `public`, a CDN can keep user A's profile and serve it to user B. With `private`, only A's browser holds the copy. For balances or identity documents, go straight to `no-store`.
 
 ## Follow-up questions
 
-- **How do you clear a CDN?** Short TTL plus purge, or versioned file names (`app.3f2a.js`).
-- **`Last-Modified` vs ETag?** Time-based with one-second precision; ETag is more exact.
-- **Trap:** "`no-cache` means don't cache." That's `no-store`; `no-cache` stores and revalidates.
+- **How do you clear a CDN?** Keep the TTL short and purge when the data changes. Static files get a name based on their content, like `app.3f2a.js`.
+- **How does `Last-Modified` differ from ETag?** It compares times, to the second. Two edits within one second can only be told apart by an ETag.
+- **Trap:** Using `no-cache` to keep sensitive data from being stored still leaves a copy on the user's machine. To forbid storing, use `no-store`.

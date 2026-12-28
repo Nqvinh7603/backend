@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Polling** hỏi định kỳ, **long polling** chờ tới khi có tin, **SSE** đẩy **một chiều**, **WebSocket** **hai chiều**. Quy mô lớn thì khó ở **giữ kết nối và chia tin**.
+Polling hỏi theo chu kỳ, long polling giữ request tới khi có tin. SSE để server đẩy một chiều, WebSocket cho hai chiều. Đông người xem thì khó ở giữ kết nối và chia tin.
 
 ```mermaid
 flowchart TD
@@ -36,39 +36,33 @@ flowchart TD
   W --> F
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Polling tốn request.
 2. SSE một chiều, WebSocket hai chiều.
 3. Tách gateway, chia tin qua broker.
 
-## 1. Bốn cách so với nhau thế nào?
+## 1. Polling 5 giây với 100.000 người xem
 
-Giống hỏi bưu điện: polling là chạy ra hỏi mỗi giờ, long polling là đứng chờ tới khi có thư, SSE là đăng ký nhận báo về nhà, WebSocket là gọi điện hai chiều.
+Trang tỉ số có 100.000 người mở, mỗi trang hỏi lại sau 5 giây, tức server nhận 20.000 request mỗi giây. Gần như mọi câu trả lời đều là "chưa có gì mới", mà người xem vẫn biết trễ tới 5 giây.
 
-| | Polling | Long polling | SSE | WebSocket |
-|---|---|---|---|---|
-| Chiều | Client hỏi | Client hỏi | Server → client | Hai chiều |
-| Độ trễ | Theo chu kỳ | Gần tức thì | Tức thì | Tức thì |
-| Tự nối lại | Không cần | Tự làm | Có sẵn | Tự làm |
+Long polling bớt phần thừa đó: server giữ request lại, có tin mới trả, rồi client gửi request tiếp. Nếu dữ liệu trễ vài chục giây vẫn ổn thì polling là đủ và dễ làm nhất.
 
-## 2. SSE hay WebSocket?
+## 2. SSE cho tỉ số, WebSocket cho chat
 
-- **SSE**: chỉ cần server đẩy xuống (tỉ số, thông báo, chatbot trả lời từng chữ). HTTP thường, tự nối lại với `Last-Event-ID`.
-- **WebSocket**: client cũng gửi lên liên tục (chat, game).
+Người xem tỉ số không gửi gì lên, nên chọn SSE: một response HTTP không đóng, server ghi thêm từng sự kiện. Mất mạng thì trình duyệt tự nối lại và gửi `Last-Event-ID`, server còn giữ tin cũ thì gửi bù được.
 
-## 3. Đẩy cho hàng trăm nghìn người xem?
+Chat hay game thì client gửi lên liên tục, lúc này mới cần WebSocket.
 
-- **Gateway giữ kết nối** tách khỏi service nghiệp vụ.
-- **Tin cập nhật đi qua broker** (Kafka, Redis Pub/Sub), mỗi gateway chia lại cho client của nó.
-- **Gộp tin** mỗi 100–250 ms; client chậm thì bỏ bản cũ.
-- **Deploy** từ từ, client nối lại có độ trễ ngẫu nhiên.
+## 3. Gateway và broker khi có hàng trăm nghìn kết nối
+
+- Gateway giữ kết nối, tách khỏi service nghiệp vụ.
+- Service gửi tin vào Kafka hoặc Redis Pub/Sub. Gateway nào cũng nhận đủ tin rồi chia cho client của mình.
+- Gộp tin mỗi 100 tới 250 ms; client chậm thì bỏ bản cũ.
+- Deploy từng gateway một, client chờ ngẫu nhiên rồi mới nối lại.
 
 ## Câu hỏi nối tiếp
 
-- **SSE trên HTTP/1.1 có giới hạn gì?** Trình duyệt chỉ mở khoảng 6 kết nối mỗi domain; HTTP/2 thì không lo.
-- **Vì sao tách gateway?** "Giữ kết nối" và "logic nghiệp vụ" scale riêng.
-- **Bẫy:** "WebSocket luôn tốt hơn SSE." Luồng một chiều thì SSE đơn giản hơn.
+- **SSE trên HTTP/1.1 có giới hạn gì?** Trình duyệt chỉ mở khoảng 6 kết nối mỗi domain. HTTP/2 không vướng mức này.
+- **Vì sao tách gateway?** Để deploy code nghiệp vụ mà không làm rớt kết nối.
+- **Bẫy:** Chọn WebSocket cho luồng một chiều thì phải tự viết phần nối lại và gửi bù, những thứ SSE hỗ trợ sẵn.

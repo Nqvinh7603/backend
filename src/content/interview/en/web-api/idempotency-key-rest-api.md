@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The client creates **one unique key** per operation, sends it as **`Idempotency-Key`** and **keeps it on retries**. The server stores it with **`UNIQUE`**, and a repeat **gets the old result back**.
+The client creates one key per operation, sends it in the `Idempotency-Key` header and keeps it on retries. The server stores it in a `UNIQUE` column and, when the key comes back, returns the stored response.
 
 ```mermaid
 flowchart TD
@@ -35,34 +35,34 @@ flowchart TD
   K -->|"still PROCESSING"| C["409"]
 ```
 
-
 **3 points to say:**
 
 1. Create the key when the user clicks.
 2. The server stores the key and the response.
 3. Save it in the same transaction as the business data.
 
-## 1. Why is it needed?
+## 1. A timeout doesn't tell you whether the order exists
 
-Like a parcel tracking number: you can call twice about the same number, and the post office doesn't send a second parcel.
+`POST /orders` takes 3 seconds and the client only waits 2. The client reports an error while the server finishes the order. Resending creates a second order; not resending may lose the order if the first attempt really failed.
 
-On a flaky network the client sends `POST /orders`, times out, and **doesn't know whether the order was created**. Resending without a key creates **a second order**.
+Create the key when the user clicks Order, and the resend carries the same one, so the server recognises the operation. A new key per send would look like a new order.
 
-## 2. How does the server handle it?
+## 2. How the server handles `Idempotency-Key`
 
-1. `INSERT` the key with status `PROCESSING`. Success: this is the first time, carry on.
-2. The key already exists:
-   - Different body from the first time → **`422`**.
-   - Still running → **`409`**.
-   - Finished → return **the stored response as is**.
-3. Create the order and store the response **in one transaction**; keys expire after about **24 hours**.
+First the server `INSERT`s the key with status `PROCESSING` and commits right away. If the insert works, this is the first attempt and processing continues. If it hits the `UNIQUE` constraint, the server reads the existing row:
 
-## 3. A booking example?
+- The body hash differs from the first time: return `422`, since the key was reused for another order.
+- Still `PROCESSING`: return `409`; the client waits and tries again.
+- Already `DONE`: return the stored response as is.
 
-A mobile app retries `POST /bookings` three times with the same `Idempotency-Key`: still **one booking**, and all three get `201` with the same `bookingId`.
+## 3. Save the order and the response in one transaction
+
+Creating the order, storing the response and setting `DONE` must commit together. Split them, and an app that stops in between leaves an order whose key isn't `DONE`.
+
+If the app stops before that commit, the key is stuck in `PROCESSING`. Give that status a time limit so a later attempt can process it again. Keep finished keys for about 24 hours.
 
 ## Follow-up questions
 
-- **Can Redis `SET NX` do it?** For speed, yes, but storing the key in the DB within one transaction is what's certain.
-- **Should keys be tied to the caller?** Yes (`client_id`), to avoid clashes between customers.
-- **Trap:** "`SELECT` the key, then insert." Two concurrent retries both pass; rely on UNIQUE.
+- **Can Redis `SET NX` do it?** Yes, but Redis can't commit together with the DB. When you need certainty, keep the key in the DB.
+- **Should keys be tied to the caller?** Yes, use `UNIQUE (client_id, key)` so two customers' keys never clash.
+- **Trap:** If you `SELECT` the key and then `INSERT` with no `UNIQUE`, two simultaneous retries both find nothing and create two orders.
