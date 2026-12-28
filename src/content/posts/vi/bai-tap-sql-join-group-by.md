@@ -1,6 +1,6 @@
 ---
 title: "Thực hành SQL: JOIN, GROUP BY và bẫy NULL trên database thư viện"
-description: "Vì sao câu SQL chạy không lỗi mà số vẫn sai: LEFT JOIN thành INNER JOIN, COUNT(*) đếm dòng rỗng, NOT IN gặp NULL, điều kiện không dùng được index. Cách duyệt truy vấn AI viết trên database thư viện."
+description: "Báo cáo cuối ngày của thư viện thiếu mất ba nhân viên mà không có lỗi nào hiện ra. Sửa dần một câu SQL để thấy LEFT JOIN mất dòng ở đâu, vì sao đếm rỗng lại ra 1, và vì sao một năm sau nó chạy mất 9 giây."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,18 +13,7 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · **5. Bài tập SQL** · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
-```
-
-- SQL trả lời đúng câu bạn viết, không phải câu bạn định hỏi: query sai vẫn chạy, chỉ số là sai.
-- "Kể cả … chưa có": `LEFT JOIN`, đếm `COUNT(cột_bên_phải)`, điều kiện bảng bên phải đặt trong `ON`.
-- `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau khi tổng hợp.
-- "Chưa từng có": `NOT EXISTS`; `NOT IN` gặp một NULL là trả về rỗng.
-- Đừng bọc cột trong hàm (`DATE(col)`, `DATEDIFF`): viết thành khoảng để dùng được index.
-
-**Đọc tiếp nếu:** bạn sắp duyệt câu báo cáo AI viết, hoặc từng thấy báo cáo thiếu người mà không có lỗi nào.
+`LEFT JOIN` giữ đủ dòng bên trái, nhưng một điều kiện của bảng bên phải đặt trong `WHERE` là đủ làm mất chúng. Đưa điều kiện đó vào `ON`, đếm bằng một cột của bảng bên phải, và để yên cột ngày, đừng bọc nó trong hàm, thì số vừa đúng vừa dùng được index.
 :::
 
 ::::sheet
@@ -96,31 +85,38 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 - Dùng alias của SELECT trong `WHERE`: alias chưa tồn tại.
 ::::
 
-## 1. Vấn đề
-
-Báo cáo cuối ngày AI viết cho thư viện: 12 nhân viên đi làm, bảng "số phiếu hôm nay" chỉ có 9 dòng. Ở báo cáo khác, nhà xuất bản chưa có cuốn nào lại hiện "1 sách". Cả hai câu chạy không lỗi.
-
-## 2. Ý chính
-
-Dòng không khớp sau `LEFT JOIN` mang **NULL** ở bên phải. `WHERE`, `COUNT`, `NOT IN` xử lý NULL theo luật riêng, và câu hỏi bị đổi nghĩa ở đó. Trước khi viết, trả lời: một dòng kết quả là gì, dòng nào **phải** còn kể cả khi không có dữ liệu, mình đang đếm cái gì.
-
-| Bẫy | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Điều kiện bảng phải trong `WHERE` | thiếu người, không bao giờ thấy số 0 | `WHERE` chạy sau JOIN, loại dòng NULL |
-| `COUNT(*)` sau LEFT JOIN | nhóm rỗng hiện 1 | `COUNT(*)` đếm cả dòng toàn NULL |
-| `NOT IN (subquery)` có NULL | kết quả rỗng | `x <> NULL` là UNKNOWN |
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `LEFT JOIN` + điều kiện trong `ON` | giữ mọi dòng bên trái, đếm ra 0 | lọc bảng bên trái (để ở `WHERE`) |
-| `NOT EXISTS` | "chưa từng" có | cần lấy cột của bảng con |
-| `NOT IN (subquery)` | cột con `NOT NULL` | cột con có thể NULL |
-| `DENSE_RANK` | top N giữ người đồng hạng | số suất cố định, cần đúng N dòng |
-
-## 3. Trong SQL
+Thư viện có 12 nhân viên đi làm hôm nay. Báo cáo cuối ngày có 9 dòng. Câu SQL AI viết là đây, chạy trên MySQL, không lỗi, không cảnh báo:
 
 ```sql
--- Lọc bảng bên phải trong ON, đếm cột bên phải, ngày viết thành khoảng
+SELECT e.name, COUNT(*) AS invoices_today
+FROM employee e
+LEFT JOIN book_invoice i ON i.emp_id = e.emp_id
+WHERE DATE(i.date_out) = CURRENT_DATE
+GROUP BY e.emp_id, e.name;
+```
+
+Người viết biết phải dùng `LEFT JOIN` để giữ cả người chưa lập phiếu nào. Vậy mà ba người đó vẫn mất.
+
+## Ba người rơi ở bước WHERE
+
+Database chạy câu lệnh theo thứ tự khác với thứ tự ta viết:
+
+```mermaid
+flowchart LR
+  A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
+```
+
+`LEFT JOIN` làm đúng việc của nó: ba người không có phiếu vẫn còn, các cột của `book_invoice` mang giá trị NULL. Tới `WHERE`, phép so NULL với ngày hôm nay không ra đúng cũng không ra sai, nó ra UNKNOWN, và `WHERE` chỉ giữ những dòng đúng. Vì vậy một điều kiện trên bảng bên phải đặt ở `WHERE` là đủ biến `LEFT JOIN` thành join thường.
+
+Chỗ của điều kiện đó là trong `ON`. Ở đó nó chỉ quyết định phiếu nào được ghép vào, còn nhân viên thì giữ nguyên. Điều kiện trên bảng bên trái, ví dụ chỉ lấy nhân viên ca sáng, vẫn để ở `WHERE`. Còn điều kiện trên kết quả đếm, như "ai lập trên 20 phiếu", phải chờ nhóm xong nên nằm ở `HAVING`.
+
+## Không có phiếu nào mà đếm ra 1
+
+Chuyển điều kiện xong, báo cáo đủ 12 dòng, nhưng ba người kia mỗi người có 1 phiếu. Người ấy vẫn chiếm một dòng sau khi join, dù phần bên phải trống, mà `COUNT(*)` thì đếm dòng. Đếm một cột của bảng bên phải, `COUNT(i.invoice_no)`, thì NULL bị bỏ qua và ra 0. Báo cáo sách theo nhà xuất bản hay sai kiểu này: nhà xuất bản mới ký, chưa có cuốn nào, mà hiện "1 sách".
+
+Câu đã sửa:
+
+```sql
 SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today   -- người không có phiếu: 0
 FROM employee e
 LEFT JOIN book_invoice i
@@ -128,31 +124,33 @@ LEFT JOIN book_invoice i
       AND i.date_out >= CURRENT_DATE
       AND i.date_out <  CURRENT_DATE + INTERVAL 1 DAY
 GROUP BY e.emp_id, e.name;                                       -- 12 dòng
-
--- "Chưa từng mượn": an toàn với NULL
-SELECT m.card_no, m.name
-FROM member m
-WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
 ```
 
-Cú pháp MySQL; PostgreSQL viết `INTERVAL '1 day'`. Ngôn ngữ khác: JPQL `LEFT JOIN … WHERE` hay pandas `merge(how="left")` rồi lọc cũng mất dòng y hệt.
+PostgreSQL thì viết `INTERVAL '1 day'`. Khi duyệt một câu báo cáo, mình tìm chữ "kể cả" trong đề trước. Có chữ đó thì dữ liệu thử phải có một người chưa có gì, vì với dữ liệu đẹp thì bản sai và bản đúng cho ra cùng kết quả.
 
-## 4. Làm việc với AI
+## Một năm sau, chín giây
 
-**Giao cho AI:** bản nháp từ đề và DDL, dữ liệu mẫu có ca biên (nhà xuất bản không sách, phiếu có `card_no` NULL), tóm tắt `EXPLAIN`.
+Trong bản sửa còn một thay đổi nữa: `DATE(i.date_out) = CURRENT_DATE` thành một khoảng từ đầu ngày hôm nay tới trước đầu ngày mai. Kết quả như nhau, khác ở chỗ database có dùng được index hay không.
 
-**Tự kiểm trong code AI viết:**
+Báo cáo "quá hạn hơn 7 ngày" cho thấy cái giá. Lúc ra mắt nó chạy 40 ms. Một năm sau `book_invoice` có 8 triệu dòng, nó mất 9 giây, và `EXPLAIN` ghi `type: ALL`, `rows: 8100000`, tức là đọc cả bảng. Điều kiện của nó là:
 
-- [ ] Đề có "kể cả" thì có `LEFT JOIN`, và không điều kiện nào của bảng bên phải nằm trong `WHERE`.
-- [ ] Sau LEFT JOIN, đếm bằng `COUNT(cột_bên_phải)`.
-- [ ] Không có `NOT IN (SELECT …)` trên cột cho phép NULL.
-- [ ] Không cột nào trong `WHERE` bị bọc trong hàm (**non-sargable**); `EXPLAIN` không quét toàn bảng lớn.
+```sql
+WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
+```
 
-## 5. Bài tập
+Index sắp theo `due_date`. Ở đây cột bị bọc trong hàm, nên database phải tính `DATEDIFF` cho từng dòng rồi mới biết dòng nào cần. Chuyển phép tính sang vế bên kia thì cột đứng một mình:
 
-### Bài 1: Duyệt câu "thành viên chưa từng mượn sách"
+```sql
+WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
+```
 
-AI ghi "chạy trên cả MySQL lẫn PostgreSQL". Trên production nó trả 0 dòng, dù có 300 thẻ chưa mượn. `book_invoice.card_no` cho phép NULL. Tìm lỗi, nêu dữ liệu tối thiểu chứng minh, sửa.
+Thêm index `(return_date, due_date)` rồi xem lại `EXPLAIN`, `type` phải thành `range`. Điều kiện viết để index dùng được như vậy gọi là sargable. Nếu báo cáo đang làm nghẽn cả hệ thống thì chuyển nó sang bản replica trước, sửa câu SQL sau. Index xếp ra sao thì có ở [bài về index và hiệu năng](https://steelreed.com/posts/database-phan-3/).
+
+## Bài tập
+
+### Bài 1: Thành viên chưa từng mượn sách
+
+AI viết câu này, ghi "chạy trên cả MySQL lẫn PostgreSQL". Đúng là chạy, nhưng production trả về 0 dòng, trong khi có 300 thẻ chưa mượn lần nào. Cột `book_invoice.card_no` cho phép NULL. Lỗi ở đâu, cần ít nhất dữ liệu gì để dựng lại, và bạn sửa thế nào?
 
 ```sql
 SELECT m.card_no, m.name
@@ -161,43 +159,26 @@ WHERE m.card_no NOT IN (SELECT card_no FROM book_invoice);
 ```
 
 ::::deep[Lời giải Bài 1]
-Chỉ cần **một** phiếu có `card_no` NULL. `11 NOT IN (10, NULL)` là `11 <> 10 AND 11 <> NULL`, tức `TRUE AND UNKNOWN` = UNKNOWN, và `WHERE` chỉ giữ TRUE. Mọi thẻ đều rơi.
+Chỉ cần một phiếu có `card_no` NULL. Khi đó `11 NOT IN (10, NULL)` nghĩa là `11 <> 10 AND 11 <> NULL`, vế sau là UNKNOWN nên cả biểu thức là UNKNOWN, và thẻ nào cũng bị loại. Dựng lại với hai thành viên 10 và 11, một phiếu của thẻ 10, một phiếu không có thẻ: đúng ra phải thấy thẻ 11, thực tế rỗng.
 
-Dữ liệu: hai thành viên (10, 11), một phiếu của 10, một phiếu `card_no` NULL. Mong đợi thẻ 11; thực tế rỗng.
+```sql
+SELECT m.card_no, m.name
+FROM member m
+WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
+```
 
-Sửa: `NOT EXISTS` (mục 3), hoặc thêm `WHERE card_no IS NOT NULL` vào subquery. Nghiệp vụ cho phép thì thêm `NOT NULL` vào cột.
+`NOT EXISTS` chỉ hỏi có dòng nào khớp không, nên NULL không làm hỏng được. Nếu phiếu nào cũng bắt buộc có thẻ thì đặt luôn `NOT NULL` cho cột.
 ::::
 
-### Bài 2: Chọn câu "top 3 người mượn nhiều nhất"
+### Bài 2: Ba phần quà cho người mượn nhiều nhất
 
-Thư viện tặng quà 3 thành viên mượn nhiều nhất tháng. AI đưa `ORDER BY total DESC LIMIT 3` và `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Số lượt: 41, 38, 38, 38, 30. Chọn, nêu lý do và khi nào lựa chọn đổi.
+Thư viện tặng quà cho 3 thành viên mượn nhiều nhất tháng. Số lượt của năm người đứng đầu là 41, 38, 38, 38, 30. AI đưa hai cách: `ORDER BY total DESC LIMIT 3`, hoặc lấy những ai có `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Bạn chọn cách nào?
 
 ::::deep[Lời giải Bài 2]
-- `LIMIT 3` trả 3 người nhưng chọn tuỳ ý 2 trong 3 người cùng 38; hai lần chạy có thể khác nhau.
-- `DENSE_RANK() <= 3` trả cả 5 người (hạng 1, 2, 2, 2, 3).
-- Đúng 3 suất quà: giữ `LIMIT 3` kèm quy tắc phân hạng do nghiệp vụ chốt, ví dụ `ORDER BY total DESC, first_borrow_at, card_no`. Không có quy tắc thì hỏi lại.
-- Bảng vinh danh "top 3 mức điểm" thì dùng `DENSE_RANK`.
+`LIMIT 3` trả đúng 3 người, nhưng hai trong ba người cùng 38 lượt được chọn tuỳ ý, chạy lại có thể ra người khác. `DENSE_RANK() <= 3` thì trả cả 5 người, vì hạng của họ là 1, 2, 2, 2, 3.
+
+Chỉ có 3 phần quà nên mình dùng `LIMIT 3`, kèm luật phân hạng khi bằng điểm, ví dụ ai mượn trước thì xếp trên: `ORDER BY total DESC, first_borrow_at, card_no`. Luật này phải hỏi thư viện, đừng tự nghĩ ra. Nếu là bảng vinh danh ba mức điểm cao nhất, không giới hạn số người, thì `DENSE_RANK` mới đúng.
 ::::
-
-### Bài 3: Đọc một sự cố
-
-Báo cáo "quá hạn hơn 7 ngày" chạy 40 ms lúc ra mắt. Một năm sau `book_invoice` có 8 triệu dòng, báo cáo mất 9 giây. `EXPLAIN`: `type: ALL`, `rows: 8100000`. Điều kiện: `WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
-
-::::deep[Lời giải Bài 3]
-- **Chẩn đoán:** `DATEDIFF` bọc cột nên non-sargable; có index trên `due_date` cũng không dùng được.
-- **15 phút:** chuyển báo cáo sang read replica hoặc cache kết quả theo giờ.
-- **Sửa gốc:** `i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY`, index ghép `(return_date, due_date)`, kiểm `EXPLAIN` ra `type: range`.
-::::
-
-## Tóm tắt
-
-- Điều kiện của bảng bên phải LEFT JOIN đặt trong `ON`, không trong `WHERE`.
-- Sau LEFT JOIN đếm `COUNT(cột_bên_phải)`.
-- "Chưa từng": `NOT EXISTS`, không `NOT IN` trên cột có NULL.
-- Không bọc cột trong hàm ở `WHERE`; viết thành khoảng, kiểm `EXPLAIN`.
-- Top N cần quy tắc đồng hạng rõ ràng.
-
-Đọc thêm: [Database: bảng và SQL cơ bản](/posts/database).
 
 ## Từ vựng tiếng Anh
 

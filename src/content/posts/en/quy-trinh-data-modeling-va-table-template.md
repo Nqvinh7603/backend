@@ -1,6 +1,6 @@
 ---
 title: "The data modeling process: access patterns, table types, foreign keys and table templates"
-description: "Design a schema from its queries, not from boxes on a diagram: four kinds of tables, when to denormalize, whether to keep foreign keys (with parent-row locking measured on PostgreSQL 16 and MySQL 8.4), where the reference column goes, and a table template with technical columns."
+description: "The schema is textbook clean, yet the page with the 20 latest posts by authors in Singapore misses its target whatever index you add. We start over from the list of queries, get to where a column is worth copying, whether to keep foreign keys, and which columns every table should start with."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,21 +13,7 @@ tags: [data-modeling, access-patterns, foreign-key, denormalization, audit-colum
 > **Data modeling** series: **1. The data modeling process** · [2. JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view) · [3. Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Query list<br/>frequency, p95"] --> T["Group fields into tables"]
-  T --> K["Keys, relations, FKs"]
-  K --> N["Normalise, denormalise where measured"]
-  N --> C["Table template"]
-```
-
-- The query list (frequency, p95) comes **before** the tables: it's the schema's acceptance criterion.
-- Four kinds of table: entity (has a lifecycle), relation (N–M), support (secondary 1–N data), config (rarely changing catalogues).
-- Denormalise when a hot query filters on table A and sorts on table B: 125,000 buffers → 23.
-- Keep foreign keys by default; an InnoDB child insert takes an `S` lock on the parent row, blocking every `UPDATE` to it.
-- Entities get `version`, `created_*`, `updated_*`; append-only ledgers drop `updated_*` and `version`.
-
-**Read on if:** you're about to draw an ERD for a new feature.
+Before drawing tables, write down the queries with how often they run and how long they may take, because an index can only serve a whole query when the filter column and the sort column are in the same table. Normalize and keep foreign keys, and copy a column only where you have measured. On MySQL, remember that inserting a child row locks its parent row until the commit.
 :::
 
 ::::sheet
@@ -95,36 +81,43 @@ updated_by text NOT NULL
 - Checking the parent with `SELECT` then unlocked `INSERT`: orphan rows slip through.
 ::::
 
-## 1. The problem
+A blog with many authors, a proper 3NF schema, drawn in one afternoon. Then a request comes in: a page with the 20 latest posts by authors in Singapore, 300 requests a second, p95 under 50 ms. The query takes 63 ms. You try an index on `author`, then one on `post`, and nothing changes.
 
-A multi-author blog with a 3NF schema. The feed "20 latest posts by authors in Singapore" takes 63 ms against a target of p95 < 50 ms at 300 req/s. No index serves it fully, because it filters on `author` and sorts on `post`.
+It filters by country, and that column is in `author`. It sorts by publication date, and that one is in `post`. An index lives on a single table, so no index can do both. Nobody saw this while drawing, because nobody had written the query down yet.
 
-## 2. Key idea
+## Write the questions first, then draw
 
-The schema is the hardest thing to change. Like building a warehouse: know what gets picked most before placing the shelves.
+```mermaid
+flowchart LR
+  Q["Query list<br/>frequency, p95"] --> T["Group fields into tables"]
+  T --> K["Keys, relations, FKs"]
+  K --> N["Normalise, denormalise where measured"]
+  N --> C["Table template"]
+```
 
-The process: (1) **list the queries and writes** with frequency and target latency; (2) group fields into tables, pick keys; (3) review the normalisation.
+Take a sheet of paper and list what every screen reads and writes, how many times a second, and how slow it may be. These are called access patterns. When the schema is drawn, go down the list and ask which index serves each line. A line without an answer needs more thought, and at this point changing things is still cheap.
 
-| Table kind | Example | Traits |
-| --- | --- | --- |
-| **Entity**: identity and lifecycle | `author`, `post`, `booking` | `status` is a state machine; full technical columns |
-| **Relation**: N–M link | `post_tag (post_id, tag_id)` | composite primary key, just `created_at` |
-| **Support**: secondary 1–N data | `post_revision` | foreign key to the parent entity |
-| **Config**: rarely changing catalogue | `country`, `currency` | read-heavy, cached in the app, natural keys |
+When grouping fields into tables, ask whether the thing has a life of its own. A post or an order has a status that moves from one step to the next, so it needs `status`, `version` and the columns that say who changed it. A join table like `post_tag` only needs a primary key made of its two columns. A post's edit history follows the post. Lists of countries or currencies hardly change, so use their existing codes as keys and let the application cache them.
 
-### 2.1 Normalise or denormalise? Keep the FK or drop it?
+## Copy the country onto the posts
 
-| Decision | Use when | Don't use when |
-| --- | --- | --- |
-| **Normalise** (default) | filtering and sorting on the same table, frequently changing source data | a hot query filters on table A and sorts on table B |
-| **Redundant column** (`post.author_country`) | a measured hot query; rarely changing source; sync and reconciliation in place | "for speed" without measuring |
-| **Keep the FK** (default) | same database, same service; remember to index the FK column | different shards or services, using gh-ost |
+On 100,000 authors and 2 million posts (PostgreSQL 16), the query with `VN` takes only 0.2 ms. The database walks back from the newest post and checks where each author is; 60% of authors are in Vietnam, so 32 posts are enough to find 20. With `SG`, only 0.1% of authors, it has to read about 41,000 posts. Whoever wrote the query tried it with `VN` and saw nothing wrong.
 
-The real cost of an FK is **locking the parent row**: InnoDB holds an `S` lock on the parent record until the child-inserting transaction ends, so every `UPDATE` on the parent waits; PostgreSQL only blocks deletes or key changes. Dropping the FK and checking with `SELECT` then `INSERT` lets races create **orphan rows**.
+Add an `author_country` column to `post` with an index on `(author_country, created_at)`, and the pages it has to read drop from 125,000 to 23, and the time to 0.074 ms.
 
-Update counters atomically: `SET comment_count = comment_count + 1`.
+Every copied column is a promise to keep. When an author moves abroad, who updates the old posts? Copy the column once you can answer that and have a job that compares the two. I also only do it after measuring, and when the source rarely changes. "To make it fast", without a measurement, can wait.
 
-## 3. Worked example: a table template for entities
+## A foreign key locks the parent row
+
+Some people advise dropping all foreign keys to lighten the load. I keep them by default, because they stop even the scripts someone runs by hand. Do index the column; PostgreSQL won't do it for you.
+
+The real cost is on the parent row. When you insert a child, the database has to keep the parent from disappearing before the commit. PostgreSQL takes a very light lock that only blocks deleting the row or changing its key. InnoDB holds a read lock on the whole parent row, so every `UPDATE` to it has to wait, even one that touches an unrelated column. Exercise 1 is such a case.
+
+Drop one only when the two tables live in different databases or services, or when lock contention has been measured and can't be avoided another way. After that, don't assume that a `SELECT` for the parent followed by an `INSERT` is enough; the parent can still be deleted between the two. You need a job that looks for orphan rows.
+
+## Columns every table starts with
+
+For a table with a life of its own, begin with this frame and take things away:
 
 ```sql
 CREATE TABLE app_user (
@@ -145,65 +138,31 @@ CREATE TABLE app_user (
 -- Append-only tables (ledgers, event logs): drop updated_*, version; a trigger blocks UPDATE/DELETE
 ```
 
-Each column has one job; drop the ones you don't need. For 1–1 relations, **the entity created later holds the reference to the one created earlier**, with `UNIQUE`.
+Spring Data can fill in the last four columns, but it needs `@EnableJpaAuditing`, the `AuditingEntityListener` on the entity, and an `AuditorAware` bean for the name. Miss one piece and the column isn't filled, without any error; here `NOT NULL` helps you notice early. A hand-written `UPDATE` goes around the mechanism too.
 
-::::deep[PostgreSQL measurements and Spring Data auditing]
-Q1 over 100,000 authors and 2 million posts (PostgreSQL 16):
+When two tables are linked 1-1, the one that comes into being later holds the foreign key: `payment_txn` points at `order`, with a `UNIQUE`. A new kind of payment then never touches the orders table.
 
-| Approach | Country | Buffers read | Time |
-| --- | --- | --- | --- |
-| JOIN, filter on `author` | `VN` (60% of authors) | read 32 posts | 0.2 ms |
-| JOIN, filter on `author` | `SG` (0.1%) | 125,000 | **63 ms** |
-| `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0.074 ms |
+## Exercises
 
-PostgreSQL walks the `post (created_at)` index backwards and checks each author; for `SG` it reads ~41,000 posts to collect 20 rows. Latency depends on the parameter value.
+### Exercise 1: The job that can't update a merchant
 
-- **Spring Data auditing**: `@CreatedDate` and `@LastModifiedDate` need `@EntityListeners(AuditingEntityListener.class)` and `@EnableJpaAuditing`; `@CreatedBy` also needs an `AuditorAware<T>` bean. Miss one and the column is silently `null`; hand-written `@Modifying` updates skip auditing too.
-- **`ON DELETE CASCADE`** can drag millions of rows into one transaction; for big data use soft deletes or batched deletes.
-- **NoSQL** also starts from access patterns, it just groups data by how it's read from the outset.
-::::
-
-## 4. Working with AI
-
-**Delegate to AI:** DDL, Flyway migrations, `updated_at` triggers, reconciliation jobs.
-
-**Check yourself:**
-
-- [ ] There's a query list with frequency and p95 before any tables.
-- [ ] Every redundant column has a measured query, one sync mechanism and a reconciliation job.
-- [ ] FKs are indexed; dropped FKs have a reason (different shards, gh-ost, measured lock contention).
-
-## 5. Exercises
-
-### Exercise 1: Read a parent-row lock incident
-
-MySQL 8.4. A big merchant receives 2,000 orders/minute; each inserts an `order` (FK to `merchant`) in a ~300 ms transaction. A job updating `merchant.last_order_at` keeps failing with error 1205 (lock wait timeout), with occasional deadlocks. AI suggests "raise `innodb_lock_wait_timeout` to 120". Diagnose and propose.
+MySQL 8.4. A big merchant receives 2,000 orders a minute; each one inserts an `order` row with a foreign key to `merchant`, in a transaction of about 300 ms. A job that updates `merchant.last_order_at` keeps getting error 1205 (waited too long for a lock), and now and then a deadlock. The AI suggests raising `innodb_lock_wait_timeout` to 120. What do you say?
 
 ::::deep[Solution to Exercise 1]
-- **Diagnosis:** InnoDB holds `S,REC_NOT_GAP` on the `merchant` row until each order-inserting transaction ends. There's always an uncommitted order, so `UPDATE merchant` never gets its X lock. A longer timeout just makes the job hang longer.
-- **Now:** shorten the ordering transaction (move I/O out); move `last_order_at` to a separate `merchant_stats` table that isn't the FK's parent row.
-- **Consider:** if contention is still measurable after the split, drop the `order → merchant` FK and add an orphan-finding job. On PostgreSQL a non-key `UPDATE` runs immediately, so this doesn't happen.
+Each transaction that inserts an order holds a read lock on the `merchant` row until it commits. 2,000 orders a minute is about 33 a second, each holding it for 0.3 seconds, so at any moment some 10 transactions have it. The job needs a write lock and can't get in. A longer timeout only makes it hang longer.
+
+Move `last_order_at` to a `merchant_stats` table, whose rows are nobody's parent. Shorten the ordering transaction by moving outside calls out of it. Then measure again, and only if there is still contention think about dropping the foreign key, together with a job that finds orphan orders. On PostgreSQL this doesn't happen, because updating an ordinary column doesn't conflict with the lock the child rows hold.
 ::::
 
-### Exercise 2: Comment counter: trigger or same transaction?
+### Exercise 2: Counting comments with a trigger
 
-AI added an `AFTER INSERT ON comment` trigger doing `post.comment_count = comment_count + 1`, noting "perfectly consistent". A hot post gets 200 comments/second. What's the problem? When would you choose differently?
+The AI adds a trigger: for each new comment, `post.comment_count = comment_count + 1`, "perfectly consistent". A hot post gets 200 comments a second. Is there a problem?
 
 ::::deep[Solution to Exercise 2]
-- It's consistent, but every comment insert competes for the hot `post` row's lock: 200 comments/second queue on one row. The trigger is also hidden logic, hard to debug, and misses soft deletes without an `AFTER UPDATE`.
-- Few hot posts: doing it in the same transaction (`SET comment_count = comment_count + 1`) is clearer than a trigger.
-- Hot posts: asynchronous events (outbox) batched every few seconds, accepting a few seconds of lag; or split the counter into N rows summed on read. Always reconcile against `count(*)`.
+The number is right, but every comment on the hot post has to wait at that one `post` row. The trigger is also out of sight, so someone reading the Java code doesn't know it runs, and if comments are soft deleted it doesn't subtract.
+
+For most posts I would write that increment in the transaction that adds the comment, where everyone can see it. For a hot post, send an event and add the counts up every few seconds, accepting a number that is a few seconds behind. Either way you need a job that compares it with `count(*)`.
 ::::
-
-## Summary
-
-- The query list comes before the tables.
-- Four kinds of table: entity, relation, support, config.
-- Normalise by default; denormalise where measured, with sync and reconciliation.
-- Keep FKs by default; remember InnoDB's `S` lock on the parent row.
-- Entities get technical columns; append-only tables have no `updated_*`.
-
-Next: [Part 2: JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## Useful phrases for interviews
 

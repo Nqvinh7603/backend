@@ -1,6 +1,6 @@
 ---
 title: "SQL practice: joins, GROUP BY and NULL traps on a library database"
-description: "Why a SQL query runs without errors and still gives wrong numbers: a LEFT JOIN that became an INNER JOIN, COUNT(*) counting empty rows, NOT IN meeting a NULL, a predicate that can't use an index. How to review AI-written queries on a library database."
+description: "A library's end-of-day report is missing three members of staff, and nothing reported an error. We fix one SQL query step by step to see where a LEFT JOIN loses rows, why counting nothing gives 1, and why the same report takes 9 seconds a year later."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,18 +13,7 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · **5. SQL exercises** · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
-```
-
-- SQL answers the question you wrote, not the one you meant: a wrong query still runs, only the numbers are wrong.
-- "Including … with none": `LEFT JOIN`, count `COUNT(right_column)`, put right-table conditions in `ON`.
-- `WHERE` filters rows before grouping, `HAVING` filters groups after aggregation.
-- "Never had": `NOT EXISTS`; `NOT IN` that meets one NULL returns nothing.
-- Don't wrap columns in functions (`DATE(col)`, `DATEDIFF`): write a range so an index can be used.
-
-**Read on if:** you're about to review a report query an AI wrote, or you've seen a report silently missing people.
+A `LEFT JOIN` keeps every row on the left, but one condition on the right-hand table in `WHERE` is enough to lose them. Move that condition into `ON`, count a column of the right-hand table, and leave the date column bare instead of wrapping it in a function. The numbers are then right and an index can be used.
 :::
 
 ::::sheet
@@ -96,31 +85,38 @@ Wrapping a column in a function (`DATE(col)`, `DATEDIFF`) makes the condition **
 - Using a SELECT alias in `WHERE`: it doesn't exist yet.
 ::::
 
-## 1. The problem
-
-An AI-written end-of-day report for a library: 12 staff worked, but the "invoices today" table has only 9 rows. In another report, a publisher with no books shows "1 book". Both queries run without errors.
-
-## 2. Key idea
-
-Unmatched rows after a `LEFT JOIN` carry **NULL** on the right side. `WHERE`, `COUNT` and `NOT IN` treat NULL by their own rules, and that's where the question changes meaning. Before writing, answer: what is one result row, which rows **must** stay even with no data, what am I counting.
-
-| Trap | Symptom | Root cause |
-| --- | --- | --- |
-| Right-table condition in `WHERE` | people missing, never a 0 | `WHERE` runs after the JOIN and drops NULL rows |
-| `COUNT(*)` after LEFT JOIN | empty group shows 1 | `COUNT(*)` counts the all-NULL row |
-| `NOT IN (subquery)` with a NULL | empty result | `x <> NULL` is UNKNOWN |
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| `LEFT JOIN` + condition in `ON` | keep every left row, count 0 | filtering the left table (that's `WHERE`) |
-| `NOT EXISTS` | "never had" | you need child-table columns |
-| `NOT IN (subquery)` | the child column is `NOT NULL` | the child column can be NULL |
-| `DENSE_RANK` | top N keeping ties | fixed number of slots, exactly N rows |
-
-## 3. In SQL
+Twelve people worked at the library today. The end-of-day report has 9 rows. This is the SQL an AI wrote for it, on MySQL, with no error and no warning:
 
 ```sql
--- Filter the right table in ON, count a right column, write dates as a range
+SELECT e.name, COUNT(*) AS invoices_today
+FROM employee e
+LEFT JOIN book_invoice i ON i.emp_id = e.emp_id
+WHERE DATE(i.date_out) = CURRENT_DATE
+GROUP BY e.emp_id, e.name;
+```
+
+Whoever wrote it knew to use a `LEFT JOIN` so that people without invoices would stay. Three of them are gone anyway.
+
+## Three people fall out at WHERE
+
+The database runs a statement in a different order from the one we write:
+
+```mermaid
+flowchart LR
+  A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
+```
+
+The `LEFT JOIN` did its job: the three people without invoices are still there, with NULL in every `book_invoice` column. Then comes `WHERE`. Comparing NULL with today's date is neither true nor false, it is UNKNOWN, and `WHERE` keeps only the rows that are true. So one condition on the right-hand table in `WHERE` is enough to turn a `LEFT JOIN` into an ordinary join.
+
+That condition belongs in `ON`. There it only decides which invoices get attached, and the employees stay as they are. A condition on the left-hand table, such as only the morning shift, still goes in `WHERE`. A condition on the count itself, like "who issued more than 20", has to wait until the groups exist, so it goes in `HAVING`.
+
+## No invoices, and the count says 1
+
+With the condition moved, the report has all 12 rows, but those three people now have 1 invoice each. They still take up one row after the join even though its right side is empty, and `COUNT(*)` counts rows. Count a column of the right-hand table instead, `COUNT(i.invoice_no)`, and the NULL is skipped, giving 0. Reports of books per publisher often go wrong this way: a publisher who has just signed and has no books yet shows "1 book".
+
+The corrected query:
+
+```sql
 SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today   -- no invoices: 0
 FROM employee e
 LEFT JOIN book_invoice i
@@ -128,31 +124,33 @@ LEFT JOIN book_invoice i
       AND i.date_out >= CURRENT_DATE
       AND i.date_out <  CURRENT_DATE + INTERVAL 1 DAY
 GROUP BY e.emp_id, e.name;                                       -- 12 rows
-
--- "Never borrowed": NULL-safe
-SELECT m.card_no, m.name
-FROM member m
-WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
 ```
 
-MySQL syntax; PostgreSQL writes `INTERVAL '1 day'`. Other languages: JPQL `LEFT JOIN … WHERE` or pandas `merge(how="left")` then filtering lose rows the same way.
+PostgreSQL writes `INTERVAL '1 day'`. When I review a report query, I first look for the word "including" in the request. If it's there, the test data needs someone who has nothing yet, because on tidy data the wrong version and the right one give the same result.
 
-## 4. Working with AI
+## A year later, nine seconds
 
-**Hand to AI:** a draft from the task and DDL, sample data with edge cases (a publisher with no books, an invoice with NULL `card_no`), summarizing `EXPLAIN`.
+The corrected version has one more change: `DATE(i.date_out) = CURRENT_DATE` became a range from the start of today up to the start of tomorrow. The result is the same. The difference is whether the database can use an index.
 
-**Check yourself in AI-written code:**
+The "overdue by more than 7 days" report shows what that costs. It ran in 40 ms at launch. A year later `book_invoice` has 8 million rows, the report takes 9 seconds, and `EXPLAIN` says `type: ALL`, `rows: 8100000`, meaning it reads the whole table. Its condition is:
 
-- [ ] "Including" in the task means a `LEFT JOIN`, and no right-table condition sits in `WHERE`.
-- [ ] After a LEFT JOIN, count with `COUNT(right_column)`.
-- [ ] No `NOT IN (SELECT …)` on a nullable column.
-- [ ] No column in `WHERE` is wrapped in a function (**non-sargable**); `EXPLAIN` shows no full scan of a big table.
+```sql
+WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7
+```
 
-## 5. Exercises
+An index is sorted by `due_date`. Here the column is wrapped in a function, so the database has to compute `DATEDIFF` for every row before it knows which ones it needs. Move the arithmetic to the other side and the column stands alone:
 
-### Exercise 1: Review "members who never borrowed"
+```sql
+WHERE i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY
+```
 
-The AI says "works on both MySQL and PostgreSQL". In production it returns 0 rows, though 300 cards never borrowed. `book_invoice.card_no` is nullable. Find the bug, give the smallest data that proves it, fix it.
+Add an index on `(return_date, due_date)` and look at `EXPLAIN` again; `type` should become `range`. A condition written so that an index can serve it is called sargable. If the report is choking the whole system right now, move it to a replica first and fix the SQL afterwards. How an index is laid out is covered in [the post on indexes and performance](https://steelreed.com/en/posts/database-phan-3/).
+
+## Exercises
+
+### Exercise 1: Members who never borrowed
+
+The AI wrote this and says it "works on both MySQL and PostgreSQL". It does run, but production returns 0 rows although 300 cards have never been used. The column `book_invoice.card_no` allows NULL. Where is the bug, what is the least data you need to reproduce it, and how do you fix it?
 
 ```sql
 SELECT m.card_no, m.name
@@ -161,43 +159,26 @@ WHERE m.card_no NOT IN (SELECT card_no FROM book_invoice);
 ```
 
 ::::deep[Solution 1]
-**One** invoice with a NULL `card_no` is enough. `11 NOT IN (10, NULL)` is `11 <> 10 AND 11 <> NULL`, i.e. `TRUE AND UNKNOWN` = UNKNOWN, and `WHERE` keeps only TRUE. Every card drops out.
+One invoice with a NULL `card_no` is all it takes. `11 NOT IN (10, NULL)` means `11 <> 10 AND 11 <> NULL`; the second half is UNKNOWN, so the whole expression is UNKNOWN and every card is dropped. To reproduce it, take two members, 10 and 11, one invoice for card 10 and one invoice with no card. You should see card 11, and you get nothing.
 
-Data: two members (10, 11), one invoice for 10, one with NULL `card_no`. Expected card 11; actual empty.
+```sql
+SELECT m.card_no, m.name
+FROM member m
+WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
+```
 
-Fix: `NOT EXISTS` (section 3), or add `WHERE card_no IS NOT NULL` to the subquery. If the business allows, make the column `NOT NULL`.
+`NOT EXISTS` only asks whether a matching row is there, so a NULL can't spoil it. If every invoice must have a card, also make the column `NOT NULL`.
 ::::
 
-### Exercise 2: Choose a "top 3 borrowers" query
+### Exercise 2: Three gifts for the top borrowers
 
-The library gives gifts to the 3 members who borrowed most this month. The AI offers `ORDER BY total DESC LIMIT 3` and `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Counts: 41, 38, 38, 38, 30. Pick one, give the reason and when the choice flips.
+The library gives a gift to the 3 members who borrowed most this month. The top five have 41, 38, 38, 38 and 30 loans. The AI offers two ways: `ORDER BY total DESC LIMIT 3`, or everyone with `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Which one do you choose?
 
 ::::deep[Solution 2]
-- `LIMIT 3` returns 3 people but picks 2 of the three 38s arbitrarily; two runs can differ.
-- `DENSE_RANK() <= 3` returns all 5 (ranks 1, 2, 2, 2, 3).
-- Exactly 3 gifts: keep `LIMIT 3` with a tie-break rule the business decides, e.g. `ORDER BY total DESC, first_borrow_at, card_no`. No rule means asking, not letting the database decide.
-- A "top 3 score levels" honor board uses `DENSE_RANK`.
+`LIMIT 3` returns exactly 3 people, but two of the three with 38 loans are picked arbitrarily, and another run may pick others. `DENSE_RANK() <= 3` returns all 5, because their ranks are 1, 2, 2, 2, 3.
+
+There are only 3 gifts, so I would use `LIMIT 3` with a rule for ties, for example whoever borrowed first ranks higher: `ORDER BY total DESC, first_borrow_at, card_no`. Ask the library for that rule, don't make one up. If it were an honor board for the three highest scores with no limit on people, `DENSE_RANK` would be the right one.
 ::::
-
-### Exercise 3: Read an incident
-
-The "overdue by more than 7 days" report ran in 40 ms at launch. A year later `book_invoice` has 8 million rows and the report takes 9 seconds. `EXPLAIN`: `type: ALL`, `rows: 8100000`. Condition: `WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7`. Diagnose it, say what to do in 15 minutes, fix the root cause.
-
-::::deep[Solution 3]
-- **Diagnosis:** `DATEDIFF` wraps the column, making it non-sargable; an index on `due_date` can't be used.
-- **15 minutes:** move the report to a read replica or cache the result hourly.
-- **Root fix:** `i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY`, a composite index `(return_date, due_date)`, and check `EXPLAIN` shows `type: range`.
-::::
-
-## Summary
-
-- Right-table conditions of a LEFT JOIN go in `ON`, not `WHERE`.
-- After a LEFT JOIN, count `COUNT(right_column)`.
-- "Never": `NOT EXISTS`, not `NOT IN` on a nullable column.
-- Don't wrap columns in functions in `WHERE`; write ranges, check `EXPLAIN`.
-- Top N needs an explicit tie rule.
-
-Further reading: [Database: tables and basic SQL](/en/posts/database).
 
 ## Useful phrases for interviews
 

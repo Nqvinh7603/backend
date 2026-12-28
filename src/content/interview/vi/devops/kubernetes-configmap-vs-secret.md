@@ -54,7 +54,7 @@ envFrom:
 Không. Kubernetes không restart pod khi ConfigMap đổi. Cách hay dùng:
 
 - `kubectl rollout restart deployment/order` sau khi sửa.
-- Helm, Kustomize đặt **hash của config** vào annotation pod: config đổi là rollout.
+- Helm ghi **hash của config** vào annotation của pod, Kustomize gắn hash vào tên ConfigMap: config đổi là rollout.
 - ConfigMap `immutable: true` kèm tên theo phiên bản (`order-config-v7`): rollback dễ, không sửa nhầm.
 
 ## 3. Secret an toàn tới đâu?

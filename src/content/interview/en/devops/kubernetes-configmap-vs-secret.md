@@ -54,7 +54,7 @@ envFrom:
 No. Kubernetes doesn't restart pods when a ConfigMap changes. Common fixes:
 
 - `kubectl rollout restart deployment/order` after editing.
-- Helm or Kustomize put a **hash of the config** in a pod annotation: a config change means a rollout.
+- Helm charts put a **hash of the config** in a pod annotation, Kustomize adds it to the ConfigMap name: a config change means a rollout.
 - `immutable: true` ConfigMaps with versioned names (`order-config-v7`): easy rollback, no accidental edits.
 
 ## 3. How safe is a Secret?

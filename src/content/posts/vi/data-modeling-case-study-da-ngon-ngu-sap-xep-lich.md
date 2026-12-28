@@ -1,6 +1,6 @@
 ---
 title: "Case study data modeling: đa ngôn ngữ, sắp xếp, lịch phòng, lịch hẹn, tag và báo cáo"
-description: "Sáu bài toán mô hình hoá dữ liệu hay gặp, mỗi bài có constraint, phương án, lựa chọn và lỗi thường gặp, kèm SQL đã chạy trên PostgreSQL 16 và MySQL 8.4: bản dịch, thứ tự kéo thả, lịch trống homestay, sự kiện lặp qua DST, tag và đếm click."
+description: "Làm một app cho thuê homestay và đi qua sáu màn hình của nó: tên phòng hai thứ tiếng, kéo ảnh, lịch trống, lịch họp lặp với đồng nghiệp ở Berlin, tag và số lượt xem. Màn nào cũng có một cách lưu trông ổn cho tới ngày nó hỏng."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,23 +13,7 @@ tags: [data-modeling, i18n-schema, fractional-indexing, availability-calendar, r
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · [2. Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view) · **3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo**
 
 :::summary
-```mermaid
-flowchart LR
-  CS["Case study"] --> T["Bản dịch: JSON hoặc bảng dịch"]
-  CS --> K["Kéo thả: khoảng trống / khoá chuỗi"]
-  CS --> H["Homestay: một dòng mỗi ngày"]
-  CS --> R["Lịch lặp: local + IANA + RRULE"]
-  CS --> TG["Tag: bảng N–N"]
-  CS --> CL["Click: tổng hợp theo phút"]
-```
-
-- Bản dịch: chỉ hiển thị thì cột JSON, có quy trình dịch thì bảng dịch.
-- Kéo thả: số có khoảng trống + đánh số lại, hoặc khoá chuỗi; số thực không cứu được.
-- Homestay: mỗi ngày một dòng; đặt phòng là UPDATE có điều kiện, **kiểm tra số dòng**.
-- Lịch lặp: giờ địa phương + ID múi giờ IANA + RRULE, không cộng ngày vào UTC.
-- Trường JSON lọt vào `WHERE` là dấu hiệu nó muốn thành cột.
-
-**Đọc tiếp nếu:** bạn sắp thiết kế bảng cho bản dịch, thứ tự kéo thả, lịch đặt chỗ, sự kiện lặp, tag hay dashboard đếm.
+Với mỗi màn hình, hỏi câu truy vấn nào chạy nhiều nhất và điều gì không được phép sai, rồi chọn cách lưu theo hai câu trả lời đó. Đặt nhiều đêm thì phải đếm số dòng vừa sửa, lịch lặp thì lưu giờ địa phương kèm tên múi giờ, còn vị trí kéo thả thì đừng trông vào số thực. Trường JSON nào bắt đầu được lọc trong `WHERE` thì nên thành cột.
 :::
 
 ::::sheet
@@ -97,31 +81,38 @@ Bảng N–N là **nguồn sự thật** cho tag; dashboard đọc **bảng tổ
 - Dùng HyperLogLog để tính tổng click: HLL đếm phần tử khác nhau.
 ::::
 
-## 1. Vấn đề
+Bạn nhận một app cho thuê homestay với danh sách việc có vẻ nhỏ: tên phòng hiện tiếng Việt và tiếng Anh, chủ nhà kéo ảnh để sắp lại, khách xem phòng trống, team họp đều mỗi tuần, phòng gắn tag, và một dashboard lượt xem. Màn nào cũng có người từng làm hỏng, nên mình đi lần lượt.
 
-Lịch họp 9:00 thứ Hai giờ Berlin sinh bằng cách cộng 7 ngày vào UTC. Test ở Việt Nam xanh vì `Asia/Ho_Chi_Minh` không có giờ mùa hè. Từ 29/3/2027, đồng nghiệp ở Berlin thấy cuộc họp nhảy sang 10:00.
+## Tên phòng có hai thứ tiếng
 
-## 2. Ý chính
+Trang chi tiết đọc một ngôn ngữ, thiếu thì lấy tiếng Anh. Tên và mô tả luôn được đọc cùng nhau, không ai lọc theo chúng, nên một cột JSON `{"vi": ..., "en": ...}` là đủ. Nhớ bắt buộc phải có ngôn ngữ dự phòng, bằng `CHECK (title ? 'en')`.
 
-Chọn mô hình làm rẻ **truy vấn chạy nhiều nhất** mà vẫn để database giữ được **constraint phải giữ**.
+Ngày có người dịch riêng, có người duyệt, bạn sẽ cần biết bản tiếng Anh dịch từ bản tiếng Việt nào và đã cũ chưa. JSON không có chỗ ghi chuyện đó. Lúc ấy chuyển sang bảng dịch, mỗi ngôn ngữ một dòng, có trạng thái và ngày sửa.
 
-| Bài toán | Truy vấn chính | Chọn | Bẫy |
-| --- | --- | --- | --- |
-| Bản dịch | đọc một ngôn ngữ, fallback | cột JSON `{"vi","en"}`; có quy trình dịch thì bảng dịch | JSON không biết bản dịch nào đã cũ |
-| Kéo thả | `ORDER BY position` | số có khoảng trống (1000, 2000), vị trí mới `(trên + dưới) / 2`; hết khe thì đánh số lại | `DOUBLE` chỉ thêm ~43 lần chia đôi rồi trùng |
-| Lịch homestay | "trống đủ 3 đêm từ 24/12" | mỗi (homestay, ngày) một dòng, partial index ngày trống | đặt nhiều đêm không kiểm số dòng: giữ phòng lẻ |
-| Sự kiện lặp | "sự kiện tuần này" | RRULE + giờ địa phương + IANA, sinh sẵn buổi thành `timestamptz` | cộng ngày vào UTC lệch khi qua DST |
-| Tag | tag của một bài | bảng N–N làm nguồn sự thật | mảng + GIN: đổi tên tag viết lại 60.000 dòng |
-| Tổng click | tổng 24 giờ, mở hàng trăm lần/phút | bảng tổng hợp theo phút (1,2 ms thay 200 ms) | HyperLogLog đếm số người khác nhau, không đếm tổng |
+Tag của phòng thì để bảng nối ngay từ đầu. Lưu thành mảng đọc nhanh, nhưng một hôm đổi tên tag là phải viết lại 60.000 dòng, 297 ms so với 2 ms, và không có khoá ngoại nào giữ cho tag khỏi sai chính tả.
 
-### 2.1 Khi nào dùng cột JSON?
+## Kéo ảnh số 5 lên giữa ảnh 1 và ảnh 2
 
-| | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Cột JSON | đọc cùng nhau, ít constraint: bản dịch hiển thị, payload đối tác | tiền, trạng thái quy trình, tag có vòng đời |
-| Cột thường hoặc bảng riêng | cần FK, UNIQUE, cập nhật từng phần, lọc trong `WHERE` | thuộc tính mở rộng mỗi dòng mỗi khác |
+Đánh số 1, 2, 3 thì mỗi lần kéo phải sửa mọi ảnh phía sau. Đánh cách quãng, 1000, 2000, 3000, thì ảnh được kéo nhận số 1500 và chỉ một dòng bị ghi. Khe nào hết chỗ thì đánh số lại cả album, vài chục ảnh thôi nên không đáng lo.
 
-## 3. Trong SQL
+Danh sách dài và nhiều người cùng kéo thì dùng khoá chuỗi: giữa hai chuỗi luôn đặt được một chuỗi nữa, chỉ dài dần ra. Cột đó phải so theo từng byte, `COLLATE "C"` ở PostgreSQL hay `ascii_bin` ở MySQL, kẻo database sắp một kiểu, ứng dụng sắp một kiểu.
+
+## Trống đủ ba đêm
+
+Khách tìm phòng từ 24/12, ở ba đêm. Mỗi phòng mỗi ngày một dòng là dễ nhất: giá từng ngày nằm ngay đó, tìm phòng trống là đếm dòng. Chỗ hay sai là lúc đặt:
+
+```sql
+-- Homestay: đặt 3 đêm, phải đúng 3 dòng, không thì ROLLBACK
+UPDATE homestay_availability SET status = 'BOOKED', booking_id = 101
+WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27'
+  AND status = 'OPEN';
+```
+
+Nếu đêm 25 vừa có người lấy, câu này sửa 2 dòng và không báo lỗi. Khách nhận được đêm 24 và đêm 26. Code phải so số dòng với số đêm rồi rollback khi thiếu. Test cho màn này là hai khách giành nhau một đêm ở giữa.
+
+## Chín giờ sáng thứ Hai ở Berlin
+
+Team họp với đồng nghiệp ở Berlin lúc 9:00 thứ Hai hằng tuần. Code lấy buổi đầu, đổi ra UTC, rồi cộng 7 ngày cho mỗi buổi sau. Test ở Việt Nam luôn xanh, vì Việt Nam không có giờ mùa hè. Từ 29/3/2027, ở Berlin cuộc họp nhảy sang 10:00.
 
 ```sql
 -- Sai: cộng 7 ngày vào thời điểm UTC
@@ -133,41 +124,26 @@ FROM generate_series(timestamptz '2027-03-15 08:00+00', timestamptz '2027-04-05 
 SELECT l AT TIME ZONE 'Europe/Berlin'
 FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00', interval '7 days') l;
 -- 08:00Z, 08:00Z, 07:00Z, 07:00Z   ← luôn 09:00 ở Berlin
-
--- Homestay: đặt 3 đêm, phải đúng 3 dòng, không thì ROLLBACK
-UPDATE homestay_availability SET status = 'BOOKED', booking_id = 101
-WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27'
-  AND status = 'OPEN';
 ```
 
-Lưu `timestamp` không offset cộng ID múi giờ IANA (không lưu `+07:00`).
+Người ta hẹn nhau bằng giờ trên đồng hồ, nên hãy lưu đúng thứ đó: giờ địa phương, tên múi giờ `Europe/Berlin` và quy tắc lặp (RRULE). Đừng lưu `+01:00`, vì con số ấy đổi hai lần một năm. Để hỏi nhanh "tuần này có gì", một job sinh sẵn các buổi vài tháng tới, kèm một bảng ghi những buổi bị dời hoặc huỷ. Test phải đi qua ngày đổi giờ của một nơi có đổi giờ.
 
-::::deep[Khoá chuỗi, ngoại lệ lịch lặp và bảng tổng hợp]
-- **Khoá chuỗi** (fractional indexing, kiểu LexoRank): sinh chuỗi nằm giữa hai chuỗi, không bao giờ hết khe, chỉ dài dần. Cột phải so theo collation `"C"` (PostgreSQL) hoặc `ascii_bin` (MySQL), không thì DB và app sắp khác nhau.
-- **Sự kiện lặp** cần thêm bảng ngoại lệ (buổi bị dời, huỷ) và job sinh tiếp khi hết cửa sổ. Giờ không tồn tại (02:30 ngày chuyển giờ) phải có quy tắc: dời sang giờ hợp lệ kế tiếp.
-- **Bảng tổng hợp theo phút**: job mỗi phút tính lại 5 phút gần nhất bằng upsert, nên idempotent và bắt được click đến muộn.
-- **Tag**: muốn đọc nhanh thì thêm cột mảng làm bản denormalized, cập nhật từ bảng N–N.
-::::
+## Dashboard mở vài trăm lần mỗi phút
 
-## 4. Làm việc với AI
+Đếm lượt xem 24 giờ bằng `count(*)` mất 180 tới 270 ms, và ai mở dashboard cũng đếm lại từ đầu. Gom sẵn theo phút vào một bảng riêng thì còn 1,2 ms, đổi lại số chậm khoảng một phút. Job gom chạy mỗi phút, tính lại 5 phút gần nhất rồi ghi đè, nên chạy hai lần không sao và lượt xem tới muộn vẫn được tính.
 
-**Giao cho AI:** DDL từ đề bài, dữ liệu mẫu cỡ thật (300.000 dòng), `EXPLAIN ANALYZE` so hai phương án, test qua ngày chuyển giờ.
+Có thể bạn được khuyên dùng HyperLogLog. Nó ước lượng số người khác nhau, không phải tổng lượt, hỏi lại xem dashboard cần số nào.
 
-**Tự kiểm trong code AI viết:**
+Nhìn lại thì JSON chỉ được dùng ở tên phòng, nơi dữ liệu đọc cùng nhau và ít ràng buộc. Tiền, trạng thái, tag đều cần database canh giúp nên ở cột hoặc bảng riêng. [Phần 2](https://steelreed.com/posts/json-ddl-online-kieu-du-lieu-va-view/) nói cách thêm cột khi bảng đã lớn.
 
-- [ ] Constraint quan trọng nằm ở database (primary key, UNIQUE, exclusion), không chỉ trong code.
-- [ ] Đặt nhiều dòng một lần có so số dòng cập nhật.
-- [ ] Giờ lặp lưu theo giờ địa phương + IANA; có test với múi giờ có DST.
-- [ ] Trường JSON không xuất hiện trong `WHERE` mà thiếu index.
+## Bài tập
 
-## 5. Bài tập
+### Bài 1: Chia đôi mãi được không
 
-### Bài 1: Duyệt cột vị trí kéo thả
-
-AI thiết kế `task(id, list_id, position DOUBLE PRECISION)`, mô tả "luôn chia đôi được, không bao giờ phải đánh số lại". Đúng không? Đề xuất thay thế cho Kanban nhiều cột, an toàn khi hai người kéo cùng lúc.
+AI thiết kế `task(id, list_id, position DOUBLE PRECISION)` cho bảng Kanban và ghi "luôn chia đôi được, không bao giờ phải đánh số lại". Có đúng không? Đề nghị một bảng khác, chịu được hai người kéo cùng lúc.
 
 ::::deep[Lời giải Bài 1]
-Sai: giữa 1000 và 1001, `double` chỉ chia đôi được khoảng 43 lần rồi hai task trùng vị trí, không báo lỗi.
+Không đúng. Giữa 1000 và 1001, `double` chia đôi được 43 lần là hết, hai thẻ nhận cùng vị trí mà không có lỗi nào. Vòng lặp vài dòng trong Java là thấy.
 
 ```sql
 CREATE TABLE card (
@@ -181,15 +157,15 @@ UPDATE card SET column_id = 3, rank = :newRank, version = version + 1
 WHERE id = 9 AND version = 5;            -- 0 dòng: người khác vừa kéo, tải lại
 ```
 
-`UNIQUE (column_id, rank)` chặn hai thẻ trùng vị trí khi hai người cùng thả vào một khe.
+Hai người kéo cùng một thẻ thì `version` chặn người sau. Hai người thả hai thẻ khác nhau vào cùng một khe thì cả hai tính ra cùng một chuỗi, `UNIQUE` báo lỗi cho một bên, tính lại rồi ghi.
 ::::
 
-### Bài 2: Chọn mô hình đặt phòng họp
+### Bài 2: Phòng họp từ 9:15 tới 10:40
 
-Phòng họp đặt theo khoảng giờ bất kỳ (9:15–10:40), không được trùng booking khác của cùng phòng, booking đã huỷ không tính. AI đề xuất dùng lại mô hình "mỗi ngày một dòng" của homestay. Chọn mô hình, nêu lý do.
+Phòng họp đặt theo giờ bất kỳ, không được trùng nhau, booking đã huỷ thì không tính. AI muốn dùng lại bảng "mỗi ngày một dòng" của homestay. Bạn chọn gì?
 
 ::::deep[Lời giải Bài 2]
-Không dùng mỗi ngày một dòng: không có giá theo ngày, và khoảng giờ không chia đều. Dùng khoảng thời gian và exclusion constraint:
+Mỗi ngày một dòng hợp với homestay vì ai cũng ở tròn đêm. Ở đây giờ nào cũng có thể, nên lưu khoảng thời gian và nhờ PostgreSQL cấm giao nhau:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
@@ -202,18 +178,8 @@ CREATE TABLE room_booking (
 );
 ```
 
-Database chặn mọi cặp booking giao nhau, kể cả khi hai request chèn cùng lúc. MySQL không có exclusion constraint: khoá theo phòng (`SELECT ... FOR UPDATE` trên dòng `room`) rồi kiểm giao nhau.
+Đã có 9:15 tới 10:40, chèn thêm 10:00 tới 11:00 thì nhận `conflicting key value violates exclusion constraint`, kể cả khi hai request tới cùng lúc. MySQL không có loại ràng buộc này: khoá dòng của phòng bằng `SELECT ... FOR UPDATE`, kiểm giao nhau, rồi mới chèn.
 ::::
-
-## Tóm tắt
-
-- Chọn mô hình theo truy vấn chạy nhiều nhất và constraint phải giữ.
-- Kéo thả: số có khoảng trống hoặc khoá chuỗi; không dùng số thực.
-- Đặt nhiều đêm: UPDATE có điều kiện và kiểm số dòng.
-- Lịch lặp: giờ địa phương + IANA, test qua ngày chuyển giờ.
-- JSON cho dữ liệu đọc cùng nhau; lọt vào `WHERE` thì thành cột.
-
-Đọc thêm: [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## Từ vựng tiếng Anh
 

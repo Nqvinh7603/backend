@@ -1,6 +1,6 @@
 ---
 title: "Đặt vé máy bay: booking chiều đi/về, ledger double-entry và lịch sử thay đổi"
-description: "Case study hãng bay phần 3: tách booking thành chiều bay và dòng tiền, lưu tiền đúng cách, vé và hành khách, sổ cái ghi kép với constraint cân bằng trong PostgreSQL, optimistic lock bằng version và bảng booking_history, cùng các cách ghi lịch sử khác."
+description: "Khách muốn hoàn riêng chiều về, còn bảng booking chỉ có một cột tổng tiền. Tách booking theo chiều bay và theo khoản, ghi tiền vào sổ kép để PostgreSQL tự chặn khi lệch, rồi giữ lịch sử cho đúng cả khi job và cổng thanh toán cùng sửa một booking."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,21 +13,7 @@ tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audi
 > Cụm bài **Thiết kế database đặt vé máy bay**: [1. Chuyến bay, ghế và overbooking](/posts/thiet-ke-database-dat-ve-may-bay) · [2. Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · **3. Booking, ledger và lịch sử**
 
 :::summary
-```mermaid
-erDiagram
-    BOOKING ||--|{ BOOKING_DIRECTION : "1 hoặc 2 chiều"
-    BOOKING_DIRECTION ||--|{ BOOKING_LINE : "vé, phí, VAT"
-    BOOKING_DIRECTION ||--o{ TICKET : "mỗi khách một vé"
-    LEDGER_TRANSACTION ||--|{ ENTRY : "tổng bằng 0"
-```
-
-- Booking = header + chiều bay (`booking_direction`) + dòng tiền (`booking_line`), như hoá đơn có line item.
-- Tiền lưu `bigint` theo đơn vị nhỏ nhất + mã tiền tệ; quy tắc làm tròn VAT nằm ở **một** chỗ.
-- Sổ cái: mỗi giao dịch ≥ 2 bút toán, tổng bằng 0, chỉ thêm; constraint trigger deferred ép lúc COMMIT.
-- Optimistic lock: `UPDATE ... WHERE version = ?` + ghi history cùng transaction; bulk UPDATE đi vòng `@Version`.
-- Optimistic lock hợp với booking, không hợp với bộ đếm ghế (bão retry).
-
-**Đọc tiếp nếu:** bạn sắp thiết kế bảng đơn hàng có nhiều phần, sổ cái tiền, hoặc lịch sử thay đổi cho một entity nhiều bên cùng sửa.
+Một booking nên tách thành phần đầu, từng chiều bay và từng khoản tiền, để hoàn hay đổi một phần được. Tiền ra vào ghi ở sổ kép: mỗi giao dịch có từ hai dòng trở lên, cộng lại bằng 0, và database kiểm điều đó lúc commit. Nơi nào đổi trạng thái booking cũng phải kiểm và tăng `version` rồi ghi lịch sử trong cùng transaction, kể cả job chạy nền.
 :::
 
 ::::sheet
@@ -96,31 +82,36 @@ Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lầ
 - Optimistic lock cho bộ đếm ghế: retry tăng theo bình phương.
 ::::
 
-## 1. Vấn đề
+Một khách mua vé khứ hồi 6.820.000đ, tuần sau xin hoàn riêng chiều về. Nhân viên tổng đài mở booking ra, thấy đúng một cột `amount`. Không chỗ nào ghi chiều về giá bao nhiêu, gồm những phí gì, nên đành lấy tổng chia đôi, dù hai chiều hiếm khi cùng giá.
 
-Bản v1 nhét mọi thứ vào một bảng `booking` có `amount`. Hoàn riêng chiều về không làm được; đối soát cuối ngày lệch 1 đồng vì VAT làm tròn hai kiểu; IPN đánh dấu `PAID` rồi job hết hạn ghi đè thành `EXPIRED`, khách đã trả tiền mà vé bị huỷ.
+## Chiều về phải tính riêng được
 
-## 2. Ý chính
+```mermaid
+erDiagram
+    BOOKING ||--|{ BOOKING_DIRECTION : "1 hoặc 2 chiều"
+    BOOKING_DIRECTION ||--|{ BOOKING_LINE : "vé, phí, VAT"
+    BOOKING_DIRECTION ||--o{ TICKET : "mỗi khách một vé"
+    LEDGER_TRANSACTION ||--|{ ENTRY : "tổng bằng 0"
+```
 
-Tách booking thành ba tầng: **header** (ai đặt, trạng thái, tổng đã chốt lúc checkout, `version`), **booking_direction** (mỗi chiều một dòng), **booking_line** (vé, phí, VAT). Tổng trên header là denormalize có chủ đích: con số đã gửi sang cổng, canh bằng truy vấn đối soát.
+Hoá đơn siêu thị đã giải bài này từ lâu: phần đầu ghi ai mua và tổng tiền, bên dưới là từng dòng. Booking cũng vậy. `booking` giữ người đặt, trạng thái và tổng tiền. `booking_direction` mỗi chiều bay một dòng. `booking_line` ghi từng khoản của chiều đó: giá vé, phí, VAT. Hoàn chiều về là tìm chiều `RETURN` rồi cộng các dòng của nó.
 
-Tiền đi qua **sổ cái ghi kép**: mỗi giao dịch có ít nhất hai **bút toán** (nợ dương, có âm), tổng bằng 0, không sửa hay xoá; sai thì ghi giao dịch đảo.
+Tổng tiền ở `booking` tính lại được từ các dòng, nhưng cứ lưu, vì đó là con số đã gửi sang cổng thanh toán. Thêm một câu đối soát chạy hằng ngày để báo khi hai bên lệch.
 
-| Sự kiện | Bút toán |
-| --- | --- |
-| Khách trả 6.820.000đ qua cổng | Nợ `GATEWAY_CLEARING` / Có `CUSTOMER_PREPAID` |
-| Cổng chuyển về sau khi trừ phí 1,1% | Nợ `BANK` 6.744.980, Nợ `GATEWAY_FEE` 75.020 / Có `GATEWAY_CLEARING` 6.820.000 |
-| Hoàn chiều về 3.410.000đ | Nợ `CUSTOMER_PREPAID` / Có `GATEWAY_CLEARING` |
+Lệch hay đến từ làm tròn. Ba dòng 333.333đ, VAT 10%: làm tròn từng dòng rồi cộng được 99.999đ, tính trên tổng thì ra 100.000đ. Cách nào cũng được, miễn cả hệ thống dùng một cách, viết ở một chỗ, và lưu số đã làm tròn vào `booking_line`. Tiền để kiểu `bigint` theo đơn vị nhỏ nhất, kèm mã tiền tệ. Đừng dùng `double`, sai số của nó cộng dồn.
 
-### 2.1 Chống ghi đè bằng gì?
+## Cổng thanh toán giữ lại 75.020đ
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Optimistic lock (`version`) | booking: vài bên thỉnh thoảng cùng sửa | bộ đếm ghế: hàng trăm request cùng đọc một version |
-| UPDATE có điều kiện (`booked + q <= limit`) | bộ đếm, tồn kho | cần biết ai đổi gì |
-| Bảng history ghi cùng transaction | cần lịch sử cho tổng đài, đối soát | chỉ cần "ai sửa lần cuối" |
+Khách trả 6.820.000đ, vài hôm sau ngân hàng chỉ nhận được 6.744.980đ, vì cổng trừ phí 1,1%. Nếu chỉ có cột `paid = true` thì không ai giải thích được số chênh. Kế toán ghi mỗi lần tiền di chuyển thành một giao dịch, trong đó cộng các dòng lại luôn bằng 0:
 
-## 3. Trong SQL
+```text
+PAYMENT   GATEWAY_CLEARING +6820000   CUSTOMER_PREPAID -6820000
+PAYOUT    BANK             +6744980   GATEWAY_FEE        +75020   GATEWAY_CLEARING -6820000
+```
+
+`GATEWAY_CLEARING` là tiền cổng đang giữ hộ. Hai giao dịch trên xong thì nó về 0, còn nếu không về 0 nghĩa là cổng chưa chuyển đủ. AI hay đề nghị bảng gọn hơn, mỗi giao dịch một dòng với hai cột `debit_account` và `credit_account`. Bảng đó không ghi nổi giao dịch thứ hai, vì nó có ba dòng.
+
+Số dòng thì tuỳ ý, vậy lấy gì bảo đảm tổng bằng 0? `CHECK` chỉ nhìn được một dòng. PostgreSQL có loại trigger chờ tới lúc `COMMIT` mới chạy, khi mọi dòng đã vào đủ:
 
 ```sql
 CREATE TABLE entry (
@@ -142,32 +133,21 @@ CREATE CONSTRAINT TRIGGER entry_balanced AFTER INSERT ON entry
 -- giao dịch một bút toán +100: lỗi ở COMMIT. Thêm REVOKE UPDATE, DELETE ON entry.
 ```
 
-CHECK chỉ nhìn một dòng; trigger trì hoãn chạy lúc COMMIT, khi mọi bút toán đã chèn. MySQL không có, phải đối soát `GROUP BY txn_id HAVING sum(amount) <> 0`. Trong JPA, `@Version` thêm `AND version = ?` và tự tăng; xung đột ném `ObjectOptimisticLockingFailureException`.
+Ghi một dòng +100 rồi commit, PostgreSQL trả về `ledger transaction 1 is not balanced` và huỷ cả transaction. Sổ này chỉ thêm, không sửa. Ghi nhầm thì thêm một giao dịch đảo ngược, nên quyền `UPDATE` và `DELETE` bị thu lại. Cổng hay báo kết quả (IPN) hai lần, vì vậy mã giao dịch của cổng cần `UNIQUE` để không ghi sổ hai lượt. MySQL không có trigger loại này, phải kiểm trong code và chạy câu `GROUP BY txn_id HAVING sum(amount) <> 0` hằng ngày.
 
-::::deep[VAT làm tròn, vé và dữ liệu hành khách]
-- **VAT**: 10% trên ba dòng 333.333đ, làm tròn từng dòng được 99.999đ, theo tổng được 100.000đ. Chốt một quy tắc ở một chỗ, lưu số đã làm tròn vào `booking_line`.
-- **Vé** lặp `flight_id` có chủ đích, để unique index một phần `(flight_id, seat_code) WHERE status <> 'VOID'` chặn bán một ghế cho hai người khi code giữ ghế có bug.
-- **Hành khách** là người đi, không phải tài khoản; số CCCD, hộ chiếu là dữ liệu cá nhân phải bảo vệ (Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, hiệu lực từ 01/01/2026): mã hoá cột với khoá trong KMS, che khi log.
-- Lượt đặt vé gồm hai transaction: TX1 lúc checkout (booking, giữ ghế, history v1); TX2 khi IPN báo đã trả (version+1 `PAID`, ghế `BOOKED`, ledger). Xuất vé, email đi qua outbox.
-::::
+## Ai đổi trạng thái, lúc nào
 
-## 4. Làm việc với AI
+Booking có nhiều nơi cùng sửa: khách, IPN, tổng đài, job dọn booking quá hạn. Hai bên cùng đọc rồi cùng ghi thì bên sau đè bên trước. Thêm cột `version` là đủ: câu ghi nào cũng kèm `WHERE version = ?` và tăng nó lên một, sửa được 0 dòng nghĩa là có người vừa ghi trước. JPA làm việc này bằng `@Version` và ném `ObjectOptimisticLockingFailureException`.
 
-**Giao cho AI:** DDL từ ERD, dữ liệu mẫu cho các ca hoàn tiền, truy vấn đối soát header với dòng, test xung đột version.
+Trong cùng transaction, chép một dòng vào `booking_history`: phiên bản mấy, trạng thái gì, ai đổi. Tổng đài sẽ mở bảng này nhiều hơn bạn nghĩ. Đừng mang `version` sang bộ đếm ghế, ở đó hàng trăm request đọc cùng một phiên bản, một người thắng còn lại thử lại hết. Chỗ đó dùng [UPDATE có điều kiện](https://steelreed.com/posts/dat-ve-may-bay-giu-ghe-dong-thoi/).
 
-**Tự kiểm trong code AI viết:**
+Còn một thứ nữa nằm gần booking là giấy tờ hành khách. Số CCCD và hộ chiếu là dữ liệu cá nhân, được bảo vệ theo Luật 91/2025/QH15 có hiệu lực từ 01/01/2026. Mã hoá cột đó, khoá để trong KMS, và che nó trong log.
 
-- [ ] Tiền là `bigint` đơn vị nhỏ nhất kèm `currency`, không `float`, `double` hay `numeric` không giới hạn.
-- [ ] Mọi lần ghi sổ có ít nhất hai bút toán, tổng bằng 0, và DB ép điều đó.
-- [ ] `entry` không có đường UPDATE hay DELETE; sửa sai bằng giao dịch đảo.
-- [ ] Mọi đường đổi trạng thái booking (kể cả job, script) tăng `version` và ghi history.
-- [ ] Mỗi giao dịch cổng ghi sổ một lần (`external_ref` UNIQUE).
+## Bài tập
 
-## 5. Bài tập
+### Bài 1: Job dọn booking quá hạn
 
-### Bài 1: Duyệt job hết hạn booking
-
-AI viết job chạy mỗi phút, ghi "an toàn vì booking có `@Version`". Tuần đầu có 3 khách đã trả tiền mà vé bị `EXPIRED`, và `booking_history` không có dòng nào cho các lần hết hạn. Tìm lỗi, sửa.
+Job này chạy mỗi phút, xong thì trả ghế của các booking hết hạn. AI ghi "an toàn vì booking có `@Version`". Tuần đầu có 3 booking ở trạng thái `PAID` mà ghế đã bán cho người khác, còn `booking_history` không có dòng nào về việc hết hạn. Chuyện gì đã xảy ra, và bạn sửa thế nào?
 
 ```java
 @Modifying
@@ -176,30 +156,16 @@ int expireOverdue(@Param("now") Instant now);
 ```
 
 ::::deep[Lời giải Bài 1]
-- Bulk UPDATE JPQL đi vòng persistence context: **không** thêm `AND version = ?`, **không** tăng version, không ghi history. IPN đọc version 1, job đổi thành `EXPIRED` mà version vẫn 1, IPN ghi `PAID` thành công lên trên, hoặc ngược lại tuỳ thứ tự.
-- Sửa: `UPDATE booking SET status = 'EXPIRED', version = version + 1 WHERE status = 'PENDING' AND pay_by < now() RETURNING booking_id, version`, rồi ghi `booking_history` cho từng dòng trả về trong cùng transaction. Hoặc đặt trigger ở DB ghi history cho mọi UPDATE.
-- IPN đến sau khi đã `EXPIRED` mà tiền đã trừ: không được bỏ qua; ghi sổ và chuyển sang hàng chờ hoàn tiền hoặc xử lý tay.
+`UPDATE` viết tay kiểu này đi thẳng xuống database, Hibernate không thêm `version` vào. IPN đọc booking khi nó còn `PENDING`, version 1. Job đổi sang `EXPIRED` và trả ghế, nhưng version vẫn là 1. IPN ghi `PAID` với `WHERE version = 1`, khớp, và đè lên. Lịch sử trống vì không ai ghi nó.
+
+```sql
+UPDATE booking SET status = 'EXPIRED', version = version + 1
+WHERE status = 'PENDING' AND pay_by < now()
+RETURNING booking_id, version;
+```
+
+Lấy các dòng trả về để ghi `booking_history` ngay trong transaction đó. Giờ IPN tới sau sẽ sửa được 0 dòng. Lúc này tiền đã trừ mà booking đã hết hạn, nên đừng chỉ ghi log rồi bỏ qua: ghi sổ khoản tiền vừa nhận, rồi đưa booking vào hàng chờ hoàn tiền hoặc xếp lại ghế.
 ::::
-
-### Bài 2: Chọn schema sổ cái
-
-AI đề xuất bảng `ledger(txn_id, debit_account, credit_account, amount)`, một dòng mỗi giao dịch, "đơn giản hơn bảng entry". Chọn giữa đề xuất đó và bảng `entry`, nêu lý do.
-
-::::deep[Lời giải Bài 2]
-Chọn **bảng `entry`**. Tiền cổng chuyển về sau khi trừ phí có **ba** chân (ngân hàng, phí, cổng); một dòng hai cột không biểu diễn được, phải tách thành hai giao dịch giả và mất liên kết. Với `entry`, số chân tuỳ ý và constraint "tổng bằng 0" ép ở DB.
-
-Bảng hai cột chỉ đủ khi mọi giao dịch đúng hai chân và không có phí, chia tiền hay hoàn một phần; hệ thanh toán thật hầu như không bao giờ như vậy.
-::::
-
-## Tóm tắt
-
-- Booking ba tầng: header, chiều bay, dòng tiền; tổng trên header được đối soát.
-- Tiền là `bigint` đơn vị nhỏ nhất; làm tròn VAT ở một chỗ.
-- Sổ cái: ≥ 2 bút toán, tổng bằng 0, chỉ thêm; DB ép lúc COMMIT.
-- Optimistic lock + history cùng transaction; bulk UPDATE phải tự tăng version.
-- Bộ đếm ghế dùng UPDATE có điều kiện, không dùng optimistic lock.
-
-Đọc thêm: [Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 
 ## Từ vựng tiếng Anh
 

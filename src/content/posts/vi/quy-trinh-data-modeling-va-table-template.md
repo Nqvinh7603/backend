@@ -1,6 +1,6 @@
 ---
 title: "Quy trình data modeling: access pattern, loại bảng, foreign key và table template"
-description: "Thiết kế schema bắt đầu từ truy vấn chứ không từ bảng: bốn loại bảng, khi nào denormalize, giữ hay bỏ foreign key (kèm thí nghiệm khoá dòng cha trên PostgreSQL 16 và MySQL 8.4), đặt cột tham chiếu ở đâu và một table template với cột kỹ thuật."
+description: "Schema đúng chuẩn, vậy mà trang lấy 20 bài mới nhất của tác giả ở Singapore vẫn không đạt mục tiêu, thêm index nào cũng vậy. Đi lại từ danh sách truy vấn, tới chỗ nên chép một cột, giữ hay bỏ khoá ngoại, rồi những cột nên có sẵn trong mỗi bảng."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,21 +13,7 @@ tags: [data-modeling, access-patterns, foreign-key, denormalization, audit-colum
 > Cụm bài **Data modeling**: **1. Quy trình data modeling** · [2. Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view) · [3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Danh sách truy vấn<br/>tần suất, p95"] --> T["Gom trường thành bảng"]
-  T --> K["Khoá, quan hệ, FK"]
-  K --> N["Chuẩn hoá, phi chuẩn hoá có đo"]
-  N --> C["Table template"]
-```
-
-- Danh sách truy vấn (tần suất, p95) có **trước** bảng: đó là tiêu chí nghiệm thu schema.
-- Bốn loại bảng: entity (có lifecycle), relation (N–M), support (dữ liệu phụ 1–N), config (danh mục ít đổi).
-- Denormalize khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: 125.000 buffer → 23.
-- Mặc định giữ foreign key; InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó.
-- Entity có `version`, `created_*`, `updated_*`; sổ cái chỉ thêm bỏ `updated_*` và `version`.
-
-**Đọc tiếp nếu:** bạn sắp vẽ ERD cho một tính năng mới.
+Trước khi vẽ bảng, viết ra các câu truy vấn kèm số lần chạy và thời gian cho phép, vì index chỉ phục vụ trọn một câu khi cột lọc và cột sắp nằm cùng bảng. Cứ chuẩn hoá và giữ khoá ngoại, chỉ chép thêm cột ở chỗ đã đo. Dùng MySQL thì nhớ mỗi lần thêm dòng con là dòng cha bị khoá tới lúc commit.
 :::
 
 ::::sheet
@@ -95,36 +81,43 @@ updated_by text NOT NULL
 - Kiểm tra cha bằng `SELECT` rồi `INSERT` không khoá: lọt dòng mồ côi.
 ::::
 
-## 1. Vấn đề
+Một blog nhiều tác giả, schema chuẩn 3NF, vẽ xong trong một buổi chiều. Rồi có yêu cầu: trang "20 bài mới nhất của tác giả ở Singapore", 300 request mỗi giây, p95 dưới 50 ms. Câu truy vấn chạy 63 ms. Thử thêm index vào `author`, rồi vào `post`, vẫn vậy.
 
-Blog nhiều tác giả, schema chuẩn 3NF. Feed "20 bài mới nhất của tác giả ở Singapore" chạy 63 ms, mục tiêu p95 < 50 ms ở 300 req/s. Không index nào phục vụ trọn, vì nó lọc ở `author` mà sắp ở `post`.
+Nó lọc theo quốc gia, cột này nằm ở `author`. Nó sắp theo ngày đăng, cột này nằm ở `post`. Một index chỉ nằm trên một bảng, nên không index nào lo được cả hai việc. Không ai thấy chuyện đó khi vẽ, vì lúc ấy chưa ai viết câu truy vấn này ra.
 
-## 2. Ý chính
+## Viết câu hỏi trước, vẽ bảng sau
 
-Schema là thứ khó sửa nhất. Như xây kho hàng: biết hàng nào lấy nhiều nhất mới đặt kệ đúng chỗ.
+```mermaid
+flowchart LR
+  Q["Danh sách truy vấn<br/>tần suất, p95"] --> T["Gom trường thành bảng"]
+  T --> K["Khoá, quan hệ, FK"]
+  K --> N["Chuẩn hoá, phi chuẩn hoá có đo"]
+  N --> C["Table template"]
+```
 
-Quy trình: (1) **liệt kê truy vấn và lệnh ghi** kèm tần suất, độ trễ mục tiêu; (2) gom trường thành bảng, chọn khoá; (3) review normalization.
+Lấy một tờ giấy, ghi mọi màn hình đọc gì và ghi gì, mỗi thứ bao nhiêu lần một giây, được phép chậm tới đâu. Danh sách này gọi là access pattern. Vẽ schema xong thì đi lại từng dòng và hỏi index nào phục vụ nó. Dòng nào không trả lời được là chỗ phải nghĩ thêm, và lúc này sửa vẫn còn rẻ.
 
-| Loại bảng | Ví dụ | Đặc điểm |
-| --- | --- | --- |
-| **Entity**: có danh tính và lifecycle | `author`, `post`, `booking` | `status` là máy trạng thái; đủ cột kỹ thuật |
-| **Relation**: nối N–M | `post_tag (post_id, tag_id)` | composite primary key, chỉ cần `created_at` |
-| **Support**: dữ liệu phụ 1–N | `post_revision` | foreign key về entity cha |
-| **Config**: danh mục ít đổi | `country`, `currency` | đọc nhiều, cache ở app, khoá tự nhiên |
+Khi gom trường thành bảng, hỏi xem thứ này có vòng đời riêng không. Bài viết, đơn hàng có trạng thái đi từ bước này sang bước kia, nên chúng cần đủ `status`, `version` và các cột ghi ai sửa. Bảng nối như `post_tag` chỉ cần khoá chính ghép hai cột. Lịch sử sửa bài đi theo bài viết. Danh mục quốc gia, tiền tệ gần như không đổi, dùng mã có sẵn làm khoá và để ứng dụng cache lại.
 
-### 2.1 Normalize hay denormalize? Giữ FK hay bỏ?
+## Chép quốc gia sang bảng bài viết
 
-| Quyết định | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Normalize** (mặc định) | lọc và sắp cùng bảng, dữ liệu nguồn hay đổi | truy vấn nóng lọc ở bảng A, sắp ở bảng B |
-| **Cột dư thừa** (`post.author_country`) | truy vấn nóng đã đo; nguồn ít đổi; có đồng bộ và đối soát | "cho nhanh" khi chưa đo |
-| **Giữ FK** (mặc định) | cùng database, cùng service; nhớ index cột FK | khác shard, khác service, dùng gh-ost |
+Trên 100.000 tác giả và 2 triệu bài (PostgreSQL 16), câu truy vấn với `VN` chỉ mất 0,2 ms. Database đi từ bài mới nhất ngược về, cứ gặp bài thì xem tác giả ở đâu, 60% tác giả ở Việt Nam nên đọc 32 bài là đủ 20. Với `SG`, chỉ 0,1% tác giả, nó phải đọc khoảng 41.000 bài. Người viết câu này thử bằng `VN` nên không thấy gì.
 
-Chi phí thật của FK là **khoá trên dòng cha**: InnoDB khoá `S` bản ghi cha tới hết transaction insert dòng con, nên mọi `UPDATE` vào cha phải chờ; PostgreSQL chỉ chặn xoá hoặc đổi khoá. Bỏ FK mà kiểm bằng `SELECT` rồi `INSERT` thì race tạo **dòng mồ côi**.
+Thêm cột `author_country` vào `post` với index `(author_country, created_at)`, số trang nhớ phải đọc giảm từ 125.000 xuống 23, thời gian còn 0,074 ms.
 
-Cột đếm cập nhật nguyên tử: `SET comment_count = comment_count + 1`.
+Mỗi cột chép là một lời hứa phải giữ. Tác giả chuyển nước thì ai cập nhật các bài cũ? Trả lời được câu đó, có thêm một job đối soát, thì hãy chép. Mình cũng chỉ chép khi đã đo và cột nguồn hiếm khi đổi. "Cho nhanh" mà chưa đo thì khoan.
 
-## 3. Áp dụng: table template cho entity
+## Khoá ngoại khoá cả dòng cha
+
+Có người khuyên bỏ hết khoá ngoại cho nhẹ. Mặc định mình giữ, vì nó chặn được cả những script chạy tay. Nhớ đặt index cho cột đó, PostgreSQL không tự làm.
+
+Cái giá thật nằm ở dòng cha. Khi thêm một dòng con, database phải giữ cho dòng cha không biến mất trước lúc commit. PostgreSQL khoá rất nhẹ, chỉ chặn xoá hoặc đổi khoá chính. InnoDB thì giữ khoá đọc trên cả dòng cha, nên mọi `UPDATE` vào dòng đó phải chờ, kể cả sửa một cột chẳng liên quan. Bài tập 1 là một ca như vậy.
+
+Chỉ nên bỏ khi hai bảng nằm ở hai database hay hai service, hoặc khi tranh khoá đã đo được mà không tách ra nổi. Bỏ rồi, đừng nghĩ `SELECT` xem dòng cha còn không rồi `INSERT` là đủ, giữa hai câu đó dòng cha vẫn kịp bị xoá. Cần một job đi tìm những dòng mồ côi.
+
+## Những cột có sẵn trong mỗi bảng
+
+Với bảng có vòng đời riêng, bắt đầu từ khung này rồi bớt đi:
 
 ```sql
 CREATE TABLE app_user (
@@ -145,65 +138,31 @@ CREATE TABLE app_user (
 -- Bảng chỉ thêm (sổ cái, log sự kiện): bỏ updated_*, version; trigger chặn UPDATE/DELETE
 ```
 
-Mỗi cột một việc; không cần thì bỏ. Với 1–1, **entity sinh sau giữ tham chiếu tới entity sinh trước** kèm `UNIQUE`.
+Spring Data điền được bốn cột cuối, nhưng cần `@EnableJpaAuditing`, `AuditingEntityListener` trên entity, và một bean `AuditorAware` cho tên người sửa. Thiếu một mảnh thì cột không được điền mà cũng không có lỗi; ở đây `NOT NULL` giúp bạn phát hiện sớm. Câu `UPDATE` viết tay cũng đi vòng qua cơ chế này.
 
-::::deep[Đo trên PostgreSQL và Spring Data auditing]
-Q1 trên 100.000 tác giả, 2 triệu bài (PostgreSQL 16):
+Hai bảng nối 1-1 thì bảng ra đời sau giữ khoá ngoại: `payment_txn` trỏ về `order`, kèm `UNIQUE`. Thêm kiểu thanh toán mới sẽ không phải sửa bảng đơn hàng.
 
-| Cách | Quốc gia | Buffer đọc | Thời gian |
-| --- | --- | --- | --- |
-| JOIN, lọc ở `author` | `VN` (60% tác giả) | đọc 32 bài | 0,2 ms |
-| JOIN, lọc ở `author` | `SG` (0,1%) | 125.000 | **63 ms** |
-| `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0,074 ms |
+## Bài tập
 
-PostgreSQL đi ngược index `post (created_at)` và kiểm từng tác giả; với `SG` phải đọc ~41.000 bài mới gom đủ 20 dòng. Độ trễ phụ thuộc giá trị tham số.
+### Bài 1: Job không cập nhật nổi người bán
 
-- **Spring Data auditing**: `@CreatedDate`, `@LastModifiedDate` cần `@EntityListeners(AuditingEntityListener.class)` và `@EnableJpaAuditing`; `@CreatedBy` cần thêm bean `AuditorAware<T>`. Thiếu mảnh nào thì cột `null` mà không báo lỗi; `UPDATE` viết tay bằng `@Modifying` cũng bỏ qua auditing.
-- **`ON DELETE CASCADE`** có thể kéo hàng triệu dòng trong một transaction; dữ liệu lớn thì soft delete hoặc xoá theo batch.
-- **NoSQL** cũng bắt đầu từ access pattern, chỉ khác là dữ liệu gom theo cách đọc ngay từ đầu.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** sinh DDL, migration Flyway, trigger `updated_at`, job đối soát.
-
-**Tự kiểm:**
-
-- [ ] Có danh sách truy vấn với tần suất và p95 trước khi có bảng.
-- [ ] Mỗi cột dư thừa có truy vấn đã đo, một cơ chế đồng bộ và job đối soát.
-- [ ] FK có index; bỏ FK thì có lý do (khác shard, gh-ost, tranh khoá đo được).
-
-## 5. Bài tập
-
-### Bài 1: Đọc sự cố khoá trên dòng cha
-
-MySQL 8.4. Merchant lớn nhận 2.000 đơn/phút; mỗi đơn insert `order` (FK tới `merchant`) trong transaction dài ~300 ms. Job cập nhật `merchant.last_order_at` liên tục lỗi 1205 (lock wait timeout) và có deadlock. AI đề xuất "tăng `innodb_lock_wait_timeout` lên 120". Chẩn đoán và đề xuất.
+MySQL 8.4. Một người bán lớn nhận 2.000 đơn mỗi phút, mỗi đơn thêm một dòng `order` có khoá ngoại tới `merchant`, trong transaction dài khoảng 300 ms. Job cập nhật `merchant.last_order_at` liên tục gặp lỗi 1205 (chờ khoá quá lâu), thỉnh thoảng deadlock. AI đề nghị tăng `innodb_lock_wait_timeout` lên 120. Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 1]
-- **Chẩn đoán:** InnoDB khoá `S,REC_NOT_GAP` dòng `merchant` tới hết mỗi transaction insert đơn. Luôn có đơn chưa commit, nên `UPDATE merchant` không bao giờ lấy được khoá X. Tăng timeout chỉ làm job treo lâu hơn.
-- **Ngay:** rút ngắn transaction đặt đơn (bỏ I/O ra ngoài); chuyển `last_order_at` sang bảng riêng `merchant_stats`, không phải dòng cha của FK.
-- **Cân nhắc:** nếu tranh khoá vẫn đo được sau khi tách, bỏ FK `order → merchant` và bù bằng job tìm dòng mồ côi. Trên PostgreSQL, `UPDATE` không đổi khoá chạy ngay, không có vấn đề này.
+Mỗi transaction thêm đơn giữ khoá đọc trên dòng `merchant` tới lúc commit. 2.000 đơn mỗi phút là khoảng 33 đơn mỗi giây, mỗi đơn giữ 0,3 giây, nên lúc nào cũng có chừng 10 transaction đang giữ. Job cần khoá ghi thì không chen vào được. Tăng thời gian chờ chỉ làm nó treo lâu hơn.
+
+Chuyển `last_order_at` sang bảng `merchant_stats`, dòng ở đó không phải cha của ai. Rút ngắn transaction đặt đơn bằng cách đưa các lời gọi ra ngoài. Sau đó đo lại, còn tranh khoá thì mới tính tới bỏ khoá ngoại, kèm job tìm đơn mồ côi. Trên PostgreSQL ca này không xảy ra, vì sửa một cột thường không đụng tới khoá mà dòng con đang giữ.
 ::::
 
-### Bài 2: Cột đếm bình luận: trigger hay cùng transaction?
+### Bài 2: Đếm bình luận bằng trigger
 
-AI thêm trigger `AFTER INSERT ON comment` cập nhật `post.comment_count = comment_count + 1`, ghi "nhất quán tuyệt đối". Bài viết hot nhận 200 bình luận/giây. Có vấn đề gì? Chọn cách khác khi nào?
+AI thêm trigger: mỗi bình luận mới thì `post.comment_count = comment_count + 1`, ghi "nhất quán tuyệt đối". Bài đang hot nhận 200 bình luận mỗi giây. Có vấn đề gì không?
 
 ::::deep[Lời giải Bài 2]
-- Nhất quán thì đúng, nhưng mọi insert bình luận cùng tranh khoá dòng `post` hot: 200 bình luận/giây xếp hàng trên một dòng. Trigger còn là logic ẩn, khó debug, và không chạy khi xoá mềm nếu quên `AFTER UPDATE`.
-- Ít bài hot: cùng transaction (`SET comment_count = comment_count + 1`) rõ ràng hơn trigger.
-- Bài hot: event bất đồng bộ (outbox) gom theo lô mỗi vài giây, chấp nhận lệch vài giây; hoặc chia counter thành N dòng rồi cộng khi đọc. Luôn có job đối soát `count(*)`.
+Số đúng, nhưng mọi bình luận của bài hot phải chờ nhau ở một dòng `post`. Trigger lại nằm khuất, người đọc code Java không biết nó chạy, và nếu xoá mềm bình luận thì nó không trừ đi.
+
+Với đa số bài, mình viết câu cộng đó ngay trong transaction thêm bình luận, ai đọc cũng thấy. Bài hot thì gửi sự kiện rồi gom lại vài giây ghi một lần, chấp nhận số chậm vài giây. Cách nào cũng cần một job so lại với `count(*)`.
 ::::
-
-## Tóm tắt
-
-- Danh sách truy vấn có trước bảng.
-- Bốn loại bảng: entity, relation, support, config.
-- Normalize làm nền; denormalize chỗ đo được, có đồng bộ và đối soát.
-- Giữ FK mặc định; nhớ InnoDB khoá `S` dòng cha.
-- Entity có cột kỹ thuật; bảng chỉ thêm thì không có `updated_*`.
-
-Đọc tiếp: [Phần 2: Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## Từ vựng tiếng Anh
 

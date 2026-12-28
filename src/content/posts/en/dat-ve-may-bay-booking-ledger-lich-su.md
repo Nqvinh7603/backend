@@ -1,6 +1,6 @@
 ---
 title: "Airline booking: away/return directions, a double-entry ledger and change history"
-description: "Airline case study, part 3: splitting a booking into directions and money lines, storing money properly, tickets and passengers, a double-entry ledger with a balance constraint in PostgreSQL, optimistic locking with a version column and a booking_history table, and other ways to keep history."
+description: "A customer wants a refund for the return flight only, and the booking table has a single total. We split the booking by direction and by charge, record money in a double-entry ledger that PostgreSQL itself refuses to unbalance, and keep the history right even when a job and the payment gateway edit the same booking."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,21 +13,7 @@ tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audi
 > **Airline booking database** series: [1. Flights, seats and overbooking](/en/posts/thiet-ke-database-dat-ve-may-bay) · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · **3. Bookings, ledger and history**
 
 :::summary
-```mermaid
-erDiagram
-    BOOKING ||--|{ BOOKING_DIRECTION : "1 or 2 directions"
-    BOOKING_DIRECTION ||--|{ BOOKING_LINE : "fare, fees, VAT"
-    BOOKING_DIRECTION ||--o{ TICKET : "one ticket per passenger"
-    LEDGER_TRANSACTION ||--|{ ENTRY : "sums to 0"
-```
-
-- Booking = header + directions (`booking_direction`) + money lines (`booking_line`), like an invoice with line items.
-- Money is a `bigint` in minor units plus a currency code; the VAT rounding rule lives in **one** place.
-- Ledger: every transaction has ≥ 2 entries summing to 0, append-only; a deferred constraint trigger enforces it at COMMIT.
-- Optimistic locking: `UPDATE ... WHERE version = ?` plus a history row in the same transaction; bulk UPDATEs bypass `@Version`.
-- Optimistic locking suits bookings, not seat counters (retry storms).
-
-**Read on if:** you're designing an order table with several parts, a money ledger, or change history for an entity several parties edit.
+Split a booking into a header, its flight directions and its individual charges, so that part of it can be refunded or changed. Money in and out goes into a double-entry ledger: each transaction has two or more lines that add up to 0, and the database checks this at commit. Every place that changes a booking's status has to check and bump `version` and write history in the same transaction, background jobs included.
 :::
 
 ::::sheet
@@ -96,31 +82,36 @@ Many sources edit a booking (customer, IPN, job, call centre). Every write carri
 - Optimistic locking on the seat counter: retries grow quadratically.
 ::::
 
-## 1. The problem
+A customer buys a round trip for 6,820,000 VND and a week later asks for a refund on the return flight only. The support agent opens the booking and finds one `amount` column. Nothing says what the return leg cost or which fees were in it, so they halve the total, although the two directions rarely cost the same.
 
-Version 1 crammed everything into one `booking` table with an `amount`. Refunding just the return flight was impossible; daily reconciliation was off by one dong because VAT was rounded two ways; an IPN marked a booking `PAID`, then the expiry job overwrote it with `EXPIRED`, cancelling a paid ticket.
+## The return leg needs its own numbers
 
-## 2. Key idea
+```mermaid
+erDiagram
+    BOOKING ||--|{ BOOKING_DIRECTION : "1 or 2 directions"
+    BOOKING_DIRECTION ||--|{ BOOKING_LINE : "fare, fees, VAT"
+    BOOKING_DIRECTION ||--o{ TICKET : "one ticket per passenger"
+    LEDGER_TRANSACTION ||--|{ ENTRY : "sums to 0"
+```
 
-Split the booking into three levels: the **header** (who booked, status, the total fixed at checkout, `version`), **booking_direction** (one row per direction), **booking_line** (fare, fees, VAT). The header total is deliberate denormalization: the number sent to the gateway, watched by a reconciliation query.
+A supermarket receipt solved this long ago: the top says who bought and the total, and each item has its own line below. A booking works the same way. `booking` holds who booked, the status and the total. `booking_direction` has one row per direction. `booking_line` has each charge for that direction: fare, fees, VAT. Refunding the return means finding the `RETURN` direction and adding up its lines.
 
-Money goes through a **double-entry ledger**: every transaction has at least two **entries** (debits positive, credits negative) summing to 0, never updated or deleted; mistakes get a reversing transaction.
+The total on `booking` could be recomputed from the lines, but store it anyway, because it's the number you sent to the payment gateway. Add a daily reconciliation query that reports when the two disagree.
 
-| Event | Entries |
-| --- | --- |
-| Customer pays 6,820,000 VND via the gateway | Debit `GATEWAY_CLEARING` / Credit `CUSTOMER_PREPAID` |
-| Gateway pays out minus a 1.1% fee | Debit `BANK` 6,744,980, Debit `GATEWAY_FEE` 75,020 / Credit `GATEWAY_CLEARING` 6,820,000 |
-| Refund of the return leg, 3,410,000 VND | Debit `CUSTOMER_PREPAID` / Credit `GATEWAY_CLEARING` |
+They usually disagree because of rounding. Take three lines of 333,333 VND with 10% VAT: rounding each line and adding gives 99,999, while working from the total gives 100,000. Either is fine as long as the whole system uses one of them, written in one place, and stores the rounded value in `booking_line`. Keep money as a `bigint` in the smallest unit, with a currency code. Avoid `double`, whose errors add up.
 
-### 2.1 What prevents lost updates?
+## The gateway keeps 75,020
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Optimistic locking (`version`) | bookings: a few parties occasionally edit at once | seat counters: hundreds of requests read the same version |
-| Conditional UPDATE (`booked + q <= limit`) | counters, stock | you need to know who changed what |
-| History table written in the same transaction | history for support and reconciliation | you only need "last modified by" |
+The customer paid 6,820,000 VND, and a few days later the bank receives only 6,744,980, because the gateway took a 1.1% fee. With nothing but a `paid = true` column, nobody can explain the gap. Accountants record each movement of money as a transaction whose lines always add up to 0:
 
-## 3. In SQL
+```text
+PAYMENT   GATEWAY_CLEARING +6820000   CUSTOMER_PREPAID -6820000
+PAYOUT    BANK             +6744980   GATEWAY_FEE        +75020   GATEWAY_CLEARING -6820000
+```
+
+`GATEWAY_CLEARING` is money the gateway is holding for you. After both transactions it is back to 0, and if it isn't, the gateway hasn't paid out in full. AI tools often suggest a tidier table, one row per transaction with `debit_account` and `credit_account` columns. That table can't record the second transaction, which has three lines.
+
+If the number of lines is free, what guarantees that they add up to 0? A `CHECK` only sees one row. PostgreSQL has a kind of trigger that waits until `COMMIT`, when all the lines are in:
 
 ```sql
 CREATE TABLE entry (
@@ -142,32 +133,21 @@ CREATE CONSTRAINT TRIGGER entry_balanced AFTER INSERT ON entry
 -- a single +100 entry fails at COMMIT. Add REVOKE UPDATE, DELETE ON entry.
 ```
 
-A CHECK sees one row; a deferred trigger runs at COMMIT, once every entry is inserted. MySQL lacks it, so reconcile with `GROUP BY txn_id HAVING sum(amount) <> 0`. In JPA, `@Version` adds `AND version = ?` and increments it; conflicts throw `ObjectOptimisticLockingFailureException`.
+Insert a single +100 line and commit, and PostgreSQL answers `ledger transaction 1 is not balanced` and rolls the whole transaction back. This ledger only grows. A mistake is fixed by adding a reversing transaction, which is why `UPDATE` and `DELETE` are revoked. Gateways often send their payment notification (IPN) twice, so the gateway's transaction id needs a `UNIQUE` constraint to keep it from being posted twice. MySQL has no such trigger; there you check in code and run `GROUP BY txn_id HAVING sum(amount) <> 0` every day.
 
-::::deep[VAT rounding, tickets and passenger data]
-- **VAT**: 10% on three lines of 333,333 VND is 99,999 when rounded per line and 100,000 on the total. Pick one rule in one place and store the rounded values in `booking_line`.
-- **Tickets** repeat `flight_id` on purpose, so a partial unique index `(flight_id, seat_code) WHERE status <> 'VOID'` stops one seat being sold twice when the seat-holding code has a bug.
-- **Passengers** are travelers, not accounts; ID and passport numbers are personal data you must protect (Vietnam's Personal Data Protection Law No. 91/2025/QH15, in force since 1 January 2026; GDPR): encrypt the columns with a KMS key, mask them in logs.
-- A booking takes two transactions: TX1 at checkout (booking, seat hold, history v1); TX2 when the IPN confirms payment (version+1 `PAID`, seats `BOOKED`, ledger). Ticket issuance and email go through an outbox.
-::::
+## Who changed the status, and when
 
-## 4. Working with AI
+Several parties edit a booking: the customer, the IPN, support staff, the job that expires unpaid bookings. When two of them read and then both write, the second overwrites the first. A `version` column is enough: every write carries `WHERE version = ?` and adds one, and 0 updated rows means somebody got there first. JPA does this with `@Version` and throws `ObjectOptimisticLockingFailureException`.
 
-**Hand to AI:** DDL from the ERD, sample data for refund cases, a header-versus-lines reconciliation query, version-conflict tests.
+In the same transaction, copy a row into `booking_history`: which version, what status, who changed it. Support will open this table more often than you expect. Don't carry `version` over to the seat counter. There, hundreds of requests read the same version, one wins and all the others retry. Use a [conditional UPDATE](https://steelreed.com/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi/) for that.
 
-**Check yourself in AI-written code:**
+One more thing sits close to the booking: passengers' documents. ID and passport numbers are personal data, protected in Vietnam by Law 91/2025/QH15 since January 1, 2026, and by GDPR in Europe. Encrypt that column with a key kept in a KMS, and mask it in logs.
 
-- [ ] Money is a `bigint` in minor units with a `currency`, not `float`, `double` or unbounded `numeric`.
-- [ ] Every ledger posting has at least two entries summing to 0, and the DB enforces it.
-- [ ] `entry` has no UPDATE or DELETE path; corrections are reversing transactions.
-- [ ] Every path that changes booking status (jobs and scripts included) bumps `version` and writes history.
-- [ ] Each gateway transaction is posted once (`external_ref` UNIQUE).
+## Exercises
 
-## 5. Exercises
+### Exercise 1: The job that expires bookings
 
-### Exercise 1: Review a booking expiry job
-
-The AI wrote a job that runs every minute and says "safe because the booking has `@Version`". In the first week, 3 paying customers had tickets `EXPIRED`, and `booking_history` has no rows for any expiry. Find the bug and fix it.
+This job runs every minute and afterwards releases the seats of the expired bookings. The AI says it's "safe because the booking has `@Version`". In the first week, 3 bookings are `PAID` but their seats were sold to someone else, and `booking_history` has no row about any expiry. What happened, and how do you fix it?
 
 ```java
 @Modifying
@@ -176,30 +156,16 @@ int expireOverdue(@Param("now") Instant now);
 ```
 
 ::::deep[Solution 1]
-- A JPQL bulk UPDATE bypasses the persistence context: **no** `AND version = ?`, **no** version bump, no history. The IPN reads version 1, the job sets `EXPIRED` leaving version at 1, and the IPN's `PAID` write succeeds on top, or the reverse depending on order.
-- Fix: `UPDATE booking SET status = 'EXPIRED', version = version + 1 WHERE status = 'PENDING' AND pay_by < now() RETURNING booking_id, version`, then write `booking_history` for each returned row in the same transaction. Or use a DB trigger that records history for every UPDATE.
-- An IPN arriving after `EXPIRED` with money already taken must not be ignored: post it to the ledger and queue a refund or manual handling.
+A hand-written `UPDATE` like this goes straight to the database, and Hibernate doesn't add `version` to it. The IPN reads the booking while it is still `PENDING`, version 1. The job changes it to `EXPIRED` and releases the seats, but the version stays 1. The IPN writes `PAID` with `WHERE version = 1`, which matches, and overwrites it. The history is empty because nobody wrote it.
+
+```sql
+UPDATE booking SET status = 'EXPIRED', version = version + 1
+WHERE status = 'PENDING' AND pay_by < now()
+RETURNING booking_id, version;
+```
+
+Use the returned rows to write `booking_history` in that same transaction. An IPN that arrives later now updates 0 rows. At that point the money has been taken and the booking has expired, so don't just log it and move on: post the payment to the ledger, then queue the booking for a refund or a new seat.
 ::::
-
-### Exercise 2: Choose a ledger schema
-
-The AI proposes `ledger(txn_id, debit_account, credit_account, amount)`, one row per transaction, "simpler than an entry table". Choose between that and the `entry` table, and explain.
-
-::::deep[Solution 2]
-Pick the **`entry` table**. A gateway payout minus fees has **three** legs (bank, fee, gateway); a two-column row can't express it, so you'd split it into two fake transactions and lose the link. With `entry`, any number of legs works and the "sums to 0" rule is enforced in the DB.
-
-The two-column table only works when every transaction has exactly two legs and there are no fees, splits or partial refunds; real payment systems almost never look like that.
-::::
-
-## Summary
-
-- A three-level booking: header, directions, money lines; the header total is reconciled.
-- Money is a `bigint` in minor units; VAT rounding in one place.
-- Ledger: ≥ 2 entries summing to 0, append-only; the DB enforces it at COMMIT.
-- Optimistic locking plus history in the same transaction; bulk UPDATEs must bump the version themselves.
-- Seat counters use conditional UPDATEs, not optimistic locking.
-
-Further reading: [Holding seats under concurrent booking](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 
 ## Useful phrases for interviews
 
