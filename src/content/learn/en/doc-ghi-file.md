@@ -4,13 +4,13 @@ goal: Save data to a file so it is still there after you close the program.
 minutes: 16
 ---
 
-Last night you sat down, entered 20 expenses and shut the computer down. This morning you open the program and the tracker is empty.
+Last night you sat down, entered 20 expenses and shut the computer down. This morning you open the program again and the list of expenses is empty.
 
-Variables and objects live in RAM, the memory a computer works in. When a program stops, the operating system (Windows, macOS…) takes that RAM back for something else. For the data to be there tomorrow, it has to be copied to the disk, into a file.
+Variables and objects live in RAM, the memory a computer works in. When a program stops, the operating system (Windows, macOS…) takes that RAM back for something else. For the data to be there tomorrow, it has to be written to a file on the disk.
 
-## Write two expenses, read them back
+## Write and read a file with Files.writeString and Files.readAllLines
 
-This program creates a temporary file to play with and deletes it at the end:
+This program creates a temporary file to try things out and deletes it at the end:
 
 ```java run
 void main() throws IOException {
@@ -34,11 +34,11 @@ Phở bò: 45000
 Petrol: 90000
 ```
 
-A `Path` is the way to a file. This one is temporary; for the real tracker you would write `Path.of("expenses.csv")`. `writeString` writes a string to it, with `\n` as the line break. `readAllLines` reads the whole file back, one list element per line.
+A `Path` is the location of a file. This one is temporary; in the real expense tracker you would write `Path.of("expenses.csv")`. `writeString` writes a string to it, with `\n` as the line break. `readAllLines` reads the whole file back, one list element per line.
 
 One expense per line, with commas between the parts: this kind of file is called CSV. After reading, `split(",")` cuts a line into its parts.
 
-The `throws IOException` has to be there because files are never a sure thing. The disk may be full, somebody may have deleted the file. Correct code meets that too, so Java made it a checked exception.
+The `throws IOException` has to be there because reading and writing files can fail even when the code is correct: the disk may be full, or somebody may have deleted the file. Java makes `IOException` a checked exception, which means the code does not compile unless you handle it or declare it with `throws`.
 
 The second write has an extra `StandardOpenOption.APPEND`, which means add to the end. Here is what happens if you forget it:
 
@@ -56,11 +56,11 @@ void main() throws IOException {
 [Petrol,90000]
 ```
 
-The pho is gone. Unless told otherwise, `writeString` clears the old contents before it writes, and it does not ask first.
+The pho line is gone. Without `APPEND`, `writeString` clears the old contents before it writes, and it gives no warning.
 
-## No tracker on day one
+## Handle NoSuchFileException when the file does not exist
 
-A real program reads the tracker as soon as it opens. On the very first run there is no such file:
+A real program reads its data file as soon as it opens. On the very first run that file does not exist yet:
 
 ```java fails
 void main() throws IOException {
@@ -72,11 +72,11 @@ void main() throws IOException {
 java.nio.file.NoSuchFileException: not-yet.csv
 ```
 
-Ask first with `Files.exists(file)`, and treat a missing file as an empty tracker. If you are sure the file is there and still get this error, print `file.toAbsolutePath()`. A short path starts from the folder where you run the program, and usually Java is looking in a different folder from the one you have in mind.
+Check first with `Files.exists(file)`, and use an empty list if the file is missing. If you are sure the file is there and still get this error, print `file.toAbsolutePath()` to see where Java is looking. A path with only a file name, like `not-yet.csv`, is a relative path: it starts from the folder where you run the program.
 
-## Phở weighs 5 bytes
+## Store Vietnamese text with the UTF-8 encoding
 
-A disk can hold only bytes, which are numbers from 0 to 255. To store letters there has to be an agreed table saying which letter becomes which bytes. The most common one today is UTF-8, and the `Files` methods in this lesson use it unless you say otherwise.
+A disk can hold only bytes, which are numbers from 0 to 255. To store letters there has to be an agreed table saying which letter becomes which bytes, called an encoding. The most common encoding today is UTF-8, and the `Files` methods in this lesson use it by default.
 
 ```java run
 void main() throws IOException {
@@ -91,11 +91,11 @@ void main() throws IOException {
 3 characters, 5 bytes
 ```
 
-`P` and `h` take one byte each, `ở` takes three. If a file is written in UTF-8 and another program reads it with a different table, the Vietnamese letters turn into strange symbols. The bytes in the file are fine. They are being looked up in the wrong table.
+`P` and `h` take one byte each, `ở` takes three. If a file is written in UTF-8 and another program reads it with a different encoding, the Vietnamese letters show up as strange symbols. The bytes in the file are still correct; only the encoding used to read them is wrong.
 
-## What you open, you close
+## Close files with try-with-resources
 
-For a tracker with a few hundred lines, `readAllLines` is enough. Reading a file of several gigabytes in one go takes a lot of RAM, so people open the file and read it line by line:
+For a file with a few hundred lines, `readAllLines` is enough. Reading a file of several gigabytes in one go takes a lot of RAM, so people open the file and read it line by line:
 
 ```java
 try (BufferedReader reader = Files.newBufferedReader(file)) {
@@ -107,11 +107,11 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-`readLine()` hands over the next line, and `null` at the end of the file, which is where the loop stops.
+`readLine()` returns the next line. At the end of the file it returns `null` and the loop stops.
 
-Every open file takes a place in a list kept by the operating system, and that list has a limit. Forget to close often enough and you cannot open any more files. `readAllLines` and `writeString` close the file for you. When you open one yourself, put it in the parentheses of `try` as above, and it is closed on leaving the block, even after an exception. This is called try-with-resources.
+The operating system limits how many files a program can have open at the same time. If you keep opening files and forget to close them, at some point the program cannot open any more. `readAllLines` and `writeString` close the file for you. When you open one yourself, put it in the parentheses of `try` as above, and it is closed on leaving the block, even after an exception. This is called try-with-resources.
 
-It works for any object with the interface `AutoCloseable`, meaning it has a `close()` method. Step through with a pretend notebook and notice that `close()` runs even before the `catch`:
+It works for any object with the interface `AutoCloseable`, meaning it has a `close()` method. The code below tries it with a small `Notebook` class that opens no real file. Step through it and notice that `close()` runs before the `catch` block:
 
 ```java trace
 class Notebook implements AutoCloseable {
@@ -151,7 +151,7 @@ To check your work, run `java Diary.java` three times and enter three sentences,
 ## Check yourself
 
 ::::deep[Why does a file written on one computer show strange symbols on another?]
-The two sides use different tables. Nothing is damaged: read it with the table it was written with and the text comes back.
+The two sides use different encodings. The data is not damaged: read it with the encoding it was written with and the text shows correctly.
 ::::
 
 ::::deep[What does a plain `reader.close()` on the last line miss, compared with try-with-resources?]
@@ -159,7 +159,7 @@ If a line above it throws, the `close()` line never runs and the file stays open
 ::::
 
 ::::deep[Two programs read the tracker, each adds one expense and writes the whole file back. What happens?]
-The one that writes last wipes out the other one's expense. A file does not take care of several writers by itself. That is one reason people use a database, which you will meet in the next stage.
+The one that writes last wipes out the other one's expense. A file by itself has no way to put several writers in order. That is one reason people use a database, which you will meet in the next stage.
 ::::
 
 ## When an interviewer asks

@@ -6,11 +6,11 @@ minutes: 14
 
 Lan and An share a flat, so they keep their spending in one expense tracker file. One evening both open the app at almost the same time. Lan's app reads the file, and so does An's. Lan adds the rice and saves. A few seconds later An adds the water bill and saves too. An's save overwrites the whole file, and the rice is gone.
 
-Keep using that file and two more problems turn up. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you may be left with half of it.
+Storing data in a file has two more problems. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you may be left with half of it.
 
-## Put one program in charge of the data
+## PostgreSQL is the program that manages the database
 
-The way out is to stop apps from opening the file themselves. You hand the data to a separate program, and anybody who needs something sends it a request. An organised store of data like this is called a database, and the program you will learn to work with is PostgreSQL.
+The solution is to stop apps from opening the file themselves. A separate program keeps the data, and any app that needs to read or write sends it a request. Data organised and managed like this is called a database. The program that manages it is a database management system, and the one you will learn in this course is PostgreSQL.
 
 ```mermaid
 flowchart LR
@@ -19,13 +19,13 @@ flowchart LR
     P -->|"reads, writes"| D[("Files on disk")]
 ```
 
-It works like a librarian. You may not walk into the stacks; you hand a slip across the desk. Because every slip crosses the same desk, nobody messes up anybody else's work, and the librarian knows faster ways to find a book than walking along every shelf.
+PostgreSQL still keeps everything in files on disk, but it is the only program that reads and writes them. Because every request goes through PostgreSQL, it can put requests that arrive together in order. Lan and An each send a request to add one row, PostgreSQL adds both rows, and nobody overwrites anybody.
 
-Underneath, PostgreSQL still keeps everything in files on disk. The difference is that it alone may touch them. Lan and An each send a request to add one row, it adds both, and nobody overwrites anybody. It can deal with slow searches and power cuts as well. You will see how in the lessons on indexes and transactions.
+PostgreSQL also has ways to search a large table quickly and to keep data intact through a power cut. You will learn those in the lessons on indexes and transactions.
 
-## Ask it with SELECT
+## SELECT reads data from a table
 
-The slips are written in a language of their own, SQL. The sample expense tracker has a table of spending categories named `category`. Here is all of it:
+Requests to PostgreSQL are written in SQL, a language for working with databases. The SQL statement that reads data is `SELECT`. The sample database of the expense tracker has a table named `category` with the spending categories. This statement reads the whole table:
 
 ```sql run
 SELECT * FROM category;
@@ -87,9 +87,9 @@ ERROR:  column "notes" does not exist
 HINT:  Perhaps you meant to reference the column "expense.note".
 ```
 
-The `ERROR` line says there is no such column, and the `HINT` line even guesses the one you meant. Read messages to the last line.
+The `ERROR` line says there is no such column, and the `HINT` line suggests the one you may have meant. When you get an error, read the message to its last line.
 
-The next mistake is harder to spot, because the machine says nothing:
+The next mistake is harder to spot, because PostgreSQL reports no error:
 
 ```sql run
 SELECT 'name' AS category_name
@@ -106,19 +106,18 @@ FROM category;
  name
 ```
 
-In SQL, anything in single quotes is a piece of text, like `"name"` in Java. You asked for that text once per row, the table has five rows, so you got it five times. Column names are written bare: `SELECT name`.
+In SQL, anything in single quotes is a piece of text, like `"name"` in Java. You asked for that text once per row, the table has five rows, so you got it five times. To get the value of a column, write its name without quotes: `SELECT name`.
 
-## From the query to the rows
+## PostgreSQL handles a SELECT in four steps
 
-Notice that you only said what you wanted. You never said where to look or in what order to read. PostgreSQL works that out. When a `SELECT` arrives, it goes through these steps:
+In a `SELECT` you only say what data you want. PostgreSQL decides how to find and read it. When a `SELECT` arrives, it goes through these steps:
 
 1. Check that the syntax is right and that the table and columns exist. `notes` was stopped here, before a single row was read.
-2. Pick a route: read the whole table, or look things up in a ready-made index.
+2. Choose how to read: go through the whole table, or use an index. An index is a structure that helps find the needed rows quickly, like the index of a book.
 3. Read the data. A table is split into pages of 8 KB, and a read always fetches a whole page. Pages in frequent use stay in memory to save another trip to the disk.
 4. Send the resulting rows back.
 
-Then it waits for the next query. Unlike the programs you have written so far, it does not finish and exit.
-
+After sending the result, PostgreSQL keeps running and waits for the next query.
 ## Your turn
 
 You do not have to install anything yet. The [SQL practice](https://steelreed.com/en/practice/sql/) page runs PostgreSQL right in your browser, with the database of a shop: it has tables such as `products` and `orders`, and no `expense`.
@@ -128,7 +127,7 @@ First exercise: get the name and price of every product, renaming one column wit
 ## Check yourself
 
 ::::deep[PostgreSQL also stores its data in files. So how is that different from the expense tracker's file?]
-Only one program may touch those files, and every change has to go through it. That lets it put many writers in order, whereas with your file whoever saves last wins.
+Only PostgreSQL reads and writes those files, and every change has to go through it. That lets it put many writers in order. With the expense tracker's file, whoever saves last erases what the other person saved.
 ::::
 
 ::::deep[Why name the columns in your code instead of writing `SELECT *`?]
