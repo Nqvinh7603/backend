@@ -4,11 +4,11 @@ goal: Chạy một server web trên máy, gọi nó từ trình duyệt, và bi�
 minutes: 30
 ---
 
-Ở bài Web chạy thế nào, bạn viết một server trả lời đúng một request rồi thoát. Server thật phải phục vụ nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, báo lỗi cho đúng. Ứng dụng nào cũng cần y hệt phần đó, nên trong Java người ta dùng chung một bộ viết sẵn tên là Spring.
+Ở bài Web chạy thế nào, bạn viết một server trả lời đúng một request rồi thoát. Server thật phải phục vụ nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, báo lỗi cho đúng. Ứng dụng web nào cũng cần những phần đó, nên lập trình viên Java thường dùng Spring, một framework (bộ code viết sẵn làm khung cho ứng dụng).
 
-Spring Boot là lớp đặt lên trên Spring. Nó chọn sẵn các thư viện hợp nhau, cấu hình sẵn, kèm luôn server web, để bạn chạy được ngay từ hôm đầu.
+Spring Boot được xây trên Spring. Nó chọn và cấu hình sẵn các thư viện hợp nhau, kèm luôn server web, nên tạo project xong là chạy được ngay.
 
-## Chạy lên trước đã
+## Tạo project Spring Boot và chạy endpoint /hello
 
 Mở [start.spring.io](https://start.spring.io) và chọn như sau, mục khác giữ nguyên:
 
@@ -18,9 +18,9 @@ Mở [start.spring.io](https://start.spring.io) và chọn như sau, mục khác
 - Java: **25** (trang chọn sẵn 17, nhớ đổi)
 - Dependencies: **Spring Web**
 
-Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ rồi chờ Maven tải xong. `pom.xml` thì bạn biết rồi. Hàm `main` nằm ở `ExpensesApplication.java`, cài đặt của ứng dụng nằm ở `application.properties`. Hai file `mvnw`, `mvnw.cmd` để chạy Maven mà không cần cài, lần đầu chúng tự tải Maven về.
+Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ rồi chờ Maven tải xong. File `pom.xml` khai báo thư viện, như ở bài Maven. Hàm `main` nằm ở `ExpensesApplication.java`, cài đặt của ứng dụng nằm ở `application.properties`. Hai file `mvnw`, `mvnw.cmd` giúp chạy Maven mà không cần cài, lần đầu chúng tự tải Maven về.
 
-Tạo class `HelloController` cùng package với `ExpensesApplication`:
+Tạo class `HelloController` cùng package với `ExpensesApplication`. Nó có một endpoint (đường dẫn nhận request) là `/hello`:
 
 ```java
 package com.example.expenses;
@@ -51,7 +51,7 @@ Mở `http://localhost:8080/hello` trong trình duyệt:
 Hello from the expense tracker
 ```
 
-Chương trình không thoát, vì nó đang chờ request tiếp theo. Muốn dừng thì bấm ô vuông đỏ hay `Ctrl + C` trong Terminal. Quên dừng mà bấm chạy lần nữa, bản mới sẽ không mở được cổng:
+Chương trình không thoát, vì nó đang chờ request tiếp theo. Muốn dừng thì bấm ô vuông đỏ hay `Ctrl + C` trong Terminal. Quên dừng mà bấm chạy lần nữa, bản mới không mở được cổng vì bản cũ đang dùng:
 
 ```text
 Web server failed to start. Port 8080 was already in use.
@@ -59,17 +59,17 @@ Web server failed to start. Port 8080 was already in use.
 
 Tìm bản cũ đang chạy, dừng nó, rồi chạy lại.
 
-## Ai đã gọi hàm hello
+## Spring tìm và gọi hàm của bạn nhờ annotation
 
-Không chỗ nào trong code của bạn có `new HelloController()` hay `hello()`. Trước giờ code của bạn gọi thư viện, còn ở đây thư viện gọi ngược lại code của bạn. Nó tìm ra hàm nhờ các chữ bắt đầu bằng `@`.
+Không chỗ nào trong code của bạn có `new HelloController()` hay `hello()`. Trước giờ code của bạn gọi thư viện, còn ở đây Spring gọi ngược lại code của bạn. Nó tìm ra hàm nhờ các chữ bắt đầu bằng `@`.
 
-Chữ đó gọi là annotation, một cái nhãn dán lên code. Nhãn không tự làm gì, phải có ai đó đọc nó, như trình biên dịch đọc `@Override`. Ở đây người đọc là Spring, vào lúc khởi động.
+Chữ đó gọi là annotation, tức thông tin ghi thêm vào class hoặc hàm. Annotation không tự chạy gì, phải có chương trình đọc nó, như trình biên dịch đọc `@Override`. Ở đây Spring đọc các annotation lúc ứng dụng khởi động.
 
-Nó bắt đầu từ `@SpringBootApplication` trên `ExpensesApplication`, và tìm các class có nhãn trong package đó trở vào. Gặp `@RestController` thì nó tạo một object của class, và nhớ rằng kết quả các hàm sẽ được ghi vào body của response. Gặp `@GetMapping("/hello")` thì nó ghi thêm một dòng vào bảng: `GET /hello` thì gọi hàm này.
+Spring bắt đầu từ `@SpringBootApplication` trên `ExpensesApplication`, và tìm các class có annotation trong package đó và các package con. Gặp `@RestController` thì nó tạo một object của class, và sẽ ghi kết quả các hàm trả về vào body của response. Gặp `@GetMapping("/hello")` thì nó thêm một dòng vào bảng đường dẫn: có request `GET /hello` thì gọi hàm này.
 
-Để ý chỗ "trong package đó trở vào". Đặt controller ở `com.example.web` thì nó nằm ngoài `com.example.expenses`. Ứng dụng vẫn chạy, không báo gì, chỉ có `/hello` ra 404.
+Vì vậy, nếu đặt controller ở `com.example.web`, nằm ngoài `com.example.expenses`, thì Spring không tìm thấy nó. Ứng dụng vẫn chạy, không báo lỗi gì, nhưng gọi `/hello` thì nhận 404.
 
-`@SpringBootApplication` còn bật phần tự cấu hình (auto-configuration). Spring Boot nhìn classpath, thấy có Tomcat và Spring MVC là phần web của Spring, nên dựng một server ở cổng 8080. Hai thứ đó vào project qua dòng này trong `pom.xml`:
+`@SpringBootApplication` còn bật phần tự cấu hình (auto-configuration). Spring Boot xem classpath (các class và thư viện chương trình dùng được), thấy có Tomcat và Spring MVC (phần web của Spring) nên tự bật một server ở cổng 8080. Hai thứ đó vào project qua đoạn này trong `pom.xml`:
 
 ```xml
 <dependency>
@@ -78,9 +78,9 @@ Nó bắt đầu từ `@SpringBootApplication` trên `ExpensesApplication`, và 
 </dependency>
 ```
 
-Đây là một starter, thư viện chỉ để kéo theo một nhóm thư viện hợp nhau. Nó không cần `version`, vì khối `<parent>` ở trên đã chọn sẵn.
+Đây là một starter, tức thư viện dùng để kéo theo một nhóm thư viện hợp nhau. Nó không cần `version`, vì khối `<parent>` ở đầu file đã chọn sẵn phiên bản.
 
-## Đi theo một request
+## DispatcherServlet chuyển request tới đúng controller
 
 ```mermaid
 flowchart LR
@@ -90,7 +90,7 @@ flowchart LR
     D -->|"chuỗi trả về"| C
 ```
 
-Tomcat đọc byte thành request. DispatcherServlet là một object của Spring đứng nhận mọi request, tra bảng rồi gọi đúng hàm. Rút gọn hết mức thì nó chỉ là một cái `Map`, với `() -> …` là lambda không nhận tham số nào:
+Tomcat đọc byte từ mạng thành request. DispatcherServlet là một object của Spring nhận mọi request, tra bảng đường dẫn rồi gọi đúng hàm. Đoạn code dưới đây mô phỏng việc tra bảng bằng `Map`, với `() -> …` là lambda không nhận tham số nào:
 
 ```java run
 import java.util.HashMap;
@@ -128,30 +128,30 @@ GET /nothing: 404
 1. Làm theo phần trên tới khi thấy câu chào.
 2. Chạy `curl -i http://localhost:8080/hello` (Windows: `curl.exe`). `-i` in cả header. Đúng khi dòng đầu có `200`.
 3. Mở `http://localhost:8080/nothing`: trang lỗi có `status=404`.
-4. Thêm hàm `about()` với `@GetMapping("/about")`, trả về một câu của bạn. Gọi ngay thì 404, chạy lại rồi thì 200: bảng đường dẫn chỉ lập lúc khởi động.
+4. Thêm hàm `about()` với `@GetMapping("/about")`, trả về một câu của bạn. Gọi ngay thì nhận 404, chạy lại ứng dụng thì nhận 200, vì Spring chỉ tạo bảng đường dẫn lúc khởi động.
 5. Thêm dòng `server.port=8081` vào `application.properties`, chạy lại, xem dòng `Tomcat started` đổi số. Xong thì xoá dòng đó.
-6. Lưu mốc: `git init`, `git add .`, `git commit -m "Ứng dụng Spring Boot đầu tiên"`. Project đã có sẵn `.gitignore`.
+6. Lưu lại bằng một commit: `git init`, `git add .`, `git commit -m "Ứng dụng Spring Boot đầu tiên"`. Project đã có sẵn `.gitignore`.
 
 Các bài sau xây tiếp trên project này.
 
 ## Tự kiểm tra
 
 ::::deep[Bạn không viết `new HelloController()` ở đâu cả. Ai tạo object đó, lúc nào?]
-Spring tạo, một lần, lúc khởi động, nhờ thấy nhãn `@RestController`.
+Spring tạo object đó một lần, lúc khởi động, vì thấy annotation `@RestController` trên class.
 ::::
 
 ::::deep[Bỏ `@RestController` nhưng giữ `@GetMapping` thì gọi `/hello` ra gì?]
-404. Spring không tạo object của class này nên cũng không đọc nhãn trên các hàm của nó.
+404. Spring không tạo object của class này nên cũng không đọc annotation trên các hàm của nó.
 ::::
 
 ::::deep[Vì sao chương trình không tự kết thúc sau khi `main` chạy hết?]
-Tomcat vẫn đang chờ request. Java chỉ thoát khi không còn phần việc nào như vậy.
+Tomcat vẫn đang chờ request trên một thread (luồng chạy) khác. Chương trình Java chỉ tự kết thúc khi các thread như vậy đã dừng.
 ::::
 
 ## Khi phỏng vấn hỏi
 
 :::interview[Spring và Spring Boot khác nhau thế nào?]{level=junior}
-**Spring tạo và nối các object, kèm các thư viện web, dữ liệu. Spring Boot cấu hình sẵn những thứ đó và mang theo server.**
+**Spring là framework tạo và kết nối các object, có sẵn phần làm web và truy cập dữ liệu. Spring Boot cấu hình sẵn Spring và kèm luôn server web.**
 
-Nó nhìn classpath để đoán bạn cần gì: có Spring MVC và Tomcat thì dựng server web. Bạn tự khai cái nào thì phần tự cấu hình thường nhường cái đó.
+Spring Boot xem classpath để biết bạn cần gì: có Spring MVC và Tomcat thì bật server web. Nếu bạn tự khai báo một object, Spring Boot thường dùng nó thay cho cấu hình mặc định.
 :::

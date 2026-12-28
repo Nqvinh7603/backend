@@ -5,32 +5,32 @@ minutes: 12
 kind: sheet
 ---
 
-The lessons of this stage were all about one thing: how to arrange data and code so that a growing program stays readable. Cover the right-hand column, look at the left and say each one out loud. Where you get stuck, open that lesson; there is no need to reread everything.
+The lessons of this stage all teach how to arrange data and code so that a growing program stays readable. Cover the right-hand column, look at the left and explain each one out loud. If you do not remember one, reopen that lesson.
 
-## One sentence each
+## OOP, List, Map and exceptions, one sentence each
 
-| Thing | Remember |
+| Term | Summary |
 | --- | --- |
-| [Class, object](https://steelreed.com/en/learn/class-va-object/) | A class is the description; an object is one thing made from it. |
-| [Constructor](https://steelreed.com/en/learn/constructor-va-this/) | Runs on `new`, so an object is complete from birth. `this` is the object the code is working on. |
-| [Reference](https://steelreed.com/en/learn/tham-chieu-va-null/) | A variable holds directions to an object. Assigning copies the directions, not the object. |
-| [Encapsulation](https://steelreed.com/en/learn/dong-goi/) | Fields are `private` and change through methods that check, so an object never ends up invalid. |
-| [static, final](https://steelreed.com/en/learn/static-va-final/) | `static` belongs to the class; `final` means assigned once. |
+| [Class, object](https://steelreed.com/en/learn/class-va-object/) | A class describes data and methods; an object is one instance of it. |
+| [Constructor](https://steelreed.com/en/learn/constructor-va-this/) | Runs on `new`, so a new object has all its data. `this` is the object the code is working on. |
+| [Reference](https://steelreed.com/en/learn/tham-chieu-va-null/) | A variable holds a reference, which says which object it is. Assigning copies the reference, not the object. |
+| [Encapsulation](https://steelreed.com/en/learn/dong-goi/) | Fields are `private` and change only through methods that check, so an object never holds invalid data. |
+| [static, final](https://steelreed.com/en/learn/static-va-final/) | `static` belongs to the class, shared by all objects; `final` means assigned only once. |
 | [record, enum](https://steelreed.com/en/learn/record-va-enum/) | `record` for data that does not change, `enum` for a fixed set of values. |
-| [Interface](https://steelreed.com/en/learn/interface-va-da-hinh/) | Names the methods a class must have and leaves the writing to each class. The caller need not know which class it is. |
-| [Inheritance](https://steelreed.com/en/learn/ke-thua/) | For when "the child is a parent" is true and will stay true. Otherwise keep the other object as a field. |
-| [Exception](https://steelreed.com/en/learn/exception/) | Thrown by a method that cannot do its job, caught where someone knows what to do. |
-| [List](https://steelreed.com/en/learn/list/) | Ordered, indexed, grows by itself. |
-| [Map, Set](https://steelreed.com/en/learn/map-va-set/) | `Map` looks up by key; `Set` keeps no duplicates. |
-| [Generics](https://steelreed.com/en/learn/generics/) | `List<Expense>` lets the compiler reject anything that is not an `Expense`. |
-| [Lambda](https://steelreed.com/en/learn/lambda/) | A piece of behaviour you can hand to another method. |
-| [Stream, Optional](https://steelreed.com/en/learn/stream-va-optional/) | A stream passes elements through steps. `Optional` says there may be nothing. |
+| [Interface](https://steelreed.com/en/learn/interface-va-da-hinh/) | Lists the methods a class must have; each class writes its own version. The caller need not know which class it is. |
+| [Inheritance](https://steelreed.com/en/learn/ke-thua/) | For when the child is a kind of the parent, as a `Dog` is an `Animal`. Otherwise keep the other object as a field. |
+| [Exception](https://steelreed.com/en/learn/exception/) | Thrown (`throw`) by a method that cannot do its job, caught (`catch`) by code that can handle it. |
+| [List](https://steelreed.com/en/learn/list/) | An ordered list, accessed by index, that grows as you add elements. |
+| [Map, Set](https://steelreed.com/en/learn/map-va-set/) | `Map` looks up a value by key; `Set` keeps no duplicates. |
+| [Generics](https://steelreed.com/en/learn/generics/) | `List<Expense>` holds only `Expense` objects; adding anything else is a compile error. |
+| [Lambda](https://steelreed.com/en/learn/lambda/) | A short way to write a function and pass it to a method, such as `e -> e.amount() > 0`. |
+| [Stream, Optional](https://steelreed.com/en/learn/stream-va-optional/) | A stream processes elements in steps such as filtering, converting and summing. `Optional` says there may be no result. |
 | [Money, dates](https://steelreed.com/en/learn/tien-va-ngay-gio/) | `long` counts đồng, `BigDecimal` handles decimals. `LocalDate` is a day, `Instant` is a moment. |
-| [Files](https://steelreed.com/en/learn/doc-ghi-file/) | Data that outlives the program. What you open must be closed; `try (…)` does it for you. |
+| [Files](https://steelreed.com/en/learn/doc-ghi-file/) | Data in a file is still there after the program ends. A file you open must be closed; `try (…)` does it for you. |
 
-## Read the code, remember the rest
+## An example with record, enum, TreeMap and exceptions
 
-This uses most of what is in the table. Guess the two lines of output before you look, knowing that a map prints as `{key=value}`.
+This code uses many terms from the table. Guess the two lines of output before you look, knowing that a map prints as `{key=value}`.
 
 ```java run
 enum Category {
@@ -70,29 +70,29 @@ void main() {
 Not saved: The amount must be above 0
 ```
 
-## Easy to mix up
+## Common mistakes with references, Map, List and exceptions
 
 | You write | What happens | Do instead |
 | --- | --- | --- |
 | `b = a;` and then change the object through `b` | You see the change through `a` too, because there is one object | Create a new object when you need two |
 | `map.get("x")` with a missing key | You get `null`, and using it throws `NullPointerException` | `getOrDefault`, or check first |
-| Removing while a `for` walks the list | Usually throws `ConcurrentModificationException` | `removeIf` |
+| Removing an element while a `for` loops over the list | Usually throws `ConcurrentModificationException` | `removeIf` |
 | `equals` without `hashCode` | A `HashMap` cannot find the key | Write both, or use a `record` |
-| `catch (Exception e) { }` | The error vanishes and nobody knows | Catch the exact type, handle it or let it go on |
-| `double` for money | Fractions are only approximate, so long sums drift | `long` for đồng, `BigDecimal` when there are decimals |
+| `catch (Exception e) { }` | The error is ignored and leaves no trace | Catch the exact type, handle it or rethrow it |
+| `double` for money | Fractions are only approximate, so long sums are off | `long` for đồng, `BigDecimal` when there are decimals |
 
-## Ask yourself
+## Review questions on OOP, HashMap, Optional and streams
 
 ::::deep[Why keep fields `private` instead of letting any code change them?]
 So that every change passes a method that checks it. When a balance is wrong, you read a few methods of one class, not the whole program.
 ::::
 
 ::::deep[A method takes a `List` rather than an `ArrayList`. What is gained?]
-The caller may pass any kind of list. The method relies only on what `List` promises and does not care what is inside.
+The caller may pass any kind of list. The method calls only what the `List` interface has, and does not need to know how the elements are stored.
 ::::
 
 ::::deep[How does a `HashMap` find one key among a million without looking at all of them?]
-It computes the key's `hashCode` to know which bucket to open, then compares the few keys in that bucket with `equals`.
+It divides keys among slots called buckets. The key's `hashCode` says which bucket to open, then `equals` compares the few keys in it.
 ::::
 
 ::::deep[When do you throw an exception, and when do you return an `Optional`?]
@@ -100,13 +100,13 @@ If finding nothing is normal, return an `Optional`. If the data is wrong or the 
 ::::
 
 ::::deep[Why does a stream do nothing until `toList()` or `sum()`?]
-Steps such as `filter` and `map` only describe the work. Elements start to move when the last step asks for a result.
+Steps such as `filter` and `map` only describe the work. Processing starts when you call a final step such as `toList()`.
 ::::
 
 ::::deep[What is wrong with inheriting just to reuse a few methods?]
-The child receives everything from the parent, including what does not fit, and breaks when the parent changes. Keep the other object as a field and call only what you need.
+The child class receives the methods and fields of the parent, including those that do not fit, and may break when the parent changes. Keep the other object as a field and call only what you need.
 ::::
 
-## When to move on
+## Add a command to the expense tracker before the next stage
 
-You can add a new command to the expense tracker, for example `find pho`, and you know which class the code belongs in. If you are unsure, redo [Map and Set](https://steelreed.com/en/learn/map-va-set/) and [Exceptions](https://steelreed.com/en/learn/exception/) first. The Spring Boot stage uses both all the time.
+Move on when you can add a new command to the expense tracker, for example `find pho`, and know which class the code belongs in. If you are unsure, redo [Map and Set](https://steelreed.com/en/learn/map-va-set/) and [Exceptions](https://steelreed.com/en/learn/exception/) first. The Spring Boot stage uses both all the time.
