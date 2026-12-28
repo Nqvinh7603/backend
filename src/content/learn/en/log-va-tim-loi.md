@@ -6,9 +6,9 @@ minutes: 35
 
 Lan writes: "Last night at a quarter past nine I saved an expense and it broke." All Lan saw was "Something went wrong on our side". You try it this morning and it works. And on a server there is no IntelliJ to pause line by line.
 
-What is left of last night is whatever the app wrote down by itself. That diary is called a log.
+To find out what happened last night, you read the log: the lines of text an app writes while it runs.
 
-## Read one line
+## Read one line of a Spring Boot log
 
 You already wrote a log line in `CategoryService`:
 
@@ -22,13 +22,12 @@ Each `{}` is replaced by one value, in order. Merge two categories and look at t
 2026-12-27T21:46:12.295+07:00  INFO 11647 --- [expenses] [nio-8080-exec-4] c.e.expenses.category.CategoryService    : Merged category 1 into 2, moved 1 expenses
 ```
 
-From left to right: the time, how serious it is, the number of the process, the name of the app, the thread that runs the request, the class that wrote the line (with its package names shortened), and then the message. For Lan's problem you would start around 21:15. When many requests run at once their lines mix, and the thread name helps you pull them apart.
+From left to right: the time, how serious it is, the number of the process (the running program), the name of the app, the thread that runs the request, the class that wrote the line (with its package names shortened), and then the message. For Lan's problem you would start around 21:15. When many requests run at once, their lines are mixed together. The thread name helps you tell them apart.
 
-Spring Boot prints the log to the screen and writes no file unless you ask, so closing the window loses it. On a server, Docker keeps this text and `docker compose logs` reads it back. You will need that a few lessons from now.
+Spring Boot prints the log to the screen and writes no file unless you ask, so closing the window loses it. On a server, Docker stores what the app prints and you read it with `docker compose logs`.
+## Read Caused by when a Spring Boot app does not start
 
-## The app will not start
-
-Stop the app, run `docker compose stop` to stop the database, then start the app again. The screen fills with text. Without the `at` lines, this is what remains:
+Stop the app, run `docker compose stop` to stop the database, then start the app again. The app reports an error and stops. With the lines starting with `at` left out, the log looks like this:
 
 ```text
 Application run failed
@@ -40,27 +39,27 @@ Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refus
 Caused by: java.net.ConnectException: Connection refused (connect failed)
 ```
 
-The real cause is the line at the very bottom. The driver could not connect, so it threw a `PSQLException`. Flyway caught it, wrapped it in an error of its own and threw that, and Spring wrapped it once more. Java prints the outermost layer first, and every `Caused by` peels one off.
+The root cause is the line at the very bottom. The driver, the library that lets Java talk to PostgreSQL, could not connect, so it threw a `PSQLException`. Flyway caught it, put it inside an exception of its own and threw that, and Spring did the same once more. Java prints the outermost exception first. Each `Caused by` line tells you which error caused the exception above it.
 
-So when you face a wall of text like this, read it in this order:
+So read a long error like this in the following order:
 
 1. Look for the box `APPLICATION FAILED TO START`. If it is there, Spring has already written the reason under `Description`.
-2. If not, scroll to the last `Caused by` and read upwards one or two steps. Here it cannot connect to `localhost:5432`.
+2. If not, scroll to the last `Caused by` and read upwards one or two steps. Here the app cannot connect to `localhost:5432`, which is the database.
 3. For a mistake in your own code, find the first line `at com.example.expenses...` and open that file.
 
 Run `docker compose start` and start the app again.
 
-This works only if the code wrote down enough. `log.error("Error: " + e.getMessage())` leaves one sentence and no hint of which line failed. Pass the whole exception as the last argument, without a `{}`:
+This works because the log contains the whole exception. `log.error("Error: " + e.getMessage())` writes one sentence and does not say which line failed. Pass the whole exception as the last argument, without a `{}`:
 
 ```java
 log.error("Unexpected error", e);
 ```
 
-## More detail from one place
+## Set the log level per package with logging.level
 
-The line you read earlier said `INFO`. That is its level. `ERROR` means something broke and a person must look, such as an unexpected 500. `WARN` is odd but the app coped, as when the database refuses a change. `INFO` is something worth remembering. `DEBUG` is detail for finding a bug, and `TRACE` is more detail still. By default Spring Boot prints `INFO` and above.
+The line you read earlier said `INFO`. That is its level. `ERROR` means something broke and a person must look, such as an unexpected 500. `WARN` is something unusual that the app could still handle, as when the database refuses a change. `INFO` is a normal event worth recording, such as a finished merge. `DEBUG` is detail for finding a bug, and `TRACE` is more detail still. By default Spring Boot prints `INFO` and above.
 
-If you want to see the SQL and turn on `DEBUG` for everything, you drown in text. The logging library, Logback, lets you set the level place by place. Every logger carries the full name of its class. If nobody set a level for it, Logback asks the parent package, then the parent of that, all the way to `root`:
+When you want to see the SQL, do not turn on `DEBUG` for the whole app, because the log would fill with unrelated lines. Logback, the logging library Spring Boot uses, lets you set a level for one package or one class. The object that writes the log is called a logger and usually carries the full name of its class. If it has no level of its own, Logback uses the level of its package, then of the package above, and finally the general level called `root`:
 
 ```java run
 import java.util.List;
@@ -98,11 +97,11 @@ INFO com.example.expenses.CategoryService: merged category 1 into 2
 DEBUG org.hibernate.SQL: select ... from category
 ```
 
-Of the two `DEBUG` lines, only Hibernate's was printed. In `application.properties` you do the same with one line, `logging.level.org.hibernate.SQL=debug`.
+Of the two `DEBUG` lines, only Hibernate's was printed. In the real app, add `logging.level.org.hibernate.SQL=debug` to `application.properties` to see the SQL.
 
-## A password in the diary
+## Keep passwords and tokens out of the log
 
-Logs are kept for a long time and read by many people. Print a whole login request because it is convenient, and the password stays there:
+Logs are kept for a long time and read by many people. If you print a whole login request, the user's password ends up in the log:
 
 ```java run
 public class Main {
@@ -128,7 +127,7 @@ Login: Unsafe[email=lan@example.com, password=correct horse battery]
 Login: Safe[email=lan@example.com]
 ```
 
-Rewriting `toString` only helps when somebody prints the whole object. Writing `request.password()` to the log still leaks it. Keep the `Authorization` header out as well: whoever has the token can use that account until the token expires. And before you paste a log into an AI chat, remove the passwords, tokens and emails.
+Rewriting `toString` only helps when somebody prints the whole object. Writing `request.password()` to the log still leaks it. Keep the `Authorization` header out as well. It contains the login token, and whoever has the token can use that account until it expires. And before you paste a log into an AI chat, remove the passwords, tokens and emails.
 
 ## Your turn
 
@@ -144,12 +143,12 @@ java.lang.NullPointerException: Cannot invoke "com.example.expenses.category.Cat
 	at com.example.expenses.expense.ExpenseResponse.from(ExpenseResponse.java:17) ~[classes/:na]
 ```
 
-4. The first `at` line is where the machine tripped, the second is where the `null` was passed in. Click the file name to open that exact line. Put the code back and send it again: 200.
+4. The first `at` line is where the error happened, the second is the caller that passed in the `null`. Click the file name to open that exact line. Put the code back, restart the app and send the request again: you get 200.
 
 ## Check yourself
 
 ::::deep[Why not turn on `DEBUG` for everything on the server?]
-Every request would print hundreds of lines. The line you need drowns, the disk fills up quickly, and detailed logs easily leak the data of your users.
+The line you need is hard to find among all the others, the disk fills up quickly, and detailed logs easily leak the data of your users.
 ::::
 
 ::::deep[The app answers 404 because expense 99 does not exist. Should it log an `ERROR`?]

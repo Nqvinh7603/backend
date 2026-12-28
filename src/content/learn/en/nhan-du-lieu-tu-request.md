@@ -4,11 +4,11 @@ goal: Write an API that adds, shows and deletes expenses, and send requests to i
 minutes: 35
 ---
 
-`/hello` always says the same sentence. The expense tracker API has to listen to its callers: show me expense 1, give me only those from 20,000 đồng up, write down a bowl of pho.
+`/hello` always says the same sentence. The expense tracker API has to answer what the client (the side that sends the request) asks for: show expense 1, list only those from 20,000 đồng up, or add a bowl of pho.
 
-Those three wishes sit in three different places of a request. The 1 is in the path, `/api/expenses/1`. The 20,000 is in the query, `?minAmount=20000`. The whole expense is in the body, written as JSON. Spring has a label for each place, and you put it on a parameter of your method.
+The data for those three requests sits in three different places. The 1 is in the path, `/api/expenses/1`. The 20,000 is in the query, `?minAmount=20000`. The whole expense is in the body, written as JSON. For each place Spring has an annotation, a label starting with `@`, that you write before a parameter of your method.
 
-## Four methods for four jobs
+## Write an API with @PathVariable, @RequestParam, @RequestBody
 
 Continue in the project `expenses`. Delete `HelloController`, then create the package `com.example.expenses.expense` with two classes. The first is `Expense.java`:
 
@@ -69,11 +69,11 @@ public class ExpenseController {
 }
 ```
 
-`@RequestMapping("/api/expenses")` is the shared beginning, and the labels on the methods add to it. `{id}` matches any text in that position, and the name in braces has to equal the parameter name `id`. When a request has no `minAmount`, `defaultValue` makes it 0; without that part, a missing `minAmount` is a 400.
+`@RequestMapping("/api/expenses")` is the shared beginning of the path, and the paths on the methods are added after it. `{id}` matches any text in that position, and the name in braces has to equal the parameter name `id`. When a request has no `minAmount`, `defaultValue` makes it 0; without that part, a missing `minAmount` is a 400.
 
-For now the data lives in a `Map`. A plain `HashMap` will not do, because Tomcat handles many requests at once, each on its own thread, a line of work that runs alongside the others. Two threads writing to one `HashMap` can lose data. `ConcurrentHashMap` and `AtomicLong` are a `Map` and a counter that can take it. `incrementAndGet()` adds 1 and returns the new number.
+For now the data lives in a `Map`. A plain `HashMap` will not do, because Tomcat, the web server inside a Spring Boot app, handles many requests at once, each on its own thread, a line of work that runs alongside the others. Two threads writing to one `HashMap` can lose data. `ConcurrentHashMap` and `AtomicLong` are a `Map` and a counter that are safe when several threads write at once. `incrementAndGet()` adds 1 and returns the new number.
 
-## Where to send a POST from
+## Send a POST request with an .http file or curl
 
 The address bar of a browser can only send `GET`. Create a file `requests.http` in the root folder, next to `pom.xml`:
 
@@ -94,23 +94,23 @@ GET http://localhost:8080/api/expenses/1
 DELETE http://localhost:8080/api/expenses/1
 ```
 
-This is the HTTP layout you already know, with `###` between the requests. Start the application, then press the green triangle next to the first one:
+Each request follows the HTTP layout you already know, and a `###` line separates the requests. Start the application, then press the green triangle next to the first one:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000}
 ```
 
-That triangle belongs to the Ultimate version of IntelliJ. Once your trial is over, open the same file in [VS Code](https://code.visualstudio.com), install the extension **REST Client** (free), and press **Send Request**.
+Running `.http` files is part of the paid Ultimate subscription of IntelliJ. Once your trial is over, open the same file in [VS Code](https://code.visualstudio.com), install the extension **REST Client** (free), and press **Send Request**.
 
-If you prefer the command line, use `curl` (Windows: `curl.exe`). Keep the JSON in a file `expense.json` in the root folder, because PowerShell has its own way with double quotes:
+If you prefer the command line, use `curl` (Windows: `curl.exe`). Keep the JSON in a file `expense.json` in the root folder, because JSON typed directly in PowerShell often breaks on the double quotes:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
 ```
 
-## Where the JSON becomes an Expense
+## How Jackson turns JSON into an object, errors 400 and 415
 
-You sent text, and `create` received an object. Somebody in between did the conversion:
+You sent JSON, which is text, and `create` received an `Expense` object. Spring and the Jackson library did the conversion in between:
 
 ```mermaid
 flowchart LR
@@ -121,9 +121,9 @@ flowchart LR
     C -->|"cannot convert"| F["400"]
 ```
 
-DispatcherServlet looks for the Java method that matches both the HTTP method and the path. The right path with the wrong HTTP method gives 405. Having found it, it sees `@RequestBody` on the parameter and hands the body to Jackson. Jackson picks the values by field name, turns `"2026-12-20"` into a `LocalDate` and calls the constructor of `Expense`. Whatever object your method returns, Jackson writes it back out as JSON.
+DispatcherServlet is the part of Spring that receives every request and chooses the method to handle it. It looks for the Java method that matches both the HTTP method and the path. The right path with the wrong HTTP method gives 405. Once the method is found, Spring sees `@RequestBody` on the parameter and hands the body to Jackson, the library that reads and writes JSON. Jackson picks the values by field name, turns `"2026-12-20"` into a `LocalDate` and calls the constructor of `Expense`. Whatever object your method returns, Jackson writes it back out as JSON.
 
-All of this happens before your method runs, so if it fails, your method is never called. Two failures will come your way soon.
+The conversion from JSON happens before your method runs, so if it fails, your method is never called. Two errors are common here.
 
 Forget `Content-Type` and Spring does not know how the body is written, so it answers 415. In `requests.http` that line goes right under the `POST` line, then an empty line, then the JSON.
 
@@ -133,14 +133,14 @@ Leave out `amount` and you get a 400 that does not say why. The reason is in the
 JSON parse error: Cannot map `null` into type `long`
 ```
 
-`long` cannot hold `null`, so the request is refused. Leaving out `spentOn` gets through, because a `LocalDate` can be `null`. The lesson on DTOs and validation closes that gap.
+`long` cannot hold `null`, so the request is refused. A request without `spentOn` is still accepted, because a `LocalDate` variable can be `null`. The lesson on DTOs and validating input shows how to refuse it.
 
 ## Your turn
 
 1. Restart the application. `POST` the pho, then `{"spentOn": "2026-12-21", "note": "Parking", "amount": 5000}`. The second one has `"id":2`.
 2. `GET` with `?minAmount=20000`: only the pho is left. With `?minAmount=abc`: 400.
 3. `DELETE` expense 2, then `GET /api/expenses`: one expense remains.
-4. `GET /api/expenses/99`: 200 with an empty body. It should have been 404, and `POST` should have given 201. The lesson on proper answers fixes both.
+4. `GET /api/expenses/99`: 200 with an empty body. It should have been 404, and `POST` should have given 201. The lesson on proper responses fixes both.
 5. Restart the application and `GET /api/expenses`: you get `[]`. The data lived only in RAM.
 
 Then do the judged exercise: write the part that matches `/api/expenses/{id}` against a path yourself.
@@ -156,7 +156,7 @@ The one the server counted. `create` does not use `request.id()`, so a client ca
 ::::
 
 ::::deep[Why does a filter go in the query and not in the path?]
-The path says which thing. A filter only narrows a list, and the request still makes sense without it. Adding a second condition only takes another `&`.
+The path says which data the client wants. A filter only narrows a list, and the request still makes sense without it. Adding a second condition only takes another `&`.
 ::::
 
 ## When an interviewer asks
