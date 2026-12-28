@@ -176,7 +176,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           )}
         </div>
         <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
+          <div data-aside-scroll className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
             {place && <StageAside locale={lang} place={place} />}
             {!place && related.length > 0 && (

@@ -46,9 +46,12 @@ export function StageSteps({ locale, place, onPick, className }: { locale: Local
   const isDone = useStepDone();
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    const box = list.current;
-    const current = box?.querySelector<HTMLElement>("[aria-current]");
-    if (box && current && box.scrollHeight > box.clientHeight) box.scrollTop = current.offsetTop - box.offsetTop - box.clientHeight / 3;
+    // Ở cột phải thì cả cột cuộn (cùng Mục lục), trong bảng thả xuống thì chính danh sách cuộn. Bài đang mở đã thấy thì để yên.
+    const box = list.current?.closest("aside")?.querySelector<HTMLElement>("[data-aside-scroll]") ?? list.current;
+    const current = list.current?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!box || !current || box.scrollHeight <= box.clientHeight) return;
+    const view = box.getBoundingClientRect();
+    if (current.top < view.top || current.bottom > view.bottom) box.scrollTop += current.top - view.top - box.clientHeight / 3;
   }, []);
   return (
     <ol ref={list} aria-label={text.stageSteps} className={className}>

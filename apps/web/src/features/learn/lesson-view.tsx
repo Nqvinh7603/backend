@@ -80,7 +80,7 @@ export function LessonView({ locale, lesson, parts, headings, lock, neighbors, p
           )}
         </div>
         <aside className="hidden xl:block">
-          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
+          <div data-aside-scroll className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={text.onThisPage} />
             <StageAside locale={locale} place={place} />
           </div>
