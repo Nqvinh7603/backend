@@ -1,17 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-// Luyện tập: chọn một loại thì thấy đúng khung của nó và một nút chính, ở màn rộng lẫn điện thoại.
+// Luyện tập: bốn nhóm, bảy loại bài đều thấy ngay, một nút chính; khách bấm loại sau cổng thì tới bài mẫu, không tới trang đăng nhập.
 for (const width of [390, 1440]) {
-  test(`chọn loại bài thì khung đổi theo, ${width}px`, async ({ page }) => {
+  test(`bốn nhóm bài, khách mở được bài mẫu, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/practice/");
-    const review = page.getByRole("button", { name: /Review PR/ });
-    await expect(page.getByRole("button", { name: /^1.*Java|Java.*bài/ })).toHaveAttribute("aria-expanded", "true");
-    await review.click();
-    await expect(review).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator('[id^="hub-"]:visible')).toHaveCount(1);
-    await expect(page.locator("#hub-review").getByRole("link", { name: "Mở bài mẫu" })).toHaveAttribute("href", /\/practice\/sample\/review-pr/);
-    await expect(review).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Viết code", "Đọc và sửa code", "Dự án và hạ tầng", "Mô phỏng"]);
+    await expect(page.locator(".kind")).toHaveCount(7);
+    await expect(page.locator(".ps-action:visible")).toHaveCount(1);
+    await expect(page.locator(".ps-action:visible")).toBeInViewport();
+    const review = page.locator("#hub-review");
+    await expect(review.getByRole("link", { name: "Review PR", exact: true })).toHaveAttribute("href", /\/practice\/sample\/review-pr/);
+    await expect(review.getByRole("link", { name: "Xem bài mẫu: Review PR" })).toHaveAttribute("href", /\/practice\/sample\/review-pr/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
 }

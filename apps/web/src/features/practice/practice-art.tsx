@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import type { CoverId } from "@/features/notebook/notebook-cover";
-import { TopicArt } from "@/features/interview/topic-art";
+import { TechMark } from "@/features/interview/tech-logo";
 import type { HubRowKey } from "./practice-hub-model";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 
-// Màu và hình của bảy loại bài (23/12/2026): mỗi loại một bìa Sổ tay, không loại nào trùng. Ba loại dùng lại hình chủ đề; bốn loại vẽ
-// riêng, cùng khung 200×160 và cùng kiểu mảng phẳng. Phần có class pa-* cử động một lần khi loại được chọn (practice-hub.css).
+// Màu và hình của bảy loại bài (23/12/2026): mỗi loại một bìa Sổ tay, không loại nào trùng. Ba loại dùng logo thật của công nghệ; bốn loại vẽ
+// riêng, cùng khung 200×160 và cùng kiểu mảng phẳng.
 export const KIND_COVER: Record<HubRowKey, CoverId> = { simulations: "system-design", sql: "database", java: "java-core", aws: "docker-devops", review: "java-concurrency", miniwallet: "spring", incident: "automation-testing" };
 
 const OWN: Partial<Record<HubRowKey, ReactNode>> = {
@@ -71,7 +71,7 @@ const OWN: Partial<Record<HubRowKey, ReactNode>> = {
 const SHARED = { simulations: "distributed", sql: "database", java: "java" } as const;
 
 export function PracticeArt({ kind, className }: { kind: HubRowKey; className?: string }) {
-  if (kind in SHARED) return <TopicArt art={SHARED[kind as keyof typeof SHARED]} className={className} />;
+  if (kind in SHARED) return <TechMark art={SHARED[kind as keyof typeof SHARED]} className={className} />;
   return (
     <svg viewBox="0 0 200 160" className={className} aria-hidden="true" focusable="false">
       {OWN[kind]}
