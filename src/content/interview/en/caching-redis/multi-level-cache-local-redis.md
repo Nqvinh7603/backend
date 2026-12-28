@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **local cache** (Caffeine) is fastest because it skips the network, but **every pod keeps its own copy**; **Redis** is a **shared** cache. They are usually stacked: **L1 local, L2 Redis, then the DB**.
+A local cache (Caffeine) is fastest, but every pod keeps its own copy; Redis is shared. The usual read order is local L1, then Redis as L2, then the DB.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,13 @@ flowchart TD
 2. Clear L1 on every pod with events, plus a short TTL.
 3. L1 costs heap and affects GC.
 
-## 1. How do the two caches differ?
+## 1. Choosing what goes in Caffeine and what goes in Redis
 
-Like each person's own desk drawer (L1) and the office's shared filing cabinet (L2).
+A shipping fee table has a few dozen rows, changes about once a week, and is read by every product page. Asking Redis costs 0.2–1 ms of network each time. Keeping it in the heap costs around 100 ns, so this kind of data suits Caffeine.
 
-| | Local (Caffeine) | Redis |
-|---|---|---|
-| Speed | ~100 ns | 0.2–1 ms (network) |
-| Capacity | limited by heap | tens of GB |
-| Across pods | one copy per pod | one shared copy |
+Carts and login sessions belong in Redis: every pod must see the same copy, and Redis can hold tens of GB while L1 is limited by the heap. Until you have measured Redis being slow or overloaded, use Redis alone and keep things simple.
 
-## 2. How do you write L1?
+## 2. Putting L1 in front of Redis
 
 ```java
 Cache<String, Product> l1 = Caffeine.newBuilder()
@@ -61,13 +57,20 @@ Cache<String, Product> l1 = Caffeine.newBuilder()
 Product p = l1.get(key, k -> redisOrDb(k));   // merges loads of the same key
 ```
 
-## 3. How do you clear L1 across many pods?
+`maximumSize` keeps the heap from growing without limit. When many threads in a pod ask for the same missing key, only one of them loads it.
 
-- A short TTL (5–30 seconds): the simplest.
-- Publish an event through Redis Pub/Sub or Kafka so every pod deletes the key. Pub/Sub can drop messages, so keep the TTL too.
+## 3. Clearing L1 on every pod when data changes
+
+Pod A updates a shipping fee and clears its own L1, while the other pods keep serving the old one. The simplest answer is a short TTL, 5–30 seconds. If that is too slow, do this in order:
+
+1. Update the DB.
+2. Delete the key in Redis.
+3. Publish an event through Pub/Sub or Kafka so every pod clears its L1.
+
+Publish before deleting from Redis and the pods will load the old copy again. Pub/Sub can drop messages, so keep the TTL.
 
 ## Follow-up questions
 
 - **A very hot key on Redis Cluster?** A local L1 is the most effective relief.
 - **What should never go into L1?** Anything where stale data breaks the business: stock, balances.
-- **Trap:** "Adding a local cache is always better." It creates many copies that can drift apart and are hard to debug.
+- **Trap:** Put everything in L1 and one user reloading a page can see two different prices, depending on which pod answers.

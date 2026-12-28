@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The default `@Cacheable` key is **built only from parameters**. A no-arg method that reads the user from `SecurityContext` makes **everyone share one key**.
+The default `@Cacheable` key is built only from parameters. If a no-arg method reads the user from `SecurityContext`, everyone shares one key.
 
 ```mermaid
 flowchart TD
@@ -41,11 +41,13 @@ flowchart TD
 2. Per-user data needs the user id (and tenant) in the key.
 3. Test two users calling in turn.
 
-## 1. How do you fix it?
+## 1. `myProfile()` has no parameters, so the key is `SimpleKey.EMPTY`
 
-Like a locker room with a single locker: whoever comes next opens it and finds the previous person's things.
+`myProfile()` looks up the logged-in user from `SecurityContext` inside its body. Spring builds the key before the method runs and looks only at the parameters, and there are none. User A calls first, and A's profile is stored under `SimpleKey.EMPTY`. User B calls next, hits that same key and gets A's profile until the entry expires.
 
-Pass the user id as a parameter so the key is right by default:
+A header or a ThreadLocal tenant read inside the body is missed the same way.
+
+## 2. Making the user id a parameter
 
 ```java
 @Cacheable(cacheNames = "profile", key = "#userId")
@@ -55,16 +57,16 @@ public Profile profileOf(long userId) { ... }
 profileService.profileOf(currentUser.id());
 ```
 
-In a multi-tenant system, include the tenant: `key = "#tenantId + ':' + #userId"`.
+The controller takes the id from the login session, never from what the client sends. In a multi-tenant system add the tenant: `key = "#tenantId + ':' + #userId"`.
 
-## 2. Catching it when reviewing AI-written code
+When you deploy the fix, clear the `profile` cache as well, because the wrong entries are still in it.
 
-- When you see `@Cacheable`, ask: **does the result differ per caller?** If yes and the key does not contain the caller, it is a bug.
-- The method reads `SecurityContext`, a header or a ThreadLocal tenant inside: the default key cannot see them.
-- Test: user A calls, then user B calls; B must get B's data.
+## 3. Reviewing AI-written code that uses `@Cacheable`
+
+Read the method body and check whether the result depends on the caller. If it does and the key leaves the caller out, block the PR. Then ask for one more test: A calls first, B calls second, and B must get B's data. That test has to run with caching really switched on; on an object you create with `new`, `@Cacheable` does nothing.
 
 ## Follow-up questions
 
 - **Should you cache per-user data at all?** Rarely worth it: low hit rate, high leak risk; cache shared data first.
 - **Basic `@Cacheable` setup?** See [Spring Cache with Redis](https://steelreed.com/en/interview/caching-redis/spring-cache-cacheable-redis/).
-- **Trap:** "Tests are green, so it is safe." Tests usually log in as one user, so they never see this bug.
+- **Trap:** A test suite that only ever logs in as one user stays green, and this bug goes straight to production.

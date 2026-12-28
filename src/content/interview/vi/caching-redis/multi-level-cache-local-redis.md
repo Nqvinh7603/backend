@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Local cache** (Caffeine) nhanh nhất nhưng **mỗi pod một bản riêng**; **Redis** là cache **dùng chung**. Thường xếp: **L1 local, L2 Redis, rồi DB**.
+Local cache (Caffeine) nhanh nhất nhưng mỗi pod một bản; Redis dùng chung. Thường đọc L1 local, rồi L2 Redis, rồi DB.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,13 @@ flowchart TD
 2. Xoá L1 ở mọi pod bằng sự kiện, kèm TTL ngắn.
 3. L1 tốn heap, ảnh hưởng GC.
 
-## 1. Hai loại cache khác nhau ra sao?
+## 1. Chọn dữ liệu cho Caffeine và cho Redis
 
-Giống ngăn bàn riêng của từng người (L1) và tủ hồ sơ chung của phòng (L2).
+Bảng phí ship có vài chục dòng, cả tuần mới sửa một lần, mà trang sản phẩm nào cũng đọc. Hỏi Redis thì mỗi lần tốn 0,2–1 ms đi mạng. Để ngay trong heap thì chỉ khoảng 100 ns, nên dữ liệu kiểu này hợp với Caffeine.
 
-| | Local (Caffeine) | Redis |
-|---|---|---|
-| Tốc độ | ~100 ns | 0,2–1 ms (qua mạng) |
-| Dung lượng | giới hạn bởi heap | hàng chục GB |
-| Giữa các pod | mỗi pod một bản | một bản chung |
+Giỏ hàng hay phiên đăng nhập thì để ở Redis: pod nào cũng phải thấy cùng một bản, và Redis chứa được hàng chục GB trong khi L1 bị giới hạn bởi heap. Chưa đo thấy Redis chậm thì chỉ dùng Redis cho đơn giản.
 
-## 2. Viết L1 thế nào?
+## 2. Đặt L1 trước Redis
 
 ```java
 Cache<String, Product> l1 = Caffeine.newBuilder()
@@ -61,13 +57,20 @@ Cache<String, Product> l1 = Caffeine.newBuilder()
 Product p = l1.get(key, k -> redisOrDb(k));   // gộp các lần nạp cùng key
 ```
 
-## 3. Xoá L1 ở nhiều pod thế nào?
+`maximumSize` giữ cho heap không phình. Nhiều thread trong pod cùng hỏi một key đang thiếu thì chỉ một thread đi nạp.
 
-- TTL ngắn (5–30 giây): đơn giản nhất.
-- Phát sự kiện qua Redis Pub/Sub hoặc Kafka để mọi pod xoá key. Pub/Sub có thể mất message, nên vẫn giữ TTL.
+## 3. Xoá L1 trên mọi pod khi dữ liệu đổi
+
+Pod A sửa phí ship và xoá L1 của nó, các pod khác vẫn trả giá cũ. Cách đơn giản nhất là TTL ngắn, 5–30 giây. Cần nhanh hơn thì làm theo thứ tự:
+
+1. Sửa DB.
+2. Xoá key trong Redis.
+3. Phát sự kiện qua Pub/Sub hoặc Kafka để mọi pod xoá L1.
+
+Phát sự kiện trước khi xoá Redis thì pod sẽ nạp lại bản cũ. Pub/Sub có thể mất message, nên vẫn giữ TTL.
 
 ## Câu hỏi nối tiếp
 
 - **Key quá nóng trên Redis Cluster?** L1 local là cách đỡ hiệu quả nhất.
 - **Cái gì không nên vào L1?** Thứ mà dữ liệu cũ gây sai nghiệp vụ: tồn kho, số dư.
-- **Bẫy:** "Thêm local cache luôn tốt hơn." Nó tạo nhiều bản có thể lệch nhau, khó debug.
+- **Bẫy:** Thêm L1 cho mọi thứ thì cùng một user tải lại trang có thể thấy hai giá khác nhau, tuỳ request rơi vào pod nào.

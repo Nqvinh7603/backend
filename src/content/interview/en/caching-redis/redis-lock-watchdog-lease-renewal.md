@@ -12,11 +12,11 @@ quiz:
   question: "Lock TTL is 30s; jobs average 25s but p99 is 90s. You only raise TTL to 120s. What is the biggest risk?"
   options:
     - "Redis runs out of memory because keys live longer"
-    - "Dead holders block others for 120s; long TTL slows recovery; pause can still overlap workers"
+    - "A dead process still holds the lock for up to 120s and blocks others; a pause longer than the TTL still overlaps two workers"
     - "Lua scripts cannot delete keys with long TTL"
     - "Redisson does not support TTL > 30s"
   answer: 1
-  why: "A long TTL delays failover when the holder dies silently. Two processes can still overlap on a pause longer than a short TTL; a huge TTL only delays the problem. A controlled watchdog renewal plus fencing beats one oversized fixed TTL."
+  why: "When the holder dies, other workers wait out the TTL, so a longer TTL means a longer wait before anyone takes over. A pause longer than the TTL still overlaps two workers; a long TTL only makes that rarer. Use a short TTL renewed by a watchdog, plus fencing."
   wrong:
     - "A lock key is a few dozen bytes; living 30 or 120 seconds makes no real difference to memory."
     - "Lua deletes the key with `DEL` like any client. The TTL length does not matter."
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use a **short TTL** and **watchdog renewal** (Lua + token), not a huge TTL. **Fencing** still matters for writes.
+Yes. Set a short TTL and let a watchdog renew it with a Lua script that checks the token. Writes to critical data still need fencing.
 
 ```mermaid
 flowchart TD
@@ -37,39 +37,36 @@ flowchart TD
 
 **3 points to say:**
 
-1. Short TTL + safe renewal beats one very long TTL.
-2. Renewal must be **atomic** and only while your token still owns the key.
-3. Renewal does not replace **fencing tokens** on the storage side.
+1. A short TTL with renewal beats one very long TTL.
+2. Renew atomically, and only while the token is still yours.
+3. Renewal does not replace fencing tokens.
 
-## 1. What does a watchdog (Redisson) do?
+## 1. Redisson's watchdog renews every 10 seconds
 
-Like extending a hotel stay: only extend while you are still in the room (thread alive, correct token), not lock the room forever after you leave.
+```java
+RLock lock = redisson.getLock("job:report");
+lock.lock();                 // no leaseTime: 30-second TTL, renewed by the watchdog
+try {
+    report.run();
+} finally {
+    lock.unlock();
+}
+```
 
-- A background thread runs Lua: `if GET == token then PEXPIRE`.
-- Process crash → no renewal → lock frees after TTL.
-- **Do not renew forever** on jobs without a business deadline.
+A job that runs for 90 seconds keeps its lock, because every 10 seconds the watchdog sets the TTL back to 30. If the process dies nobody renews, and the lock opens within 30 seconds; with a fixed 120-second TTL, other workers could wait the full 120. Call `lock.lock(60, SECONDS)` and the watchdog is off: the lock expires after exactly 60 seconds.
 
-Basics with `SET NX PX`: [distributed lock basics](https://steelreed.com/en/interview/caching-redis/redis-distributed-lock-basics/).
+## 2. Writing your own renewal: token check and `PEXPIRE` in one Lua script
 
-## 2. Common pitfalls?
+If you take the lock with `SET NX PX` ([the basics](https://steelreed.com/en/interview/caching-redis/redis-distributed-lock-basics/)), renewal is up to you. With `GET` and `EXPIRE` as two commands, the lock can change hands in between and you extend someone else's. A Lua script that checks the token before `PEXPIRE` avoids that.
 
-| Pitfall | Effect |
-|---|---|
-| TTL >> runtime | Dead holder blocks others for a long time |
-| Client `EXPIRE` separate from `GET` | You extend someone else’s lock |
-| Renew after work finished (forgot unlock) | Lock lives another full TTL |
-| Redis lock only, plain DB writes | GC pause: two workers write |
+## 3. A hung job makes the watchdog hold the lock forever
 
-Pause/failover: [fencing token](https://steelreed.com/en/interview/caching-redis/redis-lock-fencing-token/).
+The watchdog only knows that the process is alive. If the job is stuck on a network call with no timeout, or the code forgets `unlock()`, the lock keeps being renewed and other workers wait forever. So give the job a maximum run time, and split very long work into batches.
 
-## 3. When skip renewal?
+If the data lives in one DB, `FOR UPDATE` or a `version` column is usually enough and there is nothing to renew.
 
-- Work must have a **hard upper bound**; split batches in the scheduler.
-- **DB locks** (`FOR UPDATE`) or optimistic versions are enough for single-DB data.
-- Only **thundering-herd control** (one node builds cache): short lock, accept duplicate work on miss.
+## Follow-up questions
 
-## Follow-ups
-
-- **Does Redlock replace a watchdog?** Redlock reduces multi-master risk; it does not stop pause issues or replace fencing.
-- **Renew every second?** Extra Redis load; usually renew every 1/3 of the TTL (Redisson: every 10 s for a 30 s TTL).
-- **Trap:** “A watchdog makes locks perfectly safe.” You still need fencing or DB locks for critical data.
+- **Does Redlock replace a watchdog?** No. Redlock lowers the risk of losing the lock on failover; it does not renew for you or stop pauses.
+- **Can you renew every second?** You can, at the cost of extra Redis load; renewing every 1/3 of the TTL is usual.
+- **Trap:** A GC pause stops the watchdog thread too, so the lock still expires and two workers overwrite each other. Block that with a [fencing token](https://steelreed.com/en/interview/caching-redis/redis-lock-fencing-token/).

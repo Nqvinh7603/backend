@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Serializer **JDK mặc định** gắn dữ liệu với **tên và cấu trúc class**. Bản mới đổi DTO thì **không đọc được giá trị cũ**.
+Serializer JDK mặc định gắn dữ liệu với tên và cấu trúc class. Bản mới đổi DTO thì không đọc được giá trị cũ.
 
 | Serializer | Đổi DTO thì sao |
 |---|---|
@@ -35,19 +35,20 @@ Serializer **JDK mặc định** gắn dữ liệu với **tên và cấu trúc 
 
 **3 ý phải nói:**
 
-1. Dùng JSON theo kiểu cố định, prefix key có phiên bản.
+1. Dùng JSON theo kiểu cố định, prefix có phiên bản.
 2. Rolling deploy: bản cũ và mới đọc chung key.
-3. Lỗi đọc cache coi như miss, không trả 500.
+3. Lỗi đọc cache coi như miss.
 
-## 1. Vì sao deploy làm hỏng cache?
+## 1. Đọc nguyên nhân gốc bên dưới `SerializationException`
 
-Giống hộp đồ đông lạnh dán nhãn bằng mã của tủ cũ: đổi tủ mới, mã không khớp, không lấy ra được.
+Log sau deploy có `SerializationException`, kéo xuống phần `Caused by` thường gặp một trong hai lỗi:
 
-- Thêm, bớt field khi không cố định `serialVersionUID`: `InvalidClassException`.
-- Đổi tên, đổi package class: `ClassNotFoundException`.
-- Cache entity JPA: dính proxy lazy, vòng lặp quan hệ; nên cache DTO.
+- `ClassNotFoundException`: DTO đã đổi tên hoặc chuyển package, mà giá trị trong Redis còn ghi tên cũ.
+- `InvalidClassException`: class thêm hay bớt field nhưng không khai `serialVersionUID`, nên Java tính ra số khác với lúc ghi.
 
-## 2. Cấu hình thế nào?
+Logic của bản mới không sai. Nó đang đọc dữ liệu do bản trước để lại, và lỗi kéo dài tới khi các key đó hết hạn.
+
+## 2. Lưu JSON theo kiểu, prefix có phiên bản
 
 ```java
 RedisCacheConfiguration.defaultCacheConfig()
@@ -57,16 +58,14 @@ RedisCacheConfiguration.defaultCacheConfig()
         new JacksonJsonRedisSerializer<>(mapper, ProductDto.class)));  // không lưu tên class
 ```
 
-Đây là class của Boot 4 (Jackson 3). Boot 3 dùng `Jackson2JsonRedisSerializer`, nay đã deprecated.
+Đây là class của Boot 4 (Jackson 3). Boot 3 dùng `Jackson2JsonRedisSerializer`, nay đã deprecated. Vì serializer gắn với một kiểu, mỗi cache cần cấu hình riêng qua `RedisCacheManagerBuilderCustomizer`.
 
-Mỗi cache một cấu hình riêng qua `RedisCacheManagerBuilderCustomizer`.
+## 3. `CacheErrorHandler` để lỗi đọc không thành 500
 
-## 3. Lỗi đọc cache thì sao?
-
-Mặc định `SimpleCacheErrorHandler` ném lỗi ra, API trả 500. Viết `CacheErrorHandler` riêng: `handleCacheGetError` chỉ log, Spring coi như miss rồi gọi method thật.
+Mặc định `SimpleCacheErrorHandler` ném lỗi ra ngoài và API trả 500. Viết `CacheErrorHandler` riêng, trong `handleCacheGetError` chỉ log. Spring sẽ coi như miss, gọi method thật rồi ghi đè giá trị hỏng.
 
 ## Câu hỏi nối tiếp
 
 - **Rolling deploy, hai bản chạy cùng lúc?** Prefix phiên bản cho mỗi bản đọc key của riêng nó, không ghi đè nhau.
-- **Cache entity JPA được không?** Không nên; cache DTO nhỏ, ổn định.
-- **Bẫy:** "Cứ `FLUSHALL` sau mỗi deploy." Cache rỗng cùng lúc dồn tải vào DB; xem [cache avalanche](https://steelreed.com/interview/caching-redis/cache-avalanche-breakdown/).
+- **Cache entity JPA được không?** Không nên, vì dính proxy lazy và vòng lặp quan hệ; cache DTO nhỏ, ổn định.
+- **Bẫy:** Chạy `FLUSHALL` sau mỗi deploy làm cache rỗng cùng lúc và dồn tải vào DB; xem [cache avalanche](https://steelreed.com/interview/caching-redis/cache-avalanche-breakdown/).

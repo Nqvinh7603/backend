@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**List** đơn giản nhưng **mất message** khi worker chết sau khi lấy ra; **Streams** có nhóm consumer và xác nhận (ack). Cần **lưu lâu, đọc lại, lượng rất lớn** thì dùng **Kafka**.
+List đơn giản nhưng mất job khi worker chết. Streams có consumer group và ack. Cần lưu lâu, đọc lại, lượng rất lớn thì dùng Kafka.
 
 ```mermaid
 flowchart TD
@@ -41,33 +41,29 @@ flowchart TD
 2. Streams có ack và danh sách chờ.
 3. Lưu lâu, scale lớn thì dùng Kafka.
 
-## 1. Làm List an toàn hơn thế nào?
+## 1. `BRPOP` làm mất job, `BLMOVE` giữ lại một bản
 
-Giống bưu tá cầm thư ra khỏi bưu cục rồi ngã xe: thư mất luôn. `BRPOP` lấy job ra; worker chết giữa chừng là job biến mất.
+Worker gọi `BRPOP`, nhận job gửi email, rồi bị kill giữa lúc deploy. Email chưa gửi mà job đã bị xoá khỏi list, nên không ai làm lại. `BLMOVE` chuyển job sang list thứ hai trong cùng một lệnh:
 
 ```text
 BLMOVE queue processing RIGHT LEFT 0   # chuyển sang list "đang xử lý"
 LREM processing 1 <msg>                # xong thì xoá
 ```
 
-Một tiến trình dọn dẹp đưa job kẹt quá lâu trong `processing` về lại hàng đợi.
+Cần thêm một tiến trình dọn dẹp, đưa job nằm quá lâu trong `processing` về lại `queue`.
 
-## 2. Streams làm được gì?
+## 2. Streams có sẵn ack và nhận lại job treo
 
-- `XREADGROUP`: mỗi message giao cho **một consumer** trong nhóm, xong thì `XACK`.
-- Message chưa ack nằm trong danh sách chờ (PEL); `XAUTOCLAIM` chuyển message treo sang consumer khác.
-- Hàng đợi trễ thì dùng Sorted Set, điểm số là giờ chạy.
+`XREADGROUP` giao mỗi message cho một consumer trong nhóm, làm xong thì consumer gọi `XACK`. Message chưa ack nằm trong danh sách chờ (PEL), và `XAUTOCLAIM` chuyển những cái treo lâu sang consumer khác. Cần ack thì chọn Streams, khỏi tự viết phần dọn dẹp.
 
-## 3. Redis Streams hay Kafka?
+Job chạy vào giờ hẹn thì hợp với Sorted Set hơn: score là giờ chạy, worker lấy những job đã tới giờ.
 
-| | Redis Streams | Kafka |
-|---|---|---|
-| Lưu ở | RAM | đĩa, giữ nhiều ngày |
-| Scale | một stream một node | nhiều partition, nhiều broker |
-| Vận hành | có sẵn nếu đã có Redis | cụm riêng |
+## 3. Khi nào chuyển từ Streams sang Kafka
+
+Streams nằm trong RAM và mỗi stream chỉ ở một node. Đã có Redis và lượng job vừa phải thì Streams đủ dùng. Khi cần giữ message nhiều ngày để đọc lại, hoặc một node không tải nổi, chuyển sang Kafka: dữ liệu nằm trên đĩa và chia ra nhiều partition. Cái giá là phải vận hành thêm một cụm riêng.
 
 ## Câu hỏi nối tiếp
 
 - **Pub/Sub dùng vào đâu?** Thông báo realtime, xoá local cache: nơi mất vài message không sao.
 - **Job có thể chạy lại thì cần gì?** Consumer chạy lại không gây hại (idempotent), có hàng đợi lỗi cho job hỏng lặp lại.
-- **Bẫy:** "Redis có AOF nên làm queue bền như Kafka." Replication bất đồng bộ vẫn có thể mất message đã ack khi failover.
+- **Bẫy:** Bật AOF rồi coi Redis bền như Kafka. Replication bất đồng bộ nên failover vẫn có thể mất message mà Redis đã báo ghi xong.

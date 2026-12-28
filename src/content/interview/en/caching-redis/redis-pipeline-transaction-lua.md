@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **pipeline** only sends many commands in one trip; it is **not atomic**. **`MULTI/EXEC`** runs a block without interleaving but **never rolls back**. **Lua** runs atomically and **can branch** on what it read.
+A pipeline sends many commands in one trip and is not atomic. `MULTI/EXEC` runs a block without interleaving but never rolls back. Lua is atomic and can branch on what it read.
 
 ```mermaid
 flowchart TD
@@ -40,17 +40,17 @@ flowchart TD
 2. `MULTI/EXEC` cannot read results midway.
 3. Lua handles "read, then decide"; keep it very short.
 
-## 1. How do the three differ?
+## 1. A pipeline cuts round trips when loading 1,000 keys
 
-Like posting many letters in one envelope (pipeline), queueing to do everything in one go (MULTI), or handing the job to a clerk who decides on the spot (Lua).
+If one round trip between the app and Redis takes 0.5 ms, running `SET` for 1,000 keys one by one spends 500 ms just waiting on the network. A pipeline sends them in bulk and collects the replies together, in a few trips. Other clients' commands can still slip in between, and if one command fails the later ones still run.
 
-| | Pipeline | MULTI/EXEC | Lua |
-|---|---|---|---|
-| Atomic | no | yes | yes |
-| Branch on results | no | only via `WATCH` | yes |
-| One command fails | others still run | no rollback | stops; writes so far stay |
+## 2. `MULTI/EXEC` runs as one block, with no rollback
 
-## 2. How do you decrement stock without going negative?
+Commands after `MULTI` are only queued, and they run back to back at `EXEC`. A `GET` in the middle therefore has no value yet for the app to check. If one command fails while running, the others still take effect. Choose this when you already know what to write, such as `HSET` together with `EXPIRE`.
+
+## 3. Decrementing stock with Lua without going negative
+
+Whether to decrement depends on the current number, so this job needs Lua:
 
 ```lua
 local s = tonumber(redis.call('GET', KEYS[1]) or '0')
@@ -58,14 +58,10 @@ if s < tonumber(ARGV[1]) then return -1 end     -- not enough stock
 return redis.call('DECRBY', KEYS[1], ARGV[1])   -- atomic decrement
 ```
 
-## 3. What should you watch with Lua?
-
-- A long script blocks all of Redis: keep it short, no loops over big sets.
-- Redis Cluster: every key in the script must be in the same slot (hash tag `{order:42}`).
-- Pass keys through `KEYS`, never by string building.
+All of Redis waits while a script runs, so don't loop over big sets. If the script fails partway, what it already wrote stays. On Redis Cluster every key must be passed through `KEYS` and sit in the same slot, usually with a hash tag such as `{order:42}`.
 
 ## Follow-up questions
 
 - **What is `WATCH` for?** Optimistic locking: if the key changes before `EXEC` it aborts and you retry; under heavy contention Lua is better.
-- **How much does a pipeline help?** 1,000 commands go from 1,000 network trips to a few.
-- **Trap:** "A pipeline is a transaction." Other clients' commands can still slip in between.
+- **Can you combine a pipeline with `MULTI`?** Yes, and clients often do: `MULTI/EXEC` makes it atomic, the pipeline saves trips.
+- **Trap:** Putting `GET` and `DECRBY` in one pipeline and assuming it is safe. `DECRBY` runs whatever `GET` returns, so stock can still go negative.

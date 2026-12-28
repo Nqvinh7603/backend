@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng đếm bằng `UPDATE count = count + 1`**: mọi request tranh khoá **cùng một dòng**. **Gom lại**: gộp vài giây, `INCRBY` Redis, định kỳ ghi DB.
+Đừng để mỗi like chạy một `UPDATE`, vì mọi request tranh khoá cùng một dòng. Gộp vài giây, `INCRBY` vào Redis, định kỳ ghi DB.
 
 ```mermaid
 flowchart TD
@@ -37,33 +37,26 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Một dòng bị khoá thì vài nghìn lượt/giây là kẹt.
-2. Key quá nóng thì chia nhiều counter con.
+1. Khoá một dòng: vài nghìn lượt/giây là kẹt.
+2. Key quá nóng thì chia counter con.
 3. "Ai đã like" chính xác, "tổng số" cho trễ.
 
-## 1. Đếm thế nào cho chịu tải?
+## 1. `UPDATE likes = likes + 1` kẹt ở row lock
 
-Giống đếm phiếu bầu: mỗi bàn đếm riêng rồi báo tổng, không ai chạy lên bảng cộng từng phiếu.
+`UPDATE posts SET likes = likes + 1 WHERE id = 42` chạy tốt khi bài có vài like mỗi giây. Bài viral nhận 50.000 like mỗi giây thì cả 50.000 lệnh xếp hàng chờ khoá của dòng 42. Thêm pod cũng không giúp được.
 
-1. Like vào Kafka, chia theo `postId`.
-2. Consumer gộp theo `postId` vài giây rồi `INCRBY post:{id}:likes n`.
-3. Bài viral thì chia `likes:{id}:0..N-1`; ghi vào một ô ngẫu nhiên, đọc thì cộng lại.
-4. Job định kỳ ghi tổng xuống DB.
+## 2. Gộp 100.000 like thành một lệnh `INCRBY`
 
-## 2. Mỗi câu hỏi lưu ở đâu?
+Đẩy like vào Kafka, chia theo `postId`, thì mọi like của bài 42 về cùng một consumer. Consumer cộng dồn 2 giây rồi gọi `INCRBY likes:42 100000` một lần. Một job định kỳ ghi tổng xuống DB.
 
-| Câu hỏi | Lưu ở | Độ chính xác |
-|---|---|---|
-| User đã like chưa | DB, unique `(user_id, post_id)` | chính xác |
-| Tổng số like | Redis + DB | trễ vài giây |
-| Số người xem khác nhau | HyperLogLog, 12 KB | sai số ~0,81% |
+Nếu mọi request `INCR` thẳng vào Redis, bài viral dồn hết vào một node. Khi đó chia key thành `likes:42:0` tới `likes:42:15`, ghi vào một key ngẫu nhiên, lúc đọc thì cộng lại. Đừng viết `{42}`: Redis Cluster coi đó là hash tag và đưa cả 16 key về một node.
 
-## 3. Thông báo chưa đọc cho 10 triệu user?
+## 3. Lưu riêng "ai đã like" và "bao nhiêu người xem"
 
-Đừng ghi 10 triệu dòng. Lưu thông báo chung một lần; mỗi user chỉ lưu `last_read_id`. Số chưa đọc là số thông báo có id lớn hơn mốc đó.
+Ai đã like thì phải chính xác, nên lưu ở DB với unique `(user_id, post_id)`. Tổng số like lấy từ Redis, trễ vài giây được. Số người xem khác nhau dùng HyperLogLog: tối đa 12 KB mỗi bài, sai số khoảng 0,81%.
 
 ## Câu hỏi nối tiếp
 
-- **Redis mất dữ liệu thì sao?** Dựng lại từ DB và đọc lại Kafka từ chỗ đã ghi; bước ghi phải chạy lại được mà không đếm hai lần.
-- **Số hiển thị có cần chính xác tuyệt đối?** Thường không; trễ 5 giây là chấp nhận được.
-- **Bẫy:** "`INCR` của Redis là đủ cho mọi quy mô." Một key nóng vẫn dồn vào một node.
+- **Redis mất dữ liệu thì sao?** Lấy tổng từ DB rồi đọc tiếp Kafka từ offset đã ghi cùng tổng đó, để không đếm hai lần.
+- **Thông báo chưa đọc cho 10 triệu user?** Lưu thông báo chung một lần, mỗi user chỉ giữ `last_read_id`; số chưa đọc là số thông báo có id lớn hơn.
+- **Bẫy:** Thêm node vào cluster để cứu một key nóng. Key đó vẫn nằm trên một node nên tải không giảm.

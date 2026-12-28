@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Don't let a hot key **actually expire**. **Refresh early**: serve the old copy while one request reloads in the background (**stale-while-revalidate**), or reload early with a probability that grows near expiry. The cost: reads are sometimes slightly stale.
+Past a soft expiry, keep serving the old copy while one request reloads it in the background (stale-while-revalidate). The cost is that reads are sometimes slightly stale.
 
 ```mermaid
 flowchart TD
@@ -38,21 +38,25 @@ flowchart TD
 
 **3 points to say:**
 
-1. Soft expiry inside the value, real TTL longer.
+1. Short soft expiry inside the value, much longer real TTL.
 2. One request reloads, everyone else reads the old copy.
-3. Only for data that tolerates being slightly stale.
+3. Only for data that may be slightly stale.
 
-## 1. Three ways to refresh early
+## 1. The lock protects the DB, but requests still wait
 
-Like a coffee shop brewing a new pot when the old one is a quarter full, instead of letting it run dry and making customers wait.
+The home page gets 2,000 requests per second and its key takes 2 seconds to load. When the key expires, one request wins the lock and goes to load it. The DB runs a single query, yet the roughly 4,000 requests that arrive in those 2 seconds all wait, and p99 spikes.
 
-| Approach | What it does |
-|---|---|
-| Soft (logical) expiry | store `expiresAt` in the value, longer Redis TTL; past soft expiry, reload in the background |
-| Probabilistic early expiry (XFetch) | the closer to expiry, the likelier each read reloads; no lock needed |
-| Refresh-ahead in the JVM | Caffeine `refreshAfterWrite` |
+For nobody to wait, the old copy has to be in the cache still when the reload starts.
 
-## 2. What Caffeine looks like
+## 2. Storing a soft expiry, `expiresAt`, in the value
+
+The value in Redis carries an extra `expiresAt` field, say 1 minute ahead, while the key's TTL is 10 minutes. A request that finds `expiresAt` in the past tries to take the lock. If it gets it, it hands the reload to a background thread, and then it returns the old copy right away like every other request.
+
+A variant called XFetch needs no lock: the closer the expiry, the more likely each read is to trigger a reload. Soft expiry is easier to read and debug, so start there.
+
+## 3. Caffeine ships with `refreshAfterWrite`
+
+For a cache inside the JVM you don't have to write any of this:
 
 ```java
 LoadingCache<String, Page> cache = Caffeine.newBuilder()
@@ -61,14 +65,10 @@ LoadingCache<String, Page> cache = Caffeine.newBuilder()
     .build(key -> pageService.load(key));
 ```
 
-## 3. When not to use it
-
-- Balances, stock, prices at checkout: must read fresh, never serve stale.
-- Rarely read keys: background refresh costs work nobody benefits from.
-- Known top keys: a background job refreshing them on a schedule is simpler.
+The very first read, with nothing cached yet, still waits. If you know the few hottest keys in advance, a scheduled job that reloads them is the simplest option of all.
 
 ## Follow-up questions
 
 - **Avalanche vs breakdown?** See [cache avalanche and breakdown](https://steelreed.com/en/interview/caching-redis/cache-avalanche-breakdown/).
 - **The background reload fails?** Keep the old copy a little longer and log the error; don't delete the key.
-- **Trap:** "A lock is enough." A lock protects the DB, but every request still waits for the loader.
+- **Trap:** Use this for balances, stock or checkout prices and customers pay based on an old number. Those must be read fresh.

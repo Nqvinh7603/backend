@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không tuyệt đối**: failover hay GC pause dài hơn TTL làm hai process cùng tưởng giữ lock. Muốn đúng thì dùng **fencing token**: nơi lưu **từ chối token cũ**.
+Không tuyệt đối: failover hay GC pause dài hơn TTL làm hai process cùng tưởng giữ lock. Muốn đúng thì nơi lưu phải từ chối token cũ (fencing token).
 
 ```mermaid
 flowchart TD
@@ -42,32 +42,29 @@ flowchart TD
 2. Token tăng dần, token cũ bị từ chối.
 3. Dữ liệu trong DB thì dùng lock DB.
 
-## 1. Fencing token hoạt động thế nào?
+## 1. Client A tỉnh dậy sau GC pause và ghi đè B
 
-Giống vé số thứ tự ở ngân hàng: quầy chỉ phục vụ số mới hơn số vừa gọi, người cầm số cũ quay lại cũng bị từ chối.
+A lấy lock, nhận token 33, rồi JVM dừng vì GC lâu hơn TTL. Lock hết hạn, B lấy được với token 34 và ghi tồn kho. A chạy tiếp, không biết đã mất lock, và gửi lệnh ghi.
+
+Redis không biết điều này. Chỉ nơi nhận lệnh ghi chặn được, bằng cách nhớ token lớn nhất đã gặp:
 
 ```sql
 UPDATE inventory SET qty = :qty, fence = :token
 WHERE sku = :sku AND fence < :token;   -- 0 dòng: token cũ, bị từ chối
 ```
 
-| Bước | Ai | Token | Kết quả |
-|---|---|---|---|
-| 1 | A lấy lock rồi bị pause | 33 | |
-| 2 | lock hết hạn, B lấy và ghi | 34 | thành công |
-| 3 | A tỉnh dậy, ghi | 33 | **bị từ chối** |
+Lúc A ghi thì `fence` đã là 34, điều kiện `34 < 33` sai nên không dòng nào đổi. Câu SQL này cho mỗi token ghi một lần; một lượt giữ lock cần ghi nhiều lần thì đổi thành `<=`.
 
-## 2. Việc chạy lâu hơn TTL thì sao?
+## 2. Failover cũng làm hai bên cùng giữ lock
 
-- Tự gia hạn khi process còn sống (watchdog của Redisson): giảm hết hạn oan, không chống được pause.
-- Việc rất dài: lưu trạng thái trong DB (`status`, `owner`, `heartbeat_at`) thay cho lock.
+Redis chép dữ liệu sang replica bất đồng bộ. Master chết trước khi chép key lock thì replica lên thay không hề có lock đó, và client khác lấy được ngay. Redlock giảm rủi ro này, nhưng không giúp gì cho A ở mục 1.
 
-## 3. Khi nào dùng lock của DB?
+## 3. Dữ liệu trong DB thì dùng `FOR UPDATE` hoặc `version`
 
-Khi dữ liệu cần bảo vệ nằm trong chính DB: `SELECT ... FOR UPDATE` hoặc cột `version`. Lock và dữ liệu chung một transaction, không có kẽ hở. Redis lock hợp để tránh làm trùng việc tốn kém, như cron chỉ chạy ở một instance.
+Tồn kho nằm ngay trong DB thì chọn `SELECT ... FOR UPDATE` hoặc cột `version`: lock và dữ liệu chung một transaction nên không có khoảng hở. Để dành Redis lock cho việc làm trùng chỉ tốn công, như cron nên chạy ở một instance.
 
 ## Câu hỏi nối tiếp
 
 - **Redlock là gì?** Lấy lock trên đa số trong 5 Redis độc lập; giảm rủi ro failover, không chống được pause.
 - **Lấy token tăng dần ở đâu cho chắc?** ZooKeeper hoặc etcd (có số revision tăng dần).
-- **Bẫy:** "Redlock là lock an toàn tuyệt đối." Không có fencing thì process bị pause vẫn ghi đè được.
+- **Bẫy:** Tăng TTL chỉ làm lỗi hiếm hơn. Một lần pause dài hơn TTL mới vẫn cho hai bên cùng ghi.

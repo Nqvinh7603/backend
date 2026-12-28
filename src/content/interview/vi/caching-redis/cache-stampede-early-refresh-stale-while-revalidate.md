@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Làm mới trước khi hết hạn**: trả bản cũ trong lúc một request nạp lại ở nền (**stale-while-revalidate**). Đổi lại: có lúc đọc dữ liệu hơi cũ.
+Quá hạn mềm thì vẫn trả bản cũ, còn một request nạp lại ở nền (stale-while-revalidate). Đổi lại, có lúc đọc dữ liệu hơi cũ.
 
 ```mermaid
 flowchart TD
@@ -42,17 +42,21 @@ flowchart TD
 2. Một request nạp, còn lại đọc bản cũ.
 3. Chỉ cho dữ liệu chịu được cũ.
 
-## 1. Ba cách làm mới trước
+## 1. Lock bảo vệ DB nhưng request vẫn phải chờ
 
-Giống quán cà phê pha mẻ mới khi bình còn một phần tư, không đợi bình cạn rồi bắt khách chờ.
+Trang chủ nhận 2.000 request mỗi giây, key của nó nạp mất 2 giây. Key hết hạn, một request giành được lock và đi nạp. DB chỉ chạy một query, nhưng khoảng 4.000 request tới trong 2 giây đó đều đứng chờ, nên p99 vọt lên.
 
-| Cách | Làm gì |
-|---|---|
-| Hạn mềm (logical expiry) | lưu `expiresAt` trong giá trị, TTL Redis dài hơn; quá hạn mềm thì nạp nền |
-| Hết hạn sớm theo xác suất (XFetch) | càng gần hạn, mỗi lần đọc càng dễ tự nạp lại; không cần lock |
-| Refresh-ahead trong JVM | Caffeine `refreshAfterWrite` |
+Muốn không ai chờ thì lúc cần nạp lại, bản cũ phải còn trong cache để trả.
 
-## 2. Caffeine trông thế nào?
+## 2. Lưu hạn mềm `expiresAt` trong giá trị
+
+Giá trị trong Redis mang thêm trường `expiresAt`, ví dụ 1 phút, còn TTL của key đặt 10 phút. Request nào đọc thấy đã quá `expiresAt` thì thử lấy lock. Lấy được thì giao việc nạp cho thread nền, rồi cả nó lẫn những request khác đều trả bản cũ ngay.
+
+Có một biến thể không cần lock là XFetch: càng gần hạn, mỗi lần đọc càng dễ tự nạp lại theo xác suất. Hạn mềm dễ đọc và dễ debug hơn, nên chọn nó trước.
+
+## 3. Caffeine có sẵn `refreshAfterWrite`
+
+Cache nằm trong JVM thì không phải tự viết:
 
 ```java
 LoadingCache<String, Page> cache = Caffeine.newBuilder()
@@ -61,14 +65,10 @@ LoadingCache<String, Page> cache = Caffeine.newBuilder()
     .build(key -> pageService.load(key));
 ```
 
-## 3. Khi nào không dùng?
-
-- Số dư, tồn kho, giá lúc thanh toán: phải đọc mới, không trả bản cũ.
-- Key ít người đọc: làm mới nền tốn công mà không ai hưởng.
-- Top key biết trước: cho job nền làm mới định kỳ, đơn giản hơn.
+Lần đọc đầu tiên khi cache còn trống vẫn phải chờ. Nếu biết trước vài key nóng nhất, cho một job nạp định kỳ là đơn giản hơn cả.
 
 ## Câu hỏi nối tiếp
 
 - **Avalanche, breakdown khác nhau thế nào?** Xem [cache avalanche và breakdown](https://steelreed.com/interview/caching-redis/cache-avalanche-breakdown/).
 - **Nạp nền lỗi thì sao?** Giữ bản cũ thêm một lúc và log lỗi; đừng xoá key.
-- **Bẫy:** "Lock là đủ." Lock chặn DB quá tải, nhưng mọi request vẫn chờ người nạp.
+- **Bẫy:** Đem cách này dùng cho số dư, tồn kho hay giá lúc thanh toán thì khách trả tiền theo số cũ. Những chỗ đó phải đọc mới.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Key mặc định của `@Cacheable` **chỉ dựng từ tham số**. Method không tham số, lấy user từ `SecurityContext`, thì **mọi người chung một key**.
+Key mặc định của `@Cacheable` chỉ dựng từ tham số. Method không tham số, lấy user từ `SecurityContext`, thì mọi người chung một key.
 
 ```mermaid
 flowchart TD
@@ -41,11 +41,13 @@ flowchart TD
 2. Dữ liệu theo người dùng: user id (và tenant) phải vào key.
 3. Test hai user gọi lần lượt.
 
-## 1. Sửa thế nào?
+## 1. `myProfile()` không tham số nên key là `SimpleKey.EMPTY`
 
-Giống tủ gửi đồ chỉ có một ngăn: ai đến sau cũng mở ra đồ của người trước.
+`myProfile()` tự lấy user đang đăng nhập từ `SecurityContext` ở bên trong. Spring dựng key trước khi chạy method và chỉ nhìn tham số, mà ở đây không có tham số nào. User A gọi đầu tiên, hồ sơ của A được cất dưới `SimpleKey.EMPTY`. User B gọi sau, trúng đúng key đó và nhận hồ sơ của A, cho tới khi cache hết hạn.
 
-Đưa user id vào tham số để key tự đúng:
+Header hay tenant đọc từ ThreadLocal trong thân method cũng bị bỏ sót y như vậy.
+
+## 2. Đưa user id thành tham số
 
 ```java
 @Cacheable(cacheNames = "profile", key = "#userId")
@@ -55,16 +57,16 @@ public Profile profileOf(long userId) { ... }
 profileService.profileOf(currentUser.id());
 ```
 
-Hệ nhiều tenant thì key gồm cả tenant: `key = "#tenantId + ':' + #userId"`.
+Controller lấy id từ phiên đăng nhập, đừng nhận id do client gửi lên. Hệ nhiều tenant thì thêm tenant vào key: `key = "#tenantId + ':' + #userId"`.
 
-## 2. Bắt lỗi này khi duyệt code AI viết
+Khi deploy bản sửa, nhớ xoá luôn cache `profile`, vì các entry sai vẫn còn nằm trong đó.
 
-- Thấy `@Cacheable` thì hỏi: **kết quả có khác nhau theo người gọi không?** Có mà key không chứa người gọi là lỗi.
-- Method đọc `SecurityContext`, header, tenant từ ThreadLocal bên trong: key mặc định không thấy chúng.
-- Test: user A gọi, rồi user B gọi, kết quả của B phải là của B.
+## 3. Duyệt code AI viết có `@Cacheable`
+
+Đọc thân method và tìm xem kết quả có đổi theo người gọi không. Có đổi mà key không chứa người gọi thì chặn PR. Sau đó yêu cầu thêm một test: A gọi trước, B gọi sau, và B phải nhận dữ liệu của B. Test này phải chạy với cache bật thật; gọi thẳng vào object tự `new` thì `@Cacheable` không có tác dụng.
 
 ## Câu hỏi nối tiếp
 
 - **Có nên cache dữ liệu theo user không?** Ít khi đáng: tỉ lệ trúng thấp, rủi ro lộ cao; cache dữ liệu dùng chung trước.
 - **Còn cấu hình `@Cacheable` cơ bản?** Xem [Spring Cache với Redis](https://steelreed.com/interview/caching-redis/spring-cache-cacheable-redis/).
-- **Bẫy:** "Test xanh là an toàn." Test thường chỉ đăng nhập một user, nên không bao giờ thấy lỗi này.
+- **Bẫy:** Bộ test chỉ đăng nhập một user thì luôn xanh, và lỗi này đi thẳng lên prod.
