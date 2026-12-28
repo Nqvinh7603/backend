@@ -1,6 +1,6 @@
 ---
 title: "Distributed transactions: 2PC, TCC, saga, pivot transactions and the transactional outbox"
-description: "Why cross-service transactions never give true strong consistency, the consistency ladder from 2PC, AT, TCC and 2-phase messages down to saga, orchestration vs choreography, pivot transactions, countermeasures for a saga's missing isolation, and two myths: distributed transactions raise TPS, and the outbox solves distributed transactions."
+description: "One order touches three databases, and there is no COMMIT that covers all of them. Going through 2PC, TCC and then sagas shows what each one costs, which step should come before which, and what part of the story an outbox takes care of."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,24 +13,7 @@ tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbo
 > **Microservices in system design** series: [1. Service boundaries](/en/posts/microservices-ranh-gioi-service) · **2. Distributed transactions: 2PC, saga, outbox**
 
 :::summary
-```mermaid
-flowchart LR
-  subgraph Tx["Local transaction"]
-    W1["Debit account A"] --> W2["INSERT outbox"]
-    W2 --> W3["Commit"]
-  end
-  W3 --> RL["Relay reads the outbox"]
-  RL --> MQ[["Message queue"]]
-  MQ --> CB["Service B: credit, record processed_id"]
-```
-
-- A transaction's main goal is **atomicity**; concurrent distributed transactions almost always lose **isolation**.
-- 2PC gives strong consistency on the happy path, but holds locks through both phases and blocks when the coordinator dies.
-- A saga is a chain of local transactions with compensations on failure; it needs idempotency and countermeasures for missing isolation.
-- The **pivot** is the step after which success is certain: before it everything must be compensable, after it everything retries until done.
-- An outbox doesn't "solve distributed transactions"; it solves **dual writes** (writing the DB and sending a message together).
-
-**Read on if:** one of your operations touches two databases, or a database and a broker.
+Once an operation touches several services, there is no shared rollback any more. The usual answer is a saga: each service commits its own part, and when a step fails, compensating steps undo the ones before it. Put the step most likely to fail early and the ones you can't take back at the end. An outbox only makes sure that saving data and sending a message happen together, so it is one piece of a saga.
 :::
 
 ::::sheet
@@ -143,30 +126,46 @@ Turn the outbox off, publish right inside `@Transactional`, then throw before co
 - Do two relays keep the order of one account's events?
 ::::
 
-## 1. The problem
+Placing an order needs three things: Order creates the order, Inventory takes the stock, Payment takes the money. With a single database, those were three statements in one transaction. Split into three services, each has a database of its own.
 
-Placing an order must decrement stock in Inventory, charge in Payment and create the order in Order: three databases, no shared `BEGIN ... COMMIT`. The first version saves the order and then calls `kafka.send`: the broker fails 2 seconds after commit, and 340 saved orders never reach inventory to reserve stock.
+The first version saves the order and then calls `kafka.send` to tell Inventory. One day the broker had trouble right after the commit, and 340 orders sat in the database while the warehouse never heard about them. Customers could order and pay, and only at packing time did anyone find out the stock was gone.
 
-## 2. Key idea
+## Make all three commit together
 
-Across services we only try to keep **atomicity** (all or nothing). Each step commits locally right away, so other sagas see half-done state: **isolation** is gone. Fewer global locks mean better scaling, but the application does more work.
+The first thought is to rebuild the shared transaction. Two-phase commit (2PC) does exactly that. A coordinator asks each side "are you ready", and once everyone has said yes it gives the order to commit.
 
-| Model | How | Use when | Don't use when |
-| --- | --- | --- | --- |
-| 2PC / XA | a coordinator, prepare then commit, locks held throughout | few participants, all XA-capable, low load | Kafka, Redis, partner APIs (no XA) |
-| TCC | **Try** reserves, **Confirm** uses, **Cancel** releases | money, stock, seats | resources that can't be reserved |
-| Saga | local transactions, compensating backwards on failure | many steps and services, eventual consistency is fine | you need immediate cross-service consistency |
-| Outbox | the message goes into an `outbox` table in the same transaction, a relay publishes it | writing the DB and emitting events | treating it as a way to commit several services together |
+The trouble is in between. Whoever has said "ready" must hold its locks and wait for the order, and if the coordinator dies at that moment the locks just stay there. The more participants, the more locks waiting for each other. Kafka, Redis and a bank's API can't take part in this either. I only consider 2PC for two or three databases that all support XA, under a light load.
 
-### 2.1 How should saga steps be ordered?
+## Reserve first, take later
 
-- **Pivot**: make the step most likely to fail (payment) the pivot, or put it early.
-- Hard-to-undo steps (emails, irreversible partner calls) go **after** the pivot and retry until done.
-- **Compensation isn't rollback**: a refund is a new transaction that can fail and must be idempotent.
-- Countermeasures for missing isolation: semantic locks (`APPROVAL_PENDING`), versioned updates, value-adding steps (loyalty points) after the pivot.
-- 2–3 linear steps: **choreography** (each service listens to events). From 4–5 steps, with branches, timeouts or money to audit: **orchestration** (Temporal, Camunda). Put a `saga_id` on every event.
+Some things can be reserved: money in a wallet, seats on a plane, goods in a warehouse. For those there is TCC. Try makes the reservation, Confirm uses it when everyone succeeded, and Cancel releases it when someone didn't. The lock lives in a business column such as `reserved`, so no database transaction stays open.
 
-## 3. In Java
+The cost is that every service has three functions to write where it had one, and has to think about messages that go astray. A Cancel can arrive when Try never ran, and then it must not give back something that was never held. A Try can also arrive after its Cancel and has to be refused, or the reservation is held forever.
+
+## One step at a time, with a way back
+
+Most order flows use a saga. Each service commits its own part right away and tells the next one. If a step fails, compensating steps run in reverse: release the stock, reject the order.
+
+A compensation is a new transaction. A refund doesn't erase the charge, the customer's statement shows two lines, and the refund itself can fail and need retrying. That is why the order of the steps matters more than the code inside them. Somewhere in the chain there is a point after which you have to go all the way, called the pivot. For an order it is usually the payment. Before it, put only things you can release. After it, put things that are certain to work if you try often enough, together with the ones you can't take back, such as sending an email or creating a shipment.
+
+Since each step commits separately, others can see the order while it is half done. Give it the status `PENDING` from the first step, and make any other flow that wants to change the order wait until it leaves that status. Award loyalty points after the pivot, because points that have been spent are hard to get back.
+
+Someone has to say what the next step is. For two or three steps in a straight line, let each service listen for events and act, which is called choreography. With more steps, or with branches and timeouts, keep the state in one place that directs the others (orchestration), written yourself or with Temporal or Camunda. When you are looking for a stuck order at 2 a.m., you will be glad there is one place to ask.
+
+## Save the order and send the event together
+
+That leaves the 340 orders from the beginning. Saving to a database and then sending to a broker means writing to two places, and every saga that runs on messages meets this at each of its steps. A transactional outbox solves it by writing the event to a table in the same transaction as the order.
+
+```mermaid
+flowchart LR
+  subgraph Tx["Local transaction"]
+    W1["Debit account A"] --> W2["INSERT outbox"]
+    W2 --> W3["Commit"]
+  end
+  W3 --> RL["Relay reads the outbox"]
+  RL --> MQ[["Message queue"]]
+  MQ --> CB["Service B: credit, record processed_id"]
+```
 
 ```java
 @Transactional
@@ -193,33 +192,15 @@ void onOrderPlaced(OrderPlaced evt) {
 }
 ```
 
-The relay can send duplicates if it dies after `send` and before `markSent`, so consumers must be idempotent. Debezium reading the WAL/binlog replaces a hand-written relay. Other languages: the same pattern applies in Go and Node.js; Temporal has SDKs for Go, TypeScript and Java.
+`relay` can die after sending and before marking the row, and then it sends the event again. So the consumer has to check whether it has already handled that `eventId`. The same goes for compensations: calling one twice must give the same result as calling it once.
 
-::::deep[Where 2PC blocks, and the three TCC traps]
-- **2PC**: participants answer "yes" in prepare and then hold locks waiting for commit. If the coordinator dies now, they wait forever (blocking). Phase 2 doesn't happen at the same instant everywhere, so clients can still read inconsistent state between commits.
-- **TCC trap 1, empty rollback**: Cancel arrives before Try ran (Try timed out in transit). Cancel must notice and do nothing.
-- **TCC trap 2, hanging**: Try arrives **after** Cancel; it must be refused, or the resource stays reserved forever.
-- **TCC trap 3, idempotency**: Confirm and Cancel may be called repeatedly.
-- Distributed transactions don't make systems faster: the goal is correctness; TPS only rises when data is already split **and** contention is low.
-::::
+You will hear people say "we use an outbox, so we have distributed transactions". An outbox only makes sure the event isn't lost. Who cancels the order when stock runs out, and who refunds the money once it is taken, are still questions for the saga.
 
-## 4. Working with AI
+## Exercises
 
-**Hand to AI:** a table of saga steps with compensations, outbox setup with Debezium, tests for failures at each step.
+### Exercise 1: "Consistent, because it has @Transactional"
 
-**Check yourself in AI-written code:**
-
-- [ ] No `save()` followed by `kafka.send()` in one method without an outbox.
-- [ ] Every step before the pivot has a compensation; every step after it has retries.
-- [ ] All consumers and compensations are idempotent (a `processed_event` table).
-- [ ] Irreversible partner calls come after the pivot and carry an idempotency key.
-- [ ] Every event carries a `saga_id` and a trace id.
-
-## 5. Exercises
-
-### Exercise 1: Review the AI's order placement
-
-The AI says "consistency is guaranteed because of `@Transactional`". List the ways data can diverge and fix it.
+An AI wrote this order function together with that sentence. List the ways the data can drift apart, then fix it.
 
 ```java
 @Transactional
@@ -231,39 +212,31 @@ public Order place(PlaceOrder cmd) {
 }
 ```
 
-::::deep[Solution 1]
-- `kafka.send` runs **before** commit: if commit fails the event is already out and inventory reserves stock for a nonexistent order. If commit succeeds and the broker fails, it's the reverse.
-- `paymentClient.charge` inside the transaction: payment succeeds and then commit fails means money taken with no order; slow HTTP holds the connection and locks.
-- Fix: save a `PENDING` order and an outbox row in one transaction; payment becomes a saga step (the pivot) run by an orchestrator or consumer with an idempotency key; the result comes back as an event that moves the order to `CONFIRMED` or triggers compensation.
+::::deep[Solution to Exercise 1]
+`kafka.send` runs before the commit. If the commit fails, the event has already gone and the warehouse reserves stock for an order that doesn't exist. The other way round, if the commit succeeds and the broker fails, the warehouse never learns about the order.
+
+`paymentClient.charge` sits inside the transaction. If the charge succeeds and the commit fails, the customer has paid and has no order. Slow HTTP also holds the connection and the transaction's locks the whole time.
+
+The fix: inside the transaction, save only a `PENDING` order and an outbox row. Charging becomes a separate step of the saga and carries an idempotency key. The result comes back as an event, and the order moves to `CONFIRMED` or the compensations run.
 ::::
 
-### Exercise 2: Design an order saga
+### Exercise 2: Put the five parts of an order in sequence
 
-Steps: create the order, reserve stock, charge, add loyalty points, create a shipment with a delivery partner (irreversible). Order them, mark the pivot and compensations, choose choreography or orchestration.
+There are five jobs: create the order, reserve stock, charge, add loyalty points, and create a shipment with a delivery partner (which can't be cancelled once created). Put them in order, mark the pivot and each step's compensation, and choose choreography or orchestration.
 
-::::deep[Solution 2]
+::::deep[Solution to Exercise 2]
 | # | Step | Compensation | Kind |
 | --- | --- | --- | --- |
-| 1 | Order: `PENDING` order (semantic lock) | `REJECTED` | compensable |
+| 1 | Order: `PENDING` order | `REJECTED` | compensable |
 | 2 | Inventory: `reserved += qty` | release the reservation | compensable |
-| 3 | Payment: charge | | **pivot** |
-| 4 | Inventory: `reserved → sold` | | retry |
-| 5 | Loyalty: add points (after the pivot, so they're never clawed back) | | retry |
-| 6 | Shipping: create the shipment with an idempotency key | | retry |
-| 7 | Order: `CONFIRMED` | | retry |
+| 3 | Payment: charge | | pivot |
+| 4 | Inventory: `reserved → sold` | | retry until done |
+| 5 | Loyalty: add points | | retry until done |
+| 6 | Shipping: create the shipment with an idempotency key | | retry until done |
+| 7 | Order: `CONFIRMED` | | retry until done |
 
-Seven steps with money and an external partner: choose **orchestration**. A user cancelling before the pivot makes the orchestrator compensate 2 then 1; after the pivot it's a separate refund flow.
+Five jobs become seven steps because the stock and the order are each touched twice. There is money and an outside partner, so choose orchestration. If the customer cancels before step 3, compensate step 2 and then step 1. After step 3 it becomes a separate refund flow.
 ::::
-
-## Summary
-
-- Across services only atomicity survives; isolation is lost.
-- 2PC holds locks through two phases and blocks when the coordinator dies.
-- Saga: local transactions + compensations; the pivot splits "compensable" from "retry until done".
-- Compensation is a new transaction and must be idempotent.
-- An outbox solves dual writes, not distributed transactions.
-
-Further reading: [Service boundaries](/en/posts/microservices-ranh-gioi-service).
 
 ## Useful phrases for interviews
 

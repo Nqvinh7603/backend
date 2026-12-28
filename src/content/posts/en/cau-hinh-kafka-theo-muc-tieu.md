@@ -1,6 +1,6 @@
 ---
 title: "Tuning Kafka for your goal: throughput, latency, durability, availability"
-description: "No configuration maxes out all four goals: rank throughput, latency, durability and availability first (a financial system differs from an ingestion pipeline), then pick producer, consumer, topic and broker values against Kafka 4.x defaults; plus Spring Boot, the auto-commit trap, CooperativeSticky and KIP-848 and how to review AI-written config."
+description: "An e-wallet and a stream of click data share one Kafka cluster and one configuration, and both end up with an incident. How to decide what each flow can afford to lose, and only then choose acks, linger.ms and min.insync.replicas for it."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,21 +13,7 @@ tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, dur
 > **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · **3. Tuning Kafka for your goal: throughput, latency, durability, availability**
 
 :::summary
-```mermaid
-flowchart TD
-  G{"What comes first?"} -->|Durability| D["acks=all, RF=3, min ISR=2"]
-  G -->|Throughput| T["large linger.ms, batch.size, zstd"]
-  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
-  D -.->|trade-off| X["2 brokers down: partition stops accepting writes"]
-```
-
-- Ask "what comes first" before "how much `linger.ms`". Finance: durability first; ingestion: throughput first.
-- Durability: `acks=all`, idempotence, RF=3, `min.insync.replicas=2`, unclean election off; the price is partitions refusing writes when several brokers are down.
-- Throughput: large `linger.ms` and `batch.size`, `zstd`, more partitions. Latency: `linger.ms=0`, `fetch.min.bytes=1`.
-- Auto-commit plus async processing commits before the work is done; a crash loses it. Commit after an idempotent write.
-- Defaults change between versions (4.0: `linger.ms=5`, KRaft only): set them explicitly, override per topic, benchmark, then tune.
-
-**Read on if:** you're creating topics for a money flow and a log flow on one cluster, or reviewing an AI-written Kafka `application.yml`.
+No Kafka configuration is the most durable, the fastest and always accepting writes at the same time. For each flow, decide first whether you would rather stop writing or lose a few records, and pick the numbers after that. Money needs `acks=all`, three replicas, `min.insync.replicas=2` and offsets committed after the work is done. Click data can be loosened so it carries more.
 :::
 
 ::::sheet
@@ -93,35 +79,25 @@ Two flows on one cluster may need nearly opposite settings. Put **safe defaults 
 - No DLT: `DefaultErrorHandler` retries 9 times, then drops the record.
 ::::
 
-## 1. The problem
+One Kafka cluster serves two flows. An e-wallet does about 2,000 transactions a second. Click data comes in at 150,000 events a second. When the cluster was set up, both got the same configuration because "one shared default is easier to manage".
 
-An e-wallet (~2,000 transactions/s) and a clickstream (150,000 events/s) share a cluster and one configuration. A rolling restart of one broker stops the clickstream from accepting writes; the next week a wallet pod crashes with auto-commit and thread-pool processing, losing about 10,000 transactions.
+Then one evening, during a rolling restart, another broker's disk failed. Two replicas were away at the same time, the click topic stopped accepting writes, and an evening of data went missing even though nobody needed it to be that durable. The next week a wallet pod crashed and about 10,000 transactions were never processed. The same set of numbers was too strict for one flow and too loose for the other.
 
-## 2. Key idea
+## Decide what you can afford to lose
 
-The four goals pull the knobs in different directions. Raising one costs another. **ISR** is the set of replicas keeping up with the leader; **unclean election** lets a lagging replica become leader (and can lose acknowledged records).
+```mermaid
+flowchart TD
+  G{"What comes first?"} -->|Durability| D["acks=all, RF=3, min ISR=2"]
+  G -->|Throughput| T["large linger.ms, batch.size, zstd"]
+  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
+  D -.->|trade-off| X["2 brokers down: partition stops accepting writes"]
+```
 
-| Goal | Knobs that favor it | Cost |
-| --- | --- | --- |
-| **Throughput** | large `linger.ms`, large `batch.size`, compression, more partitions | higher latency |
-| **Latency** | `linger.ms=0`, `fetch.min.bytes=1` | many small requests |
-| **Durability** | `acks=all`, RF=3, `min.insync.replicas=2`, idempotence, unclean off | lower availability |
-| **Availability** | low min ISR, unclean election on | records can be lost |
+Read this from the top, and note that the question up there is for the people who own the business. If the wallet loses two brokers, they would rather stop taking transactions than lose ones already reported as successful. For click data they will tell you to keep writing, a few thousand missing clicks are fine.
 
-### 2.1 Which profile for each flow?
+Those two answers pull the configuration in two directions, and no number in the middle pleases both. So each flow gets its own set. On the brokers, set the defaults for the strictest flow, and loosen a flow on its own topic where needed. That way a new topic that someone forgot to configure is still safe.
 
-| Profile | Use when | Don't use when |
-| --- | --- | --- |
-| Durability | money, orders, ledgers | you accept loss to keep accepting writes |
-| Throughput: `linger.ms` 20–50, `zstd` | logs, clickstream, warehouse loads | each message must arrive within a few ms |
-| Latency | notifications, interactive flows | heavy load |
-| Availability: min ISR 1, unclean on | metrics, logs where loss is fine | data you've already told a user "succeeded" |
-
-Rule: one profile per flow; broker defaults follow the strictest flow, overridden per topic; change one knob at a time and measure.
-
-## 3. In Spring Boot
-
-A wallet service that puts durability first:
+## The numbers for the wallet
 
 ```yaml
 spring.kafka:
@@ -142,32 +118,29 @@ spring.kafka:
     concurrency: 3                     # total consumers shouldn't exceed partitions
 ```
 
-Add a `DefaultErrorHandler` with a `DeadLetterPublishingRecoverer`: without a **DLT** (dead letter topic) a failing record is retried 9 times and then dropped. `KafkaTemplate.send()` is async: catch errors in `whenComplete`, not `try/catch`. Other languages: librdkafka clients (Go, .NET, Python) use nearly the same keys but defaults may differ.
+`acks: all` only means something when the topic has three replicas and `min.insync.replicas=2`, because then every acknowledged record is on at least two machines. Check it with `kafka-topics --describe` and don't trust what the documentation says. Leave `unclean.leader.election.enable` off, or a replica that has fallen behind can become leader and take your data with it.
 
-::::deep[Consumers: offset commits, rebalancing and KIP-848]
-- **Auto-commit** commits periodically during `poll()`. With synchronous processing a crash causes **duplicates**; with processing on another thread a crash causes **loss**. Commit after processing, and make the DB write idempotent (unique by event id).
-- **Eager rebalancing** stops the whole group; **CooperativeSticky** moves only the partitions that need to move.
-- **KIP-848** (Kafka 4.0): the broker coordinates rebalancing, enabled with `group.protocol=consumer`. Once on, the client no longer uses `session.timeout.ms`, `heartbeat.interval.ms`, `partition.assignment.strategy`.
-- For important topics, check RF, `min.insync.replicas` and unclean with `kafka-configs --describe`, not by trusting a description.
-::::
+The consumer part explains the 10,000 lost transactions. Auto-commit saves the offset every 5 seconds during `poll()`. If you process inside the poll loop, a crash only causes duplicates. But the wallet handed each transaction to a thread pool and went straight back to `poll()`, so offsets were saved while the work was still queued. When the pod died, whatever was in the queue was gone: 5 seconds at 2,000 transactions a second. `ack-mode: record` commits after the listener has finished each record, and the database write must cope with the same transaction arriving twice.
 
-## 4. Working with AI
+One thing is missing that YAML can't express, a dead letter topic. Without it, Spring Kafka retries a failing record 9 times and then skips it. [The Spring Kafka post](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/) shows how to set one up.
 
-**Hand to AI:** a docker compose with 3 KRaft brokers, `kafka-producer-perf-test` scripts over several configs, a table summarizing every topic's config.
+## The numbers for click data
 
-**Check yourself in AI-written code:**
+Here the job is to carry a lot. Raise `linger.ms` to between 20 and 50 for bigger batches, raise `batch.size` with it, compress with `zstd`, and use many partitions without a key. Each event arrives a few tens of milliseconds later and nobody notices.
 
-- [ ] Producers writing important topics have `acks=all` and idempotence.
-- [ ] `delivery.timeout.ms` ≥ `linger.ms` + `request.timeout.ms`.
-- [ ] No auto-commit combined with `@Async`, a thread pool or `CompletableFuture` in the listener.
-- [ ] There's an error handler with a DLT and bounded retries.
-- [ ] Any default the AI mentions matches the `kafka-clients` version in `pom.xml`.
+Give the topic `min.insync.replicas=1` and turn unclean election on. With two brokers gone it still accepts writes, and it may lose what had not been copied. Don't let these two settings reach a topic whose data you have already reported to a user as "successful".
 
-## 5. Exercises
+Now and then there is a third kind of flow, such as a typing indicator, where each message should arrive as early as possible. Then set `linger.ms=0` and `fetch.min.bytes=1` and accept many small requests.
 
-### Exercise 1: Review a "never lose a message" config
+## Write the numbers down
 
-The AI wrote the config below for the wallet service, described as "durable, fails fast". The listener calls `executor.submit(() -> balances.apply(event))` and returns immediately. Find the bugs and fix them.
+Kafka's defaults change between versions. `linger.ms` went from 0 to 5 in 4.0, and `acks` and idempotence changed in 3.0. Upgrade the library and the behaviour changes without a single line in the diff. If you rely on a number, write it in the file. When you tune for speed, change one number at a time and measure with real messages; `kafka-producer-perf-test` comes with the installation.
+
+## Exercises
+
+### Exercise 1: "Durable, and fails fast"
+
+An AI wrote the configuration below for the wallet service with that description. The listener calls `executor.submit(() -> balances.apply(event))` and returns immediately. Find the bugs and fix them.
 
 ```yaml
 producer:
@@ -180,41 +153,35 @@ consumer:
   enable-auto-commit: true
 ```
 
-::::deep[Solution 1]
-- `delivery.timeout.ms=30000` is less than `linger.ms` + `request.timeout.ms` (10 + 30,000): the producer throws `ConfigException` at startup. To fail fast, lower both, e.g. `request.timeout.ms=10000`, `delivery.timeout.ms=15000`.
-- Auto-commit plus an executor: the offset commits before `apply` finishes, so a pod crash loses it. Turn auto-commit off, process synchronously, `ack-mode: record`, idempotent DB writes.
-- No DLT: failing records are dropped after 9 retries.
-- "Durable" also depends on the topic: RF 3, `min.insync.replicas=2`, unclean `false`.
+::::deep[Solution to Exercise 1]
+The producer won't start. `delivery.timeout.ms` must be at least `linger.ms` plus `request.timeout.ms`, which is 10 + 30,000 here, so 30,000 is too little. To fail fast, lower both, for example `request.timeout.ms=10000` and `delivery.timeout.ms=15000`.
+
+Auto-commit together with an executor is exactly the bug that lost 10,000 transactions. Turn auto-commit off, process inside the listener, use `ack-mode: record`, and make the database write reject duplicates by transaction id.
+
+There is no dead letter topic, so a failing record is dropped after 9 retries.
+
+"Durable" also depends on the topic: three replicas, `min.insync.replicas=2`, unclean election off. This file says nothing about that.
 ::::
 
-### Exercise 2: Read a broker-loss incident
+### Exercise 2: One broker stops, only one service complains
 
-A 3-broker cluster with two RF=3 topics: `payments` (`min.insync.replicas=2`) and `strict` (`min.insync.replicas=3`). One broker stops. Service A (`acks=all`) reports timeouts after 2 minutes; service B (`acks=1`) keeps writing. Which topic is affected, what's the real error, and why does the app only see a timeout?
+A cluster of 3 brokers has two topics with three replicas: `payments` with `min.insync.replicas=2` and `strict` with `min.insync.replicas=3`. One broker stops. Service A sends with `acks=all` and reports a timeout after 2 minutes. Service B sends with `acks=1` and keeps writing. Which topic is affected, what is the real error, and why does the application only see a timeout?
 
-::::deep[Solution 2]
-- `payments` still has 2 replicas in ISR: writes work with any `acks`.
-- `strict` needs 3: `acks=all` fails. The broker returns `NotEnoughReplicasException`, the producer retries automatically, so the app only sees `TimeoutException: Expiring 1 record(s)` after `delivery.timeout.ms`.
-- Right now: restart the broker. Long term: min ISR 3 with RF 3 stops writes on every rolling restart; lower it to 2.
-- B "still writing" isn't safe: `acks=1` ignores min ISR.
+::::deep[Solution to Exercise 2]
+`strict`. It asks for 3 replicas and only 2 are left, so every `acks=all` write is refused. `payments` still has its 2 and works normally.
+
+The real error is `NotEnoughReplicasException`. The producer treats it as temporary and retries by itself, and only when `delivery.timeout.ms` runs out (2 minutes by default) does it report `TimeoutException: Expiring 1 record(s)`.
+
+For now, restart the broker. In the long run lower the setting to 2, because with 3 every restart stops writes. As for service B, being able to write doesn't make it safe: with `acks=1` the number of replicas isn't checked.
 ::::
-
-## Summary
-
-- Rank the four goals per flow before picking `acks`, min ISR, `linger.ms`, compression.
-- Durability and availability pull against each other through `min.insync.replicas` and unclean election.
-- Auto-commit duplicates with sync processing and loses with async; commit after an idempotent write.
-- Spring Kafka needs an error handler with a DLT.
-- Defaults change between versions: set them explicitly, override per topic.
-
-Further reading: [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben).
 
 ## Useful phrases for interviews
 
 - "Before touching any setting, I rank throughput, latency, durability and availability for that specific flow."
-- "For the ledger we accept that the topic stops taking writes if two brokers die — durability ranks above availability."
+- "For the ledger we accept that the topic stops taking writes if two brokers die, because durability ranks above availability."
 - "Defaults changed in Kafka 3.0 and 4.0, so we set `acks`, idempotence and `linger.ms` explicitly."
 - "We commit offsets only after the database write, and the write itself is idempotent."
 - "Auto-commit is only at-least-once if processing finishes inside the poll loop."
 - "Cooperative rebalancing means a rolling deploy doesn't stop the whole consumer group."
 - "We keep safe defaults on the brokers and override them per topic for the throughput-first pipelines."
-- "These numbers are a starting point — we benchmark with real payloads, monitor lag and tune one setting at a time."
+- "These numbers are a starting point; we benchmark with real payloads, monitor lag and tune one setting at a time."

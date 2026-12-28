@@ -1,6 +1,6 @@
 ---
 title: "Message brokers: four problems with request-response and how to choose a broker"
-description: "Why you need a message broker: four problems synchronous calls can't solve, what it costs you, how an event differs from a response, and how to choose between a database-as-queue, Redis, RabbitMQ, NATS, Pulsar and Kafka."
+description: "Creating an order calls three other services, and when the statistics one is down nobody can buy anything. How a message broker untangles that, what it costs you, and when a database table is already enough."
 date: 2026-11-18
 area: messaging
 level: mid
@@ -13,22 +13,7 @@ tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rab
 > **Kafka and message brokers** series: **1. Message brokers: four problems with request-response and how to choose a broker** · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu)
 
 :::summary
-```mermaid
-flowchart TB
-  A["Order service"] -->|"publish OrderCreated"| X[("Broker")]
-  X --> B["Inventory"]
-  X --> C["Notification"]
-  X --> D["Analytics"]
-  X -.->|"new consumer, producer unchanged"| E["Loyalty"]
-```
-
-- Request-response: latency is the **sum** of calls, availability the **product**: three 99.9% services give ~99.7%.
-- A broker solves four problems: waiting on each other, failing together, adding receivers, traffic spikes.
-- The price: eventual consistency, duplicate messages (idempotent consumers), ordering only within a partition, harder debugging.
-- Choose a broker by **delivery guarantee → features → performance → scaling → ecosystem**.
-- Trap number one: `save()` then `send()` is a dual write and the two can diverge; use a transactional outbox.
-
-**Read on if:** one order has to notify five systems, or a promotion takes your database down.
+When the order service calls other services one after another, it is as slow as all of them together and goes down with any of them. A broker lets the sender leave a message and move on, and the receiver handles it when it can. In return, a message may arrive late or arrive twice. For a few thousand jobs a day, a database table is usually enough.
 :::
 
 ::::sheet
@@ -131,38 +116,36 @@ Start it again under a new group `notification-v2` with `auto-offset-reset=lates
 - Why key by the sender account, and which partition do all events land in here?
 ::::
 
-## 1. The problem
+The method that creates an order calls Inventory, Notification and Analytics over HTTP, one after another, about 50 ms each. The customer waits 150 ms. One afternoon Analytics goes down, and the whole shop stops taking orders because of a service that counts things.
 
-Creating an order calls Inventory, Notification and Analytics over HTTP in turn: when Analytics is down, nobody can order. During a sale, tracking events hit 30,000 writes/second against a database that handles 8,000, and it falls over.
+In a chain like this the times add up and the availabilities multiply. If each service is up 99.9% of the time, all three are up together only about 99.7% of it. Next month a Loyalty service wants to hear about new orders so it can award points, and you open the ordering code again to add a fourth call.
 
-## 2. Key idea
+## Leave the letter and move on
 
-A synchronous call is a phone call: both sides must be free at once. A **message broker** is a post office: the sender drops the letter and leaves, the receiver picks it up when ready.
+An HTTP call is like a phone call: both sides have to be free at the same moment. A message broker is like the post office. The sender leaves the letter and goes, and the receiver collects it when ready.
 
-| Request-response problem | How a broker solves it |
-| --- | --- |
-| One message to many services, waiting on each | Send **once** to a topic and move on (**asynchronous**) |
-| Must know each other; one slow side drags the other (**cascading failure**) | Producers and consumers only know the broker (**decoupling**); a dead consumer's messages wait |
-| Adding a receiver means changing the producer | Add a **consumer group** that subscribes (**fan-out**) |
-| Traffic spikes crash the DB | The queue absorbs the peak, workers drain at the DB's pace in batches (**load levelling**) |
+```mermaid
+flowchart TB
+  A["Order service"] -->|"publish OrderCreated"| X[("Broker")]
+  X --> B["Inventory"]
+  X --> C["Notification"]
+  X --> D["Analytics"]
+  X -.->|"new consumer, producer unchanged"| E["Loyalty"]
+```
 
-**The price:** data matches after a delay (**eventual consistency**); a message may arrive twice, so consumers must be **idempotent**; ordering holds only within a partition; messages that always fail need a **dead letter queue**.
+The order service sends one `OrderCreated` message to a topic, which takes a few milliseconds, and answers the customer. Each service behind it is a consumer group and receives every message. When Analytics is down its messages wait in the broker, and it carries on reading once it is back. Loyalty arrives later and simply subscribes to the topic, without a single change in the ordering code.
 
-The message schema is an API: changing `amount` from a number to a string breaks every consumer.
+Don't move everything over. The customer needs to know right away whether the card was declined, so leave that call synchronous. And don't send a command to the broker and then sit waiting for a reply on another topic. Both sides still have to be up at the same time, just as with HTTP, only now it is harder to debug.
 
-### 2.1 Which broker?
+## A sale with 30,000 writes a second
 
-Filter by **delivery guarantee** and **features** first; performance can be bought (nodes, partitions), delivery guarantees are architectural properties.
+On a normal day, tracking events are written straight to the database. During a sale they reach 30,000 writes a second, the database can take 8,000, and it falls over.
 
-| Broker | Use when | Don't use when |
-| --- | --- | --- |
-| **Database table** + `SKIP LOCKED` | internal jobs, outbox, a few thousand jobs/day; same transaction as the data | tens of thousands of messages/second |
-| **Redis Streams** | light, short-lived queues, Redis already there | you can't lose writes on failover |
-| **RabbitMQ** | task queues, routing, priority, delay | long replay (classic/quorum queues) |
-| **Kafka** | event streaming, many teams, replay by offset, CDC | you need priority, delay, complex routing |
-| Redis **Pub/Sub** | cache invalidation, realtime UI updates | anything that mustn't be lost: an offline subscriber misses it forever |
+With a broker in between, the peak piles up there while workers take messages out at the pace the database can handle and write them in batches. Work out the storage beforehand. There are 22,000 extra messages every second, so a ten-minute peak leaves about 13 million of them, and it takes another 27 minutes or so after the peak to write them all. Whoever reads the reports has to accept numbers that are half an hour old.
 
-## 3. In Java
+## The order is saved, the message never left
+
+The first cost shows up in code that everyone writes in the beginning. Saving the order and then sending a message means writing to two places (a dual write), and nothing guarantees that both succeed.
 
 ```java
 // Wrong: dual write. If send fails after commit, nobody learns the order exists.
@@ -183,9 +166,14 @@ public void placeOrderWithOutbox(Order order) {
 // Consumers store processed event ids (UNIQUE) to skip duplicates.
 ```
 
-A database table as a queue: use `FOR UPDATE SKIP LOCKED` so two workers never take the same job.
+The second version is called a transactional outbox. The event sits in the database next to the order, and a separate process reads that table and sends it on. That process can send a message and die before marking it as sent, so it sends it again next time. Every consumer therefore has to cope with the same message arriving twice (be idempotent), usually by storing the ids it has processed.
 
-::::deep[Using the database as a queue properly, and the distributed monolith]
+Two more things are worth sorting out from day one. A message that keeps failing needs a separate place to go, called a dead letter queue, or it blocks the ones behind it. And the message format is an API: change `amount` from a number to a string and every consumer reading it breaks.
+
+## Start with the table you already have
+
+For a few thousand jobs a day with PostgreSQL already running, I keep the jobs in a table. `FOR UPDATE SKIP LOCKED` stops two workers from taking the same row.
+
 ```sql
 WITH next AS (
   SELECT id FROM order_queue
@@ -199,54 +187,35 @@ FROM next WHERE q.id = next.id
 RETURNING q.order_no, q.payload;
 ```
 
-- Don't keep the transaction open while calling an external API for 30 seconds: each worker holds a connection and the pool drains. Transaction 1 marks `IN_PROCESSING` + lease and commits; do the work; transaction 2 marks `DONE`. A cleanup job returns expired leases to `NEW`, and after 5 attempts to `FAILED`.
-- **A distributed monolith over a message bus**: A publishes a command and **waits** for B's reply on another topic, and B waits on C. It's as coupled as HTTP, just slower and harder to debug. A broker doesn't create decoupling by itself; correct service boundaries do.
-- **Queue capacity**: a 30,000/second peak for 10 minutes with workers draining 8,000/second needs room for ~13 million messages and ~27 more minutes to drain.
-::::
+This runs in a short transaction that commits before the real work starts. If you keep the transaction open during an API call that takes 30 seconds, each worker holds a connection and the pool runs dry quickly. If a worker dies halfway, a cleanup job sees that `locked_until` has passed and puts the job back to `NEW`.
 
-## 4. Working with AI
+The table starts to struggle at tens of thousands of messages a second. At that point, if jobs are done once and need priorities or delays, choose RabbitMQ. If many teams read the same data and want to go back several days, choose Kafka. Redis Streams works for a light queue if you can live with losing a few messages during a failover. Redis Pub/Sub is only for things like clearing caches or refreshing a screen, because anyone who isn't connected at that moment misses the message for good. Choosing between the two big ones has [its own post](https://steelreed.com/en/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
-**Delegate to AI:** producer/consumer code, the outbox table and relay, tests where a consumer receives duplicates.
-
-**Check yourself:**
-
-- [ ] No `save()` followed by `send()` in one method without an outbox.
-- [ ] Consumers are idempotent: a processed-event-id table or upsert on a business key.
-- [ ] No publish or HTTP call inside a long `@Transactional`.
-- [ ] There's a DLQ and a retry limit.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Pick a broker for three systems
 
-(a) A small shop, one Spring Boot + PostgreSQL, emailing after each order, 2,000 orders/day. (b) Behaviour tracking at 200,000 events/second, many teams, 7-day replay. (c) Background jobs with priority (VIP first) and a 15-minute delay. AI proposes Kafka for all three. What do you choose?
+(a) A small shop with one Spring Boot app and PostgreSQL, sending an email after each order, 2,000 orders a day. (b) Behaviour tracking at 200,000 events a second, read by many teams, with 7 days of replay. (c) Background jobs where VIP customers go first and some run 15 minutes later. An AI proposes Kafka for all three. What do you choose?
 
 ::::deep[Solution to Exercise 1]
-- **(a) A database table** (outbox + `SKIP LOCKED`): writing the order and the email job in one transaction is the best guarantee you can get; 2,000 orders/day doesn't justify a cluster.
-- **(b) Kafka**: throughput, 7-day retention for replay, many independent consumer groups, Kafka Connect into the warehouse.
-- **(c) RabbitMQ**: priority queues and delays (plugin, or TTL + dead letter exchange). Kafka has neither built in; faking them adds needless complexity.
-- "One broker for everything" is only right when the cost of running another system exceeds the cost of the wrong choice.
+(a) A database table. The order and the email job are written in one transaction, which is as safe as it gets, and 2,000 orders a day doesn't justify running a cluster.
+
+(b) Kafka. It handles this volume, keeps 7 days for replay, and each team is its own consumer group.
+
+(c) RabbitMQ. It has priority queues, and quorum queues have built-in delayed delivery since version 4.4; older versions use a TTL with a dead letter exchange. Kafka has neither, and building them yourself is a lot of work for a worse result.
+
+One broker for all three only makes sense when nobody can operate two systems. In that case, write down which parts you will have to build yourself.
 ::::
 
-### Exercise 2: Read the incident: an order without an email
+### Exercise 2: An order without an email
 
-Every day ~0.1% of orders get no confirmation email. Logs show a few `TimeoutException`s from `kafka.send` right after `orders.save`, inside a `@Transactional` method. Diagnose and fix.
+Every day about 0.1% of orders get no confirmation email. The logs show a few `TimeoutException`s from `kafka.send` right after `orders.save`, inside a `@Transactional` method. What is going on, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** a dual write. `send` fails (or the failure is swallowed because it's asynchronous) after the order commits, so the event never reaches the broker. Conversely, if `send` succeeds and the transaction rolls back, there's an email for an order that doesn't exist.
-- **Now:** a reconciliation job finds orders from the last 24 hours with no event and republishes them.
-- **Root fix:** a transactional outbox; the email consumer is idempotent on `orderId` since the relay delivers at-least-once.
+It is a dual write. `send` is asynchronous, so its failure doesn't stop the method. The order still commits and the event never reaches the broker. The reverse happens too: `send` succeeds, the transaction rolls back, and a customer gets an email about an order that doesn't exist.
+
+For now, write a job that finds orders from the last 24 hours with no event and sends them again. Then move to an outbox. Since an outbox can send duplicates, the email consumer has to check whether it has already handled that `orderId`.
 ::::
-
-## Summary
-
-- Request-response: latencies add up, availabilities multiply.
-- A broker gives asynchrony, decoupling, fan-out and load levelling.
-- In return: eventual consistency, duplicates, ordering only within a partition.
-- Choose by delivery guarantee and features before performance.
-- Writing to the DB and publishing needs an outbox; Redis Pub/Sub isn't a queue.
-
-Next: [Part 2: Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben).
 
 ## Useful phrases for interviews
 
@@ -257,4 +226,4 @@ Next: [Part 2: Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-be
 - "Because delivery is at-least-once, every consumer has to be idempotent."
 - "To avoid a dual write, I'd use a transactional outbox and relay the events with CDC."
 - "At this scale a table with `SKIP LOCKED` is enough; I wouldn't introduce a Kafka cluster for two thousand jobs a day."
-- "Decoupling addresses isn't decoupling data — the message schema is still a contract we have to version."
+- "Even when services don't know each other's address, the message schema is still a contract we have to version."

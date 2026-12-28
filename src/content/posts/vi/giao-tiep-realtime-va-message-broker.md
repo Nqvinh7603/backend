@@ -1,6 +1,6 @@
 ---
 title: "Giao tiếp trong system design, phần 2: Kafka hay RabbitMQ, đẩy realtime và case study phát hiện gian lận"
-description: "Chọn Kafka hay RabbitMQ cho giao tiếp bất đồng bộ (bổ sung chỗ hay bị bỏ sót), bốn cách server đẩy dữ liệu xuống client (polling, long polling, SSE, WebSocket), MQTT cho hàng triệu thiết bị và order book, QUIC nói cho đúng, và một case study đầy đủ: thiết kế hệ thống phát hiện gian lận thanh toán trong 45 phút."
+description: "Một node WebSocket chết đúng lúc có bàn thắng, 200.000 máy kết nối lại cùng một giây và cả cụm sập theo. Cách chọn đường đẩy dữ liệu xuống client, cách giữ một triệu kết nối, và một bài thiết kế chấm gian lận thanh toán trong 100 ms."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,20 +13,7 @@ tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]
 > Cụm bài **Giao tiếp trong system design**: [1. Đường đi của một message, REST hay gRPC](/posts/giao-tiep-dong-bo-rest-grpc-http2) · **2. Bất đồng bộ, realtime và case study phát hiện gian lận**
 
 :::summary
-```mermaid
-flowchart TB
-  S["Service nghiệp vụ"] --> K["Kafka / Redis pub/sub"]
-  K --> G1["Gateway WebSocket 1"] --> C1["Client"]
-  K --> G2["Gateway WebSocket 2"] --> C2["Client"]
-```
-
-- Kafka (**event streaming**): throughput cao, đọc lại được, scale theo partition. RabbitMQ: routing linh hoạt, TTL, delay, ack xong là xoá.
-- Exactly-once của Kafka chỉ đúng **trong Kafka**; ghi ra DB hay API ngoài vẫn cần consumer idempotent.
-- Server đẩy xuống: polling < long polling < **SSE** (một chiều) < **WebSocket** (hai chiều, khó scale).
-- Phát tới hàng triệu thiết bị: **MQTT** với topic và QoS.
-- Chấm gian lận đồng bộ với ngân sách chặt; học và điều tra bất đồng bộ qua Kafka.
-
-**Đọc tiếp nếu:** bạn cần đẩy dữ liệu realtime xuống client, hoặc phân vân Kafka hay RabbitMQ.
+Client chỉ cần nhận thì dùng SSE, nó là HTTP thường và trình duyệt tự kết nối lại. WebSocket dành cho lúc hai bên cùng nói, và khi đó việc khó là giữ kết nối, nên tách nó ra một lớp gateway riêng. Phía sau gateway là broker: cần đọc lại sự kiện thì Kafka, cần chia việc thì RabbitMQ. Việc nào khách đang đứng chờ thì làm đồng bộ với hạn giờ rõ ràng, phần còn lại đưa qua broker.
 :::
 
 ::::sheet
@@ -91,36 +78,46 @@ flowchart TD
 - Nói QUIC "gửi lại gói TCP bị mất": QUIC chạy trên UDP.
 ::::
 
-## 1. Vấn đề
+Một app bóng đá đẩy tỉ số trực tiếp cho 1 triệu người xem qua WebSocket. Có bàn thắng, tải lên cao, một node giữ kết nối chết. 200.000 máy trên node đó mất kết nối cùng lúc, và cùng một giây sau chúng đồng loạt gọi lại. Các node còn sống nhận cả đống bắt tay, xác thực, tải lại trạng thái, rồi lần lượt chết theo.
 
-App bóng đá dùng WebSocket cho **1 triệu người xem**. Một node gateway chết lúc có bàn thắng, 200.000 client kết nối lại cùng một giây, cả cụm sập theo.
+Có hai câu cần hỏi ở đây. Người xem tỉ số có cần WebSocket không? Và nếu cần thì ai giữ một triệu kết nối đó?
 
-## 2. Ý chính
+## Chỉ cần nghe thì SSE là đủ
 
-Hai câu hỏi khác nhau: backend nói với nhau qua broker nào, và server đẩy xuống client bằng cách nào. Chọn cái đơn giản nhất đủ dùng.
+Cách đơn giản nhất để biết có gì mới là hỏi lại sau mỗi 30 giây (polling). Với số thông báo chưa đọc thì vậy là ổn, đừng dựng gì thêm.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Kafka | event streaming, throughput cao, cần đọc lại, nhiều consumer độc lập | cần routing phức tạp, delay, priority |
-| RabbitMQ | hàng đợi việc, routing theo routing key, TTL, dead letter | cần giữ và đọc lại sự kiện lâu dài |
-| Polling | cập nhật thưa, trễ N giây chấp nhận được | cần realtime |
-| SSE | một chiều: thông báo, giá, tiến độ job | client gửi liên tục |
-| WebSocket | hai chiều: chat, game, soạn chung | chỉ cần nhận; không muốn giữ trạng thái kết nối |
-| MQTT | phát tới rất nhiều thiết bị yếu, IoT | vài client web đơn giản |
+Cần nhanh hơn mà dữ liệu chỉ đi một chiều từ server xuống, như tỉ số, giá, tiến độ xử lý file, thì dùng server-sent events (SSE). Đó là một response HTTP không đóng lại, server viết thêm từng dòng khi có tin. Trình duyệt tự nối lại khi đứt. Nên chạy trên HTTP/2, vì với HTTP/1.1 trình duyệt chỉ mở được khoảng sáu kết nối tới một tên miền.
 
-**SSE** là HTTP thường, trình duyệt tự kết nối lại; với **WebSocket** bạn phải tự lo heartbeat, xác thực, kết nối lại. Lớp **gateway** chỉ giữ kết nối, nghe Kafka hay Redis pub/sub rồi đẩy đúng client.
+WebSocket mở một kênh hai chiều, hợp với chat, game, soạn chung tài liệu. Đổi lại bạn tự lo mọi thứ trình duyệt vừa làm giúp: heartbeat để biết bên kia còn sống, xác thực, kết nối lại. Load balancer cũng hay cắt những kết nối im lặng, nên nhịp heartbeat phải ngắn hơn idle timeout của nó.
 
-### 2.1 Case study: phát hiện gian lận thanh toán
+App tỉ số ở trên chỉ đẩy một chiều. SSE đủ rồi.
 
-50 triệu giao dịch/ngày, đỉnh ~3.000 TPS, p99 < 100 ms cho bước chấm rủi ro.
+## Để việc giữ kết nối ở một chỗ riêng
 
-- **Đồng bộ:** Payment gọi Risk API qua gRPC với deadline 100 ms; đặc trưng tính sẵn trong Redis, luật trong bộ nhớ, trả `ALLOW`, `REVIEW` hay `DENY`.
-- **Bất đồng bộ:** sự kiện qua Kafka; chargeback sau vài tuần thành nhãn huấn luyện.
-- **Lỗi thì sao:** **fail-open có điều kiện**: giao dịch nhỏ cho qua, lớn thì OTP hoặc 3-D Secure, chấm lại sau.
+Dù chọn cách nào, một triệu kết nối mở vẫn cần bộ nhớ và file descriptor. Để chúng ngay trong service nghiệp vụ thì mỗi lần deploy là một lần đuổi hết mọi người ra.
 
-## 3. Trong Java
+```mermaid
+flowchart TB
+  S["Service nghiệp vụ"] --> K["Kafka / Redis pub/sub"]
+  K --> G1["Gateway WebSocket 1"] --> C1["Client"]
+  K --> G2["Gateway WebSocket 2"] --> C2["Client"]
+```
 
-Velocity counter: số giao dịch của một thẻ trong 1 giờ, bằng sorted set (cửa sổ trượt chính xác).
+Gateway chỉ giữ kết nối và chuyển tin. Service nghiệp vụ gửi một message vào broker, gateway nào có người cần thì đẩy xuống. Thêm gateway là thêm sức chứa.
+
+Phần còn lại nằm ở client. Kết nối đứt thì chờ một khoảng ngẫu nhiên rồi mới gọi lại, lần sau chờ lâu hơn (backoff có jitter). 200.000 máy rải ra trong 30 giây thì mỗi giây chưa tới 7.000, các node còn lại chịu được. Server cũng nên giới hạn số bắt tay mỗi giây để tự bảo vệ.
+
+Khi bên nhận là thiết bị yếu, mạng chập chờn, như cảm biến hay khoá cửa, thì có MQTT. Thiết bị đăng ký topic và chọn mức giao: 0 có thể mất, 1 có thể trùng, 2 đúng một lần và chậm nhất.
+
+Còn broker ở phía sau, chọn theo số phận của message. Tỉ số cũ không ai cần nữa thì Redis pub/sub cũng xong. Khi sự kiện còn được dùng ở chỗ khác, hoặc cần đọc lại, mình chọn Kafka. Khi mỗi message là một việc phải làm, cần chia theo routing key hay hẹn giờ, thì RabbitMQ. [Bài so sánh](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng trường hợp.
+
+## Chấm gian lận trong 100 ms
+
+Đề hay gặp: 50 triệu giao dịch mỗi ngày, đỉnh khoảng 3.000 mỗi giây, phải chấm rủi ro trước khi cho qua, p99 dưới 100 ms.
+
+Bắt đầu bằng cách chia việc theo người đang chờ. Khách đang nhìn màn hình thanh toán, nên bước chấm phải đồng bộ: Payment gọi Risk API qua gRPC với deadline 100 ms, nhận về `ALLOW`, `REVIEW` hoặc `DENY`. Mọi thứ khác, như tính đặc trưng, học từ những giao dịch bị khiếu nại vài tuần sau, thì đi qua Kafka.
+
+Muốn kịp 100 ms thì Risk API không được quét database. Nó đọc những con số đã tính sẵn trong Redis, ví dụ thẻ này quẹt mấy lần trong một giờ qua:
 
 ```java
 // Chạy trong pipeline hoặc Lua script để giữ một round trip
@@ -133,62 +130,35 @@ redis.expire(key, 3_700);                                   // thẻ không dùn
 if (countLastHour > 10) return Decision.REVIEW;
 ```
 
-Ngôn ngữ khác: cùng lệnh Redis trong Go (`go-redis`) và Node.js (`ioredis`).
+Mỗi giao dịch là một phần tử có điểm là thời gian, xoá phần cũ hơn một giờ rồi đếm. Gộp mấy lệnh vào một pipeline hoặc Lua script để chỉ tốn một lượt đi về.
 
-::::deep[Kafka, RabbitMQ, MQTT và QUIC: những điểm hay nói sai]
-- **Kafka có exactly-once** nhờ idempotent producer (mặc định từ Kafka 3.0) và transaction, nhưng chỉ trong Kafka.
-- **RabbitMQ cũng giữ được message**: RabbitMQ Streams (từ 3.9) là log đọc lại được; quorum queue thay mirrored queue.
-- Con số hay gặp (Kafka ~10 triệu, RabbitMQ ~500 nghìn message/giây) là bậc độ lớn cho cả cụm, không cho một node.
-- **MQTT QoS**: 0 có thể mất, 1 có thể trùng, 2 đúng một lần và chậm nhất. **Retained message** cho client mới trạng thái hiện tại; **last will** báo thiết bị offline.
-- **Order book** không đẩy nguyên sổ: snapshot kèm sequence, sau đó chỉ diff; hụt sequence thì tải lại snapshot; gộp cập nhật 100 ms một lần.
-- **QUIC** không "gửi lại gói TCP bị mất": nó chạy trên UDP, tự gửi lại dữ liệu của đúng stream bị ảnh hưởng, nên mất một gói chỉ chậm stream đó.
-::::
+Rồi người phỏng vấn sẽ hỏi: Risk API không trả lời kịp thì sao? Cho qua hết thì kẻ gian chờ đúng lúc đó, chặn hết thì mất doanh thu. Mình trả lời theo số tiền: giao dịch nhỏ cho qua và chấm lại sau, giao dịch lớn thì bắt nhập OTP. Đưa luật mới vào cũng nên cẩn thận, cho chạy một thời gian chỉ ghi nhận mà chưa chặn ai.
 
-## 4. Làm việc với AI
+## Bài tập
 
-**Giao cho AI:** gateway SSE hay WebSocket, consumer Kafka, script Lua cho counter, load test số kết nối.
+### Bài 1: Chọn đường đẩy
 
-**Tự kiểm trong code AI viết:**
-
-- [ ] Consumer ghi ra DB hay gọi API ngoài là idempotent, dù Kafka bật exactly-once.
-- [ ] Chỉ cần đẩy một chiều thì dùng SSE, không WebSocket.
-- [ ] Client kết nối lại có backoff kèm jitter; server rate limit bước handshake.
-- [ ] Idle timeout của load balancer dài hơn chu kỳ heartbeat.
-- [ ] Đường đồng bộ có deadline và hành vi khi quá hạn được ghi rõ.
-
-## 5. Bài tập
-
-### Bài 1: Chọn cơ chế đẩy
-
-Chọn polling, SSE, WebSocket hoặc MQTT, giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu soạn chung nhiều người; (c) tỉ số bóng đá trực tiếp cho 1 triệu người xem trên app.
+Chọn polling, SSE, WebSocket hoặc MQTT và giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu nhiều người cùng soạn; (c) nhiệt độ từ 50.000 cảm biến trong kho lạnh, mạng hay rớt, và lệnh bật tắt gửi ngược lại cho chúng.
 
 ::::deep[Lời giải Bài 1]
-- **(a) SSE**, hoặc polling 30–60 giây nếu muốn đơn giản nhất: một chiều, ít, trễ vài giây chấp nhận được.
-- **(b) WebSocket**: hai chiều, liên tục, mỗi lần gõ phím là một message nhỏ. Thêm OT hoặc CRDT để hợp nhất chỉnh sửa, gắn người cùng tài liệu vào cùng kênh pub/sub.
-- **(c) MQTT hoặc SSE qua lớp fan-out**: bài broadcast. Gộp cập nhật theo nhịp vài giây; client kết nối lại có jitter để tránh bão kết nối khi có bàn thắng.
+(a) Polling mỗi 30 tới 60 giây. Dữ liệu nhỏ, trễ nửa phút không ai phiền. Trang đã có sẵn kết nối SSE cho việc khác thì đi chung luôn.
+
+(b) WebSocket. Hai bên gửi liên tục, mỗi lần gõ là một message nhỏ. Cần thêm OT hoặc CRDT để ghép các chỉnh sửa, và cho những người cùng tài liệu vào chung một kênh pub/sub.
+
+(c) MQTT. Kết nối nhẹ, có mức giao để chọn: số đo gửi mỗi phút thì QoS 0, mất một số không sao; lệnh bật tắt thì QoS 1 và viết lệnh dạng "đặt thành bật" để nhận hai lần vẫn đúng. MQTT còn báo được khi một thiết bị rớt mạng (last will).
 ::::
 
-### Bài 2: Chọn hành vi khi Risk API lỗi
+### Bài 2: Risk API quá hạn thì chặn
 
-AI viết Payment gọi Risk API, quá deadline thì `DENY` cho "an toàn". Đánh giá, đưa phương án khác, nêu khi nào `DENY` là đúng.
+AI viết Payment gọi Risk API, quá deadline thì trả `DENY` "cho an toàn". Bạn nghĩ sao, đề xuất cách khác, và khi nào thì `DENY` là đúng?
 
 ::::deep[Lời giải Bài 2]
-**Fail-closed** chặn cả giao dịch hợp lệ: Risk API chậm 5 phút là mất 5 phút doanh thu. **Fail-open** hoàn toàn thì kẻ gian lợi dụng đúng lúc sập.
+An toàn cho bên chống gian lận, còn cửa hàng thì đóng cửa. Risk API chậm 5 phút là 5 phút không ai mua được gì.
 
-Phương án: fail-open có điều kiện. Luật dự phòng tối giản chạy cục bộ (hạn mức, danh sách đen); giao dịch nhỏ cho qua, lớn thì `REVIEW` hoặc OTP; ghi sự kiện để chấm lại bất đồng bộ; alert khi tỉ lệ quá hạn tăng.
+Cách khác: giữ vài luật đơn giản chạy ngay trong Payment, như hạn mức và danh sách đen. Khi quá hạn thì dùng tạm các luật này, giao dịch nhỏ cho qua, giao dịch lớn thì `REVIEW` hoặc OTP. Ghi lại sự kiện để chấm bù sau, và đặt cảnh báo khi tỉ lệ quá hạn tăng.
 
-`DENY` đúng khi rủi ro một giao dịch lớn hơn doanh thu mất: chuyển khoản giá trị cao, tài khoản mới, thị trường đang bị tấn công.
+`DENY` đúng khi một giao dịch lọt qua đắt hơn nhiều so với một lần bán hụt: chuyển khoản giá trị lớn, tài khoản vừa mở, hoặc lúc đang bị tấn công.
 ::::
-
-## Tóm tắt
-
-- Kafka cho event streaming đọc lại được; RabbitMQ cho hàng đợi routing linh hoạt.
-- Exactly-once của Kafka chỉ trong Kafka; consumer vẫn phải idempotent.
-- Đẩy một chiều dùng SSE; hai chiều mới dùng WebSocket.
-- WebSocket cần heartbeat, kết nối lại có jitter, gateway tách khỏi service nghiệp vụ.
-- Gian lận: đường đồng bộ ngắn, đường bất đồng bộ, fail-open có điều kiện.
-
-Đọc thêm: [Gọi LLM từ backend](/posts/goi-llm-tu-backend).
 
 ## Từ vựng tiếng Anh
 

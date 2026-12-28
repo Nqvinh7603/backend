@@ -1,6 +1,6 @@
 ---
 title: "Spring Kafka và Spring AMQP thực chiến: listener, xử lý lỗi, transaction, concurrency và test"
-description: "Những mặc định nguy hiểm của @KafkaListener và @RabbitListener: DefaultErrorHandler bỏ qua message sau 10 lần, Spring AMQP requeue mãi, DLT và DLX, transaction không bao DB, concurrency so với số partition, và test bằng Testcontainers."
+description: "Database lỗi hai giây lúc 3 giờ sáng, 1.200 đơn không được tính tiền và chỉ còn một dòng log. Mặc định của @KafkaListener và @RabbitListener khi gặp lỗi, cách cấu hình để message không biến mất, và bốn test nên có trước khi lên production."
 date: 2026-12-05
 area: messaging
 level: senior
@@ -11,22 +11,7 @@ tags: [spring-kafka, spring-amqp, kafka-listener, rabbit-listener, error-handlin
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  M["Message"] --> L["@KafkaListener / @RabbitListener"]
-  L -->|"thành công"| C["Commit offset / ack"]
-  L -->|"lỗi tạm thời"| B["Retry có backoff"]
-  B -->|"hết lượt"| D["DLT / DLX"]
-  L -->|"lỗi vĩnh viễn"| D
-```
-
-- **Spring Kafka** mặc định thử 10 lần không chờ, rồi **ghi log và bỏ qua** message: mất im lặng.
-- **Spring AMQP** mặc định **requeue mãi** khi listener ném exception thường: poison message.
-- Cấu hình rõ: backoff, danh sách lỗi không retry, **DLT** (Kafka) hoặc **DLX** (RabbitMQ).
-- Transaction Kafka **không bao gồm** DB; consumer vẫn phải idempotent.
-- `concurrency` lớn hơn số partition là thread ngồi chơi; nhiều consumer trên một queue Rabbit là mất thứ tự.
-
-**Đọc tiếp nếu:** bạn sắp duyệt một listener AI viết kèm câu "đã exactly-once", hoặc vừa thấy message biến mất không dấu vết.
+Listener ném exception thì Spring Kafka thử lại 10 lần liền tay rồi bỏ qua message, còn Spring AMQP trả nó về queue và nhận lại ngay lập tức. Cả hai mặc định đều không dùng được cho đơn hàng. Hãy khai rõ: chờ bao lâu giữa các lần thử, lỗi nào khỏi thử, và message hỏng đi về đâu. Listener ghi database thì vẫn phải tự chống trùng, `@Transactional` không lo phần đó.
 :::
 
 ::::sheet
@@ -36,7 +21,7 @@ flowchart LR
 - DLT cần số partition ít nhất bằng topic gốc.
 - Test bất đồng bộ bằng Awaitility, không `Thread.sleep`.
 ### Điểm phỏng vấn
-- Listener ném exception thì sao? → Kafka: 10 lần rồi bỏ qua; Rabbit: requeue mãi. Phải cấu hình.
+- Listener ném exception thì sao? → Kafka: 10 lần rồi bỏ qua; Rabbit: requeue mãi (quorum queue dừng sau 20 lần). Phải cấu hình.
 - `@Transactional` trên listener có exactly-once không? → Không với DB; chỉ consume-process-produce trong Kafka.
 - `concurrency=12`, 6 partition? → 6 thread rảnh; scale bằng partition.
 ### Lỗi thường gặp
@@ -45,36 +30,32 @@ flowchart LR
 - Test dùng H2 và `@EmbeddedKafka` rồi tin là chạy được trên Kafka thật.
 ::::
 
-## 1. Vấn đề
+3 giờ sáng, database không trả lời trong 2 giây. Listener Kafka tính tiền đơn hàng ném exception, Spring thử lại đủ 10 lần trong 50 ms, ghi một dòng `ERROR` rồi đọc message tiếp theo. Tới khi database sống lại, 1.200 đơn đã bị bỏ qua. Offset đã đi tiếp nên không có gì tự quay lại, và cũng không có cảnh báo nào.
 
-Listener Kafka gặp lỗi DB 2 giây lúc 3 giờ sáng. 10 lần thử xong trong 50 ms, message bị bỏ qua, offset đi tiếp: 1.200 đơn không được tính tiền, chỉ còn một dòng log `ERROR`. Bên RabbitMQ, một message sai làm consumer requeue 4.000 lần/giây.
+Service bên cạnh dùng RabbitMQ thì gặp chuyện ngược hẳn. Một message sai định dạng nghiệp vụ được giao đi giao lại 4.000 lần mỗi giây, CPU đầy, những message khác đứng chờ.
 
-## 2. Ý chính
+Hai annotation trông y như nhau, `@KafkaListener` và `@RabbitListener`. Lúc lỗi thì chúng làm hai việc trái ngược.
 
-Annotation giống nhau, nhưng mặc định khi lỗi thì ngược nhau. Phải cấu hình cả hai.
+## Bỏ qua, hay giao lại mãi
 
-| | Spring Kafka | Spring AMQP |
-| --- | --- | --- |
-| Lỗi mặc định | `DefaultErrorHandler`: 10 lần liền, rồi log và **bỏ qua** | requeue **mãi** (trừ lỗi chuyển đổi message) |
-| Nên dùng | backoff + `DeadLetterPublishingRecoverer` → topic `orders.DLT` | `default-requeue-rejected: false` + DLX + queue chờ có TTL |
-| Retry không chặn | `@RetryableTopic` (topic `-retry`, `-dlt`) | TTL + DLX |
-| Ack mặc định | commit offset sau mỗi batch `poll` (`AckMode.BATCH`) | ack khi listener trả về (`AUTO`) |
-| `concurrency` | số consumer thread, tối đa có ích = số partition | `"3-10"`: tự tăng giảm consumer trên một queue |
-| Thứ tự | giữ trong partition, mỗi partition một thread | mất khi > 1 consumer; cần `x-single-active-consumer` |
+Spring Kafka dùng `DefaultErrorHandler`, mặc định thử 10 lần không nghỉ, hết lượt thì ghi log và đi tiếp. Nó phải đi tiếp, vì Kafka đọc theo thứ tự, đứng ở một record là cả partition đứng.
 
-### 2.1 Transaction bao được những gì?
+Spring AMQP thì trả message về queue mỗi khi listener ném exception, và RabbitMQ giao lại ngay. Với classic queue, vòng này không có điểm dừng. Quorum queue từ RabbitMQ 4.0 dừng sau 20 lần, nhưng queue không có dead letter exchange (DLX) thì message bị xoá luôn.
 
-`transaction-id-prefix` bật **Kafka transaction**: đọc, xử lý, ghi topic khác và commit offset là một khối (**exactly-once trong Kafka**). DB thì nằm ngoài: DB commit rồi crash trước khi commit offset là message được giao lại. Cách sống chung: consumer **idempotent** (bảng `processed_message`), event ra ngoài đi qua **outbox**. Rabbit: `channelTransacted` chậm vài lần; dùng **publisher confirm** thay.
+```mermaid
+flowchart LR
+  M["Message"] --> L["@KafkaListener / @RabbitListener"]
+  L -->|"thành công"| C["Commit offset / ack"]
+  L -->|"lỗi tạm thời"| B["Retry có backoff"]
+  B -->|"hết lượt"| D["DLT / DLX"]
+  L -->|"lỗi vĩnh viễn"| D
+```
 
-Đọc kỹ cách khử trùng ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
-
-## 3. Trong Java
-
-Cấu hình lỗi cho Spring Kafka; Spring Boot tự gắn bean này vào container factory.
+Hình trên là thứ bạn muốn có ở cả hai bên. Lỗi tạm thời, như database chết hay timeout, thì chờ rồi thử lại. Lỗi vĩnh viễn, như dữ liệu sai, thì khỏi thử, chuyển thẳng sang một nơi có người xem.
 
 ```java
 @Bean DefaultErrorHandler kafkaErrors(KafkaTemplate<Object, Object> template) {
-    var dlt = new DeadLetterPublishingRecoverer(template);     // → orders.DLT, cùng partition
+    var dlt = new DeadLetterPublishingRecoverer(template);     // → orders-dlt, cùng partition
     var backOff = new ExponentialBackOffWithMaxRetries(3);     // 1 s, 2 s, 4 s
     backOff.setInitialInterval(1_000);
     backOff.setMultiplier(2.0);
@@ -90,10 +71,27 @@ void onOrder(OrderPaid e) { billing.chargeOnce(e); }          // idempotent theo
 //         + queue orders có x-dead-letter-exchange
 ```
 
-Ngôn ngữ khác: Go/Node.js không có container sẵn; tự viết vòng lặp retry, DLQ như trên.
+Spring Boot tự gắn bean `DefaultErrorHandler` này vào listener. Message hỏng sang topic `orders-dlt`, cùng số partition với topic gốc, nên tạo topic đó với ít nhất từng ấy partition. Bài viết cũ hay ghi tên là `orders.DLT`, hậu tố đó đã đổi từ Spring Kafka 3.3.
 
-::::deep[Test bằng Testcontainers]
-Test trên broker thật, không mock template. Bốn ca tối thiểu: đúng một lần, giao trùng chỉ ghi một dòng, poison vào DLT/DLX, lỗi tạm thời thử lại rồi thành công.
+1, 2 rồi 4 giây là khoảng chờ vừa phải. Trong lúc chờ, partition đứng yên, nên đừng kéo lên hàng phút. Cần chờ lâu thì `@RetryableTopic` chuyển message sang topic riêng để thử sau, đổi lại các event cùng key không còn đúng thứ tự.
+
+Bên Rabbit, dòng `default-requeue-rejected=false` làm message lỗi đi sang DLX thay vì quay về queue. Cách giãn các lần thử có trong [bài về ack và DLX](https://steelreed.com/posts/rabbitmq-ack-prefetch-dlx-retry/).
+
+## Tăng concurrency tới đâu thì vô ích
+
+`concurrency = "6"` trong đoạn trên khớp với 6 partition. Mỗi partition chỉ giao cho một consumer trong group, nên đặt 12 thì sáu thread ngồi không. Đếm cả các pod: 3 pod với concurrency 6 là 18 consumer cho 6 partition. Muốn nhanh hơn thì tăng partition, hoặc làm cho mỗi message xử lý nhanh hơn.
+
+RabbitMQ không có partition, thêm consumer vào một queue là thêm sức làm thật. Cái mất là thứ tự, vì hai consumer cầm hai message liền nhau và cái sau có thể xong trước. Luồng cần thứ tự thì khai queue với `x-single-active-consumer`.
+
+## @Transactional chỉ lo phần database
+
+Code do AI viết hay đặt `@Transactional` lên listener rồi gọi nó là exactly-once. Transaction đó là của database. Commit xong mà pod chết trước khi kịp commit offset, message được giao lại và xử lý thêm lần nữa.
+
+Kafka có transaction riêng, bật bằng `transaction-id-prefix`. Nó gộp việc đọc, ghi sang topic khác và commit offset thành một, database vẫn ở ngoài. Vì vậy `chargeOnce` ở trên phải tự nhận ra đơn đã tính tiền, bằng [bảng ghi id đã xử lý](https://steelreed.com/posts/idempotency-kafka-va-ipn-thanh-toan/) trong cùng transaction. Listener cần gửi event đi tiếp thì ghi vào outbox.
+
+## Test bằng broker thật
+
+Mock `KafkaTemplate` thì test xanh mà cấu hình lỗi vẫn sai, vì mọi thứ kể trên nằm ở container của listener và ở broker.
 
 ```java
 @SpringBootTest @Testcontainers
@@ -104,50 +102,30 @@ class OrderListenerIT {
 
   @Test void poisonGoesToDlt() {
     template.send("orders", "o-1", "{\"currency\":\"VND2\"}");
-    await().atMost(Duration.ofSeconds(10)).until(() -> dltRecords("orders.DLT").size() == 1);
+    await().atMost(Duration.ofSeconds(10)).until(() -> dltRecords("orders-dlt").size() == 1);
   }
 }
 ```
 
-- `@ServiceConnection` (Spring Boot 3.1+) tự đặt bootstrap servers, host Rabbit; không cần `@DynamicPropertySource`.
-- `@EmbeddedKafka` nhanh nhưng không phải bản broker bạn chạy production; giữ cho test đơn vị của cấu hình.
-- Dùng chung container cho cả suite (static), nếu không mỗi class tốn 5–10 giây khởi động.
-::::
+`@ServiceConnection` tự đưa địa chỉ container vào cấu hình Spring. Để container `static` cho các test dùng chung, khởi động lại cho từng class mất 5 tới 10 giây mỗi lần. Đổi tag image cho khớp bản bạn chạy trên production.
 
-## 4. Làm việc với AI
+Bốn trường hợp nên có: message bình thường được xử lý đúng một lần, cùng message gửi hai lần chỉ ghi một dòng, message hỏng sang DLT, và lỗi tạm thời thử lại rồi thành công.
 
-**Giao cho AI:** sinh cấu hình error handler, DLT/DLX, và bốn test Testcontainers ở trên.
+## Bài tập
 
-**Tự kiểm trong code AI viết:**
+### Bài 1: "Exactly-once, scale tốt"
 
-- [ ] Có `DefaultErrorHandler` với backoff và recoverer; không để mặc định.
-- [ ] Rabbit có `default-requeue-rejected: false` và DLX.
-- [ ] Lỗi validation nằm trong danh sách không retry.
-- [ ] `concurrency` ≤ số partition; luồng Rabbit cần thứ tự có single active consumer.
-- [ ] Không có câu "exactly-once" khi listener ghi DB mà thiếu khử trùng.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt listener AI viết
-
-AI viết: "Listener exactly-once, scale tốt." Code: `@Transactional` + `@KafkaListener(topics = "payments", concurrency = "12")` trên topic 6 partition; trong hàm: `repo.save(payment)` rồi `kafkaTemplate.send("ledger", ...)`; không khai báo error handler. Tìm các lỗi, nêu test chứng minh, sửa.
+AI giới thiệu listener của nó như vậy. Code có `@Transactional` và `@KafkaListener(topics = "payments", concurrency = "12")` trên một topic 6 partition. Bên trong gọi `repo.save(payment)` rồi `kafkaTemplate.send("ledger", ...)`. Không khai error handler nào. Tìm các lỗi, với mỗi lỗi nghĩ ra một test, rồi sửa.
 
 ::::deep[Lời giải Bài 1]
-- **12 thread, 6 partition:** 6 thread không được giao partition. Scale bằng tăng partition, không bằng thread.
-- **Không exactly-once:** `@Transactional` là transaction DB; `send` không nằm trong đó (hoặc nằm trong Kafka transaction riêng). DB commit, crash trước commit offset → xử lý lại, ghi `payment` hai lần. Test: giết consumer sau `save`, gửi lại, đếm dòng.
-- **Error handler mặc định:** lỗi DB ngắn → 10 lần trong vài ms rồi bỏ qua. Test: chặn DB 2 giây, kiểm message vào DLT chứ không mất.
-- **Sửa:** `concurrency=6`; bảng `processed_message` với khoá `payment.id` cùng transaction DB; event `ledger` ghi vào outbox; `DefaultErrorHandler` có backoff và DLT.
+"Scale tốt" sai ở con số 12. Topic có 6 partition nên sáu thread không được giao gì. In danh sách partition của từng consumer ra là thấy.
+
+"Exactly-once" cũng sai. Database commit rồi pod chết trước khi commit offset thì payment được ghi hai lần. Test: gửi cùng một message hai lần và đếm số dòng. Còn `send` không nằm trong transaction của database, nên rollback xong event `ledger` vẫn có thể đã đi.
+
+Lỗi thứ ba không có trong lời giới thiệu: dùng error handler mặc định, database chết 2 giây là message bị bỏ qua. Test: cho repository ném lỗi vài giây rồi kiểm message vẫn được xử lý hoặc nằm trong `payments-dlt`.
+
+Sửa: `concurrency = "6"`, lưu `payment.id` vào bảng `processed_message` trong cùng transaction, event `ledger` đi qua outbox, và khai `DefaultErrorHandler` như trong bài.
 ::::
-
-## Tóm tắt
-
-- Spring Kafka mặc định bỏ qua message sau 10 lần; Spring AMQP requeue mãi.
-- Luôn cấu hình backoff, lỗi không retry, DLT hoặc DLX.
-- Transaction Kafka không bao gồm DB: consumer idempotent và outbox.
-- Scale Kafka bằng partition; Rabbit nhiều consumer là mất thứ tự.
-- Test bằng Testcontainers trên broker thật, chờ bằng Awaitility.
-
-Đọc thêm: [RabbitMQ: ack, prefetch, DLX và retry](/posts/rabbitmq-ack-prefetch-dlx-retry).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Kafka trong thực tế (2): dual write, exactly-once và thứ tự message"
-description: "Dual write giữa database và Kafka (vì sao emit trước hay bọc transaction đều hỏng, transactional outbox với Debezium), exactly-once cho luồng Kafka sang Kafka và luồng ghi ra database, và giữ thứ tự message từ producer tới consumer."
+description: "Tiền đã trừ mà hoá đơn chưa gạch nợ, vì pod chết giữa lúc ghi database và gửi Kafka. Đổi thứ tự hay bọc @Transactional đều không cứu được. Cách ghi để hai bên khớp nhau, và exactly-once của Kafka thật ra lo tới đâu."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,20 +13,7 @@ tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, 
 > Cụm bài **Kafka: bài toán và pattern**: [1. Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual write, exactly-once và thứ tự message**
 
 :::summary
-```mermaid
-flowchart TB
-  H["Handler"] -->|"1. BEGIN: UPDATE balance + INSERT outbox, COMMIT"| DB[("PostgreSQL")]
-  DB -->|"2. WAL stream"| CDC["Debezium"]
-  CDC -->|"3. phát event"| T[("topic bill-events")]
-```
-
-- Không transaction nào bao cả DB lẫn Kafka; ghi DB rồi gửi event sẽ có lúc lệch.
-- Hai lần ghi vào Kafka: **Kafka transaction**. DB + Kafka: **transactional outbox** với CDC.
-- Exactly-once của Kafka chỉ phủ Kafka → Kafka; có side effect thì at-least-once + consumer idempotent.
-- At-least-once: producer `acks=all` + retry + idempotence; consumer commit **sau** khi xử lý.
-- Kafka chỉ giữ thứ tự **trong partition**: cùng key + idempotent producer + xử lý tuần tự.
-
-**Đọc tiếp nếu:** service của bạn vừa ghi DB vừa gửi event, hoặc ai đó nói "Kafka có exactly-once nên không cần chống trùng".
+Không có transaction nào bao được cả database lẫn Kafka, nên ghi hai bên lần lượt thì sớm muộn cũng lệch. Hãy ghi event vào một bảng outbox trong cùng transaction với dữ liệu, rồi để Debezium đọc log của database và gửi sang Kafka. Event có thể tới hai lần, vì vậy consumer nào ghi database hay gửi email đều phải tự chống trùng, kể cả khi Kafka đã bật exactly-once.
 :::
 
 ::::sheet
@@ -88,38 +75,17 @@ kafkaTemplate.send("orders", order.id(), event);
 - Gửi không có key rồi mong event một đơn đúng thứ tự.
 ::::
 
-## 1. Vấn đề
+Service thanh toán trừ 500.000 đồng trong database, xong gửi event `BillPaid` lên Kafka để service hoá đơn gạch nợ. Một pod bị kill đúng giữa hai bước. Khách mất tiền, hoá đơn vẫn báo chưa trả.
 
-Service thanh toán trừ số dư trong DB rồi gửi `BillPaid` lên Kafka. Pod bị kill giữa hai bước: **tiền đã trừ, hoá đơn không được gạch nợ**. Đội đổi thứ tự cho "an toàn", và tuần sau gặp chiều ngược lại: hoá đơn được gạch nợ mà tiền chưa trừ.
+Cả đội họp lại và đổi thứ tự cho an toàn: gửi event trước, trừ tiền sau. Tuần sau pod khác chết cũng ở giữa hai bước, và lần này hoá đơn được gạch nợ trong khi tiền còn nguyên. Hai lần ghi vào hai nơi (dual write) thì đặt cái nào trước cũng có một khe hở ở giữa.
 
-## 2. Ý chính
+Ý tiếp theo thường là cho cả hai vào một method `@Transactional`. Khe hở vẫn còn. Annotation đó mở transaction của database, còn `send()` gửi record đi ngay lúc được gọi, không đợi ai. Tới lúc `COMMIT` mà lỗi thì database quay lại như cũ, event thì đã nằm trong Kafka.
 
-**Dual write** là một quy trình ghi hai nơi, cần cùng thành hoặc cùng bại. Hai nơi cùng là Kafka thì có Kafka transaction; DB + Kafka thì không có transaction chung.
+Gửi sau khi commit, bằng `@TransactionalEventListener(AFTER_COMMIT)`, sửa được chiều đó và mở lại chiều kia: commit xong, pod chết trước khi kịp gửi, event mất. Kafka có transaction của riêng nó, nhưng chỉ bao những gì ghi vào Kafka.
 
-| Cách | Hỏng khi |
-| --- | --- |
-| Lưu DB rồi gửi | chết giữa hai bước: trạng thái đổi, event mất |
-| Gửi rồi lưu DB | chết giữa hai bước: event đã đi, trạng thái không đổi |
-| `send()` trong `@Transactional` | gửi xong mà `COMMIT` lỗi: DB rollback, event đã đi |
-| `@TransactionalEventListener(AFTER_COMMIT)` | chết sau commit, trước khi gửi: mất event |
-| Transactional outbox | không lệch; giá là trễ vài chục tới vài trăm ms và at-least-once |
+## Ghi event vào chính database đó
 
-**Outbox**: ghi trạng thái và một dòng `outbox` trong **cùng** transaction DB; Debezium đọc WAL và phát event. Event là hợp đồng nghiệp vụ do bạn đặt tên, không lộ cấu trúc bảng như CDC trực tiếp.
-
-### 2.1 Exactly-once tới đâu?
-
-| Luồng | Ví dụ | Cách đạt |
-| --- | --- | --- |
-| Kafka → Kafka | topic A → stage → topic B | Kafka transaction: ghi output và commit offset input cùng transaction; đọc `read_committed` |
-| Kafka → DB, email, API | topic B → stage → DB | **at-least-once + consumer idempotent** |
-
-`enable.idempotence` chặn trùng trong log Kafka; Kafka transaction chặn trùng giữa các topic. Consumer chết sau khi ghi DB, trước commit offset, sẽ nhận lại record đó.
-
-Thứ tự chỉ có **trong một partition**. Muốn event của một tài khoản theo đúng thứ tự: cùng key (`account_id`), idempotent producer (retry không đảo thứ tự), consumer xử lý tuần tự từng partition.
-
-## 3. Trong SQL và Java
-
-Bảng outbox lưu sẵn bytes đã mã hoá; consumer chặn trùng bằng unique constraint.
+Nếu chỉ database mới bảo đảm được hai lần ghi cùng xong, thì cho event vào database luôn.
 
 ```sql
 CREATE TABLE outbox (
@@ -136,39 +102,46 @@ INSERT INTO outbox (id, topic, key, value) VALUES (gen_random_uuid(), 'bill-even
 COMMIT;   -- cả hai, hoặc không gì cả
 ```
 
+Bảng này gọi là transactional outbox. Việc còn lại là chuyển nó sang Kafka.
+
+```mermaid
+flowchart TB
+  H["Handler"] -->|"1. BEGIN: UPDATE balance + INSERT outbox, COMMIT"| DB[("PostgreSQL")]
+  DB -->|"2. WAL stream"| CDC["Debezium"]
+  CDC -->|"3. phát event"| T[("topic bill-events")]
+```
+
+Debezium đọc WAL, cuốn nhật ký mà PostgreSQL ghi mọi thay đổi trước khi áp dụng, thấy dòng mới trong `outbox` thì gửi đi. Event tới chậm hơn vài chục tới vài trăm mili giây. Vì nó đọc WAL chứ không đọc bảng, bạn có thể `INSERT` rồi `DELETE` dòng outbox ngay trong cùng transaction, event vẫn đi và bảng không phình ra.
+
+Chưa có Debezium thì viết một job đọc bảng mỗi giây, gửi rồi đánh dấu. Dựng nhanh hơn, bù lại database phải trả lời thêm truy vấn, và chạy nhiều job song song thì thứ tự event có thể đảo. Mình bắt đầu bằng cách này khi hệ thống còn nhỏ.
+
+Cả hai cách đều có lúc gửi một event hai lần, ví dụ khi tiến trình gửi chết trước lúc kịp ghi nhận. Bên nhận phải lo phần đó.
+
+## Exactly-once dừng ở ranh giới của Kafka
+
+"Kafka có exactly-once rồi, cần gì chống trùng" là câu rất hay gặp. Nó đúng với một luồng đọc từ topic này, tính toán, ghi sang topic khác. Kafka transaction gộp phần ghi ra và phần commit offset làm một, bên đọc đặt `read_committed` thì không thấy bản trùng.
+
+Service hoá đơn thì ghi vào database. Nó gạch nợ xong rồi chết trước khi commit offset, lúc bật lại sẽ nhận đúng event đó lần nữa. Kafka không biết gì về lần ghi kia. Cách chữa là lưu id của event đã xử lý, trong cùng transaction với việc gạch nợ:
+
 ```java
 // Consumer idempotent: cùng transaction với side effect
 int fresh = jdbc.update("INSERT INTO processed_event (event_id) VALUES (?) ON CONFLICT DO NOTHING", e.id());
 if (fresh == 1) bills.markPaid(e.billId());   // retry hay connector phát lại: bỏ qua
 ```
 
-Producer: `acks=all`, `min.insync.replicas=2` với RF 3, idempotence (mặc định từ 3.0). Consumer: tắt auto-commit nếu xử lý không đồng bộ trong vòng poll.
+Commit offset sau khi transaction này xong. Commit trước thì đổi "có thể trùng" thành "có thể mất", tệ hơn nhiều. Email và lời gọi API ngoài không nằm trong transaction được, nên chọn trước: chấp nhận thỉnh thoảng gửi hai lần, hoặc gửi kèm idempotency key nếu bên kia hỗ trợ.
 
-::::deep[Vận hành outbox và Kafka transaction]
-- **Thứ tự**: Debezium đọc WAL theo thứ tự commit và dùng cột `key` làm key Kafka. Hai transaction song song cho cùng tài khoản thì thứ tự là thứ tự commit; khoá dòng tài khoản nếu thứ tự nghiệp vụ quan trọng.
-- **Dọn bảng**: Debezium đọc WAL chứ không đọc bảng, nên có thể `INSERT` rồi `DELETE` trong cùng transaction: WAL vẫn có lệnh insert, bảng luôn gần rỗng. Hoặc xoá theo lô dòng cũ hơn N giờ.
-- **Polling relay** (không có CDC): `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, gửi Kafka, đánh dấu `published_at`. Dễ dựng hơn; tải DB cao hơn, nhiều relay song song có thể đảo thứ tự.
-- **Kafka transaction**: `transactional.id` cố định mỗi instance, `initTransactions()` rồi `beginTransaction()`, `send()`, `sendOffsetsToTransaction()`, `commitTransaction()`. Instance cũ cùng `transactional.id` bị fence.
-- Nhiều service cùng đổi dữ liệu thì cần saga, không chỉ outbox.
-::::
+## Thứ tự theo từng tài khoản
 
-## 4. Làm việc với AI
+Kafka chỉ giữ thứ tự trong một partition. May là ít khi cần hơn thế, vì event của tài khoản A đứng trước hay sau của tài khoản B không quan trọng. Dùng mã tài khoản làm key thì mọi event của nó vào chung một partition. Đó là lý do bảng outbox có cột `key`.
 
-**Giao cho AI:** migration bảng outbox, cấu hình Debezium Outbox Event Router, test giết service giữa hai bước ghi.
+Producer bật idempotence, mặc định từ Kafka 3.0, thì gửi lại không làm đảo thứ tự. Consumer xử lý tuần tự trong từng partition; đẩy record sang thread pool là tự tay bỏ mất thứ tự vừa giữ được.
 
-**Tự kiểm trong code AI viết:**
+## Bài tập
 
-- [ ] Không có `kafkaTemplate.send()` trong `@Transactional` như cách giữ nhất quán.
-- [ ] Ghi trạng thái và dòng outbox trong cùng transaction.
-- [ ] Consumer có side effect chặn trùng bằng unique constraint, cùng transaction.
-- [ ] Key Kafka là id nghiệp vụ cần thứ tự (`account_id`).
-- [ ] Producer `acks=all`, idempotence bật; consumer commit sau khi xử lý xong.
+### Bài 1: "Có transaction nên luôn khớp"
 
-## 5. Bài tập
-
-### Bài 1: Duyệt "nhất quán bằng @Transactional"
-
-AI viết, mô tả "có transaction nên DB và Kafka luôn khớp". Tìm lỗi, nêu test chứng minh, sửa.
+AI viết đoạn này kèm câu trên. Tìm chỗ sai, nghĩ ra một test chứng minh, rồi sửa.
 
 ```java
 @Transactional
@@ -180,32 +153,22 @@ public void pay(Bill bill) {
 ```
 
 ::::deep[Lời giải Bài 1]
-`send()` gửi event **trong lúc** transaction còn mở. `markPaid` ném lỗi (hay commit lỗi) thì DB rollback, nhưng `BillPaid` đã nằm trong Kafka: service khác gạch nợ một hoá đơn chưa trả. Ngược lại, Kafka lỗi sau khi DB commit thì mất event.
+`send()` gửi event trong lúc transaction còn mở. `markPaid` ném lỗi, hoặc commit lỗi, thì database rollback mà `BillPaid` đã ở trong Kafka, và service khác gạch nợ một hoá đơn chưa trả. Chiều ngược lại, Kafka lỗi sau khi database đã commit thì mất event.
 
-Test: Testcontainers PostgreSQL + Kafka, cho `markPaid` ném exception, assert topic **không** có `BillPaid`: đỏ.
+Test: chạy PostgreSQL và Kafka bằng Testcontainers, cho `markPaid` ném exception, rồi kiểm topic không có `BillPaid` nào. Test này đỏ với code trên.
 
-Sửa: transactional outbox. Ghi `INSERT INTO outbox` cùng transaction với `debit` và `markPaid`, Debezium phát event; consumer của `bill-events` idempotent theo `bill.id()`.
+Sửa: thay `send()` bằng `INSERT INTO outbox` trong cùng transaction với `debit` và `markPaid`. Consumer của `bill-events` chống trùng theo `bill.id()`.
 ::::
 
-### Bài 2: Đọc sự cố event đảo thứ tự
+### Bài 2: Tài khoản bị khoá mà vẫn hiện ACTIVE
 
-Consumer báo trạng thái tài khoản A ra `ACTIVE` dù event cuối là `FROZEN`. Log producer: hai event gửi cách nhau 3 ms, key `null`. Topic 12 partition. Chẩn đoán, sửa.
+Consumer báo tài khoản A đang `ACTIVE` dù event cuối cùng là `FROZEN`. Log producer cho thấy hai event gửi cách nhau 3 ms, key `null`, topic có 12 partition. Chuyện gì đã xảy ra, và bạn sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-**Chẩn đoán:** key `null` nên hai event rơi vào hai partition khác nhau (sticky partitioner chọn theo batch). Kafka chỉ giữ thứ tự trong một partition; consumer của partition chứa `ACTIVE` chạy chậm hơn và ghi đè sau.
+Không có key nên hai event có thể rơi vào hai partition. Consumer giữ partition có `ACTIVE` chạy chậm hơn, xử lý sau và ghi đè lên `FROZEN`.
 
-**Sửa:** key là `account_id` để mọi event của A vào cùng partition; idempotent producer để retry không đảo thứ tự; consumer xử lý tuần tự trong partition. Thêm lưới an toàn: lưu `version` của event và chỉ cập nhật khi mới hơn (`UPDATE ... WHERE version < :v`).
+Sửa bằng cách dùng `account_id` làm key và xử lý tuần tự trong partition. Thêm một lớp phòng hờ: mỗi event mang `version`, và câu update chỉ chạy khi version mới hơn (`UPDATE ... WHERE version < :v`), event cũ tới muộn thì bị bỏ qua.
 ::::
-
-## Tóm tắt
-
-- DB + Kafka không có transaction chung; dùng transactional outbox.
-- `send()` trong `@Transactional` không làm hai lần ghi nguyên tử.
-- Exactly-once của Kafka chỉ phủ Kafka → Kafka; sink cần consumer idempotent.
-- Không mất: `acks=all`, retry, idempotence; commit sau khi xử lý.
-- Thứ tự chỉ có trong partition: cùng key, xử lý tuần tự.
-
-Đọc thêm: [Phần 1: Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai).
 
 ## Từ vựng tiếng Anh
 

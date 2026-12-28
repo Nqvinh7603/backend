@@ -1,6 +1,6 @@
 ---
 title: "Kafka producer bên trong: send(), batching, partitioner và transaction"
-description: "Đường đi của record từ send() tới broker (RecordAccumulator, sender thread, buffer.memory, max.block.ms), số đo linger.ms và nén trên Kafka 4.3, uniform sticky partitioner, retry đúng cách, và transaction bên trong: coordinator, control marker, LSO, fencing."
+description: "Kafka bảo trì hai phút và cả API đặt hàng treo theo, dù ai cũng nói send() là bất đồng bộ. Đi theo một record từ lúc gọi send() tới broker để biết nó chờ ở đâu, đặt số nào cho đúng, và vì sao một transaction treo làm consumer đứng yên."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,23 +13,7 @@ tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-
 > Cụm bài **Kafka bên trong**: **1. Producer bên trong** · [2. Consumer group, rebalance và liveness](/posts/kafka-consumer-group-rebalance-va-liveness)
 
 :::summary
-```mermaid
-flowchart TB
-  A["send(record)"] --> B["Serializer"]
-  B --> C["Partitioner"]
-  C --> D["RecordAccumulator<br/>batch theo partition"]
-  D --> E["Sender thread"]
-  E --> F["Broker leader"]
-  F -- "ack" --> E
-```
-
-- `send()` chỉ bỏ record vào **RecordAccumulator**; **sender thread** riêng gửi theo batch.
-- `send()` **chặn được** tới `max.block.ms` (60 s) khi thiếu metadata hoặc `buffer.memory` (32 MB) đầy.
-- Ở 5.000 msg/s: `linger.ms=0` tốn 14.333 request, `linger.ms=5` còn 554, đổi lại chờ thêm ~3 ms.
-- Retry: giữ `retries` mặc định, giới hạn bằng `delivery.timeout.ms`, không đặt `retries=30`.
-- Transaction mở lâu chặn mọi consumer `read_committed` ở **LSO** tới khi xong hoặc hết timeout.
-
-**Đọc tiếp nếu:** API của bạn treo khi Kafka bảo trì, hoặc consumer `read_committed` đứng yên mà không có lỗi.
+`send()` của Kafka bỏ record vào một bộ đệm trong RAM, một thread khác mới gửi nó đi. Nhưng khi broker không trả lời, `send()` có thể giữ thread của bạn tới 60 giây, nên ở chỗ có người đang chờ thì hạ `max.block.ms`. Số lần retry để mặc định và giới hạn bằng `delivery.timeout.ms`. Transaction thì giữ thật ngắn, một cái treo là mọi consumer `read_committed` của partition đó đứng theo.
 :::
 
 ::::sheet
@@ -46,7 +30,7 @@ flowchart TD
 ```
 
 ### send() có thể chặn
-"Bất đồng bộ" chỉ đúng khi mọi thứ ổn. `send()` chặn tới **`max.block.ms`** (60 s) rồi ném `TimeoutException`.
+"Bất đồng bộ" chỉ đúng khi mọi thứ ổn. `send()` chặn tới **`max.block.ms`** (60 s) rồi báo `TimeoutException` qua `Future` và callback.
 
 - Chưa có metadata: broker không tới được
 - `buffer.memory` (32 MB) đầy vì broker chậm
@@ -110,37 +94,25 @@ sequenceDiagram
 - Đặt codec ở topic khác producer: broker nén lại, mất zero-copy.
 ::::
 
-## 1. Vấn đề
+Kafka được báo trước là bảo trì 2 phút. Service đặt hàng gọi `kafkaTemplate.send()` trong controller, và vì `send()` bất đồng bộ nên không ai lo. Đúng hai phút đó, toàn bộ API trả timeout, kể cả những endpoint không đụng tới Kafka. Thread dump cho thấy cả 200 thread Tomcat đang đứng trong `send()`.
 
-Service đặt hàng gọi `kafkaTemplate.send()` trong controller. Kafka bảo trì **2 phút**, và toàn bộ API đặt hàng trả timeout, kể cả endpoint không dùng Kafka: 200 thread Tomcat bị giữ ở `send()`, mỗi thread tới 60 giây.
+## Trước khi send() trả về
 
-## 2. Ý chính
+```mermaid
+flowchart TB
+  A["send(record)"] --> B["Serializer"]
+  B --> C["Partitioner"]
+  C --> D["RecordAccumulator<br/>batch theo partition"]
+  D --> E["Sender thread"]
+  E --> F["Broker leader"]
+  F -- "ack" --> E
+```
 
-Trên thread của bạn, `send()` làm bốn việc: chờ **metadata** của topic, serialize, chọn partition, thêm vào batch trong accumulator. Sender thread gom batch theo broker và gửi khi batch đầy (`batch.size`, 16 KB) hoặc đủ `linger.ms`. Thiếu metadata hoặc buffer đầy thì `send()` chặn tới `max.block.ms`.
+Ba bước đầu trong hình chạy ngay trên thread của bạn: đổi key và value thành byte, chọn partition, bỏ record vào bộ đệm tên là `RecordAccumulator`. Từ đó một thread riêng, sender thread, gom record thành từng batch rồi gửi. Chữ "bất đồng bộ" là nói về nửa sau này.
 
-| `linger.ms` (5.000 msg/s, 179 B) | Số request | Record mỗi request | Thêm trễ |
-| --- | --- | --- | --- |
-| 0 | 14.333 | 1,0 | 0,3 ms |
-| 5 (mặc định từ Kafka 4.0) | 554 | 27,3 | ~3 ms |
-| 20 | 147 | 104,9 | ~11 ms |
+Nửa đầu thì có hai chỗ phải chờ. Producer cần biết topic có mấy partition và leader là ai (metadata), chưa có thì nó hỏi broker và đợi. Bộ đệm cũng chỉ có 32 MB, broker chậm làm nó đầy thì phải đợi có chỗ trống. Cả hai lần đợi dùng chung giới hạn `max.block.ms`, mặc định 60 giây. Với 200 thread, một phút là đủ để không còn ai trả lời khách.
 
-Nén tính trên cả batch: zstd, gzip nén JSON còn khoảng 1/10, lz4 và snappy khoảng 1/5. Không key thì producer dính một partition khoảng `batch.size` byte rồi chuyển (**uniform sticky**, Kafka 3.3), nghiêng về broker ít việc.
-
-### 2.1 Chọn cấu hình nào?
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `max.block.ms` 1–2 s | `send()` trên đường có SLA (request HTTP) | job nền chịu được chờ |
-| `linger.ms` 5–20 + `lz4` | throughput cao, chịu vài ms trễ | cần latency từng record thấp nhất |
-| `zstd` | topic lớn: log, CDC, analytics | latency là ưu tiên |
-| `delivery.timeout.ms` lớn | chịu mất leader lâu | muốn báo lỗi sớm cho caller |
-| Outbox thay vì `send()` trong request | không được mất event khi Kafka sập | event mất cũng không sao |
-
-Callback của producer chạy trên **sender thread**: ghi DB hay gọi HTTP trong đó làm mọi batch khác chờ. Đừng đặt `partitioner.class` (lớp cũ bị deprecate tắt phần né broker chậm).
-
-## 3. Trong Java
-
-Producer cho đường có SLA: không treo thread HTTP.
+## Giữ thread 1,5 giây thay vì 60
 
 ```java
 Properties p = new Properties();
@@ -149,68 +121,75 @@ p.put(ProducerConfig.ACKS_CONFIG, "all");
 p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
 p.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 1_500);           // không treo thread 60 s
 p.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 30_000);   // thay cho retries=30
+p.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 10_000);    // mặc định 30 s thì producer không khởi động
 p.put(ProducerConfig.LINGER_MS_CONFIG, 10);
 p.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "lz4");
 
 producer.send(record, (meta, ex) -> {
     if (ex != null) metrics.increment("kafka.send.failed");   // chỉ việc nhẹ trên sender thread
 });
-// Kafka bảo trì: send() ném TimeoutException sau 1,5 s, controller trả 503 thay vì treo
+// Kafka bảo trì: sau 1,5 s, callback nhận
+// TimeoutException: Topic orders not present in metadata after 1500 ms.
 ```
 
-`TimeoutException: Expiring N record(s)` nghĩa là record nằm quá `delivery.timeout.ms`: tăng `retries` vô ích. Ngôn ngữ khác: librdkafka (Go, Python, Node.js) có `linger.ms`, `queue.buffering.max.messages` tương tự.
+Với producer thuần của Kafka, hết 1,5 giây `send()` vẫn trả về bình thường và lỗi nằm trong `Future`, ai không đọc thì không biết. `KafkaTemplate` kiểm giúp và ném exception ngay. Dù sao event cũng chưa đi. Nếu không được phép mất nó thì đừng gửi trong request, ghi vào [bảng outbox](https://steelreed.com/posts/kafka-dual-write-exactly-once-va-thu-tu/) cùng transaction với đơn hàng.
 
-::::deep[Transaction từ bên trong]
-- **Coordinator** là broker làm leader của partition `hash(transactional.id) % 50` của `__transaction_state`. `initTransactions()` cấp PID và **epoch** mới; instance cũ cùng `transactional.id` gửi tiếp thì nhận `InvalidProducerEpochException`: đã bị **fence**.
-- `EndTxn(COMMIT)` ghi **control marker** vào mỗi partition tham gia; marker chiếm một offset nên offset có "lỗ".
-- **LSO** (last stable offset) là offset đầu tiên của transaction đang mở. Consumer `read_committed` dừng ở đây, **kể cả với record của producer khác** đã commit sau. Lag tăng mà không lỗi gì.
-- Giữ transaction dưới 1 s; `transaction.timeout.ms` mặc định 60 s; theo dõi `LastStableOffsetLag`; gỡ transaction treo bằng `kafka-transactions.sh find-hanging` và `abort`.
-- `transactional.id` cố định theo vai trò (pod StatefulSet) để fence được zombie và hoàn tất transaction dở; ngẫu nhiên thì mất fencing.
-- Kafka 4.0 (KIP-890) tăng epoch sau mỗi transaction, nên batch retry chậm của transaction cũ không lạc vào transaction kế.
-::::
+Để ý dòng `REQUEST_TIMEOUT_MS`. `delivery.timeout.ms` phải lớn hơn hoặc bằng `linger.ms` cộng `request.timeout.ms`, mà `request.timeout.ms` mặc định đã là 30 giây. Bỏ dòng đó đi thì producer không khởi động được, báo `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
 
-## 4. Làm việc với AI
+Callback chạy trên sender thread, và mọi batch của producer đi qua thread này. Ghi database trong callback nghĩa là database chậm thì việc gửi cũng chậm. Đếm metric, ghi log rồi thôi.
 
-**Giao cho AI:** cấu hình producer theo mục tiêu, `kafka-producer-perf-test.sh` với payload thật, test giả lập broker chết.
+## Chờ 5 ms, số request giảm 26 lần
 
-**Tự kiểm trong code AI viết:**
+`linger.ms` là thời gian sender thread chịu chờ cho batch đầy thêm. Đo trên Kafka 4.3 với 5.000 message mỗi giây, mỗi cái 179 byte: để 0 thì mất 14.333 request, để 5 thì còn 554, đổi lại ack tới chậm hơn khoảng 3 ms. Lên 20 thì còn 147 request và chậm hơn khoảng 11 ms. Từ Kafka 4.0 mặc định đã là 5, phần lớn trường hợp cứ để vậy.
 
-- [ ] `max.block.ms` ngắn trên đường có SLA; không để mặc định 60 s trong controller.
-- [ ] Không có `retries=30`; giới hạn bằng `delivery.timeout.ms`.
-- [ ] Callback không ghi DB hay gọi HTTP.
-- [ ] Không đặt `partitioner.class` cũ.
-- [ ] Transaction ngắn, `transactional.id` ổn định theo instance.
+Nén tính trên cả batch nên batch càng đầy nén càng tốt. Với JSON, `zstd` đưa về khoảng một phần mười, `lz4` khoảng một phần năm. Mình dùng `lz4` cho luồng bình thường và `zstd` cho topic lớn như log.
 
-## 5. Bài tập
+Record không có key thì producer dính vào một partition cho tới khi đủ khoảng một batch rồi mới đổi, và tự né broker đang chậm. Gặp bài hướng dẫn cũ bảo đặt `partitioner.class` thành `DefaultPartitioner` thì bỏ qua, lớp đó không còn trong Kafka 4.
 
-### Bài 1: Duyệt cấu hình "chịu lỗi tốt"
+## Để yên số lần retry
 
-AI cấu hình producer, mô tả "retry 30 lần nên không mất message": `retries=30`, `max.block.ms` mặc định, `send()` gọi trong controller, callback ghi trạng thái gửi vào DB. Tìm vấn đề, sửa.
+Nhiều cấu hình có `retries=30` với ý "thử nhiều cho chắc". Mặc định của Kafka còn nhiều hơn thế, gần như vô hạn, và cái dừng nó lại là `delivery.timeout.ms`, tính từ lúc gọi `send()`. Đặt 30 thì có khi hết lượt trước khi leader mới kịp lên. Log hiện `TimeoutException: Expiring N record(s)` là record đã nằm quá thời hạn này, tăng `retries` không thay đổi gì.
+
+## Một transaction treo, cả partition đứng
+
+Kafka cho gửi nhiều record vào nhiều partition trong một transaction. Consumer đặt `read_committed` chỉ đọc tới trước record đầu tiên của transaction đang mở. Vị trí đó gọi là LSO (last stable offset). Record của producer khác nằm phía sau, dù đã commit, cũng phải đợi. Nhìn từ ngoài thì lag tăng đều mà không có lỗi nào.
+
+Vì vậy giữ transaction dưới một giây, đừng gọi API hay database chậm ở giữa. `transactional.id` thì đặt cố định cho từng pod. Pod mới lên với cùng id sẽ được cấp epoch mới, broker từ chối pod cũ nếu nó còn sống lại, và transaction dở được dọn. Đặt ngẫu nhiên là mất cả hai thứ này.
+
+## Bài tập
+
+### Bài 1: "Retry 30 lần nên không mất message"
+
+AI đưa một cấu hình producer kèm câu trên: `retries=30`, `max.block.ms` để mặc định, `send()` gọi trong controller, callback ghi trạng thái gửi vào database. Tìm các vấn đề rồi sửa.
 
 ::::deep[Lời giải Bài 1]
-1. `retries=30` không phải giới hạn thật: retry bị chặn bởi `delivery.timeout.ms` (mặc định 120 s). Đặt `retries` thấp còn có thể làm hết lần thử trước khi leader mới lên.
-2. `max.block.ms` mặc định 60 s: broker trục trặc thì thread HTTP bị giữ, hết pool là cả API treo.
-3. Callback ghi DB chạy trên sender thread: DB chậm làm mọi batch chờ.
+1. `retries=30` không phải cái giới hạn thật. `delivery.timeout.ms` (mặc định 120 giây) mới là thứ dừng việc thử lại, và 30 lần có thể hết sớm hơn lúc leader mới lên.
+2. `max.block.ms` 60 giây trong controller: broker trục trặc là thread HTTP bị giữ, hết thread thì cả API treo.
+3. Callback ghi database trên sender thread, database chậm thì mọi batch phải chờ.
 
-Sửa: bỏ `retries`, đặt `delivery.timeout.ms` theo SLA; `max.block.ms` 1–2 s và trả 503; callback chỉ tăng metric, việc ghi DB đẩy sang executor riêng. Event không được mất thì dùng outbox thay vì `send()` trong request.
+Sửa: bỏ `retries`, đặt `delivery.timeout.ms` theo thời gian bạn chịu chờ được, `max.block.ms` 1 tới 2 giây và trả 503. Callback chỉ đếm metric, muốn ghi database thì đẩy sang executor riêng. Còn câu "không mất message" thì chỉ outbox mới giữ được.
 ::::
 
-### Bài 2: Đọc sự cố consumer đứng yên
+### Bài 2: Consumer đứng yên từ 10:05
 
-Consumer `read_committed` của topic `payments` không tiến từ 10:05, lag tăng đều, không exception. Consumer `read_uncommitted` cùng topic vẫn chạy. Lúc 10:05 một pod relay bị treo vì GC dài, đang giữ transaction mở. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Consumer `read_committed` của topic `payments` không tiến từ 10:05, lag tăng đều, không có exception. Consumer `read_uncommitted` cùng topic vẫn chạy. Lúc 10:05 một pod relay bị treo vì GC dài trong khi đang mở transaction. Vì sao, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** transaction mở kẹt **LSO**. `read_committed` không đọc qua LSO, kể cả record của producer khác đã commit sau đó.
-- **15 phút:** `kafka-transactions.sh find-hanging` tìm transaction treo, `abort` nó; hoặc khởi động instance mới cùng `transactional.id` để fence và abort transaction dở.
-- **Sửa gốc:** `transaction.timeout.ms` ngắn (vài chục giây), transaction dưới 1 s, không gọi DB hay HTTP chậm trong transaction; alert theo `LastStableOffsetLag`.
+Transaction của pod relay còn mở nên LSO đứng ở đó. `read_committed` không đọc qua LSO, kể cả record của producer khác đã commit sau 10:05.
+
+Trong 15 phút đầu, tìm nó bằng `kafka-transactions.sh find-hanging` rồi `abort`. Cách khác là khởi động một instance mới cùng `transactional.id`, nó sẽ chặn instance cũ và huỷ transaction dở.
+
+Sửa gốc: `transaction.timeout.ms` còn vài chục giây, transaction dưới một giây, không gọi việc chậm ở giữa. Đặt cảnh báo theo `LastStableOffsetLag`.
 ::::
 
-## Tóm tắt
+## Từ vựng tiếng Anh
 
-- `send()` vào accumulator; sender thread gửi theo batch.
-- `send()` chặn tới `max.block.ms`; đặt ngắn trên đường có SLA.
-- `linger.ms` vài ms giảm số request hàng chục lần.
-- Retry giới hạn bằng `delivery.timeout.ms`, không bằng `retries`.
-- Transaction mở lâu kẹt LSO, chặn mọi consumer `read_committed`.
-
-Đọc thêm: [Phần 2: Consumer group, rebalance và liveness](/posts/kafka-consumer-group-rebalance-va-liveness).
+| Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |
+| --- | --- | --- | --- |
+| record accumulator | /ˈrek.ɚd əˈkjuː.mjə.leɪ.t̬ɚ/ | bộ đệm gom record theo batch | "send() only appends to the record accumulator; a sender thread does the network I/O." |
+| block | /blɑːk/ | giữ thread phải chờ | "send() can still block for up to max.block.ms." |
+| linger | /ˈlɪŋ.ɡɚ/ | nán lại, chờ thêm | "Five milliseconds of linger cut the request count from about fourteen thousand to five hundred." |
+| sticky partitioner | /ˈstɪk.i pɑːrˈtɪʃ.ən.ɚ/ | bộ chọn partition dính theo batch | "Keyless records stick to one partition for about a batch." |
+| delivery timeout | /dɪˈlɪv.ɚ.i ˈtaɪm.aʊt/ | hạn chót để gửi xong một record | "I bound retries with the delivery timeout, not the retry count." |
+| last stable offset | /læst ˈsteɪ.bəl ˈɔːf.set/ | vị trí mà read_committed được đọc tới | "One hung transaction holds back the last stable offset." |
+| fencing | /ˈfen.sɪŋ/ | chặn instance cũ | "A stable transactional id lets the new instance fence the old one." |

@@ -1,6 +1,6 @@
 ---
 title: "Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability"
-description: "Không cấu hình nào tối đa được cả bốn mục tiêu: xếp hạng throughput, latency, durability, availability trước (hệ thống tài chính khác hệ thống ingestion), rồi chọn giá trị cho producer, consumer, topic và broker theo mặc định của Kafka 4.x; kèm Spring Boot, bẫy auto-commit, CooperativeSticky và KIP-848 và cách duyệt cấu hình AI viết."
+description: "Ví điện tử và dữ liệu click dùng chung một cụm Kafka với chung một cấu hình, và cả hai đều gặp sự cố. Cách xếp xem luồng nào chịu mất gì, rồi mới chọn acks, linger.ms, min.insync.replicas cho từng luồng."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,21 +13,7 @@ tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, dur
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · **3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability**
 
 :::summary
-```mermaid
-flowchart TD
-  G{"Ưu tiên gì?"} -->|Durability| D["acks=all, RF=3, min ISR=2"]
-  G -->|Throughput| T["linger.ms, batch.size lớn, zstd"]
-  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
-  D -.->|đánh đổi| X["Mất 2 broker: partition ngừng ghi"]
-```
-
-- Hỏi "ưu tiên gì" trước "`linger.ms` bao nhiêu". Tài chính: durability đầu; ingestion: throughput đầu.
-- Durability: `acks=all`, idempotence, RF=3, `min.insync.replicas=2`, tắt unclean election; đổi lại partition ngừng ghi khi mất nhiều broker.
-- Throughput: `linger.ms` và `batch.size` lớn, nén `zstd`, nhiều partition. Latency: `linger.ms=0`, `fetch.min.bytes=1`.
-- Auto-commit cộng xử lý bất đồng bộ là commit trước khi xong, crash là mất. Commit sau khi ghi idempotent.
-- Mặc định đổi theo phiên bản (4.0: `linger.ms=5`, chỉ còn KRaft): đặt tường minh, override theo topic, benchmark rồi tune.
-
-**Đọc tiếp nếu:** bạn sắp tạo topic cho luồng tiền và luồng log trên cùng một cluster, hoặc phải duyệt `application.yml` Kafka do AI viết.
+Không có cấu hình Kafka nào vừa bền nhất, vừa nhanh nhất, vừa luôn nhận ghi. Với từng luồng, hãy quyết trước là thà ngừng ghi hay thà mất vài record, rồi mới chọn số. Luồng tiền cần `acks=all`, ba bản sao, `min.insync.replicas=2` và commit offset sau khi xử lý xong. Luồng click thì nới ra để chở được nhiều hơn.
 :::
 
 ::::sheet
@@ -93,35 +79,25 @@ Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **m�
 - Thiếu DLT: `DefaultErrorHandler` retry 9 lần rồi bỏ record.
 ::::
 
-## 1. Vấn đề
+Một cụm Kafka phục vụ hai luồng. Ví điện tử có khoảng 2.000 giao dịch mỗi giây. Dữ liệu click có 150.000 event mỗi giây. Lúc dựng, người ta đặt một cấu hình cho cả hai, vì "để mặc định chung cho dễ quản".
 
-Ví điện tử (~2.000 giao dịch/giây) và clickstream (150.000 event/giây) chung một cluster, chung một cấu hình. Rolling restart một broker làm clickstream ngừng nhận ghi; tuần sau một pod ví crash với auto-commit và xử lý trên thread pool, mất khoảng 10.000 giao dịch.
+Rồi một tối đang restart lần lượt từng broker thì một broker khác hỏng đĩa. Hai bản sao vắng mặt cùng lúc, topic click ngừng nhận ghi, và dữ liệu của cả buổi tối rơi rụng dù chẳng ai cần nó bền tới vậy. Tuần sau, một pod của ví crash và khoảng 10.000 giao dịch không được xử lý. Cùng một bộ số, quá chặt cho luồng này và quá lỏng cho luồng kia.
 
-## 2. Ý chính
+## Quyết trước là chịu mất thứ gì
 
-Bốn mục tiêu kéo tham số theo các hướng khác nhau. Tăng một cái là trả giá ở cái khác. **ISR** là các replica đang bắt kịp leader; **unclean election** cho replica tụt lại lên làm leader (có thể mất record đã ACK).
+```mermaid
+flowchart TD
+  G{"Ưu tiên gì?"} -->|Durability| D["acks=all, RF=3, min ISR=2"]
+  G -->|Throughput| T["linger.ms, batch.size lớn, zstd"]
+  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
+  D -.->|đánh đổi| X["Mất 2 broker: partition ngừng ghi"]
+```
 
-| Mục tiêu | Tham số kéo về phía nó | Trả giá |
-| --- | --- | --- |
-| **Throughput** | `linger.ms` lớn, `batch.size` lớn, nén, nhiều partition | latency tăng |
-| **Latency** | `linger.ms=0`, `fetch.min.bytes=1` | nhiều request nhỏ |
-| **Durability** | `acks=all`, RF=3, `min.insync.replicas=2`, idempotence, tắt unclean | availability giảm |
-| **Availability** | min ISR thấp, bật unclean election | có thể mất record |
+Hình này đọc từ trên xuống, và câu ở trên cùng là câu dành cho người làm nghiệp vụ. Ví điện tử mà mất hai broker thì họ muốn ngừng nhận giao dịch hơn là mất giao dịch đã báo thành công. Với dữ liệu click, họ sẽ bảo cứ ghi tiếp, thiếu vài nghìn lượt cũng không sao.
 
-### 2.1 Chọn hồ sơ nào cho từng luồng?
+Hai câu trả lời đó kéo cấu hình về hai phía, không có số nào ở giữa làm vừa lòng cả hai. Vậy nên mỗi luồng một bộ số. Ở broker thì đặt mặc định theo luồng khó tính nhất, luồng nào cần nới thì nới trên topic của nó. Quên cấu hình một topic mới thì nó vẫn an toàn.
 
-| Hồ sơ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Durability | tiền, đơn hàng, sổ cái | chấp nhận mất để luôn nhận ghi |
-| Throughput: `linger.ms` 20–50, `zstd` | log, clickstream, nạp warehouse | từng message cần tới trong vài ms |
-| Latency | thông báo, luồng tương tác | tải lớn |
-| Availability: min ISR 1, bật unclean | metric, log chấp nhận mất | dữ liệu đã báo "thành công" cho người dùng |
-
-Quy tắc: một luồng một hồ sơ; mặc định broker theo luồng khó tính nhất, override theo topic; đổi một tham số mỗi lần và đo.
-
-## 3. Trong Spring Boot
-
-Service ví ưu tiên durability:
+## Bộ số cho ví
 
 ```yaml
 spring.kafka:
@@ -142,32 +118,29 @@ spring.kafka:
     concurrency: 3                     # tổng consumer không vượt số partition
 ```
 
-Cần thêm `DefaultErrorHandler` với `DeadLetterPublishingRecoverer`: thiếu **DLT** (dead letter topic) thì record retry 9 lần rồi bị bỏ. `KafkaTemplate.send()` bất đồng bộ: bắt lỗi trong `whenComplete`, không phải `try/catch`. Ngôn ngữ khác: client librdkafka (Go, .NET, Python) dùng gần cùng tên khoá nhưng mặc định có thể khác.
+`acks: all` chỉ có nghĩa khi topic có ba bản sao và `min.insync.replicas=2`, vì lúc đó mỗi record được ack đã nằm trên ít nhất hai máy. Kiểm bằng `kafka-topics --describe`, đừng tin vào mô tả trong tài liệu. `unclean.leader.election.enable` để tắt, nếu không một bản sao bị tụt lại có thể lên làm leader và kéo theo mất dữ liệu.
 
-::::deep[Consumer: commit offset, rebalance và KIP-848]
-- **Auto-commit** commit theo chu kỳ lúc `poll()`. Xử lý đồng bộ thì crash gây **trùng**; xử lý trên thread khác thì crash gây **mất**. Commit sau khi xử lý, và ghi DB idempotent (unique theo event id).
-- **Eager rebalance** dừng cả group; **CooperativeSticky** chỉ chuyển partition cần chuyển.
-- **KIP-848** (Kafka 4.0): broker điều phối rebalance, bật bằng `group.protocol=consumer`. Khi bật, client không còn dùng `session.timeout.ms`, `heartbeat.interval.ms`, `partition.assignment.strategy`.
-- Topic quan trọng: kiểm RF, `min.insync.replicas`, unclean bằng `kafka-configs --describe`, không tin mô tả.
-::::
+Phần consumer giải thích cho 10.000 giao dịch bị mất. Auto-commit ghi offset theo chu kỳ 5 giây lúc gọi `poll()`. Xử lý ngay trong vòng poll thì crash chỉ gây trùng. Nhưng service ví đẩy từng giao dịch sang một thread pool rồi quay lại `poll()` ngay, nên offset được ghi trong khi việc còn đang xếp hàng. Pod chết là phần đang xếp hàng mất hẳn, 5 giây với 2.000 giao dịch mỗi giây. `ack-mode: record` commit sau khi listener xử lý xong từng record, và phần ghi database phải chịu được một giao dịch tới hai lần.
 
-## 4. Làm việc với AI
+Còn thiếu một thứ mà YAML không khai được là dead letter topic. Không có nó, Spring Kafka thử lại một record lỗi 9 lần rồi bỏ qua. Cách khai nằm ở [bài về Spring Kafka](https://steelreed.com/posts/spring-kafka-spring-amqp-thuc-chien/).
 
-**Giao cho AI:** dựng docker compose 3 broker KRaft, script `kafka-producer-perf-test` cho nhiều cấu hình, tóm tắt cấu hình mọi topic thành bảng.
+## Bộ số cho dữ liệu click
 
-**Tự kiểm trong code AI viết:**
+Ở đây việc quan trọng là chở được nhiều. Tăng `linger.ms` lên 20 tới 50 để gom batch to hơn, tăng `batch.size` theo, nén bằng `zstd`, và chia nhiều partition, không cần key. Mỗi event tới chậm hơn vài chục mili giây, không ai để ý.
 
-- [ ] Producer ghi topic quan trọng có `acks=all` và idempotence.
-- [ ] `delivery.timeout.ms` ≥ `linger.ms` + `request.timeout.ms`.
-- [ ] Không có auto-commit đi cùng `@Async`, thread pool hay `CompletableFuture` trong listener.
-- [ ] Có error handler với DLT và retry có giới hạn.
-- [ ] Mặc định AI nhắc tới khớp phiên bản `kafka-clients` trong `pom.xml`.
+Topic đặt `min.insync.replicas=1` và bật unclean election. Mất hai broker nó vẫn nhận ghi, và có thể mất phần chưa kịp chép. Đừng để hai thiết lập này lọt sang topic nào đã báo "thành công" cho người dùng.
 
-## 5. Bài tập
+Thỉnh thoảng có luồng thứ ba, như thông báo đang gõ, cần từng message tới thật sớm. Khi đó để `linger.ms=0` và `fetch.min.bytes=1`, chấp nhận nhiều request nhỏ.
 
-### Bài 1: Duyệt cấu hình "không bao giờ mất message"
+## Ghi rõ số ra file
 
-AI viết cấu hình dưới cho service ví, mô tả "durable, báo lỗi nhanh". Listener gọi `executor.submit(() -> balances.apply(event))` rồi trả về ngay. Tìm lỗi và sửa.
+Mặc định của Kafka đổi theo phiên bản. `linger.ms` từ 0 lên 5 ở bản 4.0, `acks` và idempotence đổi ở bản 3.0. Nâng thư viện là hành vi đổi theo mà diff không hiện dòng nào. Những số bạn dựa vào thì viết hẳn ra. Còn khi chỉnh cho nhanh hơn, đổi một số mỗi lần và đo bằng message thật, `kafka-producer-perf-test` có sẵn trong bộ cài.
+
+## Bài tập
+
+### Bài 1: "Bền và báo lỗi nhanh"
+
+AI viết cấu hình dưới cho service ví với lời giới thiệu như trên. Listener gọi `executor.submit(() -> balances.apply(event))` rồi trả về ngay. Tìm lỗi và sửa.
 
 ```yaml
 producer:
@@ -181,32 +154,26 @@ consumer:
 ```
 
 ::::deep[Lời giải Bài 1]
-- `delivery.timeout.ms=30000` nhỏ hơn `linger.ms` + `request.timeout.ms` (10 + 30.000): producer ném `ConfigException` lúc khởi động. Muốn báo lỗi nhanh thì giảm cả hai, ví dụ `request.timeout.ms=10000`, `delivery.timeout.ms=15000`.
-- Auto-commit cộng executor: offset commit trước khi `apply` xong, pod crash là mất. Tắt auto-commit, xử lý đồng bộ, `ack-mode: record`, ghi DB idempotent.
-- Thiếu DLT: record lỗi bị bỏ sau 9 lần retry.
-- "Durable" còn phụ thuộc topic: RF 3, `min.insync.replicas=2`, unclean `false`.
+Producer không khởi động được. `delivery.timeout.ms` phải ít nhất bằng `linger.ms` cộng `request.timeout.ms`, ở đây là 10 + 30.000, nên 30.000 là thiếu. Muốn báo lỗi nhanh thì hạ cả hai, ví dụ `request.timeout.ms=10000` và `delivery.timeout.ms=15000`.
+
+Auto-commit đi cùng executor là đúng lỗi đã làm mất 10.000 giao dịch. Tắt auto-commit, xử lý ngay trong listener, `ack-mode: record`, ghi database chống trùng theo id giao dịch.
+
+Chưa có dead letter topic, nên record lỗi bị bỏ sau 9 lần thử lại.
+
+Chữ "bền" còn phụ thuộc topic: ba bản sao, `min.insync.replicas=2`, unclean election tắt. File này không nói gì về chuyện đó.
 ::::
 
-### Bài 2: Đọc sự cố mất broker
+### Bài 2: Một broker dừng, chỉ một service kêu
 
-Cluster 3 broker, hai topic RF=3: `payments` (`min.insync.replicas=2`) và `strict` (`min.insync.replicas=3`). Một broker dừng. Service A (`acks=all`) báo timeout sau 2 phút, service B (`acks=1`) vẫn ghi bình thường. Topic nào bị ảnh hưởng, lỗi gốc là gì, vì sao app chỉ thấy timeout?
+Cụm 3 broker có hai topic ba bản sao: `payments` với `min.insync.replicas=2` và `strict` với `min.insync.replicas=3`. Một broker dừng. Service A gửi `acks=all`, sau 2 phút báo timeout. Service B gửi `acks=1`, vẫn ghi bình thường. Topic nào bị ảnh hưởng, lỗi thật là gì, và vì sao ứng dụng chỉ thấy timeout?
 
 ::::deep[Lời giải Bài 2]
-- `payments` còn 2 replica trong ISR: ghi bình thường với mọi `acks`.
-- `strict` cần 3: `acks=all` thất bại. Broker trả `NotEnoughReplicasException`, producer tự retry, nên app chỉ thấy `TimeoutException: Expiring 1 record(s)` sau `delivery.timeout.ms`.
-- Việc làm ngay: khởi động lại broker. Dài hạn: min ISR 3 với RF 3 làm mọi lần rolling restart ngừng ghi, hạ về 2.
-- B "vẫn ghi" không có nghĩa là an toàn: `acks=1` bỏ qua min ISR.
+`strict`. Nó đòi 3 bản sao mà chỉ còn 2, nên mọi lần ghi `acks=all` bị từ chối. `payments` vẫn đủ 2 nên ghi bình thường.
+
+Lỗi thật là `NotEnoughReplicasException`. Producer coi đó là lỗi tạm thời và tự thử lại, tới hết `delivery.timeout.ms` (mặc định 2 phút) mới báo `TimeoutException: Expiring 1 record(s)`.
+
+Trước mắt khởi động lại broker. Về lâu dài hạ xuống 2, vì để 3 thì lần restart nào cũng ngừng ghi. Còn service B ghi được không có nghĩa là an toàn: `acks=1` không bị kiểm số bản sao.
 ::::
-
-## Tóm tắt
-
-- Xếp hạng bốn mục tiêu cho từng luồng trước khi chọn `acks`, min ISR, `linger.ms`, nén.
-- Durability và availability kéo ngược nhau ở `min.insync.replicas` và unclean election.
-- Auto-commit trùng khi xử lý đồng bộ, mất khi xử lý bất đồng bộ; commit sau khi ghi idempotent.
-- Spring Kafka cần error handler có DLT.
-- Mặc định đổi theo phiên bản: đặt tường minh, override theo topic.
-
-Đọc thêm: [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben).
 
 ## Từ vựng tiếng Anh
 

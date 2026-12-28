@@ -1,6 +1,6 @@
 ---
 title: "Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication"
-description: "Kafka không 'nhanh' theo nghĩa latency thấp mà tối ưu cho throughput: log append-only và I/O tuần tự, zero-copy, ghi vào page cache không fsync, consumer rẻ nhờ offset, batching và nén ở client, partition và consumer group. Phần bền: replication, ISR, high watermark, acks, min.insync.replicas, unclean leader election và ELR trên Kafka 4.x (chỉ còn KRaft); kèm cách duyệt cấu hình producer do AI viết."
+description: "Giết leader giữa lúc đang gửi, 60.640 message đã được ack biến mất mà producer không báo lỗi gì. Từ đó xem Kafka giữ dữ liệu ở đâu, vì sao không chờ đĩa mà vẫn bền, và nhờ đâu nó nhanh."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,21 +13,7 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · **2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication** · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
 :::summary
-```mermaid
-flowchart TB
-  P["Producer: batch, nén, key"] --> L["Leader: append vào page cache"]
-  L --> F["Follower kéo về: ISR"]
-  F --> HW["High watermark tăng, ACK"]
-  L -->|"sendfile"| C["Consumer đọc theo offset"]
-```
-
-- Kafka đổi vài ms latency lấy throughput: gom batch, chờ `linger.ms`, nén cả batch.
-- Broker nhanh nhờ log append-only, **zero-copy** `sendfile`, ghi page cache không fsync, chỉ lưu offset.
-- Partition là đơn vị song song; thứ tự chỉ đảm bảo **trong một partition**; tăng partition làm key đổi partition.
-- Bền nhờ replication: `replication.factor=3` + `min.insync.replicas=2` + `acks=all` ở **mọi** producer.
-- `acks=1` bỏ qua `min.insync.replicas`; thiếu ISR thì app chỉ thấy `TimeoutException`.
-
-**Đọc tiếp nếu:** bạn phải giải thích "không fsync sao vẫn bền", chọn số partition, hoặc duyệt cấu hình producer do AI viết cho luồng tiền.
+Kafka trả lời "đã nhận" khi record còn nằm trong RAM. Nó bền nhờ record đã có mặt trên máy khác trước câu trả lời đó, với điều kiện producer gửi bằng `acks=all` và topic đặt `min.insync.replicas=2` trên ba bản sao. Nó nhanh vì broker làm rất ít việc cho mỗi record, còn producer gom hàng trăm record vào một request.
 :::
 
 ::::sheet
@@ -143,40 +129,43 @@ Chỉ kill (bước 3) thì cả hai `acks` đều 0 mất: follower cùng máy 
 - Lần chạy khác ra 23.618 records/s cho dòng đầu: đo sao cho tin được?
 ::::
 
-## 1. Vấn đề
+Thử trên một cụm ba broker. Producer gửi 300.000 message với `acks=1`, 20.000 cái mỗi giây. Cho hai follower đứng hình 3 giây rồi kill leader. Đọc lại topic từ đầu thì thiếu 60.640 message. Cái nào cũng đã được ack, producer không báo một lỗi nào.
 
-Producer `acks=1` gửi 300.000 message, 20.000/giây; hai follower tụt lại 3 giây rồi leader bị kill. Đọc lại topic: **60.640 message đã ACK biến mất**, producer không báo lỗi nào. Cùng kịch bản với `acks=all`: mất 0.
+Đổi sang `acks=all`, làm lại y như vậy, không thiếu cái nào. Muốn hiểu vì sao thì phải biết lúc broker nói "đã nhận", record đang nằm ở đâu.
 
-## 2. Ý chính
+## Lúc ack, record còn trong RAM
 
-Broker làm ít việc nhất có thể. Độ bền không đến từ đĩa mà từ việc **chép record sang nhiều máy trước khi ACK**. Như cuốn sổ chỉ ghi thêm, có ba bản chép ở ba phòng; người đọc chỉ nhớ mình ở trang nào.
+Mỗi partition là một file log chỉ ghi thêm vào cuối. Broker ghi record vào page cache, vùng RAM mà hệ điều hành dùng để đệm file, rồi trả lời luôn. Nó không gọi `fsync` để ép dữ liệu xuống đĩa; hệ điều hành sẽ tự làm việc đó sau.
 
-| Quyết định thiết kế | Được gì | Trả giá gì |
-| --- | --- | --- |
-| Log append-only, I/O tuần tự | đĩa không còn là nút thắt | không sửa, không xoá từng record |
-| Zero-copy `sendfile` | không copy qua user space | mất khi bật TLS hoặc broker phải nén lại |
-| Ghi page cache, không fsync | ACK không chờ đĩa | một broker mất điện là mất dữ liệu |
-| Batch, nén ở client | ít request, ít băng thông | thêm vài ms latency |
-| Replication, ISR, `acks=all` | mất một máy không mất record | thiếu replica thì ngừng ghi |
+Vậy một broker mất điện thì phần chưa xuống đĩa mất theo. Kafka chấp nhận điều này và bù lại bằng bản sao trên máy khác.
 
-"Nhanh" nghĩa là **throughput cao**, không phải latency thấp nhất.
+## Broker làm rất ít việc
 
-### 2.1 Chọn gì cho topic của bạn?
+Ghi thêm vào cuối file là kiểu ghi đĩa rẻ nhất. Lúc đọc cũng rẻ, vì dữ liệu trên đĩa đã đúng định dạng gửi qua mạng, nên broker nhờ hệ điều hành chuyển thẳng từ page cache ra card mạng bằng `sendfile`, khỏi chép qua bộ nhớ của mình. Cách này gọi là zero-copy, và nó mất tác dụng khi bật TLS vì broker phải tự mã hoá. Consumer đọc xong thì broker không xoá hay đánh dấu gì, chỉ nhớ một con số offset cho mỗi group. Thêm một group đọc nữa gần như không tốn thêm.
 
-Hỏi: record đã ACK nằm trên mấy máy, và mất mấy broker thì ngừng ghi.
+Phần còn lại nằm ở producer. Trong bài lab phía trên, gửi ngay từng batch 16 KB được 54.895 record mỗi giây. Cho nó chờ tối đa 10 ms để gom batch 64 KB rồi nén `zstd` thì được 585.043. Cái giá là mỗi record có thể nằm chờ thêm vài mili giây, nên khi ai đó nói Kafka nhanh, hãy hiểu là nó chở được nhiều. Từng message riêng lẻ thì có hệ thống khác tới sớm hơn.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `acks=all` + RF 3 + `min.insync.replicas=2` | tiền, đơn hàng, sổ cái | chỉ một service đặt, service khác vẫn `acks=1` |
-| `acks=1` | log, metric chấp nhận mất | dữ liệu đã báo "thành công" cho người dùng |
-| Bật unclean leader election | clickstream, metric | thanh toán: replica ngoài ISR lên leader, record nó thiếu mất vĩnh viễn |
-| Thêm partition sau khi chạy | topic không key | cần thứ tự theo key |
+## Record có mặt trên mấy máy
 
-**ISR** là replica bắt kịp leader trong `replica.lag.time.max.ms` (30 s).
+Mỗi partition có một leader nhận ghi và các follower chép theo. Những bản sao đang theo kịp gọi là ISR (in-sync replicas). Tụt lại quá 30 giây thì bị đưa ra khỏi danh sách.
 
-## 3. Trong Java
+```mermaid
+flowchart TB
+  P["Producer: batch, nén, key"] --> L["Leader: append vào page cache"]
+  L --> F["Follower kéo về: ISR"]
+  F --> HW["High watermark tăng, ACK"]
+  L -->|"sendfile"| C["Consumer đọc theo offset"]
+```
 
-Producer cho sự kiện thanh toán: key là account id để giữ thứ tự theo tài khoản.
+Với `acks=1`, leader ghi xong phần của mình là trả lời. Ở thử nghiệm đầu bài, hai follower mới đứng 3 giây nên vẫn được tính là theo kịp. Leader chết, một trong hai lên thay, và những gì nó chưa kịp chép coi như chưa từng có.
+
+Với `acks=all`, leader đợi mọi bản sao trong ISR có record rồi mới trả lời. Còn một kẽ hở: ISR có thể co lại chỉ còn mình leader, lúc đó "mọi bản sao" là một máy. `min.insync.replicas=2` bịt chỗ này, dưới hai máy thì broker từ chối ghi. Ba bản sao với mức tối thiểu là hai cho phép mất một máy mà vẫn ghi được. Mất hai máy thì partition ngừng nhận ghi, với tiền bạc thì đó là điều bạn muốn.
+
+Consumer cũng chỉ được đọc tới chỗ mọi bản sao trong ISR đã có, gọi là high watermark. Nhờ vậy nó không xử lý một record rồi record đó biến mất.
+
+Có một công tắc đi ngược lại tất cả những điều trên là `unclean.leader.election.enable`. Bật lên thì bản sao đã tụt lại cũng được làm leader, topic sống lại sớm hơn và mất phần nó thiếu. Mặc định tắt. Mình chỉ bật cho loại dữ liệu như lượt click.
+
+## Producer cho sự kiện thanh toán
 
 ```java
 var props = new Properties();
@@ -197,61 +186,35 @@ try (var producer = new KafkaProducer<String, String>(props, new StringSerialize
 // 3 record cùng key acc-42: cùng partition, offset tăng dần
 ```
 
-Ở mọi client (librdkafka cho Go, .NET, Python), `send` bất đồng bộ: lỗi chỉ thấy qua callback hoặc promise.
+`send` chạy bất đồng bộ, nên lỗi chỉ hiện ở callback. Để callback trống thì mất message mà không ai biết. Chỗ hay sót nữa là `acks` nằm ở từng producer. Topic có đặt `min.insync.replicas=2` thì một service khác ghi vào đó bằng `acks=1` vẫn được nhận ngay và không được bảo vệ gì.
 
-::::deep[Vì sao không fsync mà vẫn bền, và vì sao thêm partition làm mất thứ tự]
-- Broker trả ACK khi record nằm trong **page cache**, không gọi `fsync`; hệ điều hành tự flush sau. Một broker mất điện có thể mất phần chưa flush, nhưng với `acks=all` record đã ở trên ít nhất `min.insync.replicas` máy: mất cả hai cùng lúc mới mất dữ liệu.
-- Đọc ghi tuần tự nhanh hơn ngẫu nhiên hàng trăm lần trên HDD. Mỗi partition là các **segment** (mặc định 1 GB) chỉ append, kèm file index offset và index thời gian.
-- **Zero-copy** làm được vì batch trên đĩa đúng định dạng gửi qua mạng; broker cần page cache lớn để consumer đọc đuôi log từ RAM.
-- Consumer không xoá khi đọc: mỗi group chỉ lưu offset trong `__consumer_offsets`, nên thêm group gần như miễn phí và tua lại được.
-- Partitioner lấy `murmur2(key) % số_partition`. Tăng từ 3 lên 6 là key `acc-42` có thể sang partition khác: event mới được xử lý trước event cũ còn trong partition cũ. Partition không giảm được.
-- Kafka 4.0 bỏ hẳn ZooKeeper; metadata do controller quorum (KRaft) quản lý.
-::::
+Key ở đây là mã tài khoản. Kafka chỉ giữ thứ tự trong một partition, và cùng key thì vào cùng partition. Partition được tính bằng hash của key chia lấy dư cho số partition, nên tăng từ 3 lên 6 là `acc-42` có thể sang chỗ khác. Event mới của nó có thể được xử lý trước event cũ còn nằm ở partition cũ. Topic có key thì cấp dư partition từ đầu, vì đã tăng thì không giảm lại được.
 
-## 4. Làm việc với AI
+## Bài tập
 
-**Giao cho AI:** lab Docker 3 broker để kill leader và đếm record mất.
+### Bài 1: Topic "đã cấu hình bền"
 
-**Tự kiểm trong code AI viết:**
-
-- [ ] Mọi producer ghi vào topic tiền đều `acks=all`, không chỉ service bạn đang xem.
-- [ ] Topic có RF 3 và `min.insync.replicas=2`; unclean election tắt.
-- [ ] Callback của `send` xử lý lỗi, không bỏ trống.
-- [ ] Không tăng partition của topic có key khi đang chạy mà không có kế hoạch chuyển.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt cấu hình "đã bền"
-
-Topic `payments` có `replication.factor=3`, `min.insync.replicas=2`. AI báo "đã cấu hình bền". Service `billing` dùng `acks=all`; service `refund` (viết sau, do AI sinh) dùng mặc định cũ của template: `acks=1`. Dữ liệu của `refund` có bền không? Chứng minh, sửa.
+Topic `payments` có `replication.factor=3`, `min.insync.replicas=2`. AI báo "đã cấu hình bền". Service `billing` dùng `acks=all`. Service `refund` viết sau, chép từ một template cũ nên đang là `acks=1`. Dữ liệu của `refund` có bền không? Tìm cách chứng minh rồi sửa.
 
 ::::deep[Lời giải Bài 1]
-Không. `min.insync.replicas` chỉ có tác dụng với producer `acks=all`; producer `acks=1` được ACK ngay khi leader ghi page cache, bất kể follower. Leader chết trước khi follower kịp chép là mất record đã ACK.
+Không. `min.insync.replicas` chỉ được kiểm khi producer gửi `acks=all`. `refund` được ack ngay khi leader ghi vào page cache, follower có hay chưa cũng vậy.
 
-Chứng minh: lab 3 broker, `refund` gửi 300.000 record, tạm dừng hai follower (`docker pause`), kill leader, đếm lại: thiếu hàng chục nghìn record, producer không báo lỗi.
+Chứng minh bằng cụm ba broker: cho `refund` gửi 300.000 record, tạm dừng hai follower bằng `docker pause`, kill leader rồi đếm lại. Sẽ thiếu hàng chục nghìn record trong khi producer không báo lỗi.
 
-Sửa: `acks=all` (và idempotence) cho **mọi** producer ghi vào topic đó; kiểm bằng script quét cấu hình các service, và khi review code.
+Sửa `refund` thành `acks=all` và bật idempotence. Sau đó quét cấu hình của mọi service ghi vào topic này, vì chỉ cần một cái sót là lỗ hổng vẫn còn.
 ::::
 
-### Bài 2: Đọc sự cố ngừng ghi
+### Bài 2: Restart một broker, ngừng ghi cả topic
 
-Rolling restart broker 2. Trong lúc đó, producer `acks=all` của `payments` báo `TimeoutException` hàng loạt; log broker có `NotEnoughReplicasException`. Topic có RF 3, `min.insync.replicas=3`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Đang restart lần lượt các broker, tới broker 2 thì producer `acks=all` của `payments` báo `TimeoutException` hàng loạt. Log broker có `NotEnoughReplicasException`. Topic có ba bản sao và `min.insync.replicas=3`. Vì sao, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** min ISR bằng RF. Một broker restart là ISR còn 2 < 3, nên mọi ghi `acks=all` bị từ chối. Client chỉ thấy `TimeoutException` sau khi retry hết `delivery.timeout.ms`.
-- **15 phút:** đợi broker 2 quay lại ISR, hoặc tạm hạ `min.insync.replicas` của topic xuống 2 bằng `kafka-configs --alter`.
-- **Sửa gốc:** `min.insync.replicas=2` với RF 3: chịu được một broker xuống mà vẫn ghi, vẫn không mất record đã ACK. Thêm alert theo `UnderMinIsrPartitionCount`.
+Mức tối thiểu bằng đúng số bản sao, nên một broker vắng mặt là ISR còn 2, nhỏ hơn 3, và mọi lần ghi `acks=all` bị từ chối. Producer tự thử lại cho tới hết `delivery.timeout.ms`, vì vậy ứng dụng chỉ thấy timeout.
+
+Trong 15 phút đầu, chờ broker 2 vào lại ISR. Nếu nó không lên được thì tạm hạ `min.insync.replicas` của topic xuống 2 bằng `kafka-configs --alter`.
+
+Sửa gốc là để hẳn ở mức 2 với ba bản sao, một broker nghỉ thì vẫn ghi được và record đã ack vẫn an toàn. Đặt cảnh báo theo `UnderMinIsrPartitionCount`.
 ::::
-
-## Tóm tắt
-
-- Kafka đổi vài ms latency lấy throughput: batch, `linger.ms`, nén.
-- Log append-only, zero-copy, page cache, chỉ lưu offset làm broker nhanh.
-- Thứ tự chỉ trong một partition; tăng partition làm key đổi chỗ.
-- Bền nhờ RF 3 + min ISR 2 + `acks=all` ở mọi producer.
-- `acks=1` bỏ qua min ISR; min ISR bằng RF thì một broker xuống là ngừng ghi.
-
-Đọc thêm: [Phần 3: Cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu).
 
 ## Từ vựng tiếng Anh
 
