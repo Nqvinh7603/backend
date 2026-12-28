@@ -16,24 +16,24 @@ Build in a stage with the JDK, run in another with only a JRE, and put things th
 
 ::::sheet
 ### What a container is
-A container is an **ordinary Linux process** sharing the host kernel. The kernel limits what it sees with **namespaces** and what it uses with **cgroups**, so it starts in milliseconds.
+A container is a Linux process that shares the host kernel, so it starts in milliseconds. The kernel isolates it with **namespaces** and limits its resources with **cgroups**.
 
 | Mechanism | What it does | Example |
 | --- | --- | --- |
-| Namespace | Isolates what a process sees | Own `pid`, `net`, `mnt` |
+| Namespace | Limits what a process can see | Own `pid`, `net`, `mnt` |
 | Cgroup | Limits and counts resources | `memory.max`, `cpu.max` |
 | Virtual machine | Own kernel, stronger isolation | More RAM, slow start |
 
-### Layers and instruction order
-Every `RUN` and `COPY` creates a read-only **layer**. Change one and every later layer rebuilds, so what **rarely changes** goes first.
+### Dockerfile instruction order and the layer cache
+Every `RUN` and `COPY` creates a **layer**. When one changes, every layer after it is rebuilt, so rarely changed parts go first.
 
-- `COPY pom.xml`, then `dependency:go-offline` first
-- `COPY src` last: code edits don't refetch dependencies
-- `--mount=type=cache,target=/root/.m2` keeps the Maven cache
-- `.dockerignore` drops `target/` and `.git`
+- Copy `pom.xml` and run `dependency:go-offline` first
+- Copy `src` later to avoid downloading libraries again
+- `--mount=type=cache,target=/root/.m2` keeps the Maven repository
+- `.dockerignore` leaves out `target/` and `.git`
 
-### A multi-stage Dockerfile
-The build stage has the JDK and Maven; the run stage has only the **JRE** and the jar split by `extract --layers`. A code edit pushes a 4 KB `application` layer, not 21 MB of dependencies.
+### Multi-stage Dockerfile: build with the JDK, run on the JRE
+The build stage has the JDK and Maven, and the run stage has only the JRE and the jar split by `extract --layers`. A code change pushes only the 4 KB `application` layer.
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
@@ -46,25 +46,25 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-### Picking a base image
-The base image sets the size, how many vulnerabilities you patch, and how you debug. The safe default is a **JRE on Debian/Ubuntu**.
+### Choosing a base image for Java
+The base image decides the size, how many vulnerabilities you patch and how you debug. The safe default is the JRE on Ubuntu.
 
 | Base image | Size | Watch out |
 | --- | --- | --- |
-| `25-jre` | 117 MB | glibc, the safe default |
-| `25-jre-alpine` | 78 MB | musl: native library, DNS issues |
-| distroless | Close to Alpine | glibc, no shell |
+| `25-jre` | 117 MB | Uses glibc, the safe default |
+| `25-jre-alpine` | 78 MB | musl can break native libraries, DNS |
+| distroless | Close to Alpine | Uses glibc, has no shell |
 
-### JVM memory in a container
-The JVM reads the cgroup limit and uses 25% for heap by default. Set **`MaxRAMPercentage=75`** to leave room for metaspace, thread stacks and direct buffers.
+### Limiting the JVM heap in a container
+The JVM reads the cgroup limit and takes 25% of it as heap by default. `MaxRAMPercentage=75` gives a larger heap and still leaves room outside it.
 
-- Pass flags via `JAVA_TOOL_OPTIONS`, no shell needed
-- `-XX:+ExitOnOutOfMemoryError` to die cleanly and restart
-- `OOMKilled` (137): the kernel killed it, RSS beat the limit
-- `-Xmx` equal to the limit: the pod restarts in cycles
+- The JVM reads flags from `JAVA_TOOL_OPTIONS`, no shell needed
+- `-XX:+ExitOnOutOfMemoryError` makes the JVM exit on a full heap
+- `OOMKilled` (code 137) means the kernel killed a process over its limit
+- `-Xmx` equal to the limit often gets the pod `OOMKilled`
 
-### Shutting down cleanly on deploy
-Docker and Kubernetes send **SIGTERM** to PID 1, wait, then SIGKILL. Use the **exec** form of `ENTRYPOINT` so Java is PID 1; Spring Boot 3.4+ shuts down gracefully by default, older versions need `server.shutdown=graceful`.
+### Graceful shutdown and the exec form of ENTRYPOINT
+Docker and Kubernetes send **SIGTERM** to PID 1, wait, then send SIGKILL. Write `ENTRYPOINT` in exec form so Java is PID 1. Since Spring Boot 3.4, graceful shutdown is on by default.
 
 ```mermaid
 flowchart TD
@@ -76,16 +76,16 @@ flowchart TD
 ```
 
 ### Remember
-- Containers share the host kernel: namespaces isolate, cgroups limit.
-- Rarely changing things first, code last.
-- Production: JRE, non-root, exec-form `ENTRYPOINT`.
-- Deploy immutable tags or digests, never `latest`.
+- Containers share the host kernel, isolated by namespaces and limited by cgroups.
+- Copy `pom.xml` first and the source code later.
+- Production images use a JRE, a non-root user and an exec-form `ENTRYPOINT`.
+- Deploy fixed tags or digests, never `latest`.
 ### Interview points
-- Container vs VM? → Shares the host kernel, isolated by namespaces and cgroups.
-- Why is the image build slow? → Code copied before dependencies, cache breaks every time.
-- `OOMKilled` vs `OutOfMemoryError`? → Kernel kill on RSS, not the JVM's full heap.
+- Container vs VM? → A container shares the host kernel, a VM has its own.
+- Why is the image build slow? → Code is copied before libraries download, so every edit loses the cache.
+- `OOMKilled` vs `OutOfMemoryError`? → The kernel causes the first, the JVM throws the second.
 ### Common mistakes
-- Shell-form `ENTRYPOINT`: Java misses SIGTERM, deploys cut requests.
+- A shell-form `ENTRYPOINT` keeps SIGTERM from Java, so deploys cut requests.
 - A `HEALTHCHECK` calling `curl` in an image without `curl`.
 - Calling `localhost` instead of the service name in Docker Compose.
 ::::
@@ -116,46 +116,46 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-## Eight minutes for one line of code
+## Copy pom.xml before src so Docker can reuse its cache
 
 Every `COPY` or `RUN` creates a layer. On the next build Docker reuses a layer if its input hasn't changed, but once one layer has to be redone, all the layers after it are redone too.
 
-The old file copied all the source code first and downloaded libraries afterwards, so changing a comma downloaded everything again. Above, `pom.xml` goes in first, and `src` only after the libraries are there. `--mount=type=cache` also keeps the Maven repository between builds, so when `pom.xml` really changes, only the missing parts are downloaded. Add a `.dockerignore` that leaves out `target/` and `.git`.
+The old file copied all the source code first and downloaded libraries afterwards, so changing a comma downloaded everything again and took 8 minutes. In the Dockerfile above, `pom.xml` goes in first, and `src` only after the libraries are there. `--mount=type=cache` also keeps the Maven repository between builds, so when `pom.xml` really changes, only the missing parts are downloaded. Add a `.dockerignore` that leaves out `target/` and `.git`.
 
-## Leave behind what you don't need
+## Use a multi-stage build so the final image has only a JRE
 
 The second `FROM` starts over from an image with only a JRE. The JDK, Maven and the source code stay in the first stage and never reach the image you run.
 
 `extract --layers` splits the jar into four folders. Measured with Spring Boot 4.0.9, `dependencies` is 21 MB and `application` is only 4 KB. After a code change, the next deploy pushes just that 4 KB layer.
 
-The base image `25-jre` is 117 MB compressed, and the Alpine one is 78 MB. The small one looks tempting, but it uses musl instead of glibc, and some native libraries will fail with `UnsatisfiedLinkError`. I stay on `25-jre` until those 40 MB become a real problem. If the team doesn't want to look after a Dockerfile, `./mvnw spring-boot:build-image` does most of this for you. So does Jib, which also runs on a CI without Docker.
+The base image `25-jre` is 117 MB compressed, and the Alpine one is 78 MB. The Alpine image is smaller, but it uses musl instead of glibc, and some native libraries will fail with `UnsatisfiedLinkError`. I stay on `25-jre` until that 40 MB difference becomes a real problem. If the team doesn't want to maintain a Dockerfile, `./mvnw spring-boot:build-image` does most of this for you. So does Jib, which also runs on a CI without Docker.
 
-## A 1 GiB limit and a 1 GiB heap
+## Size the heap with MaxRAMPercentage to avoid OOMKilled
 
-A container is an ordinary Linux process. The kernel hides some of what it can see (namespaces) and puts a ceiling on what it can use (cgroups). When it goes over the memory ceiling, the kernel kills it with exit code 137, and the log has nothing, because the JVM had no time to say anything.
+A container is an ordinary Linux process. The kernel limits what it can see (namespaces) and what it can use (cgroups). When the process goes over its memory limit, the kernel kills it at once with exit code 137. The app's log shows no error, because the JVM had no time to write one.
 
-The heap is only part of the JVM's memory. Metaspace, the stack of every thread and direct buffers all count towards that ceiling. `-Xmx1g` inside 1 GiB leaves them no room. `MaxRAMPercentage=75` gives the heap about 768 MB, and if you change the limit later, the heap follows. With nothing set, the JVM takes only 25%, which is a bit of a waste. Take 75 as a starting point and lower it for an app with many threads.
+The heap is only part of the JVM's memory. Metaspace, the stack of every thread and direct buffers all count towards that limit. `-Xmx1g` with a 1 GiB limit leaves them no room. `MaxRAMPercentage=75` gives the heap about 768 MB, and if you change the limit later, the heap follows. With nothing set, the JVM takes only 25% as heap, and most of the limit usually goes unused. Take 75 as a starting point and lower it for an app with many threads.
 
-## Twenty requests lost on every deploy
+## Write ENTRYPOINT in exec form so Java receives SIGTERM
 
-When a version is replaced, Docker or Kubernetes sends SIGTERM to process number 1 in the container, waits a while, and kills it if it hasn't stopped. Writing `ENTRYPOINT java -jar app.jar` runs Java through a shell. Process number 1 is then usually the shell, which doesn't pass the signal on, and Java is killed while it is still answering customers. Some shells do step aside for Java, but don't let this depend on your base image.
+The 20 to 30 failed requests on each deploy come from how the container is stopped. When a version is replaced, Docker or Kubernetes sends SIGTERM to process number 1 in the container, waits a while, and kills it if it hasn't stopped. Writing `ENTRYPOINT java -jar app.jar` runs Java through a shell. Process number 1 is then usually the shell, which doesn't pass the signal on, and Java is killed while it is still answering customers. Some shells do replace themselves with the Java process, but don't let this depend on your base image.
 
-With the array form, as in the last line of the Dockerfile, Java is process number 1. Since 3.4, Spring Boot finishes requests in progress before stopping by default; older versions need `server.shutdown=graceful`. JVM flags go in `JAVA_TOOL_OPTIONS`, which the JVM reads by itself, so you don't need a shell to expand `$JAVA_OPTS`. Working together with the load balancer is covered in [the graceful shutdown post](https://steelreed.com/en/posts/graceful-shutdown-spring-boot-khong-rot-request/).
+With the array form (exec form), as in the last line of the Dockerfile, Java is process number 1. Since 3.4, Spring Boot finishes requests in progress before stopping by default; older versions need `server.shutdown=graceful`. JVM flags go in `JAVA_TOOL_OPTIONS`, which the JVM reads by itself, so you don't need a shell to expand `$JAVA_OPTS`. Working together with the load balancer is covered in [the graceful shutdown post](https://steelreed.com/en/posts/graceful-shutdown-spring-boot-khong-rot-request/).
 
-## On your laptop, and before production
+## Docker Compose for development, Trivy image scans in CI
 
 On your own machine, let a `compose.yaml` start PostgreSQL and Redis in the same versions as production. `depends_on` with `condition: service_healthy` makes the app wait until the database is ready. From inside a container, reach the database by its service name, because `localhost` there is the container itself.
 
-A `HEALTHCHECK` that calls `curl` will fail, because `25-jre` has no `curl`. On Kubernetes, leave it out altogether, since Kubernetes uses its own probes. Finally, pin the base image to a specific version tag and have Trivy scan it in CI, because an image left alone for three months has new vulnerabilities even if you haven't changed a line.
+A `HEALTHCHECK` that calls `curl` will fail, because `25-jre` has no `curl`. On Kubernetes, leave it out altogether, since Kubernetes uses its own probes. Finally, pin the base image to a specific version tag and have Trivy scan it in CI, because after a few months an old image usually has newly published vulnerabilities even if you haven't changed a line.
 
 ## Exercises
 
-### Exercise 1: Review a Dockerfile
+### Exercise 1: Find the problems in a Dockerfile
 
 The Dockerfile below takes 6 minutes to build after a one-line change, the image is over 600 MB, and every deploy has a few failed requests. Find at least six problems.
 
 ```dockerfile
-FROM maven:3-eclipse-temurin-21
+FROM maven:3-eclipse-temurin-25
 COPY . /app
 WORKDIR /app
 RUN mvn package
@@ -177,7 +177,7 @@ CMD java $JAVA_OPTS -jar target/orders-0.0.1-SNAPSHOT.jar
 The fixed version is the Dockerfile at the top of this post.
 ::::
 
-### Exercise 2: Read an OOMKilled incident
+### Exercise 2: Find out why a pod was OOMKilled
 
 The pod has `memory: 1Gi` and `JAVA_TOOL_OPTIONS=-Xmx1g`. `kubectl describe pod` says `OOMKilled`, exit 137, and there is no `OutOfMemoryError` in the log. The AI suggests raising `-Xmx` to `1500m`. What do you answer?
 
