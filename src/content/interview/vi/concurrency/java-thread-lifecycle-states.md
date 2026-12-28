@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thread có **6 trạng thái**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` mới tạo thread mới**; gọi **`run()` trực tiếp** chỉ là gọi method bình thường.
+Thread có sáu trạng thái, từ `NEW` tới `TERMINATED`. Chỉ `start()` mới tạo thread mới. Gọi thẳng `run()` thì code chạy ngay trên thread đang gọi.
 
 ```mermaid
 flowchart TD
@@ -42,11 +42,22 @@ flowchart TD
 2. `sleep` giữ lock, `wait` nhả lock.
 3. Nên giao việc cho executor.
 
-## 1. Sáu trạng thái là gì?
+## 1. Đọc trạng thái trong thread dump
 
-Giống một nhân viên: mới tuyển (`NEW`), đang làm hoặc sẵn sàng làm (`RUNNABLE`), đứng chờ cửa phòng họp đang khoá (`BLOCKED`), chờ sếp gọi (`WAITING`), chờ có hẹn giờ (`TIMED_WAITING`), nghỉ việc (`TERMINATED`).
+App đứng, bạn chạy `jstack <pid>` và thấy mỗi thread kèm một dòng `java.lang.Thread.State`. Tra ở đây:
 
-## 2. `start()` khác `run()` thế nào?
+| Trạng thái | Thread đang làm gì |
+|---|---|
+| `NEW` | tạo rồi, chưa `start()` |
+| `RUNNABLE` | đang chạy hoặc chờ tới lượt CPU |
+| `BLOCKED` | chờ vào khối `synchronized` |
+| `WAITING` | chờ không hạn: `wait()`, `join()` |
+| `TIMED_WAITING` | chờ có hạn: `sleep(1000)` |
+| `TERMINATED` | `run()` đã xong |
+
+Nhiều thread cùng `BLOCKED` ở một lock thì đi tìm thread đang giữ lock đó.
+
+## 2. `run()` in ra "main"
 
 ```java
 Thread t = new Thread(() -> System.out.println(Thread.currentThread().getName()));
@@ -55,16 +66,14 @@ t.start();   // in "Thread-0": thread mới
 t.start();   // IllegalThreadStateException: không start hai lần
 ```
 
-## 3. `sleep()` khác `wait()` ra sao?
+Dòng `t.run()` là lời gọi method bình thường, chạy xong thì `t` vẫn ở `NEW`. Vì thế `start()` ngay sau đó vẫn hợp lệ.
 
-| | `sleep` | `wait` |
-|---|---|---|
-| Giữ lock | có | nhả lock |
-| Gọi ở đâu | bất kỳ đâu | trong `synchronized` |
-| Thức dậy | hết giờ | `notify` hoặc hết giờ |
+## 3. Ngủ mà vẫn giữ lock
+
+Gọi `Thread.sleep(1000)` trong khối `synchronized` thì cả giây đó không ai vào được, vì `sleep` không nhả lock. `lock.wait()` thì nhả lock rồi mới chờ, tới khi có `notify` hoặc hết giờ. Đổi lại, `wait` chỉ gọi được khi đang giữ lock của chính object đó. Chờ một điều kiện do thread khác tạo ra thì dùng `wait`.
 
 ## Câu hỏi nối tiếp
 
-- **Có mấy cách tạo thread?** `extends Thread`, `Runnable`, `Callable`; thực tế nên đưa `Runnable` cho executor.
-- **Thread chờ I/O socket ở trạng thái nào?** `RUNNABLE`, vì JVM không phân biệt chờ I/O.
-- **Bẫy:** "`run()` cũng chạy song song." Nó chỉ chạy trên thread đang gọi.
+- **Có mấy cách tạo thread?** Kế thừa `Thread`, hoặc đưa `Runnable` cho `Thread`. Đi làm thường đưa `Runnable`, `Callable` cho executor.
+- **Thread chờ I/O socket ở trạng thái nào?** Platform thread hiện `RUNNABLE`, vì JVM không biết nó đang chờ trong lời gọi của OS.
+- **Bẫy:** Gõ nhầm `run()` thì code vẫn chạy và ra kết quả đúng, chỉ là tuần tự. Không có lỗi nào báo cho bạn biết.

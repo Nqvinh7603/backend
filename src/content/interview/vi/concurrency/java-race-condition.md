@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Race condition** là khi **kết quả phụ thuộc vào thứ tự xen kẽ** của các thread cùng đọc ghi một dữ liệu. **`count++` là ba bước** đọc–cộng–ghi, nên hai thread có thể cùng ghi 6.
+Race condition là khi kết quả tuỳ vào thread nào chạy trước. `count++` gồm đọc, cộng, ghi, nên hai thread cùng đọc 5 thì cùng ghi 6.
 
 ```mermaid
 flowchart TD
@@ -40,25 +40,24 @@ flowchart TD
 2. Một JVM: Atomic hoặc lock.
 3. Nhiều instance: nguyên tử ở database.
 
-## 1. Hai dạng race hay gặp?
+## 1. Hai lần tăng, `count` chỉ lên 6
 
-Giống hai người cùng xem kho còn 1 cái, cùng bán, kho thành -1.
+`count` đang là 5. Thread 1 đọc 5, chưa kịp ghi thì thread 2 cũng đọc 5. Cả hai cộng 1 rồi ghi 6, thế là mất một lần tăng. Đổi `count` sang `AtomicInteger` rồi gọi `incrementAndGet()` thì ba bước thành một.
 
-- **Đọc–sửa–ghi**: `count++`.
-- **Kiểm-rồi-làm**: `if (!map.containsKey(k)) map.put(k, v)`; giữa hai bước, thread khác chen vào.
+Dạng thứ hai là kiểm rồi mới làm: `if (!map.containsKey(k)) map.put(k, v)`. Kiểm xong, chưa kịp `put` thì thread khác đã `put` trước. Với `ConcurrentHashMap`, gọi `putIfAbsent` để gộp hai bước.
 
-## 2. Ghép hai thao tác Atomic có an toàn không?
+## 2. Đã dùng Atomic mà kho vẫn âm
 
-Không. Từng lời gọi an toàn, nhưng khoảng giữa hai lời gọi vẫn bị chen.
+Kho còn 1, hai thread cùng gọi `get()` và cùng thấy lớn hơn 0, rồi cùng trừ. Kho thành -1. Từng lời gọi thì an toàn, khoảng hở nằm giữa hai lời gọi.
 
 ```java
 if (stock.get() > 0) stock.decrementAndGet();   // race giữa get và decrement
 stock.updateAndGet(s -> s > 0 ? s - 1 : s);     // một bước nguyên tử
 ```
 
-## 3. Chạy nhiều instance thì sao?
+## 3. Lên ba instance thì lock trong Java hết tác dụng
 
-`synchronized` và Atomic chỉ có tác dụng trong một JVM. Ba instance là ba bộ nhớ riêng, nên phải để database làm nguyên tử.
+Mỗi instance là một JVM có bộ nhớ riêng, nên `synchronized` ở máy này không cản được máy kia. Chỗ chung duy nhất là database, vậy để database vừa kiểm vừa trừ trong một câu:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;
@@ -67,6 +66,6 @@ UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;
 
 ## Câu hỏi nối tiếp
 
-- **Phát hiện race thế nào?** Test chạy song song nhiều lần, công cụ như jcstress; review code tìm kiểm-rồi-làm.
+- **Phát hiện race thế nào?** Đọc code tìm chỗ kiểm-rồi-làm, chạy test song song nhiều lần, hoặc dùng jcstress. Test xanh chưa chứng minh được là hết race.
 - **Nhiều biến phải đổi cùng lúc?** Dùng `synchronized` hoặc lock bao cả nhóm.
-- **Bẫy:** "Có `synchronized` là an toàn khi scale nhiều instance." Lock trong JVM không chặn được instance khác.
+- **Bẫy:** Trả lời `synchronized` cho bài trừ kho rồi dừng ở đó. Chạy hai instance là bán quá số lượng ngay.

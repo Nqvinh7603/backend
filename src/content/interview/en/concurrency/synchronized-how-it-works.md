@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Every Java object has a **monitor** (lock). `synchronized` **takes the lock** on entry and **releases it** on exit, even on an exception. It gives **one thread at a time** and **visibility of changes**.
+Every Java object has a monitor, which is a lock. `synchronized` takes it on entry and releases it on exit, even on an exception. The next thread to enter sees everything the previous one changed.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Lock on a `private final Object`.
 3. Always `wait` inside a `while` loop.
 
-## 1. What does each form lock on?
+## 1. Thread 1 is inside `a()`, and thread 2 still gets into `b()`
 
-Like changing rooms: whoever holds a room's key is the only one in that room, while other rooms stay in use.
+A lock belongs to an object, so to know whether two threads block each other, look at which object each one locks:
 
 | Form | Locks on |
 |---|---|
@@ -51,13 +51,15 @@ Like changing rooms: whoever holds a room's key is the only one in that room, wh
 | `static synchronized void b()` | the `Class` object |
 | `synchronized (lock) { }` | `lock` |
 
-So `a()` and `b()` don't block each other: they use two different locks.
+`a()` locks the instance and `b()` locks the `Class` object. Those are two locks, so both can run at once. If both change the same `static` field, that field is effectively unprotected. Two different instances calling `a()` don't block each other either.
 
-## 2. Which object should you lock on?
+## 2. Outside code can hold your lock
 
-A `private final Object lock = new Object()` field. Locking on `this` lets outside code lock the same object and cause surprise contention.
+If you lock on `this`, anyone with a reference can write `synchronized (service) { ... }`, and your methods wait for as long as they hold it. Declare `private final Object lock = new Object()` and lock on that, and only code in the class can reach it.
 
-## 3. How are `wait`/`notify` used?
+## 3. Waiting on an empty queue
+
+A consumer holds the lock and finds the queue empty. It has to let go of the lock before another thread can add anything, and that is what `wait()` does.
 
 ```java
 synchronized (lock) {
@@ -66,8 +68,10 @@ synchronized (lock) {
 }
 ```
 
+It is a `while` because another thread may have taken the item by the time this one wakes. With an `if`, `poll()` would return `null`.
+
 ## Follow-up questions
 
-- **Is `synchronized` slow?** Uncontended it's very cheap; only heavy contention is a concern.
+- **Is `synchronized` slow?** With no competition it's very cheap. Worry when many threads wait for one lock.
 - **Can a thread re-enter a lock it holds?** Yes, `synchronized` is reentrant.
-- **Trap:** "A static and an instance `synchronized` method block each other." They lock two different objects.
+- **Trap:** Putting `synchronized` on the writing methods and leaving the reading ones bare. A reader that never takes the lock may see an old value.

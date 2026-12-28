@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Process** là chương trình đang chạy với **bộ nhớ riêng**; **thread** là luồng chạy **bên trong process**, **chung heap** nhưng **riêng stack**.
+Process là chương trình đang chạy, có bộ nhớ riêng. Thread là luồng chạy bên trong process: các thread chung heap, mỗi thread một stack riêng.
 
 ```mermaid
 flowchart TD
@@ -42,27 +42,24 @@ flowchart TD
 2. Thread rẻ hơn nhưng phải đồng bộ.
 3. Concurrency khác parallelism.
 
-## 1. Process và thread khác nhau ở đâu?
+## 1. Gõ `java -jar app.jar` hai lần
 
-Giống công ty và nhân viên: mỗi công ty (process) có văn phòng riêng; nhân viên (thread) cùng công ty dùng chung kho tài liệu (heap) nhưng mỗi người có bàn riêng (stack).
+Hệ điều hành tạo hai process, mỗi cái một JVM. Biến `static` bên này đổi thì bên kia không hay biết, muốn nói chuyện phải qua socket hay một kiểu IPC khác.
 
-| | Process | Thread |
-|---|---|---|
-| Bộ nhớ | riêng, OS cô lập | chung heap, riêng stack |
-| Giao tiếp | IPC, socket | đọc ghi biến chung |
-| Chi phí tạo | cao | thấp hơn |
+Bên trong mỗi JVM có nhiều thread. Hai thread cùng sửa một `List` trên heap thì phải đồng bộ. Biến cục bộ nằm trên stack riêng, thread khác không đụng tới được.
 
-## 2. Thread Java nằm ở đâu?
+Trong cùng một app thì dùng thread cho rẻ; tách process khi cần bên này sập mà bên kia vẫn sống.
 
-Một JVM là một process. Mỗi platform thread ứng với một OS thread (~1 MB stack); virtual thread thì do JVM quản lý, chạy trên vài thread thật.
+## 2. Thread của Java và thread của hệ điều hành
 
-## 3. Concurrency khác parallelism thế nào?
+Mỗi platform thread ứng với một OS thread, stack mặc định khoảng 1 MB trên Linux 64-bit. Virtual thread thì do JVM quản lý, rất nhiều cái chạy trên vài OS thread.
 
-- **Concurrency**: nhiều việc cùng tiến triển, có thể xen kẽ trên một core (một người nấu nhiều món, đảo qua lại).
-- **Parallelism**: nhiều việc chạy thật sự cùng lúc trên nhiều core (nhiều đầu bếp).
+## 3. Một core vẫn chạy được hai việc
+
+Trên máy một core, hai thread thay nhau chạy từng quãng ngắn nên việc nào cũng tiến lên. Đó là concurrency. Thêm core thứ hai để hai thread chạy đúng cùng một thời điểm thì mới là parallelism. Web server chờ DB nhiều hưởng lợi từ concurrency ngay cả khi ít core; nén video thì cần thêm core thật.
 
 ## Câu hỏi nối tiếp
 
-- **Context switch tốn gì?** Lưu và nạp lại thanh ghi, cache bị nguội; giữa thread rẻ hơn giữa process nhưng không miễn phí.
-- **Một thread crash có làm chết JVM không?** Exception chỉ kết thúc thread đó; lỗi native thì có thể làm chết cả process.
-- **Bẫy:** "Hai thread có vùng nhớ riêng nên không cần đồng bộ." Chúng chung heap, nên dữ liệu chung phải đồng bộ.
+- **Context switch tốn gì?** Lưu và nạp lại thanh ghi, cache bị nguội. Giữa hai thread cùng process thì rẻ hơn giữa hai process.
+- **Một thread crash có làm chết JVM không?** Exception chỉ kết thúc thread đó; lỗi trong code native có thể kéo cả process chết theo.
+- **Bẫy:** Thấy mỗi thread có stack riêng rồi kết luận khỏi cần đồng bộ. Object vẫn nằm trên heap chung, hai thread cùng sửa là sai dữ liệu.

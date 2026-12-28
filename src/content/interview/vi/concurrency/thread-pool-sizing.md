@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Việc nặng CPU**: khoảng **số core**. **Việc chờ I/O**: theo **Little's Law**, số thread ≈ request mỗi giây × thời gian mỗi request. Rồi giới hạn theo **tài nguyên phía sau**.
+Việc nặng CPU thì lấy khoảng bằng số core. Việc chờ I/O thì tính theo Little's Law: request mỗi giây × thời gian mỗi request, rồi so với DB pool phía sau.
 
 ```mermaid
 flowchart TD
@@ -37,28 +37,26 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Pool không lớn hơn được pool DB.
+1. DB pool là trần, thêm thread không vượt được.
 2. Queue có giới hạn, chính sách từ chối rõ.
 3. Chỉnh bằng load test.
 
-## 1. Tính thử một ví dụ?
+## 1. 200 request mỗi giây cần 10 thread
 
-Giống quán có 10 bàn (10 kết nối DB): thuê 100 bồi bàn thì 90 người chỉ đứng chờ bàn trống.
+Mỗi request giữ connection 50 ms. Lấy 200 × 0,05 ra 10 thread bận cùng lúc, thêm 50% dự phòng là 15.
 
-- 200 request/s × 0,05 s = **10** thread bận, thêm dư 50% là 15.
-- Hikari chỉ có **10** kết nối, nên thread thứ 11 trở đi chỉ xếp hàng chờ kết nối.
-- Tăng pool lên 100 không tăng throughput, chỉ thêm thread chờ.
+Giờ nhìn xuống Hikari: có 10 connection, mỗi cái phục vụ 20 request một giây, tổng cộng đúng 200. Tăng pool lên 100 thread thì vẫn 200 request mỗi giây, 90 thread đứng chờ connection. Thứ cần sửa là câu query 50 ms hoặc số connection.
 
-## 2. Vì sao tránh `Executors.newFixedThreadPool`?
+## 2. Queue của `newFixedThreadPool` không có đáy
 
-Hàng đợi không giới hạn: tải cao thì task dồn mãi, bộ nhớ phình và latency tăng mà không ai biết. Dùng `ThreadPoolExecutor` với queue có giới hạn và chính sách từ chối.
+`Executors.newFixedThreadPool(15)` dùng hàng đợi không giới hạn. Task tới nhanh hơn xử lý thì cứ dồn lại, không có lỗi nào cho tới khi `OutOfMemoryError`. Tự tạo `ThreadPoolExecutor` với `ArrayBlockingQueue` có cỡ cụ thể và chính sách từ chối. `CallerRunsPolicy` bắt người gọi tự làm nên tải vào chậm lại; `AbortPolicy` ném lỗi ngay.
 
-## 3. Container ảnh hưởng thế nào?
+## 3. Container 2 CPU mà chạy 8 thread tính toán
 
-Giới hạn CPU của container làm thread bị "bóp" theo từng đợt: CPU trung bình thấp mà p99 tăng vọt. Đặt số thread CPU theo số core container được cấp.
+Kubernetes tính giới hạn CPU theo chu kỳ 100 ms, nên 2 CPU là 200 ms CPU mỗi chu kỳ. Node có đủ core thì 8 thread tiêu hết trong 25 ms rồi cả container đứng 75 ms. Request rơi vào quãng đó bị chậm, p99 vọt lên. Việc nặng CPU thì đặt số thread theo CPU của container, ở đây là 2.
 
 ## Câu hỏi nối tiếp
 
-- **Vận hành pool thế nào?** Đo queue size, thời gian chờ, số task bị từ chối.
-- **Tách pool theo loại việc?** Có (bulkhead): việc chậm không ăn hết thread của việc nhanh.
-- **Bẫy:** "Pool càng lớn càng nhanh." Thread thừa chỉ tranh nhau tài nguyên phía sau.
+- **Vận hành pool thế nào?** Đo độ dài queue, thời gian chờ trong queue và số task bị từ chối.
+- **Có tách pool theo loại việc không?** Có (bulkhead), để việc chậm không ăn hết thread của việc nhanh.
+- **Bẫy:** Thấy chậm là tăng số thread. Nếu nghẽn ở DB thì chỉ có thêm người xếp hàng, đo thời gian chờ connection trước đã.

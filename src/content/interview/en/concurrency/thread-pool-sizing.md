@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**CPU-heavy work**: about **the number of cores**. **I/O-waiting work**: by **Little's Law**, threads ≈ requests per second × time per request. That's only **a starting point**: cap it by **the resources behind it**.
+For CPU-heavy work, use about as many threads as cores. For work that waits on I/O, use Little's Law: requests per second × time per request, then compare with the DB pool behind it.
 
 ```mermaid
 flowchart TD
@@ -37,28 +37,26 @@ flowchart TD
 
 **3 points to say:**
 
-1. The pool can't exceed the DB pool.
+1. The DB pool is the ceiling; more threads can't raise it.
 2. A bounded queue with a clear rejection policy.
 3. Tune it with load tests.
 
-## 1. Let's work an example.
+## 1. 200 requests per second need 10 threads
 
-Like a restaurant with 10 tables (10 DB connections): hire 100 waiters and 90 of them just stand around waiting for a table.
+Each request holds a connection for 50 ms. Multiply 200 by 0.05 and you get 10 threads busy at once; with 50% headroom, 15.
 
-- 200 requests/s × 0.05 s = **10** busy threads, plus 50% headroom is 15.
-- Hikari has only **10** connections, so thread 11 onward just queue for a connection.
-- Growing the pool to 100 adds no throughput, only more waiting threads.
+Now look at Hikari: 10 connections, each serving 20 requests a second, which is exactly 200. Raise the pool to 100 threads and you still get 200 requests per second, with 90 threads waiting for a connection. What needs fixing is the 50 ms query or the number of connections.
 
-## 2. Why avoid `Executors.newFixedThreadPool`?
+## 2. The queue in `newFixedThreadPool` has no limit
 
-Its queue is unbounded: under load tasks pile up, memory grows and latency rises silently. Use a `ThreadPoolExecutor` with a bounded queue and a rejection policy.
+`Executors.newFixedThreadPool(15)` uses an unbounded queue. When tasks arrive faster than they finish they pile up, and nothing fails until an `OutOfMemoryError`. Build a `ThreadPoolExecutor` yourself, with an `ArrayBlockingQueue` of a set size and a rejection policy. `CallerRunsPolicy` makes the caller do the work, which slows the incoming load; `AbortPolicy` throws right away.
 
-## 3. How do containers affect it?
+## 3. Eight computing threads in a 2-CPU container
 
-A container's CPU limit throttles threads in bursts: average CPU looks low while p99 spikes. Size CPU threads by the cores the container actually gets.
+Kubernetes enforces the CPU limit in 100 ms periods, so 2 CPUs means 200 ms of CPU time per period. On a node with enough cores, 8 threads burn that in 25 ms and the whole container then stops for 75 ms. Requests caught in that gap are much slower, and p99 jumps. For CPU-heavy work, size the pool by the container's CPUs, here 2.
 
 ## Follow-up questions
 
-- **How do you operate a pool?** Measure queue size, wait time and rejected tasks.
-- **Separate pools per kind of work?** Yes (bulkhead): slow work can't eat all the threads of fast work.
-- **Trap:** "A bigger pool is always faster." Extra threads just fight over the resources behind them.
+- **How do you operate a pool?** Measure queue length, time spent in the queue and rejected tasks.
+- **Separate pools per kind of work?** Yes (bulkhead), so slow work can't eat all the threads of fast work.
+- **Trap:** Adding threads because things are slow. If the DB is the bottleneck you only lengthen the line, so measure the connection wait time first.

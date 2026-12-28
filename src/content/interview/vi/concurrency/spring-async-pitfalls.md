@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`@Async` chạy qua proxy**: gọi `this.method()` trong cùng class **không qua proxy nên chạy đồng bộ**. Lỗi của method `void` **người gọi không biết**, và **transaction không đi theo**.
+`@Async` chạy nhờ proxy bọc quanh bean. Gọi `this.method()` thì không qua proxy nên chạy đồng bộ. Lỗi và transaction cũng không đi theo sang thread mới.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `void` cần `AsyncUncaughtExceptionHandler`.
 3. Task có thể chạy trước khi commit.
 
-## 1. Vì sao `@Async` vẫn chạy đồng bộ?
+## 1. Log gửi mail vẫn ghi thread `http-nio-8080-exec-1`
 
-Giống gửi thư qua bưu điện (proxy) thì mới có người chuyển giúp; tự đưa tay cho người ngồi cạnh thì không qua bưu điện.
+Nếu `@Async` có tác dụng, tên thread phải là `task-1`, tiền tố mặc định của Spring Boot. Thấy tên thread của Tomcat nghĩa là mail đang gửi ngay trong request, và người dùng đang phải chờ.
 
 ```java
 public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đồng bộ
@@ -50,19 +50,18 @@ public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đ�
 // sửa: tách sendEmail sang EmailService và inject vào
 ```
 
-Ngoài ra method không được `private`, `static` hay `final`, bean do Spring tạo, và có `@EnableAsync`.
+Tách rồi mà vẫn đồng bộ thì kiểm tiếp: đã có `@EnableAsync` chưa, bean có do Spring tạo không, method có `private`, `static` hay `final` không.
 
-## 2. Exception đi đâu?
+## 2. Mail lỗi mà API vẫn trả 200
 
-- Method `void`: lỗi vào `AsyncUncaughtExceptionHandler`, mặc định chỉ log.
-- Muốn người gọi xử lý lỗi thì trả `CompletableFuture<T>`.
+Với method `void`, exception rơi vào `AsyncUncaughtExceptionHandler`, mặc định chỉ ghi một dòng log. Người gọi đã đi tiếp từ lâu. Cần biết kết quả thì trả `CompletableFuture<T>`; còn không thì tự viết handler để đếm lỗi và cảnh báo.
 
-## 3. Transaction có đi theo không?
+## 3. Gửi mail cho đơn hàng chưa commit
 
-Không. Task chạy trên thread khác, có thể chạy **trước khi transaction commit** nên không thấy dữ liệu mới. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
+`placeOrder()` lưu đơn rồi gọi `emailService.sendEmail(orderId)` khi transaction còn mở. Thread kia không dùng chung transaction, nên tìm đơn có thể không thấy. Phát event rồi nghe bằng `@TransactionalEventListener(phase = AFTER_COMMIT)` thì mail chỉ gửi sau khi commit. App chết đúng lúc đó vẫn mất mail; việc không được phép mất thì dùng outbox.
 
 ## Câu hỏi nối tiếp
 
 - **Chạy trên executor nào?** Spring Boot cấu hình sẵn `ThreadPoolTaskExecutor`; nên đặt pool riêng có giới hạn cho từng loại việc.
 - **`SecurityContext` có sang thread mới không?** Không tự sang; dùng `DelegatingSecurityContextAsyncTaskExecutor`.
-- **Bẫy:** "Method `void` không chạy async được." Nó vẫn async, chỉ là người gọi không thấy lỗi.
+- **Bẫy:** Đổi kiểu trả về từ `void` sang `CompletableFuture` để "cho nó async". Method `void` vẫn async được; còn gọi qua `this` thì đổi kiểu gì cũng vẫn đồng bộ.

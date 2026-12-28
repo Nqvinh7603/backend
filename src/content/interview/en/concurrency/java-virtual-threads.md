@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A virtual thread is **a cheap thread managed by the JVM**: on blocking I/O it **gives its real thread back** for other work. It raises **how many I/O-waiting requests run at once**; it does **not** make each request faster.
+A virtual thread is a cheap thread managed by the JVM. On blocking I/O it hands its real thread to other work. More requests can wait at the same time, but no single request gets faster.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Limit resources with a `Semaphore`.
 3. CPU-heavy work is not faster.
 
-## 1. What is a virtual thread?
+## 1. 200 threads stuck on a slow API
 
-Like a restaurant: a platform thread is one waiter per table, standing idle while guests read the menu; a virtual thread is a waiter who serves other tables meanwhile.
+Tomcat allows 200 threads by default. If every request waits one second for a partner API, the server handles just 200 requests per second while the CPU sits almost idle. A virtual thread gives its real thread (the carrier) back while it waits, so a few carriers can serve thousands of waiting requests.
 
 ```java
 try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -50,23 +50,20 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-## 2. What does it help with, and what not?
+They are so cheap to create that each task gets its own and throws it away afterwards.
 
-| Work | Benefit? |
-|---|---|
-| Many requests waiting on DB, APIs | yes, more served at once |
-| A single request | not faster |
-| CPU-heavy computation | no |
-| DB connection pool | size unchanged |
+## 2. Ten Hikari connections still mean ten queries
 
-## 3. Traps when switching?
+After the switch, the bottleneck moves down to the DB. With 10 connections in Hikari only 10 queries run at once; the 11th request waits, and times out if it waits too long. The old 200 threads were quietly limiting load for you. Now you have to put a `Semaphore` in front of any API or resource that has a limit.
 
-- A 10-connection DB pool still allows only 10 queries at once; the rest wait.
-- Large `ThreadLocal`s multiply across thousands of threads.
-- `synchronized` pinning the carrier was fixed in JDK 24; use Java 25 LTS.
+CPU-heavy work such as resizing images gains nothing, since the number of cores is the same.
+
+## 3. What to check before turning it on
+
+A `ThreadLocal` holding a large object is multiplied across thousands of threads. On Java 21, waiting on I/O inside a `synchronized` block also pins the carrier. JDK 24 fixed that, so run on Java 25 LTS.
 
 ## Follow-up questions
 
 - **Enabling it in Spring Boot?** `spring.threads.virtual.enabled=true`.
-- **Still need `CompletableFuture`?** Less; mainly for non-blocking pipelines or APIs that already return a CF.
-- **Trap:** "Virtual threads make requests faster." They serve more requests at once; they don't cut the DB wait.
+- **Still need `CompletableFuture`?** Less often. Plain blocking calls are easier to read; keep it for combining several results or when a library already returns one.
+- **Trap:** Promising lower latency. A 50 ms query still takes 50 ms; only the number of requests waiting at once goes up.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai là **khoá vào lại được** (reentrant). **`synchronized`** gọn, tự nhả khoá; **`ReentrantLock`** thêm **`tryLock` có timeout**, ngắt được, công bằng, đổi lại **phải tự `unlock()`**.
+Cả hai đều cho một thread vào một lúc và vào lại được. `synchronized` tự nhả khoá. `ReentrantLock` có thêm timeout, ngắt được khi chờ, xếp hàng công bằng, nhưng phải tự `unlock()`.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `unlock()` luôn trong `finally`.
 3. Đọc nhiều ghi ít: `ReadWriteLock`.
 
-## 1. `tryLock` giúp gì?
+## 1. Chờ khoá tối đa 100 ms rồi trả lỗi
 
-Giống chờ thang máy: `synchronized` đứng chờ mãi; `tryLock` chờ tối đa 100 ms, quá thì đi cầu thang (trả lỗi) thay vì kẹt.
+Một thread đang giữ khoá thì gọi API ngoài và treo ở đó. Nếu các thread khác chờ bằng `synchronized`, chúng chờ mãi, request dồn lại tới khi hết thread. `tryLock` cho bạn đường lui:
 
 ```java
 if (lock.tryLock(100, MILLISECONDS)) {
@@ -51,21 +51,22 @@ if (lock.tryLock(100, MILLISECONDS)) {
 } else throw new BusyException();
 ```
 
-## 2. Hai loại khác nhau ở đâu?
+Quá 100 ms thì người dùng nhận lỗi "đang bận" và thử lại được.
 
-| | `synchronized` | `ReentrantLock` |
-|---|---|---|
-| Timeout | không | `tryLock` |
-| Ngắt khi đang chờ | không | `lockInterruptibly` |
-| Công bằng | không | tuỳ chọn |
-| Tự nhả | có | phải `unlock()` |
+## 2. Phần còn lại của `ReentrantLock`
 
-## 3. Khi nào dùng `ReadWriteLock`?
+`lockInterruptibly()` cho phép ngắt một thread đang chờ khoá, còn chờ `synchronized` thì interrupt không kéo ra được. `new ReentrantLock(true)` cho ai chờ lâu nhất vào trước, đổi lại thông lượng giảm.
 
-Khi đọc chiếm đa số: nhiều thread đọc cùng lúc, ghi thì độc quyền. Không nâng cấp được từ khoá đọc lên khoá ghi.
+Không cần mấy thứ này thì cứ viết `synchronized`. Ra khỏi khối là nhả khoá, kể cả khi có exception, nên không có gì để quên.
+
+## 3. Bảng giá đọc liên tục, lâu lâu mới sửa
+
+Các thread chỉ đọc thì đâu cần chặn nhau. `ReentrantReadWriteLock` cho nhiều thread đọc cùng lúc, còn ghi thì một mình. Đang giữ khoá đọc mà xin khoá ghi là thread tự treo, phải nhả khoá đọc trước.
+
+`StampedLock` có thêm kiểu đọc lạc quan: đọc mà không khoá, xong gọi `validate(stamp)`, nếu có người vừa ghi thì đọc lại. Nó không reentrant và khó viết đúng, nên chỉ dùng khi đo thấy khoá đọc là chỗ nghẽn.
 
 ## Câu hỏi nối tiếp
 
-- **`StampedLock` khác gì?** Có đọc lạc quan (không khoá, kiểm lại sau), nhưng không reentrant.
 - **Quên `unlock()` thì sao?** Khoá bị giữ mãi, các thread khác kẹt.
-- **Bẫy:** "`synchronized` chờ được tối đa N ms." Nó chờ vô hạn; cần timeout thì dùng `tryLock`.
+- **`ReentrantLock` có nhanh hơn không?** Đừng chọn vì tốc độ. Chọn khi cần `tryLock`, ngắt hoặc công bằng.
+- **Bẫy:** Gọi `tryLock` mà bỏ qua kết quả `false`. Code vẫn chạy vào phần sửa dữ liệu khi chưa có khoá, rồi `unlock()` ném `IllegalMonitorStateException`.

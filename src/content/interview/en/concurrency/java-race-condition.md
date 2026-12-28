@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **race condition** is when **the result depends on how threads interleave** while reading and writing the same data. **`count++` is three steps**, read–add–write, so two threads can both write 6.
+A race condition is when the result depends on which thread gets there first. `count++` is a read, an add and a write, so two threads that both read 5 both write 6.
 
 ```mermaid
 flowchart TD
@@ -40,25 +40,24 @@ flowchart TD
 2. One JVM: Atomic or a lock.
 3. Many instances: make it atomic in the database.
 
-## 1. What are the two common forms?
+## 1. Two increments, and `count` only reaches 6
 
-Like two clerks both seeing 1 item in stock, both selling it, leaving stock at -1.
+`count` is 5. Thread 1 reads 5, and before it writes, thread 2 reads 5 as well. Both add 1 and write 6, so one increment is lost. Make `count` an `AtomicInteger` and call `incrementAndGet()`, and the three steps become one.
 
-- **Read–modify–write**: `count++`.
-- **Check-then-act**: `if (!map.containsKey(k)) map.put(k, v)`; another thread slips in between.
+The second form checks first and acts later: `if (!map.containsKey(k)) map.put(k, v)`. Another thread can `put` after your check and before your own `put`. On a `ConcurrentHashMap`, `putIfAbsent` joins the two steps.
 
-## 2. Are two Atomic calls together safe?
+## 2. Stock goes negative even with Atomic
 
-No. Each call is safe, but another thread can slip in between them.
+One item is left. Two threads call `get()`, both see a number above 0, and both decrement. Stock is now -1. Each call is safe; the gap is between the calls.
 
 ```java
 if (stock.get() > 0) stock.decrementAndGet();   // race between get and decrement
 stock.updateAndGet(s -> s > 0 ? s - 1 : s);     // one atomic step
 ```
 
-## 3. What about running several instances?
+## 3. With three instances, a Java lock no longer helps
 
-`synchronized` and Atomic only work inside one JVM. Three instances are three separate memories, so let the database do it atomically.
+Each instance is a JVM with its own memory, so `synchronized` on one machine can't hold back another. The only thing they share is the database, so let it check and decrement in a single statement:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;
@@ -67,6 +66,6 @@ UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;
 
 ## Follow-up questions
 
-- **How do you find races?** Run tests in parallel many times, tools like jcstress; review code for check-then-act.
+- **How do you find races?** Read the code for check-then-act, run tests in parallel many times, or use jcstress. A green test doesn't prove the race is gone.
 - **Several variables must change together?** Use `synchronized` or a lock around the whole group.
-- **Trap:** "`synchronized` keeps you safe when scaling out." A JVM lock can't stop another instance.
+- **Trap:** Answering the stock question with `synchronized` and stopping there. Run two instances and you oversell.

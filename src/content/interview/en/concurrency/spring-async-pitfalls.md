@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@Async` works through a proxy**: calling `this.method()` in the same class **skips the proxy, so it runs synchronously**. Errors from a `void` method **never reach the caller**, and **the transaction doesn't carry over**.
+`@Async` works through a proxy around the bean. Calling `this.method()` skips the proxy, so it runs synchronously. Errors and the transaction don't follow the work across threads either.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `void` needs an `AsyncUncaughtExceptionHandler`.
 3. The task may run before the commit.
 
-## 1. Why does `@Async` still run synchronously?
+## 1. The email log still says `http-nio-8080-exec-1`
 
-Like mailing a letter: only going through the post office (the proxy) gets it delivered for you; handing it to the person next to you skips the post office.
+If `@Async` were working, the thread would be called `task-1`, Spring Boot's default prefix. A Tomcat thread name means the email is being sent inside the request, with the user waiting for it.
 
 ```java
 public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchronously
@@ -50,19 +50,18 @@ public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchr
 // fix: move sendEmail into an injected EmailService
 ```
 
-The method must also not be `private`, `static` or `final`, the bean must be created by Spring, and `@EnableAsync` must be on.
+Still synchronous after moving it? Check that `@EnableAsync` is on, that Spring created the bean, and that the method isn't `private`, `static` or `final`.
 
-## 2. Where do exceptions go?
+## 2. The email failed and the API still returned 200
 
-- A `void` method: the error goes to `AsyncUncaughtExceptionHandler`, which only logs by default.
-- For the caller to handle errors, return `CompletableFuture<T>`.
+For a `void` method the exception goes to `AsyncUncaughtExceptionHandler`, which by default only writes a log line. The caller moved on long ago. If it needs the outcome, return `CompletableFuture<T>`; otherwise write your own handler that counts failures and raises an alert.
 
-## 3. Does the transaction carry over?
+## 3. An email for an order that isn't committed yet
 
-No. The task runs on another thread and may run **before the transaction commits**, so it doesn't see the new data. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
+`placeOrder()` saves the order and calls `emailService.sendEmail(orderId)` while its transaction is still open. The other thread doesn't share that transaction, so it may not find the order. Publish an event and listen with `@TransactionalEventListener(phase = AFTER_COMMIT)`, and the email goes out only after the commit. If the app dies right then, the email is still lost; for work you can't lose, use an outbox.
 
 ## Follow-up questions
 
 - **Which executor runs it?** Spring Boot preconfigures a `ThreadPoolTaskExecutor`; give each kind of work its own bounded pool.
 - **Does `SecurityContext` reach the new thread?** Not by itself; use `DelegatingSecurityContextAsyncTaskExecutor`.
-- **Trap:** "A `void` method can't run async." It still runs async; the caller just doesn't see its errors.
+- **Trap:** Changing the return type from `void` to `CompletableFuture` to "make it async". A `void` method can run async already, and a call through `this` stays synchronous whatever it returns.
