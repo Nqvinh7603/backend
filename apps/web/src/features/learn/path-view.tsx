@@ -3,9 +3,8 @@
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
-import { Button } from "@/components/ui/button";
 import { techStyle } from "@/features/interview/tech-logo";
 import { TopicArt } from "@/features/interview/topic-art";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
@@ -16,16 +15,16 @@ import { cn } from "@/lib/utils";
 import { EntryChooser } from "./entry-chooser";
 import { pathProgress } from "./path";
 import { learnStrings } from "./strings";
-import { lessonPath, PATH_HOME, type LessonInfo, type StageInfo } from "./types";
+import { lessonPath, PATH_HOME, type LessonInfo, type NextStageInfo, type NextStepInfo, type StageInfo } from "./types";
 import "@/features/roadmap/roadmap.css";
 import "./learn.css";
 
 type Text = ReturnType<typeof learnStrings>["path"];
 
-// Lộ trình học từ số 0 (/roadmap/). Đầu trang: bài nên học tiếp (một nút) và ba lối vào cho người chưa biết mình nên bắt đầu ở đâu.
-// Dưới là sáu chặng; chặng đang học mở sẵn, hay mở theo #id. Tiến độ đọc từ kho trên máy sau hydrate, nên trang tĩnh giống nhau cho mọi người.
+// Lộ trình (/roadmap/): sáu chặng từ số 0, rồi sáu chặng lên Middle và Senior. Đầu trang: bài nên học tiếp (một nút) và ba lối vào cho người chưa biết mình nên bắt đầu ở đâu.
+// Chặng đang học mở sẵn, hay mở theo #id. Tiến độ đọc từ kho trên máy sau hydrate, nên trang tĩnh giống nhau cho mọi người.
 // legacyIds: #chặng của lộ trình ôn phỏng vấn cũ (tới 27/12/2026 cũng ở /roadmap/), gặp thì đưa sang trang mới của nó.
-export function PathView({ locale, stages, legacyIds }: { locale: Locale; stages: StageInfo[]; legacyIds: string[] }) {
+export function PathView({ locale, stages, nextStages, legacyIds }: { locale: Locale; stages: StageInfo[]; nextStages: NextStageInfo[]; legacyIds: string[] }) {
   const text = learnStrings(locale).path;
   const store = useProgress();
   const lessons = useHydrated() ? store.lessons : undefined;
@@ -37,13 +36,14 @@ export function PathView({ locale, stages, legacyIds }: { locale: Locale; stages
     if (legacyIds.includes(hash)) router.replace(localePath(locale, `${INTERVIEW_ROADMAP_PATH}#${hash}`));
   }, [hash, legacyIds, locale, router]);
 
-  const target = stages.some((stage) => stage.id === hash) ? hash : (progress.next?.stage.id ?? stages[0].id);
+  const isStage = [...stages, ...nextStages].some((stage) => stage.id === hash);
+  const target = isStage ? hash : (progress.next?.stage.id ?? nextStages[0].id);
   const isOpen = (id: string) => toggled[id] ?? id === target;
   const open = (id: string, value: boolean) => setToggled((prev) => ({ ...prev, [id]: value }));
 
   return (
     <StagePage>
-      <PageStage labelledBy="path-title" aside={<NextLesson locale={locale} text={text} progress={progress} />} below={<EntryChooser locale={locale} stages={stages} headingLevel="h2" onChoose={(id) => open(id, true)} />}>
+      <PageStage labelledBy="path-title" aside={<NextLesson locale={locale} text={text} progress={progress} after={nextStages[0]} />} below={<EntryChooser locale={locale} stages={stages} headingLevel="h2" onChoose={(id) => open(id, true)} />}>
         <StageTitle id="path-title" title={text.title} lead={text.lead} />
         <p className="mt-6 text-item text-foreground tabular-nums">{text.done(progress.done, progress.total)}</p>
         <p className="guest-only mt-1 max-w-[36rem] text-ui text-muted-foreground">
@@ -54,33 +54,45 @@ export function PathView({ locale, stages, legacyIds }: { locale: Locale; stages
         </p>
       </PageStage>
       <StageBody>
-        <ol aria-label={text.path} className="grid gap-3">
+        <h2 className="mb-4 text-title font-semibold text-balance text-foreground">{text.firstPart}</h2>
+        <ol aria-label={text.firstPart} className="grid gap-3">
           {stages.map((stage) => (
             <StageItem key={stage.id} locale={locale} text={text} stage={stage} tally={progress.byStage[stage.id]} isCurrent={progress.done > 0 && progress.next?.stage.id === stage.id} isOpen={isOpen(stage.id)} onToggle={() => open(stage.id, !isOpen(stage.id))} lessons={lessons} nextSlug={progress.next?.lesson.slug} />
           ))}
         </ol>
-        <section className="mt-10 flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-card sm:flex-row sm:items-center sm:gap-8 sm:p-6">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-subhead text-foreground">{text.advancedTitle}</h2>
-            <p className="mt-1 max-w-[62ch] text-ui text-muted-foreground">{text.advancedBody}</p>
-          </div>
-          <Button asChild variant="outline" size="lg" className="self-start sm:self-center">
-            <Link href={localePath(locale, INTERVIEW_ROADMAP_PATH)}>{text.advancedAction}</Link>
-          </Button>
-        </section>
+        <h2 className="mt-14 text-title font-semibold text-balance text-foreground">{text.nextPart}</h2>
+        <p className="mt-2 mb-5 max-w-[68ch] text-lead text-pretty text-muted-foreground">
+          {text.nextPartLead}{" "}
+          <Link href={localePath(locale, "/courses/ewallet/")} className="font-semibold text-primary underline-offset-4 hover:underline">
+            {text.nextPartCourse}
+          </Link>
+          .
+        </p>
+        <ol start={nextStages[0].number} aria-label={text.nextPart} className="grid gap-3">
+          {nextStages.map((stage) => (
+            <NextStageItem key={stage.id} text={text} stage={stage} isOpen={isOpen(stage.id)} onToggle={() => open(stage.id, !isOpen(stage.id))} />
+          ))}
+        </ol>
+        <p className="mt-8 text-ui text-muted-foreground">
+          {text.interviewHint}{" "}
+          <Link href={localePath(locale, INTERVIEW_ROADMAP_PATH)} className="font-semibold text-primary underline-offset-4 hover:underline">
+            {text.interviewRoute}
+          </Link>
+          .
+        </p>
       </StageBody>
     </StagePage>
   );
 }
 
-// Bài nên học tiếp: khối lớn nhất của trang, một nút. Chưa học bài nào thì là bài đầu tiên; học hết thì sang ôn phỏng vấn.
-function NextLesson({ locale, text, progress }: { locale: Locale; text: Text; progress: ReturnType<typeof pathProgress> }) {
+// Bài nên học tiếp: khối lớn nhất của trang, một nút. Chưa học bài nào thì là bài đầu tiên; học hết sáu chặng đầu thì là chặng 7.
+function NextLesson({ locale, text, progress, after }: { locale: Locale; text: Text; progress: ReturnType<typeof pathProgress>; after: NextStageInfo }) {
   const next = progress.next;
-  const look = stageLook(next?.stage.id ?? "phong-van");
+  const look = stageLook(next?.stage.id ?? after.id);
   return (
     <section className="rm-next" data-nb-book={look.cover} style={techStyle(look.art)}>
       <p className="mb-1 text-ui font-semibold">{next ? (progress.done > 0 ? text.nextTitle : text.firstTitle) : text.allDone}</p>
-      <p className="rm-next-title">{next ? next.lesson.title : text.allDoneBody}</p>
+      <p className="rm-next-title">{next ? next.lesson.title : `${text.stage(after.number)}: ${after.title}`}</p>
       <p className="rm-next-tally">
         {next && (
           <>
@@ -92,22 +104,72 @@ function NextLesson({ locale, text, progress }: { locale: Locale; text: Text; pr
         )}
       </p>
       <TopicArt art={look.art} className="rm-next-art" />
-      <Link href={localePath(locale, next ? lessonPath(next.lesson.slug) : "/interview/")} className="ps-action press">
+      <Link href={next ? localePath(locale, lessonPath(next.lesson.slug)) : after.steps[0].href} className="ps-action press">
         {next ? text.start : text.allDoneAction}
       </Link>
     </section>
   );
 }
 
-type StageProps = { locale: Locale; text: Text; stage: StageInfo; tally: { done: number; total: number }; isCurrent: boolean; isOpen: boolean; onToggle: () => void; lessons?: Record<string, number>; nextSlug?: string };
+type StageProps = { locale: Locale; text: Text; stage: StageInfo; tally: Tally; isCurrent: boolean; isOpen: boolean; onToggle: () => void; lessons?: Record<string, number>; nextSlug?: string };
 
 function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, lessons, nextSlug }: StageProps) {
+  const isEmpty = stage.lessons.length === 0;
+  const meta = isEmpty ? (
+    <span>{text.writing}</span>
+  ) : (
+    <>
+      <span>{tally.done > 0 ? text.done(tally.done, tally.total) : text.lessons(tally.total)}</span>
+      <span>{text.hours(stage.hours)}</span>
+      {isCurrent && <strong className="font-semibold">{text.current}</strong>}
+    </>
+  );
+  return (
+    <StageFrame text={text} stage={stage} why={isEmpty ? text.writingBody : stage.why} tally={tally} meta={meta} isOpen={isOpen} onToggle={onToggle}>
+      {!isEmpty && (
+        <ol className="path-lessons">
+          {stage.lessons.map((lesson, index) => (
+            <LessonRow key={lesson.slug} locale={locale} text={text} lesson={lesson} number={index + 1} isDone={lessons?.[lesson.slug] !== undefined} isNext={lesson.slug === nextSlug} />
+          ))}
+        </ol>
+      )}
+    </StageFrame>
+  );
+}
+
+// Chặng 7 tới 12: bài viết và bài tập có sẵn. Đọc hết bài (hoặc bấm "Đã học") và nộp đúng bài tập thì có dấu tích.
+function NextStageItem({ text, stage, isOpen, onToggle }: { text: Text; stage: NextStageInfo; isOpen: boolean; onToggle: () => void }) {
+  const store = useProgress();
+  const isHydrated = useHydrated();
+  const isDone = (step: NextStepInfo) =>
+    isHydrated && (step.kind === "exercise" ? store.solved?.[step.slug] !== undefined : store.learned?.[step.slug] !== undefined || (store.reading[step.slug]?.percent ?? 0) >= 100);
+  const total = stage.steps.length;
+  const done = stage.steps.filter(isDone).length;
+  const exercises = stage.steps.filter((step) => step.kind === "exercise").length;
+  return (
+    <StageFrame text={text} stage={stage} why={stage.why} tally={{ done, total }} meta={<span>{done > 0 ? text.stepsDone(done, total) : text.stepsMix(total - exercises, exercises)}</span>} isOpen={isOpen} onToggle={onToggle}>
+      <ol className="path-lessons">
+        {stage.steps.map((step, index) => (
+          <StepRow key={step.slug} text={text} step={step} number={index + 1} isDone={isDone(step)} />
+        ))}
+      </ol>
+      <Link href={stage.questionsHref} prefetch={false} className="mt-3 inline-flex min-h-10 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
+        {text.stageQuestions}
+      </Link>
+    </StageFrame>
+  );
+}
+
+type Tally = { done: number; total: number };
+type FrameProps = { text: Text; stage: { id: string; number: number; title: string; outcome: string }; why: string; tally: Tally; meta: ReactNode; isOpen: boolean; onToggle: () => void; children: ReactNode };
+
+// Khung một chặng: dải màu có logo là nút mở / đóng; mở thì hiện việc làm được sau chặng, vì sao học, rồi danh sách bài.
+function StageFrame({ text, stage, why, tally, meta, isOpen, onToggle, children }: FrameProps) {
   const look = stageLook(stage.id);
   const panelId = `${stage.id}-lessons`;
-  const isEmpty = stage.lessons.length === 0;
   return (
     <li id={stage.id} className="rm-stage" data-nb-book={look.cover} style={techStyle(look.art)}>
-      <h2>
+      <h3>
         <button type="button" onClick={onToggle} aria-expanded={isOpen} aria-controls={panelId} className="rm-band">
           <span className="rm-band-number">
             <span className="sr-only">{text.stage(stage.number)}: </span>
@@ -115,17 +177,7 @@ function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, le
           </span>
           <span className="min-w-0 flex-1">
             <span className="rm-band-title block">{stage.title}</span>
-            <span className="rm-band-meta">
-              {isEmpty ? (
-                <span>{text.writing}</span>
-              ) : (
-                <>
-                  <span>{tally.done > 0 ? text.done(tally.done, tally.total) : text.lessons(tally.total)}</span>
-                  <span>{text.hours(stage.hours)}</span>
-                  {isCurrent && <strong className="font-semibold">{text.current}</strong>}
-                </>
-              )}
-            </span>
+            <span className="rm-band-meta">{meta}</span>
           </span>
           <TopicArt art={look.art} className="rm-band-art" />
           <ChevronDown className={cn("size-6 shrink-0 transition-transform motion-reduce:transition-none", isOpen && "rotate-180")} aria-hidden="true" />
@@ -133,20 +185,36 @@ function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, le
             <span style={{ transform: `scaleX(${tally.total ? tally.done / tally.total : 0})` }} />
           </span>
         </button>
-      </h2>
+      </h3>
       <div id={panelId} hidden={!isOpen} className="pb-6">
         <p className="max-w-[68ch] pt-5 text-lead text-foreground">
           <strong className="font-semibold">{text.outcome}:</strong> {lowerFirst(stage.outcome)}.
         </p>
-        <p className="mt-1 max-w-[68ch] pb-5 text-ui text-muted-foreground">{isEmpty ? text.writingBody : stage.why}</p>
-        {!isEmpty && (
-          <ol className="path-lessons">
-            {stage.lessons.map((lesson, index) => (
-              <LessonRow key={lesson.slug} locale={locale} text={text} lesson={lesson} number={index + 1} isDone={lessons?.[lesson.slug] !== undefined} isNext={lesson.slug === nextSlug} />
-            ))}
-          </ol>
-        )}
+        <p className="mt-1 max-w-[68ch] pb-5 text-ui text-muted-foreground">{why}</p>
+        {children}
       </div>
+    </li>
+  );
+}
+
+function StepRow({ text, step, number, isDone }: { text: Text; step: NextStepInfo; number: number; isDone: boolean }) {
+  return (
+    <li>
+      <Link href={step.href} prefetch={false} className="path-lesson">
+        <span className="rm-step-number" data-done={isDone || undefined}>
+          {isDone ? <Check className="size-4" strokeWidth={3} aria-label={text.learned} /> : number}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="path-lesson-title">
+            {step.title}
+            {step.kind === "exercise" && <span className="path-lesson-kind">{text.exercise}</span>}
+            {step.isPro && <span className="path-lesson-kind">Pro</span>}
+          </span>
+          <span className="path-lesson-goal">{step.note}</span>
+        </span>
+        <span className="path-lesson-minutes">{text.minutes(step.minutes)}</span>
+        <ArrowRight className="path-lesson-arrow" aria-hidden="true" />
+      </Link>
     </li>
   );
 }

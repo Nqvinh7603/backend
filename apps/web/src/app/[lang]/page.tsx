@@ -17,6 +17,7 @@ import { postCardLabels } from "@/features/posts/components/post-card";
 import { getQuickTest } from "@/features/level-test/server/quick";
 import { HomeIntro } from "@/features/learn/home-intro";
 import { getLesson, getStages } from "@/features/learn/server/content";
+import { getNextStages } from "@/features/learn/server/next-stages";
 import { learnStrings } from "@/features/learn/strings";
 import { getNotebookFromPrice } from "@/features/pro/server/notebook-price";
 import { formatVnd } from "@/features/pro/types";
@@ -41,7 +42,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions, learnStages, demoLesson] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang), getStages(lang), getLesson(lang, "vong-lap-for")]);
+  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions, learnStages, nextStages, demoLesson] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang), getStages(lang), getNextStages(lang), getLesson(lang, "vong-lap-for")]);
   const demo = demoLesson?.parts.find((part) => part.kind === "trace") ?? null;
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
@@ -58,7 +59,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
     <div className="guest-only">
       <PageBody className="max-w-[88rem]">
         <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
-        <HomeIntro locale={lang} stages={learnStages} demo={demo} />
+        <HomeIntro locale={lang} stages={learnStages} nextStages={nextStages} demo={demo} />
       </PageBody>
       <Stage locale={lang} questions={heroQuestions}>
         <h2 className="text-title-sm font-semibold text-balance text-foreground sm:text-title">{learnStrings(lang).home.interviewTitle}</h2>

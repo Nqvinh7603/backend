@@ -24,6 +24,8 @@ Rồi tới email. Đăng ký xong phải gửi thư, mà máy chủ email mất
 
 Cuối cùng là khi một server không gánh nổi, hoặc nó hỏng là cả dịch vụ dừng. Lúc này phải ghép mọi thứ ở trên lại, chọn gì và chịu thiệt ở đâu, gọi là thiết kế hệ thống (system design). Đọc [Quy trình bốn bước](https://steelreed.com/posts/phong-van-system-design-quy-trinh-va-yeu-cau/).
 
+Chặng 7 tới 12 của [lộ trình](https://steelreed.com/roadmap/#nhieu-nguoi-cung-luc) đi đúng thứ tự này, mỗi chặng có bài đọc và bài tập.
+
 Mỗi lần chỉ thêm một thứ vào Sổ chi tiêu. Nhét Kafka vào một ứng dụng một người dùng cho đẹp CV thì thế nào cũng bị hỏi "vì sao". Lỡ có rồi thì nói thật: "Em thêm vào để học, dự án cỡ này chưa cần".
 
 ## Để khỏi quên những gì đã học
