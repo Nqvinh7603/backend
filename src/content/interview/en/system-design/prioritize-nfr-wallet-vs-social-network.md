@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Ask **"what is most expensive to get wrong"**. **E-wallet**: correctness and durability above availability; **social network**: **availability and latency first**.
+Ask which kind of failure does the most damage. An e-wallet puts correctness and durability above availability, because a mistake loses money. A social network puts availability and latency first.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,30 @@ flowchart TD
   S --> AP["AP: eventual consistency"]
 ```
 
-
 **3 points to say:**
 
 1. Ask the consequence of each failure type.
 2. Wallet: better to refuse than to write wrong.
 3. Rank per flow.
 
-## 1. NFR order for the two systems?
+## 1. Rank NFRs by what a failure costs
 
-Like a bank versus a café: the bank would rather close than miscount money; the café would rather serve a bit slowly than close.
+A 500,000 VND transfer times out, the app sends it again, and the wallet charges twice. The user has lost real money. After the same timeout on a social network, they only need to reload the feed.
 
-| Rank | E-wallet | Social network |
-|---|---|---|
-| 1 | Correctness: no lost or doubled money | Availability: feed always opens |
-| 2 | Durability + audit | Latency: p99 < 200 ms |
-| 3 | Security | Scalability for viral posts |
-| 4 | Availability | Consistency: likes a few seconds late |
+So a wallet ranks correctness first, then durability with an audit trail, then security, and only then availability. A social network first needs the feed to open every time, followed by latency (say p99 < 200 ms) and room for viral posts. Consistency comes last, since a like count a few seconds behind is acceptable.
 
-## 2. What architecture follows?
+## 2. The wallet picks CP, the social network picks AP
 
-- **Wallet**: ACID transactions, double-entry ledger, synchronous replication; when the network splits, **refuse** (CP).
-- **Social network**: multi-layer caches, async fan-out, lagging replicas are fine (AP).
+The wallet records each transfer in an ACID transaction, in a double-entry ledger, with synchronous replication. When the network between nodes breaks, the side that can't be sure its data is current refuses the transaction.
 
-## 3. Does one system have a single order?
+The social network uses several layers of cache, asynchronous fan-out and replicas that may lag. During a network split each side keeps serving the feed it has.
 
-No: **rank per flow**. In a wallet, transaction history can come from a lagging replica; the balance during a transfer cannot.
+## 3. Each flow in a wallet has its own order
+
+The transaction history screen can read from a replica that is a second behind, so availability ranks higher there. A transfer has to read and lock the balance on the primary, because a stale balance lets someone spend more than they have.
 
 ## Follow-up questions
 
-- **The wallet's main DB dies?** Lossless failover needs synchronous replication, at the cost of slower writes.
-- **Stating a concrete trade-off?** "The feed may miss a post for a few seconds, but never errors."
-- **Trap:** "Every NFR is the most important." Without ranking there's no basis for trade-offs.
+- **What if the wallet's main DB dies?** Failover without losing transactions needs synchronous replication, and each write gets slower in exchange.
+- **How do you state a concrete trade-off?** "The feed may miss a post for a few seconds, but it still opens when a replica dies."
+- **Trap:** Say every NFR matters equally and, once the network splits, you have no basis for choosing between refusing a transaction and serving stale data.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stored procedure** là code chạy trong database, gọi bằng tên kèm tham số; **trigger** tự chạy khi bảng bị ghi. Giữ **luật nghiệp vụ ở Java**, chỉ dùng chúng khi **phải đúng với mọi client**.
+Stored procedure là code nằm trong database, gọi bằng tên kèm tham số. Trigger tự chạy khi bảng bị ghi. Chỉ dùng hai thứ này khi quy tắc phải đúng với mọi client.
 
 | | Hợp | Tránh |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Trigger bắt cả lệnh sửa tay.
 3. Code DB nằm trong migration.
 
-## 1. Viết và gọi thế nào?
+## 1. Trigger ghi audit cho cả lệnh UPDATE gõ tay
 
-Giống máy bán hàng tự động: bấm nút kèm số tiền (tham số), máy tự làm trong hộp.
+DBA mở `psql` và gõ `UPDATE product SET price = 90000 WHERE id = 7`. Lệnh này không đi qua service Java, nên code ghi audit đặt trong service không chạy. Trigger gắn vào chính bảng `product` thì vẫn chạy:
 
 ```sql
 CREATE TABLE price_audit (product_id bigint, old_price numeric, new_price numeric,
@@ -57,17 +57,18 @@ END $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_price AFTER UPDATE ON product FOR EACH ROW EXECUTE FUNCTION log_price();
 ```
 
-Gọi procedure từ Java: `CallableStatement` với `{call archive_orders(?)}` hoặc `SimpleJdbcCall` của Spring. Với PostgreSQL, driver mặc định đổi `{call}` thành `SELECT` nên gọi procedure bị lỗi: dùng `CALL archive_orders(?)` hoặc đặt `escapeSyntaxCallMode=callIfNoReturn`.
+## 2. Gọi stored procedure từ Java trên PostgreSQL
 
-## 2. Vì sao không dồn logic vào database?
+JDBC có `CallableStatement` với cú pháp `{call archive_orders(?)}`, Spring bọc lại thành `SimpleJdbcCall`. Driver PostgreSQL mặc định đổi `{call ...}` thành `SELECT`, nên gọi procedure sẽ báo lỗi. Viết thẳng `CALL archive_orders(?)`, hoặc đặt `escapeSyntaxCallMode=callIfNoReturn` trong JDBC URL.
 
-- **Khó test và debug**: unit test Java không chạy được, stack trace không đi vào PL/pgSQL.
-- **Ẩn**: người đọc service không biết một `UPDATE` còn ghi thêm bảng khác.
-- **Khó scale**: CPU database đắt và khó tăng hơn thêm instance app.
-- **Khoá vào một hãng**: PL/pgSQL và T-SQL khác nhau.
+## 3. Luật nghiệp vụ nên nằm ở Java
+
+Code trong database không chạy được bằng unit test Java thuần, và debugger Java không bước vào PL/pgSQL. Người đọc service cũng không thấy một câu `UPDATE` còn ghi thêm bảng khác.
+
+Khi tải tăng, thêm instance app dễ hơn thêm CPU cho database. Đổi hãng thì phải viết lại, vì PL/pgSQL và T-SQL khác cú pháp.
 
 ## Câu hỏi nối tiếp
 
 - **Trigger chạy trong transaction nào?** Cùng transaction với câu `UPDATE`: rollback thì dòng audit cũng mất.
 - **Version code DB thế nào?** Đặt `CREATE OR REPLACE` trong migration Flyway, review như code Java.
-- **Bẫy:** "Procedure luôn nhanh hơn vì đã biên dịch sẵn." Câu SQL từ JDBC cũng được cache plan; lợi thật là bớt round trip khi xử lý nhiều dòng.
+- **Bẫy:** Chuyển một câu SQL đơn lẻ thành procedure để chạy nhanh hơn thường không được gì, vì câu SQL gửi qua JDBC cũng được cache plan. Procedure có lợi khi nó bớt được nhiều round trip.

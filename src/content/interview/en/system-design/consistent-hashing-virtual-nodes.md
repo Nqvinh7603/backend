@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Consistent hashing** puts nodes and keys on **one number ring**; a key belongs to the next node after it. Adding a node moves only **~1/N of the keys**.
+Consistent hashing puts nodes and keys on one number ring, and each key belongs to the first node you meet moving forward along the ring. Adding a node moves only about 1/N of the keys.
 
 | Placement | Adding a 5th node to 4 |
 | --- | --- |
@@ -39,27 +39,31 @@ quiz:
 2. On a ring, only the slice next to the new node moves.
 3. Virtual nodes even out the load.
 
-## 1. Why does `hash % N` break on resize?
+## 1. `hash % N` moves about 80% of keys when N goes from 4 to 5
 
-Like assigning mail routes by "house number mod 4": add a fifth carrier and almost every house gets a new carrier. For a cache, that means a wave of **cache misses** (key not found in cache) hitting the DB.
+The key `user:42` sits on node 1 of a 4-node cache cluster. Add a fifth node and the formula points it at node 2:
 
 ```java
 Math.floorMod("user:42".hashCode(), 4); // node 1
 Math.floorMod("user:42".hashCode(), 5); // node 2: it moved
 ```
 
-## 2. How does the ring work?
+Node 2 doesn't have the key yet, so the next read is a cache miss. Out of any 20 consecutive hash values, 16 change node like this, which is 80%, and most of the read load lands on the DB.
 
-- **Ring**: the hash space 0 … 2^32, with the end joined to the start.
-- **Find a node**: hash the key, walk to the first node after it (`TreeMap.ceilingEntry`).
-- **Add a node**: it takes only the keys in the slice just before it.
+## 2. A hash ring only moves the keys just before the new node
 
-## 3. What do virtual nodes fix?
+Hash values from 0 to 2^32 − 1 are joined end to start into a ring. Hash the key and take the first node after it, which in Java is `TreeMap.ceilingEntry`; past the end, wrap around to `firstEntry`.
 
-With few nodes the positions are uneven, and one node may own half the keys. Each real node gets **100–200 virtual points**; a machine twice as strong gets twice as many. When a node dies, its load spreads over many nodes.
+A new node only takes the keys between the previous node and itself. Every other slice stays where it was.
+
+## 3. Virtual nodes spread keys and a dead node's load
+
+With few nodes the positions come out uneven, and one node may own half the keys. So each real node is placed at 100–200 points on the ring, and a machine twice as strong gets twice as many.
+
+When a node dies, its load spreads over many others.
 
 ## Follow-up questions
 
-- **Who uses it?** Cassandra, DynamoDB; Redis Cluster uses 16,384 fixed slots for the same goal.
-- **For a database?** You still have to move data; see [resharding](https://steelreed.com/en/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
-- **Trap:** "Consistent hashing fixes hot keys." It doesn't; one hot key still lives on one node.
+- **Which systems use it?** Cassandra and DynamoDB. Redis Cluster uses 16,384 fixed slots for the same goal.
+- **For a database?** It works, but you still have to move data; see [resharding](https://steelreed.com/en/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
+- **Trap:** Consistent hashing does nothing for a hot key. That key still lives on one node, and the node stays overloaded.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không fan-out cho celebrity**: bài chỉ vào cache của tác giả; mở feed thì **kéo bài celebrity** và **trộn với inbox tính sẵn**, toàn bộ từ cache, dưới 100 ms.
+Bài của celebrity không fan-out, chỉ vào cache của tác giả. Khi mở feed, service lấy các bài đó và trộn với inbox tính sẵn, tất cả từ cache nên giữ được dưới 100 ms.
 
 ```mermaid
 flowchart TD
@@ -37,22 +37,19 @@ flowchart TD
   H --> F["Lọc unfollow, chặn"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Push cho user thường, pull cho celebrity.
 2. Đường đọc chỉ chạm cache.
-3. Unfollow, xoá bài: filter lazy lúc đọc.
+3. Unfollow, xoá bài: lọc lúc đọc.
 
-## 1. Vì sao không push cho celebrity?
+## 1. Fan-out on write cần 100 triệu lần ghi cho một bài
 
-Giống ca sĩ nổi tiếng ra bài mới: không gửi đĩa tới từng fan, fan tự vào trang của ca sĩ để nghe.
+User thường bấm đăng xong thì worker ghi id bài vào inbox của từng follower. Với 100 triệu follower, nếu ghi được 10.000 inbox mỗi giây thì mất 10.000 giây, gần 2 giờ 50 phút, và bài của người khác phải xếp hàng phía sau.
 
-Push cho 100 triệu inbox = **100 triệu lần ghi** cho một bài, hàng đợi kẹt hàng giờ. Tác giả **> ~10K follower** được đánh dấu "pull".
+Vì vậy tác giả trên khoảng 10K follower được đánh dấu "pull": bài chỉ ghi một lần vào cache của họ.
 
-## 2. Ngân sách đường đọc (p99 < 100 ms)
+## 2. Đường đọc feed dùng khoảng 18 ms trong ngân sách 100 ms
 
 | Bước | Thời gian |
 |---|---|
@@ -61,15 +58,16 @@ Push cho 100 triệu inbox = **100 triệu lần ghi** cho một bài, hàng đ�
 | Trộn, cắt 20 id | < 1 ms |
 | Lấy nội dung bằng `MGET` song song | ~10 ms |
 
-Query DB chính mỗi lần mở feed thì không đạt 100 ms.
+Đây là số ước lượng; phần còn lại dành cho mạng và những lần chậm ở p99. Query DB chính mỗi lần mở feed thì khó giữ được dưới 100 ms khi tải cao.
 
-## 3. Unfollow và user không hoạt động?
+## 3. Lọc bài đã unfollow và bỏ qua user không hoạt động
 
-- Unfollow, xoá bài: **lọc lúc đọc**, job nền dọn sau.
-- Chỉ fan-out cho user **hoạt động trong 30 ngày**; ai quay lại thì dựng inbox bằng pull.
+Sau khi unfollow, id bài cũ vẫn còn trong inbox. Service lọc lúc đọc, job nền dọn sau. Bài bị xoá cũng vậy.
+
+Fan-out chỉ chạy cho user hoạt động trong 30 ngày. Người lâu ngày quay lại thì dựng inbox mới bằng pull.
 
 ## Câu hỏi nối tiếp
 
-- **Redis chết?** Inbox là dữ liệu dẫn xuất, dựng lại được từ bảng follow và bài viết.
-- **Bài viral 50K like/s?** Gộp counter theo lô trong Redis rồi mới ghi DB.
-- **Bẫy:** "Feed phải nhất quán tuyệt đối." Thiếu một bài vài giây được; chậm hay lỗi thì không.
+- **Redis chết?** Inbox dựng lại được từ bảng follow và bảng bài viết.
+- **Bài viral 50K like/s?** Cộng dồn trong Redis rồi ghi xuống DB theo lô.
+- **Bẫy:** Đòi feed nhất quán tuyệt đối thì mỗi lần đọc phải chờ DB chính. Thiếu một bài vài giây thì chấp nhận được, chậm thì không.

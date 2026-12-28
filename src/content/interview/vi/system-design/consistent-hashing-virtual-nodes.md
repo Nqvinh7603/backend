@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Consistent hashing** (băm nhất quán) đặt node và key lên **một vòng số**; key thuộc node gần nhất phía sau. Thêm node chỉ dời **~1/N key**.
+Consistent hashing đặt node và key lên một vòng số, mỗi key thuộc về node đầu tiên phía sau nó. Thêm một node chỉ dời khoảng 1/N số key.
 
 | Cách chia | Thêm node thứ 5 vào 4 node |
 | --- | --- |
@@ -39,27 +39,31 @@ quiz:
 2. Vòng hash: chỉ dời đoạn cạnh node mới.
 3. Virtual node làm tải đều.
 
-## 1. Vì sao `hash % N` vỡ khi resize?
+## 1. `hash % N` làm khoảng 80% key đổi node khi N từ 4 lên 5
 
-Giống chia thư theo "số nhà chia 4 lấy dư": thêm người đưa thư thứ 5 thì gần như nhà nào cũng đổi người phụ trách. Với cache, đó là **cache miss** (không tìm thấy trong cache) hàng loạt dồn xuống DB.
+Key `user:42` đang nằm ở node 1 của cụm cache 4 node. Thêm node thứ 5 thì nó sang node 2:
 
 ```java
 Math.floorMod("user:42".hashCode(), 4); // node 1
 Math.floorMod("user:42".hashCode(), 5); // node 2: đổi node
 ```
 
-## 2. Vòng hash chạy thế nào?
+Node 2 chưa có key này nên lần đọc tới bị cache miss. Trong 20 giá trị hash liên tiếp, 16 giá trị đổi node như vậy, tức 80%, và phần lớn tải đọc dồn xuống DB.
 
-- **Vòng**: không gian hash 0 … 2^32, nối đầu với cuối.
-- **Tìm node**: hash key, đi tới node đầu tiên phía sau (`TreeMap.ceilingEntry`).
-- **Thêm node**: chỉ nhận key của đoạn ngay trước nó.
+## 2. Vòng hash chỉ dời key ở đoạn ngay trước node mới
 
-## 3. Virtual node giải quyết gì?
+Các giá trị hash từ 0 tới 2^32 − 1 nối đầu với cuối thành vòng. Hash key rồi lấy node đầu tiên phía sau, trong Java là `TreeMap.ceilingEntry`; hết vòng thì quay về `firstEntry`.
 
-Ít node thì vị trí lệch, một node có thể ôm nửa số key. Mỗi node thật được đặt **100–200 điểm ảo**; máy mạnh gấp đôi thì gấp đôi điểm. Node chết thì tải chia cho nhiều node.
+Node mới chỉ nhận key trong đoạn từ node đứng trước tới nó. Các đoạn khác giữ nguyên.
+
+## 3. Virtual node chia đều key và tải của node chết
+
+Cụm ít node thì vị trí dễ lệch, một node có thể giữ nửa số key. Vì vậy mỗi node thật được đặt ở 100–200 điểm trên vòng, máy mạnh gấp đôi thì gấp đôi số điểm.
+
+Khi một node chết, tải của nó chia cho nhiều node khác.
 
 ## Câu hỏi nối tiếp
 
-- **Ai dùng?** Cassandra, DynamoDB; Redis Cluster dùng 16.384 slot cố định, cùng mục đích.
-- **Dùng cho DB?** Còn phải chuyển dữ liệu; xem [resharding](https://steelreed.com/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
-- **Bẫy:** "Consistent hashing chống hot key." Không; một key nóng vẫn nằm trên một node.
+- **Hệ thống nào dùng?** Cassandra, DynamoDB. Redis Cluster dùng 16.384 slot cố định, cùng mục đích.
+- **Dùng cho DB?** Được, nhưng còn phải chuyển dữ liệu; xem [resharding](https://steelreed.com/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
+- **Bẫy:** Consistent hashing không chữa được hot key. Key đó vẫn nằm trên một node, và node đó vẫn quá tải.

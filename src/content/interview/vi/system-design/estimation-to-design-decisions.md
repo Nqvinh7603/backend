@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Con số chỉ có ý nghĩa khi **đổi được thiết kế**. 30K QPS đọc vượt sức một DB, nên cần **cache** hit rate ~95% để DB còn **~1,5K QPS**.
+30K QPS đọc là quá nhiều để dồn vào một DB, nên đặt cache phía trước. Hit rate khoảng 95% thì DB chỉ còn nhận khoảng 1,5K QPS.
 
 ```mermaid
 flowchart TD
@@ -36,41 +36,37 @@ flowchart TD
   A -->|"nhiều instance"| E["App stateless sau LB"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Mỗi con số dẫn tới một quyết định.
 2. DB chỉ chịu phần miss.
-3. Thừa cho thứ khó đổi, sát cho thứ co giãn.
+3. Dư cho thứ khó đổi, sát cho thứ co giãn.
 
-## 1. Từ con số ra quyết định thế nào?
+## 1. Từ 30K QPS đọc tới cache và hai replica
 
-Giống tính số khách dự tiệc: 30 người thì nấu ở nhà, 300 người thì thuê nhà hàng.
+30K QPS đọc đứng cạnh 300 QPS ghi là tỉ lệ 100:1, vậy phần cần tối ưu là đường đọc. Đặt cache trước DB, giả sử hit rate 95%, thì phần còn lọt xuống DB là 5% × 30K = 1,5K QPS.
 
-| Con số | Hệ quả |
-|---|---|
-| 30K đọc, 300 ghi QPS | Read-heavy → tối ưu đường đọc |
-| Hit rate 95% | DB chịu **5% × 30K = 1,5K QPS** |
-| 1,5K QPS | Một primary + 2 replica, chưa cần shard |
+Mức này một primary và hai replica gánh được, chưa cần shard. App thì giữ stateless để thêm instance sau load balancer.
 
-Nhầm 95% là phần xuống DB sẽ ra 28,5K và **shard không cần thiết**.
+Nhầm 95% là phần xuống DB thì ra 28,5K QPS, và bạn sẽ đề xuất shard khi không cần.
 
-## 2. Ước lượng thừa hay sát?
+## 2. Ước lượng dư cho partition Kafka, sát cho số instance
 
-- **Thừa** cho thứ khó đổi: số partition Kafka, độ dài ID, khoá shard.
-- **Sát** cho thứ co giãn được: số instance, cỡ cache.
+Số partition Kafka (tăng thì key đổi partition), độ dài ID và shard key rất tốn công đổi về sau, nên ước lượng dư cho vài năm tới.
 
-## 3. Kiểm tra chéo bằng Little's Law
+Số instance và cỡ cache dễ đổi hơn nhiều, nên tính sát nhu cầu hiện tại rồi tăng khi cần.
+
+## 3. Tính số connection DB bằng Little's Law
 
 ```text
 đồng thời = QPS × thời gian xử lý
 1,5K QPS miss × 20 ms = 30 connection DB
 ```
 
+30 connection bận cùng lúc là con số hợp lý với một DB có replica, nên thiết kế khớp. Nếu phép tính ra vài nghìn connection thì phải quay lại xem hit rate hoặc thời gian query.
+
 ## Câu hỏi nối tiếp
 
-- **Cache chết thì sao?** 30K QPS dội thẳng DB; cần giới hạn tải, warm-up.
-- **Từ 90% lên 95% hit rate?** Miss giảm từ 10% xuống 5%: tải DB giảm một nửa.
-- **Bẫy:** "QPS lớn thì phải microservices." Quy mô chủ yếu giải bằng cache, replica, stateless.
+- **Cache chết thì sao?** 30K QPS dồn thẳng vào DB, với 20 ms mỗi query là cần 600 connection. Phải giới hạn tải xuống DB và nạp lại cache dần dần.
+- **Hit rate từ 90% lên 95% có đáng không?** Đáng. Miss giảm từ 10% xuống 5%, tải DB giảm một nửa.
+- **Bẫy:** Thấy QPS lớn rồi đề xuất microservices thì DB vẫn nhận đúng từng ấy query. Tải đọc được giải bằng cache, replica và app stateless.

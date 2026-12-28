@@ -13,7 +13,7 @@ quiz:
   question: "A sale is expected to push traffic 10× at midnight. For capacity, what should you do beforehand?"
   options:
     - "Let autoscaling add instances when the traffic arrives"
-    - "Load test at 10–15×, pre-scale and warm caches before go time"
+    - "Load test at 10–15×, pre-scale and warm caches before the sale opens"
     - "Ship new features right before the sale to make it in time"
     - "Turn off rate limiting so no customer gets rejected"
   answer: 1
@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**Before the event**: load test, **pre-scale**, warm caches. **During it**: rate limits, queues, **load shedding** that favours payments, turn off extras. Goal: **reject some, never collapse entirely**.
+Before the event, load test, pre-scale and warm the caches. During it, rate limit, queue, and reject less important requests so the whole system doesn't go down.
 
 ```mermaid
 flowchart TD
@@ -36,39 +36,32 @@ flowchart TD
   D --> E["Load shedding,<br/>checkout first"]
 ```
 
-
 **3 points to say:**
 
 1. Load test at 10–15×, pre-scale.
 2. Load shedding, a bulkhead for payments.
 3. Atomic stock decrements in Redis.
 
-## 1. What does preparation include?
+## 1. Load test at 10–15× and scale up before the sale opens
 
-Like preparing a wedding: book enough tables in advance, don't wait for guests to arrive before borrowing chairs.
+If checkout normally takes 200 QPS, the sale may push it to 2,000. Load test at 2,000–3,000 QPS with realistic data to find the first component that overloads, usually the DB or the payment gateway.
 
-- **Load test with real data** at 10–15×, finding the first bottleneck (usually the DB or payment gateway).
-- **Pre-scale** instances and DB, warm caches, **freeze deploys**.
+Before the sale opens, add instances and DB capacity, fill the cache and freeze deploys. Autoscaling takes minutes to add machines, while sale traffic jumps in seconds.
 
-Autoscaling takes minutes; sale traffic spikes in seconds.
+## 2. Rate limiting, waiting room, load shedding and bulkheads
 
-## 2. What protects you under overload?
+Rate limiting sits at the edge and stops bots and people who keep clicking. A waiting room holds customers in line and lets them in at a rate the system can take.
 
-| Technique | Effect |
-|---|---|
-| Rate limiting | Stops bots and button mashers |
-| Waiting room | Smooths sudden demand into a steady rate |
-| Load shedding | Returns 503 early for less important requests |
-| Bulkhead | A separate pool for payments |
+If the service is still overloaded, load shedding returns 503 right away for less important requests, such as product recommendations. A bulkhead gives payments their own pool, so another slow API can't use up their connections.
 
-## 3. Flash-sale stock?
+## 3. Decrement flash-sale stock with an atomic Redis command
 
-- Decrement in Redis with an **atomic command** (`DECR` or Lua).
-- Write orders **through a queue**, with **reconciliation** against the DB.
-- Better to show sold out wrongly for a few seconds than to **oversell**.
+Two requests both read "1 left", both subtract, and you have oversold. `DECR` reads and subtracts in one step: a negative result means sold out. To check the quantity before subtracting, use a Lua script.
+
+After a successful decrement, put the order on a queue for the DB, with a job that reconciles the two. Wrongly showing "sold out" for a few seconds is still better than cancelling orders you already sold.
 
 ## Follow-up questions
 
-- **What is a retry storm?** Clients retrying without jitter multiply load exactly when the system is weakest.
-- **An incident is underway?** Limit damage first (rollback, flip flags), analyse later.
-- **Trap:** "Turn off rate limits so no customer is refused." Without limits everything collapses and you lose everyone.
+- **What is a retry storm?** Failed clients all retry at once, without backoff and jitter, adding load just when the system is weak.
+- **What comes first during an incident?** Limit the damage (rollback, turn off flags), then look for the cause.
+- **Trap:** Turn off rate limiting so nobody is refused, and every request times out together. No one can buy anything.

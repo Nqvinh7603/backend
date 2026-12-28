@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Little's Law: L = λ × W**: requests in flight equal **throughput** times **average processing time**. **500 QPS × 100 ms = 50 requests** at once.
+Little's Law: L = λ × W. The number of requests in flight equals throughput times average processing time. 500 QPS × 100 ms is 50 requests at once.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   R --> P["Size pool, instances, consumers"]
 ```
 
-
 **3 points to say:**
 
 1. Size pools, instances, consumers.
 2. Aim for 60–70% utilization.
 3. When W rises, L rises.
 
-## 1. How is the formula used?
+## 1. Turn QPS and latency into requests in flight
 
-Like a café: 30 customers an hour, each staying 2 hours, means about 60 people inside at any time.
+The dashboard shows 500 requests per second and an average latency of 100 ms. Those two numbers are enough to know that about 50 requests are running in the service at any moment:
 
 ```text
 L = λ × W
@@ -52,18 +51,24 @@ L = λ × W
 2,000/s × 0.015 s = 30 DB connections
 ```
 
-## 2. Applying it in practice?
+The last line applies the same formula to the DB: 2,000 queries per second, each holding a connection for 15 ms.
 
-- **Connection pool**: 30 connections needed; a pool of 10 means queuing and latency spikes.
-- **Instances**: 500 concurrent, each instance comfortable at 100 → **5 instances**, plus 30–50% headroom.
-- **Backlog**: W = L / λ; 50,000 queued messages ÷ 500/s = 100 seconds.
+## 2. Size connection pools, instances and queue delay
 
-## 3. Why does a slow dependency drain the thread pool?
+If you need 30 connections and the pool has 10, it can run at most 10 / 0.015 ≈ 667 queries per second. The rest queue up and latency keeps climbing.
 
-QPS stays the same but **W rises**, so **L rises**: a dependency going from 50 ms to 2 s means 40× more busy threads. Cap it with **timeouts** and **bulkheads** (a separate pool per dependency).
+For instances, say there are 500 concurrent requests and a load test shows each instance is comfortable at 100. You need 5, plus 30–50% headroom, which makes 7 or 8.
+
+Turn the formula around to W = L / λ and it gives queue delay. With 50,000 messages waiting and consumers handling 500 per second, a message that arrives now waits about 100 seconds.
+
+## 3. A dependency slowing to 2 seconds drains the thread pool
+
+At a steady 100 QPS, a dependency that answers in 50 ms keeps 5 threads busy. If it slows to 2 seconds you need 200, which is 40 times as many and exactly Tomcat's default maximum. From then on, even APIs that never call that dependency wait for a thread.
+
+Set timeouts to cap W, and use bulkheads (a separate pool per dependency) so one slow call can't take every thread.
 
 ## Follow-up questions
 
-- **Why not run at 100%?** Near 100%, wait time grows non-linearly.
-- **What do virtual threads change?** Threads stop being the bottleneck, but DB connections still cap L.
-- **Trap:** "A bigger pool always helps." If the DB is the bottleneck, raising L just raises W.
+- **Why not run at 100%?** Close to 100%, waiting time climbs very fast, and even a small burst builds a long queue.
+- **What do virtual threads change?** Threads stop being the limit, but DB connections still cap L.
+- **Trap:** Enlarge the connection pool while the DB itself is overloaded and the queries compete for CPU and slow down. L goes up, W goes up with it, and throughput stays flat.

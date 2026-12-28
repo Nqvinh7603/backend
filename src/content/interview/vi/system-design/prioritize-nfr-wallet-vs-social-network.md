@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hỏi **"sai cái gì thì đắt nhất"**. **Ví điện tử**: correctness, durability trên availability; **mạng xã hội**: **availability và latency trên hết**.
+Hỏi loại lỗi nào gây thiệt hại lớn nhất. Ví điện tử đặt correctness và durability trên availability, vì sai là mất tiền. Mạng xã hội đặt availability và latency lên đầu.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,30 @@ flowchart TD
   S --> AP["AP: eventual consistency"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Hỏi hậu quả của từng loại lỗi.
 2. Ví: thà từ chối còn hơn ghi sai.
 3. Xếp hạng theo từng luồng.
 
-## 1. Thứ tự NFR của hai hệ thống?
+## 1. Xếp hạng NFR theo hậu quả của lỗi
 
-Giống ngân hàng và quán cà phê: ngân hàng thà đóng cửa còn hơn đếm sai tiền, quán cà phê thà pha hơi chậm còn hơn đóng cửa.
+Lệnh chuyển 500.000 đồng bị timeout, app gửi lại, và ví trừ tiền hai lần. Người dùng mất tiền thật. Cũng timeout đó ở mạng xã hội thì họ chỉ cần tải lại feed.
 
-| Thứ tự | Ví điện tử | Mạng xã hội |
-|---|---|---|
-| 1 | Correctness: không mất, không nhân đôi tiền | Availability: feed luôn mở |
-| 2 | Durability + audit | Latency: p99 < 200 ms |
-| 3 | Bảo mật | Scalability cho bài viral |
-| 4 | Availability | Consistency: like trễ vài giây |
+Vì vậy ví xếp correctness đầu tiên, rồi durability kèm audit, bảo mật, cuối cùng là availability. Mạng xã hội cần feed luôn mở được, kế đến là latency (ví dụ p99 < 200 ms) và chịu được bài viral. Consistency đứng cuối, vì số like trễ vài giây không gây hại.
 
-## 2. Thứ tự đó dẫn tới kiến trúc gì?
+## 2. Ví chọn CP, mạng xã hội chọn AP
 
-- **Ví**: transaction ACID, sổ cái double-entry, replication đồng bộ; khi mạng đứt thì **thà từ chối** (CP).
-- **Mạng xã hội**: cache nhiều tầng, fan-out bất đồng bộ, replica trễ được (AP).
+Ví dùng transaction ACID, sổ cái double-entry và replication đồng bộ. Khi mạng giữa các node đứt, phía không chắc dữ liệu còn mới sẽ từ chối giao dịch.
 
-## 3. Một hệ thống có một thứ tự duy nhất?
+Mạng xã hội dùng cache nhiều tầng, fan-out bất đồng bộ và replica có thể trễ. Mạng đứt thì vẫn trả feed đang có.
 
-Không: **xếp theo từng luồng**. Trong ví, lịch sử giao dịch đọc từ replica trễ được; số dư khi chuyển tiền thì không.
+## 3. Trong một ví, mỗi luồng có thứ tự riêng
+
+Lịch sử giao dịch đọc từ replica trễ một giây cũng được, nên ở đó availability đứng trên. Lúc chuyển tiền thì phải đọc và khoá số dư ở primary, vì số dư cũ cho phép tiêu quá số tiền có.
 
 ## Câu hỏi nối tiếp
 
-- **DB chính của ví chết?** Failover không mất dữ liệu cần replication đồng bộ, đổi lại ghi chậm hơn.
-- **Nói trade-off cụ thể?** "Feed có thể thiếu một bài vài giây, đổi lại không bao giờ lỗi."
-- **Bẫy:** "Mọi NFR đều quan trọng nhất." Không xếp hạng thì không có cơ sở chọn trade-off.
+- **DB chính của ví chết?** Failover không mất giao dịch cần replication đồng bộ, đổi lại ghi chậm hơn.
+- **Nói trade-off cụ thể thế nào?** "Feed có thể thiếu bài vài giây, đổi lại vẫn mở được khi một replica chết."
+- **Bẫy:** Coi mọi NFR quan trọng như nhau thì khi mạng đứt, bạn không biết nên từ chối giao dịch hay trả dữ liệu cũ.

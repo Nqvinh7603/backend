@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Little's Law: L = λ × W**: số request đang xử lý đồng thời bằng **throughput** nhân **thời gian xử lý trung bình**. **500 QPS × 100 ms = 50 request** chạy cùng lúc.
+Little's Law: L = λ × W. Số request đang xử lý cùng lúc bằng throughput nhân thời gian xử lý trung bình. 500 QPS × 100 ms là 50 request đồng thời.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,15 @@ flowchart TD
   R --> P["Cỡ pool, instance, consumer"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Tính pool, số instance, consumer.
 2. Nhắm 60–70% utilization.
 3. W tăng thì L tăng.
 
-## 1. Công thức dùng thế nào?
+## 1. Đổi QPS và latency thành số request đồng thời
 
-Giống quán cà phê: 30 khách/giờ, mỗi khách ngồi 2 giờ thì lúc nào cũng có khoảng 60 người trong quán.
+Dashboard báo 500 request mỗi giây, latency trung bình 100 ms. Vậy lúc nào cũng có khoảng 50 request đang chạy trong service:
 
 ```text
 L = λ × W
@@ -54,18 +51,24 @@ L = λ × W
 2.000/s × 0,015 s = 30 connection DB
 ```
 
-## 2. Áp vào thực tế ra sao?
+Dòng cuối áp cùng công thức cho DB: 2.000 query mỗi giây, mỗi query giữ connection 15 ms.
 
-- **Connection pool**: 30 connection cần; pool 10 thì request xếp hàng, latency tăng vọt.
-- **Số instance**: 500 đồng thời, mỗi instance ổn ở 100 → **5 instance**, cộng dư 30–50%.
-- **Backlog**: W = L / λ; 50.000 message tồn ÷ 500/s = 100 giây.
+## 2. Tính connection pool, số instance và thời gian chờ của queue
 
-## 3. Vì sao dependency chậm làm cạn thread pool?
+Cần 30 connection mà pool chỉ có 10 thì tối đa chạy được 10 / 0,015 ≈ 667 query mỗi giây. Phần còn lại xếp hàng và latency tăng liên tục.
 
-QPS không đổi nhưng **W tăng** nên **L tăng**: dependency từ 50 ms lên 2 s là số thread bận gấp 40. Chặn bằng **timeout** và **bulkhead** (pool riêng cho từng dependency).
+Có 500 request đồng thời, mỗi instance chạy ổn ở mức 100, thì cần 5 instance, cộng dư 30–50% thành 7 hoặc 8.
+
+Với queue thì dùng W = L / λ. Đang tồn 50.000 message, consumer xử lý 500 message mỗi giây, message vừa vào phải chờ khoảng 100 giây.
+
+## 3. Dependency chậm lên 2 giây làm cạn thread pool
+
+QPS giữ nguyên 100, dependency đang trả lời trong 50 ms thì chỉ 5 thread bận. Nó chậm lên 2 giây thì cần 200 thread, gấp 40 lần và vừa hết mức mặc định của Tomcat. Lúc đó cả những API không gọi dependency này cũng phải chờ thread.
+
+Đặt timeout để chặn W, và dùng bulkhead (pool riêng cho từng dependency) để một chỗ chậm không chiếm hết thread.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao không chạy 100%?** Gần 100% thì thời gian chờ tăng phi tuyến.
-- **Virtual thread đổi gì?** Thread hết là nút thắt, nhưng connection DB vẫn giới hạn L.
-- **Bẫy:** "Tăng pool size luôn giúp." Nút thắt là DB thì tăng L chỉ làm W tăng theo.
+- **Virtual thread đổi gì?** Thread không còn là giới hạn, nhưng số connection DB vẫn giới hạn L.
+- **Bẫy:** Tăng connection pool khi chính DB đã quá tải thì query tranh nhau CPU và chạy chậm hơn. L tăng, W tăng theo, throughput không lên.
