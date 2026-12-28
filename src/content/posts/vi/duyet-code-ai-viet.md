@@ -18,35 +18,35 @@ Code AI viết hiếm khi sai cú pháp, nó sai ở những thứ không hiện
 :::
 
 ::::sheet
-### Vì sao khó
-- Code AI trông hợp lý, mô tả PR tự tin
-- Test do chính AI viết hay kiểm lại cách cài đặt
-- Lỗi nằm ở chỗ không có trong diff: invariant, quyền, migration
+### Vì sao khó duyệt code AI viết
+- Code và mô tả PR trông hợp lý
+- Test AI viết dễ hiểu sai giống code
+- Diff không cho thấy quyền chưa kiểm hay transaction bị mất
 
-### Máy làm
+### Phần kiểm tra tự động trong CI
 - Compile, test, linter, ArchUnit
-- Mutation test (PIT) trên phần code đổi
-- Quét phụ thuộc, secret, lint migration
+- Mutation test bằng PIT trên package vừa sửa
+- Quét thư viện, secret và lint migration
 
-### Người làm
-- Invariant nghiệp vụ và ranh giới quyền
-- Migration, rollback, chạy nhiều instance
-- Hành vi khi lỗi và việc không đảo ngược
+### Phần code phải đọc từng dòng
+- Tiền, quyền truy cập, dữ liệu cá nhân
+- Migration, code chạy song song, API công khai
+- Cách xử lý lỗi và rollback
 
 ### Điểm phỏng vấn
-- Duyệt PR AI 1.400 dòng thế nào? → Cổng máy trước, chia PR, đọc kỹ vùng rủi ro cao.
-- Test xanh có đủ không? → Không; mutation test đo test có bắt lỗi không.
+- Duyệt PR AI 1.400 dòng thế nào? → Chạy kiểm tra tự động, chia PR, đọc kỹ phần rủi ro cao.
+- Test xanh có đủ không? → Chưa, mutation test cho biết test có bắt được lỗi.
 ::::
 
 Agent mở một PR 1.400 dòng, tiêu đề "refactor service hoàn tiền, không đổi hành vi". Mô tả rõ ràng, 212 test xanh. Người duyệt lướt qua, thấy tên hàm đẹp hơn trước, bấm approve sau 9 phút. Tuần sau kế toán gửi một danh sách 37 đơn: tiền đã hoàn, trạng thái vẫn là "đã thanh toán".
 
-Lần lại thì thấy `@Transactional` đã bị chuyển từ method ngoài vào một method gọi nội bộ, và ở đó nó không có tác dụng. Dòng annotation vẫn còn trong diff, chỉ là nằm ở chỗ khác. Chín phút cho 1.400 dòng thì không ai thấy nổi.
+Lần lại thì thấy `@Transactional` đã bị chuyển từ method ngoài vào một method gọi nội bộ, và ở đó nó không có tác dụng. Dòng annotation vẫn còn trong diff, chỉ là nằm ở chỗ khác. Đọc 1.400 dòng trong chín phút thì rất khó phát hiện.
 
-Đọc nhanh hơn cũng không giải quyết được chuyện này. Cần bớt phần phải đọc đi.
+Đọc nhanh hơn không giải quyết được việc này. Cần giảm số dòng mà người duyệt phải đọc kỹ.
 
-## Để máy đọc trước
+## Kiểm tra quy ước code tự động bằng ArchUnit
 
-Có những lỗi AI mắc đi mắc lại, và máy bắt giỏi hơn người. Gọi một method không tồn tại thì compile là lộ. Thêm một thư viện có tên na ná thư viện thật thì quét phụ thuộc sẽ báo. Còn quy ước riêng của team, thứ hay bị phá nhất, thì viết thành test:
+Có những lỗi AI lặp lại nhiều lần, và công cụ tự động phát hiện tốt hơn người. Code gọi một method không tồn tại thì không compile được. Thêm một thư viện có tên gần giống thư viện thật thì bước quét phụ thuộc sẽ báo. Còn quy ước riêng của team, thứ hay bị vi phạm nhất, thì viết thành test bằng ArchUnit:
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -65,17 +65,17 @@ class ArchitectureTest {
 // mvn verify -> vi phạm làm build đỏ, kèm tên class và method
 ```
 
-Quy tắc thứ hai chặn đúng kiểu lỗi trong câu chuyện trên, khi `@Transactional` rơi vào một method không public. Nó không bắt được trường hợp method public gọi nhau trong cùng class, nên vẫn phải để mắt. Dù vậy, viết quy ước thành test có một cái lợi nữa: agent đọc được lỗi build và tự sửa trước khi bạn phải mở PR ra.
+Quy tắc thứ hai chặn đúng kiểu lỗi trong câu chuyện trên, khi `@Transactional` rơi vào một method không public. Nó không bắt được trường hợp method public gọi nhau trong cùng class, nên người duyệt vẫn phải tự kiểm tra trường hợp này. Viết quy ước thành test còn có một cái lợi nữa: agent đọc được lỗi build và tự sửa trước khi bạn phải mở PR ra.
 
-## 212 test xanh nói lên điều gì
+## Đánh giá test AI viết bằng mutation test và test đặc tả
 
-Test cũng do AI viết, từ chính đoạn code nó vừa viết. Nó hay giả lập một thứ rồi kiểm đúng thứ vừa giả lập, nên code hiểu sai thì test cũng hiểu sai y như vậy.
+212 test xanh trong PR trên cũng do AI viết, từ chính đoạn code nó vừa viết. Nó hay giả lập một thứ rồi kiểm đúng thứ vừa giả lập, nên code hiểu sai thì test cũng hiểu sai y như vậy.
 
-Muốn biết test có tác dụng thật không, hãy phá code rồi xem test có kêu không. Mutation test làm việc đó tự động: đổi `>` thành `>=`, bỏ bớt một lời gọi, chạy lại test. Phá rồi mà vẫn xanh thì chỗ đó chưa được kiểm. Với Java có PIT, và chỉ nên chạy trên những gói vừa sửa, chạy cả dự án thì lâu.
+Muốn biết test có bắt được lỗi không, hãy cố ý sửa sai code rồi xem test có đỏ không. Mutation test làm việc đó tự động: đổi `>` thành `>=`, bỏ bớt một lời gọi, chạy lại test. Code đã sai mà test vẫn xanh thì chỗ đó chưa được kiểm. Với Java có PIT, và chỉ nên chạy trên những gói vừa sửa, chạy cả dự án thì lâu.
 
 Với PR nói "không đổi hành vi", yêu cầu một PR đi trước, chỉ gồm test ghi lại hành vi hiện tại, gọi là test đặc tả (characterization test). Merge nó xong mới tới refactor. Test cũ vẫn xanh trên code mới thì câu "không đổi hành vi" mới có căn cứ.
 
-## Chỗ phải tự đọc từng dòng
+## Phân loại rủi ro để chọn phần code phải đọc từng dòng
 
 ```mermaid
 flowchart LR
@@ -85,7 +85,7 @@ flowchart LR
   R -- "cao: tiền, quyền, migration" --> H["Người đọc từng dòng"]
 ```
 
-Tiền, quyền truy cập, dữ liệu cá nhân, migration, code chạy song song, API đã công khai. Đụng tới những thứ này thì đọc hết, đọc chậm, và đọc cả phần quanh diff, vì dòng bị thiếu không hiện màu gì. Một hàm lấy đơn theo id mà không kiểm chủ đơn trông hoàn toàn bình thường.
+Nhóm rủi ro cao gồm tiền, quyền truy cập, dữ liệu cá nhân, migration, code chạy song song và API đã công khai. PR sửa vào những phần này thì đọc hết, đọc chậm, và đọc cả code quanh diff, vì diff không cho thấy dòng code bị thiếu. Một hàm lấy đơn theo id mà không kiểm chủ đơn trông hoàn toàn bình thường.
 
 Phần còn lại như tài liệu hay đổi tên bằng IDE thì lướt qua là được. Nếu PR trộn đổi tên với đổi logic, trả lại và nhờ tách đôi. Agent tách PR trong vài phút, nên đừng ngại.
 
@@ -102,7 +102,7 @@ Danh sách nó đưa ra cho biết nên đọc kỹ chỗ nào. Người bấm a
 
 ## Bài tập
 
-### Bài 1: Chỉ tách hàm cho dễ đọc
+### Bài 1: Tìm lỗi `@Transactional` sau khi AI tách method
 
 Bản cũ có `@Transactional` trên `public void refund(long orderId)`. AI tách ra như dưới, mô tả "chỉ tách cho dễ đọc". Tìm lỗi, nghĩ ra test chứng minh, rồi sửa.
 
@@ -131,14 +131,14 @@ Sửa: đưa `@Transactional` về lại `refund`. Quy tắc ArchUnit ở trên 
 Còn một chuyện bản cũ đã có sẵn: gọi cổng thanh toán trong lúc transaction đang mở là giữ kết nối database để chờ mạng, và rollback không lấy lại được tiền đã hoàn. Hoàn tiền cần thêm idempotency key để gọi lại mà không hoàn hai lần.
 ::::
 
-### Bài 2: Bốn phút đầu của buổi deploy
+### Bài 2: Xử lý lỗi `RENAME COLUMN` khi deploy cuốn chiếu
 
 Deploy cuốn chiếu vừa bắt đầu. Bốn phút đầu, 50% request lỗi 500 với `column "phone" does not exist`, chỉ trên các pod bản cũ. Trong PR có dòng `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Giải thích, nói việc cần làm ngay và cách làm đúng từ đầu.
 
 ::::deep[Lời giải Bài 2]
 Pod mới đầu tiên khởi động là chạy migration, cột đổi tên ngay lập tức. Các pod cũ vẫn đang phục vụ khách và vẫn tìm cột `phone`.
 
-Rollback app lúc này không cứu được, vì cột đã đổi tên rồi. Cho deploy chạy nốt là nhanh nhất. Nếu buộc phải quay về bản cũ thì chạy thêm một migration trả lại cột `phone`.
+Rollback app lúc này không hết lỗi, vì cột đã đổi tên rồi. Cho deploy chạy nốt là nhanh nhất. Nếu buộc phải quay về bản cũ thì chạy thêm một migration trả lại cột `phone`.
 
 Cách làm đúng là chia ra nhiều lần deploy, gọi là expand and contract: thêm cột mới, ghi vào cả hai, chép dữ liệu cũ, chuyển chỗ đọc, cuối cùng mới xoá cột cũ. Thêm một bước lint chặn `RENAME COLUMN` và `DROP COLUMN` khi chưa có người duyệt riêng.
 ::::

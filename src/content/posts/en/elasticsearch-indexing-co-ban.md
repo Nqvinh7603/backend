@@ -15,15 +15,15 @@ Elasticsearch stores the same field in several places, each serving one kind of 
 :::
 
 ::::sheet
-### When you need Elasticsearch
-Start with PostgreSQL. Add ES when you need **relevance scoring**, facets, language processing, or when search load starts hurting the transactional DB.
+### When to use Elasticsearch instead of PostgreSQL
+Start with PostgreSQL. Move to Elasticsearch when you need results ranked by relevance and counts for each filter (facets).
 
-- PostgreSQL: `tsvector` + GIN, `pg_trgm`, PostGIS; fine for millions of rows
-- ES: full-text, facets, geo, heavy reads via replicas
-- ES is never the source of truth for money or availability
+- PostgreSQL has `tsvector` built in and can add `pg_trgm` and PostGIS
+- Elasticsearch is strong at full-text, facets and distance filters
+- Always read money and availability from the database
 
-### Where a document is stored
-Each field goes into the structure that suits its queries. A `text` field has no **doc values**, so it can't be sorted or aggregated.
+### Inverted index, doc values and BKD tree
+Elasticsearch stores each field in the structure that suits its queries. A `text` field has no **doc values**, so you can't sort or aggregate on it.
 
 | Structure | Serves |
 | --- | --- |
@@ -32,8 +32,8 @@ Each field goes into the structure that suits its queries. A `text` field has no
 | BKD tree | Number, date, geo ranges |
 | `_source` | Returning the JSON, reindexing |
 
-### Analyzers and accent-free search
-An analyzer is character filter → tokenizer → token filter, applied at index and search time. `standard` keeps diacritics, so add **`asciifolding`**.
+### Searching Vietnamese without accents using `asciifolding`
+An **analyzer** cuts text into words, both when indexing and when searching. The `standard` analyzer keeps accents, so add the `asciifolding` filter.
 
 ```mermaid
 flowchart TD
@@ -43,54 +43,53 @@ flowchart TD
   D --> E["nha, go, da, lat"]
 ```
 
-### Mapping and queries
-Use a `strict` mapping and pick types by how a field is used. Ranked text goes in **`must`**, yes/no conditions in **`filter`** (no scoring, cached).
+### Choosing field types, `must` and `filter`
+Pick a field type by how you query it. Text that needs ranking goes in `must`, and yes-or-no conditions go in `filter`, which skips scoring.
 
 | Need | Field type |
 | --- | --- |
 | Search and sort by name | `text` + `name.raw` `keyword` |
-| Filter several fields on one element | `nested` |
-| A single price | `long`, not `float_range` |
-| Images only returned | `index: false` |
+| Filter several fields on the same array element | `nested` |
+| A price that is one number | `long` |
+| Image links that are only returned | `index: false` |
 
-### Syncing from PostgreSQL
-PostgreSQL is the source of truth, ES a copy. Avoid dual writes; use an **outbox or CDC**, with idempotent, versioned writes.
+### Syncing PostgreSQL to Elasticsearch
+PostgreSQL holds the original data and Elasticsearch is a copy. Sync with an **outbox** or **CDC**, and don't write to both in one method.
 
-- `_id` = primary key: replays give the same document
-- `version_type=external`: late old events are rejected
-- Mapping change: new index, reindex, atomic alias swap
-- Final availability check happens in the database
+- Use the primary key as `_id` so repeated writes add no new document
+- `version_type=external` rejects old events that arrive late
+- To change a mapping, create a new index, reindex, then move the alias
 
 ### Remember
-- `keyword` for filtering and sorting; `text` for search.
-- ES is near real-time: searchable after the next refresh.
-- Keep an accented sub-field boosted above the folded one.
-- Always read and write through an alias.
+- Use `text` for search, `keyword` for filtering and sorting.
+- A new document can be found after the next refresh.
+- Store names both with and without accents.
+- The application always reads and writes through an alias.
 ### Interview points
-- `text` vs `keyword`? → text is analyzed for search, keyword kept for filtering.
-- When to use `nested`? → Filtering several fields on the same array element.
-- Safe DB-to-ES sync? → Outbox/CDC, `_id` = PK, external version.
+- How do `text` and `keyword` differ? → `text` is analyzed for search, `keyword` keeps the whole string for filtering.
+- When do you use `nested`? → When filtering several fields on the same array element.
+- How do you sync from the database? → Outbox or CDC, primary key as `_id`, plus a version.
 ### Common mistakes
-- `?refresh=true` after every write: thousands of segments, slow writes.
-- Object arrays as `object`: filters match across different elements.
-- Folding all diacritics: "bàn", "bán", "bạn" become identical.
+- Calling `?refresh=true` after every write makes writing much slower.
+- With an array left as `object`, filters match the wrong elements.
+- Storing only the unaccented name turns "bàn", "bán", "bạn" into one word.
 ::::
 
 A homestay booking site needs a search box: typing "nha go da lat" without accents should still find "Nhà gỗ Đà Lạt", with filters for price, number of guests and a 5 km radius. PostgreSQL can do much of this with `tsvector`, `pg_trgm` and PostGIS, and I would still start there. This team had reached the point of needing results ranked by relevance and homestay counts for each filter, so they moved to Elasticsearch.
 
-The first mapping was written in an afternoon and worked right away. A few days later there were three complaints: typing without accents found nothing, sorting by price came out jumbled, and filtering for "double bed, 4 guests" showed homestays with no such room. Each one points to a different place inside.
+The first mapping was written in an afternoon and worked right away. A few days later users reported three bugs: typing without accents found nothing, sorting by price came out jumbled, and filtering for "double bed, 4 guests" showed homestays with no such room. They come from three different places: the analyzer, the type of the price field, and the way the array of rooms is stored.
 
-## How "Đà Lạt" is stored
+## Analyzers and the inverted index with Vietnamese accents
 
-A `text` field isn't kept as a whole sentence for searching. It goes through an analyzer, is cut into words, and goes into the inverted index, which works like the index at the back of a book: each word with the list of documents that contain it. What the user types goes through the same analyzer and is looked up there.
+Elasticsearch doesn't search a `text` field as a whole sentence. The sentence goes through an analyzer, is cut into words, and goes into the inverted index, where each word comes with the list of documents that contain it. What the user types goes through the same analyzer and is looked up there.
 
 The default analyzer, `standard`, keeps the accents. "Nhà gỗ Đà Lạt" becomes `nhà, gỗ, đà, lạt`, and "da lat" matches none of them. Add the `asciifolding` filter and the index holds `nha, go, da, lat`, with `đ` turned into `d` as well.
 
-Remove every accent, though, and "bàn" (table), "bán" (sell) and "bạn" (friend) become one word. So store the name twice, once with accents and once without, and give the accented version a higher score. People who type carefully get closer results, and everyone else still finds the place.
+Remove every accent, though, and "bàn" (table), "bán" (sell) and "bạn" (friend) become one word. So store the name twice, once with accents and once without, and give the accented version a higher score. People who type the accents get closer results, and people who don't still find the place.
 
-## Sorting and filtering use a different place
+## Doc values for sorting, BKD trees for range filters
 
-The inverted index is fast to search but can't sort. For sorting and counting, Elasticsearch keeps another copy organised by column, called doc values, while ranges of numbers, dates and coordinates have a structure called a BKD tree:
+The inverted index is fast to search but can't sort. For sorting and counting, Elasticsearch keeps another copy organised by column, called doc values. For filtering by ranges of numbers, dates and coordinates, it uses a structure called a BKD tree:
 
 ```mermaid
 flowchart LR
@@ -100,17 +99,17 @@ flowchart LR
   D --> S["_source: return original JSON"]
 ```
 
-A `text` field has no doc values. To sort by name, add a `keyword` sub-field, often called `name.raw`, where the string is kept whole. If someone suggests `fielddata: true` as a shortcut, say no: it eats memory and sorts by the separate words.
+A `text` field has no doc values. To sort by name, add a `keyword` sub-field, often called `name.raw`, where the string is kept whole. Don't turn on `fielddata: true` to sort a `text` field, because it uses a lot of memory and sorts by the separate words.
 
-The price bug was a field type too. The team used `float_range` for the average price, which sounds right because "prices fall in a range", but that type stores a real range, such as seasonal prices. For a single number, use `long`.
+The price bug was a field type too. The team used `float_range` for the average price, which sounds right because "prices fall in a range", but that type stores a range with two ends, such as seasonal prices. For a single number, use `long`.
 
-## One room's bed, another room's guests
+## Using `nested` to filter each element of an object array
 
-A homestay has two rooms: one with a double bed for 2 guests, one with bunk beds for 4. An array of rooms is an `object` by default, and Elasticsearch flattens it into two separate lists: the bed types and the guest numbers. Ask for "double bed" and "4 guests" and both are present, so it matches.
+Say a homestay has two rooms: one with a double bed for 2 guests, one with bunk beds for 4. An array of rooms is an `object` by default, and Elasticsearch flattens it into two separate lists: the bed types and the guest numbers. Filter for "double bed" and "4 guests" and each list contains the value, so the homestay matches even though it has no such room.
 
 With `nested`, each room becomes a hidden child document and the conditions are checked room by room. In return, editing one room rewrites the whole homestay, so don't use `nested` for things that change all the time, such as reviews.
 
-There is one habit worth keeping when writing queries: only text that needs ranking goes in `must`, and yes-or-no conditions go in `filter`, which skips scoring and can be cached. This one was run on Elasticsearch 8.15:
+When you write a query, put only text that needs ranking in `must`. Yes-or-no conditions go in `filter`, which skips scoring and can be cached. This one was run on Elasticsearch 8.15:
 
 ```json
 GET homestays/_search
@@ -128,17 +127,17 @@ GET homestays/_search
 // -> h1, sort = 2180 (m)
 ```
 
-## Always a little behind the database
+## Syncing PostgreSQL to Elasticsearch and the refresh delay
 
-A document you have just written can be found only after the next refresh, about one second by default. Forcing `?refresh=true` on every write makes writing much slower.
+The data in Elasticsearch is always a little behind the database. A document you have just written can be found only after the next refresh, about one second by default. Forcing `?refresh=true` on every write makes writing much slower.
 
-The road from PostgreSQL has a delay too, and can break. If you write to the database and then call Elasticsearch in the same method, sooner or later the two disagree. Use an outbox or CDC, take the primary key as the `_id`, and send a version with `version_type=external` so that an old event arriving late can't overwrite newer data. [This question on syncing](https://steelreed.com/en/interview/data-modeling/sync-database-to-elasticsearch/) covers it in detail.
+The sync from PostgreSQL has a delay too, and can be interrupted. If you write to the database and then call Elasticsearch in the same method, sooner or later the two disagree. Use an outbox or CDC, take the primary key as the `_id`, and send a version with `version_type=external` so that an old event arriving late can't overwrite newer data. [This question on syncing](https://steelreed.com/en/interview/data-modeling/sync-database-to-elasticsearch/) covers it in detail.
 
 The type of an existing field can't be changed in place, so let the application read and write through an alias from day one. To change the mapping, create a new index, copy the data over, then move the alias. And ask PostgreSQL whether a room is free. Elasticsearch narrows things down to a few hundred homestays; the database checks the calendar and locks the room when someone books.
 
 ## Exercises
 
-### Exercise 1: Read a wrong result
+### Exercise 1: Fix an `object` array filter that matches the wrong room
 
 The query "room for 4 guests with a double bed" returns a homestay that only has `{bed: double, guests: 2}` and `{bed: bunk, guests: 4}`. Propose a fix for an index already running in production.
 
@@ -150,7 +149,7 @@ Change `rooms` to `nested` and rewrite the filter as a `nested` query. A field t
 If this is the only filter of its kind on the site, there is a lighter way: precompute a `keyword` field called `room_types` with `["double:2", "bunk:4"]`, and filter with a `term` on `"double:4"`.
 ::::
 
-### Exercise 2: Where to put reviews
+### Exercise 2: Store reviews as `nested` or in a separate index
 
 AI suggests putting reviews inside the homestay document as `nested`. A review has Vietnamese text, a star rating and a date, and the search page needs the average rating. What do you choose?
 

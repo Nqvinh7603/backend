@@ -18,35 +18,35 @@ AI code rarely has syntax errors. It goes wrong in things the diff doesn't show:
 :::
 
 ::::sheet
-### Why it's hard
-- AI code looks plausible and the PR description is confident
-- Tests written by the same AI tend to re-check the implementation
-- The bugs sit outside the diff: invariants, permissions, migrations
+### Why AI-written code is hard to review
+- The code and the PR description look plausible
+- Tests by the same AI can repeat the code's misunderstanding
+- A diff doesn't show a missing permission check or a lost transaction
 
-### Machines do
+### Automated checks in CI
 - Compile, tests, linters, ArchUnit
-- Mutation testing (PIT) on changed code
-- Dependency, secret and migration scans
+- Mutation testing with PIT on changed packages
+- Dependency and secret scans, migration lint
 
-### Humans do
-- Business invariants and permission boundaries
-- Migrations, rollback, running on many instances
-- Failure behaviour and irreversible actions
+### Code a reviewer reads line by line
+- Money, access rights, personal data
+- Migrations, concurrent code, public APIs
+- Error handling and rollback
 
 ### Interview points
-- How do you review a 1,400-line AI PR? → Machine gates first, split it, read the high-risk areas closely.
-- Are green tests enough? → No; mutation testing measures whether tests catch bugs.
+- How do you review a 1,400-line AI PR? → Run automated checks, split it, read the high-risk parts closely.
+- Are green tests enough? → No, mutation testing shows whether they catch bugs.
 ::::
 
 An agent opened a 1,400-line PR titled "refactor the refund service, no behaviour change". The description was clear and 212 tests were green. The reviewer skimmed it, saw nicer method names than before, and approved after 9 minutes. The next week accounting sent a list of 37 orders: money refunded, status still "paid".
 
-It turned out that `@Transactional` had moved from the outer method to one that is called internally, where it has no effect. The annotation was still there in the diff, just in another place. In nine minutes for 1,400 lines, nobody would see that.
+It turned out that `@Transactional` had moved from the outer method to one that is called internally, where it has no effect. The annotation was still there in the diff, just in another place. That is very hard to spot when you read 1,400 lines in nine minutes.
 
-Reading faster won't solve this. There has to be less to read.
+Reading faster won't solve this. The reviewer needs fewer lines to read closely.
 
-## Let machines read first
+## Checking code conventions automatically with ArchUnit
 
-AI makes some mistakes over and over, and machines are better than people at catching them. A call to a method that doesn't exist fails to compile. A new library whose name merely resembles a real one shows up in a dependency scan. Your team's own conventions, which get broken most often, can be written as tests:
+AI makes some mistakes over and over, and automated tools are better than people at catching them. A call to a method that doesn't exist fails to compile. A new library whose name merely resembles a real one shows up in a dependency scan. Your team's own conventions, which get broken most often, can be written as ArchUnit tests:
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -65,17 +65,17 @@ class ArchitectureTest {
 // mvn verify -> a violation fails the build, naming the class and method
 ```
 
-The second rule stops the kind of bug in the story above, where `@Transactional` lands on a non-public method. It doesn't catch public methods calling each other within a class, so keep an eye out for those. Writing conventions as tests has another benefit: the agent can read the build failure and fix it before you ever open the PR.
+The second rule stops the kind of bug in the story above, where `@Transactional` lands on a non-public method. It doesn't catch public methods calling each other within a class, so the reviewer still has to check for those. Writing conventions as tests has another benefit: the agent can read the build failure and fix it before you ever open the PR.
 
-## What 212 green tests tell you
+## Checking AI-written tests with mutation and characterization tests
 
-The tests were written by AI too, from the code it had just written. They often mock something and then check the very thing they mocked, so if the code misunderstands the requirement, the tests misunderstand it in the same way.
+The 212 green tests in that PR were written by AI too, from the code it had just written. They often mock something and then check the very thing they mocked, so if the code misunderstands the requirement, the tests misunderstand it in the same way.
 
-To find out whether tests do anything, break the code and see if they complain. Mutation testing does this automatically: change `>` to `>=`, drop a call, run the tests again. If they are still green after the damage, nothing is checking that spot. In Java you can use PIT, and only on the packages that changed, since the whole project takes a long time.
+To find out whether tests catch bugs, break the code on purpose and see if they fail. Mutation testing does this automatically: change `>` to `>=`, drop a call, run the tests again. If the code is wrong and the tests are still green, nothing is checking that spot. In Java you can use PIT, and only on the packages that changed, since the whole project takes a long time.
 
 For a PR that says "no behaviour change", ask for another PR to come first, containing only tests that record what the code does today. These are called characterization tests. Merge that, then refactor. When the old tests still pass on the new code, the claim has something behind it.
 
-## Where you read every line yourself
+## Classifying risk to decide which code to read line by line
 
 ```mermaid
 flowchart LR
@@ -85,7 +85,7 @@ flowchart LR
   R -- "high: money, access, migrations" --> H["A human reads every line"]
 ```
 
-Money, access rights, personal data, migrations, concurrent code, public APIs. When a PR touches these, read all of it, slowly, and read around the diff as well, because a missing line has no colour. A method that loads an order by id without checking its owner looks perfectly normal.
+The high-risk group is money, access rights, personal data, migrations, concurrent code and public APIs. When a PR touches these, read all of it, slowly, and read the code around the diff as well, because a diff doesn't show a line that is missing. A method that loads an order by id without checking its owner looks perfectly normal.
 
 For the rest, such as documentation or IDE renames, a skim is fine. If a PR mixes renames with logic changes, send it back and ask for two. An agent splits a PR in minutes, so don't feel bad about asking.
 
@@ -102,7 +102,7 @@ Its list tells you where to read closely. You are still the one who presses appr
 
 ## Exercises
 
-### Exercise 1: Just splitting a method for readability
+### Exercise 1: Find the `@Transactional` bug after AI splits a method
 
 The old version had `@Transactional` on `public void refund(long orderId)`. AI split it as below, described as "split for readability only". Find the bug, think of a test that proves it, then fix it.
 
@@ -131,7 +131,7 @@ The fix: put `@Transactional` back on `refund`. The ArchUnit rule above goes red
 The old version already had one more problem: calling the payment gateway while a transaction is open holds a database connection during a network wait, and a rollback can't take back money that was refunded. Refunds also need an idempotency key so that a repeated call doesn't pay out twice.
 ::::
 
-### Exercise 2: The first four minutes of a deploy
+### Exercise 2: Handle a `RENAME COLUMN` failure in a rolling deploy
 
 A rolling deploy has just started. For the first four minutes, 50% of requests fail with a 500 and `column "phone" does not exist`, only on pods running the old version. The PR contains `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Explain it, say what to do now, and how it should have been done.
 
