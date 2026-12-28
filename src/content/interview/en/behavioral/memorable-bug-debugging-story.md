@@ -8,7 +8,7 @@ tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
 related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]
 quiz:
-  question: "Asked about the most memorable bug you debugged, which story scores best per the page?"
+  question: "Asked about the most memorable bug you debugged, which story scores best?"
   options:
     - "The wildest bug, told line by line through everything you tried"
     - "A bug someone else caused, stressing how fast you fixed it"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The interviewer scores **how you reason**, not how exotic the bug was. Pick a **hard-to-reproduce** bug and tell it with **STAR**: impact with numbers, **narrowing down** with evidence, the **root cause**, the fix, and **preventing recurrence**.
+Pick a bug that was hard to reproduce and tell it with STAR: impact in numbers, how you narrowed it down, the root cause, the fix. They are scoring how you reason.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,24 @@ flowchart TD
 2. Narrow down by experiment.
 3. End with preventing recurrence.
 
-## 1. What is STAR?
+## 1. 0.5% of orders are charged twice
 
-Like presenting a medical case: symptoms, which tests, how it was diagnosed, the treatment and how relapse is prevented.
-- **S**ituation, **T**ask (your responsibility), **A**ction (what you did), **R**esult (with numbers).
+A sample that follows STAR (situation, task, action, result):
 
-## 2. A sample story?
+> About 0.5% of orders were charged twice, only at peak hours. I owned the payment flow, so I had to stop the losses first, by turning off automatic retries. The logs showed two requests with the same `orderId` for every bad order, the second arriving just as the first timed out. I wrote a test with a fake payment gateway that answered slower than the timeout, and there it was: the client assumed a failure and resent, and with no idempotency key the server charged again. With a key and a unique constraint in place, duplicates dropped to 0.
 
-- **S**: about 0.5% of orders were charged twice, only at peak hours.
-- **T**: I owned the payment flow and had to stop the losses and find the cause.
-- **A**: turned off automatic retries to stabilise first. Logs showed two requests with the same `orderId` 30 ms apart. Reproduced with a concurrent test: it happened when the payment gateway exceeded the timeout and the client resent. Root cause: no idempotency key.
-- **R**: added an idempotency key + unique constraint; duplicates dropped to 0; added a concurrency test and an alert on duplicate transactions.
+## 2. From "peak hours" to the timeout
 
-## 3. Where do you score?
+The interviewer listens hardest to the middle. A bug that only shows under load hints at slowness. The logs narrow it to requests that were resent. The fake gateway confirms it, because the bug appears with the delay on and goes away with it off.
 
-- Each step is based on **evidence**, not guessing.
-- **Stabilise first**, fix second.
-- Fix the **root**, not just the symptom, and add something that **stops it recurring**.
+Each step has a fact that leads to the next. If this part of your story is "I tried many things and it went away", choose another bug.
+
+## 3. At zero duplicates, there is still work
+
+Turn retries back on, now safe because of the key. Keep the reproducing test in the suite, so CI goes red if someone drops the key. Add an alert for any `orderId` with two charges.
 
 ## Follow-up questions
 
 - **What would you do differently?** Be honest: e.g. we should have had a duplicate-transaction metric from the start.
 - **A bug someone else caused?** Tell it without blame, focused on the system.
-- **Trap:** narrating every line of code you tried, with no numbers, root cause or lesson.
+- **Trap:** Going through every line of code you tried uses up five minutes, and the listener still doesn't know the root cause.

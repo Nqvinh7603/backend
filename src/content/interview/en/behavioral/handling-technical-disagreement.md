@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Ask for **the other person's reasoning** first. **Taste** is the author's call; **principle** goes to criteria and data. Once decided, **disagree and commit**.
+Ask for the other person's reasoning first. Taste is the author's call; for matters of principle, go to criteria and data.
 
 ```mermaid
 flowchart TD
@@ -42,27 +42,26 @@ flowchart TD
 2. Move to criteria and data.
 3. Once decided, commit fully.
 
-## 1. How do you start?
+## 1. One wants Kafka, the other a job table
 
-Like two people giving different directions: ask "which way are you going and why" first; maybe they know about roadworks you don't.
+The task is to send an email after an order. Your colleague wants Kafka; you think a job table in PostgreSQL is enough. Before arguing, ask: "What worries you that led to Kafka?" They may know that three more teams will soon need the same event, and nobody told you.
 
-Ask: "What worries you that led to this approach?" Then classify:
-- **Taste** (naming, how to split functions): the author decides.
-- **Principle** (correctness, security, operating cost): keep discussing.
+If it turns out to be taste, such as naming or how to split a function, the author decides. Correctness, security and operating cost are worth more discussion.
 
-## 2. How do you discuss a principle?
+## 2. Agreeing on what to compare
 
-- Agree on **criteria** first: latency, cost, build time, ease of changing later.
-- Bring **data**: a quick measurement, a small prototype, a past incident.
-- More than two rounds of comments: **talk directly** for 15 minutes.
-- Still stuck: ask the decision owner (tech lead, architect), and record the decision and reasons.
+Settle the criteria first, for example latency, cost and build time. Then find data for each: a quick measurement, a small prototype, a past incident.
 
-## 3. What is disagree and commit?
+After two rounds of comments, talk directly for 15 minutes. If you're still stuck, ask whoever owns the decision, a tech lead or architect, and write down the decision with its reasons.
 
-**Object clearly before the decision**; once it's made, **commit fully**, no quietly doing it your way, no re-arguing in every PR. Reopen only with **new data**, e.g. measurements showing the risk has materialised.
+## 3. The team picks Kafka and you still disagree
+
+Disagree and commit means you object clearly before the decision, then give the shared choice your full effort. You write a proper consumer, keep no secret job table as a backup, and don't reargue it in every PR.
+
+Reopen it only with new data, say when the hours spent looking after the Kafka cluster each month pass what the team agreed to accept.
 
 ## Follow-up questions
 
 - **What if you were wrong?** Say plainly "I was wrong, your way is better"; it builds trust.
 - **The other person is much more senior?** Still state your view with data; ask more than you assert.
-- **Trap:** silently agreeing to keep the peace, or "agreeing" and then quietly keeping your own approach.
+- **Trap:** Keeping quiet for the sake of peace, then saying "I knew it" when it breaks. The team never heard the risk while it could still act.

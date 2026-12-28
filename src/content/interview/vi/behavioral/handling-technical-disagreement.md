@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hỏi **lý do của người kia** trước. **Khẩu vị** thì để tác giả quyết; **nguyên tắc** thì đưa về tiêu chí và dữ liệu. Đã chốt thì **disagree and commit**.
+Hỏi lý do của người kia trước. Khẩu vị thì để tác giả quyết, nguyên tắc thì đưa về tiêu chí và dữ liệu.
 
 ```mermaid
 flowchart TD
@@ -42,27 +42,26 @@ flowchart TD
 2. Đưa về tiêu chí và dữ liệu.
 3. Đã chốt thì làm hết sức.
 
-## 1. Bắt đầu thế nào?
+## 1. Người chọn Kafka, người chọn bảng job
 
-Giống hai người chỉ đường khác nhau: hỏi "vì sao đi đường đó" trước; có khi họ biết đoạn đang sửa mà mình không biết.
+Việc cần làm là gửi email sau khi đặt hàng. Đồng nghiệp muốn dùng Kafka, bạn thấy một bảng job trong PostgreSQL là đủ. Trước khi cãi, hỏi: "Bạn chọn Kafka vì lo điều gì?" Có khi họ biết sắp có ba team nữa cần đọc cùng event đó.
 
-Hỏi: "Bạn chọn cách này vì lo điều gì?" Rồi phân loại:
-- **Khẩu vị** (đặt tên, cách tách hàm): để tác giả quyết.
-- **Nguyên tắc** (đúng đắn, bảo mật, chi phí vận hành): bàn tiếp.
+Nếu hoá ra chỉ khác khẩu vị, như đặt tên hay cách tách hàm, thì để tác giả quyết. Chuyện đúng sai, bảo mật hay chi phí vận hành thì bàn tiếp.
 
-## 2. Bàn chuyện nguyên tắc thế nào?
+## 2. Thống nhất sẽ so bằng gì
 
-- Thống nhất **tiêu chí** trước: độ trễ, chi phí, thời gian làm.
-- Mang **dữ liệu**: đo thử, prototype nhỏ, ví dụ sự cố cũ.
-- Comment qua lại quá hai lượt thì **nói trực tiếp** 15 phút.
-- Vẫn bế tắc: nhờ người có quyền quyết (tech lead, kiến trúc sư), ghi lại quyết định và lý do.
+Hai người chốt tiêu chí trước, ví dụ độ trễ, chi phí và thời gian làm. Rồi tìm dữ liệu: đo thử, dựng prototype nhỏ, lật lại một sự cố cũ.
 
-## 3. Disagree and commit là gì?
+Comment qua lại quá hai lượt thì nói trực tiếp 15 phút. Vẫn kẹt thì nhờ người có quyền quyết, như tech lead, và ghi lại lý do.
 
-**Phản đối rõ trước khi chốt**, đã chốt thì **làm hết sức** theo quyết định đó, không âm thầm làm khác, không cãi lại trong mọi PR. Chỉ mở lại khi có **dữ liệu mới**, ví dụ số đo cho thấy rủi ro đã thành thật.
+## 3. Team chốt Kafka, bạn vẫn không đồng ý
+
+Disagree and commit là phản đối rõ trước khi chốt, chốt rồi thì làm hết sức theo quyết định chung. Bạn viết consumer cho tử tế, không lén giữ bảng job làm dự phòng, cũng không cãi lại ở từng PR.
+
+Chỉ mở lại khi có dữ liệu mới, ví dụ số giờ trông cụm Kafka mỗi tháng vượt dự tính.
 
 ## Câu hỏi nối tiếp
 
-- **Bạn sai thì sao?** Nói thẳng "mình sai, cách của bạn tốt hơn"; điều đó tăng lòng tin.
+- **Bạn sai thì sao?** Nói thẳng "mình sai, cách của bạn tốt hơn".
 - **Người kia senior hơn nhiều?** Vẫn nêu ý kiến bằng dữ liệu, hỏi nhiều hơn khẳng định.
-- **Bẫy:** im lặng đồng ý cho êm, hoặc "đồng ý" rồi âm thầm giữ cách của mình.
+- **Bẫy:** Im lặng cho êm rồi lúc hỏng mới bảo "mình biết trước mà". Team mất cơ hội nghe rủi ro khi còn sửa được.

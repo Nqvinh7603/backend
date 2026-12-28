@@ -8,7 +8,7 @@ tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]
 related: [deadline-pressure-estimate-communication, onboarding-new-developer]
 quiz:
-  question: "A feature includes integrating a third-party API you have never used. How does the page say to estimate it?"
+  question: "A feature includes integrating a third-party API you have never used. How should you estimate it?"
   options:
     - "Give one lump number and add a 20% buffer"
     - "Split by layer (DB, service, UI) and add the parts up"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Split the feature into small **vertical slices**, give each a **three-point estimate**, turn unknowns into **timeboxed spikes**, then report **a range with assumptions**, not a single number.
+Split the feature into small vertical slices and give each a three-point estimate. Where you don't know enough, run a timeboxed spike before you report.
 
 ```mermaid
 flowchart TD
@@ -42,24 +42,26 @@ flowchart TD
 2. Spike the unknowns first.
 3. Report a range with assumptions.
 
-## 1. What is a vertical slice?
+## 1. Splitting an order history screen
 
-Like a layer cake: cut a slice from top to bottom and every piece has all the flavours; peel it layer by layer and you can't eat until it's all done.
+Split it by layer and you build the DB table, then the service, then the UI, with nothing to click until the last step.
 
-A vertical slice is a small piece that works end to end (API, logic, DB) and delivers value, e.g. "users can see their order history". Don't split by layer: "DB, then service, then UI".
+With vertical slices, the first one is "users can see their list of orders". It runs from API through logic to DB and is usable right away. The next adds filters, and the one after syncs orders from a partner. Small slices are easier to guess, and finishing the first already shows how far off you were.
 
-## 2. How do you estimate each slice?
+## 2. Three numbers per slice
 
-- **Three points**: optimistic (O), most likely (M), pessimistic (P). E.g. 2, 3, 6 days.
-- Add **easily forgotten work**: tests, review, migrations, logging, docs, deploys.
-- Unknowns (a third-party API you've never used): **a 1–2 day spike** to try it out, then re-estimate.
+For each slice, write the days it takes if all goes well (O), normally (M) and if it goes badly (P). For 2, 3 and 6 days, the PERT formula (O + 4M + P) / 6 gives about 3.3 days. A P far from O means something in that slice is still unclear.
 
-## 3. How do you report?
+Then add the work people forget: tests, review, migrations, logging, docs, deploys.
 
-"About **6–9 days**, assuming the partner API matches its docs. The biggest risk is the sync part; we'll know more after Wednesday's spike." While working, compare actuals with the estimate and update early if they drift.
+## 3. A partner API nobody has called
+
+Any number you write down now is a guess. Spend 1–2 days calling it for real (a spike), stop when the time is up, then split and estimate again with what you learned. Now you can say:
+
+> About 6–9 days, assuming the partner API matches its docs. The biggest risk is the sync part, because the spike only used sample data.
 
 ## Follow-up questions
 
 - **Story points or days?** Up to the team; what matters is comparing with actuals to calibrate.
 - **Estimating as a team?** Estimate together (planning poker); big disagreements signal hidden unknowns.
-- **Trap:** giving one number plus 20% buffer for comfort; unknowns don't disappear thanks to a buffer.
+- **Trap:** A guess plus a 20% buffer is still a guess. An unfamiliar API can take several times longer, and 20% won't cover that.

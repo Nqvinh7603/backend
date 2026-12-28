@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kể một lần hỏng **thật** theo **STAR**: **phát hiện** bằng gì, **rollback** mất bao lâu, **thay đổi nào** chặn lỗi lặp lại. Không đổ lỗi.
+Kể một lần hỏng thật theo STAR: phát hiện bằng gì, rollback mất bao lâu, thay đổi nào chặn lỗi lặp lại.
 
 ```mermaid
 flowchart TD
@@ -41,19 +41,21 @@ flowchart TD
 2. Rollback trước, tìm nguyên nhân sau.
 3. Một thay đổi cụ thể để không lặp lại.
 
-## 1. Chọn chuyện nào?
+## 1. API trả 500 ngay sau khi lên bản mới
 
-Giống kể lần bị thủng lốp: người nghe muốn biết bạn có lốp dự phòng không và lần sau kiểm lốp thế nào.
+Câu mẫu, còn chuyện thì phải là của bạn:
 
-- Lỗi có ảnh hưởng thật (trang lỗi, người dùng không đăng nhập được).
-- Bạn có mặt trong lúc xử lý.
-- Có bài học đã thành việc làm cụ thể.
+> Đợt đó tôi trực deploy một bản mới lên VPS chạy Docker Compose và Nginx. Vài phút sau, health check và log cùng báo 5xx. Nhờ blue-green, bản cũ vẫn còn chạy, nên tôi trỏ Nginx về đó, xem 5xx hết hẳn rồi báo khách đã khôi phục. Sau đó mới tìm nguyên nhân: ứng dụng thiếu một biến môi trường mới. Lỗi kéo dài vài phút. Tôi thêm bước kiểm biến bắt buộc vào pipeline, chạy trước khi chuyển traffic.
 
-## 2. Câu trả lời mẫu?
+STAR là bối cảnh, nhiệm vụ, hành động, kết quả. Không cần đọc tên từng phần.
 
-> **S**: bản mới lên production trên VPS (Docker Compose, Nginx); ứng dụng thiếu một biến môi trường mới, gọi API trả 500. **T**: tôi trực đợt deploy đó. **A**: health check và log 5xx báo lỗi trong vài phút; nhờ blue-green, tôi trỏ Nginx về bản cũ còn chạy, rồi báo khách đã khôi phục. **R**: lỗi kéo dài vài phút; tôi thêm bước kiểm biến môi trường bắt buộc vào pipeline trước khi chuyển traffic.
+## 2. Chọn lần hỏng mà bạn có mặt
 
-## 3. Ngăn lặp lại bằng gì?
+Lấy lần có ảnh hưởng thật, như trang báo lỗi hay user không đăng nhập được. Người phỏng vấn sẽ hỏi tiếp ai thấy lỗi trước, bạn gõ lệnh gì, sao biết đã ổn. Chuyện nghe kể lại thì tới đây hết lời. Nhớ cả số phút rollback.
+
+## 3. Việc đã làm để lỗi không quay lại
+
+Kể một bước máy tự chạy, "lần sau cẩn thận hơn" không tính.
 
 | Nguyên nhân | Chặn bằng |
 |---|---|
@@ -65,4 +67,4 @@ Giống kể lần bị thủng lốp: người nghe muốn biết bạn có l�
 
 - **Nếu không rollback được?** Có migration không đảo ngược thì sửa tiến (hotfix) hoặc tắt tính năng bằng feature flag.
 - **Có báo khách không?** Có, ngắn gọn: ảnh hưởng, đã khôi phục lúc nào, việc sẽ làm.
-- **Bẫy:** kể lỗi do người khác gây ra, hoặc chuyện không có bài học nào thành việc làm.
+- **Bẫy:** Vừa mở lời đã nói ai viết đoạn code lỗi thì người nghe chỉ nhớ bạn đổ lỗi.

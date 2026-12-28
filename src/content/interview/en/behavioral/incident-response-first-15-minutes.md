@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The priority is **reducing impact**, not finding the root cause yet: confirm the scope, ask "**what just changed**". If there was a recent deploy, **roll back first, investigate later**.
+Reduce the impact first and look for the root cause later. Confirm the scope, ask what just changed, and roll back if there was a recent deploy.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,26 @@ flowchart TD
 2. Ask what just changed.
 3. Update on a fixed cadence.
 
-## 1. What happens in minutes 0–5?
+## 1. 14:20, the 5xx line shoots up
 
-Like firefighters: put the fire out first, investigate the cause later.
-- **Confirm** on the dashboard: what % of 5xx, which endpoints, since when.
-- **Declare an incident** and open a dedicated channel.
-- Split roles: an **incident commander** (IC) coordinates and reports, others debug. One person doesn't do both.
+Use the first three minutes to confirm it on the dashboard: what share of requests fail, on which endpoints, since when. If it's real, declare an incident and open a dedicated channel.
 
-## 2. What do you look for in minutes 5–10?
+Then split the roles. One person is incident commander (IC), coordinating and reporting, and others debug. Don't take both: reading logs while answering messages leaves each job half done.
 
-Ask "**what just changed**": a deploy, config, feature flag, a dependency, traffic.
-- 5xx up 10 minutes after a deploy, no migration: **roll back** now.
-- A non-backward-compatible migration: rolling back may break more; disable via a feature flag or fix forward.
-- An external service is down: switch to the fallback, shed load.
+## 2. 14:10, a release had just gone out
 
-## 3. And minutes 10–15?
+By minute five, ask what just changed: code, config, a feature flag, a dependency, traffic. Here a deploy went out ten minutes before with no migration, so roll back now. The logs will still be there to read later.
 
-- **Check metrics**: has 5xx really dropped, not just "we rolled back".
-- **Update stakeholders** on a fixed cadence (15–30 minutes): impact, what's being done, when the next update is.
-- Keep a timeline for the postmortem.
+A migration that isn't backward compatible changes the answer, since the old version may break worse on the new schema. Turn the feature off with a flag or fix forward. If an external service is down, switch to the fallback and shed load.
+
+## 3. After the rollback, back to the metrics
+
+A finished rollback command doesn't prove users are fine. Watch 5xx return to its usual level before you say so.
+
+Updates to stakeholders cover who is affected, what is being done and when the next update comes. Send them every 15–30 minutes, even with nothing new. Note the time of each action as you go, because nobody will remember it when the postmortem is written.
 
 ## Follow-up questions
 
 - **Nothing changed recently?** Check dependencies, unusual traffic, resources (DB connections, full disks).
 - **When do you call in more people?** Early; calling too many is cheaper than calling too late.
-- **Trap:** reading logs for the root cause before touching anything, so users suffer longer.
+- **Trap:** Digging through logs for the root cause when you could roll back now. Half an hour more of understanding is half an hour more of errors for users.

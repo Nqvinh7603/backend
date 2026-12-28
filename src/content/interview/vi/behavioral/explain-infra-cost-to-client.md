@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nói bằng **tiền và việc khách thấy được**, không bằng tên dịch vụ: tiền tăng ở đâu (**Cost Explorer**), vì sao, rồi đưa **2–3 lựa chọn kèm giá** để khách quyết.
+Nói bằng tiền và việc khách thấy được: tiền tăng ở đâu, vì sao, rồi đưa 2–3 lựa chọn kèm giá.
 
 | Khách hỏi | Bạn trả lời bằng |
 |---|---|
@@ -39,24 +39,28 @@ Nói bằng **tiền và việc khách thấy được**, không bằng tên d�
 2. Nối chi phí với nhu cầu kinh doanh.
 3. Đưa lựa chọn, để khách quyết.
 
-## 1. Nói thế nào cho người không rành kỹ thuật?
+## 1. Hoá đơn từ 500 lên 700 USD
 
-Giống hoá đơn tiền điện: không ai cần hiểu công tơ, chỉ cần biết máy lạnh tốn nhất và tắt lúc nào thì đỡ.
+Khách nhắn: "Sao tăng 40%?" Bạn mở Cost Explorer, nhóm theo dịch vụ, đặt hai tháng cạnh nhau. Giả sử 160 trong 200 USD tăng thêm nằm ở EC2, trả lời luôn:
 
-Nói "máy chủ" thay cho EC2, "kho file" thay cho S3; gửi biểu đồ theo tháng, không gửi CSV thô.
+> Phần lớn nằm ở máy chủ. Tháng này người dùng đông hơn nên mình đã đổi máy lớn hơn.
 
-## 2. Lấy số ở đâu?
+Nói "máy chủ" thay cho EC2, "kho file" thay cho S3, và gửi biểu đồ theo tháng, đừng gửi CSV thô.
 
-- **Cost Explorer**: nhóm theo dịch vụ, theo tháng.
-- **CloudWatch**: CPU thực tế, máy thừa hay thiếu.
-- Load test (k6): cỡ máy nào cho bao nhiêu người.
+## 2. Khách hỏi tiếp: máy cũ thiếu thật không?
 
-## 3. Câu trả lời mẫu?
+CloudWatch cho biết CPU thực tế, tức máy thừa hay thiếu. Load test bằng k6 cho biết mỗi cỡ máy chịu được bao nhiêu người.
 
-> **S**: khách hỏi vì sao cần máy lớn hơn, hoá đơn tăng. **T**: giải thích bằng số. **A**: tôi chạy k6 với 1.000 người dùng ảo, chỉ CPU trên CloudWatch chạm trần ở cỡ máy cũ, rồi dùng Cost Explorer so chi phí từng phương án. **R**: khách chọn phương án hợp ngân sách và hiểu tiền đi đâu.
+Có số rồi thì đưa vài phương án, cái nào cũng ghi giá mỗi tháng và rủi ro, rồi để khách chọn.
+
+## 3. Kể lại khi phỏng vấn
+
+Thay bằng việc thật của bạn:
+
+> Khách hỏi vì sao cần máy lớn hơn. Tôi chạy k6 với 1.000 người dùng ảo, cho thấy CPU chạm trần ở cỡ máy cũ, rồi dùng Cost Explorer so chi phí từng phương án. Khách chọn phương án hợp ngân sách và hiểu tiền đi đâu.
 
 ## Câu hỏi nối tiếp
 
 - **Khách muốn giảm ngay?** Tắt dev ngoài giờ, xoá snapshot thừa, đặt AWS Budgets cảnh báo.
 - **Bị hỏi khoản bạn chưa rõ?** Nói sẽ kiểm tra, hẹn giờ trả lời.
-- **Bẫy:** giảng về cách AWS tính giá thay vì trả lời "tiền đi đâu, vì sao, tôi chọn được gì".
+- **Bẫy:** Giảng cách AWS tính giá EC2 theo giây thì đúng hết mà khách vẫn chưa biết 200 USD kia đi đâu.

@@ -8,7 +8,7 @@ tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]
 related: [deadline-pressure-estimate-communication, onboarding-new-developer]
 quiz:
-  question: "Tính năng có phần tích hợp API bên thứ ba bạn chưa từng dùng. Cách ước lượng page khuyên là gì?"
+  question: "Tính năng có phần tích hợp API bên thứ ba bạn chưa từng dùng. Nên ước lượng thế nào?"
   options:
     - "Ước lượng gộp một con số rồi cộng thêm 20% buffer"
     - "Chia theo tầng DB, service, UI rồi cộng các phần lại"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia tính năng thành **lát dọc** nhỏ, **ước lượng ba điểm** cho từng lát, tách điều chưa biết thành **spike có timebox**, rồi báo **một khoảng kèm giả định**, không phải một con số.
+Chia tính năng thành lát dọc nhỏ, ước lượng ba điểm từng lát. Chỗ chưa biết thì làm spike có timebox rồi mới báo.
 
 ```mermaid
 flowchart TD
@@ -42,24 +42,26 @@ flowchart TD
 2. Ẩn số thì spike trước.
 3. Báo khoảng kèm giả định.
 
-## 1. Lát dọc là gì?
+## 1. Chia màn lịch sử đơn hàng
 
-Giống ăn một chiếc bánh nhiều tầng: cắt miếng từ trên xuống thì miếng nào cũng đủ vị; bóc từng tầng thì phải đợi hết mới ăn được.
+Chia theo tầng thì làm bảng DB trước, rồi service, rồi UI, và phải tới bước cuối mới có thứ để bấm thử.
 
-Lát dọc là một phần nhỏ chạy được từ đầu tới cuối (API, logic, DB) và giao được giá trị, ví dụ "user xem được lịch sử đơn". Không chia theo tầng "làm DB, rồi service, rồi UI".
+Chia lát dọc (vertical slice) thì lát đầu là "user xem được danh sách đơn", đi hết từ API qua logic tới DB và dùng được ngay. Lát sau thêm bộ lọc, lát sau nữa đồng bộ đơn từ đối tác. Lát nhỏ dễ đoán hơn, và mới xong lát đầu đã biết mình đoán lệch bao nhiêu.
 
-## 2. Ước lượng từng lát thế nào?
+## 2. Ba con số cho mỗi lát
 
-- **Ba điểm**: lạc quan (O), thường gặp (M), bi quan (P). Ví dụ 2, 3, 6 ngày.
-- Cộng **việc hay bị quên**: test, review, migration, log, tài liệu, deploy.
-- Phần chưa biết (API bên thứ ba chưa từng dùng): **spike 1–2 ngày** viết thử, rồi ước lượng lại.
+Mỗi lát ghi số ngày khi suôn sẻ (O), khi bình thường (M) và khi xui (P). Với 2, 3 và 6 ngày, công thức PERT (O + 4M + P) / 6 cho khoảng 3,3 ngày. P cách xa O nghĩa là lát đó còn chỗ chưa rõ.
 
-## 3. Báo kết quả ra sao?
+Rồi cộng thêm việc hay bị quên: test, review, migration, log, tài liệu, deploy.
 
-"Khoảng **6–9 ngày**, giả định API đối tác giống tài liệu. Rủi ro lớn nhất là phần đồng bộ, sẽ biết rõ sau spike thứ Tư." Khi làm, so thực tế với ước lượng và cập nhật sớm nếu lệch.
+## 3. API đối tác chưa ai gọi bao giờ
+
+Lúc này ghi số nào vào cũng là đoán mò. Dành 1–2 ngày gọi thử thật (spike), hết giờ thì dừng, rồi chia lát và ước lượng lại. Khi đó báo được:
+
+> Khoảng 6–9 ngày, giả định API đối tác chạy đúng tài liệu. Rủi ro lớn nhất là phần đồng bộ, vì spike mới thử với dữ liệu mẫu.
 
 ## Câu hỏi nối tiếp
 
 - **Story point hay ngày?** Tuỳ team; quan trọng là so với thực tế để hiệu chỉnh.
 - **Ước lượng cho cả team?** Ước lượng cùng nhau (planning poker), chênh lệch lớn là dấu hiệu có ẩn số.
-- **Bẫy:** báo một con số rồi cộng 20% buffer cho yên tâm; ẩn số không biến mất nhờ buffer.
+- **Bẫy:** Cộng 20% buffer vào một con số đoán thì vẫn là đoán. API lạ có thể tốn gấp mấy lần, 20% không đỡ nổi.

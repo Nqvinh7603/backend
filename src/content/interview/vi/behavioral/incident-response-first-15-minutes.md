@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ưu tiên **giảm ảnh hưởng**, chưa tìm nguyên nhân gốc: xác nhận phạm vi, hỏi "**cái gì vừa thay đổi**". Có deploy gần đây thì **rollback trước, điều tra sau**.
+Giảm ảnh hưởng trước, tìm nguyên nhân gốc sau. Xác nhận phạm vi, hỏi cái gì vừa đổi, có deploy gần đây thì rollback.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,26 @@ flowchart TD
 2. Hỏi cái gì vừa thay đổi.
 3. Cập nhật theo nhịp cố định.
 
-## 1. Phút 0–5 làm gì?
+## 1. 14:20, đường 5xx dựng đứng
 
-Giống đội cứu hoả: dập lửa trước, điều tra nguyên nhân cháy sau.
-- **Xác nhận** trên dashboard: 5xx bao nhiêu %, endpoint nào, từ lúc nào.
-- **Tuyên bố sự cố**, mở kênh riêng.
-- Chia vai: **incident commander** (IC) điều phối và báo cáo, người khác debug. Một người không làm cả hai.
+Ba phút đầu dùng để xác nhận trên dashboard: bao nhiêu phần trăm request lỗi, endpoint nào, bắt đầu từ lúc nào. Lỗi thật thì tuyên bố sự cố và mở kênh chat riêng.
 
-## 2. Phút 5–10 tìm gì?
+Tiếp theo là chia vai. Một người làm incident commander (IC), lo điều phối và báo cáo, người khác debug. Ôm cả hai thì việc nào cũng dở dang.
 
-Hỏi "**cái gì vừa thay đổi**": deploy, config, feature flag, dịch vụ phụ thuộc, lượng truy cập.
-- 5xx tăng 10 phút sau deploy, không có migration: **rollback** ngay.
-- Có migration không tương thích ngược: rollback có thể hỏng thêm; tắt bằng feature flag hoặc sửa tiến.
-- Dịch vụ ngoài chết: bật đường dự phòng, giảm tải.
+## 2. 14:10 vừa có một bản deploy
 
-## 3. Phút 10–15 thì sao?
+Tới phút thứ năm thì hỏi cái gì vừa đổi: code, config, feature flag, dịch vụ phụ thuộc, lượng truy cập. Ở đây có bản deploy mười phút trước, không kèm migration, nên rollback luôn.
 
-- **Kiểm metric**: 5xx đã giảm thật chưa, không chỉ "đã rollback".
-- **Báo stakeholder** theo nhịp cố định (15–30 phút): ảnh hưởng, đang làm gì, lần cập nhật tới lúc nào.
-- Ghi timeline để viết postmortem.
+Có migration không tương thích ngược thì khác, bản cũ chạy trên schema mới có thể hỏng nặng hơn. Lúc đó tắt tính năng bằng feature flag hoặc sửa tiến. Còn nếu dịch vụ ngoài chết thì bật đường dự phòng và giảm tải.
+
+## 3. Rollback xong, nhìn lại metric
+
+Lệnh rollback chạy xong chưa chắc user đã hết lỗi. Xem 5xx về mức thường ngày rồi mới báo là ổn.
+
+Tin cho stakeholder gồm ảnh hưởng tới ai, đang làm gì và lần cập nhật tới lúc nào, gửi đều mỗi 15–30 phút. Ghi mốc giờ từng việc ngay lúc làm để viết postmortem.
 
 ## Câu hỏi nối tiếp
 
 - **Không có thay đổi nào gần đây?** Xem dịch vụ phụ thuộc, lượng truy cập bất thường, tài nguyên (DB connection, đĩa đầy).
 - **Khi nào gọi thêm người?** Sớm; gọi thừa rẻ hơn gọi muộn.
-- **Bẫy:** đọc log tìm nguyên nhân gốc trước khi đụng vào gì, để người dùng chịu lỗi lâu hơn.
+- **Bẫy:** Mải đọc log cho ra nguyên nhân gốc trong khi rollback được ngay. Bạn hiểu lỗi thêm nửa tiếng thì user cũng chịu lỗi thêm nửa tiếng.

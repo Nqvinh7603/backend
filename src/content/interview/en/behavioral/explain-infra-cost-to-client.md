@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Speak in **money and things the client can see**, not service names: where the cost grew (**Cost Explorer**), why, then offer **2–3 priced options** so the client decides.
+Talk about money and things the client can see: where the cost grew, why, then 2–3 options with prices.
 
 | Client asks | You answer with |
 |---|---|
@@ -39,24 +39,28 @@ Speak in **money and things the client can see**, not service names: where the c
 2. Tie cost to business needs.
 3. Offer options and let the client decide.
 
-## 1. How do you talk to a non-technical person?
+## 1. The bill goes from $500 to $700
 
-Like an electricity bill: nobody needs to understand the meter, only that the air conditioner costs most and when to turn it off.
+The client sends one line: "Why is it up 40%?" You open Cost Explorer, group by service and put the two months side by side. Say $160 of the extra $200 is EC2, which is 80% of it. Now you can answer:
 
-Say "servers" instead of EC2, "file storage" instead of S3; send a monthly chart, never a raw CSV.
+> Most of the increase is servers. More people used the site this month, so we moved to a bigger one.
 
-## 2. Where do the numbers come from?
+Say "servers" for EC2 and "file storage" for S3, and attach a monthly chart. The raw CSV is for you to read.
 
-- **Cost Explorer**: group by service and month.
-- **CloudWatch**: real CPU, servers too big or too small.
-- Load test (k6): which size serves how many users.
+## 2. Next they ask: was the old server really too small?
 
-## 3. What does a sample answer sound like?
+CloudWatch shows how much CPU is in use, so you know whether the server is too big or too small. A k6 load test shows how many users each size can handle.
 
-> **S**: the client asked why we needed a bigger server and why the bill grew. **T**: I had to explain it with numbers. **A**: I ran k6 with 1,000 virtual users, showed CloudWatch CPU hitting the ceiling on the old size, and used Cost Explorer to compare each option's cost. **R**: the client picked an option within budget and understood where the money went.
+With those numbers, lay out a few options, each with a monthly price and a risk. Then let the client choose.
+
+## 3. Telling it in the interview
+
+A sample to replace with your own work:
+
+> The client asked why we needed a bigger server. I ran k6 with 1,000 virtual users, showed CloudWatch CPU hitting the ceiling on the old size, then used Cost Explorer to compare what each option would cost. The client picked one within budget and understood where the money went.
 
 ## Follow-up questions
 
 - **The client wants savings now?** Stop dev environments out of hours, delete unused disks and snapshots, set an AWS Budgets alert.
 - **Asked about an item you don't know?** Say you will check, and give a time for the answer.
-- **Trap:** lecturing on how AWS pricing works instead of answering "where does the money go, why, and what can I choose".
+- **Trap:** A lecture on per-second EC2 billing can be entirely correct and still leave the client wondering where the $200 went.

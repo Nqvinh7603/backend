@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Tell it with **STAR**: the problem with manual scripts, then move **step by step** (dev first, production last), always with a **way back**. End with a **number** and a lesson.
+Tell it with STAR: what trouble the manual script caused, how you moved one environment at a time, and what result you measured.
 
 ```mermaid
 flowchart TD
@@ -41,25 +41,24 @@ flowchart TD
 2. Move one environment at a time, with a way back.
 3. A measured result and a lesson.
 
-## 1. Why are manual scripts a problem?
+## 1. The script's owner is on leave when you need to deploy
 
-Like a house key only one person holds: when they are on leave, everyone is locked out.
+Production needs an urgent fix, but the script only runs on that person's laptop, with the tool versions installed there. Someone else borrows it, misses one step and it breaks. Nobody is sure which commit production is on either, because the script leaves no history.
 
-- It runs only on one person's machine, with the right tool versions.
-- No history: nobody knows which commit production runs.
-- Skip one step and it breaks.
+Open your story with a problem that concrete, taken from your own team.
 
-## 2. How do you get the team on board?
+## 2. Dev first, production last
 
-- Point to **one real failed deploy** and the time it cost; don't sell "new tech".
-- Start small: the same old script, run in a pipeline, on dev first.
+Move the old script into a pipeline as it is and run it for dev only. Keep the old way alongside, so you can go back the moment the pipeline misbehaves. Once dev is steady, do UAT, and leave production for last, behind a manual approval.
 
-## 3. What does a sample answer sound like?
+To get the team on board, bring up one failed deploy and the hours it cost. That persuades better than presenting a new tool.
 
-> **S**: the project had dev, UAT and production on VPSs, deployed by a script run from a laptop. **T**: I was asked to make deploys repeatable. **A**: I moved the script into GitHub Actions for dev, ran it alongside the old way for a week, then UAT; production got a manual approval and images tagged by commit. **R**: anyone on the team could deploy, and rollback meant rerunning the previous version. On the next project I shipped 60+ releases through GitLab CI to AWS.
+## 3. A sample answer
+
+> The project had dev, UAT and production on VPSs, deployed by a script from a laptop, and I was asked to make deploys repeatable. I moved the script into GitHub Actions for dev, ran it alongside the old way for a week, then did UAT. Production got a manual approval and images tagged by commit. After that anyone on the team could deploy, and rollback meant rerunning the previous version. On the next project I shipped 60+ releases through GitLab CI to AWS.
 
 ## Follow-up questions
 
 - **Did anyone push back?** Yes; I kept the old script as a fallback until the pipeline had run cleanly many times.
 - **Where do secrets live?** In the CI's secret variables, never in the repo or on a laptop.
-- **Trap:** talking only about tools (YAML, runners) without the original problem and a measured result.
+- **Trap:** Getting lost in YAML and runners and forgetting to say how bad it was before. The listener won't see why the work was worth doing.

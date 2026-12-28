@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kể theo **STAR**: vấn đề của script tay, rồi chuyển **từng bước** (dev trước, production sau), luôn giữ **đường lui**. Kết thúc bằng **số** và bài học.
+Kể theo STAR: script tay gây chuyện gì, chuyển từng môi trường ra sao, kết quả đo được là gì.
 
 ```mermaid
 flowchart TD
@@ -41,25 +41,24 @@ flowchart TD
 2. Chuyển từng môi trường, có đường lui.
 3. Kết quả đo được và bài học.
 
-## 1. Vì sao script tay là vấn đề?
+## 1. Người giữ script nghỉ phép đúng hôm cần deploy
 
-Giống chìa khoá nhà chỉ một người giữ: người đó nghỉ phép là cả nhà đứng ngoài.
+Production có lỗi phải vá gấp, mà script chỉ chạy được trên laptop của người đó, với đúng phiên bản công cụ cài ở đấy. Người khác mượn về chạy, quên một bước là hỏng. Cũng không ai chắc production đang ở commit nào.
 
-- Chỉ chạy được trên máy một người, cần đúng phiên bản công cụ.
-- Không có lịch sử: không biết production đang chạy commit nào.
-- Quên một bước là lỗi.
+Mở bằng một chuyện cụ thể cỡ đó của team bạn.
 
-## 2. Thuyết phục team thế nào?
+## 2. Dev trước, production sau cùng
 
-- Chỉ ra **một lần deploy hỏng** thật và thời gian đã mất, không bán "công nghệ mới".
-- Bắt đầu nhỏ: chính script cũ, chạy trong pipeline, trên dev trước.
+Bê nguyên script cũ vào pipeline và chỉ chạy cho dev. Cách cũ vẫn giữ song song, pipeline trục trặc thì quay về được ngay. Dev ổn rồi tới UAT, sau cùng mới tới production, có nút duyệt tay.
 
-## 3. Câu trả lời mẫu?
+Muốn team theo thì nhắc lại một lần deploy hỏng và số giờ đã mất vì nó. Chuyện đó dễ thuyết phục hơn giới thiệu công cụ mới.
 
-> **S**: dev, UAT và production trên VPS, deploy bằng script từ laptop. **T**: làm cho deploy lặp lại được. **A**: tôi đưa script vào GitHub Actions cho dev, chạy song song cách cũ một tuần, rồi tới UAT; production có nút duyệt tay, image tag theo commit. **R**: ai cũng deploy được, rollback là chạy lại bản trước. Dự án sau tôi làm hơn 60 bản phát hành qua GitLab CI lên AWS.
+## 3. Câu trả lời mẫu
+
+> Dự án có dev, UAT và production trên VPS, deploy bằng script từ laptop, và tôi được giao làm cho việc deploy lặp lại được. Tôi đưa script vào GitHub Actions cho dev, chạy song song cách cũ một tuần, rồi tới UAT. Production có nút duyệt tay, image tag theo commit. Từ đó ai trong team cũng deploy được, rollback là chạy lại bản trước. Dự án sau tôi làm hơn 60 bản phát hành qua GitLab CI lên AWS.
 
 ## Câu hỏi nối tiếp
 
 - **Có ai phản đối không?** Có; tôi giữ script cũ làm đường lui đến khi pipeline chạy ổn nhiều lần.
 - **Secret để đâu?** Trong biến bí mật của CI, không ở repo hay trên laptop.
-- **Bẫy:** kể toàn công cụ (YAML, runner) mà không nói vấn đề ban đầu và kết quả đo được.
+- **Bẫy:** Sa vào YAML với runner mà quên nói trước đó khổ thế nào. Người nghe sẽ không thấy việc này đáng làm.

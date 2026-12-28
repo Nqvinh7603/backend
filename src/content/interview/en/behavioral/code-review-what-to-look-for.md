@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-I look for what **happy-path tests don't catch**: concurrency, failures when external services are slow, security, performance, **backward compatibility**. Read **design first, details later**; leave formatting to CI.
+I look for bugs a happy-path test misses: two requests at once, a slow external service, security, performance, backward compatibility. Formatting is CI's job.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,37 @@ flowchart TD
 2. Hunt risks the tests miss.
 3. Comments state the impact.
 
-## 1. In what order do you read?
+## 1. Stock code that passes every test
 
-Like approving house plans: check the foundations and structure first, the paint colour later. Don't write 20 comments about variable names on a PR heading the wrong way.
-1. Description and tests: what is the PR trying to do?
-2. Is the design direction sound? If not, discuss that first.
-3. Only then the details.
+```java
+Product p = repo.findById(id).orElseThrow();
+if (p.getStock() >= qty) {
+    p.setStock(p.getStock() - qty);
+}
+```
 
-## 2. Which risks do you hunt?
+A test that places one order passes. With 1 item left and two requests arriving together, both read 1, both get past the `if`, and the shop sells two of something it has one of. If the entity has no `@Version` and the read takes no row lock, nothing stops that.
 
-- **Concurrency**: do two simultaneous requests overwrite each other? Is check-then-write leaky?
-- **External failures**: do calls to other APIs have timeouts, retries, idempotency?
-- **Security**: permission checks, sensitive data in logs.
-- **Performance**: N+1 queries, missing indexes, loading whole tables into memory.
-- **Backward compatibility**: does an API or schema change break clients or the running version?
-- **Operations**: enough logs and metrics to debug at 3 a.m.?
+Other things tests tend to miss:
 
-## 3. How do you write comments?
+- Calls to external APIs with no timeout, or retries that do the work twice.
+- Missing permission checks, sensitive data in the logs.
+- N+1 queries, missing indexes, whole tables loaded into memory.
+- An API or schema change that breaks clients or the version still running.
+- Logs too thin to trace a failure at 3 a.m.
 
-**Issue, impact, suggestion**: "Two simultaneous requests can decrement stock twice (impact: overselling). Could we use `UPDATE ... WHERE stock >= ?`?" Mark which comments block merging and which are NITs.
+## 2. Reading the description before the code
+
+The description and tests tell you what the PR is trying to do, so you can judge whether the design fits. If it doesn't, stop and talk about that. Twenty comments on variable names are wasted on a PR that is about to be redone. Go line by line once the direction is settled.
+
+## 3. A comment for the stock code
+
+> Two simultaneous requests both see stock available, so we'd oversell. Could we use `UPDATE ... SET stock = stock - ? WHERE id = ? AND stock >= ?`?
+
+Mark which comments block the merge and which are NITs, small suggestions they may skip.
 
 ## Follow-up questions
 
 - **A PR too big to review properly?** Ask to split it; skimming a big PR is riskier than waiting a day.
 - **Is praise in reviews needed?** Yes, point out what was done well so the team repeats it.
-- **Trap:** running the happy path and approving if it works; real bugs live in concurrency, external failures and compatibility.
+- **Trap:** Pull the branch, click around, approve because it works, and the stock code above goes straight to production.
