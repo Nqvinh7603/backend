@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **cache** is a **temporary copy** of frequently read data, kept somewhere **faster** than the source. You gain **speed and less DB load**; the price is data that may be **stale** and the work of **invalidation**.
+A cache is a temporary copy of frequently read data, kept somewhere faster to read than the source. The DB does less work. In return the copy can be stale, so you have to delete or refresh it (invalidation).
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,17 @@ flowchart TD
 2. The price: stale data and invalidation.
 3. Caches live at many layers.
 
-## 1. What is an easy picture?
+## 1. One JOIN runs 1,000 times for the same result
 
-A bookshop till has a small shelf with the 10 bestsellers:
+The page for product 123 needs a 50 ms JOIN. If 1,000 people open it, the DB repeats the same work 1,000 times. Store the result in Redis after the first read (a cache miss) and everyone else gets it in 0.2–0.5 ms (a cache hit). In the app's own memory with Caffeine it takes around 100 ns.
 
-- **Cache hit**: a customer asks for a bestseller and gets it from under the counter.
-- **Cache miss**: a rare book means a trip to the storeroom (DB), then it goes on the shelf for next time.
-- The shelf is small, so rarely asked books get put away (**eviction**); a new edition means replacing the copy on the shelf (**invalidation**).
+An indexed query already finishes in 1–5 ms, so Redis buys you much less there.
 
-## 2. How much faster?
+## 2. The price changed but the page shows the old one
 
-| Read from | Typical time |
-|---|---|
-| In-app memory (Caffeine) | ~100 ns |
-| Redis in the same datacenter | ~0.2–0.5 ms |
-| Indexed query | ~1–5 ms |
-| Heavy JOIN query | 50 ms or more |
+An admin updates the price in the DB, and the copy in Redis stays as it was. So a write has to delete the key, with a TTL in case someone forgets. When the cache is full it pushes some keys out by itself (eviction). Losing a key loses no data: the next read loads it from the DB.
 
-## 3. Which layers can cache?
+## 3. What each layer holds, from browser to DB
 
 | Layer | Example | What it caches |
 |---|---|---|
@@ -68,8 +61,10 @@ A bookshop till has a small shelf with the 10 bestsellers:
 | Distributed cache | Redis | objects, sessions, counters |
 | In the DB | buffer pool | data pages (the DB handles it) |
 
+The closer to the user, the faster the read and the harder it is to clear: your server can't reach a file in a customer's browser.
+
 ## Follow-up questions
 
 - **How do you measure it?** Hit rate per key type, p99 before and after, how much DB load dropped.
 - **What if the cache dies?** The DB must survive at least briefly, or you need load limits.
-- **Trap:** "Slow? Add a cache." Check queries, indexes and N+1 first; a cache hides the problem, it does not fix it.
+- **Trap:** Adding a cache the moment something is slow leaves the missing index or the N+1 in place, and it comes back whenever the cache is empty.

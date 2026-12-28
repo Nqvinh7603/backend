@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Collections Framework** là bộ **interface và class trong `java.util`** để chứa nhóm object: **`List`**, **`Set`**, **`Queue`**, **`Map`**. Chọn theo **thao tác dùng nhiều nhất**.
+Collections Framework là bộ interface và class trong `java.util` để chứa nhóm object, chia thành `List`, `Set`, `Queue` và `Map`. Chọn loại nào thì nhìn vào thao tác code gọi nhiều nhất.
 
 ```mermaid
 flowchart TD
@@ -41,18 +41,17 @@ flowchart TD
 2. `Map` không phải `Collection`.
 3. Chọn theo thao tác, không theo thói quen.
 
-## 1. Bốn interface khác nhau thế nào?
+## 1. Một file email đi qua cả bốn loại
 
-Giống bốn kiểu cất đồ: hàng người xếp số (`List`), danh sách khách mời không trùng tên (`Set`), quầy lấy số chờ (`Queue`), danh bạ tên → số điện thoại (`Map`).
+Đọc file 500 email đăng ký vào `List` thì giữ nguyên thứ tự dòng, lấy được dòng thứ 10 và giữ cả email trùng. Đổ sang `Set` thì mỗi email chỉ còn một.
 
-| Interface | Đặc điểm | Hay dùng |
-|---|---|---|
-| `List` | có thứ tự, có index, cho trùng | `ArrayList` |
-| `Set` | không trùng | `HashSet` |
-| `Queue`/`Deque` | lấy theo thứ tự xử lý | `ArrayDeque` |
-| `Map` | key → value | `HashMap` |
+Muốn biết mỗi tên miền có bao nhiêu người thì cần `Map`, key là tên miền, value là số đếm. Tới lúc gửi thư chào, bỏ email vào `Queue` rồi lấy ra từng cái, cái vào trước gửi trước.
 
-## 2. Vì sao viết theo interface?
+Class hay dùng cho bốn loại lần lượt là `ArrayList`, `HashSet`, `HashMap` và `ArrayDeque`.
+
+## 2. `process(new HashMap<>())` không compile
+
+`List`, `Set`, `Queue` đều kế thừa `Collection`. `Map` chứa cặp key và value nên đứng riêng một nhánh, compiler chặn ngay khi bạn đưa nó vào chỗ cần `Collection`:
 
 ```java
 List<String> names = new ArrayList<>();   // sau này đổi sang loại khác chỉ sửa một chỗ
@@ -61,15 +60,16 @@ process(new HashMap<>());                 // lỗi biên dịch: Map không ph�
 process(map.keySet());                    // đúng
 ```
 
-## 3. Chọn thế nào khi đi làm?
+Dòng đầu khai báo biến kiểu `List` thay vì `ArrayList`. Phần code còn lại chỉ biết `List`, đổi class phía sau không phải sửa theo.
 
-- Cần index, duyệt theo thứ tự: `ArrayList`.
-- Kiểm tra "đã có chưa": `HashSet`.
-- Tra cứu theo khoá: `HashMap`.
-- Hàng đợi, stack: `ArrayDeque`.
+## 3. `contains` trong vòng lặp là lúc nên đổi loại
+
+Lọc email đã gửi bằng `sentList.contains(email)` thì mỗi lần hỏi phải dò cả list. 500 email mới dò trong 10.000 email cũ có thể tới 5 triệu phép so sánh. Đổi `sentList` thành `HashSet`, mỗi lần hỏi trung bình O(1), tức khoảng 500 lần tra.
+
+Chỉ duyệt hoặc lấy theo index thì `ArrayList` vẫn hợp nhất. Lúc nào cũng cần phần tử nhỏ nhất trước thì dùng `PriorityQueue`.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao cần nó thay vì mảng?** Tự giãn, có sẵn method tìm, xoá, sắp xếp.
 - **List không cho sửa?** `List.of(...)` hoặc `List.copyOf(...)`.
-- **Bẫy:** "`Map` kế thừa `Collection`." `Map` là nhánh riêng; muốn duyệt thì dùng `keySet()`, `values()` hoặc `entrySet()`.
+- **Bẫy:** Vẽ `Map` nằm dưới `Collection` là sai cây kế thừa. Muốn duyệt `Map` thì dùng `keySet()`, `values()` hoặc `entrySet()`.

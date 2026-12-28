@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Hash*`**: **O(1), không thứ tự**. **`Linked*`**: như Hash nhưng **giữ thứ tự chèn**. **`Tree*`**: **O(log n), sắp theo khoá**, hỏi được theo khoảng.
+Nhóm `Hash*` nhanh nhất, O(1) nhưng không giữ thứ tự. `Linked*` cũng O(1) và nhớ thứ tự chèn. `Tree*` tốn O(log n), đổi lại key luôn được sắp và hỏi được theo khoảng.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,17 @@ flowchart TD
 2. Cần giữ thứ tự chèn: `LinkedHashMap`.
 3. Cần sắp xếp hoặc hỏi khoảng: `TreeMap`.
 
-## 1. Ba loại khác nhau thế nào?
+## 1. Chèn `lan`, `binh`, `an` rồi in ra
 
-Giống ba kiểu tủ đồ: `Hash` là tủ nhiều ngăn đánh mã, lấy cực nhanh nhưng không theo thứ tự; `Linked` ghi thêm sổ thứ tự cất vào; `Tree` xếp ngăn theo bảng chữ cái.
+`HashMap` in `[lan, an, binh]`, thứ tự do hash quyết định và có thể đổi khi table giãn. `LinkedHashMap` in `[lan, binh, an]`, đúng thứ tự chèn, vì các entry còn được nối thành một danh sách. `TreeMap` in `[an, binh, lan]`, vì nó giữ key trong cây đỏ-đen.
 
-| Loại | Tốc độ | Thứ tự |
-|---|---|---|
-| `HashMap` | O(1) trung bình | không có |
-| `LinkedHashMap` | O(1) | thứ tự chèn (hoặc truy cập) |
-| `TreeMap` | O(log n) | sắp theo khoá |
+Ba loại `Set` cũng vậy, vì bên trong là một `Map` cùng loại.
 
-## 2. Khi nào `TreeMap` hơn `HashMap` rồi sort?
+Cứ dùng `HashMap` trước. Khi JSON trả ra phải đúng thứ tự đã thêm thì đổi sang `LinkedHashMap`.
 
-Khi cần hỏi theo khoảng nhiều lần, ví dụ "mọi sự kiện từ 9h đến 10h": `TreeMap.subMap(from, to)` chỉ tốn O(log n + k), còn `HashMap` phải quét hết.
+## 2. Hỏi mọi sự kiện từ 9h đến 10h
+
+`HashMap` phải quét hết các entry. `TreeMap` đi thẳng tới 9h rồi đọc tiếp tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
@@ -60,12 +58,16 @@ byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // các sự kiện 9h
 byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất ≤ 9h30
 ```
 
-## 3. Giao hai danh sách cho nhanh?
+`subMap` lấy mốc 9h và bỏ mốc 10h. Chỉ in danh sách đã sắp một lần thì `HashMap` rồi sort là đủ.
 
-Đưa một danh sách vào `HashSet`, rồi `list.retainAll(set)` trên danh sách kia: O(n + m) thay vì O(n × m). Gọi ngược `set.retainAll(list)` vẫn là O(n × m).
+## 3. `retainAll` gọi ngược chiều thì chậm
+
+Cần tìm user có mặt trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set một lần O(1), tổng O(n + m).
+
+Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả list, thành O(n × m). Ít dữ liệu thì không ai nhận ra.
 
 ## Câu hỏi nối tiếp
 
 - **`LinkedHashMap` dùng làm gì nữa?** Làm LRU cache với chế độ thứ tự truy cập.
 - **`TreeMap` cho key `null` không?** Không với thứ tự tự nhiên, vì phải so sánh key.
-- **Bẫy:** "`LinkedHashMap` sắp xếp theo khoá." Nó chỉ nhớ thứ tự chèn, không sắp.
+- **Bẫy:** Dùng `LinkedHashMap` để có key tăng dần thì chỉ đúng khi dữ liệu tình cờ được chèn theo thứ tự đó. Muốn sắp theo key thì dùng `TreeMap`.

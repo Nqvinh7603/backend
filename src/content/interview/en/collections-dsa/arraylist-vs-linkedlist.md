@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`ArrayList`** is a **contiguous array**, `get(i)` is **O(1)**. **`LinkedList`** is **linked nodes**, `get(i)` is **O(n)**. In practice you **almost always pick `ArrayList`**.
+`ArrayList` is one contiguous array, so `get(i)` is O(1). `LinkedList` is a set of nodes pointing at each other, and `get(i)` has to walk them, which is O(n). At work you almost always pick `ArrayList`.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,26 @@ flowchart TD
 2. `LinkedList` must walk to the node, O(n).
 3. For a double-ended queue use `ArrayDeque`.
 
-## 1. Why does `get(i)` differ?
+## 1. `get(500_000)` on a million-element list
 
-`ArrayList` is a street of numbered houses: know the number and walk straight there. `LinkedList` is a chain of clue notes: to reach note 100 you read the 99 before it.
+`ArrayList` takes the start of the array, adds 500,000 × the slot size and reads that address. `LinkedList` starts from the nearer end and follows close to half a million nodes to get there.
 
-- **Array**: address = array start + i × element size, one calculation.
-- **Linked list**: follow `next` one node at a time from the head (or tail).
+That is why a `for (int i = 0; …)` loop calling `list.get(i)` on a `LinkedList` becomes O(n²). With a for-each, the iterator remembers where it stands and the whole pass is O(n).
 
-## 2. Quick comparison?
+## 2. Inserting in the middle is O(n) for both
 
-| Criterion | `ArrayList` | `LinkedList` |
-|---|---|---|
-| `get(i)` | O(1) | O(n) |
-| Add at end | O(1) amortized | O(1) |
-| Insert in the middle | O(n) shifting | O(n) find + O(1) link |
-| Memory per element | ~4–8 bytes | ~24–32 bytes |
+Linking a new node into a `LinkedList` takes O(1), but `add(500_000, x)` has to reach the spot first, and that walk is O(n). `ArrayList` gets there at once, then shifts the half million elements behind it one slot to the right.
 
-## 3. Which inserts in the middle faster?
+Both are O(n), yet `ArrayList` is usually faster. It moves one contiguous block with `System.arraycopy`, which CPUs do very quickly. The nodes of a `LinkedList` are scattered over the heap, and each step may have to wait for RAM.
 
-Both are O(n). `ArrayList` shifts elements with `System.arraycopy` over contiguous memory, which the CPU reads very fast; `LinkedList` jumps across scattered nodes. So in practice `ArrayList` usually wins.
+## 3. Where `LinkedList` still fits
+
+Adding at the end is a draw: O(1) for `LinkedList`, and O(1) for `ArrayList` once the occasional resize is averaged in. On memory `LinkedList` loses, at about 24–32 bytes of node per element against 4–8 bytes.
+
+For adding and removing at both ends, `ArrayDeque` does the job and is lighter. `LinkedList` only earns its place when an iterator already stands in the middle and you insert or remove right there.
 
 ## Follow-up questions
 
-- **How does `ArrayList` grow?** When full it allocates an array ~1.5x bigger and copies; across many adds each add is O(1).
+- **How does `ArrayList` grow?** When full it allocates an array about 1.5 times bigger and copies; spread over many adds, each add is O(1).
 - **What does `list.remove(1)` remove on a `List<Integer>`?** The element at index 1; to remove the value 1 call `remove(Integer.valueOf(1))`.
-- **Trap:** "`LinkedList` inserts in O(1), so middle inserts are faster." You must find the position first, which is O(n).
+- **Trap:** Picking `LinkedList` because inserts are said to be O(1) usually makes the code slower. That figure leaves out the walk to the position.

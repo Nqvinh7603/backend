@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Comparable`** là **thứ tự tự nhiên** viết trong class, mỗi class một cái. **`Comparator`** là cách so **nằm ngoài class**, tạo bao nhiêu cũng được.
+`Comparable` là thứ tự tự nhiên viết ngay trong class, mỗi class một cái. `Comparator` là cách so viết bên ngoài, tạo bao nhiêu cũng được.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `Comparator`: nhiều cách sắp, class nào cũng dùng được.
 3. Kết quả chỉ xét dấu: âm, 0, dương.
 
-## 1. Viết hai loại thế nào?
+## 1. Danh bạ xếp theo tên, bảng lương xếp theo phòng
 
-Giống xếp học sinh: "theo số báo danh" là thứ tự tự nhiên; "theo chiều cao" hay "theo điểm" là cách xếp riêng từng lúc.
+Màn danh bạ nhân viên lúc nào cũng xếp theo tên, nên thứ tự đó viết vào `compareTo` của `Employee`. Bảng lương lại cần gom theo phòng, trong mỗi phòng lương cao đứng trước. Thứ tự này chỉ màn đó dùng, nên tạo một `Comparator` tại chỗ:
 
 ```java
 record Employee(String dept, String name, int salary) implements Comparable<Employee> {
@@ -52,17 +52,17 @@ list.sort(Comparator.comparing(Employee::dept)
     .thenComparing(Employee::salary, Comparator.reverseOrder()));
 ```
 
-## 2. Khi nào chọn cái nào?
+Danh bạ thì gọi `list.sort(null)` hoặc `Collections.sort(list)`, Java tự dùng `compareTo`.
 
-| Tình huống | Chọn |
-|---|---|
-| Thứ tự hiển nhiên, duy nhất (ngày, số tiền) | `Comparable` |
-| Class của thư viện, không sửa được | `Comparator` |
-| Nhiều cách sắp: theo tên, theo lương | `Comparator` |
+## 2. Class nằm trong thư viện thì chỉ còn `Comparator`
 
-## 3. Vì sao nên nhất quán với `equals`?
+`Comparable` đòi sửa chính class đó, mà class trong file jar thì không sửa được. `Comparator` đứng ngoài nên sắp được mọi class, kể cả class không có `compareTo`.
 
-Nên giữ `compareTo == 0` khi và chỉ khi `equals` đúng; nếu không, `TreeSet` và `HashSet` cho kết quả khác nhau.
+Class của mình thì xem nó có một thứ tự ai cũng nghĩ tới ngay không, như ngày tháng hay số tiền. Có thì cho implement `Comparable`. Còn phải hỏi "xếp theo gì" thì để `Comparator`.
+
+## 3. `2.0` và `2.00` là một hay hai phần tử
+
+`BigDecimal` trả lời khác nhau tuỳ bạn bỏ vào set nào:
 
 ```java
 var a = new BigDecimal("2.0"); var b = new BigDecimal("2.00");
@@ -70,8 +70,10 @@ new TreeSet<>(List.of(a, b)).size();   // 1 (compareTo = 0)
 new HashSet<>(List.of(a, b)).size();   // 2 (equals khác)
 ```
 
+`TreeSet` coi `compareTo` ra 0 là trùng và không hề gọi `equals`. Khi tự viết `compareTo`, giữ cho nó ra 0 đúng những lúc `equals` trả `true`. Với `Employee` ở trên, hai người trùng tên khác phòng sẽ bị `TreeSet` bỏ mất một.
+
 ## Câu hỏi nối tiếp
 
 - **Phần tử `null` thì sao?** Bọc bằng `Comparator.nullsLast(...)` hoặc `nullsFirst`.
 - **Đảo thứ tự?** Gọi `.reversed()` hoặc `Comparator.reverseOrder()`.
-- **Bẫy:** "Kết quả phải đúng -1, 0, 1." Chỉ dấu có nghĩa, nên so với 0.
+- **Bẫy:** Viết `if (a.compareTo(b) == 1)` có lúc chạy đúng, có lúc không, vì `"d".compareTo("a")` trả 3. Luôn so với 0.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Iterator **fail-fast** nhớ **số lần collection bị sửa** (`modCount`) lúc tạo. Collection bị thêm/xoá **không qua iterator** thì `next()` ném **`ConcurrentModificationException`**, kể cả khi **chỉ có một thread**.
+Iterator fail-fast nhớ số lần collection bị sửa (`modCount`). Thêm hay xoá không qua nó thì `next()` ném `ConcurrentModificationException` (CME), dù chỉ một thread. Fail-safe thì không ném.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Dùng `removeIf` hoặc `iterator.remove()`.
 3. Fail-fast không bảo vệ đa luồng.
 
-## 1. Xoá khi duyệt cho đúng thế nào?
+## 1. Stack trace dừng ở `ArrayList$Itr.next`
 
-Giống đang đếm người xếp hàng mà có người chen ra: người đếm phát hiện số lượng đổi và dừng lại.
+Log báo `ConcurrentModificationException`, dòng code bị chỉ tới là một vòng for-each trông vô hại. For-each thật ra chạy bằng iterator. `list.remove(s)` làm `modCount` của list tăng, còn iterator vẫn giữ con số cũ, nên lần `next()` kế tiếp thấy lệch và ném lỗi.
 
 ```java
 for (String s : list) if (s.isEmpty()) list.remove(s);   // CME
@@ -52,19 +52,20 @@ Iterator<String> it = list.iterator();
 while (it.hasNext()) if (it.next().isEmpty()) it.remove();   // đúng
 ```
 
-## 2. Fail-fast khác fail-safe thế nào?
+Chọn `removeIf` cho gọn. Dùng `it.remove()` khi trong vòng lặp còn việc khác phải làm với phần tử đó.
 
-| Loại | Ví dụ | Khi bị sửa lúc duyệt |
-|---|---|---|
-| Fail-fast | `ArrayList`, `HashMap` | ném CME |
-| Fail-safe | `CopyOnWriteArrayList`, `ConcurrentHashMap` | duyệt bản chụp hoặc dữ liệu đang có, không ném |
+## 2. `CopyOnWriteArrayList` và `ConcurrentHashMap` không ném
 
-## 3. Fail-fast có bảo vệ đa luồng không?
+`CopyOnWriteArrayList` duyệt trên bản chụp lúc tạo iterator, phần tử thêm sau đó không hiện ra. Mỗi lần ghi nó copy cả mảng, nên chỉ hợp khi đọc nhiều mà ghi rất ít.
 
-Không. CME chỉ là "cố gắng phát hiện", không bảo đảm. Nhiều thread cùng ghi thì phải dùng collection an toàn luồng.
+`ConcurrentHashMap` duyệt thẳng trên dữ liệu đang có, nên thay đổi giữa chừng có thể thấy hoặc không. Tài liệu Java gọi kiểu này là weakly consistent; "fail-safe" chỉ là tên quen miệng khi phỏng vấn.
+
+## 3. Hai thread cùng ghi thì đừng chờ CME báo
+
+CME không được bảo đảm. Hai thread cùng sửa một `ArrayList` có thể ra CME, cũng có thể lặng lẽ mất phần tử. Nhiều thread cùng ghi thì dùng collection an toàn luồng ngay từ đầu, và đừng viết code bắt CME để chạy tiếp.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao xoá phần tử áp chót lại không lỗi?** `hasNext()` trả `false` ngay nên vòng lặp kết thúc trước khi `next()` kiểm tra.
+- **Vì sao xoá phần tử áp chót lại không lỗi?** Size giảm đúng bằng vị trí đang đứng, `hasNext()` trả `false` nên vòng lặp kết thúc trước khi `next()` kiểm tra. Phần tử cuối bị bỏ qua.
 - **`synchronizedList` có sửa được lỗi này không?** Không, đây không phải lỗi đa luồng.
-- **Bẫy:** "CME chỉ xảy ra khi nhiều thread." Một thread xoá trong for-each cũng gây ra.
+- **Bẫy:** Chữ "Concurrent" trong tên khiến nhiều người đi tìm thread thứ hai và thêm lock, rồi lỗi vẫn y nguyên.

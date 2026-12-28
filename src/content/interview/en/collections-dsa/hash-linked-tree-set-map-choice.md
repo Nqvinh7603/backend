@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`Hash*`**: **O(1), no order**. **`Linked*`**: like Hash but **keeps insertion order**. **`Tree*`**: **O(log n), sorted by key**, supports range queries.
+The `Hash*` types are the fastest, O(1), and keep no order. `Linked*` types are O(1) too and remember insertion order. `Tree*` types cost O(log n), and in return keys stay sorted and you can query a range.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,17 @@ flowchart TD
 2. Need insertion order: `LinkedHashMap`.
 3. Need sorting or range queries: `TreeMap`.
 
-## 1. How do the three differ?
+## 1. Insert `lan`, `binh`, `an` and print the keys
 
-Like three kinds of lockers: `Hash` has coded compartments, super fast but in no order; `Linked` also keeps a log of the order things went in; `Tree` arranges compartments alphabetically.
+`HashMap` prints `[lan, an, binh]`: the hash decides the order, and it can change when the table grows. `LinkedHashMap` prints `[lan, binh, an]`, the insertion order, because its entries are also linked into a list. `TreeMap` prints `[an, binh, lan]`, because it keeps keys in a red-black tree.
 
-| Kind | Speed | Order |
-|---|---|---|
-| `HashMap` | O(1) average | none |
-| `LinkedHashMap` | O(1) | insertion (or access) order |
-| `TreeMap` | O(log n) | sorted by key |
+The three `Set` types behave the same way, since each one has the matching `Map` inside.
 
-## 2. When is `TreeMap` better than `HashMap` plus a sort?
+Start with `HashMap`. If an API returns JSON and the fields must come out in the order you added them, switch to `LinkedHashMap`, which uses a little more memory for the links.
 
-When you query ranges often, like "all events from 9 to 10": `TreeMap.subMap(from, to)` costs only O(log n + k), while `HashMap` must scan everything.
+## 2. Asking for every event from 9:00 to 10:00
+
+A `HashMap` has to scan all its entries to find the ones in range. A `TreeMap` goes straight to 9:00 and reads on until 10:00, which costs O(log n + k), where k is the number of events returned:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
@@ -60,12 +58,16 @@ byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // events 9:00–10:00
 byTime.floorKey(LocalTime.of(9, 30));                     // nearest key ≤ 9:30
 ```
 
-## 3. Fast intersection of two lists?
+`subMap` includes 9:00 and leaves out 10:00. If you only need to print a sorted list once, a `HashMap` with one sort at the end is enough.
 
-Put one list in a `HashSet`, then call `list.retainAll(set)` on the other: O(n + m) instead of O(n × m). The reverse, `set.retainAll(list)`, is still O(n × m).
+## 3. `retainAll` is slow when called the wrong way round
+
+You want the users that appear in two lists of n and m elements. Put one list in a `HashSet` and call `list.retainAll(set)` on the other: each element asks the set once at O(1), O(n + m) in total.
+
+With `set.retainAll(list)`, each element of the set has to search the whole list, which makes O(n × m). Nobody notices on small test data.
 
 ## Follow-up questions
 
 - **What else is `LinkedHashMap` for?** An LRU cache with access-order mode.
 - **Does `TreeMap` accept a `null` key?** Not with natural ordering, since keys must be compared.
-- **Trap:** "`LinkedHashMap` sorts by key." It only remembers insertion order; it does not sort.
+- **Trap:** Using `LinkedHashMap` to get ascending keys only works when the data happens to arrive in that order. To sort by key you need a `TreeMap`.

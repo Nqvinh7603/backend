@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Big-O** tells **how fast cost grows** as n gets bigger. Constants are dropped because **for large n the growth rate decides**.
+Big-O tells you how fast cost grows as n gets bigger. Constants are dropped because once n is large enough, the growth rate decides who is faster. For small n the constant can still win.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Amortized: an average over the whole sequence.
 3. For small n, constants and cache can win.
 
-## 1. What happens when n doubles?
+## 1. Twice the data, four times the nested loop
 
-Like finding a name in a phone book: flipping every page is O(n), opening the middle and halving is O(log n).
+Two nested `for` loops looking for duplicates in 1,000 orders make 1 million comparisons. With 2,000 orders it is 4 million.
 
 | Complexity | When n × 2 | Example |
 |---|---|---|
@@ -53,19 +53,22 @@ Like finding a name in a phone book: flipping every page is O(n), opening the mi
 | O(n log n) | a bit over × 2 | `List.sort` |
 | O(n²) | × 4 | two nested loops |
 
-## 2. Worst, average, amortized: what's the difference?
+Constants matter less and less as n grows. Take one algorithm with 100n steps and another with n² steps: at n = 100 they tie, and at n = 10,000 it is 1 million against 100 million.
 
-- **Worst case**: the worst input (quicksort with a bad pivot becomes O(n²)).
-- **Average case**: the average over typical inputs.
-- **Amortized**: `ArrayList.add` sometimes copies the whole array in O(n), but spread over n adds each add is O(1).
+## 2. `ArrayList.add` sometimes costs O(n) and is still called O(1)
 
-## 3. When does Big-O mislead?
+When the array is full, that `add` has to copy everything into a new one. Each new array is about 1.5 times bigger, though, so copies get rarer as the list grows. The total for n calls to `add` is O(n), which spreads out to O(1) each. That way of counting is called amortized.
 
-- **Constants**: insertion sort O(n²) beats merge sort on arrays under ~32 elements.
-- **Cache**: walking a contiguous array is much faster than hopping through a `LinkedList`, though both are O(n).
+Worst case looks at the worst input, like quicksort with a bad pivot becoming O(n²). Average case takes the average over typical inputs.
+
+## 3. Both O(n), yet not equally fast
+
+Walking a contiguous array is much faster than going through the scattered nodes of a `LinkedList`, because the CPU can load the next slots into its cache ahead of time.
+
+On arrays under about 32 elements, O(n²) insertion sort usually beats O(n log n) merge sort.
 
 ## Follow-up questions
 
 - **When is O(n log n) slower than O(n²)?** Small n, large constants, or data that is almost sorted.
 - **How do you answer precisely?** Say time or memory, which case, and measure with JMH before optimizing.
-- **Trap:** "Amortized O(1) is an average by probability." It is a guarantee over the whole sequence, not luck.
+- **Trap:** Explaining amortized O(1) with probability mixes it up with average case. The total for n calls to `add` is always O(n), however unlucky the data is.

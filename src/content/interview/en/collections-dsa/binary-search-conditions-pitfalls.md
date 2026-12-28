@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-You need **sorted** data with **O(1) index access**; each step drops half, so it's **O(log n)**.
+The data has to be sorted already, and reading an element by index has to be O(1). Each step throws away half, so the search takes O(log n).
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Write `mid = lo + (hi - lo) / 2` to avoid overflow.
 3. Wrong bound updates loop forever.
 
-## 1. What does the standard version look like?
+## 1. Looking for 25 in `{10, 20, 30}`
 
-Like guessing a number from 1 to 100: guess 50, hear "higher", drop the lower half, keep halving.
+The first `mid` is 1, where 20 is less than 25, so `lo` moves up to 2. Next `mid` is 2, where 30 is too big, so `hi` drops back to 1. Now `lo` has passed `hi` and the loop stops.
 
 ```java
 int lo = 0, hi = a.length - 1;
@@ -55,16 +55,19 @@ while (lo <= hi) {
 return -(lo + 1);   // same as Arrays.binarySearch
 ```
 
-## 2. Which pitfalls are common?
+On an unsorted array this code still runs and returns a wrong answer. Searching for 30 in `{30, 10, 20}` gives −4, meaning "not there", although it sits in the first slot.
 
-- **Overflow**: `(lo + hi) / 2` on a huge array pushes the sum past `Integer.MAX_VALUE`, making it negative.
-- **Bounds**: mixing `[lo, hi]` with `[lo, hi)` skips elements or loops forever; pick one convention and keep it.
-- **Duplicates**: the standard version returns any matching position; for the first one, search for the "lower bound".
-- **Unsorted data**: wrong results with no error.
+## 2. `lo + hi` overflows into a negative number
 
-## 3. What does `Arrays.binarySearch` return when not found?
+With `lo` = 1.5 billion and `hi` = 2 billion, the sum of 3.5 billion passes `Integer.MAX_VALUE` (about 2.1 billion). `(lo + hi) / 2` comes out as −397,483,648 and the array access throws. `lo + (hi - lo) / 2` gives the correct 1.75 billion.
 
-`-(insertion point) - 1`: always negative, even when the insertion point is 0.
+The second bug is in the bounds. The code above counts `hi` as part of the search range, which goes with `lo <= hi` and `hi = mid - 1`. Others start with `hi = a.length`, leaving `hi` out. Mix the two and you skip elements or loop forever, so pick one and stay with it.
+
+With duplicates, this version returns any one of the matching positions. If you need the first, write the lower bound version.
+
+## 3. The negative result tells you where to insert
+
+When nothing is found, `Arrays.binarySearch` returns `-(insertion point) - 1`. The extra 1 keeps an insertion point of 0 negative, so it can't be confused with "found at index 0".
 
 ```java
 int[] a = {10, 20, 30};
@@ -76,4 +79,4 @@ Arrays.binarySearch(a, 25);   // -3 (insert at 2)
 
 - **Why not binary search a `LinkedList`?** Getting the `mid` element costs O(n), so the advantage is gone.
 - **Can it work outside arrays?** Yes, as long as the condition is monotonic: finding the first bad version (`git bisect`).
-- **Trap:** "`binarySearch` returns `-1` when not found." It returns a negative number encoding the insertion point; `-1` is just one case.
+- **Trap:** Check for "not found" with `if (index == -1)` and a `-3` gets through, then gets used as an index. Test `index < 0` instead.

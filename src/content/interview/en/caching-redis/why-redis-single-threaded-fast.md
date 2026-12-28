@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Redis is fast because **data lives in RAM** and **one thread** runs commands, so **no locks** are needed. Each command is **atomic**, but `GET`, compute in the app, then `SET` is **two commands**, so other clients can still slip in.
+Data lives in RAM and one thread runs commands, so no locks are needed. Redis 6+ can add threads for socket I/O, but commands still run on one thread. Each command is atomic; `GET` followed by `SET` is not.
 
 ```mermaid
 flowchart TD
@@ -40,37 +40,31 @@ flowchart TD
 2. Several commands in a row are not atomic.
 3. One slow command blocks everyone.
 
-## 1. Where does a request's time go?
+## 1. Most of the time goes to the network
 
-Like a noodle shop with one cook: each bowl takes seconds, and customers mostly wait on the walk there. More cooks would only fight over the stove.
+A `GET` takes microseconds inside Redis. The packet's trip from the app to Redis and back takes 0.1–1 ms, many times longer. More command threads would only shorten the part that is already tiny, and they would need locks.
 
-| Part | Time |
-|---|---|
-| Running `GET` | microseconds |
-| Network round trip | 0.1–1 ms |
+That is how one instance easily passes 100,000 commands per second. With a very large number of connections, socket reads and writes become the heavy part, so Redis 6 lets you turn on I/O threads for that work alone.
 
-One instance easily does **100K+ commands per second**. Since Redis 6, socket reads and writes can be multi-threaded, but **commands still run on one thread**.
+## 2. Two clients decrement the same stock
 
-## 2. Is the app free of race conditions now?
-
-**No.** Two clients decrement stock:
+The app reads the stock, subtracts 1 in Java and writes it back. Redis runs every command in order and the stock is still wrong:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // one decrement lost
 ```
 
-Fix it with an atomic command (`DECR`), a Lua script, or `WATCH`/`MULTI`.
+Two items sold, stock down by one. For a plain decrement use `DECR`, which reads and writes in a single command. If you have to check a condition first, write a Lua script or use `WATCH`/`MULTI`.
 
-## 3. What is the downside of one thread?
+## 3. Someone types `KEYS *` in production
 
-**One slow command blocks every client**: `KEYS *`, `DEL` on a huge key, a long Lua script.
+Redis has to walk every key, and no client is served while it does. A `DEL` on a huge key or a long Lua script causes the same stall.
 
-- Use `SCAN` instead of `KEYS`, `UNLINK` instead of `DEL` (freed in the background).
-- Saving to disk (BGSAVE) runs in a child process.
+To walk keys, use `SCAN`: it returns them in chunks, so other commands get a turn. To remove a big key, use `UNLINK`, which frees the memory on a background thread. Saving to disk with `BGSAVE` already happens in a child process.
 
 ## Follow-up questions
 
 - **How do you use many cores?** Run several instances or Redis Cluster.
-- **What does one core at 100% mean?** You need to shard, not buy a machine with more cores.
-- **Trap:** "Redis is single-threaded, so the app has no race conditions." Races happen **between** commands, not inside one.
+- **What does one core at 100% mean?** The command thread is maxed out. You need to shard; a machine with more cores won't help.
+- **Trap:** If you believe single-threaded Redis removes races from your app, you will oversell. The race sits between two commands, where Redis has no idea what the app is computing.
