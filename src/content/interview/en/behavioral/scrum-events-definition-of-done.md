@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Scrum has 5 events, all inside a **Sprint** (one month at most, usually 2 weeks). The **Definition of Done** is a list of criteria **shared by all work**: miss one and it isn't done.
+Scrum has 5 events: the Sprint (one month at most) contains the four in the table. The Definition of Done (DoD) is a set of criteria shared by every story.
 
 | Event | Purpose |
 |---|---|
@@ -36,28 +36,32 @@ Scrum has 5 events, all inside a **Sprint** (one month at most, usually 2 weeks)
 
 **3 points to say:**
 
-1. Every event lives inside the Sprint.
+1. The Sprint is itself an event.
 2. The DoD applies to every story.
-3. Not tested means not done.
+3. Miss one criterion and it isn't done.
 
-## 1. A DoD for a backend team
+## 1. The events in a two-week Sprint
 
-Like a pre-flight checklist: no pilot skips it, even in a hurry.
+On Monday morning the team holds Sprint Planning, agrees on the goal "customers can cancel an order" and picks stories. Every day developers adjust the plan at the Daily Scrum. At the end of the second week they collect feedback at the Sprint Review, then hold a Retrospective to choose one thing to fix in how they work.
 
-- Code reviewed, CI green (unit and integration tests).
+## 2. A backend team's DoD
+
+The "cancel order" story can be demoed on a dev machine, but it has no tests and nobody has reviewed it. By this list it isn't done:
+
+- Code reviewed, CI green for unit and integration tests.
 - The story's acceptance criteria are met.
-- Database migrations tried on staging.
-- Logs and metrics for the new flow; API docs updated.
-- Deployed to staging and checked.
+- Migrations tried on staging.
+- Logs and metrics exist for the new flow, API docs are updated.
+- Deployed to staging and checked there.
 
-## 2. How does the DoD differ from acceptance criteria?
+Scrum has no "80% done". A story that misses the DoD goes back to the Product Backlog and earns no points yet.
 
-- **Acceptance criteria**: per story, "cancelling before shipping refunds the order".
-- **DoD**: for every story, "tested, reviewed, on staging".
-- A story is done only when it meets **both**.
+## 3. Acceptance criteria are per story, the DoD is shared
+
+"Cancelling before shipping refunds the order" is an acceptance criterion and applies only to the cancel story. "Tested and reviewed" is the DoD, and every story has to meet it. A story needs both to be finished.
 
 ## Follow-up questions
 
-- **Is backlog refinement an event?** No, it's an ongoing activity to clarify and split work.
-- **Is the Daily Scrum a status report for the boss?** No; it's for developers to coordinate, and deep discussions happen afterwards.
-- **Trap:** "Coded means done; testing is QA's problem." If the DoD includes tests, they are the whole team's work inside the story.
+- **Is backlog refinement an event?** No. It's an ongoing activity to split up stories.
+- **Is the Daily Scrum a status report for the boss?** No. Developers use it to coordinate with each other.
+- **Trap:** Moving tests to the next sprint while counting the story as done. Velocity looks higher than it is, and the owed tests often never get written.

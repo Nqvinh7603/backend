@@ -9,7 +9,7 @@ tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
 quiz:
-  question: "The PM wants the MVP a month earlier and sees architecture as wasted cost. Which answer does the page recommend?"
+  question: "The PM wants the MVP a month earlier and sees architecture as wasted cost. Which answer is best?"
   options:
     - "Offer options that trade scope or resources, with risks, and let the PM choose"
     - "Agree, then quietly cut some tests to hit the date"
@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Shipping earlier **is possible, but something else has to give**: scope, temporary quality or resources. Offer **options with clear consequences** for the PM to choose.
+Shipping earlier is possible, but something has to be traded for it: scope, temporary quality or resources. Offer a few options with their consequences and let the PM choose.
 
 ```mermaid
 flowchart TD
@@ -38,30 +38,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. Earlier means trading something else.
-2. Some things are never cut.
-3. The PM chooses, seeing the consequences.
+1. Ask why it has to be earlier.
+2. Never cut security, money or backups.
+3. Spell out consequences; the PM decides.
 
-## 1. How do you open?
+## 1. Ask why the MVP is needed early before cutting scope
 
-Like renovating a house before the holidays: to finish early you drop some items, patch a few spots, or hire more builders; you can't keep every item and finish early with nobody paying.
+The PM writes: "There's a trade fair next month, can we ship the MVP a month early?" Once you know it's a trade fair, you can see what to cut: visitors only look at the main flow, so the admin screen can wait. If the reason were a big customer asking for reports, the reports would have to stay.
 
-Don't say "no", and don't quietly cut tests. Ask first: **why earlier** (a trade fair, a big customer, a competitor)? That reason decides what to cut.
+## 2. Three ways to ship the MVP early
 
-## 2. How do you present options?
+- Cut scope: drop reports and the admin screen and do that work by hand for now. This meets the date.
+- Lower quality in a controlled way: run on one server with no autoscaling, logged as tech debt with a payback date.
+- Add people: this only helps if the work can be split and someone already knows the codebase.
 
-- **A. Cut scope**: drop reports and the admin screen, do them by hand for now; meets the date.
-- **B. Controlled lower quality**: run on one server, no autoscaling yet; log it as tech debt with a payback date.
-- **C. Add people**: only helps if the work splits and someone knows the codebase.
+Suggest cutting scope first, because what remains is still good enough for real use. Every option keeps security, correct money handling and the ability to back up data.
 
-**Never cut**: security, correctness of money, the ability to back up data.
+## 3. Explain architecture as time spent on the next feature
 
-## 3. How do you talk about architecture?
-
-Don't say "clean architecture", say **the consequence**: "skip this and a second payment method takes 3 weeks instead of 3 days". Record the decision with a review date.
+"We need clean architecture" gives a PM nothing to decide on. This does: "If we skip the payment gateway layer, adding a second gateway will take 3 weeks instead of 3 days." The numbers must be your own team's estimates. Write the decision down with a review date.
 
 ## Follow-up questions
 
-- **The PM picks the option you think is risky?** State the risk in writing, then fully commit to the decision.
-- **Tech debt that never gets repaid?** Put it on the roadmap with a date, not in an endless backlog.
-- **Trap:** agreeing to keep full scope, then making the team work overtime or quietly dropping tests.
+- **What if the PM picks the option you find risky?** Put the risk in writing, then commit fully to the decision.
+- **How do you make sure tech debt gets repaid?** Put it on the roadmap with a date.
+- **Trap:** Agreeing to the full scope and quietly dropping tests. The PM believes quality is unchanged and finds out only when bugs reach production.

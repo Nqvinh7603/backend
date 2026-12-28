@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kể theo **STAR** với **kết quả đo được**: người đó tự làm được gì mà trước kia không, sau bao lâu. Hiệu quả là khi họ cần **ít vòng review hơn** và **giúp được người khác**.
+Kể theo STAR và kết bằng việc người đó tự làm được, sau bao lâu. Dấu hiệu tốt là cần ít vòng review hơn và bắt đầu giúp người khác.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,31 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Đo kết quả, không đo công sức.
-2. Việc tăng dần từng bậc.
-3. Hỏi thay vì làm hộ.
+1. Đo kết quả của người được mentor.
+2. Giao việc khó dần từng bậc.
+3. Hỏi gợi mở thay vì làm hộ.
 
-## 1. Câu chuyện mẫu?
+## 1. Khung STAR cho một câu chuyện mentor
 
-Giống dạy đi xe đạp: giữ yên, rồi chạy theo, rồi buông tay; thành công là khi họ chở được người khác.
-- **S**: một bạn junior mới vào, mỗi PR mất 4–5 vòng review.
-- **T**: mình được giao kèm bạn ấy 3 tháng.
-- **A**: pair 2 buổi mỗi tuần, giao việc khó dần từng bậc; trước mỗi việc bạn ấy viết thiết kế ngắn nửa trang để mình góp ý sớm.
-- **R**: sau 3 tháng còn 1–2 vòng review, tự làm một tính năng nhỏ trọn vẹn, và bắt đầu hướng dẫn người mới vào sau.
+Đây là khung mẫu, hãy thay bằng chuyện và số của bạn:
 
-## 2. Mentor thế nào cho hiệu quả?
+- Situation: junior mới vào, mỗi PR mất 4–5 vòng review.
+- Task: được giao kèm bạn ấy trong 3 tháng.
+- Action: pair 2 buổi mỗi tuần, giao việc khó dần, góp ý nửa trang thiết kế trước mỗi việc.
+- Result: còn 1–2 vòng review, tự làm trọn một tính năng nhỏ và bắt đầu hướng dẫn người vào sau.
 
-- **Hỏi thay vì đưa đáp án**: "Bạn nghĩ lỗi nằm ở đâu?"
-- **Góp ý sớm** ở bản thiết kế, đỡ sửa lớn ở PR.
-- **Mục tiêu rõ** cùng thống nhất, xem lại hằng tháng.
+Nói kỹ nhất phần Action, vì đó là việc bạn đã làm.
 
-## 3. Đo hiệu quả bằng gì?
+## 2. Góp ý từ bản thiết kế nửa trang
 
-- Số vòng review, thời gian hoàn thành việc tương tự.
-- Họ tự xử lý được loại việc mới nào.
-- Họ có bắt đầu giúp người khác không.
+PR bị trả lại 5 lần thường do hướng làm sai từ đầu. Đổi hướng trên nửa trang thiết kế rẻ hơn nhiều so với sửa cả PR. Khi bạn ấy kẹt, hỏi "bạn nghĩ lỗi nằm ở đâu?" rồi mới gợi ý. Đưa đáp án ngay thì lần sau họ lại phải hỏi.
+
+## 3. Đo mentoring bằng số vòng review và việc tự làm được
+
+Ghi lại số vòng review lúc bắt đầu, rồi mỗi tháng cùng so lại, kèm thời gian làm việc tương tự và loại việc mới đã tự xử lý. Số vòng review một mình chưa đủ, vì nó cũng giảm khi việc được giao dễ đi.
 
 ## Câu hỏi nối tiếp
 
-- **Người được mentor không tiến bộ?** Hỏi nguyên nhân (việc quá khó, thiếu thời gian), đổi cách; vẫn không được thì trao đổi với manager.
-- **Mentor nhiều người cùng lúc?** Viết tài liệu dùng chung.
-- **Bẫy:** chứng minh bằng số buổi 1:1 hay tài liệu đã gửi; đó là công sức, không phải kết quả.
+- **Người được mentor không tiến bộ thì sao?** Hỏi nguyên nhân rồi đổi cách. Vẫn không được thì trao đổi với manager.
+- **Mentor nhiều người cùng lúc thế nào?** Viết tài liệu dùng chung và để họ hỏi nhau trước.
+- **Bẫy:** Chứng minh bằng số buổi 1:1 và tài liệu đã gửi. Người phỏng vấn sẽ hỏi tiếp "rồi bạn ấy làm được gì?".

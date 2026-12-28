@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Interviewers look for **evidence that you built and understand it**: a repo that **runs with one command**, with **tests and green CI**, a README that explains **decisions and trade-offs**; CV lines written as **task + technology + number**.
+The repo should run with one command, have tests, and explain its decisions in the README. Each CV line states the task, the technology and the result.
 
 | Evidence | What it looks like |
 |---|---|
@@ -36,26 +36,27 @@ Interviewers look for **evidence that you built and understand it**: a repo that
 
 **3 points to say:**
 
-1. One deep project beats five clones.
+1. One thorough project beats five clones.
 2. You can explain every CV line.
 3. If you measured it, write the number.
 
-## 1. What goes in the README?
+## 1. Try `docker compose up` on a fresh clone
 
-Like the project's own job application: in 2 minutes the reader should know what it does and where you're strong.
+An interviewer clones your repo, runs the command from the README, and the app stops because `DB_PASSWORD` is missing. Before you send your CV, clone the repo into another folder, follow the README exactly, and add a `.env.example` and sample data if they are missing.
 
-- The problem, a small architecture diagram, how to run it.
-- **Decisions**: why PostgreSQL, why this index, why no Kafka yet.
-- **Bugs fixed**: symptom, cause, how you found it, the test that stops it coming back.
+## 2. A README that records decisions and fixed bugs
 
-## 2. How do you write a CV line?
+After the problem, a small diagram and how to run it, add two sections that show you understand your code:
 
-- Verb + task + technology + result: "Built rotating refresh tokens, with a test that detects token reuse".
-- Name your own part in team projects.
-- Drop skills you've only read about: one question exposes them.
+- Decisions: why PostgreSQL, why this index, why no Kafka yet.
+- Bugs fixed: the symptom, the cause, how you found it, and which test keeps it from coming back.
+
+## 3. CV lines with a task, a technology and a result
+
+"Took part in building an e-commerce system" doesn't say which part was yours. Compare it with "Added a `(user_id, created_at)` index to the order history API, p95 from 800 ms to 90 ms". Without a measurement, write what you verified: "Built rotating refresh tokens, with a test that detects token reuse".
 
 ## Follow-up questions
 
-- **Is using AI to write code a problem?** No, if you can explain and change every part; say how you verified it.
-- **No work experience?** A pet project with a real deploy, logs, tests and a debugging story is still strong evidence.
-- **Trap:** "List as many technologies as possible." Every word on your CV is an interview question waiting for you.
+- **Is it a problem to use AI to write code?** No, if you can explain and change every part and say how you verified it.
+- **What counts as evidence without work experience?** A pet project that is really deployed, with logs, tests and a debugging session you can talk through.
+- **Trap:** Listing Kafka and Kubernetes when you've only read about them. An interviewer can dig into any word on your CV, and one blank answer makes them doubt the other lines.

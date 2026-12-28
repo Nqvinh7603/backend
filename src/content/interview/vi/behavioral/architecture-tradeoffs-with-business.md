@@ -9,7 +9,7 @@ tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
 quiz:
-  question: "PM muốn ra MVP sớm hơn một tháng và coi kiến trúc là chi phí thừa. Câu trả lời nào page khuyên?"
+  question: "PM muốn ra MVP sớm hơn một tháng và coi kiến trúc là chi phí thừa. Nên trả lời thế nào?"
   options:
     - "Đưa các phương án đổi phạm vi hoặc nguồn lực kèm rủi ro, để PM chọn"
     - "Đồng ý, rồi âm thầm cắt bớt test để kịp ngày"
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ra sớm hơn **được, nhưng phải đổi một thứ khác**: phạm vi, chất lượng tạm thời hoặc nguồn lực. Đưa **phương án có hệ quả rõ** để PM chọn.
+Ra sớm được, nhưng phải đổi lấy một thứ khác: phạm vi, chất lượng tạm thời hoặc nguồn lực. Đưa vài phương án kèm hệ quả để PM chọn.
 
 ```mermaid
 flowchart TD
@@ -38,30 +38,28 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Ra sớm phải đổi thứ khác.
-2. Có thứ không được cắt.
-3. PM chọn khi thấy rõ hệ quả.
+1. Hỏi lý do cần ra sớm.
+2. Không cắt bảo mật, tiền, sao lưu.
+3. Nói rõ hệ quả, PM quyết.
 
-## 1. Mở đầu thế nào?
+## 1. Hỏi lý do cần MVP sớm trước khi cắt phạm vi
 
-Giống sửa nhà trước Tết: muốn xong sớm thì bớt hạng mục, làm tạm vài chỗ, hoặc thuê thêm thợ.
+PM nhắn: "Tháng sau có hội chợ, mình ra MVP sớm hơn một tháng được không?" Khách ở hội chợ chỉ xem luồng chính, nên màn hình admin làm sau được. Nếu lý do là một khách lớn đang đòi báo cáo thì báo cáo lại phải giữ.
 
-Đừng nói "không được", cũng đừng âm thầm cắt test. Hỏi trước: **vì sao cần sớm** (hội chợ, khách lớn, đối thủ)? Lý do đó quyết định cắt gì.
+## 2. Ba phương án ra MVP sớm
 
-## 2. Đưa phương án ra sao?
+- Cắt phạm vi: bỏ báo cáo và màn hình admin, tạm thời làm tay. Kịp ngày.
+- Giảm chất lượng có kiểm soát: chạy một server, chưa tự scale, ghi thành nợ kỹ thuật có hạn trả.
+- Thêm người: chỉ có ích khi việc chia được và có người quen codebase.
 
-- **A. Cắt phạm vi**: bỏ báo cáo và màn hình admin, làm tay tạm thời; kịp ngày.
-- **B. Giảm chất lượng có kiểm soát**: chạy một server, chưa tự scale; ghi thành nợ kỹ thuật có hạn trả.
-- **C. Thêm người**: chỉ giúp nếu việc chia được và có người quen codebase.
+Nên đề xuất cắt phạm vi trước, vì phần còn lại vẫn dùng thật được. Phương án nào cũng giữ bảo mật, tính đúng của tiền và sao lưu dữ liệu.
 
-**Không cắt**: bảo mật, tính đúng của tiền, khả năng sao lưu dữ liệu.
+## 3. Giải thích kiến trúc bằng thời gian làm tính năng sau
 
-## 3. Nói về kiến trúc thế nào?
-
-Không nói "clean architecture", nói **hệ quả**: "bỏ phần này thì tính năng thanh toán thứ hai sẽ mất 3 tuần thay vì 3 ngày". Ghi quyết định lại, kèm ngày xem lại.
+PM khó quyết khi nghe "phải theo clean architecture". Câu này thì quyết được: "Bỏ lớp tách cổng thanh toán thì thêm cổng thứ hai sẽ mất 3 tuần thay vì 3 ngày." Con số phải do team bạn ước lượng. Ghi lại quyết định, kèm ngày xem lại.
 
 ## Câu hỏi nối tiếp
 
-- **PM chọn phương án bạn thấy rủi ro?** Nói rõ rủi ro bằng văn bản, rồi làm hết sức theo quyết định đó.
-- **Nợ kỹ thuật không bao giờ được trả?** Gắn nó vào roadmap với ngày cụ thể, không để trong backlog vô hạn.
-- **Bẫy:** đồng ý giữ nguyên phạm vi rồi bắt cả team làm thêm giờ hoặc âm thầm bỏ test.
+- **PM chọn phương án bạn thấy rủi ro thì sao?** Ghi rủi ro bằng văn bản, rồi làm hết sức theo quyết định đó.
+- **Làm sao để nợ kỹ thuật được trả?** Đưa vào roadmap với ngày cụ thể.
+- **Bẫy:** Nhận giữ nguyên phạm vi rồi lặng lẽ bỏ test. PM tưởng chất lượng vẫn như cũ và chỉ biết khi lỗi đã lên production.

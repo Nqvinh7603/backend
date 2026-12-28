@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn nghiệp vụ **nhỏ nhưng không được sai**, như **ví điện tử**: nó buộc dùng đúng transaction, khoá, idempotency, outbox. Bắt đầu bằng **modular monolith** một DB, chỉ tách service khi có lý do.
+Chọn đề tài nhỏ mà sai là thấy ngay, như ví điện tử. Làm modular monolith với một DB, chỉ tách service khi có lý do.
 
 ```mermaid
 flowchart TD
@@ -38,27 +38,33 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Đề tài nhỏ mà không được sai.
-2. Monolith trước, tách khi có lý do.
-3. Có bằng chứng kiểm chứng.
+1. Ví buộc xử lý transaction, khoá, trùng lệnh.
+2. Tách service là mất transaction chung.
+3. Có test đồng thời làm bằng chứng.
 
-## 1. Vì sao chọn ví điện tử?
+## 1. Ví điện tử buộc xử lý hai lệnh chuyển đồng thời
 
-Giống học lái xe ở bãi tập có đủ dốc, vạch, góc cua: nhỏ nhưng có mọi tình huống khó. Ví điện tử nhỏ nhưng buộc bạn xử lý chuyển tiền đồng thời, trừ trùng, sổ cái ghi kép tự kiểm tra được (tổng mọi bút toán bằng 0).
+Ví có 100.000 đồng, hai lệnh chuyển 80.000 đồng tới cùng lúc. Cả hai đọc số dư 100.000, đều thấy đủ tiền, và ví chuyển đi 160.000.
 
-## 2. Kể kiến trúc thế nào?
+Đề tài ví còn kéo theo chuyện client gửi lại cùng một lệnh, và sổ cái ghi kép, nơi tổng các bút toán của mỗi giao dịch phải bằng 0.
 
-- **Yêu cầu có số**: ví dụ 100 lệnh chuyển song song không lệch số dư, API p95 dưới 200 ms.
-- **Modular monolith**: module `wallet`, `transfer`, `ledger` tách rõ trong một app, một PostgreSQL.
-- **Quyết định khó**: khoá dòng ví theo thứ tự id để tránh deadlock; idempotency key cho mỗi lệnh chuyển; outbox để gửi thông báo.
-- **Kiểm chứng**: test 100 lệnh song song bằng Testcontainers, kiểm tổng số dư không đổi.
+## 2. Modular monolith: ba module, một PostgreSQL
 
-## 3. Vì sao không microservices ngay?
+`wallet`, `transfer` và `ledger` là ba module trong một app. Khi chuyển tiền, khoá hai ví theo thứ tự id để hai lệnh ngược chiều không gây deadlock:
 
-Tách service là **mất transaction chung**: chuyển tiền giữa hai service phải dùng saga, xử lý lỗi mạng, đối soát. Với một người và chưa có tải thật, cái giá đó không đáng. Ranh giới module rõ thì sau này tách dễ.
+```sql
+SELECT id, balance FROM wallets
+WHERE id IN (7, 42) ORDER BY id FOR UPDATE;
+```
+
+Mỗi lệnh có một idempotency key để gửi lại không bị trừ hai lần. Thông báo ghi vào bảng outbox trong cùng transaction rồi mới gửi. Để chứng minh, chạy 100 lệnh song song với Testcontainers và kiểm tổng số dư không đổi.
+
+## 3. Microservices làm mất transaction chung
+
+Nếu `wallet` và `ledger` là hai service có DB riêng, một lần chuyển tiền cần saga, cách xử lý khi lời gọi mạng lỗi giữa chừng và bước đối soát. Dự án một người, chưa có tải thật, chưa đáng trả chi phí đó. Giữ ranh giới module rõ thì sau này vẫn tách được.
 
 ## Câu hỏi nối tiếp
 
-- **Nếu phải tách, tách gì trước?** Phần có tải hoặc nhịp phát hành khác hẳn, ví dụ thông báo.
-- **Học được gì?** Nêu một sai lầm thật, ví dụ ban đầu dùng `double` cho tiền.
-- **Bẫy:** trả lời "microservices lỗi thời rồi" hoặc "em chưa biết Kubernetes"; không cho thấy trade-off.
+- **Nếu phải tách, tách gì trước?** Phần có tải hoặc nhịp phát hành khác hẳn, như thông báo.
+- **Bạn học được gì?** Kể một lỗi có thật và cách sửa, ví dụ dùng `double` cho tiền rồi đổi sang `BigDecimal`.
+- **Bẫy:** Trả lời "em chưa biết Kubernetes" hoặc chê microservices lỗi thời. Người phỏng vấn đang chờ cái giá của việc tách service, và cả hai câu đều không nhắc tới.

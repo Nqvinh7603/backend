@@ -9,7 +9,7 @@ tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]
 quiz:
-  question: "Sự cố xảy ra vì một dev chạy nhầm lệnh xoá dữ liệu trên production. Action item nào tốt nhất theo page?"
+  question: "Sự cố xảy ra vì một dev chạy nhầm lệnh xoá dữ liệu trên production. Action item nào tốt nhất?"
   options:
     - "Nhắc dev đó cẩn thận hơn khi thao tác production"
     - "Chặn lệnh xoá trực tiếp, thêm bước xác nhận; owner A, hạn 15/12"
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Blameless** (không đổ lỗi): postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi ai sai. Action item tốt **có owner, có hạn** và làm lỗi **không thể lặp lại**.
+Postmortem blameless hỏi hệ thống đã để lỗi xảy ra thế nào, không truy ai sai. Action item tốt có owner, có hạn, kiểm chứng được và chặn lỗi lặp lại.
 
 ```mermaid
 flowchart TD
@@ -38,34 +38,34 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Hỏi hệ thống, không hỏi ai.
-2. Việc cần làm có owner, hạn.
-3. Sửa hệ thống, không nhắc nhở.
+1. Tìm lỗ hổng trong hệ thống.
+2. Mỗi việc có owner và hạn.
+3. Chặn bằng công cụ, đừng nhắc suông.
 
-## 1. Vì sao không đổ lỗi?
+## 1. Lệnh DELETE chạy nhầm trên production
 
-Giống điều tra tai nạn máy bay: người ta tìm vì sao quy trình để phi công nhầm, không chỉ phạt phi công. Đổ lỗi thì lần sau mọi người giấu sai sót, và người khác vẫn mắc đúng lỗi đó.
+Một dev định dọn dữ liệu thử trên staging, nhưng cửa sổ terminal đang nối vào production. Nếu postmortem kết luận "dev bất cẩn" thì tuần sau tài khoản ấy vẫn xoá được dữ liệu thật, và người khác vẫn có thể nhầm cửa sổ.
 
-## 2. Postmortem gồm gì?
+Viết blameless thì hỏi vì sao tài khoản hằng ngày có quyền xoá mà không cần xác nhận. Không bị trách thì người trong cuộc mới dám kể đủ chi tiết.
 
-1. **Ảnh hưởng**: bao nhiêu user, bao lâu, mất bao nhiêu tiền.
-2. **Timeline theo phút**: phát hiện lúc nào, ai làm gì.
-3. **Nguyên nhân và yếu tố góp phần**: hỏi "vì sao" nhiều lần, dừng ở chỗ sửa được bằng hệ thống.
-4. **Action item** và lịch kiểm tra đã xong chưa.
+## 2. Bốn phần của một postmortem
 
-## 3. Action item tốt trông thế nào?
+1. Ảnh hưởng: bao nhiêu user, bao lâu, thiệt hại bao nhiêu tiền.
+2. Timeline theo phút: phát hiện lúc nào, ai làm gì.
+3. Nguyên nhân và yếu tố góp phần: hỏi "vì sao" nhiều lần, tới chỗ sửa được bằng hệ thống.
+4. Action item, kèm ngày kiểm tra đã xong chưa.
 
-Sự cố: một dev chạy nhầm lệnh xoá dữ liệu trên production.
+## 3. Action item phải thay đổi hệ thống
 
-| Kém | Tốt |
-|---|---|
-| "Nhắc dev cẩn thận hơn" | "Chặn lệnh xoá trực tiếp trên production, thêm bước xác nhận; owner A, hạn 15/12" |
-| "Đào tạo thêm SQL" | "Tài khoản truy cập production mặc định chỉ đọc; owner B, hạn 20/12" |
+"Nhắc dev cẩn thận hơn" hay "đào tạo thêm SQL" không chặn được lần nhầm sau. Với sự cố trên, có thể ghi:
 
-Ít mà làm xong tốt hơn nhiều mà bỏ dở.
+- Chặn lệnh xoá trực tiếp trên production, thêm bước xác nhận. Owner A, hạn 15/12.
+- Tài khoản truy cập production mặc định chỉ đọc. Owner B, hạn 20/12.
+
+Đến hạn, thử lệnh xoá bằng tài khoản thường, bị từ chối là đạt.
 
 ## Câu hỏi nối tiếp
 
 - **Ai viết postmortem?** Người xử lý chính viết nháp, cả nhóm review.
-- **Làm sao chắc action item được làm?** Tạo ticket thật, theo dõi trong họp tuần đến khi đóng.
-- **Bẫy:** ghi tên người gây lỗi làm "nguyên nhân gốc". Đó là triệu chứng; nguyên nhân là hệ thống cho phép lỗi đó.
+- **Làm sao chắc action item được làm?** Tạo ticket thật và xem lại trong họp tuần tới khi đóng.
+- **Bẫy:** Ghi tên người gõ lệnh vào mục nguyên nhân gốc. Lần sau người ta sẽ giấu lỗi, còn lỗ hổng phân quyền vẫn nguyên.

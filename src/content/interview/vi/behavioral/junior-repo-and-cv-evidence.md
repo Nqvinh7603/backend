@@ -25,37 +25,38 @@ quiz:
 
 ## Trả lời ngắn
 
-Người phỏng vấn tìm **bằng chứng bạn tự làm và hiểu**: repo **chạy bằng một lệnh**, có **test, CI xanh**, README nêu **quyết định**; CV ghi **việc + công nghệ + số**.
+Repo cần chạy bằng một lệnh, có test và README nêu quyết định. Mỗi dòng CV ghi việc, công nghệ và kết quả.
 
 | Bằng chứng | Trông thế nào |
 |---|---|
 | Chạy được | `docker compose up`, có dữ liệu mẫu |
 | Có kiểm chứng | test, CI xanh, badge trong README |
-| Có tư duy | mục "Quyết định" và "Bug đã sửa" |
+| Có suy nghĩ | mục "Quyết định" và "Bug đã sửa" |
 | Lịch sử thật | commit nhỏ, message rõ |
 
 **3 ý phải nói:**
 
-1. Một dự án sâu hơn năm dự án clone.
-2. Mỗi dòng CV phải giải thích được.
-3. Có số đo thì ghi số.
+1. Một dự án làm kỹ hơn năm bản clone.
+2. Giải thích được từng dòng CV.
+3. Đã đo thì ghi số.
 
-## 1. README nên có gì?
+## 1. Thử `docker compose up` trên một bản clone mới
 
-Giống hồ sơ xin việc của chính dự án: người đọc trong 2 phút phải biết nó làm gì và bạn giỏi ở đâu.
+Người phỏng vấn clone repo, chạy lệnh trong README, và app dừng vì thiếu biến `DB_PASSWORD`. Trước khi gửi CV, clone repo sang thư mục khác, làm đúng README, rồi thêm `.env.example` và dữ liệu mẫu nếu thiếu.
 
-- Bài toán, sơ đồ kiến trúc nhỏ, cách chạy.
-- **Quyết định**: vì sao PostgreSQL, vì sao index này, vì sao chưa cần Kafka.
-- **Bug đã sửa**: triệu chứng, nguyên nhân, cách tìm, test chặn tái phát.
+## 2. README ghi quyết định và bug đã sửa
 
-## 2. Dòng CV viết thế nào?
+Sau phần bài toán, sơ đồ nhỏ và cách chạy, thêm hai mục cho thấy bạn hiểu code của mình:
 
-- Động từ + việc + công nghệ + kết quả: "Viết luồng refresh token xoay vòng, có test phát hiện token dùng lại".
-- Ghi rõ phần của bạn trong dự án nhóm.
-- Bỏ kỹ năng chỉ mới đọc qua: hỏi tới là lộ.
+- Quyết định: vì sao dùng PostgreSQL, thêm index này, chưa cần Kafka.
+- Bug đã sửa: triệu chứng, nguyên nhân, cách tìm, test chặn tái phát.
+
+## 3. Dòng CV có việc, công nghệ và kết quả
+
+"Tham gia phát triển hệ thống thương mại điện tử" không cho biết bạn làm gì. Dòng này thì có: "Thêm index `(user_id, created_at)` cho API lịch sử đơn, p95 từ 800 ms xuống 90 ms". Chưa có số thì ghi điều đã kiểm: "Viết luồng refresh token xoay vòng, có test phát hiện token dùng lại".
 
 ## Câu hỏi nối tiếp
 
-- **Dùng AI viết code thì có sao?** Được, nếu bạn giải thích và sửa được từng phần; ghi rõ cách bạn kiểm chứng.
-- **Không có kinh nghiệm đi làm?** Một pet project có deploy thật, log, test và câu chuyện debug vẫn là bằng chứng tốt.
-- **Bẫy:** "Liệt kê càng nhiều công nghệ càng tốt." Mỗi chữ trên CV là một câu hỏi phỏng vấn đang chờ bạn.
+- **Dùng AI viết code có sao không?** Được, nếu bạn giải thích, sửa được từng phần và nói được cách kiểm chứng.
+- **Chưa đi làm thì lấy gì làm bằng chứng?** Pet project deploy thật, có log, test và một lần debug kể lại được.
+- **Bẫy:** Ghi cả Kafka và Kubernetes khi mới đọc qua. Bị hỏi sâu mà không trả lời được thì các dòng khác cũng bị nghi ngờ.

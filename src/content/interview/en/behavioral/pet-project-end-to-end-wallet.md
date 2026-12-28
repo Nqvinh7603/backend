@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Pick a domain that's **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locking, idempotency and an outbox. Start with a **modular monolith** on one DB and split services only for a reason.
+Pick a small topic where mistakes show at once, such as an e-wallet. Build a modular monolith on one DB and split out services only when there is a reason.
 
 ```mermaid
 flowchart TD
@@ -38,27 +38,33 @@ flowchart TD
 
 **3 points to say:**
 
-1. A small topic that can't be wrong.
-2. Monolith first, split for a reason.
-3. Evidence that it works.
+1. A wallet forces transactions, locking and duplicate handling.
+2. Splitting services loses the shared transaction.
+3. A concurrency test is your evidence.
 
-## 1. Why an e-wallet?
+## 1. A wallet makes you handle two concurrent transfers
 
-Like learning to drive on a practice course with slopes, lines and tight turns: small, but every hard situation is there. An e-wallet is small yet forces you to handle concurrent transfers, double charges, and a double-entry ledger that checks itself (all entries sum to 0).
+A wallet holds 100,000 and two transfers of 80,000 arrive at the same moment. Both read a balance of 100,000, both see enough money, and 160,000 leaves the wallet.
 
-## 2. How do you present the architecture?
+The topic also brings in clients that resend the same transfer, and a double-entry ledger where the entries of each transaction must sum to 0.
 
-- **Requirements with numbers**: e.g. 100 parallel transfers with no balance drift, API p95 under 200 ms.
-- **Modular monolith**: clearly separated `wallet`, `transfer`, `ledger` modules in one app, one PostgreSQL.
-- **Hard calls**: lock wallet rows in id order to avoid deadlocks; an idempotency key per transfer; an outbox for notifications.
-- **Proof**: a 100-parallel-transfer test with Testcontainers, checking the total balance doesn't change.
+## 2. Modular monolith: three modules, one PostgreSQL
 
-## 3. Why not microservices from day one?
+`wallet`, `transfer` and `ledger` are three modules in one app. A transfer locks both wallets in id order, so two transfers in opposite directions don't deadlock:
 
-Splitting services **loses the shared transaction**: a transfer across two services needs a saga, network-failure handling and reconciliation. For one person with no real load, that price isn't worth it. Clear module boundaries make splitting easy later.
+```sql
+SELECT id, balance FROM wallets
+WHERE id IN (7, 42) ORDER BY id FOR UPDATE;
+```
+
+Each transfer carries an idempotency key, so a resend isn't charged twice. Notifications go into an outbox table in the same transaction and are sent afterwards. As proof, run 100 parallel transfers with Testcontainers and check that the total balance hasn't changed.
+
+## 3. Microservices lose the shared transaction
+
+If `wallet` and `ledger` were two services with their own DBs, one transfer would need a saga, handling for network calls that fail halfway, and reconciliation. With one developer and no real load, that cost isn't worth paying yet. Keep the module boundaries clear and you can still split later.
 
 ## Follow-up questions
 
-- **If you had to split, what goes first?** The part with very different load or release cadence, e.g. notifications.
-- **What did you learn?** Name a real mistake, e.g. using `double` for money at first.
-- **Trap:** answering "microservices are outdated" or "I don't know Kubernetes yet"; neither shows a trade-off.
+- **If you had to split, what goes first?** The part whose load or release cadence is very different, such as notifications.
+- **What did you learn?** Describe a real mistake of yours and the fix, for example using `double` for money and moving to `BigDecimal`.
+- **Trap:** Answering "I don't know Kubernetes yet" or calling microservices outdated. The interviewer is waiting for the cost of splitting, and neither answer mentions it.

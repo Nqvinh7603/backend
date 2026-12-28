@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment **on day one**, a small PR in production **in week one**, a fixed **buddy**, and a **30-60-90 day** plan.
+Help the newcomer work on their own early: the app running on day one, a small PR in production in week one, a buddy, and 30-60-90 day milestones.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. Set up on day one.
-2. First PR in production in week one.
+1. One-command setup.
+2. A small ticket through the whole process.
 3. Measure days to the first PR.
 
-## 1. What's in the first week?
+## 1. Day one: the app runs with one command
 
-Like welcoming a student who switched schools: a classmate sits next to them and shows the way (the buddy), their books are ready, and they get a small exercise right away to feel they're keeping up.
-- **A fixed buddy**, 15 minutes of talk every day.
-- **One-command setup** (a script, Docker Compose). Taking more than a day is **the team's bug**: the newcomer fixes the script and notes what got in the way.
-- **A pre-picked small ticket** that goes through review, CI and deploy, to learn the whole process.
+At 9 a.m. the newcomer clones the repo and runs the setup script. It fails because it needs an environment variable that only the existing team knows about. If setup takes more than a day, that is the team's bug, so fix the script together and the next person won't get stuck.
 
-## 2. What is 30-60-90?
+The buddy should be one fixed person who spends 15 minutes a day asking "where are you stuck?". Newcomers are often reluctant to ask first.
 
-- **30 days**: small tasks in one module, knows whom to ask.
-- **60 days**: medium features alone, takes part in reviews.
-- **90 days**: joins the on-call rota, contributes to designs.
+## 2. Week one: a small PR reaches production
 
-Review with the newcomer at each milestone and adjust if it's too fast or slow.
+Pick the ticket before they arrive, for example fixing an error message. The code is a few lines, but they go through review, CI, deploy and checking the logs afterwards. On the next ticket they only have the business logic to worry about.
 
-## 3. How do you measure success?
+## 3. The 30-60-90 day plan and how to measure it
 
-- **Days to the first PR** in production.
-- **Autonomy**: what are they still asking the buddy after a month?
-- Ask the newcomer which docs were wrong or missing, then fix them right away.
+- 30 days: handles small tasks in one module and knows whom to ask.
+- 60 days: builds medium features alone and takes part in reviews.
+- 90 days: joins the on-call rota and comments on designs.
+
+At the end of each milestone, review it with them and adjust the plan. Two things are worth tracking: days to the first PR in production, and what they still need the buddy for after a month. Ask which docs were wrong or missing too, and fix those right away.
 
 ## Follow-up questions
 
-- **The newcomer is shy about asking?** The buddy asks "where are you stuck?" daily and makes clear that asking is expected.
-- **The team has no time to onboard?** Good onboarding is an investment: newcomers become effective weeks sooner.
-- **Trap:** measuring by pages of docs read; reading a lot doesn't mean being able to do the work.
+- **What if the team has no time to onboard?** Keep the three cheapest pieces: 15 minutes a day with a buddy, the setup script, and one ticket picked in advance.
+- **What do you check when the first PR is late?** Whether it stalled at setup, waiting for review, or because the ticket was too big, then fix that step.
+- **Trap:** Assigning a week of reading and counting pages. When the first ticket comes, they still don't know how to run the tests or deploy.
