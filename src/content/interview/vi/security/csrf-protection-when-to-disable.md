@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Đã dùng session cookie thì trình duyệt tự gắn nó vào cả request do trang khác tạo ra, API có kiểu REST hay không cũng vậy."
     - "CORS chỉ chặn JS trang khác đọc response. Form POST từ trang khác vẫn tới server kèm cookie."
-    - "Trang khác vẫn gửi được body dạng JSON qua form `text/plain`; server không kiểm chặt `Content-Type` là dính."
+    - "Trang khác vẫn gửi được body dạng JSON qua form `text/plain`; server không kiểm chặt `Content-Type` thì vẫn bị CSRF."
 ---
 
 ## Trả lời ngắn

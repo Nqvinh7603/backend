@@ -1,6 +1,6 @@
 ---
 title: "Tester: Manual và Automation (Java + Selenium)"
-description: "Nền tảng kiểm thử và thiết kế test case, rồi Selenium WebDriver với Java: locator, wait, Page Object, TestNG và JUnit 5, test flaky, Grid, CI, REST Assured, chọn công cụ và thiết kế framework."
+description: "Nền tảng kiểm thử và thiết kế test case, rồi Selenium WebDriver với Java: locator, wait, Page Object, TestNG và JUnit 6, test flaky, Grid, CI, REST Assured, chọn công cụ và thiết kế framework."
 order: 75
 concise: true
 subtopics:
@@ -19,7 +19,7 @@ subtopics:
   - id: framework-basics
     tier: extended
     title: "Page Object, TestNG và JUnit"
-    description: "Assertion và soft assert, Page Object Model, TestNG hay JUnit 5, dữ liệu test và cấu hình môi trường."
+    description: "Assertion và soft assert, Page Object Model, TestNG hay JUnit 6, dữ liệu test và cấu hình môi trường."
   - id: flaky-ci
     tier: extended
     title: "Test flaky, CI và báo cáo"

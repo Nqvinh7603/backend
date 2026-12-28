@@ -15,7 +15,7 @@ quiz:
     - "Each transaction changes one aggregate; the other updates via an event"
     - "`Order` holds an object reference to `Inventory` and edits it directly"
   answer: 2
-  why: "One transaction changes one aggregate; aggregates reference each other by id and are eventually consistent. Changing both in one transaction bloats boundaries and causes lock contention."
+  why: "One transaction changes one aggregate; aggregates reference each other by id and are eventually consistent. Changing both in one transaction makes the boundary too wide and causes lock contention."
   wrong:
     - "Changing two aggregates in one transaction holds wider, longer locks. The rule is one aggregate per transaction."
     - "Inventory is shared by many orders and has its own lifecycle, so it cannot live inside one `Order`."

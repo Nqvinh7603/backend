@@ -15,11 +15,11 @@ quiz:
     - "Thiếu retry nên các lời gọi LLM thất bại quá nhanh và dồn dập"
     - "Dùng chung thread pool: gọi LLM chậm + retry giữ thread, cạn pool"
   answer: 3
-  why: "Lời gọi LLM chậm cộng retry giữ thread lâu, cùng pool với API quan trọng nên pool cạn là mọi thứ chết theo. Sửa bằng bulkhead riêng, deadline, một lớp retry và circuit breaker; thêm retry chỉ làm nặng hơn."
+  why: "Lời gọi LLM chậm cộng retry giữ thread lâu, cùng pool với API quan trọng nên pool cạn thì mọi API cùng dừng. Sửa bằng bulkhead riêng, deadline, một lớp retry và circuit breaker; thêm retry chỉ làm nặng hơn."
   wrong:
     - "Provider chỉ trả lời các lời gọi tới nó; nó không can thiệp được vào traffic của API thanh toán."
-    - "Lưu một câu trả lời dài không khoá database. API thanh toán chết vì không còn thread rảnh để nhận request."
-    - "Ngược lại: retry làm mỗi request giữ thread lâu hơn và dội thêm 429. Thêm retry chỉ làm nặng hơn."
+    - "Lưu một câu trả lời dài không khoá database. API thanh toán ngừng phục vụ vì không còn thread rảnh để nhận request."
+    - "Ngược lại: retry làm mỗi request giữ thread lâu hơn và nhận thêm lỗi 429. Thêm retry chỉ làm nặng hơn."
 ---
 
 ## Trả lời ngắn

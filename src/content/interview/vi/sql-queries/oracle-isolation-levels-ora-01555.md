@@ -8,7 +8,7 @@ tags: [oracle, isolation-level, mvcc, undo]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking, transaction-gay-hai-va-cach-tim]
 related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql, lost-update-write-skew-serializable]
 quiz:
-  question: "Báo cáo đọc bảng đơn hàng suốt 40 phút trong lúc app ghi liên tục, rồi chết với ORA-01555. Vì sao?"
+  question: "Báo cáo đọc bảng đơn hàng suốt 40 phút trong lúc app ghi liên tục, rồi dừng với lỗi ORA-01555. Vì sao?"
   options:
     - "App khoá bảng nên báo cáo chờ quá lâu"
     - "Báo cáo đọc phải dữ liệu chưa commit"

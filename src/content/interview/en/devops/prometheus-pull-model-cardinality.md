@@ -12,7 +12,7 @@ quiz:
   options:
     - "Nothing, Prometheus compresses well"
     - "It costs a few extra MB"
-    - "Time series explode into the millions; Prometheus eats RAM, slows down or OOMs"
+    - "Time series grow into the millions; Prometheus uses more RAM, slows down or OOMs"
     - "Prometheus drops the label automatically"
   answer: 2
   why: "Every distinct label combination is its own time series, kept in RAM. Labels with unbounded values (user_id, email, raw URLs) multiply the series count into the millions."

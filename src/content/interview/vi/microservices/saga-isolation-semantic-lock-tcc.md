@@ -20,7 +20,7 @@ quiz:
   wrong:
     - "Saga trải qua nhiều service, mỗi service một DB, nên không transaction DB nào bọc được hết. Vì vậy mới cần saga."
     - "Isolation level chỉ có tác dụng trong một transaction cục bộ. Giữa hai bước đã commit, saga khác vẫn thấy và ghi đè."
-    - "Lúc phát hiện thì trạng thái đã bị ghi đè rồi. Compensation để bù bước lỗi, không ngăn được hai saga đụng nhau."
+    - "Lúc phát hiện thì trạng thái đã bị ghi đè rồi. Compensation để bù bước lỗi, không ngăn được hai saga xung đột."
 ---
 
 ## Trả lời ngắn

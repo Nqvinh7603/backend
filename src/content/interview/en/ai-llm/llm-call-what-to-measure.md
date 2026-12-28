@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Prompts hold customer data, so they do not go into the shared log; token counts come from `usage`, not the content."
     - "Duration mostly follows output tokens. A call with 40,000 input tokens can still return fast if the reply is short."
-    - "`user_id` has too many values; as a label it explodes the number of time series. Keep it in traces or logs."
+    - "`user_id` has too many values; as a label it creates far too many time series. Keep it in traces or logs."
 ---
 
 ## Short answer

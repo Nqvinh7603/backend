@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Mỗi message trong một queue chỉ tới một consumer, nên bên email nhận thì bên kho không nhận."
     - "Gọi đồng bộ buộc đơn hàng chờ cả hai service; một bên chậm hay lỗi là request đặt hàng lỗi theo."
-    - "Hai service dính chung một bảng thì không còn độc lập, và polling tốn query liên tục dù không có event."
+    - "Hai service dùng chung một bảng thì không còn độc lập, và polling tốn query liên tục dù không có event."
 ---
 
 ## Trả lời ngắn

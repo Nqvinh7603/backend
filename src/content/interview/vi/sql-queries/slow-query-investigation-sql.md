@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Đây là đoán mò khi chưa biết thời gian có nằm ở DB không. Index thừa còn làm mọi lệnh ghi chậm thêm."
     - "Nếu gốc là query chậm hay code giữ connection lâu, pool to hơn chỉ dồn thêm tải vào DB."
-    - "`VACUUM FULL` khoá hẳn bảng, chặn cả đọc lẫn ghi, nên API còn đứng luôn. Và chưa có gì cho thấy bảng bị phình."
+    - "`VACUUM FULL` khoá hẳn bảng, chặn cả đọc lẫn ghi, nên API ngừng phục vụ hẳn. Và chưa có gì cho thấy bảng bị phình."
 ---
 
 ## Trả lời ngắn

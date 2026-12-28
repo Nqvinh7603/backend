@@ -13,7 +13,7 @@ quiz:
     - "Bộ nhớ hàng đợi đầy vì URL quá dài"
     - "Trang trùng nội dung bị lưu hai lần"
     - "DNS trả chậm vì cùng một tên miền"
-    - "500 worker cùng dội một site: bị chặn IP, có thể làm sập site"
+    - "500 worker cùng gọi một site: bị chặn IP, có thể làm sập site"
   answer: 3
   why: "Không có hàng đợi riêng theo host thì mọi worker cùng đánh một site. Frontier phải chia theo host và giới hạn mỗi host một kết nối, cách nhau vài giây, theo robots.txt."
   wrong:

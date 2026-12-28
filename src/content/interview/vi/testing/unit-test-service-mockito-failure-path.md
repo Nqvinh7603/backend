@@ -1,5 +1,5 @@
 ---
-title: "Unit test một service bằng JUnit 5 và Mockito: test những ca nào, và kiểm \"lỗi thì không ghi gì\" ra sao?"
+title: "Unit test một service bằng JUnit 6 và Mockito: test những ca nào, và kiểm \"lỗi thì không ghi gì\" ra sao?"
 level: junior
 access: pro
 order: 140

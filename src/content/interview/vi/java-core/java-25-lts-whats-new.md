@@ -16,7 +16,7 @@ quiz:
     - "Viết lại thread pool vì Java 25 bỏ `ExecutorService`"
     - "Bật `--enable-preview` vì mọi tính năng mới của 25 đều là preview"
   answer: 1
-  why: "Từ 21 lên 25 không có đổi namespace hay bỏ API lớn. Phần lớn lợi ích là runtime (hết pinning, AOT cache, compact headers); thứ hay vỡ là cờ JVM đã bỏ và thư viện dùng `sun.misc.Unsafe`."
+  why: "Từ 21 lên 25 không có đổi namespace hay bỏ API lớn. Phần lớn lợi ích là runtime (hết pinning, AOT cache, compact headers); thứ hay gây lỗi là cờ JVM đã bỏ và thư viện dùng `sun.misc.Unsafe`."
   wrong:
     - "Đổi `javax.*` sang `jakarta.*` là việc của Jakarta EE 9 và Spring Boot 3, không liên quan tới bản JDK."
     - "`ExecutorService` vẫn còn nguyên trong Java 25; code thread pool cũ chạy tiếp không cần sửa."

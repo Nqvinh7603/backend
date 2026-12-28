@@ -46,8 +46,8 @@ flowchart TD
 It's 10 pm, production is failing, and the first thing to find out is which commit it runs. `order:latest` is overwritten by every build, so it can't tell you, and there is no older tag to go back to. Tagging with `github.sha` gives you both:
 
 ```yaml
-- uses: actions/checkout@v5
-- uses: actions/setup-java@v5
+- uses: actions/checkout@v7
+- uses: actions/setup-java@v6
   with: { distribution: temurin, java-version: "25", cache: maven }  # caches ~/.m2
 - run: ./mvnw -B verify                          # unit + Testcontainers
 - run: docker build -t ghcr.io/shop/order:${{ github.sha }} .

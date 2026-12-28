@@ -8,16 +8,16 @@ tags: [selenium, locator, css-selector, xpath, data-testid]
 posts: [test-flaky-selenium-7-nguyen-nhan, lo-trinh-automation-test-java]
 related: [selenium-webdriver-architecture-w3c, page-object-model-vs-page-factory, selenium-stale-element-flaky-tests]
 quiz:
-  question: "Locator nào ít vỡ nhất khi team frontend đổi giao diện?"
+  question: "Locator nào ít hỏng nhất khi team frontend đổi giao diện?"
   options:
     - "[data-testid='checkout-submit'] do dev gắn riêng cho test"
     - "/html/body/div[2]/div/form/button[1]"
     - "Class do công cụ build CSS sinh ra như .css-1x2y3z"
     - "XPath theo chữ trên nút: //button[text()='Thanh toán']"
   answer: 0
-  why: "data-testid là hợp đồng giữa dev và tester: không đổi theo layout, CSS hay bản dịch. XPath tuyệt đối vỡ khi thêm một thẻ div, class sinh tự động đổi mỗi lần build, chữ trên nút đổi khi sửa nội dung hoặc đổi ngôn ngữ."
+  why: "data-testid là hợp đồng giữa dev và tester: không đổi theo layout, CSS hay bản dịch. XPath tuyệt đối hỏng khi thêm một thẻ div, class sinh tự động đổi mỗi lần build, chữ trên nút đổi khi sửa nội dung hoặc đổi ngôn ngữ."
   wrong:
-    - "XPath tuyệt đối phụ thuộc cả cây DOM, thêm hay bớt một thẻ `div` phía trên là vỡ."
+    - "XPath tuyệt đối phụ thuộc cả cây DOM, thêm hay bớt một thẻ `div` phía trên là hỏng."
     - "Class sinh tự động có thể đổi mỗi lần build hoặc khi sửa style, dù giao diện trông không đổi."
     - "Chữ trên nút đổi khi sửa nội dung hoặc đổi ngôn ngữ, lúc đó locator không còn khớp."
 ---

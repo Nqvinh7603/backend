@@ -8,7 +8,7 @@ tags: [loki, promtail, logging, logql, observability]
 posts: [observability-stack-prometheus-grafana-loki-tempo-hay-efk, logging-tap-trung-elk-va-structured-log]
 related: [centralized-logging-elk-architecture, efk-kubernetes-fluent-bit-multiline-backpressure, prometheus-pull-model-cardinality]
 quiz:
-  question: "The team adds a `user_id` label to every log line sent to Loki so they can filter by user. A few days later Loki is slow and eats RAM. Why?"
+  question: "The team adds a `user_id` label to every log line sent to Loki so they can filter by user. A few days later Loki is slow and uses a lot of RAM. Why?"
   options:
     - "Loki doesn't support numeric labels"
     - "Promtail sends duplicate logs when a new label appears"

@@ -17,7 +17,7 @@ quiz:
   answer: 1
   why: "Sync wave cho Argo CD thứ tự: xong và healthy wave nhỏ rồi mới sang wave lớn hơn. Migration cũng có thể dùng hook PreSync."
   wrong:
-    - "Chờ cứng 60 giây chỉ là đoán: Secret về trễ hơn thì vẫn lỗi, về sớm thì mỗi lần khởi động mất oan một phút."
+    - "Chờ cứng 60 giây chỉ là đoán: Secret về trễ hơn thì vẫn lỗi, về sớm thì mỗi lần khởi động chờ thừa gần một phút."
     - "Chạy được, nhưng thứ tự nằm trong đầu người chứ không nằm trong Git, và mất luôn auto-sync."
     - "Argo CD không xếp thứ tự theo file; gộp lại thì Secret do External Secrets tạo vẫn có thể về sau Deployment."
 ---

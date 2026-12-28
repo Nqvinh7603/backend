@@ -1,5 +1,5 @@
 ---
-title: "What is a parameterized test in JUnit 5, and when do you use @CsvSource or @MethodSource?"
+title: "What is a parameterized test in JUnit 6, and when do you use @CsvSource or @MethodSource?"
 level: junior
 access: pro
 order: 150
@@ -65,5 +65,5 @@ Once the test method has an `if` on one of its parameters, it's time to split it
 ## Follow-up questions
 
 - **Which library do you need?** `junit-jupiter-params`, already in `spring-boot-starter-test`.
-- **Is JUnit 6 any different?** The annotations above are used the same way as in JUnit 5.
+- **Is JUnit 5 any different?** The annotations above work the same way there.
 - **Trap:** A `for` loop inside one `@Test` stops at the first bad set, the later ones never run, and the report shows a single red test.

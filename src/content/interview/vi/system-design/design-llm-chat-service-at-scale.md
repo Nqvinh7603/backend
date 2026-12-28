@@ -17,7 +17,7 @@ quiz:
   answer: 2
   why: "Chi phí tỉ lệ với token, không với số request. Đếm token vào và ra theo gói mới chặn đúng thứ tốn tiền; giảm số request vẫn để lọt prompt khổng lồ, cache ít trúng vì prompt khác nhau."
   wrong:
-    - "10 request mỗi cái 100k token vẫn là 1 triệu token mỗi phút, còn người dùng bình thường thì bị siết oan."
+    - "10 request mỗi cái 100k token vẫn là 1 triệu token mỗi phút, còn người dùng bình thường thì bị giới hạn không cần thiết."
     - "Timeout dài hơn cho request khổng lồ chạy trọn vẹn, tức là tốn GPU hơn chứ không giảm."
     - "Prompt 100k token gần như không bao giờ trùng nhau từng chữ, nên cache hiếm khi trúng."
 ---

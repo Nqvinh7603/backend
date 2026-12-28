@@ -17,7 +17,7 @@ quiz:
   answer: 2
   why: "`.call().entity(Order.class)` yêu cầu model trả đúng cấu trúc rồi chuyển câu trả lời thành object Java. `content()` chỉ trả `String`."
   wrong:
-    - "Chạy được nhưng dễ vỡ; `entity()` đã làm sẵn việc chuyển đổi."
+    - "Chạy được nhưng dễ lỗi khi model đổi cách viết; `entity()` đã làm sẵn việc chuyển đổi."
     - "`stream()` không có method `entity()`."
     - "Model trả text, nhưng Spring AI chuyển text có cấu trúc đó thành object giúp bạn."
 ---

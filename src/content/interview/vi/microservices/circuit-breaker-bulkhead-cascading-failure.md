@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Retry ở nhiều tầng nhân số lời gọi lên, mỗi lời gọi lại giữ thread thêm 30 giây, nên càng nghẽn."
     - "2.000 thread rồi cũng bị lời gọi 30 giây giữ hết, chỉ muộn hơn một chút, lại tốn thêm bộ nhớ."
-    - "Restart pod không làm nhà cung cấp SMS nhanh lên. Pod chỉ restart liên tục và kéo cả API thanh toán xuống."
+    - "Restart pod không làm nhà cung cấp SMS nhanh lên. Pod chỉ restart liên tục và làm API thanh toán gián đoạn theo."
 ---
 
 ## Trả lời ngắn

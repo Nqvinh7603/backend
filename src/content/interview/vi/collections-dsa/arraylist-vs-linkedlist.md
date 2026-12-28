@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Chèn chỉ O(1) khi đã đứng sẵn ở node. `add(500_000, x)` phải đi qua nửa triệu node trước đã."
     - "Ghi đè một ô là `set`. `add` vào giữa phải dời nửa triệu phần tử phía sau sang phải."
-    - "Đi từ đầu gần hơn chỉ giảm tối đa một nửa số bước, vẫn là O(n). List nối không nhảy cóc được."
+    - "Đi từ đầu gần hơn chỉ giảm tối đa một nửa số bước, vẫn là O(n). List nối phải đi qua từng node."
 ---
 
 ## Trả lời ngắn

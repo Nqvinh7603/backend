@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Tách sớm là trả phí hệ phân tán ngay khi ranh giới nghiệp vụ còn chưa rõ. Monolith chia module tốt thì tách sau không khó."
     - "Tách theo tầng thì mỗi tính năng phải sửa mọi service cùng lúc. Ranh giới phải đi theo nghiệp vụ."
-    - "Dùng chung DB thì các service vẫn dính nhau qua schema, không deploy độc lập được: distributed monolith."
+    - "Dùng chung DB thì các service vẫn phụ thuộc nhau qua schema, không deploy độc lập được: distributed monolith."
 ---
 
 ## Trả lời ngắn

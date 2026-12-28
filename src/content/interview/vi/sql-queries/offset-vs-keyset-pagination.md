@@ -15,7 +15,7 @@ quiz:
     - "OFFSET khoá các dòng bị bỏ qua để giữ trang ổn định"
     - "Keyset được database cache sẵn mọi trang trong bộ nhớ"
   answer: 0
-  why: "Với OFFSET, database vẫn phải đi qua n dòng đầu rồi vứt, kể cả khi đi theo index, nên trang càng sâu càng chậm. Keyset lọc theo giá trị dòng cuối trang trước, mỗi trang chỉ là một lần seek."
+  why: "Với OFFSET, database vẫn phải đi qua n dòng đầu rồi bỏ đi, kể cả khi đi theo index, nên trang càng sâu càng chậm. Keyset lọc theo giá trị dòng cuối trang trước, mỗi trang chỉ là một lần seek."
   wrong:
     - "OFFSET vẫn đi theo index được. Chậm là vì nó phải đi qua đủ 100.000 entry rồi mới lấy 20 dòng."
     - "OFFSET không khoá gì cả, và trang cũng không ổn định: có dòng mới chèn vào là các trang bị xô lệch."

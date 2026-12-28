@@ -9,18 +9,18 @@ tags: [aws, s3, presigned-url, spring-boot, sdk-v2]
 related: [aws-iam-role-for-ec2-no-access-keys, s3-direct-upload-presigned-put-flow]
 posts: [upload-file-spring-boot-s3-presigned-url]
 quiz:
-  question: "An app on ECS with a task role signs a 12-hour presigned URL, but the URL dies after about 6 hours. What is the most likely cause?"
+  question: "An app on ECS with a task role signs a 12-hour presigned URL, but the URL stops working after about 6 hours. What is the most likely cause?"
   options:
     - "S3 caps every presigned URL at 6 hours"
     - "Bucket versioning makes URLs expire early"
     - "The S3Presigner region differs from the bucket region"
-    - "The URL is signed with the role's temporary credentials, so it dies when the session expires"
+    - "The URL is signed with the role's temporary credentials, so it fails when the session expires"
   answer: 3
   why: "The signature uses temporary credentials (with a session token), so the URL stops working when the session ends, even if Expires is longer. When signing with a role, use short expiry, a few minutes."
   wrong:
     - "A SigV4 presigned URL can last up to 7 days. The shorter limit comes from the credentials that signed it."
     - "Versioning only keeps object versions; it has nothing to do with URL expiry."
-    - "A wrong region makes the URL fail on the first call, not work for 6 hours and then die."
+    - "A wrong region makes the URL fail on the first call, not work for 6 hours and then stop."
 ---
 
 ## Short answer

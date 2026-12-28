@@ -1,5 +1,5 @@
 ---
-title: "TestNG hay JUnit 5 cho automation test? Annotation, group, data provider và chạy song song khác gì?"
+title: "TestNG hay JUnit 6 cho automation test? Annotation, group, data provider và chạy song song khác gì?"
 level: mid
 access: pro
 order: 430
@@ -15,7 +15,7 @@ quiz:
     - "Thêm Thread.sleep giữa các test"
     - "Mỗi thread một WebDriver riêng, giữ trong ThreadLocal"
   answer: 3
-  why: "WebDriver không thread-safe. Driver static dùng chung làm các thread giẫm lên nhau. ThreadLocal<WebDriver> cho mỗi thread một trình duyệt riêng, tạo ở before và quit ở after của chính thread đó."
+  why: "WebDriver không thread-safe. Driver static dùng chung làm các thread bấm nhầm vào trang của nhau. ThreadLocal<WebDriver> cho mỗi thread một trình duyệt riêng, tạo ở before và quit ở after của chính thread đó."
   wrong:
     - "Hết lỗi nhưng mất luôn chạy song song, suite chậm gấp nhiều lần. Driver dùng chung vẫn còn đó."
     - "Driver static dùng chung chính là nguyên nhân: 4 thread cùng điều khiển một trình duyệt."

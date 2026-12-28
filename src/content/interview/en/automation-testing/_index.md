@@ -1,6 +1,6 @@
 ---
 title: "Testing: Manual and Automation (Java + Selenium)"
-description: "Testing fundamentals and test case design, then Selenium WebDriver with Java: locators, waits, Page Objects, TestNG and JUnit 5, flaky tests, Grid, CI, REST Assured, choosing a tool and framework design."
+description: "Testing fundamentals and test case design, then Selenium WebDriver with Java: locators, waits, Page Objects, TestNG and JUnit 6, flaky tests, Grid, CI, REST Assured, choosing a tool and framework design."
 order: 75
 concise: true
 subtopics:
@@ -19,7 +19,7 @@ subtopics:
   - id: framework-basics
     tier: extended
     title: "Page Objects, TestNG and JUnit"
-    description: "Assertions and soft asserts, the Page Object Model, TestNG or JUnit 5, test data and environment config."
+    description: "Assertions and soft asserts, the Page Object Model, TestNG or JUnit 6, test data and environment config."
   - id: flaky-ci
     tier: extended
     title: "Flaky tests, CI and reports"

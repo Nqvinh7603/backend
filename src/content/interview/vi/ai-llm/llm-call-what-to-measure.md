@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Prompt chứa dữ liệu khách nên không ghi tràn vào log chung; số token cũng lấy từ `usage`, không cần nội dung."
     - "Thời gian chủ yếu theo số token ra. Một call 40.000 token vào vẫn có thể trả lời nhanh nếu câu trả lời ngắn."
-    - "`user_id` có quá nhiều giá trị, làm nhãn thì số time series bùng nổ. Để nó trong trace hoặc log."
+    - "`user_id` có quá nhiều giá trị, làm nhãn thì số time series tăng quá lớn. Để nó trong trace hoặc log."
 ---
 
 ## Trả lời ngắn

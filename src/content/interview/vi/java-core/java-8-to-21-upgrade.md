@@ -15,7 +15,7 @@ quiz:
     - "Đổi JDK trên production trước, lỗi ở đâu thì sửa ở đó"
     - "Thêm `--illegal-access=permit` để thư viện cũ chạy tiếp"
   answer: 1
-  why: "Rủi ro lớn nhất là dependency (Spring Boot 3, Lombok, Mockito/ByteBuddy), nên nâng chúng trước rồi mới canary. `--illegal-access` đã bị bỏ từ Java 17, không cứu được."
+  why: "Rủi ro lớn nhất là dependency (Spring Boot 3, Lombok, Mockito/ByteBuddy), nên nâng chúng trước rồi mới canary. `--illegal-access` đã bị bỏ từ Java 17, không dùng được nữa."
   wrong:
     - "Thư viện cũ còn chưa chắc chạy được trên JDK 21 thì viết lại code chưa có ích; dùng tính năng mới là bước cuối."
     - "Lỗi sẽ lộ ra trước mặt người dùng. Phải thấy nó ở test và canary trước khi đổi production."

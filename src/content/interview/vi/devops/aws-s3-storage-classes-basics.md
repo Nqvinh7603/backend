@@ -15,7 +15,7 @@ quiz:
     - "Mount bucket như ổ đĩa và nén tay hằng tháng"
     - "Chuyển sang RDS để truy vấn bằng SQL"
   answer: 0
-  why: "Lifecycle rule tự chuyển object sang tầng lưu trữ rẻ như Glacier khi ít đọc. Standard đắt hơn nhiều cho dữ liệu nằm im, S3 không phải ổ đĩa, RDS không phải nơi lưu file log lớn."
+  why: "Lifecycle rule tự chuyển object sang tầng lưu trữ rẻ như Glacier khi ít đọc. Standard đắt hơn nhiều cho dữ liệu hiếm khi dùng, S3 không phải ổ đĩa, RDS không phải nơi lưu file log lớn."
   wrong:
     - "Chạy được, nhưng trả mức giá lưu trữ cao nhất suốt 7 năm cho dữ liệu gần như không ai đọc."
     - "S3 là object storage chứ không phải ổ đĩa; nén tay hằng tháng dễ quên mà dữ liệu vẫn nằm ở Standard."

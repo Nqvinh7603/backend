@@ -13,14 +13,14 @@ quiz:
   options:
     - "Không sao: Prometheus gộp các giá trị tag thành một series"
     - "Timer mất percentile vì tag không phải số"
-    - "Mỗi user sinh một time series, số series bùng nổ làm nặng hệ metric"
+    - "Mỗi user sinh một time series, số series tăng quá lớn, hệ metric chậm đi"
     - "Micrometer từ chối tag có hơn 100 giá trị ngay lúc khởi động"
   answer: 2
   why: "Mỗi tổ hợp giá trị tag là một time series riêng, nên `userId` tạo hàng triệu series. Dữ liệu theo user để vào log/trace; tag chỉ dùng giá trị ít như status, endpoint."
   wrong:
     - "Prometheus không gộp gì cả: mỗi tổ hợp giá trị label là một series riêng, được lưu và đánh index riêng."
     - "Tag luôn là chuỗi, và percentile tính từ thời gian đo được nên vẫn còn. Cái thay đổi là số series."
-    - "Mặc định Micrometer không giới hạn số giá trị của tag: nó cứ nhận, nên số series phình dần lúc chạy."
+    - "Mặc định Micrometer không giới hạn số giá trị của tag: nó cứ nhận, nên số series tăng dần lúc chạy."
 ---
 
 ## Trả lời ngắn
