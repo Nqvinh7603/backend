@@ -1,5 +1,5 @@
 /* Trang Phỏng vấn (23/12/2026): tám ô chủ đề, thẻ câu tiếp theo và thẻ câu trắc nghiệm. Nền ô: notebook/tile-surface.css. */
-.try { container-type: inline-size; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; margin-top: 40px; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-3xl); }
+.try { container-type: inline-size; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; margin-top: 16px; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-3xl); }
 .try-steps { display: flex; gap: 4px; padding: 16px 16px 0; }
 .try-steps span { height: 4px; flex: 1; border-radius: 2px; background: var(--border-strong); opacity: 0.6; }
 .try-steps [data-state="now"] { background: var(--nb-tint); opacity: 1; }

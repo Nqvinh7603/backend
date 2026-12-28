@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
 }
 
 // Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên tám ô chủ đề nằm ngay màn đầu.
-// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: lộ trình ôn, kiểm tra trình độ, Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
+// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: bốn cách ôn (kiểm tra trình độ, lộ trình, theo JD, theo dự án), rồi câu trắc nghiệm trả lời được ngay.
 // Vài chủ đề đầu của nhóm, vừa hai dòng trên ô: lấy trọn tên, không cắt giữa chừng bằng "…".
 function shortNote(titles: string[]) {
   let note = titles[0] ?? "";
@@ -66,8 +66,13 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>
-        {tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}
-        <HubLinks locale={lang} className="mt-10" />
+        <HubLinks locale={lang} className="mt-12" />
+        {tryQuestions.length > 0 && (
+          <>
+            <h2 className="mt-12 text-title-sm font-semibold text-balance text-foreground">{text.tryCard.label}</h2>
+            <TryCard locale={lang} questions={tryQuestions} />
+          </>
+        )}
       </StageBody>
     </StagePage>
   );
