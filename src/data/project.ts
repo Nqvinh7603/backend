@@ -10,7 +10,7 @@ export const projectPhases: ProjectPhase[] = [
     id: "phase-0",
     title: { vi: "Java thuần, chưa có framework", en: "Plain Java, no framework" },
     goal: { vi: "Mô hình tiền, tài khoản và chuyển tiền trong bộ nhớ", en: "Money, accounts and an in-memory transfer" },
-    stack: "Java 21 · JUnit 5",
+    stack: "Java 25 · JUnit 5",
     labs: ["bat-bien-equals-hashcode-va-final", "ke-thua-dong-goi-va-da-hinh", "exception-trong-java", "generics-trong-java", "java-collections-ben-trong-jdk", "unit-test-junit-5-va-mockito", "race-condition-volatile-deadlock", "executorservice-va-virtual-thread"],
   },
   {

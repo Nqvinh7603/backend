@@ -42,8 +42,8 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <article className="mx-auto max-w-[44rem]">
-        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4" />
+        <Link href={`${localePath(lang, "/project/")}?tab=project#miniwallet`} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <ArrowLeft className="size-4" aria-hidden="true" />
           {text.all}
         </Link>
         <h1 className="mt-4 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
@@ -63,7 +63,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
           )}
         </section>
 
-        <PhaseKit locale={lang} phaseId={lab.phaseId} />
+        <PhaseKit locale={lang} phaseId={lab.phaseId} isMain={!runnable} />
 
         <div className="mt-8">
           <LabChecklist locale={lang} slug={lab.slug} steps={rendered.steps} />
