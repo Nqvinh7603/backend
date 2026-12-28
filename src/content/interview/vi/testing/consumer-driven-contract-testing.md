@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Contract test** kiểm **provider vẫn trả đúng thứ consumer cần** mà **không dựng cả hệ thống**. Consumer ghi kỳ vọng thành **contract**, CI provider chạy lại.
+Contract test kiểm provider vẫn trả đúng thứ consumer cần mà không dựng cả hệ thống. Consumer ghi kỳ vọng thành contract, CI của provider chạy lại.
 
 ```mermaid
 sequenceDiagram
@@ -41,25 +41,25 @@ sequenceDiagram
 **3 ý phải nói:**
 
 1. Bắt thay đổi phá vỡ ngay ở PR của provider.
-2. Nhanh, ổn định hơn E2E.
-3. Kiểm hình dạng giao tiếp, không kiểm nghiệp vụ.
+2. Nhanh và ổn định hơn E2E.
+3. Kiểm hình dạng request, response; không kiểm nghiệp vụ.
 
-## 1. Pact hay Spring Cloud Contract?
+## 1. Đổi `total` thành `amount` làm vỡ Checkout
 
-| | Pact | Spring Cloud Contract |
-| --- | --- | --- |
-| Ai viết contract | consumer, từ test của mình | thường là provider (Groovy, YAML) |
-| Đa ngôn ngữ | có (JS, Go, Java…) | chủ yếu JVM |
-| Chặn deploy | Pact Broker + `can-i-deploy` | stub jar + Stub Runner |
+PR của team Order đổi tên field, sửa luôn test, CI xanh và merge. Checkout vẫn đọc `total` nên lỗi trên production.
 
-## 2. Khác các loại test khác thế nào?
+Với Pact, test của Checkout sinh ra một file contract: gọi request này thì cần `total` kiểu số. CI của Order tải file này từ Pact Broker và gọi vào code thật. Thiếu `total` thì PR đỏ. Trước khi deploy, `can-i-deploy` hỏi Broker bản này đã khớp với consumer đang chạy chưa.
 
-- **WireMock**: stub do consumer tự viết, có thể lệch API thật; contract giữ stub và provider khớp nhau.
-- **Integration test**: kiểm một service với DB, broker thật.
-- **E2E**: dựng mọi service, chậm và hay flaky; giữ vài luồng chính.
+## 2. Chọn Pact hay Spring Cloud Contract
+
+Hệ thống nhiều ngôn ngữ (JavaScript, Go, Java) thì chọn Pact, consumer viết contract ngay trong test của mình. Toàn bộ là Spring thì Spring Cloud Contract gọn hơn: contract viết bằng Groovy hoặc YAML, thường nằm ở repo provider. Từ đó nó sinh test cho provider và stub jar để consumer chạy bằng Stub Runner. Bên này không có sẵn bước tương đương `can-i-deploy`.
+
+## 3. Contract test so với WireMock, integration test và E2E
+
+Stub WireMock do consumer tự viết nên có thể lệch API thật mà không ai hay; contract giữ hai bên khớp nhau. Integration test kiểm một service với DB và broker thật. E2E dựng mọi service, chậm và hay chập chờn, chỉ nên giữ vài luồng chính.
 
 ## Câu hỏi nối tiếp
 
-- **Consumer chỉ dùng 3 trong 20 field?** Contract chỉ ghi 3 field đó; provider thêm field mới vẫn xanh.
-- **Contract cho Kafka event?** Pact có message pact; kiểm schema event như kiểm response.
-- **Bẫy:** "Có contract test thì bỏ integration test." Contract không kiểm provider tính đúng, chỉ kiểm nó trả đúng hình dạng.
+- **Consumer chỉ dùng 3 trong 20 field?** Contract chỉ ghi 3 field đó, nên provider thêm field mới vẫn xanh.
+- **Kafka event có contract được không?** Có, Pact có message pact, kiểm nội dung event như kiểm response.
+- **Bẫy:** Có contract test rồi bỏ integration test thì Order tính sai tổng tiền vẫn xanh, vì contract chỉ thấy `total` là một số.

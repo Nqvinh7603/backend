@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **gap lock** locks the **empty space between two records** so nobody inserts there; a **next-key lock** = record lock + the gap before it. That's how REPEATABLE READ has **no phantoms**.
+A gap lock locks the empty space between two index records. A next-key lock covers a record plus the gap just before it. Nobody can insert, so locking reads don't see phantoms.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,13 @@ flowchart TD
   K2 --> I2["INSERT age 28: waits"]
 ```
 
-
 **3 points to say:**
 
-1. Gap locks block INSERTs into the range.
-2. InnoDB locks everything it **scans**.
-3. No index means nearly the whole table is locked.
+1. Gap locks block `INSERT` into the gap.
+2. InnoDB locks every record it scans.
+3. With no index, nearly the whole table is locked.
 
-## 1. What does one query lock?
-
-Like saving a spot on a bench: you hold not only the person sitting but also the gap next to them so nobody squeezes in.
+## 1. `BETWEEN 15 AND 25` locks all the way to record 30
 
 ```sql
 -- index on age holds 10, 20, 30
@@ -52,21 +49,24 @@ SELECT * FROM t WHERE age BETWEEN 15 AND 25 FOR UPDATE;
 -- locks (10, 20] and (20, 30]: INSERT 12 or 28 must wait
 ```
 
-Record 30 is outside the range but still locked, because InnoDB has to scan to it before it knows to stop.
+InnoDB walks the `age` index, reaches 20 and locks it together with the gap from 10. Only when it gets to 30 does it know the range is over, so it locks 30 and the gap from 20 as well. That's why 28 has to wait although it's outside the `WHERE`, while 5 goes straight in.
 
-## 2. The classic gap-lock deadlock?
+A phantom is a new row that shows up between two reads. At REPEATABLE READ a plain `SELECT` avoids it with a snapshot, and `FOR UPDATE` relies on the locks above.
 
-1. Two transactions `SELECT ... FOR UPDATE` an id that **doesn't exist**: both get a gap lock.
-2. Both INSERT: each waits for the other.
+## 2. Deadlock when two transactions lock the same missing id
 
-Fix: use `INSERT ... ON DUPLICATE KEY UPDATE`.
+1. A and B both run `SELECT ... FOR UPDATE` on id 100, which doesn't exist. Both get a gap lock, because gap locks don't block each other.
+2. A inserts id 100 and has to wait for B's gap lock.
+3. B inserts id 100 and has to wait for A's gap lock.
 
-## 3. UPDATE on a column without an index?
+InnoDB detects the cycle and rolls one side back. Going straight to `INSERT ... ON DUPLICATE KEY UPDATE` avoids this situation, but the code should still retry on a deadlock error.
 
-InnoDB scans the whole table and locks **every record**: effectively a **table lock** until commit.
+## 3. An `UPDATE` on an unindexed column locks the whole table
+
+InnoDB has to scan the entire table and locks every record until commit. Even changing one row makes all other writes wait. Index the column in the `WHERE` and the locked part shrinks.
 
 ## Follow-up questions
 
-- **Equality on a unique index, any gap lock?** Not if the row exists, only that record; if it doesn't exist, it is still a gap lock.
-- **How to reduce gap locks?** Switch to READ COMMITTED, add the right index.
-- **Trap:** "Only matching rows get locked." InnoDB locks whatever it scans.
+- **Does `=` on a unique index take a gap lock?** If the row exists, only that record is locked. If it doesn't, it's still a gap lock.
+- **How do you reduce gap locks?** Add the right index, or use READ COMMITTED if phantoms are acceptable.
+- **Trap:** Guessing what's locked from the `WHERE` clause gives the wrong answer. Look at which index the statement scans and where the scan stops.

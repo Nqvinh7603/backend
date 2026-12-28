@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Coi **giờ hiện tại là một phụ thuộc**: tiêm `Clock`, gọi `Instant.now(clock)`. Production dùng `Clock.systemUTC()`, test dùng **`Clock.fixed(...)`**. Test chạy tức thì, **luôn ra cùng kết quả**.
+Coi giờ hiện tại là một phụ thuộc: tiêm `Clock` vào class và gọi `Instant.now(clock)`. Production dùng `Clock.systemUTC()`, test dùng `Clock.fixed(...)`, nên chạy lúc nào cũng ra cùng kết quả.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Logic nghiệp vụ không gọi `now()` trống.
-2. Clock là bean Spring, test thay được.
-3. Không `Thread.sleep` chờ giờ trôi.
+1. Code nghiệp vụ không gọi `now()` thiếu tham số.
+2. `Clock` là bean Spring, test thay được.
+3. Không dùng `Thread.sleep` để chờ giờ trôi.
 
-## 1. Viết thế nào?
+## 1. Test đơn hết hạn sau 30 phút bằng `Clock.fixed`
 
-Giống hẹn giờ trong phòng thí nghiệm: người làm thí nghiệm tự vặn đồng hồ, không ngồi chờ.
+Đơn tạo lúc 10:00, quá 10:30 là hết hạn. Nếu `isExpired` tự đọc giờ máy, test phải chờ nửa tiếng hoặc chỉnh lùi giờ tạo đơn, và kết quả sát mốc sẽ tuỳ máy chạy nhanh hay chậm. Khi service nhận `Clock`, test đặt luôn giờ là 10:31:
 
 ```java
 @Bean Clock clock() { return Clock.systemUTC(); }
@@ -56,14 +56,14 @@ var svc = new OrderService(Clock.fixed(t0.plus(31, MINUTES), ZoneOffset.UTC));
 assertTrue(svc.isExpired(orderCreatedAt(t0)));   // luôn xanh
 ```
 
-## 2. Ca nào hay sai?
+## 2. Mốc đúng 30 phút và múi giờ của `Clock`
 
-- **Ranh giới**: đúng 30 phút là hết hạn chưa? Viết test cho cả 29:59, 30:00, 30:01.
-- **Múi giờ**: `LocalDate.now(clock)` phụ thuộc zone của clock; cố định zone trong test.
-- **Cuối tháng, đổi giờ DST**: đặt clock vào 31/1 hay đêm đổi giờ để thử.
+`isAfter` trả `false` khi hai thời điểm bằng nhau, nên đơn đúng 30:00 vẫn còn hạn. Viết đủ ba test ở 29:59, 30:00 và 30:01 để ai đổi phép so sánh thì test đỏ.
+
+`LocalDate.now(clock)` còn phụ thuộc zone của clock. Lúc 18:00 UTC ngày 9/12, ở Việt Nam đã là 1 giờ sáng ngày 10/12, nên cùng một thời điểm ra hai ngày khác nhau. Trong test phải ghi rõ zone. Hai ngày nữa đáng thử là 31/1, khi cộng thêm một tháng, và đêm đổi giờ DST nếu có khách ở nước dùng DST.
 
 ## Câu hỏi nối tiếp
 
 - **Chỉ cần thời điểm, không cần zone?** Dùng `InstantSource` (Java 17), hẹp hơn `Clock`.
-- **Test cần thời gian trôi?** Viết một clock đẩy tay (`advance(Duration)`) cho test.
-- **Bẫy:** "Mock `Instant.now()` bằng Mockito static." Được nhưng che thiết kế; tiêm `Clock` rõ hơn và nhanh hơn.
+- **Test cần thời gian trôi giữa chừng?** Viết một clock cho test có method `advance(Duration)` để tự đẩy giờ.
+- **Bẫy:** Mockito mock được static `Instant.now()`, nhưng class vẫn giấu việc nó phụ thuộc giờ và test nào cũng phải mock lại. Tiêm `Clock` rõ hơn và chạy nhanh hơn.

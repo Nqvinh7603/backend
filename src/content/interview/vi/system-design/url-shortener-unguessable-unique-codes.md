@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Giữ **counter tuần tự** để không trùng, rồi đưa số qua **hoán vị có khoá bí mật** (**Feistel**) trước khi Base62: mã khác nhau mà trông ngẫu nhiên.
+Lấy số từ counter tuần tự, đưa qua hoán vị có khoá bí mật (Feistel) rồi đổi sang Base62. Mã không trùng mà nhìn như ngẫu nhiên.
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,19 @@ flowchart TD
   H -->|"bên thua"| R["Đọc lại mã đã có"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. Counter cho duy nhất, hoán vị cho khó đoán.
+1. Counter để không trùng, hoán vị để khó đoán.
 2. Một URL một mã: insert có điều kiện.
-3. Instance giữ sẵn khoảng số.
+3. Instance giữ sẵn một khoảng số.
 
-## 1. Vì sao mã tuần tự nguy hiểm?
+## 1. Hoán vị Feistel giấu thứ tự của counter
 
-Giống số phòng khách sạn: biết phòng 101 thì đoán được 102. Mã liền nhau cho kẻ xấu **quét được toàn bộ link**.
+Base62 của 100000 là `q0U`, của 100001 là `q0V`. Ai cũng thấy quy luật và quét được mọi link.
 
-**Hoán vị** biến n thành f(n) trong cùng miền, một đổi một: số khác nhau **luôn ra mã khác nhau**, không cần kiểm trùng; không có khoá thì không đoán được. Hash rồi cắt 7 ký tự thì **có thể trùng**.
+Hoán vị biến n thành một số khác trong cùng miền, một đổi một, nên hai số khác nhau luôn ra hai mã khác nhau và không cần kiểm trùng. Không có khoá thì không đoán được mã kế tiếp. Miền 40 bit có khoảng 1,1 nghìn tỷ số, vừa trong 62^7 (khoảng 3,5 nghìn tỷ) mã 7 ký tự.
 
-## 2. Một URL một mã khi nhiều request đồng thời?
+## 2. Hai request cùng rút gọn một URL
 
 ```sql
 INSERT INTO url_by_hash (url_hash, code) VALUES (?, ?)
@@ -58,14 +55,14 @@ ON CONFLICT (url_hash) DO NOTHING;
 SELECT code FROM url_by_hash WHERE url_hash = ?;  -- bên thua đọc lại mã đã có
 ```
 
-Normalize URL trước khi hash (lowercase host, sắp query). Không "đọc rồi ghi": hai request cùng thấy "chưa có".
+`url_hash` có unique constraint nên chỉ một `INSERT` thành công. Bên còn lại bỏ mã của mình và trả mã đã lưu. `SELECT` trước rồi mới `INSERT` thì cả hai có thể cùng thấy chưa có. Trước khi hash, chuẩn hoá URL: host viết thường, sắp thứ tự tham số query.
 
-## 3. Bộ cấp số chết 30 phút?
+## 3. Bộ cấp số ngừng 30 phút
 
-Mỗi instance giữ sẵn **~1 triệu số**, đủ dùng hơn 2 giờ; xin khoảng mới khi còn 20%.
+Mỗi instance xin sẵn 1 triệu số và tự cấp từ bộ nhớ. Với 100 link mới mỗi giây, khoảng đó dùng được 10.000 giây, hơn 2 giờ. Còn 20% thì xin khoảng mới; 200.000 số đó đủ cho 2.000 giây, khoảng 33 phút. Instance chết thì bỏ luôn số chưa dùng.
 
 ## Câu hỏi nối tiếp
 
-- **Lộ khoá thì sao?** Đảo ngược được; cần mạnh hơn thì thêm vài ký tự ngẫu nhiên.
-- **Rủi ro lạm dụng?** Rate limit và quét link độc, vì shortener hay bị dùng cho phishing.
-- **Bẫy:** "Hash URL rồi cắt 7 ký tự là xong." Cắt ngắn gây trùng.
+- **Lộ khoá thì sao?** Mã tính ngược được về số đếm. Cần chắc hơn thì thêm ký tự ngẫu nhiên.
+- **Chống lạm dụng thế nào?** Rate limit và quét link độc, vì link rút gọn hay bị dùng để phishing.
+- **Bẫy:** Hash URL rồi cắt 7 ký tự thì hai URL có thể ra cùng một mã. Không kiểm trùng là người dùng bị đưa tới sai trang.

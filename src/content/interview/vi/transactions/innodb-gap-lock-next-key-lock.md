@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Gap lock** khoá **khoảng trống giữa hai bản ghi** để không ai chèn vào; **next-key lock** = khoá bản ghi + khoảng trống trước nó. Nhờ vậy REPEATABLE READ **không có phantom**.
+Gap lock khoá khoảng trống giữa hai bản ghi index. Next-key lock khoá bản ghi cùng khoảng trống trước nó. Không ai chèn được nên đọc có khoá không gặp phantom.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,13 @@ flowchart TD
   K2 --> I2["INSERT age 28: chờ"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
-1. Gap lock chặn INSERT vào khoảng.
-2. InnoDB khoá mọi thứ nó **quét**.
+1. Gap lock chặn `INSERT` vào khoảng trống.
+2. InnoDB khoá mọi thứ nó quét.
 3. Không index thì gần như khoá cả bảng.
 
-## 1. Một câu khoá những gì?
-
-Giống giữ chỗ trên ghế dài: không chỉ giữ người đang ngồi mà giữ luôn khoảng trống bên cạnh để không ai chen vào.
+## 1. `BETWEEN 15 AND 25` khoá tới tận bản ghi 30
 
 ```sql
 -- index age có 10, 20, 30
@@ -56,21 +49,24 @@ SELECT * FROM t WHERE age BETWEEN 15 AND 25 FOR UPDATE;
 -- khoá (10, 20] và (20, 30]: INSERT 12 hay 28 đều phải chờ
 ```
 
-Bản ghi 30 nằm ngoài khoảng vẫn bị khoá, vì InnoDB phải quét tới nó mới biết dừng.
+InnoDB đi dọc index `age`, gặp 20 thì khoá 20 cùng khoảng trống từ 10. Tới 30 nó mới biết là hết, nên khoá luôn 30 và khoảng trống từ 20. Vì vậy 28 nằm ngoài `WHERE` vẫn phải chờ, còn 5 chèn được ngay.
 
-## 2. Deadlock kinh điển với gap lock?
+Phantom là dòng mới hiện ra giữa hai lần đọc. Ở REPEATABLE READ, `SELECT` thường tránh nó bằng snapshot, còn `FOR UPDATE` nhờ các khoá trên.
 
-1. Hai transaction cùng `SELECT ... FOR UPDATE` một id **chưa tồn tại**: cả hai được gap lock.
-2. Cả hai cùng INSERT: mỗi bên chờ bên kia.
+## 2. Deadlock khi hai transaction cùng khoá một id chưa có
 
-Sửa: dùng `INSERT ... ON DUPLICATE KEY UPDATE`.
+1. A và B cùng `SELECT ... FOR UPDATE` id 100 chưa tồn tại. Cả hai nhận gap lock, vì gap lock không chặn nhau.
+2. A `INSERT` id 100, phải chờ gap lock của B.
+3. B `INSERT` id 100, phải chờ gap lock của A.
 
-## 3. UPDATE theo cột không có index?
+InnoDB phát hiện vòng chờ và rollback một bên. Dùng thẳng `INSERT ... ON DUPLICATE KEY UPDATE` thì tránh được, nhưng vẫn nên chạy lại khi gặp deadlock.
 
-InnoDB quét cả bảng và khoá **mọi bản ghi**: coi như **khoá cả bảng** tới khi commit.
+## 3. `UPDATE` theo cột không có index khoá cả bảng
+
+InnoDB phải quét toàn bộ bảng và khoá mọi bản ghi tới khi commit. Sửa một dòng cũng làm mọi lệnh ghi khác phải chờ. Thêm index cho cột trong `WHERE` thì khoá ít đi.
 
 ## Câu hỏi nối tiếp
 
-- **Tìm bằng đẳng thức trên unique index có gap lock không?** Dòng có tồn tại thì không, chỉ khoá đúng bản ghi; dòng chưa có thì vẫn là gap lock.
-- **Bớt gap lock thế nào?** Chuyển sang READ COMMITTED, thêm index đúng.
-- **Bẫy:** "Chỉ dòng thoả điều kiện mới bị khoá." InnoDB khoá cả những gì nó quét qua.
+- **Tìm bằng `=` trên unique index có gap lock không?** Dòng đã có thì chỉ khoá bản ghi đó; chưa có thì vẫn là gap lock.
+- **Giảm gap lock thế nào?** Thêm index đúng, hoặc chuyển sang READ COMMITTED nếu chấp nhận phantom.
+- **Bẫy:** Nhìn `WHERE` mà đoán phần bị khoá thì dễ sai. Phải xem InnoDB quét index nào, dừng ở đâu.

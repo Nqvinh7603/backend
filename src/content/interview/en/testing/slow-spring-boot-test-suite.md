@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Measure before fixing**: how many contexts Spring builds and which classes are slowest. The usual culprit is **contexts rebuilt** over and over; fix it by unifying config, sharing containers and moving logic to unit tests.
+Measure before fixing. The usual cause is Spring rebuilding contexts again and again. Unify the test configuration, share containers, and move logic to unit tests.
 
 ```mermaid
 flowchart TD
@@ -36,28 +36,19 @@ flowchart TD
   U --> P["Run in parallel on CI"]
 ```
 
-
-
 **3 points to say:**
 
-1. Measure context count and slowest classes.
-2. Different test config creates a new context.
-3. Shared containers, parallel runs.
+1. Count contexts and find the slowest classes before changing anything.
+2. Every different test configuration creates a new context.
+3. Share containers first, then run in parallel.
 
-## 1. Why are contexts rebuilt?
+## 1. Counting the contexts Spring builds
 
-Spring caches contexts by configuration. Like a diner with one pot ready: if every customer orders something unusual, a new pot has to be cooked.
+Turn on the log `org.springframework.test.context.cache=DEBUG` and run the whole suite again. It prints how often a context was reused and how often a new one was built. Suppose there are 40 builds at 15 seconds each: startup alone takes 10 of the 15 minutes.
 
-- Each different combination of `@MockitoBean`, profile and properties is a new context.
-- `@DirtiesContext` forces an immediate rebuild.
-- See it with the log `org.springframework.test.context.cache=DEBUG`.
+Spring keeps a context and shares it between classes whose configuration is identical. If one class adds a `@MockitoBean` and another changes a property or profile, each gets a new context. `@DirtiesContext` throws the current one away, so the next class has to build it again.
 
-## 2. In what order do you fix it?
-
-1. **One shared meta-annotation** for all integration tests; drop `@DirtiesContext`.
-2. **Right layer**: business logic as plain unit tests, controllers with `@WebMvcTest`.
-3. **One container for the whole suite**, not one per class.
-4. **Run in parallel** on CI, each worker with its own schema.
+## 2. Putting the configuration in one `@IntegrationTest` annotation
 
 ```java
 @SpringBootTest @ActiveProfiles("test") @Import(SharedContainers.class)
@@ -65,14 +56,21 @@ Spring caches contexts by configuration. Like a diner with one pot ready: if eve
 public @interface IntegrationTest {}   // every class shares one context
 ```
 
-## 3. How do you keep it fast?
+Work in this order and measure after each step:
 
-- Set a **time budget** for the pipeline.
-- Track the **context count** in CI.
-- Review test annotations in code review.
+1. Use this annotation on every integration test, drop `@DirtiesContext` and avoid per-class `@MockitoBean`.
+2. Share one container across the whole suite.
+3. Move business logic to unit tests without Spring, and test controllers with `@WebMvcTest`.
+4. Run in parallel with several test processes, each with its own schema.
+
+At the same 15 seconds each, going from 40 contexts to 5 takes startup from 10 minutes to 75 seconds.
+
+## 3. Keeping the context count down on CI
+
+Set a time limit for the pipeline and record the context count after each run. In review, when a new test has a `@MockitoBean` or `@TestPropertySource`, ask whether it's needed, since each one can add a context.
 
 ## Follow-up questions
 
-- **Typical result?** Going from 40 contexts to 5 often cuts the time by more than half.
-- **Flaky when running in parallel?** Usually shared data; use random IDs and separate schemas.
-- **Trap:** "It's slow because there are too many tests." It is usually the number of context startups, not the number of tests.
+- **Tests turn flaky in parallel?** Usually they share data. Give each test random IDs and each process its own schema.
+- **Why not one container per class?** Every container has to start and run the migrations from scratch.
+- **Trap:** Deleting tests because there seem to be too many costs you coverage, and the suite stays slow if it still builds 40 contexts.

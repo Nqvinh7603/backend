@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Check-then-act** ("kiểm rồi mới làm") gồm **hai bước tách rời**, nên hai request đồng thời cùng thấy "chưa có" và tạo trùng. Để **database kiểm và ghi trong một thao tác**.
+Check-then-act là kiểm rồi mới làm, hai bước tách rời. Hai request đồng thời cùng thấy "chưa có" rồi cùng tạo. Hãy để database kiểm và ghi trong một câu lệnh.
 
 ```mermaid
 flowchart TD
@@ -37,20 +37,15 @@ flowchart TD
   S --> R
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
-1. Hai bước tách rời thì đồng thời sẽ cùng thấy "chưa có".
-2. Dùng **unique constraint + upsert**.
+1. Request khác chen được vào giữa hai bước.
+2. Dùng unique constraint kèm upsert.
 3. `@Transactional` hay `synchronized` không sửa được.
 
-## 1. Race xảy ra thế nào?
+## 1. Hai request đăng ký cùng email tạo hai khách hàng
 
-Giống hai người cùng nhìn bảng thấy chỗ trống rồi cùng ngồi xuống: cả hai đều "thấy đúng", nhưng cộng lại thì sai.
+Người dùng bấm "Đăng ký" hai lần liền, hai request vào hai instance khác nhau:
 
 ```text
 A: SELECT email = x  → chưa có
@@ -58,7 +53,9 @@ B: SELECT email = x  → chưa có
 A: INSERT x;  B: INSERT x  → trùng
 ```
 
-## 2. Viết get-or-create đúng thế nào?
+Lúc B đọc, A chưa ghi gì, nên câu trả lời "chưa có" là đúng. Tới lúc B ghi thì nó đã cũ. Chạy thử một mình trên máy dev gần như không bao giờ gặp lỗi này.
+
+## 2. Get-or-create bằng `ON CONFLICT DO NOTHING`
 
 ```sql
 INSERT INTO customer(email, name) VALUES (?, ?)
@@ -66,16 +63,14 @@ ON CONFLICT (email) DO NOTHING;        -- PostgreSQL
 SELECT id FROM customer WHERE email = ?;
 ```
 
-**Unique constraint là chốt chặn thật sự**: database tự đảm bảo chỉ một bên thắng. Kiểm tra trong code chỉ để báo lỗi đẹp hơn.
+Cột `email` phải có unique constraint, thiếu nó thì câu trên báo lỗi. Hai `INSERT` cùng tới thì một bên ghi được, bên kia chờ bên đầu commit rồi bỏ qua. Ở READ COMMITTED, mức mặc định, câu `SELECT` sau đó thấy dòng vừa commit nên cả hai nhận cùng một `id`. Vẫn có thể kiểm trước trong code để báo lỗi dễ hiểu, nhưng việc chặn trùng do constraint lo.
 
-## 3. Những cách nào sai?
+## 3. Vì sao `@Transactional`, `synchronized` và `FOR UPDATE` không chặn được
 
-- **SELECT rồi INSERT trong `@Transactional`**: transaction không gộp hai bước thành một.
-- **`synchronized`**: chỉ khoá trong một JVM, vô dụng khi chạy nhiều instance.
-- **`FOR UPDATE` dòng chưa tồn tại**: không có dòng nào để khoá.
+Ở isolation mặc định, hai transaction không thấy dòng chưa commit của nhau, nên bọc `@Transactional` thì cả hai vẫn đọc ra trống. `synchronized` chỉ khoá trong một JVM, chạy 3 instance là vô hiệu. `SELECT ... FOR UPDATE` khoá dòng đã tồn tại, mà email này chưa có dòng nào.
 
 ## Câu hỏi nối tiếp
 
-- **Counter (còn ghế, còn hàng) thì sao?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`, 0 dòng là hết.
-- **Client gửi lại request?** Thêm idempotency key (mã chống làm hai lần).
-- **Bẫy:** "Bọc trong transaction là hết race." Transaction không biến đọc-rồi-ghi thành một bước.
+- **Trừ số ghế hay hàng tồn thì sao?** `UPDATE ... SET n = n - 1 WHERE id = ? AND n > 0`; 0 dòng được sửa là đã hết.
+- **Client gửi lại request?** Thêm idempotency key, mã giúp server nhận ra request đã xử lý.
+- **Bẫy:** Có unique constraint mà vẫn `SELECT` rồi `INSERT` thì hết trùng, nhưng request thua nhận lỗi unique và người dùng thấy 500 nếu code không bắt.

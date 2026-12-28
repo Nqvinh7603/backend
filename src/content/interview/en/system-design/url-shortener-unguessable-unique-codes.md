@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Keep a **sequential counter** for uniqueness, then pass the number through a **keyed secret permutation** (**Feistel**) before Base62: distinct codes that look random.
+A sequential counter guarantees each number is issued only once. Before converting it to Base62, pass it through a permutation with a secret key (Feistel): codes stay unique but look random.
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,19 @@ flowchart TD
   H -->|"loser"| R["Read existing code"]
 ```
 
-
 **3 points to say:**
 
-1. Counter for uniqueness, permutation for unguessability.
-2. One URL, one code: conditional insert.
-3. Instances hold a number range.
+1. The counter gives uniqueness, the permutation makes codes hard to guess.
+2. One code per URL through a conditional insert.
+3. Each instance holds a range of numbers in advance.
 
-## 1. Why are sequential codes dangerous?
+## 1. A Feistel permutation hides the counter's order
 
-Like hotel room numbers: know room 101 and you can guess 102. Adjacent codes let attackers **scan every link**.
+100000 in Base62 is `q0U` and 100001 is `q0V`. Anyone who creates two links in a row sees the pattern and can write a script that walks through everyone else's links.
 
-A **permutation** maps n to f(n) in the same domain, one to one: different numbers **always give different codes**, no duplicate check needed; without the key it can't be guessed. Hashing and truncating to 7 chars **can collide**.
+A permutation maps n to another number in the same domain, one to one, so two different numbers always give two different codes and no duplicate check is needed. Without the key, the next code can't be predicted. A 40-bit domain holds 2^40, about 1.1 trillion numbers, which fits inside the 62^7 (about 3.5 trillion) that 7 characters can express.
 
-## 2. One code per URL under concurrent requests?
+## 2. Two requests shorten the same URL
 
 ```sql
 INSERT INTO url_by_hash (url_hash, code) VALUES (?, ?)
@@ -56,14 +55,14 @@ ON CONFLICT (url_hash) DO NOTHING;
 SELECT code FROM url_by_hash WHERE url_hash = ?;  -- the loser reads the existing code
 ```
 
-Normalize the URL before hashing (lowercase host, sort query). No "read then write": two requests both see "not there".
+`url_hash` has a unique constraint, so only one `INSERT` succeeds. The other request drops the code it just took and returns the stored one. If the code ran `SELECT` first and `INSERT` after, both could see nothing there. Normalize the URL before hashing: lowercase the host and sort the query parameters.
 
-## 3. The number allocator is down for 30 minutes?
+## 3. The number allocator is down for 30 minutes
 
-Each instance holds **~1 million numbers**, enough for over 2 hours; it requests a new range at 20% left.
+Each instance reserves 1 million numbers and hands them out from memory. At 100 new links per second that lasts 10,000 seconds, more than 2 hours. At 20% left, or 200,000 numbers, the instance asks for a new range. What remains covers 2,000 seconds, about 33 minutes. If an instance dies, its unused numbers are simply lost; there's no need to reclaim them.
 
 ## Follow-up questions
 
-- **The key leaks?** Codes become reversible; for stronger secrecy add a few random characters.
-- **Abuse risk?** Rate limit and scan new links, since shorteners are popular for phishing.
-- **Trap:** "Hash the URL and take 7 characters." Truncation causes collisions.
+- **What if the key leaks?** Whoever has it can turn codes back into counter values. For stronger protection, add a few random characters.
+- **How do you limit abuse?** Rate limit creation and scan for malicious links, since short links are popular for phishing.
+- **Trap:** If you hash the URL and keep 7 characters, two different URLs can get the same code. Without a duplicate check, users land on the wrong page.

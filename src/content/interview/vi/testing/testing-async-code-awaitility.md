@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Awaitility** kiểm lại điều kiện mỗi 100 ms (mặc định), **qua ngay khi đúng**, đỏ khi **hết hạn**. Unit test thì cho code **chạy đồng bộ**.
+Awaitility kiểm lại điều kiện mỗi 100 ms (mặc định), đúng thì qua ngay, hết hạn thì đỏ. Unit test thì cho code chạy đồng bộ.
 
 | Cách | Máy nhanh | CI chậm |
 | --- | --- | --- |
@@ -36,12 +36,12 @@ quiz:
 **3 ý phải nói:**
 
 1. Chờ theo điều kiện, không theo thời gian.
-2. Unit test: thay executor bằng bản chạy đồng bộ.
-3. Integration test: Awaitility có hạn tối đa rõ ràng.
+2. Unit test: thay executor bằng bản đồng bộ.
+3. Integration test: Awaitility với hạn tối đa rõ ràng.
 
-## 1. Viết thế nào?
+## 1. Chờ Kafka listener ghi DB bằng Awaitility
 
-Giống chờ nước sôi: nhìn ấm vài giây một lần, không hẹn giờ cứng 5 phút.
+`kafkaTemplate.send()` trả về trước khi listener kịp đọc message. Kiểm DB ngay dòng sau thì gần như chắc chắn chưa có gì. Listener nhanh hay chậm còn tuỳ máy, nên test phải hỏi lại nhiều lần:
 
 ```java
 kafkaTemplate.send("orders", event);
@@ -50,14 +50,16 @@ await().atMost(Duration.ofSeconds(10))
        .untilAsserted(() -> assertThat(repo.findById(id)).isPresent());
 ```
 
-## 2. Unit test thì sao?
+Assert sai thì Awaitility đợi 100 ms rồi thử lại. Listener xong sau 300 ms thì test qua ngay sau đó; mốc 10 giây chỉ dùng tới khi có lỗi thật hoặc máy quá chậm.
 
-- Tiêm `Executor` thay vì tự tạo; test truyền `Runnable::run` hoặc `SyncTaskExecutor` để chạy ngay.
-- `CompletableFuture`: test gọi `get(5, SECONDS)` (`join()` không có timeout), không sleep.
-- Code có hẹn giờ: tiêm `Clock` và đẩy giờ, xem [test code dùng now()](https://steelreed.com/interview/testing/inject-clock-time-dependent-tests/).
+## 2. Unit test chạy `@Async` và `CompletableFuture` đồng bộ
+
+Service nên nhận `Executor` từ ngoài vào. Test truyền `Runnable::run` hoặc `SyncTaskExecutor` của Spring, việc chạy luôn trên thread của test và gọi xong là kiểm được. Gọi thẳng `new` một class có `@Async` cũng chạy đồng bộ, vì annotation này chỉ có tác dụng qua proxy của Spring.
+
+Method trả `CompletableFuture` thì gọi `get(5, SECONDS)`. Đừng dùng `join()`, vì nó không có timeout và có thể treo cả bộ test. Code chờ tới giờ mới chạy thì tiêm `Clock`, xem [test code dùng now()](https://steelreed.com/interview/testing/inject-clock-time-dependent-tests/).
 
 ## Câu hỏi nối tiếp
 
-- **Kiểm "không có gì xảy ra" thế nào?** `await().during(2, SECONDS).until(...)`: điều kiện phải đúng suốt khoảng đó.
-- **Test async chạy song song lẫn nhau?** Mỗi test dùng id, topic hay key riêng để không đọc nhầm dữ liệu.
-- **Bẫy:** "Tăng sleep là hết flaky." Bộ test chậm thêm mà CI lúc tải cao vẫn đỏ.
+- **Kiểm "không có gì xảy ra" thế nào?** `await().during(2, SECONDS).until(...)`: điều kiện phải đúng suốt 2 giây.
+- **Các test async ảnh hưởng nhau thì sao?** Mỗi test dùng id, topic hay key riêng để không đọc nhầm dữ liệu.
+- **Bẫy:** Tăng sleep từ 2 lên 10 giây thì lần nào cũng mất đủ 10 giây, mà CI tải cao vẫn có thể đỏ.
