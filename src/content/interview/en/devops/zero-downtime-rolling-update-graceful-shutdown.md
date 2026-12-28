@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both **ends** must be right: **on the way up**, a pod takes traffic only when readiness is truly ready; **on the way down**, a **`preStop` sleep** lets the Service remove the pod first, then the JVM gets SIGTERM and **shuts down gracefully**.
+A new pod gets traffic only once readiness passes. An old pod waits a few seconds in `preStop` while the Service drops it, then the JVM receives SIGTERM and finishes the requests in progress.
 
 ```mermaid
 sequenceDiagram
@@ -37,19 +37,17 @@ sequenceDiagram
   P-->>K: done before grace period
 ```
 
-
 **3 points to say:**
 
 1. Readiness reflects real readiness.
 2. `preStop` sleep before shutdown.
 3. Total time under the grace period.
 
-## 1. Why is `preStop` needed?
+## 1. Two things run in parallel when a pod is deleted
 
-Like a café closing: hang the "closed" sign a few minutes early so no new customers come in, then serve those already seated.
+Kubernetes starts removing the pod from the Service and starts shutting it down at the same moment. Shutdown is quick, while the load balancer finds out a few seconds later. In that gap requests still go to a port that is already closed, and users see a 502.
 
-- When a pod is deleted, Kubernetes sends SIGTERM and removes it from the Service **at the same time**.
-- Load balancers update **a few seconds late**: requests still reach a pod that closed its port, giving **502**.
+Spring Boot's graceful shutdown (the default since 3.4) only looks after requests that have reached the app. To cover the gap, let the pod sleep 10 seconds before SIGTERM:
 
 ```yaml
 spec:
@@ -61,26 +59,27 @@ spec:
           sleep: { seconds: 10 }
 ```
 
+## 2. 10 + 25 has to stay under 45
+
+`preStop` counts against `terminationGracePeriodSeconds` too. Ten seconds of sleep plus at most 25 of graceful shutdown leaves 10 to spare. Go past 45 and the pod is SIGKILLed (exit 137), along with whatever it was serving.
+
 ```properties
 server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-10 seconds waiting + 25 seconds graceful shutdown must be **under 45 seconds**, or the pod is SIGKILLed (exit 137).
+## 3. `preStop` is there and the 502s remain
 
-## 2. What else to check if deploys still fail?
+Go through these:
 
-- An array-form `ENTRYPOINT` so SIGTERM reaches the JVM.
-- `preStop.sleep` needs Kubernetes 1.30+; older clusters use `exec` to call `sleep 10`, and the image (distroless) must contain `sleep`.
-- Rollout with `maxUnavailable: 0`, `maxSurge: 1` to keep enough pods.
-- The proxy's idle keep-alive timeout must be **shorter** than the app's.
-
-## 3. When does a PodDisruptionBudget apply?
-
-A PDB limits how many pods go down at once when **draining nodes** or upgrading the cluster; it **doesn't apply** to rollouts.
+- Is `ENTRYPOINT` in array form? With the string form, a shell receives SIGTERM instead of the JVM.
+- Clusters below 1.30 don't enable `preStop.sleep` by default, so use `exec` to call `sleep 10`. Distroless images have no `sleep` command.
+- Roll out with `maxUnavailable: 0`, `maxSurge: 1` to keep enough pods.
+- The proxy must drop idle connections sooner than the app does, or it sends a request down one the app has just closed.
 
 ## Follow-up questions
 
+- **Does a PodDisruptionBudget help?** No. It limits evictions during node drains and cluster upgrades; a rollout doesn't consult it.
 - **Kafka consumers on shutdown?** Stop taking new work, finish what's in progress, commit offsets.
-- **Proving zero downtime?** Run continuous load during a rollout: errors must be zero.
-- **Trap:** "A readiness probe is enough." Most errors happen while pods shut down.
+- **How do you prove it?** Run steady load during a rollout; the error count must be zero.
+- **Trap:** Getting readiness right only covers pods coming up. Most deploy-time 502s come from pods going down.

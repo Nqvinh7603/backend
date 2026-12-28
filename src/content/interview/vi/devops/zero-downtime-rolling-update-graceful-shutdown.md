@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Phải đúng ở **cả hai đầu**: **lúc lên**, pod chỉ nhận traffic khi readiness thật sự sẵn sàng; **lúc xuống**, chạy **`preStop` sleep** để Service kịp gỡ pod, rồi JVM mới nhận SIGTERM và **tắt êm**.
+Pod mới chỉ nhận traffic khi readiness đạt. Pod cũ chờ vài giây bằng `preStop` cho Service gỡ nó ra, rồi JVM mới nhận SIGTERM và làm nốt request dở.
 
 ```mermaid
 sequenceDiagram
@@ -37,19 +37,17 @@ sequenceDiagram
   P-->>K: xong trước grace period
 ```
 
-
 **3 ý phải nói:**
 
 1. Readiness phản ánh sẵn sàng thật.
 2. `preStop` sleep trước khi tắt.
 3. Tổng thời gian dưới grace period.
 
-## 1. Vì sao cần `preStop`?
+## 1. Hai việc chạy song song khi xoá pod
 
-Giống quán đóng cửa: treo biển "đã đóng" trước vài phút để khách mới không vào, rồi mới phục vụ nốt khách đang ngồi.
+Kubernetes báo gỡ pod khỏi Service, cùng lúc đó bắt đầu tắt pod. Tắt thì nhanh, còn load balancer phải vài giây sau mới biết. Trong mấy giây ấy request vẫn được gửi tới một cổng đã đóng, và người dùng nhận 502.
 
-- Khi xoá pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Service **cùng lúc**.
-- Load balancer cập nhật **chậm vài giây**: request vẫn tới pod đã đóng cổng, ra **502**.
+Spring Boot tắt êm (mặc định từ 3.4) chỉ lo cho request đã vào tới app. Muốn che khoảng trễ kia thì cho pod ngủ 10 giây trước khi nhận SIGTERM:
 
 ```yaml
 spec:
@@ -61,26 +59,27 @@ spec:
           sleep: { seconds: 10 }
 ```
 
+## 2. 10 + 25 phải nhỏ hơn 45
+
+`preStop` cũng tính vào `terminationGracePeriodSeconds`. Ngủ 10 giây, tắt êm tối đa 25 giây, còn dư 10 giây. Vượt 45 giây thì pod bị SIGKILL (exit 137), request dở mất theo.
+
 ```properties
 server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-10 giây chờ + 25 giây tắt êm phải **nhỏ hơn 45 giây**, nếu không pod bị SIGKILL (exit 137).
+## 3. Đã có `preStop` mà vẫn 502
 
-## 2. Còn kiểm gì khi deploy vẫn lỗi?
+Soát lần lượt:
 
-- `ENTRYPOINT` dạng mảng để SIGTERM tới được JVM.
-- `preStop.sleep` cần Kubernetes 1.30+; cluster cũ dùng `exec` gọi `sleep 10`, và image (distroless) phải có lệnh `sleep`.
-- Rollout `maxUnavailable: 0`, `maxSurge: 1` để luôn đủ pod.
-- Thời gian giữ kết nối rảnh của proxy phải **ngắn hơn** của app.
-
-## 3. PodDisruptionBudget dùng khi nào?
-
-PDB giới hạn số pod bị tắt cùng lúc khi **dọn node** hay nâng cấp cluster; nó **không áp dụng** cho rollout.
+- `ENTRYPOINT` viết dạng mảng chưa? Dạng chuỗi thì shell nhận SIGTERM thay cho JVM.
+- Cluster dưới 1.30 chưa bật sẵn `preStop.sleep`, phải dùng `exec` gọi `sleep 10`. Image distroless không có lệnh `sleep`.
+- Rollout đặt `maxUnavailable: 0`, `maxSurge: 1` để luôn đủ pod.
+- Proxy phải bỏ kết nối rảnh sớm hơn app, nếu không nó gửi request vào kết nối app vừa đóng.
 
 ## Câu hỏi nối tiếp
 
+- **PodDisruptionBudget có giúp không?** Không. Nó giới hạn số pod bị đuổi khi drain node hay nâng cluster, rollout không hỏi tới nó.
 - **Kafka consumer khi tắt?** Ngừng nhận việc mới, xử lý xong việc đang làm, commit offset.
-- **Kiểm chứng không downtime thế nào?** Chạy tải liên tục trong lúc rollout: số lỗi phải bằng 0.
-- **Bẫy:** "Chỉ cần readiness probe là đủ." Phần lớn lỗi xảy ra lúc pod tắt.
+- **Kiểm chứng thế nào?** Bắn tải liên tục trong lúc rollout, số lỗi phải bằng 0.
+- **Bẫy:** Chỉ lo readiness là mới xong nửa đường pod lên. Phần lớn 502 lúc deploy đến từ pod đang tắt.

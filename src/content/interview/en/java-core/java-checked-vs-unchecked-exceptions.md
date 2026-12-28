@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **checked exception** (like `IOException`) **must be caught or declared with `throws`**, or the code won't compile. **Unchecked** ones (`RuntimeException` and subclasses) are not forced.
+A checked exception (like `IOException`) must be caught or declared with `throws`, or the code won't compile. For unchecked ones (`RuntimeException` and subclasses) the compiler doesn't insist.
 
 ```mermaid
 flowchart TD
@@ -40,22 +40,21 @@ flowchart TD
 2. When wrapping an error, always keep the original (`cause`).
 3. Don't catch an `Error` like running out of memory.
 
-## 1. How do the two kinds differ?
+## 1. `unreported exception IOException`
 
-Checked is like a "helmet required" sign: the compiler forces you to deal with it. Unchecked is like a pothole: nobody forces you, but you still fall if you hit it.
+Call `Files.readString(path)` with nothing around it and `javac` stops on that line with this message. `IOException` extends `Exception`, so the compiler makes you choose: catch it here, or put `throws IOException` in the method signature and leave it to the caller. Whether the file exists makes no difference.
 
-| | Checked | Unchecked |
-|---|---|---|
-| Extends | `Exception` | `RuntimeException` |
-| Compiler forces handling | Yes | No |
-| Example | `IOException` | `IllegalArgumentException` |
+`IllegalArgumentException` extends `RuntimeException`. You can write `throw new IllegalArgumentException("amount < 0")` anywhere and nobody has to declare it.
 
-## 2. How do `throw` and `throws` differ?
+The two keywords are easy to mix up: `throw` throws right now, `throws` is the notice in the signature.
 
-- **`throw`**: throws an error right now, `throw new IllegalArgumentException("amount < 0")`.
-- **`throws`**: in the method signature, announces which errors it may throw.
+## 2. Picking the parent of your own exception
 
-## 3. How do you wrap an error correctly?
+Ask whether the caller can do anything about it. If a config file is broken and there is a fallback file, checked makes sense. If an order exceeds stock, the layers in between can only pass it up, so extend `RuntimeException` and let `@RestControllerAdvice` turn it into a response.
+
+Spring adds one more reason: by default `@Transactional` rolls back only on an unchecked exception or an `Error`.
+
+## 3. Wrapping `SQLException` without losing it
 
 ```java
 try {
@@ -65,10 +64,10 @@ try {
 }
 ```
 
-Catch subclasses before parents; clean up resources with try-with-resources.
+The `e` at the end keeps the original stack trace under `Caused by`. Forget it and the log only says "Cannot save", with no hint about which column was wrong.
 
 ## Follow-up questions
 
-- **Where do you log errors?** Once, in a shared handler (`@RestControllerAdvice`); logging and rethrowing duplicates logs.
-- **Can exceptions drive normal branching?** No: creating them is costly; for "not found" return `Optional`.
-- **Trap:** "Catch the general `Exception` to be safe." It swallows bugs and hides the real error.
+- **Where do you log errors?** Once, in the shared handler; logging and rethrowing duplicates logs.
+- **Can exceptions drive normal branching?** Better not, since building the stack trace is costly. For "not found" return `Optional`.
+- **Trap:** A `catch (Exception e)` added to be safe also swallows a `NullPointerException` from broken code, and that bug stays quiet until the data is wrong.

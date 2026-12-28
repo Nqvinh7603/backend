@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **functional interface** has **exactly one unimplemented (abstract) method**, so a short **lambda** can stand in for it.
+A functional interface has exactly one unimplemented (abstract) method, so a single lambda is enough to implement it.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,13 @@ flowchart TD
 2. Common ones: `Function`, `Predicate`, `Consumer`, `Supplier`.
 3. A lambda that only calls an existing method becomes `User::getName`.
 
-## 1. Which interfaces are used most?
+## 1. What `filter` and `map` expect from you
 
-A lambda is like a note saying "job to do" handed to someone to run later.
+In `orders.stream().filter(o -> o.isPaid())`, `filter` is waiting for a `Predicate<Order>`. That interface has exactly one abstract method, `test`, so the compiler knows `o -> o.isPaid()` is the body of `test`. With two abstract methods it couldn't tell which one you meant, and it reports an error.
+
+`default` and `static` methods already have a body, so they don't count. `Predicate` has `and`, `or` and `negate` and still takes a lambda.
+
+Four interfaces you meet every day:
 
 | Interface | Input → output | Example |
 |---|---|---|
@@ -50,7 +54,7 @@ A lambda is like a note saying "job to do" handed to someone to run later.
 | `Consumer<T>` | T → nothing | `forEach(log::info)` |
 | `Supplier<T>` | nothing → T | `orElseGet(User::new)` |
 
-## 2. How do you write a lambda?
+## 2. From `s -> s.length()` to `String::length`
 
 ```java
 Runnable r = () -> log.info("hi");               // no parameter
@@ -59,13 +63,10 @@ BinaryOperator<Integer> add = (a, b) -> a + b;   // two parameters
 Function<String, Integer> len2 = String::length; // method reference
 ```
 
-## 3. When do you use a method reference?
-
-- The lambda only passes its parameter to an existing method: use `Class::method`, shorter and clearer.
-- You transform the value or need several statements: write a lambda.
+Lines two and four do the same thing. When a lambda only hands its parameter to an existing method, use the method reference: the method name says it all and there is no variable to name. Keep the lambda if you transform the value or need several statements. Once it grows past three or four lines, move it into a named method and point to that.
 
 ## Follow-up questions
 
-- **What is `@FunctionalInterface` for?** The compiler reports an error if someone adds a second abstract method.
-- **Is `(a, b) -> a.getAge() - b.getAge()` a good comparator?** The subtraction can overflow; use `Comparator.comparingInt(User::getAge)`.
-- **Trap:** "A lambda is just short syntax for an anonymous class." `this` in a lambda is the enclosing class, and the generated code differs.
+- **What is `@FunctionalInterface` for?** The compiler reports an error if someone adds a second abstract method. Lambdas work without it.
+- **Is `(a, b) -> a - b` a good comparator?** The subtraction can overflow: `Integer.MIN_VALUE - 1` is positive. Use `Comparator.comparingInt`.
+- **Trap:** Turning an anonymous class into a lambda changes the meaning if the body uses `this`. In a lambda, `this` is the enclosing object.

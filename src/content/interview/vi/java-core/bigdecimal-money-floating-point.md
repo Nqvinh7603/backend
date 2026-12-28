@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`double` lưu ở hệ nhị phân, mà **0.1 không viết chính xác được ở hệ này**, nên `0.1 + 0.2` ra `0.30000000000000004`. Tiền dùng **`BigDecimal` tạo từ chuỗi**.
+`double` lưu ở hệ nhị phân, mà 0.1 không viết chính xác được ở hệ này. Tiền thì dùng `BigDecimal` tạo từ chuỗi.
 
 ```mermaid
 flowchart TD
@@ -38,20 +38,22 @@ flowchart TD
 
 1. Tạo bằng `new BigDecimal("0.1")`, không truyền `double`.
 2. `divide` luôn kèm số chữ số và cách làm tròn.
-3. So bằng **`compareTo`**: `equals` coi `2.0` khác `2.00`.
+3. So bằng `compareTo`: `equals` coi `2.0` khác `2.00`.
 
-## 1. Vì sao `0.1 + 0.2 != 0.3`?
+## 1. Cộng 0.1 mười lần không ra 1
 
-Giống viết 1/3 ra thập phân: 0,333… không hết, phải cắt nên lệch. Với máy tính, 0.1 cũng "không hết" như vậy.
+Chạy vòng lặp đó với `double` sẽ được `0.9999999999999999`. Ở hệ 2, 0.1 là một dãy lặp vô hạn, máy phải cắt bớt nên con số cất trong RAM đã lệch từ đầu.
 
 ```java
 0.1 + 0.2;          // 0.30000000000000004
 0.1 + 0.2 == 0.3;   // false
 ```
 
-Lệch rất nhỏ, nhưng cộng hàng triệu giao dịch là lệch tiền thật.
+Lệch nhỏ vậy vẫn mất tiền khi làm tròn. `1.005 * 100` ra `100.49999999999999`, nên `Math.round` trả 100, trong khi 100,5 làm tròn phải là 101.
 
-## 2. Dùng `BigDecimal` thế nào cho đúng?
+## 2. Chia 100.000 đồng cho 3 người
+
+Phép chia này không hết, nên phải nói rõ giữ mấy chữ số và làm tròn kiểu nào. Bỏ trống thì `BigDecimal` ném lỗi chứ không tự đoán.
 
 ```java
 new BigDecimal(0.1);    // 0.1000000000000000055... (mang theo sai số)
@@ -60,19 +62,18 @@ total.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP); // OK
 total.divide(BigDecimal.valueOf(3)); // ArithmeticException nếu chia không hết
 ```
 
-`BigDecimal` không đổi được (immutable): `total.add(x)` trả object mới, phải gán lại.
+Làm tròn tới đồng thì mỗi người 33.333, cộng lại mới được 99.999. Đồng còn thiếu dồn vào người cuối để tổng khớp.
 
-## 3. So sánh và lưu thế nào?
+Cũng nhớ gán lại kết quả: `total.add(x)` trả object mới, còn `total` giữ nguyên.
 
-| Cách | `2.0` vs `2.00` |
-|---|---|
-| `equals` | khác nhau (so cả số chữ số sau dấu phẩy) |
-| `compareTo` | bằng nhau (chỉ so giá trị) |
+## 3. `2.0` và `2.00` có bằng nhau không?
 
-Cột database dùng `DECIMAL`/`NUMERIC`, không dùng `FLOAT`.
+Với `equals` thì không, vì nó so cả số chữ số sau dấu phẩy (scale). Một số tiền đọc từ cột `NUMERIC(12,2)` ra `2.00`, đem `equals` với `2.0` trong code là `false`. So tiền thì viết `a.compareTo(b) == 0`.
+
+Cột trong database cũng phải là `DECIMAL`/`NUMERIC`. Dùng `FLOAT` thì sai số quay lại.
 
 ## Câu hỏi nối tiếp
 
-- **Có cách nào khác `BigDecimal`?** Lưu `long` theo đơn vị nhỏ nhất (xu, đồng).
-- **Chia bill 3 người lệch 1 đồng thì sao?** Dồn phần dư vào người cuối để tổng khớp.
-- **Bẫy:** "`new BigDecimal(0.1)` là đủ." Truyền `double` vào là mang theo luôn sai số.
+- **Có cách nào khác `BigDecimal`?** Lưu `long` theo đơn vị nhỏ nhất (xu, đồng), cộng trừ nhanh, nhưng tính phần trăm phải tự lo làm tròn.
+- **`BigDecimal.valueOf(0.1)` thì sao?** Ra đúng `0.1`, vì nó đi qua `Double.toString`.
+- **Bẫy:** Đổi sang `BigDecimal` rồi mà vẫn viết `new BigDecimal(0.1)` thì sai số của `double` đi theo vào luôn.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`==` hỏi "**có phải cùng một object không**" (số nguyên thuỷ thì so giá trị). `equals` hỏi "**nội dung có bằng nhau không**".
+`==` hỏi có phải cùng một object không, với kiểu nguyên thuỷ thì so giá trị. `equals` hỏi nội dung có bằng nhau không.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,11 @@ flowchart TD
 2. Mảng so bằng `Arrays.equals`.
 3. Enum so bằng `==` là đúng và an toàn.
 
-## 1. `==` so cái gì?
+## 1. Test xanh, lên prod admin không vào được
 
-Giống hai người cầm hai tờ giấy ghi cùng chữ: `==` hỏi "có phải **cùng một tờ** không", `equals` hỏi "chữ có giống nhau không".
+Code viết `if (role == "ADMIN")`. Trong test, `role` cũng được gán `"ADMIN"` viết thẳng, mà các chuỗi viết thẳng giống nhau thì dùng chung một object trong string pool, nên `==` ra `true`. Trên prod, `role` đọc từ request là một object mới. Chữ vẫn là ADMIN, `==` ra `false`.
+
+Dựng lại bằng `new String` là thấy ngay:
 
 ```java
 String a = "hi";
@@ -52,21 +54,23 @@ a == b;        // false (hai object khác nhau)
 a.equals(b);   // true (cùng nội dung)
 ```
 
-## 2. So từng kiểu thế nào cho đúng?
+Sửa thành `"ADMIN".equals(role)`. Đặt hằng đứng trước thì `role` có `null` cũng chỉ ra `false`, không ném lỗi.
+
+## 2. Tra cách so theo kiểu
 
 | Kiểu | Cách so | Ghi chú |
 |---|---|---|
-| `String` | `a.equals(b)` | `"hi".equals(input)` không lỗi khi `input` là `null` |
-| Có thể `null` cả hai | `Objects.equals(x, y)` | không ném lỗi |
-| Mảng | `Arrays.equals(p, q)` | `p.equals(q)` chỉ so địa chỉ |
+| `String` | `a.equals(b)` | không phân biệt hoa thường: `equalsIgnoreCase` |
+| Có thể `null` cả hai | `Objects.equals(x, y)` | không ném lỗi vì `null` |
+| Mảng | `Arrays.equals(p, q)` | mảng lồng nhau: `Arrays.deepEquals` |
 | Enum | `status == Status.ACTIVE` | mỗi hằng chỉ có một object |
 
-## 3. Vì sao `"hi" == "hi"` lại ra `true`?
+Mảng hay bị quên nhất. Nó không override `equals`, nên `p.equals(q)` chạy y như `p == q`: hai mảng cùng chứa 1, 2, 3 vẫn ra `false`.
 
-Chuỗi viết thẳng trong code dùng chung một object (string pool), nên `==` tình cờ đúng. Chuỗi đọc từ request là object mới, `==` sẽ sai.
+Với enum thì `==` còn lợi hơn `equals`: `status` là `null` không ném lỗi, và so nhầm hai enum khác loại thì compiler báo.
 
 ## Câu hỏi nối tiếp
 
-- **Class tự viết thì `equals` so gì?** Mặc định giống `==`; muốn so nội dung phải override `equals` và `hashCode`.
-- **So không phân biệt hoa thường?** Dùng `equalsIgnoreCase`.
-- **Bẫy:** "`==` với String đôi khi đúng nên dùng được." Nó chỉ đúng nhờ string pool, sai với dữ liệu lúc chạy.
+- **Class tự viết thì `equals` so gì?** Mặc định giống `==`; muốn so nội dung phải override cả `equals` và `hashCode`.
+- **`Integer` so bằng `==` được không?** Không. Từ -128 tới 127 dùng object có sẵn nên ra `true`, sang 128 là `false`.
+- **Bẫy:** Chạy thử thấy `"hi" == "hi"` ra `true` rồi tin là dùng được. Đó là nhờ string pool, gặp chuỗi tạo lúc chạy là sai.

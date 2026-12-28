@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The core rule: **two objects that are `equals` must have the same `hashCode`**. `HashMap` and `HashSet` pick a slot by hash first, then compare with `equals`.
+Two objects that are `equals` must have the same `hashCode`. `HashMap` and `HashSet` pick a bucket by hash first, then compare with `equals`.
 
 ```mermaid
 flowchart TD
@@ -40,17 +40,19 @@ flowchart TD
 2. The same hash does not mean `equals`, and that is allowed.
 3. Use the same fields for both; simplest is a `record`.
 
-## 1. What breaks when you forget `hashCode`?
-
-Think of a mailbox wall with many slots: the hash picks the slot, `equals` finds the letter inside it. Wrong slot, never found.
+## 1. `contains` returns `false` right after `add`
 
 ```java
 Set<Money> set = new HashSet<>();   // Money has equals, FORGOT hashCode
 set.add(new Money(100, "VND"));
-set.contains(new Money(100, "VND")); // false (different slot)
+set.contains(new Money(100, "VND")); // false (different bucket)
 ```
 
-## 2. How do you write it correctly?
+The two objects are `equals`, but `HashSet` doesn't ask that first. It calls `hashCode()` to find out which bucket to look in. `Money` never overrode `hashCode`, so it uses the default from `Object`, which gives nearly every object its own number. The second object is looked up in a different bucket, nothing is there, and you get `false`.
+
+The compiler says nothing. The bug usually shows up as duplicates in a `Set`, or as `map.get` returning `null` for a key you know is there.
+
+## 2. Let a `record` generate both
 
 ```java
 record Money(long amount, String currency) {} // equals + hashCode generated
@@ -58,14 +60,16 @@ record Money(long amount, String currency) {} // equals + hashCode generated
 // hashCode: return Objects.hash(amount, currency);
 ```
 
-Fields used in the hash must not change while the object is a key, or the entry gets "lost" in the map.
+For plain data, pick a `record`: add a field later and there is no second method to forget. If it has to be a regular class, use exactly the same fields in `equals` and `hashCode`.
 
-## 3. What about JPA entities?
+Don't change a field that feeds the hash while the object is a key. The new hash points to another bucket while the entry still sits in the old one, so lookups miss it.
 
-Don't hash on a generated `id`: it is `null` before saving and changes afterwards. See [Implementing equals/hashCode for a JPA entity](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+## 3. JPA entities with a generated `id`
+
+This is that same problem of a hash changing midway: `id` is `null` before saving and gets a number afterwards. The entity version is covered in [Implementing equals/hashCode for a JPA entity](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Follow-up questions
 
-- **Is a `hashCode` that always returns the same number wrong?** It follows the rule, but every item lands in one slot and lookups get very slow.
+- **Is a `hashCode` that always returns the same number wrong?** It follows the rule, but every item lands in one bucket and lookups get very slow.
 - **What must `equals` guarantee?** `x.equals(x)` is true, it is symmetric and transitive, and `x.equals(null)` is `false`.
-- **Trap:** "The same `hashCode` means `equals`." The hash is only a quick filter, `equals` decides.
+- **Trap:** Comparing two `hashCode`s and calling the objects equal is wrong. An `int` has only 2³² values, so clashes are normal and `equals` decides.

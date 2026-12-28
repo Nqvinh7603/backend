@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Quy tắc gốc: **hai object `equals` nhau thì phải cùng `hashCode`**. `HashMap`, `HashSet` dùng hash để chọn ngăn trước, rồi mới so `equals`.
+Hai object `equals` nhau thì phải cùng `hashCode`. `HashMap`, `HashSet` dùng hash để chọn bucket trước, rồi mới so `equals`.
 
 ```mermaid
 flowchart TD
@@ -40,17 +40,19 @@ flowchart TD
 2. Cùng hash chưa chắc `equals`, vẫn hợp lệ.
 3. Dùng cùng các field cho cả hai, gọn nhất là `record`.
 
-## 1. Quên `hashCode` thì hỏng ở đâu?
-
-Giống tủ thư có nhiều ngăn: hash chọn ngăn, `equals` tìm đúng lá thư trong ngăn. Sai ngăn thì không bao giờ tìm thấy.
+## 1. Vừa `add` xong mà `contains` trả `false`
 
 ```java
 Set<Money> set = new HashSet<>();   // Money có equals, QUÊN hashCode
 set.add(new Money(100, "VND"));
-set.contains(new Money(100, "VND")); // false (khác ngăn)
+set.contains(new Money(100, "VND")); // false (khác bucket)
 ```
 
-## 2. Viết đúng thế nào?
+Hai object này `equals` nhau, nhưng `HashSet` không hỏi tới `equals` ngay. Nó gọi `hashCode()` để biết phải tìm ở bucket nào. `Money` chưa override `hashCode` nên dùng bản mặc định của `Object`, gần như mỗi object một số. Object thứ hai vì thế bị tìm ở bucket khác, không thấy gì và trả `false`.
+
+Compiler không báo gì. Lỗi thường lộ ra dưới dạng `Set` có phần tử trùng, hoặc `map.get` trả `null` dù key rõ ràng đã có.
+
+## 2. Để `record` sinh cả hai
 
 ```java
 record Money(long amount, String currency) {} // tự sinh equals + hashCode
@@ -58,14 +60,16 @@ record Money(long amount, String currency) {} // tự sinh equals + hashCode
 // hashCode: return Objects.hash(amount, currency);
 ```
 
-Field dùng trong hash không được đổi khi object đang làm key, nếu không sẽ "mất" phần tử trong map.
+Chỉ chứa dữ liệu thì chọn `record`, sau này thêm field cũng không sợ quên sửa một trong hai method. Phải viết class thường thì dùng đúng các field đó ở cả `equals` lẫn `hashCode`.
 
-## 3. Entity JPA thì sao?
+Field đã tính vào hash thì đừng đổi khi object đang làm key. Đổi xong hash mới chỉ sang bucket khác, còn entry vẫn nằm ở bucket cũ, tìm không ra nữa.
 
-Đừng dùng `id` tự sinh để tính hash: `id` là `null` trước khi lưu rồi mới đổi. Xem câu [Cài equals/hashCode cho entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+## 3. Entity JPA có `id` tự sinh
+
+Đây là đúng tình huống đổi hash giữa chừng: `id` là `null` trước khi lưu, lưu xong mới có số. Cách viết riêng cho entity nằm ở câu [Cài equals/hashCode cho entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Câu hỏi nối tiếp
 
-- **`hashCode` luôn trả cùng một số có sai không?** Đúng quy tắc nhưng mọi phần tử dồn vào một ngăn, tìm rất chậm.
+- **`hashCode` luôn trả cùng một số có sai không?** Đúng quy tắc, nhưng mọi phần tử dồn vào một bucket, tìm rất chậm.
 - **`equals` cần đảm bảo gì?** `x.equals(x)` đúng, đối xứng, bắc cầu, và `x.equals(null)` là `false`.
-- **Bẫy:** "Cùng `hashCode` nghĩa là `equals`." Hash chỉ là bộ lọc nhanh, `equals` mới quyết định.
+- **Bẫy:** So hai `hashCode` rồi kết luận hai object bằng nhau là sai. `int` chỉ có 2³² giá trị nên trùng hash là chuyện thường, `equals` mới quyết định.
