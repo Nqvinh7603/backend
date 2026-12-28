@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **shared lock (S)** lets many read but blocks writes; an **exclusive lock (X)** blocks everyone else. **A plain SELECT takes no lock**: it reads a snapshot through MVCC. An **intention lock** says "this table has locked rows".
+A shared lock (S) lets many transactions read together; an exclusive lock (X) has a single holder. A plain SELECT reads an MVCC snapshot. An intention lock tells others that the table has locked rows.
 
 ```mermaid
 flowchart TD
@@ -35,35 +35,28 @@ flowchart TD
   N["Plain SELECT"] -->|"reads MVCC snapshot"| Z["No lock at all"]
 ```
 
-
 **3 points to say:**
 
 1. `FOR SHARE` takes S, `FOR UPDATE` takes X.
-2. A plain SELECT waits for nobody.
-3. Intention locks are table-level markers.
+2. A plain SELECT takes no lock and doesn't wait.
+3. Intention locks are table-level locks.
 
-## 1. How do S and X get along?
+## 1. S locks can be shared, X locks can't
 
-Like a library reading room: many can read the same book (S), but while someone is editing it (X) nobody else may touch it.
+Transaction A runs `SELECT ... FOR SHARE` on row 1. B does the same and gets through at once, because two S locks are compatible. C wants to `UPDATE` row 1, which needs an X lock, so it waits for both A and B to finish. Once someone holds X, every request for S or X waits.
 
-| Held \ Requested | S | X |
-|---|---|---|
-| S | OK | Wait |
-| X | Wait | Wait |
+A plain SELECT asks for no lock, so it can still read the committed version of a row held with X. The exception is SERIALIZABLE, where InnoDB treats a plain SELECT inside a transaction as `FOR SHARE`.
 
-## 2. Where are locks placed?
+## 2. InnoDB locks index records, so a missing index locks most of the table
 
-InnoDB locks **index records**:
+`WHERE id = 1` on the primary key locks one record. Filter on a column with no index and InnoDB has to scan the table, and under REPEATABLE READ it locks every record it scans. An `UPDATE` that changes a single row can then block most other writes to that table.
 
-- `WHERE id = ?` on the primary key: locks exactly one row, the cheapest.
-- On a column without an index: scans and locks nearly the whole table.
+## 3. IS and IX warn a statement that wants the whole table
 
-## 3. What are intention locks for?
-
-Before locking rows, a transaction puts **IS/IX on the table**. Anyone wanting a table lock (`LOCK TABLES`) sees at once that rows are held, **without scanning each row**. IS/IX don't block each other.
+Before locking a row, a transaction puts IS (about to take S) or IX (about to take X) on the table. A statement that needs the whole table sees this and knows it must wait, with no need to check each row. IS and IX don't block each other, so two transactions changing different rows still run in parallel.
 
 ## Follow-up questions
 
-- **Where do I see locks?** `performance_schema.data_locks` (MySQL 8).
-- **Why does ALTER TABLE hang?** A metadata lock waits for a long open transaction on that table.
-- **Trap:** "A plain SELECT takes a shared lock." In InnoDB it takes no lock and isn't blocked.
+- **Where do I see the locks?** `performance_schema.data_locks` (MySQL 8 and later).
+- **Why does `ALTER TABLE` hang?** It is waiting for a metadata lock that an open transaction on the table still holds.
+- **Trap:** Many people say a plain SELECT takes an S lock. Believe that and read-then-update looks safe, when the row you just read was never locked.

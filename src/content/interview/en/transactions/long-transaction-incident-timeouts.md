@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Suspect **one big transaction** first (a job changing millions of rows) holding locks; when it ends, everything "heals itself". Find the **oldest transaction**, match it to the **job schedule**, then **batch** the work and set **timeouts at every layer**.
+First suspect one large transaction holding locks, such as a job changing millions of rows. When it finishes, the slowdown ends. Find that job and split it up.
 
 ```mermaid
 flowchart TD
@@ -35,32 +35,33 @@ flowchart TD
   J --> F["Batch with commits,<br/>timeouts at every layer"]
 ```
 
-
 **3 points to say:**
 
 1. Find the oldest transaction.
 2. Killing it means waiting for rollback.
 3. Batch the work, timeouts at every layer.
 
-## 1. Where do you look while it's happening?
+## 1. Find the oldest transaction while the database is slow
 
-Like a traffic jam: find the truck blocking the road, don't count the waiting cars.
+The session list is usually full of statements waiting for locks. Most of them are only queuing, so trace back to the session that blocks them:
 
-- **MySQL**: `information_schema.innodb_trx` (old transactions), `performance_schema.data_lock_waits`.
-- **PostgreSQL**: `pg_stat_activity` (`xact_start`), `pg_blocking_pids()`.
+- MySQL: `information_schema.innodb_trx` shows when each transaction started, `performance_schema.data_lock_waits` shows who waits for whom.
+- PostgreSQL: `pg_stat_activity` (the `xact_start` column) and `pg_blocking_pids()`.
 
-Afterwards: look for timing that matches a cron job, a deploy, an end-of-day report.
+If the incident is over, compare the slow period with cron jobs, deploys and end-of-day reports.
 
-## 2. Why doesn't killing it fix things at once?
+## 2. Killing the job on InnoDB still means waiting for rollback
 
-InnoDB must **undo every change** through the undo log, often as long as it already ran, and **keeps its locks** the whole time. The lasting fix is batching:
+After 20 minutes of work, InnoDB must undo each change from the undo log. That can take about as long as the job has run, and the locks are held until it ends. To keep it from happening again, work in batches:
 
 ```sql
 UPDATE orders SET archived = true
 WHERE id BETWEEN ? AND ?;   -- 1,000–5,000 rows per batch, commit each
 ```
 
-## 3. Which layers get a timeout?
+Each batch holds its locks only briefly, and a job that stops halfway resumes from the unfinished batch.
+
+## 3. Timeouts for the pool, transaction, statement and lock
 
 | Layer | Example |
 |---|---|
@@ -69,8 +70,10 @@ WHERE id BETWEEN ? AND ?;   -- 1,000–5,000 rows per batch, commit each
 | Statement | `statement_timeout` (PG) |
 | Lock | `lock_timeout`, `innodb_lock_wait_timeout` |
 
+Make inner layers shorter than outer ones. If the lock wait expires before the transaction does, the log names the real cause.
+
 ## Follow-up questions
 
-- **Which timeout is shorter?** Inner layers shorter than outer ones, so errors are clear.
-- **Where do heavy reports run?** On a replica or a separate data store.
-- **Trap:** "Killing it is the fastest fix." For a big transaction, kill triggers a long rollback.
+- **What does `connectionTimeout` limit?** The wait for a connection from the pool; it doesn't limit the SQL.
+- **Where should heavy reports run?** On a replica or a separate data store.
+- **Trap:** Killing it without checking how many rows the transaction has changed. If the job was nearly done, the rollback may make the incident longer.

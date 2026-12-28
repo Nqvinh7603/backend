@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`FOR UPDATE SKIP LOCKED`** locks rows but **skips rows someone else has locked** instead of waiting, so **many workers** can take jobs without stepping on each other.
+It locks the rows it returns and passes over rows someone else has locked, so many workers can take jobs at once without getting the same ones.
 
 ```mermaid
 flowchart TD
@@ -35,16 +35,15 @@ flowchart TD
   W2 -->|"skips locked rows"| B["Processes jobs 11–20"]
 ```
 
-
 **3 points to say:**
 
 1. Fits job queues and outboxes.
-2. Results are deliberately incomplete: never count with it.
-3. Long jobs: claim, commit at once, process later.
+2. Results are deliberately incomplete, so never count with it.
+3. For long jobs, commit first and process later.
 
-## 1. How does a worker take jobs?
+## 1. Two workers share a job table
 
-Like a counter with several clerks: a file someone is already holding gets skipped, you take the next one.
+The `job` table has 20 `PENDING` rows and two workers run this query:
 
 ```sql
 SELECT id, payload FROM job
@@ -53,21 +52,24 @@ ORDER BY created_at LIMIT 10
 FOR UPDATE SKIP LOCKED;   -- other workers get 10 other jobs
 ```
 
-## 2. What are the traps?
+Worker 1 locks jobs 1 to 10. Worker 2 passes over those ten rows and takes jobs 11 to 20. With `FOR UPDATE` alone, worker 2 would wait for worker 1 to commit. Add an index on `(status, created_at)`, because workers run this query constantly.
 
-- **Deliberately incomplete results**: don't use it to count or check "any seats left".
-- **Locks held during processing**: long jobs make long transactions.
-- **No strict ordering** across workers.
-- **Needs an index** matching `WHERE` + `ORDER BY`.
+## 2. Why you can't count free seats with `SKIP LOCKED`
 
-## 3. What about long-running jobs?
+Say 5 seats are free and 3 of them are locked by customers who are booking. The query sees only 2. Those customers may still cancel, so 2 doesn't tell you how many seats are left. Order isn't guaranteed either: an older job can finish later.
 
-1. Pick jobs, set `status = 'PROCESSING'`, `locked_until = now() + 5 min`, **commit at once**.
-2. Process outside the transaction.
-3. Another job reclaims work past `locked_until`.
+## 3. For jobs that take minutes, commit before processing
+
+If you commit only after processing, the transaction runs long and holds its locks the whole time. Split it up:
+
+1. Pick the jobs, set `status = 'PROCESSING'` and `locked_until = now() + 5 min`, then commit.
+2. Process outside the transaction and mark the job done at the end.
+3. A scheduled task puts jobs past `locked_until` back to `PENDING`.
+
+If a worker takes longer than 5 minutes, a job may run twice, so the processing must be safe to repeat.
 
 ## Follow-up questions
 
-- **How is `NOWAIT` different?** It errors immediately on a locked row instead of quietly skipping.
-- **Why not Kafka?** A queue in the database writes jobs in the same transaction as the business data, with no extra infrastructure.
-- **Trap:** "`SKIP LOCKED` is safe for any query." It skips data on purpose.
+- **How is `NOWAIT` different?** It raises an error at once on a locked row instead of quietly skipping it.
+- **Why not Kafka?** A job table can be written in the same transaction as the business data and needs no extra infrastructure.
+- **Trap:** Adding `SKIP LOCKED` to a stock check to avoid waiting. Locked rows vanish, and customers see "sold out" while stock remains.

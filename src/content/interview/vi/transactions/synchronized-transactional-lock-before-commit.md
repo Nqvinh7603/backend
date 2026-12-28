@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`synchronized` khoá **thân method**, còn proxy của Spring **commit sau khi method trả về**. Trong khoảng hở đó, request khác đọc dữ liệu cũ. Khoá này cũng chỉ có trong **một JVM**.
+`synchronized` chỉ khoá thân method, còn proxy của Spring commit sau khi method trả về. Request khác vào đúng lúc đó sẽ đọc tồn kho cũ.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,23 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Khoá nhả trước khi commit.
-2. Không chặn được instance khác.
-3. Để database chặn: điều kiện `WHERE`, version, `FOR UPDATE`.
+2. Khoá JVM không chặn được instance khác.
+3. Để database chặn.
 
-## 1. Vì sao test vẫn bán trùng?
+## 1. Proxy của Spring commit sau khi `synchronized` nhả khoá
 
-Giống trả chìa khoá phòng trước khi dọn xong: người sau vào thấy phòng còn bừa.
+Test cho 50 luồng cùng mua một sản phẩm còn 10 cái, mong đúng 10 đơn thành công nhưng nhận nhiều hơn. Thứ tự thật của một lần gọi là:
 
-Thứ tự thật: proxy mở transaction → vào method, lấy khoá → trừ tồn → **nhả khoá** → proxy **commit**. Request B lấy khoá ngay sau khi A nhả, nhưng A chưa commit nên B vẫn đọc `stock = 1`.
+1. Proxy mở transaction.
+2. Luồng A vào method, lấy khoá, đọc tồn kho rồi trừ 1.
+3. Method trả về và nhả khoá.
+4. Proxy commit.
 
-## 2. Sửa thế nào?
+Luồng B lấy được khoá ngay sau bước 3. Lúc đó A chưa commit nên B đọc ra đúng con số A đã đọc, và hai người cùng mua một cái.
 
-Cho database làm việc kiểm và trừ trong một câu:
+## 2. Trừ tồn kho bằng một câu UPDATE có điều kiện
+
+Đưa cả phần kiểm lẫn phần trừ xuống database:
 
 ```java
 @Modifying
@@ -58,10 +63,12 @@ Cho database làm việc kiểm và trừ trong một câu:
 int decrease(long id);   // trả 0 là hết hàng
 ```
 
-Cần đọc rồi tính phức tạp hơn thì dùng **optimistic lock** (`@Version`) hoặc `SELECT ... FOR UPDATE`.
+Database khoá dòng tới khi commit, nên hai câu `UPDATE` cùng một dòng phải chạy lần lượt. Câu đến sau kiểm `stock > 0` trên giá trị mới, và chạy nhiều pod vẫn đúng.
+
+Phải đọc ra tính toán phức tạp rồi mới ghi thì dùng `@Version` hoặc `SELECT ... FOR UPDATE`.
 
 ## Câu hỏi nối tiếp
 
-- **Đưa `synchronized` ra method gọi bên ngoài transaction thì sao?** Hết khoảng hở trong một JVM, nhưng vẫn hỏng khi chạy 2 pod.
+- **Đặt `synchronized` ở method gọi bên ngoài transaction thì sao?** Khi đó commit nằm trong khoá nên một JVM chạy đúng, nhưng 2 pod vẫn bán trùng.
 - **Chọn optimistic hay pessimistic?** Xem [Optimistic hay pessimistic locking?](https://steelreed.com/interview/transactions/optimistic-vs-pessimistic-locking/).
-- **Bẫy:** "Test một luồng xanh là đúng." Lỗi này chỉ lộ khi chạy song song, ví dụ 50 luồng cùng mua món còn 10.
+- **Bẫy:** Thấy test một luồng xanh rồi tin là đã sửa xong. Lỗi này chỉ lộ khi nhiều luồng mua cùng lúc.

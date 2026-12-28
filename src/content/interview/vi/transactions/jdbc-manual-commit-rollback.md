@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định JDBC **autocommit**: mỗi câu SQL tự commit. Muốn gộp nhiều câu thành một transaction: `setAutoCommit(false)` rồi **`commit()`** khi xong hoặc **`rollback()`** khi lỗi, tất cả trên **cùng một connection**.
+JDBC mặc định commit từng câu SQL ngay khi chạy xong. Muốn gộp hai câu thì tắt autocommit, xong cả hai mới `commit()`, có lỗi thì `rollback()`.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Lỗi thì rollback rồi ném tiếp.
 3. Tham số qua `PreparedStatement`.
 
-## 1. Code trông thế nào?
+## 1. Tắt autocommit để hai câu UPDATE chung một transaction
 
-Giống chuyển khoản ở quầy: giao dịch viên chỉ đóng dấu khi cả hai bút toán đã ghi xong.
+Để autocommit bật thì câu trừ tiền commit ngay. Câu cộng tiền lỗi sau đó là người gửi mất tiền, người nhận không có gì, và `rollback()` cũng không lấy lại được. Vì vậy phải tắt nó trước câu đầu tiên:
 
 ```java
 try (Connection con = dataSource.getConnection()) {
@@ -54,7 +54,7 @@ try (Connection con = dataSource.getConnection()) {
         debit.setBigDecimal(1, amount); debit.setLong(2, fromId); debit.setBigDecimal(3, amount);
         if (debit.executeUpdate() != 1) throw new InsufficientFundsException(fromId);
         credit.setBigDecimal(1, amount); credit.setLong(2, toId);
-        credit.executeUpdate();
+        if (credit.executeUpdate() != 1) throw new IllegalStateException("Không có tài khoản " + toId);
         con.commit();
     } catch (SQLException | RuntimeException e) {
         con.rollback();
@@ -63,14 +63,16 @@ try (Connection con = dataSource.getConnection()) {
 }
 ```
 
-## 2. Lỗi hay gặp?
+Nhớ kiểm số dòng `executeUpdate()` trả về. Không đủ tiền hoặc sai tài khoản nhận thì SQL không báo lỗi, nó chỉ sửa 0 dòng.
 
-- **Mở connection mới cho câu thứ hai**: hai connection là hai transaction, rollback một bên không cứu được bên kia.
-- **`catch` rồi chỉ log**: transaction treo đến khi connection đóng, người gọi tưởng thành công.
-- **Quên trả autocommit về**: pool như HikariCP tự reset khi trả connection, nhưng `DriverManager` thì không.
+## 2. Ba lỗi làm hỏng transaction JDBC
+
+- Mở connection mới cho câu thứ hai. Hai connection là hai transaction, rollback bên này không huỷ được bên kia.
+- `catch` rồi chỉ ghi log. Transaction còn mở và giữ khoá tới khi connection đóng, nơi gọi thì tưởng đã chuyển xong.
+- Dùng lại connection mà quên bật autocommit. HikariCP tự đặt lại khi trả về pool, còn với `DriverManager` bạn phải tự làm.
 
 ## Câu hỏi nối tiếp
 
-- **Spring làm việc này ở đâu?** `@Transactional` mở, commit, rollback và giữ connection theo thread thay bạn.
-- **Vì sao kiểm `executeUpdate() != 1`?** Điều kiện `balance >= ?` không khớp thì 0 dòng đổi: hết tiền, phải huỷ.
-- **Bẫy:** "Hai câu trong cùng một method Java là một transaction." Không có `setAutoCommit(false)` thì mỗi câu đã commit riêng.
+- **Spring làm việc này ở đâu?** `@Transactional` lo mở, commit, rollback và gắn connection vào thread đang chạy.
+- **Vì sao câu trừ tiền có `balance >= ?`?** Để database vừa kiểm vừa trừ trong một câu, không ai chen vào giữa được.
+- **Bẫy:** Đặt hai câu SQL trong cùng một method Java không gộp chúng thành một transaction. Quên `setAutoCommit(false)` thì mỗi câu vẫn commit riêng.

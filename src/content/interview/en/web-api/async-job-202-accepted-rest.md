@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-For long work, **don't hold the request open**: `POST /exports` creates a job and returns **`202 Accepted`** with **`Location`** to track it; when done, the client downloads via an **expiring link**.
+`POST /exports` only creates a job and answers at once, while a background worker builds the file. The client follows the job status and downloads the file when it's ready.
 
 ```mermaid
 flowchart TD
@@ -38,16 +38,15 @@ flowchart TD
   G -->|"pre-signed URL"| D["client downloads directly"]
 ```
 
-
 **3 points to say:**
 
 1. Return `202` + `Location`, not `201`.
 2. The file goes to storage; return an expiring link.
 3. Report results by polling, webhook or SSE.
 
-## 1. What does the API flow look like?
+## 1. `POST /exports` returns 202 before the file exists
 
-Like dropping off laundry: the shop gives you a ticket (`202` + job id), you come back and ask with the ticket instead of waiting at the counter.
+A user clicks to export a 500 MB file. If that request waits for the file, the load balancer is likely to cut it off, the client retries and the server runs yet another export. Separate creating the job from asking about it and every request stays short:
 
 ```http
 POST /exports            → 202 Accepted  Location: /exports/exp_123
@@ -55,23 +54,21 @@ GET  /exports/exp_123    → 200 {"status":"RUNNING","progress":42}
 GET  /exports/exp_123    → 200 {"status":"SUCCEEDED","downloadUrl":"https://..."}
 ```
 
-## 2. What does the server need?
+`201` says the resource has been created, so a client would expect to download it right away. `202` only says the server has accepted the work.
 
-- **Idempotency key**: clicking twice doesn't create two jobs.
-- **Outbox**: save the job and send the message in one transaction, so no job is lost.
-- **Read data in batches**, never all into memory.
-- **Heartbeat**: a stuck job gets picked up by another worker.
+## 2. Keeping jobs from being duplicated, lost or stuck
 
-## 3. How do you report the result?
+- Idempotency key: two clicks still give one job.
+- Outbox: the job and its message are saved in the same transaction, so a saved job is always sent to a worker.
+- Read the data in batches and write the file as you go, so the worker doesn't run out of memory.
+- Heartbeat: if a worker dies, another one picks up the job.
 
-| Method | Fits when |
-|---|---|
-| Polling | Simple, any client |
-| Webhook | Server calling server |
-| SSE | A browser needs live progress |
+## 3. Choosing polling, webhook or SSE to report the result
+
+Start with polling, because any client can do it and the server has no connection to keep open. If the receiver is another server, send a webhook when the job is done. SSE suits a web page that shows live progress.
 
 ## Follow-up questions
 
-- **Why not return the file in the response?** A request of several minutes gets cut by the load balancer (60-second timeout) and can't resume.
-- **How do you protect a webhook?** HMAC signature, a timestamp against replays, dedupe by event id.
-- **Trap:** "Returning `200` with `"status":"processing"` is enough." `202` + `Location` is the standard contract.
+- **Why not return the file in the response?** A connection that stays silent for minutes is likely to be cut by the load balancer (AWS ALB defaults to 60 seconds), and a drop halfway means starting over.
+- **How do you protect a webhook?** Sign it with HMAC, include a timestamp to block replays, and dedupe by event id.
+- **Trap:** Returning `200` with `"status":"processing"`. Clients and monitoring tools that only look at the HTTP code will treat the work as finished.

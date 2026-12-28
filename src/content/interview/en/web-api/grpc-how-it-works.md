@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**gRPC** lets you call **a function on another service like a local one**; data is packed with **Protobuf** and sent over **HTTP/2**. The contract is a **`.proto`** file that code is generated from.
+gRPC lets code call a function on another service almost like one in the same program. Data is packed with Protobuf and sent over HTTP/2.
 
 ```mermaid
 flowchart TD
@@ -36,16 +36,15 @@ flowchart TD
   SV -->|"Protobuf reply"| ST
 ```
 
-
 **3 points to say:**
 
-1. `.proto` is the contract.
+1. `.proto` is the contract, and code is generated from it.
 2. Four call types, including streaming.
 3. Fits internal calls; always set a deadline.
 
-## 1. What does a call look like?
+## 1. From the `.proto` file to the `charge` call
 
-Like calling from a ready-made phone book: you just press a name (call a function), the exchange handles the connection.
+This file declares a payment service with one function:
 
 ```protobuf
 service PaymentService {
@@ -54,25 +53,25 @@ service PaymentService {
 message ChargeRequest { int64 order_id = 1; int64 amount_minor = 2; }
 ```
 
-The client calls `stub.withDeadlineAfter(800, MILLISECONDS).charge(req)`.
+At build time a tool generates a `ChargeRequest` class and a client stub. Java code calls `stub.withDeadlineAfter(800, MILLISECONDS).charge(req)`. The stub turns `req` into bytes, sends them and turns the bytes that come back into a `ChargeReply`. After 800 ms the client gets a `DEADLINE_EXCEEDED` error.
 
-## 2. The four call types?
+## 2. The four call types: unary and three kinds of streaming
 
-| Type | Shape | Example |
-|---|---|---|
-| Unary | 1 request → 1 response | Fetch a user |
-| Server streaming | 1 → many | Live price feed |
-| Client streaming | many → 1 | Upload a file in chunks |
-| Bidirectional | Both ways at once | Chat |
+- Unary: one request, one response, like fetching a user.
+- Server streaming: one request, many messages back, like following a price.
+- Client streaming: the client sends many messages and the server returns one result, like uploading a file in parts.
+- Bidirectional streaming: both sides send, like chat.
 
-## 3. When not to use it?
+Most APIs only need unary. Packing a large file into one unary call uses a lot of memory and easily exceeds the message size limit.
 
-- **Browsers** calling directly: needs gRPC-Web or a converting gateway.
-- **Public APIs** for outsiders: REST/JSON is easier, testable with `curl`.
-- **L4 load balancers**: long-lived HTTP/2 connections pile load onto one pod; you need an L7 LB.
+## 3. Use gRPC between internal services
+
+When one company runs both ends, sharing the `.proto` is easy and a wrong data type fails the build. For a public API choose REST/JSON, since partners can try it with `curl`. Browsers need gRPC-Web or a gateway.
+
+With several pods you need an L7 load balancer. HTTP/2 connections live a long time and L4 only spreads connections, so the load piles onto one pod.
 
 ## Follow-up questions
 
-- **What if you set no deadline?** gRPC waits forever by default.
-- **How are business errors returned?** gRPC status codes like `INVALID_ARGUMENT`, `NOT_FOUND`.
-- **Trap:** "Use `double` for money in proto, it's convenient." Use integers in the smallest unit; `double` gets money wrong.
+- **What if you set no deadline?** By default the client waits forever.
+- **How are business errors returned?** As gRPC status codes such as `INVALID_ARGUMENT` and `NOT_FOUND`.
+- **Trap:** Declaring an amount of money as `double` in the `.proto`. Sums will drift, so use an integer in the smallest unit, like `amount_minor` above.

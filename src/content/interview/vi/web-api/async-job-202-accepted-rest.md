@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Việc chạy lâu thì **không giữ request chờ**: `POST /exports` tạo job, trả **`202 Accepted`** kèm **`Location`** để theo dõi; xong thì tải file qua **link có hạn**.
+`POST /exports` chỉ tạo job rồi trả lời ngay, worker chạy nền làm file. Client theo dõi trạng thái job và tải file khi xong.
 
 ```mermaid
 flowchart TD
@@ -38,18 +38,15 @@ flowchart TD
   G -->|"pre-signed URL"| D["client tải thẳng"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Trả `202` + `Location`, không phải `201`.
 2. File lên storage, trả link có hạn.
 3. Báo kết quả: polling, webhook, SSE.
 
-## 1. Luồng API trông thế nào?
+## 1. `POST /exports` trả 202 trước khi có file
 
-Giống gửi đồ đi giặt: tiệm đưa bạn phiếu hẹn (`202` + mã job), bạn quay lại hỏi theo phiếu, không đứng chờ ở quầy.
+Người dùng bấm xuất file 500 MB. Nếu request chờ tới khi file xong, load balancer dễ cắt nó giữa chừng, client thử lại và server chạy thêm một lần export nữa. Tách việc tạo job khỏi việc hỏi trạng thái thì request nào cũng ngắn:
 
 ```http
 POST /exports            → 202 Accepted  Location: /exports/exp_123
@@ -57,23 +54,21 @@ GET  /exports/exp_123    → 200 {"status":"RUNNING","progress":42}
 GET  /exports/exp_123    → 200 {"status":"SUCCEEDED","downloadUrl":"https://..."}
 ```
 
-## 2. Phía server cần gì?
+`201` nói tài nguyên đã tạo xong, client sẽ tưởng tải được ngay. `202` chỉ nói server đã nhận việc.
 
-- **Idempotency key**: bấm hai lần không tạo hai job.
-- **Outbox**: lưu job và gửi message trong cùng transaction, không mất job.
-- **Đọc dữ liệu theo từng lô**, không nạp hết vào bộ nhớ.
-- **Heartbeat**: job treo thì worker khác nhận lại.
+## 2. Giữ job không bị trùng, mất hoặc treo
 
-## 3. Báo kết quả bằng cách nào?
+- Idempotency key: bấm hai lần vẫn chỉ có một job.
+- Outbox: lưu job và message trong cùng transaction, nên job đã lưu thì chắc chắn được gửi cho worker.
+- Đọc dữ liệu theo lô và ghi dần ra file, để worker không hết bộ nhớ.
+- Heartbeat: worker chết thì worker khác nhận lại job.
 
-| Cách | Hợp khi |
-|---|---|
-| Polling | Đơn giản, mọi client |
-| Webhook | Server gọi server |
-| SSE | Trình duyệt cần xem tiến độ |
+## 3. Chọn polling, webhook hay SSE để báo kết quả
+
+Bắt đầu bằng polling, vì client nào cũng làm được và server không phải giữ kết nối. Bên nhận là một server khác thì gửi webhook khi job xong. SSE hợp với trang web cần hiện tiến độ liên tục.
 
 ## Câu hỏi nối tiếp
 
-- **Sao không trả thẳng file trong response?** Request vài phút dễ bị load balancer cắt (timeout 60 giây) và không tải tiếp được.
-- **Bảo vệ webhook thế nào?** Ký HMAC, kèm timestamp chống gửi lại, lọc trùng theo event id.
-- **Bẫy:** "Trả `200` kèm `"status":"processing"` là đủ." `202` + `Location` mới là hợp đồng chuẩn.
+- **Sao không trả thẳng file trong response?** Kết nối im lặng vài phút dễ bị load balancer cắt (AWS ALB mặc định 60 giây), đứt giữa chừng thì phải làm lại từ đầu.
+- **Bảo vệ webhook thế nào?** Ký HMAC, kèm timestamp để chặn gửi lại, lọc trùng theo event id.
+- **Bẫy:** Trả `200` kèm `"status":"processing"`. Client và công cụ giám sát chỉ nhìn mã HTTP sẽ coi như việc đã xong.

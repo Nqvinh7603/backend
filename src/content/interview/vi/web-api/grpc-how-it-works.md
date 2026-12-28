@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**gRPC** cho gọi **hàm trên service khác như hàm local**, dữ liệu đóng gói bằng **Protobuf** qua **HTTP/2**. Hợp đồng là file **`.proto`**, từ đó sinh code.
+gRPC cho code gọi hàm của service khác gần như gọi hàm trong cùng chương trình. Dữ liệu đóng gói bằng Protobuf, gửi qua HTTP/2.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,15 @@ flowchart TD
   SV -->|"reply Protobuf"| ST
 ```
 
-
-
-
 **3 ý phải nói:**
 
-1. `.proto` là hợp đồng.
+1. `.proto` là hợp đồng, code sinh từ đó.
 2. Bốn kiểu gọi, có streaming.
 3. Hợp gọi nội bộ; luôn đặt deadline.
 
-## 1. Một lời gọi trông thế nào?
+## 1. Từ file `.proto` tới lời gọi `charge`
 
-Giống gọi điện theo danh bạ có sẵn: bạn chỉ bấm tên (gọi hàm), tổng đài lo phần nối máy.
+File này khai báo một service thanh toán có một hàm:
 
 ```protobuf
 service PaymentService {
@@ -56,25 +53,25 @@ service PaymentService {
 message ChargeRequest { int64 order_id = 1; int64 amount_minor = 2; }
 ```
 
-Client gọi `stub.withDeadlineAfter(800, MILLISECONDS).charge(req)`.
+Lúc build, công cụ sinh ra class `ChargeRequest` và một stub cho client. Code Java gọi `stub.withDeadlineAfter(800, MILLISECONDS).charge(req)`. Stub đổi `req` thành bytes, gửi đi rồi đổi bytes nhận về thành `ChargeReply`. Quá 800 ms thì client nhận lỗi `DEADLINE_EXCEEDED`.
 
-## 2. Bốn kiểu gọi?
+## 2. Bốn kiểu gọi: unary và ba kiểu streaming
 
-| Kiểu | Hình dạng | Ví dụ |
-|---|---|---|
-| Unary | 1 request → 1 response | Lấy thông tin user |
-| Server streaming | 1 → nhiều | Đẩy giá liên tục |
-| Client streaming | nhiều → 1 | Upload file theo từng phần |
-| Bidirectional | Hai chiều cùng lúc | Chat |
+- Unary: một request, một response, như lấy thông tin user.
+- Server streaming: một request, nhiều message trả về, như theo dõi giá.
+- Client streaming: client gửi nhiều message, server trả một kết quả, như upload file theo từng phần.
+- Bidirectional streaming: hai bên cùng gửi, như chat.
 
-## 3. Khi nào không nên dùng?
+Phần lớn API chỉ cần unary. Gom cả file lớn vào một lời gọi unary thì tốn bộ nhớ và dễ vượt giới hạn kích thước message.
 
-- **Trình duyệt** gọi trực tiếp: cần gRPC-Web hoặc gateway chuyển đổi.
-- **API công khai** cho bên ngoài: REST/JSON dễ dùng, dễ thử bằng `curl`.
-- **Load balancer L4**: connection HTTP/2 sống lâu nên tải dồn một pod; cần LB L7.
+## 3. Nên dùng gRPC giữa các service nội bộ
+
+Hai đầu cùng một công ty thì chia sẻ `.proto` dễ, sai kiểu dữ liệu là lỗi ngay lúc build. API công khai nên chọn REST/JSON, vì đối tác thử được bằng `curl`. Trình duyệt phải qua gRPC-Web hoặc gateway.
+
+Chạy nhiều pod thì cần load balancer L7. Kết nối HTTP/2 sống lâu mà L4 chỉ chia theo kết nối, nên tải dồn vào một pod.
 
 ## Câu hỏi nối tiếp
 
-- **Không đặt deadline thì sao?** Mặc định gRPC chờ vô hạn.
-- **Lỗi nghiệp vụ trả thế nào?** Status code gRPC như `INVALID_ARGUMENT`, `NOT_FOUND`.
-- **Bẫy:** "Tiền dùng `double` trong proto cho tiện." Dùng số nguyên đơn vị nhỏ nhất, `double` làm sai tiền.
+- **Không đặt deadline thì sao?** Mặc định client chờ vô hạn.
+- **Lỗi nghiệp vụ trả thế nào?** Bằng status code của gRPC như `INVALID_ARGUMENT`, `NOT_FOUND`.
+- **Bẫy:** Khai báo số tiền là `double` trong `.proto`. Cộng dồn sẽ lệch, nên dùng số nguyên theo đơn vị nhỏ nhất như `amount_minor` ở trên.
