@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tạo **launch template version mới** với type mới, rồi chạy **instance refresh**: ASG thay dần máy, máy mới qua **health check của ALB** mới thay tiếp, máy cũ được **drain** rồi tắt.
+Tạo version launch template mới với type mới, rồi chạy instance refresh. Máy mới qua health check của ALB thì máy cũ mới được rút ra và tắt.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,11 @@ flowchart TD
 
 1. Đổi type ở launch template.
 2. Thay dần, giữ đủ máy khỏe.
-3. Drain + graceful shutdown.
+3. Drain cộng graceful shutdown.
 
-## 1. Các lệnh?
+## 1. Bốn máy `order-api` lên m7i.large
+
+Lệnh đầu chép version 3 của launch template thành version mới (ở đây là 4), chỉ khác instance type. Lệnh sau bảo ASG thay máy theo version đó.
 
 ```bash
 aws ec2 create-launch-template-version --launch-template-id lt-0abc \
@@ -52,25 +54,22 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-`MaxHealthyPercentage` trên 100: dựng máy mới trước, tắt máy cũ sau, nên sức tải không giảm lúc thay.
+Với 4 máy, max 150% cho phép chạy tạm tới 6 máy, còn min 100% giữ luôn đủ 4 máy khỏe. Máy mới lên trước, máy cũ tắt sau nên sức tải không tụt.
 
-## 2. Để không rớt request
+## 2. Chỗ request hay bị rớt
 
-Giống đổi ca trực: người mới vào, nhận việc xong, người cũ mới về.
+ASG mặc định chỉ xem EC2 còn sống hay không, nên phải bật health check kiểu ELB để nó biết app đã trả lời được chưa. `InstanceWarmup` đặt dài hơn thời gian JVM khởi động.
 
-- ASG dùng health check kiểu **ELB**, không chỉ EC2 status.
-- `InstanceWarmup` lớn hơn thời gian JVM khởi động.
-- **Deregistration delay** của target group (mặc định 300 giây) cho request đang chạy xong.
-- Spring Boot: `server.shutdown=graceful`.
+Ở đầu tắt máy, deregistration delay của target group (mặc định 300 giây) chờ request đang dở. Spring Boot cũng phải tắt êm: từ bản 3.4 `server.shutdown=graceful` là mặc định, bản cũ hơn thì tự khai.
 
-## 3. Hỏng giữa chừng?
+## 3. Máy mới lên không nổi
 
-- `AutoRollback: true` (kèm CloudWatch alarm nếu muốn) quay về launch template cũ. Không rollback được nếu ASG đang dùng version `$Latest` hoặc `$Default`.
-- `CheckpointPercentages` dừng ở 25% để soát metric trước khi đi tiếp.
-- Đổi sang Graviton (ARM) thì cần AMI ARM: đổi cả AMI trong launch template.
+`AutoRollback: true` đưa nhóm về cấu hình cũ khi refresh thất bại, gắn thêm CloudWatch alarm cũng được. Nó không chạy nếu ASG đang dùng version `$Latest` hoặc `$Default`.
+
+Muốn tự soát giữa chừng thì đặt `CheckpointPercentages` ở 25%, tức dừng sau máy đầu tiên trong 4 máy. Sang Graviton (ARM) thì đổi cả AMI.
 
 ## Câu hỏi nối tiếp
 
-- **Chỉ có một EC2, không ASG?** Không đổi type mà không stop được, xem [đổi cỡ một EC2](https://steelreed.com/interview/devops/aws-ec2-resize-instance-safely/).
-- **ASG đang min = max = 1?** Đặt `MinHealthyPercentage` 100 và `MaxHealthyPercentage` tường minh: ASG dựng máy mới trước rồi mới tắt máy cũ, tạm vượt cả max của nhóm. Bỏ trống max healthy thì máy duy nhất bị tắt trước.
-- **Bẫy:** sửa launch template mà quên trỏ ASG sang version mới (hoặc `$Latest`): refresh dựng lại đúng type cũ.
+- **Chỉ có một EC2, không ASG?** Phải stop máy mới đổi được type, xem [đổi cỡ một EC2](https://steelreed.com/interview/devops/aws-ec2-resize-instance-safely/).
+- **ASG đang min = max = 1?** Đặt `MinHealthyPercentage` 100 và ghi rõ `MaxHealthyPercentage`: ASG dựng máy mới trước, tạm vượt cả max của nhóm. Bỏ trống max healthy thì máy duy nhất bị tắt trước.
+- **Bẫy:** Sửa launch template xong mà ASG vẫn trỏ version cũ thì refresh chạy hết một vòng và dựng lại đúng type cũ.

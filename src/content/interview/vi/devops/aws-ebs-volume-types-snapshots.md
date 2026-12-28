@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**EBS** là ổ đĩa mạng gắn vào EC2, dữ liệu còn khi stop máy. Volume thường nằm trong **một AZ**.
+EBS là ổ đĩa mạng gắn vào EC2, stop máy vẫn còn dữ liệu. Volume thường nằm trong một AZ.
 
 | | Là gì | Stop máy thì |
 |---|---|---|
@@ -38,28 +38,24 @@ quiz:
 2. Mặc định chọn gp3.
 3. Snapshot để sao lưu và chuyển AZ.
 
-## 1. gp3 hay gp2?
+## 1. Ổ 100 GiB: gp2 được 300 IOPS, gp3 được 3.000
 
-- **gp3**: sẵn 3.000 IOPS và 125 MiB/s ở mọi dung lượng; cần thêm thì mua riêng.
-- **gp2**: 3 IOPS mỗi GiB, muốn nhanh phải mua ổ to hơn.
-- **io2**: database cần IOPS cao và độ trễ ổn định.
+IOPS là số lần đọc ghi mỗi giây. gp2 cho mức nền 3 IOPS mỗi GiB nên 100 GiB chỉ có 300, muốn nhanh hơn phải mua ổ to. gp3 có sẵn 3.000 IOPS và throughput 125 MiB/s ở mọi cỡ, thiếu thì mua thêm. Ổ mới cứ chọn gp3.
 
-IOPS là số lần đọc ghi mỗi giây; throughput là số MiB mỗi giây.
+Database cần IOPS cao, độ trễ ổn định thì chọn io2.
 
-## 2. Snapshot hoạt động thế nào?
+## 2. Chuyển dữ liệu từ AZ a sang AZ b
 
-Như bản sao lưu ghi thêm: lần đầu chép hết, lần sau chỉ chép block đã đổi.
+Volume ở AZ a không gắn được vào máy ở AZ b. Snapshot thì thuộc về cả Region, nên chụp xong là tạo được volume mới ở AZ b. Nó còn copy được sang Region hoặc account khác.
 
-- Xoá snapshot cũ không làm hỏng snapshot mới.
-- Chép được sang Region hoặc account khác.
-- Tự động hoá bằng Data Lifecycle Manager hoặc AWS Backup.
+Lần đầu chép hết block đang dùng, lần sau chỉ chép block đã đổi. Xoá snapshot cũ thì bản mới vẫn restore được. Đặt lịch bằng Data Lifecycle Manager hoặc AWS Backup.
 
-## 3. Terminate EC2 thì ổ đĩa còn không?
+## 3. Terminate máy rồi vẫn thấy tiền ổ đĩa
 
-Theo cờ `DeleteOnTermination`: ổ root mặc định **bị xoá**, ổ gắn thêm sau khi tạo máy thì được giữ và **vẫn tính tiền**.
+Theo cờ `DeleteOnTermination`, ổ root mặc định bị xoá cùng máy. Ổ gắn thêm sau khi tạo máy được giữ lại và vẫn tính tiền, nên nhớ dọn volume `available`.
 
 ## Câu hỏi nối tiếp
 
 - **Một volume gắn nhiều EC2?** Chỉ io1, io2 có Multi-Attach, và cần filesystem dạng cluster. Dùng chung file thì chọn EFS.
 - **EBS chịu được mất AZ không?** Volume thường thì không. gp3 và io2 có tuỳ chọn Multi-AZ, phải chọn lúc tạo.
-- **Bẫy:** để dữ liệu quan trọng trên instance store. Reboot còn, stop là mất.
+- **Bẫy:** Instance store qua được reboot nên dễ tưởng an toàn, tới lúc stop máy thì mất sạch.

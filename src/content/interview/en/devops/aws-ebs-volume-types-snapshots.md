@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**EBS** is a network disk attached to EC2; its data survives a stop. A standard volume lives in **one AZ**.
+EBS is a network disk attached to EC2, and its data survives a stop. A standard volume lives in one AZ.
 
 | | What it is | After a stop |
 |---|---|---|
@@ -38,28 +38,24 @@ quiz:
 2. gp3 is the default choice.
 3. Snapshots for backup and for moving AZ.
 
-## 1. gp3 or gp2?
+## 1. A 100 GiB disk: 300 IOPS on gp2, 3,000 on gp3
 
-- **gp3**: 3,000 IOPS and 125 MiB/s at any size; buy more separately when needed.
-- **gp2**: 3 IOPS per GiB, so more speed means a bigger disk.
-- **io2**: databases that need high IOPS and steady latency.
+IOPS counts reads and writes per second. gp2 has a baseline of 3 IOPS per GiB, so 100 GiB gets only 300, and sustained speed means buying a bigger disk. gp3 comes with 3,000 IOPS and 125 MiB/s of throughput at any size, and you can buy more of either separately. For a new disk, go with gp3.
 
-IOPS counts reads and writes per second; throughput is MiB per second.
+Look at io2 when a database needs high IOPS and steady latency.
 
-## 2. How do snapshots work?
+## 2. Moving data from AZ a to AZ b
 
-Like a backup that only adds changes: the first copies everything, later ones copy only changed blocks.
+A volume in AZ a can't attach to a machine in AZ b. Take a snapshot and create a new volume from it in AZ b, since a snapshot belongs to the whole Region. You can also copy snapshots to another Region or account.
 
-- Deleting an old snapshot doesn't break newer ones.
-- You can copy them to another Region or account.
-- Automate with Data Lifecycle Manager or AWS Backup.
+The first snapshot copies every block in use; later ones copy only blocks that changed. Delete an old snapshot and newer ones still restore. Schedule them with Data Lifecycle Manager or AWS Backup.
 
-## 3. Does the disk survive terminating the instance?
+## 3. The machine is gone but the disk is still billed
 
-It depends on `DeleteOnTermination`: the root volume is **deleted** by default; a volume attached after launch is kept and **still billed**.
+The `DeleteOnTermination` flag decides this. By default the root volume is deleted with the machine. A volume attached after launch is kept and still billed, so remember to clean up `available` volumes.
 
 ## Follow-up questions
 
 - **One volume on several instances?** Only io1 and io2 have Multi-Attach, and they need a cluster filesystem. For shared files, pick EFS.
 - **Does EBS survive losing an AZ?** A standard volume doesn't. gp3 and io2 offer a Multi-AZ option, chosen at creation.
-- **Trap:** keeping important data on instance store. It survives a reboot but not a stop.
+- **Trap:** Instance store survives a reboot, so it is easy to think it's safe. Stop the machine once and the data on it is gone.

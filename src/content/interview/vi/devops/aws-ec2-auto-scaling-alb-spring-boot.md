@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-EC2 là máy ảo thuê theo nhu cầu, tính tiền theo giây. **ALB** chia request tới nhiều instance, **Auto Scaling Group** (ASG) giữ đủ số instance và tự tăng giảm.
+EC2 là máy ảo thuê theo nhu cầu. ALB chia request tới các máy, Auto Scaling Group (ASG) giữ đủ số máy và tự thêm bớt.
 
 ```mermaid
 flowchart TD
@@ -38,28 +38,27 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Instance sinh ra từ launch template.
-2. ALB health check loại instance hỏng.
-3. App stateless thì thêm bớt instance tự do.
+2. ALB ngừng gửi request tới máy hỏng.
+3. App stateless mới thêm bớt được tự do.
 
-## 1. Các mảnh ghép
+## 1. Một instance mới ra đời
 
-- **Launch template**: AMI, instance type, security group, user data khởi động app.
-- **ASG** trải nhiều subnet ở nhiều AZ, đặt min, desired, max.
-- **Target group** của ALB gọi health check, ví dụ `/actuator/health`.
-- ASG mặc định chỉ xét EC2 status check. Bật health check kiểu **ELB** thì instance rớt health check của ALB mới bị thay.
+ASG đọc launch template để biết AMI, instance type, security group và user data khởi động app. Nó rải máy qua nhiều AZ, giữ tổng số giữa min và max. Máy được ghi vào target group, ALB gọi `/actuator/health`, đạt thì mới gửi request tới.
 
-## 2. Scale thế nào
+ASG mặc định chỉ xét EC2 status check. Muốn nó thay cả máy còn chạy mà app đã chết thì bật health check kiểu ELB.
 
-- Target tracking: giữ CPU ở khoảng 60% hoặc số request mỗi instance.
-- JVM khởi động chậm nên đặt warm-up và health check grace period đủ dài.
-- Scale in phải graceful: deregistration delay của ALB cộng graceful shutdown của Spring Boot.
+## 2. Máy mới bị giết trước khi kịp chạy
 
-## 3. Deploy bản mới
+Đã bật kiểu ELB thì để ý health check grace period. JVM cần 90 giây mà grace period có 60 giây thì máy dễ bị coi là hỏng và thay, máy sau cũng vậy. Đặt dài hơn thời gian khởi động.
 
-Instance refresh thay dần instance theo AMI hoặc launch template mới. Session đưa ra Redis hoặc JWT để instance nào cũng phục vụ được.
+Scale thường dùng target tracking, giữ CPU quanh 60% hoặc số request mỗi máy. Lúc bớt máy, deregistration delay của ALB và graceful shutdown của Spring Boot lo request đang dở.
+
+## 3. Deploy bản mới mà không giữ session trên máy
+
+Tạo launch template version mới với AMI mới rồi chạy instance refresh, ASG thay dần từng máy. Máy nào cũng có thể biến mất nên session để ở Redis hoặc JWT, file để S3.
 
 ## Câu hỏi nối tiếp
 
-- **ALB khác NLB?** ALB chạy tầng 7 (HTTP, route theo path và host), NLB chạy tầng 4 (TCP), nhanh và có IP tĩnh.
-- **Instance mất giữa chừng?** Không lưu dữ liệu trên disk của instance; đưa lên S3 hoặc RDS.
-- **Bẫy:** health check quá nông (`/` luôn trả 200) thì app hỏng vẫn nhận traffic; quá sâu (kiểm cả DB) thì DB chậm một nhịp là mọi instance rớt cùng lúc và ASG thay cả đội. Chỉ kiểm chính app (readiness).
+- **ALB khác NLB?** ALB ở tầng 7, hiểu HTTP và route theo path, host. NLB ở tầng 4 (TCP), nhanh và có IP tĩnh.
+- **Instance mất giữa chừng?** ASG dựng máy khác; dữ liệu phải nằm sẵn ở S3 hoặc RDS.
+- **Bẫy:** Health check gọi cả DB thì DB chậm một nhịp là mọi máy rớt cùng lúc và ASG thay cả đội. Còn `/` luôn trả 200 thì app hỏng vẫn nhận traffic. Chỉ kiểm chính app (readiness).

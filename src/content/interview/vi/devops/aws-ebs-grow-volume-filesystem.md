@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tăng volume mới chỉ là bước đầu. Phải nới tiếp **partition** rồi **filesystem**; cả ba bước đều làm khi máy đang chạy.
+`df -h` đo filesystem, còn AWS mới chỉ tăng volume. Phải nới tiếp partition rồi filesystem, máy vẫn chạy suốt.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 2. Ba lớp: volume, partition, filesystem.
 3. Chỉ tăng được, không giảm được.
 
-## 1. Lệnh cụ thể
+## 1. Đưa ổ root từ 20 lên 50 GiB
 
-Như nới hàng rào khu đất: đất đã rộng ra nhưng rào và nhà vẫn cỡ cũ cho tới khi bạn dời.
+Ba lệnh đầu gọi AWS từ máy bạn, phần sau chạy trên chính EC2 đó. Tới bước `lsblk` bạn sẽ thấy đĩa đã 50G mà partition bên trong vẫn 20G.
 
 ```bash
 aws ec2 create-snapshot --volume-id vol-0abc --description "truoc khi tang dia"
@@ -55,16 +55,16 @@ sudo resize2fs /dev/nvme0n1p1     # ext4: trỏ vào partition
 sudo xfs_growfs -d /              # xfs: trỏ vào mount point
 ```
 
-Hai lệnh cuối chỉ chạy một, theo loại filesystem.
+`growpart` kéo partition ra hết đĩa. Hai lệnh cuối chỉ chạy một, theo cột Type của `df -hT`: ext4 dùng `resize2fs`, xfs dùng `xfs_growfs`. Xong thì chạy lại `df -hT` để thấy cỡ mới.
 
-## 2. Khi nào khác đi?
+## 2. Máy không giống ví dụ trên
 
-- Volume không có partition (đĩa dữ liệu format thẳng): bỏ qua `growpart`.
-- Dùng LVM: nới thêm physical volume và logical volume trước filesystem.
-- Đĩa đầy 100%: `growpart` cần chỗ tạm trong `/tmp`, dọn bớt file trước.
+Ổ dữ liệu có khi được format thẳng, `lsblk` không hiện partition nào bên dưới. Lúc đó bỏ `growpart`, chạy lệnh nới filesystem luôn. Máy dùng LVM thì phải nới thêm physical volume và logical volume trước khi tới filesystem.
+
+Đĩa đã đầy 100% thì `growpart` có thể báo lỗi vì cần chỗ tạm trong `/tmp`. Xoá bớt vài file rồi chạy lại.
 
 ## Câu hỏi nối tiếp
 
 - **Tăng xong tăng tiếp ngay được không?** Phải chờ lần trước `completed`; tối đa 4 lần trong 24 giờ.
 - **Muốn giảm cỡ?** Tạo volume nhỏ hơn, chép dữ liệu sang, rồi đổi ổ.
-- **Bẫy:** tăng đĩa mà không tìm thứ làm đầy. Log không xoay vòng thì vài tuần sau lại đầy.
+- **Bẫy:** Tăng đĩa xong mà không tìm thứ làm đầy, như log không xoay vòng, thì vài tuần sau lại đầy và bạn trả tiền cho ổ to hơn.

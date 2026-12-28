@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hoá đơn tăng vì trả tiền cho thứ chạy mà không ai dùng. Giảm theo thứ tự: tắt cái thừa, thu nhỏ cho vừa, rồi mới cam kết dài hạn.
+Tắt thứ không ai dùng, thu nhỏ máy cho vừa, rồi mới cam kết dài hạn. Soi riêng NAT gateway vì nó tính tiền theo từng GB.
 
 | Cách | Hợp khi |
 |---|---|
@@ -34,27 +34,28 @@ Hoá đơn tăng vì trả tiền cho thứ chạy mà không ai dùng. Giảm t
 
 **3 ý phải nói:**
 
-1. Đo trước, right-size theo metric thật.
-2. Cam kết Savings Plans sau khi đã thu nhỏ.
-3. NAT gateway và data transfer tính theo GB.
+1. Đo trước, thu nhỏ theo metric thật.
+2. Savings Plans mua sau cùng.
+3. S3 đi qua VPC endpoint, tránh NAT.
 
-## 1. Đo trước
+## 1. Mở Cost Explorer trước khi tắt máy nào
 
-Gắn tag theo team và môi trường, xem Cost Explorer, đặt AWS Budgets để được báo sớm. Compute Optimizer gợi ý cỡ instance.
+Nhóm chi phí theo service rồi theo tag team và môi trường, bạn sẽ thấy khoản nào phình, của ai. AWS Budgets báo khi chi vượt mức. Compute Optimizer gợi ý cỡ instance.
 
-## 2. Giảm chi phí
+## 2. Dev chạy 60 giờ thay vì 168 giờ
 
-- Right-size, tắt dev và staging ngoài giờ.
-- Savings Plans hoặc Reserved cho tải nền ổn định. Spot cho batch và worker.
-- Dọn snapshot cũ, EBS không gắn, log không retention.
+Một tuần có 168 giờ. Dev và staging chỉ bật 12 giờ mỗi ngày làm việc là 60 giờ, bớt được khoảng 64% giờ máy. Dọn luôn snapshot cũ, EBS không gắn máy, log không đặt retention.
 
-## 3. Chi phí ẩn
+Production thì hạ cỡ máy theo CPU, memory thật. Khi tải nền đã ổn định mới mua Savings Plans hoặc Reserved. Batch và worker chạy lại được thì cho sang Spot.
 
-- **NAT gateway** tính theo giờ và theo mỗi GB đi qua. App ở private subnet kéo S3, ECR, DynamoDB qua NAT sẽ rất tốn: dùng **VPC endpoint**. Gateway endpoint của S3 và DynamoDB không tốn phí giờ. Interface endpoint (ECR, SQS, Secrets Manager) thì tính theo giờ và theo GB, nên chỉ đáng khi traffic đủ lớn.
-- Data transfer ra internet, giữa AZ và giữa region đều có phí.
+## 3. Tải file S3 mà trả tiền cho NAT
+
+App ở private subnet thường gọi S3 qua NAT gateway. NAT tính theo giờ và thêm từng GB đi qua, nên đọc càng nhiều càng tốn.
+
+Thêm gateway endpoint cho S3 và DynamoDB là traffic đi thẳng, không tốn phí giờ. ECR, SQS, Secrets Manager dùng interface endpoint, tính cả giờ lẫn GB nên chỉ đáng khi traffic lớn. Dữ liệu ra internet, sang AZ hay region khác cũng có phí.
 
 ## Câu hỏi nối tiếp
 
 - **Graviton là gì?** Instance ARM của AWS, thường rẻ hơn cho cùng hiệu năng; cần image arm64.
-- **Dev có cần NAT riêng?** Dùng chung một NAT cho dev, không cần mỗi AZ một cái.
-- **Bẫy:** mua Savings Plans trước khi right-size. Bạn cam kết trả tiền cho cỡ máy thừa.
+- **Dev có cần NAT ở mỗi AZ?** Không, một NAT dùng chung là đủ.
+- **Bẫy:** Mua Savings Plans trước rồi mới thu nhỏ máy thì vẫn trả đủ mức cam kết cho phần không còn dùng.

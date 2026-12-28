@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Target tracking** keeps a metric near a target (CPU 50%), so it's the default. **Step** adds more machines when the breach is large. **Scheduled** raises capacity before a known peak. Every policy **lags** a few minutes because new machines must boot.
+Target tracking keeps a metric near a target, such as CPU at 50%. Step adds more machines when the threshold is far exceeded. Scheduled raises capacity before a time you already know.
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,24 @@ flowchart TD
 2. Scheduled load: scale ahead.
 3. Set warm-up long enough for the JVM.
 
-## 1. Why is scaling slower than you think?
+## 1. Sale opens at 20:00, new machines help minutes later
 
-Like calling in staff once the café is full: the new hire needs 10 minutes to change. Alarms need a few data points, EC2 boots, the JVM starts, health checks pass. Total: 3–6 minutes.
+Traffic grows fivefold in two minutes, but the alarm needs a few data points before it fires. Then EC2 boots, the JVM starts and the health check passes, which usually adds up to 3–6 minutes. Target tracking and step both wait for the metric to rise, so both are late.
 
-## 2. The knobs
+If the sale opens at 20:00 every night, add a scheduled action that raises min at 19:45. Keep target tracking on for the ups and downs after that. For a daily or weekly cycle, predictive scaling learns from history and scales ahead.
 
-- **Instance warm-up**: time before a new machine's metrics count, so you don't pile on machines.
-- **Predictive scaling**: AWS learns daily and weekly cycles and scales ahead.
-- Keep **min** high enough for base load; scale in slower than you scale out.
+## 2. A machine that just started skews the metric
 
-## 3. How do you scale in safely?
+A starting JVM burns a lot of CPU. Count that, and the ASG thinks it is still short and launches more. Instance warm-up is the period when a new machine's metrics are left out, so make it longer than startup. Keep min high enough for the base load, and scale in more slowly than you scale out.
 
-- **Scale-in protection**: mark machines running long jobs so the ASG won't pick them. It only blocks scale-in: an unhealthy instance or a reclaimed Spot instance still goes away.
-- A terminate **lifecycle hook**: hold the machine a few minutes to finish work and ship logs.
-- ALB **deregistration delay** (default 300 s) lets in-flight requests finish.
+## 3. Removing a machine while a job is running
+
+For workers with long jobs, turn on scale-in protection so the ASG won't pick that machine. It only blocks scale-in: an unhealthy instance or a reclaimed Spot instance still goes away.
+
+A terminate lifecycle hook holds the machine for a few minutes to finish work and ship its last logs. For an API behind an ALB, the deregistration delay (300 seconds by default) waits for in-flight requests.
 
 ## Follow-up questions
 
-- **Scale on CPU or requests?** I/O-bound APIs: `RequestCountPerTarget`; queue workers: queue depth per instance.
-- **Spot in an ASG?** A mixed instances policy, several instance types, On-Demand for the base.
-- **Trap:** min = 1 and only target tracking, so one dead machine means a full outage.
+- **Scale on CPU or requests?** For an API that mostly waits on I/O, use `RequestCountPerTarget`; for queue workers, queue depth divided by instances.
+- **Spot in an ASG?** Use a mixed instances policy with several instance types, and keep the base On-Demand.
+- **Trap:** With min = 1 and only target tracking, losing that one machine takes the service down until its replacement is up.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The AWS CLI calls AWS APIs from the terminal. Sign in with **SSO** (`aws sso login`) or a **role**, never long-lived access keys. Always set **`--profile`** and **`--region`**, and check **who you are** before risky commands.
+The AWS CLI calls AWS APIs from the terminal. Sign in with SSO or a role and keep no long-lived access keys. Before a risky command, check which identity you are using.
 
 | Task | Command |
 |---|---|
@@ -41,9 +41,9 @@ The AWS CLI calls AWS APIs from the terminal. Sign in with **SSO** (`aws sso log
 2. Always name the profile and region.
 3. `--query` and `--output` filter results.
 
-## 1. How do you sign in?
+## 1. One sign-in each morning
 
-Like a temporary access badge: you swipe each morning, it expires on its own, and losing it does not hurt for long.
+An old-style access key sits in plain text in `~/.aws/credentials`, and anyone who copies that file can use it until somebody revokes it. With SSO your machine only holds temporary credentials that expire within hours.
 
 ```bash
 aws configure sso --profile prod     # once: SSO URL, account, role
@@ -51,9 +51,11 @@ aws sso login --profile prod         # daily: signs in through the browser
 aws sts get-caller-identity --profile prod
 ```
 
-On EC2 or in CI, use a role attached to the machine (or OIDC); no command needed.
+The third command prints the account and ARN in use, so a glance at the account number tells you whether this is the right environment. On EC2, attach a role to the machine; in CI, get a role through OIDC. Neither needs a sign-in.
 
-## 2. How do you filter output?
+## 2. Three columns out of a pile of JSON
+
+`describe-instances` returns a long list of fields for every machine. Usually you want the ID, the type and the state:
 
 ```bash
 aws ec2 describe-instances --profile prod --region ap-southeast-1 \
@@ -61,16 +63,14 @@ aws ec2 describe-instances --profile prod --region ap-southeast-1 \
   --output table
 ```
 
-`--query` uses JMESPath syntax and runs inside the CLI; no `jq` needed for simple cases.
+`--query` takes JMESPath syntax and filters inside the CLI, so simple jobs don't need `jq`.
 
-## 3. Which commands deserve care?
+## 3. Delete commands that never ask
 
-- `aws s3 sync --delete` removes target files missing from the source; run `--dryrun` first.
-- `aws s3 rm --recursive` does not ask twice.
-- `terminate-instances` and `delete-*`: check the profile once more.
+`aws s3 sync --delete` removes every target file the source doesn't have, so a mistyped source folder costs you data at the target. Run it with `--dryrun` first and read the list. `aws s3 rm --recursive` has `--dryrun` too, and doesn't ask either. Before `terminate-instances` or any `delete-*`, run `get-caller-identity` again with that same profile.
 
 ## Follow-up questions
 
 - **A long-lived key leaked?** Deactivate it in IAM now, check CloudTrail for what it did, then move fully to SSO.
-- **Default region?** `region` in the profile in `~/.aws/config`, or the `AWS_REGION` variable.
-- **Trap:** forgetting `--profile`, so the CLI uses a `default` profile that points at production.
+- **Where does the default region live?** `region` for the profile in `~/.aws/config`, or the `AWS_REGION` variable.
+- **Trap:** If the `default` profile points at production, the day you forget `--profile` your experiment runs straight on production.

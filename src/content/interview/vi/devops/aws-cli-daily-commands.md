@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-AWS CLI gọi API của AWS từ terminal. Đăng nhập bằng **SSO** hoặc **role**, không giữ access key lâu dài. Ghi rõ **`--profile`**, **`--region`**, và kiểm **mình là ai** trước lệnh nguy hiểm.
+AWS CLI gọi API của AWS từ terminal. Đăng nhập bằng SSO hoặc role, không giữ access key lâu dài. Trước lệnh nguy hiểm, xem lại mình đang là ai.
 
 | Việc | Lệnh |
 |---|---|
@@ -39,11 +39,11 @@ AWS CLI gọi API của AWS từ terminal. Đăng nhập bằng **SSO** hoặc *
 
 1. SSO hoặc role, không key lâu dài.
 2. Luôn ghi rõ profile và region.
-3. `--query` và `--output` để lọc kết quả.
+3. `--query`, `--output` để lọc kết quả.
 
-## 1. Đăng nhập thế nào?
+## 1. Mỗi sáng đăng nhập một lần
 
-Giống thẻ ra vào tạm: quẹt mỗi sáng, hết giờ tự hết hạn, mất thẻ cũng không sao lâu.
+Access key kiểu cũ nằm dạng chữ thường trong `~/.aws/credentials`, ai chép được file đó thì dùng được tới khi có người thu hồi. Với SSO, máy bạn chỉ giữ credential tạm, vài giờ là hết hạn.
 
 ```bash
 aws configure sso --profile prod     # một lần: hỏi URL SSO, account, role
@@ -51,9 +51,11 @@ aws sso login --profile prod         # mỗi ngày: mở trình duyệt đăng n
 aws sts get-caller-identity --profile prod
 ```
 
-Trên EC2 hoặc CI thì dùng role gắn vào máy (hoặc OIDC), không cần lệnh nào.
+Lệnh thứ ba in ra account và ARN đang dùng, liếc số account là biết đúng môi trường chưa. Trên EC2 thì gắn role vào máy, còn CI thì lấy role qua OIDC, khỏi cần đăng nhập.
 
-## 2. Lọc kết quả thế nào?
+## 2. Lấy ba cột từ một đống JSON
+
+`describe-instances` trả về rất nhiều trường cho mỗi máy. Thường bạn chỉ cần ID, loại máy và trạng thái:
 
 ```bash
 aws ec2 describe-instances --profile prod --region ap-southeast-1 \
@@ -61,16 +63,14 @@ aws ec2 describe-instances --profile prod --region ap-southeast-1 \
   --output table
 ```
 
-`--query` dùng cú pháp JMESPath, chạy ngay trong CLI; khỏi cần `jq` cho việc đơn giản.
+`--query` dùng cú pháp JMESPath và lọc ngay trong CLI, nên việc đơn giản thì khỏi cần `jq`.
 
-## 3. Lệnh nào cần cẩn thận?
+## 3. Những lệnh xoá không hỏi lại
 
-- `aws s3 sync --delete` xoá file đích không có ở nguồn; chạy `--dryrun` trước.
-- `aws s3 rm --recursive` không hỏi lại.
-- Lệnh `terminate-instances`, `delete-*`: kiểm profile một lần nữa.
+`aws s3 sync --delete` xoá mọi file ở đích mà nguồn không có, nên gõ nhầm nguồn là mất dữ liệu. Chạy với `--dryrun` trước để xem danh sách, `aws s3 rm --recursive` cũng vậy. Trước `terminate-instances` hay các lệnh `delete-*`, chạy lại `get-caller-identity` với đúng profile đó.
 
 ## Câu hỏi nối tiếp
 
-- **Key lâu dài bị lộ thì sao?** Vô hiệu ngay trong IAM, xem CloudTrail nó đã làm gì, rồi chuyển hẳn sang SSO.
-- **Đặt region mặc định?** `region` trong profile ở `~/.aws/config`, hoặc biến `AWS_REGION`.
-- **Bẫy:** quên `--profile`, CLI dùng profile `default` trỏ vào production.
+- **Key lâu dài bị lộ thì sao?** Vô hiệu nó ngay trong IAM, xem CloudTrail nó đã làm gì, rồi chuyển hẳn sang SSO.
+- **Đặt region mặc định ở đâu?** `region` của profile trong `~/.aws/config`, hoặc biến `AWS_REGION`.
+- **Bẫy:** Để profile `default` trỏ vào production thì hôm nào quên gõ `--profile`, lệnh thử nghiệm chạy thẳng lên production.

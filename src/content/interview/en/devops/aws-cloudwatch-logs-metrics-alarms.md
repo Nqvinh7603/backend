@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-CloudWatch is where AWS collects your logs and measurements, and raises an alert when something is wrong. **Logs** are text, **metrics** are numbers, an **alarm** watches a metric.
+CloudWatch collects logs and measurements from your AWS systems. Logs are text, metrics are numbers over time, and an alarm watches a metric and notifies you when it crosses a threshold.
 
 ```mermaid
 flowchart LR
@@ -36,28 +36,28 @@ flowchart LR
 
 **3 points to say:**
 
-1. The app logs to stdout, an agent ships it to Logs.
-2. Metrics come built in (CPU) or custom (Micrometer).
-3. An alarm notifies through SNS to email or Slack.
+1. The app writes stdout, an agent ships it to Logs.
+2. Metrics are built in or sent by you.
+3. Alarms notify through SNS.
 
-## 1. Logs
+## 1. Finding one failed order in Logs
 
-- A log group per app, a log stream per instance or task.
-- Retention defaults to never expire: set it, since you pay by storage.
-- **Logs Insights** queries logs, for example filtering by `traceId`.
+A customer reports a failed order and you have the `traceId` from the response. An app usually has one log group, and each instance or task writes its own log stream inside it. Open Logs Insights on that group, filter by `traceId`, and you get the lines of that one request whichever machine it ran on.
 
-## 2. Metrics
+A new log group keeps logs forever. Storage is billed by size, so set retention when you create it.
 
-- Built in: EC2 CPU, ALB request count and 5xx.
-- Memory is not built in; it needs the CloudWatch agent.
-- Your own numbers (orders per minute) come from Micrometer.
+## 2. Which numbers you get and which you send
 
-## 3. Alarms
+EC2 CPU, ALB request count and ALB 5xx count are there already. EC2 memory isn't; you need the CloudWatch agent to see it. Business numbers, such as orders per minute, are sent by the app through Micrometer.
 
-Set a threshold with consecutive data points to avoid flapping. States: OK, ALARM, INSUFFICIENT_DATA. A sparse metric such as 5xx only has points when errors happen: set `TreatMissingData` to `notBreaching`, or the alarm sits in INSUFFICIENT_DATA or never returns to OK.
+## 3. A 5xx alarm stuck in INSUFFICIENT_DATA
+
+An alarm is in one of three states: OK, ALARM or INSUFFICIENT_DATA. Pair the threshold with a number of consecutive points, for example 5 one-minute points, so a single blip wakes nobody.
+
+The ALB's 5xx metric only has points when errors happen. While all is well there is no data, so the alarm sits in INSUFFICIENT_DATA or never returns to OK. Set `TreatMissingData` to `notBreaching` to treat those gaps as normal.
 
 ## Follow-up questions
 
-- **Tracing a request across services?** X-Ray or OpenTelemetry.
-- **Why do logs cost so much?** You pay per GB ingested, so avoid DEBUG in production.
-- **Trap:** a CPU alarm only, with no 5xx or latency alarm. Low CPU can still mean a broken app.
+- **Following a request across services?** Use X-Ray or OpenTelemetry.
+- **Why do logs cost so much?** Mostly the GB ingested, so keep DEBUG off in production.
+- **Trap:** With only a CPU alarm, a hung DB can fail requests in bulk while CPU stays low, and nobody is told. Add 5xx and latency alarms.

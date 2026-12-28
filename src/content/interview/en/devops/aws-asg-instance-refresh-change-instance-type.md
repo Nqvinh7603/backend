@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Create a **new launch template version** with the new type, then run an **instance refresh**: the ASG replaces instances gradually, new ones must pass the **ALB health check**, old ones are **drained** before they stop.
+Create a new launch template version with the new type, then run an instance refresh. An old instance is drained and stopped only after a new one passes the ALB health check.
 
 ```mermaid
 flowchart TD
@@ -42,7 +42,9 @@ flowchart TD
 2. Replace gradually, keep enough healthy instances.
 3. Draining plus graceful shutdown.
 
-## 1. The commands
+## 1. Moving four `order-api` instances to m7i.large
+
+The first command copies launch template version 3 into a new version (4 here) where only the instance type differs. The second tells the ASG to replace its instances using that version.
 
 ```bash
 aws ec2 create-launch-template-version --launch-template-id lt-0abc \
@@ -52,25 +54,22 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-`MaxHealthyPercentage` above 100 launches new instances first and terminates old ones after, so capacity never drops during the swap.
+With 4 instances, a 150% max lets the group run up to 6 for a while, and a 100% min keeps 4 healthy throughout. New instances come up before old ones go, so capacity doesn't dip.
 
-## 2. Not dropping requests
+## 2. Where requests get dropped
 
-Like a shift change: the new person arrives and takes over before the old one goes home.
+By default the ASG only checks that the EC2 instance is alive, so switch it to the ELB health check type and it will know whether the app answers. Set `InstanceWarmup` longer than the JVM takes to start.
 
-- The ASG uses the **ELB** health check type, not only EC2 status.
-- `InstanceWarmup` is longer than the JVM startup time.
-- The target group's **deregistration delay** (300 seconds by default) lets in-flight requests finish.
-- Spring Boot: `server.shutdown=graceful`.
+On the way out, the target group's deregistration delay (300 seconds by default) waits for in-flight requests. Spring Boot has to stop cleanly too: `server.shutdown=graceful` is the default since 3.4, and older versions need it set.
 
-## 3. It fails halfway?
+## 3. When the new instances won't come up
 
-- `AutoRollback: true` (with CloudWatch alarms if you want) goes back to the old launch template. Rollback is not supported when the ASG uses the `$Latest` or `$Default` version.
-- `CheckpointPercentages` pauses at 25% so you can check metrics before going on.
-- Moving to Graviton (ARM) needs an ARM AMI: change the AMI in the launch template too.
+`AutoRollback: true` returns the group to its old configuration if the refresh fails, and you can tie it to CloudWatch alarms. It doesn't work when the ASG uses the `$Latest` or `$Default` version.
+
+To check metrics midway, set `CheckpointPercentages` to 25%, which pauses after the first of the 4 instances. Moving to Graviton (ARM) needs an ARM AMI too.
 
 ## Follow-up questions
 
-- **Only one EC2 instance, no ASG?** You can't change the type without a stop; see [resizing a single EC2 instance](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/).
-- **The ASG has min = max = 1?** Set `MinHealthyPercentage` to 100 and an explicit `MaxHealthyPercentage`: the ASG launches the new instance first, briefly going over the group's max. Leave max healthy out and the only instance is terminated first.
-- **Trap:** editing the launch template but not pointing the ASG at the new version (or `$Latest`): the refresh relaunches the old type.
+- **Only one EC2 instance, no ASG?** It has to stop before the type can change; see [resizing a single EC2 instance](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/).
+- **The ASG has min = max = 1?** Set `MinHealthyPercentage` to 100 and an explicit `MaxHealthyPercentage`: the new instance launches first, briefly going over the group's max. Leave max healthy out and the only instance is terminated first.
+- **Trap:** If you edit the launch template but the ASG still points at the old version, the refresh runs all the way through and rebuilds the old type.

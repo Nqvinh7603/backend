@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-A bill grows because you pay for things that run but nobody uses. Cut in this order: remove the waste, shrink to fit, and only then commit long term.
+Turn off what nobody uses, shrink machines to fit, and only then commit long term. Look at the NAT gateway separately, because it charges for every GB.
 
 | Lever | Fits when |
 |---|---|
@@ -34,27 +34,28 @@ A bill grows because you pay for things that run but nobody uses. Cut in this or
 
 **3 points to say:**
 
-1. Measure first, right-size from real metrics.
-2. Buy Savings Plans after shrinking.
-3. NAT gateway and data transfer are billed per GB.
+1. Measure first, shrink from real metrics.
+2. Buy Savings Plans last.
+3. Send S3 traffic through a VPC endpoint, around the NAT.
 
-## 1. Measure first
+## 1. Open Cost Explorer before turning anything off
 
-Tag by team and environment, read Cost Explorer, set AWS Budgets for early warning. Compute Optimizer suggests instance sizes.
+Group cost by service, then by team and environment tags, and you can see which item is growing and whose it is. AWS Budgets alerts you when spending passes a limit. Compute Optimizer suggests instance sizes.
 
-## 2. Cutting cost
+## 2. Dev running 60 hours instead of 168
 
-- Right-size, and shut down dev and staging outside working hours.
-- Savings Plans or Reserved for steady baseline load. Spot for batch and workers.
-- Clean old snapshots, unattached EBS volumes and logs without retention.
+A week has 168 hours. Dev and staging switched on for 12 hours each working day run for 60, which cuts about 64% of instance hours. Clean up old snapshots, unattached EBS volumes and log groups without retention while you're there.
 
-## 3. Hidden costs
+In production, size machines from real CPU and memory use. Once the base load is steady, buy Savings Plans or Reserved. Batch jobs and workers that can be rerun go on Spot.
 
-- **NAT gateway** bills per hour and per GB through it. An app in a private subnet pulling S3, ECR or DynamoDB through NAT gets very expensive: use **VPC endpoints**. Gateway endpoints for S3 and DynamoDB have no hourly fee. Interface endpoints (ECR, SQS, Secrets Manager) bill per hour and per GB, so they only pay off with enough traffic.
-- Data transfer to the internet, across AZs and across regions is also billed.
+## 3. Paying the NAT to download from S3
+
+An app in a private subnet usually reaches S3 through the NAT gateway. The NAT bills per hour plus every GB that passes, so an app that reads many files keeps pushing this item up.
+
+Add a gateway endpoint for S3 and DynamoDB and that traffic goes direct, with no hourly fee. ECR, SQS and Secrets Manager use interface endpoints, billed per hour and per GB, so they only pay off with enough traffic. Data going to the internet, another AZ or another region is billed too.
 
 ## Follow-up questions
 
 - **What is Graviton?** AWS's ARM instances, usually cheaper for the same performance; you need arm64 images.
-- **Does dev need its own NAT per AZ?** No, one shared NAT is enough for dev.
-- **Trap:** buying Savings Plans before right-sizing. You commit to paying for oversized machines.
+- **Does dev need a NAT in every AZ?** No, one shared NAT is enough.
+- **Trap:** Buy Savings Plans first and shrink the machines later, and you still pay the full commitment for capacity you no longer use.

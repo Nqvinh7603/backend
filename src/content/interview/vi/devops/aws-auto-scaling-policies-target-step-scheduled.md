@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Target tracking** giữ metric quanh mức đích (CPU 50%): mặc định. **Step** thêm nhiều máy khi vượt ngưỡng xa. **Scheduled** nâng số máy trước giờ cao điểm. Cách nào cũng **trễ** vài phút.
+Target tracking giữ metric quanh mức đích, ví dụ CPU 50%. Step thêm nhiều máy khi vượt xa ngưỡng. Scheduled nâng số máy trước giờ đã biết.
 
 ```mermaid
 flowchart TD
@@ -41,24 +41,24 @@ flowchart TD
 2. Tải theo lịch thì scale trước.
 3. Đặt warm-up đủ dài cho JVM.
 
-## 1. Vì sao scale chậm hơn bạn nghĩ?
+## 1. 20:00 mở bán, vài phút sau máy mới mới nhận khách
 
-Như gọi thêm nhân viên khi quán đã đông: người mới mất 10 phút thay đồng phục. Alarm cần vài điểm dữ liệu, EC2 boot, JVM khởi động, health check pass. Tổng 3–6 phút.
+Traffic gấp năm trong hai phút, nhưng alarm phải gom vài điểm dữ liệu mới kêu. Sau đó EC2 boot, JVM khởi động, health check đạt, cộng lại thường mất 3–6 phút. Target tracking và step đều chờ metric tăng nên cùng trễ.
 
-## 2. Các núm chỉnh
+Đợt sale tối nào cũng mở lúc 20:00 thì đặt scheduled action nâng min lên từ 19:45. Target tracking vẫn bật để lo phần sau. Tải lặp theo ngày, tuần thì predictive scaling tự học rồi nâng trước.
 
-- **Instance warm-up**: thời gian chưa tính metric của máy mới, tránh thêm máy dồn dập.
-- **Predictive scaling**: AWS học chu kỳ ngày, tuần và scale trước.
-- Giữ **min** đủ gánh tải nền; scale-in chậm hơn scale-out.
+## 2. Máy vừa lên đã làm lệch số đo
 
-## 3. Scale-in an toàn thế nào?
+JVM lúc khởi động ăn nhiều CPU. Tính luôn số đó thì ASG tưởng còn thiếu và gọi thêm máy nữa. Instance warm-up là khoảng thời gian metric của máy mới chưa được tính, nên đặt nó dài hơn lúc khởi động. Min thì giữ đủ gánh tải nền, và cho scale-in chậm hơn scale-out.
 
-- **Scale-in protection**: đánh dấu máy đang chạy job dài, ASG không chọn để tắt. Chỉ chặn scale-in: máy unhealthy hay Spot bị thu hồi vẫn mất.
-- **Lifecycle hook** khi terminate: giữ máy vài phút để xong job, đẩy log.
-- ALB **deregistration delay** (mặc định 300 s) cho request dở chạy xong.
+## 3. Bớt máy khi job còn chạy dở
+
+Worker đang chạy job dài thì bật scale-in protection để ASG không chọn máy đó. Nó chỉ chặn scale-in: máy unhealthy hay Spot bị thu hồi vẫn mất.
+
+Lifecycle hook lúc terminate giữ máy lại vài phút để xong việc và đẩy nốt log. Với API sau ALB, deregistration delay (mặc định 300 giây) chờ request dở chạy xong.
 
 ## Câu hỏi nối tiếp
 
-- **Scale theo CPU hay request?** API I/O-bound: `RequestCountPerTarget`; worker hàng đợi: độ dài queue chia số máy.
-- **Spot trong ASG?** Mixed instances policy, nhiều loại máy, giữ phần nền On-Demand.
-- **Bẫy:** min = 1 và chỉ dựa target tracking, máy duy nhất sập là đứng hẳn.
+- **Scale theo CPU hay request?** API chủ yếu chờ I/O thì dùng `RequestCountPerTarget`; worker thì lấy độ dài queue chia số máy.
+- **Spot trong ASG?** Dùng mixed instances policy với nhiều loại máy, phần nền để On-Demand.
+- **Bẫy:** Để min = 1 rồi trông vào target tracking thì máy duy nhất sập là dịch vụ đứng hẳn.
