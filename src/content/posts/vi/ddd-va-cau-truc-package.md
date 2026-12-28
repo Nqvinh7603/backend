@@ -17,25 +17,25 @@ Chia package theo nghiệp vụ trước, còn các tầng kỹ thuật để b�
 :::
 
 ::::sheet
-### Chia package theo tầng hay tính năng
-Chia theo tầng dễ bắt đầu nhưng không giấu được gì. Chia theo **tính năng** giữ mỗi thay đổi nghiệp vụ trong một package, class nội bộ để **package-private**.
+### Chia package theo tầng hay theo tính năng
+Chia theo tầng dễ bắt đầu nhưng buộc hầu hết class phải `public`. Chia theo tính năng thì một thay đổi nghiệp vụ thường chỉ sửa trong một package.
 
 | Cách chia | Được | Mất |
 | --- | --- | --- |
-| Theo tầng | Đơn giản, hợp CRUD nhỏ | Mọi class `public`, sửa rải 4–5 package |
-| Theo tính năng | Đóng gói, dễ tách service | Phải chọn đúng ranh giới |
-| Tính năng ngoài, tầng trong | Mặc định cho backend có nghiệp vụ | Cần chỗ cho đồ dùng chung |
+| Theo tầng | Đơn giản, hợp CRUD nhỏ | Một thay đổi phải sửa ở mọi tầng |
+| Theo tính năng | Ẩn class nội bộ, dễ tách service | Phải chọn đúng ranh giới |
+| Tính năng ngoài, tầng trong | Hợp với backend nhiều nghiệp vụ | Cần package cho code dùng chung |
 
-### Bounded context
-**Bounded context** là vùng mà mỗi từ có đúng một nghĩa và có model riêng. Hai context nói chuyện qua API công khai hoặc sự kiện, kèm **anti-corruption layer** dịch mô hình.
+### Bounded context và anti-corruption layer
+**Bounded context** là vùng nghiệp vụ mà mỗi từ có đúng một nghĩa. Hai context trao đổi qua API hoặc sự kiện, và bên nhận đổi dữ liệu sang model của mình ở **anti-corruption layer**.
 
-- Bán vé: `Booking` có hành khách và giá
-- Khai thác chuyến bay: `SeatHold` trên sơ đồ ghế
-- Kế toán: `Receivable`, một khoản phải thu
-- Liên kết nhau bằng `bookingId` và sự kiện
+- Bán vé dùng `Booking`, có hành khách và giá
+- Khai thác chuyến bay dùng `SeatHold`, lưu ghế đang giữ
+- Kế toán dùng `Receivable`, là khoản phải thu
+- Ba model liên kết bằng `bookingId` và sự kiện
 
 ### Entity và value object
-**Entity** có ID và vòng đời, `equals` theo ID. **Value object** chỉ có giá trị, immutable; Java `record` hợp nhất.
+Entity có vòng đời và so sánh bằng ID. Value object chỉ có giá trị, không đổi sau khi tạo, nên viết bằng `record`.
 
 ```java
 public record Money(BigDecimal amount,
@@ -47,16 +47,16 @@ public record Money(BigDecimal amount,
 }
 ```
 
-### Thiết kế aggregate
-**Aggregate** là cụm object giữ một invariant nghiệp vụ, mọi truy cập đi qua **root**. `Flight` chứa 180 ghế thì hai khách giữ hai ghế khác vẫn tranh một lock.
+### Thiết kế aggregate nhỏ
+**Aggregate** là cụm object phải luôn đúng luật cùng nhau, và mọi thay đổi đi qua **aggregate root**. Nếu `Flight` chứa cả 180 ghế, hai khách giữ hai ghế khác nhau vẫn tranh một lock.
 
-- Thiết kế nhỏ, chỉ đủ giữ invariant
+- Aggregate chỉ chứa dữ liệu mà luật cần
 - Tham chiếu aggregate khác bằng ID
-- Một transaction sửa một aggregate
-- Không `setStatus()`: dùng method tên nghiệp vụ như `confirm()`
+- Một transaction chỉ sửa một aggregate
+- Dùng method tên nghiệp vụ như `confirm()` thay cho `setStatus()`
 
-### Các tầng của DDD
-Bốn tầng tách luật nghiệp vụ khỏi kỹ thuật. **Domain ở tâm**, không phụ thuộc gì; interface repository nằm ở domain, cài đặt ở infrastructure.
+### Bốn tầng trong DDD
+Domain chứa luật nghiệp vụ và không phụ thuộc tầng nào. Interface repository nằm ở domain, còn phần cài đặt nằm ở infrastructure.
 
 ```mermaid
 flowchart TD
@@ -66,43 +66,43 @@ flowchart TD
   INF --> APP
 ```
 
-### Luật nằm ở đâu
-**Application service** chỉ điều phối: nạp, gọi domain, lưu, phát sự kiện. Thấy `if` về luật ở đây là luật đặt sai chỗ.
+### Đặt luật nghiệp vụ trong domain
+Application service chỉ nạp dữ liệu, gọi domain, lưu và phát sự kiện. Câu `if` kiểm tra luật nghiệp vụ phải nằm ở domain.
 
 | Thành phần | Giữ gì | Ví dụ |
 | --- | --- | --- |
 | Aggregate | Luật của chính nó | `Booking.confirm()` |
-| Domain service | Luật không thuộc riêng ai | `FarePolicy` |
-| Application service | Transaction, điều phối | `HoldSeatsService` |
+| Domain service | Luật cần nhiều object | `FarePolicy` |
+| Application service | Transaction, thứ tự các bước | `BookingService` |
 
 ### Ghi nhớ
-- Tính năng ở cấp cao nhất, tầng bên trong.
-- Một từ một nghĩa trong mỗi bounded context.
-- Aggregate nhỏ, tham chiếu bằng ID.
+- Chia package theo tính năng trước, theo tầng sau.
+- Trong một bounded context, mỗi từ chỉ có một nghĩa.
+- Giữ aggregate nhỏ, tham chiếu nhau bằng ID.
 - Kiểm tra ranh giới bằng ArchUnit trong CI.
 ### Điểm phỏng vấn
-- Entity khác value object? → Entity có ID, value object so bằng giá trị.
-- Aggregate to có vấn đề gì? → Lock contention, nạp hàng nghìn dòng.
-- Hai context gọi nhau thế nào? → API công khai hoặc sự kiện, qua anti-corruption layer.
+- Entity khác value object thế nào? → Entity so sánh bằng ID, value object so sánh bằng giá trị.
+- Aggregate to có vấn đề gì? → Nhiều request tranh một lock, lần nào cũng nạp cả cụm.
+- Hai context gọi nhau thế nào? → Qua API công khai hoặc sự kiện, có anti-corruption layer.
 ### Lỗi thường gặp
-- Một model `Booking` dùng chung mọi bộ phận thành God class.
-- Đọc sơ đồ bốn tầng theo nghĩa đen: domain phụ thuộc infrastructure.
-- Giữ ghế ở context khác, lưu booking lỗi: ghế bị giữ mồ côi.
+- Mọi bộ phận dùng chung model `Booking`, khiến nó thành God class.
+- Hiểu sai sơ đồ bốn tầng nên để domain phụ thuộc infrastructure.
+- Giữ ghế xong nhưng lưu booking lỗi, nên ghế bị giữ mà không có booking.
 ::::
 
 Codebase đặt vé máy bay chia thành bốn package: `controller`, `service`, `repository`, `entity`. Trong `entity` có class `Booking` với 60 field. Bên bán vé dùng phần hành khách và giá, bên khai thác chuyến bay dùng phần giữ ghế, kế toán dùng khoản phải thu. Mở một booking bất kỳ ra thì chừng nửa số field là null.
 
-Thêm mã giảm giá phải chạm 5 package. Rồi một PR của kế toán, chẳng liên quan gì tới ghế, làm hỏng luồng giữ ghế.
+Thêm mã giảm giá phải sửa ở cả bốn package. Rồi một PR của kế toán, chẳng liên quan gì tới ghế, làm hỏng luồng giữ ghế.
 
-## Ba bộ phận, ba nghĩa của chữ booking
+## Bounded context cho mỗi bộ phận một model booking riêng
 
-Ngồi nghe họ nói chuyện là thấy. Với người bán vé, "booking này có ba khách". Với người khai thác, "booking này giữ ghế 12A tới 10 giờ". Với kế toán, "booking này chưa thu tiền". Một class không thể vừa lòng cả ba, nên nó phình ra tới 60 field.
+Ba bộ phận cùng nói "booking" nhưng hiểu theo ba nghĩa. Với người bán vé, "booking này có ba khách". Với người khai thác, "booking này giữ ghế 12A tới 10 giờ". Với kế toán, "booking này chưa thu tiền". Một class phải chứa dữ liệu cho cả ba nghĩa, nên nó tăng dần tới 60 field.
 
-DDD (Domain-Driven Design) gọi vùng mà mỗi từ chỉ có một nghĩa là bounded context. Mỗi vùng có model của nó: `Booking`, `SeatHold`, `Receivable`, nối với nhau bằng `bookingId`. Vùng này cần biết chuyện bên kia thì gọi interface công khai của họ, hoặc nghe sự kiện như `BookingConfirmed`. Phía nhận có một lớp mỏng dịch dữ liệu sang kiểu của mình, gọi là anti-corruption layer, để bên kia đổi model thì chỉ lớp đó phải sửa.
+DDD (Domain-Driven Design) gọi vùng mà mỗi từ chỉ có một nghĩa là bounded context. Mỗi vùng có model của nó: `Booking`, `SeatHold`, `Receivable`, nối với nhau bằng `bookingId`. Vùng này cần dữ liệu của vùng kia thì gọi interface công khai của vùng đó, hoặc nghe sự kiện như `BookingConfirmed`. Phía nhận có một lớp mỏng đổi dữ liệu sang kiểu của mình, gọi là anti-corruption layer, để bên kia đổi model thì chỉ lớp đó phải sửa.
 
-Chưa biết cắt ở đâu thì mời các bên vào một phòng, dán từng sự kiện nghiệp vụ lên tường theo thứ tự thời gian. Buổi đó gọi là event storming. Chỗ nào hai người dùng chung một từ mà cãi nhau về nghĩa, thường đó là đường cắt.
+Chưa biết đặt ranh giới ở đâu thì mời các bộ phận họp chung, dán từng sự kiện nghiệp vụ lên tường theo thứ tự thời gian. Buổi họp đó gọi là event storming. Chỗ nào hai người dùng chung một từ nhưng hiểu khác nghĩa thì thường đó là ranh giới giữa hai context.
 
-## Mở thư mục ra thấy nghiệp vụ
+## Chia package theo nghiệp vụ, các tầng nằm bên trong
 
 ```text
 flightbooking/
@@ -114,11 +114,11 @@ flightbooking/
   accounting/       kế toán: Receivable
 ```
 
-Mã giảm giá giờ nằm gọn trong `booking/`, và PR của kế toán khó mà chạm tới ghế. Class nào chỉ dùng trong package của nó thì bỏ chữ `public`. Có điều Java coi `booking.domain` và `booking.application` là hai package khác nhau, nên class dùng qua lại giữa chúng vẫn phải `public`, và về lý thuyết `accounting` import được. Chỗ hở đó để ArchUnit canh trong CI: `domain` không import Spring hay JPA, context này không import phần bên trong của context kia.
+Mã giảm giá giờ nằm gọn trong `booking/`, và PR của kế toán không phải sửa tới code giữ ghế. Class nào chỉ dùng trong package của nó thì bỏ chữ `public`. Có điều Java coi `booking.domain` và `booking.application` là hai package khác nhau, nên class dùng qua lại giữa chúng vẫn phải `public`, và về lý thuyết `accounting` import được. Trình biên dịch không chặn việc này, nên hãy viết luật bằng ArchUnit và chạy trong CI: `domain` không import Spring hay JPA, context này không import phần bên trong của context kia.
 
-App vài màn hình CRUD thì chia theo tầng vẫn ổn, khoan dựng cả bộ này.
+App chỉ có vài màn hình CRUD thì chia theo tầng vẫn ổn, chưa cần tới cấu trúc này.
 
-## Luật giữ ghế ở trong Booking
+## Aggregate Booking tự kiểm tra luật giữ ghế
 
 Nghiệp vụ nói "giữ ghế 10 phút rồi hết hạn". Code nên đọc lên gần giống vậy:
 
@@ -143,36 +143,36 @@ public class Booking {                                    // aggregate root
 }
 ```
 
-Không có `setStatus()`. Muốn xác nhận thì gọi `confirm`, và nó tự xem còn hạn không, dù ai gọi. `BookingService` ở ngoài chỉ nạp, gọi, lưu; thấy ở đó một câu `if` về luật thì chuyển nó vào trong. Luật cần nhiều object cùng lúc, như cách tính giá vé, thì để trong một class riêng là `FarePolicy`.
+Không có `setStatus()`. Muốn xác nhận thì gọi `confirm`, và method này luôn tự kiểm tra còn hạn giữ ghế hay không, dù được gọi từ đâu. `BookingService` ở ngoài chỉ nạp booking, gọi method và lưu lại. Nếu ở đó có câu `if` kiểm tra luật nghiệp vụ thì chuyển nó vào `Booking`. Luật cần nhiều object cùng lúc, như cách tính giá vé, thì để trong một class riêng là `FarePolicy`.
 
 `Booking` có ID và có vòng đời, DDD gọi là entity. `SeatNo` hay `Money` chỉ có giá trị, hai cái bằng nhau là thay được cho nhau, gọi là value object và viết bằng `record` rất hợp.
 
-`Booking` cùng các `Ticket` bên trong làm thành một aggregate: muốn sửa gì cũng đi qua `Booking`, và một transaction chỉ sửa một aggregate. Để ý field `flight` chỉ giữ ID của chuyến bay. Kéo cả object `Flight` vào thì tiện lúc viết, tới giờ mở bán mới thấy giá phải trả, như ở bài tập đầu tiên.
+`Booking` cùng các `Ticket` bên trong làm thành một aggregate: muốn sửa gì cũng đi qua `Booking`, và một transaction chỉ sửa một aggregate. Để ý field `flight` chỉ giữ ID của chuyến bay. Giữ cả object `Flight` thì tiện lúc viết code, nhưng khi nhiều người đặt cùng lúc thì họ tranh nhau một khoá, như ở Bài 1.
 
 Chuyện tầng nào được import tầng nào, [phần 1](https://steelreed.com/posts/kien-truc-layered-hexagonal-clean/) nói kỹ hơn.
 
 ## Bài tập
 
-### Bài 1: Duyệt aggregate `Flight`
+### Bài 1: Thiết kế lại aggregate `Flight` chứa 180 ghế
 
 AI thiết kế `Flight` làm aggregate root, chứa `List<Seat>` (180 ghế) và method `book(seatNo, passenger)`, kèm câu "đúng DDD: mọi thay đổi đi qua root". Giờ mở bán, 300 người cùng đặt một chuyến. Chuyện gì xảy ra, và bạn thiết kế lại thế nào?
 
 ::::deep[Lời giải Bài 1]
 Mỗi lượt đặt nạp cả 180 ghế, sửa một ghế, rồi lưu cả aggregate dưới một version. 300 người tranh nhau một khoá: dùng optimistic lock thì hầu hết thất bại, dùng pessimistic lock thì xếp hàng.
 
-Aggregate chỉ cần ôm đúng phần phải luôn nhất quán ngay lập tức. "Một ghế một người" là luật của từng ghế, không liên quan tới 179 ghế còn lại.
+Aggregate chỉ cần chứa phần dữ liệu phải nhất quán ngay trong một transaction. "Một ghế một người" là luật của từng ghế, không liên quan tới 179 ghế còn lại.
 
 Thiết kế khác: `Booking` là aggregate. Mỗi ghế là một dòng trong bảng `seat_availability`, giữ bằng câu UPDATE có điều kiện. `Flight` chỉ còn lịch bay và sức chứa. Luật "không bán quá sức chứa" giữ bằng một bộ đếm có điều kiện, khỏi nạp danh sách ghế.
 ::::
 
-### Bài 2: Chọn model cho ba bộ phận
+### Bài 2: Chọn một model `Booking` chung hay ba model riêng
 
 Bán vé, khai thác chuyến bay và kế toán đều cần "booking". AI đưa hai phương án: (A) một entity `Booking` dùng chung, cần gì thêm field nấy; (B) ba model `Booking`, `SeatHold`, `Receivable` ở ba context, nối bằng `bookingId` và sự kiện. Bạn chọn cái nào, và khi nào thì đổi ý?
 
 ::::deep[Lời giải Bài 2]
 Chọn B. Mỗi bộ phận hiểu "booking" một kiểu, nên model chung sẽ thành class mà team nào cũng sửa và ai sửa cũng có thể làm hỏng việc của người khác. Với B, kế toán nghe `BookingConfirmed` để tạo `Receivable`, không đụng tới code bán vé.
 
-Chọn A khi hệ thống còn nhỏ, một team, nghiệp vụ chưa tách nhau: ba model cộng sự kiện lúc đó tốn hơn là được. Khi bắt đầu thấy field null tuỳ người dùng, và PR của team này làm hỏng luồng của team kia, thì tách.
+Chọn A khi hệ thống còn nhỏ, một team, nghiệp vụ chưa tách nhau: lúc đó công sức cho ba model và sự kiện lớn hơn lợi ích. Khi bắt đầu thấy field null tuỳ người dùng, và PR của team này làm hỏng luồng của team kia, thì tách.
 ::::
 
 ## Từ vựng tiếng Anh
