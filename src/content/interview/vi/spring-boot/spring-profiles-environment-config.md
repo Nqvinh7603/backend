@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Profile** là tên một môi trường (`dev`, `prod`). Boot đọc `application.yml` trước, rồi `application-{profile}.yml` của profile đang bật **ghi đè** lên. Bật bằng `spring.profiles.active`.
+Profile là tên một môi trường, như `dev` hay `prod`. Boot đọc `application.yml` trước, rồi lấy `application-{profile}.yml` của profile đang bật ghi đè lên. Bật bằng `spring.profiles.active`.
 
 | File | Được đọc khi |
 |---|---|
@@ -38,18 +38,26 @@ quiz:
 2. File profile ghi đè key trùng của file chung.
 3. Bật bằng `spring.profiles.active` hoặc biến môi trường.
 
-## 1. Bật profile bằng cách nào?
+## 1. Bật profile `prod` và kiểm lại trong log
+
+Dòng log `No active profile set, falling back to 1 default profile: "default"` trên server prod nghĩa là app đang chạy mà không đọc `application-prod.yml`. Truyền tên profile bằng một trong hai cách:
 
 ```bash
 java -jar app.jar --spring.profiles.active=prod
 export SPRING_PROFILES_ACTIVE=prod
 ```
 
-Không bật gì thì Spring dùng profile tên `default`.
+Chạy đúng thì log đổi thành `The following 1 profile is active: "prod"`. Với Docker hay Kubernetes, biến môi trường tiện hơn vì cùng một image dùng được cho mọi môi trường.
 
-## 2. `@Profile` dùng để làm gì?
+## 2. `application-prod.yml` chỉ chứa key cần khác
 
-Bean chỉ được tạo khi profile khớp.
+File chung có `server.port: 8080` và `app.name: shop`, file prod chỉ có `server.port: 80`. Bật `prod` thì app chạy ở port 80 và `app.name` vẫn là `shop`. Vì vậy đừng chép cả file chung sang từng môi trường, sau này sửa một chỗ sẽ quên chỗ kia.
+
+Password thì không commit vào file nào cả. Để `${DB_PASSWORD}` trong file, giá trị truyền qua biến môi trường hoặc secret manager.
+
+## 3. `@Profile` đổi bean theo môi trường
+
+Có lúc cần khác cả code, ví dụ máy dev không được gửi email thật:
 
 ```java
 @Service @Profile("dev")
@@ -59,12 +67,10 @@ class FakeEmailSender implements EmailSender { }
 class SesEmailSender implements EmailSender { }
 ```
 
-## 3. Secret để ở đâu?
-
-Không commit password vào `application-prod.yml`. Để placeholder `${DB_PASSWORD}` rồi truyền qua biến môi trường hoặc secret manager.
+Spring chỉ tạo bean có profile khớp. `!dev` nghĩa là mọi trường hợp không bật `dev`.
 
 ## Câu hỏi nối tiếp
 
 - **Bật nhiều profile được không?** Được: `prod,metrics`; trùng key thì profile đứng sau thắng.
 - **Test dùng profile nào?** Thêm `@ActiveProfiles("test")` trên class test.
-- **Bẫy:** "File profile thay hẳn `application.yml`." Nó chỉ ghi đè key trùng; key còn lại vẫn lấy từ file chung.
+- **Bẫy:** Xoá một key khỏi `application-prod.yml` không làm key đó biến mất. Prod sẽ lấy giá trị trong file chung, có khi là giá trị dành cho máy dev.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **JDK dynamic proxy** implements the **same interface** as the bean; **CGLIB** generates a **subclass** of the bean class. Spring Boot uses **CGLIB by default** even when there is an interface (`spring.aop.proxy-target-class=true`).
+A JDK dynamic proxy implements the same interface as the bean, while CGLIB generates a subclass of the bean's class. Spring Boot uses CGLIB by default, even when the bean has an interface (`spring.aop.proxy-target-class=true`).
 
 ```mermaid
 flowchart TD
@@ -35,31 +35,25 @@ flowchart TD
   G["CGLIB, Boot default"] -.->|"subclass of bean"| P
 ```
 
-
 **3 points to say:**
 
 1. JDK proxy via interface, CGLIB via subclass.
 2. CGLIB can't intercept `final`, `private`.
 3. Calling `this.method()` bypasses the proxy.
 
-## 1. How does a proxy work?
+## 1. A JDK proxy can't be injected by concrete class
 
-Like a secretary in front of the director's office: every call through the secretary gets logged (transaction, security), but when the director talks to themselves the secretary never knows.
+Say `OrderServiceImpl implements OrderService` has a `@Transactional` method and Spring wraps it in a JDK proxy. The object in the context now knows only the `OrderService` interface. If a controller asks for an `OrderServiceImpl`, the app fails to start, because the proxy is not an instance of that class.
 
-Callers hold a reference to the **proxy**; it runs the interceptors, then calls the real object.
+CGLIB generates a subclass of `OrderServiceImpl`, so injecting by interface or by class both work. That is why Boot made it the default.
 
-## 2. How do the two types differ?
+## 2. CGLIB can't override a `final` method
 
-| | JDK dynamic proxy | CGLIB |
-|---|---|---|
-| Mechanism | Implements the interface | Generates a subclass |
-| Requires | An interface | A non-`final` class |
-| Can't intercept | Methods outside the interface | `final`, `private`, `static` methods |
-| Inject by concrete class | Fails | Works |
+The subclass can run advice only on methods it overrides. `final`, `private` and `static` methods can't be overridden, so `@Transactional` on them does nothing. If the whole class is `final`, CGLIB can't create the subclass and Spring fails at startup.
 
-Boot picks CGLIB so injecting by concrete class doesn't fail.
+Keep Boot's default and avoid `final` on beans that need AOP. JDK proxies are still fine when you only ever work through interfaces.
 
-## 3. The consequence people forget?
+## 3. `this.saveAudit()` opens no new transaction
 
 ```java
 public void placeOrder() { this.saveAudit(); }   // internal call, bypasses the proxy
@@ -67,10 +61,10 @@ public void placeOrder() { this.saveAudit(); }   // internal call, bypasses the 
 public void saveAudit() { ... }                    // no new transaction
 ```
 
-Both proxy types wrap **from the outside**, so a call through `this` skips the advice.
+The controller calls `placeOrder()` through the proxy, which runs the advice and passes the call to the original bean. From there `this` is the original bean, so `saveAudit()` runs directly and `REQUIRES_NEW` is ignored. Both proxy types behave this way. The usual fix is to move `saveAudit()` to another bean and inject it.
 
 ## Follow-up questions
 
-- **`@Transactional` on a `private` method?** No effect.
-- **What does Kotlin need?** The `kotlin-spring` plugin, since classes are `final` by default.
-- **Trap:** "With an interface, Boot uses a JDK proxy." True for plain Spring, false for Boot's default.
+- **Does `@Transactional` work on a `private` method?** No, and nothing reports an error at runtime.
+- **What does Kotlin need?** The `kotlin-spring` plugin, since Kotlin classes are `final` by default.
+- **Trap:** Plain Spring uses a JDK proxy when the bean has an interface, but Boot doesn't. Giving the plain Spring answer to a Boot question is wrong.

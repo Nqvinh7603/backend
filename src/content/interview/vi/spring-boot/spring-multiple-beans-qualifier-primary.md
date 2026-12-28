@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring tìm bean **theo kiểu**; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Chỉ rõ bằng **`@Primary`**, **`@Qualifier`**, hoặc inject cả **`List<T>`**.
+Spring tìm bean theo kiểu. Có nhiều ứng viên mà không chỉ rõ thì app lỗi lúc khởi động với `NoUniqueBeanDefinitionException`. Chỉ rõ bằng `@Primary`, `@Qualifier`, hoặc inject tất cả qua `List<T>`.
 
 ```mermaid
 flowchart TD
@@ -36,34 +36,27 @@ flowchart TD
   N -->|"không"| E["NoUniqueBeanDefinitionException"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Nhiều bean cùng kiểu thì phải chỉ rõ.
 2. `@Qualifier` thắng `@Primary`.
 3. Cần tất cả thì inject `List` hoặc `Map`.
 
-## 1. Khi nào `@Primary`, khi nào `@Qualifier`?
+## 1. Lỗi "required a single bean, but 2 were found"
 
-Giống quán có món mặc định: khách không chọn thì phục vụ món mặc định (`@Primary`), khách gọi đích danh thì phục vụ đúng món đó (`@Qualifier`).
+App đang chạy tốt với `CardGateway`. Bạn thêm `WalletGateway` cùng implement `PaymentGateway`, khởi động lại thì Boot dừng với dòng báo trên. Constructor nào nhận `PaymentGateway` giờ cũng có hai ứng viên, và Spring báo lỗi chứ không đoán.
 
-| Cách | Dùng khi |
-|---|---|
-| `@Primary` | Có một implementation mặc định rõ ràng |
-| `@Qualifier` | Caller chủ động chọn |
-| `List`/`Map` | Cần tất cả, chọn lúc chạy |
+Nếu phần lớn code vẫn thanh toán bằng thẻ, đặt `@Primary` lên `CardGateway`. Chỗ nào cần ví điện tử thì ghi `@Qualifier("walletGateway")` ở tham số.
 
-## 2. Spring chọn theo thứ tự nào?
+## 2. `@Qualifier` được xét trước `@Primary`
 
-1. `@Qualifier` khớp.
-2. Bean `@Primary`.
-3. Tên bean trùng tên tham số (dự phòng cuối).
+`@Primary` là mặc định cho những chỗ inject không nói gì. `@Qualifier` là yêu cầu của riêng một chỗ, nên có cả hai thì `@Qualifier` thắng và không có lỗi.
 
-Vẫn không chọn được thì báo lỗi.
+Không có cả hai thì Spring so tên tham số với tên bean, ví dụ tham số `walletGateway` nhận bean `walletGateway`. Không trùng tên nào thì báo lỗi.
 
-## 3. Strategy pattern với List?
+## 3. Inject `List` để chọn cổng thanh toán lúc chạy
+
+Khi khách tự chọn cổng, `PaymentService` cần cả hai bean:
 
 ```java
 @Service class PaymentService {
@@ -74,10 +67,10 @@ Vẫn không chọn được thì báo lỗi.
 }
 ```
 
-Thêm cổng thanh toán mới chỉ cần thêm một bean, không sửa `switch`.
+Spring gom mọi `PaymentGateway` vào list, constructor xếp chúng theo `code()`. Thêm cổng mới chỉ cần thêm một bean, không phải sửa `switch`.
 
 ## Câu hỏi nối tiếp
 
-- **Dependency tuỳ chọn?** `ObjectProvider<T>`, không lỗi khi bean không tồn tại.
-- **Thay bean trong test?** `@MockitoBean` (thay `@MockBean` đã bị gỡ ở Boot 4).
-- **Bẫy:** "Đặt tên field khác là đủ." Đó chỉ là dự phòng cuối, dễ vỡ khi đổi tên.
+- **Dependency có thể không tồn tại thì sao?** Inject `ObjectProvider<T>` rồi gọi `getIfAvailable()`, thiếu bean không gây lỗi.
+- **Thay bean trong test bằng gì?** `@MockitoBean`; `@MockBean` đã bị gỡ ở Boot 4.
+- **Bẫy:** Dựa vào tên tham số để chọn bean vẫn chạy, cho tới khi có người đổi tên tham số và app không khởi động được. Ghi `@Qualifier` cho rõ.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Spring finds beans **by type**; several candidates without a hint fail startup with **`NoUniqueBeanDefinitionException`**. Disambiguate with **`@Primary`**, **`@Qualifier`**, or inject all of them as **`List<T>`**.
+Spring finds beans by type. With several candidates and no hint, the app fails at startup with `NoUniqueBeanDefinitionException`. Give the hint with `@Primary` or `@Qualifier`, or inject all of them as a `List<T>`.
 
 ```mermaid
 flowchart TD
@@ -36,32 +36,27 @@ flowchart TD
   N -->|"no"| E["NoUniqueBeanDefinitionException"]
 ```
 
-
 **3 points to say:**
 
 1. Several beans of a type need a hint.
 2. `@Qualifier` beats `@Primary`.
 3. Need all of them: inject a `List` or `Map`.
 
-## 1. When `@Primary`, when `@Qualifier`?
+## 1. The error "required a single bean, but 2 were found"
 
-Like a restaurant with a house special: a guest who doesn't choose gets the special (`@Primary`), a guest who orders by name gets exactly that dish (`@Qualifier`).
+The app runs fine with `CardGateway`. You add `WalletGateway`, which also implements `PaymentGateway`, restart, and Boot stops with that message. Every constructor taking a `PaymentGateway` now has two candidates, and Spring fails instead of guessing.
 
-| Approach | Use when |
-|---|---|
-| `@Primary` | There's a clear default implementation |
-| `@Qualifier` | The caller chooses explicitly |
-| `List`/`Map` | Need all, pick at runtime |
+If most of the code still pays by card, put `@Primary` on `CardGateway`. Where you need the e-wallet, write `@Qualifier("walletGateway")` on the parameter.
 
-## 2. In what order does Spring choose?
+## 2. `@Qualifier` is checked before `@Primary`
 
-1. A matching `@Qualifier`.
-2. The `@Primary` bean.
-3. A bean name matching the parameter name (last resort).
+`@Primary` is the default for injection points that say nothing. `@Qualifier` is the request of one particular place, so when both are present `@Qualifier` wins and there is no error.
 
-Still ambiguous means an error.
+With neither, Spring compares the parameter name with the bean names: a parameter called `walletGateway` receives the bean `walletGateway`. If no name matches, you get the error.
 
-## 3. Strategy pattern with a List?
+## 3. Injecting a `List` to pick a gateway at runtime
+
+When the customer chooses the gateway, `PaymentService` needs both beans:
 
 ```java
 @Service class PaymentService {
@@ -72,10 +67,10 @@ Still ambiguous means an error.
 }
 ```
 
-A new payment gateway is just one more bean, no `switch` to edit.
+Spring collects every `PaymentGateway` into the list and the constructor indexes them by `code()`. A new gateway is one more bean, with no `switch` to edit.
 
 ## Follow-up questions
 
-- **Optional dependency?** `ObjectProvider<T>`, no error when the bean is missing.
-- **Replace a bean in tests?** `@MockitoBean` (replacing `@MockBean`, removed in Boot 4).
-- **Trap:** "Renaming the field is enough." That's only the last resort and breaks on rename.
+- **What if the dependency may not exist?** Inject `ObjectProvider<T>` and call `getIfAvailable()`; a missing bean causes no error.
+- **How do you replace a bean in tests?** `@MockitoBean`; `@MockBean` was removed in Boot 4.
+- **Trap:** Relying on the parameter name works until someone renames the parameter and the app no longer starts. Write the `@Qualifier` out.

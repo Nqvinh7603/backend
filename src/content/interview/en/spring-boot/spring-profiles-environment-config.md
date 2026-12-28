@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **profile** names an environment (`dev`, `prod`). Boot reads `application.yml` first, then `application-{profile}.yml` of the active profile **overrides** it. Activate one with `spring.profiles.active`.
+A profile names an environment, such as `dev` or `prod`. Boot reads `application.yml` first, then lets `application-{profile}.yml` of the active profile override it. Activate one with `spring.profiles.active`.
 
 | File | Read when |
 |---|---|
@@ -38,18 +38,26 @@ A **profile** names an environment (`dev`, `prod`). Boot reads `application.yml`
 2. The profile file overrides matching keys of the shared file.
 3. Activate with `spring.profiles.active` or an environment variable.
 
-## 1. How do you activate a profile?
+## 1. Activating `prod` and checking it in the log
+
+The log line `No active profile set, falling back to 1 default profile: "default"` on a prod server means the app is running without reading `application-prod.yml`. Pass the profile name in one of two ways:
 
 ```bash
 java -jar app.jar --spring.profiles.active=prod
 export SPRING_PROFILES_ACTIVE=prod
 ```
 
-With nothing active, Spring uses the profile named `default`.
+When it works, the log says `The following 1 profile is active: "prod"`. With Docker or Kubernetes the environment variable is handier, since one image then serves every environment.
 
-## 2. What is `@Profile` for?
+## 2. `application-prod.yml` holds only the keys that differ
 
-The bean is created only when the profile matches.
+The shared file has `server.port: 8080` and `app.name: shop`; the prod file has only `server.port: 80`. With `prod` active the app runs on port 80 and `app.name` is still `shop`. So don't copy the whole shared file into each environment, or a later change will miss one of the copies.
+
+Passwords are never committed in any of these files. Leave `${DB_PASSWORD}` in the file and pass the value through an environment variable or a secret manager.
+
+## 3. `@Profile` swaps beans per environment
+
+Sometimes the code has to differ too. A dev machine, for example, must not send real email:
 
 ```java
 @Service @Profile("dev")
@@ -59,12 +67,10 @@ class FakeEmailSender implements EmailSender { }
 class SesEmailSender implements EmailSender { }
 ```
 
-## 3. Where do secrets go?
-
-Never commit a password in `application-prod.yml`. Leave a placeholder `${DB_PASSWORD}` and pass the value through an environment variable or a secret manager.
+Spring creates only the bean whose profile matches. `!dev` means any case where `dev` is not active.
 
 ## Follow-up questions
 
 - **Can several profiles be active?** Yes: `prod,metrics`; on a shared key the later profile wins.
 - **Which profile do tests use?** Put `@ActiveProfiles("test")` on the test class.
-- **Trap:** "The profile file replaces `application.yml`." It only overrides matching keys; the rest still come from the shared file.
+- **Trap:** Deleting a key from `application-prod.yml` doesn't make it go away. Prod then takes the value in the shared file, which may be one meant for a dev machine.

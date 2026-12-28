@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JDK dynamic proxy** implement **cùng interface** với bean; **CGLIB** tạo **lớp con** của class bean. Spring Boot mặc định dùng **CGLIB** kể cả khi có interface (`spring.aop.proxy-target-class=true`).
+JDK dynamic proxy implement cùng interface với bean, còn CGLIB sinh ra một lớp con của class bean. Spring Boot mặc định dùng CGLIB, kể cả khi bean có interface (`spring.aop.proxy-target-class=true`).
 
 ```mermaid
 flowchart TD
@@ -35,33 +35,25 @@ flowchart TD
   G["CGLIB, mặc định Boot"] -.->|"subclass của bean"| P
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. JDK proxy theo interface, CGLIB theo lớp con.
 2. CGLIB không chặn `final`, `private`.
 3. Gọi `this.method()` bỏ qua proxy.
 
-## 1. Proxy hoạt động thế nào?
+## 1. JDK proxy không inject được theo class cụ thể
 
-Giống thư ký đứng trước phòng giám đốc: mọi cuộc gọi qua thư ký mới được ghi sổ (transaction, security), còn giám đốc tự nói chuyện với chính mình thì thư ký không biết.
+Class `OrderServiceImpl` implement `OrderService`, có method `@Transactional` và được Spring bọc bằng JDK proxy. Object nằm trong context lúc này chỉ biết interface `OrderService`. Controller nào khai báo tham số kiểu `OrderServiceImpl` thì app không khởi động được, vì proxy không thuộc class đó.
 
-Caller giữ tham chiếu tới **proxy**; proxy chạy các interceptor rồi mới gọi object thật.
+CGLIB sinh lớp con của `OrderServiceImpl`, nên inject theo interface hay theo class đều chạy. Đó là lý do Boot chọn nó làm mặc định.
 
-## 2. Hai loại khác nhau ra sao?
+## 2. CGLIB không override được method `final`
 
-| | JDK dynamic proxy | CGLIB |
-|---|---|---|
-| Cơ chế | Implement interface | Sinh lớp con |
-| Yêu cầu | Có interface | Class không `final` |
-| Không chặn được | Method ngoài interface | Method `final`, `private`, `static` |
-| Inject theo class cụ thể | Lỗi | Được |
+Lớp con chỉ chạy được advice ở những method nó override. Method `final`, `private` và `static` không override được, nên gắn `@Transactional` lên đó không có tác dụng. Class `final` thì CGLIB không tạo nổi lớp con và Spring báo lỗi lúc khởi động.
 
-Boot chọn CGLIB để inject theo class cụ thể không bị lỗi.
+Nên giữ mặc định của Boot và tránh `final` trên bean cần AOP. JDK proxy vẫn hợp khi bạn chỉ làm việc qua interface.
 
-## 3. Hệ quả hay bị quên?
+## 3. `this.saveAudit()` không mở transaction mới
 
 ```java
 public void placeOrder() { this.saveAudit(); }   // gọi nội bộ, bỏ qua proxy
@@ -69,10 +61,10 @@ public void placeOrder() { this.saveAudit(); }   // gọi nội bộ, bỏ qua p
 public void saveAudit() { ... }                    // không có transaction mới
 ```
 
-Cả hai loại proxy đều bọc **từ bên ngoài**, nên lời gọi qua `this` không đi qua advice.
+Controller gọi `placeOrder()` qua proxy, proxy chạy advice rồi chuyển lời gọi sang bean gốc. Từ đó `this` là bean gốc, nên `saveAudit()` chạy thẳng và `REQUIRES_NEW` bị bỏ qua. Hai loại proxy đều như vậy. Cách sửa thường dùng là chuyển `saveAudit()` sang một bean khác rồi inject vào.
 
 ## Câu hỏi nối tiếp
 
-- **`@Transactional` trên method `private`?** Không tác dụng.
-- **Kotlin cần gì?** Plugin `kotlin-spring` vì class mặc định `final`.
-- **Bẫy:** "Có interface thì Boot dùng JDK proxy." Đúng với Spring thuần, sai với Boot mặc định.
+- **`@Transactional` trên method `private` có chạy không?** Không, và cũng không có lỗi nào báo ra lúc chạy.
+- **Kotlin cần thêm gì?** Plugin `kotlin-spring`, vì class Kotlin mặc định là `final`.
+- **Bẫy:** Spring thuần thấy bean có interface thì dùng JDK proxy, nhưng Boot thì không. Trả lời theo Spring thuần khi được hỏi về Boot là sai.

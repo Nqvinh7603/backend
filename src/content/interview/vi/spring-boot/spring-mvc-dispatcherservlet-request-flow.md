@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Request đi qua **chuỗi filter** tới **`DispatcherServlet`**; nó tìm controller qua **`HandlerMapping`**, gọi method qua **`HandlerAdapter`**, rồi ghi JSON hoặc render view. Có exception thì **`@ControllerAdvice`** xử lý.
+Request qua chuỗi filter rồi tới `DispatcherServlet`. Nó tìm controller bằng `HandlerMapping`, gọi method qua `HandlerAdapter`, rồi ghi JSON hoặc render view. Có exception thì `@ControllerAdvice` xử lý.
 
 ```mermaid
 flowchart TD
@@ -35,26 +35,23 @@ flowchart TD
   A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Filter → DispatcherServlet → HandlerMapping → Adapter.
 2. Message converter đọc, ghi JSON.
 3. Tuỳ biến bằng `WebMvcConfigurer`, không `@EnableWebMvc`.
 
-## 1. Từng bước cụ thể?
+## 1. Đường đi của `GET /orders/42`
 
-Giống tổng đài: lễ tân (filter) kiểm tra trước, tổng đài viên (`DispatcherServlet`) tra danh bạ (`HandlerMapping`) rồi nối máy tới đúng người (controller).
+1. Các filter chạy trước, trong đó có Spring Security. Endpoint cần đăng nhập mà thiếu token thì request dừng ở đây với 401.
+2. `DispatcherServlet` hỏi `HandlerMapping` xem method nào khớp `GET /orders/{id}`, kèm các interceptor áp dụng cho nó.
+3. `preHandle` của interceptor chạy.
+4. `HandlerAdapter` đổi `42` thành tham số `id` rồi gọi method. Nếu có `@RequestBody` thì JSON được đọc và `@Valid` được kiểm ở bước này.
+5. Method trả object, `HttpMessageConverter` ghi nó thành JSON. Controller trả tên view thì Spring render HTML.
 
-1. **Filter chain**: encoding, Spring Security, CORS.
-2. **HandlerMapping**: khớp URL và HTTP method với controller.
-3. **Interceptor `preHandle`**.
-4. **HandlerAdapter**: tạo tham số (`@PathVariable`, `@RequestBody`), chạy `@Valid`, gọi method.
-5. **Kết quả**: `HttpMessageConverter` ghi JSON, hoặc render view.
+## 2. Thêm argument resolver qua `WebMvcConfigurer`
 
-## 2. Muốn controller nhận tham số tự định nghĩa?
+Bước 4 mở rộng được. Đăng ký một resolver thì controller có thể khai báo thẳng tham số `CurrentUser`, khỏi lặp lại đoạn lấy user từ token:
 
 ```java
 @Configuration
@@ -66,12 +63,14 @@ class WebConfig implements WebMvcConfigurer {
 }
 ```
 
-## 3. Vì sao không thêm `@EnableWebMvc`?
+Interceptor và converter cũng thêm qua interface này.
 
-Nó **tắt cấu hình MVC tự động của Boot**: mất cấu hình Jackson, static resource, converter mặc định. Muốn tuỳ biến thì chỉ implement `WebMvcConfigurer`.
+## 3. `@EnableWebMvc` tắt auto-config MVC của Boot
+
+Nhiều hướng dẫn cho Spring MVC thuần có annotation này. Thêm vào app Boot thì `WebMvcAutoConfiguration` không chạy nữa: file trong `/static` trả 404, converter JSON không còn theo cấu hình `spring.jackson.*`. Chỉ implement `WebMvcConfigurer` thì phần bạn thêm được cộng vào mặc định của Boot.
 
 ## Câu hỏi nối tiếp
 
-- **Lỗi 406 Not Acceptable?** Không converter nào trả được kiểu client yêu cầu trong `Accept`.
+- **Khi nào gặp 406 Not Acceptable?** Khi không converter nào ghi được kiểu mà client yêu cầu trong `Accept`.
 - **`/users/` còn khớp `/users` không?** Không, từ Spring Framework 6.
-- **Bẫy:** "Spring Security là interceptor." Nó là filter, chạy trước `DispatcherServlet`.
+- **Bẫy:** Xếp Spring Security vào nhóm interceptor là sai thứ tự. Nó là filter, chặn request trước khi tới `DispatcherServlet`, nên lỗi 401 từ filter mặc định không đi qua `@ControllerAdvice`.

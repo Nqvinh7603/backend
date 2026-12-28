@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A request passes the **filter chain** to **`DispatcherServlet`**; it finds the controller via **`HandlerMapping`**, invokes it via **`HandlerAdapter`**, then writes JSON or renders a view. Exceptions go to **`@ControllerAdvice`**.
+A request passes the filter chain and reaches `DispatcherServlet`. It finds the controller through `HandlerMapping`, calls the method through `HandlerAdapter`, then writes JSON or renders a view. Exceptions go to `@ControllerAdvice`.
 
 ```mermaid
 flowchart TD
@@ -35,24 +35,23 @@ flowchart TD
   A -->|"exception"| E["HandlerExceptionResolver<br/>@ControllerAdvice"]
 ```
 
-
 **3 points to say:**
 
 1. Filter → DispatcherServlet → HandlerMapping → Adapter.
 2. Message converters read and write JSON.
 3. Customize with `WebMvcConfigurer`, not `@EnableWebMvc`.
 
-## 1. Step by step?
+## 1. The path of `GET /orders/42`
 
-Like a switchboard: the receptionist (filter) checks first, the operator (`DispatcherServlet`) looks up the directory (`HandlerMapping`) and connects you to the right person (controller).
+1. Filters run first, Spring Security among them. If the endpoint needs a login and the token is missing, the request stops here with a 401.
+2. `DispatcherServlet` asks `HandlerMapping` which method matches `GET /orders/{id}` and which interceptors apply to it.
+3. The interceptors' `preHandle` runs.
+4. `HandlerAdapter` turns `42` into the `id` argument and calls the method. If there is a `@RequestBody`, the JSON is read and `@Valid` is checked in this step.
+5. The method returns an object and an `HttpMessageConverter` writes it as JSON. If a controller returns a view name, Spring renders HTML instead.
 
-1. **Filter chain**: encoding, Spring Security, CORS.
-2. **HandlerMapping**: matches URL and HTTP method to a controller.
-3. **Interceptor `preHandle`**.
-4. **HandlerAdapter**: builds arguments (`@PathVariable`, `@RequestBody`), runs `@Valid`, calls the method.
-5. **Result**: `HttpMessageConverter` writes JSON, or a view is rendered.
+## 2. Adding an argument resolver through `WebMvcConfigurer`
 
-## 2. A controller wants a custom argument?
+Step 4 can be extended. Register a resolver and controllers can declare a `CurrentUser` parameter directly, without repeating the code that gets the user from the token:
 
 ```java
 @Configuration
@@ -64,12 +63,14 @@ class WebConfig implements WebMvcConfigurer {
 }
 ```
 
-## 3. Why not add `@EnableWebMvc`?
+Interceptors and converters are added through the same interface.
 
-It **turns off Boot's MVC auto-configuration**: you lose Boot's Jackson setup, static resources, default converters. To customize, just implement `WebMvcConfigurer`.
+## 3. `@EnableWebMvc` turns off Boot's MVC auto-config
+
+Many guides for plain Spring MVC include this annotation. In a Boot app it makes `WebMvcAutoConfiguration` back off: files under `/static` return 404 and the JSON converter no longer follows your `spring.jackson.*` settings. If you only implement `WebMvcConfigurer`, your additions sit on top of Boot's defaults.
 
 ## Follow-up questions
 
-- **406 Not Acceptable?** No converter can produce the type the client asked for in `Accept`.
+- **When do you get 406 Not Acceptable?** When no converter can write the type the client asked for in `Accept`.
 - **Does `/users/` still match `/users`?** No, since Spring Framework 6.
-- **Trap:** "Spring Security is an interceptor." It's a filter, running before `DispatcherServlet`.
+- **Trap:** Calling Spring Security an interceptor gets the order wrong. It is a filter that stops requests before `DispatcherServlet`, so a 401 from its default filters doesn't pass through `@ControllerAdvice`.

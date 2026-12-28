@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định singleton được tạo **lúc khởi động**. `@Lazy` hoãn tới **lần đầu được dùng**. Khởi động nhanh hơn, nhưng lỗi cấu hình lộ muộn và request đầu chậm.
+Mặc định singleton được tạo lúc khởi động. `@Lazy` hoãn tới lần đầu được dùng: app khởi động nhanh hơn, nhưng lỗi cấu hình lộ muộn và request đầu chậm.
 
 | | Eager (mặc định) | Lazy |
 |---|---|---|
@@ -38,7 +38,7 @@ Mặc định singleton được tạo **lúc khởi động**. `@Lazy` hoãn t�
 2. Đổi lại: lỗi lộ muộn, request đầu chậm.
 3. Prod giữ eager; lazy hợp dev, test.
 
-## 1. Dùng thế nào?
+## 1. `@Lazy` ở chỗ inject đưa vào một proxy
 
 ```java
 @Service @Lazy
@@ -50,14 +50,18 @@ class OrderService {
 }
 ```
 
-Đặt `@Lazy` ở chỗ inject thì Spring đưa vào một **proxy**; bean thật được tạo khi gọi method đầu tiên.
+Khi app này khởi động xong, constructor của `ReportExporter` vẫn chưa chạy. `OrderService` đang giữ một proxy, và lần đầu có code gọi method trên `exporter` thì Spring mới tạo bean thật.
 
-## 2. Bật lazy cho cả app được không?
+Bỏ `@Lazy` ở tham số đi thì kết quả khác hẳn. `OrderService` là singleton thường, được tạo lúc khởi động và cần `ReportExporter` ngay lúc đó, nên bean này cũng được tạo luôn dù class vẫn có `@Lazy`.
 
-Được, bằng `spring.main.lazy-initialization=true`. Start nhanh hơn, hợp máy dev. Trên prod thì rủi ro: app báo đã chạy nhưng bean hỏng chỉ lộ khi có request.
+## 2. `spring.main.lazy-initialization` hoãn bean của cả app
+
+Đặt thuộc tính này thành `true` thì hầu hết bean chỉ được tạo khi cần. Trên máy dev, nơi bạn khởi động lại liên tục và mỗi lần chỉ thử vài endpoint, cách này tiết kiệm thời gian.
+
+Trên prod nên giữ mặc định. Một bean cấu hình sai sẽ không làm app dừng lúc deploy nữa: app báo đã chạy, rồi lỗi rơi vào request đầu tiên cần tới bean đó. Với một bean nặng mà ít ai dùng, đặt `@Lazy` riêng cho nó là đủ.
 
 ## Câu hỏi nối tiếp
 
 - **`@Lazy` gỡ được circular dependency không?** Được, nhờ proxy, nhưng nên sửa thiết kế trước.
 - **Bean prototype có cần `@Lazy` không?** Không; nó vốn chỉ được tạo khi có ai lấy.
-- **Bẫy:** "Đặt `@Lazy` trên class là chắc chắn tạo muộn." Một bean eager inject nó mà không có `@Lazy` ở chỗ inject vẫn kéo nó dậy lúc khởi động.
+- **Bẫy:** Đặt `@Lazy` trên class rồi yên tâm là bean được tạo muộn. Chỉ cần một bean eager inject nó theo cách thường là nó được tạo ngay lúc khởi động.

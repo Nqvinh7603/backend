@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`ResponseEntity<T>`** is the whole HTTP response: **status, headers, body**. Returning an object directly always gives **`200`**; when status or headers **depend on the result** use `ResponseEntity`, and for a fixed status **`@ResponseStatus`** is shorter.
+`ResponseEntity<T>` is the whole HTTP response: status, headers, body. Returning an object directly gives `200`. When the status or headers depend on the result, use `ResponseEntity`; for a fixed status, `@ResponseStatus` is shorter.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,15 @@ flowchart TD
   Q -->|"errors, 404"| E["Throw exception<br/>advice handles it"]
 ```
 
-
 **3 points to say:**
 
 1. Returning an object is always 200.
 2. 201 + `Location` needs `ResponseEntity`.
 3. For 404, throw an exception for the advice.
 
-## 1. How do the three approaches differ?
+## 1. `POST` returns `201` with a `Location` header
 
-Like shipping a parcel: standard post (object, always 200), a pre-printed label (`@ResponseStatus`), or filling in the full waybill yourself (`ResponseEntity`).
-
-| Approach | Status | Headers |
-|---|---|---|
-| Return object | Always 200 | Can't set |
-| `@ResponseStatus(CREATED)` | Fixed | No |
-| `ResponseEntity` | Per result | Can set |
-
-## 2. Common cases?
+A client that has just created a user needs to know the new user's URL. REST answers with status `201` and the header `Location: /api/users/57`. The 57 exists only after saving, so the method has to build the header itself:
 
 ```java
 @PostMapping
@@ -63,12 +54,20 @@ ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest req) {
 ResponseEntity<Void> delete(@PathVariable long id) { service.delete(id); return ResponseEntity.noContent().build(); }
 ```
 
-## 3. Should `ResponseEntity` return 404?
+The `DELETE` below it returns `204` with no body, also through `ResponseEntity`.
 
-It can, but the 404 has **no body**, out of line with the shared error format. Better: the service throws `NotFoundException` and `@RestControllerAdvice` returns 404 with a `ProblemDetail`.
+## 2. For a fixed status, use `@ResponseStatus`
+
+If the API doesn't need `Location`, put `@ResponseStatus(HttpStatus.CREATED)` on the method, return the DTO as usual, and you get `201`. The annotation sets one status known in advance. It can't add headers or change with the result.
+
+A `GET` that always returns `200` needs neither, so return the DTO directly and keep it readable. Spring doesn't switch to `201` for a `POST` by itself: returning the object still gives `200`.
+
+## 3. Send 404 errors through `@RestControllerAdvice`
+
+`ResponseEntity.notFound().build()` has the right status but an empty body, while the API's other errors carry a code and a message. Let the service throw `NotFoundException` and have `@RestControllerAdvice` turn it into a 404 with a `ProblemDetail`. Clients then read a single error format, and the controller needs no `if` branch.
 
 ## Follow-up questions
 
-- **Add cache headers?** `ResponseEntity.ok().eTag(v).cacheControl(...).body(dto)`.
-- **What's wrong with `ResponseEntity<?>`?** OpenAPI docs can't tell what the body looks like.
-- **Trap:** "Always return `ResponseEntity` to be proper." For a GET returning 200 it's just extra code.
+- **How do you add cache headers?** `ResponseEntity.ok().eTag(v).cacheControl(...).body(dto)`.
+- **What's wrong with `ResponseEntity<?>`?** Tools that generate OpenAPI docs can't tell which fields the body has.
+- **Trap:** Wrapping every method in `ResponseEntity.ok(...)` for consistency only makes the code longer; the response the client gets is the same.
