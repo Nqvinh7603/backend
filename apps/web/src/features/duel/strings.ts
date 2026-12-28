@@ -73,7 +73,7 @@ const strings = {
     shareText: (mine: number, theirs: number) => `Vừa đấu nhanh 5 câu Java backend trên SteelReed: ${mine} - ${theirs}. Thử thách mình không?`,
     winnerLine: (name: string) => `${name} thắng`,
     cardEyebrow: "Đấu nhanh 1v1 · SteelReed",
-    cardFooter: "steelreed.com · Ôn phỏng vấn Java backend",
+    cardFooter: "steelreed.com · Học Java backend",
   },
   en: {
     title: "Quiz duel 1v1",
@@ -145,7 +145,7 @@ const strings = {
     shareText: (mine: number, theirs: number) => `Just played a 5-question Java backend quiz duel on SteelReed: ${mine} - ${theirs}. Think you can beat me?`,
     winnerLine: (name: string) => `${name} wins`,
     cardEyebrow: "Quiz duel 1v1 · SteelReed",
-    cardFooter: "steelreed.com · Java backend interview prep",
+    cardFooter: "steelreed.com · Learn Java backend",
   },
 };
 

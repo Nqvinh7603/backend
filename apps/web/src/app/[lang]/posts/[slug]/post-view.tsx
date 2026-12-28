@@ -30,6 +30,8 @@ import { getPost, getPostAccess, getPosts } from "@/features/posts/server/conten
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { SeriesBar, SeriesPager } from "@/features/posts/components/series-nav";
 import { seriesNeighbors, splitSeriesLine } from "@/features/posts/series";
+import { BasicsLine } from "@/features/learn/basics-line";
+import { basicsOfPost } from "@/features/learn/server/content";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
 import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
@@ -57,11 +59,12 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   const series = post.seriesNav;
   const source = series ? splitSeriesLine(post.body, slug).body : post.body;
   const cut = access === "free" ? null : cutTeaser(source, access);
-  const [main, gated, interviewLinks, quickTest] = await Promise.all([
+  const [main, gated, interviewLinks, quickTest, basics] = await Promise.all([
     renderMarkdown(cut ? cut.teaser : stripPaywallMarker(source)),
     cut && mode === "full" ? renderMarkdown(cut.rest) : null,
     getPostInterviewLinks(lang, slug),
     isPaywalled ? null : getQuickTest(lang),
+    basicsOfPost(lang, slug, post.area),
   ]);
   const html = main.html;
   const headings = gated ? [...main.headings, ...gated.headings] : main.headings;
@@ -99,7 +102,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
                 {topic &&
                   (stage ? (
-                    <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
+                    <MemberLink href={localePath(lang, `/roadmap/interview/#${stage.id}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
                       {topic}
                     </MemberLink>
                   ) : (
@@ -125,6 +128,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
               </div>
             </div>
           </header>
+          <BasicsLine locale={lang} basics={basics} className="mt-5 px-1" />
           {series && <SeriesBar locale={lang} series={series} className="mt-6" />}
           <div className={series ? "mt-2 xl:hidden" : "mt-6 xl:hidden"}>
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />

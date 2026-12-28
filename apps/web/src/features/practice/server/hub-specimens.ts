@@ -14,7 +14,7 @@ export async function getHubSpecimens(locale: Locale): Promise<SpecimenData> {
   const sql = getSqlExercise(locale, sampleSlug("sql"));
   return {
     sql: sqlSpecimen(sql?.prompt ?? ""),
-    java: { claim: exercises.find((item) => item.slug === sampleSlug("java"))?.aiClaim ?? "", code: methodOf(starter ?? "", "equals") },
+    java: { task: javaTask(exercises.find((item) => item.slug === sampleSlug("java"))?.statement ?? ""), code: (starter ?? "").trim() },
     labs: labs.slice(0, 5).map((lab) => lab.title),
   };
 }
@@ -26,13 +26,8 @@ export function sqlSpecimen(prompt: string): SpecimenData["sql"] {
   return { task: task.replace(/[*`]/g, ""), columns: [...lastLine.matchAll(/`([^`]+)`/g)].map((match) => match[1]) };
 }
 
-// Một phương thức trong file mẫu (kèm annotation ngay trên), bỏ thụt lề chung.
-export function methodOf(source: string, name: string): string {
-  const lines = source.split("\n");
-  const at = lines.findIndex((line) => new RegExp(`^\\s+public .*\\b${name}\\(`).test(line));
-  if (at < 0) return "";
-  const indent = lines[at].search(/\S/);
-  const end = lines.findIndex((line, index) => index > at && line === `${" ".repeat(indent)}}`);
-  const start = lines[at - 1]?.trim().startsWith("@") ? at - 1 : at;
-  return lines.slice(start, end + 1).map((line) => line.slice(indent)).join("\n");
+// Đề Java mở đầu bằng một đoạn tình huống, rồi "**Yêu cầu**" và một đoạn nói phải làm gì: khung xem mẫu chỉ cần đoạn sau.
+export function javaTask(statement: string): string {
+  const [, task = ""] = /\*\*[^*\n]+\*\*\n\n([^\n]+)/.exec(statement) ?? [];
+  return task.replace(/[*`]/g, "");
 }

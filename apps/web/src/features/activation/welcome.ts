@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n";
+import { FIRST_LESSON_PATH } from "@/features/learn/types";
 import type { StepKey } from "./onboarding";
 
 // Bước chào mừng /welcome/ (05/12/2026, kế hoạch kích hoạt): người mới chọn "đang ôn cho level nào", rồi thấy ba việc cụ thể
@@ -17,6 +18,15 @@ export const GOALS: Goal[] = ["two_weeks", "one_two_months", "learning"];
 export function isGoal(value: unknown): value is Goal {
   return value === "two_weeks" || value === "one_two_months" || value === "learning";
 }
+
+// "Mới bắt đầu" (27/12/2026): người chưa viết được code. API chỉ biết junior | middle | senior nên lưu junior + "chỉ học thêm",
+// bỏ qua thẻ phỏng vấn và đưa thẳng tới bài đầu của lộ trình.
+export type Choice = "new" | Level;
+export const CHOICES: Choice[] = ["new", ...LEVELS];
+export const NEW_LEARNER: { level: Level; goal: Goal } = { level: "junior", goal: "learning" };
+
+// Đích sau bước làm quen khi không có ?next=: người mới bắt đầu vào bài đầu tiên; bỏ qua hay đã có nền thì về Hôm nay.
+export const welcomeExit = (isNew: boolean, isSkipped: boolean) => (isNew && !isSkipped ? FIRST_LESSON_PATH : "/");
 
 export type Starter = { key: StepKey; path: string; title: Record<Locale, string>; meta: Record<Locale, string> };
 

@@ -41,11 +41,10 @@ const MOCK_PLANS = [
 
 const menuItem = (key, group, labelVi, labelEn, path, icon) => ({ key, group, labelVi, labelEn, path, icon, badge: null, audience: "ALL", flag: null });
 export const GUEST_MENU = [
-  menuItem("roadmap", "main", "Lộ trình", "Roadmap", "/roadmap/", "map"),
-  menuItem("interview", "main", "Phỏng vấn", "Interview", "/interview/", "messages-square"),
-  menuItem("posts", "main", "Bài viết", "Posts", "/posts/", "library-big"),
+  menuItem("roadmap", "main", "Học", "Learn", "/roadmap/", "map"),
   menuItem("exercises", "main", "Luyện tập", "Practice", "/practice/", "code"),
-  menuItem("level-test", "main", "Kiểm tra trình độ", "Level test", "/level-test/", "gauge"),
+  menuItem("interview", "main", "Phỏng vấn", "Interview", "/interview/", "messages-square"),
+  menuItem("posts", "main", "Thư viện", "Library", "/posts/", "library-big"),
   menuItem("pro", "main", "Gói Pro", "Pro plans", "/pro/", "crown"),
   menuItem("progress", "mine", "Tiến độ", "Progress", "/me/", "trending-up"),
   menuItem("plan", "mine", "Lộ trình ôn", "Prep plan", "/me/plan/", "calendar-check"),

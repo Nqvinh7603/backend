@@ -1,0 +1,7 @@
+add 2026-02-30 FOOD 50000 Bún chả
+add 2026-12-01 FOD 45000 Phở bò
+add 2026-12-01 FOOD 45.000 Phở bò
+add 2026-12-01 FOOD 0 Trà đá
+add 2026-12-02 BOOKS 80000 Sách Java
+list
+report 2026-12

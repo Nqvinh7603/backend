@@ -1,7 +1,7 @@
 import { isStore, type CardSchedule, type CodeDraft, type DayLog, type Garden, type InterviewScore, type SavedMark, type SimProgress, type Status, type Store } from "./schema";
 
 // Gộp tiến độ của hai nơi (máy này và tài khoản trên server) thành một. Luật gộp:
-//   learned    hợp hai bên; bài có ở cả hai thì giữ thời điểm học sớm hơn.
+//   learned    hợp hai bên; bài có ở cả hai thì giữ thời điểm học sớm hơn. lessons (bài học từ số 0) cũng vậy.
 //   cards      mỗi thẻ giữ lần trả lời sau cùng: cả hai có `at` thì `at` lớn hơn thắng; thiếu `at` (dữ liệu bản cũ)
 //              thì `due` muộn hơn thắng; bằng nhau thì hộp cao hơn thắng.
 //   days       mỗi ngày lấy số LỚN hơn cho từng bộ đếm (không cộng), `done` hợp hai bên; `topics` ít nhất bằng số
@@ -26,6 +26,7 @@ export function mergeStores(local: Store, remote: unknown): Store {
   merged.nodes = mergeMaps(local.nodes, remote.nodes, pickStatus) ?? {};
   merged.reading = mergeMaps(local.reading, remote.reading, (a, b) => ({ percent: Math.max(a.percent, b.percent), at: Math.max(a.at, b.at) })) ?? {};
   assign(merged, "learned", mergeMaps(local.learned, remote.learned, Math.min));
+  assign(merged, "lessons", mergeMaps(local.lessons, remote.lessons, Math.min));
   assign(merged, "cards", mergeMaps(local.cards, remote.cards, pickCard));
   assign(merged, "days", mergeMaps(local.days, remote.days, mergeDay));
   assign(merged, "labs", mergeMaps(local.labs, remote.labs, (a, b) => [...new Set([...a, ...b])].sort((x, y) => x - y)));

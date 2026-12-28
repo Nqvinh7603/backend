@@ -1,0 +1,5 @@
+Accept
+GET /hello HTTP/1.1
+Host: steelreed.com
+Accept: text/html
+

@@ -54,8 +54,10 @@ class ExerciseCatalogTest {
 			assertThat(e.examples()).allMatch(t -> t.note().isEmpty());
 			assertThat(e.timeLimitMs()).isBetween(500, 10_000);
 			assertThat(e.memoryMb()).isBetween(32, 256);
-			assertThat(e.starter()).contains("public class Main");
-			assertThat(e.solution()).contains("public class Main").isNotEqualTo(e.starter());
+			// Lessons for beginners start with a plain "void main()" (JEP 512), which javac puts in a class named after the file.
+			String entry = e.slug().startsWith("hoc-") ? "void main()" : "public class Main";
+			assertThat(e.starter()).contains(entry);
+			assertThat(e.solution()).contains(entry).isNotEqualTo(e.starter());
 			Exercise.Meta meta = e.meta();
 			assertThat(meta.minutes()).isBetween(1, 120);
 			assertThat(meta.hints()).hasSizeBetween(2, 3)
@@ -157,7 +159,7 @@ class ExerciseCatalogTest {
 						"-XX:MaxMetaspaceSize=48m", "-XX:MaxDirectMemorySize=8m", "-XX:+UseSerialGC",
 						"-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:-UsePerfData", "-Xshare:auto",
 						"-Xlog:disable", "--illegal-native-access=deny", "--sun-misc-unsafe-memory-access=deny",
-						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", dir.toString(), "Main")
+						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstdin.encoding=UTF-8", "-cp", dir.toString(), "Main")
 					.redirectInput(input.toFile())
 					.redirectError(ProcessBuilder.Redirect.DISCARD)
 					.start();

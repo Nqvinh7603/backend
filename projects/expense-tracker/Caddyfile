@@ -1,0 +1,5 @@
+# With a real domain that points to this server, Caddy gets an HTTPS certificate by itself and renews it.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy app:8080
+}

@@ -3,7 +3,7 @@ import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { practiceHubStrings } from "@/features/practice/practice-hub-strings";
 import type { SearchItem } from "../search-filter";
 
-// Trang không nằm thẳng trên menu sáu mục (22/12/2026): ô tìm phải ra được, để rút gọn menu không giấu mất gì. Tên trang dùng
+// Trang không nằm thẳng trên menu năm mục (27/12/2026): ô tìm phải ra được, để rút gọn menu không giấu mất gì. Tên trang dùng
 // lại chữ của menu / của trang đó; trang cần đăng nhập vẫn có, bấm vào thì màn đăng nhập đưa về đúng chỗ.
 const EXTRA: Record<Locale, Record<"quiz" | "mock" | "aiInterview" | "duel" | "skim" | "review" | "phrases" | "contribute" | "about" | "challenge" | "jd", string>> = {
   vi: { quiz: "Trắc nghiệm", mock: "Phỏng vấn thử", aiInterview: "Phỏng vấn với AI chấm", duel: "Đấu trắc nghiệm 1v1", skim: "Lướt nhanh câu hỏi", review: "Ôn lại thẻ câu hỏi", phrases: "Câu mẫu tiếng Anh", contribute: "Đóng góp câu hỏi, bài viết", about: "Giới thiệu SteelReed", challenge: "Thử thách hôm nay", jd: "Dán JD, ra lịch ôn" },
@@ -16,7 +16,8 @@ export function searchDestinations(locale: Locale): SearchItem[] {
   const extra = EXTRA[locale];
   const rows = practiceHubStrings(locale).rows;
   const pages: [string, string][] = [
-    [menu.roadmap, "/roadmap/"],
+    [menu.learnPath, "/roadmap/"],
+    [menu.interviewPath, "/roadmap/interview/"],
     [menu.practice, "/practice/"],
     [menu.exercises, "/project/"],
     [menu.simulations, "/architecture/"],
@@ -34,6 +35,7 @@ export function searchDestinations(locale: Locale): SearchItem[] {
     [extra.aiInterview, "/interview/ai/"],
     [extra.duel, "/interview/duel/"],
     [menu.notebook, "/notebooks/"],
+    [menu.courses, "/courses/"],
     [menu.vocab, "/vocab/"],
     [extra.phrases, "/vocab/phrases/"],
     [menu.book, "/book/"],

@@ -5,6 +5,7 @@ test("khách: sân khấu tự chạy tới sự cố, chạm vào thì thôi t�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const stage = page.locator(".stage");
+  await stage.scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Redis chết" })).toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
   await stage.getByRole("button", { name: "Bật lại Redis" }).click();
   await stage.getByRole("button", { name: "Tắt Worker" }).click();
@@ -20,10 +21,11 @@ test("khách: sân khấu tự chạy tới sự cố, chạm vào thì thôi t�
   await expect(page.getByRole("heading", { level: 1, name: /Message broker/ })).toBeVisible();
 });
 
-test("khách trên điện thoại: khối bấm được bằng ngón tay, nút làm thử nằm trong màn đầu, không cuộn ngang", async ({ page }) => {
+test("khách trên điện thoại: khối bấm được bằng ngón tay, nút học bài đầu nằm trong màn đầu, không cuộn ngang", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Thử 8 câu trắc nghiệm" }).first()).toBeInViewport();
+  await expect(page.getByRole("link", { name: "Học bài đầu tiên" }).first()).toBeInViewport();
+  await expect(page.getByRole("link", { name: "Thử 8 câu trắc nghiệm" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Tắt Order API 1" }).click();
   await expect(page.getByRole("button", { name: "Mất một máy API" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-plan="tall"] [data-live="api2"]')).toHaveText(/^(9|10)\.\d{3}\/giây$/, { timeout: 8_000 });

@@ -26,6 +26,8 @@ under its time limit (aim for < 1 s including JVM start), inputs in KB, not MB.
 - Grading compares stdout with `.out` line by line, ignoring trailing spaces and the final newline (`Grader`). Output
   must be deterministic: no hash-order iteration, no timestamps, no randomness without a fixed seed.
 - The class is always `public class Main` with `main(String[])`, Java 25, no packages, no libraries beyond the JDK.
+  Exception: the beginner exercises `hoc-*` use `void main()` with `IO.readln` and `IO.println` and no class around
+  it, the way the lessons write it. Other classes and records may sit below `main` in the same file.
 
 ## exercise.properties
 

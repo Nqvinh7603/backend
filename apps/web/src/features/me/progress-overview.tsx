@@ -31,7 +31,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
       <ul className="me-stages">
         {data.stages.map((stage) => (
           <li key={stage.id} className="min-w-0">
-            <TopicTile {...stageLook(stage.id)} title={stage.title} count={stage.read} unit={text.unit(stage.total)} href={href(`/roadmap/#${stage.id}`)} aria-label={text.stagePart(stage.title, stage.read, stage.total)} className="me-stage">
+            <TopicTile {...stageLook(stage.id)} title={stage.title} count={stage.read} unit={text.unit(stage.total)} href={href(`/roadmap/interview/#${stage.id}`)} aria-label={text.stagePart(stage.title, stage.read, stage.total)} className="me-stage">
               <span className="me-track" data-empty={stage.read === 0 || undefined} aria-hidden="true">
                 <span style={{ width: `${stage.total ? Math.max(5, Math.min(100, (stage.read / stage.total) * 100)) : 0}%` }} />
               </span>

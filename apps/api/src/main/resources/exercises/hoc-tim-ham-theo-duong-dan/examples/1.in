@@ -1,0 +1,3 @@
+/api/expenses/{id}
+/api/expenses/7
+/api/expenses/120

@@ -12,7 +12,7 @@ const web = {
     // Tagline thương hiệu (DESIGN.md): mô tả mặc định (og, meta), manifest, dải trái màn đăng nhập.
     tagline: "Đọc đến đâu, chắc đến đó.",
     hero: {
-      eyebrow: "Ôn phỏng vấn Java backend",
+      eyebrow: "Học Java backend từ số 0",
       title: "Hiểu tận gốc Java backend. Trả lời phỏng vấn tự tin.",
       body: "Lộ trình rõ ràng, bài viết đi thẳng vào bản chất, thẻ ôn mỗi ngày và một dự án ví điện tử để tự tay làm. Đăng nhập để lưu tiến độ trên mọi máy.",
       start: "Bắt đầu học",
@@ -20,8 +20,6 @@ const web = {
       points: ["Mỗi ngày 20 phút", "Thực hành MiniWallet", "Hỏi đáp kiểu phỏng vấn"],
       simulation: "Đang chạy: ví điện tử MiniWallet",
     },
-    stagesTitle: "Lộ trình tám chặng",
-    stagesBody: "Mỗi vạch là một chặng, dài theo số bài; chặng sau dựa trên chặng trước.",
     latestTitle: "Bài mới",
     latestBody: "Bài vừa viết hoặc vừa cập nhật.",
     seeAll: "Xem tất cả",
@@ -60,6 +58,10 @@ const web = {
     menu: {
       groups: { mine: "Của tôi", admin: "Quản trị" },
       today: "Hôm nay",
+      learn: "Học",
+      learnPath: "Lộ trình học Java từ số 0",
+      interviewPath: "Lộ trình ôn phỏng vấn",
+      courses: "Khoá học",
       roadmap: "Lộ trình",
       posts: "Bài viết",
       library: "Thư viện",
@@ -92,7 +94,7 @@ const web = {
   en: {
     tagline: "Read your way to a steel-solid backend.",
     hero: {
-      eyebrow: "Java backend interview prep",
+      eyebrow: "Learn Java backend from zero",
       title: "Understand Java backend at the root. Answer interviews with confidence.",
       body: "A clear roadmap, focused articles, daily review cards and an e-wallet project to build yourself. Sign in to keep your progress on every device.",
       start: "Start learning",
@@ -100,8 +102,6 @@ const web = {
       points: ["20 minutes a day", "Hands-on MiniWallet", "Interview-style Q&A"],
       simulation: "Live: the MiniWallet e-wallet",
     },
-    stagesTitle: "The eight-stage roadmap",
-    stagesBody: "Each bar is a stage, as long as its post count; every stage builds on the one before.",
     latestTitle: "Latest posts",
     latestBody: "Recently written or updated.",
     seeAll: "See all",
@@ -139,6 +139,10 @@ const web = {
     menu: {
       groups: { mine: "Yours", admin: "Admin" },
       today: "Today",
+      learn: "Learn",
+      learnPath: "Learn Java from zero",
+      interviewPath: "Interview roadmap",
+      courses: "Courses",
       roadmap: "Roadmap",
       posts: "Posts",
       library: "Library",

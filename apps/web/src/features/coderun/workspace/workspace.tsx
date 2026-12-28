@@ -15,6 +15,8 @@ type MobileView = "statement" | "code" | "result";
 
 export type WorkspaceNav = {
   listHref: string;
+  // Mặc định là "danh sách bài"; bài tập của một bài học thì dẫn về bài học đó.
+  listLabel?: string;
   position: string;
   prev?: { href: string; title: string };
   next?: { href: string; title: string };
@@ -124,9 +126,9 @@ export function ExerciseWorkspace(props: Props) {
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-2">
           <Link href={nav.listHref} className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
             <List className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="truncate">{text.list}</span>
+            <span className="truncate">{nav.listLabel ?? text.list}</span>
           </Link>
-          <span className="ml-auto pr-1 text-meta whitespace-nowrap text-muted-foreground tabular-nums">{nav.position}</span>
+          <span className="ml-auto min-w-0 truncate pr-1 text-meta whitespace-nowrap text-muted-foreground tabular-nums">{nav.position}</span>
           <NavArrow href={nav.prev?.href} label={nav.prev ? `${text.prev}: ${nav.prev.title}` : text.prev} rel="prev">
             <ChevronLeft className="size-4" />
           </NavArrow>

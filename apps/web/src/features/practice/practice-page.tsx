@@ -1,6 +1,7 @@
 import { Bot, LockKeyhole } from "lucide-react";
 import { parseStatement, splitLimits } from "@/features/coderun/statement";
 import { StatementView } from "@/features/coderun/statement-view";
+import type { WorkspaceNav } from "@/features/coderun/workspace/workspace";
 import { localePath, type Locale } from "@/lib/i18n";
 import { DifficultyMeter } from "./difficulty-meter";
 import { PracticeWorkspace } from "./practice-workspace";
@@ -15,11 +16,13 @@ type Props = {
   prev?: PracticeExercise;
   next?: PracticeExercise;
   topic: string;
+  // Bài tập thuộc một bài học của Lộ trình: thanh trên dẫn về bài học (features/learn).
+  lessonNav: WorkspaceNav | null;
 };
 
 // Trang một bài Luyện code: màn làm bài cao một màn hình (features/coderun/workspace). Phần đọc (tên, nhãn, đề, lời AI,
 // mục Giới hạn) dựng sẵn lúc build; ví dụ, editor, gợi ý, lời giải và tiến độ đến từ API theo phiên thành viên.
-export function PracticePage({ locale, exercise, number, total, prev, next, topic }: Props) {
+export function PracticePage({ locale, exercise, number, total, prev, next, topic, lessonNav }: Props) {
   const text = practiceStrings(locale);
   const href = (slug: string) => localePath(locale, `/practice/${slug}/`);
   const { main, limits } = splitLimits(parseStatement(exercise.statement));
@@ -60,7 +63,7 @@ export function PracticePage({ locale, exercise, number, total, prev, next, topi
       locale={locale}
       slug={exercise.slug}
       lab={exercise.lab}
-      nav={{
+      nav={lessonNav ?? {
         listHref: `${localePath(locale, "/project/")}#practice`,
         position: text.exerciseOf(number, total),
         prev: prev && { href: href(prev.slug), title: prev.title },

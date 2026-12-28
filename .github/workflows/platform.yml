@@ -627,6 +627,7 @@ jobs:
           cp -R public "$ctx/public/apps/web/public"
           cp -R ../../src/content/posts "$ctx/content/content"
           cp -R ../../src/content/interview "$ctx/content/interview"
+          cp -R ../../src/content/learn "$ctx/content/learn"
           # Danh mục Luyện code đọc cả lúc chạy (/project/ động theo người xem): chỉ metadata + đề, không lời giải.
           node scripts/copy-practice-catalog.mjs ../api/src/main/resources/exercises "$ctx/content/exercises"
           node ../../.github/scripts/stable-mtimes.mjs "$ctx"
@@ -661,7 +662,7 @@ jobs:
             run_web() {
               docker run -d --name web-smoke --network host --user "$(id -u):$(id -g)" -v "$smoke:/app" -w /app \
                 -e NODE_ENV=production -e NEXT_TELEMETRY_DISABLED=1 -e PORT=3000 -e HOSTNAME=0.0.0.0 \
-                -e CONTENT_DIR=/app/content -e INTERVIEW_DIR=/app/interview -e EXERCISES_DIR=/app/exercises \
+                -e CONTENT_DIR=/app/content -e INTERVIEW_DIR=/app/interview -e LEARN_DIR=/app/learn -e EXERCISES_DIR=/app/exercises \
                 "$@" "$WEB_RUNTIME_IMAGE" node apps/web/server.js
             }
             exercise_files() { (cd "$smoke" && find exercises -type f | sed 's#^#/app/#'); }

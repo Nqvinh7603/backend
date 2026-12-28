@@ -10,6 +10,7 @@ WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY src/content/posts ./src/content/posts
 COPY src/content/interview ./src/content/interview
+COPY src/content/learn ./src/content/learn
 COPY src/data ./src/data
 COPY src/lib/i18n.ts ./src/lib/i18n.ts
 COPY src/lib/taxonomy.ts ./src/lib/taxonomy.ts
@@ -33,7 +34,7 @@ ENV SITE_URL=$SITE_URL
 RUN npm run build
 
 FROM node:26-alpine AS run
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview EXERCISES_DIR=/app/exercises
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview LEARN_DIR=/app/learn EXERCISES_DIR=/app/exercises
 WORKDIR /app
 # standalone giữ cấu trúc thư mục tính từ gốc repo (outputFileTracingRoot), nên server.js nằm ở apps/web/.
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
@@ -41,6 +42,7 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=node:node /repo/src/content/posts ./content
 COPY --from=build --chown=node:node /repo/src/content/interview ./interview
+COPY --from=build --chown=node:node /repo/src/content/learn ./learn
 COPY --from=build --chown=node:node /repo/exercises-public ./exercises
 USER node
 EXPOSE 3000

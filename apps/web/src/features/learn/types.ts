@@ -1,0 +1,22 @@
+import type { Locale } from "@/lib/i18n";
+
+export type LessonInfo = { slug: string; title: string; goal: string; minutes: number; kind: "lesson" | "project" | "sheet" };
+export type StageInfo = { id: string; number: number; title: string; outcome: string; why: string; hours: number; lessons: LessonInfo[] };
+
+// Dữ liệu "Chạy từng dòng" do scripts/learn/Trace.java ghi từ một lần chạy Java thật (src/content/learn/traces/<khoá>.json).
+// Giá trị bắt đầu bằng "#" là tham chiếu tới object cùng số trong heap.
+export type TraceFrame = { name: string; line: number; vars: [string, string][] };
+export type TraceObject = { id: number; type: string; fields?: [string, string][]; text?: string };
+export type TraceStep = { line: number; frames: TraceFrame[]; heap: TraceObject[]; out: string };
+
+export type LessonPart = { kind: "html"; html: string } | { kind: "trace"; lines: string[]; steps: TraceStep[]; stdin: string } | { kind: "practice" };
+
+export const lessonPath = (slug: string) => `/learn/${slug}/`;
+export const PATH_HOME = "/roadmap/";
+// Bài đầu tiên của lộ trình (path.test.ts đối chiếu với src/data/learn.ts).
+export const FIRST_LESSON_PATH = "/learn/chuong-trinh-dau-tien/";
+
+export type LessonNeighbors = { stage: StageInfo; index: number; prev?: LessonInfo; next?: LessonInfo; nextStage?: StageInfo };
+export type LessonLink = { title: string; href: string };
+export type LessonPractice = { title: string; href: string; minutes: number; kind: "java" | "sql"; slug: string };
+export type { Locale };

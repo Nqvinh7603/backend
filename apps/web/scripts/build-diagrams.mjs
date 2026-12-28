@@ -26,7 +26,7 @@ import { DIAGRAM_DIR, diagramKey } from "../src/features/posts/diagram-key.ts";
 import { cleanSvg, renderDiagrams } from "./lib/render-diagrams.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CONTENT_DIRS = ["posts", "interview"].map((dir) => join(ROOT, "../../src/content", dir));
+const CONTENT_DIRS = ["posts", "interview", "learn"].map((dir) => join(ROOT, "../../src/content", dir));
 const OUT = join(ROOT, DIAGRAM_DIR);
 const args = new Set(process.argv.slice(2));
 const isForce = args.has("--force");

@@ -3,6 +3,8 @@ import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { POLICY_SLUGS } from "@/features/pro/policy";
 import { COURSE_SLUGS, coursePath } from "@/features/course/gate";
 import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
+import { getStages } from "@/features/learn/server/content";
+import { lessonPath } from "@/features/learn/types";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
 import { getPosts } from "@/features/posts/server/content";
@@ -41,6 +43,12 @@ const interview: SitemapSource = {
     const [groups, topics, open] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale), getPublicQuestionSlugs(locale)]);
     return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.keys(topics).flatMap((topic) => [{ path: `/interview/${topic}/` }, ...(open[topic] ?? []).map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
   },
+};
+
+// Bài học của Lộ trình từ số 0: mở cho mọi người, chỉ những bài đã viết xong.
+const learn: SitemapSource = {
+  name: "learn",
+  entries: async (locale) => (await getStages(locale)).flatMap((stage) => stage.lessons.map((lesson) => ({ path: lessonPath(lesson.slug) }))),
 };
 
 // Khoá học: trang giới thiệu và chương 1 (đọc trọn không cần tài khoản).
@@ -98,4 +106,4 @@ const policy: SitemapSource = {
 };
 
 // Thứ tự = thứ tự trong /sitemap.xml; nguồn đứng trước giữ path trùng (Từ vựng ở menu thuộc file vocab, không thuộc pages).
-export const sitemapSources: SitemapSource[] = [posts, vocab, interview, courses, learning, pages, challenge, policy];
+export const sitemapSources: SitemapSource[] = [posts, learn, vocab, interview, courses, learning, pages, challenge, policy];

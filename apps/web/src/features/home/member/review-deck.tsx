@@ -190,7 +190,7 @@ function LinkFace({ locale, position, way, item, onSwap }: FaceProps & { item: E
   const text = todayCardStrings(locale).deck;
   const { task } = item;
   const copy = taskCopy(locale, task);
-  const href = task.kind === "review" ? localePath(locale, "/interview/review/") : task.kind === "roadmap" ? localePath(locale, "/roadmap/") : task.href;
+  const href = task.kind === "review" ? localePath(locale, "/interview/review/") : task.kind === "roadmap" ? localePath(locale, "/roadmap/interview/") : task.href;
   const look = task.kind === "continue" || task.kind === "start" ? sourceLook(task.source) : task.kind === "roadmap" ? sourceLook("post") : areaLook();
   return (
     <article className="mh-card" data-nb-book={look.cover} data-pos={position} data-way={way} inert={position !== 0}>

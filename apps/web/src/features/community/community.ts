@@ -4,8 +4,8 @@ export function communityStrings(locale: Locale) {
   return locale === "vi"
     ? {
         footer: "Discord",
-        title: "Cộng đồng ôn phỏng vấn Java",
-        body: "Hỏi đáp Java/Spring, SQL, system design, chia sẻ kinh nghiệm đi phỏng vấn — miễn phí.",
+        title: "Cộng đồng học Java backend",
+        body: "Hỏi khi học bị kẹt, từ Java, SQL tới Spring và system design. Có cả kinh nghiệm đi phỏng vấn. Miễn phí.",
         join: "Vào Discord",
         newTab: "(mở tab mới)",
         proInvite: "Cộng đồng Discord mở cho mọi người.",
@@ -14,8 +14,8 @@ export function communityStrings(locale: Locale) {
       }
     : {
         footer: "Discord",
-        title: "Java interview community",
-        body: "Q&A on Java/Spring, SQL and system design, plus real interview stories — free.",
+        title: "Java backend community",
+        body: "Ask when you get stuck, from Java and SQL to Spring and system design. Interview stories too. Free.",
         join: "Join Discord",
         newTab: "(opens in a new tab)",
         proInvite: "The Discord community is open to everyone.",

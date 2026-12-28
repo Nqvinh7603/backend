@@ -21,7 +21,7 @@ const UPDATED = { vi: "Cập nhật: 26/12/2026", en: "Updated: 26 December 2026
 const privacyVi = `
 ## Ai vận hành site
 
-${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.vi} (${SITE_HOST}) là site học và ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## Khi bạn chỉ đọc
 
@@ -309,11 +309,11 @@ When the way data is handled changes, this page and the date above change with i
 const termsVi = `
 ## Site này là gì
 
-${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do đội ngũ SteelReed vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
+${SITE_NAME.vi} là site học và ôn phỏng vấn Java backend: lộ trình, bài học, bài viết, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do đội ngũ SteelReed vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
 
 ## Tài khoản
 
-- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro, Pro Max hoặc sổ tay mua riêng (xem dưới).
+- Lộ trình học và phần đọc mở cho mọi người; phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro, Pro Max hoặc sổ tay mua riêng (xem dưới).
 - Mỗi người một tài khoản, dùng email thật của bạn. Giữ mật khẩu cho riêng mình.
 - Có lúc site chỉ nhận người được mời.
 - Tài khoản dùng site sai mục đích có thể bị khoá (xem dưới).
@@ -403,11 +403,11 @@ Bạn ngừng dùng site bất cứ lúc nào, và có thể tự xoá tài kho�
 const termsEn = `
 ## What this site is
 
-${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by the SteelReed team. By using the site, you agree to the terms below.
+${SITE_NAME.en} is a site for learning Java backend and preparing for interviews: a learning path, lessons, posts, interview questions, system simulations and exercises. It is run by the SteelReed team. By using the site, you agree to the terms below.
 
 ## Accounts
 
-- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account. Some parts need Pro, Pro Max or notebooks bought separately (see below).
+- The learning path and reading are open to everyone; interview practice, simulations and exercises need a (free) account. Some parts need Pro, Pro Max or notebooks bought separately (see below).
 - One account per person, with your real email. Keep your password to yourself.
 - At times the site only accepts invited people.
 - Accounts that misuse the site may be locked (see below).

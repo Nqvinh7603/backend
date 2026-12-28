@@ -6,6 +6,7 @@ import { JsonLd } from "@/components/json-ld";
 import { StatementView } from "@/features/coderun/statement-view";
 import { labStrings } from "@/features/labs/strings";
 import { DifficultyMeter } from "@/features/practice/difficulty-meter";
+import { lessonNavOf } from "@/features/learn/server/content";
 import { getPracticeExercises } from "@/features/practice/server/catalog";
 import { practiceStrings } from "@/features/practice/strings";
 import { CodeBlock, PreviewCta } from "@/features/previews/preview-parts";
@@ -43,6 +44,7 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
   const path = `/practice/${slug}/`;
   const topic = areaNames[preview.topic as Area]?.[lang] ?? preview.topic;
   const strings = getStrings(lang);
+  const lesson = await lessonNavOf(lang, { java: slug });
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
@@ -56,9 +58,9 @@ export default async function CodePreviewPage({ params }: PageProps<"/[lang]/pre
         ]}
       />
       <article className="mx-auto max-w-[48rem]">
-        <Link href={`${localePath(lang, "/project/")}#practice`} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={lesson?.listHref ?? `${localePath(lang, "/project/")}#practice`} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4" />
-          {practice.sectionTitle}
+          {lesson ? `${lesson.listLabel}: ${lesson.position}` : practice.sectionTitle}
         </Link>
         <h1 className="mt-3 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">

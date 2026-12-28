@@ -1,0 +1,22 @@
+# For your own machine: only the database. The app runs with ./mvnw spring-boot:run
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: expenses
+      POSTGRES_USER: expenses
+      POSTGRES_PASSWORD: expenses
+    ports:
+      # 127.0.0.1 means that only this machine can connect
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Since PostgreSQL 18 this is /var/lib/postgresql, not /var/lib/postgresql/data
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expenses -d expenses"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:

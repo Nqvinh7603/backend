@@ -39,9 +39,11 @@ async function verdict(slug: string, sql: string) {
 describe("SQL practice content", () => {
   it("has at least 28 exercises, about a fifth free, with 4+ fix-the-AI items", () => {
     expect(exercises.length).toBeGreaterThanOrEqual(28);
-    const free = exercises.filter((item) => item.access === "free").length;
-    expect(free / exercises.length).toBeGreaterThanOrEqual(0.17);
-    expect(free / exercises.length).toBeLessThanOrEqual(0.3);
+    // Bài "learn-*" thuộc bài học của Lộ trình từ số 0 (27/12/2026), mở cho mọi người, nên không tính vào tỉ lệ.
+    const bank = exercises.filter((item) => !item.slug.startsWith("learn-"));
+    const free = bank.filter((item) => item.access === "free").length;
+    expect(free / bank.length).toBeGreaterThanOrEqual(0.17);
+    expect(free / bank.length).toBeLessThanOrEqual(0.3);
     expect(exercises.filter((item) => item.kind === "fix").length).toBeGreaterThanOrEqual(4);
   });
 

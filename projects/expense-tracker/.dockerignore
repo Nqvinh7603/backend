@@ -1,0 +1,6 @@
+# Only pom.xml, the Maven wrapper and src are needed to build the image.
+*
+!pom.xml
+!mvnw
+!.mvn
+!src

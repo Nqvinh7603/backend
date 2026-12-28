@@ -41,6 +41,8 @@ export type Store = {
   saved?: Record<string, SavedMark>;
   sims?: Record<string, SimProgress>;
   garden?: Garden;
+  // Bài học "Học từ số 0" (features/learn) đã học xong: slug → lúc xong (ms).
+  lessons?: Record<string, number>;
 };
 
 export function emptyStore(): Store {
@@ -57,6 +59,6 @@ export function emptyDay(): DayLog {
 }
 
 export function isEmptyStore(store: Store) {
-  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved, store.code, store.sims].map((map) => Object.keys(map ?? {}).length);
+  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved, store.code, store.sims, store.lessons].map((map) => Object.keys(map ?? {}).length);
   return sizes.every((size) => size === 0) && !store.plan && !store.garden;
 }

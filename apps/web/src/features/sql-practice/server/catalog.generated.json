@@ -215,6 +215,977 @@
  ],
  "exercises": [
   {
+   "slug": "learn-select-columns",
+   "order": -19,
+   "difficulty": "easy",
+   "minutes": 5,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products"
+   ],
+   "title": {
+    "vi": "In bảng giá của cửa hàng",
+    "en": "Print the shop's price list"
+   },
+   "prompt": {
+    "vi": "Cửa hàng cần in bảng giá. Bảng `products` có 5 cột, nhưng tờ giấy in chỉ cần tên và giá.\n\n**Yêu cầu**\n\nLấy tên và giá của mọi sản phẩm trong bảng `products`, kể cả sản phẩm đã ngừng bán.\n\n**Đầu ra**\n\n- Cột: `product_name` (tên sản phẩm), `price`.\n- Đủ 25 dòng, thứ tự nào cũng được.",
+    "en": "The shop needs a printed price list. The `products` table has 5 columns, but the printout needs only the name and the price.\n\n**Task**\n\nGet the name and price of every product in `products`, including the ones no longer sold.\n\n**Output**\n\n- Columns: `product_name` (the product's name), `price`.\n- All 25 rows, in any order."
+   },
+   "hints": [
+    {
+     "vi": "Sau `SELECT` là tên các cột cần lấy, cách nhau bằng dấu phẩy. Sau `FROM` là tên bảng.",
+     "en": "After `SELECT`, list the columns you want, separated by commas. After `FROM` comes the table."
+    },
+    {
+     "vi": "Trong bảng, cột tên là `name`. Muốn nó hiện ra với tên khác thì viết `AS` rồi tới tên mới.",
+     "en": "In the table the column is called `name`. To show it under another name, write `AS` and then the new name."
+    },
+    {
+     "vi": "`SELECT name AS product_name, … FROM products;`",
+     "en": "`SELECT name AS product_name, … FROM products;`"
+    }
+   ],
+   "explain": {
+    "vi": "`AS` chỉ đổi tên cột trong kết quả, bảng `products` vẫn giữ tên `name`. Lấy đúng cột cần dùng thay cho `SELECT *` giúp người đọc biết bạn dùng gì, và máy không phải gửi dữ liệu thừa.",
+    "en": "`AS` renames the column in the result only; in the table it is still `name`. Naming the columns you need instead of writing `SELECT *` tells readers what you use and saves sending data nobody asked for."
+   },
+   "solution": "SELECT name AS product_name, price\nFROM products;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "product_name",
+     "price"
+    ],
+    "types": [
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "Pixel 9",
+      "799.00"
+     ],
+     [
+      "Galaxy S25",
+      "899.00"
+     ],
+     [
+      "iPhone 16",
+      "899.00"
+     ],
+     [
+      "Nokia 3310",
+      "59.00"
+     ],
+     [
+      "ThinkPad X1",
+      "1499.00"
+     ],
+     [
+      "MacBook Air",
+      "1199.00"
+     ],
+     [
+      "Chromebook",
+      "329.00"
+     ],
+     [
+      "USB-C cable",
+      "9.90"
+     ],
+     [
+      "Charger 65W",
+      "39.00"
+     ],
+     [
+      "Phone case",
+      "15.00"
+     ],
+     [
+      "Screen protector",
+      "12.50"
+     ],
+     [
+      "Power bank",
+      "39.00"
+     ],
+     [
+      "Rice cooker",
+      "89.00"
+     ],
+     [
+      "Kettle",
+      "29.00"
+     ],
+     [
+      "Chef knife",
+      "59.00"
+     ],
+     [
+      "Coffee grinder",
+      "49.00"
+     ],
+     [
+      "Desk lamp",
+      "25.00"
+     ],
+     [
+      "Office chair",
+      "199.00"
+     ],
+     [
+      "Designing Data-Intensive Applications",
+      "45.00"
+     ],
+     [
+      "Effective Java",
+      "42.00"
+     ],
+     [
+      "SQL Antipatterns",
+      "35.00"
+     ],
+     [
+      "Mystery box",
+      "19.00"
+     ],
+     [
+      "Gift card 50",
+      "50.00"
+     ],
+     [
+      "Smart watch",
+      "249.00"
+     ],
+     [
+      "Earbuds",
+      "129.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "l26o4x5gq6",
+     "why": {
+      "vi": "Dòng nào cũng ghi chữ `name`. Trong SQL, thứ nằm trong nháy đơn là một đoạn chữ, không phải tên cột. Bỏ cặp nháy đi.",
+      "en": "Every row says `name`. In SQL, anything in single quotes is a piece of text, not a column. Remove the quotes."
+     }
+    },
+    {
+     "fingerprint": "1psi7gvn10m",
+     "why": {
+      "vi": "Mới có 5 dòng đầu. Bảng mẫu trong đề chỉ hiện 5 dòng cho gọn, còn bảng thật có 25 sản phẩm. Bỏ `LIMIT`.",
+      "en": "Only the first 5 rows. The sample in the task shows 5 rows to stay short, but the real table has 25 products. Remove `LIMIT`."
+     }
+    },
+    {
+     "fingerprint": "20d9mkzcfxr",
+     "why": {
+      "vi": "Thiếu 4 sản phẩm đã ngừng bán, ví dụ `Nokia 3310`. Đề cần mọi sản phẩm, nên không lọc gì cả.",
+      "en": "The 4 products no longer sold are missing, `Nokia 3310` for example. The task wants every product, so do not filter."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-where-order-limit",
+   "order": -18,
+   "difficulty": "easy",
+   "minutes": 7,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "products"
+   ],
+   "title": {
+    "vi": "Ba máy rẻ nhất còn bán",
+    "en": "The three cheapest devices on sale"
+   },
+   "prompt": {
+    "vi": "Khách muốn mua điện thoại hoặc laptop, máy nào cũng được, miễn là rẻ và còn hàng.\n\n**Yêu cầu**\n\nTìm 3 sản phẩm rẻ nhất **đang bán** (`active` là `true`) thuộc nhóm điện thoại (`category_id` là 2) hoặc laptop (`category_id` là 3).\n\n**Đầu ra**\n\n- Cột: `id`, `name`, `price`.\n- Giá thấp đứng trước. Hai sản phẩm cùng giá thì `id` nhỏ đứng trước.\n- Đúng 3 dòng.",
+    "en": "A customer wants a phone or a laptop, either is fine, as long as it is cheap and still on sale.\n\n**Task**\n\nFind the 3 cheapest products **on sale** (`active` is `true`) that are phones (`category_id` 2) or laptops (`category_id` 3).\n\n**Output**\n\n- Columns: `id`, `name`, `price`.\n- Lowest price first. For equal prices, the smaller `id` first.\n- Exactly 3 rows."
+   },
+   "hints": [
+    {
+     "vi": "Có ba việc: lọc bằng `WHERE`, xếp bằng `ORDER BY`, rồi cắt lấy 3 dòng bằng `LIMIT`.",
+     "en": "There are three jobs: filter with `WHERE`, sort with `ORDER BY`, then keep 3 rows with `LIMIT`."
+    },
+    {
+     "vi": "`AND` được tính trước `OR`. Đặt phần \"điện thoại hoặc laptop\" trong ngoặc tròn.",
+     "en": "`AND` is worked out before `OR`. Put the \"phone or laptop\" part in parentheses."
+    },
+    {
+     "vi": "`WHERE (category_id = 2 OR category_id = 3) AND active = true`, rồi `ORDER BY price, id`.",
+     "en": "`WHERE (category_id = 2 OR category_id = 3) AND active = true`, then `ORDER BY price, id`."
+    }
+   ],
+   "explain": {
+    "vi": "Galaxy S25 và iPhone 16 cùng giá 899. Nếu chỉ `ORDER BY price`, PostgreSQL được quyền trả hai máy này theo thứ tự nào cũng được, và hôm sau có thể khác hôm nay. Thêm `id` vào cuối thì thứ tự cố định.\n\n`category_id IN (2, 3)` là cách viết gọn của hai điều kiện nối bằng `OR`, và không cần ngoặc.",
+    "en": "Galaxy S25 and iPhone 16 both cost 899. With `ORDER BY price` alone, PostgreSQL may return the two in either order, and tomorrow may differ from today. Adding `id` at the end fixes the order.\n\n`category_id IN (2, 3)` is a shorter way to write the two conditions joined by `OR`, and it needs no parentheses."
+   },
+   "solution": "SELECT id, name, price\nFROM products\nWHERE (category_id = 2 OR category_id = 3) AND active = true\nORDER BY price, id\nLIMIT 3;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "name",
+     "price"
+    ],
+    "types": [
+     23,
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "1",
+      "Pixel 9",
+      "799.00"
+     ],
+     [
+      "2",
+      "Galaxy S25",
+      "899.00"
+     ],
+     [
+      "3",
+      "iPhone 16",
+      "899.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "2fs2aqs0xty",
+     "why": {
+      "vi": "`Nokia 3310` đã ngừng bán mà vẫn lọt vào. Không có ngoặc thì `AND` được tính trước, nên `active = true` chỉ áp dụng cho laptop.",
+      "en": "`Nokia 3310` is no longer sold but still shows up. Without parentheses `AND` goes first, so `active = true` applies only to laptops."
+     }
+    },
+    {
+     "fingerprint": "1jqk25dsmt5",
+     "why": {
+      "vi": "Có `Nokia 3310` và `Chromebook`, hai máy đã ngừng bán. Còn thiếu điều kiện `active = true`.",
+      "en": "`Nokia 3310` and `Chromebook` are in the list, and neither is sold any more. The condition `active = true` is missing."
+     }
+    },
+    {
+     "fingerprint": "3ej2j8mmyb",
+     "why": {
+      "vi": "Đây là 3 máy đắt nhất. `DESC` xếp từ cao xuống thấp; muốn thấp đứng trước thì bỏ nó đi.",
+      "en": "These are the 3 most expensive devices. `DESC` sorts from high to low; leave it out to put the lowest first."
+     }
+    },
+    {
+     "fingerprint": "bx8zfpcifo",
+     "why": {
+      "vi": "Lọc và xếp đã đúng, nhưng ra 5 dòng. Thêm `LIMIT 3` ở cuối.",
+      "en": "The filter and the order are right, but there are 5 rows. Add `LIMIT 3` at the end."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-insert-category",
+   "order": -17,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "categories"
+   ],
+   "title": {
+    "vi": "Thêm một nhóm hàng",
+    "en": "Add a product category"
+   },
+   "prompt": {
+    "vi": "Cửa hàng bắt đầu bán đồ làm vườn. Nhóm mới nằm trong nhóm `Home`, là dòng có `id` bằng 5.\n\nBảng `categories` không tự sinh `id`, nên bạn phải tự ghi số. Cột `parent_id` giữ `id` của nhóm cha.\n\n**Yêu cầu**\n\nThêm một dòng vào `categories`: `id` là 9, `name` là `Garden`, `parent_id` là 5. Sau đó `SELECT` **toàn bộ** bảng: câu `SELECT` cuối cùng được chấm.\n\n**Đầu ra**\n\n- Cột: `id`, `name`, `parent_id`, đủ 9 nhóm.",
+    "en": "The shop starts selling garden tools. The new category belongs under `Home`, the row whose `id` is 5.\n\nThe `categories` table does not generate its `id`, so you write the number yourself. The `parent_id` column holds the `id` of the parent category.\n\n**Task**\n\nAdd one row to `categories`: `id` 9, `name` `Garden`, `parent_id` 5. Then `SELECT` the **whole** table: the last `SELECT` is what gets graded.\n\n**Output**\n\n- Columns: `id`, `name`, `parent_id`, for all 9 categories."
+   },
+   "hints": [
+    {
+     "vi": "Bài cần hai câu lệnh, mỗi câu kết thúc bằng dấu chấm phẩy: `INSERT` trước, `SELECT` sau.",
+     "en": "You need two statements, each ending with a semicolon: `INSERT` first, then `SELECT`."
+    },
+    {
+     "vi": "`INSERT INTO categories (các cột) VALUES (các giá trị);` Giá trị đứng đúng thứ tự của cột, chữ đặt trong nháy đơn.",
+     "en": "`INSERT INTO categories (columns) VALUES (values);` Values follow the order of the columns, and text goes in single quotes."
+    }
+   ],
+   "explain": {
+    "vi": "Bảng này có ba lớp bảo vệ. `id` là khoá chính nên không trùng được. `name` là `NOT NULL` nên không bỏ trống được. `parent_id` phải là `id` của một nhóm có thật. Bạn thử đổi 9 thành 8, hoặc 5 thành 50, để xem PostgreSQL từ chối ra sao.",
+    "en": "This table is protected in three ways. `id` is the primary key, so it cannot repeat. `name` is `NOT NULL`, so it cannot be left out. `parent_id` must be the `id` of a category that exists. Try changing 9 to 8, or 5 to 50, and see how PostgreSQL refuses."
+   },
+   "solution": "INSERT INTO categories (id, name, parent_id)\nVALUES (9, 'Garden', 5);\n\nSELECT id, name, parent_id\nFROM categories;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "name",
+     "parent_id"
+    ],
+    "types": [
+     23,
+     25,
+     23
+    ],
+    "rows": [
+     [
+      "1",
+      "Electronics",
+      null
+     ],
+     [
+      "2",
+      "Phones",
+      "1"
+     ],
+     [
+      "3",
+      "Laptops",
+      "1"
+     ],
+     [
+      "4",
+      "Accessories",
+      "1"
+     ],
+     [
+      "5",
+      "Home",
+      null
+     ],
+     [
+      "6",
+      "Kitchen",
+      "5"
+     ],
+     [
+      "7",
+      "Books",
+      null
+     ],
+     [
+      "8",
+      "Toys",
+      null
+     ],
+     [
+      "9",
+      "Garden",
+      "5"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "187o31php55",
+     "why": {
+      "vi": "Nhóm `Garden` đã vào bảng nhưng `parent_id` trống. Cột không nhắc tới trong `INSERT` nhận giá trị mặc định, ở đây là NULL.",
+      "en": "`Garden` is in the table but its `parent_id` is empty. A column you leave out of `INSERT` gets its default, which is NULL here."
+     }
+    },
+    {
+     "fingerprint": "qvl8c0ei5e",
+     "why": {
+      "vi": "Dòng mới đúng rồi, nhưng đề cần cả 9 nhóm. Bỏ `WHERE` ở câu `SELECT` cuối.",
+      "en": "The new row is right, but the task wants all 9 categories. Remove `WHERE` from the last `SELECT`."
+     }
+    },
+    {
+     "fingerprint": "6t8kes0eg3",
+     "why": {
+      "vi": "Chưa có `Garden`, bảng vẫn 8 dòng. Viết câu `INSERT` ở **trước** câu `SELECT`.",
+      "en": "`Garden` is not there and the table still has 8 rows. Write the `INSERT` **before** the `SELECT`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-update-price",
+   "order": -16,
+   "difficulty": "easy",
+   "minutes": 7,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products"
+   ],
+   "title": {
+    "vi": "Giảm giá phụ kiện 10%",
+    "en": "10% off accessories"
+   },
+   "prompt": {
+    "vi": "Cuối tuần này cửa hàng giảm 10% cho phụ kiện, là các sản phẩm có `category_id` bằng 4. Nhóm khác giữ nguyên giá.\n\n**Yêu cầu**\n\nĐổi giá của phụ kiện thành 90% giá đang có. Sau đó `SELECT` **toàn bộ** bảng `products`: câu `SELECT` cuối cùng được chấm.\n\n**Đầu ra**\n\n- Cột: `id`, `name`, `price`, đủ 25 sản phẩm.",
+    "en": "This weekend the shop takes 10% off accessories, the products whose `category_id` is 4. Other prices stay the same.\n\n**Task**\n\nChange the price of every accessory to 90% of its current price. Then `SELECT` the **whole** `products` table: the last `SELECT` is what gets graded.\n\n**Output**\n\n- Columns: `id`, `name`, `price`, for all 25 products."
+   },
+   "hints": [
+    {
+     "vi": "Chạy `SELECT id, name, price FROM products WHERE category_id = 4;` trước, để thấy đúng 5 dòng sắp bị sửa.",
+     "en": "First run `SELECT id, name, price FROM products WHERE category_id = 4;` to see exactly the 5 rows you are about to change."
+    },
+    {
+     "vi": "Bên phải dấu `=` của `SET`, tên cột mang giá trị cũ. Vì vậy viết được `price * 0.9`.",
+     "en": "To the right of `=` in `SET`, the column name means the old value, so you can write `price * 0.9`."
+    },
+    {
+     "vi": "`UPDATE products SET price = price * 0.9 WHERE …;`",
+     "en": "`UPDATE products SET price = price * 0.9 WHERE …;`"
+    }
+   ],
+   "explain": {
+    "vi": "Một câu `UPDATE` sửa cả 5 dòng, mỗi dòng tính từ giá cũ của chính nó. Chạy câu này hai lần thì giá giảm hai lần, còn 81%. Vì thế trước khi chạy lại một câu `UPDATE` kiểu này, hãy `SELECT` để xem nó đã chạy chưa.",
+    "en": "One `UPDATE` changes all 5 rows, each from its own old price. Run it twice and the discount applies twice, leaving 81%. So before running an `UPDATE` like this again, `SELECT` to see whether it has already run."
+   },
+   "solution": "UPDATE products\nSET price = price * 0.9\nWHERE category_id = 4;\n\nSELECT id, name, price\nFROM products;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "name",
+     "price"
+    ],
+    "types": [
+     23,
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "1",
+      "Pixel 9",
+      "799.00"
+     ],
+     [
+      "2",
+      "Galaxy S25",
+      "899.00"
+     ],
+     [
+      "3",
+      "iPhone 16",
+      "899.00"
+     ],
+     [
+      "4",
+      "Nokia 3310",
+      "59.00"
+     ],
+     [
+      "5",
+      "ThinkPad X1",
+      "1499.00"
+     ],
+     [
+      "6",
+      "MacBook Air",
+      "1199.00"
+     ],
+     [
+      "7",
+      "Chromebook",
+      "329.00"
+     ],
+     [
+      "13",
+      "Rice cooker",
+      "89.00"
+     ],
+     [
+      "14",
+      "Kettle",
+      "29.00"
+     ],
+     [
+      "15",
+      "Chef knife",
+      "59.00"
+     ],
+     [
+      "16",
+      "Coffee grinder",
+      "49.00"
+     ],
+     [
+      "17",
+      "Desk lamp",
+      "25.00"
+     ],
+     [
+      "18",
+      "Office chair",
+      "199.00"
+     ],
+     [
+      "19",
+      "Designing Data-Intensive Applications",
+      "45.00"
+     ],
+     [
+      "20",
+      "Effective Java",
+      "42.00"
+     ],
+     [
+      "21",
+      "SQL Antipatterns",
+      "35.00"
+     ],
+     [
+      "22",
+      "Mystery box",
+      "19.00"
+     ],
+     [
+      "23",
+      "Gift card 50",
+      "50.00"
+     ],
+     [
+      "24",
+      "Smart watch",
+      "249.00"
+     ],
+     [
+      "25",
+      "Earbuds",
+      "129.00"
+     ],
+     [
+      "8",
+      "USB-C cable",
+      "8.91"
+     ],
+     [
+      "9",
+      "Charger 65W",
+      "35.10"
+     ],
+     [
+      "10",
+      "Phone case",
+      "13.50"
+     ],
+     [
+      "11",
+      "Screen protector",
+      "11.25"
+     ],
+     [
+      "12",
+      "Power bank",
+      "35.10"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1ijfxg3bvk9",
+     "why": {
+      "vi": "Cả 25 sản phẩm đều bị giảm giá. `UPDATE` không có `WHERE` thì sửa mọi dòng của bảng.",
+      "en": "All 25 products got the discount. An `UPDATE` without `WHERE` changes every row of the table."
+     }
+    },
+    {
+     "fingerprint": "1lkhxknal4",
+     "why": {
+      "vi": "`Charger 65W` còn 3.90: bạn đã giữ lại 10% thay vì giảm 10%. Giảm 10% nghĩa là còn 90%, tức nhân với `0.9`.",
+      "en": "`Charger 65W` is down to 3.90: you kept 10% instead of taking 10% off. After a 10% discount 90% is left, so multiply by `0.9`."
+     }
+    },
+    {
+     "fingerprint": "1201i9jbyug",
+     "why": {
+      "vi": "`USB-C cable` có giá âm. Bạn đang trừ 10 đơn vị tiền ở mỗi sản phẩm, còn đề giảm 10 phần trăm.",
+      "en": "`USB-C cable` has a negative price. You are subtracting 10 units of money from each product; the task asks for 10 percent."
+     }
+    },
+    {
+     "fingerprint": "25a2vjodlct",
+     "why": {
+      "vi": "Câu này chỉ tính giá mới rồi in ra, bảng chưa đổi gì, và mới có 5 dòng. Cần một câu `UPDATE` trước, rồi `SELECT` cả bảng.",
+      "en": "This only works out the new prices and prints them; the table has not changed, and there are just 5 rows. You need an `UPDATE` first, then a `SELECT` of the whole table."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-inner-join",
+   "order": -15,
+   "difficulty": "easy",
+   "minutes": 7,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products",
+    "categories"
+   ],
+   "title": {
+    "vi": "Sản phẩm kèm tên nhóm hàng",
+    "en": "Products with their category name"
+   },
+   "prompt": {
+    "vi": "Bảng `products` chỉ giữ số `category_id`. Người xem trang web cần thấy tên nhóm, và tên đó nằm ở bảng `categories`.\n\n**Yêu cầu**\n\nLiệt kê các sản phẩm đã xếp nhóm, kèm tên nhóm của chúng. Sản phẩm chưa xếp nhóm thì bỏ qua.\n\n**Đầu ra**\n\n- Cột: `product_name`, `category_name`.\n- 23 dòng, thứ tự nào cũng được.",
+    "en": "The `products` table stores only a number, `category_id`. People on the website need the category's name, which lives in the `categories` table.\n\n**Task**\n\nList the products that have a category, with that category's name. Skip products with no category.\n\n**Output**\n\n- Columns: `product_name`, `category_name`.\n- 23 rows, in any order."
+   },
+   "hints": [
+    {
+     "vi": "Cột nào của `products` giữ `id` của một dòng bên `categories`? Đó là hai cột cần so trong `ON`.",
+     "en": "Which column of `products` holds the `id` of a row in `categories`? Those are the two columns to compare in `ON`."
+    },
+    {
+     "vi": "Hai bảng đều có cột `name`, nên phải ghi rõ của bảng nào: `p.name`, `c.name`. Đặt tên mới bằng `AS`.",
+     "en": "Both tables have a `name` column, so say which one you mean: `p.name`, `c.name`. Rename them with `AS`."
+    },
+    {
+     "vi": "`FROM products p JOIN categories c ON c.id = p.category_id`",
+     "en": "`FROM products p JOIN categories c ON c.id = p.category_id`"
+    }
+   ],
+   "explain": {
+    "vi": "Với mỗi sản phẩm, PostgreSQL tìm nhóm có `id` bằng `category_id` rồi ghép hai dòng thành một. `Mystery box` và `Gift card 50` chưa có nhóm nên không ghép được với dòng nào, và biến mất khỏi kết quả. Nhóm `Toys` chưa có sản phẩm nên cũng không xuất hiện.",
+    "en": "For each product, PostgreSQL finds the category whose `id` equals `category_id` and glues the two rows into one. `Mystery box` and `Gift card 50` have no category, match nothing, and disappear from the result. `Toys` has no products, so it does not appear either."
+   },
+   "solution": "SELECT p.name AS product_name, c.name AS category_name\nFROM products p\nJOIN categories c ON c.id = p.category_id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "product_name",
+     "category_name"
+    ],
+    "types": [
+     25,
+     25
+    ],
+    "rows": [
+     [
+      "Pixel 9",
+      "Phones"
+     ],
+     [
+      "Galaxy S25",
+      "Phones"
+     ],
+     [
+      "iPhone 16",
+      "Phones"
+     ],
+     [
+      "Nokia 3310",
+      "Phones"
+     ],
+     [
+      "ThinkPad X1",
+      "Laptops"
+     ],
+     [
+      "MacBook Air",
+      "Laptops"
+     ],
+     [
+      "Chromebook",
+      "Laptops"
+     ],
+     [
+      "USB-C cable",
+      "Accessories"
+     ],
+     [
+      "Charger 65W",
+      "Accessories"
+     ],
+     [
+      "Phone case",
+      "Accessories"
+     ],
+     [
+      "Screen protector",
+      "Accessories"
+     ],
+     [
+      "Power bank",
+      "Accessories"
+     ],
+     [
+      "Rice cooker",
+      "Kitchen"
+     ],
+     [
+      "Kettle",
+      "Kitchen"
+     ],
+     [
+      "Chef knife",
+      "Kitchen"
+     ],
+     [
+      "Coffee grinder",
+      "Kitchen"
+     ],
+     [
+      "Desk lamp",
+      "Home"
+     ],
+     [
+      "Office chair",
+      "Home"
+     ],
+     [
+      "Designing Data-Intensive Applications",
+      "Books"
+     ],
+     [
+      "Effective Java",
+      "Books"
+     ],
+     [
+      "SQL Antipatterns",
+      "Books"
+     ],
+     [
+      "Smart watch",
+      "Electronics"
+     ],
+     [
+      "Earbuds",
+      "Electronics"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1a2dqq84geg",
+     "why": {
+      "vi": "Chỉ có 8 dòng và tên nhóm sai: `Pixel 9` thành `Electronics`. Bạn đang so `id` của nhóm với `id` của sản phẩm, hai con số không liên quan. Cột trỏ sang nhóm là `category_id`.",
+      "en": "Only 8 rows, with wrong names: `Pixel 9` became `Electronics`. You compare the category's `id` with the product's `id`, two unrelated numbers. The column that points to the category is `category_id`."
+     }
+    },
+    {
+     "fingerprint": "1r0tidk44xn",
+     "why": {
+      "vi": "Ra 200 dòng: mỗi sản phẩm bị ghép với cả 8 nhóm. Thiếu điều kiện nói dòng nào đi với dòng nào.",
+      "en": "200 rows: every product is paired with all 8 categories. The condition saying which rows belong together is missing."
+     }
+    },
+    {
+     "fingerprint": "xb3mw4ik2",
+     "why": {
+      "vi": "Thừa `Mystery box` và `Gift card 50`, hai sản phẩm chưa có nhóm. `LEFT JOIN` giữ cả dòng không ghép được; bài này cần `JOIN` thường.",
+      "en": "`Mystery box` and `Gift card 50` are extra: they have no category. `LEFT JOIN` also keeps rows without a match; this task needs a plain `JOIN`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-left-join-null",
+   "order": -14,
+   "difficulty": "easy",
+   "minutes": 8,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users",
+    "orders"
+   ],
+   "title": {
+    "vi": "Ai đăng ký rồi mà chưa mua gì",
+    "en": "Signed up but never ordered"
+   },
+   "prompt": {
+    "vi": "Cửa hàng muốn gửi một lời chào tới những người đã đăng ký nhưng chưa đặt đơn nào.\n\n**Yêu cầu**\n\nTìm mọi người dùng không có dòng nào trong bảng `orders`. Đơn đã huỷ vẫn tính là đã đặt.\n\n**Đầu ra**\n\n- Cột: `user_id`, `email`.",
+    "en": "The shop wants to say hello to people who signed up but never placed an order.\n\n**Task**\n\nFind every user with no row in the `orders` table. A cancelled order still counts as an order.\n\n**Output**\n\n- Columns: `user_id`, `email`."
+   },
+   "hints": [
+    {
+     "vi": "`JOIN` thường làm mất đúng những người bạn đang tìm. Loại nào giữ lại mọi dòng của bảng bên trái?",
+     "en": "A plain `JOIN` drops exactly the people you are looking for. Which kind keeps every row of the left table?"
+    },
+    {
+     "vi": "Sau `LEFT JOIN`, người chưa có đơn nhận một dòng mà mọi cột của `orders` là NULL. Lọc theo `o.id`.",
+     "en": "After a `LEFT JOIN`, a user with no order gets one row where every `orders` column is NULL. Filter on `o.id`."
+    },
+    {
+     "vi": "`FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL`",
+     "en": "`FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL`"
+    }
+   ],
+   "explain": {
+    "vi": "`o.id` là khoá chính nên đơn có thật không bao giờ có `o.id` là NULL. Vì vậy `o.id IS NULL` chỉ có thể nghĩa là \"không ghép được đơn nào\". Đừng chọn cột vốn cho phép trống như `coupon_code`: đơn không có mã giảm giá cũng sẽ lọt vào.",
+    "en": "`o.id` is the primary key, so a real order never has a NULL `o.id`. That makes `o.id IS NULL` mean one thing only: no order matched. Do not pick a column that may be empty, like `coupon_code`: orders without a coupon would get in too."
+   },
+   "solution": "SELECT u.id AS user_id, u.email\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nWHERE o.id IS NULL;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "email"
+    ],
+    "types": [
+     23,
+     25
+    ],
+    "rows": [
+     [
+      "39",
+      "yen.nhu@example.com"
+     ],
+     [
+      "40",
+      "zung.au@example.com"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "li5lq7a5rn",
+     "why": {
+      "vi": "Không ra dòng nào. So sánh với NULL bằng `=` không bao giờ đúng, kể cả khi ô đó trống. Viết `IS NULL`.",
+      "en": "No rows at all. Comparing with NULL using `=` is never true, even when the cell is empty. Write `IS NULL`."
+     }
+    },
+    {
+     "fingerprint": "10weacudp4e",
+     "why": {
+      "vi": "Có cả người đã mua, và người mua nhiều đơn hiện nhiều lần. `LEFT JOIN` mới giữ đủ mọi người; còn thiếu bước lọc lấy những dòng không ghép được đơn.",
+      "en": "This includes people who did order, once per order. `LEFT JOIN` has kept everybody; you still need to filter for the rows where no order matched."
+     }
+    },
+    {
+     "fingerprint": "1qnogb28d4y",
+     "why": {
+      "vi": "Lọt cả người đã mua mà không dùng mã giảm giá, vì `coupon_code` của họ vốn trống. Kiểm tra một cột không bao giờ trống trong đơn thật, như `o.id`.",
+      "en": "People who ordered without a coupon got in, because their `coupon_code` is empty anyway. Check a column that is never empty in a real order, such as `o.id`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "learn-group-by-status",
+   "order": -13,
+   "difficulty": "easy",
+   "minutes": 8,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Đếm đơn theo trạng thái",
+    "en": "Count orders by status"
+   },
+   "prompt": {
+    "vi": "Trang quản trị cần biết mỗi trạng thái có bao nhiêu đơn, và bao nhiêu đơn trong đó dùng mã giảm giá.\n\nĐơn không dùng mã thì `coupon_code` là NULL.\n\n**Yêu cầu**\n\nVới mỗi `status` trong bảng `orders`, đếm tổng số đơn và số đơn có mã giảm giá.\n\n**Đầu ra**\n\n- Cột: `status`, `order_count` (tổng số đơn), `coupon_count` (số đơn có mã).",
+    "en": "The admin page needs to know how many orders there are in each status, and how many of those used a coupon.\n\nAn order without a coupon has NULL in `coupon_code`.\n\n**Task**\n\nFor each `status` in `orders`, count all orders and the orders with a coupon.\n\n**Output**\n\n- Columns: `status`, `order_count` (all orders), `coupon_count` (orders with a coupon)."
+   },
+   "hints": [
+    {
+     "vi": "Mỗi trạng thái một dòng kết quả, vậy gom nhóm theo `status`.",
+     "en": "One result row per status, so group by `status`."
+    },
+    {
+     "vi": "`COUNT(*)` đếm mọi dòng của nhóm. `COUNT(tên_cột)` chỉ đếm dòng mà cột đó không NULL.",
+     "en": "`COUNT(*)` counts every row in the group. `COUNT(column)` counts only the rows where that column is not NULL."
+    },
+    {
+     "vi": "`SELECT status, COUNT(*) AS order_count, COUNT(coupon_code) AS … FROM orders GROUP BY status`",
+     "en": "`SELECT status, COUNT(*) AS order_count, COUNT(coupon_code) AS … FROM orders GROUP BY status`"
+    }
+   ],
+   "explain": {
+    "vi": "Hai phép đếm chạy trên cùng một nhóm dòng nhưng trả lời hai câu hỏi. `COUNT(*)` hỏi \"nhóm có mấy dòng\". `COUNT(coupon_code)` hỏi \"mấy dòng có giá trị ở cột này\". Nhờ vậy một câu SQL là đủ, không phải lọc rồi đếm hai lần.",
+    "en": "The two counts run over the same group of rows but answer different questions. `COUNT(*)` asks how many rows the group has. `COUNT(coupon_code)` asks how many rows have a value in that column. One query is enough; there is no need to filter and count twice."
+   },
+   "solution": "SELECT status, COUNT(*) AS order_count, COUNT(coupon_code) AS coupon_count\nFROM orders\nGROUP BY status;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "status",
+     "order_count",
+     "coupon_count"
+    ],
+    "types": [
+     25,
+     20,
+     20
+    ],
+    "rows": [
+     [
+      "cancelled",
+      "7",
+      "5"
+     ],
+     [
+      "refunded",
+      "7",
+      "7"
+     ],
+     [
+      "pending",
+      "7",
+      "2"
+     ],
+     [
+      "paid",
+      "46",
+      "10"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "o64zrijsnm",
+     "why": {
+      "vi": "Hai cột đếm giống hệt nhau. `COUNT(*)` tính cả đơn không có mã; đếm riêng đơn có mã bằng `COUNT(coupon_code)`.",
+      "en": "The two counts are identical. `COUNT(*)` includes orders without a coupon; count the ones with a coupon using `COUNT(coupon_code)`."
+     }
+    },
+    {
+     "fingerprint": "226kb8eehgf",
+     "why": {
+      "vi": "`order_count` bị nhỏ đi vì `WHERE` đã bỏ các đơn không có mã trước khi đếm. Bỏ `WHERE`, để `COUNT(coupon_code)` tự bỏ qua NULL.",
+      "en": "`order_count` is too small because `WHERE` removed the orders without a coupon before counting. Drop `WHERE` and let `COUNT(coupon_code)` skip the NULLs."
+     }
+    },
+    {
+     "fingerprint": "i9l69i026d",
+     "why": {
+      "vi": "`DISTINCT` đếm số **mã** khác nhau. Hai đơn dùng chung một mã chỉ được tính một lần, còn đề hỏi số **đơn**.",
+      "en": "`DISTINCT` counts different **coupons**. Two orders with the same coupon count once, but the task asks for the number of **orders**."
+     }
+    }
+   ]
+  },
+  {
    "slug": "wallet-count-per-user",
    "order": 1,
    "difficulty": "easy",

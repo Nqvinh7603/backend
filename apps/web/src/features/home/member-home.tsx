@@ -5,6 +5,8 @@ import { sessionLevel } from "@/features/activation/session-plan";
 import { useWelcomeState } from "@/features/activation/use-welcome";
 import { isGoal } from "@/features/activation/welcome";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { NextLessonBar } from "@/features/learn/next-lesson-bar";
+import type { StageInfo } from "@/features/learn/types";
 import { fetchPlan } from "@/features/plan/api";
 import type { PlanView } from "@/features/plan/plan";
 import { MaxUpgradeCard } from "@/features/pro/max-upgrade-card";
@@ -24,7 +26,7 @@ import "./member/member.css";
 // Trang chủ của thành viên (dựng lại 22/12/2026, chủ dự án: bản cũ "chán", "xấu"): đầu trang là chính chồng thẻ của hôm nay, hệ thống
 // dựng từ tiến độ thật, rồi kệ sổ tay. Khung nằm sẵn trong HTML tĩnh (page.tsx bọc hide-for-guests), cỡ cố định, nên không gì bị đẩy khi
 // dữ liệu về.
-export function MemberHome({ locale, catalog, areas, notebookFrom }: { locale: Locale; catalog: TodayCatalog; areas: TopicArea[]; notebookFrom: string | null }) {
+export function MemberHome({ locale, stages, catalog, areas, notebookFrom }: { locale: Locale; stages: StageInfo[]; catalog: TodayCatalog; areas: TopicArea[]; notebookFrom: string | null }) {
   const { user } = useCurrentUser();
   const store = useProgress();
   const isHydrated = useHydrated();
@@ -45,6 +47,7 @@ export function MemberHome({ locale, catalog, areas, notebookFrom }: { locale: L
 
   return (
     <div className="mh">
+      <NextLessonBar locale={locale} stages={stages} />
       <section className="mh-stage" aria-busy={!deck}>
         <div className="mh-stage-in">
           <TodayLead locale={locale} deck={deck} store={store} now={now} isKnown={isKnown} />

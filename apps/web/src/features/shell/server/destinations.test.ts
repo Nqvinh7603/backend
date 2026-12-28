@@ -9,7 +9,7 @@ import { searchDestinations } from "./destinations";
 const APP = path.join(__dirname, "../../../app/[lang]");
 
 // Mọi mục từng nằm trên menu trước 22/12/2026.
-const OLD_MENU = ["/roadmap/", "/notebooks/", "/level-test/", "/architecture/", "/project/", "/resources/", "/vocab/", "/me/", "/me/plan/", "/me/saved/", "/me/boards/", "/me/projects/", "/me/invite/", "/me/contributions/", "/leaderboard/", "/book/"];
+const OLD_MENU = ["/roadmap/", "/roadmap/interview/", "/courses/", "/notebooks/", "/level-test/", "/architecture/", "/project/", "/resources/", "/vocab/", "/me/", "/me/plan/", "/me/saved/", "/me/boards/", "/me/projects/", "/me/invite/", "/me/contributions/", "/leaderboard/", "/book/"];
 
 describe("search destinations", () => {
   it("Given an entry that left the menu, When searching, Then its page is still a result", () => {

@@ -160,11 +160,11 @@ function isLaunched(launch: Launch, menuKey: string, feature: "levelTest" | "not
 }
 
 // Tối đa bốn lối tắt, theo thứ tự: Kiểm tra trình độ, Lộ trình ôn, Phỏng vấn thử AI, Sổ tay. Lộ trình ôn: thành viên mở
-// lịch ôn cấp tốc /me/plan/, khách mở Lộ trình /roadmap/. "Góp ý & báo lỗi" luôn có, nằm riêng dưới cùng.
+// lịch ôn cấp tốc /me/plan/, khách mở Lộ trình ôn /roadmap/interview/. "Góp ý & báo lỗi" luôn có, nằm riêng dưới cùng.
 export function companionActions(locale: Locale, launch: Launch, isMember: boolean): CompanionAction[] {
   const actions: CompanionAction[] = [];
   if (isLaunched(launch, "level-test", "levelTest")) actions.push({ key: "levelTest", href: localePath(locale, "/level-test/") });
-  actions.push({ key: "plan", href: localePath(locale, isMember ? "/me/plan/" : "/roadmap/") });
+  actions.push({ key: "plan", href: localePath(locale, isMember ? "/me/plan/" : "/roadmap/interview/") });
   if (launch.features?.aiInterview === true) actions.push({ key: "aiInterview", href: localePath(locale, AI_INTERVIEW_PATH) });
   if (isLaunched(launch, "notebook", "notebook")) actions.push({ key: "notebook", href: localePath(locale, "/notebooks/") });
   return actions.slice(0, 4);

@@ -19,6 +19,17 @@ export function CheckoutHeader({ locale }: { locale: Locale }) {
 
 function Header({ locale }: { locale: Locale }) {
   const isCourse = useSearchParams().get("plan")?.startsWith("COURSE_");
-  const text = isCourse ? courseCopy(locale) : proStrings(locale).checkout;
-  return <PageHeader title={text.title} lead={text.lead} />;
+  const pro = proStrings(locale).checkout;
+  if (!isCourse) return <PageHeader title={pro.title} lead={pro.lead} />;
+  const course = courseCopy(locale);
+  // HTML dựng sẵn là câu của Pro, dài hơn câu của khoá học một dòng: giữ đúng chiều cao đó để phần dưới không nhảy lên.
+  return (
+    <div className="grid *:col-start-1 *:row-start-1">
+      <div aria-hidden="true" className="invisible max-w-3xl">
+        <p className="text-title-sm text-balance sm:text-title">{pro.title}</p>
+        <p className="mt-3 text-lead">{pro.lead}</p>
+      </div>
+      <PageHeader title={course.title} lead={course.lead} />
+    </div>
+  );
 }

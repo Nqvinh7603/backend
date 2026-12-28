@@ -1,0 +1,5 @@
+/api/expenses/{id}
+/api/expenses
+/api/expenses/7/items
+/api/expenses/7
+/api

@@ -9,7 +9,7 @@ const MAIL = `[${EMAIL}](mailto:${EMAIL})`;
 export const purchaseVi = `
 ## Người bán
 
-SteelReed (${SITE_HOST}), site ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Liên hệ: ${MAIL}.
+SteelReed (${SITE_HOST}), site học và ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Liên hệ: ${MAIL}.
 
 SteelReed chỉ bán quyền dùng nội dung trên site: Pro, Pro Max, combo, sổ tay và khoá học. Không có hàng giao tận nơi.
 
@@ -62,7 +62,7 @@ Dữ liệu về đơn hàng được giữ thế nào, xem ở trang [Quyền r
 export const purchaseEn = `
 ## Seller
 
-SteelReed (${SITE_HOST}), a Java backend interview prep site run by the SteelReed team in Vietnam. Contact: ${MAIL}.
+SteelReed (${SITE_HOST}), a site for learning Java backend and preparing for interviews, run by the SteelReed team in Vietnam. Contact: ${MAIL}.
 
 SteelReed only sells access to content on the site: Pro, Pro Max, the combo, notebooks and courses. Nothing is shipped.
 

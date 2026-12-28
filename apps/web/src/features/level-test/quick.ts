@@ -7,6 +7,9 @@ import { LEVEL_TEST_AREAS, type LevelTestArea, type QuestionLevel } from "./scor
 // vốn công khai ở /search/quizzes/). Mọi thứ chạy ở trình duyệt: không gọi API đề thi, không lưu bài làm ở máy chủ.
 // Câu free hiện chỉ có Junior và Mid, nên bài thử chỉ ước lượng được Junior hay Middle; Senior phải làm bài 20 câu.
 export const QUICK_TOTAL = 8;
+// Đúng tới chừng này câu (bốn lựa chọn, đoán bừa trung bình đúng 2) thì mời học lại từ gốc.
+export const QUICK_BASICS_MAX = 3;
+export const quickNeedsBasics = (score: number) => score <= QUICK_BASICS_MAX;
 const QUICK_MID = 5;
 // Dưới chừng này câu Mid thì không đủ để nói "Middle": không có bài thử, trang giới thiệu chỉ mời đăng ký.
 const QUICK_MIN_MID = 4;

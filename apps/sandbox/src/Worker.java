@@ -142,7 +142,7 @@ public final class Worker {
 						"-XX:MaxDirectMemorySize=8m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1",
 						"-XX:-UsePerfData", "-Xshare:auto", "-Xlog:disable",
 						"--illegal-native-access=deny", "--sun-misc-unsafe-memory-access=deny", "-Djava.io.tmpdir=/tmp",
-						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", scratch.toString(), "Main");
+						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstdin.encoding=UTF-8", "-cp", scratch.toString(), "Main");
 				Exec test = exec(cmd, inputs.resolve("t" + i + ".in"), timeMs, outputBytes, STDERR_CAP, false);
 				killJobProcesses();
 				String p = "t" + i + ".";

@@ -1,0 +1,7 @@
+Amount
+POST /api/notes HTTP/1.1
+Host: steelreed.com
+Content-Type: text/plain
+
+Pho bo
+Amount: 45000

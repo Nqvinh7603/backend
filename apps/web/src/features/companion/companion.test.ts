@@ -96,7 +96,7 @@ describe("companionActions: shortcuts follow what is launched for the viewer", (
 
   it("Given a guest and nothing launched, Then only the roadmap (guests have no study plan)", () => {
     const actions = companionActions("en", { menuKeys: new Set(["today"]) }, false);
-    expect(actions).toEqual([{ key: "plan", href: "/en/roadmap/" }]);
+    expect(actions).toEqual([{ key: "plan", href: "/en/roadmap/interview/" }]);
   });
 
   it("Given ai_interview is open for the viewer, Then the AI mock interview shows; otherwise never", () => {

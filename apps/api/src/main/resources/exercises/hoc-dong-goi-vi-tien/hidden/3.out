@@ -1,0 +1,5 @@
+NAP 10000000: xong
+RUT 5000001: từ chối
+RUT 5000000: xong
+NAP -1: từ chối
+Số dư: 5000000

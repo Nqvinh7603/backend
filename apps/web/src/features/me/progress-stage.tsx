@@ -67,7 +67,7 @@ export function ProgressStage({ locale, title }: { locale: Locale; title: string
         <Link href={localePath(locale, "/interview/review/")} prefetch={false} className="ps-action">
           {text.startReview}
         </Link>
-        <Link href={localePath(locale, "/roadmap/")} prefetch={false} className="inline-flex min-h-11 items-center text-item underline-offset-4 hover:underline">
+        <Link href={localePath(locale, "/roadmap/interview/")} prefetch={false} className="inline-flex min-h-11 items-center text-item underline-offset-4 hover:underline">
           {text.startRoadmap}
         </Link>
       </div>
