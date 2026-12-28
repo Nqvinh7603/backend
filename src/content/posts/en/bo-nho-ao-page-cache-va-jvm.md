@@ -17,8 +17,8 @@ The kernel counts the memory of the whole process, and the heap is only part of 
 :::
 
 ::::sheet
-### What virtual memory is
-Every process has its own **virtual address space**. The CPU's **MMU** translates it to physical addresses through page tables (pages are usually 4 KB); the **TLB** caches recent translations.
+### Virtual memory, page tables and the TLB
+Every process has its own range of addresses, called **virtual memory**. The CPU's MMU uses page tables to turn them into physical addresses, and the TLB caches recent translations.
 
 ```mermaid
 flowchart TD
@@ -28,24 +28,24 @@ flowchart TD
   PB --> F3["Physical frame 3"]
 ```
 
-### Lazy allocation and page faults
-`malloc` of 1 GB only reserves space; the first touch causes a **page fault** and real RAM. A large VSZ is fine; **RSS** is what matters.
+### Page faults and how the kernel assigns RAM
+A 1 GB `malloc` only reserves addresses; the first touch of a page causes a page fault and gets real RAM. So watch **RSS**, since a large VSZ is normal.
 
 | Kind | When | Cost |
 | --- | --- | --- |
 | Minor fault | No disk needed | Microseconds |
 | Major fault | Disk read: swap, first mmap read | Tens of µs to ms |
 
-### When RAM runs out
-Linux lets you ask for more than the RAM it has (**overcommit**). When real RAM runs low, the kernel reclaims in order before killing anything.
+### Kernel memory reclaim and the OOM killer
+Linux lets processes ask for more memory than there is RAM (overcommit). When RAM runs out, the kernel reclaims it in this order before killing a process.
 
 - Drop clean page cache, write dirty pages to disk
 - Push anonymous pages (heap, stack) to swap
-- The **OOM killer** sends SIGKILL to the highest `oom_score`
-- Container: `OOMKilled`, exit 137, no heap dump
+- The **OOM killer** sends SIGKILL to the process with the highest `oom_score`
+- A killed container shows `OOMKilled`, exit code 137, no heap dump
 
-### The JVM in a container
-A JVM's RSS = heap + metaspace + code cache + thread stacks + direct buffers + GC + malloc. The default heap is only **25%** of the memory limit.
+### JVM memory in a container
+A JVM's RSS includes the heap, metaspace, code cache, thread stacks, direct buffers, GC and malloc. By default the maximum heap is 25% of the memory limit.
 
 | | `OutOfMemoryError` | `OOMKilled` |
 | --- | --- | --- |
@@ -53,38 +53,38 @@ A JVM's RSS = heap + metaspace + code cache + thread stacks + direct buffers + G
 | Heap dump | Yes | No |
 | Fix | Analyse the heap dump | Measure with NMT, shrink heap |
 
-### Page cache and CPU cache
-The kernel keeps file contents in RAM (**page cache**), so low "free" RAM is normal: read the `available` column. The CPU loads 64-byte **cache lines**.
+### Page cache and CPU cache lines
+The kernel keeps file contents in RAM, called the **page cache**, so a low `free` column is normal and `available` is the one to read. The CPU loads data in 64-byte cache lines.
 
-- Containers: alert on working set, not usage
-- Kafka and PostgreSQL rely on the OS page cache
-- False sharing: two hot variables on one cache line
-- Coherence doesn't replace `volatile`: only the JMM gives happens-before
+- For containers, alert on the working set
+- Kafka and PostgreSQL read fast thanks to the page cache
+- False sharing is two frequently written variables on one cache line
+- Cache coherence doesn't replace `volatile`
 
 ### Remember
-- Memory limit = measure with NMT, then add 20–30%.
+- Set the memory limit to what NMT measures plus 20–30%.
 - `MaxRAMPercentage=75` is common for ordinary web services.
-- Add `-XX:+ExitOnOutOfMemoryError` so the JVM dies and gets restarted.
-- Huge pages cut the TLB entries needed by 512×.
+- Add `-XX:+ExitOnOutOfMemoryError` so the JVM exits when the heap is full and gets restarted.
+- Huge pages of 2 MB need 512 times fewer TLB entries than 4 KB pages.
 ### Interview points
-- Why is RSS bigger than `-Xmx`? → Metaspace, threads, direct buffers, GC, malloc too.
-- `OutOfMemoryError` vs `OOMKilled`? → JVM reports full heap, versus kernel SIGKILL.
-- Coherence exists, so why `volatile`? → Store buffers, JIT reordering; need happens-before.
+- Why is RSS bigger than `-Xmx`? → It also counts metaspace, thread stacks, direct buffers, GC and malloc.
+- `OutOfMemoryError` vs `OOMKilled`? → The JVM reports a full heap; `OOMKilled` is a SIGKILL from the kernel.
+- Why `volatile` despite cache coherence? → Store buffers and the JIT can reorder; `volatile` gives happens-before.
 ### Common mistakes
-- Letting a JVM use swap: GC touches swapped heap, 50 ms pauses become seconds.
-- Panicking over a large VSZ; RSS is what to watch.
-- Alerting on `container_memory_usage_bytes`, mistaking page cache for a leak.
+- Letting a JVM use swap, so GC waits for the disk and 50 ms pauses become seconds.
+- Alerting on VSZ when RSS is the number to watch.
+- Alerting on `container_memory_usage_bytes` and mistaking page cache for a leak.
 ::::
 
 A Spring Boot pod has a 1 GiB limit and runs with `-Xmx1g`. Every busy evening it restarts once. The dashboard shows a heap of only 600 MB, there is no `OutOfMemoryError` in the log, and no heap dump. Kubernetes leaves a single word: `OOMKilled`, exit code 137.
 
 137 is 128 plus 9, which means the kernel sent the process signal number 9, SIGKILL. The JVM got no warning and had no time to write anything. When the heap is full, the JVM is the one that notices, so it throws an `OutOfMemoryError` and can write a heap dump. Here the heap wasn't full, but the process as a whole had gone over its allowance.
 
-## Where the 1 GiB went
+## JVM RSS includes the heap and memory outside it
 
-The heap only holds your objects. The JVM also needs room for class descriptions (metaspace), the machine code the JIT produces, a stack for every thread, buffers for Netty or the Kafka client, and the garbage collector's own bookkeeping. The kernel adds it all up, and that total is called RSS.
+The heap only holds your objects. The JVM also needs room for class descriptions (metaspace), the machine code the JIT produces, a stack for every thread, buffers for Netty or the Kafka client, and the garbage collector's own data. The kernel adds up all the real RAM in use, and that total is called RSS.
 
-Don't guess at each part, because the JVM can tell you. Turn on Native Memory Tracking and ask:
+You don't have to guess at each part, because the JVM can report them. Turn on Native Memory Tracking and run `jcmd`:
 
 ```text
 $ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
@@ -95,11 +95,11 @@ Thread      committed=125MB              # 250 threads
 Other       committed=100MB              # direct buffers
 ```
 
-These four lines are already close to 900 MB, with a heap of just 512. With `-Xmx1g` the heap is allowed to grow as large as the pod's entire limit, so going over is only a matter of time. The 600 MB line on the dashboard is falsely comforting too: it is the part that holds objects, while memory pages the heap touched earlier have usually not been given back to the kernel.
+These four lines are already close to 900 MB, with a heap of just 512. With `-Xmx1g` the heap is allowed to grow as large as the pod's entire limit, so sooner or later the process goes over it. The 600 MB line on the dashboard is falsely comforting too: it is the part that holds objects, while memory pages the heap touched earlier have usually not been given back to the kernel.
 
-## Which number to set
+## Set MaxRAMPercentage for a JVM in a container
 
-If you say nothing, the JVM takes 25% of the container limit as its heap:
+If you don't configure the heap size, the JVM takes 25% of the container limit as its heap:
 
 ```text
 $ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize     # inside a -m 512m container
@@ -112,7 +112,7 @@ The smaller the pod, the less this percentage can be trusted, because Spring Boo
 
 Two more flags help. `-XX:MaxDirectMemorySize` puts a ceiling on buffers outside the heap. `-XX:+ExitOnOutOfMemoryError` makes the JVM quit when the heap really is full, so the pod gets restarted.
 
-## What the kernel tries before it kills anyone
+## Virtual memory and the order the kernel reclaims RAM
 
 Every process sees a range of addresses of its own, called virtual memory. The kernel keeps a table linking each 4 KB page of it to real RAM, and only assigns the RAM when a page is touched for the first time. That is why the VSZ or `reserved` column can reach tens of GB without any harm. The number to worry about is RSS.
 
@@ -131,7 +131,7 @@ It drops the page cache first, the RAM that holds file contents, because those c
 
 For a JVM, swap is worse than being killed. The garbage collector has to walk through the whole heap, it waits for the disk on every page that sits in swap, and a 50 ms pause turns into several seconds. Turn swap off on machines that run JVMs.
 
-## 212 MB free and no shortage of RAM
+## Low free memory from page cache: read the available column
 
 During the investigation, someone runs `free -m` on the node and suggests buying more RAM:
 
@@ -142,11 +142,11 @@ Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
 
 The `free` column says only 212, but most of the 9,558 MB under `buff/cache` is page cache. When Linux has idle RAM it uses it to keep files it has read, and gives it up when someone needs it. The column to look at is `available`, with more than 9 GB left. PostgreSQL and Kafka owe much of their speed to this cache, so on a Kafka machine don't give the JVM too large a heap.
 
-Containers have the same trap. Page cache is counted in `container_memory_usage_bytes`, so an app that reads many files looks as if it were leaking. Alert on `container_memory_working_set_bytes`, the number the kubelet uses when it decides to evict a pod.
+Containers are easy to misread in the same way. Page cache is counted in `container_memory_usage_bytes`, so an app that reads many files looks as if it were leaking. Alert on `container_memory_working_set_bytes`, the number the kubelet uses when it decides to evict a pod.
 
 ## Exercises
 
-### Exercise 1: Work out a limit for a service
+### Exercise 1: Work out a memory limit for a Spring Boot service
 
 A Spring Boot service, measured under real load: about 400 MB of live data on the heap after a full GC, 160 MB of metaspace, around 250 threads, around 100 MB of direct memory. An AI suggests `-Xmx1g` with a `1Gi` limit. What numbers do you suggest, and what do they add up from?
 
@@ -163,10 +163,10 @@ A limit equal to the heap brings back the story from the start of this post. Add
 | GC, malloc, everything else | 160 MB |
 | Total | ~1.65 GB |
 
-With 20% to spare that makes a `2Gi` limit, keeping `-Xmx1g`. The heap is 2.5 times the live data so that the garbage collector has room to breathe. Run it for real for a week and compare with NMT and the working set, because these numbers are still estimates.
+With 20% to spare that makes a `2Gi` limit, keeping `-Xmx1g`. The heap is 2.5 times the live data so that the garbage collector doesn't have to run too often. Run it for real for a week and compare with NMT and the working set, because these numbers are still estimates.
 ::::
 
-### Exercise 2: The first 15 minutes with that pod
+### Exercise 2: Handle a pod that is OOMKilled every evening
 
 Back to the pod that is killed every evening: `Reason: OOMKilled, Exit Code: 137`, heap 600 MB, `-Xmx1g`, limit `1Gi`. Customers are affected right now. What do you do immediately, and what do you do this week so that it doesn't come back?
 
@@ -175,7 +175,7 @@ Right now, raise the limit to `1.5Gi`. If the node has no room, lower `-Xmx` to 
 
 During the week, turn on NMT, measure each part at the busy hour, and set the limit and `-Xmx` again as in Exercise 1. Put a ceiling on direct buffers, and an alert at 85% of the limit on the working set.
 
-If memory keeps climbing for days after you raise the limit, something outside the heap is leaking. Take `VM.native_memory` twice, a few hours apart, and see which line has grown.
+If memory keeps climbing for days after you raise the limit, there is a memory leak outside the heap. Take `VM.native_memory` twice, a few hours apart, and see which line has grown.
 ::::
 
 ## Useful phrases for interviews

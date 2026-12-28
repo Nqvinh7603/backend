@@ -17,8 +17,8 @@ Mỗi kiểu số trong Java có cỡ cố định, giá trị không vừa thì
 :::
 
 ::::sheet
-### Tám primitive type
-**Biến** là tên gắn với một vùng nhớ; **kiểu** quyết định vùng nhớ lớn bao nhiêu. Java có 8 primitive type; `String` là class, không phải primitive.
+### Tám kiểu primitive của Java
+Biến là một vùng nhớ được đặt tên, còn kiểu quy định vùng nhớ đó chứa gì và rộng bao nhiêu. Java có 8 **primitive type**, còn `String` là class.
 
 | Kiểu | Kích thước | Ghi nhớ |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ Mỗi kiểu số trong Java có cỡ cố định, giá trị không vừa thì
 | `double` | 64 bit | 15–16 chữ số có nghĩa |
 | `char` | 16 bit | một đơn vị UTF-16 |
 
-### Primitive và reference
-Biến primitive cục bộ chứa **luôn giá trị** trên stack; biến reference chỉ chứa **địa chỉ** của object trên heap.
+### Biến primitive và biến reference
+Biến primitive cục bộ chứa thẳng giá trị trên stack. Biến **reference** chỉ chứa địa chỉ của object trên heap.
 
 ```mermaid
 flowchart LR
@@ -42,8 +42,8 @@ flowchart LR
   s --> o
 ```
 
-### Wrapper và boxing
-Mỗi primitive có một **wrapper** (`int → Integer`) để dùng với collection và biểu diễn `null`. Compiler tự đổi qua lại (**autoboxing**).
+### Wrapper class và autoboxing
+Mỗi primitive có một wrapper class, như `Integer` của `int`, để dùng với collection và biểu diễn `null`. Compiler tự đổi qua lại, gọi là **autoboxing**.
 
 ```java
 Integer boxed = 42;   // Integer.valueOf(42)
@@ -53,44 +53,44 @@ int q = stock.get("x");          // NPE
 int ok = stock.getOrDefault("x", 0);
 ```
 
-### Ép kiểu
-Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải viết `(kiểu)` (**narrowing**) và mất dữ liệu không cảnh báo.
+### Ép kiểu widening và narrowing
+Đổi kiểu nhỏ sang kiểu lớn (widening) thì Java tự làm. Đổi kiểu lớn sang kiểu nhỏ (**narrowing**) phải viết `(kiểu)` và có thể mất dữ liệu mà không có cảnh báo.
 
 | Biểu thức | Kết quả |
 | --- | --- |
 | `(int) 3.99` | 3, cắt phần lẻ |
-| `(byte) 200` | -56, quấn vòng |
-| `float f = 123_456_789_123L` | lệch giá trị |
+| `(byte) 200` | -56, do tràn số |
+| `float f = 123_456_789_123L` | chỉ còn gần đúng |
 | `Math.toIntExact(5_000_000_000L)` | ném `ArithmeticException` |
 
-### Ký tự cũng là số
-`char` là số nguyên không dấu 16 bit, cộng trừ được như số. ASCII chỉ là 128 mã đầu.
+### Kiểu char là số nguyên 16 bit
+`char` là số nguyên không dấu 16 bit nên cộng trừ được như số. 128 mã đầu trùng với ASCII.
 
 - `'7' - '0'` ra 7; `'a' - 'A'` ra 32
 - `'A' + 'B'` in 131, không phải `AB`
 - `c += 1` được; `c = c + 1` lỗi biên dịch
-- `010` là 8: số 0 đầu là hệ bát phân
+- `010` là 8 vì số 0 ở đầu báo hệ bát phân
 
 ### Ghi nhớ
 - Biến cục bộ không có giá trị mặc định; field và mảng thì có.
-- `boolean` không phải 1 bit; JVM không quy định kích thước.
-- `var` vẫn là kiểu tĩnh, compiler suy ra lúc biên dịch.
-- Tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
+- Java không quy định `boolean` chiếm bao nhiêu bộ nhớ.
+- Biến `var` vẫn có kiểu cố định, do compiler suy ra.
+- Tiền dùng `BigDecimal`, hoặc `long` theo đơn vị nhỏ nhất.
 ### Điểm phỏng vấn
-- Vì sao `0.1 + 0.2 != 0.3`? → `double` nhị phân, 0,1 không biểu diễn chính xác.
-- Tràn số có ném exception? → Không, quay vòng; dùng `Math.addExact`.
-- Vì sao không có `List<int>`? → Type erasure về `Object`; boxing tốn bộ nhớ gấp 4–5 lần.
+- Vì sao `0.1 + 0.2 != 0.3`? → `double` là số nhị phân nên không lưu chính xác được 0,1.
+- Tràn số có ném exception không? → Không, muốn có lỗi thì dùng `Math.addExact`.
+- Vì sao không có `List<int>`? → Generic bị xoá kiểu về `Object` nên phải dùng `Integer`, tốn bộ nhớ gấp 4–5 lần.
 ### Lỗi thường gặp
-- Unboxing wrapper `null`, ví dụ `int q = map.get("x")`: NPE.
-- Ép `long` xuống `int` bằng `(int)`, mất dữ liệu âm thầm.
-- Lưu mã bưu chính, mã chi nhánh bằng số: mất số 0 đầu.
+- Unboxing wrapper `null`, ví dụ `int q = map.get("x")`, gây `NullPointerException`.
+- Ép `long` xuống `int` bằng `(int)` làm mất dữ liệu mà không báo lỗi.
+- Lưu mã bưu chính, mã chi nhánh bằng kiểu số làm mất số 0 ở đầu.
 ::::
 
 Một trang blog đếm lượt xem bằng biến `int views`. Hai năm không có chuyện gì, tới một sáng bài nổi nhất hiện `-2147483648` lượt xem. Không ai sửa code, log cũng không có lỗi.
 
-Biến là một chỗ trong bộ nhớ được đặt tên, ở đây tên là `views`. Chữ `int` đứng trước là kiểu (type), cho Java biết chỗ đó chứa loại dữ liệu gì và rộng bao nhiêu. Bộ đếm hỏng vì hết chỗ.
+Biến là một chỗ trong bộ nhớ được đặt tên, ở đây tên là `views`. Chữ `int` đứng trước là kiểu (type), cho Java biết chỗ đó chứa loại dữ liệu gì và rộng bao nhiêu. Bộ đếm hỏng vì số lượt xem đã vượt mức lớn nhất mà `int` chứa được.
 
-## Cái hộp rộng 32 bit
+## int chiếm 32 bit nên bị tràn số khi vượt giới hạn
 
 Bit là một ô chỉ ghi được 0 hoặc 1. `int` có 32 ô như vậy, đủ để đếm từ khoảng âm 2,1 tỷ tới dương 2,1 tỷ. Cộng thêm 1 vào số lớn nhất thì Java quay về số nhỏ nhất, như đồng hồ cây số chạy hết 999999 rồi về 000000. Chuyện này gọi là tràn số (overflow).
 
@@ -102,15 +102,15 @@ Math.addExact(Integer.MAX_VALUE, 1);   // ArithmeticException: integer overflow
 
 `long` có 64 bit, chứa tới khoảng 9,2 tỷ tỷ. Id, lượt xem, tổng cộng dồn qua nhiều năm thì mình để `long` từ đầu, mỗi số chỉ tốn thêm 4 byte. `int` dùng cho thứ chắc chắn nhỏ, như số món trong một đơn hàng. Ở chỗ tràn số là mất tiền hay sai kho thì cộng bằng `Math.addExact`, tràn là chương trình dừng và báo ngay.
 
-## Số lớn ép vào hộp nhỏ
+## Ép kiểu long sang int làm mất dữ liệu
 
-Chuyển sang `long` rồi vẫn có thể hỏng ở chỗ nhận. Viết `int id = 5_000_000_123L;` thì Java không chịu dịch. (Dấu gạch dưới chỉ để dễ đọc, chữ `L` ở cuối cho biết đây là số `long`.)
+Chuyển sang `long` rồi vẫn có thể sai nếu biến nhận giá trị là `int`. Viết `int id = 5_000_000_123L;` thì Java không chịu dịch. (Dấu gạch dưới chỉ để dễ đọc, chữ `L` ở cuối cho biết đây là số `long`.)
 
 ```text
 error: incompatible types: possible lossy conversion from long to int
 ```
 
-Câu này nói rằng đổi từ `long` sang `int` có thể mất dữ liệu. Nhiều người thêm `(int)` vào cho hết báo đỏ, và đó mới là lúc mất thật:
+Câu này nói rằng đổi từ `long` sang `int` có thể mất dữ liệu. Nhiều người thêm `(int)` vào cho hết báo đỏ, và lúc đó dữ liệu mới mất thật:
 
 ```java
 long id = 5_000_000_123L;
@@ -118,9 +118,9 @@ int wrong = (int) id;            // 705032827, id của người khác
 int safe = Math.toIntExact(id);  // ArithmeticException: integer overflow
 ```
 
-`(int)` gọi là ép kiểu (cast). Bạn bảo Java cứ làm đi, nên nó cắt phần không vừa và đưa lại một con số khác hẳn. Thường thì cách sửa đúng là đổi kiểu của biến nhận sang `long`. Ép số lẻ về số nguyên cũng mất phần lẻ, `(int) 3.99` là 3.
+`(int)` gọi là ép kiểu (cast). Viết như vậy là bạn chấp nhận mất dữ liệu, nên Java cắt phần không vừa và trả về một con số khác hẳn. Thường thì cách sửa đúng là đổi kiểu của biến nhận sang `long`. Ép số lẻ về số nguyên cũng mất phần lẻ, `(int) 3.99` là 3.
 
-## Cộng mười lần 0,1
+## double có sai số nên tiền phải dùng BigDecimal hoặc long
 
 Số có phần lẻ thì dùng `double`. Cộng 0,1 mười lần, bạn chờ số 1:
 
@@ -137,15 +137,15 @@ a.add(b);                                  // 0.3
 
 Chỉ có tiền Việt và chủ yếu là cộng trừ thì `long` tính theo đồng là gọn nhất. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`, kiểu số thập phân chính xác của Java, và tạo nó từ số nằm trong ngoặc kép như trên. [Bài về BigDecimal](https://steelreed.com/posts/wrapper-bigdecimal-va-string/) đi kỹ hơn phần này.
 
-## Số điện thoại thì đừng để kiểu số
+## Số điện thoại và mã có số 0 ở đầu dùng String
 
-Số điện thoại, mã bưu chính, mã chi nhánh trông giống số, nhưng không ai đem cộng chúng với nhau. Lưu bằng kiểu số thì mất số 0 ở đầu. Hãy để `String`, kiểu dành cho chuỗi ký tự. Trong code Java, số 0 đứng đầu còn gây thêm một chuyện lạ: `int code = 010;` ra 8, vì Java hiểu đó là số viết theo hệ đếm 8.
+Số điện thoại, mã bưu chính, mã chi nhánh trông giống số, nhưng không ai đem cộng chúng với nhau. Lưu bằng kiểu số thì mất số 0 ở đầu. Hãy để `String`, kiểu dành cho chuỗi ký tự. Trong code Java, số 0 đứng đầu còn làm đổi giá trị: `int code = 010;` ra 8, vì Java hiểu đó là số viết theo hệ đếm 8.
 
-## Lúc chưa có giá trị nào
+## Kiểu nguyên thuỷ, kiểu tham chiếu và lỗi null khi unboxing
 
 `int`, `long`, `double`, `boolean` (đúng hoặc sai), `char` (một ký tự) cùng ba kiểu ít gặp `byte`, `short`, `float` gọi chung là kiểu nguyên thuỷ (primitive type). Biến chứa thẳng giá trị. `String` viết hoa chữ đầu và thuộc loại khác. Biến loại này chứa địa chỉ dẫn tới dữ liệu, gọi là tham chiếu (reference), và nó có thể chưa dẫn tới đâu cả. Khi đó nó là `null`.
 
-`int` có một bản viết hoa là `Integer`, dùng khi cần cất số vào danh sách, vào bảng tra. Java tự đổi qua lại giữa hai bản, và bẫy nằm ở đó:
+`int` có một bản viết hoa là `Integer`, dùng khi cần cất số vào danh sách, vào bảng tra. Java tự đổi qua lại giữa hai bản (đổi `Integer` về `int` gọi là unboxing), và lỗi xảy ra khi `Integer` đang là `null`:
 
 ```java
 Map<String, Integer> stock = new HashMap<>();   // bảng tra: tên hàng, số lượng
@@ -153,13 +153,13 @@ int a = stock.get("bút");                       // NullPointerException
 int b = stock.getOrDefault("bút", 0);           // 0
 ```
 
-Trong bảng chưa có "bút" nên `get` trả về `null`. Java phải lấy một số `int` ra từ chỗ không có gì, và chương trình dừng. Trước khi viết `getOrDefault`, nghĩ xem không có thì là 0 hay là chưa biết.
+Trong bảng chưa có "bút" nên `get` trả về `null`. Java không đổi được `null` thành số `int` nên ném `NullPointerException` và chương trình dừng. Trước khi viết `getOrDefault`, hãy xác định món không có trong bảng nghĩa là số lượng bằng 0 hay là chưa biết số lượng.
 
 Lúc đọc lại code, kể cả code AI viết giúp, mình tìm ba thứ trước: `double` đi cùng tiền, chữ `(int)`, và kết quả của `get` gán thẳng vào `int`.
 
 ## Bài tập
 
-### Bài 1: Đã trả đủ tiền chưa
+### Bài 1: So sánh tổng tiền bằng BigDecimal
 
 Hàm này nhận danh sách giá và số tiền khách đã trả, rồi cho biết đã đủ chưa. AI viết nó kèm câu "đã đổi sang BigDecimal nên tiền chính xác tuyệt đối". Thử với giá `[0.1, 0.2]` và khách trả `0.30` thì nó bảo chưa đủ. Có hai lỗi, bạn tìm thử.
 
@@ -185,7 +185,7 @@ static boolean isPaidInFull(List<BigDecimal> prices, BigDecimal paid) {
 ```
 ::::
 
-### Bài 2: Bộ đếm nhảy sang số âm
+### Bài 2: Sửa bộ đếm lượt xem bị tràn số
 
 Lúc 09:12, lượt xem của một bài đang hot nhảy từ `2147483100` sang `-2147483196`. Cột trong database là `BIGINT`, kiểu 64 bit. Lỗi nằm ở đâu, bạn làm gì trong 15 phút đầu, và sửa hẳn thế nào?
 
