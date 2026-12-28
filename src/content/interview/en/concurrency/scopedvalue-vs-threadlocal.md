@@ -39,7 +39,7 @@ A `ScopedValue` ties a value to a block of code and is gone when the block ends.
 2. Subtasks inherit it without copying a map.
 3. Final since Java 25 (JEP 506).
 
-## 1. Forget `remove()` and the next request gets the wrong user
+## 1. How `ScopedValue` prevents leaks between requests
 
 A filter calls `CURRENT_USER.set(an)` and forgets `remove()`. The thread goes back to the pool and picks up Binh's request, and any code that reads `CURRENT_USER` before it is set again sees An. `ScopedValue` has no `set()`; you put the whole handling step inside `run`:
 
@@ -53,7 +53,7 @@ USER.orElse(ANONYMOUS);
 
 `handle` and every method it calls can read `USER`. Whether `run` returns or throws, the value is gone afterwards.
 
-## 2. Change your own, leave the libraries alone
+## 2. When to switch and when to keep `ThreadLocal`
 
 A user, tenant or trace id that your code sets once and then only reads is a good candidate. Spring Security's `SecurityContextHolder` and logback's MDC still read `ThreadLocal`, so leave those as they are. Keep per-thread caches such as `SimpleDateFormat` too: a `ScopedValue` disappears with its block, so it can't hold anything for long.
 

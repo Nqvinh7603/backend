@@ -42,19 +42,19 @@ flowchart TD
 2. Threads are cheaper but need synchronization.
 3. Concurrency is not parallelism.
 
-## 1. Run `java -jar app.jar` twice
+## 1. Processes have their own memory, threads share a heap
 
-The operating system creates two processes, each with its own JVM. Change a `static` variable in one and the other never knows; to talk they need a socket, a file or some other form of IPC.
+Run `java -jar app.jar` twice and the operating system creates two processes, each with its own JVM. Change a `static` variable in one and the other never knows; to talk they need a socket, a file or some other form of IPC.
 
 Inside each JVM there are many threads. Two threads holding the same `List` on the heap are changing that very `List`, so they need synchronization. Local variables sit on each thread's own stack, where other threads can't reach them.
 
 Inside one app, use threads, which are cheaper; split into processes when one side must survive the other crashing.
 
-## 2. Java threads and OS threads
+## 2. Platform threads, virtual threads and OS threads
 
 Each platform thread maps to one OS thread, with a default stack of about 1 MB on 64-bit Linux. Virtual threads are managed by the JVM, and a great many run on a few OS threads.
 
-## 3. One core can still handle two jobs
+## 3. How concurrency differs from parallelism
 
 On a single-core machine two threads take turns in short slices, so both jobs move forward. That is concurrency. Add a second core so both run at the same instant, and you have parallelism. A web server that mostly waits on a DB gains from concurrency even with few cores; compressing video needs more real cores.
 

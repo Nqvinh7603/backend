@@ -39,7 +39,7 @@ flowchart TD
 2. Queue: BFS, job queues.
 3. Avoid `Stack` and `LinkedList`.
 
-## 1. Push 1 then 2, get different answers
+## 1. Using `ArrayDeque` as a stack and a queue
 
 Both variables below are an `ArrayDeque`. Only the declared type and the methods differ:
 
@@ -52,7 +52,7 @@ queue.offer(1); queue.offer(2); queue.poll();  // 1
 
 Checking brackets such as `([)]` is a common stack exercise: `push` every opening bracket, and on a closing one `pop` and compare. When `)` arrives, the top of the stack is `[`, so the string is invalid.
 
-## 2. On an empty queue: exception or `null`
+## 2. Methods that throw and methods that return `null`
 
 Each `Queue` operation comes as two methods, which differ in what they do when they can't succeed:
 
@@ -64,9 +64,9 @@ Each `Queue` operation comes as two methods, which differ in what they do when t
 
 A job-processing loop usually calls `poll`, since running out of work is normal. The stack's `pop` throws `NoSuchElementException` when empty.
 
-## 3. `java.util.Stack` dates from Java 1.0
+## 3. Why not `Stack` or `LinkedList`
 
-It extends `Vector`, so every `push` and `pop` goes through a lock even when one thread uses it. It also lets you call `get(i)` and `add(i, x)`, which means inserting into the middle of a stack.
+`java.util.Stack` dates from Java 1.0 and extends `Vector`, so every `push` and `pop` goes through a lock even when one thread uses it. It also lets you call `get(i)` and `add(i, x)`, which means inserting into the middle of a stack.
 
 `LinkedList` adds and removes at the head in O(1) too, but every element costs an extra node object. `ArrayDeque` keeps elements in a circular array that grows when full, so it is lighter and faster. `PriorityQueue` always hands out the smallest element first, which is a different job.
 

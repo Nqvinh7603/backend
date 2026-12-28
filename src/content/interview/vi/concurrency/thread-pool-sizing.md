@@ -41,22 +41,22 @@ flowchart TD
 2. Queue có giới hạn, chính sách từ chối rõ.
 3. Chỉnh bằng load test.
 
-## 1. 200 request mỗi giây cần 10 thread
+## 1. Tính số thread bằng Little's Law
 
-Mỗi request giữ connection 50 ms. Lấy 200 × 0,05 ra 10 thread bận cùng lúc, thêm 50% dự phòng là 15.
+Có 200 request mỗi giây, mỗi request giữ connection 50 ms. Lấy 200 × 0,05 ra 10 thread bận cùng lúc, thêm 50% dự phòng là 15.
 
-Giờ nhìn xuống Hikari: có 10 connection, mỗi cái phục vụ 20 request một giây, tổng cộng đúng 200. Tăng pool lên 100 thread thì vẫn 200 request mỗi giây, 90 thread đứng chờ connection. Thứ cần sửa là câu query 50 ms hoặc số connection.
+Hikari có 10 connection, mỗi cái phục vụ 20 request một giây, tổng cộng đúng 200. Tăng pool lên 100 thread thì vẫn 200 request mỗi giây, 90 thread đứng chờ connection. Thứ cần sửa là câu query 50 ms hoặc số connection.
 
-## 2. Queue của `newFixedThreadPool` không có đáy
+## 2. Giới hạn queue và chính sách từ chối
 
 `Executors.newFixedThreadPool(15)` dùng hàng đợi không giới hạn. Task tới nhanh hơn xử lý thì cứ dồn lại, không có lỗi nào cho tới khi `OutOfMemoryError`. Tự tạo `ThreadPoolExecutor` với `ArrayBlockingQueue` có cỡ cụ thể và chính sách từ chối. `CallerRunsPolicy` bắt người gọi tự làm nên tải vào chậm lại; `AbortPolicy` ném lỗi ngay.
 
-## 3. Container 2 CPU mà chạy 8 thread tính toán
+## 3. Số thread theo CPU limit của container
 
-Kubernetes tính giới hạn CPU theo chu kỳ 100 ms, nên 2 CPU là 200 ms CPU mỗi chu kỳ. Node có đủ core thì 8 thread tiêu hết trong 25 ms rồi cả container đứng 75 ms. Request rơi vào quãng đó bị chậm, p99 vọt lên. Việc nặng CPU thì đặt số thread theo CPU của container, ở đây là 2.
+Kubernetes tính giới hạn CPU theo chu kỳ 100 ms, nên container 2 CPU có 200 ms CPU mỗi chu kỳ. Node có đủ core thì 8 thread tiêu hết trong 25 ms rồi cả container đứng 75 ms. Request rơi vào quãng đó bị chậm, p99 vọt lên. Việc nặng CPU thì đặt số thread theo CPU của container, ở đây là 2.
 
 ## Câu hỏi nối tiếp
 
 - **Vận hành pool thế nào?** Đo độ dài queue, thời gian chờ trong queue và số task bị từ chối.
 - **Có tách pool theo loại việc không?** Có (bulkhead), để việc chậm không ăn hết thread của việc nhanh.
-- **Bẫy:** Thấy chậm là tăng số thread. Nếu nghẽn ở DB thì chỉ có thêm người xếp hàng, đo thời gian chờ connection trước đã.
+- **Bẫy:** Thấy chậm là tăng số thread. Nếu nghẽn ở DB thì hàng chờ connection dài thêm, đo thời gian chờ trước đã.

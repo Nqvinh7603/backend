@@ -41,7 +41,7 @@ flowchart TD
 2. BFS memory grows with the level width.
 3. Self-balancing trees keep the height at O(log n).
 
-## 1. One tree of five nodes, read four ways
+## 1. Preorder, inorder, postorder and BFS
 
 Insert 5, 3, 8, 1, 4 into an empty BST. 5 becomes the root, 3 goes left, 8 goes right, and 1 and 4 end up as the children of 3. Here is that tree read four ways:
 
@@ -54,7 +54,7 @@ Insert 5, 3, 8, 1, 4 into an empty BST. 5 becomes the root, 3 goes left, 8 goes 
 
 To copy a tree use preorder, so the root exists before its children. To delete one or compute its size use postorder, so children finish first.
 
-## 2. Why does inorder give 1, 3, 4, 5, 8?
+## 2. Why inorder on a BST is ascending
 
 A BST puts every smaller node on the left and every larger one on the right, and each subtree follows the same rule. This method visits the left, then the root, then the right:
 
@@ -67,7 +67,7 @@ void inorder(Node n, List<Integer> out) {
 
 When 5 is added, 1, 3 and 4 are already out. That holds at every node, so the sequence ascends.
 
-## 3. BFS needs a queue
+## 3. BFS goes level by level with a queue
 
 Put the root in an `ArrayDeque`. Each round takes one node from the front and adds its children to the back. Children always line up behind the nodes on their parent's level, so the output goes level by level.
 

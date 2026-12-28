@@ -40,7 +40,7 @@ flowchart TD
 2. `CopyOnWriteArrayList`: many reads, rare writes.
 3. Producer–consumer: a bounded `BlockingQueue`.
 
-## 1. Two views, and the counter goes up by one
+## 1. Counting with `merge` to avoid a race condition
 
 Post 7 has 41 views and two people open it at the same moment. Both threads read 41 and both write 42, so one view is gone. Switching to `ConcurrentHashMap` while keeping the first line below still loses it:
 
@@ -51,13 +51,13 @@ map.merge(k, 1, Integer::sum);            // correct, atomic
 
 Each method is safe, but nobody holds anything between the read and the write. `merge` does both under a single bucket lock.
 
-## 2. Locking the map or locking a bucket
+## 2. Locking the whole map vs one bucket
 
 `Hashtable` has been around since Java 1.0 and every method is `synchronized`. `Collections.synchronizedMap` wraps an existing map and also shares one lock. With either, while one thread reads, all the others wait.
 
 `ConcurrentHashMap` reads without locking and a write locks only the bucket it changes, so keys in different buckets can be written in parallel. Use it for new code. The catch is that it rejects `null` keys and values.
 
-## 3. For lists and queues
+## 3. `CopyOnWriteArrayList` and `BlockingQueue`
 
 `CopyOnWriteArrayList` copies the whole array on every write, and in return readers need no lock. It suits a list of listeners registered at startup, and it's a bad fit for a list that is written all the time.
 

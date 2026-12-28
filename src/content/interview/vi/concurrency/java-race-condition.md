@@ -40,13 +40,13 @@ flowchart TD
 2. Một JVM: Atomic hoặc lock.
 3. Nhiều instance: nguyên tử ở database.
 
-## 1. Hai lần tăng, `count` chỉ lên 6
+## 1. Vì sao `count++` bị race condition
 
 `count` đang là 5. Thread 1 đọc 5, chưa kịp ghi thì thread 2 cũng đọc 5. Cả hai cộng 1 rồi ghi 6, thế là mất một lần tăng. Đổi `count` sang `AtomicInteger` rồi gọi `incrementAndGet()` thì ba bước thành một.
 
 Dạng thứ hai là kiểm rồi mới làm: `if (!map.containsKey(k)) map.put(k, v)`. Kiểm xong, chưa kịp `put` thì thread khác đã `put` trước. Với `ConcurrentHashMap`, gọi `putIfAbsent` để gộp hai bước.
 
-## 2. Đã dùng Atomic mà kho vẫn âm
+## 2. Kiểm tra và trừ kho trong một bước nguyên tử
 
 Kho còn 1, hai thread cùng gọi `get()` và cùng thấy lớn hơn 0, rồi cùng trừ. Kho thành -1. Từng lời gọi thì an toàn, khoảng hở nằm giữa hai lời gọi.
 
@@ -55,7 +55,7 @@ if (stock.get() > 0) stock.decrementAndGet();   // race giữa get và decrement
 stock.updateAndGet(s -> s > 0 ? s - 1 : s);     // một bước nguyên tử
 ```
 
-## 3. Lên ba instance thì lock trong Java hết tác dụng
+## 3. Nhiều instance: trừ kho nguyên tử ở database
 
 Mỗi instance là một JVM có bộ nhớ riêng, nên `synchronized` ở máy này không cản được máy kia. Chỗ chung duy nhất là database, vậy để database vừa kiểm vừa trừ trong một câu:
 

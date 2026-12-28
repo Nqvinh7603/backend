@@ -43,7 +43,7 @@ flowchart TD
 2. `submit` giấu lỗi trong `Future`.
 3. Tắt pool: `shutdown` rồi `awaitTermination`.
 
-## 1. 111 task dồn vào một pool
+## 1. Thứ tự core, queue, max và từ chối
 
 Pool dưới đây có core 2, max 10, hàng đợi 100 chỗ. Giả sử 111 task tới gần như cùng lúc và chưa task nào xong:
 
@@ -60,11 +60,11 @@ new ThreadPoolExecutor(2, 10, 60, SECONDS,
 
 Dùng `new Thread()` thì cũng lượng đó là 111 thread, và 10.000 request là 10.000 thread.
 
-## 2. Ba cái tên, từ hẹp tới đầy đủ
+## 2. `Executor`, `ExecutorService` và `ThreadPoolExecutor`
 
 `Executor` là interface chỉ có `execute`. `ExecutorService` mở rộng nó, thêm `submit`, `invokeAll`, `shutdown`; code của bạn nên khai báo biến theo kiểu này. `ThreadPoolExecutor` là class thật nằm dưới, nơi chỉnh core, max, queue và chính sách từ chối.
 
-## 3. Tắt pool khi deploy
+## 3. Tắt thread pool an toàn khi deploy
 
 Gọi `shutdown()` để ngừng nhận task mới, rồi `awaitTermination(30, SECONDS)` chờ các task đang có chạy nốt. Quá hạn thì `shutdownNow()`: nó interrupt các thread đang chạy và trả về những task còn nằm trong hàng đợi. Task nào lờ interrupt thì vẫn chạy tiếp.
 

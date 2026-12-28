@@ -40,7 +40,7 @@ flowchart TD
 2. When many threads compete, use `LongAdder`.
 3. ABA: a value changes and changes back.
 
-## 1. Write 6, if the memory still says 5
+## 1. How `AtomicInteger` increments with CAS
 
 `incrementAndGet()` reads 5, computes 6, and asks the CPU to write 6 on the condition that the memory still holds 5. If another thread has just written 6, the CAS fails. It reads again, gets 6, and tries to write 7. No increment is lost, and no thread goes to sleep waiting for a lock.
 
@@ -52,13 +52,13 @@ volatile int raw;                         // field
 raw++;                                    // still races: read, add, write are three steps
 ```
 
-## 2. `volatile` stops at visibility
+## 2. When to use `volatile` and when Atomic
 
 The `raw++` above does read the latest value, but if two threads both read 5, both write 6. `volatile` can't prevent that.
 
 For a `running` flag that one thread flips and others only read, `volatile` is enough. When the new value is computed from the old one, use `Atomic*`, which also gives you the visibility of `volatile`.
 
-## 3. Still A, but somebody changed it
+## 3. The ABA problem and `AtomicStampedReference`
 
 CAS only compares values. Thread 1 reads A and gets paused; meanwhile thread 2 changes A to B and back to A. Thread 1 resumes and its CAS still succeeds.
 

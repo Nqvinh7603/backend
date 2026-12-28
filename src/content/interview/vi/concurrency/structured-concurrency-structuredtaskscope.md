@@ -42,9 +42,9 @@ flowchart TD
 2. Mỗi nhánh một virtual thread.
 3. API Java 25 khác Java 21.
 
-## 1. Khuyến mãi lỗi sau 10 ms, đơn hàng còn chạy 5 giây
+## 1. Huỷ task còn lại khi một task lỗi
 
-Trang chi tiết cần đơn hàng và khuyến mãi, bạn gọi song song. Khuyến mãi lỗi gần như ngay lập tức. Với `CompletableFuture.allOf(...)`, bạn vẫn chờ đủ 5 giây mới nhận lỗi, và `cancel()` cũng không interrupt được thread đang chạy. Muốn dừng sớm thì phải tự nối dây cho từng future.
+Trang chi tiết cần đơn hàng và khuyến mãi, bạn gọi song song. Khuyến mãi lỗi sau 10 ms, còn đơn hàng cần 5 giây. Với `CompletableFuture.allOf(...)`, bạn vẫn chờ đủ 5 giây mới nhận lỗi, và `cancel()` cũng không interrupt được thread đang chạy. Muốn dừng sớm thì phải tự viết code huỷ cho từng future.
 
 `StructuredTaskScope` làm sẵn chuyện đó:
 
@@ -61,7 +61,7 @@ Khuyến mãi lỗi thì scope interrupt nhánh đơn hàng, `join()` ném `Fail
 
 Đặt hạn chung bằng `open(joiner, cf -> cf.withTimeout(Duration.ofSeconds(2)))`; quá hạn thì `join()` ném `TimeoutException`.
 
-## 2. Chọn Joiner theo thứ bạn chờ
+## 2. Chọn `Joiner` theo kết quả cần chờ
 
 | Cần | Joiner |
 | --- | --- |

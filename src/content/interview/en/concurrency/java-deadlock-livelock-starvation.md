@@ -39,13 +39,13 @@ flowchart TD
 2. Livelock: running but making no progress.
 3. Starvation: one thread never gets its turn.
 
-## 1. Requests hang while the CPU is nearly idle
+## 1. Detecting a deadlock with a thread dump
 
-The transfer API stops answering, the log shows no errors, and the thread pool slowly runs dry. Run `jstack <pid>`. A deadlock shows up as "Found one Java-level deadlock", with the lock each thread is waiting for and who holds it.
+The transfer API stops answering, the CPU is nearly idle, the log shows no errors, and the thread pool slowly runs dry. Run `jstack <pid>`. A deadlock shows up as "Found one Java-level deadlock", with the lock each thread is waiting for and who holds it.
 
 To hear about it early, have a job call `ThreadMXBean.findDeadlockedThreads()` at intervals and send an alert when the result isn't `null`.
 
-## 2. Two transfers in opposite directions
+## 2. Preventing deadlock with a fixed lock order
 
 Thread 1 moves money from A to B, so it locks A and asks for B. Thread 2 goes the other way, locks B and asks for A. Neither lets go. The fix is to always lock the account with the smaller id first, whichever way the money goes:
 
@@ -57,7 +57,7 @@ synchronized (first) { synchronized (second) { transfer(a, b); } }   // always t
 
 Now both threads ask for the same lock first, so one waits until the other finishes. When there is no natural order, use `ReentrantLock.tryLock` with a timeout: if you can't get the second lock, release the first and try again.
 
-## 3. Retrying can get stuck as well
+## 3. Livelock and starvation
 
 If two threads release and retry in step, they keep colliding. That is a livelock: the CPU is busy and nothing gets done. Having each side wait a random time before retrying breaks it up.
 

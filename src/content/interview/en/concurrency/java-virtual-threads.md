@@ -40,7 +40,7 @@ flowchart TD
 2. Limit resources with a `Semaphore`.
 3. CPU-heavy work is not faster.
 
-## 1. 200 threads stuck on a slow API
+## 1. How virtual threads help with waiting on I/O
 
 Tomcat allows 200 threads by default. If every request waits one second for a partner API, the server handles just 200 requests per second while the CPU sits almost idle. A virtual thread gives its real thread (the carrier) back while it waits, so a few carriers can serve thousands of waiting requests.
 
@@ -52,13 +52,13 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 
 They are so cheap to create that each task gets its own and throws it away afterwards.
 
-## 2. Ten Hikari connections still mean ten queries
+## 2. The DB pool and CPU are still the limit
 
 After the switch, the bottleneck moves down to the DB. With 10 connections in Hikari only 10 queries run at once; the 11th request waits, and times out if it waits too long. The old 200 threads were quietly limiting load for you. Now you have to put a `Semaphore` in front of any API or resource that has a limit.
 
 CPU-heavy work such as resizing images gains nothing, since the number of cores is the same.
 
-## 3. What to check before turning it on
+## 3. Check `ThreadLocal` and `synchronized` before enabling
 
 A `ThreadLocal` holding a large object is multiplied across thousands of threads. On Java 21, waiting on I/O inside a `synchronized` block also pins the carrier. JDK 24 fixed that, so run on Java 25 LTS.
 

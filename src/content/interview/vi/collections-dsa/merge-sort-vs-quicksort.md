@@ -40,19 +40,19 @@ flowchart TD
 2. Quicksort sắp tại chỗ.
 3. Pivot ngẫu nhiên giúp tránh O(n²).
 
-## 1. Sắp `[5, 2, 8, 1]` bằng hai cách
+## 1. Cách merge sort và quicksort sắp một mảng
 
-Merge sort sắp từng nửa thành `[2, 5]` và `[1, 8]`. Bước trộn so hai phần tử đầu của hai nửa, bỏ cái nhỏ hơn vào mảng phụ, cứ thế ra `[1, 2, 5, 8]`. Mảng phụ đó tốn O(n) bộ nhớ.
+Với `[5, 2, 8, 1]`, merge sort sắp từng nửa thành `[2, 5]` và `[1, 8]`. Bước trộn so hai phần tử đầu của hai nửa, bỏ cái nhỏ hơn vào mảng phụ, cứ thế ra `[1, 2, 5, 8]`. Mảng phụ đó tốn O(n) bộ nhớ.
 
 Quicksort lấy 5 làm pivot rồi dồn 2 và 1 sang trái, 8 sang phải. Sau đó nó sắp tiếp hai phía ngay trên mảng gốc, chỉ tốn stack đệ quy, trung bình O(log n).
 
-## 2. Mảng sắp sẵn làm quicksort chậm nhất
+## 2. Trường hợp O(n²) của quicksort
 
-Lấy phần tử đầu làm pivot trên mảng tăng sẵn 1.000 phần tử thì pivot luôn nhỏ nhất, mỗi vòng chỉ bớt được một phần tử. Số phép so là 999 + 998 + … + 1 = 499.500, trong khi merge sort cần chưa tới 10.000.
+Lấy phần tử đầu làm pivot trên mảng tăng sẵn 1.000 phần tử thì pivot luôn nhỏ nhất, mỗi vòng chỉ bớt được một phần tử. Số phép so là 999 + 998 + … + 1 = 499.500, còn merge sort chưa tới 10.000.
 
-Pivot ngẫu nhiên hoặc trung vị của ba phần tử thì khó gặp cảnh này. Nhiều số trùng thì phân hoạch ba nhánh. Introsort thấy đệ quy sâu quá thì đổi sang heapsort.
+Pivot ngẫu nhiên hoặc trung vị của ba phần tử thì hiếm khi vậy. Nhiều số trùng thì phân hoạch ba nhánh. Introsort thấy đệ quy sâu quá thì đổi sang heapsort.
 
-## 3. Lúc nào cần sort ổn định
+## 3. Khi nào cần sort ổn định
 
 Đơn hàng đã xếp theo ngày, giờ xếp theo khách. Sort ổn định giữ nguyên thứ tự ngày trong từng khách, quicksort có thể xáo mất. Vì vậy Java sắp object bằng TimSort, một biến thể của merge sort. Trong `int[]` hai số 5 như nhau, nên Java dùng dual-pivot quicksort.
 

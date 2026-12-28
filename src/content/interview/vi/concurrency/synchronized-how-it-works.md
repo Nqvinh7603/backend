@@ -41,7 +41,7 @@ flowchart TD
 2. Nên khoá vào `private final Object`.
 3. `wait` luôn trong vòng `while`.
 
-## 1. Thread 1 ở trong `a()`, thread 2 vẫn vào được `b()`
+## 1. `synchronized` khoá vào object nào
 
 Khoá gắn với object, nên muốn biết hai thread có chặn nhau không thì nhìn xem chúng khoá vào object nào:
 
@@ -53,11 +53,11 @@ Khoá gắn với object, nên muốn biết hai thread có chặn nhau không t
 
 `a()` khoá instance, `b()` khoá object `Class`, hai khoá khác nhau nên chạy cùng lúc được. Nếu cả hai cùng sửa một field `static` thì field đó coi như chưa được bảo vệ. Hai instance khác nhau cùng gọi `a()` cũng không chặn nhau.
 
-## 2. Người ngoài cầm được khoá của bạn
+## 2. Vì sao nên khoá vào `private final Object`
 
 Khoá vào `this` thì bất kỳ ai có object đó đều viết được `synchronized (service) { ... }`. Họ giữ khoá bao lâu, các method của bạn đứng chờ bấy lâu. Khai `private final Object lock = new Object()` rồi khoá vào đó thì chỉ code trong class chạm tới được.
 
-## 3. Hàng đợi rỗng thì chờ
+## 3. Gọi `wait()` trong vòng lặp `while`
 
 Thread lấy việc giữ khoá, thấy hàng đợi rỗng. Nó phải nhả khoá ra thì thread khác mới bỏ việc vào được, và `wait()` làm đúng việc đó.
 

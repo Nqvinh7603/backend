@@ -40,9 +40,9 @@ flowchart TD
 2. `void` needs an `AsyncUncaughtExceptionHandler`.
 3. The task may run before the commit.
 
-## 1. The email log still says `http-nio-8080-exec-1`
+## 1. Calling through `this` makes `@Async` synchronous
 
-If `@Async` were working, the thread would be called `task-1`, Spring Boot's default prefix. A Tomcat thread name means the email is being sent inside the request, with the user waiting for it.
+If `@Async` were working, the thread would be called `task-1`, Spring Boot's default prefix. A Tomcat thread name in the log, such as `http-nio-8080-exec-1`, means the email is being sent inside the request, with the user waiting for it.
 
 ```java
 public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchronously
@@ -52,11 +52,11 @@ public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchr
 
 Still synchronous after moving it? Check that `@EnableAsync` is on, that Spring created the bean, and that the method isn't `private`, `static` or `final`.
 
-## 2. The email failed and the API still returned 200
+## 2. Handling exceptions in `@Async` methods
 
-For a `void` method the exception goes to `AsyncUncaughtExceptionHandler`, which by default only writes a log line. The caller moved on long ago. If it needs the outcome, return `CompletableFuture<T>`; otherwise write your own handler that counts failures and raises an alert.
+For a `void` method the exception goes to `AsyncUncaughtExceptionHandler`, which by default only writes a log line. The caller never sees the error, so the email fails and the API still returns 200. If the caller needs the outcome, return `CompletableFuture<T>`; otherwise write your own handler that counts failures and raises an alert.
 
-## 3. An email for an order that isn't committed yet
+## 3. Running `@Async` work after the transaction commits
 
 `placeOrder()` saves the order and calls `emailService.sendEmail(orderId)` while its transaction is still open. The other thread doesn't share that transaction, so it may not find the order. Publish an event and listen with `@TransactionalEventListener(phase = AFTER_COMMIT)`, and the email goes out only after the commit. If the app dies right then, the email is still lost; for work you can't lose, use an outbox.
 

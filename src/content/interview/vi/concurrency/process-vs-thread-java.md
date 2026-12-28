@@ -42,19 +42,19 @@ flowchart TD
 2. Thread rẻ hơn nhưng phải đồng bộ.
 3. Concurrency khác parallelism.
 
-## 1. Gõ `java -jar app.jar` hai lần
+## 1. Process có bộ nhớ riêng, thread dùng chung heap
 
-Hệ điều hành tạo hai process, mỗi cái một JVM. Biến `static` bên này đổi thì bên kia không hay biết, muốn nói chuyện phải qua socket hay một kiểu IPC khác.
+Chạy `java -jar app.jar` hai lần là có hai process, mỗi cái một JVM. Biến `static` bên này đổi thì bên kia không hay biết, muốn nói chuyện phải qua socket hay một kiểu IPC khác.
 
 Bên trong mỗi JVM có nhiều thread. Hai thread cùng sửa một `List` trên heap thì phải đồng bộ. Biến cục bộ nằm trên stack riêng, thread khác không đụng tới được.
 
 Trong cùng một app thì dùng thread cho rẻ; tách process khi cần bên này sập mà bên kia vẫn sống.
 
-## 2. Thread của Java và thread của hệ điều hành
+## 2. Platform thread, virtual thread và OS thread
 
 Mỗi platform thread ứng với một OS thread, stack mặc định khoảng 1 MB trên Linux 64-bit. Virtual thread thì do JVM quản lý, rất nhiều cái chạy trên vài OS thread.
 
-## 3. Một core vẫn chạy được hai việc
+## 3. Concurrency và parallelism khác nhau thế nào
 
 Trên máy một core, hai thread thay nhau chạy từng quãng ngắn nên việc nào cũng tiến lên. Đó là concurrency. Thêm core thứ hai để hai thread chạy đúng cùng một thời điểm thì mới là parallelism. Web server chờ DB nhiều hưởng lợi từ concurrency ngay cả khi ít core; nén video thì cần thêm core thật.
 

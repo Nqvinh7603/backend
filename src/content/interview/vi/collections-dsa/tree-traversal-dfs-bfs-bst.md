@@ -41,7 +41,7 @@ flowchart TD
 2. BFS tốn bộ nhớ theo bề rộng tầng.
 3. Cây tự cân bằng giữ chiều cao O(log n).
 
-## 1. Một cây năm node, bốn cách đọc
+## 1. Preorder, inorder, postorder và BFS
 
 Chèn 5, 3, 8, 1, 4 vào BST rỗng. Số 5 làm gốc, 3 nằm bên trái, 8 bên phải, còn 1 và 4 là hai con của 3. Duyệt nó thì được:
 
@@ -54,7 +54,7 @@ Chèn 5, 3, 8, 1, 4 vào BST rỗng. Số 5 làm gốc, 3 nằm bên trái, 8 b�
 
 Chép cây thì dùng preorder, có gốc rồi mới gắn con. Xoá cây hay tính kích thước thì dùng postorder, con xong trước cha.
 
-## 2. Vì sao inorder ra 1, 3, 4, 5, 8?
+## 2. Vì sao inorder của BST ra dãy tăng
 
 BST đặt mọi node nhỏ hơn sang trái, lớn hơn sang phải, cây con nào cũng vậy. Hàm này đi hết bên trái, tới gốc, rồi sang phải:
 
@@ -67,7 +67,7 @@ void inorder(Node n, List<Integer> out) {
 
 Tới lượt 5 thì 1, 3, 4 đã xong. Node nào cũng vậy nên cả dãy tăng.
 
-## 3. BFS cần một hàng đợi
+## 3. BFS duyệt từng tầng bằng queue
 
 Bỏ gốc vào `ArrayDeque`. Mỗi vòng lấy một node ở đầu ra, thêm hai con vào cuối. Con luôn đứng sau các node cùng tầng với cha nên ra đúng từng tầng.
 

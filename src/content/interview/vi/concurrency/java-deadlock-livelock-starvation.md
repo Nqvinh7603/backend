@@ -39,13 +39,13 @@ flowchart TD
 2. Livelock: vẫn chạy mà không tiến.
 3. Starvation: một thread mãi không tới lượt.
 
-## 1. Request treo mà CPU gần như rảnh
+## 1. Phát hiện deadlock bằng thread dump
 
-API chuyển tiền không trả lời, log không có lỗi, thread pool cạn dần. Chạy `jstack <pid>`, nếu là deadlock thì có dòng "Found one Java-level deadlock", kèm từng thread đang chờ lock nào, ai giữ.
+API chuyển tiền không trả lời, CPU rảnh, log không có lỗi, thread pool cạn dần. Chạy `jstack <pid>`, nếu là deadlock thì có dòng "Found one Java-level deadlock", kèm từng thread đang chờ lock nào, ai giữ.
 
 Muốn biết sớm thì cho một job gọi `ThreadMXBean.findDeadlockedThreads()` theo chu kỳ, khác `null` là cảnh báo.
 
-## 2. Hai lệnh chuyển tiền ngược chiều
+## 2. Tránh deadlock bằng thứ tự khoá cố định
 
 Thread 1 chuyển từ A sang B nên khoá A rồi xin B. Thread 2 chuyển ngược lại, khoá B rồi xin A. Không ai nhả. Sửa bằng cách luôn khoá tài khoản có id nhỏ trước, bất kể chiều chuyển:
 
@@ -57,7 +57,7 @@ synchronized (first) { synchronized (second) { transfer(a, b); } }   // luôn c�
 
 Giờ cả hai thread đều xin cùng một lock trước, nên một bên chờ bên kia làm xong. Khi không định được thứ tự, dùng `ReentrantLock.tryLock` có timeout: không lấy được lock thứ hai thì nhả lock đầu và thử lại.
 
-## 3. Thử lại cũng có thể kẹt
+## 3. Livelock và starvation
 
 Hai thread cùng nhả, cùng thử lại một nhịp thì đụng nhau mãi. Đó là livelock: CPU vẫn chạy, việc không xong. Cho mỗi bên chờ ngẫu nhiên một lúc rồi thử lại là gỡ được.
 

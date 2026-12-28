@@ -40,9 +40,9 @@ flowchart TD
 2. `void` cần `AsyncUncaughtExceptionHandler`.
 3. Task có thể chạy trước khi commit.
 
-## 1. Log gửi mail vẫn ghi thread `http-nio-8080-exec-1`
+## 1. Gọi qua `this` làm `@Async` chạy đồng bộ
 
-Nếu `@Async` có tác dụng, tên thread phải là `task-1`, tiền tố mặc định của Spring Boot. Thấy tên thread của Tomcat nghĩa là mail đang gửi ngay trong request, và người dùng đang phải chờ.
+Nếu `@Async` có tác dụng, tên thread phải là `task-1`, tiền tố mặc định của Spring Boot. Log vẫn ghi tên thread của Tomcat như `http-nio-8080-exec-1` nghĩa là mail đang gửi ngay trong request, và người dùng đang phải chờ.
 
 ```java
 public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đồng bộ
@@ -52,11 +52,11 @@ public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đ�
 
 Tách rồi mà vẫn đồng bộ thì kiểm tiếp: đã có `@EnableAsync` chưa, bean có do Spring tạo không, method có `private`, `static` hay `final` không.
 
-## 2. Mail lỗi mà API vẫn trả 200
+## 2. Xử lý exception trong method `@Async`
 
-Với method `void`, exception rơi vào `AsyncUncaughtExceptionHandler`, mặc định chỉ ghi một dòng log. Người gọi đã đi tiếp từ lâu. Cần biết kết quả thì trả `CompletableFuture<T>`; còn không thì tự viết handler để đếm lỗi và cảnh báo.
+Với method `void`, exception rơi vào `AsyncUncaughtExceptionHandler`, mặc định chỉ ghi một dòng log. Người gọi không nhận được lỗi, nên mail hỏng mà API vẫn trả 200. Cần biết kết quả thì trả `CompletableFuture<T>`; còn không thì tự viết handler để đếm lỗi và cảnh báo.
 
-## 3. Gửi mail cho đơn hàng chưa commit
+## 3. Chạy `@Async` sau khi transaction commit
 
 `placeOrder()` lưu đơn rồi gọi `emailService.sendEmail(orderId)` khi transaction còn mở. Thread kia không dùng chung transaction, nên tìm đơn có thể không thấy. Phát event rồi nghe bằng `@TransactionalEventListener(phase = AFTER_COMMIT)` thì mail chỉ gửi sau khi commit. App chết đúng lúc đó vẫn mất mail; việc không được phép mất thì dùng outbox.
 

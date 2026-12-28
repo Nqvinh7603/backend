@@ -41,9 +41,9 @@ flowchart TD
 2. Java does not optimize tail calls.
 3. For large data, switch to a loop.
 
-## 1. A log full of the same `at Ledger.sum` line
+## 1. Why deep recursion causes `StackOverflowError`
 
-That is what a `StackOverflowError` usually looks like: one method calling itself until the stack runs out. The method below adds up a linked list, and it does have a proper base case, returning 0 at `null`.
+A log that repeats one line such as `at Ledger.sum` is what a `StackOverflowError` usually looks like: one method calling itself until the stack runs out. The method below adds up a linked list, and it does have a proper base case, returning 0 at `null`.
 
 ```java
 int sum(Node n) { return n == null ? 0 : n.value + sum(n.next); }   // 100,000 nodes: overflow
@@ -53,11 +53,11 @@ The trouble is depth. The first call keeps its frame while it waits for the seco
 
 Tests rarely catch it because test data has only a few nodes.
 
-## 2. A tail call still overflows
+## 2. Java does not optimize tail calls
 
 Some people rewrite it as `sum(n.next, acc + n.value)` so the recursive call comes last. A few languages would reuse the old frame at that point. The JVM still adds a new frame for every call, so a list of 100,000 nodes easily overflows anyway.
 
-## 3. Switching to a loop
+## 3. Replacing recursion with a loop
 
 Adding up a list only takes one moving variable:
 

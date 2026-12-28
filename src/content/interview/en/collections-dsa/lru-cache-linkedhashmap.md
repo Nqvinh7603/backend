@@ -41,7 +41,7 @@ flowchart TD
 2. By hand: a `HashMap` and a doubly linked list.
 3. For multithreaded production code, use Caffeine.
 
-## 1. Three slots and a fourth key
+## 1. An LRU cache with `LinkedHashMap`
 
 Create `new Lru<>(3)`, put A, B and C, then call `get(A)`. From least to most recently used, the order is now B, C, A. Put D and the map holds four entries, one over capacity, so B goes.
 
@@ -55,13 +55,13 @@ class Lru<K, V> extends LinkedHashMap<K, V> {
 
 Without that `true` the map keeps insertion order, and A would be dropped even though it was just read. And `removeEldestEntry` returns `false` by default, so if you don't override it the map grows forever.
 
-## 2. When `LinkedHashMap` is off the table
+## 2. Building it from a `HashMap` and a linked list
 
-Then you need a `HashMap<K, Node>` to find a node by key, plus a linked list that remembers the order of use. On every read or write, unhook the node and attach it at the front. Over capacity, remove the last node, and remember to remove its key from the map too.
+If the interviewer rules out `LinkedHashMap`, you need a `HashMap<K, Node>` to find a node by key, plus a linked list that remembers the order of use. On every read or write, unhook the node and attach it at the front. Over capacity, remove the last node, and remember to remove its key from the map too.
 
 The list has to be doubly linked: to unhook a node from the middle in O(1) you must know the node before it right away.
 
-## 3. `get` modifies the map too
+## 3. Using the LRU cache from several threads
 
 With access order on, every `get` moves a node. Two threads that only read can still break the links. Inside one server use Caffeine, which is thread-safe and supports time-based expiry. If several servers need the same cache, move it to Redis.
 

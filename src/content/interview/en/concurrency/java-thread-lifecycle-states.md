@@ -42,7 +42,7 @@ flowchart TD
 2. `sleep` keeps the lock, `wait` releases it.
 3. Hand work to an executor.
 
-## 1. Reading states in a thread dump
+## 1. Reading thread states in a thread dump
 
 The app hangs, you run `jstack <pid>`, and every thread comes with a `java.lang.Thread.State` line. Look it up here:
 
@@ -57,7 +57,7 @@ The app hangs, you run `jstack <pid>`, and every thread comes with a `java.lang.
 
 If many threads are `BLOCKED` on one lock, go and find the thread that holds it.
 
-## 2. `run()` prints "main"
+## 2. `start()` creates a new thread, `run()` doesn't
 
 ```java
 Thread t = new Thread(() -> System.out.println(Thread.currentThread().getName()));
@@ -68,7 +68,7 @@ t.start();   // IllegalThreadStateException: never start twice
 
 `t.run()` is an ordinary method call, and `t` is still `NEW` when it returns. That's why the `start()` right after it is legal.
 
-## 3. Asleep and still holding the lock
+## 3. `sleep()` keeps the lock, `wait()` releases it
 
 Call `Thread.sleep(1000)` inside a `synchronized` block and nobody else gets in for that whole second, because `sleep` doesn't release the lock. `lock.wait()` releases it first, then waits for a `notify` or a timeout. In return, you may only call `wait` while holding that same object's lock. To wait for a condition another thread will create, use `wait`.
 

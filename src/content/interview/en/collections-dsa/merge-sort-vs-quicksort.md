@@ -40,13 +40,13 @@ flowchart TD
 2. Quicksort sorts in place.
 3. A random pivot helps avoid O(n²).
 
-## 1. Sorting `[5, 2, 8, 1]` both ways
+## 1. How merge sort and quicksort sort an array
 
-Merge sort sorts the halves into `[2, 5]` and `[1, 8]`. The merge compares the front elements of the two halves, moves the smaller one into a helper array, and repeats until it has `[1, 2, 5, 8]`. That helper array is the O(n) memory.
+Take the array `[5, 2, 8, 1]`. Merge sort sorts the halves into `[2, 5]` and `[1, 8]`. The merge compares the front elements of the two halves, moves the smaller one into a helper array, and repeats until it has `[1, 2, 5, 8]`. That helper array is the O(n) memory.
 
 Quicksort takes 5 as the pivot and moves 2 and 1 to its left, 8 to its right. Then it sorts the two sides, still inside the original array, so the only extra cost is the recursion stack, O(log n) on average.
 
-## 2. A sorted array is quicksort's worst day
+## 2. Quicksort's O(n²) worst case
 
 Take the first element as pivot on 1,000 ascending values and the pivot is always the smallest, so each round removes just one element. That takes 999 + 998 + … + 1 = 499,500 comparisons, where merge sort needs fewer than 10,000.
 

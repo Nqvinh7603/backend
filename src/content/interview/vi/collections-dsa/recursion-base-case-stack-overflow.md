@@ -41,9 +41,9 @@ flowchart TD
 2. Java không tối ưu tail call.
 3. Dữ liệu lớn thì đổi sang vòng lặp.
 
-## 1. Log toàn một dòng `at Ledger.sum` lặp lại
+## 1. Đệ quy quá sâu gây `StackOverflowError`
 
-Đó là dấu hiệu quen của `StackOverflowError`. Hàm dưới đây cộng giá trị một linked list, và nó có base case đàng hoàng, gặp `null` thì trả 0.
+Dấu hiệu quen là log lặp mãi dòng `at Ledger.sum`. Hàm dưới đây cộng giá trị một linked list, và có base case: gặp `null` thì trả 0.
 
 ```java
 int sum(Node n) { return n == null ? 0 : n.value + sum(n.next); }   // 100.000 node: tràn stack
@@ -53,11 +53,11 @@ Lỗi nằm ở độ sâu. Lời gọi đầu phải giữ frame của nó đ�
 
 Test ít khi bắt được, vì dữ liệu test chỉ có vài node.
 
-## 2. Viết thành tail call vẫn tràn
+## 2. Java không tối ưu tail call
 
 Có người sửa thành `sum(n.next, acc + n.value)` để lời gọi đệ quy nằm cuối hàm. Vài ngôn ngữ thấy vậy thì dùng lại frame cũ, còn JVM vẫn thêm frame mới mỗi lần gọi.
 
-## 3. Đổi sang vòng lặp
+## 3. Đổi đệ quy sang vòng lặp
 
 Cộng một list thì chỉ cần một biến chạy:
 

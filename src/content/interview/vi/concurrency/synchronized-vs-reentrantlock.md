@@ -41,9 +41,9 @@ flowchart TD
 2. `unlock()` luôn trong `finally`.
 3. Đọc nhiều ghi ít: `ReadWriteLock`.
 
-## 1. Chờ khoá tối đa 100 ms rồi trả lỗi
+## 1. Chờ khoá có timeout bằng `tryLock`
 
-Một thread đang giữ khoá thì gọi API ngoài và treo ở đó. Nếu các thread khác chờ bằng `synchronized`, chúng chờ mãi, request dồn lại tới khi hết thread. `tryLock` cho bạn đường lui:
+Một thread đang giữ khoá thì gọi API ngoài và treo ở đó. Nếu các thread khác chờ bằng `synchronized`, chúng chờ mãi, request dồn lại tới khi hết thread. `tryLock` cho phép ngừng chờ sau một thời gian, ở đây là 100 ms:
 
 ```java
 if (lock.tryLock(100, MILLISECONDS)) {
@@ -53,15 +53,15 @@ if (lock.tryLock(100, MILLISECONDS)) {
 
 Quá 100 ms thì người dùng nhận lỗi "đang bận" và thử lại được.
 
-## 2. Phần còn lại của `ReentrantLock`
+## 2. `lockInterruptibly()` và khoá công bằng
 
 `lockInterruptibly()` cho phép ngắt một thread đang chờ khoá, còn chờ `synchronized` thì interrupt không kéo ra được. `new ReentrantLock(true)` cho ai chờ lâu nhất vào trước, đổi lại thông lượng giảm.
 
 Không cần mấy thứ này thì cứ viết `synchronized`. Ra khỏi khối là nhả khoá, kể cả khi có exception, nên không có gì để quên.
 
-## 3. Bảng giá đọc liên tục, lâu lâu mới sửa
+## 3. `ReadWriteLock` và `StampedLock` khi đọc nhiều
 
-Các thread chỉ đọc thì đâu cần chặn nhau. `ReentrantReadWriteLock` cho nhiều thread đọc cùng lúc, còn ghi thì một mình. Đang giữ khoá đọc mà xin khoá ghi là thread tự treo, phải nhả khoá đọc trước.
+Một bảng giá được đọc liên tục, lâu lâu mới sửa, thì các thread chỉ đọc không cần chặn nhau. `ReentrantReadWriteLock` cho nhiều thread đọc cùng lúc, còn ghi thì một mình. Đang giữ khoá đọc mà xin khoá ghi là thread tự treo, phải nhả khoá đọc trước.
 
 `StampedLock` có thêm kiểu đọc lạc quan: đọc mà không khoá, xong gọi `validate(stamp)`, nếu có người vừa ghi thì đọc lại. Nó không reentrant và khó viết đúng, nên chỉ dùng khi đo thấy khoá đọc là chỗ nghẽn.
 

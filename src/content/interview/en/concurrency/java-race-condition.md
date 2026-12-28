@@ -40,13 +40,13 @@ flowchart TD
 2. One JVM: Atomic or a lock.
 3. Many instances: make it atomic in the database.
 
-## 1. Two increments, and `count` only reaches 6
+## 1. Why `count++` is a race condition
 
 `count` is 5. Thread 1 reads 5, and before it writes, thread 2 reads 5 as well. Both add 1 and write 6, so one increment is lost. Make `count` an `AtomicInteger` and call `incrementAndGet()`, and the three steps become one.
 
 The second form checks first and acts later: `if (!map.containsKey(k)) map.put(k, v)`. Another thread can `put` after your check and before your own `put`. On a `ConcurrentHashMap`, `putIfAbsent` joins the two steps.
 
-## 2. Stock goes negative even with Atomic
+## 2. Checking and decrementing stock in one atomic step
 
 One item is left. Two threads call `get()`, both see a number above 0, and both decrement. Stock is now -1. Each call is safe; the gap is between the calls.
 
@@ -55,7 +55,7 @@ if (stock.get() > 0) stock.decrementAndGet();   // race between get and decremen
 stock.updateAndGet(s -> s > 0 ? s - 1 : s);     // one atomic step
 ```
 
-## 3. With three instances, a Java lock no longer helps
+## 3. Several instances: decrement atomically in the database
 
 Each instance is a JVM with its own memory, so `synchronized` on one machine can't hold back another. The only thing they share is the database, so let it check and decrement in a single statement:
 

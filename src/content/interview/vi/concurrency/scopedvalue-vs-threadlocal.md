@@ -39,7 +39,7 @@ quiz:
 2. Task con kế thừa mà không chép map.
 3. Chính thức từ Java 25 (JEP 506).
 
-## 1. Quên `remove()`, request sau mang tên người trước
+## 1. `ScopedValue` tránh rò dữ liệu giữa các request
 
 Filter gọi `CURRENT_USER.set(an)` rồi quên `remove()`. Thread quay về pool, nhận request của Bình, và chỗ nào đọc `CURRENT_USER` trước khi gán lại sẽ thấy An. `ScopedValue` không có `set()`, bạn đưa cả đoạn xử lý vào trong `run`:
 
@@ -53,7 +53,7 @@ USER.orElse(ANONYMOUS);
 
 `handle` và mọi method nó gọi đều đọc được `USER`. `run` trả về hay ném lỗi thì giá trị cũng hết theo.
 
-## 2. Đổi cái của mình, để yên cái của thư viện
+## 2. Khi nào đổi sang `ScopedValue`, khi nào giữ `ThreadLocal`
 
 User, tenant, trace id do code của bạn gán một lần rồi chỉ đọc thì nên đổi. `SecurityContextHolder` của Spring Security và MDC của logback vẫn đọc `ThreadLocal`, nên phần đó giữ nguyên. Cache theo thread kiểu `SimpleDateFormat` cũng giữ, vì `ScopedValue` hết khối là mất, không cất gì lâu được.
 

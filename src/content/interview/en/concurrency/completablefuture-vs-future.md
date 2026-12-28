@@ -40,7 +40,7 @@ flowchart TD
 2. With no executor it runs on the common pool.
 3. `join()` wraps errors in `CompletionException`.
 
-## 1. Getting the email without waiting for `loadUser`
+## 1. Chaining async steps with `CompletableFuture`
 
 With a `Future` you submit `loadUser` and call `get()`, and the calling thread sits idle until the database answers. With a `CompletableFuture` you declare the next steps up front and go do something else:
 
@@ -53,13 +53,13 @@ CompletableFuture.supplyAsync(() -> loadUser(id), pool)
 
 If `loadUser` throws, `thenApply` is skipped and `exceptionally` returns `"unknown"`, so the last step always has a string to show.
 
-## 2. When the function returns another future
+## 2. When to use `thenApply` and `thenCompose`
 
 `User::email` returns a `String`, so `thenApply` is enough. Calling `getOrders(u)` next is different, because it returns `CompletableFuture<List<Order>>`. `thenApply` wraps that as is, giving `CompletableFuture<CompletableFuture<List<Order>>>`, and you have to unwrap twice to reach the orders.
 
 `thenCompose` removes the inner layer for you and gives `CompletableFuture<List<Order>>`. Look at what your function returns: a plain value means `thenApply`, a future means `thenCompose`.
 
-## 3. Which thread runs the callback?
+## 3. `thenApplyAsync` and the callback's thread
 
 `thenApply` runs on whichever thread finished the previous step, or on the calling thread if that step was already done. That's fine for converting a type or reading a field. If the callback is heavy or does I/O, use `thenApplyAsync(fn, pool)` to move it to your own pool.
 

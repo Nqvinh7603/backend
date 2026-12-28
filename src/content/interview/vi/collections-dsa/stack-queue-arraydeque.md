@@ -39,7 +39,7 @@ flowchart TD
 2. Queue: BFS, hàng đợi job.
 3. Tránh `Stack` và `LinkedList`.
 
-## 1. Cùng đẩy 1 rồi 2, lấy ra khác nhau
+## 1. Dùng `ArrayDeque` làm stack và queue
 
 Hai biến dưới đây đều là `ArrayDeque`. Chỉ có kiểu khai báo và method gọi là khác:
 
@@ -52,7 +52,7 @@ queue.offer(1); queue.offer(2); queue.poll();  // 1
 
 Kiểm tra ngoặc `([)]` là bài hay gặp cho stack: gặp ngoặc mở thì `push`, gặp ngoặc đóng thì `pop` ra so. Tới dấu `)`, đỉnh stack đang là `[`, vậy là chuỗi sai.
 
-## 2. Queue rỗng thì ném lỗi hay trả `null`
+## 2. Method ném exception và method trả `null`
 
 Mỗi thao tác của `Queue` có hai method, khác nhau ở lúc không làm được:
 
@@ -64,9 +64,9 @@ Mỗi thao tác của `Queue` có hai method, khác nhau ở lúc không làm đ
 
 Vòng lặp xử lý job thường dùng `poll`, vì hết việc là chuyện bình thường. Riêng `pop` của stack thì ném `NoSuchElementException` khi rỗng.
 
-## 3. `java.util.Stack` có từ Java 1.0
+## 3. Vì sao không dùng `Stack` và `LinkedList`
 
-Nó kế thừa `Vector` nên `push`, `pop` nào cũng qua khoá, dù chỉ một thread dùng. Nó còn cho gọi `get(i)`, `add(i, x)`, tức là chèn được vào giữa stack.
+`java.util.Stack` có từ Java 1.0, kế thừa `Vector` nên `push`, `pop` nào cũng qua khoá, dù chỉ một thread dùng. Nó còn cho gọi `get(i)`, `add(i, x)`, tức là chèn được vào giữa stack.
 
 `LinkedList` cũng thêm và xoá đầu O(1), nhưng mỗi phần tử tốn thêm một object node. `ArrayDeque` để phần tử trong một mảng vòng, đầy thì giãn, nên nhẹ và nhanh hơn. `PriorityQueue` thì luôn đưa phần tử nhỏ nhất ra trước, dùng cho việc khác.
 

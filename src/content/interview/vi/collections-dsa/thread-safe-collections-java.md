@@ -40,7 +40,7 @@ flowchart TD
 2. `CopyOnWriteArrayList`: đọc nhiều, ghi hiếm.
 3. Producer–consumer: `BlockingQueue` có giới hạn.
 
-## 1. Hai người xem, bộ đếm chỉ tăng một
+## 1. Đếm bằng `merge` để tránh race condition
 
 Bài viết số 7 đang có 41 lượt xem, hai người mở cùng lúc. Thread nào cũng đọc ra 41 và ghi lại 42, thế là mất một lượt. Đổi sang `ConcurrentHashMap` mà giữ nguyên dòng đầu dưới đây thì vẫn mất:
 
@@ -51,13 +51,13 @@ map.merge(k, 1, Integer::sum);            // đúng, nguyên tử
 
 Từng method an toàn, còn khoảng giữa lúc đọc và lúc ghi thì không ai giữ. `merge` làm cả hai việc trong một lần khoá bucket.
 
-## 2. Khoá cả map hay khoá một bucket
+## 2. Khoá cả map và khoá từng bucket
 
 `Hashtable` có từ Java 1.0, method nào cũng `synchronized`. `Collections.synchronizedMap` bọc một map có sẵn và cũng dùng một khoá chung. Với cả hai, một thread đang đọc thì các thread khác phải chờ.
 
 `ConcurrentHashMap` đọc không cần khoá, ghi chỉ khoá bucket đang sửa, nên hai key ở hai bucket ghi song song được. Code mới cứ chọn nó. Đổi lại, nó không nhận key hay value `null`.
 
-## 3. Với list và hàng đợi
+## 3. `CopyOnWriteArrayList` và `BlockingQueue`
 
 `CopyOnWriteArrayList` chép lại cả mảng mỗi lần ghi, còn người đọc thì khỏi khoá. Danh sách listener đăng ký lúc khởi động rất hợp, danh sách ghi liên tục thì đừng.
 

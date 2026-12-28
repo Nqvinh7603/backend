@@ -41,7 +41,7 @@ flowchart TD
 2. Tự viết: `HashMap` và danh sách liên kết hai chiều.
 3. Đa luồng trên production thì dùng Caffeine.
 
-## 1. Cache ba chỗ, thêm key thứ tư
+## 1. Cài LRU cache bằng `LinkedHashMap`
 
 Tạo `new Lru<>(3)`, put A, B, C rồi gọi `get(A)`. Xếp từ lâu nhất tới mới nhất thì giờ là B, C, A. Put thêm D là map có bốn entry, vượt sức chứa, nên B bị bỏ.
 
@@ -55,13 +55,13 @@ class Lru<K, V> extends LinkedHashMap<K, V> {
 
 Thiếu tham số `true` thì map xếp theo thứ tự chèn, và A bị bỏ dù vừa được đọc. Còn `removeEldestEntry` mặc định trả `false`, không override thì map cứ lớn mãi.
 
-## 2. Đề bài cấm dùng `LinkedHashMap`
+## 2. Tự cài bằng `HashMap` và danh sách liên kết
 
-Lúc đó bạn cần một `HashMap<K, Node>` để tìm node theo key, cộng một danh sách liên kết để nhớ thứ tự dùng. Mỗi lần đọc hay ghi thì gỡ node ra, gắn lên đầu. Quá sức chứa thì xoá node cuối, và nhớ xoá luôn key của nó trong map.
+Đề bài cấm `LinkedHashMap` thì cần một `HashMap<K, Node>` để tìm node theo key, cộng một danh sách liên kết để nhớ thứ tự dùng. Mỗi lần đọc hay ghi thì gỡ node ra, gắn lên đầu. Quá sức chứa thì xoá node cuối, và nhớ xoá luôn key của nó trong map.
 
 List phải là hai chiều, vì muốn gỡ một node ở giữa trong O(1) thì phải biết ngay node đứng trước nó.
 
-## 3. `get` cũng sửa map
+## 3. LRU cache khi có nhiều thread
 
 Khi bật thứ tự truy cập, mỗi lần `get` là một lần dời node. Hai thread chỉ đọc thôi cũng có thể làm hỏng các liên kết. Trong một server thì dùng Caffeine, nó thread-safe và có hết hạn theo thời gian. Nhiều server cần chung một cache thì chuyển sang Redis.
 

@@ -42,9 +42,9 @@ flowchart TD
 2. One virtual thread per branch.
 3. The Java 25 API differs from Java 21's.
 
-## 1. Promotions fail after 10 ms, the order call needs 5 seconds
+## 1. Cancelling the other tasks when one fails
 
-A detail page needs an order and its promotions, so you load both in parallel. Promotions fail almost at once. With `CompletableFuture.allOf(...)` you still wait the full 5 seconds to get the error, and `cancel()` doesn't interrupt the running thread. Stopping early means wiring it up yourself for each future.
+A detail page needs an order and its promotions, so you load both in parallel. Promotions fail after 10 ms, while the order needs 5 seconds. With `CompletableFuture.allOf(...)` you still wait the full 5 seconds to get the error, and `cancel()` doesn't interrupt the running thread. Stopping early means writing the cancellation code yourself for each future.
 
 `StructuredTaskScope` does that for you:
 
@@ -61,7 +61,7 @@ When promotions fail, the scope interrupts the order branch and `join()` throws 
 
 For a shared deadline, use `open(joiner, cf -> cf.withTimeout(Duration.ofSeconds(2)))`; past it, `join()` throws `TimeoutException`.
 
-## 2. Pick the Joiner by what you are waiting for
+## 2. Choosing a `Joiner` by the results you need
 
 | Need | Joiner |
 | --- | --- |

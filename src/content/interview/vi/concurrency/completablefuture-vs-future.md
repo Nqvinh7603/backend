@@ -40,7 +40,7 @@ flowchart TD
 2. Không truyền executor thì chạy trên common pool.
 3. `join()` bọc lỗi trong `CompletionException`.
 
-## 1. Lấy email mà không đứng chờ `loadUser`
+## 1. Nối các bước bất đồng bộ bằng `CompletableFuture`
 
 Với `Future`, bạn submit `loadUser` rồi gọi `get()`, và thread gọi nằm im tới khi database trả lời. Với `CompletableFuture`, bạn khai trước các bước tiếp theo rồi đi làm việc khác:
 
@@ -53,13 +53,13 @@ CompletableFuture.supplyAsync(() -> loadUser(id), pool)
 
 `loadUser` ném lỗi thì `thenApply` bị bỏ qua và `exceptionally` trả `"unknown"`, nên bước cuối luôn có chuỗi để hiện.
 
-## 2. Hàm trả về một future nữa
+## 2. Khi nào dùng `thenApply`, khi nào dùng `thenCompose`
 
 `User::email` trả một `String`, dùng `thenApply` là đủ. Bước sau gọi `getOrders(u)` thì khác, vì nó trả `CompletableFuture<List<Order>>`. `thenApply` bọc nguyên cái đó lại thành `CompletableFuture<CompletableFuture<List<Order>>>`, phải gỡ hai lần mới tới danh sách đơn.
 
 `thenCompose` gỡ sẵn lớp trong và cho ra `CompletableFuture<List<Order>>`. Nhìn kiểu trả về của hàm mà chọn: giá trị thường thì `thenApply`, future thì `thenCompose`.
 
-## 3. Callback chạy trên thread nào?
+## 3. `thenApplyAsync` và thread chạy callback
 
 `thenApply` chạy luôn trên thread vừa xong bước trước, hoặc trên thread đang gọi nếu bước trước đã xong từ lâu. Đổi kiểu, lấy một field thì vậy là được. Callback nặng hoặc có I/O thì dùng `thenApplyAsync(fn, pool)` để đẩy sang pool của bạn.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Giới hạn tài nguyên bằng `Semaphore`.
 3. Việc nặng CPU không nhanh hơn.
 
-## 1. 200 thread đứng chờ một API chậm
+## 1. Virtual thread giúp gì khi chờ I/O
 
 Tomcat mặc định tối đa 200 thread. Nếu mỗi request chờ API đối tác một giây thì server chỉ phục vụ được 200 request mỗi giây, trong khi CPU gần như rảnh. Với virtual thread, lúc chờ thì thread thật (carrier) được trả lại, nên vài carrier gánh được hàng nghìn request đang chờ.
 
@@ -52,13 +52,13 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 
 Tạo nó rất rẻ nên mỗi task một cái, xong thì bỏ.
 
-## 2. Hikari 10 connection vẫn là 10 query
+## 2. DB pool và CPU vẫn là giới hạn
 
 Đổi sang virtual thread xong, chỗ nghẽn dời xuống DB. Hikari có 10 connection thì chỉ 10 query chạy cùng lúc, request thứ 11 phải chờ và chờ lâu quá thì timeout. Trước đây 200 thread vô tình chặn bớt tải cho bạn, giờ phải tự đặt `Semaphore` trước API hay tài nguyên có hạn.
 
 Việc nặng CPU như resize ảnh thì không được lợi gì, vì số core vẫn thế.
 
-## 3. Rà lại trước khi bật
+## 3. Kiểm tra `ThreadLocal` và `synchronized` trước khi bật
 
 `ThreadLocal` giữ object lớn sẽ nhân lên theo hàng nghìn thread. Trên Java 21, chờ I/O trong khối `synchronized` còn ghim luôn carrier; JDK 24 đã sửa, nên hãy chạy trên Java 25 LTS.
 

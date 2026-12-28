@@ -41,19 +41,19 @@ flowchart TD
 2. A bounded queue with a clear rejection policy.
 3. Tune it with load tests.
 
-## 1. 200 requests per second need 10 threads
+## 1. Sizing the pool with Little's Law
 
-Each request holds a connection for 50 ms. Multiply 200 by 0.05 and you get 10 threads busy at once; with 50% headroom, 15.
+An endpoint gets 200 requests per second, and each holds a connection for 50 ms. Multiply 200 by 0.05 and you get 10 threads busy at once; with 50% headroom, 15.
 
 Now look at Hikari: 10 connections, each serving 20 requests a second, which is exactly 200. Raise the pool to 100 threads and you still get 200 requests per second, with 90 threads waiting for a connection. What needs fixing is the 50 ms query or the number of connections.
 
-## 2. The queue in `newFixedThreadPool` has no limit
+## 2. Setting a queue limit and a rejection policy
 
 `Executors.newFixedThreadPool(15)` uses an unbounded queue. When tasks arrive faster than they finish they pile up, and nothing fails until an `OutOfMemoryError`. Build a `ThreadPoolExecutor` yourself, with an `ArrayBlockingQueue` of a set size and a rejection policy. `CallerRunsPolicy` makes the caller do the work, which slows the incoming load; `AbortPolicy` throws right away.
 
-## 3. Eight computing threads in a 2-CPU container
+## 3. Sizing threads by the container's CPU limit
 
-Kubernetes enforces the CPU limit in 100 ms periods, so 2 CPUs means 200 ms of CPU time per period. On a node with enough cores, 8 threads burn that in 25 ms and the whole container then stops for 75 ms. Requests caught in that gap are much slower, and p99 jumps. For CPU-heavy work, size the pool by the container's CPUs, here 2.
+Kubernetes enforces the CPU limit in 100 ms periods, so a 2-CPU container gets 200 ms of CPU time per period. On a node with enough cores, 8 computing threads use up that in 25 ms and the whole container then stops for 75 ms. Requests caught in that gap are much slower, and p99 jumps. For CPU-heavy work, size the pool by the container's CPUs, here 2.
 
 ## Follow-up questions
 

@@ -42,7 +42,7 @@ flowchart TD
 2. `sleep` giữ lock, `wait` nhả lock.
 3. Nên giao việc cho executor.
 
-## 1. Đọc trạng thái trong thread dump
+## 1. Đọc trạng thái thread trong thread dump
 
 App đứng, bạn chạy `jstack <pid>` và thấy mỗi thread kèm một dòng `java.lang.Thread.State`. Tra ở đây:
 
@@ -57,7 +57,7 @@ App đứng, bạn chạy `jstack <pid>` và thấy mỗi thread kèm một dòn
 
 Nhiều thread cùng `BLOCKED` ở một lock thì đi tìm thread đang giữ lock đó.
 
-## 2. `run()` in ra "main"
+## 2. `start()` tạo thread mới, `run()` thì không
 
 ```java
 Thread t = new Thread(() -> System.out.println(Thread.currentThread().getName()));
@@ -68,7 +68,7 @@ t.start();   // IllegalThreadStateException: không start hai lần
 
 Dòng `t.run()` là lời gọi method bình thường, chạy xong thì `t` vẫn ở `NEW`. Vì thế `start()` ngay sau đó vẫn hợp lệ.
 
-## 3. Ngủ mà vẫn giữ lock
+## 3. `sleep()` giữ lock, `wait()` nhả lock
 
 Gọi `Thread.sleep(1000)` trong khối `synchronized` thì cả giây đó không ai vào được, vì `sleep` không nhả lock. `lock.wait()` thì nhả lock rồi mới chờ, tới khi có `notify` hoặc hết giờ. Đổi lại, `wait` chỉ gọi được khi đang giữ lock của chính object đó. Chờ một điều kiện do thread khác tạo ra thì dùng `wait`.
 

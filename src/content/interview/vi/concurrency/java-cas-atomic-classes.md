@@ -40,7 +40,7 @@ flowchart TD
 2. Nhiều thread tranh nhau thì dùng `LongAdder`.
 3. ABA: giá trị đổi rồi đổi về.
 
-## 1. Ghi 6, nếu ô nhớ vẫn còn là 5
+## 1. `AtomicInteger` tăng giá trị bằng CAS
 
 `incrementAndGet()` đọc được 5, tính ra 6, rồi nhờ CPU ghi 6 với điều kiện ô nhớ vẫn là 5. Thread khác vừa ghi 6 trước thì CAS thất bại. Nó đọc lại, được 6, thử ghi 7. Không mất lần tăng nào, cũng không ai phải chờ khoá.
 
@@ -52,13 +52,13 @@ volatile int raw;                         // field
 raw++;                                    // vẫn race: đọc, cộng, ghi là ba bước
 ```
 
-## 2. `volatile` dừng ở chỗ nhìn thấy
+## 2. Khi nào dùng `volatile`, khi nào dùng Atomic
 
 `raw++` ở trên đọc được giá trị mới nhất thật, nhưng hai thread cùng đọc 5 thì cùng ghi 6.
 
 Một cờ `running` do một thread bật tắt, các thread khác chỉ đọc, thì `volatile` là đủ. Giá trị mới tính từ giá trị cũ thì dùng `Atomic*`. Nó có luôn phần nhìn thấy của `volatile`.
 
-## 3. Giá trị vẫn là A nhưng đã có người sửa
+## 3. Vấn đề ABA và `AtomicStampedReference`
 
 CAS chỉ so giá trị. Thread 1 đọc được A rồi bị tạm dừng, trong lúc đó thread 2 đổi A thành B rồi đổi lại A. Thread 1 chạy tiếp, CAS vẫn thành công.
 
@@ -66,6 +66,6 @@ Bộ đếm thì chẳng sao. Stack hay list không lock dùng lại node cũ th
 
 ## Câu hỏi nối tiếp
 
-- **Không lock có luôn nhanh hơn không?** Không. Nhiều thread cùng ghi một biến thì CAS trượt liên tục, tốn CPU.
+- **Không lock có luôn nhanh hơn không?** Không. Nhiều thread cùng ghi một biến thì CAS thất bại liên tục, tốn CPU.
 - **`LongAdder` khác gì?** Nó chia bộ đếm thành nhiều ô cho các thread ghi, lúc đọc mới cộng lại. Hợp để đếm metric.
 - **Bẫy:** Hai biến `AtomicInteger` cập nhật nối nhau vẫn có lúc lệch nhau. CAS chỉ bảo vệ một biến, cần khớp cả hai thì dùng lock.

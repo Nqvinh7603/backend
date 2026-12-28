@@ -41,7 +41,7 @@ flowchart TD
 2. Lock on a `private final Object`.
 3. Always `wait` inside a `while` loop.
 
-## 1. Thread 1 is inside `a()`, and thread 2 still gets into `b()`
+## 1. Which object `synchronized` locks
 
 A lock belongs to an object, so to know whether two threads block each other, look at which object each one locks:
 
@@ -53,11 +53,11 @@ A lock belongs to an object, so to know whether two threads block each other, lo
 
 `a()` locks the instance and `b()` locks the `Class` object. Those are two locks, so both can run at once. If both change the same `static` field, that field is effectively unprotected. Two different instances calling `a()` don't block each other either.
 
-## 2. Outside code can hold your lock
+## 2. Why lock on a `private final Object`
 
 If you lock on `this`, anyone with a reference can write `synchronized (service) { ... }`, and your methods wait for as long as they hold it. Declare `private final Object lock = new Object()` and lock on that, and only code in the class can reach it.
 
-## 3. Waiting on an empty queue
+## 3. Calling `wait()` inside a `while` loop
 
 A consumer holds the lock and finds the queue empty. It has to let go of the lock before another thread can add anything, and that is what `wait()` does.
 

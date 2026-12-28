@@ -41,9 +41,9 @@ flowchart TD
 2. Always `unlock()` in `finally`.
 3. Many reads, few writes: `ReadWriteLock`.
 
-## 1. Wait 100 ms for the lock, then return an error
+## 1. Waiting for a lock with a timeout: `tryLock`
 
-A thread holding the lock calls an outside API and hangs there. Threads waiting on `synchronized` wait forever, and requests pile up until no threads are left. `tryLock` gives you a way out:
+A thread holding the lock calls an outside API and hangs there. Threads waiting on `synchronized` wait forever, and requests pile up until no threads are left. `tryLock` lets a thread stop waiting after a set time, here 100 ms:
 
 ```java
 if (lock.tryLock(100, MILLISECONDS)) {
@@ -53,15 +53,15 @@ if (lock.tryLock(100, MILLISECONDS)) {
 
 After 100 ms the user gets a "busy" error and can try again.
 
-## 2. What else `ReentrantLock` offers
+## 2. `lockInterruptibly()` and fair locks
 
 `lockInterruptibly()` lets you interrupt a thread that is waiting for the lock; an interrupt can't pull a thread out of waiting on `synchronized`. `new ReentrantLock(true)` lets the longest waiter go first, at the cost of throughput.
 
 If you need none of that, write `synchronized`. Leaving the block releases the lock, even on an exception, so there is nothing to forget.
 
-## 3. A price list read all the time and rarely changed
+## 3. `ReadWriteLock` and `StampedLock` for read-heavy data
 
-Threads that only read have no reason to block each other. `ReentrantReadWriteLock` lets many threads read together while a writer works alone. Ask for the write lock while holding the read lock and the thread hangs itself; release the read lock first.
+Take a price list that is read all the time and rarely changed: threads that only read have no reason to block each other. `ReentrantReadWriteLock` lets many threads read together while a writer works alone. Ask for the write lock while holding the read lock and the thread hangs itself; release the read lock first.
 
 `StampedLock` adds optimistic reads: read without locking, then call `validate(stamp)`, and read again if someone wrote in between. It isn't reentrant and is hard to get right, so use it only when you have measured the read lock to be the bottleneck.
 

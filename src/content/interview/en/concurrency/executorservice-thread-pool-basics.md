@@ -43,7 +43,7 @@ flowchart TD
 2. `submit` hides errors in the `Future`.
 3. Shut down with `shutdown`, then `awaitTermination`.
 
-## 1. 111 tasks hit one pool
+## 1. The order: core, queue, max, reject
 
 This pool has core 2, max 10 and a queue of 100. Suppose 111 tasks arrive almost together and none has finished yet:
 
@@ -60,11 +60,11 @@ new ThreadPoolExecutor(2, 10, 60, SECONDS,
 
 With `new Thread()` the same load is 111 threads, and 10,000 requests are 10,000 threads.
 
-## 2. Three names, from narrow to complete
+## 2. `Executor`, `ExecutorService` and `ThreadPoolExecutor`
 
 `Executor` is an interface with just `execute`. `ExecutorService` extends it with `submit`, `invokeAll` and `shutdown`, and it's the type your variables should have. `ThreadPoolExecutor` is the actual class underneath, where you set core, max, the queue and the rejection policy.
 
-## 3. Shutting the pool down on deploy
+## 3. Shutting a thread pool down safely on deploy
 
 Call `shutdown()` to stop taking new tasks, then `awaitTermination(30, SECONDS)` to let the existing ones finish. Past the deadline, call `shutdownNow()`: it interrupts the running threads and returns the tasks still in the queue. A task that ignores the interrupt keeps running.
 
