@@ -40,7 +40,7 @@ flowchart TD
 2. `Restart=on-failure`, and `enable` it for boot.
 3. Logs go to the journal; read them with `journalctl -u`.
 
-## 1. The server reboots at 3 a.m. and the app stays down
+## 1. A unit file that restarts the app automatically
 
 `nohup java -jar app.jar &` keeps the app alive after you leave SSH, and that is all it does. After a reboot nobody types the command again. Hand the app to systemd and it covers both booting and crashing:
 
@@ -66,7 +66,7 @@ WantedBy=multi-user.target
 
 `WantedBy=multi-user.target` is where `enable` hooks the service into boot. After an abnormal exit systemd waits 5 seconds and starts the app again. A JVM that receives SIGTERM exits with code 143, so `SuccessExitStatus=143` marks that as a normal stop.
 
-## 2. The commands you type on every deploy
+## 2. `systemctl` and `journalctl` commands for deploys
 
 | Command | What it does |
 |---|---|

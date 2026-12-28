@@ -39,18 +39,18 @@ Resolver giữ câu trả lời DNS trong TTL giây. Hạ TTL xuống 60 trướ
 2. Hai server cùng chạy.
 3. Server cũ hết request mới tắt.
 
-## 1. TTL 86400 giữ IP cũ thêm một ngày
+## 1. Hạ TTL trước khi đổi bản ghi
 
-Resolver hỏi `api.example.com` lúc 21:59 sẽ nhớ IP cũ tới 21:59 hôm sau. Đổi bản ghi lúc 22:00 thì người dùng qua đó vẫn vào server cũ gần trọn ngày. Vì vậy phải hạ TTL từ hôm trước:
+Với TTL 86400, resolver hỏi `api.example.com` lúc 21:59 sẽ nhớ IP cũ tới 21:59 hôm sau. Đổi bản ghi lúc 22:00 thì người dùng qua đó vẫn vào server cũ gần trọn ngày. Vì vậy hạ TTL từ hôm trước:
 
 1. T−1 ngày: đổi TTL từ 86400 xuống 60.
 2. T−1 giờ: server mới chạy, thử bằng `curl --resolve api.example.com:443:<IP mới> https://api.example.com/actuator/health`.
 3. T: đổi bản ghi A sang IP mới.
 4. T+30 phút: log server cũ hết request thì tắt, nâng TTL lên 3600.
 
-Trong lúc chuyển, hai server ghi chung một DB. Dời DB là một lần migration riêng.
+Trong lúc chuyển, hai server ghi chung một DB. Dời DB là migration riêng.
 
-## 2. Hỏi DNS ở ba nơi
+## 2. Kiểm tra DNS bằng `dig`
 
 ```bash
 dig +short api.example.com              # IP đang trả về
@@ -58,11 +58,11 @@ dig api.example.com @8.8.8.8            # hỏi resolver của Google, xem TTL c
 dig api.example.com @ns-123.awsdns-15.com   # hỏi thẳng name server của Route 53
 ```
 
-Route 53 trả IP mới mà `8.8.8.8` còn trả IP cũ thì chỉ cần chờ cache hết hạn.
+Route 53 trả IP mới mà `8.8.8.8` còn trả IP cũ thì chờ cache hết hạn.
 
-## 3. Chuyển 10% trước
+## 3. Chuyển dần traffic bằng weighted routing
 
-Weighted routing trỏ 10% sang server mới, lỗi không tăng thì nâng dần. Nếu còn đổi server nhiều lần, đặt load balancer phía trước để sau này chỉ đổi target.
+Weighted routing trỏ 10% sang server mới, lỗi không tăng thì nâng dần. Nếu còn đổi server nhiều lần, đặt load balancer phía trước để chỉ phải đổi target.
 
 ## Câu hỏi nối tiếp
 

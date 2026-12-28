@@ -39,13 +39,13 @@ For a few private files per user, an S3 presigned URL is enough. With many files
 2. One file: signed URL; many files like HLS: signed cookies.
 3. Uploads still use presigned PUT.
 
-## 1. A 10-minute lesson is 100 `.ts` files
+## 1. Signed cookies for HLS video
 
-HLS cuts video into short segments. At 6 seconds each, a course of 50 such lessons has 5,000 files. Presigning each one means rewriting the playlist for every viewer, and those URLs skip the CDN as well.
+HLS cuts video into short segments. At 6 seconds each, a 10-minute lesson has 100 `.ts` files and a course of 50 lessons has 5,000. Presigning each one means rewriting the playlist for every viewer, and those URLs skip the CDN as well.
 
 So pick CloudFront with signed cookies. One set of cookies opens a whole path, and segments are cached at an edge near the student. The signature uses your own key pair (registered in a key group), so it doesn't die with a role's temporary credentials.
 
-## 2. From buying the course to pressing play
+## 2. How paying students get their signed cookies
 
 1. The student opens course 123 and the backend checks they bought it.
 2. The backend signs three cookies, `CloudFront-Policy`, `CloudFront-Signature` and `CloudFront-Key-Pair-Id`, for the path `/courses/123/*`, valid for a few hours.

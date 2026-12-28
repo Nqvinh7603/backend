@@ -40,19 +40,19 @@ Presigned URL ai cầm cũng dùng được tới khi hết hạn. Vì vậy thu
 2. Giới hạn size bằng `content-length-range` hoặc ký `Content-Length`.
 3. File đã upload vẫn chưa tin cậy: kiểm tra và quét.
 
-## 1. URL upload nằm lại trong log của app
+## 1. Giảm rủi ro khi URL bị lộ
 
-Filter log in cả response, kèm luôn `X-Amz-Signature`. Ai đọc được log đều PUT vào key đó được nhiều lần cho tới khi URL hết hạn, và S3 không có API thu hồi riêng một URL.
+Filter log in cả response, kèm `X-Amz-Signature`. Ai đọc được log đều PUT vào key đó được nhiều lần cho tới khi URL hết hạn, và S3 không có API thu hồi riêng một URL.
 
 Vì vậy cho URL sống vài phút và che query string trong log. Key do backend đặt nên URL lộ cũng chỉ đụng tới một object.
 
-## 2. Client xin upload ảnh 2 MB rồi gửi file 2 GB
+## 2. Giới hạn kích thước và loại file
 
-URL không ràng buộc size thì S3 vẫn nhận. Với PUT, ký luôn `Content-Type` và `Content-Length`, gửi khác là bị từ chối. Muốn cho một khoảng, ví dụ tới 5 MB, thì dùng presigned POST với `content-length-range`.
+Client xin 2 MB rồi gửi 2 GB, URL không ràng buộc size thì S3 vẫn nhận. Với PUT, ký luôn `Content-Type` và `Content-Length`, gửi khác là bị từ chối. Muốn cho một khoảng, ví dụ tới 5 MB, thì dùng presigned POST với `content-length-range`.
 
 Bucket vẫn bật Block Public Access, CORS chỉ mở cho domain của bạn.
 
-## 3. File lên rồi mới biết bên trong là gì
+## 3. Kiểm tra và quét file sau upload
 
 `HeadObject` cho size thật. Còn `Content-Type` nó trả về là do client khai, nên worker phải đọc magic bytes (mấy byte đầu file) rồi quét virus. File chưa kiểm để ở prefix riêng.
 

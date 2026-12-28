@@ -42,13 +42,13 @@ flowchart TD
 2. Thiếu `X-Forwarded-*` thì sai IP, sai HTTPS.
 3. Đọc `X-Forwarded-For` từ phải sang.
 
-## 1. Hai proxy trên cùng một đường đi
+## 1. Vị trí của forward proxy và reverse proxy
 
 Nhân viên mở một trang web từ mạng công ty. Trình duyệt gửi request tới Squid của công ty, Squid ra Internet lấy trang về, nên trang web kia chỉ thấy IP của Squid. Đó là forward proxy, công ty dùng nó để lọc web và kiểm soát đường ra.
 
 Tới nơi, request gặp Nginx của trang web trước. Nginx giải mã TLS, chọn một backend rồi chuyển vào; người dùng không biết phía sau có mấy máy. Đó là reverse proxy, HAProxy và Envoy cũng làm việc này.
 
-## 2. Log toàn `10.0.0.5`, redirect lại về `http://`
+## 2. Gửi IP và scheme gốc qua header `X-Forwarded-*`
 
 Backend nhận kết nối từ Nginx nên coi Nginx là client, và chặng này thường là HTTP. Log, giới hạn tần suất và link redirect đều sai theo. Nginx phải nói lại thông tin gốc:
 
@@ -59,7 +59,7 @@ proxy_set_header X-Forwarded-Proto $scheme;
 
 Bên Spring Boot đặt `server.forward-headers-strategy=native` để Tomcat đọc các header này.
 
-## 3. Đọc IP từ phải sang
+## 3. Đọc `X-Forwarded-For` từ phải sang
 
 ```text
 X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.5   // mỗi lớp nối thêm IP nó thấy

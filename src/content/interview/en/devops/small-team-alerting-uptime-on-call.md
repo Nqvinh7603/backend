@@ -40,19 +40,19 @@ Alert on what users feel (site down, 5xx, slowness) and on what is about to brea
 2. Every alert has an action and a runbook.
 3. Page a person only when users are affected.
 
-## 1. CPU at 5% and customers can't get in
+## 1. Uptime checks from outside
 
 The app has used up its DB connections, every request sits waiting, and the CPU is idle. With only a CPU alert, nobody knows until a customer calls. An uptime check from outside catches this.
 
 Use Route 53 health checks, or Uptime Kuma on a different machine. Point it at `/actuator/health` to cover the DB too; a static page still returns 200 when the DB is dead.
 
-## 2. A channel with 200 alerts a day
+## 2. Cutting noisy alerts
 
-Most say "CPU > 70%" and clear within a minute. Everyone learns to scroll past, and the real one goes by as well (alert fatigue). Require a duration before it fires, such as above 85% for 10 minutes.
+The channel gets 200 alerts a day. Most say "CPU > 70%" and clear within a minute. Everyone learns to scroll past, and the real one goes by as well (alert fatigue). Require a duration before it fires, such as above 85% for 10 minutes.
 
 Site down means a phone call at any hour, while disk at 85% becomes a ticket for the morning. Go through the list weekly and drop the useless ones.
 
-## 3. Three people taking turns
+## 3. Setting up an on-call rotation
 
 Each week one person is on call and another is backup. Whoever takes it presses acknowledge; if nobody has after a few minutes, the system calls the backup.
 

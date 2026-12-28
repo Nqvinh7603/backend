@@ -39,17 +39,17 @@ Prometheus pulls metrics: on a schedule it calls each target's `/metrics` (Sprin
 2. Each label combination is a series.
 3. Labels only take bounded values.
 
-## 1. A scrape that nobody answers
+## 1. Pulling metrics and detecting dead targets
 
-On schedule, Prometheus sends `GET /actuator/prometheus` to every pod and gets back a text page. If a pod doesn't answer, its `up` becomes 0 and you can alert on that right away. When apps push their metrics, silence is hard to read: dead, or just not sent yet? You can also `curl` the same URL to check by hand.
+On schedule, Prometheus sends `GET /actuator/prometheus` to every pod and gets back a text page. If a pod doesn't answer, its `up` becomes 0 and you can alert on that right away. When apps push their metrics, silence is hard to read: dead, or just not sent yet? You can also `curl` the same URL by hand.
 
 A job that lives a few seconds should push through Pushgateway or OpenTelemetry.
 
-## 2. Adding `user_id` to `http_requests_total`
+## 2. A `user_id` label multiplies time series
 
 With 4 methods and 5 statuses the metric has at most 20 series. Add a `user_id` label with 2 million users and the ceiling is 40 million. Every active series takes RAM and index space, so Prometheus slows down and then OOMs.
 
-## 3. Finding the metric behind it
+## 3. Finding high-cardinality metrics with `topk`
 
 ```promql
 topk(10, count by (__name__) ({__name__=~".+"}))

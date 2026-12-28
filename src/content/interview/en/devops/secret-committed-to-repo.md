@@ -41,11 +41,11 @@ flowchart TD
 2. Deleting a commit doesn't recall existing clones.
 3. The repo holds names, not values.
 
-## 1. Change the password before touching Git
+## 1. Change the database password before cleaning up Git
 
 Commit a deletion of that line and `git log -p` still prints it. Rewriting history and force pushing won't take back what a colleague cloned or a bot scraped. So the first job is in the database: set a new password, update the place the app reads it from, restart the app. Then look through the DB login logs for sessions you don't recognise.
 
-## 2. Getting the password out of `application.yml`
+## 2. Moving the password to an environment variable
 
 The committed file keeps only placeholders with variable names, and Spring fills them in at startup:
 
@@ -66,7 +66,7 @@ services:
 
 Also commit a `.env.example` with only the names, so whoever clones the repo knows what to set. Give each environment its own password with just enough privileges; a leak in dev then leaves prod alone.
 
-## 3. Let a machine catch the next one
+## 3. Blocking secrets with gitleaks and push protection
 
 Put `.env`, `*.pem` and `application-local.yml` in `.gitignore`. Run gitleaks in pre-commit and again in CI, since a local hook can be skipped with `--no-verify`. On GitHub, turn on push protection to stop the secret types it recognises at push time.
 

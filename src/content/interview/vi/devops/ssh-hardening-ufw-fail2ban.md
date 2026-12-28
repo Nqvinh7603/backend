@@ -41,9 +41,9 @@ flowchart TD
 2. Firewall chặn mặc định, mở từng port.
 3. Thử ở phiên thứ hai trước.
 
-## 1. Đừng đóng cửa sổ SSH đang mở
+## 1. Chỉ cho đăng nhập SSH bằng key
 
-Tạo user có sudo, chép key lên, rồi mở cửa sổ thứ hai đăng nhập thử bằng user đó. Vào được và chạy được `sudo` thì mới tắt mật khẩu. Nếu cấu hình sai, cửa sổ đầu vẫn còn để sửa lại.
+Giữ nguyên cửa sổ SSH đang mở. Tạo user có sudo, chép key lên, rồi mở cửa sổ thứ hai đăng nhập thử bằng user đó. Vào được và chạy được `sudo` thì mới tắt mật khẩu. Nếu cấu hình sai, cửa sổ đầu vẫn còn để sửa.
 
 ```bash
 # /etc/ssh/sshd_config.d/00-hardening.conf   (sshd lấy giá trị ĐẦU TIÊN: tên 99-... sẽ thua 50-cloud-init.conf)
@@ -56,9 +56,9 @@ PermitRootLogin no
 
 Reload xong lại thử đăng nhập ở cửa sổ mới một lần nữa.
 
-## 2. `ufw enable` khi chưa mở port 22
+## 2. Mở port 22 trước khi bật ufw
 
-Đây là cách tự khoá mình nhanh nhất, nên `allow OpenSSH` phải đứng trước `enable`:
+Làm ngược lại là tự khoá mình ở ngoài, nên `allow OpenSSH` phải đứng trước `enable`:
 
 ```bash
 sudo ufw default deny incoming

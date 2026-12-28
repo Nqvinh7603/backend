@@ -41,9 +41,9 @@ flowchart TD
 2. Firewall denies by default, opens port by port.
 3. Test in a second session first.
 
-## 1. Don't close the SSH window you have open
+## 1. Allowing SSH login with keys only
 
-Create a user with sudo, copy your key over, then open a second window and log in as that user. Turn passwords off only once you're in and `sudo` works. If the config is wrong, the first window is still there to fix it.
+Keep your current SSH window open. Create a user with sudo, copy your key over, then open a second window and log in as that user. Turn passwords off only once you're in and `sudo` works. If the config is wrong, the first window is still there to fix it.
 
 ```bash
 # /etc/ssh/sshd_config.d/00-hardening.conf   (sshd keeps the FIRST value: a 99-... file loses to 50-cloud-init.conf)
@@ -56,9 +56,9 @@ PermitRootLogin no
 
 After the reload, try logging in from a new window once more.
 
-## 2. Running `ufw enable` before port 22 is open
+## 2. Allow port 22 before enabling ufw
 
-This is the quickest way to lock yourself out, so `allow OpenSSH` has to come before `enable`:
+Running `ufw enable` before port 22 is open is the quickest way to lock yourself out, so `allow OpenSSH` has to come before `enable`:
 
 ```bash
 sudo ufw default deny incoming

@@ -40,7 +40,7 @@ flowchart TD
 2. `Restart=on-failure`, `enable` để chạy khi boot.
 3. Log vào journal, xem bằng `journalctl -u`.
 
-## 1. Server reboot lúc 3 giờ sáng, app không lên lại
+## 1. Viết unit file để app tự khởi động lại
 
 `nohup java -jar app.jar &` giữ app sống khi bạn thoát SSH, và chỉ tới đó. Máy khởi động lại thì không ai gõ lại lệnh ấy. Giao app cho systemd thì nó lo cả lúc boot lẫn lúc app chết:
 
@@ -66,7 +66,7 @@ WantedBy=multi-user.target
 
 `WantedBy=multi-user.target` là chỗ `enable` gắn service vào lúc boot. App chết bất thường thì systemd chờ 5 giây rồi chạy lại. JVM nhận SIGTERM sẽ thoát với mã 143, nên `SuccessExitStatus=143` báo rằng đó là dừng bình thường.
 
-## 2. Các lệnh gõ mỗi lần deploy
+## 2. Các lệnh `systemctl` và `journalctl` khi deploy
 
 | Lệnh | Làm gì |
 |---|---|

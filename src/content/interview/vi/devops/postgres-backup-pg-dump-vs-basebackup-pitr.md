@@ -40,9 +40,9 @@ quiz:
 2. Dump dùng để chuyển version, lấy lẻ bảng.
 3. Production lớn dùng pgBackRest hoặc WAL-G.
 
-## 1. `DELETE` thiếu `WHERE` lúc 10:42
+## 1. Giới hạn của `pg_dump` khi khôi phục
 
-Bảng `orders` trống, còn file dump gần nhất chụp lúc 02:00. Restore thì có lại bảng, nhưng mọi đơn từ 02:00 tới 10:42 đã mất. Dump mỗi giờ vẫn mất tới một giờ.
+`DELETE` thiếu `WHERE` lúc 10:42 xoá sạch `orders`, dump gần nhất chụp lúc 02:00. Restore thì mất mọi đơn từ 02:00 tới 10:42. Dump mỗi giờ vẫn mất tới một giờ.
 
 Dump hợp khi cần lấy lẻ một bảng hoặc chuyển sang major version khác:
 
@@ -52,7 +52,7 @@ pg_restore -d shop_new -j 4 shop.dump   # 4 luồng song song
 pg_dumpall --globals-only > roles.sql   # role và tablespace, dump không có
 ```
 
-## 2. Phát lại WAL tới 10:41
+## 2. Khôi phục về 10:41 bằng PITR
 
 Phải bật từ trước: `archive_mode = on`, `archive_command` đẩy từng file WAL lên S3, định kỳ chạy `pg_basebackup -D /backup -Ft -z -X stream`. Lúc cần thì dựng một instance riêng:
 
@@ -60,11 +60,11 @@ Phải bật từ trước: `archive_mode = on`, `archive_command` đẩy từng
 2. Đặt `restore_command` và `recovery_target_time = '... 10:41:00'`.
 3. Tạo file `recovery.signal` rồi khởi động.
 
-Tới mốc, Postgres tạm dừng cho bạn kiểm dữ liệu. Muốn mở ghi luôn thì đặt `recovery_target_action = 'promote'`.
+Tới mốc, Postgres tạm dừng để kiểm dữ liệu. Muốn mở ghi luôn thì đặt `recovery_target_action = 'promote'`.
 
-## 3. RDS làm sẵn phần nào
+## 3. Backup tự động trên RDS
 
-Automated backup đã gồm snapshot và log, PITR tới 35 ngày. Mỗi lần restore ra một instance mới, app phải đổi endpoint. Vẫn nên `pg_dump` sang một AWS account khác.
+Automated backup đã gồm snapshot và log, PITR tới 35 ngày. Mỗi lần restore ra một instance mới, app phải đổi endpoint. Vẫn nên `pg_dump` sang AWS account khác.
 
 ## Câu hỏi nối tiếp
 

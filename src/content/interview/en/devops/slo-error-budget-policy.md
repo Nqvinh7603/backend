@@ -39,13 +39,13 @@ An SLI is what you measure, such as the share of successful requests. An SLO is 
 2. The budget is risk you may spend.
 3. Write the policy first, with product's agreement.
 
-## 1. On the 15th, a bad deploy takes the site down for 35 minutes
+## 1. Calculating the remaining error budget
 
-A 99.9% SLO allows about 43 minutes of failure over 30 days. This one incident used roughly 80% and leaves about 8 minutes, so one more outage like it breaks the SLO.
+A 99.9% SLO allows about 43 minutes of failure over 30 days. On the 15th, a bad deploy takes the site down for 35 minutes. That uses roughly 80% and leaves about 8 minutes, so one more outage like it breaks the SLO.
 
 Developers and product decide from that same number. Plenty left, keep shipping. Nearly gone, postpone risky work and fix causes until the budget recovers.
 
-## 2. Page someone when the budget burns 14.4× too fast
+## 2. Alerting on burn rate
 
 Errors above 0.1% for one minute aren't worth waking anyone. Watch the burn rate, which is how fast you spend compared with spreading the budget evenly over 30 days. At 14.4, the budget is gone in about 2 days, so page a person. At 1 to 3, open a ticket.
 
@@ -56,7 +56,7 @@ Errors above 0.1% for one minute aren't worth waking anyone. Watch the burn rate
 
 Join it with `and` to the same expression over `[5m]`, so the alert clears soon after errors stop.
 
-## 3. A policy written before the incident
+## 3. Write the error budget policy before an incident
 
 Keep it short, with numbers your team picks, for example:
 

@@ -44,11 +44,11 @@ sequenceDiagram
 2. File không đi qua Spring Boot.
 3. Upload xong thì xác nhận rồi mới lưu metadata.
 
-## 1. Video 200 MB đi qua Spring Boot
+## 1. Vì sao không cho file đi qua Spring Boot
 
-Mạng nhà 50 Mbps cần 32 giây để đẩy hết 200 MB. Suốt thời gian đó Tomcat giữ một thread, mà mặc định nó có 200, nên 200 người cùng upload là các API khác phải xếp hàng. File còn đi qua mạng của server hai lần, một lần vào, một lần ra S3. Thêm máy API chỉ để chở file thì phí, S3 tự gánh được phần này.
+Mạng nhà 50 Mbps cần 32 giây để đẩy hết video 200 MB. Suốt thời gian đó Tomcat giữ một thread, mà mặc định nó có 200, nên 200 người cùng upload là các API khác phải xếp hàng. File còn đi qua mạng của server hai lần, một lần vào, một lần ra S3. Thêm máy API chỉ để chở file thì phí, S3 tự gánh được phần này.
 
-## 2. Đi đường thẳng, backend chỉ ký
+## 2. Các bước upload thẳng lên S3 bằng presigned URL
 
 1. Client gọi `POST /files/upload-url`, gửi tên file, loại, kích thước.
 2. Backend kiểm tra user, tạo key `uploads/{userId}/{uuid}`, ký URL hạn vài phút.

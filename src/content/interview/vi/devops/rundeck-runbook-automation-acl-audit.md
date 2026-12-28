@@ -39,9 +39,9 @@ Rundeck biến thao tác vận hành (restart, dọn log, chạy playbook) thàn
 2. ACL theo nhóm và môi trường.
 3. Mỗi lần chạy đều có dấu vết.
 
-## 1. Gõ `order-*`, cả 6 máy cùng restart
+## 1. Job Rundeck restart lần lượt từng máy
 
-Dev chỉ định restart một máy `order-api`. Job lại cho gõ tự do tên máy, chạy song song và không kiểm health, nên cả cụm sập cùng lúc. Bản sửa cho chọn môi trường từ danh sách, đi lần lượt từng máy, máy này sẵn sàng mới sang máy kế:
+Dev chỉ định restart một máy `order-api`. Job lại cho gõ tự do tên máy, chạy song song và không kiểm health, nên khi dev gõ `order-*` thì cả 6 máy sập cùng lúc. Bản sửa cho chọn môi trường từ danh sách, đi lần lượt từng máy, máy này sẵn sàng mới sang máy kế:
 
 ```yaml
 - name: restart-order-api
@@ -58,7 +58,7 @@ Dev chỉ định restart một máy `order-api`. Job lại cho gõ tự do tên
 
 `curl` phải thử lại vì `systemctl restart` thường trả về trước khi Spring Boot mở cổng.
 
-## 2. Ai được bấm, ai được sửa
+## 2. Phân quyền job bằng ACL và lưu lịch sử chạy
 
 Nhóm `dev` chạy được job restart nhưng không sửa được job, nhóm `ops` thì sửa được. Khoá SSH nằm trong Key Storage, người bấm không nhìn thấy. Mỗi lần chạy lưu người, giờ, tham số và output; đẩy lịch sử này về log tập trung. Định nghĩa job thì export ra YAML và để trong Git.
 

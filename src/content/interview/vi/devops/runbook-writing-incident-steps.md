@@ -40,9 +40,9 @@ flowchart LR
 2. Có đường lùi và người để gọi.
 3. Diễn tập, sửa sau mỗi lần dùng.
 
-## 1. Cảnh báo `DiskUsageHigh` lúc 3 giờ sáng
+## 1. Viết từng bước kèm lệnh và kết quả mong đợi
 
-Người trực mở runbook và đọc thấy "kiểm tra server, xử lý nếu cần". Câu đó bắt họ tự nghĩ ra lệnh, tự đoán bao nhiêu phần trăm là cao. Bản dưới đây thì chép từng dòng mà chạy được:
+Cảnh báo `DiskUsageHigh` kêu lúc 3 giờ sáng. Người trực mở runbook và đọc thấy "kiểm tra server, xử lý nếu cần". Câu đó bắt họ tự nghĩ ra lệnh, tự đoán bao nhiêu phần trăm là cao. Bản dưới đây thì chép từng dòng mà chạy được:
 
 ```text
 Tên: Đĩa / của web server trên 90%
@@ -58,11 +58,11 @@ Người giữ: team hạ tầng. Lần thử cuối: ghi ngày
 
 Dòng "Không được" hay bị quên nhất. Thiếu nó, người trực dễ loay hoay một mình cả tiếng.
 
-## 2. Đưa cho người mới chạy thử
+## 2. Cập nhật runbook và cho người mới chạy thử
 
 Lệnh và tên máy đổi theo thời gian nên runbook cũ đi rất nhanh. Để nó trong Git, sửa qua pull request, và gắn link vào chính cảnh báo để khỏi phải tìm. Lâu lâu nhờ một người chưa từng làm chạy thử trên staging, họ kẹt ở bước nào thì viết lại bước đó.
 
-## 3. Chuyển thành script khi các bước đã ổn định
+## 3. Tự động hoá runbook khi các bước đã ổn định
 
 Một runbook tuần nào cũng chạy mà không phải sửa chữ nào thì đưa vào script, Rundeck hoặc SSM Automation. Bước nguy hiểm như xoá dữ liệu vẫn để người bấm xác nhận.
 

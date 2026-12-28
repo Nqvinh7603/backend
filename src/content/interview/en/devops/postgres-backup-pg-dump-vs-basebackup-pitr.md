@@ -40,9 +40,9 @@ quiz:
 2. Dumps are for version moves and single tables.
 3. Large production uses pgBackRest or WAL-G.
 
-## 1. A `DELETE` with no `WHERE` at 10:42
+## 1. The limits of restoring from `pg_dump`
 
-The `orders` table is empty and the latest dump was taken at 02:00. Restoring it brings the table back, but every order between 02:00 and 10:42 is gone. Hourly dumps would still lose up to an hour.
+A `DELETE` with no `WHERE` empties `orders` at 10:42, and the latest dump is from 02:00. Restoring it loses every order in between. Hourly dumps would still lose up to an hour.
 
 A dump is the right tool for pulling out one table or moving to another major version:
 
@@ -52,7 +52,7 @@ pg_restore -d shop_new -j 4 shop.dump   # 4 parallel jobs
 pg_dumpall --globals-only > roles.sql   # roles and tablespaces, not in a dump
 ```
 
-## 2. Replaying WAL up to 10:41
+## 2. Restoring to 10:41 with PITR
 
 This has to be set up in advance: `archive_mode = on`, an `archive_command` that pushes each WAL file to S3, and `pg_basebackup -D /backup -Ft -z -X stream` on a schedule. When you need it, build a separate instance:
 
@@ -62,7 +62,7 @@ This has to be set up in advance: `archive_mode = on`, an `archive_command` that
 
 At the target Postgres pauses by default so you can check the data. To open it for writes straight away, set `recovery_target_action = 'promote'`.
 
-## 3. What RDS already does
+## 3. Automated backups on RDS
 
 RDS automated backups include snapshots and logs, with PITR up to 35 days. Every restore creates a new instance, so the app has to switch endpoints. Still run `pg_dump` to another AWS account.
 

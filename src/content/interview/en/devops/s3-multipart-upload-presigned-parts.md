@@ -47,21 +47,21 @@ sequenceDiagram
 2. The client keeps each part's `ETag` to Complete.
 3. A lifecycle rule aborts unfinished uploads, or orphan parts keep costing money.
 
-## 1. The connection drops at part 300 of 512
+## 1. Resend the failed part, then call `CompleteMultipartUpload`
 
 An 8 GiB file cut into 16 MiB parts makes 512 of them. If the network drops at part 300, the client resends only those 16 MiB. If that part's URL has expired, it asks the backend to sign a new one for the same `uploadId` and part number. A single PUT can't help here: it takes at most 5 GB, and a break means starting over.
 
 Once all 512 parts are up, the client sends the list of `partNumber` and `ETag` so the backend can call Complete. Call it early with parts missing and S3 still assembles them, into a broken file. So compare against `ListParts` first, and after Complete run `HeadObject` before saving metadata.
 
-## 2. Limits when choosing the part size
+## 2. Limits on part size and part count
 
 - Each part is 5 MiB to 5 GiB; only the last may be smaller.
 - At most 10,000 parts, so an object tops out at about 48.8 TiB.
 - `ETag` is a response header, and the browser can read it only if the bucket's CORS has `ExposeHeaders: ETag`.
 
-## 3. The user closes the tab and 299 parts stay behind
+## 3. Abort unfinished uploads with a lifecycle rule
 
-That is about 4.7 GiB, billed every month and missing from the object list. Add a lifecycle rule so S3 aborts unfinished uploads after 7 days:
+If the user closes the tab midway, the 299 parts already sent stay on S3. That is about 4.7 GiB, billed every month and missing from the object list. Add a lifecycle rule so S3 aborts unfinished uploads after 7 days:
 
 ```json
 { "ID": "abort-mpu", "Status": "Enabled", "Filter": {},

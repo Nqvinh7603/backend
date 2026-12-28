@@ -40,9 +40,9 @@ flowchart TD
 2. CORS for your domain only.
 3. Lifecycle is only for cleanup.
 
-## 1. The user uploads, then closes the tab
+## 1. Deleting temporary files with a lifecycle rule
 
-The image is in `tmp/`, but nobody pressed Save, so the job never moves it to `files/`. This rule clears files like that, along with the parts of multipart uploads abandoned halfway:
+The user uploads an image, then closes the tab. The image is in `tmp/`, but nobody pressed Save, so the job never moves it to `files/`. This rule clears files like that, along with the parts of multipart uploads abandoned halfway:
 
 ```json
 { "Rules": [ { "ID": "tmp-1-day", "Status": "Enabled",
@@ -55,9 +55,9 @@ Apply it with `aws s3api put-bucket-lifecycle-configuration --bucket my-uploads 
 
 `Days` is a whole number and S3 rounds up to the next midnight UTC. A file uploaded at 10:00 UTC on the 1st expires at midnight on the 3rd. If access must end after 1 hour, let the presigned URL expire in 1 hour or have the app delete the file.
 
-## 2. The browser blocks a PUT to a valid URL
+## 2. Configuring CORS for browser uploads
 
-The same URL works from `curl`, but JavaScript is stopped because the bucket doesn't return CORS headers for the page's domain.
+The same presigned URL works from `curl`, but the browser blocks it in JavaScript because the bucket doesn't return CORS headers for the page's domain.
 
 ```json
 { "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
@@ -68,9 +68,9 @@ The same URL works from `curl`, but JavaScript is stopped because the bucket doe
 
 Apply it with `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. The console editor takes only the inner array. For signing URLs, see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
 
-## 3. With versioning on, the file is still there
+## 3. Removing old versions when versioning is on
 
-`Expiration` then only puts a delete marker on top; the old version stays and is still billed. Add `NoncurrentVersionExpiration` to remove it too.
+With versioning on, `Expiration` only puts a delete marker on top; the old version stays and is still billed. Add `NoncurrentVersionExpiration` to remove it too.
 
 ## Follow-up questions
 

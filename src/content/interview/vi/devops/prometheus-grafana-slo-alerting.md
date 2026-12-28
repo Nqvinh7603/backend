@@ -40,9 +40,9 @@ flowchart TD
 2. SLO 99,9% = được lỗi 0,1%.
 3. Cảnh báo triệu chứng, không nguyên nhân.
 
-## 1. Từ `GET /orders` tới biểu đồ
+## 1. Metric từ Spring Boot tới Grafana
 
-Mỗi lần `GET /orders` chạy xong, Micrometer cộng 1 vào `http_server_requests_seconds_count` kèm nhãn `status`, và cộng thời gian chạy vào `_sum`. Cứ 15–30 giây Prometheus tới đọc một lần, Grafana query lại để vẽ. App cần thêm `micrometer-registry-prometheus` và mở endpoint:
+Mỗi lần `GET /orders` chạy xong, Micrometer cộng 1 vào `http_server_requests_seconds_count` kèm nhãn `status`, và cộng thời gian chạy vào `_sum`. Cứ 15–30 giây Prometheus đọc một lần, Grafana query lại để vẽ. App cần thêm `micrometer-registry-prometheus` và mở endpoint:
 
 ```properties
 management.endpoints.web.exposure.include=health,prometheus
@@ -52,13 +52,13 @@ management.metrics.distribution.percentiles-histogram.http.server.requests=true
 
 JVM heap, GC và pool HikariCP cũng có sẵn metric.
 
-## 2. 99,9% cho phép lỗi 43 phút mỗi tháng
+## 2. SLO 99,9% cho phép lỗi 43 phút mỗi tháng
 
-Chọn SLI trước, chẳng hạn tỉ lệ request trả 2xx/4xx dưới 300 ms. SLO đặt mục tiêu cho con số đó: 99,9% trong 30 ngày. Phần 0,1% còn lại là error budget, tức 43,2 phút hỏng hoàn toàn trong 43.200 phút của tháng. Budget gần cạn thì dừng release, lo độ ổn định.
+Chọn SLI trước, chẳng hạn tỉ lệ request trả 2xx/4xx dưới 300 ms. SLO đặt mục tiêu cho con số đó: 99,9% trong 30 ngày. Phần 0,1% còn lại là error budget, tức 43,2 phút hỏng hoàn toàn trong tháng. Budget gần cạn thì dừng release, lo độ ổn định.
 
-## 3. CPU 85% lúc 2 giờ sáng
+## 3. Cảnh báo theo error budget
 
-Khách vẫn đặt hàng bình thường thì để CPU trên dashboard, sáng ra xem. Chỉ gọi người dậy khi budget cháy nhanh: tỉ lệ lỗi trong cả 1 giờ lẫn 5 phút đều gấp 14,4 lần mức cho phép, tức 1,44%. Giữ mức đó một giờ là mất 2% budget cả tháng. Budget cháy chậm vài ngày thì tạo ticket.
+CPU 85% lúc 2 giờ sáng mà khách vẫn đặt hàng được thì để sáng xem dashboard. Chỉ gọi người dậy khi budget cháy nhanh: tỉ lệ lỗi trong cả 1 giờ lẫn 5 phút đều gấp 14,4 lần mức cho phép, tức 1,44%. Giữ mức đó một giờ là mất 2% budget cả tháng. Budget cháy chậm vài ngày thì tạo ticket.
 
 App chết hẳn thì không ghi được lỗi 5xx nào, nên đo thêm ở load balancer hoặc probe từ ngoài.
 

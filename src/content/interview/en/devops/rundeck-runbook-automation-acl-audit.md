@@ -39,9 +39,9 @@ Rundeck turns ops tasks (restarts, log cleanup, playbooks) into jobs with a butt
 2. ACLs per group and environment.
 3. Every run leaves a trace.
 
-## 1. Someone types `order-*` and all 6 hosts restart
+## 1. A Rundeck job that restarts one host at a time
 
-The developer meant to restart one `order-api` host. But the job took a free-text host name, ran in parallel and checked no health, so the whole fleet went down at once. The fixed job picks the environment from a list and goes one host at a time, moving on only when the current host is ready:
+The developer meant to restart one `order-api` host. But the job took a free-text host name, ran in parallel and checked no health, so typing `order-*` took all 6 hosts down at once. The fixed job picks the environment from a list and goes one host at a time, moving on only when the current host is ready:
 
 ```yaml
 - name: restart-order-api
@@ -58,7 +58,7 @@ The developer meant to restart one `order-api` host. But the job took a free-tex
 
 `curl` has to retry because `systemctl restart` usually returns before Spring Boot opens its port.
 
-## 2. Who can press it, who can edit it
+## 2. Job permissions with ACLs and run history
 
 The `dev` group can run the restart job but not edit it; `ops` can edit. SSH keys live in Key Storage, out of sight of whoever runs the job. Each run stores the user, time, options and output; send that history to central logging. Export the job definitions as YAML and keep them in Git.
 

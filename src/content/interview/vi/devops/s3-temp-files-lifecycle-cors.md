@@ -40,9 +40,9 @@ flowchart TD
 2. CORS chỉ domain của mình.
 3. Lifecycle chỉ để dọn rác.
 
-## 1. Người dùng upload xong rồi đóng tab
+## 1. Tự xoá file tạm bằng lifecycle rule
 
-Ảnh đã nằm trong `tmp/` nhưng không ai bấm Lưu, nên job không bao giờ chuyển nó sang `files/`. Rule dưới đây dọn những file như vậy, và cả các phần của multipart upload bị bỏ giữa chừng:
+Người dùng upload ảnh xong rồi đóng tab. Ảnh đã nằm trong `tmp/` nhưng không ai bấm Lưu, nên job không bao giờ chuyển nó sang `files/`. Rule dưới đây dọn những file như vậy, và cả các phần của multipart upload bị bỏ giữa chừng:
 
 ```json
 { "Rules": [ { "ID": "tmp-1-day", "Status": "Enabled",
@@ -55,9 +55,9 @@ flowchart TD
 
 `Days` là số nguyên và S3 làm tròn tới 0 giờ UTC kế tiếp. File upload lúc 10:00 UTC ngày 1 tới 0 giờ ngày 3 mới hết hạn. File cần khoá sau 1 giờ thì cho URL presigned hết hạn sau 1 giờ, hoặc app tự xoá.
 
-## 2. Trình duyệt chặn PUT dù URL đúng
+## 2. Cấu hình CORS để trình duyệt upload được
 
-Cùng URL đó gọi bằng `curl` thì chạy, còn JavaScript bị chặn vì bucket chưa trả header CORS cho domain của trang.
+Cùng một URL presigned, gọi bằng `curl` thì chạy, còn JavaScript bị trình duyệt chặn vì bucket chưa trả header CORS cho domain của trang.
 
 ```json
 { "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
@@ -68,9 +68,9 @@ Cùng URL đó gọi bằng `curl` thì chạy, còn JavaScript bị chặn vì 
 
 Áp bằng `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. Dán trên console thì chỉ dán mảng bên trong. Phần ký URL xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
 
-## 3. Bucket bật versioning thì file chưa mất
+## 3. Xoá bản cũ khi bucket bật versioning
 
-Lúc này `Expiration` chỉ đặt một delete marker lên trên, bản cũ vẫn còn và vẫn tính tiền. Thêm `NoncurrentVersionExpiration` để xoá nốt.
+Khi bật versioning, `Expiration` chỉ đặt một delete marker lên trên, bản cũ vẫn còn và vẫn tính tiền. Thêm `NoncurrentVersionExpiration` để xoá nốt.
 
 ## Câu hỏi nối tiếp
 

@@ -39,17 +39,17 @@ Prometheus kéo metric: định kỳ gọi `/metrics` của từng target (Sprin
 2. Mỗi tổ hợp nhãn là một series.
 3. Nhãn chỉ dùng giá trị có giới hạn.
 
-## 1. Lần scrape không ai trả lời
+## 1. Kéo metric và phát hiện target chết
 
-Theo lịch, Prometheus gửi `GET /actuator/prometheus` tới từng pod và nhận về một trang text. Pod nào không trả lời thì `up` của nó thành 0, đặt cảnh báo được ngay. Nếu app tự đẩy metric, lúc im lặng khó biết nó đã chết hay chưa gửi. Bạn cũng `curl` được đúng URL đó để kiểm tay.
+Theo lịch, Prometheus gửi `GET /actuator/prometheus` tới từng pod và nhận về một trang text. Pod nào không trả lời thì `up` của nó thành 0, cảnh báo được ngay. Nếu app tự đẩy metric, lúc im lặng khó biết nó đã chết hay chưa gửi. Bạn cũng `curl` được URL đó để kiểm.
 
 Job chạy vài giây rồi tắt thì đẩy qua Pushgateway hoặc OpenTelemetry.
 
-## 2. Thêm `user_id` vào `http_requests_total`
+## 2. Nhãn `user_id` làm tăng cardinality
 
 Metric đang có 4 method và 5 status thì nhiều nhất 20 series. Thêm nhãn `user_id` với 2 triệu user, trần lên 40 triệu. Mỗi series đang hoạt động đều chiếm chỗ trong RAM và index, nên Prometheus chậm dần rồi OOM.
 
-## 3. Tìm metric gây ra
+## 3. Tìm metric nhiều series bằng `topk`
 
 ```promql
 topk(10, count by (__name__) ({__name__=~".+"}))

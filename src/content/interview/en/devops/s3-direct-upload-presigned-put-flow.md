@@ -44,11 +44,11 @@ sequenceDiagram
 2. The file never passes through Spring Boot.
 3. Confirm the upload, then save the metadata.
 
-## 1. A 200 MB video through Spring Boot
+## 1. Why files should not pass through Spring Boot
 
-A 50 Mbps home connection needs 32 seconds to send 200 MB. Tomcat holds a thread the whole time, and it has 200 by default, so 200 people uploading at once leave every other API call waiting in line. The file also crosses your server's network twice, once coming in and once going out to S3. Adding API servers just to carry files is a waste when S3 can take that load itself.
+A 50 Mbps home connection needs 32 seconds to send a 200 MB video. Tomcat holds a thread the whole time, and it has 200 by default, so 200 people uploading at once leave every other API call waiting in line. The file also crosses your server's network twice, once coming in and once going out to S3. Adding API servers just to carry files is a waste when S3 can take that load itself.
 
-## 2. The direct route, where the backend only signs
+## 2. Steps to upload straight to S3 with a presigned URL
 
 1. The client calls `POST /files/upload-url` with the file name, type and size.
 2. The backend checks the user, builds the key `uploads/{userId}/{uuid}` and signs a URL valid for a few minutes.

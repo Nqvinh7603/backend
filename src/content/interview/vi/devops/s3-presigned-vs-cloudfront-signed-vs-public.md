@@ -39,19 +39,19 @@ Vài file riêng cho từng user thì presigned URL của S3 là đủ. Nhiều 
 2. Một file: signed URL; nhiều file như HLS: signed cookies.
 3. Upload vẫn dùng presigned PUT.
 
-## 1. Bài 10 phút là 100 file `.ts`
+## 1. Dùng signed cookies cho video HLS
 
-HLS cắt video thành đoạn ngắn. Mỗi đoạn 6 giây thì khoá 50 bài như vậy có 5.000 file. Ký presigned URL từng file thì phải viết lại playlist cho mỗi người xem, lại không qua CDN.
+HLS cắt video thành đoạn ngắn. Đoạn 6 giây thì bài 10 phút có 100 file `.ts`, khoá 50 bài có 5.000 file. Ký presigned URL từng file thì phải viết lại playlist cho mỗi người xem, lại không qua CDN.
 
-Vì vậy nên dùng CloudFront kèm signed cookies. Một bộ cookie mở được cả path, video cache ở edge gần học viên. Chữ ký dùng key pair riêng (khai trong key group) nên không chết theo credentials tạm của role.
+Vì vậy dùng CloudFront kèm signed cookies. Một bộ cookie mở được cả path, video cache ở edge gần học viên. Chữ ký dùng key pair riêng (khai trong key group) nên không chết theo credentials tạm của role.
 
-## 2. Từ lúc mua khoá tới lúc video chạy
+## 2. Luồng cấp signed cookies cho học viên
 
 1. Học viên mở khoá 123, backend kiểm đã mua chưa.
 2. Backend ký ba cookie `CloudFront-Policy`, `CloudFront-Signature`, `CloudFront-Key-Pair-Id` cho path `/courses/123/*`, hạn vài giờ.
 3. Player tải `.m3u8` và `.ts` kèm cookie. CloudFront kiểm chữ ký rồi trả từ cache.
 
-Để trình duyệt gửi được cookie, đặt video ở subdomain của web, ví dụ `video.example.com`.
+Để trình duyệt gửi được cookie, đặt video ở subdomain của web, như `video.example.com`.
 
 ## Câu hỏi nối tiếp
 

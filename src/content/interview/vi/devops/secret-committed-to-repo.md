@@ -41,11 +41,11 @@ flowchart TD
 2. Xoá commit không thu hồi được bản đã clone.
 3. Repo chỉ có tên biến, không có giá trị.
 
-## 1. Đổi mật khẩu trước khi đụng vào Git
+## 1. Đổi mật khẩu database trước khi dọn Git
 
 Commit xoá dòng mật khẩu đi thì `git log -p` vẫn in nó ra. Viết lại lịch sử rồi force push cũng không lấy lại được bản đồng nghiệp đã clone hay bot đã quét. Vì thế việc đầu tiên nằm ở database: đặt mật khẩu mới, cập nhật nơi app đọc nó, khởi động lại app. Sau đó xem log đăng nhập DB có phiên nào lạ không.
 
-## 2. Đưa mật khẩu ra khỏi `application.yml`
+## 2. Chuyển mật khẩu sang biến môi trường
 
 File được commit chỉ còn chỗ trống mang tên biến, Spring điền giá trị lúc khởi động:
 
@@ -66,7 +66,7 @@ services:
 
 Commit thêm `.env.example` chỉ có tên biến, để người mới clone về biết phải khai những gì. Mỗi môi trường dùng một mật khẩu riêng với quyền vừa đủ, lộ ở dev thì prod không sao.
 
-## 3. Để máy bắt lỗi ở lần sau
+## 3. Chặn secret bằng gitleaks và push protection
 
 Thêm `.env`, `*.pem`, `application-local.yml` vào `.gitignore`. Chạy gitleaks ở pre-commit và trong CI, vì hook trên máy dev có thể bị bỏ qua bằng `--no-verify`. Repo trên GitHub thì bật push protection để chặn những loại secret nó nhận ra ngay lúc push.
 

@@ -47,21 +47,21 @@ sequenceDiagram
 2. Client giữ `ETag` từng part để Complete.
 3. Lifecycle rule huỷ upload dở, không thì part mồ côi vẫn tính tiền.
 
-## 1. Đứt ở part 300 trên 512
+## 1. Gửi lại part lỗi rồi gọi `CompleteMultipartUpload`
 
 File 8 GiB cắt mỗi part 16 MiB thì được 512 part. Rớt mạng ở part 300, client chỉ gửi lại 16 MiB đó. URL của part hết hạn thì xin backend ký cái mới với cùng `uploadId` và số part. Một PUT đơn không cứu được ca này, vì nó chỉ nhận tới 5 GB và đứt là gửi lại từ đầu.
 
 Khi đủ 512 part, client gửi danh sách `partNumber` kèm `ETag` để backend gọi Complete. Gọi sớm lúc còn thiếu thì S3 vẫn ghép, ra một file hỏng. Nên đối chiếu bằng `ListParts` trước, Complete xong thì `HeadObject` rồi mới lưu metadata.
 
-## 2. Giới hạn khi chia part
+## 2. Giới hạn kích thước và số lượng part
 
 - Mỗi part từ 5 MiB tới 5 GiB, riêng part cuối được nhỏ hơn.
 - Tối đa 10.000 part, nên object lớn nhất khoảng 48,8 TiB.
 - `ETag` nằm ở response header, browser chỉ đọc được khi CORS của bucket có `ExposeHeaders: ETag`.
 
-## 3. User đóng tab, 299 part nằm lại
+## 3. Tự huỷ upload dở bằng lifecycle rule
 
-Chừng đó là khoảng 4,7 GiB, S3 tính tiền mỗi tháng mà danh sách object không hiện ra. Thêm lifecycle rule để S3 tự huỷ upload dở sau 7 ngày:
+User đóng tab giữa chừng thì 299 part đã gửi vẫn nằm trên S3. Chừng đó là khoảng 4,7 GiB, S3 tính tiền mỗi tháng mà danh sách object không hiện ra. Thêm lifecycle rule để S3 tự huỷ upload dở sau 7 ngày:
 
 ```json
 { "ID": "abort-mpu", "Status": "Enabled", "Filter": {},

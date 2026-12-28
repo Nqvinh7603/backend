@@ -40,9 +40,9 @@ flowchart LR
 2. The role needs `s3:PutObject` on the right prefix.
 3. Real expiry = min(expiry you set, remaining role session).
 
-## 1. `presignPut` returns and S3 knows nothing about it
+## 1. Signing presigned URLs with an `S3Presigner` bean
 
-The method only computes a signature in memory and hands back a URL string. The SDK picks up credentials from the role of the machine or task, so there is no access key in the code.
+The `presignPut` method only computes a signature in memory and hands back a URL string, without calling S3. The SDK picks up credentials from the role of the machine or task, so there is no access key in the code.
 
 ```java
 @Bean(destroyMethod = "close")
@@ -68,9 +68,9 @@ String presignGet(String key) {   // download
 
 Since S3 was never asked, a role without the permission still gets a normal-looking URL, and the client sees the 403 when it tries to use it. A PUT must also send the exact `Content-Type` that was signed, or the signature check fails.
 
-## 2. Set to 12 hours, dead after about 6
+## 2. URL expiry depends on the IAM role session
 
-You run into this on ECS with a task role. The URL carries the role's session token, and S3 checks the token as well as the expiry on the URL. If the token runs out first, the URL stops working, even with hours left on `signatureDuration`. EC2 instance profiles and Lambda behave the same way.
+On ECS with a task role, a URL set to 12 hours can stop working after about 6. The URL carries the role's session token, and S3 checks the token as well as the expiry on the URL. If the token runs out first, the URL stops working, even with hours left on `signatureDuration`. EC2 instance profiles and Lambda behave the same way.
 
 SigV4 allows up to 7 days, but reaching that takes an IAM user's long-term key, which shouldn't live in an app. It is simpler to set a few minutes and issue a new URL whenever the client needs one.
 

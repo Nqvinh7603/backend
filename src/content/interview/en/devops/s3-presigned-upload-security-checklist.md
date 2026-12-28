@@ -40,19 +40,19 @@ Anyone holding a presigned URL can use it until it expires. So let it do very li
 2. Limit size with `content-length-range` or a signed `Content-Length`.
 3. An uploaded file is still untrusted: validate and scan it.
 
-## 1. The upload URL ends up in your app's log
+## 1. Reducing the risk of a leaked presigned URL
 
 A logging filter prints whole responses, `X-Amz-Signature` included. Anyone who reads the logs can PUT to that key repeatedly until the URL expires, and S3 has no API to revoke a single URL.
 
 So give it a few minutes to live and mask the query string before logging. The backend builds the key with a UUID, so a leaked URL reaches one object only.
 
-## 2. The client asks for a 2 MB image and sends 2 GB
+## 2. Limiting upload size and file type
 
-If the URL doesn't pin the size, S3 accepts it. For a PUT, sign `Content-Type` and `Content-Length`; anything different is rejected. To allow a range, say up to 5 MB, use a presigned POST with `content-length-range`.
+A client can ask to upload a 2 MB image and then send 2 GB. If the URL doesn't pin the size, S3 accepts it. For a PUT, sign `Content-Type` and `Content-Length`; anything different is rejected. To allow a range, say up to 5 MB, use a presigned POST with `content-length-range`.
 
 Keep Block Public Access on and open CORS to your own domain only.
 
-## 3. You learn what the file is after it lands
+## 3. Checking content and scanning for malware after upload
 
 `HeadObject` gives you the real size. The `Content-Type` it returns is only what the client declared, so a worker has to read the magic bytes (the first few bytes) and then scan for malware. Until then, keep the file under a separate prefix nobody can download from.
 

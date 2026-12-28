@@ -40,19 +40,19 @@ Báo theo thứ người dùng thấy (site sập, 5xx, chậm) và thứ sắp 
 2. Mỗi alert có việc làm và runbook.
 3. Chỉ gọi người khi người dùng bị ảnh hưởng.
 
-## 1. CPU 5% mà khách không vào được
+## 1. Uptime check từ bên ngoài
 
 App hết connection tới DB, request nào cũng đứng chờ, CPU thì rảnh. Chỉ có alert CPU thì tới khi khách gọi mới biết. Uptime check từ ngoài bắt được ca này.
 
 Dùng Route 53 health check, hoặc Uptime Kuma đặt trên máy khác. Cho nó gọi `/actuator/health` để kiểm cả DB; trang tĩnh vẫn trả 200 khi DB chết.
 
-## 2. Kênh cảnh báo 200 tin mỗi ngày
+## 2. Giảm cảnh báo nhiễu
 
-Phần lớn là "CPU > 70%" rồi tự hết sau một phút. Cả team quen lướt qua, tin thật cũng trôi (alert fatigue). Bắt alert kéo dài mới kêu, như trên 85% suốt 10 phút.
+Kênh nhận 200 tin mỗi ngày, phần lớn là "CPU > 70%" rồi tự hết sau một phút. Cả team quen lướt qua, tin thật cũng trôi (alert fatigue). Bắt alert kéo dài mới kêu, như trên 85% suốt 10 phút.
 
 Site sập thì gọi điện bất kể giờ nào, đĩa 85% thì tạo ticket sáng làm. Mỗi tuần rà lại, bỏ alert thừa.
 
-## 3. Ba người thay nhau trực
+## 3. Chia lịch trực on-call
 
 Mỗi tuần một người trực, một người dự phòng. Ai nhận thì bấm acknowledge; vài phút chưa ai bấm thì gọi người dự phòng.
 

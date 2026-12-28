@@ -39,13 +39,13 @@ Counter chỉ tăng nên phải bọc trong `rate()`. `rate` lấy trung bình c
 2. Cảnh báo dùng `rate`, không dùng `irate`.
 3. p99 tính từ bucket, phải `sum by (le)`.
 
-## 1. Counter đi từ 12.000 lên 13.500
+## 1. Cách `rate` và `irate` đọc counter
 
-Con số 13.500 chỉ là tổng request từ lúc app start. Nếu 5 phút trước nó là 12.000 thì `rate(x[5m])` cho 1.500 / 300 = 5 request mỗi giây. App restart làm counter về 0, `rate` tự nhận ra và tính tiếp.
+Giá trị counter 13.500 chỉ là tổng request từ lúc app start. Nếu 5 phút trước nó là 12.000 thì `rate(x[5m])` cho 1.500 / 300 = 5 request mỗi giây. App restart làm counter về 0, `rate` tự nhận ra và tính tiếp.
 
-`irate(x[5m])` bỏ qua gần hết cửa sổ, chỉ lấy hai mẫu cuối. Đường vẽ ra thấy được gai ngắn nhưng nhảy liên tục.
+`irate(x[5m])` bỏ qua gần hết cửa sổ, chỉ lấy hai mẫu cuối. Đường vẽ thấy được gai ngắn nhưng nhảy liên tục.
 
-## 2. Hai query dùng hằng ngày
+## 2. Query tỉ lệ lỗi 5xx và p99 latency
 
 ```promql
 # tỉ lệ lỗi 5xx
@@ -61,7 +61,7 @@ Query p99 cần Spring Boot xuất bucket: `management.metrics.distribution.perc
 
 Có nhiều pod thì cộng bucket trước rồi mới tính p99, như trên. Lấy p99 từng pod rồi chia trung bình sẽ ra một số vô nghĩa.
 
-## 3. Biểu đồ trống hoặc vọt lên vô lý
+## 3. Sửa biểu đồ trống hoặc tăng vọt
 
 - Đường bị đứt: cửa sổ quá ngắn. `rate` cần ít nhất 2 mẫu, nên đặt từ 4 lần `scrape_interval`.
 - Tỉ lệ lỗi trống: chưa có series 5xx nào. Thêm `or vector(0)` vào tử số.

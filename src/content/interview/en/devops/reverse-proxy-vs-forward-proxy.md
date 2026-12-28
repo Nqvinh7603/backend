@@ -42,13 +42,13 @@ flowchart TD
 2. Missing headers: wrong IP, wrong HTTPS.
 3. Read `X-Forwarded-For` from the right.
 
-## 1. Two proxies on one route
+## 1. Where forward and reverse proxies sit
 
 An employee opens a website from the office network. The browser sends the request to the company's Squid, and Squid fetches the page from the Internet, so the website sees only Squid's IP. That is a forward proxy; the company uses it to filter sites and control outbound traffic.
 
 On arrival the request first meets the website's Nginx. Nginx decrypts TLS, picks a backend and passes the request in; the user can't tell how many machines are behind it. That is a reverse proxy, a job HAProxy and Envoy also do.
 
-## 2. Logs full of `10.0.0.5`, redirects back to `http://`
+## 2. Passing the original IP and scheme in `X-Forwarded-*`
 
 The backend's connection comes from Nginx, so it takes Nginx for the client, and this hop is usually plain HTTP. Logs, rate limits and redirect links all go wrong from there. Nginx has to pass on the original details:
 
@@ -59,7 +59,7 @@ proxy_set_header X-Forwarded-Proto $scheme;
 
 In Spring Boot, set `server.forward-headers-strategy=native` so Tomcat reads these headers.
 
-## 3. Reading the IPs from the right
+## 3. Reading `X-Forwarded-For` from the right
 
 ```text
 X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.5   // each hop appends the IP it saw

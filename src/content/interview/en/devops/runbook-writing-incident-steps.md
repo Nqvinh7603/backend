@@ -40,9 +40,9 @@ flowchart LR
 2. A way back, and someone to call.
 3. Rehearse it; fix it after every use.
 
-## 1. `DiskUsageHigh` fires at 3 a.m.
+## 1. Write each step with a command and expected result
 
-The person on call opens the runbook and reads "check the server, fix it if needed". Now they have to come up with the commands and guess what percentage counts as high. The version below can be copied and run line by line:
+The `DiskUsageHigh` alert fires at 3 a.m. The person on call opens the runbook and reads "check the server, fix it if needed". Now they have to come up with the commands and guess what percentage counts as high. The version below can be copied and run line by line:
 
 ```text
 Name: Web server disk / above 90%
@@ -58,11 +58,11 @@ Owner: infrastructure team. Last rehearsed: write the date
 
 "Not fixed" is the line people forget most. Without it, the person on call can easily struggle alone for an hour.
 
-## 2. Give it to a newcomer to try
+## 2. Keep the runbook current and have newcomers test it
 
 Commands and host names change, so runbooks go stale quickly. Keep them in Git, change them through pull requests, and put the link in the alert itself so nobody has to search. Now and then, ask someone who has never done the task to run it on staging, and rewrite whichever step they get stuck on.
 
-## 3. Script it once the steps settle
+## 3. Automate the runbook once its steps are stable
 
 When a runbook is used every week and no longer needs edits, move it into a script, Rundeck or SSM Automation. Dangerous steps, such as deleting data, still wait for a person to confirm.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. A 99.9% SLO allows 0.1% errors.
 3. Alert on symptoms, not causes.
 
-## 1. From `GET /orders` to the chart
+## 1. Metrics from Spring Boot to Grafana
 
 Each time `GET /orders` finishes, Micrometer adds 1 to `http_server_requests_seconds_count` with a `status` label, and adds the elapsed time to `_sum`. Every 15–30 seconds Prometheus comes to read the numbers, and Grafana queries them to draw. The app needs `micrometer-registry-prometheus` and an open endpoint:
 
@@ -52,13 +52,13 @@ management.metrics.distribution.percentiles-histogram.http.server.requests=true
 
 JVM heap, GC and the HikariCP pool come with metrics already, with nothing to write.
 
-## 2. 99.9% leaves 43 minutes a month
+## 2. A 99.9% SLO allows 43 minutes of failure a month
 
 Pick the SLI first, say the share of requests returning 2xx/4xx under 300 ms. The SLO sets a target for it: 99.9% over 30 days. The remaining 0.1% is the error budget, which is 43.2 minutes of total failure out of the 43,200 in the month. With plenty of budget left, keep releasing; when it's nearly gone, stop and work on stability.
 
-## 3. CPU at 85% at 2 a.m.
+## 3. Alerting on the error budget
 
-If customers are still ordering normally, leave CPU on the dashboard for the morning. Page someone only when the budget burns fast: the error rate over both 1 hour and 5 minutes is 14.4 times the allowed level, or 1.44%. One hour at that rate uses 2% of the month's budget. A slow burn over several days becomes a ticket.
+If CPU hits 85% at 2 a.m. and customers are still ordering normally, leave it on the dashboard for the morning. Page someone only when the budget burns fast: the error rate over both 1 hour and 5 minutes is 14.4 times the allowed level, or 1.44%. One hour at that rate uses 2% of the month's budget. A slow burn over several days becomes a ticket.
 
 A dead app records no 5xx at all, so also measure at the load balancer or probe from outside.
 

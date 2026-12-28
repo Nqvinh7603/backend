@@ -39,9 +39,9 @@ Resolvers keep a DNS answer for TTL seconds. Lower the TTL to 60 one old TTL ahe
 2. Both servers run at the same time.
 3. Shut the old one down once requests stop.
 
-## 1. A TTL of 86400 keeps the old IP for another day
+## 1. Lower the TTL before changing the record
 
-A resolver that asked for `api.example.com` at 21:59 remembers the old IP until 21:59 tomorrow. Change the record at 22:00 and users behind it keep hitting the old server for almost a full day. So lower the TTL the day before:
+With a TTL of 86400, a resolver that asked for `api.example.com` at 21:59 remembers the old IP until 21:59 tomorrow. Change the record at 22:00 and users behind it keep hitting the old server for almost a day. So lower the TTL the day before:
 
 1. T−1 day: change the TTL from 86400 to 60.
 2. T−1 hour: the new server is running, tested with `curl --resolve api.example.com:443:<new IP> https://api.example.com/actuator/health`.
@@ -50,7 +50,7 @@ A resolver that asked for `api.example.com` at 21:59 remembers the old IP until 
 
 During the move both servers write to one DB. Moving the DB is a separate migration.
 
-## 2. Asking DNS in three places
+## 2. Checking DNS with `dig`
 
 ```bash
 dig +short api.example.com              # the IP being returned
@@ -58,11 +58,11 @@ dig api.example.com @8.8.8.8            # ask Google's resolver, see the remaini
 dig api.example.com @ns-123.awsdns-15.com   # ask Route 53's name server directly
 ```
 
-If Route 53 returns the new IP while `8.8.8.8` still returns the old one, just wait for the cache to expire.
+If Route 53 returns the new IP while `8.8.8.8` still returns the old one, wait for the cache to expire.
 
-## 3. Moving 10% first
+## 3. Shifting traffic gradually with weighted routing
 
-Route 53 weighted routing can point 10% of answers at the new server; if errors don't rise, increase it step by step. If you expect to change servers again, put a load balancer in front and only swap targets.
+Weighted routing can point 10% of answers at the new server; if errors don't rise, increase it step by step. If you expect to change servers again, put a load balancer in front and only swap targets.
 
 ## Follow-up questions
 

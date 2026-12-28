@@ -42,7 +42,7 @@ flowchart TD
 2. Timeout khác refused khác 502.
 3. Bỏ qua từng lớp để khoanh vùng.
 
-## 1. Dòng cuối `curl -v` in ra trước khi kẹt
+## 1. Tìm lớp lỗi bằng `curl -v`
 
 `curl -v` in từng bước theo thứ tự: phân giải tên miền, nối TCP, bắt tay TLS, rồi mới gửi HTTP. Nó dừng ở đâu thì lớp đó hỏng, các lớp trước đã qua.
 
@@ -56,7 +56,7 @@ flowchart TD
 
 Lỗi SSL thì xem tiếp bằng `openssl s_client -connect shop.example.com:443 -servername shop.example.com`, nó in ra chain và chứng chỉ.
 
-## 2. Gọi tắt qua từng lớp
+## 2. Kiểm tra riêng từng lớp bằng `curl`, `nc`, `ss`
 
 ```bash
 curl -v --resolve shop.example.com:443:1.2.3.4 https://shop.example.com/  # bỏ qua DNS
@@ -67,7 +67,7 @@ curl -s localhost:8080/actuator/health   # bỏ qua Nginx, gọi thẳng app
 
 Lệnh cuối trả `UP` mà khách vẫn gặp 502 thì app sống, hãy xem cấu hình Nginx, ví dụ trỏ sai port. Nếu `ss` thấy Nginx nghe 443 mà từ ngoài `nc` timeout, xem firewall và security group. Chỉ khách của một nhà mạng bị thì chạy thêm `mtr` hoặc `traceroute` từ phía họ.
 
-## 3. Nhắn cho khách trong lúc đang gỡ
+## 3. Thông báo cho khách trong lúc xử lý sự cố
 
 Báo ngay là đã nhận, phần nào bị ảnh hưởng, mấy giờ cập nhật tiếp. Rollback hoặc mở lại rule để site sống trước, nguyên nhân gốc tìm sau. Xong việc thì thêm uptime check cho đúng lớp vừa hỏng.
 

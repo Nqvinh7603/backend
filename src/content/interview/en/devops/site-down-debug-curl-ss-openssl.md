@@ -42,7 +42,7 @@ flowchart TD
 2. Timeout, refused and 502 mean different things.
 3. Bypass layers to narrow it down.
 
-## 1. The last line `curl -v` prints before it stalls
+## 1. Finding the broken layer with `curl -v`
 
 `curl -v` reports each step in order: resolve the name, connect TCP, do the TLS handshake, then send HTTP. Where it stops is the broken layer, and everything before it has passed.
 
@@ -56,7 +56,7 @@ flowchart TD
 
 For an SSL error, continue with `openssl s_client -connect shop.example.com:443 -servername shop.example.com`, which prints the chain and the certificate.
 
-## 2. Skipping layers on purpose
+## 2. Testing each layer separately with `curl`, `nc` and `ss`
 
 ```bash
 curl -v --resolve shop.example.com:443:1.2.3.4 https://shop.example.com/  # skip DNS
@@ -67,7 +67,7 @@ curl -s localhost:8080/actuator/health   # skip Nginx, call the app
 
 If the last command says `UP` while clients get 502, the app is alive, so check the Nginx config for something like a wrong port. If `ss` shows Nginx on 443 but `nc` times out from outside, look at the firewall and the security group. When only one ISP's customers are affected, add `mtr` or `traceroute` from their side.
 
-## 3. Writing to the client while you work
+## 3. Updating the client during the incident
 
 Tell them right away that you have it, what is affected, and when the next update comes. Roll back or reopen the rule so the site is up first, and look for the root cause afterwards. When it's over, add an uptime check for the layer that broke.
 

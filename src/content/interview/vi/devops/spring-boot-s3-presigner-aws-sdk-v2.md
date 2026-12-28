@@ -40,9 +40,9 @@ flowchart LR
 2. Role cần `s3:PutObject` trên đúng prefix.
 3. Hạn thực = min(hạn đặt, session còn lại của role).
 
-## 1. `presignPut` chạy xong mà S3 chưa hay biết gì
+## 1. Ký presigned URL bằng bean `S3Presigner`
 
-Hàm này chỉ tính chữ ký trong bộ nhớ rồi trả về một chuỗi URL. SDK tự lấy credentials từ role của máy hay task, nên code không có access key nào.
+Hàm `presignPut` chỉ tính chữ ký trong bộ nhớ rồi trả về một chuỗi URL, không gọi tới S3. SDK tự lấy credentials từ role của máy hay task, nên code không có access key nào.
 
 ```java
 @Bean(destroyMethod = "close")
@@ -68,9 +68,9 @@ String presignGet(String key) {   // tải về
 
 Vì chưa hỏi S3 nên role thiếu quyền thì hàm vẫn trả URL bình thường, tới lúc client dùng mới nhận 403. Client PUT cũng phải gửi đúng `Content-Type` đã ký, lệch là lỗi chữ ký.
 
-## 2. Đặt hạn 12 giờ, khoảng 6 giờ đã chết
+## 2. Hạn URL phụ thuộc session của IAM role
 
-Chuyện này gặp trên ECS với task role. URL mang theo session token của role, và S3 kiểm cả token lẫn hạn ghi trên URL. Token hết hạn trước thì URL hỏng trước, dù `signatureDuration` còn mấy tiếng. EC2 instance profile và Lambda cũng vậy.
+Trên ECS với task role, URL đặt hạn 12 giờ có thể hỏng sau khoảng 6 giờ. URL mang theo session token của role, và S3 kiểm cả token lẫn hạn ghi trên URL. Token hết hạn trước thì URL hỏng trước, dù `signatureDuration` còn mấy tiếng. EC2 instance profile và Lambda cũng vậy.
 
 SigV4 cho tối đa 7 ngày, nhưng muốn tới đó phải ký bằng key dài hạn của IAM user, thứ không nên để trong app. Cách gọn hơn là đặt hạn vài phút và cấp URL mới mỗi khi client cần.
 

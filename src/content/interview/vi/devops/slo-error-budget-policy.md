@@ -39,15 +39,15 @@ SLI là số đo, như tỉ lệ thành công. SLO là mục tiêu, ví dụ 99,
 2. Budget là phần rủi ro được phép tiêu.
 3. Policy viết trước, product cũng đồng ý.
 
-## 1. Ngày 15, một bản deploy hỏng làm sập 35 phút
+## 1. Tính error budget còn lại
 
-SLO 99,9% cho cả 30 ngày khoảng 43 phút lỗi. Lần này tiêu khoảng 80%, còn chừng 8 phút, hỏng lần nữa là vỡ SLO.
+SLO 99,9% cho cả 30 ngày khoảng 43 phút lỗi. Ngày 15, một bản deploy hỏng làm sập 35 phút, tiêu khoảng 80%. Còn chừng 8 phút, hỏng lần nữa là vỡ SLO.
 
 Dev và product cùng nhìn con số đó để quyết. Còn nhiều thì cứ ra tính năng. Gần hết thì hoãn việc rủi ro, sửa nguyên nhân tới khi budget hồi.
 
-## 2. Gọi người dậy khi budget cháy nhanh 14,4 lần
+## 2. Cảnh báo theo burn rate
 
-Lỗi vượt 0,1% trong một phút chưa đáng gọi ai. Nhìn burn rate, tốc độ tiêu so với mức tiêu đều 30 ngày. Ở mức 14,4 thì khoảng 2 ngày là sạch, phải gọi người. Mức 1 đến 3 thì tạo ticket.
+Lỗi vượt 0,1% trong một phút chưa đáng gọi ai. Nhìn burn rate, tốc độ tiêu so với mức tiêu đều 30 ngày. Ở mức 14,4 thì khoảng 2 ngày là hết budget, phải gọi người. Mức 1 đến 3 thì tạo ticket.
 
 ```promql
 (sum(rate(http_server_requests_seconds_count{status=~"5.."}[1h]))
@@ -56,7 +56,7 @@ Lỗi vượt 0,1% trong một phút chưa đáng gọi ai. Nhìn burn rate, t�
 
 Nối `and` với cùng biểu thức trên `[5m]` để alert tắt sớm khi hết lỗi.
 
-## 3. Tờ policy viết lúc chưa có sự cố
+## 3. Viết error budget policy trước sự cố
 
 Con số do team chọn, ví dụ:
 
