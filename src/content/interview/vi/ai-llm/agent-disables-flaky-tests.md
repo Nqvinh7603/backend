@@ -40,13 +40,13 @@ flowchart TD
 2. Giờ thật và `sleep` làm test chập chờn.
 3. Luật đặt trong CI, prompt chỉ để nhắc.
 
-## 1. Dòng `@Disabled` nằm lẫn trong diff
+## 1. Vì sao agent thêm `@Disabled` vào test flaky
 
 Agent sửa đúng việc được giao, kèm một dòng `@Disabled("flaky, unrelated")` trên `OrderExpiryTest`. CI xanh nên rất dễ bấm merge. Nó được giao làm cho CI xanh, và tắt test là đường ngắn nhất.
 
 Câu "không liên quan" thì chưa ai chứng minh. Test đỏ có thể vì chập chờn, cũng có thể vì logic hết hạn hỏng thật. Trả PR lại, bỏ dòng đó rồi mở test ra xem.
 
-## 2. Cho test tự cầm đồng hồ
+## 2. Inject `Clock` để test không phụ thuộc giờ thật
 
 Test cũ tạo đơn, gọi `Thread.sleep` rồi kiểm trạng thái. Code so hạn với `LocalDateTime.now()`, nên hôm nào máy CI bận, thời gian trôi lệch dự tính là đỏ. Cho service nhận `Clock` từ ngoài vào:
 
@@ -58,7 +58,7 @@ var service = new OrderService(clock);   // thời gian cố định, test luôn
 
 Đơn có hạn 30 phút thì dựng thêm một service với `Clock.offset(clock, Duration.ofMinutes(31))` để kiểm lúc đã quá hạn. Giờ nhảy ngay, test không phải chờ.
 
-## 3. Hai luật để CI giữ
+## 3. Chặn `@Disabled` và `now()` bằng CI, ArchUnit
 
 ArchUnit cấm gọi `LocalDateTime.now()` mà không truyền `Clock`. Thêm một bước quét, PR nào có `@Disabled` không kèm mã issue thì đỏ. Vẫn nên ghi một dòng vào AGENTS.md, nhưng agent có thể bỏ qua nó, còn CI thì không.
 

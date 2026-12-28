@@ -40,7 +40,7 @@ flowchart TD
 2. Line coverage doesn't measure assertion quality.
 3. Write tests from the spec before the AI implements.
 
-## 1. An order of exactly 500,000
+## 1. A mutant survives when the boundary is untested
 
 The spec says orders above 500,000 ship free, and the code has `total > 500_000`. The AI wrote two tests, one order of 100,000 and one of 600,000. The line is covered and both are green.
 
@@ -48,7 +48,7 @@ PIT changes `>` to `>=` and reruns them, still green. The two versions differ on
 
 Two other useless kinds turn up often in AI-written tests: asserting the value a mock just returned, and checking only that nothing was thrown.
 
-## 2. Putting PIT in the build
+## 2. Configure PIT and `mutationThreshold` in Maven
 
 ```xml
 <plugin>
@@ -59,7 +59,7 @@ Two other useless kinds turn up often in AI-written tests: asserting the value a
 
 A `mutationThreshold` of 70 fails the build when fewer than 70% of mutants are killed. Tests on JUnit 5 or later also need the `pitest-junit5-plugin` dependency on this plugin; without it PIT can't run them.
 
-## 3. Tests that copy the code's mistakes
+## 3. Write tests from the spec before the code
 
 When an agent writes the code and then its tests, it reads the code to work out the expected result. If the boundary is wrong in the code, the test demands the same wrong answer. Write the Given/When/Then cases from the spec, review them, and only then let the AI implement.
 

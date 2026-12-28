@@ -41,19 +41,19 @@ flowchart TD
 2. Circuit breaker tính cả gọi chậm.
 3. Fallback có thứ tự.
 
-## 1. Mười request mỗi giây đủ giữ hết 200 thread
+## 1. LLM chậm làm cạn thread pool chung
 
 Service có 200 thread. Bình thường lời gọi LLM mất 2 giây, 10 request mỗi giây giữ 20 thread. Provider chậm lại, cộng thêm retry, mỗi request giờ giữ 20 giây: 10 × 20 = 200, vừa hết pool. API thanh toán không gọi LLM nhưng cũng cần thread, mà hết rồi.
 
 Thread dump cho thấy phần lớn thread đang chờ HTTP tới provider.
 
-## 2. Mười lăm phút đầu
+## 2. Xử lý sự cố trong 15 phút đầu
 
 Tắt tính năng LLM bằng feature flag. Chưa có flag thì hạ timeout và bỏ retry để thread được trả lại. Theo dõi pool và latency của API thanh toán tới khi về mức cũ.
 
-## 3. Lần sau provider chậm thì chỉ LLM chậm
+## 3. Bulkhead, circuit breaker và thứ tự fallback
 
-Giới hạn số lời gọi LLM chạy cùng lúc bằng pool riêng hoặc `Semaphore` (bulkhead). Hết chỗ thì trả fallback ngay, không xếp hàng. Mỗi request có deadline tổng và một lớp retry, tôn trọng `retry-after`. Circuit breaker phải đếm cả lời gọi chậm, vì provider ì ạch vẫn có thể trả 200.
+Giới hạn số lời gọi LLM chạy cùng lúc bằng pool riêng hoặc `Semaphore` (bulkhead). Hết chỗ thì trả fallback ngay, không xếp hàng. Mỗi request có deadline tổng và một lớp retry, tôn trọng `retry-after`. Circuit breaker phải đếm cả lời gọi chậm, vì provider chậm vẫn có thể trả 200.
 
 Thứ tự fallback:
 

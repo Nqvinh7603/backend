@@ -40,13 +40,13 @@ flowchart TD
 2. Đo riêng token vào và token ra.
 3. Cảnh báo theo ngân sách ngày.
 
-## 1. Trung bình 7.800 token, không request nào như vậy
+## 1. Xem p50, p95 thay vì trung bình
 
 Một tính năng có 1.000 request: 900 cái dùng 2.000 token vào, 100 cái dùng 60.000. Trung bình ra 7.800, chưa có gì lạ. Nhưng p50 là 2.000 còn p95 là 60.000: một phần mười số request đang ngốn 77% token.
 
 Nên trước hết chia theo `feature` và `prompt_version`, xem đường nào dốc lên từ bản deploy nào. Sau đó xem p50, p95 của nhóm đó, rồi mở vài request ở mức p95 trở lên ra đọc.
 
-## 2. Đọc dấu hiệu để đoán nguyên nhân
+## 2. Ba nguyên nhân làm token vào tăng
 
 | Nguyên nhân | Dấu hiệu |
 |---|---|
@@ -56,7 +56,7 @@ Nên trước hết chia theo `feature` và `prompt_version`, xem đường nào
 
 Agent lặp tool tốn rất nhanh, vì vòng sau gửi lại cả các vòng trước. Mỗi vòng thêm 2.000 token thì 5 vòng gửi tổng cộng 30.000, còn 10 vòng là 110.000.
 
-## 3. Để lần sau biết ngay trong ngày
+## 3. Cảnh báo ngân sách, giới hạn vòng tool
 
 Đặt cảnh báo khi chi phí ngày vượt ngân sách. Chặn số vòng tool và độ dài lịch sử gửi đi. Prompt nên đổi được bằng cấu hình, để quay lui mà không phải deploy.
 
@@ -64,4 +64,4 @@ Agent lặp tool tốn rất nhanh, vì vòng sau gửi lại cả các vòng tr
 
 - **Đặt chỗ đo ở đâu?** Bọc ngoài cả vòng lặp tool, để không sót lời gọi nào.
 - **Có khi nào do cache không?** Có. Tỉ lệ đọc cache tụt sau một bản deploy thì cùng số token mà tiền vẫn tăng.
-- **Bẫy:** Đổi hết sang model rẻ cho kịp họp. Đơn giá giảm, ngữ cảnh vẫn phình, và giờ còn phải lo chất lượng.
+- **Bẫy:** Đổi hết sang model rẻ khi chưa tìm ra nguyên nhân. Đơn giá giảm, ngữ cảnh vẫn phình, và giờ còn phải lo chất lượng.

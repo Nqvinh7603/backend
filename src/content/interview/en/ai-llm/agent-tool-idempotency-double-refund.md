@@ -40,13 +40,13 @@ flowchart TD
 2. `tool_call_id` can't be the key.
 3. Add money limits and an audit trail.
 
-## 1. Two refunds with two different ids
+## 1. Why `tool_call_id` can't prevent duplicate refunds
 
 On the first pass the model calls `refund`, the tool runs and the money leaves. Then the call that writes the reply times out, and the service resends the conversation from the start. Nothing in that conversation says a refund happened, so the model calls `refund` again.
 
 The log shows two different `tool_call_id` values, because each generation makes new ones. A duplicate check built on that id sees two separate jobs.
 
-## 2. Key it on the order
+## 2. Prevent duplicates with a unique index per order
 
 What stays the same across both passes is the order number. Put the rule in the database:
 
@@ -57,7 +57,7 @@ CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status
 
 Even if two calls arrive at the same moment, the index lets only one `PENDING` row in.
 
-## 3. Money moves when a person clicks
+## 3. The tool proposes, the customer confirms the refund
 
 Turn the tool into `proposeRefund`, which only records a proposal. The UI shows the amount, the customer confirms, and the browser calls a normal REST endpoint with an `Idempotency-Key`. A double click still pays once. The agent's token can't call that endpoint.
 

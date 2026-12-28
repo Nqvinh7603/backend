@@ -40,7 +40,7 @@ flowchart TD
 2. Mỗi vòng tool gửi lại toàn bộ ngữ cảnh.
 3. Token ra đắt hơn token vào vài lần.
 
-## 1. Tính thử một tác vụ có ba vòng tool
+## 1. Chi phí một tác vụ có ba vòng tool
 
 Khách hỏi "đơn của tôi đâu", model được gọi ba vòng. Mỗi vòng gửi khoảng 4.000 token, cả ba sinh ra khoảng 800.
 
@@ -50,13 +50,13 @@ Khách hỏi "đơn của tôi đâu", model được gọi ba vòng. Mỗi vòn
 
 Chỉ tính một lời gọi thì hụt hai phần ba token vào.
 
-## 2. Câu hỏi ngắn, 4.000 token vào
+## 2. Mỗi lời gọi gửi lại toàn bộ ngữ cảnh
 
 Model không nhớ gì giữa hai lời gọi. Vòng nào cũng phải gửi lại system prompt, lịch sử chat, mô tả tool, kết quả tool và tài liệu RAG.
 
 Đừng đếm chữ của câu hỏi. Chạy vài chục tác vụ thật rồi đọc `usage`.
 
-## 3. Con số ra cao quá thì cắt ở đâu
+## 3. Thứ tự giảm chi phí token
 
 Bắt đầu từ những chỗ không làm câu trả lời kém đi:
 

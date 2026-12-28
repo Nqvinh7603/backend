@@ -43,13 +43,13 @@ sequenceDiagram
 2. The model picks a tool from its description.
 3. Check permissions and arguments in the tool code.
 
-## 1. What comes back is a bit of JSON
+## 1. The model returns `tool_calls`, the app calls the API
 
 A user asks "What's Hanoi like today?". The app sends that to the model with a list of tools: name, description, argument schema. The model returns a `tool_calls` entry naming `getWeather` with `city` set to `Hanoi`, and stops.
 
 No weather API has been called yet. The app reads the entry, calls the API itself, adds the result to the conversation and asks the model again. This time the model writes the answer or asks for another tool.
 
-## 2. Spring AI runs the loop for you
+## 2. Spring AI runs the tool-calling loop
 
 ```java
 class WeatherTools {
@@ -61,7 +61,7 @@ chatClient.prompt("What's Hanoi like today?").tools(new WeatherTools()).call().c
 
 Reading this, you might think the model calls `getWeather`. In fact Spring AI receives the proposal and calls that Java method inside your own process, over your network and with your credentials.
 
-## 3. Treat the arguments as input from a stranger
+## 3. Check permissions and arguments in tool code
 
 The model can propose anything, especially when some text in the conversation carries hidden instructions (prompt injection). So tool code has to check permissions and arguments the way a public endpoint does. A tool that writes data also needs protection against duplicate calls, and an audit log.
 

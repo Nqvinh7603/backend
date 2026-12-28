@@ -40,9 +40,9 @@ flowchart TD
 2. Write a test that fails midway before refactoring.
 3. ArchUnit holds the rule for people and AI alike.
 
-## 1. Five orders to import, the third one fails
+## 1. How calling through `this` loses the transaction
 
-Before the refactor, a failure on the third order rolled back the whole batch. After the AI extracted a method, the same failure leaves the first two orders in the database. The new code looks like this:
+Before the refactor, a failure on the third of five imported orders rolled back the whole batch. After the AI extracted a method, the same failure leaves the first two orders in the database. The new code looks like this:
 
 ```java
 public void importOrders(List<Order> orders) {
@@ -56,13 +56,13 @@ Spring opens the transaction in a proxy wrapped around the bean. `this` points s
 
 Put `@Transactional` on `importOrders`, or move `saveAll` to another bean. Similar cases are in [@Transactional pitfalls](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-## 2. Write this test before handing over the code
+## 2. Write a rollback test before refactoring
 
 Make the repository throw on the third order, call `importOrders`, then count that import's orders in the database. The count must be 0. Leave `@Transactional` off the test itself, or the test's own transaction will wrap the part you are checking.
 
 Get it green on the old code, then let the AI extract the method. A bad extraction turns it red at once.
 
-## 3. ArchUnit already ships the rule
+## 3. Ban self-invocation with ArchUnit `ProxyRules`
 
 ArchUnit's `ProxyRules` has a rule against calling a method of the same class that carries a given annotation; pass it `Transactional.class`. Add a second rule that keeps `@Transactional` on `public` service-layer methods.
 

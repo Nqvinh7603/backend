@@ -40,13 +40,13 @@ flowchart TD
 2. `tool_call_id` không dùng làm khoá được.
 3. Có hạn mức tiền và ghi audit.
 
-## 1. Hai lệnh hoàn tiền, hai id khác nhau
+## 1. Vì sao `tool_call_id` không chống trùng được
 
 Lượt đầu model gọi `refund`, tool chạy và tiền đã đi. Tới bước model viết câu trả lời thì timeout, service gửi lại hội thoại từ đầu. Trong hội thoại đó chưa có kết quả hoàn tiền nào, nên model lại gọi `refund`.
 
 Mở log ra sẽ thấy hai `tool_call_id` khác nhau, vì mỗi lượt sinh tạo id mới. Khoá chống trùng dựa vào id này sẽ coi đây là hai việc riêng.
 
-## 2. Khoá theo đơn hàng
+## 2. Chống trùng bằng unique index theo mã đơn
 
 Thứ không đổi giữa hai lượt là mã đơn. Đặt luật ngay ở database:
 
@@ -57,7 +57,7 @@ CREATE UNIQUE INDEX one_pending_refund ON refund_proposal(order_id) WHERE status
 
 Hai lời gọi có tới cùng lúc thì index cũng chỉ cho một dòng `PENDING` lọt vào.
 
-## 3. Người bấm nút mới làm tiền đi
+## 3. Tool chỉ đề xuất, khách xác nhận mới chuyển tiền
 
 Đổi tool thành `proposeRefund`, chỉ ghi một dòng đề xuất. Giao diện hiện số tiền, khách bấm xác nhận, trình duyệt gọi một endpoint REST bình thường kèm `Idempotency-Key`. Bấm hai lần vẫn chỉ chuyển một lần. Token cấp cho agent không gọi được endpoint này.
 

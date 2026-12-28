@@ -40,17 +40,17 @@ flowchart TD
 2. Elasticsearch gets data through CDC, seconds late.
 3. Decide with measurements on real questions.
 
-## 1. Access to the payroll files was just revoked
+## 1. PostgreSQL filters permissions inside the query
 
 An employee changes department, an admin revokes their access to payroll documents, and a few seconds later they ask the bot about salaries. If the search runs in PostgreSQL, the query joins the permission table and sees the change as soon as that transaction commits.
 
 If it runs in Elasticsearch, the change is still travelling through CDC, and for those few seconds the payroll documents still show up. For an internal bot like this, choose PostgreSQL: `tsvector` handles full-text, pgvector handles vectors, and one SQL query merges the two lists with RRF.
 
-## 2. When the search box is the product
+## 2. Elasticsearch has built-in facets, suggestions and typo correction
 
 A shop is a different case. Typing "ipohne" must still find iPhones, suggestions appear after three letters, and the left column counts phones by brand. Elasticsearch has all three built in. PostgreSQL has `pg_trgm` for moderate typo matching, but you write facets and suggestions yourself. If you need these, Elasticsearch is worth its cost.
 
-## 3. The work a second cluster brings
+## 3. The cost of running an extra Elasticsearch cluster
 
 - Running and watching the CDC sync.
 - Reloading data when the mapping changes.

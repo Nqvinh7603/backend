@@ -40,21 +40,21 @@ flowchart TD
 2. Lỗi giữa chừng vẫn là HTTP 200.
 3. Lưu cả câu trả lời bị cắt.
 
-## 1. Chọn theo người đang chờ
+## 1. Chọn SSE hay job bất đồng bộ
 
 Phân loại một ticket chỉ ra vài chữ, gọi đồng bộ là đủ. Khung chat thì câu trả lời dài, có người nhìn màn hình, nên stream để họ đọc dần từ những chữ đầu.
 
-Đọc một hợp đồng 80 trang rồi xuất JSON thì khác, nửa cục JSON không ai dùng được. Trả `202` kèm mã job, client hỏi lại sau hoặc nhận webhook. Đổi lại phải có bảng lưu trạng thái job và chỗ dọn job kẹt, nên đừng dùng cho việc mất ba giây.
+Đọc một hợp đồng 80 trang rồi xuất JSON thì khác, nửa đoạn JSON không ai dùng được. Trả `202` kèm mã job, client hỏi lại sau hoặc nhận webhook. Đổi lại phải lưu trạng thái job và dọn job kẹt, nên đừng dùng cho việc mất ba giây.
 
-## 2. Provider đứt khi mới ra nửa câu
+## 2. Xử lý lỗi giữa lúc stream
 
-Server đã gửi `HTTP 200` từ lúc bắt đầu stream, giờ không đổi thành 500 được nữa. Client chỉ thấy chữ ngừng chạy. Phải tự lo ba việc:
+Server đã gửi `HTTP 200` từ lúc bắt đầu stream, nên provider lỗi cũng không đổi thành 500 được. Client chỉ thấy chữ ngừng chạy. Phải tự lo ba việc:
 
 - Đặt timeout cho khoảng lặng giữa hai chunk.
 - Kiểm lý do dừng, và gửi một sự kiện lỗi riêng trong luồng.
-- Tắt buffering ở Nginx (`proxy_buffering off`), nếu không client có thể nhận cả cục ở cuối.
+- Tắt buffering ở Nginx (`proxy_buffering off`), nếu không client có thể nhận toàn bộ ở cuối.
 
-## 3. Nửa câu đó vẫn phải lưu
+## 3. Lưu câu trả lời bị cắt
 
 Gom chunk ở server. Stream xong thì lưu với trạng thái `COMPLETE`, bị cắt thì lưu `TRUNCATED`. Khi người dùng tải lại trang, họ thấy đúng phần đã đọc kèm nút tạo lại.
 

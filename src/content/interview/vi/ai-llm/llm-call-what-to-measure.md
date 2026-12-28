@@ -39,19 +39,19 @@ flowchart TD
 2. Đặt tên theo OpenTelemetry GenAI.
 3. Nhãn metric ít giá trị, không `user_id`.
 
-## 1. `POST /reply 200 4.2s` giấu mất gì
+## 1. Vì sao phải đo từng lời gọi LLM
 
-Dòng log này báo mọi thứ ổn. Nó không cho biết phía sau có mấy lời gọi model. Giả sử có bốn vòng gọi tool, mỗi vòng gửi lại khoảng 10.000 token ngữ cảnh, thì request đó đã tốn 40.000 token vào. Câu trả lời ngắn nên vẫn xong trong 4,2 giây.
+Dòng log `POST /reply 200 4.2s` báo mọi thứ ổn. Nó không cho biết phía sau có mấy lời gọi model. Giả sử có bốn vòng gọi tool, mỗi vòng gửi lại khoảng 10.000 token ngữ cảnh, thì request đó đã tốn 40.000 token vào. Câu trả lời ngắn nên vẫn xong trong 4,2 giây.
 
 Vì vậy phải ghi ở từng lời gọi. Số token lấy từ `usage` mà provider trả về, đừng tự đếm.
 
-## 2. Dùng tên có sẵn của OpenTelemetry
+## 2. Đặt tên theo quy ước OpenTelemetry GenAI
 
 Bộ quy ước GenAI đã đặt tên cho hầu hết những thứ này: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Spring AI phát sẵn qua Micrometer. Quy ước còn đang thay đổi, nên trước khi vẽ dashboard hãy xem tên thật mà bản thư viện của bạn phát ra.
 
 Tính năng và phiên bản prompt thì thư viện không biết, bạn phải tự gắn.
 
-## 3. Số liệu nào để ở đâu
+## 3. Dữ liệu nào vào metric, trace, kho riêng
 
 Metric giữ token và thời gian, chia theo model, tính năng, phiên bản prompt. Muốn biết request nào thì mở trace, mỗi lời gọi là một span, `user_id` cũng nằm ở đây.
 

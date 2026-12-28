@@ -41,19 +41,19 @@ flowchart TD
 2. p99 is often a few very long outputs.
 3. Tasks over 30 seconds go async.
 
-## 1. Eight of the nine seconds are spent writing
+## 1. Generation time grows with output tokens
 
 Say the model produces 50 tokens per second and the answer is 400 tokens long. Writing alone takes 400 / 50 = 8 seconds, and the other second is the wait for the first token. Cut the answer to 150 tokens and writing takes 3 seconds, 4 in total, with no change of model or infrastructure.
 
 Say it in the prompt, "at most 5 sentences", or return JSON with a compact schema. Keep the token limit as a safety net, because an answer that hits it is cut off mid-sentence.
 
-## 2. Reading p99 by output tokens
+## 2. Break down p99 by output tokens and tool rounds
 
 Record time to first token and generation time separately, then sort the slow requests by output tokens and tool rounds. The slowest group is usually a few very long answers, or an agent running many rounds, each waiting for its first token all over again.
 
 If the first token is the slow part, use prompt caching and send fewer input tokens. A smaller model usually generates faster too, but you have to measure quality again.
 
-## 3. When shorter answers aren't enough
+## 3. Stream the answer or use an async job
 
 If users need the long text, stream it: they see words after 1 second instead of 9, though the total is the same. Anything still over 30 seconds should return a job ID at once, run in the background and notify when it is done.
 

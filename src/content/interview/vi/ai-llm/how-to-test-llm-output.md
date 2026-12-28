@@ -41,17 +41,17 @@ flowchart TD
 2. Tập vàng lấy từ log thật, có người duyệt.
 3. Kiểm cách rẻ trước, cách đắt sau.
 
-## 1. Hai bản tóm tắt khác chữ, cùng đúng
+## 1. Vì sao `assertEquals` không hợp với output LLM
 
 Cùng một email khiếu nại, lần đầu model viết "Khách đòi hoàn 200.000 đồng vì giao thiếu", lần sau viết "Đơn giao thiếu, khách yêu cầu hoàn 200.000 đồng". `assertEquals` với câu nào thì câu kia cũng đỏ.
 
 Nên kiểm thứ khác: có đủ số tiền, đúng lý do, và có bịa thêm gì không. Chấm nhiều case rồi lấy tỉ lệ.
 
-## 2. Gom tập vàng từ log
+## 2. Lấy tập vàng từ log thật
 
 Lấy câu hỏi người dùng đã gửi thật (che dữ liệu cá nhân trước), các sự cố đã gặp và vài ca biên. Mỗi case ghi tiêu chí đạt, do người duyệt. Gắn nhãn ngôn ngữ, độ dài, loại câu hỏi, vì tỉ lệ chung có thể đứng yên trong khi riêng nhóm tiếng Anh tụt hẳn.
 
-## 3. Chấm từ rẻ tới đắt
+## 3. Thứ tự chấm: code, LLM-as-judge, người
 
 1. Code kiểm JSON hợp lệ, đủ trường bắt buộc.
 2. Code so với đáp án tham chiếu: đúng số tiền, đúng mã đơn, không có từ cấm.

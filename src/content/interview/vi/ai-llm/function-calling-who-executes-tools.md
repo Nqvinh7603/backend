@@ -43,13 +43,13 @@ sequenceDiagram
 2. Model chọn tool dựa vào mô tả tool.
 3. Kiểm quyền và tham số trong code tool.
 
-## 1. Thứ model trả về là một mẩu JSON
+## 1. Model trả về `tool_calls`, ứng dụng gọi API
 
 Người dùng hỏi "Hà Nội hôm nay thế nào?". Ứng dụng gửi câu đó cho model, kèm danh sách tool: tên, mô tả, schema tham số. Model trả lại một mục `tool_calls` ghi `getWeather` với `city` là `Hanoi`, rồi dừng.
 
 Tới đây chưa có lời gọi thời tiết nào. Ứng dụng đọc mục đó, tự gọi API, gửi kết quả vào hội thoại và hỏi model lần nữa. Lần này model viết câu trả lời, hoặc xin gọi thêm tool khác.
 
-## 2. Spring AI chạy vòng lặp này giúp bạn
+## 2. Spring AI chạy vòng lặp gọi tool
 
 ```java
 class WeatherTools {
@@ -61,7 +61,7 @@ chatClient.prompt("Hà Nội hôm nay thế nào?").tools(new WeatherTools()).ca
 
 Nhìn code thì tưởng model gọi `getWeather`. Thật ra Spring AI nhận đề xuất rồi gọi method Java đó ngay trong tiến trình của bạn, bằng mạng và credential của bạn.
 
-## 3. Coi tham số như input từ người lạ
+## 3. Kiểm quyền và tham số trong code tool
 
 Model có thể đề xuất bất cứ gì, nhất là khi trong hội thoại có đoạn văn bản cài lệnh (prompt injection). Code tool phải kiểm quyền và tham số như một endpoint công khai. Tool có ghi dữ liệu thì thêm chống gọi trùng và audit.
 

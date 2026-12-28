@@ -40,21 +40,21 @@ flowchart TD
 2. A failure midway is still HTTP 200.
 3. Store truncated answers too.
 
-## 1. Choose by who is waiting
+## 1. Choose a synchronous call, SSE or an async job
 
 Classifying a ticket produces a few words, so a synchronous call is enough. A chat box is different: the answer is long and someone is watching the screen, so stream it and let them read from the first words on.
 
 For reading an 80-page contract and producing JSON, streaming gains nothing, since nobody can use half a JSON object. Return `202` with a job ID, and let the client poll or receive a webhook. The price is a table of job states and something to clean up stuck jobs, so don't do it for work that takes three seconds.
 
-## 2. The provider drops halfway through a sentence
+## 2. Handle provider errors in the middle of a stream
 
-The server sent `HTTP 200` when the stream began and can't turn it into a 500 now. The client only sees the text stop. That leaves three things for you to handle:
+The server sent `HTTP 200` when the stream began, so it can't switch to a 500 if the provider fails midway. The client only sees the text stop. That leaves three things for you to handle:
 
 - Set a timeout for silence between two chunks.
 - Check the stop reason, and send a separate error event inside the stream.
-- Turn off buffering in Nginx (`proxy_buffering off`), or the client may get everything in one lump at the end.
+- Turn off buffering in Nginx (`proxy_buffering off`), or the client may get everything at once at the end.
 
-## 3. That half answer still gets saved
+## 3. Save cut-off answers as `TRUNCATED`
 
 Collect the chunks on the server. Save a finished stream as `COMPLETE` and a cut-off one as `TRUNCATED`. When users reload the page, they see what they had read, with a button to regenerate.
 

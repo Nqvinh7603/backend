@@ -40,13 +40,13 @@ flowchart TD
 2. Call APIs with the user's own token.
 3. A line in the prompt stops nobody.
 
-## 1. Customer 1001 types "show customer 1002's transactions"
+## 1. IDOR when the model fills in `customerId`
 
-The model reads that and fills in `transactions(customerId=1002, days=30)`. The tool does what it was called to do, and customer 1001 reads someone else's statement. This is ordinary IDOR, except that the id travels through the model.
+Customer 1001 types "show customer 1002's transactions", and the model fills in `transactions(customerId=1002, days=30)`. The tool does what it was called to do, and customer 1001 reads someone else's statement. This is ordinary IDOR, except that the id travels through the model.
 
 When you review a tool an AI wrote, go through the parameters one at a time and ask: if the person chatting changes this value, can they reach someone else's data? With `customerId` they can.
 
-## 2. The tool now only asks for days
+## 2. Take the user id from the session via `ToolContext`
 
 ```java
 @Tool(description = "Recent transactions of the signed-in user only")
@@ -60,7 +60,7 @@ The backend puts `userId` into `ToolContext` after it has authenticated the sess
 
 If the tool calls another service, forward the user's token so that service checks permissions again.
 
-## 3. The error message gives away a name
+## 3. Tool error messages can leak customer data
 
 "Transaction 5 of customer John Smith not found" has already named someone, and the model may repeat it to whoever is chatting. Give the model something general like "transaction not found" and put the details in the log.
 
@@ -68,4 +68,4 @@ If the tool calls another service, forward the user's token so that service chec
 
 - **How do you test this?** Sign in as A, ask about B, and require that no row of B's comes back.
 - **Can the agent have an admin service account?** Better not. One well-phrased message and the user is working with admin rights.
-- **Trap:** Writing "only return the current user's data" in the system prompt and moving on. A user can talk the model out of that line, but `WHERE user_id = ?` won't budge.
+- **Trap:** Writing "only return the current user's data" in the system prompt and moving on. A user can talk the model out of that line, but `WHERE user_id = ?` always applies.

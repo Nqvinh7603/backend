@@ -40,17 +40,17 @@ flowchart TD
 2. Filter PII before writing.
 3. Link samples to traces via the response id.
 
-## 1. A customer types an ID number into the chat
+## 1. PII in prompts ends up in shared logs
 
-"Can you check my order, my ID number is…". That sentence goes into the prompt as it is. With content logging on, it also lands in the shared log, which developers and operations search every day.
+A customer types: "Can you check my order, my ID number is…". That sentence goes into the prompt as it is. With content logging on, it also lands in the shared log, which developers and operations search every day.
 
 Retention there was set for operational logs, with no regard for customer-data policy. Logging at DEBUG doesn't help, because once enabled the content ends up in the same place.
 
-## 2. Libraries already keep it off
+## 2. Spring AI and OpenTelemetry skip content by default
 
 Spring AI sets `log-prompt` and `log-completion` to `false`. OpenTelemetry GenAI records no content unless you opt in. Leave it that way in production. Tokens, duration and model are still there in metrics and traces.
 
-## 3. A sample store for judging quality
+## 3. Keep PII-filtered samples in a separate store
 
 The team's need is real, since token counts can't tell a right answer from a wrong one. It just belongs somewhere else:
 

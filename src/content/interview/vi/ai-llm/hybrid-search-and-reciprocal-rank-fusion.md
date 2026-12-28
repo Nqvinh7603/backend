@@ -41,13 +41,13 @@ flowchart TD
 2. Vector bắt đồng nghĩa, cách nói khác.
 3. RRF: điểm = tổng 1 / (60 + hạng).
 
-## 1. "ERR-4021" và "không đăng nhập được"
+## 1. Full-text tìm mã lỗi, vector tìm đồng nghĩa
 
-Gõ `ERR-4021` thì full-text tìm ra ngay tài liệu có đúng chuỗi đó. Vector hay trượt, vì embedding ghi lại ý chung của đoạn văn, còn một mã lỗi gần như không mang nghĩa.
+Gõ `ERR-4021` thì full-text tìm ra tài liệu chứa chuỗi đó. Vector hay trượt, vì embedding ghi lại ý chung của đoạn văn, còn một mã lỗi gần như không mang nghĩa.
 
 Gõ "không đăng nhập được" trong khi tài liệu viết "lỗi xác thực" thì ngược lại. Hai câu không chung từ nào nên full-text trượt, vector lại thấy chúng gần nhau. Người dùng gõ cả hai kiểu.
 
-## 2. Cộng theo hạng
+## 2. RRF ghép kết quả theo hạng
 
 Giả sử BM25 ra điểm tới 25, còn cosine cao nhất là 1. Cộng thẳng thì BM25 quyết gần hết. RRF chỉ nhìn tài liệu đứng thứ mấy ở mỗi nhánh:
 
@@ -60,9 +60,9 @@ GROUP BY id ORDER BY score DESC LIMIT 10;
 
 Tài liệu đứng hạng 5 ở cả hai nhánh được 2/65, khoảng 0,031. Đứng đầu một nhánh mà vắng ở nhánh kia thì được 1/61, khoảng 0,016. Được cả hai bên tìm thấy thì lên trước, còn kết quả một bên vẫn có chỗ.
 
-## 3. Trước khi đưa lên prod
+## 3. Lọc quyền và đo recall@k
 
-Mỗi nhánh lấy rộng, chừng top 50, rồi mới cắt còn 10. Điều kiện lọc quyền phải có trong cả hai nhánh, thiếu một bên là lộ tài liệu. Sau đó đo recall@k và MRR trên câu hỏi thật, so với chạy một nhánh.
+Mỗi nhánh lấy chừng top 50, rồi mới cắt còn 10. Điều kiện lọc quyền phải có trong cả hai nhánh, thiếu một bên là lộ tài liệu. Sau đó đo recall@k và MRR trên câu hỏi thật, so với chạy một nhánh.
 
 ## Câu hỏi nối tiếp
 

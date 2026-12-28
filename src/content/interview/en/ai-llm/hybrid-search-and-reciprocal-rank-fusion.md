@@ -41,13 +41,13 @@ flowchart TD
 2. Vectors catch synonyms and rephrasing.
 3. RRF: score = sum of 1 / (60 + rank).
 
-## 1. "ERR-4021" and "can't log in"
+## 1. Full-text finds error codes, vectors find synonyms
 
 Type `ERR-4021` and full-text goes straight to the document containing that string. Vectors often miss it, because an embedding records the general meaning of a passage and an error code carries almost none.
 
 Type "can't log in" when the document says "authentication failure" and it goes the other way. The two share no words, so full-text misses, while vectors see them as close. Users type both kinds.
 
-## 2. Adding up ranks
+## 2. RRF combines ranks, not scores
 
 Say BM25 gives scores up to 25, while cosine tops out at 1. Add them and BM25 decides nearly everything. RRF only looks at where a document stands in each branch:
 
@@ -60,7 +60,7 @@ GROUP BY id ORDER BY score DESC LIMIT 10;
 
 A document ranked 5th in both branches gets 2/65, about 0.031. One ranked first in one branch and absent from the other gets 1/61, about 0.016. Being found by both sides moves a document up, and one-sided results still keep a place.
 
-## 3. Before it goes to production
+## 3. Filter permissions and measure recall@k
 
 Let each branch fetch wide, around the top 50, before cutting to 10. The permission filter has to be in both branches; leave it out of one and documents leak. Then measure recall@k and MRR on real questions, against running one branch alone.
 

@@ -39,19 +39,19 @@ flowchart TD
 2. Name things after OpenTelemetry GenAI.
 3. Low-cardinality metric labels, no `user_id`.
 
-## 1. What `POST /reply 200 4.2s` hides
+## 1. Why you measure each LLM call separately
 
-That log line says all is well. It doesn't say how many model calls sat behind it. Suppose there were four tool rounds, each resending about 10,000 tokens of context: the request used 40,000 input tokens. The reply was short, so it still finished in 4.2 seconds.
+The log line `POST /reply 200 4.2s` says all is well. It doesn't say how many model calls sat behind it. Suppose there were four tool rounds, each resending about 10,000 tokens of context: the request used 40,000 input tokens. The reply was short, so it still finished in 4.2 seconds.
 
 So record every call separately. Take the token counts from the `usage` the provider returns instead of counting them yourself.
 
-## 2. Borrow the names from OpenTelemetry
+## 2. Name fields after OpenTelemetry GenAI conventions
 
 The GenAI conventions already name most of this: `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Spring AI emits them through Micrometer. The conventions are still changing, so check the names your library version really emits before you build a dashboard.
 
 Feature and prompt version are unknown to the library. You have to attach those.
 
-## 3. Which data goes where
+## 3. What goes in metrics, traces and separate storage
 
 Metrics hold tokens and duration, split by model, feature and prompt version. To find the request behind it, open the traces, where each call is a span and `user_id` belongs too.
 

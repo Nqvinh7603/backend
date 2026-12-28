@@ -40,17 +40,17 @@ flowchart TD
 2. Elasticsearch nhận dữ liệu qua CDC, trễ vài giây.
 3. Chọn bằng số đo trên câu hỏi thật.
 
-## 1. Vừa rút quyền xem bảng lương
+## 1. PostgreSQL lọc quyền ngay trong truy vấn
 
 Một nhân viên chuyển phòng, quản trị rút quyền xem tài liệu lương, vài giây sau người đó hỏi bot về lương. Nếu tìm trong PostgreSQL, câu truy vấn join với bảng quyền nên thấy thay đổi ngay khi transaction rút quyền commit.
 
 Nếu tìm trong Elasticsearch, thay đổi còn đang đi qua CDC. Trong vài giây đó tài liệu lương vẫn hiện ra. Với bot nội bộ kiểu này nên chọn PostgreSQL: `tsvector` lo full-text, pgvector lo vector, một câu SQL gộp hai danh sách bằng RRF.
 
-## 2. Khi ô tìm kiếm là sản phẩm
+## 2. Elasticsearch có facet, gợi ý, sửa lỗi gõ
 
 Trang bán hàng thì khác. Khách gõ "ipohne" vẫn phải ra iPhone, gõ ba chữ đã có gợi ý, cột bên trái đếm số máy theo hãng. Elasticsearch có sẵn cả ba. PostgreSQL có `pg_trgm` để bắt lỗi gõ ở mức vừa phải, còn facet và gợi ý thì phải tự viết. Lúc này Elasticsearch đáng tiền.
 
-## 3. Phần việc đi kèm cụm thứ hai
+## 3. Chi phí vận hành cụm Elasticsearch
 
 - Chạy và theo dõi đường đồng bộ CDC.
 - Nạp lại dữ liệu khi đổi mapping.

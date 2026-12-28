@@ -40,13 +40,13 @@ flowchart TD
 2. Tool order and JSON keys must be stable.
 3. The cache is tied to each model.
 
-## 1. Two requests, one second apart
+## 1. A timestamp at the start causes cache misses
 
 The first request's system prompt opens with `Now: 2026-12-01T10:15:03Z`. The next one says `10:15:04Z`. The two prompts part ways at the seconds digit, so the 10,000 tokens of policy text behind it are processed again without a word having changed.
 
 With Anthropic you lose a little more. Writing to the 5-minute cache costs 25% more than normal input, so those 10,000 tokens are billed like 12,500, every time.
 
-## 2. Reordering the prompt
+## 2. Order the prompt: tools, system, messages
 
 Anthropic assembles tools, then system, then messages. Follow that order:
 
@@ -56,7 +56,7 @@ Anthropic assembles tools, then system, then messages. Follow that order:
 
 Any JSON in the fixed part needs its keys in one consistent order. That part also has to be long enough: below the model's minimum, the provider skips the cache without an error.
 
-## 3. The second request must read from the cache
+## 3. Test and monitor cache-read tokens
 
 Write a test that sends two requests in a row and checks that the second has more than 0 cache-read tokens. In production, chart that share per feature and alert when it falls. Someone adding the customer's name at the top is enough to send it close to 0, and since the answers stay correct, nobody notices.
 

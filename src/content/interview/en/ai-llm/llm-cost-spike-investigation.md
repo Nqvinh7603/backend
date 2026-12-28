@@ -40,13 +40,13 @@ flowchart TD
 2. Measure input and output tokens separately.
 3. Alert against a daily budget.
 
-## 1. An average of 7,800 tokens that no request has
+## 1. Look at p50 and p95, not the average
 
 Take a feature with 1,000 requests. 900 of them use 2,000 input tokens and 100 use 60,000. The average is 7,800, a bit high but nothing odd. Put p50 at 2,000 next to p95 at 60,000 and it shows: a tenth of the requests eat 77% of the tokens.
 
 So first split by `feature` and `prompt_version`, and see which line starts climbing and from which deploy. Then check p50 and p95 for that group, and open a few requests at p95 or above to read them.
 
-## 2. Reading the signs
+## 2. Three causes of rising input tokens
 
 | Cause | Sign |
 |---|---|
@@ -56,7 +56,7 @@ So first split by `feature` and `prompt_version`, and see which line starts clim
 
 A looping agent costs more than people expect, because each round resends the earlier ones. If every round adds 2,000 tokens, 5 rounds send 30,000 in total and 10 rounds send 110,000.
 
-## 3. Finding out the same day next time
+## 3. Budget alerts and tool-round limits
 
 Alert when the daily cost passes the budget, so you don't learn it from the monthly bill. Cap the tool rounds and the length of history you send. Make prompts switchable through configuration, so rolling back needs no deploy.
 
@@ -64,4 +64,4 @@ Alert when the daily cost passes the budget, so you don't learn it from the mont
 
 - **Where do you put the measurement?** Around the whole tool loop, so no call is missed.
 - **Could the cache be the cause?** Yes. If the cache-read ratio falls after a deploy, the same tokens cost more.
-- **Trap:** Moving everything to a cheap model before the next meeting. The unit price drops, the context stays bloated, and now quality is a worry too.
+- **Trap:** Moving everything to a cheap model before finding the cause. The unit price drops, the context stays bloated, and now quality is a worry too.

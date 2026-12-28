@@ -41,13 +41,13 @@ flowchart TD
 2. Không retry 4xx, trừ 429.
 3. Mỗi lần thử lại tốn thêm token.
 
-## 1. Một lần bấm nút, chín lời gọi
+## 1. Nhiều lớp retry nhân số lần gọi LLM
 
 Provider trả 503 đúng lúc người dùng bấm "Tóm tắt". SDK của Anthropic tự gọi lại 2 lần, vậy là 3 lời gọi. Bên ngoài có `@Retryable` chạy 3 lần nữa, thành 3 × 3 = 9. Nếu mỗi lời gọi được chờ 60 giây thì thread có thể bị giữ tới 9 phút, còn người dùng đã đóng tab từ lâu.
 
 Rắc rối là ít ai biết SDK đang tự retry. Spring AI 2 dùng luôn retry của SDK cho OpenAI và Anthropic. Với Ollama và Mistral thì nó tự làm, mặc định tới 10 lần, chỉnh ở `spring.ai.retry`.
 
-## 2. Chia 15 giây cho hai lần gọi
+## 2. Chia deadline 15 giây cho hai lần gọi
 
 ```yaml
 spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
@@ -57,9 +57,9 @@ spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
 
 Hai lần gọi hết nhiều nhất 12 giây, còn 3 giây cho quãng nghỉ ở giữa. Nên để SDK giữ phần retry vì nó biết đọc `retry-after`. Nhưng provider bảo chờ 30 giây thì SDK có thể chờ thật, nên deadline tổng vẫn phải canh riêng.
 
-## 3. Khi câu trả lời được stream
+## 3. Timeout và `finish_reason` khi stream
 
-Một timeout chung không đủ. Đặt một cái cho token đầu tiên, một cái cho khoảng lặng giữa hai chunk. Nhận xong thì xem `finish_reason` (Anthropic gọi là `stop_reason`), vì câu bị cắt giữa chừng vẫn mang HTTP 200.
+Khi stream, một timeout chung không đủ. Đặt một cái cho token đầu tiên, một cái cho khoảng lặng giữa hai chunk. Nhận xong thì xem `finish_reason` (Anthropic gọi là `stop_reason`), vì câu bị cắt giữa chừng vẫn mang HTTP 200.
 
 ## Câu hỏi nối tiếp
 

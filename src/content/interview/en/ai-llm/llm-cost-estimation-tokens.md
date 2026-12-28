@@ -40,7 +40,7 @@ flowchart TD
 2. Every tool round resends the whole context.
 3. Output tokens cost several times more than input.
 
-## 1. Working out one task with three tool rounds
+## 1. The cost of one task with three tool rounds
 
 A customer asks "where is my order", and answering takes three rounds with the model. Each round sends about 4,000 input tokens, and the three together produce about 800 output tokens.
 
@@ -50,13 +50,13 @@ A customer asks "where is my order", and answering takes three rounds with the m
 
 Count a single call and the input shrinks to 4,000, which misses two thirds of it.
 
-## 2. A short question, 4,000 input tokens
+## 2. Every call resends the whole context
 
 The model remembers nothing between calls. Every round has to resend the system prompt, chat history, tool descriptions, tool results and RAG documents. The customer's sentence is a small piece of that.
 
 So don't count the words in the question. Run a few dozen real tasks and read `usage`.
 
-## 3. Where to cut when the number is too high
+## 3. How to cut token costs, in order
 
 Start with the changes that don't make answers worse:
 

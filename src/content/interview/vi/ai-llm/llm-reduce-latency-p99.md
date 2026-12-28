@@ -41,19 +41,19 @@ flowchart TD
 2. p99 hay do vài output rất dài.
 3. Tác vụ trên 30 giây thì làm async.
 
-## 1. Tám trong chín giây là ngồi viết
+## 1. Thời gian sinh tăng theo token ra
 
 Giả sử model sinh 50 token mỗi giây và câu trả lời dài 400 token. Riêng phần viết đã mất 400 / 50 = 8 giây, còn 1 giây là chờ token đầu. Rút xuống 150 token thì phần viết còn 3 giây, tổng 4 giây.
 
-Nói thẳng trong prompt "tối đa 5 câu", hoặc trả JSON theo schema gọn. Giới hạn token chỉ nên làm chốt chặn, vì chạm nó thì câu bị cắt ngang.
+Ghi trong prompt "tối đa 5 câu", hoặc trả JSON theo schema gọn. Giới hạn token chỉ nên làm chốt chặn, vì chạm nó thì câu bị cắt ngang.
 
-## 2. Nhìn p99 theo số token ra
+## 2. Phân tích p99 theo số token ra
 
 Ghi riêng thời gian tới token đầu và thời gian sinh, rồi xếp các request chậm theo số token ra và số vòng gọi tool. Chậm nhất thường là vài câu trả lời rất dài, hoặc agent chạy nhiều vòng và vòng nào cũng phải chờ token đầu.
 
 Nếu token đầu mới là chỗ chậm thì cache prompt và bớt token vào. Model nhỏ hơn thường cũng sinh nhanh hơn, nhưng phải đo chất lượng.
 
-## 3. Khi viết ngắn vẫn không đủ
+## 3. Stream hoặc job bất đồng bộ
 
 Cần đọc cả đoạn dài thì stream, người dùng thấy chữ sau 1 giây thay vì 9, dù tổng vẫn vậy. Việc nào vẫn trên 30 giây thì trả mã job ngay, làm ở nền, xong thì báo.
 

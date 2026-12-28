@@ -40,13 +40,13 @@ flowchart TD
 2. Thứ tự tool, key JSON phải ổn định.
 3. Cache gắn với từng model.
 
-## 1. Hai request cách nhau một giây
+## 1. Timestamp ở đầu prompt làm trượt cache
 
-System prompt của request đầu mở bằng `Now: 2026-12-01T10:15:03Z`. Request sau là `10:15:04Z`. Hai prompt lệch nhau ngay ở chữ số giây, nên 10.000 token chính sách phía sau phải tính lại dù không đổi chữ nào.
+System prompt của request đầu mở bằng `Now: 2026-12-01T10:15:03Z`. Request sau là `10:15:04Z`. Hai prompt lệch nhau ở chữ số giây, nên 10.000 token chính sách phía sau phải tính lại dù không đổi chữ nào.
 
-Với Anthropic, ghi vào cache (loại sống 5 phút) đắt hơn token vào thường 25%, nên lần nào 10.000 token đó cũng bị tính như 12.500.
+Với Anthropic, ghi vào cache (loại 5 phút) đắt hơn token vào thường 25%, nên lần nào 10.000 token đó cũng bị tính như 12.500.
 
-## 2. Xếp lại prompt
+## 2. Thứ tự prompt: tool, system, messages
 
 Anthropic ghép theo thứ tự tool, system, rồi messages. Nên xếp:
 
@@ -54,9 +54,9 @@ Anthropic ghép theo thứ tự tool, system, rồi messages. Nên xếp:
 2. Hướng dẫn và tài liệu cố định.
 3. Ngày giờ, dữ liệu người dùng, câu hỏi.
 
-JSON nhét vào phần cố định thì sắp key theo một thứ tự. Phần này cũng phải đủ dài, dưới mức tối thiểu thì cache bị bỏ qua mà không báo lỗi.
+JSON nhét vào phần cố định thì sắp key theo một thứ tự. Phần này phải đủ dài, dưới mức tối thiểu thì cache bị bỏ qua mà không báo lỗi.
 
-## 3. Request thứ hai phải đọc được cache
+## 3. Kiểm tra token đọc từ cache
 
 Viết test gửi hai request liền nhau, kiểm request thứ hai có token đọc từ cache. Trên production, vẽ tỉ lệ này theo từng tính năng và cảnh báo khi nó tụt. Chỉ cần ai đó thêm tên khách lên đầu prompt là nó rơi gần về 0, còn câu trả lời vẫn đúng nên không ai để ý.
 

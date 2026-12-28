@@ -41,17 +41,17 @@ flowchart TD
 2. The circuit breaker counts slow calls too.
 3. An ordered fallback.
 
-## 1. Ten requests a second can hold all 200 threads
+## 1. Slow LLM calls exhaust the shared thread pool
 
 Take a service with 200 threads. Normally an LLM call takes 2 seconds, so 10 requests per second hold 20 threads. The provider slows down, retries pile on, and each request now holds its thread for 20 seconds: 10 × 20 = 200, the whole pool. The payment API never calls the LLM, but it needs a thread and none is left.
 
 A thread dump shows it: most threads are waiting on HTTP to the provider.
 
-## 2. The first fifteen minutes
+## 2. Incident response in the first 15 minutes
 
 Turn the LLM feature off with a feature flag. If there is no flag, lower the timeout and remove the retries, and threads will come back. Watch the pool and the payment API's latency until they are back to normal.
 
-## 3. Next time, only the LLM feature is slow
+## 3. Bulkhead, circuit breaker and fallback order
 
 Limit how many LLM calls run at once with their own pool or a `Semaphore` (a bulkhead). When it is full, return the fallback at once without queueing. Each request gets a total deadline and one retry layer that honours `retry-after`. The circuit breaker has to count slow calls, because a struggling provider can still return 200.
 

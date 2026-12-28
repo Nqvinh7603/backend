@@ -40,9 +40,9 @@ flowchart TD
 2. Viết test ép lỗi giữa chừng trước khi refactor.
 3. ArchUnit giữ luật cho cả người lẫn AI.
 
-## 1. Import năm đơn, lỗi ở đơn thứ ba
+## 1. Gọi qua `this` làm mất transaction thế nào
 
-Trước refactor, lỗi ở đơn thứ ba thì cả lô được rollback. Sau khi AI tách hàm, cũng lỗi đó mà database còn lại hai đơn đầu. Code mới trông như sau:
+Trước refactor, import năm đơn mà lỗi ở đơn thứ ba thì cả lô được rollback. Sau khi AI tách hàm, cũng lỗi đó mà database còn lại hai đơn đầu. Code mới trông như sau:
 
 ```java
 public void importOrders(List<Order> orders) {
@@ -56,13 +56,13 @@ Spring mở transaction trong proxy bọc ngoài bean. `this` trỏ thẳng vào
 
 Đặt `@Transactional` lên `importOrders`, hoặc chuyển `saveAll` sang bean khác. Các ca tương tự có ở [Cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-## 2. Viết test này trước khi giao cho AI
+## 2. Viết test rollback trước khi refactor
 
 Cho repository ném lỗi ở đơn thứ ba, gọi `importOrders`, rồi đếm số đơn của lần import đó trong database. Phải bằng 0. Đừng đặt `@Transactional` lên chính test, vì transaction của test sẽ bọc luôn phần đang cần kiểm.
 
 Test xanh với code cũ rồi mới cho AI tách hàm. Tách sai là nó đỏ ngay.
 
-## 3. Luật ArchUnit có sẵn
+## 3. Cấm self-invocation bằng ArchUnit `ProxyRules`
 
 `ProxyRules` của ArchUnit có luật cấm gọi method cùng class mang một annotation cho trước, truyền `Transactional.class` vào là dùng được. Thêm luật chỉ đặt `@Transactional` trên method `public` ở tầng service.
 

@@ -40,13 +40,13 @@ flowchart TD
 2. Gọi API bằng token của chính người dùng.
 3. Lời dặn trong prompt không chặn được ai.
 
-## 1. Khách 1001 gõ "xem giao dịch của khách 1002"
+## 1. Lỗi IDOR khi model điền `customerId`
 
-Model đọc câu đó và điền `transactions(customerId=1002, days=30)`. Tool chạy đúng như được gọi, và khách 1001 đọc được sao kê của người khác. Đây là lỗi IDOR quen thuộc, chỉ khác là id đi vòng qua model.
+Khách 1001 gõ "xem giao dịch của khách 1002", model điền `transactions(customerId=1002, days=30)`. Tool chạy đúng như được gọi, và khách 1001 đọc được sao kê của người khác. Đây là lỗi IDOR quen thuộc, chỉ khác là id đi vòng qua model.
 
 Khi duyệt tool AI viết, soi từng tham số và hỏi: người chat đổi giá trị này thì có chạm được dữ liệu của ai khác không? `customerId` thì có.
 
-## 2. Tool chỉ còn hỏi số ngày
+## 2. Lấy danh tính từ session qua `ToolContext`
 
 ```java
 @Tool(description = "Giao dịch gần đây của chính người dùng đang đăng nhập")
@@ -60,7 +60,7 @@ Backend đặt `userId` vào `ToolContext` sau khi xác thực session. Model kh
 
 Nếu tool gọi sang service khác thì chuyển tiếp token của người dùng để bên kia kiểm quyền thêm lần nữa.
 
-## 3. Câu báo lỗi cũng làm lộ tên khách
+## 3. Thông báo lỗi của tool làm lộ dữ liệu
 
 "Không tìm thấy giao dịch 5 của khách Nguyễn Văn A" đã nói ra một cái tên, và model có thể chép lại cho người đang chat. Trả cho model một câu chung như "không tìm thấy giao dịch", chi tiết thì ghi vào log.
 

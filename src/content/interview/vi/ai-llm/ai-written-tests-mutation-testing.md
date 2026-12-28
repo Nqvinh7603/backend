@@ -40,7 +40,7 @@ flowchart TD
 2. Độ phủ dòng không đo chất lượng assert.
 3. Viết test theo đặc tả trước khi AI cài đặt.
 
-## 1. Đơn đúng 500.000 đồng
+## 1. Mutant sống vì thiếu test giá trị biên
 
 Đặc tả nói đơn trên 500.000 đồng thì miễn phí ship, code viết `total > 500_000`. AI viết hai test, một đơn 100.000 và một đơn 600.000. Dòng đó được phủ, cả hai đều xanh.
 
@@ -48,7 +48,7 @@ PIT đổi `>` thành `>=` rồi chạy lại, vẫn xanh. Hai bản chỉ khác
 
 Đọc test của AI còn hay gặp hai kiểu vô dụng: assert lại đúng giá trị mock vừa trả về, và chỉ kiểm rằng không có exception.
 
-## 2. Cho PIT vào build
+## 2. Cấu hình PIT và `mutationThreshold` trong Maven
 
 ```xml
 <plugin>
@@ -59,7 +59,7 @@ PIT đổi `>` thành `>=` rồi chạy lại, vẫn xanh. Hai bản chỉ khác
 
 `mutationThreshold` 70 nghĩa là dưới 70% mutant bị giết thì build đỏ. Test viết bằng JUnit 5 trở lên cần khai thêm dependency `pitest-junit5-plugin` cho plugin này, thiếu nó PIT không chạy được các test đó.
 
-## 3. Test chép lại lỗi của code
+## 3. Viết test từ đặc tả trước code
 
 Agent viết code xong rồi tự viết test thì nó nhìn code để suy ra kết quả mong đợi. Code sai ở biên, test cũng đòi đúng cái sai ấy. Viết các ca Given/When/Then từ đặc tả trước, duyệt xong mới cho AI cài đặt.
 

@@ -41,21 +41,21 @@ flowchart TD
 2. Judge nên khác họ với model trả lời.
 3. Ghim phiên bản model judge.
 
-## 1. Đặt nhãn người cạnh nhãn judge
+## 1. Hiệu chỉnh judge bằng nhãn của người
 
 Mở một bảng tính, mỗi dòng một câu trả lời của bot. Hai người chấm đạt hay trượt, chỗ nào lệch nhau thì bàn lại cho thống nhất. Cột bên cạnh là điểm của judge cho cùng câu đó.
 
 Khớp 70 trên 100 dòng thì đọc 30 dòng lệch. Thường rubric viết mơ hồ, ví dụ "trả lời đầy đủ" mà không nói đầy đủ gồm những gì. Sửa rubric, chấm lại, tới khi qua ngưỡng.
 
-## 2. Ba kiểu chấm lệch hay gặp
+## 2. Ba kiểu thiên vị của LLM-as-judge
 
 - Nương tay với câu do model cùng họ viết. Dùng judge của họ khác.
 - Cho câu dài điểm cao. Viết rubric thành các câu có/không, như "có nêu đúng số tiền không?".
 - Khi so A với B, thích phương án đứng trước. Chấm hai lượt, lượt sau đảo thứ tự.
 
-## 3. Điểm tụt mà prompt không ai sửa
+## 3. Ghim phiên bản model judge
 
-Chuyện này xảy ra khi judge trỏ vào một alias kiểu "latest": nhà cung cấp đổi model phía sau, thước đo đổi theo. Ghim phiên bản cụ thể. Muốn nâng cấp judge thì chạy lại bộ 50–100 câu trước.
+Không ai sửa prompt mà điểm vẫn có thể tụt, khi judge trỏ vào một alias kiểu "latest": nhà cung cấp đổi model phía sau, cách chấm đổi theo. Ghim phiên bản cụ thể. Muốn nâng cấp judge thì chạy lại bộ 50–100 câu trước.
 
 ## Câu hỏi nối tiếp
 

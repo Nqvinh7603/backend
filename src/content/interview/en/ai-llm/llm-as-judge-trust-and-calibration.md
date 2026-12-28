@@ -41,21 +41,21 @@ flowchart TD
 2. The judge should come from another model family.
 3. Pin the judge model version.
 
-## 1. Human labels next to the judge's
+## 1. Calibrate the judge against human labels
 
 Open a spreadsheet with one bot answer per row. Two people mark each pass or fail and settle the rows where they differ. The next column holds the judge's verdict on the same answer.
 
 If 70 of 100 rows match, read the 30 that don't. The rubric is usually vague, for example "answers fully" without saying what full means. Fix it and grade again until you pass the threshold.
 
-## 2. Three ways judges lean
+## 2. Three common biases of LLM-as-judge
 
 - They go easy on answers from their own model family. Use a judge from another one.
 - They score long answers higher. Write the rubric as yes/no questions, such as "does it state the right amount?".
 - Comparing A with B, they favor whichever comes first. Grade twice, with the order swapped the second time.
 
-## 3. Scores drop and nobody touched the prompt
+## 3. Pin the judge model version
 
-This happens when the judge points at an alias like "latest": the provider swaps the model behind it and your yardstick changes. Pin a specific version. To upgrade the judge, run the 50–100 labeled answers through it first.
+Scores can drop without a prompt change when the judge points at an alias like "latest": the provider swaps the model behind it and the grading changes too. Pin a specific version. To upgrade the judge, run the 50–100 labeled answers through it first.
 
 ## Follow-up questions
 

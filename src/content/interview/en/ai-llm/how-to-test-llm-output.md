@@ -41,17 +41,17 @@ flowchart TD
 2. The golden set comes from real logs, reviewed by people.
 3. Run the cheap checks first, the expensive ones last.
 
-## 1. Two summaries, different words, both right
+## 1. Why `assertEquals` doesn't work for LLM output
 
 Given the same complaint email, the model first writes "Customer wants 200,000 back for a missing item", then "An item was missing; the customer requests a 200,000 refund". Whichever one you put in `assertEquals`, the other fails.
 
 So ask different questions of the output: is the amount there, is the reason right, was anything made up? Grade many cases that way and take the rate.
 
-## 2. Collecting the golden set from logs
+## 2. Build the golden set from real logs
 
 Take questions users really sent (mask personal data first), incidents you have had, and a few edge cases. Each case has pass criteria reviewed by a person. Tag them by language, length and question type, because the overall rate can hold steady while the English group alone drops sharply.
 
-## 3. Grading from cheap to expensive
+## 3. Grading order: code, LLM-as-judge, people
 
 1. Code checks that the JSON is valid and required fields are present.
 2. Code compares with a reference: right amount, right order code, no banned words.
