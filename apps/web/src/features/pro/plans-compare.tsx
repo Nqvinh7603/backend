@@ -12,6 +12,7 @@ import { useProStatus } from "./use-pro-status";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
+import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { exerciseTabHref } from "@/features/practice/exercise-tabs";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -22,6 +23,7 @@ import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
+import type { PlanArtId } from "./plan-art";
 import { PlanBoard, PlanSwitch, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
 import { planChangeLine } from "./price-change";
@@ -45,7 +47,7 @@ import "./plans.css";
 
 type Cell = boolean | string;
 // tile: dòng này có một ô trên bảng "gói này mở gì" ở đầu trang (gói mở trọn, hình, nơi tới).
-type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; path: string } };
+type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; art: PlanArtId; path: string } };
 // maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
 type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 
@@ -62,15 +64,15 @@ const MC = MAX_CONTENT;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
 const TILES = {
-  freeQuestions: { from: "free", path: "/interview/" },
-  roadmap: { from: "free", path: "/roadmap/" },
-  sql: { from: "free", path: "/practice/" },
-  deep: { from: "pro", path: "/interview/" },
-  mock: { from: "pro", path: "/interview/mock/" },
-  code: { from: "pro", path: "/practice/" },
-  senior: { from: "max", path: "/interview/" },
-  reviewPr: { from: "max", path: "review-pr" },
-  incident: { from: "max", path: "incident-labs" },
+  freeQuestions: { from: "free", art: "cards", path: "/interview/" },
+  roadmap: { from: "free", art: "route", path: "/roadmap/" },
+  sql: { from: "free", art: "sql", path: "/practice/" },
+  deep: { from: "pro", art: "deep", path: "/interview/" },
+  mock: { from: "pro", art: "mock", path: "/interview/mock/" },
+  code: { from: "pro", art: "run", path: "/practice/" },
+  senior: { from: "max", art: "senior", path: "/interview/" },
+  reviewPr: { from: "max", art: "diff", path: "review-pr" },
+  incident: { from: "max", art: "incident", path: "incident-labs" },
 } as const satisfies Record<string, NonNullable<Row["tile"]>>;
 const TILE_ORDER = Object.values(TILES) as NonNullable<Row["tile"]>[];
 
@@ -495,7 +497,7 @@ function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitc
 }
 
 // Một câu chuyên sâu thật (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
-export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId };
+export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId; art: TopicArtId };
 
 const NO_OFFERS: BannerOffer[] = [];
 
@@ -561,7 +563,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   // Ô của bảng "gói này mở gì" lấy thẳng từ các dòng của bảng so sánh (nhãn + ba ô), xếp theo gói mở trọn.
   const tiles: BoardTile[] = compareGroups(t.groups, t.maxGroup, hasMax || holdsMax)
     .flatMap((group) => group.rows)
-    .flatMap(({ tile, label, cells }) => (tile ? [{ key: label, label, cells, from: tile.from, href: tile.path.startsWith("/") ? localePath(locale, tile.path) : exerciseTabHref(locale, tile.path as "review-pr"), order: TILE_ORDER.indexOf(tile) }] : []))
+    .flatMap(({ tile, label, cells }) => (tile ? [{ key: label, label, cells, from: tile.from, art: tile.art, href: tile.path.startsWith("/") ? localePath(locale, tile.path) : exerciseTabHref(locale, tile.path as "review-pr"), order: TILE_ORDER.indexOf(tile) }] : []))
     .sort((a, b) => a.order - b.order);
 
   return (
@@ -728,6 +730,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                     <LockKeyhole className="size-4" aria-hidden="true" />
                     {LEVEL_LABEL[item.level]}
                   </span>
+                  <TopicArt art={item.art} className="pp-sample-art" />
                 </Link>
               </li>
             ))}

@@ -28,7 +28,7 @@ describe("learning path", () => {
     expect(FIRST_LESSON_PATH).toBe(lessonPath(learnStages[0].lessons[0].slug));
   });
 
-  it("Given the two shortcuts, Then each one opens a real stage", () => {
+  it("Given the three ways in, Then each one opens a real stage", () => {
     for (const entry of ENTRIES) expect(learnStages.map((item) => item.id)).toContain(entry.stage);
   });
 });

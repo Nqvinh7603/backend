@@ -30,8 +30,9 @@ export function pathProgress(stages: StageInfo[], lessons: Lessons): PathProgres
   return { done: all.filter((item) => isDone(item.lesson.slug)).length, total: all.length, next, byStage };
 }
 
-// Hai lối tắt ở trang chủ và Lộ trình: biết Java nhưng chưa làm được web, sắp đi phỏng vấn. Người mới thì vào bài đầu tiên.
+// Ba lối vào ở trang chủ và Lộ trình ("Bạn đang ở đâu?"): chưa biết gì, biết Java nhưng chưa làm được web, sắp đi phỏng vấn.
 export const ENTRIES = [
+  { key: "zero", stage: "java-co-ban" },
   { key: "java", stage: "sql-va-git" },
   { key: "interview", stage: "phong-van" },
 ] as const;

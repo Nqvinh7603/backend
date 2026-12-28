@@ -3,10 +3,11 @@
 import { Check, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
+import { PlanArt, type PlanArtId } from "./plan-art";
 import { TIER_COVERS, type Tier } from "./tier-covers";
 
 // Ô trên bảng: `from` là gói mở trọn; cells là đúng ba ô của bảng so sánh, nên chữ ở đây không bao giờ lệch bảng.
-export type BoardTile = { key: string; label: string; from: Tier; href: string; cells: (boolean | string)[] };
+export type BoardTile = { key: string; label: string; from: Tier; art: PlanArtId; href: string; cells: (boolean | string)[] };
 
 const TEXT = {
   vi: { legend: "Chọn gói để xem giá và những gì gói đó mở", opens: "Mở", locked: "Chưa mở", rows: { free: "Miễn phí", pro: "Pro mở thêm", max: "Pro Max mở thêm" } },
@@ -49,6 +50,7 @@ export function PlanBoard({ locale, tiers, tiles, tier }: { locale: Locale; tier
                   return (
                     <li key={tile.key}>
                       <Link href={tile.href} prefetch={false} className="pb-tile" data-off={isOpen ? undefined : true}>
+                        <PlanArt art={tile.art} className="pb-art" />
                         <span className="pb-label">{tile.label}</span>
                         <span className="pb-value">{typeof cell === "string" ? cell : cell ? text.opens : text.locked}</span>
                       </Link>

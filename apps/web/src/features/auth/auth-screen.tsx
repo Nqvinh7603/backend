@@ -2,12 +2,16 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandBadge } from "@/features/brand/logo";
+import { TechMark, techStyle, type TechArtId } from "@/features/interview/tech-logo";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { localePath, type Locale } from "@/lib/i18n";
 import { authStrings } from "./strings";
 
+// Tám công nghệ có nhiều câu hỏi, cùng bộ logo với ô chủ đề ở trang Phỏng vấn.
+const STACK: TechArtId[] = ["java", "spring", "database", "memory", "distributed", "devops", "kubernetes", "cloud"];
+
 // Khung chung của màn xác thực: form một cột giữa vùng phải; từ lg có thêm một dải thương hiệu tĩnh bên trái
-// (logo, tên site, một câu giá trị, ba lợi ích). Không sơ đồ, không số liệu, không chuyển động.
+// (logo, tên site, một câu giá trị, ba lợi ích, tám logo công nghệ đứng trần). Không sơ đồ, không số liệu, không chuyển động.
 // Dưới lg chỉ còn form, logo nằm trên tiêu đề.
 export function AuthScreen({ locale, title, lead, children, footer, note }: { locale: Locale; title?: string; lead?: string; children: ReactNode; footer?: ReactNode; note?: ReactNode }) {
   const text = authStrings(locale);
@@ -25,6 +29,13 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
               <li key={benefit} className="flex items-start gap-3 text-lead text-muted-foreground">
                 <Check className="mt-1.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 {benefit}
+              </li>
+            ))}
+          </ul>
+          <ul aria-hidden="true" className="mt-12 flex flex-wrap gap-4">
+            {STACK.map((art) => (
+              <li key={art} style={techStyle(art)} className="flex size-10 items-center justify-center dark:rounded-lg dark:bg-[#f1f4f9]">
+                <TechMark art={art} className="size-8" />
               </li>
             ))}
           </ul>

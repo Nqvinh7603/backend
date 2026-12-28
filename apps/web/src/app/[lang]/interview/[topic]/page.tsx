@@ -7,9 +7,12 @@ import { BandRow, BandTitle, HubBand } from "@/components/hub-band";
 import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { artOfGroup, coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic, INTERVIEW_GROUPS, isInterviewGroupId } from "@/features/interview/groups";
 import { getGroup, getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
+import { techStyle } from "@/features/interview/tech-logo";
+import { TopicArt } from "@/features/interview/topic-art";
 import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
 import { notebookForTopic, notebookHref } from "@/features/notebook/catalog";
 import { notebookStrings } from "@/features/notebook/strings";
@@ -70,6 +73,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
   const counts = { junior: 0, mid: 0, senior: 0 };
   for (const item of lead) counts[item.level]++;
   const head = topic ?? group;
+  const art = artOfGroup(group.id);
   // Sổ tay dạy nền cho chủ đề này (chỉ chủ site thấy dải ba bước cho tới khi ra mắt, features/notebook/study-steps.tsx).
   const notebook = topic ? notebookForTopic(topic.id) : undefined;
   const notebookText = notebookStrings(lang);
@@ -86,7 +90,9 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           là các dòng kẻ mảnh nằm thẳng trên nền ô, không thêm thẻ trắng bên trong. */}
       <HubBand
         labelledBy="topic-title"
-        className="topic-head mt-3"
+        data-nb-book={coverOfGroup(group.id)}
+        style={techStyle(art)}
+        className="topic-head mt-3 rounded-3xl border border-border"
         panel={
           lead.length > 0 && (
             <ul aria-label={text.firstQuestions} className="min-w-0 self-center border-y border-border">
@@ -99,7 +105,12 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           )
         }
       >
-        <BandTitle id="topic-title" title={head.title} lead={head.description} />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <BandTitle id="topic-title" title={head.title} lead={head.description} />
+          </div>
+          <TopicArt art={art} className="-mt-1 w-20 shrink-0 @min-[40rem]:w-28" />
+        </div>
         <p className="mt-4 text-ui text-foreground tabular-nums">{(extendedTotal > 0 ? text.coreCounts : text.levelCounts)(lead.length, (["junior", "mid", "senior"] as const).filter((level) => counts[level] > 0).map((level) => `${counts[level]} ${levels[level]}`).join(", "))}</p>
         {extendedTotal > 0 && <p className="mt-1 text-meta text-muted-foreground tabular-nums">{text.extendedMore(extendedTotal)}</p>}
         {lead[0] && (

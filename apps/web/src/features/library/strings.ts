@@ -3,8 +3,9 @@ import type { Locale } from "@/lib/i18n";
 // Chữ của Thư viện bài viết. Để riêng vì chỉ màn này dùng.
 const strings = {
   vi: {
-    lead: "Mỗi bài gỡ một chuyện hay vướng khi làm Java backend, kèm code chạy được. Cần gì thì tìm đúng bài đó, không phải đọc từ đầu.",
-    stats: { posts: "bài viết", hours: "giờ đọc" },
+    lead: "Java backend từ nền tảng tới system design: mỗi bài một chủ đề, đi thẳng vào cơ chế, có ví dụ chạy được.",
+    stats: { posts: "bài viết", topics: "chủ đề", hours: "giờ đọc" },
+    band: { featured: "Bài nổi bật", latest: "Bài mới nhất", read: "Đọc bài" },
     stage: "Chặng lộ trình",
     unit: "bài",
     more: "Lọc thêm",
@@ -35,8 +36,9 @@ const strings = {
     emptyBody: "Thử bỏ bớt bộ lọc hoặc tìm bằng từ khác.",
   },
   en: {
-    lead: "Each post sorts out one thing Java backend work trips over, with code that runs. Look up the one you need; there is no order to follow.",
-    stats: { posts: "posts", hours: "hours of reading" },
+    lead: "Java backend from the fundamentals to system design: one topic per post, straight to the mechanics, with runnable examples.",
+    stats: { posts: "posts", topics: "topics", hours: "hours of reading" },
+    band: { featured: "Featured post", latest: "Latest post", read: "Read it" },
     stage: "Roadmap stage",
     unit: "posts",
     more: "More filters",
