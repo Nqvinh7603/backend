@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`MERGE` là **upsert** trong một câu: có dòng khớp thì `UPDATE`, chưa có thì `INSERT`. Nó **không tự chống hai request chèn cùng lúc**: cần `UNIQUE`, và bắt ORA-00001 để chạy lại.
+`MERGE` là upsert trong một câu: có dòng khớp thì `UPDATE`, chưa có thì `INSERT`. Hai request vẫn có thể cùng chèn, nên cần `UNIQUE` và bắt ORA-00001.
 
 | Lúc | Request A | Request B |
 |---|---|---|
@@ -39,7 +39,9 @@ quiz:
 2. Cột khoá phải có `UNIQUE`.
 3. Bắt lỗi trùng, chạy lại một lần.
 
-## 1. Viết thế nào?
+## 1. Nạp tiền vào ví bằng một câu `MERGE`
+
+User 42 nạp 50.000 đồng. Ví đã có thì cộng vào số dư, chưa có thì tạo dòng mới với 50.000.
 
 ```sql
 MERGE INTO wallet_balance b
@@ -51,7 +53,9 @@ WHEN NOT MATCHED THEN INSERT (user_id, balance) VALUES (s.user_id, s.amount);
 
 Điều kiện `ON` phải nằm trong ngoặc. Không sửa được cột đang dùng trong `ON` (ORA-38104).
 
-## 2. Phía Java xử lý lỗi trùng ra sao?
+## 2. Bắt ORA-00001 rồi chạy lại `MERGE`
+
+`MERGE` chỉ thấy dữ liệu đã commit lúc nó bắt đầu. Hai request cùng nạp khi ví chưa có thì đều đi nhánh `INSERT`, và `UNIQUE` chặn request đến sau. Spring đổi lỗi đó thành `DuplicateKeyException`:
 
 ```java
 try {
@@ -63,12 +67,12 @@ try {
 
 Trong Oracle, câu lệnh lỗi chỉ huỷ chính nó, transaction vẫn dùng tiếp được. PostgreSQL thì cả transaction hỏng, phải chạy lại từ đầu.
 
-## 3. Nguồn có hai dòng cùng khoá?
+## 3. Nguồn có hai dòng cùng khoá gây ORA-30926
 
-`MERGE` từ một bảng import có hai dòng cùng `user_id`: hai dòng nguồn khớp một dòng đích thì ra **ORA-30926**. Gộp nguồn trước bằng `GROUP BY`, hoặc `ROW_NUMBER()` để giữ dòng mới nhất.
+Bảng import có hai dòng cùng `user_id`. Nếu ví đã có, hai dòng nguồn khớp một dòng đích và `MERGE` báo ORA-30926. Nếu ví chưa có, cả hai vào nhánh `INSERT` và ra ORA-00001, chạy lại vẫn lỗi. Gộp nguồn trước bằng `GROUP BY`, hoặc giữ dòng mới nhất bằng `ROW_NUMBER()`.
 
 ## Câu hỏi nối tiếp
 
 - **Khác `INSERT … ON CONFLICT` của PostgreSQL?** `ON CONFLICT` dựa vào unique index, nên hai request cùng lúc vẫn ra một dòng, không lỗi. `MERGE` không có bảo đảm đó.
 - **Chỉ muốn chèn khi chưa có?** Bỏ nhánh `WHEN MATCHED`; `MERGE` chỉ cần một trong hai nhánh.
-- **Bẫy:** "Một câu lệnh thì khỏi lo chạy song song." Một câu chỉ bảo đảm làm hết hoặc không làm gì, không bảo đảm không ai chen vào giữa.
+- **Bẫy:** Một câu lệnh chỉ bảo đảm làm hết hoặc không làm gì. Request khác vẫn chen vào được, và nếu quên `UNIQUE` thì một user có hai ví.

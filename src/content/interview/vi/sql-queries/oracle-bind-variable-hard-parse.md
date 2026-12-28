@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bind variable** là chỗ trống trong câu SQL, giá trị gửi sau: `WHERE id = ?`. Câu không đổi nên Oracle **dùng lại plan** (soft parse). Nối chuỗi thì mỗi giá trị là một câu mới, phân tích từ đầu (**hard parse**).
+Bind variable là chỗ trống trong câu SQL, giá trị gửi riêng: `WHERE id = ?`. Oracle dùng lại plan (soft parse). Nối chuỗi thì mỗi giá trị là một câu mới, phân tích từ đầu (hard parse).
 
 | | Nối chuỗi | Bind variable |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Hard parse tốn CPU.
 3. Java: `PreparedStatement` với `?`.
 
-## 1. Hard parse tốn ở đâu?
+## 1. Nối chuỗi bắt Oracle hard parse từng mã đơn
 
-Oracle kiểm cú pháp, kiểm quyền, rồi chọn plan. Hàng nghìn lần mỗi giây thì CPU đầy, các session tranh nhau **shared pool** (vùng nhớ giữ câu SQL và plan).
+Tra đơn 1001 rồi 1002 bằng câu nối chuỗi dưới đây, Oracle nhận hai câu SQL khác nhau và phải chọn plan hai lần.
 
 ```java
 // Mỗi id là một câu SQL mới
@@ -50,21 +50,21 @@ jdbc.queryForObject("SELECT total FROM orders WHERE id = " + id, BigDecimal.clas
 jdbc.queryForObject("SELECT total FROM orders WHERE id = ?", BigDecimal.class, id);
 ```
 
-JPA và Spring Data dùng bind variable sẵn.
+Hard parse gồm kiểm cú pháp, kiểm quyền rồi chọn plan. Hàng nghìn lần mỗi giây thì CPU đầy, các session tranh nhau shared pool (vùng nhớ giữ câu SQL và plan). JPA và Spring Data dùng bind variable sẵn.
 
-## 2. `IN` với danh sách dài ngắn khác nhau?
+## 2. `IN` dài ngắn khác nhau cũng sinh câu mới
 
-`IN (?, ?)` và `IN (?, ?, ?)` là hai câu khác nhau. Bật `hibernate.query.in_clause_parameter_padding`: Hibernate độn lên 2, 4, 8, 16… tham số, chỉ còn vài câu.
+`IN (?, ?)` và `IN (?, ?, ?)` là hai câu khác nhau. Bật `hibernate.query.in_clause_parameter_padding` thì Hibernate độn lên 2, 4, 8, 16… tham số, nên danh sách 5 và 7 phần tử dùng chung một câu.
 
-## 3. Khi nào bind variable làm chậm?
+## 3. Bind peeking chọn plan theo giá trị đầu tiên
 
-Khi dữ liệu lệch: 95% đơn là `DONE`, 1% là `PENDING`. Oracle chọn plan theo giá trị của lần đầu (bind peeking), nên plan hợp với `DONE` có thể dở với `PENDING`.
+Có 95% đơn là `DONE`, 1% là `PENDING`. Lần đầu truyền `DONE`, Oracle chọn đọc cả bảng. Lần sau truyền `PENDING` có thể vẫn dùng plan đó, dù index nhanh hơn.
 
-Thấy lệch nhiều thì Oracle tự giữ thêm plan. Cột ít giá trị thì viết thẳng `status = 'PENDING'` cũng ổn.
+Số dòng lệch nhiều thì Oracle giữ thêm plan. Cột ít giá trị thì viết thẳng `status = 'PENDING'` cũng được.
 
 ## Câu hỏi nối tiếp
 
 - **Tìm câu bị nối chuỗi?** Gộp `v$sql` theo `force_matching_signature`: chung chữ ký là cùng một câu, khác giá trị.
-- **`CURSOR_SHARING = FORCE` thì sao?** Chữa cháy: Oracle tự đổi giá trị thành bind, nhưng SQL injection vẫn còn.
+- **`CURSOR_SHARING = FORCE` thì sao?** Giải pháp tạm: Oracle tự đổi giá trị thành bind, nhưng SQL injection vẫn còn.
 - **`IN` quá 1.000 phần tử?** Trước 23ai báo ORA-01795. Chia lô, hoặc đổ vào bảng tạm rồi join.
-- **Bẫy:** "Dùng `PreparedStatement` là an toàn." Nối chuỗi trước rồi mới `prepareStatement` thì không có gì được bind.
+- **Bẫy:** Nối giá trị vào chuỗi rồi mới gọi `prepareStatement` thì không có gì được bind, SQL injection vẫn còn.

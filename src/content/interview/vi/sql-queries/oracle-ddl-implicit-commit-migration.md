@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Trong Oracle, **mỗi câu DDL tự `COMMIT` trước và sau khi chạy**. Câu thứ ba lỗi thì hai câu trước đã lưu hẳn. Nên **mỗi file migration một câu DDL**.
+Trong Oracle, mỗi câu DDL tự `COMMIT` trước và sau khi chạy. Câu thứ ba lỗi thì hai câu trước đã lưu hẳn. Vì vậy mỗi file migration chỉ nên có một câu DDL.
 
 ```mermaid
 flowchart TD
@@ -33,11 +33,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. DDL commit luôn phần DML đang mở trước nó.
+1. DDL commit luôn DML đang mở.
 2. Mỗi file một câu DDL.
-3. Lỗi thì dọn tay, rồi mới `flyway repair`.
+3. Dọn tay, rồi mới `flyway repair`.
 
-## 1. Commit ngầm xảy ra lúc nào?
+## 1. `ALTER TABLE` commit luôn `UPDATE` đứng trước
+
+Chạy ba câu này trong cùng một session, `ROLLBACK` ở cuối không trả lại dòng nào:
 
 ```sql
 UPDATE account SET status = 'ACTIVE';              -- chưa commit
@@ -45,26 +47,26 @@ ALTER TABLE account ADD (tier VARCHAR2(10 CHAR));  -- commit UPDATE, chạy, com
 ROLLBACK;                                          -- không trả lại gì
 ```
 
-Câu DDL đúng cú pháp mà lỗi lúc chạy (cột đã có, tên index trùng) thì lần commit phía trước vẫn xảy ra. `TRUNCATE` cũng là DDL.
+Câu DDL đúng cú pháp nhưng lỗi lúc chạy, ví dụ cột đã có hay trùng tên index, vẫn commit phần trước nó. `TRUNCATE` cũng là DDL, chạy xong thì không rollback được.
 
-## 2. Flyway báo lỗi giữa chừng thì làm gì?
+## 2. Dọn phần đã chạy trước khi gọi `flyway repair`
 
-Flyway ghi migration đó là **failed** và từ chối chạy tiếp.
+Flyway ghi migration đó là failed trong bảng lịch sử và từ chối chạy tiếp. Cách xử lý:
 
-1. Bỏ tay phần đã chạy: `DROP COLUMN`, `DROP INDEX`.
-2. `flyway repair` để xoá dòng failed khỏi bảng lịch sử.
-3. Sửa script, chạy lại `migrate`.
+1. Xem câu nào đã chạy, gỡ bằng `DROP COLUMN`, `DROP INDEX`.
+2. Chạy `flyway repair` để xoá dòng failed khỏi bảng lịch sử.
+3. Sửa script rồi chạy lại `migrate`.
 
-`repair` chỉ sửa bảng lịch sử. Bảng, cột, index đã tạo vẫn nằm đó.
+`repair` không gỡ cột hay index đã tạo, nên bỏ qua bước 1 thì lần `migrate` sau báo cột đã tồn tại.
 
-## 3. Viết script thế nào cho đỡ khổ?
+## 3. Tách mỗi câu DDL ra một file
 
-- **Một file, một câu DDL.** Lỗi thì biết chắc chỉ câu đó chưa xong.
-- **Tách DML ra file riêng.** Sửa dữ liệu lỗi thì còn rollback được.
-- **Viết cho chạy lại được.** Oracle 23ai có `CREATE TABLE IF NOT EXISTS`. Bản cũ hơn thì tra `user_tab_columns` trước.
+File chỉ có một câu DDL mà lỗi thì bạn biết chắc câu nào chưa xong. Câu `UPDATE` để ở file riêng thì vẫn rollback được.
+
+Script cũng nên chạy lại được. Oracle 23ai có `CREATE TABLE IF NOT EXISTS`; bản cũ hơn thì tra `user_tables` và `user_tab_columns` trước khi tạo.
 
 ## Câu hỏi nối tiếp
 
 - **PostgreSQL và MySQL thì sao?** PostgreSQL cho DDL vào transaction, lỗi là bỏ hết, trừ vài câu như `CREATE INDEX CONCURRENTLY`. MySQL commit ngầm giống Oracle.
-- **Đổi cột lúc bản cũ còn chạy?** Thêm cột mới, ghi cả hai, chuyển đọc, rồi mới bỏ cột cũ.
-- **Bẫy:** "Có `@Transactional` bọc ngoài thì an toàn." Gọi `TRUNCATE` trong method đó là commit luôn mọi thứ đã ghi trước nó.
+- **Đổi cột lúc bản cũ còn chạy?** Thêm cột mới, ghi cả hai, chuyển đọc, rồi mới bỏ cột cũ. Mỗi bước một lần deploy.
+- **Bẫy:** `@Transactional` không ngăn được commit ngầm. Gọi `TRUNCATE` trong method đó thì mọi thứ đã ghi trước nó được commit, có exception cũng không rollback được.

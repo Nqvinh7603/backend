@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Oracle có **`READ COMMITTED`** (mặc định), **`SERIALIZABLE`** và `READ ONLY`. Đọc và ghi không chặn nhau nhờ bản cũ trong **undo**. Câu chạy quá lâu, bản cũ bị ghi đè thì ra **ORA-01555: snapshot too old**.
+Oracle có `READ COMMITTED` (mặc định), `SERIALIZABLE` và `READ ONLY`. Đọc và ghi không chặn nhau nhờ bản cũ trong undo. Bản cũ bị ghi đè thì ra ORA-01555: snapshot too old.
 
 | Mức | Thấy dữ liệu của lúc | Phải chịu |
 |---|---|---|
@@ -38,7 +38,9 @@ Oracle có **`READ COMMITTED`** (mặc định), **`SERIALIZABLE`** và `READ ON
 2. Không có `REPEATABLE READ`.
 3. ORA-01555 là mất bản cũ, dữ liệu vẫn nguyên.
 
-## 1. Vì sao ra ORA-01555?
+## 1. ORA-01555 xảy ra khi undo đã ghi đè bản cũ
+
+Báo cáo bắt đầu lúc 09:00 nên phải thấy đơn 7 của lúc đó, dù app đã sửa nó lúc 09:10. Oracle dựng lại bản cũ từ undo, mà undo có hạn.
 
 ```mermaid
 sequenceDiagram
@@ -55,12 +57,12 @@ sequenceDiagram
 Sửa theo thứ tự:
 
 1. Rút ngắn báo cáo: thêm index, chia theo ngày.
-2. Đừng vừa duyệt cursor vừa `COMMIT`: job tự ghi đè undo mà nó sắp cần.
-3. Tăng undo và `UNDO_RETENTION`. Oracle chỉ cố giữ, không cam kết.
+2. Đừng vừa duyệt cursor vừa `COMMIT`: job tự ghi đè undo nó sắp cần.
+3. Tăng undo và `UNDO_RETENTION`. Oracle không cam kết giữ đủ.
 
-## 2. Spring đặt `REPEATABLE_READ` thì sao?
+## 2. Spring đặt `REPEATABLE_READ` thì driver báo ORA-17030
 
-Driver Oracle từ chối (ORA-17030). Cần hai lần đọc khớp nhau thì dùng `SERIALIZABLE` và chuẩn bị chạy lại:
+Cần hai lần đọc khớp nhau thì dùng `SERIALIZABLE` và chuẩn bị chạy lại:
 
 ```java
 @Transactional(isolation = Isolation.SERIALIZABLE)
@@ -68,14 +70,16 @@ public void closeDay(LocalDate day) { /* đọc tổng, ghi sổ */ }
 // Nơi gọi: gặp ORA-08177 thì gọi lại cả method, tối đa vài lần
 ```
 
-ORA-08177 ra khi bạn sửa một dòng mà người khác đã sửa và commit sau lúc transaction bắt đầu.
+ORA-08177 ra khi bạn sửa dòng mà người khác đã sửa và commit sau lúc transaction bắt đầu.
 
-## 3. `SERIALIZABLE` chặn được gì?
+## 3. `SERIALIZABLE` vẫn để lọt write skew
 
-Cả transaction nhìn một bản dữ liệu cố định. Hai transaction cùng đọc một chỗ rồi sửa **hai dòng khác nhau** thì vẫn qua cả hai (write skew). Chặn bằng `SELECT … FOR UPDATE` trên một dòng chung.
+Mỗi ca phải còn ít nhất một người trực. Hai transaction đều đếm hai người, mỗi bên cho một người nghỉ. Chúng sửa hai dòng khác nhau nên đều commit, và ca đó trống.
+
+Để chặn, cho cả hai cùng `UPDATE` dòng của ca trực. Bên đến sau nhận ORA-08177.
 
 ## Câu hỏi nối tiếp
 
-- **PostgreSQL có lỗi này không?** Bản cũ nằm ngay trong bảng, chờ `VACUUM` dọn. Transaction dài thì bảng phình, không mất bản cũ.
+- **PostgreSQL có lỗi này không?** Không. Bản cũ nằm trong bảng chờ `VACUUM`, transaction dài thì bảng phình.
 - **`readOnly = true` của Spring đủ chưa?** Mặc định chỉ là gợi ý. Bật `enforceReadOnly` ở `JdbcTransactionManager` thì mới gửi `SET TRANSACTION READ ONLY`.
-- **Bẫy:** "Để `SERIALIZABLE` cho chắc." Write skew vẫn lọt, và nơi gọi phải viết thêm phần chạy lại.
+- **Bẫy:** Đặt `SERIALIZABLE` khắp nơi thì write skew vẫn lọt, chỗ nào quên chạy lại thì người dùng nhận lỗi.

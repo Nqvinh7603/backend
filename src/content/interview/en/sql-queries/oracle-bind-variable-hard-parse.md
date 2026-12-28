@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **bind variable** is a placeholder in the SQL, with the value sent separately: `WHERE id = ?`. The text never changes, so Oracle **reuses the plan** (soft parse). With concatenation every value is a new query, analysed from scratch (**hard parse**).
+A bind variable is a placeholder in the SQL, with the value sent separately: `WHERE id = ?`. Oracle reuses the plan (soft parse). With concatenation every value is a new query, analysed from scratch (hard parse).
 
 | | Concatenated | Bind variable |
 |---|---|---|
@@ -38,9 +38,9 @@ A **bind variable** is a placeholder in the SQL, with the value sent separately:
 2. Hard parsing costs CPU.
 3. In Java: `PreparedStatement` with `?`.
 
-## 1. What makes a hard parse expensive?
+## 1. Concatenation forces a hard parse per order id
 
-Oracle checks syntax and privileges, then picks a plan. Thousands of times a second, that fills the CPU and sessions fight over the **shared pool** (the memory that holds queries and plans).
+Look up order 1001 and then 1002 with the concatenated version below, and Oracle receives two different SQL texts. The plan from the first is no use to the second.
 
 ```java
 // Every id is a new SQL text
@@ -50,21 +50,21 @@ jdbc.queryForObject("SELECT total FROM orders WHERE id = " + id, BigDecimal.clas
 jdbc.queryForObject("SELECT total FROM orders WHERE id = ?", BigDecimal.class, id);
 ```
 
-JPA and Spring Data already use bind variables.
+In a hard parse Oracle checks syntax, checks privileges and picks a plan. Thousands of those a second fill the CPU, and sessions fight over the shared pool, the memory that holds queries and plans. JPA and Spring Data already use bind variables.
 
-## 2. What about `IN` lists of different lengths?
+## 2. `IN` lists of different lengths are new queries too
 
-`IN (?, ?)` and `IN (?, ?, ?)` are two queries. Turn on `hibernate.query.in_clause_parameter_padding`: Hibernate pads to 2, 4, 8, 16… parameters, which leaves a few queries.
+`IN (?, ?)` and `IN (?, ?, ?)` are two queries even though both use binds. With `hibernate.query.in_clause_parameter_padding` on, Hibernate pads the list to 2, 4, 8, 16… parameters, so a list of 5 and a list of 7 share the query with 8.
 
-## 3. When does a bind variable make things slower?
+## 3. Bind peeking picks the plan from the first value
 
-When data is uneven: 95% of orders are `DONE`, 1% are `PENDING`. Oracle picks the plan from the first value it sees (bind peeking), so a plan that suits `DONE` can be poor for `PENDING`.
+Say 95% of orders are `DONE` and 1% are `PENDING`. The first run passes `DONE`, so Oracle chooses to read the whole table. A later run with `PENDING` may get the same plan, although an index would be faster.
 
-When row counts differ a lot, Oracle keeps extra plans. For a column with few values, writing `status = 'PENDING'` directly is fine too.
+When row counts differ a lot, Oracle keeps extra plans (adaptive cursor sharing). For a column with few values, writing `status = 'PENDING'` directly is fine too.
 
 ## Follow-up questions
 
 - **How do you find concatenated queries?** Group `v$sql` by `force_matching_signature`: one signature means the same query with different values.
-- **What about `CURSOR_SHARING = FORCE`?** First aid: Oracle turns the values into binds, but SQL injection is still there.
+- **What about `CURSOR_SHARING = FORCE`?** It is a stopgap: Oracle turns the values into binds, but SQL injection is still possible.
 - **`IN` with more than 1,000 items?** Before 23ai it fails with ORA-01795. Use batches, or a temporary table and a join.
-- **Trap:** "We use `PreparedStatement`, so we are safe." If the string is concatenated before `prepareStatement`, nothing is bound.
+- **Trap:** If the value is concatenated before `prepareStatement` is called, nothing is bound and SQL injection is still possible.

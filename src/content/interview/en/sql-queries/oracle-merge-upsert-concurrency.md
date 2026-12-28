@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`MERGE` is an **upsert** in one statement: `UPDATE` when a row matches, `INSERT` when none does. It **does not protect you from two inserts at once**: you need `UNIQUE`, and you catch ORA-00001 and run it again.
+`MERGE` is an upsert in one statement: `UPDATE` when a row matches, `INSERT` when none does. Two requests can still both insert, so you need `UNIQUE` and a catch for ORA-00001.
 
 | Step | Request A | Request B |
 |---|---|---|
@@ -39,7 +39,9 @@ quiz:
 2. The key column must be `UNIQUE`.
 3. Catch the duplicate error, run once more.
 
-## 1. How do you write it?
+## 1. Topping up a wallet with one `MERGE`
+
+User 42 adds 50,000 to a wallet. If the wallet exists the amount goes onto its balance; if not, a new row starts at 50,000.
 
 ```sql
 MERGE INTO wallet_balance b
@@ -49,9 +51,11 @@ WHEN MATCHED THEN UPDATE SET b.balance = b.balance + s.amount
 WHEN NOT MATCHED THEN INSERT (user_id, balance) VALUES (s.user_id, s.amount);
 ```
 
-The `ON` condition must be in parentheses. You cannot update a column used in `ON` (ORA-38104).
+The `ON` condition must be in parentheses. A column used in `ON` can't be changed in the `UPDATE` branch (ORA-38104).
 
-## 2. How does Java handle the duplicate?
+## 2. Catch ORA-00001 and run the `MERGE` again
+
+`MERGE` only sees data committed when it starts. When two requests top up a wallet that doesn't exist yet, both take the `INSERT` branch and `UNIQUE` stops the later one. Spring turns that error into `DuplicateKeyException`:
 
 ```java
 try {
@@ -63,12 +67,12 @@ try {
 
 In Oracle a failed statement only undoes itself, and the transaction can go on. In PostgreSQL the whole transaction is broken and must start over.
 
-## 3. What if the source has the same key twice?
+## 3. Two source rows with one key raise ORA-30926
 
-`MERGE` from an import table with two rows for one `user_id`: two source rows match one target row, and you get **ORA-30926**. Group the source first with `GROUP BY`, or keep the newest row with `ROW_NUMBER()`.
+An import table has two rows for the same `user_id`, and that wallet already exists. Two source rows match one target row, so `MERGE` fails with ORA-30926. If the wallet doesn't exist, both rows take the `INSERT` branch and you get ORA-00001, which a retry won't fix. Group the source first with `GROUP BY`, or keep the newest row with `ROW_NUMBER()`.
 
 ## Follow-up questions
 
 - **How is PostgreSQL's `INSERT … ON CONFLICT` different?** `ON CONFLICT` relies on the unique index, so two requests at once still end with one row and no error. `MERGE` gives no such guarantee.
 - **Only insert when missing?** Leave out `WHEN MATCHED`; `MERGE` needs just one of the two branches.
-- **Trap:** "It is one statement, so concurrency is not a problem." One statement means all or nothing. It does not mean nobody gets in between.
+- **Trap:** A single statement only promises all or nothing. Another request can still get in between, and without `UNIQUE` one user ends up with two wallets.

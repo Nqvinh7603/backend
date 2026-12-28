@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`ROWNUM` **numbers rows as they come out, before `ORDER BY`**. The query above cuts some 10 rows and then sorts them. Since Oracle 12c, write **`ORDER BY … FETCH FIRST 10 ROWS ONLY`**.
+`ROWNUM` numbers rows as they come out, before `ORDER BY`, so the query above takes some 10 rows and then sorts them. Since Oracle 12c, write `ORDER BY … FETCH FIRST 10 ROWS ONLY`.
 
 | | `ROWNUM` in the same query | `FETCH FIRST` |
 |---|---|---|
@@ -38,15 +38,19 @@ quiz:
 2. Sort in a subquery, cut outside.
 3. From 12c: `OFFSET … FETCH NEXT`.
 
-## 1. Why does `ROWNUM > 10` return nothing?
+## 1. `ROWNUM > 10` always returns 0 rows
 
-The first row gets number 1, fails `> 10` and is dropped. The next row gets number 1 again. No row ever reaches 11.
+Even with a million orders in the table, this query finds nothing:
 
 ```sql
 SELECT * FROM orders WHERE ROWNUM > 10;   -- always 0 rows
 ```
 
-## 2. What is the right way?
+Oracle numbers each row as it comes out. The first row gets number 1, fails `> 10` and is dropped, and the next row gets number 1 again. No row ever reaches 11.
+
+The same numbering is what breaks `ROWNUM <= 10` with `ORDER BY`: Oracle stops after the first 10 rows it meets, and only then sorts those 10.
+
+## 2. Paging with `OFFSET … FETCH` or a subquery
 
 ```sql
 -- 12c and later: page 3, 10 rows a page
@@ -62,14 +66,14 @@ SELECT * FROM (
 ) WHERE rn > 20;
 ```
 
-Add `id` to `ORDER BY` so two orders with the same time do not jump between pages.
+On older versions the innermost subquery sorts first, so the `ROWNUM` outside it numbers rows in the right order. Add `id` to `ORDER BY` so two orders with the same time don't swap between pages.
 
-## 3. Does Spring Data handle it?
+## 3. Hibernate writes the paging, hand-written SQL doesn't
 
-Yes. With a `Pageable`, Hibernate writes `offset ? rows fetch next ? rows only`. In MyBatis, views and hand-written reports, getting it right is up to you.
+Pass a `Pageable` to a Spring Data JPA repository and Hibernate generates `offset ? rows fetch next ? rows only`. In MyBatis, views and hand-written reports it is up to you, so search for `ROWNUM` there first.
 
 ## Follow-up questions
 
 - **Page 5,000 is slow?** `OFFSET` still walks every row it skips. Switch to [keyset](https://steelreed.com/en/interview/sql-queries/offset-vs-keyset-pagination/): remember `created_at` and `id` of the last row.
 - **Keep the orders that tie with the 10th?** `FETCH FIRST 10 ROWS WITH TIES`, and it needs an `ORDER BY`.
-- **Trap:** combining `OFFSET` with `FOR UPDATE` to split work between workers. Oracle does not allow it; use `FOR UPDATE SKIP LOCKED`.
+- **Trap:** Combine `OFFSET` with `FOR UPDATE` to split work between workers and Oracle raises an error. Use `FOR UPDATE SKIP LOCKED`.
