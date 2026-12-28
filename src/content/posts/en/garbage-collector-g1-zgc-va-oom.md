@@ -1,6 +1,6 @@
 ---
 title: "Garbage collection in the JVM: G1, ZGC, reading GC logs and diagnosing OutOfMemoryError"
-description: "Why a Java app freezes for hundreds of milliseconds or dies with OutOfMemoryError while the heap looks free; how the GC decides what is garbage, choosing Serial, Parallel, G1, ZGC or Shenandoah on JDK 25 with measurements, reading GC logs, the six kinds of OOM, finding memory leaks in production and reviewing AI-proposed JVM flags."
+description: "The heap goes from 2 GB to 4 GB and the pod still dies, only 8 hours later. How to read a GC log to tell whether there is a leak, find the code that is holding the data, and know when moving from G1 to ZGC is worth it."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -11,20 +11,7 @@ tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  ROOT["GC root"] --> LIVE["Still reachable: kept"]
-  ROOT -.-x DEAD["No path left: garbage"]
-  LIVE -->|"held forever, not needed"| LEAK["Leak → OutOfMemoryError"]
-```
-
-- Garbage is any object with no path from a **GC root**; reference cycles don't save it.
-- Most objects die young, so the heap splits into Eden → Survivor → Old; young collections are cheap, old ones expensive.
-- G1 (the default) aims for ~200 ms pauses; ZGC (generational-only in JDK 25) pauses under 1 ms and uses more CPU.
-- Each kind of OOM names one exhausted memory area; a pod's `OOMKilled` is not a Java OOM.
-- Raising `-Xmx` to "fix" a leak only makes the app die later; enable `-XX:+HeapDumpOnOutOfMemoryError`.
-
-**Read on if:** p99 spikes on a schedule, pods get `OOMKilled` or throw `OutOfMemoryError`, or you're about to apply JVM flags an AI suggested.
+A garbage collector only removes objects that nothing points to, so an unbounded cache keeps growing no matter how much heap you give it. Watch the heap level right after each collection: if it climbs for hours, it is almost certainly a leak. Take a heap dump to see who is holding the data before you think about changing collectors.
 :::
 
 ::::sheet
@@ -101,36 +88,46 @@ flowchart TD
 - Confusing a container's `OOMKilled` with the JVM's `OutOfMemoryError`.
 ::::
 
-## 1. The problem
+An ordering API has a p99 of 120 ms, but about every 40 minutes it jumps to 900 ms. After 6 hours the pod dies with `OutOfMemoryError: Java heap space`. The team raises `-Xmx` from 2g to 4g and goes home. The pod still dies, this time after 14 hours.
 
-An ordering API has a p99 of 120 ms that jumps to 900 ms every 40 minutes. Heap **after GC** grows from 600 MB to 1.7 GB over 6 hours, then the pod dies with `OutOfMemoryError: Java heap space`. Raising `-Xmx` from 2g to 4g: the pod still dies, after 14 hours.
+If more memory only buys more time, something is piling up. On the graph, the heap level right after each collection goes from 600 MB to 1.7 GB over those 6 hours, while the request rate stays flat.
 
-## 2. Key idea
+## The JVM keeps whatever it can still reach
 
-The JVM doesn't count references: it walks from the GC roots (local variables, `static` fields, live threads), marks everything reachable, and the rest is garbage. The tracing and copying done while the app is stopped (**stop-the-world**) is the latency spike, and it scales with **live data**, not with the amount of garbage.
+The JVM cleans up by looking for what is still in use. It starts from a few places that are certainly alive, called GC roots: local variables of running threads, `static` fields, the threads themselves. From there it follows every reference. Anything it can't reach is dropped, even two objects that point at each other.
 
-A Java **leak** means **still holding a reference**: a `static Map` used as an unbounded cache, listeners never removed, a `ThreadLocal` never `remove()`d on a pool thread. The sign: heap after GC keeps growing under steady load.
+It has no idea whether you still need an object. If a `static Map` serves as a cache and entries are added but never removed, every entry can still be reached. That is what a memory leak is in Java: data that has done its job but is still held by someone.
 
-| Collector | Use when | Don't use when |
-| --- | --- | --- |
-| Parallel | batch, ETL: maximum throughput | users are waiting |
-| G1 (default) | most web services, heaps from a few GB to tens of GB | pauses of tens of ms already show in p99 |
-| ZGC | pauses show in p99, large heaps, 10–20% spare CPU | few cores, CPU already busy |
+The jump to 900 ms has the same root. While cleaning, the collector has to stop the app for a while (stop-the-world) to trace and copy the live objects. The length of the stop follows the amount of live data, so the more piles up, the longer each stop gets.
 
-Measured on JDK 25 (120 MB live data, 512 MB heap): longest G1 pause 33 ms, ZGC 0.006 ms.
+Most objects die very early, so new ones go into a young area that is cleaned often and quickly. Those that survive several rounds move to the old area, where cleaning costs much more. That is where leaks live.
 
-### 2.1 Which area does an OOM name?
+## Reading one line of GC log
 
-Read the text **after the colon** first.
+Turn the log on with `-Xlog:gc*` and each collection writes a line like this:
 
-- `Java heap space`: a leak, or loading too much at once (unpaginated queries).
-- `Metaspace`: unbounded dynamic class generation, a ClassLoader leak on redeploy.
-- `Cannot reserve N bytes of direct buffer memory`: Netty or NIO holding direct buffers.
-- `OOMKilled` (exit code 137) is different: the kernel kills the process because **total RSS** exceeds the limit; no stack trace, no heap dump.
+```text
+[0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
+```
 
-## 3. In Java
+There were 219 MB before, 147 MB after, the heap has currently claimed 512 MB from the machine, and the app stopped for 30.6 ms. The number to follow is the middle one. A heap that fills up and drops back to the same level is normal. If the level after collection creeps up every hour under the same load, go looking for a leak. `Pause Full` lines every few minutes mean you are close to the edge.
 
-Few flags, a heap dump on death, a GC log to read later.
+## Finding who holds it
+
+1. Run `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart. A class whose object count keeps rising is a suspect.
+2. Take one instance out of the load balancer and run `jcmd <pid> GC.heap_dump /dumps/app.hprof`. The app freezes for anything from a few seconds to a few tens of seconds.
+3. Open the file in Eclipse MAT, go to Dominator Tree and sort by retained size, which is how much memory would come back if that object disappeared.
+4. Pick the biggest one and look at Path to GC Roots. You will read a chain such as `static CACHE → HashMap → 2 million entries`.
+
+For a cache, switch to Caffeine with a `maximumSize` and an expiry. A heap dump contains real customer data, tokens included, so delete it when you are done.
+
+## Only then choose a collector
+
+If the leak is gone and p99 still suffers from the pauses, changing the collector is worth considering. The default is G1, which aims for pauses of about 200 ms and suits most web services. ZGC does almost all of its work alongside the app: measured on JDK 25 with 120 MB of live data and a 512 MB heap, the longest pause was 33 ms for G1 and 0.006 ms for ZGC. In return it uses more CPU, so keep 10–20% spare. With few cores or a busy CPU, stay on G1.
+
+There is one common surprise. Before JDK 27, a JVM that saw fewer than 2 CPUs or less than about 1.8 GB of memory picked Serial by itself, a collector that runs on one thread. Your small pod may be running Serial without anyone knowing. Write `-XX:+UseG1GC` and you don't have to guess.
+
+These are the flags I use for an ordinary service:
 
 ```bash
 java -XX:MaxRAMPercentage=75 \
@@ -139,41 +136,19 @@ java -XX:MaxRAMPercentage=75 \
      -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps \
      -XX:+ExitOnOutOfMemoryError \
      -jar app.jar
-
-# One G1 log line: pause type, heap before->after(committed), pause time
-# [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-`MaxRAMPercentage` leaves ~25% for off-heap memory. Other languages: Go tunes with `GOGC` and `GOMEMLIMIT` and inspects heaps with `pprof`; Node.js has `--max-old-space-size` and heap snapshots.
+The heap takes 75% of the pod's limit and the rest is left for everything outside it. When memory runs out, the JVM writes a heap dump and exits, because a JVM that has hit an OOM shouldn't be trusted any more.
 
-::::deep[Finding a leak with a heap dump]
-1. **Confirm**: heap after GC grows over hours under steady load. High usage that returns to the same level after GC is not a leak.
-2. **Quick look**: `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart; classes whose instance count grows are suspects.
-3. **Heap dump**: `jcmd <pid> GC.heap_dump /dumps/app.hprof` from an instance taken out of the load balancer (it pauses the app for seconds to tens of seconds).
-4. **Analyse**: MAT → Dominator Tree. **Retained size** is what would be freed if that object went away. Pick the biggest → Path to GC Roots to see what holds it, e.g. `static CACHE → HashMap → 2 million entries`.
-5. **Fix and prove**: bounded caches (Caffeine `maximumSize`, TTL), remove listeners; run a soak test for hours and check old-after-GC stays flat.
+## Read the words after the colon
 
-Heap dumps **contain real data** (tokens, customer details): encrypt them and delete them when done.
-::::
+An `OutOfMemoryError` may have nothing to do with the heap. `Metaspace` means too many classes, often after [redeploying many times on the same server](https://steelreed.com/en/posts/jvm-vung-nho-va-classloader/). `direct buffer memory` means buffers outside the heap, from Netty or NIO. If the pod says `OOMKilled`, the kernel stopped the process because total memory went over the limit. There is no heap dump to look at, and that has [a post of its own](https://steelreed.com/en/posts/bo-nho-ao-page-cache-va-jvm/).
 
-## 4. Working with AI
+## Exercises
 
-AI often suggests JVM flags copied from old blogs: check each against the JDK version and the pod limit.
+### Exercise 1: Flags for a 2 GiB pod
 
-**Hand to AI:** summarising GC logs, diffing two `GC.class_histogram` runs, soak tests.
-
-**Check in AI-written code:**
-
-- [ ] No removed, deprecated or redundant flags: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
-- [ ] Heap plus off-heap stays below the pod limit; use `MaxRAMPercentage`.
-- [ ] `HeapDumpPath` points at a writable volume, alongside `ExitOnOutOfMemoryError`.
-- [ ] A collector change comes with before/after numbers (p99, CPU, throughput).
-
-## 5. Exercises
-
-### Exercise 1: Review a JVM config
-
-Pod limit 2 GiB, JDK 25. The AI wrote the flags below, saying "tuned for a 2 GiB container, low pauses, heap dumps on". Find the bugs and fix them.
+The pod has a 2 GiB limit and runs JDK 25. An AI gives you these flags and writes "tuned for a 2 GiB container, low pauses, heap dumps on". Which flags will cause trouble, which are useless, and what is missing?
 
 ```bash
 java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
@@ -182,32 +157,28 @@ java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
 ```
 
 ::::deep[Solution to Exercise 1]
-- `-Xmx2g` equals the limit: heap plus metaspace, thread stacks and direct buffers exceed 2 GiB and the pod is `OOMKilled` with no heap dump. Use `-XX:MaxRAMPercentage=75`.
-- `-Xmn512m` stops G1 from resizing the young generation, so `MaxGCPauseMillis=50` can't be met; drop `-Xmn`.
-- `-XX:+ZGenerational` is pointless (this is G1, and the flag is obsolete since JDK 24); `-XX:+PrintGCDetails` is deprecated (the JVM warns and maps it to `-Xlog:gc*`); write `-Xlog:gc*` with a file.
-- Missing a `HeapDumpPath` on a writable volume (the dump is lost when the pod restarts) and `-XX:+ExitOnOutOfMemoryError`.
-- Proof: load test with a 2 GiB limit, compare RSS (`kubectl top pod`) to the limit and p99 pauses before/after.
+The most dangerous one is `-Xmx2g`, exactly the pod's limit. Add anything outside the heap and it goes over, the pod is `OOMKilled`, and the heap dump is never written. Use `-XX:MaxRAMPercentage=75`.
+
+`-Xmn512m` fixes the size of the young area, while G1 needs to resize it to meet the 50 ms target. Remove it.
+
+`-XX:+ZGenerational` is a ZGC flag and means nothing next to G1. It was retired in JDK 24, and on JDK 27 the JVM won't even start: `Unrecognized VM option 'ZGenerational'`. `-XX:+PrintGCDetails` still works but prints a warning; write `-Xlog:gc*` with a file.
+
+What is missing is a `HeapDumpPath` on a volume, because otherwise the dump disappears with the pod, and `-XX:+ExitOnOutOfMemoryError`.
+
+After the changes, run a load test in a 2 GiB pod, compare the memory in `kubectl top pod` with the limit, and compare p99 before and after.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: The exchange rate cache
 
-After deploying an "in-memory exchange rate cache", old-after-GC grows from 500 MB to 1.6 GB in 5 hours under steady load. The G1 log shows `Pause Full` every 3 minutes; `java.util.HashMap$Node` in the histogram grows from 1.2 to 1.9 million in 10 minutes. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+After a release with an "in-memory exchange rate cache", the heap after collection goes from 500 MB to 1.6 GB in 5 hours under steady load. The log has a `Pause Full` every 3 minutes. `java.util.HashMap$Node` in the histogram goes from 1.2 to 1.9 million in 10 minutes. What do you do in the first 15 minutes, in what order, and what do you fix afterwards?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** a memory leak (heap after GC grows steadily under steady load); the suspect is the new cache's unbounded map.
-- **15 minutes:** take a heap dump from an instance pulled out of the load balancer, then roll back to save traffic. Don't raise `-Xmx`: it only delays the crash.
-- **Root fix:** MAT → Dominator Tree → Path to GC Roots confirms a `static` map holds the entries. Replace it with Caffeine using `maximumSize` and a TTL, soak test for hours, and alert when old-after-GC exceeds 70% of the heap.
+Everything points to the new cache. Take the heap dump first, from an instance that is out of the load balancer, and roll back after that. Do it the other way round and the evidence dies with the old process. Don't raise `-Xmx`; it only moves the crash into the night.
+
+Then open the dump, and Path to GC Roots will show a `static` map holding the entries. Look at the keys while you are there: there are only a few hundred currency pairs, so millions of entries mean the key contains something that changes with every request, such as a time.
+
+Fix the key, replace the map with Caffeine using `maximumSize` and an expiry, and run a load test for a few hours. Add an alert for when the heap after collection goes above 70%.
 ::::
-
-## Summary
-
-- Garbage has no path from a GC root; a leak is a reference you no longer need but still hold.
-- G1 by default; ZGC when pauses show in p99 and CPU is spare.
-- Heap after GC growing over hours means a leak.
-- Read the text after the OOM colon; `OOMKilled` is the kernel, not the JVM.
-- Find leaks with heap dumps, not by raising `-Xmx`.
-
-Read more: [JVM memory areas and ClassLoaders](/en/posts/jvm-vung-nho-va-classloader).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Java generics: type safety, wildcards, PECS and type erasure"
-description: "Generics move type errors from runtime to compile time, but Java erases type arguments once it has checked them. Invariance, wildcards and the PECS rule, type erasure, raw types, type tokens like Jackson's TypeReference, and how to review generic signatures written by AI."
+description: "A reconciliation job reads 12,000 orders from JSON. It compiles, the test is green, and production breaks on a line nobody touched. Following that bug shows when Java erases types, when you have to pass the type in yourself, and how to choose between extends and super."
 date: 2026-11-17
 area: java-core
 level: mid
@@ -11,21 +11,7 @@ tags: [generics, wildcard, pecs, type-erasure, invariance, type-token]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Compile: full type checks"] --> E["Erasure: drop type arguments"]
-  E --> R["Runtime: List#lt;String#gt; = List#lt;Integer#gt;"]
-  R --> T["Need the type at runtime: pass a type token"]
-  C --> P["PECS: read extends, write super"]
-```
-
-- Generics move type errors to compile time; with no unchecked warnings, the casts the compiler inserts never fail.
-- Generics are **invariant**: `List<Integer>` is not a `List<Number>`; arrays are covariant and throw `ArrayStoreException` at runtime.
-- **PECS**: a read-only parameter takes `? extends T`, a write-only one `? super T`, read and write takes `T`.
-- After checking, Java erases type arguments from objects (**type erasure**); declarations in the `.class` file remain.
-- Raw types and `List.class` make `ClassCastException` blow up where data is read, far from the bug; need the type at runtime, pass a type token.
-
-**Read on if:** you write APIs that take collections, deserialize JSON into `List<T>`, or are about to review AI-generated generic signatures.
+Once the compiler has checked your types, it erases whatever is inside `<>`, so at runtime nobody knows a `List<Order>` from a `List<String>`. Code that needs the type at runtime, such as reading JSON, has to be given it. When you write a method that takes a collection, use `? extends T` for what you only read from and `? super T` for what you only write to.
 :::
 
 ::::sheet
@@ -148,87 +134,77 @@ Write `legacyImport(List rows)` with a raw type, call `rows.add("A;500")`, and p
 - Does `copyInto` need the type parameter `T`, or is `List<?>` enough?
 ::::
 
-## 1. The problem
+A nightly reconciliation job reads 12,000 orders from a JSON file:
 
-A reconciliation job reads **12,000 orders** with `objectMapper.readValue(json, List.class)` and assigns them to a `List<Order>`. It compiles with one unchecked warning, and a test with an empty list passes. In production, `orders.get(0).total()` throws `ClassCastException: LinkedHashMap cannot be cast to Order`, three calls away from the parsing.
+```java
+List<Order> orders = objectMapper.readValue(json, List.class);
+```
 
-## 2. Key idea
+The line compiles, with one unchecked warning. The test uses an empty list, so it passes. In production, `orders.get(0).total()` throws a `ClassCastException` saying that a `LinkedHashMap` can't be cast to `Order`. It blows up three calls away from where the JSON was read, in a file nobody has touched lately.
 
-The compiler checks types, then **erases** the type arguments from objects and inserts casts where values are read. Anything that slipped past compile time (raw types, unchecked casts, `List.class`) is checked by nobody at runtime. The error fires at `get()`, not at `add()`.
+## Types are erased after compilation
 
-When writing a signature, ask two questions. Does this parameter **provide** or **receive** data? Does the code need the type **at runtime**; if so, the type must be passed in as a value.
+`List.class` only tells Jackson "give me a list". It has no idea the list holds orders, so it builds each element as a `LinkedHashMap`. When that list is assigned to a `List<Order>`, the compiler can't check it, so it warns and lets it through.
 
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| `T` on a method | it links several places: input to output, two parameters of the same type | `T` appears only once; a wildcard is simpler |
-| `? extends T` | the parameter is only read from (producer) | you need `add`; return types |
-| `? super T` | the parameter only receives (consumer), comparators, callbacks | you need to read exactly `T` back |
-| `List<?>` | element type doesn't matter: `size`, `clear`, printing | you need to write |
-| Type token (`Class<T>`, `TypeReference`) | creating objects or arrays, deserializing JSON | compile-time checks are enough |
+At runtime nobody checks either. Java verifies types while compiling and then drops the part inside `<>` from the objects, which is called type erasure. In return, wherever an element is taken out, the compiler quietly inserts a cast.
 
-### 2.1 What does erasure forbid?
+```java
+// at runtime both lists share one class
+new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass();   // true
+```
 
-- `List<int>`: primitives aren't `Object`s; use `List<Integer>` or `IntStream`.
-- `new T()`, `new T[n]`: nobody knows which class `T` is; pass a `Supplier<T>` or `Class<T>`.
-- `obj instanceof List<String>`: can't be told apart; use `List<?>`.
-- Overloads `f(List<String>)` and `f(List<Integer>)`: same signature after erasure, a compile error.
+That is why the error fires at `get()`, where the cast is, while putting the wrong thing in goes unnoticed. When you see a `ClassCastException` on an innocent-looking line, walk back to where that list was filled.
 
-Arrays go the other way: `Integer[]` is a `Number[]`, so `nums[0] = 3.14` compiles and throws `ArrayStoreException` at runtime. Generics chose invariance to stop this at compile time.
+Once this is clear, most of what generics forbid is easy to guess. You can't write `new T()` because at runtime nobody knows which class `T` is. The same goes for `obj instanceof List<String>` on a plain `Object`. And `f(List<String>)` and `f(List<Integer>)` have the same signature after erasure, so they can't live in one class.
 
-## 3. In Java
+## Hand the type to Jackson
 
-Four lines to remember: invariance, PECS, erasure, type tokens.
+If you need the type at runtime, pass it in as a value. For JSON that value is a `TypeReference`:
+
+```java
+// mind the {}
+List<Order> orders = objectMapper.readValue(json, new TypeReference<List<Order>>() {});
+```
+
+The `{}` creates an unnamed subclass. The type written in that subclass's declaration is kept in its `.class` file, and Jackson reads it from there. The general name for this trick is a type token.
+
+For a single class, `Class<T>` is enough, as in `readValue(json, Order.class)`. If your generic method has to create new objects, take a `Supplier<T>` and let the caller pass `Order::new`, so there is no reflection involved.
+
+## Your method won't take a List<Integer>
+
+The second common surprise comes when you write a method yourself. You declare a `List<Number>` parameter, someone passes a `List<Integer>`, and the compiler refuses, even though `Integer` is a subclass of `Number`.
+
+It is right to refuse. If it allowed this, your method could call `add(3.14)` and leave a decimal in someone's list of integers. Arrays do allow it: an `Integer[]` can be used as a `Number[]`, storing `3.14` compiles, and you only get an `ArrayStoreException` when it runs.
+
+To accept more and stay safe, say what you are going to do with the parameter:
 
 ```java
 List<Integer> ints = List.of(1, 2, 3);
-// List<Number> nums = ints;            // compile error: generics are invariant
+// List<Number> nums = ints;            // compile error
 
-// PECS: src provides (extends), dest receives (super)
+// src is only read: extends. dest is only written to: super
 static <T> void copyInto(Collection<? super T> dest, Collection<? extends T> src) {
     for (T item : src) dest.add(item);
 }
 List<Number> numbers = new ArrayList<>();
-copyInto(numbers, ints);                // T = Integer -> [1, 2, 3]
-
-// Erasure: at runtime both lists share one class
-new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass();   // true
-
-// Need the type at runtime: pass it in as a value (mind the {})
-List<Order> orders = objectMapper.readValue(json, new TypeReference<List<Order>>() {});
+copyInto(numbers, ints);                // [1, 2, 3]
 ```
 
-Other languages: C# keeps types at runtime (`typeof(T)`); Kotlin uses `inline fun <reified T>`; TypeScript erases every type and needs a runtime checker such as Zod.
+`? extends T` means "some type from `T` down". Whatever comes out can be used as a `T`, but you can't add anything, because you don't know which type it really is. `? super T` is the reverse: adding a `T` always works, and what comes out is only known to be an `Object`. Books call this rule PECS, producer extends, consumer super. If a parameter is both read and written, leave it as plain `T`.
 
-::::deep[Heap pollution and `Collections.checkedList`]
-**Heap pollution** is a `List<String>` variable pointing at an object that isn't really that type; the bug only shows later, in a compiler-inserted cast. Common sources: raw types and **generic varargs** (varargs are arrays, and a real `T[]` can't be created).
+There are two things I avoid. Don't return `List<? extends Number>`, because every caller then has to carry that `?` around. And if `T` appears only once in the signature, it isn't linking anything to anything, so a plain `?` is shorter.
 
-```java
-List<String> strings = new ArrayList<>();
-List raw = strings;          // allowed
-raw.add(42);                 // only an unchecked warning, still runs
-String s = strings.get(0);   // ClassCastException HERE, far from the bug
-```
+## The warning everyone scrolls past
 
-To find the bad write, wrap the list in `Collections.checkedList(list, String.class)`. The wrong `add` throws immediately, and the stack trace points at the culprit. Put `@SafeVarargs` only on methods that neither write into nor return the varargs array.
-::::
+Looking back, the compiler did say something at the start, in one `unchecked` line buried in the build log. Most bugs of this kind come in through that same door: `List.class`, a `(T)` cast, or a raw type, meaning a `List` written without its `<>`.
 
-## 4. Working with AI
+I turn on `-Xlint:unchecked` and treat every warning as something to deal with. Where the code really is safe, put `@SuppressWarnings("unchecked")` on that one variable, with a line saying why. An old project with hundreds of warnings can't be cleaned up in a day; in that case, just keep the number from growing.
 
-**Hand to AI:** converting raw types to generics, writing PECS signatures, generating tests that call the API with `List<Integer>`, `List<Number>` and mixed lists.
+## Exercises
 
-**Check in AI-written code:**
+### Exercise 1: A shared readList method
 
-- [ ] Building with `-Xlint:unchecked` adds no new warnings; `@SuppressWarnings("unchecked")` has the smallest scope and a stated reason.
-- [ ] No raw types except class literals (`List.class`).
-- [ ] Read-only parameters are `? extends`, write-only are `? super`; return types have no wildcards.
-- [ ] Type tokens are concrete: no `readValue(json, List.class)`, no `TypeReference<List<T>>`.
-- [ ] No class-level `<T>` used by only one method.
-
-## 5. Exercises
-
-### Exercise 1: Review a `readList` helper
-
-The AI says: "type-safe, uses TypeReference so the type isn't lost". Find the bug, name a test that proves it, fix it.
+You ask an AI to collect the JSON reading into one method. It gives you this and says "type-safe, uses TypeReference so the type isn't lost". Find the bug, think of a test that turns it red, then fix it.
 
 ```java
 static <T> List<T> readList(String json) throws IOException {
@@ -240,30 +216,24 @@ Order first = orders.get(0);
 ```
 
 ::::deep[Solution to Exercise 1]
-The anonymous subclass records exactly `List<T>` in its `.class`, where `T` is a **type variable**, not `Order`. Every call uses the same anonymous class, so Jackson doesn't know `T`, treats it as `Object`, and returns a list of `LinkedHashMap`.
+The unnamed subclass records exactly what the code says, which is `List<T>`. There, `T` is only a name and not yet `Order`. Every caller shares that same subclass, so Jackson doesn't know what `T` is, treats it as `Object`, and hands back `LinkedHashMap`s again.
 
-Test: `assertInstanceOf(Order.class, readList(json).get(0))` fails. A test that only checks `size()` passes, which is how the bug slipped through.
+The test `assertInstanceOf(Order.class, readList(json).get(0))` goes red. A test that only checks `size()` stays green, and that is how this bug gets through.
 
-Fix: take the type from the caller. `static <T> List<T> readList(String json, Class<T> type)` builds the type with `MAPPER.getTypeFactory().constructCollectionType(List.class, type)`, or let callers pass a concrete `TypeReference<List<Order>>`.
+Fix it by making the caller supply the type: `static <T> List<T> readList(String json, Class<T> type)`, which builds the full type with `MAPPER.getTypeFactory().constructCollectionType(List.class, type)`. Or let callers pass their own `TypeReference<List<Order>>`.
 ::::
 
-### Exercise 2: Read a revenue report incident
+### Exercise 2: The revenue report fails three nights
 
-The nightly report failed 3 times this week, each time after the legacy CSV import job ran. Log: `ClassCastException: class java.lang.String cannot be cast to class billing.Invoice at billing.ReportService.sumTotals(ReportService.java:41)`. Line 41 is `for (Invoice inv : invoices)`, and nobody touched that file in 6 months. Last week `LegacyCsvImporter.importInto(List rows)` was merged. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+The nightly report failed 3 times this week, each time after the legacy CSV import job ran. The log says `ClassCastException: class java.lang.String cannot be cast to class billing.Invoice at billing.ReportService.sumTotals(ReportService.java:41)`. Line 41 is `for (Invoice inv : invoices)`, and nobody has touched the file in 6 months. Last week a method called `LegacyCsvImporter.importInto(List rows)` was merged. Where is the bug, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** heap pollution. `importInto(List rows)` receives the `List<Invoice>` as a raw type and `add`s strings to it; the compiler only warns. The compiler-inserted cast in `ReportService`'s `for` loop is the first to notice, so the stack trace points at the wrong place.
-- **15 minutes:** wrap the list in `Collections.checkedList(invoices, Invoice.class)` before passing it to the importer: the bad `add` throws immediately, pointing at the importer. Pause the import job if the report must rerun.
-- **Root fix:** the signature `importInto(Collection<? super Invoice> rows)`, parsing each CSV row into an `Invoice`. Add `-Xlint:unchecked -Werror` to the build.
+`importInto(List rows)` receives the `List<Invoice>` as a raw type and `add`s strings to it; the compiler only warns. The `for` loop in `ReportService` is the first place with a cast, so it gets the stack trace. A list declared with one type and holding another is called heap pollution.
+
+In the first 15 minutes, wrap the list before giving it to the importer: `Collections.checkedList(invoices, Invoice.class)`. It checks the type on every `add`, so the error now fires on the line that writes the wrong thing. If the report is urgent, pause the import job and rerun it.
+
+The real fix is to change the signature to `importInto(Collection<? super Invoice> rows)` and turn each CSV row into an `Invoice` before adding it. Add `-Xlint:unchecked -Werror` to the build so the next one can't be merged.
 ::::
-
-## Summary
-
-- `List<Integer>` is not a `List<Number>`; covariant arrays fail at runtime instead.
-- PECS: read `? extends`, write `? super`, both `T`.
-- Erasure removes type arguments from objects; casts fail where data is read, far from the bug.
-- Need the type at runtime: `Class<T>`, `Supplier<T>` or a `TypeReference` with a concrete type.
-- No raw types, no unchecked warnings without a reason.
 
 ## Useful phrases for interviews
 

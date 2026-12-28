@@ -1,6 +1,6 @@
 ---
 title: "Reflection, annotations and annotation processors: how Java frameworks read your code"
-description: "The reflection API and its cost, setAccessible's limits since JDK 17, dynamic proxies, @Retention and @Inherited, annotation processors that generate code at compile time, how Lombok differs from MapStruct, and choosing run time or compile time."
+description: "@Audit goes on the sensitive methods, the tests pass, and production never writes a single audit line. The reason is in how Spring and other libraries read annotations, which also explains why Lombok and MapStruct stop generating code after a JDK upgrade."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -11,23 +11,7 @@ tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  SRC["Code + @Annotation"] --> JAVAC["javac"]
-  JAVAC --> APT["Processor: generates new .java files"]
-  APT --> JAVAC
-  JAVAC --> CLS[".class: keeps CLASS, RUNTIME"]
-  CLS --> REFL["Runtime reflection: sees only RUNTIME"]
-  REFL --> FW["Spring, JPA, Jackson, JUnit"]
-```
-
-- Reflection starts from a `Class` object: read, write and call fields and methods at runtime.
-- `setAccessible(true)` gets past `private`, but since JDK 17 it can't reach inside the JDK.
-- Reflection is slow on hot paths; frameworks look things up once and cache them.
-- Annotations are just data; reflection only sees `@Retention(RUNTIME)`.
-- Processors run inside `javac` and **generate new files**, never modifying existing classes (Lombok aside); since JDK 23 they must be declared explicitly.
-
-**Read on if:** you're about to write a custom annotation, or a JDK upgrade made the build fail with `cannot find symbol`.
+An annotation is only a note; nothing happens until something reads it. Spring and Jackson read them at runtime through reflection, and only see annotations declared with `@Retention(RUNTIME)`. MapStruct and Lombok read them at compile time, and since JDK 23 they only run if you declare them in the build.
 :::
 
 ::::sheet
@@ -97,103 +81,96 @@ flowchart TD
 - `getDeclaredField` in business code instead of a static approach.
 ::::
 
-## 1. The problem
+The team has to record who cancelled an order and who issued a refund. Someone writes an `@Audit` annotation and an aspect that reads it, then puts it on a few dozen methods. At the end of the quarter the auditors ask for the log. There isn't a single line.
 
-A team writes `@Audit` to log every sensitive method. An aspect reads it via reflection and tests pass on a sample class. In production not a single audit line appears: `@Audit` lacks `@Retention(RUNTIME)`, so reflection returns `null`, and nothing reports an error.
-
-## 2. Key idea
-
-An **annotation** is a sticky note on code: by itself it does nothing. **Reflection** reads the note at runtime; an **annotation processor** reads it at compile time and prints an appendix (new files). `@Target` says where the note can go, `@Retention` how long it lives.
-
-| `@Retention` | In the `.class`? | Visible to reflection? | Used for |
-| --- | --- | --- | --- |
-| `SOURCE` | no | no | `@Override`, Lombok, processors |
-| `CLASS` (**default**) | yes | **no** | bytecode tools |
-| `RUNTIME` | yes | yes | `@Service`, `@Entity`, `@Transactional` |
-
-**Reflection** goes from a `Class` to its `Field`s, `Method`s and `Constructor`s and calls them without compile-time knowledge of the type. `getMethods()` returns public members including inherited ones; `getDeclaredMethods()` includes `private` but only for that class. Exceptions from invoked methods are wrapped in `InvocationTargetException`.
-
-A **dynamic proxy** (`Proxy`, or CGLIB, Spring Boot's default) creates at runtime an object in front of the real one: the basis of `@Transactional`, caching, retries. `this.other()` bypasses the proxy, so annotations on internally called methods have no effect.
-
-### 2.1 Reflection or code generation?
-
-A direct call ~0.02 ns, a cached `Method.invoke` ~3.5 ns, `MethodHandle.invokeExact` ~1.5 ns (JDK 21, rough measurement). The expensive part is **lookup** (`getMethod`, scanning annotations), so frameworks do it once at startup.
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Runtime reflection (Spring, Jackson) | flexibility, dynamically loaded classes | hot paths in a service: use interfaces, `switch`, a key → lambda map |
-| Compile-time generation (MapStruct, Micronaut) | errors at build time, fast startup, native images | reading classes unknown in advance |
-
-## 3. In Java
+The app reported no error and the build gave no warning. What was missing is one line in the declaration:
 
 ```java
-@Retention(RetentionPolicy.RUNTIME)       // without this line reflection returns null, silently
+@Retention(RetentionPolicy.RUNTIME)       // without this line reflection returns null, no error
 @Target(ElementType.METHOD)               // anywhere else is a compile error
 public @interface Audit { String level() default "INFO"; }
 
 Method m = BookingService.class.getMethod("cancel", String.class);
 Audit a = m.getAnnotation(Audit.class);   // @Audit(level="WARN") or null
-
-Field status = Booking.class.getDeclaredField("status");
-status.setAccessible(true);               // past private in your own class: fine
-status.set(booking, "CANCELLED");
-// String.class.getDeclaredField("value").setAccessible(true)
-//   -> InaccessibleObjectException since JDK 17 (strong encapsulation)
 ```
 
-`@Inherited` only follows the **superclass**, not interfaces, and never methods. Spring looks deeper than plain reflection (`MergedAnnotations` reads interfaces and meta-annotations), which is why `@RestController` acts as `@Controller` + `@ResponseBody`.
+Without `@Retention`, Java defaults to `CLASS`: the annotation is in the `.class` file, but ask for it at runtime and you get `null`. The aspect saw nothing, so it did nothing.
 
-::::deep[Annotation processors and Lombok]
-- **A processor** is a `javac` plugin: it reads annotations, validates, generates new files through `Filer`, and reports errors on the right line via `Messager` (don't throw exceptions). Generated files compile in the next round; output goes to `target/generated-sources/annotations`, never committed.
-- **Since JDK 23**, processors found on the classpath no longer run automatically (JDK 21 only warns). Declare them in `maven-compiler-plugin`'s `annotationProcessorPaths`, or use `--processor-path`, `-proc:full`. Lombok, MapStruct, the Hibernate metamodel and the Spring Boot configuration processor all need this.
-- **Lombok** is different: it edits the syntax tree of the class being compiled (adding getters to it) through `javac` internals, so it often breaks on JDK upgrades and needs a newer Lombok.
-- **`--add-opens java.base/java.lang=ALL-UNNAMED`** is only a temporary escape hatch for old libraries reflecting into the JDK; the real fix is upgrading the library.
-::::
+## Some notes are read at compile time, others at runtime
 
-## 4. Working with AI
+An annotation is like a sticky note on the code. The code runs just as it did before. For anything to happen, a program has to come and read it, and there are two moments when that can be done.
 
-**Delegate to AI:** annotations and the aspects that read them, processors for repetitive code, `annotationProcessorPaths` configuration.
+```mermaid
+flowchart LR
+  SRC["Code + @Annotation"] --> JAVAC["javac"]
+  JAVAC --> APT["Processor: generates new .java files"]
+  APT --> JAVAC
+  JAVAC --> CLS[".class: keeps CLASS, RUNTIME"]
+  CLS --> REFL["Runtime reflection: sees only RUNTIME"]
+  REFL --> FW["Spring, JPA, Jackson, JUnit"]
+```
 
-**Check yourself:**
+The loop from `javac` to the processor and back is compile time: plugins read the annotations and generate more files. Everything after the `.class` file is runtime: Spring, Jackson and JUnit question the classes that are already in memory. When you write your own annotation, decide first who is going to read it, and choose `SOURCE` or `RUNTIME` from that. Then write a test that calls the real bean and checks for the log line, because every mistake here is equally silent.
 
-- [ ] Annotations read via reflection have `@Retention(RUNTIME)` and the right `@Target`.
-- [ ] Something actually reads the annotation (an aspect, a `BeanPostProcessor`, a filter, a processor).
-- [ ] No reflection on hot paths; `Method` and `Field` are looked up once and cached.
-- [ ] No `setAccessible` into JDK classes; no long-term reliance on `--add-opens`.
-- [ ] Processors are declared explicitly in the build, not left on the classpath.
+## Asking a class about itself
 
-## 5. Exercises
+Reading at runtime is called reflection. Every loaded class has a `Class` object, and from it you can get fields, methods and constructors and call them, even though you didn't know the class when you wrote the code. That is how Jackson fills in your DTOs.
 
-### Exercise 1: Review "`@Audit` applied to every service"
+It can reach `private` members too:
 
-AI put `@Audit` on the `PaymentService` interface and declared it `@Inherited`, noting "every implementation is audited automatically". The annotation has `@Retention(RUNTIME)`. The aspect uses `@Around("@within(com.acme.Audit)")`. No implementation gets audited. Why? Fix it and name a test.
+```java
+Field status = Booking.class.getDeclaredField("status");
+status.setAccessible(true);               // your own class: fine
+status.set(booking, "CANCELLED");
+// String.class.getDeclaredField("value").setAccessible(true)
+//   -> InaccessibleObjectException since JDK 17
+```
+
+Since JDK 17 the inside of the JDK is closed. If `InaccessibleObjectException` appears after a Java upgrade, an old library is probably reaching in there. Upgrade the library. The `--add-opens` flag keeps you running in the meantime, but don't let it become permanent configuration.
+
+Reflection is slower than a direct call. In a rough measurement on JDK 21, one `Method.invoke` took about 3.5 ns and a direct call about 0.02 ns. Nobody notices a few nanoseconds; the expensive part is the searching, with `getMethod` and annotation scans. Frameworks search once at startup and remember the result. In business code I almost never use reflection. An interface, or a map from names to lambdas, is easier to read and the compiler can still check it.
+
+## It can be read and still doesn't run
+
+Suppose `@Audit` now has `RUNTIME`. There are still two ways for it to stay silent.
+
+A Spring aspect works through a proxy, an object that stands in front of the real bean and intercepts the calls coming in. A call to `this.cancel()` from inside the same class doesn't pass through the proxy, so there is no audit. It is exactly the same problem as [@Transactional not running](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
+
+The other is `@Inherited`. The name suggests that if you put the annotation on an interface, every implementation gets it, but it only follows the superclass. Spring has its own search, which also looks at interfaces and at annotations placed on other annotations, and that is why `@RestController` acts as `@Controller` plus `@ResponseBody`. Plain Java reflection doesn't look that far.
+
+## When MapStruct and Lombok stop generating code
+
+On the compile side, a `javac` plugin is called an annotation processor. MapStruct reads the `OrderMapper` interface and writes a file called `OrderMapperImpl.java`. Get a field name wrong and the build goes red at once, long before anything runs. Lombok is different: it edits the class being compiled through `javac` internals, which is why a new JDK so often means waiting for a new Lombok.
+
+Before JDK 23, a library with a processor ran by itself as soon as it was on the classpath. Since JDK 23 it doesn't, and has to be listed in the `annotationProcessorPaths` of `maven-compiler-plugin`. Older projects usually lack that section, so the build breaks right after the upgrade.
+
+If I'm building a tool for the team, I lean towards generating code at compile time: errors show up early, the app starts fast, and you can read what was generated. I keep reflection for when I can't know in advance which classes I will meet.
+
+## Exercises
+
+### Exercise 1: @Audit on an interface
+
+An AI puts `@Audit` on the `PaymentService` interface, adds `@Inherited`, and writes "every implementation is audited automatically". This version of the annotation is allowed on types and has `@Retention(RUNTIME)`. The aspect uses `@Around("@within(com.acme.Audit)")`. No implementation gets audited. Why, and how do you fix it and check the fix?
 
 ::::deep[Solution to Exercise 1]
-- `@Inherited` only works for **superclasses**, not interfaces: `PaymentServiceImpl.class.isAnnotationPresent(Audit.class)` returns `false`.
-- Fix: put `@Audit` on the implementation class (or on methods), or have the aspect look it up with `AnnotatedElementUtils.findMergedAnnotation` (Spring reads interfaces too).
-- Test: call a method on the real bean through the context and assert an audit line; add a reflection test of `isAnnotationPresent` on the impl class to catch it early.
-- Also remember: an internal `this.pay()` call bypasses the proxy, so it isn't audited either.
+`@Inherited` doesn't work through interfaces. `PaymentServiceImpl.class.isAnnotationPresent(Audit.class)` returns `false`, and `@within` looks at the class in the same way.
+
+The simplest fix is to put `@Audit` on the implementation class. If you want to keep it on the interface, the aspect has to look for it with Spring's `AnnotatedElementUtils.findMergedAnnotation`.
+
+Test: take the real bean from the context, call a method and check for the audit line. The same test also catches a missing `RUNTIME`.
 ::::
 
-### Exercise 2: Read a JDK-upgrade incident
+### Exercise 2: The build fails on JDK 25
 
-After moving from JDK 21 to JDK 25, the build fails with many `cannot find symbol: class OrderMapperImpl` and `cannot find symbol: method getName()` errors. The code hasn't changed. Diagnose, act within 15 minutes, fix the root cause.
+After switching from JDK 21 to JDK 25, the build prints a long list of `cannot find symbol: class OrderMapperImpl` and `cannot find symbol: method getName()`. Nobody changed the code. What happened, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** since JDK 23, `javac` no longer runs processors it finds on the classpath. MapStruct doesn't generate `OrderMapperImpl` and Lombok doesn't generate getters.
-- **15 minutes:** add `-proc:full` to the compiler args to get builds running again, or pin CI back to JDK 21 temporarily.
-- **Root fix:** declare Lombok and MapStruct (plus `lombok-mapstruct-binding` if you use both) in `annotationProcessorPaths` with pinned versions; upgrade Lombok to a JDK 25-compatible release; build on the new JDK in CI before switching production.
+Both errors have one cause: `javac` no longer runs processors just because they are on the classpath. MapStruct doesn't write `OrderMapperImpl`, and Lombok doesn't add the getters.
+
+In the first 15 minutes, add `-proc:full` to the compiler arguments to get the old behaviour back, or put CI back on JDK 21.
+
+The real fix is to list Lombok and MapStruct in `annotationProcessorPaths` with fixed versions, plus `lombok-mapstruct-binding` if you use both. Check that your Lombok version supports JDK 25 as well. Next time, have CI build on the new JDK before you change production.
 ::::
-
-## Summary
-
-- Reflection reads and calls code at runtime; look things up once and cache.
-- `setAccessible` can't reach inside the JDK since JDK 17.
-- Annotations are just data; reflection only sees `RUNTIME`, and the default is `CLASS`.
-- `@Inherited` only follows superclasses; proxies don't wrap `this` calls.
-- Processors generate new files at compile time; since JDK 23 they must be declared explicitly.
-
-Further reading: [IoC and dependency injection](/en/posts/ioc-va-dependency-injection).
 
 ## Useful phrases for interviews
 
@@ -205,7 +182,3 @@ Further reading: [IoC and dependency injection](/en/posts/ioc-va-dependency-inje
 - "I prefer **compile-time code generation** like MapStruct: errors at build time and code I can debug."
 - "Since JDK 23, annotation processors must be **declared explicitly** in the compiler configuration."
 - "Lombok **rewrites the AST** through javac internals, so I upgrade it together with the JDK."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

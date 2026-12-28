@@ -1,6 +1,6 @@
 ---
 title: "Reflection, annotation và annotation processor: framework Java đọc code của bạn thế nào"
-description: "Reflection API và cái giá của nó, giới hạn của setAccessible từ JDK 17, dynamic proxy, @Retention và @Inherited, annotation processor sinh code lúc biên dịch, Lombok khác MapStruct ở đâu, chọn runtime hay compile-time."
+description: "Gắn @Audit lên các hàm nhạy cảm, test xanh, mà production không ghi được dòng log nào. Lý do nằm ở cách Spring và các thư viện đọc annotation. Cũng từ đó mà hiểu vì sao nâng JDK xong thì Lombok với MapStruct ngừng sinh code."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -11,23 +11,7 @@ tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  SRC["Code + @Annotation"] --> JAVAC["javac"]
-  JAVAC --> APT["Processor: sinh file .java mới"]
-  APT --> JAVAC
-  JAVAC --> CLS[".class: giữ CLASS, RUNTIME"]
-  CLS --> REFL["Reflection lúc chạy: chỉ thấy RUNTIME"]
-  REFL --> FW["Spring, JPA, Jackson, JUnit"]
-```
-
-- Reflection đi từ object `Class`: đọc, ghi, gọi field và method lúc chạy.
-- `setAccessible(true)` vượt `private`, nhưng từ JDK 17 không vào được bên trong JDK.
-- Reflection chậm ở hot path; framework tra một lần rồi cache.
-- Annotation chỉ là dữ liệu; reflection chỉ thấy `@Retention(RUNTIME)`.
-- Processor chạy trong `javac`, **sinh file mới**, không sửa class có sẵn (trừ Lombok); từ JDK 23 phải khai báo rõ.
-
-**Đọc tiếp nếu:** bạn sắp viết annotation tự định nghĩa, hoặc nâng JDK mà build báo `cannot find symbol`.
+Annotation chỉ là một mẩu ghi chú, phải có ai đó đọc thì mới có chuyện xảy ra. Spring và Jackson đọc lúc chạy bằng reflection, và chỉ thấy những annotation khai `@Retention(RUNTIME)`. MapStruct và Lombok đọc lúc biên dịch, và từ JDK 23 bạn phải khai rõ chúng trong build thì chúng mới chạy.
 :::
 
 ::::sheet
@@ -97,34 +81,9 @@ flowchart TD
 - Dùng `getDeclaredField` trong business code thay vì cách tĩnh.
 ::::
 
-## 1. Vấn đề
+Team cần ghi lại ai đã huỷ đơn, ai đã hoàn tiền. Một người viết annotation `@Audit`, một aspect đọc nó, rồi gắn lên mấy chục hàm. Cuối quý bên kiểm toán xin log. Không có dòng nào.
 
-Team viết `@Audit` để ghi log mọi method nhạy cảm. Aspect đọc nó bằng reflection, test xanh trên class mẫu. Trên production không dòng audit nào được ghi: `@Audit` thiếu `@Retention(RUNTIME)` nên reflection trả `null`, không lỗi nào báo.
-
-## 2. Ý chính
-
-**Annotation** là giấy note dán lên code: tự nó không làm gì. **Reflection** đọc note lúc chạy; **annotation processor** đọc lúc biên dịch và in thêm phụ lục (file mới). `@Target` nói note dán ở đâu, `@Retention` nói note sống tới đâu.
-
-| `@Retention` | Có trong `.class`? | Reflection thấy? | Dùng cho |
-| --- | --- | --- | --- |
-| `SOURCE` | không | không | `@Override`, Lombok, processor |
-| `CLASS` (**mặc định**) | có | **không** | công cụ đọc bytecode |
-| `RUNTIME` | có | có | `@Service`, `@Entity`, `@Transactional` |
-
-**Reflection** đi từ `Class` lấy `Field`, `Method`, `Constructor` rồi gọi mà không cần biết kiểu lúc biên dịch. `getMethods()` lấy public kể cả kế thừa; `getDeclaredMethods()` lấy cả `private` nhưng chỉ của chính class. Exception của method được gọi bị bọc trong `InvocationTargetException`.
-
-**Dynamic proxy** (`Proxy`, hoặc CGLIB mà Spring Boot dùng mặc định) sinh lúc chạy một object đứng trước object thật: nền của `@Transactional`, cache, retry. `this.other()` không đi qua proxy nên annotation trên method gọi nội bộ vô tác dụng.
-
-### 2.1 Reflection hay sinh code?
-
-Gọi thẳng ~0,02 ns, `Method.invoke` đã cache ~3,5 ns, `MethodHandle.invokeExact` ~1,5 ns (JDK 21, đo thô). Đắt nhất là **tra cứu** (`getMethod`, quét annotation), nên framework làm một lần lúc khởi động.
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Reflection lúc chạy (Spring, Jackson) | linh hoạt, class nạp động | hot path trong service: dùng interface, `switch`, map key → lambda |
-| Sinh code lúc biên dịch (MapStruct, Micronaut) | lỗi lộ lúc build, khởi động nhanh, native image | cần đọc class không biết trước |
-
-## 3. Trong Java
+App không báo lỗi, build không cảnh báo. Thứ thiếu là một dòng ở chỗ khai báo:
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)       // thiếu dòng này: reflection trả null, không lỗi
@@ -133,67 +92,85 @@ public @interface Audit { String level() default "INFO"; }
 
 Method m = BookingService.class.getMethod("cancel", String.class);
 Audit a = m.getAnnotation(Audit.class);   // @Audit(level="WARN") hoặc null
-
-Field status = Booking.class.getDeclaredField("status");
-status.setAccessible(true);               // vượt private của class bạn: được
-status.set(booking, "CANCELLED");
-// String.class.getDeclaredField("value").setAccessible(true)
-//   -> InaccessibleObjectException từ JDK 17 (strong encapsulation)
 ```
 
-`@Inherited` chỉ đi theo **class cha**, không qua interface, không cho method. Spring tìm sâu hơn reflection thuần (`MergedAnnotations` đọc cả interface và meta-annotation), nên `@RestController` chạy như `@Controller` + `@ResponseBody`.
+Không ghi `@Retention` thì Java mặc định là `CLASS`: annotation có nằm trong file `.class`, nhưng lúc chạy hỏi tới thì nhận `null`. Aspect không thấy gì nên không làm gì.
 
-::::deep[Annotation processor và Lombok]
-- **Processor** là plugin của `javac`: đọc annotation, kiểm tra, sinh file mới qua `Filer`, báo lỗi đúng dòng qua `Messager` (đừng ném exception). File sinh ra được biên dịch ở vòng (round) sau; đầu ra ở `target/generated-sources/annotations`, không commit.
-- **Từ JDK 23**, processor nằm trên classpath không còn tự chạy (JDK 21 chỉ cảnh báo). Khai báo trong `annotationProcessorPaths` của `maven-compiler-plugin`, hoặc `--processor-path`, `-proc:full`. Lombok, MapStruct, Hibernate metamodel, Spring Boot configuration processor đều cần.
-- **Lombok** khác processor thường: nó sửa cây cú pháp của chính class (thêm getter vào class đang biên dịch) bằng API nội bộ của `javac`, nên hay hỏng khi nâng JDK và cần bản Lombok mới.
-- **`--add-opens java.base/java.lang=ALL-UNNAMED`** chỉ là đường lui tạm cho thư viện cũ dùng reflection vào JDK; sửa thật là nâng thư viện.
-::::
+## Ghi chú có người đọc lúc biên dịch, có người đọc lúc chạy
 
-## 4. Làm việc với AI
+Annotation giống mẩu giấy dán lên code. Dán xong thì code chạy vẫn y như cũ. Muốn có chuyện xảy ra phải có một chương trình đi đọc, và có hai thời điểm để đọc.
 
-**Giao cho AI:** annotation và aspect đọc nó, processor sinh code lặp, cấu hình `annotationProcessorPaths`.
+```mermaid
+flowchart LR
+  SRC["Code + @Annotation"] --> JAVAC["javac"]
+  JAVAC --> APT["Processor: sinh file .java mới"]
+  APT --> JAVAC
+  JAVAC --> CLS[".class: giữ CLASS, RUNTIME"]
+  CLS --> REFL["Reflection lúc chạy: chỉ thấy RUNTIME"]
+  REFL --> FW["Spring, JPA, Jackson, JUnit"]
+```
 
-**Tự kiểm:**
+Vòng từ `javac` sang processor rồi quay lại là lúc biên dịch: các plugin đọc annotation và sinh thêm file. Đoạn sau file `.class` là lúc chạy: Spring, Jackson, JUnit hỏi thẳng các class đang có trong bộ nhớ. Tự viết annotation thì quyết trước ai sẽ đọc nó, rồi chọn `SOURCE` hay `RUNTIME` theo đó. Sau đó viết một test gọi qua bean thật và kiểm có dòng log, vì quên chỗ nào ở đây cũng im lặng như nhau.
 
-- [ ] Annotation đọc bằng reflection có `@Retention(RUNTIME)` và `@Target` đúng.
-- [ ] Có thứ thật sự đọc annotation (aspect, `BeanPostProcessor`, filter, processor).
-- [ ] Không reflection trên hot path; `Method`, `Field` được tra một lần và cache.
-- [ ] Không `setAccessible` vào class của JDK; không dựa vào `--add-opens` lâu dài.
-- [ ] Processor khai báo rõ trong build, không để trên classpath.
+## Hỏi một class về chính nó
 
-## 5. Bài tập
+Cách đọc lúc chạy gọi là reflection. Mỗi class đã nạp có một object `Class`, từ đó bạn lấy ra được field, method, constructor và gọi chúng dù lúc viết code chưa biết đó là class gì. Jackson điền được vào DTO của bạn là nhờ vậy.
 
-### Bài 1: Duyệt `@Audit` "đã áp cho mọi service"
+Nó vào được cả chỗ `private`:
 
-AI đặt `@Audit` lên interface `PaymentService` và khai báo `@Inherited`, mô tả "mọi implementation tự được audit". Annotation có `@Retention(RUNTIME)`. Aspect dùng `@Around("@within(com.acme.Audit)")`. Không implementation nào được audit. Vì sao? Sửa và nêu test.
+```java
+Field status = Booking.class.getDeclaredField("status");
+status.setAccessible(true);               // class của bạn: được
+status.set(booking, "CANCELLED");
+// String.class.getDeclaredField("value").setAccessible(true)
+//   -> InaccessibleObjectException từ JDK 17
+```
+
+Từ JDK 17, phần bên trong của JDK đã đóng lại. Thấy `InaccessibleObjectException` sau khi nâng Java thì thường là một thư viện cũ đang chọc vào đó. Nâng thư viện lên. Cờ `--add-opens` cho bạn chạy tạm trong lúc chờ, đừng để nó thành cấu hình vĩnh viễn.
+
+Reflection chậm hơn gọi thẳng. Đo thô trên JDK 21, một lần `Method.invoke` khoảng 3,5 ns, gọi thẳng khoảng 0,02 ns. Vài nano giây thì chẳng ai thấy, phần đắt là đi tìm: `getMethod`, quét annotation. Framework tìm một lần lúc khởi động rồi nhớ lại. Trong code nghiệp vụ mình hầu như không dùng reflection, một interface hay một map từ tên sang lambda dễ đọc hơn và compiler còn kiểm được.
+
+## Đọc được rồi mà vẫn không chạy
+
+Giả sử `@Audit` đã có `RUNTIME`. Vẫn còn hai chỗ làm nó im.
+
+Aspect của Spring làm việc nhờ proxy, một object đứng trước bean thật và chặn các lời gọi đi vào. Gọi `this.cancel()` từ trong cùng class thì không đi qua proxy, nên không có audit. Lỗi này giống hệt chuyện [@Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/).
+
+Chỗ kia là chữ `@Inherited`. Nghe tên thì tưởng dán lên interface là mọi class con đều có, nhưng nó chỉ đi theo class cha. Spring có cách tìm riêng, tìm được cả trên interface và cả annotation lồng nhau, nhờ thế `@RestController` mới có tác dụng như `@Controller` cộng `@ResponseBody`. Reflection thường của Java không tìm sâu như vậy.
+
+## Khi MapStruct và Lombok ngừng sinh code
+
+Phía biên dịch, plugin của `javac` có tên là annotation processor. MapStruct đọc interface `OrderMapper` và viết ra file `OrderMapperImpl.java`. Sai tên field là build đỏ ngay, không phải đợi tới lúc chạy. Lombok thì khác, nó sửa thẳng class đang biên dịch bằng phần nội bộ của `javac`, vì vậy cứ lên JDK mới là hay phải chờ bản Lombok mới.
+
+Trước JDK 23, thư viện có processor nằm trên classpath là tự chạy. Từ JDK 23 thì không, phải khai trong `annotationProcessorPaths` của `maven-compiler-plugin`. Dự án cũ thường chưa có đoạn này nên nâng Java xong là vỡ build.
+
+Nếu tự làm công cụ cho team, mình nghiêng về sinh code lúc biên dịch: lỗi lộ sớm, app khởi động nhanh, và đọc được code sinh ra. Reflection để dành cho lúc không biết trước mình sẽ gặp class nào.
+
+## Bài tập
+
+### Bài 1: @Audit đặt trên interface
+
+AI đặt `@Audit` lên interface `PaymentService`, khai thêm `@Inherited`, và ghi "mọi implementation tự được audit". Annotation này đã cho đặt trên class và có `@Retention(RUNTIME)`. Aspect dùng `@Around("@within(com.acme.Audit)")`. Không implementation nào được audit. Vì sao, và bạn sửa rồi kiểm bằng cách nào?
 
 ::::deep[Lời giải Bài 1]
-- `@Inherited` chỉ có tác dụng với **class cha**, không qua interface: `PaymentServiceImpl.class.isAnnotationPresent(Audit.class)` trả `false`.
-- Sửa: đặt `@Audit` lên class implementation (hoặc lên method), hoặc trong aspect tìm bằng `AnnotatedElementUtils.findMergedAnnotation` (Spring đọc cả interface).
-- Test: gọi một method của bean thật qua context, kiểm có dòng audit; thêm test reflection `isAnnotationPresent` trên class impl để bắt lỗi sớm.
-- Nhớ thêm: gọi nội bộ `this.pay()` không đi qua proxy, nên cũng không được audit.
+`@Inherited` không đi qua interface. Gọi `PaymentServiceImpl.class.isAnnotationPresent(Audit.class)` sẽ ra `false`, và `@within` cũng nhìn vào class như vậy.
+
+Cách sửa đơn giản nhất là đặt `@Audit` lên class implementation. Muốn giữ trên interface thì aspect phải tự tìm bằng `AnnotatedElementUtils.findMergedAnnotation` của Spring.
+
+Test: lấy bean thật từ context, gọi một method rồi kiểm có dòng audit. Test này bắt được cả trường hợp thiếu `RUNTIME`.
 ::::
 
-### Bài 2: Đọc sự cố nâng JDK
+### Bài 2: Lên JDK 25 thì không build được
 
-Nâng từ JDK 21 lên JDK 25, build lỗi hàng loạt `cannot find symbol: class OrderMapperImpl` và `cannot find symbol: method getName()`. Code không đổi. Chẩn đoán, việc trong 15 phút, sửa gốc.
+Đổi từ JDK 21 sang JDK 25, build báo hàng loạt `cannot find symbol: class OrderMapperImpl` và `cannot find symbol: method getName()`. Không ai sửa code. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** từ JDK 23, `javac` không còn tự chạy processor tìm thấy trên classpath. MapStruct không sinh `OrderMapperImpl`, Lombok không sinh getter.
-- **15 phút:** thêm `-proc:full` vào compiler args để build chạy lại, hoặc tạm về JDK 21 trên CI.
-- **Sửa gốc:** khai báo Lombok, MapStruct (và `lombok-mapstruct-binding` nếu dùng cả hai) trong `annotationProcessorPaths` với version cố định; nâng Lombok lên bản hỗ trợ JDK 25; CI build trên JDK mới trước khi đổi production.
+Hai lỗi cùng một nguyên nhân: `javac` không còn tự chạy processor trên classpath. MapStruct không viết ra `OrderMapperImpl`, Lombok không thêm getter.
+
+Trong 15 phút đầu, thêm `-proc:full` vào tham số của compiler để quay lại cách cũ, hoặc cho CI về JDK 21.
+
+Sửa gốc: khai Lombok và MapStruct trong `annotationProcessorPaths` với version cố định, dùng cả hai thì thêm `lombok-mapstruct-binding`. Kiểm luôn bản Lombok đang dùng có hỗ trợ JDK 25 chưa. Lần sau cho CI build thử trên JDK mới trước khi đổi production.
 ::::
-
-## Tóm tắt
-
-- Reflection đọc và gọi code lúc chạy; tra một lần rồi cache.
-- `setAccessible` không vào được bên trong JDK từ JDK 17.
-- Annotation chỉ là dữ liệu; reflection chỉ thấy `RUNTIME`, mặc định là `CLASS`.
-- `@Inherited` chỉ qua class cha; proxy không bọc lời gọi `this`.
-- Processor sinh file mới lúc biên dịch; từ JDK 23 phải khai báo rõ.
-
-Đọc thêm: [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 ## Từ vựng tiếng Anh
 
@@ -209,7 +186,3 @@ Nâng từ JDK 21 lên JDK 25, build lỗi hàng loạt `cannot find symbol: cla
 | processing round | /ˈprɑː.ses.ɪŋ raʊnd/ | một vòng xử lý của processor | "Generated sources are compiled in the next processing round." |
 | generated sources | /ˈdʒen.ə.reɪ.t̬ɪd ˈsɔːr.sɪz/ | code do máy sinh | "We never commit generated sources; the build recreates them." |
 | self-invocation | /self ˌɪn.vəˈkeɪ.ʃən/ | gọi method khác trong cùng object | "Self-invocation bypasses the proxy, so the advice doesn't run." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

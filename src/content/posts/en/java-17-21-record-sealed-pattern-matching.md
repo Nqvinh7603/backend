@@ -1,6 +1,6 @@
 ---
 title: "Java 17, 21 and 25 for backend developers: records, sealed types, pattern matching and what is worth upgrading for"
-description: "Why Java 8-style code running on a new JDK still ships 'forgot the new status' bugs; records as DTOs with Jackson (and why not as JPA entities), sealed interfaces, pattern switches without default, what Java 25 LTS adds, an upgrade plan to Spring Boot 4 and how to review AI-written modern Java."
+description: "A refund status is added, the tests stay green, and three weeks later 37 transactions show the wrong thing. With records, sealed types and the new switch, the forgotten spot becomes a compile error. Also covers going from Java 8 to 25 without putting everything in one deploy."
 date: 2026-11-18
 area: java-core
 level: mid
@@ -11,21 +11,7 @@ tags: [java-21, record, sealed-class, pattern-matching, java-migration]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  J8["8: lambdas, streams"] --> J17["17: records, sealed"]
-  J17 --> J21["21: switch patterns, virtual threads"]
-  J21 --> J25["25: flexible constructors, scoped values"]
-  J25 --> DOM["sealed + records + switch without default"]
-```
-
-- LTS releases are 8, 11, 17, 21, 25 (9/2025); Spring Boot 4 needs **Java 17+**, virtual threads need 21.
-- **Records** for DTOs and value objects; shallowly immutable, **not** for JPA entities.
-- **Sealed** types + pattern switches without `default`: a new subtype is a **compile error**, not a production bug.
-- Since JDK 24, `synchronized` no longer pins virtual threads.
-- Polymorphic JSON still needs `@JsonTypeInfo`; a top-level `List` loses the `type` field.
-
-**Read on if:** your team still writes 60-line POJOs and `if instanceof` chains, is planning a Java upgrade, or is about to review an AI-written "modernisation" PR.
+Declare the possible cases with a sealed interface and write the switch without `default`, and adding a case makes the compiler point at every place that doesn't handle it. Records suit DTOs and values such as money, but can't be JPA entities. To get to Java 25, upgrade the JDK first and the framework second, and pick up the new syntax gradually.
 :::
 
 ::::sheet
@@ -132,39 +118,13 @@ flowchart TD
 - Keeping `--add-opens` forever instead of upgrading old libraries.
 ::::
 
-## 1. The problem
+A payment service keeps its result in a class with a `String status` and five fields, and any field that doesn't apply is `null`. One day the team adds a `REFUNDED` status. The code that displays it is a chain of `if`s whose last `else` returns "paid". It takes three weeks for someone to notice: 37 refunded transactions still show "paid".
 
-A payment service stores results in a class with a `String status` and five nullable fields. The team adds a `REFUNDED` status; the `if` chain has an `else` that returns "paid". Three weeks later, **37 refunded transactions** still show "paid". All tests are green and the compiler said nothing.
+No test went red, because nobody writes tests for a status that never existed before. The compiler was silent too, because to it `status` is just any string. The list of statuses lived only in the author's head.
 
-## 2. Key idea
+## Tell the compiler which cases exist
 
-When the set of cases lives only in the author's head (strings, flags, nullable fields), the compiler can't know which branch is missing. Declare the set in the type and a missing branch becomes a compile error.
-
-| Modelling | Adding a new status means |
-| --- | --- |
-| `String status` + nullable fields | nobody notices; `else` swallows the new status |
-| `enum` + `switch` with `default` | it compiles, the new status falls into `default` |
-| Sealed + switch without `default` | every unhandled place is a compile error |
-
-Kotlin has `sealed class` and `when`, TypeScript has discriminated unions with a `never` check, Rust has `match` that must be exhaustive.
-
-### 2.1 Which tool when?
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Record | DTOs, Kafka messages, `@ConfigurationProperties`, value objects (`Money`) | JPA `@Entity`, objects with changing state |
-| Enum | all cases share one shape | each case carries different fields |
-| Sealed + records | multi-shaped results, domain events | extension points for outside plugins |
-| Switch without `default` | sealed types your service owns | third-party types that may gain subtypes |
-| Virtual threads (21+) | I/O-bound work | pure CPU work |
-
-Records can't be JPA entities: no no-arg constructor, `final` fields, and Hibernate needs proxies and dirty checking. Records are **shallowly immutable**: a `List` field can still be modified inside, so copy with `List.copyOf` in the constructor.
-
-Upgrade in order: JDK → framework → new features, each step a deploy you can roll back.
-
-## 3. In Java
-
-Four result types, each with its own data; map to HTTP with a switch without `default`.
+Since Java 17 you can write that list into the code with `sealed`. Each result is its own type and carries only the data it needs:
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -186,34 +146,41 @@ static int toStatus(PaymentResult r) {
 // Add Refunded to permits: "the switch expression does not cover all possible input values"
 ```
 
-Specific cases (`when`) go before general ones; `null` still throws `NullPointerException` unless there's a `case null ->`. C# has records and switch expressions but only warns on missing branches.
+`permits` says that only these four types can be a `PaymentResult`. The `switch` below it, in a form available since Java 21, branches on the type and takes the data out at the same time. Since the compiler knows all four types, it doesn't ask for a `default`. Add `Refunded` and every `switch` that doesn't handle it stops compiling, which gives you the list of places to change.
 
-::::deep[Polymorphic JSON and Java 21–25 features worth using]
-- Polymorphic JSON with sealed types needs `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 also needs `@JsonSubTypes`, or reading throws `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) reads `permits` itself. In both, a top-level `List<PaymentResult>` passed straight to `ObjectMapper` **loses** `type` due to type erasure: wrap it in `record Page(List<PaymentResult> items)` or use `writerFor(new TypeReference<List<PaymentResult>>() {})`.
-- **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` instead of `list.get(list.size() - 1)`.
-- **Text blocks** (15) for SQL and JSON in tests; **helpful NPEs** (14) name the null variable.
-- **Flexible constructors** (25): validate arguments before `super(...)`, without using `this`.
-- **Scoped values** (25): replace `ThreadLocal` for immutable per-request context, a good fit with virtual threads.
-- **Compact source files** (25): `void main()` without an enclosing class, for scripts and learning.
-::::
+All of that is lost if you add a `default` to feel safe. The new type slips in there, exactly like the `else` at the start of this post.
 
-## 4. Working with AI
+Two small things when writing these. A branch with `when` has to come before the general branch for the same type, and the compiler complains if you swap them. And if `r` is `null`, the `switch` still throws a `NullPointerException` unless there is a `case null`.
 
-**Hand to AI:** converting POJOs to records, `if instanceof` chains to pattern switches, generating tests per subtype.
+Don't use sealed types for everything. If the cases differ only by name, an [enum](https://steelreed.com/en/posts/enum-va-nested-class/) is shorter. And if people outside your team need to add types of their own, as in a plugin system, closing the list defeats the purpose.
 
-**Check in AI-written code:**
+## Records suit data passing through, not entities
 
-- [ ] Switches on the service's own sealed types have no `default`.
-- [ ] No record is an `@Entity`.
-- [ ] Records holding collections copy them with `List.copyOf`, `Map.copyOf` in the constructor.
-- [ ] Polymorphic JSON has `@JsonTypeInfo`; sealed `List`s aren't serialised at top level.
-- [ ] The JDK upgrade PR is separate from the PR adopting new features.
+Each `record` line above comes with a constructor, `equals`, `hashCode` and `toString`. I use them for DTOs, Kafka messages, configuration classes, and values such as `Money`.
 
-## 5. Exercises
+It is tempting to turn JPA entities into records as well, and that doesn't work. Hibernate needs an empty constructor, needs to set fields after creating the object, and needs to generate a subclass for lazy loading. A record allows none of the three, so leave entities as ordinary classes.
 
-### Exercise 1: Review a "modernisation" PR
+A record also only locks its outer layer. Someone can still `add` to a `List` field inside it, so copy it with `List.copyOf` in the constructor.
 
-The AI turned an `if instanceof` chain into a pattern switch, saying "safer, and I added `default` just in case". Evaluate and fix it.
+## JSON needs the name of the type
+
+Nobody can tell that `{"txId":"t1"}` is an `Approved`. Put `@JsonTypeInfo(use = Id.NAME, property = "type")` on the interface and Jackson writes an extra `type` field. With Jackson 2 you also have to list the subtypes in `@JsonSubTypes`. Jackson 3, which comes with Spring Boot 4, reads them from `permits`.
+
+From then on, the names in `type` are part of your API. Rename a class without keeping the old name and clients break.
+
+## Getting to Java 25 in three stages
+
+Java 25 is the latest LTS. Java 27 is newer but isn't an LTS, so running it means upgrading every six months. Spring Boot 4 only asks for Java 17 or later, and the syntax in this post needs 21.
+
+I go in three stages, each one a deploy that can be rolled back. First change only the JDK and leave the code alone. What breaks is usually an old library such as Lombok or Mockito, or one that reaches inside the JDK. The framework comes next, and the tiring part there is moving from `javax` to `jakarta` for Spring Boot 3. Records and sealed types come last, a few at a time, in code you are already changing. Put all three in one PR and, when something breaks, you won't know which one did it.
+
+There is one reason to go straight to 25 and not stop at 21: since JDK 24, a virtual thread waiting inside `synchronized` no longer holds on to a real operating system thread. On 21, an old library with `synchronized` around a network call can jam the whole service.
+
+## Exercises
+
+### Exercise 1: A default just in case
+
+An AI turned an `if instanceof` chain into a switch and wrote "safer, and I added `default` just in case". You are reviewing the PR. What is wrong with it, and which test shows it?
 
 ```java
 return switch (r) {
@@ -224,32 +191,24 @@ return switch (r) {
 ```
 
 ::::deep[Solution to Exercise 1]
-`default` reopens the closed set: `RequiresAction` and `Failed` silently become 500, and so will any future subtype. It's exactly the `REFUNDED` bug from section 1 in new syntax.
+`RequiresAction` and `Failed` now fall into `default` and become 500. A customer who has to go through 3-D Secure gets an error page. Any type added later falls in there as well, so this is the `REFUNDED` bug again with newer syntax.
 
-Test: create one instance per subtype (or a `@MethodSource` over `PaymentResult.class.getPermittedSubclasses()`) and assert the expected status: `RequiresAction` yields 500 instead of 202.
+Test: create one object per subtype and check the status code; `RequiresAction` must give 202. To make the test notice new types by itself, loop over `PaymentResult.class.getPermittedSubclasses()` and fail if one of them has no sample data.
 
-Fix: drop `default` and write all four cases. When a subtype is added later, the compiler points at every place to update.
+Fix: remove `default` and write out all four types.
 ::::
 
-### Exercise 2: Read a lost-type JSON incident
+### Exercise 2: The list loses its type field
 
-After moving results to sealed types, `GET /payments` returns `[{"txId":"t1","charged":...}]` and the Kotlin client reports `missing type id property 'type'`. `GET /payments/{id}` still includes `"type":"Approved"`. The list handler builds its body with `objectMapper.writeValueAsString(results)` so it can cache the JSON. Diagnose and fix.
+After the move to sealed types, `GET /payments` returns `[{"txId":"t1","charged":...}]` and the Kotlin client reports `missing type id property 'type'`. Meanwhile `GET /payments/{id}` still has `"type":"Approved"`. The list handler builds its own body with `objectMapper.writeValueAsString(results)` so it can cache the JSON string. Why does one have it and the other not, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-**Diagnosis:** `writeValueAsString(list)` only sees the runtime class `ArrayList`. Due to type erasure Jackson treats the elements as `Object` and doesn't apply `@JsonTypeInfo` to them. A single object's runtime class is `Approved`, which inherits the annotation, so it gets `type`. (A Spring MVC handler that returns `List<PaymentResult>` directly is fine: Spring passes the declared generic type to Jackson.)
+Give Jackson an `ArrayList` and it doesn't know there are `PaymentResult`s inside, because whatever was in `<>` was erased at compile time. It treats the elements as `Object` and doesn't write `type`. A single `Approved` object is different: that class inherits the annotation from the interface, so everything is there.
 
-**Fix:** serialise with `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, which keeps the response shape; or wrap the list in `record PaymentPage(List<PaymentResult> items)`, whose field has a full generic type (a breaking change for clients: tell them or version it). Add a test serialising a list and asserting each element has `type`.
+A handler that returns `List<PaymentResult>` straight to Spring MVC doesn't have this problem, because Spring reads the method's return type and passes it to Jackson.
+
+Fix it with `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, which keeps the JSON in the same shape. Wrapping the list in a `PaymentPage` record also works, but then the shape changes and clients have to follow. Add a test that writes a list to JSON and checks that every element has `type`.
 ::::
-
-## Summary
-
-- LTS: 17, 21, 25; Spring Boot 4 needs Java 17+.
-- Records for DTOs and value objects, not JPA entities; shallowly immutable.
-- Sealed + switch without `default`: a new subtype is a compile error.
-- Polymorphic JSON needs `@JsonTypeInfo`; a top-level `List` loses `type`.
-- Upgrade the JDK first, the framework next, new features last.
-
-Read more: [Enums in Java](/en/posts/enum-va-nested-class).
 
 ## Useful phrases for interviews
 

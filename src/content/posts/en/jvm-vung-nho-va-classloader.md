@@ -1,6 +1,6 @@
 ---
 title: "Inside the JVM: runtime memory areas, class loading and ClassLoaders"
-description: "Where a running Java program lives in memory: heap, stack, metaspace, PC register, code cache; how classes are loaded, linked and initialized; the ClassLoader tree, parent delegation, why the same class name can be two different types, and ClassLoader leaks."
+description: "Every redeploy on Tomcat leaves 80 MB behind that nobody cleans up, and the sixth one runs out of metaspace. To find who is holding it, you need to know what lives where in memory, how classes are loaded, and why two classes with the same name can be two different types."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -11,22 +11,7 @@ tags: [jvm, classloader, metaspace, bytecode, class-loading]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  CLS[".class bytecode"] --> CL["ClassLoader: load, link, init"]
-  CL --> META["Metaspace: class metadata"]
-  CL --> MIRROR["Class object on the heap: static fields"]
-  META --> T["Each thread: PC + stack frames"]
-  T --> HEAP["Heap: objects, arrays"]
-```
-
-- Per thread: PC register, JVM stack, native stack. Shared: heap, metaspace, code cache.
-- Objects and arrays live on the heap; locals in frames; `static` field values in the `Class` object on the **heap** (since JDK 8).
-- A class goes through loading, linking and initialization (`<clinit>`) on its first real use, exactly once.
-- Three loaders (bootstrap, platform, application) ask their parent first; a class is identified by **name + the loader that defined it**.
-- Static maps, `ThreadLocal`s and unstopped threads holding classes from a child loader make metaspace grow on every redeploy.
-
-**Read on if:** you've hit `ClassCastException: Cannot cast X to X`, a `Metaspace` OOM after a few redeploys, or `NoClassDefFoundError` at runtime.
+Local variables live on each thread's stack, objects and the values of `static` fields live on the heap, and class descriptions live in metaspace. A class is identified by its name plus the ClassLoader that loaded it. An old ClassLoader is only cleaned up when nothing points to it any more, so one thread you forgot to stop is enough to keep the whole old app around.
 :::
 
 ::::sheet
@@ -106,38 +91,11 @@ A loader is unloaded only when **nothing** still points at a class or object it 
 - Sizing the container memory limit by `-Xmx` alone, forgetting metaspace and stacks.
 ::::
 
-## 1. The problem
+The team runs an app on Tomcat and redeploys it without restarting the server. Each time, memory grows by about 80 MB and stays there. On the sixth redeploy the whole server stops with `OutOfMemoryError: Metaspace`. Somebody raises `-Xmx`, and it dies the same way the next time.
 
-An app on Tomcat gains about **80 MB** of metaspace on every hot redeploy; on the 6th it dies with `OutOfMemoryError: Metaspace`. The same week a plugin reports `ClassCastException: class com.shop.Order cannot be cast to class com.shop.Order`: same name, different loader.
+`-Xmx` only sizes the heap, and what filled up is somewhere else. To know what to fix, first look at what lives where.
 
-## 2. Key idea
-
-| Area | Per thread or shared | Holds | Error when full |
-| --- | --- | --- | --- |
-| JVM stack | per thread | frames: locals, operand stack | `StackOverflowError` (default `-Xss` 1 MB on Linux x64) |
-| Heap | shared | objects, arrays, `Class` objects, string pool | `Java heap space` |
-| Metaspace | shared | class metadata: methods, fields, bytecode | `Metaspace` |
-
-PermGen was removed in JDK 8. A growing `static Map` fills the **heap**; metaspace only fills with too many classes (dynamically generated proxies, loaders leaking on redeploy).
-
-Classes load lazily and initialise on first real use (`new`, calling a `static` method). The JVM holds a lock while running `<clinit>`, so class initialisation is thread-safe out of the box. If `<clinit>` throws, the class is broken for good in that loader.
-
-### 2.1 Loaders and common errors
-
-Each loader asks its parent before looking itself (**parent delegation**). Tomcat and plugin systems have their own loaders, sometimes looking locally first.
-
-| Error | When | Usually caused by |
-| --- | --- | --- |
-| `ClassNotFoundException` | loading by name (`Class.forName`) finds nothing | a missing jar, a wrong name, the wrong loader |
-| `NoClassDefFoundError` | the class existed at compile time but can't load at runtime | a `provided`-scope jar, or a `<clinit>` that once threw |
-| `ClassCastException: X to X` | same name, defined by two loaders | a jar duplicated in the app and a shared folder |
-| `Metaspace` OOM after redeploy | old loaders aren't collected | static maps, `ThreadLocal`, unstopped threads, unregistered JDBC drivers |
-
-A loader and all its classes are collected only when **nothing** references any class it defined.
-
-## 3. In Java
-
-Where things live, and a common loader leak.
+## Where each thing lives
 
 ```java
 public class Booking {
@@ -150,65 +108,71 @@ public class Booking {
     }
     Booking(String code) { this.code = code; created++; }
 }
-
-// Leaking a loader on redeploy: a long-lived thread holds the app's classes
-static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // PriceFormatter: an app class
-// Tomcat's threads survive redeploys -> hold PriceFormatter -> hold the old loader -> metaspace never shrinks
-// Fix: FMT.remove() in each request's finally, or don't put app classes in ThreadLocals
 ```
 
-See which jar a class came from with `-Xlog:class+load`. Other languages: .NET has `AssemblyLoadContext` with the same unloading problem; Node.js caches modules by path.
+Every thread has its own stack. Calling `open` adds a frame holding its local variables, and the frame goes away when the method returns. Endless recursion fills the stack and throws a `StackOverflowError`. On Linux x64 each stack gets 1 MB by default.
 
-::::deep[Finding leaked loaders and reading bytecode]
-- After a few redeploys, `jcmd <pid> VM.classloader_stats` shows how many loaders exist and each one's metaspace. Heap dump → MAT → find the old `WebappClassLoader` → Path to GC Roots to see who holds it.
-- Usual culprits: a `static` map in a JDK or shared-library class holding app objects, `ThreadLocal`s on the server's thread pool, app-created threads not stopped on undeploy, JDBC drivers self-registering with `DriverManager`.
-- A method's bytecode has offsets on the left, exactly what the PC holds; jumps (`if_icmple`, `goto`) just assign the PC. `this` is local slot 0 of an instance method.
-- The JIT's **escape analysis** can skip allocating objects that don't escape a method: "objects always live on the heap" is true semantically, not always in the implementation. Remember that when reading benchmarks.
-- Real RSS also includes OS thread stacks, direct buffers and GC structures: see [virtual memory and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
-::::
+All objects live on the heap, which every thread shares. `static` fields do too: since JDK 8 their values sit inside the `Booking.class` object, and that object is on the heap. So a `static Map` that keeps growing fills the heap.
 
-## 4. Working with AI
+Metaspace holds the descriptions: which methods and fields a class has, and its bytecode. The number of classes in an ordinary app barely changes after startup, so metaspace stays level too. If it keeps rising, classes are being loaded and never cleaned up. Redeploying is one way to make that happen.
 
-**Hand to AI:** reading `-Xlog:class+load` to say which jar a class came from, reading `mvn dependency:tree` for duplicate jars, explaining `javap` bytecode.
+## Classes load late and initialise once
 
-**Check in AI-written code:**
+The JVM doesn't load every class at startup. A class is initialised only when someone really uses it for the first time, with `new` or a call to a `static` method. That is when the `static` assignments and the `static { }` block run, exactly once, and the JVM takes care of two threads arriving together.
 
-- [ ] No unbounded `static` map holding per-request objects.
-- [ ] Every `ThreadLocal.set` has a `remove()` in `finally`.
-- [ ] Threads and executors created by the app are stopped on shutdown.
-- [ ] No jar duplicated across two loader levels (the app and the server's shared folder).
+Don't put anything fragile in there. If initialisation throws, the class is marked as broken for good and the JVM won't try again. The first call shows an `ExceptionInInitializerError` with its cause. From the second call on, all you get is `NoClassDefFoundError: Could not initialize class`, which sounds like a missing jar, and people have spent whole mornings looking for that jar. Find the first failure in the log.
 
-## 5. Exercises
+When something really is missing, there are two similar messages. `ClassNotFoundException` means the code went looking for a class by name and didn't find it. `NoClassDefFoundError` without the word "initialize" means the class was there at compile time and isn't there at runtime, often because of a jar with `provided` scope.
 
-### Exercise 1: Read a `NoClassDefFoundError`
+## Order can't be cast to Order
 
-Production logs: the first call to `PricingRules` shows `ExceptionInInitializerError` caused by `NumberFormatException: For input string: ""`; every later call shows `NoClassDefFoundError: Could not initialize class PricingRules`. The AI suggests "add the missing jar to the classpath". Do you agree?
+The same week, a plugin reports `class com.shop.Order cannot be cast to class com.shop.Order`. Read it twice and it is still the same name.
+
+What loads classes is called a ClassLoader, and a JVM has several, arranged in a tree. When a class is needed, a loader asks its parent first and only searches for itself if the parent has nothing. That is why there is one `java.lang.String` in the whole JVM and your app can't replace it. Tomcat and plugin systems add a separate loader per app so that two apps can use different versions of a library, and this loader looks inside the app first.
+
+To the JVM, a class's identity is its name together with the loader that loaded it. If the same `Order.class` sits both in the app and in the server's shared folder, it can be loaded twice and become two unrelated types. Run with `-Xlog:class+load` to see which jar each class came from, then remove one of the copies.
+
+## Who is still holding the old app
+
+Back to Tomcat. Redeploying means dropping the old loader and creating a new one. The old loader and all of its classes are cleaned up only when nothing points to anything inside. One leftover path is enough:
+
+```java
+static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // an app class
+// Tomcat's threads survive redeploys -> hold PriceFormatter -> hold the old loader -> metaspace never shrinks
+// Fix: FMT.remove() in each request's finally
+```
+
+`PriceFormatter` is just one small object. But every object knows its class, the class knows its loader, and the loader holds every class in the app. So 80 MB stays behind.
+
+To find the culprit, run `jcmd <pid> VM.classloader_stats` after a few redeploys. Several webapp loaders alive at once confirms it. Then take a heap dump, open it in Eclipse MAT, pick an old loader and look at Path to GC Roots. Besides `ThreadLocal`, the usual finds are threads the app started and never stopped, and JDBC drivers still registered in `DriverManager`.
+
+Given the choice, I drop this style of redeploy altogether and start a new container each time. When the old process dies there is nothing left to leak.
+
+The post on [garbage collectors](https://steelreed.com/en/posts/garbage-collector-g1-zgc-va-oom/) says more about GC roots and reading heap dumps.
+
+## Exercises
+
+### Exercise 1: Is a jar missing
+
+Production log, first call to `PricingRules`: `ExceptionInInitializerError`, caused by `NumberFormatException: For input string: ""`. Every later call: `NoClassDefFoundError: Could not initialize class PricingRules`. An AI reads the later line and suggests adding the missing jar to the classpath. What do you answer, and where is the fix?
 
 ::::deep[Solution to Exercise 1]
-No. No jar is missing: `NoClassDefFoundError: Could not initialize class` means `PricingRules`'s `<clinit>` once threw, and the class is permanently broken in that loader. The root is the first line: `static final int MAX = Integer.parseInt(System.getenv("PRICING_MAX"))` with an empty environment variable.
+No jar is missing. The class is there, but its initialisation once threw, so the JVM won't let anyone use it. The very first line shows what broke, something like `static final int MAX = Integer.parseInt(System.getenv("PRICING_MAX"))` with an empty environment variable.
 
-Fix: validate configuration at startup with a clear message (Spring `@ConfigurationProperties` + `@Validated`), not by parsing in `static`. To find the root cause, always look for the **first** occurrence in the log.
+Fill in the variable, restart, and it works. To hear about it sooner next time, move the value into `@ConfigurationProperties` with `@Validated`: if it is missing, the app refuses to start and says so clearly, before the first customer finds out.
 ::::
 
-### Exercise 2: Read a metaspace-after-redeploy incident
+### Exercise 2: Six loaders alive
 
-On every Tomcat redeploy metaspace grows 80 MB and never shrinks. `VM.classloader_stats` shows 6 `ParallelWebappClassLoader`s. A heap dump shows the old loader held by `Thread "pool-3-thread-1"` through a `ThreadLocal`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+`VM.classloader_stats` shows 6 `ParallelWebappClassLoader`s. In the heap dump, an old loader is held by `Thread "pool-3-thread-1"` through a `ThreadLocal`. What does the thread's name tell you, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the app created a `pool-3` executor and never shut it down on undeploy; its thread lives on, holding a `ThreadLocal` with an app object, so the old loader and all its classes can't be collected.
-- **15 minutes:** restart Tomcat fully (instead of redeploying) to free metaspace.
-- **Root fix:** shut the executor down in `@PreDestroy`, or use a Spring-managed bean; `ThreadLocal.remove()` in `finally`. Better still: deploy as a fresh container instead of hot redeploying.
+`pool-3-thread-1` is the default name you get from `Executors.new...`, while Tomcat's own threads are called `http-nio-...`. So the app created an executor and didn't shut it down when it was undeployed. The thread lives on, holds an object from the old app, and drags the loader along.
+
+In the first 15 minutes, restart Tomcat completely to get the metaspace back.
+
+The real fix is to shut the executor down in `@PreDestroy`, or declare it as a bean so that Spring does it. Add `ThreadLocal.remove()` in a `finally`. And give the pool a name, so the next dump tells you at once whose thread it is.
 ::::
-
-## Summary
-
-- Stacks are per thread; heap, metaspace and code cache are shared.
-- `static` field values live on the heap; metaspace holds class metadata.
-- `<clinit>` runs once and is thread-safe; if it throws, the class is broken for good.
-- A class is identified by name + loader; same name, different loader means different types.
-- A loader is collected only when nothing references its classes.
-
-Read more: [Garbage collectors: G1, ZGC and OutOfMemoryError](/en/posts/garbage-collector-g1-zgc-va-oom).
 
 ## Useful phrases for interviews
 
@@ -220,7 +184,3 @@ Read more: [Garbage collectors: G1, ZGC and OutOfMemoryError](/en/posts/garbage-
 - "Metaspace growing on every redeploy usually means a **classloader leak**, often a thread that was never stopped."
 - "The JIT compiles **hot methods** and can **deoptimize** when its assumptions stop holding."
 - "I look at **RSS and NMT**, not just `-Xmx`, when sizing a container."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

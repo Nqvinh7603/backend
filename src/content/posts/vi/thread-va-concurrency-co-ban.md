@@ -1,6 +1,6 @@
 ---
 title: "Thread trong Java: tạo thread, lifecycle và interrupt"
-description: "Thread là gì và khác process thế nào, concurrency và parallelism, Thread/Runnable/Callable, start và run, 6 trạng thái khi đọc thread dump, dừng thread bằng interrupt; cách duyệt code đa luồng do AI viết."
+description: "Mỗi lần deploy lại có vài email gửi hai lần, vì worker được bảo dừng mà không chịu dừng. Bài cho người mới học thread: tạo ra lúc nào, xin nó dừng thế nào, và đọc thread dump khi cả 200 thread đều ghi RUNNABLE mà CPU gần như không chạy."
 date: 2026-11-17
 area: concurrency
 level: junior
@@ -13,21 +13,7 @@ tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 > Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và lifecycle** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 :::summary
-```mermaid
-flowchart LR
-  T["Task: Runnable, Callable"] --> E["Executor chọn thread"]
-  E --> S["start: NEW sang RUNNABLE"]
-  S --> W["Chờ: BLOCKED, WAITING"]
-  W --> X["interrupt: task tự dừng"]
-```
-
-- **Thread** là luồng thực thi trong process: chung heap, stack riêng; OS lập lịch từng thread lên CPU.
-- Viết task là `Runnable`/`Callable`, để executor chọn thread; chỉ `start()` tạo thread mới, và chỉ gọi được một lần.
-- 6 trạng thái, không có RUNNING; thread chờ socket vẫn báo `RUNNABLE`.
-- Không có cách an toàn để giết thread: `interrupt()` chỉ bật cờ, task phải tự kiểm tra và tự dừng.
-- Bắt `InterruptedException` rồi chỉ log là **nuốt yêu cầu dừng**: ném tiếp hoặc bật lại cờ.
-
-**Đọc tiếp nếu:** bạn đọc thread dump mà chưa chắc `RUNNABLE` nghĩa là gì, hoặc service tắt chậm khi deploy.
+Chỉ `start()` mới tạo thread mới, `run()` chỉ là gọi hàm bình thường. Muốn dừng một thread thì bật cờ interrupt rồi để nó tự dừng, nên code bắt `InterruptedException` xong chạy tiếp sẽ không bao giờ tắt được. Trong thread dump, `RUNNABLE` gồm cả thread đang ngồi chờ mạng.
 :::
 
 ::::sheet
@@ -96,48 +82,37 @@ Không có cách an toàn để giết thread. `interrupt()` chỉ bật **cờ*
 - Dùng `Thread.sleep` để đồng bộ thay vì `CountDownLatch`, `join()`.
 ::::
 
-## 1. Vấn đề
+Service có một worker lấy việc từ hàng đợi ra làm: gửi email, xuất hoá đơn. Mỗi lần deploy, Kubernetes báo pod cũ dừng và cho 30 giây. Worker không dừng. Hết 30 giây, process bị giết ngang, 40 việc đang dở bị làm lại ở pod mới, và vài khách nhận cùng một email hai lần.
 
-Rolling deploy cho pod 30 giây để tắt. Worker bắt `InterruptedException`, ghi log rồi chạy tiếp, nên `shutdownNow()` không dừng được nó. Hết 30 giây, Kubernetes giết process: **40 job** làm dở bị chạy lại, vài email gửi hai lần.
+Người viết có gọi `shutdownNow()`, đúng như tài liệu. Muốn hiểu vì sao nó không có tác dụng thì cần biết thread chạy và dừng thế nào.
 
-## 2. Ý chính
+## start() tạo thread, run() thì không
 
-Process là một bếp, thread là các đầu bếp dùng chung kho (heap), mỗi người một thớt (stack). Không ai giật dao khỏi tay đầu bếp: chỉ có lời nhắc "nghỉ tay", mỗi người tự chọn lúc dừng. Giật giữa chừng thì dữ liệu chung dở dang; vì vậy `Thread.stop()` bị bỏ hẳn.
+Chương trình đang chạy là một process, có vùng nhớ riêng. Trong đó có nhiều thread, mỗi thread là một dòng công việc chạy độc lập. Các thread dùng chung object trên heap, còn biến cục bộ thì mỗi thread giữ trên stack của mình. Mỗi request tới Tomcat được một thread nhận và làm từ đầu tới cuối.
 
-| Trạng thái | Nghĩa |
-| --- | --- |
-| `NEW` | đã tạo object, chưa `start()` |
-| `RUNNABLE` | đang chạy **hoặc** sẵn sàng; cả khi đang chặn trên socket |
-| `BLOCKED` | chờ vào `synchronized` đang bị giữ |
-| `WAITING` / `TIMED_WAITING` | `join()`, `wait()`, `LockSupport.park` (cả `ReentrantLock`), `sleep` |
-| `TERMINATED` | `run()` đã xong |
-
-### 2.1 Chọn cách chạy và cách chờ
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `new Thread(...)` | demo, một thread nền sống suốt app | mỗi request một thread |
-| `ExecutorService`, pool của framework | hầu hết code backend | chưa nghĩ tới lúc shutdown |
-| Virtual thread | nhiều việc chờ I/O | việc tính toán nặng |
-| `Thread.sleep` để "chờ cho chắc" | demo | test và code thật: `join()`, `CountDownLatch`, `Future.get(timeout)` |
-| `interrupt()` | task tôn trọng cờ interrupt | task chặn trên socket cổ điển: đặt timeout, đóng socket |
-
-### 2.2 Bẫy hay gặp
-
-- `run()` chạy **trên thread hiện tại**: kết quả đúng, chỉ mất song song. Dấu hiệu: tên thread in ra `main`.
-- `getState()` ngay sau `start()` không chắc là `RUNNABLE`: thread mới có thể đã tới `sleep()` hoặc đã xong.
-- `sleep` không nhả lock đang giữ; `wait()` thì nhả.
-- `Future.get()` không timeout là treo vô hạn khi task treo.
-
-## 3. Trong Java
+Việc cần làm viết thành `Runnable`, hoặc `Callable` nếu cần trả kết quả. Giao việc cho thread bằng `start()`:
 
 ```java
 Runnable task = () -> System.out.println("on " + Thread.currentThread().getName());
 Thread t = new Thread(task, "worker-1");
 t.run();    // "on main": không có thread mới
 t.start();  // "on worker-1"; start() lần hai ném IllegalThreadStateException
+```
 
-public void run() {                                  // vòng lặp worker đúng
+Gọi nhầm `run()` thì code vẫn ra kết quả đúng, chỉ là chạy ngay trên thread hiện tại, người gọi phải đứng chờ. Lỗi này khó thấy vì chẳng có gì báo. In tên thread ra là biết.
+
+Trong code thật bạn hiếm khi tự viết `new Thread`. Mỗi request tạo một thread thì lúc đông khách sẽ có hàng nghìn cái, mỗi cái cần tới 1 MB stack. Hãy đưa việc cho `ExecutorService`, nó giữ sẵn một số thread và dùng lại. Việc chủ yếu là ngồi chờ mạng thì dùng virtual thread, có từ Java 21. [Phần 3](https://steelreed.com/posts/executorservice-va-virtual-thread/) nói kỹ hai thứ này.
+
+## Không ai tắt được thread giùm bạn
+
+Java từng có `Thread.stop()` và đã bỏ, vì cắt ngang một thread đang sửa dữ liệu chung sẽ để lại dữ liệu dở dang. Cách còn lại là nhờ. `interrupt()` bật một cái cờ trên thread kia, nghĩa là "xong thì nghỉ nhé". Thread đó phải tự xem cờ và tự thoát.
+
+Nếu thread đang chờ, ví dụ trong `sleep` hay `queue.take()`, nó được đánh thức bằng `InterruptedException`. Chỗ hay vấp nằm ở đây: ném exception xong thì cờ bị xoá. Bắt nó, ghi một dòng log rồi vòng lại là lời nhắn mất hẳn. `shutdownNow()` chỉ gọi `interrupt()`, nên worker như vậy sẽ chạy mãi.
+
+Vòng lặp viết đúng trông thế này:
+
+```java
+public void run() {
     while (!Thread.currentThread().isInterrupted()) {
         try {
             String job = queue.poll(1, TimeUnit.SECONDS);
@@ -148,38 +123,31 @@ public void run() {                                  // vòng lặp worker đún
         }
     }
 }
-// shutdownNow() -> awaitTermination(2s) trả true
 ```
 
-Ngôn ngữ khác: Go không dừng được goroutine từ ngoài, truyền `context.Context` rồi kiểm `ctx.Done()`; C# dùng `CancellationToken`; Node.js dùng `AbortController`.
+Hàm của bạn không phải vòng lặp ngoài cùng thì đơn giản hơn: khai `throws InterruptedException` và để người gọi lo.
 
-::::deep[Process, thread, concurrency, parallelism]
-| | Process | Thread |
-| --- | --- | --- |
-| Bộ nhớ | riêng | chung heap, stack riêng |
-| Chi phí tạo | lớn | nhỏ hơn, vẫn ~1 MB stack + một OS thread |
-| Giao tiếp | IPC: socket, pipe, file | đọc/ghi chung object trên heap |
+Có một trường hợp cờ này không giúp được. Thread thường đang chờ đọc từ socket thì không phản ứng với `interrupt()`. Vì vậy mọi lời gọi HTTP và database đều cần timeout, không thì worker có thể kẹt ở đó quá 30 giây.
 
-**Concurrency** là nhiều việc tiến triển xen kẽ; **parallelism** là nhiều việc chạy cùng lúc trên nhiều core. Việc chờ I/O thì thêm thread giúp; việc tính toán thì thêm quá số core là vô ích. Trong một JVM, mỗi request HTTP do một thread của Tomcat xử lý.
-::::
+## 200 thread RUNNABLE mà CPU chỉ 4%
 
-## 4. Làm việc với AI
+Khi service đứng, bạn chụp thread dump bằng `jstack <pid>` và thấy mỗi thread kèm một trạng thái. Có sáu trạng thái, thường gặp nhất là bốn cái này.
 
-**Giao cho AI:** test shutdown cho worker, tóm tắt thread dump 500 thread thành nhóm theo trạng thái và stack.
+`RUNNABLE` dễ hiểu nhầm nhất. Nó gồm thread đang tính toán, thread đang đợi tới lượt CPU, và cả thread đang chờ dữ liệu từ socket, vì JVM không phân biệt được. Hãy nhìn dòng trên cùng của stack: thấy `NioSocketImpl.read` là đang chờ mạng.
 
-**Tự kiểm trong code AI viết:**
+`BLOCKED` là chờ vào một khối `synchronized` có người đang giữ. `WAITING` là chờ không hạn, như `join()`, `queue.take()` hay chờ một `ReentrantLock`. `TIMED_WAITING` cũng vậy nhưng có hạn, như `sleep`. Một pool rảnh việc sẽ có nhiều thread `WAITING`, đó là chuyện bình thường.
 
-- [ ] Không có `new Thread(...)` trong đường xử lý request.
-- [ ] Mọi `catch (InterruptedException e)` hoặc ném tiếp, hoặc gọi `Thread.currentThread().interrupt()`.
-- [ ] Không gọi `run()` ở chỗ định chạy song song.
-- [ ] Test không dùng `Thread.sleep` để chờ.
-- [ ] `Future.get()` có timeout; I/O chặn có read timeout; thread có tên.
+Một dump chỉ là một tấm ảnh. Chụp hai, ba cái cách nhau vài giây, thread nào đứng yên một chỗ qua cả ba mới đáng nghi.
 
-## 5. Bài tập
+## Chờ nhau mà không đoán giờ
 
-### Bài 1: Worker "tắt sạch"
+Trong test hay thấy `Thread.sleep(500)` để đợi thread kia làm xong. Máy bạn chạy đủ, máy CI chậm hơn thì đỏ, lúc có lúc không. Nói thẳng mình chờ cái gì: `t.join()` chờ thread kết thúc, `CountDownLatch` chờ một mốc, `future.get(2, TimeUnit.SECONDS)` chờ kết quả. Luôn dùng bản có thời hạn, để lúc hỏng thì test đỏ ngay, khỏi treo.
 
-AI viết worker, mô tả "dừng sạch khi gọi `shutdownNow()`". Pod vẫn luôn bị giết sau 30 giây.
+## Bài tập
+
+### Bài 1: Worker nhận lệnh dừng mà vẫn chạy
+
+Đây là worker trong chuyện đầu bài. Người viết ghi "dừng sạch khi gọi `shutdownNow()`". Viết một test chứng minh điều ngược lại, rồi sửa.
 
 ```java
 public void run() {
@@ -194,34 +162,25 @@ public void run() {
 }
 ```
 
-Tìm lỗi, nêu test chứng minh, sửa.
-
 ::::deep[Lời giải Bài 1]
-- **Lỗi**: `take()` ném `InterruptedException` **và xoá cờ**; `catch` chỉ log rồi quay lại `while (true)`. Vòng lặp không bao giờ kiểm cờ.
-- **Test**: nộp worker vào `newSingleThreadExecutor()`, gọi `shutdownNow()`, `assertTrue(pool.awaitTermination(2, SECONDS))`: đỏ với code hiện tại.
-- **Sửa**: vòng lặp như mục 3. Nếu `process(job)` gọi HTTP, đặt read timeout vì interrupt không cắt được socket cổ điển.
+`take()` ném `InterruptedException` và xoá cờ, `catch` ghi log rồi quay lại `while (true)`. Lời nhắn dừng chỉ được gửi một lần và đã mất.
+
+Test: đưa worker vào `Executors.newSingleThreadExecutor()`, gọi `shutdownNow()`, rồi `assertTrue(pool.awaitTermination(2, TimeUnit.SECONDS))`. Với code này test đỏ.
+
+Sửa theo vòng lặp ở trên, test sẽ xanh. Nếu `process(job)` có gọi HTTP thì đặt read timeout ngắn hơn hẳn 30 giây. Và vì process vẫn có thể bị giết giữa chừng, việc gửi email nên kiểm xem mã việc này đã gửi chưa.
 ::::
 
-### Bài 2: Đọc thread dump
+### Bài 2: Tăng pool lên 400
 
-p99 từ 200 ms lên 30 s, CPU 4%. Thread dump: 200/200 thread `http-nio-8080-exec-*` đều `RUNNABLE`, đỉnh stack là `NioSocketImpl.read` dưới lời gọi tới service thanh toán. Đồng nghiệp: "200 thread đang đốt CPU, tăng pool lên 400". Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+p99 từ 200 ms lên 30 s, CPU 4%. Thread dump: cả 200 thread `http-nio-8080-exec-*` đều `RUNNABLE`, dòng trên cùng là `NioSocketImpl.read`, phía dưới là lời gọi tới service thanh toán. Đồng nghiệp nói "200 thread đang đốt CPU, tăng pool lên 400". Bạn trả lời sao, làm gì trong 15 phút đầu, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- `RUNNABLE` gồm cả thread chặn trên I/O; CPU 4% nghĩa là không ai đốt CPU. Cả 200 thread đang chờ service thanh toán.
-- Tăng pool chỉ thêm 200 thread cùng chờ, và dồn thêm tải lên service đang chậm.
-- **15 phút**: chụp 2–3 dump cách nhau vài giây để chắc không tiến triển, xem dashboard service thanh toán, bật circuit breaker hoặc trả lỗi nhanh cho luồng thanh toán.
-- **Sửa gốc**: connect và read timeout cho HTTP client, giới hạn số lời gọi đồng thời (bulkhead).
+Đốt CPU thì CPU không thể là 4%. Cả 200 thread đang chờ service thanh toán trả lời. Tăng lên 400 thì có 400 thread cùng chờ, và service đang chậm kia nhận thêm gấp đôi lời gọi.
+
+Trong 15 phút đầu, chụp thêm hai dump để chắc chúng đứng yên, mở dashboard của service thanh toán, rồi cho luồng thanh toán trả lỗi nhanh (bật circuit breaker nếu có) để các API khác còn thread mà chạy.
+
+Sửa gốc: đặt connect timeout và read timeout cho HTTP client. Giới hạn số lời gọi cùng lúc tới thanh toán, ví dụ 50, để lần sau nó chậm thì 150 thread còn lại vẫn phục vụ được.
 ::::
-
-## Tóm tắt
-
-- Viết task là `Runnable`/`Callable`; chỉ `start()` tạo thread mới.
-- 6 trạng thái, không có RUNNING; chờ I/O vẫn là `RUNNABLE`.
-- Dừng thread bằng hợp tác: `interrupt()` bật cờ, task tự dừng.
-- Bắt `InterruptedException`: ném tiếp hoặc bật lại cờ.
-- Đồng bộ bằng `join`, latch, `Future.get(timeout)`, không bằng `sleep`.
-
-Đọc thêm: [Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock).
 
 ## Từ vựng tiếng Anh
 

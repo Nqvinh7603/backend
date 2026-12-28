@@ -1,6 +1,6 @@
 ---
 title: "Java 17, 21 và 25 cho backend: record, sealed, pattern matching và những gì đáng nâng cấp"
-description: "Vì sao code Java 8 chạy trên JDK mới vẫn sinh bug 'quên trạng thái mới'; record làm DTO với Jackson (và vì sao không làm JPA entity), sealed interface, switch pattern không default, những gì Java 25 LTS thêm, kế hoạch nâng cấp lên Spring Boot 4 và cách duyệt code AI viết bằng Java hiện đại."
+description: "Thêm trạng thái hoàn tiền, test vẫn xanh, và ba tuần sau 37 giao dịch hiện sai. Với record, sealed và switch của Java mới, chỗ bị quên thành lỗi biên dịch. Kèm cách nâng từ Java 8 lên 25 mà không dồn hết vào một lần deploy."
 date: 2026-11-18
 area: java-core
 level: mid
@@ -11,21 +11,7 @@ tags: [java-21, record, sealed-class, pattern-matching, java-migration]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  J8["8: lambda, stream"] --> J17["17: record, sealed"]
-  J17 --> J21["21: switch pattern, virtual thread"]
-  J21 --> J25["25: constructor linh hoạt, scoped value"]
-  J25 --> DOM["sealed + record + switch không default"]
-```
-
-- LTS là 8, 11, 17, 21, 25 (9/2025); Spring Boot 4 cần **Java 17+**, virtual thread cần 21.
-- **Record** làm DTO và value object; shallow immutable, **không** làm JPA entity.
-- **Sealed** + switch pattern không `default`: thêm kiểu con là **lỗi biên dịch**, không phải bug production.
-- Từ JDK 24, `synchronized` không còn ghim virtual thread.
-- JSON đa hình vẫn cần `@JsonTypeInfo`; `List` ở top-level mất field `type`.
-
-**Đọc tiếp nếu:** team bạn còn viết POJO 60 dòng và chuỗi `if instanceof`, đang lên kế hoạch nâng Java, hoặc sắp duyệt PR "hiện đại hoá" do AI viết.
+Khai báo các trường hợp bằng sealed interface và viết switch không có `default`, thì thêm một trường hợp mới là compiler chỉ ra mọi chỗ chưa xử lý. Record hợp với DTO và các giá trị như số tiền, nhưng không làm JPA entity được. Muốn lên Java 25 thì nâng JDK trước, framework sau, còn cú pháp mới để dùng dần.
 :::
 
 ::::sheet
@@ -132,39 +118,13 @@ flowchart TD
 - Dùng `--add-opens` lâu dài thay vì nâng thư viện cũ.
 ::::
 
-## 1. Vấn đề
+Service thanh toán giữ kết quả trong một class có `String status` và năm field, field nào không dùng tới thì để `null`. Một ngày team thêm trạng thái `REFUNDED`. Ở chỗ hiển thị có một chuỗi `if`, nhánh `else` cuối cùng trả về "đã thanh toán". Ba tuần sau mới có người để ý: 37 giao dịch đã hoàn tiền vẫn hiện "đã thanh toán".
 
-Service thanh toán lưu kết quả bằng một class có `String status` và năm field nullable. Team thêm trạng thái `REFUNDED`; chuỗi `if` có nhánh `else` trả "paid". Ba tuần sau, **37 giao dịch** đã hoàn tiền vẫn hiện "đã thanh toán". Mọi test xanh, compiler không báo gì.
+Không test nào đỏ, vì không ai viết test cho trạng thái chưa từng có. Compiler cũng im, vì với nó `status` là một chuỗi bất kỳ. Danh sách các trạng thái chỉ nằm trong đầu người viết.
 
-## 2. Ý chính
+## Cho compiler biết có những trường hợp nào
 
-Khi tập trường hợp chỉ nằm trong đầu người viết (chuỗi, cờ, field nullable), compiler không biết còn thiếu nhánh nào. Khai báo tập đó trong kiểu thì thiếu nhánh thành lỗi biên dịch.
-
-| Cách mô hình | Thêm trạng thái mới thì |
-| --- | --- |
-| `String status` + field nullable | không ai báo; `else` nuốt trạng thái mới |
-| `enum` + `switch` có `default` | biên dịch được, trạng thái mới vào `default` |
-| Sealed + switch không `default` | mọi chỗ chưa xử lý là lỗi biên dịch |
-
-Kotlin có `sealed class` và `when`, TypeScript có discriminated union kèm kiểm tra `never`, Rust có `match` bắt buộc đủ nhánh.
-
-### 2.1 Chọn công cụ nào?
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Record | DTO, message Kafka, `@ConfigurationProperties`, value object (`Money`) | JPA `@Entity`, object có state đổi |
-| Enum | mọi trường hợp cùng hình dạng | mỗi trường hợp có field khác nhau |
-| Sealed + record | kết quả nhiều dạng, sự kiện domain | điểm mở rộng cho plugin bên ngoài |
-| Switch không `default` | sealed type service tự sở hữu | kiểu từ thư viện ngoài có thể thêm kiểu con |
-| Virtual thread (21+) | việc chờ I/O | việc thuần CPU |
-
-Record không làm JPA entity được: không có constructor không tham số, field `final`, Hibernate cần proxy và dirty checking. Record **shallow immutable**: field `List` vẫn sửa được bên trong, nên copy bằng `List.copyOf` trong constructor.
-
-Nâng cấp theo thứ tự: JDK → framework → tính năng mới, mỗi bước một lần deploy quay lại được.
-
-## 3. Trong Java
-
-Bốn kiểu kết quả, mỗi kiểu dữ liệu riêng; map sang HTTP bằng switch không `default`.
+Từ Java 17, bạn viết được danh sách đó vào code bằng `sealed`. Mỗi kết quả là một kiểu riêng, chỉ mang dữ liệu nó cần:
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -186,34 +146,41 @@ static int toStatus(PaymentResult r) {
 // Thêm Refunded vào permits: "the switch expression does not cover all possible input values"
 ```
 
-Case cụ thể (`when`) đặt trước case chung; `null` vẫn ném `NullPointerException` trừ khi có `case null ->`. C# có record và switch expression nhưng chỉ cảnh báo khi thiếu nhánh.
+Chữ `permits` nói rằng chỉ bốn kiểu này được là `PaymentResult`. `switch` ở dưới, dạng dùng được từ Java 21, xét theo kiểu và lấy luôn dữ liệu bên trong ra. Vì compiler biết đủ bốn kiểu nên nó không đòi `default`. Thêm `Refunded` vào thì mọi `switch` chưa xử lý đều không biên dịch được, và bạn có ngay danh sách những chỗ phải sửa.
 
-::::deep[JSON đa hình và tính năng Java 21–25 đáng dùng]
-- JSON đa hình với sealed cần `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 còn cần `@JsonSubTypes`, thiếu thì đọc ném `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) tự đọc `permits`. Ở cả hai, `List<PaymentResult>` ở top-level đưa thẳng cho `ObjectMapper` **mất** `type` do type erasure: bọc trong `record Page(List<PaymentResult> items)` hoặc dùng `writerFor(new TypeReference<List<PaymentResult>>() {})`.
-- **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` thay `list.get(list.size() - 1)`.
-- **Text block** (15) cho SQL, JSON trong test; **helpful NPE** (14) ghi tên biến null.
-- **Constructor linh hoạt** (25): kiểm tra tham số trước `super(...)`, chưa dùng `this`.
-- **Scoped value** (25): thay `ThreadLocal` cho context immutable theo request, hợp với virtual thread.
-- **Compact source file** (25): `void main()` không cần class bao ngoài, cho script và học.
-::::
+Cả cái lợi đó mất đi nếu bạn thêm `default` cho yên tâm. Kiểu mới sẽ chui vào đấy, y như nhánh `else` ở đầu bài.
 
-## 4. Làm việc với AI
+Hai điều nhỏ khi viết. Nhánh có `when` phải đứng trước nhánh chung của cùng kiểu, đảo lại là compiler báo lỗi. Và `r` bằng `null` thì `switch` vẫn ném `NullPointerException`, trừ khi có `case null`.
 
-**Giao cho AI:** chuyển POJO sang record, chuỗi `if instanceof` sang switch pattern, sinh test cho từng kiểu con.
+Đừng dùng sealed cho mọi thứ. Các trường hợp chỉ khác nhau cái tên thì [enum](https://steelreed.com/posts/enum-va-nested-class/) gọn hơn. Còn nếu người ngoài team cần tự thêm kiểu của họ, như một hệ plugin, thì đóng danh sách lại là sai mục đích.
 
-**Tự kiểm trong code AI viết:**
+## Record hợp với dữ liệu đi qua, không hợp với entity
 
-- [ ] Switch trên sealed type của service không có `default`.
-- [ ] Không có record làm `@Entity`.
-- [ ] Record chứa collection copy bằng `List.copyOf`, `Map.copyOf` trong constructor.
-- [ ] JSON đa hình có `@JsonTypeInfo`; không serialize `List` sealed ở top-level.
-- [ ] PR nâng JDK tách riêng khỏi PR đổi code sang tính năng mới.
+Mấy dòng `record` ở trên tự có constructor, `equals`, `hashCode` và `toString`. Mình dùng nó cho DTO, message Kafka, class cấu hình, và những giá trị như `Money`.
 
-## 5. Bài tập
+Thấy gọn rồi đem làm JPA entity thì vướng. Hibernate cần một constructor rỗng, cần gán lại field sau khi tạo, và cần sinh lớp con để tải dữ liệu chậm. Record không cho cả ba, nên entity cứ để class thường.
 
-### Bài 1: Duyệt PR "hiện đại hoá"
+Record cũng chỉ khoá lớp ngoài. Field `List` bên trong vẫn bị người khác `add` vào được, nên hãy chép lại bằng `List.copyOf` trong constructor.
 
-AI đổi chuỗi `if instanceof` sang switch pattern, mô tả "an toàn hơn, thêm `default` cho chắc". Đánh giá và sửa.
+## Ra tới JSON thì phải ghi tên kiểu
+
+`{"txId":"t1"}` thì ai biết đó là `Approved`. Đặt `@JsonTypeInfo(use = Id.NAME, property = "type")` lên interface, Jackson sẽ ghi thêm trường `type`. Với Jackson 2 bạn còn phải liệt kê các kiểu con bằng `@JsonSubTypes`. Jackson 3, đi cùng Spring Boot 4, tự đọc được từ `permits`.
+
+Tên trong trường `type` từ đó là một phần của API. Đổi tên class mà quên giữ tên cũ thì client vỡ.
+
+## Lên Java 25 theo ba chặng
+
+Java 25 là bản LTS mới nhất. Java 27 mới hơn nhưng không phải LTS, chạy nó thì cứ sáu tháng lại phải nâng. Spring Boot 4 chỉ đòi Java 17 trở lên, và phần cú pháp trong bài này cần 21.
+
+Mình đi theo ba chặng, mỗi chặng một lần deploy lùi lại được. Đầu tiên chỉ đổi JDK, giữ nguyên code. Chỗ vỡ thường là thư viện cũ như Lombok, Mockito, hoặc thư viện chọc vào bên trong JDK. Sau đó mới tới framework, và phần mệt nhất là đổi `javax` sang `jakarta` khi lên Spring Boot 3. Cuối cùng mới tới record và sealed, dùng dần ở những chỗ đang sửa. Gộp cả ba vào một PR thì lúc hỏng không biết do cái nào.
+
+Có một lý do để đi thẳng tới 25 mà không dừng ở 21: từ JDK 24, virtual thread chờ bên trong `synchronized` không còn giữ chặt thread thật của hệ điều hành. Trên 21, một thư viện cũ dùng `synchronized` quanh lời gọi mạng có thể làm nghẽn cả service.
+
+## Bài tập
+
+### Bài 1: Thêm default cho chắc
+
+AI đổi một chuỗi `if instanceof` sang switch, ghi "an toàn hơn, thêm `default` cho chắc". Bạn duyệt PR này. Nó sai ở đâu, và test nào cho thấy điều đó?
 
 ```java
 return switch (r) {
@@ -224,32 +191,24 @@ return switch (r) {
 ```
 
 ::::deep[Lời giải Bài 1]
-`default` mở lại tập đóng: `RequiresAction` và `Failed` lặng lẽ thành 500, và kiểu con thêm sau cũng vậy. Đây đúng là lỗi `REFUNDED` ở mục 1, chỉ đổi cú pháp.
+`RequiresAction` và `Failed` đang rơi vào `default` và thành 500. Khách cần xác thực 3-D Secure thì nhận một trang lỗi. Kiểu nào thêm sau này cũng rơi vào đó, tức là lỗi `REFUNDED` lặp lại với cú pháp mới.
 
-Test: sinh một instance mỗi kiểu con (hoặc `@MethodSource` duyệt `permits` qua `PaymentResult.class.getPermittedSubclasses()`) và assert status mong muốn: `RequiresAction` ra 500 thay vì 202.
+Test: tạo một object cho mỗi kiểu con rồi kiểm mã trả về, `RequiresAction` phải ra 202. Muốn test tự biết khi có kiểu mới thì duyệt `PaymentResult.class.getPermittedSubclasses()` và báo đỏ nếu thiếu dữ liệu mẫu cho kiểu nào.
 
-Sửa: bỏ `default`, viết đủ bốn case. Thêm kiểu con sau này thì compiler chỉ ra mọi chỗ cần sửa.
+Sửa: bỏ `default`, viết đủ bốn kiểu.
 ::::
 
-### Bài 2: Đọc sự cố JSON mất kiểu
+### Bài 2: Danh sách mất trường type
 
-Sau khi chuyển kết quả sang sealed, endpoint `GET /payments` trả `[{"txId":"t1","charged":...}]`; client Kotlin báo `missing type id property 'type'`. Endpoint `GET /payments/{id}` thì vẫn có `"type":"Approved"`. Handler danh sách tự dựng body bằng `objectMapper.writeValueAsString(results)` để cache JSON. Chẩn đoán, sửa.
+Sau khi chuyển sang sealed, `GET /payments` trả `[{"txId":"t1","charged":...}]` và client Kotlin báo `missing type id property 'type'`. Trong khi đó `GET /payments/{id}` vẫn có `"type":"Approved"`. Handler của danh sách tự dựng body bằng `objectMapper.writeValueAsString(results)` để cache lại chuỗi JSON. Vì sao một chỗ có, một chỗ không, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-**Chẩn đoán:** `writeValueAsString(list)` chỉ thấy class lúc chạy là `ArrayList`. Do type erasure, Jackson coi phần tử là `Object` nên không áp `@JsonTypeInfo` cho từng phần tử. Một object đơn có class lúc chạy là `Approved`, thừa hưởng annotation nên có `type`. (Handler Spring MVC trả thẳng `List<PaymentResult>` thì không sao: Spring đưa kiểu generic đã khai báo cho Jackson.)
+Đưa cho Jackson một `ArrayList`, nó không biết bên trong là `PaymentResult`, vì phần trong dấu `<>` đã bị xoá lúc biên dịch. Nó coi phần tử là `Object` nên không ghi `type`. Đưa một object `Approved` thì khác: class đó thừa hưởng annotation từ interface nên có đủ.
 
-**Sửa:** serialize bằng `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, giữ nguyên shape response; hoặc bọc trong `record PaymentPage(List<PaymentResult> items)`, field có kiểu generic đầy đủ (đổi shape là breaking change: báo client hoặc thêm version). Thêm test serialize danh sách và assert mỗi phần tử có `type`.
+Handler trả thẳng `List<PaymentResult>` cho Spring MVC thì không gặp lỗi này, vì Spring đọc kiểu trả về của method rồi đưa cho Jackson.
+
+Sửa bằng `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, JSON giữ nguyên hình dạng. Bọc list vào một record `PaymentPage` cũng được, nhưng khi đó JSON đổi hình dạng và client phải sửa theo. Thêm một test ghi danh sách ra JSON và kiểm phần tử nào cũng có `type`.
 ::::
-
-## Tóm tắt
-
-- LTS: 17, 21, 25; Spring Boot 4 cần Java 17+.
-- Record cho DTO và value object, không cho JPA entity; shallow immutable.
-- Sealed + switch không `default`: thêm kiểu con là lỗi biên dịch.
-- JSON đa hình cần `@JsonTypeInfo`; `List` ở top-level mất `type`.
-- Nâng JDK trước, framework sau, tính năng mới sau cùng.
-
-Đọc thêm: [Enum trong Java](/posts/enum-va-nested-class).
 
 ## Từ vựng tiếng Anh
 
