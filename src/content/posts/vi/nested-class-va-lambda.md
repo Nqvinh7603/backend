@@ -1,6 +1,6 @@
 ---
 title: "Nested class và lambda: tham chiếu ẩn tới outer, effectively final và chọn loại nào"
-description: "Vì sao một listener nhỏ giữ cả object 50 MB không cho GC thu hồi: closure giữ thứ nó dùng. Hai câu hỏi để chọn static nested, inner, anonymous class, lambda hay record; vì sao lambda chỉ đọc biến effectively final; cách duyệt callback và listener do AI viết."
+description: "Mỗi job giữ 50 MB và để lại một listener chỉ có một dòng. Tới job thứ 10 thì hết bộ nhớ, dù job nào cũng chạy xong. Lần theo tham chiếu ẩn trong inner class để biết khi nào viết static class, khi nào dùng lambda."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,20 +13,7 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 > Cụm bài **Enum và nested class**: [1. Enum là một class](/posts/enum-va-nested-class) · [2. Enum ở production](/posts/enum-trong-database-va-api) · **3. Nested class và lambda**
 
 :::summary
-```mermaid
-flowchart LR
-  G["static LISTENERS<br/>(sống mãi)"] --> L["listener<br/>inner class"]
-  L -->|"this$0"| J["ReportJob"]
-  J --> B["buffer 50 MB"]
-```
-
-- Mọi callback mang theo thứ nó dùng; inner class, anonymous class và lambda dùng `this` giữ tham chiếu mạnh tới outer.
-- Đưa callback đó vào chỗ sống lâu (event bus tĩnh, executor, cache) là outer không bao giờ được GC thu hồi.
-- Mặc định static nested, builder luôn static; dữ liệu immutable dùng record; một hàm dùng lambda.
-- Lambda chỉ đọc biến cục bộ effectively final vì nhận bản sao giá trị; `this` trong lambda là class bao quanh.
-- Duyệt code AI: callback nào giữ `this`, sống lâu hơn ai, và ai huỷ đăng ký nó.
-
-**Đọc tiếp nếu:** service của bạn đăng ký listener, lên lịch task, hoặc heap sau GC cứ tăng dần.
+Inner class dùng tới dữ liệu của object bao quanh thì giữ một tham chiếu ẩn tới object đó, và lambda cũng vậy. Đưa một thứ như thế vào chỗ sống lâu thì cả object bên ngoài không được dọn khỏi bộ nhớ. Mặc định cứ viết `static class`, và đã đăng ký ở đâu thì phải có lúc huỷ đăng ký ở đó.
 :::
 
 ::::sheet
@@ -59,7 +46,7 @@ Inner class, anonymous class và lambda dùng `this` đều giữ **tham chiếu
 
 - Compiler thêm field ẩn `this$0` vào inner class
 - Listener inner đăng ký vào event bus tĩnh: rò bộ nhớ
-- Thử: buffer 50 MB × 100 job với `-Xmx512m` là OOM
+- Thử: buffer 50 MB mỗi job, `-Xmx512m` thì OOM ở job thứ 10
 - Sửa: static nested chỉ nhận thứ nó cần
 
 ### Effectively final
@@ -96,40 +83,39 @@ Lambda không chỉ là cú pháp ngắn. Khác nhau ở `this`, kiểu đích v
 - Bỏ `static` khỏi nested class khi không cần outer.
 ::::
 
-## 1. Vấn đề
+Service tạo báo cáo chạy được vài phút thì chết với `OutOfMemoryError: Java heap space`. Nó được cấp 512 MB bộ nhớ (`-Xmx512m`), mỗi job cần 50 MB, và các job chạy lần lượt. Job nào cũng xong, ra kết quả đúng. Vậy mà tới job thứ 10 là hết chỗ, như thể chín job trước chưa hề kết thúc.
 
-Mỗi `ReportJob` giữ buffer 50 MB và đăng ký một listener đếm sự kiện vào event bus tĩnh. Job nào cũng chạy xong, vậy mà tới job thứ 100, service chạy `-Xmx512m` chết vì `OutOfMemoryError`. Heap dump: `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+## Listener một dòng
 
-## 2. Ý chính
+Trong lúc chạy, job muốn đếm số lần giá thay đổi. Nó đăng ký một listener, tức một object được gọi mỗi khi có sự kiện:
 
-Callback là một **closure**: hàm mang theo ngữ cảnh nó dùng. Chỗ giữ closure sống bao lâu thì mọi thứ closure chạm tới sống bấy lâu, kể cả object bao ngoài. Rò rỉ ở đây là **một tham chiếu bị quên**.
+```java
+class ReportJob {
+    private final byte[] buffer = new byte[50 * 1024 * 1024];
+    private int handled;
 
-Bốn loại **nested class** khác nhau ở chỗ có gắn với outer instance không:
+    class OnPriceChanged implements Consumer<String> {
+        @Override public void accept(String event) { handled++; }
+    }
 
-| Loại | Gắn outer instance | Dùng điển hình |
-| --- | --- | --- |
-| **Static nested** | Không | builder, node của cấu trúc dữ liệu, DTO phụ |
-| **Inner** | Có: compiler thêm field ẩn `this$0` | iterator, view lên dữ liệu outer |
-| **Anonymous** | Có, nếu ngữ cảnh non-static | extends abstract class, interface nhiều method |
+    void start() { EventBus.subscribe(new OnPriceChanged()); }
+}
+```
 
-**Lambda** dùng field hay method của outer thì capture `this`; không dùng thì không. Record, enum, interface lồng đều **ngầm static**.
+`EventBus` giữ các listener trong một danh sách `static`, và danh sách này sống tới khi tắt chương trình. Mười listener, mỗi cái một dòng code, trông không đáng bao nhiêu.
 
-### 2.1 Chọn loại nào?
+Java dọn bộ nhớ bằng garbage collector (GC): object nào không còn ai trỏ tới thì bị dọn. Muốn biết ai còn giữ `ReportJob`, chụp bộ nhớ ra file (heap dump) rồi lần theo các tham chiếu. Kết quả là `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
 
-Hỏi: nó có **cần** object bao ngoài không, và có **sống lâu hơn** object đó không? Sống lâu hơn thì phải có đường huỷ đăng ký.
+```mermaid
+flowchart LR
+  G["static LISTENERS<br/>(sống mãi)"] --> L["listener<br/>inner class"]
+  L -->|"this$0"| J["ReportJob"]
+  J --> B["buffer 50 MB"]
+```
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Static nested | kiểu phụ có state, không cần outer | cần đọc state của một outer cụ thể |
-| Inner | object phụ chỉ có nghĩa gắn với outer | được đưa vào chỗ sống lâu hơn outer |
-| Lambda, method reference | một hàm của functional interface | cần state riêng, nhiều method |
-| Record lồng | dữ liệu immutable, so theo giá trị | object có state thay đổi |
+Bạn không hề viết field nào tên `this$0`. `OnPriceChanged` là inner class: nó nằm trong một class khác và không có chữ `static`. Nó gọi được `handled++`, mà `handled` thuộc về một `ReportJob` cụ thể, nên nó phải nhớ đó là job nào. Compiler lo việc ấy bằng cách thêm một field ẩn trỏ ra object bên ngoài. Vậy là danh sách giữ listener, listener giữ job, và job giữ 50 MB. (Từ JDK 18, inner class không đụng gì tới bên ngoài thì compiler bỏ field này, nhưng chỉ cần đọc một field là nó quay lại.)
 
-### 2.2 Vì sao effectively final?
-
-Go, JavaScript, C# capture **chính biến**. Java capture **bản sao giá trị**, nên biến cục bộ đã bị capture phải **effectively final** (gán đúng một lần). Field thì không bị cấm, vì lambda đọc qua `this`.
-
-## 3. Trong Java
+## Đưa cho listener đúng thứ nó cần
 
 ```java
 class ReportJob implements AutoCloseable {
@@ -137,8 +123,6 @@ class ReportJob implements AutoCloseable {
     private final AtomicInteger handled = new AtomicInteger();
     private Runnable unsubscribe;
 
-    // Lỗi cũ: inner class OnPriceChanged dùng field của outer, nên có this$0 -> ReportJob.
-    // Sửa: static nested, chỉ nhận đúng bộ đếm nó cần.
     static final class OnPriceChanged implements Consumer<String> {
         private final AtomicInteger counter;
         OnPriceChanged(AtomicInteger counter) { this.counter = counter; }
@@ -146,36 +130,41 @@ class ReportJob implements AutoCloseable {
     }
 
     void start() { unsubscribe = EventBus.subscribe(new OnPriceChanged(handled)); }
-    @Override public void close() { if (unsubscribe != null) unsubscribe.run(); }  // luôn huỷ đăng ký
+    @Override public void close() { if (unsubscribe != null) unsubscribe.run(); }
 }
 ```
 
-Ngôn ngữ khác: C# gỡ handler bằng `-=`; Node.js `removeEventListener`; Go huỷ `context`.
+Có chữ `static`, `OnPriceChanged` thành static nested class. Nó vẫn nằm trong `ReportJob` cho dễ tìm nhưng không còn field ẩn nào. Muốn đếm thì phải nhận bộ đếm qua constructor. Bộ đếm giờ là một object `AtomicInteger` riêng, job và listener cùng trỏ tới nó, và chỉ mỗi nó bị giữ lại.
 
-::::deep[Builder, double brace và vài chi tiết]
-- **Builder phải static**: lúc dùng builder chưa có object nào làm outer. `HttpCall.to(url).method("POST").build()` với `Builder` là `public static final class`.
-- **Double brace** `new HashMap<>() {{ put("a", 1); }}` là anonymous subclass của `HashMap`; vì `HashMap` là `Serializable`, trong method non-static nó luôn giữ `this$0`. Dùng `Map.of(...)`.
-- **Từ JDK 18**, javac bỏ `this$0` nếu inner class không dùng outer (trừ class `Serializable`). Đừng dựa vào điều này: chỉ cần đọc một field là nó quay lại.
-- **Local record** (Java 16+) ngầm static nên không đọc được biến cục bộ hay `this` của method bao quanh; truyền giá trị vào làm component.
-- **Bound method reference** `config.prefix()::concat` gọi `config.prefix()` một lần lúc tạo; lambda `s -> config.prefix().concat(s)` gọi lại mỗi lần chạy.
-::::
+Nửa còn lại là `close()`. `subscribe` trả về một hàm huỷ đăng ký, xong việc thì gọi. Bỏ qua bước này thì listener vẫn chất đống trong danh sách, chỉ là mỗi cái nhỏ hơn. `AutoCloseable` cho phép viết `try (var job = new ReportJob()) { … }`, Java sẽ tự gọi `close`. Chạy lại với 100 job, vẫn 512 MB, thì qua hết.
 
-## 4. Làm việc với AI
+Khi duyệt code, mình tìm các chữ `subscribe`, `addListener`, `scheduleAtFixedRate` rồi xem có chỗ huỷ tương ứng không. Đa số rò rỉ bộ nhớ kiểu này lộ ra từ đó.
 
-**Giao cho AI:** đổi anonymous class sang lambda, đổi inner sang static nested, viết test kiểm object được GC thu hồi (`WeakReference` + `System.gc()` lặp).
+## Lambda giữ những gì
 
-**Tự kiểm:**
+Lambda là cách viết một hàm ngắn ngay tại chỗ, như `event -> counter.incrementAndGet()`. Nó chỉ giữ thứ nó đụng tới. Nhưng gõ tên một field cũng là đụng tới `this`, vì `handled` thật ra là `this.handled`. Lúc đó lambda giữ cả object, không khác inner class.
 
-- [ ] Mỗi listener, task định kỳ, callback đăng ký vào chỗ sống lâu có đường huỷ (`close`, `unsubscribe`, `cancel`).
-- [ ] Nested class không cần outer thì là `static`; builder luôn static.
-- [ ] Không có double brace initialization.
-- [ ] Lambda đưa vào executor hay cache không capture `this` một cách vô tình.
+Biến khai báo trong method thì Java làm kiểu khác:
 
-## 5. Bài tập
+```java
+int count = 0;
+Runnable r = () -> count++;
+// error: local variables referenced from a lambda expression must be final or effectively final
+```
+
+Lambda có thể chạy sau khi method đã kết thúc và biến `count` không còn. Vì vậy Java chép giá trị của biến vào lambda. Cho sửa thì bản chép và bản gốc lệch nhau, nên Java yêu cầu biến đó chỉ được gán đúng một lần, gọi là effectively final. Cần đếm thì dùng `AtomicInteger`: biến đứng yên, con số bên trong nó đổi.
+
+## Chọn cách viết
+
+Hỏi trước hết là nó có cần object bên ngoài không. Phần lớn là không, viết `static class`. Builder luôn thuộc loại này, vì lúc gọi builder thì object kia chưa ra đời. Nếu chỉ giữ vài giá trị không đổi thì `record` gọn hơn, và record đặt trong class khác vốn đã là static.
+
+Chỉ cần một hàm thì dùng lambda. Bạn sẽ còn gặp anonymous class, kiểu `new Runnable() { … }`, trong code cũ. Nó giữ object bên ngoài như inner class, giờ chỉ đáng dùng khi phải viết nhiều method cùng lúc. Còn inner class không `static` thì để cho thứ sống và chết cùng object bên ngoài, như iterator đang duyệt chính danh sách đó.
+
+## Bài tập
 
 ### Bài 1: Duyệt "đã sửa rò rỉ bằng lambda"
 
-AI thay inner class listener bằng lambda, ghi "lambda không giữ outer nên hết rò rỉ". Đúng không? Nêu test chứng minh.
+AI thay inner class ở đầu bài bằng lambda và ghi: "lambda không giữ object bên ngoài nên hết rò rỉ". Có đúng không? Nghĩ ra một test để chứng minh.
 
 ```java
 void start() {
@@ -184,30 +173,24 @@ void start() {
 ```
 
 ::::deep[Lời giải Bài 1]
-- Sai: lambda đọc field `handled`, nên capture `this` (`ReportJob`) và buffer 50 MB. Không có `unsubscribe`, event bus tĩnh giữ nó mãi.
-- Test: tạo job, `start()`, giữ `WeakReference<ReportJob>`, bỏ tham chiếu mạnh, gọi `System.gc()` vài lần: weak reference vẫn còn object.
-- Sửa: lambda chỉ capture biến cục bộ `AtomicInteger counter = handled;` rồi `e -> counter.incrementAndGet()`, **và** lưu hàm huỷ đăng ký, gọi trong `close()`. Chỉ đổi capture mà không huỷ thì listener vẫn chồng chất trong bus.
+Sai. Lambda đọc field `handled` nên giữ `this`, tức là giữ cả `ReportJob` và 50 MB của nó. Cũng không có chỗ nào huỷ đăng ký.
+
+Test: tạo job, gọi `start()`, giữ nó bằng một `WeakReference<ReportJob>` (loại tham chiếu không ngăn GC dọn), bỏ biến `job` đi rồi gọi `System.gc()` vài lần. Nếu job được dọn, `WeakReference` trả `null`. Với đoạn trên thì nó vẫn trả object.
+
+Sửa: khai báo `AtomicInteger counter = handled;` trong `start()` và viết `e -> counter.incrementAndGet()`, lambda khi đó chỉ giữ bộ đếm. Rồi lưu hàm huỷ đăng ký và gọi trong `close()`. Làm một nửa thì listener vẫn chất đống.
 ::::
 
 ### Bài 2: Đọc sự cố heap tăng dần
 
-Sau mỗi lần deploy, old gen tăng ~40 MB/giờ, GC full không giảm. Heap dump: 12.000 instance `OrderPoller$1` giữ 12.000 `OrderPoller`, gốc là `ScheduledThreadPoolExecutor`. Mỗi request tạo một `OrderPoller` gọi `scheduler.scheduleAtFixedRate(new Runnable() {...})`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Từ lúc deploy, bộ nhớ tăng khoảng 40 MB mỗi giờ, GC chạy cũng không giảm. Heap dump có 12.000 object `OrderPoller$1` giữ 12.000 `OrderPoller`, tất cả nằm trong một `ScheduledThreadPoolExecutor` (bộ hẹn giờ chạy việc định kỳ). Mỗi request tạo một `OrderPoller`, và nó gọi `scheduler.scheduleAtFixedRate(new Runnable() {...})`. Chuyện gì đang xảy ra, 15 phút đầu bạn làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** anonymous `Runnable` giữ `this$0 -> OrderPoller`; task định kỳ không bao giờ bị huỷ nên executor giữ mãi. Mỗi request thêm một task.
-- **15 phút:** restart để lấy lại heap, tắt tính năng tạo poller theo request bằng flag.
-- **Sửa gốc:** một poller duy nhất (bean) thay vì mỗi request một cái; giữ `ScheduledFuture` và `cancel(false)` khi xong. Thêm metric số task trong queue của executor.
+`OrderPoller$1` là tên compiler đặt cho anonymous class đầu tiên trong `OrderPoller`, chính là cái `Runnable`. Nó giữ `OrderPoller` qua `this$0`. Việc định kỳ không ai huỷ thì bộ hẹn giờ giữ mãi, và mỗi request lại thêm một việc nữa.
+
+Trong 15 phút đầu, khởi động lại để lấy lại bộ nhớ, và tạm tắt tính năng tạo poller nếu có công tắc.
+
+Sửa gốc: cả ứng dụng dùng một poller. Nếu thật sự cần một việc định kỳ cho từng đơn thì giữ lại `ScheduledFuture` mà `scheduleAtFixedRate` trả về, xong thì gọi `cancel(false)`. Theo dõi thêm số việc đang chờ trong bộ hẹn giờ, con số đó chỉ tăng không giảm là biết.
 ::::
-
-## Tóm tắt
-
-- Callback giữ thứ nó dùng; inner, anonymous, lambda dùng `this` giữ outer.
-- Callback ở chỗ sống lâu cần đường huỷ đăng ký.
-- Mặc định static nested; builder luôn static; dữ liệu immutable dùng record.
-- Java capture bản sao giá trị, nên biến cục bộ phải effectively final.
-- Không dùng double brace initialization.
-
-Đọc thêm: [Lambda và Stream API](/posts/lambda-va-stream-api).
 
 ## Từ vựng tiếng Anh
 

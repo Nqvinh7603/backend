@@ -1,6 +1,6 @@
 ---
 title: "Nested classes and lambdas: hidden outer references, effectively final, and which kind to pick"
-description: "Why a tiny listener keeps a 50 MB object from ever being collected: a closure holds what it uses. Two questions for choosing between static nested, inner, anonymous classes, lambdas and records; why lambdas only read effectively final locals; how to review AI-written callbacks and listeners."
+description: "Each job holds 50 MB and leaves behind a listener with one line of code. By the 10th job the memory is gone, although every job finished. Follow the hidden reference inside an inner class to learn when to write a static class and when to use a lambda."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,20 +13,7 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 > **Enums and nested classes** series: [1. Enums are classes](/en/posts/enum-va-nested-class) · [2. Enums in production](/en/posts/enum-trong-database-va-api) · **3. Nested classes and lambdas**
 
 :::summary
-```mermaid
-flowchart LR
-  G["static LISTENERS<br/>(lives forever)"] --> L["listener<br/>inner class"]
-  L -->|"this$0"| J["ReportJob"]
-  J --> B["50 MB buffer"]
-```
-
-- Every callback carries what it uses; inner classes, anonymous classes and lambdas that use `this` hold a strong reference to the outer object.
-- Put that callback somewhere long-lived (a static event bus, an executor, a cache) and the outer object is never garbage-collected.
-- Default to static nested; builders are always static; immutable data uses records; a single function uses a lambda.
-- Lambdas only read effectively final locals because they receive a copy of the value; `this` in a lambda is the enclosing class.
-- Reviewing AI code: which callback holds `this`, what outlives what, and who unsubscribes it.
-
-**Read on if:** your service registers listeners, schedules tasks, or its heap keeps growing after GC.
+An inner class that uses data from the object around it keeps a hidden reference to that object, and so does a lambda. Put one of those somewhere long-lived and the whole outer object can't be cleared from memory. Write `static class` by default, and wherever you subscribe, make sure there is a moment when you unsubscribe.
 :::
 
 ::::sheet
@@ -59,7 +46,7 @@ Inner classes, anonymous classes and lambdas that use `this` all hold a **strong
 
 - The compiler adds a hidden `this$0` field to inner classes
 - An inner listener on a static event bus: a memory leak
-- Test: 50 MB buffer × 100 jobs with `-Xmx512m` is an OOM
+- Test: a 50 MB buffer per job with `-Xmx512m` is an OOM at job 10
 - Fix: a static nested class taking only what it needs
 
 ### Effectively final
@@ -96,40 +83,39 @@ A lambda isn't just shorter syntax. They differ in `this`, target type and state
 - Dropping `static` from a nested class that doesn't need the outer.
 ::::
 
-## 1. The problem
+The reporting service runs for a few minutes and then dies with `OutOfMemoryError: Java heap space`. It has 512 MB of memory (`-Xmx512m`), each job needs 50 MB, and the jobs run one after another. Every job finishes with the right result. Yet at the 10th job there is no room left, as if the nine before it had never ended.
 
-Each `ReportJob` holds a 50 MB buffer and registers an event-counting listener on a static event bus. Every job finishes, yet by job 100 a service running `-Xmx512m` dies with `OutOfMemoryError`. Heap dump: `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+## A listener with one line
 
-## 2. Key idea
+While it runs, the job wants to count how many times a price changes. It registers a listener, an object that gets called on every event:
 
-A callback is a **closure**: a function carrying the context it uses. As long as whoever holds the closure lives, everything the closure touches lives too, including the enclosing object. The leak here is **one forgotten reference**.
+```java
+class ReportJob {
+    private final byte[] buffer = new byte[50 * 1024 * 1024];
+    private int handled;
 
-The four kinds of **nested class** differ in whether they're tied to an outer instance:
+    class OnPriceChanged implements Consumer<String> {
+        @Override public void accept(String event) { handled++; }
+    }
 
-| Kind | Tied to an outer instance | Typical use |
-| --- | --- | --- |
-| **Static nested** | No | builders, data-structure nodes, helper DTOs |
-| **Inner** | Yes: the compiler adds a hidden `this$0` field | iterators, views over outer data |
-| **Anonymous** | Yes, in a non-static context | extending abstract classes, multi-method interfaces |
+    void start() { EventBus.subscribe(new OnPriceChanged()); }
+}
+```
 
-A **lambda** that uses a field or method of the outer class captures `this`; one that doesn't, doesn't. Nested records, enums and interfaces are all **implicitly static**.
+`EventBus` keeps its listeners in a `static` list, and that list lives until the program stops. Ten listeners with one line of code each don't look like much.
 
-### 2.1 Which kind?
+Java clears memory with a garbage collector (GC): an object that nothing points to any more is removed. To find out who is still holding a `ReportJob`, save the memory to a file (a heap dump) and follow the references. The answer is `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
 
-Ask: does it **need** the enclosing object, and will it **outlive** that object? If it outlives it, there must be a way to unsubscribe.
+```mermaid
+flowchart LR
+  G["static LISTENERS<br/>(lives forever)"] --> L["listener<br/>inner class"]
+  L -->|"this$0"| J["ReportJob"]
+  J --> B["50 MB buffer"]
+```
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Static nested | a helper type with state that doesn't need the outer | it must read a specific outer instance's state |
-| Inner | the helper only makes sense tied to the outer | it gets stored somewhere that outlives the outer |
-| Lambda, method reference | one function of a functional interface | it needs its own state or several methods |
-| Nested record | immutable data compared by value | objects with changing state |
+You never wrote a field called `this$0`. `OnPriceChanged` is an inner class: it sits inside another class and has no `static` keyword. It can say `handled++`, and `handled` belongs to one particular `ReportJob`, so it has to remember which job that is. The compiler takes care of this by adding a hidden field that points to the outer object. So the list holds the listener, the listener holds the job, and the job holds 50 MB. (Since JDK 18 the compiler leaves the field out when the inner class uses nothing from outside, but reading a single field brings it back.)
 
-### 2.2 Why effectively final?
-
-Go, JavaScript and C# capture **the variable itself**. Java captures **a copy of the value**, so a captured local must be **effectively final** (assigned exactly once). Fields aren't restricted, because the lambda reads them through `this`.
-
-## 3. In Java
+## Give the listener only what it needs
 
 ```java
 class ReportJob implements AutoCloseable {
@@ -137,8 +123,6 @@ class ReportJob implements AutoCloseable {
     private final AtomicInteger handled = new AtomicInteger();
     private Runnable unsubscribe;
 
-    // Old bug: inner class OnPriceChanged used an outer field, so it had this$0 -> ReportJob.
-    // Fix: static nested, given only the counter it needs.
     static final class OnPriceChanged implements Consumer<String> {
         private final AtomicInteger counter;
         OnPriceChanged(AtomicInteger counter) { this.counter = counter; }
@@ -146,36 +130,41 @@ class ReportJob implements AutoCloseable {
     }
 
     void start() { unsubscribe = EventBus.subscribe(new OnPriceChanged(handled)); }
-    @Override public void close() { if (unsubscribe != null) unsubscribe.run(); }  // always unsubscribe
+    @Override public void close() { if (unsubscribe != null) unsubscribe.run(); }
 }
 ```
 
-Other languages: C# removes handlers with `-=`; Node.js `removeEventListener`; Go cancels a `context`.
+With the word `static`, `OnPriceChanged` becomes a static nested class. It still sits inside `ReportJob`, where it is easy to find, but it has no hidden field. To count anything it must receive a counter through its constructor. The counter is now a separate `AtomicInteger` object that both the job and the listener point to, and it is the only thing kept alive.
 
-::::deep[Builders, double brace and a few details]
-- **Builders must be static**: when you use a builder there's no object to be its outer yet. `HttpCall.to(url).method("POST").build()` with `Builder` as a `public static final class`.
-- **Double brace** `new HashMap<>() {{ put("a", 1); }}` is an anonymous subclass of `HashMap`; since `HashMap` is `Serializable`, in a non-static method it always keeps `this$0`. Use `Map.of(...)`.
-- **Since JDK 18**, javac drops `this$0` when an inner class doesn't use the outer (except `Serializable` classes). Don't rely on it: reading one field brings it back.
-- **Local records** (Java 16+) are implicitly static, so they can't read the enclosing method's locals or `this`; pass values in as components.
-- **Bound method references** like `config.prefix()::concat` call `config.prefix()` once at creation; the lambda `s -> config.prefix().concat(s)` calls it on every run.
-::::
+The other half is `close()`. `subscribe` returns a function that cancels the subscription, and you call it when the job is done. Skip that and the listeners still pile up in the list, just smaller ones. `AutoCloseable` lets you write `try (var job = new ReportJob()) { … }`, and Java calls `close` for you. Running it again with 100 jobs and the same 512 MB gets all the way through.
 
-## 4. Working with AI
+When I review code, I search for `subscribe`, `addListener` and `scheduleAtFixedRate`, and check that each has a matching cancel. Most memory leaks of this kind show up there.
 
-**Delegate to AI:** turning anonymous classes into lambdas, inner classes into static nested ones, writing tests that an object is collected (`WeakReference` + repeated `System.gc()`).
+## What a lambda holds on to
 
-**Check yourself:**
+A lambda is a short function written right where you need it, such as `event -> counter.incrementAndGet()`. It only keeps what it touches. But using the name of a field also touches `this`, because `handled` really means `this.handled`. The lambda then holds the whole object, just like an inner class.
 
-- [ ] Every listener, scheduled task or callback registered somewhere long-lived has a way out (`close`, `unsubscribe`, `cancel`).
-- [ ] Nested classes that don't need the outer are `static`; builders always are.
-- [ ] No double brace initialization.
-- [ ] Lambdas handed to executors or caches don't capture `this` by accident.
+For variables declared inside a method, Java does something different:
 
-## 5. Exercises
+```java
+int count = 0;
+Runnable r = () -> count++;
+// error: local variables referenced from a lambda expression must be final or effectively final
+```
+
+A lambda may run after the method has ended, when `count` no longer exists. So Java copies the variable's value into the lambda. If you could change it, the copy and the original would drift apart, and that is why Java wants the variable to be assigned exactly once, which is called effectively final. If you need to count, use an `AtomicInteger`: the variable stays put, and the number inside it changes.
+
+## Choosing how to write it
+
+Start by asking whether it needs the outer object at all. Usually it doesn't, so write `static class`. A builder is always one of these, because the object it builds doesn't exist yet when you call it. If it only holds a few values that never change, a `record` is shorter, and a record placed inside another class is static already.
+
+If all you need is one function, use a lambda. In older code you will also meet anonymous classes, like `new Runnable() { … }`. They hold on to the outer object the way an inner class does, and today they are only worth it when you have to write several methods at once. Keep the inner class without `static` for something that lives and dies with the outer object, such as an iterator walking through that very list.
+
+## Exercises
 
 ### Exercise 1: Review "fixed the leak with a lambda"
 
-AI replaced the inner-class listener with a lambda, noting "lambdas don't hold the outer, so the leak is gone". True? Name a test that proves it.
+An AI replaces the inner class from the start of this post with a lambda and writes: "lambdas don't hold the outer object, so the leak is gone". Is that true? Think of a test that proves it.
 
 ```java
 void start() {
@@ -184,30 +173,24 @@ void start() {
 ```
 
 ::::deep[Solution to Exercise 1]
-- False: the lambda reads the field `handled`, so it captures `this` (`ReportJob`) and its 50 MB buffer. With no `unsubscribe`, the static bus holds it forever.
-- Test: create a job, `start()`, keep a `WeakReference<ReportJob>`, drop the strong reference, call `System.gc()` a few times: the weak reference still holds the object.
-- Fix: capture a local `AtomicInteger counter = handled;` and use `e -> counter.incrementAndGet()`, **and** keep the unsubscribe function and call it in `close()`. Fixing only the capture still piles listeners up in the bus.
+It isn't. The lambda reads the field `handled`, so it holds `this`, which means the whole `ReportJob` and its 50 MB. Nothing cancels the subscription either.
+
+Test: create a job, call `start()`, keep it in a `WeakReference<ReportJob>` (a reference that doesn't stop the GC), drop the `job` variable and call `System.gc()` a few times. If the job was cleared, the `WeakReference` returns `null`. With the code above it still returns the object.
+
+The fix: declare `AtomicInteger counter = handled;` in `start()` and write `e -> counter.incrementAndGet()`, so the lambda holds only the counter. Then keep the unsubscribe function and call it in `close()`. If you do only the first half, the listeners still pile up.
 ::::
 
 ### Exercise 2: Read a growing-heap incident
 
-After each deploy, old gen grows ~40 MB/hour and full GCs don't bring it down. Heap dump: 12,000 `OrderPoller$1` instances holding 12,000 `OrderPoller`s, rooted in a `ScheduledThreadPoolExecutor`. Each request creates an `OrderPoller` that calls `scheduler.scheduleAtFixedRate(new Runnable() {...})`. Diagnose, act within 15 minutes, fix the root cause.
+Since the deploy, memory grows by about 40 MB an hour and the GC doesn't bring it down. The heap dump has 12,000 `OrderPoller$1` objects holding 12,000 `OrderPoller`s, all inside a `ScheduledThreadPoolExecutor` (a timer that runs repeated tasks). Each request creates an `OrderPoller`, which calls `scheduler.scheduleAtFixedRate(new Runnable() {...})`. What is going on, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the anonymous `Runnable` holds `this$0 -> OrderPoller`; the periodic task is never cancelled, so the executor keeps it forever. Each request adds another task.
-- **15 minutes:** restart to reclaim the heap, turn off per-request poller creation with a flag.
-- **Root fix:** one poller (a bean) instead of one per request; keep the `ScheduledFuture` and `cancel(false)` when done. Add a metric for the executor's queued task count.
+`OrderPoller$1` is the compiler's name for the first anonymous class in `OrderPoller`, which is that `Runnable`. It holds the `OrderPoller` through `this$0`. Nobody cancels the repeated task, so the timer keeps it forever, and each request adds another one.
+
+In the first 15 minutes, restart to get the memory back, and switch off the feature that creates pollers if there is a flag for it.
+
+The real fix is one poller for the whole application. If you do need a repeated task per order, keep the `ScheduledFuture` that `scheduleAtFixedRate` returns and call `cancel(false)` when it is done. Also watch how many tasks are waiting in the timer. If that number only goes up, you know.
 ::::
-
-## Summary
-
-- Callbacks keep what they use; inner, anonymous and `this`-using lambdas keep the outer.
-- Callbacks stored somewhere long-lived need a way to unsubscribe.
-- Default to static nested; builders always static; immutable data as records.
-- Java captures a copy of the value, so locals must be effectively final.
-- Don't use double brace initialization.
-
-Further reading: [Lambdas and the Stream API](/en/posts/lambda-va-stream-api).
 
 ## Useful phrases for interviews
 

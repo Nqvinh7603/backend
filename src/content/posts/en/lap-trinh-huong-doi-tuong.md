@@ -1,6 +1,6 @@
 ---
 title: "Classes, objects and access boundaries: keeping every object valid"
-description: "Why bad data gets in when anyone can change a field: objects, constructors that enforce invariants, static as shared state, access modifiers as the size of a boundary, and how to review classes an AI wrote."
+description: "41 invoices show a negative quantity, because 23 places in the code were allowed to write straight into the quantity field. Fix the Order class step by step and see what objects, constructors, private and static are for."
 date: 2026-11-17
 area: oop-design
 level: junior
@@ -13,21 +13,7 @@ tags: [class-object, constructor, static, package, access-modifier]
 > **Object-oriented programming** series: **1. Classes, objects, access modifiers** · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  N["new Order(...)"] --> C["Constructor<br/>checks invariants"]
-  C --> O["Valid object"]
-  O --> M["Changes only through<br/>checked methods"]
-  M --> O
-```
-
-- An object has state, behaviour and identity; a class is the template that creates it.
-- A constructor makes an object valid at birth; write any constructor and you lose the default one.
-- `static` is one copy shared by the whole class; mutable static state is a disguised global.
-- Access modifiers decide how many places can change state; start from `private`.
-- `protected` opens to the whole package, not just subclasses.
-
-**Read on if:** you're about to review an AI-generated class with a getter and setter for every field.
+A class describes a kind of data together with what you can do with it, and an object is one concrete thing you create from it with `new`. Lock the fields with `private` and check values in the constructor and the methods, and a wrong object never gets created. A `static` field belongs to the whole class, so don't keep anyone's personal data in it.
 :::
 
 ::::sheet
@@ -98,53 +84,44 @@ Start from **`private`** and widen only when you must, because anything `public`
 - Forgetting the no-arg constructor JPA and Jackson need.
 ::::
 
-## 1. The problem
+At the end of the month, accounting asks why 41 invoices have a negative quantity. You open the code, and this is all there is to the order class:
 
-Class `Order` has a `public int quantity` field, and 23 places in the code assign to it directly. An import job sets `quantity = -3`; 41 orders with negative quantities reach invoices. There's no single place to check.
+```java
+public class Order {
+    public String id;
+    public int quantity;
+}
+```
 
-## 2. Key idea
+A search of the project finds 23 places that assign to `quantity`. One of them is a job that imports orders from a file. It met a line with -3 and stored -3. Adding an `if` to that job settles today's problem. There are still 22 other places, though, and next week somebody will write the 24th.
 
-An **object** bundles three things: **state** (fields), **behaviour** (methods) and **identity** (two orders with the same content are still two orders, which is why `==` differs from `equals`). A **class** is the template for creating objects with `new`.
+## Class, object and the == sign
 
-The core idea: the object itself guards the rules that must always hold, called **invariants** ("quantity > 0"). Whether data is right depends on **how many places can change it**. Every extra place is one more place that can forget the check.
+First, some names for what is in that code. `Order` is a class: it says what an order is made of. `id` and `quantity` are fields, the places where data is kept. Writing `new Order()` creates one particular order, called an object (or an instance). Create 500 orders and you have 500 objects, each with its own `quantity`.
 
-| Tool | Answers | Failure when misused |
-| --- | --- | --- |
-| **Constructor** | is the object valid from birth? | half-built objects waiting for setters |
-| **Access modifier** | how many places can read and write? | 23 assignments, none checked |
-| **`static`** | per object or per class? | globals: data leaks across requests and tests |
-| **Package** | which classes may know each other's details? | everything `public` "for convenience" |
+A variable doesn't contain the whole object. It only holds a reference, which you can think of as the address where the object lives. So `==` between two orders only asks whether both variables point to the same object. Two orders created separately with identical contents still give `false`. Comparing contents is the job of `equals`, covered in [part 2](https://steelreed.com/en/posts/bat-bien-equals-hashcode-va-final/).
 
-### 2.1 How far to open?
+A class can also have methods, the things an object knows how to do. The `Order` above has none. It holds the quantity, but anyone can write whatever they like into it.
 
-Order of choice: `private` → package-private (no keyword) → `protected` → `public`. Opening up is always easy; narrowing something already `public` breaks other people's code.
+## Locking quantity
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| `private` field + checking method | default for all state | DTOs that only carry data (use `record`) |
-| Package-private | details shared within one feature | things other modules call |
-| `protected` | a deliberate extension point for subclasses | "so tests can reach it" |
-| `public` | a contract you'll keep long-term | helper methods, fields |
-
-Two things people forget: `protected` opens to **the whole package**, not only subclasses. And once you write any constructor, the compiler no longer adds the **default constructor** (JPA and Jackson need one).
-
-## 3. In Java
+The rule here is that the quantity is always greater than 0. Something that must be true at all times is called an invariant. The best place to guard it is inside `Order`:
 
 ```java
 public final class Order {
     private static final AtomicInteger CREATED = new AtomicInteger(); // one copy for the class
-    private final String id;                    // per-object state
+    private final String id;                    // one per object, assigned once
     private int quantity;
 
-    public Order(String id, int quantity) {     // valid from birth
+    public Order(String id, int quantity) {
         if (quantity <= 0) throw new IllegalArgumentException("quantity must be > 0");
-        this.id = id;                           // this.id is the field, id the parameter
+        this.id = id;
         this.quantity = quantity;
         CREATED.incrementAndGet();
     }
-    public Order(String id) { this(id, 1); }   // constructor chaining: checks live in one place
+    public Order(String id) { this(id, 1); }    // an order for one item
 
-    public void addItems(int more) {            // state changes through behaviour, no setter
+    public void addItems(int more) {
         if (more <= 0) throw new IllegalArgumentException("more must be > 0");
         quantity += more;
     }
@@ -153,33 +130,39 @@ public final class Order {
 // new Order("o1", -3);  // IllegalArgumentException: quantity must be > 0
 ```
 
-Other languages: Go uses upper/lower case to export and a `NewOrder` function instead of constructors; TypeScript has `private` (compile time) and `#field` (runtime); databases use `CHECK` constraints.
+`private` means that only code inside `Order` can touch the field. As soon as you change that word, the compiler (the program that translates Java code) reports `quantity has private access in Order` at every place that writes to it directly. That is your list of 23 places to fix.
 
-::::deep[Packages, imports and the protected trap]
-- A **package** creates a namespace (`java.util.Date` vs `java.sql.Date`). Names are lowercase, reversed domain; the directory must match the package name. `java.lang` is always imported.
-- Packaging **by feature** (`order`, `payment`) lets many classes stay package-private; by layer (`controller`, `service`) forces everything `public`.
-- A subclass in another package can read a `protected` field through `this`, but **not** through a variable of the parent type: `other.department` fails with "has protected access".
-- Top-level classes can only be `public` or default. Since Java 9, a `public` package that its module doesn't `exports` is still unusable from other modules.
-- `void Order()` is a regular method, not a constructor.
-::::
+The part with the same name as the class and no return type is the constructor. It runs once, at `new`. With the check there, the -3 order never comes into existence, because `throw` stops and reports the error. `this.id` is the field of the object being created, and `id` is the value the caller passed in. The second constructor calls the first one with `this(id, 1)`, so the rule is written only once.
 
-## 4. Working with AI
+To add more items, you call `addItems`, and that method checks too. I left out `setQuantity` on purpose. A setter that stores whatever it receives is no better than a public field.
 
-**Delegate to AI:** class skeletons, `record`s for DTOs, tests for each invariant (boundaries, `null`).
+```mermaid
+flowchart LR
+  N["new Order(...)"] --> C["Constructor<br/>checks invariants"]
+  C --> O["Valid object"]
+  O --> M["Changes only through<br/>checked methods"]
+  M --> O
+```
 
-**Check yourself:**
+At the start, `new Order()` worked because Java adds an empty constructor to a class that has none. Write your own and the empty one is gone. JPA, the library that reads and writes the database, needs it to build objects, so in that case add an empty constructor back and make it `protected`.
 
-- [ ] No mutable `public` fields; every field that can be `final` is.
-- [ ] The constructor checks invariants; no object is "valid after calling enough setters".
-- [ ] State with rules (balance, order status) has no setter.
-- [ ] No mutable `static` in Spring beans: `grep -rn "static [^f].*=" src/main`.
-- [ ] A no-arg constructor exists only when JPA/Jackson needs it, and is `protected`.
+## Who gets to use it
 
-## 5. Exercises
+Java has four levels of access, and `private` is the tightest. Next comes writing nothing at all, which lets only classes in the same package see each other. A package is a group of related classes kept in one folder, such as `com.shop.order`. Then there is `protected`, meant for subclasses that inherit from the class, and many people forget that every class in the same package can see it too. The widest is `public`, which anyone can call.
+
+I start with `private` and open things up when someone really needs them. You can widen access at any time, but closing something that was already `public` breaks the code of whoever is calling it. If a class only carries data and has no rule to protect, write it as a `record` and keep it short.
+
+## Static is shared
+
+`CREATED` counts how many orders have been created. A normal field has one copy per object. A `static` field has one copy for the whole class, so all 500 orders add to the same counter. It is an `AtomicInteger` because several threads (lines of execution) may create orders at the same time, and `++` on a plain `int` would lose some of the counts.
+
+A `static final` constant is harmless. What should worry you is shared data that changes. Keep customers' carts in a `static` field and every request to the server modifies the same place, and the data stays there until the application stops. Exercise 1 is exactly this case.
+
+## Exercises
 
 ### Exercise 1: Review a "simple cache"
 
-AI's PR description: "The bean is a singleton so it's thread-safe, no need for Redis". Find the bugs, name a test, fix it.
+You ask an AI for somewhere to keep shopping carts. It sends the code below with the note "The bean is a singleton so it's thread-safe, no need for Redis". What it means is that Spring creates only one `CartService` for the whole application, so sharing it between threads is safe. Find what is wrong, think of a test that proves it, then fix it.
 
 ```java
 @Service
@@ -192,32 +175,22 @@ public class CartService {
 ```
 
 ::::deep[Solution to Exercise 1]
-- **Singleton doesn't mean thread-safe.** One bean serves many requests in parallel; a concurrently modified `HashMap` loses entries or breaks. Test: 16 threads call `cartOf` with 10,000 users, check `CARTS.size()`.
-- **`static` outlives the bean:** two Spring contexts in the same test JVM share the map.
-- **Unbounded:** nothing is ever removed, the heap grows to `OutOfMemoryError`.
-- **3 pods** means 3 maps; a request landing on another pod loses the cart.
-- Fix: a cart is business data, store it in Redis or the DB. For a local cache, use an instance field with Caffeine, bounded and with a TTL.
+Having only one object makes it easier to break, because all the requests modify the same `HashMap` at once, and a `HashMap` can't take that. Test: let 16 threads call `cartOf` with 10,000 user ids, then look at `CARTS.size()`. In one run on JDK 25 it said 13,117, and more than 300 calls threw an exception.
+
+There are three more problems. Nothing ever removes a cart, so memory grows until `OutOfMemoryError`. Run three servers and you have three maps, so a customer who lands on another server loses the cart. And because the field is `static`, tests running in the same JVM see each other's carts.
+
+A cart is real customer data, so store it in Redis or the database. If all you need is a temporary cache on one machine, use a normal field with Caffeine, and set a maximum size and an expiry time.
 ::::
 
 ### Exercise 2: Choose between two designs
 
-(A) `Order` has `setStatus(Status)`, and `OrderService` checks "only ship after payment". (B) `Order` has `pay()` and `ship()`, no setter; `ship()` throws if not paid. Pick one; when is the other reasonable?
+Option A: `Order` has `setStatus(Status)`, and `OrderService` checks that an order is paid before it ships. Option B: `Order` has `pay()` and `ship()` and no setter, and calling `ship()` before `pay()` throws an error. Which one do you pick, and when does the other make sense?
 
 ::::deep[Solution to Exercise 2]
-Pick **B**: the rule lives in one place, and every caller (service, job, admin tool, AI-written code later) must go through it. With A, every new `setStatus` call is one more place that can skip the check, exactly the 23 assignments from section 1.
+Pick B. The rule lives in one place, and the service, the nightly job and the admin page all have to go through it. With A, every new call to `setStatus` is one more place that can forget the check, which is the story of the 23 assignments again.
 
-A is fine when the object is just a DTO carrying data across a boundary with no rules; then a `record` beats setters.
+A is fine when the object only carries data and has no rules. But then a `record` is shorter than a class with setters.
 ::::
-
-## Summary
-
-- Object = state + behaviour + identity; a class is the template.
-- Constructors check invariants; objects are valid from birth.
-- Start from `private`, open only with a reason.
-- Mutable `static` is a disguised global.
-- `protected` opens to the whole package.
-
-Next: [Part 2: Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final).
 
 ## Useful phrases for interviews
 

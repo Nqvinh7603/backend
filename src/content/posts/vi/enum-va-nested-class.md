@@ -1,6 +1,6 @@
 ---
 title: "Enum trong Java: tập giá trị đóng để compiler bắt lỗi thay bạn"
-description: "Vì sao trạng thái lưu bằng String sinh lỗi lúc chạy còn enum đẩy chúng về lúc build; khi nào chọn enum, sealed interface cộng record hay bảng DB; cách parse input ở biên, switch không default, và cách duyệt enum do AI viết."
+description: "Thêm một trạng thái đơn hàng, cuối tháng báo cáo doanh thu dư 2,3% mà log không có lỗi nào. Từ chuyện đó đi qua enum trong Java, cách viết switch để compiler nhắc bạn, và cách đọc chữ người dùng gửi lên mà không trả 500."
 date: 2026-11-17
 area: oop-design
 level: junior
@@ -13,22 +13,7 @@ tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-
 > Cụm bài **Enum và nested class**: **1. Enum là một class** · [2. Enum ở production](/posts/enum-trong-database-va-api) · [3. Nested class và lambda](/posts/nested-class-va-lambda)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Mọi giá trị cùng hình dạng?"} -->|"có"| E["Enum: tập giá trị đóng"]
-  Q -->|"không"| SI["Sealed interface + record"]
-  E --> F["Field, method, thân riêng"]
-  E --> V["Input ngoài: Map + Optional"]
-  E --> SW["Switch không default"]
-```
-
-- Enum là **kiểu riêng** với tập giá trị đóng: compiler chặn giá trị lạ, hằng `String` hay `int` thì không.
-- Enum là class: ngầm `extends Enum`, constructor luôn `private`, mỗi hằng là **một object duy nhất**, so bằng `==`.
-- Ở biên (HTTP, CSV), dữ liệu vẫn là chuỗi: parse một lần qua `Map`, `Locale.ROOT`, trả `Optional`; đừng để `valueOf` thành 500.
-- Switch không `default`: thêm hằng là compiler báo mọi chỗ cần sửa; không dựa vào `ordinal()`.
-- Mọi giá trị cùng hình dạng: enum; mỗi trường hợp mang dữ liệu khác: sealed interface + record; admin tự thêm: bảng DB.
-
-**Đọc tiếp nếu:** service của bạn có trạng thái, loại, quyền viết bằng chuỗi, hoặc bạn sắp duyệt một enum hay `switch` do AI viết.
+Enum là một kiểu chỉ có đúng những giá trị bạn liệt kê, gõ sai là không biên dịch được. `switch` trên enum của mình thì bỏ `default`, để ngày thêm giá trị mới compiler chỉ ra từng chỗ phải sửa. Chữ từ ngoài gửi vào thì đổi sang enum ở một chỗ, không khớp thì trả 400.
 :::
 
 ::::sheet
@@ -46,7 +31,7 @@ grant(Role.ADMIN);     // chỉ 3 giá trị (hoặc null)
 ```
 
 ### Enum là một class
-Compiler biến enum thành class `final` ngầm **`extends Enum`**, mỗi hằng là một `static final` object tạo **một lần**.
+Compiler biến enum thành class ngầm **`extends Enum`**, mỗi hằng là một `static final` object tạo **một lần**.
 
 - Mỗi hằng duy nhất, nên so bằng `==` (an toàn với `null`)
 - Không kế thừa class khác, nhưng implement được interface
@@ -100,58 +85,78 @@ flowchart TD
 - Để `valueOf` ném exception từ input người dùng thành lỗi 500.
 ::::
 
-## 1. Vấn đề
+Cửa hàng bắt đầu cho hoàn tiền một phần, nên team thêm trạng thái `PARTIALLY_REFUNDED` cho đơn hàng. Code biên dịch được, test xanh, không ai phàn nàn. Cuối tháng, báo cáo doanh thu dư 2,3% so với tiền thật trong tài khoản. Log không có dòng lỗi nào.
 
-Team thêm trạng thái `PARTIALLY_REFUNDED`. Bốn `switch` có `default` lặng lẽ xếp nó vào nhánh "đã giao", báo cáo doanh thu tháng dư **2,3%**. Cùng tuần, `?status=shipped` (chữ thường) trả 500 vì `valueOf` ném exception.
+## Bỏ default để compiler đi tìm giúp
 
-## 2. Ý chính
-
-`String` là **tập mở**: compiler không biết giá trị nào hợp lệ, nên lỗi lộ lúc chạy. Enum là **tập đóng**: lỗi lộ lúc build, nhưng chỉ bên trong code của bạn. Ở biên (HTTP, DB, JSON) dữ liệu vẫn là chuỗi, nên cần đúng một cổng parse, sai thì trả 400.
-
-Hai lỗi ở mục 1 là hai mặt của cùng một chuyện: `default` mở lại tập đóng ngay trong code; `valueOf` trên input người dùng coi biên như bên trong.
-
-| Chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Enum | tập do **code** quyết định, ít đổi (trạng thái đơn, loại thanh toán) | tập do **dữ liệu** quyết định (danh mục admin tự thêm) |
-| Enum mang field, thân riêng | mỗi hằng một công thức thuần, không dependency | cần repository, HTTP client: dùng interface + bean |
-| Sealed interface + record | mỗi trường hợp mang dữ liệu khác | mọi giá trị cùng tập field |
-| Bảng DB | admin thêm giá trị lúc chạy | code phải rẽ nhánh theo từng giá trị |
-
-Ba quy tắc: switch trên enum của mình không có `default`; `ordinal()` không rời khỏi JVM; field của hằng luôn `final`, vì hằng là singleton dùng chung toàn JVM.
-
-## 3. Trong Java
-
-Một enum có field, một cổng parse, một switch không `default`.
+Lần ngược từ báo cáo thì tới hàm này:
 
 ```java
-public enum OrderStatus {
-    PENDING("Chờ xác nhận"), SHIPPED("Đang giao"), DELIVERED("Đã giao"), CANCELLED("Đã huỷ");
-    private final String label;
-    OrderStatus(String label) { this.label = label; }            // ngầm private
-    private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
-    static { for (OrderStatus s : values()) BY_NAME.put(s.name(), s); }   // đặt SAU các hằng
-
-    public static Optional<OrderStatus> parse(String raw) {        // cổng ở biên: không ném
-        if (raw == null) return Optional.empty();
-        return Optional.ofNullable(BY_NAME.get(raw.strip().toUpperCase(Locale.ROOT)));
-    }
-}
-
 static boolean countsAsRevenue(OrderStatus s) {
-    return switch (s) {          // không default: thêm hằng là lỗi biên dịch ở đây
+    return switch (s) {
+        case PENDING, SHIPPED, CANCELLED -> false;
+        default -> true;      // lúc viết thì chỉ còn mỗi DELIVERED
+    };
+}
+```
+
+`switch` xem `s` là giá trị nào rồi trả kết quả tương ứng, `default` nhận mọi thứ còn lại. Trạng thái mới rơi vào đó và được tính như đơn đã giao. Trong dự án có bốn `switch` như vậy. Viết lại, kể hết từng giá trị:
+
+```java
+static boolean countsAsRevenue(OrderStatus s) {
+    return switch (s) {
         case DELIVERED -> true;
         case PENDING, SHIPPED, CANCELLED -> false;
     };
 }
+```
+
+Lần này thêm `PARTIALLY_REFUNDED` thì compiler (chương trình dịch code Java) dừng lại: `the switch expression does not cover all possible input values`. Cả bốn chỗ hiện ra trước khi code lên server.
+
+Nó biết bạn còn thiếu là nhờ `OrderStatus` là enum, một kiểu mà mọi giá trị đã được liệt kê sẵn. Nếu trạng thái là `String` thì không có danh sách nào để so. `setStatus("SHIPED")` thiếu một chữ P vẫn biên dịch được, và chỉ lộ ra khi có đơn đi lạc.
+
+Lưu ý là Java chỉ kiểm đủ khi `switch` trả về một giá trị như ở trên. `switch` kiểu câu lệnh cũ trên enum mà thiếu nhánh thì vẫn qua.
+
+## Mỗi giá trị là một object có sẵn
+
+```java
+public enum OrderStatus {
+    PENDING("Chờ xác nhận"), SHIPPED("Đang giao"), DELIVERED("Đã giao"), CANCELLED("Đã huỷ");
+
+    private final String label;
+    OrderStatus(String label) { this.label = label; }
+    public String label() { return label; }
+}
+```
+
+Bên dưới, enum là một class. Bốn cái tên kia gọi là hằng, mỗi hằng là một object được Java tạo đúng một lần. Vì thế nó có field và constructor như class thường, chữ trong ngoặc chính là thứ đưa vào constructor. Không ai `new` thêm được cái thứ năm. Cả chương trình chỉ có một `SHIPPED` nên so bằng `==` là đủ, và field của hằng nên để `final`, vì sửa một chỗ là đổi ở mọi nơi.
+
+Enum còn có `ordinal()`, số thứ tự của hằng tính từ 0. Đừng lưu số này. Chèn một hằng vào giữa là những hằng phía sau đổi số hết. Lưu enum xuống database thế nào cho an toàn thì có ở [phần 2](https://steelreed.com/posts/enum-trong-database-va-api/).
+
+## Khi trình duyệt gửi chữ shipped
+
+Cùng tuần đó, `GET /orders?status=shipped` trả 500. Code gọi `OrderStatus.valueOf("shipped")`, mà `valueOf` đòi khớp từng ký tự, chữ thường là nó ném `IllegalArgumentException`. Mã 500 nghĩa là server hỏng. Ở đây người gọi gửi sai, họ cần nhận 400 kèm lý do.
+
+Enum chỉ bảo vệ được phần bên trong code. Từ trình duyệt, file CSV hay database đi vào vẫn là chữ, nên cần một chỗ đổi chữ thành enum. Mình đặt nó ngay trong `OrderStatus`, dưới các hằng:
+
+```java
+private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
+static { for (OrderStatus s : values()) BY_NAME.put(s.name(), s); }
+
+public static Optional<OrderStatus> parse(String raw) {
+    if (raw == null) return Optional.empty();
+    return Optional.ofNullable(BY_NAME.get(raw.strip().toUpperCase(Locale.ROOT)));
+}
 // parse("shipped") -> Optional[SHIPPED]; parse("SHIPED") -> Optional.empty
 ```
 
-Ngôn ngữ khác: TypeScript dùng union chuỗi và kiểm `never`; Go dùng `iota` cộng linter `exhaustive`; enum của C# là số nguyên nên `(Status)99` vẫn hợp lệ.
+`BY_NAME` là bảng tra từ tên sang hằng, khối `static` điền nó một lần lúc class được nạp. `Optional` là cái hộp có thể rỗng, người gọi thấy nó thì phải nghĩ tới trường hợp không tìm ra; ở controller, hộp rỗng thì trả 400. `Locale.ROOT` để viết hoa không phụ thuộc ngôn ngữ của máy: máy đặt tiếng Thổ Nhĩ Kỳ viết hoa chữ `i` thành `İ`, và `shipped` sẽ không khớp.
 
-::::deep[Thứ tự khởi tạo và sealed interface + record]
-Các hằng được tạo **trước** mọi static field khác. Constructor chạm trực tiếp static field của enum là lỗi biên dịch; chạm qua một static method thì biên dịch được nhưng lúc chạy gặp `null`. Vì vậy bảng tra dựng trong `static {}` đặt sau các hằng.
+## Lúc enum không còn vừa
 
-Khi mỗi trường hợp mang dữ liệu khác (thẻ cần 4 số cuối, ví cần nhà cung cấp), dùng **sealed interface** (Java 17) cộng **record**, rẽ nhánh bằng pattern switch (Java 21):
+Danh mục sản phẩm do admin tự thêm thì để trong bảng database, vì thêm hằng là phải sửa code rồi deploy lại. Enum hợp với những giá trị mà code phải xử lý khác nhau.
+
+Enum cũng không vừa khi mỗi trường hợp mang dữ liệu riêng. Trả bằng thẻ cần 4 số cuối, trả bằng ví cần tên ví, mà hằng thì dùng chung cho mọi khách nên không chứa được. Khi đó dùng sealed interface, tức interface ghi rõ những class nào được phép implement:
 
 ```java
 sealed interface Payment permits Card, Wallet {}
@@ -166,26 +171,13 @@ String describe(Payment p) {
 }
 ```
 
-Giá: lưu DB và JSON cần discriminator (`@JsonTypeInfo`), không có sẵn `values()`.
-::::
+Danh sách ở đây cũng đóng nên `switch` không cần `default`. Đổi lại, lúc lưu database hay chuyển sang JSON bạn phải tự ghi kèm nó là loại nào.
 
-## 4. Làm việc với AI
-
-**Giao cho AI:** đổi hằng `String` sang enum trên cả repo, viết bảng chuyển trạng thái, viết test `@EnumSource` chạy qua mọi hằng.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Switch trên enum của service không có `default`; enum từ thư viện ngoài thì `default` phải ồn ào (log kèm giá trị, metric).
-- [ ] Không có `valueOf` trên input người dùng; parse qua `Map`, `Locale.ROOT`, trả `Optional`, sai thì 400.
-- [ ] Constructor không chạm static field của enum, trực tiếp hay qua static method.
-- [ ] Không dùng `ordinal()` cho nghiệp vụ hay lưu trữ.
-- [ ] Field của hằng là `final`; enum không gọi `ApplicationContext.getBean`.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt registry "tự đăng ký"
 
-AI mô tả: "Mỗi hằng tự đăng ký vào map trong constructor, khỏi nhớ cập nhật bảng tra. Biên dịch không lỗi." Chạy thì sao, sửa thế nào?
+AI đưa đoạn này kèm lời giải thích: "Mỗi hằng tự đăng ký vào map trong constructor, khỏi lo quên cập nhật bảng tra. Biên dịch không lỗi." Chạy thì chuyện gì xảy ra, và sửa thế nào?
 
 ```java
 enum Currency {
@@ -198,32 +190,24 @@ enum Currency {
 ```
 
 ::::deep[Lời giải Bài 1]
-Biên dịch được vì constructor gọi method chứ không chạm trực tiếp `BY_CODE`. Lúc chạy, `VND`, `USD` được tạo **trước** dòng khởi tạo `BY_CODE`, nên `register` gặp map `null`.
+Java tạo các hằng trước, rồi mới chạy dòng tạo `BY_CODE`. Lúc `VND` gọi `register` thì map còn là `null`. Compiler có chặn constructor đụng thẳng vào `BY_CODE`, nhưng đi vòng qua một method thì nó không thấy.
 
-Lần đầu chạm `Currency` ném `ExceptionInInitializerError` (bên trong là `NullPointerException`). Mọi lần sau là `NoClassDefFoundError: Could not initialize class Currency`, nên log từ request thứ hai không còn chỉ ra gốc lỗi.
+Lần đầu có ai dùng tới `Currency`, bạn nhận `ExceptionInInitializerError`, bên trong là `NullPointerException`. Từ lần thứ hai chỉ còn `NoClassDefFoundError: Could not initialize class Currency`. Vì vậy khi gặp lỗi này, tìm dòng log đầu tiên sau lúc khởi động.
 
-Sửa: bỏ `register`, dựng map ở dòng khai báo bằng `Arrays.stream(values()).collect(...)` hoặc trong `static {}` sau các hằng. Thêm một test chạm `Currency.values()`.
+Sửa: bỏ `register`, điền map trong khối `static` đặt dưới các hằng như `OrderStatus`. Thêm một test chỉ gọi `Currency.values()` là đủ bắt lỗi kiểu này.
 ::::
 
 ### Bài 2: Đọc sự cố `MatchException`
 
-Từ 10:20, 0,4% request `GET /payments/{id}` trả 500, log `java.lang.MatchException` tại `PaymentLabels.label`. Dependabot vừa nâng SDK thanh toán 3.4 → 3.5, thêm hằng `PaymentStatus.ON_HOLD`. `PaymentLabels` nằm trong jar dùng chung build tháng trước với SDK 3.4, switch không `default`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Từ 10:20, 0,4% request `GET /payments/{id}` trả 500, log ghi `java.lang.MatchException` tại `PaymentLabels.label`. Sáng đó Dependabot vừa nâng SDK thanh toán từ 3.4 lên 3.5, bản mới có thêm hằng `PaymentStatus.ON_HOLD`. `PaymentLabels` nằm trong một file jar dùng chung, build từ tháng trước với SDK 3.4, và `switch` trong đó không có `default`. Giải thích vì sao có lỗi, rồi nêu việc bạn làm trong 15 phút đầu và cách để lần sau không gặp lại.
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** kiểm tra đủ trường hợp chỉ chạy lúc **biên dịch**. Jar dùng chung biên dịch với SDK 3.4; lúc chạy gặp `ON_HOLD`, không nhánh nào khớp, Java 21 ném `MatchException`. 0,4% là tỉ lệ thanh toán đang bị giữ.
-- **15 phút:** ghim SDK về 3.4 rồi deploy lại; kiểm các service khác dùng cùng jar.
-- **Sửa gốc:** enum của bên thứ ba không phải tập đóng của bạn. Ở biên, map nó sang enum của service có hằng `UNKNOWN`, nhánh lạ thì log và tăng metric. Build lại jar dùng chung và nâng SDK cùng lúc ở mọi module.
+Compiler chỉ kiểm đủ trường hợp vào lúc biên dịch. File jar được biên dịch khi chưa có `ON_HOLD`, tới lúc chạy gặp giá trị lạ, không nhánh nào khớp nên Java ném `MatchException`. 0,4% là phần thanh toán đang bị giữ.
+
+Trong 15 phút đầu, đưa SDK về 3.4 và deploy lại, rồi xem còn service nào dùng cùng file jar đó.
+
+Enum của thư viện ngoài thì người khác thêm hằng lúc nào cũng được. Vì vậy hãy đổi nó sang enum của mình ngay khi nhận về, có thêm hằng `UNKNOWN` cho giá trị lạ, gặp thì ghi log và đếm. Sau đó build lại jar dùng chung và nâng SDK cùng lúc ở mọi nơi.
 ::::
-
-## Tóm tắt
-
-- Enum là tập đóng: lỗi lộ lúc build thay vì lúc chạy.
-- Mỗi hằng là một object duy nhất; field luôn `final`.
-- Ở biên parse qua `Map` + `Optional`, sai thì 400; không `valueOf` trên input.
-- Switch không `default` trên enum của mình; enum của thư viện ngoài thì map ở biên.
-- Mỗi trường hợp mang dữ liệu khác: sealed interface + record.
-
-Đọc thêm: [Phần 2: Enum ở production](/posts/enum-trong-database-va-api).
 
 ## Từ vựng tiếng Anh
 

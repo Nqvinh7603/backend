@@ -1,6 +1,6 @@
 ---
 title: "Enums in Java: a closed set of values so the compiler catches bugs for you"
-description: "Why status kept as a String fails at run time while an enum moves the failure to build time; when to pick an enum, a sealed interface with records, or a DB table; parsing input at the boundary, switch without default, and reviewing AI-written enums."
+description: "A new order status goes in, and at the end of the month the revenue report is 2.3% too high with no error in the log. That story leads through enums in Java, writing a switch the compiler can check for you, and reading what users send without returning a 500."
 date: 2026-11-17
 area: oop-design
 level: junior
@@ -13,22 +13,7 @@ tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-
 > **Enums and nested classes** series: **1. Enums are classes** · [2. Enums in production](/en/posts/enum-trong-database-va-api) · [3. Nested classes and lambdas](/en/posts/nested-class-va-lambda)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Do all values share one shape?"} -->|"yes"| E["Enum: closed set of values"]
-  Q -->|"no"| SI["Sealed interface + records"]
-  E --> F["Fields, methods, per-constant bodies"]
-  E --> V["Outside input: Map + Optional"]
-  E --> SW["Switch without default"]
-```
-
-- An enum is **its own type** with a closed set of values: the compiler rejects unknown values; `String` or `int` constants don't.
-- An enum is a class: it implicitly `extends Enum`, its constructor is always `private`, each constant is **one unique object**, compared with `==`.
-- At the boundary (HTTP, CSV) data is still a string: parse once through a `Map`, `Locale.ROOT`, return `Optional`; don't let `valueOf` become a 500.
-- Switch without `default`: adding a constant makes the compiler flag every place to update; don't rely on `ordinal()`.
-- All values share one shape: enum; each case carries different data: sealed interface + records; admins add values: a DB table.
-
-**Read on if:** your service stores statuses, types or roles as strings, or you're about to review an enum or `switch` written by AI.
+An enum is a type that has only the values you list, so a typo doesn't compile. In a `switch` on your own enum, leave out `default`, and when you add a value later the compiler points to every place that needs a change. Text that comes from outside is turned into an enum in one place, and gets a 400 if nothing matches.
 :::
 
 ::::sheet
@@ -46,7 +31,7 @@ grant(Role.ADMIN);     // only 3 values (or null)
 ```
 
 ### An enum is a class
-The compiler turns an enum into a `final` class that implicitly **`extends Enum`**; each constant is a `static final` object created **once**.
+The compiler turns an enum into a class that implicitly **`extends Enum`**; each constant is a `static final` object created **once**.
 
 - Each constant is unique, so compare with `==` (null-safe)
 - Can't extend another class, but can implement interfaces
@@ -100,58 +85,78 @@ flowchart TD
 - Letting `valueOf` exceptions on user input become a 500.
 ::::
 
-## 1. The problem
+The shop starts offering partial refunds, so the team adds a `PARTIALLY_REFUNDED` status for orders. The code compiles, the tests are green, nobody complains. At the end of the month the revenue report is 2.3% higher than the money that actually came in. There isn't a single error in the log.
 
-The team adds a `PARTIALLY_REFUNDED` status. Four `switch` statements with `default` quietly treat it as "delivered", and the monthly revenue report is **2.3%** too high. The same week, `?status=shipped` (lower case) returns 500 because `valueOf` throws.
+## Drop default and let the compiler search
 
-## 2. Key idea
-
-A `String` is an **open set**: the compiler doesn't know which values are valid, so bugs show up at runtime. An enum is a **closed set**: bugs show up at build time, but only inside your code. At the boundary (HTTP, DB, JSON) data is still a string, so you need exactly one parsing gate that returns 400 on bad input.
-
-The two bugs above are two sides of one issue: `default` reopens the closed set inside the code; `valueOf` on user input treats the boundary as if it were the inside.
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Enum | the **code** decides the set, rarely changes (order status, payment type) | the **data** decides the set (categories admins add) |
-| Enum with fields, per-constant bodies | each constant is a pure formula, no dependencies | you need a repository or HTTP client: use an interface + bean |
-| Sealed interface + records | each case carries different data | all values have the same fields |
-| DB table | admins add values at runtime | code must branch on each value |
-
-Three rules: switches on your own enums have no `default`; `ordinal()` never leaves the JVM; constant fields are always `final`, since a constant is a JVM-wide singleton.
-
-## 3. In Java
-
-One enum with a field, one parsing gate, one switch without `default`.
+Working backwards from the report leads to this method:
 
 ```java
-public enum OrderStatus {
-    PENDING("Pending"), SHIPPED("Shipping"), DELIVERED("Delivered"), CANCELLED("Cancelled");
-    private final String label;
-    OrderStatus(String label) { this.label = label; }            // implicitly private
-    private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
-    static { for (OrderStatus s : values()) BY_NAME.put(s.name(), s); }   // AFTER the constants
-
-    public static Optional<OrderStatus> parse(String raw) {        // boundary gate: never throws
-        if (raw == null) return Optional.empty();
-        return Optional.ofNullable(BY_NAME.get(raw.strip().toUpperCase(Locale.ROOT)));
-    }
-}
-
 static boolean countsAsRevenue(OrderStatus s) {
-    return switch (s) {          // no default: a new constant is a compile error here
+    return switch (s) {
+        case PENDING, SHIPPED, CANCELLED -> false;
+        default -> true;      // when this was written, only DELIVERED was left
+    };
+}
+```
+
+A `switch` looks at which value `s` has and gives the matching result, and `default` catches everything else. The new status fell in there and was counted as a delivered order. The project has four `switch`es like this. Here it is again with every value spelled out:
+
+```java
+static boolean countsAsRevenue(OrderStatus s) {
+    return switch (s) {
         case DELIVERED -> true;
         case PENDING, SHIPPED, CANCELLED -> false;
     };
 }
+```
+
+Add `PARTIALLY_REFUNDED` this time and the compiler (the program that translates Java code) stops: `the switch expression does not cover all possible input values`. All four places show up before the code reaches a server.
+
+It knows something is missing because `OrderStatus` is an enum, a type whose values are all listed in advance. If the status were a `String`, there would be no list to compare with. `setStatus("SHIPED")`, one P short, still compiles, and you only find out when an order goes missing.
+
+Note that Java only checks this when the `switch` returns a value, as above. An old-style `switch` statement on an enum with a missing branch still gets through.
+
+## Each value is a ready-made object
+
+```java
+public enum OrderStatus {
+    PENDING("Pending"), SHIPPED("Shipping"), DELIVERED("Delivered"), CANCELLED("Cancelled");
+
+    private final String label;
+    OrderStatus(String label) { this.label = label; }
+    public String label() { return label; }
+}
+```
+
+Underneath, an enum is a class. The four names are called constants, and each one is an object that Java creates exactly once. That is why it can have fields and a constructor like any class, and the text in brackets is what goes into the constructor. Nobody can `new` a fifth one. The whole program has a single `SHIPPED`, so comparing with `==` is enough. Make the fields of a constant `final`, because changing one would change it everywhere.
+
+Enums also have `ordinal()`, the position of the constant counting from 0. Don't store that number. Insert a constant in the middle and all the ones after it get new numbers. How to save an enum in a database safely is in [part 2](https://steelreed.com/en/posts/enum-trong-database-va-api/).
+
+## When the browser sends "shipped"
+
+The same week, `GET /orders?status=shipped` returned 500. The code called `OrderStatus.valueOf("shipped")`, and `valueOf` wants an exact match, so lower case makes it throw an `IllegalArgumentException`. A 500 says the server is broken. Here the caller sent something wrong, and should get a 400 with the reason.
+
+An enum only protects the inside of your code. Whatever arrives from a browser, a CSV file or a database is still text, so you need one place that turns text into the enum. I keep it in `OrderStatus` itself, below the constants:
+
+```java
+private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
+static { for (OrderStatus s : values()) BY_NAME.put(s.name(), s); }
+
+public static Optional<OrderStatus> parse(String raw) {
+    if (raw == null) return Optional.empty();
+    return Optional.ofNullable(BY_NAME.get(raw.strip().toUpperCase(Locale.ROOT)));
+}
 // parse("shipped") -> Optional[SHIPPED]; parse("SHIPED") -> Optional.empty
 ```
 
-Other languages: TypeScript uses string unions checked with `never`; Go uses `iota` plus the `exhaustive` linter; C# enums are integers, so `(Status)99` is still valid.
+`BY_NAME` is a table from name to constant, and the `static` block fills it once when the class is loaded. An `Optional` is a box that may be empty, so whoever receives it has to think about the case where nothing was found. In the controller, an empty box means a 400. `Locale.ROOT` keeps the upper-casing independent of the machine's language: a machine set to Turkish turns `i` into `İ`, and `shipped` would no longer match.
 
-::::deep[Initialization order, and sealed interface + records]
-Constants are created **before** any other static field. A constructor that touches an enum's static field directly is a compile error; touching it through a static method compiles but sees `null` at runtime. So build lookup tables in a `static {}` block after the constants.
+## When an enum no longer fits
 
-When each case carries different data (a card needs the last 4 digits, a wallet needs a provider), use a **sealed interface** (Java 17) plus **records**, and branch with a pattern switch (Java 21):
+Product categories that an admin adds on their own belong in a database table, because a new constant means changing the code and deploying again. Enums are for values that the code has to treat differently.
+
+An enum doesn't fit either when each case carries its own data. Paying by card needs the last 4 digits, paying by wallet needs the wallet's name, and a constant is shared by all customers so it can't hold those. Use a sealed interface instead, an interface that names the classes allowed to implement it:
 
 ```java
 sealed interface Payment permits Card, Wallet {}
@@ -166,26 +171,13 @@ String describe(Payment p) {
 }
 ```
 
-The cost: storing it in a DB or JSON needs a discriminator (`@JsonTypeInfo`), and there is no built-in `values()`.
-::::
+This list is closed as well, so the `switch` needs no `default`. In return, when you save it to a database or turn it into JSON, you have to record which kind it is yourself.
 
-## 4. Working with AI
-
-**Hand to AI:** converting `String` constants to an enum across the repo, writing a state transition table, writing `@EnumSource` tests that run over every constant.
-
-**Check in AI-written code:**
-
-- [ ] Switches on the service's own enums have no `default`; for third-party enums, `default` must be loud (log the value, bump a metric).
-- [ ] No `valueOf` on user input; parse via `Map`, `Locale.ROOT`, return `Optional`, 400 on failure.
-- [ ] The constructor doesn't touch the enum's static fields, directly or through a static method.
-- [ ] `ordinal()` isn't used for business logic or storage.
-- [ ] Constant fields are `final`; the enum doesn't call `ApplicationContext.getBean`.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a "self-registering" registry
 
-The AI says: "Each constant registers itself in the constructor, so nobody forgets to update the lookup table. It compiles." What happens at runtime, and how do you fix it?
+An AI gives you this with the explanation: "Each constant registers itself in the map from its constructor, so nobody can forget to update the lookup table. It compiles." What happens when it runs, and how do you fix it?
 
 ```java
 enum Currency {
@@ -198,32 +190,24 @@ enum Currency {
 ```
 
 ::::deep[Solution to Exercise 1]
-It compiles because the constructor calls a method instead of touching `BY_CODE` directly. At runtime `VND` and `USD` are created **before** the line that initialises `BY_CODE`, so `register` sees a `null` map.
+Java creates the constants first and only then runs the line that creates `BY_CODE`. When `VND` calls `register`, the map is still `null`. The compiler does stop a constructor from touching `BY_CODE` directly, but it doesn't notice the detour through a method.
 
-The first touch of `Currency` throws `ExceptionInInitializerError` (wrapping a `NullPointerException`). Every later touch throws `NoClassDefFoundError: Could not initialize class Currency`, so logs from the second request on no longer point to the cause.
+The first time anything uses `Currency`, you get an `ExceptionInInitializerError` with a `NullPointerException` inside. From the second time on it is only `NoClassDefFoundError: Could not initialize class Currency`. So when you see that error, look for the first one after startup.
 
-Fix: drop `register`; build the map on its declaration line with `Arrays.stream(values()).collect(...)`, or in a `static {}` block after the constants. Add a test that touches `Currency.values()`.
+The fix: remove `register` and fill the map in a `static` block below the constants, as `OrderStatus` does. A test that just calls `Currency.values()` is enough to catch this kind of bug.
 ::::
 
 ### Exercise 2: Read a `MatchException` incident
 
-From 10:20, 0.4% of `GET /payments/{id}` requests return 500, logging `java.lang.MatchException` in `PaymentLabels.label`. Dependabot just bumped the payment SDK from 3.4 to 3.5, which adds `PaymentStatus.ON_HOLD`. `PaymentLabels` lives in a shared jar built last month against SDK 3.4, with no `default`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+Since 10:20, 0.4% of `GET /payments/{id}` requests return 500, and the log says `java.lang.MatchException` at `PaymentLabels.label`. That morning Dependabot moved the payment SDK from 3.4 to 3.5, and the new version has an extra constant, `PaymentStatus.ON_HOLD`. `PaymentLabels` lives in a shared jar that was built last month against SDK 3.4, and its `switch` has no `default`. Explain the error, then say what you do in the first 15 minutes and how you keep it from happening again.
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** exhaustiveness is checked only at **compile time**. The shared jar was compiled against SDK 3.4; at runtime `ON_HOLD` matches no branch and Java 21 throws `MatchException`. 0.4% is the share of payments on hold.
-- **15 minutes:** pin the SDK back to 3.4 and redeploy; check other services using the same jar.
-- **Root fix:** a third-party enum is not your closed set. At the boundary, map it to your own enum with an `UNKNOWN` constant, and log plus count unknown values. Rebuild the shared jar and bump the SDK in every module at once.
+The compiler only checks that all cases are covered at compile time. The jar was compiled before `ON_HOLD` existed. At run time it meets an unknown value, no branch matches, and Java throws `MatchException`. The 0.4% are the payments being held.
+
+In the first 15 minutes, put the SDK back to 3.4 and deploy again, then check which other services use the same jar.
+
+With an enum from an outside library, someone else can add a constant whenever they like. So convert it to your own enum as soon as you receive it, with an extra `UNKNOWN` constant for values you don't recognise, and log and count those. After that, rebuild the shared jar and upgrade the SDK everywhere at the same time.
 ::::
-
-## Summary
-
-- An enum is a closed set: bugs surface at build time instead of runtime.
-- Each constant is one unique object; fields are always `final`.
-- Parse at the boundary through a `Map` + `Optional`, 400 on failure; no `valueOf` on input.
-- No `default` when switching on your own enums; map third-party enums at the boundary.
-- Each case carries different data: sealed interface + records.
-
-Read more: [Part 2: Enums in production](/en/posts/enum-trong-database-va-api).
 
 ## Useful phrases for interviews
 

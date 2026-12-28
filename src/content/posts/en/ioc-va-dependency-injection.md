@@ -1,6 +1,6 @@
 ---
 title: "IoC and Dependency Injection: how the Spring container works"
-description: "Why a class that news up its dependencies can't be tested on its own; IoC, DI and ApplicationContext; creating and injecting beans, the lifecycle, scopes, proxies and self-invocation, circular dependencies; how to review Spring code written by AI."
+description: "Testing one payment class takes 40 seconds and really calls Momo, because the class creates its own payment gateway inside. Fix it with a constructor, then see how Spring creates and connects objects, and where newcomers usually trip."
 date: 2026-11-17
 area: spring
 level: mid
@@ -11,21 +11,7 @@ tags: [dependency-injection, constructor-injection, bean-lifecycle, bean-scope, 
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Class declares: needs PaymentGateway"] --> K["Container: ApplicationContext"]
-  K --> B["Creates beans, injects via constructor"]
-  B --> P["Wraps a proxy: @Transactional, @Async"]
-  C --> T["Unit test: new CheckoutService(fake)"]
-```
-
-- A class that `new`s its dependencies can't take a fake in tests, and swapping implementations means editing that class.
-- **IoC**: the framework creates and wires objects. **DI**: dependencies are handed in through the constructor instead of created by the class.
-- Constructor injection is the default: `final` fields, tests with `new`, and missing beans or cycles fail at startup.
-- Singletons are shared by every thread, so they must be stateless; a prototype injected into a singleton is fetched only once.
-- `@Transactional`, `@Async`, `@Cacheable` work through a **proxy**; calling `this.method()` skips the annotation.
-
-**Read on if:** one of your classes can only be tested with the whole Spring context up, or `@Transactional` "doesn't work" without any error.
+A class should receive what it needs through its constructor and not `new` it inside. That lets a test pass in a fake, while in the real application Spring creates the objects and connects them. By default there is only one of each such object for the whole application, so don't keep a single request's data in a field.
 :::
 
 ::::sheet
@@ -122,33 +108,19 @@ Switch to field injection (`@Autowired private FeePolicy policy;`) and call `new
 - Why does constructor injection expose a circular dependency right at startup?
 ::::
 
-## 1. The problem
+```java
+@Service
+class CheckoutService {
+    private final MomoGateway gateway = new MomoGateway();
+    PaymentResult checkout(Order order) { return gateway.pay(order); }
+}
+```
 
-Testing `CheckoutService.checkout` requires the whole Spring context, takes **40 seconds**, and every run charges a real 10,000 VND on the Momo sandbox. The reason: the class does `new MomoGateway()` internally, so tests have no way to pass in a fake gateway. Adding VNPay means editing the same class again.
+You write a test for `checkout`. It has to start the whole application, which takes 40 seconds, and then it sends a payment of 10,000 dong to Momo's test environment. On days when that environment is down for maintenance the test fails, although nothing in your code has changed. Next week you need to add VNPay, and that means opening this same class again.
 
-## 2. Key idea
+It all starts with the `new` on the third line. The class has chosen the payment gateway itself, and there is nowhere to hand it a different one from outside.
 
-A class that creates its own dependencies also owns the choice of implementation. Undo that by inverting the control: the class only declares what it needs (through the constructor, by interface), and something else assembles it. That something can be `main` (common in Go) or a **container** (Spring, ASP.NET Core, NestJS).
-
-The container's cost: wiring errors move from compile time to startup, and proxies run behind the scenes.
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Constructor injection | the default for required dependencies | a long constructor: a signal to split the class |
-| `ObjectProvider<T>` | optional, lazy, or fresh-every-time dependencies | required dependencies |
-| Field `@Autowired` | test code, demos | production code: you can't `new` it in tests |
-| `@Bean` in `@Configuration` | library classes, multi-step creation | a class already marked `@Service`: two beans |
-| `@Lazy` for cycles | a temporary fix during an upgrade | instead of a redesign |
-
-### 2.1 What goes wrong with scopes and proxies?
-
-- A **singleton** (the default) is one instance per container, shared by every thread: a field holding per-request state is a race condition.
-- A **prototype** injected into a singleton is created **once**, at injection; for a fresh one each time use `ObjectProvider.getObject()`.
-- Proxies are created at the **end** of a bean's lifecycle (after `@PostConstruct`) and only intercept calls from outside. `this.save()` inside the class bypasses the proxy, so `@Transactional` does nothing.
-
-## 3. In Java
-
-The constructor takes an interface; a unit test calls `new` with a fake, no Spring needed.
+## Receive it, don't create it
 
 ```java
 interface PaymentGateway { PaymentResult pay(Order order); }
@@ -156,10 +128,34 @@ interface PaymentGateway { PaymentResult pay(Order order); }
 @Service
 class CheckoutService {
     private final PaymentGateway gateway;
-    CheckoutService(PaymentGateway gateway) { this.gateway = gateway; }  // single constructor: no @Autowired needed
+    CheckoutService(PaymentGateway gateway) { this.gateway = gateway; }
     PaymentResult checkout(Order order) { return gateway.pay(order); }
 }
 
+// in a unit test
+var checkout = new CheckoutService(order -> PaymentResult.ok());
+assertTrue(checkout.checkout(order).isSuccess());   // under 1 ms
+```
+
+`PaymentGateway` is an interface, and all it promises is that there is a `pay` method. That is as much as `CheckoutService` needs to know. Something a class needs to do its work is called a dependency, and handing it in from outside like this is dependency injection (DI). In the test, the fake is a lambda that always answers "success", with no Spring and no network.
+
+You will also meet `@Autowired` written directly on a field. It works, but the field can't be `final`, and the test loses its way to pass in a fake. Use the constructor. A class with a single constructor doesn't even need `@Autowired`. If the constructor grows to seven or eight parameters, the class is doing too much and should be split.
+
+## In the real application, Spring calls new
+
+At startup, Spring finds the classes marked `@Service`, `@Repository`, `@Controller` or `@Component`, looks at what their constructors need, then creates them and connects them. An object that Spring creates and keeps is called a bean. The place that keeps them is the `ApplicationContext`, often called the container. Your class used to decide what to create and now the framework does, which is why the idea is called inversion of control (IoC). DI is the way it is put into practice.
+
+```mermaid
+flowchart LR
+  C["Class declares: needs PaymentGateway"] --> K["Container: ApplicationContext"]
+  K --> B["Creates beans, injects via constructor"]
+  B --> P["Wraps a proxy: @Transactional, @Async"]
+  C --> T["Unit test: new CheckoutService(fake)"]
+```
+
+You can't put `@Service` on a class that belongs to a library. For those, write a `@Bean` method and create the object yourself:
+
+```java
 @Configuration
 class PaymentConfig {
     @Bean
@@ -167,39 +163,29 @@ class PaymentConfig {
         return new MomoGateway(paymentHttpClient, props.endpoint(), props.secretKey());
     }
 }
-
-// Unit test: no Spring, no network
-var checkout = new CheckoutService(order -> PaymentResult.ok());
-assertTrue(checkout.checkout(order).isSuccess());   // < 1 ms instead of 40 s
 ```
 
-Other languages: Go wires by hand in `main` or generates wiring code with Wire; C# has a built-in container in ASP.NET Core (`builder.Services.AddScoped<...>()`).
+Everything is connected at startup, so if a bean is missing the application doesn't start, and you find out before a customer presses "pay". If you see "No qualifying bean", check where that class lives: Spring only scans the package of the main class and the packages below it. Adding VNPay means there are two `PaymentGateway`s, and Spring won't guess. It reports `required a single bean, but 2 were found`. Put `@Primary` on the default one, or use `@Qualifier` to name the one you want.
 
-::::deep[Component scanning, the bean lifecycle and dependency cycles]
-- `@SpringBootApplication` includes `@ComponentScan`, which only scans the main class's package and subpackages: put the main class at the root package, or you'll get "No qualifying bean".
-- `ApplicationContext` creates every singleton at startup, so missing beans and cycles show up immediately (**fail fast**).
-- Lifecycle: read definitions → call the constructor → inject → `@PostConstruct` → **wrap the proxy** → ready → `@PreDestroy` when the context closes. Calling a `@Transactional` method from `@PostConstruct` runs on the raw object, before the proxy exists.
-- A needs B and B needs A through constructors: `BeanCurrentlyInCreationException` at startup. Since Spring Boot 2.6, cycles are forbidden by default. It's almost always a split-responsibility problem: move the shared part to a third bean, or invert one direction with an event.
-- Only stateless, shared things are beans; DTOs and entities are per-request data.
-::::
+## One bean for every request
 
-## 4. Working with AI
+By default there is only one object per bean, called a singleton, and all requests share it. A server handles many requests at once, so with a field like `private Order currentOrder` in a service, one customer overwrites another. You will never see it when you run the application alone on your machine. Keep a request's data in parameters and local variables, and let fields hold only configuration and other beans.
 
-**Hand to AI:** converting field injection to constructors, generating unit tests with `new` and fakes, reading startup logs to find cycles.
+You can ask Spring for a new object each time with `@Scope("prototype")`. But if you ask through the constructor of a singleton, that constructor runs only once, and you get a new object only once. Exercise 2 is about this.
 
-**Check in AI-written code:**
+## The wrapper around a bean
 
-- [ ] No `@Autowired` on fields in production; dependencies are `private final`.
-- [ ] With `@RequiredArgsConstructor`, every field to inject is `final`.
-- [ ] Singleton beans have no fields holding per-request state.
-- [ ] No `this.x()` calls to methods with `@Transactional`, `@Async`, `@Cacheable`.
-- [ ] Service unit tests use `new`; `@SpringBootTest` is for integration tests only.
+For beans with `@Transactional`, `@Async` or `@Cacheable`, Spring creates another object that wraps the bean, called a proxy, and gives the proxy to whoever needs the bean. A call from outside goes through the proxy first, and that is how the transaction gets opened. When one method calls another in the same class, the call goes straight there. The proxy doesn't know about it, and the annotation is ignored without a word. The post on [@Transactional not working](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/) goes through one such case from start to finish.
 
-## 5. Exercises
+## Two beans that need each other
+
+A needs B in its constructor, and B needs A. Neither can be created first, and the application stops at startup with `BeanCurrentlyInCreationException`. Search the web and someone will tell you to add `@Lazy`. It runs, but the two classes are still stuck together. Usually there is some piece of work that both of them need. Move it into a third bean and the circle disappears.
+
+## Exercises
 
 ### Exercise 1: Review a "just switched to Lombok" refactor
 
-The AI moved `OrderService` to `@RequiredArgsConstructor` and reported "context starts fine, tests green". A day later, `POST /orders` returns 500 on the first request. Find the bug, name a test that catches it, fix it.
+Lombok's `@RequiredArgsConstructor` generates a constructor for the `final` fields. An AI moves `OrderService` over to it and reports "the application starts fine, tests are green". The next day, `POST /orders` returns 500 on the very first request. Find the bug, think of a test that catches it, then fix it.
 
 ```java
 @Service
@@ -216,32 +202,24 @@ public class OrderService {
 ```
 
 ::::deep[Solution to Exercise 1]
-`pricingService` isn't `final`, so Lombok leaves it out of the constructor and Spring never injects it. The context still starts because nothing demands that bean; a `NullPointerException` fires on the first call to `place`.
+`pricingService` is missing `final`, so Lombok leaves it out of the constructor and Spring doesn't know it is needed. The application still starts, the field is `null`, and the first call to `place` throws a `NullPointerException`.
 
-Test: a unit test `new OrderService(repo, pricing)` doesn't compile, because the generated constructor takes one parameter; add a test that calls `POST /orders` through the context. The AI's "green" tests probably mocked `OrderService` itself or never went through `place`.
+The simplest test is `new OrderService(repo, pricing)`. It doesn't compile, because the generated constructor has only one parameter. Add a test that calls `POST /orders` on the real application. The AI's green tests most likely never went through `place`.
 
-Fix: `private final PricingService pricingService;`.
+The fix: `private final PricingService pricingService;`.
 ::::
 
 ### Exercise 2: Read a mixed-data incident
 
-Two CSV import jobs run at once: file A has 1,000 rows, file B 800; the result is A's 1,000 rows plus 312 of B's mixed in. `CsvParser` is `@Scope("prototype")` and keeps parsed rows in a field; `ImportService` (a singleton) receives `CsvParser` through its constructor. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+Two CSV import jobs run at the same time, file A with 1,000 rows and file B with 800. The import for A ends up with A's 1,000 rows and 312 of B's mixed in. `CsvParser` has `@Scope("prototype")` and keeps the rows it has read in a field. `ImportService` is a singleton and receives `CsvParser` through its constructor. Why did they mix, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** a prototype injected into a singleton is fetched **once**, so both jobs share one `CsvParser` and one row list: a race condition.
-- **15 minutes:** run imports sequentially, then rerun file B.
-- **Root fix:** inject `ObjectProvider<CsvParser>` and call `getObject()` per import, or make `CsvParser` stateless: return the rows instead of keeping them in a field.
+`ImportService` is created only once, so it receives only one `CsvParser`, prototype or not. Both jobs share that parser and add rows to the same list.
+
+In the first 15 minutes, make the import jobs run one after the other, delete what got mixed, and import both files again.
+
+The real fix is for `CsvParser` to return the list of rows and stop keeping it in a field, and then sharing one object does no harm. If it has to stay in a field, receive an `ObjectProvider<CsvParser>` and call `getObject()` at the start of each import, which gives you a new parser every time.
 ::::
-
-## Summary
-
-- IoC is the principle, DI the technique: a class declares what it needs, something else assembles it.
-- Constructor injection by default; forgetting `final` with `@RequiredArgsConstructor` leaves a field `null`.
-- Singletons must be stateless; for a fresh prototype each time use `ObjectProvider`.
-- Proxies only intercept outside calls; `this.method()` loses `@Transactional`.
-- A dependency cycle is a responsibility problem: split a bean or use an event, don't reach for `@Lazy`.
-
-Read more: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
 
 ## Useful phrases for interviews
 

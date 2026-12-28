@@ -1,6 +1,6 @@
 ---
 title: "Basic algorithms: Big-O and the three O(n²) sorts"
-description: "Why code that runs in 1 second on staging takes 3 hours in production: reading Big-O by intuition, the doubling test, the 10⁸-operations-per-second estimate, the three O(n²) sorts, and how to review the complexity of AI-written code."
+description: "A reconciliation job takes 1 second on staging, and 3 hours in production with 100 times the data. Count the comparisons to understand Big-O, replace two nested loops with a HashMap, then see how the three basic sorting algorithms differ."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -13,20 +13,7 @@ tags: [big-o, time-complexity, insertion-sort, bubble-sort, selection-sort, stab
 > **Basic algorithms** series: **1. Big-O and O(n²) sorts** · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · [3. Merge sort and quicksort](/en/posts/thuat-toan-co-ban-phan-2)
 
 :::summary
-```mermaid
-flowchart LR
-  D["n doubles"] --> L["O(log n): one more step"]
-  D --> N["O(n): doubles"]
-  D --> Q["O(n²): quadruples"]
-```
-
-- **Big-O** answers "how fast does cost grow with data", not "how many seconds does it take".
-- Reading it from code: sequential loops **add**, nested loops **multiply**, halving each step is O(log n).
-- **The doubling test**: if `n` doubles and time quadruples, there's almost certainly an O(n²) nested loop.
-- Quick estimate: Java does about **10⁸ simple operations per second**; O(n²) at `n = 10⁶` takes about 3 hours.
-- The three O(n²) sorts are now only for understanding stability and the insertion sort inside the JDK; real code calls `Arrays.sort` or `List.sort`.
-
-**Read on if:** you are about to review AI-written code that loops over large data.
+Big-O tells you how fast the amount of work grows as the data grows. Two nested loops over the same data are O(n²), so twice the data takes four times as long, and a `HashMap` built in advance usually gets rid of them. At work you call `List.sort`; the three sorts at the end are there to understand, and to answer interview questions.
 :::
 
 ::::sheet
@@ -89,76 +76,77 @@ If you must pick, pick **insertion sort**: near O(n) on nearly sorted data, whic
 - Answering "space complexity" without saying whether input counts.
 ::::
 
-## 1. The problem
+A reconciliation job compares every transaction in the system with the bank statement. On staging, the copy used for trying things out, each side has 10,000 rows and the job is done in 1 second. In production each side has 1 million. With 100 times the data you would guess a bit under two minutes. It takes about 3 hours.
 
-A job reconciling 10,000 transactions against 10,000 bank statement lines takes 1 second on staging. Production has 1 million on each side: 100× the data, but the job runs about **3 hours**, 10,000× longer. The code isn't wrong; it just has two nested loops.
-
-## 2. Key idea
-
-Big-O is asking "how much harder does the kitchen work with more guests", not "how long does one dish take". It drops constants and keeps the fastest-growing term: `3n + 5` is O(n), `n² + 100n` is O(n²). 
-
-| Big-O | `n = 10³` | `n = 10⁶` | At `10⁸` ops/s |
-| --- | --- | --- | --- |
-| O(log n) | ~10 | ~20 | instant |
-| O(n) | 10³ | 10⁶ | 0.01 s |
-| O(n log n) | ~10⁴ | ~2·10⁷ | 0.2 s |
-| O(n²) | 10⁶ | 10¹² | about 3 hours |
-
-### 2.1 Three questions before writing
-
-1. What is the real `n` in production, and in a year?
-2. Which loop runs inside which? Including **hidden loops**: `list.contains`, `indexOf`, `removeAll` are all O(n).
-3. Can the inner question be answered faster: `HashSet`/`HashMap` in O(1), or sort and scan?
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Estimating with Big-O | choosing an approach, `n` of 10⁴ and up | `n` is always under 100: constants and cache decide |
-| The doubling test | you suspect a job slows down with data | you only have one measurement |
-
-### 2.2 What do the O(n²) sorts still teach?
-
-- **Insertion sort**: best case O(n) when nearly sorted, stable; the JDK still uses it for small ranges inside `Arrays.sort`.
-- **Selection sort**: fewest swaps but **not stable**.
-- **Amortized**: `ArrayList.add` is O(1) on average despite occasional resizes. When asked about "space complexity", say you mean auxiliary space (extra memory, excluding input).
-
-## 3. In Java
-
-The most common O(n²) fix: build a `HashMap` before the loop, turning `n × n` into `n + n`.
+## Counting the comparisons
 
 ```java
-// O(n·m): for each transaction, rescan every statement line
 for (Txn t : txns)
     for (BankLine b : lines)
         if (b.ref().equals(t.ref())) match(t, b);
+```
 
-// O(n + m): build the map once, each lookup O(1)
+For each transaction, the inner loop goes through the whole statement looking for the same reference. 10,000 times 10,000 is 100 million comparisons. 1 million times 1 million is 1,000 billion. The data grew 100 times, and the work grew 10,000 times.
+
+Java does roughly 100 million simple operations per second, a number worth remembering. Divide 1,000 billion by that and you get 10,000 seconds, nearly 3 hours. You can do this division before you write any code.
+
+Call the number of rows n, and the job needs about n × n operations, written O(n²). This notation is called Big-O. It throws away constants, so `3n + 5` is just O(n), because it only cares about how the work grows when n gets large.
+
+| Big-O | n = 1,000 | n = 1 million | 1 million rows take |
+| --- | --- | --- | --- |
+| O(log n) | ~10 | ~20 | no time |
+| O(n) | 1,000 | 1 million | 0.01 seconds |
+| O(n log n) | ~10,000 | ~20 million | 0.2 seconds |
+| O(n²) | 1 million | 1,000 billion | about 3 hours |
+
+When n is only a few dozen, every row of the table is instant, so write whatever is easiest to read.
+
+## Loops hiding inside a call
+
+Reading Big-O from code is mostly a matter of finding the loops. Two loops one after the other add up, and n + n is still O(n). A loop inside another loop multiplies. If each step throws away half of what is left, like opening a paper dictionary in the middle, you need only about log n steps: a million words, 20 openings.
+
+The ones that are hard to see don't have the word `for`. `list.contains(x)`, `indexOf` and `removeAll` look like one step, but inside they go through the whole list. Put them in a loop and you have O(n²) while your eyes see a single loop. AI-written code does this a lot, so when I review it, a `contains` in the body of a loop is the first thing I look for.
+
+## Building a lookup table before the loop
+
+The inner loop is there to answer one question: which row has this reference. A `HashMap` stores pairs of a key and a value, and given a key it finds the value in about one step.
+
+```java
 Map<String, BankLine> byRef = new HashMap<>(lines.size() * 2);
 for (BankLine b : lines) byRef.put(b.ref(), b);
 for (Txn t : txns) {
     BankLine b = byRef.get(t.ref());
     if (b != null) match(t, b);
 }
-// 1 million each: ~10¹² ops become ~2·10⁶; 3 hours become under a second
+// 1 million on each side: 1,000 billion operations become about 2 million, under 1 second
 ```
 
-Other languages: Go `map[string]BankLine`, C# `Dictionary`, Node.js `Map`; in SQL, index the join column.
+You go through the statement once to build the table, and through the transactions once to look them up. The price is the memory for the table. One more thing to watch: if two statement rows share a reference, the table keeps only the later one, while the old version matched both. If your data can have duplicates, let each key hold a list.
 
-## 4. Working with AI
+## When all you have is a stopwatch
 
-**Give the AI:** turning nested loops into `HashMap`/`HashSet`, generating 10⁵–10⁶-element test data, JMH benchmarks at `n` and `2n`.
+Often you only know that a job keeps getting slower, and don't have the code in front of you yet. Run it with some amount of data, then with twice as much, and compare the times:
 
-**Check in AI-written code:**
+```mermaid
+flowchart LR
+  D["n doubles"] --> L["O(log n): one more step"]
+  D --> N["O(n): doubles"]
+  D --> Q["O(n²): quadruples"]
+```
 
-- [ ] No `List` `contains`, `indexOf` or `remove(Object)` inside a loop over the same data.
-- [ ] Each nested loop notes its maximum `n`; the product stays under 10⁸.
-- [ ] No database queries or HTTP calls inside loops (N+1).
-- [ ] At least one test or benchmark runs at production data size.
+## Three O(n²) sorts
 
-## 5. Exercises
+At work you call `list.sort` or `Arrays.sort`, which run in O(n log n). The three below are slower, but they are short and interviewers like them. Imagine sorting a hand of playing cards.
+
+Insertion sort takes one card at a time and slides it into its place among the sorted cards on the left. If the cards are nearly in order already, each one moves only a little and the total is close to O(n). That is why `Arrays.sort` still uses it inside for short stretches. Selection sort finds the smallest card, swaps it with the first one, then does the same with the rest. It makes the fewest swaps, but it looks through everything even when the cards are already in order. Bubble sort walks along the cards, swaps any two neighbours that are in the wrong order, and repeats until there are none. It swaps the most, and there is hardly ever a reason to use it.
+
+The next question is usually which of them are stable. Take two orders with the same price, A before B. If A still comes before B after sorting by price, the sort is stable. Insertion and bubble manage this, because they only move a card past a larger one. Selection swaps two cards that are far apart, so it can throw A over B. If I had to choose one of the three, I would choose insertion.
+
+## Exercises
 
 ### Exercise 1: An AI-written selection sort
 
-The AI wrote this, described as "selection sort, stable, tested with `[5, 4, 3, 2, 1]`". That test passes.
+An AI writes the method below and notes "selection sort, stable, tested with `[5, 4, 3, 2, 1]`". That test really does pass. Find the bug, think of a test that fails, then fix it.
 
 ```java
 static void sortFewWrites(int[] a) {
@@ -171,34 +159,25 @@ static void sortFewWrites(int[] a) {
 }
 ```
 
-Find the bug, name a test that proves it, fix it.
-
 ::::deep[Solution to Exercise 1]
-- **Main bug**: it compares with `a[i]` instead of `a[min]`, so `min` is the **last** position smaller than `a[i]`, not the smallest. `[5, 4, 3, 2, 1]` happens to work; `[3, 1, 2]` gives `[2, 1, 3]`.
-- **Test**: 1,000 random arrays compared against a copy run through `Arrays.sort`; plus the `[3, 1, 2]` case.
-- **Fix**: `if (a[j] < a[min]) min = j;`.
-- **Bug in the description**: selection sort isn't stable (`[2a, 2b, 1]` becomes `[1, 2b, 2a]`). If stability matters, use insertion sort.
+It compares with `a[i]` when it should compare with `a[min]`. So `min` ends up as the last position holding something smaller than `a[i]`, which may not be the smallest. `[5, 4, 3, 2, 1]` comes out right by luck, and `[3, 1, 2]` gives `[2, 1, 3]`.
+
+A better test: create 1,000 random arrays, sort them with this method, and compare with a copy that went through `Arrays.sort`. Keep `[3, 1, 2]` as its own case because it is easy to read. The fix is `if (a[j] < a[min]) min = j;`.
+
+The description is wrong too: selection sort isn't stable. Call the two 2s 2a and 2b, and `[2a, 2b, 1]` becomes `[1, 2b, 2a]`.
 ::::
 
 ### Exercise 2: Diagnosing from numbers
 
-A nightly report job: 100,000 rows take 12 s, 200,000 take 48 s, this week 400,000 take 190 s and time out at 180 s. One core at 100% CPU. The profiler shows 90% of time in `ArrayList.indexOf` within `ReportService.dedupe`. Diagnose, the 15-minute action, the root fix.
+A nightly report job takes 12 seconds for 100,000 rows and 48 seconds for 200,000. This week there are 400,000 rows and the job is cut off at its 180-second limit; run by hand without the limit, it takes 190 seconds. One CPU core is at 100%. A profiler, a tool that measures where time goes, shows 90% of it in `ArrayList.indexOf`, inside `ReportService.dedupe`. What do those numbers tell you? Say what you do for tonight's run and what the real fix is.
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis**: data doubles, time quadruples (12 → 48 → 190): O(n²). `dedupe` calls `indexOf` on an `ArrayList` inside a loop.
-- **15 minutes**: raise the timeout or split the job by day to get through tonight; note that 800,000 rows would take about 13 minutes.
-- **Root fix**: a `LinkedHashSet` (dedupes, keeps order); the whole loop becomes O(n). Add a 400,000-row benchmark to CI.
+12, 48, 190: the data doubles and the time goes up four times, so this is O(n²). `dedupe` removes duplicate rows by calling `indexOf` in a loop, searching the whole list again each time.
+
+For tonight, raise the time limit or split the job by day so that it gets through. Write down that the next doubling will take about 13 minutes, so nobody takes the higher limit for a fix.
+
+The real fix is a `LinkedHashSet`, which drops duplicates and keeps the order, and makes the whole loop O(n). Add a test with 400,000 rows.
 ::::
-
-## Summary
-
-- Sequential loops add, nested loops multiply, halving is O(log n).
-- Estimate: real `n` × Big-O ÷ 10⁸ ops/s.
-- Data doubles, time quadruples: O(n²).
-- Fix nested loops with a prebuilt `HashMap`, or sort and scan.
-- Real code calls `Arrays.sort`/`List.sort`, not a hand-written O(n²) sort.
-
-Read more: [Data structures](/en/posts/cau-truc-du-lieu).
 
 ## Useful phrases for interviews
 

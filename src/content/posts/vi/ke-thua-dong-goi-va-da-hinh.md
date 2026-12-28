@@ -1,6 +1,6 @@
 ---
 title: "Kế thừa, đóng gói và đa hình: thêm loại mới mà không sửa code cũ"
-description: "Vì sao thêm một loại khách hàng lại phải sửa chín file: đặt hành vi vào đúng kiểu bằng đa hình, giữ invariant bằng đóng gói, chọn composition trước kế thừa, overload và override chọn method thế nào, và cách duyệt cây class do AI viết."
+description: "Phí chuyển tiền tính bằng if ở 9 file. Thêm một hạng khách, sửa sót một file, và 1.200 giao dịch không thu được phí. Gỡ dần đoạn if đó để hiểu đa hình, đóng gói, và vì sao nên dè chừng với extends."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overlo
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · **3. Kế thừa, đóng gói, đa hình** · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  C["Người gọi:<br/>policy.feeFor(amount)"] --> I{{"FeePolicy"}}
-  I --> F["FlatFee"]
-  I --> P["PercentFee"]
-  I -.-> X["Loại mới:<br/>thêm class, không sửa người gọi"]
-```
-
-- Hành vi nằm ngoài kiểu (chuỗi `if` theo loại) thì mỗi loại mới phải sửa mọi chỗ rẽ nhánh.
-- **Đa hình**: một lời gọi, mỗi kiểu tự chạy bản của mình; **đóng gói**: object tự giữ invariant.
-- **Kế thừa** là liên kết chặt nhất; mặc định dùng interface và composition, chỉ `extends` khi lớp con thay được lớp cha.
-- Overload chọn lúc biên dịch theo kiểu **khai báo**; override chọn lúc chạy theo kiểu **thật**.
-- Field và method `static` không đa hình, chỉ bị che.
-
-**Đọc tiếp nếu:** code của bạn có `if (type == ...)` lặp ở nhiều file, hoặc bạn sắp duyệt một cây `extends` do AI sinh.
+Để mỗi loại tự biết cách tính của mình thì thêm loại mới chỉ là thêm một class, chỗ gọi giữ nguyên. Đó là đa hình. Đóng gói là để object giữ dữ liệu cùng với luật của dữ liệu đó. Kế thừa bằng `extends` buộc hai class vào nhau rất chặt, chỉ dùng khi class con thay được class cha ở mọi chỗ.
 :::
 
 ::::sheet
@@ -143,88 +129,87 @@ Cho `entries()` trả thẳng field `entries`: demo in `balance 798900.00 VND | 
 - `VipAccount extends Account` override `debit` cho phép số dư âm: có phá Liskov?
 ::::
 
-## 1. Vấn đề
+```java
+BigDecimal fee;
+if (tier == Tier.STANDARD)     fee = new BigDecimal("1100");
+else if (tier == Tier.PREMIUM) fee = amount.multiply(new BigDecimal("0.005"));
+else                           fee = BigDecimal.ZERO;   // VIP
+```
 
-Phí chuyển tiền tính bằng `if (tier == STANDARD) ... else if (tier == PREMIUM) ...` ở **9 file**. Thêm hạng `CORPORATE`, AI sửa 8 file và báo xong. File thứ 9, phần xuất hoá đơn, rơi vào `else` trả phí 0: **1.200 giao dịch** miễn phí trong một tuần.
+Đoạn tính phí chuyển tiền này nằm ở 9 file. Công ty thêm hạng `CORPORATE`, bạn nhờ AI sửa, nó sửa 8 file rồi báo xong. File thứ 9 là phần xuất hoá đơn. Ở đó `CORPORATE` không khớp nhánh nào nên rơi xuống `else`, phí bằng 0. Một tuần sau mới có người để ý, lúc đó đã có 1.200 giao dịch không thu phí.
 
-## 2. Ý chính
+Java không báo gì vì với nó đoạn code vẫn đúng. Chừng nào cách tính phí còn nằm ở chỗ gọi, mỗi hạng mới lại là một lần đi tìm cho đủ 9 chỗ.
 
-Hành vi theo loại nằm **ngoài** kiểu thì mỗi loại mới phải sửa mọi chỗ rẽ nhánh. Đặt nó **vào** kiểu thì thêm loại chỉ thêm một class.
+## Cho mỗi loại phí một class
 
-| Ý tưởng | Làm gì | Ở ngôn ngữ khác |
-| --- | --- | --- |
-| Đa hình | một lời gọi, mỗi kiểu chạy bản của mình | Go: interface ngầm; Rust: trait |
-| Đóng gói | object tự giữ invariant, logic không rơi ra ngoài | Go: field chữ thường |
-| Kế thừa | lớp con tái dùng code lớp cha, quan hệ "is-a" | Go và Rust không có kế thừa class |
-
-Kế thừa chỉ là một cách để có đa hình, và là cách gắn chặt nhất: lớp con phụ thuộc chi tiết cài đặt của lớp cha (*fragile base class*). Getter/setter cho mọi field không phải đóng gói: đóng gói là đưa **hành vi** vào object (*tell, don't ask*).
-
-### 2.1 Chọn cách nào?
-
-Thứ tự chọn: interface + composition → `sealed` + `switch` → `extends` class trừu tượng → `extends` class cụ thể.
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Interface + mỗi loại một class | hành vi thuộc về loại, tập loại mở (strategy, plugin) | chỉ có một cài đặt "để sau này mở rộng" |
-| `sealed` + `switch` pattern | tập loại đóng, logic thuộc nơi xử lý (map sang HTTP) | người ngoài cần thêm loại |
-| `extends` | đúng "is-a" **và** lớp con thay được cha ở mọi chỗ (Liskov) | chỉ để tái dùng vài method |
-
-**Kiểu khai báo** (bên trái `=`) quyết định được gọi method nào và overload nào; **kiểu thật** quyết định bản override nào chạy.
-
-## 3. Trong Java
-
-Interface cho đa hình, `record` cho từng loại.
+Thử để chỗ gọi chỉ hỏi "phí cho số tiền này là bao nhiêu", còn trả lời ra sao là việc của từng loại phí:
 
 ```java
 interface FeePolicy { BigDecimal feeFor(BigDecimal amount); }
 
 record FlatFee(BigDecimal fee) implements FeePolicy {
-    public BigDecimal feeFor(BigDecimal amount) { return fee; }
+    @Override public BigDecimal feeFor(BigDecimal amount) { return fee; }
 }
 record PercentFee(BigDecimal rate) implements FeePolicy {
-    public BigDecimal feeFor(BigDecimal amount) {
+    @Override public BigDecimal feeFor(BigDecimal amount) {
         return amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 }
 
-class Account {                                       // đóng gói: invariant ở một chỗ
+BigDecimal fee = policy.feeFor(amount);   // thay cho cả chuỗi if
+```
+
+Interface giống một bản cam kết: class nào ghi `implements FeePolicy` thì phải có method `feeFor`. Có hai class nhận cam kết, một cái thu phí cố định, một cái thu theo phần trăm. `record` là cách viết ngắn cho class chỉ giữ vài giá trị không đổi.
+
+Dòng cuối luôn giống nhau, nhưng chạy ra cách tính nào thì tuỳ object đang nằm trong `policy`. Chuyển 200.000 với `PercentFee` 0,5% ra 1.000, với `FlatFee` ra 1.100. Một lời gọi, mỗi loại chạy bản của mình, cái đó gọi là đa hình (polymorphism). `CORPORATE` cần cách tính riêng thì viết thêm một class, không phải mở lại 9 file kia.
+
+```mermaid
+flowchart LR
+  C["Người gọi:<br/>policy.feeFor(amount)"] --> I{{"FeePolicy"}}
+  I --> F["FlatFee"]
+  I --> P["PercentFee"]
+  I -.-> X["Loại mới:<br/>thêm class, không sửa người gọi"]
+```
+
+Vẫn cần một chỗ nối hạng khách với loại phí. Để ở enum `Tier`, mỗi hạng mang sẵn một `FeePolicy`, thì thêm hạng mà quên phí là không biên dịch được.
+
+## Java chọn method nào để chạy
+
+Trong `FeePolicy policy = new PercentFee(rate)` có hai kiểu. Bên trái là kiểu khai báo, bên phải là kiểu thật của object. Compiler chỉ nhìn kiểu khai báo, nên `policy.rate()` bị báo lỗi dù `PercentFee` có method đó. Tới lúc chạy, Java nhìn kiểu thật để chọn bản `feeFor`.
+
+Class con viết lại method đã có ở class cha hay interface gọi là override. Ghi `@Override` lên trên thì gõ sai tên là compiler báo ngay.
+
+Overload nghe na ná nhưng khác hẳn: nhiều method trùng tên, khác tham số. Giả sử có `print(Object o)` và `print(String s)`. Biến khai báo `Object x = "chào"`, gọi `print(x)` thì bản `Object` chạy, dù bên trong là chuỗi. Overload được chốt từ lúc biên dịch, theo kiểu khai báo.
+
+## Số dư để Account tự giữ
+
+Có phí rồi thì trừ tiền. Kiểu hay gặp là `Account` có `getBalance` và `setBalance`, chỗ gọi lấy số dư ra so, trừ, rồi gán lại. Field đúng là `private`, nhưng luật "không được rút quá số dư" lại nằm bên ngoài, ở từng chỗ gọi, và ta quay về đúng chuyện 9 file.
+
+```java
+class Account {
     private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
         if (balance.compareTo(amount) < 0) throw new IllegalStateException("insufficient");
         balance = balance.subtract(amount);
     }
 }
-
-BigDecimal fee = policy.feeFor(amount);               // thêm loại phí: không sửa dòng này
 ```
 
-Ngôn ngữ khác: C# phải ghi `virtual`/`override` vì method mặc định không ảo; TypeScript không cần `implements`.
+Giờ muốn rút tiền chỉ có một cửa, và cửa đó có kiểm. Đóng gói (encapsulation) là như vậy. Khi duyệt code mà gặp một class toàn getter với setter, mình đi tìm xem luật của nó đang nằm ở đâu. Thường là nằm rải ở nhiều nơi, và có nơi thiếu.
 
-::::deep[Overload, override, che field và Liskov]
-- Override không được thu hẹp access, không ném checked exception rộng hơn; method `private` và `static` không override được.
-- Overload chọn lúc biên dịch theo kiểu **khai báo** của đối số: `print(Object)` và `print(String)`, gọi với biến kiểu `Object` trỏ tới chuỗi thì chạy bản `Object`.
-- `List<Integer>.remove(1)` gọi overload `remove(int index)`, xoá theo vị trí; muốn xoá giá trị thì `remove(Integer.valueOf(1))`.
-- Field không có đa hình: lớp con khai báo field cùng tên chỉ **che** field cha; `Animal a = new Dog(); a.name` đọc field của `Animal`.
-- **Liskov**: lớp con phải thay được lớp cha ở mọi chỗ. `Square extends Rectangle` vỡ khi `Rectangle` có `setWidth`: đặt rộng 5, cao 4 cho hình vuông thì diện tích không còn 20. Record immutable (không setter) thì quan hệ đó lại an toàn.
-- Downcast sai ném `ClassCastException` lúc chạy; dùng pattern `if (a instanceof Dog d)` thay cho cast trần.
-::::
+## Kế thừa chỉ để dùng lại code
 
-## 4. Làm việc với AI
+Viết `class B extends A` thì B có sẵn những gì A có. Đó là kế thừa (inheritance), nghe rất tiện nên dễ bị lạm dụng.
 
-**Giao cho AI:** gom chuỗi `if (type == ...)` thành interface + class mỗi loại, viết test cho mỗi loại.
+Ví dụ bạn muốn một `HashSet` biết đếm số lần thêm. Bạn cho class của mình `extends HashSet`, override `add` để cộng 1 và `addAll` để cộng số phần tử. Gọi `addAll` với 3 phần tử, bộ đếm ra 6. Bên trong `HashSet`, `addAll` lại gọi `add` cho từng cái, nên mỗi phần tử bị đếm hai lần. Class con đúng hay sai phụ thuộc vào ruột của class cha, thứ bạn không viết và có thể đổi ở bản Java sau.
 
-**Tự kiểm trong code AI viết:**
+Giữ một `HashSet` trong field rồi gọi tới nó thì không dính chuyện này. Cách đó gọi là composition, và là cách mình chọn trước. `extends` để dành cho khi class con đứng vào bất cứ chỗ nào của class cha mà code ở đó vẫn đúng. Yêu cầu này có tên là nguyên tắc Liskov, bài tập 1 cho thấy nó bị phá ra sao.
 
-- [ ] Không có `if`/`switch` theo loại lặp ở nhiều file; hành vi theo loại nằm trong kiểu.
-- [ ] `extends` chỉ khi lớp con thay được cha ở mọi chỗ; tái dùng code thì composition.
-- [ ] Không có setter cho mọi field; method nghiệp vụ giữ invariant.
-- [ ] Không có `default` âm thầm trả giá trị cho loại lạ.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt `Square extends Rectangle`
 
-AI viết, mô tả "hình vuông là hình chữ nhật nên kế thừa cho tái dùng". Tìm lỗi, nêu test chứng minh, sửa.
+AI viết hai class này và giải thích: "hình vuông là hình chữ nhật nên kế thừa cho đỡ viết lại". Tìm lỗi, nghĩ ra một test chứng minh, rồi sửa.
 
 ```java
 class Rectangle {
@@ -240,32 +225,22 @@ class Square extends Rectangle {
 ```
 
 ::::deep[Lời giải Bài 1]
-Vi phạm **Liskov**: code dùng `Rectangle` mong `setWidth(5); setHeight(4)` cho diện tích 20; với `Square` nó ra 16. "Hình vuông là hình chữ nhật" đúng về tính chất, sai khi class có hành vi thay đổi trạng thái.
+Ai cầm một `Rectangle`, đặt rộng 5 rồi cao 4, đều chờ diện tích 20. Đưa cho họ một `Square` thì ra 16, vì đặt chiều cao đã sửa luôn chiều rộng. Trong toán, hình vuông đúng là hình chữ nhật. Trong code thì `Rectangle` còn hứa thêm rằng hai cạnh đổi được độc lập, và `Square` không giữ được lời hứa đó.
 
-Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20, r.area()); }` gọi với `new Square()`: đỏ.
+Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20, r.area()); }`, gọi với `new Square()` là đỏ.
 
-Sửa: bỏ setter, dùng record immutable `record Rect(int w, int h)` và `record Square(int side)` cùng implement `sealed interface Shape { int area(); }`. Đổi kích thước là tạo object mới.
+Sửa bằng cách bỏ setter. Viết `record Rect(int w, int h)` và `record Square(int side)`, cả hai implement `sealed interface Shape { int area(); }`. Muốn đổi kích thước thì tạo object mới.
 ::::
 
 ### Bài 2: Chọn interface hay sealed
 
-Phí chuyển tiền có 4 hạng; sắp tới đối tác được tự thêm hạng riêng qua plugin. AI đề xuất `sealed interface FeePolicy permits Standard, Premium, Vip, Corporate` với một `switch` ở service. Chọn, nêu lý do, nêu khi nào sealed đúng hơn.
+Phí đang có 4 hạng, và sắp tới đối tác được tự thêm hạng của họ qua plugin. AI đề xuất `sealed interface FeePolicy permits Standard, Premium, Vip, Corporate` cùng một `switch` ở service. `sealed` nghĩa là chỉ những class có tên sau `permits` mới được implement. Bạn có theo không, và khi nào `sealed` là lựa chọn đúng?
 
 ::::deep[Lời giải Bài 2]
-Chọn **interface mở** (không sealed), mỗi hạng một class có `feeFor`: đối tác thêm hạng mà không sửa code của bạn, người gọi chỉ biết `policy.feeFor(amount)`.
+Không theo. Đối tác không thêm được class của họ vào danh sách `permits` nằm trong code của bạn. Dùng interface thường, mỗi hạng một class có `feeFor`, chỗ gọi chỉ biết `policy.feeFor(amount)`.
 
-Sealed + `switch` đúng khi tập loại **do bạn sở hữu** và logic thuộc về nơi xử lý chứ không thuộc về loại: ví dụ map `PaymentResult` sang HTTP status. Khi đó thêm kiểu con là lỗi biên dịch ở mọi `switch` chưa xử lý, đúng điều bạn muốn.
+`sealed` hợp khi chính bạn quyết định có bao nhiêu loại, và việc xử lý không thuộc về loại đó. Ví dụ đổi `PaymentResult` sang mã HTTP: thêm một kiểu kết quả mới thì mọi `switch` chưa xử lý nó đều không biên dịch được, đúng thứ bạn cần.
 ::::
-
-## Tóm tắt
-
-- Hành vi theo loại đặt trong kiểu, không rải `if` theo loại.
-- Đa hình: một lời gọi, mỗi kiểu chạy bản của mình.
-- Đóng gói là hành vi giữ invariant, không phải getter/setter cho mọi field.
-- Interface và composition trước; `extends` chỉ khi Liskov đúng.
-- Kiểu khai báo chọn overload; kiểu thật chọn override.
-
-Đọc thêm: [Phần 4: Abstract class, interface](/posts/abstract-class-va-interface).
 
 ## Từ vựng tiếng Anh
 

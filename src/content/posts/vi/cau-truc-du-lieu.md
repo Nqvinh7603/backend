@@ -1,6 +1,6 @@
 ---
 title: "Cấu trúc dữ liệu tuyến tính: Array, Linked List, Stack và Queue"
-description: "Vì sao cùng một vòng lặp mà chạy 3 ms hay 5 giây: chi phí từng thao tác của array, linked list, stack và queue trên đường đi thật của code, cách chọn, và cách duyệt code AI viết dùng sai cấu trúc."
+description: "Đổi ArrayList sang LinkedList cho chèn nhanh, vòng lặp qua 100.000 đơn từ vài mili giây lên hơn 4 giây. Xem dữ liệu nằm trong bộ nhớ thế nào để hiểu array, linked list, stack, queue và chọn đúng cái mình cần."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -14,20 +14,7 @@ coverIcon: "lucide:binary"
 > Cụm bài **Cấu trúc dữ liệu**: **1. Array, Linked List, Stack, Queue** · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"Thao tác chạy nhiều nhất"} -->|"lấy theo index, duyệt"| A["ArrayList"]
-  Q -->|"thêm, lấy ở một hay hai đầu"| D["ArrayDeque"]
-  Q -->|"chèn, xoá tại node đang giữ"| L["linked list (hiếm)"]
-```
-
-- Chi phí một thao tác phụ thuộc cách dữ liệu nằm trong bộ nhớ: ô liền kề hay node rời nối bằng con trỏ.
-- Array đọc phần tử thứ `i` O(1); chèn, xoá ở đầu hoặc giữa O(n) vì phải dịch.
-- Linked list chèn, xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n) và hay cache miss.
-- Stack (LIFO) và queue (FIFO) chỉ đụng một hoặc hai đầu, mọi thao tác O(1).
-- Trong Java: mặc định `ArrayList`, stack và queue dùng `ArrayDeque`; `get(i)` trên `LinkedList` trong vòng lặp là O(n²).
-
-**Đọc tiếp nếu:** code của bạn có hàng đợi tự viết, có `LinkedList`, hoặc bạn sắp duyệt code AI viết chọn cấu trúc "vì chèn O(1)".
+Array đặt các phần tử liền nhau nên tới thẳng được bất cứ vị trí nào, linked list nối từng mẩu rời nên phải lần theo từng cái. Trong Java, danh sách cứ dùng `ArrayList`, hàng đợi và ngăn xếp dùng `ArrayDeque`. Duyệt code thì để ý `get(i)` trên `LinkedList` và `remove(0)` trên `ArrayList`.
 :::
 
 ::::sheet
@@ -93,72 +80,65 @@ succ.prev = node; // hay bị quên
 - Nghĩ mảng tĩnh Java nằm trên stack như trong C.
 ::::
 
-## 1. Vấn đề
+Job cuối ngày đi qua 100.000 đơn bằng một vòng `for`, mỗi vòng gọi `orders.get(i)`. `orders` là một `ArrayList`, chạy hết vài mili giây. Rồi có người đọc được rằng `LinkedList` chèn nhanh hơn, nên đổi một chữ ở chỗ tạo danh sách. Kết quả vẫn đúng, nhưng riêng việc đi qua danh sách đã mất hơn 4 giây (đo trên JDK 25, máy khác sẽ ra số khác).
 
-Batch job duyệt 100.000 đơn bằng `for (int i = 0; i < orders.size(); i++) orders.get(i)` chạy vài mili giây. Đổi `ArrayList` sang `LinkedList` "cho chèn nhanh", job lên **khoảng 5 giây**. Hàng đợi viết bằng `ArrayList.remove(0)` lấy hết 100.000 job mất ~370 ms; `ArrayDeque.poll()` dưới 2 ms.
+Hai class đều là danh sách, đều có `get`, `add`, `remove`. Chúng khác ở cách cất dữ liệu.
 
-## 2. Ý chính
+## Dãy ô liền nhau và những ô rời
 
-**Mảng** (array) đặt phần tử ở các ô **liền kề**: ô thứ `i` ở `base + i * size`, tới thẳng, và CPU nạp sẵn cả cache line 64 byte. **Danh sách liên kết** (linked list) rải node khắp heap: tới phần tử thứ `i` phải đi qua `i` node, mỗi bước có thể là một cache miss (~100 ns, đọc L1 ~1 ns).
+Array (mảng) là một dãy ô nhớ nằm sát nhau, giống dãy tủ gửi đồ có đánh số. Cần ô 500 thì tính ra chỗ rồi tới thẳng, dãy có mười ô hay một triệu ô cũng vậy. `ArrayList` giữ một array bên trong, đầy thì nó tạo array lớn hơn và chép sang.
 
-| Thao tác | Mảng động | Linked list | Stack, queue |
-| --- | --- | --- | --- |
-| Đọc phần tử thứ `i` | O(1) | O(n) | không có |
-| Thêm, xoá ở cuối | O(1) amortized | O(1) nếu có `tail` | O(1) |
-| Thêm, xoá ở đầu | O(n), dịch cả mảng | O(1) | O(1) |
-| Chèn giữa | O(n) | O(1) khi đã có node, tìm node O(n) | không có |
-| Duyệt hết | tuần tự, rất nhanh | nhảy con trỏ, chậm hơn nhiều lần | pop đến khi rỗng |
+Linked list (danh sách liên kết) thì mỗi phần tử nằm một nơi, kèm địa chỉ của phần tử kế tiếp. Một phần tử cùng địa chỉ đi kèm gọi là node. Muốn tới phần tử 500 phải lần qua 499 cái trước nó. `LinkedList` của Java nối cả hai chiều nên đi được từ đầu nào gần hơn, nhưng vẫn phải đi.
 
-### 2.1 Chọn cấu trúc nào?
+Vòng lặp kia gọi `get(0)`, `get(1)`, `get(2)`… và lần nào cũng đi lại từ một đầu. 100.000 lần, trung bình mỗi lần 25.000 bước, tổng cộng 2,5 tỉ bước.
 
-Liệt kê thao tác trên đường đi nóng, chọn cấu trúc làm rẻ thao tác chạy nhiều nhất. Big-O hoà thì mảng thắng nhờ cache.
+Người ta ghi chi phí `get` của array là O(1), nghĩa là danh sách dài thêm cũng không chậm đi, còn của linked list là O(n), dài gấp đôi thì lâu gấp đôi. Đặt một việc O(n) vào vòng lặp n lần thì thành O(n²). Cách tính này được giải thích từ đầu trong [bài về Big-O](https://steelreed.com/posts/thuat-toan-co-ban/).
 
-| Cấu trúc | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `ArrayList` | mặc định: đọc theo index, thêm cuối, duyệt | thêm, xoá ở đầu liên tục |
-| `ArrayDeque` | stack, queue, hai đầu | cần `get(i)`; nhiều thread dùng chung |
-| `ArrayBlockingQueue` | producer/consumer nhiều thread, có giới hạn | một thread |
-| `LinkedList` | hiếm: chèn, xoá tại chỗ qua `ListIterator` | gần như mọi trường hợp khác |
-| `LinkedHashMap` | LRU cache (linked list đôi + hash) | |
+Viết `for (Order o : orders)` thì cả `LinkedList` cũng chạy xong trong vài mili giây, vì vòng lặp nhớ mình đang đứng ở node nào và chỉ bước tiếp. Trừ khi thật sự cần số thứ tự, cứ viết kiểu này.
 
-## 3. Trong Java
+## Chèn nhanh, sau khi đã tới nơi
+
+Lời khen "linked list chèn O(1)" chỉ kể nửa sau câu chuyện. Đang đứng ở đúng node thì chèn chỉ là sửa vài địa chỉ. Nhưng phải đi tới đó trước, và đoạn đi là O(n).
+
+`ArrayList` chèn vào giữa thì phải đẩy các phần tử phía sau lùi một ô, cũng O(n). Trên máy thật, đẩy như vậy lại nhanh hơn đi. Mỗi lần đọc bộ nhớ, CPU lấy luôn một cụm 64 byte liền nhau, nên đi dọc array thì ô kế tiếp thường đã có sẵn. Node nằm rải rác nên mỗi bước có thể phải chờ khoảng 100 nano giây, trong khi thứ đã có sẵn chỉ mất chừng 1.
+
+Vì vậy mình dùng `ArrayList` gần như mọi lúc. Đọc theo vị trí, thêm vào cuối, đi hết danh sách, nó đều nhanh. Chỗ cần tới `LinkedList` thì rất hiếm.
+
+## Lấy ra ở đầu hàng
+
+Có một việc `ArrayList` làm dở. Giả sử nó giữ 100.000 việc đang chờ, và bạn gọi `jobs.remove(0)` để lấy việc đầu tiên. Mỗi lần như thế, cả phần còn lại dồn lên một ô. Lấy hết mất khoảng 360 mili giây.
+
+Vào trước ra trước, như xếp hàng mua vé, là hàng đợi (queue). Java có `ArrayDeque` cho việc này. Nó cũng dùng array nhưng nhớ đầu hàng đang ở ô nào, lấy một việc chỉ là dời dấu đó đi. Vẫn 100.000 việc, lấy hết chưa tới 1 mili giây. Chính class đó làm luôn được ngăn xếp (stack), vào sau ra trước, như chồng đĩa:
 
 ```java
-List<Order> orders = new ArrayList<>();      // mặc định
-for (Order o : orders) process(o);           // for-each: O(n) với mọi List
+Queue<Job> jobs = new ArrayDeque<>();        // hàng đợi
+jobs.offer(job);                             // thêm vào cuối
+Job next = jobs.poll();                      // lấy ở đầu, null nếu rỗng
 
-Deque<String> stack = new ArrayDeque<>();    // LIFO
+Deque<String> stack = new ArrayDeque<>();    // ngăn xếp
 stack.push("a");
 stack.push("b");
 stack.pop();                                 // "b"
-
-Queue<Job> jobs = new ArrayDeque<>();        // FIFO
-jobs.offer(job);                             // thêm cuối
-Job next = jobs.poll();                      // lấy đầu, null nếu rỗng
-
-// Tránh trên đường đi nóng:
-// for (int i = 0; i < linked.size(); i++) linked.get(i);  // O(n²)
-// arrayList.remove(0);                                     // O(n) mỗi lần
 ```
 
-Không dùng `java.util.Stack` hay `Vector` trong code mới. Ngôn ngữ khác: `list.pop(0)` của Python dịch cả mảng, dùng `collections.deque`; slice của Go, `List<T>` của C# cũng là mảng động.
+Nút hoàn tác trong trình soạn thảo là một stack: việc làm sau cùng được huỷ trước. Java còn một class tên `Stack` từ những bản đầu tiên, code mới không nên dùng.
 
-## 4. Làm việc với AI
+`ArrayDeque` không có `get(i)`, và không an toàn khi nhiều thread (luồng chạy) dùng chung. Một bên đưa việc, một bên lấy việc thì dùng `ArrayBlockingQueue`, nó có giới hạn số việc chờ nên không phình ra mãi.
 
-**Giao cho AI:** benchmark JMH với dữ liệu cỡ production, test biên (rỗng, một phần tử, chèn đầu, xoá cuối) cho cấu trúc tự viết, đọc profiler.
+Còn phân vân thì xem thao tác nào chạy nhiều nhất:
 
-**Tự kiểm trong code AI viết:**
+```mermaid
+flowchart LR
+  Q{"Thao tác chạy nhiều nhất"} -->|"lấy theo index, duyệt"| A["ArrayList"]
+  Q -->|"thêm, lấy ở một hay hai đầu"| D["ArrayDeque"]
+  Q -->|"chèn, xoá tại node đang giữ"| L["linked list (hiếm)"]
+```
 
-- [ ] Không có `get(i)` trong vòng lặp trên `LinkedList` hay trên `List` không rõ implementation.
-- [ ] Không dùng `ArrayList.remove(0)` hay `add(0, x)` làm hàng đợi.
-- [ ] Queue nhiều thread dùng chung là `BlockingQueue`; queue có giới hạn xử lý khi `offer` trả `false`.
-- [ ] Lời "nhanh hơn" có kèm số đo trên dữ liệu cỡ thật.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt hàm `isBalanced`
 
-AI ghi "O(n), xử lý mọi trường hợp, đã test với `([]{})` và `(]`". Tìm lỗi, nêu test chứng minh, sửa.
+Hàm này kiểm tra dấu ngoặc có đóng mở đúng không: gặp ngoặc mở thì cất vào stack, gặp ngoặc đóng thì lấy cái trên cùng ra so. AI ghi "O(n), xử lý mọi trường hợp, đã test với `([]{})` và `(]`". Tìm trường hợp nó bỏ sót, viết test, rồi sửa.
 
 ```java
 static boolean isBalanced(String s) {
@@ -174,32 +154,24 @@ static boolean isBalanced(String s) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Dòng cuối trả `true` mà không kiểm stack còn ngoặc mở. `"(()"` và `"((("` đều được coi là hợp lệ. Hai test AI nêu đều làm stack rỗng nên không bắt được.
+Đi hết chuỗi là nó trả `true`, không xem trong stack còn ngoặc mở nào không. `"(()"` và `"((("` đều được coi là hợp lệ. Hai test AI nêu không chạm tới trường hợp này.
 
-Test: `assertFalse(isBalanced("(()"))`. Bộ đủ ba kiểu sai: đóng mà chưa mở `"())"`, sai loại `"(]"`, còn ngoặc mở `"(()"`, cộng chuỗi rỗng ra `true`.
+Test: `assertFalse(isBalanced("(()"))`. Viết cho đủ thì có ba kiểu sai: đóng mà chưa mở `"())"`, sai loại `"(]"`, mở mà không đóng `"(()"`. Thêm chuỗi rỗng, phải ra `true`.
 
-Sửa: `return stack.isEmpty();`.
+Sửa dòng cuối thành `return stack.isEmpty();`.
 ::::
 
 ### Bài 2: Đọc một sự cố
 
-Endpoint xuất báo cáo có p99 60 ms suốt nửa năm. Một khách lớn nhập 150.000 dòng; p99 lên 9 giây, một core CPU 100%, log không lỗi. Profiler: 94% thời gian ở `java.util.LinkedList.node(int)`, gọi từ `ReportService.render`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Trang xuất báo cáo nửa năm nay đều nhanh, 99% request xong trong 60 mili giây. Một khách lớn nhập vào 150.000 dòng, con số đó lên 9 giây, một nhân CPU chạy 100%, log không có lỗi. Công cụ đo (profiler) cho thấy 94% thời gian nằm ở `java.util.LinkedList.node(int)`, được gọi từ `ReportService.render`. Bạn đọc được gì từ đó, làm gì ngay, và sửa lâu dài ra sao?
 
 ::::deep[Lời giải Bài 2]
-- `render` duyệt `for (int i...) rows.get(i)` trên `LinkedList`. `node(int)` là phần `get` đi tới phần tử: O(n) mỗi lần, cả vòng O(n²), khoảng 5,6 tỉ bước với 150.000 dòng.
-- 15 phút: giới hạn số dòng mỗi lần xuất hoặc chuyển export lớn sang job nền.
-- Sửa gốc: for-each (O(n) với mọi `List`), đổi nơi tạo list sang `ArrayList`. Thêm test hiệu năng với 200.000 dòng.
+`node(int)` là đoạn code bên trong `get(i)`, nó lần từng node tới vị trí `i`. Vậy `render` đang lặp bằng `rows.get(i)` trên một `LinkedList`. Với 150.000 dòng là khoảng 5,6 tỉ bước. Nửa năm trước không ai thấy vì khách nào cũng ít dòng.
+
+Làm ngay được là giới hạn số dòng mỗi lần xuất, hoặc chuyển những báo cáo lớn sang chạy nền.
+
+Sửa gốc: đổi sang for-each, và tạo `rows` bằng `ArrayList`. Thêm một test với 200.000 dòng để lần sau biết trước khách.
 ::::
-
-## Tóm tắt
-
-- Mảng đọc phần tử thứ `i` O(1); linked list O(n) vì phải duyệt.
-- Chèn/xoá linked list chỉ O(1) khi đã có node.
-- Nhờ cache, `ArrayList` thường thắng `LinkedList` dù cùng Big-O.
-- Java: mặc định `ArrayList`; stack và queue dùng `ArrayDeque`; nhiều thread dùng `BlockingQueue`.
-- Tìm `get(i)` trong vòng lặp và `remove(0)` làm hàng đợi khi duyệt code.
-
-Đọc thêm: [List, Set, Map](/posts/java-collections-list-set-map).
 
 ## Từ vựng tiếng Anh
 
