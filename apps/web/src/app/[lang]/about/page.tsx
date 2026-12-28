@@ -34,9 +34,9 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-for" className="text-heading text-foreground">
           {text.forWhoTitle}
         </h2>
-        <ul className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
+        <ul className="mt-3 max-w-[42rem] list-disc space-y-1.5 pl-5 text-lead text-foreground marker:text-muted-foreground">
           {text.forWho.map((line) => (
-            <li key={line} className="px-5 py-3.5 text-lead text-foreground">
+            <li key={line}>
               {line}
             </li>
           ))}
@@ -69,14 +69,11 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-different" className="text-heading text-foreground">
           {text.differentTitle}
         </h2>
-        <dl className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
-          {text.different.map((item) => (
-            <div key={item.title} className="grid gap-x-6 gap-y-1 px-5 py-3.5 sm:grid-cols-[12rem_minmax(0,1fr)]">
-              <dt className="text-item text-foreground">{item.title}</dt>
-              <dd className="text-desc text-muted-foreground">{item.body}</dd>
-            </div>
+        <div className="mt-3 max-w-[42rem] space-y-3 text-lead text-pretty text-foreground">
+          {text.different.map((line) => (
+            <p key={line}>{line}</p>
           ))}
-        </dl>
+        </div>
       </section>
 
       <section className="mt-12" aria-labelledby="about-free">
