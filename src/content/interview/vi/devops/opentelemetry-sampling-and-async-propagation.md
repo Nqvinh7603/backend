@@ -41,19 +41,19 @@ flowchart TD
 2. Tail giữ chắc trace lỗi.
 3. Bất đồng bộ mang `traceparent`.
 
-## 1. Service đầu tiên chọn khi chưa có gì xảy ra
+## 1. Head sampling quyết định ở service đầu tiên
 
 Với head sampling, service nhận request đầu tiên quyết định luôn có giữ trace hay không, rồi ghi cờ vào `traceparent`. Các service sau làm theo, nên trace được giữ thì đủ span.
 
 Spring Boot mặc định giữ 10%, nên trung bình mười request lỗi thì chín cái không có trace. OpenTelemetry Java agent mặc định giữ 100%.
 
-## 2. Collector đợi 30 giây rồi mới chọn
+## 2. Tail sampling quyết định ở Collector
 
 Tail sampling gửi hết span về Collector. Collector giữ chúng trong bộ nhớ, đợi hết `decision_wait` rồi mới xét: có lỗi, chậm hoặc thuộc luồng quan trọng thì giữ, còn lại lấy vài phần trăm.
 
 Mọi span của một trace phải về cùng một Collector, nên phía trước cần một lớp chia tải theo trace id. Tải nhỏ thì khỏi dựng thứ này, giữ 100% và xoá sau vài ngày.
 
-## 3. Trace đứt ở Kafka
+## 3. Truyền `traceparent` qua Kafka và outbox
 
 HTTP client tự gắn `traceparent`, còn message Kafka thì phải có ai đó đặt nó vào header. Consumer đọc header và tạo span con.
 

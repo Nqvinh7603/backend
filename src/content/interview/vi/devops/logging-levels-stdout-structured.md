@@ -43,17 +43,17 @@ flowchart TD
 2. Container ghi ra stdout.
 3. Log JSON có trường cố định.
 
-## 1. Bị gọi dậy lúc nửa đêm vì một lỗi 400
+## 1. Chọn giữa ERROR, WARN, INFO và DEBUG
 
-Cảnh báo kêu theo số dòng ERROR, mở log ra thì chỉ là client gửi thiếu trường `email`. Server đã từ chối đúng, chẳng có gì để sửa. Những lỗi như vậy ghi INFO, để ERROR cho lúc hệ thống hỏng thật: mất kết nối DB, thanh toán chết giữa chừng.
+Giả sử cảnh báo đếm dòng ERROR kêu lúc nửa đêm, mà log chỉ có lỗi 400 do client thiếu trường `email`. Server đã từ chối đúng, chẳng có gì để sửa. Những lỗi như vậy ghi INFO, để ERROR cho lúc hệ thống hỏng thật: mất kết nối DB, thanh toán chết giữa chừng.
 
 Gọi lần hai mới được, hoặc phải dùng phương án dự phòng, thì ghi WARN. INFO dành cho việc bình thường đáng nhớ, như đơn hàng vừa tạo hay job vừa chạy xong. Cần xem kỹ hơn thì bật DEBUG tạm cho một logger qua `/actuator/loggers`.
 
-## 2. Container bị xoá, file log mất theo
+## 2. Container nên ghi log ra stdout
 
 Mỗi lần deploy là một container mới, file nằm trong container cũ đi luôn. Nếu nó sống lâu thì file lại phình tới đầy đĩa. Ghi ra stdout thì Docker hoặc Kubernetes giữ hộ, rồi agent trên node như Fluent Bit hay Vector gom và gửi đi.
 
-## 3. Tìm đơn `A123` trong hàng triệu dòng
+## 3. Log JSON giúp lọc theo trường
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",

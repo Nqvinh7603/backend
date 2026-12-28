@@ -43,17 +43,17 @@ flowchart TD
 2. Containers log to stdout.
 3. JSON logs with fixed fields.
 
-## 1. Woken at midnight by a 400
+## 1. Choosing between ERROR, WARN, INFO and DEBUG
 
-The alert counts ERROR lines, and the log shows only a client that left out the `email` field. The server was right to reject it and there is nothing to fix. Log those at INFO and keep ERROR for when the system really breaks: the DB connection is lost, or a payment dies halfway.
+Suppose an alert that counts ERROR lines goes off at midnight, and the log shows only a client that got a 400 for leaving out the `email` field. The server was right to reject it and there is nothing to fix. Log those at INFO and keep ERROR for when the system really breaks: the DB connection is lost, or a payment dies halfway.
 
 If the second attempt worked, or a fallback had to step in, that is WARN. INFO is for normal events worth remembering, such as an order created or a job finished. When you need a closer look, turn DEBUG on for one logger through `/actuator/loggers`.
 
-## 2. The container goes, and its log file goes too
+## 2. Why containers should log to stdout
 
 Every deploy starts a new container, and files inside the old one disappear. If the container lives long, the file grows until the disk is full. Write to stdout and Docker or Kubernetes keeps the output, then an agent on the node such as Fluent Bit or Vector collects and ships it.
 
-## 3. Finding order `A123` among millions of lines
+## 3. JSON logs let you filter by field
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",

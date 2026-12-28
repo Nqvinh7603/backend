@@ -44,9 +44,9 @@ flowchart TD
 2. Liveness: is it stuck and needs a restart?
 3. Liveness never checks the DB.
 
-## 1. A Spring Boot app that takes 40 seconds to start
+## 1. Startup probe for a slow-starting app
 
-In the configuration below, 3 liveness failures 10 seconds apart mean a restart. If liveness ran from the beginning, the app would be killed at around second 30 and never come up. The startup probe covers this stretch: it gives the app up to 5 × 30 = 150 seconds, and the other two begin only after it succeeds.
+Suppose a Spring Boot app takes 40 seconds to start. In the configuration below, 3 liveness failures 10 seconds apart mean a restart. If liveness ran from the beginning, the app would be killed at around second 30 and never come up. The startup probe covers this stretch: it gives the app up to 5 × 30 = 150 seconds, and the other two begin only after it succeeds.
 
 ```yaml
 startupProbe:
@@ -63,15 +63,15 @@ livenessProbe:
 
 Spring Boot provides both endpoints. When the app shuts down, readiness switches to refusing traffic first.
 
-## 2. Trouble while the app is running
+## 2. When to use readiness and when to use liveness
 
 If the app can't serve for a while, say it is loading a cache, let readiness fail. The pod stops getting new requests and rejoins the Service by itself once it is done.
 
 Liveness is for an app so stuck that only a restart helps, such as a deadlock. A restart drops requests in progress, so if you hesitate between the two, choose readiness.
 
-## 3. The DB is slow for 30 seconds and every pod restarts
+## 3. Why liveness should not check the DB
 
-This is what you get when liveness also checks the DB connection. Every pod shares that DB, so they all fail, restart, and reopen their connections together, which overloads the DB further. Nothing was wrong with the app. Liveness should look only at the app's internal state, and `/actuator/health/liveness` does so by default.
+Suppose liveness also checks the DB connection and the DB is slow for 30 seconds. Every pod shares that DB, so they all fail, restart, and reopen their connections together, which overloads the DB further. Nothing was wrong with the app. Liveness should look only at the app's internal state, and `/actuator/health/liveness` does so by default.
 
 ## Follow-up questions
 

@@ -40,21 +40,21 @@ PostgreSQL tốn một process cho mỗi kết nối và cần vacuum dọn dòn
 2. Theo dõi autovacuum và bloat.
 3. Nâng major PostgreSQL phải lên kế hoạch.
 
-## 1. Mười pod, mỗi pod một pool 20 kết nối
+## 1. Kết nối: PostgreSQL dùng process, MySQL dùng thread
 
-Cộng lại 200 kết nối, vượt mức mặc định của cả hai DB. Với PostgreSQL đó là 200 process trên máy DB, mỗi process giữ bộ nhớ riêng, nên cần giảm pool phía app hoặc đặt PgBouncer ở giữa để nhiều client dùng chung.
+Mười pod, mỗi pod một pool 20, tổng là 200 kết nối, vượt mức mặc định của cả hai DB. Với PostgreSQL đó là 200 process trên máy DB, mỗi process giữ bộ nhớ riêng, nên giảm pool phía app hoặc đặt PgBouncer ở giữa để nhiều client dùng chung.
 
 MySQL mở 200 thread trong cùng một process, nhẹ hơn nhưng mỗi thread vẫn tốn buffer riêng.
 
-## 2. UPDATE liên tục, số dòng không đổi mà đĩa vẫn tăng
+## 2. Dọn dòng cũ: autovacuum và purge
 
-Mỗi UPDATE trong PostgreSQL ghi một bản dòng mới, bản cũ (dead tuple) nằm lại trong bảng chờ autovacuum. Dọn không kịp thì bảng phình. Xem `n_dead_tup` và `last_autovacuum` trong `pg_stat_user_tables`.
+Mỗi UPDATE trong PostgreSQL ghi một bản dòng mới, bản cũ (dead tuple) nằm lại trong bảng chờ autovacuum. Dọn không kịp thì bảng phình, tốn thêm đĩa. Xem `n_dead_tup` và `last_autovacuum` trong `pg_stat_user_tables`.
 
 MySQL sửa tại chỗ và để bản cũ trong undo log, xem `History list length` trong `SHOW ENGINE INNODB STATUS`.
 
-Thủ phạm ở cả hai thường là một transaction mở quá lâu. Đặt cảnh báo khi nó quá vài phút.
+Thủ phạm ở cả hai thường là transaction mở quá lâu. Đặt cảnh báo khi nó quá vài phút.
 
-## 3. Lệnh backup và đường nhân bản
+## 3. Backup logic và replication
 
 Backup dạng logic dùng `pg_dump` hoặc `mysqldump --single-transaction`. Thiếu cờ đó, dump MySQL có thể lệch giữa các bảng. Để có replica, PostgreSQL thường stream WAL nên replica phải cùng bản major, còn MySQL gửi binlog.
 

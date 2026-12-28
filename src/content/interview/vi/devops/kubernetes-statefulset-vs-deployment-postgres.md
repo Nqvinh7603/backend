@@ -39,19 +39,19 @@ Deployment coi pod như nhau. StatefulSet cho mỗi pod tên cố định và �
 2. Managed DB là mặc định an toàn.
 3. Trong Kubernetes thì dùng operator.
 
-## 1. `postgres-0` bị xoá rồi quay lại
+## 1. StatefulSet giữ tên pod và PVC
 
-Pod mới vẫn tên `postgres-0` và gắn lại đúng ổ cũ, dữ liệu còn nguyên. Được vậy là nhờ `volumeClaimTemplates`: mỗi pod có một PVC riêng, xoá pod không xoá PVC.
+Xoá `postgres-0`, pod mới vẫn tên đó và gắn lại đúng ổ cũ, dữ liệu còn nguyên. Được vậy là nhờ `volumeClaimTemplates`: mỗi pod có một PVC riêng, xoá pod không xoá PVC.
 
 Headless Service cho nó địa chỉ cố định, ví dụ `postgres-0.postgres.db.svc`, để các pod tìm được nhau. Pod cũng lên theo thứ tự: `0` ready rồi mới tới `1`, tắt thì ngược lại.
 
-## 2. Primary chết lúc 3 giờ sáng
+## 2. StatefulSet không lo failover và backup
 
-StatefulSet chỉ biết dựng lại pod. Nó không biết Postgres là gì, nên việc đưa replica lên làm primary, backup liên tục, khôi phục về một thời điểm hay nâng phiên bản đều chưa ai lo. Tự viết thì team bạn cũng phải trực khi nó hỏng.
+StatefulSet chỉ biết dựng lại pod. Nó không biết Postgres là gì, nên việc đưa replica lên làm primary, backup liên tục, khôi phục về một thời điểm hay nâng phiên bản đều chưa ai lo. Tự viết thì team phải trực khi nó hỏng.
 
-## 3. Chỗ đặt Postgres
+## 3. Chọn managed database hay operator
 
-Trên cloud, nhất là team nhỏ, chọn RDS hoặc Cloud SQL: tốn tiền hơn nhưng failover và backup có người lo. On-premise và có người hiểu Postgres thì dùng operator như CloudNativePG để tự động hoá các việc ở mục 2. Môi trường dev, test thì một StatefulSet đơn giản là đủ.
+Trên cloud, nhất là team nhỏ, chọn RDS hoặc Cloud SQL: tốn tiền hơn nhưng failover và backup có người lo. On-premise và có người hiểu Postgres thì dùng operator như CloudNativePG để tự động hoá các việc ở mục 2. Dev, test thì một StatefulSet đơn giản là đủ.
 
 ## Câu hỏi nối tiếp
 

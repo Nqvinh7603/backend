@@ -39,7 +39,7 @@ Mỗi file có một chủ, một nhóm và quyền đọc, ghi, chạy cho từ
 2. `chown` đúng chủ thay vì nới quyền.
 3. 777: mọi tiến trình sửa được file.
 
-## 1. Đọc `-rw-r-----` ra số 640
+## 1. Đổi quyền `-rw-r-----` thành số 640
 
 Bỏ ký tự đầu, chín ký tự còn lại chia làm ba cụm: chủ, nhóm, người khác. Trong mỗi cụm `r` là 4, `w` là 2, `x` là 1, cộng lại thành một chữ số.
 
@@ -50,7 +50,7 @@ ls -l /opt/order-api
 
 Ở đây chủ có `rw-` là 6, nhóm có `r--` là 4, người khác không có gì là 0.
 
-## 2. Tạo user `app` và giao thư mục cho nó
+## 2. Tạo user `app` và `chown` thư mục
 
 ```bash
 sudo useradd --system --shell /usr/sbin/nologin app   # user không đăng nhập được
@@ -62,9 +62,9 @@ sudo chmod 600 /etc/order-api/app.env                  # mật khẩu DB
 
 App ghi được log vì nó là chủ thư mục, không cần nới quyền cho ai. Người deploy cần vào xem thì thêm vào nhóm bằng `sudo usermod -aG app deploy`, đăng nhập lại mới có hiệu lực. Quên `a` là user đó rơi khỏi các nhóm phụ cũ, có thể mất luôn `sudo`.
 
-## 3. Đặt 777 thì ai cũng thay được `app.jar`
+## 3. Vì sao không nên dùng `chmod 777`
 
-Mọi user và mọi tiến trình trên máy đều ghi được, kể cả một service khác vừa bị chiếm. Nó chép đè `app.jar`, lần restart sau code lạ chạy bằng quyền của app và đọc được mật khẩu DB. SSH còn từ chối private key mà người khác đọc được.
+Với quyền 777, mọi user và mọi tiến trình trên máy đều ghi được, kể cả một service khác vừa bị chiếm. Nó chép đè `app.jar`, lần restart sau code lạ chạy bằng quyền của app và đọc được mật khẩu DB. SSH còn từ chối private key mà người khác đọc được.
 
 ## Câu hỏi nối tiếp
 

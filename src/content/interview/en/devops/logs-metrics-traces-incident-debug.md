@@ -39,19 +39,19 @@ flowchart TD
 2. Traces narrow it down, logs give detail.
 3. Round numbers like 5 seconds are usually timeouts.
 
-## 1. p99 starts climbing at 10:05
+## 1. Using metrics to see when the API got slow
 
-The chart gives you a time, so look at what else happened at 10:05: a deploy, a long GC pause, a pool out of connections. Split the chart by pod as well. If one pod is slow, suspect it or its node; if all of them are, suspect something shared such as the DB.
+The chart shows p99 climbing from 10:05, so look at what else happened then: a deploy, a long GC pause, a pool out of connections. Split the chart by pod as well. If one pod is slow, suspect it or its node; if all of them are, suspect something shared such as the DB.
 
 Metrics are aggregated numbers, so they are cheap, cover every request and suit alerts.
 
-## 2. Opening a trace longer than 3 seconds
+## 2. Using traces and logs to find the slow step
 
 Filter for traces over 3 seconds in that window and find the longest span. It may be a SQL query or a call to the payment gateway. Sometimes there is a gap no span covers, which means the request was waiting for a thread or the JVM was in GC.
 
 Take the traceId and filter the logs with it. You get only that request's lines: the retry, the timeout error, the SQL that ran. Logs hold the most detail and cost the most to store, so they come last, once you know what to look for.
 
-## 3. Why exactly 5 seconds
+## 3. Why exactly 5 seconds usually means a timeout
 
 Work that is really slow takes 3 seconds one time and 7 the next. When it is 5 every time, there is almost certainly a timeout behind it. Suspect DNS first: the Linux resolver waits 5 seconds by default before asking again. After that, check the connect timeouts in your HTTP client and pool settings.
 

@@ -39,9 +39,9 @@ Put a cap on each log source: `SystemMaxUse` for journald, logrotate for files, 
 2. A deleted file that is still open still uses disk.
 3. Alert on disk before it is full.
 
-## 1. The journal is holding 3.9 GB
+## 1. Capping logs with `SystemMaxUse` and logrotate
 
-`journalctl --disk-usage` gives you that number right away. By default journald stops at 10% of the filesystem, 4 GB at most, which is still a good chunk of a small VPS. Nothing stops the files your app writes itself, so those need logrotate.
+`journalctl --disk-usage` shows how much the journal takes up, for example 3.9 GB. By default journald stops at 10% of the filesystem, 4 GB at most, which is still a good chunk of a small VPS. Nothing stops the files your app writes itself, so those need logrotate.
 
 ```bash
 journalctl --disk-usage                 # Archived and active journals take up 3.9G
@@ -58,7 +58,7 @@ The `json-file` driver keeps writing to `/var/lib/docker` until the space runs o
 
 After editing, restart Docker and recreate the containers with `docker compose up -d --force-recreate`.
 
-## 3. After `rm`, `df` still says 100%
+## 3. Why the disk stays full after you `rm` a log
 
 `rm` only removes the file's name. While the app has it open the data stays on disk, and `sudo lsof +L1` lists exactly those files. Restarting the app gives the space back. Next time, empty the file instead of deleting it: `: > /var/log/app/app.log`.
 

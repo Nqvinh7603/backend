@@ -39,7 +39,7 @@ The status tells you which step failed: no node yet, image not pulled, or starte
 2. For crashes, read the previous logs.
 3. Read the exit code.
 
-## 1. Four commands, from status to stack trace
+## 1. Four kubectl commands to find why a pod fails
 
 The STATUS column of the first command shows where the pod is stuck, and that decides what to read next.
 
@@ -52,13 +52,13 @@ kubectl get events -n shop --sort-by=.lastTimestamp
 
 A pod that never ran (`Pending`, `ImagePullBackOff`) has no logs, so the answer is in the Events. A pod that ran and died needs `--previous`, because the current container has just restarted and its log is close to empty.
 
-## 2. Stuck before the container runs
+## 2. Fixing `Pending` and `ImagePullBackOff`
 
 `Pending` with `FailedScheduling` means no node will take the pod. The event states the reason: if CPU or memory is short, lower `requests` or add nodes; otherwise check the PVC and taints.
 
 For `ImagePullBackOff`, check that the tag exists in the registry. If the tag is right and the registry is private, the pod is missing `imagePullSecrets`.
 
-## 3. Starts, dies, starts again
+## 3. Common causes of `CrashLoopBackOff`
 
 `CrashLoopBackOff` means Kubernetes is waiting before the next restart, and the wait grows after each crash up to 5 minutes. The fault is in the app or its configuration. With Spring Boot it is often one of these:
 

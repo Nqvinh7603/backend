@@ -39,7 +39,7 @@ Drain đuổi mọi pod khỏi node. PDB quy định phải còn ít nhất mấ
 2. Cần từ 2 replica, rải trên nhiều node.
 3. PDB quá chặt làm drain kẹt mãi.
 
-## 1. Drain trúng node chứa cả hai pod
+## 1. Giới hạn số pod bị đuổi bằng `maxUnavailable`
 
 Tới lịch nâng cấp, admin gõ `kubectl drain node-3`, mà hai replica của `api` đều nằm trên node đó. Không có PDB thì cả hai bị đuổi gần như cùng lúc, service trống cho tới khi pod mới ở node khác ready.
 
@@ -55,15 +55,15 @@ spec:
     matchLabels: { app: api }
 ```
 
-Drain đuổi pod thứ nhất, pod thứ hai thì bị từ chối. `kubectl drain` thử lại tới khi pod thay thế ready.
+Drain đuổi pod thứ nhất, pod thứ hai bị từ chối. `kubectl drain` thử lại tới khi pod thay thế ready.
 
-## 2. Drain đứng mãi không xong
+## 2. PDB quá chặt làm drain kẹt
 
 Hay gặp nhất là app có 1 replica mà đặt `minAvailable: 1`. Đuổi pod đó thì còn 0, nên PDB không bao giờ cho. Tăng lên 2 replica là qua.
 
 Khó thấy hơn là lúc app đang thiếu pod khoẻ: mặc định PDB chặn cả việc đuổi pod CrashLoop. Đặt `unhealthyPodEvictionPolicy: AlwaysAllow` để drain đi tiếp.
 
-## 3. Có PDB mà vẫn mất service
+## 3. Có PDB mà service vẫn sập
 
 Hai replica chung một node, node mất điện là mất cả hai. Thêm topology spread để chúng nằm ở hai node.
 

@@ -39,7 +39,7 @@ Elasticsearch index toàn bộ nội dung log nên tìm nhanh mà tốn máy. Lo
 2. Giá trị nhiều (`user_id`) để trong log.
 3. Lọc label trước, lọc chữ sau.
 
-## 1. Thêm label `user_id`, vài ngày sau Loki đuối
+## 1. Label `user_id` tạo quá nhiều stream Loki
 
 Truy vấn trên Grafana timeout, ingester ngốn RAM, log của Loki báo vượt giới hạn số stream. Thay đổi gần nhất là label `user_id` trong cấu hình agent, thêm vào để lọc theo người dùng.
 
@@ -47,7 +47,7 @@ Loki gom log thành stream theo tổ hợp label. App có 3 pod và 4 level thì
 
 Cách sửa là bỏ label đó, để `user_id` trong dòng log JSON rồi lọc lúc truy vấn. Label chỉ nên có ít giá trị, như app, namespace, level.
 
-## 2. Truy vấn LogQL đọc từ trái sang
+## 2. Truy vấn LogQL: chọn stream, lọc nội dung
 
 ```logql
 {namespace="prod", app="order-api"} |= "timeout"            # chọn stream, lọc chữ

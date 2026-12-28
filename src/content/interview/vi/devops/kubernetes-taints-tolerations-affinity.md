@@ -40,7 +40,7 @@ nodeSelector và affinity là pod chọn node. Taint là node từ chối pod, t
 2. Toleration không kéo pod tới.
 3. Rải replica để mất một node không mất hết.
 
-## 1. Giữ node `gpu-1` cho job ML
+## 1. Dành node GPU cho job ML bằng taint
 
 Hai việc phải làm riêng: chặn pod thường, và đưa job ML tới đúng node.
 
@@ -58,11 +58,11 @@ nodeSelector:
   dedicated: gpu
 ```
 
-`tolerations` cho phép job vào node, `nodeSelector` buộc nó phải vào. Bỏ `nodeSelector` thì job có thể rơi xuống một node không có GPU. Bỏ taint thì pod web chiếm chỗ của máy đắt tiền.
+`tolerations` cho phép job vào node, `nodeSelector` buộc nó phải vào. Bỏ `nodeSelector` thì job có thể rơi xuống một node không có GPU. Bỏ taint thì pod web chiếm máy đắt tiền.
 
-## 2. Ba replica, ba zone
+## 2. Rải replica theo zone bằng `topologySpreadConstraints`
 
-Scheduler vốn có rải pod, nhưng app quan trọng thì nên khai rõ:
+Scheduler vốn có rải pod, nhưng app quan trọng nên khai rõ:
 
 ```yaml
 topologySpreadConstraints:

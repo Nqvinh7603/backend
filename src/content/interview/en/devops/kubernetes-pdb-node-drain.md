@@ -39,7 +39,7 @@ A drain evicts every pod from a node. A PDB says how many pods must stay up (`mi
 2. You need 2+ replicas on different nodes.
 3. A too-strict PDB blocks drains forever.
 
-## 1. Draining the node that holds both pods
+## 1. Limiting evictions with `maxUnavailable`
 
 It's upgrade day and an admin types `kubectl drain node-3`, but both replicas of `api` live there. Without a PDB they are evicted almost together, and the service is empty until new pods are ready on another node.
 
@@ -57,13 +57,13 @@ spec:
 
 Now the drain evicts the first pod, and the request to evict the second is refused. `kubectl drain` keeps retrying until the replacement is ready, then moves on.
 
-## 2. The drain that never finishes
+## 2. Why a PDB can block a drain forever
 
 The usual case is an app with 1 replica and `minAvailable: 1`. Evicting that pod would leave 0, so the PDB never allows it. Going to 2 replicas clears it.
 
 A less obvious case: the app is already short of healthy pods and some are in CrashLoop. By default the PDB blocks evicting those broken pods as well. Set `unhealthyPodEvictionPolicy: AlwaysAllow` so they don't hold up the drain.
 
-## 3. Losing the service with a PDB in place
+## 3. When a service still goes down despite a PDB
 
 If both replicas share a node and it loses power, both are gone and the PDB has no say. Add topology spread so they sit on two nodes.
 

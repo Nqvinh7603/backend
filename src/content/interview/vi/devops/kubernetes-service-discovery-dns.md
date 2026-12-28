@@ -42,9 +42,9 @@ flowchart TD
 2. Luật trên node: ClusterIP → pod.
 3. Chia tải theo kết nối, không theo request.
 
-## 1. Từ `http://order/orders` tới `10.244.3.15:8080`
+## 1. Từ tên DNS tới IP của pod
 
-Trong code chỉ có chữ `order`. Để tới đúng pod, nó qua bốn bước:
+Code gọi `http://order/orders`. Để tới đúng pod, tên `order` qua bốn bước:
 
 1. App tra DNS, `order` được nối đuôi thành `order.shop.svc.cluster.local`.
 2. CoreDNS trả ClusterIP, ví dụ `10.96.12.7`.
@@ -53,13 +53,13 @@ Trong code chỉ có chữ `order`. Để tới đúng pod, nó qua bốn bướ
 
 Bước 4 diễn ra ngay trên node của người gọi, không qua proxy trung tâm. Danh sách pod lấy từ EndpointSlice do Kubernetes tự cập nhật, nên app không cần đăng ký với Eureka.
 
-## 2. Năm pod gRPC, một pod gánh hết
+## 2. gRPC dồn request vào một pod
 
-Pod được chọn lúc mở kết nối. gRPC mở một kết nối HTTP/2 rồi dùng mãi, nên mọi request của client đó vào cùng một pod, bốn pod kia ngồi không.
+Pod được chọn lúc mở kết nối. gRPC mở một kết nối HTTP/2 rồi dùng mãi, nên mọi request của client đó vào cùng một pod. Service có 5 pod thì 4 pod rảnh.
 
-Cách sửa ít thêm đồ nhất là Service headless (`clusterIP: None`): DNS trả IP của từng pod và client gRPC tự chia bằng `round_robin`. Nhiều service cùng gặp chuyện này thì service mesh đáng công hơn, vì nó chia theo request mà không phải sửa từng client.
+Cách sửa đơn giản nhất là Service headless (`clusterIP: None`): DNS trả IP của từng pod và client gRPC tự chia bằng `round_robin`. Nhiều service cùng bị thì service mesh đáng công hơn, vì nó chia theo request mà không phải sửa từng client.
 
-## 3. Khi cái tên trỏ ra ngoài cluster
+## 3. Service `ExternalName` cho địa chỉ ngoài cluster
 
 Service kiểu `ExternalName` không có pod. DNS trả về một tên miền khác, tiện để đặt tên nội bộ cho database hay API bên ngoài.
 

@@ -42,15 +42,15 @@ flowchart TD
 2. `maxUnavailable: 0` giữ đủ pod.
 3. Kubernetes không tự rollback.
 
-## 1. Bốn pod v1 lên v2
+## 1. Rolling update với `maxSurge` và `maxUnavailable`
 
-Đặt `maxSurge: 1, maxUnavailable: 0`. Đổi image xong, ReplicaSet mới dựng pod v2 đầu tiên, lúc này có 5 pod. Pod đó ready thì một pod v1 bị xoá, rồi lặp lại tới hết. Lúc nào cũng đủ 4 pod phục vụ, nên API cần đủ công suất thì chọn cách này, dù chậm hơn.
+Có 4 pod v1, đặt `maxSurge: 1, maxUnavailable: 0`. Đổi image xong, ReplicaSet mới dựng pod v2 đầu tiên, lúc này có 5 pod. Pod đó ready thì một pod v1 bị xoá, rồi lặp lại tới hết. Lúc nào cũng đủ 4 pod phục vụ, hợp với API cần đủ công suất, dù chậm hơn.
 
-Mặc định cả hai là 25%, tức 4 pod thì được dư 1 và thiếu 1: nhanh hơn, đổi lại có lúc chỉ còn 3. Cluster hết chỗ cho pod dư thì dùng `maxSurge: 0, maxUnavailable: 1`.
+Mặc định cả hai là 25%, tức 4 pod được dư 1 và thiếu 1: nhanh hơn, đổi lại có lúc chỉ còn 3. Cluster hết chỗ cho pod dư thì dùng `maxSurge: 0, maxUnavailable: 1`.
 
-## 2. Image v2 lỗi, pod không ready
+## 2. Rollback bằng `kubectl rollout undo`
 
-Rollout đứng yên, 4 pod v1 vẫn phục vụ. Quá `progressDeadlineSeconds` (mặc định 600 giây) Deployment báo rollout hỏng rồi thôi, lùi về là việc của người hoặc pipeline:
+Image v2 lỗi thì rollout đứng yên, 4 pod v1 vẫn phục vụ. Quá `progressDeadlineSeconds` (mặc định 600 giây) Deployment chỉ báo rollout hỏng, người hoặc pipeline phải tự rollback:
 
 ```bash
 kubectl rollout status deploy/order --timeout=5m   # pipeline chờ ở đây
@@ -61,11 +61,11 @@ kubectl rollout undo deploy/order --to-revision=3
 
 Lùi được nhờ ReplicaSet cũ vẫn còn, mặc định 10 bản. Mỗi lần đổi pod template sinh ra một revision.
 
-## 3. Những thứ `undo` không lùi
+## 3. `rollout undo` không hoàn tác migration
 
 `undo` chỉ trả lại pod template: image, biến môi trường, probe. Migration đã chạy thì vẫn nằm trong database, nên schema phải dùng được với cả bản cũ lẫn bản mới.
 
-Dùng GitOps thì revert trong Git. Gõ `undo` bằng tay, lần đồng bộ sau sẽ đưa bản lỗi trở lại.
+Dùng GitOps thì revert trong Git. Gõ `undo` bằng tay, lần đồng bộ sau đưa bản lỗi trở lại.
 
 ## Câu hỏi nối tiếp
 

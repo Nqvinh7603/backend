@@ -39,17 +39,17 @@ A Deployment treats pods as interchangeable. A StatefulSet gives each pod a fixe
 2. Managed DB is the safe default.
 3. Inside Kubernetes, use an operator.
 
-## 1. `postgres-0` is deleted and comes back
+## 1. StatefulSets keep pod names and PVCs
 
-The new pod is still called `postgres-0` and gets its old disk back with the data intact. That comes from `volumeClaimTemplates`: each pod has its own PVC, and deleting the pod doesn't delete the PVC.
+A recreated `postgres-0` keeps its name and gets its old disk back with the data intact. That comes from `volumeClaimTemplates`: each pod has its own PVC, and deleting the pod doesn't delete the PVC.
 
 A fixed name brings a fixed address through a headless Service, such as `postgres-0.postgres.db.svc`, so the pods can find each other. Pods also start in order: `0` is ready before `1` starts, and shutdown goes the other way.
 
-## 2. The primary dies at 3 a.m.
+## 2. StatefulSets don't handle failover or backups
 
 All a StatefulSet can do is start the pod again. It knows nothing about Postgres, so it won't promote a replica, take continuous backups, restore to a point in time or handle version upgrades. If you write those parts yourself, your team is also on call when they break.
 
-## 3. Where to put Postgres
+## 3. Choosing a managed database or an operator
 
 In the cloud, and especially with a small team, choose RDS or Cloud SQL: it costs more, but someone else handles failover and backups. On-premise, with a person who knows Postgres well, use an operator such as CloudNativePG, which automates the work in section 2. In dev and test, where losing data is acceptable, a plain StatefulSet is enough.
 

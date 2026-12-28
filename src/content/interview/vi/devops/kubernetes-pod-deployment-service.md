@@ -44,9 +44,9 @@ flowchart TD
 2. Deployment giữ đủ số pod.
 3. Service cho tên ổn định.
 
-## 1. Xoá thử một pod của `order`
+## 1. ReplicaSet tự tạo lại pod bị xoá
 
-`kubectl delete pod` xong, vài giây sau đã có pod khác thế chỗ. ReplicaSet do Deployment tạo ra thấy thiếu một pod nên dựng thêm cho đủ. Pod mới có tên mới và IP mới, nên ai đang giữ IP cũ sẽ gọi vào chỗ trống.
+`kubectl delete pod` xong, vài giây sau đã có pod khác thế chỗ. ReplicaSet do Deployment tạo ra thấy thiếu một pod nên dựng thêm cho đủ. Pod mới có tên mới và IP mới, nên ai đang giữ IP cũ sẽ gọi không được.
 
 Vì vậy trên production đừng tạo pod lẻ, nó chết là không ai dựng lại. App không giữ trạng thái thì dùng Deployment, cần tên và ổ đĩa cố định thì StatefulSet, chạy một lần rồi thôi thì Job.
 
@@ -67,7 +67,7 @@ kubectl get endpointslices -l kubernetes.io/service-name=order
 
 Danh sách rỗng nghĩa là label không khớp, hoặc chưa pod nào ready.
 
-## 3. Cho người ngoài cluster gọi vào
+## 3. Mở service ra ngoài bằng Ingress, LoadBalancer, NodePort
 
 Kiểu mặc định `ClusterIP` chỉ gọi được từ bên trong. Với API HTTP, mình chọn Ingress hoặc Gateway API: một cửa vào chung, chia theo tên miền và đường dẫn cho nhiều service.
 

@@ -42,7 +42,7 @@ flowchart TD
 2. Hết marker chưa phải là đúng.
 3. Rối quá thì `--abort` làm lại.
 
-## 1. Git để cả hai bản trong file
+## 1. Đọc conflict marker trong file
 
 Chạy `git merge origin/main`, Git dừng giữa chừng và ghi thế này vào `OrderService.java`:
 
@@ -58,11 +58,11 @@ Phần trên `=======` là của bạn, phần dưới là của `main`. Ở `ma
 
 Bật `git config merge.conflictStyle zdiff3` (Git 2.35+, bản cũ dùng `diff3`) để thấy thêm bản gốc trước khi hai bên sửa.
 
-## 2. Xoá hết marker rồi build và test
+## 2. Build và test sau khi xoá marker
 
 Git không biết code có biên dịch được không. Build và chạy test ở máy trước, xanh rồi mới `git add` và `git commit`. Nếu lỡ sửa rối quá, `git merge --abort` đưa nhánh về như trước khi merge.
 
-## 3. Để lần sau ít conflict hơn
+## 3. Cách giảm merge conflict
 
 - Kéo `main` vào nhánh thường xuyên và giữ PR nhỏ.
 - Format lại cả file thì tách PR riêng.

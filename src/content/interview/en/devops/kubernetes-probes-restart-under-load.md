@@ -41,7 +41,7 @@ flowchart TD
 2. Liveness checks only the app's insides, with a generous timeout.
 3. Readiness must fail before liveness.
 
-## 1. The app log is clean, so read the pod's events
+## 1. Confirming the probe from events and exit codes
 
 The kubelet orders the restart, so the reason is recorded in Kubernetes and the app log never mentions it.
 
@@ -58,7 +58,7 @@ kubectl get pod order-7f9c -o jsonpath='{.status.containerStatuses[0].lastState}
 
 Restarts that line up with peak hours or a slow DB make the probe even more likely.
 
-## 2. Keeping the probe away from real requests
+## 2. Moving probes to a separate port with longer timeouts
 
 ```yaml
 livenessProbe:
@@ -76,7 +76,7 @@ With `management.server.port=8081` Actuator runs on its own server, so it can an
 
 With these settings, about 30 seconds of failed readiness takes the pod out of the Service, while liveness needs about 60 seconds of failures to restart it. An overloaded pod stops getting new requests instead of being killed.
 
-## 3. When GC stops the whole JVM
+## 3. A full GC can also time out the liveness probe
 
 During a full GC of several seconds the separate port can't answer either. Compare the GC log with the times the probe failed. If they match, fix the heap or the GC; loosening the probe alone only hides the problem.
 

@@ -39,7 +39,7 @@ Elasticsearch indexes the full content of every log, so search is fast but heavy
 2. High-variety values (`user_id`) stay in the line.
 3. Filter by label first, then by text.
 
-## 1. A `user_id` label, and days later Loki struggles
+## 1. A `user_id` label creates too many Loki streams
 
 Grafana queries time out, ingesters eat RAM, and Loki's own logs say the stream limit was exceeded. Trace it back to the latest change and you find a `user_id` label in the agent config, added to make filtering by user easier.
 
@@ -47,7 +47,7 @@ Loki groups logs into streams by label combination. An app with 3 pods and 4 lev
 
 The fix is to drop the label, keep `user_id` in the JSON line and filter at query time. Labels should have few values, like app, namespace and level.
 
-## 2. Reading a LogQL query left to right
+## 2. Writing LogQL queries: pick streams, then filter content
 
 ```logql
 {namespace="prod", app="order-api"} |= "timeout"            # pick streams, filter text

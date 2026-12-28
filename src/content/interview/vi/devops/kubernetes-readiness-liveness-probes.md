@@ -44,9 +44,9 @@ flowchart TD
 2. Liveness: có kẹt cần restart không.
 3. Liveness không kiểm DB.
 
-## 1. Một app Spring Boot cần 40 giây để khởi động
+## 1. Startup probe cho app khởi động chậm
 
-Liveness trong cấu hình dưới đây fail 3 lần, cách nhau 10 giây, là restart. Nếu nó chạy ngay từ đầu thì app bị giết ở khoảng giây thứ 30 và không bao giờ lên nổi. Startup probe lo đoạn này: nó cho app tối đa 5 × 30 = 150 giây, và chỉ khi nó thành công thì hai probe kia mới bắt đầu.
+Giả sử app khởi động mất 40 giây. Liveness trong cấu hình dưới đây fail 3 lần, cách nhau 10 giây, là restart. Nếu nó chạy ngay từ đầu thì app bị giết ở khoảng giây thứ 30 và không bao giờ lên nổi. Startup probe lo đoạn này: nó cho app tối đa 5 × 30 = 150 giây, và chỉ khi nó thành công thì hai probe kia mới bắt đầu.
 
 ```yaml
 startupProbe:
@@ -63,15 +63,15 @@ livenessProbe:
 
 Spring Boot có sẵn hai endpoint này. Khi app tắt, readiness chuyển sang từ chối traffic trước.
 
-## 2. App đang chạy mà có chuyện
+## 2. Chọn readiness hay liveness
 
 App tạm thời chưa phục vụ được, ví dụ đang nạp cache, thì để readiness fail. Pod ngừng nhận request mới, xong việc lại tự vào Service.
 
 Liveness dành cho lúc app kẹt tới mức chỉ restart mới cứu được, như deadlock. Restart làm rớt các request đang chạy dở, nên phân vân giữa hai cái thì chọn readiness.
 
-## 3. DB chậm 30 giây, mọi pod cùng restart
+## 3. Liveness không nên kiểm tra DB
 
-Đây là hậu quả khi liveness kiểm cả kết nối DB. Pod nào cũng dùng chung DB đó nên cùng fail, cùng restart, rồi cùng mở lại kết nối làm DB càng quá tải. Trong khi app chẳng hỏng gì. Liveness chỉ nên nhìn trạng thái bên trong app, và `/actuator/health/liveness` mặc định làm đúng như vậy.
+Giả sử liveness kiểm cả DB và DB chậm 30 giây. Mọi pod chung DB đó nên cùng fail, cùng restart, rồi cùng mở lại kết nối làm DB càng quá tải. Trong khi app chẳng hỏng gì. Liveness chỉ nên nhìn trạng thái bên trong app, và `/actuator/health/liveness` mặc định làm đúng như vậy.
 
 ## Câu hỏi nối tiếp
 

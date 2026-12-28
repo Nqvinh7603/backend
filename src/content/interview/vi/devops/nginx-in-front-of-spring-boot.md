@@ -41,15 +41,15 @@ flowchart TD
 2. JVM chạy user thường.
 3. Forwarded header ở cả hai phía.
 
-## 1. Điện thoại mạng yếu upload một tấm ảnh
+## 1. Nginx xử lý client chậm, file tĩnh và TLS
 
-Ảnh nhỏ giọt về trong cả phút. Nếu Tomcat đứng ngoài cùng, một thread phải ngồi đọc suốt phút đó, và vài trăm người như vậy là hết thread. Nginx mặc định nhận đủ request rồi mới chuyển vào, nên Tomcat chỉ bận lúc xử lý thật.
+Điện thoại mạng yếu upload ảnh có thể mất cả phút. Nếu Tomcat đứng ngoài cùng, một thread phải ngồi đọc suốt phút đó, và vài trăm người như vậy là hết thread. Nginx mặc định nhận đủ request rồi mới chuyển vào, nên Tomcat chỉ bận lúc xử lý thật.
 
 File tĩnh cũng do Nginx trả thẳng từ đĩa, không qua JVM. Chứng chỉ TLS đặt và gia hạn ở một chỗ.
 
-Còn chuyện quyền: trên Linux, cổng dưới 1024 thường cần root. Nginx giữ 80 và 443, app nghe 8080 bằng user thường, có bị chiếm cũng không mất cả máy.
+Trên Linux, cổng dưới 1024 thường cần root. Nginx giữ 80 và 443, app nghe 8080 bằng user thường, có bị chiếm cũng không mất cả máy.
 
-## 2. Cấu hình cho hai instance
+## 2. Cấu hình Nginx chia tải hai instance
 
 ```nginx
 upstream app { server 127.0.0.1:8080; server 127.0.0.1:8081; }
@@ -66,7 +66,7 @@ server {
 
 Khối `upstream` chia request cho cổng 8080 và 8081. Khi deploy thì restart từng cổng một, cổng kia vẫn trả lời.
 
-## 3. Vào bằng HTTPS mà bị redirect về `http://`
+## 3. Sửa redirect về `http://` bằng `X-Forwarded-Proto`
 
 Nginx đã gỡ TLS và gọi app bằng HTTP, nên app tưởng người dùng cũng vào bằng HTTP. `X-Forwarded-Proto` mang scheme thật sang. Spring Boot phải được bật đọc nó bằng `server.forward-headers-strategy=native`, thiếu một trong hai phía là redirect vẫn sai.
 

@@ -42,9 +42,9 @@ flowchart TD
 2. Load so với số core (`nproc`).
 3. Tìm PID rồi mới xử lý.
 
-## 1. `df -h` báo `/` đầy 100%
+## 1. Tìm file chiếm đĩa bằng `df`, `du`, `lsof`
 
-Đĩa hết chỗ thì DB không ghi được, app không ghi được log, và lỗi hiện ra ở đủ nơi chẳng liên quan. Vì vậy xem đĩa trước. Bốn lệnh này đi từ phân vùng xuống tới thứ đang chiếm chỗ:
+Đĩa hết chỗ thì DB và app không ghi được, và lỗi hiện ra ở đủ nơi chẳng liên quan. Vì vậy xem đĩa trước. Bốn lệnh này đi từ phân vùng tới thứ đang chiếm chỗ:
 
 ```bash
 df -h                                    # phân vùng nào đầy
@@ -55,13 +55,13 @@ sudo lsof +L1                            # file đã xoá nhưng còn mở
 
 Xoá một file log 5 GB mà `df` không giảm thì chạy lệnh cuối. Tiến trình còn mở file thì chỗ đó chưa được trả, phải restart nó.
 
-## 2. Load 8 có cao không?
+## 2. Đọc load average theo số core
 
-Còn tuỳ số core. Load average đếm tiến trình đang chạy, chờ CPU hoặc chờ đĩa, nên 8 trên máy 2 core là quá tải, trên máy 8 core thì vừa đủ.
+Load cao hay không còn tuỳ số core. Load average đếm tiến trình đang chạy, chờ CPU hoặc chờ đĩa, nên 8 trên máy 2 core là quá tải, trên máy 8 core thì vừa đủ.
 
-Mở `top`, bấm `P` để xếp theo CPU, `M` để xếp theo RAM. Nếu CPU rảnh mà `wa` cao thì máy đang chờ đĩa, thêm core không giúp gì. Còn `free -h` có cột `available` gần 0 là thiếu RAM, xem tiếp `dmesg | grep -i oom` để biết kernel đã kill ai chưa.
+Mở `top`, bấm `P` để xếp theo CPU, `M` để xếp theo RAM. Nếu CPU rảnh mà `wa` cao thì máy đang chờ đĩa, thêm core không giúp gì. Còn `free -h` có cột `available` gần 0 là thiếu RAM, xem tiếp `dmesg | grep -i oom` để biết kernel đã kill tiến trình nào chưa.
 
-## 3. App không lên vì `Address already in use`
+## 3. Sửa lỗi `Address already in use`
 
 Thường là bản cũ chưa tắt, hoặc service khác đã giữ port.
 
@@ -70,7 +70,7 @@ sudo ss -ltnp | grep :8080   # LISTEN ... users:(("java",pid=4123,...))
 sudo lsof -i :8080           # cách khác, cùng kết quả
 ```
 
-Có PID 4123 rồi thì tìm service của nó và `systemctl stop`. `kill -9` làm app không kịp đóng kết nối, và systemd có thể bật nó lại ngay.
+Có PID 4123 thì tìm service của nó và `systemctl stop`. `kill -9` làm app không kịp đóng kết nối, và systemd có thể bật nó lại ngay.
 
 ## Câu hỏi nối tiếp
 

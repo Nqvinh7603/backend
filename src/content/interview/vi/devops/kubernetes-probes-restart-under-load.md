@@ -41,7 +41,7 @@ flowchart TD
 2. Liveness chỉ kiểm bên trong app, timeout rộng.
 3. Readiness phải fail trước liveness.
 
-## 1. Log app sạch thì đọc event của pod
+## 1. Đọc event và exit code để xác nhận do probe
 
 Kubelet là bên ra lệnh restart, nên lý do nằm ở Kubernetes chứ log app không ghi.
 
@@ -58,7 +58,7 @@ kubectl get pod order-7f9c -o jsonpath='{.status.containerStatuses[0].lastState}
 
 Restart khớp giờ cao điểm hoặc lúc DB chậm thì càng chắc là probe.
 
-## 2. Tách probe khỏi request thật
+## 2. Tách probe sang port riêng và nới timeout
 
 ```yaml
 livenessProbe:
@@ -76,9 +76,9 @@ readinessProbe:
 
 Với cấu hình trên, readiness fail khoảng 30 giây là pod rời Service, còn liveness phải fail khoảng 60 giây mới restart. Pod quá tải nhờ vậy được ngừng nhận request mới thay vì bị giết.
 
-## 3. Lúc GC dừng cả JVM
+## 3. Full GC cũng làm liveness probe quá hạn
 
-Full GC dừng vài giây thì port riêng cũng không trả lời được. Đối chiếu log GC với giờ probe fail. Trùng nhau thì sửa heap hoặc GC, chỉ nới probe là giấu bệnh.
+Full GC dừng vài giây thì port riêng cũng không trả lời được. Đối chiếu log GC với giờ probe fail. Trùng nhau thì sửa heap hoặc GC, chỉ nới probe thì nguyên nhân vẫn còn đó.
 
 ## Câu hỏi nối tiếp
 

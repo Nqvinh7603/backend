@@ -42,7 +42,7 @@ flowchart TD
 2. No markers doesn't mean correct.
 3. Too messy? `--abort` and start over.
 
-## 1. Git leaves both versions in the file
+## 1. Reading the conflict markers in a file
 
 You run `git merge origin/main`, Git stops halfway and writes this into `OrderService.java`:
 
@@ -58,11 +58,11 @@ Above `=======` is yours, below it is `main`. Someone on `main` made the shippin
 
 Turn on `git config merge.conflictStyle zdiff3` (Git 2.35+, `diff3` on older versions) to also see the original from before either side changed it.
 
-## 2. Markers gone, now build and test
+## 2. Building and testing after removing the markers
 
 Git has no idea whether the code compiles. Build and run the tests locally first, and once they pass, `git add` and `git commit`. If your edits have become a mess, `git merge --abort` puts the branch back to where it was before the merge.
 
-## 3. Fewer conflicts next time
+## 3. How to reduce merge conflicts
 
 - Bring `main` into your branch often and keep PRs small.
 - Put whole-file reformatting in its own PR.

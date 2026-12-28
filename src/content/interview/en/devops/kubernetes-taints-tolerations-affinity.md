@@ -40,7 +40,7 @@ With nodeSelector and affinity the pod chooses nodes. With a taint the node reje
 2. A toleration doesn't attract the pod.
 3. Spread replicas so one node failing doesn't take all.
 
-## 1. Reserving node `gpu-1` for ML jobs
+## 1. Reserving a GPU node with a taint and nodeSelector
 
 There are two separate things to do: keep regular pods out, and get the ML job onto the right node.
 
@@ -60,7 +60,7 @@ nodeSelector:
 
 `tolerations` lets the job onto the node, `nodeSelector` makes it go there. Leave out `nodeSelector` and the job may land on a node with no GPU. Leave out the taint and web pods take up the expensive machine.
 
-## 2. Three replicas, three zones
+## 2. Spreading replicas across zones with `topologySpreadConstraints`
 
 The scheduler already tries to spread pods, but for an app that matters, say it explicitly:
 

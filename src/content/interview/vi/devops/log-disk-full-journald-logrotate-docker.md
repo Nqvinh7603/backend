@@ -39,9 +39,9 @@ quiz:
 2. File đã xoá mà còn mở vẫn chiếm đĩa.
 3. Cảnh báo đĩa trước khi đầy.
 
-## 1. Journal đang giữ 3,9 GB
+## 1. Giới hạn log bằng `SystemMaxUse` và logrotate
 
-`journalctl --disk-usage` cho biết ngay con số này. Mặc định journald tự dừng ở 10% ổ đĩa, nhiều nhất 4 GB, nên trên VPS nhỏ nó vẫn chiếm một góc đáng kể. File log do app tự ghi thì không ai dừng hộ, phải nhờ logrotate.
+`journalctl --disk-usage` cho biết journal đang chiếm bao nhiêu. Mặc định journald tự dừng ở 10% ổ đĩa, nhiều nhất 4 GB, nên trên VPS nhỏ nó vẫn chiếm một góc đáng kể. File log do app tự ghi thì không ai dừng hộ, phải nhờ logrotate.
 
 ```bash
 journalctl --disk-usage                 # Archived and active journals take up 3.9G
@@ -58,7 +58,7 @@ Driver `json-file` ghi mãi vào `/var/lib/docker` cho tới khi hết chỗ. Tr
 
 Sửa xong phải restart Docker rồi tạo lại container bằng `docker compose up -d --force-recreate`.
 
-## 3. `rm` xong mà `df` vẫn 100%
+## 3. Vì sao `rm` log xong đĩa vẫn đầy
 
 `rm` chỉ gỡ tên file. App còn mở file thì dữ liệu vẫn nằm trên đĩa, và `sudo lsof +L1` liệt kê đúng những file như vậy. Restart app là lấy lại được chỗ. Lần sau hãy làm rỗng file thay vì xoá: `: > /var/log/app/app.log`.
 

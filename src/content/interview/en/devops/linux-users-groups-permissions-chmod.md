@@ -39,7 +39,7 @@ Every file has an owner, a group, and read, write and execute permissions for ea
 2. Fix the owner with `chown`; don't loosen modes.
 3. 777 lets any process modify your files.
 
-## 1. Turning `-rw-r-----` into 640
+## 1. Converting `-rw-r-----` to the number 640
 
 Skip the first character and split the other nine into three groups: owner, group, others. In each group `r` is 4, `w` is 2 and `x` is 1, and they add up to one digit.
 
@@ -50,7 +50,7 @@ ls -l /opt/order-api
 
 Here the owner has `rw-`, which is 6, the group has `r--`, which is 4, and others have nothing, so 0.
 
-## 2. Creating the `app` user and handing over its folders
+## 2. Creating the `app` user and running `chown` on its folders
 
 ```bash
 sudo useradd --system --shell /usr/sbin/nologin app   # cannot log in
@@ -62,9 +62,9 @@ sudo chmod 600 /etc/order-api/app.env                  # DB password
 
 The app can write its logs because it owns the folder, and nobody else needed wider access. If the person deploying has to look inside, add them to the group with `sudo usermod -aG app deploy`; it takes effect at the next login. Forget the `a` and that user drops out of their other supplementary groups, possibly losing `sudo` too.
 
-## 3. With 777 anyone can replace `app.jar`
+## 3. Why you should not use `chmod 777`
 
-Every user and process on the machine can write there, including some other service that was just taken over. It overwrites `app.jar`, and after the next restart foreign code runs with the app's rights and reads the DB password. SSH goes further and refuses any private key that others can read.
+With 777, every user and process on the machine can write there, including some other service that was just taken over. It overwrites `app.jar`, and after the next restart foreign code runs with the app's rights and reads the DB password. SSH goes further and refuses any private key that others can read.
 
 ## Follow-up questions
 

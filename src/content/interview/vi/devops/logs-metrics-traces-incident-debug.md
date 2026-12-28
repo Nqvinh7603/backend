@@ -39,19 +39,19 @@ flowchart TD
 2. Trace khoanh vùng, log chi tiết.
 3. 5 giây tròn thường là timeout.
 
-## 1. p99 bắt đầu tăng lúc 10:05
+## 1. Metric cho biết chậm từ lúc nào
 
-Biểu đồ cho mốc thời gian, việc tiếp theo là xem lúc 10:05 có gì: một lần deploy, GC dừng lâu, hay pool hết kết nối. Tách theo pod nữa. Chỉ một pod chậm thì nghi pod đó hoặc node của nó, tất cả cùng chậm thì nghi thứ dùng chung như DB.
+Biểu đồ cho thấy p99 tăng từ 10:05, hãy xem lúc đó có gì: một lần deploy, GC dừng lâu, hay pool hết kết nối. Tách theo pod nữa. Chỉ một pod chậm thì nghi pod đó hoặc node của nó, tất cả cùng chậm thì nghi thứ dùng chung như DB.
 
 Metric chỉ là con số gộp nên rẻ, đếm được mọi request và hợp để đặt cảnh báo.
 
-## 2. Mở một trace dài hơn 3 giây
+## 2. Tìm bước chậm bằng trace và log
 
-Lọc trace trên 3 giây trong khoảng đó, rồi tìm span dài nhất, như câu SQL hay lời gọi cổng thanh toán. Cũng có khi trace có một khoảng trống không span nào phủ, lúc ấy request đang chờ thread hoặc JVM đang GC.
+Lọc trace trên 3 giây trong khoảng đó, rồi tìm span dài nhất, như câu SQL hay lời gọi cổng thanh toán. Có khi trace có một khoảng trống không span nào phủ, lúc ấy request đang chờ thread hoặc JVM đang GC.
 
-Lấy traceId của trace này đi lọc log, sẽ thấy đúng các dòng của request đó: lần thử lại, lỗi timeout, câu SQL đã chạy. Log chi tiết nhất nhưng lưu cũng tốn nhất, nên để cuối, khi đã biết tìm gì.
+Lấy traceId của trace này đi lọc log, thấy đúng các dòng của request đó: lần thử lại, lỗi timeout, câu SQL đã chạy. Log chi tiết nhất nhưng lưu cũng tốn nhất, nên để cuối, khi đã biết tìm gì.
 
-## 3. Vì sao lại đúng 5 giây
+## 3. Chậm đúng 5 giây thường do timeout
 
 Xử lý chậm thật thì thời gian lúc 3 giây, lúc 7 giây. Lần nào cũng 5 giây thì gần như chắc có một timeout đứng sau. Nghi DNS trước: resolver Linux mặc định chờ 5 giây rồi mới hỏi lại. Sau đó mới tới timeout của HTTP client và pool.
 

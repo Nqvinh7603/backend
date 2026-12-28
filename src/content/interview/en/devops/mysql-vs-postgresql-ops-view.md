@@ -40,21 +40,21 @@ PostgreSQL spends a process on every connection and needs vacuum to clean up old
 2. Watch autovacuum and bloat.
 3. A PostgreSQL major upgrade needs a plan.
 
-## 1. Ten pods, each with a pool of 20
+## 1. Connections: PostgreSQL uses processes, MySQL uses threads
 
-That adds up to 200 connections, above the default limit of either database. On PostgreSQL they are 200 processes on the DB machine, each with its own memory, so you shrink the app pools or put PgBouncer in between to let many clients share a few connections.
+Ten pods, each with a pool of 20, add up to 200 connections, above the default limit of either database. On PostgreSQL they are 200 processes on the DB machine, each with its own memory, so you shrink the app pools or put PgBouncer in between to let many clients share a few connections.
 
 MySQL opens 200 threads inside one process, which is lighter, though each thread still needs its own buffers.
 
-## 2. Constant UPDATEs, same row count, growing disk
+## 2. Cleaning up old rows: autovacuum and purge
 
-Each UPDATE in PostgreSQL writes a new row version, and the old one (a dead tuple) stays in the table until autovacuum gets to it. If cleanup falls behind, the table bloats. Check `n_dead_tup` and `last_autovacuum` in `pg_stat_user_tables`.
+Each UPDATE in PostgreSQL writes a new row version, and the old one (a dead tuple) stays in the table until autovacuum gets to it. If cleanup falls behind, the table bloats and takes more disk. Check `n_dead_tup` and `last_autovacuum` in `pg_stat_user_tables`.
 
 MySQL updates in place and keeps the old version in the undo log. There you watch `History list length` in `SHOW ENGINE INNODB STATUS`.
 
 On both, the culprit is usually a transaction left open too long. Alert on any that run past a few minutes.
 
-## 3. Backup commands and how replicas are fed
+## 3. Logical backups and replication
 
 For a logical backup use `pg_dump` or `mysqldump --single-transaction`. Without that flag, a MySQL dump can be inconsistent between tables. For replicas, PostgreSQL usually streams WAL, so the replica must run the same major version; MySQL sends the binlog.
 

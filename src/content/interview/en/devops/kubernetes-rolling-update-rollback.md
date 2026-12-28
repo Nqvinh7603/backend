@@ -42,15 +42,15 @@ flowchart TD
 2. `maxUnavailable: 0` keeps full capacity.
 3. Kubernetes doesn't roll back by itself.
 
-## 1. Four pods going from v1 to v2
+## 1. Rolling update with `maxSurge` and `maxUnavailable`
 
-Set `maxSurge: 1, maxUnavailable: 0`. After the image changes, the new ReplicaSet starts the first v2 pod, so there are 5. Once it is ready one v1 pod is deleted, and this repeats to the end. Four pods are serving at all times, so I'd choose this for an API that needs full capacity, even though it is slower.
+With 4 v1 pods, set `maxSurge: 1, maxUnavailable: 0`. After the image changes, the new ReplicaSet starts the first v2 pod, making 5. Once it is ready one v1 pod is deleted, and this repeats to the end. Four pods are serving at all times, so I'd choose this for an API that needs full capacity, though it is slower.
 
 Both settings default to 25%, which for 4 pods means 1 extra and 1 missing: faster, but at times only 3 are left. If the cluster has no room for an extra pod, use `maxSurge: 0, maxUnavailable: 1`.
 
-## 2. The v2 image is broken and never gets ready
+## 2. Rolling back with `kubectl rollout undo`
 
-The rollout stops there and the 4 v1 pods keep serving. After `progressDeadlineSeconds` (600 seconds by default) the Deployment reports a failed rollout and does nothing more. Going back is up to a person or the pipeline:
+A broken v2 image stops the rollout, and the 4 v1 pods keep serving. After `progressDeadlineSeconds` (600 seconds by default) the Deployment only reports a failed rollout. A person or the pipeline has to roll back:
 
 ```bash
 kubectl rollout status deploy/order --timeout=5m   # the pipeline waits here
@@ -61,7 +61,7 @@ kubectl rollout undo deploy/order --to-revision=3
 
 This works because the old ReplicaSets are still around, 10 of them by default. Each pod template change creates a revision.
 
-## 3. What `undo` leaves behind
+## 3. `rollout undo` does not revert migrations
 
 `undo` restores only the pod template: image, environment variables, probes. A migration that already ran stays in the database, so the schema has to work with both the old and the new version.
 

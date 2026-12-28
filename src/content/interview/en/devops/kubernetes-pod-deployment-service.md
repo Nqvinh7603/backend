@@ -44,7 +44,7 @@ flowchart TD
 2. A Deployment keeps the count.
 3. A Service gives a stable name.
 
-## 1. Delete one `order` pod and watch
+## 1. The ReplicaSet recreates a deleted pod
 
 Run `kubectl delete pod` and a few seconds later another pod has taken its place. The ReplicaSet created by the Deployment saw one missing and started a new one. That pod has a new name and a new IP, so anyone still holding the old IP is calling nothing.
 
@@ -67,7 +67,7 @@ kubectl get endpointslices -l kubernetes.io/service-name=order
 
 An empty list means the label doesn't match, or no pod is ready yet.
 
-## 3. Letting callers in from outside
+## 3. Exposing a service with Ingress, LoadBalancer or NodePort
 
 The default type, `ClusterIP`, is reachable only from inside. For an HTTP API I'd pick Ingress or the Gateway API: one shared entrance that routes to many services by host and path.
 

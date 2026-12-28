@@ -41,7 +41,7 @@ flowchart TD
 2. No tight CPU limit.
 3. HPA needs damping.
 
-## 1. Splitting 1 GiB for the JVM
+## 1. Setting the memory limit and heap for the JVM
 
 ```yaml
 resources:
@@ -56,11 +56,11 @@ env:
 
 Setting the memory request equal to the limit means the node always has what the pod needs. A lower request packs in more pods, but the node can run out of RAM when they all get busy.
 
-## 2. Low average CPU, yet p99 jumps
+## 2. CPU limits cause throttling and raise p99
 
 The CPU limit is enforced per 100 ms window. A limit of 2 CPUs allows 200 ms of CPU in each one. Eight threads busy with requests, GC and JIT use that up in 25 ms, and the whole app waits out the other 75 ms. Drop the CPU limit or make it generous, but still declare the request.
 
-## 3. Every deploy, the HPA adds pods
+## 3. Keeping the HPA from over-scaling after a deploy
 
 The HPA's percentage is relative to the request. A new pod still busy with JIT that uses 1 CPU on a `500m` request reads as 200%, so the HPA sees overload and adds pods, and those warm up the same way.
 

@@ -41,15 +41,15 @@ flowchart TD
 2. The JVM runs as a normal user.
 3. Configure forwarded headers on both sides.
 
-## 1. A phone on a weak network uploads a photo
+## 1. Nginx handles slow clients, static files and TLS
 
-The photo trickles in over a full minute. If Tomcat is on the outside, one thread sits reading for that whole minute, and a few hundred such users take every thread. Nginx by default receives the full request before passing it on, so Tomcat is only busy during the real work.
+Uploading a photo over a weak network can take a full minute. If Tomcat is on the outside, one thread sits reading for that minute, and a few hundred users take every thread. Nginx by default receives the full request before passing it on, so Tomcat is only busy during the real work.
 
 Nginx also serves static files straight from disk without touching the JVM. The TLS certificate is set up and renewed in one place.
 
 On Linux, ports under 1024 normally need root. Nginx holds 80 and 443 while the app listens on 8080 as a normal user, so taking over the app doesn't hand over the machine.
 
-## 2. A config for two instances
+## 2. Load balancing two instances with Nginx
 
 ```nginx
 upstream app { server 127.0.0.1:8080; server 127.0.0.1:8081; }
@@ -66,7 +66,7 @@ server {
 
 The `upstream` block splits requests between ports 8080 and 8081. During a deploy you restart one port at a time while the other keeps answering.
 
-## 3. In over HTTPS, redirected to `http://`
+## 3. Fixing redirects to `http://` with `X-Forwarded-Proto`
 
 Nginx has removed TLS and calls the app over HTTP, so the app believes the user came over HTTP too. `X-Forwarded-Proto` carries the real scheme across. Spring Boot has to be told to read it with `server.forward-headers-strategy=native`; miss either side and the redirect stays wrong.
 

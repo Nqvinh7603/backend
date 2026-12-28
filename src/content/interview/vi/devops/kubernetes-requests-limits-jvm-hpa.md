@@ -41,7 +41,7 @@ flowchart TD
 2. Không đặt CPU limit chặt.
 3. HPA cần chống dao động.
 
-## 1. Chia 1 GiB cho JVM
+## 1. Đặt memory limit và heap cho JVM
 
 ```yaml
 resources:
@@ -56,13 +56,13 @@ env:
 
 Memory request đặt bằng limit để node luôn đủ chỗ. Request thấp hơn thì xếp được nhiều pod hơn, nhưng node có thể hết RAM khi các pod cùng dùng nhiều.
 
-## 2. CPU trung bình thấp mà p99 vẫn vọt
+## 2. CPU limit gây throttle, tăng p99
 
 CPU limit tính theo từng khoảng 100 ms. Limit 2 CPU nghĩa là mỗi khoảng được dùng 200 ms CPU. Tám thread cùng bận vì request, GC và JIT thì tiêu hết trong 25 ms, rồi cả app đứng chờ 75 ms. Bỏ CPU limit hoặc đặt rộng, nhưng vẫn khai request.
 
-## 3. Mỗi lần deploy, HPA lại thêm pod
+## 3. Tránh HPA thêm pod thừa khi deploy
 
-HPA tính phần trăm theo request. Pod mới còn đang JIT, dùng 1 CPU trên request `500m` là 200%, nên HPA tưởng quá tải và thêm pod, pod thêm vào lại nóng máy y như vậy.
+HPA tính phần trăm theo request. Pod mới còn đang JIT, dùng 1 CPU trên request `500m` là 200%, nên HPA tưởng quá tải và thêm pod, pod thêm vào cũng tốn CPU như vậy.
 
 Trước hết đặt request sát mức dùng lúc ổn định, rồi thêm stabilization window để HPA chờ. Vẫn dao động thì co giãn theo số request/giây mỗi pod, hoặc theo độ trễ hàng đợi với worker.
 

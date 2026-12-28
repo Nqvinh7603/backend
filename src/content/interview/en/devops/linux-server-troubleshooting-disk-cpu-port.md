@@ -42,7 +42,7 @@ flowchart TD
 2. Compare load with the core count (`nproc`).
 3. Find the PID before acting.
 
-## 1. `df -h` shows `/` at 100%
+## 1. Finding what fills the disk with `df`, `du` and `lsof`
 
 With no space left the DB can't write, the app can't log, and errors show up in places that look unrelated. That is why the disk comes first. These four commands go from the partition down to whatever is taking the space:
 
@@ -55,13 +55,13 @@ sudo lsof +L1                            # deleted files still open
 
 If you deleted a 5 GB log and `df` didn't move, run the last one. The space isn't returned while a process holds the file open, so restart that process.
 
-## 2. Is a load of 8 high?
+## 2. Reading load average against the core count
 
-It depends on the cores. Load average counts processes that are running, waiting for CPU or waiting on disk, so 8 is overload on a 2-core box and just about full on 8 cores.
+Whether a load of 8 is high depends on the cores. Load average counts processes that are running, waiting for CPU or waiting on disk, so 8 is overload on a 2-core box and just about full on 8 cores.
 
 Open `top` and press `P` to sort by CPU or `M` by memory. If the CPU is idle but `wa` is high, the machine is waiting on the disk and more cores won't help. If `available` in `free -h` is near 0 you are short of RAM; `dmesg | grep -i oom` tells you whether the kernel has already killed something.
 
-## 3. The app won't start: `Address already in use`
+## 3. Finding the process behind `Address already in use`
 
 Usually the old copy is still running, or another service took the port.
 

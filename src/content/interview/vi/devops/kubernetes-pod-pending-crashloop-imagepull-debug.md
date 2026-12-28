@@ -39,7 +39,7 @@ Trạng thái cho biết pod hỏng ở bước nào: chưa có node, chưa kéo
 2. Crash thì xem log lần trước.
 3. Đọc exit code.
 
-## 1. Bốn lệnh, từ trạng thái tới stack trace
+## 1. Bốn lệnh kubectl để tìm nguyên nhân pod lỗi
 
 Cột STATUS của lệnh đầu cho biết pod kẹt ở đâu và nên đọc gì tiếp.
 
@@ -52,13 +52,13 @@ kubectl get events -n shop --sort-by=.lastTimestamp
 
 Pod chưa chạy lần nào (`Pending`, `ImagePullBackOff`) thì không có log, phải đọc Events. Pod chạy rồi chết thì cần `--previous`, vì container hiện tại vừa khởi động lại, log gần như trống.
 
-## 2. Kẹt trước khi container chạy
+## 2. Cách sửa `Pending` và `ImagePullBackOff`
 
 `Pending` kèm `FailedScheduling` nghĩa là chưa node nào nhận pod. Dòng event ghi luôn lý do: thiếu CPU hay memory thì giảm `requests` hoặc thêm node, còn lại thì kiểm tra PVC và taint.
 
 `ImagePullBackOff` thì xem tag đó có trên registry không. Tag đúng mà registry là private thì pod đang thiếu `imagePullSecrets`.
 
-## 3. Chạy lên rồi chết, lặp lại
+## 3. Nguyên nhân thường gặp của `CrashLoopBackOff`
 
 Ở `CrashLoopBackOff`, Kubernetes đang chờ để khởi động lại, mỗi lần chết chờ lâu hơn, tối đa 5 phút. Lỗi nằm ở app hoặc cấu hình. Với Spring Boot, hay gặp:
 

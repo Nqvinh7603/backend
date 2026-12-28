@@ -41,19 +41,19 @@ flowchart TD
 2. Tail reliably keeps failed traces.
 3. Async flows must carry `traceparent`.
 
-## 1. The first service chooses before anything has happened
+## 1. Head sampling decides at the first service
 
 With head sampling, the first service to receive the request decides on the spot whether to keep the trace and writes a flag into `traceparent`. Later services follow it, so a kept trace has all its spans.
 
 Spring Boot keeps 10% by default, so out of ten failed requests, nine on average have no trace to look at. The OpenTelemetry Java agent keeps 100% by default.
 
-## 2. The Collector waits 30 seconds, then chooses
+## 2. Tail sampling decides at the Collector
 
 Tail sampling sends every span to the Collector. It holds them in memory until `decision_wait` is over and then judges: traces that failed, ran slow or belong to a critical flow are kept, plus a few percent of the others.
 
 All spans of a trace must reach the same Collector, so you need a layer in front that balances by trace id. With low traffic, skip all this, keep 100% and delete after a few days.
 
-## 3. The trace breaks at Kafka
+## 3. Passing `traceparent` through Kafka and an outbox
 
 An HTTP client adds `traceparent` for you, but with a Kafka message something has to put it in the headers. The consumer reads the header and creates a child span.
 
