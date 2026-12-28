@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Entity tables get standard columns `created_*`, `updated_*`, `version`, optionally `deleted_at` for **soft delete**; but don't apply them blindly. **Triggers** are only for small, pure-data jobs.
+Editable tables get `created_*`, `updated_*` and `version`; add `deleted_at` for soft delete only when rows must be restorable. Keep triggers to small jobs that stay inside the DB.
 
 ```mermaid
 flowchart TD
@@ -41,34 +41,27 @@ flowchart TD
 2. A ledger is append-only.
 3. Triggers never call outside systems.
 
-## 1. What does soft delete cost?
+## 1. A soft-deleted row still holds its unique value
 
-Like moving files to the recycle bin: you can restore them, but the bin still takes space and still clashes on names.
+A customer deletes their account, signs up the next day with the same email, and gets a unique violation. The delete only wrote a time into `deleted_at`, so the old row is still there, holding the email. Drop the plain `UNIQUE` on the email column and use a unique index that covers only the rows not yet deleted:
 
 ```sql
 ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
 CREATE UNIQUE INDEX uq_customer_email ON customer(email) WHERE deleted_at IS NULL;
 ```
 
-- Without the conditional unique, a user who deletes their account can't sign up again with the same email.
-- **Every query** must remember `deleted_at IS NULL` (Hibernate has `@SoftDelete`).
-- A "really delete" requirement (GDPR) isn't met by soft delete.
+From then on every query has to filter on `deleted_at IS NULL`. Hibernate adds the filter for entities marked `@SoftDelete`; in hand-written SQL you have to remember it yourself. A GDPR request for real erasure isn't met by soft delete.
 
-## 2. How is a ledger table different?
+## 2. A ledger table only takes INSERTs, and mistakes get a reversing entry
 
-Mistakes get **a reversing entry**, never an edit. Drop `updated_*` and `version`; block edits with permissions: `REVOKE UPDATE, DELETE` from the app's user.
+If 500,000 was posted by mistake, add an entry of −500,000 and then post the correct one. No row is ever edited, so the table can do without `updated_*` and `version`. Enforce it with permissions: `REVOKE UPDATE, DELETE` from the app's user.
 
-## 3. What do triggers give and cost?
+## 3. Triggers suit `updated_at` and audit tables
 
-| Gain | Cost |
-|---|---|
-| Nobody can bypass them, not even manual scripts | logic hidden from code review |
-| Good for `updated_at`, audit tables | slower writes, hard to test and debug |
-
-For events to outside systems use an **outbox** or **CDC**, not triggers.
+A trigger fires even when someone changes data with a manual script, which makes it a good place to set `updated_at` or copy old values to an audit table. In return every write gets slower, and the logic sits outside the application code, where it is hard to review and test. For events going to other systems, use an outbox or CDC.
 
 ## Follow-up questions
 
-- **`updated_at` in the app or a trigger?** The app (`@LastModifiedDate`) is readable but manual scripts skip it; a trigger is always right but hidden.
-- **What does serious auditing need?** Who changed what, old and new values: a history table or Hibernate Envers.
-- **Trap:** "Soft delete is a safe default for every table." It's easy to forget the filter and leak "deleted" data.
+- **Set `updated_at` in the app or in a trigger?** The app (`@LastModifiedDate`) is easy to read but manual scripts skip it; a trigger always runs but is easy to miss.
+- **What if you need to know who changed what?** Store the editor and the old and new values in a history table, or use Hibernate Envers.
+- **Trap:** Adding `deleted_at` to every table out of habit. One query that forgets the filter puts deleted customer data back on the screen.

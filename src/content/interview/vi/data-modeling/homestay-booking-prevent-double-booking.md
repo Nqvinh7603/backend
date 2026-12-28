@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai mô hình: **mỗi phòng mỗi đêm một dòng**, giữ chỗ bằng **`UPDATE` có điều kiện**; hoặc **khoảng ngày** kèm constraint chặn giao nhau (PostgreSQL). Quyết định cuối cùng **luôn ở database**.
+Hoặc mỗi phòng mỗi đêm một dòng, giữ bằng `UPDATE` có điều kiện; hoặc lưu khoảng ngày kèm constraint chặn giao nhau (PostgreSQL). Database luôn quyết định cuối cùng.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Khoảng ngày nửa mở.
 3. Elasticsearch chỉ lọc ứng viên.
 
-## 1. Mỗi đêm một dòng chạy ra sao?
+## 1. Giữ phòng bằng UPDATE trên bảng `room_day`
 
-Giống bảng đặt sân bóng: mỗi ô là một sân một khung giờ; ai gạch ô trước thì người sau thấy ô đã gạch.
+Hai khách cùng đặt một phòng, nhận ngày 20/12 và trả ngày 23/12. Bảng `room_day` có ba dòng cho các đêm 20, 21, 22, và cả hai request cùng chạy câu này:
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
@@ -52,9 +52,11 @@ WHERE room_id = :r AND day >= :checkin AND day < :checkout
 -- số dòng cập nhật phải = số đêm, nếu không: ROLLBACK
 ```
 
-Người đến sau **chờ khoá dòng**, rồi thấy `status` đã là `BOOKED`, cập nhật thiếu dòng nên rollback. Không cần `SELECT` trước.
+Request đến trước khoá và cập nhật đủ ba dòng. Request đến sau chờ khoá, tới lượt thì `status` đã là `BOOKED`, nên cập nhật 0 dòng và rollback. Nếu một đêm đã bị đặt thì số dòng là hai, cũng rollback.
 
-## 2. Mô hình khoảng ngày chạy ra sao?
+## 2. Exclusion constraint chặn hai khoảng ngày giao nhau
+
+Cách này lưu mỗi booking một dòng. PostgreSQL từ chối booking giao ngày với booking khác của cùng phòng, kể cả khi hai lệnh insert chạy đồng thời:
 
 ```sql
 ALTER TABLE booking ADD CONSTRAINT no_overlap
@@ -62,16 +64,16 @@ ALTER TABLE booking ADD CONSTRAINT no_overlap
   WHERE (status <> 'CANCELLED');
 ```
 
-DB tự chặn hai khoảng giao nhau, kể cả khi đặt đồng thời (cần extension `btree_gist`). MySQL không có: lock dòng phòng bằng `SELECT ... FOR UPDATE` rồi kiểm giao nhau.
+Constraint này cần extension `btree_gist`. MySQL không có, nên phải khoá dòng của phòng bằng `SELECT ... FOR UPDATE` rồi mới kiểm và insert.
 
-## 3. Chọn mô hình nào?
+## 3. Chọn `room_day` khi giá đổi theo từng đêm
 
-- **Mỗi đêm một dòng**: dễ có giá, trạng thái theo ngày và lịch tháng; cần job sinh dòng trước.
-- **Khoảng ngày**: một dòng mỗi booking, gọn hơn, nhưng chỉ có ở PostgreSQL.
-- Elasticsearch lọc ứng viên (vị trí, giá) nhưng trễ vài giây, không quyết định được phòng trống.
+Homestay thường có giá cuối tuần riêng, nên mỗi đêm một dòng tiện hơn vì giá và trạng thái nằm ngay trên đó. Đổi lại phải có job sinh sẵn dòng. Nếu giá không đổi theo ngày và bạn dùng PostgreSQL thì khoảng ngày gọn hơn.
+
+Elasticsearch lọc được theo vị trí, giá nhưng trễ vài giây, nên lúc đặt vẫn phải qua database.
 
 ## Câu hỏi nối tiếp
 
-- **Trả phòng và nhận phòng cùng ngày có bị coi là trùng?** Không, nếu dùng khoảng nửa mở `[checkin, checkout)`.
-- **Giữ chỗ trong lúc thanh toán?** Trạng thái `HELD` có `expires_at` và job giải phóng.
-- **Bẫy:** `SELECT` kiểm trống rồi `INSERT`: hai request cùng thấy trống và cùng đặt được.
+- **Trả phòng và nhận phòng cùng ngày có bị trùng không?** Không, vì khoảng nửa mở `[checkin, checkout)` không tính ngày trả.
+- **Giữ phòng lúc chờ thanh toán thế nào?** Trạng thái `HELD` kèm `expires_at`, có job nhả phòng quá hạn.
+- **Bẫy:** `SELECT` thấy phòng trống rồi mới `INSERT`. Hai request cùng `SELECT` trước khi ai kịp `INSERT` thì cả hai khách đều đặt được.

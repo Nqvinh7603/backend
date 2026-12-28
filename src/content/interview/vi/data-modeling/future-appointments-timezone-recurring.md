@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lịch hẹn tương lai lưu **giờ địa phương + zone IANA** (như `America/New_York`) làm nguồn sự thật, **không phải instant**, vì luật múi giờ có thể đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn**.
+Lưu giờ địa phương kèm zone IANA (như `America/New_York`) làm nguồn sự thật, vì luật múi giờ có thể đổi trước ngày hẹn. Instant chỉ là cột tính sẵn.
 
 ```mermaid
 flowchart TD
@@ -42,11 +42,11 @@ flowchart TD
 2. Không lưu offset cố định.
 3. Lịch lặp lưu luật, sinh buổi.
 
-## 1. Vì sao không cứ lưu UTC?
+## 1. Lưu UTC làm lịch hẹn lệch khi luật múi giờ đổi
 
-Giống hẹn "9 giờ sáng ở quán quen": dù đồng hồ thành phố có đổi giờ mùa hè, bạn vẫn đến lúc 9 giờ theo đồng hồ treo tường.
+9:00 ngày 10/3/2027 ở New York, tính theo luật hiện tại, là 14:00 UTC. Giả sử bạn chỉ lưu 14:00 UTC, rồi Mỹ đổi luật và New York dùng `-04:00` vào hôm đó. Ứng dụng sẽ hiện 10:00, trong khi khách vẫn tới lúc 9:00.
 
-Nếu đổi 9:00 New York sang UTC ngay lúc đặt, rồi nước đó đổi luật giờ mùa hè (DST), lịch sẽ lệch một giờ. Với chuyện **đã xảy ra** thì UTC đúng; với lịch **tương lai theo giờ đồng hồ** thì sai.
+Vì vậy bảng giữ đúng thứ khách đã chọn, còn `start_at` tính ra từ đó:
 
 ```sql
 CREATE TABLE appointment (
@@ -56,20 +56,22 @@ CREATE TABLE appointment (
   rrule       text);                  -- 'FREQ=WEEKLY;BYDAY=MO'
 ```
 
-## 2. Những ca khó là gì?
+Việc đã xảy ra, như giờ tạo đơn, thì lưu UTC là đúng.
 
-- **Offset cố định** (`-05:00`) sai cho lịch lặp: cùng 9:00 nhưng mùa đông `-05:00`, mùa hè `-04:00`.
-- **Giờ không tồn tại** khi nhảy DST (02:30): có chính sách rõ, ví dụ dời sau.
-- **Cập nhật dữ liệu múi giờ** (tzdata): job tính lại `start_at` cho mọi lịch tương lai.
+## 2. Offset cố định, giờ bị bỏ qua và tzdata mới
 
-## 3. Sự kiện lặp lại lưu thế nào?
+New York dùng `-05:00` mùa đông và `-04:00` mùa hè (DST). Lịch 9:00 hằng tuần mà lưu kèm `-05:00` thì sang mùa hè sẽ lệch một giờ.
 
-- Lưu **luật** (local + zone + RRULE).
-- Sinh các buổi trong **cửa sổ** 90 ngày tới thành dòng có `start_at`.
-- Huỷ một buổi: lưu thành dòng ngoại lệ riêng.
+Đêm chuyển sang giờ mùa hè, đồng hồ nhảy từ 02:00 lên 03:00 nên 02:30 không tồn tại. Chọn sẵn quy tắc, ví dụ dời ra sau một giờ. Khi cập nhật tzdata, chạy job tính lại `start_at` cho lịch tương lai.
+
+## 3. Sự kiện lặp lại lưu RRULE và sinh trước 90 ngày
+
+Lịch họp hằng tuần có thể không có ngày kết thúc, nên lưu luật lặp: giờ địa phương, zone và RRULE. Một job sinh các buổi trong 90 ngày tới, mỗi buổi một dòng có `start_at`.
+
+Khách huỷ một buổi thì lưu một dòng ngoại lệ cho ngày đó.
 
 ## Câu hỏi nối tiếp
 
-- **API trả gì?** Cả giờ địa phương + zone (hiển thị đúng ý người đặt) và instant (để đếm ngược).
-- **Ngày sinh thì sao?** `LocalDate`, không có giờ cũng không có zone.
-- **Bẫy:** "Cứ lưu UTC là xong." Đúng cho quá khứ, sai cho lịch tương lai theo giờ địa phương.
+- **API trả gì?** Giờ địa phương kèm zone để hiển thị, và instant để đếm ngược.
+- **Ngày sinh lưu thế nào?** `LocalDate`, không có giờ và không có zone.
+- **Bẫy:** Áp quy tắc "luôn lưu UTC" cho cả lịch tương lai. Lịch hẹn sẽ sai giờ khi luật múi giờ đổi.

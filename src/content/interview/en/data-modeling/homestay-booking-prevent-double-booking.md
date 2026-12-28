@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Two models: **one row per room per night**, held with a **conditional `UPDATE`**; or **date ranges** with a constraint that blocks overlaps (PostgreSQL). The final decision **always lives in the database**.
+Either one row per room per night, held with a conditional `UPDATE`, or date ranges with a constraint that blocks overlaps (PostgreSQL). The database always makes the final decision.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Half-open date ranges.
 3. Elasticsearch only filters candidates.
 
-## 1. How does one row per night work?
+## 1. Holding a room with an UPDATE on `room_day`
 
-Like a football-pitch booking sheet: each cell is one pitch in one time slot; whoever crosses it out first wins, and the next person sees it taken.
+Two guests book the same room, checking in on December 20 and out on December 23. The `room_day` table has three rows, for the nights of the 20th, 21st and 22nd, and both requests run this:
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
@@ -52,9 +52,11 @@ WHERE room_id = :r AND day >= :checkin AND day < :checkout
 -- updated rows must equal the number of nights, else ROLLBACK
 ```
 
-The later request **waits for the row lock**, then sees `status` is already `BOOKED`, updates too few rows and rolls back. No `SELECT` needed first.
+The first request locks and updates all three rows. The second waits for the lock, finds `status` already `BOOKED` when its turn comes, updates 0 rows and rolls back. If just one night was already taken, the count is two and it rolls back as well.
 
-## 2. How does the date-range model work?
+## 2. An exclusion constraint blocks overlapping date ranges
+
+This model stores one row per booking. PostgreSQL rejects any booking that overlaps an existing one for the same room, even when two inserts run at the same time:
 
 ```sql
 ALTER TABLE booking ADD CONSTRAINT no_overlap
@@ -62,16 +64,16 @@ ALTER TABLE booking ADD CONSTRAINT no_overlap
   WHERE (status <> 'CANCELLED');
 ```
 
-The DB itself blocks two overlapping ranges, even when booked concurrently (needs the `btree_gist` extension). MySQL lacks this: lock the room row with `SELECT ... FOR UPDATE` and then check for overlap.
+The constraint needs the `btree_gist` extension. MySQL has no such constraint, so you lock the room's row with `SELECT ... FOR UPDATE`, then check for overlap and insert.
 
-## 3. Which model do you choose?
+## 3. Choose `room_day` when prices change by night
 
-- **One row per night**: easy per-day prices, statuses and month calendars; needs a job to pre-create rows.
-- **Date ranges**: one row per booking, more compact, but PostgreSQL only.
-- Elasticsearch filters candidates (location, price) but lags by seconds, so it can't decide availability.
+Homestays often have separate weekend prices, so one row per night is more convenient because price and status sit right on it. In return you need a job that creates the rows ahead of time. If prices don't vary by date and you are on PostgreSQL, date ranges are more compact.
+
+Elasticsearch can filter by location and price but runs a few seconds behind, so the booking itself still has to go through the database.
 
 ## Follow-up questions
 
-- **Is checking out and checking in on the same day an overlap?** No, if you use half-open ranges `[checkin, checkout)`.
-- **Holding a room during payment?** A `HELD` status with `expires_at` and a release job.
-- **Trap:** `SELECT` to check availability, then `INSERT`: two requests both see it free and both book.
+- **Do a check-out and a new check-in on the same day clash?** No, because the half-open range `[checkin, checkout)` leaves out the check-out day.
+- **How do you hold a room while waiting for payment?** Use a `HELD` status with `expires_at`, and a job that releases expired holds.
+- **Trap:** Running `SELECT`, seeing the room free, then `INSERT`. When two requests both `SELECT` before either one inserts, both guests get a confirmation.

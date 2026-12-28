@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bảng entity có bộ cột chuẩn `created_*`, `updated_*`, `version`, tuỳ chọn `deleted_at` để **xoá mềm**; nhưng đừng áp máy móc. **Trigger** chỉ cho việc nhỏ, thuần dữ liệu.
+Bảng sửa được có `created_*`, `updated_*`, `version`; cần khôi phục thì thêm `deleted_at` để xoá mềm. Trigger chỉ dùng cho việc nhỏ nằm trọn trong DB.
 
 ```mermaid
 flowchart TD
@@ -41,34 +41,27 @@ flowchart TD
 2. Sổ cái chỉ thêm, không sửa.
 3. Trigger không gọi hệ thống ngoài.
 
-## 1. Xoá mềm tốn gì?
+## 1. Dòng soft delete vẫn chiếm giá trị unique
 
-Giống chuyển đồ vào thùng rác trên máy tính: còn khôi phục được, nhưng thùng rác vẫn chiếm chỗ và vẫn trùng tên.
+Khách xoá tài khoản rồi hôm sau đăng ký lại bằng đúng email cũ, và nhận lỗi trùng unique. Lệnh xoá chỉ ghi giờ vào `deleted_at`, dòng cũ vẫn còn và vẫn giữ email. Bỏ `UNIQUE` thường trên cột email, thay bằng unique index chỉ tính dòng chưa xoá:
 
 ```sql
 ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
 CREATE UNIQUE INDEX uq_customer_email ON customer(email) WHERE deleted_at IS NULL;
 ```
 
-- Không có unique có điều kiện thì user xoá rồi đăng ký lại cùng email sẽ lỗi trùng.
-- **Mọi truy vấn** phải nhớ lọc `deleted_at IS NULL` (Hibernate có `@SoftDelete`).
-- Yêu cầu "xoá thật" (GDPR) thì xoá mềm không đủ.
+Từ đó mọi câu query đều phải lọc `deleted_at IS NULL`. Hibernate tự thêm điều kiện này nếu entity có `@SoftDelete`, SQL viết tay thì phải tự nhớ. Yêu cầu xoá hẳn theo GDPR thì xoá mềm không đáp ứng được.
 
-## 2. Bảng sổ cái khác gì?
+## 2. Bảng sổ cái chỉ INSERT, sai thì ghi bút toán đảo
 
-Sai thì **ghi bút toán đảo**, không sửa. Bỏ `updated_*`, `version`; chặn sửa bằng quyền: `REVOKE UPDATE, DELETE` khỏi user của ứng dụng.
+Ghi nhầm 500.000 đồng thì thêm một bút toán −500.000, rồi ghi bút toán đúng. Không dòng nào bị sửa nên bảng bỏ được `updated_*` và `version`. Chặn bằng quyền: `REVOKE UPDATE, DELETE` khỏi user của ứng dụng.
 
-## 3. Trigger được và mất gì?
+## 3. Trigger hợp với `updated_at` và bảng audit
 
-| Được | Mất |
-|---|---|
-| Không ai ghi lách được, kể cả script tay | logic ẩn khỏi code review |
-| Hợp cho `updated_at`, bảng audit | ghi chậm hơn, khó test, khó debug |
-
-Event ra hệ thống ngoài thì dùng **outbox** hoặc **CDC**, không dùng trigger.
+Trigger chạy cả khi có người sửa bằng script tay, nên hợp để ghi `updated_at` hoặc chép giá trị cũ sang bảng audit. Đổi lại, mỗi lệnh ghi chậm hơn, và logic nằm ngoài code ứng dụng nên khó review, khó test. Event gửi ra hệ thống khác thì dùng outbox hoặc CDC.
 
 ## Câu hỏi nối tiếp
 
-- **`updated_at` đặt ở app hay trigger?** App (`@LastModifiedDate`) dễ đọc nhưng script tay bỏ qua; trigger luôn đúng nhưng ẩn.
-- **Audit nghiêm túc cần gì?** Ai đổi gì, giá trị cũ/mới: bảng history hoặc Hibernate Envers.
-- **Bẫy:** "Xoá mềm là mặc định an toàn cho mọi bảng." Rất dễ quên lọc và lộ dữ liệu "đã xoá".
+- **`updated_at` đặt ở app hay trigger?** App (`@LastModifiedDate`) dễ đọc nhưng script tay bỏ qua; trigger luôn chạy nhưng khó thấy.
+- **Muốn biết ai đổi gì?** Lưu người sửa, giá trị cũ và mới vào bảng history, hoặc dùng Hibernate Envers.
+- **Bẫy:** Thêm `deleted_at` cho mọi bảng theo thói quen. Chỉ cần một câu query quên lọc là dữ liệu khách đã xoá hiện lại trên màn hình.

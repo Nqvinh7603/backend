@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Three tables, **account**, **ledger_transaction**, **ledger_entry**; each transaction has at least 2 signed entries that **sum to 0**. Entries are **append-only**; mistakes get a **reversing transaction**.
+Three tables: `account`, `ledger_transaction`, `ledger_entry`. Every transaction has at least two signed entries that add up to 0. Entries are added, never edited.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Balance = sum of entries.
 3. Fix mistakes with a reversing transaction.
 
-## 1. What is double entry?
+## 1. Every transaction writes at least two entries that sum to 0
 
-Like moving money between two pockets: one pocket loses 100, the other gains 100, the total stays the same. Money never appears or vanishes.
+A customer prepays 1,000,000 through a payment gateway. The gateway is holding that money for you, and you owe the customer the service. The ledger records both sides in one transaction:
 
 ```sql
 ledger_transaction(id, type, external_ref UNIQUE, created_at)
@@ -55,20 +55,22 @@ ledger_entry(id, transaction_id, account_id, amount NUMERIC(19,4), currency)
 --   -1,000,000 "customer prepayments"   → sum = 0
 ```
 
-## 2. Why never edit an entry?
+If the sum isn't 0, one side is missing or wrong.
 
-- The ledger is **the audit history**: editing or deleting in place erases the trail.
-- Wrong amount: write a **reversing** transaction, then the correct one.
-- Enforce it with permissions: the app's user has no `UPDATE` or `DELETE`.
+## 2. Correct a wrong entry with a reversing transaction
 
-## 3. How do you keep it correct?
+Say the transaction above should have been 900,000. You post a reversal with −1,000,000 and +1,000,000 that cancels the wrong one, then post a new transaction for 900,000. An auditor can see all three.
 
-- **Sum to 0**: PostgreSQL checks at commit with a deferred constraint trigger (`DEFERRABLE`); MySQL checks in code plus a reconciliation job.
-- **`external_ref` unique**: a repeated payment-gateway callback doesn't post twice.
-- Money uses `NUMERIC`/`BigDecimal`, never `double`.
+An in-place `UPDATE` or `DELETE` would erase that trail, so the app's user gets neither permission on the entry table.
+
+## 3. The database checks the zero sum and blocks repeated callbacks
+
+PostgreSQL checks the sum at commit with a constraint trigger declared `DEFERRABLE INITIALLY DEFERRED`, because halfway through the transaction only one side is written and the sum can't be 0 yet. MySQL can't defer the check like that, so do it in code and add a reconciliation job.
+
+A payment gateway may send the same callback several times. With `external_ref` unique, the second one is rejected and the money isn't posted twice. Store amounts as `NUMERIC` and `BigDecimal`; `double` has rounding errors.
 
 ## Follow-up questions
 
-- **Store a balance column?** Only when measured as needed: it creates a hot row locked on every write.
-- **Audit log vs ledger?** An audit log records change history; the ledger is the source of truth for money.
-- **Trap:** "Updating a `balance` column directly is enough." Without entries you can't reconcile or explain the balance.
+- **Should you store a balance column?** Only when you've measured that summing entries is too slow. It creates a hot row that every write has to lock.
+- **How does an audit log differ from a ledger?** An audit log records who changed what; the ledger is the source of truth for money.
+- **Trap:** Keeping only a `balance` column and adding to it directly. When a customer asks why their balance is off by 50,000, you have no data to answer with.

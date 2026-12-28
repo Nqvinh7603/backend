@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**JSON** fits **sparse** attributes that differ by record type and are read with the whole record. Any field used in `WHERE`, JOINs, sorting or needing a constraint **becomes a real column or table**.
+A JSON column fits sparse attributes that differ by record type and are read with the whole record. A field used for filtering, JOINs, sorting or a constraint belongs in a real column.
 
 ```mermaid
 flowchart TD
@@ -41,13 +41,15 @@ flowchart TD
 2. Filtered or sorted often: make it a column.
 3. Adding a column is no longer expensive.
 
-## 1. When does JSON fit?
+## 1. A `jsonb` column for attributes that vary by product type
 
-Like the "notes" box on a form: everyone writes something different and you only read it when opening the file. Once people keep asking "filter by this field", it deserves its own box.
+The `product` table holds both phones and shirts. Phones have `ram` and shirts have `size`; give each its own column and most values are `NULL`. They are only read with the whole product, so put them in `attrs jsonb`.
 
-Example: phones have `ram`, shirts have `size`; put them in `attrs jsonb` instead of hundreds of empty columns.
+On PostgreSQL avoid the `json` type, because it stores the raw text and has to parse it again on every read.
 
-## 2. How do you move from JSON to a column?
+## 2. Moving `brand` from JSON to an indexed generated column
+
+Then the list page needs to filter by `brand`. The DB doesn't index any JSON key by itself, so that filter scans the whole table. For an occasional filter, an expression index is enough. Once `brand` is a main condition, move it to a column and index that column:
 
 ```sql
 -- filtered sometimes: an expression index
@@ -57,18 +59,14 @@ ALTER TABLE product ADD COLUMN brand text
   GENERATED ALWAYS AS (attrs->>'brand') STORED;   -- PostgreSQL rewrites the table under an exclusive lock
 ```
 
-PostgreSQL uses **`jsonb`** (binary, indexable), not `json`. The DB **doesn't auto-index** keys inside JSON.
+This `ALTER` locks the table for the whole rewrite. On a large table, add a plain nullable column, which is near-instant in MySQL 8 and PostgreSQL 11+, then fill it in batches.
 
-## 3. What does JSON cost?
+## 3. JSON lacks constraints and statistics per key
 
-- No types, no `NOT NULL`, no FKs per field; a misspelled key goes unnoticed.
-- The DB has no statistics inside JSON, so query estimates are poor.
-- Changing one field rewrites the whole value.
-
-The old reason "use JSON to avoid `ALTER TABLE`" is outdated: adding a nullable column is near-instant in MySQL 8 and PostgreSQL 11+.
+Write `"brnad"` by mistake and the DB accepts it, because JSON keys have no type, `NOT NULL` or foreign key. The DB also has no statistics per key unless there is an expression index, so it can misjudge row counts and pick a poor plan. In PostgreSQL, changing one key rewrites the whole JSON value.
 
 ## Follow-up questions
 
-- **Where do you validate JSON structure?** In the app (JSON Schema) or with a `CHECK` in the DB.
-- **How do you know a field should become a column?** When it keeps showing up in the slow-query log.
-- **Trap:** "We have `jsonb`, so no need to normalize." JSON suits sparse parts; it doesn't replace a relational model.
+- **Where do you validate JSON structure?** In the app with JSON Schema, or with a `CHECK` in the DB.
+- **When should a key become a column?** When it keeps showing up in the slow-query log.
+- **Trap:** Skipping table design because you have `jsonb`. If an order points to its customer through an id inside JSON, no foreign key keeps that id valid.

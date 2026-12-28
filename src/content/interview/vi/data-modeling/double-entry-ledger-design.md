@@ -26,7 +26,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba bảng **account**, **ledger_transaction**, **ledger_entry**; mỗi giao dịch có ít nhất 2 bút toán có dấu, **tổng bằng 0**. Bút toán **chỉ thêm**; sai thì ghi **giao dịch đảo**.
+Ba bảng `account`, `ledger_transaction`, `ledger_entry`. Mỗi giao dịch có ít nhất hai bút toán có dấu, cộng lại bằng 0. Bút toán chỉ thêm, không sửa.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Số dư = tổng bút toán.
 3. Sửa sai bằng giao dịch đảo.
 
-## 1. Ghi kép là gì?
+## 1. Mỗi giao dịch ghi ít nhất hai bút toán có tổng bằng 0
 
-Giống chuyển tiền giữa hai túi áo: túi này bớt 100 thì túi kia thêm 100, tổng không đổi. Tiền không tự sinh ra hay mất đi.
+Khách trả trước 1.000.000 đồng qua cổng thanh toán. Cổng đang giữ hộ bạn số tiền đó, còn bạn nợ khách phần dịch vụ. Sổ cái ghi cả hai vế trong một giao dịch:
 
 ```sql
 ledger_transaction(id, type, external_ref UNIQUE, created_at)
@@ -55,20 +55,22 @@ ledger_entry(id, transaction_id, account_id, amount NUMERIC(19,4), currency)
 --   -1.000.000 "tiền khách trả trước"   → tổng = 0
 ```
 
-## 2. Vì sao không sửa bút toán?
+Tổng khác 0 nghĩa là ghi thiếu hoặc sai một vế.
 
-- Sổ cái là **lịch sử kiểm toán**: sửa hay xoá tại chỗ làm mất dấu vết.
-- Sai số tiền: ghi giao dịch **đảo** bù lại, rồi ghi giao dịch đúng.
-- Chặn bằng quyền: user của ứng dụng không có `UPDATE`, `DELETE`.
+## 2. Sửa bút toán sai bằng giao dịch đảo
 
-## 3. Giữ đúng thế nào?
+Giả sử giao dịch trên đáng ra là 900.000. Bạn ghi một giao dịch đảo với −1.000.000 và +1.000.000 để bù hết giao dịch sai, rồi ghi giao dịch mới 900.000. Kiểm toán thấy đủ cả ba lần ghi.
 
-- **Tổng bằng 0**: PostgreSQL kiểm lúc commit bằng constraint trigger hoãn (`DEFERRABLE`); MySQL kiểm trong code kèm job đối soát.
-- **`external_ref` unique**: callback cổng thanh toán lặp lại không ghi hai lần.
-- Tiền dùng `NUMERIC`/`BigDecimal`, không bao giờ `double`.
+`UPDATE` hay `DELETE` tại chỗ thì mất dấu vết đó. Vì vậy đừng cấp hai quyền này cho user của ứng dụng.
+
+## 3. Database kiểm tổng bằng 0 và chặn callback lặp
+
+PostgreSQL kiểm tổng lúc commit bằng constraint trigger khai `DEFERRABLE INITIALLY DEFERRED`, vì mới ghi một vế thì tổng chưa bằng 0. MySQL không hoãn được, nên kiểm trong code và thêm job đối soát.
+
+Cổng thanh toán có thể gửi lặp một callback; `external_ref` unique từ chối lần thứ hai. Số tiền lưu bằng `NUMERIC` và `BigDecimal`; `double` có sai số làm tròn.
 
 ## Câu hỏi nối tiếp
 
-- **Có lưu sẵn cột số dư?** Chỉ khi đo thấy cần: nó tạo dòng nóng phải khoá mỗi lần ghi.
-- **Audit log khác sổ cái?** Audit ghi lịch sử thay đổi; sổ cái là nguồn sự thật về tiền.
-- **Bẫy:** "Cột `balance` cập nhật trực tiếp là đủ." Không có bút toán thì không đối soát và không giải thích được số dư.
+- **Có nên lưu sẵn cột số dư?** Chỉ khi đo thấy cộng bút toán quá chậm. Cột đó tạo ra dòng nóng, mỗi lần ghi đều phải khoá.
+- **Audit log khác sổ cái thế nào?** Audit log ghi ai đã đổi gì; sổ cái là nguồn sự thật về tiền.
+- **Bẫy:** Chỉ có cột `balance` rồi cộng trừ thẳng vào đó. Khi khách hỏi vì sao số dư lệch 50.000, bạn không có dữ liệu nào để trả lời.

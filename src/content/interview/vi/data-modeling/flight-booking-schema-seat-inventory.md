@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Tồn ghế có hai cách: **counter theo hạng** (bán quá số ghế được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được). Hãng bay thường **kết hợp** hai cách.
+Bán vé bằng bộ đếm theo hạng (counter) thì overbook được. Lưu từng ghế thì khách chọn được chỗ. Hãng bay thường bán theo counter, tới check-in mới gán ghế.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Kiểm và trừ trong một `UPDATE`.
 3. Giờ bay lưu instant.
 
-## 1. Overbooking là gì, viết đúng thế nào?
+## 1. Overbooking bằng UPDATE có điều kiện `sell_limit`
 
-Giống nhà hàng nhận đặt 105 bàn cho 100 bàn vì biết vài khách sẽ không đến. Giới hạn bán `sell_limit` lớn hơn số ghế thật; đặt `q` ghế chỉ hợp lệ khi **`booked + q ≤ sell_limit`**:
+Hạng phổ thông có 100 ghế nhưng `sell_limit` đặt là 105, vì thường có vài khách không tới. Đã bán 104 chỗ thì một đoàn ba người đặt thêm sẽ thành 107, phải bị từ chối:
 
 ```sql
 UPDATE flight_class SET booked = booked + :q
@@ -51,23 +51,22 @@ WHERE flight_id = :f AND class = 'Y'
   AND booked + :q <= sell_limit;   -- 0 dòng = hết chỗ
 ```
 
-Điều kiện nằm ngay trong `UPDATE` nên kiểm và trừ là một bước; kiểm trước ở Java thì hai người cùng lọt.
+Điều kiện nằm ngay trong `UPDATE` nên DB kiểm và cộng trong một bước. Java `SELECT` trước rồi mới `UPDATE` thì hai người mua cùng lúc đều thấy còn chỗ.
 
-## 2. Counter hay từng ghế?
+## 2. Counter theo hạng để bán, bảng ghế để check-in
 
-| Tiêu chí | Counter theo hạng | Từng ghế |
-|---|---|---|
-| Chọn ghế | không | có |
-| Bán quá số ghế | được | không |
-| Chống bán trùng | điều kiện trong `UPDATE` | primary key `(flight_id, seat_no)` |
+Lúc bán nên dùng counter: mỗi hạng của một chuyến chỉ có một dòng, và số vé bán ra được phép vượt số ghế. Đổi lại, mọi lượt mua cùng hạng tranh khoá trên dòng đó.
 
-## 3. Giờ bay và index tìm chuyến?
+Lúc check-in, mỗi ghế đã gán là một dòng với primary key `(flight_id, seat_no)`. Hai người cùng chọn 12A thì người sau bị lỗi trùng khoá. Bán vé bằng chính bảng này thì không overbook được.
 
-- Chuyến bay nối **hai múi giờ**: lưu **instant** (`timestamptz`), múi giờ để ở bảng `airport`, đổi sang giờ địa phương khi hiển thị.
-- Index tìm chuyến `(departure_airport, arrival_airport, departure_time)`: hai cột so sánh bằng trước, cột khoảng thời gian cuối.
+## 3. Lưu giờ bay bằng `timestamptz` và index tìm chuyến
+
+Nơi đi và nơi đến có thể khác múi giờ. Lưu giờ bay là instant, để múi giờ ở bảng `airport`, khi hiển thị mới đổi sang giờ địa phương.
+
+Khách tìm theo nơi đi, nơi đến và ngày, nên index là `(departure_airport, arrival_airport, departure_time)`. Hai cột so sánh bằng đứng trước, cột lọc theo khoảng đứng cuối.
 
 ## Câu hỏi nối tiếp
 
-- **Counter quá nóng mùa cao điểm?** Chia hạng thành nhiều phần, hoặc giữ chỗ qua hàng đợi.
-- **Hạng thương gia có overbook không?** Thường không: tỉ lệ đặt cho từng chuyến và hạng.
-- **Bẫy:** So `booked < sell_limit` rồi mới cộng: đặt theo đoàn sẽ vượt giới hạn.
+- **Counter quá nóng mùa cao điểm?** Chia hạng thành nhiều dòng counter, hoặc giữ chỗ qua hàng đợi.
+- **Hạng thương gia có overbook không?** Thường không. `sell_limit` đặt riêng cho từng chuyến và hạng.
+- **Bẫy:** Viết điều kiện `booked < sell_limit` rồi cộng `q`. Đang 104 trên 105, đoàn ba người vẫn lọt và thành 107.

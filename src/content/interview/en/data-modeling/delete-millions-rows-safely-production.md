@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Don't run one big `DELETE`: delete **in small batches** following an index, each batch a **short transaction**, watching replica lag. With **time-based partitions**, `DROP PARTITION` is best.
+Delete in small batches along an index, one short transaction per batch, and watch replica lag as you go. If the table is already partitioned by time, use `DROP PARTITION`.
 
 ```mermaid
 flowchart TD
@@ -44,14 +44,13 @@ flowchart TD
 2. Watch replica lag; be able to stop.
 3. Partition by time from the start.
 
-## 1. What harm does one big DELETE do?
+## 1. One big DELETE holds locks and makes replicas lag
 
-Like clearing a warehouse by closing it all day: it gets cleared, but nobody can pick up goods.
-- **Holds locks for long**: blocks other writes.
-- **Bloats the log** (undo/WAL): uses disk, replicas lag badly.
-- If cancelled midway, **the rollback takes ages**.
+`DELETE FROM audit_log WHERE created_at < ...` touches 50 million rows in one transaction. Each deleted row stays locked until commit, so any other write to it has to wait. Undo and WAL grow along with it, which eats disk and leaves replicas far behind. If MySQL has to cancel the statement midway, the rollback is very slow too. Running it at midnight only reduces how many people notice.
 
-## 2. What does a safe batch look like?
+## 2. Each batch DELETEs 5,000 rows in its own transaction
+
+50 million rows in batches of 5,000 is 10,000 batches. Each one releases its locks when it commits:
 
 ```sql
 -- PostgreSQL
@@ -66,16 +65,16 @@ WHERE created_at < now() - INTERVAL 180 DAY
 ORDER BY id LIMIT 5000;
 ```
 
-- Keep each batch under about a second; start at 1,000–5,000 rows and shrink when replicas lag.
-- You need an index on `created_at`.
-- Have a stop switch and be resumable; if you archive, archive and delete **in the same transaction**.
+Keep a batch under about a second. Start with 1,000–5,000 rows, and shrink the batch or pause when replicas lag. The `created_at` column needs an index.
 
-## 3. How do partitions help?
+The job needs a stop switch and must be able to resume where it left off. If the old data has to be kept, copy it to an archive table and delete it in the same transaction.
 
-Partition log and audit tables by month from the start, and 180-day retention is just dropping an old partition monthly: no row locks, no big log, done in an instant.
+## 3. DROP PARTITION instead of deleting row by row
+
+With a log table partitioned by month, keeping 180 days means dropping the expired partition each month. The DB discards that whole chunk of data, so it writes almost no log and finishes quickly.
 
 ## Follow-up questions
 
-- **Deleting 90% of a table?** Create a new table with the 10% to keep and swap names; with live writes, keep the new table in sync (trigger or CDC) until the swap. `gh-ost` and `pg_repack` copy every row, so they cannot filter for you.
-- **Does disk space come back by itself?** No. PostgreSQL: `VACUUM` only makes the space reusable; returning disk needs `pg_repack` or `VACUUM FULL` (locks the table). MySQL needs `OPTIMIZE TABLE`.
-- **Trap:** "Delete with `OFFSET`." Each later batch rescans what's already passed; always walk the key (`id > :last`) or an indexed column.
+- **What if you have to delete 90% of the table?** Create a new table with the 10% to keep, sync new writes with a trigger or CDC, then swap names. `gh-ost` and `pg_repack` copy every row, so they can't filter for you.
+- **Does the disk space come back afterwards?** No. PostgreSQL `VACUUM` only makes the space reusable; returning it needs `pg_repack` or `VACUUM FULL` (locks the table). MySQL needs `OPTIMIZE TABLE`.
+- **Trap:** Batching with `OFFSET` makes each batch rescan what it already passed, so it gets slower towards the end. Walk the key (`id > :last`) or an indexed column.

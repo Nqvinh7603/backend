@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-Future appointments store **local time + an IANA zone** (like `America/New_York`) as the source of truth, **not an instant**, because time-zone rules can change before the date. The instant is only a **derived column**.
+Store local time plus an IANA zone (like `America/New_York`) as the source of truth, because time-zone rules can change before the date. The instant is only a derived column.
 
 ```mermaid
 flowchart TD
@@ -42,11 +42,11 @@ flowchart TD
 2. Never store a fixed offset.
 3. Recurring events store a rule and generate occurrences.
 
-## 1. Why not just store UTC?
+## 1. Storing UTC shifts the appointment when zone rules change
 
-Like agreeing to meet "at 9 a.m. at our usual café": even if the city switches to summer time, you still turn up at 9 by the wall clock.
+9:00 on March 10, 2027 in New York is 14:00 UTC under today's rules. Suppose you store only 14:00 UTC, and before the date the US changes its rules so that New York is on `-04:00` that day. The app will show 10:00, while the customer still turns up at 9:00.
 
-Convert 9:00 New York to UTC at booking time, then the country changes its daylight-saving (DST) rules, and the appointment is an hour off. For things that **already happened** UTC is right; for **future wall-clock** appointments it's wrong.
+So the table keeps exactly what the customer chose, and `start_at` is computed from it:
 
 ```sql
 CREATE TABLE appointment (
@@ -56,20 +56,22 @@ CREATE TABLE appointment (
   rrule       text);                  -- 'FREQ=WEEKLY;BYDAY=MO'
 ```
 
-## 2. What are the hard cases?
+For something that already happened, such as when an order was created, UTC is right because that moment no longer moves.
 
-- **A fixed offset** (`-05:00`) is wrong for recurring events: the same 9:00 is `-05:00` in winter, `-04:00` in summer.
-- **Non-existent times** at a DST jump (02:30): have a clear policy, e.g. shift forward.
-- **Time-zone data updates** (tzdata): a job recomputes `start_at` for all future appointments.
+## 2. Fixed offsets, skipped hours and new tzdata
 
-## 3. How are recurring events stored?
+New York is on `-05:00` in winter and `-04:00` in summer (DST). A weekly 9:00 meeting stored with `-05:00` is an hour off once summer time starts.
 
-- Store **the rule** (local + zone + RRULE).
-- Generate occurrences for a **window** of the next 90 days as rows with `start_at`.
-- Cancelling one occurrence: store it as a separate exception row.
+On the night summer time begins, clocks jump from 02:00 to 03:00, so 02:30 doesn't exist. Decide on a rule in advance, such as moving the appointment an hour later. And when tzdata is updated, run a job that recomputes `start_at` for every future appointment.
+
+## 3. Recurring events store an RRULE and generate 90 days ahead
+
+A weekly meeting may have no end date, so store the rule: local time, zone and RRULE. A job creates the occurrences for the next 90 days, one row each with a `start_at`.
+
+When a customer cancels one occurrence, store an exception row for that date.
 
 ## Follow-up questions
 
-- **What does the API return?** Both local time + zone (shows what the user meant) and the instant (for countdowns).
-- **What about birthdays?** `LocalDate`, no time and no zone.
-- **Trap:** "Just store UTC." Right for the past, wrong for future local-time appointments.
+- **What does the API return?** Local time with its zone for display, and the instant for countdowns.
+- **How do you store a birthday?** `LocalDate`, with no time and no zone.
+- **Trap:** Applying "always store UTC" to future appointments as well. The rule works for logs and orders, but an appointment ends up at the wrong hour when zone rules change.

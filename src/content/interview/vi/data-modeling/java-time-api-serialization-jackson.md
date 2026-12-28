@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Thời điểm** trả chuỗi ISO 8601 **có offset**, thường UTC (`"2023-09-25T09:20:52.342Z"`); **ngày lịch** trả `"2023-10-01"`. Không trả định dạng hiển thị: frontend tự đổi sang giờ địa phương.
+Thời điểm trả chuỗi ISO 8601 có offset, thường là UTC. Ngày lịch trả `"2023-10-01"`. Frontend tự đổi sang giờ địa phương và định dạng hiển thị.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Dùng `ObjectMapper` của Spring Boot.
+1. Dùng mapper Spring Boot đã cấu hình.
 2. Jackson đổi offset về UTC.
 3. Cắt độ chính xác cho khớp DB.
 
-## 1. Chọn kiểu Java nào?
+## 1. Chọn `Instant`, `LocalDate` hay `LocalDateTime`
 
-Giống phân biệt "lúc 9:20 sáng nay ở Hà Nội" (một thời điểm) với "ngày 1/10" (một ô trên lịch, ở đâu cũng là ngày đó).
+Một response có `createdAt` và `birthday`. `createdAt` là một thời điểm, người ở Hà Nội và ở Tokyo thấy giờ khác nhau. `birthday` là một ngày trên lịch; đổi múi giờ cho nó có thể làm lệch một ngày.
 
 | Dữ liệu | Kiểu | JSON |
 |---|---|---|
@@ -51,21 +51,20 @@ Giống phân biệt "lúc 9:20 sáng nay ở Hà Nội" (một thời điểm) 
 | ngày sinh, ngày lễ | `LocalDate` | `"2023-10-01"` |
 | giờ hẹn tương lai | `LocalDateTime` + `ZoneId` | hai field |
 
-## 2. Vì sao `LocalDate` ra `[2023,10,1]`?
+## 2. Tự tạo `ObjectMapper` làm `LocalDate` thành mảng
 
-Spring Boot đã cấu hình Jackson ghi ngày thành chuỗi ISO. Thường là ai đó **tự tạo `ObjectMapper` của Jackson 2** và mất cấu hình đó.
-- Jackson 2: có `JavaTimeModule` thì ra mảng, thiếu thì ném exception.
-- Jackson 3 (Boot 4) mặc định ghi chuỗi ISO.
-- Inject mapper của Spring, hoặc tuỳ biến qua customizer của Boot (Boot 4 dùng Jackson 3: `JsonMapperBuilderCustomizer`).
-- Thêm test serialize cho DTO có ngày giờ.
+API trả `[2023,10,1]` thường vì có chỗ gọi `new ObjectMapper()` của Jackson 2. Mapper đó không có cấu hình của Spring Boot: đăng ký `JavaTimeModule` thì ngày ra mảng, không đăng ký thì ném exception. Jackson 3 đi kèm Boot 4 mặc định đã ghi chuỗi ISO.
 
-## 3. Hai lỗi ngày giờ hay gặp khác?
+Nên inject mapper của Spring, cần chỉnh thì khai báo `JsonMapperBuilderCustomizer` (Boot 4). Viết thêm test serialize cho DTO có ngày giờ.
 
-- **Mất offset**: Jackson đổi `"10:00+07:00"` thành `03:00Z`. Thời điểm vẫn đúng, offset gốc mất; cần giờ địa phương thì lưu **zone thành field riêng**.
-- **Ghi rồi đọc không bằng**: `Instant.now()` có nano giây, PostgreSQL chỉ giữ micro giây, MySQL làm tròn theo cột. Cắt trước khi lưu: `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
+## 3. Mất offset ở Jackson, mất nano giây ở database
+
+Client gửi giờ `10:00+07:00`, Jackson đọc vào `OffsetDateTime` thành `03:00Z`. Thời điểm vẫn đúng nhưng offset gốc đã mất. Cần giờ địa phương thì thêm field riêng cho zone.
+
+Lỗi còn lại hay gặp trong test: lưu `Instant.now()` rồi đọc lên thì `equals` trả `false`. Java có thể giữ tới nano giây, PostgreSQL chỉ giữ micro giây, MySQL làm tròn theo khai báo của cột. Cắt trước khi lưu bằng `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
 
 ## Câu hỏi nối tiếp
 
-- **Test logic thời gian thế nào?** Tiêm `Clock`, dùng `Clock.fixed(...)` thay vì gọi `now()` trực tiếp.
-- **JVM chạy múi giờ nào?** `-Duser.timezone=UTC` để kết quả không phụ thuộc máy.
-- **Bẫy:** Dùng `LocalDateTime` cho thời điểm hệ thống. Nó không có múi giờ nên không phải một thời điểm.
+- **Test logic thời gian thế nào?** Inject `Clock` và truyền `Clock.fixed(...)` trong test.
+- **JVM nên chạy múi giờ nào?** Đặt `-Duser.timezone=UTC` để kết quả không phụ thuộc máy.
+- **Bẫy:** Lưu giờ tạo đơn bằng `LocalDateTime`. Hai server khác múi giờ sẽ ghi hai giá trị khác nhau cho cùng một lúc.
