@@ -40,7 +40,7 @@ flowchart TD
 2. `namespace` is the interface's full name, `id` is the method name.
 3. Spring Boot finds mappers via `@Mapper` or `@MapperScan`.
 
-## 1. Put a breakpoint on `userMapper.findById(7)`
+## 1. The proxy finds SQL by `namespace` and `id`
 
 In the debugger, the class of `userMapper` is called something like `$Proxy…`, which you never wrote. The proxy takes the call, joins the interface name and the method name into `com.shop.UserMapper.findById`, and looks for the SQL stored under exactly that key:
 
@@ -54,13 +54,13 @@ In the debugger, the class of `userMapper` is called something like `$Proxy…`,
 
 The 7 is bound to `#{id}` and the row is mapped to a `User`. If there is no row, the method returns `null`.
 
-## 2. From the `DataSource` to a mapper bean
+## 2. How Spring Boot registers mappers as beans
 
 `mybatis-spring-boot-starter` takes the existing `DataSource` and builds a `SqlSessionFactory`. It then scans for interfaces marked `@Mapper` and registers each as a bean, so a service injects a mapper like anything else. With many mappers, one `@MapperScan("com.shop.mapper")` covers the whole package.
 
 If the XML files live outside the interface's package, say where: `mybatis.mapper-locations: classpath:mapper/*.xml`.
 
-## 3. `Invalid bound statement (not found)`
+## 3. Fixing `Invalid bound statement (not found)`
 
 The app starts normally and this error only appears when the method is called. It says MyBatis has no SQL under that key, so nothing has been sent to the DB yet. Check in this order:
 

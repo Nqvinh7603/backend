@@ -40,13 +40,13 @@ flowchart TD
 2. EAGER với JPQL thường thành N+1.
 3. Chạm LAZY sau khi đóng session thì lỗi.
 
-## 1. `@ManyToOne` để trống là EAGER
+## 1. `@ManyToOne` mặc định là EAGER
 
 JPA quy định to-one (`@ManyToOne`, `@OneToOne`) mặc định EAGER, còn collection mặc định LAZY. Vì vậy `Order` có `@ManyToOne Customer customer` không ghi `fetch` thì lần nào đọc đơn cũng kéo theo khách, kể cả trang chỉ hiện mã đơn.
 
 Với `em.find` theo id, Hibernate gộp khách vào bằng một JOIN, nhìn log thấy ổn. Sang JPQL thì khác: nó chạy đúng câu bạn viết, thấy `customer` phải có ngay, rồi SELECT riêng từng khách. 100 đơn của 100 khách là thêm 100 câu.
 
-## 2. LAZY trên entity, nạp thêm ở từng query
+## 2. Đặt LAZY trên entity, fetch ở từng query
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY)
@@ -58,7 +58,7 @@ List<Order> findByStatus(Status status);   // 1 query, có customer
 
 Entity đã để LAZY thì query nào cần khách cứ xin thêm bằng `@EntityGraph` hay `JOIN FETCH`. Chiều ngược lại khó hơn nhiều, vì đã đặt EAGER trên entity thì từng query không tắt đi được.
 
-## 3. Những chỗ LAZY làm bạn vấp
+## 3. Các lỗi thường gặp khi dùng LAZY
 
 - Chạm vào quan hệ khi transaction đã đóng thì gặp `LazyInitializationException`.
 - `@OneToOne` ở phía `mappedBy` vẫn bị load ngay dù ghi LAZY, vì Hibernate phải hỏi DB mới biết bên kia có hay null. Map một chiều từ phía giữ foreign key, thường kèm `@MapsId`.

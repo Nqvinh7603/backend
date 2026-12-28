@@ -40,7 +40,7 @@ flowchart TD
 2. Building a child `List` from a JOIN needs a `resultMap`.
 3. `<id>` decides how JOIN rows are merged.
 
-## 1. The API returns `userName: null` but the DB has the value
+## 1. `resultType` gives null when column and field names differ
 
 The column is `user_name` and the field is `userName`. `resultType` compares names, finds no match and skips it, so the field stays `null` with no error or warning. One setting fixes this for the whole app:
 
@@ -52,7 +52,7 @@ mybatis:
 
 If the names are completely different, use an alias in the SQL. When a flat result already matches by name, stay with `resultType` and skip the extra XML.
 
-## 2. Three JOIN rows become one `User` with three orders
+## 2. Merge JOIN rows with `<id>` and `<collection>`
 
 A user with three orders comes back from the JOIN as three rows, each repeating the user. `resultType` would give you three separate objects. To merge them, declare:
 
@@ -69,7 +69,7 @@ Rows with the same `user_id` go into one `User`, and each `order_id` adds an ele
 
 Once there is a nested mapping, MyBatis stops mapping the remaining columns for you. Declare each `<result>`, or set `autoMapping="true"`.
 
-## 3. Both tables have an `id` column
+## 3. Use aliases when both tables have an `id` column
 
 Given two columns with the same name, JDBC returns the first, so `Order` ends up with the `User`'s id. Aliases such as `user_id` and `order_id` above solve it. Don't leave out the `<id>` tag either: without it MyBatis compares every mapped column, which is slow and can merge the wrong rows.
 

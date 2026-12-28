@@ -40,7 +40,7 @@ flowchart TD
 2. `save()`: null id means persist, otherwise merge.
 3. `getReferenceById` sets a foreign key without a SELECT.
 
-## 1. One `Order`, from `new` to `merge`
+## 1. Entity states through `persist`, `detach` and `merge`
 
 `new Order()` only creates a Java object; Hibernate knows nothing about it. After `persist` it is tracked, and any field you change goes to the DB at the next flush.
 
@@ -52,7 +52,7 @@ em.detach(o);              // detached
 Order m = em.merge(o);     // m managed, o still detached
 ```
 
-By the last line there are two objects for the same order. Hibernate SELECTs the row into `m`, copies the fields over from `o` and returns `m`. Call `o.setNote("deliver in the morning")` now and no UPDATE runs, because `o` is still outside. Call it on `m`.
+By the last line there are two objects for the same order. Hibernate SELECTs the row into `m`, copies the fields over from `o` and returns `m`. Call `o.setNote("deliver in the morning")` now and no UPDATE runs, because `o` is still detached and Hibernate is not tracking it. Call it on `m`.
 
 ## 2. A pre-assigned UUID costs `save()` an extra SELECT
 
@@ -60,7 +60,7 @@ Spring Data's `save()` guesses from the id: null means new, anything else means 
 
 There are two fixes: add a `@Version Long version` field (null means new), or have the entity implement `Persistable` and answer `isNew()` itself.
 
-## 3. Creating an order without reading the customer table
+## 3. Set a foreign key with `getReferenceById`, no SELECT
 
 Writing `customer_id` only takes the id. `findById` would SELECT the whole customer row, while `getReferenceById` hands back a proxy that holds just the id:
 

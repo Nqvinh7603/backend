@@ -43,7 +43,7 @@ sequenceDiagram
 2. Only `find` by id reads the cache; JPQL still runs SQL.
 3. The second-level cache is shared and must be enabled separately.
 
-## 1. Two `find` calls, one SELECT
+## 1. Two `find` calls for one id run one SELECT
 
 ```java
 User a = em.find(User.class, 1L);   // SELECT
@@ -53,15 +53,15 @@ a == b;                              // true
 
 The first call reads the DB, builds the object and stores it in the context under its id. The second finds id 1 already there and returns that same object. Hibernate also keeps a snapshot of the original values, to work out at flush which fields changed (dirty checking).
 
-## 2. JPQL runs SQL and still returns old data
+## 2. JPQL returns the old object from the persistence context
 
 Say another transaction renames user 1 and commits after your first `find`. You run `select u from User u where u.id = 1`: the SQL brings the new name back, but Hibernate sees user 1 already in the context and returns the old object. When you need the fresh value, call `em.refresh(a)`.
 
-## 3. The second-level cache outlives transactions
+## 3. The second-level cache is shared by the whole application
 
 This one is shared by the whole application and you have to configure it, for example with Ehcache or Caffeine. It suits tables that are read a lot and rarely change. If a script writes straight to the DB, Hibernate doesn't know and keeps serving the old copy. Caching DTOs in the service layer with `@Cacheable` is usually easier to control.
 
-## 4. One `EntityManager` in a singleton bean
+## 4. Spring injects a proxy because `EntityManager` is not thread-safe
 
 `EntityManager` is not thread-safe, so Spring injects a proxy. On each call the proxy looks up the real `EntityManager` bound to the current thread's transaction.
 

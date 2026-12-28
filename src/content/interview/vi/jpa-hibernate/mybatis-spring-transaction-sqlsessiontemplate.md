@@ -44,17 +44,17 @@ sequenceDiagram
 2. Không có transaction thì mỗi câu tự commit.
 3. Mặc định rollback khi gặp `RuntimeException` hoặc `Error`.
 
-## 1. Một bean mapper, hàng chục thread cùng gọi
+## 1. `SqlSessionTemplate` chọn session theo transaction hiện tại
 
-`orderMapper` là singleton, còn `SqlSession` gốc của MyBatis thì không an toàn khi nhiều thread dùng chung. `SqlSessionTemplate` đứng giữa để gỡ chỗ vướng đó: mỗi lần mapper được gọi, nó tìm session đang gắn với transaction của thread hiện tại rồi chạy câu SQL trên session ấy.
+`orderMapper` là singleton, còn `SqlSession` gốc của MyBatis thì không an toàn khi nhiều thread dùng chung. `SqlSessionTemplate` giải quyết việc này: mỗi lần mapper được gọi, nó tìm session đang gắn với transaction của thread hiện tại rồi chạy câu SQL trên session ấy.
 
 Nhờ vậy `orderMapper.insert` và `paymentMapper.insert` trong cùng method đi chung connection A. Câu thứ hai ném `RuntimeException` thì Spring rollback connection A, dòng order cũng mất theo.
 
-## 2. Quên `@Transactional`: có đơn mà không có thanh toán
+## 2. Thiếu `@Transactional` thì mỗi câu tự commit
 
 Lúc này mỗi lời gọi mapper mở một session riêng, chạy xong commit luôn. `INSERT order` đã nằm trong DB trước khi `INSERT payment` lỗi, và không còn gì để rollback. Cache cấp 1 cũng hết tác dụng giữa hai lần gọi, vì mỗi lần là một session mới.
 
-## 3. Có annotation mà vẫn không rollback
+## 3. Vì sao có `@Transactional` mà không rollback
 
 Hay gặp nhất là gọi `this.save()` từ một method khác trong cùng class. Lời gọi không đi qua proxy của Spring nên transaction chưa từng được mở. Tách method đó sang bean khác là xong.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. JdbcTemplate and MyBatis give full control over SQL.
 3. With an ORM you still must read the SQL it generates.
 
-## 1. The layers `findByEmail` goes through
+## 1. How `findByEmail` goes through Spring Data, JPA and Hibernate
 
 ```java
 interface UserRepository extends JpaRepository<User, Long> {
@@ -48,17 +48,17 @@ interface UserRepository extends JpaRepository<User, Long> {
 }
 ```
 
-Spring Data JPA reads the method name, builds a query and calls the `EntityManager`. That is a JPA interface, so on its own it is only a promise. Hibernate does the real work behind it: it turns the query into SQL, sends it through JDBC and makes a `User` out of the row that comes back.
+Spring Data JPA reads the method name, builds a query and calls the `EntityManager`. That is a JPA interface with no code of its own. Hibernate implements it: it turns the query into SQL, sends it through JDBC and makes a `User` out of the row that comes back.
 
 JdbcTemplate takes a shorter route. You hand it the SQL and a way to read each row, and it opens and closes the connection. MyBatis also takes hand-written SQL, kept in XML or annotations, and maps the columns to objects for you.
 
-## 2. JPA for saving orders, hand-written SQL for reports
+## 2. When to use JPA and when to write SQL
 
 For creating, editing and deleting orders, pick Spring Data JPA. CRUD comes almost for free, and since Hibernate tracks entities, changing a field produces the UPDATE.
 
 A revenue report with five joined tables and window functions is better written as SQL and run through JdbcTemplate, MyBatis or jOOQ. Forced into JPQL it is hard to write, and hard to tell what actually runs. Using both styles in one application is normal.
 
-## 3. What Hibernate asks of an entity class
+## 3. What Hibernate requires of an entity class
 
 It creates objects through reflection, so it needs a no-arg constructor; `protected` is enough. It also generates subclasses as proxies for LAZY relations, so don't make the class `final`. This is why a `record` can't be an entity.
 

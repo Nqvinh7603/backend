@@ -43,7 +43,7 @@ sequenceDiagram
 2. Chỉ `find` theo id đọc cache; JPQL vẫn chạy SQL.
 3. Second-level cache dùng chung, phải bật riêng.
 
-## 1. Hai lần `find`, một câu SELECT
+## 1. `find` cùng id hai lần chỉ chạy một SELECT
 
 ```java
 User a = em.find(User.class, 1L);   // SELECT
@@ -53,15 +53,15 @@ a == b;                              // true
 
 Lần đầu Hibernate đọc DB, tạo object rồi cất vào context theo id. Lần sau nó thấy id 1 đã có nên trả lại đúng object đó. Nó còn giữ bản chụp giá trị ban đầu để lúc flush so ra field nào đã đổi (dirty checking).
 
-## 2. JPQL chạy SQL mà vẫn trả dữ liệu cũ
+## 2. JPQL trả object cũ trong persistence context
 
 Giả sử sau lần `find` đầu, một transaction khác đổi tên user 1 và commit. Bạn chạy `select u from User u where u.id = 1`: SQL mang tên mới về, nhưng Hibernate thấy user 1 đã có trong context nên trả object cũ. Cần giá trị mới thì gọi `em.refresh(a)`.
 
-## 3. Second-level cache sống qua nhiều transaction
+## 3. Second-level cache dùng chung cho cả ứng dụng
 
 Cache này dùng chung cho cả ứng dụng và phải tự cấu hình, ví dụ với Ehcache hay Caffeine. Nó hợp với bảng đọc nhiều, ít đổi. Có script ghi thẳng vào DB thì Hibernate không biết và vẫn trả bản cũ. Thường nên cache DTO ở service bằng `@Cacheable`, dễ kiểm soát hơn.
 
-## 4. Một `EntityManager` trong bean singleton
+## 4. Spring inject proxy vì `EntityManager` không thread-safe
 
 `EntityManager` không thread-safe, nên Spring inject một proxy. Mỗi lần gọi, proxy tìm `EntityManager` thật gắn với transaction của thread hiện tại.
 

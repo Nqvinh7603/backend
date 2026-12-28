@@ -41,13 +41,13 @@ flowchart TD
 2. Đọc thì dùng projection, ghi thì dùng entity.
 3. `@JsonIgnore` chỉ vá, không tách được hợp đồng.
 
-## 1. `passwordHash` nằm trong JSON
+## 1. Trả entity làm lộ `passwordHash` trong JSON
 
 Mở tab Network của trình duyệt, xem response của `GET /users/7`, và `passwordHash` hiện ra ngay cạnh email. Controller đã return entity `User`, còn Jackson xuất mọi property có getter, nó không biết field nào cần giấu.
 
 Quan hệ giữa các entity gây thêm hai lỗi. `Order` có `items`, mỗi item lại trỏ về `order`, nên Jackson chạy vòng tới khi văng lỗi. Còn mỗi quan hệ LAZY nó chạm vào là thêm một câu SELECT, hoặc một `LazyInitializationException` nếu session đã đóng.
 
-## 2. Trang danh sách đơn chỉ cần ba cột
+## 2. Query thẳng ra DTO cho trang danh sách
 
 Trang đó hiện mã đơn, tên khách, tổng tiền. Khai một `record` đúng ba thứ ấy rồi cho JPQL đổ thẳng vào:
 
@@ -62,7 +62,7 @@ List<OrderSummary> findSummaries(Status status);   // 1 câu SQL, 3 cột
 
 SQL không kéo cột thừa, và Hibernate cũng không phải giữ entity nào để theo dõi thay đổi.
 
-## 3. Lúc ghi vẫn load entity
+## 3. Khi ghi vẫn load entity rồi map sang DTO
 
 Đổi trạng thái đơn thì cần entity, vì dirty checking chỉ lưu giúp bạn khi object đang managed. Load đơn, sửa field, rồi map sang DTO ngay trong service trước khi trả ra ngoài. Cách này tốn thêm vài class và code map, bù lại đổi tên một field trong entity không làm vỡ app của client.
 

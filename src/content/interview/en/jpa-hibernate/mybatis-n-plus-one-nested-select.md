@@ -39,9 +39,9 @@ flowchart TD
 2. A collection JOIN cannot page correctly.
 3. For paging, use two queries with `IN`.
 
-## 1. 101 SQL statements in the log for 100 users
+## 1. A nested select in `<collection>` causes N+1
 
-Set the mapper log to `DEBUG` and open the list screen. The first statement fetches 100 users, followed by 100 identical order queries that differ only in `user_id`. The culprit is the `select` attribute on this line:
+Set the mapper log to `DEBUG` and open the list screen. The first statement fetches 100 users, followed by 100 identical order queries that differ only in `user_id`. The cause is the `select` attribute on this line:
 
 ```xml
 <collection property="orders" column="id" select="findOrdersByUserId"/>  <!-- 1 query per user -->
@@ -49,7 +49,7 @@ Set the mapper log to `DEBUG` and open the list screen. The first statement fetc
 
 Each time MyBatis builds a user, it calls `findOrdersByUserId` for that user. A dev machine with 5 users never feels slow, so nobody notices.
 
-## 2. One JOIN instead, and the page comes up short
+## 2. Page with two queries instead of a JOIN
 
 For a list without paging, a single JOIN is the simplest fix. Add `LIMIT 20` and it breaks, because the DB counts rows after the JOIN. If the first user has 15 orders and the second has 5, that is already 20 rows and page 1 holds only 2 users.
 
@@ -62,7 +62,7 @@ SELECT * FROM orders WHERE user_id IN (/* the 20 ids above */);
 
 Then group the orders by `userId` in Java. You write a few extra lines for the grouping, and in return each page has its full 20 users for just 2 queries.
 
-## 3. Where a nested select is fine
+## 3. When a nested select is fine
 
 A detail page for one user costs 1 + 1 queries, so leave it as it is; it reads well. For a relation that is rarely needed, turn on lazy loading and the child query runs only when someone calls the getter. If a loop calls that getter on every user, though, N+1 is back.
 

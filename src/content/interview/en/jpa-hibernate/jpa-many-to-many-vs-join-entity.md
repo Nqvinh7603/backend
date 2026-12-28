@@ -38,7 +38,7 @@ flowchart TD
 2. Many teams start with a join entity from day one.
 3. If you keep `@ManyToMany`, use `Set`, not `List`.
 
-## 1. `student_course` needs a grade column
+## 1. A join table with extra columns becomes an entity
 
 At first the join table has only `student_id` and `course_id`, and `@ManyToMany` handles it all. Then comes a request to store the enrollment date and the grade. Both belong to a student and course pair, so neither `Student` nor `Course` is the right home, and `@JoinTable` cannot map extra columns to Java fields. The join table has to become an entity:
 
@@ -55,7 +55,7 @@ Remember `UNIQUE(student_id, course_id)`, or one person can enroll in the same c
 
 With the entity in place, counting students per course is one `GROUP BY` on `Enrollment`, with no collection to load.
 
-## 2. Drop one course, Hibernate deletes all five rows
+## 2. `@ManyToMany` with a `List` deletes and reinserts rows
 
 A student takes 5 courses, mapped as `@ManyToMany List<Course>`. Remove one from the list and the SQL log shows a DELETE wiping all 5 of that student's rows, followed by 4 INSERTs putting the rest back. A `List` without an order column gives Hibernate no way to tell which row matches which element.
 

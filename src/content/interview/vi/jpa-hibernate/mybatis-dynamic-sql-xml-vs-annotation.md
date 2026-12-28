@@ -41,7 +41,7 @@ flowchart TD
 2. `${}` chỉ cho tên cột đã kiểm qua whitelist.
 3. `<choose>` chọn đúng một nhánh, nhiều `<if>` thì chọn mọi nhánh đúng.
 
-## 1. Màn tìm kiếm có hai ô, ô nào cũng bỏ trống được
+## 1. Viết điều kiện tuỳ chọn bằng `<where>` và `<if>`
 
 Người dùng chỉ nhập tên thì câu SQL không được nhắc tới `status`. Viết bằng `@Select` thì phải nhét cả thẻ `<script>` vào chuỗi Java, đọc rất mệt, nên chỗ này dùng XML:
 
@@ -56,13 +56,13 @@ Bỏ trống cả hai thì `<where>` không sinh ra gì. Đoạn nào nhiều c�
 
 `<foreach>` dựng danh sách cho `IN (...)`. Gặp danh sách rỗng nó cũng không sinh ra gì, câu SQL cụt ở chữ `IN` và DB báo lỗi cú pháp, nên kiểm rỗng trước khi gọi mapper.
 
-## 2. Cùng một chuỗi đi qua `#{}` và `${}`
+## 2. `#{}` bind tham số, `${}` chèn thẳng chuỗi
 
 Với `#{name}`, MyBatis đặt dấu `?` vào câu SQL và gửi giá trị riêng qua `PreparedStatement`. Ai gõ `' OR '1'='1` thì DB chỉ đi tìm người có cái tên đó.
 
 Với `${name}`, chuỗi ấy thành một phần của câu lệnh và được chạy. Vậy mà vẫn có lúc cần `${}`, vì dấu `?` không thay được tên cột hay tên bảng.
 
-## 3. Sort theo cột người dùng chọn
+## 3. Whitelist cột trong `ORDER BY` bằng `<choose>`
 
 Đừng lấy tên cột từ request rồi chèn thẳng. Để request gửi một từ khoá, còn tên cột nằm sẵn trong XML:
 

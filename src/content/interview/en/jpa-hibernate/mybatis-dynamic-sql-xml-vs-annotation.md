@@ -41,7 +41,7 @@ flowchart TD
 2. `${}` only for column names checked against a whitelist.
 3. `<choose>` picks exactly one branch; several `<if>`s pick every true one.
 
-## 1. A search screen where either box can be empty
+## 1. Write optional conditions with `<where>` and `<if>`
 
 If the user only types a name, the SQL must not mention `status`. In `@Select` that means putting a `<script>` tag inside a Java string, which is painful to read, so this belongs in XML:
 
@@ -56,13 +56,13 @@ Leave both boxes empty and `<where>` outputs nothing. A fragment used by several
 
 `<foreach>` builds the list for `IN (...)`. An empty list also outputs nothing, so the SQL stops at `IN` and the DB reports a syntax error. Check for an empty list before calling the mapper.
 
-## 2. The same string through `#{}` and `${}`
+## 2. `#{}` binds a parameter, `${}` pastes the string
 
 With `#{name}`, MyBatis puts a `?` in the SQL and sends the value separately through a `PreparedStatement`. Someone who types `' OR '1'='1` just makes the DB look for a person with that name.
 
 With `${name}`, that string becomes part of the statement and gets executed. You still need `${}` now and then, because a `?` cannot stand in for a column or table name.
 
-## 3. Sorting by a column the user picks
+## 3. Whitelist `ORDER BY` columns with `<choose>`
 
 Don't take the column name from the request and paste it in. Let the request send a keyword and keep the real names in the XML:
 

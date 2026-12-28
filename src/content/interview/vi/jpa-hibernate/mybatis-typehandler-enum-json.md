@@ -40,13 +40,13 @@ flowchart TD
 2. Không lưu ordinal: thêm hằng là hỏng dữ liệu cũ.
 3. JSON cần handler riêng dùng Jackson.
 
-## 1. Thêm `PENDING` lên đầu enum, đơn cũ đổi trạng thái
+## 1. Lưu enum bằng ordinal làm sai dữ liệu cũ
 
 `EnumOrdinalTypeHandler` lưu vị trí của hằng, `ACTIVE` đứng đầu thì thành số 0. Có người chèn `PENDING` lên trước, và từ bản deploy đó mọi số 0 cũ đọc ra `PENDING`. App không báo lỗi gì.
 
 `EnumTypeHandler` mặc định lưu chữ `"ACTIVE"` nên đổi thứ tự thoải mái, chỉ hỏng khi đổi tên hằng. Với đa số bảng, để mặc định là đủ. Khi DB dùng chung với hệ thống khác hoặc tên hằng hay đổi, viết handler lưu mã cố định như `"A"`.
 
-## 2. Cột `address` chứa JSON
+## 2. Viết TypeHandler cho cột JSON
 
 Kế thừa `BaseTypeHandler<Address>`. Lúc ghi thì đổi object thành chuỗi, lúc đọc thì làm ngược lại:
 
@@ -63,7 +63,7 @@ public Address getNullableResult(ResultSet rs, String col) throws SQLException {
 
 Cột `jsonb` của PostgreSQL không nhận `setString`, phải dùng `ps.setObject(i, json, Types.OTHER)`.
 
-## 3. Cho MyBatis biết handler ở đâu
+## 3. Đăng ký TypeHandler với MyBatis
 
 Khai `mybatis.type-handlers-package: com.shop.handler` thì mọi field kiểu `Address` trong app đều dùng nó. Chỉ một cột cần thì ghi tại chỗ: `#{address, typeHandler=com.shop.AddressHandler}` khi ghi, và `typeHandler` trên `<result>` của `resultMap` khi đọc.
 

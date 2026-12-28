@@ -40,7 +40,7 @@ flowchart TD
 2. Tắt OSIV: `spring.jpa.open-in-view=false`.
 3. Đổi sang EAGER là sửa sai.
 
-## 1. Service chạy êm, controller văng lỗi
+## 1. Truy cập quan hệ LAZY sau khi session đóng
 
 Log báo `LazyInitializationException` ở `Order.items`, stack trace lại nằm trong controller hoặc Jackson. Service đã return từ trước:
 
@@ -51,15 +51,15 @@ public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // sess
 order.getItems().size();   // ở controller: LazyInitializationException
 ```
 
-`findById` chỉ đọc bảng đơn, còn `items` để đó chờ ai hỏi mới tải. Tới lúc controller hỏi thì session đã đóng cùng transaction, hết đường xuống DB.
+`findById` chỉ đọc bảng đơn, còn `items` để đó chờ ai hỏi mới tải. Tới lúc controller hỏi thì session đã đóng cùng transaction, không đọc DB được nữa.
 
-## 2. Nạp `items` trước khi ra khỏi service
+## 2. Nạp `items` trong transaction bằng `JOIN FETCH`
 
 Viết query có `JOIN FETCH o.items` hoặc gắn `@EntityGraph`, rồi map sang DTO ngay trong method `@Transactional`. Controller nhận một `record` đầy đủ, chẳng còn gì để tải thêm. API chỉ đọc thì query thẳng ra DTO còn gọn hơn.
 
 Chuyển `items` sang EAGER cũng làm lỗi biến mất, nhưng từ đó mọi chỗ đọc `Order` đều phải tải `items`, và query danh sách thành N+1.
 
-## 3. Vì sao lỗi này hay hiện ra sau khi tắt OSIV
+## 3. OSIV giấu lỗi và giữ connection quá lâu
 
 Spring Boot bật open-session-in-view mặc định và có in một dòng cảnh báo lúc khởi động. Khi nó bật, session sống tới hết request, Jackson chạm LAZY là thêm SELECT mà đọc service không thấy.
 

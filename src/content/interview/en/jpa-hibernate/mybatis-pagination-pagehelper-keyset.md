@@ -40,7 +40,7 @@ flowchart TD
 2. PageHelper uses a ThreadLocal: call `startPage` right before the mapper.
 3. `ORDER BY` must use a unique column.
 
-## 1. Page 5,001 reads 100,020 rows to return 20
+## 1. A large `OFFSET` reads extra rows, keyset does not
 
 At 20 rows a page, page 5,001 becomes `OFFSET 100000`. The DB has to walk through the first 100,000 rows and throw them away. Keyset paging remembers the last id of the previous page and carries on from there:
 
@@ -51,13 +51,13 @@ SELECT id, name FROM users WHERE id > ? ORDER BY id LIMIT 20;  -- jumps straight
 
 The cost of keyset is that you can only move to the next page; there is no jumping to page 37.
 
-## 2. `startPage` followed by an early return
+## 2. Returning early after `startPage` breaks another query
 
 `PageHelper.startPage(1, 20)` runs nothing. It puts the page number in a ThreadLocal (a variable private to each thread) and waits. The plugin intercepts the next SQL query on that thread: it runs `SELECT COUNT(*)`, adds `LIMIT`, then clears the ThreadLocal.
 
 Now slip an `if (!active) return List.of();` between `startPage` and the mapper. No SQL runs, so the page number stays behind. The thread goes back to the pool, a later request picks it up, and that request's query is suddenly cut to 20 rows. So keep `startPage` on the line directly above the mapper call.
 
-## 3. Let the screen decide
+## 3. When to use `OFFSET` and when to use keyset
 
 An admin page needs page numbers and few people go past the first pages, so PageHelper or `LIMIT/OFFSET` is fine. For infinite scroll, a mobile app or a table with tens of millions of rows, choose keyset and drop the total page count.
 

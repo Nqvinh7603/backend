@@ -38,7 +38,7 @@ Turn on `useGeneratedKeys` and `keyProperty`, and MyBatis sets the new id on the
 2. BATCH queues statements and sends them in chunks.
 3. Always chunk at 500 to 1,000 rows.
 
-## 1. The new id is on the object you passed in
+## 1. Get the new id with `useGeneratedKeys`
 
 After saving a user, the next step is often a profile row that points to that user's id. The DB generates the id, so MyBatis has to bring it back:
 
@@ -50,13 +50,13 @@ int insert(User u);   // returns 1; u.getId() = 42
 
 The returned 1 is the number of rows written. Read the 42 from `u.getId()`; no extra `SELECT` is needed. On Oracle with a sequence, use `<selectKey>` to read the sequence before the insert.
 
-## 2. 50,000 rows in one `<foreach>`
+## 2. A large `<foreach>` exceeds the parameter limit
 
 PostgreSQL accepts at most 65,535 parameters per statement. With 3 columns, 50,000 rows need 150,000, so the statement is rejected. On MySQL you hit the packet size instead (`max_allowed_packet`).
 
 Chunks of 1,000 rows bring that down to 3,000 parameters per statement. That is enough for a few thousand rows; beyond that prefer BATCH, where the SQL stays short.
 
-## 3. BATCH sends nothing until you flush
+## 3. `ExecutorType.BATCH` sends SQL only on flush
 
 Calling `insert` in BATCH mode only puts the statement in a queue. It leaves on `flushStatements()` or commit, so a duplicate key error also appears there, far from the line that caused it.
 

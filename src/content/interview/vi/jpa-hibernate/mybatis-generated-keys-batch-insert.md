@@ -38,7 +38,7 @@ Bật `useGeneratedKeys` và `keyProperty`, MyBatis gán id mới vào object v�
 2. BATCH gom câu, gửi theo lô.
 3. Luôn chia lô 500 tới 1.000 dòng.
 
-## 1. Id mới nằm trong chính object vừa truyền vào
+## 1. Lấy id mới bằng `useGeneratedKeys`
 
 Lưu xong user, việc kế tiếp thường là ghi hồ sơ trỏ về id của user đó, mà id lại do DB sinh:
 
@@ -50,13 +50,13 @@ int insert(User u);   // trả 1; u.getId() = 42
 
 Số 1 là số dòng đã ghi, còn id 42 đọc từ `u.getId()`, không cần `SELECT` thêm. Oracle dùng sequence thì viết `<selectKey>` đọc sequence trước khi insert.
 
-## 2. 50.000 dòng trong một câu `<foreach>`
+## 2. `<foreach>` quá nhiều dòng vượt giới hạn tham số
 
 PostgreSQL nhận tối đa 65.535 tham số mỗi câu. Bảng có 3 cột thì 50.000 dòng cần 150.000 tham số, câu lệnh bị từ chối. MySQL thì vướng kích thước gói tin (`max_allowed_packet`).
 
 Lô 1.000 dòng chỉ còn 3.000 tham số. Nhiều hơn vài nghìn dòng thì nên dùng BATCH, câu SQL luôn ngắn.
 
-## 3. BATCH chưa gửi gì cho tới lúc flush
+## 3. `ExecutorType.BATCH` chỉ gửi SQL khi flush
 
 `insert` ở chế độ BATCH mới chỉ xếp hàng. Câu lệnh đi khi có `flushStatements()` hoặc commit, nên lỗi trùng khoá cũng hiện ra ở đó, xa dòng code gây lỗi.
 

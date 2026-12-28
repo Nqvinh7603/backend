@@ -40,7 +40,7 @@ flowchart TD
 2. JdbcTemplate, MyBatis cho bạn toàn quyền với SQL.
 3. Dùng ORM vẫn phải đọc được SQL nó sinh ra.
 
-## 1. `findByEmail` đi qua những tầng nào
+## 1. `findByEmail` đi qua Spring Data, JPA và Hibernate
 
 ```java
 interface UserRepository extends JpaRepository<User, Long> {
@@ -48,17 +48,17 @@ interface UserRepository extends JpaRepository<User, Long> {
 }
 ```
 
-Spring Data JPA đọc tên method, dựng query rồi gọi `EntityManager`. `EntityManager` là interface của JPA, tức là mới có lời hứa. Hibernate đứng sau làm thật: dịch query thành SQL, gửi qua JDBC, biến dòng kết quả thành object `User`.
+Spring Data JPA đọc tên method, dựng query rồi gọi `EntityManager`. `EntityManager` là interface của JPA, chưa có code xử lý. Hibernate implement interface đó: dịch query thành SQL, gửi qua JDBC, biến dòng kết quả thành object `User`.
 
 JdbcTemplate đi đường ngắn hơn. Bạn đưa câu SQL và cách đọc từng dòng, nó lo mở, đóng connection. MyBatis cũng nhận SQL viết tay, đặt trong XML hoặc annotation, và map cột vào object giúp bạn.
 
-## 2. Lưu đơn dùng JPA, báo cáo dùng SQL tay
+## 2. Khi nào dùng JPA, khi nào viết SQL tay
 
 Phần tạo, sửa, xoá đơn nên chọn Spring Data JPA. CRUD gần như có sẵn, và Hibernate theo dõi entity nên sửa field là tự có UPDATE.
 
 Báo cáo doanh thu với năm bảng JOIN và window function thì viết SQL rồi chạy bằng JdbcTemplate, MyBatis hoặc jOOQ. Ép vào JPQL vừa khó viết vừa khó biết câu nào thật sự chạy. Một ứng dụng dùng cả hai kiểu là chuyện bình thường.
 
-## 3. Hibernate đòi gì ở class entity
+## 3. Yêu cầu của Hibernate với class entity
 
 Nó tạo object bằng reflection nên cần constructor không tham số, `protected` là đủ. Nó cũng sinh lớp con làm proxy cho quan hệ LAZY, nên class đừng để `final`. Đây là lý do `record` không làm entity được.
 

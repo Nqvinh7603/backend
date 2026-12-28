@@ -44,17 +44,17 @@ sequenceDiagram
 2. Without a transaction, each statement auto-commits.
 3. By default a `RuntimeException` or an `Error` triggers rollback.
 
-## 1. One mapper bean, dozens of threads calling it
+## 1. `SqlSessionTemplate` picks the current transaction's session
 
-`orderMapper` is a singleton, but a plain MyBatis `SqlSession` is not safe to share across threads. `SqlSessionTemplate` sits in between to sort that out: on every mapper call it finds the session bound to the current thread's transaction and runs the SQL there.
+`orderMapper` is a singleton, but a plain MyBatis `SqlSession` is not safe to share across threads. `SqlSessionTemplate` solves this: on every mapper call it finds the session bound to the current thread's transaction and runs the SQL there.
 
 That is why `orderMapper.insert` and `paymentMapper.insert` in the same method both use connection A. If the second one throws a `RuntimeException`, Spring rolls back connection A and the order row goes with it.
 
-## 2. No `@Transactional`: an order without a payment
+## 2. Without `@Transactional`, each statement commits on its own
 
 Now each mapper call opens its own session and commits as soon as it finishes. `INSERT order` is already in the DB when `INSERT payment` fails, and there is nothing left to roll back. The first-level cache does nothing between the two calls either, since each one gets a new session.
 
-## 3. The annotation is there and it still doesn't roll back
+## 3. Why `@Transactional` sometimes does not roll back
 
 The most common cause is calling `this.save()` from another method in the same class. The call skips Spring's proxy, so no transaction was ever opened. Move that method to another bean.
 

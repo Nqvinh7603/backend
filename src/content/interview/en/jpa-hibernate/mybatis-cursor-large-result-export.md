@@ -38,7 +38,7 @@ Returning a `List` puts all 2 million objects on the heap. Use a `Cursor` to rea
 2. `fetchSize` sets how many rows the driver pulls per trip.
 3. PostgreSQL and MySQL each need specific settings to truly stream.
 
-## 1. Writing each row as it is read
+## 1. Read row by row with `Cursor` and write to a file
 
 The export job calls a mapper that returns `List<Order>`. The heap climbs and ends in an `OutOfMemoryError` before the CSV has a single line. With a `Cursor`, each row is written to the file and then dropped:
 
@@ -53,11 +53,11 @@ public void export(Writer out) {
 
 Keep the `@Transactional`. Without it the session closes as soon as the mapper returns, the cursor closes with it, and the `forEach` fails.
 
-## 2. The driver still pulls everything first
+## 2. Configure `fetchSize` so the driver really streams
 
 If the heap fills up even with a `Cursor`, look at the driver. PostgreSQL's streams only inside a transaction (`autoCommit=false`) with `fetchSize > 0`. MySQL needs `fetchSize = Integer.MIN_VALUE`, or `useCursorFetch=true` in the URL plus a positive `fetchSize`. Set it on the statement: `@Options(fetchSize = 1000)`.
 
-## 3. Split into chunks when the export takes tens of minutes
+## 3. For long exports, read in chunks with keyset
 
 A cursor holds one connection and one transaction for the whole read. On PostgreSQL a long transaction also stops vacuum from removing old row versions, so tables bloat.
 

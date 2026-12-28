@@ -40,7 +40,7 @@ flowchart TD
 2. Dựng `List` con từ JOIN thì cần `resultMap`.
 3. `<id>` quyết định cách gộp các dòng JOIN.
 
-## 1. API trả `userName: null` dù DB có dữ liệu
+## 1. Tên cột khác tên field thì `resultType` trả null
 
 Cột tên `user_name`, field tên `userName`. `resultType` so tên, thấy không khớp thì bỏ qua, field ở lại `null` và không có lỗi hay cảnh báo nào. Một cờ cấu hình sửa được cho cả app:
 
@@ -52,7 +52,7 @@ mybatis:
 
 Tên khác hẳn nhau thì đặt alias trong câu SQL. Kết quả phẳng mà đã khớp tên thì cứ dùng `resultType`, khỏi viết thêm XML.
 
-## 2. Ba dòng JOIN thành một `User` có ba đơn
+## 2. Gộp dòng JOIN bằng `<id>` và `<collection>`
 
 User có ba đơn thì câu JOIN trả ba dòng, dòng nào cũng lặp lại user đó. `resultType` sẽ cho ba object rời. Muốn gộp lại thì khai:
 
@@ -69,7 +69,7 @@ Các dòng cùng `user_id` được gộp vào một `User`, mỗi `order_id` th
 
 Khi có mapping lồng nhau, MyBatis thôi tự map các cột còn lại. Khai từng `<result>`, hoặc đặt `autoMapping="true"`.
 
-## 3. Hai bảng cùng có cột `id`
+## 3. Đặt alias khi hai bảng cùng có cột `id`
 
 JDBC gặp hai cột trùng tên thì trả cột đầu tiên, nên `Order` nhận luôn id của `User`. Đặt alias `user_id`, `order_id` như trên là hết. Cũng đừng bỏ thẻ `<id>`: thiếu nó MyBatis phải so mọi cột đã map, vừa chậm vừa dễ gộp nhầm.
 

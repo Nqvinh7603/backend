@@ -40,7 +40,7 @@ flowchart TD
 2. EAGER with JPQL usually becomes N+1.
 3. Touching LAZY data after the session closes fails.
 
-## 1. A bare `@ManyToOne` is EAGER
+## 1. `@ManyToOne` is EAGER by default
 
 JPA makes to-one relations (`@ManyToOne`, `@OneToOne`) EAGER by default and collections LAZY. So if `Order` has `@ManyToOne Customer customer` with no `fetch`, every read of an order brings the customer along, even on a page that only shows order numbers.
 
@@ -58,7 +58,7 @@ List<Order> findByStatus(Status status);   // 1 query, customer included
 
 With LAZY on the entity, a query that wants the customer asks for it through `@EntityGraph` or `JOIN FETCH`. Going the other way is much harder, because a single query cannot switch off an EAGER set on the entity.
 
-## 3. Where LAZY trips you up
+## 3. Common problems with LAZY
 
 - Touching the relation after the transaction has closed gives a `LazyInitializationException`.
 - `@OneToOne` on the `mappedBy` side loads right away even when marked LAZY, since Hibernate has to ask the DB whether the other side exists. Map it one way from the side with the foreign key, usually with `@MapsId`.

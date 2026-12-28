@@ -38,7 +38,7 @@ The first-level cache lives in one `SqlSession` (with Spring, one transaction) a
 2. The second level lives in each instance's heap.
 3. With several instances, turn the second level off.
 
-## 1. Two calls to `findById(7)`, one query at the DB
+## 1. The first-level cache can return stale data in a transaction
 
 The second call in the same transaction gets the earlier result from the first-level cache. That is usually fine, unless something changed the row in between without MyBatis knowing:
 
@@ -53,13 +53,13 @@ void check() {
 
 `JdbcTemplate` writes straight to the DB, so the cache is not cleared. When you need the fresh number, put `flushCache="true"` on that `select`, or switch `localCacheScope` to `STATEMENT` for the whole app.
 
-## 2. Instance 1 changes the price, instance 2 keeps selling at the old one
+## 2. The second-level cache goes stale across instances
 
 By default the second-level cache sits in each JVM's heap. An `update` on instance 1 clears only instance 1's cache. Instance 2 is told nothing, and a default `<cache/>` never expires, so the old price can stay there for a long time.
 
 A single instance can be wrong too. When `OrderMapper` updates the `product` table, `ProductMapper`'s cache is untouched because the two have different namespaces. The same goes for a DBA editing by hand or another job writing straight to the DB.
 
-## 3. A table of provinces is a fair use
+## 3. When to turn on the second-level cache
 
 The second level suits lookup tables that almost never change, such as provinces or bank codes, in a single-instance app. Elsewhere prefer Redis with `@Cacheable`: every instance reads from one place, entries have a TTL, and writes delete the key.
 

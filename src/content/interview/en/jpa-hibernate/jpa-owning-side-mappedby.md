@@ -38,7 +38,7 @@ flowchart TD
 2. `mappedBy` goes on the side without the foreign key.
 3. Write a helper method that sets both sides.
 
-## 1. The item is in the order, yet `order_id` is null
+## 1. Changing only the `mappedBy` side leaves `order_id` null
 
 ```java
 order.getItems().add(item);   // only changes the mappedBy side
@@ -47,7 +47,7 @@ order.getItems().add(item);   // only changes the mappedBy side
 
 Cascade does INSERT the item, but its `order_id` is empty. The DB has a single column linking the two tables, while Java describes that link in two places: `order.items` and `item.order`. Hibernate has to trust one of them, and it trusts `item.order` because that field maps to the `order_id` column. If the column is `NOT NULL` the INSERT fails, which is at least easier to notice.
 
-## 2. One method takes care of both sides
+## 2. Write a helper method that sets both sides
 
 Don't leave it to callers to remember. Give `Order` an `addItem` method and use it everywhere:
 
@@ -61,7 +61,7 @@ Don't leave it to callers to remember. Give `Order` an `addItem` method and use 
 
 `i.setOrder(this)` decides what goes into the column. `items.add(i)` lets later code in the same transaction see the new item when it looks at the order. The `"order"` in `mappedBy` is the name of the field in `OrderItem`.
 
-## 3. Looking up where the foreign key goes
+## 3. Which table holds the foreign key for each relation
 
 | Annotation | Example | Foreign key |
 |---|---|---|

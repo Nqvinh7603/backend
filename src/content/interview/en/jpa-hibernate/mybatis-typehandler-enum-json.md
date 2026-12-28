@@ -40,13 +40,13 @@ flowchart TD
 2. Never store the ordinal: adding a constant breaks old data.
 3. JSON needs a custom handler that uses Jackson.
 
-## 1. Put `PENDING` at the top of the enum and old orders change status
+## 1. Storing an enum by ordinal corrupts old data
 
 `EnumOrdinalTypeHandler` stores a constant's position, so `ACTIVE` in first place becomes 0. Someone inserts `PENDING` above it, and from that deploy on every old 0 reads as `PENDING`. The app reports no error.
 
 The default `EnumTypeHandler` stores the text `"ACTIVE"`, so reordering is harmless and only renaming a constant breaks it. For most tables the default is enough. When another system shares the DB, or names change often, write a handler that stores a fixed code such as `"A"`.
 
-## 2. An `address` column that holds JSON
+## 2. Write a TypeHandler for a JSON column
 
 Extend `BaseTypeHandler<Address>`. Writing turns the object into a string, reading does the reverse:
 
@@ -63,7 +63,7 @@ public Address getNullableResult(ResultSet rs, String col) throws SQLException {
 
 A PostgreSQL `jsonb` column does not accept `setString`; use `ps.setObject(i, json, Types.OTHER)`.
 
-## 3. Telling MyBatis where the handler is
+## 3. Register a TypeHandler with MyBatis
 
 Set `mybatis.type-handlers-package: com.shop.handler` and every `Address` field in the app uses it. If only one column needs it, name it on the spot: `#{address, typeHandler=com.shop.AddressHandler}` for writes, and `typeHandler` on the `<result>` in the `resultMap` for reads.
 

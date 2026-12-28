@@ -40,7 +40,7 @@ flowchart TD
 2. PageHelper dùng ThreadLocal: `startPage` đặt ngay trước mapper.
 3. `ORDER BY` phải theo một cột duy nhất.
 
-## 1. Trang 5.001 đọc 100.020 dòng để lấy 20
+## 1. `OFFSET` lớn đọc thừa dòng, keyset thì không
 
 Mỗi trang 20 dòng thì trang 5.001 thành `OFFSET 100000`. DB phải đi qua đủ 100.000 dòng đầu rồi bỏ hết. Keyset thì nhớ id cuối của trang trước và đi tiếp từ đó:
 
@@ -51,13 +51,13 @@ SELECT id, name FROM users WHERE id > ? ORDER BY id LIMIT 20;  -- nhảy thẳng
 
 Cái giá của keyset là chỉ đi tới trang kế, không nhảy thẳng tới trang 37 được.
 
-## 2. `startPage` rồi return sớm
+## 2. Return sớm sau `startPage` làm sai câu SQL khác
 
 `PageHelper.startPage(1, 20)` chưa chạy gì cả. Nó cất số trang vào ThreadLocal (biến riêng của từng thread) và chờ. Câu SQL kế tiếp trên thread đó bị plugin chặn lại: chạy `SELECT COUNT(*)`, thêm `LIMIT`, xong thì xoá ThreadLocal.
 
 Giờ thử chen một dòng `if (!active) return List.of();` vào giữa `startPage` và mapper. Không có câu SQL nào chạy nên số trang nằm lại. Thread quay về pool, request sau dùng đúng thread đó và câu truy vấn của họ tự dưng bị cắt còn 20 dòng. Vì vậy `startPage` phải nằm sát ngay trên lời gọi mapper.
 
-## 3. Chọn theo màn hình
+## 3. Khi nào dùng `OFFSET`, khi nào dùng keyset
 
 Trang quản trị cần số trang và ít ai đi quá vài trang đầu, dùng PageHelper hoặc `LIMIT/OFFSET` là được. Màn cuộn vô hạn, app mobile, hay bảng hàng chục triệu dòng thì chọn keyset và bỏ luôn tổng số trang.
 

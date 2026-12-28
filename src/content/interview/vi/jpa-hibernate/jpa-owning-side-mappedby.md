@@ -38,7 +38,7 @@ flowchart TD
 2. `mappedBy` đặt ở phía không có foreign key.
 3. Viết helper method set cả hai phía.
 
-## 1. Đã thêm item vào đơn mà `order_id` vẫn null
+## 1. Chỉ sửa phía `mappedBy` thì `order_id` là null
 
 ```java
 order.getItems().add(item);   // chỉ sửa phía mappedBy
@@ -47,7 +47,7 @@ order.getItems().add(item);   // chỉ sửa phía mappedBy
 
 Item được INSERT nhờ cascade, nhưng cột `order_id` trống. Dưới DB chỉ có một cột nối hai bảng, trong khi Java có tới hai chỗ nói về nó: `order.items` và `item.order`. Hibernate phải chọn một chỗ để tin, và nó tin `item.order` vì field đó ứng với cột `order_id`. Cột khai `NOT NULL` thì câu INSERT lỗi luôn, còn dễ phát hiện hơn.
 
-## 2. Một method lo cả hai phía
+## 2. Viết helper method set cả hai phía
 
 Đừng để người gọi phải nhớ. Cho `Order` một method `addItem` và gọi nó ở mọi nơi:
 
@@ -59,9 +59,9 @@ Item được INSERT nhờ cascade, nhưng cột `order_id` trống. Dưới DB 
 }
 ```
 
-`i.setOrder(this)` quyết định cột trong DB. `items.add(i)` để code phía sau trong cùng transaction nhìn vào đơn là thấy ngay món mới. Chữ `"order"` trong `mappedBy` là tên field bên `OrderItem`.
+`i.setOrder(this)` quyết định cột trong DB. `items.add(i)` để code phía sau trong cùng transaction nhìn vào đơn là thấy ngay item mới. Chữ `"order"` trong `mappedBy` là tên field bên `OrderItem`.
 
-## 3. Tra nhanh foreign key nằm ở đâu
+## 3. Foreign key nằm ở bảng nào theo từng quan hệ
 
 | Annotation | Ví dụ | Foreign key |
 |---|---|---|

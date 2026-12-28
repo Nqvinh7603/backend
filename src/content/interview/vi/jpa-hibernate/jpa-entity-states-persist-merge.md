@@ -40,7 +40,7 @@ flowchart TD
 2. `save()`: id null thì persist, có id thì merge.
 3. `getReferenceById` gán foreign key không cần SELECT.
 
-## 1. Một `Order` đi từ `new` tới `merge`
+## 1. Trạng thái entity qua `persist`, `detach` và `merge`
 
 Dòng `new Order()` chỉ tạo một object Java, Hibernate chưa biết gì về nó. Sau `persist` thì Hibernate theo dõi, bạn sửa field nào là tới lúc flush field đó xuống DB.
 
@@ -52,7 +52,7 @@ em.detach(o);              // detached
 Order m = em.merge(o);     // m managed, o vẫn detached
 ```
 
-Tới dòng cuối thì có hai object cho cùng một đơn. Hibernate SELECT đơn đó lên thành `m`, chép các field từ `o` sang rồi trả `m`. Gọi tiếp `o.setNote("giao sáng")` sẽ không có UPDATE nào, vì `o` vẫn đứng ngoài. Phải gọi trên `m`.
+Tới dòng cuối thì có hai object cho cùng một đơn. Hibernate SELECT đơn đó lên thành `m`, chép các field từ `o` sang rồi trả `m`. Gọi tiếp `o.setNote("giao sáng")` sẽ không có UPDATE nào, vì Hibernate không theo dõi `o`. Phải gọi trên `m`.
 
 ## 2. UUID gán sẵn làm `save()` chạy thừa một SELECT
 
@@ -60,7 +60,7 @@ Tới dòng cuối thì có hai object cho cùng một đơn. Hibernate SELECT �
 
 Có hai cách sửa: thêm field `@Version Long version` (null nghĩa là mới), hoặc cho entity implement `Persistable` rồi tự trả lời `isNew()`.
 
-## 3. Tạo đơn mà không đọc bảng customer
+## 3. Gán foreign key bằng `getReferenceById`
 
 Cột `customer_id` chỉ cần id. `findById` sẽ SELECT cả dòng khách, còn `getReferenceById` trả một proxy mới mang mỗi id:
 
@@ -68,7 +68,7 @@ Cột `customer_id` chỉ cần id. `findById` sẽ SELECT cả dòng khách, c�
 order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT customer
 ```
 
-Đổi lại, id không có thật thì tới lúc INSERT mới vỡ ở ràng buộc foreign key. Cần kiểm tra khách có tồn tại thì dùng `findById`.
+Đổi lại, id không có thật thì tới lúc INSERT mới báo lỗi ràng buộc foreign key. Cần kiểm tra khách có tồn tại thì dùng `findById`.
 
 ## Câu hỏi nối tiếp
 

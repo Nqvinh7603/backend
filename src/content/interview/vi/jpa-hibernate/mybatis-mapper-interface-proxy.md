@@ -40,7 +40,7 @@ flowchart TD
 2. `namespace` là tên đầy đủ của interface, `id` là tên method.
 3. Spring Boot tìm mapper qua `@Mapper` hoặc `@MapperScan`.
 
-## 1. Đặt breakpoint ở `userMapper.findById(7)`
+## 1. Proxy tìm câu SQL theo `namespace` và `id`
 
 Trong debugger, class của `userMapper` có tên kiểu `$Proxy…`, thứ bạn không hề viết. Proxy này nhận lời gọi, lấy tên interface và tên method ghép thành `com.shop.UserMapper.findById`, rồi tìm câu SQL mang đúng khoá ấy:
 
@@ -54,13 +54,13 @@ Trong debugger, class của `userMapper` có tên kiểu `$Proxy…`, thứ bạ
 
 Số 7 được truyền vào `#{id}`, dòng kết quả được map thành `User`. Không có dòng nào thì method trả `null`.
 
-## 2. Từ `DataSource` tới bean mapper
+## 2. Spring Boot đăng ký mapper thành bean
 
 `mybatis-spring-boot-starter` lấy `DataSource` có sẵn để tạo `SqlSessionFactory`. Sau đó nó quét các interface có `@Mapper` và đăng ký mỗi cái thành một bean, nên service inject mapper như mọi bean khác. Nhiều mapper thì đặt một dòng `@MapperScan("com.shop.mapper")` cho cả package.
 
 File XML để ngoài package của interface thì phải chỉ đường: `mybatis.mapper-locations: classpath:mapper/*.xml`.
 
-## 3. `Invalid bound statement (not found)`
+## 3. Sửa lỗi `Invalid bound statement (not found)`
 
 App khởi động bình thường, tới lúc gọi method mới báo lỗi này. Nó nói MyBatis không có câu SQL nào mang khoá vừa ghép, tức là chưa có gì gửi xuống DB. Kiểm theo thứ tự:
 

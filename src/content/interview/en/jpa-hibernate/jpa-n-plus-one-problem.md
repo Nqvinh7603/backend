@@ -39,7 +39,7 @@ flowchart TD
 2. Fix it with `JOIN FETCH`, `@EntityGraph` or `@BatchSize`.
 3. Switching to EAGER does not remove N+1.
 
-## 1. 101 SELECTs in the log for one page
+## 1. Spotting N+1 in the SQL log
 
 Turn on the `org.hibernate.SQL` log and open the order list. The first statement reads the order table, then comes a long run of identical customer SELECTs that differ only in the id. The code behind it looks harmless:
 
@@ -50,7 +50,7 @@ orders.forEach(o -> o.getCustomer().getName());   // +N queries
 
 If each round trip takes 2 ms, 100 of them already cost 200 ms. A dev machine with 5 orders in the table gives no hint of it.
 
-## 2. Down to one statement, or a few
+## 2. Fix N+1 with `JOIN FETCH` or `@BatchSize`
 
 For a to-one relation like `customer`, reach for `JOIN FETCH` first:
 
@@ -63,9 +63,9 @@ List<Order> findAllWithCustomer();   // 1 query
 
 For a read-only page, query straight into a DTO. For paging together with a collection, fetch the page's ids first and the details after.
 
-## 3. Switch to EAGER and the log still shows 101
+## 3. Switching to EAGER does not remove N+1
 
-`findAll()` runs as JPQL, and EAGER does not rewrite that into a JOIN. Hibernate still reads the order table first, then SELECTs each customer during loading rather than waiting for the loop. It is worse than before, since pages that never show a customer name now pay for it too.
+`findAll()` runs as JPQL, and EAGER does not rewrite that into a JOIN. Hibernate still reads the order table first, then SELECTs each customer during loading rather than waiting for the loop. It is worse than before, since pages that never show a customer name now run those statements too.
 
 ## Follow-up questions
 

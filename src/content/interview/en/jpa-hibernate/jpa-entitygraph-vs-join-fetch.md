@@ -39,7 +39,7 @@ flowchart TD
 2. Collection plus paging: page the ids first.
 3. `@EntityGraph` uses a LEFT JOIN.
 
-## 1. Same job, written in two places
+## 1. How to write `@EntityGraph` and `JOIN FETCH`
 
 The order admin page needs the customer name and the items of each order. A derived method such as `findByStatus` has no JPQL to edit, so `@EntityGraph` is the shortest way. If you are already writing a `@Query`, put `join fetch` in it:
 
@@ -53,13 +53,13 @@ List<Order> findRecent(Instant from);
 
 A plain `join fetch` is an INNER JOIN, so fetching `items` that way drops orders that have none. Write `left join fetch` to keep them.
 
-## 2. One order turns into 1,000 rows
+## 2. Fetching two collections multiplies the rows
 
 An order has 50 lines and 20 payments. Fetch both collections in one query and the SQL returns 50 × 20 = 1,000 rows for that single order.
 
 If both are declared as `List`, Hibernate refuses up front with `MultipleBagFetchException`. The way out is to fetch one collection and leave the other to `@BatchSize` or a second query.
 
-## 3. A page of 20 orders loads the whole table
+## 3. Paging with a fetched collection: get ids first
 
 `LIMIT 20` on the JOIN would count item rows and cut an order in half. So Hibernate leaves `LIMIT` out, loads everything and cuts the page in RAM, logging warning HHH90003004. Split it into two steps yourself:
 

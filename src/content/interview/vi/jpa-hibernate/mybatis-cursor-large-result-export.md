@@ -38,7 +38,7 @@ Trả `List` thì 2 triệu object nằm hết trong heap. Dùng `Cursor` để 
 2. `fetchSize` quyết định mỗi lần driver kéo bao nhiêu dòng.
 3. PostgreSQL và MySQL cần cấu hình riêng mới thật sự stream.
 
-## 1. Đọc tới đâu ghi file tới đó
+## 1. Đọc từng dòng bằng `Cursor`, ghi ra file
 
 Job export gọi một mapper trả `List<Order>`, heap leo dần rồi dừng ở `OutOfMemoryError` khi file CSV chưa có dòng nào. Với `Cursor`, mỗi dòng đọc lên được ghi ra file rồi bỏ đi:
 
@@ -53,11 +53,11 @@ public void export(Writer out) {
 
 Đừng bỏ `@Transactional`. Thiếu nó, session đóng ngay khi mapper trả về, cursor đóng theo và vòng `forEach` báo lỗi.
 
-## 2. Driver vẫn kéo hết về trước
+## 2. Cấu hình `fetchSize` để driver thật sự stream
 
 Dùng `Cursor` rồi mà heap vẫn đầy thì xem lại driver. Driver PostgreSQL chỉ stream khi đang ở trong transaction (`autoCommit=false`) và `fetchSize > 0`. MySQL cần `fetchSize = Integer.MIN_VALUE`, hoặc `useCursorFetch=true` trên URL cùng một `fetchSize` dương. Đặt ngay trên câu SQL: `@Options(fetchSize = 1000)`.
 
-## 3. Export chạy hàng chục phút thì chia lô
+## 3. Export lâu thì chia lô bằng keyset
 
 Cursor giữ connection và transaction suốt thời gian đọc. Trên PostgreSQL, transaction dài còn làm vacuum không dọn được bản cũ của dòng, bảng phình ra.
 

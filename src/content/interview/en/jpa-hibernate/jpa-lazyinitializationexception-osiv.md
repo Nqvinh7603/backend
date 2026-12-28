@@ -40,7 +40,7 @@ flowchart TD
 2. Turn OSIV off: `spring.jpa.open-in-view=false`.
 3. Switching to EAGER is the wrong fix.
 
-## 1. The service is fine, the controller blows up
+## 1. Accessing a LAZY relation after the session closes
 
 The log says `LazyInitializationException` on `Order.items`, yet the stack trace points at the controller or Jackson. The service had already returned:
 
@@ -51,15 +51,15 @@ public Order find(Long id) { return repo.findById(id).orElseThrow(); }   // sess
 order.getItems().size();   // in the controller: LazyInitializationException
 ```
 
-`findById` only read the order table and left `items` to be loaded when someone asks. By the time the controller asks, the session has closed with the transaction and there is no way back to the DB.
+`findById` only read the order table and left `items` to be loaded when someone asks. By the time the controller asks, the session has closed with the transaction and `items` can no longer be read from the DB.
 
-## 2. Load `items` before leaving the service
+## 2. Load `items` inside the transaction with `JOIN FETCH`
 
 Write a query with `JOIN FETCH o.items` or add `@EntityGraph`, then map to a DTO inside the `@Transactional` method. The controller gets a complete `record` with nothing left to load. For a read-only API, querying straight into a DTO is shorter still.
 
 Making `items` EAGER also removes the error, but from then on every place that reads an `Order` has to load `items`, and list queries turn into N+1.
 
-## 3. Why this often appears after turning OSIV off
+## 3. OSIV hides the error and holds connections too long
 
 Spring Boot enables open-session-in-view by default and prints a warning about it at startup. While it is on, the session lives until the request ends, so Jackson touching a LAZY relation runs another SELECT that you can't see by reading the service.
 

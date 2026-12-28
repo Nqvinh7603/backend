@@ -39,7 +39,7 @@ flowchart TD
 2. Nạp collection kèm phân trang thì phân trang id trước.
 3. `@EntityGraph` dùng LEFT JOIN.
 
-## 1. Cùng một việc, viết ở hai chỗ
+## 1. Cách viết `@EntityGraph` và `JOIN FETCH`
 
 Trang quản lý đơn cần tên khách và các món trong đơn. Method đặt tên kiểu `findByStatus` không có JPQL để sửa, nên gắn `@EntityGraph` là gọn nhất. Đã phải viết `@Query` rồi thì ghi `join fetch` luôn trong đó:
 
@@ -53,13 +53,13 @@ List<Order> findRecent(Instant from);
 
 `join fetch` không ghi gì thêm là INNER JOIN, nên đơn không có dòng hàng sẽ rớt khỏi kết quả nếu bạn fetch `items`. Muốn giữ thì viết `left join fetch`.
 
-## 2. Một đơn nở thành 1.000 dòng
+## 2. Fetch hai collection làm số dòng nhân lên
 
 Đơn có 50 dòng hàng và 20 lần thanh toán. Fetch cả hai collection trong một câu thì SQL trả 50 × 20 = 1.000 dòng cho đúng một đơn.
 
 Nếu cả hai khai kiểu `List`, Hibernate chặn từ đầu bằng `MultipleBagFetchException`. Cách nên làm là fetch một collection, collection còn lại để `@BatchSize` lo hoặc nạp bằng query thứ hai.
 
-## 3. Trang 20 đơn mà tải cả bảng
+## 3. Phân trang kèm fetch collection: lấy id trước
 
 `LIMIT 20` trên câu JOIN sẽ đếm dòng hàng và cắt ngang một đơn. Hibernate vì thế bỏ `LIMIT`, tải hết về rồi cắt trang trong RAM, log cảnh báo HHH90003004. Tự tách thành hai bước:
 

@@ -39,9 +39,9 @@ flowchart TD
 2. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc `@BatchSize`.
 3. Đổi sang EAGER không hết N+1.
 
-## 1. Log có 101 câu SELECT cho một trang
+## 1. Nhận ra N+1 qua log SQL
 
-Bật log `org.hibernate.SQL` rồi mở trang danh sách đơn. Câu đầu đọc bảng order, sau đó là một dãy SELECT customer giống hệt nhau, chỉ khác id. Code gây ra nó trông rất hiền:
+Bật log `org.hibernate.SQL` rồi mở trang danh sách đơn. Câu đầu đọc bảng order, sau đó là một dãy SELECT customer giống hệt nhau, chỉ khác id. Đoạn code gây ra lỗi này trông rất bình thường:
 
 ```java
 List<Order> orders = orderRepo.findAll();         // 1 query
@@ -50,7 +50,7 @@ orders.forEach(o -> o.getCustomer().getName());   // +N query
 
 Giả sử mỗi câu đi về mất 2 ms thì 100 câu đã là 200 ms. Trên máy dev bảng có 5 đơn nên không ai để ý.
 
-## 2. Gộp lại còn một câu, hoặc vài câu
+## 2. Sửa N+1 bằng `JOIN FETCH` hoặc `@BatchSize`
 
 Quan hệ to-one như `customer` thì dùng `JOIN FETCH`:
 
@@ -63,9 +63,9 @@ List<Order> findAllWithCustomer();   // 1 query
 
 Trang chỉ đọc thì query thẳng ra DTO. Có phân trang kèm collection thì query id trước, nạp chi tiết sau.
 
-## 3. Đổi sang EAGER, log vẫn 101 câu
+## 3. Đổi sang EAGER không hết N+1
 
-`findAll()` chạy bằng JPQL và EAGER không sửa câu đó thành JOIN. Hibernate vẫn đọc bảng order trước, rồi SELECT từng khách ngay lúc load thay vì chờ vòng lặp. Trang không cần tên khách giờ cũng phải trả giá.
+`findAll()` chạy bằng JPQL và EAGER không sửa câu đó thành JOIN. Hibernate vẫn đọc bảng order trước, rồi SELECT từng khách ngay lúc load thay vì chờ vòng lặp. Trang không cần tên khách giờ cũng chạy thêm các câu đó.
 
 ## Câu hỏi nối tiếp
 

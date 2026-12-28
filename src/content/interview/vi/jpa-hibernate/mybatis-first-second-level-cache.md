@@ -38,7 +38,7 @@ Cache cấp 1 sống trong một `SqlSession` (với Spring là một transactio
 2. Cấp 2 nằm trong heap từng instance.
 3. Nhiều instance thì tắt cấp 2.
 
-## 1. Gọi `findById(7)` hai lần, DB chỉ nhận một câu
+## 1. Cache cấp 1 trả kết quả cũ trong cùng transaction
 
 Lần gọi thứ hai trong cùng transaction lấy luôn kết quả cũ từ cache cấp 1. Nó sai khi giữa hai lần có ai sửa dòng đó mà MyBatis không biết:
 
@@ -53,13 +53,13 @@ void check() {
 
 `JdbcTemplate` ghi thẳng xuống DB nên cache không bị xoá. Cần số mới thì đặt `flushCache="true"` trên câu `select` đó, hoặc đặt `localCacheScope: STATEMENT` cho cả app.
 
-## 2. Instance 1 sửa giá, instance 2 vẫn bán giá cũ
+## 2. Cache cấp 2 bị lệch giữa nhiều instance
 
 Cache cấp 2 mặc định nằm trong heap của từng JVM. Câu `update` ở instance 1 chỉ xoá cache tại đó. Instance 2 không được báo gì, và `<cache/>` mặc định không có hạn, nên giá cũ nằm lại rất lâu.
 
 Một instance vẫn có thể sai. `OrderMapper` cập nhật bảng `product` thì cache của `ProductMapper` còn nguyên, vì hai mapper khác namespace. DBA sửa tay hay job khác ghi thẳng DB cũng vậy.
 
-## 3. Bảng tỉnh thành thì bật được
+## 3. Khi nào nên bật cache cấp 2
 
 Cấp 2 hợp với bảng tra cứu gần như không đổi, như tỉnh thành hay mã ngân hàng, trong app chạy một instance. Còn lại dùng Redis với `@Cacheable`: các instance đọc chung, có TTL, ghi xong xoá key.
 

@@ -38,7 +38,7 @@ flowchart TD
 2. Nhiều team dùng entity trung gian ngay từ đầu.
 3. Vẫn dùng `@ManyToMany` thì dùng `Set`, không `List`.
 
-## 1. Bảng `student_course` cần thêm cột điểm
+## 1. Bảng nối có thêm cột thì tách thành entity
 
 Lúc đầu bảng nối chỉ có `student_id` và `course_id`, `@ManyToMany` lo được hết. Rồi có yêu cầu lưu ngày đăng ký và điểm. Hai thứ này thuộc về từng cặp sinh viên và khoá học, để ở `Student` hay `Course` đều sai chỗ, mà `@JoinTable` thì không map được cột thêm vào field Java. Bảng nối phải thành entity:
 
@@ -55,7 +55,7 @@ Nhớ thêm `UNIQUE(student_id, course_id)`, không thì một người đăng k
 
 Có entity rồi thì đếm sinh viên từng khoá chỉ là một câu `GROUP BY` trên `Enrollment`, không phải load collection nào.
 
-## 2. Bỏ một khoá học, Hibernate xoá cả năm dòng
+## 2. `@ManyToMany` với `List` xoá rồi chèn lại các dòng
 
 Sinh viên đang học 5 khoá, map bằng `@ManyToMany List<Course>`. Gỡ một khoá ra khỏi list, log SQL có một DELETE xoá sạch 5 dòng của sinh viên đó, rồi 4 INSERT chèn lại phần còn. `List` không có cột thứ tự nên Hibernate không biết dòng nào ứng với phần tử nào.
 
