@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba cách lưu kế thừa: **`SINGLE_TABLE`** (chung bảng), **`JOINED`** (mỗi lớp một bảng, join theo primary key), **`TABLE_PER_CLASS`**. **`@MappedSuperclass`** chỉ chia sẻ field.
+`SINGLE_TABLE` gộp lớp con vào một bảng. `JOINED` chia mỗi lớp một bảng, nối bằng primary key. `TABLE_PER_CLASS` cho mỗi lớp con một bảng đủ cột. `@MappedSuperclass` chỉ chia sẻ field.
 
 ```mermaid
 flowchart TD
@@ -37,21 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `SINGLE_TABLE` nhanh nhất nhưng cột lớp con phải cho phép null.
-2. `JOINED` chặt chẽ hơn nhưng đọc phải join.
+1. `SINGLE_TABLE` nhanh nhất, cột lớp con phải nullable.
+2. `JOINED` chặt hơn nhưng đọc phải join.
 3. `@MappedSuperclass` chỉ là kế thừa trong Java.
 
-## 1. Ba cách so với nhau thế nào?
+## 1. `SINGLE_TABLE` lưu mọi loại thanh toán trong một bảng
 
-Giống tủ hồ sơ: một ngăn chung cho mọi loại giấy tờ (`SINGLE_TABLE`), hay mỗi loại một ngăn riêng nối bằng mã số (`JOINED`).
-
-| Cách | Ưu | Nhược |
-|---|---|---|
-| `SINGLE_TABLE` | không join, nhanh | cột lớp con nullable, bảng rộng |
-| `JOINED` | giữ được `NOT NULL` | đọc phải join |
-| `TABLE_PER_CLASS` | bảng độc lập | query chung dùng `UNION ALL`, hiếm dùng |
-
-## 2. `SINGLE_TABLE` viết thế nào?
+Câu `select p from Payment p` phải trả về cả thanh toán thẻ lẫn chuyển khoản. Với `SINGLE_TABLE`, Hibernate đọc đúng một bảng rồi nhìn cột `type` để biết tạo object lớp nào:
 
 ```java
 @Entity @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
@@ -62,12 +54,20 @@ abstract class Payment { @Id Long id; BigDecimal amount; }
 class CardPayment extends Payment { String last4; }   // dòng có type = 'CARD'
 ```
 
-## 3. `@MappedSuperclass` dùng khi nào?
+Dòng chuyển khoản không có `last4`, nên cột này không đặt `NOT NULL` được. Lớp con chỉ thêm vài cột thì nên chọn cách này, vì đọc không phải join.
 
-Khi chỉ muốn dùng chung field như `id`, `createdAt` cho nhiều entity. Mỗi bảng con tự có các cột đó; không query "tất cả" qua lớp cha được.
+## 2. `JOINED` giữ được `NOT NULL` nhưng phải join
+
+Mỗi lớp con có bảng riêng chứa cột của nó, dùng chung primary key với bảng `payment`. `last4` nằm trong bảng `card_payment` nên đặt `NOT NULL` được. Đổi lại, đọc một `CardPayment` phải join hai bảng, còn đọc mọi `Payment` thì join hết các bảng con. Chọn `JOINED` khi các lớp con khác nhau nhiều và cần ràng buộc chặt ở DB.
+
+`TABLE_PER_CLASS` ít dùng: mỗi bảng con chứa đủ cột, lấy mọi `Payment` phải `UNION ALL`.
+
+## 3. `@MappedSuperclass` không tạo bảng cho lớp cha
+
+`BaseEntity` có `id` và `createdAt`, `Order` và `Product` kế thừa nó. DB chỉ có bảng `orders` và `products`, mỗi bảng tự có hai cột đó. `BaseEntity` không phải entity nên không query chung qua nó được. Cách này hợp khi chỉ cần dùng lại field.
 
 ## Câu hỏi nối tiếp
 
 - **Query đa hình là gì?** `select p from Payment p` trả về mọi lớp con.
 - **Có cách nào ngoài kế thừa?** Composition, hoặc một bảng có cột JSON cho thuộc tính riêng từng loại.
-- **Bẫy:** "`@MappedSuperclass` là một chiến lược kế thừa." Nó không tạo quan hệ gì ở database.
+- **Bẫy:** Đặt `@MappedSuperclass` cho `Payment` rồi mới cần quan hệ `@ManyToOne Payment` thì không map được, vì lớp cha không có bảng để trỏ tới.

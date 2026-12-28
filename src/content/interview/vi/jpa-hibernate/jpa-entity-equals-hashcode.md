@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`equals/hashCode` của entity phải **không đổi qua mọi trạng thái**, kể cả với proxy. Dùng **business key** immutable, hoặc **id** kèm `hashCode` **hằng số**.
+`equals/hashCode` của entity phải giữ nguyên kết quả trước và sau khi lưu, kể cả với proxy. Dùng business key bất biến, hoặc id kèm `hashCode` hằng số.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `hashCode` theo id sinh lúc lưu làm entity "biến mất" khỏi `HashSet`.
+1. `hashCode` theo id sinh lúc lưu làm `HashSet` không tìm thấy entity.
 2. Dùng `instanceof` và getter vì có proxy.
 3. Không dùng Lombok `@Data` trên entity.
 
-## 1. Dùng thẳng id có gì sai?
+## 1. `hashCode` theo id thay đổi sau `persist`
 
-Giống dán nhãn hộp theo số nhà kho sẽ cấp sau: lúc cất hộp chưa có số, cấp số rồi thì tìm theo nhãn mới không ra. Trước `persist` id là `null`, sau đó mới có giá trị.
+Dòng cuối của đoạn dưới trả `false`, dù `order` vẫn là object vừa thêm vào set:
 
 ```java
 Set<Order> set = new HashSet<>();
@@ -52,7 +52,9 @@ em.persist(order); em.flush();
 set.contains(order);         // false: hashCode đã đổi
 ```
 
-## 2. Viết theo id cho đúng thế nào?
+Lúc `add`, id là `null` nên `HashSet` cất `order` vào bucket ứng với `null`. Sau `persist`, id có giá trị, `hashCode` ra số khác và `contains` tìm ở bucket khác.
+
+## 2. `equals` theo id, `hashCode` là hằng số
 
 ```java
 public boolean equals(Object o) {
@@ -63,14 +65,16 @@ public boolean equals(Object o) {
 public int hashCode() { return Order.class.hashCode(); }   // hằng số, proxy cũng ra cùng giá trị
 ```
 
-`hashCode` hằng số dồn mọi entity vào một ô, nhưng collection entity thường nhỏ nên chấp nhận được.
+Hai entity chưa lưu đều có id `null`, nên phải kiểm `id != null` để chúng không bị coi là bằng nhau. So bằng `getClass()` thì entity thật và proxy của nó thành hai lớp khác nhau.
 
-## 3. Vì sao tránh Lombok `@Data`?
+Cách này dồn mọi `Order` vào một bucket. Collection vài chục entity thì không đáng kể; set hàng nghìn phần tử thì nên dùng business key, hoặc UUID sinh trong constructor.
 
-Nó đưa **mọi field** vào `equals`/`hashCode`/`toString`, kể cả quan hệ lazy: kích hoạt load ngầm (`LazyInitializationException`, N+1) và đệ quy vô hạn với quan hệ hai chiều.
+## 3. Lombok `@Data` kéo cả quan hệ lazy vào `equals`
+
+`@Data` đưa mọi field vào `equals`, `hashCode` và `toString`. Chỉ cần log một `Order` là `items` bị load: còn session thì thêm câu SELECT, hết session thì `LazyInitializationException`. Quan hệ hai chiều còn gọi qua gọi lại tới `StackOverflowError`.
 
 ## Câu hỏi nối tiếp
 
-- **Không override thì sao?** So theo object, đúng trong một persistence context nhưng sai khi so entity giữa các context.
+- **Không override thì sao?** Java so theo object: đúng trong một persistence context, sai khi so cùng một dòng được load ở hai context.
 - **`@EmbeddedId` thì sao?** Class làm khoá bắt buộc có `equals/hashCode` theo mọi field của khoá.
-- **Bẫy:** "Cứ dùng id là đúng." Id `null` trước khi lưu phá hợp đồng của `HashSet`.
+- **Bẫy:** Để IDE sinh `hashCode` từ id thì test với entity đã lưu vẫn xanh. Lỗi chỉ hiện khi thêm entity mới vào `Set` trước lúc lưu.

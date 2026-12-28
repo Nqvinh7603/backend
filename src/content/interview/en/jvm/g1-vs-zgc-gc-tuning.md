@@ -26,7 +26,7 @@ quiz:
 
 ## Short answer
 
-**G1** (the default) cleans the heap region by region, but copying objects still **stops the app**. **ZGC** works almost entirely **alongside the app**, pausing **under 1 ms**, at the cost of more CPU.
+G1 cleans the heap region by region and has to stop the app while it copies objects. ZGC does almost all its work while the app runs and pauses under 1 ms, at the cost of more CPU.
 
 ```mermaid
 flowchart TD
@@ -38,40 +38,34 @@ flowchart TD
   C --> M
 ```
 
-
-
 **3 points to say:**
 
 1. G1 is the balanced default.
 2. ZGC pauses under 1 ms, fits big heaps.
-3. Measure first; fewer allocations win most.
+3. Measure first; allocating less helps most.
 
-## 1. How do G1 and ZGC differ?
+## 1. G1 stops the app to copy objects, ZGC doesn't
 
-Like cleaning a house: G1 sends everyone outside for a few minutes, ZGC cleans while people keep living there.
+The log line `Pause Young (Normal) (G1 Evacuation Pause)` marks the moment G1 stops every thread to copy live objects. The more live objects, the longer the pause, usually tens to hundreds of ms.
 
-| Aspect | G1 | ZGC |
-|---|---|---|
-| Pause | tens to hundreds of ms | usually under 1 ms |
-| CPU | good | about 5–15% more |
-| Heap size | a few GB to ~32 GB | up to many TB |
-| Enable | always the default from JDK 27; up to JDK 26 only with ≥ 2 CPUs and ≥ 1792 MB, otherwise Serial | `-XX:+UseZGC` |
+ZGC copies objects while the app keeps running, so pauses are usually under 1 ms even on a large heap. It uses about 5–15% more CPU and needs spare heap.
 
-G1 pauses grow with the amount of live objects it has to copy.
+For heaps from a few GB to about 32 GB, stay with G1. If the heap is larger, or p99 matters and G1 pauses too long, try `-XX:+UseZGC`.
 
-## 2. What should you tune?
+## 2. Turn on the GC log before changing any flag
 
-- **`-Xms` equal to `-Xmx`**: the heap doesn't resize, so behavior is predictable.
-- **Turn on logs**: `-Xlog:gc*:file=gc.log` and measure with JFR before changing anything.
-- **Containers**: `-XX:MaxRAMPercentage` instead of a fixed number.
-- **`MaxGCPauseMillis`** too low makes G1 collect constantly.
+- `-Xlog:gc*:file=gc.log` together with JFR shows how long pauses are and which code allocates most.
+- `-Xms` equal to `-Xmx` keeps the heap from resizing.
+- `-XX:MaxRAMPercentage` in containers, instead of a fixed number.
+- `-XX:MaxGCPauseMillis` is only a goal; set too low, it makes G1 collect constantly.
 
-## 3. What is a humongous object?
+## 3. Humongous objects take their own regions in G1
 
-An object larger than half a region (a multi-MB array) is allocated separately in the old gen, causing fragmentation and possibly a full GC. Fix: read data in chunks instead of one huge buffer.
+With a 4 GB heap, G1 makes about 2,048 regions of 2 MB each. An array of half a region or more (1 MB) is humongous: it goes straight to the old gen, causes fragmentation and can lead to a full GC. Read files in chunks rather than loading a whole file into one `byte[]`.
 
 ## Follow-up questions
 
+- **Is G1 always the default?** From JDK 27, yes. Up to JDK 26, a machine with under 2 CPUs or under 1792 MB gets Serial.
 - **When is Parallel GC right?** Batch jobs that need maximum throughput and accept long pauses.
 - **How many ZGC modes on Java 25?** Only generational (young/old).
-- **Trap:** "ZGC never pauses, so it is always better." If allocation outpaces collection, threads stall; throughput is also lower than G1.
+- **Trap:** Switch to ZGC with too tight a heap and the app allocates faster than ZGC can collect, so threads still wait (`Allocation Stall`).

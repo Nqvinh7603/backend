@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Query method** dựng từ tên method, hợp truy vấn cố định. **`Specification`** là mảnh điều kiện **ghép lúc chạy** bằng `and`/`or`, hợp bộ lọc tuỳ chọn.
+Query method dựng truy vấn từ tên method, hợp điều kiện cố định. `Specification` là điều kiện viết riêng, ghép lúc chạy bằng `and`/`or`, hợp bộ lọc tuỳ chọn.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. OR trong một nhóm, AND giữa các nhóm.
 3. Lọc theo bảng con thì dùng `EXISTS`, không join.
 
-## 1. Viết Specification thế nào?
+## 1. Năm bộ lọc tuỳ chọn cần 32 query method
 
-Giống lắp các mảnh lego: mỗi bộ lọc là một mảnh, người dùng chọn mảnh nào thì ghép mảnh đó.
+Trang tìm sản phẩm có năm ô lọc, ô nào cũng bỏ trống được, vậy có 2^5 = 32 tổ hợp. Không ai muốn viết `findBy...` cho từng tổ hợp, và thêm một ô nữa là thành 64. Với `Specification`, mỗi ô lọc là một hàm, repository kế thừa thêm `JpaSpecificationExecutor`:
 
 ```java
 static Specification<Product> brandIn(List<String> brands) {
@@ -52,24 +52,24 @@ static Specification<Product> brandIn(List<String> brands) {
 repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable);
 ```
 
-Repository cần kế thừa `JpaSpecificationExecutor`.
+Người dùng không chọn hãng nào thì lambda trả `null`, và câu SQL không có điều kiện về hãng. Truy vấn có điều kiện cố định thì vẫn nên dùng query method vì ngắn hơn.
 
-## 2. Ghép AND/OR thế nào cho đúng?
+## 2. Ghép OR trong nhóm, AND giữa các nhóm
 
-Hai khoảng giá và hai hãng nghĩa là:
+Người dùng tick hai khoảng giá và hai hãng. Câu `WHERE` đúng là:
 
 ```sql
 (price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')
 ```
 
-AND tất cả thì không ra kết quả, OR tất cả thì ra quá nhiều.
+Nếu nối tất cả bằng AND thì không có sản phẩm nào, vì một giá không thể nằm trong cả hai khoảng. Nối tất cả bằng OR thì hãng khác cũng lọt vào.
 
-## 3. Lọc theo bảng con có bẫy gì?
+## 3. Join bảng `tags` làm sản phẩm bị lặp
 
-Join sang `tags` làm mỗi sản phẩm lặp lại theo số tag khớp: **trang bị trùng, tổng số sai**. Dùng subquery `EXISTS`, không nhân dòng; `distinct` chỉ che triệu chứng.
+Một sản phẩm khớp ba tag sẽ ra ba dòng sau khi join. Trang kết quả bị trùng và tổng số đếm sai. Subquery `EXISTS` chỉ hỏi có tag khớp hay không nên mỗi sản phẩm vẫn một dòng. `distinct` bỏ được dòng trùng, nhưng DB vẫn phải tạo ra chúng rồi mới lọc.
 
 ## Câu hỏi nối tiếp
 
-- **Tránh gõ sai tên field?** Dùng metamodel (`Product_.price`), sai là lỗi biên dịch.
+- **Tránh gõ sai tên field?** Dùng metamodel (`Product_.price`), gõ sai là lỗi biên dịch.
 - **Lựa chọn khác Specification?** Querydsl, jOOQ.
-- **Bẫy:** "Derived query truyền `null` là bỏ qua điều kiện." Nó thành `IS NULL`, không phải bỏ qua.
+- **Bẫy:** Truyền `null` vào `findByBrand` không bỏ qua điều kiện. Nó thành `brand IS NULL`, nên kết quả gần như luôn rỗng.

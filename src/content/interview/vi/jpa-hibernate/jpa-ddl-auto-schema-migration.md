@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`ddl-auto=update`** tự sửa bảng nhưng không đổi tên cột, không chuyển dữ liệu, không để lại lịch sử. Production dùng **`validate`**; schema đi qua **migration có version** (Flyway).
+`ddl-auto=update` không đổi tên cột, không chuyển dữ liệu, không để lại lịch sử. Production dùng `validate`, còn schema đi qua migration có version (Flyway, Liquibase).
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,29 @@ flowchart TD
 2. Schema là code: có version, được review.
 3. Migration lỗi thì viết migration mới sửa, không sửa file cũ.
 
-## 1. `update` hỏng ở đâu?
+## 1. Đổi tên field với `update` tạo ra một cột rỗng
 
-Giống thợ tự sửa nhà theo bản vẽ mới mà không ghi sổ: thêm phòng thì được, đổi tên phòng thì xây phòng mới, đồ đạc vẫn nằm phòng cũ.
+Dev đổi `fullName` thành `displayName` rồi deploy. Hibernate thấy một field chưa có cột nên thêm `display_name` rỗng. Cột `full_name` và dữ liệu vẫn nằm đó, nhưng app không đọc nữa, nên người dùng thấy tên mình biến mất.
 
-- Đổi tên field: tạo cột mới rỗng, cột cũ còn đó, dữ liệu như mất.
-- Không biết trước câu `ALTER`: lock bảng 100 triệu dòng có thể làm sập app.
-- Lỡ bật `create`/`create-drop` ở production là xoá sạch dữ liệu.
+Câu `ALTER` chỉ sinh ra lúc app khởi động, không ai xem trước được. Nếu nó khoá một bảng 100 triệu dòng, các request vào bảng đó phải chờ. Để nhầm `create` hoặc `create-drop` thì Hibernate xoá bảng rồi tạo lại, mất hết dữ liệu.
 
-## 2. Flyway hoạt động thế nào?
+## 2. Flyway chạy mỗi file migration một lần
 
-File `V3__add_order_status.sql` chạy **đúng một lần** và được ghi vào bảng `flyway_schema_history`. Hibernate `validate` báo lỗi lúc khởi động nếu entity lệch bảng.
+Bạn viết file `V3__add_order_status.sql`, đồng nghiệp review trong PR. Flyway chạy file đó một lần trên mỗi database rồi ghi vào bảng `flyway_schema_history`. Sau đó Hibernate so entity với bảng, thiếu cột hay sai kiểu thì app dừng lúc khởi động.
 
 ```properties
 spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true
 ```
 
-Đổi tên cột bảng lớn không downtime: xem [Thay đổi schema khi deploy không downtime](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
+Đổi tên cột trên bảng lớn cần nhiều bước, xem [Thay đổi schema khi deploy không downtime](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
 
-## 3. Đặt tên bảng cần tránh gì?
+## 3. Tên bảng trùng từ khoá SQL gây lỗi cú pháp
 
-Từ khoá SQL như `user`, `order`, `group` gây lỗi cú pháp. Đặt `app_user`, `orders`.
+Entity `Order` mặc định ra bảng `order`, trùng với `ORDER BY`. `user` và `group` cũng vậy. Đặt là `orders`, `app_user` để khỏi bọc ngoặc kép ở mọi câu SQL.
 
 ## Câu hỏi nối tiếp
 
-- **Rollback migration thế nào?** Thường "roll forward": viết migration mới sửa lại, không sửa file đã chạy.
-- **PostgreSQL thêm cột có default có khoá lâu không?** Từ bản 11, default cố định là tức thời.
-- **Bẫy:** "`update` an toàn vì chỉ thêm." Chính vì chỉ thêm nên schema trôi dần, lệch giữa các môi trường.
+- **Rollback migration thế nào?** Thường viết migration mới để sửa lại (roll forward), không sửa file đã chạy.
+- **PostgreSQL thêm cột có default có khoá lâu không?** Từ bản 11, default cố định gần như tức thời vì không phải ghi lại bảng.
+- **Bẫy:** `update` không xoá gì nên trông có vẻ an toàn. Dùng lâu thì cột thừa tích lại, schema ở dev, staging và production lệch nhau mà không có file nào ghi lại.

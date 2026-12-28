@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An entity's `equals/hashCode` must **stay the same in every state** and **work with proxies**. Use an immutable **business key**, or use the **id** with a **constant** `hashCode`; never Lombok `@Data`.
+An entity's `equals/hashCode` must give the same result before and after saving, proxies included. Use an immutable business key, or the id with a constant `hashCode`.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. A `hashCode` on an id assigned at save makes the entity "vanish" from a `HashSet`.
+1. With a `hashCode` on an id assigned at save, a `HashSet` can no longer find the entity.
 2. Use `instanceof` and getters because of proxies.
 3. Never put Lombok `@Data` on an entity.
 
-## 1. What is wrong with using the id directly?
+## 1. An id-based `hashCode` changes after `persist`
 
-Like labelling a box with the shelf number the warehouse assigns later: when you store it there is no number yet, and once it gets one, searching by the new label finds nothing. Before `persist` the id is `null`; only afterwards does it get a value.
+The last line below returns `false`, even though `order` is the very object that was just added:
 
 ```java
 Set<Order> set = new HashSet<>();
@@ -52,7 +52,9 @@ em.persist(order); em.flush();
 set.contains(order);         // false: the hashCode changed
 ```
 
-## 2. How do you write it correctly with the id?
+At `add` time the id is `null`, so the `HashSet` puts `order` in the bucket for `null`. After `persist` the id has a value, `hashCode` returns another number and `contains` looks in another bucket.
+
+## 2. `equals` on the id, constant `hashCode`
 
 ```java
 public boolean equals(Object o) {
@@ -63,14 +65,16 @@ public boolean equals(Object o) {
 public int hashCode() { return Order.class.hashCode(); }   // constant, same value for a proxy
 ```
 
-A constant `hashCode` puts every entity in one bucket, but entity collections are usually small, so it is acceptable.
+Two unsaved entities both have a `null` id, and the `id != null` check keeps them from being treated as equal. Comparing with `getClass()` would put an entity and its own proxy in two different classes.
 
-## 3. Why avoid Lombok `@Data`?
+This puts every `Order` in one bucket. For a collection of a few dozen entities that hardly matters; for a set of thousands, use a business key or a UUID created in the constructor.
 
-It puts **every field** into `equals`/`hashCode`/`toString`, including lazy relations: hidden loads (`LazyInitializationException`, N+1) and infinite recursion on two-way relations.
+## 3. Lombok `@Data` pulls lazy relations into `equals`
+
+`@Data` puts every field into `equals`, `hashCode` and `toString`. Just logging an `Order` loads its `items`: with an open session that is an extra SELECT, without one a `LazyInitializationException`. In a two-way relation the two sides call each other until `StackOverflowError`.
 
 ## Follow-up questions
 
-- **What if you do not override them?** Object identity: right inside one persistence context, wrong when comparing entities across contexts.
+- **What if you don't override them?** Java compares by object: right inside one persistence context, wrong for the same row loaded in two contexts.
 - **What about `@EmbeddedId`?** The key class must implement `equals/hashCode` over all key fields.
-- **Trap:** "Just use the id." A `null` id before saving breaks the `HashSet` contract.
+- **Trap:** Let the IDE generate `hashCode` from the id and tests with saved entities still pass. The bug only shows when a new entity goes into a `Set` before it is saved.

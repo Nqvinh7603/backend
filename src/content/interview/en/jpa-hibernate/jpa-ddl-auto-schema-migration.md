@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`ddl-auto=update`** alters tables to match entities, but never drops or renames columns, never moves data and keeps no history. Production uses **`validate`**, and the schema goes through **versioned migrations** (Flyway, Liquibase).
+`ddl-auto=update` never renames a column, never moves data and keeps no history. Production uses `validate`, and the schema changes through versioned migrations (Flyway, Liquibase).
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,29 @@ flowchart TD
 2. Schema is code: versioned and reviewed.
 3. A bad migration is fixed by a new one, never by editing the old file.
 
-## 1. Where does `update` go wrong?
+## 1. Renaming a field under `update` creates an empty column
 
-Like a builder who reshapes the house from new drawings without keeping a log: adding a room works, but renaming a room builds a new one and the furniture stays in the old.
+A developer renames `fullName` to `displayName` and deploys. Hibernate sees a field with no column, so it adds an empty `display_name`. The `full_name` column still holds the data, but the app no longer reads it, so users see their names disappear.
 
-- Renaming a field creates a new empty column; the old one stays and the data looks lost.
-- You never see the `ALTER` beforehand: locking a 100-million-row table can take the app down.
-- Turning on `create`/`create-drop` in production wipes the data.
+The `ALTER` is also generated only when the app starts, so nobody gets to look at it first. If it locks a 100-million-row table, every request to that table waits. Leaving `create` or `create-drop` on by mistake is worse: Hibernate drops the tables and recreates them, and all data is gone.
 
-## 2. How does Flyway work?
+## 2. Flyway runs each migration file once
 
-`V3__add_order_status.sql` runs **exactly once** and is recorded in `flyway_schema_history`. Hibernate `validate` fails at startup if entities and tables disagree.
+You write `V3__add_order_status.sql` and a colleague reviews it in the PR. Flyway runs that file once per database and records it in `flyway_schema_history`. Hibernate then compares entities with tables, and a missing column or wrong type stops the app at startup.
 
 ```properties
 spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true
 ```
 
-Renaming a column on a big table without downtime: see [Schema changes during a zero-downtime deploy](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
+Renaming a column on a big table takes several steps, see [Schema changes during a zero-downtime deploy](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
-## 3. What should table names avoid?
+## 3. Table names that are SQL keywords cause syntax errors
 
-SQL keywords such as `user`, `order`, `group` cause syntax errors. Use `app_user`, `orders`.
+An `Order` entity maps to a table called `order` by default, which clashes with `ORDER BY`. `user` and `group` have the same problem. Name the tables `orders` and `app_user` so you don't have to quote them in every query.
 
 ## Follow-up questions
 
-- **How do you roll a migration back?** Usually "roll forward": write a new migration that fixes it; never edit one that already ran.
-- **Does adding a column with a default lock PostgreSQL for long?** Since version 11 a constant default is instant.
-- **Trap:** "`update` is safe because it only adds." Precisely because it only adds, the schema drifts and differs between environments.
+- **How do you roll a migration back?** Usually you roll forward: write a new migration that fixes it, and never edit one that already ran.
+- **Does adding a column with a default lock PostgreSQL for long?** Since version 11 a constant default is close to instant, because the table isn't rewritten.
+- **Trap:** `update` drops nothing, so it looks safe. Over time leftover columns pile up, and dev, staging and production drift apart with no file recording how.
