@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Một ngày có **86.400 ≈ 10⁵ giây**, nên **1 triệu request/ngày ≈ 12 QPS** trung bình, đỉnh ~50 QPS. **99,99%** cho phép khoảng **52 phút downtime mỗi năm** (~4,3 phút/tháng).
+Một ngày có 86.400 giây (khoảng 10⁵), nên 1 triệu request/ngày khoảng 12 QPS trung bình, đỉnh khoảng 50 QPS. Availability 99,99% cho phép ngừng khoảng 52 phút mỗi năm, 4,3 phút mỗi tháng.
 
 ```mermaid
 flowchart TD
@@ -33,27 +33,24 @@ flowchart TD
   D["99,99% availability"] -->|"0,01% × 525.600 phút"| E["≈ 52 phút/năm"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. X triệu/ngày ≈ 12·X QPS.
 2. Thiết kế cho đỉnh, gấp 2–10 lần.
 3. Cần bậc độ lớn, không cần chính xác.
 
-## 1. Đổi request/ngày ra QPS thế nào?
+## 1. Đổi request mỗi ngày ra QPS trung bình và QPS đỉnh
 
-Giống ước số người đi chợ: không cần đếm từng người, chỉ cần biết là trăm hay vạn.
+Lấy 1.000.000 chia cho 86.400 giây được 11,6, làm tròn thành 12 QPS (số request mỗi giây). Nhớ số này rồi nhân lên:
 
 ```text
 X triệu/ngày ≈ 12·X QPS
 5 triệu/ngày ≈ 5 × 10⁶ / 10⁵ ≈ 50, chính xác ~58 QPS
 ```
 
-**QPS** là số request mỗi giây. Luôn tách **trung bình** và **đỉnh**.
+Đó mới là trung bình cả ngày, tính cả lúc nửa đêm ít người dùng. Giờ cao điểm thường gấp 2–10 lần, nên với 1 triệu request/ngày ta thiết kế cho khoảng 50 QPS và nói rõ mình đang nhân hệ số 4.
 
-## 2. Số 9 đổi ra bao nhiêu downtime?
+## 2. Bảng đổi availability ra thời gian downtime
 
 | Availability | Downtime/năm | Downtime/tháng |
 |---|---|---|
@@ -61,13 +58,14 @@ X triệu/ngày ≈ 12·X QPS
 | 99,9% | 8,76 giờ | ~43 phút |
 | 99,99% | 52,6 phút | ~4,3 phút |
 
-## 3. Nhiều thành phần cộng lại thế nào?
+Thêm một số 9 thì thời gian được phép ngừng giảm 10 lần. Với 4,3 phút mỗi tháng, chờ người trực đọc cảnh báo rồi xử lý bằng tay thường không kịp, nên hệ thống phải tự chuyển sang bản dự phòng.
 
-- **Nối tiếp thì nhân**: ba thành phần 99,9% ≈ 99,7%.
-- **Song song dự phòng**: tốt hơn nhiều, nếu hai bản hỏng **độc lập**.
+## 3. Availability của các thành phần nối tiếp thì nhân với nhau
+
+Request phải qua load balancer, app và database, mỗi thứ 99,9%, thì cả chuỗi còn 0,999³ ≈ 99,7%. Ngược lại, hai bản chạy song song, mỗi bản 99%, chỉ ngừng khi cả hai cùng hỏng: 1 − 0,01² = 99,99%. Phép tính sau chỉ đúng khi hai bản hỏng độc lập; đặt chung một rack thì mất điện là mất cả hai.
 
 ## Câu hỏi nối tiếp
 
-- **Phụ thuộc 5 service 99,9%?** Khoảng 99,5%.
-- **Con số nên thuộc?** Redis ~100K ops/s mỗi node; app server vài nghìn QPS.
-- **Bẫy:** "Ước lượng phải chính xác." Mục tiêu là biết cần 1 hay 100 server.
+- **Phụ thuộc 5 service 99,9% thì còn bao nhiêu?** Khoảng 99,5%, vì 0,999⁵ ≈ 0,995.
+- **Con số nào nên thuộc?** Redis khoảng 100.000 lệnh/s mỗi node, app server khoảng vài nghìn QPS.
+- **Bẫy:** Mất năm phút tính ra đúng 57,87 QPS không giúp gì cho thiết kế. Người hỏi muốn biết bạn cần 1 hay 100 server.

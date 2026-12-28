@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **load balancer** **spreads load**: which healthy instance gets the request. An **API gateway** **manages APIs**: who may call, how often, and which service. They **complement** each other.
+A load balancer spreads requests across healthy instances. An API gateway manages API calls: who may call, how often, and which service gets the call. Usually the load balancer sits in front of the gateway cluster.
 
 ```mermaid
 flowchart TD
@@ -34,38 +34,32 @@ flowchart TD
   D --> S["Target service instance"]
 ```
 
-
 **3 points to say:**
 
 1. The LB answers "which instance?".
 2. The gateway handles auth and per-client rate limits.
 3. Usually the LB sits in front of the gateway.
 
-## 1. Where do they differ?
+## 1. The load balancer picks an instance, the API gateway checks the caller
 
-Like an office building: the lift dispatcher (LB) just sends people to working lifts without asking who they are; the receptionist (gateway) checks badges, limits visits and points to the right office.
+A partner calls `GET /orders/42` with an API key. The load balancer gets the request first, uses its health checks to see which instances are up, and forwards it to one of them. It doesn't care whose API key that is.
 
-| | Load balancer | API gateway |
-|---|---|---|
-| Question | "Which instance?" | "Allowed to call, and where?" |
-| Main job | Health checks, spreading load, TLS | Auth, per-client rate limits, API routing |
-| Examples | AWS ALB, HAProxy, Nginx | Spring Cloud Gateway, Kong |
+The gateway takes over and reads the headers. A bad key gets a 401, and a key that has already made 100 calls this minute gets a 429. If all is well, the gateway looks at the path `/orders/**` and routes to `order-service`. AWS ALB and HAProxy are load balancers; Spring Cloud Gateway and Kong are API gateways.
 
-## 2. How are they arranged?
+## 2. The load balancer sits in front of the API gateway cluster
 
 ```text
 Internet → CDN → LB (TLS) → API gateway cluster → order-service, user-service…
 ```
 
-- The **outer LB** spreads traffic across gateway instances.
-- The **gateway** checks tokens, rate limits per API key, routes `/orders/**` → order-service.
+With a single gateway instance, one crash stops the whole system from taking requests. That's why the gateway runs as several instances with a load balancer in front. Behind it, an internal load balancer or service discovery picks the `order-service` instance.
 
-## 3. Does a small system need both?
+## 3. A system with a few services may only need Nginx
 
-**Not necessarily.** One Nginx with path routing and TLS covers a few services. You need a gateway for **central auth, per-client quotas, external partners**.
+One Nginx that handles TLS, path routing and load balancing is enough for a few internal services. Add a gateway when you need central authentication, per-client quotas or an API open to partners. The price is one more network hop per request.
 
 ## Follow-up questions
 
-- **Where does rate limiting go?** By IP at the LB/CDN; by user or API key at the gateway.
-- **Can the gateway replace the LB?** The gateway cluster itself still needs something in front to spread load.
-- **Trap:** "The gateway checked the token, so services skip authorization." The gateway knows who called; only the service knows what they may do.
+- **Where does rate limiting go?** By IP at the CDN or load balancer; by user or API key at the gateway.
+- **Can the gateway replace the load balancer?** Not fully, since the gateway cluster itself still needs something in front.
+- **Trap:** If services skip authorization because the gateway checked the token, user A can read user B's orders. Only `order-service` knows who owns order 42.

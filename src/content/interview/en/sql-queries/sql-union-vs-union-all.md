@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both **stack the results of several `SELECT`s vertically** (adding rows). **`UNION`** removes duplicates, so it must sort or hash the whole result; **`UNION ALL`** just appends, so it's **faster**.
+Both stack the results of several `SELECT`s vertically. `UNION` removes duplicate rows, so it has to sort or hash the whole result. `UNION ALL` keeps every row and only appends, so it is faster.
 
 ```mermaid
 flowchart TD
@@ -34,19 +34,15 @@ flowchart TD
   U -->|"UNION"| D["Sort/hash to dedupe<br/>slower"]
 ```
 
-
 **3 points to say:**
 
 1. UNION stacks rows, JOIN adds columns.
 2. Same column count, matched by position.
 3. Default to `UNION ALL`.
 
-## 1. What's needed to combine them?
+## 1. `UNION` and `UNION ALL` match columns by position
 
-Like stacking two piles of forms: the columns must be in the same order, or names end up in the email box.
-
-- **Same number of columns** in every branch, matched **by position**, not by name.
-- Result column names come from the first `SELECT`.
+This query runs without complaint, yet for the 2024 customers the `email` column holds their full names:
 
 ```sql
 SELECT id, email, full_name FROM customers_2023
@@ -54,18 +50,16 @@ UNION ALL
 SELECT id, full_name, email FROM customers_2024;   -- runs, but email and name are swapped
 ```
 
-## 2. Which one to choose?
+The database only checks that both branches have the same number of columns with compatible types. It pairs the second column with the second column, ignores names, and takes the result's column names from the first `SELECT`. So list the columns explicitly.
 
-| Task | Use | Why |
-|---|---|---|
-| Revenue from `online_orders` and `store_orders` | `UNION ALL` | `UNION` may delete two orders identical in every column |
-| Users who ever bought or reviewed | `UNION` | each `user_id` once |
-| Combining logs from many tables | `UNION ALL` | each row is an event |
+## 2. `UNION` also removes legitimate identical rows
 
-`UNION` compares **whole rows**, and removes duplicates even within one table.
+Suppose you add up revenue from `online_orders` and `store_orders`, and each branch selects only the date and the amount. Two 200,000 VND orders on the same day become two identical rows. `UNION` compares whole rows and keeps one, so the total is 200,000 VND short. This happens even when both rows come from the same table.
+
+For orders, logs or transactions each row is its own event, so use `UNION ALL`. `UNION` fits when you want a set of unique values, such as every `user_id` that ever bought or reviewed something, once each. If you already know there are no duplicates, `UNION` still pays for the sort or hash and the result is the same.
 
 ## Follow-up questions
 
 - **What do `ORDER BY` and `LIMIT` apply to?** The whole result; to apply them to one branch, wrap that branch in parentheses.
-- **Other set operations?** `INTERSECT` (in both) and `EXCEPT` (in one, not the other).
-- **Trap:** "`UNION` is safer because it avoids duplicates." It can silently drop valid rows, and it's slower.
+- **Other set operations?** `INTERSECT` returns rows found on both sides, `EXCEPT` returns rows on one side but not the other.
+- **Trap:** Picking `UNION` to be safe can leave a report short of money with no error anywhere. Write `UNION ALL` by default.

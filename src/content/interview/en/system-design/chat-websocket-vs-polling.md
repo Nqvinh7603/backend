@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Polling** makes clients ask constantly: most requests are empty and latency equals the poll interval. **WebSocket** keeps one two-way connection so the server **pushes instantly**; duplicates are stopped by a **`client_message_id`** the server **dedups**.
+Polling makes the client keep asking the server, and most of the time there is nothing new. WebSocket keeps one two-way connection open, so the server pushes messages at once. A resent message carries the same `client_message_id`, so the server recognizes it and doesn't create a second one.
 
 ```mermaid
 sequenceDiagram
@@ -37,20 +37,19 @@ sequenceDiagram
   S-->>C: dedup, return the existing message
 ```
 
-
 **3 points to say:**
 
 1. Polling wastes empty requests, WebSocket pushes.
 2. WebSocket needs heartbeats, reconnects.
 3. Dedup on `client_message_id`.
 
-## 1. Why does chat pick WebSocket?
+## 1. WebSocket removes the millions of empty requests polling makes
 
-Like waiting for mail: polling is walking to the mailbox every 2 minutes; WebSocket is the postman ringing the bell.
+Someone leaves a chat screen open and nobody writes. With polling, the client still asks the server every 2 seconds. With 10 million people like that, the server takes 5 million requests per second, nearly all empty, and a new message can still arrive 2 seconds late.
 
-10 million clients polling every 2 seconds is **5 million requests/s**, mostly empty. WebSocket just holds connections (~50–100K per node), but is **stateful**: it needs dedicated gateways, **heartbeats** (periodic pings), reconnects.
+WebSocket opens one connection and keeps it, and the server pushes when there is a message. In return, the server has to remember who is connected to which node. One node holds about 50–100 thousand connections, so you need a separate gateway cluster, heartbeats (periodic pings) and clients that reconnect by themselves.
 
-## 2. Stopping duplicates on a flaky network?
+## 2. Stopping duplicate messages with `client_message_id`
 
 ```text
 client sends (client_message_id = "c-81f…") → ack lost → resends same id
@@ -58,14 +57,14 @@ server: UNIQUE (channel_id, client_message_id)
 second time → returns the existing message, creates nothing
 ```
 
-Comparing text is wrong: a user may deliberately send two identical messages. **Official ids and order come from the server**.
+Without an ack the client can't tell whether the message arrived, so it has to resend. The id is created once, when the user presses send, and stays the same on every retry. Comparing text doesn't work, because a user who types "ok" twice means two real messages. The official id and the message order still come from the server.
 
-## 3. Fetching missed messages after reconnect?
+## 3. Fetching missed messages after a reconnect
 
-Call `GET /channels/{id}/messages?after={last_id}` to catch up.
+Once reconnected, the client calls `GET /channels/{id}/messages?after={last_id}` with the id of the last message it has, to get whatever arrived while it was offline.
 
 ## Follow-up questions
 
-- **Send via WebSocket or REST?** Many systems send via REST (easy retries, auth) and receive via WebSocket.
-- **"Ghost" connections?** Heartbeats and timeouts detect and clean them.
-- **Trap:** "TCP guarantees no duplicates." A retry over a new connection still sends twice.
+- **Send over WebSocket or REST?** Many systems send over REST because retries and auth are easier, and only receive over WebSocket.
+- **What about a dead connection the server hasn't noticed?** When no heartbeat arrives in time, the server closes it and cleans up.
+- **Trap:** TCP only removes duplicate packets within one connection. A client that reconnects and resends still reaches the server twice, so dedup belongs in the application.
