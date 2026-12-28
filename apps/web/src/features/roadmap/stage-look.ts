@@ -1,26 +1,34 @@
+import type { TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 
-// Màu (bìa Sổ tay, data-nb-book) của tám chặng lộ trình: mỗi chặng một màu, không chặng nào trùng. Lộ trình và Bài viết dùng chung.
-export type StageLook = { cover: CoverId };
+// Màu (bìa Sổ tay, data-nb-book) và hình của tám chặng lộ trình: mỗi chặng một màu, không chặng nào trùng. Lộ trình và Bài viết dùng chung.
+export type StageLook = { cover: CoverId; art: TopicArtId };
 const LOOKS: Record<string, StageLook> = {
-  "java-basics": { cover: "java-core" },
-  dsa: { cover: "automation-testing" },
-  "advanced-java": { cover: "java-concurrency" },
-  database: { cover: "database" },
-  spring: { cover: "spring" },
-  production: { cover: "docker-devops" },
-  "system-design": { cover: "system-design" },
-  "senior-skills": { cover: "all" },
+  "java-basics": { cover: "java-core", art: "java" },
+  dsa: { cover: "automation-testing", art: "dsa" },
+  "advanced-java": { cover: "java-concurrency", art: "threads" },
+  database: { cover: "database", art: "database" },
+  spring: { cover: "spring", art: "spring" },
+  production: { cover: "docker-devops", art: "devops" },
+  "system-design": { cover: "system-design", art: "distributed" },
+  "senior-skills": { cover: "all", art: "talk" },
   // Sáu chặng học từ số 0 (src/data/learn.ts).
-  "java-co-ban": { cover: "java-core" },
-  oop: { cover: "java-concurrency" },
-  "sql-va-git": { cover: "database" },
-  "web-spring": { cover: "spring" },
-  "len-mang": { cover: "docker-devops" },
-  "phong-van": { cover: "all" },
+  "java-co-ban": { cover: "java-core", art: "java" },
+  oop: { cover: "java-concurrency", art: "oop" },
+  "sql-va-git": { cover: "database", art: "database" },
+  "web-spring": { cover: "spring", art: "spring" },
+  "len-mang": { cover: "docker-devops", art: "devops" },
+  "phong-van": { cover: "all", art: "talk" },
+  // Sáu chặng lên Middle và Senior (src/data/roadmap-next.ts).
+  "nhieu-nguoi-cung-luc": { cover: "java-concurrency", art: "threads" },
+  "do-roi-moi-lam-nhanh": { cover: "system-design", art: "monitor" },
+  redis: { cover: "system-design", art: "memory" },
+  "hang-doi": { cover: "system-design", art: "distributed" },
+  "van-hanh": { cover: "docker-devops", art: "kubernetes" },
+  "thiet-ke": { cover: "java-concurrency", art: "dsa" },
 };
-const OTHER: StageLook = { cover: "all" };
+const OTHER: StageLook = { cover: "all", art: "post" };
 
 export const stageLook = (stageId: string | undefined): StageLook => (stageId && LOOKS[stageId]) || OTHER;

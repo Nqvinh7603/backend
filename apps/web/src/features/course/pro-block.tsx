@@ -18,13 +18,13 @@ export function CourseBlock({ locale, launched, priceVnd }: { locale: Locale; la
     <section aria-labelledby="pro-course" className="rounded-3xl border border-border bg-muted">
       <div className="flex flex-col gap-5 p-5 sm:p-8 md:flex-row md:items-center md:justify-between md:gap-10">
         <div className="min-w-0">
-          <h2 id="pro-course" className="text-heading text-foreground">
+          <h3 id="pro-course" className="text-subhead text-foreground">
             {t.title}
-          </h2>
+          </h3>
           <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{t.body}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3">
-          <Button asChild size="lg">
+          <Button asChild size="lg" variant="outline">
             <Link href={localePath(locale, coursePath("ewallet"))} prefetch={false}>
               {t.open}
             </Link>

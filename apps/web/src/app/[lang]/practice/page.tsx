@@ -4,10 +4,9 @@ import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { labAccess } from "@/features/labs/access";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { PracticeHub } from "@/features/practice/practice-hub";
-import { API_COUNTS, HUB_ROWS, type HubCounts } from "@/features/practice/practice-hub-model";
+import { API_COUNTS, type HubCounts } from "@/features/practice/practice-hub-model";
 import { practiceHubStrings } from "@/features/practice/practice-hub-strings";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
-import { getHubSpecimens } from "@/features/practice/server/hub-specimens";
 import { orderedFlows } from "@/features/simulations/layout";
 import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
@@ -25,7 +24,7 @@ const freeOf = (items: { access: string }[]) => ({ total: items.length, free: it
 export default async function PracticePage({ params }: PageProps<"/[lang]/practice">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [java, labs, specimens] = await Promise.all([getPracticeSummaries(lang), getAllLabs(lang), getHubSpecimens(lang)]);
+  const [java, labs] = await Promise.all([getPracticeSummaries(lang), getAllLabs(lang)]);
   const counts: HubCounts = {
     simulations: { total: orderedFlows.length, free: orderedFlows.length },
     sql: freeOf(getSqlExercises(lang)),
@@ -33,5 +32,5 @@ export default async function PracticePage({ params }: PageProps<"/[lang]/practi
     ...API_COUNTS,
     miniwallet: freeOf(labs.map((lab) => ({ access: labAccess(lab.slug) }))),
   };
-  return <PracticeHub locale={lang} rows={HUB_ROWS} counts={counts} specimens={specimens} challengeHref={localePath(lang, CHALLENGE_SLUGS[lang])} />;
+  return <PracticeHub locale={lang} counts={counts} challengeHref={localePath(lang, CHALLENGE_SLUGS[lang])} />;
 }

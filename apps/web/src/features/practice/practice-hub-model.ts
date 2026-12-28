@@ -17,13 +17,31 @@ export const API_COUNTS = { aws: { total: 10, free: 1 }, review: { total: 30, fr
 
 const samplePath = (kind: PracticeSample) => `/practice/sample/${kind}/`;
 
-// Theo thứ tự học của Lộ trình (27/12/2026): Java, SQL, rồi mới tới cả hệ thống (mô phỏng), cấu hình, đọc code người khác, dựng cả dự án, rồi xử lý sự cố.
-export const HUB_ROWS: HubRow[] = [
-  { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
-  { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
-  { key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true },
-  { key: "aws", samplePath: samplePath("aws-labs"), listPath: "/project/?tab=aws-labs", isListOpen: false },
-  { key: "review", samplePath: samplePath("review-pr"), listPath: "/project/?tab=review-pr", isListOpen: false },
-  { key: "miniwallet", samplePath: "/project/ke-thua-dong-goi-va-da-hinh/", listPath: "/project/?tab=project#miniwallet", isListOpen: true },
-  { key: "incident", samplePath: samplePath("incident-labs"), listPath: "/project/?tab=incident-labs", isListOpen: false },
+export type HubGroupKey = "write" | "read" | "build" | "watch";
+
+// Bốn nhóm theo việc phải làm (28/12/2026): tự viết code, đọc và sửa code người khác, dựng dự án và hạ tầng, xem mô phỏng. Java đứng đầu vì người mới bắt đầu ở đó.
+export const HUB_GROUPS: { key: HubGroupKey; rows: HubRow[] }[] = [
+  {
+    key: "write",
+    rows: [
+      { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
+      { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
+    ],
+  },
+  {
+    key: "read",
+    rows: [
+      { key: "review", samplePath: samplePath("review-pr"), listPath: "/project/?tab=review-pr", isListOpen: false },
+      { key: "incident", samplePath: samplePath("incident-labs"), listPath: "/project/?tab=incident-labs", isListOpen: false },
+    ],
+  },
+  {
+    key: "build",
+    rows: [
+      { key: "miniwallet", samplePath: "/project/ke-thua-dong-goi-va-da-hinh/", listPath: "/project/?tab=project#miniwallet", isListOpen: true },
+      { key: "aws", samplePath: samplePath("aws-labs"), listPath: "/project/?tab=aws-labs", isListOpen: false },
+    ],
+  },
+  { key: "watch", rows: [{ key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true }] },
 ];
+export const HUB_ROWS: HubRow[] = HUB_GROUPS.flatMap((group) => group.rows);

@@ -1,9 +1,8 @@
 "use client";
 
-import { Check, LockKeyhole, Minus } from "lucide-react";
+import { Check, ChevronRight, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { BandPulse } from "@/components/hub-band";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
@@ -12,6 +11,8 @@ import { useProStatus } from "./use-pro-status";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
+import { isTechArt, TechMark } from "@/features/interview/tech-logo";
+import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { exerciseTabHref } from "@/features/practice/exercise-tabs";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -22,7 +23,8 @@ import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
-import { PlanBoard, PlanSwitch, type BoardTile } from "./plan-board";
+import type { PlanArtId } from "./plan-art";
+import { PlanOpens, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
 import { planChangeLine } from "./price-change";
 import { proStrings } from "./strings";
@@ -37,15 +39,14 @@ import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPl
 import "@/features/notebook/notebook.css";
 import "./plans.css";
 
-// Trang /pro (01/12/2026, làm lại 09/12/2026 khi thêm Pro Max: chủ dự án thấy bốn thẻ chật, giá chồng ba dòng, nhãn tràn
-// khỏi thẻ, cột Khách gần như toàn "—"). Giờ là hai hoặc ba thẻ cao bằng nhau: Miễn phí (gộp Khách và Thành viên), Pro,
-// và Pro Max khi API bán gói Max (đã ra mắt, hoặc nhân sự xem trước). Mỗi thẻ một giá in to ("từ 16.000đ/tháng") và các
-// gói là dòng kẻ một hàng; bảng so sánh có cùng các cột đó, cột đầu dính khi cuộn ngang ở điện thoại.
+// Trang /pro (làm lại 28/12/2026): trước đó cùng một lời mời nói ba lần (giá to ở đầu, chín ô quyền lợi, ba thẻ gói) và nút nổi nhất
+// lại nằm ở gói Miễn phí. Giờ mỗi gói nói một lần trong thẻ của nó: giá, nút, các gói theo thời gian (bấm vào là mua gói đó), rồi ba
+// thứ gói mở ra. Pro và Pro Max đứng cạnh nhau, Miễn phí là một dải bên dưới. Bảng so sánh dưới cùng cho ai muốn soi từng dòng.
 // Công khai và lập chỉ mục. Giá lấy từ GET /api/pro/plans; "Gói hiện tại" theo useCurrentUser.
 
 type Cell = boolean | string;
-// tile: dòng này có một ô trên bảng "gói này mở gì" ở đầu trang (gói mở trọn, hình, nơi tới).
-type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; path: string } };
+// tile: dòng này cũng hiện bằng hình trong thẻ của gói mở trọn nó (gói, hình, nơi tới).
+type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; art: PlanArtId; path: string } };
 // maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
 type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 
@@ -62,15 +63,15 @@ const MC = MAX_CONTENT;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
 const TILES = {
-  freeQuestions: { from: "free", path: "/interview/" },
-  roadmap: { from: "free", path: "/roadmap/" },
-  sql: { from: "free", path: "/practice/" },
-  deep: { from: "pro", path: "/interview/" },
-  mock: { from: "pro", path: "/interview/mock/" },
-  code: { from: "pro", path: "/practice/" },
-  senior: { from: "max", path: "/interview/" },
-  reviewPr: { from: "max", path: "review-pr" },
-  incident: { from: "max", path: "incident-labs" },
+  freeQuestions: { from: "free", art: "cards", path: "/interview/" },
+  roadmap: { from: "free", art: "route", path: "/roadmap/" },
+  sql: { from: "free", art: "sql", path: "/practice/" },
+  deep: { from: "pro", art: "deep", path: "/interview/" },
+  mock: { from: "pro", art: "mock", path: "/interview/mock/" },
+  code: { from: "pro", art: "run", path: "/practice/" },
+  senior: { from: "max", art: "senior", path: "/interview/" },
+  reviewPr: { from: "max", art: "diff", path: "review-pr" },
+  incident: { from: "max", art: "incident", path: "incident-labs" },
 } as const satisfies Record<string, NonNullable<Row["tile"]>>;
 const TILE_ORDER = Object.values(TILES) as NonNullable<Row["tile"]>[];
 
@@ -78,22 +79,17 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
   return locale === "vi"
     ? {
         tiers: {
-          free: { name: "Miễn phí", tagline: "Đăng ký bằng Google hoặc email", body: "Đọc đủ đáp án câu miễn phí, lưu tiến độ, ôn theo lịch, lộ trình và mô phỏng.", cta: "Tạo tài khoản" },
-          pro: { name: "Pro", tagline: "Ôn phỏng vấn đến tận gốc", body: `Mở ${pro} câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.`, cta: "Mở khoá Pro" },
-          max: { name: "Pro Max", tagline: "Thực chiến", body: `Mọi thứ của Pro, cộng ${max > 0 ? `${max} câu thực chiến senior, ` : ""}mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ.`, cta: "Chọn Pro Max" },
+          free: { name: "Miễn phí", tagline: "Đăng ký bằng Google hoặc email, có lưu tiến độ và lịch ôn", cta: "Tạo tài khoản" },
+          pro: { name: "Pro", tagline: "Cho người sắp đi phỏng vấn", cta: "Mở khoá Pro", opens: "Gồm toàn bộ phần miễn phí, thêm:" },
+          max: { name: "Pro Max", tagline: "Cho người đã đi làm, muốn tập review code và xử lý sự cố", cta: "Chọn Pro Max", opens: "Gồm toàn bộ gói Pro, thêm:" },
         },
-        freePerks: [`Đáp án đầy đủ ${free} câu miễn phí`, "Lưu tiến độ, ôn lại theo lịch", "Lộ trình, mô phỏng, bài tập SQL"],
-        guest: "Chưa muốn đăng ký? Khách vẫn đọc được thẻ chốt của câu miễn phí và làm trắc nghiệm.",
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
         perMonth: "/tháng",
         onTop: "Đang có Pro thì Pro tạm dừng, chạy tiếp đủ ngày khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
-        // Thẻ Max (20/12/2026, chủ dự án: Pro và Max trông như nhau): chỉ ghi phần Max thêm so với Pro, số thật.
-        maxPerks: ["Mọi thứ của Pro", ...(max > 0 ? [`+${max} câu chỉ có ở Pro Max`] : []), `${MC.reviewPr} bài Review PR do AI viết`, `${MC.incidentLabs} lab xử lý sự cố production`, `AI chấm phỏng vấn thử ${AI.max} câu/ngày (Pro: ${AI.pro})`],
-        proToMax: "Cần câu thực chiến senior, Review PR, lab sự cố?",
-        proToMaxLink: "Xem Pro Max",
+        maxAi: `Phỏng vấn thử được AI chấm ${AI.max} câu mỗi ngày, Pro là ${AI.pro} câu.`,
         maxOnly: "Chỉ có ở Pro Max",
         // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
         maxGroup: {
@@ -112,7 +108,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
-        tableTitle: "So sánh chi tiết",
+        tableTitle: "So sánh quyền lợi từng gói",
         feature: "Quyền lợi",
         groups: [
           {
@@ -135,7 +131,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
               { label: "Bài tập SQL", tile: TILES.sql, hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
               { label: "Chạy code, chấm tự động", tile: TILES.code, hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
-              { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
+              { label: "Kiểm tra trình độ", hint: "20 câu, cho biết phần nào còn yếu", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
               { label: "Đấu nhanh 1v1", cells: [true, true] },
               { label: "Sổ tay lý thuyết", hint: "Mua riêng từng cuốn, dùng trọn đời", cells: ["Mua riêng", "Mua riêng"] },
@@ -167,35 +163,24 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         requestAction: "Xin dùng thử Pro 1 ngày",
         yes: "Có",
         no: "Không",
-        band: {
-          free: "câu miễn phí",
-          pro: "câu chuyên sâu",
-          week: "Pro 7 ngày",
-          tryWeek: "Thử Pro 7 ngày",
-          renew: "Gia hạn Pro",
-          readFree: "Đọc câu miễn phí",
-          panel: "Câu chuyên sâu",
-          panelLabel: (n: number) => `${n} câu mở bằng Pro`,
-          more: (n: number) => `Xem cả ${n} câu`,
-        },
+        samples: "Ví dụ câu hỏi trong gói Pro",
+        separate: "Sổ tay và khoá học bán riêng",
+        faqTitle: "Câu hỏi về gói và thanh toán",
+        more: (n: number) => `Xem cả ${n} câu`,
       }
     : {
         tiers: {
-          free: { name: "Free", tagline: "Sign up with Google or email", body: "Full answers to free questions, saved progress, scheduled review, roadmap and simulations.", cta: "Create an account" },
-          pro: { name: "Pro", tagline: "Interview prep down to the root", body: `${pro} in-depth questions, timed mock interviews and automatic grading.`, cta: "Unlock Pro" },
-          max: { name: "Pro Max", tagline: "Hands-on", body: `Everything in Pro, plus ${max > 0 ? `${max} hands-on senior questions, ` : ""}every Review PR exercise, every incident lab and skill badges on your profile.`, cta: "Choose Pro Max" },
+          free: { name: "Free", tagline: "Sign up with Google or email, with saved progress and a review schedule", cta: "Create an account" },
+          pro: { name: "Pro", tagline: "For people with an interview coming up", cta: "Unlock Pro", opens: "Everything free, plus:" },
+          max: { name: "Pro Max", tagline: "For working developers who want to practise code review and incidents", cta: "Choose Pro Max", opens: "Everything in Pro, plus:" },
         },
-        freePerks: [`Full answers to ${free} free questions`, "Saved progress, scheduled review", "Roadmap, simulations, SQL exercises"],
-        guest: "Not ready to sign up? Guests can still read the key cards of free questions and take the quiz.",
         tryGuest: "Try it without an account",
         from: "from",
         perMonth: "/month",
         onTop: "Any Pro you have pauses and resumes with the same days left when Max ends.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
-        maxPerks: ["Everything in Pro", ...(max > 0 ? [`+${max} questions only in Pro Max`] : []), `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
-        proToMax: "Want hands-on senior questions, Review PR and incident labs?",
-        proToMaxLink: "See Pro Max",
+        maxAi: `AI grades ${AI.max} mock interview answers a day, against ${AI.pro} on Pro.`,
         maxOnly: "Only in Pro Max",
         maxGroup: {
           title: "Hands-on",
@@ -213,7 +198,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
-        tableTitle: "Compare in detail",
+        tableTitle: "What each plan includes",
         feature: "Feature",
         groups: [
           {
@@ -267,17 +252,10 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         requestAction: "Ask for a 1-day Pro trial",
         yes: "Yes",
         no: "No",
-        band: {
-          free: "free questions",
-          pro: "in-depth questions",
-          week: "Pro for 7 days",
-          tryWeek: "Try Pro for 7 days",
-          renew: "Renew Pro",
-          readFree: "Read free questions",
-          panel: "In-depth questions",
-          panelLabel: (n: number) => `${n} open with Pro`,
-          more: (n: number) => `See all ${n} questions`,
-        },
+        samples: "Example questions in Pro",
+        separate: "Notebooks and course, sold separately",
+        faqTitle: "Questions about plans and payment",
+        more: (n: number) => `See all ${n} questions`,
       };
 }
 
@@ -406,38 +384,47 @@ export function maxPlanToOpen(plans: DealPlan[]): DealPlan | undefined {
 
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
 
-// Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
-// (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả xanh + chữ "Thử trước".
-function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
+// Các gói của một tầng: mỗi gói một hàng, bấm vào là tới thanh toán với đúng gói đó. Gói 7 ngày (lối vào ít rủi ro) với người chưa có
+// Pro có chữ "Thử trước". isLocked: đang có Pro trọn đời, không còn gì để mua thì hàng chỉ để đọc.
+function PlanRows({ locale, plans, label, lifetime, tryCode, isLocked }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null; isLocked: boolean }) {
   const text = proStrings(locale);
   return (
-    <ul aria-label={label} className="divide-y divide-border border-y border-border">
+    <ul aria-label={label} className="pp-rows">
       {plans.map((plan) => {
         const price = effectivePrice(plan);
-        const isTry = plan.code === tryCode;
         const change = planChangeLine(plan, locale);
-        return (
-          <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--primary)_9%,transparent)] px-2")}>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
+        const body = (
+          <>
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
-              {isTry && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
+              {plan.code === tryCode && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
             </span>
-            <span className="shrink-0 text-right tabular-nums">
-              {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
-              <span className="text-ui font-semibold text-foreground">{formatVnd(price.price)}</span>
-            </span>
-            {plan.deal?.endsAt && (
-              <span className="basis-full text-right text-meta font-semibold text-primary tabular-nums">
-                {dealUntil(locale, plan.deal.endsAt)}
-                {plan.deal.code && (
-                  <Link href={planHref(locale, plan)} prefetch={false} className="ml-2 underline underline-offset-4">
-                    {locale === "vi" ? "Mã" : "Code"} {plan.deal.code}
-                  </Link>
-                )}
+            <span className="text-right tabular-nums">
+              <span className="block">
+                {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
+                <span className="text-item text-foreground">{formatVnd(price.price)}</span>
               </span>
+              {plan.deal?.endsAt && (
+                <span className="block text-meta font-semibold text-primary">
+                  {dealUntil(locale, plan.deal.endsAt)}
+                  {plan.deal.code && `, ${locale === "vi" ? "mã" : "code"} ${plan.deal.code}`}
+                </span>
+              )}
+              {change && <span className="block text-meta text-muted-foreground">{change}</span>}
+            </span>
+          </>
+        );
+        return (
+          <li key={plan.code}>
+            {isLocked ? (
+              <div className="pp-row">{body}</div>
+            ) : (
+              <Link href={planHref(locale, plan)} prefetch={false} className="pp-row">
+                {body}
+                <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </Link>
             )}
-            {change && <span className="basis-full text-right text-meta text-muted-foreground tabular-nums">{change}</span>}
           </li>
         );
       })}
@@ -445,57 +432,8 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
   );
 }
 
-type Pitch = { name: string; plan: DealPlan | null; isFree?: boolean; action: { label: string; href: string } | null; note: string; offer: DealPlan | null };
-
-// Tên, giá, ưu đãi đang chạy và nút của gói đang chọn. Cả ba gói nằm chồng trong một ô lưới nên đổi gói không làm trang xê dịch.
-function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitch: Pitch; isPicked: boolean; lifetime: string }) {
-  const { plan, offer } = pitch;
-  const price = plan && effectivePrice(plan);
-  const isOwnDeal = offer !== null && offer.code === plan?.code;
-  return (
-    <div className="pb-pitch" data-picked={isPicked || undefined} aria-hidden={!isPicked} inert={!isPicked}>
-      <p className="pb-price-name">
-        {pitch.name}
-        {price && price.price < price.regular && <s className="ml-3 font-normal text-muted-foreground tabular-nums">{formatVnd(price.regular)}</s>}
-      </p>
-      <p className="pb-price-number">{pitch.isFree ? "0đ" : price ? formatVnd(price.price) : <BandPulse className="h-16 w-60" />}</p>
-      {offer?.deal && (
-        <p className="pb-offer">
-          <Link href={planHref(locale, offer)} prefetch={false}>
-            {!isOwnDeal && (
-              <span>
-                {lengthLabel(locale, offer, lifetime)} <s>{formatVnd(effectivePrice(offer).regular)}</s> <strong>{formatVnd(effectivePrice(offer).price)}</strong>
-              </span>
-            )}
-            {offer.deal.code && (
-              <span>
-                {locale === "vi" ? "Mã" : "Code"} <strong>{offer.deal.code}</strong>
-              </span>
-            )}
-            {offer.deal.endsAt && <span>{`${locale === "vi" ? "tới" : "until"} ${formatDeadline(locale, offer.deal.endsAt)}`}</span>}
-          </Link>
-        </p>
-      )}
-      <div className="mt-4 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
-        {pitch.action ? (
-          <Link href={pitch.action.href} prefetch={false} className="ps-action press">
-            {pitch.action.label}
-          </Link>
-        ) : (
-          <BandPulse className="h-12 w-44" />
-        )}
-        <a href="#compare-title" className="inline-flex min-h-6 items-center text-ui font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-          {locale === "vi" ? "So sánh chi tiết" : "Compare in detail"}
-        </a>
-      </div>
-      {/* Giá chưa về: câu có số tiền chỉ giữ chỗ, không hiện. */}
-      <p className={cn("mt-4 max-w-prose text-ui text-muted-foreground", !pitch.isFree && !plan && "invisible")}>{pitch.note}</p>
-    </div>
-  );
-}
-
 // Một câu chuyên sâu thật (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
-export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId };
+export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId; art: TopicArtId };
 
 const NO_OFFERS: BannerOffer[] = [];
 
@@ -505,10 +443,8 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
-  const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
   const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals, useCodedDeal(locale, offers, isLoading ? null : bannerAudienceOf(user)));
-  const [picked, setPicked] = useState<Tier | null>(null);
   const proof = paidThisWeekLine(paidThisWeek, locale);
   // Người đang có gói: hỏi thêm hạn của từng tầng để thẻ nói đúng "đang dùng tới…, mua thêm cộng từ…" và mở nút gia hạn.
   const { status, readAt } = useProStatus(locale, isProUser(user) && !user?.bypass);
@@ -516,7 +452,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const current: Tier | null = isLoading || !user ? null : user.max && !user.bypass ? "max" : isProUser(user) ? "pro" : "free";
   // Có Pro bất kỳ (kể cả Pro nằm trong Max): không mời gói thử 7 ngày nữa.
   const hasPro = current === "pro" || current === "max";
-  // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
+  // Lúc chưa biết là ai (cả HTML từ server) coi như khách.
   const isGuest = !user;
   const all: DealPlan[] = plans ? [...plans].sort(planOrder) : [];
   const tierPlans: Record<Tier, DealPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
@@ -527,11 +463,11 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);
   const hasLifetime = tierPlans.pro.some((plan) => plan.lifetime);
   // Gói 7 ngày là lối vào ít rủi ro: nhãn "Thử trước" cho khách và người chưa có Pro (lúc chưa biết là ai cũng coi như khách),
-  // dòng "thích thì nâng cấp" (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
+  // dòng về nâng cấp (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
   const weekPlan = tierPlans.pro.find((plan) => plan.code === WEEK_PLAN);
   const tryCode = weekPlan && !hasPro ? weekPlan.code : null;
-  // Nút chính: khách thì "Tạo tài khoản"; thành viên thì Pro; người có Pro thì Max (nếu có).
-  const primary: Tier = isGuest ? "free" : hasPro ? "max" : "pro";
+  // Cả trang một nút tô đặc: Pro; người đang có Pro thì Max.
+  const primary: Tier = hasPro ? "max" : "pro";
   const maxPlan = maxPlanToOpen(tierPlans.max);
   const href: Record<Tier, string> = {
     free: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
@@ -539,49 +475,25 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
     // Đang có ưu đãi cho một gói Max thì nút mở đúng gói đó (giá "từ" trên thẻ tính theo nó); không thì gói 3 tháng.
     max: maxPlan ? planHref(locale, maxPlan) : localePath(locale, CHECKOUT),
   };
-  // Đầu trang nói đúng gói đang chọn. Pro: gói 7 ngày cho người chưa có Pro, gói 1 tháng cho người gia hạn. Max: gói 1 tháng.
-  const byMonths = (list: DealPlan[], months: number) => list.find((plan) => plan.months === months && !isDayPlan(plan) && !plan.lifetime) ?? list[0] ?? null;
-  const proPlan = !hasPro && weekPlan ? weekPlan : byMonths(tierPlans.pro, 1);
-  const maxMonth = byMonths(tierPlans.max, 1);
-  const offerOf = (list: DealPlan[]) => list.find((plan) => plan.deal) ?? null;
-  const pitchName = (tier: "pro" | "max", plan: DealPlan | null) => (plan ? `${t.tiers[tier].name} ${lengthLabel(locale, plan, t.lifetimeShort).toLowerCase()}` : tier === "pro" ? t.band.week : t.tiers.max.name);
-  const pitches: Record<Tier, Pitch> = {
-    free: { name: t.tiers.free.name, plan: null, isFree: true, offer: null, note: t.tiers.free.body, action: isGuest ? { label: t.tiers.free.cta, href: href.free } : { label: t.band.readFree, href: localePath(locale, "/interview/") } },
-    pro: {
-      name: pitchName("pro", proPlan),
-      plan: proPlan,
-      offer: offerOf(tierPlans.pro),
-      note: !hasPro && (weekPlan || plans === null) ? trustStrings(locale).weekTryLine(weekPlan ? formatThousands(weekPlan.priceVnd) : "00") : t.tiers.pro.body,
-      action: proPlan && { label: hasPro ? t.band.renew : proPlan === weekPlan ? t.band.tryWeek : t.tiers.pro.cta, href: planHref(locale, proPlan) },
-    },
-    max: { name: pitchName("max", maxMonth), plan: maxMonth, offer: offerOf(tierPlans.max), note: current === "pro" ? t.onTop : t.tiers.max.body, action: maxMonth && { label: t.tiers.max.cta, href: planHref(locale, maxMonth) } },
-  };
-  const shownTiers: Tier[] = holdsMax ? ["free", "pro", "max"] : tiers;
-  const shown = picked ?? (hasPro && hasMax ? "max" : "pro");
-  // Ô của bảng "gói này mở gì" lấy thẳng từ các dòng của bảng so sánh (nhãn + ba ô), xếp theo gói mở trọn.
+  // Ba thứ trong thẻ của mỗi gói lấy thẳng từ các dòng của bảng so sánh (nhãn + ô), xếp theo gói mở trọn.
   const tiles: BoardTile[] = compareGroups(t.groups, t.maxGroup, hasMax || holdsMax)
     .flatMap((group) => group.rows)
-    .flatMap(({ tile, label, cells }) => (tile ? [{ key: label, label, cells, from: tile.from, href: tile.path.startsWith("/") ? localePath(locale, tile.path) : exerciseTabHref(locale, tile.path as "review-pr"), order: TILE_ORDER.indexOf(tile) }] : []))
+    .flatMap(({ tile, label, cells }) => (tile ? [{ key: label, label, cells, from: tile.from, art: tile.art, href: tile.path.startsWith("/") ? localePath(locale, tile.path) : exerciseTabHref(locale, tile.path as "review-pr"), order: TILE_ORDER.indexOf(tile) }] : []))
     .sort((a, b) => a.order - b.order);
+
+  // Hai gói trả tiền trước, Miễn phí sau cùng (chưa có Max thì Miễn phí đứng cạnh Pro).
+  // Giá chưa về thì giữ sẵn chỗ của Max ở giữa, để dải Miễn phí không nhảy chỗ khi giá về.
+  const cards: (Tier | "hold")[] = [...tiers.filter((tier) => tier !== "free"), ...(holdsMax ? (["hold"] as const) : []), "free"];
+  const weekLine = !hasPro && weekPlan ? trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd)) : null;
+  const notes: Record<Tier, string[]> = { free: [], pro: [...(weekLine ? [weekLine] : []), shared.noRenewal], max: [t.maxAi, t.onTop, shared.noRenewal] };
 
   return (
     <StagePage>
-      <PageStage
-        labelledBy="pro-title"
-        aside={<PlanBoard locale={locale} tiers={shownTiers} tiles={tiles} tier={shown} />}
-      >
+      <PageStage labelledBy="pro-title" className="pp-stage">
         <StageTitle id="pro-title" title={title} lead={lead} />
-        <div className="pb-price">
-          <PlanSwitch locale={locale} tiers={shownTiers.map((id) => ({ id, name: t.tiers[id].name }))} tier={shown} onPick={setPicked} />
-          <div className="pb-pitches">
-            {shownTiers.map((id) => (
-              <PlanPitch key={id} locale={locale} pitch={pitches[id]} isPicked={id === shown} lifetime={t.lifetimeShort} />
-            ))}
-          </div>
-        </div>
         {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): mỗi số một phần tử, cách nhau bằng khoảng trống. */}
         {proofItems(siteProof, locale).length > 0 && (
-          <ul className="mt-2 flex max-w-prose flex-wrap gap-x-4 gap-y-0.5 text-ui text-muted-foreground tabular-nums">
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-0.5 text-ui text-muted-foreground tabular-nums">
             {proofItems(siteProof, locale).map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -590,9 +502,10 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
       </PageStage>
       <StageBody className="grid min-w-0 grid-cols-1 gap-12 sm:gap-16">
 
-      {/* Mỗi gói một thẻ, nửa trên là màu của gói. Khung rộng: lưới con (subgrid) để tên, giá, nút, số câu mở, các gói và mô tả của mọi cột nằm trên cùng một hàng. */}
-      <ul className="pp-cards" data-columns={hasMax || holdsMax ? 3 : 2}>
-        {tiers.map((tier) => {
+      {/* Khung rộng: lưới con (subgrid) để tên, giá và nút của hai gói trả tiền nằm trên cùng một hàng. */}
+      <ul className="pp-cards" data-max={hasMax || holdsMax || undefined}>
+        {cards.map((tier) => {
+          if (tier === "hold") return <li key={tier} className="pp-card max-md:hidden" aria-hidden="true" />;
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
           const isCurrent = tier === current;
@@ -613,7 +526,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
               <div className="pp-top flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="pp-name">{info.name}</h2>
-                  <p className="text-ui">{info.tagline}</p>
+                  <p className="text-ui text-pretty">{info.tagline}</p>
                 </div>
                 {isCurrent && <span className="shrink-0 text-meta font-semibold">{t.current}</span>}
               </div>
@@ -634,8 +547,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                 {/* Số người mở Pro tuần này chỉ về sau lần hỏi của trình duyệt: giữ sẵn một dòng để thẻ không cao thêm. */}
                 {tier === "pro" && <p className="mt-1 h-5 truncate text-meta text-muted-foreground">{proof}</p>}
               </div>
-              {/* Nút + một dòng dưới, cao cố định: /api/me về (khách → thành viên) chỉ đổi chữ, thẻ không co lại. */}
-              <div className="pp-top grid content-start gap-2 md:min-h-28">
+              <div className="pp-top grid content-start gap-2">
                 {isDone || (isCurrent && !canRenew) ? (
                   <Button size="lg" variant="outline" className="pp-outline w-full" disabled>
                     {t.using}
@@ -648,93 +560,32 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   </Button>
                 )}
                 {has && <p className="text-meta text-pretty text-foreground tabular-nums">{ownedLine(locale, has)}</p>}
-                {tier === "free" && isGuest && (
+                {/* Chỗ của link đọc thử giữ nguyên khi /api/me về, dải không co lại. */}
+                {tier === "free" && (
                   <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center justify-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                     {t.tryGuest}
                   </Link>
                 )}
               </div>
-              {/* Giá chưa về: giữ chỗ cho năm dòng gói để phần dưới không bị đẩy. */}
-              <div className={cn("pp-plans", isPaid && plans === null && "min-h-56")}>
-                {isPaid ? (
-                  tierPlans[tier].length > 0 && <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} tryCode={tier === "pro" ? tryCode : null} />
-                ) : (
-                  <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
-                    {t.freePerks.map((line) => (
-                      <li key={line} className="flex gap-2">
-                        <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="pp-more grid content-start gap-3">
-                {tier === "max" ? (
-                  <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
-                    {t.maxPerks.map((line, index) => (
-                      <li key={line} className={cn("flex gap-2", index === 0 && "font-semibold")}>
-                        <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
-                        <span className="min-w-0">{line}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : isPaid ? (
-                  <p className="text-desc text-foreground">{info.body}</p>
-                ) : (
-                  <p className="text-desc text-muted-foreground">{t.guest}</p>
-                )}
-                {tier === "pro" && hasMax && (
-                  <p className="text-meta text-muted-foreground">
-                    {t.proToMax}{" "}
-                    <a href="#pro-max" className="font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-                      {t.proToMaxLink}
-                    </a>
-                  </p>
-                )}
+              <div className="pp-rest">
+                {/* Giá chưa về: giữ chỗ cho năm hàng để phần dưới không bị đẩy. */}
                 {isPaid && (
-                  <ul className="grid gap-1.5 text-meta text-muted-foreground">
-                    {(tier === "max" ? [t.onTop, ...policy] : policy).map((line) => (
-                      <li key={line} className="flex gap-2">
-                        <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className={cn(plans === null && "min-h-64")}>
+                    {tierPlans[tier].length > 0 && <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} tryCode={tier === "pro" ? tryCode : null} isLocked={isDone} />}
+                  </div>
                 )}
+                {"opens" in info && <h3 className="mt-6 text-ui font-semibold text-foreground">{info.opens}</h3>}
+                <PlanOpens tiles={tiles} tier={tier} />
+                {notes[tier].map((line) => (
+                  <p key={line} className="mt-2 text-meta text-pretty text-muted-foreground first-of-type:mt-5">
+                    {line}
+                  </p>
+                ))}
               </div>
             </li>
           );
         })}
-        {holdsMax && <li className="pp-card max-md:hidden" aria-hidden="true" />}
       </ul>
-      {samples.length > 0 && (
-        <section aria-labelledby="pro-samples">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 id="pro-samples" className="text-heading text-foreground">
-              {t.band.panel}
-            </h2>
-            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
-              {t.band.more(free + pro + max)}
-            </Link>
-          </div>
-          <p className="mt-1 text-lead text-foreground">{t.band.panelLabel(pro)}</p>
-          <ul className="pp-samples mt-5">
-            {samples.map((item) => (
-              <li key={item.href} data-nb-book={item.cover}>
-                <Link href={item.href} prefetch={false} className="pp-sample">
-                  <span className="pp-sample-title">{item.title}</span>
-                  <span className="pp-sample-meta">
-                    <LockKeyhole className="size-4" aria-hidden="true" />
-                    {LEVEL_LABEL[item.level]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {notebooks}
       <section aria-labelledby="compare-title" className="min-w-0">
         <h2 id="compare-title" className="scroll-mt-20 text-heading text-foreground">
           {t.tableTitle}
@@ -785,7 +636,46 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             ))}
           </table>
         </div>
-        <dl className="mt-8 grid gap-x-10 gap-y-6 md:grid-cols-2 min-[75rem]:grid-cols-3">
+      </section>
+      {samples.length > 0 && (
+        <section aria-labelledby="pro-samples">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 id="pro-samples" className="text-heading text-foreground">
+              {t.samples}
+            </h2>
+            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.more(free + pro + max)}
+            </Link>
+          </div>
+          <ul className="pp-samples">
+            {samples.map((item) => (
+              <li key={item.href} data-nb-book={item.cover}>
+                <Link href={item.href} prefetch={false} className="pp-sample">
+                  <span className="pp-sample-art">{isTechArt(item.art) ? <TechMark art={item.art} className="pp-sample-logo size-7" /> : <TopicArt art={item.art} className="w-9" />}</span>
+                  <span className="min-w-0">
+                    <span className="pp-sample-title">{item.title}</span>
+                    <span className="mt-0.5 block text-desc text-muted-foreground">{LEVEL_LABEL[item.level]}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {/* Hai thứ bán riêng, chung một mục: người xem giá biết ngay gói nào không gồm chúng. */}
+      {notebooks && (
+        <section aria-labelledby="pro-separate">
+          <h2 id="pro-separate" className="text-heading text-foreground">
+            {t.separate}
+          </h2>
+          <div className="mt-4 grid gap-4">{notebooks}</div>
+        </section>
+      )}
+      <section aria-labelledby="pro-faq">
+        <h2 id="pro-faq" className="text-heading text-foreground">
+          {t.faqTitle}
+        </h2>
+        <dl className="mt-4 grid gap-x-10 gap-y-6 md:grid-cols-2 min-[75rem]:grid-cols-3">
           {hasLifetime && (
             <div>
               <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>

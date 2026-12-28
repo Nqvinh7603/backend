@@ -3,11 +3,10 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { isGated } from "@/features/access/gate";
 import { labAccess } from "@/features/labs/access";
-import { getSqlExercise, getSqlExercises } from "@/features/sql-practice/server/catalog";
+import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { orderedFlows } from "@/features/simulations/layout";
-import { API_COUNTS, HUB_ROWS } from "./practice-hub-model";
+import { API_COUNTS, HUB_GROUPS, HUB_ROWS } from "./practice-hub-model";
 import { parseProperties } from "./properties";
-import { javaTask, sqlSpecimen } from "./server/hub-specimens";
 
 vi.mock("server-only", () => ({}));
 
@@ -31,14 +30,8 @@ describe("practice hub", () => {
     expect(java.access).toBe("free");
   });
 
-  it("Given the sample exercises, Then the hub preview shows the task, and beginners meet Java first", () => {
-    for (const locale of ["vi", "en"] as const) {
-      const specimen = sqlSpecimen(getSqlExercise(locale, slugOf("sql"))!.prompt);
-      expect(specimen.task.length).toBeGreaterThan(20);
-      expect(specimen.columns).toEqual(["user_id", "email", "wallet_count"]);
-    }
-    for (const locale of ["vi", "en"]) expect(javaTask(fs.readFileSync(path.join(RESOURCES, "exercises", slugOf("java"), `statement.${locale}.md`), "utf8"))).toMatch(/\bfor\b/);
-    expect(HUB_ROWS.map((row) => row.key).slice(0, 2)).toEqual(["java", "sql"]);
+  it("Given the four groups, Then every kind appears once and beginners meet Java first", () => {
+    expect(HUB_GROUPS.map((group) => group.rows.map((row) => row.key))).toEqual([["java", "sql"], ["review", "incident"], ["miniwallet", "aws"], ["simulations"]]);
   });
 
   it("Given the exercises the API ships, Then the counts on the hub match", () => {

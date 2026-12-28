@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { STAGE_THEMES } from "@/features/posts/covers";
 import { INTERVIEW_GROUPS } from "./groups";
+import { TECH_LOGOS } from "./tech-logo";
 import { GROUP_LOGOS, groupBackdropSrc, groupLogoSrc, groupVisual, levelSplit, wideCards } from "./group-visual";
 
 describe("groupVisual", () => {
@@ -19,7 +20,7 @@ describe("groupVisual", () => {
   });
 
   it("has a pre-rendered SVG for every logo (node scripts/build-group-logos.mjs)", () => {
-    for (const logo of GROUP_LOGOS) expect(existsSync(join(process.cwd(), "public", groupLogoSrc(logo))), logo).toBe(true);
+    for (const logo of [...GROUP_LOGOS, ...Object.values(TECH_LOGOS)]) expect(existsSync(join(process.cwd(), "public", groupLogoSrc(logo))), logo).toBe(true);
   });
 });
 

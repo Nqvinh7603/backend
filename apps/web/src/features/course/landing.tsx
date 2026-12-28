@@ -20,7 +20,7 @@ import { WalletDemo } from "./wallet-demo-view";
 // Hình bấm được ở dải đầu, mỗi khoá một hình.
 const DEMOS: Record<CourseSlug, typeof WalletDemo> = { ewallet: WalletDemo, git: DiffDemo };
 
-// Trang giới thiệu khoá học: dải đầu có cái ví chạy thật, dưới là kết quả, lộ trình từng chương và khung giá dính bên phải.
+// Trang giới thiệu khoá học: học xong làm được gì, các chương, cách học, cần chuẩn bị gì, giá. Màn rộng thì khung giá dính bên phải.
 export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: CourseSlug; course: CourseOutline }) {
   const t = courseStrings(locale);
   const content = courseContent(slug, locale);
@@ -39,7 +39,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
   return (
     <PageBody>
-      <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<Demo locale={locale} />}>
+      <HubBand labelledBy="course-title" className="overflow-visible [&>div]:p-0 lg:[&_h1]:text-display" panel={<Demo locale={locale} />}>
         <div className="my-auto">
           <BandTitle id="course-title" title={content.title} lead={content.lead} />
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}
@@ -74,13 +74,9 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
                 </li>
               ))}
             </ul>
-            {content.outcome.proof && <p className="mt-4 text-ui text-pretty text-foreground tabular-nums">{content.outcome.proof}</p>}
+            {content.product?.place === "outcome" && <CourseProduct product={content.product} />}
+            {content.outcome.proof && <p className="mt-6 text-ui text-pretty text-foreground tabular-nums">{content.outcome.proof}</p>}
           </section>
-          {content.product && (
-            <div className="mt-12">
-              <CourseProduct product={content.product} />
-            </div>
-          )}
           <div className="mt-12">
             <Curriculum locale={locale} course={course} parts={content.parts} openChapter={start?.number} />
           </div>
@@ -101,6 +97,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
                 </li>
               ))}
             </ol>
+            {content.product?.place === "how" && <CourseProduct product={content.product} />}
           </section>
           <section aria-labelledby="needs" className="mt-12">
             <h2 id="needs" className="text-heading text-foreground">
@@ -116,8 +113,9 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
             </Link>
           </section>
         </div>
-        <aside aria-label={course.free ? t.join.title : t.buy.title} className="order-first min-w-0 lg:order-none">
+        <aside aria-label={course.free ? t.join.title : t.buy.title} className="min-w-0">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
+            {!course.free && !access.owned && <h2 className="mb-3 text-item text-foreground">{t.buy.title}</h2>}
             {course.free ? <JoinPanel locale={locale} slug={slug} isJoined={isJoined} path={coursePath(slug, start?.number ?? 1)} /> : <BuyPanel locale={locale} course={course} includes={content.includes} />}
           </div>
         </aside>

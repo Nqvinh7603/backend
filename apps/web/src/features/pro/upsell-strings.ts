@@ -26,7 +26,7 @@ const strings = {
     },
     remaining: (left: number) => `Còn ${left} lượt dùng thử Pro hôm nay`,
     trialNote: { answers: "Bạn đang đọc câu chuyên sâu bằng lượt dùng thử Pro.", code: "Bài Pro: lần chạy đầu tiên hôm nay tính 1 lượt, chạy lại bài này không tính thêm.", mock: "Thành viên miễn phí: 1 buổi phỏng vấn thử Pro mỗi ngày.", posts: "Bạn đang đọc bài Pro bằng lượt đọc thử." },
-    unlockedToday: "Bài này đã mở bằng lượt dùng thử hôm nay: chạy và nộp thoải mái.",
+    unlockedToday: "Bài này đã mở bằng lượt dùng thử hôm nay. Chạy và nộp lại không tính thêm lượt.",
     upgrade: "Xem gói Pro",
     post: {
       title: "Đọc tiếp với Pro",
@@ -64,7 +64,7 @@ const strings = {
     },
     remaining: (left: number) => `${left} Pro ${left === 1 ? "trial" : "trials"} left today`,
     trialNote: { answers: "You are reading an in-depth answer with a Pro trial.", code: "Pro exercise: the first run today uses 1 trial; running it again costs nothing.", mock: "Free members: 1 Pro mock interview a day.", posts: "You are reading a Pro post with a trial read." },
-    unlockedToday: "This exercise is unlocked by today's trial: run and submit freely.",
+    unlockedToday: "This exercise is unlocked by today's trial. Running and submitting it again uses no extra trial.",
     upgrade: "See Pro plans",
     post: {
       title: "Keep reading with Pro",

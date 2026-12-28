@@ -1,73 +1,88 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { StageTitle } from "@/components/page-stage";
 import { localePath, type Locale } from "@/lib/i18n";
-import { HubList } from "./hub-list";
-import { HubSpecimen, type SpecimenData } from "./hub-specimens";
-import type { HubCounts, HubRow } from "./practice-hub-model";
+import { KIND_COVER, PracticeArt } from "./practice-art";
+import { HUB_GROUPS, type HubCounts, type HubRow } from "./practice-hub-model";
 import { practiceHubStrings } from "./practice-hub-strings";
 import "./practice-hub.css";
 
-// Luyện tập (/practice/, 23/12/2026): bảy loại bài xếp dễ → khó. Chọn một loại thì thấy ngay một mẩu thật của nó và đúng một nút
-// chính (28/12: bỏ bậc thang và hình vẽ, mẩu bài thật là hình của trang). Khách thấy nút mở bài mẫu, thành viên thấy nút mở danh sách: cả hai có sẵn trong HTML tĩnh và được chọn trước khi vẽ
-// (globals.css .hide-for-guests / .guest-only), nên trang không nhảy sau /api/me.
-export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: { locale: Locale; rows: HubRow[]; counts: HubCounts; specimens: SpecimenData; challengeHref: string }) {
+// Luyện tập (/practice/, 28/12/2026): bảy loại bài trong bốn nhóm, mỗi loại một hàng kẻ mảnh, một nút chính ở đầu trang. Khách thấy link bài mẫu,
+// thành viên thấy link danh sách: cả hai có sẵn trong HTML tĩnh và được chọn trước khi vẽ (globals.css .hide-for-guests / .guest-only),
+// nên trang không nhảy sau /api/me.
+export function PracticeHub({ locale, counts, challengeHref }: { locale: Locale; counts: HubCounts; challengeHref: string }) {
   const text = practiceHubStrings(locale);
-  const items = rows.map((row, index) => {
-    const copy = text.rows[row.key];
-    return {
-      key: row.key,
-      row: (
-        <>
-          <span className="kind-text">
-            <span className="kind-number">{index + 1}</span>
-            <span className="kind-title">{copy.title}</span>
-            <span className="kind-meta">
-              <span>{text.count(counts[row.key].total)}</span>
-              <span>{copy.time}</span>
-            </span>
-          </span>
-        </>
-      ),
-      panel: (
-        <>
-          <div className="kind-specimen">
-            <HubSpecimen kind={row.key} locale={locale} data={specimens} />
-          </div>
-          <div className="min-w-0">
-            <h2 className="kind-name">{copy.title}</h2>
-            <p className="kind-what">{copy.what}</p>
-            <p className="kind-free">{copy.free(counts[row.key])}</p>
-            <div className="kind-actions">
-              {/* Khách: bài mẫu. Loại bài khách xem được cả danh sách thì có thêm link chữ tới danh sách. */}
-              <Link href={localePath(locale, row.samplePath)} prefetch={false} className="ps-action press guest-only">
-                {text.sample}
-              </Link>
-              <Link href={localePath(locale, row.listPath)} prefetch={false} className="ps-action press hide-for-guests">
-                {text.open}
-              </Link>
-              {row.isListOpen && (
-                <Link href={localePath(locale, row.listPath)} prefetch={false} className="kind-all guest-only inline-flex">
-                  {text.all(counts[row.key].total)}
-                </Link>
-              )}
-            </div>
-          </div>
-        </>
-      ),
-    };
-  });
+  const first = HUB_GROUPS[0].rows[0];
   return (
     <section aria-labelledby="practice-title" className="kinds">
       <div className="kinds-in">
-        <div className="kinds-head">
-          <StageTitle id="practice-title" title={text.title} lead={text.lead} />
+        <StageTitle id="practice-title" title={text.title} lead={text.lead} />
+        <div className="mt-6">
+          <Link href={localePath(locale, first.samplePath)} prefetch={false} className="ps-action press guest-only">
+            {text.startGuest}
+          </Link>
+          <Link href={localePath(locale, first.listPath)} prefetch={false} className="ps-action press hide-for-guests">
+            {text.startMember}
+          </Link>
         </div>
-        <HubList items={items} />
+        <div className="kinds-groups">
+          {HUB_GROUPS.map((group) => (
+            <section key={group.key} aria-labelledby={`practice-${group.key}`} className="kinds-group">
+              <h2 id={`practice-${group.key}`} className="kinds-name">
+                {text.groups[group.key]}
+              </h2>
+              <ul className="kinds-list">
+                {group.rows.map((row) => (
+                  <KindRow key={row.key} locale={locale} row={row} count={counts[row.key]} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
         <p className="kinds-note">
-          {text.challenge}{" "}
-          <Link href={challengeHref}>{text.challengeLink}</Link>
+          {text.challenge} <Link href={challengeHref}>{text.challengeLink}</Link>
         </p>
       </div>
     </section>
+  );
+}
+
+// Cả hàng bấm được (link ở tên phủ hết hàng). Loại khách không xem được danh sách thì tên dẫn khách tới bài mẫu, không dẫn vào trang đăng nhập.
+function KindRow({ locale, row, count }: { locale: Locale; row: HubRow; count: HubCounts[HubRow["key"]] }) {
+  const text = practiceHubStrings(locale);
+  const copy = text.rows[row.key];
+  const list = localePath(locale, row.listPath);
+  const sample = localePath(locale, row.samplePath);
+  return (
+    <li id={`hub-${row.key}`} data-nb-book={KIND_COVER[row.key]} className="kind">
+      <PracticeArt kind={row.key} className="kind-art" />
+      <div className="min-w-0">
+        <h3 className="kind-title">
+          {row.isListOpen ? (
+            <Link href={list} prefetch={false} className="kind-link">
+              {copy.title}
+            </Link>
+          ) : (
+            <>
+              <Link href={sample} prefetch={false} className="kind-link guest-only">
+                {copy.title}
+              </Link>
+              <Link href={list} prefetch={false} className="kind-link hide-for-guests">
+                {copy.title}
+              </Link>
+            </>
+          )}
+        </h3>
+        <p className="kind-what">{copy.what}</p>
+        <p className="kind-meta">
+          <span>{copy.count(count)}</span>
+          <span>{copy.time}</span>
+        </p>
+      </div>
+      <Link href={sample} prefetch={false} aria-label={`${text.sample}: ${copy.title}`} className="kind-sample guest-only">
+        {text.sample}
+      </Link>
+      <ArrowRight className="kind-arrow hide-for-guests" aria-hidden="true" />
+    </li>
   );
 }

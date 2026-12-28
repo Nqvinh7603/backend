@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { localePath, type Locale } from "@/lib/i18n";
-import { GroupEntry } from "@/features/interview/group-entry";
-import type { GroupHook } from "@/features/interview/group-hooks";
+import { artOfGroup, coverOfGroup } from "@/features/interview/group-cover";
+import { TopicTile } from "@/features/interview/topic-tile";
+import "@/features/interview/hub.css";
 import { todayStrings } from "./strings";
 
 // Các khối của trang chủ khách, dưới phần học từ số 0 và bản đồ hệ thống: tiêu đề mục, mục lục chủ đề.
@@ -22,18 +23,18 @@ export function SectionHead({ id, title, link }: { id: string; title: string; li
   );
 }
 
-export type HomeGroup = { id: string; title: string; questionCount: number; href: string; topics: readonly { id: string; title: string }[]; hooks: GroupHook[] };
+export type HomeGroup = { id: string; title: string; questionCount: number; href: string; topics: readonly { id: string; title: string }[] };
 
-// Mục lục chủ đề: cùng mục với trang Phỏng vấn (GroupEntry): tên, hai câu hỏi thật, các chủ đề bên trong, số câu.
+// Mục lục chủ đề: cùng ô với trang Phỏng vấn (TopicTile): tên, vài chủ đề bên trong, số câu và logo thật.
 export function TopicIndex({ locale, groups }: { locale: Locale; groups: HomeGroup[] }) {
   const text = todayStrings(locale);
   return (
     <section className="ps mt-16" aria-labelledby="home-topics">
       <SectionHead id="home-topics" title={text.topicsTitle} link={{ href: localePath(locale, "/interview/"), label: text.topicsAll(groups.length) }} />
-      <ul className="ge-list mt-4">
+      <ul className="hub-tiles mt-4">
         {groups.map((group) => (
-          <li key={group.id}>
-            <GroupEntry href={group.href} title={group.title} count={group.questionCount} unit={text.questionUnit} note={group.topics.length > 1 ? group.topics.map((topic) => topic.title).join(", ") : undefined} hooks={group.hooks} />
+          <li key={group.id} className="min-w-0">
+            <TopicTile href={group.href} cover={coverOfGroup(group.id)} art={artOfGroup(group.id)} title={group.title} note={group.topics.length > 1 ? group.topics.map((topic) => topic.title).join(", ") : undefined} count={group.questionCount} unit={text.questionUnit} className="hub-tile" />
           </li>
         ))}
       </ul>

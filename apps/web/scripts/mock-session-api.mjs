@@ -37,6 +37,7 @@ const landings = [];
 const MOCK_PLANS = [
   { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null }, nextPriceVnd: 149000, nextPriceFrom: "2026-12-31T17:00:00Z" },
   { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
+  { code: "MAX_1M", name: "Pro Max 1 tháng", priceVnd: 99000, months: 1, promo: null, tier: "MAX" },
 ];
 
 const menuItem = (key, group, labelVi, labelEn, path, icon) => ({ key, group, labelVi, labelEn, path, icon, badge: null, audience: "ALL", flag: null });

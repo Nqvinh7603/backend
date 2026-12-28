@@ -1,34 +1,41 @@
-/* Trang Luyện tập: danh sách bảy loại bài bên trái, một mẩu bài thật của loại đang chọn bên phải. Màn hẹp: mẩu bài mở ngay dưới dòng. */
+/* Trang Luyện tập (28/12/2026): bốn nhóm, mỗi loại bài một hàng có hình, kẻ mảnh. Rộng: tên nhóm bên trái, các hàng bên phải. */
 .kinds { container-type: inline-size; }
-.kinds-in { max-width: 80rem; margin-inline: auto; padding: 24px 16px 28px; }
-.kinds-list { display: grid; margin-top: 24px; border-top: 1px solid var(--border); }
-.kinds-list > li { min-width: 0; border-bottom: 1px solid var(--border); }
-.kind { display: block; width: 100%; min-height: 64px; scroll-margin-top: 72px; padding: 12px 4px; text-align: left; cursor: pointer; outline-offset: -2px; }
-.kind-text { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: baseline; }
-.kind-number { font-size: 14px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.kinds-in { max-width: 104rem; margin-inline: auto; padding: 24px 16px 40px; }
+.kinds-groups { display: grid; gap: 36px; margin-top: 40px; }
+.kinds-name { font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -0.01em; }
+.kinds-list { margin-top: 12px; border-block: 1px solid var(--border); }
+.kind { position: relative; display: grid; min-height: 96px; scroll-margin-top: 72px; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 4px 16px; padding-block: 16px; }
+.kind + .kind { border-top: 1px solid var(--border); }
+/* Hình có phần màu kem: trên nền trắng đổi sang xanh rất nhạt để còn thấy. */
+.kind-art { --nb-cream: #dfe8fb; width: 56px; height: 45px; align-self: start; }
+.kind-art:has(image) { border-radius: var(--radius-lg); padding: 3px; }
+.dark .kind-art { --nb-cream: #fffaf0; }
+.dark .kind-art:has(image) { background: #f8fafc; }
+/* Còi báo sự cố đi với màu cam của cảnh báo. */
+.kind[data-nb-book="automation-testing"] { --tech: #e58a00; }
 .kind-title { font-size: 17px; font-weight: 600; line-height: 24px; }
-.kind-meta { display: flex; grid-column: 2 / -1; flex-wrap: wrap; column-gap: 12px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.kind-panel { min-width: 0; padding: 4px 0 24px; }
-.kind-panel[hidden] { display: none; }
-/* Màn hẹp: tên đã nằm ở dòng ngay trên, tiêu đề chỉ còn cho trình đọc màn hình. */
-.kind-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
-.kind-what { max-width: 38rem; margin-top: 16px; font-size: 17px; line-height: 26px; text-wrap: pretty; }
-.kind-free { margin-top: 4px; font-size: 14px; line-height: 22px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.kind-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 18px; }
-.kind-all { min-height: 44px; align-items: center; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
-.kinds-note { margin-top: 20px; font-size: 15px; line-height: 24px; color: var(--muted-foreground); }
+.kind-link { outline-offset: 2px; }
+.kind-link::after { position: absolute; inset: 0; content: ""; }
+.kind-what { max-width: 40rem; margin-top: 2px; font-size: 15px; line-height: 23px; text-wrap: pretty; }
+.kind-meta { display: flex; flex-wrap: wrap; margin-top: 4px; column-gap: 16px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.kind-sample { position: relative; z-index: 1; display: inline-flex; min-height: 40px; grid-column: 2; align-items: center; justify-self: start; font-size: 15px; font-weight: 600; color: var(--primary); text-underline-offset: 4px; }
+.kind-sample:hover { text-decoration: underline; }
+.kind-arrow { display: none; width: 20px; height: 20px; color: var(--muted-foreground); }
+.kinds-note { margin-top: 32px; font-size: 15px; line-height: 24px; color: var(--muted-foreground); }
 .kinds-note a { font-weight: 600; color: var(--primary); text-underline-offset: 4px; }
 .kinds-note a:hover { text-decoration: underline; }
-@media (hover: hover) { .kind:hover .kind-title { text-decoration: underline; text-underline-offset: 4px; } }
+@media (hover: hover) { .kind:has(.kind-link:hover) .kind-link { color: var(--primary); } }
 
-@container (min-width: 640px) { .kinds-in { padding: 32px 32px 48px; } }
-@container (min-width: 860px) {
-  .kinds-list { grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); grid-template-rows: repeat(6, auto) 1fr; column-gap: 48px; margin-top: 32px; border-top: 0; }
-  .kinds-list > li { display: contents; }
-  .kind { grid-column: 1; align-self: start; border-radius: var(--radius-lg); padding: 10px 14px; }
-  .kind[aria-expanded="true"] { background: var(--muted); }
-  .kind[aria-expanded="true"] .kind-number { color: var(--foreground); }
-  .kind-panel { grid-row: 1 / -1; grid-column: 2; min-height: 31rem; padding: 0; }
-  .kind-name { position: static; width: auto; height: auto; margin-top: 24px; overflow: visible; clip-path: none; font-size: 26px; line-height: 34px; }
-  .kind-what { margin-top: 4px; }
+@container (min-width: 640px) {
+  .kinds-in { padding: 32px 32px 56px; }
+  .kind { grid-template-columns: 72px minmax(0, 1fr) auto; column-gap: 24px; padding-block: 20px; }
+  .kind-art { width: 72px; height: 58px; align-self: center; }
+  .kind-title { font-size: 18px; line-height: 26px; }
+  .kind-sample { grid-column: auto; }
+  .kind-arrow { display: block; }
+}
+@container (min-width: 900px) {
+  .kinds-group { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 32px; }
+  .kinds-list { margin-top: 0; }
+  .kinds-name { padding-top: 20px; }
 }

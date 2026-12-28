@@ -1,11 +1,12 @@
 /* Lộ trình (23/12/2026, bản sáng): trạm kế tiếp là khối lớn nhất, ngay dưới là con đường tám trạm. Chỉ transform / opacity chuyển động. */
-.rm-next { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-3xl); box-shadow: var(--elevation-card); padding: 20px; }
-.rm-next-title { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; max-width: 34rem; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 24px; font-weight: 600; line-height: 32px; letter-spacing: -0.02em; text-wrap: balance; }
+.rm-next { position: relative; display: flex; min-width: 0; min-height: 280px; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-3xl); box-shadow: var(--elevation-card); padding: 20px; }
+.rm-next-title { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; max-width: 34rem; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; text-wrap: balance; }
 .rm-next-tally { position: relative; z-index: 1; display: flex; min-height: 24px; flex-wrap: wrap; gap: 0 12px; margin-top: 10px; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
-.rm-next { align-self: center; }
-.rm-next .ps-action { align-self: flex-start; margin-top: 24px; }
+.rm-next-art { position: absolute; right: 12px; bottom: 16px; width: 150px; }
+.rm-next .ps-action { position: relative; z-index: 1; align-self: flex-start; margin-top: auto; }
 /* Chữ của khách nằm sẵn trong HTML; cao cố định theo hai trường hợp ở .guest-only. */
-.rm-total { margin-top: 20px; font-variant-numeric: tabular-nums; }
+.rm-total { display: flex; flex-direction: column; margin-top: 24px; font-variant-numeric: tabular-nums; }
+.rm-total-number { font-size: 72px; font-weight: 600; line-height: 76px; letter-spacing: -0.05em; }
 .rm-total-text { font-size: 18px; font-weight: 600; line-height: 28px; }
 
 /* Con đường: mỗi trạm là một nút trên đường, thẻ trắng của trạm (hình, tên, số câu) treo ngay dưới nút. --col: bề ngang một cột. */
@@ -18,8 +19,12 @@
 .rm-road-done { stroke: var(--primary); }
 .rm-road-medium, .rm-road-wide { display: none; }
 .rm-stop, .rm-here { position: absolute; top: var(--y-narrow); left: var(--x-narrow); }
-.rm-stop a { position: absolute; top: 24px; left: calc(var(--col) / -2 + 6px); display: flex; width: calc(var(--col) - 12px); min-height: 96px; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 10px 8px; text-align: center; outline-offset: 3px; transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
-.rm-stop-box { display: block; width: 100%; height: 8px; }
+.rm-stop a { position: absolute; top: 24px; left: calc(var(--col) / -2 + 6px); display: flex; width: calc(var(--col) - 12px); min-height: 130px; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 10px 8px; text-align: center; outline-offset: 3px; transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.rm-stop-box { display: grid; width: 100%; height: 44px; place-items: center; }
+.rm-stop-box svg { --nb-cream: #dfe8fb; --nb-pale: #c9dafb; }
+/* Logo đứng lệch phải trong khung 200×160 (chỗ dành cho ô chủ đề); thẻ trạm căn giữa nên kéo về giữa. */
+.rm-stop-box svg:has(image) { transform: translateX(-13.5%); }
+.rm-stop-art { width: 56px; }
 .rm-stop-number { position: absolute; top: -40px; left: calc(50% - 15px); display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--border-strong); border-radius: 9999px; background: var(--card); font-size: 14px; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .rm-stop-number:has(svg) { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .rm-stop-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 19px; text-wrap: balance; }
@@ -31,15 +36,16 @@
 .rm-flag::after { content: ""; position: absolute; top: 100%; left: calc(50% - 6px); border: 6px solid transparent; border-top-color: var(--primary); border-bottom: 0; }
 @media (hover: hover) { .rm-stop a:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: var(--elevation-card-hover); } }
 
-/* Từng chặng: dòng bấm được, kẻ mảnh giữa các chặng, bên dưới là các bước. */
-.rm-stage { scroll-margin-top: 80px; border-top: 1px solid var(--border); }
-.rm-stage:last-child { border-bottom: 1px solid var(--border); }
-.rm-band { position: relative; display: flex; width: 100%; min-height: 80px; align-items: center; gap: 12px; padding: 14px 0; text-align: left; cursor: pointer; outline-offset: 2px; }
-@media (hover: hover) { .rm-band:hover .rm-band-title { text-decoration: underline; text-underline-offset: 4px; } }
-.rm-band-number { width: 32px; flex: none; align-self: flex-start; font-size: 19px; font-weight: 400; line-height: 26px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* Từng chặng: dải nền nhạt bấm được, bên dưới là các bước. */
+.rm-stage { scroll-margin-top: 80px; }
+.rm-band { position: relative; display: flex; width: 100%; min-height: 96px; align-items: center; gap: 16px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); padding: 12px 16px 20px; text-align: left; cursor: pointer; outline-offset: 2px; transition: border-color var(--dur-fast) var(--ease-out); }
+@media (hover: hover) { .rm-band:hover { border-color: color-mix(in srgb, var(--tech) 45%, transparent); } }
+.rm-band-number { width: 44px; flex: none; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .rm-band-title { font-size: 19px; font-weight: 600; line-height: 26px; text-wrap: balance; }
 .rm-band-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--tile-ink-2); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.rm-band-bar { width: 96px; height: 4px; flex: none; overflow: hidden; border-radius: 9999px; background: var(--border); }
+.rm-band-art { width: 48px; flex: none; }
+.rm-band-art:has(image) { transform: translateX(-13.5%) scale(1.7); }
+.rm-band-bar { position: absolute; inset: auto 16px 10px; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--border); }
 .rm-band-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform-origin: left; transition: transform var(--dur-slow) var(--ease-out); }
 .rm-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--border); box-shadow: var(--elevation-card); }
 .rm-steps > li { background: var(--card); }
@@ -52,18 +58,26 @@
 .rm-step-bar { display: block; width: 80px; height: 6px; flex: none; overflow: hidden; border-radius: 9999px; background: var(--border); }
 .rm-step-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 /* Bài kiểm tra cuối chặng: cùng màu nhạt của chặng, cách danh sách bước một khoảng. */
-.rm-check { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--nb-soft); padding: 16px; }
+.rm-check { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); background: var(--nb-soft); padding: 16px; }
 
 @container (min-width: 640px) {
   .rm-next { padding: 28px 32px 32px; }
+  .rm-next-title { font-size: 32px; line-height: 40px; }
+  .rm-next-art { right: 28px; bottom: 28px; width: 210px; }
   .rm-route { --col: calc((100cqw - 64px) / 4); height: 424px; }
   .rm-check { flex-direction: row; align-items: center; gap: 16px; padding: 16px 20px; }
   .rm-road-narrow { display: none; }
   .rm-road-medium { display: block; }
   .rm-stop, .rm-here { top: var(--y-medium); left: var(--x-medium); }
-  .rm-band-number, .rm-band-title { font-size: 20px; line-height: 28px; }
+  .rm-band { gap: 24px; padding: 14px 24px 24px; }
+  .rm-band-bar { inset-inline: 24px; }
+  .rm-band-number { width: 56px; font-size: 48px; line-height: 56px; }
+  .rm-band-title { font-size: 22px; line-height: 30px; }
+  .rm-band-art { width: 104px; }
+  .rm-band-art:has(image) { transform: none; }
 }
 @container (min-width: 860px) {
+  .rm-total-number { margin-left: -0.05em; font-size: 88px; line-height: 88px; }
   .rm-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 1040px) {
@@ -73,15 +87,20 @@
   .rm-stop, .rm-here { top: var(--y-wide); left: var(--x-wide); }
 }
 @container (min-width: 1200px) {
+  .rm-next { min-height: 300px; }
+  .rm-next-title { font-size: 34px; line-height: 44px; }
+  .rm-next-art { width: 230px; }
 }
 @container (min-width: 1500px) {
   .rm-route { height: 240px; }
-  .rm-stop a { min-height: 112px; padding: 12px 12px 14px; }
+  .rm-stop a { min-height: 156px; padding: 12px 12px 14px; }
+  .rm-stop-box { height: 58px; }
+  .rm-stop-art { width: 74px; }
   .rm-stop-name { font-size: 16px; line-height: 21px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rm-flag { animation: rm-bob 1.8s var(--ease-out) 3; }
-  .rm-next-title { animation: fade-up var(--dur-slow) var(--ease-out) both; }
+  .rm-next-title, .rm-next-art { animation: fade-up var(--dur-slow) var(--ease-out) both; }
 }
 @keyframes rm-bob { 0%, 70%, 100% { transform: translate(-50%, 0); } 35% { transform: translate(-50%, -6px); } }
 

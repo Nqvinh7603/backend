@@ -3,6 +3,10 @@ import type { Locale } from "@/lib/i18n";
 export type LessonInfo = { slug: string; title: string; goal: string; minutes: number; kind: "lesson" | "project" | "sheet" };
 export type StageInfo = { id: string; number: number; title: string; outcome: string; why: string; hours: number; lessons: LessonInfo[] };
 
+// Chặng 7 tới 12 (src/data/roadmap-next.ts): bài viết và bài tập có sẵn trên web, xếp theo thứ tự nên đọc.
+export type NextStepInfo = { kind: "post" | "exercise"; slug: string; title: string; note: string; minutes: number; href: string; isPro: boolean };
+export type NextStageInfo = { id: string; number: number; title: string; outcome: string; why: string; questionsHref: string; steps: NextStepInfo[] };
+
 // Dữ liệu "Chạy từng dòng" do scripts/learn/Trace.java ghi từ một lần chạy Java thật (src/content/learn/traces/<khoá>.json).
 // Giá trị bắt đầu bằng "#" là tham chiếu tới object cùng số trong heap.
 export type TraceFrame = { name: string; line: number; vars: [string, string][] };

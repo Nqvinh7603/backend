@@ -21,11 +21,11 @@ export function NotebookBlock({ locale, from }: { locale: Locale; from: string |
     <section aria-labelledby="pro-notebooks" className="@container rounded-3xl border border-border bg-muted">
       <div className="grid gap-6 p-5 sm:p-8 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @min-[52rem]:items-center @min-[52rem]:gap-10">
         <div className="min-w-0">
-          <h2 id="pro-notebooks" className="text-heading text-foreground">{text.title}</h2>
+          <h3 id="pro-notebooks" className="text-subhead text-foreground">{text.title}</h3>
           <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{notebook.lead}</p>
           <p className="mt-2 text-ui text-foreground">{notebook.lifetime}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Button asChild size="lg" className="press">
+            <Button asChild size="lg" variant="outline" className="press">
               <Link href={localePath(locale, "/notebooks/")} prefetch={false}>
                 {text.open}
               </Link>

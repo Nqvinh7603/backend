@@ -1,49 +1,47 @@
 import type { Locale } from "@/lib/i18n";
-import type { HubRowKey } from "./practice-hub-model";
+import type { HubGroupKey, HubRowKey } from "./practice-hub-model";
 
 type Count = { total: number; free: number };
-type Row = { title: string; what: string; time: string; free: (count: Count) => string };
+type Row = { title: string; what: string; time: string; count: (count: Count) => string };
 
 const vi = {
   title: "Luyện tập",
-  lead: "Đọc hiểu rồi vẫn phải tự gõ mới thành của mình. Bảy loại bài xếp từ dễ tới khó, bài Java đầu tiên mất khoảng 5 phút.",
-  sample: "Mở bài mẫu",
-  open: "Mở danh sách",
-  count: (total: number) => `${total} bài`,
-  all: (total: number) => `Xem cả ${total} bài`,
-  specimen: { task: "Đề bài", sqlEmpty: "Viết truy vấn để có kết quả ở đây.", pass: "Đạt", notYet: "Chưa đạt", firstLabs: "Các bài đầu tiên" },
-  challenge: "Chỉ có vài phút?",
+  lead: "Viết code, review code, làm dự án và xem mô phỏng hệ thống. Mới học thì nên bắt đầu với Java.",
+  startGuest: "Làm bài Java đầu tiên",
+  startMember: "Mở danh sách bài Java",
+  sample: "Xem bài mẫu",
+  challenge: "Mỗi ngày có một câu trắc nghiệm hoặc một bài sửa code ngắn.",
   challengeLink: "Làm thử thách hôm nay",
+  groups: { write: "Viết code", read: "Đọc và sửa code", build: "Dự án và hạ tầng", watch: "Mô phỏng" } as Record<HubGroupKey, string>,
   rows: {
-    simulations: { title: "Mô phỏng", what: "Đi theo một request qua cache, queue và database, từng bước một. Tự nói bước sau trước khi bấm, nói trật chỗ nào là hổng chỗ đó.", time: "3–5 phút", free: (n) => `Miễn phí cả ${n.total}` },
-    sql: { title: "SQL", what: "Viết câu SQL trên PostgreSQL thật, chạy ngay trong trình duyệt. Sai thì thấy ngay mình thiếu dòng nào, thừa dòng nào.", time: "5–18 phút", free: (n) => `${n.free} trên ${n.total} bài miễn phí` },
-    java: { title: "Java", what: "Viết một hàm, hoặc sửa đoạn code AI viết trông rất ổn mà chạy sai. Máy chấm bằng test bạn không nhìn thấy.", time: "5–40 phút", free: (n) => `${n.free} trên ${n.total} bài miễn phí` },
-    aws: { title: "AWS lab", what: "Gõ lệnh AWS CLI hoặc viết Terraform trên một AWS giả lập, nên làm sai cũng không mất tiền.", time: "10–20 phút", free: (n) => `${n.free} trên ${n.total} bài miễn phí` },
-    review: { title: "Review PR", what: "Test xanh, code gọn, mà vẫn có lỗi. Đọc pull request do AI viết và chỉ ra dòng nào không được merge.", time: "6–15 phút", free: (n) => `${n.total} bài, thành viên miễn phí thử ${n.free} bài` },
-    miniwallet: { title: "Dự án MiniWallet", what: "Dựng một ví điện tử trên máy bạn, mỗi buổi thêm một phần, tới lúc chuyển được tiền mà không lệch đồng nào.", time: "Mỗi bài một buổi", free: (n) => `${n.free} trên ${n.total} bài miễn phí` },
-    incident: { title: "Sự cố production", what: "Chuông báo kêu lúc nửa đêm. Đọc số đo và log để tìm nguyên nhân, sửa code, chạy kiểm chứng xong mới được đóng.", time: "15–25 phút", free: (n) => `${n.total} bài, thành viên miễn phí thử ${n.free} bài` },
+    java: { title: "Java", what: "Viết hàm theo đề hoặc sửa đoạn code AI viết sai. Bài được chấm bằng test ẩn.", time: "5–40 phút mỗi bài", count: (n) => `${n.total} bài, ${n.free} bài miễn phí` },
+    sql: { title: "SQL", what: "Viết truy vấn PostgreSQL trong trình duyệt, nộp là có kết quả.", time: "5–18 phút mỗi bài", count: (n) => `${n.total} bài, ${n.free} bài miễn phí` },
+    review: { title: "Review PR", what: "Đọc pull request do AI viết và tìm lỗi trước khi merge.", time: "6–15 phút mỗi bài", count: (n) => `${n.total} bài, tài khoản miễn phí làm thử ${n.free} bài` },
+    incident: { title: "Sự cố production", what: "Đọc số liệu và log để tìm nguyên nhân sự cố, rồi sửa code.", time: "15–25 phút mỗi bài", count: (n) => `${n.total} bài, tài khoản miễn phí làm thử ${n.free} bài` },
+    miniwallet: { title: "Dự án MiniWallet", what: "Tự xây một ví điện tử trên máy của bạn, mỗi bài thêm một phần.", time: "Mỗi bài một buổi", count: (n) => `${n.total} bài, ${n.free} bài miễn phí` },
+    aws: { title: "AWS lab", what: "Viết lệnh AWS CLI hoặc Terraform và chạy trên môi trường AWS giả lập.", time: "10–20 phút mỗi bài", count: (n) => `${n.total} bài, ${n.free} bài miễn phí` },
+    simulations: { title: "Mô phỏng hệ thống", what: "Xem từng bước một request đi qua cache, queue và database.", time: "3–5 phút mỗi bài", count: (n) => `${n.total} bài, miễn phí tất cả` },
   } as Record<HubRowKey, Row>,
 };
 export type PracticeHubStrings = typeof vi;
 
 const en: PracticeHubStrings = {
   title: "Practice",
-  lead: "You only own what you have typed yourself. Seven kinds of exercise from easy to hard; the first Java one takes about 5 minutes.",
-  sample: "Open a sample",
-  open: "Open the list",
-  count: (total) => `${total} exercises`,
-  all: (total) => `See all ${total}`,
-  specimen: { task: "Task", sqlEmpty: "Write a query to fill this in.", pass: "Passed", notYet: "Not yet", firstLabs: "The first labs" },
-  challenge: "Only have a few minutes?",
+  lead: "Write code, review code, build a project and step through system simulations. New to code? Start with Java.",
+  startGuest: "Do the first Java exercise",
+  startMember: "Open the Java exercises",
+  sample: "See a sample",
+  challenge: "There is one short quiz question or code fix every day.",
   challengeLink: "Do today's challenge",
+  groups: { write: "Write code", read: "Read and fix code", build: "Project and infrastructure", watch: "Simulations" },
   rows: {
-    simulations: { title: "Simulations", what: "Follow one request through a cache, a queue and a database, step by step. Say the next step out loud before you click; where you miss is where the gap is.", time: "3–5 min", free: (n) => `All ${n.total} free` },
-    sql: { title: "SQL", what: "Write SQL on a real PostgreSQL running in your browser. When it is wrong, you see which rows are missing and which are extra.", time: "5–18 min", free: (n) => `${n.free} of ${n.total} free` },
-    java: { title: "Java", what: "Write a method, or fix AI code that looks fine and is not. Tests you cannot see decide.", time: "5–40 min", free: (n) => `${n.free} of ${n.total} free` },
-    aws: { title: "AWS lab", what: "Type AWS CLI commands or write Terraform against an AWS emulator, so a mistake costs nothing.", time: "10–20 min", free: (n) => `${n.free} of ${n.total} free` },
-    review: { title: "Review PR", what: "The tests pass, the code is tidy, and there is still a bug. Read a pull request an AI wrote and point at the line that must not be merged.", time: "6–15 min", free: (n) => `${n.total} exercises, free members can try ${n.free}` },
-    miniwallet: { title: "MiniWallet project", what: "Build an e-wallet on your own machine, one part per sitting, until money moves without a single unit going missing.", time: "One sitting per lab", free: (n) => `${n.free} of ${n.total} free` },
-    incident: { title: "Production incidents", what: "The alert goes off at midnight. Find the cause in the metrics and logs, fix the code, and close it once the checks pass.", time: "15–25 min", free: (n) => `${n.total} incidents, free members can try ${n.free}` },
+    java: { title: "Java", what: "Write a method to a spec, or fix code an AI got wrong. Hidden tests grade your work.", time: "5–40 min each", count: (n) => `${n.total} exercises, ${n.free} free` },
+    sql: { title: "SQL", what: "Write PostgreSQL queries in your browser and see the result as soon as you submit.", time: "5–18 min each", count: (n) => `${n.total} exercises, ${n.free} free` },
+    review: { title: "Review PR", what: "Read a pull request written by an AI and find the bugs before it is merged.", time: "6–15 min each", count: (n) => `${n.total} exercises, ${n.free} to try with a free account` },
+    incident: { title: "Production incidents", what: "Read metrics and logs to find the cause of an incident, then fix the code.", time: "15–25 min each", count: (n) => `${n.total} incidents, ${n.free} to try with a free account` },
+    miniwallet: { title: "MiniWallet project", what: "Build an e-wallet on your own machine, adding one part in each lab.", time: "One sitting per lab", count: (n) => `${n.total} labs, ${n.free} free` },
+    aws: { title: "AWS lab", what: "Write AWS CLI commands or Terraform and run them on an AWS emulator.", time: "10–20 min each", count: (n) => `${n.total} labs, ${n.free} free` },
+    simulations: { title: "System simulations", what: "Follow a request step by step through a cache, a queue and a database.", time: "3–5 min each", count: (n) => `${n.total} simulations, all free` },
   },
 };
 
