@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Coi secret là **đã lộ**: **đổi mật khẩu ngay**, rồi mới dọn code. Từ đó secret chỉ vào app qua **biến môi trường** hoặc secret manager; repo chỉ giữ tên biến.
+Coi như mật khẩu đã lộ: đổi ngay, rồi mới dọn code. Từ đó secret chỉ vào app qua biến môi trường hoặc secret manager, repo chỉ giữ tên biến.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,13 @@ flowchart TD
 2. Xoá commit không thu hồi được bản đã clone.
 3. Repo chỉ có tên biến, không có giá trị.
 
-## 1. Cấu hình qua biến môi trường
+## 1. Đổi mật khẩu trước khi đụng vào Git
 
-Giống để chìa khoá ở bảo vệ: sổ hướng dẫn chỉ ghi "lấy chìa ở bảo vệ", không dán chìa vào sổ.
+Commit xoá dòng mật khẩu đi thì `git log -p` vẫn in nó ra. Viết lại lịch sử rồi force push cũng không lấy lại được bản đồng nghiệp đã clone hay bot đã quét. Vì thế việc đầu tiên nằm ở database: đặt mật khẩu mới, cập nhật nơi app đọc nó, khởi động lại app. Sau đó xem log đăng nhập DB có phiên nào lạ không.
+
+## 2. Đưa mật khẩu ra khỏi `application.yml`
+
+File được commit chỉ còn chỗ trống mang tên biến, Spring điền giá trị lúc khởi động:
 
 ```yaml
 # application.yml (được commit)
@@ -60,16 +64,14 @@ services:
     env_file: .env
 ```
 
-Commit thêm `.env.example` chỉ có tên biến để người mới biết cần khai báo gì.
+Commit thêm `.env.example` chỉ có tên biến, để người mới clone về biết phải khai những gì. Mỗi môi trường dùng một mật khẩu riêng với quyền vừa đủ, lộ ở dev thì prod không sao.
 
-## 2. Chặn từ đầu
+## 3. Để máy bắt lỗi ở lần sau
 
-- `.gitignore` có `.env`, `*.pem`, `application-local.yml`.
-- Quét secret trước khi vào repo: gitleaks ở pre-commit và trong CI, bật push protection của GitHub.
-- Mỗi môi trường một mật khẩu riêng, quyền tối thiểu.
+Thêm `.env`, `*.pem`, `application-local.yml` vào `.gitignore`. Chạy gitleaks ở pre-commit và trong CI, vì hook trên máy dev có thể bị bỏ qua bằng `--no-verify`. Repo trên GitHub thì bật push protection để chặn những loại secret nó nhận ra ngay lúc push.
 
 ## Câu hỏi nối tiếp
 
-- **Có cần viết lại lịch sử không?** Có thể dùng `git filter-repo`, nhưng chỉ là dọn dẹp; bảo vệ thật là đã đổi mật khẩu.
-- **"Chạy ở máy tôi thì được"?** Thường do `.env` hay cấu hình local mà máy khác không có; `.env.example` và Compose giúp ai cũng dựng lại được.
-- **Bẫy:** "Repo private nên để secret cũng được." Ai có quyền đọc repo, CI log hay bản sao đều thấy, và repo có thể bị public nhầm.
+- **Có cần viết lại lịch sử không?** Làm được bằng `git filter-repo`, nhưng đó là dọn dẹp. Thứ bảo vệ bạn là mật khẩu đã đổi.
+- **Vì sao app chỉ chạy được trên một máy?** Thường do máy đó có `.env` hay cấu hình local mà máy khác thiếu; so với `.env.example` là ra.
+- **Bẫy:** Để secret trong repo vì repo private. Ai có quyền đọc cũng thấy, và chỉ một lần bật nhầm sang public là lộ hết.

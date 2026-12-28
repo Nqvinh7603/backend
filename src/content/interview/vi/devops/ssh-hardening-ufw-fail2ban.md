@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba lớp: **SSH chỉ bằng key**, **cấm root**; **ufw** (firewall của Ubuntu) chỉ mở 22, 80, 443; **fail2ban** khoá IP đoán sai nhiều lần. Khi sửa, giữ **một phiên SSH đang mở**.
+SSH chỉ nhận key và cấm root, ufw (firewall của Ubuntu) chỉ mở 22, 80, 443, fail2ban khoá IP đoán sai nhiều lần. Trong lúc sửa luôn giữ một phiên SSH đang mở.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Firewall chặn mặc định, mở từng port.
 3. Thử ở phiên thứ hai trước.
 
-## 1. Khoá SSH thế nào?
+## 1. Đừng đóng cửa sổ SSH đang mở
 
-Giống đổi khoá cửa: thử chìa mới mở được rồi mới vứt chìa cũ.
+Tạo user có sudo, chép key lên, rồi mở cửa sổ thứ hai đăng nhập thử bằng user đó. Vào được và chạy được `sudo` thì mới tắt mật khẩu. Nếu cấu hình sai, cửa sổ đầu vẫn còn để sửa lại.
 
 ```bash
 # /etc/ssh/sshd_config.d/00-hardening.conf   (sshd lấy giá trị ĐẦU TIÊN: tên 99-... sẽ thua 50-cloud-init.conf)
@@ -54,7 +54,11 @@ PermitRootLogin no
 # sudo sshd -T | grep -i passwordauthentication   (phải ra "no")
 ```
 
-## 2. Mở port nào?
+Reload xong lại thử đăng nhập ở cửa sổ mới một lần nữa.
+
+## 2. `ufw enable` khi chưa mở port 22
+
+Đây là cách tự khoá mình nhanh nhất, nên `allow OpenSSH` phải đứng trước `enable`:
 
 ```bash
 sudo ufw default deny incoming
@@ -63,18 +67,16 @@ sudo ufw allow 80,443/tcp
 sudo ufw enable && sudo ufw status verbose
 ```
 
-Trên EC2 còn **Security Group** ở ngoài máy; hai lớp nên khớp nhau.
+Trên EC2 còn Security Group ở ngoài máy. Một port phải được cả hai lớp cho qua thì mới vào được.
 
-## 3. fail2ban làm gì?
+Docker là ngoại lệ cần nhớ. Nó tự ghi luật iptables, nên `-p 5432:5432` mở Postgres ra Internet dù ufw không cho. Viết `-p 127.0.0.1:5432:5432`, hoặc không publish port DB.
 
-- Đọc log đăng nhập, IP sai quá `maxretry` lần trong `findtime` bị chặn `bantime`.
-- Cài: `sudo apt install fail2ban`, bật jail `[sshd]` trong `/etc/fail2ban/jail.local`.
-- Xem: `sudo fail2ban-client status sshd`.
-- Đã tắt mật khẩu thì fail2ban chủ yếu giảm rác log, lớp chính vẫn là key.
+## 3. fail2ban đọc log và chặn IP
+
+IP nào đăng nhập sai quá `maxretry` lần trong `findtime` thì bị chặn trong `bantime`. Cài bằng `sudo apt install fail2ban`, bật jail `[sshd]` trong `/etc/fail2ban/jail.local`, xem kết quả bằng `sudo fail2ban-client status sshd`. Đã tắt mật khẩu thì nó chủ yếu giúp log bớt rác.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi port SSH có an toàn hơn?** Bớt bot quét, không thay được key. Ubuntu 24.04 chạy sshd qua `ssh.socket`: sửa `Port` xong phải `systemctl daemon-reload` rồi `systemctl restart ssh.socket`.
-- **Không có SSH key trên máy mới?** `ssh-keygen -t ed25519`, rồi `ssh-copy-id deploy@server`.
-- **Đã tắt mật khẩu mà vẫn đăng nhập được bằng mật khẩu?** sshd lấy giá trị đầu tiên nó đọc; file `50-cloud-init.conf` của nhà cung cấp đứng trước file `99-...`. Đặt tên `00-...`, kiểm bằng `sshd -T`.
-- **Bẫy:** tin ufw chặn hết, trong khi Docker `-p 5432:5432` đi vòng qua ufw; bind `127.0.0.1`.
+- **Đổi port SSH có an toàn hơn?** Bớt bot quét, không thay được key. Ubuntu 24.04 chạy sshd qua `ssh.socket`, nên sửa `Port` xong phải `systemctl daemon-reload` rồi `systemctl restart ssh.socket`.
+- **Máy mới chưa có SSH key?** `ssh-keygen -t ed25519`, rồi `ssh-copy-id deploy@server`.
+- **Bẫy:** Đặt tên file cấu hình là `99-hardening.conf`. sshd lấy giá trị đầu tiên nó đọc, nên `50-cloud-init.conf` của nhà cung cấp thắng và mật khẩu vẫn dùng được. Kiểm bằng `sshd -T`.

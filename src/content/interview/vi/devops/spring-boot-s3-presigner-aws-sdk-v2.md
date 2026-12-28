@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`S3Presigner` ký URL ngay trong app bằng credentials của IAM role, nên URL chết khi credentials tạm hết hạn.
+`S3Presigner` ký URL ngay trong app bằng credentials của IAM role. Credentials đó là loại tạm, nên chúng hết hạn thì URL chết theo.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,9 @@ flowchart LR
 2. Role cần `s3:PutObject` trên đúng prefix.
 3. Hạn thực = min(hạn đặt, session còn lại của role).
 
-## 1. Code
+## 1. `presignPut` chạy xong mà S3 chưa hay biết gì
+
+Hàm này chỉ tính chữ ký trong bộ nhớ rồi trả về một chuỗi URL. SDK tự lấy credentials từ role của máy hay task, nên code không có access key nào.
 
 ```java
 @Bean(destroyMethod = "close")
@@ -64,14 +66,16 @@ String presignGet(String key) {   // tải về
 }
 ```
 
-## 2. Hạn của URL
+Vì chưa hỏi S3 nên role thiếu quyền thì hàm vẫn trả URL bình thường, tới lúc client dùng mới nhận 403. Client PUT cũng phải gửi đúng `Content-Type` đã ký, lệch là lỗi chữ ký.
 
-- Chữ ký SigV4 tối đa 7 ngày, và chỉ khi ký bằng key dài hạn của IAM user.
-- Role cho credentials tạm (ECS, EC2 instance profile, Lambda): URL chết khi credentials hết hạn, có thể sớm hơn `signatureDuration`.
-- `Content-Type` đã ký vào request thì client phải gửi đúng header đó.
+## 2. Đặt hạn 12 giờ, khoảng 6 giờ đã chết
+
+Chuyện này gặp trên ECS với task role. URL mang theo session token của role, và S3 kiểm cả token lẫn hạn ghi trên URL. Token hết hạn trước thì URL hỏng trước, dù `signatureDuration` còn mấy tiếng. EC2 instance profile và Lambda cũng vậy.
+
+SigV4 cho tối đa 7 ngày, nhưng muốn tới đó phải ký bằng key dài hạn của IAM user, thứ không nên để trong app. Cách gọn hơn là đặt hạn vài phút và cấp URL mới mỗi khi client cần.
 
 ## Câu hỏi nối tiếp
 
-- **Presigner có gọi S3 không?** Không, chỉ tính chữ ký; URL sai quyền chỉ lộ lỗi khi client dùng.
-- **Cần quyền gì?** Role của app cần quyền object tương ứng; URL chỉ làm được điều role làm được.
-- **Bẫy:** tạo `S3Presigner` mới cho mỗi request, hoặc nhúng access key dài hạn vào app để URL sống lâu hơn.
+- **URL có làm được nhiều hơn role không?** Không. Role chỉ đọc được `reports/` thì URL nó ký cũng chỉ tải được từ đó.
+- **Vì sao để `S3Presigner` làm bean dùng chung?** Tạo mới cho mỗi request là dựng lại bộ lấy credentials mỗi lần, tốn công và dễ quên đóng.
+- **Bẫy:** Nhúng access key dài hạn vào app để URL sống lâu. Key lộ thì người ta có toàn bộ quyền của user đó cho tới khi bạn khoá key.

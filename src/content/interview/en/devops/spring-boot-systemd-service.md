@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Write a **unit file** (a service description) for systemd (Linux's process manager): which user, which command, and **`Restart=on-failure`** when it dies. `enable` it to start at boot; read logs with **`journalctl -u`**.
+Write a unit file for systemd (Linux's process manager) that says which user runs the app, which command, and `Restart=on-failure` for when it dies. `enable` it to start at boot, and read logs with `journalctl -u`.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. `Restart=on-failure`, and `enable` it for boot.
 3. Logs go to the journal; read them with `journalctl -u`.
 
-## 1. What goes in the unit file?
+## 1. The server reboots at 3 a.m. and the app stays down
 
-Like a duty sheet for a night guard: who works, what they do, help them up if they fall, and show up every morning on their own.
+`nohup java -jar app.jar &` keeps the app alive after you leave SSH, and that is all it does. After a reboot nobody types the command again. Hand the app to systemd and it covers both booting and crashing:
 
 ```ini
 # /etc/systemd/system/order-api.service
@@ -64,9 +64,9 @@ SuccessExitStatus=143
 WantedBy=multi-user.target
 ```
 
-`SuccessExitStatus=143`: the JVM exits with 143 on SIGTERM (a polite stop), so this tells systemd that is a normal stop.
+`WantedBy=multi-user.target` is where `enable` hooks the service into boot. After an abnormal exit systemd waits 5 seconds and starts the app again. A JVM that receives SIGTERM exits with code 143, so `SuccessExitStatus=143` marks that as a normal stop.
 
-## 2. Which commands do you use every day?
+## 2. The commands you type on every deploy
 
 | Command | What it does |
 |---|---|
@@ -80,7 +80,7 @@ The full deploy (jar, Nginx, HTTPS) is in the post [Deploy Spring Boot to a Linu
 
 ## Follow-up questions
 
-- **`Restart=always` or `on-failure`?** `on-failure` restarts only after an abnormal exit (non-zero code, SIGKILL, timeout); `always` also restarts after a clean exit 0. Neither restarts after `systemctl stop`.
-- **The app dies right at start because of bad config?** systemd retries every 5 seconds, forever: the default limit (5 starts in 10 seconds) is never reached. Read `journalctl -u`, and alert on the restart count.
-- **Where does the DB password go?** An `EnvironmentFile` with mode 600, never inline in `ExecStart`.
-- **Trap:** editing the unit and running `restart` without `daemon-reload`, so systemd keeps the old version.
+- **`Restart=always` or `on-failure`?** `on-failure` restarts after an abnormal exit (non-zero code, SIGKILL, timeout). `always` also restarts after a clean exit 0. Neither restarts after `systemctl stop`.
+- **Bad config kills the app right at start?** systemd retries every 5 seconds, forever, because the default limit (5 starts in 10 seconds) is never reached. Read `journalctl -u`, and alert on the restart count.
+- **Where does the DB password go?** In an `EnvironmentFile` with mode 600. Put it in `ExecStart` and anyone who runs `ps` can see it.
+- **Trap:** Editing the unit and going straight to `restart` without `daemon-reload`. The app does restart, but still with the old settings.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đi **từng lớp, từ ngoài vào**: DNS → TCP → TLS → HTTP → app; dừng ở lớp **đầu tiên hỏng**. Lỗi chỉ ra lớp: **timeout** là bị chặn, **refused** là không ai nghe, **502** là app sau proxy chết.
+Đi từ ngoài vào: DNS, TCP, TLS, HTTP, app, và dừng ở lớp đầu tiên hỏng. Timeout thường là bị chặn, refused là không ai nghe port, 502 là app sau proxy chết.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. Timeout khác refused khác 502.
 3. Bỏ qua từng lớp để khoanh vùng.
 
-## 1. Đọc kiểu lỗi thế nào?
+## 1. Dòng cuối `curl -v` in ra trước khi kẹt
 
-Giống mất nước trong nhà: kiểm đồng hồ tổng, rồi ống, rồi vòi; không đập tường trước.
+`curl -v` in từng bước theo thứ tự: phân giải tên miền, nối TCP, bắt tay TLS, rồi mới gửi HTTP. Nó dừng ở đâu thì lớp đó hỏng, các lớp trước đã qua.
 
 | Thấy | Nghĩa là |
 | --- | --- |
@@ -54,7 +54,9 @@ Giống mất nước trong nhà: kiểm đồng hồ tổng, rồi ống, rồi
 | lỗi SSL | chứng chỉ, chain, SNI |
 | `502` / `504` | proxy sống; app chết / chậm |
 
-## 2. Khoanh vùng bằng cách bỏ qua từng lớp?
+Lỗi SSL thì xem tiếp bằng `openssl s_client -connect shop.example.com:443 -servername shop.example.com`, nó in ra chain và chứng chỉ.
+
+## 2. Gọi tắt qua từng lớp
 
 ```bash
 curl -v --resolve shop.example.com:443:1.2.3.4 https://shop.example.com/  # bỏ qua DNS
@@ -63,16 +65,14 @@ sudo ss -ltnp | grep -E ':443|:8080'     # ai đang nghe port
 curl -s localhost:8080/actuator/health   # bỏ qua Nginx, gọi thẳng app
 ```
 
-Thêm `traceroute` (hoặc `mtr`) khi nghi đường mạng giữa hai nơi, ví dụ chỉ một nhà mạng lỗi.
+Lệnh cuối trả `UP` mà khách vẫn gặp 502 thì app sống, hãy xem cấu hình Nginx, ví dụ trỏ sai port. Nếu `ss` thấy Nginx nghe 443 mà từ ngoài `nc` timeout, xem firewall và security group. Chỉ khách của một nhà mạng bị thì chạy thêm `mtr` hoặc `traceroute` từ phía họ.
 
-## 3. Xong kỹ thuật, nói gì với khách?
+## 3. Nhắn cho khách trong lúc đang gỡ
 
-- Báo ngay: đã nhận, ảnh hưởng gì, lần cập nhật tới lúc nào.
-- Khôi phục trước (rollback, mở lại rule), tìm gốc sau.
-- Sau sự cố: thêm uptime check cho đúng lớp vừa hỏng.
+Báo ngay là đã nhận, phần nào bị ảnh hưởng, mấy giờ cập nhật tiếp. Rollback hoặc mở lại rule để site sống trước, nguyên nhân gốc tìm sau. Xong việc thì thêm uptime check cho đúng lớp vừa hỏng.
 
 ## Câu hỏi nối tiếp
 
-- **Chỉ một số người lỗi?** Nghi DNS cache, IPv6 (bản ghi AAAA hỏng), hoặc một nhà mạng.
-- **Ping không trả lời là máy chết?** Không chắc: nhiều server chặn ICMP; thử TCP bằng `nc`.
-- **Bẫy:** restart cả server ngay; mất dấu vết và có thể lỗi nằm ở DNS hay firewall chứ không ở máy.
+- **Chỉ một số người lỗi?** Nghi DNS cache, bản ghi AAAA (IPv6) hỏng, hoặc một nhà mạng.
+- **Ping không trả lời là máy chết?** Chưa chắc, nhiều server chặn ICMP. Thử TCP bằng `nc`.
+- **Bẫy:** Restart cả server ngay khi nghe báo lỗi. Trạng thái lúc hỏng mất theo, còn nếu lỗi ở DNS hay firewall thì restart xong vẫn y nguyên.

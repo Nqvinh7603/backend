@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba thứ: bật **Block Public Access** (chỉ vào qua URL presigned); **CORS** chỉ cho domain của bạn; **lifecycle rule** (luật tự chạy theo tuổi object) **xoá `tmp/` sau 1 ngày**, dọn cả upload dở.
+Bật Block Public Access để chỉ vào được qua URL presigned, CORS chỉ mở cho domain của bạn, và một lifecycle rule (luật xoá theo tuổi object) dọn `tmp/` sau 1 ngày, gồm cả upload dở.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. CORS chỉ domain của mình.
 3. Lifecycle chỉ để dọn rác.
 
-## 1. Lifecycle rule viết thế nào?
+## 1. Người dùng upload xong rồi đóng tab
 
-Giống tủ đồ thất lạc của toà nhà: quá hạn thì bảo vệ dọn, không cần ai nhớ.
+Ảnh đã nằm trong `tmp/` nhưng không ai bấm Lưu, nên job không bao giờ chuyển nó sang `files/`. Rule dưới đây dọn những file như vậy, và cả các phần của multipart upload bị bỏ giữa chừng:
 
 ```json
 { "Rules": [ { "ID": "tmp-1-day", "Status": "Enabled",
@@ -53,9 +53,11 @@ Giống tủ đồ thất lạc của toà nhà: quá hạn thì bảo vệ dọ
 
 Áp bằng `aws s3api put-bucket-lifecycle-configuration --bucket my-uploads --lifecycle-configuration file://lifecycle.json`.
 
-## 2. CORS cần gì?
+`Days` là số nguyên và S3 làm tròn tới 0 giờ UTC kế tiếp. File upload lúc 10:00 UTC ngày 1 tới 0 giờ ngày 3 mới hết hạn. File cần khoá sau 1 giờ thì cho URL presigned hết hạn sau 1 giờ, hoặc app tự xoá.
 
-Trình duyệt chỉ cho JavaScript gọi thẳng S3 khi bucket trả header CORS đúng domain.
+## 2. Trình duyệt chặn PUT dù URL đúng
+
+Cùng URL đó gọi bằng `curl` thì chạy, còn JavaScript bị chặn vì bucket chưa trả header CORS cho domain của trang.
 
 ```json
 { "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
@@ -64,16 +66,14 @@ Trình duyệt chỉ cho JavaScript gọi thẳng S3 khi bucket trả header COR
   "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ] }
 ```
 
-Áp bằng `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. Dán trên console thì chỉ dán mảng bên trong. Phần ký URL và kiểm file xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
+Áp bằng `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. Dán trên console thì chỉ dán mảng bên trong. Phần ký URL xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
 
-## 3. Còn gì hay quên?
+## 3. Bucket bật versioning thì file chưa mất
 
-- Tách `tmp/` và `files/` bằng prefix để lifecycle không xoá nhầm file thật.
-- Bật mã hoá mặc định (SSE-S3 đã bật sẵn cho bucket mới).
-- Versioning đang bật thì Expiration chỉ tạo delete marker; cần thêm luật xoá bản cũ.
+Lúc này `Expiration` chỉ đặt một delete marker lên trên, bản cũ vẫn còn và vẫn tính tiền. Thêm `NoncurrentVersionExpiration` để xoá nốt.
 
 ## Câu hỏi nối tiếp
 
-- **Bao giờ object thực sự bị xoá?** Sau hạn, S3 xoá bất đồng bộ, có thể trễ; nhưng đã hết tính tiền từ lúc hết hạn.
-- **Lỗi CORS khi upload?** Xem request OPTIONS trong DevTools: origin, method, header có khớp luật không.
-- **Bẫy:** `AllowedOrigins: ["*"]` cho nhanh, mọi trang web đều gọi được bucket bằng URL của bạn.
+- **Hết hạn là object biến mất ngay?** Không, S3 xoá bất đồng bộ nên có thể trễ, nhưng ngừng tính tiền từ lúc hết hạn.
+- **Vẫn lỗi CORS khi upload?** Mở request OPTIONS trong DevTools, so origin, method và header với luật.
+- **Bẫy:** Đặt `AllowedOrigins: ["*"]` cho nhanh. Trang web nào có được URL presigned của bạn cũng gọi được bucket từ trình duyệt.

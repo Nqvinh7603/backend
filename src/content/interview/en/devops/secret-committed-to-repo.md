@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Treat the secret as **leaked**: **rotate it now**, then clean up the code. From then on secrets reach the app only through **environment variables** or a secret manager; the repo keeps only variable names.
+Treat the password as leaked: change it now, then clean up the code. From then on secrets reach the app only through environment variables or a secret manager, and the repo keeps only variable names.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,13 @@ flowchart TD
 2. Deleting a commit doesn't recall existing clones.
 3. The repo holds names, not values.
 
-## 1. Configuration through environment variables
+## 1. Change the password before touching Git
 
-Like leaving the key with the security desk: the manual says "get the key from security", it doesn't tape the key inside.
+Commit a deletion of that line and `git log -p` still prints it. Rewriting history and force pushing won't take back what a colleague cloned or a bot scraped. So the first job is in the database: set a new password, update the place the app reads it from, restart the app. Then look through the DB login logs for sessions you don't recognise.
+
+## 2. Getting the password out of `application.yml`
+
+The committed file keeps only placeholders with variable names, and Spring fills them in at startup:
 
 ```yaml
 # application.yml (committed)
@@ -60,16 +64,14 @@ services:
     env_file: .env
 ```
 
-Also commit a `.env.example` with only the variable names so newcomers know what to set.
+Also commit a `.env.example` with only the names, so whoever clones the repo knows what to set. Give each environment its own password with just enough privileges; a leak in dev then leaves prod alone.
 
-## 2. Stop it at the source
+## 3. Let a machine catch the next one
 
-- `.gitignore` covers `.env`, `*.pem`, `application-local.yml`.
-- Scan for secrets before they land: gitleaks in pre-commit and CI, plus GitHub push protection.
-- A separate password per environment, with minimal privileges.
+Put `.env`, `*.pem` and `application-local.yml` in `.gitignore`. Run gitleaks in pre-commit and again in CI, since a local hook can be skipped with `--no-verify`. On GitHub, turn on push protection to stop the secret types it recognises at push time.
 
 ## Follow-up questions
 
-- **Do you rewrite history?** You can with `git filter-repo`, but it's only cleanup; the real protection is the rotated password.
-- **"Works on my machine"?** Usually a local `.env` or config other machines lack; `.env.example` and Compose let anyone rebuild the setup.
-- **Trap:** "The repo is private, so secrets are fine." Everyone with read access, CI logs or a copy sees them, and repos get made public by mistake.
+- **Do you need to rewrite history?** You can, with `git filter-repo`, but that is cleanup. What protects you is the changed password.
+- **Why does the app run on one machine only?** That machine usually has a `.env` or local config the others lack; compare with `.env.example`.
+- **Trap:** Keeping secrets in the repo because it is private. Everyone with read access sees them, and one wrong switch to public exposes the lot.

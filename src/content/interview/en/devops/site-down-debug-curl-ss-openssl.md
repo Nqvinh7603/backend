@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Go **layer by layer, outside in**: DNS → TCP → TLS → HTTP → app; stop at the **first broken one**. The error names the layer: **timeout** is blocked, **refused** is nobody listening, **502** is the app behind the proxy down.
+Work from the outside in: DNS, TCP, TLS, HTTP, app, and stop at the first broken layer. A timeout usually means blocked, refused means nobody listens on the port, 502 means the app behind the proxy is down.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Go layer by layer; stop at the first broken one.
+1. One command per layer.
 2. Timeout, refused and 502 mean different things.
 3. Bypass layers to narrow it down.
 
-## 1. How do you read the error type?
+## 1. The last line `curl -v` prints before it stalls
 
-Like no water at home: check the main meter, then the pipe, then the tap; don't break the wall first.
+`curl -v` reports each step in order: resolve the name, connect TCP, do the TLS handshake, then send HTTP. Where it stops is the broken layer, and everything before it has passed.
 
 | You see | It means |
 | --- | --- |
@@ -54,7 +54,9 @@ Like no water at home: check the main meter, then the pipe, then the tap; don't 
 | SSL error | certificate, chain, SNI |
 | `502` / `504` | proxy up; app down / slow |
 
-## 2. How do you narrow it down by bypassing layers?
+For an SSL error, continue with `openssl s_client -connect shop.example.com:443 -servername shop.example.com`, which prints the chain and the certificate.
+
+## 2. Skipping layers on purpose
 
 ```bash
 curl -v --resolve shop.example.com:443:1.2.3.4 https://shop.example.com/  # skip DNS
@@ -63,16 +65,14 @@ sudo ss -ltnp | grep -E ':443|:8080'     # who listens on the port
 curl -s localhost:8080/actuator/health   # skip Nginx, call the app
 ```
 
-Add `traceroute` (or `mtr`) when you suspect the path between two places, for example only one ISP fails.
+If the last command says `UP` while clients get 502, the app is alive, so check the Nginx config for something like a wrong port. If `ss` shows Nginx on 443 but `nc` times out from outside, look at the firewall and the security group. When only one ISP's customers are affected, add `mtr` or `traceroute` from their side.
 
-## 3. Once it is technical, what do you tell the client?
+## 3. Writing to the client while you work
 
-- Say right away: received, what is affected, when the next update comes.
-- Restore first (roll back, reopen the rule), find the root cause later.
-- Afterwards: add an uptime check for the layer that just broke.
+Tell them right away that you have it, what is affected, and when the next update comes. Roll back or reopen the rule so the site is up first, and look for the root cause afterwards. When it's over, add an uptime check for the layer that broke.
 
 ## Follow-up questions
 
-- **Only some users fail?** Suspect DNS caches, IPv6 (a broken AAAA record), or one ISP.
-- **No ping reply means the box is dead?** Not necessarily: many servers block ICMP; test TCP with `nc`.
-- **Trap:** rebooting the server first; you lose the evidence, and the fault may be in DNS or the firewall, not the box.
+- **Only some users fail?** Suspect DNS caches, a broken AAAA (IPv6) record, or one ISP.
+- **No ping reply means the box is dead?** Not necessarily, many servers block ICMP. Test TCP with `nc`.
+- **Trap:** Rebooting the server as soon as the report comes in. The state at the time of failure is gone, and if the fault was in DNS or the firewall nothing has changed.

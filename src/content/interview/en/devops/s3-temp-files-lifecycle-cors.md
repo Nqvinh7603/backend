@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three things: **Block Public Access** on (nobody reads directly, only through presigned URLs); **CORS** allowing only your web domain; a **lifecycle rule** (an S3 rule acting on object age) that **deletes `tmp/` after 1 day** and cleans up unfinished uploads.
+Turn on Block Public Access so the only way in is a presigned URL, allow CORS for your own domain, and add a lifecycle rule (deletes objects by age) that clears `tmp/` after 1 day, unfinished uploads included.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 points to say:**
 
 1. Private bucket, access through presigned URLs.
-2. CORS for your domain only; expose `ETag`.
-3. Lifecycle is cleanup, not a security deadline.
+2. CORS for your domain only.
+3. Lifecycle is only for cleanup.
 
-## 1. How do you write the lifecycle rule?
+## 1. The user uploads, then closes the tab
 
-Like a building's lost-and-found shelf: past the date, the caretaker clears it and nobody has to remember.
+The image is in `tmp/`, but nobody pressed Save, so the job never moves it to `files/`. This rule clears files like that, along with the parts of multipart uploads abandoned halfway:
 
 ```json
 { "Rules": [ { "ID": "tmp-1-day", "Status": "Enabled",
@@ -53,9 +53,11 @@ Like a building's lost-and-found shelf: past the date, the caretaker clears it a
 
 Apply it with `aws s3api put-bucket-lifecycle-configuration --bucket my-uploads --lifecycle-configuration file://lifecycle.json`.
 
-## 2. What does CORS need?
+`Days` is a whole number and S3 rounds up to the next midnight UTC. A file uploaded at 10:00 UTC on the 1st expires at midnight on the 3rd. If access must end after 1 hour, let the presigned URL expire in 1 hour or have the app delete the file.
 
-Browsers only let JavaScript call S3 directly when the bucket returns CORS headers for your domain.
+## 2. The browser blocks a PUT to a valid URL
+
+The same URL works from `curl`, but JavaScript is stopped because the bucket doesn't return CORS headers for the page's domain.
 
 ```json
 { "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
@@ -64,16 +66,14 @@ Browsers only let JavaScript call S3 directly when the bucket returns CORS heade
   "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ] }
 ```
 
-Apply it with `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. The console editor takes only the inner array. For URL signing and file checks see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
+Apply it with `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. The console editor takes only the inner array. For signing URLs, see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
 
-## 3. What else is easy to forget?
+## 3. With versioning on, the file is still there
 
-- Separate `tmp/` and `files/` by prefix so lifecycle never deletes real files.
-- Default encryption (SSE-S3 is on by default for new buckets).
-- With versioning on, Expiration only adds a delete marker; add a rule for noncurrent versions.
+`Expiration` then only puts a delete marker on top; the old version stays and is still billed. Add `NoncurrentVersionExpiration` to remove it too.
 
 ## Follow-up questions
 
-- **When is the object really gone?** After expiry S3 deletes asynchronously and may lag, but billing stops at expiry.
-- **CORS error on upload?** Inspect the OPTIONS request in DevTools: do origin, method and headers match the rule?
-- **Trap:** `AllowedOrigins: ["*"]` to move fast, so any website can call your bucket with your URLs.
+- **Does the object vanish the moment it expires?** No, S3 deletes asynchronously and may lag, but billing stops at expiry.
+- **Still a CORS error on upload?** Open the OPTIONS request in DevTools and compare origin, method and headers with the rule.
+- **Trap:** Setting `AllowedOrigins: ["*"]` to save time. Any website that gets hold of your presigned URL can then call the bucket from a browser.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Alert on **what users feel** (site unreachable, 5xx errors, slowness) and **what is about to break** (disk, RAM, CPU credits, certificates, backups). Every alert must **need someone to act**; an alert that needs no action gets deleted.
+Alert on what users feel (site down, 5xx, slowness) and on what is about to break (disk, RAM, certificates, backups). If an alert fires and nobody has to do anything, delete it.
 
 | Kind | Alert | Example threshold |
 | --- | --- | --- |
@@ -36,31 +36,28 @@ Alert on **what users feel** (site unreachable, 5xx errors, slowness) and **what
 
 **3 points to say:**
 
-1. Alert on symptoms, not on every metric.
+1. Alert on symptoms.
 2. Every alert has an action and a runbook.
 3. Page a person only when users are affected.
 
-## 1. How do you set up uptime checks?
+## 1. CPU at 5% and customers can't get in
 
-Like a smoke alarm: put it where smoke passes, not inside the kitchen while you cook.
+The app has used up its DB connections, every request sits waiting, and the CPU is idle. With only a CPU alert, nobody knows until a customer calls. An uptime check from outside catches this.
 
-- Check from **outside** (Route 53 health checks, Uptime Kuma), not from the server itself.
-- Hit an endpoint that checks the DB (`/actuator/health`), not just a static page.
+Use Route 53 health checks, or Uptime Kuma on a different machine. Point it at `/actuator/health` to cover the DB too; a static page still returns 200 when the DB is dead.
 
-## 2. How do you avoid alert floods?
+## 2. A channel with 200 alerts a day
 
-- Add a **duration**: "> 85% for 10 minutes".
-- Split levels: **page** (site down) and **ticket** (disk at 85%, handled in working hours).
-- Review weekly: an alert that fired and nobody acted on gets fixed or deleted.
+Most say "CPU > 70%" and clear within a minute. Everyone learns to scroll past, and the real one goes by as well (alert fatigue). Require a duration before it fires, such as above 85% for 10 minutes.
 
-## 3. On-call for a small team?
+Site down means a phone call at any hour, while disk at 85% becomes a ticket for the morning. Go through the list weekly and drop the useless ones.
 
-- A weekly rotation with a backup person.
-- **Acknowledge** so others know someone has it.
+## 3. Three people taking turns
+
+Each week one person is on call and another is backup. Whoever takes it presses acknowledge; if nobody has after a few minutes, the system calls the backup.
 
 ## Follow-up questions
 
-- **Wiring on AWS?** CloudWatch alarm → SNS → email, Slack or phone.
-- **What if monitoring itself dies?** Use a heartbeat: no signal for 10 minutes raises an alert.
-- **CPU at 20% yet the site is slow?** A burstable instance in standard mode ran out of credits: alarm on `CPUCreditBalance`.
-- **Trap:** alerting only on CPU; the app hangs on exhausted DB connections while CPU sits at 5%.
+- **How do you wire it on AWS?** CloudWatch alarm → SNS → email, Slack or phone.
+- **CPU at 20% yet the site is slow?** A burstable instance in standard mode may be out of credits. Put an alarm on `CPUCreditBalance`.
+- **Trap:** Running the monitoring tool on the server it watches. When the server dies, so does the tool, and nobody is told. Host it elsewhere and add a heartbeat: 10 minutes without a signal raises an alert.

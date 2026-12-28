@@ -24,12 +24,12 @@ quiz:
 
 ## Short answer
 
-An S3 presigned URL suits a few files per user; for many files or caching, put CloudFront in front and sign URLs or cookies.
+For a few private files per user, an S3 presigned URL is enough. With many files, or when you need caching, put CloudFront in front and sign URLs or cookies.
 
 | Option | Fits when | Weakness |
 |---|---|---|
 | Public bucket | public assets | anyone downloads, no control |
-| S3 presigned URL | uploads, a few private downloads | one signature per URL so hard to cache, signed per file |
+| S3 presigned URL | uploads, a few private downloads | hard to cache, signed per file |
 | CloudFront signed URL | one cached file, controlled expiry | still signed per file |
 | CloudFront signed cookies | many files (HLS, a whole course) | needs a shared domain or cookie setup |
 
@@ -39,20 +39,22 @@ An S3 presigned URL suits a few files per user; for many files or caching, put C
 2. One file: signed URL; many files like HLS: signed cookies.
 3. Uploads still use presigned PUT.
 
-## 1. Why CloudFront for video
+## 1. A 10-minute lesson is 100 `.ts` files
 
-- Edge caching: lower latency and fewer requests to S3.
-- Signed with your own key pair (key group), not temporary credentials, so expiry is up to you.
-- An `.m3u8` manifest pulls hundreds of `.ts` files; signing each one is impractical, while a cookie covers a whole path.
+HLS cuts video into short segments. At 6 seconds each, a course of 50 such lessons has 5,000 files. Presigning each one means rewriting the playlist for every viewer, and those URLs skip the CDN as well.
 
-## 2. The authorization flow
+So pick CloudFront with signed cookies. One set of cookies opens a whole path, and segments are cached at an edge near the student. The signature uses your own key pair (registered in a key group), so it doesn't die with a role's temporary credentials.
 
-1. The student buys the course and the backend checks access.
-2. The backend signs cookies (`CloudFront-Policy`, `CloudFront-Signature`, `CloudFront-Key-Pair-Id`) for the path `/courses/123/*`, valid for a few hours.
-3. The player fetches `.m3u8` and `.ts` with the cookies; CloudFront verifies the signature and serves from cache.
+## 2. From buying the course to pressing play
+
+1. The student opens course 123 and the backend checks they bought it.
+2. The backend signs three cookies, `CloudFront-Policy`, `CloudFront-Signature` and `CloudFront-Key-Pair-Id`, for the path `/courses/123/*`, valid for a few hours.
+3. The player fetches `.m3u8` and `.ts` with the cookies. CloudFront checks the signature and answers from cache.
+
+For the browser to send the cookies, put video on a subdomain of the site, such as `video.example.com`.
 
 ## Follow-up questions
 
-- **How do you revoke access?** Short expiry and re-signing per session; to block one file now, delete it **and invalidate** the CloudFront copy. Removing the key from the key group cuts off everyone signed with it.
-- **What about shared links?** A signed URL can bind an IP in its policy, but do not treat that as DRM.
-- **Trap:** leaving the bucket public "because CloudFront is in front", or using S3 presigned URLs for HLS and then wondering why nothing is cached.
+- **How do you revoke access?** Keep expiry short and re-sign per session. To block one file now, delete the object and invalidate the cached copy. Removing a key from the key group breaks everything signed with it.
+- **What if students share links?** A signed URL's policy can bind an IP, but it is no substitute for DRM.
+- **Trap:** Leaving the bucket public once CloudFront is in place. Anyone who knows the S3 address downloads directly and never meets the signature check.
