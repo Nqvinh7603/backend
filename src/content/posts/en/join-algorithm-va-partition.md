@@ -1,6 +1,6 @@
 ---
 title: "How joins run (nested loop, hash join, merge join) and when to partition a table"
-description: "The three join algorithms and when the database picks each one, hash joins spilling to disk, the LEFT JOIN plus WHERE trap, join decomposition, partitioning vs sharding, MySQL partitioning limits, and the escalation ladder for a table that has grown too big."
+description: "The same JOIN over a few million rows takes 3.7 seconds one way and 0.7 the other. Read the plan to see how the database is joining, avoid the LEFT JOIN trap, and know when splitting a table by month really pays."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,25 +13,7 @@ tags: [nested-loop-join, hash-join, merge-join, table-partitioning, partition-pr
 > **Query optimization** series: [1. How SQL runs and reading execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) · [2. PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh) · **3. Join algorithms and partitioning**
 
 :::summary
-```mermaid
-flowchart LR
-  subgraph Build["1. Build: smaller input"]
-    C["filtered bookings"] --> H["Hash table on book_ref"]
-  end
-  subgraph Probe["2. Probe: larger input"]
-    T["tickets, 3.1 million rows"] --> L{"in the table?"}
-  end
-  H -.-> L
-  L -->|"yes"| O["Emit joined row"]
-```
-
-- **Nested loop**: each outer row looks up the inner table; needs an index on the inner side, good with `LIMIT`.
-- **Hash join**: build from the smaller input, probe with the larger; needs memory, spills to disk otherwise (`Batches > 1`).
-- **Merge join**: walks two sorted inputs in parallel; common in PostgreSQL, absent in MySQL.
-- A condition on the right-hand table placed in `WHERE` turns a `LEFT JOIN` into an `INNER JOIN`.
-- **Partitioning** splits a table within one server; **sharding** splits across servers to scale writes.
-
-**Read on if:** you see `Hash Join` or `Nested Loop` in a plan without knowing whether that's good, or someone proposes "partition the table to make it faster".
+A nested loop looks up one row at a time, so it suits few rows and an indexed inner table. A hash join builds a hash table from the smaller side, so it suits joining most of two tables, as long as there is enough memory. Partitioning speeds up a query only if the query filters on the column used to split the table, and it doesn't let the database take more writes.
 :::
 
 ::::sheet
@@ -104,36 +86,55 @@ flowchart TD
 - Forgetting `work_mem` applies per node, not per query.
 ::::
 
-## 1. The problem
+Join 2.1 million bookings with 3.1 million tickets in PostgreSQL. Left to choose, the database uses a hash join and finishes in 0.7 seconds. Force it into a nested loop and it takes 3.7 seconds. Then filter down to about 6% of the bookings before joining, and the two come out about even, both around 0.4 seconds.
 
-The same `bookings JOIN tickets` over 2.1 million bookings and 3.1 million tickets: a nested loop takes **3.7 seconds**, a hash join **0.7 seconds**. The database picks how to join, and picks wrong when its row estimates are wrong.
+The SQL doesn't say how to join; the database decides from the number of rows it expects. When it guesses right, you never need to care. When it guesses wrong, a page that worked yesterday hangs, and that's when you have to be able to read the plan.
 
-## 2. Key idea
+## A nested loop charges per row
 
-| Algorithm | Good when | Breaks when |
-| --- | --- | --- |
-| Nested loop | few outer rows, inner indexed, `LIMIT` | the outer side is bigger than estimated, the inner lacks an index |
-| Hash join | joining most of two large tables on equality | memory runs short |
-| Merge join (PostgreSQL) | inputs already ordered by the key, `ORDER BY` on the join key | two large inputs must be sorted first |
+Take each row of the outer table and look for matches in the inner one. This is the plan for the filtered query:
 
-When a plan is bad, suspect the **row estimates** before the algorithm. MySQL has only nested loop and hash join (since 8.0.18).
+```text
+Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
+  ->  Seq Scan on bookings b  (rows=132789)
+  ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
+```
 
-PostgreSQL's `work_mem` is a limit **per Sort or Hash node** of each query: 200 connections × 3 nodes × 256 MB can exhaust the server's RAM. Raise it only for report jobs, with `SET LOCAL`.
+One lookup takes 0.002 ms, which sounds like nothing. But `loops=132789`, and multiplied out that is about 270 ms. The `actual time` on an inner node is for one loop, so always multiply it by `loops`.
 
-### 2.1 When to partition?
+That makes nested loops a great fit for a screen that needs a few dozen rows, especially with `LIMIT`. They need an index on the inner table's join column; without one, every outer row means scanning the whole inner table. The usual production story is a planner that expects 10 outer rows and gets 100,000. If the estimated and actual `rows` are far apart, run `ANALYZE` on the table before you blame the algorithm.
 
-Partitioning splits rows by a **partition key**; **pruning** is the planner skipping partitions that can't hold the wanted rows.
+## A hash join pays with memory
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| RANGE partitions by time | data with a lifecycle, queries filtered by date, whole months to drop | the main queries don't filter on the key |
-| Sharding | one node (even with replicas) can't take the write load | queries, indexes or archiving can still be fixed |
+A hash join reads the smaller side first and builds a hash table in memory. Then it reads the larger side once and looks up every row in that table.
 
-Counting one month on a plain table: a Seq Scan of the whole table, 188 ms; on a partitioned table: one partition scanned, 11.6 ms. Dropping a month: `DELETE` 316 ms plus WAL, `DETACH PARTITION` 2 ms. But a lookup by `book_ref` (no key) becomes **15 Index Scans**, one per partition.
+```mermaid
+flowchart LR
+  subgraph Build["1. Build: smaller input"]
+    C["filtered bookings"] --> H["Hash table on book_ref"]
+  end
+  subgraph Probe["2. Probe: larger input"]
+    T["tickets, 3.1 million rows"] --> L{"in the table?"}
+  end
+  H -.-> L
+  L -->|"yes"| O["Emit joined row"]
+```
 
-## 3. In SQL
+```text
+Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
+  ->  Seq Scan on tickets t  (rows=3100000)
+  ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
+```
 
-The most common `LEFT JOIN` trap, and creating a partitioned table.
+It needs no index, only room. `Batches: 1` means the hash table fits in memory. Lower `work_mem` to 1 MB and the same query shows `Batches: 4` with `temp written`: it had to split the work and write pieces to disk.
+
+Seeing that, many people raise `work_mem` for the whole server. But the setting applies to each Sort or Hash node of each query. With 200 connections, three nodes per query and 256 MB per node, no server will hold. Use `SET LOCAL work_mem` inside the transaction of the one report job.
+
+PostgreSQL has a third way, the merge join, which walks both sides in parallel when both are already sorted by the join column, usually thanks to indexes. MySQL doesn't have it. It has had hash joins since 8.0.18.
+
+## A LEFT JOIN that loses customers
+
+After speed comes correctness. The JOIN bug that slips through review most easily is about where a condition goes:
 
 ```sql
 -- Every customer, with their PAID order if any: condition in ON
@@ -146,7 +147,15 @@ SELECT c.name, o.id FROM customers c
 LEFT JOIN orders o ON o.customer_id = c.id
 WHERE o.status = 'PAID';
 -- An | 10            (the plan shows Hash Join, no longer Hash Left Join)
+```
 
+`WHERE` runs after the join. A customer without orders has a NULL `o.status`, fails the comparison and disappears. Conditions on the right-hand table belong in `ON`.
+
+## Splitting a table by month
+
+As the table grows, someone will suggest partitioning. That means splitting one table into several smaller ones on the same server, by the value of a column:
+
+```sql
 CREATE TABLE bookings_p (
   book_ref char(6) NOT NULL, book_date timestamptz NOT NULL, total_amount numeric(10,2) NOT NULL,
   PRIMARY KEY (book_ref, book_date)            -- must include the partition key
@@ -155,44 +164,17 @@ CREATE TABLE bookings_p_201703 PARTITION OF bookings_p
   FOR VALUES FROM ('2017-03-01') TO ('2017-04-01');
 ```
 
-Uniqueness is checked **within each partition**: with PK `(book_ref, book_date)`, `book_ref` is no longer guaranteed unique across the table.
+Counting one month of bookings goes from 188 ms to 11.6 ms, because the database skips the other months. Dropping an old month is even clearer: `DELETE` takes 316 ms and leaves garbage behind, `DETACH PARTITION` takes 2 ms.
 
-::::deep[Reading the three algorithms in a plan]
-```text
-Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
-  ->  Seq Scan on bookings b  (rows=132789)
-  ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
-```
+In exchange, looking up a booking by `book_ref` now has to search all 15 smaller tables, since the query doesn't say which month. The primary key must also include `book_date`, so the database no longer guarantees that `book_ref` is unique across the whole table.
 
-Each lookup is 0.002 ms; times `loops=132789` that's about 270 ms.
+I partition only when the main queries all filter on that column, or when old data has to be removed regularly. If one server can no longer keep up with the writes, partitioning won't help. Then you have to spread the data over several servers (sharding), and it's worth trying indexes, clearing old data and caching first, because sharding is hard to undo.
 
-```text
-Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
-  ->  Seq Scan on tickets t  (rows=3100000)
-  ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
-```
+## Exercises
 
-`Batches: 1` means it fit in memory. Lower `work_mem` to 1 MB and it becomes `Batches: 4` with `temp written`: it spilled to disk. A merge join appears when `ORDER BY` matches the join key and both sides have an index: no Sort, no hash table, an early stop under `LIMIT`.
+### Exercise 1: A report loses 8,600 customers
 
-When a table is too big, climb one step at a time, measuring before each: rewrite queries → indexes → archiving → caching → read replicas → partitioning or sharding → a different database. Each later step costs more and is harder to undo.
-::::
-
-## 4. Working with AI
-
-**Hand to AI:** reading long plans and pointing at the node with the worst estimate.
-
-**Check in AI-written code:**
-
-- [ ] Columns in `ON` are indexed on the inner side.
-- [ ] Conditions on a `LEFT JOIN`'s right-hand table sit in `ON`, unless filtering on purpose (`WHERE o.id IS NULL`).
-- [ ] No server-wide `work_mem` increase; only `SET LOCAL` for the job that needs it.
-- [ ] Partitioning only when main queries filter on the partition key; the key isn't wrapped in a function.
-
-## 5. Exercises
-
-### Exercise 1: Review an "every customer" report
-
-The AI added a filter to the "every customer and this month's revenue" report, describing it as "just a date condition". The report drops from 12,000 customers to 3,400. Find the bug, fix it.
+The report "every customer and this month's revenue" returns 12,000 rows. An AI makes a small change, described as "just a date condition", and the report drops to 3,400 rows. How do you fix it, and what check do you add so this doesn't slip through again?
 
 ```sql
 SELECT c.id, c.name, coalesce(sum(o.total), 0) AS revenue
@@ -202,31 +184,24 @@ GROUP BY c.id, c.name;
 ```
 
 ::::deep[Solution to Exercise 1]
-The condition on `o` is in `WHERE`: customers with no order this month have a NULL `o.created_at` and are removed. The `LEFT JOIN` becomes an `INNER JOIN`, leaving only the 3,400 customers who ordered.
+Customers who bought nothing this month are removed by the `WHERE`, leaving the 3,400 who ordered. The `coalesce` above no longer has anything to do, which is also a hint you can spot in review.
 
-Fix: move the condition into `ON`: `LEFT JOIN orders o ON o.customer_id = c.id AND o.created_at >= date_trunc('month', now())`. Check: the result's `count(*)` equals that of `customers`. Test with a customer who has no orders.
+Move the condition into `ON`: `LEFT JOIN orders o ON o.customer_id = c.id AND o.created_at >= date_trunc('month', now())`.
+
+The check: the report must have as many rows as `count(*)` on `customers`. In the test, create one customer with no orders and one whose only order is from last month, and expect revenue 0 for both.
 ::::
 
-### Exercise 2: Partition or not
+### Exercise 2: Partition now or not yet
 
-`bookings` has 800 million rows, 600 GB. The p95 of the "passenger booking history" API went from 50 ms to 900 ms. The AI suggests partitioning by month of `book_date`. The API filters by `passenger_id`, sorts by `book_date DESC`, and paginates with `OFFSET`. Decide and explain.
+`bookings` has 800 million rows, 600 GB. The p95 of the "passenger booking history" API has gone from 50 ms to 900 ms. It filters by `passenger_id`, sorts by `book_date DESC` and paginates with `OFFSET`. An AI suggests partitioning by month of `book_date`. Do you agree?
 
 ::::deep[Solution to Exercise 2]
-Don't partition by month yet: the main query filters on `passenger_id`, not `book_date`, so every partition would be scanned; it gets worse.
+Not yet. The API filters by `passenger_id` without naming a month, so every call would have to search every partition, possibly slower than today.
 
-Climb the low steps first: an index on `(passenger_id, book_date DESC)`, and replace `OFFSET` with keyset pagination (`WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`). Those two usually bring p95 back to tens of ms.
+Create an index on `(passenger_id, book_date DESC)` first, then replace `OFFSET` with keyset pagination: `WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`. Add `book_ref` as a tie-breaker if a passenger can have two bookings at the same moment. Measure p95 again; this is usually enough.
 
-Monthly partitions can still be worth it later for cheap deletion of old data (`DETACH PARTITION`), and the index above can be created on every partition.
+I would change my mind if the company had to keep only a few years of data. Then monthly partitions are worth it because dropping old data is so cheap, and the index above goes on each partition.
 ::::
-
-## Summary
-
-- Nested loops need indexes, hash joins need memory, merge joins need order.
-- `work_mem` applies per node; raise it only for report jobs.
-- Conditions on a `LEFT JOIN`'s right-hand table go in `ON`.
-- Partitioning only helps when queries filter on the key; only sharding scales writes.
-
-Read more: [PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "ORM và JPA: quan hệ entity 1-1, 1-n, n-n và mappedBy"
-description: "Ánh xạ quan hệ 1-1, 1-n, n-n trong JPA: đặt foreign key ở đâu, owning side và mappedBy, @MapsId, cascade và orphanRemoval, Set thay vì List cho @ManyToMany, và khi nào cần entity trung gian riêng."
+description: "Xoá một giảng viên mà mất luôn 12 khoá học và 3.400 lượt đăng ký. Đi từ sự cố đó tới cột khoá ngoại, mappedBy, cascade, và cách chọn mapping cho quan hệ 1-1, 1-n, n-n trong JPA."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,19 +13,7 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · **2. Quan hệ entity** · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
 :::summary
-```mermaid
-flowchart LR
-  C["Course.teacher<br/>@ManyToOne"] -->|"Hibernate ghi"| F[("courses.teacher_id")]
-  T["Teacher.courses<br/>mappedBy"] -.->|"chỉ để đọc"| F
-```
-
-- Database chỉ có một chiều thật: FK nằm ở một bảng. Object trong Java có hai chiều, ORM chỉ tin một chiều.
-- **Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); bên có `mappedBy` chỉ để điều hướng.
-- Chỉ sửa phía `mappedBy` thì FK vẫn `null`: dùng helper cập nhật cả hai chiều.
-- Mọi quan hệ để LAZY; cascade `ALL` và `orphanRemoval` chỉ cho composition thật, không bao giờ cho `@ManyToMany`.
-- n-n dùng `Set`; bảng trung gian cần thêm cột thì tách thành entity riêng.
-
-**Đọc tiếp nếu:** bạn sắp map bảng có foreign key, hoặc sắp duyệt entity AI viết có `mappedBy`, `cascade` hay `@ManyToMany`.
+Trong database, quan hệ chỉ là một cột khoá ngoại nằm ở một bảng. Bên entity giữ cột đó mới ghi được nó, bên có `mappedBy` chỉ để đọc, nên khi thêm con phải gán cả hai chiều. Cascade xoá và `orphanRemoval` chỉ dùng khi con không thể sống thiếu cha, như dòng hàng của một đơn.
 :::
 
 ::::sheet
@@ -90,33 +78,21 @@ Cascade `ALL`/**`orphanRemoval`** chỉ cho composition thật (con không sốn
 - Cascade `ALL` cho quan hệ không phải composition.
 ::::
 
-## 1. Vấn đề
+Một giảng viên nghỉ việc, admin bấm xoá tài khoản. `DELETE /teachers/7` trả về 204, gọn gàng. Lát sau học viên gọi tới hỏi khoá học của họ đâu rồi. Trong database mất 12 khoá học và 3.400 lượt đăng ký.
 
-Admin xoá tài khoản một giảng viên đã nghỉ. `DELETE /teachers/7` trả `204`, kéo theo **12 khoá học và 3.400 lượt đăng ký** của học viên. Code không có dòng `delete` nào cho khoá học: chỉ một chữ `cascade = ALL` trên entity.
+Tìm khắp code không có dòng nào xoá khoá học. Thủ phạm là mấy chữ `cascade = CascadeType.ALL` trên entity `Teacher`, được chép từ một ví dụ nào đó. Muốn tránh thì phải hiểu Hibernate nhìn quan hệ giữa hai bảng thế nào, và nó bắt đầu từ một cột.
 
-## 2. Ý chính
+## Cột teacher_id nằm ở bảng courses
 
-FK giống tên chủ trên giấy đăng ký xe. Danh sách xe trong sổ tay của chủ (`mappedBy`) chỉ để tra cứu: ghi thêm xe vào sổ tay không đổi được giấy đăng ký. EF Core, Django ORM, Prisma đều bắt bạn chỉ ra cột FK và đều có tuỳ chọn xoá lan.
+Một giảng viên có nhiều khoá học. Database ghi điều đó bằng cột `teacher_id` ở bảng `courses`, bảng `teachers` không có gì cả. Bên Java thì lại có hai đầu: `course.getTeacher()` và `teacher.getCourses()`. Hai đầu cùng nói về một cột, nên Hibernate chỉ nghe theo một đầu.
 
-Trước khi viết annotation, trả lời ba câu:
+```mermaid
+flowchart LR
+  C["Course.teacher<br/>@ManyToOne"] -->|"Hibernate ghi"| F[("courses.teacher_id")]
+  T["Teacher.courses<br/>mappedBy"] -.->|"chỉ để đọc"| F
+```
 
-- **FK nằm ở đâu** quyết định owning side: 1-n ở phía "nhiều", 1-1 ở bảng phụ thuộc kèm `UNIQUE`, n-n ở bảng trung gian.
-- **Con sống thiếu cha được không** quyết định cascade: `OrderLine` không sống thiếu `Order`, còn `Course` vẫn có giá trị khi giảng viên nghỉ.
-- **Cần chiều nào**: bắt đầu bằng `@ManyToOne` một chiều, thêm collection khi màn hình thật cần.
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `@ManyToOne` một chiều | mặc định cho mọi 1-n | |
-| Thêm `@OneToMany(mappedBy)` | cần đi từ cha sang con, collection nhỏ | con có hàng chục nghìn dòng: query có phân trang |
-| `cascade = ALL` + `orphanRemoval` | composition: `Order`-`OrderLine` | dữ liệu sống độc lập: `Teacher`-`Course` |
-| `@OneToOne` + `@MapsId` | bảng phụ dùng chung PK với bảng chính | hai bảng có lifecycle riêng |
-| `@ManyToMany` + `Set` | bảng trung gian chỉ có hai cột FK | cần thêm cột: ngày đăng ký, điểm |
-
-`@ManyToMany` kiểu `List` là "bag": gỡ 1 tag sinh 1 `DELETE` rồi chèn lại mọi dòng còn lại. Phía inverse của `@OneToOne` không lazy được nếu không có bytecode enhancement.
-
-## 3. Trong Java
-
-Owning side mang thông tin cột; helper giữ hai chiều đồng bộ.
+Đầu được nghe gọi là owning side, chỗ bạn đặt `@JoinColumn`. Đầu kia khai `mappedBy`, nghĩa là "cột này do field bên đó lo, tôi chỉ xem". Giống giấy đăng ký xe và cuốn sổ tay của chủ xe: ghi thêm một chiếc vào sổ tay thì giấy đăng ký vẫn đứng tên người cũ.
 
 ```java
 @Entity
@@ -139,35 +115,31 @@ public class Teacher {
 }
 ```
 
-Ngôn ngữ khác: EF Core `HasOne().WithMany().HasForeignKey()` kèm `OnDelete(DeleteBehavior.Restrict)`; Django `ForeignKey(on_delete=models.PROTECT)`.
+Method `addCourse` có mặt vì chuyện sổ tay. Gọi thẳng `teacher.getCourses().add(c)` thì trong bộ nhớ thấy đủ, còn `teacher_id` lưu xuống vẫn trống. Có `addCourse` thì người khác khỏi phải nhớ gán hai chỗ.
 
-::::deep[Cascade, orphanRemoval và n-n chi tiết]
-- `cascade` lan **thao tác** của `EntityManager` (persist, merge, remove) từ cha sang con. `orphanRemoval = true` xoá con khi nó bị gỡ khỏi collection của cha: chỉ đúng cho composition.
-- Không bao giờ cascade `REMOVE` trên `@ManyToMany`: xoá một course sẽ xoá luôn tag mà course khác đang dùng.
-- `@OneToMany` một chiều thiếu `@JoinColumn` làm Hibernate sinh thêm một bảng nối thừa.
-- `@OneToOne` với `@MapsId`: `UserProfile` dùng chung PK với `User`, không cần cột FK riêng, và phía con lazy được.
-- Ở tầng DB, thêm `ON DELETE RESTRICT` cho FK quan trọng: lỡ có cascade sai ở code thì DB vẫn từ chối.
-::::
+Nhiều khi bạn chẳng cần tới đầu `courses`. Mình bắt đầu bằng một mình `@ManyToOne`, màn hình nào cần danh sách khoá học thì viết query có phân trang. Giảng viên có vài khoá thì thêm collection cho tiện, còn con lên tới hàng chục nghìn dòng thì đừng.
 
-## 4. Làm việc với AI
+## Xoá cha kéo theo con
 
-AI hay chép mẫu `cascade = CascadeType.ALL`, `List` cho n-n, `FetchType.EAGER`.
+`cascade` nói rằng việc gì làm với cha thì làm luôn với con: lưu, gộp, xoá. `ALL` gồm cả xoá. Hibernate xoá con trước, từng dòng một, rồi mới xoá cha, nên khoá ngoại không báo lỗi và mọi thứ trôi qua êm ru.
 
-**Giao cho AI:** sinh entity từ migration SQL, viết helper `add…`/`remove…`, integration test lưu rồi đọc lại từ DB.
+Trước khi viết chữ `ALL`, hỏi xem con còn nghĩa gì khi cha biến mất. Một dòng hàng không có đơn thì vô nghĩa, nên `Order` với `OrderLine` dùng `cascade = ALL` là hợp. Thêm `orphanRemoval = true` thì gỡ một dòng hàng khỏi `order.getLines()` là nó bị xoá khỏi bảng. Khoá học thì khác: giảng viên nghỉ, học viên vẫn đang học. Quan hệ kiểu đó chỉ nên lan `PERSIST` và `MERGE`, như code ở trên.
 
-**Tự kiểm trong code AI viết:**
+Mình cũng để database giữ thêm một chốt: khoá ngoại quan trọng khai `ON DELETE RESTRICT`. Nó không cản được Hibernate đã xoá con trước, nhưng cản được mọi câu `DELETE` viết tay còn bỏ sót con.
 
-- [ ] Mỗi `@JoinColumn` khớp đúng cột FK trong migration; `mappedBy` trỏ đúng tên field bên kia.
-- [ ] Quan hệ hai chiều có helper cập nhật cả owning side.
-- [ ] `@ManyToOne`, `@OneToOne` có `fetch = FetchType.LAZY`.
-- [ ] Không có `REMOVE`/`ALL` trên `@ManyToMany` hay quan hệ mà con sống độc lập.
-- [ ] `@ManyToMany` dùng `Set`; bảng trung gian có cột thứ ba thì là entity riêng.
+## Quan hệ 1-1 và n-n
 
-## 5. Bài tập
+Hồ sơ người dùng là kiểu 1-1 hay gặp. Dùng `@MapsId` để `UserProfile` lấy luôn khoá chính của `User`, khỏi thêm cột. Đừng khai thêm đầu ngược lại bên `User` nếu không cần, vì `User` không có cột nào cho biết hồ sơ có hay không, Hibernate phải đi hỏi mỗi lần tải, ghi LAZY cũng vậy.
+
+Khoá học và tag là n-n, cần một bảng nối. Khai kiểu `Set`. Với `List`, gỡ một tag thì Hibernate xoá hết dòng nối của khoá học đó rồi chèn lại những dòng còn lại. Và đừng cho cascade xoá ở đây, vì tag "Java" còn khoá khác đang dùng.
+
+Khi bảng nối cần thêm một cột, chẳng hạn ngày đăng ký hay điểm, hãy biến nó thành entity riêng như `Enrollment` với hai `@ManyToOne`. Mình thường làm vậy ngay từ đầu cho những thứ có vẻ sẽ lớn, đổi về sau mệt hơn nhiều.
+
+## Bài tập
 
 ### Bài 1: Duyệt hàm import khoá học
 
-AI viết, mô tả "cascade PERSIST lo việc lưu khoá học". Test đếm `teacher.getCourses().size()` thấy đúng 3. Tìm lỗi, nêu test chứng minh, sửa.
+AI viết hàm này và ghi "cascade PERSIST lo việc lưu khoá học". Test đếm `teacher.getCourses().size()` thấy đúng 3 nên xanh. Tìm lỗi, viết một test làm nó đỏ, rồi sửa.
 
 ```java
 @Transactional
@@ -180,32 +152,24 @@ public void importCourses(long teacherId, List<String> titles) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Chỉ thêm vào phía `mappedBy`. Cascade `PERSIST` vẫn chèn dòng `courses`, nhưng Hibernate không nhìn collection này để ghi FK, nên `teacher_id` là `null`: lỗi lúc flush nếu cột `NOT NULL`, nếu không thì khoá học mồ côi âm thầm.
+Khoá học chỉ được thêm vào phía `mappedBy`. Cascade `PERSIST` vẫn lưu dòng mới, nhưng không ai gán `teacher`, nên `teacher_id` là `null`. Mapping hoặc cột có ràng buộc NOT NULL thì lỗi hiện ra lúc flush. Không có thì khoá học nằm mồ côi, chẳng ai biết.
 
-Test kia xanh vì đọc collection trong bộ nhớ. Test đúng: `flush()`, `clear()`, rồi query `courses` theo `teacher_id` từ DB.
+Test kia xanh vì nó đọc danh sách trong bộ nhớ. Hãy gọi `flush()`, `clear()`, rồi query bảng `courses` theo `teacher_id`.
 
-Sửa: `t.addCourse(new Course(title))`; đặt `nullable = false` và `NOT NULL` trong migration để lỗi lộ sớm.
+Sửa bằng `t.addCourse(new Course(title))`, và đặt NOT NULL cho cột trong migration để lần sau lỗi lộ ngay.
 ::::
 
-### Bài 2: Đọc sự cố xoá lan
+### Bài 2: 15 phút sau khi bấm xoá
 
-Sau đợt deploy, "xoá giảng viên nghỉ việc" chạy một lần trên production. Log SQL: `delete from enrollments` 3.400 lần, `delete from courses` 12 lần, `delete from teachers` 1 lần. Diff vừa deploy thêm `cascade = CascadeType.ALL` trên `Teacher.courses`; `Course.enrollments` đã có `cascade = ALL` từ trước. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Quay lại sự cố đầu bài. Log SQL có `delete from enrollments` 3.400 lần, `delete from courses` 12 lần, `delete from teachers` 1 lần. Diff vừa deploy chỉ thêm `cascade = CascadeType.ALL` trên `Teacher.courses`. Vì sao mất cả lượt đăng ký, 15 phút đầu bạn làm gì, và sau đó sửa gốc ra sao?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** cascade `REMOVE` (nằm trong `ALL`) lan hai tầng, `Teacher` → `Course` → `Enrollment`. Hibernate xoá từng dòng con trước để không vướng FK.
-- **15 phút:** tắt chức năng xoá (feature flag hoặc rollback); khôi phục ba bảng từ backup hay point-in-time recovery vào schema tạm, rồi chép lại đúng các dòng bị xoá.
-- **Sửa gốc:** `Teacher.courses` chỉ cascade `PERSIST`/`MERGE`; giảng viên nghỉ thì soft delete và chuyển khoá học. Thêm `ON DELETE RESTRICT` ở FK, và test khẳng định xoá teacher còn khoá học thì báo lỗi.
+`Course.enrollments` đã có `cascade = ALL` từ trước. Trước đây không ai xoá khoá học nên nó nằm im. Diff mới nối thêm một nấc, lệnh xoá đi từ giảng viên sang khoá học rồi sang lượt đăng ký.
+
+Việc đầu tiên là tắt nút xoá, bằng feature flag hoặc rollback bản deploy, để không ai bấm thêm lần nữa. Rồi khôi phục backup (hoặc point-in-time recovery) sang một schema tạm và chép lại đúng những dòng đã mất. Đừng khôi phục đè cả database, vì từ lúc đó tới giờ đã có dữ liệu mới.
+
+Sửa gốc: `Teacher.courses` chỉ cascade `PERSIST` và `MERGE`, xem lại luôn `Course.enrollments`. Giảng viên nghỉ thì đánh dấu ngừng hoạt động và chuyển khoá học cho người khác. Thêm `ON DELETE RESTRICT` cho khoá ngoại, cùng một test khẳng định xoá giảng viên còn khoá học thì phải báo lỗi.
 ::::
-
-## Tóm tắt
-
-- FK nằm ở một bảng; owning side là bên giữ FK, `mappedBy` chỉ để đọc.
-- Chỉ sửa phía `mappedBy` thì FK `null`: dùng helper hai chiều.
-- Mọi quan hệ LAZY.
-- Cascade `ALL` và `orphanRemoval` chỉ cho composition, không cho `@ManyToMany`.
-- n-n dùng `Set`; có thêm cột thì làm entity riêng.
-
-Đọc thêm: [Phần 3: Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json).
 
 ## Từ vựng tiếng Anh
 
@@ -220,5 +184,3 @@ Sau đợt deploy, "xoá giảng viên nghỉ việc" chạy một lần trên p
 | cascade | /kæsˈkeɪd/ | lan truyền thao tác | "I avoid cascading removals on many-to-many associations." |
 | orphan removal | /ˈɔːr.fən rɪˈmuː.vəl/ | xoá bản ghi mồ côi | "Orphan removal deletes a line item once it's removed from the order." |
 | composition | /ˌkɑːm.pəˈzɪʃ.ən/ | quan hệ sở hữu (con không sống thiếu cha) | "Cascade ALL only makes sense for true composition." |
-
-Tiếp theo: [ORM và JPA bài 3: ánh xạ schema E-Learning, DTO và vòng lặp JSON](/posts/jpa-anh-xa-e-learning-va-json).

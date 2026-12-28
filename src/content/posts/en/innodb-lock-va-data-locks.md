@@ -1,6 +1,6 @@
 ---
-title: "Locks in InnoDB: from the global lock to gap locks, read through data_locks"
-description: "A money transfer that drives a balance negative, MySQL's lock types from global down to row level (intention, AUTO-INC, record, gap, next-key, insert intention), and performance_schema.data_locks for each kind of statement at REPEATABLE READ and READ COMMITTED, measured on MySQL 8.4."
+title: "Locks in InnoDB: see what each statement locks with data_locks"
+description: "An account holds 50, transfers of 30 and 40 both go through, and the balance ends at -20 even though the code runs in a transaction. Fix it properly, then use data_locks on MySQL 8.4 to see what each statement really locks."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,24 +13,7 @@ tags: [innodb-locks, data-locks, gap-lock, intention-lock, lock-contention]
 > **Transactions and locking in depth** series: [1. Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log) · [2. Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim) · **3. Locks in InnoDB** · [4. Optimistic, pessimistic and the booking lab](/en/posts/optimistic-va-pessimistic-locking)
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant R1 as Request A→B 30
-  participant DB as account A (50)
-  participant R2 as Request A→C 40
-  R1->>DB: SELECT amount (50)
-  R2->>DB: SELECT amount (50)
-  R1->>DB: UPDATE amount - 30 (20)
-  R2->>DB: UPDATE amount - 40 (-20)
-```
-
-- Read, check, then write is a **check-then-act** race; wrapping it in an RR transaction is still wrong because a plain `SELECT` takes no locks.
-- Cheapest: fold the condition into the write (`... WHERE amount >= 30`); if you must read first, use `FOR UPDATE`, not `FOR SHARE`.
-- An `UPDATE` by primary key equality takes a single **record lock** (`X,REC_NOT_GAP`) under both RR and RC.
-- Under RR, InnoDB locks the **ranges** of index it scanned (gap, next-key) to prevent phantoms; an unindexed column locks the whole table.
-- Don't guess: read `performance_schema.data_locks` on the exact version you run.
-
-**Read on if:** you're about to put an `UPDATE` on a hot path, or you're hitting `Lock wait timeout exceeded` without knowing why.
+If you read a balance with a plain `SELECT` and then decide to write, two requests can still slip past each other, with or without a transaction. Put the condition into the `UPDATE` itself, or read with `FOR UPDATE`. At MySQL's default level a write locks everything it scanned, so a missing index on the `WHERE` column locks the whole table.
 :::
 
 ::::sheet
@@ -104,44 +87,24 @@ Don't guess: open a transaction, run the statement, read **`performance_schema.d
 - Guessing locks instead of reading `data_locks` on your exact version.
 ::::
 
-## 1. The problem
+Account A holds 50. Two transfers arrive at almost the same moment, one for 30 and one for 40. The code reads the balance, sees that there is enough and subtracts. Both transfers succeed, and A is left with -20.
 
-Account A holds 50. Two transfers of 30 and 40 run at once, both read 50, both pass: the balance becomes **-20**. The code sits in `@Transactional` under REPEATABLE READ, so everyone assumed it was safe.
+```mermaid
+sequenceDiagram
+  participant R1 as Request A→B 30
+  participant DB as account A (50)
+  participant R2 as Request A→C 40
+  R1->>DB: SELECT amount (50)
+  R2->>DB: SELECT amount (50)
+  R1->>DB: UPDATE amount - 30 (20)
+  R2->>DB: UPDATE amount - 40 (-20)
+```
 
-## 2. Key idea
+The code sits inside `@Transactional` and the database runs at REPEATABLE READ, MySQL's default. The author believed that was safe. But a plain `SELECT` locks nothing; it only reads a snapshot. By the time the second request subtracts, the 50 it is holding is out of date.
 
-This is **check-then-act**: deciding on a stale number. Under RR a plain `SELECT` reads a snapshot (MVCC) and locks nothing.
+## Let the UPDATE do the checking
 
-| Lock | Name in `data_locks` | Locks a gap? | Meaning |
-| --- | --- | --- | --- |
-| Record lock | `X,REC_NOT_GAP` | no | exactly one index record |
-| Gap lock | `X,GAP` | yes | the gap **before** a record, blocks inserts |
-| Next-key lock | `X` | yes | the record + the gap before it |
-| Insert intention | `X,GAP,INSERT_INTENTION` | waits on gaps | asks to insert, blocked by others' gap locks |
-
-**Shared** (`FOR SHARE`) can be held by many transactions; **exclusive** (`FOR UPDATE`, `UPDATE`, `DELETE`) by one. X only blocks locking reads; a plain `SELECT` still reads.
-
-### 2.1 What does each statement lock?
-
-Measured on MySQL 8.4, a 4-row table with keys 1, 2, 5, 9; `owner_id` is indexed, `note` isn't.
-
-| Statement | REPEATABLE READ | READ COMMITTED |
-| --- | --- | --- |
-| `WHERE id = 2` | `X,REC_NOT_GAP` on 2 | same as RR |
-| `WHERE id BETWEEN 2 AND 5` | record on 2, next-key on 5 | records on 2 and 5 |
-| `WHERE owner_id = 20` (secondary) | next-keys on the secondary + a gap up to the next row, records on the PK | records only |
-| `WHERE note = 'c'` (unindexed) | `X` on **all 4 rows** + supremum | only the matching row |
-| `WHERE id = 4 FOR UPDATE` (missing) | `X,GAP` on 5 | no lock |
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Condition inside `UPDATE` | the rule fits in a `WHERE` | you need other data to decide |
-| `FOR UPDATE` | reading to decide a write | read-only display |
-| Optimistic (`version`) | low contention | hot rows: endless retries |
-
-## 3. In SQL
-
-Fix the transfer and verify the locks.
+The cheapest fix is to drop the read altogether:
 
 ```sql
 -- Fold the check into the write: one atomic statement, one record lock
@@ -153,39 +116,58 @@ START TRANSACTION;
 SELECT amount FROM account WHERE id = 'A' FOR UPDATE;   -- the other request waits here
 UPDATE account SET amount = amount - 30 WHERE id = 'A';
 COMMIT;
+```
 
+When two requests run the first statement together, one of them has to wait. When its turn comes, it compares `amount >= 30` with the latest number, and if there isn't enough it changes no rows. Your part is to check the affected row count. Forget that, and the customer is told the transfer succeeded while the money hasn't moved.
+
+When you need other data to decide, such as a daily limit or the account status, use the second way. `FOR UPDATE` takes the write lock at the moment of reading, and the next request waits there. The lock is held until commit, so don't make an HTTP call in between.
+
+Another way is to add a `version` column and check it on write. It suits rows that few people touch at the same time; [part 4](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/) compares them in detail.
+
+## See what a statement locks
+
+People tend to guess about locks, while MySQL will simply show you. Open a transaction, run the statement, don't commit yet, and switch to another session:
+
+```sql
 -- See exactly what a statement locks (from another session while the transaction is open)
 SELECT index_name, lock_type, lock_mode, lock_status, lock_data
 FROM performance_schema.data_locks WHERE object_name = 'account';
 -- PRIMARY | RECORD | X,REC_NOT_GAP | GRANTED | 'A'
 ```
 
-PostgreSQL has no gap locks: it prevents phantoms with SERIALIZABLE (SSI) or unique constraints.
+`X` is a write lock, and `REC_NOT_GAP` means it covers that row and nothing else. This is the best case: a lookup by primary key, one row, and nobody working with other accounts is affected.
 
-::::deep[Hot rows, intention locks and outdated diagrams]
-- Hold a hot row's lock for 5 ms and that row serves at most **~200 transactions/second**; more servers don't help. Watch `Innodb_row_lock_waits`, `Innodb_row_lock_time_avg` and `sys.innodb_lock_waits`.
-- **Intention locks** (IS, IX) are set on the table automatically, like an "occupied" sign at the building door: `LOCK TABLES ... WRITE` reads the sign instead of knocking on every room. Every `data_locks` result includes a `TABLE ... IX` row.
-- Many docs draw `BETWEEN 2 AND 5` under RR as also taking a next-key on the **next record** (9). That's older MySQL behaviour; 8.4 doesn't lock 9. Test on your version instead of trusting diagrams.
-- RR locks the scanned range: the less selective the index, the wider the range. RC releases non-matching rows immediately.
-::::
+Change the condition and the result changes quite a lot. The table below was measured on MySQL 8.4, on a four-row table with keys 1, 2, 5 and 9. The `owner_id` column has an index, `note` doesn't.
 
-## 4. Working with AI
+| Statement | REPEATABLE READ | READ COMMITTED |
+| --- | --- | --- |
+| `WHERE id = 2` | `X,REC_NOT_GAP` on 2 | same as RR |
+| `WHERE id BETWEEN 2 AND 5` | record on 2, next-key on 5 | records on 2 and 5 |
+| `WHERE owner_id = 20` (secondary) | next-keys on the secondary + a gap up to the next row, records on the PK | records only |
+| `WHERE note = 'c'` (unindexed) | `X` on **all 4 rows** + supremum | only the matching row |
+| `WHERE id = 4 FOR UPDATE` (missing) | `X,GAP` on 5 | no lock |
 
-**Hand to AI:** a script that opens a transaction, runs a statement, prints `data_locks` and rolls back, for each hot query; run it in CI when queries change.
+Many diagrams online show the second row also locking 9. Older MySQL versions did that; 8.4 doesn't. When in doubt, try it on the version you actually run.
 
-**Check in AI-written code:**
+## Locking places where no row exists
 
-- [ ] No "SELECT, then if, then UPDATE" without locking; the condition is in the `UPDATE` or there's a `FOR UPDATE`.
-- [ ] No `FOR SHARE` for read-then-write on the same row.
-- [ ] Columns in the `WHERE` of hot `UPDATE`s and `DELETE`s are indexed.
-- [ ] `affected rows` is checked, not ignored.
-- [ ] Transactions are short: no HTTP calls while holding locks.
+The last line of the table looks odd: it searches for 4, finds nothing, and still takes a lock. What it locks is the empty space before 5, called a gap lock. While it is held, nobody can insert a 3 or a 4.
 
-## 5. Exercises
+MySQL does this to keep REPEATABLE READ's promise for locking reads: run the statement again in the same transaction and no new row will have slipped in. A next-key lock is a row together with the gap right before it. PostgreSQL has no such lock.
+
+What this means in practice shows in the `note` line. Without an index the statement has to scan the whole table, and it locks wherever it goes. A job that changes three rows can block the entire system. So every column in the `WHERE` of a frequently run `UPDATE` or `DELETE` needs an index. Moving a job to READ COMMITTED also helps a great deal, because rows that don't match are released right away.
+
+## When everyone needs the same row
+
+Correct locking can still be slow. The seat counter of a popular flight is one row, and only one transaction can hold it at a time. If each holds it for 5 ms, the ceiling is 200 transactions a second, however many servers you add.
+
+Start by shortening the hold: put the `UPDATE` on the hot row at the end of the transaction, right before the commit. If that isn't enough, spread it over several rows, for example by dividing the seats into ten parts. To see who is waiting for whom, look at `sys.innodb_lock_waits`.
+
+## Exercises
 
 ### Exercise 1: Review "locked to be safe"
 
-The AI wrote this, saying "it's locked, so it can't go negative". Find the bug, name a test that proves it, fix it.
+An AI wrote this and noted "it's locked, so it can't go negative". The balance indeed stays above zero, but something else goes wrong. Find it, write a test that shows it, then fix it.
 
 ```sql
 START TRANSACTION;
@@ -196,32 +178,24 @@ COMMIT;
 ```
 
 ::::deep[Solution to Exercise 1]
-Both requests take S on A (S is compatible with S), both see enough funds, then both request X for the `UPDATE`: each waits for the other to release S. InnoDB detects a **deadlock** and rolls one back (error 1213).
+`FOR SHARE` is a read lock, and two requests can hold it at once. Both see enough money, then both ask for the write lock. Each waits for the other to release its read lock. InnoDB notices the deadlock and rolls one back with error 1213, so that customer sees an error even though the account may still have enough money.
 
-Test: two threads via `CountDownLatch` on real MySQL (Testcontainers), counting 1213 errors: usually 1 per pair.
+The test: two threads released together by a `CountDownLatch`, on a real MySQL through Testcontainers, counting 1213 errors. You usually get one per pair.
 
-Fix: drop the `SELECT`, use `UPDATE ... WHERE id = 'A' AND amount >= 30` and check `affected rows`; or switch to `FOR UPDATE`.
+Fix it with `UPDATE ... WHERE id = 'A' AND amount >= 30` and check the row count, or change `FOR SHARE` to `FOR UPDATE`.
 ::::
 
-### Exercise 2: Read a lock-wait incident
+### Exercise 2: The job that freezes suspicious accounts
 
-After deploying a "freeze suspicious accounts" job that runs `UPDATE account SET status = 'FROZEN' WHERE note LIKE '%fraud%'` under RR, the transfer API returns `Lock wait timeout exceeded` en masse during the job's 40 seconds. `note` has no index. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+A new job runs `UPDATE account SET status = 'FROZEN' WHERE note LIKE '%fraud%'` at REPEATABLE READ and takes 40 seconds. Meanwhile the transfer API returns `Lock wait timeout exceeded` again and again. Why, what do you do in the first 15 minutes, and how do you rewrite the job? Would an index on `note` help?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** with no index the `UPDATE` scans the whole table, and under RR it holds next-key locks on **every scanned row** until commit: the whole table is locked for 40 seconds.
-- **15 minutes:** stop the job; waiting transfers will succeed on retry.
-- **Root fix:** find the ids first with a plain `SELECT` (no locks), then `UPDATE ... WHERE id IN (...)` in small batches, one short transaction each; or run the job under READ COMMITTED. Verify with `data_locks` before deploying.
+The statement scans the whole table and keeps a lock on every row it has passed until it commits. The further it gets, the more accounts are blocked. An ordinary index on `note` doesn't help, because `LIKE '%fraud%'` starts with `%` and still has to read everything.
+
+For now, stop the job. MySQL rolls back what it changed and releases the locks, and transfers that are sent again will go through.
+
+Then rewrite it: find the ids with a plain `SELECT`, which locks nothing, and run `UPDATE ... WHERE id IN (...)` in small batches, one transaction each. Before deploying, run one batch and look at `data_locks` to make sure only those ids are locked.
 ::::
-
-## Summary
-
-- Check-then-act inside an RR transaction is still wrong; fold the condition into the `UPDATE`.
-- Reading to write: `FOR UPDATE`, not `FOR SHARE`.
-- Primary key equality: one record lock.
-- RR locks the scanned range; an unindexed column locks the whole table.
-- Predict, then verify with `data_locks` on the exact version.
-
-Read more: [Part 4: Optimistic, pessimistic and the booking lab](/en/posts/optimistic-va-pessimistic-locking).
 
 ## Useful phrases for interviews
 

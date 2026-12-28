@@ -1,6 +1,6 @@
 ---
 title: "Inside an index: B-trees, B+trees, clustered tables, heaps and choosing a primary key"
-description: "Why databases use B+trees, how an InnoDB clustered index differs from a PostgreSQL heap, how unique indexes treat NULL, composite indexes with range predicates, bigint vs UUIDv4 vs UUIDv7 as a primary key, and maintaining indexes once they bloat."
+description: "With UUIDv4 as the primary key of 1 million orders, the index is nearly twice the size and every insert writes twice the log. A look inside the B+tree explains why, and helps you pick a primary key and look after indexes on a live table."
 date: 2026-11-18
 area: database
 level: senior
@@ -11,20 +11,7 @@ tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  Q["WHERE email = ?"] --> S["Secondary index: email + PK"]
-  S -->|"PK = 4791"| C["Clustered index by PK:<br/>leaves hold the full row (InnoDB)"]
-  Q -.-> H["PostgreSQL: the index points to a TID<br/>and jumps straight into the heap"]
-```
-
-- **B+tree**: only leaves hold data and leaves are linked; fan-out in the thousands means 20 million rows fit in 3 levels.
-- InnoDB: the table **is** a clustered index on the PK; secondary indexes store the PK, so reading through one is two tree walks.
-- PostgreSQL: the table is a heap and indexes store TIDs; every non-HOT update adds an entry to **every** index.
-- A UUIDv4 PK causes page splits: the index nearly doubles and WAL doubles. Use `bigint` or UUIDv7.
-- A B+tree never becomes unbalanced; what degrades is bloat. Measure before rebuilding.
-
-**Read on if:** you're about to pick a primary key type, or create an index on a busy production table.
+An index is a sorted tree, so increasing keys are appended at the end while random keys squeeze into the middle and split pages. That is why a primary key should be `bigint` or UUIDv7. MySQL copies the primary key into every other index, and PostgreSQL may have to touch every index because you updated one column, so each has its own thing to watch.
 :::
 
 ::::sheet
@@ -91,40 +78,21 @@ Without the leading column, an `(a, b)` index usually can't be used, except via 
 - MySQL's online ALTER still stalls the table on a metadata lock.
 ::::
 
-## 1. The problem
+Take two identical orders tables in PostgreSQL, 1 million rows each, differing only in the type of the primary key. With `bigint`, the primary key index is 21 MB. With UUIDv4 it is 38 MB. Insert another 200,000 rows and the first table writes 27 MB to the WAL (the log the database must write before it can report a commit), the second one 60 MB.
 
-A 1-million-row orders table uses UUIDv4 as its primary key: the PK index is **38 MB** instead of 21 MB with `bigint`, and every 200,000 inserts write **60 MB of WAL** instead of 27 MB. No errors, just slower and costlier.
+A UUID is 16 bytes and a `bigint` is 8, so somewhat larger makes sense. But UUIDv7 is also 16 bytes, and it takes only 30 MB, with 30 MB of WAL. The rest of the difference comes from order.
 
-## 2. Key idea
+## Random keys squeeze into the middle of the tree
 
-Foreign keys: InnoDB indexes the child column automatically, PostgreSQL does **not**.
+The index you create every day is a B+tree. Each node is a page, 8 KB in PostgreSQL and 16 KB in MySQL. The upper nodes hold only keys that show the way, and each one branches into hundreds or thousands of children, so 20 million rows usually fit in 3 levels. The data sits in the bottom level, the leaves, in sorted order and linked together. To read a range you go down to the first leaf and walk sideways.
 
-A B+tree node is a **page** (16 KB in InnoDB, 8 KB in PostgreSQL). Inner nodes hold only separator keys, so fan-out is large; the upper levels stay in RAM and a lookup usually costs one disk read. A range scan walks sideways along the leaves.
+An increasing key always lands on the rightmost leaf. When that leaf fills up, a new one is opened, and the old leaves stay about 90% full. A UUIDv4 lands on any leaf. If the leaf is already full, the database splits it in two, each half empty. This is a page split. It happens all over the tree, so leaves end up only about 71% full, and each insert touches a different page, which means more WAL.
 
-| | InnoDB | PostgreSQL |
-| --- | --- | --- |
-| The table is | a B+tree ordered by PK (**clustered index**) | a **heap**, rows in insertion order |
-| Secondary leaves hold | column values + PK | a TID (page + slot) |
-| Reading via a secondary | two tree walks | one tree walk, then a jump into the heap |
-| The cost | a big PK bloats **every** secondary | a non-HOT update adds entries to every index |
+UUIDv7 puts the time first. An id generated later is almost always larger than an earlier one, so it is appended at the end just like a `bigint`.
 
-**HOT update**: if no indexed column changes **and** the page has room, no index is touched. For update-heavy tables, lower `fillfactor` to 80–90. InnoDB doesn't let you choose any clustering column: to change it, change the PK.
+## A primary key for the orders table
 
-### 2.1 How do you pick a primary key?
-
-Increasing keys insert at the rightmost leaf, so pages stay full; random keys insert mid-tree, so pages **split in half** (page split), each half ~50% full.
-
-| Key type | Use when | Don't use when |
-| --- | --- | --- |
-| `bigint` identity | the default, one DB generates ids | ids appear on public URLs, clients must generate them first |
-| UUIDv7 / ULID | distributed or offline generation, public ids | you don't want to reveal creation time |
-| Snowflake | a distributed `bigint` | you can't manage machine ids and clocks |
-
-A common setup: a `bigint` PK plus a unique UUIDv7 column as the public id.
-
-## 3. In SQL
-
-PostgreSQL: a compact PK, a separate public id, leaf density measured.
+If a single database generates the ids, I use an auto-incrementing `bigint`. It is small and easy to read in logs. Its weakness is that it gives things away: a customer who sees order 10452 today and 10890 tomorrow can work out how much you sell. So I add a UUIDv7 column to show in URLs.
 
 ```sql
 CREATE TABLE orders (
@@ -141,58 +109,56 @@ SELECT avg_leaf_density, leaf_fragmentation FROM pgstatindex('orders_pkey');
 -- bigint: ~90 / 0     UUIDv4: ~71 / 50
 ```
 
-UNIQUE allows many NULLs; to forbid that use `NULLS NOT DISTINCT` (PostgreSQL 15+) or a partial unique index.
+That column costs one more index. When ids have to be generated in several places, or on a client before it has a network, use UUIDv7 as the primary key directly and keep things simple. Anyone holding a UUIDv7 can read the creation time from it, so where that has to stay private, don't expose it.
 
-::::deep[Composite indexes with ranges, bloat, and when not to index]
-- Index `(a, b)`: a range on `a` leaves `b` only to locate the starting point. `a >= 97 AND b = 2` shows `key_len = 8` on MySQL but still scans ~63,000 entries; `a IN (97, 98, 99) AND b = 2` scans just 30.
-- Without the leading column an index can still be used via **skip scan** (MySQL 8.0.13+, PostgreSQL 18) when the leading column has few values. Putting the high-cardinality column first "for more branches" is wrong: tree height doesn't depend on column order.
-- Delete 90% of rows then `VACUUM`: the PK index stays 21 MB with 9% leaf density; `REINDEX INDEX CONCURRENTLY` brings it to 2.2 MB. Rebuild when density stays low, not on a schedule.
-- Don't index: small tables, low-cardinality evenly distributed columns, write-mostly tables like raw logs, columns never used in `WHERE`, `JOIN`, `ORDER BY`. Find unused indexes with `pg_stat_user_indexes` (`idx_scan = 0`).
-::::
+## MySQL copies the primary key into every index
 
-## 4. Working with AI
+In MySQL (InnoDB), the table is the primary key's tree, and its leaves hold entire rows. This is called a clustered index. The other indexes don't store the row's address; they store the primary key value, so a search by email walks two trees.
 
-**Hand to AI:** index migrations, `pgstatindex` measurement scripts.
+```mermaid
+flowchart LR
+  Q["WHERE email = ?"] --> S["Secondary index: email + PK"]
+  S -->|"PK = 4791"| C["Clustered index by PK:<br/>leaves hold the full row (InnoDB)"]
+  Q -.-> H["PostgreSQL: the index points to a TID<br/>and jumps straight into the heap"]
+```
 
-**Check in AI-written code:**
+As a result, however large the primary key is, every other index grows with it.
 
-- [ ] The PK is `bigint` or UUIDv7, not UUIDv4, for large tables.
-- [ ] PostgreSQL foreign keys have a child-column index if you join on them or delete parents.
-- [ ] Indexes on live tables use `CONCURRENTLY` (PostgreSQL) or `LOCK=NONE` (MySQL), outside a transaction.
-- [ ] The migration checks `pg_index.indisvalid` after `CONCURRENTLY`; on failure, `DROP INDEX CONCURRENTLY` and retry.
-- [ ] A nullable UNIQUE column is intentional, not assumed to block duplicates.
+PostgreSQL keeps rows in a separate area called the heap, written wherever there is room. Every index points straight at a position in the heap, so only one tree is walked. In return, each update creates a new version at a new position, and every index needs a new entry pointing to it, including indexes on columns you didn't change. There is a shortcut called a HOT update: if no indexed column changed and the page still has room, the indexes are left alone. `fillfactor = 90` in the code above reserves 10% of free space for this. If a heavily updated table has a dozen indexes, look at `pg_stat_user_indexes` and drop the ones with `idx_scan = 0`.
 
-## 5. Exercises
+## Delete 90% of the rows and the index is still 21 MB
 
-### Exercise 1: Pick a primary key for orders
+A B+tree keeps itself balanced. What gets worse over time is empty space. Delete 90% of the rows and run `VACUUM`, and the primary key index is still 21 MB with its leaves 9% full. This is called bloat. `REINDEX INDEX CONCURRENTLY` brings it down to 2.2 MB.
 
-PostgreSQL, 5 million orders a month; the mobile app creates orders offline and syncs later (ids generated on the client); ids appear on public URLs. The AI suggests UUIDv4 "to be standard". Choose and explain.
+Don't schedule a weekly rebuild. Measure with `pgstatindex` and act only when leaf density stays low, because new rows will fill most of the gaps.
+
+To create an index on a live table, use `CONCURRENTLY`, outside a transaction, so writes aren't blocked. If the command fails halfway it leaves an `INVALID` index behind: no query reads it, yet every write has to maintain it. Check `pg_index.indisvalid` afterwards, and if it failed, `DROP INDEX CONCURRENTLY` and start again. MySQL has `LOCK=NONE`, with a trap of its own in Exercise 2.
+
+## Exercises
+
+### Exercise 1: Orders created offline
+
+PostgreSQL, 5 million orders a month. The mobile app creates orders even without a network and syncs later, so ids must be generated on the client. The ids also appear in URLs. An AI suggests UUIDv4 "to be standard". What do you choose?
 
 ::::deep[Solution to Exercise 1]
-- Rule out `bigint` as the only id: clients can't generate it ahead of time, and it reveals order volume.
-- Rule out UUIDv4: the table will reach hundreds of millions of rows; the index is ~80% bigger and WAL doubles from page splits.
-- Pick **UUIDv7** as the PK: clients can generate it, it's nearly increasing so the index stays compact (~90% leaf density), and the next id can't be guessed. Accept revealing creation time (orders have `created_at` anyway). Store it as `uuid`, not `text`.
+An auto-incrementing `bigint` can't do it alone, because an offline client can't ask for the next number.
+
+UUIDv4 would work, but a year is 60 million rows. Going by the measurements at the top, its index is about a quarter larger than UUIDv7's and it writes twice the WAL, with nothing gained in return.
+
+Choose UUIDv7 as the primary key and store it as `uuid`, never as `text`. It reveals when the order was created, which is acceptable since customers see the order date anyway. An id that is hard to guess still doesn't replace checking that the order belongs to the person viewing it.
 ::::
 
-### Exercise 2: Read a metadata-lock incident
+### Exercise 2: An online ALTER freezes the table
 
-MySQL 8.4. At 14:00 you run `ALTER TABLE orders ADD INDEX idx_status (status), ALGORITHM=INPLACE, LOCK=NONE`. At 14:01 every `SELECT` on `orders` hangs and the connection pool runs dry; `SHOW PROCESSLIST` is full of `Waiting for table metadata lock`. A session from 13:20 sits in `Sleep` with an uncommitted transaction. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+MySQL 8.4. At 14:00 you run `ALTER TABLE orders ADD INDEX idx_status (status), ALGORITHM=INPLACE, LOCK=NONE`. At 14:01 every `SELECT` on `orders` hangs, the pool runs dry and `SHOW PROCESSLIST` is full of `Waiting for table metadata lock`. One session has been in `Sleep` since 13:20 with an uncommitted transaction. What happened, how do you get out of it, and what do you do differently next time?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the start and end of `ALTER` need an **exclusive metadata lock**. The 13:20 session holds a shared one (open transaction), the `ALTER` queues behind it, and every new query, `SELECT` included, queues behind the `ALTER`.
-- **15 minutes:** `KILL` the `ALTER` session (or the 13:20 session once you've confirmed it's harmless); queries resume immediately.
-- **Root fix:** before `ALTER`, check `information_schema.innodb_trx` for long transactions; `SET SESSION lock_wait_timeout = 5` so the `ALTER` gives up instead of freezing the table; find where the app forgets to commit. PostgreSQL is similar with `lock_timeout`.
+Even with `LOCK=NONE`, the command needs an exclusive lock on the table's structure (a metadata lock) for a moment at the start and at the end. The 13:20 session has read this table and not committed, so it still holds a shared one. The `ALTER` waits for it, and every later query, `SELECT` included, queues behind the `ALTER`.
+
+`KILL` the session running the `ALTER` and the queue clears at once. If you want to keep the `ALTER`, you have to kill the 13:20 session instead, once you are sure what it was doing.
+
+Next time, check `information_schema.innodb_trx` for long-open transactions before you start, and use `SET SESSION lock_wait_timeout = 5` so the `ALTER` gives up on its own. Then find the place where the app forgets to commit. PostgreSQL has the same problem, and there the setting is `lock_timeout`.
 ::::
-
-## Summary
-
-- B+tree: data in leaves, linked leaves, 3 levels for tens of millions of rows.
-- InnoDB reads via a secondary in two tree walks; a big PK bloats every index.
-- PostgreSQL: non-HOT updates add entries to every index; lower `fillfactor`.
-- PK: `bigint` or UUIDv7, avoid UUIDv4.
-- Measure bloat before rebuilding; online index builds can leave INVALID indexes or hit metadata locks.
-
-Read more: [PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh).
 
 ## Useful phrases for interviews
 
