@@ -12,7 +12,7 @@ quiz:
   options:
     - "One request gets `modifiedCount = 1`, the other gets 0; `stock` ends at 0"
     - "Both get `modifiedCount = 1`; `stock` becomes -1"
-    - "Both fail because they fight over one document"
+    - "Both fail because they compete for one document"
     - "One succeeds, the other waits until stock comes back"
   answer: 0
   why: "A write to one document is atomic and the condition sits in the filter. The later request sees `stock = 0`, the filter does not match, so it changes nothing."

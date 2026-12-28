@@ -13,7 +13,7 @@ quiz:
   options:
     - "Nothing: Prometheus merges tag values into one series"
     - "The Timer loses percentiles because the tag is not numeric"
-    - "Each user creates a time series, and the series count explodes"
+    - "Each user creates a time series, and the metrics system slows down"
     - "Micrometer rejects tags with more than 100 values at startup"
   answer: 2
   why: "Every combination of tag values is its own time series, so `userId` creates millions of them. Per-user data belongs in logs/traces; tags should have few values, like status or endpoint."

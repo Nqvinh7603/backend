@@ -12,7 +12,7 @@ quiz:
   question: "A presigned upload URL leaked into the logs. Which statement is true?"
   options:
     - "Call an S3 API to revoke that single URL"
-    - "You cannot revoke one URL; a short expiry kills it fast, and you can delete the object or block it by policy"
+    - "You can't; set a short expiry, delete the object or block it by policy"
     - "The URL is single-use, so it does not matter"
     - "Renaming the bucket invalidates every old URL"
   answer: 1

@@ -11,7 +11,7 @@ quiz:
   question: "With TLS 1.3, where is the main cost of HTTPS compared with HTTP?"
   options:
     - "Asymmetric encryption on every request, making each request twice as slow"
-    - "Encrypting every byte of data, since that eats a lot of CPU"
+    - "Encrypting every byte of data, since that takes a lot of CPU"
     - "A 1-RTT handshake when opening the connection; symmetric encryption after that is cheap"
     - "A 3-RTT handshake on every request, even with keep-alive"
   answer: 2

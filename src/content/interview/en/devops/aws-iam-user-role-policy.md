@@ -18,7 +18,7 @@ quiz:
   wrong:
     - "A long-lived access key in the image belongs to anyone who can pull it, and it never rotates."
     - "Root can do anything in the account and cannot be limited by an IAM policy; it is never used for apps."
-    - "The service only writes to one bucket. Admin rights mean one bug in the app can wreck the whole account."
+    - "The service only writes to one bucket. Admin rights mean one bug in the app can damage the whole account."
 ---
 
 ## Short answer

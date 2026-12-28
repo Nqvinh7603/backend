@@ -13,7 +13,7 @@ quiz:
     - "The queue runs out of memory because URLs are long"
     - "Pages with duplicate content get stored twice"
     - "DNS gets slow because it is one domain"
-    - "500 workers hammer one site: IP bans, maybe taking the site down"
+    - "500 workers call one site at once: IP bans, maybe taking the site down"
   answer: 3
   why: "Without per-host queues every worker hits the same site. The frontier must split by host and allow one connection per host, a few seconds apart, following robots.txt."
   wrong:
