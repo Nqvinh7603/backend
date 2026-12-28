@@ -8,9 +8,9 @@ Lan writes the category name on every expense: "Food", "Food", "Fod", "Food". Th
 
 The sample expense tracker avoids this by writing each category name just once, in the `category` table. An expense keeps only a number, `category_id`, which is the `id` of its category. Renaming a category changes exactly one row.
 
-The price is that when you open `expense`, all you see is numbers.
+The price is that when you open `expense`, you see only the category's number and not its name. To get the name, you have to read from both tables.
 
-## Turn the number back into a name
+## JOIN syntax and the ON condition
 
 These are the expenses from 7 to 12 December: morning coffee, the electricity bill, a wedding gift and a parking pass. `BETWEEN a AND b` runs from `a` to `b`, including both ends:
 
@@ -30,7 +30,7 @@ ORDER BY spent_on;
  2026-12-12 | Gửi xe tháng 12 |           2
 ```
 
-What is category 3? You have to go and look in `category`, the way a call log shows only phone numbers and you check your contacts to see who called. `JOIN` does that lookup for the whole table in one go:
+What is category 3? You have to go and look in `category`. `JOIN` connects the two tables and looks up the name for every row in one query:
 
 ```sql run
 SELECT e.spent_on, e.note, c.name
@@ -50,13 +50,13 @@ ORDER BY e.spent_on;
 
 `JOIN category c` names the table to add. `ON c.id = e.category_id` says which rows belong together: the category's `id` equals the number the expense holds.
 
-`e` and `c` are short names for the two tables, to save typing. Once you give a table a short name you have to use it; `expense.note` would now be an error.
+`e` and `c` are short names (aliases) for the two tables, to save typing. Once a table has an alias you have to use it; writing `expense.note` in this query would be an error.
 
-There were four rows before the join and there are three after it. The wedding gift, "Mừng cưới", is gone.
+There were four rows before the join and there are three after it. The wedding gift, "Mừng cưới", is not in the result.
 
-## Pair by pair
+## How INNER JOIN pairs rows
 
-You can do the machine's work by hand. Take each expense and look in `category` for rows that make the `ON` condition true.
+`JOIN` on its own is short for `INNER JOIN`. To see how it pairs rows, do it by hand: take each expense and look in `category` for rows that make the `ON` condition true.
 
 The coffee holds a 1 and finds "Ăn uống" (food and drink), which makes one row. The electricity holds a 3 and finds "Nhà ở" (housing), one row. The wedding gift has an empty `category_id`, so no category matches, and with no pair there is no row to write. The parking pass holds a 2 and finds "Đi lại" (transport).
 
@@ -64,9 +64,9 @@ That is the whole rule of `JOIN`: every matching pair gives one row. Food and dr
 
 The machine does not usually search all of `category` for each expense, as you just did. One method PostgreSQL often uses is to read `category` once, put it into a hash table (what a `HashMap` is inside) by `id`, and look each expense up directly. It picks a method to suit the sizes of the two tables, and they all give the same rows.
 
-## The wrong pairing nobody reports
+## Wrong ON conditions and the ambiguous column error
 
-The machine pairs by the condition you wrote, even when that condition makes no sense:
+PostgreSQL pairs rows by exactly the condition you wrote. If the condition has the wrong meaning, the query still runs and no error appears:
 
 ```sql run
 SELECT e.note, c.name
@@ -84,9 +84,9 @@ LIMIT 3;
  Phở bò              | Nhà ở
 ```
 
-The rent is filed under food and the beef phở under housing. This query compares the expense's own `id` with the category's `id`. Both are numbers, so the machine sees nothing wrong. The petrol, "Đổ xăng", is right by luck, and rows like that are what make people trust the rest. After writing a `JOIN`, check a few rows whose answer you know for certain.
+The rent is filed under food and the beef phở under housing. This query compares the expense's own `id` with the category's `id`, when it should compare `category_id`. Both are numbers, so PostgreSQL can compare them and reports nothing. The petrol, "Đổ xăng", is in the right category only by coincidence, so looking at that row alone you would think the query is correct. After writing a `JOIN`, check a few rows whose answer you know for certain.
 
-One kind of mix-up does get stopped:
+When it is unclear which table a column belongs to, though, PostgreSQL does report an error:
 
 ```sql fails
 SELECT id, note, name
@@ -98,7 +98,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` means it can be read in two ways. Both tables have an `id`, and PostgreSQL will not guess which one you want. Once tables are joined, put the table name in front of every column. A column that exists in one table today may exist in both next year, and a query that worked fine suddenly fails.
+`ambiguous` means it can be read in two ways. Both tables have an `id`, and PostgreSQL will not guess which one you want. Once tables are joined, put the table name or alias in front of every column, as in `e.id` and `c.name`. A column that exists in one table today may later be added to the other as well, and a query that worked fine will then fail with this error.
 
 ## Your turn
 
