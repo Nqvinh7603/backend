@@ -41,7 +41,7 @@ flowchart TD
 2. Finding a method is the costly part; do it once and cache it.
 3. Business code should not use it.
 
-## 1. Spring has never seen your `OrderService`
+## 1. Spring creates objects and calls methods through reflection
 
 Your class didn't exist when Spring was compiled, so Spring can't contain a `new OrderService()`. It has the class name as a string and works its way from there to the constructor, methods and fields:
 
@@ -56,11 +56,11 @@ f.setAccessible(true); // bypasses private
 
 Hibernate filling an entity, Jackson building an object from JSON and JUnit finding `@Test` methods all work this way.
 
-## 2. Keep the `Method` once you've found it
+## 2. Cache the `Method` to cut lookup cost
 
 The expensive part is `getMethod`: on every call the JVM searches the method list again, comparing names and parameter types. For code that runs on each request, look it up once at startup and keep the `Method` in a `static final` field or a map. Once the JIT has done its work, `invoke` is only a few times slower than a direct call, so don't believe the "100 times slower" figure.
 
-## 3. Rename `place` and it still compiles
+## 3. Reflection loses compile-time checking
 
 `"place"` is only a string. Rename the method to `placeOrder` and the compiler says nothing; you get a `NoSuchMethodException` at runtime. GraalVM native builds have trouble too, because classes used through reflection must be declared in advance. That is why Spring AOT and Quarkus moved to generating code at build time.
 

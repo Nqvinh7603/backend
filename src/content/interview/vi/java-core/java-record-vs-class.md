@@ -41,7 +41,7 @@ flowchart TD
 2. Rất hợp làm DTO, không nên làm JPA entity.
 3. Chỉ shallow immutable: list bên trong vẫn sửa được.
 
-## 1. Compiler viết gì cho `Money`
+## 1. Record tự sinh constructor, getter, `equals`, `hashCode`
 
 Viết tay `Money` bằng class thường thì phải gõ hai field, constructor, hai getter, `equals`, `hashCode`, `toString`. Thêm field thứ ba là sửa lại gần hết, và quên sửa `equals` thì không ai báo. Record gom tất cả vào dòng khai báo:
 
@@ -56,13 +56,13 @@ new Money(BigDecimal.TEN, "VND").amount(); // getter là amount(), không có ge
 
 Khối `Money { ... }` là compact constructor. Nó chạy trước khi gán field, nên không tạo được `Money` âm.
 
-## 2. Lúc nào vẫn viết class thường
+## 2. Khi nào dùng class thường thay vì record
 
 Record không kế thừa class khác, và không có field nào ngoài những field ở dòng khai báo (trừ `static`). Cần một trong hai thứ đó, hoặc dữ liệu phải đổi theo thời gian, thì viết class. Request, response, kết quả query thì cứ dùng record. Nó vẫn implement interface và có method riêng được.
 
-## 3. Hibernate không làm việc được với entity kiểu này
+## 3. Vì sao record không làm JPA entity được
 
-Hibernate tạo entity bằng constructor không tham số rồi mới đổ giá trị vào field. Khi cần lazy loading, nó sinh thêm lớp con làm proxy. Record không có sẵn constructor rỗng, field `final`, class cũng `final`, nên vướng từ đầu tới cuối. Để entity là class thường, rồi trả dữ liệu ra ngoài bằng record.
+Hibernate tạo entity bằng constructor không tham số rồi mới đổ giá trị vào field. Khi cần lazy loading, nó sinh thêm lớp con làm proxy. Record không có sẵn constructor rỗng, field `final`, class cũng `final`, nên không đáp ứng được bước nào ở trên. Để entity là class thường, rồi trả dữ liệu ra ngoài bằng record.
 
 ## Câu hỏi nối tiếp
 

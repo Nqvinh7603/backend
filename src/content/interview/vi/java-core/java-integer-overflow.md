@@ -40,9 +40,9 @@ flowchart TD
 2. Viết `(long) a * b`, đừng viết `(long) (a * b)`.
 3. Tiền, thời gian ms, ID lâu năm dùng `long`.
 
-## 1. 100.000 × 100.000 ra 1.410.065.408
+## 1. Vì sao `int * int` tràn trước khi gán vào `long`
 
-Đáp án đúng là 10 tỉ, mà `int` chỉ chứa tới khoảng 2,1 tỉ. Java nhân hai `int` trong 32 bit, bỏ phần thừa, rồi mới gán số còn lại vào `long`. Tới lúc đó biến nhận rộng bao nhiêu cũng muộn rồi.
+100.000 × 100.000 đúng ra là 10 tỉ, mà `int` chỉ chứa tới khoảng 2,1 tỉ. Java nhân hai `int` trong 32 bit, bỏ phần thừa, rồi mới gán số còn lại vào `long`. Tới lúc đó biến nhận rộng bao nhiêu cũng muộn rồi.
 
 ```java
 int a = 100_000, b = 100_000;
@@ -53,7 +53,7 @@ Integer.MAX_VALUE + 1;       // -2147483648
 
 Để ý `wrong` là số dương. Tràn không phải lúc nào cũng ra số âm, nên nhìn lướt log rất dễ bỏ qua.
 
-## 2. Bắt chương trình dừng khi tràn
+## 2. Dùng `Math.multiplyExact` để ném lỗi khi tràn
 
 Biết chắc kết quả vừa `long` thì ép một vế sang `long` là đủ. Còn chỗ nào thà dừng hơn là chạy tiếp với số sai, như tính tiền, thì gọi các method `Exact`:
 
@@ -64,7 +64,7 @@ Math.toIntExact(3_000_000_000L);  // ném lỗi thay vì ra số sai
 
 Với thời gian, `Duration.ofDays(30).toMillis()` trả sẵn `long`, khỏi tự nhân `days * 24 * 60 * 60 * 1000`.
 
-## 3. Ba chỗ hay dính trên production
+## 3. Ba lỗi tràn số hay gặp trên production
 
 - Mili giây cất trong `int`: quá khoảng 25 ngày là tràn.
 - Tìm kiếm nhị phân viết `(low + high) / 2`: mảng rất lớn thì tổng tràn, đổi thành `low + (high - low) / 2`.

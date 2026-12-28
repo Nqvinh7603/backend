@@ -41,7 +41,7 @@ flowchart TD
 2. Recursion too deep: `StackOverflowError`.
 3. Heap full of still-referenced objects: `OutOfMemoryError`.
 
-## 1. Two lines inside `handle()`
+## 1. Local variables on the stack, objects on the heap
 
 When `handle()` is called, the thread pushes a frame onto its stack with room for `count` and `o`. `new Order()` takes space on the heap, and `o` holds the address of the object it created.
 
@@ -54,13 +54,13 @@ void handle() {
 
 On return the frame goes away, and `count` and `o` go with it. The `Order` object stays until nothing points to it and the GC cleans it up. Another thread that has the address can change the object too.
 
-## 2. Recursing through 1 million nodes
+## 2. Deep recursion causes `StackOverflowError`
 
-The function calls itself for each node, and since the earlier calls haven't returned, their frames are all still there. A default stack is usually about 1 MB, so you hit `StackOverflowError` before the end of the list. Rewritten as a loop, it needs a single frame.
+When recursion walks 1 million nodes, the earlier calls haven't returned, so their frames are all still there. A default stack is usually about 1 MB, so you hit `StackOverflowError` before the end of the list. Rewritten as a loop, it needs a single frame.
 
 Raising `-Xmx` does nothing here because it sizes the heap. Stack size is `-Xss`, and raising that only moves the limit further out.
 
-## 3. A cache that never lets go
+## 3. An unbounded cache causes `OutOfMemoryError`
 
 A `static Map` used as a cache with no limit keeps everything ever put into it. The GC sees that the objects are still referenced and leaves them alone, so the heap fills up and you get `OutOfMemoryError`. Cap the number of entries or give them an expiry. For other cases see [Heap has room but still OutOfMemoryError](https://steelreed.com/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 

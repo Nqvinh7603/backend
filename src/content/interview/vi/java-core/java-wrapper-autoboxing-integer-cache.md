@@ -41,7 +41,7 @@ flowchart TD
 2. Đổi `null` về `int` ném `NullPointerException`.
 3. Dữ liệu số lớn dùng `int`, tránh `Integer`.
 
-## 1. Test với số 5 thì xanh, gặp 128 thì sai
+## 1. `Integer` cache từ -128 đến 127 và `==`
 
 Đoạn so hai số lượng bằng `==` qua hết test vì dữ liệu test toàn số nhỏ. Tới lúc có đơn 128 món, hai bên bằng nhau mà code bảo khác.
 
@@ -53,9 +53,9 @@ Integer c = 128, d = 128;  c == d;  // false (hai object)
 c.equals(d);                         // true
 ```
 
-## 2. `NullPointerException` ở một phép gán
+## 2. Unboxing `null` ném `NullPointerException`
 
-`m.get` không tìm thấy key nên trả `null`. Java phải đổi `null` đó về `int`, và lỗi nổ ngay tại phép gán.
+`m.get` không tìm thấy key nên trả `null`. Java phải đổi `null` đó về `int`, và lỗi xảy ra ngay tại phép gán.
 
 ```java
 Map<String, Integer> m = new HashMap<>();
@@ -64,9 +64,9 @@ int x = m.get("missing");  // NullPointerException (null không đổi được 
 
 Có giá trị mặc định thì viết `m.getOrDefault("missing", 0)`.
 
-## 3. Khi nào chịu dùng `Integer`
+## 3. Khi nào dùng `Integer`, khi nào dùng `int`
 
-Generics bắt buộc: có `List<Integer>`, không có `List<int>`. Cột database cho phép trống cũng cần, vì `null` nói được là chưa có giá trị.
+Generics bắt buộc dùng `Integer`: có `List<Integer>`, không có `List<int>`. Cột database cho phép trống cũng cần, vì `null` nói được là chưa có giá trị.
 
 Còn lại cứ dùng `int`. Mỗi `Integer` tốn khoảng 16 byte so với 4 byte, và biến cộng dồn khai là `Long sum` thì `sum += i` tạo object mới gần như mỗi lượt.
 

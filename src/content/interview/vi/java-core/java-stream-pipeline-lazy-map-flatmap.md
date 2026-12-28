@@ -40,9 +40,9 @@ flowchart TD
 2. `map`: 1 ra 1; `flatMap`: 1 ra nhiều rồi trải phẳng.
 3. Stream chỉ duyệt được một lần.
 
-## 1. Lấy 10 email từ các đơn trên 100
+## 1. Từng phần tử đi qua `filter`, `map`, `flatMap`
 
-Đơn đầu tiên có total 50 nên dừng ở `filter`. Đơn thứ hai 150 thì đi tiếp: `map` lấy ra khách hàng, `flatMap` lấy ra các email của khách đó. Xong đơn này mới tới đơn sau, và đủ 10 email thì các đơn còn lại không bị đụng tới.
+Ví dụ lấy 10 email từ đơn trên 100. Đơn đầu tiên có total 50 nên dừng ở `filter`. Đơn thứ hai 150 thì đi tiếp: `map` lấy ra khách hàng, `flatMap` lấy ra các email của khách đó. Xong đơn này mới tới đơn sau, và đủ 10 email thì các đơn còn lại không bị đụng tới.
 
 ```java
 List<String> emails = orders.stream()
@@ -55,15 +55,15 @@ List<String> emails = orders.stream()
 
 Nếu dùng `map` ở bước email, bạn nhận về các list lồng trong stream. `flatMap` gộp chúng thành một dòng email duy nhất.
 
-## 2. Bỏ `toList()` thì code im lặng
+## 2. Lazy evaluation: chỉ chạy khi có terminal operation
 
-Không lỗi, không log, vì các bước mới chỉ được ghi lại. Nhờ chờ như vậy mà Java không phải tạo list tạm sau mỗi bước, và `limit`, `findFirst`, `anyMatch` dừng được sớm.
+Bỏ `toList()` thì không lỗi, không log, vì các bước chỉ được ghi lại. Nhờ chờ như vậy mà Java không phải tạo list tạm sau mỗi bước, và `limit`, `findFirst`, `anyMatch` dừng được sớm.
 
 Riêng `sorted` phải gom hết dữ liệu rồi mới đưa ra phần tử đầu tiên, nên đặt nó trước `limit` thì vẫn đọc cả nguồn. `distinct` nhẹ hơn, chỉ nhớ những phần tử đã gặp.
 
-## 3. Gọi lần hai thì ném `IllegalStateException`
+## 3. Mỗi stream chỉ dùng được một lần
 
-Stream là một lượt đi qua dữ liệu, đi xong là hết. Cần duyệt lại thì gọi `orders.stream()` lần nữa, hoặc giữ kết quả trong một `List`. Đừng cất stream vào field để dùng dần.
+Stream là một lượt đi qua dữ liệu, dùng lại lần hai sẽ ném `IllegalStateException`. Cần duyệt lại thì gọi `orders.stream()` lần nữa, hoặc giữ kết quả trong một `List`. Đừng cất stream vào field.
 
 ## Câu hỏi nối tiếp
 

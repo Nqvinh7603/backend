@@ -38,9 +38,9 @@ These three only share a name. `final` locks a variable, `finally` is the cleanu
 2. `finally` runs even when `try` has a `return`.
 3. Don't `return` in `finally`: it swallows the original error.
 
-## 1. Reassigning fails, `add` works
+## 1. `final` locks the reference, not the content
 
-`javac` rejects the line `items = new ArrayList<>()` below, while `items.add("a")` right above it runs fine. `final` only keeps the variable `items` pointing at one list. What goes into that list is none of its business.
+`javac` rejects the line `items = new ArrayList<>()` below, while `items.add("a")` right above it runs fine. `final` only keeps the variable `items` pointing at one list. It does not control what goes into that list.
 
 ```java
 final List<String> items = new ArrayList<>();
@@ -50,7 +50,7 @@ items = new ArrayList<>();   // compile error
 
 On a method, `final` stops subclasses from overriding it. On a class, nobody can extend it, as with `String`.
 
-## 2. `f()` returns 2 and the 1 is gone
+## 2. A `return` in `finally` overrides the one in `try`
 
 `return 1` has already worked out its value, but `finally` must run before the method exits. Here `finally` has a `return` of its own, so 2 replaces 1.
 
@@ -63,7 +63,7 @@ int f() {
 
 If `try` throws, the exception disappears the same way and there is no stack trace left to read. `finally` is skipped only when something calls `System.exit()`, the JVM is killed, or `try` hangs forever.
 
-## 3. Don't count on `finalize` to close a file
+## 3. Use try-with-resources instead of `finalize`
 
 Nobody knows when the GC will call `finalize()`. The program may end before it does, and the file stays open all that time. It also slows the GC down, so Java 18 (JEP 421) deprecated it for removal. For files and connections use try-with-resources, which closes them as soon as you leave the block.
 

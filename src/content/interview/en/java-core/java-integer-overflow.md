@@ -40,9 +40,9 @@ flowchart TD
 2. Write `(long) a * b`, not `(long) (a * b)`.
 3. Money, millisecond times and long-lived IDs use `long`.
 
-## 1. 100,000 × 100,000 gives 1,410,065,408
+## 1. Why `int * int` overflows before reaching the `long`
 
-The right answer is 10 billion, and an `int` stops at about 2.1 billion. Java multiplies the two `int`s in 32 bits, drops what doesn't fit, and only then puts the rest into the `long`. By that point it no longer matters how wide the target is.
+100,000 × 100,000 should be 10 billion, and an `int` stops at about 2.1 billion. Java multiplies the two `int`s in 32 bits, drops what doesn't fit, and only then puts the rest into the `long`. By that point it no longer matters how wide the target is.
 
 ```java
 int a = 100_000, b = 100_000;
@@ -53,7 +53,7 @@ Integer.MAX_VALUE + 1;       // -2147483648
 
 Notice that `wrong` is positive. Overflow doesn't always produce a negative number, so it is easy to miss when you skim a log.
 
-## 2. Making the program stop on overflow
+## 2. Use `Math.multiplyExact` to throw on overflow
 
 If you know the result fits in a `long`, casting one operand is enough. Where you would rather stop than carry on with a wrong number, as with money, call the `Exact` methods:
 
@@ -64,7 +64,7 @@ Math.toIntExact(3_000_000_000L);  // throws instead of a wrong number
 
 For time, `Duration.ofDays(30).toMillis()` already returns a `long`, so there is no need to multiply `days * 24 * 60 * 60 * 1000` yourself.
 
-## 3. Three places it shows up in production
+## 3. Three common overflow bugs in production
 
 - Milliseconds kept in an `int`: they overflow after about 25 days.
 - Binary search written as `(low + high) / 2`: on a very large array the sum overflows, so use `low + (high - low) / 2`.

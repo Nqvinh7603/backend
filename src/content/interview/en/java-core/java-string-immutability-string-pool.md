@@ -40,7 +40,7 @@ flowchart TD
 2. `new String("abc")` creates at most 2 objects.
 3. `s = s + "d"` creates a new string and leaves the old one alone.
 
-## 1. Same `"abc"`, two different answers from `==`
+## 1. The string pool and `==` comparison
 
 `==` asks whether two variables point to the same object. `s1` and `s2` are both literals, so the JVM gives them the same object from the pool. `s3` goes through `new` and gets its own object, even though the content is identical.
 
@@ -54,15 +54,15 @@ s1 == s3;  // false
 
 To compare content use `s1.equals(s3)`, which gives `true`.
 
-## 2. Counting the objects in `new String("abc")`
+## 2. How many objects `new String("abc")` creates
 
 The first time this line runs, if `"abc"` is not in the pool yet, the JVM creates that literal and then `new` creates another object on the heap. That makes 2. From then on the literal is already there, so each run adds only 1.
 
 Real code almost never has a reason to write `new String("abc")`. Use the literal.
 
-## 3. If a `String` could be changed
+## 3. Why `String` has to be immutable
 
-Changing a letter through `s1` would change `s2` as well, since both share one object. The pool would be unusable.
+If a `String` could be changed, editing a letter through `s1` would change `s2` as well, since both share one object. The pool would be unusable.
 
 `HashMap` would break too: the key sits in a bucket chosen by its old hash, so after an edit the lookup would miss it. Because the text never changes, a `String` can also remember its `hashCode` after the first call, which makes it a cheap key. And threads reading the same string need no locks.
 

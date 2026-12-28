@@ -41,9 +41,9 @@ flowchart TD
 2. Giá trị mặc định đắt (query DB) thì dùng `orElseGet`.
 3. Trong service hay dùng `orElseThrow`.
 
-## 1. Cache có sẵn mà câu SELECT vẫn chạy
+## 1. `orElse` luôn tính tham số, `orElseGet` thì không
 
-Bật log SQL lên sẽ thấy: cache đã trả về giá trị, DB vẫn bị hỏi. Lỗi nằm ở dòng đầu.
+Bật log SQL lên sẽ thấy: cache đã trả về giá trị, DB vẫn bị query. Lỗi nằm ở dòng đầu.
 
 ```java
 cache.find(key).orElse(loadFromDb(key));         // query DB cả khi cache có sẵn
@@ -52,7 +52,7 @@ cache.find(key).orElseGet(() -> loadFromDb(key)); // chỉ query khi rỗng
 
 Java tính xong tham số rồi mới gọi method, nên `loadFromDb(key)` chạy trước cả khi `orElse` kịp xem có giá trị hay không. `orElseGet` nhận một lambda và chỉ gọi nó khi rỗng. Mặc định là hằng số như `"UNKNOWN"` thì cứ `orElse` cho ngắn.
 
-## 2. Không tìm thấy user thì sao?
+## 2. Dùng `Optional` làm kiểu trả về
 
 Kiểu trả về của `findByEmail` nói trước với người gọi là có thể không có ai. Người gọi phải chọn: ném lỗi, hay lấy một giá trị mặc định.
 
@@ -65,14 +65,14 @@ String city = repo.findByEmail(email).map(User::city).orElse("UNKNOWN");
 
 Field và tham số thì để kiểu thường. `Optional` không `Serializable`, và làm tham số thì người gọi phải bọc giá trị lại mà vẫn truyền `null` được.
 
-## 3. Những đoạn nên sửa khi review
+## 3. Những cách dùng `Optional` nên sửa khi review
 
 - `opt.isPresent() ? opt.get() : null` chỉ là kiểm tra `null` viết dài ra; nối tiếp bằng `map`, `orElse`.
-- Method khai `Optional` mà `return null`: nơi gọi `.map(...)` là nổ `NullPointerException`. Trả `Optional.empty()`.
+- Method khai `Optional` mà `return null`: nơi gọi `.map(...)` sẽ ném `NullPointerException`. Trả `Optional.empty()`.
 - `Optional<List<T>>` bắt kiểm tra hai lần; trả list rỗng là đủ.
 
 ## Câu hỏi nối tiếp
 
 - **`map` khác `flatMap` thế nào?** Hàm bên trong cũng trả `Optional` thì dùng `flatMap`, tránh `Optional<Optional<T>>`.
 - **Spring Data dùng ở đâu?** `findById` trả `Optional`.
-- **Bẫy:** Gọi `opt.get()` mà không kiểm thì gặp `Optional` rỗng là ném `NoSuchElementException`. Đổi tên lỗi thôi, request vẫn chết.
+- **Bẫy:** Gọi `opt.get()` mà không kiểm thì gặp `Optional` rỗng là ném `NoSuchElementException`. Chỉ khác tên exception, request vẫn lỗi.

@@ -39,7 +39,7 @@ flowchart TD
 2. After a flush you can still roll back; after a commit you can't.
 3. For read-only work use `readOnly` to stay light.
 
-## 1. The log shows an `UPDATE` nobody asked for
+## 1. Hibernate generates the `UPDATE` without `save()`
 
 Turn on SQL logging and call `rename`: you see a `SELECT`, then an `UPDATE`, though the code never calls `save()`. When `findById` runs, Hibernate also keeps a snapshot of the values it read. `setName` only changes the object in memory. At flush Hibernate compares the two, sees that `name` differs and generates the `UPDATE`.
 
@@ -51,13 +51,13 @@ public void rename(Long id, String name) {
 }
 ```
 
-## 2. The `UPDATE` is sent, but nobody else sees it
+## 2. Flush sends the SQL, commit makes it permanent
 
-Flush sends the SQL to the database while the transaction stays open. Another request reading that user still gets the old name, and if later code throws an exception everything is rolled back. After commit others see the new name, and there is no way back.
+Flush sends the SQL to the database while the transaction stays open. Another request reading that user still gets the old name, and if later code throws an exception everything is rolled back. After commit others see the new name, and it can no longer be rolled back.
 
 You rarely need to call `flush()`. Hibernate flushes before commit, and before a query on a table with pending changes, so the result isn't stale. That is why a unique violation tends to show up at a query or at the end of the method, far from the setter that caused it.
 
-## 3. A list page doesn't need snapshots
+## 3. Skip dirty checking with `readOnly` for reads
 
 If a display-only page loads 1,000 entities, Hibernate keeps 1,000 snapshots and compares each one. `@Transactional(readOnly = true)` skips both jobs. When you need only a few columns, a DTO projection is lighter still. For a lookup table that never changes, put `@Immutable` on the entity.
 

@@ -41,7 +41,7 @@ flowchart TD
 2. Đệ quy quá sâu: `StackOverflowError`.
 3. Heap đầy object còn bị giữ: `OutOfMemoryError`.
 
-## 1. Hai dòng trong `handle()`
+## 1. Biến cục bộ ở stack, object ở heap
 
 Khi `handle()` được gọi, thread xếp thêm một frame lên stack, có chỗ cho `count` và `o`. `new Order()` thì xin chỗ trên heap, còn `o` giữ địa chỉ của object vừa tạo.
 
@@ -54,15 +54,15 @@ void handle() {
 
 Method return là frame mất, `count` và `o` mất theo. Object `Order` nằm lại tới khi không ai trỏ tới nữa và GC dọn. Thread khác có địa chỉ đó cũng sửa được object.
 
-## 2. Đệ quy qua 1 triệu node
+## 2. Đệ quy quá sâu gây `StackOverflowError`
 
-Hàm gọi chính nó cho từng node, mà lời gọi trước chưa return nên frame của nó vẫn nằm đó. Stack mặc định thường chỉ khoảng 1 MB, đi chưa hết danh sách đã `StackOverflowError`. Đổi sang vòng lặp thì một frame là đủ.
+Duyệt 1 triệu node bằng đệ quy thì lời gọi trước chưa return, frame của nó vẫn nằm đó. Stack mặc định thường chỉ khoảng 1 MB, chưa hết danh sách đã `StackOverflowError`. Đổi sang vòng lặp thì một frame là đủ.
 
-Tăng `-Xmx` không giúp gì vì nó chỉnh heap. Cỡ stack là `-Xss`, tăng nó cũng chỉ lùi giới hạn.
+Tăng `-Xmx` không giúp vì nó chỉnh heap. Cỡ stack là `-Xss`, tăng cũng chỉ lùi giới hạn.
 
-## 3. Cache không bao giờ xoá
+## 3. Cache không giới hạn gây `OutOfMemoryError`
 
-Một `static Map` làm cache mà không giới hạn sẽ giữ mọi thứ từng bỏ vào. GC thấy object còn được trỏ tới nên không dọn, heap đầy dần rồi `OutOfMemoryError`. Hãy giới hạn số phần tử hoặc đặt hạn. Xem thêm [Heap còn trống mà vẫn OutOfMemoryError](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+Một `static Map` làm cache không giới hạn sẽ giữ mọi thứ từng bỏ vào. GC thấy object còn được trỏ tới nên không dọn, heap đầy dần rồi `OutOfMemoryError`. Hãy giới hạn số phần tử hoặc đặt hạn. Xem thêm [Heap còn trống mà vẫn OutOfMemoryError](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Câu hỏi nối tiếp
 

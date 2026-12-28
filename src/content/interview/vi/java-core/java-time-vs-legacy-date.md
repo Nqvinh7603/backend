@@ -39,13 +39,13 @@ flowchart TD
 2. Thời điểm sự kiện như `created_at` dùng `Instant`.
 3. `DateTimeFormatter` để `static final` dùng chung được.
 
-## 1. Hạn giao hàng tự lùi một ngày
+## 1. `Date` và `SimpleDateFormat` dễ sai vì sửa được
 
 Đơn hàng giữ hạn giao trong một `Date`. Hàm gửi nhắc nhở nhận chính object đó, gọi `setTime` để lùi một ngày, thế là hạn trong đơn cũng lùi theo.
 
 `SimpleDateFormat` còn khó tìm hơn. Để nó `static` cho mọi request dùng chung thì lâu lâu lại ra một ngày sai, vì các thread ghi đè trạng thái bên trong của nhau. API cũ cũng dễ nhầm: tháng 1 là `0`, `getYear()` trả năm trừ 1900.
 
-## 2. Chọn kiểu theo dữ liệu đang có
+## 2. Chọn kiểu `java.time` theo dữ liệu
 
 | Kiểu | Chứa | Ví dụ |
 |---|---|---|
@@ -54,7 +54,7 @@ flowchart TD
 | `LocalDateTime` | ngày + giờ, chưa biết múi giờ | lịch hẹn |
 | `Instant` | một thời điểm tuyệt đối | `created_at`, log |
 
-## 3. Cộng một tháng vào ngày 31/01
+## 3. `plusMonths` khi cộng một tháng vào 31/01
 
 Tháng 2 không có ngày 31 nên `plusMonths` lùi về ngày cuối tháng. Kết quả là object mới, còn `d` vẫn là 31/01.
 

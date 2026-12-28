@@ -39,7 +39,7 @@ flowchart TD
 2. A generic class ties the type to an object; a generic method to one call.
 3. Only reference types: `List<Integer>`, not `List<int>`.
 
-## 1. The number 42 gets into a list of names
+## 1. Generics catch type errors at compile time
 
 `raw.add(42)` compiles and runs without a complaint. The failure comes at the `get` line, possibly in another file altogether, where somebody casts to `String`.
 
@@ -51,9 +51,9 @@ List<String> names = new ArrayList<>();
 names.add(42);                  // compile error right away
 ```
 
-With `List<String>`, `add(42)` turns red in the IDE. After checking, the compiler erases `<String>` and inserts the cast at `get` for you (type erasure). So the bytecode is almost the same as the raw version, and at runtime `List<String>` can't be told apart from `List<Integer>`.
+With `List<String>`, the IDE flags `add(42)` as an error. After checking, the compiler erases `<String>` and inserts the cast at `get` for you (type erasure). So the bytecode is almost the same as the raw version, and at runtime `List<String>` can't be told apart from `List<Integer>`.
 
-## 2. The `T` in `Box` and the `T` in `max`
+## 2. How a generic class differs from a generic method
 
 ```java
 class Box<T> { T value; }                         // type tied to the object
@@ -66,7 +66,7 @@ Declare `Box<String> b` and `b.value` is always a `String`; every method in `Box
 
 Spring projects use generic classes everywhere: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
 
-## 3. `var` plus `<>` loses the type
+## 3. `var` with `<>` infers `ArrayList<Object>`
 
 `var list = new ArrayList<>()` gives the compiler nothing to go on, so it settles for `ArrayList<Object>` and accepts anything. With `var`, write the type on the right: `new ArrayList<String>()`.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. `javac` makes bytecode that runs wherever there is a JVM.
 3. A server running a JAR only needs a runtime (`-jre` image).
 
-## 1. From `Greeting.java` to the first line of `main`
+## 1. How a Java program gets from `javac` to `main`
 
 Type `javac Greeting.java` and a `Greeting.class` appears in the folder. It holds bytecode, which a CPU can't read directly.
 
@@ -54,13 +54,13 @@ Then type `java Greeting`. The JVM starts, loads the class, verifies the bytecod
 
 Bytecode built on Windows still runs on a Linux server, as long as the JVM there is no older than the Java version you built for.
 
-## 2. A JRE on the server, a JDK on your machine
+## 2. JRE on the server, JDK on the developer machine
 
 The JVM does the running: interpreter, JIT and garbage collection (GC). But every program needs `String` and `List`, so the standard library comes along, and that makes a JRE. A developer machine also needs `javac` to compile, `jar` to package and `jlink` to trim the runtime, and that is the JDK.
 
 For a prebuilt JAR, `eclipse-temurin:25-jre` is enough, and it is smaller than the JDK image. To go smaller still, use `jlink` to pack only the modules the app needs.
 
-The price is that a JRE has no `jcmd` or `jstack`. You will miss them when the app hangs and you want a thread dump, so settle this before you deploy.
+The price is that a JRE has no `jcmd` or `jstack`. If the app hangs and you need a thread dump, the tools aren't there, so choose the image before you deploy.
 
 ## Follow-up questions
 

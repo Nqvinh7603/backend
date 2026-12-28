@@ -40,7 +40,7 @@ flowchart TD
 2. `new String("abc")` tạo tối đa 2 object.
 3. `s = s + "d"` tạo chuỗi mới, không sửa chuỗi cũ.
 
-## 1. Cùng là `"abc"` mà `==` ra hai kết quả
+## 1. String pool và phép so sánh `==`
 
 `==` hỏi hai biến có trỏ vào cùng một object không. `s1` và `s2` đều là literal nên JVM đưa cho chúng cùng một object trong pool. `s3` đi qua `new` nên có object riêng, dù nội dung y hệt.
 
@@ -54,15 +54,15 @@ s1 == s3;  // false
 
 So nội dung thì dùng `s1.equals(s3)`, ra `true`.
 
-## 2. Đếm object của `new String("abc")`
+## 2. `new String("abc")` tạo mấy object
 
 Lần đầu dòng này chạy, nếu pool chưa có `"abc"` thì JVM tạo literal đó, rồi `new` tạo thêm một object trên heap. Tổng là 2. Từ lần sau literal đã có sẵn nên chỉ thêm 1.
 
 Trong code thật hầu như không có lý do gì để viết `new String("abc")`. Cứ dùng literal.
 
-## 3. Nếu `String` sửa được
+## 3. Vì sao `String` phải immutable
 
-Đổi chữ qua `s1` thì `s2` đổi theo, vì hai biến chung một object. Pool không còn dùng được nữa.
+Nếu `String` sửa được, đổi chữ qua `s1` thì `s2` đổi theo, vì hai biến chung một object. Pool không còn dùng được nữa.
 
 `HashMap` cũng hỏng: key đã nằm trong ô tính theo hash cũ, sửa nội dung xong thì tra không ra. Vì chuỗi không đổi, `String` còn nhớ được `hashCode` sau lần tính đầu, nên làm key rất rẻ. Nhiều thread cùng đọc một chuỗi cũng không cần khoá.
 

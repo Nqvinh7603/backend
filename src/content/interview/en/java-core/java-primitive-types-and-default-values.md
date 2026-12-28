@@ -40,9 +40,9 @@ flowchart TD
 2. Fields default to `0`, `false`, `null`.
 3. IDs use `long`: `int` overflows around 2.1 billion.
 
-## 1. `variable x might not have been initialized`
+## 1. Local variables must be assigned before use
 
-`javac` prints this for the last line below, although nobody assigned anything to the two arrays above it and they do have values.
+`javac` prints `variable x might not have been initialized` for the last line below, although nobody assigned anything to the two arrays above it and they do have values.
 
 ```java
 int[] a = new int[3];      // [0, 0, 0]
@@ -53,7 +53,7 @@ System.out.println(x);      // compile error: not initialized
 
 When it allocates an object or an array, the JVM zeroes that memory. Numbers read as `0`, `boolean` as `false`, references as `null`. Local variables get no such cleaning, so the compiler makes you assign them before reading.
 
-## 2. The eight types and their sizes
+## 2. The eight primitive types and their sizes
 
 | Type | Size | Note |
 |---|---|---|

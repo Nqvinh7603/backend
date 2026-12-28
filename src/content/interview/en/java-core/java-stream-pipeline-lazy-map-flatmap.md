@@ -40,9 +40,9 @@ flowchart TD
 2. `map` turns 1 into 1; `flatMap` turns 1 into many and flattens.
 3. A stream can be used only once.
 
-## 1. Collecting 10 emails from orders above 100
+## 1. Each element goes through `filter`, `map`, `flatMap`
 
-The first order has a total of 50, so it stops at `filter`. The second, at 150, carries on: `map` takes the customer and `flatMap` takes that customer's emails. Only then does the next order start, and once there are 10 emails the remaining orders are never touched.
+The code below collects 10 emails from orders above 100. The first order has a total of 50, so it stops at `filter`. The second, at 150, carries on: `map` takes the customer and `flatMap` takes that customer's emails. Only then does the next order start, and once there are 10 emails the remaining orders are never touched.
 
 ```java
 List<String> emails = orders.stream()
@@ -55,15 +55,15 @@ List<String> emails = orders.stream()
 
 With `map` at the email step you would get separate lists inside the stream. `flatMap` joins them into a single run of emails.
 
-## 2. Remove `toList()` and the code goes quiet
+## 2. Lazy evaluation: no terminal operation, nothing runs
 
-There is no error and no output, because the steps have only been recorded. Waiting like this saves Java from building a temporary list after each step, and lets `limit`, `findFirst` and `anyMatch` stop early.
+Remove `toList()` and there is no error and no output, because the steps have only been recorded. Waiting like this saves Java from building a temporary list after each step, and lets `limit`, `findFirst` and `anyMatch` stop early.
 
 `sorted` has to gather everything before it can hand over the first element, so putting it before `limit` still reads the whole source. `distinct` is lighter and only remembers what it has seen.
 
-## 3. A second use throws `IllegalStateException`
+## 3. A stream can be used only once
 
-A stream is one trip through the data, and afterwards it is spent. To go through again, call `orders.stream()` once more or keep the result in a `List`. Don't store a stream in a field for later.
+A stream is one trip through the data, and a second use throws `IllegalStateException`. To go through again, call `orders.stream()` once more or keep the result in a `List`. Don't store a stream in a field for later.
 
 ## Follow-up questions
 

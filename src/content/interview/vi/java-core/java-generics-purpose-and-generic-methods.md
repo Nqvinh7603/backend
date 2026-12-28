@@ -39,9 +39,9 @@ flowchart TD
 2. Generic class gắn kiểu với object, generic method với lần gọi.
 3. Có `List<Integer>`, không có `List<int>`.
 
-## 1. Số 42 lọt vào list tên
+## 1. Generics bắt lỗi sai kiểu lúc biên dịch
 
-`raw.add(42)` biên dịch êm và chạy cũng êm. Lỗi chỉ nổ ở dòng `get`, có khi nằm trong một file khác hẳn, nơi ai đó cast ra `String`.
+`raw.add(42)` biên dịch được và chạy không báo lỗi. Lỗi chỉ hiện ra ở dòng `get`, có khi nằm trong một file khác hẳn, nơi ai đó cast ra `String`.
 
 ```java
 List raw = new ArrayList();
@@ -51,9 +51,9 @@ List<String> names = new ArrayList<>();
 names.add(42);                  // lỗi ngay lúc biên dịch
 ```
 
-Với `List<String>`, dòng `add(42)` đỏ ngay trong IDE. Biên dịch xong, compiler xoá phần `<String>` và tự chèn cast vào chỗ `get` (type erasure). Bytecode vì thế gần giống bản raw, và lúc chạy không còn phân biệt được `List<String>` với `List<Integer>`.
+Với `List<String>`, dòng `add(42)` bị IDE báo lỗi ngay. Biên dịch xong, compiler xoá phần `<String>` và tự chèn cast vào chỗ `get` (type erasure). Bytecode vì thế gần giống bản raw, và lúc chạy không còn phân biệt được `List<String>` với `List<Integer>`.
 
-## 2. `T` của `Box` và `T` của `max`
+## 2. Generic class khác generic method thế nào
 
 ```java
 class Box<T> { T value; }                         // kiểu gắn với object
@@ -66,7 +66,7 @@ Khai `Box<String> b` thì `b.value` luôn là `String`, mọi method của `Box`
 
 Dự án Spring dùng generic class khắp nơi: `JpaRepository<User, Long>`, `Optional<T>`, `ResponseEntity<T>`.
 
-## 3. `var` đi cùng `<>` thì mất kiểu
+## 3. `var` đi cùng `<>` suy ra `ArrayList<Object>`
 
 `var list = new ArrayList<>()` không cho compiler manh mối nào, nên nó chọn `ArrayList<Object>` và bỏ gì vào cũng nhận. Đã dùng `var` thì ghi kiểu ở vế phải: `new ArrayList<String>()`.
 

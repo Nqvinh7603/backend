@@ -39,7 +39,7 @@ flowchart TD
 2. Pointing the parameter at another object: the caller doesn't.
 3. That is why you can't write a `swap(a, b)` method.
 
-## 1. Two methods, one list, two outcomes
+## 1. Changing an object versus reassigning the parameter
 
 `mutate` manages to add `"x"` to `names`. `reassign` receives the same list and assigns a brand new one, yet `names` stays as it was.
 
@@ -53,13 +53,13 @@ reassign(names);  // still [x]
 
 In an interview, writing this down is proof enough. If Java passed by reference, the last line would leave an empty list.
 
-## 2. `names` and `l` hold the same address
+## 2. Java copies the object's address into the parameter
 
 When the method is called, Java copies the address stored in `names` into the parameter `l`. There are now two separate slots pointing at one `ArrayList` on the heap.
 
 `l.add("x")` follows the address and changes the very list `names` points to. `l = new ArrayList<>()` only writes a new address into the slot of `l`. When the method ends that slot is gone, and `names` was never touched.
 
-## 3. C++ can write `swap`, Java can't
+## 3. Why you can't write `swap` in Java
 
 In C++ a parameter declared `int&` is the caller's own variable, so assigning to it changes the value outside. Java has no such parameter, so `swap(a, b)` would swap two copies and throw them away. To get a new value out, `return` it and let the caller do the assignment.
 
@@ -67,4 +67,4 @@ In C++ a parameter declared `int&` is the caller's own variable, so assigning to
 
 - **What if you pass a `String` and "change" it in the method?** A `String` can't change; every edit makes a new string, so the caller's variable stays the same.
 - **How do you say it in one sentence?** "Java passes by value; for objects, that value is an address."
-- **Trap:** People see `l.add` take effect and conclude that objects are passed by reference. One follow-up about `reassign` and that answer falls apart.
+- **Trap:** People see `l.add` take effect and conclude that objects are passed by reference. One follow-up about `reassign` is enough to show that answer is wrong.

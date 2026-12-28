@@ -40,28 +40,28 @@ flowchart TD
 2. Thay danh sách thì `clear()` + `addAll()`, đừng gán list mới.
 3. Cascade là việc của Hibernate, database không biết.
 
-## 1. Khách bỏ một món mà dòng hàng vẫn còn
+## 1. `CascadeType.ALL` không xoá con bị gỡ khỏi list
 
 Code gọi `order.getItems().remove(item)` rồi commit, không lỗi gì. Trong database dòng đó vẫn còn, vì `items` chỉ có `CascadeType.ALL`. Trong `ALL` có REMOVE, nhưng REMOVE chờ tới khi chính `order` bị xoá.
 
 Thêm `orphanRemoval = true` thì lúc flush, Hibernate thấy item đã rời list và gửi `DELETE`. Còn khi gọi `em.remove(order)`, hai cách cho kết quả như nhau: các item bị xoá theo.
 
-## 2. Gán list mới thì nổ lúc flush
+## 2. Thay danh sách con bằng `clear()` và `addAll()`
 
-Form sửa đơn gửi về danh sách món mới, và cách viết tự nhiên là `order.setItems(newItems)`. Với `orphanRemoval`, Hibernate ném lỗi "collection was no longer referenced", vì nó đang theo dõi chính cái list đã nạp lên. Giữ list đó, thay ruột bên trong:
+Form sửa đơn gửi về danh sách món mới, và cách viết tự nhiên là `order.setItems(newItems)`. Với `orphanRemoval`, Hibernate ném lỗi "collection was no longer referenced", vì nó đang theo dõi chính cái list đã nạp lên. Giữ list đó, thay phần tử bên trong:
 
 ```java
 order.getItems().clear();          // đừng gán list mới
 order.getItems().addAll(newItems);
 ```
 
-## 3. Xoá một sinh viên, mất luôn môn học
+## 3. Không đặt cascade REMOVE trên `@ManyToMany`
 
-Đặt cascade REMOVE trên `@ManyToMany` thì xoá một sinh viên có thể kéo theo môn học mà người khác đang học. Đặt từ con lên cha cũng nguy hiểm như vậy. `CascadeType.ALL` chỉ hợp với con sống chết cùng cha, như dòng hàng của một đơn.
+Đặt cascade REMOVE trên `@ManyToMany` thì xoá một sinh viên có thể kéo theo môn học mà người khác đang học. Đặt từ con lên cha cũng nguy hiểm như vậy. `CascadeType.ALL` chỉ hợp với con chỉ tồn tại cùng cha, như dòng hàng của một đơn.
 
-## 4. Cha có 10.000 con
+## 4. Dùng bulk delete khi cha có nhiều con
 
-Hibernate gửi đủ 10.000 câu `DELETE`. Nên thay bằng một câu bulk delete, hoặc để `ON DELETE CASCADE` ở database lo.
+Cha có 10.000 con thì Hibernate gửi đủ 10.000 câu `DELETE`. Nên thay bằng một câu bulk delete, hoặc để `ON DELETE CASCADE` ở database lo.
 
 ## Câu hỏi nối tiếp
 

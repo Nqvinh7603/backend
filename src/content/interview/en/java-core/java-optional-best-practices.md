@@ -41,7 +41,7 @@ flowchart TD
 2. For an expensive default (a DB query), use `orElseGet`.
 3. Services usually use `orElseThrow`.
 
-## 1. A cache hit, and the SELECT still runs
+## 1. `orElse` always evaluates its argument, `orElseGet` doesn't
 
 Turn on SQL logging and you'll see it: the cache returned a value and the DB was queried anyway. The first line is to blame.
 
@@ -52,7 +52,7 @@ cache.find(key).orElseGet(() -> loadFromDb(key)); // queries only when empty
 
 Java evaluates arguments before it calls a method, so `loadFromDb(key)` runs before `orElse` can look at whether there is a value. `orElseGet` takes a lambda and calls it only when empty. When the default is a constant like `"UNKNOWN"`, plain `orElse` is shorter and fine.
 
-## 2. What if there is no such user?
+## 2. Use `Optional` as a return type
 
 The return type of `findByEmail` warns the caller that there may be nobody. The caller has to choose between throwing and falling back to a default.
 
@@ -65,7 +65,7 @@ String city = repo.findByEmail(email).map(User::city).orElse("UNKNOWN");
 
 Keep fields and parameters as ordinary types. `Optional` is not `Serializable`, and as a parameter it makes callers wrap their value while still letting them pass `null`.
 
-## 3. What to fix in code review
+## 3. `Optional` misuses to fix in code review
 
 - `opt.isPresent() ? opt.get() : null` is a `null` check written the long way; chain `map` and `orElse`.
 - A method typed `Optional` that does `return null`: the caller's `.map(...)` throws `NullPointerException`. Return `Optional.empty()`.
@@ -75,4 +75,4 @@ Keep fields and parameters as ordinary types. `Optional` is not `Serializable`, 
 
 - **How do `map` and `flatMap` differ?** When the inner function also returns `Optional`, use `flatMap` to avoid `Optional<Optional<T>>`.
 - **Where does Spring Data use it?** `findById` returns `Optional`.
-- **Trap:** Calling `opt.get()` without a check throws `NoSuchElementException` on an empty `Optional`. The error has a new name and the request still dies.
+- **Trap:** Calling `opt.get()` without a check throws `NoSuchElementException` on an empty `Optional`. Only the exception name changes; the request still fails.

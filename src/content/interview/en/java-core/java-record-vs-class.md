@@ -41,7 +41,7 @@ flowchart TD
 2. Great as a DTO, not as a JPA entity.
 3. Only shallowly immutable: a list inside can still change.
 
-## 1. What the compiler writes for `Money`
+## 1. A record generates the constructor, getters, `equals`, `hashCode`
 
 Written by hand as a normal class, `Money` needs two fields, a constructor, two getters, `equals`, `hashCode` and `toString`. Add a third field and you touch nearly all of it, and nothing warns you if you forget `equals`. A record puts everything in the declaration:
 
@@ -56,13 +56,13 @@ new Money(BigDecimal.TEN, "VND").amount(); // getter is amount(), no get prefix
 
 The `Money { ... }` block is a compact constructor. It runs before the fields are set, so a negative `Money` can't be created.
 
-## 2. When a normal class is still the choice
+## 2. When to use a normal class instead of a record
 
 A record can't extend another class, and it has no fields beyond the ones in its declaration (except `static`). If you need either of those, or data that changes over time, write a class. For requests, responses and query results, go with a record. It can still implement interfaces and have its own methods.
 
-## 3. Hibernate can't work with an entity like this
+## 3. Why a record can't be a JPA entity
 
-Hibernate creates an entity through a no-arg constructor and then fills in the fields. For lazy loading it also generates a subclass as a proxy. A record has no empty constructor by default, its fields are `final` and so is the class, so it gets in the way at every step. Keep the entity a normal class and hand data out as records.
+Hibernate creates an entity through a no-arg constructor and then fills in the fields. For lazy loading it also generates a subclass as a proxy. A record has no empty constructor by default, its fields are `final` and so is the class, so it fails at every one of those steps. Keep the entity a normal class and hand data out as records.
 
 ## Follow-up questions
 

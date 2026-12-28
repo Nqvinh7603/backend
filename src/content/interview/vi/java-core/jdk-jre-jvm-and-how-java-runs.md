@@ -40,7 +40,7 @@ flowchart TD
 2. `javac` tạo bytecode, chạy mọi nơi có JVM.
 3. Server chạy JAR chỉ cần runtime (image `-jre`).
 
-## 1. Từ `Greeting.java` tới dòng đầu của `main`
+## 1. Chương trình Java chạy từ `javac` tới `main`
 
 Gõ `javac Greeting.java`, thư mục có thêm `Greeting.class`. File này chứa bytecode, CPU không đọc trực tiếp được.
 
@@ -60,7 +60,7 @@ JVM lo phần chạy: thông dịch, JIT và dọn rác (GC). Nhưng chương tr
 
 JAR đã build sẵn thì `eclipse-temurin:25-jre` là đủ, image nhỏ hơn bản JDK. Muốn gọn nữa thì dùng `jlink` đóng gói đúng những module app cần.
 
-Đổi lại, bản JRE không có `jcmd` và `jstack`. Lúc app treo mà cần thread dump thì bạn sẽ nhớ tới chúng, nên quyết định chuyện này trước khi deploy.
+Đổi lại, bản JRE không có `jcmd` và `jstack`. App treo mà cần thread dump thì không có sẵn công cụ để lấy, nên hãy chọn image trước khi deploy.
 
 ## Câu hỏi nối tiếp
 

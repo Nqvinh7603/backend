@@ -40,13 +40,13 @@ flowchart TD
 2. To replace the list, `clear()` + `addAll()`; don't assign a new one.
 3. Cascade is Hibernate's work; the database doesn't know about it.
 
-## 1. The customer drops an item, the row stays
+## 1. `CascadeType.ALL` doesn't delete a child removed from the list
 
 The code calls `order.getItems().remove(item)` and commits without an error. Look in the database and the item's row is still there, because `items` only has `CascadeType.ALL`. `ALL` does include REMOVE, but REMOVE waits until the `order` itself is deleted.
 
 Add `orphanRemoval = true` and at flush Hibernate sees that the item left the list and sends a `DELETE`. For `em.remove(order)` the two behave the same: the items go too.
 
-## 2. Assigning a new list fails at flush
+## 2. Replace the child list with `clear()` and `addAll()`
 
 An edit form sends back a new list of items, and the natural thing to write is `order.setItems(newItems)`. With `orphanRemoval`, Hibernate throws "collection was no longer referenced", because it is tracking the very list it loaded. Keep that list and replace what is inside:
 
@@ -55,13 +55,13 @@ order.getItems().clear();          // do not assign a new list
 order.getItems().addAll(newItems);
 ```
 
-## 3. Delete a student, lose the course
+## 3. Don't put cascade REMOVE on `@ManyToMany`
 
-Put cascade REMOVE on a `@ManyToMany` and deleting one student can take away a course that others are attending. Putting it from child to parent is just as dangerous. `CascadeType.ALL` only fits children that live and die with the parent, such as the lines of an order.
+Put cascade REMOVE on a `@ManyToMany` and deleting one student can take away a course that others are attending. Putting it from child to parent is just as dangerous. `CascadeType.ALL` only fits children that exist only with their parent, such as the lines of an order.
 
-## 4. A parent with 10,000 children
+## 4. Use a bulk delete for a parent with many children
 
-Hibernate sends all 10,000 `DELETE` statements. At that size use a single bulk delete, or let `ON DELETE CASCADE` in the database handle it.
+For a parent with 10,000 children, Hibernate sends 10,000 `DELETE` statements. At that size use a single bulk delete, or let `ON DELETE CASCADE` in the database handle it.
 
 ## Follow-up questions
 

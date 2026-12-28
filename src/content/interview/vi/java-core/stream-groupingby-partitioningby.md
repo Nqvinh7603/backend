@@ -40,7 +40,7 @@ flowchart TD
 2. Thêm `counting()` thì mỗi nhóm thành một số.
 3. `partitioningBy` luôn có đủ `true` và `false`.
 
-## 1. 15 đơn hàng, 12 đã trả tiền và 3 mới tạo
+## 1. Đếm theo nhóm với `groupingBy` và `counting`
 
 Dòng đầu trong code trả về hai list, một cho `PAID`, một cho `NEW`. Màn hình thống kê chỉ cần con số, nên dòng sau thêm `counting()` làm downstream collector và list của mỗi nhóm được thay bằng một `Long`.
 
@@ -53,9 +53,9 @@ Map<Status, Long> counts = orders.stream()
 
 Muốn lấy tên khách của từng nhóm thì thay bằng `mapping(Order::customerName, toSet())`. Cần key theo thứ tự thì chèn `TreeMap::new` vào giữa: `groupingBy(Order::status, TreeMap::new, counting())`.
 
-## 2. Hôm không có user nào bị khoá
+## 2. `partitioningBy` luôn có đủ key `true` và `false`
 
-Mọi user đều active. Với `groupingBy(User::isActive)`, map chỉ có key `true`, và `get(false)` trả `null`. Với `partitioningBy` thì key `false` vẫn có, kèm một list rỗng.
+Giả sử mọi user đều active. Với `groupingBy(User::isActive)`, map chỉ có key `true`, và `get(false)` trả `null`. Với `partitioningBy` thì key `false` vẫn có, kèm một list rỗng.
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
@@ -64,7 +64,7 @@ parts.get(false); // không bao giờ null
 
 Điều kiện đúng/sai thì cứ chọn `partitioningBy`, khỏi phải kiểm `null`.
 
-## 3. Báo cáo bị mất một dòng trạng thái
+## 3. Dùng `filtering` để không mất nhóm rỗng
 
 Bạn `filter` các đơn trên 1000 rồi mới nhóm. Trạng thái nào không có đơn lớn sẽ biến mất khỏi map, và báo cáo thiếu một dòng. Muốn giữ lại thì lọc bên trong nhóm: `groupingBy(k, filtering(p, toList()))`, có từ Java 9.
 

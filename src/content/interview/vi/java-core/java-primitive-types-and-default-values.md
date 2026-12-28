@@ -40,9 +40,9 @@ flowchart TD
 2. Field mặc định `0`, `false`, `null`.
 3. ID dùng `long`: `int` tràn ở khoảng 2,1 tỉ.
 
-## 1. `variable x might not have been initialized`
+## 1. Biến cục bộ phải gán trước khi đọc
 
-`javac` báo câu này ở dòng cuối của đoạn dưới, trong khi hai mảng phía trên chưa ai gán gì mà vẫn có giá trị.
+`javac` báo `variable x might not have been initialized` ở dòng cuối của đoạn dưới, trong khi hai mảng phía trên chưa ai gán gì mà vẫn có giá trị.
 
 ```java
 int[] a = new int[3];      // [0, 0, 0]
@@ -53,7 +53,7 @@ System.out.println(x);      // lỗi biên dịch: chưa gán
 
 Khi cấp phát object hay mảng, JVM xoá vùng nhớ đó về 0. Số đọc ra `0`, `boolean` ra `false`, tham chiếu ra `null`. Biến cục bộ không được dọn sẵn như vậy, nên compiler bắt bạn gán trước khi đọc.
 
-## 2. Tám kiểu và kích thước
+## 2. Tám primitive type và kích thước
 
 | Kiểu | Kích thước | Ghi chú |
 |---|---|---|

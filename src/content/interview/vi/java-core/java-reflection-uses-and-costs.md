@@ -41,7 +41,7 @@ flowchart TD
 2. Tìm method tốn nhất; tìm một lần rồi lưu.
 3. Code nghiệp vụ không nên dùng.
 
-## 1. Spring chưa từng thấy `OrderService` của bạn
+## 1. Spring tạo object và gọi method bằng reflection
 
 Lúc Spring được biên dịch, class của bạn chưa tồn tại, nên nó không thể viết sẵn `new OrderService()`. Nó có tên class dạng chuỗi, rồi từ đó lần ra constructor, method và field:
 
@@ -56,11 +56,11 @@ f.setAccessible(true); // vượt qua private
 
 Hibernate đổ dữ liệu vào entity, Jackson dựng object từ JSON, JUnit tìm method có `@Test` cũng bằng cách này.
 
-## 2. Giữ lại `Method` đã tìm được
+## 2. Cache `Method` để giảm chi phí lookup
 
 Phần đắt là `getMethod`: mỗi lần gọi, JVM lại dò danh sách method, so tên và kiểu tham số. Code chạy trong từng request thì tìm một lần lúc khởi động, cất `Method` vào field `static final` hoặc một map. Khi JIT đã tối ưu xong, `invoke` chỉ còn chậm hơn gọi thẳng vài lần, nên đừng tin con số "chậm gấp 100".
 
-## 3. Đổi tên `place`, code vẫn biên dịch
+## 3. Reflection làm mất kiểm tra lúc biên dịch
 
 `"place"` chỉ là một chuỗi. Đổi tên method thành `placeOrder`, compiler không báo gì, tới lúc chạy mới ném `NoSuchMethodException`. Build native bằng GraalVM cũng vướng, vì class nào dùng qua reflection phải khai báo trước. Đó là lý do Spring AOT và Quarkus chuyển sang sinh code lúc build.
 

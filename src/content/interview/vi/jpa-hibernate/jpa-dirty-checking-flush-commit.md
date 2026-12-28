@@ -39,7 +39,7 @@ flowchart TD
 2. Flush xong vẫn rollback được, commit rồi thì không.
 3. Chỉ đọc thì dùng `readOnly` cho nhẹ.
 
-## 1. Log có `UPDATE` dù code không gọi `save()`
+## 1. Hibernate tự sinh `UPDATE` dù không gọi `save()`
 
 Bật log SQL rồi gọi `rename`, bạn thấy một câu `SELECT`, sau đó là một câu `UPDATE`. Lúc `findById` chạy, Hibernate giữ thêm một bản chụp các giá trị vừa đọc. `setName` chỉ đổi object trong bộ nhớ. Tới lúc flush, Hibernate so hai bên, thấy `name` khác thì sinh `UPDATE`.
 
@@ -51,13 +51,13 @@ public void rename(Long id, String name) {
 }
 ```
 
-## 2. `UPDATE` đã gửi mà chỗ khác chưa thấy
+## 2. Flush gửi SQL, commit mới lưu hẳn
 
-Flush đưa SQL xuống database nhưng transaction còn mở. Request khác đọc user đó vẫn thấy tên cũ, và nếu code phía sau ném exception thì tất cả được rollback. Commit xong thì người khác mới thấy tên mới, và hết đường lùi.
+Flush đưa SQL xuống database nhưng transaction còn mở. Request khác đọc user đó vẫn thấy tên cũ, và nếu code phía sau ném exception thì tất cả được rollback. Commit xong thì người khác mới thấy tên mới, và không rollback được nữa.
 
 Bình thường bạn không cần gọi `flush()`. Hibernate tự flush trước commit, và trước một query đọc bảng đang có thay đổi, để kết quả không bị cũ. Vì vậy lỗi trùng unique hay hiện ra ở dòng query hoặc cuối method, cách xa dòng setter gây ra nó.
 
-## 3. Trang danh sách không cần bản chụp
+## 3. Bỏ dirty checking bằng `readOnly` khi chỉ đọc
 
 Trang chỉ hiển thị mà load 1.000 entity là Hibernate giữ thêm 1.000 bản chụp rồi so lại từng cái. Đặt `@Transactional(readOnly = true)` để bỏ cả hai việc đó. Chỉ cần vài cột thì trả DTO projection còn nhẹ hơn. Bảng tra cứu không bao giờ sửa thì gắn `@Immutable` lên entity.
 

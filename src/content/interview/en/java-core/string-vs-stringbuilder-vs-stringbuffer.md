@@ -40,7 +40,7 @@ flowchart TD
 2. For many appends use `StringBuilder`.
 3. `a + b + c` on one line is already optimized.
 
-## 1. Pass 10,000 copies 9,999 old lines
+## 1. Why `s += item` in a loop is O(n²)
 
 A `String` can't grow, so `s += item` has to create a new one and copy all the old text across. With 10,000 lines of 10 characters each, the passes add up to about 500 million characters copied, for a final string of 100,000.
 
@@ -54,15 +54,15 @@ String joined = String.join(",", items);      // simplest when you need a separa
 
 Double the number of lines and the copying goes up four times, which is O(n²).
 
-## 2. The spare room inside `StringBuilder`
+## 2. How `StringBuilder` grows its internal array
 
-It keeps an array longer than the text it holds. `append` writes into the free space and leaves the old text alone. When space runs out it allocates an array about twice the size and copies once, so each `append` stays cheap on average.
+`StringBuilder` keeps an array longer than the text it holds. `append` writes into the free space and leaves the old text alone. When space runs out it allocates an array about twice the size and copies once, so each `append` stays cheap on average.
 
 If you know the length, give it up front, as in `new StringBuilder(100_000)`, and it never has to grow.
 
-## 3. `StringBuffer` in old code
+## 3. Why `StringBuffer` is rarely needed
 
-All of its methods are `synchronized`. But a string is usually built inside one method, in a local variable no other thread can see, so the lock is wasted. When you find one in old code you can switch it to `StringBuilder`, provided the variable isn't shared between threads.
+All `StringBuffer` methods are `synchronized`. But a string is usually built inside one method, in a local variable no other thread can see, so the lock is wasted. When you find one in old code you can switch it to `StringBuilder`, provided the variable isn't shared between threads.
 
 ## Follow-up questions
 

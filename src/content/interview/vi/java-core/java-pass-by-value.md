@@ -39,7 +39,7 @@ flowchart TD
 2. Gán tham số sang object khác: caller không thấy.
 3. Vì vậy không viết được hàm `swap(a, b)`.
 
-## 1. Hai method, một list, hai kết quả
+## 1. Sửa object khác với gán lại tham số
 
 `mutate` thêm được `"x"` vào `names`. `reassign` nhận đúng list đó, gán hẳn một list mới, vậy mà `names` không đổi.
 
@@ -53,13 +53,13 @@ reassign(names);  // vẫn [x]
 
 Phỏng vấn thì viết đoạn này ra giấy là đủ chứng minh. Nếu Java truyền tham chiếu, dòng cuối phải cho list rỗng.
 
-## 2. `names` và `l` cùng giữ một địa chỉ
+## 2. Java copy địa chỉ của object vào tham số
 
 Lúc gọi method, Java chép địa chỉ đang nằm trong `names` sang tham số `l`. Từ đây có hai ô nhớ riêng, cùng trỏ tới một `ArrayList` trên heap.
 
 `l.add("x")` đi theo địa chỉ, sửa đúng cái list mà `names` cũng trỏ tới. Còn `l = new ArrayList<>()` chỉ ghi địa chỉ mới vào ô của `l`. Method chạy xong, ô đó mất, và `names` chưa hề bị đụng tới.
 
-## 3. C++ viết được `swap`, Java thì không
+## 3. Vì sao Java không viết được hàm `swap`
 
 Trong C++, tham số khai `int&` chính là biến của nơi gọi, gán vào nó thì bên ngoài đổi theo. Java không có kiểu tham số như vậy, nên `swap(a, b)` chỉ đổi chỗ hai bản copy rồi bỏ đi. Muốn đưa giá trị mới ra ngoài thì `return` nó và để nơi gọi tự gán.
 
@@ -67,4 +67,4 @@ Trong C++, tham số khai `int&` chính là biến của nơi gọi, gán vào n
 
 - **Truyền `String` rồi "sửa" trong method thì sao?** `String` không sửa được, mọi thay đổi tạo chuỗi mới, nên biến của caller giữ nguyên.
 - **Trả lời gọn trong một câu?** "Java truyền tham trị; với object, giá trị đó là địa chỉ."
-- **Bẫy:** Nhiều người thấy `l.add` có tác dụng liền kết luận object truyền theo tham chiếu. Người phỏng vấn chỉ cần hỏi tiếp về `reassign` là câu đó đổ.
+- **Bẫy:** Nhiều người thấy `l.add` có tác dụng liền kết luận object truyền theo tham chiếu. Người phỏng vấn chỉ cần hỏi tiếp về `reassign` là thấy ngay câu đó sai.

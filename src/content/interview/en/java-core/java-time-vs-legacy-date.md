@@ -39,13 +39,13 @@ flowchart TD
 2. The moment of an event, like `created_at`, uses `Instant`.
 3. A `DateTimeFormatter` can be a shared `static final`.
 
-## 1. A delivery deadline that moved by itself
+## 1. `Date` and `SimpleDateFormat` cause bugs because they are mutable
 
 An order keeps its deadline in a `Date`. The reminder function receives that same object and calls `setTime` to go back one day, and the deadline inside the order moves back too.
 
 `SimpleDateFormat` is harder to track down. Make it `static` and share it between requests, and every so often a wrong date comes out, because threads overwrite each other's internal state. The old API is also easy to misread: January is `0`, and `getYear()` returns the year minus 1900.
 
-## 2. Pick the type from the data you have
+## 2. Choosing a `java.time` type for your data
 
 | Type | Holds | Example |
 |---|---|---|
@@ -54,7 +54,7 @@ An order keeps its deadline in a `Date`. The reminder function receives that sam
 | `LocalDateTime` | date + time, zone unknown | appointment |
 | `Instant` | an absolute moment | `created_at`, logs |
 
-## 3. Adding a month to January 31
+## 3. `plusMonths` when adding a month to January 31
 
 February has no 31st, so `plusMonths` falls back to the last day of the month. The result is a new object, and `d` is still January 31.
 

@@ -40,9 +40,9 @@ flowchart TD
 2. Dùng chung giữa nhiều thread không cần khoá.
 3. Record vẫn phải `List.copyOf` cho list bên trong.
 
-## 1. Đơn hàng tự rỗng sau `items.clear()`
+## 1. Copy list trong constructor bằng `List.copyOf`
 
-Code gọi `new Order("A1", items)`, rồi vài dòng sau `items.clear()` để dùng lại list. Nếu `Order` cất thẳng list nhận được thì đơn vừa tạo cũng rỗng theo. Field `final` không cứu được, vì nó chỉ giữ cho biến trỏ mãi vào list đó.
+Code gọi `new Order("A1", items)`, rồi vài dòng sau `items.clear()` để dùng lại list. Nếu `Order` cất thẳng list nhận được thì đơn vừa tạo cũng rỗng theo. Field `final` không ngăn được, vì nó chỉ giữ cho biến trỏ mãi vào list đó.
 
 ```java
 record Order(String id, List<String> items) {
@@ -52,7 +52,7 @@ record Order(String id, List<String> items) {
 
 Compact constructor này chép list trước khi gán vào field, nên từ đó `Order` không dính gì tới list của nơi gọi. Bỏ dòng ấy đi thì record chỉ immutable ở lớp ngoài (shallow). Xem thêm [Record khác class thế nào](https://steelreed.com/interview/java-core/java-record-vs-class/).
 
-## 2. Viết bằng class thường
+## 2. Viết class immutable không dùng record
 
 Record lo sẵn ba dòng đầu, class thường thì tự làm cả năm:
 
@@ -62,9 +62,9 @@ Record lo sẵn ba dòng đầu, class thường thì tự làm cả năm:
 - Copy field sửa được, cả lúc nhận vào lẫn lúc trả ra.
 - Method "sửa" trả về object mới.
 
-## 3. `unmodifiableList` vẫn đổi theo list gốc
+## 3. `List.copyOf` khác `Collections.unmodifiableList` thế nào
 
-`Collections.unmodifiableList(items)` chặn người cầm nó gọi `add`, nhưng bên dưới vẫn là list cũ. Ai giữ `items` thêm một món thì nó cũng dài ra một món. `List.copyOf` chép sang list riêng nên trong constructor hãy dùng nó. Nhớ là nó ném `NullPointerException` khi có phần tử `null`.
+`Collections.unmodifiableList(items)` chặn người cầm nó gọi `add`, nhưng bên dưới vẫn là list cũ. Ai giữ `items` thêm một phần tử thì nó cũng dài ra một phần tử. `List.copyOf` chép sang list riêng nên trong constructor hãy dùng nó. Nhớ là nó ném `NullPointerException` khi có phần tử `null`.
 
 ## Câu hỏi nối tiếp
 

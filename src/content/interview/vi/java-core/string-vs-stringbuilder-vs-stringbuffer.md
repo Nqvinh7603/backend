@@ -40,7 +40,7 @@ flowchart TD
 2. Nối nhiều lần thì dùng `StringBuilder`.
 3. `a + b + c` trong một dòng đã được tối ưu sẵn.
 
-## 1. Lượt thứ 10.000 chép lại 9.999 dòng cũ
+## 1. Vì sao `s += item` trong vòng lặp là O(n²)
 
 `String` không nới ra được, nên `s += item` phải tạo chuỗi mới rồi chép toàn bộ phần cũ sang. Với 10.000 dòng, mỗi dòng 10 ký tự, cộng hết các lượt là khoảng 500 triệu ký tự bị chép lại, để ra một chuỗi dài 100.000.
 
@@ -54,15 +54,15 @@ String joined = String.join(",", items);      // gọn nhất khi cần dấu ph
 
 Tăng số dòng gấp đôi thì phần chép tăng gấp bốn, đó là O(n²).
 
-## 2. Chỗ trống bên trong `StringBuilder`
+## 2. `StringBuilder` nới mảng bên trong như thế nào
 
-Nó giữ một mảng dài hơn phần chữ đang có. `append` ghi tiếp vào chỗ trống, không đụng tới phần cũ. Hết chỗ thì cấp mảng khoảng gấp đôi và chép sang một lần, nên tính trung bình mỗi lần `append` vẫn rẻ.
+`StringBuilder` giữ một mảng dài hơn phần chữ đang có. `append` ghi tiếp vào chỗ trống, không đụng tới phần cũ. Hết chỗ thì cấp mảng khoảng gấp đôi và chép sang một lần, nên tính trung bình mỗi lần `append` vẫn rẻ.
 
 Biết trước độ dài thì khai luôn, ví dụ `new StringBuilder(100_000)`, để khỏi phải nới.
 
-## 3. `StringBuffer` trong code cũ
+## 3. Vì sao `StringBuffer` hiếm khi cần
 
-Mọi method của nó đều `synchronized`. Nhưng chuỗi thường được dựng trong một method, bằng một biến cục bộ, không thread nào khác thấy, nên khoá đó thừa. Gặp trong code cũ thì đổi sang `StringBuilder` được, miễn là biến không bị chia sẻ giữa các thread.
+Mọi method của `StringBuffer` đều `synchronized`. Nhưng chuỗi thường được dựng trong một method, bằng một biến cục bộ, không thread nào khác thấy, nên khoá đó thừa. Gặp trong code cũ thì đổi sang `StringBuilder` được, miễn là biến không bị chia sẻ giữa các thread.
 
 ## Câu hỏi nối tiếp
 

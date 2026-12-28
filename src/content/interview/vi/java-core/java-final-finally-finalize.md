@@ -38,7 +38,7 @@ Ba từ này chỉ giống nhau cái tên. `final` khoá biến, `finally` là k
 2. `finally` chạy cả khi `try` có `return`.
 3. Đừng `return` trong `finally`: nó nuốt lỗi gốc.
 
-## 1. Gán lại thì không, `add` thì được
+## 1. `final` khoá tham chiếu, không khoá nội dung
 
 Dòng `items = new ArrayList<>()` ở dưới bị `javac` chặn, còn `items.add("a")` ngay trên nó chạy bình thường. `final` chỉ giữ cho `items` trỏ mãi vào một list, còn list chứa gì thì nó không quản.
 
@@ -50,7 +50,7 @@ items = new ArrayList<>();   // lỗi biên dịch
 
 Đặt ở method, `final` cấm lớp con override. Đặt ở class thì không ai kế thừa được, như `String`.
 
-## 2. `f()` trả 2, số 1 biến mất
+## 2. `return` trong `finally` ghi đè `return` của `try`
 
 `return 1` đã tính xong giá trị, nhưng `finally` phải chạy trước khi method thoát. Ở đây `finally` lại có `return` của riêng nó, nên 2 đè lên 1.
 
@@ -63,7 +63,7 @@ int f() {
 
 Nếu `try` ném exception thì exception cũng mất y như vậy, không còn stack trace để xem. `finally` chỉ bị bỏ qua khi gọi `System.exit()`, JVM bị kill, hoặc `try` treo mãi.
 
-## 3. Đóng file thì đừng trông vào `finalize`
+## 3. Dùng try-with-resources thay cho `finalize`
 
 Không ai biết GC gọi `finalize()` lúc nào, và trong lúc chờ thì file vẫn mở. Nó còn làm GC chậm đi, nên Java 18 (JEP 421) đánh dấu sẽ xoá. Hãy dùng try-with-resources, ra khỏi khối là đóng ngay.
 

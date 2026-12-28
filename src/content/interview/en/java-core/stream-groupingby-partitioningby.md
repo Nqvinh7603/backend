@@ -40,7 +40,7 @@ flowchart TD
 2. Add `counting()` and each group becomes a number.
 3. `partitioningBy` always has both `true` and `false`.
 
-## 1. 15 orders, 12 paid and 3 new
+## 1. Counting per group with `groupingBy` and `counting`
 
 The first statement returns two lists, one for `PAID` and one for `NEW`. A dashboard only needs the numbers, so the second adds `counting()` as the downstream collector, and each group's list is replaced by a `Long`.
 
@@ -53,9 +53,9 @@ Map<Status, Long> counts = orders.stream()
 
 To get the customer names in each group, swap in `mapping(Order::customerName, toSet())`. For sorted keys, put `TreeMap::new` in the middle: `groupingBy(Order::status, TreeMap::new, counting())`.
 
-## 2. The day no user is locked
+## 2. `partitioningBy` always has both `true` and `false`
 
-Every user is active. With `groupingBy(User::isActive)` the map has only the key `true`, and `get(false)` returns `null`. With `partitioningBy` the key `false` is still there, holding an empty list.
+Suppose every user is active. With `groupingBy(User::isActive)` the map has only the key `true`, and `get(false)` returns `null`. With `partitioningBy` the key `false` is still there, holding an empty list.
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
@@ -64,7 +64,7 @@ parts.get(false); // never null
 
 For a yes/no condition choose `partitioningBy` and skip the `null` check.
 
-## 3. A status goes missing from the report
+## 3. Use `filtering` to keep empty groups
 
 You `filter` for orders above 1000 and then group. Any status without a large order disappears from the map, and the report is one row short. To keep it, filter inside the group: `groupingBy(k, filtering(p, toList()))`, available since Java 9.
 

@@ -39,9 +39,9 @@ flowchart TD
 2. `SEQUENCE` mặc định lấy sẵn 50 id một lần.
 3. `AUTO` trên MySQL giả lập sequence bằng bảng, chậm.
 
-## 1. Lưu một `User` mới vào PostgreSQL
+## 1. `SEQUENCE` lấy id trước khi `INSERT`
 
-Bạn tạo `User` với `id` là `null` rồi gọi `persist`. Hibernate hỏi sequence lấy số, gán vào `id`, và để tới lúc flush mới gửi `INSERT`.
+Trên PostgreSQL, bạn tạo `User` với `id` là `null` rồi gọi `persist`. Hibernate hỏi sequence lấy số, gán vào `id`, và để tới lúc flush mới gửi `INSERT`.
 
 ```java
 @Entity @Table(name = "users")
@@ -55,7 +55,7 @@ public class User {
 
 Vì mỗi lần hỏi được 50 id, lưu 1.000 user chỉ tốn khoảng 20 lần hỏi, và các câu `INSERT` gom thành batch được.
 
-## 2. Bốn cách sinh id
+## 2. So sánh `IDENTITY`, `SEQUENCE`, `UUID` và `AUTO`
 
 | Cách | Sinh ở đâu | Lưu ý |
 |---|---|---|
@@ -66,9 +66,9 @@ Vì mỗi lần hỏi được 50 id, lưu 1.000 user chỉ tốn khoảng 20 l�
 
 Dòng `AUTO` hay làm người ta bất ngờ. MySQL không có sequence, nên Hibernate 6 trở lên tạo một bảng đếm và mọi lượt xin id phải tranh nhau một dòng. Ghi rõ `IDENTITY` để dùng `AUTO_INCREMENT`.
 
-## 3. Restart app xong, id nhảy cách quãng
+## 3. Vì sao id từ sequence bị nhảy số
 
-App lấy sẵn 50 id, mới dùng 2 thì restart, 48 số còn lại bỏ luôn. Transaction rollback cũng làm mất số đã lấy. Chuyện này vô hại, vì id chỉ cần không trùng.
+App lấy sẵn 50 id, mới dùng 2 mà restart thì 48 số còn lại bỏ luôn. Transaction rollback cũng làm mất số đã lấy. Chuyện này vô hại, vì id chỉ cần không trùng.
 
 ## Câu hỏi nối tiếp
 
