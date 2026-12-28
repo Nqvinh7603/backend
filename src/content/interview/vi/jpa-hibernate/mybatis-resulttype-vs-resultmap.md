@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`resultType`** tự map cột vào field **theo tên**, hợp kết quả phẳng. **`resultMap`** là mapping **khai báo tay**, dùng khi tên lệch hoặc dựng **danh sách con** từ JOIN.
+`resultType` tự map cột vào field theo tên, hợp với kết quả phẳng. `resultMap` là mapping khai tay, dùng khi tên lệch hoặc cần dựng danh sách con từ JOIN.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Dựng `List` con từ JOIN thì cần `resultMap`.
 3. `<id>` quyết định cách gộp các dòng JOIN.
 
-## 1. Khi nào `resultType` là đủ?
+## 1. API trả `userName: null` dù DB có dữ liệu
 
-Giống điền form theo đúng tên ô: tên cột khớp tên field thì tự vào.
+Cột tên `user_name`, field tên `userName`. `resultType` so tên, thấy không khớp thì bỏ qua, field ở lại `null` và không có lỗi hay cảnh báo nào. Một cờ cấu hình sửa được cho cả app:
 
 ```yaml
 mybatis:
@@ -50,9 +50,11 @@ mybatis:
     map-underscore-to-camel-case: true   # user_name → userName
 ```
 
-Không bật cờ này và không đặt alias thì field nhận `null` mà **không báo lỗi**.
+Tên khác hẳn nhau thì đặt alias trong câu SQL. Kết quả phẳng mà đã khớp tên thì cứ dùng `resultType`, khỏi viết thêm XML.
 
-## 2. Map danh sách con từ JOIN thế nào?
+## 2. Ba dòng JOIN thành một `User` có ba đơn
+
+User có ba đơn thì câu JOIN trả ba dòng, dòng nào cũng lặp lại user đó. `resultType` sẽ cho ba object rời. Muốn gộp lại thì khai:
 
 ```xml
 <resultMap id="UserWithOrders" type="User">
@@ -63,16 +65,16 @@ Không bật cờ này và không đặt alias thì field nhận `null` mà **kh
 </resultMap>
 ```
 
-JOIN trả nhiều dòng cho một user; `<id>` giúp MyBatis gộp thành một `User` có `List<Order>`. Quan hệ nhiều-một thì dùng `<association>`. Có mapping lồng thì cột khác không tự map: khai `<result>` hoặc đặt `autoMapping="true"`.
+Các dòng cùng `user_id` được gộp vào một `User`, mỗi `order_id` thêm một phần tử vào `orders`. Chiều ngược lại, một đơn thuộc một user, thì dùng `<association>`.
 
-## 3. Hay sai ở đâu?
+Khi có mapping lồng nhau, MyBatis thôi tự map các cột còn lại. Khai từng `<result>`, hoặc đặt `autoMapping="true"`.
 
-- Thiếu `<id>`: MyBatis phải so mọi cột, chậm và dễ gộp sai.
-- Hai bảng trùng tên cột (`id`, `name`): phải đặt alias, nếu không cả hai object đều nhận giá trị của bảng đầu (JDBC trả cột đầu tiên trùng tên).
-- Sửa schema quên sửa mapping: không lỗi lúc biên dịch, cần test với DB thật.
+## 3. Hai bảng cùng có cột `id`
+
+JDBC gặp hai cột trùng tên thì trả cột đầu tiên, nên `Order` nhận luôn id của `User`. Đặt alias `user_id`, `order_id` như trên là hết. Cũng đừng bỏ thẻ `<id>`: thiếu nó MyBatis phải so mọi cột đã map, vừa chậm vừa dễ gộp nhầm.
 
 ## Câu hỏi nối tiếp
 
 - **Map vào Java `record` được không?** Được, qua `<constructor>` trong `resultMap`.
 - **JOIN có collection kèm `LIMIT` thì sao?** `LIMIT` đếm theo dòng JOIN; phân trang id cha trước.
-- **Bẫy:** "Field `null` là do DB không có dữ liệu." Rất hay là do tên cột không khớp field.
+- **Bẫy:** Đổi tên cột trong DB mà quên mapping thì code vẫn biên dịch, app vẫn chạy, chỉ có field thành `null`. Cần test chạy với DB thật.

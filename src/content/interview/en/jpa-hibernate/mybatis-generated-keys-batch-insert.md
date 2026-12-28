@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Turn on **`useGeneratedKeys`** + **`keyProperty`**: MyBatis sets the new id on the object you inserted. For many rows use **`ExecutorType.BATCH`** in chunks, or a multi-VALUES `<foreach>` with small chunks.
+Turn on `useGeneratedKeys` and `keyProperty`, and MyBatis sets the new id on the object you inserted. For many rows use `ExecutorType.BATCH` in chunks, or `<foreach>` with small chunks.
 
 | Approach | 10,000 rows | Limit |
 | --- | --- | --- |
@@ -34,13 +34,13 @@ Turn on **`useGeneratedKeys`** + **`keyProperty`**: MyBatis sets the new id on t
 
 **3 points to say:**
 
-1. The new id lands in the object's field, not the return value.
+1. The new id lands in a field of the inserted object.
 2. BATCH queues statements and sends them in chunks.
-3. Always chunk at 500–1,000 rows.
+3. Always chunk at 500 to 1,000 rows.
 
-## 1. How do you get the generated id?
+## 1. The new id is on the object you passed in
 
-Like taking a ticket at the bank: the machine prints the number and you hold it right away.
+After saving a user, the next step is often a profile row that points to that user's id. The DB generates the id, so MyBatis has to bring it back:
 
 ```java
 @Insert("INSERT INTO users(name) VALUES (#{name})")
@@ -48,24 +48,22 @@ Like taking a ticket at the bank: the machine prints the number and you hold it 
 int insert(User u);   // returns 1; u.getId() = 42
 ```
 
-On Oracle with a sequence, use `<selectKey>` to read the sequence before the insert.
+The returned 1 is the number of rows written. Read the 42 from `u.getId()`; no extra `SELECT` is needed. On Oracle with a sequence, use `<selectKey>` to read the sequence before the insert.
 
-## 2. Why does a `<foreach>` of 50,000 rows fail?
+## 2. 50,000 rows in one `<foreach>`
 
-- PostgreSQL accepts at most 65,535 parameters per statement: 50,000 rows × 3 columns is 150,000.
-- MySQL limits the packet size (`max_allowed_packet`).
-- The longer the statement, the longer the DB takes to parse it.
+PostgreSQL accepts at most 65,535 parameters per statement. With 3 columns, 50,000 rows need 150,000, so the statement is rejected. On MySQL you hit the packet size instead (`max_allowed_packet`).
 
-Chunks of 500–1,000 rows are safe for both approaches.
+Chunks of 1,000 rows bring that down to 3,000 parameters per statement. That is enough for a few thousand rows; beyond that prefer BATCH, where the SQL stays short.
 
-## 3. What are the BATCH traps?
+## 3. BATCH sends nothing until you flush
 
-- Nothing is sent until `flushStatements()` or commit, so errors surface late.
-- MySQL needs `rewriteBatchedStatements=true`, or it still sends one statement at a time.
-- A session opened by hand with `openSession(BATCH)` is not synchronized by Spring: you must `flushStatements()` and close it yourself, or queued statements are lost; use a `SqlSessionTemplate` with BATCH.
+Calling `insert` in BATCH mode only puts the statement in a queue. It leaves on `flushStatements()` or commit, so a duplicate key error also appears there, far from the line that caused it.
+
+On MySQL, add `rewriteBatchedStatements=true` to the URL, or the driver still sends one statement at a time. In Spring, declare a `SqlSessionTemplate` of type BATCH. If you call `openSession(BATCH)` yourself and forget to flush, whatever is still queued is lost.
 
 ## Follow-up questions
 
 - **Ids from a `<foreach>` insert?** MySQL and PostgreSQL can return many ids; check with your driver.
-- **A chunk fails halfway?** Roll back the whole transaction and rerun, or write failed chunks to a separate table.
-- **Trap:** "The return value of `insert` is the new id." It is the number of affected rows.
+- **A chunk fails halfway?** Roll back the whole transaction and rerun.
+- **Trap:** `long id = mapper.insert(u)` compiles just fine, and every profile you save afterwards points to user number 1.

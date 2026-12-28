@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**TypeHandler** là bộ chuyển đổi giữa kiểu Java và kiểu cột DB. MyBatis có sẵn cho kiểu thường; enum mã riêng, JSON, mảng thì tự viết.
+TypeHandler đổi qua lại giữa kiểu Java và kiểu cột DB. MyBatis có sẵn cho kiểu thường và enum; enum dùng mã riêng, JSON hay mảng thì tự viết.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,15 @@ flowchart TD
 2. Không lưu ordinal: thêm hằng là hỏng dữ liệu cũ.
 3. JSON cần handler riêng dùng Jackson.
 
-## 1. Enum nên lưu thế nào?
+## 1. Thêm `PENDING` lên đầu enum, đơn cũ đổi trạng thái
 
-Giống mã sân bay: "SGN" không đổi dù danh sách sân bay đổi thứ tự.
+`EnumOrdinalTypeHandler` lưu vị trí của hằng, `ACTIVE` đứng đầu thì thành số 0. Có người chèn `PENDING` lên trước, và từ bản deploy đó mọi số 0 cũ đọc ra `PENDING`. App không báo lỗi gì.
 
-| Cách | Lưu | Rủi ro |
-| --- | --- | --- |
-| `EnumTypeHandler` (mặc định) | `"ACTIVE"` | đổi tên hằng là hỏng |
-| `EnumOrdinalTypeHandler` | `0` | chèn hoặc đổi thứ tự là hỏng |
-| Handler tự viết | mã cố định `"A"` | an toàn nhất |
+`EnumTypeHandler` mặc định lưu chữ `"ACTIVE"` nên đổi thứ tự thoải mái, chỉ hỏng khi đổi tên hằng. Với đa số bảng, để mặc định là đủ. Khi DB dùng chung với hệ thống khác hoặc tên hằng hay đổi, viết handler lưu mã cố định như `"A"`.
 
-## 2. Viết handler cho cột JSON thế nào?
+## 2. Cột `address` chứa JSON
 
-Kế thừa `BaseTypeHandler<T>`, ghi bằng `writeValueAsString`, đọc bằng `readValue`:
+Kế thừa `BaseTypeHandler<Address>`. Lúc ghi thì đổi object thành chuỗi, lúc đọc thì làm ngược lại:
 
 ```java
 public void setNonNullParameter(PreparedStatement ps, int i, Address a, JdbcType t) throws SQLException {
@@ -63,15 +59,16 @@ public Address getNullableResult(ResultSet rs, String col) throws SQLException {
 }
 ```
 
-PostgreSQL `jsonb` cần `ps.setObject(i, json, Types.OTHER)`.
+`toJson` và `fromJson` gọi `writeValueAsString` và `readValue` của Jackson. Còn hai bản `getNullableResult` nữa, đọc theo số thứ tự cột và từ `CallableStatement`, viết tương tự.
 
-## 3. Đăng ký handler ở đâu?
+Cột `jsonb` của PostgreSQL không nhận `setString`, phải dùng `ps.setObject(i, json, Types.OTHER)`.
 
-- Toàn app: `mybatis.type-handlers-package: com.shop.handler`.
-- Một cột: `#{address, typeHandler=com.shop.AddressHandler}` hoặc trong `<result>` của `resultMap`.
+## 3. Cho MyBatis biết handler ở đâu
+
+Khai `mybatis.type-handlers-package: com.shop.handler` thì mọi field kiểu `Address` trong app đều dùng nó. Chỉ một cột cần thì ghi tại chỗ: `#{address, typeHandler=com.shop.AddressHandler}` khi ghi, và `typeHandler` trên `<result>` của `resultMap` khi đọc.
 
 ## Câu hỏi nối tiếp
 
 - **Handler có lo `null` không?** `BaseTypeHandler` lo `null`; bạn chỉ viết phần khác `null`.
-- **Exception của Jackson?** Bọc vào `SQLException` để lỗi hiện rõ cột nào.
-- **Bẫy:** "Ordinal tiết kiệm chỗ nên tốt hơn." Tiết kiệm vài byte, đổi lấy dữ liệu đọc sai.
+- **Exception của Jackson?** Jackson 3 (Spring Boot 4) ném unchecked, `BaseTypeHandler` tự báo kèm tên cột. Jackson 2 ném checked, phải bọc vào `SQLException`.
+- **Bẫy:** Chọn ordinal để tiết kiệm vài byte mỗi dòng. Khi thứ tự enum đổi, dữ liệu sai mà không có log nào báo.

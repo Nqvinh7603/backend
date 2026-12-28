@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Returning a `List` puts all 2 million objects on the heap. Use a **`Cursor`** (reads gradually), set **`fetchSize`**, and keep a transaction open while reading.
+Returning a `List` puts all 2 million objects on the heap. Use a `Cursor` to read gradually, set `fetchSize`, and keep a transaction open until the read is done.
 
 | Approach | Memory | Note |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ Returning a `List` puts all 2 million objects on the heap. Use a **`Cursor`** (r
 2. `fetchSize` sets how many rows the driver pulls per trip.
 3. PostgreSQL and MySQL each need specific settings to truly stream.
 
-## 1. How do you use a Cursor?
+## 1. Writing each row as it is read
 
-Like reading a book page by page instead of photocopying it whole.
+The export job calls a mapper that returns `List<Order>`. The heap climbs and ends in an `OutOfMemoryError` before the CSV has a single line. With a `Cursor`, each row is written to the file and then dropped:
 
 ```java
 @Transactional(readOnly = true)
@@ -51,23 +51,20 @@ public void export(Writer out) {
 }
 ```
 
-## 2. Why can it still run out of memory with a Cursor?
+Keep the `@Transactional`. Without it the session closes as soon as the mapper returns, the cursor closes with it, and the `forEach` fails.
 
-The driver may still pull the whole result first:
+## 2. The driver still pulls everything first
 
-- **PostgreSQL**: streams only inside a transaction (`autoCommit=false`) with `fetchSize > 0`, for example 1,000.
-- **MySQL**: needs `fetchSize = Integer.MIN_VALUE`, or `useCursorFetch=true` with a positive `fetchSize`.
+If the heap fills up even with a `Cursor`, look at the driver. PostgreSQL's streams only inside a transaction (`autoCommit=false`) with `fetchSize > 0`. MySQL needs `fetchSize = Integer.MIN_VALUE`, or `useCursorFetch=true` in the URL plus a positive `fetchSize`. Set it on the statement: `@Options(fetchSize = 1000)`.
 
-Set it on the statement: `@Options(fetchSize = 1000)`.
+## 3. Split into chunks when the export takes tens of minutes
 
-## 3. When do you pick keyset over a Cursor?
+A cursor holds one connection and one transaction for the whole read. On PostgreSQL a long transaction also stops vacuum from removing old row versions, so tables bloat.
 
-- The export runs for tens of minutes: a cursor holds a connection and a transaction the whole time.
-- A long transaction stops PostgreSQL from cleaning up old row versions, so tables bloat.
-- Keyset reads chunks of 5,000 with `WHERE id > ?`: each chunk is a short query, and after a failure you resume from the last id.
+At that point, read 5,000 rows at a time with `WHERE id > ? ORDER BY id LIMIT 5000`. Two million rows become 400 short queries, and after a failure you resume from the last id. The price: edits made between two chunks can slip in.
 
 ## Follow-up questions
 
 - **Want a callback instead of a loop?** Use a `ResultHandler`: MyBatis calls you once per row.
-- **Returning the file to a user?** Run a background job, write the file to storage, send a link; don't hold an HTTP request for 10 minutes.
-- **Trap:** "A `Cursor` always streams." Without the right `fetchSize` the driver still loads everything.
+- **Returning the file to a user?** Run a background job, write the file to storage and send a link; don't hold an HTTP request for 10 minutes.
+- **Trap:** Switch to `Cursor` but forget `fetchSize`, and the driver still loads everything. It only shows on a big production table.

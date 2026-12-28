@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Annotations** (`@Select`) fit short, fixed statements; **dynamic SQL** (optional conditions) belongs in **XML** with `<where>`, `<if>`, `<foreach>`. Most important: **`#{}` passes parameters safely**, **`${}` pastes the string straight in** and invites SQL injection.
+Use annotations for short, fixed statements and XML for SQL with optional conditions. `#{}` passes a value safely; `${}` pastes the string straight into the SQL, which opens the door to SQL injection.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. `${}` only for column names checked against a whitelist.
 3. `<choose>` picks exactly one branch; several `<if>`s pick every true one.
 
-## 1. How do you write a search with optional conditions?
+## 1. A search screen where either box can be empty
 
-Like a search form: only the boxes the user filled in add a condition.
+If the user only types a name, the SQL must not mention `status`. In `@Select` that means putting a `<script>` tag inside a Java string, which is painful to read, so this belongs in XML:
 
 ```xml
 <where>   <!-- drops the leading AND -->
@@ -52,19 +52,19 @@ Like a search form: only the boxes the user filled in add a condition.
 </where>
 ```
 
-`<foreach>` builds `IN (...)`; an empty list outputs nothing after `IN`, a syntax error, so check it first.
+Leave both boxes empty and `<where>` outputs nothing. A fragment used by several statements goes in `<sql>` and is pulled in with `<include>`.
 
-## 2. How does `#{}` differ from `${}`?
+`<foreach>` builds the list for `IN (...)`. An empty list also outputs nothing, so the SQL stops at `IN` and the DB reports a syntax error. Check for an empty list before calling the mapper.
 
-| | `#{name}` | `${name}` |
-|---|---|---|
-| How it works | a `PreparedStatement` `?` | pastes the raw string |
-| SQL injection | safe | possible |
-| Use for | every value | column and table names |
+## 2. The same string through `#{}` and `${}`
 
-## 3. How do you write a safe dynamic sort?
+With `#{name}`, MyBatis puts a `?` in the SQL and sends the value separately through a `PreparedStatement`. Someone who types `' OR '1'='1` just makes the DB look for a person with that name.
 
-Never paste the column name from the request; map it through a whitelist:
+With `${name}`, that string becomes part of the statement and gets executed. You still need `${}` now and then, because a `?` cannot stand in for a column or table name.
+
+## 3. Sorting by a column the user picks
+
+Don't take the column name from the request and paste it in. Let the request send a keyword and keep the real names in the XML:
 
 ```xml
 ORDER BY <choose>
@@ -73,8 +73,10 @@ ORDER BY <choose>
 </choose>
 ```
 
+Anything unexpected falls into `<otherwise>` and never touches the SQL.
+
 ## Follow-up questions
 
 - **Update only the non-null fields?** Use `<set>` + `<if>`; it drops the trailing comma.
 - **Insert tens of thousands of rows?** Use `ExecutorType.BATCH` with chunks of a few hundred to a few thousand rows.
-- **Trap:** "MyBatis prevents SQL injection by itself." Only with `#{}`; `${}` is string concatenation.
+- **Trap:** Assuming MyBatis takes care of SQL injection for you. A single `ORDER BY ${sort}` fed from the query string is enough to leak data.

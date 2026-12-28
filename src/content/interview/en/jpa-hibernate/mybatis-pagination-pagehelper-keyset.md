@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-MyBatis does not page by itself. Three ways: hand-written **`LIMIT/OFFSET`**, the **PageHelper** plugin that adds `LIMIT` and a `COUNT` query, or **keyset** paging (`WHERE id > ?`) for big tables.
+MyBatis does not page by itself. You write `LIMIT/OFFSET`, or let the PageHelper plugin add `LIMIT` and a `COUNT` query. For big tables use keyset paging (`WHERE id > ?`).
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,29 @@ flowchart TD
 2. PageHelper uses a ThreadLocal: call `startPage` right before the mapper.
 3. `ORDER BY` must use a unique column.
 
-## 1. Why are deep pages slow?
+## 1. Page 5,001 reads 100,020 rows to return 20
 
-Like counting 100,000 sheets of paper before taking 20. `OFFSET 100000` reads and drops 100,000 rows.
+At 20 rows a page, page 5,001 becomes `OFFSET 100000`. The DB has to walk through the first 100,000 rows and throw them away. Keyset paging remembers the last id of the previous page and carries on from there:
 
 ```sql
 SELECT id, name FROM users ORDER BY id LIMIT 20 OFFSET 100000; -- reads 100,020 rows
 SELECT id, name FROM users WHERE id > ? ORDER BY id LIMIT 20;  -- jumps straight in via the index
 ```
 
-## 2. How does PageHelper work?
+The cost of keyset is that you can only move to the next page; there is no jumping to page 37.
 
-- `PageHelper.startPage(page, size)` stores the page in a **ThreadLocal** (a variable private to each thread).
-- The plugin intercepts the next SQL query: it adds `LIMIT` and runs an extra `SELECT COUNT(*)`.
-- After that it clears the ThreadLocal.
+## 2. `startPage` followed by an early return
 
-If no SQL query runs after `startPage`, the page info stays and attaches to some other query.
+`PageHelper.startPage(1, 20)` runs nothing. It puts the page number in a ThreadLocal (a variable private to each thread) and waits. The plugin intercepts the next SQL query on that thread: it runs `SELECT COUNT(*)`, adds `LIMIT`, then clears the ThreadLocal.
 
-## 3. Which one to choose?
+Now slip an `if (!active) return List.of();` between `startPage` and the mapper. No SQL runs, so the page number stays behind. The thread goes back to the pool, a later request picks it up, and that request's query is suddenly cut to 20 rows. So keep `startPage` on the line directly above the mapper call.
 
-| Screen | Approach |
-| --- | --- |
-| Admin page, few pages | PageHelper or `LIMIT/OFFSET` |
-| Infinite scroll, mobile app | keyset |
-| Table with tens of millions of rows | keyset, drop the total page count |
+## 3. Let the screen decide
+
+An admin page needs page numbers and few people go past the first pages, so PageHelper or `LIMIT/OFFSET` is fine. For infinite scroll, a mobile app or a table with tens of millions of rows, choose keyset and drop the total page count.
 
 ## Follow-up questions
 
 - **`COUNT(*)` is slow on a big table?** Show "10,000+", or turn the count off (`startPage(page, size, false)`).
 - **A page with a JOINed collection?** Page the parent table first, then load children with `IN`.
-- **Trap:** "`ORDER BY created_at` is enough." Rows with the same timestamp swap between pages; add `id`.
+- **Trap:** With only `ORDER BY created_at`, rows sharing a timestamp can swap between pages, so users see one row twice and miss another. Add `id` at the end.

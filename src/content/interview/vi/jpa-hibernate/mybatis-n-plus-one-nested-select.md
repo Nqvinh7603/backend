@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-N+1 xảy ra khi `<collection>` dùng **nested select**: lấy N user rồi thêm **một câu mỗi user**. Có phân trang thì dùng **hai câu**: trang cha, rồi con bằng `IN`.
+N+1 xảy ra khi `<collection>` dùng nested select: lấy N user rồi chạy thêm một câu cho mỗi user. Có phân trang thì dùng hai câu: trang cha, rồi con bằng `IN`.
 
 ```mermaid
 flowchart TD
@@ -39,34 +39,35 @@ flowchart TD
 2. JOIN collection không phân trang đúng được.
 3. Phân trang thì dùng hai câu với `IN`.
 
-## 1. N+1 trông thế nào?
+## 1. Log có 101 câu SQL cho 100 user
 
-Giống gọi điện cho từng khách hỏi đơn hàng, thay vì in một danh sách.
+Bật log mapper mức `DEBUG` rồi mở màn danh sách. Câu đầu lấy 100 user, theo sau là 100 câu lấy đơn hàng giống hệt nhau, chỉ khác `user_id`. Thủ phạm là thuộc tính `select` ở dòng này:
 
 ```xml
 <collection property="orders" column="id" select="findOrdersByUserId"/>  <!-- 1 câu / user -->
 ```
 
-100 user thành 101 câu SQL; log mapper mức `DEBUG` sẽ thấy cùng một câu lặp lại.
+MyBatis dựng xong user nào thì gọi `findOrdersByUserId` cho user đó. Trên máy dev có 5 user nên không ai thấy chậm.
 
-## 2. Vì sao JOIN phá phân trang?
+## 2. Gộp thành một câu JOIN thì trang bị thiếu user
 
-`LIMIT 20` đếm theo **dòng JOIN**, không theo user: user đầu có 15 đơn thì trang 1 chỉ còn 2 user. Làm hai bước:
+Danh sách không phân trang thì một câu JOIN là gọn nhất. Thêm `LIMIT 20` vào thì hỏng, vì DB đếm dòng sau khi JOIN. User đầu có 15 đơn, user thứ hai có 5 đơn là đủ 20 dòng, trang 1 chỉ còn 2 user.
+
+Vì vậy cắt trang trên bảng user trước, rồi mới lấy đơn:
 
 ```sql
 SELECT id, name FROM users ORDER BY id LIMIT 20;
 SELECT * FROM orders WHERE user_id IN (/* 20 id ở trên */);
 ```
 
-Rồi gom theo `userId` trong Java: luôn đúng 2 câu.
+Sau đó gom đơn theo `userId` trong Java. Phải viết thêm vài dòng code gom, bù lại trang nào cũng đúng 20 user và chỉ tốn 2 câu.
 
-## 3. Khi nào nested select vẫn ổn?
+## 3. Chỗ nested select dùng được
 
-- Trang chi tiết một bản ghi: 1 + 1 câu.
-- Quan hệ hiếm khi đọc, bật lazy: chỉ chạy khi gọi getter.
+Trang chi tiết một user chỉ tốn 1 + 1 câu, cứ để vậy cho dễ đọc. Quan hệ hiếm khi cần tới thì bật lazy, câu con chỉ chạy khi có người gọi getter. Nhưng nếu vòng lặp gọi getter của từng user thì N+1 quay lại.
 
 ## Câu hỏi nối tiếp
 
 - **Chặn N+1 quay lại?** Test tích hợp đếm số câu SQL cho các API danh sách.
 - **Danh sách `IN` quá dài?** Chia lô, hoặc PostgreSQL `= ANY(...)` với một tham số mảng.
-- **Bẫy:** "MyBatis không có ORM nên không bị N+1." N+1 do cách viết mapping.
+- **Bẫy:** Cho rằng N+1 là bệnh riêng của Hibernate nên không soát mapper. Một `<collection select=...>` ở API danh sách là dính ngay.

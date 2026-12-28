@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`resultType`** lets MyBatis **map columns to fields by name** on its own, fine for flat results. **`resultMap`** is a **hand-declared** mapping, used when names differ or you need **nested objects** and **child lists** built from a JOIN.
+`resultType` maps columns to fields by name on its own, which suits flat results. `resultMap` is a mapping you declare by hand, for names that differ or child lists built from a JOIN.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Building a child `List` from a JOIN needs a `resultMap`.
 3. `<id>` decides how JOIN rows are merged.
 
-## 1. When is `resultType` enough?
+## 1. The API returns `userName: null` but the DB has the value
 
-Like filling a form by box name: when the column name matches the field name, it just fits.
+The column is `user_name` and the field is `userName`. `resultType` compares names, finds no match and skips it, so the field stays `null` with no error or warning. One setting fixes this for the whole app:
 
 ```yaml
 mybatis:
@@ -50,9 +50,11 @@ mybatis:
     map-underscore-to-camel-case: true   # user_name → userName
 ```
 
-Without this flag or an alias, the field gets `null` **with no error at all**.
+If the names are completely different, use an alias in the SQL. When a flat result already matches by name, stay with `resultType` and skip the extra XML.
 
-## 2. How do you map a child list from a JOIN?
+## 2. Three JOIN rows become one `User` with three orders
+
+A user with three orders comes back from the JOIN as three rows, each repeating the user. `resultType` would give you three separate objects. To merge them, declare:
 
 ```xml
 <resultMap id="UserWithOrders" type="User">
@@ -63,16 +65,16 @@ Without this flag or an alias, the field gets `null` **with no error at all**.
 </resultMap>
 ```
 
-A JOIN returns many rows per user; `<id>` lets MyBatis merge them into one `User` with a `List<Order>`. Many-to-one relations use `<association>`. With a nested mapping the other columns are not auto-mapped: declare `<result>` or set `autoMapping="true"`.
+Rows with the same `user_id` go into one `User`, and each `order_id` adds an element to `orders`. For the other direction, an order that belongs to one user, use `<association>`.
 
-## 3. Where does it usually go wrong?
+Once there is a nested mapping, MyBatis stops mapping the remaining columns for you. Declare each `<result>`, or set `autoMapping="true"`.
 
-- No `<id>`: MyBatis compares every column, which is slow and merges wrongly.
-- Two tables sharing column names (`id`, `name`): alias them, or both objects get the first table's value (JDBC returns the first column with that name).
-- Changing the schema but not the mapping: no compile error, so test against a real DB.
+## 3. Both tables have an `id` column
+
+Given two columns with the same name, JDBC returns the first, so `Order` ends up with the `User`'s id. Aliases such as `user_id` and `order_id` above solve it. Don't leave out the `<id>` tag either: without it MyBatis compares every mapped column, which is slow and can merge the wrong rows.
 
 ## Follow-up questions
 
 - **Can you map into a Java `record`?** Yes, through `<constructor>` in the `resultMap`.
 - **A JOIN with a collection plus `LIMIT`?** `LIMIT` counts joined rows; page the parent ids first.
-- **Trap:** "A `null` field means the DB has no data." Very often the column name just does not match the field.
+- **Trap:** Rename a DB column and forget the mapping, and the code still compiles and the app still runs, only the field turns `null`. You need a test against a real DB.
