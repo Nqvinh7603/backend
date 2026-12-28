@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The pool **has no idle connection** and the thread waits past `connectionTimeout` (30 s by default). It's almost always connections **held too long**, not a small pool: long transactions, HTTP calls inside `@Transactional`, forgotten returns.
+The pool has no idle connection and the thread has waited past `connectionTimeout`, 30 seconds by default. The usual cause is connections held too long: long transactions, HTTP calls inside `@Transactional`, or code that forgets to return them.
 
 ```mermaid
 flowchart TD
@@ -34,21 +34,19 @@ flowchart TD
   W --> X["Timeout error,<br/>waiting grows"]
 ```
 
-
 **3 points to say:**
 
 1. Hold time decides throughput.
 2. No network calls inside `@Transactional`.
 3. Short timeouts to fail fast.
 
-## 1. Why does holding long cause a jam?
+## 1. The HikariCP log line shows an exhausted pool
 
-Like a 10-space car park: if each car stays an hour, it serves only 10 cars an hour, no matter how many gates you add.
+Recent HikariCP versions print the pool state right after the error message, in the form `total=10, active=10, idle=0, waiting=25`. That reads as: all 10 connections are in use and 25 threads are queuing.
 
-- 10 connections each held 1 second: only **10 requests/second** (Little's law).
-- Watch `hikaricp.connections.usage` (hold time) and `pending` (waiting threads).
+Next, find out how long they are held, using the `hikaricp.connections.usage` metric. The number of waiting threads is in `hikaricp.connections.pending`.
 
-## 2. What is the most common cause?
+## 2. A payment call inside `@Transactional` holds the connection for 800 ms
 
 ```java
 @Transactional
@@ -58,18 +56,22 @@ public void checkout(Order o) {
 }
 ```
 
-Fix: make the outside call before or after, and open a short transaction only to write. Set `spring.jpa.open-in-view=false`, since it holds a connection for the whole request.
+With ten connections, each busy for at least 0.8 seconds, the pool serves at most 10 / 0.8 = 12.5 requests per second (Little's law). If customers arrive faster than that the queue keeps growing, even though the DB has almost nothing to do.
 
-## 3. What else prevents it?
+The fix is to split it into three steps: save the order as pending and commit, call the payment gateway, then open a second short transaction to record the result.
+
+`spring.jpa.open-in-view` is on by default, so a connection can be held from the first SQL statement to the end of the request. Set it to `false` for an API.
+
+## 3. Three settings that limit how long connections are held
 
 | Setting | Effect |
 |---|---|
 | `connectionTimeout` 1–3 s | fail fast instead of hanging threads |
-| DB-side `statement_timeout` | one bad query can't hold forever |
-| `leakDetectionThreshold` | logs where code forgot to return |
+| `statement_timeout` in PostgreSQL | cancels queries that run too long |
+| `leakDetectionThreshold` | logs code holding a connection past the threshold |
 
 ## Follow-up questions
 
-- **Raise the pool to 100?** Only if threads are waiting and the DB has spare capacity; otherwise you push the jam onto the DB.
-- **Why is 30 s too long?** An API should fail within 1–3 s; waiting 30 s drains the server's threads.
-- **Trap:** "A pool timeout means the DB is down." Usually the DB is fine; the app is the one holding connections.
+- **Should you raise the pool to 100?** Only if threads are waiting, hold time is already short and the DB has capacity to spare. Otherwise the load just moves to the DB.
+- **Why is 30 seconds too long?** The user left long ago, but the thread is still taken and the server runs out of threads too.
+- **Trap:** Restarting the DB when you see this error is looking in the wrong place. The DB is usually healthy, and a few minutes later the app drains the pool again.

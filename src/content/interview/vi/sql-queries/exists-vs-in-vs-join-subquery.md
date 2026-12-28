@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn theo **ý nghĩa**: cần cột bảng kia thì `JOIN`; chỉ cần "có tồn tại" thì `EXISTS` (không nhân dòng); "không tồn tại" thì `NOT EXISTS`. Thường chạy **cùng một plan**.
+Cần cột bảng kia thì `JOIN`. Chỉ cần biết có dòng khớp thì dùng `EXISTS` hoặc `IN`, thường cùng plan, không nhân dòng. Tìm dòng không khớp thì `NOT EXISTS`.
 
 ```mermaid
 flowchart TD
@@ -33,25 +33,15 @@ flowchart TD
   Q -->|"cần không có"| N["NOT EXISTS<br/>an toàn với NULL"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Cần cột: `JOIN`; kiểm tồn tại: `EXISTS`.
 2. Không tồn tại: `NOT EXISTS`, tránh `NOT IN`.
-3. Quyết bằng plan, không bằng tin đồn.
+3. Muốn biết cách nào nhanh, xem plan.
 
-## 1. Khi nào dùng cái nào?
+## 1. `JOIN orders` trả năm dòng cho khách có năm đơn
 
-Giống điểm danh: muốn biết "lớp có ai đến chưa" thì chỉ cần thấy một người (`EXISTS`), không cần liệt kê từng người (`JOIN`).
-
-| Cần gì | Viết | Lý do |
-|---|---|---|
-| Lấy cột bảng kia | `JOIN` | cần dữ liệu hai bên |
-| Có ít nhất một | `EXISTS` / `IN` | dừng ở dòng khớp đầu, không nhân dòng |
-| Không có | `NOT EXISTS` | `NOT IN` sai khi có NULL |
-
-## 2. Vì sao không dùng `JOIN` để kiểm tồn tại?
+Phòng marketing xin danh sách khách đã từng mua hàng. Viết `JOIN orders` thì khách có 5 đơn hiện 5 lần. `EXISTS` hỏi đúng điều cần biết:
 
 ```sql
 SELECT c.* FROM customer c
@@ -59,12 +49,20 @@ WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
 -- mỗi khách một dòng; JOIN thì khách 5 đơn ra 5 dòng, phải thêm DISTINCT
 ```
 
-## 3. Vì sao tránh `NOT IN`?
+Database gọi phép này là semi-join: gặp một đơn khớp là đủ, không ghép thêm. `IN (SELECT customer_id FROM orders)` cũng cho kết quả như vậy. Cần thêm ngày đặt hay số tiền từng đơn thì mới dùng `JOIN`.
 
-Subquery trả về một giá trị NULL là `NOT IN` **không trả dòng nào**, vì so với NULL luôn ra "không biết". `NOT EXISTS` không bị vậy.
+## 2. Correlated subquery thường được đổi thành semi-join
+
+Subquery ở trên nhắc tới `c.id` của câu ngoài, nên trông như phải chạy lại cho từng khách. Optimizer thường đổi nó thành semi-join và vẫn dùng được hash join hay index trên `orders.customer_id`.
+
+Loại dễ chậm là subquery nằm trong `SELECT`, ví dụ đếm số đơn cho từng khách. PostgreSQL chạy nó một lần cho mỗi dòng, nên 10.000 khách là 10.000 lần. Nên `GROUP BY` trước rồi join.
+
+## 3. `NOT IN` trả về rỗng khi subquery có NULL
+
+Chỉ cần một đơn có `customer_id` là NULL, câu tìm khách chưa mua bằng `NOT IN` sẽ không ra dòng nào. So với NULL luôn ra "không biết", nên không khách nào qua được điều kiện. `NOT EXISTS` không gặp lỗi này.
 
 ## Câu hỏi nối tiếp
 
-- **Subquery có luôn chậm hơn JOIN?** Không; đó là kinh nghiệm từ MySQL 5.x, giờ planner tự đổi sang semi-join.
-- **`IN` với hàng chục nghìn giá trị từ Java?** Dùng `= ANY(?)` với một mảng, hoặc bảng tạm.
-- **Bẫy:** "`EXISTS` luôn nhanh hơn `IN`." Thường cùng plan; xem `EXPLAIN` để chắc.
+- **Subquery có luôn chậm hơn `JOIN`?** Không. Lời khuyên đó có từ thời MySQL chưa có semi-join, trước bản 5.6.
+- **`IN` với hàng chục nghìn giá trị từ Java thì sao?** Trong PostgreSQL dùng `= ANY(?)` với một mảng, hoặc nạp vào bảng tạm.
+- **Bẫy:** Đổi hết `IN` thành `EXISTS` để tối ưu thường không nhanh thêm, vì hai câu cùng plan. Chạy `EXPLAIN` trước khi sửa.

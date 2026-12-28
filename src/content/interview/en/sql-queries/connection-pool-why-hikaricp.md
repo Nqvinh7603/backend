@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Opening a DB connection is **expensive** (TCP, TLS, login); borrowing from a **pool** is nearly free. The pool also **caps connections**: under load the app queues, the DB survives.
+Opening a DB connection takes TCP, TLS and a login, so it is slow; borrowing from a pool costs almost nothing. The pool also caps the number of connections, so under load requests wait in the app and the DB isn't overloaded.
 
 ```mermaid
 flowchart TD
@@ -34,24 +34,19 @@ flowchart TD
   C -->|"return"| P
 ```
 
-
-
 **3 points to say:**
 
 1. Borrowing is cheap, the pool protects the DB.
 2. `maxLifetime` below every timeout on the path.
 3. Short `connectionTimeout` to fail fast.
 
-## 1. What is a pool like?
+## 1. A pool avoids opening a connection per request
 
-A bank with 10 counters ready: customers go to a free counter and queue when all are busy; nobody builds a new counter per customer.
+Without a pool, the app does a TCP handshake, a TLS handshake and a login before it can send its first SQL statement. Over a network that usually takes 10–50 ms, while borrowing an open connection takes about 0.05 ms.
 
-| Action | Time |
-|---|---|
-| Borrow from the pool | ~0.05 ms |
-| Open new over a network with TLS | 10–50 ms |
+HikariCP's default pool holds at most 10 connections. The 11th thread waits its turn. Run 5 instances and the DB sees at most 50 connections.
 
-## 2. Which HikariCP settings matter?
+## 2. Four HikariCP settings to set explicitly
 
 ```yaml
 spring.datasource.hikari:
@@ -61,12 +56,18 @@ spring.datasource.hikari:
   keepalive-time: 120000     # check idle connections every 2 min
 ```
 
-## 3. What is `maxLifetime` for?
+`connection-timeout` is only how long a caller waits to borrow. It doesn't detect dead connections.
 
-Firewalls, NAT and MySQL's `wait_timeout` can **silently cut** idle connections. The pool must replace connections **before** that, so set it a few seconds below the smallest limit on the path. A connection in use is never closed mid-request.
+## 3. `maxLifetime` must be shorter than the firewall timeout
+
+A firewall, NAT or MySQL's `wait_timeout` can cut an idle connection without the pool noticing. The request that borrows that connection gets an error.
+
+`maxLifetime` makes the pool replace connections before that happens, so set it below the smallest limit on the path. If the firewall cuts at 10 minutes, the 29 minutes above is too long and 9 would fit. A borrowed connection is never closed midway; the pool waits until it is returned.
+
+`keepaliveTime` checks idle connections at intervals. That weeds out dead ones and shows the firewall that the line is still in use.
 
 ## Follow-up questions
 
-- **How big should the pool be?** Smaller than you think; match what the DB can run in parallel.
-- **Catching code that never returns a connection?** Turn on `leakDetectionThreshold` in test environments.
-- **Trap:** "A bigger pool is faster." Beyond the DB's parallel capacity it only adds contention.
+- **How big should the pool be?** Usually smaller than you think; match what the DB can run in parallel.
+- **How do you catch code that never returns a connection?** Turn on `leakDetectionThreshold` in test environments.
+- **Trap:** Raising the pool to a few hundred for speed usually does the opposite: the DB splits CPU and locks among many queries at once, and every one of them slows down.

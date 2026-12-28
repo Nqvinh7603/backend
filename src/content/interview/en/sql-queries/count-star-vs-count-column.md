@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`COUNT(*)` counts **every row**, `COUNT(col)` counts only rows where `col` is **not NULL**, `COUNT(DISTINCT col)` counts **distinct values**. Column `x` holds `1`, `NULL`, `1`:
+`COUNT(*)` counts every row, `COUNT(col)` counts only rows where `col` is not NULL, and `COUNT(DISTINCT col)` counts distinct values. Column `x` holds `1`, `NULL`, `1`:
 
 | Expression | Result | Why |
 |---|---|---|
@@ -38,19 +38,9 @@ quiz:
 2. After `LEFT JOIN`, count the right table's PK.
 3. `DISTINCT` fixes counts, not `SUM`.
 
-## 1. How do the three counts differ?
+## 1. `COUNT(*)` after `LEFT JOIN` gives 1 to members with no loans
 
-Like a class roll call: count the occupied seats (`COUNT(*)`), count who handed in homework (`COUNT(homework)`), count how many different schools the students came from (`COUNT(DISTINCT school)`).
-
-| Expression | Counts | NULL |
-|---|---|---|
-| `COUNT(*)` | every row | counted |
-| `COUNT(col)` | rows with a value | skipped |
-| `COUNT(DISTINCT col)` | distinct values | skipped |
-
-## 2. What is the trap after `LEFT JOIN`?
-
-Unmatched rows stay, with NULLs in the right table's columns.
+A library wants the number of loans per member, including members who have never borrowed anything:
 
 ```sql
 SELECT m.id, COUNT(*) AS wrong, COUNT(l.id) AS right_count
@@ -58,12 +48,20 @@ FROM member m LEFT JOIN loan l ON l.member_id = m.id
 GROUP BY m.id;   -- member with no loans: wrong = 1, right_count = 0
 ```
 
-## 3. Why is `COUNT(*)` on a big table slow?
+`LEFT JOIN` still keeps one row for a member with no loans, with every `loan` column set to NULL. `COUNT(*)` counts that row. `COUNT(l.id)` skips it, because a primary key is NULL only when nothing matched.
 
-PostgreSQL and InnoDB must check each row's visibility (MVCC); there's no stored counter. For an estimate, read `pg_class.reltuples`.
+## 2. `COUNT(DISTINCT)` counts values, `SUM(DISTINCT)` loses money
+
+If a member borrowed 3 times but only 2 different books, `COUNT(l.id)` gives 3 and `COUNT(DISTINCT l.book_id)` gives 2. Both skip NULL.
+
+Don't carry the trick over to `SUM`. With two orders of 100,000 each, `SUM(DISTINCT amount)` returns 100,000 and one order is gone. When a join multiplies rows, compute the total in a subquery first, then join.
+
+## 3. `COUNT(*)` on a big table has to scan because of MVCC
+
+Two transactions running at the same time can see different numbers of rows, so PostgreSQL and InnoDB don't store one shared count. They scan the table or an index and check which rows are visible. If an estimate is enough in PostgreSQL, read `pg_class.reltuples`, which is refreshed when `VACUUM` or `ANALYZE` runs.
 
 ## Follow-up questions
 
-- **`SUM(col)` over an all-NULL group?** NULL, not 0; wrap it in `COALESCE(SUM(col), 0)`.
-- **Can `DISTINCT` fix a `SUM` inflated by duplicated rows?** No; two orders with the same amount merge into one.
-- **Trap:** "`COUNT(1)` is faster than `COUNT(*)`." Both are optimized identically.
+- **What does `SUM(col)` return for an all-NULL group?** NULL. Write `COALESCE(SUM(col), 0)` if you want 0.
+- **What about `COUNT(x)` when `x` is `NOT NULL`?** Same result as `COUNT(*)`, since no row is skipped.
+- **Trap:** Changing `COUNT(*)` to `COUNT(1)` for speed is wasted effort. The constant 1 is never NULL, so the database still counts every row as before.

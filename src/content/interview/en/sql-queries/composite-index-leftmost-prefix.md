@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An index on `(a, b, c)` is sorted by `a`, then `b`, then `c`, like **a phone book sorted by last name, then first name**. It only serves the **leftmost part**.
+An index on `(a, b, c)` is sorted by `a`, then by `b` within the same `a`, then by `c` within the same `b`. So it searches fast when the conditions start from the leftmost column.
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,15 @@ flowchart TD
   R --> X["Columns after a range<br/>only filter"]
 ```
 
-
-
 **3 points to say:**
 
 1. Usable for the leftmost prefix.
 2. After a range column, later columns only filter.
 3. Equality columns first, range or sort columns last.
 
-## 1. Which queries can `(a, b, c)` serve?
+## 1. Index `(a, b, c)` needs a condition on `a`
 
-A phone book sorted by last name: finding "Smith" is fast, finding first name "John" means reading the whole book.
+Say the index holds four entries in this order: `(1,2,9)`, `(1,5,3)`, `(2,2,1)`, `(3,2,4)`. The entries with `a = 1` sit next to each other, so one short read gets them. The entries with `b = 2` are in positions 1, 3 and 4, with no single stretch to jump to.
 
 | Query | Uses the index? |
 |---|---|
@@ -53,21 +51,25 @@ A phone book sorted by last name: finding "Smith" is fast, finding first name "J
 | `b = 2` | Can't seek directly |
 | `a = 1 ORDER BY b` | Yes, no sort needed |
 
-## 2. Why put the range column last?
+## 2. Range columns go after equality columns
 
-After `>`, `<`, `BETWEEN`, the following columns are no longer in one continuous order, so they can only filter.
+A query for orders paid in the last 7 days has one equality column and one range column:
 
 ```sql
 WHERE status = 'PAID' AND created_at > now() - interval '7 days'
 CREATE INDEX ON orders (status, created_at);  -- right: equality first, range last
 ```
 
-## 3. What if you only filter on `b`?
+This index jumps to `PAID` at the 7-day mark and reads straight on. Swap the columns and it has to walk through orders of every status from those 7 days.
 
-No direct seek. **Skip scan** (MySQL 8.0.13+, PostgreSQL 18+) jumps through each `a` value and seeks `b`, worth it only when `a` has few values.
+The same reasoning covers `a = 1 AND b > 10 AND c = 5`. The index narrows the scan by `a` and the range on `b`. Inside that range `c` is no longer in order, so it only filters the entries already scanned.
+
+## 3. Skip scan when the query filters only on `b`
+
+MySQL 8.0.13+ and PostgreSQL 18+ can step through each value of `a` and look up `b` inside it. That pays off only when `a` has few values. For a query that runs often, create a separate index for `b`.
 
 ## Follow-up questions
 
-- **Most selective column always first?** Not really; a column always present with `=` matters more, like `(tenant_id, created_at)`.
-- **Index for `ORDER BY a ASC, b DESC`?** `(a, b DESC)`.
-- **Trap:** "Conditions in `WHERE` must follow the index column order." The optimizer doesn't care about the written order.
+- **Does the most selective column always go first?** Not necessarily. A column that is always present with `=` matters more, as in `(tenant_id, created_at)`.
+- **Which index serves `ORDER BY a ASC, b DESC`?** `(a, b DESC)`.
+- **Trap:** Reordering the conditions in `WHERE` to match the index changes nothing; the optimizer handles that. The column order in `CREATE INDEX` is what counts.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Spring Framework** là bộ khung lõi: IoC, DI, AOP, MVC. **Spring Boot** không thay Spring; nó chạy trên Spring và lo phần **cấu hình sẵn**: starter, auto-configuration, server nhúng.
+Spring Framework là phần lõi: IoC, DI, AOP, MVC. Spring Boot chạy trên Spring và lo phần cấu hình sẵn: starter, auto-configuration, server nhúng.
 
 | | Spring Framework | Spring Boot |
 |---|---|---|
@@ -38,16 +38,9 @@ quiz:
 2. Starter và auto-configuration giảm cấu hình.
 3. Server nhúng, chạy bằng `java -jar`.
 
-## 1. Spring Boot thêm gì?
+## 1. Cấu hình một REST API bằng Spring thuần và bằng Boot
 
-Spring giống bộ linh kiện máy tính, Boot là máy ráp sẵn: cắm điện là chạy, vẫn thay được từng món.
-
-- **Starter**: một dependency kéo cả nhóm thư viện đã khớp version.
-- **Auto-configuration**: thấy thư viện trên classpath thì tự tạo bean mặc định.
-- **Server nhúng**: Tomcat nằm trong file jar.
-- **Actuator**: health, metrics có sẵn.
-
-## 2. Khác nhau trong code thế nào?
+Để có một endpoint trả JSON bằng Spring thuần, bạn chọn version cho từng thư viện, khai báo `DispatcherServlet`, `DataSource`, `TransactionManager`, đóng file WAR rồi deploy lên một Tomcat cài sẵn. Với Boot, phần khởi động chỉ còn class này:
 
 ```java
 @SpringBootApplication
@@ -58,14 +51,18 @@ public class ShopApplication {
 }
 ```
 
-Với Spring thuần, bạn tự khai báo `DispatcherServlet`, `DataSource`, `TransactionManager`. Boot tạo sẵn, bạn chỉ điền `application.yml`.
+Địa chỉ và tài khoản DB điền trong `application.yml`. Controller, `@Service`, `@Transactional` viết y như Spring thuần, vì bên dưới vẫn là Spring.
 
-## 3. Có ghi đè được cấu hình mặc định không?
+## 2. Starter và auto-configuration làm thay phần cấu hình
 
-Được. Tự khai báo bean cùng loại thì Boot **lùi lại**, hoặc đổi giá trị qua property.
+Starter là một dependency kéo về cả nhóm thư viện đã khớp version. Khi app khởi động, auto-configuration nhìn classpath rồi tạo bean mặc định: có Spring MVC thì tạo `DispatcherServlet`, có thư viện JDBC thì tạo `DataSource`. Tomcat được đóng luôn trong file jar. Cần health check và metrics thì thêm starter Actuator.
+
+## 3. Tự khai báo `DataSource` thì Boot không tạo cái mặc định
+
+Bean mặc định của Boot gắn `@ConditionalOnMissingBean`, nên chỉ được tạo khi bạn chưa có bean cùng loại. Nếu chỉ muốn đổi URL hay kích thước pool thì sửa property là đủ.
 
 ## Câu hỏi nối tiếp
 
-- **Không dùng Boot có viết được app Spring không?** Được, nhưng tự cấu hình hết.
-- **Boot 3 cần gì?** Java 17 trở lên và package `jakarta.*`.
-- **Bẫy:** "Spring Boot là framework khác, thay Spring." Boot chỉ là lớp cấu hình sẵn trên Spring.
+- **Không dùng Boot có viết được app Spring không?** Được, nhưng bạn tự lo cấu hình, version và server.
+- **Boot 3 và Boot 4 cần gì?** Java 17 trở lên và package `jakarta.*`. Boot 4 chạy trên Spring Framework 7.
+- **Bẫy:** Nói Boot thay thế Spring là lộ ngay chưa nắm phần lõi, vì IoC, DI và transaction trong app Boot đều do Spring Framework làm.

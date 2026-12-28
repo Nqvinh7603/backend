@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Spring Framework** is the core: IoC, DI, AOP, MVC. **Spring Boot** does not replace Spring; it runs on Spring and provides **ready-made configuration**: starters, auto-configuration, an embedded server.
+Spring Framework is the core: IoC, DI, AOP, MVC. Spring Boot runs on Spring and takes care of configuration: starters, auto-configuration, an embedded server.
 
 | | Spring Framework | Spring Boot |
 |---|---|---|
@@ -38,16 +38,9 @@ quiz:
 2. Starters and auto-configuration cut configuration.
 3. Embedded server, run with `java -jar`.
 
-## 1. What does Spring Boot add?
+## 1. Setting up a REST API in plain Spring and in Boot
 
-Spring is a box of computer parts, Boot is the assembled machine: plug it in and it runs, and you can still swap any part.
-
-- **Starters**: one dependency pulls a group of libraries with matching versions.
-- **Auto-configuration**: a library on the classpath gets its default beans created.
-- **Embedded server**: Tomcat lives inside the jar.
-- **Actuator**: health and metrics out of the box.
-
-## 2. How does the code differ?
+To get one JSON endpoint out of plain Spring, you pick a version for each library, declare `DispatcherServlet`, `DataSource` and `TransactionManager`, build a WAR and deploy it to a Tomcat you installed. With Boot, the startup code is just this class:
 
 ```java
 @SpringBootApplication
@@ -58,14 +51,18 @@ public class ShopApplication {
 }
 ```
 
-In plain Spring you declare `DispatcherServlet`, `DataSource` and `TransactionManager` yourself. Boot creates them; you only fill in `application.yml`.
+The DB address and credentials go in `application.yml`. Controllers, `@Service` and `@Transactional` are written exactly as in plain Spring, because Spring is still what runs underneath.
 
-## 3. Can the defaults be overridden?
+## 2. Starters and auto-configuration do the setup for you
 
-Yes. Declare a bean of the same type and Boot **backs off**, or change values through properties.
+A starter is one dependency that pulls in a group of libraries with matching versions. At startup, auto-configuration looks at the classpath and creates default beans: a `DispatcherServlet` if Spring MVC is there, a `DataSource` if the JDBC libraries are. Tomcat is packed inside the jar. For health checks and metrics, add the Actuator starter.
+
+## 3. Declare your own `DataSource` and Boot skips the default
+
+Boot's default beans carry `@ConditionalOnMissingBean`, so they are created only when you have no bean of that type. If all you want is a different URL or pool size, change a property.
 
 ## Follow-up questions
 
-- **Can you write a Spring app without Boot?** Yes, but you configure everything yourself.
-- **What does Boot 3 need?** Java 17 or later and the `jakarta.*` packages.
-- **Trap:** "Spring Boot is a different framework that replaces Spring." Boot is only ready-made configuration on top of Spring.
+- **Can you write a Spring app without Boot?** Yes, but configuration, versions and the server are all yours to manage.
+- **What do Boot 3 and Boot 4 need?** Java 17 or later and the `jakarta.*` packages. Boot 4 runs on Spring Framework 7.
+- **Trap:** Saying Boot replaces Spring shows a gap in the basics, since IoC, DI and transactions in a Boot app all come from Spring Framework.

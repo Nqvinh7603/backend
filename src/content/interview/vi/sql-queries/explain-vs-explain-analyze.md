@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`EXPLAIN` cho xem **kế hoạch** database định chạy, với số liệu **ước lượng**, không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng **thực tế**.
+`EXPLAIN` in kế hoạch database định chạy, với số liệu ước lượng, và không chạy câu lệnh. `EXPLAIN ANALYZE` **chạy thật** rồi in thêm thời gian và số dòng thực tế.
 
 ```mermaid
 flowchart TD
@@ -34,29 +34,30 @@ flowchart TD
   A --> C["So rows ước lượng<br/>với thực tế"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `EXPLAIN ANALYZE` chạy thật: bọc transaction rồi `ROLLBACK`.
 2. Nhân `actual time` với `loops`.
 3. Ước lượng lệch xa thực tế: thống kê sai.
 
-## 1. Plan là gì?
+## 1. Nhân `actual time` với `loops` khi đọc một node
 
-Giống bản đồ chỉ đường: `EXPLAIN` là lộ trình dự kiến, `EXPLAIN ANALYZE` là chạy thật và bấm giờ từng đoạn. Plan là một cây; đọc **từ node trong cùng ra ngoài**.
-
-## 2. Đọc một node thế nào?
+Plan là một cây, đọc từ node thụt vào sâu nhất ra ngoài. Mỗi node trong PostgreSQL có hai cụm số, cụm đầu là ước lượng, cụm sau chỉ có khi thêm `ANALYZE`:
 
 ```text
 Index Scan using customer_pkey on customer  (cost=0.43..8.45 rows=1)
                                             (actual time=0.5..0.6 rows=1 loops=37)
 ```
 
-- **`cost`**: đơn vị tương đối để so plan, không phải mili giây.
-- **`rows`**: số dòng ước lượng so với thực tế.
-- **`loops=37`**: chạy 37 lần, tổng ≈ 0,6 × 37 ≈ 22 ms.
+Nhìn 0,6 ms thì tưởng node này nhanh. Nhưng đó là trung bình một lượt, mà nó chạy 37 lượt, nên tổng khoảng 0,6 × 37 ≈ 22 ms. `cost` là đơn vị tương đối để planner so các plan với nhau, không quy ra mili giây được.
 
-## 3. Đo `UPDATE`/`DELETE` an toàn thế nào?
+## 2. So `rows` ước lượng với `rows` thực tế
+
+Ở node trên, hai số đều là 1, tức planner đoán đúng. Nếu ước lượng 1 mà thực tế 50.000, planner có thể đã chọn nested loop cho một lượng dữ liệu cần hash join. Khi đó chạy `ANALYZE <bảng>` để cập nhật thống kê rồi xem lại plan.
+
+## 3. `EXPLAIN ANALYZE DELETE` xoá dữ liệu thật
+
+Để đo được, database phải chạy câu lệnh, và nó không tự rollback. Với `UPDATE` hay `DELETE` trong PostgreSQL, bọc lại như sau:
 
 ```sql
 BEGIN;
@@ -64,10 +65,12 @@ EXPLAIN ANALYZE DELETE FROM orders WHERE created_at < '2020-01-01';
 ROLLBACK;   -- không có dòng này là xoá thật
 ```
 
-Thêm `BUFFERS` để biết dữ liệu đọc từ cache hay từ đĩa (PostgreSQL 18 in sẵn).
+Các dòng đó bị khoá tới lúc `ROLLBACK`, nên tránh thử câu lớn trên production.
+
+Thêm `BUFFERS` để biết node đọc bao nhiêu page từ cache và bao nhiêu từ ngoài. PostgreSQL 18 trở đi in sẵn.
 
 ## Câu hỏi nối tiếp
 
-- **Lỗi đọc plan phổ biến nhất?** Quên nhân với `loops`.
-- **MySQL đọc gì?** Cột `type` (tốt nhất `const`, tệ nhất `ALL`), `key`, `rows`, `Extra`.
-- **Bẫy:** "`cost` là mili giây." Đó là đơn vị trừu tượng, chỉ để so các plan.
+- **Khi nào chỉ dùng `EXPLAIN`?** Khi câu lệnh chạy quá lâu, hoặc chỉ cần biết có dùng index không.
+- **MySQL đọc gì?** Cột `type` (`const` rất tốt, `ALL` là quét cả bảng), `key`, `rows`, `Extra`.
+- **Bẫy:** Đọc `cost=8.45` thành 8,45 mili giây rồi đem báo cáo là sai số liệu. Thời gian thật nằm ở `actual time`.

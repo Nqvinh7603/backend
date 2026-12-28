@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Index** là bản **sắp sẵn** của vài cột kèm con trỏ dòng, tìm bằng **vài lần đọc** thay vì quét bảng. **B+tree** thấp và rộng: một tỉ dòng chỉ **3–4 tầng**.
+Index là bản sắp sẵn của vài cột kèm con trỏ tới dòng, nên tìm bằng vài lần đọc thay vì quét cả bảng. B+tree thấp và rộng: một tỉ dòng chỉ cần 3–4 tầng.
 
 ```mermaid
 flowchart TD
@@ -34,44 +34,41 @@ flowchart TD
   L1 -->|"con trỏ"| D["Dòng trong bảng"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Dữ liệu sắp sẵn + con trỏ dòng.
 2. Lá nối nhau: tìm khoảng rẻ.
 3. Index làm ghi chậm hơn.
 
-## 1. Vì sao B+tree mà không phải cây nhị phân?
+## 1. B+tree tìm một khoá trong tỉ dòng qua 3–4 tầng
 
-Giống mục lục sách: tra chương, rồi mục, rồi trang, chỉ vài bước dù sách dày.
+Với `WHERE id = 734512`, database đọc root page, so khoá để chọn page con, đi xuống tới lá rồi theo con trỏ sang dòng trong bảng. Mỗi tầng là một lần đọc page.
 
-| Cây | Nhánh mỗi node | Độ cao cho 1 tỉ dòng |
-|---|---|---|
-| Nhị phân | 2 | ~30 tầng |
-| B+tree | ~500 | 3–4 tầng |
+Một page chứa hàng trăm khoá. Lấy 500 cho dễ tính: ba tầng phủ 500 × 500 × 500 = 125 triệu khoá, thêm tầng thứ tư là 62,5 tỉ. Cây nhị phân chỉ rẽ hai nhánh mỗi node nên cần khoảng 30 tầng cho một tỉ dòng, tức khoảng 30 lần đọc page.
 
-Mỗi tầng có thể là một lần đọc đĩa, nên càng thấp càng nhanh.
+## 2. Điều kiện dùng được và không dùng được B+tree
 
-## 2. B+tree phục vụ điều kiện nào?
+Các khoá xếp theo thứ tự và lá nối với nhau. Tìm khoảng như `BETWEEN` chỉ cần tìm điểm đầu rồi đọc tiếp sang lá kế.
 
-| Được | Không tốt |
+| Dùng được | Không tốt |
 |---|---|
 | `=`, `<`, `>`, `BETWEEN`, `IN` | `LIKE '%abc'` |
 | `LIKE 'abc%'` | hàm bọc cột, như `lower(email)` |
 | `ORDER BY`, `MIN/MAX` | `<>` |
 
-Lá nối thành danh sách, nên tìm khoảng chỉ cần tìm điểm đầu rồi đi tuần tự.
+Trong PostgreSQL, `LIKE 'abc%'` cần index dùng collation `C` hoặc khai báo `text_pattern_ops`.
 
-## 3. Khi nào không nên thêm index?
+## 3. Trường hợp không nên thêm index
 
-- Bảng **ghi nhiều**: mỗi lần ghi phải cập nhật mọi index.
-- Cột **ít giá trị** như `is_active` (95% true).
-- Bảng **nhỏ** vài nghìn dòng.
-- Index **trùng**: có `(a, b)` thì `(a)` thừa.
+Mỗi lần `INSERT`, database phải ghi thêm vào mọi index của bảng. Cân nhắc kỹ khi gặp:
+
+- Bảng ghi nhiều mà ít đọc.
+- Cột ít giá trị như `is_active`, khi 95% dòng là `true`.
+- Bảng nhỏ, chỉ vài nghìn dòng.
+- Index trùng: có `(a, b)` rồi thì `(a)` thường thừa.
 
 ## Câu hỏi nối tiếp
 
 - **Page lớn bao nhiêu?** 8 KB ở PostgreSQL, 16 KB ở InnoDB.
-- **Tìm index không ai dùng?** `pg_stat_user_indexes` với `idx_scan = 0`.
-- **Bẫy:** "B+tree mất cân bằng nên phải rebuild định kỳ." B+tree luôn cân bằng; rebuild chỉ để xử lý phình.
+- **Tìm index không ai dùng bằng cách nào?** Xem `pg_stat_user_indexes`, các dòng có `idx_scan = 0`.
+- **Bẫy:** Đặt lịch rebuild index hằng tuần vì sợ cây lệch là việc thừa. B+tree tự giữ cân bằng khi ghi; chỉ rebuild khi index bị phình.
