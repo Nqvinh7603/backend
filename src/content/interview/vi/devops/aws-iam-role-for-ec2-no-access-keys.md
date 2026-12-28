@@ -38,7 +38,7 @@ flowchart LR
 2. Credentials tạm, tự xoay.
 3. Policy chỉ đúng bucket và action cần.
 
-## 1. `S3Client.create()` lấy key ở đâu
+## 1. Thứ tự SDK tìm credentials
 
 ```java
 S3Client s3 = S3Client.create();
@@ -48,17 +48,17 @@ Dòng này không truyền key nào. SDK dò lần lượt biến môi trường
 
 Cùng dòng code đó, ECS cấp credentials qua task role, EKS qua IRSA hoặc Pod Identity, Lambda qua execution role. Trên máy mình thì `aws sso login` rồi dùng profile.
 
-## 2. Policy hẹp và IMDSv2
+## 2. Giới hạn quyền role và bắt buộc IMDSv2
 
-App chỉ đọc một bucket thì cho `s3:GetObject` trên đúng bucket đó, đừng cho `s3:*`. Trên instance, bắt buộc IMDSv2: muốn lấy credentials phải xin token trước, nên một lỗi SSRF khó moi được chúng hơn so với IMDSv1.
+App chỉ đọc một bucket thì cho `s3:GetObject` trên bucket đó, đừng cho `s3:*`. Trên instance, bắt buộc IMDSv2: muốn lấy credentials phải xin token trước, nên khó lấy trộm qua lỗi SSRF hơn IMDSv1.
 
-## 3. Bật IMDSv2 xong, container mất quyền
+## 3. Hop limit của IMDSv2 khi chạy container
 
-App trong Docker trên EC2 bỗng không lấy được credentials. Token của IMDSv2 mặc định chỉ đi được một hop, trừ khi AMI hoặc mặc định của account đặt 2, mà container nằm xa hơn một hop. Tăng hop limit lên 2, hoặc chạy trên ECS với task role. Ở ECS nhớ tách task role (quyền của app) khỏi execution role (kéo image, ghi log).
+App trong Docker có thể không lấy được credentials. Token của IMDSv2 mặc định chỉ đi được một hop, trừ khi AMI hoặc mặc định của account đặt 2, mà container nằm xa hơn một hop. Tăng hop limit lên 2, hoặc chạy trên ECS với task role. Ở ECS nhớ tách task role (quyền của app) khỏi execution role (kéo image, ghi log).
 
-## 4. Bucket nằm ở account khác
+## 4. Đọc bucket ở account khác bằng AssumeRole
 
-Account B tạo một role, trust policy của role đó tin account A. App ở A gọi `sts:AssumeRole` và nhận credentials tạm của B.
+Account B giữ bucket, tạo một role có trust policy tin account A. App ở A gọi `sts:AssumeRole` và nhận credentials tạm của B.
 
 ## Câu hỏi nối tiếp
 

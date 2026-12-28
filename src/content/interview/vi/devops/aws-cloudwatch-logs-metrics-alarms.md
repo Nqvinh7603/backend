@@ -40,19 +40,19 @@ flowchart LR
 2. Metric có sẵn hoặc tự gửi.
 3. Alarm báo qua SNS.
 
-## 1. Tìm một đơn hàng lỗi trong Logs
+## 1. Tìm log theo `traceId` bằng Logs Insights
 
 Khách báo đơn hàng lỗi, bạn có `traceId` trong response. Mỗi app thường có một log group, bên trong mỗi instance hay task ghi một log stream. Mở Logs Insights trên group đó, lọc theo `traceId` là ra các dòng của đúng request ấy, dù nó chạy ở máy nào.
 
 Log group mới tạo giữ log mãi mãi. Bạn trả tiền lưu theo dung lượng, nên đặt retention ngay từ đầu.
 
-## 2. Số nào có sẵn, số nào phải tự gửi
+## 2. Metric có sẵn và metric phải tự gửi
 
 CPU của EC2, số request và số lỗi 5xx của ALB có sẵn. Memory của EC2 thì không, phải cài CloudWatch agent mới thấy. Số riêng của nghiệp vụ, như đơn hàng mỗi phút, thì app gửi lên bằng Micrometer.
 
 ## 3. Alarm 5xx kẹt ở INSUFFICIENT_DATA
 
-Alarm có ba trạng thái: OK, ALARM và INSUFFICIENT_DATA. Đặt ngưỡng kèm số điểm liên tiếp, chẳng hạn 5 điểm mỗi điểm một phút, để một nhịp lỗi lẻ không gọi ai dậy.
+Alarm có ba trạng thái: OK, ALARM và INSUFFICIENT_DATA. Đặt ngưỡng kèm số điểm liên tiếp, chẳng hạn 5 điểm mỗi điểm một phút, để một phút lỗi lẻ không gửi cảnh báo.
 
 Metric 5xx của ALB chỉ có điểm khi có lỗi. Lúc mọi thứ êm thì không có dữ liệu, alarm sẽ nằm ở INSUFFICIENT_DATA hoặc không tự về OK. Đặt `TreatMissingData` là `notBreaching` để coi khoảng trống đó là bình thường.
 

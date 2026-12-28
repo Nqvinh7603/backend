@@ -42,7 +42,7 @@ flowchart TD
 2. Thay dần, giữ đủ máy khỏe.
 3. Drain cộng graceful shutdown.
 
-## 1. Bốn máy `order-api` lên m7i.large
+## 1. Đổi instance type bằng instance refresh
 
 Lệnh đầu chép version 3 của launch template thành version mới (ở đây là 4), chỉ khác instance type. Lệnh sau bảo ASG thay máy theo version đó.
 
@@ -54,15 +54,15 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-Với 4 máy, max 150% cho phép chạy tạm tới 6 máy, còn min 100% giữ luôn đủ 4 máy khỏe. Máy mới lên trước, máy cũ tắt sau nên sức tải không tụt.
+Với 4 máy, max 150% cho phép chạy tạm tới 6 máy, còn min 100% giữ luôn đủ 4 máy khỏe, nên sức tải không tụt.
 
-## 2. Chỗ request hay bị rớt
+## 2. Health check và graceful shutdown để không rớt request
 
 ASG mặc định chỉ xem EC2 còn sống hay không, nên phải bật health check kiểu ELB để nó biết app đã trả lời được chưa. `InstanceWarmup` đặt dài hơn thời gian JVM khởi động.
 
 Ở đầu tắt máy, deregistration delay của target group (mặc định 300 giây) chờ request đang dở. Spring Boot cũng phải tắt êm: từ bản 3.4 `server.shutdown=graceful` là mặc định, bản cũ hơn thì tự khai.
 
-## 3. Máy mới lên không nổi
+## 3. Auto rollback và checkpoint khi refresh lỗi
 
 `AutoRollback: true` đưa nhóm về cấu hình cũ khi refresh thất bại, gắn thêm CloudWatch alarm cũng được. Nó không chạy nếu ASG đang dùng version `$Latest` hoặc `$Default`.
 

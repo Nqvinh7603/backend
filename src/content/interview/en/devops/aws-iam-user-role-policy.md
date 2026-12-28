@@ -38,7 +38,7 @@ flowchart LR
 2. Services use roles, not access keys.
 3. Grant only what is needed.
 
-## 1. Reading a policy
+## 1. Reading an IAM policy in JSON
 
 ```json
 { "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::my-app-files/*" }
@@ -46,13 +46,13 @@ flowchart LR
 
 This lets the holder read objects in the `my-app-files` bucket and nothing more. Writing, deleting or touching another bucket is refused, because IAM denies by default. If some other policy says `Deny` explicitly, that `Deny` beats every `Allow`.
 
-## 2. Attaching it to a user or to a role
+## 2. When to use an IAM user and when a role
 
 A user suits an app outside AWS that has no better option. It has a password or an access key that never rotates by itself, and once leaked it works for anyone until you disable it.
 
 For a service on EC2, ECS or Lambda, attach a role. A role has no fixed key: the service assumes it, receives temporary credentials and gets a new set when they expire. The image and the config files hold nothing worth stealing.
 
-## 3. Start from no permissions at all
+## 3. Granting permissions by least privilege
 
 Least privilege means granting only what is needed. If the `order` service just writes files to one bucket, allow `s3:PutObject` on that bucket and add more when something is missing. Write `"Action": "*"` to be done with it, and one bug in the app can delete things it has nothing to do with.
 

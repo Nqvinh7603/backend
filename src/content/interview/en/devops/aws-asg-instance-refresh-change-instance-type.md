@@ -42,7 +42,7 @@ flowchart TD
 2. Replace gradually, keep enough healthy instances.
 3. Draining plus graceful shutdown.
 
-## 1. Moving four `order-api` instances to m7i.large
+## 1. Changing the instance type with an instance refresh
 
 The first command copies launch template version 3 into a new version (4 here) where only the instance type differs. The second tells the ASG to replace its instances using that version.
 
@@ -54,15 +54,15 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
   --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":150,"InstanceWarmup":180,"AutoRollback":true}'
 ```
 
-With 4 instances, a 150% max lets the group run up to 6 for a while, and a 100% min keeps 4 healthy throughout. New instances come up before old ones go, so capacity doesn't dip.
+With 4 instances, a 150% max lets the group run up to 6 for a while, and a 100% min keeps 4 healthy throughout, so capacity doesn't dip.
 
-## 2. Where requests get dropped
+## 2. Health checks and graceful shutdown to avoid dropped requests
 
 By default the ASG only checks that the EC2 instance is alive, so switch it to the ELB health check type and it will know whether the app answers. Set `InstanceWarmup` longer than the JVM takes to start.
 
 On the way out, the target group's deregistration delay (300 seconds by default) waits for in-flight requests. Spring Boot has to stop cleanly too: `server.shutdown=graceful` is the default since 3.4, and older versions need it set.
 
-## 3. When the new instances won't come up
+## 3. Auto rollback and checkpoints when a refresh fails
 
 `AutoRollback: true` returns the group to its old configuration if the refresh fails, and you can tie it to CloudWatch alarms. It doesn't work when the ASG uses the `$Latest` or `$Default` version.
 

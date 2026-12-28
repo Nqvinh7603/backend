@@ -42,21 +42,21 @@ sequenceDiagram
 2. URL có hạn, gắn một key và một method.
 3. Bật Block Public Access cho bucket.
 
-## 1. File 200 MB đi qua server hai lần
+## 1. Upload thẳng lên S3 bằng presigned URL
 
-Upload qua Spring Boot thì server nhận 200 MB từ client rồi lại gửi 200 MB lên S3. Nhiều người cùng upload là nghẽn băng thông. Dùng presigned URL thì API chỉ trả về một đoạn text, còn file đi thẳng từ trình duyệt lên S3. Nhớ khai CORS trên bucket cho domain web.
+Upload file 200 MB qua Spring Boot thì server nhận 200 MB từ client rồi lại gửi 200 MB lên S3. Nhiều người cùng upload là nghẽn băng thông. Dùng presigned URL thì API chỉ trả một đoạn text, còn file đi thẳng từ trình duyệt lên S3. Nhớ khai CORS trên bucket cho domain web.
 
-## 2. Đừng tin tên file và dung lượng client gửi
+## 2. Kiểm soát tên, dung lượng và loại file
 
 Backend tự đặt key, ví dụ một UUID. Lấy luôn tên client gửi thì hai người cùng đặt `avatar.png` là ghi đè nhau.
 
-Cần chặn file quá lớn thì dùng presigned POST với điều kiện `content-length-range`, S3 sẽ từ chối file vượt mức. Upload xong, sự kiện S3 đẩy sang SQS hoặc Lambda để kiểm có đúng là ảnh không.
+Chặn file quá lớn thì dùng presigned POST với điều kiện `content-length-range`, S3 sẽ từ chối file vượt mức. Upload xong, sự kiện S3 đẩy sang SQS hoặc Lambda để kiểm có đúng là ảnh không.
 
-## 3. Ảnh công khai mà bucket vẫn đóng
+## 3. Ảnh công khai qua CloudFront và OAC
 
 Bật Block Public Access ở cả account lẫn bucket. Ảnh cần cho mọi người xem thì đi qua CloudFront, dùng OAC để chỉ CloudFront đọc được bucket. Mã hoá mặc định bằng SSE-S3 hoặc SSE-KMS, bật versioning để lấy lại được file bị ghi đè.
 
-## 4. URL chết sớm hơn hạn đã ký
+## 4. Presigned URL hết hạn sớm do credentials tạm
 
 Ký hạn 12 giờ mà vài giờ sau link đã hỏng. Backend ký bằng credentials tạm của IAM role, credentials hết hạn thì URL hỏng theo.
 

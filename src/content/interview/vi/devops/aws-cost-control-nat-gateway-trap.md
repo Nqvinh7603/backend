@@ -38,17 +38,17 @@ Tắt thứ không ai dùng, thu nhỏ máy cho vừa, rồi mới cam kết dà
 2. Savings Plans mua sau cùng.
 3. S3 đi qua VPC endpoint, tránh NAT.
 
-## 1. Mở Cost Explorer trước khi tắt máy nào
+## 1. Tìm khoản tốn tiền bằng Cost Explorer
 
-Nhóm chi phí theo service rồi theo tag team và môi trường, bạn sẽ thấy khoản nào phình, của ai. AWS Budgets báo khi chi vượt mức. Compute Optimizer gợi ý cỡ instance.
+Nhóm chi phí theo service rồi theo tag team và môi trường, bạn sẽ thấy khoản nào đang tăng và thuộc team nào. AWS Budgets báo khi chi vượt mức. Compute Optimizer gợi ý cỡ instance.
 
-## 2. Dev chạy 60 giờ thay vì 168 giờ
+## 2. Tắt dev ngoài giờ và right-sizing production
 
 Một tuần có 168 giờ. Dev và staging chỉ bật 12 giờ mỗi ngày làm việc là 60 giờ, bớt được khoảng 64% giờ máy. Dọn luôn snapshot cũ, EBS không gắn máy, log không đặt retention.
 
 Production thì hạ cỡ máy theo CPU, memory thật. Khi tải nền đã ổn định mới mua Savings Plans hoặc Reserved. Batch và worker chạy lại được thì cho sang Spot.
 
-## 3. Tải file S3 mà trả tiền cho NAT
+## 3. Giảm phí NAT gateway bằng VPC endpoint
 
 App ở private subnet thường gọi S3 qua NAT gateway. NAT tính theo giờ và thêm từng GB đi qua, nên đọc càng nhiều càng tốn.
 

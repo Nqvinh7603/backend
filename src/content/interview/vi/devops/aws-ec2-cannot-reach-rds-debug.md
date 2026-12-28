@@ -36,23 +36,23 @@ flowchart LR
 2. Refused thì nghi sai port, DB chưa chạy.
 3. Mỗi bước kiểm bằng một lệnh.
 
-## 1. Đọc dòng lỗi trong log app
+## 1. Phân biệt timeout, refused và auth failed
 
-`Connect timed out` nghĩa là gói tin gửi đi mà không ai trả lời, nên chưa cần đụng tới password. `Connection refused` thì đã có máy trả lời, xem lại port và trạng thái của RDS. Còn `password authentication failed` là mạng đã thông, xuống thẳng mục 4.
+`Connect timed out` nghĩa là gói tin gửi đi mà không ai trả lời, nên chưa cần đụng tới password. `Connection refused` thì đã có máy trả lời, xem lại port và trạng thái RDS. Còn `password authentication failed` là mạng đã thông, xuống thẳng mục 4.
 
-## 2. Endpoint ra IP nào, có đường tới không
+## 2. Kiểm tra DNS và route tới RDS
 
 Trên EC2 chạy `nslookup <endpoint>`, nên ra một IP private. App và RDS khác VPC thì cần peering hoặc Transit Gateway, kèm route ở cả hai phía.
 
-## 3. Security group của RDS và NACL
+## 3. Kiểm tra security group của RDS và NACL
 
-Chạy `nc -zv <endpoint> 5432` từ EC2. Lệnh bị treo thì mở security group của RDS, tìm dòng inbound 5432 có nguồn là security group của EC2.
+Chạy `nc -zv <endpoint> 5432` từ EC2. Lệnh treo thì mở security group của RDS, tìm dòng inbound 5432 có nguồn là security group của EC2.
 
 Dòng đó có rồi thì xem NACL. NACL là stateless, nên ngoài port 5432 nó còn phải cho các port tạm của chiều về. Vẫn chưa ra thì VPC Reachability Analyzer chỉ được chỗ chặn.
 
-## 4. `nc` thông mà app vẫn lỗi
+## 4. Lỗi đăng nhập và cấu hình khi mạng đã thông
 
-Lúc này lỗi nằm ở bước đăng nhập hoặc trong cấu hình app:
+`nc` thông mà app vẫn lỗi thì kiểm tra:
 
 - Username, password: secret có vừa rotate không?
 - RDS bắt SSL mà app chưa bật.

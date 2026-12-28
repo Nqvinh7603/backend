@@ -40,23 +40,23 @@ flowchart TD
 2. Data keys encrypt large data.
 3. Lose key access and you lose the data.
 
-## 1. A 2 GB file won't fit through KMS
+## 1. Encrypting large files with a data key
 
-`kms:Encrypt` takes at most 4 KB per call. So the app calls `GenerateDataKey` and gets the data key in two forms. The plain one encrypts the file locally and is wiped from memory; the wrapped one is stored with the file. To read, the app has KMS unwrap the key, then decrypts the file itself.
+`kms:Encrypt` takes at most 4 KB per call. For a 2 GB file, the app calls `GenerateDataKey` and gets the data key in two forms. The plain one encrypts the file locally and is wiped from memory; the wrapped one is stored with the file. To read, the app has KMS unwrap the key, then decrypts the file itself.
 
-## 2. S3 already encrypts; what SSE-KMS adds
+## 2. How SSE-KMS differs from SSE-S3
 
 New S3 objects use SSE-S3 by default. SSE-KMS adds a key policy that controls who can decrypt, and CloudTrail entries for key use. Turn on S3 Bucket Keys as well; without them every object read is a KMS call, and heavy reads run into `ThrottlingException`.
 
-## 3. RDS is live and was never encrypted
+## 3. Encrypting a running RDS database through a snapshot
 
-There is no switch for it under Modify. Take a snapshot, copy it with a KMS key selected, restore the copy as a new DB and move the app over. Anything written after the snapshot isn't in it, so stop writes first.
+Modify has no switch for encryption. Take a snapshot, copy it with a KMS key selected, restore the copy as a new DB and move the app over. Anything written after the snapshot isn't in it, so stop writes first.
 
 Sharing a snapshot with another account requires a customer managed key.
 
-## 4. IAM allows it and KMS still refuses
+## 4. Key policies, disabling and deleting keys
 
-A key has its own policy. If the key policy neither allows that principal nor delegates to IAM, you get AccessDenied.
+A key has its own policy. If the key policy neither allows that principal nor delegates to IAM, you get AccessDenied even if IAM allows it.
 
 With a disabled key the data is unreadable until you enable it again. Deletion gives you 7 to 30 days to cancel, and after that the key is gone for good.
 

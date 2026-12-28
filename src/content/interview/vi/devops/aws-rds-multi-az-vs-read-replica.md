@@ -40,19 +40,19 @@ flowchart LR
 2. Standby của Multi-AZ instance không nhận query.
 3. Replica có lag, đọc có thể cũ.
 
-## 1. Sau khi gõ `apt install postgresql`
+## 1. RDS và PostgreSQL tự cài trên EC2
 
 Postgres trên EC2 chạy được ngay, việc còn lại mới nhiều: đặt lịch backup và thử restore, vá bản mới, dựng standby, viết cách failover, gắn giám sát. Đổi lại bạn có toàn quyền trên máy và cài extension nào cũng được.
 
-RDS làm hộ gần hết phần đó. Bạn không SSH vào máy được và chỉ dùng extension trong danh sách cho phép. Team nhỏ nên chọn RDS hoặc Aurora, trừ khi cần extension RDS không có.
+RDS làm hộ gần hết phần đó. Bạn không SSH được và chỉ dùng extension trong danh sách cho phép. Team nhỏ nên chọn RDS hoặc Aurora, trừ khi cần extension RDS không có.
 
-## 2. Primary hỏng phần cứng giữa giờ làm
+## 2. Failover: Multi-AZ khác read replica
 
-Có Multi-AZ thì mỗi lần commit đã được ghi đồng bộ sang standby ở AZ khác. RDS tự trỏ DNS của endpoint sang standby, thường mất một đến hai phút, app giữ nguyên chuỗi kết nối.
+Có Multi-AZ thì mỗi lần commit đều được ghi đồng bộ sang standby ở AZ khác. Primary hỏng thì RDS tự trỏ DNS của endpoint sang standby, thường mất một đến hai phút, app giữ nguyên chuỗi kết nối.
 
-Chỉ có read replica thì phải tự tay promote nó. Replica nhận dữ liệu bất đồng bộ, nên vài giao dịch cuối có thể chưa kịp sang.
+Chỉ có read replica thì phải tự promote. Replica nhận dữ liệu bất đồng bộ, nên vài giao dịch cuối có thể chưa kịp sang.
 
-## 3. Đưa query báo cáo sang replica
+## 3. Chuyển query báo cáo sang read replica
 
 Trong Spring Boot, khai hai datasource: ghi vào primary, báo cáo và tìm kiếm đọc từ replica. Vừa ghi xong thì đọc lại ở primary, vì replica có thể chưa có dòng đó.
 

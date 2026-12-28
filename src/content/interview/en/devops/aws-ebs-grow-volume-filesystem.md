@@ -39,7 +39,7 @@ flowchart LR
 2. Three layers: volume, partition, filesystem.
 3. You can grow, never shrink.
 
-## 1. Taking the root disk from 20 to 50 GiB
+## 1. Commands to grow the root disk from 20 to 50 GiB
 
 The first three commands call AWS from your machine; the rest run on the EC2 instance itself. When you reach `lsblk`, the disk already shows 50G while the partition inside it is still 20G.
 
@@ -57,7 +57,7 @@ sudo xfs_growfs -d /              # xfs: point at the mount point
 
 `growpart` stretches the partition to the end of the disk. Run only one of the last two commands, going by the Type column of `df -hT`: `resize2fs` for ext4, `xfs_growfs` for xfs. Then run `df -hT` again to see the new size.
 
-## 2. When your machine doesn't match the example
+## 2. Disks with no partition, with LVM, or already full
 
 A data disk is sometimes formatted directly, and `lsblk` shows no partition under it. Skip `growpart` then and go straight to the filesystem command. With LVM you also have to extend the physical volume and the logical volume before the filesystem.
 

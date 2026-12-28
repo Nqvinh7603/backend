@@ -41,17 +41,17 @@ flowchart TD
 2. Scheduled load: scale ahead.
 3. Set warm-up long enough for the JVM.
 
-## 1. Sale opens at 20:00, new machines help minutes later
+## 1. Scheduled scaling for a known peak time
 
-Traffic grows fivefold in two minutes, but the alarm needs a few data points before it fires. Then EC2 boots, the JVM starts and the health check passes, which usually adds up to 3–6 minutes. Target tracking and step both wait for the metric to rise, so both are late.
+A sale opens at 20:00 and traffic grows fivefold in two minutes, but the alarm needs a few data points before it fires. Then EC2 boots, the JVM starts and the health check passes, which usually adds up to 3–6 minutes. Target tracking and step both wait for the metric to rise, so both are late.
 
 If the sale opens at 20:00 every night, add a scheduled action that raises min at 19:45. Keep target tracking on for the ups and downs after that. For a daily or weekly cycle, predictive scaling learns from history and scales ahead.
 
-## 2. A machine that just started skews the metric
+## 2. Instance warm-up for slow JVM startup
 
 A starting JVM burns a lot of CPU. Count that, and the ASG thinks it is still short and launches more. Instance warm-up is the period when a new machine's metrics are left out, so make it longer than startup. Keep min high enough for the base load, and scale in more slowly than you scale out.
 
-## 3. Removing a machine while a job is running
+## 3. Scale-in protection and lifecycle hooks when removing machines
 
 For workers with long jobs, turn on scale-in protection so the ASG won't pick that machine. It only blocks scale-in: an unhealthy instance or a reclaimed Spot instance still goes away.
 

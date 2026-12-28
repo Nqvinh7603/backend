@@ -39,21 +39,21 @@ flowchart LR
 2. ECS thay dần task cũ.
 3. Bật circuit breaker để tự rollback.
 
-## 1. Từ commit `a1b2c3d` tới task đang chạy
+## 1. CI đẩy image lên ECR và deploy ECS
 
 CI chạy test, build image bằng Dockerfile multi-stage rồi push lên ECR với tag `a1b2c3d`. Sau đó nó đăng ký một task definition mới trỏ vào đúng image này và update service. CI vào AWS bằng role qua OIDC, nên không phải lưu access key nào.
 
 Nhìn tag trong task definition là biết code nào đang chạy. Muốn quay lại thì trỏ service về task definition trước.
 
-## 2. Rolling trước, blue/green khi cần quay lại nhanh
+## 2. So sánh rolling và blue/green trên ECS
 
 ECS mặc định chạy rolling. Service 4 task với `minimumHealthyPercent` 100 và `maximumPercent` 200 thì lúc deploy có thể lên tới 8 task, và ECS giữ ít nhất 4 task khỏe. Đa số service vậy là đủ.
 
-Blue/green dựng nguyên bản mới bên cạnh rồi chuyển traffic ở ALB. Có lỗi thì chuyển ngược lại rất nhanh, bù lại tạm tốn gấp đôi tài nguyên. Nên chọn khi vài phút lỗi đã là đắt, như service thanh toán.
+Blue/green dựng nguyên bản mới bên cạnh rồi chuyển traffic ở ALB. Có lỗi thì chuyển ngược lại rất nhanh, nhưng tạm tốn gấp đôi tài nguyên. Chọn khi vài phút lỗi đã là đắt, như service thanh toán.
 
-## 3. Task mới cứ lên rồi bị giết
+## 3. Task mới lỗi: grace period và circuit breaker
 
-Hay gặp nhất là JVM chưa lên kịp mà ALB đã đánh unhealthy. Đặt `healthCheckGracePeriodSeconds` của service dài hơn thời gian khởi động.
+Task mới bị tắt thường do JVM chưa lên kịp mà ALB đã đánh unhealthy. Đặt `healthCheckGracePeriodSeconds` của service dài hơn thời gian khởi động.
 
 Nếu bản mới hỏng thật, ECS cứ thử lại hoài. Deployment circuit breaker có bật rollback sẽ dừng và đưa service về bản ổn định gần nhất.
 

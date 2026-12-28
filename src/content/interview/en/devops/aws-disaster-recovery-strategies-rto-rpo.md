@@ -40,21 +40,21 @@ RTO is how long until you're running again; RPO is how much data you may lose. P
 2. The cheapest option that meets them.
 3. No drill, no DR.
 
-## 1. Region lost at 13:00, last snapshot at 2:00
+## 1. Choosing a DR strategy by RPO and RTO
 
-Every order from the 11 hours in between is gone. If that is acceptable, backup & restore is enough: AWS Backup copies to another region and Terraform rebuilds the system.
+Lose the region at 13:00 with the last snapshot at 2:00, and 11 hours of orders are gone. If that is acceptable, backup & restore is enough: AWS Backup copies to another region and Terraform rebuilds the system.
 
-If you may lose only a minute of data, the DB has to replicate continuously, through an RDS cross-region read replica or Aurora Global Database, with S3 Cross-Region Replication for files. The app is still off, so this is pilot light, and it suits an RTO of around 30 minutes.
+If you may lose only a minute of data, the DB has to replicate continuously, through an RDS cross-region read replica or Aurora Global Database, with S3 Cross-Region Replication for files. The app is off: this is pilot light, for an RTO around 30 minutes.
 
-To be back within minutes, keep a small ASG running in the second region (warm standby). Multi-site runs two full regions at once, which is worth it only when almost no downtime is allowed.
+To be back within minutes, keep a small ASG running in the second region (warm standby). Multi-site runs two full regions at once, worth it only when almost no downtime is allowed.
 
-## 2. Moving to the second region
+## 2. Failing over to the second region
 
-Promote the replica to primary and note the time, so you can reconcile writes that never made it across. Scale the app up, then move traffic with Route 53 failover routing, triggered by a health check or by the person on call following a runbook.
+Promote the replica to primary and note the time, to reconcile writes that never made it across. Scale the app up, then move traffic with Route 53 failover routing, triggered by a health check or by the on-call person following a runbook.
 
 No step should need an API in the region that is down.
 
-## 3. Problems only a drill will show
+## 3. Problems a DR drill usually finds
 
 - The backup won't restore, or the second region lacks the KMS access to decrypt it.
 - Quotas in the second region are too low to launch enough machines.

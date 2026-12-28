@@ -41,7 +41,7 @@ AWS CLI gọi API của AWS từ terminal. Đăng nhập bằng SSO hoặc role,
 2. Luôn ghi rõ profile và region.
 3. `--query`, `--output` để lọc kết quả.
 
-## 1. Mỗi sáng đăng nhập một lần
+## 1. Đăng nhập AWS CLI bằng SSO
 
 Access key kiểu cũ nằm dạng chữ thường trong `~/.aws/credentials`, ai chép được file đó thì dùng được tới khi có người thu hồi. Với SSO, máy bạn chỉ giữ credential tạm, vài giờ là hết hạn.
 
@@ -53,7 +53,7 @@ aws sts get-caller-identity --profile prod
 
 Lệnh thứ ba in ra account và ARN đang dùng, liếc số account là biết đúng môi trường chưa. Trên EC2 thì gắn role vào máy, còn CI thì lấy role qua OIDC, khỏi cần đăng nhập.
 
-## 2. Lấy ba cột từ một đống JSON
+## 2. Lọc kết quả bằng `--query` và `--output`
 
 `describe-instances` trả về rất nhiều trường cho mỗi máy. Thường bạn chỉ cần ID, loại máy và trạng thái:
 
@@ -65,9 +65,9 @@ aws ec2 describe-instances --profile prod --region ap-southeast-1 \
 
 `--query` dùng cú pháp JMESPath và lọc ngay trong CLI, nên việc đơn giản thì khỏi cần `jq`.
 
-## 3. Những lệnh xoá không hỏi lại
+## 3. Chạy `--dryrun` trước lệnh xoá
 
-`aws s3 sync --delete` xoá mọi file ở đích mà nguồn không có, nên gõ nhầm nguồn là mất dữ liệu. Chạy với `--dryrun` trước để xem danh sách, `aws s3 rm --recursive` cũng vậy. Trước `terminate-instances` hay các lệnh `delete-*`, chạy lại `get-caller-identity` với đúng profile đó.
+`aws s3 sync --delete` xoá mọi file ở đích mà nguồn không có và không hỏi lại, nên gõ nhầm nguồn là mất dữ liệu. Chạy `--dryrun` trước để xem danh sách, `aws s3 rm --recursive` cũng vậy. Trước `terminate-instances` hay các lệnh `delete-*`, chạy lại `get-caller-identity` với profile đó.
 
 ## Câu hỏi nối tiếp
 

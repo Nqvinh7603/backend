@@ -40,21 +40,21 @@ RTO là bao lâu thì chạy lại, RPO là mất tối đa bao nhiêu dữ li�
 2. Rẻ nhất mà vẫn đạt.
 3. Chưa diễn tập thì chưa có DR.
 
-## 1. Region mất lúc 13:00, snapshot cuối lúc 2:00
+## 1. Chọn chiến lược DR theo RPO và RTO
 
-Đơn hàng của 11 giờ ở giữa mất hết. Chấp nhận được thì backup & restore là đủ: AWS Backup copy sang region khác, Terraform dựng lại.
+Region mất lúc 13:00, snapshot cuối lúc 2:00 thì mất 11 giờ đơn hàng. Chấp nhận được thì backup & restore là đủ: AWS Backup copy sang region khác, Terraform dựng lại.
 
 Chỉ được mất một phút dữ liệu thì DB phải replicate liên tục, bằng RDS cross-region read replica hoặc Aurora Global Database; file thì có S3 Cross-Region Replication. App chưa bật: đây là pilot light, hợp RTO cỡ 30 phút.
 
-Cần quay lại trong vài phút thì chạy sẵn một ASG nhỏ ở region phụ (warm standby). Multi-site chạy đủ hai region cùng lúc, chỉ đáng khi gần như không được dừng.
+Cần quay lại trong vài phút thì chạy sẵn ASG nhỏ ở region phụ (warm standby). Multi-site chạy đủ hai region, chỉ đáng khi gần như không được dừng.
 
-## 2. Chuyển sang region phụ
+## 2. Failover sang region phụ
 
-Promote replica thành DB chính, ghi lại thời điểm để đối soát phần chưa kịp chép. Scale app lên rồi chuyển traffic bằng Route 53 failover routing, theo health check hoặc người trực bấm theo runbook.
+Promote replica thành DB chính, ghi thời điểm để đối soát phần chưa kịp chép. Scale app rồi chuyển traffic bằng Route 53 failover routing, theo health check hoặc người trực bấm theo runbook.
 
 Đừng để bước nào cần API của region đang sập.
 
-## 3. Những thứ chỉ lộ ra khi diễn tập
+## 3. Lỗi thường phát hiện khi diễn tập DR
 
 - Backup restore không được, hoặc thiếu quyền KMS ở region phụ.
 - Quota ở region phụ quá thấp, không mở đủ máy.

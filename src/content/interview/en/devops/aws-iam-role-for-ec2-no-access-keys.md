@@ -38,27 +38,27 @@ flowchart LR
 2. Credentials are temporary and rotate.
 3. The policy covers only the needed bucket and actions.
 
-## 1. Where `S3Client.create()` finds its key
+## 1. How the SDK looks for credentials
 
 ```java
 S3Client s3 = S3Client.create();
 ```
 
-No key is passed in here. The SDK looks at environment variables, then a profile on the machine, then the instance role; that order is called the default credentials provider chain. On an EC2 instance with a role, it asks the metadata service and gets a set of temporary credentials.
+No key is passed in here. The SDK looks at environment variables, then a profile on the machine, then the instance role; that order is called the default credentials provider chain. On an EC2 instance with a role, it gets temporary credentials from the metadata service.
 
 The same line works elsewhere. ECS supplies them through the task role, EKS through IRSA or Pod Identity, Lambda through the execution role. On your own machine, run `aws sso login` and use a profile.
 
-## 2. A narrow policy and IMDSv2
+## 2. Limiting the role and requiring IMDSv2
 
 If the app only reads one bucket, allow `s3:GetObject` on that bucket and stay away from `s3:*`. On the instance, require IMDSv2: a caller must first request a token, which makes credentials harder to steal through an SSRF bug than with IMDSv1.
 
-## 3. After enforcing IMDSv2, the container loses access
+## 3. The IMDSv2 hop limit for containers
 
-An app in Docker on EC2 suddenly can't get credentials. By default the IMDSv2 token travels only one hop, unless the AMI or the account default sets 2, and a container sits further away than that. Raise the hop limit to 2, or run on ECS with a task role. On ECS, keep the task role (what the app may do) apart from the execution role (pull images, write logs).
+An app in Docker may fail to get credentials. By default the IMDSv2 token travels only one hop, unless the AMI or the account default sets 2, and a container sits further away than that. Raise the hop limit to 2, or run on ECS with a task role. On ECS, keep the task role (what the app may do) apart from the execution role (pull images, write logs).
 
-## 4. The bucket lives in another account
+## 4. Accessing a bucket in another account with AssumeRole
 
-Account B creates a role whose trust policy trusts account A. The app in A calls `sts:AssumeRole` and receives temporary credentials for B.
+Account B owns the bucket and creates a role whose trust policy trusts account A. The app in A calls `sts:AssumeRole` and receives temporary credentials for B.
 
 ## Follow-up questions
 

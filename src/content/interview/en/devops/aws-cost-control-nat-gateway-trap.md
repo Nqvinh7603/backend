@@ -38,17 +38,17 @@ Turn off what nobody uses, shrink machines to fit, and only then commit long ter
 2. Buy Savings Plans last.
 3. Send S3 traffic through a VPC endpoint, around the NAT.
 
-## 1. Open Cost Explorer before turning anything off
+## 1. Finding what costs money with Cost Explorer
 
 Group cost by service, then by team and environment tags, and you can see which item is growing and whose it is. AWS Budgets alerts you when spending passes a limit. Compute Optimizer suggests instance sizes.
 
-## 2. Dev running 60 hours instead of 168
+## 2. Turning dev off after hours and right-sizing production
 
 A week has 168 hours. Dev and staging switched on for 12 hours each working day run for 60, which cuts about 64% of instance hours. Clean up old snapshots, unattached EBS volumes and log groups without retention while you're there.
 
 In production, size machines from real CPU and memory use. Once the base load is steady, buy Savings Plans or Reserved. Batch jobs and workers that can be rerun go on Spot.
 
-## 3. Paying the NAT to download from S3
+## 3. Cutting NAT gateway charges with VPC endpoints
 
 An app in a private subnet usually reaches S3 through the NAT gateway. The NAT bills per hour plus every GB that passes, so an app that reads many files keeps pushing this item up.
 

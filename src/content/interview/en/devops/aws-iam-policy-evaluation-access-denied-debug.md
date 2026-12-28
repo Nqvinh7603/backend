@@ -46,24 +46,24 @@ flowchart TD
 2. SCPs and boundaries only set ceilings.
 3. Read the error message first.
 
-## 1. An admin role that can't write to S3
+## 1. An explicit deny in an SCP blocks even admins
 
 The role has `AdministratorAccess`, calls `s3:PutObject` and gets AccessDenied with the words `with an explicit deny in a service control policy`. Giving the role more permissions won't help, because a Deny beats every Allow. The SCP lives in AWS Organizations, so only whoever manages Organizations can change it.
 
-## 2. Which policies grant and which ones cap
+## 2. Policies that grant access vs policies that limit it
 
 Permissions come from identity policies (on a user or role) and resource policies (on a bucket, KMS key or SQS queue). Inside one account either Allow is usually enough; across accounts you need both.
 
 The rest are ceilings. An SCP covers a whole member account, admins included, and an RCP does the same from the resource side. A permission boundary covers a single user or role, and is common when developers may create their own roles.
 
-## 3. Four steps to track down AccessDenied
+## 3. Four steps to debug AccessDenied
 
 1. Run `aws sts get-caller-identity` to confirm the role.
 2. Read the whole message. AWS usually names the type of policy that blocked you, such as `no identity-based policy allows`.
 3. Open CloudTrail for the action, the ARN and conditions like `aws:SourceIp`, tags or region.
 4. Retest with IAM Policy Simulator or Access Analyzer.
 
-## 4. S3 permissions look right but the read still fails
+## 4. AccessDenied caused by KMS, a VPC endpoint or region
 
 An object encrypted with SSE-KMS also needs permission on the KMS key, so check the key policy. The bucket policy may only accept requests through one VPC endpoint (`aws:SourceVpce`), and an SCP may block the region you call.
 

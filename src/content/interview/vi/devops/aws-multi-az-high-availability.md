@@ -37,17 +37,17 @@ flowchart TD
 2. Dự phòng đủ công suất khi mất một AZ.
 3. Thứ nào chỉ ở một AZ là điểm chết đơn.
 
-## 1. Vài phút đầu sau khi AZ-a mất
+## 1. ALB, RDS và ASG xử lý khi mất một AZ
 
-Health check hỏng, ALB thôi gửi request sang AZ-a. RDS chuyển sang standby ở AZ-b trong khoảng một đến hai phút, connection cũ đứt hết, app phải retry. Auto Scaling group bắt đầu tạo máy bù ở AZ-b, cũng mất vài phút.
+AZ-a mất thì health check hỏng, ALB thôi gửi request sang đó. RDS chuyển sang standby ở AZ-b trong một đến hai phút, connection cũ đứt hết, app phải retry. Auto Scaling group tạo máy bù ở AZ-b, cũng mất vài phút.
 
-## 2. Mỗi AZ đang chạy 70% thì không đủ
+## 2. Tính công suất dự phòng cho mỗi AZ
 
-Hai AZ cùng ở mức 70%, mất một bên thì bên kia phải gánh 140% và quá tải. Hai AZ thì mỗi bên phải gánh được toàn bộ tải, tức bình thường dùng dưới 50%. Ba AZ thì mỗi bên chỉ cần gánh được nửa tổng tải.
+Hai AZ cùng ở mức 70%, mất một bên thì bên kia phải gánh 140% và quá tải. Vì vậy mỗi bên phải gánh được toàn bộ tải, tức bình thường dùng dưới 50%. Ba AZ thì mỗi bên chỉ cần gánh được nửa tổng tải.
 
-Đừng trông vào việc tạo thêm máy: lúc đó ai cũng xin, AWS có thể không còn đủ. Chạy sẵn đủ máy chắc hơn, cách này gọi là static stability.
+Đừng trông vào việc tạo thêm máy: lúc đó ai cũng cần, AWS có thể không đủ. Chạy sẵn đủ máy (static stability) chắc hơn.
 
-## 3. Những chỗ hay nằm ở một AZ
+## 3. Thành phần hay nằm ở một AZ
 
 - NAT gateway: mỗi AZ một cái, hoặc một regional NAT gateway. Chỉ có một cái ở AZ-a thì AZ-b mất luôn đường ra internet.
 - ElastiCache: cần replica ở AZ khác.
@@ -56,9 +56,9 @@ Hai AZ cùng ở mức 70%, mất một bên thì bên kia phải gánh 140% và
 
 S3 và DynamoDB đã trải nhiều AZ sẵn.
 
-## 4. Cả region sập
+## 4. Khi nào cần chạy multi-region
 
-Rất hiếm, và muốn chịu được thì phải chạy multi-region, đắt hơn nhiều. Chốt trước được ngừng bao lâu (RTO), được mất bao nhiêu dữ liệu (RPO).
+Cả region sập rất hiếm, muốn chịu được thì chạy multi-region, đắt hơn nhiều. Chốt trước được ngừng bao lâu (RTO), được mất bao nhiêu dữ liệu (RPO).
 
 ## Câu hỏi nối tiếp
 

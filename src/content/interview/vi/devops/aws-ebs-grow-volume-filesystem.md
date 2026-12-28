@@ -39,7 +39,7 @@ flowchart LR
 2. Ba lớp: volume, partition, filesystem.
 3. Chỉ tăng được, không giảm được.
 
-## 1. Đưa ổ root từ 20 lên 50 GiB
+## 1. Các lệnh tăng ổ root từ 20 lên 50 GiB
 
 Ba lệnh đầu gọi AWS từ máy bạn, phần sau chạy trên chính EC2 đó. Tới bước `lsblk` bạn sẽ thấy đĩa đã 50G mà partition bên trong vẫn 20G.
 
@@ -57,7 +57,7 @@ sudo xfs_growfs -d /              # xfs: trỏ vào mount point
 
 `growpart` kéo partition ra hết đĩa. Hai lệnh cuối chỉ chạy một, theo cột Type của `df -hT`: ext4 dùng `resize2fs`, xfs dùng `xfs_growfs`. Xong thì chạy lại `df -hT` để thấy cỡ mới.
 
-## 2. Máy không giống ví dụ trên
+## 2. Ổ không có partition, dùng LVM hoặc đã đầy
 
 Ổ dữ liệu có khi được format thẳng, `lsblk` không hiện partition nào bên dưới. Lúc đó bỏ `growpart`, chạy lệnh nới filesystem luôn. Máy dùng LVM thì phải nới thêm physical volume và logical volume trước khi tới filesystem.
 

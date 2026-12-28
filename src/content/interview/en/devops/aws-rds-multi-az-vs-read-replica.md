@@ -40,19 +40,19 @@ flowchart LR
 2. The standby of a Multi-AZ instance takes no queries.
 3. A replica lags, so reads may be stale.
 
-## 1. After `apt install postgresql`
+## 1. RDS vs self-managed PostgreSQL on EC2
 
 Postgres on EC2 runs right away; the work comes after that. You schedule backups and test restores, apply patches, build a standby, write the failover procedure and set up monitoring. In return you control the whole machine and can install any extension.
 
 RDS takes most of that off your hands. You can't SSH in, and extensions come from an allowed list. A small team should pick RDS or Aurora, unless it depends on an extension RDS doesn't offer.
 
-## 2. The primary's hardware fails during the day
+## 2. Failover: Multi-AZ vs read replica
 
-With Multi-AZ, every commit has already been written synchronously to a standby in another AZ. RDS points the endpoint's DNS at the standby by itself, usually within one to two minutes, and the app keeps the same connection string.
+With Multi-AZ, every commit is written synchronously to a standby in another AZ. If the primary fails, RDS points the endpoint's DNS at the standby by itself, usually within one to two minutes, and the app keeps the same connection string.
 
 With only a read replica, someone has to promote it by hand. It receives data asynchronously, so the last few transactions may not have made it across.
 
-## 3. Moving report queries to the replica
+## 3. Moving report queries to a read replica
 
 In Spring Boot, define two datasources: writes go to the primary, reports and search read from the replica. Right after a write, read from the primary, because the replica may not have the row yet.
 

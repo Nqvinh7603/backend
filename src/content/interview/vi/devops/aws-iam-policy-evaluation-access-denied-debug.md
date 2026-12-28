@@ -46,24 +46,24 @@ flowchart TD
 2. SCP, boundary chỉ đặt trần.
 3. Đọc thông báo lỗi trước.
 
-## 1. Role admin vẫn không ghi được vào S3
+## 1. Explicit deny trong SCP chặn cả role admin
 
-Role có `AdministratorAccess`, gọi `s3:PutObject` thì nhận AccessDenied kèm dòng `with an explicit deny in a service control policy`. Thêm quyền cho role không ăn thua, vì Deny thắng mọi Allow. Phải nhờ người quản lý AWS Organizations sửa SCP.
+Role có `AdministratorAccess`, gọi `s3:PutObject` thì nhận AccessDenied kèm dòng `with an explicit deny in a service control policy`. Thêm quyền cho role không giải quyết được, vì Deny thắng mọi Allow. Phải nhờ người quản lý AWS Organizations sửa SCP.
 
-## 2. Policy nào cấp quyền, policy nào đặt trần
+## 2. Policy cấp quyền và policy giới hạn
 
 Quyền đến từ identity policy (gắn vào user, role) và resource policy (gắn vào bucket, KMS key, SQS queue). Trong cùng account thường chỉ cần một bên Allow, chéo account thì cả hai.
 
 Phần còn lại là trần. SCP áp cho cả account con, kể cả admin; RCP tương tự ở phía tài nguyên. Permission boundary áp cho một user hoặc role, hay dùng khi dev tự tạo role.
 
-## 3. Bốn bước gỡ AccessDenied
+## 3. Bốn bước tìm nguyên nhân AccessDenied
 
 1. Chạy `aws sts get-caller-identity` xem đúng role chưa.
-2. Đọc hết câu báo lỗi, thường có ghi loại policy đã chặn, ví dụ `no identity-based policy allows`.
+2. Đọc hết câu báo lỗi, thường ghi loại policy đã chặn, ví dụ `no identity-based policy allows`.
 3. Mở CloudTrail lấy action, ARN và các điều kiện như `aws:SourceIp`, tag, region.
 4. Thử lại bằng IAM Policy Simulator hoặc Access Analyzer.
 
-## 4. Quyền S3 đủ mà vẫn không đọc được
+## 4. AccessDenied do KMS, VPC endpoint hoặc region
 
 Object mã hoá SSE-KMS còn cần key policy cho phép. Bucket policy có thể chỉ nhận request qua một VPC endpoint (`aws:SourceVpce`), và SCP có thể chặn region bạn gọi.
 

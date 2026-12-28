@@ -39,7 +39,7 @@ ECS Fargate chạy container mà không phải quản máy chủ, EKS là Kubern
 2. Đã dùng Kubernetes: EKS.
 3. Việc ngắn, thưa, theo event: Lambda.
 
-## 1. Ba service và một team nhỏ
+## 1. ECS Fargate hay EKS cho team nhỏ
 
 Có sẵn image Spring Boot thì ECS Fargate ít việc nhất: khai CPU, RAM, số task, AWS lo máy bên dưới. ECS không tính phí control plane, đổi lại cấu hình của nó chỉ dùng được trên AWS.
 
@@ -47,13 +47,13 @@ EKS đáng công khi team đã quen Kubernetes hoặc cần bộ công cụ củ
 
 Tải đều thì chạy ECS hay EKS trên EC2 rẻ hơn Fargate, nhưng bạn tự quản node.
 
-## 2. Lambda Java chậm ở lần gọi đầu
+## 2. Giảm cold start Java trên Lambda
 
 Lần đầu phải khởi động JVM rồi nạp class, nên chậm hơn Node hay Go. Thử SnapStart trước: AWS chụp trạng thái sau bước init, lần sau khôi phục từ đó. Connection, token hay số ngẫu nhiên tạo lúc init cũng bị chụp theo, phải tạo lại sau khi khôi phục.
 
 Bớt dependency cũng giúp. Chưa đủ nhanh thì dùng provisioned concurrency (trả tiền giữ sẵn instance) hoặc GraalVM native image.
 
-## 3. Hai giới hạn hay đụng của Lambda
+## 3. Giới hạn 15 phút và connection DB của Lambda
 
 Mỗi lần chạy tối đa 15 phút, job dài hơn thì dùng container. Mỗi instance Lambda giữ connection DB riêng, traffic tăng vọt là dễ cạn `max_connections`, nên gọi RDS qua RDS Proxy.
 

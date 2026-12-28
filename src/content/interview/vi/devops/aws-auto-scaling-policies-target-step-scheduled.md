@@ -41,17 +41,17 @@ flowchart TD
 2. Tải theo lịch thì scale trước.
 3. Đặt warm-up đủ dài cho JVM.
 
-## 1. 20:00 mở bán, vài phút sau máy mới mới nhận khách
+## 1. Scheduled scaling cho giờ cao điểm biết trước
 
-Traffic gấp năm trong hai phút, nhưng alarm phải gom vài điểm dữ liệu mới kêu. Sau đó EC2 boot, JVM khởi động, health check đạt, cộng lại thường mất 3–6 phút. Target tracking và step đều chờ metric tăng nên cùng trễ.
+Mở bán lúc 20:00, traffic gấp năm trong hai phút, nhưng alarm phải gom vài điểm dữ liệu mới kêu. Sau đó EC2 boot, JVM khởi động, health check đạt, cộng lại thường mất 3–6 phút. Target tracking và step đều chờ metric tăng nên cùng trễ.
 
 Đợt sale tối nào cũng mở lúc 20:00 thì đặt scheduled action nâng min lên từ 19:45. Target tracking vẫn bật để lo phần sau. Tải lặp theo ngày, tuần thì predictive scaling tự học rồi nâng trước.
 
-## 2. Máy vừa lên đã làm lệch số đo
+## 2. Instance warm-up cho JVM khởi động chậm
 
 JVM lúc khởi động ăn nhiều CPU. Tính luôn số đó thì ASG tưởng còn thiếu và gọi thêm máy nữa. Instance warm-up là khoảng thời gian metric của máy mới chưa được tính, nên đặt nó dài hơn lúc khởi động. Min thì giữ đủ gánh tải nền, và cho scale-in chậm hơn scale-out.
 
-## 3. Bớt máy khi job còn chạy dở
+## 3. Scale-in protection và lifecycle hook khi bớt máy
 
 Worker đang chạy job dài thì bật scale-in protection để ASG không chọn máy đó. Nó chỉ chặn scale-in: máy unhealthy hay Spot bị thu hồi vẫn mất.
 

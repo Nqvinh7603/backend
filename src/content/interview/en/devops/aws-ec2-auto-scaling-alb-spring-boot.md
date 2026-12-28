@@ -41,19 +41,19 @@ flowchart TD
 2. The ALB stops sending requests to broken machines.
 3. Only a stateless app scales in and out freely.
 
-## 1. How a new instance comes to life
+## 1. How the ASG launches new instances
 
 The ASG reads the launch template for the AMI, instance type, security group and the user data that starts the app. It spreads machines across AZs and keeps the total between min and max. The machine is registered in the target group, the ALB calls `/actuator/health`, and requests arrive only once that passes.
 
 By default the ASG looks only at EC2 status checks. If the app dies while the machine keeps running, nothing gets replaced until you turn on the ELB health check type.
 
-## 2. Killed before it could start
+## 2. Health check grace period and target tracking
 
 Once ELB health checks are on, watch the health check grace period. If the JVM needs 90 seconds and the grace period is 60, the machine is likely to be judged broken and replaced, and so is the next one. Set it longer than startup.
 
 Scaling usually means target tracking, holding CPU near 60% or a request count per machine. On scale-in, ALB deregistration delay and Spring Boot graceful shutdown protect requests in flight.
 
-## 3. Shipping a new version with no session on the machine
+## 3. Deploying with instance refresh and a stateless app
 
 Create a new launch template version with the new AMI and run an instance refresh; the ASG replaces machines gradually. Any machine can disappear, so keep sessions in Redis or JWT, and files on S3.
 

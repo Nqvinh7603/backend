@@ -37,28 +37,28 @@ flowchart TD
 2. Reserve enough capacity for losing one AZ.
 3. Anything in a single AZ is a single point of failure.
 
-## 1. The first minutes after AZ-a is gone
+## 1. How ALB, RDS and ASG react to losing an AZ
 
-Health checks fail and the ALB stops sending requests to AZ-a. RDS switches to the standby in AZ-b within about one to two minutes; existing connections drop, so the app has to retry. The Auto Scaling group starts replacements in AZ-b, which also takes minutes.
+When AZ-a goes down, health checks fail and the ALB stops sending requests there. RDS switches to the standby in AZ-b within one to two minutes; existing connections drop, so the app must retry. The Auto Scaling group starts replacements in AZ-b, which also takes minutes.
 
-## 2. Two AZs at 70% each is not enough
+## 2. Sizing spare capacity for each AZ
 
-Lose one and the other has to carry 140%, which is more than it can take. With two AZs each side must be able to handle the whole load, which means staying under 50% on a normal day. With three, each only needs to handle half of the total.
+With two AZs at 70% each, lose one and the other has to carry 140%, which is too much. So each side must be able to handle the whole load, which means staying under 50% on a normal day. With three, each only needs to handle half of the total.
 
-Don't count on adding machines at that moment. During an AZ outage everyone asks for capacity at once, and AWS may not have it. Running enough instances beforehand is safer; this is called static stability.
+Don't count on adding machines at that moment. During an AZ outage everyone asks for capacity at once, and AWS may not have it. Running enough instances beforehand (static stability) is safer.
 
-## 3. Parts that often sit in one AZ
+## 3. Components that often sit in one AZ
 
-- NAT gateway: one per AZ, or one regional NAT gateway. With a single one in AZ-a, AZ-b loses its way out to the internet as well.
+- NAT gateway: one per AZ, or one regional NAT gateway. With a single one in AZ-a, AZ-b loses its way out to the internet too.
 - ElastiCache: needs a replica in another AZ.
 - ALB, ASG, ECS: list subnets in several AZs.
 - RDS: turn on Multi-AZ.
 
 S3 and DynamoDB already span AZs.
 
-## 4. The whole region goes down
+## 4. When you need multi-region
 
-That is rare, and surviving it means multi-region, which costs far more. First agree on how long you may be down (RTO) and how much data you may lose (RPO).
+Losing a whole region is rare, and surviving it means multi-region, which costs far more. First agree on how long you may be down (RTO) and how much data you may lose (RPO).
 
 ## Follow-up questions
 

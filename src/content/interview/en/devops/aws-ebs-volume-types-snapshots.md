@@ -38,21 +38,21 @@ EBS is a network disk attached to EC2, and its data survives a stop. A standard 
 2. gp3 is the default choice.
 3. Snapshots for backup and for moving AZ.
 
-## 1. A 100 GiB disk: 300 IOPS on gp2, 3,000 on gp3
+## 1. Comparing IOPS on gp2, gp3 and io2
 
 IOPS counts reads and writes per second. gp2 has a baseline of 3 IOPS per GiB, so 100 GiB gets only 300, and sustained speed means buying a bigger disk. gp3 comes with 3,000 IOPS and 125 MiB/s of throughput at any size, and you can buy more of either separately. For a new disk, go with gp3.
 
 Look at io2 when a database needs high IOPS and steady latency.
 
-## 2. Moving data from AZ a to AZ b
+## 2. Moving a volume to another AZ with a snapshot
 
 A volume in AZ a can't attach to a machine in AZ b. Take a snapshot and create a new volume from it in AZ b, since a snapshot belongs to the whole Region. You can also copy snapshots to another Region or account.
 
 The first snapshot copies every block in use; later ones copy only blocks that changed. Delete an old snapshot and newer ones still restore. Schedule them with Data Lifecycle Manager or AWS Backup.
 
-## 3. The machine is gone but the disk is still billed
+## 3. Volumes still billed after EC2 is terminated
 
-The `DeleteOnTermination` flag decides this. By default the root volume is deleted with the machine. A volume attached after launch is kept and still billed, so remember to clean up `available` volumes.
+The `DeleteOnTermination` flag decides whether a volume goes away with its machine. By default the root volume is deleted with the machine. A volume attached after launch is kept and still billed, so remember to clean up `available` volumes.
 
 ## Follow-up questions
 

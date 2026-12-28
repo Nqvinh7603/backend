@@ -38,7 +38,7 @@ flowchart LR
 2. Service dùng role, không dùng access key.
 3. Chỉ cấp đúng quyền cần dùng.
 
-## 1. Đọc thử một policy
+## 1. Đọc một IAM policy dạng JSON
 
 ```json
 { "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::my-app-files/*" }
@@ -46,13 +46,13 @@ flowchart LR
 
 Dòng này chỉ cho đọc object trong bucket `my-app-files`. Ghi, xoá hay đụng bucket khác đều bị từ chối, vì IAM mặc định là deny. Nếu một policy khác ghi rõ `Deny` thì `Deny` đó thắng mọi `Allow`.
 
-## 2. Gắn policy đó cho user hay cho role
+## 2. Khi nào dùng IAM user, khi nào dùng role
 
 User hợp với một app chạy ngoài AWS mà không còn cách nào khác: nó có password hoặc access key, không tự đổi, lộ ra là người khác dùng được tới khi bạn khoá.
 
 Service chạy trên EC2, ECS hay Lambda thì gắn role. Role không có key cố định, service assume role và nhận credentials tạm, hết hạn thì tự lấy bộ mới. Trong image không có key nào.
 
-## 3. Bắt đầu từ không có quyền nào
+## 3. Cấp quyền theo least privilege
 
 Least privilege là chỉ cấp đúng quyền cần. Service `order` chỉ ghi file vào một bucket thì cho `s3:PutObject` trên bucket đó, sau này thiếu gì thêm nấy. Viết `"Action": "*"` cho xong thì một lỗi trong app đủ để xoá cả những thứ nó không liên quan.
 

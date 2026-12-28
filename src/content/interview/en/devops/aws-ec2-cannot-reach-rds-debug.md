@@ -36,23 +36,23 @@ flowchart LR
 2. Refused: wrong port or DB down.
 3. Verify each step with one command.
 
-## 1. Read the error in the app log
+## 1. Telling timeout, refused and auth failed apart
 
 `Connect timed out` means packets went out and nobody answered, so leave the password alone for now. With `Connection refused` a machine did answer: check the port and the state of the RDS instance. `password authentication failed` means the network is fine, so go straight to section 4.
 
-## 2. Which IP the endpoint gives, and whether a route exists
+## 2. Checking DNS and the route to RDS
 
 On the EC2 instance, run `nslookup <endpoint>`; you want a private IP back. If the app and RDS sit in different VPCs, you need peering or a Transit Gateway, with routes on both sides.
 
-## 3. The RDS security group and the NACL
+## 3. Checking the RDS security group and the NACL
 
 Run `nc -zv <endpoint> 5432` from EC2. If it hangs, open the RDS security group and look for an inbound 5432 rule whose source is the EC2 security group.
 
 If the rule is there, look at the NACL. NACLs are stateless, so besides 5432 they must allow the ephemeral return ports. Still stuck, let VPC Reachability Analyzer find the block.
 
-## 4. `nc` connects but the app still fails
+## 4. Login and configuration errors once the network works
 
-Now the problem is in the login or the app's configuration:
+If `nc` connects but the app still fails, check:
 
 - Username and password: was the secret just rotated?
 - RDS requires SSL and the app hasn't turned it on.

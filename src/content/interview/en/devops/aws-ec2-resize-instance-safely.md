@@ -41,7 +41,7 @@ flowchart TD
 2. Without an Elastic IP, the public IP changes.
 3. Check every service restarts after boot.
 
-## 1. Five commands, in this order
+## 1. Commands to change the instance type, in order
 
 AWS only lets you change the type once the instance has fully stopped, which is why there is a `wait` in the middle. Watch the first command: `create-image` also reboots the machine by default, so the quiet window starts there.
 
@@ -53,7 +53,7 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=t3.
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-## 2. What survives a stop/start
+## 2. Which data and IPs survive a stop/start
 
 | Thing | After stop/start |
 |---|---|
@@ -64,7 +64,7 @@ aws ec2 start-instances --instance-ids i-0abc
 
 Going from x86 (t3) to ARM Graviton (t4g) needs a new instance. Moving from t2 or m4 to a Nitro type (t3, m5) requires ENA and NVMe drivers, or the machine won't boot.
 
-## 3. Is the app back, and is it using the new RAM
+## 3. Checking the app and heap settings after the resize
 
 Run `systemctl status order-api`, then call the health check through the real domain so DNS gets tested too. If the machine hosts a GitLab Runner or GitHub runner, run a test job on it.
 

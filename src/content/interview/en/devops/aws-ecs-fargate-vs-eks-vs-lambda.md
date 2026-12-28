@@ -39,7 +39,7 @@ ECS Fargate runs containers with no servers to manage, EKS is Kubernetes hosted 
 2. Already on Kubernetes: EKS.
 3. Short, sparse, event-driven jobs: Lambda.
 
-## 1. Three services and a small team
+## 1. ECS Fargate or EKS for a small team
 
 If you already have a Spring Boot image, ECS Fargate is the least work: declare CPU, memory and the number of tasks, and AWS looks after the machines. ECS has no control plane fee; the price is that its configuration only works on AWS.
 
@@ -47,13 +47,13 @@ EKS earns its keep when the team already knows Kubernetes or needs its tooling. 
 
 For steady load, running ECS or EKS on EC2 is cheaper than Fargate, but you manage the nodes.
 
-## 2. Java on Lambda is slow on the first call
+## 2. Reducing Java cold starts on Lambda
 
 The first call has to set up an environment, boot the JVM and load classes, so it is slower than Node or Go. Try SnapStart first: AWS snapshots the state after init and restores from it later. Connections, tokens and random seeds created during init are in that snapshot too, so re-create them after the restore.
 
 Cutting dependencies always helps. If it still isn't fast enough, use provisioned concurrency (you pay to keep instances warm) or a GraalVM native image.
 
-## 3. Two Lambda limits people run into
+## 3. Lambda limits: 15-minute runs and DB connections
 
 A run is capped at 15 minutes, so longer jobs belong in a container. And every Lambda instance holds its own DB connection, so a traffic spike can use up `max_connections`. When calling RDS, go through RDS Proxy.
 

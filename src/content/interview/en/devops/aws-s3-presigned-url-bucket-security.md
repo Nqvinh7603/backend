@@ -42,21 +42,21 @@ sequenceDiagram
 2. The URL expires and fits one key and one method.
 3. Turn on Block Public Access for the bucket.
 
-## 1. A 200 MB file crosses the server twice
+## 1. Uploading straight to S3 with a presigned URL
 
-Upload through Spring Boot and the server receives 200 MB from the client, then sends 200 MB on to S3. Enough people uploading together will saturate the bandwidth. With a presigned URL the API returns a short piece of text and the file goes straight from the browser to S3. The page calls S3 from your own domain, so the bucket needs a CORS rule.
+Upload a 200 MB file through Spring Boot and the server receives 200 MB from the client, then sends 200 MB on to S3. Enough people uploading together will saturate the bandwidth. With a presigned URL the API returns a short piece of text and the file goes straight from the browser to S3. The page calls S3 from your own domain, so the bucket needs a CORS rule.
 
-## 2. Don't trust the client's file name or size
+## 2. Controlling file name, size and type
 
 The backend picks the key, for example a UUID. Take the client's name as it is, and two people uploading `avatar.png` overwrite each other.
 
 To block oversized files, use a presigned POST with a `content-length-range` condition, and S3 rejects anything over the limit. After the upload, an S3 event goes to SQS or Lambda to check that the content really is an image before you show it.
 
-## 3. Public images, closed bucket
+## 3. Public images through CloudFront and OAC
 
 Turn on Block Public Access for both the account and the bucket. Images meant for everyone go through CloudFront, with OAC so that only CloudFront can read the bucket. Encrypt by default with SSE-S3 or SSE-KMS, and enable versioning so an overwritten file can be recovered.
 
-## 4. The URL dies before its expiry
+## 4. Why presigned URLs expire early
 
 You sign for 12 hours and the link breaks after only a few. The backend signed it with an IAM role's temporary credentials, and when those expire the URL stops working too.
 

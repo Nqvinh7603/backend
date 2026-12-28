@@ -40,23 +40,23 @@ flowchart TD
 2. Data key mã hoá dữ liệu lớn.
 3. Mất key là mất dữ liệu.
 
-## 1. File 2 GB không gửi vào KMS được
+## 1. Mã hoá file lớn bằng data key
 
-`kms:Encrypt` nhận tối đa 4 KB mỗi lần gọi. Vì vậy app gọi `GenerateDataKey`, nhận data key ở hai dạng. Bản rõ mã hoá file xong thì xoá, bản bọc lưu cùng file. Lúc đọc, app nhờ KMS mở bản bọc rồi tự giải mã file.
+`kms:Encrypt` nhận tối đa 4 KB mỗi lần gọi. File 2 GB thì app gọi `GenerateDataKey`, nhận data key ở hai dạng. Bản rõ mã hoá file xong thì xoá, bản bọc lưu cùng file. Lúc đọc, app nhờ KMS mở bản bọc rồi tự giải mã file.
 
-## 2. S3 đã mã hoá sẵn, SSE-KMS thêm gì
+## 2. SSE-KMS khác SSE-S3 thế nào
 
 Object mới trên S3 mặc định dùng SSE-S3. SSE-KMS thêm key policy để kiểm soát ai giải mã được, và log trong CloudTrail. Nhớ bật S3 Bucket Key, nếu không lần đọc nào cũng gọi KMS, đọc nhiều sẽ gặp `ThrottlingException`.
 
-## 3. RDS chạy rồi mới nhớ ra chưa mã hoá
+## 3. Mã hoá RDS đang chạy bằng snapshot
 
-Trong Modify không có ô nào để bật. Phải tạo snapshot, copy có chọn KMS key, restore thành DB mới rồi chuyển app sang. Dừng ghi trước khi chụp để khỏi mất dữ liệu.
+Trong Modify không có ô nào để bật mã hoá. Phải tạo snapshot, copy có chọn KMS key, restore thành DB mới rồi chuyển app sang. Dừng ghi trước khi chụp để khỏi mất dữ liệu.
 
 Muốn chia sẻ snapshot sang account khác thì phải dùng customer managed key.
 
-## 4. IAM đủ quyền mà KMS vẫn từ chối
+## 4. Key policy, tắt và xoá KMS key
 
-Key có policy riêng. Policy đó không cho principal, cũng không giao quyền cho IAM, thì vẫn AccessDenied.
+Key có policy riêng. Policy đó không cho principal, cũng không giao quyền cho IAM, thì IAM đủ quyền vẫn bị AccessDenied.
 
 Tắt key thì dữ liệu không đọc được tới khi bật lại. Xoá key thì có 7 đến 30 ngày để huỷ lệnh, sau đó mất vĩnh viễn.
 

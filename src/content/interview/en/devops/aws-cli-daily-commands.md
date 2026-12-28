@@ -41,7 +41,7 @@ The AWS CLI calls AWS APIs from the terminal. Sign in with SSO or a role and kee
 2. Always name the profile and region.
 3. `--query` and `--output` filter results.
 
-## 1. One sign-in each morning
+## 1. Signing in to the AWS CLI with SSO
 
 An old-style access key sits in plain text in `~/.aws/credentials`, and anyone who copies that file can use it until somebody revokes it. With SSO your machine only holds temporary credentials that expire within hours.
 
@@ -53,7 +53,7 @@ aws sts get-caller-identity --profile prod
 
 The third command prints the account and ARN in use, so a glance at the account number tells you whether this is the right environment. On EC2, attach a role to the machine; in CI, get a role through OIDC. Neither needs a sign-in.
 
-## 2. Three columns out of a pile of JSON
+## 2. Filtering output with `--query` and `--output`
 
 `describe-instances` returns a long list of fields for every machine. Usually you want the ID, the type and the state:
 
@@ -65,9 +65,9 @@ aws ec2 describe-instances --profile prod --region ap-southeast-1 \
 
 `--query` takes JMESPath syntax and filters inside the CLI, so simple jobs don't need `jq`.
 
-## 3. Delete commands that never ask
+## 3. Testing delete commands with `--dryrun` first
 
-`aws s3 sync --delete` removes every target file the source doesn't have, so a mistyped source folder costs you data at the target. Run it with `--dryrun` first and read the list. `aws s3 rm --recursive` has `--dryrun` too, and doesn't ask either. Before `terminate-instances` or any `delete-*`, run `get-caller-identity` again with that same profile.
+`aws s3 sync --delete` removes every target file the source doesn't have, so a mistyped source folder costs you data at the target. Run it with `--dryrun` first and read the list. `aws s3 rm --recursive` has `--dryrun` too. Neither command asks for confirmation. Before `terminate-instances` or any `delete-*`, run `get-caller-identity` again with that same profile.
 
 ## Follow-up questions
 

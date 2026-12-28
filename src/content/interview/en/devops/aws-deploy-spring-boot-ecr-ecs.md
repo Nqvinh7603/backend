@@ -39,21 +39,21 @@ flowchart LR
 2. ECS replaces old tasks gradually.
 3. Turn on the circuit breaker for automatic rollback.
 
-## 1. From commit `a1b2c3d` to a running task
+## 1. How CI pushes to ECR and deploys to ECS
 
 CI runs the tests, builds the image with a multi-stage Dockerfile and pushes it to ECR tagged `a1b2c3d`. Then it registers a new task definition pointing at that exact image and updates the service. CI gets into AWS with a role through OIDC, so there is no access key to store.
 
 Because the tag is the SHA, the task definition tells you which code is running. To go back, point the service at the previous task definition.
 
-## 2. Rolling first, blue/green when rollback must be fast
+## 2. Rolling vs blue/green on ECS
 
 ECS rolls by default. A service with 4 tasks, `minimumHealthyPercent` 100 and `maximumPercent` 200 can reach 8 tasks during a deploy, and ECS keeps at least 4 healthy. That is enough for most services.
 
 Blue/green starts a full copy of the new version alongside, then switches traffic at the ALB. If something breaks you switch back, which is quick, but the deploy uses about twice the resources while it lasts. Choose it when a few minutes of errors are already expensive, as in a payment service.
 
-## 3. New tasks start, then get killed
+## 3. Failing new tasks: grace period and circuit breaker
 
-Most often the ALB marks them unhealthy before the JVM is up. Set the service's `healthCheckGracePeriodSeconds` longer than startup time.
+New tasks are usually killed because the ALB marks them unhealthy before the JVM is up. Set the service's `healthCheckGracePeriodSeconds` longer than startup time.
 
 If the new version really is broken, ECS keeps retrying. The deployment circuit breaker with rollback enabled stops that and returns the service to the last stable version.
 

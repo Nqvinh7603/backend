@@ -38,19 +38,19 @@ EBS là ổ đĩa mạng gắn vào EC2, stop máy vẫn còn dữ liệu. Volum
 2. Mặc định chọn gp3.
 3. Snapshot để sao lưu và chuyển AZ.
 
-## 1. Ổ 100 GiB: gp2 được 300 IOPS, gp3 được 3.000
+## 1. So sánh IOPS của gp2, gp3 và io2
 
 IOPS là số lần đọc ghi mỗi giây. gp2 cho mức nền 3 IOPS mỗi GiB nên 100 GiB chỉ có 300, muốn nhanh hơn phải mua ổ to. gp3 có sẵn 3.000 IOPS và throughput 125 MiB/s ở mọi cỡ, thiếu thì mua thêm. Ổ mới cứ chọn gp3.
 
 Database cần IOPS cao, độ trễ ổn định thì chọn io2.
 
-## 2. Chuyển dữ liệu từ AZ a sang AZ b
+## 2. Chuyển volume sang AZ khác bằng snapshot
 
 Volume ở AZ a không gắn được vào máy ở AZ b. Snapshot thì thuộc về cả Region, nên chụp xong là tạo được volume mới ở AZ b. Nó còn copy được sang Region hoặc account khác.
 
 Lần đầu chép hết block đang dùng, lần sau chỉ chép block đã đổi. Xoá snapshot cũ thì bản mới vẫn restore được. Đặt lịch bằng Data Lifecycle Manager hoặc AWS Backup.
 
-## 3. Terminate máy rồi vẫn thấy tiền ổ đĩa
+## 3. Volume còn tính tiền sau khi terminate EC2
 
 Theo cờ `DeleteOnTermination`, ổ root mặc định bị xoá cùng máy. Ổ gắn thêm sau khi tạo máy được giữ lại và vẫn tính tiền, nên nhớ dọn volume `available`.
 

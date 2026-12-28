@@ -41,7 +41,7 @@ flowchart TD
 2. Không Elastic IP thì IP đổi.
 3. Kiểm service chạy lại sau boot.
 
-## 1. Năm lệnh theo đúng thứ tự
+## 1. Các lệnh đổi instance type theo thứ tự
 
 AWS chỉ cho đổi type khi máy đã tắt hẳn, vì thế có lệnh `wait` ở giữa. Để ý lệnh đầu tiên: `create-image` mặc định cũng reboot máy, nên giờ vắng tính từ đây.
 
@@ -53,7 +53,7 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=t3.
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-## 2. Thứ còn, thứ mất sau stop/start
+## 2. Dữ liệu và IP sau khi stop/start
 
 | Thứ | Sau stop/start |
 |---|---|
@@ -64,7 +64,7 @@ aws ec2 start-instances --instance-ids i-0abc
 
 Từ x86 (t3) sang ARM Graviton (t4g) thì phải dựng máy mới. Từ t2 hay m4 lên máy Nitro (t3, m5) thì cần sẵn driver ENA và NVMe, thiếu là không boot.
 
-## 3. App sống lại chưa, và có dùng RAM mới không
+## 3. Kiểm tra app và cấu hình heap sau khi đổi
 
 Chạy `systemctl status order-api`, rồi gọi health check qua domain thật để kiểm luôn DNS. Nếu máy có GitLab Runner hay GitHub runner thì chạy thử một job.
 

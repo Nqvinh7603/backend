@@ -40,19 +40,19 @@ flowchart LR
 2. Metrics are built in or sent by you.
 3. Alarms notify through SNS.
 
-## 1. Finding one failed order in Logs
+## 1. Finding logs by `traceId` with Logs Insights
 
 A customer reports a failed order and you have the `traceId` from the response. An app usually has one log group, and each instance or task writes its own log stream inside it. Open Logs Insights on that group, filter by `traceId`, and you get the lines of that one request whichever machine it ran on.
 
 A new log group keeps logs forever. Storage is billed by size, so set retention when you create it.
 
-## 2. Which numbers you get and which you send
+## 2. Built-in metrics and metrics you send yourself
 
 EC2 CPU, ALB request count and ALB 5xx count are there already. EC2 memory isn't; you need the CloudWatch agent to see it. Business numbers, such as orders per minute, are sent by the app through Micrometer.
 
 ## 3. A 5xx alarm stuck in INSUFFICIENT_DATA
 
-An alarm is in one of three states: OK, ALARM or INSUFFICIENT_DATA. Pair the threshold with a number of consecutive points, for example 5 one-minute points, so a single blip wakes nobody.
+An alarm is in one of three states: OK, ALARM or INSUFFICIENT_DATA. Pair the threshold with a number of consecutive points, for example 5 one-minute points, so one bad minute doesn't send an alert.
 
 The ALB's 5xx metric only has points when errors happen. While all is well there is no data, so the alarm sits in INSUFFICIENT_DATA or never returns to OK. Set `TreatMissingData` to `notBreaching` to treat those gaps as normal.
 
