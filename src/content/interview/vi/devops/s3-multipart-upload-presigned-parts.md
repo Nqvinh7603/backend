@@ -47,16 +47,21 @@ sequenceDiagram
 2. Client giữ `ETag` từng part để Complete.
 3. Lifecycle rule huỷ upload dở, không thì part mồ côi vẫn tính tiền.
 
-## 1. Quy tắc cần nhớ
+## 1. Đứt ở part 300 trên 512
 
-- Mỗi part từ 5 MiB (trừ part cuối), tối đa 10.000 part, mỗi part tối đa 5 GiB, nên object tối đa khoảng 48,8 TiB.
-- Client đọc `ETag` ở response header nên CORS của bucket phải `ExposeHeaders: ETag`.
-- Part upload song song được và gửi lại độc lập; đó là lý do chọn multipart cho file trên vài trăm MB.
-- Backend nên `ListParts` hoặc `HeadObject` kiểm tra trước khi ghi metadata.
+File 8 GiB cắt mỗi part 16 MiB thì được 512 part. Rớt mạng ở part 300, client chỉ gửi lại 16 MiB đó. URL của part hết hạn thì xin backend ký cái mới với cùng `uploadId` và số part. Một PUT đơn không cứu được ca này, vì nó chỉ nhận tới 5 GB và đứt là gửi lại từ đầu.
 
-## 2. Dọn upload dở dang
+Khi đủ 512 part, client gửi danh sách `partNumber` kèm `ETag` để backend gọi Complete. Gọi sớm lúc còn thiếu thì S3 vẫn ghép, ra một file hỏng. Nên đối chiếu bằng `ListParts` trước, Complete xong thì `HeadObject` rồi mới lưu metadata.
 
-Part đã upload mà chưa Complete vẫn chiếm dung lượng và bị tính tiền, nhưng không hiện trong danh sách object. Thêm lifecycle rule:
+## 2. Giới hạn khi chia part
+
+- Mỗi part từ 5 MiB tới 5 GiB, riêng part cuối được nhỏ hơn.
+- Tối đa 10.000 part, nên object lớn nhất khoảng 48,8 TiB.
+- `ETag` nằm ở response header, browser chỉ đọc được khi CORS của bucket có `ExposeHeaders: ETag`.
+
+## 3. User đóng tab, 299 part nằm lại
+
+Chừng đó là khoảng 4,7 GiB, S3 tính tiền mỗi tháng mà danh sách object không hiện ra. Thêm lifecycle rule để S3 tự huỷ upload dở sau 7 ngày:
 
 ```json
 { "ID": "abort-mpu", "Status": "Enabled", "Filter": {},
@@ -67,4 +72,4 @@ Part đã upload mà chưa Complete vẫn chiếm dung lượng và bị tính t
 
 - **Từ bao nhiêu MB nên dùng multipart?** AWS gợi ý từ khoảng 100 MB; dưới đó một PUT là đủ.
 - **Thấy part mồ côi ở đâu?** `ListMultipartUploads`, hoặc S3 Storage Lens.
-- **Bẫy:** quên lifecycle rule, hoặc quên expose `ETag` trong CORS nên client không lấy được ETag để Complete.
+- **Bẫy:** Quên expose `ETag` trong CORS thì mọi part đều lên thành công mà client không có gì để gửi cho bước Complete.

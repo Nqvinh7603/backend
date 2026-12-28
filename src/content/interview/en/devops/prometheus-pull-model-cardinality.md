@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Prometheus **pulls**: on a schedule it calls each target's `/metrics` (Spring Boot: `/actuator/prometheus`), finding targets via **service discovery**. **Cardinality** is the number of time series, the product of each label's values; an **unbounded** label blows up RAM.
+Prometheus pulls metrics: on a schedule it calls each target's `/metrics` (Spring Boot: `/actuator/prometheus`). Cardinality is the number of time series; one label with unbounded values is enough to blow up RAM.
 
 | Label | Values | OK? |
 |---|---|---|
@@ -39,26 +39,29 @@ Prometheus **pulls**: on a schedule it calls each target's `/metrics` (Spring Bo
 2. Each label combination is a series.
 3. Labels only take bounded values.
 
-## 1. Pull vs push?
+## 1. A scrape that nobody answers
 
-Like a teacher calling the register: whoever doesn't answer is absent. With push you wait for students to report; silence could mean absent or forgot.
+On schedule, Prometheus sends `GET /actuator/prometheus` to every pod and gets back a text page. If a pod doesn't answer, its `up` becomes 0 and you can alert on that right away. When apps push their metrics, silence is hard to read: dead, or just not sent yet? You can also `curl` the same URL to check by hand.
 
-- Pull: dead targets are obvious, and `curl /metrics` lets you check by hand.
-- A job that runs for seconds can finish before a scrape: use Pushgateway or push via OpenTelemetry.
+A job that lives a few seconds should push through Pushgateway or OpenTelemetry.
 
-## 2. Finding and stopping high cardinality
+## 2. Adding `user_id` to `http_requests_total`
+
+With 4 methods and 5 statuses the metric has at most 20 series. Add a `user_id` label with 2 million users and the ceiling is 40 million. Every active series takes RAM and index space, so Prometheus slows down and then OOMs.
+
+## 3. Finding the metric behind it
 
 ```promql
 topk(10, count by (__name__) ({__name__=~".+"}))
 ```
 
-- This finds the metrics with the most series; then check which label causes it.
-- Fix the app: use URI templates; drop labels with `metric_relabel_configs`.
-- Set `sample_limit` per job so one broken app can't take down Prometheus; over the limit the whole scrape fails (`up == 0`), it isn't trimmed.
+This lists the 10 metrics with the most series; from there, check which label is growing. Fix it in the app: remove the label, and record URLs as a template like `/orders/{id}`. While you wait for the release, block the whole metric in `metric_relabel_configs` with `action: drop`.
+
+Also set `sample_limit` per job. An app that goes over it loses its entire scrape (`up == 0`), but Prometheus stays alive.
 
 ## Follow-up questions
 
-- **Long-term storage?** Prometheus keeps short-term data on local disk; for long-term use Thanos, Mimir or VictoriaMetrics.
-- **Need to debug per user?** Put `user_id` in logs and traces, not metrics.
-- **Prometheus OOMs after a release?** A new label holds raw URLs and series explode: find it with `topk`, drop the label, fix the app.
-- **Trap:** "Prometheus died from scraping too many targets." It's usually the number of series, not targets.
+- **Where do you keep metrics long term?** Prometheus keeps short-term data on its own disk; for long-term use Thanos, Mimir or VictoriaMetrics.
+- **What if you need to debug per user?** Put `user_id` in logs and traces.
+- **Prometheus OOMs right after a release?** Suspect a new label holding raw URLs. Run the `topk` above, block that metric, then fix the app.
+- **Trap:** Removing targets when Prometheus runs out of RAM usually doesn't help. Count the series first; a single app can bring it down.

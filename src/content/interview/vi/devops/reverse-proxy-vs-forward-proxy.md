@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Forward proxy** đứng **phía client**, đi ra Internet thay client; server chỉ thấy proxy. **Reverse proxy** đứng **phía server**, nhận request thay backend; client chỉ thấy proxy, nên proxy phải gửi **`X-Forwarded-*`** cho backend.
+Forward proxy đứng phía client, đi ra Internet thay client. Reverse proxy đứng phía server, nhận request thay backend. Backend chỉ thấy proxy, nên proxy phải gửi kèm `X-Forwarded-*`.
 
 ```mermaid
 flowchart TD
@@ -36,46 +36,39 @@ flowchart TD
   R --> B2["Backend 2"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Forward thay client, reverse thay server.
 2. Thiếu `X-Forwarded-*` thì sai IP, sai HTTPS.
 3. Đọc `X-Forwarded-For` từ phải sang.
 
-## 1. Hai loại khác nhau thế nào?
+## 1. Hai proxy trên cùng một đường đi
 
-Giống thư ký: thư ký của bạn (forward) gửi thư thay bạn, người nhận không biết bạn là ai; lễ tân công ty (reverse) nhận thư thay mọi phòng ban, người gửi không biết thư tới phòng nào.
+Nhân viên mở một trang web từ mạng công ty. Trình duyệt gửi request tới Squid của công ty, Squid ra Internet lấy trang về, nên trang web kia chỉ thấy IP của Squid. Đó là forward proxy, công ty dùng nó để lọc web và kiểm soát đường ra.
 
-| | Forward proxy | Reverse proxy |
-|---|---|---|
-| Đứng về phía | client | server |
-| Che giấu | IP client | backend |
-| Dùng để | lọc web, kiểm soát đi ra | TLS, chia tải, cache |
-| Ví dụ | Squid, proxy công ty | Nginx, HAProxy, Envoy |
+Tới nơi, request gặp Nginx của trang web trước. Nginx giải mã TLS, chọn một backend rồi chuyển vào; người dùng không biết phía sau có mấy máy. Đó là reverse proxy, HAProxy và Envoy cũng làm việc này.
 
-## 2. Thiếu `X-Forwarded-*` thì sao?
+## 2. Log toàn `10.0.0.5`, redirect lại về `http://`
 
-- Log và giới hạn tần suất theo **IP proxy**, không theo client.
-- App redirect về **`http://`** dù client dùng HTTPS.
+Backend nhận kết nối từ Nginx nên coi Nginx là client, và chặng này thường là HTTP. Log, giới hạn tần suất và link redirect đều sai theo. Nginx phải nói lại thông tin gốc:
 
 ```nginx
 proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-## 3. Lấy đúng IP client qua nhiều lớp proxy?
+Bên Spring Boot đặt `server.forward-headers-strategy=native` để Tomcat đọc các header này.
+
+## 3. Đọc IP từ phải sang
 
 ```text
-X-Forwarded-For: client, proxy1, proxy2   // mỗi lớp nối thêm IP nó thấy
+X-Forwarded-For: 1.2.3.4, 203.0.113.7, 10.0.0.5   // mỗi lớp nối thêm IP nó thấy
 ```
 
-Phần tử đầu **client tự gửi được** nên không tin. Đọc **từ phải sang**, bỏ các IP của proxy mình tin; IP đầu tiên không tin là client.
+`10.0.0.5` là load balancer của mình, bỏ qua. `203.0.113.7` là IP đầu tiên không thuộc proxy tin cậy, đó là client. Còn `1.2.3.4` do client tự gửi lên, điền gì cũng được.
 
 ## Câu hỏi nối tiếp
 
 - **Reverse proxy hay API gateway?** Cần xác thực JWT, quota theo client, đổi request theo API thì dùng gateway.
-- **Backend mở thẳng ra Internet mà đọc header này?** Kẻ tấn công giả `X-Forwarded-For` để né giới hạn tần suất.
 - **Rate limit bỗng chặn nhầm mọi người?** Nginx đang đếm theo IP của load balancer phía trước. Khai `set_real_ip_from <dải IP LB>` và `real_ip_header X-Forwarded-For`.
-- **Bẫy:** "Phần tử đầu của `X-Forwarded-For` là IP client." Giá trị đó giả mạo được.
+- **Bẫy:** Lấy phần tử đầu của `X-Forwarded-For` làm IP client thì ai cũng né được giới hạn tần suất, chỉ cần mỗi lần gửi một IP giả khác.

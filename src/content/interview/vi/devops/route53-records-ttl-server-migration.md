@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Câu trả lời DNS được **cache** (giữ tạm) trong **TTL** giây. Đổi server êm: **hạ TTL xuống 60** trước một TTL cũ, **chạy cả hai server**, đổi bản ghi, chờ server cũ **hết traffic** rồi mới tắt.
+Resolver giữ câu trả lời DNS trong TTL giây. Hạ TTL xuống 60 trước một TTL cũ, chạy cả hai server, đổi bản ghi, chờ server cũ hết traffic rồi mới tắt.
 
 | Bản ghi | Trỏ tới | Ghi chú |
 |---|---|---|
@@ -39,16 +39,18 @@ Câu trả lời DNS được **cache** (giữ tạm) trong **TTL** giây. Đổ
 2. Hai server cùng chạy.
 3. Server cũ hết request mới tắt.
 
-## 1. Lịch chuyển trông thế nào?
+## 1. TTL 86400 giữ IP cũ thêm một ngày
 
-Giống chuyển cửa hàng: báo khách địa chỉ mới, nhưng cửa hàng cũ vẫn mở tới khi không còn ai ghé.
+Resolver hỏi `api.example.com` lúc 21:59 sẽ nhớ IP cũ tới 21:59 hôm sau. Đổi bản ghi lúc 22:00 thì người dùng qua đó vẫn vào server cũ gần trọn ngày. Vì vậy phải hạ TTL từ hôm trước:
 
-1. **T−1 ngày**: TTL 86400 → 60.
-2. **T−1 giờ**: server mới chạy, test bằng `curl --resolve api.example.com:443:<IP mới> https://api.example.com/actuator/health`.
-3. **T**: đổi bản ghi A sang IP mới.
-4. **T+30 phút**: log server cũ không còn request thì tắt; nâng TTL lên 3600.
+1. T−1 ngày: đổi TTL từ 86400 xuống 60.
+2. T−1 giờ: server mới chạy, thử bằng `curl --resolve api.example.com:443:<IP mới> https://api.example.com/actuator/health`.
+3. T: đổi bản ghi A sang IP mới.
+4. T+30 phút: log server cũ hết request thì tắt, nâng TTL lên 3600.
 
-## 2. Kiểm DNS bằng gì?
+Trong lúc chuyển, hai server ghi chung một DB. Dời DB là một lần migration riêng.
+
+## 2. Hỏi DNS ở ba nơi
 
 ```bash
 dig +short api.example.com              # IP đang trả về
@@ -56,14 +58,14 @@ dig api.example.com @8.8.8.8            # hỏi resolver của Google, xem TTL c
 dig api.example.com @ns-123.awsdns-15.com   # hỏi thẳng name server của Route 53
 ```
 
-## 3. Muốn chuyển từ từ?
+Route 53 trả IP mới mà `8.8.8.8` còn trả IP cũ thì chỉ cần chờ cache hết hạn.
 
-- **Weighted routing**: 10% sang server mới, theo dõi lỗi, tăng dần.
-- Đặt **load balancer** trước server: lần sau chỉ đổi target, DNS không đổi.
-- Hai server ghi chung một DB; nếu DB cũng chuyển thì đó là bài migration riêng.
+## 3. Chuyển 10% trước
+
+Weighted routing trỏ 10% sang server mới, lỗi không tăng thì nâng dần. Nếu còn đổi server nhiều lần, đặt load balancer phía trước để sau này chỉ đổi target.
 
 ## Câu hỏi nối tiếp
 
-- **Hạ TTL xong có hiệu lực ngay?** Không; resolver đã cache bản cũ vẫn giữ tới hết TTL cũ.
-- **Java có tự cache DNS?** Có, theo `networkaddress.cache.ttl`; client Java gọi API của bạn có thể giữ IP cũ lâu hơn.
-- **Bẫy:** tắt server cũ ngay sau khi đổi bản ghi, người dùng còn cache IP cũ gặp lỗi.
+- **Hạ TTL xong có hiệu lực ngay không?** Không, resolver đã cache vẫn giữ tới hết TTL cũ.
+- **Java có tự cache DNS không?** Có, theo `networkaddress.cache.ttl`, JDK mặc định 30 giây. Client nào đặt dài hơn, hoặc giữ kết nối keep-alive, sẽ còn gọi IP cũ.
+- **Bẫy:** Đổi bản ghi xong tắt luôn server cũ thì ai còn cache IP cũ sẽ gặp lỗi, dù `dig` trên máy bạn đã ra IP mới.

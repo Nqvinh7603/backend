@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Micrometer** measures, **Actuator** exposes `/actuator/prometheus`, **Prometheus** pulls it, **Grafana** draws it. An **SLI** measures user experience, an **SLO** is the target (99.9% over 30 days). Alert on the **SLO**, not on CPU.
+Micrometer measures, Actuator exposes `/actuator/prometheus`, Prometheus pulls it, Grafana draws it. An SLI measures user experience, an SLO is the target (99.9% over 30 days). Alert on the SLO, not on CPU.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. A 99.9% SLO allows 0.1% errors.
 3. Alert on symptoms, not causes.
 
-## 1. How do you enable metrics in Spring Boot?
+## 1. From `GET /orders` to the chart
 
-Add `micrometer-registry-prometheus`, then expose the endpoint:
+Each time `GET /orders` finishes, Micrometer adds 1 to `http_server_requests_seconds_count` with a `status` label, and adds the elapsed time to `_sum`. Every 15–30 seconds Prometheus comes to read the numbers, and Grafana queries them to draw. The app needs `micrometer-registry-prometheus` and an open endpoint:
 
 ```properties
 management.endpoints.web.exposure.include=health,prometheus
@@ -50,28 +50,21 @@ management.endpoints.web.exposure.include=health,prometheus
 management.metrics.distribution.percentiles-histogram.http.server.requests=true
 ```
 
-Built-in metrics: `http_server_requests_seconds` (latency, status), JVM heap, GC, HikariCP pool.
+JVM heap, GC and the HikariCP pool come with metrics already, with nothing to write.
 
-## 2. What are SLI, SLO and error budget?
+## 2. 99.9% leaves 43 minutes a month
 
-Like a delivery promise: "99.9% of orders arrive on time each month". The remaining 0.1% is the **error budget** (the failures you're allowed).
+Pick the SLI first, say the share of requests returning 2xx/4xx under 300 ms. The SLO sets a target for it: 99.9% over 30 days. The remaining 0.1% is the error budget, which is 43.2 minutes of total failure out of the 43,200 in the month. With plenty of budget left, keep releasing; when it's nearly gone, stop and work on stability.
 
-| | Example |
-| --- | --- |
-| SLI | share of requests returning 2xx/4xx under 300 ms |
-| SLO | 99.9% over 30 days |
-| Error budget | ~43 minutes of failure per month |
+## 3. CPU at 85% at 2 a.m.
 
-## 3. What do you alert on?
+If customers are still ordering normally, leave CPU on the dashboard for the morning. Page someone only when the budget burns fast: the error rate over both 1 hour and 5 minutes is 14.4 times the allowed level, or 1.44%. One hour at that rate uses 2% of the month's budget. A slow burn over several days becomes a ticket.
 
-- **Page someone**: budget burning fast (high burn rate), e.g. the error rate over both 1 hour and 5 minutes is 14.4× the allowed level.
-- **Open a ticket**: budget burning slowly over days.
-- CPU, RAM, GC: dashboard only, for investigation.
-- A dead app emits no 5xx series, so the error ratio looks fine: also measure at the load balancer or probe from outside.
+A dead app records no 5xx at all, so also measure at the load balancer or probe from outside.
 
 ## Follow-up questions
 
 - **Which labels must you avoid?** `userId`, raw URLs: the number of time series explodes (cardinality).
-- **Batch job ends before Prometheus scrapes it?** Push via Pushgateway or OTLP.
-- **The error-rate alert fires every night?** Few requests at night, so one failure crosses the threshold: use burn rate over longer windows and a minimum request count.
-- **Trap:** "Average latency is enough." Averages hide the slow tail; look at p95 and p99.
+- **What if a batch job ends before Prometheus scrapes it?** Push via Pushgateway or OTLP.
+- **Why does the error-rate alert fire every night?** Few requests at night, so one failure crosses the threshold. Use longer windows and a minimum request count.
+- **Trap:** If you only watch average latency, you never see the slowest group of requests. Look at p95 and p99.

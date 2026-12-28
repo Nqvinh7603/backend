@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`pg_dump`** makes a **logical** export of one database at one moment. **`pg_basebackup`** copies the whole cluster **physically**; add a **WAL archive** (the change log) and you can restore to **any second** (PITR).
+`pg_dump` makes a logical export of one database at one moment. `pg_basebackup` copies the whole cluster physically; keep a WAL archive (the change log) as well and you can restore to exactly 10:41, which is called PITR.
 
 | | `pg_dump` | `pg_basebackup` + WAL |
 | --- | --- | --- |
@@ -40,31 +40,35 @@ quiz:
 2. Dumps are for version moves and single tables.
 3. Large production uses pgBackRest or WAL-G.
 
-## 1. How do you use pg_dump properly?
+## 1. A `DELETE` with no `WHERE` at 10:42
 
-Like a photo of a room: it shows the moment you took it, nothing after.
+The `orders` table is empty and the latest dump was taken at 02:00. Restoring it brings the table back, but every order between 02:00 and 10:42 is gone. Hourly dumps would still lose up to an hour.
+
+A dump is the right tool for pulling out one table or moving to another major version:
 
 ```bash
 pg_dump -Fc -d shop -f shop.dump        # custom format, compressed
 pg_restore -d shop_new -j 4 shop.dump   # 4 parallel jobs
-pg_dumpall --globals-only > roles.sql   # roles and grants, which dumps skip
+pg_dumpall --globals-only > roles.sql   # roles and tablespaces, not in a dump
 ```
 
-## 2. How does PITR work?
+## 2. Replaying WAL up to 10:41
 
-- Turn on `archive_mode = on`, with an `archive_command` that pushes each WAL file to S3.
-- Run `pg_basebackup -D /backup -Ft -z -X stream` on a schedule.
-- To restore: unpack the base backup, set `restore_command` and `recovery_target_time = '... 10:41:00'`, create `recovery.signal`, start. At the target Postgres pauses by default so you can check the data; set `recovery_target_action = 'promote'` to open it for writes.
+This has to be set up in advance: `archive_mode = on`, an `archive_command` that pushes each WAL file to S3, and `pg_basebackup -D /backup -Ft -z -X stream` on a schedule. When you need it, build a separate instance:
 
-## 3. What about RDS?
+1. Unpack a base backup taken before 10:41.
+2. Set `restore_command` and `recovery_target_time = '... 10:41:00'`.
+3. Create `recovery.signal` and start the server.
 
-- Automated backups already include snapshots + logs, with PITR up to 35 days.
-- A restore always creates a **new instance**; point the app at its endpoint.
-- Still `pg_dump` to another account for the 3-2-1 copy.
+At the target Postgres pauses by default so you can check the data. To open it for writes straight away, set `recovery_target_action = 'promote'`.
+
+## 3. What RDS already does
+
+RDS automated backups include snapshots and logs, with PITR up to 35 days. Every restore creates a new instance, so the app has to switch endpoints. Still run `pg_dump` to another AWS account.
 
 ## Follow-up questions
 
-- **Measure RPO?** By the gap between archived WAL files; set `archive_timeout` (for example 60 seconds).
-- **A gap in the WAL chain?** Replay cannot cross it; alert when `archive_command` fails (`pg_stat_archiver`).
-- **Run PITR over production itself?** No: restore to a separate instance and copy the deleted rows back. Rolling all of production back to 10:41 throws away every valid write since.
-- **Trap:** copying the data directory with `cp` while Postgres runs gives a broken copy.
+- **How do you measure RPO?** By the gap between archived WAL files; set `archive_timeout` (for example 60 seconds).
+- **What if one WAL file is missing?** Replay can't get past it. Alert when `failed_count` in `pg_stat_archiver` rises.
+- **Can you run PITR over production itself?** Don't, every valid write after 10:41 would be lost. Copy the deleted rows back from the separate instance.
+- **Trap:** Copying the data directory with `cp` while Postgres runs gives you a broken copy, usually noticed during the restore.

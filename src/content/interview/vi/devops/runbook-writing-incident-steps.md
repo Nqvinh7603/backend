@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Runbook** là các bước làm một việc đã biết kết quả. **Playbook** là cách điều tra khi chưa biết nguyên nhân. Viết sao cho người chưa từng làm vẫn theo được.
+Runbook là các bước làm một việc đã biết kết quả. Playbook là cách điều tra khi chưa biết nguyên nhân. Viết sao cho người chưa từng làm vẫn theo được.
 
 ```mermaid
 flowchart LR
@@ -40,9 +40,9 @@ flowchart LR
 2. Có đường lùi và người để gọi.
 3. Diễn tập, sửa sau mỗi lần dùng.
 
-## 1. Runbook gồm những mục gì?
+## 1. Cảnh báo `DiskUsageHigh` lúc 3 giờ sáng
 
-Như công thức nấu ăn: đủ nguyên liệu, thứ tự rõ, biết lúc nào là chín.
+Người trực mở runbook và đọc thấy "kiểm tra server, xử lý nếu cần". Câu đó bắt họ tự nghĩ ra lệnh, tự đoán bao nhiêu phần trăm là cao. Bản dưới đây thì chép từng dòng mà chạy được:
 
 ```text
 Tên: Đĩa / của web server trên 90%
@@ -56,18 +56,18 @@ Không được: gọi người trực cấp 2 sau 15 phút
 Người giữ: team hạ tầng. Lần thử cuối: ghi ngày
 ```
 
-## 2. Để runbook không bị cũ?
+Dòng "Không được" hay bị quên nhất. Thiếu nó, người trực dễ loay hoay một mình cả tiếng.
 
-- Để trong Git, sửa qua pull request.
-- Gắn link runbook vào chính cảnh báo.
-- Cho người mới làm thử trên staging; họ kẹt ở đâu thì sửa ở đó.
+## 2. Đưa cho người mới chạy thử
 
-## 3. Khi nào nên tự động hoá?
+Lệnh và tên máy đổi theo thời gian nên runbook cũ đi rất nhanh. Để nó trong Git, sửa qua pull request, và gắn link vào chính cảnh báo để khỏi phải tìm. Lâu lâu nhờ một người chưa từng làm chạy thử trên staging, họ kẹt ở bước nào thì viết lại bước đó.
 
-Khi các bước đã ổn định và lặp lại thường xuyên. Chuyển dần thành script, Rundeck hoặc SSM Automation; bước nguy hiểm vẫn cần người xác nhận.
+## 3. Chuyển thành script khi các bước đã ổn định
+
+Một runbook tuần nào cũng chạy mà không phải sửa chữ nào thì đưa vào script, Rundeck hoặc SSM Automation. Bước nguy hiểm như xoá dữ liệu vẫn để người bấm xác nhận.
 
 ## Câu hỏi nối tiếp
 
-- **Runbook khác postmortem?** Runbook dùng trong lúc xử lý; postmortem viết sau để không lặp lại.
-- **Lệnh xoá dữ liệu ghi thế nào?** Ghi rõ cảnh báo, bước backup trước và cách quay lại.
-- **Bẫy:** dán mật khẩu vào runbook. Chỉ ghi nơi lấy secret.
+- **Runbook khác postmortem thế nào?** Runbook dùng trong lúc xử lý; postmortem viết sau đó để sự cố không lặp lại.
+- **Lệnh xoá dữ liệu ghi thế nào?** Ghi rõ cảnh báo, bước backup trước nó và cách quay lại.
+- **Bẫy:** Dán mật khẩu vào runbook cho tiện thì ai đọc được repo cũng có mật khẩu, và Git giữ nó cả sau khi xoá. Chỉ ghi nơi lấy secret.

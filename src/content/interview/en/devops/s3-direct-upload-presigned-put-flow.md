@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A presigned URL is a temporary signed link: whoever holds it can upload exactly one file to S3 for a short time.
+A presigned URL is a temporary signed link: whoever holds it can PUT a file to exactly one S3 key until the link expires.
 
 ```mermaid
 sequenceDiagram
@@ -44,22 +44,22 @@ sequenceDiagram
 2. The file never passes through Spring Boot.
 3. Confirm the upload, then save the metadata.
 
-## 1. The full flow
+## 1. A 200 MB video through Spring Boot
 
-1. The client calls `POST /files/upload-url` (file name, type, size).
+A 50 Mbps home connection needs 32 seconds to send 200 MB. Tomcat holds a thread the whole time, and it has 200 by default, so 200 people uploading at once leave every other API call waiting in line. The file also crosses your server's network twice, once coming in and once going out to S3. Adding API servers just to carry files is a waste when S3 can take that load itself.
+
+## 2. The direct route, where the backend only signs
+
+1. The client calls `POST /files/upload-url` with the file name, type and size.
 2. The backend checks the user, builds the key `uploads/{userId}/{uuid}` and signs a URL valid for a few minutes.
 3. The client `PUT`s the file to that URL with the exact `Content-Type` that was signed.
-4. The client tells the backend it is done, or S3 sends an `ObjectCreated` event to SQS.
-5. The backend runs `HeadObject` to confirm the file exists, then saves the metadata (key, size, owner) in the database.
+4. The client reports it is done, or S3 sends an `ObjectCreated` event to SQS.
+5. The backend calls `HeadObject` to check the file exists and has the right size, then saves the key, size and owner in the database.
 
-## 2. Why not stream through the server
-
-- A 200 MB upload holds a thread and a connection for tens of seconds; a few dozen users exhaust the thread pool.
-- Every file crosses your server's network twice (in, then out to S3).
-- Scaling the API just to carry files is wasteful; S3 absorbs the load for you.
+For uploads from a browser, the bucket's CORS must allow the site's domain with the `PUT` method. Without it the browser blocks the request even when the signature is valid.
 
 ## Follow-up questions
 
 - **Does the client need AWS credentials?** No, the signature is inside the URL.
-- **How do you know the upload finished?** The client reports it or S3 sends an event; the backend double-checks with `HeadObject`.
-- **Trap:** saving metadata when you hand out the URL. If the user never uploads, the database holds ghost rows.
+- **The client said it's done, so why call `HeadObject`?** Because the client can be wrong, or the tab can close halfway. Only S3 knows for sure whether the file arrived.
+- **Trap:** Save the metadata when you hand out the URL, and a user who gives up leaves a row pointing at a file that doesn't exist, which opens as a 404.

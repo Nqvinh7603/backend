@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Prometheus **kéo** metric: định kỳ gọi `/metrics` của từng target (Spring Boot: `/actuator/prometheus`). **Cardinality** là số time series; nhãn **không giới hạn** làm nổ RAM.
+Prometheus kéo metric: định kỳ gọi `/metrics` của từng target (Spring Boot: `/actuator/prometheus`). Cardinality là số time series; một nhãn không giới hạn giá trị là đủ làm nổ RAM.
 
 | Nhãn | Số giá trị | Ổn? |
 |---|---|---|
@@ -39,26 +39,29 @@ Prometheus **kéo** metric: định kỳ gọi `/metrics` của từng target (S
 2. Mỗi tổ hợp nhãn là một series.
 3. Nhãn chỉ dùng giá trị có giới hạn.
 
-## 1. Pull khác push?
+## 1. Lần scrape không ai trả lời
 
-Như giáo viên điểm danh: bạn nào không trả lời là biết vắng. Push thì chờ học sinh tự báo; im lặng không biết là nghỉ hay quên.
+Theo lịch, Prometheus gửi `GET /actuator/prometheus` tới từng pod và nhận về một trang text. Pod nào không trả lời thì `up` của nó thành 0, đặt cảnh báo được ngay. Nếu app tự đẩy metric, lúc im lặng khó biết nó đã chết hay chưa gửi. Bạn cũng `curl` được đúng URL đó để kiểm tay.
 
-- Pull: dễ biết target chết, thử bằng `curl /metrics` được.
-- Job chạy vài giây không kịp bị scrape: dùng Pushgateway hoặc OpenTelemetry đẩy lên.
+Job chạy vài giây rồi tắt thì đẩy qua Pushgateway hoặc OpenTelemetry.
 
-## 2. Tìm và chặn cardinality cao
+## 2. Thêm `user_id` vào `http_requests_total`
+
+Metric đang có 4 method và 5 status thì nhiều nhất 20 series. Thêm nhãn `user_id` với 2 triệu user, trần lên 40 triệu. Mỗi series đang hoạt động đều chiếm chỗ trong RAM và index, nên Prometheus chậm dần rồi OOM.
+
+## 3. Tìm metric gây ra
 
 ```promql
 topk(10, count by (__name__) ({__name__=~".+"}))
 ```
 
-- Query trên tìm metric nhiều series nhất, rồi xem nhãn nào gây ra.
-- Sửa ở app: dùng URI template; cắt nhãn bằng `metric_relabel_configs`.
-- Đặt `sample_limit` cho mỗi job để một app lỗi không kéo sập cả Prometheus; vượt ngưỡng là hỏng cả lần scrape (`up == 0`), không cắt bớt.
+Lấy metric đứng đầu, xem nhãn nào phình rồi sửa ở app: bỏ nhãn đó, URL thì ghi template `/orders/{id}`. Chờ release thì chặn tạm cả metric bằng `metric_relabel_configs` với `action: drop`.
+
+Đặt thêm `sample_limit` cho mỗi job: app vượt ngưỡng thì hỏng cả lần scrape (`up == 0`), Prometheus vẫn sống.
 
 ## Câu hỏi nối tiếp
 
-- **Lưu metric lâu dài?** Prometheus chỉ lưu ngắn hạn trên đĩa; dài hạn dùng Thanos, Mimir hoặc VictoriaMetrics.
-- **Muốn debug theo user?** Đưa `user_id` vào log và trace, không vào metric.
-- **Prometheus OOM sau một bản release?** Nhãn mới chứa URL thô, số series tăng vọt: tìm bằng `topk`, cắt nhãn, sửa app.
-- **Bẫy:** "Prometheus chết vì scrape nhiều target." Thường do số series, không phải số target.
+- **Lưu metric lâu dài ở đâu?** Dùng Thanos, Mimir hoặc VictoriaMetrics.
+- **Muốn debug theo user thì sao?** Đưa `user_id` vào log và trace.
+- **Prometheus OOM ngay sau một bản release?** Nghi nhãn mới chứa URL thô. Chạy `topk` ở trên, chặn metric đó rồi sửa app.
+- **Bẫy:** Prometheus hết RAM mà chỉ bớt target thì thường không ăn thua. Một app nhiều series cũng đủ làm nó sập.

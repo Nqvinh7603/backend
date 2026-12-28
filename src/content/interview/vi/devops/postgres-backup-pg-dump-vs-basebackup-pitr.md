@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`pg_dump`** xuất **logic** một database tại một thời điểm. **`pg_basebackup`** chép **vật lý** cả cluster; cộng **WAL archive** (nhật ký thay đổi) thì về được **bất kỳ giây nào** (PITR).
+`pg_dump` xuất logic một database tại một thời điểm. `pg_basebackup` chép vật lý cả cluster; thêm WAL archive (nhật ký thay đổi) thì về được đúng 10:41 (PITR).
 
 | | `pg_dump` | `pg_basebackup` + WAL |
 | --- | --- | --- |
@@ -40,31 +40,35 @@ quiz:
 2. Dump dùng để chuyển version, lấy lẻ bảng.
 3. Production lớn dùng pgBackRest hoặc WAL-G.
 
-## 1. pg_dump dùng thế nào cho đúng?
+## 1. `DELETE` thiếu `WHERE` lúc 10:42
 
-Giống chụp ảnh căn phòng: thấy đúng lúc chụp, không thấy chuyện sau đó.
+Bảng `orders` trống, còn file dump gần nhất chụp lúc 02:00. Restore thì có lại bảng, nhưng mọi đơn từ 02:00 tới 10:42 đã mất. Dump mỗi giờ vẫn mất tới một giờ.
+
+Dump hợp khi cần lấy lẻ một bảng hoặc chuyển sang major version khác:
 
 ```bash
 pg_dump -Fc -d shop -f shop.dump        # định dạng custom, nén
 pg_restore -d shop_new -j 4 shop.dump   # 4 luồng song song
-pg_dumpall --globals-only > roles.sql   # role và quyền, dump không có
+pg_dumpall --globals-only > roles.sql   # role và tablespace, dump không có
 ```
 
-## 2. PITR chạy thế nào?
+## 2. Phát lại WAL tới 10:41
 
-- Bật `archive_mode = on`, `archive_command` đẩy từng file WAL lên S3.
-- Định kỳ `pg_basebackup -D /backup -Ft -z -X stream`.
-- Khôi phục: giải nén base backup, đặt `restore_command` và `recovery_target_time = '... 10:41:00'`, tạo file `recovery.signal`, khởi động. Tới mốc, Postgres mặc định tạm dừng (`pause`) cho bạn kiểm dữ liệu; đặt `recovery_target_action = 'promote'` để mở ghi.
+Phải bật từ trước: `archive_mode = on`, `archive_command` đẩy từng file WAL lên S3, định kỳ chạy `pg_basebackup -D /backup -Ft -z -X stream`. Lúc cần thì dựng một instance riêng:
 
-## 3. Trên RDS thì sao?
+1. Giải nén base backup chụp trước 10:41.
+2. Đặt `restore_command` và `recovery_target_time = '... 10:41:00'`.
+3. Tạo file `recovery.signal` rồi khởi động.
 
-- Automated backup đã gồm snapshot + log, PITR tới 35 ngày.
-- Restore luôn tạo **instance mới**; đổi endpoint app sang đó.
-- Vẫn nên `pg_dump` sang tài khoản khác cho bản 3-2-1.
+Tới mốc, Postgres tạm dừng cho bạn kiểm dữ liệu. Muốn mở ghi luôn thì đặt `recovery_target_action = 'promote'`.
+
+## 3. RDS làm sẵn phần nào
+
+Automated backup đã gồm snapshot và log, PITR tới 35 ngày. Mỗi lần restore ra một instance mới, app phải đổi endpoint. Vẫn nên `pg_dump` sang một AWS account khác.
 
 ## Câu hỏi nối tiếp
 
-- **Đo RPO?** Bằng khoảng cách giữa hai file WAL được archive; đặt `archive_timeout` (ví dụ 60 giây).
-- **Lỗ hổng trong chuỗi WAL?** Không phát lại qua được; cảnh báo khi `archive_command` lỗi (`pg_stat_archiver`).
-- **PITR đè lên production luôn?** Không: khôi phục ra instance riêng, lấy phần bị xoá chép về. Đưa cả production về 10:41 là mất mọi ghi hợp lệ sau đó.
-- **Bẫy:** chép thư mục data bằng `cp` khi Postgres đang chạy, được bản hỏng.
+- **Đo RPO thế nào?** Bằng khoảng cách giữa hai file WAL được archive; đặt `archive_timeout` (ví dụ 60 giây).
+- **Chuỗi WAL thủng một file thì sao?** Không phát lại tiếp được. Cảnh báo khi `failed_count` trong `pg_stat_archiver` tăng.
+- **Chạy PITR đè lên production được không?** Đừng, mọi ghi hợp lệ sau 10:41 sẽ mất. Chép phần bị xoá về.
+- **Bẫy:** Dùng `cp` chép thư mục data khi Postgres đang chạy thì được bản hỏng, tới lúc restore mới biết.

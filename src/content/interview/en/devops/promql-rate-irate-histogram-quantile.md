@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **counter** only goes up, so wrap it in **`rate()`**. **`rate`** averages over the whole window and suits **alerts**. **`irate`** uses only the last 2 points and reacts faster. p99 comes from **`histogram_quantile`** over buckets.
+A counter only goes up, so wrap it in `rate()`. `rate` averages over the whole window and suits alerts; `irate` uses only the last 2 points and reacts faster. p99 comes from `histogram_quantile` over buckets.
 
 | Function | Use for |
 |---|---|
@@ -39,9 +39,13 @@ A **counter** only goes up, so wrap it in **`rate()`**. **`rate`** averages over
 2. Alert on `rate`, not `irate`.
 3. p99 comes from buckets, with `sum by (le)`.
 
-## 1. Everyday queries
+## 1. A counter goes from 12,000 to 13,500
 
-`rate` is your average speed over the trip; `irate` is the speedometer right now.
+The 13,500 is only the total number of requests since the app started. If it was 12,000 five minutes ago, `rate(x[5m])` gives 1,500 / 300 = 5 requests per second. A restart puts the counter back to 0, and `rate` notices and carries on.
+
+`irate(x[5m])` ignores most of the window and takes the last two samples. The line shows short spikes, but it jumps around all the time.
+
+## 2. Two queries you'll use every day
 
 ```promql
 # 5xx error ratio
@@ -53,18 +57,19 @@ histogram_quantile(0.99,
   sum by (le) (rate(http_server_requests_seconds_bucket[5m])))
 ```
 
-Spring Boot must publish the histogram: `management.metrics.distribution.percentiles-histogram.http.server.requests=true`.
+The p99 query needs Spring Boot to publish buckets: `management.metrics.distribution.percentiles-histogram.http.server.requests=true`.
 
-## 2. Common mistakes
+With several pods, add the buckets first and compute p99 after, as above. Taking each pod's p99 and averaging them gives a meaningless number.
 
-- `rate(sum(...))`: wrong order, loses reset handling; always write `sum(rate(...))`.
-- A window that is too short: `rate` needs 2 samples inside it; use at least 4× `scrape_interval` so one failed scrape leaves no gap.
-- No 5xx series yet: the error ratio is empty, not 0; add `or vector(0)` on dashboards.
-- Averaging each pod's p99: percentiles can't be added or averaged; compute from merged buckets.
+## 3. Empty charts and absurd spikes
+
+- The line has gaps: the window is too short. `rate` needs at least 2 samples, so use 4 times `scrape_interval` or more.
+- The error ratio is empty: no 5xx series exists yet. Add `or vector(0)` to the numerator.
+- It shoots up when a pod restarts: something takes the `rate` of a `sum` through a subquery. Turn it back into `sum(rate(...))`.
 
 ## Follow-up questions
 
 - **How do you pick buckets?** Include one near your SLO (say 300 ms), or p99 is interpolated badly.
-- **Summary or histogram?** A summary computes percentiles per pod and can't be merged; a histogram can.
-- **p99 stuck at exactly 10 s during an incident?** The largest bucket is `le="10"` and slower requests fall into `+Inf`: add buckets beyond your timeout.
-- **Trap:** alerting on `irate`: a 10-second spike wakes someone up at 3 a.m.
+- **Summary or histogram?** Histogram, because it merges across pods. A summary computes its percentiles inside each pod.
+- **Why is p99 stuck at 10 s during an incident?** The largest bucket is `le="10"` and slower requests fall into `+Inf`. Add buckets beyond your timeout.
+- **Trap:** Put an alert on `irate` and a spike of a few seconds wakes someone up at 3 a.m.

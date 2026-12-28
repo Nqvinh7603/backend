@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **runbook** lists the steps for a task with a known outcome. A **playbook** guides the investigation when the cause is unknown. Write it so someone who has never done the task can follow it.
+A runbook lists the steps for a task with a known outcome. A playbook guides the investigation when the cause is unknown. Write it so someone who has never done the task can follow it.
 
 ```mermaid
 flowchart LR
@@ -40,9 +40,9 @@ flowchart LR
 2. A way back, and someone to call.
 3. Rehearse it; fix it after every use.
 
-## 1. What goes into a runbook?
+## 1. `DiskUsageHigh` fires at 3 a.m.
 
-Like a recipe: the ingredients, a clear order, and how to tell when it's done.
+The person on call opens the runbook and reads "check the server, fix it if needed". Now they have to come up with the commands and guess what percentage counts as high. The version below can be copied and run line by line:
 
 ```text
 Name: Web server disk / above 90%
@@ -56,18 +56,18 @@ Not fixed: call second-level on-call after 15 minutes
 Owner: infrastructure team. Last rehearsed: write the date
 ```
 
-## 2. How do you keep it current?
+"Not fixed" is the line people forget most. Without it, the person on call can easily struggle alone for an hour.
 
-- Keep it in Git and change it through pull requests.
-- Put the runbook link in the alert itself.
-- Have a newcomer try it on staging; fix the step where they get stuck.
+## 2. Give it to a newcomer to try
 
-## 3. When should you automate it?
+Commands and host names change, so runbooks go stale quickly. Keep them in Git, change them through pull requests, and put the link in the alert itself so nobody has to search. Now and then, ask someone who has never done the task to run it on staging, and rewrite whichever step they get stuck on.
 
-When the steps are stable and repeated often. Move them into a script, Rundeck or SSM Automation; dangerous steps still need a human to confirm.
+## 3. Script it once the steps settle
+
+When a runbook is used every week and no longer needs edits, move it into a script, Rundeck or SSM Automation. Dangerous steps, such as deleting data, still wait for a person to confirm.
 
 ## Follow-up questions
 
-- **Runbook or postmortem?** A runbook is used during the incident; a postmortem is written after it to prevent a repeat.
+- **How does a runbook differ from a postmortem?** A runbook is used during the incident; a postmortem is written afterwards so it doesn't happen again.
 - **How do you document a command that deletes data?** A clear warning, a backup step before it, and how to go back.
-- **Trap:** pasting passwords into a runbook. Write only where to get the secret.
+- **Trap:** Paste a password into the runbook for convenience and everyone who can read the repo has it, and Git keeps it even after you delete it. Write only where to get the secret.

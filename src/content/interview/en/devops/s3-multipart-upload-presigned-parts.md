@@ -47,16 +47,21 @@ sequenceDiagram
 2. The client keeps each part's `ETag` to Complete.
 3. A lifecycle rule aborts unfinished uploads, or orphan parts keep costing money.
 
-## 1. Rules to remember
+## 1. The connection drops at part 300 of 512
 
-- Each part is at least 5 MiB (except the last), at most 10,000 parts, each part at most 5 GiB, so an object tops out at about 48.8 TiB.
-- The client reads `ETag` from the response header, so bucket CORS must set `ExposeHeaders: ETag`.
-- Parts upload in parallel and are retried independently; that is why multipart suits files over a few hundred MB.
-- The backend should run `ListParts` or `HeadObject` before saving metadata.
+An 8 GiB file cut into 16 MiB parts makes 512 of them. If the network drops at part 300, the client resends only those 16 MiB. If that part's URL has expired, it asks the backend to sign a new one for the same `uploadId` and part number. A single PUT can't help here: it takes at most 5 GB, and a break means starting over.
 
-## 2. Cleaning up unfinished uploads
+Once all 512 parts are up, the client sends the list of `partNumber` and `ETag` so the backend can call Complete. Call it early with parts missing and S3 still assembles them, into a broken file. So compare against `ListParts` first, and after Complete run `HeadObject` before saving metadata.
 
-Uploaded parts that were never completed still use storage and are billed, yet they do not show in the object list. Add a lifecycle rule:
+## 2. Limits when choosing the part size
+
+- Each part is 5 MiB to 5 GiB; only the last may be smaller.
+- At most 10,000 parts, so an object tops out at about 48.8 TiB.
+- `ETag` is a response header, and the browser can read it only if the bucket's CORS has `ExposeHeaders: ETag`.
+
+## 3. The user closes the tab and 299 parts stay behind
+
+That is about 4.7 GiB, billed every month and missing from the object list. Add a lifecycle rule so S3 aborts unfinished uploads after 7 days:
 
 ```json
 { "ID": "abort-mpu", "Status": "Enabled", "Filter": {},
@@ -67,4 +72,4 @@ Uploaded parts that were never completed still use storage and are billed, yet t
 
 - **From what size should you use multipart?** AWS suggests around 100 MB; below that one PUT is fine.
 - **Where do you see orphan parts?** `ListMultipartUploads`, or S3 Storage Lens.
-- **Trap:** forgetting the lifecycle rule, or forgetting to expose `ETag` in CORS so the client cannot read the ETag needed to Complete.
+- **Trap:** Forget to expose `ETag` in CORS and every part uploads fine, but the client has nothing to send for the Complete step.
