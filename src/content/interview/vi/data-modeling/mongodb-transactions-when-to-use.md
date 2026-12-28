@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cần khi một thao tác sửa **nhiều document** và phải cùng thành công hoặc cùng thất bại, như chuyển tiền giữa hai ví. Ghi **một document** thì đã atomic sẵn.
+Cần khi một thao tác sửa nhiều document và phải cùng thành công hoặc cùng thất bại, như chuyển tiền giữa hai ví. Ghi một document thì không cần.
 
 | Tình huống | Cần transaction? |
 |---|---|
@@ -38,9 +38,9 @@ Cần khi một thao tác sửa **nhiều document** và phải cùng thành cô
 2. Transaction tốn hơn, sống dưới 60 giây.
 3. Lỗi tạm thời thì chạy lại cả transaction.
 
-## 1. Bật thế nào trong Spring?
+## 1. App sập giữa lúc trừ ví A và cộng ví B
 
-Transaction cần replica set hoặc sharded cluster. Spring tắt transaction cho đến khi có bean `MongoTransactionManager`. Có rồi thì `@Transactional` chạy được.
+Ví A đã mất tiền, ví B chưa nhận. Hai ví là hai document nên phải bọc vào một transaction:
 
 ```java
 @Bean
@@ -55,18 +55,22 @@ public void transfer(String from, String to, long amount) {
 }
 ```
 
-## 2. Giá phải trả là gì?
+Thiếu bean ở trên thì Spring không mở transaction MongoDB nào. MongoDB cũng phải chạy replica set hoặc sharded cluster.
 
-Tốn hơn lệnh ghi một document. Mặc định một transaction sống dưới 60 giây (`transactionLifetimeLimitSeconds`), nên giữ ngắn và không gọi API ngoài bên trong.
+## 2. Hai bên cùng sửa ví A
 
-Lệnh ghi bên ngoài đụng vào document mà transaction đã sửa thì phải chờ. Ngược lại, document bị sửa bên ngoài trước, transaction sửa sau thì transaction bị huỷ vì write conflict.
+Transaction đã sửa ví A thì lệnh ghi bên ngoài vào ví A phải chờ. Nếu bên ngoài sửa trước, rồi transaction mới đụng tới, transaction bị huỷ vì write conflict.
 
-## 3. Retry thế nào?
+Transaction càng lâu càng dễ bị vậy, nên giữ ngắn, đừng gọi API ngoài bên trong. Mặc định nó chỉ được sống dưới 60 giây (`transactionLifetimeLimitSeconds`). Suôn sẻ thì vẫn tốn hơn ghi một document.
 
-Nhìn error label. `TransientTransactionError`: chạy lại cả transaction. `UnknownTransactionCommitResult`: gửi lại lệnh commit. Callback API `withTransaction` của driver đã retry sẵn cả hai.
+## 3. Đọc label để biết chạy lại từ đâu
+
+Gặp `TransientTransactionError` thì chạy lại cả transaction từ lệnh đầu, vì lần trước đã bị huỷ. Gặp `UnknownTransactionCommitResult` thì chỉ gửi lại commit, do chưa rõ nó đã xong chưa.
+
+`withTransaction` của driver retry sẵn cả hai. `@Transactional` thì không, bạn phải tự gọi lại method từ bên ngoài.
 
 ## Câu hỏi nối tiếp
 
 - **Tránh transaction bằng cách nào?** Nhúng những dữ liệu hay đổi cùng nhau vào một document.
 - **Chạy lại có ghi hai lần không?** Transaction bị huỷ thì không ghi gì. Việc bên ngoài như gửi mail thì làm sau khi commit.
-- **Bẫy:** "MongoDB có transaction rồi, cứ thiết kế như SQL." Chia nhiều collection nhỏ rồi nối bằng transaction thì tốn. Transaction không thay cho thiết kế schema.
+- **Bẫy:** Chia bảng như SQL rồi nối lại bằng transaction. Thao tác nào cũng đụng nhiều document, dễ write conflict.

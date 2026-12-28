@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đọc `stock` rồi mới ghi là hai bước, hai request chen vào giữa nhau nên bán lố. Gộp thành **một lệnh update**: điều kiện nằm trong filter, `$inc` trừ kho, rồi kiểm số document đã sửa.
+Đọc `stock` rồi mới ghi là hai lệnh, request khác chen vào giữa được nên bán lố. Gộp thành một lệnh update: filter đòi còn hàng, `$inc` trừ kho, rồi app xem có document nào bị sửa không.
 
 | | Đọc rồi ghi | Một lệnh update |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Ghi một document là atomic.
 3. Kiểm `modifiedCount`.
 
-## 1. Đọc rồi ghi sai ở đâu?
+## 1. B đọc kho khi A chưa kịp trừ
 
-A đọc `stock = 1`. B cũng đọc `stock = 1`. Cả hai thấy còn hàng, cả hai trừ. Bán hai món, kho có một.
+Kho còn một bàn phím. A chạy `findOne`, thấy `stock = 1`. Chưa tới dòng trừ thì B cũng `findOne` và cũng thấy 1. Cả hai qua được câu `if`, cả hai trừ, `stock` thành -1 và cửa hàng nợ một khách.
 
 ```js
 const p = db.products.findOne({ _id: 55 })
@@ -49,7 +49,7 @@ if (p.stock >= 1) {
 }
 ```
 
-## 2. Sửa thế nào?
+## 2. Đưa câu `if` vào filter
 
 ```java
 UpdateResult r = mongoTemplate.updateFirst(
@@ -58,16 +58,16 @@ UpdateResult r = mongoTemplate.updateFirst(
 if (r.getModifiedCount() == 0) throw new OutOfStockException();
 ```
 
-MongoDB tìm và sửa document trong một thao tác atomic. Request đến sau thấy `stock = 0`, filter không khớp, không sửa gì.
+MongoDB kiểm điều kiện và trừ kho trong cùng một thao tác atomic trên document đó. B tới sau thì `stock` đã là 0, filter không khớp, `modifiedCount` bằng 0. MongoDB không ném lỗi gì, nên app phải tự đọc con số này để báo hết hàng.
 
-## 3. Khi nào một lệnh update không đủ?
+## 3. Vừa trừ kho vừa tạo đơn
 
-Khi phải sửa nhiều document, ví dụ trừ kho và tạo đơn. Dùng multi-document transaction: cần replica set hoặc sharded cluster, và tốn hơn ghi một document.
+Lúc này có hai document phải cùng đổi, một lệnh update không đủ. Dùng multi-document transaction, với điều kiện MongoDB chạy replica set hoặc sharded cluster. Nó tốn hơn ghi một document.
 
-`updateMany` chỉ atomic theo từng document, không phải cả lô.
+`updateMany` không thay được: nó atomic theo từng document, giữa chừng lỗi thì phần đã sửa vẫn nằm đó.
 
 ## Câu hỏi nối tiếp
 
-- **`@Version` có chống được không?** Có, đó là optimistic locking: request thua nhận `OptimisticLockingFailureException` và app tự thử lại.
+- **`@Version` có chống được không?** Có, đó là optimistic locking. Request thua nhận `OptimisticLockingFailureException` và app tự thử lại.
 - **Mua 3 món một lúc?** Filter `stock: { $gte: 3 }`, update `$inc: { stock: -3 }`.
-- **Bẫy:** "Thêm `if (stock >= 1)` trong Java là đủ." Phép kiểm ở app chạy trên số liệu đã cũ.
+- **Bẫy:** `if (stock >= 1)` trong Java không chặn được bán lố, vì lúc nó chạy, con số nó cầm có thể đã cũ.

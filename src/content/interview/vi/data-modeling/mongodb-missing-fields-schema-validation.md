@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`{ phone: null }` khớp cả document có `phone` là null **lẫn** document không có field `phone`. Muốn collection từ chối document sai thì bật **schema validation** với `$jsonSchema`.
+`{ phone: null }` khớp cả document có `phone` là null lẫn document không có field `phone`. Muốn collection từ chối document sai thì bật schema validation với `$jsonSchema`.
 
 | Filter | Khớp |
 |---|---|
@@ -38,9 +38,9 @@ quiz:
 2. `$type` và `$exists` tách hai loại.
 3. `$jsonSchema` chặn lúc ghi.
 
-## 1. Vì sao có document thiếu field?
+## 1. Lọc null mà ra cả document không có `phone`
 
-Collection không ép cấu trúc. Code cũ không ghi `phone`, code mới có ghi, một script ghi `null`: ba kiểu document nằm chung một collection.
+Collection `users` không ép cấu trúc. Bản code đầu chưa ghi `phone`, bản sau có ghi, rồi một script nhập liệu ghi `null` cho người chưa có số. Ba kiểu document nằm lẫn với nhau, và `find({ phone: null })` lấy cả kiểu thứ nhất lẫn thứ ba.
 
 ```js
 db.users.find({ phone: null })                // null + thiếu
@@ -48,7 +48,9 @@ db.users.find({ phone: { $type: 10 } })       // chỉ null
 db.users.find({ phone: { $exists: false } })  // chỉ thiếu
 ```
 
-## 2. Schema validation viết thế nào?
+Số 10 là mã của kiểu null trong BSON.
+
+## 2. Bắt collection kiểm `phone` khi ghi
 
 ```js
 db.runCommand({
@@ -61,17 +63,16 @@ db.runCommand({
 })
 ```
 
-Từ đó, lệnh ghi tạo ra document thiếu `phone` hoặc `phone` không phải string sẽ bị từ chối.
+Từ đây, insert thiếu `phone` bị từ chối. Script ghi `null` cũng vậy, vì null không phải string.
 
-## 3. Chọn `validationLevel` và `validationAction` nào?
+## 3. Collection đang có sẵn document sai
 
-- `strict` (mặc định): kiểm mọi insert và update.
-- `moderate`: document vốn đã sai từ trước thì để yên.
-- `validationAction`: `error` (mặc định) từ chối lệnh ghi, các giá trị khác chỉ ghi log.
+`validationLevel` mặc định là `strict`, kiểm mọi insert và update. Document cũ thiếu `phone` mà app chỉ sửa `email` cũng sẽ bị chặn. Đặt `moderate` thì những document vốn đã sai được để yên, bạn sửa dần rồi chuyển sang `strict`.
+
+Còn `validationAction` quyết định gặp document sai thì làm gì: `error` (mặc định) từ chối, `warn` cho ghi và để lại log, `errorAndLog` (từ 8.1) từ chối kèm log.
 
 ## Câu hỏi nối tiếp
 
-- **Dữ liệu cũ đang sai thì bật thế nào?** Bật với `moderate`, sửa dần document cũ, rồi chuyển sang `strict`.
 - **Tìm document có `phone` thật?** `{ phone: { $type: "string" } }`.
 - **Kiểm ở app bằng Bean Validation đủ chưa?** Chưa. Script hay service khác ghi thẳng vào DB thì không đi qua app.
-- **Bẫy:** "Bật validation là dữ liệu sạch." Validation chỉ kiểm lúc ghi; document cũ vẫn sai cho tới khi bạn tìm và sửa.
+- **Bẫy:** Document sai từ trước vẫn nằm nguyên sau khi bật validation, vì nó chỉ kiểm lúc ghi. Bạn phải tự tìm và sửa chúng.

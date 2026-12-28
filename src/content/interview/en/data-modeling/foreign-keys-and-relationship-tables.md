@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**1–N**: the reference column goes in the child table; **1–1**: in the later-created table with `UNIQUE`; **N–N**: a **junction table**. A foreign key (FK) is a **constraint** on that column; by default **keep FKs** within one database.
+For 1–N, the reference column goes in the child table. For 1–1, it goes in the table created later, with `UNIQUE`. N–N needs a junction table. A foreign key (FK) is a constraint on that column; within one database, keep it by default.
 
 ```mermaid
 flowchart TD
@@ -39,35 +39,34 @@ flowchart TD
 
 1. N–N needs a junction table.
 2. FKs block orphaned data.
-3. Drop FKs only across shards.
+3. Drop FKs only across shards or services.
 
-## 1. Where does the reference column go?
+## 1. Which table holds the reference column
 
-Like a class register: each student writes their own class (1–N); clubs need a separate list of "who is in which club" (N–N).
+`order_item` has an `order_id` column, because each line belongs to exactly one order while an order has many lines. `payment_txn` has an `order_id` too, but an order may have only one transaction, so the column also gets `UNIQUE` and the relationship becomes 1–1.
 
-| Relationship | Goes in | Example |
-|---|---|---|
-| 1–N | child table | `order_item.order_id` |
-| 1–1 | later-created table, `UNIQUE` | `payment_txn.order_id UNIQUE` |
-| N–N | junction table, composite primary key | `enrollments(student_id, course_id)` |
+With students and courses, each side has many of the other, so every enrolment is a row in its own table:
 
-A list of ids in one column (`course_ids = '1,4,7'`) has no FK, is hard to JOIN, and hard to query in reverse.
+```sql
+CREATE TABLE enrollments (
+  student_id BIGINT REFERENCES students(id),
+  course_id  BIGINT REFERENCES courses(id),
+  PRIMARY KEY (student_id, course_id)
+);
+```
 
-## 2. What do FKs cost?
+The composite primary key blocks duplicate enrolments. If you put `course_ids = '1,4,7'` in `students` instead, the DB can't check that course 7 exists, and "who is taking course 4" becomes painful to write.
 
-Checking an FK is just **one index lookup** on the parent. But:
-- **InnoDB** locks the parent row until the transaction ends, blocking `UPDATE`s of the parent; a hot parent row easily becomes a lock-wait point.
-- **PostgreSQL** locks more lightly, only blocking deletes and key changes on the parent.
+## 2. Inserting a child locks the parent
 
-## 3. When do you drop FKs?
+On each insert the DB does one index lookup on the parent table, which is cheap. The lock matters more: InnoDB holds one on the parent row until the transaction ends, so anyone who wants to `UPDATE` that row waits. PostgreSQL locks more lightly and only blocks deleting the parent or changing its key.
 
-- Parent and child live on **different shards or services**.
-- **Lock contention has been measured**.
+Consider dropping the FK once you have measured transactions waiting on each other at the parent row. The other case is parent and child living on different shards or services, where the DB can't check across.
 
-If you drop them, keep the index on the reference column and run **a job that finds orphan rows**.
+After dropping it, keep the index on the reference column and schedule a job that looks for orphan rows.
 
 ## Follow-up questions
 
-- **Does PostgreSQL index FK columns automatically?** No; without an index, deleting a parent scans the whole child table.
-- **What else goes in a junction table?** Attributes of the relationship: enrolment date, rating; add an index on `(course_id)` for the reverse direction.
-- **Trap:** "FKs are slow, production doesn't use them." Within one database the cost is usually negligible next to the risk of orphaned data.
+- **Does PostgreSQL index FK columns for you?** No. Without an index, every parent delete scans the whole child table.
+- **What else goes in a junction table?** Attributes of the relationship, such as enrolment date or rating. Add an index on `(course_id)` for the reverse question.
+- **Trap:** Dropping FKs because you heard nobody uses them in production. Within one database the check usually costs very little, while orphan rows must be cleaned up by hand.

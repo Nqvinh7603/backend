@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Shard key tốt **rải đều lệnh ghi** và **có mặt trong query chạy nhiều nhất**. Key tăng dần và hashed key mỗi loại hỏng một vế.
+Shard key tốt rải đều lệnh ghi và có mặt trong query chạy nhiều nhất. Với `orders`, băm `customerId` thường được cả hai.
 
 | Shard key | Insert | Query |
 |---|---|---|
@@ -38,11 +38,11 @@ Shard key tốt **rải đều lệnh ghi** và **có mặt trong query chạy n
 2. Hashed rải đều, yếu với query theo khoảng.
 3. Query thiếu shard key hỏi mọi shard.
 
-## 1. Vì sao key tăng dần tạo hot shard?
+## 1. Bốn shard mà chỉ một shard nhận insert
 
-Timestamp, ObjectId hay bộ đếm luôn lớn hơn giá trị trước. Mọi insert đi về một shard. Thêm shard không giúp gì cho lệnh ghi.
+Shard key là `{ createdAt: 1 }`, mỗi shard giữ một khoảng thời gian. Đơn vừa tạo có giờ lớn nhất, nên luôn rơi vào shard giữ khoảng cuối. Thêm shard thứ năm cũng không đỡ. ObjectId và bộ đếm tăng dần bị y hệt.
 
-## 2. Hashed key được gì, mất gì?
+## 2. Băm `customerId`
 
 ```js
 sh.shardCollection("shop.orders", { customerId: "hashed" })
@@ -52,14 +52,16 @@ db.orders.find({ customerId: 42 })
 db.orders.find({ status: "PENDING" })
 ```
 
-Insert được rải đều. Đổi lại, query theo khoảng trên chính key đó dễ phải đi mọi shard. Nên chọn key theo query chạy nhiều nhất: với `orders` thường là "đơn của khách này".
+Hai khách có id liền nhau được băm ra hai chỗ khác hẳn, nên insert rải đều. Query chạy nhiều nhất trên `orders` thường là "đơn của khách này", và nó có sẵn shard key.
 
-## 3. Unique index bị ràng buộc gì?
+Đổi lại, query theo khoảng của `customerId` dễ phải đi mọi shard. Mọi đơn của một khách cũng nằm cùng shard, nên khách mua quá nhiều vẫn làm shard đó nặng hơn.
 
-Trên collection chia theo range, unique index phải bắt đầu bằng shard key (hoặc là `_id`). Hashed index thì không thể unique. Vì vậy cần chốt các ràng buộc unique, ví dụ mã đơn, trước khi chọn shard key.
+## 3. Mã đơn không được trùng
+
+Hashed index không thể unique. Trên collection chia theo range, unique index phải bắt đầu bằng shard key, trừ `_id`. Vậy với key ở trên, bạn không đặt được unique index chỉ gồm mã đơn. Chốt các ràng buộc này trước khi chọn shard key.
 
 ## Câu hỏi nối tiếp
 
 - **Chọn sai rồi sửa được không?** Từ 5.0 có `reshardCollection` để đổi shard key. `refineCollectionShardKey` thêm field vào cuối key đang có.
-- **Trang admin lọc theo `status` thì sao?** Query đó đi mọi shard. Chấp nhận nếu ít chạy; chạy nhiều thì đưa sang hệ thống tìm kiếm hoặc bảng tổng hợp riêng.
-- **Bẫy:** "Hashed `_id` là an toàn nhất." Insert đều thật, nhưng query theo `customerId` không có shard key nên thành scatter-gather.
+- **Trang admin lọc theo `status` thì sao?** Query đó đi mọi shard. Ít chạy thì chấp nhận; chạy nhiều thì đưa sang hệ thống tìm kiếm hoặc bảng tổng hợp riêng.
+- **Bẫy:** Chọn `_id` hashed cho chắc. Insert đều thật, nhưng query theo `customerId` lần nào cũng hỏi mọi shard.

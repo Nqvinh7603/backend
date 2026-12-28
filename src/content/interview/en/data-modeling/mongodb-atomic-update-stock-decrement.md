@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Reading `stock` and then writing is two steps, so two requests slip in between each other and oversell. Make it **one update**: the condition goes in the filter, `$inc` takes the stock, then check how many documents were modified.
+Reading `stock` and then writing takes two commands, and another request can slip in between, so you oversell. Make it one update: the filter requires stock, `$inc` takes it, and the app checks whether any document was modified.
 
 | | Read then write | One update |
 |---|---|---|
@@ -38,9 +38,9 @@ Reading `stock` and then writing is two steps, so two requests slip in between e
 2. A single-document write is atomic.
 3. Check `modifiedCount`.
 
-## 1. What is wrong with read then write?
+## 1. B reads the stock before A has taken it
 
-A reads `stock = 1`. B reads `stock = 1` too. Both see stock, both decrement. Two sold, one in stock.
+One keyboard is left. A runs `findOne` and sees `stock = 1`. Before A reaches the decrement, B runs `findOne` and sees 1 as well. Both pass the `if`, both decrement, `stock` ends at -1 and the shop owes a customer a keyboard.
 
 ```js
 const p = db.products.findOne({ _id: 55 })
@@ -49,7 +49,7 @@ if (p.stock >= 1) {
 }
 ```
 
-## 2. How do you fix it?
+## 2. Moving the `if` into the filter
 
 ```java
 UpdateResult r = mongoTemplate.updateFirst(
@@ -58,16 +58,16 @@ UpdateResult r = mongoTemplate.updateFirst(
 if (r.getModifiedCount() == 0) throw new OutOfStockException();
 ```
 
-MongoDB finds and changes the document in one atomic operation. The later request sees `stock = 0`, the filter does not match, and nothing changes.
+MongoDB checks the condition and takes the stock in one atomic operation on that document. By the time B arrives `stock` is 0, the filter doesn't match and `modifiedCount` is 0. MongoDB raises no error, so the app has to read that number and report out of stock.
 
-## 3. When is one update not enough?
+## 3. Taking stock and creating the order together
 
-When several documents must change, such as taking stock and creating the order. Use a multi-document transaction: it needs a replica set or a sharded cluster, and costs more than a single-document write.
+Now two documents must change together and one update can't cover it. Use a multi-document transaction, which requires a replica set or a sharded cluster and costs more than a single-document write.
 
-`updateMany` is atomic per document, not for the whole batch.
+`updateMany` is no substitute: it is atomic per document, so if it fails halfway, the documents already changed stay changed.
 
 ## Follow-up questions
 
-- **Does `@Version` solve it too?** Yes, that is optimistic locking: the losing request gets `OptimisticLockingFailureException` and the app retries.
+- **Does `@Version` work too?** Yes, that is optimistic locking. The losing request gets `OptimisticLockingFailureException` and the app retries.
 - **Buying 3 at once?** Filter `stock: { $gte: 3 }`, update `$inc: { stock: -3 }`.
-- **Trap:** "An `if (stock >= 1)` in Java is enough." A check in the app runs on a number that is already old.
+- **Trap:** An `if (stock >= 1)` in Java doesn't stop overselling, because the number it holds may already be old when it runs.

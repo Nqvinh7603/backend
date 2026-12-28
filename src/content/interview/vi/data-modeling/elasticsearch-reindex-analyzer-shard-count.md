@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index mới, reindex, rồi **đổi alias một lần**. **Số primary shard cố định** lúc tạo index; mỗi shard nên khoảng **10–50 GB**.
+Analyzer và kiểu field không đổi tại chỗ được. Tạo index mới, reindex sang đó rồi chuyển alias trong một lệnh. Số primary shard cũng cố định từ lúc tạo index.
 
 ```mermaid
 flowchart TD
@@ -36,17 +36,18 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. App luôn dùng alias.
+1. App đọc ghi qua alias.
 2. Index mới, reindex, đổi alias.
-3. Mỗi shard 10–50 GB.
+3. Mỗi shard khoảng 10–50 GB.
 
-## 1. Đổi mapping không downtime thế nào?
+## 1. `PUT _mapping` trả về lỗi 400
 
-Giống chuyển cửa hàng sang mặt bằng mới: dọn hàng sang chỗ mới xong mới đổi biển chỉ đường, khách không thấy cửa đóng.
-1. Tạo `products_v2` với mapping mới; alias `products` vẫn trỏ v1.
-2. `_reindex` từ v1, hoặc nạp lại từ DB; trong lúc đó ghi vào cả hai.
-3. Kiểm số lượng và chất lượng tìm kiếm bằng bộ truy vấn mẫu.
-4. Đổi alias trong một lệnh:
+Field `name` đang dùng analyzer mặc định, giờ muốn gõ "ao khoac" cũng tìm ra "Áo khoác". Gửi analyzer mới lên bằng `PUT _mapping` thì Elasticsearch từ chối, vì các document cũ đã được tách từ theo kiểu cũ. Phải dựng index thứ hai:
+
+1. Tạo `products_v2` với mapping mới, alias `products` vẫn trỏ vào v1.
+2. Cho app ghi vào cả hai index, rồi chạy `_reindex` từ v1 hoặc nạp lại từ DB. Đặt `op_type: create` và `conflicts: proceed` để bản cũ không đè bản vừa ghi.
+3. So số document và chạy thử một bộ từ khoá mẫu.
+4. Chuyển alias:
 
 ```json
 POST _aliases
@@ -55,20 +56,18 @@ POST _aliases
   { "add":    { "index": "products_v2", "alias": "products" } } ] }
 ```
 
-Giữ v1 một thời gian để quay lại nếu lỗi.
+Hai thao tác chung một lệnh nên alias không lúc nào bị trống. Giữ v1 thêm ít lâu phòng khi phải quay lại.
 
-## 2. Chọn số shard thế nào?
+## 2. Chia shard cho 200 GB dữ liệu
 
-- **Quá nhiều shard nhỏ**: mỗi truy vấn hỏi nhiều shard, tốn bộ nhớ cluster.
-- **Quá ít shard lớn**: khôi phục, di chuyển chậm.
-- Index nhỏ: 1 primary. Đọc nhiều thì thêm **replica**, không thêm primary.
+Năm primary thì mỗi shard 40 GB, vừa tầm. Chia thành 200 shard thì mỗi truy vấn phải hỏi 200 chỗ, cluster cũng tốn bộ nhớ hơn. Dồn vào một shard thì lúc node chết, chép lại 200 GB rất lâu.
 
-## 3. Dữ liệu tăng theo thời gian thì sao?
+Index vài GB chỉ cần một primary. Đọc nhiều thì thêm replica.
 
-Log và sự kiện dùng **rollover**: đầy khoảng 50 GB thì sang index mới, index cũ xoá theo tuổi.
+Log thì ngày nào cũng dày thêm, không tính trước được, nên dùng rollover: index đầy khoảng 50 GB thì ghi sang index mới, index cũ xoá theo tuổi.
 
 ## Câu hỏi nối tiếp
 
-- **Thêm field mới có phải reindex không?** Không, `PUT _mapping` thêm được; chỉ **đổi** field cũ mới phải reindex.
-- **Tăng tốc reindex lớn?** Trên index mới tắt refresh và replica, bật lại trước khi đổi alias.
-- **Bẫy:** "Thêm primary shard làm truy vấn nhanh hơn." Với index nhỏ thường ngược lại.
+- **Thêm field mới có phải reindex không?** Không, `PUT _mapping` thêm được. Đổi field đã có mới phải reindex.
+- **Reindex lớn chạy chậm thì sao?** Tắt refresh và replica trên index mới, bật lại trước khi đổi alias.
+- **Bẫy:** Thấy truy vấn chậm liền tăng primary shard. Index nhỏ mà chia nhiều thì thường còn chậm hơn.

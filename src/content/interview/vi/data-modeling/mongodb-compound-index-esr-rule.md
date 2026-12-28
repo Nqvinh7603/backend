@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Xếp theo **ESR**: field so sánh bằng (Equality) trước, rồi field sort (Sort), cuối cùng là field lọc khoảng (Range). Đặt range trước sort thì MongoDB có thể phải sort trong bộ nhớ.
+Xếp theo ESR: field so sánh bằng (Equality), rồi field sort (Sort), cuối cùng là field lọc khoảng (Range). Đặt range trước sort thì MongoDB có thể phải sort trong bộ nhớ.
 
 | Thứ tự | Loại | Ví dụ |
 |---|---|---|
@@ -38,7 +38,9 @@ Xếp theo **ESR**: field so sánh bằng (Equality) trước, rồi field sort 
 2. Range trước sort: dễ sort trong bộ nhớ.
 3. Kiểm bằng `explain("executionStats")`.
 
-## 1. Áp vào một query thật thế nào?
+## 1. Danh sách đơn đã trả tiền, mới nhất lên đầu
+
+Trang quản lý cần các đơn `PAID` từ 500.000 đồng trở lên, xếp theo ngày tạo. Query và index đi cùng nó:
 
 ```js
 db.orders.find({ status: "PAID", total: { $gte: 500000 } })
@@ -47,27 +49,25 @@ db.orders.find({ status: "PAID", total: { $gte: 500000 } })
 db.orders.createIndex({ status: 1, createdAt: -1, total: 1 })
 ```
 
-Trong index, các đơn `PAID` nằm liền nhau và đã xếp sẵn theo `createdAt`. MongoDB đọc theo thứ tự đó, không phải sort lại.
+Trong index này, các đơn `PAID` nằm liền một dải và đã xếp sẵn từ mới tới cũ. MongoDB đi dọc dải đó, bỏ qua đơn dưới 500.000 ngay trên index, khỏi sort.
 
-## 2. Đặt range trước sort thì sao?
+## 2. Đảo `total` lên trước `createdAt`
 
-Với `{ status: 1, total: 1, createdAt: -1 }`, các đơn khớp nằm theo thứ tự `total`, không theo `createdAt`. MongoDB phải gom kết quả rồi sort trong bộ nhớ.
+Với `{ status: 1, total: 1, createdAt: -1 }`, dải `PAID` lại xếp theo số tiền. MongoDB nhảy thẳng tới mốc 500.000 được, nhưng ngày tạo thì lộn xộn, nên phải gom hết kết quả rồi sort trong bộ nhớ.
 
-Chỉ đặt range trước sort khi range lọc rất mạnh.
+Cách này vẫn đáng dùng khi range lọc rất mạnh, chỉ còn vài chục đơn để sort.
 
-## 3. Đọc explain thế nào?
+## 3. Nhìn vào explain để chắc
 
 ```js
 db.orders.find(filter).sort({ createdAt: -1 }).explain("executionStats")
 ```
 
-- `COLLSCAN`: quét cả collection. `IXSCAN`: đi qua index.
-- Có stage `SORT`: đang sort trong bộ nhớ.
-- `totalKeysExamined` và `totalDocsExamined` gần `nReturned` là tốt.
+Thấy stage `SORT` là đang sort trong bộ nhớ. `COLLSCAN` là quét cả collection, `IXSCAN` là đi qua index. Sau đó so `totalKeysExamined` và `totalDocsExamined` với `nReturned`: càng gần nhau càng ít đọc thừa.
 
 ## Câu hỏi nối tiếp
 
-- **`$in` là equality hay range?** Đi cùng sort: danh sách ngắn thì như equality, từ khoảng 200 phần tử thì như range. Ngưỡng có thể đổi theo phiên bản.
-- **Aggregation có dùng index không?** `$match` đứng đầu pipeline thì dùng được.
+- **`$in` là equality hay range?** Khi đi cùng sort, danh sách ngắn được coi như equality, từ khoảng 200 phần tử thì như range. Ngưỡng có thể đổi theo phiên bản.
+- **Aggregation có dùng index không?** Có, khi `$match` đứng đầu pipeline.
 - **Đặt `@Indexed` rồi sao vẫn `COLLSCAN`?** Từ Spring Data MongoDB 3.0, tạo index từ annotation tắt mặc định. Bật `spring.data.mongodb.auto-index-creation` hoặc tự tạo index.
-- **Bẫy:** "Field lọc mạnh nhất đứng đầu." ESR xếp theo loại điều kiện, không theo độ lọc.
+- **Bẫy:** Đưa field lọc mạnh nhất lên đầu theo thói quen. ESR xếp theo loại điều kiện, làm theo độ lọc thì dễ rước về một stage `SORT`.

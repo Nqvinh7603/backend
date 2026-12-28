@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-You need one when a single action changes **several documents** and they must all succeed or all fail, like moving money between two wallets. A write to **one document** is already atomic, so design the schema first.
+You need one when a single action changes several documents and they must all succeed or all fail, like moving money between two wallets. A write to one document is already atomic, so look at the schema first.
 
 | Case | Transaction needed? |
 |---|---|
@@ -38,9 +38,9 @@ You need one when a single action changes **several documents** and they must al
 2. A transaction costs more and lives under 60 seconds.
 3. On a transient error, retry the whole transaction.
 
-## 1. How do you turn it on in Spring?
+## 1. The app dies between debiting A and crediting B
 
-Transactions need a replica set or a sharded cluster. Spring keeps them off until a `MongoTransactionManager` bean exists. After that `@Transactional` works.
+Wallet A has lost the money and wallet B never got it. Two wallets are two documents, so wrap them in a transaction:
 
 ```java
 @Bean
@@ -55,18 +55,22 @@ public void transfer(String from, String to, long amount) {
 }
 ```
 
-## 2. What does it cost?
+Don't forget the bean at the top: without it Spring opens no MongoDB transaction. MongoDB itself must run as a replica set or a sharded cluster.
 
-More than a single-document write. By default a transaction lives under 60 seconds (`transactionLifetimeLimitSeconds`), so keep it short and call no outside API inside it.
+## 2. Two sides changing wallet A
 
-A write outside the transaction that touches a document the transaction already changed has to wait. The other way round, if the document was changed outside first and the transaction then changes it, the transaction aborts with a write conflict.
+Once the transaction has changed wallet A, an outside write to wallet A has to wait. If the outside write came first and the transaction touches the wallet afterwards, the transaction aborts with a write conflict.
 
-## 3. How do you retry?
+The longer a transaction stays open, the more often this happens, so keep it short and call no outside API inside it. By default it may only live under 60 seconds (`transactionLifetimeLimitSeconds`). Even when all goes well, it costs more than a single-document write.
 
-Look at the error label. `TransientTransactionError`: run the whole transaction again. `UnknownTransactionCommitResult`: send the commit again. The driver's callback API, `withTransaction`, already retries both.
+## 3. The error label says where to restart
+
+On `TransientTransactionError`, run the whole transaction again from the first statement, because the last attempt was aborted. On `UnknownTransactionCommitResult`, send only the commit again, since you don't know whether it went through.
+
+The driver's `withTransaction` already retries both. `@Transactional` does not, so you have to call the method again from outside.
 
 ## Follow-up questions
 
 - **How do you avoid transactions?** Embed data that changes together in one document.
 - **Can a retry write twice?** An aborted transaction writes nothing. Outside work such as sending an email goes after the commit.
-- **Trap:** "MongoDB has transactions now, so model it like SQL." Many small collections tied together by transactions are costly. Transactions do not replace schema design.
+- **Trap:** Splitting data into tables as in SQL and tying it back together with transactions. Every action then touches several documents, which costs more and invites write conflicts.

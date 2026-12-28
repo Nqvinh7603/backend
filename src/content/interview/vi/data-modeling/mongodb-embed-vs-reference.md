@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Embed** là đặt dữ liệu con ngay trong document cha. **Reference** là để nó ở collection khác và giữ id. Đọc cùng nhau, số lượng có giới hạn thì embed; mảng tăng mãi thì reference.
+Embed là đặt dữ liệu con ngay trong document cha. Reference là để nó ở collection khác và giữ id. Đọc cùng nhau và số lượng có giới hạn thì embed; mảng tăng mãi thì reference.
 
 | | Embed | Reference |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Mảng tăng mãi thì reference.
 3. Document tối đa 16 MiB.
 
-## 1. Vì sao món hàng nằm trong đơn?
+## 1. Lưu đơn 1001 bằng một lệnh insert
 
-Đơn có vài món và luôn đọc cùng đơn. Ghi một document là atomic, nên đơn và các món được lưu cùng lúc, không cần transaction.
+Khách mua một bàn phím, hai con chuột. Hai món nằm luôn trong đơn:
 
 ```js
 db.orders.insertOne({
@@ -52,23 +52,25 @@ db.orders.insertOne({
 })
 ```
 
-## 2. Vì sao comment không nằm trong bài viết?
+Mở trang chi tiết đơn thì đọc một lần là đủ. Ghi một document là atomic, nên không có cảnh đơn đã lưu mà thiếu món, khỏi cần transaction.
 
-Bài hot có thể có hàng trăm nghìn comment. Mảng lớn dần thì document chạm trần 16 MiB. Để comment ở collection riêng, mỗi comment giữ `postId`:
+## 2. Bài viết có 300.000 comment
+
+Một document tối đa 16 MiB. Chia cho 300.000 comment thì mỗi cái chỉ được khoảng 55 byte, chưa đủ một câu. Chưa chạm trần thì cũng đã phiền: mở bài viết là kéo theo cả mảng.
+
+Vì vậy comment có collection riêng, mỗi cái giữ `postId`, mỗi lần chỉ lấy 20 cái:
 
 ```js
 db.comments.find({ postId: 42 }).sort({ createdAt: -1 }).limit(20)
 ```
 
-## 3. Có cách đứng giữa không?
+## 3. Giữ lại ba comment mới nhất
 
-Có: embed một phần có giới hạn. Bài viết giữ 3 comment mới nhất và `commentCount` để hiện ngay, phần còn lại nằm ở `comments`.
-
-Đổi lại, một dữ liệu nằm hai nơi và app phải tự giữ cho khớp.
+Có thể embed một phần nhỏ có giới hạn: bài viết giữ 3 comment mới nhất và `commentCount` để hiện ngay, còn lại nằm ở `comments`. Đổi lại, cùng một comment nằm hai nơi. Ai đó sửa hay xoá nó thì app phải sửa cả hai.
 
 ## Câu hỏi nối tiếp
 
-- **Document tối đa bao nhiêu?** 16 MiB và 100 tầng lồng nhau.
-- **Tên sản phẩm đổi thì đơn cũ có đổi không?** Không. Đơn giữ bản sao lúc mua, và với đơn hàng thì đó là điều mình muốn.
+- **Ngoài 16 MiB còn giới hạn nào?** Document lồng nhau tối đa 100 tầng.
+- **Tên sản phẩm đổi thì đơn cũ có đổi không?** Không. Đơn giữ bản sao lúc mua, như vậy mới đúng.
 - **Sửa đơn và trừ kho cùng lúc?** Đó là hai document, cần multi-document transaction: phải có replica set và tốn hơn ghi một document.
-- **Bẫy:** "MongoDB thì cứ embed hết." Mảng không có giới hạn sẽ đẩy document tới trần 16 MiB.
+- **Bẫy:** Dùng MongoDB rồi embed tất cả. Lúc thử, mảng mười phần tử thì ổn; chạy thật nó lớn tới khi lệnh ghi bị từ chối.
