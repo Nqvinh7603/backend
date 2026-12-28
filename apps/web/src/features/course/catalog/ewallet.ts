@@ -33,8 +33,8 @@ export const ewallet: CourseEntry = {
     metaTitle: "Khoá học xây ví điện tử từ đầu tới deploy",
     metaDescription: "Khoá học Java backend 14 chương: tự viết một ví điện tử với Spring Boot, PostgreSQL, Kafka, Redis, rồi deploy lên AWS bằng Terraform và CI/CD. Chương 1 miễn phí.",
     title: "Tự viết một ví điện tử",
-    lead: "Từ một bảng tài khoản tới sổ cái kép, Kafka, Redis, rồi đưa lên AWS bằng Terraform và CI/CD. Mỗi chương có bộ test chấm ngay trên máy bạn: xanh hết là qua.",
-    pitch: "Một dự án Java backend đủ để kể trong phỏng vấn: sổ cái kép, Kafka, Redis, rồi chạy thật trên AWS.",
+    lead: "Bạn bắt đầu với một bảng tài khoản trống. 14 chương sau, ví chuyển được tiền, nhiều người bấm cùng lúc không lệch đồng nào, và chạy trên AWS của bạn. Mỗi chương tải code về, viết tới khi test xanh.",
+    pitch: "Tự viết một ví điện tử bằng Java, từ bảng tài khoản đầu tiên tới lúc chạy trên AWS. Có cái để kể khi phỏng vấn hỏi về dự án.",
     parts: [
       { from: 1, to: 5, title: "Lõi ví: tiền, sổ cái, chuyển khoản", logos: [LOGOS.spring, LOGOS.postgres] },
       { from: 6, to: 8, title: "Sự kiện, Kafka và Redis", logos: [LOGOS.kafka, LOGOS.redis] },
@@ -43,16 +43,16 @@ export const ewallet: CourseEntry = {
     ],
     outcome: {
       items: [
-        { title: "Một ví chạy thật trên AWS", body: "Địa chỉ HTTPS, máy chủ và database trong mạng riêng, dựng lại được bằng một lệnh Terraform." },
-        { title: "Đẩy code là phát hành", body: "GitHub Actions build, test rồi đưa lên server. Bản lỗi tự quay về bản cũ." },
-        { title: "Biết hệ thống đang ra sao", body: "Log, metric, trace đi từ HTTP qua Kafka, cảnh báo khi ví im lặng, backup đã khôi phục thử." },
-        { title: "Con số để nói trong phỏng vấn", body: "Load test do bạn tự đo, một chỗ nghẽn đã sửa, và 30 câu bảo vệ dự án." },
+        { title: "Một cái ví mở được bằng điện thoại", body: "Nó nằm trên AWS, có địa chỉ HTTPS. Lỡ xoá hết thì một lệnh Terraform dựng lại từ đầu." },
+        { title: "Đẩy code lên là server có bản mới", body: "GitHub Actions chạy test rồi tự đưa lên. Bản mới bị lỗi thì server tự quay về bản cũ." },
+        { title: "Ví có chuyện là bạn biết trước khách", body: "Mở Grafana ra thấy từng lệnh chuyển tiền đi qua đâu, chậm ở đâu. Bạn cũng thử khôi phục backup một lần để biết nó dùng được." },
+        { title: "Số liệu tự đo để kể khi phỏng vấn", body: "Bạn tự tìm ra một chỗ nghẽn, sửa nó, đo lại, rồi tập trả lời 30 câu người ta hay hỏi về dự án." },
       ],
       proof: "Phần AWS đã chạy trên tài khoản thật ngày 23/12/2026: phát hành 3 phút 29 giây, lùi bản 23 giây, khôi phục backup 9 phút 40 giây.",
     },
     product: {
       title: "Ví hoàn chỉnh trông như thế nào",
-      lead: "Mọi thứ dưới đây lấy từ bản lời giải đang chạy, không phải hình vẽ.",
+      lead: "Hình và số liệu dưới đây lấy từ lần chạy bản lời giải.",
       figures: [
         { kind: "terminal", title: "Gọi API của ví", text: API_RUN.replace("@AGAIN", "mạng lỗi, app gửi lại đúng lệnh đó"), caption: "Gửi lại cùng một lệnh thì ví trả kết quả cũ. Tài khoản chỉ bị trừ 200.000đ một lần." },
         { kind: "image", ...TRACE, alt: "Màn hình Grafana: một lệnh chuyển tiền gồm 8 bước, từ HTTP, đăng nhập, Redis tới Kafka", caption: "Một lệnh chuyển tiền trong Grafana: trả lời khách sau 12 mili giây, rồi sự kiện đi qua Kafka. Chương 10." },
@@ -69,9 +69,9 @@ export const ewallet: CourseEntry = {
       ],
     },
     steps: [
-      { title: "Tải bản khởi đầu", body: "Dự án Spring Boot chạy được, bộ test đang đỏ." },
-      { title: "Viết cho tới khi test xanh", body: "Test gọi HTTP và đọc PostgreSQL thật trong Docker. Bạn tự đặt tên class, tự chia tầng." },
-      { title: "So với lời giải", body: "Rồi trả lời câu phỏng vấn của chương và tìm lỗi trong đoạn code AI viết." },
+      { title: "Tải bản khởi đầu", body: "Một dự án Spring Boot đã chạy được, còn test thì đang đỏ." },
+      { title: "Viết cho tới khi test xanh", body: "Test gọi vào API rồi xem database, nên bạn đặt tên class hay chia tầng thế nào cũng được." },
+      { title: "So với lời giải", body: "Sau đó thử trả lời mấy câu phỏng vấn, và tìm lỗi trong một đoạn code do AI viết." },
     ],
     needs: [
       "Viết được Java cơ bản và đã từng chạy một dự án Spring Boot. Chưa tới đó thì học tới hết chặng 4 trong mục Học trước.",

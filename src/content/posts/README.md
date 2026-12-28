@@ -2,6 +2,8 @@
 
 Khung cho mọi bài mới và mọi bài viết lại, từ 28/11/2026. Quy tắc câu chữ chung vẫn ở [docs/content-style.md](../../../docs/content-style.md); file này thay phần "Khung bài" ở đó. Bài mẫu: `race-condition-volatile-deadlock`, `transaction-isolation-locking`, `web-va-rest-api`. Khung trống: `vi/mau-bai-viet.md` (bản nháp, chỉ hiện khi chạy dev).
 
+> Từ 28/12/2026: giọng viết, đề mục và cách dùng bảng theo [docs/writing-voice.md](../../../docs/writing-voice.md). Khung dưới đây chỉ còn đúng ở phần ngân sách chữ, khối đặc biệt và `check:posts`.
+
 ## Vì sao đổi
 
 - Thời agent, chi tiết tra lúc nào cũng được. Thứ người đọc cần là **ý chính nhớ được** và **đủ hiểu để duyệt code AI viết**.

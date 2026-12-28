@@ -4,15 +4,13 @@ goal: Make the computer print a few lines, and know what happens to your code be
 minutes: 12
 ---
 
-A coffee shop wants the screen by its door to show a greeting and the closing time. A computer cannot guess that, so you have to write down each step in a form it can read. There is nothing to install yet: you write the code right here on the page.
+Cloud Cafe has just put a screen by its door and wants it to show a greeting and the closing time. The screen has no idea what to say. Somebody has to write each line for it, and today that is you.
 
-## In plain words
+There is nothing to install yet: you write the code right here on the page.
 
-A **program** is a list of things to do, written in advance for a computer to follow. The text you write is called **code**. **Java** is a language for writing code, with its own vocabulary and punctuation rules.
+## Make the screen say something
 
-A program is like a recipe: you work from top to bottom and finish one step before starting the next. The difference: a cook who spots a gap fills it in, while a computer does exactly what you wrote and nothing more.
-
-## Try it
+Run this and see what comes out:
 
 ```java run
 void main() {
@@ -31,41 +29,17 @@ Open until 22:00 today
 22
 ```
 
-| Part | Meaning |
-| --- | --- |
-| `void main()` | Where the program starts. The lesson about methods explains each word; for now, copy it as it is. |
-| `{` and `}` | The beginning and the end of the list of things to do. |
-| `IO.println(…)` | Prints whatever is in the parentheses, then moves to a new line. `println` is short for "print line". |
-| `"…"` | Text between double quotes is kept as written. |
-| `;` | The end of one instruction, like a full stop. |
-| `// …` | A note for people. The computer skips everything from `//` to the end of the line. |
+That was a program: a list of things to do, written in advance for the computer to follow. The text is called code, and the language it is written in here is Java.
 
-Compare the last two lines. With quotes, `20 + 2` is just text and is printed as it stands. Without quotes it is an addition, so the computer works it out first.
+Each `IO.println(…)` tells the computer to print what is in the parentheses and move to a new line. The `;` ends one instruction, the way a full stop ends a sentence. A line starting with `//` is a note for people reading the code, and the computer skips it.
 
-## Inside the machine
+`void main()` and the two braces `{` `}` mark where the program starts and ends. The lesson about methods explains each word. For now, copy it as it is.
 
-The processor (CPU) is the part that does the computing. It understands only **machine code**: sequences of numbers, each standing for one very small action. It cannot read `IO.println`, so your code goes through a few steps.
+Look again at the last two lines of the output. Both say `20 + 2`, but one was printed as written and the other became 22. The quotes make the difference: with them it is text and stays as it is, without them it is a sum, so the computer works it out first.
 
-```mermaid
-flowchart LR
-    A["Java code"] --> B["Compiler"]
-    B --> C["Bytecode"]
-    C --> D["JVM"]
-    D --> E["Screen"]
-```
+## One missing semicolon
 
-1. What you type is saved in a file, `Main.java`, called the **source code**.
-2. The **compiler** reads the whole file and checks it against the rules of Java. If anything is wrong, it reports an error and stops. **Not a single line has run yet.**
-3. If everything is fine, it translates the file into **bytecode**: short instructions meant for the JVM.
-4. The **JVM** (Java Virtual Machine) is another program. It reads the bytecode, gets the CPU to do each thing, and sends the text to the screen.
-
-Why not translate straight into machine code? Because each kind of CPU has its own, and Windows and Linux work differently too. Java is translated once, into bytecode, and the JVM on each computer takes care of the rest.
-
-On SteelReed these steps happen on a server, a computer somewhere else, and the result comes back to your browser.
-
-## Common mistakes
-
-**Forgetting a semicolon.**
+Everyone who starts with Java meets this one, so let's meet it now:
 
 ```java fails
 void main() {
@@ -80,9 +54,31 @@ Main.java:2: error: ';' expected
                                        ^
 ```
 
-Read it from the left: file `Main.java`, line 2, "I was expecting a `;`". The `^` points at the spot where it belongs.
+It looks scary, but it tells you where to go. In the file `Main.java`, on line 2, the computer was expecting a `;`, and the `^` points at the spot.
 
-**Mixing up capital and small letters.** To Java, `IO` and `io` are two different names:
+Notice that nothing was printed at all, not even the second line, which was fine. To see why, follow your code before it runs.
+
+## From your text to the screen
+
+The part of the machine that does the work is the CPU, and it cannot read `IO.println`. It only understands machine code, sequences of numbers that each stand for one tiny step. Something has to translate:
+
+```mermaid
+flowchart LR
+    A["Java code"] --> B["Compiler"]
+    B --> C["Bytecode"]
+    C --> D["JVM"]
+    D --> E["Screen"]
+```
+
+The first translator is the compiler. It reads the whole file and checks it against the rules of Java, and one mistake is enough to make it report an error and stop. That is why a single missing `;` keeps every line from running.
+
+If all is well, it turns your code into bytecode, short instructions written for the JVM. The JVM (Java Virtual Machine) is another program. It reads the bytecode, has the CPU do each step and puts the text on the screen.
+
+Why not go straight to machine code? Every kind of CPU has its own, and Windows and Linux do things differently too. Java translates once, into bytecode, and leaves the rest to the JVM on each machine. On SteelReed all of this happens on a server far away, and the result is sent back to your browser.
+
+## Upper and lower case
+
+One more you will meet soon:
 
 ```java fails
 void main() {
@@ -95,11 +91,11 @@ error: cannot find symbol
 symbol:   variable io
 ```
 
-`cannot find symbol` means "I do not know this name". When you see it, check your spelling first.
+`cannot find symbol` means Java does not know that name. To Java, `IO` and `io` are two different names. When you see this message, check your spelling first.
 
 ## Your turn
 
-Print the four lines the exercise asks for, and let the computer work out one of them. **Run examples** shows what your code prints. After **Submit**, the judge (the program that checks your work) compares it with the expected answer, line by line.
+Print the four lines the exercise asks for, and let the computer work out one of them. "Run examples" shows what your code prints. After "Submit", the judge (the program that checks your work) compares it with the expected answer, line by line.
 
 ## Check yourself
 
