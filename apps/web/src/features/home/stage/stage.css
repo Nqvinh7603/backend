@@ -2,15 +2,15 @@
    Chỉ canvas, transform và opacity chuyển động. */
 .stage {
   --stage-link: var(--primary);
-  --st-floor-0: #a5bdf3; --st-floor-1: #b6c9f7; --st-floor-2: #cddbfd;
-  --st-wire: #b3c7f6; --st-line: #6d8fe6; --st-deploy: #0284c7;
+  --st-floor-0: #c9cdd6; --st-floor-1: #dcdfe6; --st-floor-2: #eef0f3;
+  --st-wire: #d8dbe2; --st-line: #8f97a8; --st-deploy: #0284c7;
   --st-read: #2563eb; --st-order: #f59e0b; --st-bad: #dc2626; --st-warn: #d97706;
   --st-label: #101b37; --st-metric: #3e4d6b;
   position: relative; container-type: inline-size; overflow: clip;
 }
 .dark .stage {
-  --st-floor-0: #0c1c58; --st-floor-1: #0f2369; --st-floor-2: #1e3a96;
-  --st-wire: #16307f; --st-line: #4f74d6; --st-deploy: #7dd3fc;
+  --st-floor-0: #12151d; --st-floor-1: #171b25; --st-floor-2: #1f2430;
+  --st-wire: #2c3342; --st-line: #5b6579; --st-deploy: #7dd3fc;
   --st-read: #bfdbfe; --st-order: #fcd34d; --st-bad: #f87171; --st-warn: #fcd34d;
   --st-label: #ffffff; --st-metric: #dbeafe;
 }
