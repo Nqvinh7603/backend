@@ -44,17 +44,17 @@ sequenceDiagram
 2. Backend tính số tiền, ký HMAC.
 3. Handler IPN kiểm đủ rồi mới cập nhật.
 
-## 1. Khách trả tiền xong rồi tắt tab
+## 1. Return URL chỉ dùng để hiển thị kết quả
 
-Tiền đã trừ nhưng trình duyệt không quay về. Nếu code đổi trạng thái đơn ở trang return thì đơn này mãi chưa thanh toán. Tệ hơn, trang đó mà không kiểm chữ ký thì ai cũng gõ được URL báo thành công.
+Khách trả tiền rồi tắt tab thì trình duyệt không quay về. Nếu code đổi trạng thái đơn ở trang return thì đơn này mãi chưa thanh toán. Trang đó mà không kiểm chữ ký thì ai cũng gõ được URL báo thành công.
 
-Vì thế trang return chỉ hỏi backend trạng thái đơn, IPN chưa tới thì hiện "đang xác nhận".
+Trang return chỉ hỏi backend trạng thái đơn, IPN chưa tới thì hiện "đang xác nhận".
 
-## 2. Vé 6 triệu bị sửa thành 1.000 đồng
+## 2. Tính số tiền ở backend và ký HMAC
 
 Request từ frontend sửa được trong vài giây, nên đừng nhận số tiền từ đó. Backend lấy giá trong DB, đưa vào URL thanh toán rồi ký HMAC, tức chữ ký tạo bằng khoá bí mật chung với cổng. Sửa số tiền thì chữ ký không khớp, cổng từ chối.
 
-## 3. Thứ tự kiểm trong handler IPN
+## 3. Thứ tự kiểm tra trong handler IPN
 
 Mã dưới đây theo kiểu VNPay:
 

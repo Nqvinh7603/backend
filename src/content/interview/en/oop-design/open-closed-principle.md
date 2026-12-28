@@ -39,13 +39,13 @@ flowchart TD
 2. Achieved with interfaces and Strategy, not inheritance.
 3. Refactor at the third case.
 
-## 1. Adding MoMo means editing three files
+## 1. A `switch` repeated in several places violates OCP
 
 The same `switch` on `paymentType` sits in the fee calculation, in refunds and in reporting. To add MoMo you have to find all three, and if you miss the refund one, customers who paid with MoMo don't get their money back. The card and VNPay flows haven't changed, yet they need retesting because their code lives in the files you just edited.
 
 A `switch` repeated in several places like this is the time to extract.
 
-## 2. After the split, MoMo is one bean
+## 2. Applying OCP with Strategy and Dependency Inversion
 
 ```java
 // Before: adding MoMo edits this class
@@ -57,7 +57,7 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 
 The fee code receives a `List<FeePolicy>` from Spring and looks up the policy by `method()`. It depends only on the interface, which is what Dependency Inversion asks for, so `MomoFee` can be added without changing a line of it.
 
-## 3. When to just edit the code
+## 3. When you don't need OCP yet
 
 With only two cases, keep the `switch`: it reads in one place. By the third case you have seen which part keeps changing, so the Strategy you extract will fit. For internal code in a module you own, editing directly is also cheaper than building a plug-in system.
 

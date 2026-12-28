@@ -40,7 +40,7 @@ flowchart TD
 2. Abstract Factory: a matching family of products.
 3. An unknown key throws immediately.
 
-## 1. Creating one `Sender`, or a whole S3 and SQS set
+## 1. Factory Method creates one product, Abstract Factory a family
 
 The email job and the SMS job run the same steps and differ only in their `Sender`. Each subclass of `NotificationJob` overrides `createSender()` to return its own kind. That is Factory Method.
 
@@ -52,17 +52,17 @@ class AwsFactory implements CloudFactory { ... }                    // S3 + SQS 
 
 `CloudFactory` returns two things that have to match: if files live in S3, the queue is SQS and never another vendor's. If all you need is one implementation picked by key, you don't need it yet.
 
-## 2. The key `"MOMO "` has a trailing space and VNPay gets the money
+## 2. A `default` branch in a factory hides wrong keys
 
 ```java
 default: return vnpay;   // dangerous: a wrong key still runs
 ```
 
-That key matches no `case`, so it falls to `default`. The customer chose MoMo, the money goes through the wrong gateway, and the log says nothing. Returning an empty provider is just as bad, because the error is swallowed.
+The key `"MOMO "`, with a trailing space, matches no `case`, so it falls to `default`. The customer chose MoMo, the money goes through the wrong gateway, and the log says nothing. Returning an empty provider is just as bad, because the error is swallowed.
 
 In review, ask for an `IllegalArgumentException` carrying the received value, and for an `enum` in place of the `String` so the compiler catches typos in code. In Spring, inject `List<PaymentGateway>`, build a `Map` by key and check for duplicate or missing keys at startup.
 
-## 3. Four things that share the name factory
+## 3. Telling four kinds of factory apart
 
 | Kind | Example |
 |---|---|

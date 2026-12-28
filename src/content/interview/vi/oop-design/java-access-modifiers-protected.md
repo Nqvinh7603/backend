@@ -39,9 +39,9 @@ flowchart TD
 2. `protected` cũng mở cho cùng package.
 3. Field gần như luôn `private`.
 
-## 1. Ai đọc được field `age` của `Animal`
+## 1. Phạm vi truy cập của bốn access modifier
 
-Khai báo `private int age` thì chỉ code trong `Animal` đọc được. Bỏ chữ `private`, không ghi gì cả, thì mọi class cùng package đọc được. `protected` mở thêm cho lớp con ở package khác, còn `public` thì ai cũng vào.
+Khai báo `private int age` trong class `Animal` thì chỉ code trong `Animal` đọc được. Bỏ chữ `private`, không ghi gì cả, thì mọi class cùng package đọc được. `protected` mở thêm cho lớp con ở package khác, còn `public` thì ai cũng vào.
 
 | Modifier | Cùng class | Cùng package | Lớp con khác package | Nơi khác |
 |---|---|---|---|---|
@@ -50,9 +50,9 @@ Khai báo `private int age` thì chỉ code trong `Animal` đọc được. Bỏ
 | `protected` | ✓ | ✓ | ✓ (có điều kiện) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
-## 2. Dòng `any.age = 3` không compile
+## 2. Truy cập `protected` từ lớp con khác package
 
-Chữ "có điều kiện" trong bảng nằm ở đây. `age` là `protected`, còn `Dog` ở khác package với `Animal`:
+Ví dụ này giải thích chữ "có điều kiện" trong bảng. `age` là `protected`, còn `Dog` ở khác package với `Animal`:
 
 ```java
 public class Dog extends a.Animal {          // khác package với Animal
@@ -66,7 +66,7 @@ public class Dog extends a.Animal {          // khác package với Animal
 
 Hai dòng đầu chạm vào `age` của một `Dog` nên được phép. Tới dòng cuối, compiler chỉ biết `any` là một `Animal`, và `Dog` không có quyền sửa dữ liệu của `Cat` chỉ vì hai lớp chung cha.
 
-## 3. Chọn cái nào khi viết code
+## 3. Nên chọn access modifier nào
 
 Field cứ để `private`. Class và method chỉ dùng trong nội bộ package thì không ghi modifier, dành `public` cho phần nơi khác được gọi. `protected` nên dùng ít, vì lớp con ở đâu cũng có thể đang dựa vào member đó và bạn khó đổi nó về sau.
 

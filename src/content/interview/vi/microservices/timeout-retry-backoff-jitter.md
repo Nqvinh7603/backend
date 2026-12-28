@@ -41,13 +41,13 @@ flowchart TD
 2. Không retry lỗi do request.
 3. Retry một tầng, có giới hạn.
 
-## 1. Bên gửi SMS treo, API xem đơn cũng chết
+## 1. Thiếu timeout làm cạn thread pool
 
 Tomcat mặc định có 200 thread. Gọi SMS không timeout thì mỗi request giữ một thread, đủ 200 cái là API nào cũng xếp hàng, kể cả API không dính tới SMS.
 
 Đặt connect timeout ngắn, 1–2 giây. Read timeout dựa vào p99 của bên kia, mức mà 99% lời gọi đã xong; mặc định thường rất dài hoặc vô hạn. Thêm một deadline tổng cho mọi lần thử: read timeout 3 giây, gọi 3 lần là người dùng chờ 9 giây.
 
-## 2. Lỗi nào đáng gọi lại
+## 2. Lỗi nào nên retry, lỗi nào không
 
 | Retry | Không retry |
 |---|---|
@@ -57,16 +57,16 @@ Tomcat mặc định có 200 thread. Gọi SMS không timeout thì mỗi request
 
 Request sai thì gửi lại y nguyên vẫn sai.
 
-## 3. Một nghìn client cùng lỗi, cùng gọi lại
+## 3. Backoff và jitter tránh retry dồn cùng lúc
 
-Ai cũng chờ đúng 100 ms thì dependency vừa gượng dậy lại nhận đủ nghìn request. Jitter rải chúng ra:
+Một nghìn client cùng chờ đúng 100 ms thì dependency vừa hồi phục lại quá tải. Jitter rải chúng ra:
 
 ```java
 long exp = Math.min(10_000, 100 * (1L << attempt));          // 100, 200, 400… tối đa 10 s
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-## 4. Ba tầng retry thành 27 lời gọi
+## 4. Chỉ retry ở một tầng, có retry budget
 
 Mỗi tầng gọi tối đa 3 lần thì tầng cuối nhận 3 × 3 × 3 = 27 lời gọi cho một request, đúng lúc nó đang yếu. Chọn một tầng để retry và đặt retry budget, ví dụ không quá 10% lưu lượng.
 

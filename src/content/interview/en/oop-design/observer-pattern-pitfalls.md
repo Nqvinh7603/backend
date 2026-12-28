@@ -40,7 +40,7 @@ flowchart TD
 2. Never call listeners while holding a lock.
 3. Short-lived listeners must unsubscribe.
 
-## 1. The second listener throws and the next three hear nothing
+## 1. Isolate each listener's failure
 
 A price has changed and the publisher calls five listeners in turn. Without a `try/catch`, the error in the second one cuts the loop short and the remaining three still hold the old price. So each call gets its own wrapper:
 
@@ -56,13 +56,13 @@ void publish(Price p) {
 
 `CopyOnWriteArrayList` lets the loop run over a snapshot of the list. A listener that unsubscribes halfway through causes no `ConcurrentModificationException`.
 
-## 2. Holding a lock while calling listeners invites deadlock
+## 2. Don't call listeners while holding a lock
 
-You don't know what a listener does inside. It may wait for another thread, which in turn needs the very lock you hold, and both stand still. Take the copy, release the lock, then make the calls.
+You don't know what a listener does inside. It may wait for another thread, which in turn needs the very lock you hold, and both wait forever (deadlock). Take the copy, release the lock, then make the calls.
 
 Events should be immutable, so an earlier listener can't change what a later one sees. Don't subscribe `this` inside a constructor either, since an event may arrive before the object is fully built.
 
-## 3. Sessions end but memory keeps growing
+## 3. Unsubscribe listeners to avoid memory leaks
 
 The publisher lives as long as the app and still points at listeners from old sessions, so the GC can't collect them. Have `subscribe` return something with a `close()` method and call it when the session ends.
 

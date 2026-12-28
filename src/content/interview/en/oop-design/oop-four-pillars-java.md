@@ -39,9 +39,9 @@ The four pillars are encapsulation, abstraction, inheritance and polymorphism. A
 2. One parent class, many interfaces.
 3. Polymorphism through interfaces is what Spring uses most.
 
-## 1. Withdrawing 500,000 from a balance of 300,000
+## 1. Encapsulation: keeping balance rules inside `Account`
 
-`withdraw` checks the balance first, finds it short and throws, so the account stays as it was. Outside code has no other way to take money out.
+Withdraw 500,000 from a balance of 300,000: `withdraw` checks the balance first, finds it short and throws, so the account stays as it was. Outside code has no other way to take money out.
 
 ```java
 class Account {
@@ -56,13 +56,13 @@ class Account {
 
 Now add a public `setBalance()`. Anyone can write any balance, even a negative one, and those two checks are worth nothing. To put money in, add a `deposit()` with checks of its own.
 
-## 2. The other three in a Spring app
+## 2. Abstraction, inheritance and polymorphism in Spring
 
 The payment service knows only the `PaymentGateway` interface and doesn't care whether VNPay or Stripe is behind it: that is abstraction. Inheritance often shows up in entities, where the shared `createdAt` and `updatedAt` live in `AbstractAuditableEntity`.
 
 For polymorphism, look at a `List<Notifier>`. The loop just calls `send(message)`; the Email version sends an email and the SMS version sends a text. A new channel needs no change to the loop.
 
-## 3. Two interfaces with the same `default` method
+## 3. Multiple inheritance and `default` method conflicts
 
 Java won't let you `extends` two classes, which avoids having two parents with clashing state (the diamond problem). Interfaces hold no object state, so you can implement as many as you like.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Before the pivot compensate; after it, retry.
 3. Long flows use an orchestrator.
 
-## 1. Who calls the next step?
+## 1. How do choreography and orchestration differ?
 
 Booking a ticket means holding a seat, charging, issuing the ticket and sending an email. Each step lives in its own service and commits in its own DB.
 
@@ -48,13 +48,13 @@ With choreography, the payment service hears "seat reserved", runs, and publishe
 
 With orchestration, an orchestrator (Temporal, Camunda) commands each step and keeps the history. It is one more component to run, but debugging and auditing get easy. Pick it when the flow is long or branches.
 
-## 2. The carrier refuses after the customer was charged
+## 2. Compensation is a new business transaction
 
 Take a shop flow: charge, then create the shipment. The shipment is rejected for good, but the charge committed earlier, so it can no longer be rolled back. You run a new business transaction, `RefundPayment`.
 
 Don't delete the payment row: the money really was taken and accounting needs the trail. The refund can fail halfway too, so it must be retryable and idempotent.
 
-## 3. Once charged, the ticket must be issued
+## 3. Pivot: compensate before it, retry after it
 
 In the diagram `ChargePayment` is the pivot, the step that decides whether the saga goes on or stops. Steps before it, such as holding the seat, need a way to be compensated. Once it succeeds, issuing the ticket and sending the email just retry until done. In the shop flow above, the pivot is creating the shipment.
 

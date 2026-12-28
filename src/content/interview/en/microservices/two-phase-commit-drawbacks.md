@@ -43,7 +43,7 @@ sequenceDiagram
 2. A dead coordinator leaves parties stuck.
 3. Microservices use saga + outbox.
 
-## 1. Moving 500,000 VND between two databases
+## 1. How the prepare and commit phases work
 
 DB A subtracts, DB B adds, and both must finish or both must be undone. If A commits first and B then fails, the money is lost. 2PC inserts a phase that asks first:
 
@@ -54,13 +54,13 @@ Phase 2: all YES → commit;  any NO → rollback
 
 A YES is a promise: that party must be able to commit when told to, even after a restart.
 
-## 2. The coordinator dies after A and B said YES
+## 2. A dead coordinator leaves participants in-doubt
 
-A doesn't know what B was told. Committing or rolling back alone could contradict B, so all A can do is wait, a state called in-doubt. While it waits, the balance row stays locked and every other transaction that wants to change that balance waits too.
+If the coordinator dies after A and B voted YES, A doesn't know what B was told. Committing or rolling back alone could contradict B, so all A can do is wait, a state called in-doubt. While it waits, the balance row stays locked and every other transaction that wants to change that balance waits too.
 
 Even with no failure, locks are held across two network round trips, so throughput drops sharply when many users touch the same row. On top of that, every party has to be up for a commit to happen.
 
-## 3. Where 2PC still works
+## 3. When 2PC is still a good choice
 
 Two internal resources under low load that must be strictly correct, such as a DB and a legacy JMS queue through JTA.
 

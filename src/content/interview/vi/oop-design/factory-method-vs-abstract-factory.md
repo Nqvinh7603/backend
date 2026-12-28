@@ -40,7 +40,7 @@ flowchart TD
 2. Abstract Factory: một họ sản phẩm khớp nhau.
 3. Key sai thì ném lỗi ngay.
 
-## 1. Tạo một `Sender`, hay tạo cả bộ S3 và SQS
+## 1. Factory Method tạo một sản phẩm, Abstract Factory tạo một họ
 
 Job gửi email và job gửi SMS chạy cùng một quy trình, chỉ khác cái `Sender`. Mỗi lớp con của `NotificationJob` override `createSender()` để trả về đúng loại của nó. Vậy là Factory Method.
 
@@ -52,17 +52,17 @@ class AwsFactory implements CloudFactory { ... }                    // S3 + SQS 
 
 `CloudFactory` thì trả về hai thứ phải khớp nhau: file để ở S3 thì hàng đợi là SQS, không lẫn sang hãng khác. Nếu bạn chỉ cần chọn một implementation theo key thì chưa cần tới nó.
 
-## 2. Key `"MOMO "` thừa dấu cách, tiền đi qua VNPay
+## 2. Nhánh `default` trong factory che mất key sai
 
 ```java
 default: return vnpay;   // nguy hiểm: key sai vẫn chạy
 ```
 
-Key đó không khớp `case` nào nên rơi vào `default`. Khách chọn MoMo, tiền đi nhầm cổng, log không báo gì. Trả về một provider rỗng cũng tệ như vậy, vì lỗi bị nuốt mất.
+Key `"MOMO "` thừa dấu cách không khớp `case` nào nên rơi vào `default`. Khách chọn MoMo, tiền đi nhầm cổng, log không báo gì. Trả về một provider rỗng cũng tệ như vậy, vì lỗi bị nuốt mất.
 
 Khi review, yêu cầu ném `IllegalArgumentException` kèm giá trị nhận được, và đổi `String` sang `enum` để compiler bắt lỗi gõ trong code. Với Spring, tiêm `List<PaymentGateway>`, dựng `Map` theo key rồi kiểm tra trùng hay thiếu ngay lúc khởi động.
 
-## 3. Bốn thứ cùng mang tên factory
+## 3. Phân biệt bốn loại factory
 
 | Loại | Ví dụ |
 |---|---|

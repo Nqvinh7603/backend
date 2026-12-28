@@ -40,9 +40,9 @@ flowchart TD
 2. Unknown codes are `UNKNOWN`, with an alert.
 3. Test with fakes and WireMock.
 
-## 1. `if ("00".equals(responseCode))` inside `OrderService`
+## 1. Keep provider codes out of business logic with an adapter
 
-`"00"` is VNPay's code. Leave that line in business code and, the day you add a second gateway, you have to hunt down every place like it. Let business code know only this interface:
+`if ("00".equals(responseCode))` inside `OrderService` relies on VNPay's own code. Leave that line there and, the day you add a second gateway, you have to hunt down every place like it. Let business code know only this interface:
 
 ```java
 public interface PaymentGateway {
@@ -54,15 +54,15 @@ class VnpayGateway implements PaymentGateway { /* sign, convert units, map codes
 
 Switching gateways means writing one more class; `OrderService` stays as it is.
 
-## 2. The gateway returns `R07`, which isn't in the docs
+## 2. Map unfamiliar status codes to `UNKNOWN`
 
-Call it success and you may ship goods without being paid. Call it failure and let the customer pay again, and they may be charged twice. The adapter returns `UNKNOWN` and raises an alert, and the order waits for a status query or reconciliation.
+Say the gateway returns `R07`, which isn't in the docs. Call it success and you may ship goods without being paid. Call it failure and let the customer pay again, and they may be charged twice. The adapter returns `UNKNOWN` and raises an alert, and the order waits for a status query or reconciliation.
 
-## 3. CI still runs when their sandbox is down
+## 3. Test the integration with fakes and WireMock
 
 Business tests use a fake `PaymentGateway` with no network. Adapter tests use WireMock in place of the provider's API, including a timeout case and a 5xx case. For callbacks, sign them with a test key and call your own endpoint. The real sandbox runs nightly, and a red run there doesn't block merging.
 
-## 4. Easy to forget before production
+## 4. Security, timeouts and transactions before production
 
 - Don't store card data. Use the provider's page or input fields to keep your PCI DSS scope as small as possible.
 - Give each provider its own timeout, circuit breaker and metrics.

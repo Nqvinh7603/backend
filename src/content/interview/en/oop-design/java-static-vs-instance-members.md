@@ -39,15 +39,15 @@ flowchart TD
 2. Mutable statics are dangerous globals.
 3. Use static only for constants and pure functions.
 
-## 1. Customer A opens the cart and sees customer B's items
+## 1. Static mutable state leaks data between users
 
-The service keeps the current user in a static field. A's request writes A there, B's request arrives right after and overwrites it with B, then A's code reads it back and gets B. Both threads are using one and the same variable.
+The service keeps the current user in a static field. Customer A's request writes A there, customer B's request arrives right after and overwrites it with B, then A's code reads it back and gets B. Both threads are using one and the same variable.
 
-A `static Map` of carts breaks in several ways as well. Two requests writing to one `HashMap` can lose data. With two pods each has its own map, so a cart comes and goes. In tests, data from one test is still there when the next one runs, so changing the order turns them red.
+A `static Map` of carts breaks in several ways as well. Two requests writing to one `HashMap` can lose data. With two pods each has its own map, so a cart comes and goes. In tests, data from one test is still there when the next one runs, so changing the order can make them fail.
 
 The bean being a singleton doesn't help, because Spring does not handle thread safety for you.
 
-## 2. `reset()` can't tell whose `mine` to set
+## 2. Static methods can't access instance fields
 
 ```java
 class Counter {
@@ -59,7 +59,7 @@ class Counter {
 
 Create two `Counter` objects and there are two `mine` fields but still one `total`. `Counter.reset()` can be called before any object exists, so the compiler won't let it touch `mine`.
 
-## 3. Where to move that data
+## 3. What to use instead of static mutable state
 
 - Data for one request: pass it as a parameter, or use a `@RequestScope` bean.
 - A cache inside one server: `ConcurrentHashMap` or Caffeine, in an ordinary field of the bean.

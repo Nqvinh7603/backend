@@ -38,7 +38,7 @@ OpenFeign cho bạn gọi REST API bằng cách khai báo một interface có `@
 2. Tên client nối với load balancer.
 3. Code mới: cân nhắc HTTP interface.
 
-## 1. Hỏi tồn kho của một SKU
+## 1. Khai báo Feign client bằng interface
 
 Service đặt hàng cần gọi `GET /stock/{sku}` bên service kho. Với Feign, bạn chỉ viết chữ ký method:
 
@@ -58,7 +58,7 @@ public interface InventoryClient {
 
 Trong code không có host nào cả. Chữ `inventory` được đưa cho Spring Cloud LoadBalancer để chọn một instance đang chạy. Muốn gọi một địa chỉ cố định, ví dụ API của đối tác, thì thêm thuộc tính `url`.
 
-## 2. Service kho chậm thì bên gọi chờ bao lâu
+## 2. Cấu hình timeout và fallback cho Feign
 
 Đặt timeout riêng cho từng client, tính bằng mili giây:
 

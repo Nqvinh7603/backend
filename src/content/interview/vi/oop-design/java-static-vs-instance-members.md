@@ -39,15 +39,15 @@ flowchart TD
 2. Static mutable là biến toàn cục nguy hiểm.
 3. Static chỉ cho hằng số và hàm thuần.
 
-## 1. Khách A mở giỏ hàng, thấy đồ của khách B
+## 1. Static mutable state gây rò dữ liệu giữa user
 
-Service cất user hiện tại vào một field static. Request của A ghi A vào đó, request của B tới ngay sau ghi đè thành B, rồi code của A đọc lại và nhận về B. Cả hai thread đang dùng chung đúng một biến.
+Service cất user hiện tại vào một field static. Request của khách A ghi A vào đó, request của khách B tới ngay sau ghi đè thành B, rồi code của A đọc lại và nhận về B. Cả hai thread đang dùng chung đúng một biến.
 
-`static Map` chứa giỏ hàng cũng hỏng theo vài kiểu. Hai request cùng ghi vào một `HashMap` có thể làm mất dữ liệu. Chạy hai pod thì mỗi pod có map riêng, giỏ hàng lúc thấy lúc không. Khi test, dữ liệu của test trước còn nguyên lúc test sau chạy, nên đổi thứ tự là đỏ.
+`static Map` chứa giỏ hàng cũng hỏng theo vài kiểu. Hai request cùng ghi vào một `HashMap` có thể làm mất dữ liệu. Chạy hai pod thì mỗi pod có map riêng, giỏ hàng lúc thấy lúc không. Khi test, dữ liệu của test trước còn nguyên lúc test sau chạy, nên đổi thứ tự chạy là test có thể fail.
 
 Bean là singleton cũng không giúp gì, vì Spring không lo thread-safety thay bạn.
 
-## 2. `reset()` không biết gán `mine` của ai
+## 2. Method static không truy cập được field instance
 
 ```java
 class Counter {
@@ -59,7 +59,7 @@ class Counter {
 
 Tạo hai `Counter` thì có hai `mine` nhưng vẫn một `total`. `Counter.reset()` gọi được cả khi chưa có object nào, vậy nên compiler không cho nó chạm vào `mine`.
 
-## 3. Chuyển dữ liệu đó đi đâu
+## 3. Thay static mutable state bằng gì
 
 - Dữ liệu của một request: truyền qua tham số, hoặc dùng bean `@RequestScope`.
 - Cache trong một server: `ConcurrentHashMap` hoặc Caffeine, để ở field thường của bean.

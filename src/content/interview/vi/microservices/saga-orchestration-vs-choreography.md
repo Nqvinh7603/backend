@@ -40,21 +40,21 @@ flowchart TD
 2. Trước pivot bù được, sau pivot retry.
 3. Luồng dài thì dùng orchestrator.
 
-## 1. Ai gọi bước tiếp theo?
+## 1. Choreography và orchestration khác nhau thế nào?
 
 Đặt một vé cần giữ ghế, thu tiền, xuất vé, gửi email, mỗi service commit trong DB riêng.
 
 Với choreography, service thu tiền nghe event "đã giữ ghế" rồi tự chạy, xong lại phát event cho service sau. Hai ba bước thì gọn, nhiều hơn thì muốn biết đơn kẹt ở đâu phải lần theo trace.
 
-Với orchestration, một orchestrator (Temporal, Camunda) ra lệnh từng bước và giữ lịch sử. Phải nuôi thêm một thành phần, đổi lại dễ debug và audit, nên chọn khi luồng dài hoặc có rẽ nhánh.
+Với orchestration, một orchestrator (Temporal, Camunda) ra lệnh từng bước và giữ lịch sử. Phải vận hành thêm một thành phần, đổi lại dễ debug và audit, nên chọn khi luồng dài hoặc có rẽ nhánh.
 
-## 2. Hãng vận chuyển từ chối sau khi đã trừ tiền
+## 2. Compensation là một transaction nghiệp vụ mới
 
 Ở luồng bán hàng, lúc vận đơn bị từ chối hẳn thì transaction thu tiền đã commit, không rollback được nữa. Phải chạy một nghiệp vụ mới là `RefundPayment`.
 
 Đừng xoá dòng thanh toán, tiền đã trừ thật và kế toán cần dấu vết. Lệnh hoàn cũng có thể lỗi, nên phải retry được và idempotent.
 
-## 3. Thu tiền xong thì phải xuất được vé
+## 3. Pivot: trước thì bù, sau thì retry
 
 Trong hình, `ChargePayment` là pivot, bước quyết định saga đi tiếp hay dừng. Các bước trước nó, như giữ ghế, phải có cách bù. Qua được nó rồi thì xuất vé và gửi email chỉ có retry tới khi xong. Ở luồng bán hàng phía trên, pivot là bước tạo vận đơn.
 

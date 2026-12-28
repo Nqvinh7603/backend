@@ -39,13 +39,13 @@ flowchart TD
 2. Đạt bằng interface và Strategy, không bằng kế thừa.
 3. Trường hợp thứ ba mới refactor.
 
-## 1. Thêm MoMo phải sửa ba file
+## 1. `switch` lặp ở nhiều nơi vi phạm OCP
 
 Cùng một `switch` theo `paymentType` nằm ở chỗ tính phí, chỗ hoàn tiền và chỗ làm báo cáo. Thêm MoMo thì phải tìm ra đủ cả ba, sót chỗ hoàn tiền thì khách trả bằng MoMo không được hoàn. Luồng thẻ và VNPay không đổi gì cũng phải test lại, vì code của chúng nằm chung file vừa sửa.
 
 `switch` lặp lại ở nhiều nơi như vậy là lúc nên tách.
 
-## 2. Sau khi tách, MoMo là một bean
+## 2. Áp dụng OCP bằng Strategy và Dependency Inversion
 
 ```java
 // Trước: thêm MoMo phải sửa class này
@@ -57,9 +57,9 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 
 Code tính phí nhận `List<FeePolicy>` từ Spring rồi tìm policy theo `method()`. Nó chỉ phụ thuộc vào interface, đó cũng là điều Dependency Inversion yêu cầu, nên `MomoFee` thêm vào mà nó không phải đổi dòng nào.
 
-## 3. Lúc nào cứ sửa thẳng
+## 3. Khi nào chưa cần áp dụng OCP
 
-Mới có hai trường hợp thì để `switch`, đọc một chỗ là hiểu. Tới trường hợp thứ ba, bạn đã thấy rõ phần nào hay thay đổi, lúc đó tách Strategy mới trúng. Code nội bộ của module mình giữ thì sửa thẳng cũng rẻ hơn dựng cơ chế plugin.
+Mới có hai trường hợp thì để `switch`, đọc một chỗ là hiểu. Tới trường hợp thứ ba, bạn đã thấy rõ phần nào hay thay đổi, lúc đó tách Strategy mới đúng chỗ. Code nội bộ của module mình giữ thì sửa thẳng cũng rẻ hơn dựng cơ chế plugin.
 
 `sealed` interface đi với `switch` là một lựa chọn an toàn khác. Miễn là không viết `default`, thêm một kiểu con thì compiler báo lỗi ở mọi `switch` chưa xử lý nó.
 

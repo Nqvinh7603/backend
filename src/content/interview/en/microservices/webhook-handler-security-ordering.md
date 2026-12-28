@@ -41,13 +41,13 @@ flowchart TD
 2. Signature on the raw body, dedup.
 3. Conditional UPDATE, forward only.
 
-## 1. Two log lines with the same event id
+## 1. Prevent duplicates with a unique event id
 
-The first time, the handler did its work but replied too slowly. The sender assumed it had failed and sent the event again, and if your code credits money both times, the customer gets it twice.
+Suppose the handler did its work but replied too slowly. The sender assumed it had failed and sent the event again, and if your code credits money both times, the customer gets it twice.
 
 Put a unique constraint on the event id column. When the second insert hits a duplicate, return 2xx and stop there. To get fewer resends, the handler only stores the raw event and replies; a worker does the business part.
 
-## 2. Anyone can call this endpoint
+## 2. Verify webhooks by signature and timestamp
 
 The webhook URL is on the internet, so check these before trusting the content:
 
@@ -57,7 +57,7 @@ The webhook URL is on the internet, so check these before trusting the content:
 
 Filtering by source IP is a fine extra, but don't rely on it alone.
 
-## 3. `refunded` arrives before `succeeded`
+## 3. Handle out-of-order events with a conditional UPDATE
 
 The order is `PENDING` when the refund event comes in. This UPDATE lets it go straight to `REFUNDED`:
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Không gọi listener khi đang giữ lock.
 3. Listener sống ngắn phải huỷ đăng ký.
 
-## 1. Listener thứ hai ném lỗi, ba listener sau mất tin
+## 1. Cô lập lỗi của từng listener
 
 Giá vừa đổi, publisher gọi lần lượt năm listener. Không có `try/catch` thì lỗi ở listener thứ hai cắt ngang vòng lặp, ba listener còn lại vẫn giữ giá cũ. Bọc riêng từng lần gọi:
 
@@ -56,15 +56,15 @@ void publish(Price p) {
 
 `CopyOnWriteArrayList` cho vòng lặp chạy trên một bản chụp của danh sách. Listener huỷ đăng ký giữa chừng không gây `ConcurrentModificationException`.
 
-## 2. Giữ lock lúc gọi listener thì dễ deadlock
+## 2. Không gọi listener khi đang giữ lock
 
-Listener có thể đợi một thread khác, mà thread kia lại đang cần đúng lock bạn giữ, thế là cả hai đứng im. Lấy bản copy xong thì nhả lock rồi mới gọi.
+Listener có thể đợi một thread khác, mà thread kia lại đang cần đúng lock bạn giữ, thế là cả hai chờ nhau mãi (deadlock). Lấy bản copy xong thì nhả lock rồi mới gọi.
 
 Event nên immutable, để listener chạy trước không sửa dữ liệu của listener chạy sau. Cũng đừng đăng ký `this` ngay trong constructor, vì event có thể tới khi object chưa dựng xong.
 
-## 3. Session đã hết mà bộ nhớ vẫn tăng
+## 3. Huỷ đăng ký listener để tránh memory leak
 
-Publisher sống suốt đời app và vẫn trỏ tới listener của từng session cũ, nên GC không dọn được. Cho `subscribe` trả về một đối tượng có `close()`, hết session thì gọi.
+Publisher tồn tại suốt thời gian app chạy và vẫn trỏ tới listener của từng session cũ, nên GC không dọn được. Cho `subscribe` trả về một đối tượng có `close()`, hết session thì gọi.
 
 Listener chậm thì đẩy sang executor. Pool nhiều thread có thể làm event tới sai thứ tự; cần đúng thứ tự thì dùng executor một thread, hoặc mỗi key một hàng đợi.
 

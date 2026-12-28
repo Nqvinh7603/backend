@@ -38,7 +38,7 @@ OpenFeign lets you call a REST API by declaring an interface with `@FeignClient`
 2. The client name ties into discovery and load balancing.
 3. New code: consider HTTP interface.
 
-## 1. Asking for the stock of one SKU
+## 1. Declaring a Feign client as an interface
 
 The order service needs `GET /stock/{sku}` from the inventory service. With Feign you only write the method signature:
 
@@ -58,7 +58,7 @@ public interface InventoryClient {
 
 No host appears anywhere in the code. The name `inventory` goes to Spring Cloud LoadBalancer, which picks a running instance. To call a fixed address, such as a partner's API, add the `url` attribute.
 
-## 2. How long to wait when inventory is slow
+## 2. Configuring timeouts and fallback in Feign
 
 Set timeouts per client, in milliseconds:
 

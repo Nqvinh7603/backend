@@ -40,19 +40,19 @@ flowchart TD
 2. Async đổi lấy dữ liệu trễ.
 3. Việc dài: queue + webhook.
 
-## 1. Bấm "Đặt hàng", việc nào phải xong trước khi trả lời
+## 1. Chọn đồng bộ hay bất đồng bộ khi đặt hàng
 
-Kiểm tồn kho phải xong ngay, vì hết hàng thì phải báo khách. Email xác nhận trễ mười giây chẳng ai phàn nàn. Việc đầu gọi đồng bộ, việc sau bắn event.
+Khi đặt hàng, kiểm tồn kho phải xong ngay, vì hết hàng thì phải báo khách. Email xác nhận trễ mười giây không sao. Việc đầu gọi đồng bộ, việc sau gửi event.
 
-Đừng gọi đồng bộ hết cho tiện. Bốn service nối tiếp, mỗi cái sống 99,9% thời gian, thì cả luồng còn 0,999⁴ ≈ 99,6%, độ trễ cũng cộng dồn. Với message, bên nhận chết một lúc thì event vẫn chờ trong broker. Đổi lại khách có thể thấy dữ liệu cũ một lát, và consumer phải idempotent.
+Đừng gọi đồng bộ hết. Bốn service nối tiếp, mỗi cái sống 99,9%, cả luồng còn 0,999⁴ ≈ 99,6%, độ trễ cũng cộng dồn. Với message, bên nhận chết một lúc thì event vẫn chờ trong broker. Đổi lại khách có thể thấy dữ liệu cũ một lát, và consumer phải idempotent.
 
-## 2. Màn hình lấy dữ liệu từ bốn service
+## 2. Gộp dữ liệu nhiều service bằng read model
 
-Mỗi lần mở lại gọi cả bốn là gặp đúng phép nhân ở trên. Dựng một read model: một service nghe event của cả bốn, lưu sẵn bảng đã gộp và trả bằng một query. Riêng giá và tồn kho thì gọi đồng bộ, có timeout và giá trị dự phòng.
+Mỗi lần mở màn hình lại gọi bốn service thì availability cũng giảm. Dựng một read model: một service nghe event của cả bốn, lưu sẵn bảng đã gộp và trả bằng một query. Riêng giá và tồn kho thì gọi đồng bộ, có timeout và giá trị dự phòng.
 
-## 3. eKYC mất từ 5 tới 60 giây
+## 3. Xử lý tác vụ lâu bằng queue và webhook
 
-Giữ request cả phút thì tốn thread, load balancer lại hay cắt giữa chừng. Nên lưu yêu cầu, đẩy vào queue rồi trả lời ngay. Worker gọi bên eKYC, kết quả về qua webhook. Màn hình hiện "đang xác minh" và hỏi lại backend định kỳ.
+eKYC mất 5–60 giây, giữ request thì tốn thread, load balancer lại hay cắt giữa chừng. Nên lưu yêu cầu, đẩy vào queue rồi trả lời ngay. Worker gọi bên eKYC, kết quả về qua webhook. Màn hình hiện "đang xác minh" và hỏi lại backend định kỳ.
 
 ## Câu hỏi nối tiếp
 

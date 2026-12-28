@@ -40,9 +40,9 @@ flowchart TD
 2. A constructor has no return type.
 3. Writing your own constructor removes the default one.
 
-## 1. What `new User("An")` does
+## 1. How `new` creates an object and runs the constructor
 
-Java sets aside room on the heap for the new object, then runs the constructor to fill in `name` and `age`. Call `new User("Binh")` next and you have a second object with its own `name`, from the same `User` class.
+For `new User("An")`, Java sets aside room on the heap for the new object, then runs the constructor to fill in `name` and `age`. Call `new User("Binh")` next and you have a second object with its own `name`, from the same `User` class.
 
 ```java
 class User {
@@ -54,13 +54,13 @@ class User {
 
 A constructor declares no return type, not even `void`. Write `void User(String name)` by accident and it becomes an ordinary method that `new` never calls.
 
-## 2. Adding `User(String)` takes away `User()`
+## 2. Declaring a constructor removes the default one
 
 When a class has no constructor, the compiler adds `User()` for you. Once you write `User(String name)`, that free one is gone and every `new User()` in the code stops compiling.
 
 JPA needs a no-arg constructor to build an entity from DB data, so an entity has to declare it again; `protected` is enough. Jackson needs one too, unless it can use a constructor with parameters, for example through `@JsonCreator`.
 
-## 3. `this(...)` goes sideways, `super(...)` goes up to the parent
+## 3. `this(...)` and `super(...)` in a constructor
 
 In the code above, `User(String name)` hands its work to the two-argument constructor with `this(name, 0)`, so the field assignments are written once. The two-argument constructor calls nothing explicitly, so the compiler inserts `super()`.
 

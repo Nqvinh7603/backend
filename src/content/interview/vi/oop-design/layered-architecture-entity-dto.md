@@ -41,9 +41,9 @@ flowchart TD
 2. API trả DTO, không trả entity.
 3. Ưu tiên chia package theo tính năng.
 
-## 1. `passwordHash` nằm trong JSON trả về
+## 1. Trả DTO thay vì entity JPA từ controller
 
-`GET /users/42` trả thẳng entity `User`, thế là mật khẩu đã băm ra tới trình duyệt. Quan hệ lazy còn gây thêm chuyện: lúc chuyển sang JSON, chạm tới quan hệ nào là chạy thêm query cho quan hệ đó, hoặc ném `LazyInitializationException` nếu session đã đóng. Về sau bạn đổi cột trong DB, sửa entity theo, và client hỏng.
+`GET /users/42` trả thẳng entity `User`, thế là mật khẩu đã băm ra tới trình duyệt. Quan hệ lazy còn gây thêm vấn đề: lúc chuyển sang JSON, chạm tới quan hệ nào là chạy thêm query cho quan hệ đó, hoặc ném `LazyInitializationException` nếu session đã đóng. Về sau bạn đổi cột trong DB, sửa entity theo, và client hỏng.
 
 Trả một DTO chỉ gồm những gì client cần:
 
@@ -55,9 +55,9 @@ public record UserResponse(String id, String name) {
 
 Đặt thêm `spring.jpa.open-in-view=false`. Spring Boot mặc định bật nó, session mở tới hết request nên lỗi lazy bị che đi, còn kết nối DB thì bị giữ lâu.
 
-## 2. Thêm một field cho đơn hàng, mở ba package
+## 2. Chia package theo tính năng thay vì theo tầng
 
-Với `controller/`, `service/`, `repository/`, code của một tính năng nằm rải ở cả ba nơi. Class phải để `public` thì package bên kia mới gọi được, nên chẳng giấu được gì.
+Chia theo tầng thành `controller/`, `service/`, `repository/` thì code của một tính năng nằm rải ở cả ba nơi. Class phải để `public` thì package bên kia mới gọi được, nên chẳng giấu được gì.
 
 Nên chia theo tính năng: `order/` chứa đủ ba lớp của đơn hàng, `payment/` cũng vậy. Class nội bộ để package-private, sau này muốn tách `payment/` thành module riêng cũng dễ. Bên trong mỗi package vẫn đi theo thứ tự controller, service, repository. App chỉ có vài entity thì chia theo tầng vẫn đủ dùng.
 

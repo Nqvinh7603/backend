@@ -41,13 +41,13 @@ flowchart TD
 2. Three layers: query, statement, settlement.
 3. URL expiry shorter than the hold.
 
-## 1. A payment from 10:00, overdue and still `PENDING`
+## 1. Three layers of payment reconciliation
 
-The payment URL has expired and no IPN came. The customer gave up or the IPN got lost; only the gateway knows. A recurring job picks up such payments, calls the gateway's query API and passes the result to the same update function the IPN uses. That function is idempotent, so if the job and the IPN land together it still records once.
+The first layer covers payments still `PENDING` after their URL expired. The customer gave up or the IPN got lost; only the gateway knows. A recurring job picks up such payments, calls the gateway's query API and passes the result to the same update function the IPN uses. That function is idempotent, so if the job and the IPN land together it still records once.
 
 The second layer runs daily: load the gateway's statement and `FULL JOIN` it with the payment table by Vietnam local date, which exposes rows missing on either side and amounts that differ. The third is settlement at T+1, when the money arrives minus fees and is booked as double entry.
 
-## 2. The IPN arrives at 10:40, the seat is already sold
+## 2. Handling a late IPN when the seat is sold
 
 Ignoring the IPN or returning an error won't send the customer's money back. Handle it in this order:
 
@@ -57,9 +57,9 @@ Ignoring the IPN or returning an error won't send the customer's money back. Han
 
 Put an alert on orders that stay in `REFUND_PENDING`.
 
-## 3. The URL lives 15 minutes, the seat is held for 20
+## 3. Make the payment URL expire before the seat hold
 
-Those five extra minutes let the gateway refuse payment before the seat is released. The job that releases seats should also ask the gateway first when a booking has an open payment. With both in place the case in section 2 becomes rare, but you still need the code for it.
+With a 15-minute URL and a 20-minute hold, the gateway refuses payment before the seat is released. The job that releases seats should also ask the gateway first when a booking has an open payment. With both in place the case in section 2 becomes rare, but you still need the code for it.
 
 ## Follow-up questions
 

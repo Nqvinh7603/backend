@@ -40,9 +40,9 @@ flowchart TD
 2. Callers need timeouts and retries.
 3. On Kubernetes, drop Eureka.
 
-## 1. `UnknownHostException: order-service`
+## 1. `UnknownHostException` from a missing `@LoadBalanced`
 
-You usually see this after creating a `RestClient.Builder` without `@LoadBalanced`: `order-service` gets looked up in DNS like an ordinary hostname.
+You usually see `UnknownHostException: order-service` after creating a `RestClient.Builder` without `@LoadBalanced`: `order-service` gets looked up in DNS like an ordinary hostname.
 
 ```java
 @Bean @LoadBalanced
@@ -52,13 +52,13 @@ RestClient.Builder restClientBuilder() { return RestClient.builder(); }
 
 With the annotation, Spring Cloud LoadBalancer takes the instance list downloaded from Eureka, picks one and swaps the name for its IP. The list exists because every service registers itself at startup and sends a heartbeat every 30 seconds. After 90 seconds of silence it counts as expired.
 
-## 2. The instance is dead but requests keep coming
+## 2. Why Eureka still returns dead instances
 
 A killed process has no chance to deregister. Eureka waits out the 90 seconds, then caches on the server and in the caller add more, so requests can still hit the dead IP minutes later.
 
 The fix belongs in the caller: a short connect timeout, then another instance on failure, retrying idempotent requests only. When deploying, shut down gracefully so the instance can deregister.
 
-## 3. The same job on Kubernetes
+## 3. Service discovery on Kubernetes
 
 The caller just uses `http://order-service`. DNS returns the Service's address and connections are spread over the pods behind it. Pod IPs change on every recreation, but the name stays. A pod that fails its readiness probe several times in a row, some tens of seconds, is taken off the list.
 

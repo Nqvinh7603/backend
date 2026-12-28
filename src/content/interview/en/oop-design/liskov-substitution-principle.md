@@ -39,7 +39,7 @@ flowchart TD
 2. Demand no more, promise no less than the parent.
 3. Fix it with split interfaces or composition.
 
-## 1. Width 5, height 4, and the area is 16
+## 1. Why `Square extends Rectangle` violates LSP
 
 ```java
 void resize(Rectangle r) {
@@ -52,13 +52,13 @@ Pass a `Rectangle` and you get 20. Pass a `Square` and `setHeight(4)` also chang
 
 Remove the setters from both classes and `new Square(4)` is correct everywhere. The trouble only exists when an object can change after it is created.
 
-## 2. How far a child may differ from its parent
+## 2. A subclass must keep its parent's promises
 
-It may not ask for more. The parent's `withdraw()` needs only an amount, so a child that also wants an OTP breaks existing callers. Its result may not fall short of the promise either: if the parent promises the current price, a child whose `getPrice()` returns a 10-minute-old one is in violation.
+A subclass may not ask for more. The parent's `withdraw()` needs only an amount, so a child that also wants an OTP breaks existing callers. Its result may not fall short of the promise either: if the parent promises the current price, a child whose `getPrice()` returns a 10-minute-old one is in violation.
 
 Whatever the parent always keeps true, such as `balance >= 0`, the child has to keep too. Throwing a new kind of exception that callers of the parent don't know to catch also breaks the promise.
 
-## 3. A read-only repository that still has `save()`
+## 3. A read-only repository violates LSP through `save()`
 
 `ReadOnlyRepository implements Repository`, so it is forced to have a `save()` and ends up throwing `UnsupportedOperationException`. Anyone who takes a `Repository` and calls `save()` gets an error at runtime.
 

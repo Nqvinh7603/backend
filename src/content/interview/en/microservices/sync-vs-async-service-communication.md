@@ -40,19 +40,19 @@ flowchart TD
 2. Async trades for lagging data.
 3. Long jobs: queue, webhook, "processing".
 
-## 1. What must finish before "Place order" returns
+## 1. Choosing sync or async when placing an order
 
-The stock check has to finish right away, because the customer must hear if the item is gone. A confirmation email ten seconds later bothers nobody. The first is a synchronous call, the second an event.
+For an order, the stock check has to finish right away, because the customer must hear if the item is gone. A confirmation email ten seconds later bothers nobody. The first is a synchronous call, the second an event.
 
-Don't make everything synchronous for convenience. Four services in series, each up 99.9% of the time, leave the flow at 0.999⁴ ≈ 99.6%, and their latencies add up. With messages, a receiver can be down for a while and the event waits in the broker. The cost is that customers may see old data briefly, and consumers must be idempotent because a message can arrive twice.
+Don't make everything synchronous. Four services in series, each up 99.9% of the time, leave the flow at 0.999⁴ ≈ 99.6%, and their latencies add up. With messages, a receiver can be down for a while and the event waits in the broker. The cost is that customers may see old data briefly, and consumers must be idempotent because a message can arrive twice.
 
-## 2. A screen that needs data from four services
+## 2. Combining data from several services with a read model
 
-Calling all four on every load brings back the multiplication above. Build a read model: one service listens to events from all four, stores a pre-joined table and answers with one query. Price and stock need the latest value, so fetch those synchronously with a timeout and a fallback.
+Calling four services on every screen load lowers availability the same way. Build a read model: one service listens to events from all four, stores a pre-joined table and answers with one query. Price and stock need the latest value, so fetch those synchronously with a timeout and a fallback.
 
-## 3. An eKYC check that takes 5 to 60 seconds
+## 3. Handling long jobs with a queue and webhook
 
-Holding the user's request for a minute ties up a thread, and load balancers often cut it halfway. Save the request, put it on a queue and reply at once. A worker calls the eKYC provider and the result comes back by webhook. Meanwhile the screen shows "verifying" and polls your backend.
+An eKYC check takes 5 to 60 seconds. Holding the user's request that long ties up a thread, and load balancers often cut it. Save the request, put it on a queue and reply at once. A worker calls the eKYC provider and the result comes back by webhook. The screen shows "verifying" and polls your backend.
 
 ## Follow-up questions
 

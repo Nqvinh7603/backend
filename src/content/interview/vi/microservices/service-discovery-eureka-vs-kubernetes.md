@@ -40,9 +40,9 @@ flowchart TD
 2. Bên gọi cần timeout và retry.
 3. Trên Kubernetes bỏ Eureka.
 
-## 1. `UnknownHostException: order-service`
+## 1. Lỗi `UnknownHostException` do thiếu `@LoadBalanced`
 
-Lỗi này hay gặp khi tạo `RestClient.Builder` mà quên `@LoadBalanced`: `order-service` bị đem tra DNS như một hostname thường.
+Lỗi `UnknownHostException: order-service` hay gặp khi tạo `RestClient.Builder` mà quên `@LoadBalanced`: `order-service` bị đem tra DNS như một hostname thường.
 
 ```java
 @Bean @LoadBalanced
@@ -50,19 +50,19 @@ RestClient.Builder restClientBuilder() { return RestClient.builder(); }
 // http://order-service/orders → thay bằng IP:port của một instance
 ```
 
-Có annotation đó thì Spring Cloud LoadBalancer chọn một instance trong danh sách tải từ Eureka rồi thay tên bằng IP. Mỗi service tự đăng ký khi khởi động và gửi heartbeat 30 giây một lần, im 90 giây là bị coi hết hạn.
+Có annotation, Spring Cloud LoadBalancer chọn một instance trong danh sách tải từ Eureka rồi thay tên bằng IP. Mỗi service tự đăng ký khi khởi động và gửi heartbeat 30 giây một lần, quá 90 giây là hết hạn.
 
-## 2. Instance chết rồi mà request vẫn tới
+## 2. Vì sao Eureka vẫn trả về instance đã chết
 
 Process bị kill thì không kịp huỷ đăng ký. Eureka đợi hết 90 giây, cộng thêm cache ở server và ở bên gọi, nên có khi vài phút sau vẫn có request đi vào IP chết.
 
 Chỗ sửa là bên gọi: connect timeout ngắn, lỗi thì thử instance khác, và chỉ thử lại request idempotent. Khi deploy thì tắt êm (graceful shutdown) để instance kịp huỷ đăng ký.
 
-## 3. Cùng việc đó trên Kubernetes
+## 3. Service discovery trên Kubernetes
 
 Bên gọi dùng thẳng `http://order-service`. DNS trả về địa chỉ của Service, kết nối được chia cho các pod phía sau. IP pod đổi mỗi lần tạo lại, tên thì giữ nguyên. Pod trượt readiness probe vài lần liền, cỡ vài chục giây, sẽ bị gỡ khỏi danh sách nhận request.
 
-Chạy thêm Eureka ở đây là có hai danh bạ dễ lệch nhau. Chỉ giữ khi một phần hệ thống còn trên VM.
+Thêm Eureka là có hai danh bạ dễ lệch nhau. Chỉ giữ khi một phần hệ thống còn trên VM.
 
 ## Câu hỏi nối tiếp
 

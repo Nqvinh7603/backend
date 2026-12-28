@@ -44,13 +44,13 @@ sequenceDiagram
 2. The backend computes and signs the amount.
 3. The IPN handler checks everything first.
 
-## 1. The customer pays, then closes the tab
+## 1. Use the return URL for display only
 
-The money is gone but the browser never reaches the return URL. If your code updates the order on the return page, this order stays unpaid forever. The opposite case is worse: if that page doesn't check a signature, anyone can type the URL with success parameters without paying anything.
+If the customer pays and closes the tab, the money is taken but the browser never reaches the return URL. If your code updates the order on the return page, this order stays unpaid forever. The opposite case is worse: if that page doesn't check a signature, anyone can type the URL with success parameters without paying anything.
 
 So the return page only asks the backend for the order status and shows "confirming" until the IPN is in.
 
-## 2. A 6-million ticket edited down to 1,000 VND
+## 2. Compute the amount on the backend and sign it
 
 A frontend request can be edited in seconds, so don't take the amount from it. The backend reads the price from the DB, puts it in the payment URL and signs it with HMAC, a signature made with a secret key shared with the gateway. Change the amount in the URL and the signature no longer matches, so the gateway refuses.
 

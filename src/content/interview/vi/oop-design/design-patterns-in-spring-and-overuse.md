@@ -40,9 +40,9 @@ flowchart TD
 2. Chưa có use case thứ hai thì chưa tách.
 3. Code lặp lần ba mới gom.
 
-## 1. Nhìn call stack của một method `@Transactional`
+## 1. Các design pattern có sẵn trong Spring và JDK
 
-Đặt breakpoint trong method đó, bạn thấy `TransactionInterceptor` chạy trước code của mình, và bean được gọi có tên class đuôi `$$SpringCGLIB$$0`. Spring đã bọc bean trong một proxy để mở và đóng transaction. Các pattern khác cũng chỉ ra được tận nơi:
+Đặt breakpoint trong một method `@Transactional`, bạn thấy `TransactionInterceptor` chạy trước code của mình, và bean được gọi có tên class đuôi `$$SpringCGLIB$$0`. Spring đã bọc bean trong một proxy để mở và đóng transaction. Các pattern khác cũng nằm ở những chỗ cụ thể:
 
 | Pattern | Ở đâu |
 |---|---|
@@ -53,13 +53,13 @@ flowchart TD
 | Decorator | `new BufferedInputStream(new FileInputStream(f))` |
 | Builder | `RestClient.builder()`, `UriComponentsBuilder` |
 
-## 2. Năm file mới tới dòng trừ tiền
+## 2. Factory thừa khi chỉ có một implementation
 
-Mở `PaymentServiceFactoryProvider`, sang factory, sang interface, sang một `PaymentManager` chỉ chuyển tiếp lời gọi, rồi mới tới class làm việc thật. Cả dãy phục vụ đúng một implementation.
+Để tìm dòng trừ tiền, bạn mở `PaymentServiceFactoryProvider`, sang factory, sang interface, sang một `PaymentManager` chỉ chuyển tiếp lời gọi, rồi mới tới class làm việc thật. Cả dãy phục vụ đúng một implementation.
 
 Viết thẳng class cụ thể. Khi có cách làm thứ hai, IDE trích interface giúp bạn, rất rẻ. Spring cũng không đòi interface để tạo proxy, vì CGLIB bọc được class. Riêng chỗ gọi ra hệ ngoài thì nên có interface từ sớm, vì đổi về sau đắt.
 
-## 3. Kể lại khi phỏng vấn
+## 3. Cách trình bày design pattern khi phỏng vấn
 
 Nói vấn đề trước, tên pattern sau:
 

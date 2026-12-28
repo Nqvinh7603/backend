@@ -41,7 +41,7 @@ flowchart TD
 2. APIs return DTOs, not entities.
 3. Prefer packages by feature.
 
-## 1. `passwordHash` shows up in the JSON
+## 1. Return DTOs instead of JPA entities from controllers
 
 `GET /users/42` returns the `User` entity as is, and the hashed password travels all the way to the browser. Lazy relations add trouble of their own: while converting to JSON, each relation touched runs another query, or throws `LazyInitializationException` if the session is closed. Later you change a DB column, update the entity to match, and the client breaks.
 
@@ -55,9 +55,9 @@ public record UserResponse(String id, String name) {
 
 Also set `spring.jpa.open-in-view=false`. Spring Boot turns it on by default, which keeps the session open for the whole request, so lazy-loading mistakes stay hidden and the DB connection is held for longer.
 
-## 2. One new order field, three packages to open
+## 2. Package by feature instead of by layer
 
-With `controller/`, `service/` and `repository/`, the code of a single feature is spread over all three. Classes have to be `public` for the other packages to call them, so nothing stays hidden.
+With packages by layer (`controller/`, `service/`, `repository/`), the code of a single feature is spread over all three. Classes have to be `public` for the other packages to call them, so nothing stays hidden.
 
 Go by feature instead: `order/` holds all three classes for orders, and `payment/` does the same. Internal classes can be package-private, and splitting `payment/` into its own module later is easy. Inside each package the order is still controller, service, repository. For an app with a handful of entities, packages by layer do the job.
 

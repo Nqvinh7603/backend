@@ -39,7 +39,7 @@ flowchart TD
 2. Không đòi nhiều hơn, không hứa ít hơn cha.
 3. Sửa bằng tách interface hoặc composition.
 
-## 1. Đặt rộng 5, cao 4, diện tích ra 16
+## 1. Vì sao `Square extends Rectangle` vi phạm LSP
 
 ```java
 void resize(Rectangle r) {
@@ -52,15 +52,15 @@ void resize(Rectangle r) {
 
 Bỏ setter ở cả hai lớp thì `new Square(4)` dùng ở đâu cũng đúng.
 
-## 2. Lớp con được khác cha tới đâu
+## 2. Lớp con phải giữ những điều lớp cha hứa
 
-Nó không được đòi thêm. `withdraw()` của cha chỉ cần số tiền, lớp con đòi cả OTP thì code gọi cũ hỏng. Kết quả cũng không được kém lời hứa: cha hứa giá hiện tại mà `getPrice()` của lớp con trả giá cũ 10 phút là vi phạm.
+Lớp con không được đòi thêm. `withdraw()` của cha chỉ cần số tiền, lớp con đòi cả OTP thì code gọi cũ hỏng. Kết quả cũng không được kém lời hứa: cha hứa giá hiện tại mà `getPrice()` của lớp con trả giá cũ 10 phút là vi phạm.
 
-Còn điều gì cha luôn giữ, chẳng hạn `balance >= 0`, lớp con phải giữ theo. Ném thêm loại exception mà code gọi cha không biết để bắt cũng tính là phá lời hứa.
+Còn điều gì cha luôn giữ, như `balance >= 0`, lớp con phải giữ theo. Ném thêm loại exception mà code gọi cha không biết để bắt cũng tính là phá lời hứa.
 
-## 3. Repository chỉ đọc mà vẫn có `save()`
+## 3. Repository chỉ đọc vi phạm LSP vì `save()`
 
-`ReadOnlyRepository implements Repository`, nên nó buộc phải có `save()` và đành ném `UnsupportedOperationException`.
+`ReadOnlyRepository implements Repository`, nên nó buộc phải có `save()` và ném `UnsupportedOperationException`.
 
 Tách thành `Readable` và `Writable`, class chỉ đọc thì chỉ implement `Readable`. Nếu chỉ muốn dùng lại code của lớp cha thì chọn composition. Khi một interface có nhiều implementation, cho tất cả chạy chung một bộ contract test.
 

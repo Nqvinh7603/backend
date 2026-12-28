@@ -40,9 +40,9 @@ flowchart TD
 2. Constructor không có kiểu trả về.
 3. Tự viết constructor là mất default constructor.
 
-## 1. `new User("An")` làm những gì
+## 1. `new` tạo object và chạy constructor thế nào
 
-Java cấp chỗ trên heap cho object mới, rồi chạy constructor để điền `name` và `age`. Gọi tiếp `new User("Bình")` thì có object thứ hai với `name` riêng, cùng từ class `User`.
+Khi gọi `new User("An")`, Java cấp chỗ trên heap cho object mới, rồi chạy constructor để điền `name` và `age`. Gọi tiếp `new User("Bình")` thì có object thứ hai với `name` riêng, cùng từ class `User`.
 
 ```java
 class User {
@@ -54,13 +54,13 @@ class User {
 
 Constructor không ghi kiểu trả về, kể cả `void`. Lỡ viết `void User(String name)` thì nó thành một method thường, `new` không gọi tới.
 
-## 2. Thêm `User(String)` thì mất `User()`
+## 2. Khai báo constructor làm mất default constructor
 
 Class chưa có constructor nào thì compiler tự thêm `User()`. Viết `User(String name)` vào là bản tự thêm đó không còn, và mọi chỗ đang gọi `new User()` báo lỗi compile.
 
 JPA cần constructor không tham số để dựng entity từ dữ liệu trong DB, nên entity phải khai báo lại nó, để `protected` là đủ. Jackson cũng cần, trừ khi nó dùng được constructor có tham số, ví dụ qua `@JsonCreator`.
 
-## 3. `this(...)` gọi sang bên cạnh, `super(...)` gọi lên cha
+## 3. `this(...)` và `super(...)` trong constructor
 
 Trong code trên, `User(String name)` chuyển việc cho constructor hai tham số bằng `this(name, 0)`, nên phần gán field chỉ viết một lần. Constructor hai tham số không ghi gì, compiler chèn `super()` giúp.
 

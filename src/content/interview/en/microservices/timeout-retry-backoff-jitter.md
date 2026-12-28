@@ -41,13 +41,13 @@ flowchart TD
 2. Don't retry errors caused by the request.
 3. Retry at one layer, with limits.
 
-## 1. The SMS provider hangs and the order page dies too
+## 1. Missing timeouts exhaust the thread pool
 
 Tomcat has 200 threads by default. Every request that calls SMS without a timeout holds one of them, and at 200 every API has to queue, including those that never touch SMS.
 
 Set a short connect timeout, 1–2 seconds. Base the read timeout on the other side's p99, the time within which 99% of calls finish; don't keep the default, which is often very long or infinite. Add an overall deadline across attempts: with a 3-second read timeout and 3 attempts, the user has already waited 9 seconds.
 
-## 2. Errors worth another call
+## 2. Which errors to retry and which not to
 
 | Retry | Don't retry |
 |---|---|
@@ -57,16 +57,16 @@ Set a short connect timeout, 1–2 seconds. Base the read timeout on the other s
 
 A bad request stays bad when you resend it unchanged.
 
-## 3. A thousand clients fail and retry together
+## 3. Backoff and jitter spread retries out
 
-If they all wait exactly 100 ms, a dependency that has just recovered gets all thousand requests again. Jitter spreads them out:
+If a thousand clients fail together and all wait exactly 100 ms, a dependency that has just recovered gets all thousand requests again. Jitter spreads them out:
 
 ```java
 long exp = Math.min(10_000, 100 * (1L << attempt));          // 100, 200, 400… max 10 s
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-## 4. Three retrying layers make 27 calls
+## 4. Retry at one layer, with a retry budget
 
 If each layer makes at most 3 attempts, the last one gets 3 × 3 × 3 = 27 calls for one request, just when it is struggling. Pick one layer to retry and set a retry budget, for example retries under 10% of traffic.
 

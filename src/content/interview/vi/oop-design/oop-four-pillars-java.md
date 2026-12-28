@@ -39,7 +39,7 @@ Bốn tính chất là đóng gói, trừu tượng, kế thừa và đa hình. 
 2. Một class cha, nhiều interface.
 3. Spring dùng nhiều nhất đa hình qua interface.
 
-## 1. Rút 500.000 khi số dư còn 300.000
+## 1. Đóng gói: `Account` tự kiểm tra số dư
 
 `withdraw` so số dư trước, thiếu thì ném exception, tài khoản giữ nguyên.
 
@@ -54,15 +54,15 @@ class Account {
 }
 ```
 
-Giờ thêm `setBalance()` public thì ai cũng ghi được số dư bất kỳ, kể cả số âm, và hai dòng kiểm tra thành vô ích. Muốn cộng tiền thì viết `deposit()`.
+Thêm `setBalance()` public thì ai cũng ghi được số dư bất kỳ, kể cả số âm, và hai dòng kiểm tra thành vô ích. Muốn cộng tiền thì viết `deposit()`.
 
-## 2. Ba tính chất còn lại trong một app Spring
+## 2. Trừu tượng, kế thừa và đa hình trong Spring
 
 Service thanh toán gọi interface `PaymentGateway`, không biết phía sau là VNPay hay Stripe: đó là trừu tượng. Kế thừa hay gặp ở entity, lấy `createdAt`, `updatedAt` từ `AbstractAuditableEntity`.
 
-Đa hình thì nhìn vào vòng lặp qua `List<Notifier>`: cùng gọi `send(message)`, bản Email gửi email, bản SMS gửi tin nhắn.
+Đa hình nằm ở vòng lặp qua `List<Notifier>`: cùng gọi `send(message)`, bản Email gửi email, bản SMS gửi tin nhắn.
 
-## 3. Hai interface cùng có một `default` method
+## 3. Đa kế thừa và xung đột `default` method
 
 Java không cho `extends` hai class, để tránh hai lớp cha có state trùng tên (diamond problem). Interface không giữ state của object nên implement bao nhiêu cũng được.
 

@@ -43,7 +43,7 @@ sequenceDiagram
 2. Coordinator chết thì các bên kẹt.
 3. Microservices dùng saga + outbox.
 
-## 1. Chuyển 500.000 đồng giữa hai database
+## 1. Hai pha prepare và commit của 2PC
 
 Trừ tiền ở DB A, cộng ở DB B, hai việc phải cùng xong hoặc cùng huỷ. Commit A trước rồi B lỗi thì mất tiền. 2PC chèn thêm một pha hỏi:
 
@@ -54,13 +54,13 @@ Pha 2: tất cả YES → commit;  có NO → rollback
 
 Trả YES là hứa sẽ commit được khi có lệnh, kể cả sau khi khởi động lại.
 
-## 2. Coordinator chết sau khi A và B đã YES
+## 2. Coordinator chết làm participant kẹt in-doubt
 
-A không biết B đã nhận lệnh gì. Tự commit hay tự rollback đều có thể trái với B, nên A chỉ còn cách chờ (in-doubt). Trong lúc đó dòng số dư vẫn bị khoá, giao dịch khác muốn sửa nó phải đứng theo.
+Khi coordinator chết, A không biết B đã nhận lệnh gì. Tự commit hay tự rollback đều có thể trái với B, nên A chỉ biết chờ (in-doubt). Trong lúc đó dòng số dư vẫn bị khoá, giao dịch khác muốn sửa phải chờ.
 
-Không có sự cố thì khoá vẫn bị giữ qua hai vòng mạng, nhiều người đụng một dòng là throughput tụt mạnh. Mọi bên cũng phải cùng sống mới commit được.
+Không có sự cố thì khoá vẫn bị giữ qua hai vòng mạng, nhiều người cùng sửa một dòng thì throughput giảm mạnh. Mọi bên cũng phải cùng sống mới commit được.
 
-## 3. Chỗ 2PC còn dùng được
+## 3. Khi nào vẫn nên dùng 2PC
 
 Hai tài nguyên nội bộ, tải thấp, cần đúng tuyệt đối, như một DB với hàng đợi JMS cũ qua JTA.
 

@@ -40,9 +40,9 @@ flowchart TD
 2. Mã lạ là `UNKNOWN`.
 3. Test bằng fake và WireMock.
 
-## 1. `if ("00".equals(responseCode))` nằm trong `OrderService`
+## 1. Cô lập mã nhà cung cấp bằng adapter
 
-`"00"` là mã của VNPay. Thêm cổng thứ hai là phải sửa mọi chỗ như vậy. Cho nghiệp vụ chỉ biết interface này:
+`if ("00".equals(responseCode))` trong `OrderService` dùng mã của VNPay, thêm cổng là phải sửa. Cho nghiệp vụ chỉ biết interface này:
 
 ```java
 public interface PaymentGateway {
@@ -52,24 +52,24 @@ public interface PaymentGateway {
 class VnpayGateway implements PaymentGateway { /* ký, đổi đơn vị, map mã */ }
 ```
 
-Đổi cổng thì viết thêm một class, `OrderService` giữ nguyên.
+Đổi cổng chỉ thêm một class, `OrderService` giữ nguyên.
 
-## 2. Cổng trả về `R07`, tài liệu không có mã này
+## 2. Ánh xạ mã trạng thái lạ thành `UNKNOWN`
 
-Coi là thành công thì có thể giao hàng khi chưa thu được tiền. Coi là thất bại rồi cho khách trả lại thì có thể trừ hai lần. Adapter trả `UNKNOWN` và bắn cảnh báo, đơn đứng yên chờ API truy vấn hoặc đối soát.
+Ví dụ mã `R07` không có trong tài liệu. Coi là thành công thì có thể giao hàng khi chưa thu được tiền. Coi là thất bại rồi cho khách trả lại thì có thể trừ hai lần. Adapter trả `UNKNOWN` và gửi cảnh báo, đơn giữ nguyên, chờ API truy vấn hoặc đối soát.
 
-## 3. CI vẫn chạy khi sandbox của họ sập
+## 3. Test tích hợp bằng fake và WireMock
 
-Test nghiệp vụ dùng một bản fake của `PaymentGateway`, không có mạng. Test adapter dùng WireMock giả API của họ, nhớ có ca timeout và 5xx. Callback thì tự ký bằng khoá test rồi gọi endpoint của mình. Sandbox thật chạy hằng đêm, không chặn merge.
+Test nghiệp vụ dùng fake của `PaymentGateway`, không cần mạng. Test adapter dùng WireMock giả API của họ, nhớ có ca timeout và 5xx. Callback thì tự ký bằng khoá test rồi gọi endpoint của mình. Sandbox thật chạy hằng đêm, không chặn merge.
 
-## 4. Mấy việc hay quên trước khi lên prod
+## 4. Bảo mật, timeout và transaction khi lên production
 
-- Không lưu dữ liệu thẻ. Dùng trang hoặc ô nhập của nhà cung cấp để phạm vi PCI DSS nhỏ nhất.
+- Không lưu dữ liệu thẻ. Dùng trang hoặc ô nhập của nhà cung cấp để giảm phạm vi PCI DSS.
 - Timeout, circuit breaker và metric đặt riêng cho từng nhà cung cấp.
 - Đừng gọi họ trong transaction DB, vì chờ mạng là giữ luôn connection và lock.
 
 ## Câu hỏi nối tiếp
 
 - **Chọn giữa hai nhà cung cấp theo gì?** Bảo mật, SLA, có API truy vấn và file đối soát không, phí, sandbox; ghi lý do vào ADR.
-- **Có nên lưu mã gốc của họ không?** Có, trong log hoặc một cột riêng, còn nghiệp vụ chỉ đọc trạng thái đã đổi.
-- **Bẫy:** Dùng thẳng DTO trong SDK của họ đỡ được vài class lúc đầu, lúc đổi thì sửa khắp codebase.
+- **Có nên lưu mã gốc của họ không?** Có, trong log hoặc một cột riêng; nghiệp vụ chỉ đọc trạng thái đã đổi.
+- **Bẫy:** Dùng thẳng DTO trong SDK của họ thì lúc đổi nhà cung cấp phải sửa khắp codebase.

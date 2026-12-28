@@ -39,9 +39,9 @@ flowchart TD
 2. `protected` is also open to the same package.
 3. Fields are almost always `private`.
 
-## 1. Who can read the `age` field of `Animal`
+## 1. What each of the four access modifiers allows
 
-Declare it `private int age` and only code inside `Animal` can read it. Drop the word `private` and write nothing, and every class in the package can. `protected` adds subclasses in other packages, and `public` lets everyone in.
+Declare `private int age` in `Animal` and only code inside `Animal` can read it. Drop the word `private` and write nothing, and every class in the package can. `protected` adds subclasses in other packages, and `public` lets everyone in.
 
 | Modifier | Same class | Same package | Subclass, other package | Elsewhere |
 |---|---|---|---|---|
@@ -50,9 +50,9 @@ Declare it `private int age` and only code inside `Animal` can read it. Drop the
 | `protected` | ✓ | ✓ | ✓ (conditionally) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
-## 2. The line `any.age = 3` doesn't compile
+## 2. Accessing `protected` from a subclass in another package
 
-This is the "conditionally" in the table. `age` is `protected`, and `Dog` lives in a different package from `Animal`:
+This example explains "conditionally" in the table. `age` is `protected`, and `Dog` lives in a different package from `Animal`:
 
 ```java
 public class Dog extends a.Animal {          // different package from Animal
@@ -66,7 +66,7 @@ public class Dog extends a.Animal {          // different package from Animal
 
 The first two lines touch the `age` of a `Dog`, so they are allowed. On the last one the compiler only knows that `any` is an `Animal`, and `Dog` has no right to change a `Cat`'s data just because they share a parent.
 
-## 3. Which one to pick when writing code
+## 3. Which access modifier to choose
 
 Keep fields `private`. Leave the modifier off classes and methods used only within the package, and save `public` for what others are meant to call. Use `protected` sparingly: a subclass anywhere may be relying on that member, which makes it hard to change later.
 

@@ -41,15 +41,15 @@ flowchart TD
 2. Kiểm chữ ký, chống trùng.
 3. UPDATE có điều kiện, chỉ đi tiến.
 
-## 1. Hai dòng log cùng một event id
+## 1. Chống xử lý trùng bằng unique event id
 
-Lần đầu handler xử lý xong nhưng trả lời chậm. Bên gửi tưởng hỏng nên gửi lại, code mà cộng tiền cả hai lần thì khách được cộng đôi.
+Handler xử lý xong nhưng trả lời chậm thì bên gửi tưởng hỏng và gửi lại cùng event id. Code mà cộng tiền cả hai lần thì khách được cộng đôi.
 
-Đặt unique constraint trên cột event id. Lần thứ hai insert bị trùng thì trả 2xx rồi thôi. Để ít bị gửi lại, handler chỉ lưu nguyên văn và trả lời, phần nghiệp vụ để worker làm.
+Đặt unique constraint trên cột event id. Lần thứ hai insert bị trùng thì trả 2xx. Để ít bị gửi lại, handler chỉ lưu nguyên văn và trả lời, phần nghiệp vụ để worker làm.
 
-## 2. Ai cũng gọi được endpoint này
+## 2. Xác thực webhook bằng chữ ký và timestamp
 
-URL webhook nằm trên internet, nên trước khi tin nội dung phải kiểm:
+Ai cũng gọi được URL webhook, nên phải kiểm:
 
 1. Tính chữ ký trên body thô. Parse JSON rồi ghi lại có thể đổi khoảng trắng, chữ ký sẽ sai.
 2. So bằng hàm có thời gian hằng như `MessageDigest.isEqual`.
@@ -57,7 +57,7 @@ URL webhook nằm trên internet, nên trước khi tin nội dung phải kiểm
 
 Lọc thêm theo IP nguồn cũng tốt, nhưng đừng chỉ dựa vào nó.
 
-## 3. `refunded` tới trước `succeeded`
+## 3. UPDATE có điều kiện cho event sai thứ tự
 
 Đơn đang `PENDING` thì nhận event hoàn tiền. Câu UPDATE này cho đi thẳng sang `REFUNDED`:
 
@@ -66,7 +66,7 @@ UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-`succeeded` tới sau chỉ được đổi đơn đang `PENDING`, nên trúng 0 dòng, trạng thái không lùi. Event không khớp thì gọi API hỏi nhà cung cấp. Trả 500 chỉ làm họ gửi lại đúng event đó, thứ tự vẫn vậy.
+`succeeded` tới sau chỉ được đổi đơn đang `PENDING`, nên không khớp dòng nào, trạng thái không lùi. Event không khớp thì gọi API hỏi nhà cung cấp. Trả 500 chỉ làm họ gửi lại đúng event đó.
 
 ## Câu hỏi nối tiếp
 
