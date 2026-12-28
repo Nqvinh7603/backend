@@ -63,7 +63,7 @@ export function StageSteps({ locale, place, onPick, className }: { locale: Local
                 {done ? <Check className="size-4" strokeWidth={2.5} aria-label={text.learned} /> : at + 1}
               </span>
               <span className="min-w-0 flex-1 wrap-anywhere">{step.title}</span>
-              {step.isPro && <span className="shrink-0 text-meta font-medium text-muted-foreground">Pro</span>}
+              {step.isPro && <span className="shrink-0 pt-0.5 text-meta font-medium text-muted-foreground">Pro</span>}
             </Link>
           </li>
         );
@@ -76,8 +76,8 @@ export function StageSteps({ locale, place, onPick, className }: { locale: Local
 export function StageAside({ locale, place }: { locale: Locale; place: StagePlace }) {
   const text = learnStrings(locale).path;
   return (
-    <section className="-mx-2">
-      <h2 className="px-2 text-label text-muted-foreground">{text.stageSteps}</h2>
+    <section>
+      <h2 className="text-label text-muted-foreground">{text.stageSteps}</h2>
       <StageSteps locale={locale} place={place} className="mt-2" />
     </section>
   );
