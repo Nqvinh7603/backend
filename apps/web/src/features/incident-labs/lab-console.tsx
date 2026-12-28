@@ -292,6 +292,16 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
                 {actionError}
               </p>
             )}
+            <section aria-labelledby="steps-title" className="mt-8">
+              <h2 id="steps-title" className="text-subhead text-foreground">
+                {t.stepsTitle}
+              </h2>
+              <ol className="mt-2 max-w-[65ch] list-decimal space-y-1.5 pl-6 text-lead text-foreground/85 marker:text-muted-foreground">
+                {t.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </section>
           </div>
           <ScoringRules t={t} />
         </div>
@@ -339,27 +349,26 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
     <Frame>
       {header}
 
-      {/* Thanh lệnh: dính dưới header của app; điện thoại xuống dòng để nút nào cũng thấy. */}
+      {/* Thanh lệnh: dính dưới header của app; điện thoại hai hàng (đồng hồ, gợi ý, bỏ cuộc | kiểm chứng, đóng sự cố). */}
       <div className="sticky top-14 z-20 -mx-4 mt-4 border-y border-border bg-background px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex min-h-14 flex-wrap items-center gap-2 py-2 sm:flex-nowrap sm:gap-3 sm:overflow-x-auto">
           <Timer held={held!} minutes={lab.minutes} t={t} />
-          <span className="mx-1 h-8 w-px shrink-0 bg-border" aria-hidden="true" />
+          <span className="mx-1 hidden h-8 w-px shrink-0 bg-border sm:block" aria-hidden="true" />
           <Button variant="outline" onClick={() => setDialog("hint")} disabled={!hintsLeft || busy !== null} className="shrink-0">
             <Lightbulb className="size-4" aria-hidden="true" />
             {hintsLeft ? t.hintsLeft(hintsLeft) : t.noHintsLeft}
           </Button>
-          <Button variant={isFixed ? "outline" : "default"} onClick={verify} disabled={busy !== null} className="shrink-0">
+          <Button variant={isFixed ? "outline" : "default"} onClick={verify} disabled={busy !== null} className="order-2 shrink-0 sm:order-none">
             {busy === "verify" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
             {busy === "verify" ? t.verifying : t.verify}
           </Button>
-          <Button variant={isFixed ? "default" : "outline"} onClick={() => finish("resolve")} disabled={!canResolve || busy !== null} title={canResolve ? undefined : t.resolveNeeds} className="shrink-0">
+          <Button variant={isFixed ? "default" : "outline"} onClick={() => finish("resolve")} disabled={!canResolve || busy !== null} title={canResolve ? undefined : t.resolveNeeds} className="order-2 shrink-0 sm:order-none">
             {busy === "resolve" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CircleCheck className="size-4" aria-hidden="true" />}
             {busy === "resolve" ? t.resolving : t.resolve}
           </Button>
-          <span className="hidden min-w-0 text-meta text-muted-foreground xl:block">{canResolve ? null : t.resolveNeeds}</span>
-          <Button variant="ghost" onClick={() => setDialog("abandon")} disabled={busy !== null} className="ml-auto shrink-0 text-muted-foreground">
+          <Button variant="ghost" onClick={() => setDialog("abandon")} disabled={busy !== null} className="order-1 ml-auto shrink-0 text-muted-foreground sm:order-none">
             <Flag className="size-4" aria-hidden="true" />
-            {t.giveUp}
+            <span className="sr-only sm:not-sr-only">{t.giveUp}</span>
           </Button>
         </div>
         {actionError && (
@@ -369,12 +378,19 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
         )}
       </div>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-4">
-          <AlertCard lab={lab} t={t} locale={locale} isFiring={!isFixed} />
-          <RootCausePanel lab={lab} attempt={attempt} t={t} locale={locale} isBusy={busy === "answer"} onAnswer={answer} />
+      <p className="mt-4 min-h-5.5 text-desc text-muted-foreground">{canResolve ? null : t.resolveNeeds}</p>
+
+      {/* Điện thoại: alert, gợi ý, số liệu / log / code rồi mới tới câu hỏi nguyên nhân gốc (đúng thứ tự làm). Từ lg: hai cột. */}
+      <div className="mt-4 grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]">
+        <div className="contents lg:block lg:min-w-0 lg:space-y-4">
+          <div className="min-w-0">
+            <AlertCard lab={lab} t={t} locale={locale} isFiring={!isFixed} />
+          </div>
+          <div className="order-2 min-w-0 lg:order-none">
+            <RootCausePanel lab={lab} attempt={attempt} t={t} locale={locale} isBusy={busy === "answer"} onAnswer={answer} />
+          </div>
           {attempt.hints.length > 0 && (
-            <section aria-labelledby="hints-title" className="rounded-2xl border border-border bg-card p-4">
+            <section aria-labelledby="hints-title" className="min-w-0 rounded-2xl border border-border bg-card p-4">
               <h2 id="hints-title" className="flex items-center gap-2 text-ui font-semibold text-foreground">
                 <Lightbulb className="size-4 text-warning" aria-hidden="true" />
                 {t.hints}
@@ -391,7 +407,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
           )}
         </div>
 
-        <div className="min-w-0">
+        <div className="order-1 min-w-0 lg:order-none">
           <div role="tablist" aria-label={t.incident} className="incident-tabs flex overflow-x-auto border-b border-border">
             {tabs.map((item) => (
               <button
@@ -668,7 +684,7 @@ function RootCausePanel({ lab, attempt, t, locale, isBusy, onAnswer }: { lab: La
               </label>
             ))}
           </fieldset>
-          <Button type="submit" disabled={!choice || isBusy} className="mt-3 w-full">
+          <Button type="submit" variant="outline" disabled={!choice || isBusy} className="mt-3 w-full">
             {isBusy ? t.submittingAnswer : t.submitAnswer}
           </Button>
           <p className="mt-2 text-meta text-muted-foreground">{t.rootCauseOnce}</p>

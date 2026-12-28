@@ -99,7 +99,7 @@ function LabRow({ item, t, locale }: { item: LabListItem; t: IncidentStrings; lo
           <span className="font-mono">{item.service}</span>
         </span>
       </span>
-      <span className="col-start-2 row-start-1 self-center text-right sm:w-24 sm:shrink-0 sm:self-start">
+      <span className="col-start-2 row-start-1 self-center text-right sm:w-36 sm:shrink-0 sm:self-start">
         {item.active ? (
           <span className="text-meta font-medium text-primary">{t.inProgress}</span>
         ) : item.best !== null ? (

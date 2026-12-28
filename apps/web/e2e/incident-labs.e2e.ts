@@ -81,7 +81,7 @@ test("Given the owner, When opening the list, Then every lab shows with its seve
     const item = JSON.parse(fs.readFileSync(path.join(LABS, slug, "lab.json"), "utf8"));
     const row = list.getByRole("link").filter({ hasText: item.title.vi });
     await expect(row).toContainText(item.alert.severity);
-    await expect(row).toContainText(slug === SLUG ? "Đang xử lý" : "Chưa trực");
+    await expect(row).toContainText(slug === SLUG ? "Đang xử lý" : "Chưa làm");
   }
   await shoot(page, "incident-list", 1600);
   await shoot(page, "incident-list", 390);
@@ -115,7 +115,7 @@ test("Given the owner on call, When diagnosing, fixing, verifying and answering,
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "incident-verify-fail-1600.png"), fullPage: true });
 
   await page.getByRole("radio", { name: lab.rootCause.options.find((o: { id: string }) => o.id === lab.rootCause.correct).text.vi }).check();
-  await page.getByRole("button", { name: "Chốt câu trả lời" }).click();
+  await page.getByRole("button", { name: "Gửi câu trả lời" }).click();
   // Trả lời xong: mỗi lựa chọn sai có lý do ngay dưới nó.
   await expect(page.locator("[data-option-reason]")).toHaveCount(lab.rootCause.options.length - 1);
   if (SHOTS)
