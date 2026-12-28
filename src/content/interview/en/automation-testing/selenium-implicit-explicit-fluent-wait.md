@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Implicit** applies to every `findElement`. **Explicit** waits for **one specific condition** (visible, clickable). **Fluent** is explicit with a custom polling interval. Use explicit, turn implicit off.
+An implicit wait applies to every `findElement`. An explicit wait waits for one specific condition, such as visible or clickable. A fluent wait is an explicit one with your own polling interval. Use explicit and leave implicit at 0.
 
 | Type | Waits for | Use it |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Mixing implicit and explicit makes wait times unpredictable.
 3. "Present in the DOM" isn't "clickable".
 
-## 1. What does an explicit wait look like?
+## 1. The Pay button is still greyed out
 
-Like waiting for the green light before going, instead of counting 30 seconds.
+The page has just loaded and the button is in the DOM, but it's disabled while the price is being worked out. An explicit wait keeps trying until the button is visible and enabled, for up to 10 seconds:
 
 ```java
 var wait = new WebDriverWait(driver, Duration.ofSeconds(10));
@@ -50,9 +50,15 @@ pay.click();
 wait.until(ExpectedConditions.urlContains("/orders/"));
 ```
 
-## 2. What is a fluent wait for?
+`WebDriverWait` tries every 500 ms. If the button is ready after 0.8 seconds, the test moves on at about the one-second mark and doesn't sit out the full 10.
 
-When you need to poll more often or ignore specific exceptions, e.g. waiting for an order to change status after a background job runs:
+## 2. You asked for 15 seconds and waited 20
+
+The suite sets a 10-second implicit wait, and this spot uses a 15-second `WebDriverWait`. The element isn't there, so the implicit wait holds the first `findElement` until second 10. The explicit wait checks the clock, sees 15 hasn't passed, tries again and is held for another 10. The Selenium docs tell you not to mix the two.
+
+## 3. An order waiting on a background job
+
+When you need a different polling interval or want to ignore a particular exception, use `FluentWait`:
 
 ```java
 Wait<WebDriver> wait = new FluentWait<>(driver)
@@ -60,12 +66,14 @@ Wait<WebDriver> wait = new FluentWait<>(driver)
     .ignoring(StaleElementReferenceException.class);
 ```
 
-## 3. Why is `Thread.sleep` harmful?
+500 ms is also the default. For a slow job, stretch it to a few seconds so you make fewer calls.
 
-Sleeping 3 seconds: on a slow CI machine it's still not enough, on a fast one it's wasted. 500 tests × 3 seconds is 25 minutes of useless waiting.
+## 4. 25 minutes spent sleeping
+
+`Thread.sleep(3000)` in 500 tests is 1,500 seconds, or 25 minutes. And on a slow CI machine, 3 seconds may still not be enough.
 
 ## Follow-up questions
 
-- **What timeout to set?** 10–15 seconds for UI; needing more is a sign to check via the API.
-- **Spinner covers the button, what to wait for?** `invisibilityOfElementLocated(spinner)`, then click.
-- **Trap:** "`presenceOfElementLocated` is enough." An element in the DOM can still be hidden or covered.
+- **What timeout to set?** 10–15 seconds for UI; if you need longer, check through the API.
+- **Spinner covers the button, what to wait for?** `invisibilityOfElementLocated(spinner)`, then click, because `elementToBeClickable` can't tell that the button is covered.
+- **Trap:** `presenceOfElementLocated` passes even while the element is hidden, so the `click()` right after it still fails.

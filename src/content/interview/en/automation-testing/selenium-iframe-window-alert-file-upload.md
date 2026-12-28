@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-Selenium works in **one context** at a time: iframes, tabs and alerts need **switchTo()** and then switching back. For uploads, **sendKeys the path** into `input[type=file]`.
+The driver stands in one context at a time. To work with an iframe, tab or alert, `switchTo()` it and then come back. For uploads, `sendKeys` the path into `input[type=file]`.
 
 | Situation | Command |
 |---|---|
@@ -38,9 +38,9 @@ Selenium works in **one context** at a time: iframes, tabs and alerts need **swi
 2. Wait on a condition before switching.
 3. The OS file picker is outside Selenium.
 
-## 1. iframes and tabs
+## 1. The card number field sits in an iframe
 
-Like reading a newspaper page with an ad box: to read the text in the box, you look into the box first.
+`findElement(By.name("cardNumber"))` throws `NoSuchElementException`, yet DevTools shows the field right there. The checkout page puts it inside an iframe, and the driver is still searching the outer page.
 
 ```java
 wait.until(ExpectedConditions.frameToBeAvailableAndSwitchToIt(By.cssSelector("iframe#payment")));
@@ -48,22 +48,29 @@ driver.findElement(By.name("cardNumber")).sendKeys("4111111111111111");
 driver.switchTo().defaultContent();
 ```
 
-New tab: save the old handle, wait for `numberOfWindowsToBe(2)`, switch to the other handle, then close it and return to the old one.
+Forget the last line and later commands keep searching inside the iframe, so they fail the same way.
 
-## 2. Alerts
+## 2. A link that opens a new tab
+
+You see the new tab, but the driver is still on the old one. Save the current handle before clicking, wait for `numberOfWindowsToBe(2)`, then switch to the other handle. When you're done, `close()` it and switch back to the one you saved.
+
+## 3. An open alert blocks everything else
+
+Call `findElement` now and you get an `UnhandledAlertException`. Deal with the alert first:
 
 ```java
 Alert alert = wait.until(ExpectedConditions.alertIsPresent());
 alert.accept();   // or dismiss(), getText()
 ```
 
-## 3. Upload and download
+## 4. The upload works on a laptop and fails on Grid
 
-- Upload: `input.sendKeys(file.getAbsolutePath())`. On Grid, add `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())`.
-- Download: set the download folder in `ChromeOptions`, or fetch the file URL with an HTTP client and check its content.
+`sendKeys` on a file input only sends the path. On Grid, Chrome runs on another machine, and that machine doesn't have the file. Add `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())` so the client sends the file to the node first.
+
+For downloads, set the folder in `ChromeOptions`, or fetch the URL with an HTTP client and check the content.
 
 ## Follow-up questions
 
-- **File input is hidden?** Use JavaScript to remove `display:none`, then sendKeys; don't click the fake button.
-- **Nested iframes?** Switch layer by layer; `parentFrame()` goes back one layer.
-- **Trap:** using `Robot` or AutoIt to pick files. It breaks headless and on Grid.
+- **File input is hidden?** Just `sendKeys` to it; by default WebDriver doesn't require a file input to be visible, unless `strictFileInteractability` is on.
+- **Nested iframes?** Switch one layer at a time; `parentFrame()` goes back one layer.
+- **Trap:** Picking files with `Robot` or AutoIt works on your machine, then breaks headless or on Grid, where there is no dialog to click.

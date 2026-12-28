@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**REST Assured** gọi HTTP và kiểm phản hồi kiểu `given / when / then`. Quy tắc nghiệp vụ kiểm **qua API**; **UI** chỉ giữ vài **luồng chính**.
+REST Assured gọi HTTP rồi kiểm phản hồi theo kiểu `given / when / then`. Quy tắc nghiệp vụ nên kiểm qua API, UI chỉ giữ vài luồng chính.
 
 | Tầng | Số lượng | Một test mất |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. UI: luồng chính và hiển thị.
 3. Dùng API để chuẩn bị dữ liệu cho test UI.
 
-## 1. Một test REST Assured
+## 1. Đặt hai áo, tổng phải là 398.000
 
-Như gọi điện hỏi kho thay vì lái xe tới tận nơi xem.
+Áo `TSHIRT-M` giá 199.000 đồng. Đặt hai cái thì server phải trả 201, đơn ở trạng thái `NEW`, tổng tiền 398.000:
 
 ```java
 given().baseUri(baseUrl).auth().oauth2(token)
@@ -49,17 +49,18 @@ given().baseUri(baseUrl).auth().oauth2(token)
 .then().statusCode(201).body("status", equalTo("NEW")).body("total", equalTo(398000));
 ```
 
-## 2. API giúp test UI
+Test này không mở trình duyệt nên chạy rất nhanh, và khi đỏ thì báo luôn field nào sai. Viết thêm các ca lỗi: body thiếu field ra 400, không có token ra 401, sai quyền ra 403.
 
-- Tạo user, đơn hàng qua API, rồi mới mở trình duyệt ở đúng màn cần test.
-- Đăng nhập qua API, gắn cookie vào trình duyệt: bỏ màn đăng nhập ở 200 test.
+## 2. Ba mươi tổ hợp giảm giá
 
-## 3. Kiểm gì ở API?
+Đi qua UI, mỗi test mất 10–60 giây, nên 30 test chạy lần lượt tốn từ 5 tới 30 phút. Gọi API thì mỗi test dưới 1 giây, cả 30 test chưa tới nửa phút. Giữ một hai test UI để chắc nút Đặt hàng gọi đúng API và giá hiện đúng.
 
-Status code, body, lỗi validate (400), quyền (401, 403), và hợp đồng JSON (schema) để biết khi backend đổi field.
+## 3. Vào thẳng màn cần test
+
+Test UI cho trang chi tiết đơn không cần bấm lại từ bước chọn hàng. Tạo user và đơn qua API rồi mở thẳng trang đó. Đăng nhập cũng lấy cookie qua API được: mở một trang cùng domain, gọi `addCookie`, rồi tải lại. 200 test khỏi phải đi qua màn đăng nhập.
 
 ## Câu hỏi nối tiếp
 
-- **Kiểm schema thế nào?** `matchesJsonSchemaInClasspath("order.json")`.
+- **Biết backend đổi field bằng cách nào?** Kiểm schema: `matchesJsonSchemaInClasspath("order.json")`, cần thêm module `json-schema-validator`.
 - **Có cần kiểm DB sau khi gọi API?** Khi cần chắc dữ liệu lưu đúng; ưu tiên đọc lại qua API GET.
-- **Bẫy:** "UI test kiểm được mọi thứ." Kiểm được, nhưng chậm, vỡ nhiều và khó chỉ ra lỗi nằm ở đâu.
+- **Bẫy:** Dồn hết vào test UI thì vẫn kiểm được, nhưng suite chậm, hay vỡ, và mỗi lần đỏ phải dò từ trình duyệt xuống tận DB.

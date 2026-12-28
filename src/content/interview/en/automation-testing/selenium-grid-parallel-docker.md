@@ -23,7 +23,7 @@ quiz:
 
 ## Short answer
 
-**Selenium Grid** receives browser requests via `RemoteWebDriver` and routes them to a free **node**. Set it up with **Docker**; tests must be **independent** for parallel runs to help.
+Tests ask for a browser through `RemoteWebDriver`, and the Grid routes each request to a free node. Run the Grid in Docker. Parallel runs only help when the tests don't depend on each other.
 
 ```mermaid
 flowchart LR
@@ -38,29 +38,35 @@ flowchart LR
 2. One driver per thread, separate data per test.
 3. Session count depends on CPU and RAM.
 
-## 1. Setup and connection
+## 1. Chrome opens on another machine
 
-Like a taxi dispatcher: customers call one number, and the dispatcher sends a free car.
+Replace `new ChromeDriver()` with the code below and Chrome no longer opens on the machine running the tests. The Grid on port 4444 finds a free node and starts the session there; if none is free, the request waits in a queue.
 
 ```java
 var options = new ChromeOptions();
 WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), options);
 ```
 
-Docker Compose: one `selenium/hub` container and a few `selenium/node-chrome` containers (set `shm_size: 2gb`). For a quick try, use `selenium/standalone-chrome`.
+In Docker Compose, declare one `selenium/hub` container and a few `selenium/node-chrome` containers. For a quick try, a single `selenium/standalone-chrome` is enough.
 
-## 2. How many parallel sessions?
+## 2. Tabs die because `/dev/shm` is 64 MB
 
-Each Chrome needs about 1 CPU and 1 GB RAM. More threads than the machine can handle make tests slower and flakier. Measure suite time at 2, 4 and 8 sessions, then choose.
+That's the shared memory Docker gives a container by default, and Chrome leans on it heavily. Light pages load fine, then a heavy one crashes the browser. Set `shm_size: 2gb` on every Chrome node.
 
-## 3. Before turning on parallel
+## 3. Try 2, 4, then 8 sessions
 
-- Driver in a `ThreadLocal`, quit in after.
-- Data with a unique suffix, no shared accounts.
-- File uploads use `LocalFileDetector`.
+Each Chrome needs about 1 CPU and 1 GB of RAM. Open 8 sessions on a 4-CPU machine and they fight over the CPU, so tests slow down and start timing out. Run the suite at each level and pick the fastest one that adds no new failures.
+
+## 4. Two tests sharing one cart
+
+One after the other, they're fine. At the same time, one deletes the item the other just added. Before you turn parallel on, check that:
+
+- The driver sits in a `ThreadLocal` and quits in the after step.
+- Data has a unique suffix and no account is shared.
+- File upload tests use `LocalFileDetector`.
 
 ## Follow-up questions
 
-- **Grid on Kubernetes with autoscaling?** Yes, nodes scale with queue length (KEDA).
+- **Grid on Kubernetes with autoscaling?** Yes, KEDA adds nodes as the queue grows.
 - **Self-hosted Grid or cloud service?** Cloud has real Safari and many versions; self-hosted is cheaper and data stays in-house.
-- **Trap:** enabling parallel for a suite with interdependent tests. The suite gets faster but fails randomly.
+- **Trap:** Going parallel while test B still needs data left by test A. The suite does get faster, but it fails at random, somewhere new each time.

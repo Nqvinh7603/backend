@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-CI has no screen, so run **headless** (`--headless=new`) with a **fixed window size**. When a test fails, automatically save a **screenshot, page HTML and console log**, then upload them as an **artifact** to review.
+CI machines have no screen, so run Chrome with `--headless=new` and a fixed window size. When a test fails, save a screenshot, the page HTML and the console log, then upload them as an artifact.
 
 ```mermaid
 flowchart LR
@@ -40,9 +40,9 @@ flowchart LR
 2. A listener takes a screenshot on failure.
 3. Upload artifacts with `if: failure()`.
 
-## 1. Browser config
+## 1. On CI the menu is nowhere to be found
 
-Like an ID photo: it must be the right size, or the photo looks completely different.
+The same test passes on your laptop, and CI says it can't find the menu. Look at the window size first. Headless opens a small window by default, so a responsive page folds the menu into a hamburger button. Set the size you had when writing the test:
 
 ```java
 var options = new ChromeOptions();
@@ -50,7 +50,9 @@ options.addArguments("--headless=new", "--window-size=1920,1080");
 WebDriver driver = new ChromeDriver(options);
 ```
 
-## 2. Capturing on failure
+## 2. Take the picture before the driver quits
+
+TestNG calls `onTestFailure` as soon as the test fails, while the browser is still open:
 
 ```java
 public void onTestFailure(ITestResult r) {     // TestNG ITestListener
@@ -59,16 +61,19 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 }
 ```
 
-JUnit 5: capture in an `AfterTestExecutionCallback` (runs before `@AfterEach`); `TestWatcher` runs after `@AfterEach`, when the driver has usually quit. Also save `driver.getPageSource()`.
+In JUnit 5 and 6, capture in an `AfterTestExecutionCallback`, because it runs before `@AfterEach`. `TestWatcher` runs later, and by then the driver has usually quit. Save `driver.getPageSource()` as well, so you can tell whether the element was in the HTML at all.
 
-## 3. GitHub Actions workflow
+## 3. Getting the screenshots off the runner
 
-- `actions/setup-java`, then `mvn -B test -Dgroups=smoke`.
-- An `actions/upload-artifact` step with `if: failure()` for `target/screenshots`.
-- Video: run on a Selenium Grid in Docker with a video-recording container.
+When the job ends, GitHub throws the runner away, and the images in `target/` go with it. The workflow needs these steps:
+
+1. `actions/setup-java`, then `mvn -B test -Dgroups=smoke`.
+2. `actions/upload-artifact` for `target/screenshots`, with `if: failure()`. Without that condition the upload is skipped exactly when a test fails.
+
+For video, run on a Selenium Grid in Docker with a recording container added.
 
 ## Follow-up questions
 
-- **What runs on PRs vs nightly?** PRs: a few minutes of smoke. Nightly: full regression.
-- **Is headless different from a real browser?** Barely, with `--headless=new`; differences are mostly window size and fonts.
-- **Trap:** saving only the stack trace. Without a screenshot you can hardly tell why a UI test failed.
+- **What runs on PRs vs nightly?** PRs get a few minutes of smoke tests, the nightly run gets the full regression.
+- **Is headless different from a real browser?** Barely, with `--headless=new`; most differences come from window size and fonts.
+- **Trap:** Keep only the stack trace and you know which line failed but not what was on the screen, so you end up rerunning and guessing.

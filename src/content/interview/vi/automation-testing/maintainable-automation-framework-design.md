@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chia **lớp rõ ràng**: kịch bản → page object → lõi (driver, wait, cấu hình), cạnh đó là API client. Luật: **test độc lập, không sleep, dữ liệu tự tạo**.
+Tách lớp: test gọi page object, page object gọi phần lõi (driver, wait, cấu hình), API client đứng cạnh. Test tự tạo dữ liệu, chạy độc lập, không `sleep`.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Logic xuống API, UI giữ luồng chính.
 3. Theo dõi tỉ lệ flaky và thời gian suite.
 
-## 1. Cấu trúc thư mục
+## 1. Nút "Thanh toán" đổi id, chỉ sửa một dòng
 
-Như bếp nhà hàng: khu sơ chế, khu nấu, khu ra món; không ai cắt rau trên bàn ra món.
+Frontend đổi id nút này. 80 test tự tìm nó thì phải sửa 80 chỗ, còn locator nằm trong `CheckoutPage` thì sửa một dòng. Thư mục chia theo ý đó:
 
 ```text
 src/test/java/
@@ -53,18 +53,24 @@ src/test/java/
   core/                  DriverFactory, Waits, Config, listener
 ```
 
-## 2. Quy ước giữ suite khoẻ
+Code trong `tests/` không đụng tới `WebDriver` hay `By`. Cần sẵn một đơn hàng thì gọi `api/` để tạo, khỏi bấm qua giao diện.
 
-- Review code test như code sản phẩm; cấm `Thread.sleep` bằng lint hoặc ArchUnit.
-- PR: smoke dưới 10 phút. Ban đêm: regression song song.
-- Retry tối đa một lần, ghi nhận; test flaky vào danh sách cách ly, có người nhận.
+## 2. Mười người cùng viết vào một suite
 
-## 3. Đo cái gì?
+Không chốt luật từ đầu thì vài tháng sau mỗi người một kiểu. Tối thiểu cần:
 
-Thời gian suite, tỉ lệ fail không do lỗi sản phẩm, số bug test bắt được trước release. Tăng số test mà các số này xấu đi là đang nợ kỹ thuật.
+- ArchUnit hoặc lint chặn `Thread.sleep`; code test được review như code sản phẩm.
+- PR chạy smoke dưới 10 phút, ban đêm chạy regression song song.
+- Retry tối đa một lần và phải ghi lại. Test flaky vào danh sách cách ly, có tên người sửa.
+
+## 3. Đêm nào cũng đỏ 60 test
+
+Suite 1.200 test đỏ 5% là 60 test mỗi đêm. Không ai xem hết, nên bug thật nằm trong đó cũng trôi qua. Hãy ngừng viết thêm, đo xem test nào flaky và chậm nhất, cách ly rồi sửa. Test chỉ kiểm logic thì chuyển xuống API.
+
+Sau đó theo dõi thời gian suite, tỉ lệ đỏ oan, số bug bắt trước release.
 
 ## Câu hỏi nối tiếp
 
-- **Framework tự viết hay dùng sẵn (Serenity, Selenide)?** Dùng sẵn nếu hợp; tự viết lớp mỏng quanh nó.
-- **Ai viết test UI?** Tester và dev cùng viết; locator `data-testid` thành hợp đồng chung.
-- **Bẫy:** đo thành công bằng số test. 1.200 test không ai tin kém hơn 200 test luôn đúng.
+- **Framework tự viết hay dùng sẵn (Serenity, Selenide)?** Dùng sẵn nếu hợp, rồi viết một lớp mỏng quanh nó.
+- **Ai viết test UI?** Tester và dev cùng viết; `data-testid` là phần hai bên thoả thuận với nhau.
+- **Bẫy:** Lấy số lượng test làm thành tích thì ai cũng viết thêm, còn test đỏ oan không ai sửa. 200 test luôn đúng có ích hơn 1.200 test không ai tin.

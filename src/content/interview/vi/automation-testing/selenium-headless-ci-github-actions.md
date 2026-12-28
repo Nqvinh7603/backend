@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Trên CI không có màn hình nên chạy **headless** (`--headless=new`) với **kích thước cửa sổ cố định**. Khi test fail, tự động lưu **screenshot, HTML trang, log console** rồi upload làm **artifact** để xem lại.
+Máy CI không có màn hình nên chạy Chrome với `--headless=new` và cỡ cửa sổ cố định. Test fail thì lưu screenshot, HTML trang, log console rồi upload làm artifact để xem lại.
 
 ```mermaid
 flowchart LR
@@ -40,9 +40,9 @@ flowchart LR
 2. Listener chụp màn hình lúc fail.
 3. Upload artifact với `if: failure()`.
 
-## 1. Cấu hình trình duyệt
+## 1. Trên CI không thấy menu đâu
 
-Như chụp ảnh thẻ: phải đúng khổ ảnh, không thì ảnh khác hẳn.
+Cùng một test, laptop xanh mà CI báo không tìm thấy menu. Hãy xem cỡ cửa sổ trước. Headless mặc định mở cửa sổ nhỏ, trang responsive gập menu thành nút hamburger. Đặt cỡ giống màn hình lúc viết test:
 
 ```java
 var options = new ChromeOptions();
@@ -50,7 +50,9 @@ options.addArguments("--headless=new", "--window-size=1920,1080");
 WebDriver driver = new ChromeDriver(options);
 ```
 
-## 2. Chụp khi fail
+## 2. Chụp trước khi driver đóng
+
+TestNG gọi `onTestFailure` ngay khi test fail, lúc trình duyệt còn mở:
 
 ```java
 public void onTestFailure(ITestResult r) {     // TestNG ITestListener
@@ -59,16 +61,19 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 }
 ```
 
-JUnit 5: chụp trong `AfterTestExecutionCallback` (chạy trước `@AfterEach`); `TestWatcher` chạy sau `@AfterEach`, driver thường đã quit. Lưu thêm `driver.getPageSource()`.
+Với JUnit 5 và 6 thì chụp trong `AfterTestExecutionCallback`, vì nó chạy trước `@AfterEach`. `TestWatcher` chạy sau, tới lúc đó driver thường đã quit. Lưu thêm `driver.getPageSource()` để biết phần tử có trong HTML hay không.
 
-## 3. Workflow GitHub Actions
+## 3. Mang ảnh ra khỏi runner
 
-- `actions/setup-java`, rồi `mvn -B test -Dgroups=smoke`.
-- Bước `actions/upload-artifact` với `if: failure()` cho `target/screenshots`.
-- Video: chạy trên Selenium Grid Docker có container ghi video.
+Job xong thì runner của GitHub bị xoá, ảnh trong `target/` mất theo. Workflow cần các bước:
+
+1. `actions/setup-java`, rồi `mvn -B test -Dgroups=smoke`.
+2. `actions/upload-artifact` cho `target/screenshots`, kèm `if: failure()`. Thiếu điều kiện này thì bước upload bị bỏ qua đúng lúc test fail.
+
+Muốn có video thì chạy trên Selenium Grid trong Docker, thêm container ghi hình.
 
 ## Câu hỏi nối tiếp
 
-- **PR chạy gì, ban đêm chạy gì?** PR: smoke vài phút. Ban đêm: regression đầy đủ.
-- **Headless có khác trình duyệt thật?** Rất ít với `--headless=new`; khác chủ yếu do cỡ cửa sổ, font.
-- **Bẫy:** chỉ lưu stack trace. Không có screenshot thì gần như không đoán được vì sao UI fail.
+- **PR chạy gì, ban đêm chạy gì?** PR chạy smoke vài phút, ban đêm chạy regression đầy đủ.
+- **Headless có khác trình duyệt thật?** Rất ít với `--headless=new`; khác chủ yếu do cỡ cửa sổ và font.
+- **Bẫy:** Chỉ giữ stack trace thì biết dòng nào fail mà không biết màn hình lúc đó hiện gì, đành chạy lại để đoán.

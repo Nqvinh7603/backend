@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use **clear layers**: scenarios → page objects → core (driver, waits, config), with an API client alongside. Rules: **independent tests, no sleeps, self-created data**.
+Split it into layers: tests call page objects, page objects call the core (driver, waits, config), and an API client sits alongside. Every test creates its own data, runs independently and never sleeps.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Logic goes to the API; the UI keeps the main flows.
 3. Track the flaky rate and suite time.
 
-## 1. Folder structure
+## 1. The Pay button gets a new id, and one line changes
 
-Like a restaurant kitchen: prep area, cooking area, plating area; nobody chops vegetables on the plating counter.
+The frontend team renames the id of the Pay button. If 80 tests look that button up themselves, you have 80 places to fix. If the locator lives in `CheckoutPage`, you fix one line. The folders follow from that:
 
 ```text
 src/test/java/
@@ -53,18 +53,24 @@ src/test/java/
   core/                  DriverFactory, Waits, Config, listener
 ```
 
-## 2. Conventions that keep the suite healthy
+Code in `tests/` never touches `WebDriver` or `By`. When a test needs an existing order, it creates one through `api/` instead of clicking through the UI.
 
-- Review test code like product code; ban `Thread.sleep` with a linter or ArchUnit.
-- PRs: smoke under 10 minutes. Nightly: parallel regression.
-- Retry at most once and log it; flaky tests go to a quarantine list with an owner.
+## 2. Ten people writing into one suite
 
-## 3. What to measure?
+Without rules agreed early, a few months later everyone does things their own way. At the least you need these:
 
-Suite time, the rate of failures not caused by product bugs, and bugs caught by tests before release. If test count grows while these get worse, you are building tech debt.
+- ArchUnit or a linter blocks `Thread.sleep`. Test code is reviewed like product code.
+- PRs run smoke tests in under 10 minutes; the nightly run does the full regression in parallel.
+- Retry at most once, and log it. Flaky tests go on a quarantine list with a named owner.
+
+## 3. Sixty red tests every night
+
+A 1,200-test suite that fails 5% gives you 60 red tests a night. Nobody reads them all in the morning, so a real bug among them slips by. Stop adding tests, measure which ones are flakiest and slowest, quarantine them and fix them. Tests that only check logic move down to the API.
+
+After that, keep an eye on suite time, the share of failures not caused by the product, and the bugs caught before release.
 
 ## Follow-up questions
 
-- **Build your own framework or use one (Serenity, Selenide)?** Use one if it fits; write a thin layer around it.
-- **Who writes UI tests?** Testers and devs together; `data-testid` locators become a shared contract.
-- **Trap:** measuring success by test count. 1,200 tests nobody trusts are worse than 200 that are always right.
+- **Build your own framework or use one (Serenity, Selenide)?** Use one if it fits, with a thin layer of your own around it.
+- **Who writes UI tests?** Testers and devs together; `data-testid` is what the two sides agree on.
+- **Trap:** Reward test count and everyone writes more tests while nobody fixes the false alarms. 200 tests that are always right beat 1,200 that nobody believes.

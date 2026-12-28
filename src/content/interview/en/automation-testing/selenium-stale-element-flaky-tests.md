@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Stale**: an element you found is **no longer in the DOM** because the page re-rendered. Fix it by **finding it again once the page settles**; don't hold a `WebElement` for long.
+This exception says that an element you found earlier has been removed from the DOM, usually because the page re-rendered. Don't hold on to a `WebElement` for long; find it again when you need it.
 
 | Flaky cause | Fix |
 |---|---|
@@ -35,13 +35,13 @@ quiz:
 
 **3 points to say:**
 
-1. Stale means an expired reference, not a wrong locator.
+1. Stale means an expired reference; the locator is still right.
 2. Wait for the page to settle, then find again.
-3. Flakiness has causes; retry is not a fix.
+3. Flakiness has causes; retry only hides them.
 
-## 1. Fixing the table filter case
+## 1. After Filter is clicked, the first row has expired
 
-Like cinema seats: when the cinema rearranges seats, the old ticket no longer points to the right spot.
+The `first` variable points at the table's first `<tr>`. Click Filter, and the frontend builds a new table and throws the old tag away. The new row may look identical, but `first.getText()` throws `StaleElementReferenceException`. Wait until the old tag is gone, then look it up again with `By`:
 
 ```java
 WebElement first = driver.findElement(FIRST_ROW);
@@ -50,14 +50,20 @@ wait.until(ExpectedConditions.stalenessOf(first));                 // old table 
 String text = wait.until(visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-## 2. Investigating flaky tests
+Some pages keep the tag and only swap the text inside. There `stalenessOf` waits until it times out and fails, so wait for the new content with `textToBe(FIRST_ROW, "...")`.
 
-- Run one test 20-50 times in a loop to reproduce.
-- Check screenshots, console logs and video at failure.
-- Track each test's failure rate; tests over the threshold go to a quarantine list and get fixed within the week.
+## 2. Three failures in 50 runs
+
+One green rerun tells you nothing. Look for the cause in this order:
+
+1. Run that test alone 20–50 times until the failure shows up. 3 out of 50 is a 6% failure rate; write it down to compare after the fix.
+2. Open the screenshot, console log and video of a failed run and match them against the causes in the table above.
+3. If you can't fix it right away, quarantine it so it doesn't block others, and fix it within the week.
+
+If it always passes alone and fails in the full suite, suspect shared data or test order first.
 
 ## Follow-up questions
 
-- **Catch the exception and retry?** Only inside the wait (`ignoring`), never wrap a whole step in try-catch.
-- **Test fails only on CI?** Usually a slower machine, a smaller headless screen, or parallel runs.
-- **Trap:** raising timeouts everywhere. Tests get slower while the root cause stays.
+- **Catch the exception and retry?** Inside a wait, with `ignoring(...)`, yes. Don't wrap the whole test step in try-catch.
+- **Test fails only on CI?** Usually a slower machine, a smaller headless window, or parallel runs.
+- **Trap:** Raising timeouts everywhere only makes tests fail more slowly. An expired reference stays unusable however long you wait.

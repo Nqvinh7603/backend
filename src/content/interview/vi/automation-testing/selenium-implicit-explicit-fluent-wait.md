@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Implicit** áp cho mọi `findElement`. **Explicit** chờ **một điều kiện cụ thể** (hiện, bấm được). **Fluent** là explicit tự chỉnh chu kỳ thử. Dùng explicit, tắt implicit.
+Implicit wait áp cho mọi `findElement`. Explicit wait chờ một điều kiện cụ thể. Fluent wait là explicit tự chỉnh chu kỳ thử. Dùng explicit, để implicit bằng 0.
 
 | Loại | Chờ cái gì | Nên dùng |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. Trộn implicit và explicit làm thời gian chờ khó đoán.
 3. "Có trong DOM" chưa phải "bấm được".
 
-## 1. Explicit wait trông thế nào?
+## 1. Nút Thanh toán còn mờ
 
-Như chờ đèn xanh rồi mới đi, thay vì đếm đủ 30 giây.
+Trang vừa tải xong, nút đã có trong DOM nhưng còn bị khoá vì giá đang tính. Explicit wait thử lại cho tới khi nút hiện và được bật, tối đa 10 giây:
 
 ```java
 var wait = new WebDriverWait(driver, Duration.ofSeconds(10));
@@ -50,9 +50,15 @@ pay.click();
 wait.until(ExpectedConditions.urlContains("/orders/"));
 ```
 
-## 2. Fluent wait để làm gì?
+`WebDriverWait` thử mỗi 500 ms. Nút sẵn sàng sau 0,8 giây thì test đi tiếp ở khoảng giây thứ nhất.
 
-Khi cần thử dày hơn hoặc bỏ qua exception riêng, ví dụ chờ đơn hàng đổi trạng thái sau khi job nền chạy:
+## 2. Khai 15 giây mà chờ 20
+
+Suite đặt implicit 10 giây, chỗ này lại dùng `WebDriverWait` 15 giây. Phần tử không có, nên lần `findElement` đầu bị implicit giữ tới giây thứ 10. Explicit xem đồng hồ, chưa hết 15, thử lần nữa và lại bị giữ thêm 10. Tài liệu Selenium khuyên đừng trộn hai loại này.
+
+## 3. Đơn hàng chờ job nền
+
+Cần đổi chu kỳ thử hoặc bỏ qua một exception riêng thì dùng `FluentWait`:
 
 ```java
 Wait<WebDriver> wait = new FluentWait<>(driver)
@@ -60,12 +66,14 @@ Wait<WebDriver> wait = new FluentWait<>(driver)
     .ignoring(StaleElementReferenceException.class);
 ```
 
-## 3. Vì sao `Thread.sleep` hại?
+500 ms cũng là mức mặc định. Job chạy lâu thì giãn ra vài giây cho đỡ gọi nhiều.
 
-Ngủ 3 giây: máy CI chậm thì vẫn thiếu, máy nhanh thì phí. 500 test × 3 giây là 25 phút chờ vô ích.
+## 4. 25 phút chỉ để ngủ
+
+`Thread.sleep(3000)` trong 500 test là 1.500 giây, tức 25 phút. Gặp máy CI chậm, 3 giây vẫn có thể thiếu.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt timeout bao nhiêu?** 10–15 giây cho UI; cần lâu hơn là dấu hiệu nên kiểm qua API.
-- **Spinner che nút thì chờ gì?** `invisibilityOfElementLocated(spinner)` rồi mới bấm.
-- **Bẫy:** "`presenceOfElementLocated` là đủ." Phần tử có trong DOM vẫn có thể ẩn hoặc bị che.
+- **Đặt timeout bao nhiêu?** 10–15 giây cho UI; cần lâu hơn thì nên kiểm qua API.
+- **Spinner che nút thì chờ gì?** `invisibilityOfElementLocated(spinner)` rồi mới bấm, vì `elementToBeClickable` không biết nút đang bị che.
+- **Bẫy:** `presenceOfElementLocated` qua được cả khi phần tử còn ẩn, nên lệnh `click()` ngay sau nó vẫn fail.
