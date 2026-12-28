@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Use an LLM judge as a merge gate **only after calibrating** it against human labels: below about **80%** agreement, fix the rubric first. Judges have **known biases**.
+Trust it as far as it agrees with people. Compare it with human labels on 50–100 answers; below roughly 80% agreement, fix the rubric and keep the judge out of the merge gate.
 
 ```mermaid
 flowchart TD
@@ -38,31 +38,27 @@ flowchart TD
 **3 points to say:**
 
 1. Recalibrate when the judge model changes.
-2. The judge should be from another model family.
+2. The judge should come from another model family.
 3. Pin the judge model version.
 
-## 1. How do you calibrate?
+## 1. Human labels next to the judge's
 
-Like a new examiner: before grading real exams, they grade 50–100 papers already scored by veterans, and get retrained if they drift.
+Open a spreadsheet with one bot answer per row. Two people mark each pass or fail and settle the rows where they differ. The next column holds the judge's verdict on the same answer.
 
-- Two people label 50–100 answers pass/fail.
-- Compare with the judge; under ~80% agreement, fix the rubric.
-- Add a few clearly wrong cases to check the judge can say "fail".
+If 70 of 100 rows match, read the 30 that don't. The rubric is usually vague, for example "answers fully" without saying what full means. Fix it and grade again until you pass the threshold.
 
-## 2. Which biases, and how to reduce them?
+## 2. Three ways judges lean
 
-| Bias | Reduce with |
-|---|---|
-| Favours its own model family | a judge from another family |
-| Favours longer answers | a clear yes/no rubric |
-| Favours the first option | score both orders in A/B comparisons |
+- They go easy on answers from their own model family. Use a judge from another one.
+- They score long answers higher. Write the rubric as yes/no questions, such as "does it state the right amount?".
+- Comparing A with B, they favor whichever comes first. Grade twice, with the order swapped the second time.
 
-## 3. How do you maintain a judge?
+## 3. Scores drop and nobody touched the prompt
 
-Pin a specific version, never an alias like "latest"; changing the judge model means recalibrating.
+This happens when the judge points at an alias like "latest": the provider swaps the model behind it and your yardstick changes. Pin a specific version. To upgrade the judge, run the 50–100 labeled answers through it first.
 
 ## Follow-up questions
 
-- **Where does feeding the judge go wrong?** Missing the original context or a reference answer, so it guesses.
-- **Is a 1–10 scale good?** It's unstable; yes/no questions are easier to calibrate.
-- **Trap:** "The judge is the strongest model, so trust it at once." Without human calibration you don't know how it's biased.
+- **What does the judge need to see?** The question, the original context and a reference answer if you have one. Without them it has to guess.
+- **Is a 1–10 scale better?** It is less stable, because it is hard to say what separates a 6 from a 7. Pass/fail is easier to calibrate.
+- **Trap:** Looking only at the agreement rate. If 90 of 100 answers were fine anyway, a judge that always says "pass" still agrees 90% of the time. Mix in enough bad answers and see how many it catches.

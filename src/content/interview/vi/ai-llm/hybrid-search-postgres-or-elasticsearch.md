@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Nhìn vào **tính năng tìm kiếm cần có** và **nơi giữ quyền**. RAG nội bộ, quyền phức tạp → **PostgreSQL**; cần **facet, gợi ý khi gõ, sửa lỗi gõ** → **Elasticsearch**.
+RAG nội bộ, quyền phức tạp thì ở lại PostgreSQL. Cần facet, gợi ý khi gõ, sửa lỗi gõ thì dùng Elasticsearch.
 
 ```mermaid
 flowchart TD
@@ -36,33 +36,29 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. PostgreSQL: lọc quyền trong cùng transaction.
-2. Elasticsearch trễ vài giây qua CDC.
+1. PostgreSQL lọc quyền ngay trong câu truy vấn.
+2. Elasticsearch nhận dữ liệu qua CDC, trễ vài giây.
 3. Chọn bằng số đo trên câu hỏi thật.
 
-## 1. PostgreSQL làm được gì?
+## 1. Vừa rút quyền xem bảng lương
 
-Giống nấu ăn ở nhà: bếp nhà đủ cho bữa cơm gia đình; mở nhà hàng với thực đơn dài mới cần bếp chuyên nghiệp.
+Một nhân viên chuyển phòng, quản trị rút quyền xem tài liệu lương, vài giây sau người đó hỏi bot về lương. Nếu tìm trong PostgreSQL, câu truy vấn join với bảng quyền nên thấy thay đổi ngay khi transaction rút quyền commit.
 
-- Full-text bằng `tsvector`, vector bằng pgvector.
-- Gộp RRF trong một câu SQL.
-- Bảng quyền ở cùng database, dữ liệu và quyền đúng ngay khi đổi.
+Nếu tìm trong Elasticsearch, thay đổi còn đang đi qua CDC. Trong vài giây đó tài liệu lương vẫn hiện ra. Với bot nội bộ kiểu này nên chọn PostgreSQL: `tsvector` lo full-text, pgvector lo vector, một câu SQL gộp hai danh sách bằng RRF.
 
-## 2. Elasticsearch làm sẵn gì?
+## 2. Khi ô tìm kiếm là sản phẩm
 
-| Tính năng | PostgreSQL | Elasticsearch |
-|---|---|---|
-| Sửa lỗi gõ (fuzzy) | hạn chế | có sẵn |
-| Facet, đếm theo nhóm | tự viết | có sẵn |
-| Gợi ý khi gõ | tự viết | có sẵn |
-| Vận hành | không thêm hệ | thêm một cụm |
+Trang bán hàng thì khác. Khách gõ "ipohne" vẫn phải ra iPhone, gõ ba chữ đã có gợi ý, cột bên trái đếm số máy theo hãng. Elasticsearch có sẵn cả ba. PostgreSQL có `pg_trgm` để bắt lỗi gõ ở mức vừa phải, còn facet và gợi ý thì phải tự viết. Lúc này Elasticsearch đáng tiền.
 
-## 3. Hệ thứ hai tốn gì?
+## 3. Phần việc đi kèm cụm thứ hai
 
-Đồng bộ dữ liệu (CDC), backfill khi đổi schema, xử lý lệch dữ liệu, và quyền cập nhật trễ vài giây.
+- Chạy và theo dõi đường đồng bộ CDC.
+- Nạp lại dữ liệu khi đổi mapping.
+- Dò và sửa chỗ hai bên lệch nhau.
+- Chép quyền sang từng document, chấp nhận trễ.
 
 ## Câu hỏi nối tiếp
 
-- **Quy mô bao nhiêu thì PostgreSQL không đủ?** Không có con số chung; đo latency và recall trên dữ liệu thật.
-- **Lọc quyền ở Elasticsearch thế nào?** Đồng bộ quyền vào document hoặc lọc lại sau khi lấy kết quả.
-- **Bẫy:** "Tìm kiếm thì phải dùng Elasticsearch." Nhiều hệ RAG nội bộ chạy tốt trên PostgreSQL.
+- **Bao nhiêu tài liệu thì PostgreSQL không kham nổi?** Không có con số chung. Đo p95 và recall@k trên dữ liệu thật.
+- **Dùng Elasticsearch thì lọc quyền ra sao?** Đưa quyền vào document để lọc lúc tìm, rồi kiểm lại với database trước khi trả.
+- **Bẫy:** Dựng Elasticsearch ngay từ đầu vì nghĩ tìm kiếm thì phải có nó. Đội nhỏ ôm thêm một cụm và một đường đồng bộ, trong khi chưa dùng tới facet hay gợi ý.

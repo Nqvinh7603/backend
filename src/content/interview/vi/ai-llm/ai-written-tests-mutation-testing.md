@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **mutation testing** (Java: **PIT**): **sửa nhỏ code** rồi chạy lại test; vẫn xanh nghĩa là **hành vi đó chưa được kiểm**.
+Chạy mutation testing, với Java là PIT. Nó sửa nhỏ code (tạo một mutant) rồi chạy lại test; vẫn xanh thì hành vi đó chưa ai kiểm.
 
 ```mermaid
 flowchart TD
@@ -36,18 +36,19 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mutant sống: test không kiểm hành vi đó.
+1. Mutant sống: hành vi đó chưa được kiểm.
 2. Độ phủ dòng không đo chất lượng assert.
-3. Viết test theo đặc tả trước khi để AI cài đặt.
+3. Viết test theo đặc tả trước khi AI cài đặt.
 
-## 1. Dấu hiệu test yếu?
+## 1. Đơn đúng 500.000 đồng
 
-Giống kiểm tra két sắt bằng cách đi ngang qua nó: "đã ghé" (coverage) không có nghĩa là đã thử mở. PIT đổi `>` thành `>=` mà mọi test vẫn xanh nghĩa là không assert nào phân biệt được hai trường hợp.
+Đặc tả nói đơn trên 500.000 đồng thì miễn phí ship, code viết `total > 500_000`. AI viết hai test, một đơn 100.000 và một đơn 600.000. Dòng đó được phủ, cả hai đều xanh.
 
-- Test assert lại đúng thứ mock vừa trả về.
-- Test chỉ kiểm "không ném exception".
+PIT đổi `>` thành `>=` rồi chạy lại, vẫn xanh. Hai bản chỉ khác nhau ở đơn đúng 500.000, và chưa test nào thử số này. Thêm test cho nó, đòi vẫn thu phí ship, là mutant chết.
 
-## 2. Cấu hình PIT thế nào?
+Đọc test của AI còn hay gặp hai kiểu vô dụng: assert lại đúng giá trị mock vừa trả về, và chỉ kiểm rằng không có exception.
+
+## 2. Cho PIT vào build
 
 ```xml
 <plugin>
@@ -56,12 +57,14 @@ Giống kiểm tra két sắt bằng cách đi ngang qua nó: "đã ghé" (cover
 </plugin>
 ```
 
-## 3. Ngăn test "suy ra từ code" thế nào?
+`mutationThreshold` 70 nghĩa là dưới 70% mutant bị giết thì build đỏ. Test viết bằng JUnit 5 trở lên cần khai thêm dependency `pitest-junit5-plugin` cho plugin này, thiếu nó PIT không chạy được các test đó.
 
-Viết test từ đặc tả (Given/When/Then) trước, rồi mới để AI cài đặt. Test cùng agent viết sau code dễ khẳng định luôn cả lỗi của code.
+## 3. Test chép lại lỗi của code
+
+Agent viết code xong rồi tự viết test thì nó nhìn code để suy ra kết quả mong đợi. Code sai ở biên, test cũng đòi đúng cái sai ấy. Viết các ca Given/When/Then từ đặc tả trước, duyệt xong mới cho AI cài đặt.
 
 ## Câu hỏi nối tiếp
 
-- **Chạy PIT trên cả dự án được không?** Chậm; chạy trên module quan trọng hoặc chỉ code thay đổi.
-- **Mutant nào bỏ qua được?** Mutant tương đương, không đổi hành vi thật.
-- **Bẫy:** "95% coverage là test tốt." Dòng được chạy qua không có nghĩa là được kiểm.
+- **Chạy PIT cho cả dự án được không?** Được nhưng chậm. Nên bắt đầu ở module tính tiền, hoặc chỉ chạy trên code vừa đổi.
+- **Có mutant nào bỏ qua được không?** Mutant tương đương, tức bản sửa không làm đổi hành vi, thì không test nào giết nổi.
+- **Bẫy:** Khoe 95% coverage để chứng minh test tốt. Xoá hết assert đi, con số đó vẫn gần như y nguyên.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thường là `@Transactional` nằm ở **method gọi qua `this`**: **bỏ qua proxy**, nên chạy **không có transaction** và lỗi giữa chừng để lại dữ liệu ghi dở.
+Thường là `@Transactional` bị chuyển sang method gọi qua `this`. Gọi vậy không qua proxy của Spring nên không có transaction, lỗi giữa chừng để lại dữ liệu dở.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Self-invocation làm mất `@Transactional`.
+1. Gọi qua `this` làm mất `@Transactional`.
 2. Viết test ép lỗi giữa chừng trước khi refactor.
 3. ArchUnit giữ luật cho cả người lẫn AI.
 
-## 1. Code sau refactor trông thế nào?
+## 1. Import năm đơn, lỗi ở đơn thứ ba
 
-Giống gửi thư bảo đảm phải qua bưu điện (proxy): tự tay đưa cho người nhận thì không có bảo đảm nào.
+Trước refactor, lỗi ở đơn thứ ba thì cả lô được rollback. Sau khi AI tách hàm, cũng lỗi đó mà database còn lại hai đơn đầu. Code mới trông như sau:
 
 ```java
 public void importOrders(List<Order> orders) {
@@ -52,20 +52,22 @@ public void importOrders(List<Order> orders) {
 @Transactional public void saveAll(List<Order> orders) { ... }
 ```
 
-Chi tiết ở [Cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
+Spring mở transaction trong proxy bọc ngoài bean. `this` trỏ thẳng vào object bên trong, nên annotation trên `saveAll` không có tác dụng. Vòng lặp lưu từng đơn, mỗi lần lưu tự commit, hai đơn đầu vì thế nằm lại.
 
-## 2. Chứng minh bằng test thế nào?
+Đặt `@Transactional` lên `importOrders`, hoặc chuyển `saveAll` sang bean khác. Các ca tương tự có ở [Cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-- Cho repository ném lỗi ở bản ghi thứ 3.
-- Kiểm database không còn bản ghi nào của lần import đó (rollback).
-- Viết test này **trước** khi để AI refactor.
+## 2. Viết test này trước khi giao cho AI
 
-## 3. Quy tắc ArchUnit
+Cho repository ném lỗi ở đơn thứ ba, gọi `importOrders`, rồi đếm số đơn của lần import đó trong database. Phải bằng 0. Đừng đặt `@Transactional` lên chính test, vì transaction của test sẽ bọc luôn phần đang cần kiểm.
 
-`@Transactional` chỉ đặt trên method `public` ở tầng service, và không gọi method transactional qua `this`.
+Test xanh với code cũ rồi mới cho AI tách hàm. Tách sai là nó đỏ ngay.
+
+## 3. Luật ArchUnit có sẵn
+
+`ProxyRules` của ArchUnit có luật cấm gọi method cùng class mang một annotation cho trước, truyền `Transactional.class` vào là dùng được. Thêm luật chỉ đặt `@Transactional` trên method `public` ở tầng service.
 
 ## Câu hỏi nối tiếp
 
-- **Thay đổi "trông vô hại" khác cần soi?** Đổi thứ tự gọi, nuốt exception, đổi `@Async`, đổi kiểu trả về.
-- **Spring có báo lỗi không?** Không, code vẫn chạy bình thường, chỉ thiếu transaction.
-- **Bẫy:** "Test xanh sau refactor nghĩa là hành vi giữ nguyên." Test không ép lỗi giữa chừng sẽ không thấy mất rollback.
+- **Còn thay đổi nào trông vô hại mà cần soi?** Đổi thứ tự gọi, nuốt exception, thêm hay bỏ `@Async`, đổi kiểu trả về.
+- **Spring có cảnh báo không?** Không, ứng dụng khởi động và chạy bình thường.
+- **Bẫy:** Thấy test cũ vẫn xanh nên tin hành vi giữ nguyên. Bộ test chỉ đi đường thành công thì mất rollback cũng không test nào đỏ.

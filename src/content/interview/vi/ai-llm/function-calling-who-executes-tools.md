@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Model **không chạy gì cả**: nó chỉ trả về **đề xuất gọi tool** (tên + tham số). **Ứng dụng** quyết định có chạy, chạy, rồi gửi kết quả lại.
+Model chỉ trả về đề xuất gồm tên tool và tham số. Code của bạn quyết định có chạy không, chạy, rồi gửi kết quả lại cho model.
 
 ```mermaid
 sequenceDiagram
@@ -40,18 +40,16 @@ sequenceDiagram
 **3 ý phải nói:**
 
 1. Ứng dụng mới là bên gọi API.
-2. Mô tả tool quyết định model chọn gì.
-3. Quyền, kiểm tham số nằm trong code tool.
+2. Model chọn tool dựa vào mô tả tool.
+3. Kiểm quyền và tham số trong code tool.
 
-## 1. Vòng lặp chạy thế nào?
+## 1. Thứ model trả về là một mẩu JSON
 
-Giống sếp viết ghi chú "gọi điện cho nhà cung cấp hỏi giá": sếp không tự gọi, thư ký (ứng dụng) gọi rồi báo lại kết quả.
+Người dùng hỏi "Hà Nội hôm nay thế nào?". Ứng dụng gửi câu đó cho model, kèm danh sách tool: tên, mô tả, schema tham số. Model trả lại một mục `tool_calls` ghi `getWeather` với `city` là `Hanoi`, rồi dừng.
 
-- Ứng dụng gửi câu hỏi + danh sách tool (tên, mô tả, schema tham số).
-- Model trả `tool_calls`: `getWeather(city=Hanoi)`.
-- Ứng dụng chạy tool, gửi kết quả lại; model trả lời hoặc đề xuất tool tiếp.
+Tới đây chưa có lời gọi thời tiết nào. Ứng dụng đọc mục đó, tự gọi API, gửi kết quả vào hội thoại và hỏi model lần nữa. Lần này model viết câu trả lời, hoặc xin gọi thêm tool khác.
 
-## 2. Trong Spring AI viết ra sao?
+## 2. Spring AI chạy vòng lặp này giúp bạn
 
 ```java
 class WeatherTools {
@@ -61,13 +59,15 @@ class WeatherTools {
 chatClient.prompt("Hà Nội hôm nay thế nào?").tools(new WeatherTools()).call().content();
 ```
 
-## 3. Vì sao điều này quan trọng khi thiết kế?
+Nhìn code thì tưởng model gọi `getWeather`. Thật ra Spring AI nhận đề xuất rồi gọi method Java đó ngay trong tiến trình của bạn, bằng mạng và credential của bạn.
 
-Vì model có thể đề xuất bất cứ gì, kể cả do bị prompt injection. Kiểm quyền, kiểm tham số, idempotency và audit phải ở trong code tool.
+## 3. Coi tham số như input từ người lạ
+
+Model có thể đề xuất bất cứ gì, nhất là khi trong hội thoại có đoạn văn bản cài lệnh (prompt injection). Code tool phải kiểm quyền và tham số như một endpoint công khai. Tool có ghi dữ liệu thì thêm chống gọi trùng và audit.
 
 ## Câu hỏi nối tiếp
 
-- **Agent là gì?** Chính vòng lặp này, model tự quyết nhiều bước liên tiếp.
-- **Mô tả tool viết thế nào?** Rõ khi nào dùng, tham số nghĩa là gì, giới hạn ra sao.
-- **Provider không chạy tool nào sao?** Có tool do provider host (web search, code execution) chạy phía provider; tool bạn tự định nghĩa thì luôn do code của bạn chạy. Tên trường cũng khác nhau: OpenAI `tool_calls`, Anthropic khối `tool_use`.
-- **Bẫy:** "Model tự gọi API thời tiết." Model chỉ đề xuất; ứng dụng mới gọi.
+- **Agent khác gì chỗ này?** Vẫn vòng lặp trên, model tự quyết từng bước cho tới khi xong việc.
+- **Mô tả tool nên viết gì?** Khi nào dùng, từng tham số nghĩa là gì, giới hạn ra sao.
+- **Có tool nào provider tự chạy không?** Có, như web search hay code execution do họ host. Tên trường cũng tuỳ hãng: OpenAI dùng `tool_calls`, Anthropic dùng khối `tool_use`.
+- **Bẫy:** Nói model tự gọi API thời tiết. Hiểu vậy thì dễ quên kiểm quyền, vì tưởng phía model đã lo.

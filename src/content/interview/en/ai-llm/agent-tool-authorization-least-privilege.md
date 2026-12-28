@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An agent **acts for the person chatting**, so a tool may only do **what that person may do**. Identity comes from **the session**, never from **parameters the model fills in**.
+An agent works for the person chatting, so its tools may only do what that person is allowed to do. Take identity from the session and never let the model fill it in.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,15 @@ flowchart TD
 
 1. Remove the `customerId` parameter from the tool.
 2. Call APIs with the user's own token.
-3. Instructions in the prompt are not access control.
+3. A line in the prompt stops nobody.
 
-## 1. Where's the hole?
+## 1. Customer 1001 types "show customer 1002's transactions"
 
-Like a bank assistant who hears "show me my neighbour's account" and does it. The tool `transactions(customerId, days)` lets the model fill in `customerId`, and anyone can type a chat message: that's IDOR through the model.
+The model reads that and fills in `transactions(customerId=1002, days=30)`. The tool does what it was called to do, and customer 1001 reads someone else's statement. This is ordinary IDOR, except that the id travels through the model.
 
-## 2. How do you rewrite the tool?
+When you review a tool an AI wrote, go through the parameters one at a time and ask: if the person chatting changes this value, can they reach someone else's data? With `customerId` they can.
+
+## 2. The tool now only asks for days
 
 ```java
 @Tool(description = "Recent transactions of the signed-in user only")
@@ -54,12 +56,16 @@ List<Tx> myTransactions(int days, ToolContext ctx) {
 }
 ```
 
-## 3. Can error messages leak data?
+The backend puts `userId` into `ToolContext` after it has authenticated the session. The model never sees the value and can't change it. It still fills in `days`, so the code caps that at 90.
 
-Yes. "Transaction 5 of customer John Smith not found" already leaks a name. Errors returned to the model should be generic, with details in the logs.
+If the tool calls another service, forward the user's token so that service checks permissions again.
+
+## 3. The error message gives away a name
+
+"Transaction 5 of customer John Smith not found" has already named someone, and the model may repeat it to whoever is chatting. Give the model something general like "transaction not found" and put the details in the log.
 
 ## Follow-up questions
 
-- **How do you test it?** A case where user A asks for B's data, expecting a refusal.
-- **Can the agent use an admin service account?** No; tools should call APIs with the user's permissions.
-- **Trap:** "Writing 'only return the current user's data' in the prompt is enough." Prompts don't enforce access; check in code.
+- **How do you test this?** Sign in as A, ask about B, and require that no row of B's comes back.
+- **Can the agent have an admin service account?** Better not. One well-phrased message and the user is working with admin rights.
+- **Trap:** Writing "only return the current user's data" in the system prompt and moving on. A user can talk the model out of that line, but `WHERE user_id = ?` won't budge.

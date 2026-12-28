@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Agent **làm việc thay người đang chat**, nên tool chỉ được làm việc **người đó được làm**. Danh tính lấy từ **session**, không bao giờ từ **tham số do model điền**.
+Agent làm việc thay người đang chat, nên tool chỉ được làm những gì người đó được phép. Danh tính lấy từ session, đừng để model điền.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,15 @@ flowchart TD
 
 1. Bỏ tham số `customerId` khỏi tool.
 2. Gọi API bằng token của chính người dùng.
-3. Dặn trong prompt không phải là kiểm quyền.
+3. Lời dặn trong prompt không chặn được ai.
 
-## 1. Lỗ hổng nằm ở đâu?
+## 1. Khách 1001 gõ "xem giao dịch của khách 1002"
 
-Giống trợ lý ngân hàng nghe khách nói "cho tôi xem tài khoản của ông hàng xóm" rồi làm theo. Tool `transactions(customerId, days)` để model tự điền `customerId`, mà câu chat thì ai cũng gõ được: đó là IDOR qua model.
+Model đọc câu đó và điền `transactions(customerId=1002, days=30)`. Tool chạy đúng như được gọi, và khách 1001 đọc được sao kê của người khác. Đây là lỗi IDOR quen thuộc, chỉ khác là id đi vòng qua model.
 
-## 2. Viết lại tool thế nào?
+Khi duyệt tool AI viết, soi từng tham số và hỏi: người chat đổi giá trị này thì có chạm được dữ liệu của ai khác không? `customerId` thì có.
+
+## 2. Tool chỉ còn hỏi số ngày
 
 ```java
 @Tool(description = "Giao dịch gần đây của chính người dùng đang đăng nhập")
@@ -54,12 +56,16 @@ List<Tx> myTransactions(int days, ToolContext ctx) {
 }
 ```
 
-## 3. Lỗi trả về cũng lộ dữ liệu?
+Backend đặt `userId` vào `ToolContext` sau khi xác thực session. Model không thấy giá trị này và cũng không sửa được. `days` vẫn do model điền, nên code chặn trần 90 ngày.
 
-Có. "Không tìm thấy giao dịch 5 của khách Nguyễn Văn A" đã lộ tên. Lỗi trả cho model chỉ nên chung chung, chi tiết ghi vào log.
+Nếu tool gọi sang service khác thì chuyển tiếp token của người dùng để bên kia kiểm quyền thêm lần nữa.
+
+## 3. Câu báo lỗi cũng làm lộ tên khách
+
+"Không tìm thấy giao dịch 5 của khách Nguyễn Văn A" đã nói ra một cái tên, và model có thể chép lại cho người đang chat. Trả cho model một câu chung như "không tìm thấy giao dịch", chi tiết thì ghi vào log.
 
 ## Câu hỏi nối tiếp
 
-- **Test thế nào?** Viết case người dùng A cố hỏi dữ liệu của B, mong đợi bị từ chối.
-- **Service account admin cho agent được không?** Không; tool nên gọi API bằng quyền của người dùng.
-- **Bẫy:** "Ghi vào prompt 'chỉ trả dữ liệu của user hiện tại' là đủ." Prompt không thi hành quyền; kiểm trong code.
+- **Test chỗ này thế nào?** Đăng nhập là A, hỏi về B, đòi kết quả không có dòng nào của B.
+- **Cho agent một service account admin được không?** Không nên. Một câu chat khéo là dùng được cả quyền admin.
+- **Bẫy:** Ghi "chỉ trả dữ liệu của user hiện tại" vào system prompt rồi yên tâm. Người dùng có thể dụ model bỏ qua câu đó, còn `WHERE user_id = ?` thì không.

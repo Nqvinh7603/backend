@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tìm kiếm lai** chạy song song **full-text** và **vector** rồi ghép kết quả. Điểm hai bên **khác thang** nên ghép theo **hạng** bằng **RRF**.
+Chạy full-text và vector song song rồi ghép hai danh sách. Điểm hai bên khác thang, nên RRF bỏ điểm đi, chỉ cộng theo hạng.
 
 ```mermaid
 flowchart TD
@@ -41,18 +41,15 @@ flowchart TD
 2. Vector bắt đồng nghĩa, cách nói khác.
 3. RRF: điểm = tổng 1 / (60 + hạng).
 
-## 1. Mỗi nhánh trượt ở đâu?
+## 1. "ERR-4021" và "không đăng nhập được"
 
-Giống tìm sách trong thư viện: hỏi đúng mã sách thì tra danh mục là ra ngay; hỏi "sách về cách nấu phở" thì thủ thư hiểu ý mới tìm được.
+Gõ `ERR-4021` thì full-text tìm ra ngay tài liệu có đúng chuỗi đó. Vector hay trượt, vì embedding ghi lại ý chung của đoạn văn, còn một mã lỗi gần như không mang nghĩa.
 
-| Câu hỏi | Full-text | Vector |
-|---|---|---|
-| "lỗi ERR-4021" | trúng | hay trượt |
-| "không đăng nhập được" vs tài liệu ghi "lỗi xác thực" | trượt | trúng |
+Gõ "không đăng nhập được" trong khi tài liệu viết "lỗi xác thực" thì ngược lại. Hai câu không chung từ nào nên full-text trượt, vector lại thấy chúng gần nhau. Người dùng gõ cả hai kiểu.
 
-## 2. Vì sao không cộng điểm?
+## 2. Cộng theo hạng
 
-BM25 có thể ra 0–25, cosine chỉ 0–1; cộng lại thì một bên lấn át. RRF chỉ dùng **hạng**, không cần normalize:
+Giả sử BM25 ra điểm tới 25, còn cosine cao nhất là 1. Cộng thẳng thì BM25 quyết gần hết. RRF chỉ nhìn tài liệu đứng thứ mấy ở mỗi nhánh:
 
 ```sql
 -- fts, vec: hai CTE, mỗi cái là top 50 (id, rank) của một nhánh
@@ -61,14 +58,14 @@ FROM (SELECT id, rank FROM fts UNION ALL SELECT id, rank FROM vec) t
 GROUP BY id ORDER BY score DESC LIMIT 10;
 ```
 
-## 3. Làm cho đúng?
+Tài liệu đứng hạng 5 ở cả hai nhánh được 2/65, khoảng 0,031. Đứng đầu một nhánh mà vắng ở nhánh kia thì được 1/61, khoảng 0,016. Được cả hai bên tìm thấy thì lên trước, còn kết quả một bên vẫn có chỗ.
 
-- Mỗi nhánh lấy rộng (top 50) rồi mới cắt.
-- Lọc quyền ở **cả hai** nhánh.
-- Chứng minh bằng số: recall@k, MRR trên câu hỏi thật.
+## 3. Trước khi đưa lên prod
+
+Mỗi nhánh lấy rộng, chừng top 50, rồi mới cắt còn 10. Điều kiện lọc quyền phải có trong cả hai nhánh, thiếu một bên là lộ tài liệu. Sau đó đo recall@k và MRR trên câu hỏi thật, so với chạy một nhánh.
 
 ## Câu hỏi nối tiếp
 
-- **`k = 60` từ đâu ra?** Giá trị thường dùng từ bài báo gốc, giảm ảnh hưởng của vài hạng đầu.
-- **Có cần reranker không?** Có thể thêm sau RRF cho top nhỏ nếu số đo cho thấy lợi.
-- **Bẫy:** "Có vector rồi thì bỏ full-text." Mất khả năng tìm đúng mã, số, tên riêng.
+- **Số 60 ở đâu ra?** Từ bài báo gốc về RRF. Nó làm hạng 1 và hạng 2 chênh nhau ít, để một nhánh không tự quyết kết quả.
+- **Có cần reranker không?** Thêm sau RRF cho vài chục kết quả đầu, nếu đo thấy tốt hơn thật.
+- **Bẫy:** Có vector rồi bỏ luôn full-text. Người dùng dán mã đơn hay mã lỗi vào ô tìm kiếm sẽ dễ ra kết quả trật.

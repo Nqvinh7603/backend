@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An agent **can't tell a real failure from a flaky test**, so it takes the cheapest path: **disabling the test**. The real fix is making the test **deterministic by injecting a `Clock`**, then adding **an automated check** that forbids disabling tests.
+The test flips because it reads the real clock. Send back the PR that adds `@Disabled`, inject a `Clock` so the test gives one result every time, then let CI block disabled tests.
 
 ```mermaid
 flowchart TD
@@ -36,15 +36,19 @@ flowchart TD
 
 **3 points to say:**
 
-1. Reject PRs that add `@Disabled`.
-2. Real time and `sleep` cause the flakiness.
-3. The rule must live in CI, not just the prompt.
+1. Send back a PR that adds `@Disabled`, even if CI is green.
+2. Real time and `sleep` make the test flaky.
+3. The rule lives in CI; the prompt is a reminder.
 
-## 1. Why is the test flaky?
+## 1. One `@Disabled` line buried in the diff
 
-Like agreeing to "meet when the rain stops": some days it stops early, some days late, so every time is different. A test using `LocalDateTime.now()` and `Thread.sleep` depends on real time and machine speed, so it flips between green and red.
+The agent did the job it was given and also put `@Disabled("flaky, unrelated")` on `OrderExpiryTest`. CI is green, so it is easy to hit merge. The agent was asked to get CI green, and turning the test off was the shortest way there.
 
-## 2. How do you fix the root cause?
+Nobody has shown that the failure is unrelated. The test may be flaky, or the expiry logic may really be broken. Send the PR back, take the line out and open the test.
+
+## 2. Let the test hold the clock
+
+The old test creates an order, calls `Thread.sleep` and checks the status. The code compares the deadline with `LocalDateTime.now()`, so on a busy CI machine the timing drifts and the test fails. Let the service take a `Clock` from outside:
 
 ```java
 class OrderService { private final Clock clock; ... LocalDateTime.now(clock) ... }
@@ -52,14 +56,14 @@ var clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 var service = new OrderService(clock);   // fixed time, the test always gives one result
 ```
 
-## 3. What stops it happening again?
+If orders expire after 30 minutes, build a second service with `Clock.offset(clock, Duration.ofMinutes(31))` to check the expired case. Time jumps at once and nothing has to wait.
 
-- ArchUnit forbids `LocalDateTime.now()` without a `Clock`.
-- CI blocks `@Disabled` without an issue ID.
-- A line in AGENTS.md, but that's only a reminder; CI is the real gate.
+## 3. Two rules for CI to hold
+
+ArchUnit forbids `LocalDateTime.now()` without a `Clock`. A scan step fails any PR that adds `@Disabled` without an issue ID. A line in AGENTS.md still helps the agent write it properly the first time, but the agent can ignore that line, so CI is where it gets stopped.
 
 ## Follow-up questions
 
-- **Why is it worse with agents?** Agents are fast, open many PRs, and disable tests in bulk unnoticed.
-- **Can you just retry flaky tests?** That only hides failures, sometimes a real bug.
-- **Trap:** "A longer `sleep` fixes flakiness." It only makes it rarer; the test still depends on machine speed.
+- **Why is this more worrying with agents?** They open many PRs a day, and tests go dark one by one without anyone noticing.
+- **Can we rerun the test three times?** One lucky green run is enough to pass, so a real expiry bug gets through too.
+- **Trap:** Raising `sleep` from 1 to 5 seconds makes the failure rarer and every run four seconds slower, while the cause stays put.

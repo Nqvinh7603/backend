@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Split it in two: **code around the LLM** gets **unit tests with a mocked model** as usual; **prompt behaviour** is measured as a **pass rate on a golden set** of 100–300 cases, compared with **the version in production**.
+Unit test the code around the LLM with a fake model. For the prompt, run a golden set of 100–300 cases, measure the pass rate and compare it with the version in production.
 
 ```mermaid
 flowchart TD
@@ -37,31 +37,31 @@ flowchart TD
 
 **3 points to say:**
 
-1. Don't demand 100%; demand no worse than before.
-2. The golden set comes from real logs, reviewed by humans.
-3. Check from cheap to expensive.
+1. Only require it to be no worse than production.
+2. The golden set comes from real logs, reviewed by people.
+3. Run the cheap checks first, the expensive ones last.
 
-## 1. Why do classic tests fall short?
+## 1. Two summaries, different words, both right
 
-Like grading essays: there's no single right answer to `assertEquals` against. Output is free-form and varies each run, so you grade against criteria over many cases.
+Given the same complaint email, the model first writes "Customer wants 200,000 back for a missing item", then "An item was missing; the customer requests a 200,000 refund". Whichever one you put in `assertEquals`, the other fails.
 
-## 2. How do you build the golden set?
+So ask different questions of the output: is the amount there, is the reason right, was anything made up? Grade many cases that way and take the rate.
 
-- Take real questions from logs, past incidents, edge cases.
-- Each case has pass criteria reviewed by a human.
-- Split into slices: language, length, question type, to see where it drops.
+## 2. Collecting the golden set from logs
 
-## 3. The layers of checks, cheap to expensive?
+Take questions users really sent (mask personal data first), incidents you have had, and a few edge cases. Each case has pass criteria reviewed by a person. Tag them by language, length and question type, because the overall rate can hold steady while the English group alone drops sharply.
 
-| Layer | Example | Cost |
-|---|---|---|
-| Hard checks | valid JSON, required fields present | very cheap |
-| Reference comparison | contains key points, no banned words | cheap |
-| LLM judge | scores against a rubric | medium |
-| Human spot checks | review a sample of results | expensive |
+## 3. Grading from cheap to expensive
+
+1. Code checks that the JSON is valid and required fields are present.
+2. Code compares with a reference: right amount, right order code, no banned words.
+3. Another LLM grades against a rubric what code can't read, such as tone.
+4. A person rereads a small sample.
+
+A case that fails step 1 never needs a paid LLM grading call.
 
 ## Follow-up questions
 
-- **How is the merge gate set?** The pass rate may not fall below production by more than an allowed margin.
-- **What can mocked-model unit tests check?** Output parsing, error handling, timeouts; not prompt quality.
-- **Trap:** "Mock the model and assert, and you've tested the prompt." Mocks only test the code around the LLM, not the prompt's behaviour.
+- **Where do you set the merge gate?** Against production, with a small margin. If you demand 100%, a few hard cases will block even a better version.
+- **What do unit tests with a fake model cover?** Output parsing, error handling, timeouts.
+- **Trap:** Having the mock return a sample sentence and asserting that sentence. The prompt you changed never ran, so it stays green even if you broke it.
