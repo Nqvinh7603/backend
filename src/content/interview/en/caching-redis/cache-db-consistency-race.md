@@ -41,15 +41,15 @@ flowchart TD
 2. Still seeing old data: suspect replica lag.
 3. Slow reader: stop it with versions.
 
-## 1. `DEL product:42` times out after the DB commit
+## 1. Delete via outbox or CDC when `DEL` fails
 
-The DB has the new price; Redis keeps the old one until the TTL ends. `@Transactional` can't save you, because Redis isn't part of the DB transaction. Retrying on the spot isn't enough either, as the process may die midway.
+If `DEL product:42` times out after the commit, Redis keeps the old price until the TTL ends. `@Transactional` can't save you, because Redis isn't part of the DB transaction. Retrying on the spot isn't enough either, as the process may die midway.
 
 With an outbox, you write an extra row, "product 42 changed", in the same transaction. A worker reads it and retries `DEL` until it succeeds. With CDC, Debezium reads the DB's log (the binlog in MySQL, the WAL in PostgreSQL) and a consumer deletes the key.
 
 With one app writing, an outbox is enough. If several apps write, or people change data with raw SQL, use CDC and accept running Debezium too.
 
-## 2. The key is deleted and the old price still shows
+## 2. Four reasons the old price still shows
 
 Check in this order:
 
@@ -58,7 +58,7 @@ Check in this order:
 3. The wrong key name in the delete.
 4. A CDN holding the old copy.
 
-## 3. A slow reader copies old data into the cache
+## 3. Use versions to stop stale cache writes
 
 The reader gets version 1 from the DB, then stalls. The writer saves version 2 and deletes the key. Then the reader `SET`s version 1, and the cache is wrong until the TTL ends.
 

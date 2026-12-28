@@ -39,21 +39,21 @@ Nói bằng tiền và việc khách thấy được: tiền tăng ở đâu, v�
 2. Nối chi phí với nhu cầu kinh doanh.
 3. Đưa lựa chọn, để khách quyết.
 
-## 1. Hoá đơn từ 500 lên 700 USD
+## 1. Tìm khoản tăng bằng Cost Explorer
 
-Khách nhắn: "Sao tăng 40%?" Bạn mở Cost Explorer, nhóm theo dịch vụ, đặt hai tháng cạnh nhau. Giả sử 160 trong 200 USD tăng thêm nằm ở EC2, trả lời luôn:
+Hoá đơn từ 500 lên 700 USD, khách nhắn: "Sao tăng 40%?" Bạn mở Cost Explorer, nhóm theo dịch vụ, đặt hai tháng cạnh nhau. Giả sử 160 trong 200 USD tăng thêm nằm ở EC2, trả lời luôn:
 
 > Phần lớn nằm ở máy chủ. Tháng này người dùng đông hơn nên mình đã đổi máy lớn hơn.
 
 Nói "máy chủ" thay cho EC2, "kho file" thay cho S3, và gửi biểu đồ theo tháng, đừng gửi CSV thô.
 
-## 2. Khách hỏi tiếp: máy cũ thiếu thật không?
+## 2. Chứng minh cỡ máy bằng CloudWatch và k6
 
-CloudWatch cho biết CPU thực tế, tức máy thừa hay thiếu. Load test bằng k6 cho biết mỗi cỡ máy chịu được bao nhiêu người.
+CloudWatch cho biết CPU thực tế, tức máy cũ thừa hay thiếu. Load test bằng k6 cho biết mỗi cỡ máy chịu được bao nhiêu người.
 
-Có số rồi thì đưa vài phương án, cái nào cũng ghi giá mỗi tháng và rủi ro, rồi để khách chọn.
+Có số rồi thì đưa vài phương án kèm giá mỗi tháng và rủi ro, để khách chọn.
 
-## 3. Kể lại khi phỏng vấn
+## 3. Câu trả lời mẫu
 
 Thay bằng việc thật của bạn:
 

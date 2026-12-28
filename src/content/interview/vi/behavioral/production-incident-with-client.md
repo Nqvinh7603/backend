@@ -41,25 +41,25 @@ flowchart TD
 2. Cập nhật đúng hẹn, một đầu mối.
 3. Báo cáo có việc phòng ngừa.
 
-## 1. Tin nhắn lúc 10:05
+## 1. Báo khách khi chưa rõ nguyên nhân
 
 Trang của khách không vào được từ 10:00. Năm phút sau team mới biết lỗi nằm ở server. Chừng đó đã đủ để nhắn:
 
 > "Trang web không vào được từ 10:00, mọi người dùng đều bị. Bên em đã khoanh vùng ở server và đang rollback. 10:30 em cập nhật tiếp."
 
-Khách đọc xong biết phải nói gì với sếp họ và khi nào có tin mới. Phần kỹ thuật bên trong ở câu [15 phút đầu của sự cố](https://steelreed.com/interview/behavioral/incident-response-first-15-minutes/).
+Khách biết phải nói gì với sếp và khi nào có tin mới. Phần kỹ thuật bên trong ở câu [15 phút đầu của sự cố](https://steelreed.com/interview/behavioral/incident-response-first-15-minutes/).
 
-## 2. Đến 10:30 vẫn chưa sửa xong
+## 2. Cập nhật đúng giờ đã hẹn
 
-Vẫn nhắn đúng giờ, dù chỉ để nói đã rollback, trang chưa lên, 11:00 báo tiếp. Lỡ hẹn một lần là khách gọi thẳng cho người đang sửa.
+10:30 chưa sửa xong vẫn nhắn, dù chỉ để nói đã rollback, trang chưa lên, 11:00 báo tiếp. Lỡ hẹn một lần là khách gọi thẳng cho người đang sửa.
 
-## 3. Báo cáo gửi hôm sau
+## 3. Gửi báo cáo sự cố hôm sau
 
 Một trang là đủ: dòng thời gian từ lúc phát hiện tới lúc khôi phục, nguyên nhân bằng lời thường, việc phòng ngừa kèm người làm và hạn.
 
-## 4. Kể lại khi phỏng vấn
+## 4. Câu trả lời mẫu
 
-Lấy sự cố bạn thật sự có mặt, kể theo khung này:
+Kể sự cố bạn thật sự có mặt:
 
 > "Trang của khách sập trong giờ làm việc, em là đầu mối kỹ thuật. Vài phút sau em báo ảnh hưởng và hẹn giờ cập nhật, đồng nghiệp lo khôi phục. Trang chạy lại trong buổi sáng, hôm sau em gửi báo cáo, khách đồng ý thêm cảnh báo sớm."
 

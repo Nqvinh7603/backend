@@ -41,19 +41,19 @@ flowchart TD
 2. Thu hẹp bằng thí nghiệm.
 3. Kết bằng cách chặn tái diễn.
 
-## 1. 0,5% đơn bị trừ tiền hai lần
+## 1. Câu mẫu: đơn bị trừ tiền hai lần
 
 Câu mẫu, đi theo STAR (bối cảnh, nhiệm vụ, hành động, kết quả):
 
 > Khoảng 0,5% đơn bị trừ tiền hai lần, chỉ vào giờ cao điểm. Mình phụ trách luồng thanh toán nên phải chặn mất tiền trước: tắt retry tự động. Log cho thấy đơn lỗi nào cũng có hai request cùng `orderId`, cái sau tới ngay khi cái trước hết timeout. Mình viết test với cổng thanh toán giả trả lời chậm hơn timeout, và lỗi hiện ra: client tưởng hỏng nên gửi lại, còn server thiếu idempotency key nên trừ tiền lần nữa. Thêm key và unique constraint thì lỗi về 0.
 
-## 2. Từ "giờ cao điểm" tới cái timeout
+## 2. Thu hẹp nguyên nhân bằng log và test
 
 Người phỏng vấn nghe kỹ nhất đoạn giữa. Lỗi chỉ có lúc đông gợi ý chuyện chậm. Log thu hẹp tiếp còn những request gửi lại. Test với cổng giả thì xác nhận, vì bật chậm là lỗi, tắt chậm là hết.
 
 Nếu đoạn này của bạn chỉ có "mình thử nhiều cách rồi tự nhiên hết", nên chọn bug khác.
 
-## 3. Lỗi về 0 rồi vẫn còn việc
+## 3. Chặn tái diễn bằng test và alert
 
 Bật lại retry, giờ đã an toàn vì có key. Giữ test tái hiện trong bộ test để ai lỡ bỏ key thì CI đỏ. Đặt alert khi một `orderId` có hai giao dịch trừ tiền.
 

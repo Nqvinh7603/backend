@@ -42,21 +42,21 @@ flowchart TD
 2. Fixed date: cut scope.
 3. Running late: say so early.
 
-## 1. The PM writes: "15 March, for sure?"
+## 1. Give a range with a confidence level
 
-Nobody on the team has called the payment API yet, so a yes would be an empty promise. Refusing to answer is no better, because the PM still has to plan today. You could reply:
+The PM writes: "15 March, for sure?" Nobody on the team has called the payment API yet, so a yes would be an empty promise. Refusing to answer is no better, because the PM still has to plan today. You could reply:
 
 > With the current scope I'm 85% confident we finish in 5–7 weeks, assuming the payment API is stable and requirements don't change. If 15 March is a must, I suggest leaving reports out of the first release.
 
-## 2. If the date stays, the scope shrinks
+## 2. If the date is fixed, cut scope
 
 Ask which one truly can't change, the date or the scope. Holding both while there are unknowns ends in rushed work or a late release. If the date is fixed, rank the features and cut from the bottom. If it can move, keep the full scope and give the date as a range.
 
 More people only help when the work splits and newcomers need little ramp-up.
 
-## 3. 60% of the time gone, 30% of the work done
+## 3. Tell the PM as soon as work slips
 
-At that pace the job takes twice the planned time. Tell the PM the day you see that number. Bring the cause, for example a partner API that behaves differently from its docs, and the ways out: cut something, move the date, or add people.
+If 60% of the time is gone and 30% of the work is done, the job will take twice the planned time. Tell the PM the day you see that number. Bring the cause, for example a partner API that behaves differently from its docs, and the ways out: cut something, move the date, or add people.
 
 Once it's over, write the estimate next to the actual time so the next guess lands closer.
 

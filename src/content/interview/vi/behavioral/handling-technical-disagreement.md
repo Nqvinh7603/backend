@@ -42,21 +42,21 @@ flowchart TD
 2. Đưa về tiêu chí và dữ liệu.
 3. Đã chốt thì làm hết sức.
 
-## 1. Người chọn Kafka, người chọn bảng job
+## 1. Hỏi lý do trước khi phản đối
 
 Việc cần làm là gửi email sau khi đặt hàng. Đồng nghiệp muốn dùng Kafka, bạn thấy một bảng job trong PostgreSQL là đủ. Trước khi cãi, hỏi: "Bạn chọn Kafka vì lo điều gì?" Có khi họ biết sắp có ba team nữa cần đọc cùng event đó.
 
 Nếu hoá ra chỉ khác khẩu vị, như đặt tên hay cách tách hàm, thì để tác giả quyết. Chuyện đúng sai, bảo mật hay chi phí vận hành thì bàn tiếp.
 
-## 2. Thống nhất sẽ so bằng gì
+## 2. So sánh bằng tiêu chí và dữ liệu
 
 Hai người chốt tiêu chí trước, ví dụ độ trễ, chi phí và thời gian làm. Rồi tìm dữ liệu: đo thử, dựng prototype nhỏ, lật lại một sự cố cũ.
 
 Comment qua lại quá hai lượt thì nói trực tiếp 15 phút. Vẫn kẹt thì nhờ người có quyền quyết, như tech lead, và ghi lại lý do.
 
-## 3. Team chốt Kafka, bạn vẫn không đồng ý
+## 3. Disagree and commit sau khi chốt
 
-Disagree and commit là phản đối rõ trước khi chốt, chốt rồi thì làm hết sức theo quyết định chung. Bạn viết consumer cho tử tế, không lén giữ bảng job làm dự phòng, cũng không cãi lại ở từng PR.
+Disagree and commit là phản đối rõ trước khi chốt, chốt rồi thì làm hết sức theo quyết định chung. Chốt Kafka thì viết consumer cho tử tế, không lén giữ bảng job làm dự phòng, cũng không cãi lại ở từng PR.
 
 Chỉ mở lại khi có dữ liệu mới, ví dụ số giờ trông cụm Kafka mỗi tháng vượt dự tính.
 

@@ -42,21 +42,21 @@ flowchart TD
 2. Ngày cố định thì cắt phạm vi.
 3. Trễ thì báo sớm.
 
-## 1. PM nhắn: "15/3 xong chắc chứ?"
+## 1. Báo khoảng kèm độ tin cậy
 
-API thanh toán chưa ai trong team gọi thử, nên gật đầu lúc này là hứa suông. Từ chối trả lời cũng dở, vì PM vẫn phải lên kế hoạch ngay hôm nay. Nhắn lại:
+API thanh toán chưa ai trong team gọi thử, nên nhận lời 15/3 lúc này là hứa suông. Từ chối trả lời cũng dở, vì PM vẫn phải lên kế hoạch ngay hôm nay. Nhắn lại:
 
 > Với phạm vi hiện tại, mình 85% tin xong trong 5–7 tuần, giả định API thanh toán ổn định và yêu cầu không đổi. Nếu bắt buộc là 15/3, mình đề xuất bỏ phần báo cáo khỏi bản đầu.
 
-## 2. Ngày đứng yên thì phạm vi phải co lại
+## 2. Ngày cố định thì cắt phạm vi
 
 Hỏi PM xem ngày hay phạm vi mới là thứ không đổi được. Còn ẩn số mà giữ chặt cả hai thì cuối cùng sẽ làm ẩu hoặc trễ. Ngày không đổi được thì xếp tính năng theo ưu tiên rồi cắt từ dưới lên. Ngày đổi được thì báo theo khoảng.
 
 Thêm người chỉ giúp khi việc chia ra được.
 
-## 3. Hết 60% thời gian, mới xong 30% việc
+## 3. Báo PM ngay khi tiến độ lệch
 
-Giữ tốc độ đó thì làm xong sẽ tốn gấp đôi thời gian đã định. Báo PM ngay hôm nhìn ra con số này. Nói kèm nguyên nhân, ví dụ API đối tác chạy khác tài liệu, và các đường còn đi được: cắt bớt, dời ngày, hoặc thêm người.
+Hết 60% thời gian mà mới xong 30% việc thì sẽ tốn gấp đôi thời gian đã định. Báo PM ngay hôm nhìn ra con số này. Nói kèm nguyên nhân, ví dụ API đối tác chạy khác tài liệu, và các đường còn đi được: cắt bớt, dời ngày, hoặc thêm người.
 
 Xong dự án, ghi ước lượng cạnh thời gian thực tế.
 

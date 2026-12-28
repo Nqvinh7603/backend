@@ -39,21 +39,21 @@ Talk about money and things the client can see: where the cost grew, why, then 2
 2. Tie cost to business needs.
 3. Offer options and let the client decide.
 
-## 1. The bill goes from $500 to $700
+## 1. Find the increase in AWS Cost Explorer
 
-The client sends one line: "Why is it up 40%?" You open Cost Explorer, group by service and put the two months side by side. Say $160 of the extra $200 is EC2, which is 80% of it. Now you can answer:
+The bill goes from $500 to $700 and the client sends one line: "Why is it up 40%?" You open Cost Explorer, group by service and put the two months side by side. Say $160 of the extra $200 is EC2, which is 80% of it. Now you can answer:
 
 > Most of the increase is servers. More people used the site this month, so we moved to a bigger one.
 
 Say "servers" for EC2 and "file storage" for S3, and attach a monthly chart. The raw CSV is for you to read.
 
-## 2. Next they ask: was the old server really too small?
+## 2. Justify the server size with CloudWatch and k6
 
-CloudWatch shows how much CPU is in use, so you know whether the server is too big or too small. A k6 load test shows how many users each size can handle.
+CloudWatch shows how much CPU is in use, so you know whether the old server was too big or too small. A k6 load test shows how many users each size can handle.
 
 With those numbers, lay out a few options, each with a monthly price and a risk. Then let the client choose.
 
-## 3. Telling it in the interview
+## 3. A sample interview answer
 
 A sample to replace with your own work:
 

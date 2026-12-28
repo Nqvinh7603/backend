@@ -41,9 +41,9 @@ flowchart TD
 2. Thử có giới hạn thời gian.
 3. Lệch kế hoạch thì báo sớm.
 
-## 1. Ticket chỉ ghi "Thêm xuất báo cáo PDF"
+## 1. Làm rõ yêu cầu bằng tiêu chí chấp nhận
 
-Một dòng đó chưa cho biết báo cáo dài cỡ nào, chờ bao lâu thì được, file đưa cho người dùng ra sao. Viết lại thành tiêu chí chấp nhận theo dạng Given/When/Then rồi gửi người giao việc xác nhận:
+Ticket "Thêm xuất báo cáo PDF" chưa cho biết báo cáo dài cỡ nào, chờ bao lâu thì được, file đưa cho người dùng ra sao. Viết lại thành tiêu chí chấp nhận theo dạng Given/When/Then rồi gửi người giao việc xác nhận:
 
 ```text
 Given  báo cáo có tối đa 10.000 dòng
@@ -53,15 +53,15 @@ Then   trong 30 giây, file được gửi qua email
 
 Nếu họ trả lời "có báo cáo tới 200.000 dòng" thì bạn vừa tránh được việc chọn nhầm cách làm.
 
-## 2. Hai ngày để thử
+## 2. Làm spike có timebox
 
-Khoảng thử này gọi là spike, và phải có hạn chót (timebox), thường 1–2 ngày. Tiêu chí ở trên cho biết cần thử gì: lấy một hai thư viện, xuất đúng 10.000 dòng, xem có kịp 30 giây không.
+Spike là làm thử có hạn chót (timebox), thường 1–2 ngày. Tiêu chí ở trên cho biết cần thử gì: lấy một hai thư viện, xuất đúng 10.000 dòng, xem có kịp 30 giây không.
 
 Hết giờ mà vẫn kẹt thì hỏi, kể rõ đã thử gì và vướng ở đâu. Thử được rồi thì viết nửa trang: chọn cách nào, đã loại cách nào và vì sao, còn rủi ro gì. Nhờ senior đọc trước khi làm thật.
 
-## 3. Dự tính 5 ngày, giờ thấy cần 7
+## 3. Báo sớm khi lệch quá 30%
 
-Lệch như vậy là 40%. Quá khoảng 30% thì báo ngay hôm đó, kèm lựa chọn: tuần này cho tải file trực tiếp, phần gửi email làm sau, hoặc dời ngày. Chia việc thành từng phần 1–2 ngày thì mới thấy lệch sớm như thế.
+Dự tính 5 ngày, giờ cần 7 là lệch 40%. Quá khoảng 30% thì báo ngay hôm đó, kèm lựa chọn: tuần này cho tải file trực tiếp, phần gửi email làm sau, hoặc dời ngày. Chia việc thành từng phần 1–2 ngày thì mới thấy lệch sớm như thế.
 
 ## Câu hỏi nối tiếp
 

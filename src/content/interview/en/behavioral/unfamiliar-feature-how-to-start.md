@@ -41,9 +41,9 @@ flowchart TD
 2. Experiment within a time limit.
 3. Off plan: say so early.
 
-## 1. The ticket only says "Add PDF export"
+## 1. Clarify the requirement with acceptance criteria
 
-That one line doesn't tell you how long the report is, how long people can wait, or how they get the file. Rewrite it as acceptance criteria in Given/When/Then form and send it back for confirmation:
+The ticket only says "Add PDF export". That one line doesn't tell you how long the report is, how long people can wait, or how they get the file. Rewrite it as acceptance criteria in Given/When/Then form and send it back for confirmation:
 
 ```text
 Given  a report of up to 10,000 rows
@@ -53,15 +53,15 @@ Then   the file is emailed within 30 seconds
 
 If the answer is "some reports have 200,000 rows", you have just avoided picking the wrong approach.
 
-## 2. Two days to experiment
+## 2. Run a timeboxed spike of 1–2 days
 
-This is called a spike, and it needs a deadline (a timebox), usually 1–2 days. The criteria above tell you what to try: take one or two libraries, export exactly 10,000 rows, and see whether 30 seconds is enough.
+A spike is time spent experimenting before the real build, and it needs a deadline (a timebox), usually 1–2 days. The criteria above tell you what to try: take one or two libraries, export exactly 10,000 rows, and see whether 30 seconds is enough.
 
 If time runs out and you're still stuck, ask, and explain what you tried and where it stops. If it works, write half a page: the approach you chose, the ones you dropped and why, the remaining risks. Have a senior read it before you build the real thing.
 
-## 3. You planned 5 days and now it looks like 7
+## 3. Report early when over plan by 30%
 
-That is 40% over. Past roughly 30%, say so the same day and bring options: ship a direct download this week and add email later, or move the date. You only notice this early if the work is split into pieces of 1–2 days.
+You planned 5 days and now it looks like 7, which is 40% over. Past roughly 30%, say so the same day and bring options: ship a direct download this week and add email later, or move the date. You only notice this early if the work is split into pieces of 1–2 days.
 
 ## Follow-up questions
 

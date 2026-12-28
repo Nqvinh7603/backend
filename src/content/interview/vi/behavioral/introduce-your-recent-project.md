@@ -39,13 +39,13 @@ flowchart TD
 2. Phần mình làm, tách khỏi phần của team.
 3. Một con số làm bằng chứng.
 
-## 1. Câu mẫu với MiniWallet
+## 1. Câu mẫu giới thiệu MiniWallet
 
 > Dự án gần nhất của em là MiniWallet, một ví điện tử: người dùng mở ví, nạp tiền qua cổng thanh toán và chuyển tiền cho nhau. Đây là pet project em làm một mình bằng Java 25, Spring Boot 4, PostgreSQL, Redis và Kafka. Phần em đầu tư nhất là chuyển tiền đúng khi chạy đồng thời: khoá dòng ví, Idempotency-Key và outbox. Test nghiệm thu chạy 40 lệnh chuyển đồng thời không lệch số dư.
 
 Câu đầu chưa có tên công nghệ nào.
 
-## 2. Chia 75 giây cho bốn phần
+## 2. Chia câu trả lời thành bốn phần
 
 1. Làm gì, cho ai: 10 giây, một câu nghiệp vụ.
 2. Kiến trúc: 20 giây, các khối chính, DB, hàng đợi.
@@ -54,7 +54,7 @@ Câu đầu chưa có tên công nghệ nào.
 
 Hết phần bốn thì dừng thật, để người hỏi chọn chỗ đào sâu. Chỗ nào bạn không giải thích được thì đừng nhắc tới.
 
-## 3. Những chỗ hay hụt
+## 3. Lỗi hay gặp khi giới thiệu
 
 Kể từ ngày đầu vào dự án thì nói quá hai phút người nghe vẫn chưa biết app làm gì. Dự án công ty mà cứ "bên em làm" thì họ không biết bạn làm phần nào.
 

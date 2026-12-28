@@ -41,15 +41,15 @@ flowchart TD
 2. Vẫn thấy bản cũ: nghi replica trễ.
 3. Reader chậm: chặn bằng version.
 
-## 1. `DEL product:42` timeout sau khi DB đã commit
+## 1. Xoá key qua outbox hoặc CDC
 
-Giá mới đã nằm trong DB, còn Redis giữ giá cũ tới hết TTL. `@Transactional` không cứu được vì Redis không thuộc transaction của DB. Thử lại tại chỗ cũng chưa đủ, vì process có thể chết giữa chừng.
+DB commit xong mà `DEL product:42` timeout thì Redis giữ giá cũ tới hết TTL. `@Transactional` không cứu được vì Redis không thuộc transaction của DB. Thử lại tại chỗ cũng chưa đủ, vì process có thể chết giữa chừng.
 
 Với outbox, bạn ghi thêm dòng "product 42 đã đổi" trong cùng transaction. Worker đọc dòng đó và gọi `DEL`, lỗi thì thử lại. Với CDC, Debezium đọc log của DB (binlog ở MySQL, WAL ở PostgreSQL) rồi consumer xoá key.
 
 Một app ghi thì outbox là đủ. Nhiều app ghi hoặc hay sửa thẳng bằng SQL thì dùng CDC, đổi lại phải vận hành thêm Debezium.
 
-## 2. Xoá xong giá cũ vẫn hiện
+## 2. Bốn nguyên nhân giá cũ vẫn hiện
 
 Kiểm tra theo thứ tự:
 
@@ -58,7 +58,7 @@ Kiểm tra theo thứ tự:
 3. Xoá sai tên key.
 4. CDN còn giữ bản cũ.
 
-## 3. Reader chậm chép bản cũ vào cache
+## 3. Chặn reader ghi bản cũ bằng version
 
 Reader đọc được bản 1 rồi khựng lại. Writer ghi bản 2 và xoá key. Sau đó reader mới `SET` bản 1, cache sai tới hết TTL.
 

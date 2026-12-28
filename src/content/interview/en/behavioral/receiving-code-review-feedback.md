@@ -41,7 +41,7 @@ flowchart TD
 2. No comment goes unanswered.
 3. Repeated mistakes go into a checklist.
 
-## 1. Read all 15 before fixing any
+## 1. Read every comment, then fix serious issues first
 
 Comment 2 asks for a better variable name. Comment 9 points out a query with no filter on the customer, so one person can see another's orders. Work from the top down and the most serious one sits waiting.
 
@@ -49,9 +49,9 @@ So read them all once, then start with bugs, security holes and missing tests. F
 
 Push each group of fixes as its own commit and reply "fixed in `a1b2c3`".
 
-## 2. The reviewer wants `null`, you want an exception
+## 2. Give evidence when you disagree with a comment
 
-"I think my way is better" gives them nothing to work with. Offer something they can check, then ask what worries them:
+Say the reviewer wants `null` and you want an exception. "I think my way is better" gives them nothing to work with. Offer something they can check, then ask what worries them:
 
 > "I throw here because returning `null` makes the caller fail with a `NullPointerException` on some other line, which is harder to trace. I added a test for this case. Is there a risk you still see?"
 

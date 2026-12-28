@@ -41,23 +41,23 @@ flowchart TD
 2. Trace one real request.
 3. A small bug through the whole process.
 
-## 1. Day one, the app won't start on your machine
+## 1. Get the system diagram and run locally
 
 You clone the repo, follow the README, and the app still exits because of an environment variable nobody wrote down. Note the error and how you got past it; the next newcomer will hit the same one.
 
 Before running anything, ask for the system diagram: which services, which DBs, who owns what.
 
-## 2. Following one order
+## 2. Trace one request with a debugger
 
 Put a breakpoint in the controller that receives "place order" and step through the service down to the DB, watching the logs as you go.
 
 When it's unclear what the code should return, read the tests. When something looks odd, `git blame` leads you to the commit and the reason. Still stuck after 30 minutes? Ask, and say what you tried.
 
-## 3. The first bug you ship
+## 3. Take a small bug fix to production
 
 Pick a small one, write a test for it, and take it through review, CI and deploy. The bug is minor, but it shows you who approves PRs, what CI checks and how code reaches production.
 
-## 4. Turning it into an answer
+## 4. A sample answer
 
 An outline; put in your own work and numbers:
 

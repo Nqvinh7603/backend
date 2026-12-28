@@ -39,25 +39,25 @@ flowchart TD
 2. Phần sở hữu, đi tới tận deploy.
 3. Nói rõ phần không phải của mình.
 
-## 1. "Bọn em làm backend cho app ví"
+## 1. Nói rõ phần bạn tự làm
 
-Nghe câu này chưa thấy bạn ở đâu. Thử nói lại:
+"Bọn em làm backend cho app ví" chưa nói rõ phần của bạn. Thử nói lại:
 
 > "Em là backend developer trong team 5 người, có 2 backend. Em giữ module chuyển tiền, từ thiết kế bảng tới deploy. Phần nạp tiền do bạn còn lại làm, em chỉ review."
 
-"Giữ" nghĩa là bạn quyết định cách làm và được gọi khi nó lỗi. Phần chỉ review hay sửa vài bug thì nói là có tham gia.
+"Giữ" nghĩa là bạn quyết định cách làm và được gọi khi nó lỗi. Phần chỉ review hay sửa vài bug thì nói có tham gia.
 
-## 2. Dự án làm một mình
+## 2. Dự án bạn làm một mình
 
-Cứ nói thẳng, kèm cách bạn tự kiểm như test và CI, rồi chọn một hai chỗ làm kỹ nhất:
+Nói thẳng, kèm cách tự kiểm như test và CI, rồi chọn một hai chỗ kỹ nhất:
 
 > "MiniWallet em làm một mình, kỹ nhất ở hai chỗ. Một là luồng chuyển tiền: em thiết kế bảng, khoá dòng ví theo id và viết test 40 lệnh đồng thời. Hai là nhận IPN qua Kafka, xử lý IPN trùng và tới muộn. Phần JWT em làm theo tài liệu Spring Security."
 
-## 3. Chuẩn bị cho câu "vì sao khoá theo thứ tự id?"
+## 3. Chuẩn bị giải thích quyết định kỹ thuật
 
-Người tự làm sẽ trả lời được: A chuyển cho B cùng lúc B chuyển cho A, mỗi bên khoá ví mình trước thì chờ nhau và deadlock. Khoá theo id thì ai cũng bắt đầu từ cùng một ví.
+Hỏi "vì sao khoá theo id?", người tự làm trả lời được: A chuyển cho B cùng lúc B chuyển cho A, mỗi bên khoá ví mình trước thì chờ nhau và deadlock. Khoá theo id thì ai cũng bắt đầu từ cùng một ví.
 
-Phần nào nhận là của mình thì chuẩn bị sẵn một quyết định như vậy.
+Phần nào bạn nhận cũng cần sẵn một quyết định như vậy.
 
 ## Câu hỏi nối tiếp
 

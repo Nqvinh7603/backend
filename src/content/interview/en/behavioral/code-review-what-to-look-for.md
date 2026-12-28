@@ -40,7 +40,7 @@ flowchart TD
 2. Hunt risks the tests miss.
 3. Comments state the impact.
 
-## 1. Stock code that passes every test
+## 1. Concurrency bugs and other risks tests miss
 
 ```java
 Product p = repo.findById(id).orElseThrow();
@@ -59,11 +59,11 @@ Other things tests tend to miss:
 - An API or schema change that breaks clients or the version still running.
 - Logs too thin to trace a failure at 3 a.m.
 
-## 2. Reading the description before the code
+## 2. Read the PR description before the code
 
 The description and tests tell you what the PR is trying to do, so you can judge whether the design fits. If it doesn't, stop and talk about that. Twenty comments on variable names are wasted on a PR that is about to be redone. Go line by line once the direction is settled.
 
-## 3. A comment for the stock code
+## 3. Write comments with issue, impact and suggestion
 
 > Two simultaneous requests both see stock available, so we'd oversell. Could we use `UPDATE ... SET stock = stock - ? WHERE id = ? AND stock >= ?`?
 

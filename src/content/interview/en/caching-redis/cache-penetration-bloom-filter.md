@@ -41,15 +41,15 @@ flowchart TD
 2. Cache empty results for 30–60 seconds.
 3. A Bloom filter is only certain when it says "no".
 
-## 1. `GET /products/999999999`
+## 1. Cache empty results with a short TTL
 
-There is no such product. Redis misses, the DB returns nothing, and since the code only stores what it finds, nothing gets stored. Call it a thousand times and the DB runs a thousand queries.
+`GET /products/999999999` asks for a product that doesn't exist. Redis misses, the DB returns nothing, so the code stores nothing. A thousand calls mean a thousand DB queries.
 
 Negative or malformed ids get a 400 right away. For an id that looks valid, like this one, store a marker `"__NULL__"` with a 30–60 second TTL, and Redis answers the next call. Remember to delete the marker on insert, or a record you just created is reported missing until the TTL ends.
 
-## 2. When every request brings a new made-up id
+## 2. Block non-existent ids with a Bloom filter
 
-Markers would only fill Redis with junk keys. Use a Bloom filter: an array of bits and a few hash functions. One bit at 0 means the item is definitely absent. All bits at 1 only means it may be there, so go on to the cache and then the DB.
+When every request brings a new made-up id, markers only fill Redis with junk keys. Use a Bloom filter: an array of bits and a few hash functions. One bit at 0 means the item is definitely absent. All bits at 1 only means it may be there, so go on to the cache and then the DB.
 
 An example that checks usernames at sign-up:
 
@@ -61,7 +61,7 @@ return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 
 At a 1% error rate each item takes about 9.6 bits, so 100 million usernames need roughly 120 MB.
 
-## 3. Several instances, changing data
+## 3. Share one Bloom filter through RedisBloom
 
 The filter above lives in one JVM. With several instances, share a RedisBloom filter through `BF.ADD` and `BF.EXISTS`, and run `BF.ADD` for every record you insert. A standard Bloom filter can't delete items; if you need that, use a Cuckoo filter or rebuild it periodically.
 

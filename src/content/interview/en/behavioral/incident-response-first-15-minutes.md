@@ -40,19 +40,19 @@ flowchart TD
 2. Ask what just changed.
 3. Update on a fixed cadence.
 
-## 1. 14:20, the 5xx line shoots up
+## 1. Minutes 0–5: confirm the incident, assign roles
 
 Use the first three minutes to confirm it on the dashboard: what share of requests fail, on which endpoints, since when. If it's real, declare an incident and open a dedicated channel.
 
 Then split the roles. One person is incident commander (IC), coordinating and reporting, and others debug. Don't take both: reading logs while answering messages leaves each job half done.
 
-## 2. 14:10, a release had just gone out
+## 2. Minutes 5–10: find the recent change, roll back
 
-By minute five, ask what just changed: code, config, a feature flag, a dependency, traffic. Here a deploy went out ten minutes before with no migration, so roll back now. The logs will still be there to read later.
+By minute five, ask what just changed: code, config, a feature flag, a dependency, traffic. If a deploy went out ten minutes before with no migration, roll back now. The logs will still be there to read later.
 
 A migration that isn't backward compatible changes the answer, since the old version may break worse on the new schema. Turn the feature off with a flag or fix forward. If an external service is down, switch to the fallback and shed load.
 
-## 3. After the rollback, back to the metrics
+## 3. Minutes 10–15: check metrics, update stakeholders
 
 A finished rollback command doesn't prove users are fine. Watch 5xx return to its usual level before you say so.
 

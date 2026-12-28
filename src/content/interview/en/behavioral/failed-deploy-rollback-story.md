@@ -41,7 +41,7 @@ flowchart TD
 2. Roll back first, find the cause later.
 3. One concrete change so it doesn't recur.
 
-## 1. API calls return 500 right after a release
+## 1. A sample answer: rollback with blue-green
 
 This sample shows the length and the order. The story itself has to be yours:
 
@@ -49,11 +49,11 @@ This sample shows the length and the order. The story itself has to be yours:
 
 STAR is situation, task, action, result. Follow that order and leave the labels unsaid.
 
-## 2. Picking a failure you were there for
+## 2. Pick a failed deploy you handled yourself
 
-Choose one with real impact, such as error pages or users who couldn't log in. The interviewer will ask who saw it first, which command you ran and how you knew it was fixed. A story you only heard about runs dry there. Look up how many minutes the rollback took, because that question is almost certain.
+Choose one with real impact, such as error pages or users who couldn't log in. The interviewer will ask who saw it first, which command you ran and how you knew it was fixed. With a story you only heard about, you can't answer those. Look up how many minutes the rollback took, because that question is almost certain.
 
-## 3. What you did so it stays fixed
+## 3. Change the process so it doesn't recur
 
 Best if it's something that runs in the pipeline. "We'll be more careful" doesn't count.
 

@@ -42,21 +42,21 @@ flowchart TD
 2. Move to criteria and data.
 3. Once decided, commit fully.
 
-## 1. One wants Kafka, the other a job table
+## 1. Ask for their reasons before objecting
 
 The task is to send an email after an order. Your colleague wants Kafka; you think a job table in PostgreSQL is enough. Before arguing, ask: "What worries you that led to Kafka?" They may know that three more teams will soon need the same event, and nobody told you.
 
 If it turns out to be taste, such as naming or how to split a function, the author decides. Correctness, security and operating cost are worth more discussion.
 
-## 2. Agreeing on what to compare
+## 2. Compare options with criteria and data
 
 Settle the criteria first, for example latency, cost and build time. Then find data for each: a quick measurement, a small prototype, a past incident.
 
 After two rounds of comments, talk directly for 15 minutes. If you're still stuck, ask whoever owns the decision, a tech lead or architect, and write down the decision with its reasons.
 
-## 3. The team picks Kafka and you still disagree
+## 3. Disagree and commit after the decision
 
-Disagree and commit means you object clearly before the decision, then give the shared choice your full effort. You write a proper consumer, keep no secret job table as a backup, and don't reargue it in every PR.
+Disagree and commit means you object clearly before the decision, then give the shared choice your full effort. If the team picks Kafka, you write a proper consumer, keep no secret job table as a backup, and don't reargue it in every PR.
 
 Reopen it only with new data, say when the hours spent looking after the Kafka cluster each month pass what the team agreed to accept.
 

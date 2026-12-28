@@ -40,19 +40,19 @@ flowchart TD
 2. Hỏi cái gì vừa thay đổi.
 3. Cập nhật theo nhịp cố định.
 
-## 1. 14:20, đường 5xx dựng đứng
+## 1. Phút 0–5: xác nhận sự cố, chia vai
 
 Ba phút đầu dùng để xác nhận trên dashboard: bao nhiêu phần trăm request lỗi, endpoint nào, bắt đầu từ lúc nào. Lỗi thật thì tuyên bố sự cố và mở kênh chat riêng.
 
 Tiếp theo là chia vai. Một người làm incident commander (IC), lo điều phối và báo cáo, người khác debug. Ôm cả hai thì việc nào cũng dở dang.
 
-## 2. 14:10 vừa có một bản deploy
+## 2. Phút 5–10: rollback bản deploy gần đây
 
-Tới phút thứ năm thì hỏi cái gì vừa đổi: code, config, feature flag, dịch vụ phụ thuộc, lượng truy cập. Ở đây có bản deploy mười phút trước, không kèm migration, nên rollback luôn.
+Tới phút thứ năm thì hỏi cái gì vừa đổi: code, config, feature flag, dịch vụ phụ thuộc, lượng truy cập. Nếu có bản deploy mười phút trước, không kèm migration, thì rollback luôn.
 
 Có migration không tương thích ngược thì khác, bản cũ chạy trên schema mới có thể hỏng nặng hơn. Lúc đó tắt tính năng bằng feature flag hoặc sửa tiến. Còn nếu dịch vụ ngoài chết thì bật đường dự phòng và giảm tải.
 
-## 3. Rollback xong, nhìn lại metric
+## 3. Phút 10–15: kiểm metric, báo stakeholder
 
 Lệnh rollback chạy xong chưa chắc user đã hết lỗi. Xem 5xx về mức thường ngày rồi mới báo là ổn.
 

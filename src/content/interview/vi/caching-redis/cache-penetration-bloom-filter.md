@@ -41,15 +41,15 @@ flowchart TD
 2. Cache kết quả rỗng 30–60 giây.
 3. Bloom filter nói "không" mới chắc chắn.
 
-## 1. `GET /products/999999999`
+## 1. Cache kết quả rỗng, TTL ngắn
 
-Sản phẩm này không có. Redis miss, DB trả về rỗng nên code không cất gì. Gọi một nghìn lần là DB chịu một nghìn câu query.
+`GET /products/999999999` hỏi sản phẩm không có. Redis miss, DB trả về rỗng nên code không cất gì. Gọi nghìn lần là DB chịu nghìn câu query.
 
-Id âm hay sai định dạng thì trả 400 từ đầu. Id trông hợp lệ như trên thì cất một giá trị đánh dấu `"__NULL__"` với TTL 30–60 giây, lần sau Redis trả lời luôn. Nhớ xoá đánh dấu khi insert, nếu không bản ghi vừa tạo vẫn bị báo là không có.
+Id âm hay sai định dạng thì trả 400 từ đầu. Id trông hợp lệ thì cất giá trị đánh dấu `"__NULL__"` với TTL 30–60 giây, lần sau Redis trả lời luôn. Nhớ xoá đánh dấu khi insert, nếu không bản ghi vừa tạo vẫn bị báo là không có.
 
-## 2. Khi mỗi request là một id bịa khác nhau
+## 2. Bloom filter chặn id không tồn tại
 
-Đánh dấu kiểu trên chỉ làm Redis đầy key rác. Dùng Bloom filter: một mảng bit và vài hàm hash. Có bit bằng 0 là chắc chắn không có. Tất cả bằng 1 thì mới là có thể có, phải hỏi tiếp cache rồi DB.
+Nếu mỗi request một id bịa khác nhau, cách trên chỉ làm Redis đầy key rác. Dùng Bloom filter: một mảng bit và vài hàm hash. Có bit bằng 0 là chắc chắn không có. Tất cả bằng 1 thì mới là có thể có, phải hỏi tiếp cache rồi DB.
 
 Ví dụ kiểm tra username lúc đăng ký:
 
@@ -61,9 +61,9 @@ return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 
 Với sai số 1%, mỗi phần tử tốn khoảng 9,6 bit, nên 100 triệu username hết chừng 120 MB.
 
-## 3. Nhiều instance, dữ liệu thêm bớt
+## 3. Dùng RedisBloom cho nhiều instance
 
-Filter trên nằm trong một JVM. Nhiều instance thì dùng chung RedisBloom với `BF.ADD` và `BF.EXISTS`, và insert bản ghi nào cũng phải `BF.ADD` theo. Bloom filter chuẩn không xoá được phần tử, cần xoá thì dùng Cuckoo filter hoặc dựng lại định kỳ.
+Filter trên nằm trong một JVM. Nhiều instance thì dùng chung RedisBloom với `BF.ADD` và `BF.EXISTS`, và insert bản ghi nào cũng `BF.ADD` theo. Bloom filter chuẩn không xoá được phần tử, cần xoá thì dùng Cuckoo filter hoặc dựng lại định kỳ.
 
 ## Câu hỏi nối tiếp
 

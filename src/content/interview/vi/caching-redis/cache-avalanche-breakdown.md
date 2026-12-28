@@ -40,15 +40,15 @@ flowchart TD
 2. Key nóng: chỉ một request nạp lại.
 3. Cache sập: giới hạn tải xuống DB.
 
-## 1. Đúng 3:00, 10.000 key biến mất
+## 1. Cache avalanche: jitter cho TTL
 
 Lúc 2:00 một job nạp 10.000 sản phẩm vào Redis, key nào cũng để TTL một giờ. Tới 3:00 tất cả hết hạn, mọi lượt đọc sản phẩm rơi xuống DB. Đó là avalanche.
 
 Cách chữa là cộng thêm một số ngẫu nhiên (jitter) vào TTL, ví dụ 0–600 giây. Các key sẽ hết hạn rải trong mười phút, khoảng 17 key mỗi giây.
 
-## 2. Một key trang chủ, 2.000 lượt đọc mỗi giây
+## 2. Cache breakdown: chỉ một request nạp lại
 
-Key này hết hạn và nạp lại mất 300 ms. Trong lúc đó chừng 600 request cùng miss và chạy cùng một query. Đó là breakdown, hay stampede. Jitter vô ích vì chỉ có một key.
+Key trang chủ 2.000 lượt đọc/giây hết hạn, nạp lại mất 300 ms. Trong lúc đó chừng 600 request cùng miss và chạy cùng một query. Đó là breakdown, hay stampede. Jitter vô ích vì chỉ có một key.
 
 Cho đúng một request nạp lại, số còn lại chờ hoặc nhận bản cũ:
 
@@ -60,7 +60,7 @@ Trong một JVM, Caffeine `LoadingCache` đã tự gộp các lần nạp cùng 
 
 Còn hỏi key không có cả trong DB là [penetration](https://steelreed.com/interview/caching-redis/cache-penetration-bloom-filter/), chữa bằng cache giá trị rỗng hoặc Bloom filter.
 
-## 3. Redis sập giữa giờ cao điểm
+## 3. Redis sập: timeout và circuit breaker
 
 Dồn hết request sang DB thì DB sập theo. Đặt timeout ngắn và circuit breaker để thread không treo, rồi giới hạn số request được xuống DB. Ưu tiên luồng như thanh toán, chức năng phụ thì trả bản cũ hoặc giá trị mặc định.
 
@@ -68,4 +68,4 @@ Dồn hết request sang DB thì DB sập theo. Đặt timeout ngắn và circui
 
 - **Sau deploy cache trống thì sao?** Nạp trước các key nóng nhất rồi tăng tải dần.
 - **Lock hết hạn trước khi nạp xong?** Request khác sẽ nạp trùng. Đặt `PX` dài hơn thời gian nạp.
-- **Bẫy:** Thêm replica Redis để chống avalanche. Key hết hạn thì replica cũng mất key đó, DB vẫn lãnh đủ.
+- **Bẫy:** Thêm replica Redis để chống avalanche. Key hết hạn thì replica cũng mất key đó, DB vẫn chịu hết tải.

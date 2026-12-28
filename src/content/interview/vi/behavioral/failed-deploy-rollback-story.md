@@ -41,7 +41,7 @@ flowchart TD
 2. Rollback trước, tìm nguyên nhân sau.
 3. Một thay đổi cụ thể để không lặp lại.
 
-## 1. API trả 500 ngay sau khi lên bản mới
+## 1. Câu trả lời mẫu: rollback với blue-green
 
 Câu mẫu, còn chuyện thì phải là của bạn:
 
@@ -49,11 +49,11 @@ Câu mẫu, còn chuyện thì phải là của bạn:
 
 STAR là bối cảnh, nhiệm vụ, hành động, kết quả. Không cần đọc tên từng phần.
 
-## 2. Chọn lần hỏng mà bạn có mặt
+## 2. Chọn lần hỏng bạn trực tiếp xử lý
 
-Lấy lần có ảnh hưởng thật, như trang báo lỗi hay user không đăng nhập được. Người phỏng vấn sẽ hỏi tiếp ai thấy lỗi trước, bạn gõ lệnh gì, sao biết đã ổn. Chuyện nghe kể lại thì tới đây hết lời. Nhớ cả số phút rollback.
+Lấy lần có ảnh hưởng thật, như trang báo lỗi hay user không đăng nhập được. Người phỏng vấn sẽ hỏi tiếp ai thấy lỗi trước, bạn gõ lệnh gì, sao biết đã ổn. Chuyện nghe kể lại thì bạn không trả lời được. Nhớ cả số phút rollback.
 
-## 3. Việc đã làm để lỗi không quay lại
+## 3. Sửa quy trình để lỗi không lặp lại
 
 Kể một bước máy tự chạy, "lần sau cẩn thận hơn" không tính.
 

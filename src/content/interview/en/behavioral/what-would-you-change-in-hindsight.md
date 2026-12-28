@@ -39,13 +39,13 @@ flowchart TD
 2. New facts are what change the choice.
 3. The new approach has a cost too.
 
-## 1. Kafka in a one-person project
+## 1. Pick one concrete decision, such as using Kafka
 
-MiniWallet split payment and notification over Kafka quite early, because its author wanted to learn event-driven design. The price showed up later: tests ran slowly and bugs were hard to debug.
+MiniWallet, a one-person project, split payment and notification over Kafka quite early, because its author wanted to learn event-driven design. The price showed up later: tests ran slowly and bugs were hard to debug.
 
 A decision like that is worth telling because it left consequences you can point to. "I'd rewrite it in a newer framework" only says what you like.
 
-## 2. Name the price of the new way too
+## 2. State the downsides of the new approach too
 
 A sample with MiniWallet:
 

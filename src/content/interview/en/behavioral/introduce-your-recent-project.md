@@ -39,13 +39,13 @@ flowchart TD
 2. Your work, separated from the team's.
 3. One number as evidence.
 
-## 1. A sample with MiniWallet
+## 1. A sample answer with MiniWallet
 
 > My most recent project is MiniWallet, an e-wallet: users open a wallet, top up through a payment gateway and send money to each other. It's a pet project I built alone with Java 25, Spring Boot 4, PostgreSQL, Redis and Kafka. Where I went deepest is correct transfers under concurrency: wallet row locks, an Idempotency-Key and an outbox. The acceptance tests run 40 concurrent transfers with no balance drift.
 
 Notice that the first sentence names no technology. Once the interviewer has heard it, locking a wallet row makes sense.
 
-## 2. Splitting 75 seconds into four parts
+## 2. Split a 75-second answer into four parts
 
 1. What and for whom: 10 seconds, one business sentence.
 2. Architecture: 20 seconds, the main blocks, the DB, the queue.
@@ -54,7 +54,7 @@ Notice that the first sentence names no technology. Once the interviewer has hea
 
 After part four, really stop and let the interviewer pick where to dig. If you can't explain something, leave it out.
 
-## 3. Where answers fall short
+## 3. Common mistakes when introducing a project
 
 Start from your first day on the project and two minutes later the listener still doesn't know what the app does. On a company project, saying "we built" all the way through hides which part was yours.
 

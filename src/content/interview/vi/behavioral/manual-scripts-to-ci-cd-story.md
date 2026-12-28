@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Kể theo STAR: script tay gây chuyện gì, chuyển từng môi trường ra sao, kết quả đo được là gì.
+Kể theo STAR: script tay gây ra vấn đề gì, chuyển từng môi trường ra sao, kết quả đo được là gì.
 
 ```mermaid
 flowchart TD
@@ -41,13 +41,13 @@ flowchart TD
 2. Chuyển từng môi trường, có đường lui.
 3. Kết quả đo được và bài học.
 
-## 1. Người giữ script nghỉ phép đúng hôm cần deploy
+## 1. Vấn đề của deploy bằng script tay
 
-Production có lỗi phải vá gấp, mà script chỉ chạy được trên laptop của người đó, với đúng phiên bản công cụ cài ở đấy. Người khác mượn về chạy, quên một bước là hỏng. Cũng không ai chắc production đang ở commit nào.
+Production có lỗi gấp đúng hôm người giữ script nghỉ phép, mà script chỉ chạy được trên laptop của họ, đúng phiên bản công cụ ở đấy. Người khác mượn chạy, quên một bước là hỏng. Không ai chắc production đang ở commit nào.
 
 Mở bằng một chuyện cụ thể cỡ đó của team bạn.
 
-## 2. Dev trước, production sau cùng
+## 2. Chuyển từng môi trường sang CI/CD
 
 Bê nguyên script cũ vào pipeline và chỉ chạy cho dev. Cách cũ vẫn giữ song song, pipeline trục trặc thì quay về được ngay. Dev ổn rồi tới UAT, sau cùng mới tới production, có nút duyệt tay.
 
@@ -61,4 +61,4 @@ Muốn team theo thì nhắc lại một lần deploy hỏng và số giờ đã
 
 - **Có ai phản đối không?** Có; tôi giữ script cũ làm đường lui đến khi pipeline chạy ổn nhiều lần.
 - **Secret để đâu?** Trong biến bí mật của CI, không ở repo hay trên laptop.
-- **Bẫy:** Sa vào YAML với runner mà quên nói trước đó khổ thế nào. Người nghe sẽ không thấy việc này đáng làm.
+- **Bẫy:** Sa vào YAML với runner mà quên nói cách cũ gây ra vấn đề gì. Người nghe sẽ không thấy việc này đáng làm.

@@ -41,19 +41,19 @@ flowchart TD
 2. Move one environment at a time, with a way back.
 3. A measured result and a lesson.
 
-## 1. The script's owner is on leave when you need to deploy
+## 1. Describe the problem with manual deploy scripts
 
-Production needs an urgent fix, but the script only runs on that person's laptop, with the tool versions installed there. Someone else borrows it, misses one step and it breaks. Nobody is sure which commit production is on either, because the script leaves no history.
+Production needs an urgent fix while the script's owner is on leave, and the script only runs on that person's laptop, with the tool versions installed there. Someone else borrows it, misses one step and it breaks. Nobody is sure which commit production is on either, because the script leaves no history.
 
 Open your story with a problem that concrete, taken from your own team.
 
-## 2. Dev first, production last
+## 2. Move to CI/CD one environment at a time
 
 Move the old script into a pipeline as it is and run it for dev only. Keep the old way alongside, so you can go back the moment the pipeline misbehaves. Once dev is steady, do UAT, and leave production for last, behind a manual approval.
 
 To get the team on board, bring up one failed deploy and the hours it cost. That persuades better than presenting a new tool.
 
-## 3. A sample answer
+## 3. A sample answer using STAR
 
 > The project had dev, UAT and production on VPSs, deployed by a script from a laptop, and I was asked to make deploys repeatable. I moved the script into GitHub Actions for dev, ran it alongside the old way for a week, then did UAT. Production got a manual approval and images tagged by commit. After that anyone on the team could deploy, and rollback meant rerunning the previous version. On the next project I shipped 60+ releases through GitLab CI to AWS.
 

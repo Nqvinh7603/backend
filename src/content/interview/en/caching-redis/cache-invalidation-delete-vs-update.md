@@ -39,17 +39,17 @@ flowchart TD
 2. Write the DB, commit, then delete.
 3. The TTL is the final safety net.
 
-## 1. The DB says 130, the cache says 120
+## 1. Why delete the key instead of updating it
 
 Admin A changes a price from 100 to 120, and right after that admin B changes it to 130. Each one writes the DB, then `SET`s the new price in Redis. A's command is slow on the network and lands after B's. The DB holds 130, the cache holds 120, and it stays wrong until the TTL ends.
 
 Each `SET` is still atomic; nothing guarantees which one arrives first. Switch both to `DEL` and either order just deletes the key, so the next read loads 130 from the DB.
 
-## 2. What breaks if you delete before writing the DB?
+## 2. What breaks if you delete the cache first?
 
 The writer deletes the key while its transaction is still running. A reader comes in, finds the cache empty and reads the DB. Nothing is committed yet, so it gets the old price and puts it back in the cache. Once the writer commits, nobody deletes that key again. The gap lasts from the delete to the commit, so long transactions get caught more often.
 
-## 3. Hooking the delete to the commit
+## 3. Delete after commit with `@TransactionalEventListener`
 
 In Spring, publish an event when the product changes and let a listener run after the commit:
 

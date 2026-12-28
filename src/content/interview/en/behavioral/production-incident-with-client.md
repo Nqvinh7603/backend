@@ -41,7 +41,7 @@ flowchart TD
 2. Updates on time, from one contact.
 3. Close with a report that has actions.
 
-## 1. The 10:05 message
+## 1. Tell the client early, even without a cause
 
 The client's site has been unreachable since 10:00. Five minutes in, the team has narrowed it to the server but doesn't know why yet. That is already enough to write:
 
@@ -49,17 +49,17 @@ The client's site has been unreachable since 10:00. Five minutes in, the team ha
 
 After reading it, the client knows what to tell their own boss and when to expect news. The internal technical handling is in [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
 
-## 2. It's 10:30 and still not fixed
+## 2. Send updates at the promised time
 
-Write at 10:30 anyway, even if all you can say is that the rollback is done, the site isn't back, and the next update is at 11:00. Miss one promised update and the client starts calling the people doing the repair.
+Still not fixed at 10:30? Write anyway, even if all you can say is that the rollback is done, the site isn't back, and the next update is at 11:00. Miss one promised update and the client starts calling the people doing the repair.
 
-## 3. The report you send the next day
+## 3. Send an incident report the next day
 
 One page will do: a timeline from detection to recovery, the cause in plain words, and prevention work with an owner and a date for each item.
 
-## 4. Telling it in the interview
+## 4. A sample answer
 
-Pick an incident you were really part of and follow this outline:
+Pick an incident you were really part of:
 
 > "The client's site went down during business hours and I was their technical contact. Within minutes I told them the impact and when they'd hear from me next. A colleague restored the service while I kept the updates going. It was back that morning; the next day I sent a report, and the client agreed to add early alerts."
 

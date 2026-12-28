@@ -41,7 +41,7 @@ flowchart TD
 2. Không comment nào bị bỏ lặng.
 3. Lỗi lặp lại thì đưa vào checklist.
 
-## 1. Đọc hết 15 comment rồi mới sửa
+## 1. Đọc hết rồi sửa lỗi nặng trước
 
 Comment thứ 2 xin đổi tên biến. Comment thứ 9 chỉ ra câu query thiếu điều kiện lọc theo khách hàng, tức là người này xem được đơn của người kia. Sửa lần lượt từ trên xuống thì cái nặng nhất lại nằm chờ.
 
@@ -49,7 +49,7 @@ Vậy nên đọc một lượt, làm bug, lỗ hổng bảo mật và test thi�
 
 Mỗi nhóm sửa đẩy thành commit riêng, rồi trả lời "đã sửa ở `a1b2c3`".
 
-## 2. Reviewer muốn trả `null`, bạn muốn ném exception
+## 2. Nêu bằng chứng khi không đồng ý
 
 Đừng chỉ viết "em thấy cách này ổn hơn". Đưa ra thứ kiểm tra được, rồi hỏi điều họ đang lo:
 

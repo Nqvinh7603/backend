@@ -39,23 +39,23 @@ flowchart TD
 2. What you owned, all the way to deploy.
 3. Name what wasn't yours.
 
-## 1. "We built the backend for a wallet app"
+## 1. Separate your work from the team's
 
-You aren't in that sentence yet. Try again:
+"We built the backend for a wallet app" doesn't say which part was yours. Try again:
 
 > "I was a backend developer on a team of 5, two of us on the backend. I owned the transfer module, from table design to deploy. The other backend developer built top-ups; I only reviewed that part."
 
 "Owned" here means you decided how it works and you get the call when it breaks. If you only reviewed something or fixed a few bugs, say you contributed.
 
-## 2. A project you built alone
+## 2. Describe a project you built alone
 
 Just say so, add how you checked yourself, such as tests and CI, then pick the one or two places where you went deepest:
 
 > "I built MiniWallet alone and went deepest in two places. One is the transfer flow: I designed the tables, locked wallet rows in id order and wrote a test with 40 concurrent transfers. The other is receiving IPNs from the payment gateway over Kafka, handling duplicate and late ones. For JWT I leaned heavily on the Spring Security docs; I didn't design that myself."
 
-## 3. Getting ready for "why lock in id order?"
+## 3. Prepare to explain one technical decision
 
-Someone who built it can answer: A pays B while B pays A, each side locks its own wallet first, and the two wait on each other in a deadlock. Lock by id and both start from the same wallet.
+Take the question "why lock in id order?" Someone who built it can answer: A pays B while B pays A, each side locks its own wallet first, and the two wait on each other in a deadlock. Lock by id and both start from the same wallet.
 
 For every part you call yours, have one decision like this ready.
 

@@ -41,23 +41,23 @@ flowchart TD
 2. Lần theo một request thật.
 3. Bug nhỏ đi hết quy trình.
 
-## 1. Ngày đầu, app chưa chạy được trên máy
+## 1. Xem sơ đồ hệ thống, chạy app local
 
 Clone repo, làm đúng README mà app vẫn tắt vì thiếu một biến môi trường không ai ghi. Chép lại lỗi và cách vượt qua cho người vào sau.
 
 Trước đó nhớ xin sơ đồ hệ thống: có service nào, DB nào, ai phụ trách phần gì.
 
-## 2. Đi theo một đơn hàng
+## 2. Lần theo một request bằng debugger
 
 Đặt breakpoint ở controller nhận lệnh "đặt hàng", rồi bước qua service xuống tới DB, vừa đi vừa nhìn log.
 
 Chỗ nào không rõ code phải trả về gì thì đọc test. Chỗ nào viết lạ thì `git blame` để tìm lý do. Tự thử 30 phút vẫn kẹt thì hỏi, kèm những gì đã thử.
 
-## 3. Bug đầu tiên lên production
+## 3. Sửa bug nhỏ tới khi lên production
 
 Chọn bug nhỏ, viết test, rồi đi đủ review, CI và deploy. Qua đó bạn biết ai duyệt PR, CI kiểm gì và code lên production thế nào.
 
-## 4. Ghép lại thành câu trả lời
+## 4. Câu trả lời mẫu
 
 Khung mẫu, thay bằng việc và con số của bạn:
 

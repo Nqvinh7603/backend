@@ -40,7 +40,7 @@ flowchart TD
 2. Soi rủi ro test bỏ sót.
 3. Comment kèm tác động.
 
-## 1. Đoạn trừ kho mà test vẫn xanh
+## 1. Lỗi concurrency và các rủi ro test bỏ sót
 
 ```java
 Product p = repo.findById(id).orElseThrow();
@@ -63,7 +63,7 @@ Mấy chỗ khác test cũng hay bỏ sót:
 
 Mô tả và test cho biết PR định làm gì. Hướng thiết kế sai thì dừng lại bàn ngay, vì 20 comment về tên biến cho một PR sắp phải làm lại là phí công cả hai người. Hướng ổn rồi mới đọc từng dòng.
 
-## 3. Comment cho đoạn trừ kho
+## 3. Viết comment nêu vấn đề, tác động, đề xuất
 
 > Hai request cùng lúc đều thấy còn hàng, shop sẽ bán quá số đang có. Dùng `UPDATE ... SET stock = stock - ? WHERE id = ? AND stock >= ?` được không?
 

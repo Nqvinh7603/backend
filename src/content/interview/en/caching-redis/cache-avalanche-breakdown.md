@@ -40,15 +40,15 @@ flowchart TD
 2. Hot key: only one request reloads it.
 3. Cache down: cap the load sent to the DB.
 
-## 1. At 3:00 sharp, 10,000 keys vanish
+## 1. Cache avalanche: add jitter to the TTL
 
 At 2:00 a job loads 10,000 products into Redis, each with a one-hour TTL. At 3:00 they all expire together and every product read falls through to the DB. That is an avalanche.
 
 The fix is to add a random amount (jitter) to the TTL, say 0–600 seconds. The keys then expire over ten minutes, about 17 per second on average.
 
-## 2. One homepage key, 2,000 reads a second
+## 2. Cache breakdown: let one request reload
 
-This key expires, and reloading it takes 300 ms. In that time about 600 requests miss and run the same query. That is a breakdown, also called a stampede. Jitter can't help, because there is only one key.
+A homepage key with 2,000 reads a second expires, and reloading it takes 300 ms. In that time about 600 requests miss and run the same query. That is a breakdown, also called a stampede. Jitter can't help, because there is only one key.
 
 Let exactly one request reload it while the rest wait or get the old copy:
 
@@ -60,9 +60,9 @@ Inside one JVM, Caffeine `LoadingCache` already merges loads of the same key. To
 
 Don't mix this up with [penetration](https://steelreed.com/en/interview/caching-redis/cache-penetration-bloom-filter/), where people ask for keys that aren't in the DB either. Caching empty values and Bloom filters are for that problem.
 
-## 3. Redis goes down at peak time
+## 3. Redis down: use timeouts and a circuit breaker
 
-Let every request switch to the DB and the DB goes down too. Use short timeouts and a circuit breaker so threads don't hang, then cap how many requests may reach the DB. Keep that capacity for key flows such as payments. Minor features get old data or a default value.
+If Redis fails at peak time and every request switches to the DB, the DB goes down too. Use short timeouts and a circuit breaker so threads don't hang, then cap how many requests may reach the DB. Keep that capacity for key flows such as payments. Minor features get old data or a default value.
 
 ## Follow-up questions
 

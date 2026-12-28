@@ -41,19 +41,19 @@ flowchart TD
 2. Narrow down by experiment.
 3. End with preventing recurrence.
 
-## 1. 0.5% of orders are charged twice
+## 1. A sample answer: orders charged twice
 
 A sample that follows STAR (situation, task, action, result):
 
 > About 0.5% of orders were charged twice, only at peak hours. I owned the payment flow, so I had to stop the losses first, by turning off automatic retries. The logs showed two requests with the same `orderId` for every bad order, the second arriving just as the first timed out. I wrote a test with a fake payment gateway that answered slower than the timeout, and there it was: the client assumed a failure and resent, and with no idempotency key the server charged again. With a key and a unique constraint in place, duplicates dropped to 0.
 
-## 2. From "peak hours" to the timeout
+## 2. Narrow down the cause with logs and tests
 
 The interviewer listens hardest to the middle. A bug that only shows under load hints at slowness. The logs narrow it to requests that were resent. The fake gateway confirms it, because the bug appears with the delay on and goes away with it off.
 
 Each step has a fact that leads to the next. If this part of your story is "I tried many things and it went away", choose another bug.
 
-## 3. At zero duplicates, there is still work
+## 3. Prevent recurrence with a test and an alert
 
 Turn retries back on, now safe because of the key. Keep the reproducing test in the suite, so CI goes red if someone drops the key. Add an alert for any `orderId` with two charges.
 

@@ -39,17 +39,17 @@ flowchart TD
 2. Ghi DB, commit rồi mới xoá.
 3. TTL là lưới an toàn cuối cùng.
 
-## 1. DB ghi 130 mà cache giữ 120
+## 1. Vì sao nên xoá key thay vì cập nhật
 
 Admin A sửa giá từ 100 lên 120, ngay sau đó admin B sửa lên 130. Mỗi bên ghi DB xong thì `SET` giá mới vào Redis. Lệnh của A bị chậm trên mạng nên tới sau lệnh của B. DB đang là 130, cache lại là 120, và sai như vậy tới hết TTL.
 
 Từng lệnh `SET` vẫn atomic, nhưng thứ tự tới thì không ai bảo đảm. Đổi cả hai sang `DEL` thì tới trước hay sau cũng chỉ là xoá, và lần đọc kế tiếp nạp 130 từ DB.
 
-## 2. Xoá trước rồi mới ghi DB thì hỏng ở đâu?
+## 2. Xoá cache trước khi ghi DB sai ở đâu?
 
 Writer xoá key, transaction còn đang chạy. Một reader vào, thấy cache trống nên đọc DB, và vì chưa commit nên nhận giá cũ rồi cất lại vào cache. Writer commit xong thì không còn ai xoá key đó nữa. Transaction càng lâu càng dễ dính.
 
-## 3. Gắn lệnh xoá vào sau commit
+## 3. Xoá cache sau commit với `@TransactionalEventListener`
 
 Trong Spring, phát một event khi sửa sản phẩm và để listener chạy sau commit:
 

@@ -39,13 +39,13 @@ flowchart TD
 2. Dữ kiện mới làm đổi lựa chọn.
 3. Cách làm mới cũng có giá.
 
-## 1. Kafka trong một dự án một người
+## 1. Chọn một quyết định cụ thể
 
 MiniWallet tách payment và notification qua Kafka từ khá sớm, vì người làm muốn học event-driven. Về sau mới thấy giá phải trả: test chạy chậm, lỗi khó debug.
 
 Quyết định như vậy đáng đem ra kể, vì nó để lại hậu quả chỉ ra được. Còn "em sẽ viết lại bằng framework mới" chỉ cho biết bạn thích gì.
 
-## 2. Nói cả cái giá của cách mới
+## 2. Nêu nhược điểm của cách mới
 
 Câu mẫu với MiniWallet:
 
