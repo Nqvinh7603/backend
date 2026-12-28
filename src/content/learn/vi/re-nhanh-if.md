@@ -4,11 +4,11 @@ goal: Cho chương trình chọn làm việc này hay việc kia, tuỳ vào d�
 minutes: 15
 ---
 
-Tới giờ, chương trình nào bạn viết cũng chạy hết mọi dòng, từ trên xuống dưới. Thêm vào sổ chi tiêu một dòng "Hôm nay tiêu quá mức" thì ngày nào nó cũng hiện, kể cả hôm cả ngày chỉ uống một ly trà đá. Dòng đó phải có lúc bị bỏ qua.
+Tới giờ, chương trình nào bạn viết cũng chạy hết mọi dòng, từ trên xuống dưới. Thêm vào sổ chi tiêu một dòng in ra "Hôm nay tiêu quá mức" thì ngày nào nó cũng hiện, kể cả hôm bạn chỉ mua một ly trà đá. Câu lệnh `if` cho chương trình bỏ qua dòng đó khi bạn chưa tiêu quá mức.
 
-## Chỉ nhắc khi tiêu quá 200.000
+## Viết điều kiện với if và else
 
-Mức mỗi ngày là 200.000 đồng, hôm nay người dùng gõ `250000`:
+Mức chi tối đa mỗi ngày là 200.000 đồng, hôm nay người dùng gõ `250000`:
 
 ```java run stdin="250000"
 void main() {
@@ -29,11 +29,11 @@ Vượt mức 50000 đồng
 Đã ghi sổ
 ```
 
-Trong ngoặc tròn sau `if` là một câu hỏi có hai đáp án, đúng hoặc sai. Nó gọi là điều kiện (condition). Tính `spent > limit` cũng giống tính `2 + 3`, chỉ khác là kết quả thuộc kiểu `boolean`. Ra `true` thì máy chạy đoạn trong cặp `{ }` đầu tiên. Ra `false` thì nó nhảy qua đoạn đó và chạy đoạn của `else`, nghĩa là "nếu không thì". Không có gì để làm khi sai thì bỏ luôn `else`.
+Trong ngoặc tròn sau `if` là điều kiện (condition), một phép tính cho kết quả đúng hoặc sai. Tính `spent > limit` cũng giống tính `2 + 3`, chỉ khác là kết quả thuộc kiểu `boolean`. Ra `true` thì máy chạy đoạn trong cặp `{ }` đầu tiên. Ra `false` thì nó nhảy qua đoạn đó và chạy đoạn của `else`, nghĩa là "nếu không thì". Nếu không cần làm gì khi điều kiện sai thì không cần viết `else`.
 
 Dòng "Đã ghi sổ" nằm ngoài cả hai cặp ngoặc, nên ngày nào cũng hiện.
 
-Muốn hỏi nhỏ hơn thì viết `<`, lớn hơn hoặc bằng là `>=`, nhỏ hơn hoặc bằng là `<=`, khác nhau là `!=`. Hỏi bằng nhau phải viết hai dấu, `==`, vì một dấu đã dành cho việc gán. Viết thiếu một dấu là máy nhắc ngay:
+Các phép so sánh khác: nhỏ hơn là `<`, lớn hơn hoặc bằng là `>=`, nhỏ hơn hoặc bằng là `<=`, khác nhau là `!=`. So sánh bằng phải viết hai dấu, `==`, vì một dấu `=` đã dùng để gán giá trị. Viết thiếu một dấu thì trình biên dịch báo lỗi ngay:
 
 ```java fails
 void main() {
@@ -48,11 +48,11 @@ void main() {
 error: incompatible types: int cannot be converted to boolean
 ```
 
-`age = 18` cất số 18 vào `age`, và thứ đưa cho `if` là số 18 chứ không còn là đúng hay sai. Những dấu này dùng cho số. So hai `String` phải làm cách khác, đợi tới bài về chuỗi.
+`age = 18` cất số 18 vào `age`, và thứ đưa cho `if` là số 18 chứ không còn là đúng hay sai. Ở bài này bạn dùng các dấu trên cho số. So sánh hai `String` phải làm cách khác, bài về chuỗi sẽ nói.
 
-## Tiêu 50.000 mà vẫn bị nhắc
+## Tránh dấu chấm phẩy ngay sau if
 
-Lỗi trước máy báo, lỗi này thì không:
+Lỗi trước được trình biên dịch báo, còn lỗi này thì không:
 
 ```java run
 void main() {
@@ -67,11 +67,11 @@ void main() {
 Vượt mức
 ```
 
-50.000 đâu có quá mức. Thủ phạm là dấu `;` sau ngoặc tròn. Nó kết thúc câu lệnh `if` ngay tại đó, thành ra "nếu lố thì không làm gì". Đoạn trong ngoặc nhọn đứng riêng một mình và lúc nào cũng chạy. Tập thói quen viết `{` liền sau `)` thì khó lọt dấu này vào.
+50.000 chưa quá mức mà vẫn bị báo. Nguyên nhân là dấu `;` sau ngoặc tròn. Nó kết thúc câu lệnh `if` ngay tại đó, nên `if` này nghĩa là "nếu vượt mức thì không làm gì". Đoạn trong ngoặc nhọn không còn thuộc về `if` nên lúc nào cũng chạy. Tập thói quen viết `{` liền sau `)` để tránh lỗi này.
 
-## Phí gửi xe có ba mức
+## Xét nhiều trường hợp với else if
 
-Bãi xe thu 5.000 nếu gửi tới 2 giờ, 10.000 nếu tới 6 giờ, lâu hơn thì 20.000. Ba trường hợp thì nối thêm `else if`. Khách này gửi 5 giờ, bấm từng dòng xem máy ghé những đâu:
+Bãi xe thu 5.000 nếu gửi tới 2 giờ, 10.000 nếu tới 6 giờ, lâu hơn thì 20.000. Có ba trường hợp thì viết thêm `else if`. Khách này gửi 5 giờ, bấm chạy từng dòng để xem máy chạy qua những dòng nào:
 
 ```java trace stdin="5"
 void main() {
@@ -92,11 +92,11 @@ void main() {
 Phí: 10000
 ```
 
-Máy hỏi từ trên xuống và dừng ở câu đúng đầu tiên. Câu thứ hai chỉ cần `hours <= 6`, vì đã xuống được tới đó thì chắc chắn hơn 2 giờ rồi.
+Máy xét các điều kiện từ trên xuống và dừng ở điều kiện đúng đầu tiên. Điều kiện thứ hai chỉ cần `hours <= 6`, vì máy chỉ xét tới đó khi điều kiện đầu đã sai, tức là gửi hơn 2 giờ.
 
-`int fee;` mới đặt tên, chưa cho giá trị. Phải tạo nó ở ngoài, vì biến tạo trong một cặp `{ }` thì ra khỏi cặp đó là mất.
+`int fee;` tạo biến `fee` mà chưa cho giá trị. Phải tạo nó ở ngoài, vì biến tạo trong một cặp `{ }` chỉ dùng được bên trong cặp đó.
 
-Dừng ở câu đúng đầu tiên cũng có mặt trái. Điểm 9 đáng lẽ phải là "Giỏi":
+Vì máy dừng ở điều kiện đúng đầu tiên, xếp sai thứ tự sẽ cho kết quả sai. Điểm 9 đáng lẽ phải là "Giỏi":
 
 ```java run
 void main() {
@@ -113,15 +113,15 @@ void main() {
 Đạt
 ```
 
-9 lớn hơn 5 nên máy dừng luôn ở câu đầu, không bao giờ hỏi tới 8. Câu nào hẹp hơn thì đặt lên trước.
+9 lớn hơn 5 nên máy dừng luôn ở điều kiện đầu, không xét tới `score >= 8`. Điều kiện nào khó đạt hơn thì đặt lên trước.
 
-## Hỏi hai điều trong một câu
+## Kết hợp điều kiện với &&, || và !
 
-Quán tuyển người từ 18 tới 60 tuổi. Toán viết 18 ≤ tuổi ≤ 60, còn Java bắt hỏi hai lần rồi nối lại: `age >= 18 && age <= 60`. Dấu `&&` đọc là "và", hai bên cùng đúng thì cả câu mới đúng.
+Quán tuyển người từ 18 tới 60 tuổi. Toán viết 18 ≤ tuổi ≤ 60, còn Java phải viết hai phép so sánh rồi nối lại: `age >= 18 && age <= 60`. Dấu `&&` đọc là "và", hai bên cùng đúng thì cả điều kiện mới đúng.
 
-`||` đọc là "hoặc", một bên đúng là đủ: `age < 6 || age >= 60`. Dấu `!` lật ngược câu trả lời, `!paidInCash` đúng khi `paidInCash` là `false`. Máy làm phép tính số trước, rồi so sánh, sau cùng mới tới `&&` và `||`. Dùng cả hai dấu đó trong một câu thì thêm ngoặc tròn cho người đọc sau này khỏi đoán.
+`||` đọc là "hoặc", một bên đúng là đủ: `age < 6 || age >= 60`. Dấu `!` đổi đúng thành sai và sai thành đúng, nên `!paidInCash` đúng khi `paidInCash` là `false`. Máy làm phép tính số trước, rồi so sánh, sau đó tới `&&`, cuối cùng là `||`. Dùng cả `&&` và `||` trong một điều kiện thì nên thêm ngoặc tròn để người đọc thấy rõ thứ tự.
 
-`&&` có một nết hay: bên trái đã sai thì nó khỏi tính bên phải. Nhờ vậy `people != 0 && total / people > 100_000` không bao giờ chia cho 0, cái lỗi làm chương trình dừng ở bài trước.
+Với `&&`, khi bên trái đã sai thì máy không tính bên phải nữa. Nhờ vậy `people != 0 && total / people > 100_000` không bao giờ chia cho 0, lỗi đã làm chương trình dừng ở bài trước.
 
 ## Tự làm
 
@@ -130,11 +130,11 @@ Tính giá vé xe theo tuổi của khách. Có ba mức giá, hãy để ý nh�
 ## Tự kiểm tra
 
 ::::deep[Ở ví dụ phí gửi xe, đổi `else if` thành một `if` riêng rồi gửi 1 giờ. Phí ra bao nhiêu?]
-Ra 10000. `if` đầu cho 5000. `if` sau là câu hỏi riêng nên vẫn được hỏi, `1 <= 6` cũng đúng, và `fee` bị ghi đè.
+Ra 10000. `if` đầu cho 5000. `if` sau là câu lệnh riêng nên vẫn được xét, `1 <= 6` cũng đúng, và `fee` bị ghi đè.
 ::::
 
 ::::deep[Vì sao nên thử chương trình với đúng những số ở ranh giới, như 2 và 6?]
-Vì `<` và `<=` chỉ cho kết quả khác nhau ở đúng số đó. Thử với 1, 4 và 9 thì viết nhầm dấu nào cũng vẫn thấy đúng.
+Vì `<` và `<=` chỉ cho kết quả khác nhau ở đúng số đó. Nếu chỉ thử với 1, 4 và 9 thì dù viết nhầm `<=` thành `<`, kết quả vẫn đúng và bạn không phát hiện ra lỗi.
 ::::
 
 ::::deep[Trẻ dưới 6 tuổi hoặc người từ 60 tuổi được miễn vé. Dùng `&&` thay cho `||` thì sao?]

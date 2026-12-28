@@ -4,11 +4,11 @@ goal: Link expenses to categories, and notice when one request sends too many SQ
 minutes: 45
 ---
 
-In stage 3, an expense pointed to its category through the foreign key `category_id`. Now the API needs categories too. This part goes quickly and works the first time. The trouble is in the log: listing 4 expenses sends 4 SQL statements to the database, and the number grows with the data.
+In stage 3, an expense pointed to its category through the foreign key `category_id`. Now the API has to return the category of each expense too. This part goes quickly and gives the right result the first time. The problem shows only in the log: listing 4 expenses sends 4 SQL statements to the database, and the number grows with the number of categories.
 
-Let us do it the natural way first, then count.
+We will write it the simplest way first, then count the SQL statements and fix it.
 
-## Add categories
+## Create the category table and API
 
 Create `V2__create_category.sql` next to `V1`. PostgreSQL does not create an index for a foreign key by itself, so we add one to find expenses by category quickly:
 
@@ -24,7 +24,7 @@ alter table expense add column category_id bigint references category (id);
 create index expense_category_id_idx on expense (category_id);
 ```
 
-The package `category` has the three layers you know:
+The package `category` has the three layers you know, controller, service and repository, plus an entity and two DTOs:
 
 ```java file="src/main/java/com/example/expenses/category/Category.java"
 package com.example.expenses.category;
@@ -177,11 +177,11 @@ Add two methods to `ApiExceptionHandler`:
     }
 ```
 
-`409 Conflict` means the request is well formed but clashes with existing data. The second method covers the case where the database itself refuses, for example over a foreign key; in a log message, `{}` is replaced by the value that follows. Two requests at the same moment can still both get past `existsByName`. The lesson Everyone sees only their own data stops that with a `unique` constraint.
+`409 Conflict` means the request is well formed but clashes with existing data. The second method covers the case where the database itself refuses, for example over a foreign key; in a log message, `{}` is replaced by the value that follows. Two requests at the same moment can still both get past the `existsByName` check and create two categories with the same name. The lesson Everyone sees only their own data stops that with a `unique` constraint.
 
-## Link an expense to its category
+## Link Expense to Category with @ManyToOne
 
-In the table, an expense holds a number, `category_id`. In Java, it holds a reference to a `Category` object. `@ManyToOne`, many expenses to one category, tells Hibernate to translate between the two. In `Expense`, add the field and its getter, and change the constructor and `update`:
+In the table, an expense holds a number, `category_id`. In Java, it holds a reference to a `Category` object. The annotation `@ManyToOne` (many expenses to one category) tells Hibernate to convert between that number and that object. In `Expense`, add the field and its getter, and change the constructor and `update`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     // null means "not in any category yet"
@@ -319,7 +319,7 @@ Content-Type: application/json
 {"spentOn": "2026-12-24", "note": "Bun cha", "amount": 50000, "categoryId": 1}
 ```
 
-## Count the SQL
+## Count the SQL in the log to detect N+1
 
 Send `GET http://localhost:8080/api/expenses`. The answer is right, and the log has four statements:
 
@@ -330,13 +330,13 @@ select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 ```
 
-The first asks only the table `expense`, so Hibernate gets back the `category_id` numbers. By default `@ManyToOne` is EAGER, meaning the linked object must be there at once, so Hibernate goes and asks for the categories one at a time. The pho and the bun cha share a category, and during one conversation with the database (a session) Hibernate remembers what it has read, so there are only three extra. With 50 categories there would be 50 extra.
+The first asks only the table `expense`, so Hibernate gets back the `category_id` numbers. By default `@ManyToOne` is EAGER, meaning the category object must be loaded together with the expense, so Hibernate sends one more statement for each category. The pho and the bun cha share a category, and during one unit of work with the database (a session) Hibernate remembers what it has read, so there are only three extra. With 50 categories there would be 50 extra.
 
-One statement for a list that drags along N more for the things linked to it is called N+1. It is like shopping for four items and going home after each one. On your machine it is over in a blink and nothing complains, so whenever you write an endpoint that returns a list, count the `org.hibernate.SQL` lines.
+When one statement for a list causes N more statements for related data, the problem is called N+1. On your machine there is little data, so the API is still fast and nothing warns you. Whenever you write an endpoint that returns a list, count the `org.hibernate.SQL` lines in the log.
 
-## Switching to LAZY breaks it
+## Switching to LAZY causes LazyInitializationException
 
-The first cure people think of is LAZY: do not fetch the category yet, wait until somebody reads it. Change this in `Expense`:
+The first fix many people think of is LAZY: do not fetch the category yet, and let Hibernate fetch it when the code reads it. Change this in `Expense`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     @ManyToOne(fetch = FetchType.LAZY)
@@ -349,11 +349,11 @@ Restart and send the request again. This time you get a `500`:
 org.hibernate.LazyInitializationException: Could not initialize proxy [com.example.expenses.category.Category#1] - no session
 ```
 
-Hibernate put a stand-in object (a proxy) into `category`, one that knows only the `id`. It asks the database when `ExpenseResponse.from` calls `getName()`, but the session was closed when the repository returned the list.
+Hibernate put a stand-in object (a proxy) into `category`, one that knows only the `id`. The proxy asks the database for the name only when `ExpenseResponse.from` calls `getName()`, but the session was closed when the repository returned the list, so it fails.
 
-## Saying that this query needs the category
+## Fix N+1 with @EntityGraph
 
-Search for `no session` online and you will be told to go back to EAGER or to set `open-in-view=true`. The error does go away, and N+1 comes back. LAZY is right about not fetching too much. This one query just has to say what else it needs:
+Search for `no session` online and you will be told to go back to EAGER or to set `open-in-view=true`, which keeps the session open until the request ends. Both make the error go away, but N+1 comes back. Keep LAZY so that you do not fetch data you do not need, and declare on this one query that it also needs `category`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
