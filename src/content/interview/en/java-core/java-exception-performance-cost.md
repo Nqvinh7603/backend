@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Yes, but **the costly part is creating the exception** (it captures the whole call chain) and logging it. **A `try` block that throws nothing is almost free**.
+Yes, mostly when the exception is created (capturing the stack trace) and when it is logged. A `try` block that throws nothing is almost free.
 
 ```mermaid
 flowchart TD
@@ -41,14 +41,15 @@ flowchart TD
 2. For "not found", return `Optional`.
 3. Frequent business errors can turn off the stack trace.
 
-## 1. Where does the cost go?
+## 1. `fillInStackTrace()` records the whole call chain
 
-Like photographing a crime scene: every throw records the whole path of calls (the stack trace), sometimes 100–200 levels deep with Spring.
+When `new InsufficientBalanceException(...)` runs, the `Throwable` constructor calls `fillInStackTrace()`, which walks every frame on the stack and records it. A request in a Spring app passes through filters, proxies and a controller and can be 100–200 frames deep, and the deeper the stack, the longer this takes.
 
-- Creating the exception and capturing the stack trace.
-- Writing the stack trace to the log, often even more expensive.
+Then `log.error("...", e)` turns all those frames into text and writes them out, which often costs even more. Log the same error in several layers and you pay for it several times.
 
-## 2. When should you avoid throwing?
+## 2. When bad input is common, check first instead of throwing
+
+An import file with many blank cells in a number column creates that many `NumberFormatException`s if you write it like the first line.
 
 ```java
 // bad: an error that happens often on a busy path
@@ -57,7 +58,11 @@ try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; 
 Optional<User> findUser(long id);
 ```
 
-## 3. How do you turn off the stack trace?
+For a rare error, go ahead and throw. Readable code is worth more than a few microseconds.
+
+## 3. Turning off the stack trace for business errors
+
+The last constructor argument below is `writableStackTrace`. Pass `false` and Java skips capturing the stack.
 
 ```java
 class InsufficientBalanceException extends RuntimeException {
@@ -65,10 +70,10 @@ class InsufficientBalanceException extends RuntimeException {
 }
 ```
 
-Only for well-understood business errors; technical errors need the stack trace to find bugs.
+Do this only when the message alone explains what happened. Technical errors still need the stack trace to find the bug.
 
 ## Follow-up questions
 
-- **Should you optimise right away?** Measure first: a request that waits a few ms on the database won't notice a few microseconds.
-- **Why does the log sometimes show a bare `NullPointerException`?** The JVM drops the stack trace when the same error repeats many times; look for the first occurrence.
-- **Trap:** "Wrapping code in `try` makes it slow." The cost is in throwing, not in the `try` block.
+- **Should you optimise right away?** Measure first. A request that waits a few ms on the database won't notice a few microseconds for an exception.
+- **Why does the log sometimes show a bare `NullPointerException`?** The JVM drops the stack trace when the same error keeps repeating in JIT-compiled code. Look for its first occurrence in the log.
+- **Trap:** Moving `try` out of a loop to speed it up gains almost nothing, because the cost is in throwing. Throw less often instead.

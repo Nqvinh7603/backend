@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Converting from a smaller to a bigger type (**widening**) is automatic; bigger to smaller (**narrowing**) needs a cast `(int) x` and **can lose data**.
+Going from a smaller type to a bigger one (widening) happens automatically. Going from bigger to smaller (narrowing) needs a cast such as `(int) x` and can lose data.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. `short + 1` becomes `int`, so `s = s + 1` fails.
 3. `s += 1` casts implicitly, so it compiles.
 
-## 1. Why does `s = s + 1` fail but `s += 1` work?
+## 1. `short + int` is an `int`, so `s = s + 1` won't compile
 
-In arithmetic, `byte`, `short` and `char` are always promoted to `int`, like pouring a small cup into a big jug that won't pour back by itself.
+`javac` reports `possible lossy conversion from int to short` on the assignment. In arithmetic, `byte`, `short` and `char` are always promoted to `int` first, so `s + 1` has type `int` even though the value is only 2.
 
 ```java
 short s = 1;
@@ -52,9 +52,11 @@ s = s + 1;   // error: int is not assigned back to short
 s += 1;      // OK, like s = (short)(s + 1)
 ```
 
-## 2. How does narrowing lose data?
+Compound assignments such as `+=`, `-=` and `*=` come with a cast back to the type of the variable on the left.
 
-The value is cut, not rounded, and nothing warns you.
+## 2. Narrowing cuts bits and fractions without an error
+
+The low 8 bits of the `int` 130 are `1000 0010`. A `byte` keeps only those 8 bits and reads the first one as the minus sign, which gives 130 − 256 = −126.
 
 ```java
 byte b = (byte) 130;   // -126 (keeps only the low 8 bits)
@@ -62,14 +64,16 @@ int i = (int) 3.99;    // 3 (fraction dropped)
 long r = 100_000 * 100_000; // still overflows: int multiply before assign
 ```
 
-## 3. How do you convert safely?
+The last line has no cast and is still wrong: both sides are `int`, so the result overflows first and is converted to `long` afterwards.
 
-- Round properly: `Math.round(x)`, not `(int) x`.
-- Fail when out of range: `Math.toIntExact(longValue)`.
-- Multiply large numbers: cast first, `(long) a * b`.
+## 3. `Math.toIntExact` and `Math.round` instead of a bare cast
+
+- `long` to `int` with an error when it doesn't fit: `Math.toIntExact(x)` throws `ArithmeticException`.
+- Rounding a decimal: `Math.round(3.99)` gives `4`.
+- Multiplying large numbers: cast one side before multiplying, `(long) a * b`.
 
 ## Follow-up questions
 
-- **Does `int` to `double` lose anything?** Not for `int`; a very large `long` to `double` can lose precision.
+- **Does widening ever lose data?** It can lose precision from `int` to `float`, or from `long` to `float` or `double`. `int` to `double` is always exact.
 - **What is `char` plus a number?** An `int`: `'a' + 1` is `98`.
-- **Trap:** "`+=` is just shorthand." It hides a cast, so it can hide an overflow.
+- **Trap:** `+=` hides a cast, so it can hide an overflow. A `short` at 32767 becomes −32768 after `+= 1`, with no warning.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`@Retention` decides **how long an annotation lives**: `SOURCE` is dropped at compile time, `CLASS` (the default) is in the class file but **can't be read at runtime**, `RUNTIME` can be read.
+`@Retention` decides how far an annotation is kept. `SOURCE` is dropped at compile time, `CLASS` (the default) stays in the class file but reflection can't read it, and `RUNTIME` can be read while the app runs.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,17 @@ flowchart TD
 2. An annotation processor generates code at compile time.
 3. An annotation does nothing by itself; something must read it.
 
-## 1. How do the three levels differ?
+## 1. The three `@Retention` levels, from .java file to runtime
 
-Like sticky notes on a document: some are peeled off before printing, some are printed but nobody reads them, some the recipient can read.
+When `javac` meets `@Override`, it checks that the method really overrides something and then drops the annotation, leaving no trace in the `.class` file. `@Transactional` has to survive until the app is running, because that is when Spring reads it to open a transaction.
 
 | Level | Readable at runtime? | Example |
 |---|---|---|
-| `SOURCE` | No | `@Override`, Lombok |
+| `SOURCE` | No | `@Override`, Lombok's `@Getter` |
 | `CLASS` (default) | No | bytecode tools |
 | `RUNTIME` | Yes | `@Transactional`, `@Entity` |
 
-## 2. Spring ignores your custom annotation: what do you check?
+## 2. The aspect never runs because `RUNTIME` is missing
 
 ```java
 @Target(ElementType.METHOD)
@@ -59,17 +59,18 @@ Like sticky notes on a document: some are peeled off before printing, some are p
 public @interface Audited { }
 ```
 
-- The object must be created by Spring; with `new` there is no aspect.
-- A call inside the same class skips Spring's proxy.
+If `RUNTIME` is there and the aspect still stays silent, check two more things. The object must be created by Spring; one you `new` yourself has no proxy. Calls between methods of the same class don't go through the proxy either.
 
-## 3. How does an annotation processor differ from reflection?
+## 3. Annotation processors run in `javac`, reflection runs in your app
 
-- **Processor** (MapStruct, Dagger): runs at compile time, generates new files, costs nothing at runtime.
-- **Reflection** (Spring, Jackson): reads at runtime, with a cost.
-- **Lombok**: edits `javac`'s syntax tree directly, so it often breaks when you upgrade the JDK.
+MapStruct and Dagger are annotation processors: they read annotations during compilation and generate new Java files. At runtime only ordinary method calls are left, and a wrong mapping usually shows up in the build.
+
+Spring and Jackson use reflection. They read annotations once the app is running, which adds startup time.
+
+Lombok is invoked as a processor too, but it edits `javac`'s syntax tree directly to add getters and constructors to the existing class.
 
 ## Follow-up questions
 
-- **Why does upgrading the JDK often break Lombok?** It uses `javac` internals; upgrade Lombok at the same time.
+- **Why does upgrading the JDK often break Lombok?** It uses `javac` internals, which can change in a new JDK. Upgrade Lombok at the same time.
 - **Can you use less Lombok?** Immutable DTOs can be `record`s.
-- **Trap:** "The default retention is `SOURCE`." It is `CLASS`: in the class file but unreadable at runtime.
+- **Trap:** Many people remember the default as `SOURCE`. It is `CLASS`, so you can see the annotation in the class file while reflection returns `null`.

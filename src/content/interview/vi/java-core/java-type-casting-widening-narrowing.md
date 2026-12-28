@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đổi từ kiểu nhỏ sang lớn (**widening**) thì tự động; từ lớn sang nhỏ (**narrowing**) phải ép `(int) x` và **có thể mất dữ liệu**.
+Đổi từ kiểu nhỏ sang kiểu lớn (widening) thì Java tự làm. Từ lớn sang nhỏ (narrowing) phải ép `(int) x`, có thể mất dữ liệu.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,9 @@ flowchart TD
 2. `short + 1` thành `int`, nên `s = s + 1` lỗi.
 3. `s += 1` tự ép ngầm nên biên dịch được.
 
-## 1. Vì sao `s = s + 1` lỗi còn `s += 1` thì không?
+## 1. `short + int` ra `int`, nên `s = s + 1` không biên dịch
 
-Khi tính toán, `byte`, `short`, `char` luôn được nâng lên `int`, giống đổ cốc nước nhỏ vào bình lớn rồi không đổ ngược lại được.
+`javac` báo `possible lossy conversion from int to short` ngay ở dòng gán. Lý do là khi tính toán, `byte`, `short` và `char` luôn được nâng lên `int` trước, nên `s + 1` có kiểu `int` dù giá trị chỉ là 2.
 
 ```java
 short s = 1;
@@ -52,9 +52,11 @@ s = s + 1;   // lỗi: int không tự gán về short
 s += 1;      // OK, như s = (short)(s + 1)
 ```
 
-## 2. Ép thu hẹp mất dữ liệu thế nào?
+Các toán tử gán gộp như `+=`, `-=`, `*=` có sẵn phép ép về kiểu của biến bên trái.
 
-Bị cắt bớt, không làm tròn và không báo lỗi.
+## 2. Ép thu hẹp cắt bit và phần lẻ, không báo lỗi
+
+Số 130 trong `int` có 8 bit thấp là `1000 0010`. `byte` chỉ giữ 8 bit đó và đọc bit đầu là dấu âm, thành 130 − 256 = −126.
 
 ```java
 byte b = (byte) 130;   // -126 (chỉ giữ 8 bit thấp)
@@ -62,14 +64,16 @@ int i = (int) 3.99;    // 3 (bỏ phần lẻ)
 long r = 100_000 * 100_000; // vẫn tràn: nhân int trước khi gán
 ```
 
-## 3. Đổi kiểu an toàn thế nào?
+Dòng cuối không có phép ép nào mà vẫn sai: hai vế là `int` nên kết quả tràn trước, sau đó mới đổi sang `long`.
 
-- Làm tròn đúng: `Math.round(x)`, không phải `(int) x`.
-- Muốn báo lỗi khi vượt: `Math.toIntExact(longValue)`.
-- Nhân số lớn: ép trước khi nhân, `(long) a * b`.
+## 3. `Math.toIntExact` và `Math.round` thay cho phép ép trần
+
+- Đổi `long` sang `int` mà muốn báo lỗi khi vượt: `Math.toIntExact(x)` ném `ArithmeticException`.
+- Làm tròn số thực: `Math.round(3.99)` ra `4`.
+- Nhân số lớn: ép một vế trước khi nhân, `(long) a * b`.
 
 ## Câu hỏi nối tiếp
 
-- **`int` sang `double` có mất gì không?** Không với `int`; nhưng `long` rất lớn sang `double` có thể mất chính xác.
+- **Widening có bao giờ mất dữ liệu không?** Có thể mất độ chính xác khi đổi `int` sang `float`, hoặc `long` sang `float`, `double`. `int` sang `double` thì luôn đúng.
 - **`char` cộng số ra gì?** Ra `int`: `'a' + 1` bằng `98`.
-- **Bẫy:** "`+=` chỉ là viết tắt." Nó có phép ép ẩn nên có thể giấu lỗi tràn số.
+- **Bẫy:** `+=` có phép ép ẩn nên giấu được lỗi tràn số. `short` đang là 32767 mà `+= 1` thì thành −32768, không có cảnh báo nào.

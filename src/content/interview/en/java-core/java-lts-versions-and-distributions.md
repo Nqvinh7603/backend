@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Java ships a new version **every 6 months**, but only **LTS** versions (long-term support: 17, 21, 25) get fixes for years. A new project picks the **latest LTS**, today **Java 25**.
+Java ships a new version every 6 months, but only LTS versions (long-term support: 17, 21, 25) get fixes for years. A new project picks Java 25.
 
 ```mermaid
 flowchart TD
@@ -37,27 +37,23 @@ flowchart TD
 
 **3 points to say:**
 
-1. Production runs **LTS**; other versions get fixes for 6 months only.
-2. Spring Boot 3 and 4 need **at least Java 17**.
-3. Temurin, Corretto, Oracle JDK are all built from **OpenJDK**.
+1. Production runs LTS.
+2. Spring Boot 3 and 4 need at least Java 17.
+3. Temurin, Corretto, Oracle JDK are all built from OpenJDK.
 
-## 1. How is LTS different?
+## 1. Java 26 lost its fixes after six months, Java 25 did not
 
-LTS is like a phone that keeps getting security updates for years.
+Java 26 came out in March 2026. When Java 27 arrived in September 2026, Java 26 stopped getting fixes, so anyone running it in production had to upgrade right away. Java 25 is an LTS, so vendors keep patching it for years.
 
-| Type | Examples | Fixed until |
-|---|---|---|
-| LTS | 17, 21, 25 | several years |
-| Regular | 24, 26, 27 | only until the next release |
+Regular releases are good for trying new features. If a library doesn't work on 25 yet, use 21 for now.
 
-## 2. Which distribution should you pick?
+## 2. Temurin, Corretto and Oracle JDK differ in licence
 
-Builds from the same OpenJDK source run equally fast; they differ in licence.
+They are built from nearly the same OpenJDK source, so your code behaves the same.
 
-- **Temurin, Corretto, Zulu**: free, patched regularly, common in companies.
-- **Oracle JDK**: free for a limited time, then patches cost money.
+Temurin, Corretto and Zulu have free builds with regular patches and are common in companies. With no special requirement, take Temurin. Oracle JDK is free until one year after the next LTS ships, and after that newer patches cost money in production.
 
-## 3. What did recent LTS versions add that you use daily?
+## 3. Features you use daily in each LTS
 
 | Version | Features |
 |---|---|
@@ -67,10 +63,10 @@ Builds from the same OpenJDK source run equally fast; they differ in licence.
 | 21 | virtual threads, pattern matching for switch |
 | 25 | `ScopedValue`, Stream Gatherers, virtual threads no longer pinned by `synchronized` |
 
-For upgrading an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
+Each row includes what arrived in the regular releases before it; `var`, for example, dates from Java 10. For moving an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
 
 ## Follow-up questions
 
-- **The code still runs, why upgrade?** Security fixes end; newer versions also have better GC.
-- **How do you keep environments the same?** Pin the JDK version in CI and the Dockerfile.
-- **Trap:** "OpenJDK is less stable than Oracle JDK." Since Java 11 they share almost the same source.
+- **The code still runs, why upgrade?** Security fixes for the old version eventually end, and new frameworks require newer Java.
+- **How do you keep environments the same?** Pin the same JDK version in CI and the Dockerfile.
+- **Trap:** Believing OpenJDK is less stable, so the company has to buy Oracle JDK. Since Java 11 they share almost the same source; the money goes to support and licensing.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Arrays use **`length`** (a field), `String` uses `length()`, collections use `size()`. Every built-in way to copy an array is a **shallow copy**.
+Arrays use `length` (a field), `String` uses `length()`, collections use `size()`. Every built-in way to copy an array is a shallow copy.
 
 ```mermaid
 flowchart TD
@@ -37,21 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Shallow copy: only the outer shell is copied, the elements are shared.
-2. A 2D array is an **array of arrays**, copy each row.
+1. Shallow copy: only the outer shell is copied, the objects inside are shared.
+2. A 2D array is an array of arrays, so copy each row.
 3. Print with `Arrays.toString`, compare with `Arrays.equals`.
 
-## 1. How do `length`, `length()` and `size()` differ?
+## 1. `clone()` on a 2D array still shares the rows
 
-| For | Syntax | Size |
-|---|---|---|
-| Array | `arr.length` | fixed at creation |
-| `String` | `s.length()` | fixed |
-| `List`, `Set` | `list.size()` | can change |
-
-## 2. What is a shallow copy?
-
-Like photocopying a folder cover: you get a new cover, but the papers inside are still the shared originals.
+In the code below, `grid` is an array with two elements, each a reference to an `int[]`. `clone()` creates a new outer array and copies those two references into it. So changing `copy[0][0]` also changes row 0 of `grid`.
 
 ```java
 int[][] grid = {{1, 2}, {3, 4}};
@@ -60,9 +52,11 @@ copy[0][0] = 9;   // grid[0][0] becomes 9 too
 int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
 ```
 
-For a one-dimensional `int` array a shallow copy is enough, since the elements are values.
+The last line copies each row, so the two are fully separate. For a one-dimensional `int[]`, `clone()` is enough because the elements are values. `Arrays.copyOf` and `System.arraycopy` are shallow in the same way.
 
-## 3. How do you print and compare arrays?
+## 2. Print and compare arrays with the `Arrays` class
+
+Arrays don't override `toString()` or `equals()`. Printing one shows a type name plus a hash code, and `equals` only compares references.
 
 ```java
 arr.toString();           // [I@1b6d3586 (meaningless)
@@ -71,8 +65,14 @@ a.equals(b);              // false for two different arrays
 Arrays.equals(a, b);      // true when the elements match
 ```
 
+2D arrays need `Arrays.deepToString` and `Arrays.deepEquals`, since the two methods above only look at the outer level.
+
+## 3. An array's `length` is fixed, `size()` can change
+
+`arr.length` has no parentheses because it is a field, set when the array is created. `s.length()` is a method on `String`, also fixed because a `String` can't change. `list.size()` follows the number of elements, so pick an `ArrayList` when you don't know the count in advance.
+
 ## Follow-up questions
 
-- **How is `Arrays.asList(arr)` different from `List.of`?** `asList` can't grow or shrink and writes through to the array; `List.of` can't be changed at all.
-- **Is returning an internal array from a getter a problem?** Callers can change your data; return a copy.
-- **Trap:** "`clone()` on a 2D array is a deep copy." It copies only the outer array.
+- **How is `Arrays.asList(arr)` different from `List.of`?** `asList` can't grow or shrink, but `set` writes through to the array; `List.of` can't be changed at all.
+- **Is returning an internal array from a getter a problem?** Callers can change the data inside your object. Return a copy.
+- **Trap:** Calling `clone()` on a 2D array and then editing the copy freely. The original changes with it and nothing reports an error.

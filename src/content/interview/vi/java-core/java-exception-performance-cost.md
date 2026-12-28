@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Có tốn, nhưng **phần đắt là lúc tạo exception** và ghi log. **Khối `try` không ném lỗi thì gần như miễn phí**.
+Có tốn, chủ yếu ở lúc tạo exception (chụp stack trace) và lúc ghi log. Khối `try` không ném lỗi thì gần như miễn phí.
 
 ```mermaid
 flowchart TD
@@ -41,14 +41,15 @@ flowchart TD
 2. Trường hợp "không có" thì trả `Optional`.
 3. Lỗi nghiệp vụ xảy ra nhiều có thể tắt stack trace.
 
-## 1. Tiền tốn vào đâu?
+## 1. `fillInStackTrace()` ghi lại cả chuỗi lời gọi
 
-Giống chụp ảnh hiện trường: mỗi lần ném lỗi, Java ghi lại toàn bộ đường đi của lời gọi (stack trace), có khi 100–200 tầng với Spring.
+Khi chạy `new InsufficientBalanceException(...)`, constructor của `Throwable` gọi `fillInStackTrace()`. Method này đi qua từng frame đang có trên stack để ghi lại. Một request trong ứng dụng Spring qua filter, proxy, controller có thể sâu 100–200 frame, nên stack càng sâu thì tạo exception càng lâu.
 
-- Tạo exception và chụp stack trace.
-- Ghi stack trace ra log, thường còn đắt hơn.
+Sau đó `log.error("...", e)` biến từng ấy frame thành chữ rồi ghi ra ngoài, và bước này thường còn đắt hơn. Lỗi nào cũng log ở nhiều tầng thì tốn gấp bấy nhiêu lần.
 
-## 2. Khi nào nên tránh ném lỗi?
+## 2. Dữ liệu sai thường xuyên thì kiểm tra trước, đừng ném
+
+File import có nhiều ô trống ở cột số sẽ tạo ra từng ấy `NumberFormatException` nếu viết như dòng đầu.
 
 ```java
 // tệ: lỗi xảy ra thường xuyên trên đường chạy nhiều
@@ -57,7 +58,11 @@ try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; 
 Optional<User> findUser(long id);
 ```
 
-## 3. Tắt stack trace thế nào?
+Lỗi hiếm gặp thì cứ ném, vì code dễ đọc đáng giá hơn vài micro giây.
+
+## 3. Tắt stack trace cho lỗi nghiệp vụ
+
+Tham số cuối của constructor dưới đây là `writableStackTrace`. Truyền `false` thì Java bỏ qua bước chụp stack.
 
 ```java
 class InsufficientBalanceException extends RuntimeException {
@@ -65,10 +70,10 @@ class InsufficientBalanceException extends RuntimeException {
 }
 ```
 
-Chỉ dùng cho lỗi nghiệp vụ đã hiểu rõ; lỗi kỹ thuật cần stack trace để tìm bug.
+Chỉ làm vậy khi thông báo lỗi đã đủ để hiểu chuyện gì xảy ra. Lỗi kỹ thuật vẫn cần stack trace để tìm bug.
 
 ## Câu hỏi nối tiếp
 
-- **Có nên tối ưu ngay không?** Đo trước: request gọi database mất vài ms thì vài micro giây cho exception không đáng kể.
-- **Vì sao log đôi khi chỉ có `NullPointerException` trống?** JVM bỏ stack trace khi cùng lỗi lặp lại nhiều lần; tìm log của lần đầu tiên.
-- **Bẫy:** "Bọc code trong `try` làm chậm." Chi phí nằm ở lúc ném, không ở khối `try`.
+- **Có nên tối ưu ngay không?** Đo trước. Request chờ database vài ms thì vài micro giây cho exception không đáng kể.
+- **Vì sao log đôi khi chỉ có `NullPointerException` trống?** JVM bỏ stack trace khi cùng một lỗi lặp lại nhiều lần ở code đã được JIT biên dịch. Tìm lần xuất hiện đầu tiên trong log.
+- **Bẫy:** Gỡ `try` khỏi vòng lặp để code nhanh hơn thì gần như không được gì, vì chi phí nằm ở lúc ném. Hãy giảm số lần ném.

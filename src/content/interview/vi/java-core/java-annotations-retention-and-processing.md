@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Retention` quyết định annotation **sống tới đâu**: `SOURCE` mất khi biên dịch, `CLASS` (mặc định) có trong file class nhưng **lúc chạy không đọc được**, `RUNTIME` đọc được.
+`@Retention` quyết định annotation được giữ tới đâu. `SOURCE` mất khi biên dịch, `CLASS` (mặc định) còn trong file class nhưng reflection không đọc được, `RUNTIME` thì đọc được lúc chạy.
 
 ```mermaid
 flowchart TD
@@ -41,17 +41,17 @@ flowchart TD
 2. Annotation processor sinh code lúc biên dịch.
 3. Annotation tự nó không làm gì, phải có thứ đọc nó.
 
-## 1. Ba mức `@Retention` khác nhau thế nào?
+## 1. Ba mức `@Retention`, từ file .java tới lúc chạy
 
-Giống ghi chú dán lên tài liệu: có loại bóc đi trước khi in, có loại in kèm nhưng không ai đọc, có loại người nhận đọc được.
+`javac` gặp `@Override` thì kiểm tra method có ghi đè thật không, xong là bỏ, file `.class` không còn dấu vết. `@Transactional` thì phải ở lại tới lúc ứng dụng chạy, vì khi đó Spring mới đọc nó để mở transaction.
 
 | Mức | Lúc chạy đọc được? | Ví dụ |
 |---|---|---|
-| `SOURCE` | Không | `@Override`, Lombok |
+| `SOURCE` | Không | `@Override`, `@Getter` của Lombok |
 | `CLASS` (mặc định) | Không | công cụ xử lý bytecode |
 | `RUNTIME` | Có | `@Transactional`, `@Entity` |
 
-## 2. Annotation tự viết mà Spring không nhận: kiểm tra gì?
+## 2. Aspect không chạy vì annotation thiếu `RUNTIME`
 
 ```java
 @Target(ElementType.METHOD)
@@ -59,17 +59,18 @@ Giống ghi chú dán lên tài liệu: có loại bóc đi trước khi in, có
 public @interface Audited { }
 ```
 
-- Object phải do Spring tạo; tự `new` thì không có aspect.
-- Gọi method trong cùng class sẽ bỏ qua proxy của Spring.
+Nếu đã có `RUNTIME` mà aspect vẫn im, xem tiếp hai chỗ. Object phải do Spring tạo, tự `new` thì không có proxy. Method gọi nhau trong cùng class cũng không đi qua proxy.
 
-## 3. Annotation processor khác reflection ở đâu?
+## 3. Annotation processor chạy trong `javac`, reflection chạy trong ứng dụng
 
-- **Processor** (MapStruct, Dagger): chạy lúc biên dịch, sinh file mới, không tốn lúc chạy.
-- **Reflection** (Spring, Jackson): đọc lúc chạy, có chi phí.
-- **Lombok**: sửa thẳng cây cú pháp của `javac`, nên hay lỗi khi nâng JDK.
+MapStruct và Dagger là annotation processor: chúng đọc annotation lúc biên dịch rồi sinh ra file Java mới. Lúc chạy chỉ còn lời gọi method bình thường, và mapping sai thường lộ ra ngay khi build.
+
+Spring và Jackson dùng reflection, đọc annotation khi ứng dụng đã chạy, nên tốn thêm thời gian khởi động.
+
+Lombok cũng được gọi như một processor, nhưng nó sửa thẳng cây cú pháp của `javac` để thêm getter, constructor vào class đang có.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao nâng JDK hay làm Lombok lỗi?** Nó dùng API nội bộ của `javac`; hãy nâng Lombok cùng lúc.
+- **Vì sao nâng JDK hay làm Lombok lỗi?** Nó dùng API nội bộ của `javac`, bản JDK mới đổi là hỏng. Nâng Lombok cùng lúc với JDK.
 - **Bớt Lombok được không?** DTO không đổi có thể dùng `record`.
-- **Bẫy:** "Retention mặc định là `SOURCE`." Mặc định là `CLASS`: có trong file class nhưng lúc chạy không đọc được.
+- **Bẫy:** Nhiều người nhớ nhầm mặc định là `SOURCE`. Mặc định là `CLASS`, nên mở file class vẫn thấy annotation trong khi reflection trả về `null`.

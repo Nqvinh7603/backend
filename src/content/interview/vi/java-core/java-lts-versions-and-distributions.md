@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Java ra bản mới **6 tháng một lần**; chỉ bản **LTS** (hỗ trợ dài hạn: 17, 21, 25) được vá nhiều năm. Dự án mới chọn **Java 25**.
+Java ra bản mới 6 tháng một lần, nhưng chỉ bản LTS (hỗ trợ dài hạn: 17, 21, 25) được vá nhiều năm. Dự án mới chọn Java 25.
 
 ```mermaid
 flowchart TD
@@ -37,27 +37,23 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Production chạy **LTS**.
-2. Spring Boot 3 và 4 cần **tối thiểu Java 17**.
-3. Temurin, Corretto, Oracle đều từ **OpenJDK**.
+1. Production chạy LTS.
+2. Spring Boot 3 và 4 cần tối thiểu Java 17.
+3. Temurin, Corretto, Oracle đều từ OpenJDK.
 
-## 1. LTS khác bản thường thế nào?
+## 1. Java 26 hết được vá sau sáu tháng, Java 25 thì không
 
-LTS giống điện thoại còn được cập nhật bảo mật lâu năm.
+Java 26 ra tháng 3/2026. Tới tháng 9/2026 Java 27 ra thì Java 26 ngừng nhận bản vá, ai chạy nó trên production phải nâng ngay. Java 25 là LTS nên vẫn được vá nhiều năm.
 
-| Loại | Ví dụ | Được vá tới |
-|---|---|---|
-| LTS | 17, 21, 25 | nhiều năm |
-| Bản thường | 24, 26, 27 | chỉ tới khi bản sau ra |
+Bản thường hợp để thử tính năng mới. Thư viện nào chưa chạy được trên 25 thì tạm dùng 21.
 
-## 2. Chọn bản phân phối nào?
+## 2. Temurin, Corretto và Oracle JDK khác nhau ở giấy phép
 
-Các bản build từ cùng mã nguồn OpenJDK nên chạy nhanh như nhau, khác ở giấy phép.
+Các bản này build từ gần như cùng mã nguồn OpenJDK nên code chạy như nhau.
 
-- **Temurin, Corretto, Zulu**: miễn phí, vá đều, doanh nghiệp hay dùng.
-- **Oracle JDK**: miễn phí một thời gian, sau đó bản vá phải trả phí.
+Temurin, Corretto và Zulu có bản miễn phí, vá đều. Không có yêu cầu gì đặc biệt thì chọn Temurin. Oracle JDK miễn phí tới một năm sau khi LTS kế tiếp ra, sau đó bản vá mới cho production phải trả phí.
 
-## 3. Các bản LTS gần đây thêm gì hay dùng?
+## 3. Tính năng hay dùng trong từng bản LTS
 
 | Bản | Tính năng |
 |---|---|
@@ -67,10 +63,10 @@ Các bản build từ cùng mã nguồn OpenJDK nên chạy nhanh như nhau, kh�
 | 21 | virtual thread, pattern matching cho switch |
 | 25 | `ScopedValue`, Stream Gatherers, virtual thread hết bị ghim bởi `synchronized` |
 
-Nâng service cũ lên bản mới xem câu [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
+Mỗi dòng gồm cả tính năng của các bản thường trước đó, ví dụ `var` có từ Java 10. Cách nâng service cũ: [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
 
 ## Câu hỏi nối tiếp
 
-- **Code vẫn chạy, sao phải nâng cấp?** Hết hạn vá bảo mật; bản mới còn có GC tốt hơn.
-- **Giữ môi trường giống nhau thế nào?** Ghim bản JDK trong CI và Dockerfile.
-- **Bẫy:** "OpenJDK kém ổn định hơn Oracle JDK." Từ Java 11 hai bên gần như cùng mã nguồn.
+- **Code vẫn chạy, sao phải nâng cấp?** Bản cũ sẽ hết hạn vá bảo mật, framework mới đòi Java mới.
+- **Giữ môi trường giống nhau thế nào?** Ghim cùng một bản JDK trong CI và Dockerfile.
+- **Bẫy:** Cho rằng OpenJDK kém ổn định nên phải mua Oracle JDK. Từ Java 11 hai bên gần như cùng mã nguồn, tiền trả là cho hỗ trợ.

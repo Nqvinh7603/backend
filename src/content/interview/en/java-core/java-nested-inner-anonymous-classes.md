@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **static nested class** is not tied to an outer object; an **inner class** belongs to one object and **implicitly holds `Outer.this`**; an **anonymous class** is a nameless class written in place.
+A static nested class is not tied to an outer object. An inner class belongs to one object and implicitly holds `Outer.this`. A local class is declared inside a method, and an anonymous class is a nameless class written in place.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. An inner class that outlives its outer leaks memory.
 3. One-off callbacks are usually lambdas now.
 
-## 1. What do the four kinds look like?
+## 1. `new Order.Builder()` works before any `Order` exists
 
-A static nested class is like a separate rental room in a building; an inner class is like a bedroom in a flat, there's no bedroom without the flat.
+The builder's job is to create an `Order`, so it has to come first. Declared `static`, it can be created directly. Remove `static` and `Builder` becomes an inner class: the compiler now asks for an existing `Order`, the very thing you are trying to build.
 
 ```java
 class Order {
@@ -55,20 +55,20 @@ new Order.Builder();             // create directly
 new Order().new LineView();      // needs an Order first
 ```
 
-## 2. Which kind when?
+`LineView` reads the `lines` of one particular order, so an inner class makes sense. Both kinds can read `Order`'s `private` fields.
 
-| Kind | Holds `Outer.this` | Use when |
-|---|---|---|
-| Static nested | No | Builder, helper class |
-| Inner | Yes (since JDK 18, only if it uses the outer) | it reads the outer's data |
-| Anonymous | Yes (in an instance method) | one-off callback |
+## 2. An inner class holds `Outer.this`, so the outer can't be collected
 
-## 3. Why is `Builder` static nested?
+A listener written as an inner class is registered on an event bus that lives as long as the app. The bus holds the listener and the listener holds `Outer.this`, so the whole outer object stays in the heap after everyone is done with it.
 
-The builder must exist **before** the `Order`: `new Order.Builder()...build()`. As an inner class it would need an `Order` first, which makes no sense.
+Since JDK 18, `javac` drops this hidden reference if the class uses nothing from the outer. Write `static` anyway to make it clear.
+
+## 3. Local and anonymous classes are declared inside a method
+
+A local class has a name but works only in its own method, and is rare. An anonymous class is written right after `new` and used once. For a callback with one method, choose a lambda; use an anonymous class when you need several methods or a field of its own.
 
 ## Follow-up questions
 
-- **How is an anonymous class different from a lambda?** `this` in a lambda is the enclosing class; an anonymous class has its own `this` and can have several methods.
-- **How does the leak happen?** An inner-class listener registered somewhere long-lived keeps the whole outer object alive.
-- **Trap:** "Every nested class holds the outer." Only inner, local and anonymous classes in instance methods do.
+- **How does `this` differ between an anonymous class and a lambda?** In a lambda, `this` is the enclosing object. In an anonymous class, it is the nameless class's own object.
+- **How do you avoid the listener leak?** Unregister when you are done, or use a static nested class and pass in only the data it needs.
+- **Trap:** Saying every nested class holds the outer is wrong for static nested classes, and also for an anonymous class written in a `static` method.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mảng dùng **`length`** (field), `String` dùng `length()`, danh sách dùng `size()`. Mọi cách copy mảng có sẵn đều là **copy nông**.
+Mảng dùng `length` (field), `String` dùng `length()`, collection dùng `size()`. Mọi cách copy mảng có sẵn đều là copy nông.
 
 ```mermaid
 flowchart TD
@@ -37,21 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Copy nông: chỉ copy vỏ ngoài, phần tử bên trong dùng chung.
-2. Mảng 2D là **mảng của mảng**, phải copy từng hàng.
+1. Copy nông: chỉ copy vỏ ngoài, object bên trong dùng chung.
+2. Mảng 2D là mảng của mảng, phải copy từng hàng.
 3. In mảng dùng `Arrays.toString`, so dùng `Arrays.equals`.
 
-## 1. `length`, `length()`, `size()` khác gì?
+## 1. `clone()` mảng 2D vẫn dùng chung các hàng
 
-| Dùng cho | Cú pháp | Kích thước |
-|---|---|---|
-| Mảng | `arr.length` | cố định lúc tạo |
-| `String` | `s.length()` | cố định |
-| `List`, `Set` | `list.size()` | thay đổi được |
-
-## 2. Copy nông là gì?
-
-Giống photo một bìa hồ sơ: được bìa mới nhưng giấy tờ bên trong vẫn là bản gốc dùng chung.
+Trong code dưới, `grid` là một mảng có hai phần tử, mỗi phần tử là tham chiếu tới một mảng `int[]`. `clone()` tạo mảng ngoài mới rồi chép hai tham chiếu đó sang. Vì thế sửa `copy[0][0]` là sửa luôn hàng 0 của `grid`.
 
 ```java
 int[][] grid = {{1, 2}, {3, 4}};
@@ -60,9 +52,11 @@ copy[0][0] = 9;   // grid[0][0] cũng thành 9
 int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
 ```
 
-Mảng một chiều kiểu `int` thì copy nông là đủ, vì phần tử là giá trị.
+Dòng cuối copy từng hàng nên tách hẳn. Mảng `int[]` một chiều thì `clone()` là đủ, vì phần tử là giá trị. `Arrays.copyOf` và `System.arraycopy` cũng copy nông như vậy.
 
-## 3. In và so sánh mảng thế nào?
+## 2. In và so sánh mảng bằng class `Arrays`
+
+Mảng không ghi đè `toString()` và `equals()`, nên in ra chỉ thấy tên kiểu kèm mã hash, còn `equals` chỉ so tham chiếu.
 
 ```java
 arr.toString();           // [I@1b6d3586 (vô nghĩa)
@@ -71,8 +65,14 @@ a.equals(b);              // false nếu là hai mảng khác nhau
 Arrays.equals(a, b);      // true nếu cùng phần tử
 ```
 
+Mảng 2D cần `Arrays.deepToString` và `Arrays.deepEquals`, vì hai method trên chỉ xét tầng ngoài.
+
+## 3. `length` của mảng không đổi được, `size()` thì có
+
+`arr.length` không có ngoặc vì nó là field, chốt từ lúc tạo mảng. `s.length()` là method của `String`, cũng cố định vì `String` không sửa được. `list.size()` thay đổi theo số phần tử, nên khi chưa biết trước số lượng thì chọn `ArrayList`.
+
 ## Câu hỏi nối tiếp
 
-- **`Arrays.asList(arr)` khác `List.of` thế nào?** `asList` không thêm bớt được và ghi xuyên vào mảng gốc; `List.of` không sửa được gì.
-- **Getter trả thẳng mảng nội bộ có sao không?** Người khác sửa được dữ liệu bên trong; trả bản copy.
-- **Bẫy:** "`clone()` mảng 2D là copy sâu." Nó chỉ copy mảng ngoài cùng.
+- **`Arrays.asList(arr)` khác `List.of` thế nào?** `asList` không thêm bớt được nhưng `set` thì ghi xuyên vào mảng gốc; `List.of` không sửa được gì.
+- **Getter trả thẳng mảng nội bộ có sao không?** Bên gọi sửa được dữ liệu bên trong object. Trả về bản copy.
+- **Bẫy:** Gọi `clone()` trên mảng 2D rồi yên tâm sửa bản copy. Dữ liệu gốc đổi theo mà không có lỗi nào báo.
