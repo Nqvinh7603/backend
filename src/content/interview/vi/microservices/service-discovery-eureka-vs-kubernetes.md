@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Service discovery** giúp tìm instance **đang sống** khi IP đổi liên tục. **Eureka**: bên gọi tải danh bạ rồi **tự chọn**. **Kubernetes Service**: gọi **tên cố định**, hạ tầng chọn pod; nên thường **không cần Eureka**.
+Service discovery tìm instance đang sống khi IP đổi liên tục. Với Eureka, bên gọi tải danh bạ rồi tự chọn. Với Kubernetes, bên gọi dùng tên Service cố định, hạ tầng chọn pod.
 
 ```mermaid
 flowchart TD
@@ -40,12 +40,9 @@ flowchart TD
 2. Bên gọi cần timeout và retry.
 3. Trên Kubernetes bỏ Eureka.
 
-## 1. Eureka hoạt động thế nào?
+## 1. `UnknownHostException: order-service`
 
-Giống danh bạ điện thoại in sẵn: tra nhanh, nhưng ai đổi số hay chuyển đi thì danh bạ chưa kịp sửa.
-
-- Service tự đăng ký, gửi heartbeat **30 giây** một lần; im **90 giây** thì bị xoá.
-- Bên gọi cache danh bạ, chọn instance qua **Spring Cloud LoadBalancer**.
+Lỗi này hay gặp khi tạo `RestClient.Builder` mà quên `@LoadBalanced`: `order-service` bị đem tra DNS như một hostname thường.
 
 ```java
 @Bean @LoadBalanced
@@ -53,19 +50,22 @@ RestClient.Builder restClientBuilder() { return RestClient.builder(); }
 // http://order-service/orders → thay bằng IP:port của một instance
 ```
 
-Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thường: `UnknownHostException`.
+Có annotation đó thì Spring Cloud LoadBalancer chọn một instance trong danh sách tải từ Eureka rồi thay tên bằng IP. Mỗi service tự đăng ký khi khởi động và gửi heartbeat 30 giây một lần, im 90 giây là bị coi hết hạn.
 
-## 2. Instance crash mà vài phút sau vẫn lỗi?
+## 2. Instance chết rồi mà request vẫn tới
 
-- Crash không tự huỷ đăng ký: 90 giây lease cộng các lớp cache, có khi vài phút.
-- Sửa ở **bên gọi**: connect timeout ngắn, retry sang instance khác (chỉ request idempotent), tắt máy êm (graceful shutdown) để huỷ đăng ký.
+Process bị kill thì không kịp huỷ đăng ký. Eureka đợi hết 90 giây, cộng thêm cache ở server và ở bên gọi, nên có khi vài phút sau vẫn có request đi vào IP chết.
 
-## 3. Trên Kubernetes thì sao?
+Chỗ sửa là bên gọi: connect timeout ngắn, lỗi thì thử instance khác, và chỉ thử lại request idempotent. Khi deploy thì tắt êm (graceful shutdown) để instance kịp huỷ đăng ký.
 
-**Service + DNS** đã tìm và chia tải; **readiness probe** gỡ pod lỗi sau vài lần probe trượt (cỡ chục giây). Thêm Eureka chỉ tạo hai danh bạ dễ lệch nhau. Eureka còn đáng khi trộn VM với cluster.
+## 3. Cùng việc đó trên Kubernetes
+
+Bên gọi dùng thẳng `http://order-service`. DNS trả về địa chỉ của Service, kết nối được chia cho các pod phía sau. IP pod đổi mỗi lần tạo lại, tên thì giữ nguyên. Pod trượt readiness probe vài lần liền, cỡ vài chục giây, sẽ bị gỡ khỏi danh sách nhận request.
+
+Chạy thêm Eureka ở đây là có hai danh bạ dễ lệch nhau. Chỉ giữ khi một phần hệ thống còn trên VM.
 
 ## Câu hỏi nối tiếp
 
 - **Ribbon còn dùng không?** Không, đã ngừng; thay bằng Spring Cloud LoadBalancer.
-- **Chia tải phía client có lợi gì?** Bớt một hop, chọn instance theo zone, retry sang instance khác.
-- **Bẫy:** "Eureka là load balancer hay proxy." Nó chỉ trả danh sách; request đi thẳng từ client tới instance.
+- **Chọn instance ở phía client có lợi gì?** Bớt một hop, ưu tiên được instance cùng zone.
+- **Bẫy:** Gọi Eureka là load balancer hay proxy là nhầm vai. Nó chỉ trả danh sách, request đi thẳng từ client tới instance.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Saga** chia transaction xuyên service thành **chuỗi transaction cục bộ**; bước nào lỗi thì chạy **bước bù** (compensation). **Choreography** hợp luồng ngắn; **orchestration** hợp luồng dài, có nhánh, cần audit.
+Saga chia việc xuyên service thành chuỗi transaction cục bộ, bước nào lỗi thì chạy bước bù (compensation). Luồng ngắn dùng choreography, luồng dài có nhánh dùng orchestration.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,26 @@ flowchart TD
 2. Trước pivot bù được, sau pivot retry.
 3. Luồng dài thì dùng orchestrator.
 
-## 1. Hai kiểu so với nhau thế nào?
+## 1. Ai gọi bước tiếp theo?
 
-Choreography như nhóm nhảy tự nghe nhạc mà vào nhịp; orchestration như dàn nhạc có nhạc trưởng chỉ từng người.
+Đặt một vé cần giữ ghế, thu tiền, xuất vé, gửi email, mỗi service commit trong DB riêng.
 
-| | Choreography | Orchestration |
-|---|---|---|
-| Cách chạy | service nghe event của nhau | orchestrator (Temporal, Camunda) ra lệnh |
-| Luồng tổng thể | rải rác, khó thấy | nằm ở một chỗ |
-| Debug, audit | khó, cần tracing | dễ, có lịch sử từng bước |
+Với choreography, service thu tiền nghe event "đã giữ ghế" rồi tự chạy, xong lại phát event cho service sau. Hai ba bước thì gọn, nhiều hơn thì muốn biết đơn kẹt ở đâu phải lần theo trace.
 
-## 2. Bước bù khác rollback ở đâu?
+Với orchestration, một orchestrator (Temporal, Camunda) ra lệnh từng bước và giữ lịch sử. Phải nuôi thêm một thành phần, đổi lại dễ debug và audit, nên chọn khi luồng dài hoặc có rẽ nhánh.
 
-- Bước thanh toán **đã commit**, không còn gì để rollback.
-- Bước bù là **transaction nghiệp vụ mới**, ví dụ `RefundPayment` cho `ChargePayment`.
-- Nó có thể lỗi nên phải **retry được và idempotent**. Xoá dòng thanh toán thì mất dấu vết, trong khi tiền đã bị trừ thật.
+## 2. Hãng vận chuyển từ chối sau khi đã trừ tiền
 
-## 3. Pivot transaction là gì?
+Ở luồng bán hàng, lúc vận đơn bị từ chối hẳn thì transaction thu tiền đã commit, không rollback được nữa. Phải chạy một nghiệp vụ mới là `RefundPayment`.
 
-Bước quyết định đi hay dừng: thành công thì saga phải chạy tới cuối.
+Đừng xoá dòng thanh toán, tiền đã trừ thật và kế toán cần dấu vết. Lệnh hoàn cũng có thể lỗi, nên phải retry được và idempotent.
 
-- **Trước pivot**: mọi bước phải bù được.
-- **Sau pivot**: mọi bước phải retry tới khi thành công.
+## 3. Thu tiền xong thì phải xuất được vé
+
+Trong hình, `ChargePayment` là pivot, bước quyết định saga đi tiếp hay dừng. Các bước trước nó, như giữ ghế, phải có cách bù. Qua được nó rồi thì xuất vé và gửi email chỉ có retry tới khi xong. Ở luồng bán hàng phía trên, pivot là bước tạo vận đơn.
 
 ## Câu hỏi nối tiếp
 
-- **Không mất message giữa các bước?** Mỗi bước gửi lệnh hoặc event qua **outbox**, và idempotent vì sẽ bị gửi lại.
-- **Luồng choreography rối như mạng nhện?** Có thể là dấu hiệu ranh giới service sai, hoặc nên chuyển sang orchestrator.
-- **Bẫy:** "Saga cho ACID như 2PC." Saga không có isolation; trạng thái dở dang luôn nhìn thấy được.
+- **Làm sao không mất message giữa các bước?** Gửi qua outbox, bước nhận phải idempotent.
+- **Choreography rối quá thì sao?** Xem lại ranh giới service, hoặc chuyển sang orchestrator.
+- **Bẫy:** Saga không có isolation như ACID. Giữa hai bước, người khác đọc được đơn đã giữ ghế mà chưa trả tiền.

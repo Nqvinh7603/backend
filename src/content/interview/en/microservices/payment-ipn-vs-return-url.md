@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **IPN** is a **signed server-to-server** callback: it is the **source of truth**. The **return URL** goes through the browser, its parameters **can be edited** and it may **never arrive**, so it is **for display only**.
+The IPN is the gateway calling your server directly with a signature, so it alone changes the order. The return URL goes through the browser, can be edited and may never arrive, so it is only for display.
 
 ```mermaid
 sequenceDiagram
@@ -44,28 +44,29 @@ sequenceDiagram
 2. The backend computes and signs the amount.
 3. The IPN handler checks everything first.
 
-## 1. Why not trust the return URL?
+## 1. The customer pays, then closes the tab
 
-Like a customer walking back to the till with a "paid" slip: the slip can be edited. The cashier must trust the bank's message sent straight to them (the IPN).
+The money is gone but the browser never reaches the return URL. If your code updates the order on the return page, this order stays unpaid forever. The opposite case is worse: if that page doesn't check a signature, anyone can type the URL with success parameters without paying anything.
 
-- Return URL parameters pass through the browser, so users can edit them.
-- Many people close the tab before coming back, so the return URL may never arrive.
-- The return page only asks the backend and shows "confirming".
+So the return page only asks the backend for the order status and shows "confirming" until the IPN is in.
 
-## 2. Why does the backend compute the amount?
+## 2. A 6-million ticket edited down to 1,000 VND
 
-The frontend is in the user's hands: editing a request to pay **1,000 VND for a 6-million ticket** takes seconds. The backend computes from the DB and signs it with **HMAC** (a signature with a secret key) in the URL; the gateway checks it, so the amount can't be changed.
+A frontend request can be edited in seconds, so don't take the amount from it. The backend reads the price from the DB, puts it in the payment URL and signs it with HMAC, a signature made with a secret key shared with the gateway. Change the amount in the URL and the signature no longer matches, so the gateway refuses.
 
-## 3. In what order does the IPN handler check? (VNPay-style codes)
+## 3. What the IPN handler checks, in order
 
-1. **Store the raw** callback.
-2. Bad signature → `97`. Transaction not found → `01`.
-3. Amount mismatch (VNPay multiplies by 100) → `04`. Already settled → `02`.
-4. **Conditional UPDATE** of the status → `00`.
-5. System error → `99` so the gateway resends.
+The codes below follow VNPay:
+
+1. Store the raw callback.
+2. Bad signature returns `97`, transaction not found returns `01`.
+3. Wrong amount returns `04`. VNPay sends the amount multiplied by 100, so convert before comparing.
+4. A transaction already settled returns `02`.
+5. Run a conditional UPDATE on the status, then return `00`.
+6. If your own system fails, return `99` so the gateway resends.
 
 ## Follow-up questions
 
-- **Should the handler do much?** No: just change status and reply fast; emails and tickets go via an outbox.
-- **How do you compare signatures?** In constant time (`MessageDigest.isEqual`) so response timing leaks nothing.
-- **Trap:** "Mark the order paid when the browser hits the return URL." Parameters can be edited, and many users never come back.
+- **Can the handler send emails and issue tickets?** Better not. It changes the status and replies fast; the rest goes through an outbox.
+- **How do you compare signatures?** With `MessageDigest.isEqual`: its timing doesn't depend on where the mismatch is, so it leaks nothing.
+- **Trap:** Even a validly signed return URL is not enough to rely on. Once the customer closes the tab it never arrives, and the order is stuck.

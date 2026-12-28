@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đồng bộ** (REST, gRPC) khi bên gọi **cần kết quả ngay**. **Bất đồng bộ** (Kafka, RabbitMQ) khi việc **làm sau được**, mất lâu, hoặc **nhiều bên cần biết**. Đổi lại, dữ liệu **trễ**.
+Gọi đồng bộ (REST, gRPC) khi bên gọi cần kết quả ngay. Gửi message (Kafka, RabbitMQ) khi việc làm sau được, mất lâu, hoặc nhiều bên cần biết; đổi lại dữ liệu tới trễ.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,22 @@ flowchart TD
 2. Async đổi lấy dữ liệu trễ.
 3. Việc dài: queue + webhook.
 
-## 1. Hai cách so với nhau thế nào?
+## 1. Bấm "Đặt hàng", việc nào phải xong trước khi trả lời
 
-Gọi điện thì phải chờ người kia nhấc máy; nhắn tin thì gửi xong đi làm việc khác, người kia đọc sau.
+Kiểm tồn kho phải xong ngay, vì hết hàng thì phải báo khách. Email xác nhận trễ mười giây chẳng ai phàn nàn. Việc đầu gọi đồng bộ, việc sau bắn event.
 
-| | Đồng bộ | Bất đồng bộ |
-|---|---|---|
-| Phụ thuộc | hai bên phải cùng sống | chỉ cần broker sống |
-| Độ trễ | cộng dồn theo chuỗi gọi | trả lời nhanh, xử lý sau |
-| Nhất quán | thấy kết quả ngay | đến sau, cần idempotency |
+Đừng gọi đồng bộ hết cho tiện. Bốn service nối tiếp, mỗi cái sống 99,9% thời gian, thì cả luồng còn 0,999⁴ ≈ 99,6%, độ trễ cũng cộng dồn. Với message, bên nhận chết một lúc thì event vẫn chờ trong broker. Đổi lại khách có thể thấy dữ liệu cũ một lát, và consumer phải idempotent.
 
-Availability của chuỗi đồng bộ là **tích**: 4 service 99,9% nối tiếp còn 0,999⁴ ≈ **99,6%**.
+## 2. Màn hình lấy dữ liệu từ bốn service
 
-## 2. Màn hình cần dữ liệu từ 4 service?
+Mỗi lần mở lại gọi cả bốn là gặp đúng phép nhân ở trên. Dựng một read model: một service nghe event của cả bốn, lưu sẵn bảng đã gộp và trả bằng một query. Riêng giá và tồn kho thì gọi đồng bộ, có timeout và giá trị dự phòng.
 
-- Dựng **read model**: một service nghe event của cả 4, lưu bảng gộp sẵn, trả trong một query.
-- Phần cần tức thời (tồn kho, giá) thì gọi đồng bộ riêng, có timeout và fallback.
+## 3. eKYC mất từ 5 tới 60 giây
 
-## 3. Việc dài ở bên thứ ba (eKYC 5–60 giây)?
-
-- Không giữ request người dùng 60 giây: tốn thread, bị load balancer cắt.
-- Gửi yêu cầu qua **queue + worker**, nhận kết quả qua **webhook**.
-- Màn hình hiện "đang xác minh", hỏi lại backend định kỳ.
+Giữ request cả phút thì tốn thread, load balancer lại hay cắt giữa chừng. Nên lưu yêu cầu, đẩy vào queue rồi trả lời ngay. Worker gọi bên eKYC, kết quả về qua webhook. Màn hình hiện "đang xác minh" và hỏi lại backend định kỳ.
 
 ## Câu hỏi nối tiếp
 
-- **Ghi DB rồi publish event, crash ở giữa?** Dùng **transactional outbox**.
-- **Async có hết phụ thuộc schema?** Không: event vẫn cần version, schema registry.
-- **Bẫy:** "Chuyển sang message là hết lỗi." Lỗi chỉ dời sang consumer: retry, DLQ, message hỏng vẫn phải thiết kế.
+- **Ghi DB xong, chưa kịp publish thì crash?** Dùng transactional outbox: ghi event vào cùng transaction, tiến trình khác gửi sau.
+- **Dùng event thì hết phụ thuộc schema chưa?** Chưa. Đổi field vẫn làm hỏng consumer, nên cần version và schema registry.
+- **Bẫy:** Chuyển sang message thì lỗi dời sang consumer; thiếu retry với DLQ là chẳng ai biết đơn nào bị rớt.

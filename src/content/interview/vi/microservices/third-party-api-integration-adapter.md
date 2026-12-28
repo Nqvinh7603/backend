@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bọc nhà cung cấp sau **interface của mình** (anti-corruption layer) để mã, DTO của họ **không lan vào nghiệp vụ**. Mã lạ thì ánh xạ thành **`UNKNOWN`**, không bao giờ coi là thành công.
+Bọc nhà cung cấp sau interface của mình (anti-corruption layer) để mã và DTO của họ không lọt vào nghiệp vụ. Mã lạ thành `UNKNOWN`, không bao giờ coi là thành công.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Mã lạ là `UNKNOWN`.
 3. Test bằng fake và WireMock.
 
-## 1. Interface trông thế nào?
+## 1. `if ("00".equals(responseCode))` nằm trong `OrderService`
 
-Giống ổ cắm chuyển đổi khi đi nước ngoài: thiết bị của mình giữ nguyên phích, chỉ đổi đầu chuyển cho từng nước.
+`"00"` là mã của VNPay. Thêm cổng thứ hai là phải sửa mọi chỗ như vậy. Cho nghiệp vụ chỉ biết interface này:
 
 ```java
 public interface PaymentGateway {
@@ -52,23 +52,24 @@ public interface PaymentGateway {
 class VnpayGateway implements PaymentGateway { /* ký, đổi đơn vị, map mã */ }
 ```
 
-Mã lạ như `R07`: coi là thành công thì có thể giao hàng không thu tiền; coi là thất bại rồi thu lại thì có thể trừ hai lần. Nên là `UNKNOWN`, chờ hỏi lại hoặc đối soát.
+Đổi cổng thì viết thêm một class, `OrderService` giữ nguyên.
 
-## 2. Test không phụ thuộc sandbox thế nào?
+## 2. Cổng trả về `R07`, tài liệu không có mã này
 
-- Code nghiệp vụ test với **fake** của interface.
-- Adapter test với **WireMock** giả lập API, gồm cả timeout và lỗi 5xx.
-- Callback: tự ký bằng khoá test rồi gọi thẳng endpoint.
-- Sandbox thật chạy hằng đêm, **không chặn CI**.
+Coi là thành công thì có thể giao hàng khi chưa thu được tiền. Coi là thất bại rồi cho khách trả lại thì có thể trừ hai lần. Adapter trả `UNKNOWN` và bắn cảnh báo, đơn đứng yên chờ API truy vấn hoặc đối soát.
 
-## 3. Còn lưu ý gì?
+## 3. CI vẫn chạy khi sandbox của họ sập
 
-- **Không lưu dữ liệu thẻ**: redirect hoặc dùng ô nhập của nhà cung cấp, để thoát phạm vi PCI DSS.
-- Mỗi nhà cung cấp một timeout, circuit breaker và metric riêng.
-- Không gọi nhà cung cấp trong transaction DB: giữ connection và lock khi chờ mạng.
+Test nghiệp vụ dùng một bản fake của `PaymentGateway`, không có mạng. Test adapter dùng WireMock giả API của họ, nhớ có ca timeout và 5xx. Callback thì tự ký bằng khoá test rồi gọi endpoint của mình. Sandbox thật chạy hằng đêm, không chặn merge.
+
+## 4. Mấy việc hay quên trước khi lên prod
+
+- Không lưu dữ liệu thẻ. Dùng trang hoặc ô nhập của nhà cung cấp để phạm vi PCI DSS nhỏ nhất.
+- Timeout, circuit breaker và metric đặt riêng cho từng nhà cung cấp.
+- Đừng gọi họ trong transaction DB, vì chờ mạng là giữ luôn connection và lock.
 
 ## Câu hỏi nối tiếp
 
-- **Chọn giữa hai nhà cung cấp theo gì?** Bảo mật, SLA, API truy vấn, file đối soát, phí, chất lượng sandbox; ghi lại thành ADR.
-- **Trả nguyên mã của họ lên nghiệp vụ được không?** Không: mã của nhà cung cấp sẽ lan khắp codebase.
-- **Bẫy:** "Dùng thẳng SDK và DTO của nhà cung cấp cho nhanh." Đến lúc đổi thì phải sửa khắp codebase.
+- **Chọn giữa hai nhà cung cấp theo gì?** Bảo mật, SLA, có API truy vấn và file đối soát không, phí, sandbox; ghi lý do vào ADR.
+- **Có nên lưu mã gốc của họ không?** Có, trong log hoặc một cột riêng, còn nghiệp vụ chỉ đọc trạng thái đã đổi.
+- **Bẫy:** Dùng thẳng DTO trong SDK của họ đỡ được vài class lúc đầu, lúc đổi thì sửa khắp codebase.

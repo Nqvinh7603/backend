@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Wrap the provider behind **your own interface** (an anti-corruption layer) so their status codes, DTOs and money units **don't leak into business code**. Map unknown codes to **`UNKNOWN`**, never to success.
+Wrap the provider behind your own interface (an anti-corruption layer) so their codes and DTOs stay out of business code. An unfamiliar code becomes `UNKNOWN`, never success.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Unknown codes are `UNKNOWN`, with an alert.
 3. Test with fakes and WireMock.
 
-## 1. What does the interface look like?
+## 1. `if ("00".equals(responseCode))` inside `OrderService`
 
-Like a travel plug adapter: your device keeps its plug, and you only swap the adapter for each country.
+`"00"` is VNPay's code. Leave that line in business code and, the day you add a second gateway, you have to hunt down every place like it. Let business code know only this interface:
 
 ```java
 public interface PaymentGateway {
@@ -52,23 +52,24 @@ public interface PaymentGateway {
 class VnpayGateway implements PaymentGateway { /* sign, convert units, map codes */ }
 ```
 
-An unknown code like `R07`: treating it as success may ship goods unpaid; treating it as failure and charging again may charge twice. So it is `UNKNOWN`, waiting for a status query or reconciliation.
+Switching gateways means writing one more class; `OrderService` stays as it is.
 
-## 2. How do you test without the sandbox?
+## 2. The gateway returns `R07`, which isn't in the docs
 
-- Business code is tested against a **fake** of the interface.
-- The adapter is tested with **WireMock** simulating the API, including timeouts and 5xx.
-- Callbacks: sign them with a test key and call the endpoint directly.
-- The real sandbox runs nightly and **doesn't block CI**.
+Call it success and you may ship goods without being paid. Call it failure and let the customer pay again, and they may be charged twice. The adapter returns `UNKNOWN` and raises an alert, and the order waits for a status query or reconciliation.
 
-## 3. What else should you watch?
+## 3. CI still runs when their sandbox is down
 
-- **Never store card data**: redirect or use the provider's input fields to stay out of PCI DSS scope.
-- Each provider gets its own timeout, circuit breaker and metrics.
-- Don't call the provider inside a DB transaction: it holds connections and locks while waiting on the network.
+Business tests use a fake `PaymentGateway` with no network. Adapter tests use WireMock in place of the provider's API, including a timeout case and a 5xx case. For callbacks, sign them with a test key and call your own endpoint. The real sandbox runs nightly, and a red run there doesn't block merging.
+
+## 4. Easy to forget before production
+
+- Don't store card data. Use the provider's page or input fields to keep your PCI DSS scope as small as possible.
+- Give each provider its own timeout, circuit breaker and metrics.
+- Don't call them inside a DB transaction: waiting on the network also holds the connection and its locks.
 
 ## Follow-up questions
 
-- **How do you choose between two providers?** Security, SLA, query API, reconciliation files, fees, sandbox quality; record it as an ADR.
-- **Pass their raw code up to business logic?** No: provider codes would spread across the codebase.
-- **Trap:** "Use the provider's SDK and DTOs directly, it's faster." Switching later means editing the whole codebase.
+- **How do you choose between two providers?** Security, SLA, whether they offer a query API and reconciliation files, fees, sandbox; write the reasons in an ADR.
+- **Should you keep their original code?** Yes, in a log or a separate column for lookups, while business code reads only the mapped status.
+- **Trap:** Using the DTOs from their SDK directly saves a few classes at first; when you switch, you edit the whole codebase.

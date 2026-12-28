@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **saga** splits a cross-service transaction into a **chain of local transactions**; when a step fails, **compensating steps** run. **Choreography** fits short flows; **orchestration** fits long flows with branches and audit needs.
+A saga splits cross-service work into a chain of local transactions; when a step fails, compensating steps offset the earlier ones. Use choreography for short flows and orchestration for long ones with branches.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,26 @@ flowchart TD
 2. Before the pivot compensate; after it, retry.
 3. Long flows use an orchestrator.
 
-## 1. How do the two styles compare?
+## 1. Who calls the next step?
 
-Choreography is a dance group moving to the music on its own; orchestration is an orchestra where the conductor cues each player.
+Booking a ticket means holding a seat, charging, issuing the ticket and sending an email. Each step lives in its own service and commits in its own DB.
 
-| | Choreography | Orchestration |
-|---|---|---|
-| How it runs | services listen to each other's events | an orchestrator (Temporal, Camunda) issues commands |
-| Overall flow | scattered, hard to see | in one place |
-| Debug, audit | hard, needs tracing | easy, step history |
+With choreography, the payment service hears "seat reserved", runs, and publishes an event for the next service. That is neat for two or three steps. With more, finding where an order got stuck means following traces.
 
-## 2. How is compensation different from rollback?
+With orchestration, an orchestrator (Temporal, Camunda) commands each step and keeps the history. It is one more component to run, but debugging and auditing get easy. Pick it when the flow is long or branches.
 
-- The payment step **has committed**; there is nothing left to roll back.
-- Compensation is a **new business transaction**, e.g. `RefundPayment` for `ChargePayment`.
-- It can fail, so it must be **retryable and idempotent**. Deleting the payment row erases the trail while the money was really taken.
+## 2. The carrier refuses after the customer was charged
 
-## 3. What is the pivot transaction?
+Take a shop flow: charge, then create the shipment. The shipment is rejected for good, but the charge committed earlier, so it can no longer be rolled back. You run a new business transaction, `RefundPayment`.
 
-The go/no-go step: once it succeeds, the saga must run to the end.
+Don't delete the payment row: the money really was taken and accounting needs the trail. The refund can fail halfway too, so it must be retryable and idempotent.
 
-- **Before the pivot**: every step must be compensatable.
-- **After the pivot**: every step must retry until it succeeds.
+## 3. Once charged, the ticket must be issued
+
+In the diagram `ChargePayment` is the pivot, the step that decides whether the saga goes on or stops. Steps before it, such as holding the seat, need a way to be compensated. Once it succeeds, issuing the ticket and sending the email just retry until done. In the shop flow above, the pivot is creating the shipment.
 
 ## Follow-up questions
 
-- **How do you avoid losing messages between steps?** Each step sends commands or events via an **outbox**, and is idempotent because it will be resent.
-- **Choreography turned into a spider web?** That may signal wrong service boundaries, or time to move to an orchestrator.
-- **Trap:** "A saga gives ACID like 2PC." A saga has no isolation; half-done state is always visible.
+- **How do you avoid losing messages between steps?** Send them through an outbox, and make the receiver idempotent because a message can arrive twice.
+- **What if choreography gets tangled?** Review the service boundaries, or move to an orchestrator.
+- **Trap:** A saga has no isolation the way ACID does. Between two steps, others can read an order whose seat is held but not paid for.

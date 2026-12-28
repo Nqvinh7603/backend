@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **webhook** is a third party calling your endpoint when something happens; it may be **lost, duplicated or out of order**. The handler **checks the signature**, **dedups by event id**, replies 2xx fast, and status **only moves forward**.
+A webhook is the third party calling you when something happens; polling is you asking them on a schedule. Webhooks are faster but can be lost, duplicated or out of order.
 
 ```mermaid
 flowchart TD
@@ -41,34 +41,35 @@ flowchart TD
 2. Signature on the raw body, dedup.
 3. Conditional UPDATE, forward only.
 
-## 1. Why must the handler dedup?
+## 1. Two log lines with the same event id
 
-Like a courier: if nobody signs, they come back and deliver again, and sometimes two couriers show up together.
+The first time, the handler did its work but replied too slowly. The sender assumed it had failed and sent the event again, and if your code credits money both times, the customer gets it twice.
 
-- If the sender doesn't get a valid reply in time, it **resends** (how often and how far apart depends on the gateway).
-- Without dedup you credit money twice and deduct stock twice.
+Put a unique constraint on the event id column. When the second insert hits a duplicate, return 2xx and stop there. To get fewer resends, the handler only stores the raw event and replies; a worker does the business part.
 
-## 2. Endpoint protection checklist?
+## 2. Anyone can call this endpoint
 
-- Check the signature on the **raw body** (before parsing), compare in constant time, include a **timestamp** to block replays of old copies.
-- **Dedup by event id** with a unique constraint.
-- **Store raw, return 2xx fast**, process in a worker.
-- Source-IP filtering is only an extra layer.
+The webhook URL is on the internet, so check these before trusting the content:
 
-## 3. `refunded` arrives before `succeeded`?
+1. Compute the signature on the raw body. Parsing the JSON and writing it back can change whitespace, and the signature will fail.
+2. Compare with a constant-time function such as `MessageDigest.isEqual`.
+3. Reject old timestamps, which stops someone from copying a real request and sending it again.
 
-Don't apply in arrival order; change status with a conditional UPDATE:
+Filtering by source IP is a fine extra, but don't rely on it alone.
+
+## 3. `refunded` arrives before `succeeded`
+
+The order is `PENDING` when the refund event comes in. This UPDATE lets it go straight to `REFUNDED`:
 
 ```sql
 UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-- `succeeded` arriving after `REFUNDED` is **ignored** and can't move status backwards.
-- An event that doesn't fit the current state means **ask the provider** again. Returning 500 won't make them resend in order.
+The later `succeeded` may only change a `PENDING` order, so it matches 0 rows and the status doesn't move backwards. When an event doesn't fit, call the provider's API and ask. Returning 500 only makes them resend that same event; the order of arrival stays the same.
 
 ## Follow-up questions
 
-- **Endpoint down for an hour?** They retry a limited number of times; polling and reconciliation fill the gap.
-- **Handler slow due to business logic?** Split receiving (write to an inbox) from processing (worker); the handler never waits on business logic.
-- **Trap:** "Webhooks arrive in order and exactly once." Almost no provider promises that.
+- **What if the endpoint is down for an hour?** They resend a limited number of times; polling and reconciliation cover what was lost.
+- **You returned 2xx and then the worker failed?** The raw event is already in your DB, so the worker reruns from there without a resend.
+- **Trap:** A handler written as if each event arrives once and in order passes every trial run, then credits an order twice in production.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không có timeout** thì dependency treo giữ thread mãi, cả API không liên quan cũng chết. Chỉ retry **lỗi thoáng qua**, ở **một tầng**, bằng **backoff tăng dần có jitter** (độ trễ ngẫu nhiên).
+Không có timeout thì một dependency treo có thể giữ hết thread của mình. Chỉ retry lỗi thoáng qua, ở một tầng, chờ lâu dần (backoff) và cộng độ trễ ngẫu nhiên (jitter).
 
 ```mermaid
 flowchart TD
@@ -41,15 +41,13 @@ flowchart TD
 2. Không retry lỗi do request.
 3. Retry một tầng, có giới hạn.
 
-## 1. Đặt timeout thế nào?
+## 1. Bên gửi SMS treo, API xem đơn cũng chết
 
-Giống gọi điện cho người không nghe máy: đổ chuông mãi thì mình chẳng làm được gì khác. Gọi lại thì nên chờ lâu dần, không bấm gọi liên tục.
+Tomcat mặc định có 200 thread. Gọi SMS không timeout thì mỗi request giữ một thread, đủ 200 cái là API nào cũng xếp hàng, kể cả API không dính tới SMS.
 
-- **Connect timeout** ngắn (1–2 giây).
-- **Read timeout** theo p99 của bên kia, không để mặc định.
-- **Deadline tổng** cho mọi lần retry, để người dùng không chờ 3 lần timeout.
+Đặt connect timeout ngắn, 1–2 giây. Read timeout dựa vào p99 của bên kia, mức mà 99% lời gọi đã xong; mặc định thường rất dài hoặc vô hạn. Thêm một deadline tổng cho mọi lần thử: read timeout 3 giây, gọi 3 lần là người dùng chờ 9 giây.
 
-## 2. Lỗi nào retry, lỗi nào không?
+## 2. Lỗi nào đáng gọi lại
 
 | Retry | Không retry |
 |---|---|
@@ -57,21 +55,23 @@ Giống gọi điện cho người không nghe máy: đổ chuông mãi thì mì
 | 429 (theo `Retry-After`) | lỗi validate, lỗi nghiệp vụ |
 | 502, 503, 504 | thao tác ghi không idempotent |
 
-Lỗi do request thì gửi lại y nguyên vẫn sai.
+Request sai thì gửi lại y nguyên vẫn sai.
 
-## 3. Backoff, jitter và số tầng retry?
+## 3. Một nghìn client cùng lỗi, cùng gọi lại
+
+Ai cũng chờ đúng 100 ms thì dependency vừa gượng dậy lại nhận đủ nghìn request. Jitter rải chúng ra:
 
 ```java
 long exp = Math.min(10_000, 100 * (1L << attempt));          // 100, 200, 400… tối đa 10 s
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-- Không có jitter, nghìn client lỗi cùng lúc sẽ retry cùng lúc (thundering herd).
-- Retry nhiều tầng **nhân tải**: 3 tầng × 3 lần gọi = **27 lời gọi** dồn vào dependency đang yếu.
-- Chỉ retry ở một tầng, kèm **retry budget** (ví dụ tối đa 10% lưu lượng là retry).
+## 4. Ba tầng retry thành 27 lời gọi
+
+Mỗi tầng gọi tối đa 3 lần thì tầng cuối nhận 3 × 3 × 3 = 27 lời gọi cho một request, đúng lúc nó đang yếu. Chọn một tầng để retry và đặt retry budget, ví dụ không quá 10% lưu lượng.
 
 ## Câu hỏi nối tiếp
 
-- **Connect hay read timeout an toàn để retry hơn?** Connect: với read timeout, bên kia có thể đã xử lý xong.
-- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, chỉ bọc kiểu async (`CompletionStage`, reactive); code đồng bộ đặt timeout ở HTTP client.
-- **Bẫy:** "Retry nhiều lần làm hệ thống bền hơn." Khi dependency quá tải, retry không giới hạn chính là thứ làm nó sập hẳn.
+- **Retry connect hay read timeout an toàn hơn?** Connect, vì request chưa tới nơi. Read timeout thì bên kia có thể đã xử lý xong.
+- **`@TimeLimiter` bọc code đồng bộ được không?** Không, chỉ cho `CompletionStage` và reactive; code đồng bộ đặt timeout ở HTTP client.
+- **Bẫy:** Tăng số lần retry khi dependency quá tải chỉ dồn thêm tải, từ chậm thành sập.

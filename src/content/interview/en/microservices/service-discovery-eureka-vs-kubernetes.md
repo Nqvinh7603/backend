@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Service discovery** finds instances that are **alive** while IPs keep changing. **Eureka**: the caller downloads a registry and **picks itself**. **Kubernetes Service**: call a **fixed name** and the platform picks a pod, so you usually **don't need Eureka**.
+Service discovery finds live instances while IPs keep changing. With Eureka, the caller downloads a registry and picks one itself. With Kubernetes, the caller uses a fixed Service name and the platform picks the pod.
 
 ```mermaid
 flowchart TD
@@ -40,12 +40,9 @@ flowchart TD
 2. Callers need timeouts and retries.
 3. On Kubernetes, drop Eureka.
 
-## 1. How does Eureka work?
+## 1. `UnknownHostException: order-service`
 
-Like a printed phone book: quick to look up, but when someone changes number or moves, the book isn't updated yet.
-
-- Services register themselves and send a heartbeat every **30 seconds**; silent for **90 seconds** means removal.
-- Callers cache the registry and pick an instance via **Spring Cloud LoadBalancer**.
+You usually see this after creating a `RestClient.Builder` without `@LoadBalanced`: `order-service` gets looked up in DNS like an ordinary hostname.
 
 ```java
 @Bean @LoadBalanced
@@ -53,19 +50,22 @@ RestClient.Builder restClientBuilder() { return RestClient.builder(); }
 // http://order-service/orders → replaced with one instance's IP:port
 ```
 
-Without `@LoadBalanced`, `order-service` is resolved by DNS as a normal hostname: `UnknownHostException`.
+With the annotation, Spring Cloud LoadBalancer takes the instance list downloaded from Eureka, picks one and swaps the name for its IP. The list exists because every service registers itself at startup and sends a heartbeat every 30 seconds. After 90 seconds of silence it counts as expired.
 
-## 2. An instance crashed but errors last for minutes?
+## 2. The instance is dead but requests keep coming
 
-- A crash doesn't deregister: the 90-second lease plus several caches can mean minutes.
-- Fix it at the **caller**: short connect timeouts, retry on another instance (idempotent requests only), graceful shutdown so instances deregister.
+A killed process has no chance to deregister. Eureka waits out the 90 seconds, then caches on the server and in the caller add more, so requests can still hit the dead IP minutes later.
 
-## 3. What about Kubernetes?
+The fix belongs in the caller: a short connect timeout, then another instance on failure, retrying idempotent requests only. When deploying, shut down gracefully so the instance can deregister.
 
-**Service + DNS** already finds and balances; the **readiness probe** removes bad pods after a few failed probes (tens of seconds). Adding Eureka just creates two registries that drift apart. Eureka still pays off when mixing VMs with a cluster.
+## 3. The same job on Kubernetes
+
+The caller just uses `http://order-service`. DNS returns the Service's address and connections are spread over the pods behind it. Pod IPs change on every recreation, but the name stays. A pod that fails its readiness probe several times in a row, some tens of seconds, is taken off the list.
+
+Running Eureka here as well gives you two registries that drift apart. Keep it only while part of the system still runs on VMs outside the cluster.
 
 ## Follow-up questions
 
 - **Is Ribbon still used?** No, it's retired; Spring Cloud LoadBalancer replaces it.
-- **What does client-side balancing give you?** One less hop, zone-aware picks, retries on another instance.
-- **Trap:** "Eureka is a load balancer or proxy." It only returns a list; requests go straight from client to instance.
+- **What do you gain by picking the instance in the client?** One less hop, and you can prefer instances in the same zone.
+- **Trap:** Calling Eureka a load balancer or a proxy mixes up its role. It only returns a list; requests go straight from client to instance.
