@@ -23,7 +23,7 @@
 .tech-plate { fill: transparent; }
 .dark .tech-plate { fill: #f1f4f9; }
 /* Nền tối: vẫn ngả theo màu của từng công nghệ (hai :not cuối để thắng luật chung của book-colors.css). */
-.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward):not([data-export]):not([data-export] *) { --nb-soft: color-mix(in srgb, var(--tech) 13%, #121a2b); --nb-tint: color-mix(in srgb, var(--tech) 42%, #fff); }
+.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward):not([data-export]):not([data-export] *) { --nb-soft: color-mix(in srgb, var(--tech) 8%, #131a27); --nb-tint: color-mix(in srgb, var(--tech) 42%, #fff); }
 /* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
    ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
 [data-nb-book] {
@@ -37,8 +37,9 @@
   --nb-tint: var(--nb-light);
   --tile-ink: #e6eaf3;
   --tile-ink-2: #aab6cd;
-  --tile-action: var(--nb-light);
-  --tile-action-ink: var(--nb-deep);
+  /* Bằng --primary và --primary-foreground của nền tối (không trỏ thẳng được: các ô bên dưới gán lại --primary từ biến này). */
+  --tile-action: #60a5fa;
+  --tile-action-ink: #0b0f19;
   --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
 }
 :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample-art, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
