@@ -1,6 +1,6 @@
 ---
 title: "Java basics: loops, methods, the call stack and pass-by-value"
-description: "Why a method can change the caller's array but reassigning a parameter changes nothing: the call stack, stack frames and pass-by-value in language-neutral terms, then loops, methods and how to review AI-written code for hidden side effects and deep recursion."
+description: "A method that adds VAT for printing makes 3,000 orders save the wrong price, and a method that should empty the cart empties nothing. Two opposite bugs share one explanation, and getting there takes loops, methods and the call stack."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,21 +13,7 @@ tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 :::summary
-```mermaid
-flowchart LR
-  C["Caller: data"] -->|"copies the reference"| F["New frame: arr"]
-  C --> H[("Object on the heap")]
-  F --> H
-  F -. "arr = new ..." .-> N[("New object")]
-```
-
-- Every method call pushes a **stack frame**; arguments are **copied** into the parameters of that frame.
-- Java is **only pass-by-value**: for objects, what's copied is the reference, so two variables point at one object.
-- Changing an object's contents is visible to the caller; reassigning the parameter is not.
-- Recursion whose depth grows with input fills the stack (`StackOverflowError`); Java has no tail-call optimisation.
-- `continue` in a `while` can skip the increment.
-
-**Read on if:** a "read-only" method has changed your caller's data, or you're about to review AI-written code with recursion, `while` loops or mutated parameters.
+When you call a method, Java copies the value you pass into the method's own variable. For an array or an object the thing copied is an address, so the method can change the data inside but can't make your variable point somewhere else. Each call takes up some memory, so a method that calls itself too many times stops the program.
 :::
 
 ::::sheet
@@ -98,81 +84,96 @@ reassign(data);     // still [20, 10]
 - Writing `a * b / gcd(a, b)` can overflow; divide first, then multiply.
 ::::
 
-## 1. The problem
-
-An invoicing service calls `applyVat(prices)` to print a VAT version, then saves `prices` to the database. The method modifies its input array in place, so **3,000 invoices** store 110,000 instead of 100,000. The same week, `clear(cart)` does `cart = new ArrayList<>()` and the cart still has 3 items.
-
-## 2. Key idea
-
-Calling a method creates a new frame and **copies** the argument values into it. For objects that value is a reference: caller and callee see one object through two separate variables. It's like handing someone a photocopy of your address: if they repaint the house you see it; if they edit the address on the paper, the house doesn't move.
-
-| Inside the method | Does the caller see it? | Example |
-| --- | --- | --- |
-| Reassign a primitive parameter | no | `swap(int a, int b)` |
-| Change an object through the reference | **yes** | `prices[i] = ...`, `list.sort(...)` |
-| Point the parameter at another object | no | `cart = new ArrayList<>()` |
-| Return a new value | only if the caller uses it | `return withVat(prices)` |
-
-JavaScript and Python behave the same. Each thread's stack has a fixed size (often 1 MB), so recursion that deepens with input will overflow.
-
-### 2.1 What to ask of each method and loop?
-
-Parameters: read, modify in place, or return a new one? Let the name answer. Loops and recursion: what guarantees they stop?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Modify input in place | large data, the name says so (`sortInPlace`) | the caller still needs the original; input may be `List.of(...)` |
-| Return a new object | the default for business code | million-element arrays on a measured hot path |
-| Recursion | small, bounded depth (balanced trees) | depth grows with input, data may contain cycles |
-| Two nested loops | n in the thousands | n = 10⁵: 10¹⁰ operations, use a `HashMap` or sorting |
-
-## 3. In Java
-
-Three small methods prove pass-by-value.
+A shop needs to print invoices with 10% VAT added, so it has this method:
 
 ```java
-static void swap(int a, int b) { int t = a; a = b; b = t; }                       // only swaps the copies
-static void swapFirstTwo(int[] arr) { int t = arr[0]; arr[0] = arr[1]; arr[1] = t; } // changes the shared object
-static void reassign(int[] arr) { arr = new int[]{0, 0}; }                          // only changes the copied address
+void applyVat(long[] prices) {
+    for (int i = 0; i < prices.length; i++) {
+        prices[i] = prices[i] * 110 / 100;
+    }
+}
+```
 
-int x = 1, y = 2;
-swap(x, y);              // x = 1, y = 2: unchanged
+After printing, the program saves `prices` to the database. The next morning, 3,000 orders have a price of 110,000 instead of 100,000.
 
-int[] data = {10, 20};
-swapFirstTwo(data);      // data = [20, 10]
-reassign(data);          // data is still [20, 10]
+That same week, the button that empties the cart calls the method below, and afterwards all 3 items are still there:
 
+```java
+void clear(List<String> cart) {
+    cart = new ArrayList<>();      // a new, empty cart
+}
+```
+
+The first method changes something nobody asked it to change. The second can't change the one thing it was supposed to.
+
+## Reading applyVat
+
+A method is a piece of code with a name; use the name and it runs. The parentheses hold its parameters, the things the caller has to hand over. `long[] prices` is an array of whole numbers, a row of numbers counted from 0. The word `void` says the method gives nothing back. A method that does give something back puts the type there, and uses `return` to hand over the result.
+
+Inside is a `for` loop. Its three pieces read: start with `i` at 0, keep going while `i` is less than the number of elements, and add 1 to `i` after each round. Write `<=` where `<` belongs and you step past the last element, and the program stops with `ArrayIndexOutOfBoundsException`. If you only need to read each element, `for (long p : prices)` is shorter.
+
+When you don't know how many rounds you need, use `while`, which keeps going as long as its condition is true. This one is meant to print the odd numbers below 10:
+
+```java
 int i = 0;
 while (i < 10) {
-    if (i % 2 == 0) continue;   // BUG: i never increments again, infinite loop
+    if (i % 2 == 0) continue;   // even: skip to the next round
+    IO.println(i);
     i++;
 }
 ```
 
-::::deep[Call stacks, labelled break/continue and nested loops]
-- Each call pushes a frame (parameters, locals, return address) onto the thread's stack and pops it on return, LIFO. Locals live only in their frame.
-- `break` exits the nearest loop; `continue` skips the rest of the iteration. With nested loops, `outer: for (...) { for (...) { break outer; } }` exits both.
-- `do-while` runs at least once, handy for "ask again until the input is valid".
-- Removing from a `List` inside for-each throws `ConcurrentModificationException`; use `removeIf` or `Iterator.remove()`.
-- Recursion uses one frame per level. 100,000 levels usually overflow a 1 MB stack; raising `-Xss` only moves the limit, rewriting as a loop fixes it.
-::::
+It prints nothing and runs forever. `continue` skips the rest of the round, including `i++`, so on the next round `i` is still 0 and gets skipped again. In a `while`, before every `continue`, check that the counter has moved. To leave the loop altogether, use `break`.
 
-## 4. Working with AI
+## The slip of paper with your address
 
-**Hand to AI:** tests for edge cases (empty arrays, one element, immutable inputs), turning deep recursion into loops.
+Back to the two bugs. When you call a method, Java copies the value you pass into the parameter. Pass a number and the method has its own copy of the number; whatever it does, yours stays the same. For arrays, lists and other objects, the variable only holds the address of the data in memory, so what gets copied is the address.
 
-**Check in AI-written code:**
+Picture photocopying the slip of paper with your home address and giving the copy to a painter. If the painter repaints the walls, you come home to a different colour. If the painter crosses out the address on the copy and writes another one, the slip in your pocket doesn't change and your house doesn't move.
 
-- [ ] Methods don't silently modify parameters; if they do, the name says so.
-- [ ] No `param = new ...` intended to change the caller's object.
-- [ ] Every `while` changes its condition on **every** path, including after `continue`.
-- [ ] Recursion has an explicit maximum depth, not one driven by input size.
+`applyVat` painted the caller's house. `clear` only rewrote the photocopy. A short program shows both:
 
-## 5. Exercises
+```java
+void swap(int a, int b)   { int t = a; a = b; b = t; }                      // swaps two copies
+void swapFirst(int[] arr) { int t = arr[0]; arr[0] = arr[1]; arr[1] = t; }  // paints the house
+void reassign(int[] arr)  { arr = new int[]{0, 0}; }                        // rewrites the photocopy
 
-### Exercise 1: Review a "computes only, changes nothing" method
+void main() {
+    int x = 1, y = 2;
+    swap(x, y);            // x is still 1, y is still 2
+    int[] data = {10, 20};
+    swapFirst(data);       // data is [20, 10]
+    reassign(data);        // data is still [20, 10]
+}
+```
 
-The AI wrote this, calling it "a pure function, input untouched". Find the bug, name a test that proves it, fix it.
+This is called pass-by-value. If an interviewer asks, the answer is that Java always passes by value, and for an object that value is an address.
+
+Now both can be fixed. `clear` only needs to call `cart.clear()`, which removes the items from that very cart. For `applyVat`, I would create a new array, write the prices with VAT into it and return it, leaving the original prices alone. Only when the data is too large to copy would I change it in place, with a name that gives it away, such as `applyVatInPlace`.
+
+## Where the copies are kept
+
+Each time a method is called, Java sets aside a space in memory for that one call, to hold the parameters and the variables declared inside. This space is called a stack frame. When one method calls another, the new frame goes on top of the old one and is removed when the call ends. The whole pile is the call stack. That is why a variable declared in a method is gone when the method ends. Arrays and objects live in another area, the heap, where any method that has the address can reach them.
+
+```mermaid
+flowchart LR
+  C["Caller: data"] -->|"copies the reference"| F["New frame: arr"]
+  C --> H[("Object on the heap")]
+  F --> H
+  F -. "arr = new ..." .-> N[("New object")]
+```
+
+In the diagram, the "caller" is the method doing the calling, and "reference" is the proper name for the address we have been talking about.
+
+The pile has a limit, usually 1 or 2 MB depending on the machine. A method can call itself, which is called recursion, and each call adds another frame. I tried a method that does nothing except call itself on JDK 25 on a Mac: after about 36,000 calls the program stopped with `StackOverflowError`. For folders nested a dozen deep, recursion is short and easy to read. When the depth depends on data that other people supply, write a loop.
+
+Arrays and lists have a few traps of their own when you compare and copy them, which is [part 6](https://steelreed.com/en/posts/mang-va-chuoi-java/).
+
+## Exercises
+
+### Exercise 1: "Only calculates, changes nothing"
+
+You ask an AI to rewrite the VAT method. It gives you this and says "the input is not modified". Is that true? Think of a test that settles it, then fix the method.
 
 ```java
 static long[] withVat(long[] prices) {
@@ -182,31 +183,24 @@ static long[] withVat(long[] prices) {
 ```
 
 ::::deep[Solution to Exercise 1]
-It modifies the input array and returns **that same array**: a caller that prints the VAT version and then saves the original `prices` saves VAT-inclusive prices. It's exactly the bug from section 1.
+It isn't. The `return` makes it look as if a new array comes back, but the method changes the array it received and returns that same one. It is the `applyVat` bug again.
 
-Test: `long[] p = {100_000}; withVat(p); assertEquals(100_000, p[0]);` fails (it's 110,000).
+Test: `long[] p = {100_000}; withVat(p); assertEquals(100_000, p[0]);`. The last line says the original price must still be 100,000, and it fails because `p[0]` is now 110,000.
 
-Fix: create a new array `long[] out = new long[prices.length];` and write into `out`; or `Arrays.stream(prices).map(v -> v * 110 / 100).toArray()`. If you must modify in place for performance, name it `applyVatInPlace` and return `void`.
+Fix: create `long[] out = new long[prices.length];`, write to `out[i]` inside the loop, and end with `return out`.
 ::::
 
-### Exercise 2: Read a `StackOverflowError` incident
+### Exercise 2: A category tree stops the job
 
-A category-tree job ran fine for 6 months and died today with `java.lang.StackOverflowError`, the stack trace repeating `CategoryService.depth(CategoryService.java:42)` thousands of times. Yesterday an admin imported 20,000 categories from a partner file. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+A job that works out the depth of the product category tree ran fine for 6 months. Today it stopped with `java.lang.StackOverflowError`, and the line `CategoryService.depth(CategoryService.java:42)` is repeated thousands of times in the message. Yesterday someone imported 20,000 categories from a partner's file. What happened, what do you do first, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** `depth` recurses up the parents. Either the new file has a very deep parent chain (depth driven by input) or a **cycle** (A is B's parent, B is A's), so the recursion never stops.
-- **15 minutes:** find cycles in SQL (`WITH RECURSIVE` with a depth cap); remove the bad data or pause the job.
-- **Root fix:** rewrite as a loop with an `ArrayDeque` and a `visited` set to detect cycles; validate on import (no cycles, a depth limit such as 10).
+`depth` is recursive: it goes from a category to its parent, then to the parent's parent. The new file may contain a very long chain of parents. It may also contain a cycle, where A is the parent of B and B is the parent of A, so the method never reaches the top.
+
+First, look for a cycle in SQL (`WITH RECURSIVE` with a limit on the depth), then remove the bad rows or pause the job.
+
+For the real fix, rewrite it as a loop that remembers the categories it has visited; meeting one of them again means there is a cycle. Check during import as well: accept no cycles and no trees deeper than makes sense, say 10 levels.
 ::::
-
-## Summary
-
-- Java is only pass-by-value; for objects the copy is a reference.
-- Changing an object's contents is visible to the caller; reassigning the parameter isn't.
-- Methods that modify input say so in their name; by default, return a new value.
-- Every loop and recursion needs a guaranteed stopping condition.
-
-Read more: [Part 6: Arrays and strings](/en/posts/mang-va-chuoi-java).
 
 ## Useful phrases for interviews
 

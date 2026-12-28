@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: toán tử, rẽ nhánh và vì sao máy không tính như trên giấy"
-description: "Vì sao phép tính trong máy tràn số, chia mất phần lẻ và `==` so nhầm định danh; cách chọn if, switch hay đa hình; cách duyệt số học và rẽ nhánh trong code AI viết. Kèm bit, bù hai, switch expression và pattern matching."
+description: "Làm chức năng ghi nhớ đăng nhập 30 ngày và vấp mấy lần liền: hạn ra số âm, số dư cũng âm, hai id bằng nhau mà == bảo khác. Mỗi lần vấp là một toán tử, rồi tới lúc chọn giữa if và switch."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,21 +13,7 @@ tags: [operators, short-circuit, switch-expression, pattern-matching, conditiona
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · **4. Toán tử và rẽ nhánh** · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 :::summary
-```mermaid
-flowchart LR
-  P["Số trên giấy"] --> M["Số trong máy:<br/>32 hoặc 64 bit, tham chiếu"]
-  M --> O["Tràn thì quay vòng"]
-  M --> D["Chia nguyên cắt phần lẻ"]
-  M --> E["== so định danh object"]
-```
-
-- Số nguyên trong máy có độ rộng cố định: `Integer.MAX_VALUE + 1` quay về `MIN_VALUE`, **không báo lỗi**.
-- Chia nguyên cắt về phía 0, `%` mang dấu số bị chia (`-7 % 2 == -1`); cần không âm thì `Math.floorMod`.
-- `==` trên object hỏi "cùng một object?": `Integer` 128 `==` 128 là `false`; so giá trị bằng `equals`.
-- `&&`, `||` ngắn mạch; `a++` trả giá trị cũ, `x = x++` giữ nguyên `x`, `count++` không atomic.
-- `if` cho điều kiện bất kỳ, **switch expression** cho tập giá trị đóng; nhánh theo "loại" dài mãi thì dùng đa hình.
-
-**Đọc tiếp nếu:** bạn từng thấy số âm ở chỗ không thể âm, hoặc sắp duyệt code có `%`, `==` hay `switch`.
+Phép tính trong Java chạy trên số có cỡ cố định, nên nhân quá lớn thì ra số âm và chia hai số nguyên thì mất phần lẻ. Hai biến kiểu object thì so bằng `equals`, vì `==` chỉ hỏi chúng có trỏ cùng một chỗ không. Điều kiện hay khoảng giá trị thì viết `if`. Chọn theo một danh sách cố định thì `switch` dạng mũi tên giúp Java nhắc khi bạn bỏ sót.
 :::
 
 ::::sheet
@@ -95,79 +81,76 @@ String name = switch (day) {
 - `score < 0 || score > 10` để lọt `NaN`.
 ::::
 
-## 1. Vấn đề
-
-Session "ghi nhớ 30 ngày" tính hạn bằng `30 * 24 * 60 * 60 * 1000`. Kết quả là **-1.702.967.296 ms**: mọi session hết hạn ngay lúc tạo. Test chỉ thử 1 ngày (86.400.000 ms, vừa trong `int`) nên vẫn xanh.
-
-## 2. Ý chính
-
-Toán tử chạy trên kiểu có độ rộng cố định và trên tham chiếu. Kết quả lệch toán học ở ba chỗ.
-
-| Chỗ lệch | Trong Java | Ở nơi khác |
-| --- | --- | --- |
-| **Tràn số** (overflow) | `int` lưu theo bù hai; tràn quay vòng, không ném lỗi | Go, C# cũng quay vòng; Python không giới hạn |
-| **Chia nguyên, số dư** | `-7 / 2 == -3`, `-7 % 2 == -1` | Python làm tròn xuống: `-7 % 2 == 1` |
-| **Định danh và giá trị** | `==` trên object so địa chỉ; `Integer` chỉ cache -128..127 | JavaScript `{} === {}` là `false`; SQL `NULL = NULL` không ra `true` |
-
-Thêm: mọi so sánh với `NaN` đều `false`, nên `score < 0 || score > 10` để lọt `NaN`. Viết dạng khẳng định rồi phủ định cả cụm: `!(score >= 0 && score <= 10)`.
-
-### 2.1 Rẽ nhánh bằng gì?
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `if / else if`, guard clause | khoảng giá trị, điều kiện ghép | so một biến với nhiều hằng |
-| Switch expression (Java 14+) | tập giá trị đóng, muốn compiler kiểm đủ | điều kiện khoảng như `score >= 8` |
-| Pattern switch (Java 21) | rẽ theo kiểu, kèm `when` | tập kiểu mở do module khác thêm |
-| Đa hình, `Map<Key, Handler>` | nhánh theo "loại" dài mãi | 2–3 nhánh đơn giản, ít đổi |
-
-Switch expression trên enum không có `default`: thêm hằng mới mà quên xử lý là lỗi biên dịch đúng chỗ.
-
-## 3. Trong Java
+Trang đăng nhập có ô "ghi nhớ tôi 30 ngày". Khách tick vào, đăng nhập xong, bấm sang trang khác là bị bắt đăng nhập lại, ai cũng vậy. Hạn được tính bằng mili giây, tức một phần nghìn giây:
 
 ```java
-long ttlMs = 30L * 24 * 60 * 60 * 1000;        // 2.592.000.000: hậu tố L ở toán hạng đầu
-int total = Math.addExact(a, b);                // tràn thì ném ArithmeticException
-int shard = Math.floorMod(key.hashCode(), 10);  // luôn 0..9, kể cả hash âm
-boolean same = Objects.equals(ownerId, userId); // Long, Integer, String: không dùng ==
+long ttl = 30 * 24 * 60 * 60 * 1000;    // -1702967296
+```
 
-int x = 5;
-x = x++;                                        // x vẫn là 5: x++ trả 5 rồi gán lại
-short s = 1;
-s += 5;                                         // chạy: += có ép kiểu ngầm
-// s = s + 5;                                   // lỗi biên dịch: s + 5 là int
+Lúc viết, người ta chỉ thử với 1 ngày và được 86.400.000, đúng. Với 30 ngày thì ra số âm, tức là hạn đã qua từ trước khi khách đăng nhập. Dấu `*` là một toán tử (operator), ký hiệu bảo máy làm một phép tính. Toán tử của Java có vài luật khác với phép tính trên giấy.
 
-String fee = switch (type) {                    // enum TxType, không default
-    case TOPUP -> "0%";
-    case TRANSFER -> "0,1%";
-    case WITHDRAW -> "0,5%";
+## Java nhân xong rồi mới nhìn sang bên trái
+
+`ttl` là `long`, chứa được số rất lớn, nên dòng trên trông không có gì sai. Nhưng Java tính vế phải trước. Cả năm số ở đó đều là `int`, kiểu số nguyên chỉ chứa tới khoảng 2,1 tỷ, nên phép nhân cũng làm trong cỡ `int`. Kết quả đáng lẽ là 2,592 tỷ, không vừa nên quay vòng sang số âm. Lúc cất vào `ttl` thì số đã hỏng rồi.
+
+Cho số đầu tiên là `long` thì cả phép nhân làm trong cỡ `long`: `30L * 24 * 60 * 60 * 1000` ra `2592000000`. Trong code thật mình viết `Duration.ofDays(30).toMillis()`, khỏi nhân tay. Vì sao số lại quay vòng thì [phần 3](https://steelreed.com/posts/bien-va-kieu-du-lieu-java/) đã nói.
+
+Phép chia cũng theo kiểu của hai bên. `7 / 2` là 3, phần lẻ bị bỏ. Muốn 3,5 thì một bên phải là số có phần lẻ, như `7 / 2.0`.
+
+## Chia khách vào mười ngăn
+
+Số người đang đăng nhập nhiều dần, team chia họ vào 10 ngăn đánh số từ 0 tới 9 cho nhẹ. Khách nào vào ngăn nào thì lấy một con số của khách chia cho 10 rồi lấy phần dư, bằng toán tử `%`. `57 % 10` là 7, vậy vào ngăn 7.
+
+Con số đó tính từ tên đăng nhập bằng `hashCode()`, một hàm biến chuỗi chữ thành số nguyên. Nó có thể ra số âm:
+
+```java
+-7 % 10;                // -7
+Math.floorMod(-7, 10);  // 3
+```
+
+Phần dư trong Java mang dấu của số đem chia. Không có ngăn nào số -7, nên chương trình dừng với `Index -7 out of bounds for length 10`. Python thì cho ra 3. Cần phần dư luôn từ 0 trở lên thì dùng `Math.floorMod`.
+
+## Hai id 128 mà == bảo khác nhau
+
+Khách mở danh sách thiết bị đang đăng nhập của mình. Code phải kiểm người xem có đúng là chủ không:
+
+```java
+Long ownerId = 128L, userId = 128L;
+ownerId == userId;                  // false
+Objects.equals(ownerId, userId);    // true
+```
+
+`long` viết thường chứa thẳng con số, nên `==` so hai con số. `Long` viết hoa là một object, biến chỉ giữ địa chỉ của object đó, và `==` so hai địa chỉ. Ở đây có hai object nằm hai nơi, cùng chứa 128.
+
+Khó chịu ở chỗ với số 127 thì `==` lại ra `true`. Java giữ sẵn object cho các số từ -128 tới 127 rồi dùng chung, nên test với id 5, id 12 đều đúng, tới khách thứ 128 mới sai. Với object, kể cả `String`, mình luôn dùng `equals`, hoặc `Objects.equals` khi một trong hai có thể là `null`, tức là chưa trỏ tới đâu.
+
+Ghép nhiều phép so thì dùng `&&` (và), `||` (hoặc). Java đọc từ trái sang và dừng ngay khi biết chắc kết quả, gọi là ngắn mạch (short-circuit). Vì vậy `user != null && user.isActive()` an toàn: `user` là `null` thì nửa sau không chạy.
+
+## Mỗi loại thiết bị một thời hạn
+
+Yêu cầu đổi: trên web nhớ 30 ngày, trên điện thoại 90 ngày, còn máy dùng chung ở quầy chỉ một ngày. Khi chọn theo một danh sách giá trị cố định như vậy, mình viết `switch`:
+
+```java
+enum Device { WEB, PHONE, SHARED }      // enum: kiểu chỉ có đúng các giá trị này
+
+int days = switch (device) {
+    case WEB -> 30;
+    case PHONE -> 90;
+    case SHARED -> 1;
 };
 ```
 
-Switch trên `long`, `double`, `boolean` vẫn chưa được ở bản chính thức; primitive pattern ở JDK 27 vẫn là preview (JEP 532). Ngôn ngữ khác: C# có khối `checked`; Node.js dùng `BigInt` khi vượt 2^53.
+Vài tháng sau có người thêm `TV` vào `Device` mà quên đoạn này. Java không chịu dịch và báo `the switch expression does not cover all possible input values`, nghĩa là còn giá trị chưa được xử lý. Được nhắc như vậy vì đoạn trên không có nhánh `default`, nhánh dành cho mọi trường hợp còn lại. Có `default -> 30` thì TV lặng lẽ được 30 ngày.
 
-::::deep[Toán tử bit và `~5`]
-Mỗi cặp bit cùng vị trí: `&` ra 1 khi cả hai là 1, `|` khi ít nhất một, `^` khi khác nhau. Với `5 = 0101`, `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`.
+Code cũ hay viết `case WEB:` với dấu hai chấm. Dạng đó cần `break` ở cuối mỗi nhánh, quên là chạy tuột xuống nhánh dưới.
 
-`~5 == -6` vì `int` có 32 bit: đảo cả 28 bit 0 phía trước, ra số âm; quy tắc chung `~x == -x - 1`. Gặp ở bitmask quyền, feature flag, hash (`HashMap` dùng `h ^ (h >>> 16)`) và kiểm luỹ thừa của 2: `(n & (n - 1)) == 0`.
-::::
+`if` hợp với khoảng và điều kiện ghép, như `if (days > 30 && !trusted)`. Còn khi cùng một bộ nhánh phải chép ở nhiều nơi, hoặc mỗi nhánh dài cả chục dòng, thì tới lúc tách mỗi loại ra một class, xem bài [đa hình](https://steelreed.com/posts/ke-thua-dong-goi-va-da-hinh/).
 
-## 4. Làm việc với AI
+## Bài tập
 
-**Giao cho AI:** test giá trị biên (`0`, `-1`, `MIN_VALUE`, `MAX_VALUE`, `127` và `128`, `NaN`, `null`), chuyển chuỗi `if` thành switch expression.
+### Bài 1: Hàm chọn ngăn
 
-**Tự kiểm trong code AI viết:**
-
-- [ ] Phép nhân, cộng dồn có thể vượt 2,1 tỉ dùng `long` hoặc `Math.*Exact`.
-- [ ] Không có `Math.abs(x) % n` làm chỉ số.
-- [ ] Không có `==` giữa `Integer`, `Long`, `String`; bật `BoxedPrimitiveEquality` của Error Prone.
-- [ ] Switch trên enum của chính service không có `default`.
-- [ ] Kiểm tra khoảng số thực bắt được `NaN`.
-
-## 5. Bài tập
-
-### Bài 1: Hàm chọn shard
-
-AI mô tả: "Luôn ra chỉ số không âm; đã thử 1 triệu UUID." Hệ thống có 10 shard.
+AI viết hàm chọn ngăn, kèm câu "luôn ra số không âm, đã thử 1 triệu chuỗi ngẫu nhiên". `Math.abs` là hàm lấy giá trị tuyệt đối. Hệ thống có 10 ngăn và đã chạy được vài tháng.
 
 ```java
 static int shardFor(String key, int shards) {
@@ -175,39 +158,33 @@ static int shardFor(String key, int shards) {
 }
 ```
 
-Tìm input làm hàm hỏng, sửa mà không dời key nào đang có.
+Vẫn có một giá trị làm nó hỏng. Tìm ra, rồi sửa mà không làm khách nào đang có bị chuyển ngăn.
 
 ::::deep[Lời giải Bài 1]
-`Math.abs(Integer.MIN_VALUE)` trả chính `MIN_VALUE`. Chuỗi `"polygenelubricants"` có `hashCode()` đúng bằng `Integer.MIN_VALUE`, nên hàm ra `-8` và `shards[-8]` ném `ArrayIndexOutOfBoundsException`. 1 triệu UUID gần như chắc không gặp (xác suất 1/2^32).
+`int` âm được tới -2.147.483.648 nhưng dương chỉ tới 2.147.483.647, nên số nhỏ nhất không có số đối. `Math.abs(Integer.MIN_VALUE)` trả lại chính nó, vẫn âm. Chuỗi `"polygenelubricants"` có `hashCode()` đúng bằng số đó, và hàm trả về `-8`. Thử 1 triệu chuỗi ngẫu nhiên gần như chắc chắn không gặp, vì xác suất mỗi lần là 1 trên 2^32.
 
-Đừng đổi hẳn sang `Math.floorMod`: với hash âm, hai công thức cho kết quả khác (`h = -13`: `abs` cho 3, `floorMod` cho 7), mọi key hash âm bị dời shard. Chỉ chặn đúng giá trị chưa từng lưu được:
+Đổi cả hàm sang `Math.floorMod` thì hết lỗi nhưng lại chuyển ngăn: với hash là -13, cách cũ ra 3, `floorMod` ra 7. Mọi khách có hash âm sẽ bị tìm nhầm chỗ. Chỉ nên chặn đúng giá trị hỏng:
 
 ```java
 int h = key.hashCode();
-if (h == Integer.MIN_VALUE) return 0;   // trước đây ném lỗi, chưa có dữ liệu ở đây
+if (h == Integer.MIN_VALUE) return 0;   // trước đây luôn lỗi, nên chưa có dữ liệu nào ở đây
 return Math.abs(h) % shards;
 ```
+
+Làm hệ thống mới từ đầu thì dùng `floorMod` luôn.
 ::::
 
-### Bài 2: 403 sau refactor
+### Bài 2: Khách trên điện thoại bị từ chối
 
-Sau deploy, 403 ở `GET /orders/{id}` từ 0,1% lên 38%, bằng tỉ lệ request từ mobile. Log: `ownerId=10452 currentUserId=10452 allowed=false`. Diff: DTO đổi `long ownerId` thành `Long ownerId`. Kiểm quyền là `order.ownerId() == principal.userId()`; principal web trả `long`, mobile trả `Long`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Sau một lần cập nhật, tỉ lệ request xem đơn hàng bị trả lỗi 403 (không có quyền) tăng từ 0,1% lên 38%, đúng bằng phần khách dùng điện thoại. Log ghi `ownerId=10452 currentUserId=10452 allowed=false`. Thay đổi duy nhất là `long ownerId` thành `Long ownerId`. Code kiểm quyền là `order.ownerId() == principal.userId()`, trong đó `userId()` của web trả `long`, của điện thoại trả `Long`. Vì sao web không sao, và bạn sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán**: web so `Long` với `long`, Java unbox rồi so giá trị nên đúng. Mobile so `Long` với `Long`: `==` so hai object, chỉ trùng khi id trong -128..127. Test dùng id 1 đến 50 nên xanh.
-- **15 phút**: rollback, hoặc hotfix `Objects.equals(...)`. Lỗi này từ chối nhầm chứ không cho phép nhầm, không có dữ liệu bị lộ.
-- **Sửa gốc**: bật `BoxedPrimitiveEquality` làm lỗi build; giữ id là `long` trong domain; test kiểm quyền dùng id lớn hơn 127.
+Trên web, một bên là `Long`, một bên là `long`. Java lấy con số trong `Long` ra rồi so hai số, nên đúng. Trên điện thoại cả hai bên là `Long`, `==` so hai địa chỉ và chỉ đúng với id tới 127. Test dùng id từ 1 tới 50 nên vẫn xanh.
+
+Trước mắt thì quay về bản cũ, hoặc sửa nhanh thành `Objects.equals(...)`. Lỗi này từ chối nhầm người có quyền, không để lộ đơn của ai.
+
+Sửa cho khỏi lặp lại: giữ id là `long` trong code của mình, test bằng id lớn hơn 127, và bật luật `BoxedPrimitiveEquality` của Error Prone (công cụ soi lỗi lúc biên dịch) để `==` giữa hai `Long` thành lỗi build.
 ::::
-
-## Tóm tắt
-
-- `int` tràn quay vòng không báo lỗi: dùng `long` hoặc `Math.*Exact`.
-- `%` mang dấu số bị chia; chỉ số không âm thì `Math.floorMod`.
-- `==` trên object so định danh; so giá trị bằng `equals`.
-- Mọi so sánh với `NaN` đều `false`.
-- Tập đóng thì switch expression không `default`; "loại" dài mãi thì đa hình.
-
-Đọc thêm: [Vòng lặp và hàm](/posts/java-co-ban-phan-2).
 
 ## Từ vựng tiếng Anh
 

@@ -1,8 +1,8 @@
 ---
 title: "Custom exceptions and centralized error handling in Spring Boot: @RestControllerAdvice, ProblemDetail, validation"
-description: "Designing custom exceptions with error codes, why try-catch in every controller is a bad idea, @RestControllerAdvice and @ExceptionHandler, ProblemDetail (RFC 9457), designing error responses, and DTO validation with Bean Validation."
+description: "The backend fixes the spelling of an error message, and the Log in button disappears from the app. How to keep that from happening: a code for every error, a single place that answers for all 50 endpoints, and bad data stopped at the door."
 date: 2026-11-17
-area: java-core
+area: spring
 level: mid
 access: free
 kind: concept
@@ -12,26 +12,8 @@ tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, 
 
 > **Exceptions and error handling** series: [1. Exceptions in Java](/en/posts/exception-trong-java) · **2. Custom exceptions and error handling in Spring Boot**
 
-[Part 1](/en/posts/exception-trong-java) covered exceptions in core Java. This post answers: which exception describes a business error, **where** you catch it, and what the client gets back; that is, custom exceptions with error codes, `@RestControllerAdvice`, `ProblemDetail` and Bean Validation.
-
 :::summary
-```mermaid
-flowchart LR
-  C["Client"] --> DS["DispatcherServlet"]
-  DS --> Ctrl["Controller: no try-catch"]
-  Ctrl --> Svc["Service: throws BusinessException"]
-  Svc -.->|"exception"| ADV["@RestControllerAdvice"]
-  ADV --> PD["ProblemDetail + code + traceId"]
-  F["Filters / Spring Security"] -.->|"bypass the advice"| EP["EntryPoint, AccessDeniedHandler"]
-```
-
-- Business errors are **unchecked** exceptions carrying a stable **error code** (an enum with HTTP status + message).
-- Controllers don't try-catch; one **`@RestControllerAdvice`** maps exceptions to status, body and log level.
-- Return **`ProblemDetail`** (RFC 9457); never stack traces or SQL; the client gets a `traceId`.
-- Most Bean Validation constraints **treat null as valid**; add `@NotNull`/`@NotBlank`.
-- `@Transactional` **still commits** on checked exceptions; check-then-insert races, and only a UNIQUE constraint truly blocks it.
-
-**Read on if:** your API returns errors in a different shape everywhere, or you are about to review an AI-written global handler.
+The service throws an exception that carries a fixed error code, controllers catch nothing, and one `@RestControllerAdvice` class turns every exception into a response of the same shape. The app relies on the code, so you are free to change the wording at any time. For errors nobody planned for, return a general sentence and an id for finding the log.
 :::
 
 ::::sheet
@@ -102,40 +84,13 @@ The DTO checks form with **Bean Validation**, the service checks business rules,
 - try-catch in 50 endpoints, each with its own error format.
 ::::
 
-## 1. The problem
+The sign-up screen of a phone app has a small detail: when the email is already in use, it shows a "Log in" button. The backend only returns `{"error": "Email alredy exists"}`, so the app has to compare that sentence letter by letter. One day somebody on the backend corrects the spelling, and the button is gone.
 
-50 endpoints, each with its own try-catch: some return `{"error": "..."}`, some a plain string, and one returns `e.getMessage()` verbatim, SQL and table names included. The mobile app compares message strings to detect "email taken", and breaks when the backend fixes a typo.
+Open the backend code and there are 50 endpoints (addresses the app calls), each with its own `try/catch`. Some return JSON, some a plain string. One returns `e.getMessage()` as it is, complete with the SQL statement and the table name.
 
-## 2. Key idea
+## A code for every error
 
-The controller is a front-desk clerk who only passes complaints upward; `@RestControllerAdvice` is the single customer-care office answering in one template. Error codes must be **stable**: clients branch on them, while messages may change or be translated.
-
-| Kind | Thrown by | Examples | Log |
-| --- | --- | --- | --- |
-| Business exception | your logic, on purpose | email taken, insufficient balance | WARN/INFO |
-| System exception | frameworks, libraries, infrastructure | DB timeout, NPE | ERROR + stack trace + alert |
-
-| Status | When |
-| --- | --- |
-| 400 | invalid data |
-| 401 / 403 | not authenticated / not permitted |
-| 404 / 409 | resource missing / state conflict |
-| 422 | well-formed but violates business rules (team choice) |
-| 500 / 503 | server error / an external dependency is down |
-
-### 2.1 Common traps
-
-| Trap | Effect | Fix |
-| --- | --- | --- |
-| Checked custom exceptions | `@Transactional` **commits** on error | unchecked, or `rollbackFor = Exception.class` |
-| Declaring `private String message` in the exception | shadows `Throwable`'s field, `getMessage()` returns `null` | call `super(message)` |
-| A catch-all `@ExceptionHandler(Exception.class)` | swallows `@PreAuthorize`'s `AccessDeniedException`, turning 403 into 500 | a handler that rethrows security errors |
-| `@Size(min = 10)` without `@NotBlank` | `null` passes | add `@NotNull`/`@NotBlank` |
-| `existsByUsername` then insert | two concurrent requests both pass | a UNIQUE constraint, mapping `DataIntegrityViolationException` to 409 |
-
-401/403 raised in the filter chain (missing token, URL rules) never reach `@ControllerAdvice`: write an `AuthenticationEntryPoint` and `AccessDeniedHandler` returning the same format.
-
-## 3. In Java
+The app needs something that doesn't change. So every business error, meaning one that comes from your own rules, like "email in use" or "not enough balance", gets a code. An exception carries it:
 
 ```java
 public enum ErrorCode {
@@ -145,81 +100,109 @@ public enum ErrorCode {
     ErrorCode(HttpStatus s, String m) { status = s; message = m; }
 }
 
-public class BusinessException extends RuntimeException {    // unchecked: rolls back by default
+public class BusinessException extends RuntimeException {
     final ErrorCode code;
     public BusinessException(ErrorCode code) { super(code.message); this.code = code; }
 }
+```
 
+The app compares `USER_EMAIL_TAKEN`, and you can reword or translate the sentence as you like. Each code comes with an HTTP status, the number that says how the request went: `CONFLICT` is 409, the data clashes with something that already exists. `NOT_FOUND` is 404. When the service finds a duplicate email, it only has to write `throw new BusinessException(ErrorCode.USER_EMAIL_TAKEN)`.
+
+I extend `RuntimeException`, the group of exceptions that Java doesn't force you to declare ([part 1](https://steelreed.com/en/posts/exception-trong-java/) covers the two groups). It saves the methods in between from writing `throws`. The weightier reason is `@Transactional`: by default Spring only rolls back, meaning it undoes what was just written to the database, for a `RuntimeException` or an `Error`. Extend `Exception` and the error is reported while the half-finished data is still saved. The message goes through `super(...)`; forget that and `getMessage()` returns `null`.
+
+## One place that answers for all 50 endpoints
+
+Now delete every `try/catch` in the controllers. When an exception leaves a controller, Spring looks for the class marked `@RestControllerAdvice` and calls the method that accepts that kind of exception:
+
+```java
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     ProblemDetail business(BusinessException e) {
         ProblemDetail p = ProblemDetail.forStatusAndDetail(e.code.status, e.getMessage());
-        p.setProperty("code", e.code.name());                  // clients branch on code
+        p.setProperty("code", e.code.name());
         p.setProperty("traceId", Span.current().getSpanContext().getTraceId());
-        return p;                                              // application/problem+json
+        return p;
     }
 }
 // 409 {"title":"Conflict","detail":"The email is already registered","code":"USER_EMAIL_TAKEN",...}
 ```
 
-Validation errors: override `handleMethodArgumentNotValid` (declaring another `@ExceptionHandler` for it fails startup as Ambiguous). Since Spring 6.1, constraints on `@PathVariable`/`@RequestParam` run built in and throw `HandlerMethodValidationException` (400). Other languages: NestJS has exception filters; ASP.NET Core ships `ProblemDetails`.
+`ProblemDetail` is Spring's ready-made class for the standard error format, RFC 9457. I use it as it is and don't invent my own. The `traceId` identifies a single request: when a customer reads it to you, you can find the right part of the log. That line needs OpenTelemetry in your app; leave it out until you have it.
 
-::::deep[Where to validate]
-| Layer | Checks |
-| --- | --- |
-| DTO (Bean Validation) | shape: `@NotBlank`, `@Size`, `@Email`, `@Pattern`, `@Valid` for nested objects |
-| Service | business rules: is the username taken? |
-| Database | NOT NULL, UNIQUE, FK, CHECK: the last line of defense |
+```mermaid
+flowchart LR
+  C["Client"] --> DS["DispatcherServlet"]
+  DS --> Ctrl["Controller: no try-catch"]
+  Ctrl --> Svc["Service: throws BusinessException"]
+  Svc -.->|"exception"| ADV["@RestControllerAdvice"]
+  ADV --> PD["ProblemDetail + code + traceId"]
+  F["Filters / Spring Security"] -.->|"bypass the advice"| EP["EntryPoint, AccessDeniedHandler"]
+```
 
-`spring-boot-starter-validation` hasn't been bundled with `starter-web` since Boot 2.3. `@Valid` on service method parameters needs `@Validated` on the class for a proxy; internal calls (`this.create(...)`) skip validation. A `BindingResult` in the controller allows per-endpoint tweaks but repeats like try-catch; by default, let errors flow to the global handler.
-::::
+In the diagram, `DispatcherServlet` is the door through which every Spring MVC request enters. The bottom branch is the one people forget. A request without a token is stopped by Spring Security in a filter, a layer in front of the controllers, so it never reaches the class we just wrote. If you want 401 (not logged in) and 403 (not allowed) from there to look the same, add an `AuthenticationEntryPoint` and an `AccessDeniedHandler`.
 
-## 4. Working with AI
+That leaves the errors nobody planned for, like a lost database connection or a `NullPointerException`. For those, return 500 with a general sentence and the `traceId`, and write the original message and the stack trace to the log at level ERROR. Business errors only need INFO or WARN, since nobody has to get up at night because a customer typed an email that is taken. This catch-all method is easy to get wrong, and Exercise 2 is one that did.
 
-**Give the AI:** an error-code enum from the business error list, the global handler, `@WebMvcTest` tests for each error code.
+## Stop bad data at the door
 
-**Check in AI-written code:**
+A blank email or a three-character password doesn't need to reach the service. Add `spring-boot-starter-validation` to the project and write the conditions on the class that receives the data:
 
-- [ ] No try-catch in controllers to build error responses by hand.
-- [ ] Error responses contain no stack traces, SQL or class names; they carry `code` and `traceId`.
-- [ ] Custom exceptions are unchecked and call `super(message)` (and `super(message, cause)`).
-- [ ] The `Exception.class` catch-all doesn't swallow `AccessDeniedException`/`AuthenticationException`.
-- [ ] Every "create if missing" has a UNIQUE constraint in the DB.
+```java
+record RegisterRequest(
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 10) String password) {}
 
-## 5. Exercises
+@PostMapping("/users")
+UserResponse register(@Valid @RequestBody RegisterRequest request) {
+    return userService.register(request);
+}
+```
+
+`@Valid` is the word that tells Spring to check; without it the conditions are just decoration. The most common stumble is `null`: `@Size(min = 10)` on its own still lets `null` through, because most conditions only look at a value when there is one. To make a field required, add `@NotBlank` or `@NotNull`.
+
+When the data is wrong the customer gets a 400, because the class in the previous section extends `ResponseEntityExceptionHandler`. To also return the list of fields that failed, override `handleMethodArgumentNotValid`. If you write another `@ExceptionHandler` for `MethodArgumentNotValidException` instead, the app won't start: Spring reports it as Ambiguous because two methods accept the same exception.
+
+"Is anyone using this email yet" is a question only the database can answer. Checking `existsByEmail` and then saving leaves a gap: two requests that arrive together both see that nobody has it, and both save. Only a UNIQUE constraint on the email column is certain to stop that. Spring then throws a `DataIntegrityViolationException`, you turn it into `USER_EMAIL_TAKEN`, and the button in the app still shows up.
+
+DTOs and the response format for the whole API have [a post of their own](https://steelreed.com/en/posts/dto-response-va-validation-rest-spring/).
+
+## Exercises
 
 ### Exercise 1: A bank account
 
-Write `BankAccount` (username, password, balance) with two custom exceptions: a **checked** one when withdrawing more than the balance, an **unchecked** one when the password is shorter than 6 characters. `main` catches both and always prints "Transaction finished." The task calls the checked exception `NegativeBalanceException`; is that a good name?
+Write a class `BankAccount` with a username, password and balance, plus two exceptions of your own: a checked one (Java forces you to handle it) for withdrawing more than the balance, and an unchecked one for a password shorter than 6 characters. `main` catches both and always prints "Transaction finished." The assignment calls the first exception `NegativeBalanceException`. Would you keep that name?
 
 ::::deep[Solution to Exercise 1]
-- `InvalidPasswordException extends RuntimeException`: thrown in the constructor; the caller passed bad input.
-- `InsufficientBalanceException extends Exception`: thrown in `withdraw(amount)` when `amount > balance`; the caller must handle it (e.g. ask for another amount).
-- `main`: `try { ... } catch (InsufficientBalanceException e) { ... } catch (InvalidPasswordException e) { ... } finally { System.out.println("Transaction finished."); }`.
-- The name: the balance never goes negative; what's missing is money, so `InsufficientBalanceException` is more accurate. Also check `amount <= 0` (`IllegalArgumentException`) and use `BigDecimal` for money.
-- In Spring, both become unchecked `BusinessException`s with error codes, so `@Transactional` rolls back and the global handler returns 409/400.
+`InvalidPasswordException extends RuntimeException`, thrown in the constructor, because the caller passed bad data.
+
+`InsufficientBalanceException extends Exception`, thrown in `withdraw(amount)` when `amount > balance`. The caller has to think about this case, for example by asking for another amount. `withdraw` should also refuse amounts of 0 or less with an `IllegalArgumentException`, and the money belongs in a `BigDecimal`.
+
+`main` has one `try`, two `catch` blocks, and "Transaction finished." in a `finally` so it is printed either way.
+
+`NegativeBalanceException` doesn't describe what happened, because the balance was never negative; there just wasn't enough money. In a Spring app I would turn both into a `BusinessException` with a code, so that `@Transactional` can undo what was written.
 ::::
 
-### Exercise 2: An AI-written handler
+### Exercise 2: The method that catches everything
 
-The AI adds `@ExceptionHandler(Exception.class) ProblemDetail all(Exception e) { return ProblemDetail.forStatusAndDetail(INTERNAL_SERVER_ERROR, e.getMessage()); }` to the advice, described as "catches everything, clients always get JSON". Afterwards a `@PreAuthorize` endpoint returns 500 for users lacking permission, and a DB error returns the SQL. How do you fix it?
+An AI adds this method to `GlobalExceptionHandler` with the note "catches every error, the client always gets JSON":
+
+```java
+@ExceptionHandler(Exception.class)
+ProblemDetail all(Exception e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+}
+```
+
+Since then, an endpoint with `@PreAuthorize` (check permission before running) returns 500 when the customer lacks permission, and a database error returns the whole SQL statement. How do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- **403 becomes 500**: `@PreAuthorize` throws `AccessDeniedException` inside the controller call, and the catch-all swallows it. Add handlers for `AccessDeniedException` and `AuthenticationException` that rethrow (`throw e`) so Spring Security returns 403/401.
-- **Leaked SQL**: a system exception's `e.getMessage()` contains internals. The catch-all returns a generic message ("Internal error") plus `traceId`; the details and stack trace go to an ERROR log.
-- Tests: a `@WebMvcTest` with an unauthorized user expecting 403; a simulated `DataAccessException` expecting a body without `select`.
+`@PreAuthorize` throws an `AccessDeniedException` during the call to the controller, so this method grabs it before Spring Security can return 403. Add a separate method for `AccessDeniedException` and `AuthenticationException` that only does `throw e`, and Spring Security takes it from there.
+
+The SQL gets out because `e.getMessage()` of a system error contains internal details. Return a fixed sentence such as "Internal error" with the `traceId`, and write the exception to the log at level ERROR.
+
+Write two tests with `@WebMvcTest`: a customer without permission must get 403, and when a fake service throws a `DataAccessException`, the body must not contain the word `select`.
 ::::
-
-## Summary
-
-- Business errors are unchecked and carry stable error codes.
-- One `@RestControllerAdvice` returns `ProblemDetail`; controllers don't try-catch.
-- Never return stack traces or SQL; clients get `code` and `traceId`.
-- Filter and Spring Security errors need their own entry points.
-- Constraints treat null as valid; a UNIQUE constraint is what truly stops races.
-
-Read more: [DTOs, responses and validation for REST APIs](/en/posts/dto-response-va-validation-rest-spring).
 
 ## Useful phrases for interviews
 

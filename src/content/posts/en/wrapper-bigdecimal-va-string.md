@@ -1,6 +1,6 @@
 ---
 title: "Object-oriented programming: wrapper classes, BigInteger/BigDecimal and String"
-description: "Why money drifts by one đồng without an error and why comparing two ids with == only works up to 127; how to choose between double, long, BigDecimal, wrappers and String/StringBuilder; how to review AI-written money code."
+description: "For the same invoice, the cart says VAT is 99,999 VND and accounting says 100,000. From that one missing dong: how to round, three easy mistakes with BigDecimal, and what happens when you compare Integer, Long and String with ==."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · **5. Wrappers, BigDecimal, String**
 
 :::summary
-```mermaid
-flowchart LR
-  D["double: 0.1 + 0.2"] --> D2["BigDecimal or long in the smallest unit"]
-  R["Rounding per line"] --> R2["one rule, one place"]
-  W["Long == Long"] --> W2["equals"]
-  S["+= in a loop"] --> S2["StringBuilder"]
-```
-
-- `double` is binary: `0.1 + 0.2` gives `0.30000000000000004`; money uses **`BigDecimal`** or a **`long` in the smallest unit**.
-- Build `BigDecimal` from a `String`, divide with a scale + `RoundingMode`, compare with **`compareTo`** because `equals` also compares scale.
-- Rounding per line or on the total gives different results; settle on **one rule in one place**.
-- Wrappers cache -128..127, so `==` is only right by accident; unboxing `null` throws `NullPointerException`.
-- `String` is immutable; concatenating in a loop is O(n²); use `StringBuilder` or `String.join`.
-
-**Read on if:** your service computes money, splits bills, or compares `Long` ids.
+Keep money in a `BigDecimal`, or in a `long` counted in the smallest unit, never in a `double`. Round in one place that accounting has agreed to, and when you split an amount, someone has to receive the remainder. Compare two `BigDecimal`s with `compareTo`, and `Integer`, `Long` and `String` with `equals`.
 :::
 
 ::::sheet
@@ -124,81 +110,80 @@ Turn step 4 into read-then-write: `SELECT credit_limit - used` in Java, and if i
 - An order with 1 of 3 installments paid is refunded: how much credit comes back?
 ::::
 
-## 1. The problem
+An invoice has three lines of 333,333 VND each, with 10% VAT. The cart screen says the tax is 99,999. The accounting report says 100,000. Both sides use `BigDecimal`, Java's exact decimal type, and if you go through the calculations one by one, neither of them is wrong.
 
-An invoice has three lines of 333,333 VND each, with 10% VAT. The cart screen rounds VAT per line and sums: **99,999 VND**. The accounting report computes VAT on the total: **100,000 VND**. Reconciliation flags a mismatch every day, with no exception anywhere.
+## One dong disappears in the rounding
 
-## 2. Key idea
+10% of 333,333 is 33,333.3. The cart rounds each line to 33,333 and adds the three together. Accounting adds up the whole invoice first, 999,999, takes 10% to get 99,999.9 and only then rounds, to 100,000. Either way is fine. A system that does both will disagree with itself at every reconciliation.
 
-Machines store numbers in finite representations; every change of representation or rounding is a place where money can silently disappear. Not just Java: JavaScript's `Number`, Go's `float64` and Python's `float` are all binary IEEE 754.
-
-| Source of error | Symptom | Root cause |
-| --- | --- | --- |
-| Binary numbers | `0.1 + 0.2 != 0.3` | 0.1 has no exact binary representation |
-| Rounding | 1 VND off between two screens | rounding in two places with two rules |
-| Even splits | 100,000 VND split 3 ways gives 99,999 | the remainder is dropped |
-| Comparison | `2.0` and `2.00` are two keys; `Long` 128 isn't 128 | scale is compared; object addresses are compared |
-
-### 2.1 Which type?
-
-| Type | Use when | Don't use when |
-| --- | --- | --- |
-| `long` in the smallest unit | one currency, only addition and subtraction, speed matters | exchange rates, many-decimal interest |
-| `BigDecimal` | money with multiplication, division, rates, tax | scientific computing that needs speed |
-| `double` | measurements, statistics, ML scores | money, quantities that must match exactly |
-| `BigInteger` | integers beyond `long` (~9.2 × 10¹⁸) | ordinary ids, counters |
-| Wrappers (`Integer`, `Long`) | generics, values that may be absent | hot loops; `==` comparisons |
-
-### 2.2 Three rules that keep money right
-
-- Round in **one place**, agreed with accounting (per line or on the total), in a single function.
-- When splitting evenly, the remainder must go somewhere: the parts always sum to the total.
-- Database columns match the Java type: `NUMERIC(19, 4)` for `BigDecimal`, `BIGINT` for `long`.
-
-## 3. In Java
+This is a question for accounting to answer, so ask them first. Once you have the answer, put it in exactly one method, and have everything that needs VAT call it:
 
 ```java
-BigDecimal price = new BigDecimal("19.99");          // from a String, never a double
-new BigDecimal(0.1);                                 // 0.1000000000000000055511151231257827...
-BigDecimal vat = price.multiply(new BigDecimal("0.10"))
-        .setScale(0, RoundingMode.HALF_UP);          // round in exactly one place
-BigDecimal share = total.divide(BigDecimal.valueOf(3),
-        0, RoundingMode.DOWN);                       // divide always with a scale + RoundingMode
-new BigDecimal("2.0").equals(new BigDecimal("2.00"));     // false: different scale
-new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));  // 0
-
-Long a = 128L, b = 128L;
-a == b;                                              // false; Objects.equals(a, b) -> true
-
-String csv = String.join(",", ids);                  // instead of += in a loop
+static BigDecimal vat(BigDecimal amount) {
+    return amount.multiply(new BigDecimal("0.10"))
+                 .setScale(0, RoundingMode.HALF_UP);   // 99999.90 becomes 100000
+}
 ```
 
-`HALF_EVEN` (banker's rounding) reduces accumulated bias when aggregating many numbers; choose it with accounting. Other languages: C# `decimal`; Python `decimal.Decimal`; Go uses `int64` in the smallest unit or `shopspring/decimal`.
+`setScale(0, …)` means keep 0 digits after the decimal point. `HALF_UP` rounds the way you learned at school, with a half going up. Reports that add up a great many numbers sometimes use `HALF_EVEN`, where an exact half goes to the even number, so that the differences don't all pile up on one side.
 
-::::deep[Inside wrappers and String]
-- **Autoboxing**: `Integer c = a + b` unboxes, adds, then calls `Integer.valueOf(...)`. `Integer.valueOf` guarantees caching for -128..127; outside that range you get new objects.
-- **Unboxing `null`**: `int x = map.get("k")` with a missing key throws `NullPointerException`. Common with maps, nullable JPA columns and JSON missing fields.
-- **`String` is immutable** for the string pool (identical literals share an object), security, and a cached hash. `"hi" == "hi"` is `true` (same pool entry), `new String("hi") == "hi"` is `false`.
-- **Compact strings** (Java 9): Latin-1 strings use 1 byte per character. A single `+` expression is optimized by the compiler; only loops need a `StringBuilder`.
-::::
+Splitting an amount loses money in a similar way. Divide 100,000 among three people and each gets 33,333, which adds up to 99,999. No rounding mode can save this, because the division has a remainder. The remainder must go to somebody, and the parts must add up to the amount you started with. That is Exercise 1.
 
-## 4. Working with AI
+## Three lines of BigDecimal that often go wrong
 
-**Give the AI:** boundary tests (100,000 split by 3, 7, 0; negatives; `null`), a property test "parts sum to the total", migrating `double` code to `BigDecimal`.
+Money doesn't go in a `double` because that type stores numbers as zeros and ones, and 0.1 can't be written exactly that way. `0.1 + 0.2` gives `0.30000000000000004`. `BigDecimal` avoids this by keeping a whole number plus a note of how many digits come after the decimal point, called the scale. `19.99` is kept as 1999 with a scale of 2.
 
-**Check in AI-written code:**
+When you use it, watch three places:
 
-- [ ] No `new BigDecimal(double)`.
-- [ ] Every `divide` has a scale and a `RoundingMode`.
-- [ ] Rounding lives in exactly one function; `setScale` isn't scattered across services.
-- [ ] Even splits handle the remainder; a `sum(parts) == total` test exists.
-- [ ] No `==` between two `Integer`s or `Long`s.
+```java
+new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
+new BigDecimal("0.1");    // 0.1
 
-## 5. Exercises
+BigDecimal three = new BigDecimal("3");
+BigDecimal.ONE.divide(three);
+// ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+BigDecimal.ONE.divide(three, 4, RoundingMode.HALF_UP);     // 0.3333
 
-### Exercise 1: A bill-splitting function
+new BigDecimal("2.0").equals(new BigDecimal("2.00"));      // false
+new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));   // 0, meaning equal
+```
 
-The AI says "accurate to the last VND because it uses `BigDecimal` and `HALF_UP`":
+The first line is given a `double`, so it copies the error along with it. Create it from a number in quotes.
+
+`divide` without a number of digits throws an exception when the division doesn't come out even. A test with 100 divided by 4 stays green, and it breaks on the first invoice split three ways, so always state the digits and the rounding mode.
+
+`equals` compares the scale too, so it treats `2.0` and `2.00` as different. As keys in a `HashMap` they become two keys. Compare money with `compareTo(...) == 0`.
+
+If there is one currency and mostly adding and subtracting, I choose a `long` counted in the smallest unit, such as the dong or the cent. It is fast and avoids all three problems. With tax, interest or exchange rates, use `BigDecimal`. The database column follows the Java type: `BIGINT` for `long`, `NUMERIC(19, 4)` for `BigDecimal`. For whole numbers beyond `long` there is `BigInteger`, which business code rarely needs.
+
+## Long 127 is equal, Long 128 is not
+
+Java's lists and `Map`s can only hold objects, and `int` and `long` aren't objects. So each number type has a class that wraps it, called a wrapper: `Integer` for `int`, `Long` for `long`. Java wraps (boxing) and unwraps (unboxing) by itself when needed, and you rarely notice until you run into these two:
+
+```java
+Long a = 127L, b = 127L;    // a == b is true
+Long c = 128L, d = 128L;    // c == d is false
+Objects.equals(c, d);       // true
+
+Map<String, Integer> stock = new HashMap<>();
+int q = stock.get("x");     // NullPointerException
+```
+
+`==` between two objects asks whether they are in the same place in memory. Java keeps ready-made objects for the numbers -128 to 127 and shares them, so small numbers happen to work. Tests tend to use ids 1, 2 and 3, while a real customer has id 10452. Use `Objects.equals`, or keep ids as `long` in your own code.
+
+The last line fails while unwrapping: there is no key `x`, so `get` returns `null`, and Java can't get a number out of that.
+
+## A String is an object too
+
+Two strings with the same letters aren't necessarily in the same place, so compare `String`s with `equals` as well. A string also can't be changed once it exists (it is immutable). That is why many places can hold the same one without worrying that somebody will alter it.
+
+The price is that every join creates a new string. For a few pieces on one line, use `+`. If you already have a list, use `String.join(",", ids)`. In a loop, use a `StringBuilder`; the post about [arrays and strings](https://steelreed.com/en/posts/mang-va-chuoi-java/) measures how far apart the two are.
+
+## Exercises
+
+### Exercise 1: Splitting a bill
+
+An AI writes a method that splits a bill evenly, with the note "accurate to the last dong because it uses `BigDecimal` and `HALF_UP`":
 
 ```java
 BigDecimal[] split(BigDecimal total, int n) {
@@ -209,35 +194,27 @@ BigDecimal[] split(BigDecimal total, int n) {
 }
 ```
 
-Find the bug, name a test that proves it, fix it.
+Find the bug, think of a test that turns it red, then fix it.
 
 ::::deep[Solution to Exercise 1]
-Each part is rounded independently, so the parts don't sum to the total: 100,000 split 3 ways gives `[33333, 33333, 33333]` = 99,999 (1 VND lost); 200,000 gives `[66667, 66667, 66667]` = 200,001 (1 VND overcharged).
+The parts don't add up to the total. 100,000 split three ways becomes three parts of 33,333, 1 dong short. 200,000 becomes three parts of 66,667, which is 200,001, so the customers pay 1 dong too much.
 
-Test: for `total` from 1 to 1,000,000 and `n` from 1 to 10, `sum(split(total, n)).compareTo(total) == 0`.
+Test: let `total` run from 1 to 1,000,000 and `n` from 1 to 10; every time, the parts must add up to `total`.
 
-Fix: round **down**, then add 1 VND to the first `remainder` parts (`remainder = total - share × n`). Who gets the extra VND is a business decision: ask, don't let the AI pick.
+Fix: round down (`RoundingMode.DOWN`), work out what is missing as `total - share × n`, and add 1 dong each for that many people at the front. Who pays the odd dong is a business decision. Ask, and don't let the AI choose.
 ::::
 
-### Exercise 2: 403s for user ids from 128
+### Exercise 2: 403 starting at customer 128
 
-Some users get `403` opening their own orders. Logs: `userId=128 owner=128 allowed=false`, `userId=97 owner=97 allowed=true`. Code: `if (order.getUserId() == currentUser.getId())`, both returning `Long`. Diagnose, the 15-minute action, the root fix.
+Some customers open their own order and get a 403 (not allowed). The log has `userId=128 owner=128 allowed=false` and `userId=97 owner=97 allowed=true`. The check is `if (order.getUserId() == currentUser.getId())`, and both methods return `Long`. Why does it happen, what do you do in the first 15 minutes, and how do you make sure it doesn't come back?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis**: `==` compares object addresses. `Long.valueOf` caches -128..127, so ids ≤ 127 happen to share an object; from 128 on they're two objects.
-- **15 minutes**: hotfix with `Objects.equals(a, b)`, deploy, watch `allowed=false` drop to 0.
-- **Root fix**: enable a static analysis rule (SpotBugs `RC_REF_COMPARISON`) in CI; test data uses ids above 127.
+`==` compares where the two objects are. Ids up to 127 come from the shared store, so they are in the same place. From 128 on they are two separate objects.
+
+First 15 minutes: change it to `Objects.equals(a, b)`, ship it, and watch whether the `allowed=false` lines go down.
+
+So it doesn't come back: use ids above 127 in the test data, and turn on the `RC_REF_COMPARISON` rule in SpotBugs, a tool that looks for mistakes during the build.
 ::::
-
-## Summary
-
-- Money uses `BigDecimal` or a `long` in the smallest unit, never `double`.
-- `BigDecimal` from `String`, `divide` with a scale and `RoundingMode`, compare with `compareTo`.
-- Round in one place; even splits lose nothing.
-- Compare wrappers with `equals`; watch out for unboxing `null`.
-- Concatenate in loops with `StringBuilder`.
-
-Read more: [Flight booking: bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su).
 
 ## Useful phrases for interviews
 

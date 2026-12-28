@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: mảng và chuỗi"
-description: "Vì sao so sánh hay copy nhầm địa chỉ thay cho nội dung sinh bug chỉ hiện trên production: mảng là khối ô liền nhau, chuỗi immutable, ==/equals, copy nông, StringBuilder, split và locale; cách duyệt code AI viết có mảng và chuỗi."
+description: "3.200 đơn kẹt lại vì so chuỗi bằng ==, một file CSV xuất chậm vì dấu +=, một bàn cờ không lùi được nước đi vì clone. Cả ba đều từ một chuyện: biến chuỗi và biến mảng chỉ giữ địa chỉ."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Biến a"] --> O["Object trên heap"]
-  B["Biến b = a"] --> O
-  C["Biến c = copy"] --> O2["Object khác,<br/>cùng nội dung"]
-```
-
-- Biến mảng và biến chuỗi chỉ giữ địa chỉ: `==` so địa chỉ, `equals` (hay `Arrays.equals`) so nội dung.
-- Mảng là khối ô liền nhau, cố định kích thước: truy cập theo chỉ số O(1), cần co giãn thì dùng `ArrayList`.
-- `clone()`, `Arrays.copyOf` chỉ copy nông: mảng 2D copy xong vẫn dùng chung các hàng.
-- `String` immutable: nối trong vòng lặp dùng `StringBuilder`, không dùng `+=`.
-- Ba bẫy của `String`: `split` nhận regex và bỏ chuỗi rỗng ở cuối, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
-
-**Đọc tiếp nếu:** bạn duyệt code AI viết có `split`, `==` hay `+=` trong vòng lặp.
+Biến chuỗi và biến mảng giữ địa chỉ của dữ liệu, nên `==` so địa chỉ, còn muốn so nội dung thì dùng `equals` hoặc `Arrays.equals`. Chuỗi tạo rồi không sửa được, vì vậy nối nhiều lần trong vòng lặp thì dùng `StringBuilder`. `clone()` một mảng hai chiều chỉ chép lớp ngoài, hai bản vẫn dùng chung các hàng.
 :::
 
 ::::sheet
@@ -94,121 +81,127 @@ Vài method trông đơn giản nhưng hành xử khác mong đợi.
 - Dùng mảng 3 chiều cho toạ độ điểm: chỉ cần `double[3]` hoặc `record`.
 ::::
 
-## 1. Vấn đề
-
-Test xanh, nhưng trên production 3.200 đơn kẹt ở `PENDING`: code kiểm `status == "ACTIVE"`, mà chuỗi đọc từ JSON là object khác với literal trong code. Cùng tháng, file CSV 50.000 dòng nối bằng `+=` mất 3 giây mỗi lần xuất.
-
-## 2. Ý chính
-
-Mảng và chuỗi là **object**; biến chỉ giữ **địa chỉ**. So sánh, copy hay "sửa" mà không phân biệt địa chỉ với nội dung là sinh bug chỉ hiện với dữ liệu thật.
-
-| Câu hỏi | Java | Ngôn ngữ khác |
-| --- | --- | --- |
-| So **địa chỉ** hay **nội dung** | `==` so địa chỉ, `equals` so nội dung | Python `is` / `==`; JavaScript so mảng theo địa chỉ |
-| Copy **nông** hay **sâu** | `clone()` chỉ copy lớp ngoài | JavaScript `[...a]`, Python `list(a)` cũng nông |
-| Chuỗi **immutable** | mọi `String` | Python, JavaScript, Go, C#: nối lặp là O(n²) |
-
-**Mảng** nằm liền nhau nên địa chỉ phần tử `i` tính thẳng ra: O(1), duyệt tuần tự tận dụng CPU cache. Cái giá là kích thước cố định. Mảng 2D trong Java là **mảng của các mảng**: mỗi hàng là object riêng, nên `clone()` chỉ copy lớp ngoài.
-
-`==` giữa hai chuỗi đôi khi "tình cờ" đúng vì JVM dùng chung object cho các literal giống nhau (**string pool**). Chuỗi đọc từ request, JSON, DB thì không.
-
-### 2.1 Dùng gì khi nào?
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Mảng (`int[]`) | kích thước biết trước, dữ liệu số lớn, vòng lặp nóng | số phần tử thay đổi |
-| `ArrayList` | danh sách co giãn, API trả về | triệu số nguyên trên đường nóng (boxing) |
-| `==` | so `null`, enum, primitive | so nội dung chuỗi, mảng |
-| `clone()`, `Arrays.copyOf` | mảng một chiều primitive | mảng 2D, mảng object có thể bị sửa |
-| `StringBuilder` | nối trong vòng lặp | vài chuỗi trên một dòng (`+` dễ đọc hơn) |
-| `split` tự viết | định dạng đơn giản bạn kiểm soát | CSV, log có dấu phân cách trong giá trị |
-
-## 3. Trong Java
+Đơn hàng của khách có trạng thái `ACTIVE` thì được duyệt tự động. Test chạy qua hết. Lên bản thật, 3.200 đơn đứng yên ở `PENDING`, dù in trạng thái khách ra thì ai cũng là `ACTIVE`. Chỗ hỏng thu lại còn ba dòng:
 
 ```java
-String status = new String("ACTIVE");          // như chuỗi đọc từ JSON
-status == "ACTIVE";                            // false: hai object
-"ACTIVE".equals(status);                       // true; hằng số bên trái tránh NPE
-
-int[][] grid = {{1, 2}, {3, 4}};
-int[][] shallow = grid.clone();                // dùng chung hàng: sửa shallow[0][0] là sửa grid
-int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
-Arrays.deepToString(grid);                     // "[[1, 2], [3, 4]]"; in thẳng ra "[[I@..."
-
-StringBuilder sb = new StringBuilder();
-for (String line : lines) sb.append(line).append('\n');
-
-"a,b,,c,,".split(",");                         // [a, b, , c]: bỏ chuỗi rỗng ở cuối
-"a,b,,c,,".split(",", -1);                     // [a, b, , c, , ]
-"a.b".split(".");                              // mảng rỗng: "." là regex, phải "\\."
-"title".toUpperCase(Locale.ROOT);              // "TITLE" trên mọi máy
+String status = new String("ACTIVE");   // giống chuỗi đọc từ request
+status == "ACTIVE";                     // false
+"ACTIVE".equals(status);                // true
 ```
 
-Ngôn ngữ khác: Go dùng `strings.Builder` và `slices.Clone`; C# có `StringBuilder` và `StringComparison.Ordinal`.
+## Giống từng chữ nhưng nằm hai nơi
 
-::::deep[Vài chi tiết về mảng và String]
-- **Mặc định**: phần tử mảng là `0`, `false`, `'\u0000'` hoặc `null`. `array.length` là field; `string.length()` là method. Ngoài `[0, length)` ném `ArrayIndexOutOfBoundsException`.
-- **Mảng răng cưa**: các hàng dài khác nhau được (`new int[4][]`), nên vòng lặp dùng `grid[r].length`. Duyệt theo hàng nhanh hơn theo cột.
-- **Hàm nhận mảng** và sửa phần tử thì caller thấy thay đổi: biến được truyền theo giá trị, nhưng giá trị đó là địa chỉ.
-- **`strip()`** (Java 11) hiểu khoảng trắng Unicode, nên dùng thay `trim()`; `isBlank()`, `repeat()` cũng từ Java 11.
-- **`toUpperCase()` không tham số** dùng locale của JVM: locale tiếng Thổ cho `"title".toUpperCase()` ra `"TİTLE"`. So key, header HTTP, tên enum thì luôn `Locale.ROOT`.
-- **`length()`** đếm đơn vị UTF-16: một emoji là 2.
-- **`StringBuffer`** giống `StringBuilder` nhưng mọi method `synchronized`; hầu như không cần.
-::::
+`String` là kiểu dành cho chuỗi ký tự. Biến `status` không chứa sáu chữ cái, nó chứa địa chỉ nơi sáu chữ cái đó nằm trong bộ nhớ. `==` so hai địa chỉ. Chuỗi đọc từ request hay database được dựng mới ở một chỗ riêng, nên `==` trả lời là khác. `equals` thì tới cả hai nơi rồi so từng chữ.
 
-## 4. Làm việc với AI
+Test không thấy lỗi vì trong test cả hai chuỗi đều gõ thẳng trong code. Java cất những chuỗi như vậy vào một kho chung (string pool), hai chỗ cùng gõ `"ACTIVE"` nhận cùng một địa chỉ, và `==` tình cờ đúng.
 
-**Giao cho AI:** sinh input khó cho test (chuỗi rỗng, chỉ khoảng trắng, emoji, giá trị có dấu phẩy, locale `tr-TR`), viết hàm copy sâu.
+So chuỗi thì luôn dùng `equals`. Đặt chuỗi cố định bên trái như dòng cuối ở trên còn được thêm một việc: lỡ `status` là `null`, tức chưa trỏ tới đâu, thì kết quả chỉ là `false`. Viết ngược lại thì chương trình dừng với `NullPointerException`.
 
-**Tự kiểm:**
+## Nối 50.000 dòng CSV
 
-- [ ] Không có `==` hay `!=` giữa hai `String` hoặc hai mảng; tìm `== "` trên cả repo.
-- [ ] `clone()`, `Arrays.copyOf` trên mảng 2D hay mảng object có lý do rõ.
-- [ ] Không `+=` chuỗi trong vòng lặp có thể chạy hàng nghìn lần.
-- [ ] Mỗi `split` đã xét regex (`.`, `|`) và chuỗi rỗng ở cuối.
-- [ ] CSV, JSON, URL đọc bằng thư viện, không `split` tự viết.
+Chuỗi đã tạo thì không sửa được, tiếng Anh gọi là immutable. `name.toUpperCase()` trả về một chuỗi mới viết hoa, còn `name` vẫn như cũ, nên phải gán lại nếu muốn dùng.
 
-## 5. Bài tập
+Vì không sửa được nên nối chuỗi khá tốn. Với `csv += line`, Java dựng một chuỗi mới, chép toàn bộ phần đã có sang rồi mới thêm dòng mới. Tới dòng 50.000 thì phải chép lại 49.999 dòng trước đó. `StringBuilder` thì giữ một vùng nhớ sửa được và cứ thế ghi tiếp vào cuối:
 
-### Bài 1: Duyệt "undo" cho game caro
+```java
+StringBuilder sb = new StringBuilder();
+for (String line : lines) sb.append(line).append('\n');
+String csv = sb.toString();
+```
 
-AI mô tả "lưu bản sao độc lập của bàn cờ mỗi nước đi". Undo xong, bàn cờ vẫn còn quân vừa đánh. Tìm lỗi, nêu test, sửa.
+Mình chạy thử 50.000 dòng, mỗi dòng hơn 30 ký tự, trên JDK 25: `+=` mất khoảng 2 giây, `StringBuilder` khoảng 4 mili giây. Còn nối ba bốn mẩu trên cùng một dòng thì cứ dùng `+` cho dễ đọc.
+
+## Mảng là một dãy ô đánh số từ 0
+
+Cần giữ nhiều giá trị cùng kiểu thì dùng mảng (array):
+
+```java
+int[] scores = {7, 9, 5};
+scores[0];                    // 7
+scores.length;                // 3
+scores[3];                    // ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
+IO.println(scores);           // [I@4470f8a6
+Arrays.toString(scores);      // [7, 9, 5]
+```
+
+Các ô nằm sát nhau trong bộ nhớ, nên Java chỉ cần lấy địa chỉ ô đầu cộng thêm là tới ngay ô bất kỳ, mảng dài bao nhiêu cũng vậy. Đổi lại, số ô chốt từ lúc tạo. Giỏ hàng hay danh sách kết quả lúc dài lúc ngắn thì dùng `ArrayList`, nó tự chuyển sang mảng lớn hơn khi đầy. Trong code hằng ngày mình gần như luôn dùng `ArrayList`, mảng để dành cho dãy số lớn hoặc thứ có cỡ biết trước như bàn cờ.
+
+Biến mảng cũng chỉ giữ địa chỉ. In thẳng ra thì thấy thứ như `[I@4470f8a6`, và so nội dung hai mảng phải dùng `Arrays.equals`.
+
+## Hai bàn cờ dính vào nhau
+
+Gán `b = a` là chép địa chỉ, cả hai tên cùng chỉ vào một mảng. Muốn có bản riêng thì phải chép dữ liệu, ví dụ bằng `a.clone()`:
+
+```mermaid
+flowchart LR
+  A["Biến a"] --> O["Object trên heap"]
+  B["Biến b = a"] --> O
+  C["Biến c = copy"] --> O2["Object khác,<br/>cùng nội dung"]
+```
+
+"Heap" là vùng bộ nhớ chứa mảng và object. Với một dãy số thì `clone()` là đủ. Bàn cờ thì khác, vì nó là mảng hai chiều. Trong Java, mảng hai chiều là một mảng mà mỗi ô giữ địa chỉ của một hàng:
+
+```java
+int[][] grid = {{1, 2}, {3, 4}};
+int[][] copy = grid.clone();
+copy[0][0] = 99;
+grid[0][0];                   // 99, bản gốc cũng đổi
+
+int[][] deep = new int[grid.length][];
+for (int r = 0; r < grid.length; r++) deep[r] = grid[r].clone();
+```
+
+`clone()` chỉ chép mảng ngoài, tức là chép địa chỉ của các hàng. Hai bàn cờ vì vậy dùng chung mọi hàng. Kiểu chép này gọi là chép nông (shallow copy). Hai dòng cuối chép từng hàng một, khi đó hai bản mới tách hẳn nhau.
+
+## split và toUpperCase không như tên gọi
+
+Hai hàm này của `String` ai cũng dùng, và đều có chỗ bất ngờ:
+
+```java
+"a.b".split(".");                   // mảng rỗng
+"a.b".split("\\.");                 // [a, b]
+"a,b,,c,,".split(",");              // [a, b, , c]
+"a,b,,c,,".split(",", -1);          // [a, b, , c, , ]
+"title".toUpperCase(Locale.ROOT);   // TITLE
+```
+
+`split` cắt chuỗi theo một mẫu (regex), và trong mẫu thì dấu chấm nghĩa là ký tự nào cũng được, nên phải viết `\\.`. Nó cũng bỏ các ô rỗng ở cuối, một dòng CSV để trống hai cột cuối sẽ ngắn đi hai ô nếu bạn quên `-1`. File CSV thật còn có dấu phẩy nằm trong giá trị, gặp loại đó thì dùng thư viện.
+
+`toUpperCase()` để trống ngoặc thì viết hoa theo ngôn ngữ cài trên máy, và có ngôn ngữ viết hoa chữ i khác tiếng Anh. Với mã, tên cột, header, thêm `Locale.ROOT` để máy nào cũng ra như nhau.
+
+## Bài tập
+
+### Bài 1: Lùi một nước cờ caro
+
+AI viết chức năng lùi nước đi và ghi "mỗi nước lưu một bản sao độc lập của bàn cờ". Bấm lùi, quân vừa đánh vẫn nằm đó. Lỗi ở đâu, test nào bắt được nó, sửa thế nào?
 
 ```java
 void play(int r, int c, char who) {
-    history.push(board.clone());   // char[3][3] board
+    history.push(board.clone());   // board là char[3][3]
     board[r][c] = who;
 }
 void undo() { board = history.pop(); }
 ```
 
 ::::deep[Lời giải Bài 1]
-`board.clone()` trên `char[][]` chỉ copy mảng ngoài: bản sao và `board` dùng chung ba hàng. `board[r][c] = who` sửa luôn bản trong lịch sử.
+`board` là mảng hai chiều nên `clone()` chỉ chép địa chỉ ba hàng. Dòng `board[r][c] = who` ghi vào hàng dùng chung, bản trong lịch sử cũng có quân cờ đó.
 
-Test: bàn trống, `play(0, 0, 'X')`, `undo()`, kiểm `board[0][0] == ' '`: đỏ với code hiện tại.
+Test: bàn trống, gọi `play(0, 0, 'X')` rồi `undo()`, ô `board[0][0]` phải là dấu cách. Code hiện tại vẫn cho ra `X`.
 
-Sửa: `history.push(Arrays.stream(board).map(char[]::clone).toArray(char[][]::new))`. Hoặc chỉ lưu nước đi (`record Move(int r, int c)`), undo bằng cách xoá ô đó: ít bộ nhớ hơn, hết câu hỏi nông hay sâu.
+Sửa bằng cách chép từng hàng như đoạn `deep` ở trên. Cách gọn hơn là chỉ lưu toạ độ nước đi, `record Move(int r, int c)`, lùi thì xoá đúng ô đó. Cách này tốn ít bộ nhớ và không còn gì để chép nhầm.
 ::::
 
-### Bài 2: Đọc sự cố locale
+### Bài 2: Lên server mới là hỏng
 
-Service chạy đúng ở staging, lên server mới thì mọi request có header `X-Title-Mode: title` bị từ chối. Code: `if (mode.toUpperCase().equals("TITLE"))`. Server mới cài locale `tr_TR`. Chẩn đoán và sửa.
+Chương trình chạy đúng trên máy thử. Chuyển sang server mới, mọi request có header `X-Title-Mode: title` đều bị từ chối. Code là `if (mode.toUpperCase().equals("TITLE"))`, và server mới được cài tiếng Thổ Nhĩ Kỳ (`tr_TR`). Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- Với locale tiếng Thổ, `"title".toUpperCase()` ra `"TİTLE"` (chữ I có chấm), không bằng `"TITLE"`.
-- **15 phút:** đặt `-Duser.language=en` hoặc `LANG` của container về `C.UTF-8`, restart.
-- **Sửa gốc:** `mode.equalsIgnoreCase("title")` hoặc `toUpperCase(Locale.ROOT)`; thêm test chạy với `Locale.setDefault(Locale.forLanguageTag("tr-TR"))`.
+Tiếng Thổ có hai chữ i, và chữ `i` có chấm viết hoa vẫn giữ dấu chấm. `"title".toUpperCase()` trên máy đó ra `"TİTLE"`, khác `"TITLE"` một ký tự.
+
+Cần chạy lại ngay thì khởi động chương trình với `-Duser.language=en`.
+
+Sửa trong code: `mode.equalsIgnoreCase("title")`, hoặc `toUpperCase(Locale.ROOT)`. Thêm một test gọi `Locale.setDefault(Locale.forLanguageTag("tr-TR"))` trước khi kiểm, để lỗi này hiện ra ngay trên máy bạn.
 ::::
-
-## Tóm tắt
-
-- `==` so địa chỉ, `equals` so nội dung; hằng số bên trái.
-- Mảng O(1) theo chỉ số, cố định kích thước; co giãn thì `ArrayList`.
-- `clone()` chỉ copy nông; mảng 2D phải copy từng hàng.
-- Nối trong vòng lặp dùng `StringBuilder`.
-- `split` nhận regex; chuỗi kỹ thuật dùng `Locale.ROOT`.
-
-Đọc tiếp: [Wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
 
 ## Từ vựng tiếng Anh
 

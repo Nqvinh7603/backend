@@ -1,6 +1,6 @@
 ---
 title: "Java basics: variables, data types and casting"
-description: "Why numbers go wrong without any error: overflow, rounding, lossy casts and null on unboxing; how to pick a type for money, ids, counters and codes; the 8 primitive types, primitives vs references, wrappers; how to review AI-written code that touches numbers."
+description: "A view counter works for two years, then one morning it shows a negative number. From that number: what a variable is, why it needs a type, and which type to use for ids, money, quantities and phone numbers."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,22 +13,7 @@ tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overf
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · **3. Variables and types** · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 :::summary
-```mermaid
-flowchart LR
-  V["Value"] --> B{"Fits the box?"}
-  B -->|"fits"| OK["Correct"]
-  B -->|"integer too big"| W["Wraps to negative"]
-  B -->|"fraction"| R["Rounded"]
-  B -->|"cast to a smaller box"| T["Truncated"]
-```
-
-- Every numeric type is a box with a fixed number of bits; values that don't fit get wrapped, rounded or cut, with no error.
-- `int` only reaches ±2.1 billion: counters, money totals and large ids use `long`; use `Math.addExact` to fail on overflow.
-- `double` is approximate binary: `0.1 + 0.2` is `0.30000000000000004`; money uses `BigDecimal` or `long`.
-- A primitive variable holds the value; a reference variable holds an object's address and can be `null`.
-- Unboxing a `null` `Integer` throws `NullPointerException`; codes with leading zeros are stored as `String`.
-
-**Read on if:** you're about to store money, ids or counters, or review AI-written code with `double`, `(int)` or `Integer`.
+Every number type in Java has a fixed size, and a value that doesn't fit turns into a different number, usually without an error. Use `long` for ids, counters and running totals. Use `BigDecimal` for money, or `long` counted in the smallest unit. Phone numbers and codes that start with 0 belong in a `String`.
 :::
 
 ::::sheet
@@ -101,91 +86,82 @@ A `char` is an unsigned 16-bit integer, so you can do arithmetic on it. ASCII is
 - Storing postcodes or branch codes as numbers: leading zeros vanish.
 ::::
 
-## 1. The problem
+A blog counts views in a variable, `int views`. Nothing happens for two years, then one morning its most popular post has `-2147483648` views. Nobody changed the code, and the log has no errors.
 
-An `int` view counter worked for two years, then one morning the dashboard shows `-2147483648`. The same week, adding 0.1 ten times in `double` gives `0.9999999999999999`, and a `long` id 5,000,000,123 cast to `int` becomes 705,032,827, someone else's id. Not one line throws.
+A variable is a named place in memory, here named `views`. The `int` in front of it is the type, which tells Java what kind of data goes there and how much room it gets. The counter broke because it ran out of room.
 
-## 2. Key idea
+## A box 32 bits wide
 
-Numbers live in **boxes with a fixed number of bits**. Values that don't fit get transformed, and most languages do it silently.
-
-| Effect | Java example | Also in |
-| --- | --- | --- |
-| **Overflow** | `Integer.MAX_VALUE + 1` is `-2147483648` | Go, C#; PostgreSQL raises an error instead |
-| **Floating-point error** | `0.1 + 0.2` is `0.30000000000000004` | JavaScript, Python |
-| **Narrowing cast** | `(int) 5_000_000_123L` is `705032827` | Go `int32(x)`, C |
-| **Null instead of a number** | `int q = map.get("x")` throws NPE | nullable SQL columns |
-
-### 2.1 Which type?
-
-| Type | Use when | Don't use when |
-| --- | --- | --- |
-| `int` | array indexes, quantity in one order | long-lived counters, money totals, ids in big tables |
-| `long` | ids, millisecond timestamps, counters, money in minor units | you need variable fractions (interest rates) |
-| `double` | measurements, statistics, coordinates | money, quantities that must match exactly |
-| `BigDecimal` | money with fractions, interest, exchange rates | hot loops where `long` is enough |
-| `Integer`, `Long` | collections, generics, nullable columns | locals, loop counters |
-| `String` | postal codes, branch codes, phone numbers | values you do arithmetic on |
-
-Check types on both sides of a boundary: a `BIGINT` column read into an `int` field overflows on load. JavaScript numbers are `double`, so ids above 2⁵³ − 1 sent as JSON get rounded in the frontend.
-
-## 3. In Java
+A bit is a cell that can only hold 0 or 1. An `int` has 32 of them, enough to count from about minus 2.1 billion to plus 2.1 billion. Add 1 to the largest number and Java goes back to the smallest one, like a car's odometer rolling from 999999 to 000000. This is called overflow.
 
 ```java
-int views = Integer.MAX_VALUE;
-views++;                                   // -2147483648, no exception
-Math.addExact(Integer.MAX_VALUE, 1);       // throws ArithmeticException
-
-long id = 5_000_000_123L;
-int wrong = (int) id;                      // 705032827: keeps only the low 32 bits
-int safe = Math.toIntExact(id);            // throws ArithmeticException
-
-double sum = 0;
-for (int i = 0; i < 10; i++) sum += 0.1;   // 0.9999999999999999
-BigDecimal money = new BigDecimal("0.1").add(new BigDecimal("0.2")); // 0.3
-
-Map<String, Integer> stock = new HashMap<>();
-int q = stock.getOrDefault("x", 0);        // stock.get("x") would throw NPE on unboxing
-int code = 010;                            // 8: a leading zero means octal
+int views = Integer.MAX_VALUE;         // 2147483647
+views++;                               // add 1: becomes -2147483648
+Math.addExact(Integer.MAX_VALUE, 1);   // ArithmeticException: integer overflow
 ```
 
-Other languages: Go wraps like Java and has `math/big` for large numbers; C# has `checked { }` blocks; Node.js has `BigInt`.
+A `long` has 64 bits and reaches about 9.2 billion billion. For ids, views and totals that grow for years I use `long` from the start; it only costs 4 more bytes per number. Keep `int` for things that are certain to stay small, like the number of items in one order. Where an overflow would mean lost money or wrong stock, add with `Math.addExact`, and the program stops and tells you right away.
 
-::::deep[The 8 primitive types, primitives and references]
-| Type | Bits | Range | Default (field) |
-| --- | --- | --- | --- |
-| `byte` | 8 | −128 … 127 | `0` |
-| `short` | 16 | −32,768 … 32,767 | `0` |
-| `int` | 32 | about ±2.1 billion | `0` |
-| `long` | 64 | about ±9.2 × 10¹⁸ | `0L` |
-| `float` | 32 | ~7 significant digits | `0.0f` |
-| `double` | 64 | ~15–16 significant digits | `0.0` |
-| `char` | 16 | `'\u0000'` … `'\uffff'` | `'\u0000'` |
-| `boolean` | | `true`, `false` | `false` |
+## Squeezing a big number into a small box
 
-- A **primitive** holds the value and is never `null`. A **reference** (`String`, `Integer`, arrays, objects) holds an address and can be `null`.
-- **Wrappers** (`Integer`, `Long`) box primitives for collections. Java auto-**boxes**/**unboxes**; unboxing `null` throws an NPE.
-- Locals must be assigned before use; only fields get default values.
-- **Widening** (`int` → `long`) is automatic and safe. **Narrowing** (`long` → `int`, `double` → `int`) needs `(int)` and drops fractions and high bits.
-::::
+After switching to `long`, things can still go wrong where the number is received. Write `int id = 5_000_000_123L;` and Java refuses to compile it. (The underscores are only there for reading, and the `L` at the end marks a `long`.)
 
-## 4. Working with AI
+```text
+error: incompatible types: possible lossy conversion from long to int
+```
 
-**Hand to AI:** generating boundary values for tests (`0`, `-1`, `Integer.MAX_VALUE`, 2⁵³, the string `"08"`), converting `double` to `BigDecimal` across a module.
+It says that going from `long` to `int` may lose data. Many people add `(int)` to make the red line go away, and that is when the data is really lost:
 
-**Check yourself in AI-written code:**
+```java
+long id = 5_000_000_123L;
+int wrong = (int) id;            // 705032827, someone else's id
+int safe = Math.toIntExact(id);  // ArithmeticException: integer overflow
+```
 
-- [ ] No `double`/`float` for money; search the repo for `double price`, `double amount`.
-- [ ] `BigDecimal` comes from a string or `BigDecimal.valueOf`, never `new BigDecimal(0.1)`; compare with `compareTo`.
-- [ ] Every `(int)` cast from `long` has a reason; otherwise use `Math.toIntExact`.
-- [ ] Java field types match column types (`BIGINT` ↔ `long`, `NUMERIC` ↔ `BigDecimal`).
-- [ ] No unboxing of an `Integer` that can be `null` (`map.get`, nullable column, missing JSON field).
+`(int)` is called a cast. You told Java to go ahead, so it cut off what didn't fit and gave you a completely different number. Usually the right fix is to make the receiving variable a `long`. Casting a fraction to a whole number loses something too: `(int) 3.99` is 3.
 
-## 5. Exercises
+## Adding 0.1 ten times
 
-### Exercise 1: Review a payment check
+Numbers with a fraction go in a `double`. Add 0.1 ten times and you expect 1:
 
-The AI's PR says: "Switched to BigDecimal, so money is exact". A test with cart `[0.1, 0.2]` and `paid = "0.30"` fails. Find two bugs.
+```java
+double sum = 0;
+for (int i = 0; i < 10; i++) sum += 0.1;   // 0.9999999999999999
+
+BigDecimal a = new BigDecimal("0.1");
+BigDecimal b = new BigDecimal("0.2");
+a.add(b);                                  // 0.3
+```
+
+A `double` is made of zeros and ones too. Written that way, 0.1 never ends, just as 1/3 becomes 0.333…, so the machine has to cut it off. The difference is tiny, and for temperatures or average scores it doesn't matter. Money has to match to the last cent, so don't keep money in a `double`.
+
+If you have one currency and mostly add and subtract, a `long` counted in the smallest unit is the simplest choice. With tax, interest or exchange rates, use `BigDecimal`, Java's exact decimal type, and create it from a number in quotes as above. The [post about BigDecimal](https://steelreed.com/en/posts/wrapper-bigdecimal-va-string/) goes further.
+
+## Don't store phone numbers as numbers
+
+Phone numbers, postal codes and branch codes look like numbers, but nobody adds them together. Store them in a number type and the leading 0 is gone. Use `String`, the type for text. In Java source code, a leading 0 has one more surprise: `int code = 010;` gives 8, because Java reads it as a number in base 8.
+
+## When there is no value yet
+
+`int`, `long`, `double`, `boolean` (true or false), `char` (one character) and the less common `byte`, `short` and `float` are called primitive types. The variable holds the value itself. `String` starts with a capital letter and belongs to another family. Its variables hold an address that leads to the data, called a reference, and that address may not lead anywhere yet. In that case it is `null`.
+
+`int` has a capitalised version, `Integer`, for when you need to put a number in a list or a lookup table. Java converts between the two by itself, and that is where the trap is:
+
+```java
+Map<String, Integer> stock = new HashMap<>();   // lookup table: product name, quantity
+int a = stock.get("pen");                       // NullPointerException
+int b = stock.getOrDefault("pen", 0);           // 0
+```
+
+There is no "pen" in the table, so `get` returns `null`. Java has to take an `int` out of nothing, and the program stops. Before you write `getOrDefault`, decide whether a missing entry means 0 or means unknown.
+
+When I read code again, including code an AI wrote, I look for three things first: `double` next to money, the text `(int)`, and the result of `get` assigned straight to an `int`.
+
+## Exercises
+
+### Exercise 1: Has the customer paid enough
+
+This method takes a list of prices and the amount the customer paid, and says whether it is enough. An AI wrote it with the note "switched to BigDecimal, so money is exact". With prices `[0.1, 0.2]` and a payment of `0.30` it says no. There are two bugs to find.
 
 ```java
 static boolean isPaidInFull(double[] prices, BigDecimal paid) {
@@ -195,37 +171,31 @@ static boolean isPaidInFull(double[] prices, BigDecimal paid) {
 }
 ```
 
-::::deep[Solution 1]
-1. `new BigDecimal(double)` copies the binary error exactly: `new BigDecimal(0.1)` is `0.1000000000000000055511151231257827021181583404541015625`. Prices should enter as strings or `BigDecimal` from the start; if you must take a `double`, use `BigDecimal.valueOf(p)`.
-2. `BigDecimal.equals` compares **scale** too: `2.0` isn't `2.00`. Compare amounts with `compareTo(...) == 0`.
+::::deep[Solution to Exercise 1]
+The first bug: the prices come in as `double`, so they are already slightly off, and `new BigDecimal(p)` copies that difference faithfully. `new BigDecimal(0.1)` is `0.1000000000000000055511151231257827021181583404541015625`. Prices should be `BigDecimal`s created from text from the very beginning. If you have to accept a `double`, use `BigDecimal.valueOf(p)`.
+
+The second bug: `equals` on `BigDecimal` also compares the number of digits after the decimal point, so `0.3` differs from `0.30`. Compare amounts with `compareTo`, which returns 0 when they are equal.
 
 ```java
 static boolean isPaidInFull(List<BigDecimal> prices, BigDecimal paid) {
-    BigDecimal total = prices.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal total = BigDecimal.ZERO;
+    for (BigDecimal p : prices) total = total.add(p);
     return total.compareTo(paid) == 0;
 }
 ```
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: The counter jumps below zero
 
-Dashboard at 09:12: `total_views` of a hot post jumps from `2147483100` to `-2147483196`. The database column is `BIGINT`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+At 09:12, the views of a hot post jump from `2147483100` to `-2147483196`. The database column is a `BIGINT`, a 64-bit type. Where is the bug, what do you do in the first 15 minutes, and what is the real fix?
 
-::::deep[Solution 2]
-- **Diagnosis:** it passed `Integer.MAX_VALUE` and wrapped to negative. The column is `BIGINT`, so the bug is in Java: an `int views` field or the addition done in `int`.
-- **15 minutes:** hide negative values on the dashboard, stop writing negative values back to the database.
-- **Root fix:** move the field and DTO to `long`, use `Math.addExact` so overflow throws; increment in the database (`UPDATE post SET views = views + 1 WHERE id = ?`) instead of read, add, write. Add a test for `Integer.MAX_VALUE - 1` plus 2.
+::::deep[Solution to Exercise 2]
+The number went past the largest `int` and wrapped around. The column has 64 bits, so it isn't the database. Somewhere in the Java code there is an `int views`, or the addition is done in `int`.
+
+First 15 minutes: stop writing negative values to the database so it doesn't get worse, and hide negative numbers on the screen.
+
+The real fix: change every place that holds the views to `long`. Better still, let the database do the adding with `UPDATE post SET views = views + 1 WHERE id = ?`, so you don't read, add and write back. Add a test that starts at `Integer.MAX_VALUE - 1` and adds 2.
 ::::
-
-## Summary
-
-- Three silent ways numbers go wrong: overflow, floating-point error, narrowing casts.
-- Counters, ids, totals: `long`; money: `BigDecimal` or `long` in minor units; codes: `String`.
-- `Math.addExact` and `Math.toIntExact` turn silent overflow into exceptions.
-- Primitives hold values; references can be `null`, and unboxing `null` throws an NPE.
-- Check types at boundaries: Java ↔ database column ↔ JSON for JavaScript.
-
-Further reading: [Operators and branching](/en/posts/toan-tu-va-re-nhanh-java).
 
 ## Useful phrases for interviews
 
