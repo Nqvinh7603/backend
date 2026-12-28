@@ -43,7 +43,7 @@ flowchart TD
 2. Young GCs are frequent; full GC is trouble.
 3. Soft, weak, phantom: reclaimed differently.
 
-## 1. C and D point at each other and still get collected
+## 1. How the GC finds live objects from GC roots
 
 In the diagram above, C and D reference each other but no root leads to them, so both are garbage. Java's GC doesn't count references. It starts at the roots and keeps whatever it can reach. Common roots:
 
@@ -51,13 +51,13 @@ In the diagram above, C and D reference each other but no root leads to them, so
 - Static fields.
 - Objects currently held by `synchronized`.
 
-## 2. Once the response is sent, the DTO is garbage
+## 2. Why the heap is split into young and old
 
 Each request creates DTOs, JSON strings and temporary lists, then drops them all. The JVM puts new objects in the young area and cleans that area often. A minor GC copies only the few objects still alive, so the pause is short. Objects that survive many minor GCs (up to 15) move to old.
 
 G1 also has mixed GCs, which clean young plus part of old. A full GC cleans the whole heap with a long pause; if you see one in the log, go and find out why.
 
-## 3. The four reference types
+## 3. The four reference types: strong, soft, weak, phantom
 
 An ordinary variable is a strong reference. The other three live in `java.lang.ref` and let the GC take the object even though you still hold the reference:
 

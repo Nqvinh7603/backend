@@ -48,9 +48,9 @@ sequenceDiagram
 2. epoll registers once, returns ready fds.
 3. Virtual threads run on top of epoll.
 
-## 1. Calling `read()` before the other side has sent anything
+## 1. How the four I/O models behave with no data yet
 
-A thread reads a socket and no byte has arrived. This is the moment where the four models part ways:
+A thread reads a socket and no byte has arrived. The four models handle this moment differently:
 
 | Model | When no data yet | Example |
 |---|---|---|
@@ -61,13 +61,13 @@ A thread reads a socket and no byte has arrived. This is the moment where the fo
 
 Blocking is the easiest to write, but every connection occupies a thread. Servers that hold many connections use multiplexing.
 
-## 2. 10,000 connections, 50 with data
+## 2. Comparing `select`, `poll` and `epoll`
 
-`select` takes at most 1,024 fds per call, so 10,000 connections don't fit. `poll` drops that limit, but every call still hands the whole list to the kernel and scans all 10,000 entries to find the 50.
+Say a server holds 10,000 connections and 50 of them have data. `select` takes at most 1,024 fds per call, so 10,000 connections don't fit. `poll` drops that limit, but every call still hands the whole list to the kernel and scans all 10,000 entries to find the 50.
 
 With `epoll` each fd is registered once through `epoll_ctl`, and `epoll_wait` then returns just the 50 that are ready. A single request gets no faster, but one thread can watch all 10,000 connections.
 
-## 3. Virtual threads: blocking code on top of epoll
+## 3. How virtual threads use epoll to wait for I/O
 
 Since Java 21, when a virtual thread reads a socket with no data yet, the JDK registers the fd with epoll, sets the virtual thread aside and frees the real thread for other work. When data arrives, it continues from the line where it stopped. You write plain sequential code and still hold as many connections as Netty would.
 

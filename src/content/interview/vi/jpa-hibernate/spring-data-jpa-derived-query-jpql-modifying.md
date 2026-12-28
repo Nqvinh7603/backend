@@ -39,7 +39,7 @@ flowchart TD
 2. Bulk update bỏ qua entity đang có trong bộ nhớ.
 3. Luôn truyền tham số, không nối chuỗi.
 
-## 1. Tên method dài quá thì chuyển sang JPQL
+## 1. Khi nào chuyển từ derived query sang JPQL
 
 `findByEmailAndStatus(email, status)` đọc tên là hiểu, Spring Data tự sinh phần `where`. Thêm vài điều kiện và một chỗ sắp xếp nữa thì cái tên còn khó đọc hơn câu query, lúc đó viết `@Query`. JPQL gọi theo entity và field của Java, không theo tên bảng và cột:
 
@@ -50,7 +50,7 @@ List<Order> findByCustomer(Long id);
 
 Cần thứ chỉ DB đó có, ví dụ toán tử tìm toàn văn `@@` của PostgreSQL, thì mới bật `nativeQuery = true`.
 
-## 2. Đổi 5.000 đơn bằng một câu UPDATE
+## 2. Cập nhật hàng loạt bằng `@Modifying`
 
 Load 5.000 đơn lên rồi `setStatus` từng cái thì Hibernate gửi 5.000 câu UPDATE. `@Modifying` làm cùng việc đó bằng một câu:
 
@@ -62,7 +62,7 @@ int changeStatus(Status from, Status to);   // trả số dòng bị đổi
 
 Gọi ngoài transaction sẽ nhận `TransactionRequiredException`, nên method service phải có `@Transactional`.
 
-## 3. Object đã load vẫn giữ trạng thái cũ
+## 3. Bulk update không cập nhật entity đã load
 
 Đơn 42 load từ trước vẫn báo trạng thái cũ, vì câu UPDATE đi thẳng xuống DB. `clearAutomatically` dọn persistence context sau câu lệnh, để lần đọc kế tiếp lấy từ DB. `flushAutomatically` đẩy các thay đổi đang chờ xuống trước, không thì chúng mất theo. Cũng vì đi thẳng, `@Version` không tăng, `@PreUpdate` và cascade không chạy.
 

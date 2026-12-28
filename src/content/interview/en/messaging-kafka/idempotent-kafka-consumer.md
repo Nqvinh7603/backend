@@ -41,9 +41,9 @@ flowchart TD
 2. Dedup in the same transaction as the work.
 3. External calls get an idempotency key.
 
-## 1. The consumer dies right after the debit
+## 1. Prevent double processing with a dedup table
 
-The wallet is down 200,000 and the DB has committed, but the offset hasn't. The partition moves to another consumer, which reads from the old offset and meets the same `PaymentCaptured`. With nothing to stop it, the customer loses 400,000.
+The consumer dies: the DB has committed a 200,000 debit, but the offset isn't committed. The partition moves to another consumer, which reads from the old offset and meets the same `PaymentCaptured`. With nothing to stop it, the customer loses 400,000.
 
 ```sql
 INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId)
@@ -54,18 +54,18 @@ ON CONFLICT DO NOTHING;
 
 This row commits together with the debit, so the second attempt inserts 0 rows and stops there. If the first attempt rolls back, the row goes with it, and the redelivered message is still processed.
 
-## 2. Sometimes you don't need the extra table
+## 2. When you don't need a dedup table
 
 `UPDATE orders SET status = 'PAID'` gives the same result however often it runs, and so does an upsert. If events carry a version number, apply one only when it is higher than the version you have stored.
 
 A DB transaction can't cover an email or a payment gateway call. Send the `eventId` along as an idempotency key so the other side can drop the repeat, if it supports that.
 
-## 3. The topic keeps 7 days, so how long for the dedup table
+## 3. How long to keep the dedup table
 
-At least 7 days, because a message still in the topic can be read again. Add a few days on top: Kafka deletes whole segments, so a message can outstay its limit. If you replay from a dead letter topic, go by that topic's retention. A daily job deletes the old rows.
+With 7-day topic retention, keep it at least 7 days, because a message still in the topic can be read again. Add a few days on top: Kafka deletes whole segments, so a message can outstay its limit. If you replay from a dead letter topic, go by that topic's retention. A daily job deletes the old rows.
 
 ## Follow-up questions
 
 - **Where is `eventId` generated?** On the sending side, once per event, and it stays the same across retries.
-- **Is `enable.idempotence` on the producer enough?** No, it only blocks duplicates from producer retries. It does nothing when a consumer reads a message again.
+- **Is `enable.idempotence` on the producer enough?** No, it only blocks duplicates from producer retries.
 - **Trap:** If you `SELECT` to see whether an event was processed and then process it, two consumers running close together both see "not yet" and the money is taken twice. Let the unique key decide.

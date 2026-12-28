@@ -40,7 +40,7 @@ flowchart TD
 2. Cap the page size and whitelist sort columns.
 3. Always end the sort with a unique key such as `id`.
 
-## 1. `?page=2&size=10` becomes `OFFSET 20`
+## 1. How `Pageable` turns `page` and `size` into `OFFSET`
 
 The client calls `/products?page=2&size=10`. Spring counts from 0, so this is the third page and the DB has to skip the first 2 × 10 = 20 rows. The controller just declares a `Pageable` parameter; if the client sends nothing, it gets 20 rows sorted by `createdAt`:
 
@@ -51,13 +51,13 @@ Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt") Pageable p
 }
 ```
 
-## 2. Do you need "page 3 of 52"?
+## 2. When to return `Page` and when to return `Slice`
 
-An admin table that shows the 52 has to return `Page`, because knowing the total takes a `COUNT(*)`. On a large table that count can be slower than fetching the data.
+An admin table that shows "page 3 of 52" has to return `Page`, because knowing the total takes a `COUNT(*)`. On a large table that count can be slower than fetching the data.
 
 An infinite feed only needs to know whether there is more, so return `Slice`. Ask for 20 rows and Spring fetches 21; if the 21st is there, `hasNext()` is true. If the screen doesn't show a total, go with `Slice`.
 
-## 3. The same row on two pages
+## 3. Add `id` to the sort to avoid repeated rows
 
 Import 500 products in one go and they may share a `createdAt`. The DB promises no order among equal rows, so the query for the first page and the query for the next can arrange them differently. Some rows then appear twice and others never appear. A unique key at the end fixes it:
 

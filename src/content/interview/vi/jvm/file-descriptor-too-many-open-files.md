@@ -39,11 +39,11 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. fd là tay cầm tới file và socket.
+1. fd đại diện cho file, socket đang mở.
 2. Nhiều `CLOSE_WAIT`: mình quên đóng.
 3. Tăng `ulimit` chỉ che triệu chứng.
 
-## 1. Những thứ đang giữ fd
+## 1. Những gì chiếm file descriptor
 
 `java.io.IOException: Too many open files` hiện trong log, và từ phút đó service không nhận thêm được kết nối nào. Process đã dùng hết số fd được cấp, thường cho:
 
@@ -51,7 +51,7 @@ flowchart TD
 - Mỗi file đang mở: log, file upload, `Files.lines`.
 - Mỗi file JAR mà JVM đã mở.
 
-## 2. Đếm, phân loại, rồi tìm chỗ không đóng
+## 2. Các bước tìm rò rỉ file descriptor
 
 1. Đếm bằng `ls /proc/<pid>/fd | wc -l`, so với giới hạn trong `/proc/<pid>/limits`.
 2. Chạy `lsof -p <pid>` xem phần lớn là file hay socket.
@@ -64,14 +64,14 @@ try (Stream<String> lines = Files.lines(path)) {  // giữ fd tới khi close
 }
 ```
 
-Biểu đồ số fd tăng đều cả ngày là rò. Chỉ vọt lên lúc đông khách rồi xuống thì nâng `ulimit` mới đúng.
+Biểu đồ số fd tăng đều cả ngày là rò rỉ. Chỉ tăng lúc lưu lượng cao rồi giảm lại thì mới nên nâng `ulimit`.
 
-## 3. Port 8080 nhận được hơn 65.535 kết nối
+## 3. Giới hạn 65.535 port khi gọi ra
 
 Kernel phân biệt kết nối bằng IP và port của cả hai đầu, nên cùng port 8080 vẫn chứa được rất nhiều client. Con số 65.535 chỉ chặn bạn ở chiều gọi ra: một IP mở quá nhiều kết nối tới cùng một đích thì hết port nguồn.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao hay nổ lúc 3 giờ sáng?** Batch job mở nhiều file cùng lúc, hoặc service phía sau chậm làm kết nối dồn lại.
+- **Vì sao hay lỗi lúc 3 giờ sáng?** Batch job mở nhiều file cùng lúc, hoặc service phía sau chậm làm kết nối dồn lại.
 - **Dựa vào GC để đóng file được không?** Không, chẳng biết lúc nào GC mới chạy.
 - **Bẫy:** Thấy chữ "files" rồi chỉ đi tìm file thì dễ lạc hướng. Socket cũng tốn fd, và ở server đông khách thì thường chiếm phần lớn.

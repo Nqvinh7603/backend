@@ -38,7 +38,7 @@ A thread dump shows which line of code each thread is on; take one when the app 
 2. Heap dump: which objects take the memory.
 3. Turn on a dump on OOM in advance.
 
-## 1. The app hangs: don't restart yet
+## 1. Take a thread dump and heap dump with `jcmd`
 
 No responses, CPU near 0%, a silent log. Restarting now throws the evidence away. Find the pid and take the dump first:
 
@@ -50,13 +50,13 @@ jcmd <pid> GC.heap_dump /tmp/heap.hprof  # heap dump
 
 This hang only needs the second command. Run it three times, about 5 seconds apart.
 
-## 2. Comparing the three thread dumps
+## 2. Compare several thread dumps
 
 Look for threads sitting on the same line in all three. If a whole batch is waiting for a DB connection, the pool is empty and the next job is finding who holds the connections.
 
 `BLOCKED` means waiting for a lock, `WAITING` means waiting for another thread or for work. `RUNNABLE` is a little misleading: the thread may be computing, or it may be waiting for data from the network.
 
-## 3. What a heap dump costs
+## 3. Risks of a production heap dump
 
 The app stands still while the file is written, and a bigger heap takes longer. In production, take that machine out of the load balancer first. The file holds real data, including tokens and customer details, so keep it private and delete it when you're done.
 

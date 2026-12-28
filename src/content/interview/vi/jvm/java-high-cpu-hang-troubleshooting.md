@@ -43,7 +43,7 @@ flowchart TD
 2. CPU cao: thread nóng nhất, rồi dump.
 3. CPU thấp: tìm thread bị chặn, pool cạn.
 
-## 1. Từ TID 12345 tới dòng code đang quay
+## 1. CPU cao: tìm thread nóng bằng `top -H`
 
 `top -H -p <pid>` tách CPU theo từng thread. Giả sử TID 12345 đứng đầu bảng:
 
@@ -53,7 +53,7 @@ flowchart TD
 
 Nếu thread nóng tên là `GC Thread#0` hay tương tự thì chuyển sang xem bộ nhớ: đang leak, hoặc heap quá nhỏ. CPU rải đều ra nhiều thread thì đọc dump khó thấy, hãy chạy async-profiler hoặc JFR. Cả hai dùng được trên production.
 
-## 2. CPU thấp mà request nào cũng treo
+## 2. CPU thấp mà app treo: tìm thread đang chờ
 
 Toàn bộ thread Tomcat đang chờ một thứ gì đó. Dump cho biết chúng chờ ở đâu:
 

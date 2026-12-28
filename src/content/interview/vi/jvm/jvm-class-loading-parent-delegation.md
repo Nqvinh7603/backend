@@ -40,13 +40,13 @@ flowchart TD
 2. Hỏi cha trước để bảo vệ class lõi.
 3. Danh tính class = tên + classloader.
 
-## 1. Từ `new Order()` tới file `Order.class`
+## 1. Thứ tự tìm class theo parent delegation
 
 Lần đầu chạy tới `new Order()`, JVM giao tên class cho application loader. Loader này hỏi platform loader, platform loader hỏi bootstrap, nơi giữ class lõi trong `java.base`. Không ai có `Order`, lúc đó nó mới tìm trong classpath của bạn.
 
 Nhờ vậy, một file `java/lang/String.class` lạ trong classpath không thay được `String` của JDK. Tomcat đảo thứ tự cho từng webapp, tìm trong `WEB-INF` trước, để hai app dùng được hai version của cùng một thư viện. Class của JDK thì vẫn lấy từ JDK.
 
-## 2. Hai lần `new`, một dòng "init"
+## 2. Static block chỉ chạy một lần
 
 ```java
 class Config { static { System.out.println("init"); } }
@@ -56,11 +56,11 @@ new Config();   // không in nữa
 
 Static block chạy ở lần dùng thật đầu tiên. Gọi static method, đọc static field không phải hằng, hay `Class.forName("Config")` cũng tính là dùng.
 
-## 3. `Order cannot be cast to Order`
+## 3. `ClassCastException` do hai classloader nạp trùng class
 
-Log này xuất hiện khi hai loader cùng nạp `com.acme.Order`. JVM phân biệt class theo tên đầy đủ kèm loader đã nạp, nên với nó đây là hai kiểu khác nhau.
+Lỗi này xuất hiện khi hai loader cùng nạp `com.acme.Order`. JVM phân biệt class theo tên đầy đủ kèm loader đã nạp, nên với nó đây là hai kiểu khác nhau.
 
-In `getClassLoader()` của class ở hai phía là thấy ngay. Thủ phạm thường là một JAR nằm cả trong webapp lẫn `tomcat/lib`, bỏ một bản là hết. Ở máy dev, DevTools restart cũng gây ra lỗi này.
+In `getClassLoader()` của class ở hai phía là thấy. Nguyên nhân thường là một JAR nằm cả trong webapp lẫn `tomcat/lib`, bỏ một bản là hết. Ở máy dev, DevTools restart cũng gây lỗi này.
 
 ## Câu hỏi nối tiếp
 

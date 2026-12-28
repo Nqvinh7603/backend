@@ -43,7 +43,7 @@ flowchart TD
 2. Many `CLOSE_WAIT`: we forgot to close.
 3. Raising `ulimit` only hides it.
 
-## 1. What is holding the fds
+## 1. What uses file descriptors in a Java process
 
 `java.io.IOException: Too many open files` shows up in the log, and from that minute the service can't accept another connection. The process has used up its fds. They go to:
 
@@ -51,7 +51,7 @@ flowchart TD
 - Every open file: logs, uploads, `Files.lines`.
 - Every JAR file the JVM has opened.
 
-## 2. Count, sort by type, then find what never closes
+## 2. Steps to find a file descriptor leak
 
 1. Count with `ls /proc/<pid>/fd | wc -l` and compare with the limit in `/proc/<pid>/limits`.
 2. Run `lsof -p <pid>` to see whether most are files or sockets.
@@ -66,12 +66,12 @@ try (Stream<String> lines = Files.lines(path)) {  // holds an fd until closed
 
 Look at the fd count over time as well. A steady climb all day is a leak. If it only jumps at peak traffic and comes back down, the limit really is too low, and raising `ulimit` is the right fix.
 
-## 3. Port 8080 can take more than 65,535 connections
+## 3. The 65,535 port limit doesn't cover incoming connections
 
 The kernel tells connections apart by the IP and port on both ends, so one port 8080 can hold a great many clients. The 65,535 figure only stops you on outgoing calls: one IP opening too many connections to the same destination runs out of source ports.
 
 ## Follow-up questions
 
-- **Why does it blow up at 3 a.m.?** A batch job opens many files at once, or a slow downstream makes connections pile up.
+- **Why does the error often appear at 3 a.m.?** A batch job opens many files at once, or a slow downstream makes connections pile up.
 - **Can you rely on the GC to close files?** No, you never know when it will run. Close them in try-with-resources.
 - **Trap:** Reading "files" in the message and hunting only for files sends you the wrong way. Sockets use fds too, and on a busy server they are usually most of them.

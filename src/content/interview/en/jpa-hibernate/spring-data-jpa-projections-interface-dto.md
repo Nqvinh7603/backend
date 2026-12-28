@@ -38,7 +38,7 @@ A projection lets a repository return a few columns instead of the whole entity.
 2. Only closed projections get an optimized query.
 3. A record is the shortest DTO projection.
 
-## 1. A suggestion box that only needs names
+## 1. Select only needed columns with an interface or record
 
 The `person` table has 30 columns, and the search suggestions show only first and last name. Returning `List<Person>` reads all 30 columns and throws away 28. Declare just the two properties and the SELECT has two columns:
 
@@ -58,13 +58,13 @@ interface PersonRepository extends Repository<Person, UUID> {
 
 Reach for the record first. There is no proxy, it prints readably in logs, and a test can build one with `new`. Keep the interface for when you need nested projections.
 
-## 2. Add `@Value` and the query loads the whole entity again
+## 2. Closed projections vs open projections
 
 When every getter matches a property of the entity (a closed projection), Spring Data knows exactly which columns to select. Add a `getFullName()` getter with `@Value("#{target.firstname + ' ' + target.lastname}")` and it becomes an open projection. That expression could read any field of `target`, so Spring Data loads the full entity and computes the value in Java.
 
 To join the names and keep the query small, write a method on the record or a `default` method on the interface.
 
-## 3. Fine for reading, load the entity to change data
+## 3. When to use a projection and when to load the entity
 
 Lists, search boxes and reports are all good fits. Hibernate doesn't track changes on a projection, so to modify data you have to load the entity.
 

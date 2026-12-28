@@ -40,13 +40,13 @@ flowchart TD
 2. Event cùng transaction với dữ liệu.
 3. Outbox giao ít nhất một lần.
 
-## 1. Kho giữ hàng cho một đơn không tồn tại
+## 1. Vì sao dual write làm lệch dữ liệu
 
-Trong một method `@Transactional`, service lưu đơn, gọi `kafkaTemplate.send()`, rồi commit DB bị lỗi. Đơn rollback, nhưng `OrderCreated` đã lên Kafka và service kho đã xử lý. `@Transactional` mặc định chỉ quản DB, không gọi event về được.
+Trong một method `@Transactional`, service lưu đơn, gọi `kafkaTemplate.send()`, rồi commit DB bị lỗi. Đơn rollback, nhưng `OrderCreated` đã lên Kafka và service kho đã xử lý. `@Transactional` mặc định chỉ quản DB, không thu hồi được event đã gửi.
 
 Đảo lại, commit xong mới `send()`, thì hỏng kiểu khác: app chết đúng khoảng giữa, đơn đã lưu mà event không bao giờ đi.
 
-## 2. Hai câu `INSERT`, một `COMMIT`
+## 2. Transactional outbox: ghi event cùng transaction
 
 ```sql
 BEGIN;
@@ -57,14 +57,14 @@ COMMIT;
 
 Đơn và event giờ cùng được hoặc cùng mất. Một tiến trình khác đọc bảng `outbox` rồi gửi lên Kafka, lấy `aggregate_id` làm key để các event của một đơn vào chung partition. Kafka sập một lúc thì event vẫn nằm trong bảng, chờ gửi sau.
 
-## 3. Ai đọc bảng outbox
+## 3. Đọc bảng outbox bằng poller hoặc CDC
 
 Cách đơn giản là poller: một job định kỳ query các dòng chưa gửi, gửi xong thì đánh dấu. Event trễ một chút, DB thêm chút tải, nhưng không phải dựng gì mới.
 
-CDC, thường là Debezium, đọc log của DB nên nhanh hơn và đúng thứ tự commit, nhưng phải nuôi thêm một hệ thống. Nên bắt đầu bằng poller, chuyển sang CDC khi độ trễ hoặc tải query thành vấn đề.
+CDC, thường là Debezium, đọc log của DB nên nhanh hơn và đúng thứ tự commit, nhưng phải vận hành thêm hệ thống. Bắt đầu bằng poller, chuyển sang CDC khi độ trễ hoặc tải query thành vấn đề.
 
 ## Câu hỏi nối tiếp
 
 - **Outbox có gửi trùng không?** Có. Gửi xong mà chết trước khi đánh dấu thì lần sau gửi lại, nên consumer phải idempotent.
 - **Sao không CDC thẳng bảng nghiệp vụ?** Service khác sẽ phụ thuộc vào tên cột của bạn, đổi schema là họ hỏng.
-- **Bẫy:** Chuyển `send()` ra sau commit rồi coi như xong. Lỗi hiếm hơn nhưng vẫn mất event, và không có dòng log nào báo để đi tìm.
+- **Bẫy:** Chuyển `send()` ra sau commit rồi coi như xong. Lỗi hiếm hơn nhưng vẫn mất event, và không có log nào báo.

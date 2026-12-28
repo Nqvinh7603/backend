@@ -40,13 +40,13 @@ flowchart TD
 2. Ask the parent first to protect core classes.
 3. Class identity = name + classloader.
 
-## 1. From `new Order()` to `Order.class`
+## 1. The order parent delegation searches for a class
 
 The first time `new Order()` runs, the JVM hands the class name to the application loader. That loader asks the platform loader, which asks bootstrap, the one holding the core classes in `java.base`. Neither has `Order`, so the application loader now searches your classpath.
 
 Because of that detour, a stray `java/lang/String.class` on the classpath can't replace the JDK's `String`. Tomcat flips the order for each webapp and looks in `WEB-INF` first, which lets two apps use two versions of the same library. JDK classes still come from the JDK.
 
-## 2. Two `new` calls, one "init" line
+## 2. The static block runs once, at class initialization
 
 ```java
 class Config { static { System.out.println("init"); } }
@@ -56,11 +56,11 @@ new Config();   // prints nothing
 
 The static block runs on the first real use. Calling a static method, reading a static field that isn't a constant, or `Class.forName("Config")` counts as use too.
 
-## 3. `Order cannot be cast to Order`
+## 3. `ClassCastException` when two classloaders load one class
 
-You see this in the log when two loaders have both loaded `com.acme.Order`. The JVM tells classes apart by full name plus the loader that loaded them, so to it these are two different types.
+This error appears when two loaders have both loaded `com.acme.Order`. The JVM tells classes apart by full name plus the loader that loaded them, so to it these are two different types.
 
-Print `getClassLoader()` for the class on each side, and the two loaders show up. The usual culprit is a JAR sitting in both the webapp and `tomcat/lib`; remove one copy. On a dev machine, a DevTools restart can cause it as well.
+Print `getClassLoader()` for the class on each side, and the two loaders show up. The usual cause is a JAR sitting in both the webapp and `tomcat/lib`; remove one copy. On a dev machine, a DevTools restart can cause it as well.
 
 ## Follow-up questions
 

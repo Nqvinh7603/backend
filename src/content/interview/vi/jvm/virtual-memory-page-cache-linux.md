@@ -40,7 +40,7 @@ flowchart TD
 2. RAM trống làm cache; xem `available`.
 3. `write()` chưa bền tới khi `fsync`.
 
-## 1. Máy 31 GiB chỉ còn 0,6 GiB `free`
+## 1. Đọc `free -h`: xem cột `available`
 
 ```text
 $ free -h
@@ -52,13 +52,13 @@ Nhìn cột `free` thì tưởng sắp hết RAM. Thật ra 18 GiB đang giữ n
 
 Đáng lo là khi `available` xuống thấp, hoặc cột `si`, `so` trong `vmstat 1` cứ khác 0, tức máy đang swap. Chạy `drop_caches` chỉ làm các lần đọc sau chậm đi.
 
-## 2. PostgreSQL và Kafka trông vào page cache
+## 2. PostgreSQL và Kafka tận dụng page cache
 
 PostgreSQL thường đặt `shared_buffers` khoảng 25% RAM. Trang không có trong đó vẫn có thể nằm ở page cache, khỏi phải đọc đĩa.
 
 Kafka ghi nối vào cuối log và consumer thường đọc đúng đoạn vừa ghi, còn nằm trong page cache. Vì vậy heap của broker để vừa phải, chừa RAM cho kernel.
 
-## 3. Mất điện ngay sau `write()`
+## 3. `write()` chỉ bền sau khi `fsync`
 
 `write()` trả về khi dữ liệu mới vào page cache. App chết lúc này thì không sao, kernel vẫn ghi tiếp xuống đĩa. Cả máy mất điện thì đoạn đó mất.
 
@@ -66,6 +66,6 @@ Muốn chắc phải gọi `fsync`, trong Java là `FileChannel.force(true)`. Da
 
 ## Câu hỏi nối tiếp
 
-- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Kernel mới hứa địa chỉ thôi. Trang chỉ được cấp RAM khi bị chạm tới lần đầu.
+- **Process xin 10 GB mà chỉ dùng 1 GB RAM?** Kernel mới cấp địa chỉ ảo. Trang chỉ được cấp RAM khi bị chạm tới lần đầu.
 - **JVM với swap có sao không?** Có. GC chạm trang nào đã ra đĩa là phải đọc lại, pause từ mili giây có thể thành giây.
-- **Bẫy:** Đặt cảnh báo theo cột `free` thì gần như lúc nào cũng réo, vì Linux cố tình dùng hết RAM trống. Đặt theo `available`.
+- **Bẫy:** Đặt cảnh báo theo cột `free` thì gần như lúc nào cũng có cảnh báo, vì Linux cố tình dùng hết RAM trống. Đặt theo `available`.

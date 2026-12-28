@@ -39,7 +39,7 @@ Use Spring Data JPA auditing: turn it on with `@EnableJpaAuditing`, put `Auditin
 2. The entity needs `AuditingEntityListener`.
 3. `@CreatedBy` needs an `AuditorAware` bean.
 
-## 1. Three columns kept in `BaseEntity`
+## 1. Declare the audit columns in `BaseEntity`
 
 When `orderRepository.save(order)` reaches the INSERT, `AuditingEntityListener` writes the current time into `createdAt` and `updatedAt`, and the logged-in user's name into `createdBy`. The service sets nothing. Put the three fields in a parent class so every entity that `extends BaseEntity` has them:
 
@@ -60,7 +60,7 @@ abstract class BaseEntity {
 
 On later edits only `updatedAt` moves, and only if a field on the entity really changed.
 
-## 2. Where `createdBy` gets its name
+## 2. Supply the user name for `createdBy` with `AuditorAware`
 
 The listener knows nothing about Spring Security. It asks the `AuditorAware` bean, and that bean reads the user from `SecurityContextHolder`:
 

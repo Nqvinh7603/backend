@@ -44,7 +44,7 @@ flowchart TD
 2. Leak: heap after GC keeps growing.
 3. Metaspace growing per redeploy: classloader leak.
 
-## 1. The words after `OutOfMemoryError:`
+## 1. Types of `OutOfMemoryError` and their causes
 
 The chart says the heap is only 40% used, yet the app died with `OutOfMemoryError`. Leave `-Xmx` alone for now and read what follows the colon:
 
@@ -57,7 +57,7 @@ The chart says the heap is only 40% used, yet the app died with `OutOfMemoryErro
 
 The last three can happen with heap to spare.
 
-## 2. Following an object back to its GC root
+## 2. Steps to find a memory leak with a heap dump
 
 1. Watch the heap right after each GC for a few hours. If it keeps growing, suspect a leak.
 2. Run `jcmd <pid> GC.class_histogram` twice, some time apart, and see which classes grew.
@@ -66,7 +66,7 @@ The last three can happen with heap to spare.
 
 That path often ends at an unbounded `static Map` or a `ThreadLocal` without `remove()`. With `-XX:+HeapDumpOnOutOfMemoryError` already on, you get a dump from the very first crash.
 
-## 3. A few redeploys and Metaspace runs out
+## 3. Classloader leaks fill Metaspace on redeploy
 
 On each redeploy Tomcat creates a new classloader. The old classes unload only when their whole classloader is collected. A JDBC driver still registered, a thread the app started and never stopped, or a `ThreadLocal` that still has a value is enough to keep it.
 

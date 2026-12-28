@@ -41,9 +41,9 @@ flowchart TD
 2. Dedup cùng transaction với xử lý.
 3. Gọi ra ngoài thì gửi idempotency key.
 
-## 1. Trừ ví xong thì consumer chết
+## 1. Chống xử lý trùng bằng bảng dedup
 
-Ví đã trừ 200.000 đồng, DB đã commit, nhưng offset thì chưa. Consumer khác nhận partition, đọc lại từ offset cũ và gặp đúng `PaymentCaptured` đó. Không chặn thì khách mất 400.000.
+Consumer chết khi ví đã trừ 200.000 đồng, DB đã commit nhưng offset chưa. Consumer khác nhận partition, đọc lại từ offset cũ và gặp đúng `PaymentCaptured` đó. Không chặn thì khách mất 400.000.
 
 ```sql
 INSERT INTO processed_event(consumer, event_id) VALUES ('wallet', :eventId)
@@ -52,17 +52,17 @@ ON CONFLICT DO NOTHING;
 -- 0 dòng: đã xử lý, bỏ qua rồi commit offset
 ```
 
-Dòng này commit cùng lúc với lần trừ tiền, nên lần hai chèn được 0 dòng và dừng ở đó. Lần đầu bị rollback thì nó cũng mất theo, message tới lại vẫn được xử lý.
+Dòng này commit cùng lúc với lần trừ tiền, nên lần hai chèn 0 dòng và dừng. Lần đầu bị rollback thì nó mất theo, message tới lại vẫn được xử lý.
 
-## 2. Có khi không cần bảng riêng
+## 2. Khi nào không cần bảng dedup
 
 `UPDATE orders SET status = 'PAID'` chạy mấy lần cũng ra một kết quả, upsert cũng vậy. Event có số version thì chỉ áp dụng khi nó lớn hơn version đang lưu.
 
 Gửi email hay gọi cổng thanh toán thì transaction DB không với tới. Gửi kèm `eventId` làm idempotency key để bên nhận tự chặn trùng, nếu họ hỗ trợ.
 
-## 3. Topic giữ 7 ngày thì bảng dedup giữ mấy ngày
+## 3. Nên giữ bảng dedup bao lâu
 
-Ít nhất 7 ngày, vì message còn trong topic là còn có thể bị đọc lại. Nên cộng thêm vài ngày, vì Kafka xoá theo segment nên message có thể ở lại quá hạn. Có phát lại từ dead letter topic thì tính theo hạn của topic đó. Dòng cũ để một job hằng ngày xoá.
+Topic giữ 7 ngày thì bảng giữ ít nhất 7 ngày, vì message còn trong topic là còn có thể bị đọc lại. Cộng thêm vài ngày, vì Kafka xoá theo segment nên message có thể ở quá hạn. Có phát lại từ dead letter topic thì tính theo hạn của topic đó. Dòng cũ để một job hằng ngày xoá.
 
 ## Câu hỏi nối tiếp
 

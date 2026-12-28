@@ -38,9 +38,9 @@ Thread dump cho biết từng thread đang ở dòng code nào, lấy khi app tr
 2. Heap dump: object nào chiếm bộ nhớ.
 3. Bật sẵn dump khi OOM.
 
-## 1. App treo, đừng restart vội
+## 1. Lấy thread dump, heap dump bằng `jcmd`
 
-App không trả lời, CPU gần 0%, log im. Restart lúc này là mất luôn dấu vết. Tìm pid rồi lấy dump trước:
+App không trả lời, CPU gần 0%, log đứng yên. Restart lúc này là mất dấu vết. Tìm pid rồi lấy dump trước:
 
 ```bash
 jcmd                                     # liệt kê process Java và pid
@@ -48,15 +48,15 @@ jcmd <pid> Thread.print > threads.txt    # thread dump (hoặc jstack <pid>)
 jcmd <pid> GC.heap_dump /tmp/heap.hprof  # heap dump
 ```
 
-Ca treo này chỉ cần lệnh thứ hai. Chạy nó ba lần, cách nhau khoảng 5 giây.
+Ca treo này chỉ cần lệnh thứ hai. Chạy nó ba lần, cách nhau 5 giây.
 
-## 2. So ba bản thread dump
+## 2. So sánh nhiều bản thread dump
 
 Tìm những thread đứng nguyên một dòng ở cả ba bản. Nếu cả loạt cùng chờ lấy connection DB thì pool đã cạn, và việc tiếp theo là tìm ai đang giữ connection.
 
-`BLOCKED` là đang chờ lock, `WAITING` là chờ thread khác hoặc chờ việc. `RUNNABLE` hơi lừa: thread có thể đang tính toán, cũng có thể đang chờ dữ liệu từ mạng.
+`BLOCKED` là đang chờ lock, `WAITING` là chờ thread khác hoặc chờ việc. `RUNNABLE` dễ hiểu nhầm: thread có thể đang tính toán, cũng có thể đang chờ dữ liệu từ mạng.
 
-## 3. Cái giá của một heap dump
+## 3. Rủi ro khi lấy heap dump
 
 Lúc ghi file, app đứng lại, heap càng lớn càng lâu. Trên prod nên rút máy đó khỏi load balancer trước. File chứa cả token và thông tin khách, nên giữ kín, phân tích xong thì xoá.
 
@@ -66,4 +66,4 @@ OOM hay tới lúc không ai trực. Bật sẵn `-XX:+HeapDumpOnOutOfMemoryErro
 
 - **App chạy trong Docker thì lấy thế nào?** `docker exec <container> jcmd 1 Thread.print`, image phải có `jcmd` (thuộc JDK).
 - **Spring Boot có sẵn không?** Actuator có `/actuator/threaddump` và `/actuator/heapdump`. Đừng để lộ ra ngoài.
-- **Bẫy:** Kết luận từ một bản thread dump duy nhất rất dễ đổ oan, vì thread có thể chỉ vừa đi ngang dòng đó.
+- **Bẫy:** Kết luận từ một bản thread dump rất dễ sai, vì thread có thể chỉ vừa đi ngang dòng đó.

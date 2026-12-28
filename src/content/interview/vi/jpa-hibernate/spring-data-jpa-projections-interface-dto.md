@@ -38,7 +38,7 @@ Projection để repository trả về vài cột thay vì cả entity. Khai bá
 2. Closed projection mới được tối ưu query.
 3. Record là DTO projection gọn nhất.
 
-## 1. Ô gợi ý chỉ cần họ và tên
+## 1. Chỉ select cột cần dùng bằng interface hoặc record
 
 Bảng `person` có 30 cột, còn ô gợi ý tìm kiếm chỉ hiện họ và tên. Trả `List<Person>` là đọc đủ 30 cột rồi bỏ đi 28. Khai đúng hai thuộc tính thì câu SELECT chỉ còn hai cột:
 
@@ -58,13 +58,13 @@ interface PersonRepository extends Repository<Person, UUID> {
 
 Nên chọn record trước. Nó không qua proxy, in ra log đọc được ngay, và trong test chỉ cần `new`. Interface để dành cho lúc cần projection lồng nhau.
 
-## 2. Thêm `@Value` là query lại kéo cả entity
+## 2. Closed projection và open projection khác nhau thế nào
 
 Khi getter nào cũng trùng tên một thuộc tính của entity (closed projection), Spring Data biết chính xác cần cột nào. Thêm một getter `getFullName()` có `@Value("#{target.firstname + ' ' + target.lastname}")` là thành open projection. Biểu thức đó có thể đọc bất kỳ field nào của `target`, nên Spring Data tải cả entity rồi mới tính trong Java.
 
 Muốn ghép họ tên mà query vẫn gọn thì viết một method trong record, hoặc một `default` method trong interface.
 
-## 3. Đọc thì dùng, sửa thì tải entity
+## 3. Khi nào dùng projection, khi nào tải entity
 
 Danh sách, ô tìm kiếm, báo cáo đều hợp. Hibernate không theo dõi thay đổi trên projection, nên muốn sửa dữ liệu phải tải entity.
 

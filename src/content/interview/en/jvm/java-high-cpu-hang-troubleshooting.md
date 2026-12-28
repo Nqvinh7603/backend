@@ -43,7 +43,7 @@ flowchart TD
 2. High CPU: hottest thread, then a dump.
 3. Low CPU: blocked threads, empty pools.
 
-## 1. From TID 12345 to the line that is spinning
+## 1. High CPU: find the hot thread with `top -H`
 
 `top -H -p <pid>` splits CPU by thread. Say TID 12345 is at the top:
 
@@ -53,7 +53,7 @@ flowchart TD
 
 If the hot thread is called `GC Thread#0` or similar, turn to memory: there is a leak, or the heap is too small. When CPU is spread over many threads, dumps don't show much, so run async-profiler or JFR. Both are fine in production.
 
-## 2. Low CPU, yet every request hangs
+## 2. Low CPU but hung: find what threads wait for
 
 All the Tomcat threads are waiting for something. The dump tells you where:
 

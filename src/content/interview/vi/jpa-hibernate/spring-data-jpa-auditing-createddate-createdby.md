@@ -39,7 +39,7 @@ Dùng auditing của Spring Data JPA: bật `@EnableJpaAuditing`, gắn `Auditin
 2. Entity cần `AuditingEntityListener`.
 3. `@CreatedBy` cần một bean `AuditorAware`.
 
-## 1. Ba cột đặt sẵn trong `BaseEntity`
+## 1. Khai báo các cột auditing trong `BaseEntity`
 
 `orderRepository.save(order)` chạy tới lúc INSERT thì `AuditingEntityListener` ghi giờ hiện tại vào `createdAt` và `updatedAt`, ghi tên người đang đăng nhập vào `createdBy`. Service không phải gán gì. Đặt ba field ở lớp cha để entity nào `extends BaseEntity` cũng có:
 
@@ -60,7 +60,7 @@ abstract class BaseEntity {
 
 Những lần sửa sau chỉ `updatedAt` đổi, và chỉ khi entity có field thay đổi thật.
 
-## 2. `createdBy` lấy tên từ đâu
+## 2. Lấy tên người dùng cho `createdBy` bằng `AuditorAware`
 
 Listener không biết gì về Spring Security. Nó hỏi bean `AuditorAware`, còn bean này đọc người dùng trong `SecurityContextHolder`:
 

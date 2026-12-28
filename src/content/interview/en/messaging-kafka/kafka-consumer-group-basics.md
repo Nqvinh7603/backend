@@ -51,19 +51,19 @@ flowchart LR
 2. Different groups read independently.
 3. Rebalance when membership changes.
 
-## 1. Going from 3 to 8 consumers on 6 partitions
+## 1. Useful consumers are capped at the partition count
 
-With 3 consumers, each holds 2 partitions. Go to 6 and each holds 1, which can double throughput if the DB behind them keeps up. Start 2 more and they are given nothing.
+Take a topic with 6 partitions. With 3 consumers, each holds 2 partitions. Go to 6 and each holds 1, which can double throughput if the DB behind them keeps up. Start 2 more and they are given nothing.
 
 A partition can't be cut in half, because its message order depends on a single consumer in the group reading it. Kafka won't create more partitions either; adding them is a command you run yourself.
 
-## 2. Billing and analytics end up sharing a `group.id`
+## 2. Each application needs its own `group.id`
 
-Kafka treats the two services as one group and splits the messages between them. Any order that lands in a partition held by analytics is never seen by billing, and nothing logs an error.
+If billing and analytics share a `group.id` by mistake, Kafka treats the two services as one group and splits the messages between them. Any order that lands in a partition held by analytics is never seen by billing, and nothing logs an error.
 
 Give each application its own `group.id`. Every group keeps its own offsets, so both receive every message.
 
-## 3. When the group has to divide again
+## 3. When Kafka rebalances a consumer group
 
 A rebalance happens when:
 

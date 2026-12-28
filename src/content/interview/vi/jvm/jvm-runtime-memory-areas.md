@@ -41,7 +41,7 @@ flowchart TD
 2. Static field ở heap, metadata class ở metaspace.
 3. PermGen bị thay bằng metaspace từ Java 8.
 
-## 1. Gọi `inc()` thì cái gì nằm ở đâu
+## 1. Biến local, object và biến static nằm ở đâu
 
 ```java
 static int total;          // giá trị trong heap (cùng object Class)
@@ -55,7 +55,7 @@ Thread gọi `inc()` có thêm một frame trên stack, trong đó có `step` v�
 
 Bản mô tả class, gồm tên field và bytecode của method, nằm ở metaspace.
 
-## 2. Đọc dòng lỗi để biết vùng nào đầy
+## 2. Thông báo lỗi ứng với từng vùng nhớ
 
 | Lỗi trong log | Vùng | Hay do |
 |---|---|---|
@@ -63,7 +63,7 @@ Bản mô tả class, gồm tên field và bytecode của method, nằm ở meta
 | `OutOfMemoryError: Metaspace` | metaspace | nạp class mãi không gỡ |
 | `StackOverflowError` | stack của một thread | đệ quy không dừng |
 
-## 3. PermGen trong các bài viết cũ
+## 3. Metaspace thay PermGen từ Java 8
 
 Tới Java 6, metadata class và static field nằm chung trong PermGen, vùng có trần cố định nên hay báo `PermGen space`. Java 7 chuyển static và string pool sang heap. Java 8 bỏ hẳn PermGen, đưa metadata sang metaspace ở bộ nhớ native, ngoài heap. Script cũ còn cờ `-XX:MaxPermSize` thì xoá được rồi.
 

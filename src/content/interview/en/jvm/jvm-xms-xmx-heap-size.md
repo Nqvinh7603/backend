@@ -38,9 +38,9 @@ quiz:
 2. Not set: the ceiling is 1/4 of RAM.
 3. The process is always bigger than Xmx.
 
-## 1. A 1 GB container with only 256 MB of heap
+## 1. Set the heap ceiling for an app in a container
 
-That is what you get from `java -jar app.jar` with no flags: 1/4 of 1 GB is 256 MB. The app can fail with `OutOfMemoryError: Java heap space` while the container still has RAM left. Set the ceiling in one of two ways:
+With no flags in a 1 GB container, `java -jar app.jar` gets at most 256 MB of heap. The app can fail with `OutOfMemoryError: Java heap space` while the container still has RAM left. Set the ceiling in one of two ways:
 
 ```bash
 java -Xms512m -Xmx512m -jar app.jar        # fixed 512 MB heap
@@ -49,13 +49,13 @@ java -XX:MaxRAMPercentage=75 -jar app.jar  # container: heap ceiling = 75% of th
 
 For containers pick the second, because the heap follows when the limit is raised.
 
-## 2. Leaving RAM for everything outside the heap
+## 2. Leave RAM for memory outside the heap
 
 The JVM also needs room for metaspace, each thread's stack, the code cache and native buffers. Set Xmx to the whole limit and the total goes over it, so the kernel kills the process. Kubernetes records `OOMKilled`, and the Java log has no error at all.
 
 Start with a heap of about 50–75% of the limit. Lean towards 50% if the app has many threads or uses a lot of native buffers.
 
-## 3. When to make Xms equal Xmx
+## 3. When to set Xms equal to Xmx
 
 On a server running a single service, set them equal so the heap doesn't grow and shrink with load. On a busy dev machine, keep Xms small to save RAM.
 
@@ -63,4 +63,4 @@ On a server running a single service, set them equal so the heap doesn't grow an
 
 - **How do you see the values in use?** `jcmd <pid> VM.flags` for a running app; `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize` for the default.
 - **Out of heap, so just raise Xmx?** Only if you are sure there is no memory leak. With a leak, raising it only delays the error.
-- **Trap:** Xmx of 2 GB in a container limited to exactly 2 GB is a kill waiting to happen, since the process is always bigger than its heap. See [Why is the JVM's RSS bigger than -Xmx?](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **Trap:** Xmx of 2 GB in a container limited to exactly 2 GB will be killed sooner or later, since the process is always bigger than its heap. See [Why is the JVM's RSS bigger than -Xmx?](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).

@@ -40,7 +40,7 @@ flowchart TD
 2. Hay gặp: cache static, listener, ThreadLocal.
 3. Dấu hiệu: heap sau GC tăng mãi.
 
-## 1. Cache tự viết chỉ `put`, không bao giờ xoá
+## 1. Những nguyên nhân gây memory leak hay gặp
 
 `static Map<String, User> cache` nhận thêm một user ở mỗi request. Giả sử mỗi user chiếm 1 KB và một ngày có 500.000 user mới, tối đến map đã giữ khoảng 500 MB. Field static luôn tới được từ GC root, nên GC không được phép dọn user nào trong đó.
 
@@ -50,7 +50,7 @@ Ba chỗ khác cũng hay rò:
 - `ThreadLocal` trong thread pool không `remove()`. Thread sống mãi nên giá trị cũng sống mãi.
 - Key của `HashMap` bị sửa sau khi `put`, không tìm lại được nên cũng không xoá được.
 
-## 2. Đặt trần cho cache
+## 2. Giới hạn kích thước và thời hạn cache bằng Caffeine
 
 Cache nào cũng cần giới hạn số phần tử và thời hạn. Caffeine có sẵn cả hai:
 
@@ -61,7 +61,7 @@ Cache<String, User> cache = Caffeine.newBuilder()
     .build();
 ```
 
-## 3. Nhìn mức heap sau mỗi lần GC
+## 3. Nhận biết memory leak qua heap sau GC
 
 App khoẻ có biểu đồ heap hình răng cưa: lên dần, GC chạy, rồi về gần mức cũ. Khi rò thì mức sau GC cứ cao dần. GC phải chạy dày hơn, app chậm đi, cuối cùng là `OutOfMemoryError: Java heap space`.
 

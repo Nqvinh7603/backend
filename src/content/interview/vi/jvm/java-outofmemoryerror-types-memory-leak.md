@@ -44,7 +44,7 @@ flowchart TD
 2. Leak: heap sau GC tăng dần.
 3. Metaspace tăng mỗi lần redeploy: classloader leak.
 
-## 1. Phần chữ đứng sau `OutOfMemoryError:`
+## 1. Nguyên nhân từng loại `OutOfMemoryError`
 
 Heap mới dùng 40% mà app vẫn chết. Khoan chỉnh `-Xmx`, đọc thông báo trước:
 
@@ -57,7 +57,7 @@ Heap mới dùng 40% mà app vẫn chết. Khoan chỉnh `-Xmx`, đọc thông b
 
 Ba dòng sau xảy ra được cả khi heap còn trống.
 
-## 2. Lần theo object về tới GC root
+## 2. Tìm memory leak bằng heap dump
 
 1. Xem heap sau mỗi lần GC trong vài giờ, tăng dần thì nghi leak.
 2. Chạy `jcmd <pid> GC.class_histogram` hai lần cách nhau, xem class nào tăng.
@@ -66,7 +66,7 @@ Ba dòng sau xảy ra được cả khi heap còn trống.
 
 Đường đó hay dẫn tới một `static Map` không giới hạn hoặc `ThreadLocal` chưa `remove()`. Bật sẵn `-XX:+HeapDumpOnOutOfMemoryError` để lần sập đầu đã có dump.
 
-## 3. Redeploy vài lần thì hết Metaspace
+## 3. Classloader leak làm đầy Metaspace khi redeploy
 
 Mỗi lần redeploy, Tomcat tạo một classloader mới. Class cũ chỉ được dỡ khi cả classloader cũ bị thu. Một driver JDBC còn đăng ký, một thread app tạo ra chưa dừng, hay một `ThreadLocal` còn giá trị là đủ giữ nó lại.
 
@@ -74,4 +74,4 @@ Mỗi lần redeploy, Tomcat tạo một classloader mới. Class cũ chỉ đư
 
 - **Có nên bắt `OutOfMemoryError` để chạy tiếp?** Không; để process chết và khởi động lại (`-XX:+ExitOnOutOfMemoryError`).
 - **Heap dump có rủi ro gì?** Chứa dữ liệu nhạy cảm (token, thông tin cá nhân); giữ như dữ liệu production.
-- **Bẫy:** Tăng `-Xmx` cho app đang leak chỉ dời giờ sập, mà heap dump còn to hơn.
+- **Bẫy:** Tăng `-Xmx` cho app đang leak chỉ làm app sập muộn hơn, heap dump còn to hơn.

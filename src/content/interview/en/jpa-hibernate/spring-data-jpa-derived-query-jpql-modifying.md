@@ -39,7 +39,7 @@ flowchart TD
 2. A bulk update ignores entities already in memory.
 3. Always bind parameters; never concatenate strings.
 
-## 1. When the method name gets too long, switch to JPQL
+## 1. When to switch from a derived query to JPQL
 
 `findByEmailAndStatus(email, status)` explains itself, and Spring Data writes the `where` for you. Add a few more conditions and a sort, and the name becomes harder to read than the query, so write `@Query` instead. JPQL uses your Java entities and fields rather than table and column names:
 
@@ -50,7 +50,7 @@ List<Order> findByCustomer(Long id);
 
 Turn on `nativeQuery = true` only for something that one database has, such as PostgreSQL's full-text operator `@@`.
 
-## 2. Changing 5,000 orders with one UPDATE
+## 2. Bulk updates with `@Modifying`
 
 Load 5,000 orders and call `setStatus` on each, and Hibernate sends 5,000 UPDATE statements. `@Modifying` does the same job with one:
 
@@ -62,7 +62,7 @@ int changeStatus(Status from, Status to);   // returns the number of rows change
 
 Called outside a transaction it throws `TransactionRequiredException`, so the service method needs `@Transactional`.
 
-## 3. Objects already loaded keep the old status
+## 3. A bulk update doesn't refresh loaded entities
 
 If you loaded order 42 earlier, it still reports the old status, because the UPDATE went straight to the DB. `clearAutomatically` empties the persistence context after the statement, so the next read comes from the DB. `flushAutomatically` writes pending changes first; without it they would be lost in the clear. For the same reason `@Version` doesn't increase, and `@PreUpdate` and cascades don't run.
 

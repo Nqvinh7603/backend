@@ -40,7 +40,7 @@ flowchart TD
 2. Giới hạn cỡ trang, whitelist cột sort.
 3. Sắp xếp luôn kết thúc bằng khoá duy nhất như `id`.
 
-## 1. `?page=2&size=10` thành `OFFSET 20`
+## 1. `Pageable` đổi `page` và `size` thành `OFFSET`
 
 Client gọi `/products?page=2&size=10`. Spring đếm từ 0 nên đây là trang thứ ba, và DB phải bỏ qua 2 × 10 = 20 dòng đầu. Controller chỉ cần khai một tham số `Pageable`; client không gửi gì thì lấy 20 dòng, xếp theo `createdAt`:
 
@@ -51,13 +51,13 @@ Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt") Pageable p
 }
 ```
 
-## 2. Có cần số "trang 3 trên 52" không?
+## 2. Khi nào trả `Page`, khi nào trả `Slice`
 
-Bảng admin hiện số 52 đó thì phải trả `Page`, vì muốn biết tổng thì phải `COUNT(*)`. Trên bảng lớn, câu đếm này có khi chậm hơn cả câu lấy dữ liệu.
+Bảng admin hiện "trang 3 trên 52" thì phải trả `Page`, vì muốn biết tổng thì phải `COUNT(*)`. Trên bảng lớn, câu đếm này có khi chậm hơn cả câu lấy dữ liệu.
 
 Feed cuộn vô hạn chỉ cần biết còn nữa hay hết, nên trả `Slice`. Xin 20 dòng thì Spring lấy 21, thấy dòng thứ 21 là `hasNext()` trả về true. Màn hình không hiện tổng số thì cứ chọn `Slice`.
 
-## 3. Một dòng hiện ở cả hai trang
+## 3. Thêm `id` vào sort để tránh trùng dòng
 
 Import 500 sản phẩm một lượt thì chúng có thể cùng `createdAt`. Với những dòng bằng nhau như vậy DB không hứa thứ tự nào, nên câu lấy trang đầu và câu lấy trang sau có thể xếp khác nhau. Kết quả là có dòng hiện hai lần, có dòng không bao giờ hiện. Thêm khoá duy nhất vào cuối là hết:
 

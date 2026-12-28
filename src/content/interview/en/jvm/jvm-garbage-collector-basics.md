@@ -39,7 +39,7 @@ flowchart TD
 2. No references does not mean freed now.
 3. `System.gc()` is only a hint.
 
-## 1. The second line abandons object 1
+## 1. When an object becomes eligible for collection
 
 ```java
 Order a = new Order();   // a points to object 1
@@ -50,13 +50,13 @@ list.add(a);             // object 2 stays alive: a and list point to it
 
 The variable `a` is a GC root. After the second line, following `a` only leads to object 2, so object 1 is garbage, though it stays on the heap for a while. If you now set `a = null`, object 2 survives because `list` still leads to it.
 
-## 2. The young area fills up and GC runs
+## 2. When the JVM runs the GC
 
 New objects are born in the young area. When it runs out of room, the JVM starts a collection on its own, copies the survivors elsewhere and reclaims the rest. Most objects die very early, so there is usually little to copy and the collection is short.
 
 The JVM is free to ignore `System.gc()`, so real code shouldn't rely on it. If there still isn't enough room after collecting, you get `OutOfMemoryError`.
 
-## 3. What the GC won't clean up for you
+## 3. The GC doesn't handle leaks, files or connections
 
 A `static Map` used as a cache, with entries added and never removed, keeps everything inside it alive. The GC sees that something still points to those objects and leaves them alone. That is a memory leak.
 

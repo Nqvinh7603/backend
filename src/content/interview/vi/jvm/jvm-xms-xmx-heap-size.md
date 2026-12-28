@@ -38,9 +38,9 @@ quiz:
 2. Không đặt: trần bằng 1/4 RAM.
 3. Process luôn lớn hơn Xmx.
 
-## 1. Container 1 GB mà heap chỉ được 256 MB
+## 1. Đặt trần heap cho app trong container
 
-Chạy `java -jar app.jar` không kèm cờ nào thì ra vậy: 1/4 của 1 GB là 256 MB. App có thể báo `OutOfMemoryError: Java heap space` trong khi container còn dư RAM. Khai trần bằng một trong hai cách:
+Chạy `java -jar app.jar` không đặt cờ trong container 1 GB, heap tối đa chỉ là 256 MB (1/4 RAM). App có thể báo `OutOfMemoryError: Java heap space` trong khi container còn dư RAM. Khai trần bằng một trong hai cách:
 
 ```bash
 java -Xms512m -Xmx512m -jar app.jar        # heap cố định 512 MB
@@ -55,7 +55,7 @@ JVM còn cần chỗ cho metaspace, stack của từng thread, code cache và bu
 
 Bắt đầu với heap khoảng 50–75% limit. App nhiều thread hoặc dùng nhiều buffer native thì nghiêng về 50%.
 
-## 3. Khi nào cho Xms bằng Xmx
+## 3. Khi nào đặt Xms bằng Xmx
 
 Server chỉ chạy một service thì nên đặt bằng nhau, heap khỏi nới ra co vào theo tải. Máy dev chạy nhiều thứ thì để Xms nhỏ cho đỡ chiếm RAM.
 
@@ -63,4 +63,4 @@ Server chỉ chạy một service thì nên đặt bằng nhau, heap khỏi nớ
 
 - **Xem JVM đang dùng giá trị nào?** `jcmd <pid> VM.flags` với app đang chạy; `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize` để xem mặc định.
 - **Hết heap thì tăng Xmx luôn?** Chỉ khi chắc không có rò rỉ bộ nhớ. Có rò rỉ thì tăng chỉ hoãn lỗi.
-- **Bẫy:** Đặt Xmx 2 GB rồi cấp container đúng 2 GB là chờ ngày bị kill, vì process luôn lớn hơn heap. Xem [Vì sao RSS của JVM lớn hơn -Xmx?](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **Bẫy:** Đặt Xmx 2 GB rồi cấp container đúng 2 GB thì sớm muộn cũng bị kill, vì process luôn lớn hơn heap. Xem [Vì sao RSS của JVM lớn hơn -Xmx?](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).

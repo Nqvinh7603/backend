@@ -45,21 +45,21 @@ flowchart TB
 2. Diagnose before scaling.
 3. Hot partition: fix the key.
 
-## 1. P0 has a lag of 10, P1 has 7,000
+## 1. Measure consumer lag per partition
 
 `kafka-consumer-groups --describe` prints the lag of each partition. For P1 in the diagram the log ends at 9,000 and the group has committed up to 2,000, so 7,000 messages are waiting. A consumer handling 100 messages a second needs 70 seconds to clear them, not counting new arrivals.
 
 For ongoing monitoring use the consumer metric `records-lag-max`, or Burrow. Alert when lag keeps rising for several minutes rather than on a fixed threshold.
 
-## 2. Even lag or lopsided lag
+## 2. Find the cause of lag before adding consumers
 
 If lag rises evenly on every partition, check whether the DB or API behind has slowed down and whether the group keeps rebalancing. If the downstream is healthy and traffic really grew, add consumers, up to the partition count.
 
 If only one partition lags, there are two suspects: a bad message being retried forever, or one very busy key.
 
-## 3. One customer sends 40% of the messages
+## 3. Fix a hot partition
 
-With `customerId` as the key, all of that 40% goes to one partition. More partitions won't split it, since the same key still goes to the same place.
+Say one customer sends 40% of the messages. With `customerId` as the key, all of that 40% goes to one partition. More partitions won't split it, since the same key still goes to the same place.
 
 If you only need order within each order, switch the key to `orderId`. Another way is to salt the key, adding a suffix that spreads it over a few partitions, at the price of losing that customer's ordering. A really large customer can have its own topic.
 

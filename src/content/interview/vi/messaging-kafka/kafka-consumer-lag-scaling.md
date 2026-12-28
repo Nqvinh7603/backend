@@ -45,21 +45,21 @@ flowchart TB
 2. Chẩn đoán trước khi scale.
 3. Hot partition thì sửa key.
 
-## 1. P0 lag 10, P1 lag 7.000
+## 1. Đo consumer lag từng partition
 
 `kafka-consumer-groups --describe` in lag của từng partition. Với P1 trong hình, cuối log là 9.000, group mới commit tới 2.000, vậy còn 7.000 message chờ. Consumer xử lý 100 message mỗi giây thì cần 70 giây để hết, chưa kể message mới vào.
 
-Theo dõi lâu dài thì lấy metric `records-lag-max` của consumer, hoặc dùng Burrow. Cảnh báo khi lag tăng liên tục nhiều phút, đừng theo một ngưỡng cố định.
+Theo dõi lâu dài thì lấy metric `records-lag-max` của consumer, hoặc dùng Burrow. Cảnh báo khi lag tăng liên tục nhiều phút, đừng theo ngưỡng cố định.
 
-## 2. Lag đều hay lag lệch
+## 2. Tìm nguyên nhân lag trước khi thêm consumer
 
 Lag tăng đều thì xem DB hoặc API phía sau có chậm đi không, group có rebalance liên tục không. Phía sau vẫn khoẻ và lưu lượng tăng thật thì mới thêm consumer, tối đa bằng số partition.
 
-Chỉ một partition lag thì có hai khả năng: một message hỏng bị thử lại mãi, hoặc một key quá đông.
+Chỉ một partition lag thường do một message hỏng bị thử lại mãi, hoặc một key quá đông.
 
-## 3. Một khách hàng chiếm 40% message
+## 3. Xử lý hot partition
 
-Key là `customerId` thì cả 40% đó vào một partition. Tăng số partition cũng không tách được, vì cùng key vẫn về cùng chỗ.
+Key là `customerId`, một khách chiếm 40% message thì cả 40% vào một partition. Tăng partition cũng không tách được, vì cùng key vẫn về cùng chỗ.
 
 Chỉ cần thứ tự trong từng đơn thì đổi key sang `orderId`. Cách khác là salt, thêm hậu tố vào key để rải ra vài partition, nhưng mất thứ tự của khách đó. Khách quá lớn thì tách topic.
 
@@ -67,4 +67,4 @@ Chỉ cần thứ tự trong từng đơn thì đổi key sang `orderId`. Cách 
 
 - **Autoscale theo lag được không?** Được, KEDA làm việc này. Đặt trần bằng số partition và đừng vượt sức DB phía sau.
 - **Lag bằng 0 là tốt?** Chưa chắc. Đẩy việc sang thread khác mà để auto-commit thì offset có thể đi trước phần xử lý.
-- **Bẫy:** DB đang chậm mà thêm consumer thì DB càng chậm và lag càng tăng nhanh.
+- **Bẫy:** DB đang chậm mà thêm consumer thì DB càng chậm, lag càng tăng.

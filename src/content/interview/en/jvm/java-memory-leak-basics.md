@@ -40,7 +40,7 @@ flowchart TD
 2. Usual suspects: static caches, listeners, ThreadLocal.
 3. The sign: heap after GC keeps rising.
 
-## 1. A homemade cache that only ever calls `put`
+## 1. Common causes of memory leaks
 
 `static Map<String, User> cache` gains a user on every request. Say each user takes 1 KB and a day brings 500,000 new ones: by evening the map holds about 500 MB. A static field is always reachable from a GC root, so the GC isn't allowed to free any user in it.
 
@@ -50,7 +50,7 @@ Three other places leak often:
 - `ThreadLocal` in a thread pool without `remove()`. The thread lives forever, so the value does too.
 - `HashMap` keys changed after `put`, which you can no longer find or remove.
 
-## 2. Put a cap on the cache
+## 2. Limit cache size and expiry with Caffeine
 
 Every cache needs a maximum size and an expiry time. Caffeine has both built in:
 
@@ -61,7 +61,7 @@ Cache<String, User> cache = Caffeine.newBuilder()
     .build();
 ```
 
-## 3. Watch the heap level after each GC
+## 3. Spot a memory leak from the heap after GC
 
 A healthy app draws a sawtooth: the heap climbs, GC runs, and it drops back near the old level. With a leak, the level after GC keeps rising. GC has to run more often, the app slows down, and it ends with `OutOfMemoryError: Java heap space`.
 

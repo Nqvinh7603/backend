@@ -39,7 +39,7 @@ flowchart TD
 2. Hết tham chiếu chưa bị xoá ngay.
 3. `System.gc()` chỉ là gợi ý.
 
-## 1. Dòng thứ hai bỏ rơi object 1
+## 1. Khi nào object được coi là rác
 
 ```java
 Order a = new Order();   // a trỏ tới object 1
@@ -50,13 +50,13 @@ list.add(a);             // object 2 còn sống: a và list vẫn trỏ tới
 
 Biến `a` là một GC root. Sau dòng thứ hai, đi từ `a` chỉ tới được object 2, nên object 1 thành rác, dù còn nằm trên heap thêm một lúc. Giờ có gán `a = null` thì object 2 vẫn sống, vì đi qua `list` vẫn tới.
 
-## 2. Vùng young đầy thì GC chạy
+## 2. Khi nào JVM chạy GC
 
 Object mới sinh ra ở vùng young. Vùng này hết chỗ, JVM tự chạy GC, chép các object còn sống sang chỗ khác rồi lấy lại phần còn lại. Đa số object chết rất sớm nên thường ít thứ phải chép, và lần dọn này ngắn.
 
 Gọi `System.gc()` thì JVM có quyền bỏ qua, code thật không nên dựa vào. Dọn rồi vẫn thiếu chỗ thì bạn nhận `OutOfMemoryError`.
 
-## 3. Những thứ GC không dọn hộ
+## 3. GC không xử lý memory leak, file, connection
 
 Một `static Map` làm cache mà chỉ thêm không xoá sẽ giữ mọi object bên trong sống mãi. GC thấy vẫn có người trỏ nên để yên, và đó là rò rỉ bộ nhớ.
 

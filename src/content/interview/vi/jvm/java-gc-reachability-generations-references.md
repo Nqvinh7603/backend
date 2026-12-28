@@ -43,7 +43,7 @@ flowchart TD
 2. Young dọn thường; full GC là sự cố.
 3. Soft, weak, phantom: mức thu hồi khác.
 
-## 1. C và D trỏ vòng nhau mà vẫn bị dọn
+## 1. GC tìm object còn sống từ GC root
 
 Trong hình trên, C và D trỏ lẫn nhau nhưng không root nào dẫn tới chúng, nên cả hai là rác. GC của Java không đếm tham chiếu. Nó đi từ các root, gặp gì thì giữ nấy. Root thường gặp:
 
@@ -51,13 +51,13 @@ Trong hình trên, C và D trỏ lẫn nhau nhưng không root nào dẫn tới 
 - Static field.
 - Object đang bị `synchronized`.
 
-## 2. Trả lời xong request là DTO thành rác
+## 2. Vì sao heap chia young và old
 
 Mỗi request tạo ra DTO, chuỗi JSON, list tạm, rồi bỏ hết. JVM đặt object mới ở vùng young và dọn riêng vùng này thường xuyên. Minor GC chỉ copy số ít object còn sống nên dừng ngắn. Object qua được nhiều lần (tối đa 15) thì chuyển sang old.
 
 G1 còn có mixed GC, dọn young kèm một phần old. Full GC dọn cả heap và dừng lâu, thấy trong log là phải điều tra.
 
-## 3. Bốn loại reference
+## 3. Bốn loại reference: strong, soft, weak, phantom
 
 Biến bình thường là strong. Ba loại còn lại nằm trong `java.lang.ref`, không cấm GC thu object:
 

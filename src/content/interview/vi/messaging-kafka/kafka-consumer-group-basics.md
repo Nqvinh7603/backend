@@ -51,19 +51,19 @@ flowchart LR
 2. Group khác nhau đọc độc lập.
 3. Rebalance khi thành viên đổi.
 
-## 1. Tăng từ 3 lên 8 consumer trên topic 6 partition
+## 1. Số consumer hữu ích tối đa bằng số partition
 
-Lúc có 3 consumer, mỗi cái giữ 2 partition. Tăng lên 6 thì mỗi cái còn 1, và tốc độ có thể gấp đôi nếu DB phía sau chịu được. Bật thêm 2 cái nữa thì chúng không được giao gì.
+Topic có 6 partition, 3 consumer thì mỗi cái giữ 2. Tăng lên 6 thì mỗi cái còn 1, và tốc độ có thể gấp đôi nếu DB phía sau chịu được. Bật thêm 2 cái nữa thì chúng không được giao gì.
 
-Partition không cắt đôi được, vì phải một consumer đọc thì mới giữ được thứ tự message. Kafka cũng không tự tạo thêm partition, bạn phải tự chạy lệnh.
+Partition không cắt đôi được, vì phải một consumer đọc thì mới giữ được thứ tự message. Kafka không tự tạo thêm partition, bạn phải tự chạy lệnh.
 
-## 2. Billing và analytics lỡ dùng chung `group.id`
+## 2. Mỗi ứng dụng cần một `group.id` riêng
 
-Kafka coi hai service là một nhóm và chia message cho cả hai. Đơn nào rơi vào partition của analytics thì billing không bao giờ thấy, mà chẳng có dòng lỗi nào.
+Nếu billing và analytics dùng chung `group.id`, Kafka coi chúng là một nhóm và chia message cho cả hai. Đơn nào rơi vào partition của analytics thì billing không bao giờ thấy, mà chẳng có dòng lỗi nào.
 
-Đặt cho mỗi ứng dụng một `group.id` riêng. Mỗi group giữ offset riêng nên đều nhận đủ message.
+Tách `group.id` thì mỗi group giữ offset riêng nên đều nhận đủ message.
 
-## 3. Những lúc group phải chia lại
+## 3. Khi nào Kafka rebalance consumer group
 
 Rebalance xảy ra khi:
 

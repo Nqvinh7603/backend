@@ -41,7 +41,7 @@ flowchart TD
 2. Statics on the heap, class metadata in metaspace.
 3. Metaspace replaced PermGen in Java 8.
 
-## 1. What goes where when `inc()` is called
+## 1. Where locals, objects and static variables live
 
 ```java
 static int total;          // value on the heap (with the Class object)
@@ -55,7 +55,7 @@ The calling thread gets a new frame on its stack, holding `step` and `o`. When t
 
 The description of the class, such as its field names and method bytecode, sits in metaspace.
 
-## 2. Reading the error to find the full area
+## 2. Which error points to which memory area
 
 | Error in the log | Area | Common cause |
 |---|---|---|
@@ -63,7 +63,7 @@ The description of the class, such as its field names and method bytecode, sits 
 | `OutOfMemoryError: Metaspace` | metaspace | classes loaded and never unloaded |
 | `StackOverflowError` | one thread's stack | recursion that never ends |
 
-## 3. PermGen in older articles
+## 3. Metaspace replaced PermGen in Java 8
 
 Up to Java 6, class metadata and static fields shared PermGen, an area with a fixed ceiling that often failed with `PermGen space`. Java 7 moved statics and the string pool to the heap. Java 8 dropped PermGen and put the metadata in metaspace, which is native memory outside the heap. If an old script still sets `-XX:MaxPermSize`, you can delete it.
 

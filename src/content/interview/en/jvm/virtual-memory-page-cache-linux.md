@@ -40,7 +40,7 @@ flowchart TD
 2. Free RAM is cache; read `available`.
 3. `write()` isn't durable until `fsync`.
 
-## 1. A 31 GiB machine with 0.6 GiB `free`
+## 1. Reading `free -h`: check `available`, not `free`
 
 ```text
 $ free -h
@@ -52,13 +52,13 @@ Going by the `free` column, RAM is nearly gone. In fact 18 GiB is holding the co
 
 Worry when `available` gets low, or when `si` and `so` in `vmstat 1` stay above 0, which means the machine is swapping. Running `drop_caches` only makes later reads slower.
 
-## 2. PostgreSQL and Kafka lean on the page cache
+## 2. How PostgreSQL and Kafka use the page cache
 
 PostgreSQL usually has `shared_buffers` at about 25% of RAM. A page that isn't in there may still be in the page cache, which saves a disk read.
 
 Kafka appends to the end of its log, and consumers mostly read what was just written, which is still in the page cache. That's why a broker gets a moderate heap and leaves RAM to the kernel.
 
-## 3. A power cut right after `write()`
+## 3. Data from `write()` is durable only after `fsync`
 
 `write()` returns once the data is in the page cache. If the app crashes at that point nothing is lost, because the kernel still writes it out. If the whole machine loses power, that data is gone.
 
@@ -66,6 +66,6 @@ To be sure, call `fsync`, which in Java is `FileChannel.force(true)`. By default
 
 ## Follow-up questions
 
-- **A process asks for 10 GB but uses only 1 GB of RAM?** The kernel has only promised addresses. A page gets RAM the first time it is touched.
+- **A process asks for 10 GB but uses only 1 GB of RAM?** The kernel has only handed out virtual addresses, not RAM. A page gets RAM the first time it is touched.
 - **Does swap hurt a JVM?** Yes. When the GC touches pages that went to disk they must be read back, so millisecond pauses can become seconds.
 - **Trap:** An alert on the `free` column fires almost all the time, because Linux uses up idle RAM on purpose. Alert on `available`.
