@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Queue**: each message is processed by **only one consumer**, to **share work**. **Pub/sub**: **every subscriber gets a copy**, to **broadcast events**. Kafka is a queue within a group and pub/sub across groups.
+In a queue, each message is handled by one consumer, which is how you share work. In pub/sub, every subscriber gets a copy, which is how you tell many parties something. Kafka does both: it shares work inside a group and gives each group everything.
 
 ```mermaid
 flowchart LR
@@ -45,32 +45,26 @@ flowchart LR
 2. Pull has built-in backpressure.
 3. Commands differ from events.
 
-## 1. Is Kafka a queue or pub/sub?
+## 1. Stock went down but the customer got no email
 
-Like a building's PA system: every room (group) hears every announcement; within a room, people split the assigned tasks.
+The config shows the email, inventory and analytics services all using the same `group.id`. Kafka treats them as one group and splits the partitions among them, so each `OrderPlaced` event reaches only one service. If an order lands in inventory's partition, the email service never sees it.
 
-- Email, warehouse and analytics each need every event: **one `group.id` per service**.
-- Sharing one group, the three services split partitions and each event reaches only one.
+Give each service its own `group.id` and every group reads every event. To speed up the email service, add instances with the same `group.id`; they split the partitions between them.
 
-## 2. How do push and pull differ?
+## 2. When a consumer can't keep up
 
-| | Push (RabbitMQ) | Pull (Kafka) |
-|---|---|---|
-| Who acts | broker pushes | consumer pulls |
-| Latency | low | depends on poll cycle |
-| Slow consumer | needs a prefetch limit | just pulls slower |
+RabbitMQ usually pushes messages as soon as they arrive, so latency is low. With a slow consumer they pile up on its side, and you have to set a prefetch limit.
 
-Pull has **natural backpressure**: slow consumers fetch less. Long polling cuts empty requests.
+A Kafka consumer pulls. When processing is slow it calls `poll()` less often and the rest stays on the broker, so backpressure is built in.
 
-## 3. How do commands and events differ?
+## 3. `ChargePayment` and `OrderPlaced`
 
-- **Command**: "do X", sent to **one** party, may be rejected.
-- **Event**: "X happened", a done fact, heard by **many**.
+`ChargePayment` is a command: it asks exactly one party to do something, and that party may refuse. It fits a queue, and the receiver owns the schema.
 
-The difference decides queue versus topic, and who owns the schema.
+`OrderPlaced` is an event: it already happened, and anyone interested can listen. It fits pub/sub, and the publisher owns the schema.
 
 ## Follow-up questions
 
-- **What should an event contain?** Enough data so consumers needn't call back, or just an id; a trade-off of size versus coupling.
-- **Send the event three times with different keys?** No need: each group reads everything itself.
-- **Trap:** "Kafka is just pub/sub." Consumer groups make it a work queue within each group.
+- **What should an event contain?** Enough data that consumers needn't call back, or just an id, which is smaller but ties them more to the publisher.
+- **Do you send the event three times for three services?** No, each group reads everything itself. Sending three times only creates duplicates.
+- **Trap:** Calling Kafka "just pub/sub" is half an answer. The next question will be why adding instances to one group spreads the load.

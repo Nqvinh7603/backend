@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**At-most-once** có thể **mất**, **at-least-once** có thể **lặp**, **exactly-once** là kết quả cuối **như thể** mỗi message xử lý đúng một lần. Mặc định chọn **at-least-once + consumer idempotent**.
+At-most-once có thể mất message, at-least-once có thể lặp. Exactly-once là như thể mỗi message chỉ xử lý một lần. Nên chọn at-least-once và consumer idempotent, tức xử lý lặp vẫn ra cùng kết quả.
 
 ```mermaid
 flowchart TD
@@ -40,27 +40,28 @@ flowchart TD
 2. Mặc định at-least-once + idempotent.
 3. Exactly-once cần offset chung transaction.
 
-## 1. Khác nhau ở đâu?
+## 1. Hai dòng code đổi chỗ cho nhau
 
-Giống gạch tên trong danh sách gọi điện: gạch trước rồi mới gọi, lỡ mất sóng là người đó không bao giờ được gọi (mất). Gọi xong mới gạch, lỡ quên gạch là gọi hai lần (lặp).
+```java
+consumer.commitSync();   // at-most-once: crash ở dòng dưới là mất
+process(records);
 
-| Ngữ nghĩa | Cách làm | Crash thì |
-|---|---|---|
-| At-most-once | commit rồi xử lý | mất |
-| At-least-once | xử lý rồi commit | lặp |
-| Exactly-once | trạng thái + offset chung transaction | đúng một hiệu ứng |
+process(records);        // at-least-once: crash trước commit là làm lại
+consumer.commitSync();
+```
 
-## 2. Exactly-once làm được khi nào?
+Commit là báo với Kafka "tôi đọc tới đây rồi". Ở cặp trên, process chết lúc đang xử lý thì offset đã đi qua, khởi động lại không ai đọc phần dang dở nữa.
 
-- **Kafka transaction**: đọc, xử lý, ghi trọn trong Kafka.
-- Lưu **offset cùng transaction DB** với kết quả, khởi động thì đọc offset từ DB.
+Ở cặp dưới, process chết khi chưa commit nên Kafka giao lại, và phần đã làm bị làm lần hai. Với đơn hàng hay tiền thì chọn cặp dưới: bản trùng nhận ra được nhờ id của event, còn message đã bỏ qua thì khó biết mà tìm.
 
-## 3. Side effect bên ngoài thì sao?
+## 2. Gộp kết quả và offset vào một transaction
 
-Email, API thanh toán không nằm trong transaction nào của bạn: gửi kèm **idempotency key** để bên kia tự chống trùng.
+Muốn exactly-once, kết quả và offset phải cùng được ghi hoặc cùng không. Nếu đọc và ghi đều nằm trong Kafka thì dùng Kafka transaction. Nếu kết quả nằm ở DB thì lưu offset vào cùng transaction DB đó, lúc khởi động đọc offset từ DB rồi `seek()` tới.
+
+Email và API thanh toán nằm ngoài mọi transaction của bạn. Gọi API thì gửi kèm idempotency key để bên kia nhận ra lần gọi lặp.
 
 ## Câu hỏi nối tiếp
 
-- **Kafka có exactly-once không?** Có trong phạm vi Kafka, không cho side effect bên ngoài.
-- **Nói "exactly-once delivery" có đúng không?** Nên nói "exactly-once processing": giao qua mạng không thể đảm bảo đúng một lần.
-- **Bẫy:** "Bật `enable.idempotence=true` là có exactly-once từ đầu tới cuối." Nó chỉ chống trùng do producer retry.
+- **Kafka có exactly-once không?** Có, trong phạm vi Kafka. Side effect bên ngoài thì không.
+- **Gọi là "exactly-once delivery" được không?** Nên nói "exactly-once processing", vì qua mạng không ai đảm bảo giao đúng một lần.
+- **Bẫy:** Bật `enable.idempotence=true` rồi yên tâm là hết trùng. Nó chỉ lọc bản trùng do producer retry; consumer crash trước khi commit vẫn xử lý lại.

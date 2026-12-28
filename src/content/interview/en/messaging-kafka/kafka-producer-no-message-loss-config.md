@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-No message loss takes three layers: producer **`acks=all`**, topic **RF=3 + `min.insync.replicas=2`**, consumer **commits only after processing**. Retries don't duplicate thanks to **`enable.idempotence=true`** (default since Kafka 3.0).
+To avoid losing messages, the producer uses `acks=all`, the topic has 3 replicas with `min.insync.replicas=2`, and the consumer commits only after processing. Retries don't create duplicates thanks to `enable.idempotence=true`, on by default since Kafka 3.0.
 
 ```mermaid
 flowchart TD
@@ -39,23 +39,23 @@ flowchart TD
 2. Idempotence drops retry duplicates.
 3. Bound retries by time.
 
-## 1. How do the `acks` levels differ?
+## 1. The leader dies right after saying "got it"
 
-Like registered mail: `acks=0` drops it in a mailbox and leaves, `acks=1` means the post office took it, `acks=all` means the office made its backup copies before signing.
+With `acks=1`, the leader ACKs once it has written the record. If it dies before a follower copies it, the broker that takes over doesn't have the record, while the producer believes it was sent. `acks=all` waits until the replicas in the ISR (those keeping up with the leader) all have it.
 
-| `acks` | Waits for | Risk |
+| `acks` | Waits for | Lost when |
 |---|---|---|
-| 0 | nothing | lost any time |
-| 1 | the leader's write | leader dies before followers copy |
-| all | every in-sync replica | safest |
+| 0 | nothing | a send fails and nobody notices |
+| 1 | the leader's write | the leader dies before followers copy |
+| all | every replica in the ISR | every written copy is lost |
 
-## 2. How does the idempotent producer prevent duplicates?
+## 2. The ACK gets lost on the way back
 
-The broker wrote the batch but the ACK was lost, so the producer resends. Each batch carries a **producer id + sequence number**; seeing a known sequence, the broker **drops the duplicate and still ACKs**.
+The broker wrote the batch but its ACK never arrived, so the producer has to resend. Each batch carries a producer id and a sequence number. The broker sees that this number is already written, drops the resent copy and still ACKs.
 
-It only prevents duplicates from producer retries, not consumers reprocessing.
+This only covers producer retries. A consumer that crashes and reads again will still process twice.
 
-## 3. Config for financial data?
+## 3. Settings for a payments topic
 
 ```properties
 # producer
@@ -68,8 +68,10 @@ min.insync.replicas=2
 unclean.leader.election.enable=false
 ```
 
+If a record can't be sent within 120 seconds, the producer reports an error through the callback or the `Future`. Your code has to handle it; ignore it and the message is gone without anyone knowing.
+
 ## Follow-up questions
 
-- **Only one replica left?** The producer gets `NotEnoughReplicas`: durability over availability.
-- **How much slower is `acks=all`?** Usually a few ms within a region; measure p99.
-- **Trap:** "`acks=all` writes to all replicas." Only to replicas currently in the ISR.
+- **What if only one replica is left in the ISR?** The producer gets `NotEnoughReplicas`. The topic stops accepting writes in exchange for durability.
+- **How much slower is `acks=all`?** Usually a few ms within a region, so measure p99 on your own system.
+- **Trap:** Setting `acks=all` and forgetting `min.insync.replicas`. It defaults to 1, so with only the leader left in the ISR the ACK still comes back, and losing that leader loses the data.

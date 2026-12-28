@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A record **with a key** goes to partition **`murmur2(key) % N`**: same key, same partition, so **order is kept**. Without a key records are batched together and **order isn't kept**. Adding partitions **moves keys**.
+A record with a key goes to partition `murmur2(key) % N`, so the same key always lands in the same partition and stays in order. Records without a key are grouped by batch and have no order. Adding partitions moves many keys.
 
 ```mermaid
 flowchart LR
@@ -45,25 +45,34 @@ flowchart LR
 2. More partitions remap keys.
 3. Partition count can't shrink.
 
-## 1. What does adding partitions do?
+## 1. `send()` works out the partition in the producer
 
-Like sorting mail by `house number % 6` into 6 slots. Switch to 12 slots and many houses move to new slots, while old mail stays where it was.
+```java
+producer.send(new ProducerRecord<>("orders", "order-7", event));
+```
 
-- 6 to 12 partitions: many keys move to new partitions, and old data is **not moved**.
-- During the switch, a new event for an order can be processed before an older one still in its old partition: **order breaks**.
+The producer hashes `order-7` with murmur2, takes the remainder by the partition count and sends the record straight there. Kafka keeps no table of which key lives where; it is recomputed every time. Leave the key out and the producer fills a batch for one partition before switching to another.
 
-## 2. How do you grow more safely?
+## 2. Going from 6 to 12 partitions
 
-- Choose **extra partitions from the start** so you never need to grow.
-- If you must change: create a **new topic**, stop producers, let consumers drain the old topic, then switch.
-- Reducing partitions also needs a new topic.
+Say a key hashes to 19. With 6 partitions it goes to P1, with 12 it goes to P7. On average about half the keys move like this.
 
-## 3. What if one key is very hot?
+The old records stay in P1. If P1's consumer is behind, the `paid` event in P7 can be processed before the `created` event.
 
-All its messages go to one partition. Key by the **unit that needs ordering** (`orderId`), not low-cardinality fields like `country`; salt a hot key if ordering isn't required.
+Avoid it if you can by creating the topic with spare partitions. If you have to change and still need order, go step by step:
+
+1. Create a new topic with the partition count you want.
+2. Stop the producers and let consumers finish the old topic.
+3. Move both to the new topic.
+
+Reducing the partition count takes the same route.
+
+## 3. One key takes most of the traffic
+
+With `country` as the key, nearly all domestic orders land in one partition, and more consumers won't help. Key by whatever needs ordering, such as `orderId`. If a hot key doesn't need order, add a suffix (a salt) to spread it out.
 
 ## Follow-up questions
 
-- **Does a null key keep order?** No; the sticky partitioner only optimizes batches.
-- **Can you write your own partitioner?** Yes, but every producer must use the same one.
-- **Trap:** "Adding partitions is safe and changes nothing." It changes the key-to-partition mapping.
+- **Does a `null` key keep order?** No. The sticky partitioner only cares about full batches.
+- **Can you write your own partitioner?** Yes, but every producer writing to the topic must compute it the same way.
+- **Trap:** Adding partitions to a keyed topic and calling it done. The command succeeds with no error, while ordering breaks for orders still in progress.

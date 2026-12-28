@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Kafka** is a **distributed log**: it keeps messages for the retention period and consumers track their own offsets, so they **can re-read**. **RabbitMQ** is a **smart queue**: the broker routes via exchanges, **pushes** to consumers and **deletes after ack**.
+Kafka is a distributed log: it keeps messages for the retention period, and each group tracks its own offsets, so it can read them again. RabbitMQ is a queue: the broker routes through exchanges, pushes messages to consumers and deletes them once acked.
 
 ```mermaid
 flowchart TB
@@ -48,27 +48,28 @@ flowchart TB
 2. Choose by semantics first.
 3. You can run both.
 
-## 1. How do the models differ?
+## 1. Analytics ships today and needs last week's events
 
-Easy to remember: RabbitMQ is a **mailbox** (take a letter out and it's gone), Kafka is a **ledger** (written forever, anyone can re-read).
+On Kafka, analytics uses a new group and reads from the oldest offset still kept. Retention of 7 days or more covers it, and `billing` carries on from its own position.
 
-| | Kafka | RabbitMQ |
-|---|---|---|
-| Storage | log, kept by retention | queue, deleted after ack |
-| Delivery | consumers pull | broker pushes |
-| Replay | yes, by offset | no (except RabbitMQ Streams) |
-| Routing | by topic, key | exchanges: direct, topic, fanout |
+On RabbitMQ you create a queue and bind it to the exchange, and it only receives messages that arrive after the binding. Last week's events were deleted when `billing` acked them. To read them again you would need RabbitMQ Streams, which store data differently from ordinary queues.
 
-## 2. In what order do you decide?
+## 2. Sending each kind of order somewhere else
 
-1. **Semantics**: replay and independent groups? Or routing, priorities, task queues?
+RabbitMQ does this more neatly. `direct`, `topic` and `fanout` exchanges pick queues by routing key, so refunds and new orders take separate paths and consumers don't filter anything. It also has priorities and per-message acks, which suit task queues.
+
+Kafka only splits by topic and key. A consumer that wants a small part of a topic still pulls everything and throws the rest away.
+
+## 3. What to weigh, in order
+
+1. How messages are used: Kafka for replay and independent groups, RabbitMQ for routing and sharing out work.
 2. Durability, ordering, scale.
-3. Finally, whether the team can operate it.
+3. Whether the team can operate it.
 
-A new service rebuilding its data from the last 7 days of events: Kafka does it out of the box, while a new RabbitMQ queue only gets messages arriving after it's bound.
+A system with both needs can run both, as long as you accept the operating cost.
 
 ## Follow-up questions
 
-- **Where do SQS and Pulsar fit?** SQS needs no operations but orders only in FIFO queues; Pulsar separates storage from serving.
-- **How do you justify the choice?** Mention the cost of switching later; don't just say "Kafka is faster".
-- **Trap:** "RabbitMQ isn't durable." Quorum queues with publisher confirms are durable; the difference is the model, not reliability.
+- **Where do SQS and Pulsar fit?** SQS needs no operations, but only FIFO queues keep order. Pulsar separates storage from serving.
+- **How do you defend the choice?** Include the cost of switching brokers later; "Kafka is faster" isn't enough.
+- **Trap:** Ruling out RabbitMQ because "it loses messages". Quorum queues with publisher confirms are durable, so that argument falls apart at once.

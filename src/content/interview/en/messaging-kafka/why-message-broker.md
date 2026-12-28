@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **message broker** sits in the middle, **receiving, storing and delivering** messages: it **decouples services**, **absorbs traffic spikes**, enables **async** work and fan-out to many parties. The price: one more system to run, and data that **updates later**.
+A message broker takes messages from a sender, stores them and delivers them to receivers. The two sides don't have to be up at the same time, and traffic spikes wait in a queue. In return you run one more system, and data arrives later.
 
 ```mermaid
 flowchart TB
@@ -43,27 +43,27 @@ flowchart TB
 2. Absorb load instead of crashing.
 3. The price: duplicates, delay, operations.
 
-## 1. What does a broker give you?
+## 1. 10,000 orders a second into a service that handles 2,000
 
-Like a laundry's drop-off counter: customers leave clothes and go home, and the shop washes at its machines' pace. A rush means a queue of orders, not burnt-out machines.
+Ten seconds into a flash sale, the Order API has taken 100,000 orders. If it calls the payment service directly, that service is overloaded and customers see timeouts.
 
-- **Decoupled in time**: orders are accepted even if the processor is down.
-- **Decoupled receivers**: add listeners without changing the producer.
-- **Load leveling**: 10,000 orders/s are queued and the consumer handles a steady 2,000/s. The broker doesn't make the service faster or reject orders.
+With a broker in between, the Order API publishes and tells the customer "order received". The payment service still does 2,000 orders a second, so after those 10 seconds 80,000 orders are waiting and need another 40 seconds. The broker doesn't make the service faster, and it doesn't reject orders on its own.
 
-## 2. What is the price?
+## 2. The payment service goes down halfway
 
-- Another distributed system to operate and monitor.
-- Results arrive **later** (eventual consistency).
-- Messages can be **duplicated** or **reordered**; DB writes and sends can diverge (needs an outbox).
+New orders still reach the broker. When the service comes back it picks up what is waiting, and the Order API never notices. If you later add a notification service, you give it its own copy without touching the sender's code.
 
-## 3. When don't you need a broker?
+## 3. The work a broker adds
 
-- Low traffic: a **job table in the DB** is enough.
-- The caller needs the result now: **call synchronously**.
+- There is one more distributed system to operate and monitor.
+- Results arrive later (eventual consistency), so the UI needs a "processing" state.
+- Messages can be duplicated or reordered, and consumers have to cope.
+- If the DB write succeeds but the send fails, the two sides disagree, so you need an outbox.
+
+With little traffic, a job table in the DB is enough. If the caller needs the result right away, make a synchronous call.
 
 ## Follow-up questions
 
-- **How do you answer convincingly?** Give a business example, and state the cost before the benefit.
-- **Which broker?** Replay and high volume: Kafka; routing and task queues: RabbitMQ.
-- **Trap:** "Adding a broker makes the system fault-tolerant." It just turns failures into other forms: duplicates, delay, reordering.
+- **How do you answer convincingly?** Take one business example and give the cost before the benefit.
+- **Which broker would you pick?** Kafka for replay and high volume; RabbitMQ for routing and task queues.
+- **Trap:** Assuming a broker makes the system fault-tolerant. Failures come back as duplicates, delays and reordering, and a consumer that isn't ready for them can charge a customer twice.

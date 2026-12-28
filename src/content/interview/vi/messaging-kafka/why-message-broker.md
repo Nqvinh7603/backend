@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Message broker** đứng giữa, **nhận, lưu rồi giao** message: **tách rời service**, **dàn tải đột biến**, phát cho nhiều bên. Cái giá: thêm hệ thống phải vận hành, dữ liệu **trễ**.
+Broker nhận message, lưu rồi giao cho bên nhận. Hai bên không cần sống cùng lúc, tải tăng vọt thì xếp hàng. Đổi lại, phải vận hành thêm hệ thống và dữ liệu trễ.
 
 ```mermaid
 flowchart TB
@@ -43,27 +43,27 @@ flowchart TB
 2. Dàn tải thay vì sập.
 3. Trả giá: trùng, trễ, vận hành.
 
-## 1. Broker mang lại gì?
+## 1. 10.000 đơn mỗi giây, service chỉ kham được 2.000
 
-Giống quầy nhận đơn ở tiệm giặt: khách gửi đồ rồi về, tiệm giặt dần theo sức máy. Đông khách thì đơn xếp hàng chứ máy không cháy.
+Flash sale mở 10 giây, Order API nhận 100.000 đơn. Nếu nó gọi thẳng payment service, bên kia quá tải và khách thấy lỗi timeout.
 
-- **Tách rời theo thời gian**: service xử lý chết vẫn nhận được đơn.
-- **Tách rời người nhận**: thêm service nghe mà producer không đổi.
-- **Dàn tải**: 10.000 đơn/giây được xếp hàng, consumer xử lý đều 2.000/giây. Broker không làm service nhanh hơn, cũng không tự từ chối đơn.
+Có broker ở giữa, Order API chỉ publish rồi báo khách "đã nhận đơn". Payment service vẫn làm 2.000 đơn mỗi giây, nên hết 10 giây còn 80.000 đơn nằm chờ, cần thêm 40 giây mới xong. Broker không làm service nhanh hơn và cũng không tự từ chối đơn.
 
-## 2. Phải trả giá gì?
+## 2. Payment service chết giữa chừng
 
-- Thêm một hệ thống phân tán phải vận hành, giám sát.
-- Kết quả đến **trễ** (eventual consistency).
-- Message có thể **trùng** hoặc **lệch thứ tự**; ghi DB và gửi message có thể lệch nhau (cần outbox).
+Đơn mới vẫn vào broker. Service sống lại thì đọc tiếp phần đang chờ. Cần thêm notification service thì cho nó nhận một bản riêng, không phải sửa code bên gửi.
 
-## 3. Khi nào không cần broker?
+## 3. Việc phát sinh sau khi thêm broker
 
-- Lưu lượng nhỏ: một **bảng job trong DB** là đủ.
-- Bên gọi cần kết quả ngay: **gọi đồng bộ**.
+- Thêm một hệ thống phân tán phải vận hành và giám sát.
+- Kết quả tới trễ (eventual consistency), nên giao diện cần trạng thái "đang xử lý".
+- Message có thể trùng hoặc lệch thứ tự, consumer phải chịu được.
+- Ghi DB xong mà gửi message hỏng thì hai bên lệch nhau, cần outbox.
+
+Lưu lượng nhỏ thì bảng job trong DB là đủ. Bên gọi cần kết quả ngay thì gọi đồng bộ.
 
 ## Câu hỏi nối tiếp
 
-- **Trả lời sao cho thuyết phục?** Kèm ví dụ nghiệp vụ, và nêu cái giá trước lợi ích.
-- **Broker nào?** Cần đọc lại và lượng lớn thì Kafka; cần routing, task queue thì RabbitMQ.
-- **Bẫy:** "Thêm broker là hệ thống tự chịu lỗi." Nó chỉ chuyển lỗi sang dạng khác: trùng, trễ, lệch.
+- **Trả lời sao cho thuyết phục?** Lấy một ví dụ nghiệp vụ, nói cái giá trước rồi mới tới lợi ích.
+- **Chọn broker nào?** Cần đọc lại và lượng lớn thì Kafka; cần routing, task queue thì RabbitMQ.
+- **Bẫy:** Coi thêm broker là hệ thống tự chịu lỗi. Lỗi chỉ đổi dạng thành trùng, trễ, lệch, và consumer chưa sẵn sàng thì có thể trừ tiền khách hai lần.
