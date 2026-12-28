@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Prototype** creates a new object by **copying a template object**, when building from scratch is **expensive**. Be clear whether it is a **shallow copy** (sharing child objects) or a **deep copy** (copying them too).
+Prototype creates a new object by copying a template object, for when building from scratch is expensive. A shallow copy shares child objects with the original; a deep copy copies them too.
 
 ```mermaid
 flowchart TD
@@ -42,29 +42,25 @@ flowchart TD
 2. A shallow copy shares child objects.
 3. Use a copy constructor, avoid `clone()`.
 
-## 1. What does Prototype solve?
+## 1. Copying a report template in memory instead of parsing the file again
 
-Like printing wedding invitations: design the template once, then print many copies changing only the guest's name.
+`ReportTemplate.load("monthly")` has to read a file and parse the whole template. If several branches need a report, load it once, keep the result as the template, and give each branch a copy with its own title.
 
 ```java
 ReportTemplate base = ReportTemplate.load("monthly");        // read file, parse: slow
 ReportTemplate forHanoi = base.copy().withTitle("Hanoi");    // copy in memory: fast
 ```
 
-## 2. How do shallow and deep copies differ?
-
-| | Shallow copy | Deep copy |
-|---|---|---|
-| Child objects (`List`, `Address`) | shared references | new copies |
-| Editing the copy affects the original | yes | no |
-| Cost | cheap | more expensive |
+## 2. With a shallow copy, the original order changes too
 
 ```java
 Order copy = original.shallowCopy();
 copy.items().add(item);   // original.items() has it too: a hard-to-see bug
 ```
 
-## 3. How do you write it correctly?
+A shallow copy only copies references, so both orders point at the same `List`. A deep copy creates a new list and the two are fully separate, at the price of extra time and memory. If the child objects can be modified, choose a deep copy. If they are immutable, a shallow copy is enough.
+
+## 3. A copy constructor copies only what can change
 
 ```java
 public Order(Order other) {                       // copy constructor
@@ -73,11 +69,12 @@ public Order(Order other) {                       // copy constructor
 }
 ```
 
-- `clone()` copies shallowly by default and skips the constructor: avoid it.
-- Immutable objects (records, `List.copyOf`) can be shared freely, no copying needed.
+`new ArrayList<>(...)` creates a new list that still holds the old items. If `Item` itself can be modified, you have to copy each `Item` as well.
+
+Avoid `clone()`: it copies shallowly by default and runs no constructor, so any checks in the constructor are skipped.
 
 ## Follow-up questions
 
 - **Is Spring's `@Scope("prototype")` the Prototype pattern?** Not really: Spring builds a new bean from its definition, it doesn't copy a template.
 - **When don't you need it?** Cheap objects: just `new`; immutable ones: share them.
-- **Trap:** "`clone()` makes an independent copy." By default it copies shallowly: inner collections are still shared.
+- **Trap:** `clone()` runs without any error, so it's easy to believe you have an independent copy while the inner list is still shared with the original.

@@ -16,7 +16,7 @@ quiz:
     - "Được: chỉ cần dò ngược hash của passkey"
     - "Không: vì passkey hết hạn sau 30 giây"
   answer: 1
-  why: "Với passkey, private key không rời thiết bị của user. Server chỉ lưu public key, thứ chỉ dùng để kiểm chữ ký. Không có private key thì không ký được challenge mới."
+  why: "Với passkey, private key không bao giờ gửi tới server. Server chỉ lưu public key, thứ chỉ dùng để kiểm chữ ký. Không có private key thì không ký được challenge mới."
   wrong:
     - "Private key nằm trên thiết bị của user, server không bao giờ nhận được nó."
     - "Passkey không phải hash của một bí mật; không có gì để dò ngược."
@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Passkey thay password bằng một cặp khoá. **Private key** nằm trên thiết bị, server chỉ lưu **public key**. Đăng nhập là ký một challenge của server. Spring Security hỗ trợ từ 6.4.
+Passkey thay password bằng một cặp khoá: thiết bị giữ private key, server chỉ lưu public key. Đăng nhập là ký một challenge của server. Spring Security hỗ trợ từ 6.4.
 
 | | Password | Passkey |
 |---|---|---|
@@ -35,18 +35,19 @@ Passkey thay password bằng một cặp khoá. **Private key** nằm trên thi�
 
 **3 ý phải nói:**
 
-1. Private key không rời thiết bị.
+1. Server không bao giờ nhận private key.
 2. Mỗi lần đăng nhập ký challenge mới.
 3. Khoá gắn với domain, chống phishing.
 
-## 1. Hai luồng chính là gì?
+## 1. Đăng ký tạo cặp khoá, đăng nhập ký challenge
 
-- **Đăng ký:** trình duyệt gọi `navigator.credentials.create`, thiết bị sinh cặp khoá, public key gửi lên server.
-- **Đăng nhập:** trình duyệt gọi `navigator.credentials.get`, thiết bị ký challenge, server kiểm bằng public key.
+Khi user bấm "Tạo passkey", trình duyệt xin options từ server, trong đó có challenge, rồi gọi `navigator.credentials.create`. Thiết bị sinh cặp khoá, giữ private key và gửi public key lên server.
 
-Cả hai đều bắt đầu bằng việc xin options (có challenge) từ server.
+Lúc đăng nhập, trình duyệt lại xin options rồi gọi `navigator.credentials.get`. User quét vân tay hoặc nhập PIN, thiết bị ký challenge, server kiểm chữ ký bằng public key đã lưu. Ai lấy được bảng credential cũng chỉ có public key nên không ký được.
 
-## 2. Cấu hình Spring Security thế nào?
+Passkey đồng bộ được giữa các máy của user, ví dụ qua iCloud Keychain, nhưng private key vẫn không gửi tới server.
+
+## 2. Bật passkey bằng `http.webAuthn` trong Spring Security
 
 ```java
 http.webAuthn(webAuthn -> webAuthn
@@ -54,14 +55,14 @@ http.webAuthn(webAuthn -> webAuthn
     .allowedOrigins("https://example.com"));
 ```
 
-`rpId` là domain của site. Spring Security có sẵn endpoint đăng ký `/webauthn/register` và đăng nhập `/login/webauthn`.
+`rpId` là domain mà passkey gắn vào, `allowedOrigins` là các địa chỉ web được phép dùng. Spring Security có sẵn endpoint đăng ký `/webauthn/register` và đăng nhập `/login/webauthn`.
 
-## 3. Credential lưu ở đâu?
+## 3. `UserCredentialRepository` mặc định mất dữ liệu khi restart
 
-Trong `UserCredentialRepository`. Mặc định là in-memory, mất khi restart; production dùng bản JDBC.
+Bản mặc định giữ credential trong bộ nhớ. App restart là mất hết public key, user không đăng nhập bằng passkey được nữa. Production cần khai bean `JdbcUserCredentialRepository` để lưu xuống DB.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao chống phishing?** Trình duyệt chỉ dùng passkey cho đúng domain đã đăng ký; site giả ở domain khác không xin được chữ ký.
 - **Challenge để làm gì?** Mỗi lần một giá trị mới, nên chữ ký cũ không dùng lại được.
-- **Bẫy:** "Vân tay được gửi lên server." Vân tay chỉ mở khoá private key ngay trên thiết bị.
+- **Bẫy:** Vân tay không được gửi lên server, nó chỉ mở khoá private key ngay trên thiết bị.

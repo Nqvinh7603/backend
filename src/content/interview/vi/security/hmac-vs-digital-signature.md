@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Hash thường** ai cũng tính được nên không chứng minh nguồn gốc. **HMAC** cần **bí mật chung** hai bên; **chữ ký số** ký bằng **private key**, ai cũng kiểm được bằng public key.
+Hash thường ai cũng tính được nên không chứng minh ai gửi. HMAC cần secret chung của hai bên. Chữ ký số tạo bằng private key, ai có public key cũng kiểm được.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. So chữ ký theo constant-time.
 3. HTTPS không thay được ký thông điệp.
 
-## 1. Sao không dùng `sha256(secret + message)`?
+## 1. `sha256(secret + body)` bị length extension attack
 
-Bị **length extension attack**: biết hash là nối thêm dữ liệu vào thông điệp mà vẫn ra hash hợp lệ, không cần biết secret. HMAC được thiết kế để chống việc này.
+Webhook báo tiền về có body `order=7&amount=500000`, header chứa `sha256(secret + body)`. SHA-256 cho phép băm tiếp từ một hash đã có. Vì vậy người lấy được cặp này có thể nối thêm `&amount=900000` vào cuối và tính ra hash hợp lệ, chỉ cần đoán đúng độ dài secret.
+
+HMAC băm hai lượt với secret nên tránh được lỗi này. Java có sẵn:
 
 ```java
 Mac mac = Mac.getInstance("HmacSHA256");
@@ -52,22 +54,18 @@ mac.init(new SecretKeySpec(secret, "HmacSHA256"));
 boolean ok = MessageDigest.isEqual(mac.doFinal(rawBody), received);   // so constant-time
 ```
 
-## 2. HMAC hay chữ ký số?
+## 2. HMAC cho hai bên, chữ ký số khi nhiều bên cùng kiểm
 
-Giống HMAC là mật khẩu chung hai người biết; chữ ký số là chữ ký tay: chỉ bạn ký được, ai cũng so được.
+Cổng thanh toán gửi webhook cho một shop thì chọn HMAC, vì chỉ cần cấu hình một secret ở hai đầu. Đổi lại, shop cũng tự tạo được chữ ký y hệt, nên khi tranh chấp không chứng minh được ai đã ký.
 
-| | HMAC | Chữ ký số (RS256, ES256) |
-|---|---|---|
-| Khoá | một bí mật chung | private ký, public kiểm |
-| Chống chối bỏ | không | có |
-| Hợp với | webhook 1–1 | nhiều bên kiểm tra (JWKS) |
+Nhiều service cùng kiểm một JWT thì chọn chữ ký số như RS256 hoặc ES256. Chỉ nơi phát token giữ private key, các service lấy public key qua JWKS.
 
-## 3. Đã HTTPS sao vẫn ký?
+## 3. HTTPS kết thúc ở proxy, chữ ký đi cùng thông điệp
 
-TLS chỉ bảo vệ trên đường truyền và kết thúc ở proxy; ký bảo vệ chính thông điệp, kèm timestamp để chống gửi lại.
+TLS thường dừng ở proxy, sau đó body không còn được bảo vệ. TLS cũng không cho biết ai gửi webhook. Chữ ký nằm trong request nên code xử lý vẫn kiểm được. Hãy ký kèm timestamp và từ chối request quá cũ để chống gửi lại.
 
 ## Câu hỏi nối tiếp
 
 - **Ký trên dữ liệu nào?** Trên raw body bytes, không trên JSON đã parse lại.
 - **Vì sao so constant-time?** So từng byte rồi dừng sớm làm lộ thời gian, kẻ gian đoán dần được chữ ký.
-- **Bẫy:** "Có HTTPS thì không cần ký webhook." HTTPS không chứng minh ai gửi và không chống gửi lại.
+- **Bẫy:** Bỏ ký webhook vì đã có HTTPS thì ai biết URL cũng gửi được thông báo "đã thanh toán" giả.

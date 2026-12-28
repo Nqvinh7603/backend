@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Template Method**: the parent keeps **a fixed algorithm skeleton** in a **`final`** method and subclasses **fill in the steps**. **Strategy**: **swap the whole algorithm** for another object at runtime.
+Template Method: the parent keeps the algorithm's skeleton in a `final` method and subclasses fill in the steps. Strategy: swap the whole algorithm for another object at runtime.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. A hook is an optional step with a default.
 3. Strategy swaps the whole algorithm at runtime.
 
-## 1. What does Template Method look like?
+## 1. `run()` fixes the order of steps for every file type
 
-Like a pho recipe: simmering the bones, blanching the noodles and pouring the broth are fixed steps; each shop only changes the seasoning within each step.
+Importing CSV and importing Excel differ in how the file is read, but the order is the same: read, process before saving, then save. `ImportJob` writes that order once, in `run()`.
 
 ```java
 public abstract class ImportJob {
@@ -57,23 +57,18 @@ public abstract class ImportJob {
 }
 ```
 
-`run()` is `final` so subclasses can't skip steps or reorder them.
+Subclasses have to write `parse` and `save`. `beforeSave` is a hook method: a class that needs to filter out bad rows overrides it, the others ignore it. `run()` is `final` so subclasses can't skip a step or change the order.
 
-## 2. How does it differ from Strategy?
+## 2. Template Method uses inheritance, Strategy takes an object from outside
 
-| Criterion | Template Method | Strategy |
-|---|---|---|
-| Mechanism | inheritance | composition |
-| Changes at | compile time | runtime |
-| Scope of change | individual steps | the whole algorithm |
-| Testing | needs a subclass | mock each strategy |
+With Template Method the behavior is tied to the subclass at compile time, and testing one step means building a subclass. A Strategy is an object you pass in, so it can change at runtime and each one is tested on its own. If every variant must follow the same order, choose Template Method. If the behavior changes per request, choose Strategy.
 
-## 3. How does Spring combine the two?
+## 3. `JdbcTemplate` keeps a fixed skeleton and takes a `RowMapper`
 
-`JdbcTemplate` is a fixed skeleton (open the connection, handle errors, close), and you **pass a `RowMapper` in as a strategy**.
+`JdbcTemplate` opens the connection, runs the SQL, handles errors and closes up. It doesn't know which object a result row should become, so you pass in a `RowMapper`. The fixed skeleton is the Template Method idea, the `RowMapper` plays the Strategy, and you never write a subclass.
 
 ## Follow-up questions
 
 - **When do you drop Template Method?** When steps vary independently (source × format) and classes multiply; switch to composition.
 - **Examples in the JDK?** `InputStream.read(byte[])` calls the abstract `read()`. In the Servlet API: `HttpServlet.service` calls `doGet`, `doPost`.
-- **Trap:** "`@Transactional` on one step of the template takes effect." An internal call through `this` bypasses the proxy, so it's ignored.
+- **Trap:** Put `@Transactional` on the `final` `run()` and no transaction is opened, because Spring's CGLIB proxy can't override a `final` method.

@@ -19,13 +19,13 @@ quiz:
   why: "Any difference, even 1 unit, is a behavior change that something may depend on. Editing the test to match defeats the very thing that locks the behavior in."
   wrong:
     - "A refactor must not change results. Whether the old code was wrong is the owner's call, fixed in a separate change."
-    - "This test exists to lock the old behaviour; editing it to match switches off the very alarm it provides."
+    - "This test exists to lock the old behavior; if you edit it to match, nothing warns you when behavior changes."
     - "With money, 1 unit multiplies over millions of transactions, and reconciliation may match to the exact unit."
 ---
 
 ## Short answer
 
-**Lock current behaviour first** with **characterization tests**, then **refactor in small steps**, tests always green, through many small PRs. **Never mix refactoring with business changes**.
+Record the current behavior with characterization tests, then refactor in small steps with the tests always green. Business changes go in their own PR.
 
 ```mermaid
 flowchart TD
@@ -40,34 +40,26 @@ flowchart TD
 
 1. Record current results before changing anything.
 2. Small steps, small PRs.
-3. Even a 1-unit difference is a behaviour change.
+3. Even a 1-unit difference is a behavior change.
 
-## 1. A 300-line method with no tests: what are the steps?
+## 1. Steps for refactoring a 300-line method with no tests
 
-Like renovating a house people still live in: photograph it first, fix one room at a time, finish a room before starting the next.
-1. **Characterization tests**: run many real inputs, save the outputs, including "wrong" cases the system relies on.
-2. Pull dependencies (time, DB, HTTP) out into parameters so you can test.
-3. Mechanical refactors with the IDE: extract method, rename.
-4. High risk: **run old and new side by side**, return the old result, log differences; switch over gradually with a feature flag.
+Before touching a line, run the fee method on many real inputs and save the outputs. Those input and output pairs become the characterization tests. Keep the results that look wrong too, since another system may rely on them. If the method reads the system clock, the DB or HTTP directly, move those out into parameters so the tests give the same result on every run.
 
-## 2. A test is off by 1 unit: now what?
+With tests in place, use the IDE's extract method and rename, one step at a time, and rerun the tests after each. For high-risk parts, run old and new code side by side, keep returning the old result, log the differences, then switch over gradually with a feature flag.
 
-That's **a behaviour change**: **revert that step** and ask the owner.
-- Common causes: rounding moved (per line vs total), or a `double` sneaking in.
-- Rounding is a business rule; change it separately, with notice.
-- Don't edit the test to match the new output: that breaks exactly what locks the behaviour.
+## 2. A characterization test is off by 1 unit: revert
+
+A common cause is rounding that moved. Take three order lines of 10,005 each and a 10% fee: rounding each line gives 3 × 1,001 = 3,003, rounding the total gives 3,002.
+
+A different result means the behavior changed, so revert the last step and ask the owner. Don't edit the test to match the new output, because that test is what holds the old behavior in place.
 
 ## 3. When should you not refactor?
 
-- Stable code nobody touches.
-- A module about to be replaced.
-- Right before a big release.
-- No way to check the behaviour.
-
-Improve what you are already touching (boy scout rule); don't overhaul without a business reason.
+Leave alone stable code nobody edits, a module about to be replaced, and everything right before a big release. If there is no way to check the behavior, it's too early to start.
 
 ## Follow-up questions
 
-- **Can tests block refactoring?** Yes: tests that mock everything and verify how calls are made break on structural changes even when behaviour is unchanged.
-- **How do you measure success?** Incidents, rollbacks and delivery time, not Sonar scores.
-- **Trap:** "Rewrite it all in one go." Big-bang rewrites are where projects die; go step by step, always deployable.
+- **Can tests block refactoring?** Yes: tests that mock everything break on structural changes even when behavior is unchanged.
+- **How do you measure success?** Incidents and rollbacks, not Sonar scores.
+- **Trap:** Proposing to rewrite everything in one go. Nothing can be deployed the whole time and the project is easily abandoned; split the work so you can always deploy.

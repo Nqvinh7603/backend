@@ -25,13 +25,13 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả ba **tạo hoặc huỷ object đi vòng qua constructor**, dễ hỏng. Thay bằng **copy constructor**, **try-with-resources** và **JSON/Protobuf**.
+Cả ba tạo hoặc huỷ object mà không qua constructor nên dễ sai. Thay bằng copy constructor, try-with-resources và JSON hoặc Protobuf.
 
 | Cơ chế | Vấn đề chính |
 |---|---|
-| `clone()` | mặc định shallow copy, `Cloneable` là marker kỳ quặc, không hợp field `final` |
+| `clone()` | mặc định shallow copy, khó dùng với field `final` |
 | `finalize()` | không biết khi nào chạy, có thể không bao giờ chạy, làm chậm GC |
-| Java serialization | bề mặt tấn công lớn, format gắn chặt cấu trúc class |
+| Java serialization | dễ bị tấn công, format gắn chặt cấu trúc class |
 
 **3 ý phải nói:**
 
@@ -39,16 +39,15 @@ Cả ba **tạo hoặc huỷ object đi vòng qua constructor**, dễ hỏng. Th
 2. `finalize()` sắp bị xoá: dùng try-with-resources.
 3. Java serialization nguy hiểm: dùng JSON.
 
-## 1. `clone()` hỏng ở đâu?
+## 1. `clone()` copy nông nên hai object chung một list
 
-Giống photo một tập hồ sơ mà kẹp chung một tờ gốc: sửa tờ đó ở bản sao thì bản gốc cũng đổi. `clone()` mặc định copy nông, list bên trong vẫn là một.
-- Thay bằng copy constructor hoặc factory: `Order.copyOf(original)`.
-- Tốt nhất dùng immutable object (record, `List.copyOf`), khỏi phải copy.
+`Order` có field `items` là một `ArrayList`. Gọi `clone()` rồi thêm một món vào bản sao, đơn gốc cũng có món đó, vì `clone()` chỉ chép tham chiếu.
 
-## 2. `finalize()` hỏng ở đâu?
+Thay bằng copy constructor hoặc factory như `Order.copyOf(original)`. Object immutable (record, `List.copyOf`) thì dùng chung luôn.
 
-- Chạy trên một thread finalizer riêng, **không biết lúc nào**, có thể không chạy.
-- Object có finalizer sống lâu hơn, tạo nhiều dễ hết bộ nhớ. Đã deprecated để xoá (Java 18).
+## 2. `finalize()` không bảo đảm file được đóng
+
+`finalize()` chỉ chạy sau khi GC thấy object không còn ai dùng. Lúc đó có thể rất muộn, hoặc JVM tắt trước khi tới lượt. Từ Java 18 method này bị đánh dấu sẽ xoá. File và connection thì mở trong try-with-resources; class tự viết thì cài `AutoCloseable`:
 
 ```java
 try (var in = Files.newInputStream(path)) {   // đóng ngay khi ra khỏi khối, kể cả khi lỗi
@@ -56,14 +55,14 @@ try (var in = Files.newInputStream(path)) {   // đóng ngay khi ra khỏi khố
 }
 ```
 
-## 3. Java serialization hỏng ở đâu?
+## 3. Deserialize dữ liệu lạ có thể chạy mã độc
 
-- **Bảo mật**: deserialize dữ liệu lạ có thể chạy code từ xa. Buộc dùng thì đặt `ObjectInputFilter`.
-- **Phiên bản**: thêm một method mà quên `serialVersionUID` là đọc dữ liệu cũ lỗi.
-- Thay bằng **JSON** (Jackson) hoặc **Protobuf**: có schema, đa ngôn ngữ.
+`readObject()` dựng object theo tên class ghi trong chính dữ liệu nhận được. Kẻ tấn công ghép các class có sẵn trong classpath là chạy được code từ xa. Buộc phải dùng thì đặt `ObjectInputFilter` chỉ cho qua những class đã liệt kê.
+
+Format này còn phụ thuộc cấu trúc class: quên khai `serialVersionUID` thì chỉ thêm một method public, đọc dữ liệu cũ đã ném `InvalidClassException`. JSON hoặc Protobuf an toàn hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Cache Redis dùng `JdkSerializationRedisSerializer` có sao?** Đổi class là đọc cache cũ lỗi; chuyển sang JSON.
+- **Cache Redis dùng `JdkSerializationRedisSerializer` có sao?** Đổi class là đọc cache cũ dễ lỗi; chuyển sang JSON.
 - **Shallow và deep copy khác gì?** Xem [Prototype pattern, shallow copy và deep copy](https://steelreed.com/interview/oop-design/prototype-pattern-shallow-deep-copy/).
-- **Bẫy:** "`finalize()` giống destructor C++." Không đảm bảo lúc nào chạy, cũng không đảm bảo có chạy.
+- **Bẫy:** `finalize()` khác destructor của C++: không ai bảo đảm nó chạy lúc nào, hay có chạy.

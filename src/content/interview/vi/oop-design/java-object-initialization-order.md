@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Lần đầu dùng class: **static của cha rồi static của con** (một lần). Mỗi object mới: **field cha → constructor cha → field con → constructor con**.
+Lần đầu dùng class, static của cha chạy rồi tới static của con, chỉ một lần. Mỗi object mới: field cha, constructor cha, field con, constructor con.
 
 ```mermaid
 flowchart TD
@@ -42,15 +42,18 @@ flowchart TD
 2. Constructor cha chạy khi field con chưa gán.
 3. Không gọi method override được trong constructor.
 
-## 1. Thứ tự đầy đủ là gì?
+## 1. Bốn bước khi chạy `new Child()` lần đầu
 
-Giống xây nhà: móng (cha) xong mới tới tầng trên (con); lúc thợ làm móng, tầng trên chưa có gì.
-1. Static của `Parent`, rồi của `Child`, chạy một lần.
+Dòng `new Child()` đầu tiên trong chương trình kéo theo bốn bước:
+
+1. Chạy phần static của `Parent`, rồi của `Child`.
 2. Cấp phát object, mọi field nhận giá trị mặc định (`null`, `0`).
-3. Field và constructor của `Parent`.
-4. Field và constructor của `Child`.
+3. Gán field của `Parent`, chạy constructor của `Parent`.
+4. Gán field của `Child`, chạy constructor của `Child`.
 
-## 2. Gọi method override trong constructor hỏng thế nào?
+Những lần `new Child()` sau bắt đầu từ bước 2.
+
+## 2. Constructor cha gọi method đã override gây `NullPointerException`
 
 ```java
 class Parent { Parent() { init(); } void init() {} }
@@ -60,16 +63,16 @@ class Child extends Parent {
 }
 ```
 
-Lời gọi vẫn chạy bản của con, nhưng field của con còn `null`, kể cả field `final`.
+Object đang tạo là `Child`, nên `init()` gọi từ constructor của `Parent` vẫn chạy bản trong `Child`. Lúc này mới ở bước 3, còn `items` phải tới bước 4 mới được gán, dù là field `final`.
 
-## 3. Sửa thế nào?
+## 3. Gọi `init()` sau khi constructor chạy xong
 
-- **Constructor chỉ gán field**.
-- Logic cần đa hình: gọi sau khi tạo xong, qua static factory (`create()`), hoặc `@PostConstruct` trong Spring.
-- Không để lộ `this` trong constructor (đăng ký listener, khởi động thread): thread khác có thể dùng object chưa xong.
+Constructor chỉ nên gán field. Việc cần tới method của lớp con thì gọi khi object đã tạo xong, trong static factory như `create()`, hoặc trong `@PostConstruct` nếu là bean Spring. Không sửa được lớp cha thì từ Java 25, constructor con được gán `items` trước lời gọi `super()`, miễn là field đó chưa có giá trị ở chỗ khai báo.
+
+Cũng đừng đưa `this` ra ngoài khi còn trong constructor, ví dụ đăng ký listener hay khởi động thread, vì thread khác có thể dùng object chưa tạo xong.
 
 ## Câu hỏi nối tiếp
 
 - **Compiler có cảnh báo không?** Từ JDK 21, `javac -Xlint:this-escape` cảnh báo trường hợp này.
 - **Static block chạy khi nào?** Lần đầu class được dùng, không phải lúc load.
-- **Bẫy:** "Field `final` luôn có giá trị khi đọc." Đọc lúc constructor cha đang chạy vẫn thấy giá trị mặc định.
+- **Bẫy:** Field `final` vẫn đọc ra `null` nếu đọc lúc constructor cha đang chạy. Chỉ hằng như `final int MAX = 10` là luôn đúng, vì compiler chép sẵn giá trị vào chỗ dùng.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Encrypt the personal-data column with **`AES/GCM/NoPadding`**, a **fresh 12-byte nonce** every time, and keep the key in **KMS/Vault**, not in code or `application.yml`.
+Encrypt with `AES/GCM/NoPadding` and a fresh 12-byte nonce every time. The key lives in KMS or Vault, never in code or `application.yml`.
 
 ```mermaid
 flowchart TD
@@ -42,29 +42,32 @@ flowchart TD
 2. Repeating a nonce breaks GCM.
 3. Store a keyId so you can rotate keys.
 
-## 1. What does the encryption code look like?
+## 1. Encrypting the national ID before it reaches the DB
 
-Like a safe where every locking needs a new extra code (the nonce); the extra code is written outside, anyone may see it, only the main key stays hidden.
+Before the `INSERT`, the national ID goes through the code below, and the DB column only ever receives an array of bytes.
 
 ```java
-byte[] nonce = new byte[12]; random.nextBytes(nonce);       // fresh each time
+byte[] nonce = new byte[12]; random.nextBytes(nonce);       // SecureRandom, fresh each time
 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
 c.init(ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
-c.updateAAD(("user:" + id + ":phone").getBytes());          // bound to this row and column
+c.updateAAD(("user:" + id + ":national_id").getBytes());    // bound to this row and column
 byte[] stored = concat(nonce, c.doFinal(plain));             // store the nonce with the ciphertext
 ```
 
-## 2. Why GCM and AAD?
+The nonce doesn't have to be secret, but it must never be reused with the same key. If two rows share key and nonce, XORing the ciphertexts gives exactly the XOR of the two IDs, and an attacker can forge tags as well.
 
-- **GCM** both hides the content and detects tampering.
-- **AAD** (extra data, authenticated but not encrypted): copy the ciphertext to another row and decryption fails.
+## 2. GCM detects tampering, AAD ties the ciphertext to its row
 
-## 3. How do you manage keys?
+GCM adds a 16-byte tag, so changing a single bit of the ciphertext makes decryption fail. ECB has no tag, and the same data always gives the same ciphertext.
 
-**Envelope encryption**: data keys are encrypted by a master key in KMS; each record stores a `keyId` so you know which key, and rotate gradually without re-encrypting everything at once.
+AAD is not encrypted but is covered by the tag. Here it holds the id and the column name, so if someone copies user 7's ciphertext into user 8's row, decryption fails too.
+
+## 3. Envelope encryption and a `keyId` for key rotation
+
+The key that encrypts the column is called the data key. It is itself encrypted by a master key held in KMS, which is known as envelope encryption. Each record stores a `keyId`: after a rotation new data uses the new key, while old rows can still be read with the old key and are re-encrypted gradually.
 
 ## Follow-up questions
 
 - **Searching an encrypted column?** Add a column with an HMAC of the value for equality lookups.
-- **JPA integration?** An `AttributeConverter` encrypts on write and decrypts on read.
-- **Trap:** "A fixed nonce is fine if you guard the key." Same key and nonce leaks the data; guarding the key can't fix it.
+- **JPA integration?** An `AttributeConverter` encrypts on write and decrypts on read. It doesn't know the row's id, so if the AAD needs the id, encrypt in the service.
+- **Trap:** With a fixed nonce, encryption and decryption still work, so tests won't catch it, yet the data leaks however well you guard the key.

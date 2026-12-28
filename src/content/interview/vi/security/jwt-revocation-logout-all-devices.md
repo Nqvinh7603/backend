@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-JWT **tự chứa** nên không "xoá" được, chỉ vô hiệu bằng **một trạng thái server kiểm**. Nền tảng: **access token ngắn** (5–10 phút) và **refresh token lưu ở server**.
+Server không xoá được JWT đã phát, chỉ từ chối được nhờ một trạng thái nó tự lưu. Access token nên ngắn, 5–10 phút; refresh token lưu ở server.
 
 ```mermaid
 flowchart TD
@@ -42,31 +42,28 @@ flowchart TD
 2. Một session: denylist theo `jti`.
 3. Mọi thiết bị: tăng `token_version`.
 
-## 1. "Đăng xuất mọi thiết bị" làm thế nào?
+## 1. Thu hồi refresh token và tăng `token_version`
 
-Giống đổi khoá nhà: chìa cũ ai đang giữ cũng hết mở được, không cần đi thu từng chìa.
-
-- Thu hồi mọi refresh token của user.
-- Tăng `token_version` của user; access token mang version cũ bị từ chối ngay.
+User mất điện thoại, mở laptop bấm "Đăng xuất mọi thiết bị". Server thu hồi mọi refresh token của user, rồi tăng `token_version` từ 3 lên 4. Access token trong điện thoại chưa hết hạn nhưng mang `ver` = 3, nên request kế tiếp bị từ chối ở dòng này:
 
 ```java
 if (jwt.<Long>getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
 ```
 
-## 2. Các lựa chọn so với nhau thế nào?
+Cần làm cả hai. Nếu quên thu hồi refresh token, điện thoại chỉ cần refresh là có access token mới mang `ver` = 4.
 
-| Cách | Thu hồi | Chi phí mỗi request |
-|---|---|---|
-| Chỉ chờ hết hạn | chậm tới 10 phút | không |
-| Denylist `jti` trong Redis | tức thì, một token | một lần tra Redis |
-| `token_version` | tức thì, mọi token | tra version (có thể cache) |
+## 2. Đăng xuất một thiết bị bằng denylist `jti`
 
-## 3. Đánh đổi là gì?
+User chỉ đăng xuất máy đang dùng thì thu hồi refresh token của máy đó và ghi `jti` của access token vào denylist trong Redis. Các máy khác vẫn đăng nhập, vì `token_version` không đổi. Mỗi request tốn thêm một lần tra Redis.
 
-Thu hồi càng nhanh thì mỗi request càng phải tra cứu thêm. Endpoint nhạy cảm (chuyển tiền, đổi mật khẩu) đáng tra; endpoint đọc thường có thể chấp nhận chờ hết hạn.
+## 3. Endpoint nhạy cảm nên kiểm tra thu hồi ở mỗi request
+
+Muốn thu hồi có hiệu lực ngay thì request nào cũng phải tra thêm một lần. Chuyển tiền hay đổi mật khẩu đáng trả chi phí đó. Endpoint đọc thường thì có thể bỏ qua và chấp nhận token cũ chạy thêm tối đa 10 phút.
+
+Ở giữa hai mức này, app có thể cache `token_version` vài giây để đỡ tải Redis. Khi đó thu hồi cũng trễ đúng vài giây ấy.
 
 ## Câu hỏi nối tiếp
 
 - **TTL của denylist bao lâu?** Bằng thời gian sống còn lại của token, hết hạn thì tự xoá.
-- **Đổi mật khẩu có nên đăng xuất mọi thiết bị?** Nên, tăng `token_version`.
-- **Bẫy:** "Xoá token trong `localStorage` là đăng xuất." Token bị đánh cắp vẫn dùng được tới khi hết hạn.
+- **Đổi mật khẩu có nên đăng xuất mọi thiết bị?** Nên, thu hồi refresh token và tăng `token_version`.
+- **Bẫy:** Xoá token trong `localStorage` chỉ làm trình duyệt đó quên token. Bản đã bị đánh cắp vẫn gọi API được tới khi hết hạn.

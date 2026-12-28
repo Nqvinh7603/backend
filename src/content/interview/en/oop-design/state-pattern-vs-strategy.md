@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**State**: an object **changes behaviour with its current state**; each state is a class that **decides the next transition itself** (`PENDING → PAID → SHIPPED`). **Strategy** has the same structure but **the caller picks the algorithm**.
+State: an object changes behavior with its current state, and each state is a class that decides the next transition itself. Strategy has the same structure, but the caller picks the algorithm.
 
 | | State | Strategy |
 |---|---|---|
@@ -39,9 +39,9 @@ quiz:
 2. The caller picks a Strategy.
 3. With few states, an enum is enough.
 
-## 1. What does the State pattern look like?
+## 1. Each order state is a class with its own `cancel()`
 
-Like a traffic light: red knows green comes next, nobody has to ask an `if`.
+The customer clicks cancel, and `Order` runs `state = state.cancel();` without checking `status`. A `Pending` order gets `Cancelled` back. For a `Shipped` order, `cancel()` throws and the state stays as it was.
 
 ```java
 sealed interface OrderState permits Pending, Paid, Shipped, Cancelled {
@@ -51,15 +51,11 @@ record Pending() implements OrderState { public OrderState cancel() { return new
 record Shipped() implements OrderState {}   // cancel(): throws
 ```
 
-`Order` just holds `state` and delegates: `state = state.cancel();`. For a `SHIPPED` order, `Shipped` itself refuses.
+## 2. The request picks a Strategy, a State returns the next one
 
-## 2. How does it differ from Strategy?
+The class diagrams are nearly identical, so look at who picks the implementation. When the customer chooses GHN or GHTK shipping, the request decides how the fee is calculated, and the GHN class doesn't need to know GHTK exists. That is the [Strategy pattern in Spring](https://steelreed.com/en/interview/oop-design/strategy-pattern-spring/). In State, `Pending` itself returns `Cancelled`.
 
-- Strategy: GHN or GHTK shipping fees are **chosen by the request**; see [Strategy pattern in Spring](https://steelreed.com/en/interview/oop-design/strategy-pattern-spring/).
-- State: `Pending` **returns** the next state; the logic inside decides.
-- The class diagrams are identical; ask "**who picks the next implementation?**".
-
-## 3. When is an enum + switch enough?
+## 3. An enum with a transition table is enough for allowed-or-not checks
 
 ```java
 enum Status { PENDING, PAID, SHIPPED, CANCELLED;
@@ -67,11 +63,10 @@ enum Status { PENDING, PAID, SHIPPED, CANCELLED;
     boolean canMoveTo(Status to) { return NEXT.getOrDefault(this, Set.of()).contains(to); } }
 ```
 
-- **Enum + transition table**: a few states that differ mostly in "allowed or not".
-- **State classes**: each state has substantial behaviour of its own.
+For a few states that differ only in which moves are allowed, choose the enum: the rules sit in one place and are easy to test. If they also differ by a line or two of handling, a `switch` on the enum is still fine. Once each state has its own fees, notifications and cancellation logic, split them into State classes.
 
 ## Follow-up questions
 
 - **How is it stored in the DB?** Store the `status` enum; on load, map it to a State object.
 - **Two requests changing state at once?** `UPDATE ... WHERE id=? AND status='PENDING'` and check the row count, or `@Version`.
-- **Trap:** "With the State pattern you don't need to worry about concurrency." Two instances loaded from the DB can still race.
+- **Trap:** The State pattern doesn't handle concurrency. Two requests load the same order as two objects, both see `Pending`, and both go through.

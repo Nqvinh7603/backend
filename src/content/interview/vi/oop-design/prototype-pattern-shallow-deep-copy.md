@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Prototype** tạo object mới bằng cách **sao chép một object mẫu**, khi dựng từ đầu **tốn kém**. Phải rõ là **shallow copy** (dùng chung object con) hay **deep copy** (chép cả object con).
+Prototype tạo object mới bằng cách chép một object mẫu, dùng khi dựng từ đầu tốn kém. Shallow copy dùng chung object con với bản gốc, deep copy chép cả object con.
 
 ```mermaid
 flowchart TD
@@ -38,46 +38,43 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Sao chép bản mẫu thay vì dựng lại.
+1. Chép bản mẫu thay vì dựng lại.
 2. Shallow copy dùng chung object con.
 3. Dùng copy constructor, tránh `clone()`.
 
-## 1. Prototype giải quyết gì?
+## 1. Chép mẫu báo cáo trong bộ nhớ thay vì parse lại file
 
-Giống in thiệp cưới: thiết kế mẫu một lần, rồi in ra nhiều bản chỉ đổi tên khách.
+Hàm `ReportTemplate.load("monthly")` phải đọc file rồi parse cả mẫu. Nếu cần báo cáo cho nhiều chi nhánh thì chỉ load một lần, giữ kết quả làm bản mẫu, mỗi chi nhánh lấy một bản copy rồi đổi tiêu đề.
 
 ```java
 ReportTemplate base = ReportTemplate.load("monthly");        // đọc file, parse: chậm
 ReportTemplate forHanoi = base.copy().withTitle("Hà Nội");   // chép trong bộ nhớ: nhanh
 ```
 
-## 2. Shallow copy khác deep copy thế nào?
-
-| | Shallow copy | Deep copy |
-|---|---|---|
-| Object con (`List`, `Address`) | dùng chung tham chiếu | tạo bản mới |
-| Sửa bản sao ảnh hưởng bản gốc | có | không |
-| Chi phí | rẻ | đắt hơn |
+## 2. Shallow copy làm đơn gốc bị sửa theo
 
 ```java
 Order copy = original.shallowCopy();
 copy.items().add(item);   // original.items() cũng có item: bug khó thấy
 ```
 
-## 3. Viết thế nào cho đúng?
+Shallow copy chỉ chép tham chiếu, nên hai đơn cùng trỏ vào một `List`. Deep copy tạo list mới nên hai bên tách hẳn, đổi lại tốn thêm thời gian và bộ nhớ. Object con có thể bị sửa thì chọn deep copy. Object con immutable thì shallow copy là đủ.
+
+## 3. Copy constructor chép riêng phần thay đổi được
 
 ```java
 public Order(Order other) {                       // copy constructor
     this.items = new ArrayList<>(other.items);    // chép phần đổi được
-    this.shipping = other.shipping;               // Address bất biến: dùng chung được
+    this.shipping = other.shipping;               // Address immutable: dùng chung được
 }
 ```
 
-- `clone()` mặc định copy nông và bỏ qua constructor: nên tránh.
-- Object immutable (record, `List.copyOf`) dùng chung thoải mái, khỏi cần copy.
+`new ArrayList<>(...)` tạo list mới nhưng vẫn chứa các item cũ. Nếu chính `Item` cũng sửa được thì phải chép từng `Item`.
+
+Tránh `clone()`, vì nó mặc định copy nông và không chạy constructor, nên các bước kiểm tra trong constructor bị bỏ qua.
 
 ## Câu hỏi nối tiếp
 
 - **`@Scope("prototype")` của Spring có phải Prototype pattern?** Không hẳn: Spring tạo bean mới từ định nghĩa, không chép object mẫu.
 - **Khi nào không cần?** Object rẻ thì cứ `new`; object immutable thì dùng chung.
-- **Bẫy:** "`clone()` tạo bản sao độc lập." Mặc định nó copy nông: collection bên trong vẫn dùng chung.
+- **Bẫy:** `clone()` chạy không báo lỗi nên dễ tưởng đã có bản độc lập, trong khi list bên trong vẫn chung với bản gốc.
