@@ -2,52 +2,41 @@
 title: Trả lời câu "vì sao"
 goal: Giải thích được từng lựa chọn trong dự án, và nói bình tĩnh khi chưa biết.
 minutes: 25
-skip: Bên trong máy
 ---
 
-"Vì sao em dùng PostgreSQL?" Có khi câu trả lời thật là "vì bài học dùng nó". Dừng ở đó thì người hỏi chưa biết bạn có hiểu thứ mình dùng không.
+"Vì sao em dùng PostgreSQL?"
 
-## Nói dễ hiểu
+"Dạ, vì bài học dùng nó."
 
-Câu "vì sao" hỏi về một **sự đánh đổi** (trade-off): chọn cái này thì được gì, mất gì. Bạn vẫn làm vậy khi chọn đi xe máy hay xe buýt.
+Câu trả lời thật thà, và có khi đúng y như vậy. Nhưng nếu dừng ở đó thì người hỏi chưa biết bạn có hiểu thứ mình dùng không.
 
-Bốn bước, mỗi bước một hai câu:
+## Được gì và mất gì
 
-1. **Cần gì**: việc cụ thể trong dự án.
-2. **Có những cách nào**: ít nhất hai.
-3. **Vì sao cách này**: nó hợp với cái cần ở bước 1.
-4. **Mất gì**: cách nào cũng có giá. Thiếu bước này, câu trả lời nghe như quảng cáo.
+Hỏi "vì sao" là hỏi về sự đánh đổi (trade-off): chọn cái này thì được gì, mất gì. Bạn vẫn cân nhắc như vậy mỗi sáng khi chọn đi xe máy hay xe buýt. Câu trả lời ở trên chỉ cần nói tiếp:
 
-Mở đầu bằng "Lúc đầu em dùng theo bài học" cũng được, miễn là có đủ bốn bước.
+> Lúc đầu em dùng theo bài học. Nhưng dự án của em có nhiều người ghi cùng lúc, và ghi dở thì không được hỏng dữ liệu. Bản đầu tiên em lưu ra file CSV. Em chuyển sang PostgreSQL vì nó có transaction, có khoá ngoại và `CHECK` chặn dữ liệu sai, có index để tìm nhanh. Đổi lại em phải chạy thêm một chương trình, phải sao lưu và nâng cấp nó. Nếu chỉ một người dùng trên một máy thì file là đủ.
 
-## Viết thử
+Nghe kỹ thì có bốn bước: cần gì, có những cách nào, vì sao chọn cách này, và mất gì. Bước cuối hay bị quên nhất. Thiếu nó, câu trả lời nghe như quảng cáo.
 
-**Vì sao PostgreSQL mà không lưu ra file?**
+Đừng chê cách còn lại. File vẫn có chỗ dùng đúng, và nói được khi nào bạn sẽ chọn nó thì người nghe càng tin. Cũng đừng nói "vì nó phổ biến" hay "vì nó nhanh" khi bạn chưa đo.
 
-| Bước | Trả lời |
-| --- | --- |
-| Cần gì | Nhiều người ghi cùng lúc, lọc theo tháng, ghi dở thì không được hỏng dữ liệu |
-| Có những cách nào | File CSV như bản đầu tiên của em, hoặc một database |
-| Vì sao cách này | Có transaction, có khoá ngoại và `CHECK` chặn dữ liệu sai, có index để tìm nhanh |
-| Mất gì | Thêm một chương trình phải chạy, phải sao lưu, phải nâng cấp. Một người dùng trên một máy thì file là đủ |
+## Ba câu nữa từ Sổ chi tiêu
 
-Bốn câu dưới đây dùng cùng bốn bước, viết thành lời nói.
+Sao không trả thẳng entity mà phải viết DTO?
 
-### Vì sao DTO mà không trả entity ra ngoài?
+> API chỉ nên nhận và trả đúng những gì em cho phép. Trả thẳng entity thì thêm một cột là lộ thêm một trường, có khi là hash của mật khẩu. Nhận thẳng entity thì người gọi có thể tự gửi luôn người sở hữu khoản chi. Cái giá là em phải viết thêm class và đoạn chép dữ liệu qua lại.
 
-"API chỉ nên nhận và trả đúng những gì em cho phép. Trả thẳng entity thì thêm một cột là lộ thêm một trường, có khi là hash của mật khẩu. Nhận thẳng entity thì người gọi có thể tự gửi luôn người sở hữu khoản chi. Đổi lại, em phải viết thêm class và đoạn chép dữ liệu qua lại."
+Sao dùng JWT mà không dùng session?
 
-### Vì sao JWT mà không dùng session?
+> Với session, server giữ danh sách người đang đăng nhập. Với JWT, thông tin nằm trong token, server chỉ kiểm tra chữ ký. Em chọn JWT vì API được gọi từ nhiều loại chương trình và server không phải lưu gì. Điểm yếu là token đã phát thì khó thu hồi trước hạn, nên em để hạn ngắn. Chỉ có một trang web và một server thì session cũng hợp.
 
-"Server cần biết ai đang gọi ở mỗi request. Với session, server giữ danh sách người đang đăng nhập. Với JWT, thông tin nằm trong token, server chỉ kiểm tra chữ ký. Em chọn JWT vì API được gọi từ nhiều loại chương trình và server không phải lưu gì. Đổi lại, token đã phát thì khó thu hồi trước hạn, nên em để hạn ngắn. Chỉ có một trang web và một server thì session cũng hợp."
+Sao cần Flyway?
 
-### Vì sao Flyway?
+> Bảng ở máy em, ở máy chạy test và trên server phải giống nhau. Gõ tay thì sớm muộn cũng quên một nơi. Để Hibernate tự sửa thì nó không biết em đổi tên cột, nó chỉ thêm cột mới. Flyway chạy từng file SQL theo số thứ tự, mỗi file một lần. Hơi phiền ở chỗ file đã chạy thì không được sửa, em sai thì phải viết file tiếp theo.
 
-"Bảng ở máy em, ở máy chạy test và trên server phải giống nhau. Gõ tay thì sớm muộn cũng quên một nơi. Để Hibernate tự sửa bảng thì nó không biết em đổi tên cột, nó chỉ thêm cột mới. Flyway chạy từng file SQL theo số thứ tự, mỗi file một lần, và file nằm trong Git. Đổi lại, file đã chạy thì không được sửa nữa. Em sai thì phải viết file tiếp theo."
+## Câu có bằng chứng chạy được
 
-### Vì sao không lưu tiền bằng double?
-
-Câu này có bằng chứng chạy được:
+Có lựa chọn bạn chứng minh được ngay trước mặt họ. Vì sao không lưu tiền bằng `double`?
 
 ```java run
 public class Main {
@@ -67,27 +56,17 @@ public class Main {
 false
 ```
 
-"Tiền cần đúng tuyệt đối, mà `double` chỉ giữ được số gần đúng của 0,1. Tiền đồng không có phần lẻ nên em dùng `long`: gọn và cộng luôn đúng. Có đô la hay lãi suất thì em dùng `BigDecimal`, và phải chọn cách làm tròn."
+> Tiền cần đúng tuyệt đối, mà `double` chỉ giữ được số gần đúng của 0,1. Tiền đồng không có phần lẻ nên em dùng `long`: gọn và cộng luôn đúng. Có đô la hay lãi suất thì em dùng `BigDecimal`, và phải chọn cách làm tròn.
 
-## Chỗ hay sai
+## Khi hết biết
 
-**"Vì nó phổ biến" hoặc "vì nó nhanh".** Chưa đo thì đừng nói nhanh.
-
-**Chê cách còn lại.** File, session hay `double` đều có chỗ dùng đúng. Hãy nói được khi nào bạn sẽ chọn nó.
-
-**Đoán bừa khi không biết.** Có người cố ý hỏi tới lúc bạn hết biết, để xem bạn làm gì ở đó. Một câu trả lời ổn có ba phần:
-
-1. Phần em biết chắc.
-2. Phần em chưa biết, nói thẳng.
-3. Em sẽ tìm ra bằng cách nào.
+Có người cố ý hỏi tới lúc bạn hết biết, để xem bạn làm gì ở đó. Đoán bừa là cách tệ nhất. Hãy nói phần em biết chắc, nói thẳng phần em chưa biết, rồi nói em sẽ tìm ra bằng cách nào.
 
 ## Tự làm
 
 1. Liệt kê năm thứ bạn đã chọn trong dự án, như Docker, phân trang, Testcontainers.
-2. Viết bốn bước cho từng thứ, mỗi bước một câu.
+2. Viết bốn bước cho từng thứ, mỗi bước một câu. Thứ nào chưa có phần "mất gì" thì chưa xong.
 3. Nhờ một người chỉ hỏi "vì sao" ba lần liên tiếp sau mỗi câu bạn trả lời.
-
-Bạn đã xong khi cả năm thứ đều có phần "mất gì".
 
 ## Tự kiểm tra
 

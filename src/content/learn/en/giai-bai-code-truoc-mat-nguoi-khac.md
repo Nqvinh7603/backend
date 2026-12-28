@@ -4,31 +4,23 @@ goal: Follow a process from the task to working code, and say what you are think
 minutes: 35
 ---
 
-At home you can write it. With someone watching, your mind may go blank. That is when you need an order of steps, practised so often that you no longer have to think about it.
+At home you can write it. With someone watching, your mind goes blank and you type and delete, type and delete. It happens to good programmers too, and what helps is an order of steps, practised so often that you no longer have to think about it.
 
-## In plain words
+Today's task: "Given a list of amounts and a budget, find two expenses that add up to exactly the budget."
 
-A coding task shows the interviewer **how you work**, and the code is only one part of that. It is like taking your motorbike to a mechanic: "I suspect this part, let me test it" is more reassuring than someone silently taking the engine apart.
+## Do not write code yet
 
-Seven steps:
+Rush in and you often finish before finding out that you misread the task. First say it back in your own words, and ask about what it leaves out:
 
-1. **Say the task back** in your own words.
-2. **Ask about the input**: can it be empty, how big is it, are there duplicates?
-3. **Do a small example by hand.**
-4. **Write the most direct solution**, even if it is slow. Talk while you write.
-5. **Say what it costs**: when the data is 10 times longer, how much more work is it?
-6. **Improve it** if needed.
-7. **Try some hard cases** yourself, aloud.
+> So I return the positions of two different expenses? If several pairs work, is any of them fine? What do I return if there is none? How long can the list be?
 
-## Try it
+Suppose the answers are: yes, any pair, an empty array, and possibly very long.
 
-The task: "Given a list of amounts and a budget, find two expenses that add up to exactly the budget."
+Then do a small example by hand. In thousands of đồng: `120, 45, 80, 35`, budget `125`. Trying 120 with each number after it gives 165, 200 and 155, no luck. Trying 45 with 80 gives 125. So the answer is positions 1 and 2.
 
-**Steps 1 and 2.** "So I return the positions of two different expenses? If several pairs work, is any of them fine? What do I return if there is none? How long can the list be?" Suppose the answers are: yes, any pair, an empty array, and possibly very long.
+## Slow but correct
 
-**Step 3.** Amounts in thousands of đồng: `120, 45, 80, 35`, budget `125`. Try 120 with each number after it: 165, 200, 155, no luck. Try 45 with 80: 125. So positions 1 and 2.
-
-**Step 4.** What we just did by hand is two nested loops:
+What you just did by hand is two nested loops. Write that first, talking as you go:
 
 ```java run
 import java.util.Arrays;
@@ -58,19 +50,11 @@ public class Main {
 
 `j` starts at `i + 1`, so no expense is paired with itself.
 
-## Inside the machine
+Now say what it costs. With no answer in the list you have to try every pair: 45 pairs for 10 expenses, but already 499,500 for 1,000. Make the list 10 times longer and the work grows about 100 times, written O(n²) for short. The task said the list may be very long, so you need another way.
 
-**Step 5.** Count the pairs to try when there is no answer:
+## Remember what you have passed
 
-| Expenses | Two loops | One loop with a `HashMap` |
-| --- | --- | --- |
-| 10 | 45 pairs | 10 rounds |
-| 1,000 | 499,500 pairs | 1,000 rounds |
-| 10,000 | about 50 million pairs | 10,000 rounds |
-
-Make the list 10 times longer and two loops do about 100 times the work. The short way to write that is **O(n²)**. One loop does 10 times the work, written **O(n)**.
-
-**Step 6.** Standing at 80, we need 45, because `125 - 80 = 45`. "Have I seen 45, and where?" is something a `HashMap` answers without searching. So go through the list once and remember what you pass:
+Standing at 80, you need 45, because `125 - 80 = 45`. "Have I seen 45, and where?" is something a `HashMap` answers at once, without searching. So one pass is enough, remembering each number as you go:
 
 ```java trace
 import java.util.Arrays;
@@ -101,13 +85,9 @@ public class Main {
 [1, 2]
 ```
 
-The keys of `seen` are amounts and the values are positions. The price is memory: the map may end up holding almost the whole list.
+The keys of `seen` are amounts and the values are positions. A list 10 times longer now means only 10 times the work, written O(n). The price is memory, because the map may end up holding almost the whole list.
 
-**Step 7.** Test it aloud: "With an empty list the loop never runs and I return an empty array. With 50 and 50 and a budget of 100, the second finds the first. A single 50 must not be paired with itself."
-
-## Common mistakes
-
-**Putting into the map before looking.** The last case above catches this one:
+Passing the example is not the end. Look for hard cases yourself, aloud: with an empty list the loop never runs and you return an empty array. With two 50s and a budget of 100, the second finds the first. And what about a single 50? If you happen to put it into the map before looking, it gets paired with itself:
 
 ```java run
 import java.util.HashMap;
@@ -133,11 +113,21 @@ public class Main {
 0 and 0
 ```
 
-The 50 was paired with itself. Look first, put afterwards.
+So look first, put afterwards.
 
-**Rushing into code.** You finish, and only then find out you misread the task.
+## Say it when you are stuck
 
-**Going silent when stuck.** Say where you are stuck: "I need to know whether I have seen this number, without searching again". That gives the interviewer something to help with.
+The interviewer wants to see how you work, and the code is only one part of that. When you take your motorbike to a mechanic, "I suspect this part, let me test it" is more reassuring than someone silently taking the engine apart. If you are stuck, say exactly where: "I need to know whether I have seen this number, without searching again". That gives them something to help with.
+
+Here are the seven steps you just went through, for practice:
+
+1. Say the task back.
+2. Ask about the input: can it be empty, how big is it, are there duplicates?
+3. Do a small example by hand.
+4. Write the most direct solution.
+5. Say what it costs.
+6. Improve it if needed.
+7. Try some hard cases yourself.
 
 ## Your turn
 
@@ -148,7 +138,7 @@ The task: "In a list of transfer codes, find the first code that gets recorded a
 3. Try an empty list, a single code, and a list with no repeats.
 4. Listen to the recording and find any silence longer than 30 seconds.
 
-You are done when both versions give the same results and you can say what each one costs. Do it again tomorrow from a blank page, then move on to [Practice](https://steelreed.com/en/practice/).
+Do it again tomorrow from a blank page, then move on to [Practice](https://steelreed.com/en/practice/).
 
 ## Check yourself
 

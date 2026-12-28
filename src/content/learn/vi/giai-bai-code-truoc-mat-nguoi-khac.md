@@ -4,31 +4,23 @@ goal: Có một quy trình để đi từ đề bài tới code chạy đúng, v
 minutes: 35
 ---
 
-Ở nhà bạn viết được, có người ngồi nhìn thì có khi đầu trống rỗng. Lúc ấy bạn cần một thứ tự việc phải làm, đã tập đủ nhiều để không phải nghĩ tới nó.
+Ở nhà bạn viết được. Có người ngồi nhìn thì đầu trống rỗng, tay gõ rồi xoá. Chuyện này xảy ra với cả người giỏi, và cách chống lại là có sẵn một thứ tự việc phải làm, tập đủ nhiều để khỏi phải nghĩ tới nó.
 
-## Nói dễ hiểu
+Đề hôm nay: "Cho danh sách số tiền đã chi và một ngân sách. Tìm hai khoản cộng lại đúng bằng ngân sách."
 
-Buổi giải bài cho người hỏi thấy **cách bạn làm việc**, và code chỉ là một phần. Giống khi đi sửa xe: người thợ nói "tôi nghi chỗ này, để tôi thử" làm bạn yên tâm hơn người im lặng tháo máy.
+## Khoan viết code
 
-Bảy bước:
+Lao vào gõ ngay thì hay gặp cảnh viết xong mới biết hiểu sai đề. Nói lại đề bằng lời của bạn trước, và hỏi những gì đề chưa nói:
 
-1. **Nói lại đề** bằng lời của mình.
-2. **Hỏi về dữ liệu vào**: có thể rỗng không, lớn cỡ nào, có trùng không.
-3. **Làm tay một ví dụ nhỏ.**
-4. **Viết cách thẳng nhất**, dù nó chậm. Vừa viết vừa nói.
-5. **Nói giá của nó**: dữ liệu dài gấp 10 thì việc tăng mấy lần.
-6. **Cải tiến** nếu cần.
-7. **Tự thử** vài trường hợp khó, thành tiếng.
+> Em cần trả về vị trí của hai khoản khác nhau, đúng không ạ? Có nhiều cặp thì trả cặp nào cũng được? Không có cặp nào thì trả gì? Danh sách dài cỡ nào?
 
-## Viết thử
+Giả sử câu trả lời là: đúng, cặp nào cũng được, mảng rỗng, và có thể rất dài.
 
-Đề: "Cho danh sách số tiền đã chi và một ngân sách. Tìm hai khoản cộng lại đúng bằng ngân sách."
+Rồi làm tay một ví dụ nhỏ. Tính bằng nghìn đồng: `120, 45, 80, 35`, ngân sách `125`. Thử 120 với từng số sau nó ra 165, 200, 155, đều trượt. Thử 45 với 80 ra 125. Vậy đáp án là vị trí 1 và 2.
 
-**Bước 1 và 2.** "Em cần trả về vị trí của hai khoản khác nhau, đúng không ạ? Có nhiều cặp thì trả cặp nào cũng được? Không có cặp nào thì trả gì? Danh sách dài cỡ nào?" Giả sử câu trả lời là: đúng, cặp nào cũng được, mảng rỗng, và có thể rất dài.
+## Cách chậm mà đúng
 
-**Bước 3.** Số tiền tính bằng nghìn đồng: `120, 45, 80, 35`, ngân sách `125`. Thử 120 với từng số sau nó: 165, 200, 155, đều trượt. Thử 45 với 80: 125. Vậy là vị trí 1 và 2.
-
-**Bước 4.** Việc vừa làm bằng tay chính là hai vòng lặp lồng nhau:
+Việc vừa làm bằng tay chính là hai vòng lặp lồng nhau. Viết nó ra trước, vừa viết vừa nói:
 
 ```java run
 import java.util.Arrays;
@@ -58,19 +50,11 @@ public class Main {
 
 `j` bắt đầu từ `i + 1` nên không khoản nào bị ghép với chính nó.
 
-## Bên trong máy
+Giờ nói luôn giá của nó. Không có đáp án thì phải thử mọi cặp: 10 khoản là 45 cặp, 1.000 khoản đã là 499.500 cặp. Danh sách dài gấp 10 thì việc tăng khoảng 100 lần, viết gọn là O(n²). Đề nói danh sách có thể rất dài, nên cần cách khác.
 
-**Bước 5.** Đếm số cặp phải thử khi không có đáp án:
+## Nhớ những gì đã đi qua
 
-| Số khoản | Hai vòng lặp | Một vòng với `HashMap` |
-| --- | --- | --- |
-| 10 | 45 cặp | 10 lượt |
-| 1.000 | 499.500 cặp | 1.000 lượt |
-| 10.000 | khoảng 50 triệu cặp | 10.000 lượt |
-
-Danh sách dài gấp 10 thì hai vòng lặp tốn gấp khoảng 100. Cách viết gọn là **O(n²)**. Một vòng thì dài gấp 10 tốn gấp 10, viết là **O(n)**.
-
-**Bước 6.** Đứng ở 80, ta cần số 45, vì `125 - 80 = 45`. "Có 45 chưa, ở đâu?" là câu mà `HashMap` trả lời không cần dò. Vậy đi một vòng, tới đâu nhớ tới đó:
+Đứng ở số 80, bạn cần số 45, vì `125 - 80 = 45`. Câu hỏi "đã gặp 45 chưa, ở vị trí nào" thì `HashMap` trả lời ngay, khỏi dò. Vậy chỉ cần đi một vòng, tới đâu nhớ tới đó:
 
 ```java trace
 import java.util.Arrays;
@@ -101,13 +85,9 @@ public class Main {
 [1, 2]
 ```
 
-Khoá của `seen` là số tiền, giá trị là vị trí. Giá phải trả là bộ nhớ: map có thể giữ gần hết danh sách.
+Khoá của `seen` là số tiền, giá trị là vị trí. Danh sách dài gấp 10 thì việc cũng chỉ gấp 10, viết là O(n). Đổi lại là tốn bộ nhớ, vì map có thể giữ gần hết danh sách.
 
-**Bước 7.** Tự thử thành tiếng: "Danh sách rỗng thì vòng lặp không chạy, trả mảng rỗng. Hai khoản 50 và 50 với ngân sách 100 thì khoản sau thấy khoản trước. Một khoản 50 duy nhất thì không được tự ghép với nó."
-
-## Chỗ hay sai
-
-**Ghi vào map trước khi tra.** Trường hợp cuối ở trên bắt được lỗi này:
+Chạy đúng ví dụ rồi vẫn chưa xong. Hãy tự tìm trường hợp khó và nói thành tiếng: danh sách rỗng thì vòng lặp không chạy, trả mảng rỗng. Hai khoản 50 với ngân sách 100 thì khoản sau thấy khoản trước. Còn chỉ có một khoản 50 thì sao? Nếu bạn lỡ ghi vào map trước khi tra, nó tự ghép với chính nó:
 
 ```java run
 import java.util.HashMap;
@@ -133,22 +113,32 @@ public class Main {
 0 và 0
 ```
 
-Khoản 50 tự ghép với chính nó. Phải tra trước, ghi sau.
+Vì vậy phải tra trước, ghi sau.
 
-**Lao vào viết code ngay.** Viết xong mới biết hiểu sai đề.
+## Kẹt thì nói ra
 
-**Im lặng khi kẹt.** Hãy nói mình đang kẹt ở đâu: "Em cần biết số này đã gặp chưa mà không phải dò lại". Có vậy người hỏi mới gợi ý được.
+Người hỏi muốn thấy cách bạn làm việc, code chỉ là một phần. Đi sửa xe, nghe thợ nói "tôi nghi chỗ này, để tôi thử" bạn yên tâm hơn là thấy họ im lặng tháo máy. Kẹt thì nói đúng chỗ kẹt: "Em cần biết số này đã gặp chưa mà không phải dò lại". Có câu đó họ mới gợi ý được.
+
+Bảy bước vừa đi qua, để bạn tập theo:
+
+1. Nói lại đề.
+2. Hỏi về dữ liệu vào: có rỗng không, lớn cỡ nào, có trùng không.
+3. Làm tay một ví dụ nhỏ.
+4. Viết cách thẳng nhất.
+5. Nói giá của nó.
+6. Cải tiến nếu cần.
+7. Tự thử vài trường hợp khó.
 
 ## Tự làm
 
 Đề: "Tìm trong danh sách mã chuyển khoản mã đầu tiên bị ghi lần thứ hai." Với `A7, B2, C9, B2, A7` thì đáp án là `B2`. Không có mã trùng thì trả `null`.
 
-1. Đặt giờ 25 phút, bật ghi âm, đi đủ bảy bước và nói thành tiếng.
+1. Đặt giờ 25 phút, bật ghi âm, đi đủ bảy bước thành tiếng.
 2. Viết cách hai vòng lặp trước, chạy đúng rồi mới viết cách dùng `Set`. Nhớ rằng `add` trả về `false` khi phần tử đã có.
 3. Thử danh sách rỗng, một mã, và không mã nào trùng.
 4. Nghe lại và tìm đoạn im lặng quá 30 giây.
 
-Bạn đã xong khi hai cách cho cùng kết quả và bạn nói được giá của từng cách. Hôm sau làm lại từ trang trắng, rồi sang [Luyện tập](https://steelreed.com/practice/).
+Hôm sau làm lại từ trang trắng, rồi sang [Luyện tập](https://steelreed.com/practice/).
 
 ## Tự kiểm tra
 

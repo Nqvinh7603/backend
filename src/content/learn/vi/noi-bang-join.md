@@ -4,19 +4,15 @@ goal: Lấy dữ liệu nằm ở hai bảng trong một câu, và hiểu máy g
 minutes: 15
 ---
 
-Giả sử mỗi khoản chi ghi luôn tên nhóm: "Ăn uống", "Ăn uống", "Ăn uông", "Ăn uống". Chữ thứ ba gõ thiếu dấu, thế là báo cáo có thêm một nhóm lạ. Muốn đổi "Ăn uống" thành "Ăn ngoài" thì phải sửa hàng trăm dòng, sót một dòng là số liệu lệch.
+Lan ghi tên nhóm vào từng khoản chi: "Ăn uống", "Ăn uống", "Ăn uông", "Ăn uống". Chữ thứ ba thiếu dấu, thế là báo cáo có thêm một nhóm lạ. Hôm sau Lan muốn đổi "Ăn uống" thành "Ăn ngoài", phải sửa hàng trăm dòng, sót một dòng là số lại lệch.
 
-## Nói dễ hiểu
+Sổ chi tiêu mẫu tránh chuyện này bằng cách ghi tên nhóm một lần duy nhất, ở bảng `category`. Khoản chi chỉ giữ con số `category_id`, tức là `id` của nhóm. Đổi tên nhóm thì sửa đúng một dòng.
 
-Cách chữa là ghi tên nhóm **một lần** ở bảng `category`. Mỗi khoản chi chỉ giữ con số `category_id`, tức là `id` của nhóm. Đổi tên nhóm thì sửa đúng một dòng.
+Đổi lại, mở bảng `expense` ra bạn chỉ thấy số.
 
-Đổi lại, nhìn bảng `expense` bạn chỉ thấy số. `JOIN` **ghép dòng của hai bảng lại** theo một điều kiện, để con số thành cái tên.
+## Đổi con số thành cái tên
 
-Giống danh bạ điện thoại: nhật ký cuộc gọi giữ số máy, danh bạ giữ số và tên. Muốn biết ai gọi, bạn tra số đó trong danh bạ.
-
-## Viết thử
-
-Bốn khoản chi từ ngày 7 tới 12/12, chưa nối bảng:
+Đây là các khoản chi từ ngày 7 tới 12/12. `BETWEEN a AND b` lấy từ `a` tới `b`, tính cả hai đầu:
 
 ```sql run
 SELECT spent_on, note, category_id
@@ -34,7 +30,7 @@ ORDER BY spent_on;
  2026-12-12 | Gửi xe tháng 12 |           2
 ```
 
-`BETWEEN a AND b` lấy từ `a` tới `b`, tính cả hai đầu. Giờ nối thêm bảng `category`:
+Nhóm 3 là nhóm gì? Bạn phải sang bảng `category` tra. Giống nhật ký cuộc gọi chỉ giữ số máy, muốn biết ai gọi thì tra danh bạ. `JOIN` làm việc tra đó cho cả bảng một lượt:
 
 ```sql run
 SELECT e.spent_on, e.note, c.name
@@ -52,34 +48,25 @@ ORDER BY e.spent_on;
  2026-12-12 | Gửi xe tháng 12 | Đi lại
 ```
 
-- `expense e` đặt tên ngắn `e` cho bảng, để viết `e.note`. Đã đặt tên ngắn thì phải dùng nó: `expense.note` sẽ báo lỗi.
-- `JOIN category c` là bảng muốn ghép thêm.
-- `ON c.id = e.category_id` là điều kiện ghép: hai dòng đi với nhau khi `id` của nhóm bằng số mà khoản chi đang giữ.
+`JOIN category c` nói bảng muốn ghép thêm. `ON c.id = e.category_id` nói hai dòng nào đi với nhau: `id` của nhóm bằng con số khoản chi đang giữ.
 
-Khoản "Mừng cưới" biến mất. Phần dưới cho thấy vì sao.
+Chữ `e` và `c` là tên ngắn đặt cho hai bảng, để khỏi viết dài. Đã đặt rồi thì phải dùng, viết lại `expense.note` là máy báo lỗi.
 
-## Bên trong máy
+Trước khi ghép có bốn dòng, sau khi ghép còn ba. Khoản "Mừng cưới" biến mất.
 
-Đi từng dòng của `expense`, với mỗi dòng tìm trong `category` những dòng làm điều kiện `ON` đúng:
+## Ghép từng cặp
 
-| Khoản chi | Số đang giữ | Tìm thấy trong `category` | Kết quả |
-| --- | --- | --- | --- |
-| Cà phê sáng | 1 | `1, Ăn uống` | 1 dòng ghép |
-| Tiền điện | 3 | `3, Nhà ở` | 1 dòng ghép |
-| Mừng cưới | trống | không có | bỏ |
-| Gửi xe tháng 12 | 2 | `2, Đi lại` | 1 dòng ghép |
+Bạn có thể tự làm việc của máy bằng tay. Lấy từng khoản chi, tìm trong `category` những dòng làm điều kiện `ON` đúng.
 
-Luật chỉ có vậy: **mỗi cặp dòng thoả điều kiện cho ra một dòng kết quả**. Từ đó suy ra ba điều:
+Cà phê sáng giữ số 1, tìm được "Ăn uống", ra một dòng. Tiền điện giữ số 3, tìm được "Nhà ở", ra một dòng. Tới "Mừng cưới", ô `category_id` để trống nên không nhóm nào khớp, và không có cặp thì không có dòng nào được viết ra. Gửi xe giữ số 2, ra "Đi lại".
 
-- Dòng không có cặp thì không xuất hiện. Muốn giữ lại thì cần `LEFT JOIN`, là bài sau.
-- Một nhóm có năm khoản chi sẽ góp mặt trong năm dòng kết quả.
-- Kết quả là bảng tạm để trả cho bạn. Hai bảng gốc không đổi.
+Luật của `JOIN` chỉ có vậy: mỗi cặp khớp nhau cho ra một dòng. Nhóm ăn uống có năm khoản chi thì tên nó sẽ hiện trong năm dòng. Nhóm chưa có khoản nào thì không hiện. Muốn giữ cả những dòng không có cặp, bạn cần `LEFT JOIN` ở bài sau. Kết quả chỉ là một bảng tạm trả về cho bạn, hai bảng gốc vẫn y nguyên.
 
-Máy có phải dò cả bảng `category` cho từng khoản chi không? Thường là không. Một cách PostgreSQL hay dùng giống hệt việc bạn làm với `Map` trong Java: đọc `category` một lần, bỏ vào một bảng băm (hash table, thứ nằm bên trong `HashMap`) theo `id`, rồi với mỗi khoản chi thì tra ra ngay. Nó tự chọn cách nhanh nhất theo cỡ hai bảng. Cách nào cũng ra cùng những dòng như nhau.
+Máy thường không dò cả `category` cho từng khoản chi như bạn vừa làm. Một cách PostgreSQL hay dùng là đọc `category` một lần, bỏ vào một bảng băm (hash table, thứ nằm bên trong `HashMap`) theo `id`, rồi mỗi khoản chi tra ra ngay. Nó tự chọn cách theo cỡ hai bảng, và cách nào cũng ra cùng những dòng đó.
 
-## Chỗ hay sai
+## Ghép nhầm mà không ai báo
 
-**Ghép nhầm cột.** Câu này không báo lỗi, nhưng kết quả sai:
+Máy ghép theo đúng điều kiện bạn viết, kể cả khi điều kiện đó vô nghĩa:
 
 ```sql run
 SELECT e.note, c.name
@@ -97,9 +84,9 @@ LIMIT 3;
  Phở bò              | Nhà ở
 ```
 
-Tiền phòng thành ăn uống, phở thành nhà ở. Dòng "Đổ xăng" đúng chỉ do tình cờ. Máy đang so `id` của khoản chi với `id` của nhóm. Hai cột đều là số nên nó chấp nhận. Trước khi tin một câu `JOIN`, hãy lấy vài dòng bạn biết rõ đáp án và nhìn bằng mắt.
+Tiền phòng thành ăn uống, phở bò thành nhà ở. Câu này so `id` của khoản chi với `id` của nhóm. Hai cột đều là số nên máy thấy ổn. "Đổ xăng" ra đúng chỉ vì tình cờ, và chính những dòng đúng như vậy làm người ta tin cả bảng. Viết xong một câu `JOIN`, hãy dò vài dòng bạn biết chắc đáp án.
 
-**Không ghi rõ cột của bảng nào.**
+Có một kiểu nhầm thì máy chặn giúp:
 
 ```sql fails
 SELECT id, note, name
@@ -111,7 +98,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` nghĩa là "có hai cách hiểu". Cả hai bảng đều có `id`, máy không đoán giúp bạn. Khi đã nối bảng, ghi tên bảng (hoặc tên ngắn của nó) trước **mọi** cột, kể cả cột chưa trùng, vì sau này nó có thể trùng.
+`ambiguous` nghĩa là hiểu được hai cách. Bảng nào cũng có `id`, máy không đoán bạn muốn cái nào. Khi đã ghép bảng, hãy ghi tên bảng trước mọi cột. Cột hôm nay chỉ có ở một bảng thì sang năm có thể có ở cả hai, và câu đang chạy tốt bỗng báo lỗi.
 
 ## Tự làm
 

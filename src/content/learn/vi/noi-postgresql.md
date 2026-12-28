@@ -4,29 +4,20 @@ goal: Cho khoản chi nằm trong PostgreSQL, tắt app rồi bật lại vẫn 
 minutes: 35
 ---
 
-Bạn thêm vài khoản chi, tắt app, bật lại, rồi gọi `GET /api/expenses`. Kết quả là `[]`. `ExpenseRepository` giữ dữ liệu trong một `Map` ở bộ nhớ, nên chương trình tắt là mất.
+Ghi vài khoản chi, tắt app, bật lại, gọi `GET /api/expenses`: ra `[]`. `ExpenseRepository` giữ mọi thứ trong một cái `Map` ở bộ nhớ, nên app tắt là sổ trắng.
 
-## Nói dễ hiểu
+Ở chặng 3 bạn đã có PostgreSQL lo chuyện cất dữ liệu. Nó là một chương trình riêng, app nói chuyện với nó qua mạng kể cả khi cả hai ở chung một máy. Hôm nay ta cho hai bên gặp nhau.
 
-PostgreSQL là một chương trình riêng. App nói chuyện với nó qua mạng, kể cả khi cả hai ở cùng một máy. Phía Java có hai mảnh:
+## Bật PostgreSQL bằng Docker
 
-- **JDBC**: bộ interface có sẵn của Java để gửi SQL.
-- **Driver**: thư viện viết phần ruột cho các interface đó, dành cho PostgreSQL.
+Docker chạy một phần mềm trong chiếc hộp riêng, có sẵn mọi thứ phần mềm đó cần, nên bạn khỏi cài PostgreSQL bằng tay. Chặng 5 nói kỹ về nó, giờ chỉ cần vài lệnh.
 
-Để khỏi cài PostgreSQL bằng tay, bạn dùng **Docker**: công cụ chạy một phần mềm trong chiếc hộp riêng, có sẵn mọi thứ nó cần. Chặng 5 giải thích kỹ hơn.
+- Windows, macOS: cài [Docker Desktop](https://docs.docker.com/desktop/) rồi mở lên. Windows báo thiếu WSL thì chạy `wsl --install` trong PowerShell quyền quản trị rồi khởi động lại.
+- Ubuntu: cài [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), và thêm `sudo` trước các lệnh `docker` bên dưới.
 
-## Viết thử
+Gõ `docker compose version`, thấy số phiên bản là được. Máy không chạy được Docker thì cài thẳng [PostgreSQL 19](https://www.postgresql.org/download/), vào `psql` bằng tài khoản `postgres`, chạy `create user expenses password 'expenses';` và `create database expenses owner expenses;`, rồi nhảy tới phần tạo bảng.
 
-**Bước 1: cài Docker.**
-
-- **Windows, macOS**: cài [Docker Desktop](https://docs.docker.com/desktop/) rồi mở lên. Windows báo thiếu WSL thì chạy `wsl --install` trong PowerShell quyền quản trị rồi khởi động lại.
-- **Ubuntu**: cài [Docker Engine](https://docs.docker.com/engine/install/ubuntu/), và thêm `sudo` trước các lệnh `docker` bên dưới.
-
-Gõ `docker compose version`, thấy số phiên bản là được.
-
-Không chạy được Docker thì cài thẳng [PostgreSQL 19](https://www.postgresql.org/download/), bỏ qua bước 2. Trong `psql`, tài khoản `postgres`, chạy `create user expenses password 'expenses';` và `create database expenses owner expenses;`.
-
-**Bước 2: bật database.** Tạo `compose.yaml` ở thư mục gốc của project, cạnh `pom.xml`:
+Tạo `compose.yaml` cạnh `pom.xml`. Khoảng trắng đầu dòng cho biết cái gì thuộc về cái gì, nên giữ nguyên:
 
 ```yaml file="compose.yaml"
 services:
@@ -52,15 +43,34 @@ volumes:
   db-data:
 ```
 
-`volumes` cất dữ liệu ở ngoài chiếc hộp, nên bỏ hộp đi thì dữ liệu vẫn còn. `healthcheck` hỏi đều đặn xem database sẵn sàng chưa.
+`volumes` cất dữ liệu ở ngoài chiếc hộp, bỏ hộp đi thì dữ liệu vẫn còn. `healthcheck` hỏi đều đặn xem database sẵn sàng chưa. Bật lên, `-d` là chạy nền, `--wait` là đợi tới khi sẵn sàng:
 
 ```bash
 docker compose up -d --wait
 ```
 
-`-d` là chạy nền, `--wait` là đợi tới khi sẵn sàng.
+## Tạo bảng expense
 
-**Bước 3: thêm hai thư viện** vào `<dependencies>`, rồi bấm Sync:
+Mở `psql` (không dùng Docker thì bỏ phần `docker compose exec db`, thêm `-h localhost`):
+
+```bash
+docker compose exec db psql -U expenses -d expenses
+```
+
+Lưu câu này vào `table.sql`, dán vào `psql`, máy đáp `CREATE TABLE`. Gõ `\q` để thoát:
+
+```sql file="table.sql"
+create table expense (
+    id       bigint generated always as identity primary key,
+    spent_on date         not null,
+    note     varchar(200) not null,
+    amount   bigint       not null check (amount > 0)
+);
+```
+
+## Chỉ đường cho app
+
+Java có sẵn bộ interface để gửi SQL, tên là JDBC. Phần ruột cho PostgreSQL thì nằm trong một thư viện riêng gọi là driver. Thêm cả hai vào `<dependencies>` rồi bấm Sync. `runtime` nghĩa là driver chỉ cần lúc chạy, code của bạn không gọi thẳng tới nó:
 
 ```xml file="pom.xml"
         <dependency>
@@ -74,9 +84,7 @@ docker compose up -d --wait
         </dependency>
 ```
 
-`runtime` nghĩa là chỉ cần lúc chạy: code của bạn không gọi thẳng tới driver.
-
-**Bước 4: chỉ đường tới database**, trong `application.properties`:
+Trong `application.properties`, ghi địa chỉ và tài khoản:
 
 ```properties file="src/main/resources/application.properties"
 # The same name, user and password as in compose.yaml.
@@ -85,7 +93,11 @@ spring.datasource.username=expenses
 spring.datasource.password=expenses
 ```
 
-**Bước 5: viết lại `ExpenseRepository`.** Tên hàm giữ nguyên.
+Mật khẩu đang nằm nguyên văn trong hai file và sẽ theo Git lên GitHub. Ở đây tạm chấp nhận, vì cổng chỉ mở cho máy bạn, dữ liệu là đồ thử, và mật khẩu này không dùng ở đâu khác. Với database thật thì đừng. Chặng 5 sẽ đưa nó ra khỏi code.
+
+## Viết lại ExpenseRepository
+
+Các hàm giữ nguyên tên, nên `ExpenseService` không phải sửa chữ nào:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 package com.example.expenses.expense;
@@ -134,31 +146,13 @@ public class ExpenseRepository {
 }
 ```
 
-- `:id` là chỗ trống, `.param("id", id)` điền giá trị.
-- `.query(Expense.class)` biến mỗi dòng thành một `Expense`, cột `spent_on` vào `spentOn`.
-- `returning` bảo PostgreSQL trả lại dòng vừa ghi, có cả `id` mới.
-- `"""` mở và đóng một chuỗi nhiều dòng.
+Dấu `"""` mở và đóng một chuỗi nhiều dòng. `.query(Expense.class)` biến mỗi dòng thành một `Expense`, cột `spent_on` vào `spentOn`. `returning` bảo PostgreSQL trả lại dòng vừa ghi, có cả `id` mới.
 
-Xoá `ExpensesApplicationTests.java` trong `src/test`. File tạo sẵn này bật cả app, nên từ bài sau nó đòi database.
+`:id` là chỗ trống, `.param("id", id)` điền giá trị vào. Câu SQL và giá trị được gửi riêng, nên ai ghi chú `'; drop table expense; --` thì PostgreSQL vẫn coi đó là chữ. Nối chuỗi bằng `+` thì đoạn ấy có thể thành lệnh thật. Lỗ hổng đó tên là SQL injection.
 
-**Bước 6: tạo bảng.** Mở `psql`, chương trình gõ SQL đi kèm PostgreSQL (không dùng Docker thì bỏ phần `docker compose exec db`, thêm `-h localhost`):
+Xoá `ExpensesApplicationTests.java` trong `src/test`. File tạo sẵn này bật cả app, và từ bài sau nó sẽ đòi database.
 
-```bash
-docker compose exec db psql -U expenses -d expenses
-```
-
-Lưu câu này vào `table.sql`, rồi dán vào `psql`. Máy đáp `CREATE TABLE`. Gõ `\q` để thoát.
-
-```sql file="table.sql"
-create table expense (
-    id       bigint generated always as identity primary key,
-    spent_on date         not null,
-    note     varchar(200) not null,
-    amount   bigint       not null check (amount > 0)
-);
-```
-
-## Bên trong máy
+## Mượn kết nối rồi trả
 
 ```mermaid
 flowchart LR
@@ -169,33 +163,23 @@ flowchart LR
     E -->|"các dòng"| C
 ```
 
-**Lúc khởi động**, Spring Boot thấy thư viện JDBC và ba dòng cấu hình, nên tạo bean `JdbcClient` và đưa cho repository.
+Mở một kết nối tới PostgreSQL khá tốn: đi qua mạng, kiểm tra mật khẩu, rồi PostgreSQL tạo riêng một tiến trình để phục vụ. Thư viện HikariCP mở sẵn một nhóm, mặc định tối đa 10, và mỗi câu SQL ở đây mượn một cái rồi trả. Nhóm đó gọi là connection pool.
 
-**Ở câu SQL đầu tiên**, thư viện HikariCP mở kết nối tới PostgreSQL. Việc này tốn công: qua mạng, kiểm tra mật khẩu, và PostgreSQL tạo riêng một tiến trình để phục vụ. Vì vậy HikariCP giữ sẵn một nhóm, mặc định tối đa 10, gọi là **connection pool**. Mỗi câu SQL ở đây mượn một cái rồi trả.
-
-**Câu SQL và giá trị đi riêng.** Ai đó ghi chú `'; drop table expense; --` thì PostgreSQL vẫn coi là chữ. Nối chuỗi bằng `+` thì đoạn đó có thể thành lệnh thật. Lỗ hổng ấy tên là **SQL injection**.
-
-### Mật khẩu đang nằm ở đâu
-
-Nguyên văn trong hai file, và sẽ theo Git lên GitHub cho ai xem được repo. Ở đây chấp nhận được vì cổng chỉ mở cho máy bạn, dữ liệu là đồ thử, và mật khẩu này không dùng nơi khác. Chương trình khác trên máy bạn vẫn vào được. Với database thật thì đừng: chặng 5 đưa mật khẩu ra khỏi code.
-
-## Chỗ hay sai
-
-**Quên bật database.** App vẫn khởi động, vì chưa ai cần kết nối. Request đầu tiên nhận 500, log ghi:
+Nó chỉ mở kết nối khi có câu SQL đầu tiên. Vì vậy quên bật database thì app vẫn khởi động, tới request đầu mới ra 500, và log ghi:
 
 ```text
 java.net.ConnectException: Connection refused
 ```
 
-**Sai mật khẩu.** Log ghi:
+Sai mật khẩu thì log ghi:
 
 ```text
 org.postgresql.util.PSQLException: FATAL: password authentication failed for user "expenses"
 ```
 
-So lại hai file. Sửa `compose.yaml` về sau không có tác dụng: PostgreSQL chỉ đọc mật khẩu ở đó khi tạo database lần đầu.
+So lại hai file. Sửa mật khẩu trong `compose.yaml` về sau không có tác dụng, vì PostgreSQL chỉ đọc nó khi tạo database lần đầu.
 
-**Cổng đã có người dùng.** Docker báo `port is already allocated` hoặc `address already in use`. Đổi thành `"127.0.0.1:5433:5432"`, và dùng `5433` trong `application.properties`.
+Còn nếu Docker báo `port is already allocated` hoặc `address already in use` thì cổng 5432 đã có chương trình khác giữ. Đổi thành `"127.0.0.1:5433:5432"`, và dùng `5433` trong `application.properties`.
 
 ## Tự làm
 

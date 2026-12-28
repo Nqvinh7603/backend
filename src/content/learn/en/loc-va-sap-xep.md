@@ -4,19 +4,13 @@ goal: Get exactly the rows you need, in the right order, with WHERE, ORDER BY an
 minutes: 15
 ---
 
-At the end of the month you want your three biggest expenses. Fetching the whole table and scanning it by eye works for 14 rows, not for 14,000. Loading everything into Java and filtering with a stream is wasteful too: 14,000 rows travel so that you can use three.
+December is nearly over and you want to know which three expenses ate the most money. With 14 rows you can see it by eye. With 14,000 you cannot. You could load everything into Java and filter with a stream, but then 14,000 rows travel so that you can use three.
 
-## In plain words
+It is better to say what you want in the query itself.
 
-Three parts go after `FROM`, each with one job:
+## The three biggest
 
-- `WHERE` keeps only the rows that meet a **condition**, like `filter` on a stream.
-- `ORDER BY` **sorts** them.
-- `LIMIT` takes only the **first few**.
-
-## Try it
-
-The three biggest expenses since 5 December:
+Counting from 5 December:
 
 ```sql run
 SELECT spent_on, note, amount
@@ -36,43 +30,25 @@ LIMIT 3;
 
 They are a wedding gift, the electricity bill and a weekend trip to the market.
 
-- Dates are written year-month-day, in single quotes. Text goes in single quotes too.
-- `DESC` means from high to low. Without it, the order is from low to high.
-- `amount DESC, id`: when two amounts are equal, the smaller `id` comes first. A column you sort by does not have to be in the `SELECT`.
+The new lines come after `FROM`. `WHERE` sets a condition and keeps the rows that meet it, like `filter` on a stream. `ORDER BY` sorts, from high to low when you write `DESC` and from low to high when you do not. `LIMIT 3` keeps the first three.
 
-You can compare with `=`, `<>` (not equal), `<`, `<=`, `>` and `>=`. There is only **one** equals sign, not `==` as in Java.
+The `id` after the comma is for ties: when two amounts are equal, the smaller `id` comes first. You can sort by a column even if it is not in the `SELECT`.
 
-To search text, use `LIKE`. The `%` sign stands for any run of characters, including none. Here is everything with coffee, "cà phê", in the note:
+Dates are written year-month-day, in single quotes. Comparisons look much like Java: `<`, `<=`, `>`, `>=`. Equality, though, is a single `=`, and "not equal" is `<>`.
 
-```sql run
-SELECT note, amount
-FROM expense
-WHERE note ILIKE '%cà phê%'
-ORDER BY id;
-```
-
-```output
-      note      | amount
-----------------+--------
- Cà phê sáng    |  35000
- Mua cà phê hạt | 180000
-```
-
-`LIKE` cares about upper and lower case; `ILIKE` does not. With `LIKE`, the row `Cà phê sáng` would be missing because of its capital `C`. `ILIKE` is not standard SQL, and many other databases do not know it.
-
-## Inside the machine
-
-You write `SELECT` first, but the meaning of a query follows another order:
+You write `SELECT` first, but the query is understood in another order:
 
 1. `FROM`: take the rows of the table.
 2. `WHERE`: test each row and keep it if the condition is true.
 3. `SELECT`: pick out the columns you asked for.
 4. `ORDER BY`: sort what is left.
-5. `LIMIT`: cut off everything after the first few.
+5. `LIMIT`: keep the first few.
 
-Since `LIMIT` comes last, it cuts after sorting. That is why you get the three **biggest** expenses and not just any three.
+`LIMIT` comes last, so it cuts after the sorting. That is how you get the three biggest expenses. If it cut first, you would get some three expenses.
 
-Without `ORDER BY`, no order is promised. Try it with the first expenses of the month. The `UPDATE` statement changes one row (from beef phở to chicken phở); you will learn it in the lesson on adding, changing and deleting:
+## Leaving ORDER BY out
+
+Run a query without `ORDER BY`, see the rows come out neatly by `id`, and it is tempting to think they always will. Change one row in the middle and ask again. The `UPDATE` below turns the beef phở into chicken phở; the lesson on adding, changing and deleting explains it properly:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -99,11 +75,45 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Expense number 3 jumped to the end. PostgreSQL did not sort anything; it returned rows in the order it met them on the pages. Changing a row writes a new version of it into free space, so its position moved. A bigger table, another machine or another route through the data can change the order as well. If you need an order, write `ORDER BY`.
+Expense number 3 jumped to the end. PostgreSQL never sorted anything. It reads the pages and returns rows as it meets them. When you change a row, the new version is written into free space, so the position moves. A growing table or a different route through the data changes the order too. If you need an order, write it down.
 
-## Common mistakes
+## Searching text
 
-**Mixing `AND` and `OR` without parentheses.** Each expense keeps the `id` of its category in the column `category_id`. You want food (category 1) or transport (category 2), from 100,000 đồng up:
+How much went on coffee this month? The notes are worded in all sorts of ways, so look for "cà phê" (coffee) anywhere in them:
+
+```sql run
+SELECT note, amount
+FROM expense
+WHERE note ILIKE '%cà phê%'
+ORDER BY id;
+```
+
+```output
+      note      | amount
+----------------+--------
+ Cà phê sáng    |  35000
+ Mua cà phê hạt | 180000
+```
+
+`%` stands for any run of characters, including none at all. `ILIKE` ignores upper and lower case. Its sibling `LIKE` does not, and with `LIKE` you would lose the row `Cà phê sáng` because of its capital `C`. `ILIKE` belongs to PostgreSQL and a few other databases, so do not count on it elsewhere.
+
+With Java habits, sooner or later you will put text in double quotes:
+
+```sql fails
+SELECT note, amount
+FROM expense
+WHERE note = "Tiền điện";
+```
+
+```output
+ERROR:  column "Tiền điện" does not exist
+```
+
+The message says there is no column `Tiền điện`. PostgreSQL went looking for a column, because in SQL double quotes wrap the names of columns and tables. Text always takes single quotes.
+
+## Two categories, one minimum
+
+Each expense keeps the number of its category in `category_id`: 1 is food and drink, 2 is transport. You want the expenses in these two, from 100,000 đồng up:
 
 ```sql run
 SELECT category_id, note, amount
@@ -124,7 +134,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-An expense of 35,000 still got in. `AND` is worked out before `OR`, just as multiplication comes before addition. The machine reads "category 1 at any price, or category 2 from 100,000". Add parentheses:
+A 35,000 coffee still got in. `AND` is worked out before `OR`, just as multiplication comes before addition, so the machine read "category 1 at any price, or category 2 from 100,000". A pair of parentheses says what you meant:
 
 ```sql run
 SELECT category_id, note, amount
@@ -142,19 +152,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-**Text in double quotes.** A habit from Java:
-
-```sql fails
-SELECT note, amount
-FROM expense
-WHERE note = "Tiền điện";
-```
-
-```output
-ERROR:  column "Tiền điện" does not exist
-```
-
-In SQL, double quotes wrap the **name** of a column or table. PostgreSQL looks for a column called `Tiền điện` and finds none. Text always takes single quotes.
+Whenever a condition has both `AND` and `OR`, write the parentheses, even where they are optional. The next reader will not have to remember which goes first.
 
 ## Your turn
 

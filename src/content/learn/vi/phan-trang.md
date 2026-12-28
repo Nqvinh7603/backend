@@ -4,25 +4,13 @@ goal: Trả danh sách theo từng trang, lọc theo tháng và nhóm, mà khôn
 minutes: 30
 ---
 
-Sau hai năm, sổ có 3.000 khoản chi. `GET /api/expenses` vẫn đọc hết 3.000 dòng, đổi thành JSON rồi gửi đi. Màn hình điện thoại chỉ hiện được mười dòng.
+Sau hai năm ghi đều, sổ có 3.000 khoản chi. `GET /api/expenses` vẫn đọc hết, đổi thành JSON rồi gửi đi, trong khi màn hình điện thoại hiện được mười dòng. Người mở app chỉ muốn xem mấy khoản gần nhất, hoặc cà phê tháng này hết bao nhiêu.
 
-## Nói dễ hiểu
+## Cắt danh sách thành trang
 
-**Phân trang** (pagination) là chỉ lấy một đoạn của danh sách. Người gọi nói hai số: trang thứ mấy và mỗi trang bao nhiêu dòng. Trang đầu là trang **0**, vì đó cũng là số trang phải bỏ qua.
+Người gọi sẽ nói hai số: trang thứ mấy, mỗi trang bao nhiêu dòng. Trang đầu là trang 0, vì đó cũng là số trang phải bỏ qua. Có 45 khoản, mỗi trang 20 thì trang 0 hiện dòng 1 đến 20, trang 1 bỏ qua 20 dòng rồi hiện 21 đến 40, trang 2 bỏ qua 40 dòng và chỉ còn 5. Số dòng bỏ qua gọi là offset.
 
-Với 45 khoản, mỗi trang 20:
-
-| Trang | Bỏ qua | Hiện dòng |
-| --- | --- | --- |
-| 0 | 0 | 1 đến 20 |
-| 1 | 20 | 21 đến 40 |
-| 2 | 40 | 41 đến 45 |
-
-Số dòng phải bỏ qua gọi là **offset**. Trang cuối thường không đầy.
-
-## Viết thử
-
-Trong `common`, tạo `PageResponse.java`. Nó là khuôn trả lời của mọi danh sách có trang:
+App còn cần biết có bao nhiêu trang để vẽ nút bấm. Tạo `PageResponse.java` trong `common`, làm khuôn trả lời cho mọi danh sách có trang:
 
 ```java file="src/main/java/com/example/expenses/common/PageResponse.java"
 package com.example.expenses.common;
@@ -38,9 +26,9 @@ public record PageResponse<T>(List<T> items, int page, int size, long totalItems
 }
 ```
 
-`Page` là kiểu của Spring Data (`org.springframework.data.domain.Page`): các dòng của trang, kèm tổng số dòng. Ta chép sang record của mình để hình dạng JSON không phụ thuộc vào thư viện.
+`Page` là kiểu của Spring Data (`org.springframework.data.domain.Page`), gồm các dòng của trang và tổng số dòng. Ta chép sang record của mình để hình dạng JSON không phụ thuộc vào thư viện.
 
-Trong `ExpenseRepository`, thay hàm tìm theo `minAmount` bằng:
+Lọc theo tháng và nhóm thì làm luôn trong cùng câu truy vấn. Trong `ExpenseRepository`, thay hàm tìm theo `minAmount` bằng:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseRepository.java"
 @EntityGraph(attributePaths = "category")
@@ -53,11 +41,9 @@ Trong `ExpenseRepository`, thay hàm tìm theo `minAmount` bằng:
 Page<Expense> search(LocalDate from, LocalDate to, Long categoryId, Pageable pageable);
 ```
 
-- `"""` mở và đóng một chuỗi nhiều dòng.
-- `:categoryId is null or …`: không gửi nhóm thì điều kiện luôn đúng, tức là lấy mọi nhóm.
-- `Pageable` mang số trang, cỡ trang và cách xếp. Spring Data tự gắn chúng vào câu SQL.
+Người gọi không gửi nhóm thì `:categoryId is null` đúng, tức là lấy mọi nhóm. `Pageable` mang số trang, cỡ trang và cách xếp, Spring Data tự gắn chúng vào câu SQL.
 
-`ExpenseService`:
+`ExpenseService` đổi tháng thành khoảng ngày. Tháng 12 là từ 01/12 tới trước 01/01, nên không phải nhớ tháng nào có 31 ngày:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
 // The id breaks ties: without it, two expenses of the same day may swap places between two pages.
@@ -78,9 +64,7 @@ public PageResponse<ExpenseResponse> list(YearMonth month, Long categoryId, int 
 }
 ```
 
-`a ? b : c` nghĩa là: `a` đúng thì lấy `b`, sai thì lấy `c`. Tháng 12 là từ 01/12 tới **trước** 01/01, nên không phải nhớ tháng nào có 31 ngày.
-
-`ExpenseController`:
+`ExpenseController` nhận bốn tham số, tham số nào cũng bỏ được. `required = false` thì thiếu là `null`:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
 @GetMapping
@@ -93,9 +77,7 @@ public PageResponse<ExpenseResponse> list(
 }
 ```
 
-`required = false`: thiếu tham số thì nhận `null`. `@Min` và `@Max`: Spring MVC kiểm tra số trước khi gọi hàm, sai thì trả 400.
-
-Lỗi ở tham số là một loại exception khác với lỗi ở body. Thêm vào `ApiExceptionHandler` để câu trả lời có cùng dạng:
+Thiếu `@Max(100)` thì ai đó gửi `size=1000000` là việc phân trang mất tác dụng. Spring MVC kiểm tra số trước khi gọi hàm, sai thì trả 400. Nhưng lỗi ở tham số là một loại exception khác với lỗi ở body, nên phải thêm một hàm vào `ApiExceptionHandler` để câu trả lời có cùng dạng. Một tham số có thể sai nhiều luật, `flatMap` nối các danh sách lỗi nhỏ thành một:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
 // A rule on a request parameter failed, for example @Max(100) int size.
@@ -111,30 +93,24 @@ protected ResponseEntity<Object> handleHandlerMethodValidationException(
 }
 ```
 
-Một tham số có thể sai nhiều luật. `flatMap` nối các danh sách lỗi nhỏ thành một.
+## Database làm gì với một trang
 
-## Bên trong máy
-
-Một request `?page=1&size=2` gửi đi **hai** câu SQL. Bản rút gọn:
+Request `?page=1&size=2` gửi đi hai câu SQL, đây là bản rút gọn:
 
 ```text
 select ... order by e1_0.spent_on desc,e1_0.id desc offset ? rows fetch first ? rows only
 select count(e1_0.id) from expense e1_0 where ...
 ```
 
-Câu đầu lấy các dòng của trang. `offset 2 rows fetch first 2 rows only` là cách viết chuẩn của `LIMIT 2 OFFSET 2`. Câu sau đếm tổng để tính số trang. Nếu trang vừa lấy đã cho biết tổng, như trang 0 chỉ có 3 dòng trên 20, Spring Data bỏ câu đếm.
+Câu đầu lấy các dòng của trang, viết theo kiểu chuẩn của `LIMIT 2 OFFSET 2`. Câu sau đếm tổng để tính số trang. Trang vừa lấy mà đã lộ ra tổng, như trang 0 chỉ có 3 dòng trên 20, thì Spring Data bỏ câu đếm.
 
-Database không nhảy thẳng tới dòng 40.001 được. Với `offset 40000`, nó vẫn lần lượt đi qua 40.000 dòng rồi bỏ đi, nên trang càng xa càng chậm.
+So với `findAll()` rồi `subList` trong Java, cách này đỡ kéo cả bảng qua mạng. Nhưng database không nhảy thẳng tới dòng 40.001 được. Với `offset 40000` nó vẫn đi qua 40.000 dòng rồi bỏ, nên trang càng xa càng chậm. Sổ chi tiêu thì còn lâu mới tới mức đó.
 
-Vì sao phải xếp thêm theo `id`? Ba khoản cùng ngày thì `ORDER BY spent_on` không nói khoản nào trước, và PostgreSQL được quyền trả thứ tự khác nhau ở hai lần hỏi. Một khoản có thể hiện ở cả hai trang, còn khoản khác không hiện ở đâu cả. `id` không trùng nên thứ tự luôn rõ ràng.
+## Một khoản hiện ở hai trang
 
-## Chỗ hay sai
+Trong service, thứ tự xếp có cả `id` chứ không chỉ `spentOn`. Bỏ `id` đi thì ba khoản cùng ngày không rõ khoản nào trước, và PostgreSQL được quyền trả thứ tự khác nhau ở hai lần hỏi. Một khoản có thể hiện ở cả hai trang, khoản khác không hiện ở đâu cả. `id` không trùng nên thứ tự luôn dứt khoát.
 
-**Đọc hết rồi mới cắt trong Java.** `findAll()` rồi `subList` cho kết quả đúng, nhưng cả bảng vẫn đi qua mạng và nằm trong bộ nhớ.
-
-**Không giới hạn `size`.** Thiếu `@Max(100)` thì ai đó gửi `size=1000000` là việc phân trang mất tác dụng.
-
-**Tưởng danh sách đứng yên.** Bạn đang xem trang 0 thì có khoản mới vào đầu danh sách. Mọi dòng lùi một chỗ, nên dòng cuối của trang 0 hiện lại ở đầu trang 1.
+Có một kiểu lặp mà `id` không chữa được. Bạn đang xem trang 0 thì có khoản mới vào đầu danh sách, mọi dòng lùi một chỗ, và dòng cuối của trang 0 hiện lại ở đầu trang 1.
 
 ## Tự làm
 

@@ -143,7 +143,7 @@ And since somebody may be waiting for your lock, never open a transaction and le
 
 ## Your turn
 
-1. Open any exercise in [SQL practice](https://steelreed.com/practice/sql/) and paste in the part above that creates the two wallets, with one extra line, `COMMIT;`, right after it. The page sends your whole script at once, and without that line the `ROLLBACK` in step 3 would remove the table too.
+1. Open any exercise in [SQL practice](https://steelreed.com/en/practice/sql/) and paste in the part above that creates the two wallets, with one extra line, `COMMIT;`, right after it. The page sends your whole script at once, and without that line the `ROLLBACK` in step 3 would remove the table too.
 2. Write a transaction that moves 100,000 đồng from the bank to cash, `COMMIT`, then `SELECT` both wallets.
 3. Change `COMMIT` to `ROLLBACK` and run it again.
 

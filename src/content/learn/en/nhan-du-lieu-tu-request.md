@@ -4,23 +4,13 @@ goal: Write an API that adds, shows and deletes expenses, and send requests to i
 minutes: 35
 ---
 
-`/hello` always gives the same sentence. The expense tracker API has to know which expense the caller wants, what amount to filter from, and which expense to save. Those three pieces sit in three different places of a request.
+`/hello` always says the same sentence. The expense tracker API has to listen to its callers: show me expense 1, give me only those from 20,000 đồng up, write down a bowl of pho.
 
-## In plain words
+Those three wishes sit in three different places of a request. The 1 is in the path, `/api/expenses/1`. The 20,000 is in the query, `?minAmount=20000`. The whole expense is in the body, written as JSON. Spring has a label for each place, and you put it on a parameter of your method.
 
-| Where the data is | Example | Used to | Label |
-| --- | --- | --- | --- |
-| Path | `/api/expenses/1` | Point to exactly one thing | `@PathVariable` |
-| Query | `?minAmount=20000` | Filter or sort, usually optional | `@RequestParam` |
-| Body | `{"note": "Pho bo", …}` | Send a whole expense | `@RequestBody` |
+## Four methods for four jobs
 
-You put the label on a parameter of your method. On every request Spring takes that part, converts it to the type you declared, and calls the method.
-
-## Try it
-
-Continue in the project `expenses`. Delete `HelloController`, then create the package `com.example.expenses.expense` with two classes.
-
-`Expense.java`:
+Continue in the project `expenses`. Delete `HelloController`, then create the package `com.example.expenses.expense` with two classes. The first is `Expense.java`:
 
 ```java
 package com.example.expenses.expense;
@@ -31,9 +21,9 @@ public record Expense(Long id, LocalDate spentOn, String note, long amount) {
 }
 ```
 
-`Long` is the object form of `long`, so it can be `null`. A new expense sent by a client has no id yet.
+`Long` is the object form of `long`, so it can be `null`: a new expense sent by a client has no id yet.
 
-`ExpenseController.java` (IntelliJ adds the `import` lines as you type. If one is missing, press `Alt + Enter`, or `Option + Enter` on macOS):
+The second is `ExpenseController.java`. IntelliJ adds the `import` lines as you type; if one is missing, press `Alt + Enter` (macOS: `Option + Enter`):
 
 ```java
 package com.example.expenses.expense;
@@ -79,12 +69,13 @@ public class ExpenseController {
 }
 ```
 
-- `@RequestMapping("/api/expenses")` is the shared beginning. The labels on the methods add to it.
-- `{id}` matches any text in that position. The name in braces has to equal the parameter name `id`.
-- `defaultValue = "0"`: when a request has no `minAmount`, use 0. Without this, a missing `minAmount` makes Spring answer 400.
-- `ConcurrentHashMap` and `AtomicLong` are a `Map` and a counter that many users can use at once. `incrementAndGet()` adds 1 and returns the new number.
+`@RequestMapping("/api/expenses")` is the shared beginning, and the labels on the methods add to it. `{id}` matches any text in that position, and the name in braces has to equal the parameter name `id`. When a request has no `minAmount`, `defaultValue` makes it 0; without that part, a missing `minAmount` is a 400.
 
-**Send requests.** The address bar of a browser can only send `GET`. Create a file `requests.http` in the root folder, next to `pom.xml`:
+For now the data lives in a `Map`. A plain `HashMap` will not do, because Tomcat handles many requests at once, each on its own thread, a line of work that runs alongside the others. Two threads writing to one `HashMap` can lose data. `ConcurrentHashMap` and `AtomicLong` are a `Map` and a counter that can take it. `incrementAndGet()` adds 1 and returns the new number.
+
+## Where to send a POST from
+
+The address bar of a browser can only send `GET`. Create a file `requests.http` in the root folder, next to `pom.xml`:
 
 ```http
 ### Add an expense
@@ -103,7 +94,7 @@ GET http://localhost:8080/api/expenses/1
 DELETE http://localhost:8080/api/expenses/1
 ```
 
-This is the HTTP layout you already know. `###` separates the requests. Start the application, then press the green triangle next to the first request:
+This is the HTTP layout you already know, with `###` between the requests. Start the application, then press the green triangle next to the first one:
 
 ```json
 {"id":1,"spentOn":"2026-12-20","note":"Pho bo","amount":45000}
@@ -111,13 +102,15 @@ This is the HTTP layout you already know. `###` separates the requests. Start th
 
 That triangle belongs to the Ultimate version of IntelliJ. Once your trial is over, open the same file in [VS Code](https://code.visualstudio.com), install the extension **REST Client** (free), and press **Send Request**.
 
-The second way is `curl`. Keep the JSON in a file `expense.json` in the root folder, because PowerShell has its own way with double quotes (on Windows type `curl.exe`):
+If you prefer the command line, use `curl` (Windows: `curl.exe`). Keep the JSON in a file `expense.json` in the root folder, because PowerShell has its own way with double quotes:
 
 ```bash
 curl -i http://localhost:8080/api/expenses -H "Content-Type: application/json" -d "@expense.json"
 ```
 
-## Inside the machine
+## Where the JSON becomes an Expense
+
+You sent text, and `create` received an object. Somebody in between did the conversion:
 
 ```mermaid
 flowchart LR
@@ -128,22 +121,13 @@ flowchart LR
     C -->|"cannot convert"| F["400"]
 ```
 
-For `POST /api/expenses`:
+DispatcherServlet looks for the Java method that matches both the HTTP method and the path. The right path with the wrong HTTP method gives 405. Having found it, it sees `@RequestBody` on the parameter and hands the body to Jackson. Jackson picks the values by field name, turns `"2026-12-20"` into a `LocalDate` and calls the constructor of `Expense`. Whatever object your method returns, Jackson writes it back out as JSON.
 
-1. DispatcherServlet finds the Java method that matches both the HTTP method and the path. The right path with the wrong HTTP method gives 405.
-2. It reads the label on each parameter. It sees `@RequestBody`, looks at `Content-Type`, and hands the body to Jackson.
-3. Jackson finds the values by field name, turns `"2026-12-20"` into a `LocalDate`, and calls the constructor of `Expense`.
-4. Your method runs with a Java object. It returns an object, and Jackson writes that object as JSON.
+All of this happens before your method runs, so if it fails, your method is never called. Two failures will come your way soon.
 
-Text in the URL has to be converted too: `"1"` becomes a `Long`. If that fails, Spring answers 400 and **your method never runs**.
+Forget `Content-Type` and Spring does not know how the body is written, so it answers 415. In `requests.http` that line goes right under the `POST` line, then an empty line, then the JSON.
 
-Tomcat handles many requests at once, each on its own **thread**: a line of work that runs alongside the others. They all share one controller object. Two threads writing to a plain `HashMap` can lose data, which is why the code above uses `ConcurrentHashMap`.
-
-## Common mistakes
-
-**Forgetting `Content-Type`.** Spring does not know how the body is written, so it answers 415. In `requests.http` that line goes right under the `POST` line, and an empty line comes before the JSON.
-
-**Getting a 400 and not knowing why.** The response is short; the reason is in the application's log. Leave out `amount` and you will see:
+Leave out `amount` and you get a 400 that does not say why. The reason is in the application's log:
 
 ```text
 JSON parse error: Cannot map `null` into type `long`

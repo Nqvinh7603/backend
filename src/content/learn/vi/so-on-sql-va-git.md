@@ -5,7 +5,7 @@ minutes: 12
 kind: sheet
 ---
 
-Hai công cụ này theo bạn mỗi ngày đi làm. SQL giữ dữ liệu, Git giữ lịch sử code. Che cột phải, tự nói ra, chỗ nào vướng thì mở đúng bài đó.
+Che cột bên phải, nhìn cột bên trái rồi tự nói thành lời. Dòng nào nói trôi thì bỏ qua, dòng nào vướng thì mở đúng bài đó đọc lại. Cả tờ này mất chừng mười phút.
 
 ## SQL, mỗi thứ một câu
 
@@ -18,11 +18,11 @@ Hai công cụ này theo bạn mỗi ngày đi làm. SQL giữ dữ liệu, Git 
 | [JOIN](https://steelreed.com/learn/noi-bang-join/) | Ghép dòng của hai bảng theo một điều kiện. |
 | [LEFT JOIN](https://steelreed.com/learn/left-join-va-null/) | Giữ mọi dòng bên trái, chỗ không có cặp thì điền NULL. |
 | [GROUP BY](https://steelreed.com/learn/gom-nhom-group-by/) | Xếp dòng thành từng chồng, mỗi chồng ra một dòng kết quả. |
-| [Khoá chính, khoá ngoại](https://steelreed.com/learn/thiet-ke-bang/) | Khoá chính nhận ra một dòng. Khoá ngoại chỉ sang dòng ở bảng khác, và phải có thật. |
+| [Khoá chính, khoá ngoại](https://steelreed.com/learn/thiet-ke-bang/) | Khoá chính nhận ra một dòng. Khoá ngoại trỏ tới một dòng có thật ở bảng khác. |
 | [Index](https://steelreed.com/learn/index/) | Phần tra từ ở cuối sách: tìm nhanh hơn, đổi lại ghi chậm hơn một chút. |
 | [Transaction](https://steelreed.com/learn/transaction/) | Nhiều câu lệnh thành một việc: xong hết, hoặc coi như chưa làm gì. |
 
-Câu này dùng gần hết các thứ ở trên. Nó hỏi: tháng 12, mỗi nhóm chi bao nhiêu, kể cả nhóm chưa chi đồng nào?
+Tháng 12, mỗi nhóm chi hết bao nhiêu, kể cả nhóm chưa chi đồng nào? Trả lời câu này cần gần hết những thứ trong bảng:
 
 ```sql run
 SELECT c.name, COALESCE(SUM(e.amount), 0) AS total
@@ -45,7 +45,7 @@ ORDER BY total DESC;
  Sức khoẻ |       0
 ```
 
-Điều kiện về ngày nằm ở `ON`, không nằm ở `WHERE`. Đưa xuống `WHERE` thì nhóm chưa chi gì có ngày là NULL, bị loại, và `LEFT JOIN` mất tác dụng.
+Để ý điều kiện về ngày nằm ở `ON`. Đưa nó xuống `WHERE` thì nhóm chưa chi gì có ngày là NULL nên bị loại, và `LEFT JOIN` thành vô ích.
 
 ## Git, mỗi việc một lệnh
 
@@ -67,12 +67,12 @@ ORDER BY total DESC;
 | `note = NULL` | Không ra dòng nào | `note IS NULL` |
 | Chọn cột không nằm trong `GROUP BY` | PostgreSQL từ chối | Đưa cột vào `GROUP BY`, hoặc gộp nó |
 | Commit file chứa mật khẩu, rồi xoá ở commit sau | Mật khẩu vẫn còn trong lịch sử | Đổi mật khẩu ngay, thêm file vào `.gitignore` |
-| Sửa thẳng trên `main` | Khó tách việc đang dở với việc đã xong | Mỗi việc một nhánh |
+| Sửa thẳng trên `main` || Việc dở dang lẫn với việc đã xong || Mỗi việc một nhánh |
 
 ## Tự hỏi mình
 
 ::::deep[Vì sao tách nhóm chi ra bảng riêng, không ghi thẳng tên nhóm vào từng khoản chi?]
-Tên nhóm nằm một chỗ nên đổi tên chỉ sửa một dòng. Ghi lặp lại thì sẽ có lúc chỗ này "Ăn uống", chỗ kia "ăn uống", và tổng bị tách đôi.
+Tên nằm một chỗ thì đổi tên chỉ sửa một dòng. Ghi lặp lại thì sớm muộn cũng có chỗ "Ăn uống", chỗ "ăn uống", và tổng bị tách đôi.
 ::::
 
 ::::deep[Đã có index mà PostgreSQL vẫn đọc cả bảng. Có phải lỗi không?]
@@ -97,4 +97,4 @@ Lấy commit mới từ remote về, rồi gộp vào nhánh bạn đang đứng
 
 ## Đi tiếp khi nào
 
-Bạn viết được câu "tổng chi mỗi nhóm trong một tháng" mà không nhìn bài, và dự án Sổ chi tiêu của bạn đã nằm trên GitHub. Chặng sau ghép hai thứ lại: code Java của bạn sẽ tự nói chuyện với PostgreSQL, qua một địa chỉ web.
+Khi bạn viết được câu "tổng chi mỗi nhóm trong một tháng" mà không nhìn bài, và Sổ chi tiêu của bạn đã nằm trên GitHub. Lúc này nó vẫn đang lưu ra file. Ở chặng sau, code Java của bạn sẽ tự nói chuyện với PostgreSQL, và người khác gọi được nó qua một địa chỉ web.

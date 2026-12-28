@@ -4,21 +4,28 @@ goal: See why data needs a program of its own to look after it, and read that da
 minutes: 14
 ---
 
-Your expense tracker saves to a file. With one user that is fine. Now two people open the app: both read the file, each adds a line and writes the whole file back, and whoever saves last wipes out the other's line. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you may be left with half a file.
+Lan and An share a flat, so they keep their spending in one expense tracker file. One evening both open the app at almost the same time. Lan's app reads the file, and so does An's. Lan adds the rice and saves. A few seconds later An adds the water bill and saves too. An's save overwrites the whole file, and the rice is gone.
 
-## In plain words
+Keep using that file and two more problems turn up. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you may be left with half of it.
 
-A **database** is an organised store of data, looked after by a program of its own. The one you will learn is **PostgreSQL**. Your code no longer opens the file; it sends requests to that program.
+## Put one program in charge of the data
 
-Think of a library where only the librarian may enter the stacks. You hand a request slip across the desk. The likeness is in two things: everyone goes through one desk, so nobody messes up anybody else's work, and the librarian knows faster ways to find a book than walking along every shelf.
+The way out is to stop apps from opening the file themselves. You hand the data to a separate program, and anybody who needs something sends it a request. An organised store of data like this is called a database, and the program you will learn to work with is PostgreSQL.
 
-The slip is written in **SQL**. You say **what you want**. How to get it is PostgreSQL's job.
+```mermaid
+flowchart LR
+    A["App on An's computer"] -->|"SQL"| P["PostgreSQL"]
+    B["App on Bình's computer"] -->|"SQL"| P
+    P -->|"reads, writes"| D[("Files on disk")]
+```
 
-Data lives in **tables**. The table `expense` is rather like a `List<Expense>` in Java: each **row** is one expense, each **column** is one piece of information, such as the date, the note or the amount.
+It works like a librarian. You may not walk into the stacks; you hand a slip across the desk. Because every slip crosses the same desk, nobody messes up anybody else's work, and the librarian knows faster ways to find a book than walking along every shelf.
 
-## Try it
+Underneath, PostgreSQL still keeps everything in files on disk. The difference is that it alone may touch them. Lan and An each send a request to add one row, it adds both, and nobody overwrites anybody. It can deal with slow searches and power cuts as well. You will see how in the lessons on indexes and transactions.
 
-The sample expense tracker has two tables: `category` and `expense`. Start with the small one:
+## Ask it with SELECT
+
+The slips are written in a language of their own, SQL. The sample expense tracker has a table of spending categories named `category`. Here is all of it:
 
 ```sql run
 SELECT * FROM category;
@@ -34,9 +41,11 @@ SELECT * FROM category;
   5 | Sức khoẻ
 ```
 
-The data is in Vietnamese. The five categories are food and drink, transport, housing, entertainment and health. Amounts are in đồng.
+The sample data is in Vietnamese: the five categories are food and drink, transport, housing, entertainment and health.
 
-The `expense` table has more columns, so ask only for the two you want to see:
+Data lives in tables like this one. Each row is one category, and each column is one piece of information about it. `*` means every column, `FROM` says which table to read, and `;` ends the statement.
+
+The second table, `expense`, holds the expenses, with amounts in đồng. You can picture it as a `List<Expense>` in Java. It has more columns, so this time ask for just two, separated by a comma:
 
 ```sql run
 SELECT note AS item, amount
@@ -62,40 +71,11 @@ FROM expense;
  Quà Giáng sinh      |  150000
 ```
 
-| Part | Meaning |
-| --- | --- |
-| `SELECT note, amount` | The columns you want, separated by commas. `*` means every column. |
-| `FROM expense` | The table to read. |
-| `AS item` | The name shown in the result. The column in the table keeps its name. |
-| `;` | The end of a statement. |
+`AS item` changes the name shown in the result; the column in the table is still called `note`. One row has nothing under `item`, because nobody wrote a note for that 45,000 đồng.
 
-`SELECT` works in upper or lower case. Writing keywords in capitals is a habit that makes queries easier to read. One row has nothing under `item`: that expense has no note.
+`SELECT` works in capitals or lower case. People tend to use capitals so that SQL's own words stand apart from the names of tables and columns.
 
-You do not have to install anything yet. The [SQL practice](https://steelreed.com/practice/sql/) page runs PostgreSQL right in your browser. The database there belongs to a shop, with tables such as `products` and `orders`. It has no `expense` table.
-
-## Inside the machine
-
-PostgreSQL is a program that keeps running and waits for SQL to arrive. It still keeps the data in files on disk, but it is the only one allowed to touch those files.
-
-```mermaid
-flowchart LR
-    A["App on An's computer"] -->|"SQL"| P["PostgreSQL"]
-    B["App on Bình's computer"] -->|"SQL"| P
-    P -->|"reads, writes"| D[("Files on disk")]
-```
-
-When a `SELECT` arrives, it does four things:
-
-1. Checks that the syntax is right and that the table and columns exist.
-2. Picks a route: read the whole table, or look things up in a ready-made index.
-3. Reads the data. A table is split into **pages** of 8 KB, and a read always fetches a whole page. Pages in frequent use stay in memory to save another trip to the disk.
-4. Sends the resulting rows back.
-
-Because every request goes through one place, the three problems from the start can be solved. When two people add expenses, each adds **one row**, and nobody overwrites the whole file. Fast searching comes from an index, which has its own lesson. A power cut is handled by a log, which you will meet in the Transactions lesson.
-
-## Common mistakes
-
-**A misspelled column.**
+The column is called `note`. Type an extra `s`:
 
 ```sql fails
 SELECT notes, amount
@@ -107,9 +87,9 @@ ERROR:  column "notes" does not exist
 HINT:  Perhaps you meant to reference the column "expense.note".
 ```
 
-PostgreSQL stopped at step 1 and has not read a single row. The `HINT` line guesses the name you meant, so read the message to the end.
+The `ERROR` line says there is no such column, and the `HINT` line even guesses the one you meant. Read messages to the last line.
 
-**A column name in single quotes.** This runs, but the result is odd:
+The next mistake is harder to spot, because the machine says nothing:
 
 ```sql run
 SELECT 'name' AS category_name
@@ -126,11 +106,24 @@ FROM category;
  name
 ```
 
-In SQL, anything in single quotes is **a piece of text**, like `"name"` in Java. You asked for that text once per row of the table, and you got it. Write column names bare: `SELECT name`.
+In SQL, anything in single quotes is a piece of text, like `"name"` in Java. You asked for that text once per row, the table has five rows, so you got it five times. Column names are written bare: `SELECT name`.
+
+## From the query to the rows
+
+Notice that you only said what you wanted. You never said where to look or in what order to read. PostgreSQL works that out. When a `SELECT` arrives, it goes through these steps:
+
+1. Check that the syntax is right and that the table and columns exist. `notes` was stopped here, before a single row was read.
+2. Pick a route: read the whole table, or look things up in a ready-made index.
+3. Read the data. A table is split into pages of 8 KB, and a read always fetches a whole page. Pages in frequent use stay in memory to save another trip to the disk.
+4. Send the resulting rows back.
+
+Then it waits for the next query. Unlike the programs you have written so far, it does not finish and exit.
 
 ## Your turn
 
-Get the name and price of every product in the shop. You will need to rename one column with `AS`.
+You do not have to install anything yet. The [SQL practice](https://steelreed.com/en/practice/sql/) page runs PostgreSQL right in your browser, with the database of a shop: it has tables such as `products` and `orders`, and no `expense`.
+
+First exercise: get the name and price of every product, renaming one column with `AS`.
 
 ## Check yourself
 

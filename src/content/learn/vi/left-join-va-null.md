@@ -4,17 +4,11 @@ goal: Giữ lại những dòng không có cặp, và lọc đúng những ô c�
 minutes: 16
 ---
 
-Bài trước, khoản "Mừng cưới" 500.000 đồng biến mất khỏi kết quả vì chưa được xếp nhóm. Cộng tiền từ câu đó, bạn sẽ thấy tháng này mình tiêu ít hơn thật. Không có lỗi nào hiện ra để báo cho bạn biết.
+Bài trước, khoản "Mừng cưới" 500.000 đồng rơi khỏi kết quả vì chưa được xếp nhóm. Nếu cộng tiền từ câu đó, bạn sẽ tưởng tháng này mình tiêu ít hơn nửa triệu. Máy không báo lỗi gì, vì `JOIN` vẫn làm đúng việc của nó.
 
-## Nói dễ hiểu
+## Giữ đủ dòng bên trái
 
-Ô trống trong bảng mang tên **NULL**, nghĩa là **không biết** hoặc **không có**. NULL không phải số 0, cũng không phải chuỗi rỗng. Ghi chú NULL là "không ai ghi gì".
-
-`LEFT JOIN` giống `JOIN`, thêm một lời hứa: **mọi dòng của bảng bên trái đều có mặt**. Dòng nào không tìm được cặp thì các cột của bảng bên phải được điền NULL.
-
-Giống điểm danh theo danh sách lớp: bạn vắng mặt vẫn có tên trên giấy, chỉ là ô bên cạnh để trống.
-
-## Viết thử
+Thêm một chữ `LEFT`:
 
 ```sql run
 SELECT e.note, c.name AS category,
@@ -34,55 +28,13 @@ ORDER BY e.spent_on;
  Gửi xe tháng 12 | Đi lại   | Đi lại
 ```
 
-"Mừng cưới" đã trở lại. `COALESCE(a, b)` lấy giá trị đầu tiên không NULL, nên hợp để thay ô trống bằng một chữ dễ đọc.
+`LEFT JOIN` hứa thêm một điều: mọi dòng của bảng đứng bên trái, ở đây là `expense`, đều có mặt. Dòng nào không tìm được cặp thì các cột lấy từ bảng bên phải để trống. Giống điểm danh theo danh sách lớp, ai vắng vẫn còn tên trên giấy.
 
-Đổi bảng đứng bên trái thì câu hỏi cũng đổi. Nhóm nào chưa có khoản chi nào?
+Ô trống đó có tên là NULL. Cột `label` cho người xem một chữ dễ đọc hơn nhờ `COALESCE(a, b)`, nó lấy giá trị đầu tiên không NULL.
 
-```sql run
-SELECT c.name
-FROM category c
-LEFT JOIN expense e ON e.category_id = c.id
-WHERE e.id IS NULL;
-```
+## Ô trống nghĩa là không biết
 
-```output
-   name
-----------
- Sức khoẻ
-```
-
-`e.id` là khoá chính nên khoản chi có thật không bao giờ trống ở cột này. Nó trống chỉ khi `LEFT JOIN` không ghép được gì.
-
-## Bên trong máy
-
-NULL là "không biết", nên so với nó cũng ra "không biết":
-
-```sql run
-SELECT 1 = 1 AS a,
-       1 = NULL AS b,
-       NULL = NULL AS c,
-       NULL IS NULL AS d,
-       100 + NULL AS e;
-```
-
-```output
- a | b | c | d | e
----+---+---+---+---
- t |   |   | t |
-```
-
-`t` là đúng (true), ô trống là NULL. Hai người đều không rõ tuổi thì có bằng tuổi nhau không? Không ai trả lời được, nên `NULL = NULL` không phải là đúng. Cộng 100 với một số không biết cũng ra không biết. Muốn hỏi "ô này có trống không", SQL có phép riêng: `IS NULL` và `IS NOT NULL`.
-
-`WHERE` chỉ giữ dòng có điều kiện **đúng**. "Sai" bị bỏ, "không biết" cũng bị bỏ. Đó là lý do nhiều dòng biến mất mà không có lỗi.
-
-Kết quả của câu có `LEFT JOIN` được tính như theo hai bước, và thứ tự này quan trọng:
-
-1. Với mỗi dòng bên trái, tìm các dòng bên phải làm `ON` đúng. Không có dòng nào thì điền NULL.
-2. **Sau đó** `WHERE` mới lọc trên các dòng đã ghép.
-
-## Chỗ hay sai
-
-**Viết `= NULL`.** Tìm khoản chi chưa xếp nhóm:
+Giờ tìm mọi khoản chưa xếp nhóm. Câu đầu là cách ai cũng viết lần đầu, câu sau mới đúng:
 
 ```sql run
 SELECT id, note FROM expense WHERE category_id = NULL;
@@ -99,9 +51,48 @@ SELECT id, note FROM expense WHERE category_id IS NULL ORDER BY id;
  14 | Quà Giáng sinh
 ```
 
-Câu đầu ra 0 dòng: điều kiện luôn là "không biết". Phép khác cũng vậy: `category_id <> 1` bỏ luôn hai khoản chưa xếp nhóm. Muốn giữ chúng thì thêm `OR category_id IS NULL`.
+Câu đầu không ra dòng nào. NULL nghĩa là không biết, hoặc không có. Nó khác số 0, cũng khác chuỗi rỗng. So một thứ với "không biết" thì câu trả lời cũng là không biết:
 
-**Lọc bảng bên phải trong `WHERE`.** Bạn muốn xem đủ các nhóm, kèm khoản chi của ngày 5/12 nếu có:
+```sql run
+SELECT 1 = 1 AS a,
+       1 = NULL AS b,
+       NULL = NULL AS c,
+       NULL IS NULL AS d,
+       100 + NULL AS e;
+```
+
+```output
+ a | b | c | d | e
+---+---+---+---+---
+ t |   |   | t |
+```
+
+`t` là đúng, ô trống là NULL. Bạn không rõ tuổi của hai người lạ, hỏi họ có bằng tuổi nhau không thì đành chịu, nên `NULL = NULL` cũng không ra đúng. 100 cộng với một số không biết thì vẫn không biết. Vì vậy SQL có phép riêng để hỏi ô trống: `IS NULL` và `IS NOT NULL`.
+
+`WHERE` chỉ giữ dòng có điều kiện đúng. Sai thì bỏ, không biết cũng bỏ. Nhớ điều này khi viết `category_id <> 1`: hai khoản chưa xếp nhóm cũng biến mất, muốn giữ phải thêm `OR category_id IS NULL`.
+
+## Nhóm nào chưa tiêu đồng nào
+
+Đổi bảng đứng bên trái thì câu hỏi cũng đổi. Đặt `category` bên trái, mọi nhóm đều có mặt, rồi chỉ giữ những nhóm không ghép được khoản chi nào:
+
+```sql run
+SELECT c.name
+FROM category c
+LEFT JOIN expense e ON e.category_id = c.id
+WHERE e.id IS NULL;
+```
+
+```output
+   name
+----------
+ Sức khoẻ
+```
+
+Câu này kiểm tra cột `e.id` vì nó là khoá chính, khoản chi có thật không bao giờ trống ở đây. Nó trống thì chỉ có một lý do là không ghép được gì.
+
+## Điều kiện đặt nhầm chỗ
+
+Lan muốn xem đủ năm nhóm, nhóm nào có khoản chi ngày 5/12 thì ghi kèm:
 
 ```sql run
 SELECT c.name, e.note
@@ -118,7 +109,9 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
 ```
 
-Chỉ còn hai nhóm. Nhóm "Sức khoẻ" được giữ ở bước 1 với `e.spent_on` là NULL, rồi bị `WHERE` bỏ ở bước 2. `LEFT JOIN` coi như thành `JOIN` thường. Đưa điều kiện vào `ON` để nó tham gia lúc ghép:
+Chỉ còn hai nhóm, dù đã viết `LEFT JOIN`. Máy tính câu này như theo hai bước. Bước một ghép: nhóm "Sức khoẻ" không có cặp nên được giữ lại, với `e.spent_on` là NULL. Bước hai mới tới `WHERE`, hỏi NULL có bằng ngày 5/12 không, câu trả lời là không biết, và nhóm này bị bỏ. Nhóm "Đi lại" và "Nhà ở" chỉ ghép được với khoản của ngày khác, nên cũng bị bỏ.
+
+Điều kiện này cần có mặt ngay lúc ghép, nên nó thuộc về `ON`:
 
 ```sql run
 SELECT c.name, e.note
@@ -137,6 +130,8 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
  Sức khoẻ |
 ```
+
+Đủ năm nhóm. Khi một câu `LEFT JOIN` ra ít dòng hơn bạn nghĩ, hãy tìm trong `WHERE` xem có cột nào của bảng bên phải không.
 
 ## Tự làm
 

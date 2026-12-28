@@ -4,17 +4,11 @@ goal: Understand why an index makes searches fast, read EXPLAIN, and know what a
 minutes: 17
 ---
 
-With 14 expenses, every `SELECT` finishes at once. When the table has 100,000 rows, finding one transfer code means reading all 100,000 to get one. Nothing in the SQL is wrong. The machine just has no idea where that row is.
+Lan texts An: "What was that transfer, CK 77777?" With 14 expenses, any `SELECT` finishes at once. But suppose the shared book has grown past 100,000 rows. How does the machine find one of them?
 
-## In plain words
+## See which route it takes
 
-An **index** is a separate structure next to the table. It holds the values of a column **in sorted order**, each with the location of its row.
-
-It is like the index at the back of a book. Words are in alphabetical order with page numbers beside them, so you do not have to read the whole book. The cost is alike too: add material to the book and its index has to be updated.
-
-## Try it
-
-Add 100,000 made-up bank transfers. `generate_series(1, 100000)` produces the numbers from 1 to 100,000, and `||` joins text the way `+` does in Java. Here `INSERT` takes its rows from a `SELECT` instead of `VALUES`:
+Make up some data to try it on. `generate_series(1, 100000)` produces the numbers from 1 to 100,000, `||` joins text the way `+` does in Java, and this `INSERT` takes its rows from a `SELECT` instead of `VALUES`:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -31,7 +25,7 @@ ANALYZE
 
 `ANALYZE` lets PostgreSQL take a fresh look at how big the table is. Normally it does this by itself after a while.
 
-Put `EXPLAIN` in front of a query to ask **which route** the machine takes. `ANALYZE` inside the parentheses means really run it and count. The other four options hide details you do not need yet:
+Putting `EXPLAIN` in front of a query asks which route the machine takes. `ANALYZE` inside the parentheses means really run it and count; the other four options hide details you do not need yet:
 
 ```sql run
 EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, BUFFERS OFF)
@@ -46,7 +40,9 @@ SELECT note, amount FROM expense WHERE note = 'CK 77777';
    Rows Removed by Filter: 100013
 ```
 
-`Seq Scan` means reading the table from start to finish. It looked at 100,013 rows and threw them away to get one (`rows=1.00`). `::text` only spells out that the value is text. Now create an index and ask again:
+`Seq Scan` means reading the table from start to finish. The machine looked at 100,013 rows and threw them away to get one (`rows=1.00`). `::text` only spells out that the value is text.
+
+Nothing in the SQL is wrong. The machine just has no idea where that row is. A thick book solves this with an index at the back: words in alphabetical order, page numbers beside them. A database index does the same for a column. It is a separate structure next to the table, holding the values in sorted order, each with the location of its row. Create one for `note` and ask the same question again:
 
 ```sql run
 CREATE INDEX expense_note_idx ON expense (note);
@@ -64,11 +60,11 @@ CREATE INDEX
    Index Searches: 1
 ```
 
-`Index Scan` means looking in the index and going straight to the row. Not one letter of the `SELECT` changed. When we ran these two, the first read 834 pages of 8 KB and the second read 4.
+`Index Scan` means looking in the index and going straight to the row. When we ran these two, the first read 834 pages of 8 KB and the second read 4.
 
-## Inside the machine
+## Which four pages
 
-PostgreSQL's default index is a **B-tree**: a tree of 8 KB pages, each holding many sorted values.
+PostgreSQL's default index is a tree called a B-tree. Each node is an 8 KB page holding many sorted values:
 
 ```mermaid
 flowchart TD
@@ -79,11 +75,13 @@ flowchart TD
     L --> T["Open that one page of the table, take the row"]
 ```
 
-Because the values are sorted, a few comparisons inside one page show which branch to follow, and the rest need not be read. A middle page leads to hundreds of pages below it, so the tree stays very low. For the 100,000 rows above, it takes 3 index pages and then 1 page of the table. A table a hundred times bigger usually needs at most one more level.
+The machine opens the root page, makes a few comparisons, and knows which branch to follow; the others are never read. A middle page leads to hundreds of pages below it, so the tree stays very low: three index pages to reach the leaf, then one page of the table for the row itself. A table a hundred times bigger usually needs at most one more level.
 
-Unlike a `HashMap`, a B-tree keeps things in order. That lets it find ranges as well, such as `amount >= 100000`, and can save `ORDER BY` from sorting.
+This tree keeps things in order, which a `HashMap` does not. So it can find a range such as `amount >= 100000`, and it often saves `ORDER BY` from sorting.
 
-Having an index does not mean it gets used. `category.id` is a primary key, so it already has one:
+## An index the machine ignores
+
+Sooner or later you will create an index, look at `EXPLAIN` and still see `Seq Scan`. One reason is a tiny table. `category.id` is a primary key, so it already has an index:
 
 ```sql run
 ANALYZE category;
@@ -100,11 +98,9 @@ ANALYZE
    Filter: (id = 3)
 ```
 
-PostgreSQL still reads the whole table, and that is the right choice. Five categories fit in a single page. Going through the index would mean opening at least one index page and then that same table page anyway.
+Five categories fit in a single page. Going through the index would mean opening an index page and then that same table page anyway, so reading straight through is the right choice.
 
-## Common mistakes
-
-**Wrapping the column in a function.**
+The other reason is how the query is written:
 
 ```sql run
 EXPLAIN (COSTS OFF)
@@ -118,15 +114,15 @@ SELECT note, amount FROM expense WHERE lower(note) = 'ck 77777';
    Filter: (lower(note) = 'ck 77777'::text)
 ```
 
-The index is sorted by `note`, not by `lower(note)` (the text in lower case), so it cannot be searched that way. If you need such searches, index the whole expression: `CREATE INDEX ON expense (lower(note))`. `LIKE '%777'` has the same problem: without the first letters there is no place to start looking.
+`lower(note)` is the text in lower case, but the index is sorted by `note`, so it cannot be searched that way. `LIKE '%777'` gets stuck too: a book index is sorted by first letter, and you know only the last ones. If you often search in lower case, index the whole expression: `CREATE INDEX ON expense (lower(note))`.
 
-**Indexing every column.** Each index is a sorted copy that has to be kept correct. Adding an expense to a table with five indexes means writing in six places. The `note` index above also takes 376 pages, almost half the size of the table. Start from a query that is slow, read its `EXPLAIN`, then index the column it filters on.
+If it is that fast, why not index every column? Because each index is a copy that has to be kept correct. Adding an expense to a table with five indexes means writing in six places. The `note` index above alone takes 376 pages, almost half the size of the table. Start from a query that is slow, read its `EXPLAIN`, then index the column it filters on.
 
-`PRIMARY KEY` and `UNIQUE` come with an index. A foreign key does **not**: a column such as `category_id` usually needs one added by you.
+`PRIMARY KEY` and `UNIQUE` come with an index. A foreign key such as `category_id` does not, and you usually have to add one yourself.
 
 ## Your turn
 
-1. Open any exercise in [SQL practice](https://steelreed.com/practice/sql/). Each run starts with a new database, so write steps 2 and 3 as one script before you press Run.
+1. Open any exercise in [SQL practice](https://steelreed.com/en/practice/sql/). Each run starts with a new database, so write steps 2 and 3 as one script before you press Run.
 2. Create a table `transfer` with an identity `id` and a `text` column `code`, then add 20,000 rows with `generate_series`.
 3. Below that, write `ANALYZE transfer;` and `EXPLAIN (COSTS OFF)` for a query that searches by `code`.
 4. Put a `CREATE INDEX` before the `EXPLAIN` and run the whole script again.

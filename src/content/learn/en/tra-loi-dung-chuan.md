@@ -4,11 +4,11 @@ goal: Give each situation the right status code, and every error the same shape.
 minutes: 35
 ---
 
-Right now the API makes life hard for its callers. Ask for expense 99, which does not exist, and you get `200` with nothing in it. Send a date in 2099 and you get `500`, as if the server were broken. Send a negative amount and you get `400` with no hint about which field is wrong.
+A friend is writing a phone app that calls your API and reports three things. Asking for expense 99 gives `200` with nothing inside, so the app thinks all is well and breaks a moment later. A date in 2099, typed by mistake, gives `500`, so they sit and wait for you to fix the server. A negative amount gives `400`, with no hint about which field to mark red.
 
-## In plain words
+An app is a program and cannot guess. It reads the status code first and the body second, so both have to tell the truth.
 
-The caller of an API is a program. It reads the **status code** first to learn what happened, and only then the body. So both have to be right, and always in the same style.
+## One code for each situation
 
 | Situation | Status |
 | --- | --- |
@@ -19,13 +19,11 @@ The caller of an API is a program. It reads the **status code** first to learn w
 | No such thing | `404 Not Found` |
 | The server's own fault | `500 Internal Server Error` |
 
-The body of an error has a standard too (RFC 9457): JSON with `status`, `title` and `detail`. Spring has a class for it, called **`ProblemDetail`**.
+The body of an error has a standard too (RFC 9457): JSON with `status`, `title` and `detail`. Spring has a class for it, called `ProblemDetail`.
 
-## Try it
+## The service speaks up, another class replies
 
-The main idea: the service only **throws an exception** that says what happened. One single class turns exceptions into HTTP responses.
-
-**Step 1.** In the package `common`, create three files:
+The service does not know HTTP, so all it does is throw an exception that says what happened. Create three files in the package `common`:
 
 ```java file="src/main/java/com/example/expenses/common/NotFoundException.java"
 package com.example.expenses.common;
@@ -64,7 +62,7 @@ public record FieldMessage(String field, String message) {
 }
 ```
 
-**Step 2.** Also in `common`, create `ApiExceptionHandler`. For `Logger`, pick the suggestion from `org.slf4j`.
+Then one single class turns exceptions into responses. For `Logger`, pick the suggestion from `org.slf4j`:
 
 ```java file="src/main/java/com/example/expenses/common/ApiExceptionHandler.java"
 package com.example.expenses.common;
@@ -113,12 +111,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
-- `@RestControllerAdvice`: at startup, Spring creates this object and remembers it as the place that handles errors for every controller.
-- `@ExceptionHandler`: when an exception arrives, Spring calls the method whose parameter type matches it, and takes the status from the `ProblemDetail` it returns.
-- `ResponseEntityExceptionHandler` is a parent class that comes with Spring. It covers Spring's own errors, such as malformed JSON or `minAmount=abc`. You override one method, to add the field names.
-- `log.error(…)` writes the sentence and the stack trace of `e` to the log of the app.
+Spring sees `@RestControllerAdvice` at startup and remembers this as the place that handles errors for every controller. When an exception arrives, it looks for an `@ExceptionHandler` method whose parameter type matches and takes the status from the `ProblemDetail` that method returns. The parent class `ResponseEntityExceptionHandler` already covers Spring's own errors, such as malformed JSON or `minAmount=abc`. We override one of its methods, to add the field names.
 
-**Step 3.** Add an `update` method to `Expense`:
+Now let the service use it. Add an `update` method to `Expense`:
 
 ```java file="src/main/java/com/example/expenses/expense/Expense.java"
     public void update(LocalDate spentOn, String note, long amount) {
@@ -128,7 +123,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 ```
 
-**Step 4.** In `ExpenseService`, keep `list` and replace the other methods:
+In `ExpenseService`, keep `list` and replace the other methods. `expense.update(…)` only changes the object in memory; it is `save` that writes to the database:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
     public ExpenseResponse get(Long id) {
@@ -164,9 +159,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 ```
 
-Calling `expense.update(…)` only changes the object in memory. It is `save` that writes to the database.
-
-**Step 5.** In `ExpenseController`, change `create` and `delete`, and add `update`:
+`ExpenseController` takes care of the three success codes:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseController.java"
     @PostMapping
@@ -187,13 +180,11 @@ Calling `expense.update(…)` only changes the object in memory. It is `save` th
     }
 ```
 
-- `ResponseEntity` is a complete response: status, headers and body. `created(…)` sets status 201 and the `Location` header, the address of the new expense.
-- `@ResponseStatus`: when the method finishes without an exception, Spring uses this status instead of 200.
-- `@PutMapping`: accepts `PUT` requests, which replace the whole content of one expense.
+`ResponseEntity` is a complete response: status, headers and body. `created(…)` sets status 201 and the `Location` header, the address of the new expense. When a method with `@ResponseStatus` finishes without an exception, Spring uses the status written there. `@PutMapping` accepts `PUT` requests, which replace the whole content of one expense.
 
-## Inside the machine
+## Which exception goes to which method
 
-You already know that a thrown exception leaves the running method and travels back through its callers until somebody catches it. Neither the service nor the controller does. So it reaches `DispatcherServlet`, the front door through which Spring receives every request.
+An exception leaves the running method and travels back through its callers. The service does not catch it, nor does the controller, so it reaches DispatcherServlet:
 
 ```mermaid
 flowchart TD
@@ -204,7 +195,7 @@ flowchart TD
     C -->|"only Exception fits"| F["500, details to the log"]
 ```
 
-A `NotFoundException` is an `Exception` too, so why does it not land in `handleUnexpected`? Because Spring picks the **closest** type: it starts at the exception's own class and moves up to the parent class only if there is no match.
+A `NotFoundException` is an `Exception` too, so why does it not land in `handleUnexpected`? Spring starts at the exception's own class and moves up to the parent only if no method accepts it. The same thing with a `Map`:
 
 ```java run
 import java.util.Map;
@@ -240,15 +231,13 @@ public class Main {
 500
 ```
 
-A 500 returns only a general sentence. The original message may contain table names, SQL or file paths, which are useful to somebody looking for a way in. Hiding them does not remove the bug; it only avoids drawing a map. The details are in the log, where you can use them.
+## A 500 should say as little as possible
 
-## Common mistakes
+For `NotFoundException` we send `e.getMessage()` straight out, because we wrote that sentence. For an unexpected exception, do not. The original message may contain table names, SQL or file paths, which are useful to somebody looking for a way in. The client gets one general sentence.
 
-**Catching an error and saying nothing.** Remove the line `log.error("Unexpected error", e)` and the client still gets a tidy 500, while you have nothing to follow. Wherever a 500 is returned, something must be logged.
+In return, the details have to be in the log. Remove the line `log.error("Unexpected error", e)` and the client still gets a tidy 500, while you have nothing to follow.
 
-**Returning `200` with an error inside**, such as `{"success": false}`. Browsers, monitoring tools and HTTP libraries all look at the status. They will count it as a success.
-
-**Putting `e.getMessage()` into a 500.** For `NotFoundException` it is fine, because you wrote that sentence. For an unexpected exception, you do not know what is in there.
+You will meet APIs that answer `200` with `{"success": false}`. Do not copy them. Monitoring tools and HTTP libraries look at the status, see 200 and count it as a success.
 
 ## Your turn
 

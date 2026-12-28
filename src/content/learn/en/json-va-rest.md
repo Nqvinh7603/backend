@@ -4,17 +4,11 @@ goal: Write an expense as JSON, and choose API paths that other people can guess
 minutes: 20
 ---
 
-A request has room for a body, but HTTP does not say what to write in it. A phone app sends `20/12, pho, 45`. The server has to guess: 45 đồng or 45 thousand, which part is the date, and which year. The two sides need one agreed way to write data.
+A phone app sends the server one line: `20/12, pho, 45`. The server has to guess: 45 đồng or 45 thousand, which part is the date, and which year? HTTP leaves room for a body but does not say how to write it, so the two sides have to agree on something.
 
-## In plain words
+## Writing so that nobody has to guess
 
-**JSON** is a way to write data as text that every language can read. It carries the field names along with the values, so neither side has to guess.
-
-**REST** is a set of design principles for APIs. The part you use every day fits in one sentence: **the path says which thing, the method says what to do with it**. The thing a path points to is a **resource**, such as "the expenses" or "expense number 1".
-
-## Try it
-
-One expense written as JSON:
+What most people agree on today is JSON. Every value travels with its name:
 
 ```json
 {
@@ -25,36 +19,22 @@ One expense written as JSON:
 }
 ```
 
-| JSON | Example | Closest thing in Java |
-| --- | --- | --- |
-| Object | `{"id": 1}` | An object, such as a record |
-| Array | `[1, 2]` | `List` |
-| String | `"Pho bo"` | `String` |
-| Number | `45000` | `long`, `BigDecimal` |
-| True or false | `true`, `false` | `boolean` |
-| Nothing | `null` | `null` |
+`{ }` is an object, much like a record in Java, and `[ ]` is an array, close to a `List`. Inside you may put strings, numbers, `true`, `false` or `null`, and an object can hold other objects. JSON has no type for dates. People write a date as a string in year-month-day order, which is what `LocalDate.parse` reads.
 
-JSON has no type for dates. People write a date as a string in year-month-day order, exactly what `LocalDate.parse` can read.
+JSON looks enough like Java that fingers go wrong. Both of these lines are broken:
 
-Now choose the paths of the expense tracker API:
+```text
+{"note": "Pho bo", "amount": 45000,}
+{'note': 'Pho bo', 'amount': 45000}
+```
 
-| Task | Request | Answer when all is well |
-| --- | --- | --- |
-| See all expenses | `GET /api/expenses` | 200 and an array |
-| See expense 1 | `GET /api/expenses/1` | 200 and an object |
-| Add an expense | `POST /api/expenses`, JSON in the body | 201: created |
-| Replace expense 1 | `PUT /api/expenses/1`, JSON in the body | 200 |
-| Delete expense 1 | `DELETE /api/expenses/1` | 204: done, no body |
+The first has an extra comma at the end. The second uses single quotes, and JSON accepts only double quotes, for field names too.
 
-When things go wrong, a few codes come up often: 400 when the data sent is wrong, 404 when there is no such expense, 500 when the server's code throws an exception that nobody catches.
+## Gluing strings, and the quote that breaks it
 
-The path is a plural noun. Adding `/1` picks one element. Once people know this rule, they can guess the path for categories: `/api/categories`.
+Inside a program an expense is an object in memory, while only bytes travel over a network. The sender turns the object into text (serialize) and the receiver turns the text into a new object (deserialize).
 
-## Inside the machine
-
-An object lives in the memory of **one** program. Only bytes travel over a network. So the sender turns an object into text (**serialize**), and the receiver turns the text into a new object (**deserialize**).
-
-Try the first conversion by hand. `\"` is a double quote inside a string:
+It sounds like joining a few strings. Try it; `\"` is how you write a double quote inside a string:
 
 ```java run
 public class Main {
@@ -77,24 +57,33 @@ public class Main {
 {"id":2,"note":"Lunch at "Ba Lan"","amount":30000}
 ```
 
-The second line is broken. The receiver reads `"Lunch at "` as the whole string and then meets `Ba`, which makes no sense there. Correct JSON is `"Lunch at \"Ba Lan\""`. There are many more cases like this, so people use a library. Spring Boot uses **Jackson** for both directions.
+The second line is broken. The receiver reads `"Lunch at "` as the whole string and then meets `Ba`, which makes no sense there. Correct JSON is `"Lunch at \"Ba Lan\""`. There are many more such cases, so nobody does this by hand. Spring Boot leaves it to a library called Jackson, in both directions.
 
-The header `Content-Type: application/json` tells the receiver how the body is written.
+The receiver knows that the body is JSON because a header says so: `Content-Type: application/json`.
 
-Why keep the method out of the path? Because each method comes with a promise that everyone knows. When the network drops halfway, the client cannot tell whether the server did the work. Sending a `PUT` or `DELETE` again leaves the data as if it was done once; this property is called **idempotent**. Sending a `POST` again may give you two bowls of pho.
+## Naming the paths
 
-## Common mistakes
+Now where do you send it? You could invent `/addExpense` and `/removeOne`, and everyone else would have to look each one up. Most APIs choose something easier to guess: the path says only which thing, and the method says what to do with it.
 
-**Writing JSON out of habit.** Both of these lines are wrong:
+| Task | Request | Answer when all is well |
+| --- | --- | --- |
+| See all expenses | `GET /api/expenses` | 200 and an array |
+| See expense 1 | `GET /api/expenses/1` | 200 and an object |
+| Add an expense | `POST /api/expenses`, JSON in the body | 201: created |
+| Replace expense 1 | `PUT /api/expenses/1`, JSON in the body | 200 |
+| Delete expense 1 | `DELETE /api/expenses/1` | 204: done, no body |
 
-```text
-{"note": "Pho bo", "amount": 45000,}
-{'note': 'Pho bo', 'amount': 45000}
-```
+The path is a plural noun, and adding `/1` picks one element. So anyone can guess the path for categories: `/api/categories`. The thing a path points to is called a resource, and this style is the most used part of a set of design principles named REST.
 
-The first has an extra comma at the end. The second uses single quotes, while JSON accepts only double quotes, for field names too.
+When things go wrong, three codes come up often: 400 when the data sent is wrong, 404 when there is no such expense, 500 when the server's code throws an exception that nobody catches.
 
-**Putting a verb in the path**, as in `GET /api/deleteExpense?id=1`. Browsers trust `GET` to be harmless and may send one ahead of time. Write `DELETE /api/expenses/1`.
+## The network dropped: is it safe to send again?
+
+The phone has just sent its request when the signal goes, and no response arrives. It cannot tell whether the server did the work.
+
+If the request was `DELETE /api/expenses/1`, send it again: deleting twice leaves the data as if you had deleted once. The same goes for `PUT`. This property is called idempotent. A `POST` sent again may become two bowls of pho. Because the method stands on its own at the start of the request, a client can see at a glance when repeating is safe.
+
+So keep verbs out of the path, as in `GET /api/deleteExpense?id=1`. Browsers trust `GET` to be harmless and may send one ahead of time to open a page faster.
 
 ## Your turn
 

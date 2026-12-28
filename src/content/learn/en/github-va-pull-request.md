@@ -4,22 +4,13 @@ goal: Put your code on GitHub, merge changes through pull requests, and keep pas
 minutes: 35
 ---
 
-All your commits sit on one computer. If it breaks, they are gone. Employers cannot see your code, and nobody can comment on it.
+One afternoon a cup of coffee tips over a laptop, and it never turns on again. The expense tracker was on it, all thirty commits. Git keeps history carefully, but it kept it on the very machine that just died.
 
-## In plain words
+GitHub is a website that holds another copy of your repo. Once it is there, other people can read the code and comment on it, employers included.
 
-Git is a program on your machine. **GitHub** is a website that keeps another copy of your repo and lets other people look at it. A copy kept somewhere else is called a **remote**, and it is usually named `origin`.
+## Put the repo online
 
-| Word | Meaning |
-| --- | --- |
-| **push** | Send commits from your machine to the remote |
-| **pull** | Fetch commits from the remote and merge them into the branch you are on |
-| **clone** | Copy a whole repo, history included, to a machine |
-| **pull request** (PR) | A proposal to merge a branch, with a place to read the diff and comment |
-
-## Try it
-
-**Step 1: log in.** Create an account at [github.com](https://github.com), then install `gh`, GitHub's command-line tool. Windows: `winget install --id GitHub.cli`. macOS and Linux: see [cli.github.com](https://cli.github.com). Open a new window:
+Create an account at [github.com](https://github.com), then install `gh`, GitHub's command-line tool. Windows: `winget install --id GitHub.cli`. macOS and Linux: see [cli.github.com](https://cli.github.com). Open a new window and log in:
 
 ```bash skip
 gh auth login
@@ -27,7 +18,7 @@ gh auth login
 
 Choose `GitHub.com`, then `HTTPS`, answer `Y` when it asks to use this account for Git, then pick `Login with a web browser`.
 
-**Step 2: create a repo and push.** This practice repo holds only `README.md`, the introduction GitHub shows on the repo's front page:
+Practise with a repo that holds only `README.md`, the introduction GitHub shows on the front page:
 
 ```bash
 mkdir github-practice
@@ -56,13 +47,13 @@ git commit -m "Add a README"
  create mode 100644 README.md
 ```
 
-Create the repo on GitHub. With `--private` only you can see it; with `--public` everybody can:
+Now create the repo on GitHub. With `--private` only you can see it; with `--public` everybody can:
 
 ```bash skip
 gh repo create github-practice --private --source=. --remote=origin
 ```
 
-This also sets up `origin` in the repo on your machine. Below, `tenban` stands for your account name:
+This command also tells the repo on your machine that there is a copy elsewhere, called a remote, and names it `origin`. Sending commits there is called pushing. Below, `tenban` stands for your account name:
 
 ```bash
 git remote -v
@@ -77,9 +68,11 @@ To https://github.com/tenban/github-practice.git
 branch 'main' set up to track 'origin/main'.
 ```
 
-`-u` remembers that `main` goes with `origin/main`, so `git push` is enough from now on. Git also prints a few counting lines; ignore them.
+`-u` remembers that `main` goes with `origin/main`, so next time `git push` is enough. Git also prints a few counting lines, which you can ignore.
 
-**Step 3: work on a branch, open a PR.**
+## Open a pull request
+
+You want the README to say how to run the program. Do it on a branch:
 
 ```bash
 git switch -c how-to-run
@@ -88,8 +81,6 @@ git switch -c how-to-run
 ```output
 Switched to a new branch 'how-to-run'
 ```
-
-Edit `README.md`. `#` marks a heading, `##` a smaller one:
 
 ```text file="README.md"
 # Expense tracker
@@ -115,15 +106,19 @@ To https://github.com/tenban/github-practice.git
 branch 'how-to-run' set up to track 'origin/how-to-run'.
 ```
 
-`--fill` takes the PR's title and description from the commit:
+The branch is on GitHub now, but `main` has not changed. A pull request (PR) is a proposal to merge this branch into `main`, with a place where others can see every changed line and comment. `--fill` takes the title and description from the commit:
 
 ```bash skip
 gh pr create --fill
 ```
 
-Open the link it prints, go to **Files changed**, and read every line as if somebody else had written it. This is called a **review**. If all is well, click **Merge pull request**, **Confirm merge**, then **Delete branch**.
+Open the link it prints, go to Files changed, and read every line as if somebody else had written it. This is called a review. If all is well, click Merge pull request, Confirm merge, then Delete branch.
 
-**Step 4: bring it back to your machine.**
+People read a small PR properly, so keep each one to a single job. A commit message should say what changed, too: "Reject negative amounts" helps the reader more than "fix code".
+
+## Get what is new
+
+The PR was merged on GitHub, and `main` on your machine is still the old one:
 
 ```bash
 git switch main
@@ -143,7 +138,19 @@ Fast-forward
 Deleted branch how-to-run (was 2bc2a5b).
 ```
 
-On another computer, clone it:
+The second line looks odd: Git says `up to date with 'origin/main'` although GitHub already has a newer commit. `origin/main` is only a note on your machine about the last time the two talked. It is `git pull` that asks GitHub, downloads the missing commits and merges them into `main`. The full circle looks like this:
+
+```mermaid
+flowchart LR
+    A["main on your machine"] -->|"switch -c"| B["Branch on your machine"]
+    B -->|"push"| C["Branch on GitHub"]
+    C -->|"PR: read, comment, merge"| D["main on GitHub"]
+    D -->|"pull"| A
+```
+
+Sometimes it is the push that gets refused, with the words `rejected` and `fetch first`. GitHub accepts your commit only if it follows on from the newest one there, so that you do not wipe out someone else's work by accident. Run `git pull --no-rebase --no-edit` to merge their part, then push again. Do not add `--force`: it drops those commits from the branch on GitHub.
+
+On a new computer, copy the whole repo, history included, with `git clone`:
 
 ```bash
 cd ..
@@ -154,31 +161,11 @@ git clone https://github.com/tenban/github-practice.git my-copy
 Cloning into 'my-copy'...
 ```
 
-## Inside the machine
+## Once pushed, a password is public
 
-```mermaid
-flowchart LR
-    A["main on your machine"] -->|"switch -c"| B["Branch on your machine"]
-    B -->|"push"| C["Branch on GitHub"]
-    C -->|"PR: read, comment, merge"| D["main on GitHub"]
-    D -->|"pull"| A
-```
+Never push passwords, API keys (secret strings used to call a service in your name), `.env` files or anybody's private data. Deleting the file and committing does not help, because the old commit still has it. If it does happen, change the password or cancel the key right away and tidy the history later.
 
-In step 4, Git says `up to date with 'origin/main'` although GitHub already has a newer commit. That is because `origin/main` is a note **on your machine** about the last time the two talked. Only `git pull` asks GitHub: it downloads the missing commits, moves `origin/main`, then merges it into `main`.
-
-When you push, Git sends the commits GitHub does not have, then asks it to move the branch name there. GitHub agrees only if the new commit follows on from the old one. That keeps you from wiping out someone else's work by accident.
-
-## Common mistakes
-
-**Pushing a password.** Never push passwords, API keys (secret strings used to call a service in your name), `.env` files or anybody's private data. Deleting the file and committing does not help, because the old commit still has it. Once pushed, treat it as leaked: **change the password or cancel the key right away**, and clean up afterwards.
-
-**The push is refused** (`rejected`, `fetch first`). GitHub has commits that your machine does not. Run `git pull --no-rebase --no-edit` to merge them, then push again. Do not add `--force`: it drops those commits from the branch on GitHub.
-
-**The PR is too big.** Keep one PR to one job, so that a reader can get through it in one go. A commit message says what changed: "Reject negative amounts", not "fix code".
-
-### When AI writes the code
-
-An AI agent edits files and runs commands for you. Let it work on its own branch. Before you merge, check `git status` for files you do not recognise, and read every changed line with `git diff main`. If there is a line you do not understand, do not merge yet.
+This is easy to run into when AI writes code for you, because it edits files and runs commands on your behalf. Let it work on its own branch. Before you merge, check `git status` for files you do not recognise and read every line of `git diff main`. If there is a line you do not understand, do not merge yet.
 
 ## Your turn
 
@@ -188,13 +175,9 @@ Put your real expense tracker on GitHub.
 2. Run `git log --oneline -- "*.env" "*.csv"`. It should print nothing. If it prints something, delete the `.git` folder, fix `.gitignore`, then run `git init` and commit again.
 3. Create a repo `so-chi-tieu` with `--public` and push `main`.
 4. Start a branch, change one small thing, and open a PR that says what changed and how you tried it.
-5. Read **Files changed**, merge, then pull.
+5. Read Files changed, merge, then pull.
 
-**You have it right when**:
-
-- `git status` says `up to date with 'origin/main'` and `working tree clean`.
-- `git log --oneline --graph` has `Merge pull request #1` at the top.
-- The repo's link, opened in a private window, shows the README and no `.idea` or `.csv` file.
+Open the repo's link in a private window: you should see the README and no `.idea` or `.csv` file. On your machine, `git log --oneline --graph` has `Merge pull request #1` at the top.
 
 ## Check yourself
 

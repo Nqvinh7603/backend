@@ -4,25 +4,19 @@ goal: Turn "what do we need to store?" into tables and the links between them.
 minutes: 18
 ---
 
-You want to tag expenses: "Tết", "Family", "Work trip". One expense can have several tags. A `tag` column holds only one. Columns `tag1`, `tag2`, `tag3` get you stuck again at the fourth. The problem is how the tables are divided.
+Lan is going home for Tết, the Lunar New Year, and wants to know what the whole trip costs: bus tickets, presents, lucky money. Those expenses sit in different categories, so Lan needs a "Tết" tag on them. Some carry two tags, "Tết" and "Family".
 
-## In plain words
+A `tag` column holds one tag per expense. Columns `tag1`, `tag2`, `tag3` get you stuck at the fourth. Squeeze `'Tết, Gia đình'` (New Year, family) into one cell and a search with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival, while renaming a tag means editing text row after row.
 
-Write a description and read it closely:
+## Write a sentence, underline the nouns
 
-> Each **expense** belongs to at most one **category**. An expense can have many **tags**, and a tag can be used on many expenses.
+Before creating tables, write down on paper what you need to store:
 
-- Nouns that stand on their own become **tables**: expense, category, tag.
-- Facts that describe them become **columns**: date, note, amount.
-- The words "one" and "many" tell you how to link them.
+> Each expense belongs to at most one category. An expense can have many tags, and a tag can be used on many expenses.
 
-**One-to-many**: one category has many expenses. The "many" side holds the `id` of the "one" side. That column is called a **foreign key**.
+A noun that stands on its own becomes a table: expense, category, tag. Facts that describe it, such as a date or an amount, become columns. The words "one" and "many" tell you how the tables are linked.
 
-**Many-to-many**: expenses and tags. Neither side can hold the other in a single cell, so you need a **join table** in between. Each of its rows records one tag put on one expense.
-
-## Try it
-
-The `expense` table you have used all along was created like this. `REFERENCES` declares the foreign key:
+Category and expense are one-to-many. An expense has a single category, so one cell holding that category's `id` is enough. A column like that is called a foreign key, and the `expense` table you have used all along declares it with `REFERENCES`:
 
 ```sql
 CREATE TABLE expense (
@@ -34,7 +28,11 @@ CREATE TABLE expense (
 );
 ```
 
-`category_id` has no `NOT NULL`, because an expense may be left without a category. Now add tags and the join table. The two tags mean "Lunar New Year" and "family":
+`category_id` has no `NOT NULL`, which is why some expenses can be without a category.
+
+## The table in the middle
+
+Tags are harder. An expense has many tags and a tag has many expenses, which is called many-to-many. Whichever side holds the other, it does not fit in one cell. So you put a join table in between, and each of its rows records one tag on one expense:
 
 ```sql run
 CREATE TABLE tag (
@@ -71,11 +69,9 @@ INSERT 0 3
  Quà Giáng sinh | Gia đình
 ```
 
-The bus ticket home has both tags; the Christmas present has one. The primary key is made of **two columns**: a pair (expense, tag) cannot repeat, so the same tag cannot be added twice.
+The two tags mean "Lunar New Year" and "family". The bus ticket home has both, so the join table has two rows for it, and a fourth or a tenth tag would only be more rows. The primary key here is made of both columns, so the same tag cannot go on the same expense twice.
 
-## Inside the machine
-
-A drawing of tables and their links is called an **ERD** (entity relationship diagram). The end with three prongs is the "many" side, `PK` is a primary key and `FK` a foreign key:
+Drawn out, it looks like this. The drawing is called an ERD (entity relationship diagram). The end with three prongs is the "many" side, `PK` is a primary key and `FK` a foreign key:
 
 ```mermaid
 erDiagram
@@ -103,7 +99,9 @@ erDiagram
     }
 ```
 
-A foreign key is checked from both sides. When you write an expense, PostgreSQL looks for its category:
+## Pointing at a category that is not there
+
+A foreign key is also a rule. Record an expense in category 99:
 
 ```sql fails
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -115,7 +113,7 @@ ERROR:  insert or update on table "expense" violates foreign key constraint "exp
 DETAIL:  Key (category_id)=(99) is not present in table "category".
 ```
 
-When you delete a category, it looks for expenses that still hold its number:
+PostgreSQL looked for 99 in `category` before letting you write. The other side is guarded too. Delete the food and drink category while expenses still point at it, and:
 
 ```sql fails
 DELETE FROM category WHERE id = 1;
@@ -126,15 +124,13 @@ ERROR:  update or delete on table "category" violates foreign key constraint "ex
 DETAIL:  Key (id)=(1) is still referenced from table "expense".
 ```
 
-So there is never an expense pointing to a category that does not exist. Should deleting an expense remove its tag links too? Declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
+So the table never holds an expense that points at nothing. Sometimes you do want things to go together: when an expense is deleted, its tag links should probably go as well. For that, declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
 
-## Common mistakes
+## Same number, different facts
 
-**Packing a list into one cell**, like `'Tết, Gia đình'`. A foreign key can no longer check anything. Searching with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival. Renaming a tag means editing text in row after row. When a cell holds a list, think of a join table.
+Each fact should be written in one place, which is why category names have a table to themselves. But do not merge things just because they look the same. A shop has a price column in its product table, and it still has to write the price at the time of purchase on every order line. Today the two numbers are equal. Next month the product costs more, and the old invoice must stay as it was.
 
-**Avoiding repetition so hard that you store the wrong thing.** The general rule is that each fact is written in **one** place. But two equal values are not always the same fact. An order has to keep the **price at the time of purchase** on each line, even though the product table has a price column. When the product costs more next month, the old invoice must not change.
-
-Sometimes people repeat data on purpose for speed, for example a stored total per month. In return, every change to an expense has to change the total as well. Do this only after you have measured and found that adding up directly is too slow.
+People also repeat data on purpose, for speed, such as a stored total per month. The price is that every change to an expense has to change the total too, and forgetting once makes it wrong. Do it only after measuring that adding up directly is too slow.
 
 ## Your turn
 
@@ -144,7 +140,7 @@ Design tables for a language school: each course has one teacher, a teacher teac
 2. Write `CREATE TABLE` for `teacher`, `course`, `student` and `enrollment`. A table named in `REFERENCES` has to be created first.
 3. Add one teacher, two courses, two students and three enrollments.
 4. Write a `SELECT` that prints student names with course names.
-5. Paste everything into the editor of any exercise in [SQL practice](https://steelreed.com/practice/sql/) and press Run. Ignore the grading; you are only borrowing the place.
+5. Paste everything into the editor of any exercise in [SQL practice](https://steelreed.com/en/practice/sql/) and press Run. Ignore the grading; you are only borrowing the place.
 6. Add each bad statement before the `SELECT`, one at a time, and watch it being refused.
 
 You have it right when the `SELECT` gives three rows, enrolling in course number 99 is refused, and enrolling the same student twice in one course is refused too.

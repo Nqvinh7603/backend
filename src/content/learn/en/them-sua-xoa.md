@@ -4,21 +4,11 @@ goal: Change data with INSERT, UPDATE and DELETE without touching the whole tabl
 minutes: 14
 ---
 
-You typed 5,000 đồng for a 50,000 đồng bowl of phở and want to correct it. The statement that does it is a single line. Leave out a small part at the end and it changes every expense in the table, and PostgreSQL will not ask whether you are sure.
+This morning's phở cost 50,000 đồng, but you dropped a zero and typed 5,000. Fixing it takes one statement. Leave the tail off that statement, though, and every expense in the table changes, and PostgreSQL will not ask whether you are sure.
 
-## In plain words
+## Put in, correct, take out
 
-Three statements change data:
-
-- `INSERT` **adds** new rows.
-- `UPDATE` **changes** existing rows.
-- `DELETE` **removes** rows.
-
-`UPDATE` and `DELETE` use `WHERE` exactly as `SELECT` does: every row where the condition is true is affected. `WHERE` is like the "To" field of a message. Here, leaving it empty means sending to everybody.
-
-## Try it
-
-Add two expenses in one statement, a bowl of phở and a cinema ticket:
+First record that mistyped phở, along with a cinema ticket. One `INSERT` can add several rows:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -36,9 +26,9 @@ RETURNING id, note, amount;
 INSERT 0 2
 ```
 
-`RETURNING` gives back the rows that were just changed, so you learn the new `id`, 15, without asking again. `INSERT 0 2` is the report: 2 rows added. The 0 in front is left over from very old versions of PostgreSQL, and you can ignore it.
+`RETURNING` gives back the rows just added, so you know at once that the phở is number 15. `INSERT 0 2` reports that 2 rows were added. The 0 in front is left over from very old versions of PostgreSQL, and you can ignore it.
 
-Correct the price of the phở and delete the cinema ticket:
+Now correct the price with `UPDATE`, and take out the cinema ticket with `DELETE`, since you never went:
 
 ```sql run
 UPDATE expense
@@ -59,9 +49,27 @@ UPDATE 1
 DELETE 1
 ```
 
-`UPDATE 1` and `DELETE 1` say that each statement touched 1 row. Make a habit of reading that number every time.
+`WHERE` works exactly as it does in `SELECT`: any row that meets the condition is affected. It is like the "To" field of a message, except that leaving this one empty sends the message to everybody.
 
-**The safe habit**: write a `SELECT` first, see that it shows exactly the rows you mean, then replace the beginning with `UPDATE` or `DELETE` and leave the `WHERE` alone.
+`UPDATE 1` and `DELETE 1` are the number of rows changed. You meant to change one row and the machine says 1, so they agree.
+
+To change two columns at once, separate them with a comma. Many people write `AND` by reflex:
+
+```sql fails
+UPDATE expense
+SET note = 'Phở gà' AND amount = 45000
+WHERE id = 15;
+```
+
+```output
+ERROR:  invalid input syntax for type boolean: "Phở gà"
+```
+
+`AND` joins two true-or-false conditions, so PostgreSQL tried to read `'Phở gà'` as true or false and gave up. `SET note = 'Phở gà', amount = 45000` is what it wants.
+
+## Look before you change
+
+The cinema put its prices up, and you want to add 5,000 đồng to every entertainment expense (category 4). This touches several rows, so run a `SELECT` with that very `WHERE` first and see whether they are the rows you mean. Then replace the beginning with `UPDATE`:
 
 ```sql run
 SELECT id, note, amount FROM expense WHERE category_id = 4 ORDER BY id;
@@ -82,38 +90,13 @@ UPDATE 2
  12 | Hát karaoke | 255000
 ```
 
-Two rows shown before, two rows changed after. When the numbers agree, you are fine.
+Two rows were shown before the change, and the machine reports 2 after it.
 
-## Inside the machine
+Each row got its own number, because the right-hand side of `SET` is worked out from that row's own old value: 95,000 became 100,000 and 250,000 became 255,000. The table's rules, such as `amount > 0`, are checked after the calculation and before anything is written.
 
-Here is what happened during that `UPDATE`:
+## Forgetting WHERE
 
-1. Find the rows that satisfy `WHERE`. With no `WHERE`, every row does.
-2. For each row, work out the right-hand side of `SET` from **that row's own old values**. That is why `amount + 5000` gives each row its own result.
-3. Check the table's rules, such as `amount > 0`.
-4. Write a **new version** of the row and mark the old one as expired.
-
-PostgreSQL does not overwrite the old place. Somebody in the middle of reading still sees the old version and does not have to wait for you. `DELETE` works the same way: the row is marked as expired, and a background job called `VACUUM` later clears the space for reuse.
-
-The old version stays around for a while, but no SQL statement brings it back. Once a statement is done, it is done. The way to change your mind before that point is in the Transactions lesson.
-
-## Common mistakes
-
-**Using `AND` to change two columns.** In `SET`, columns are separated by commas:
-
-```sql fails
-UPDATE expense
-SET note = 'Phở gà' AND amount = 45000
-WHERE id = 15;
-```
-
-```output
-ERROR:  invalid input syntax for type boolean: "Phở gà"
-```
-
-`AND` joins two true-or-false conditions, so PostgreSQL tried to read `'Phở gà'` as true or false and could not. Write `SET note = 'Phở gà', amount = 45000`.
-
-**Forgetting `WHERE`.** This runs quietly, without a word of warning:
+Here is the statement from the start of the lesson, without its tail:
 
 ```sql run
 UPDATE expense SET amount = 50000;
@@ -130,7 +113,13 @@ UPDATE 15
   3 | Phở bò              |  50000
 ```
 
-`UPDATE 15`: the rent is now 50,000 đồng as well. The only way to the old numbers is restoring a backup. `DELETE FROM expense;` is just as bad: it removes every row. To change one particular row, filter by `id`, because `note = 'Phở bò'` may match several.
+`UPDATE 15`. The rent is now 50,000 đồng too, and there was no warning, because to the machine this is a perfectly valid statement. `DELETE FROM expense;` is just as quiet: it empties the table.
+
+When you mean one row, filter by `id`. You have had two bowls of beef phở this month, and `note = 'Phở bò'` would change both.
+
+Can you get them back? Physically they stay on disk for a while. PostgreSQL does not overwrite the old place; it writes a new version of the row and marks the old one as expired. Anybody in the middle of reading carries on with the old version and does not have to wait for you. `DELETE` only marks rows as expired too. A background job called `VACUUM` clears expired versions later so the space can be reused.
+
+But no SQL statement brings an old version back. Once a statement is done, restoring a backup is the only way. To be able to change your mind before it is "done", you need a transaction, which comes a few lessons from now.
 
 ## Your turn
 

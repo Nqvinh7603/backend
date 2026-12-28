@@ -4,19 +4,13 @@ goal: Lấy đúng những dòng cần xem, theo đúng thứ tự, bằng WHERE
 minutes: 15
 ---
 
-Cuối tháng bạn muốn biết ba khoản chi lớn nhất. Lấy cả bảng về rồi dò bằng mắt thì 14 dòng còn làm được, 14.000 dòng thì không. Lấy cả bảng về Java rồi lọc bằng stream cũng phí: máy phải gửi 14.000 dòng để bạn dùng ba.
+Tháng 12 sắp hết, bạn muốn biết ba khoản nào ngốn nhiều tiền nhất. Bảng có 14 dòng thì nhìn bằng mắt cũng ra. Có 14.000 dòng thì chịu. Tải hết về Java rồi lọc bằng stream cũng được, nhưng máy phải gửi 14.000 dòng để bạn dùng đúng ba.
 
-## Nói dễ hiểu
+Tốt hơn là nói rõ ngay trong câu hỏi.
 
-Ba phần thêm vào sau `FROM`, mỗi phần một việc:
+## Ba khoản lớn nhất
 
-- `WHERE`: chỉ giữ những dòng thoả **điều kiện**, giống `filter` của stream.
-- `ORDER BY`: **xếp thứ tự**.
-- `LIMIT`: chỉ lấy **mấy dòng đầu**.
-
-## Viết thử
-
-Ba khoản lớn nhất từ ngày 5/12:
+Tính từ ngày 5/12:
 
 ```sql run
 SELECT spent_on, note, amount
@@ -34,43 +28,25 @@ LIMIT 3;
  2026-12-05 | Đi chợ cuối tuần | 320000
 ```
 
-- Ngày viết dạng năm-tháng-ngày, đặt trong nháy đơn. Chữ cũng đặt trong nháy đơn.
-- `DESC` là từ cao xuống thấp. Không ghi gì là từ thấp lên cao.
-- `amount DESC, id`: hai khoản bằng tiền nhau thì `id` nhỏ đứng trước. Cột dùng để xếp không cần có trong `SELECT`.
+Ba dòng mới nằm sau `FROM`. `WHERE` đặt điều kiện, dòng nào thoả thì giữ, giống `filter` của stream. `ORDER BY` xếp thứ tự, có chữ `DESC` là từ cao xuống thấp, không ghi thì từ thấp lên cao. `LIMIT 3` cắt lấy ba dòng đầu.
 
-So sánh dùng `=`, `<>` (khác), `<`, `<=`, `>`, `>=`. Dấu bằng chỉ có **một**, không phải `==` như Java.
+Cái `id` đứng sau dấu phẩy dùng khi hai khoản bằng tiền nhau: khoản có `id` nhỏ đứng trước. Bạn không lấy `id` ra trong `SELECT` mà vẫn dùng nó để xếp được.
 
-Tìm chữ thì dùng `LIKE`. Dấu `%` thay cho một đoạn bất kỳ, kể cả rỗng:
+Ngày viết theo dạng năm-tháng-ngày và đặt trong nháy đơn. Các phép so sánh gần giống Java: `<`, `<=`, `>`, `>=`. Riêng so bằng chỉ có một dấu `=`, còn khác thì viết `<>`.
 
-```sql run
-SELECT note, amount
-FROM expense
-WHERE note ILIKE '%cà phê%'
-ORDER BY id;
-```
-
-```output
-      note      | amount
-----------------+--------
- Cà phê sáng    |  35000
- Mua cà phê hạt | 180000
-```
-
-`LIKE` phân biệt hoa thường, `ILIKE` thì không. Đổi thành `LIKE` thì dòng `Cà phê sáng` biến mất vì chữ `C` viết hoa. `ILIKE` không có trong chuẩn SQL, nhiều database khác không hiểu nó.
-
-## Bên trong máy
-
-Bạn viết `SELECT` đầu tiên, nhưng ý nghĩa của câu đi theo thứ tự khác:
+Bạn viết `SELECT` đầu tiên, nhưng máy hiểu câu này theo thứ tự khác:
 
 1. `FROM`: lấy các dòng của bảng.
-2. `WHERE`: hỏi từng dòng một, điều kiện đúng thì giữ.
+2. `WHERE`: hỏi từng dòng, đúng thì giữ.
 3. `SELECT`: lấy ra các cột bạn cần.
 4. `ORDER BY`: xếp những dòng còn lại.
 5. `LIMIT`: cắt lấy phần đầu.
 
-Vì `LIMIT` đứng cuối, nó cắt sau khi đã xếp. Nhờ vậy bạn có ba khoản **lớn nhất**, không phải ba khoản bất kỳ.
+`LIMIT` đứng cuối nên nó cắt sau khi đã xếp. Nhờ vậy bạn được ba khoản lớn nhất. Nó mà cắt trước thì bạn chỉ có ba khoản nào đó.
 
-Bỏ `ORDER BY` thì thứ tự không được hứa trước. Xem thử với năm khoản chi đầu tháng. Câu `UPDATE` sửa một dòng, bạn sẽ học ở bài Thêm, sửa, xoá:
+## Khi không ghi ORDER BY
+
+Chạy một câu không có `ORDER BY`, thấy các dòng ra đúng thứ tự `id`, nhiều người tưởng lúc nào cũng vậy. Thử sửa một dòng ở giữa rồi hỏi lại. Câu `UPDATE` bên dưới đổi phở bò thành phở gà, bài Thêm, sửa, xoá sẽ dạy kỹ:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -97,11 +73,45 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Khoản số 3 nhảy xuống cuối. PostgreSQL không xếp gì cả, nó trả dòng theo thứ tự đọc được trên các trang. Khi sửa một dòng, nó ghi bản mới vào chỗ còn trống, nên vị trí đổi. Bảng lớn, máy khác, hay một đường đọc khác cũng cho thứ tự khác. Cần thứ tự thì phải ghi `ORDER BY`.
+Khoản số 3 nhảy xuống cuối. PostgreSQL chưa từng xếp gì cả, nó đọc các trang và gặp dòng nào trước thì trả dòng đó trước. Khi bạn sửa một dòng, nó ghi bản mới vào chỗ còn trống, nên vị trí đổi. Bảng lớn lên hay máy chọn đường đọc khác thì thứ tự cũng đổi. Cần thứ tự nào, bạn phải ghi ra.
 
-## Chỗ hay sai
+## Tìm theo chữ
 
-**Trộn `AND` với `OR` mà quên ngoặc.** Mỗi khoản chi giữ `id` của nhóm chi ở cột `category_id`. Bạn muốn các khoản ăn uống (nhóm 1) hoặc đi lại (nhóm 2), từ 100.000 đồng trở lên:
+Tháng này uống cà phê hết bao nhiêu? Ghi chú có đủ kiểu, nên tìm mọi dòng có chữ "cà phê" ở bất kỳ đâu:
+
+```sql run
+SELECT note, amount
+FROM expense
+WHERE note ILIKE '%cà phê%'
+ORDER BY id;
+```
+
+```output
+      note      | amount
+----------------+--------
+ Cà phê sáng    |  35000
+ Mua cà phê hạt | 180000
+```
+
+Dấu `%` thay cho một đoạn chữ bất kỳ, kể cả không có gì. `ILIKE` không phân biệt hoa thường. Người anh em của nó là `LIKE` thì có phân biệt, dùng `LIKE` ở đây sẽ mất dòng `Cà phê sáng` vì chữ `C` viết hoa. `ILIKE` là của riêng PostgreSQL và vài database khác, sang chỗ khác có khi không có.
+
+Quen tay từ Java, bạn sẽ có lúc viết chữ trong nháy kép:
+
+```sql fails
+SELECT note, amount
+FROM expense
+WHERE note = "Tiền điện";
+```
+
+```output
+ERROR:  column "Tiền điện" does not exist
+```
+
+Máy báo không có cột `Tiền điện`. Nó đi tìm một cột, vì trong SQL nháy kép dùng để bọc tên cột, tên bảng. Chữ thì luôn đặt trong nháy đơn.
+
+## Hai nhóm, một mức tiền
+
+Mỗi khoản chi giữ số của nhóm chi ở cột `category_id`: 1 là ăn uống, 2 là đi lại. Bạn muốn xem các khoản của hai nhóm này, từ 100.000 đồng trở lên:
 
 ```sql run
 SELECT category_id, note, amount
@@ -122,7 +132,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-Khoản 35.000 đồng vẫn lọt vào. `AND` được tính trước `OR`, như nhân trước cộng. Máy hiểu là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm ngoặc:
+Ly cà phê 35.000 vẫn lọt vào. Máy tính `AND` trước `OR`, như nhân trước cộng, nên nó hiểu là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm một cặp ngoặc để nói đúng ý:
 
 ```sql run
 SELECT category_id, note, amount
@@ -140,19 +150,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-**Đặt chữ trong nháy kép.** Thói quen từ Java:
-
-```sql fails
-SELECT note, amount
-FROM expense
-WHERE note = "Tiền điện";
-```
-
-```output
-ERROR:  column "Tiền điện" does not exist
-```
-
-Trong SQL, nháy kép bọc **tên** cột hoặc bảng. Máy đi tìm một cột tên là `Tiền điện` và không thấy. Chữ luôn dùng nháy đơn.
+Câu nào có cả `AND` lẫn `OR` thì cứ viết ngoặc, kể cả khi không bắt buộc. Người đọc sau bạn khỏi phải nhớ cái nào tính trước.
 
 ## Tự làm
 

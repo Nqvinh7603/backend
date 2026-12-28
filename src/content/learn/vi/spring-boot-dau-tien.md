@@ -4,37 +4,23 @@ goal: Chạy một server web trên máy, gọi nó từ trình duyệt, và bi�
 minutes: 30
 ---
 
-Ở bài Web chạy thế nào, bạn gửi và đọc HTTP bằng tay. Server thật còn phải nhận nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, trả lỗi cho đúng. Phần đó giống nhau ở mọi ứng dụng, nên đã có người viết sẵn.
+Ở bài Web chạy thế nào, bạn viết một server trả lời đúng một request rồi thoát. Server thật phải phục vụ nhiều người cùng lúc, đọc đủ kiểu header, đổi JSON, báo lỗi cho đúng. Ứng dụng nào cũng cần y hệt phần đó, nên trong Java người ta dùng chung một bộ viết sẵn tên là Spring.
 
-## Nói dễ hiểu
+Spring Boot là lớp đặt lên trên Spring. Nó chọn sẵn các thư viện hợp nhau, cấu hình sẵn, kèm luôn server web, để bạn chạy được ngay từ hôm đầu.
 
-**Spring** là bộ thư viện tạo các object của ứng dụng, nối chúng với nhau, và gọi hàm của bạn khi có request tới. **Spring Boot** là lớp đặt lên trên: nó chọn sẵn thư viện hợp nhau, cấu hình sẵn, và mang theo luôn một server web.
+## Chạy lên trước đã
 
-Trước giờ code của bạn gọi thư viện. Giờ thì ngược lại: Spring gọi code của bạn. Vì vậy bạn cần biết nó tìm ra hàm của bạn bằng cách nào.
+Mở [start.spring.io](https://start.spring.io) và chọn như sau, mục khác giữ nguyên:
 
-## Viết thử
+- Project: **Maven**
+- Spring Boot: 4.2.1, hoặc bản 4.2 mới hơn không có chữ SNAPSHOT
+- Group: `com.example`, Artifact: `expenses`
+- Java: **25** (trang chọn sẵn 17, nhớ đổi)
+- Dependencies: **Spring Web**
 
-**Bước 1: tạo project.** Mở [start.spring.io](https://start.spring.io), chọn như bảng, mục khác giữ nguyên:
+Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ rồi chờ Maven tải xong. `pom.xml` thì bạn biết rồi. Hàm `main` nằm ở `ExpensesApplication.java`, cài đặt của ứng dụng nằm ở `application.properties`. Hai file `mvnw`, `mvnw.cmd` để chạy Maven mà không cần cài, lần đầu chúng tự tải Maven về.
 
-| Mục | Chọn |
-| --- | --- |
-| Project | **Maven** |
-| Spring Boot | 4.2.1, hoặc bản 4.2 mới hơn không có chữ SNAPSHOT |
-| Group | `com.example` |
-| Artifact | `expenses` |
-| Java | **25** (trang chọn sẵn 17, nhớ đổi) |
-| Dependencies | **Spring Web** |
-
-Bấm **Generate**, giải nén, mở thư mục `expenses` bằng IntelliJ, chờ Maven tải xong. Trong đó có:
-
-| File | Để làm gì |
-| --- | --- |
-| `pom.xml` | Khai thư viện |
-| `ExpensesApplication.java` | Chỗ bắt đầu: hàm `main` |
-| `application.properties` | Cài đặt của ứng dụng |
-| `mvnw`, `mvnw.cmd` | Chạy Maven mà không cần cài: lần đầu nó tự tải Maven về |
-
-**Bước 2: viết một controller.** Tạo class `HelloController` cùng package với `ExpensesApplication`:
+Tạo class `HelloController` cùng package với `ExpensesApplication`:
 
 ```java
 package com.example.expenses;
@@ -52,34 +38,38 @@ public class HelloController {
 }
 ```
 
-**Bước 3: chạy.** Bấm tam giác xanh trong `ExpensesApplication`, hoặc gõ `./mvnw spring-boot:run` ở thư mục project (Windows: `.\mvnw.cmd spring-boot:run`). Tìm hai dòng log dưới đây. **Tomcat** là server web đi kèm:
+Bấm tam giác xanh trong `ExpensesApplication`, hoặc gõ `./mvnw spring-boot:run` ở thư mục project (Windows: `.\mvnw.cmd spring-boot:run`). Trong log có hai dòng này, với Tomcat là tên của server web đi kèm:
 
 ```text
 Tomcat started on port 8080 (http) with context path '/'
 Started ExpensesApplication in 0.65 seconds (process running for 0.813)
 ```
 
-Chương trình không thoát vì đang chờ request. Mở `http://localhost:8080/hello` trong trình duyệt:
+Mở `http://localhost:8080/hello` trong trình duyệt:
 
 ```text
 Hello from the expense tracker
 ```
 
-Muốn dừng, bấm ô vuông đỏ hay `Ctrl + C` trong Terminal.
+Chương trình không thoát, vì nó đang chờ request tiếp theo. Muốn dừng thì bấm ô vuông đỏ hay `Ctrl + C` trong Terminal. Quên dừng mà bấm chạy lần nữa, bản mới sẽ không mở được cổng:
 
-## Bên trong máy
+```text
+Web server failed to start. Port 8080 was already in use.
+```
 
-Chữ bắt đầu bằng `@` là **annotation**: một nhãn dán lên code. Nhãn không tự làm gì, phải có ai đó đọc nó, như trình biên dịch đọc `@Override`. Ở đây người đọc là Spring, lúc khởi động:
+Tìm bản cũ đang chạy, dừng nó, rồi chạy lại.
 
-| Nhãn | Spring thấy thì làm gì |
-| --- | --- |
-| `@SpringBootApplication` | Tìm các class có nhãn, bắt đầu từ package của class này trở vào trong. Bật phần tự cấu hình |
-| `@RestController` | Tạo một object của class này. Kết quả các hàm của nó được ghi vào body của response |
-| `@GetMapping("/hello")` | Ghi vào bảng: `GET /hello` thì gọi hàm này |
+## Ai đã gọi hàm hello
 
-**Tự cấu hình** (auto-configuration) nghĩa là Spring Boot nhìn classpath. Thấy có Tomcat và Spring MVC (phần web của Spring), nó tạo server với cài đặt mặc định, cổng 8080.
+Không chỗ nào trong code của bạn có `new HelloController()` hay `hello()`. Trước giờ code của bạn gọi thư viện, còn ở đây thư viện gọi ngược lại code của bạn. Nó tìm ra hàm nhờ các chữ bắt đầu bằng `@`.
 
-Tomcat từ đâu ra? Trong `pom.xml` có một **starter**, thư viện chỉ để kéo theo một nhóm thư viện hợp nhau:
+Chữ đó gọi là annotation, một cái nhãn dán lên code. Nhãn không tự làm gì, phải có ai đó đọc nó, như trình biên dịch đọc `@Override`. Ở đây người đọc là Spring, vào lúc khởi động.
+
+Nó bắt đầu từ `@SpringBootApplication` trên `ExpensesApplication`, và tìm các class có nhãn trong package đó trở vào. Gặp `@RestController` thì nó tạo một object của class, và nhớ rằng kết quả các hàm sẽ được ghi vào body của response. Gặp `@GetMapping("/hello")` thì nó ghi thêm một dòng vào bảng: `GET /hello` thì gọi hàm này.
+
+Để ý chỗ "trong package đó trở vào". Đặt controller ở `com.example.web` thì nó nằm ngoài `com.example.expenses`. Ứng dụng vẫn chạy, không báo gì, chỉ có `/hello` ra 404.
+
+`@SpringBootApplication` còn bật phần tự cấu hình (auto-configuration). Spring Boot nhìn classpath, thấy có Tomcat và Spring MVC là phần web của Spring, nên dựng một server ở cổng 8080. Hai thứ đó vào project qua dòng này trong `pom.xml`:
 
 ```xml
 <dependency>
@@ -88,9 +78,9 @@ Tomcat từ đâu ra? Trong `pom.xml` có một **starter**, thư viện chỉ �
 </dependency>
 ```
 
-Không cần `version`, vì khối `<parent>` ở trên đã chọn sẵn.
+Đây là một starter, thư viện chỉ để kéo theo một nhóm thư viện hợp nhau. Nó không cần `version`, vì khối `<parent>` ở trên đã chọn sẵn.
 
-Còn khi có request:
+## Đi theo một request
 
 ```mermaid
 flowchart LR
@@ -100,7 +90,7 @@ flowchart LR
     D -->|"chuỗi trả về"| C
 ```
 
-Tomcat đọc byte thành request. **DispatcherServlet** là một object của Spring nhận mọi request, tra bảng, rồi gọi đúng hàm. Rút lại còn một `Map`:
+Tomcat đọc byte thành request. DispatcherServlet là một object của Spring đứng nhận mọi request, tra bảng rồi gọi đúng hàm. Rút gọn hết mức thì nó chỉ là một cái `Map`, với `() -> …` là lambda không nhận tham số nào:
 
 ```java run
 import java.util.HashMap;
@@ -133,23 +123,9 @@ GET /hello: 200 Hello from the expense tracker
 GET /nothing: 404
 ```
 
-`() -> …` là lambda không nhận tham số nào.
-
-## Chỗ hay sai
-
-**Chạy hai lần cùng lúc.** Bản cũ còn giữ cổng nên bản mới không mở được:
-
-```text
-Web server failed to start. Port 8080 was already in use.
-```
-
-Tìm bản đang chạy rồi dừng nó.
-
-**Đặt controller ngoài package gốc.** Class ở `com.example.web` nằm ngoài `com.example.expenses`, nên Spring không tìm tới. Ứng dụng vẫn chạy, không báo gì, và `/hello` ra 404.
-
 ## Tự làm
 
-1. Làm ba bước ở trên tới khi thấy câu chào.
+1. Làm theo phần trên tới khi thấy câu chào.
 2. Chạy `curl -i http://localhost:8080/hello` (Windows: `curl.exe`). `-i` in cả header. Đúng khi dòng đầu có `200`.
 3. Mở `http://localhost:8080/nothing`: trang lỗi có `status=404`.
 4. Thêm hàm `about()` với `@GetMapping("/about")`, trả về một câu của bạn. Gọi ngay thì 404, chạy lại rồi thì 200: bảng đường dẫn chỉ lập lúc khởi động.

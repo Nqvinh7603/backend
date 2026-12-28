@@ -2,27 +2,22 @@
 title: CV và dự án
 goal: Viết một trang CV mà dòng nào bạn cũng giải thích được, kèm một repo mở ra là hiểu.
 minutes: 25
-skip: Bên trong máy
 ---
 
-Bạn đã có một API chạy trên server thật. Người tuyển dụng chưa biết điều đó. Họ chỉ có một trang giấy và một đường link, nên hai thứ này phải tự nói thay bạn.
+Người tuyển dụng mở CV của bạn giữa một chồng CV khác. API của bạn đang chạy trên server thật, có test, có đăng nhập, nhưng họ chưa biết gì về những thứ đó. Họ chỉ có một trang giấy và một đường link.
 
-## Nói dễ hiểu
+## Viết gì thì bị hỏi nấy
 
-**CV** là một trang trả lời một câu: có nên mời người này tới nói chuyện không. Nó không cần kể hết về bạn.
+CV trả lời một câu duy nhất: có nên mời người này tới nói chuyện không. Tới buổi nói chuyện, họ cầm chính trang giấy đó mà hỏi. Bạn ghi "JWT" tức là mời người ta hỏi về JWT. Vì vậy chỉ ghi điều bạn làm thật và giải thích được trong hai phút.
 
-Mỗi dòng CV là một lời mời hỏi. Viết "JWT" là bạn mời người ta hỏi về JWT. Vì vậy chỉ có một luật cần nhớ: **viết điều bạn làm thật và giải thích được trong hai phút**.
-
-Chưa đi làm thì dự án là bằng chứng chính, nên đặt nó lên cao:
+Chưa đi làm thì dự án là bằng chứng chính, nên cho nó đứng cao. Cả trang xếp như sau:
 
 1. Tên, vị trí muốn làm, email, số điện thoại, link GitHub.
 2. Dự án.
 3. Kỹ năng: chỉ những thứ đã dùng trong dự án.
-4. Học vấn, rồi việc bạn từng làm, kể cả việc không liên quan tới code.
+4. Học vấn, rồi việc từng làm, kể cả việc không liên quan tới code.
 
-## Viết thử
-
-Đây là ví dụ cho phần dự án. Tên, link và mọi con số phải thay bằng của bạn.
+Phần dự án có thể trông thế này. Tên, link và mọi con số phải thay bằng của bạn:
 
 ```text
 Sổ chi tiêu: API ghi khoản chi và xem tổng theo nhóm mỗi tháng
@@ -36,36 +31,27 @@ Chạy thật: https://...      Code: https://github.com/...
 - Sao lưu database mỗi đêm, đã thử khôi phục sang một database trống.
 ```
 
-Đoạn này cho biết nó là gì, xem ở đâu, bạn làm phần nào, đo được gì. Con số lấy từ chính dự án. Maven in số test ở dòng `Tests run`. Số câu SQL thì đếm trong log. Không mở ra cho người khác xem được thì đừng viết con số đó.
+Đọc xong biết ngay nó là gì, xem ở đâu, bạn làm phần nào, đo được gì. Các con số đều mở ra cho người khác xem được: số test nằm ở dòng `Tests run` Maven in ra, số câu SQL đếm trong log. Con số nào không chỉ ra được thì đừng viết.
 
-| Dòng yếu | Vì sao yếu | Dòng tốt hơn |
-| --- | --- | --- |
-| Thành thạo Java, Spring, Docker, Kafka | Không có bằng chứng, và Kafka thì chưa dùng | Để Java, Spring Boot, Docker ở ngay dự án đã dùng chúng. Bỏ Kafka |
-| Java 90%, SQL 80% | Không ai biết 100% là gì | Bỏ hẳn các thanh kỹ năng |
-| Hệ thống bảo mật cao | Không kiểm tra được | Mỗi người chỉ thấy khoản chi của mình, có test |
-| Tham gia phát triển ứng dụng | Không rõ bạn làm gì | Tự làm từ thiết kế bảng tới đưa lên server |
+Thử so với "Thành thạo Java, Spring, Docker, Kafka". Câu này không kèm bằng chứng, và nếu bạn chưa dùng Kafka thì một câu hỏi thêm là lộ, rồi người ta nghi luôn cả những dòng thật. "Java 90%" cũng nên bỏ, vì không ai biết 100% là gì. Còn "Hệ thống bảo mật cao" thì đổi thành điều kiểm tra được: mỗi người chỉ thấy khoản chi của mình, có test.
 
-### Phút đầu tiên ở repo
+## Phút đầu tiên ở repo
 
-Trang repo trên GitHub hiện từ trên xuống: tên và mô tả ngắn, danh sách file kèm commit mới nhất và dấu CI, rồi tới README. Người đọc vội chỉ xem chừng đó.
+Bấm vào link GitHub, người đọc thấy tên và mô tả ngắn, danh sách file kèm commit mới nhất và dấu CI, rồi tới README. Người vội chỉ xem chừng đó. README nên trả lời theo thứ tự họ sẽ hỏi:
 
-README vì thế nên có, theo đúng thứ tự:
-
-1. Một câu nói nó làm gì, và link đang chạy.
+1. Nó làm gì, và link đang chạy.
 2. Các lệnh để chạy trên máy khác: `docker compose up -d --wait` bật database, đặt `JWT_SECRET`, rồi `./mvnw spring-boot:run`.
 3. Vài lệnh `curl` kèm kết quả: đăng nhập, thêm khoản chi, xem tổng tháng.
 4. Vài quyết định và lý do, như "tiền lưu bằng số nguyên đồng".
 5. Những gì chưa làm.
 
-## Chỗ hay sai
+## Soát lại trước khi gửi
 
-**Mật khẩu nằm trong repo.** Xoá file ở commit mới thì commit cũ vẫn giữ nó. Coi như mật khẩu đã lộ: đổi mật khẩu trước, rồi mới dọn repo.
+Mở từng link trong cửa sổ ẩn danh. Ở đó bạn chưa đăng nhập, giống người đọc. Server hay hết hạn đúng tuần bạn nộp hồ sơ.
 
-**Link chết.** Server hết hạn đúng tuần bạn nộp hồ sơ. Trước khi gửi, hãy mở mọi link trong cửa sổ ẩn danh, vì ở đó bạn chưa đăng nhập, giống người đọc.
+Tìm xem repo có mật khẩu không. Xoá file ở commit mới thì commit cũ vẫn giữ nó, nên nếu có thì đổi mật khẩu trước rồi mới dọn.
 
-**Code bạn không giải thích được.** Có đoạn do AI viết mà bạn chưa hiểu thì học cho hiểu hoặc bỏ nó đi.
-
-**Nói quá.** Người hỏi chỉ cần hỏi sâu thêm một câu là lộ, và sau đó họ nghi luôn cả những dòng thật.
+Cuối cùng, lướt lại code. Đoạn nào do AI viết mà bạn chưa giải thích được thì học cho hiểu, hoặc bỏ đi.
 
 ## Tự làm
 
@@ -75,7 +61,7 @@ README vì thế nên có, theo đúng thứ tự:
 4. Xuất CV ra PDF, đúng một trang.
 5. Đưa CV cho một người không biết code đọc trong một phút, rồi hỏi: "Dự án này làm gì?"
 
-Bạn đã xong khi người đó trả lời đúng, bản clone chạy được, và bạn nói được hai phút về từng dòng.
+Người đó trả lời đúng và bản clone chạy được là ổn.
 
 ## Tự kiểm tra
 

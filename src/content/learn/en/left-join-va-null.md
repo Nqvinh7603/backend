@@ -4,17 +4,11 @@ goal: Keep the rows that have no partner, and filter empty cells correctly.
 minutes: 16
 ---
 
-In the last lesson the 500,000 đồng wedding gift disappeared from the result because it has no category. Add up the money from that query and you seem to have spent less than you did. No error appears to warn you.
+In the last lesson the 500,000 đồng wedding gift dropped out of the result because it has no category. Add up the money from that query and you would think you spent half a million less this month. The machine reports no error, because `JOIN` did exactly what it is meant to do.
 
-## In plain words
+## Keep every row on the left
 
-An empty cell in a table is called **NULL**. It means **unknown** or **not there**. NULL is not the number 0 and not an empty string. A NULL note means nobody wrote one.
-
-`LEFT JOIN` is `JOIN` plus one promise: **every row of the left table is there**. If a row finds no partner, the columns of the right table are filled with NULL.
-
-It is like calling the register in class: an absent student is still on the list, with an empty box next to the name.
-
-## Try it
+Add the word `LEFT`:
 
 ```sql run
 SELECT e.note, c.name AS category,
@@ -34,55 +28,13 @@ ORDER BY e.spent_on;
  Gửi xe tháng 12 | Đi lại   | Đi lại
 ```
 
-The wedding gift, "Mừng cưới", is back. `COALESCE(a, b)` takes the first value that is not NULL, which makes it handy for replacing an empty cell with readable text.
+`LEFT JOIN` makes one extra promise: every row of the table on the left, here `expense`, will be there. If a row finds no partner, the columns from the right table are left empty. It is like calling the register in class: an absent student is still on the list.
 
-Put the other table on the left and you ask another question. Which category has no expenses?
+That empty cell has a name, NULL. The `label` column shows the reader something friendlier ("no category yet") with `COALESCE(a, b)`, which takes the first value that is not NULL.
 
-```sql run
-SELECT c.name
-FROM category c
-LEFT JOIN expense e ON e.category_id = c.id
-WHERE e.id IS NULL;
-```
+## Empty means unknown
 
-```output
-   name
-----------
- Sức khoẻ
-```
-
-The answer is health. `e.id` is a primary key, so a real expense never has it empty. It is empty only when the `LEFT JOIN` found nothing to pair.
-
-## Inside the machine
-
-NULL means "unknown", so comparing with it gives "unknown" too:
-
-```sql run
-SELECT 1 = 1 AS a,
-       1 = NULL AS b,
-       NULL = NULL AS c,
-       NULL IS NULL AS d,
-       100 + NULL AS e;
-```
-
-```output
- a | b | c | d | e
----+---+---+---+---
- t |   |   | t |
-```
-
-`t` is true, and an empty cell is NULL. If you do not know the age of either of two people, are they the same age? Nobody can say, so `NULL = NULL` is not true. Adding 100 to an unknown number gives an unknown number. To ask "is this cell empty?", SQL has its own tests: `IS NULL` and `IS NOT NULL`.
-
-`WHERE` keeps only rows whose condition is **true**. False is dropped, and so is unknown. That is how rows go missing without any error.
-
-The result of a `LEFT JOIN` query is worked out as if in two steps, and the order matters:
-
-1. For each row on the left, find the rows on the right that make `ON` true. If there are none, fill in NULL.
-2. **After that**, `WHERE` filters the joined rows.
-
-## Common mistakes
-
-**Writing `= NULL`.** Look for expenses without a category:
+Now find every expense without a category. The first query is how everybody writes it the first time; the second is the right one:
 
 ```sql run
 SELECT id, note FROM expense WHERE category_id = NULL;
@@ -99,9 +51,48 @@ SELECT id, note FROM expense WHERE category_id IS NULL ORDER BY id;
  14 | Quà Giáng sinh
 ```
 
-The first query returns 0 rows, because its condition is always "unknown". Other comparisons behave the same way: `category_id <> 1` also drops the two expenses without a category. To keep them, add `OR category_id IS NULL`.
+The first returns nothing. NULL means unknown, or not there. It is not the number 0, and it is not an empty string. Compare anything with "unknown" and the answer is unknown too:
 
-**Filtering the right table in `WHERE`.** You want every category, with its expenses of 5 December if there are any:
+```sql run
+SELECT 1 = 1 AS a,
+       1 = NULL AS b,
+       NULL = NULL AS c,
+       NULL IS NULL AS d,
+       100 + NULL AS e;
+```
+
+```output
+ a | b | c | d | e
+---+---+---+---+---
+ t |   |   | t |
+```
+
+`t` is true, and an empty cell is NULL. If you do not know the ages of two strangers and somebody asks whether they are the same age, you cannot say, so `NULL = NULL` does not come out true either. 100 plus an unknown number is still unknown. That is why SQL has separate tests for empty cells: `IS NULL` and `IS NOT NULL`.
+
+`WHERE` keeps a row only when its condition is true. False is dropped, and unknown is dropped as well. Remember that when you write `category_id <> 1`: the two expenses without a category disappear too, and keeping them takes `OR category_id IS NULL`.
+
+## Which category has cost nothing
+
+Put the other table on the left and you ask another question. With `category` on the left, every category is present. Then keep only those that found no expense:
+
+```sql run
+SELECT c.name
+FROM category c
+LEFT JOIN expense e ON e.category_id = c.id
+WHERE e.id IS NULL;
+```
+
+```output
+   name
+----------
+ Sức khoẻ
+```
+
+The answer is health. The query tests `e.id` because it is a primary key, which a real expense never leaves empty. If it is empty, the only reason is that nothing was paired.
+
+## A condition in the wrong place
+
+Lan wants to see all five categories, with the expenses of 5 December next to those that have any:
 
 ```sql run
 SELECT c.name, e.note
@@ -118,7 +109,9 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
 ```
 
-Only two categories are left. Health was kept in step 1 with a NULL `e.spent_on`, then thrown out by `WHERE` in step 2. The `LEFT JOIN` has turned into a plain `JOIN`. Move the condition into `ON`, so that it takes part in the pairing:
+Only two are left, in spite of the `LEFT JOIN`. The query is worked out as if in two steps. The pairing comes first: health has no partner, so it is kept with a NULL `e.spent_on`. Then `WHERE` asks whether NULL equals 5 December, the answer is unknown, and health is thrown out. Transport and housing were paired only with expenses from other days, so they go too.
+
+This condition has to be there during the pairing, so it belongs in `ON`:
 
 ```sql run
 SELECT c.name, e.note
@@ -137,6 +130,8 @@ ORDER BY c.id;
  Giải trí | Vé xem phim
  Sức khoẻ |
 ```
+
+All five are back. When a `LEFT JOIN` gives fewer rows than you expected, look in `WHERE` for a column of the right-hand table.
 
 ## Your turn
 

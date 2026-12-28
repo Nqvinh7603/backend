@@ -4,17 +4,13 @@ goal: Dùng được một thư viện người khác viết, và biết nó t�
 minutes: 25
 ---
 
-Khoản chi có ghi chú `Pho bo, large`. Bạn cắt dòng bằng `split(",")` và ghi chú vỡ làm đôi. Ở bài dự án, bạn né bằng cách để ghi chú đứng cuối. File của người khác thì không né được. Đọc CSV cho đúng có rất nhiều trường hợp, và đã có người viết sẵn phần đó.
+Một khoản chi có ghi chú `Pho bo, large`. Bạn cắt dòng bằng `split(",")` và ghi chú vỡ làm đôi. Ở bài dự án chặng 2, bạn né bằng cách để ghi chú đứng cuối dòng, nhưng file người khác gửi thì họ xếp cột thế nào là việc của họ.
 
-## Nói dễ hiểu
+Đọc CSV cho đúng có rất nhiều trường hợp, và đã có người viết sẵn, chia sẻ miễn phí. Code viết sẵn như vậy gọi là thư viện (library), đóng thành file `.jar`, tức một gói nén chứa các file `.class`.
 
-**Thư viện** (library) là code người khác viết sẵn cho bạn gọi, đóng thành file `.jar`: một gói nén chứa các file `.class`.
+## Khai thứ mình cần
 
-**Maven** là chương trình lo phần thư viện và phần build, tức là các bước biến code thành thứ chạy được. Bạn ghi mình cần gì vào file `pom.xml`. Maven tải về, kèm những thứ thư viện đó cần, rồi biên dịch.
-
-`pom.xml` giống danh sách nguyên liệu: gửi danh sách là người khác tự mua đủ, không cần gửi cả túi đồ.
-
-## Viết thử
+Maven là chương trình lo chuyện đó. Bạn ghi mình cần thư viện nào vào file `pom.xml`, nó tải về rồi biên dịch cùng code của bạn.
 
 1. Trong IntelliJ chọn **New**, **Project**, **Java**. Đặt tên `expense-reader`, mục **Build system** chọn **Maven**, JDK 25, bỏ chọn **Add sample code**.
 2. Mở `pom.xml`, thay toàn bộ bằng nội dung này:
@@ -90,14 +86,13 @@ Parking: 5000
 Total: 65000
 ```
 
-Ghi chú có dấu phẩy vẫn nguyên vẹn.
+Ghi chú có dấu phẩy vẫn nguyên vẹn. `setHeader()` và `setSkipHeaderRecord(true)` nói rằng dòng đầu là tên cột, nên `row.get("note")` lấy được theo tên. `total += x` là viết gọn của `total = total + x`.
 
-- Ba dòng `groupId`, `artifactId`, `version` gọi là **toạ độ**: ai viết, tên gì, bản nào. Ba dòng ở đầu file là toạ độ của chính project bạn.
-- `maven.compiler.release` là phiên bản Java dùng để biên dịch.
-- `setHeader()` và `setSkipHeaderRecord(true)` nói rằng dòng đầu là tên cột, không phải dữ liệu. Nhờ đó `row.get("note")` lấy được theo tên.
-- `total += x` là viết gọn của `total = total + x`.
+Trong `pom.xml`, ba dòng `groupId`, `artifactId`, `version` cho biết ai viết, tên gì, bản nào. Người ta gọi chung là toạ độ của thư viện. Bộ ba ở đầu file là toạ độ của chính project bạn. Còn `maven.compiler.release` là phiên bản Java dùng để biên dịch.
 
-## Bên trong máy
+## File .jar nằm ở đâu
+
+Trong thư mục project không có file `.jar` nào cả. Vậy Java lấy `CSVFormat` từ đâu?
 
 ```mermaid
 flowchart LR
@@ -108,11 +103,11 @@ flowchart LR
     C -->|"classpath"| E["javac và java"]
 ```
 
-1. Maven đọc `pom.xml` và tìm file `.jar` trong kho trên máy, thư mục `.m2/repository` ở thư mục người dùng của bạn.
-2. Chưa có thì tải từ **Maven Central**, kho công cộng của thế giới Java, rồi cất vào đó.
-3. Maven đưa danh sách các file `.jar` cho `javac` và `java`. Danh sách đó là **classpath**: những nơi Java tìm class. `import` không tải gì về, nó chỉ cho gọi class bằng tên ngắn.
+Maven có một cái kho trên máy bạn, là thư mục `.m2/repository` trong thư mục người dùng. Nó tìm ở đó trước. Chưa có thì tải từ Maven Central, kho công cộng của thế giới Java, cất vào `.m2`, và lần sau khỏi tải nữa.
 
-Mở khung **Maven** ở cạnh phải, mục **Dependencies**. Bạn khai một thư viện mà có ba:
+Xong nó đưa danh sách các file `.jar` cho `javac` và `java`. Danh sách nơi Java được tìm class gọi là classpath. Dòng `import` không tải gì về hết, nó chỉ cho bạn gọi class bằng tên ngắn.
+
+Mở khung **Maven** ở cạnh phải, mục **Dependencies**. Bạn khai một thư viện mà thấy ba:
 
 ```text
 com.example:expense-reader:jar:1.0
@@ -121,21 +116,11 @@ com.example:expense-reader:jar:1.0
    \- commons-codec:commons-codec:jar:1.19.0:compile
 ```
 
-`commons-csv` cũng có `pom.xml` riêng, khai rằng nó cần hai thư viện kia. Thư viện kéo theo như vậy gọi là **transitive dependency**.
+`commons-csv` cũng có `pom.xml` riêng, khai rằng nó cần hai thư viện kia, và Maven kéo về luôn. Thư viện đi kèm kiểu này gọi là transitive dependency.
 
-Maven còn chạy việc theo thứ tự cố định. Gọi một bước là chạy cả những bước đứng trước nó:
+## Khi Java không thấy thư viện
 
-| Bước | Việc |
-| --- | --- |
-| `compile` | Biên dịch `src/main/java` vào `target/classes` |
-| `test` | Biên dịch và chạy test ở `src/test/java` |
-| `package` | Đóng thành file `.jar` trong `target` |
-
-Ai cũng đặt code ở `src/main/java`, nên mở một project Maven lạ, bạn biết ngay tìm ở đâu.
-
-## Chỗ hay sai
-
-**Có `import` nhưng thiếu trong `pom.xml`**, hoặc sửa `pom.xml` xong quên bấm Sync:
+Bỏ khối `<dependency>` đi, hoặc sửa `pom.xml` xong mà quên bấm Sync, thì code vẫn y nguyên nhưng:
 
 ```java fails
 import org.apache.commons.csv.CSVFormat;
@@ -151,11 +136,21 @@ public class Main {
 error: package org.apache.commons.csv does not exist
 ```
 
-Class đó không nằm trong classpath. Thêm khối `<dependency>` rồi Sync, đừng tải `.jar` về chép tay vào project.
+Class đó không có trong classpath. Thêm lại khối `<dependency>` rồi Sync là được. Đừng tải `.jar` về chép tay vào project.
 
-**Gõ sai toạ độ.** Maven báo `Could not find artifact` kèm toạ độ nó đã tìm. So từng chữ với trang của thư viện ở [central.sonatype.com](https://central.sonatype.com).
+Gõ sai một chữ trong toạ độ thì Maven báo `Could not find artifact` kèm toạ độ nó đã tìm. So từng chữ với trang của thư viện ở [central.sonatype.com](https://central.sonatype.com).
 
-**Commit thư mục `target`.** Tạo lại được nó bất cứ lúc nào, nên hãy ghi `target/` vào `.gitignore`.
+## Từ code tới một file chạy được
+
+Các bước biến code thành thứ đem đi chạy được gọi chung là build. Maven làm theo thứ tự cố định, gọi một bước là chạy cả những bước đứng trước nó.
+
+| Bước | Việc |
+| --- | --- |
+| `compile` | Biên dịch `src/main/java` vào `target/classes` |
+| `test` | Biên dịch và chạy test ở `src/test/java` |
+| `package` | Đóng thành file `.jar` trong `target` |
+
+Mọi project Maven đều để code ở `src/main/java`, nên mở một project lạ bạn biết ngay phải tìm ở đâu. Thư mục `target` thì lúc nào cũng tạo lại được, vì vậy ghi `target/` vào `.gitignore` và đừng commit nó.
 
 ## Tự làm
 

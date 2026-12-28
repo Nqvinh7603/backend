@@ -12,137 +12,51 @@ tags: [interview, devops, docker, ci-cd, kubernetes, logging, monitoring]
 ---
 
 :::summary
-- A backend interviewer doesn't expect you to do DevOps. They want to know you **understand how your app is packaged, shipped, logged and alerted on**.
-- **Docker:** juniors explain image vs container and write a Dockerfile; mid-level explains small images, non-root users and clean shutdown.
-- **CI/CD:** juniors walk through the pipeline stages; mid-level explains rollback and how a bad build is stopped before prod.
-- **Logging and monitoring:** juniors know why logs are centralized; mid-level knows which metrics to alert on and how.
-- **Kubernetes:** juniors know Pod, Deployment and Service; mid-level can read why a pod won't start.
-
-**Read on if:** the job post you're applying to says "Docker, CI/CD a plus" and you're not sure how deep they'll go.
+The DevOps part of a Java backend interview is usually about your own project: where it runs, how a new version ships, what you look at when it breaks. A junior who can tell that story is fine. Mid-level gets asked about the weak spots: whether shutdown drops requests, how you go back to the old version, which number wakes people up.
 :::
 
-## 1. What they're really checking
+The job post says: "Java, Spring Boot, PostgreSQL. Docker, CI/CD, Kubernetes a plus." You are comfortable with Spring Boot, but so far you have used Docker only to start a database on your own machine. Do you apply?
 
-For a Java backend role, DevOps is usually the last few questions of the technical round. The interviewer wants three things:
+You can. For a backend role, the interviewer knows you are not a DevOps engineer. But the app you write has to run somewhere, and they want to know whether you can picture that place. The first question tends to be gentle: "How is your latest project deployed?"
 
-- **Where and how your app runs** (Docker, a server, Kubernetes).
-- **Which steps your code goes through to reach production** (CI/CD).
-- **Where you look when it breaks in prod** (logs, metrics, alerts).
+## A story to prepare in advance
 
-Answering from your own project beats reciting definitions. "We build the image with a multi-stage Dockerfile, GitHub Actions runs the tests and pushes the image to the registry" sounds very different from "Docker is a containerization tool".
+Here is an answer from someone early in their career:
 
-## 2. Docker
+> "We build the image with a two-stage Dockerfile: the first stage has Maven, the second only a JRE. When we push code, GitHub Actions runs the tests, and only if they pass does it build the image and push it to the registry. The server pulls the new image and restarts it with Docker Compose. If something breaks, I check the container's logs first, then Grafana."
 
-**Juniors usually get:**
+Those sentences touch most of what the job post lists, and each one is about a real project. The next questions will hang on the words you just used, so only mention what you can explain. If your project is deployed by copying a jar to a server by hand, say so, and add what you would like to change. Interviewers can hear what was memorised.
 
-- How is an image different from a container? How is a container different from a VM?
-- Write a Dockerfile for a Spring Boot app: what do `FROM`, `COPY`, `RUN`, `CMD` do?
-- How do `CMD` and `ENTRYPOINT` differ?
+## "What are the two stages for?"
 
-> "An image is a read-only package, a container is one running instance of it. Containers share the host kernel, so they start faster and are lighter than VMs, at the cost of weaker isolation."
+Docker comes up most, often starting with [how a container differs from a virtual machine](https://steelreed.com/en/interview/devops/container-vs-virtual-machine/). A short answer: an image is a read-only package, a container is one run of that package, and it shares the host's kernel, so it is lighter than a VM but less isolated.
 
-**Mid-level usually gets:**
+Newer developers are often handed [a Spring Boot Dockerfile](https://steelreed.com/en/interview/devops/dockerfile-spring-boot-best-practices/) and asked to read it line by line. Knowing which layers change often, and which should come first so that rebuilds are fast, already goes beyond knowing the commands.
 
-- How do you keep the image small and the build fast? (multi-stage build, layer caching, layered jars)
-- Why not run as root? What is a healthcheck for?
-- What do you watch out for with Docker Compose in production?
+With a few years behind you, expect this one: after `docker stop`, the app takes ten seconds to go down and requests in flight are dropped. Why? The answer is in [how CMD and ENTRYPOINT are written](https://steelreed.com/en/interview/devops/docker-cmd-vs-entrypoint-pid1/): in shell form, the stop signal goes to the shell and never reaches Java. [Running as a normal user and healthchecks](https://steelreed.com/en/interview/devops/docker-non-root-healthcheck/) belong to the same group, and if you say you use Compose on a server, read [the checklist](https://steelreed.com/en/interview/devops/docker-compose-production-checklist/) first.
 
-Practice:
+## "And if the new version is broken?"
 
-- [How a container differs from a virtual machine](https://steelreed.com/en/interview/devops/container-vs-virtual-machine/)
-- [CMD vs ENTRYPOINT, and why the shell form breaks clean shutdown](https://steelreed.com/en/interview/devops/docker-cmd-vs-entrypoint-pid1/)
-- [A Dockerfile for Spring Boot: what to get right](https://steelreed.com/en/interview/devops/dockerfile-spring-boot-best-practices/)
-- [Non-root and healthchecks](https://steelreed.com/en/interview/devops/docker-non-root-healthcheck/)
-- [Docker Compose production checklist](https://steelreed.com/en/interview/devops/docker-compose-production-checklist/)
+This follows as soon as you have described your pipeline. Juniors usually only need to walk through [the steps after a push](https://steelreed.com/en/interview/devops/ci-cd-pipeline-stages-spring-boot/) and tell apart two terms people mix up: continuous delivery means a build is always ready and a person presses the button, continuous deployment means it goes out by itself once the tests pass.
 
-## 3. CI/CD
+At mid level they want to hear how you go back to the old version and how long it takes. "I run the previous image again" is the right direction. Then comes the follow-up: if the new version changed a table, can the old one still run? That is why migrations should leave the old version able to live with the new table. For how this works on one small server, see [blue/green and rollback with Docker Compose](https://steelreed.com/en/interview/devops/vps-docker-compose-blue-green-rollback/). If your project uses GitHub Actions, also look at [a complete pipeline](https://steelreed.com/en/interview/devops/github-actions-spring-boot-pipeline/) and why you [pin actions to a commit](https://steelreed.com/en/interview/devops/github-actions-pin-commit-sha/).
 
-**Juniors usually get:**
+## "It's 2 a.m. and the app is slow. What do you open?"
 
-- How do CI, continuous delivery and continuous deployment differ?
-- What stages does your project's pipeline have?
+This is a common way to ask about logs and monitoring together, and it is about order. Open the graphs first, to see when it became slow, which endpoint is affected and whether errors went up. Once you know the time window, go to the logs and search by request id to see what happened to one particular request.
 
-> "CI means every push is built and tested automatically. Continuous delivery means there's always a build ready for prod, released by hand. Continuous deployment means anything that passes every stage goes to prod on its own. Our pipeline: build, unit tests, integration tests, build the image, push to the registry, deploy to staging, then prod."
+For a junior that is enough, together with the fact that Spring Boot exposes its numbers through Actuator and Prometheus comes to collect them at intervals. You should also know why logs are [collected in one place](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/): with three machines running the same app, nobody wants to SSH into each of them to find one line.
 
-**Mid-level usually gets:**
+Mid-level gets asked what should trigger an alert. If the CPU is at 90% and customers notice nothing, there is no reason to wake anybody, so teams [alert on error rate and latency](https://steelreed.com/en/interview/devops/prometheus-grafana-slo-alerting/). Two more that come up: [what happens if you use the user id as a metric label](https://steelreed.com/en/interview/devops/prometheus-pull-model-cardinality/), and [what you do when logs fill the disk](https://steelreed.com/en/interview/devops/log-disk-full-journald-logrotate-docker/).
 
-- How do you roll back a bad deploy? How do blue/green and rolling differ?
-- Where do secrets live in the pipeline? Why pin actions to a commit SHA?
-- At which step do database migrations run so the running version doesn't break?
+## Kubernetes, if the job post mentions it
 
-Practice:
+Most questions stay at the level of someone who uses it. You should be able to say how [Pod, Deployment and Service](https://steelreed.com/en/interview/devops/kubernetes-pod-deployment-service/) fit together, and which command you type when a pod does not start. Practise reading `kubectl describe pod` and `kubectl logs --previous` on a few [Pending, CrashLoopBackOff and ImagePullBackOff cases](https://steelreed.com/en/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/) and you will have something to talk about.
 
-- [Pipeline stages for Spring Boot](https://steelreed.com/en/interview/devops/ci-cd-pipeline-stages-spring-boot/)
-- [A GitHub Actions pipeline for Spring Boot](https://steelreed.com/en/interview/devops/github-actions-spring-boot-pipeline/)
-- [Pinning GitHub Actions to a commit SHA](https://steelreed.com/en/interview/devops/github-actions-pin-commit-sha/)
-- [Blue/green and rollback with Docker Compose on a VPS](https://steelreed.com/en/interview/devops/vps-docker-compose-blue-green-rollback/)
+Mid-level gets two more that trip up Java people. One is [liveness and readiness](https://steelreed.com/en/interview/devops/kubernetes-readiness-liveness-probes/): if liveness also checks the database, a slightly slow database restarts every pod. The other is [memory for the JVM](https://steelreed.com/en/interview/devops/kubernetes-requests-limits-jvm-hpa/), because a pod can be killed while the heap still has room, since memory outside the heap counts towards the limit too.
 
-## 4. Centralized logging (ELK, Loki)
+If you have never touched Kubernetes, say so, and describe the closest thing you have done with Docker. Making things up here is easy to spot, because the next question is always "can you be more specific?"
 
-**Juniors usually get:**
+## One week left: what comes first
 
-- Why not SSH into each server to read logs?
-- What should you log, and when do you use `INFO`, `WARN`, `ERROR`?
-
-> "With several instances the logs are scattered, and a dead server takes its logs with it. Collecting them in one place lets you search by request id, time and service."
-
-**Mid-level usually gets:**
-
-- The ELK architecture: who collects, who stores, who shows? Where does it choke under heavy log volume?
-- The disk filled up with logs: what do you do?
-
-Practice:
-
-- [Centralized logging with ELK](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/)
-- [Disk full of logs: journald, logrotate, Docker](https://steelreed.com/en/interview/devops/log-disk-full-journald-logrotate-docker/)
-- [Choosing a stack: Prometheus, Grafana, Loki or EFK](https://steelreed.com/en/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/)
-
-## 5. Monitoring (Prometheus, Grafana)
-
-**Juniors usually get:**
-
-- How is a metric different from a log? How does Spring Boot expose metrics? (Actuator, Micrometer)
-
-> "A log tells each thing that happened; a metric is a number over time: requests, latency, error rate, JVM memory. Spring Boot exposes metrics through Actuator, Prometheus scrapes them, Grafana draws them."
-
-**Mid-level usually gets:**
-
-- What do you alert on so nobody gets paged all night? (SLOs, error rate, p95/p99 latency, not CPU)
-- What does Prometheus gain from pulling metrics, and what happens with too many labels?
-
-Practice:
-
-- [Prometheus, Grafana and SLO-based alerting](https://steelreed.com/en/interview/devops/prometheus-grafana-slo-alerting/)
-- [The Prometheus pull model and cardinality](https://steelreed.com/en/interview/devops/prometheus-pull-model-cardinality/)
-
-## 6. Kubernetes
-
-Many job posts list Kubernetes, but for a Java backend role most questions are about using it, not building the cluster.
-
-**Juniors usually get:**
-
-- What are a Pod, a Deployment and a Service, and how do they relate?
-- A pod is `Pending`, `CrashLoopBackOff` or `ImagePullBackOff`: where do you look?
-
-**Mid-level usually gets:**
-
-- How do readiness and liveness probes differ, and what happens when they're set wrong?
-- How do you set requests and limits for a JVM so it doesn't get OOMKilled?
-
-Practice:
-
-- [Pod, Deployment, Service](https://steelreed.com/en/interview/devops/kubernetes-pod-deployment-service/)
-- [A pod won't start: Pending, CrashLoop, ImagePull](https://steelreed.com/en/interview/devops/kubernetes-pod-pending-crashloop-imagepull-debug/)
-- [Readiness and liveness probes](https://steelreed.com/en/interview/devops/kubernetes-readiness-liveness-probes/)
-- [Requests, limits for the JVM and HPA](https://steelreed.com/en/interview/devops/kubernetes-requests-limits-jvm-hpa/)
-
-## 7. What to study first
-
-Short on time? Go in this order, finishing the junior level of each before mid:
-
-1. Docker, since nearly every job post has it and the questions are fairly fixed.
-2. CI/CD, so you can walk through your own project's pipeline.
-3. Logging and monitoring, tied to "prod is broken, what do you do".
-4. Kubernetes, if the job post names it.
-
-Every DevOps question, ordered easy to hard: [DevOps interview prep](https://steelreed.com/en/interview/devops/).
+Docker, because every job post has it and the questions are fairly fixed. Then write your own project's pipeline on paper and ask "what if this step fails" at each step. After that, the 2 a.m. question. Leave Kubernetes for last, and only if the job post names it. The questions are sorted from easy to hard in the [DevOps interview section](https://steelreed.com/en/interview/devops/).
