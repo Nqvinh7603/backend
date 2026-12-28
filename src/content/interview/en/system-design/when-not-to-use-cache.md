@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A cache pays off only when data is **read many times**, the business **accepts stale data**, and the source is **much costlier** than the cache. Missing one means added complexity.
+A cache is worth it when data is read many times, the business accepts slightly old values, and the source is much slower than the cache. If one of these is missing, don't add it.
 
 ```mermaid
 flowchart TD
@@ -34,36 +34,33 @@ flowchart TD
   S -->|"no"| C["Cache, DB still survives<br/>an empty cache"]
 ```
 
-
 **3 points to say:**
 
 1. Writes exceed reads: don't cache.
 2. Important decisions read the source.
 3. Fix the query before caching it.
 
-## 1. A quick check before adding a cache?
+## 1. Caching GPS positions gives a hit rate near 0
 
-Like a gold price chalked on a board: handy for customers to glance at, but at the moment of a trade you ask for the latest price.
+The driver app sends coordinates every second, while the customer's map reads them once every five seconds. With cache-aside, the key has been deleted five times between two reads, so every read misses. The DB gets no relief, and each read now pays for an extra Redis call.
 
-| Question | A "no" means |
-|---|---|
-| Is a key read many times? | Low hit rate |
-| Is data a few seconds old acceptable? | Must read the source |
-| Is the source much slower? | The cache only adds a network hop |
+## 2. Stock deductions must rely on the number in the DB
 
-## 2. Cases to avoid?
+One item is left, and the cache has a 1-second TTL. Within that second two orders both read 1 and both deduct, so you oversell. The check and the deduction belong in a transaction in the DB:
 
-- **More writes than reads**: GPS positions every second.
-- **Decisions needing the latest data**: stock deductions, balance checks. Even a 1-second TTL can be stale and cause **overselling**; read the **source inside the transaction**, use the cache only for display.
-- **Queries slow from missing indexes**: fixing the query is cheaper.
+```sql
+UPDATE stock SET qty = qty - 1
+WHERE product_id = 42 AND qty >= 1;   -- 0 rows updated: out of stock
+```
 
-## 3. What incidents does misuse cause?
+The number shown on the product page can still be cached, since being a few seconds old doesn't break an order.
 
-- **Avalanche**: the DB handles only 20% of load, Redis restarts and the DB goes down too.
-- **Data leaks**: caching by URL without the user in the key shows one user's data to another.
+## 3. A cache hides a query with a missing index
+
+An index makes every read fast. With a cache on top, misses are still slow and the DB comes to depend on the cache. An 80% hit rate means the DB sees only 20% of reads; when Redis restarts, its read load grows five times and the DB may go down too. Fix the query first, then add a cache only if the DB can cope while the cache is empty.
 
 ## Follow-up questions
 
-- **Alternatives to caching?** Proper indexes, read replicas, precomputed summary tables.
-- **What data decides it?** If 20% of keys get 80% of reads, caching works.
-- **Trap:** "Cache just in case." Every cache is one more source of stale data.
+- **What can you use instead of a cache?** Proper indexes, read replicas, or precomputed summary tables.
+- **Which numbers help you decide?** How reads spread across keys. If 20% of keys take 80% of reads, a cache will help.
+- **Trap:** Cache by URL and forget the user in the key, and one person sees another person's data, which is much worse than a slow page.

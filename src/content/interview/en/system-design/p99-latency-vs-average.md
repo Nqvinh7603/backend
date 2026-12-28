@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**The average hides slow requests**: 99 requests at 10 ms and one at 5 s average ~60 ms. **p99** is the threshold 99% of requests beat, reflecting **the worst-off users**.
+The average hides slow requests: 98 requests at 10 ms and 2 at 5 seconds average about 110 ms. p99 is the level that 99% of requests stay within, which here is 5 seconds.
 
 ```mermaid
 flowchart TD
@@ -33,36 +33,33 @@ flowchart TD
   R --> T["Service p99 ≈ page p50"]
 ```
 
-
 **3 points to say:**
 
 1. Latency has a long tail.
 2. Fan-out amplifies the tail.
 3. Merge histograms; never average p99s.
 
-## 1. Why does latency have a "long tail"?
+## 1. Average latency says 110 ms while some users wait 5 seconds
 
-Like your commute: most days 20 minutes, but a traffic-jam day takes 2 hours; the average doesn't tell that story.
+The dashboard reads 110 ms, yet users complain about a page that spins for 5 seconds. In the example above no request took 110 ms at all: 98 finished in 10 ms and 2 took 5 seconds. That slow group is called the long tail, and it usually comes from GC pauses, cache misses, lock waits or retries.
 
-Causes: **GC pauses**, cache misses, lock contention, retries. The average doesn't say **how many people** were slow.
-
-## 2. Why does p99 matter for microservices?
+## 2. Calling 100 services in parallel amplifies p99
 
 ```text
 a page calls 100 services in parallel, each with p99 = 1 s
 P(at least 1 slow call) = 1 − 0.99¹⁰⁰ ≈ 63%
 ```
 
-Each service's p99 becomes roughly **the page's median**.
+The page has to wait for its slowest call. Each service is slow only 1% of the time, but about 63% of page loads hit at least one slow call. So a service's p99 ends up close to the median of the whole page.
 
-## 3. How do you measure it correctly?
+## 3. Merging histograms to get p99 across instances
 
-- Use **histograms** (Micrometer + Prometheus `histogram_quantile`).
-- Two instances' p99s **can't be averaged**: merge the histograms, then compute.
-- SLOs always include load: "p99 < 300 ms at 1,000 RPS".
+Instance A reports a p99 of 100 ms and instance B reports 300 ms. The 200 ms average means nothing, because A may be taking ten times as many requests as B. Have each instance export a histogram through Micrometer, then sum the buckets in Prometheus before calling `histogram_quantile`.
+
+State the load along with the target, for example p99 under 300 ms at 1,000 RPS.
 
 ## Follow-up questions
 
-- **Measure on client or server?** Both; the client reflects real experience.
-- **Reducing tail latency?** Sensible timeouts, bounded queues, separating slow work from fast.
-- **Trap:** "Averaging 10 pods' p99s gives the system p99." You must merge histograms.
+- **Measure on the client or the server?** Both. Client numbers include network time, so they are closer to what users feel.
+- **How do you reduce tail latency?** Set sensible timeouts, bound the queues, and separate slow work from fast work.
+- **Trap:** Average the p99s of 10 pods and one very slow pod disappears behind the other nine, so the alert never fires.

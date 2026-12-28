@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Functional requirement** mô tả hệ thống **làm gì**; **non-functional requirement** (NFR) mô tả làm **tốt đến đâu**. Functional quyết định **API và data model**, NFR quyết định **kiến trúc**, và NFR phải **đo được**.
+Functional requirement nói hệ thống làm gì, từ đó ra API và data model. Non-functional requirement (NFR) nói hệ thống làm tốt đến đâu, chi phối kiến trúc và phải đo được.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,30 @@ flowchart TD
   N -->|"phải đo được"| M["p99 dưới 50 ms,<br/>99,99%"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Functional: làm gì.
 2. NFR: tốt đến đâu, có con số.
 3. NFR thêm sau thường phải làm lại.
 
-## 1. Hai loại khác nhau thế nào?
+## 1. Tách functional và NFR trong đề rút gọn link
 
-Giống mua xe: "chở được 5 người" là chức năng, "0–100 km/h trong 8 giây" là chất lượng.
+Đề có hai dòng: người dùng tạo được link ngắn từ URL dài, và redirect có p99 dưới 100 ms ở 10K QPS.
 
-| | Functional | Non-functional |
-|---|---|---|
-| Câu hỏi | Làm gì? | Tốt đến đâu? |
-| Ví dụ | Tạo link ngắn, chuyển tiền | p99 < 100 ms ở 10K QPS |
-| Ảnh hưởng | API, data model | Cache, replication, queue |
+Dòng đầu là functional. Đọc xong bạn viết được `POST /links` và bảng `links`. Dòng sau là NFR, và chính nó khiến bạn cân nhắc cache với read replica. Nếu chỉ có vài request mỗi phút thì một app và một DB đã đủ, dù tính năng y hệt.
 
-## 2. Biến NFR mơ hồ thành đo được?
+## 2. Viết NFR bằng con số đo được
 
-- "Phải nhanh" → "**p95 < 200 ms ở 500 RPS**".
-- "Luôn chạy" → "**99,95%/tháng**".
+"Phải nhanh" thì không load test được, vì không ai biết bao nhiêu là đạt. Viết thành p95 dưới 200 ms ở 500 RPS thì chạy test xong là có câu trả lời.
 
-"Thật nhanh, dễ mở rộng" là NFR nhưng **không đo được**, nên không review hay load test được.
+"Luôn chạy" cũng vậy. Viết thành 99,95% mỗi tháng thì mọi người hiểu là tháng 30 ngày được ngừng tối đa 21,6 phút.
 
-## 3. Ví dụ thiếu NFR
+## 3. API chuyển tiền thiếu yêu cầu idempotency
 
-API chuyển tiền luôn trả 200 nhưng thỉnh thoảng **trừ tiền hai lần**. Chức năng đúng, nhưng thiếu NFR về **idempotency**: gửi lại phải cho cùng kết quả.
+Tiền sang đúng ví, API trả 200, test chức năng đều xanh. Lên production, client bị timeout nên gửi lại, và tài khoản bị trừ hai lần. Yêu cầu bị bỏ sót là idempotency: gửi lại cùng một lệnh thì kết quả vẫn như gửi một lần.
 
 ## Câu hỏi nối tiếp
 
-- **NFR nào quan trọng nhất?** Xếp hạng và giải thích, đừng liệt kê ngang hàng.
-- **NFR xung đột?** Nói rõ hy sinh cái nào, ví dụ consistency hay availability.
-- **Bẫy:** "NFR là phần phụ làm sau." Thêm idempotency sau thường phải làm lại kiến trúc.
+- **NFR nào quan trọng nhất?** Tuỳ hệ thống. Hãy xếp hạng và nêu lý do, ví dụ ví điện tử đặt tính đúng của số dư lên đầu.
+- **Hai NFR xung đột thì sao?** Nói rõ bạn hy sinh cái nào, ví dụ khi mạng đứt thì giữ consistency hay availability.
+- **Bẫy:** Để NFR lại làm sau rất tốn. Thêm idempotency khi API đã chạy là phải sửa client, API lẫn bảng dữ liệu.

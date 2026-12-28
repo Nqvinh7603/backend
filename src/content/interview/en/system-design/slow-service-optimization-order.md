@@ -15,7 +15,7 @@ quiz:
     - "Double the instance count before peak hour"
     - "Rewrite the service in a faster language"
   answer: 1
-  why: "Measure first, guess later: if the time goes to a query missing an index or to pool waits, Redis does nothing. A baseline is the only way to know which change actually helped."
+  why: "Measure first, because if the time goes to a query missing an index or to pool waits, Redis does nothing. A baseline is the only way to know which change actually helped."
   wrong:
     - "Without measuring you do not know if the time is in reads, writes, locks or a pool. A cache also adds stale data and invalidation."
     - "If the bottleneck is the DB or a dependency, more instances just push more connections into it."
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Measure first, guess later**: which endpoint is slow, where the time goes (DB, dependency, CPU, pool waits). Then **fix cheapest first**; "just add Redis" is only **one option**.
+Measure first to learn which endpoint is slow and where the time goes: the DB, another service, CPU or waiting for a pool. Then fix things from cheapest to most expensive.
 
 ```mermaid
 flowchart TD
@@ -35,36 +35,33 @@ flowchart TD
   S --> V["Re-measure vs baseline"]
 ```
 
-
 **3 points to say:**
 
 1. Measure p99, traces, slow queries first.
 2. Cheap first: queries, then cache, then scale.
 3. Always keep a baseline and re-measure.
 
-## 1. What is the order of optimization?
+## 1. Reading a trace to find the bottleneck
 
-Like fixing a sluggish car: check tyre pressure and the air filter before replacing the engine.
+Pull a trace (the timeline of one request across services) from 9:05. Say the request took 2 seconds and 1.6 of them were a single SQL query. However fast you make the rest, you save at most 0.4 seconds, so the query comes first.
 
-1. **Measure**: p99 per endpoint, **traces** (a timeline of one request across services), slow query log.
-2. **Code**: missing indexes, N+1, sequential calls that could be parallel.
-3. **Cache** data that's read often and changes rarely.
-4. **Async**: push non-urgent work onto a queue.
-5. **Scale**: more instances, replicas.
+Before changing anything, record p99 per endpoint and the slow query log. That is the baseline you compare against later.
 
-## 2. Example: overload at 9 a.m.
+## 2. Fix queries first, add instances last
 
-Everyone logs in at once. Sometimes **no extra machines** are needed:
+1. Queries and code: add indexes, remove N+1, run independent calls in parallel.
+2. Cache data that is read often and rarely changes.
+3. Push work that can wait onto a queue.
+4. Add instances or read replicas.
 
-- **Precompute** dashboards at 8:50.
-- **Move** a sync job that runs exactly at 9:00.
+Measure again after each step and stop once p99 meets the target.
 
-## 3. Answering "just add Redis"?
+## 3. Precompute dashboards and move jobs away from 9 a.m.
 
-Ask **where it's slow** and the p99 target. If the bottleneck is a query missing an index, Redis just adds **one more system to run**.
+Overload at one fixed hour usually means several things pile up together. Everyone logs in and opens a dashboard just as a sync job starts at 9:00. Precompute the dashboards from 8:50 and move the job to a quiet hour, and you may not need more machines.
 
 ## Follow-up questions
 
-- **Fix what first?** The part taking the most time (Amdahl's law).
-- **No numbers?** Then you can't tell what you fixed.
-- **Trap:** "Slow means add servers." If the DB is the bottleneck, more app servers make it worse.
+- **How do you answer a boss who says "add Redis"?** Ask where it is slow and what p99 is needed. If a query is missing an index, Redis is only one more system to run.
+- **Which part do you fix first?** The one taking the most time, per Amdahl's law.
+- **Trap:** Adding app servers while the DB is the bottleneck makes everything slower, because each new instance opens more connections to that same DB.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Scale up** upgrades one machine; **scale out** adds machines and spreads load. Scale up is **simple** but has a ceiling; scale out is nearly unlimited but needs **stateless** services.
+Scaling up means a bigger machine: simple, but it has a ceiling. Scaling out means more machines sharing the load: it goes further, but the app must be stateless.
 
 ```mermaid
 flowchart TD
@@ -35,37 +35,33 @@ flowchart TD
   R --> S["Shard last"]
 ```
 
-
 **3 points to say:**
 
 1. Scale up has a ceiling, still one point of failure.
 2. Scale out needs statelessness.
 3. Apps scale out early, the DB scales up longest.
 
-## 1. How do they compare?
+## 1. One 16-core machine or four 4-core machines
 
-Like hauling goods: buy a bigger truck (scale up) or hire more small vans (scale out).
+At peak hour the CPU of a 4-core machine sits at 100%. Moving to 16 cores leaves the code untouched, but machine sizes run out, and if that machine fails the whole system stops.
 
-| | Scale up | Scale out |
-|---|---|---|
-| How | Bigger machine | More machines |
-| Code changes | None | Must be stateless |
-| Limit | Finite hardware | Distributed complexity |
-| Availability | One point of failure | Survives losing a node |
+Four 4-core machines behind a load balancer also give you 16 cores, and losing one leaves three. In return you take on distributed-system problems such as sessions and jobs that run twice. For the app tier, choose this early.
 
-## 2. Why statelessness?
+## 2. Sessions in RAM get in the way of scaling out
 
-With sessions in each machine's RAM, the next request on another machine **loses the login**. Move sessions to **Redis** or use **JWT** so any machine can serve any request. The load balancer doesn't sync sessions.
+A user logs in on machine A and the next request lands on machine B. B doesn't have that session, so it asks them to log in again. The load balancer only forwards requests; it doesn't copy sessions between machines. Move sessions to Redis or use JWT and the app becomes stateless, so any machine can serve any request.
 
-## 3. In what order does a database scale?
+## 3. The order for scaling a database
 
-1. Tune queries and indexes.
+A database holds the data, so it is harder to multiply than an app. Follow this order and stop as soon as a step is enough:
+
+1. Tune queries, add indexes.
 2. Scale up.
-3. Read replicas, cache.
-4. Shard, last, because you lose joins and shared transactions.
+3. Add read replicas and a cache for read load.
+4. Shard, last, because you lose joins and shared transactions across shards.
 
 ## Follow-up questions
 
-- **Scalability vs performance?** Performance is how fast one request is; scalability is keeping that speed as load grows.
-- **Does scaling up cause downtime?** Usually, since the machine restarts.
-- **Trap:** "Scale out is always better." For strongly transactional data, scaling up stays cheaper and safer for a long time.
+- **How does scalability differ from performance?** Performance is how fast one request is. Scalability is keeping that speed as load grows.
+- **Does scaling up cause downtime?** Usually, because the machine has to restart or be replaced.
+- **Trap:** Sharding early because scaling out sounds better costs you shared transactions, while one powerful DB can carry the load for a very long time.

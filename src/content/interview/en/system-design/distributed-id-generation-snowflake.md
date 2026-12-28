@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-You need IDs that are **globally unique** and **time-ordered**, so index inserts don't land at random spots. **Snowflake** packs time, machine id and a counter into 64 bits.
+Snowflake packs a millisecond timestamp, a machine id and a counter into 64 bits. Each machine generates unique IDs on its own, and they rise over time, so index inserts don't land at random spots.
 
 ```mermaid
 flowchart TD
@@ -40,28 +40,24 @@ flowchart TD
 2. UUIDv7, Snowflake: generated locally, rising.
 3. Clock goes back: wait or refuse.
 
-## 1. How do the three options compare?
+## 1. Two databases with their own sequences produce duplicate IDs
 
-Like handing out queue numbers: one desk handing out numbers (a sequence) means everyone lines up; each desk printing its own number plus desk id (Snowflake) needs no one else.
+The `orders` table is split across two databases, each counting its sequence from 1, so two orders end up with number 1001. Sharing one sequence removes the duplicates, but then every insert depends on one DB. UUIDv4 can be generated anywhere, though its random values scatter inserts across the index.
 
-| Option | Strength | Weakness |
-| --- | --- | --- |
-| DB sequence | short, gapless | depends on one DB |
-| UUIDv4 | generate anywhere | random, slow inserts |
-| UUIDv7 | time-ordered | 128 bits |
-| Snowflake | fits a `long` | needs machine ids |
+If the key column is a `long`, pick Snowflake. If 128 bits are fine, UUIDv7 is less work: it also rises over time and needs no machine ids.
 
-## 2. How many can one machine generate?
+## 2. Snowflake generates at most 4,096 IDs per millisecond per machine
 
-A 12-bit counter = **4,096 IDs per millisecond** per machine; when it runs out, wait for the next millisecond. 41 bits of time last ~69 years.
+A 12-bit counter has 4,096 values. When they run out, the generator waits for the next millisecond and starts again from 0. The 10-bit machine id covers 1,024 machines, and 41 bits of time last about 69 years.
 
-## 3. How do you handle a clock going backwards?
+## 3. A clock moving back makes Snowflake reissue old IDs
 
-- Keep `lastTimestamp`; a few ms behind means **wait**; far behind means **throw and alert**.
-- Assign machine ids by config or a lease (a time-limited claim) in Redis; two machines with one id means duplicate IDs.
+When NTP moves the clock back 5 ms, old milliseconds repeat and the counter restarts too. So the code has to remember `lastTimestamp`: a few ms behind, wait until the clock passes it; far behind, throw an error and alert.
+
+Two machines sharing an id also produce duplicates, so assign ids through config or a lease (a time-limited claim) in Redis.
 
 ## Follow-up questions
 
-- **Leaking daily order counts?** Rising IDs are guessable; show a different public code.
-- **Need gapless numbers?** Only a single-DB sequence can do that.
-- **Trap:** "`currentTimeMillis()` plus a random number is enough." Two machines in the same millisecond can still collide.
+- **Do rising IDs leak order counts?** A sequence does: place two orders a day apart and subtract the IDs. Show customers a different code.
+- **What if invoice numbers must be gapless?** A sequence still leaves gaps on rollback. Use a counter row, locked and incremented in the same transaction.
+- **Trap:** `currentTimeMillis()` plus a random number can still collide when two machines generate in the same millisecond, and more traffic makes it more likely.

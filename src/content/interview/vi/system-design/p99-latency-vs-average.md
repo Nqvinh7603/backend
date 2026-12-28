@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trung bình che nhóm request chậm**: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms. **p99** là ngưỡng mà 99% request nhanh hơn, phản ánh **người dùng tệ nhất**.
+Trung bình che mất request chậm: 98 request 10 ms và 2 request 5 giây có trung bình khoảng 110 ms. p99 là mức mà 99% request không vượt quá, ở đây là 5 giây.
 
 ```mermaid
 flowchart TD
@@ -33,38 +33,33 @@ flowchart TD
   R --> T["p99 service ≈ p50 trang"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Latency có đuôi dài.
 2. Fan-out khuếch đại tail.
 3. Gộp histogram, không lấy trung bình p99.
 
-## 1. Vì sao latency có "đuôi dài"?
+## 1. Latency trung bình 110 ms nhưng có người chờ 5 giây
 
-Giống thời gian đi làm: đa số ngày 20 phút, nhưng hôm kẹt xe mất 2 tiếng; trung bình không kể chuyện hôm đó.
+Dashboard báo 110 ms, người dùng vẫn phàn nàn trang quay 5 giây. Trong ví dụ trên, không request nào mất 110 ms cả: 98 cái xong trong 10 ms, 2 cái mất 5 giây. Nhóm chậm này gọi là đuôi dài (tail), thường do GC pause, cache miss, chờ lock hoặc retry.
 
-Nguyên nhân: **GC pause**, cache miss, tranh khoá, retry. Trung bình không nói **bao nhiêu người** bị chậm.
-
-## 2. Vì sao p99 quan trọng với microservices?
+## 2. Gọi song song 100 service khuếch đại p99
 
 ```text
 trang gọi song song 100 service, mỗi service p99 = 1 s
 P(ít nhất 1 lời gọi chậm) = 1 − 0,99¹⁰⁰ ≈ 63%
 ```
 
-p99 của từng service thành gần **trung vị của cả trang**.
+Trang phải chờ lời gọi chậm nhất. Từng service chỉ chậm 1% số lần, nhưng khoảng 63% lượt tải trang gặp ít nhất một lần chậm. Vì thế p99 của service gần với trung vị của cả trang.
 
-## 3. Đo thế nào cho đúng?
+## 3. Gộp histogram để tính p99 của nhiều instance
 
-- Dùng **histogram** (Micrometer + Prometheus `histogram_quantile`).
-- p99 của hai instance **không lấy trung bình được**: gộp histogram rồi mới tính.
-- SLO luôn kèm tải: "p99 < 300 ms ở 1.000 RPS".
+Instance A báo p99 100 ms, instance B báo 300 ms. Trung bình 200 ms không có nghĩa gì, vì A có thể nhận gấp mười lần request của B. Hãy cho mỗi instance xuất histogram qua Micrometer, rồi trong Prometheus cộng các bucket lại trước khi gọi `histogram_quantile`.
+
+Mục tiêu nên ghi kèm mức tải, ví dụ p99 dưới 300 ms ở 1.000 RPS.
 
 ## Câu hỏi nối tiếp
 
-- **Đo ở client hay server?** Cả hai; client phản ánh trải nghiệm thật.
-- **Giảm tail latency?** Timeout hợp lý, giới hạn hàng đợi, tách việc chậm khỏi việc nhanh.
-- **Bẫy:** "Lấy trung bình p99 của 10 pod ra p99 toàn hệ thống." Phải gộp histogram.
+- **Đo ở client hay server?** Cả hai. Số ở client có thêm thời gian mạng nên gần trải nghiệm thật hơn.
+- **Giảm tail latency thế nào?** Đặt timeout hợp lý, giới hạn hàng đợi, tách việc chậm khỏi việc nhanh.
+- **Bẫy:** Lấy trung bình p99 của 10 pod thì một pod đang rất chậm bị chín pod kia che mất, và cảnh báo không kêu.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Load balancer** đứng trước một nhóm server giống nhau và **chia request cho server còn khoẻ** theo một **thuật toán**. Nó giúp **scale ngang** và tăng **availability**: máy chết bị loại khỏi danh sách.
+Load balancer (LB) đứng trước một nhóm server giống nhau và chuyển mỗi request tới một server còn khoẻ. Nhờ vậy thêm được máy khi tải tăng, và máy chết bị loại ra.
 
 ```mermaid
 flowchart TD
@@ -34,40 +34,28 @@ flowchart TD
   H -.->|"bị loại"| X["Server hỏng"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Health check loại máy hỏng.
 2. Request dài ngắn khác nhau: least connections.
 3. App stateless thì khỏi sticky session.
 
-## 1. Một request đi qua những bước nào?
+## 1. Đường đi của request qua load balancer
 
-Giống quầy thu ngân siêu thị: người điều phối chỉ khách sang quầy đang mở và ít người xếp hàng.
+Trình duyệt hỏi DNS và nhận địa chỉ của LB, nó không biết phía sau có mấy server. LB định kỳ gọi `/actuator/health/readiness` trên từng máy, máy nào fail nhiều lần liên tiếp thì bị loại khỏi danh sách. Request tới, LB chọn một máy còn lại rồi chuyển tiếp.
 
-1. DNS trỏ tên miền về LB.
-2. LB lọc server qua **health check**: gọi `/actuator/health/readiness` định kỳ.
-3. Chọn một server theo thuật toán, chuyển tiếp request.
+## 2. Chọn round robin hay least connections
 
-## 2. Có những thuật toán nào?
+Round robin chia lần lượt, hợp khi server giống nhau và request tốn thời gian gần bằng nhau. Server khác cấu hình, hoặc muốn đưa 5% request vào bản canary, thì gắn trọng số (weighted round robin).
 
-| Thuật toán | Hợp khi |
-|---|---|
-| Round robin (lần lượt) | Server giống nhau, request đều |
-| Weighted round robin | Server khác cấu hình, canary 5% |
-| Least connections | Request dài ngắn rất khác nhau |
-| Hash theo key | Cần cùng user vào cùng server |
+Khi request vài ms lẫn với request vài giây, nên chọn least connections. Round robin chia đều số request, nhưng có máy nhận toàn request dài và bị dồn. Least connections chọn máy đang ít kết nối nhất nên tránh được. Hash theo key chỉ dùng khi cùng một user phải vào cùng một server.
 
-Round robin chia đều **số request**, không chia đều **tải**: server dính request dài bị dồn.
+## 3. Load balancer chỉ có một máy thì hỏng là ngừng cả hệ thống
 
-## 3. LB có thành điểm chết duy nhất?
-
-Có, nếu chỉ một máy. Chạy **cặp active–standby** hoặc dùng **LB managed** của cloud.
+Các server phía sau vẫn khoẻ nhưng không còn đường vào. Tự vận hành thì chạy cặp active-standby để máy dự phòng nhận thay. Trên cloud thì dùng LB managed.
 
 ## Câu hỏi nối tiếp
 
-- **Sticky session có nên dùng?** Tránh; đưa session ra Redis để LB chọn server tự do.
-- **Deploy không rơi request?** Readiness fail trước, LB drain kết nối, rồi mới dừng.
-- **Bẫy:** "Nginx tự kiểm sức khoẻ định kỳ." Bản mã nguồn mở chỉ kiểm bị động qua request thật.
+- **Có nên dùng sticky session?** Nên tránh. Đưa session ra Redis để LB chọn server nào cũng được.
+- **Deploy sao cho không rơi request?** Cho readiness fail trước, chờ LB ngừng gửi và request đang chạy xong, rồi mới tắt app.
+- **Bẫy:** Nginx mã nguồn mở không tự gọi health check định kỳ. Nó chỉ biết server hỏng khi request thật bị lỗi, nên vẫn có người dùng gặp lỗi trước.

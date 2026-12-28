@@ -15,7 +15,7 @@ quiz:
     - "Tăng gấp đôi số instance trước giờ cao điểm"
     - "Viết lại service bằng một ngôn ngữ nhanh hơn"
   answer: 1
-  why: "Đo trước, đoán sau: nếu thời gian nằm ở một query thiếu index hay chờ pool, Redis không giúp gì. Có baseline thì mới biết thay đổi nào thật sự có tác dụng."
+  why: "Phải đo trước, vì nếu thời gian nằm ở một query thiếu index hay chờ pool, Redis không giúp gì. Có baseline thì mới biết thay đổi nào thật sự có tác dụng."
   wrong:
     - "Chưa đo thì chưa biết chậm ở đọc, ghi, lock hay pool. Cache còn kéo theo dữ liệu cũ và việc invalidate."
     - "Nếu nút thắt là DB hay một dependency thì thêm instance chỉ dồn thêm kết nối vào chỗ nghẽn."
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool). Rồi **sửa từ rẻ tới đắt**; "thêm Redis đi" chỉ là **một phương án**.
+Đo trước để biết endpoint nào chậm và thời gian nằm ở đâu: DB, service khác, CPU hay chờ pool. Sau đó sửa từ việc rẻ tới việc đắt.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,33 @@ flowchart TD
   S --> V["Đo lại so baseline"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Đo p99, trace, slow query trước.
 2. Rẻ trước: query, rồi cache, rồi scale.
 3. Luôn có baseline, đo lại sau khi sửa.
 
-## 1. Thứ tự tối ưu thế nào?
+## 1. Đọc trace để tìm nút thắt
 
-Giống sửa xe chạy yếu: kiểm lốp non và lọc gió trước, chưa vội thay động cơ.
+Lấy trace (dòng thời gian của một request qua các service) lúc 9:05. Giả sử request mất 2 giây, trong đó 1,6 giây là một câu SQL. Mọi phần còn lại có nhanh tới đâu cũng chỉ bớt được 0,4 giây, nên phải sửa câu SQL trước.
 
-1. **Đo**: p99 theo endpoint, **trace** (dòng thời gian của một request qua các service), slow query log.
-2. **Code**: thiếu index, N+1, gọi tuần tự lẽ ra song song.
-3. **Cache** dữ liệu đọc nhiều, đổi ít.
-4. **Async**: việc không cần đồng bộ đẩy vào queue.
-5. **Scale**: thêm instance, replica.
+Trước khi sửa, ghi lại p99 theo endpoint và slow query log. Đó là baseline để so sau này.
 
-## 2. Ví dụ quá tải lúc 9 giờ sáng
+## 2. Sửa query trước, thêm instance sau
 
-Mọi người đăng nhập cùng lúc. Có khi **không cần thêm máy**:
+1. Query và code: thêm index, bỏ N+1, gọi song song những lời gọi độc lập.
+2. Cache dữ liệu đọc nhiều, ít đổi.
+3. Đẩy việc không cần làm ngay vào queue.
+4. Thêm instance hoặc read replica.
 
-- **Tính sẵn** dashboard lúc 8:50.
-- **Dời** job đồng bộ đang chạy đúng 9:00.
+Đo lại sau mỗi bước, đạt mục tiêu p99 thì dừng.
 
-## 3. Trả lời "thêm Redis đi" thế nào?
+## 3. Tính sẵn dashboard và dời job khỏi 9 giờ
 
-Hỏi **chậm ở đâu**, mục tiêu p99 bao nhiêu. Nếu nút thắt là một query thiếu index, Redis chỉ thêm **một hệ thống phải vận hành**.
+Quá tải đúng một khung giờ thường do nhiều việc dồn vào nhau. Mọi người cùng đăng nhập, cùng mở dashboard, đúng lúc một job đồng bộ chạy lúc 9:00. Tính sẵn dashboard từ 8:50 và dời job sang giờ vắng thì có khi không cần thêm máy.
 
 ## Câu hỏi nối tiếp
 
-- **Sửa phần nào trước?** Phần chiếm nhiều thời gian nhất (luật Amdahl).
-- **Không có số thì sao?** Không biết mình đã sửa được gì.
-- **Bẫy:** "Chậm thì thêm server." Nút thắt là DB thì thêm app server còn tệ hơn.
+- **Sếp bảo thêm Redis thì trả lời sao?** Hỏi chậm ở đâu và p99 cần bao nhiêu. Nếu do query thiếu index, Redis chỉ thêm một hệ thống phải vận hành.
+- **Sửa phần nào trước?** Phần chiếm nhiều thời gian nhất, theo luật Amdahl.
+- **Bẫy:** Thêm app server khi DB đang nghẽn làm mọi thứ chậm hơn, vì mỗi instance mới mở thêm connection vào đúng DB đó.
