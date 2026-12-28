@@ -5,7 +5,7 @@ import type { IssueStatus, MarkVerdict, ReviewCategory, ReviewDecision, ReviewLe
 // Chữ của "Review PR do AI viết". Câu ngắn, thuật ngữ kỹ thuật giữ tiếng Anh (docs/content-style.md).
 const vi = {
   title: "Review PR do AI viết",
-  lead: "Agent AI vừa mở pull request. Bạn là người review: tìm lỗi trước khi merge, chứng minh bạn hiểu code chứ không chỉ biết prompt.",
+  lead: "Mỗi bài là một pull request do AI viết, chạy được nhưng có lỗi cài sẵn. Đọc diff, ghi nhận xét vào đúng dòng, rồi so với danh sách lỗi.",
   listLabel: "Các pull request",
   minutes: (n: number) => `${n} phút`,
   files: (n: number) => `${n} file`,
@@ -121,7 +121,7 @@ export type ReviewStrings = typeof vi;
 
 const en: ReviewStrings = {
   title: "Review an AI-written PR",
-  lead: "An AI agent just opened a pull request. You are the reviewer: find the problems before it merges, and prove you understand the code, not just the prompt.",
+  lead: "Each exercise is a pull request written by AI. It runs, and it has planted bugs. Read the diff, comment on the right lines, then compare with the list of bugs.",
   listLabel: "Pull requests",
   minutes: (n) => `${n} min`,
   files: (n) => `${n} ${n === 1 ? "file" : "files"}`,

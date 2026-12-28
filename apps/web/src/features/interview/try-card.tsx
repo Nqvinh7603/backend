@@ -9,18 +9,15 @@ import { gradeCard } from "@/features/progress/store";
 import { localePath, type Locale } from "@/lib/i18n";
 import { prefersReducedMotion } from "@/lib/motion";
 import { optionOrder } from "./deck";
-import { artOfGroup, coverOfGroup } from "./group-cover";
 import { QuizText, WrongReason } from "./quiz-text";
 import type { TryQuestion } from "./server/try-questions";
 import { interviewStrings } from "./strings";
-import { TopicArt } from "./topic-art";
-import "@/features/notebook/notebook.css";
 import "./hub.css";
 
 const LETTERS = ["A", "B", "C", "D"];
 
-// Thẻ lớn ở đầu trang Phỏng vấn (23/12/2026): một câu trắc nghiệm, trả lời được ngay, mỗi nhóm chủ đề một câu và một màu. Chọn là
-// khoá: ô đúng đổi xanh và tự vẽ dấu tích, ô chọn sai đổi đỏ, hình của chủ đề nhảy lên khi đúng. Lời giải thích có chỗ sẵn.
+// Thẻ lớn ở đầu trang Phỏng vấn (23/12/2026): một câu trắc nghiệm, trả lời được ngay, mỗi nhóm chủ đề một câu. Chọn là
+// khoá: ô đúng đổi xanh và tự vẽ dấu tích, ô chọn sai đổi đỏ. Lời giải thích có chỗ sẵn.
 // Kết quả lần đầu vào lịch Ôn lại như màn Trắc nghiệm (gradeCard); làm lại cả lượt thì không chấm lần nữa.
 export function TryCard({ locale, questions }: { locale: Locale; questions: readonly TryQuestion[] }) {
   const strings = interviewStrings(locale);
@@ -59,7 +56,7 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
   };
 
   return (
-    <section aria-label={text.label} data-nb-book={isDone ? "java-core" : coverOfGroup(question.group)} className="try">
+    <section aria-label={text.label} className="try">
       <div className="try-steps" role="img" aria-label={strings.quiz.score(right, picks.length)}>
         {questions.map((item, at) => (
           <span key={item.id} data-state={picks[at] === undefined ? (at === index ? "now" : "later") : picks[at] === item.quiz.answer ? "right" : "wrong"} />
@@ -79,7 +76,7 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
                 {missed.map((item) => (
                   <li key={item.id}>
                     <Link href={item.href} prefetch={false}>
-                      <span className="try-missed-mark" data-nb-book={coverOfGroup(item.group)} aria-hidden="true" />
+                      <span className="try-missed-mark" aria-hidden="true" />
                       <span className="min-w-0">
                         <QuizText text={item.quiz.question} />
                       </span>
@@ -102,7 +99,6 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
         </div>
       ) : (
         <div key={question.id} className="try-body">
-          <TopicArt art={artOfGroup(question.group)} className={isAnswered && isRight ? "try-art try-art-right" : "try-art"} />
           <div className="try-place">
             <span className="font-semibold">{question.groupTitle}</span>
             <LevelMeter level={question.level} label={strings.levels[question.level]} />

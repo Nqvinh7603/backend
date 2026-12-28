@@ -85,8 +85,12 @@ test("trang giá: API đã đổi giá thì chỉ còn giá mới, không còn d
 test("chính sách gói: bảng giá từ 01/01/2027, đơn cũ giữ giá, không cuộn ngang ở 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/pro/chinh-sach/");
+  // Trang dựng sẵn lúc build; API giả có thể chưa bật lúc đó, nên tải lại tới khi bản mới ra.
   const section = page.getByRole("region", { name: "Giá từ 01/01/2027" });
-  await expect(section.getByRole("row", { name: "Pro 3 tháng 79.000đ 149.000đ" })).toBeVisible();
+  await expect(async () => {
+    await page.reload();
+    await expect(section.getByRole("row", { name: "Pro 3 tháng 79.000đ 149.000đ" })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(section.getByRole("row")).toHaveCount(2);
   await expect(section).toContainText("Đơn tạo trước 01/01/2027 giữ giá lúc tạo tới khi hết hạn (24 giờ).");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);

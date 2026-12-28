@@ -72,39 +72,40 @@
 }
 .lesson-body .prose .callout { max-width: none; border-radius: var(--radius-2xl); }
 
-/* Lộ trình: hàng bài học trong một chặng, và ba lối vào. */
-.path-lessons { overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
-.path-lessons > li + li { border-top: 1px solid var(--border); }
-.path-lesson { display: flex; min-height: 64px; align-items: center; gap: 14px; padding: 10px 16px; outline-offset: -2px; }
-.path-lesson[data-next] { background: var(--nb-soft); }
-.path-lesson[data-next] .rm-step-number:not([data-done]) { background: var(--card); }
-.path-lesson .rm-step-number { flex: none; }
+/* Lộ trình: bài học tiếp, rồi sáu chặng nối nhau bằng một đường kẻ dọc. */
+.path-next { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; margin-top: 28px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); padding: 18px 20px; box-shadow: var(--elevation-card); }
+.path-next > div { flex-basis: 16rem; }
+.path { margin-top: 48px; }
+.path-stage { position: relative; scroll-margin-top: 80px; padding-bottom: 56px; }
+.path-number { display: grid; width: 40px; height: 40px; margin-bottom: 12px; place-items: center; border: 1.5px solid var(--border-strong); border-radius: 9999px; background: var(--background); font-size: 17px; font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.path-number[data-done] { border-color: var(--success); color: var(--success); }
+.path-stage[data-current] > .path-number { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.path-stage-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 40px; }
+.path-lessons { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 24px; border-top: 1px solid var(--border); }
+.path-lessons > li { border-bottom: 1px solid var(--border); }
+.path-lesson { display: flex; height: 100%; min-height: 64px; gap: 12px; border-radius: var(--radius-md); padding: 12px 8px; outline-offset: -2px; }
+.path-lesson[data-next] { background: var(--muted); }
+.path-lesson-number { display: grid; width: 24px; height: 24px; flex: none; place-items: center; font-size: 14px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .path-lesson-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--foreground); overflow-wrap: anywhere; }
-.path-lesson-kind { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--nb-tint); }
+.path-lesson-kind { font-size: 13px; font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
 .path-lesson-goal { display: block; font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-wrap: pretty; overflow-wrap: anywhere; }
-.path-lesson-minutes { flex: none; font-size: 13px; line-height: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.path-lesson-arrow { width: 18px; height: 18px; flex: none; color: var(--muted-foreground); }
-.entry { display: flex; height: 100%; align-items: flex-start; gap: 14px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); padding: 16px; box-shadow: var(--elevation-card); }
-.entry-art { width: 48px; flex: none; }
-.entry-title { display: block; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--foreground); }
-.entry-body { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-wrap: pretty; }
-@media (hover: hover) {
-  .path-lesson:hover .path-lesson-title { color: var(--primary); }
-  .path-lesson:hover .path-lesson-arrow { color: var(--primary); }
-  .entry:hover { border-color: color-mix(in srgb, var(--tech) 45%, var(--border)); box-shadow: var(--elevation-card-hover); }
+.path-lesson-minutes { flex: none; font-size: 13px; line-height: 24px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .path-lesson:hover .path-lesson-title { text-decoration: underline; text-underline-offset: 4px; } }
+@media (min-width: 640px) {
+  .path-stage { padding-left: 72px; }
+  .path-stage::before { content: ""; position: absolute; top: 40px; bottom: 0; left: 19px; width: 1.5px; background: var(--border-strong); }
+  .path-stage:last-child::before { content: none; }
+  .path-number { position: absolute; top: 0; left: 0; margin: 0; }
 }
-@media (max-width: 479px) { .path-lesson-arrow { display: none; } }
+@media (min-width: 1024px) {
+  .path-stage-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .path-lessons { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+}
 
-/* Trang chủ: sáu chặng, mỗi chặng một ô. */
-.stage-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); gap: 12px; margin-top: 12px; }
-@media (min-width: 1024px) { .stage-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.stage-card { position: relative; display: flex; height: 100%; flex-direction: column; border: 1px solid color-mix(in srgb, var(--tech) 16%, var(--border)); border-radius: var(--radius-2xl); background: var(--nb-soft); padding: 14px 18px 18px; color: var(--foreground); }
-.stage-card-top { display: flex; align-items: center; justify-content: space-between; }
-.stage-card-number { font-size: 30px; font-weight: 600; line-height: 40px; letter-spacing: -0.03em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
-.stage-card-art { width: 80px; height: 64px; }
-.stage-card-title { margin-top: 4px; font-size: 18px; font-weight: 600; line-height: 26px; text-wrap: balance; }
-.stage-card-text { margin-top: 4px; padding-right: 28px; font-size: 14px; line-height: 21px; color: var(--muted-foreground); text-wrap: pretty; }
-.stage-card-arrow { position: absolute; right: 16px; bottom: 18px; width: 18px; height: 18px; color: var(--muted-foreground); }
-@media (hover: hover) { .stage-card:hover { border-color: color-mix(in srgb, var(--tech) 45%, var(--border)); } .stage-card:hover .stage-card-arrow { color: var(--foreground); } }
-/* Logo trong khung 200×160 đứng lệch phải và nhỏ: ở ô nhỏ thì kéo về giữa và phóng lên. */
-.entry-art:has(image) { transform: translateX(-13.5%) scale(1.7); }
+/* Trang chủ: sáu chặng, hình là chính, chữ đứng dưới hình. */
+.home-stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 32px 24px; margin-top: 28px; }
+@media (min-width: 1024px) { .home-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.home-stage { display: block; border-radius: var(--radius-xl); outline-offset: 4px; }
+.home-stage-title { display: block; margin-top: 14px; font-size: 18px; font-weight: 600; line-height: 26px; color: var(--foreground); }
+.home-stage-text { display: block; margin-top: 2px; font-size: 14px; line-height: 21px; color: var(--muted-foreground); text-wrap: pretty; }
+@media (hover: hover) { .home-stage:hover .home-stage-title { text-decoration: underline; text-underline-offset: 4px; } .home-stage:hover .spec { border-color: var(--border-strong); } }

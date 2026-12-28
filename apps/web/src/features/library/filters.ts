@@ -1,14 +1,11 @@
 // Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&stage=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
 import type { PostCardData } from "@/features/posts/card-data";
-import type { PostLook } from "@/features/posts/post-look";
 
 // Một bài của Thư viện: đủ để lọc và để vẽ card ở trình duyệt (PostCardData), không gửi card dựng sẵn trong RSC.
 export type LibraryPost = PostCardData & {
   area?: string;
   date: string;
-  // Màu và hình của bìa (features/posts/post-look.ts).
-  look: PostLook;
   // Bài nổi bật (đặt ở tab Nội dung của quản trị) lên đầu khi xếp "mới nhất".
   featured?: boolean;
 };
@@ -124,12 +121,6 @@ export function pageWindow(page: number, pageCount: number): (number | "gap")[] 
   if (page <= 4) return [1, 2, 3, 4, 5, "gap", pageCount];
   if (page >= pageCount - 3) return [1, "gap", pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
   return [1, "gap", page - 1, page, page + 1, "gap", pageCount];
-}
-
-// Bài lớn đầu trang (leadSlug) luôn ở đó; trang 1 chưa lọc thì lưới bỏ bài ấy ra để không hiện hai lần. Đang lọc, tìm hay ở trang
-// sau thì lưới là đúng danh sách kết quả.
-export function gridPosts<T extends { slug: string }>(items: T[], filters: LibraryFilters, leadSlug: string | undefined) {
-  return filters.page > 1 || hasActiveFilters(filters) ? items : items.filter((item) => item.slug !== leadSlug);
 }
 
 // Ô chặng: chặng có bài, theo thứ tự lộ trình, kèm số bài.

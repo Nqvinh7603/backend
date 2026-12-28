@@ -3,7 +3,7 @@ import type { Locale } from "@/lib/i18n";
 // Chữ của mục Bài tập ("Tự tay làm" theo dự án MiniWallet).
 const strings = {
   vi: {
-    title: "Bài tập",
+    title: "Bài tập code và dự án",
     lead: "Tự tay dựng ví điện tử MiniWallet qua từng chặng. Mỗi bài có nhiệm vụ, các bước để tick, kết quả phải thấy và một cách phá thử.",
     phase: (number: number) => `Chặng ${number}`,
     comingSoon: "Chưa có bài tập ở chặng này.",
@@ -23,7 +23,7 @@ const strings = {
     done: "Xong",
   },
   en: {
-    title: "Exercises",
+    title: "Code exercises and project",
     lead: "Build the MiniWallet e-wallet yourself, stage by stage. Each exercise has a task, steps to tick, what you should see and one way to break it.",
     phase: (number: number) => `Stage ${number}`,
     comingSoon: "No exercises in this stage yet.",

@@ -10,7 +10,6 @@ import { ReadCount } from "@/features/posts/components/read-count";
 import { postCardData, PostMini } from "@/features/posts/components/post-card";
 import { PostHead } from "@/features/posts/components/post-head";
 import { postOgImage } from "@/features/posts/cover-src";
-import { postLook } from "@/features/posts/post-look";
 import { cutTeaser, stripPaywallMarker } from "@/features/posts/paywall";
 import { PostSignupCard } from "@/features/posts/components/signup-card";
 import { PostPaywall } from "@/features/posts/components/post-paywall";
@@ -97,7 +96,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
-            <PostHead look={postLook(post, stage?.id)} title={post.title} description={post.description} />
+            <PostHead title={post.title} description={post.description} />
             <div className="mt-3 flex items-center gap-4 px-1">
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
                 {topic &&

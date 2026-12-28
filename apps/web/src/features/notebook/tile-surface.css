@@ -1,13 +1,12 @@
-/* Ô ngoài sổ tay (23/12/2026, chủ dự án: "sao không lấy theo màu của tech stack"): mỗi chủ đề một LOGO thật
-   (interview/tech-logo.tsx); nền ô, con số và vạch tiến độ pha từ màu hãng (--tech), nút bấm vẫn xanh thương hiệu. Hình không gắn công nghệ vẽ bằng xanh thương hiệu.
-   Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
+/* Ô ngoài sổ tay (28/12/2026): nền trắng, chữ màu mực, nút xanh thương hiệu. Không pha màu theo logo, không hình minh hoạ: ô chỉ có
+   nội dung thật. Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
 [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) {
   --nb-c: #1d4ed8;
   --nb-deep: #1e3a8a;
   --nb-light: #93c5fd;
   --nb-pale: #dbeafe;
-  --nb-soft: color-mix(in srgb, var(--tech) 9%, #fff);
-  --nb-tint: color-mix(in srgb, var(--tech) 58%, #0f1b3d);
+  --nb-soft: var(--card);
+  --nb-tint: var(--foreground);
 }
 [data-nb-book] { --tech: #1d4ed8; }
 [data-nb-book="java-core"] { --tech: #e76f00; }
@@ -20,44 +19,41 @@
 .dark [data-nb-book="java-concurrency"] { --tech: #60a5fa; }
 .dark [data-nb-book="system-design"] { --tech: #94a3b8; }
 .dark [data-nb-book="database"] { --tech: #5f9ac9; }
-.tech-plate { fill: transparent; }
-.dark .tech-plate { fill: #f1f4f9; }
 /* Nền tối: vẫn ngả theo màu của từng công nghệ (hai :not cuối để thắng luật chung của book-colors.css). */
-.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward):not([data-export]):not([data-export] *) { --nb-soft: color-mix(in srgb, var(--tech) 13%, #121a2b); --nb-tint: color-mix(in srgb, var(--tech) 42%, #fff); }
+.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward):not([data-export]):not([data-export] *) { --nb-soft: var(--card); --nb-tint: var(--foreground); }
 /* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
    ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
 [data-nb-book] {
   --tile-ink: #14213f;
   --tile-ink-2: #46556f;
-  --tile-action: var(--nb-c);
+  --tile-action: #1d4ed8;
   --tile-action-ink: #ffffff;
   --tile-fill: color-mix(in srgb, var(--nb-light) 42%, var(--nb-soft));
 }
 .dark [data-nb-book]:not([data-export]):not([data-export] *) {
-  --nb-tint: var(--nb-light);
   --tile-ink: #e6eaf3;
   --tile-ink-2: #aab6cd;
-  --tile-action: var(--nb-light);
-  --tile-action-ink: var(--nb-deep);
+  --tile-action: #60a5fa;
+  --tile-action-ink: #0b1220;
   --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
 }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
+:is(.tt, .pt, .rm-next, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample) {
   --foreground: var(--tile-ink);
   --muted-foreground: var(--tile-ink-2);
   --primary: var(--tile-action);
   --primary-foreground: var(--tile-action-ink);
-  --border: color-mix(in srgb, var(--nb-tint) 16%, transparent);
-  --border-strong: color-mix(in srgb, var(--nb-tint) 38%, transparent);
-  --muted: color-mix(in srgb, var(--nb-tint) 9%, transparent);
+  --border: color-mix(in srgb, var(--tile-ink) 14%, transparent);
+  --border-strong: color-mix(in srgb, var(--tile-ink) 32%, transparent);
+  --muted: color-mix(in srgb, var(--tile-ink) 6%, transparent);
   --ring: var(--nb-tint);
   --success: #15803d;
   --pro-ink: #8a5a00;
   background: var(--nb-soft);
   color: var(--tile-ink);
 }
-.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
+.dark :is(.tt, .pt, .rm-next, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample) {
   --success: #4ade80;
   --pro-ink: #facc15;
 }
-:is(.tt, .pt, .try, .rm-next, .ns-left, .kind-panel) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb, .topic-head) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
+:is(.tt, .pt, .rm-next, .ns-left) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
+:is(.tt, .pt, .rm-next, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }

@@ -9,9 +9,10 @@ import { packSlugs } from "@/features/home/coverage";
 import { SectionHead, TopicIndex } from "@/features/home/home-sections";
 import { getHeroQuestions } from "@/features/home/server/hero-questions";
 import { JdPitch } from "@/features/jd/jd-pitch";
+import { hooksOf } from "@/features/interview/group-hooks";
 import { StudyingNow } from "@/features/presence/studying-now";
-import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
-import { PostTile } from "@/features/library/post-tile";
+import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
+import { PostRow } from "@/features/library/post-row";
 import { libraryPosts } from "@/features/library/server/posts";
 import { postCardLabels } from "@/features/posts/components/post-card";
 import { getQuickTest } from "@/features/level-test/server/quick";
@@ -41,7 +42,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions, learnStages, demoLesson] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang), getStages(lang), getLesson(lang, "vong-lap-for")]);
+  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions, learnStages, demoLesson, deck] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang), getStages(lang), getLesson(lang, "vong-lap-for"), getQuestionDeck(lang)]);
   const demo = demoLesson?.parts.find((part) => part.kind === "trace") ?? null;
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
@@ -72,13 +73,13 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </Stage>
     <PageBody className="max-w-[88rem]">
       <JdPitch locale={lang} />
-      <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics }))} />
+      <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics, hooks: hooksOf(group, deck) }))} />
       <section className="mt-16" aria-labelledby="latest-posts">
         <SectionHead id="latest-posts" title={web.latestTitle} link={{ href: localePath(lang, "/posts/"), label: web.seeLibrary }} />
-        <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+        <ul className="pr-list mt-4">
           {posts.slice(0, 3).map((post) => (
             <li key={post.slug} className="min-w-0">
-              <PostTile post={post} labels={postCardLabels(post, lang)} locale={lang} />
+              <PostRow post={post} labels={postCardLabels(post, lang)} locale={lang} />
             </li>
           ))}
         </ul>

@@ -192,6 +192,8 @@ async function route(request: NextRequest): Promise<Response> {
     const access = reviewPrAccess(reviewSession, await launchFor(reviewSession, "reviewPr"));
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
+    // Khách mở danh sách thì vào thẳng bài mẫu (đọc được, không cần tài khoản), không phải bức tường đăng ký.
+    if (access === "sign_in" && isReviewPrListPath(normalized)) return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/practice/sample/review-pr/`, request.url), { status: 307, headers: MEMBER_HEADERS });
     // Danh sách đã gộp vào Bài tập (tab Review PR); trang một bài giữ nguyên URL.
     if (access === "open" && isReviewPrListPath(normalized)) return NextResponse.redirect(new URL(reviewPrListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
   }
@@ -268,6 +270,7 @@ async function route(request: NextRequest): Promise<Response> {
     const access = incidentLabsAccess(incidentSession, await launchFor(incidentSession, "incidentLabs"));
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
+    if (access === "sign_in" && isIncidentLabsListPath(normalized)) return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/practice/sample/incident-labs/`, request.url), { status: 307, headers: MEMBER_HEADERS });
     // Danh sách đã gộp vào Bài tập (tab Sự cố production, 11/12/2026); trang một bài giữ nguyên URL.
     if (access === "open" && isIncidentLabsListPath(normalized)) return NextResponse.redirect(new URL(incidentLabsListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
   }

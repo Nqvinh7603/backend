@@ -1,0 +1,26 @@
+/* Kết quả của từng chặng (stage-specimen.tsx). Cao bằng nhau trong một lưới; chữ dài thì mờ dần ở mép, không xuống dòng lộn xộn. */
+.spec { display: flex; min-width: 0; height: 176px; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); font-family: var(--font-code), ui-monospace, monospace; font-size: 13px; line-height: 22px; color: var(--foreground); }
+.spec > * { min-width: 0; flex: 1; }
+.spec :is(p, pre, td, th) { white-space: nowrap; }
+.spec pre { margin: 0; font: inherit; white-space: pre; }
+.spec-term p, .spec-sheet pre { overflow: hidden; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.spec-term { background: var(--terminal); padding: 14px 16px; color: #dbe2f0; }
+.spec-term [data-kind="in"] { color: #fff; font-weight: 600; }
+.spec-term [data-kind="in"]::before { content: "> "; color: #7d8bab; font-weight: 400; }
+.spec-term [data-kind="error"] { color: #ff9d8f; }
+.spec-head { overflow: hidden; border-bottom: 1px solid var(--border); background: var(--muted); padding: 7px 14px; text-overflow: ellipsis; color: var(--muted-foreground); }
+.spec-head b { font-weight: 600; color: var(--foreground); }
+.spec-sheet > pre { padding: 8px 14px; }
+.spec-ok { font-weight: 600; color: var(--success); }
+.spec-sheet table { width: 100%; border-collapse: collapse; }
+.spec-sheet :is(th, td) { padding: 2px 14px; text-align: left; font-weight: 400; }
+.spec-sheet th { border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
+.spec-sheet :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.spec-jobs { display: flex; gap: 18px; padding: 14px 14px 6px; }
+.spec-jobs li { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.spec-tick { width: 16px; height: 16px; border-radius: 9999px; background: var(--success); fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dark .spec-tick { stroke: #08130c; }
+.spec-talk { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 14px 16px; font-family: var(--font-app), system-ui, sans-serif; font-size: 14px; line-height: 21px; }
+.spec-talk p { white-space: normal; text-wrap: pretty; }
+.spec-talk p:first-child { color: var(--muted-foreground); }
+.spec-talk p:last-child { font-size: 15px; line-height: 23px; }

@@ -6,7 +6,6 @@ import { formatVnd } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
 import { BuyPanel } from "./buy-panel";
 import { courseContent } from "./catalog";
-import { CourseMap } from "./course-map";
 import { formatHours, totalHours } from "./curriculum";
 import { Curriculum } from "./curriculum-view";
 import { DiffDemo } from "./diff-demo";
@@ -83,7 +82,6 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
             </div>
           )}
           <div className="mt-12">
-            <CourseMap parts={content.parts} className="mb-10" />
             <Curriculum locale={locale} course={course} parts={content.parts} openChapter={start?.number} />
           </div>
           <section aria-labelledby="how" className="mt-12">

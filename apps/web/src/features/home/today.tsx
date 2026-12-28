@@ -2,7 +2,6 @@
 
 import { MemberLink } from "@/features/access/member-link";
 import type { ReactNode } from "react";
-import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { isDue } from "@/features/progress/leitner";
 import { isQuestionCardId } from "@/features/progress/question-ids";
@@ -38,7 +37,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
 
   return (
     <ol className="me-jobs">
-      <Job cover="docker-devops" art="post" href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
+      <Job cover="docker-devops" href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
         {isHydrated && <span className="me-job-main">{reading ? postTitles[reading[0]] : text.readingEmpty}</span>}
         {reading && (
           <>
@@ -49,7 +48,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
           </>
         )}
       </Job>
-      <Job cover="system-design" art="distributed" href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
+      <Job cover="system-design" href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
         {isHydrated && (
           <>
             <span className="me-job-main tabular-nums">{text.due(due)}</span>
@@ -57,7 +56,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
           </>
         )}
       </Job>
-      <Job cover="java-core" art="java" href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
+      <Job cover="java-core" href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
         {isHydrated && <span className="me-job-main">{lab ? lab.title : text.labDone}</span>}
         {lab && isHydrated && (
           <span className="me-job-more tabular-nums">
@@ -69,11 +68,10 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
   );
 }
 
-function Job({ cover, art, href, action, children }: { cover: CoverId; art: TopicArtId; href: string; action: string; children: ReactNode }) {
+function Job({ cover, href, action, children }: { cover: CoverId; href: string; action: string; children: ReactNode }) {
   return (
     <li className="grid min-w-0">
       <MemberLink href={href} data-nb-book={cover} className="me-job">
-        <TopicArt art={art} className="me-job-art" />
         {children}
         <span className="me-job-go">{action}</span>
       </MemberLink>
