@@ -5,14 +5,16 @@ import type { Difficulty, ExerciseKind } from "./types";
 // không bao giờ dùng chữ chỉ cấp bậc (junior, senior…).
 const strings = {
   vi: {
-    pageLead: "Các bài Java và SQL ngắn, chấm tự động khi bạn nộp. Sau đó bạn xây ví điện tử MiniWallet, mỗi chặng thêm một phần.",
+    pageLead: "Các bài Java và SQL ngắn, chấm tự động khi bạn nộp. Phần MiniWallet là bài tập làm trên máy của bạn, mỗi bài luyện một chủ đề.",
     sectionTitle: "Luyện code",
     sectionLead: "Bài ngắn, chạy và chấm ngay: bạn tự viết code, hoặc sửa một đoạn code sai do AI viết. Java chạy trên máy chủ, SQL chạy PostgreSQL ngay trong trình duyệt.",
     tracks: { label: "Ngôn ngữ", java: "Java", sql: "SQL" },
     // Tab của Bài tập, chỉ người mở được Review PR hay Sự cố production mới thấy (features/practice/exercise-tabs.ts).
     tabs: { label: "Loại bài tập", code: "Viết code", "review-pr": "Review PR", "incident-labs": "Sự cố production", "aws-labs": "AWS lab", project: "Dự án" },
-    projectTitle: "Dự án MiniWallet",
-    projectLead: "Mỗi bài có nhiệm vụ, các bước để đánh dấu khi làm xong, kết quả cần thấy và một cách cố ý gây lỗi để kiểm tra.",
+    projectTitle: "Bài tập MiniWallet",
+    projectLead: "Mỗi bài luyện một chủ đề trong một bài viết và làm riêng được. Đề ghi rõ nhiệm vụ, các bước, kết quả cần thấy và một lỗi để bạn thử gây ra. Bạn tự đánh dấu bước đã xong.",
+    courseNote: "Nếu bạn muốn được hướng dẫn viết một ví từ đầu tới lúc chạy trên AWS, có test chấm từng chương, hãy xem khoá học",
+    courseLink: "Tự viết một ví điện tử",
     progress: (done: number, total: number) => `Đã xong ${done}/${total}`,
     kind: { write: "Viết code", "fix-ai": "Sửa code AI" } satisfies Record<ExerciseKind, string>,
     difficulty: { easy: "Dễ", medium: "Vừa", hard: "Khó" } satisfies Record<Difficulty, string>,
@@ -81,13 +83,15 @@ const strings = {
     },
   },
   en: {
-    pageLead: "Short Java and SQL exercises, graded when you submit. Then build the MiniWallet e-wallet, one part per stage.",
+    pageLead: "Short Java and SQL exercises, graded when you submit. The MiniWallet labs run on your own machine, one topic per lab.",
     sectionTitle: "Code practice",
     sectionLead: "Short exercises, run and graded right away: write the code yourself, or fix incorrect code written by an AI. Java runs on the server, SQL runs PostgreSQL right in your browser.",
     tracks: { label: "Language", java: "Java", sql: "SQL" },
     tabs: { label: "Exercise type", code: "Write code", "review-pr": "Review PR", "incident-labs": "Incident labs", "aws-labs": "AWS lab", project: "Project" },
-    projectTitle: "MiniWallet project",
-    projectLead: "Each exercise has a task, steps to tick, the expected result and one way to break it on purpose.",
+    projectTitle: "MiniWallet labs",
+    projectLead: "Each lab practises one topic from one post and stands on its own. It gives you the task, the steps, the result to expect and one fault to cause. You tick the steps yourself.",
+    courseNote: "If you want to be guided through writing a wallet from scratch until it runs on AWS, with tests that grade every chapter, see the course",
+    courseLink: "Write an e-wallet yourself",
     progress: (done: number, total: number) => `${done}/${total} done`,
     kind: { write: "Write code", "fix-ai": "Fix the AI's code" } satisfies Record<ExerciseKind, string>,
     difficulty: { easy: "Easy", medium: "Medium", hard: "Hard" } satisfies Record<Difficulty, string>,

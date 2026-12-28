@@ -66,9 +66,9 @@ test("Given the catalog, When filtering by kind and status from the Filters popo
   await page.goto("/project/");
   const practice = page.getByRole("region", { name: "Luyện code" });
   await expect(page.getByRole("heading", { level: 1, name: "Bài tập code và dự án" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Dự án MiniWallet" })).toBeAttached();
+  await expect(page.getByRole("heading", { level: 2, name: "Bài tập MiniWallet" })).toBeAttached();
   // Không qua cổng nào: thẻ loại bài dẫn tới mục trên cùng trang.
-  await expect(page.getByRole("navigation", { name: "Loại bài tập" }).getByRole("link", { name: "Dự án MiniWallet", exact: true })).toHaveAttribute("href", "#miniwallet");
+  await expect(page.getByRole("navigation", { name: "Loại bài tập" }).getByRole("link", { name: "Bài tập MiniWallet", exact: true })).toHaveAttribute("href", "#miniwallet");
   await expect(practice.getByText(`Đã xong 1/${slugs.length}`)).toBeVisible();
   // Từ 14/12/2026 bài tiếp theo nằm trong dải đầu trang (HubHero, cùng section với tên trang); trước đó (13/12) là khối riêng đứng đầu: nút vào bài thấy ngay khi mở trang (1440×900, sidebar mở).
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     title: "Bài tập code và dự án",
-    lead: "Tự tay dựng ví điện tử MiniWallet qua từng chặng. Mỗi bài có nhiệm vụ, các bước để tick, kết quả phải thấy và một cách phá thử.",
+    lead: "Bài tập trên dự án ví MiniWallet. Mỗi bài có nhiệm vụ, các bước, kết quả cần thấy và một lỗi để bạn thử gây ra.",
     phase: (number: number) => `Chặng ${number}`,
     comingSoon: "Chưa có bài tập ở chặng này.",
     steps: (done: number, total: number) => `${done}/${total} bước`,
@@ -14,7 +14,7 @@ const strings = {
     writeYourself: "Tự viết",
     checklist: "Các bước",
     expected: "Kết quả phải thấy",
-    breakIt: "Thử phá",
+    breakIt: "Thử gây lỗi",
     questions: "Agent hỏi lại bạn",
     source: "Đọc bài gốc",
     prev: "Bài trước",
@@ -24,7 +24,7 @@ const strings = {
   },
   en: {
     title: "Code exercises and project",
-    lead: "Build the MiniWallet e-wallet yourself, stage by stage. Each exercise has a task, steps to tick, what you should see and one way to break it.",
+    lead: "Labs on the MiniWallet project. Each one has a task, steps, the result to expect and one fault to cause.",
     phase: (number: number) => `Stage ${number}`,
     comingSoon: "No exercises in this stage yet.",
     steps: (done: number, total: number) => `${done}/${total} steps`,
