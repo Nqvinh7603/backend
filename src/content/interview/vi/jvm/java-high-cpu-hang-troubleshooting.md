@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Giảm tác động**, **giữ một instance lỗi**, rồi **lấy bằng chứng trước khi restart**: vài thread dump, GC log, CPU từng thread. Treo mà CPU thấp thường là **thread đang chờ**.
+Rút instance lỗi khỏi load balancer nhưng giữ nó chạy, lấy vài thread dump và GC log rồi mới restart. Treo mà CPU thấp thường do thread đang chờ.
 
 ```mermaid
 flowchart TD
@@ -43,27 +43,30 @@ flowchart TD
 2. CPU cao: thread nóng nhất, rồi dump.
 3. CPU thấp: tìm thread bị chặn, pool cạn.
 
-## 1. CPU 100% thì làm gì?
+## 1. Từ TID 12345 tới dòng code đang quay
 
-Giống bắt bệnh: tìm chỗ đau nhất (thread ngốn CPU), rồi chụp phim (thread dump) vài lần để chắc chắn.
+`top -H -p <pid>` tách CPU theo từng thread. Giả sử TID 12345 đứng đầu bảng:
 
-1. `top -H -p <pid>` tìm thread nóng nhất, ví dụ TID 12345.
-2. `jcmd <pid> Thread.print`, tìm `nid=12345` (JDK 17 trở xuống ghi hex: `printf '%x' 12345` ra `nid=0x3039`); lấy vài lần, cùng một stack là vòng lặp nóng.
-3. Thread nóng là thread GC: vấn đề **bộ nhớ** (leak, heap nhỏ), không phải code.
-4. Đo thay vì đoán: async-profiler hoặc JFR, chạy được trên production.
+1. Chạy `jcmd <pid> Thread.print` ba lần, cách nhau vài giây.
+2. Tìm `nid=12345` trong từng dump. JDK 17 trở xuống ghi hex, `printf '%x' 12345` ra `3039`, nên tìm `nid=0x3039`.
+3. Cả ba lần cùng một stack thì vòng lặp nóng nằm ở đó.
 
-## 2. Treo mà CPU thấp thì đọc dump thế nào?
+Nếu thread nóng tên là `GC Thread#0` hay tương tự thì chuyển sang xem bộ nhớ: đang leak, hoặc heap quá nhỏ. CPU rải đều ra nhiều thread thì đọc dump khó thấy, hãy chạy async-profiler hoặc JFR. Cả hai dùng được trên production.
+
+## 2. CPU thấp mà request nào cũng treo
+
+Toàn bộ thread Tomcat đang chờ một thứ gì đó. Dump cho biết chúng chờ ở đâu:
 
 | Thấy trong dump | Nghĩa là |
 |---|---|
 | Nhiều thread `BLOCKED` cùng một lock | tranh lock, có thể deadlock |
 | Thread chờ ở `HikariPool.getConnection` | hết connection DB |
-| Thread `RUNNABLE` trong `socketRead` | gọi mạng không có timeout |
+| Thread `RUNNABLE` trong `NioSocketImpl.implRead` (JDK 12 trở xuống: `socketRead0`) | gọi mạng không có timeout |
 
-Sửa gốc: timeout cho mọi lời gọi mạng, pool riêng cho từng service phía sau.
+Về lâu dài, đặt timeout cho mọi lời gọi mạng và tách pool cho từng service phía sau, để một service chậm không giữ hết thread.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao lấy nhiều thread dump?** So sánh mới thấy stack lặp lại; một dump dễ hiểu sai.
 - **Dùng virtual thread thì sao?** `jcmd <pid> Thread.dump_to_file -format=json`, vì `Thread.print` không liệt kê chúng.
-- **Bẫy:** "Restart ngay là xong." Restart xoá hết bằng chứng; lấy dump trước, ít nhất trên một instance.
+- **Bẫy:** Restart ngay thì hệ thống sống lại, nhưng stack của thread kẹt cũng mất và lần sau bạn vẫn không biết vì sao. Dump ít nhất một instance trước đã.

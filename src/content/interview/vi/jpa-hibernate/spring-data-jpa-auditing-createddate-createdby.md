@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **auditing** của Spring Data JPA. Bật `@EnableJpaAuditing`, gắn `AuditingEntityListener` lên entity, rồi đánh dấu field. "Người dùng hiện tại" do bean `AuditorAware` trả về.
+Dùng auditing của Spring Data JPA: bật `@EnableJpaAuditing`, gắn `AuditingEntityListener` lên entity rồi đánh dấu field. Tên người dùng lấy từ bean `AuditorAware`.
 
 | Annotation | Điền gì |
 |---|---|
@@ -39,7 +39,9 @@ Dùng **auditing** của Spring Data JPA. Bật `@EnableJpaAuditing`, gắn `Aud
 2. Entity cần `AuditingEntityListener`.
 3. `@CreatedBy` cần một bean `AuditorAware`.
 
-## 1. Entity viết thế nào?
+## 1. Ba cột đặt sẵn trong `BaseEntity`
+
+`orderRepository.save(order)` chạy tới lúc INSERT thì `AuditingEntityListener` ghi giờ hiện tại vào `createdAt` và `updatedAt`, ghi tên người đang đăng nhập vào `createdBy`. Service không phải gán gì. Đặt ba field ở lớp cha để entity nào `extends BaseEntity` cũng có:
 
 ```java
 @MappedSuperclass
@@ -56,9 +58,11 @@ abstract class BaseEntity {
 }
 ```
 
-Entity khác `extends BaseEntity` là có đủ ba cột.
+Những lần sửa sau chỉ `updatedAt` đổi, và chỉ khi entity có field thay đổi thật.
 
-## 2. Ai là "người dùng hiện tại"?
+## 2. `createdBy` lấy tên từ đâu
+
+Listener không biết gì về Spring Security. Nó hỏi bean `AuditorAware`, còn bean này đọc người dùng trong `SecurityContextHolder`:
 
 ```java
 @Configuration
@@ -73,8 +77,10 @@ class JpaConfig {
 }
 ```
 
+Job chạy theo lịch không có ai đăng nhập, nên `createdBy` sẽ null; muốn rõ ràng thì trả về một tên như `system`. Còn request chưa đăng nhập đi qua Spring Security vẫn có một authentication ẩn danh, và cột sẽ ghi `anonymousUser`.
+
 ## Câu hỏi nối tiếp
 
-- **Sao không tự gán trong service?** Dễ quên ở một chỗ nào đó. Auditing chạy cho mọi lần lưu entity.
-- **Câu `@Modifying` update có cập nhật `updatedAt` không?** Không. Câu update hàng loạt chạy thẳng xuống DB, không qua entity listener.
-- **Bẫy:** quên `@EnableJpaAuditing`. Không có lỗi nào, các field chỉ lặng lẽ null.
+- **Sao không tự gán trong service?** Có mười chỗ lưu thì sớm muộn cũng quên một chỗ. Auditing chạy cho mọi lần lưu entity.
+- **Câu `@Modifying` update có cập nhật `updatedAt` không?** Không, câu đó chạy thẳng xuống DB, không qua listener. Phải tự set `updatedAt` trong câu update.
+- **Bẫy:** Quên `@EnableJpaAuditing` thì app vẫn chạy, không một dòng lỗi, tới lúc mở bảng ra mới thấy `created_at` toàn null.

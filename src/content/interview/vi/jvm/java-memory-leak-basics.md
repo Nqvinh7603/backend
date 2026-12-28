@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-GC chỉ dọn object **không còn ai trỏ tới**. **Memory leak** trong Java là object **hết dùng nhưng vẫn bị giữ tham chiếu**, nên GC không dọn được; heap đầy dần tới `OutOfMemoryError`.
+GC chỉ dọn object không còn tới được. Leak là khi code đã hết dùng một object mà vẫn giữ tham chiếu tới nó, nên heap đầy dần tới `OutOfMemoryError`.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,19 @@ flowchart TD
 2. Hay gặp: cache static, listener, ThreadLocal.
 3. Dấu hiệu: heap sau GC tăng mãi.
 
-## 1. Leak hay gặp ở đâu?
+## 1. Cache tự viết chỉ `put`, không bao giờ xoá
 
-Giống tủ đồ thất lạc: không ai đến lấy mà cũng không ai dám vứt, tủ đầy dần.
+`static Map<String, User> cache` nhận thêm một user ở mỗi request. Giả sử mỗi user chiếm 1 KB và một ngày có 500.000 user mới, tối đến map đã giữ khoảng 500 MB. Field static luôn tới được từ GC root, nên GC không được phép dọn user nào trong đó.
 
-- **Collection static** chỉ thêm không xoá (cache tự viết).
-- **Listener, callback** đăng ký mà quên gỡ.
-- **ThreadLocal** trong thread pool không `remove()`: thread sống mãi nên giá trị cũng sống mãi.
-- **Key của HashMap bị sửa** sau khi `put`: không tìm lại, không xoá được.
+Ba chỗ khác cũng hay rò:
 
-## 2. Sửa thế nào?
+- Listener, callback đăng ký rồi quên gỡ.
+- `ThreadLocal` trong thread pool không `remove()`. Thread sống mãi nên giá trị cũng sống mãi.
+- Key của `HashMap` bị sửa sau khi `put`, không tìm lại được nên cũng không xoá được.
 
-Thay map tự viết bằng cache có giới hạn, ví dụ Caffeine:
+## 2. Đặt trần cho cache
+
+Cache nào cũng cần giới hạn số phần tử và thời hạn. Caffeine có sẵn cả hai:
 
 ```java
 Cache<String, User> cache = Caffeine.newBuilder()
@@ -60,14 +61,14 @@ Cache<String, User> cache = Caffeine.newBuilder()
     .build();
 ```
 
-## 3. Nhận ra leak thế nào?
+## 3. Nhìn mức heap sau mỗi lần GC
 
-- Biểu đồ heap **sau mỗi lần GC** cứ cao dần, không về mức cũ.
-- GC chạy dày hơn, app chậm dần rồi `OutOfMemoryError: Java heap space`.
-- Lấy heap dump, xem object nào chiếm nhiều nhất và ai đang giữ nó.
+App khoẻ có biểu đồ heap hình răng cưa: lên dần, GC chạy, rồi về gần mức cũ. Khi rò thì mức sau GC cứ cao dần. GC phải chạy dày hơn, app chậm đi, cuối cùng là `OutOfMemoryError: Java heap space`.
+
+Thấy vậy thì lấy heap dump, xem loại object nào chiếm nhiều nhất và ai đang giữ nó.
 
 ## Câu hỏi nối tiếp
 
 - **Tăng `-Xmx` có hết không?** Không, chỉ hoãn lỗi; heap vẫn đầy, chỉ chậm hơn.
 - **Gỡ leak trên production thế nào?** Xem [Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì?](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
-- **Bẫy:** "Heap dùng cao là leak." Heap lên rồi GC hạ xuống là bình thường; leak là mức **sau GC** tăng mãi.
+- **Bẫy:** Thấy heap dùng 90% đã kết luận leak là vội. GC chạy xong mà hạ xuống thì bình thường, chỉ khi mức sau GC tăng mãi mới đáng lo.

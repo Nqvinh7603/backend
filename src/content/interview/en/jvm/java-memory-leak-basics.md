@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-GC only frees objects that **nothing points to**. A Java **memory leak** is an object you **no longer use but still hold a reference to**, so GC cannot free it; the heap fills up until `OutOfMemoryError`.
+GC only frees objects that can't be reached. A leak is an object your code has finished with but still references, so the heap fills up until `OutOfMemoryError`.
 
 ```mermaid
 flowchart TD
@@ -40,18 +40,19 @@ flowchart TD
 2. Usual suspects: static caches, listeners, ThreadLocal.
 3. The sign: heap after GC keeps rising.
 
-## 1. Where do leaks usually come from?
+## 1. A homemade cache that only ever calls `put`
 
-Like a lost-and-found box: nobody collects anything and nobody dares throw anything away, so it fills up.
+`static Map<String, User> cache` gains a user on every request. Say each user takes 1 KB and a day brings 500,000 new ones: by evening the map holds about 500 MB. A static field is always reachable from a GC root, so the GC isn't allowed to free any user in it.
 
-- **Static collections** that only grow (a hand-written cache).
-- **Listeners and callbacks** registered and never removed.
-- **ThreadLocal** in a thread pool without `remove()`: the thread lives forever, so the value does too.
-- **HashMap keys changed** after `put`: you cannot find or remove them anymore.
+Three other places leak often:
 
-## 2. How do you fix it?
+- Listeners and callbacks that are registered and never removed.
+- `ThreadLocal` in a thread pool without `remove()`. The thread lives forever, so the value does too.
+- `HashMap` keys changed after `put`, which you can no longer find or remove.
 
-Replace the hand-written map with a bounded cache, for example Caffeine:
+## 2. Put a cap on the cache
+
+Every cache needs a maximum size and an expiry time. Caffeine has both built in:
 
 ```java
 Cache<String, User> cache = Caffeine.newBuilder()
@@ -60,14 +61,14 @@ Cache<String, User> cache = Caffeine.newBuilder()
     .build();
 ```
 
-## 3. How do you spot a leak?
+## 3. Watch the heap level after each GC
 
-- The heap **after each GC** keeps climbing and never drops back.
-- GC runs more often, the app slows down, then `OutOfMemoryError: Java heap space`.
-- Take a heap dump and see which objects take the most space and who holds them.
+A healthy app draws a sawtooth: the heap climbs, GC runs, and it drops back near the old level. With a leak, the level after GC keeps rising. GC has to run more often, the app slows down, and it ends with `OutOfMemoryError: Java heap space`.
+
+When you see that, take a heap dump and check which kind of object takes the most space and who is holding it.
 
 ## Follow-up questions
 
 - **Does raising `-Xmx` fix it?** No, it only delays the error; the heap still fills up, just later.
 - **How do you track a leak down in production?** See [The heap has room but you still get OutOfMemoryError: why?](https://steelreed.com/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
-- **Trap:** "High heap usage means a leak." Rising and then dropping after GC is normal; a leak is the level **after GC** rising forever.
+- **Trap:** Calling it a leak because the heap is at 90% is too quick. If it drops after GC, that is normal; worry when the level after GC never stops rising.

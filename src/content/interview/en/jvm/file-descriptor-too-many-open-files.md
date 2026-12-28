@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **file descriptor** (fd) is a number the kernel gives a process to hold a **file or socket**. "Too many open files" means hitting **`ulimit -n`**, usually from **opening without closing**.
+A file descriptor (fd) is the number the kernel gives each file or socket a process has open. "Too many open files" means the process hit `ulimit -n`, usually because something opens and never closes.
 
 ```mermaid
 flowchart TD
@@ -43,20 +43,20 @@ flowchart TD
 2. Many `CLOSE_WAIT`: we forgot to close.
 3. Raising `ulimit` only hides it.
 
-## 1. What uses fds?
+## 1. What is holding the fds
 
-Like parking tickets: every opened file or connection takes a ticket, and if nobody returns them, the lot runs out.
+`java.io.IOException: Too many open files` shows up in the log, and from that minute the service can't accept another connection. The process has used up its fds. They go to:
 
 - Every TCP connection, incoming and outgoing.
 - Every open file: logs, uploads, `Files.lines`.
-- Every JAR on the classpath.
+- Every JAR file the JVM has opened.
 
-## 2. In what order do you investigate?
+## 2. Count, sort by type, then find what never closes
 
-1. **Limit and usage**: `ls /proc/<pid>/fd | wc -l`, compared with `/proc/<pid>/limits`.
-2. **Kind of fd**: `lsof -p <pid>` shows files or sockets.
-3. **Sockets**: `ss -tanp`; many `CLOSE_WAIT` means the other side closed but our app never called `close()`.
-4. **Files**: find places that open without try-with-resources.
+1. Count with `ls /proc/<pid>/fd | wc -l` and compare with the limit in `/proc/<pid>/limits`.
+2. Run `lsof -p <pid>` to see whether most are files or sockets.
+3. For sockets, run `ss -tanp`. Many `CLOSE_WAIT` means the other side closed but our app never called `close()`.
+4. For files, look for places that open without try-with-resources. `Files.lines` is easy to forget:
 
 ```java
 try (Stream<String> lines = Files.lines(path)) {  // holds an fd until closed
@@ -64,12 +64,14 @@ try (Stream<String> lines = Files.lines(path)) {  // holds an fd until closed
 }
 ```
 
-## 3. Is a server on port 8080 limited to 65,535 connections?
+Look at the fd count over time as well. A steady climb all day is a leak. If it only jumps at peak traffic and comes back down, the limit really is too low, and raising `ulimit` is the right fix.
 
-No. A connection is identified by 4 things (IP and port on both ends), so one server port accepts many clients. The 65,535-port limit applies to the **client side** when opening many connections to the same destination.
+## 3. Port 8080 can take more than 65,535 connections
+
+The kernel tells connections apart by the IP and port on both ends, so one port 8080 can hold a great many clients. The 65,535 figure only stops you on outgoing calls: one IP opening too many connections to the same destination runs out of source ports.
 
 ## Follow-up questions
 
 - **Why does it blow up at 3 a.m.?** A batch job opens many files at once, or a slow downstream makes connections pile up.
-- **Can you rely on the GC to close files?** No; close them in try-with-resources.
-- **Trap:** "fds are only for files." Sockets are fds too, so servers with many connections are the main victims.
+- **Can you rely on the GC to close files?** No, you never know when it will run. Close them in try-with-resources.
+- **Trap:** Reading "files" in the message and hunting only for files sends you the wrong way. Sockets use fds too, and on a busy server they are usually most of them.

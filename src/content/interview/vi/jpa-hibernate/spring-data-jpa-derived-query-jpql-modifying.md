@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Derived query** sinh từ tên method, hợp điều kiện đơn giản; phức tạp thì **`@Query`** JPQL. **`@Modifying`** bắt buộc cho UPDATE/DELETE và **bỏ qua persistence context**.
+Điều kiện đơn giản thì đặt tên method, phức tạp thì viết JPQL trong `@Query`. UPDATE, DELETE hàng loạt cần thêm `@Modifying` và không đi qua persistence context.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,20 @@ flowchart TD
 2. Bulk update bỏ qua entity đang có trong bộ nhớ.
 3. Luôn truyền tham số, không nối chuỗi.
 
-## 1. JPQL khác SQL ở đâu?
+## 1. Tên method dài quá thì chuyển sang JPQL
 
-Giống hỏi theo tên món trên thực đơn (entity, field) thay vì tên kệ trong bếp (bảng, cột).
+`findByEmailAndStatus(email, status)` đọc tên là hiểu, Spring Data tự sinh phần `where`. Thêm vài điều kiện và một chỗ sắp xếp nữa thì cái tên còn khó đọc hơn câu query, lúc đó viết `@Query`. JPQL gọi theo entity và field của Java, không theo tên bảng và cột:
 
 ```java
 @Query("select o from Order o where o.customer.id = :id")
 List<Order> findByCustomer(Long id);
 ```
 
-Cần tính năng riêng của DB (ví dụ `ON CONFLICT`) thì mới dùng `nativeQuery = true`.
+Cần thứ chỉ DB đó có, ví dụ toán tử tìm toàn văn `@@` của PostgreSQL, thì mới bật `nativeQuery = true`.
 
-## 2. Bulk update viết thế nào?
+## 2. Đổi 5.000 đơn bằng một câu UPDATE
+
+Load 5.000 đơn lên rồi `setStatus` từng cái thì Hibernate gửi 5.000 câu UPDATE. `@Modifying` làm cùng việc đó bằng một câu:
 
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -58,16 +60,16 @@ Cần tính năng riêng của DB (ví dụ `ON CONFLICT`) thì mới dùng `nat
 int changeStatus(Status from, Status to);   // trả số dòng bị đổi
 ```
 
-Phải chạy trong `@Transactional`.
+Gọi ngoài transaction sẽ nhận `TransactionRequiredException`, nên method service phải có `@Transactional`.
 
-## 3. Bulk update có tác dụng phụ gì?
+## 3. Object đã load vẫn giữ trạng thái cũ
 
-- Entity đang load giữ **giá trị cũ**, nên dùng `clearAutomatically`.
-- Không tăng `@Version`, không chạy `@PreUpdate`, không cascade.
-- `deleteByStatus` (derived delete) không phải bulk: nó load rồi xoá từng entity.
+Đơn 42 load từ trước vẫn báo trạng thái cũ, vì câu UPDATE đi thẳng xuống DB. `clearAutomatically` dọn persistence context sau câu lệnh, để lần đọc kế tiếp lấy từ DB. `flushAutomatically` đẩy các thay đổi đang chờ xuống trước, không thì chúng mất theo. Cũng vì đi thẳng, `@Version` không tăng, `@PreUpdate` và cascade không chạy.
+
+Riêng `deleteByStatus` sinh từ tên method thì ngược lại: nó load các entity lên rồi xoá từng cái, nên chậm khi có nhiều dòng.
 
 ## Câu hỏi nối tiếp
 
 - **Lọc động nhiều điều kiện?** `Specification` hoặc Querydsl, thay vì hàng chục method `findBy…`.
 - **JPQL hay native?** Ưu tiên JPQL: sai tên field là app không khởi động được, phát hiện sớm.
-- **Bẫy:** "Dùng ORM là miễn nhiễm SQL injection." Chỉ khi luôn truyền tham số, không nối chuỗi.
+- **Bẫy:** Có ORM vẫn dính SQL injection nếu nối chuỗi người dùng nhập vào câu query. Truyền qua `:id` thì giá trị đó không bao giờ bị hiểu là lệnh.

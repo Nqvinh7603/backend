@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Blocking** ngủ chờ dữ liệu, **non-blocking** hỏi lại, **multiplexing** một thread chờ nhiều kết nối, **async** được báo khi xong. **epoll** chỉ trả **kết nối đã có dữ liệu**.
+Bốn cách khác nhau ở chỗ thread làm gì khi chưa có dữ liệu. epoll scale tốt vì chỉ trả về những kết nối đã có dữ liệu.
 
 ```mermaid
 sequenceDiagram
@@ -48,9 +48,9 @@ sequenceDiagram
 2. epoll đăng ký một lần, trả fd sẵn sàng.
 3. Virtual thread chạy trên nền epoll.
 
-## 1. Bốn mô hình khác nhau thế nào?
+## 1. Gọi `read()` khi phía kia chưa gửi gì
 
-Giống chờ đồ ăn: đứng chờ ở quầy (blocking), chốc chốc ra hỏi (non-blocking), một người trông nhiều quầy (multiplexing), để số điện thoại cho quán gọi (async).
+Chưa có byte nào tới, và bốn mô hình rẽ ra ở đúng lúc này:
 
 | Mô hình | Khi chưa có dữ liệu | Ví dụ |
 |---|---|---|
@@ -59,21 +59,20 @@ Giống chờ đồ ăn: đứng chờ ở quầy (blocking), chốc chốc ra h
 | Multiplexing | một thread chờ nhiều fd | `epoll`, NIO, Netty |
 | Async | kernel báo khi xong | `io_uring` |
 
-## 2. Vì sao epoll scale tốt hơn select?
+Blocking dễ viết nhất nhưng mỗi kết nối chiếm một thread, nên server đông kết nối dùng multiplexing.
 
-10.000 kết nối mà chỉ 50 có dữ liệu:
+## 2. 10.000 kết nối, 50 cái có dữ liệu
 
-- `select` mỗi lần phải **duyệt cả 10.000**, tối đa 1024 fd.
-- `epoll` **đăng ký một lần**, `epoll_wait` **chỉ trả 50** cái sẵn sàng.
+`select` chỉ nhận tối đa 1.024 fd mỗi lần gọi, 10.000 kết nối là không vừa. `poll` bỏ được giới hạn này, nhưng lần nào cũng duyệt đủ 10.000 mục.
 
-epoll không làm một request nhanh hơn; nó giúp **ít thread phục vụ nhiều kết nối**.
+Với `epoll`, mỗi fd đăng ký một lần bằng `epoll_ctl`, sau đó `epoll_wait` trả về đúng 50 cái sẵn sàng. Từng request không nhanh hơn, nhưng một thread trông được cả 10.000 kết nối.
 
-## 3. Virtual thread liên quan gì?
+## 3. Virtual thread viết kiểu blocking, chạy trên epoll
 
-Virtual thread (Java 21) đọc socket chưa có dữ liệu thì JDK đăng ký với epoll và **tạm cất virtual thread đi**, trả thread thật cho việc khác. Code vẫn viết kiểu blocking dễ đọc mà scale như Netty.
+Từ Java 21, virtual thread đọc socket chưa có dữ liệu thì JDK đăng ký fd với epoll, cất virtual thread đi và trả thread thật cho việc khác. Dữ liệu tới thì nó chạy tiếp. Code vẫn tuần tự mà giữ được nhiều kết nối như Netty.
 
 ## Câu hỏi nối tiếp
 
 - **Có virtual thread thì còn cần WebFlux?** Ít cần để scale I/O; reactive vẫn hữu ích cho streaming có kiểm soát tốc độ.
-- **`select` giới hạn bao nhiêu fd?** 1024; epoll theo `ulimit -n`.
-- **Bẫy:** "Java NIO là async I/O." NIO selector là multiplexing trên non-blocking I/O, không phải async.
+- **epoll có giới hạn 1.024 fd không?** Không, số fd theo `ulimit -n` của process.
+- **Bẫy:** Gọi Java NIO là async I/O thì sai mô hình. Selector chỉ báo socket nào đọc được, thread vẫn phải tự đọc: đó là multiplexing.

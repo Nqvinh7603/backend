@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Spring Data takes a **`Pageable`** (page **counted from 0**, size, sort) and builds `LIMIT`/`OFFSET`. **`Page`** adds a `COUNT` for the total; **`Slice`** only knows if a next page exists.
+Spring Data takes a `Pageable` and builds `LIMIT`/`OFFSET`. Returning `Page` runs an extra `COUNT` for the total; returning `Slice` only tells you whether a next page exists.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Cap the page size and whitelist sort columns.
 3. Always end the sort with a unique key such as `id`.
 
-## 1. How does a controller receive a Pageable?
+## 1. `?page=2&size=10` becomes `OFFSET 20`
 
-Like splitting a book into pages: `size` is rows per page, `page` is which page you are on.
+The client calls `/products?page=2&size=10`. Spring counts from 0, so this is the third page and the DB has to skip the first 2 × 10 = 20 rows. The controller just declares a `Pageable` parameter; if the client sends nothing, it gets 20 rows sorted by `createdAt`:
 
 ```java
 @GetMapping("/products")
@@ -51,17 +51,15 @@ Page<ProductDto> list(@PageableDefault(size = 20, sort = "createdAt") Pageable p
 }
 ```
 
-## 2. How do `Page` and `Slice` differ?
+## 2. Do you need "page 3 of 52"?
 
-| | `Page` | `Slice` |
-|---|---|---|
-| Queries | data + `COUNT(*)` | data, one extra row |
-| Knows the total | yes | no, only `hasNext()` |
-| Fits | admin tables with page numbers | feeds, infinite scroll |
+An admin table that shows the 52 has to return `Page`, because knowing the total takes a `COUNT(*)`. On a large table that count can be slower than fetching the data.
 
-## 3. Why does a row show up on two pages?
+An infinite feed only needs to know whether there is more, so return `Slice`. Ask for 20 rows and Spring fetches 21; if the 21st is there, `hasNext()` is true. If the screen doesn't show a total, go with `Slice`.
 
-Rows with **the same sort value** (same `createdAt`) have no fixed order, so each query may order them differently. Add a unique key at the end:
+## 3. The same row on two pages
+
+Import 500 products in one go and they may share a `createdAt`. The DB promises no order among equal rows, so the query for the first page and the query for the next can arrange them differently. Some rows then appear twice and others never appear. A unique key at the end fixes it:
 
 ```java
 Sort.by("createdAt").descending().and(Sort.by("id"))
@@ -69,6 +67,6 @@ Sort.by("createdAt").descending().and(Sort.by("id"))
 
 ## Follow-up questions
 
-- **What do you guard in URL parameters?** `max-page-size=100`, and allow sorting only by whitelisted columns.
+- **What do you guard in URL parameters?** Lower `max-page-size` to 100 (the default is 2,000), and allow sorting only by whitelisted columns.
 - **Deep pages get slower?** A big `OFFSET` reads and throws away many rows; use keyset pagination.
-- **Trap:** "Spring Data pages start at 1." They start at 0 unless you turn on `one-indexed-parameters`.
+- **Trap:** If the UI says "page 1" and sends `page=1`, users never see the first page. Subtract 1, or turn on `one-indexed-parameters`.

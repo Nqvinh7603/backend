@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **derived query** builds the query from the method name (`findByEmailAndStatus`) and fits simple conditions. Joins or complex conditions use **`@Query`** with **JPQL**. **`@Modifying`** is required for UPDATE/DELETE and **skips the persistence context**.
+For simple conditions let the method name build the query; for complex ones write JPQL in `@Query`. Bulk UPDATE and DELETE also need `@Modifying`, and they skip the persistence context.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,20 @@ flowchart TD
 2. A bulk update ignores entities already in memory.
 3. Always bind parameters; never concatenate strings.
 
-## 1. How is JPQL different from SQL?
+## 1. When the method name gets too long, switch to JPQL
 
-Like ordering by the dish names on the menu (entities, fields) instead of the shelf names in the kitchen (tables, columns).
+`findByEmailAndStatus(email, status)` explains itself, and Spring Data writes the `where` for you. Add a few more conditions and a sort, and the name becomes harder to read than the query, so write `@Query` instead. JPQL uses your Java entities and fields rather than table and column names:
 
 ```java
 @Query("select o from Order o where o.customer.id = :id")
 List<Order> findByCustomer(Long id);
 ```
 
-Use `nativeQuery = true` only when you need a database-specific feature (such as `ON CONFLICT`).
+Turn on `nativeQuery = true` only for something that one database has, such as PostgreSQL's full-text operator `@@`.
 
-## 2. How do you write a bulk update?
+## 2. Changing 5,000 orders with one UPDATE
+
+Load 5,000 orders and call `setStatus` on each, and Hibernate sends 5,000 UPDATE statements. `@Modifying` does the same job with one:
 
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -58,16 +60,16 @@ Use `nativeQuery = true` only when you need a database-specific feature (such as
 int changeStatus(Status from, Status to);   // returns the number of rows changed
 ```
 
-It must run inside `@Transactional`.
+Called outside a transaction it throws `TransactionRequiredException`, so the service method needs `@Transactional`.
 
-## 3. What side effects does a bulk update have?
+## 3. Objects already loaded keep the old status
 
-- Loaded entities keep **old values**, hence `clearAutomatically`.
-- No `@Version` increment, no `@PreUpdate`, no cascade.
-- `deleteByStatus` (a derived delete) is not bulk: it loads and deletes entities one by one.
+If you loaded order 42 earlier, it still reports the old status, because the UPDATE went straight to the DB. `clearAutomatically` empties the persistence context after the statement, so the next read comes from the DB. `flushAutomatically` writes pending changes first; without it they would be lost in the clear. For the same reason `@Version` doesn't increase, and `@PreUpdate` and cascades don't run.
+
+`deleteByStatus`, built from its name, does the opposite: it loads the entities and deletes them one by one, which is slow with many rows.
 
 ## Follow-up questions
 
 - **Dynamic filters with many conditions?** `Specification` or Querydsl instead of dozens of `findBy…` methods.
 - **JPQL or native?** Prefer JPQL: a wrong field name stops the app from starting, so you find it early.
-- **Trap:** "An ORM makes you immune to SQL injection." Only if you always bind parameters and never concatenate.
+- **Trap:** You can still get SQL injection with an ORM if you concatenate user input into the query. Bound through `:id`, the value is never read as a command.
