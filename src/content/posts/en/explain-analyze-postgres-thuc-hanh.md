@@ -17,8 +17,8 @@ To see whether an index helps, run `EXPLAIN ANALYZE` and look at the page counts
 :::
 
 ::::sheet
-### Measure in pages, not milliseconds
-`EXPLAIN ANALYZE` prints the real plan plus the **number of pages** (8 KB blocks) read; since PostgreSQL 18 you don't need to add `BUFFERS`. Trust `Buffers` over timings, which shift with the cache.
+### Reading `Buffers` in `EXPLAIN ANALYZE`
+`EXPLAIN ANALYZE` runs the query and prints the plan, with the number of **pages** (8 KB blocks) read on the `Buffers` line. Compare page counts first, because timings change with the cache.
 
 ```sql
 EXPLAIN ANALYZE
@@ -30,16 +30,16 @@ WHERE ticket_no = '0005434508964';
 -- Table 10x larger: B-tree ~1 level taller
 ```
 
-### Hash indexes and LIKE
-Hash only serves `=` and beats a B-tree by just one page, so default to **B-tree**. With a language **collation** such as `en_US.utf8`, a plain B-tree usually won't serve `LIKE 'abc%'`.
+### Choosing an index for `=` and `LIKE`
+Use a B-tree by default, because a hash index only works for `=` and reads just one page less. With a language **collation** such as `en_US.utf8`, a plain B-tree usually can't serve `LIKE 'abc%'`.
 
-- `LIKE 'abc%'`: an index with `COLLATE "C"` or `text_pattern_ops`
-- `LIKE '%abc'`: no B-tree helps, use `pg_trgm` + GIN
-- Hash with `>=`: unusable, falls back to Seq Scan
-- MySQL InnoDB uses indexes for `LIKE 'abc%'` normally
+- `LIKE 'abc%'` needs `COLLATE "C"` or `text_pattern_ops`
+- `LIKE '%abc'` needs `pg_trgm` with GIN
+- A hash index can't be used for `>=`
+- MySQL InnoDB can use an index for `LIKE 'abc%'`
 
-### When the planner skips the index
-An index pays off only when you fetch a **small part** of the table. With scattered data (**correlation** near 0), an Index Scan rereads the same pages hundreds of times.
+### When PostgreSQL chooses a Seq Scan
+An index helps when a query fetches a small part of the table. If it fetches nearly all of it, an Index Scan rereads the same pages hundreds of times when rows are scattered, so scanning the table is faster.
 
 | `book_date` range | Plan | Time |
 | --- | --- | --- |
@@ -47,8 +47,8 @@ An index pays off only when you fetch a **small part** of the table. With scatte
 | 1 year (94%) | Seq Scan | 132 ms |
 | 1 year, index forced | Index Scan, 1.97M pages | 1,194 ms |
 
-### Column order in composite indexes
-A B-tree narrows the range on only one column; columns after a range just filter. **Equality** columns first, **range/sort** columns last, regardless of cardinality.
+### Column order in a composite index
+In a **composite index**, put equality columns first and range or sort columns after them. When the first column is a range condition, the next one can only filter.
 
 ```mermaid
 flowchart TD
@@ -59,8 +59,8 @@ flowchart TD
   B --> B1["Narrows to 16%: 1,370 pages"]
 ```
 
-### ORDER BY and covering indexes
-Index `(a, b)` returns rows ordered by `b` only when `a` is an **equality**; a range on `a` still needs a Sort. **`INCLUDE`** adds columns to the leaves for an Index Only Scan.
+### Indexes for `ORDER BY` and covering indexes
+Index `(a, b)` returns rows already ordered by `b` when `a` is an equality condition. A **covering index** adds columns with `INCLUDE` so PostgreSQL can answer without reading the table.
 
 ```sql
 CREATE UNIQUE INDEX seats0_pk
@@ -71,18 +71,18 @@ CREATE UNIQUE INDEX seats0_pk
 ```
 
 ### Remember
-- Tie every index to a real query.
+- Add an index only when you know which query it serves.
 - PostgreSQL doesn't index foreign keys for you.
-- Every extra index is one more write per `INSERT`.
-- Reports scanning most rows: summary tables or BRIN.
+- Every index adds one more write to each `INSERT`.
+- Precompute reports that read most of the table.
 ### Interview points
-- When does Seq Scan beat an index? → Fetching most rows, scattered data.
-- Composite column order? → Equality first, range or sort last.
-- Why doesn't `LIKE 'abc%'` use the index? → Non-`C` collation; needs `text_pattern_ops`.
+- When does a Seq Scan beat an index? → When the query fetches most of the table.
+- How do you order columns in a composite index? → Equality first, range or sort after.
+- Why doesn't `LIKE 'abc%'` use the index? → The collation isn't `C`, so it needs `text_pattern_ops`.
 ### Common mistakes
-- "High cardinality first": wrong once you measure on real data.
-- Trusting a full `Index Cond` without checking `Buffers`.
-- Reading the plan of another table: check the table name in the plan.
+- Putting the column with the most distinct values first without looking at the query.
+- Trusting a complete `Index Cond` without checking `Buffers`.
+- Reading the plan of the wrong table.
 ::::
 
 The "bookings today, price from 400,000" screen runs on a table of 2 million bookings. There is an index, and it has both columns, price and date. Even so, reading the index alone costs 1,370 pages. Swap the two columns and run exactly the same query: 33 pages.
@@ -108,13 +108,13 @@ A B-tree index is a sorted list, like a phone book ordered by surname and then f
 
 More often a query has one equality and one range, such as `customer_id = ?` for this month. Then the equality column goes first and the range or sort column after it. You will hear advice to "put the column with the most distinct values first". Ignore it, because what decides is how the query asks about each column. If the screen needs just one or two more columns, put them in `INCLUDE` and the database can answer from the index without visiting the table.
 
-## Read the Buffers line before the milliseconds
+## Reading the Buffers line in EXPLAIN ANALYZE
 
-Run a query twice and the second run is almost always faster, because the data is already in RAM. That makes milliseconds easy to misread. Page counts move far less. A page is 8 KB: `hit` means it came from PostgreSQL's memory, `read` means it had to be asked for from the operating system or the disk. Since PostgreSQL 18, `EXPLAIN ANALYZE` prints this line by itself; on older versions write `EXPLAIN (ANALYZE, BUFFERS)`.
+Run a query twice and the second run is almost always faster, because the data is already in RAM. That makes it easy to draw the wrong conclusion from milliseconds alone. The total page count is much more stable between runs. A page is 8 KB: `hit` means it was already in PostgreSQL's own cache (shared buffers), `read` means it had to be read through the operating system, from the OS cache or from disk. Since PostgreSQL 18, `EXPLAIN ANALYZE` prints this line by itself; on older versions write `EXPLAIN (ANALYZE, BUFFERS)`.
 
 Looking up one ticket among 3.1 million rows without an index takes about 29,000 pages. With a B-tree it takes 4. A hash index takes 3, which saves a single page and can't do anything except equality, so I hardly ever use one.
 
-## The index is there and the planner still scans the table
+## Why PostgreSQL chooses a Seq Scan when an index exists
 
 Change the date range to a year, which is 94% of the bookings, and the planner switches to a Seq Scan that finishes in 132 ms. Force it to use the index and it takes 1,194 ms, 9 times slower, reading 1.97 million pages. The bookings of any one day are spread all over the table, so following the index means coming back to the same page hundreds of times.
 
@@ -122,17 +122,17 @@ So when you see a Seq Scan, first check how much of the table the query returns.
 
 One case looks similar but has a different cause: `LIKE 'abc%'` ignoring the index even though it returns a few rows. When the database was created with a language collation such as `en_US.utf8`, a plain B-tree usually can't serve this search, and you need an index with `text_pattern_ops`. For `LIKE '%abc'` you need `pg_trgm` with GIN.
 
-## Skip scan rescues a first column with few values
+## Skip scan in PostgreSQL 18 without a filter on the first column
 
-Since PostgreSQL 18, a query with no condition on the first column can still use the index. It hops through each value of the first column and searches inside each group. The `Index Searches` line in the plan tells you how many times it went down from the root of the tree.
+Since PostgreSQL 18, a query with no condition on the first column can still use the index. It goes through each value of the first column and searches inside each group. The `Index Searches` line in the plan tells you how many times it went down from the root of the tree.
 
-With an index on `(passenger_name, ticket_no)` where the name column has only 8 values, a search by ticket number took 17 descents and 69 pages. With `(total_amount, book_date)`, where the price column has 5,667 values, a search by date took 1,958 descents and about 15,000 pages read out of order, 212 to 316 ms on a cold cache. Exercise 2 shows what happens when a nightly job runs into exactly this.
+With an index on `(passenger_name, ticket_no)` where the name column has only 8 values, a search by ticket number took 17 descents and 69 pages. With `(total_amount, book_date)`, where the price column has 5,667 values, a search by date took 1,958 descents and about 15,000 pages read out of order, 212 to 316 ms when the data wasn't cached yet. So skip scan only pays off when the first column has few values. Exercise 2 is about a nightly job that runs into exactly this case.
 
 Before adding any index, write down the query it serves and run the plan before and after. If you can't write the query down, don't add the index, because from then on every `INSERT` has one more place to write. In production, remember `CREATE INDEX CONCURRENTLY`, outside a transaction.
 
 ## Exercises
 
-### Exercise 1: "I tried it, it's only 5 pages"
+### Exercise 1: Choose the index column order for status and created_at
 
 You need the 50 most recent failed orders of the day. An AI suggests the index below because "`created_at` has higher cardinality than `status`". A colleague tries it with `status = 'PAID'`, sees 5 pages and no Sort, and approves. `FAILED` orders are only about one in a thousand. Where does this index go wrong, and how do you prove it?
 
@@ -150,16 +150,16 @@ Tried with 400,000 orders on PostgreSQL 19: the `FAILED` query reads 222 pages w
 The fix: `CREATE INDEX CONCURRENTLY orders_status_created ON orders (status, created_at DESC)`. And when reviewing an index, try the rarest value the real screen will ask for.
 ::::
 
-### Exercise 2: The nightly job slows down after an upgrade
+### Exercise 2: A query slows down after upgrading to PostgreSQL 18
 
 After moving from PostgreSQL 17 to 18, a 2 a.m. report job goes from about 50 ms to between 200 and 300 ms. Rerun it in the morning and it takes 38 ms. The slow plan has `Bitmap Index Scan on bookings1_amount_date`, an `Index Cond` with only `book_date`, `Index Searches: 1958` and `Buffers: shared hit=3904 read=11141`. Why is it slow, why is the rerun fast, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-The query doesn't filter on `total_amount`, the first column of the index. Version 17 couldn't use the index and scanned the table in order. Version 18 picked a skip scan: nearly 2,000 descents and about 15,000 pages read out of order.
+The query doesn't filter on `total_amount`, the first column of the index. Version 17 has no skip scan, so the planner chose a sequential scan of the whole table. Version 18 picked a skip scan: nearly 2,000 descents and about 15,000 pages read out of order.
 
-The rerun is fast because the pages are now in RAM and `read` drops to 0. A job at 2 a.m. always meets a cold cache, so judge it by the `read` count of the first run.
+The rerun is fast because the pages are now in shared buffers and `read` drops to 0. When the job runs at 2 a.m., most of those pages aren't in shared buffers, so judge it by the `read` count of the first run.
 
-If you need relief right away, `SET enable_bitmapscan = off` in the job's session and check the plan again; don't set it for the whole server. The real fix is an index that starts with `book_date`, or moving the report to a summary table.
+If you need a quick workaround, `SET enable_bitmapscan = off` in the job's session and check the plan again; don't set it for the whole server. The real fix is an index that starts with `book_date`, or moving the report to a summary table.
 ::::
 
 ## Useful phrases for interviews
