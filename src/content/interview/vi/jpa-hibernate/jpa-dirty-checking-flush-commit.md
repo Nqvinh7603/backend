@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Dirty checking**: Hibernate chụp entity lúc load, khi flush thì so và **tự sinh UPDATE**. **Flush** gửi SQL nhưng vẫn trong transaction; **commit** mới chốt.
+Dirty checking: lúc flush, Hibernate so entity với bản chụp khi load rồi tự sinh `UPDATE`. Flush gửi SQL trong transaction, commit mới chốt.
 
 ```mermaid
 flowchart TD
@@ -36,12 +36,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Entity đang được quản lý thì sửa là tự UPDATE.
-2. Flush khác commit: flush xong vẫn rollback được.
+2. Flush xong vẫn rollback được, commit rồi thì không.
 3. Chỉ đọc thì dùng `readOnly` cho nhẹ.
 
-## 1. Dirty checking trông thế nào?
+## 1. Log có `UPDATE` dù code không gọi `save()`
 
-Giống giáo viên chụp bài làm lúc phát đề, lúc thu bài so lại để biết chỗ nào sửa.
+Bật log SQL rồi gọi `rename`, bạn thấy một câu `SELECT`, sau đó là một câu `UPDATE`. Lúc `findById` chạy, Hibernate giữ thêm một bản chụp các giá trị vừa đọc. `setName` chỉ đổi object trong bộ nhớ. Tới lúc flush, Hibernate so hai bên, thấy `name` khác thì sinh `UPDATE`.
 
 ```java
 @Transactional
@@ -51,24 +51,18 @@ public void rename(Long id, String name) {
 }
 ```
 
-## 2. Flush khác commit ra sao?
+## 2. `UPDATE` đã gửi mà chỗ khác chưa thấy
 
-| | Flush | Commit |
-|---|---|---|
-| Gửi SQL xuống DB | Có | Có |
-| Transaction khác thấy | Không | Có |
-| Còn rollback được | Có | Không |
+Flush đưa SQL xuống database nhưng transaction còn mở. Request khác đọc user đó vẫn thấy tên cũ, và nếu code phía sau ném exception thì tất cả được rollback. Commit xong thì người khác mới thấy tên mới, và hết đường lùi.
 
-Flush tự chạy **trước commit** và **trước query** đọc bảng đang có thay đổi. Lỗi constraint thường nổ lúc flush, không phải lúc gọi setter.
+Bình thường bạn không cần gọi `flush()`. Hibernate tự flush trước commit, và trước một query đọc bảng đang có thay đổi, để kết quả không bị cũ. Vì vậy lỗi trùng unique hay hiện ra ở dòng query hoặc cuối method, cách xa dòng setter gây ra nó.
 
-## 3. Đọc nhiều thì làm nhẹ thế nào?
+## 3. Trang danh sách không cần bản chụp
 
-- `@Transactional(readOnly = true)`: không chụp ảnh, không flush.
-- `@Immutable` trên entity chỉ đọc (bảng tra cứu).
-- Trả DTO projection thay vì entity.
+Trang chỉ hiển thị mà load 1.000 entity là Hibernate giữ thêm 1.000 bản chụp rồi so lại từng cái. Đặt `@Transactional(readOnly = true)` để bỏ cả hai việc đó. Chỉ cần vài cột thì trả DTO projection còn nhẹ hơn. Bảng tra cứu không bao giờ sửa thì gắn `@Immutable` lên entity.
 
 ## Câu hỏi nối tiếp
 
-- **Log có UPDATE dù không gọi save?** Code đã sửa nhầm entity, ví dụ để format dữ liệu hiển thị.
 - **Sửa entity detached có UPDATE không?** Không, phải `merge()` hoặc load lại trong transaction.
-- **Bẫy:** "`flush()` là commit." Flush chưa làm dữ liệu hiện ra cho transaction khác.
+- **Gọi `flush()` rồi thì dữ liệu an toàn chưa?** Chưa, transaction rollback là mất hết.
+- **Bẫy:** Gọi `u.setName(u.getName().toUpperCase())` chỉ để hiển thị, ngay trong transaction. Tên viết hoa sẽ được ghi thẳng vào database.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`String` **không sửa được** (immutable): mọi thao tác "sửa" đều tạo chuỗi mới. Nhờ vậy chuỗi giống nhau **dùng chung được** trong **string pool**.
+`String` tạo xong thì không sửa được, gọi là immutable. Vì thế các literal giống nhau dùng chung một object trong string pool.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Immutable nên nhiều thread đọc chung không cần khoá.
-2. `new String("abc")` tạo tối đa **2 object**.
+2. `new String("abc")` tạo tối đa 2 object.
 3. `s = s + "d"` tạo chuỗi mới, không sửa chuỗi cũ.
 
-## 1. String pool là gì?
+## 1. Cùng là `"abc"` mà `==` ra hai kết quả
 
-Như kho chung: mỗi chuỗi viết thẳng trong code chỉ lưu **một bản**, ai cần thì dùng chung.
+`==` hỏi hai biến có trỏ vào cùng một object không. `s1` và `s2` đều là literal nên JVM đưa cho chúng cùng một object trong pool. `s3` đi qua `new` nên có object riêng, dù nội dung y hệt.
 
 ```java
 String s1 = "abc";             // lấy từ pool
@@ -52,19 +52,22 @@ s1 == s2;  // true
 s1 == s3;  // false
 ```
 
-## 2. `new String("abc")` tạo mấy object?
+So nội dung thì dùng `s1.equals(s3)`, ra `true`.
 
-- Lần đầu chạy: literal `"abc"` vào pool, cộng một object mới trên heap, tổng là **2**.
-- Các lần sau: literal đã có sẵn, chỉ tạo **1** object mới.
+## 2. Đếm object của `new String("abc")`
 
-## 3. Vì sao String được làm immutable?
+Lần đầu dòng này chạy, nếu pool chưa có `"abc"` thì JVM tạo literal đó, rồi `new` tạo thêm một object trên heap. Tổng là 2. Từ lần sau literal đã có sẵn nên chỉ thêm 1.
 
-- **Dùng chung trong pool**: nếu sửa được, đổi một chỗ là đổi mọi nơi.
-- **An toàn với nhiều thread**: không ai sửa nên không cần khoá.
-- **Làm key `HashMap` rẻ**: `hashCode` tính một lần rồi nhớ lại.
+Trong code thật hầu như không có lý do gì để viết `new String("abc")`. Cứ dùng literal.
+
+## 3. Nếu `String` sửa được
+
+Đổi chữ qua `s1` thì `s2` đổi theo, vì hai biến chung một object. Pool không còn dùng được nữa.
+
+`HashMap` cũng hỏng: key đã nằm trong ô tính theo hash cũ, sửa nội dung xong thì tra không ra. Vì chuỗi không đổi, `String` còn nhớ được `hashCode` sau lần tính đầu, nên làm key rất rẻ. Nhiều thread cùng đọc một chuỗi cũng không cần khoá.
 
 ## Câu hỏi nối tiếp
 
-- **Nối chuỗi trong vòng lặp thì sao?** Mỗi lần tạo object mới; dùng `StringBuilder`.
-- **Vì sao mật khẩu nên để trong `char[]`?** Mảng xoá được sau khi dùng; `String` còn trong bộ nhớ tới khi GC dọn.
-- **Bẫy:** "`s = s + "d"` sửa chuỗi cũ." Nó tạo chuỗi mới rồi gán lại biến.
+- **Nối chuỗi trong vòng lặp thì sao?** Mỗi lượt tạo một object mới; dùng `StringBuilder`.
+- **Vì sao mật khẩu nên để trong `char[]`?** Mảng ghi đè được sau khi dùng; `String` nằm trong bộ nhớ tới khi GC dọn.
+- **Bẫy:** Gọi `s.toUpperCase()` mà không gán lại thì `s` vẫn là chữ thường, vì kết quả nằm ở chuỗi mới vừa bị bỏ đi.

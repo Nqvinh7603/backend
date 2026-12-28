@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**JVM** chạy bytecode. **JRE** = JVM + thư viện chuẩn. **JDK** = JRE + công cụ build như `javac`.
+JVM chạy bytecode. JRE là JVM cộng thư viện chuẩn. JDK là JRE cộng công cụ phát triển như `javac`.
 
 ```mermaid
 flowchart TD
@@ -36,23 +36,15 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. JDK để **viết**, JRE để **chạy**, JVM **thực thi**.
-2. `javac` tạo **bytecode**, chạy mọi nơi có JVM.
-3. Server chạy JAR chỉ cần **runtime** (image `-jre`).
+1. JDK để viết, JRE để chạy, JVM thực thi.
+2. `javac` tạo bytecode, chạy mọi nơi có JVM.
+3. Server chạy JAR chỉ cần runtime (image `-jre`).
 
-## 1. Ba thứ lồng nhau thế nào?
+## 1. Từ `Greeting.java` tới dòng đầu của `main`
 
-Giống búp bê lồng nhau: JDK chứa JRE, JRE chứa JVM.
+Gõ `javac Greeting.java`, thư mục có thêm `Greeting.class`. File này chứa bytecode, CPU không đọc trực tiếp được.
 
-| Thành phần | Gồm | Dùng để |
-|---|---|---|
-| JVM | máy ảo, JIT, GC (dọn rác) | chạy bytecode |
-| JRE | JVM + thư viện chuẩn | chạy chương trình |
-| JDK | JRE + `javac`, `jar`, `jlink` | phát triển |
-
-## 2. Từ code tới lúc chạy diễn ra sao?
-
-`javac` dịch code ra bytecode, `java` khởi động JVM để chạy nó.
+Gõ tiếp `java Greeting` thì JVM khởi động, nạp class, kiểm tra bytecode hợp lệ rồi gọi `main`. Ban đầu nó thông dịch từng lệnh. Method nào được gọi nhiều thì JIT dịch sang mã máy.
 
 ```java
 // javac Greeting.java  -> tạo Greeting.class (bytecode)
@@ -60,15 +52,18 @@ Giống búp bê lồng nhau: JDK chứa JRE, JRE chứa JVM.
 // Code chạy nhiều lần -> JIT dịch sang mã máy cho nhanh
 ```
 
-## 3. Server cần cài gì?
+Bytecode build trên máy Windows vẫn chạy trên server Linux, miễn là JVM ở đó không cũ hơn bản Java bạn build.
 
-Chỉ chạy JAR thì một runtime là đủ.
+## 2. Server cài JRE, máy dev cài JDK
 
-- Dùng image `eclipse-temurin:25-jre`, hoặc tự đóng gói runtime gọn bằng `jlink`.
-- Cần công cụ chẩn đoán như `jcmd`, `jstack` thì phải có JDK.
+JVM lo phần chạy: thông dịch, JIT và dọn rác (GC). Nhưng chương trình nào cũng cần `String`, `List`, nên phải kèm thư viện chuẩn, thành JRE. Máy dev cần thêm `javac` để biên dịch, `jar` để đóng gói, `jlink` để cắt gọn runtime, và đó là JDK.
+
+JAR đã build sẵn thì `eclipse-temurin:25-jre` là đủ, image nhỏ hơn bản JDK. Muốn gọn nữa thì dùng `jlink` đóng gói đúng những module app cần.
+
+Đổi lại, bản JRE không có `jcmd` và `jstack`. Lúc app treo mà cần thread dump thì bạn sẽ nhớ tới chúng, nên quyết định chuyện này trước khi deploy.
 
 ## Câu hỏi nối tiếp
 
-- **JAR có phải mã máy không?** Không, đó là bytecode, vẫn cần JVM để chạy.
+- **JAR có phải mã máy không?** Không, bên trong là bytecode, vẫn cần JVM để chạy.
 - **Vì sao `main` là `static`?** Lúc khởi động chưa có object nào để gọi method. Từ Java 25, `main` được phép là instance method: launcher tự tạo object.
-- **Bẫy:** "Java chậm vì thông dịch." Code chạy nhiều được JIT dịch sang mã máy, tốc độ gần C++.
+- **Bẫy:** Chê Java chậm vì thông dịch là bỏ quên JIT. Code chạy nhiều đã thành mã máy; phần chậm thường thấy là lúc mới khởi động.

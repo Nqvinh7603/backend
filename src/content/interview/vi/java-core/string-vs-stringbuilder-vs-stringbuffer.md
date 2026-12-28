@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`String`** không sửa được; **`StringBuilder`** sửa được và nhanh nhất; **`StringBuffer`** giống Builder nhưng có khoá, gần như không còn dùng.
+`String` không sửa được. `StringBuilder` sửa được, dùng để nối nhiều lần. `StringBuffer` giống vậy nhưng có khoá, nay hiếm dùng.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,32 @@ flowchart TD
 2. Nối nhiều lần thì dùng `StringBuilder`.
 3. `a + b + c` trong một dòng đã được tối ưu sẵn.
 
-## 1. Ba class khác nhau thế nào?
+## 1. Lượt thứ 10.000 chép lại 9.999 dòng cũ
 
-| | `String` | `StringBuilder` | `StringBuffer` |
-|---|---|---|---|
-| Sửa được | Không | Có | Có |
-| An toàn nhiều thread | Có | Không | Có (có khoá) |
-| Dùng khi | giá trị cố định | nối chuỗi | hầu như không |
-
-## 2. Vì sao `+=` trong vòng lặp chậm?
-
-Giống mỗi lần thêm một chữ lại chép tay cả trang giấy sang trang mới: lượt sau chép nhiều hơn lượt trước.
+`String` không nới ra được, nên `s += item` phải tạo chuỗi mới rồi chép toàn bộ phần cũ sang. Với 10.000 dòng, mỗi dòng 10 ký tự, cộng hết các lượt là khoảng 500 triệu ký tự bị chép lại, để ra một chuỗi dài 100.000.
 
 ```java
 String s = "";
 for (String item : items) s += item;          // chậm, nhiều rác
 StringBuilder sb = new StringBuilder();
 for (String item : items) sb.append(item);    // nhanh
-String joined = String.join(",", items);      // gọn nhất
+String joined = String.join(",", items);      // gọn nhất khi cần dấu phân cách
 ```
 
-## 3. `StringBuilder` nhanh nhờ đâu?
+Tăng số dòng gấp đôi thì phần chép tăng gấp bốn, đó là O(n²).
 
-- Bên trong là một mảng có chỗ trống dư; thêm chữ chỉ ghi vào chỗ trống.
-- Hết chỗ thì cấp mảng gấp đôi, nên trung bình mỗi lần `append` rất rẻ.
+## 2. Chỗ trống bên trong `StringBuilder`
+
+Nó giữ một mảng dài hơn phần chữ đang có. `append` ghi tiếp vào chỗ trống, không đụng tới phần cũ. Hết chỗ thì cấp mảng khoảng gấp đôi và chép sang một lần, nên tính trung bình mỗi lần `append` vẫn rẻ.
+
+Biết trước độ dài thì khai luôn, ví dụ `new StringBuilder(100_000)`, để khỏi phải nới.
+
+## 3. `StringBuffer` trong code cũ
+
+Mọi method của nó đều `synchronized`. Nhưng chuỗi thường được dựng trong một method, bằng một biến cục bộ, không thread nào khác thấy, nên khoá đó thừa. Gặp trong code cũ thì đổi sang `StringBuilder` được, miễn là biến không bị chia sẻ giữa các thread.
 
 ## Câu hỏi nối tiếp
 
 - **Ghi log thế nào cho khỏi nối chuỗi thừa?** Dùng `log.debug("id={}", id)`: log tắt thì không nối.
-- **Dùng chung một `StringBuilder` giữa nhiều thread được không?** Không; mỗi thread tự tạo một cái.
-- **Bẫy:** "Mọi phép `+` đều chậm." Chỉ nối dồn trong vòng lặp mới chậm.
+- **Dùng chung một `StringBuilder` giữa nhiều thread được không?** Không, chữ có thể mất hoặc lẫn vào nhau; mỗi thread tự tạo một cái.
+- **Bẫy:** Đổi cả `"Xin chào " + name` sang `StringBuilder` chỉ làm code khó đọc hơn. Compiler đã lo phép nối trong một dòng, chỉ nối dồn qua vòng lặp mới đáng sửa.

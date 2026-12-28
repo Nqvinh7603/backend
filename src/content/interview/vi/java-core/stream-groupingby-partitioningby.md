@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`groupingBy`** chia phần tử thành từng nhóm, giống `GROUP BY` trong SQL. **`partitioningBy`** chia đôi theo điều kiện và **luôn có đủ hai nhóm `true`, `false`**.
+`groupingBy` chia phần tử theo key, như `GROUP BY` trong SQL. `partitioningBy` chia đôi theo điều kiện. Downstream collector là tham số quyết định mỗi nhóm thành gì.
 
 ```mermaid
 flowchart TD
@@ -37,12 +37,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Kết quả mặc định là `Map<Key, List<T>>`.
-2. Tham số thứ hai quyết định mỗi nhóm thành gì, như `counting()`.
-3. Nhóm rỗng vẫn có key trong `partitioningBy`.
+2. Thêm `counting()` thì mỗi nhóm thành một số.
+3. `partitioningBy` luôn có đủ `true` và `false`.
 
-## 1. Nhóm cơ bản thế nào?
+## 1. 15 đơn hàng, 12 đã trả tiền và 3 mới tạo
 
-Giống chia học sinh theo lớp: mỗi lớp một danh sách.
+Dòng đầu trong code trả về hai list, một cho `PAID`, một cho `NEW`. Màn hình thống kê chỉ cần con số, nên dòng sau thêm `counting()` làm downstream collector và list của mỗi nhóm được thay bằng một `Long`.
 
 ```java
 Map<Status, List<Order>> byStatus = orders.stream()
@@ -51,27 +51,25 @@ Map<Status, Long> counts = orders.stream()
     .collect(groupingBy(Order::status, counting())); // {PAID=12, NEW=3}
 ```
 
-Cần key theo thứ tự thì truyền `TreeMap::new`.
+Muốn lấy tên khách của từng nhóm thì thay bằng `mapping(Order::customerName, toSet())`. Cần key theo thứ tự thì chèn `TreeMap::new` vào giữa: `groupingBy(Order::status, TreeMap::new, counting())`.
 
-## 2. `partitioningBy` khác `groupingBy(x -> boolean)` ở đâu?
+## 2. Hôm không có user nào bị khoá
 
-| | `partitioningBy` | `groupingBy` với key boolean |
-|---|---|---|
-| Số key | luôn đủ `true`, `false` | chỉ nhóm có phần tử |
-| Nhóm rỗng | vẫn có, list rỗng | không có key |
+Mọi user đều active. Với `groupingBy(User::isActive)`, map chỉ có key `true`, và `get(false)` trả `null`. Với `partitioningBy` thì key `false` vẫn có, kèm một list rỗng.
 
 ```java
 Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
 parts.get(false); // không bao giờ null
 ```
 
-## 3. Lọc trước hay lọc bên trong nhóm?
+Điều kiện đúng/sai thì cứ chọn `partitioningBy`, khỏi phải kiểm `null`.
 
-- `filter` trước `groupingBy`: nhóm hết phần tử thì mất luôn key.
-- `groupingBy(k, filtering(p, toList()))`: giữ key với list rỗng, hợp cho báo cáo.
+## 3. Báo cáo bị mất một dòng trạng thái
+
+Bạn `filter` các đơn trên 1000 rồi mới nhóm. Trạng thái nào không có đơn lớn sẽ biến mất khỏi map, và báo cáo thiếu một dòng. Muốn giữ lại thì lọc bên trong nhóm: `groupingBy(k, filtering(p, toList()))`, có từ Java 9.
 
 ## Câu hỏi nối tiếp
 
 - **Dữ liệu nằm trong database thì sao?** Dùng `GROUP BY` trong SQL, đừng kéo cả triệu dòng lên để nhóm.
-- **Hàm phân nhóm trả `null` thì sao?** Ném `NullPointerException`; đổi `null` thành giá trị mặc định trước.
-- **Bẫy:** "`maxBy` trả thẳng phần tử." Nó trả `Optional`.
+- **`maxBy` làm downstream trả về gì?** Một `Optional` cho mỗi nhóm, phải mở ra mới có phần tử.
+- **Bẫy:** Hàm phân nhóm trả `null` cho một phần tử là cả lệnh `collect` ném `NullPointerException`. Đổi `null` thành giá trị mặc định trước.

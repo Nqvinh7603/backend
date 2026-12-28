@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Autoboxing** is Java turning an `int` into an `Integer` for you. Numbers from **-128 to 127 are reused** (cached), so `127 == 127` is true but `128 == 128` is false.
+Autoboxing is Java turning an `int` into an `Integer` object for you. Numbers from -128 to 127 come from a cache, so they are the same object; boxing 128 makes a new object each time.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,11 @@ flowchart TD
 2. Turning `null` into an `int` throws `NullPointerException`.
 3. For large numeric data use `int`, not `Integer`.
 
-## 1. Why is 127 `true` but 128 `false`?
+## 1. Green with 5 in the test, wrong at 128
 
-`==` on `Integer` asks "same object?". Small numbers come from the cache, so they are the same object; numbers outside the range are new objects each time.
+Code that compares two quantities with `==` passes every test because the test data is all small numbers. Then an order for 128 items arrives, both sides are equal, and the code says they differ.
+
+When you assign an `int` to an `Integer`, the compiler inserts a call to `Integer.valueOf`. That method keeps ready-made objects for -128 to 127 and creates new ones outside the range. `==` only checks whether it is the same object.
 
 ```java
 Integer a = 127, b = 127;  a == b;  // true (same cached object)
@@ -51,22 +53,25 @@ Integer c = 128, d = 128;  c == d;  // false (two objects)
 c.equals(d);                         // true
 ```
 
-## 2. What are wrappers for?
+## 2. A `NullPointerException` from an assignment
 
-- Collections and generics: there is `List<Integer>`, no `List<int>`.
-- Expressing "no value yet" with `null`, for example a nullable database column.
-
-## 3. What are the common traps?
+`m.get` finds no such key and returns `null`. Java then has to turn that `null` into an `int`, and the assignment itself blows up.
 
 ```java
 Map<String, Integer> m = new HashMap<>();
 int x = m.get("missing");  // NullPointerException (null can't become an int)
 ```
 
-Each `Integer` takes about 16 bytes, an `int` only 4; a loop with `Long sum += i` creates millions of garbage objects.
+If there is a sensible default, write `m.getOrDefault("missing", 0)`.
+
+## 3. When `Integer` is worth it
+
+Generics require it: there is `List<Integer>` but no `List<int>`. A nullable database column needs it too, since `null` can say there is no value yet.
+
+Everywhere else use `int`. Each `Integer` takes about 16 bytes against 4, and if a running total is declared as `Long sum`, then `sum += i` creates a new object on almost every pass.
 
 ## Follow-up questions
 
 - **What about `new Integer(5)`?** It always creates a new object and is marked for removal; use `Integer.valueOf`.
 - **Should an entity field be `Integer` or `int`?** A nullable column uses `Integer`, an always-present value uses `int`.
-- **Trap:** "`==` on `Integer` compares values because it works for small numbers." That is only a side effect of the cache.
+- **Trap:** Seeing `==` work on a few small numbers and leaving it in. Once ids pass 127 the comparison starts failing with no error at all.

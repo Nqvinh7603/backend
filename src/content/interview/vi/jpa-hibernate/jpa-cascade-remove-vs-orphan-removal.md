@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`CascadeType.REMOVE`** xoá con **khi cha bị xoá**. **`orphanRemoval = true`** xoá con **khi nó bị tách khỏi cha**, dù cha vẫn còn.
+`CascadeType.REMOVE` xoá con khi cha bị xoá. `orphanRemoval = true` còn xoá con khi nó bị gỡ khỏi cha, dù cha vẫn còn.
 
 ```mermaid
 flowchart TD
@@ -37,36 +37,34 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `orphanRemoval` chỉ dùng khi con thuộc riêng một cha.
-2. Có `orphanRemoval` thì `clear()` + `addAll()`, đừng gán list mới.
-3. Cascade là việc của Hibernate, không phải constraint của database.
+2. Thay danh sách thì `clear()` + `addAll()`, đừng gán list mới.
+3. Cascade là việc của Hibernate, database không biết.
 
-## 1. Mỗi thao tác cho kết quả gì?
+## 1. Khách bỏ một món mà dòng hàng vẫn còn
 
-Giống đơn hàng và các dòng hàng: huỷ cả đơn thì dòng hàng mất theo (REMOVE); gạch một dòng khỏi đơn thì dòng đó mất (orphanRemoval).
+Code gọi `order.getItems().remove(item)` rồi commit, không lỗi gì. Trong database dòng đó vẫn còn, vì `items` chỉ có `CascadeType.ALL`. Trong `ALL` có REMOVE, nhưng REMOVE chờ tới khi chính `order` bị xoá.
 
-| Thao tác | REMOVE | orphanRemoval |
-|---|---|---|
-| `em.remove(order)` | xoá items | xoá items |
-| `order.getItems().remove(i)` | dòng item vẫn còn | DELETE item |
-| gán `new ArrayList<>()` | không xoá | lỗi "collection was no longer referenced" |
+Thêm `orphanRemoval = true` thì lúc flush, Hibernate thấy item đã rời list và gửi `DELETE`. Còn khi gọi `em.remove(order)`, hai cách cho kết quả như nhau: các item bị xoá theo.
 
-## 2. Vì sao gán collection mới lại lỗi?
+## 2. Gán list mới thì nổ lúc flush
 
-Hibernate theo dõi **chính cái list cũ**; gán list khác là nó mất dấu.
+Form sửa đơn gửi về danh sách món mới, và cách viết tự nhiên là `order.setItems(newItems)`. Với `orphanRemoval`, Hibernate ném lỗi "collection was no longer referenced", vì nó đang theo dõi chính cái list đã nạp lên. Giữ list đó, thay ruột bên trong:
 
 ```java
 order.getItems().clear();          // đừng gán list mới
 order.getItems().addAll(newItems);
 ```
 
-## 3. Cascade có bẫy gì?
+## 3. Xoá một sinh viên, mất luôn môn học
 
-- Cha có 10.000 con là 10.000 câu DELETE; dữ liệu lớn thì xoá hàng loạt hoặc `ON DELETE CASCADE` ở DB.
-- Không cascade REMOVE trên `@ManyToMany` hay từ con lên cha: xoá một sinh viên có thể xoá luôn môn học dùng chung.
-- `CascadeType.ALL` chỉ hợp khi con sống chết cùng cha (đơn hàng và dòng hàng).
+Đặt cascade REMOVE trên `@ManyToMany` thì xoá một sinh viên có thể kéo theo môn học mà người khác đang học. Đặt từ con lên cha cũng nguy hiểm như vậy. `CascadeType.ALL` chỉ hợp với con sống chết cùng cha, như dòng hàng của một đơn.
+
+## 4. Cha có 10.000 con
+
+Hibernate gửi đủ 10.000 câu `DELETE`. Nên thay bằng một câu bulk delete, hoặc để `ON DELETE CASCADE` ở database lo.
 
 ## Câu hỏi nối tiếp
 
-- **Cascade PERSIST dùng khi nào?** Khi lưu cha kéo theo các con mới.
-- **Soft delete thì sao?** `@SQLDelete` biến DELETE thành UPDATE `deleted_at`, bài toán cascade đổi hẳn.
-- **Bẫy:** "Cascade là constraint ở database." Nó chỉ chạy trong Hibernate; SQL thuần không kích hoạt nó.
+- **Cascade PERSIST dùng khi nào?** Khi lưu cha thì lưu luôn các con mới.
+- **Soft delete thì sao?** `@SQLDelete` biến `DELETE` thành `UPDATE` cột `deleted_at`, nên `ON DELETE CASCADE` ở database không chạy.
+- **Bẫy:** Chạy `DELETE FROM orders` bằng SQL thuần rồi chờ cascade dọn item. Hibernate không tham gia, nên bạn gặp lỗi khoá ngoại hoặc để lại dòng mồ côi.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`Date`, `Calendar`, `SimpleDateFormat` **can change and are unsafe across threads**. **`java.time`** (Java 8) **can't change**, is safe and clear; new code uses only `java.time`.
+`Date`, `Calendar` and `SimpleDateFormat` can be modified and aren't safe across threads. The `java.time` types (Java 8) can't change, so new code uses them.
 
 ```mermaid
 flowchart TD
@@ -35,30 +35,28 @@ flowchart TD
 
 **3 points to say:**
 
-1. A date without time uses `LocalDate`.
-2. An event moment like `created_at` uses `Instant`.
+1. A date without a time uses `LocalDate`.
+2. The moment of an event, like `created_at`, uses `Instant`.
 3. A `DateTimeFormatter` can be a shared `static final`.
 
-## 1. What is wrong with `Date`?
+## 1. A delivery deadline that moved by itself
 
-Like lending someone your original calendar instead of a copy: they cross out a day and your calendar changes too.
+An order keeps its deadline in a `Date`. The reminder function receives that same object and calls `setTime` to go back one day, and the deadline inside the order moves back too.
 
-- Pass a `Date` around, someone calls `setTime` and your value changes.
-- A `SimpleDateFormat` shared by many requests gives random wrong results.
-- Easy to get wrong: January is `0`, `getYear()` returns the year minus 1900.
+`SimpleDateFormat` is harder to track down. Make it `static` and share it between requests, and every so often a wrong date comes out, because threads overwrite each other's internal state. The old API is also easy to misread: January is `0`, and `getYear()` returns the year minus 1900.
 
-## 2. Which type when?
+## 2. Pick the type from the data you have
 
 | Type | Holds | Example |
 |---|---|---|
 | `LocalDate` | a date | birthday |
 | `LocalTime` | a time | opening time 09:00 |
-| `LocalDateTime` | date + time, no time zone | appointment |
+| `LocalDateTime` | date + time, zone unknown | appointment |
 | `Instant` | an absolute moment | `created_at`, logs |
 
-## 3. How do you use the API?
+## 3. Adding a month to January 31
 
-Every "change" returns a new object; the old one stays the same:
+February has no 31st, so `plusMonths` falls back to the last day of the month. The result is a new object, and `d` is still January 31.
 
 ```java
 LocalDate d = LocalDate.of(2024, 1, 31);
@@ -67,8 +65,10 @@ d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")); // "31/01/2024"
 Instant i = legacyDate.toInstant();                // from an old Date
 ```
 
+When an old library still returns a `Date`, convert it to an `Instant` where you receive it, so the rest of the code never has to know.
+
 ## Follow-up questions
 
 - **Should `created_at` be a `LocalDateTime`?** No, it doesn't know which time zone it is in; use `Instant`.
-- **What is risky about `LocalDateTime.now()` on a server?** It uses the machine's zone; a UTC container and a +07 dev laptop give different results.
-- **Trap:** "`Instant` is in the UTC time zone." It has no time zone; it is just printed in UTC form.
+- **Does an `Instant` have a time zone?** No. It is a point on the timeline that happens to be printed in UTC form.
+- **Trap:** `LocalDateTime.now()` uses the machine's zone. It looks right on a +07 laptop, then every time is 7 hours off in a UTC container.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`Date`, `Calendar`, `SimpleDateFormat` **sửa được và không an toàn với nhiều thread**. **`java.time`** (Java 8) **không đổi được**, an toàn, dễ hiểu; code mới chỉ dùng `java.time`.
+`Date`, `Calendar`, `SimpleDateFormat` sửa được và không an toàn với nhiều thread. Các kiểu `java.time` (Java 8) không đổi được nên code mới dùng chúng.
 
 ```mermaid
 flowchart TD
@@ -39,15 +39,13 @@ flowchart TD
 2. Thời điểm sự kiện như `created_at` dùng `Instant`.
 3. `DateTimeFormatter` để `static final` dùng chung được.
 
-## 1. `Date` sai ở đâu?
+## 1. Hạn giao hàng tự lùi một ngày
 
-Giống đưa bạn cuốn lịch gốc thay vì bản copy: bạn gạch một ngày là lịch của tôi đổi theo.
+Đơn hàng giữ hạn giao trong một `Date`. Hàm gửi nhắc nhở nhận chính object đó, gọi `setTime` để lùi một ngày, thế là hạn trong đơn cũng lùi theo.
 
-- Truyền `Date` đi, chỗ khác gọi `setTime` là giá trị của bạn đổi.
-- `SimpleDateFormat` dùng chung cho nhiều request cho kết quả sai ngẫu nhiên.
-- Dễ nhầm: tháng 1 là `0`, `getYear()` trả năm trừ 1900.
+`SimpleDateFormat` còn khó tìm hơn. Để nó `static` cho mọi request dùng chung thì lâu lâu lại ra một ngày sai, vì các thread ghi đè trạng thái bên trong của nhau. API cũ cũng dễ nhầm: tháng 1 là `0`, `getYear()` trả năm trừ 1900.
 
-## 2. Kiểu nào dùng khi nào?
+## 2. Chọn kiểu theo dữ liệu đang có
 
 | Kiểu | Chứa | Ví dụ |
 |---|---|---|
@@ -56,9 +54,9 @@ Giống đưa bạn cuốn lịch gốc thay vì bản copy: bạn gạch một 
 | `LocalDateTime` | ngày + giờ, chưa biết múi giờ | lịch hẹn |
 | `Instant` | một thời điểm tuyệt đối | `created_at`, log |
 
-## 3. Dùng API thế nào?
+## 3. Cộng một tháng vào ngày 31/01
 
-Mọi phép "sửa" trả object mới, object cũ giữ nguyên:
+Tháng 2 không có ngày 31 nên `plusMonths` lùi về ngày cuối tháng. Kết quả là object mới, còn `d` vẫn là 31/01.
 
 ```java
 LocalDate d = LocalDate.of(2024, 1, 31);
@@ -67,8 +65,10 @@ d.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")); // "31/01/2024"
 Instant i = legacyDate.toInstant();                // đổi từ Date cũ
 ```
 
+Gặp thư viện cũ còn trả `Date` thì đổi sang `Instant` ngay chỗ nhận, để phần code còn lại không phải biết tới nó.
+
 ## Câu hỏi nối tiếp
 
 - **`created_at` có nên là `LocalDateTime`?** Không, nó không biết giờ đó ở múi giờ nào; dùng `Instant`.
-- **`LocalDateTime.now()` trên server nguy hiểm gì?** Nó lấy múi giờ của máy; container UTC và máy dev +07 ra kết quả khác nhau.
-- **Bẫy:** "`Instant` có múi giờ UTC." Nó không có múi giờ nào, chỉ là khi in ra thì viết dạng UTC.
+- **`Instant` có múi giờ không?** Không. Nó chỉ là một điểm trên trục thời gian, lúc in ra thì viết theo UTC.
+- **Bẫy:** `LocalDateTime.now()` lấy múi giờ của máy. Máy dev +07 chạy đúng, lên container UTC thì mọi giờ lệch 7 tiếng.

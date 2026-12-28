@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **JVM** runs bytecode. The **JRE** = JVM + standard library. The **JDK** = JRE + build tools like `javac`.
+The JVM runs bytecode. The JRE is the JVM plus the standard library. The JDK is the JRE plus development tools such as `javac`.
 
 ```mermaid
 flowchart TD
@@ -36,23 +36,15 @@ flowchart TD
 
 **3 points to say:**
 
-1. JDK to **write**, JRE to **run**, JVM **executes**.
-2. `javac` makes **bytecode** that runs wherever a JVM runs.
-3. A server running a JAR only needs a **runtime** (`-jre` image).
+1. JDK to write, JRE to run, JVM executes.
+2. `javac` makes bytecode that runs wherever there is a JVM.
+3. A server running a JAR only needs a runtime (`-jre` image).
 
-## 1. How do the three nest?
+## 1. From `Greeting.java` to the first line of `main`
 
-Like nesting dolls: the JDK contains the JRE, the JRE contains the JVM.
+Type `javac Greeting.java` and a `Greeting.class` appears in the folder. It holds bytecode, which a CPU can't read directly.
 
-| Part | Contains | Used to |
-|---|---|---|
-| JVM | virtual machine, JIT, GC (garbage collector) | run bytecode |
-| JRE | JVM + standard library | run programs |
-| JDK | JRE + `javac`, `jar`, `jlink` | develop |
-
-## 2. What happens from code to running?
-
-`javac` turns code into bytecode, `java` starts the JVM to run it.
+Then type `java Greeting`. The JVM starts, loads the class, verifies the bytecode and calls `main`. At first it interprets instruction by instruction. Methods that are called a lot get compiled to machine code by the JIT.
 
 ```java
 // javac Greeting.java  -> creates Greeting.class (bytecode)
@@ -60,15 +52,18 @@ Like nesting dolls: the JDK contains the JRE, the JRE contains the JVM.
 // Code that runs often -> the JIT compiles it to machine code
 ```
 
-## 3. What does a server need?
+Bytecode built on Windows still runs on a Linux server, as long as the JVM there is no older than the Java version you built for.
 
-To only run a JAR, a runtime is enough.
+## 2. A JRE on the server, a JDK on your machine
 
-- Use the `eclipse-temurin:25-jre` image, or build a small runtime with `jlink`.
-- If you need diagnostic tools like `jcmd` or `jstack`, you need a JDK.
+The JVM does the running: interpreter, JIT and garbage collection (GC). But every program needs `String` and `List`, so the standard library comes along, and that makes a JRE. A developer machine also needs `javac` to compile, `jar` to package and `jlink` to trim the runtime, and that is the JDK.
+
+For a prebuilt JAR, `eclipse-temurin:25-jre` is enough, and it is smaller than the JDK image. To go smaller still, use `jlink` to pack only the modules the app needs.
+
+The price is that a JRE has no `jcmd` or `jstack`. You will miss them when the app hangs and you want a thread dump, so settle this before you deploy.
 
 ## Follow-up questions
 
-- **Is a JAR machine code?** No, it is bytecode and still needs a JVM.
+- **Is a JAR machine code?** No, it holds bytecode and still needs a JVM.
 - **Why is `main` `static`?** At startup there is no object yet to call a method on. Since Java 25 `main` may be an instance method: the launcher creates the object.
-- **Trap:** "Java is slow because it is interpreted." Hot code is JIT-compiled to machine code, close to C++ speed.
+- **Trap:** Calling Java slow because it is interpreted forgets the JIT. Hot code is already machine code; the slowness people notice is usually at startup.
