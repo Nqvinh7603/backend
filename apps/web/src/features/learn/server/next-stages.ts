@@ -42,7 +42,8 @@ export async function stepPlaceOf(locale: Locale, step: { post: string } | { exe
   return {
     stage: { number, title, href: stageHref(id) },
     index,
-    total: steps.length,
+    steps: steps.map(({ kind, slug, title, href, isPro }) => ({ kind, slug, title, href, isPro })),
+    prev: steps[index - 1] && { kind: steps[index - 1].kind, slug: steps[index - 1].slug, title: steps[index - 1].title, href: steps[index - 1].href },
     next: next && { title: next.title, note: next.note, href: next.href },
     nextStage: isLast && after ? { number: after.number, title: after.title, href: stageHref(after.id) } : undefined,
   };
@@ -53,5 +54,5 @@ export async function stepNavOf(locale: Locale, exercise: string) {
   const place = await stepPlaceOf(locale, { exercise });
   if (!place) return undefined;
   const text = learnStrings(locale).path;
-  return { listHref: place.stage.href, listLabel: `${text.stage(place.stage.number)}: ${place.stage.title}`, position: text.step(place.index + 1, place.total), next: place.next && { href: place.next.href, title: place.next.title } };
+  return { listHref: place.stage.href, listLabel: `${text.stage(place.stage.number)}: ${place.stage.title}`, position: text.step(place.index + 1, place.steps.length), next: place.next && { href: place.next.href, title: place.next.title } };
 }

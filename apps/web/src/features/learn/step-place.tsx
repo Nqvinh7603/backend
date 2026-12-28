@@ -5,24 +5,10 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { learnStrings } from "./strings";
 import { PATH_HOME, type StepPlace } from "./types";
 
-// Bài viết thuộc chặng 7 tới 12 có đầu và cuối giống trang bài học: trên là chặng và số thứ tự, dưới là bài tiếp theo của chặng. Luôn hiện, kể cả
-// khi người đọc tới từ Thư viện hay Google, để ai cũng biết bài này nằm ở đâu trong lộ trình.
-export function StepBack({ locale, place }: { locale: Locale; place: StepPlace }) {
-  const text = learnStrings(locale).path;
-  return (
-    <p className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1 text-ui">
-      <Link href={place.stage.href} className="inline-flex min-w-0 items-center gap-1 font-semibold text-primary underline-offset-4 wrap-anywhere hover:underline">
-        <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-        {text.stage(place.stage.number)}: {place.stage.title}
-      </Link>
-      <span className="text-muted-foreground tabular-nums">{text.step(place.index + 1, place.total)}</span>
-    </p>
-  );
-}
-
+// Cuối bài viết của chặng 7 tới 12: một lối đi tiếp là bài sau của chặng, giống cuối trang bài học.
 export function StepNext({ locale, place, className }: { locale: Locale; place: StepPlace; className?: string }) {
   const text = learnStrings(locale).path;
-  const { next, nextStage } = place;
+  const { prev, next, nextStage } = place;
   return (
     <section className={className}>
       <div className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
@@ -37,6 +23,12 @@ export function StepNext({ locale, place, className }: { locale: Locale; place: 
           </Link>
         </Button>
       </div>
+      {prev && (
+        <Link href={prev.href} prefetch={false} className="mt-4 inline-flex min-h-9 items-center gap-1 text-ui text-muted-foreground underline-offset-4 wrap-anywhere hover:text-foreground hover:underline">
+          <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+          {learnStrings(locale).lesson.prev(prev.title)}
+        </Link>
+      )}
     </section>
   );
 }

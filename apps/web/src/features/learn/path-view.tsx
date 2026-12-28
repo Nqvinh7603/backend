@@ -13,6 +13,7 @@ import { stageLook } from "@/features/roadmap/stage-look";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { pathProgress } from "./path";
+import { useStepDone } from "./step-done";
 import { StageSign, StageTile } from "./stage-tile";
 import { learnStrings } from "./strings";
 import { lessonPath, PATH_HOME, type LessonInfo, type NextStageInfo, type NextStepInfo, type StageInfo } from "./types";
@@ -148,10 +149,7 @@ function StageItem({ locale, text, stage, tally, isCurrent, isOpen, onToggle, le
 
 // Chặng 7 tới 12: bài viết và bài tập có sẵn. Đọc hết bài (hoặc bấm "Đã học") và nộp đúng bài tập thì có dấu tích.
 function NextStageItem({ locale, text, stage, isOpen, onToggle }: { locale: Locale; text: Text; stage: NextStageInfo; isOpen: boolean; onToggle: () => void }) {
-  const store = useProgress();
-  const isHydrated = useHydrated();
-  const isDone = (step: NextStepInfo) =>
-    isHydrated && (step.kind === "exercise" ? store.solved?.[step.slug] !== undefined : store.learned?.[step.slug] !== undefined || (store.reading[step.slug]?.percent ?? 0) >= 100);
+  const isDone = useStepDone();
   const total = stage.steps.length;
   const done = stage.steps.filter(isDone).length;
   const exercises = stage.steps.filter((step) => step.kind === "exercise").length;

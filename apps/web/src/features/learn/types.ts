@@ -27,6 +27,9 @@ export type LessonLink = { title: string; href: string };
 export type LessonPractice = { title: string; href: string; minutes: number; kind: "java" | "sql"; slug: string };
 // Bản phần đầu bài của bài Pro: số phút còn lại và tên các mục bị khoá.
 export type LessonLock = { minutes: number; outline: OutlineItem[] };
-// Một bài viết hay bài tập đang đứng ở chặng nào của phần nâng cao, bước mấy, bước sau là gì.
-export type StepPlace = { stage: { number: number; title: string; href: string }; index: number; total: number; next?: { title: string; note: string; href: string }; nextStage?: { number: number; title: string; href: string } };
+export type StageStep = { kind: "lesson" | "post" | "exercise"; slug: string; title: string; href: string; isPro?: boolean };
+// Một bài đang đứng ở chặng nào, bài mấy, và chặng đó có những bài nào.
+export type StagePlace = { stage: { number: number; title: string; href: string }; index: number; steps: StageStep[] };
+// Bài viết hay bài tập của phần nâng cao: thêm bước trước và bước sau.
+export type StepPlace = StagePlace & { prev?: StageStep; next?: { title: string; note: string; href: string }; nextStage?: { number: number; title: string; href: string } };
 export type { Locale };
