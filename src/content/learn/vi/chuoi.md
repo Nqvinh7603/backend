@@ -4,15 +4,9 @@ goal: Cắt, tìm, so sánh và ghép chữ mà không mắc bẫy của dấu =
 minutes: 16
 ---
 
-Người dùng gõ nhóm chi là `"  Ăn uống "`, dư vài dấu cách. Chương trình so với `"Ăn uống"` rồi báo không có nhóm này. Nhìn trên màn hình thì hai chữ giống hệt nhau.
+Sổ chi tiêu có nhóm "Ăn uống". Một người gõ `"  Ăn uống "` rồi nhấn Enter, chương trình trả lời không có nhóm này. Họ nhìn màn hình, đọc lại từng chữ, thấy đúng hết. Phần sai là mấy dấu cách ở hai đầu, mà dấu cách thì không ai thấy.
 
-## Nói dễ hiểu
-
-**Chuỗi** (`String`) là một dãy ký tự nối tiếp nhau, viết trong nháy kép. Mỗi ký tự có chỉ số đếm từ 0, giống các ô của mảng. Một ký tự đứng riêng có kiểu `char`, viết trong nháy đơn: `'a'`.
-
-Chuỗi có sẵn nhiều hàm, gọi bằng dấu chấm: `note.length()` là hỏi chuỗi `note` dài bao nhiêu.
-
-## Viết thử
+## Dọn hai đầu, rồi cắt lấy đoạn cần
 
 ```java run
 void main() {
@@ -36,16 +30,37 @@ CÀ PHÊ SỮA
 true
 ```
 
+Chuỗi (`String`) là một dãy ký tự nối tiếp nhau. Mỗi ký tự có chỉ số đếm từ 0 như ô của mảng, và dấu cách cũng là một ký tự. Một ký tự đứng riêng có kiểu `char`, viết trong nháy đơn: `'a'`.
+
+Chuỗi mang theo sẵn nhiều hàm. Muốn gọi thì viết tên biến, dấu chấm, rồi tên hàm. Đoạn trên dùng sáu hàm hay gặp:
+
 | Hàm | Trả ra |
 | --- | --- |
 | `strip()` | Chuỗi đã bỏ khoảng trắng ở hai đầu |
-| `length()` | Số ký tự, tính cả dấu cách (đa số emoji tính là 2). Chuỗi cần cặp ngoặc tròn, mảng thì không |
+| `length()` | Số ký tự (đa số emoji tính là 2). Có cặp ngoặc tròn, khác với mảng |
 | `charAt(0)` | Ký tự ở chỉ số 0 |
-| `substring(3, 6)` | Đoạn từ chỉ số 3 tới **trước** 6, tức là 3, 4, 5. Viết `substring(3)` thì lấy tới hết |
+| `substring(3, 6)` | Các ký tự 3, 4, 5, dừng trước 6. `substring(3)` thì lấy tới hết |
 | `toUpperCase()` | Chuỗi viết hoa |
-| `contains("sữa")` | `true` nếu có đoạn đó bên trong |
+| `contains("sữa")` | `true` nếu bên trong có đoạn đó |
 
-`split` cắt chuỗi thành một mảng, tại mỗi chỗ gặp dấu bạn chọn. (Vài dấu như `.` và `|` có nghĩa riêng ở đây, dấu phẩy thì không.) Đọc một dòng của Sổ chi tiêu:
+Ký tự cuối nằm ở `length() - 1`. Hỏi quá chỗ đó thì chương trình dừng, y như đi quá ô cuối của mảng:
+
+```java fails
+void main() {
+    String code = "abc";
+    IO.println(code.charAt(3));
+}
+```
+
+```output
+java.lang.StringIndexOutOfBoundsException
+```
+
+Có người chỉ nhấn Enter mà không gõ gì. Lúc đó bạn nhận chuỗi rỗng `""`, dài 0, và ngay cả `charAt(0)` cũng gây lỗi này. Kiểm tra độ dài trước khi lấy ký tự.
+
+## Một dòng, ba thông tin
+
+Dữ liệu hay được ghi gọn trên một dòng, ngăn nhau bằng dấu phẩy. `split` cắt dòng đó ra thành một mảng chuỗi:
 
 ```java run
 void main() {
@@ -60,9 +75,9 @@ void main() {
 phở bò hết 45000 đồng
 ```
 
-## Bên trong máy
+`parts[2]` là chữ `"45000"`, muốn tính toán thì vẫn phải qua `parseInt`. Dấu phẩy dùng thoải mái, nhưng vài dấu như `.` và `|` có nghĩa riêng với `split`, dùng tới thì tra trước.
 
-Chuỗi tạo ra rồi thì **không bao giờ đổi** (immutable). Các hàm ở trên không sửa chuỗi cũ. Khi cần chữ khác đi, chúng trả về cho bạn một chuỗi mới.
+## Viết hoa rồi mà vẫn chữ thường
 
 ```java trace
 void main() {
@@ -79,9 +94,9 @@ lan
 LAN
 ```
 
-Dòng 3 có tạo ra `"LAN"`, nhưng không ai giữ nên nó mất. Dòng 5 cất chuỗi mới vào biến `name`. Biến thì đổi được, bản thân chuỗi thì không.
+Dòng 3 gọi `toUpperCase()` hẳn hoi mà in ra vẫn là `lan`. Chuỗi trong Java tạo xong thì không bao giờ đổi, tiếng Anh gọi là immutable. Hàm nào nghe như sửa chuỗi thật ra đều đưa lại một chuỗi mới. Dòng 3 tạo ra `"LAN"` rồi bỏ đó. Dòng 5 cất chuỗi mới vào `name`, nên lần này thấy khác.
 
-Java làm vậy để nhiều nơi dùng chung một chuỗi mà không sợ nơi này sửa làm nơi kia đổi theo. Đổi lại, ghép chuỗi bằng `+` trong một vòng lặp dài thì tốn: mỗi vòng lại tạo chuỗi mới và chép toàn bộ chữ cũ sang. Khi đó dùng `StringBuilder`, một bảng nháp cho phép viết nối thêm vào cuối:
+Nhờ không đổi được, một chuỗi có thể dùng chung ở nhiều nơi mà không lo nơi này sửa làm nơi kia sai. Bù lại, ghép chuỗi bằng `+` trong một vòng lặp dài sẽ chậm, vì mỗi vòng phải chép lại toàn bộ chữ cũ sang chuỗi mới. Khi đó dùng `StringBuilder`, một bảng nháp cho viết nối thêm vào cuối:
 
 ```java run
 void main() {
@@ -98,11 +113,11 @@ void main() {
 *****
 ```
 
-`new StringBuilder()` tạo bảng nháp trống, `append` viết thêm, `toString()` lấy ra chuỗi hoàn chỉnh. Chỉ ghép vài mảnh thì cứ dùng `+`.
+`append` viết thêm, `toString()` lấy ra chuỗi hoàn chỉnh. Ghép vài mảnh thì cứ `+` cho dễ đọc.
 
-## Chỗ hay sai
+## Gõ đúng rồi mà máy vẫn bảo sai
 
-**So chuỗi bằng `==`.** Ở đây người dùng gõ `co`:
+Dấu cách đã dọn, giờ tới câu hỏi "có ghi khoản này không". Người dùng gõ đúng chữ `co`:
 
 ```java run stdin="co"
 void main() {
@@ -117,26 +132,11 @@ false
 true
 ```
 
-Chuỗi là object, biến chỉ giữ đường dẫn tới nó. `==` hỏi "hai đường dẫn có tới cùng một chuỗi không". Chuỗi người dùng gõ và chuỗi trong code là hai chuỗi riêng, nên câu trả lời là không. `equals` mới so từng ký tự. **So chuỗi thì luôn dùng `equals`.**
+Chuỗi cũng như mảng, biến chỉ giữ đường dẫn tới nó. `==` hỏi hai đường dẫn có tới cùng một chỗ không. Chuỗi vừa gõ vào và chuỗi viết trong code nằm ở hai chỗ, nên câu trả lời là không. `equals` thì so từng ký tự, và đó mới là điều bạn muốn hỏi. So chuỗi luôn dùng `equals`.
 
-Lỗi này hay lọt vì có lúc `==` lại ra `true`. Hai chuỗi giống nhau viết thẳng trong code được Java dùng chung làm một. Bạn thử thì đúng, người khác gõ vào thì sai.
+Cái khó chịu là đôi lúc `==` vẫn ra `true`. Hai chuỗi giống nhau viết thẳng trong code được Java gộp làm một, nên bạn tự thử thì đúng, tới lúc người khác gõ vào mới sai.
 
-`equals` phân biệt hoa thường: `"Co"` khác `"co"`. Muốn bỏ qua hoa thường thì dùng `equalsIgnoreCase`.
-
-**Hỏi ký tự không có.** `"abc"` dài 3, chỉ số cuối là 2:
-
-```java fails
-void main() {
-    String code = "abc";
-    IO.println(code.charAt(3));
-}
-```
-
-```output
-java.lang.StringIndexOutOfBoundsException
-```
-
-Ký tự cuối luôn ở `code.length() - 1`. Người dùng cũng có thể nhập chuỗi rỗng (`""`, không có ký tự nào), lúc đó `charAt(0)` cũng lỗi, nên hãy kiểm tra độ dài trước.
+`equals` coi `"Co"` và `"co"` là khác nhau. Không muốn phân biệt hoa thường thì có `equalsIgnoreCase`.
 
 ## Tự làm
 

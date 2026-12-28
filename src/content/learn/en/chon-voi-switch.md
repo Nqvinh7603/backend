@@ -4,17 +4,36 @@ goal: Pick a result based on one value in a few clear lines, and let the compile
 minutes: 12
 ---
 
-The expense tracker stores categories as numbers: 1 is food, 2 is transport, 3 is electricity, 4 is water. You could print the category name using `if`, but you would repeat `code ==` in every branch. With ten categories that gets tiring to read.
+The expense tracker does not store the word "Food". It stores a short code: 1 is food, 2 is transport, 3 is electricity, 4 is water. When the month is printed for a person to read, each code has to become a name again. An `if` can do that.
 
-## In plain words
+## Writing code == four times
 
-A **`switch`** looks at one value and picks the one branch that matches it.
+The user types the code `4`:
 
-It is like the floor guide in a lift: floor 1 reception, floor 2 clinic, floor 3 offices. You have a number, you look it up, you get the name.
+```java run stdin="4"
+void main() {
+    int code = Integer.parseInt(IO.readln());
+    String category;
+    if (code == 1) {
+        category = "Food";
+    } else if (code == 2) {
+        category = "Transport";
+    } else if (code == 3 || code == 4) {
+        category = "Bills";
+    } else {
+        category = "Other";
+    }
+    IO.println("Category: " + category);
+}
+```
 
-## Try it
+```output
+Category: Bills
+```
 
-The user types `4`.
+It works. But every question is about `code`, every branch assigns to `category`, and your eyes have to get past all that repetition to find the part worth reading: which code gives which name.
+
+A `switch` keeps just that part:
 
 ```java run stdin="4"
 void main() {
@@ -33,23 +52,55 @@ void main() {
 Category: Bills
 ```
 
-| Part | Meaning |
-| --- | --- |
-| `switch (code)` | The value to look up |
-| `case 1 -> "Food";` | If it is 1, the result is `"Food"` |
-| `case 3, 4 -> …` | Several values with the same result, separated by commas |
-| `default -> …` | Every other value |
-| `};` | The end of the `switch`, then the `;` that ends the assignment `String category = …` |
+The value to look up goes in the parentheses. Each `case` is one line of a lookup table: 1 gives `"Food"`. Codes that share a name go together, `case 3, 4`. `default` catches every other code.
 
-The whole `switch { … }` produces **one value**, just as `2 + 3` produces 5. That is why you can store it in a variable. Used this way it is called a **switch expression**.
+Everything from the word `switch` to the closing `}` produces one value, the way `2 + 3` produces 5, so you can store it straight in a variable. Used like this it is called a switch expression. A `switch` can also look up a `String`, for example `case "M" -> 5_000;`, and capital and small letters count as different.
 
-A `switch` also works on a `String`, for example `case "M" -> 5_000;`. It compares the text itself, and capital and small letters count as different.
+## Two complaints from the compiler
 
-If you want an action rather than a result, write `case 1 -> IO.println("Food");` and leave out the assignment.
+Take the `default` line away:
 
-## Inside the machine
+```java fails
+void main() {
+    int code = 5;
+    String category = switch (code) {
+        case 1 -> "Food";
+        case 2 -> "Transport";
+    };
+    IO.println(category);
+}
+```
 
-Step through and see where the computer goes. Vehicle codes: 1 is a bicycle, 2 a motorbike, 3 a car. The user types `3`.
+```output
+error: the switch expression does not cover all possible input values
+```
+
+The message says this `switch` does not cover every value it might get. `category` needs a name in every case, and nobody has dealt with code 5. An `int` has more than 4 billion possible values, far too many to list, so you need a `default`.
+
+This is where `switch` clearly beats a chain of `if`s. Forget a case in an `if` and the program usually still runs and prints something wrong. Forget it here and the program never starts.
+
+The second complaint tends to be about a semicolon:
+
+```java fails
+void main() {
+    int code = 2;
+    String category = switch (code) {
+        case 1 -> "Food";
+        default -> "Other";
+    }
+    IO.println(category);
+}
+```
+
+```output
+Main.java:6: error: ';' expected
+```
+
+The block covers many lines, but it is a single assignment that began at `String category =`. Every assignment ends with a `;`, so one more is due after the last `}`.
+
+## Straight to the right branch
+
+A car park uses 1 for bicycles, 2 for motorbikes and 3 for cars. The vehicle coming in has code 3:
 
 ```java trace stdin="3"
 void main() {
@@ -68,55 +119,17 @@ void main() {
 Fee: 25000
 ```
 
-- The computer jumps straight to branch 3 without stopping at branches 1 and 2. While compiling, Java prepared a table that says which value leads to which branch. At run time the JVM only has to look it up.
-- After one branch has run, the computer leaves the `switch`. No other branch runs.
-- With a handful of branches, `switch` and `if` are about equally fast. Choose `switch` because it is easier to read and harder to leave incomplete.
+Step through it and you will see the computer go straight to branch 3 without stopping at 1 or 2. While compiling, Java prepared a table of which value leads to which branch, and the JVM only has to look it up. After one branch, it leaves the `switch`.
 
-Why harder to leave incomplete? `fee` must get a value in every case. If some number is not handled by any branch, the compiler refuses straight away instead of waiting until the program runs.
+That sounds faster than `if`, but with a handful of branches you could not measure the difference. The reasons to pick `switch` are still that it reads better and is harder to leave incomplete.
 
-## Common mistakes
+## Where switch does not help
 
-**No `default`.** What about category 5?
+"Aged 6 to 15" is a range. With `switch` you would list ten numbers, and for prices the list would never end. For ranges, go back to `if` with `>=` and `<=`.
 
-```java fails
-void main() {
-    int code = 5;
-    String category = switch (code) {
-        case 1 -> "Food";
-        case 2 -> "Transport";
-    };
-    IO.println(category);
-}
-```
+If you want something done and need no result, write `case 1 -> IO.println("Food");` and drop the assignment at the front.
 
-```output
-error: the switch expression does not cover all possible input values
-```
-
-An `int` has more than 4 billion possible values. You cannot list them all, so you need a `default`.
-
-**Forgetting the `;` after the last `}`.**
-
-```java fails
-void main() {
-    int code = 2;
-    String category = switch (code) {
-        case 1 -> "Food";
-        default -> "Other";
-    }
-    IO.println(category);
-}
-```
-
-```output
-Main.java:6: error: ';' expected
-```
-
-This is one assignment spread over several lines, and every assignment ends with a `;`.
-
-**Using `switch` for a range.** "Aged 6 to 15" is a range, not a few separate values. An `if` with `>=` and `<=` is much shorter there.
-
-In older code you will see `case 1:` with a colon. In that style each branch has to end itself with a `break`; forget it and the computer runs on into the next branch. The arrow form does not have this problem.
+In older code you will see `case 1:` with a colon. That style makes every branch end itself with `break`. Leave one `break` out and the computer runs on into the branch below. In new code, use the arrow.
 
 ## Your turn
 
@@ -124,7 +137,7 @@ The user enters a month and you print how many days it has. Many months share th
 
 ## Check yourself
 
-::::deep[Why does the `switch` above need a `default`, while an `if` can do without `else`?]
+::::deep[Why does the `switch` that turns codes into names need a `default`, while an `if` can do without `else`?]
 That `switch` has to produce a value to store, so every case needs a result. An `if` statement only decides whether some code runs, and running nothing is fine.
 ::::
 

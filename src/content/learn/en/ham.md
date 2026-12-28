@@ -4,15 +4,11 @@ goal: Give a piece of code a name, pass data in and get a result out.
 minutes: 15
 ---
 
-The `if` that works out a parking fee sits in three places in your program: the quote, the ticket and the daily total. The price goes up, you change two of them and miss the third. Now the ticket says one price and the books say another.
+Mr Tu's car park runs on a small program. The rule for the parking fee sits in three places in it: where the price is quoted, where the ticket is printed and where the day's takings are added up. When the price went up, somebody changed two of them and missed the third. Now the ticket says one price and the books say another.
 
-## In plain words
+## Write it once, call it anywhere
 
-A **method** is a piece of code with a name. You write it once, then call it by name wherever you need it. Many languages call the same thing a **function**.
-
-A method is like a juice stand. You hand over oranges and get a glass of juice back. You do not need to know how the juicer works, only what goes in and what comes out.
-
-## Try it
+Move the rule out and give it a name:
 
 ```java run
 int parkingFee(int hours) {
@@ -40,26 +36,41 @@ void main() {
 51-F1 678.90: 10000 đồng
 ```
 
-Methods sit next to `main` in the same file. Before or after `main` makes no difference. Read `int parkingFee(int hours)` from left to right:
+A named piece of code such as `parkingFee` is called a method. (Many other languages say function.) Wherever you need the fee, you call it by name. At the next price rise, there is one place to change in the whole program.
 
-| Part | Meaning |
-| --- | --- |
-| `int` at the front | The method gives back a whole number |
-| `parkingFee` | Its name, which says what it does |
-| `(int hours)` | A **parameter**: something the method needs to be given |
-| `return 5_000;` | Hand 5000 back to the caller, and end the method right here |
+Read `int parkingFee(int hours)` from the left: this method gives back an `int`, its name is `parkingFee`, and to do its work it has to be given an `int` called `hours`. Something that has to be passed in is a parameter. When you call `parkingFee(4)`, `hours` is 4.
 
-Because `return` ends the method, a one-hour stay never reaches the two `return`s below. That is why no `else` is needed here.
+`return` hands the result back to the caller, and the method ends right there. A one-hour stay reaches `return 5_000;` and is done, so it never gets to the two `return`s below, and no `else` is needed.
 
-`printTicket` has two parameters, separated by a comma. It prints but hands nothing back, so its return type is `void`, meaning "gives back nothing".
+`printTicket` takes two parameters, separated by a comma. It prints and hands nothing back, so its return type is `void`, meaning "nothing".
 
-Now you can read the line you have been copying since the first lesson. `void main()` is a method called `main` that takes nothing and gives back nothing. Only one thing makes it special: when your program starts, Java calls the method with this name.
+Methods sit next to `main`, before or after it. And look again at `void main()`, the line you have been copying since the first lesson. It is a method too: called `main`, takes nothing, gives back nothing. All that makes it special is that Java calls it for you when the program starts.
 
-## Inside the machine
+## A promised number has to arrive
 
-Each time a method is called, the machine opens **a separate compartment of memory** for its parameters and variables. When the method ends, that compartment is thrown away. The compartments are stacked on top of each other, so this area of memory is called the **stack**.
+Suppose the fee method only takes care of short stays:
 
-Step through the lines. Watch the `addTip()` compartment appear and disappear, and keep an eye on the two variables called `bill`.
+```java fails
+int parkingFee(int hours) {
+    if (hours <= 2) {
+        return 5_000;
+    }
+}
+
+void main() {
+    IO.println(parkingFee(1));
+}
+```
+
+```output
+error: missing return statement
+```
+
+The `int` at the front is a promise. With 4 hours, the method would reach its last `}` with nothing in hand to give back. The compiler sees that such a path exists and refuses, even though the program only ever calls `parkingFee(1)`.
+
+## Two variables called bill
+
+A bill of 40,000 plus a 5,000 tip. Both `main` and `addTip` have a variable named `bill`. Step through and watch the `addTip()` compartment appear and disappear:
 
 ```java trace
 int addTip(int bill) {
@@ -81,15 +92,11 @@ bill = 40000
 total = 45000
 ```
 
-- On the call `addTip(bill)`, the number 40000 is **copied** into the new compartment. `main` waits on that line.
-- The `bill` inside `addTip` is a different variable that happens to share the name. It becomes 45000 while the `bill` in `main` stays 40000.
-- At `return`, the number 45000 goes back to the caller and the whole compartment is discarded, `tip` included.
+Each time a method is called, the computer opens a separate compartment of memory for its parameters and variables. The number 40,000 is copied into the new compartment while `main` waits on that line. The `bill` in `addTip` grows to 45,000 and the `bill` in `main` stays at 40,000, because they are two different places in memory that share a name. At `return`, the 45,000 is handed back and the whole compartment is thrown away, `tip` included.
 
-The part of a program that can see a variable is called the variable's **scope**. A variable created in a method is visible only there. That is why you can name things freely in one method without breaking another.
+The compartments pile up, newest on top, so this area of memory is called the stack. The part of the code that can see a variable is that variable's scope. A variable created in a method is visible only there, which is why you can name things freely without bumping into other methods.
 
-## Common mistakes
-
-**Calling a method and dropping the result.**
+Knowing that, guess what this prints before you look:
 
 ```java run
 int addTip(int bill) {
@@ -107,27 +114,7 @@ void main() {
 40000
 ```
 
-The method did work out 45000, but nobody kept it. When a method returns something, store it, as in `int total = addTip(bill);`, or use it right away.
-
-**A case that returns nothing.**
-
-```java fails
-int parkingFee(int hours) {
-    if (hours <= 2) {
-        return 5_000;
-    }
-}
-
-void main() {
-    IO.println(parkingFee(1));
-}
-```
-
-```output
-error: missing return statement
-```
-
-You promised an `int`. If `hours` is 4, the method runs to its end with nothing to give back, so the compiler refuses. Every path through the method has to end with a `return`.
+The method did work out 45,000, but the line `addTip(bill);` stores the result nowhere, so it is lost. To keep it, write `int total = addTip(bill);`. Java gives no warning when you forget, so when a number refuses to change, check the line that calls the method first.
 
 ## Your turn
 

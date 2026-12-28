@@ -4,17 +4,11 @@ goal: Let your program do one thing or another, depending on the data.
 minutes: 15
 ---
 
-The expense tracker should warn you when you spend too much in one day. So far, every program you wrote has run all of its lines. A warning should appear only when it is needed, so the computer has to be able to skip a piece of code.
+So far, every program you wrote has run all of its lines, top to bottom. Add the line "You spent too much today" to the expense tracker and it shows up every day, even when all you bought was an iced tea. There has to be a way to skip it.
 
-## In plain words
+## A warning only above 200,000
 
-An **`if` statement** asks a question whose answer is true or false. If it is true, one piece of code runs. If not, that code is skipped or another piece runs instead.
-
-You do this every morning: if it is raining, take a raincoat. The question "is it raining?" is called the **condition**.
-
-## Try it
-
-The user types `250000`.
+The daily limit is 200,000 đồng, and today the user types `250000`:
 
 ```java run stdin="250000"
 void main() {
@@ -35,31 +29,49 @@ Over the limit by 50000 đồng
 Saved
 ```
 
-- The condition goes in parentheses after `if`. When it is true, the code in the first pair of `{ }` runs.
-- `else` means "otherwise". Its code runs only when the condition is false. If you have nothing to do in that case, leave `else` out.
-- The last line is outside both pairs of `{ }`, so it always runs.
+The parentheses after `if` hold a question with two possible answers, true or false. It is called the condition. Working out `spent > limit` is like working out `2 + 3`, except that the result is a `boolean`. On `true`, the code in the first pair of `{ }` runs. On `false`, the computer jumps over it and runs the part after `else`, which means "otherwise". If there is nothing to do in that case, leave `else` out.
 
-| You write | It asks |
-| --- | --- |
-| `a > b`, `a < b` | Greater than? Less than? |
-| `a >= b`, `a <= b` | Greater than or equal? Less than or equal? |
-| `a == b`, `a != b` | Equal? Different? |
+"Saved" sits outside both pairs of braces, so it appears every day.
 
-This table is for numbers. Comparing two `String`s works differently; the lesson about strings covers it.
+For "less than" write `<`, for "greater than or equal" `>=`, for "less than or equal" `<=`, and for "different" `!=`. Asking whether two numbers are equal takes two signs, `==`, because a single one already means assign. Leave one out and the compiler tells you:
 
-Three symbols let you combine questions:
+```java fails
+void main() {
+    int age = 17;
+    if (age = 18) {
+        IO.println("Just old enough");
+    }
+}
+```
 
-- `&&` means **and**: `age >= 18 && age <= 60` is true when both sides are true. Java does not accept the short form `18 <= age <= 60`.
-- `||` means **or**: `age < 6 || age >= 60` is true when at least one side is true.
-- `!` means **not**: `!paidInCash` is true when `paidInCash` is `false`.
+```output
+error: incompatible types: int cannot be converted to boolean
+```
 
-Arithmetic is done first, then comparisons, then `&&` and `||`. When you use both `&&` and `||`, add parentheses to make your meaning clear.
+`age = 18` stores 18 in `age`, so what reaches the `if` is the number 18 and no longer a true or false. All of these signs are for numbers. Two `String`s are compared in another way, which waits for the lesson on strings.
 
-## Inside the machine
+## Warned after spending 50,000
 
-A condition is a calculation too, and its result is a `boolean`. On `false` the computer **jumps** over the code in the braces and carries on after the `}`.
+The compiler caught that one. It says nothing about this:
 
-For more than two cases, add `else if`. Here is a parking fee based on hours; the user types `5`. Step through and see which lines the computer visits.
+```java run
+void main() {
+    int spent = 50_000;
+    if (spent > 200_000); {
+        IO.println("Over the limit");
+    }
+}
+```
+
+```output
+Over the limit
+```
+
+50,000 is nowhere near the limit. The culprit is the `;` after the parentheses. It ends the `if` right there, which now says "if over the limit, do nothing". The code in braces stands on its own and always runs. Get used to typing `{` straight after `)` and there is no gap for a stray `;`.
+
+## Three prices for parking
+
+A car park charges 5,000 for up to 2 hours, 10,000 for up to 6, and 20,000 beyond that. For a third case, add `else if`. This customer stays 5 hours; step through and see where the computer goes:
 
 ```java trace stdin="5"
 void main() {
@@ -80,32 +92,11 @@ void main() {
 Fee: 10000
 ```
 
-- The questions are asked from top to bottom, and the computer stops at the **first true one**. The questions below it are never asked.
-- That is why the second question only needs `hours <= 6`. Once you get that far, `hours` must be more than 2.
-- `int fee;` only names the variable and gives it no value yet, so there is no stop on that line. It has to be created outside, because a variable created inside a pair of `{ }` is gone once you leave it.
+The questions are asked from the top, and the first true one ends the search. The second only has to be `hours <= 6`, because anyone who got that far has stayed more than 2 hours.
 
-`&&` stops early as well: when the left side is false, the right side is not worked out at all. So `people != 0 && total / people > 100_000` never divides by 0.
+`int fee;` names the variable without giving it a value yet. It has to be created out here, since a variable created inside a pair of `{ }` is gone once you leave it.
 
-## Common mistakes
-
-**Writing `=` when you want to compare.** One `=` assigns; two, `==`, ask "are these equal?":
-
-```java fails
-void main() {
-    int age = 17;
-    if (age = 18) {
-        IO.println("Just old enough");
-    }
-}
-```
-
-```output
-error: incompatible types: int cannot be converted to boolean
-```
-
-`if` needs a `boolean`, and this assignment produces the number 18. Change it to `age == 18`.
-
-**Putting the wider condition first.** A score of 9 should be "Excellent":
+Stopping at the first true answer can also work against you. A score of 9 should be "Excellent":
 
 ```java run
 void main() {
@@ -122,24 +113,15 @@ void main() {
 Pass
 ```
 
-9 is also greater than 5, so the computer stops at the first question. Ask `score >= 8` first.
+9 is more than 5, so the computer stops at the first question and never gets to ask about 8. Put the narrower question first.
 
-**A stray `;` after the condition.**
+## Two questions in one
 
-```java run
-void main() {
-    int spent = 50_000;
-    if (spent > 200_000); {
-        IO.println("Over the limit");
-    }
-}
-```
+A cafe hires people aged 18 to 60. In maths you would write 18 ≤ age ≤ 60. Java makes you ask twice and connect the two: `age >= 18 && age <= 60`. Read `&&` as "and": the whole thing is true only when both sides are.
 
-```output
-Over the limit
-```
+`||` is "or", and one true side is enough: `age < 6 || age >= 60`. `!` flips an answer, so `!paidInCash` is true when `paidInCash` is `false`. Arithmetic is done first, then comparisons, then `&&` and `||`. If you mix those two, add parentheses and spare the next reader the guessing.
 
-The `;` ends the `if` statement right there, so the code in `{ }` always runs. There is no error message. Write the `{` straight after the `)`.
+`&&` has a handy habit. When its left side is false, it does not bother with the right side. So `people != 0 && total / people > 100_000` never divides by 0, the error that stops a program in its tracks.
 
 ## Your turn
 

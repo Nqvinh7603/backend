@@ -4,15 +4,9 @@ goal: Make the computer repeat something exactly as many times as you want.
 minutes: 12
 ---
 
-You want to print a "drink some water" reminder for each of the next 5 hours. Copying the `IO.println` line five times works. For 100 hours nobody wants to copy it, and one typo in the message means fixing it in 100 places.
+To print a "drink some water" reminder for each of 5 working hours, you can copy the `IO.println` line five times and change the number in each. For a 40-hour week you copy it 40 times. Then you notice a typo in the message, and there are 40 lines to fix.
 
-## In plain words
-
-A **loop** tells the computer to run the same piece of code again and again. `for` is the loop to use when you can **count** how many times it should run.
-
-Think of running 5 laps. Before you start, you say "this is lap 1". At the start of each lap you ask "am I still within 5?". After each lap you add one. Those three things are the three parts of a `for`.
-
-## Try it
+## One line of code, five reminders
 
 ```java run
 void main() {
@@ -32,42 +26,11 @@ Hour 5: drink a glass of water
 Done
 ```
 
-The parentheses hold three parts, separated by semicolons:
+`for` tells the computer to run the code between the braces `{ }` again. Running something over and over is called a loop, and the part that repeats is the loop body. For 40 hours, change the 5 to 40. A typo in the message now has one place to be fixed.
 
-| Part | Meaning | When it runs |
-| --- | --- | --- |
-| `int hour = 1` | Create a counter that starts at 1 | Once, before the first round |
-| `hour <= 5` | Keep going while this is true | Before **every** round |
-| `hour++` | Add 1 to `hour`, short for `hour = hour + 1` | After **every** round |
+The parentheses hold three parts, separated by semicolons. Read them as if you were running laps. `int hour = 1` is what you tell yourself before setting off, "this is lap 1", and you say it once. `hour <= 5` is what you ask before every lap, "am I still within 5?", and while the answer is yes you keep running. `hour++` adds one after each lap. It is short for `hour = hour + 1`.
 
-The code between the braces `{ }` is the **loop body**. That is the part that repeats.
-
-## Inside the machine
-
-The computer does not know in advance that it will loop 5 times. It takes one step at a time: check the condition, run the body, add to the counter, go back and check again. Step through the lines and watch `i` and `total` change while it adds 1 + 2 + 3.
-
-```java trace
-void main() {
-    int total = 0;
-    for (int i = 1; i <= 3; i++) {
-        total = total + i;
-    }
-    IO.println("Total: " + total);
-}
-```
-
-```output
-Total: 6
-```
-
-Two things are worth noticing:
-
-- The `for` line is visited **4 times**, although the body runs only 3 times. On the fourth visit `i` is 4, `4 <= 3` is false, and the program moves on.
-- After the loop, `i` is gone. A variable created inside the parentheses of a `for` lives only in that loop. `total` was created outside, so it is still there.
-
-## Common mistakes
-
-**Off by one.** You want 1 to 5 but write `<` instead of `<=`:
+The comparison in the middle is easy to get slightly wrong. Drop the `=`:
 
 ```java run
 void main() {
@@ -84,9 +47,29 @@ void main() {
 4
 ```
 
-When `i` is 5, `5 < 5` is false, so 5 is never printed. When a loop runs once too few or once too many, try the last value by hand.
+The 5 is missing. When `i` is 5 the computer asks `5 < 5`, gets false, and stops before printing. Whenever a loop runs once too often or once too few, try its last value by hand like this and the mistake shows. Programmers usually call the counter `i`, so you will see a lot of it from here on.
 
-**Using the counter outside the loop.** The compiler refuses:
+## Following the counter
+
+The computer has no idea in advance how many rounds there will be. It asks, runs the body, adds one, and goes back to ask again. This adds 1 + 2 + 3; step through and watch `i` and `total`:
+
+```java trace
+void main() {
+    int total = 0;
+    for (int i = 1; i <= 3; i++) {
+        total = total + i;
+    }
+    IO.println("Total: " + total);
+}
+```
+
+```output
+Total: 6
+```
+
+Count the visits to the `for` line: four, although the body ran three times. On the fourth visit `i` is 4, `4 <= 3` is false, and the computer moves on. That last question is the only way it can find out that the work is done.
+
+One step later `i` disappears from the panel while `total` is still there. A variable created in the parentheses of a `for` lives only inside that loop. Use its name outside and the compiler refuses:
 
 ```java fails
 void main() {
@@ -102,7 +85,7 @@ error: cannot find symbol
 symbol:   variable i
 ```
 
-`cannot find symbol` means "I do not know this name". If you need the value after the loop, create the variable **before** the `for`.
+`cannot find symbol` again: no such name. In the first lesson the cause was a small letter where a capital belonged. This time the spelling is right, but the variable is already gone. If you need a value after the loop, create its variable before the `for`, as with `total`.
 
 ## Your turn
 

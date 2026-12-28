@@ -5,27 +5,27 @@ minutes: 10
 kind: sheet
 ---
 
-Đọc bảng dưới, che cột bên phải lại rồi tự nói ra. Chỗ nào nói không được thì mở đúng bài đó, không cần học lại cả chặng.
+Lấy tay che cột bên phải của bảng dưới, nhìn cột trái và nói thành lời. Chỗ nào ngắc ngứ thì mở đúng bài đó ra xem lại, còn các bài khác cứ để yên.
 
 ## Mỗi thứ một câu
 
 | Thứ | Nhớ là |
 | --- | --- |
 | [Chương trình](https://steelreed.com/learn/chuong-trinh-dau-tien/) | Trình biên dịch kiểm tra cả file, dịch ra bytecode, JVM chạy bytecode. |
-| [Biến](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | Một chỗ có tên trong bộ nhớ. Dấu `=` tính vế phải trước, rồi cất vào vế trái. |
+| [Biến](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | Một chỗ có tên trong bộ nhớ, giữ một giá trị. Dấu `=` tính vế phải trước, rồi cất vào vế trái. |
 | [Kiểu dữ liệu](https://steelreed.com/learn/bien-va-kieu-du-lieu/) | `int`, `long` cho số nguyên, `double` cho số lẻ gần đúng, `boolean` cho đúng sai, `String` cho chữ. |
 | [Đầu vào](https://steelreed.com/learn/nhap-va-tinh/) | Luôn là chữ. Muốn tính thì đổi bằng `Integer.parseInt`. |
 | [if](https://steelreed.com/learn/re-nhanh-if/) | Xét từ trên xuống, dừng ở điều kiện đúng đầu tiên. |
 | [switch](https://steelreed.com/learn/chon-voi-switch/) | So một giá trị với vài giá trị cố định, cho ra một kết quả. |
-| [for](https://steelreed.com/learn/vong-lap-for/) | Lặp khi biết trước số lần. |
-| [while](https://steelreed.com/learn/vong-lap-while/) | Lặp chừng nào điều kiện còn đúng. |
+| [for](https://steelreed.com/learn/vong-lap-for/) | Lặp khi biết trước số lần. Biến đếm hết đời cùng vòng lặp. |
+| [while](https://steelreed.com/learn/vong-lap-while/) | Lặp chừng nào điều kiện còn đúng, chỉ hỏi trước mỗi vòng. |
 | [Hàm](https://steelreed.com/learn/ham/) | Đoạn code có tên: nhận tham số, trả kết quả bằng `return`. |
 | [Mảng](https://steelreed.com/learn/mang/) | Dãy ô cùng kiểu, số ô cố định, ô đầu tiên mang số 0. |
 | [Chuỗi](https://steelreed.com/learn/chuoi/) | Không sửa được. Hàm như `strip` trả về một chuỗi mới. |
 
-## Nhìn code là nhớ
+## Ba ly nước, một đoạn code
 
-Chương trình này dùng gần hết những gì bạn vừa học. Đoán kết quả trước khi nhìn xuống.
+Quán bán ly cỡ S, M, L, giá gốc 30.000, cỡ lớn hơn thì cộng thêm. Đoạn này có hàm, `switch`, mảng, `for` và `if`. Đoán xem nó in ra gì rồi hãy nhìn xuống.
 
 ```java run
 int feeFor(String size) {
@@ -55,7 +55,7 @@ Ly lớn: 40000
 Tổng: 105000
 ```
 
-## Dễ nhầm
+## Sáu chỗ hay viết nhầm
 
 | Viết | Chuyện xảy ra | Nên viết |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Tổng: 105000
 
 ## Tự hỏi mình
 
-Nói câu trả lời thành tiếng, rồi mới mở.
+Trả lời thành tiếng trước, rồi mới mở ra so.
 
 ::::deep[Vì sao thiếu một dấu chấm phẩy thì cả chương trình không chạy, kể cả các dòng phía trên?]
 Trình biên dịch kiểm tra cả file trước khi chạy. Còn một lỗi thì chưa có bytecode, nên JVM chưa có gì để chạy.
@@ -96,4 +96,4 @@ Quy tắc nằm ở một chỗ nên chỉ phải sửa một lần. Tên hàm n
 
 ## Đi tiếp khi nào
 
-Bạn viết lại được trò đoán số mà không mở bài cũ, trừ khi quên tên một lệnh. Quên tên lệnh là chuyện bình thường, tra lại là được. Không biết bắt đầu từ đâu mới là lúc nên làm lại bài tập của chặng.
+Mở một file trống và viết lại trò đoán số mà không xem bài cũ. Quên tên một lệnh thì cứ tra, đi làm rồi vẫn tra hằng ngày. Viết xong được thì sang chặng 2. Nếu ngồi trước file trống mà không biết bắt đầu từ đâu, làm lại vài bài tập của chặng này rồi thử lần nữa.

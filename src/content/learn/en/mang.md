@@ -4,15 +4,9 @@ goal: Keep many values of one type under a single name and go through them with 
 minutes: 14
 ---
 
-You store a week of spending in `day1`, `day2` and so on up to `day7`. Adding them up means typing all seven names. A month needs 30 variables, and a loop cannot help, because it has no way to build the name `day` plus a number.
+Seven variables, `day1`, `day2` and so on to `day7`, hold a week of spending. Adding them up means typing all seven names. A month would need thirty, and a loop is no help, because it cannot glue the word `day` to a number and get a variable name.
 
-## In plain words
-
-An **array** is a row of boxes of the same type that share one name. Each box has a number called its **index**, and counting starts at 0.
-
-Picture a row of lockers. The row has one name and every locker has a number. To get your bag, you give the row and the number. An array works the same way, except that the first locker is number 0.
-
-## Try it
+## Many days under one name
 
 ```java run
 void main() {
@@ -36,45 +30,42 @@ Days: 3
 Total: 200000
 ```
 
-| Code | Meaning |
-| --- | --- |
-| `int[] spending` | A variable that holds an array of whole numbers |
-| `{45_000, 30_000, 120_000}` | Create the array with three values in it |
-| `spending[0]` | The first box. Read it or assign to it like any variable |
-| `spending.length` | How many boxes there are, written without parentheses |
+`spending` is an array: a row of boxes of the same type that share one name. Its type is written `int[]`, read "array of whole numbers". The braces create the array with three values already in it.
 
-If you do not know the values yet, `new int[7]` creates the array without them: seven boxes, all of them 0. The number of boxes is fixed at that moment. You cannot add or remove one later.
+To point at one box, write the array's name with the box number in square brackets, the way you would give a row of lockers and a locker number. That number is the index, and the first box is number 0. So `spending[1] = 35_000` changes the second day. `spending.length` tells you how many boxes there are.
 
-When you need each value but not its index, there is a shorter form called **for-each**. Read it as "for each `amount` in `spending`":
+Now a loop has something to work with. `i` goes 0, 1, 2 and `spending[i]` is each day in turn. For a week or a month, those three lines stay the same.
 
-```java run
+Counting from 0 means an array of 3 boxes ends at number 2. There is no box 3, and `<=` walks right into it:
+
+```java fails
 void main() {
-    int[] spending = {45_000, 35_000, 120_000};
-    int bigDays = 0;
-    for (int amount : spending) {
-        if (amount > 100_000) {
-            bigDays++;
-        }
+    int[] cups = {6, 7, 8};
+    for (int i = 0; i <= cups.length; i++) {
+        IO.println(cups[i]);
     }
-    IO.println("Days above 100 thousand: " + bigDays);
 }
 ```
 
 ```output
-Days above 100 thousand: 1
+java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
 ```
 
-## Inside the machine
+`Index 3 out of bounds for length 3`: you asked for box 3, and the array is only 3 long. The first three boxes are printed as usual before the program breaks. The compiler could not stop this, because the value of `i` is known only while the program runs.
 
-The boxes of an array sit **right next to each other** in memory, and all have the same width. An `int` box is 4 bytes wide (1 byte is 8 bits). The machine remembers where the array starts and works out where each box is:
+## Why the first box is number 0
+
+The boxes of an array sit right next to each other in memory, all equally wide. An `int` box is 4 bytes wide, and a byte is 8 bits. The computer only remembers where the array starts and works out the rest:
 
 ```text
 position of box i = start + i × 4
 ```
 
-So an index is **the distance from the first box**. The first box is 0 boxes away from itself, which is why its number is 0. Thanks to this sum, reaching box one million takes one calculation, the same as reaching the first. It is also why an array cannot grow: its boxes must stay together, and the memory right after it may already hold something else.
+That makes the index a distance from the first box, and the first box is 0 boxes away from itself. Reaching box one million takes one calculation, just like reaching the first.
 
-Step through the lines and watch `i` move along the boxes:
+Sitting so close together has a price. The memory right after the array may already hold something else, so an array cannot grow. The number of boxes is settled when you create it, and you can neither add nor remove one later.
+
+If you do not know the values yet, just say how many boxes you want. This creates 3 to record the glasses of water drunk each day:
 
 ```java trace
 void main() {
@@ -93,28 +84,34 @@ void main() {
 14 glasses of water
 ```
 
-The variable `cups` shows `#1` rather than the numbers. An array is an object that lives in another area of memory called the heap, and the variable only holds the way to it. The lesson [References and null](https://steelreed.com/en/learn/tham-chieu-va-null/) covers this properly.
+Fresh from `new`, all three boxes are 0. Nobody filled in day two, so it stays 0 and the total is 14.
 
-## Common mistakes
+In the step-by-step panel, `cups` shows `#1` rather than the numbers. The array lives in another area of memory called the heap, and the variable only holds the way to it. The lesson [References and null](https://steelreed.com/en/learn/tham-chieu-va-null/) covers this properly.
 
-**Going past the last box.** In an array of 3 boxes, the last one is number 2:
+## When only the value matters
 
-```java fails
+To count the days above 100 thousand, you do not care which box each one is in. Java has a shorter form for that, called for-each:
+
+```java run
 void main() {
-    int[] cups = {6, 7, 8};
-    for (int i = 0; i <= cups.length; i++) {
-        IO.println(cups[i]);
+    int[] spending = {45_000, 35_000, 120_000};
+    int bigDays = 0;
+    for (int amount : spending) {
+        if (amount > 100_000) {
+            bigDays++;
+        }
     }
+    IO.println("Days above 100 thousand: " + bigDays);
 }
 ```
 
 ```output
-java.lang.ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
+Days above 100 thousand: 1
 ```
 
-The message gives you both numbers: you asked for box 3, and the length is only 3. The code compiles and fails only when it runs, because the value of `i` is not known before that. Change `<=` to `<`.
+Read it as "for each `amount` in `spending`". There is no `i`, so there is no last box to run past. Reach for this one first, and go back to the ordinary `for` when you need the index.
 
-**Assigning to the for-each variable and expecting the array to change.**
+What it cannot do is change the array:
 
 ```java run
 void main() {
@@ -130,7 +127,7 @@ void main() {
 6
 ```
 
-In every round, the value in the box is copied into the variable `cup`. You change the copy and the box stays as it was. To change the array, use a `for` with an index and assign `cups[i] = 0`.
+In each round the value in the box is copied into the variable `cup`. `cup = 0` changes the copy, and the box still holds 6. To change the array itself, use a `for` with an index and write `cups[i] = 0`.
 
 ## Your turn
 

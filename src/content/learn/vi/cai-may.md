@@ -5,27 +5,23 @@ minutes: 30
 skip: Khi phỏng vấn hỏi
 ---
 
-Tới giờ bạn viết code ngay trên trang web. Muốn làm một chương trình của riêng mình, bạn cần chạy được Java trên máy.
+Mười một bài qua, code của bạn chạy ở máy chủ của SteelReed. Từ bài này nó là file thật trong máy bạn, bài sau bạn sẽ viết ở đó một trò chơi.
 
-## Nói dễ hiểu
+Cần cài hai thứ. JDK (Java Development Kit) gồm trình biên dịch và JVM. IntelliJ IDEA là phần mềm để viết code, gọi chung là IDE. Dành ra chừng nửa tiếng.
 
-Bạn cần hai thứ:
+## JDK trước
 
-- **JDK** (Java Development Kit): gồm trình biên dịch và JVM. Bạn sẽ cài **Temurin 25**, một bản miễn phí và được cập nhật nhiều năm (LTS).
-- **IntelliJ IDEA**: phần mềm để viết code (IDE). Nó báo chỗ sai ngay khi bạn gõ và có sẵn debugger. Hết 30 ngày dùng thử bản Ultimate, phần miễn phí vẫn đủ dùng.
+Bản dùng ở đây là Temurin 25, miễn phí và được cập nhật nhiều năm (LTS).
 
-## Viết thử
-
-**Bước 1: cài JDK.**
-
-- **Windows**: mở Terminal hoặc PowerShell, chạy lệnh dưới. Không có `winget` thì tải file `.msi` ở [adoptium.net](https://adoptium.net/temurin/releases/?version=25), mở ra và giữ nguyên các lựa chọn có sẵn.
+Trên Windows, mở Terminal hoặc PowerShell rồi chạy lệnh dưới. Máy không có `winget` thì tải file `.msi` ở [adoptium.net](https://adoptium.net/temurin/releases/?version=25), mở ra và giữ nguyên các lựa chọn có sẵn.
 
 ```bash
 winget install EclipseAdoptium.Temurin.25.JDK
 ```
 
-- **macOS**: tải file `.pkg` ở [adoptium.net](https://adoptium.net/temurin/releases/?version=25) rồi mở ra cài. Chip Apple (M1 trở lên) chọn `aarch64`, chip Intel chọn `x64`.
-- **Ubuntu, Debian**: chạy lần lượt từng dòng.
+Trên macOS, tải file `.pkg` ở [adoptium.net](https://adoptium.net/temurin/releases/?version=25) rồi mở ra. Chip Apple (M1 trở lên) chọn `aarch64`, chip Intel chọn `x64`.
+
+Trên Ubuntu và Debian, chạy lần lượt từng dòng:
 
 ```bash
 sudo apt install -y wget apt-transport-https gpg
@@ -35,7 +31,7 @@ sudo apt update
 sudo apt install temurin-25-jdk
 ```
 
-**Bước 2: kiểm tra.** Mở cửa sổ dòng lệnh **mới** (nơi gõ lệnh, như Terminal hay PowerShell) rồi gõ:
+Cài xong, mở một cửa sổ dòng lệnh mới (Terminal hay PowerShell) và hỏi thử:
 
 ```bash
 java -version
@@ -43,13 +39,13 @@ java -version
 
 Dòng đầu có `openjdk version "25` là được, mấy số phía sau có thể khác.
 
-**Bước 3: cài IntelliJ IDEA** từ [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/).
+Nếu máy báo `not recognized` hoặc `command not found`, có lẽ cửa sổ này mở từ trước khi cài. Mở cửa sổ mới, vẫn vậy thì chạy lại bộ cài. Ra số khác 25 là máy còn một bản Java khác đứng trước, không dùng thì gỡ đi.
 
-- Windows: chạy file `.exe`.
-- macOS: mở file `.dmg` đúng loại chip, kéo biểu tượng vào Applications.
-- Ubuntu: chạy `sudo snap install intellij-idea --classic`.
+## IntelliJ IDEA và project đầu tiên
 
-**Bước 4: tạo project**, tức là thư mục chứa một chương trình và phần cài đặt của nó.
+Tải ở [jetbrains.com/idea/download](https://www.jetbrains.com/idea/download/). Windows thì chạy file `.exe`. macOS thì mở file `.dmg` đúng loại chip, kéo biểu tượng vào Applications. Ubuntu thì chạy `sudo snap install intellij-idea --classic`. Hết 30 ngày dùng thử bản Ultimate, phần miễn phí vẫn đủ dùng.
+
+Giờ tạo project, tức là thư mục chứa một chương trình và phần cài đặt của nó:
 
 1. Chọn **New**, **Project**, rồi **Java**.
 2. Đặt tên `hoc-java`. Mục **Build system** chọn **IntelliJ**.
@@ -69,9 +65,11 @@ void main() {
 Chạy trên máy của mình
 ```
 
-Bấm tam giác xanh cạnh `void main()`, chọn **Run**. Kết quả hiện ở khung dưới.
+Bấm tam giác xanh cạnh `void main()`, chọn **Run**. Kết quả hiện ở khung dưới. Thử xoá dấu `;`, IntelliJ gạch đỏ ngay, chưa cần chạy.
 
-**Bước 5: chạy bằng dòng lệnh.** Mở khung **Terminal** trong IntelliJ. Năm lệnh dùng được trên cả ba hệ điều hành:
+## Chạy bằng dòng lệnh
+
+Máy chủ thường không có nút tam giác để bấm, nên sớm muộn bạn cũng cần cách này. Mở khung **Terminal** trong IntelliJ, máy nào cũng dùng được năm lệnh này:
 
 | Lệnh | Việc |
 | --- | --- |
@@ -87,17 +85,11 @@ Gõ `cd src`, rồi:
 java Main.java
 ```
 
-Dòng chữ hiện ra giống lúc bấm nút.
+Kết quả giống lúc bấm nút. Cửa sổ dòng lệnh tìm chương trình tên `java` trong một danh sách thư mục, gọi là PATH. `java` thấy đuôi `.java` nên cho dịch file sang bytecode trước, rồi JVM tìm hàm `main` và gọi nó.
 
-## Bên trong máy
+Chữ tiếng Việt thành dấu hỏi trên Windows là do bảng mã cũ. Gõ `chcp 65001` rồi chạy lại.
 
-Khi bạn gõ `java Main.java`:
-
-1. Cửa sổ dòng lệnh tìm chương trình tên `java` trong một danh sách thư mục, gọi là **PATH**.
-2. `java` thấy đuôi `.java` nên gọi trình biên dịch, dịch file đó sang bytecode.
-3. JVM chạy bytecode: tìm hàm `main` rồi gọi nó.
-
-### Dòng main kiểu cũ
+## Dòng main dài hơn trong code cũ
 
 Code viết cho Java cũ và code Spring Boot dùng dạng này:
 
@@ -113,24 +105,11 @@ public class Main {
 Xin chào
 ```
 
-| Chữ | Nghĩa |
-| --- | --- |
-| `public class Main` | Class tên `Main`, cái khung bao quanh các hàm. Với file viết gọn, Java tự thêm khung này |
-| `public` | Code ở nơi khác cũng được gọi |
-| `static` | Gọi được hàm này ngay, chưa cần tạo object nào |
-| `void main` | Không trả gì, Java gọi khi bắt đầu |
-| `String[] args` | Mảng chuỗi chứa những chữ gõ sau tên file. Gõ `java Main.java Lan` thì `args[0]` là `"Lan"` |
-| `System.out.println` | Cách in cũ, kết quả như `IO.println` |
+`public class Main` là cái khung bao quanh các hàm, gọi là class. File viết gọn thì Java tự thêm khung này. `System.out.println` là cách in cũ, kết quả như `IO.println`.
 
-Để IntelliJ tự đổi, đặt con trỏ ở `void main()`, bấm `Alt + Enter` (macOS: `Option + Enter`), chọn **Convert into a regular class**.
+`public` cho phép code ở nơi khác gọi hàm, `static` cho phép gọi ngay khi chưa tạo object nào. Chặng 2 sẽ giải thích kỹ hai chữ này. `String[] args` là một mảng chuỗi chứa những gì gõ sau tên file: gõ `java Main.java Lan` thì `args[0]` là `"Lan"`.
 
-## Chỗ hay sai
-
-**`java` không được nhận ra.** Máy báo `not recognized` hoặc `command not found`. Hãy mở cửa sổ mới, vì cửa sổ cũ giữ PATH từ trước khi cài. Vẫn lỗi thì chạy lại bộ cài.
-
-**`java -version` ra số khác 25.** Máy có nhiều bản Java, và bản khác đứng trước trong PATH. Gỡ bản đó nếu không dùng tới.
-
-**Chữ tiếng Việt thành dấu hỏi trên Windows.** Cửa sổ dòng lệnh dùng bảng mã cũ. Gõ `chcp 65001` rồi chạy lại.
+Muốn IntelliJ đổi giúp file đang có, đặt con trỏ ở `void main()`, bấm `Alt + Enter` (macOS là `Option + Enter`), chọn **Convert into a regular class**.
 
 ## Tự làm
 
@@ -139,7 +118,7 @@ Xin chào
 3. Bấm vào lề trái, chỗ số dòng, ở dòng tính tuổi. Chấm đỏ hiện ra là breakpoint.
 4. Bấm tam giác xanh, chọn **Debug**, gõ năm sinh. Khi chương trình dừng, bấm `F8` để đi từng dòng và xem biến ở khung dưới.
 
-**Bạn đã làm đúng khi** hai cách chạy ra cùng kết quả, và biến tuổi hiện ra sau khi bạn bấm `F8` qua dòng tính nó.
+Bạn đã làm đúng khi hai cách chạy ra cùng kết quả, và biến tuổi hiện ra sau khi bạn bấm `F8` qua dòng tính nó.
 
 ## Tự kiểm tra
 

@@ -4,15 +4,67 @@ goal: Repeat until a condition is met, even when you cannot know how many rounds
 minutes: 12
 ---
 
-You ask a customer to rate a dish from 1 to 5 stars. One person types 0, another types 9. You have to keep asking until the number is valid, and you cannot know how many times that will be. `for` wants a number to count to. Here, all you have is a condition.
+Nam puts 30 thousand đồng in a jar every day and needs at least 100 thousand for a pair of sandals. How many days will that take? `for` wants to know the number of rounds in advance, and the number of rounds is exactly what Nam is asking.
 
-## In plain words
+## Keep saving while it is not enough
 
-`while` repeats a piece of code **as long as its condition is true**. Once the condition is false, it stops.
+```java trace
+void main() {
+    int saved = 0;
+    int days = 0;
+    while (saved < 100) {
+        saved = saved + 30;
+        days++;
+    }
+    IO.println(days + " days, saved " + saved + " thousand");
+}
+```
 
-It works like seasoning soup: while it is still bland, add a pinch of salt and taste again. Nobody decides the number of pinches in advance. Each taste is one check of the condition.
+```output
+4 days, saved 120 thousand
+```
 
-## Try it
+A `while` has a single condition in its parentheses. As long as it is true, the body runs and the computer comes back to ask again. When it is false, the program moves on. The jar is counted in thousands, so `saved < 100` means "not enough yet".
+
+Nam aimed for 100 and ended up with 120. After day three there is 90 in the jar, still too little, so the body runs one more time, all the way through. The computer does not watch `saved` every second. It asks only when it gets back to the `while` line.
+
+Once compiled, this loop is two jumps: if the condition is false, jump past the loop; at the end of the body, jump back to the question. A `for` compiles to the same thing. The two differ only for the person reading.
+
+## Thinking "until", writing "as long as"
+
+In Nam's head the plan is "save until I have 100". Turn that sentence straight into code and you get:
+
+```java run
+void main() {
+    int saved = 0;
+    while (saved >= 100) {
+        saved = saved + 30;
+    }
+    IO.println("Saved: " + saved);
+}
+```
+
+```output
+Saved: 0
+```
+
+An empty jar. `while` reads as "as long as", and at the start `0 >= 100` is already false, so the body never runs. A `while` takes the condition for going on, the opposite of the condition for stopping. To stop when `saved >= 100`, write `saved < 100`.
+
+And this one never stops:
+
+```java
+int saved = 0;
+int days = 0;
+while (saved < 100) {
+    days++;
+}
+```
+
+The days go up and nobody puts money in. `saved` stays 0 and `0 < 100` stays true. After writing a `while`, look through the body for the line that will make the condition false one day. If you cannot find it, something is wrong. Running one by accident does no harm: this site stops a program that takes too long.
+
+## Asking again until the answer fits
+
+You could work out the jar in your head. Not this one: a restaurant asks customers to rate a dish from 1 to 5 stars, and some type 0 and some type 9.
 
 ```java run stdin="0\n9\n4"
 void main() {
@@ -33,12 +85,11 @@ Only 1 to 5, try again:
 Saved 4 stars
 ```
 
-In this run the user typed 0, then 9, then 4.
+This customer typed 0, then 9, then 4. `stars < 1 || stars > 5` means "not a valid number", and while it is not valid the program keeps asking. The line in the body reads into the same `stars` variable, with no `int` in front, which is how the next check can turn out differently.
 
-- `stars < 1 || stars > 5`: the number is below 1 **or** above 5, so it is not valid yet. As long as it is not valid, keep asking.
-- The line `stars = …` in the body reads a new number into **the same variable**. That is what allows the next check to give a different answer.
+## Type 0 to finish
 
-Sometimes you only find out that it is time to stop in the middle of the body. That is what `break` is for: it means "leave the loop now".
+Sometimes you are in the middle of the body when you learn that it is time to stop. The expense tracker takes one amount after another, and 0 means there are no more:
 
 ```java run stdin="35000\n20000\n0"
 void main() {
@@ -58,63 +109,9 @@ void main() {
 Total spent: 55000
 ```
 
-The condition of `while (true)` is always true, so only `break` can end it. Typing 0 means there are no more expenses, and that 0 is never added to the total.
+`break` leaves the loop on the spot. The condition of `while (true)` is always true, so only `break` can end it. The computer leaves before the line that adds, so the 0 is not counted as an expense.
 
-## Inside the machine
-
-You put 30 thousand đồng in a jar every day and want at least 100 thousand. Step through the lines to see when the computer decides to stop.
-
-```java trace
-void main() {
-    int saved = 0;
-    int days = 0;
-    while (saved < 100) {
-        saved = saved + 30;
-        days++;
-    }
-    IO.println(days + " days, saved " + saved + " thousand");
-}
-```
-
-```output
-4 days, saved 120 thousand
-```
-
-The computer does not keep an eye on `saved` all the time. It checks the condition only **at the `while` line**, before each round. So the body always runs to its end before the next check.
-
-When the code is compiled, a loop becomes two jumps. The first sits at the check: if the condition is false, jump past the loop. The second sits at the end of the body: jump back to the check. A `for` compiles to the same shape. The two differ in what a reader sees, not in what the machine does.
-
-## Common mistakes
-
-**Forgetting to change the variable in the condition.** This never stops:
-
-```java
-int saved = 0;
-int days = 0;
-while (saved < 100) {
-    days++;
-}
-```
-
-`saved` stays 0, so `0 < 100` is always true. After writing a `while`, look in the body for the line that can make the condition false. If you run one by accident, no harm done: this site stops a program that takes too long.
-
-**Writing the stopping condition instead of the repeating one.** You think "loop **until** I have 100", and write exactly that:
-
-```java run
-void main() {
-    int saved = 0;
-    while (saved >= 100) {
-        saved = saved + 30;
-    }
-    IO.println("Saved: " + saved);
-}
-```
-
-```output
-Saved: 0
-```
-
-`while` means "as long as", not "until". At the start `0 >= 100` is false, so the body never runs. To stop when `saved >= 100`, write the opposite: `saved < 100`.
+This is convenient, but the reader has to search the body to find out when the loop ends. If a condition fits on the `while` line, put it there.
 
 ## Your turn
 
@@ -122,8 +119,8 @@ Put some money in a savings account where each year's interest is added to the b
 
 ## Check yourself
 
-::::deep[You save 30 a day and aim for 100. Why does it end at 120 and not 100?]
-After day three `saved` is 90, still below 100, so one more round runs. That round adds the full 30. The condition is checked only before a round, never halfway through.
+::::deep[Nam switches to 50 a day. How many times does the loop run, and how much is in the jar?]
+Twice, with exactly 100. Back at the `while` line, `100 < 100` is false and the computer stops. With `saved <= 100`, Nam would save for one day too many.
 ::::
 
 ::::deep[In the star rating example, what happens if the user types 4 the first time?]

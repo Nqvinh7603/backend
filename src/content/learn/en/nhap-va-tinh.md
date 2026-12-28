@@ -4,17 +4,11 @@ goal: Read what the user types, turn it into numbers, and calculate the right re
 minutes: 15
 ---
 
-So far your programs only know the numbers written in the code. For a different bill you would have to edit the code. A program people can really use has to ask them, then work with what they type.
+An sells peach tea at 25,000 đồng a glass. The first customer buys 3, so An writes a program with 25,000 and 3 in it and gets 75,000. The next one buys 5, and An opens the code to turn the 3 into a 5. By the tenth customer, An would like the program to ask.
 
-## In plain words
+## Three questions, one bill
 
-**Input** is data a program receives from outside, here a line typed by the user. It always arrives as text. Before you can add or multiply, you have to turn that text into a number.
-
-It is like a phone number on a piece of paper: a row of digits, not an amount anybody would add up.
-
-## Try it
-
-The user types `Peach tea`, `25000` and `3`, one after the other. The output box shows only what the program prints.
+In this run An types `Peach tea`, `25000` and `3`. The output box shows only what the program prints, not what An types.
 
 ```java run stdin="Peach tea\n25000\n3"
 void main() {
@@ -37,21 +31,48 @@ How many?
 Peach tea: 75000 đồng
 ```
 
-- `IO.readln()` waits until the user has typed a line and pressed Enter, then hands you that line as a `String`.
-- `Integer.parseInt(…)` takes text and gives back an `int`. The part inside the parentheses happens first: a line is read, then converted. For a `long`, use `Long.parseLong(…)`.
-- `+` between two numbers adds. With a `String` on either side it **joins** the two into one text.
+At `IO.readln()` the computer stops and waits. An types a line and presses Enter, and that line is handed to the program. Whatever a program receives from outside is called input.
 
-| Operator | Meaning | Example | Result |
-| --- | --- | --- | --- |
-| `+` `-` `*` | Add, subtract, multiply | `7 * 2` | `14` |
-| `/` | Divide; between two whole numbers the decimal part is dropped | `7 / 2` | `3` |
-| `%` | The remainder of a division | `7 % 2` | `1` |
+Input always arrives as text, even when it is nothing but digits. To the computer, a freshly typed `"25000"` is like a phone number on a piece of paper: five digits in a row that you cannot multiply yet. `Integer.parseInt(…)` takes that text and gives back an `int`. In `Integer.parseInt(IO.readln())` the part inside the parentheses goes first, so a line is read and then converted. If you need a `long`, there is `Long.parseLong(…)`.
 
-`*`, `/` and `%` are done before `+` and `-`. Operators of the same rank go from left to right. Use parentheses to change the order.
+`*` multiplies. The `+` on the last line, though, adds nothing. As soon as one side is a `String`, it joins the two sides into one piece of text. That is where many odd-looking totals come from:
 
-## Inside the machine
+```java run
+void main() {
+    IO.println("Total: " + 2 + 3);
+    IO.println("Total: " + (2 + 3));
+}
+```
 
-Split 100,000 đồng between 3 people. The user types `100000`. Step through the lines and notice that `text` has quotes and `total` does not.
+```output
+Total: 23
+Total: 5
+```
+
+Java works from left to right. In the first line `"Total: "` is joined with 2 to make text, and that text is joined with 3. With parentheses, the addition happens first.
+
+## Somebody types 45.000
+
+An copies a price from the sign, dot included:
+
+```java fails stdin="45.000"
+void main() {
+    int amount = Integer.parseInt(IO.readln());
+    IO.println(amount);
+}
+```
+
+```output
+java.lang.NumberFormatException: For input string: "45.000"
+```
+
+The program stops on that line. `NumberFormatException` means the text is not in the form of a number, and the message repeats exactly what was typed. `parseInt` accepts no dots and no spaces.
+
+The compiler did not object this time, because it cannot know what An is going to type. The error exists only while the program runs. Catching errors like this comes in stage 2; until then, type numbers with nothing in between.
+
+## 100,000 đồng between three people
+
+Step through and notice that `text` has quotes and `total` does not:
 
 ```java trace stdin="100000"
 void main() {
@@ -68,10 +89,15 @@ void main() {
 Each pays 33333, left over 1
 ```
 
-- `text` is six characters. In memory every character has its own code number; the character `1`, for example, is number 49. `parseInt` goes through the digits and works out the actual number.
-- An `int` has no room for a decimal part. So `/` between two whole numbers throws that part away; it **does not round**. The remainder comes from `%`: 33333 × 3 + 1 = 100000.
+`text` is six characters, and each one is kept in memory as a code number. The character `1`, for example, is number 49. `parseInt` goes through the digits and works out the real number.
 
-Going past the limits of an `int` gives a strange result. Two flats at 1.5 billion đồng each:
+100,000 divided by 3 is 33,333.33…, yet `each` is just 33333. When Java divides two whole numbers it throws away everything after the point. It does not round: `7 / 2` is 3. The đồng left over comes from `%`, the remainder of a division: 33333 × 3 is 99999, which is 1 short.
+
+When one line has several operations, `*`, `/` and `%` go before `+` and `-`, and equals go from left to right. Parentheses change the order, just as they did at school.
+
+## Two flats, one negative price
+
+Each flat costs 1.5 billion đồng, and you buy two:
 
 ```java run
 void main() {
@@ -84,40 +110,9 @@ void main() {
 -1294967296
 ```
 
-The right answer is 3 billion, but that does not fit. After its largest value, an `int` wraps around to its most negative one, like an old car odometer rolling over. This is called **overflow**, and Java does not warn you about it. If a number can get large, use `long` from the start.
+The answer should be 3 billion, which is more than the 2.1 billion an `int` can hold. Once it passes its largest value, an `int` wraps around to its most negative one and keeps counting, like an old odometer rolling over. This is called overflow.
 
-## Common mistakes
-
-**Joining when you meant to add.** Java works from left to right:
-
-```java run
-void main() {
-    IO.println("Total: " + 2 + 3);
-    IO.println("Total: " + (2 + 3));
-}
-```
-
-```output
-Total: 23
-Total: 5
-```
-
-In the first line, `"Total: "` is joined with 2 to make text, and that text is joined with 3. Add parentheses so the addition happens first.
-
-**The user types something that is not a number.** Here they typed `45.000`:
-
-```java fails stdin="45.000"
-void main() {
-    int amount = Integer.parseInt(IO.readln());
-    IO.println(amount);
-}
-```
-
-```output
-java.lang.NumberFormatException: For input string: "45.000"
-```
-
-The compiler cannot know what a user is going to type. So this error appears only while the program is running, and the program stops at that line. `parseInt` refuses points and spaces. Stage 2 shows how to handle errors like this.
+The worrying part is that Java says nothing, and the program carries on with the wrong number. If a number could get large, make it a `long` from the start.
 
 ## Your turn
 
