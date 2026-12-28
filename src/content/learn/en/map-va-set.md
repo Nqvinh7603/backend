@@ -4,15 +4,13 @@ goal: Look things up by key, and understand why something you put in may not be 
 minutes: 18
 ---
 
-You want to know how much each category cost this month. One variable per category means changing the code for every new category. You need a place where you hand in a category name and get its amount back.
+At the end of the month you want to know how much went on food and how much on transport. The first idea is one variable per category: `foodTotal`, `transportTotal`. Two days later there is a category "pets", and you have to open the code to add a third variable.
 
-## In plain words
+The contacts on your phone do not have that problem. Give a name, get a number, and a new person is just one more line.
 
-A **map** keeps pairs of **key → value**. You hand over a key and get a value, like the contacts on your phone: give a name, get a number. Each key appears once. Put an existing key again and the new value replaces the old one.
+## Hand in a category, get an amount
 
-A **set** keeps elements without duplicates. Adding something that is already there changes nothing.
-
-## Try it
+The type that works like a contact list is `Map`. It keeps pairs, with a key on one side and a value on the other. Step through to see the two food expenses end up in one place:
 
 ```java trace
 void main() {
@@ -39,6 +37,8 @@ true
 false
 ```
 
+Each key appears once, and a `put` on an existing key overwrites the old value. That is why the loop first reads the old number and then adds to it. These are the methods you will use a lot:
+
 | Code | Meaning |
 | --- | --- |
 | `put(k, v)` | Set the value for a key |
@@ -47,20 +47,46 @@ false
 | `containsKey(k)` | Is this key there? |
 | `keySet()` | All the keys, for looping: `for (String key : totals.keySet())` |
 
-For a `Set`, `add` returns `true` if the element is new and `false` if it was already there.
+The two lines in the loop are often shortened to `totals.merge(categories[i], amounts[i], Integer::sum)`: set the value if the key is new, otherwise add to it. `Integer::sum` hands the adding method to `merge`, and the lesson on lambdas explains the notation.
 
-The two lines in the loop can be shortened to `totals.merge(categories[i], amounts[i], Integer::sum)`. It means: set the value if the key is new, otherwise add the new number to the old one. `Integer::sum` hands the adding method to `merge`. The Lambda lesson explains this notation.
+When you loop over a `HashMap`, do not count on any order. `LinkedHashMap` keeps the order in which keys were added, and `TreeMap` sorts by key.
 
-When you loop over a `HashMap`, **no order is promised**. Use `LinkedHashMap` to keep the order in which keys were added, or `TreeMap` to sort by key.
+The end of the example also uses a `Set`, which is like a map with only keys: it holds elements without duplicates. `add` returns `true` when the element is new and `false` when it was already there.
 
-## Inside the machine
+## You put it in and cannot find it
 
-Finding something in a list means checking elements one by one. A `HashMap` does not. Inside it is an array of **buckets**, and it asks the key two questions:
+Strings work fine as keys. Now try a class of your own:
 
-1. `hashCode()`: returns an `int` that stands for the key. For a `String` it is computed from the characters. From that number the map works out which bucket to go to.
-2. `equals()`: a bucket may hold several different keys, so the map compares to find the one you asked for.
+```java run
+class Category {
+    String name;
 
-The class below prints a line whenever it is asked. `@Override` here replaces two methods every object already has. `other instanceof Category that` checks whether `other` is a `Category` and, if so, names it `that`.
+    Category(String name) {
+        this.name = name;
+    }
+}
+
+record Group(String name) {}
+
+void main() {
+    Map<Category, Integer> byClass = new HashMap<>();
+    byClass.put(new Category("food"), 45000);
+    IO.println(byClass.get(new Category("food")));
+
+    Map<Group, Integer> byRecord = new HashMap<>();
+    byRecord.put(new Group("food"), 45000);
+    IO.println(byRecord.get(new Group("food")));
+}
+```
+
+```output
+null
+45000
+```
+
+You have only just called `put`, and yet with the class `get` gives `null`, while the record gives the right answer. To see why, look at how a `HashMap` finds a key.
+
+It does not go through the pairs one by one. Inside is an array of buckets. The map first calls the key's `hashCode()` to get an `int`, and from that number it works out which bucket to go to. A bucket may hold several different keys, so next it calls `equals()` to find the right one. The class below replaces those two methods and prints a line each time it is asked. The part `other instanceof Category that` means: if `other` is a `Category`, call it `that`.
 
 ```java run
 class Category {
@@ -101,44 +127,15 @@ get
 45000
 ```
 
-The key used in `get` is a different object, yet the value is found. Equal keys give the same `hashCode`, so the map goes to the right bucket, and `equals` confirms the match. This is a hard rule: **two objects that are `equals` must have the same `hashCode`**. The reverse need not hold; two different keys may share a number.
+The key used in `get` is a different object and the value is still found. The same `hashCode` leads the map to the right bucket, and `equals` confirms the match.
 
-`HashSet` uses the same mechanism, with keys and no values.
+The class in the previous example has neither method. By default `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s, so the map goes to the wrong bucket. A record comes with both, computed from its contents.
 
-## Common mistakes
+This gives you a hard rule when you write them yourself: two objects that are `equals` must have the same `hashCode`. The reverse is not required, and two different keys may share a number. The least trouble is to use a `record`, a `String` or an `enum` as the key.
 
-**Using a class without `equals` and `hashCode` as a key.**
+## A key changed behind the map's back
 
-```java run
-class Category {
-    String name;
-
-    Category(String name) {
-        this.name = name;
-    }
-}
-
-record Group(String name) {}
-
-void main() {
-    Map<Category, Integer> byClass = new HashMap<>();
-    byClass.put(new Category("food"), 45000);
-    IO.println(byClass.get(new Category("food")));
-
-    Map<Group, Integer> byRecord = new HashMap<>();
-    byRecord.put(new Group("food"), 45000);
-    IO.println(byRecord.get(new Group("food")));
-}
-```
-
-```output
-null
-45000
-```
-
-By default, neither method of a class looks at the contents. `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s. A `record` comes with both methods, computed from its contents. So use a `record`, a `String` or an `enum` as a key.
-
-**Changing a key after putting it in.** The map filed the key under its old `hashCode` and does not file it again:
+Another way to lose data is to use something changeable as a key:
 
 ```java run
 void main() {
@@ -157,7 +154,7 @@ null
 Keys: 1
 ```
 
-The data is still in the map, but it cannot be found. A key should be something that never changes.
+On `put`, the map files the key in a bucket according to its `hashCode` at that moment. You add an element to `key`, its `hashCode` changes, and the map has no way of knowing that it should file it again. The 45,000 is still in there and nobody can look it up. A key should be something that never changes.
 
 ## Your turn
 

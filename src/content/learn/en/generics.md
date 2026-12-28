@@ -4,17 +4,11 @@ goal: Write one class or method that works for many types and is still type-chec
 minutes: 13
 ---
 
-You write a `Box` class that holds a note, a `String`. The next day you need a box for an amount, then one for a date. Three identical classes, apart from the one word that names the type.
+You write a class `Box` to hold a note, so its field is a `String`. The next day you need a box for an amount, and you copy the class and change `String` to `Integer`. The day after, a box for a date. Three classes, identical line by line except for one word, and any bug you find has to be fixed in all three.
 
-## In plain words
+## A box that takes anything
 
-**Generics** let you leave a type blank when you write a class or a method, and fill it in when you use it.
-
-Think of a crate with an empty label. The factory makes one model. The buyer writes "books" or "bowls" on the label, and from then on anything that does not match is refused. `List<String>` is exactly that: a crate with its label filled in.
-
-## Try it
-
-First, try it without generics. Every class extends `Object`, so a variable of type `Object` can hold any object:
+Every class has `Object` as its ancestor, so a field of type `Object` can hold any object at all. Then a single `Box` is enough:
 
 ```java fails
 class Box {
@@ -33,7 +27,11 @@ void main() {
 java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer
 ```
 
-`(Integer)` is a **cast**: you promise the compiler that there is an `Integer` inside. The promise was wrong, and it only shows when the program runs. Now the same thing with generics:
+The weak spot is `(Integer)`. That is a cast: you promise the compiler that there is an `Integer` in the box, and it believes you. Only at run time does it turn out to be the string `"45000"`. If the line that puts it in and the line that takes it out are in two different files, this is tiresome to track down.
+
+## Leave the type blank
+
+A factory that makes crates does not have one model for books and another for bowls. It makes one, with an empty label, and the buyer fills it in. Java has exactly that, called generics:
 
 ```java run
 class Box<T> {
@@ -69,22 +67,28 @@ Pho: 50000
 Books
 ```
 
-- `class Box<T>`: `T` is a blank for a type. Inside the class you use `T` like any other type.
-- `Box<Integer>`: the blank is filled with `Integer`. `get()` now returns an `Integer`, no cast needed.
-- `new Box<>()`: the `<>` stays empty because Java works it out from the left side.
-- `<T> T last(…)`: a method can have a blank of its own. The first `<T>` declares the blank, the `T` after it is the return type.
+The `T` in `class Box<T>` is the empty label. Inside the class you use it like any other type. Writing `Box<Integer>` fills in the label, and from then on `get()` returns an `Integer` without a cast. `T` is just the customary name, from the word "type".
 
-`T` is only a customary name, short for "type".
+A single method can have its own label, like `last`. In `<T> T last(List<T> items)`, the leading `<T>` announces that this method has a blank, and the `T` after it is the return type.
 
-## Inside the machine
+The `List<Expense>` you have been using is a crate with its label filled in. Put the wrong thing in and you hear about it at compile time:
 
-Generics are the **compiler's** business. It does three things:
+```java fails
+void main() {
+    List<Integer> amounts = new ArrayList<>();
+    amounts.add("45000");
+}
+```
 
-1. It checks that every use of `Box<Integer>` has the right type.
-2. It erases `T` in the class and puts `Object` in its place.
-3. It inserts the cast for you where you call `get()`.
+```output
+error: incompatible types: String cannot be converted to Integer
+```
 
-This is called **type erasure**. At run time there is one `Box` class, and a box does not know what its label said:
+It is the same mistake as in the first example, except that it shows up before anyone has run the program. Convert the data to the right type and it is gone: `amounts.add(Integer.parseInt("45000"))`.
+
+## The label comes off before the program runs
+
+The compiler is the one who reads the label. By the time the program runs, it is gone:
 
 ```java trace
 class Box<T> {
@@ -104,28 +108,11 @@ void main() {
 true
 ```
 
-`getClass()` asks an object which class it belongs to. Both boxes answer `Box`.
+`getClass()` asks an object which class it belongs to, and both boxes answer `Box`. After checking every use, the compiler erases `T`, puts `Object` in its place, and inserts the cast where you call `get()`. This is called type erasure. Underneath, it is still the `Object` box from the beginning. The promise is now written by the compiler, after it has checked everything that goes in.
 
-So the cast from the first example is still there. The difference is that the compiler writes it, after checking everything you put in. Generics arrived in Java 5. Doing it this way let code written before then keep working alongside new code.
+That seems roundabout, and there is a reason. Generics only arrived in Java 5, and code written before that had to keep working next to new code.
 
-## Common mistakes
-
-**Putting the wrong type in the box.** You want this error, because it appears before the program runs:
-
-```java fails
-void main() {
-    List<Integer> amounts = new ArrayList<>();
-    amounts.add("45000");
-}
-```
-
-```output
-error: incompatible types: String cannot be converted to Integer
-```
-
-Fix it by converting the data to the right type: `amounts.add(Integer.parseInt("45000"))`.
-
-**Filling the blank with a primitive type.** A primitive type is one whose variable holds the value itself, such as `int`, `long`, `double` or `boolean`.
+It also leaves a limit that you will run into:
 
 ```java fails
 void main() {
@@ -139,9 +126,9 @@ required: reference
 found:    int
 ```
 
-`T` is replaced by `Object`, and an `int` is not an object. Use `Integer` for `int` and `Long` for `long`.
+`T` is replaced by `Object`, and an `int` is a primitive type, not an object. Use `Integer` for `int` and `Long` for `long`.
 
-**Leaving the type out.** `List amounts = new ArrayList();` still compiles, but Java no longer checks what you put in. You are back at the first example. Always write the type inside `< >`.
+The same regard for old code is why `List amounts = new ArrayList();`, with no label, still compiles. Java then stops checking, and you are back with the box that takes anything. If you catch yourself leaving out the `< >`, fill it in.
 
 ## Your turn
 

@@ -4,17 +4,7 @@ goal: Keep an object from ever reaching a wrong state, whoever calls it.
 minutes: 15
 ---
 
-A wallet holds 100,000 đồng. You take out 500,000 and it now holds minus 400,000. No real wallet can do that, yet the program carries on as if nothing happened. If 20 places in the code take money out, you have to remember to check the balance in all 20.
-
-## In plain words
-
-**Encapsulation** means an object looks after its own data. Code outside that wants a change calls a method, and the method checks before it acts.
-
-It works like taking out money at a bank counter. You do not reach into the safe yourself. You name an amount, and the clerk looks at your balance before handing it over. Every withdrawal goes through one place that knows the rules.
-
-## Try it
-
-With an open field, anyone can write to it:
+This wallet holds 100,000 đồng. Somebody writes a line that takes out 500,000:
 
 ```java run
 class Wallet {
@@ -32,7 +22,11 @@ void main() {
 -400000
 ```
 
-Now let the wallet guard its own rule:
+No real wallet can hold minus 400,000, yet the program carries on. One `if` that checks the balance would fix this spot. The trouble is that 20 places in the code take money out, and you have to remember all 20.
+
+## Go to the counter
+
+A bank does not let customers reach into the safe. You name an amount, the clerk looks at your balance and then hands the money over, so every withdrawal passes one place that knows the rules. The wallet could use a counter like that:
 
 ```java run
 class Wallet {
@@ -65,15 +59,17 @@ true
 70000
 ```
 
-- `private`: only code inside the class `Wallet` may touch `balance`.
-- `public`: code anywhere may call it.
-- `withdraw` returns `false` when it refuses, and then the balance stays as it was.
-- `getBalance` lets others see the balance without changing it. A method like this is called a **getter**.
-- `= 100000` where the field is declared is the value every new wallet starts with.
+The withdrawal of 500,000 is refused: `withdraw` returns `false` and the balance stays as it was. The 30,000 goes through.
 
-## Inside the machine
+The word `private` in front of `balance` means that only code inside the class `Wallet` may touch the field. `public` in front of the two methods is the opposite, code anywhere may call them. `getBalance` lets others see the balance without changing it, and methods like it are called getters. The `= 100000` next to the field is what every new wallet starts with.
 
-The one who stops you is the compiler. When code in another class touches a `private` field, it refuses, so the wrong program never gets to run:
+An object that looks after its own data, and makes everyone go through its methods to change it: that is encapsulation.
+
+A counter only helps if you listen to its answer. Write `wallet.withdraw(500000);`, print "Paid" on the next line, and it prints even though the wallet refused. Write `if (wallet.withdraw(500000)) { … }` instead. In a few lessons you will meet exceptions, a way to report a failure that is harder for the caller to miss.
+
+## Who enforces private
+
+The compiler does. When code in another class touches a `private` field, it refuses to compile, so the wrong program never gets to run:
 
 ```java fails
 class Wallet {
@@ -92,9 +88,13 @@ class Main {
 error: balance has private access in Wallet
 ```
 
-Here `main` sits in its own `class Main`, and that matters. When a file has a bare `void main()`, Java wraps the whole file in one big class. Code inside the same big class can still reach each other's `private` parts. With one class per file, as in real projects, `private` blocks exactly as shown.
+Notice that `main` now sits in its own `class Main`. When a file has a bare `void main()`, Java wraps the whole file in one big class, and code inside the same big class can still reach each other's `private` parts. Try `wallet.balance = -400000` in the earlier example and it slips through. Real projects keep one class per file, and there `private` blocks exactly as shown here.
 
-The biggest gain is that you can **prove** something. Only `withdraw` changes `balance`, and it never takes more than there is. So the wallet cannot go negative. To be sure of it, you only read one class. Step through to see the first withdrawal refused and `balance` left alone.
+With neither `private` nor `public`, only code in the same package has access. A package is a group of classes kept in one folder and named on the first line of the file, for example `package expensetracker;`. To be used from another package, a class must be `public` and be brought in with `import`. A one-file program does not need packages yet.
+
+## Knowing the wallet cannot go negative
+
+If somebody asks whether the balance can ever drop below zero, you can now answer without reading the whole program. Only `withdraw` changes `balance`, and it never takes more than there is. Step through to see where the first withdrawal is stopped:
 
 ```java trace
 class Wallet {
@@ -121,11 +121,7 @@ void main() {
 false true
 ```
 
-What if you write neither `private` nor `public`? Then only code in the same **package** can use it. A package is a group of classes kept in one folder and named on the first line of the file, for example `package expensetracker;`. To be used from another package, a class must be `public` and be brought in with `import`. A one-file program does not need packages yet.
-
-## Common mistakes
-
-**A `private` field with a method that sets it to anything.**
+One extra method is enough to lose all that:
 
 ```java run
 class Wallet {
@@ -151,9 +147,7 @@ void main() {
 -400000
 ```
 
-Such a method is called a **setter**. It writes whatever it is given, so the door is locked but everyone has a key. Name methods after things that really happen, such as `withdraw` or `deposit`, and check the rule inside them.
-
-**Ignoring the method's answer.** Write `wallet.withdraw(500000);` and print "Paid" on the next line, and it prints even though the wallet refused. Ask for the result: `if (wallet.withdraw(500000)) { … }`. In a few lessons you will meet **exceptions**, a way to report a failure that is harder for the caller to miss.
+`setBalance` is a setter, and it writes whatever it is given. The door is locked, but everyone has a key. Many tools will generate a getter and a setter for every field; do not accept them out of habit. Name methods after things that really happen, such as `withdraw` or `deposit`, and check the rule inside.
 
 ## Your turn
 

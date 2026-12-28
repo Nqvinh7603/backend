@@ -4,17 +4,13 @@ goal: Save data to a file so it is still there after you close the program.
 minutes: 16
 ---
 
-You enter 20 expenses and close the program. When you open it again, the tracker is empty. Variables and objects live in RAM, the computer's working memory. When a program stops, the operating system (Windows, macOS…) takes that RAM back.
+Last night you sat down, entered 20 expenses and shut the computer down. This morning you open the program and the tracker is empty.
 
-## In plain words
+Variables and objects live in RAM, the memory a computer works in. When a program stops, the operating system (Windows, macOS…) takes that RAM back for something else. For the data to be there tomorrow, it has to be copied to the disk, into a file.
 
-A **file** is a row of **bytes** (numbers from 0 to 255) on the disk. It stays there after the program stops. Writing a file copies data from RAM to disk; reading copies it back.
+## Write two expenses, read them back
 
-The disk knows only bytes, not letters. So there has to be an agreed table that says which letter becomes which bytes. The most widely used one today is **UTF-8**, which covers Vietnamese as well.
-
-## Try it
-
-This program creates a temporary file to play with, then deletes it:
+This program creates a temporary file to play with and deletes it at the end:
 
 ```java run
 void main() throws IOException {
@@ -38,17 +34,49 @@ Phở bò: 45000
 Petrol: 90000
 ```
 
-- A `Path` is the way to a file. For a file of your own, write `Path.of("expenses.csv")`.
-- `writeString` writes a string. `\n` is the line break character.
-- `StandardOpenOption.APPEND` means add to the end.
-- `readAllLines` reads the whole file, one element per line. For a very large file, read line by line to save RAM.
-- `throws IOException` lets read and write errors travel up. `IOException` is a checked exception, because correct code cannot prevent a full disk or a deleted file.
+A `Path` is the way to a file. This one is temporary; for the real tracker you would write `Path.of("expenses.csv")`. `writeString` writes a string to it, with `\n` as the line break. `readAllLines` reads the whole file back, one list element per line.
 
-One record per line, with commas between the parts: this kind of file is called **CSV**.
+One expense per line, with commas between the parts: this kind of file is called CSV. After reading, `split(",")` cuts a line into its parts.
 
-## Inside the machine
+The `throws IOException` has to be there because files are never a sure thing. The disk may be full, somebody may have deleted the file. Correct code meets that too, so Java made it a checked exception.
 
-The `Files` methods in this lesson use UTF-8 unless you say otherwise. The number of letters and the number of bytes can differ:
+The second write has an extra `StandardOpenOption.APPEND`, which means add to the end. Here is what happens if you forget it:
+
+```java run
+void main() throws IOException {
+    Path file = Files.createTempFile("expenses", ".csv");
+    Files.writeString(file, "Pho,45000\n");
+    Files.writeString(file, "Petrol,90000\n");
+    IO.println(Files.readAllLines(file));
+    Files.delete(file);
+}
+```
+
+```output
+[Petrol,90000]
+```
+
+The pho is gone. Unless told otherwise, `writeString` clears the old contents before it writes, and it does not ask first.
+
+## No tracker on day one
+
+A real program reads the tracker as soon as it opens. On the very first run there is no such file:
+
+```java fails
+void main() throws IOException {
+    IO.println(Files.readAllLines(Path.of("not-yet.csv")));
+}
+```
+
+```output
+java.nio.file.NoSuchFileException: not-yet.csv
+```
+
+Ask first with `Files.exists(file)`, and treat a missing file as an empty tracker. If you are sure the file is there and still get this error, print `file.toAbsolutePath()`. A short path starts from the folder where you run the program, and usually Java is looking in a different folder from the one you have in mind.
+
+## Phở weighs 5 bytes
+
+A disk can hold only bytes, which are numbers from 0 to 255. To store letters there has to be an agreed table saying which letter becomes which bytes. The most common one today is UTF-8, and the `Files` methods in this lesson use it unless you say otherwise.
 
 ```java run
 void main() throws IOException {
@@ -63,11 +91,11 @@ void main() throws IOException {
 3 characters, 5 bytes
 ```
 
-`P` and `h` take one byte each, `ở` needs three. Read those five bytes with a different table and you get strange symbols.
+`P` and `h` take one byte each, `ở` takes three. If a file is written in UTF-8 and another program reads it with a different table, the Vietnamese letters turn into strange symbols. The bytes in the file are fine. They are being looked up in the wrong table.
 
-A program does not touch the disk itself. It asks the operating system to **open** the file, read or write, then **close** it. Every open file takes a place in a limited list the operating system keeps. Forget to close often enough and you cannot open any more.
+## What you open, you close
 
-`readAllLines` and `writeString` close the file for you. When you open one yourself to read line by line, use **try-with-resources**: whatever is opened in the parentheses of `try` gets closed on leaving the block, even when there is an exception.
+For a tracker with a few hundred lines, `readAllLines` is enough. Reading a file of several gigabytes in one go takes a lot of RAM, so people open the file and read it line by line:
 
 ```java
 try (BufferedReader reader = Files.newBufferedReader(file)) {
@@ -79,9 +107,11 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-A `BufferedReader` is an object that reads a file piece by piece. `readLine()` returns the next line, or `null` at the end of the file, which is where the loop stops.
+`readLine()` hands over the next line, and `null` at the end of the file, which is where the loop stops.
 
-Try-with-resources accepts any object with the interface `AutoCloseable`, which means it has a `close()` method. Step through and see `close()` run **before** the `catch`:
+Every open file takes a place in a list kept by the operating system, and that list has a limit. Forget to close often enough and you cannot open any more files. `readAllLines` and `writeString` close the file for you. When you open one yourself, put it in the parentheses of `try` as above, and it is closed on leaving the block, even after an exception. This is called try-with-resources.
+
+It works for any object with the interface `AutoCloseable`, meaning it has a `close()` method. Step through with a pretend notebook and notice that `close()` runs even before the `catch`:
 
 ```java trace
 class Notebook implements AutoCloseable {
@@ -107,38 +137,6 @@ Notebook closed
 Error: disk full
 ```
 
-## Common mistakes
-
-**Overwriting the old data.** Without `APPEND`, `writeString` clears the old contents before it writes:
-
-```java run
-void main() throws IOException {
-    Path file = Files.createTempFile("expenses", ".csv");
-    Files.writeString(file, "Pho,45000\n");
-    Files.writeString(file, "Petrol,90000\n");
-    IO.println(Files.readAllLines(file));
-    Files.delete(file);
-}
-```
-
-```output
-[Petrol,90000]
-```
-
-**Reading a file that is not there yet.**
-
-```java fails
-void main() throws IOException {
-    IO.println(Files.readAllLines(Path.of("not-yet.csv")));
-}
-```
-
-```output
-java.nio.file.NoSuchFileException: not-yet.csv
-```
-
-Having no file on the very first run is normal, so ask first with `Files.exists(file)`. If you are sure the file exists, print `file.toAbsolutePath()` to see which folder Java is looking in. A short path starts from the folder where you run the program.
-
 ## Your turn
 
 Do this one on your own computer, because it needs a real file.
@@ -148,12 +146,12 @@ Do this one on your own computer, because it needs a real file.
 3. Add one line to the end of the file: `LocalDate.now()` (today's date), a comma, the sentence, and `\n` at the end. Call `Files.writeString(file, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND)`, where `line` is that text. `CREATE` makes the file if it does not exist.
 4. Read the file back, then print the number of lines and each line.
 
-**How to know it is right:** run `java Diary.java` three times and enter three sentences, one of them with accents, such as `Phở ngon`. The third run must print 3 lines with the accents intact. Opening `diary.txt` in your code editor shows the same 3 lines. Delete the file and run again: it prints 1 line and no error.
+To check your work, run `java Diary.java` three times and enter three sentences, one of them with accents, such as `Phở ngon`. The third run must print 3 lines with the accents intact. Opening `diary.txt` in your code editor shows the same 3 lines. Delete the file and run again: it prints 1 line and no error.
 
 ## Check yourself
 
 ::::deep[Why does a file written on one computer show strange symbols on another?]
-The two sides use different tables. The bytes in the file are untouched; only the conversion from bytes to letters is wrong. Read it with the table it was written with and the text comes back.
+The two sides use different tables. Nothing is damaged: read it with the table it was written with and the text comes back.
 ::::
 
 ::::deep[What does a plain `reader.close()` on the last line miss, compared with try-with-resources?]

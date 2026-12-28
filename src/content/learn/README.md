@@ -38,13 +38,13 @@ Phần trên ba mục cuối có từ hai tới năm mục, tên và thứ tự 
 
 `check.mjs` báo lỗi khi bài dùng lại bộ đề mục cũ hoặc có từ hai đoạn mở bằng chữ in đậm.
 
-Bài dự án cuối chặng dùng khuôn: mở bài, `## Bạn sẽ làm ra gì`, `## Chia nhỏ việc`, các bước, `## Tự kiểm tra`, `## Làm thêm`.
+Bài dự án cuối chặng dùng khuôn: mở bài, phần kể thứ sẽ làm ra, cách chia việc (tự đặt tên), các bước, `## Tự kiểm tra`, `## Làm thêm`.
 
 **Sổ ôn** (`kind: sheet`) đứng cuối mỗi chặng 1–5: bảng "Mỗi thứ một câu" có link về từng bài, một đoạn code dùng gần hết những gì đã học, bảng "Dễ nhầm", 6 câu "Tự hỏi mình", và "Đi tiếp khi nào". Sổ ôn không dạy điều gì mới.
 
 ## Độ dài
 
-Bản vi: 350–700 chữ không tính code (chặng 1–2), tối đa 850 (chặng 3–6). Một bài một ý. Dài hơn thì tách bài hoặc xoá, không gập lại để giấu.
+Bản vi: tối đa 900 chữ không tính code, ngắn hơn được thì ngắn hơn. Một bài một ý. Dài hơn thì tách bài hoặc xoá, không gập lại để giấu.
 
 ## Khối code
 

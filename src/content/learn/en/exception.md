@@ -4,15 +4,13 @@ goal: Report errors clearly, and keep the program running when something goes wr
 minutes: 18
 ---
 
-The expense tracker asks for an amount and the user types `30k`. `Integer.parseInt` cannot turn that into a number. The whole program stops, and every expense entered so far is gone.
+The expense tracker asks "How much?" and the user types `30k`. `Integer.parseInt` has no idea what to do with a `k`, gives up, and takes the whole program down with it. The twelve expenses entered before that are gone.
 
-## In plain words
+People mistype things every day. The program should tell them what was wrong and ask again.
 
-An **exception** is an object that describes something unusual that just happened. A method that cannot do its job **throws** an exception: it stops right there and returns no result. The code that called it can **catch** the exception and deal with it.
+## Call home when the shop is closed
 
-Say you send your brother out for pho and the place is closed. He does not invent a bowl of pho. He calls you, and you decide what to eat instead.
-
-## Try it
+You send your brother out for pho and the place is closed. He does not bring back a pretend bowl of pho. He calls, and you decide what to eat instead. A method in Java can do the same:
 
 ```java run
 int readAmount(String text) {
@@ -45,13 +43,37 @@ The amount must be above 0, got -5
 Still running at the end
 ```
 
-- `throw new …("…")` creates an exception and throws it. The message should say what is wrong and what the value was.
-- `try { }` wraps code that may throw.
-- `catch (SomeType e)` runs only when the exception is of that type. `e` is the very object that was thrown, and `e.getMessage()` returns its description.
+A method that cannot do its job throws an exception, an object that describes what went wrong. It stops at that very line and returns nothing. `parseInt` throws by itself when it sees `30k`; for a negative number, `readAmount` checks and does the `throw`. Make the message say what is wrong and what the value was, because the person reading it while hunting for a bug will usually be you.
 
-Java tries each `catch` from top to bottom and uses the first one that fits. `NumberFormatException` is a subclass of `IllegalArgumentException`, so it has to come first.
+The caller puts the code that may fail inside `try { }`. When there is an exception, execution jumps to the first `catch` with a matching type, going from top to bottom. `e` is the object that was thrown, and `e.getMessage()` gives its description. `NumberFormatException` is a subclass of `IllegalArgumentException`, so it has to come first, or it would never get its turn.
 
-The best place to stop bad data is where the object is created. A record has a **compact constructor** for this: the record's name and `{ }`, without parentheses. It runs before the fields are set, so if it throws, the caller never gets an object.
+## Do not swallow the error
+
+There is a very quick way to stop the program from crashing, which is an empty `catch`:
+
+```java run
+void main() {
+    String[] inputs = {"45000", "30k", "15000"};
+    int total = 0;
+    for (String input : inputs) {
+        try {
+            total = total + Integer.parseInt(input);
+        } catch (NumberFormatException e) {
+        }
+    }
+    IO.println("Total: " + total);
+}
+```
+
+```output
+Total: 60000
+```
+
+45,000 plus 30,000 plus 15,000 should be 90,000. The `30k` was dropped and nobody was told, and a wrong number is much harder to notice than a program that stops. At the very least, tell the user inside the `catch`. If you do not know how to handle it yet, do not catch it, and let it travel up.
+
+## Stop it when the expense is created
+
+Instead of checking everywhere something is typed in, you can make a negative expense impossible:
 
 ```java run
 record Expense(String note, int amount) {
@@ -75,9 +97,11 @@ void main() {
 The amount must be above 0, got -5
 ```
 
-## Inside the machine
+The part `Expense { … }` without parentheses is a compact constructor, which only records have. It runs before the fields are set. If it throws, the caller never receives an object.
 
-When one method calls another, their compartments pile up on the stack. Step through the lines and watch that pile when `parseInt` throws.
+## How far up an exception goes
+
+Where is "up"? When one method calls another, their compartments pile up on the stack. Step through and watch that pile when `parseInt` fails:
 
 ```java trace
 int parse(String text) {
@@ -107,19 +131,13 @@ Caught: For input string: "30k"
 Enter another expense
 ```
 
-This is how a handler is found:
+`parseInt` has no `catch`, so its compartment is dropped. Back to `parse`: none there either, dropped as well, and its `return` line never runs. The same goes for `add`. `main` does have one, so execution enters that `catch` and continues from there, and the `Done` line is skipped. The `finally` block runs whether or not there was an error, which suits cleaning up.
 
-1. Does the running method have a matching `catch`? `parseInt` does not, and neither does `parse`, so their compartments are dropped. The `return` line of `parse` never runs.
-2. Go back to the method that called `parse`. `add` has none either, so its compartment is dropped too.
-3. `main` has one. Execution jumps into the `catch` and continues from there. The `Done` line is skipped.
+If `main` did not catch it either, the program would stop and print a stack trace, which is the list of methods that were calling each other when the exception was created.
 
-If `main` did not catch it either, the program would stop and print a **stack trace**: the list of methods that were calling each other, recorded when the exception was created.
+## Errors the compiler makes you think about
 
-A `finally` block runs whether or not there was an exception. It is for cleaning up that must always happen.
-
-### Two kinds of exception
-
-You make your own type with inheritance. `extends Exception` gives a **checked exception**: the compiler forces the caller to catch it, or to write `throws` to say it lets the exception pass further up.
+You make your own error type with inheritance. Extend `Exception` and you get a checked exception. Whoever calls a method that may throw it has to `catch` it, or write `throws` at the top of their own method to let it pass further up:
 
 ```java fails
 class OverBudgetException extends Exception {
@@ -143,31 +161,7 @@ void main() {
 error: unreported exception Main.OverBudgetException; must be caught or declared to be thrown
 ```
 
-Write `extends RuntimeException` instead and it becomes an **unchecked exception**: the compiler stops reminding you. `NumberFormatException` and `NullPointerException` are of this kind. Both kinds happen only while the program runs. The difference is whether the compiler makes you think about them.
-
-## Common mistakes
-
-**An empty `catch`.** The error disappears and a wrong number stays:
-
-```java run
-void main() {
-    String[] inputs = {"45000", "30k", "15000"};
-    int total = 0;
-    for (String input : inputs) {
-        try {
-            total = total + Integer.parseInt(input);
-        } catch (NumberFormatException e) {
-        }
-    }
-    IO.println("Total: " + total);
-}
-```
-
-```output
-Total: 60000
-```
-
-The 30 thousand expense was dropped and nobody was told. At the very least, tell the user inside the `catch`. If you do not know how to handle it yet, do not catch it; let it travel up.
+Write `extends RuntimeException` instead and it is an unchecked exception, about which the compiler says nothing. `NumberFormatException` and `NullPointerException` are of this kind. Both kinds are thrown only while the program runs. What differs is whether you are reminded at compile time.
 
 ## Your turn
 

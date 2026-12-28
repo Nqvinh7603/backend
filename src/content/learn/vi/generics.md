@@ -4,17 +4,11 @@ goal: Viết một class hay một hàm dùng được cho nhiều kiểu mà v�
 minutes: 13
 ---
 
-Bạn viết class `Box` giữ một ghi chú kiểu `String`. Hôm sau cần hộp giữ số tiền, rồi hộp giữ ngày. Ba class giống hệt nhau, chỉ khác một chữ chỉ kiểu.
+Bạn viết class `Box` để giữ một ghi chú, trường bên trong kiểu `String`. Hôm sau cần một hộp giữ số tiền, bạn chép class ra và đổi `String` thành `Integer`. Hôm sau nữa là hộp giữ ngày. Ba class giống nhau từng dòng, khác đúng một chữ, và khi tìm ra lỗi thì phải sửa cả ba.
 
-## Nói dễ hiểu
+## Hộp nhận mọi thứ
 
-**Generics** (kiểu tổng quát) cho phép chừa trống kiểu dữ liệu lúc viết class hoặc hàm, tới lúc dùng mới điền vào.
-
-Giống như một mẫu thùng có ô nhãn để trống. Xưởng chỉ làm một mẫu. Ai mua thì ghi lên nhãn "sách" hoặc "chén". Có nhãn rồi, bỏ nhầm đồ là bị nhắc ngay. `List<String>` chính là một chiếc thùng đã ghi nhãn.
-
-## Viết thử
-
-Trước hết, thử làm mà không có generics. Mọi class đều kế thừa `Object`, nên biến kiểu `Object` chứa được object bất kỳ:
+Class nào rốt cuộc cũng kế thừa `Object`, nên một trường kiểu `Object` chứa được bất kỳ object nào. Vậy chỉ cần một class `Box`:
 
 ```java fails
 class Box {
@@ -33,7 +27,11 @@ void main() {
 java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer
 ```
 
-`(Integer)` là **ép kiểu**: bạn cam đoan với trình biên dịch rằng bên trong là `Integer`. Lời cam đoan sai, và tới lúc chạy mới lộ ra. Giờ viết lại bằng generics:
+Chỗ hỏng là `(Integer)`. Đó là phép ép kiểu (cast), bạn cam đoan với trình biên dịch rằng trong hộp là một `Integer`. Máy tin bạn. Tới lúc chạy mới lòi ra trong hộp là chuỗi `"45000"`. Nếu dòng bỏ vào và dòng lấy ra nằm ở hai file khác nhau thì lỗi này tìm khá mệt.
+
+## Chừa trống chỗ ghi kiểu
+
+Xưởng làm thùng không làm riêng thùng sách với thùng chén. Họ làm một mẫu, có ô nhãn để trống, ai mua thì tự ghi. Java có đúng thứ đó, tên là generics (kiểu tổng quát):
 
 ```java run
 class Box<T> {
@@ -69,22 +67,28 @@ Phở bò: 50000
 Sách
 ```
 
-- `class Box<T>`: `T` là chỗ trống cho một kiểu. Trong class, dùng `T` như một kiểu bình thường.
-- `Box<Integer>`: điền `Integer` vào chỗ trống. `get()` giờ trả về `Integer`, không cần ép kiểu.
-- `new Box<>()`: cặp `<>` để trống vì Java suy ra được từ vế trái.
-- `<T> T last(…)`: hàm cũng có chỗ trống riêng. Chữ `<T>` đứng trước khai báo chỗ trống, chữ `T` sau là kiểu trả về.
+`T` trong `class Box<T>` là ô nhãn để trống. Bên trong class, bạn dùng nó như một kiểu bình thường. Viết `Box<Integer>` là điền `Integer` vào nhãn, từ đó `get()` trả về `Integer` và không phải ép kiểu nữa. Còn `T` chỉ là cái tên mọi người quen dùng, lấy từ chữ "type".
 
-`T` chỉ là tên theo thói quen, viết tắt của "type".
+Một hàm lẻ cũng có thể có nhãn riêng, như `last`. Trong `<T> T last(List<T> items)`, chữ `<T>` đứng đầu báo rằng hàm này có một chỗ trống, chữ `T` kế tiếp là kiểu trả về.
 
-## Bên trong máy
+`List<Expense>` bạn dùng mấy bài nay chính là một cái thùng đã ghi nhãn. Bỏ nhầm đồ là bị nhắc ngay lúc biên dịch:
 
-Generics là việc của **trình biên dịch**. Nó làm ba bước:
+```java fails
+void main() {
+    List<Integer> amounts = new ArrayList<>();
+    amounts.add("45000");
+}
+```
 
-1. Kiểm tra mọi chỗ dùng `Box<Integer>` có đúng kiểu không.
-2. Xoá `T` trong class, thay bằng `Object`.
-3. Chèn sẵn phép ép kiểu ở nơi bạn gọi `get()`.
+```output
+error: incompatible types: String cannot be converted to Integer
+```
 
-Việc này gọi là **xoá kiểu** (type erasure). Lúc chạy chỉ còn một class `Box`, và chiếc hộp không biết nhãn của nó là gì:
+Lỗi y như ví dụ đầu, khác ở chỗ nó hiện ra trước khi ai kịp chạy chương trình. Đổi dữ liệu cho đúng kiểu là xong: `amounts.add(Integer.parseInt("45000"))`.
+
+## Nhãn bị bóc trước khi chạy
+
+Người đọc nhãn là trình biên dịch. Lúc chương trình chạy, nhãn không còn nữa:
 
 ```java trace
 class Box<T> {
@@ -104,28 +108,11 @@ void main() {
 true
 ```
 
-`getClass()` hỏi một object xem nó thuộc class nào. Hai hộp cùng trả lời `Box`.
+`getClass()` hỏi một object xem nó thuộc class nào, và hai hộp cùng trả lời `Box`. Sau khi kiểm tra mọi chỗ dùng, trình biên dịch xoá `T`, thay bằng `Object`, rồi tự chèn phép ép kiểu vào nơi bạn gọi `get()`. Việc này tên là xoá kiểu (type erasure). Nói cách khác, bên dưới vẫn là cái hộp `Object` lúc đầu, chỉ là lời cam đoan giờ do máy viết, sau khi đã soát hết những gì bỏ vào.
 
-Vậy phép ép kiểu vẫn còn đó, như trong ví dụ đầu tiên. Điểm khác là trình biên dịch viết nó, sau khi đã kiểm tra những gì bạn bỏ vào. Generics ra đời ở Java 5. Làm theo cách này thì code viết từ trước đó vẫn chạy chung được với code mới.
+Làm vậy hơi vòng vèo, và có lý do: generics tới Java 5 mới có, còn code viết từ trước đó phải chạy chung được với code mới.
 
-## Chỗ hay sai
-
-**Bỏ sai kiểu vào hộp.** Lỗi này là điều bạn muốn, vì nó hiện ra trước khi chương trình chạy:
-
-```java fails
-void main() {
-    List<Integer> amounts = new ArrayList<>();
-    amounts.add("45000");
-}
-```
-
-```output
-error: incompatible types: String cannot be converted to Integer
-```
-
-Sửa bằng cách đổi dữ liệu cho đúng kiểu: `amounts.add(Integer.parseInt("45000"))`.
-
-**Điền kiểu nguyên thuỷ.** Kiểu nguyên thuỷ (primitive type) là kiểu mà biến giữ thẳng giá trị, như `int`, `long`, `double`, `boolean`.
+Nó cũng để lại một giới hạn bạn sẽ đụng:
 
 ```java fails
 void main() {
@@ -139,9 +126,9 @@ required: reference
 found:    int
 ```
 
-`T` bị thay bằng `Object`, mà `int` không phải object. Dùng `Integer` thay cho `int`, `Long` thay cho `long`.
+`T` bị thay bằng `Object`, mà `int` là kiểu nguyên thuỷ, không phải object. Dùng `Integer` thay cho `int`, `Long` thay cho `long`.
 
-**Quên điền kiểu.** Viết `List amounts = new ArrayList();` vẫn biên dịch được, nhưng Java không còn kiểm tra thứ bạn bỏ vào. Bạn quay lại đúng ví dụ đầu tiên. Lúc nào cũng ghi kiểu trong `< >`.
+Cũng vì phải chiều code cũ mà `List amounts = new ArrayList();`, không có nhãn, vẫn biên dịch được. Lúc đó Java thôi kiểm tra và bạn quay về cái hộp nhận mọi thứ. Thấy mình viết thiếu `< >` thì điền vào.
 
 ## Tự làm
 

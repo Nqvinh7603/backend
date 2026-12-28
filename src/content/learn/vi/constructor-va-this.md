@@ -4,17 +4,11 @@ goal: Tạo object có đủ dữ liệu ngay từ đầu, và hiểu this là a
 minutes: 12
 ---
 
-Ở bài trước, quên gán `note` thì màn hình hiện `null: 35000 đồng`. Mỗi khoản chi cần vài dòng để điền, sót một dòng cũng không ai báo. Bạn muốn máy từ chối ngay khi khoản chi còn thiếu dữ liệu.
+Trong sổ có một dòng `null: 35000 đồng`. Ai đó đã tạo một khoản chi rồi quên gán `note`, và chẳng có gì nhắc họ. Nếu tháng này có 40 khoản, mỗi khoản điền bằng tay hai ba dòng, thì sớm muộn cũng sót thêm.
 
-## Nói dễ hiểu
+Tốt hơn là thiếu dữ liệu thì khỏi tạo. Thư viện vẫn làm vậy: chưa cho biết họ tên và năm sinh thì thủ thư chưa in thẻ, nên không bao giờ có tấm thẻ để trống tên.
 
-**Constructor** (hàm tạo) là đoạn code chạy ngay khi `new` tạo ra object, để điền giá trị ban đầu cho nó. Constructor đòi những gì thì ai gọi `new` phải đưa đủ những thứ đó.
-
-Giống như làm thẻ thư viện: thủ thư hỏi họ tên và năm sinh rồi mới in thẻ. Không đưa đủ thông tin thì không có thẻ, nên không bao giờ có tấm thẻ để trống tên.
-
-`this` nghĩa là "chính object này": object mà đoạn code đang làm việc với nó.
-
-## Viết thử
+## Đòi đủ mới cho tạo
 
 ```java run
 class Expense {
@@ -40,46 +34,11 @@ Cà phê: 35000
 Sách Java: 120000
 ```
 
-- `Expense(String note, int amount)` là constructor. Nó mang đúng tên class và không ghi kiểu trả về, kể cả `void`.
-- `new Expense("Cà phê", 35000)` đưa hai giá trị vào hai tham số, theo đúng thứ tự.
-- `this.note = note`: bên trái là trường `note` của object, bên phải là tham số `note` vừa nhận.
+Đoạn `Expense(String note, int amount) { … }` là constructor (hàm tạo). Máy tự chạy nó mỗi khi có `new Expense(…)`. Trông nó giống một hàm, nhưng tên phải trùng tên class và phía trước không có kiểu trả về, kể cả `void`.
 
-## Bên trong máy
+Hai giá trị trong ngoặc của `new` đi vào hai tham số theo đúng thứ tự. Rồi `this.note = note` lấy tham số `note` ở bên phải, cất vào trường `note` của object ở bên trái. `this` là "chính object này", tức tờ phiếu đang được điền.
 
-Một dòng `new Expense("Cà phê", 35000)` gồm ba việc, theo thứ tự:
-
-1. Dành chỗ cho object, các trường mang giá trị ban đầu `null` và 0.
-2. Chạy constructor, với `this` là object vừa có chỗ.
-3. Đưa object đã điền xong cho biến ở bên trái dấu `=`.
-
-Bấm từng dòng và nhìn object `#1`: lúc đầu nó trống, rồi từng trường được điền.
-
-```java trace
-class Expense {
-    String note;
-    int amount;
-
-    Expense(String note, int amount) {
-        this.note = note;
-        this.amount = amount;
-    }
-}
-
-void main() {
-    Expense coffee = new Expense("Cà phê", 35000);
-    IO.println(coffee.note + ": " + coffee.amount);
-}
-```
-
-```output
-Cà phê: 35000
-```
-
-Vậy vì sao bài trước viết `new Expense()` được dù bạn chưa viết constructor nào? Class không có constructor thì Java tự thêm một cái rỗng, không tham số. Bạn viết constructor đầu tiên thì Java thôi không thêm nữa.
-
-## Chỗ hay sai
-
-**Vẫn gọi `new Expense()` như cũ.**
+Mỗi khoản chi giờ gọn trong một dòng. Nếu ai đó vẫn quen tay viết như bài trước:
 
 ```java fails
 class Expense {
@@ -103,9 +62,44 @@ required: String,int
 found:    no arguments
 ```
 
-`Main.Expense` vẫn là class `Expense` của bạn, `Main` lấy từ tên file `Main.java`. Hai dòng cuối nói điều cần biết: constructor cần một chuỗi và một số, bạn chưa đưa gì. Đây chính là sự từ chối mà bạn muốn có ở đầu bài.
+Máy từ chối ngay lúc biên dịch, đúng điều mình muốn. Đọc hai dòng cuối là đủ hiểu: constructor cần một chuỗi và một số, bạn chưa đưa gì. Còn `Main.Expense` vẫn là class `Expense` của bạn, chữ `Main` lấy từ tên file `Main.java`.
 
-**Quên `this.`** Code vẫn biên dịch được, nhưng object trống trơn:
+Vậy sao bài trước viết `new Expense()` lại được? Vì class chưa có constructor nào thì Java tự thêm một cái rỗng, không tham số. Bạn viết cái đầu tiên của mình thì nó thôi không thêm nữa.
+
+## Một dòng new làm ba việc
+
+Bấm từng dòng và để ý object `#1`. Lúc mới xuất hiện nó còn trống, rồi từng trường được điền.
+
+```java trace
+class Expense {
+    String note;
+    int amount;
+
+    Expense(String note, int amount) {
+        this.note = note;
+        this.amount = amount;
+    }
+}
+
+void main() {
+    Expense coffee = new Expense("Cà phê", 35000);
+    IO.println(coffee.note + ": " + coffee.amount);
+}
+```
+
+```output
+Cà phê: 35000
+```
+
+Chỉ một dòng `new Expense("Cà phê", 35000)` mà máy làm lần lượt:
+
+1. Dành chỗ cho object, các trường mang giá trị ban đầu là `null` và 0.
+2. Chạy constructor, với `this` là object vừa có chỗ.
+3. Đưa object đã điền xong cho biến ở bên trái dấu `=`.
+
+## Thiếu chữ this, phiếu trắng trơn
+
+Chữ `this.` nhìn hơi thừa. Thử bỏ nó đi:
 
 ```java run
 class Expense {
@@ -128,9 +122,9 @@ void main() {
 null: 0
 ```
 
-Trong constructor có hai thứ cùng tên `note`: tham số và trường. Viết `note` trơn thì Java hiểu là tham số. Dòng `note = note` gán tham số cho chính nó, còn trường không ai đụng tới. Thêm `this.` vào bên trái dấu `=` để chỉ rõ trường.
+Không có lỗi nào, chỉ có một khoản chi trống. Trong constructor đang có hai thứ cùng tên `note`, là tham số và trường. Bạn viết `note` trơn thì Java hiểu là tham số, cái ở gần hơn. Thế là `note = note` gán tham số cho chính nó, còn trường thì không ai đụng tới.
 
-Hàm `describe()` ở bài trước không cần `this.` vì trong đó chỉ có một thứ tên `note`.
+Hàm `describe()` ở bài trước không cần `this.` vì trong đó chỉ có một thứ tên `note`. Trong constructor, tham số thường được đặt trùng tên với trường cho dễ đọc, nên bạn sẽ gõ `this.` ở đây rất nhiều.
 
 ## Tự làm
 

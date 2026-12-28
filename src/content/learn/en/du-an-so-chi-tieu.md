@@ -5,11 +5,11 @@ minutes: 90
 kind: project
 ---
 
-You have met records, enums, lists, streams, exceptions and files, each in its own lesson. This project puts them together into a program you can really use every day.
+The expense tracker has been with you all through this stage, but so far it is loose pieces: records in one lesson, streams in another, files in a third. Today you join them into a program you can open tonight to write down what lunch cost.
 
-## What you will build
+## A tracker you talk to in commands
 
-A program that takes typed commands. Lines with `>` are what you type:
+Lines with `>` are what you type, the rest is the program answering:
 
 ```text
 > add 2026-12-03 TRANSPORT 90000 Petrol
@@ -27,9 +27,9 @@ Tổng: 135000
 
 The judged version prints its messages in Vietnamese: `Đã ghi` means "saved" and `Tổng` means "total". The exercise gives you the exact text to copy.
 
-## Break it down
+## Six steps, each with something to run
 
-Each step is a program that runs. Later steps reuse the types from earlier ones:
+Run each step when you finish it. Later steps reuse the types from earlier ones:
 
 1. Describe one expense and refuse a wrong amount.
 2. Keep many expenses, sorted by date.
@@ -68,11 +68,11 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Pho]
 Error: The amount must be above 0
 ```
 
-`Expense { … }` is the compact constructor you met in the Exceptions lesson. With the check here, nobody can create a 0 đồng expense, wherever they call it from.
+`Expense { … }` is the compact constructor from the lesson on exceptions. With the check in this place, a 0 đồng expense cannot slip in later, whether it comes from the keyboard or from a file.
 
 ## Step 2: the ledger
 
-The list sits behind `private`; code outside can only add and read through two methods.
+The class `Ledger` keeps its list behind `private`. Anyone outside who wants to add or look has to go through its two methods.
 
 ```java run
 enum Category {
@@ -111,9 +111,9 @@ void main() {
 2026-12-03 90000 Petrol
 ```
 
-The original list keeps the order of entry. `byDate()` returns a new, sorted list. Two expenses on the same day keep their order of entry, because `sorted` does not swap equal elements.
+The petrol was entered first and printed second, because `byDate()` returns a new list sorted by date. The original list keeps the order of entry. Two expenses on the same day keep that order too.
 
-To stay short, steps 2, 3 and 6 leave out the check on the amount. Keep it in your own program.
+To keep the code here short, steps 2, 3 and 6 leave out the check on the amount. Keep it in your own program.
 
 ## Step 3: the monthly report
 
@@ -158,11 +158,11 @@ TRANSPORT: 90000
 Total: 164000
 ```
 
-The expense from 30 November is not counted. Looping over `Category.values()` gives the report the same order every time. A `HashMap` promises no order.
+The expense from 30 November stays out of the December report. Looping over `Category.values()` lists the categories in the same order every month, while with a `HashMap` the order would be anyone's guess.
 
 ## Step 4: understand a command
 
-Users can type anything, so this is where bad data gets in.
+Try four `add` commands. The last three are broken in three ways: a date that does not exist, a misspelled category, a missing last part.
 
 ```java run stdin="add 2026-12-01 FOOD 45000 Pho\nadd 2026-02-30 FOOD 50000 Bun cha\nadd 2026-12-03 FOD 50000 Bun cha\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
@@ -210,21 +210,21 @@ Could not save: No enum constant Main.Category.FOD
 Could not save: Need a date, category, amount and note
 ```
 
-- `line.startsWith("add ")` asks whether the line begins with `add `. `substring(4)` takes everything from the fifth character on.
-- `split(" ", 4)` cuts into **at most** 4 parts. The last part keeps its spaces, so a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 slots, so check before you read `parts[3]`.
-- `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` if there is none.
-- The `|` in `catch` means either of the two types. An amount that is not a number, or not above 0, ends up here too.
-- `IO.readln()` returns `null` when the input has ended.
+In `main`, `startsWith("add ")` asks whether the line begins with `add `, and `substring(4)` takes everything from the fifth character on and passes it to `parse`.
 
-`parse` only throws. The caller decides what to tell the user, and the loop goes on.
+`split(" ", 4)` cuts into at most 4 parts. Because of that 4, the last part keeps its spaces and a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 slots, so check before you touch `parts[3]`. `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` when there is no such name.
+
+`parse` only throws and prints nothing. `main` is the one that tells the user, and then lets the loop go on. The `|` in `catch` means either of the two types, and an amount that is not a number, or not above 0, ends up here too.
+
+The check `line != null` is there because `IO.readln()` returns `null` when the input has ended.
 
 ## Step 5: put it together
 
-Now you connect the pieces: `add` puts an expense in the ledger, `list` prints by date, `report` prints the total of each category. The version you submit reads commands and prints results, without files. Do one command at a time and run again after each.
+Your turn to connect the pieces: `add` puts an expense in the ledger, `list` prints by date, `report` prints the total of each category. Finish one command and run it before you start the next. The version you submit to the judge only reads commands and prints results, with no files yet.
 
 ## Step 6: save to a file
 
-This part runs on your computer. Each expense becomes one line, with the note last. Thanks to `split(",", 4)`, a note with a comma in it still reads back correctly.
+Do this step on your own computer. Each expense becomes one line, and the note is last on purpose. It is `split(",", 4)` again that lets a note with a comma in it read back whole.
 
 ```java run
 enum Category {
@@ -293,7 +293,7 @@ Expenses are created elsewhere too, such as when the file is read. Inside the re
 ::::
 
 ::::deep[Why keep `Ledger` apart from reading commands and printing?]
-The two parts change for different reasons. If you later replace the typed commands with a web page, the calculations stay as they are.
+So that you can later replace the typed commands with a web page without touching the calculations.
 ::::
 
 ::::deep[What if two people open this file on two computers and both save?]
@@ -306,4 +306,4 @@ Whoever saves last overwrites the other. A file has no way of knowing, and that 
 - A command `top 2026-12` that prints the three largest expenses of the month.
 - A limit per category, with a warning when you go over it.
 
-Do not throw this project away. In stage 3 its data moves into a database. In stage 4 it becomes an API: a program that answers requests from a browser or a phone over the network.
+Keep this project. In stage 3 its data moves into a database. In stage 4 it becomes an API: a program that answers requests from a browser or a phone over the network.

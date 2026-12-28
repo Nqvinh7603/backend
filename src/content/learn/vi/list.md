@@ -4,15 +4,9 @@ goal: Giữ một dãy dữ liệu tự dài ra, và biết việc nào nhanh, v
 minutes: 16
 ---
 
-Mảng bắt bạn chốt số ô ngay lúc tạo. Sổ chi tiêu thì không ai biết tháng này có bao nhiêu khoản. Tạo mảng 100 ô thì khoản thứ 101 không còn chỗ.
+Tạo mảng thì phải chốt số ô ngay từ đầu. Nhưng đầu tháng thì ai biết tháng này mình sẽ tiêu bao nhiêu lần? Để 100 ô, tới khoản thứ 101 là hết chỗ. Để 10.000 ô cho chắc thì phần lớn nằm không, mà bạn vẫn phải tự nhớ đã dùng tới ô nào.
 
-## Nói dễ hiểu
-
-**List** (danh sách) giữ các phần tử theo thứ tự, thêm vào thì tự dài ra. `List` là một interface: nó nói danh sách làm được những gì. **`ArrayList`** là class làm thật những việc đó, và là loại được dùng nhiều nhất.
-
-Hình dung một kệ sách. Còn ô trống thì đặt thêm sách. Hết ô, bạn mua kệ to hơn rồi chuyển hết sách sang. `ArrayList` làm như vậy với mảng bên trong nó.
-
-## Viết thử
+## Danh sách tự dài ra
 
 ```java run
 record Expense(String note, int amount) {}
@@ -39,27 +33,68 @@ Phở bò: 45000
 Cà phê: 29000
 ```
 
-| Viết | Nghĩa |
-| --- | --- |
-| `List<Expense>` | Danh sách chỉ chứa `Expense`. Bỏ thứ khác vào thì không biên dịch được. |
-| `new ArrayList<>()` | Tạo một list rỗng. Cặp `<>` để trống vì Java lấy kiểu từ vế trái. |
-| `add(x)` | Thêm vào cuối |
-| `get(i)` | Lấy phần tử ở vị trí `i`, đếm từ 0 như mảng |
-| `remove(i)` | Bỏ phần tử ở vị trí `i`, các phần tử sau dồn lên |
-| `size()` | Số phần tử đang có |
+`expenses` là một `List`, tức là danh sách. Bạn `add` bao nhiêu nó dài ra bấy nhiêu. `get(0)` lấy phần tử đầu, đếm từ 0 như mảng. `remove(1)` bỏ khoản gửi xe ở vị trí 1 và ly cà phê phía sau dồn lên thế chỗ. `size()` cho biết đang có mấy phần tử.
 
-List chỉ chứa object, nên danh sách số viết là `List<Integer>`. `Integer` là object bọc một số `int`. Java tự bọc và tự lấy số ra giúp bạn.
+Chữ `Expense` trong `List<Expense>` nói danh sách này chỉ chứa `Expense`, bỏ thứ khác vào là không biên dịch được. Bên phải, cặp `<>` để trống vì Java lấy kiểu từ vế trái.
 
-`List` và `ArrayList` nằm trong package `java.util`. File viết thẳng `void main()` được Java tự import sẵn các package cơ bản, nên bài học không ghi. File có `public class` bao ngoài thì bạn phải tự ghi ở đầu:
+`List` là một interface, nó chỉ kể ra danh sách làm được những gì. Class làm thật là `ArrayList`. Có vài class khác cũng là `List`, nhưng `ArrayList` được dùng nhiều nhất, và bạn cứ chọn nó khi chưa có lý do gì khác.
+
+List chỉ chứa object, nên danh sách số phải viết là `List<Integer>`. `Integer` là object bọc một số `int`, Java tự bọc vào và lấy ra giúp bạn.
+
+Cả hai cái tên nằm trong package `java.util`. File viết thẳng `void main()` được Java import sẵn nên ở đây không thấy. Trong dự án có `public class` bao ngoài, bạn phải ghi ở đầu file:
 
 ```java
 import java.util.ArrayList;
 import java.util.List;
 ```
 
-## Bên trong máy
+## Danh sách đóng cứng
 
-Mảng không dài ra được. Vậy `ArrayList` làm thế nào? Dưới đây là một bản thu nhỏ, bắt đầu với 2 ô. Để ý lần thêm thứ ba: `slots` chuyển sang một mảng có số `#` khác.
+Khi biết trước đủ các phần tử, `List.of(…)` viết nhanh hơn nhiều. Có điều nó tạo ra một danh sách không cho sửa:
+
+```java fails
+void main() {
+    List<String> categories = List.of("ăn uống", "đi lại");
+    categories.add("giải trí");
+}
+```
+
+```output
+java.lang.UnsupportedOperationException
+```
+
+Code vẫn biên dịch, vì `List` có hứa hàm `add`. Tới lúc chạy nó mới từ chối. Cần thêm bớt thì chép sang danh sách mới: `new ArrayList<>(List.of("ăn uống", "đi lại"))`.
+
+## Vừa đọc vừa xoá
+
+Trong sổ có một khoản để trống tên. Bạn duyệt qua, gặp thì xoá, nghe hợp lý:
+
+```java fails
+void main() {
+    List<String> notes = new ArrayList<>();
+    notes.add("Phở");
+    notes.add("");
+    notes.add("Xăng");
+    notes.add("Sách");
+    for (String note : notes) {
+        if (note.equals("")) {
+            notes.remove(note);
+        }
+    }
+}
+```
+
+```output
+java.util.ConcurrentModificationException
+```
+
+Vòng `for` nhớ nó đang đọc tới đâu và danh sách đã bị thêm bớt mấy lần. Bạn xoá một phần tử, mấy phần tử sau dồn lên, chỗ đang đọc không còn đúng nữa. Lần lấy tiếp theo, nó thấy số lần thêm bớt đã khác nên ném exception.
+
+Không phải lần nào nó cũng phát hiện được, vì vậy đừng trông vào câu báo lỗi này. Cách chắc ăn là tạo danh sách mới, gặp phần tử nào muốn giữ thì `add` vào.
+
+## Bên trong vẫn là một mảng
+
+Mảng không dài ra được, vậy `ArrayList` làm cách nào? Nó làm như bạn với cái kệ sách đã đầy: mua kệ to hơn rồi chuyển hết sách sang. Đây là một bản thu nhỏ, bắt đầu với 2 ô. Để ý lần thêm thứ ba, `slots` chuyển sang một mảng có số `#` khác.
 
 ```java trace
 class NumberBag {
@@ -92,51 +127,9 @@ void main() {
 3 khoản, 4 ô
 ```
 
-`ArrayList` trong JDK 25 cũng chép sang mảng lớn hơn khi hết chỗ, mỗi lần to thêm khoảng một nửa. Từ đó suy ra được việc nào nhanh, việc nào chậm:
+`ArrayList` của JDK 25 cũng vậy, chỉ khác là mỗi lần hết chỗ nó to thêm khoảng một nửa.
 
-- **`get(i)` nhanh, dù list dài bao nhiêu.** Các ô nằm liền nhau và rộng bằng nhau. Máy lấy chỗ bắt đầu cộng `i` lần độ rộng một ô là ra ngay vị trí cần đọc.
-- **`add(x)` ở cuối thường nhanh.** Chỉ ghi vào ô trống kế tiếp. Lâu lâu mới phải chép cả mảng.
-- **`add(0, x)` ở đầu chậm.** Mọi phần tử phải dịch sang phải một ô để nhường chỗ. Có 100.000 phần tử thì dịch 100.000 ô.
-
-## Chỗ hay sai
-
-**Xoá phần tử trong lúc đang duyệt.**
-
-```java fails
-void main() {
-    List<String> notes = new ArrayList<>();
-    notes.add("Phở");
-    notes.add("");
-    notes.add("Xăng");
-    notes.add("Sách");
-    for (String note : notes) {
-        if (note.equals("")) {
-            notes.remove(note);
-        }
-    }
-}
-```
-
-```output
-java.util.ConcurrentModificationException
-```
-
-`remove(note)` xoá phần tử bằng `note`. Vòng `for` thì giữ một vị trí đang đọc và nhớ list đã bị thêm bớt mấy lần. Bạn xoá, các phần tử dồn lên, vị trí đó không còn đúng. Lúc lấy phần tử tiếp theo, nó thấy số lần đã khác và ném exception. Đừng dựa vào điều này để tìm lỗi, vì có trường hợp nó không phát hiện ra. Cách sửa: tạo list mới và `add` những phần tử muốn giữ.
-
-**Thêm vào một list không cho sửa.** `List.of(…)` tạo nhanh một list cố định:
-
-```java fails
-void main() {
-    List<String> categories = List.of("ăn uống", "đi lại");
-    categories.add("giải trí");
-}
-```
-
-```output
-java.lang.UnsupportedOperationException
-```
-
-Cần sửa thì chép nó sang list mới: `new ArrayList<>(List.of("ăn uống", "đi lại"))`.
+Biết bên trong là mảng thì đoán được việc nào nhanh. `get(i)` luôn nhanh, vì các ô nằm liền nhau và rộng bằng nhau, máy nhân `i` với độ rộng một ô là ra chỗ cần đọc. `add(x)` ở cuối thường cũng nhanh, lâu lâu mới phải chép cả mảng một lần. Còn `add(0, x)` chèn vào đầu thì mọi phần tử phải dịch sang phải một ô. Danh sách có 100.000 khoản là dịch 100.000 lần cho một khoản mới.
 
 ## Tự làm
 

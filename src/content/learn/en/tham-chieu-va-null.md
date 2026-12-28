@@ -4,17 +4,13 @@ goal: Tell when two variables point to one object, and why NullPointerException 
 minutes: 15
 ---
 
-You copy Lan's wallet into another variable to try out a payment. Afterwards, Lan's real wallet has lost money too. Nothing reported an error, so this is hard to track down until you know what a variable really holds.
+Lan's wallet holds 100 thousand. How much would be left after a 30 thousand bubble tea? It is only a trial, so you copy the wallet into another variable and subtract from the copy. Then you look at the real wallet: it has lost 30 thousand too.
 
-## In plain words
+No line reported an error. To make sense of this you have to know what a variable really holds.
 
-For `int`, `long`, `double`, `boolean` and `char`, a variable holds **the value itself**. These are called **primitive types**. For an object, a variable holds only a **reference**: directions to where the object sits in memory.
+## Copying a number, copying a wallet
 
-A reference is like a note with a street address. Copy the address onto a second note and you have two notes, but still one house. If somebody follows one note and paints the door, whoever follows the other note finds the new colour.
-
-`null` is a blank note: the variable exists, but it does not lead to any object yet.
-
-## Try it
+Here are both kinds of copy side by side, one with an `int` and one with a `Wallet`:
 
 ```java run
 class Wallet {
@@ -42,16 +38,15 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` copies the number, so `a` stays the same. `Wallet copy = lan` copies only the address, so `lan` and `copy` look at one wallet. A wallet is created only when `new Wallet()` runs. Here it runs once, so there is one wallet.
+`int b = a` copies the number 100, and from then on `a` and `b` have nothing to do with each other. For `int`, `long`, `double`, `boolean` and `char` the variable holds the value itself. These are the primitive types.
 
-## Inside the machine
+A variable of an object type holds only an address that says where the object sits in memory. That address is called a reference. `Wallet copy = lan` writes the same address on a second piece of paper, and there is still one house. If somebody follows one note and paints the door, whoever arrives with the other note finds the new colour.
 
-A running program has two areas of memory you should know:
+To count the wallets, count how many times `new Wallet()` runs. Here it runs once. So to try out a payment without touching the real wallet, you have to create a second one with `new` and copy the fields across.
 
-- **Stack**: every running method has its own compartment for its variables. When the method ends, the compartment is thrown away.
-- **Heap**: where objects live. An object is kept as long as the program can still reach it, starting from a variable in use.
+## Handing the wallet to a method
 
-Step through the lines and watch the `#` numbers. Two variables with the same `#` point to one object.
+The lesson on methods said that Java copies a value into the parameter, so a method cannot change your variable. Does that still hold for an object? Step through and watch the `#` numbers. Two variables with the same number point to one object.
 
 ```java trace
 class Wallet {
@@ -75,31 +70,13 @@ void main() {
 70
 ```
 
-On `spend(copy, 30)`, Java **copies** what is inside the variable `copy` into the method's variable `wallet`. What is inside `copy` is an address, so `wallet` leads to the same wallet. That is why a method can change your object even though Java always passes a copy.
+It is still a copy. But what sits in `copy` is an address, so the method's variable `wallet` receives a copy of the address and leads to the very same wallet. That is how the method can change what is inside.
 
-## Common mistakes
+The variables and the objects in the viewer live in two areas of memory. Variables are on the stack, where each running method has a compartment that is thrown away when the method ends. Objects are on the heap, and they are kept as long as the program can still reach them from a variable in use. When `spend` ends, its variable `wallet` disappears and the wallet itself stays.
 
-**Going through a `null` variable.** This error is very common, at work too:
+## Two identical wallets
 
-```java fails
-class Wallet {
-    int balance;
-}
-
-void main() {
-    Wallet wallet = null;
-    IO.println(wallet.balance);
-}
-```
-
-```output
-java.lang.NullPointerException
-Cannot read field "balance"
-```
-
-A blank note leads to no house, so there is nothing to read. The message says it was trying to read `balance`. Work backwards and find where the variable before the dot should have been set. Adding `if (wallet != null)` everywhere only hides the mistake.
-
-**Comparing two objects with `==`.** `==` asks "do both variables lead to the same object?", not "do they have the same contents?".
+Both wallets hold 0. What does `==` say?
 
 ```java run
 class Wallet {
@@ -120,7 +97,29 @@ false
 true
 ```
 
-Both wallets hold 0, yet they are two different objects. `String` is an object too, which is why you learned to compare strings with `equals`.
+`==` checks whether two notes carry the same address. It does not go inside to compare the furniture. `first` and `second` come from two separate `new`s, so they are two addresses. `String` is an object too, which is why you learned to compare strings with `equals`.
+
+## A note with no address
+
+A variable of an object type may not lead anywhere yet. That value is written `null`. Follow a blank note and you get this error, which people with years of experience still run into:
+
+```java fails
+class Wallet {
+    int balance;
+}
+
+void main() {
+    Wallet wallet = null;
+    IO.println(wallet.balance);
+}
+```
+
+```output
+java.lang.NullPointerException
+Cannot read field "balance"
+```
+
+The computer was about to read `balance` and found there was no object. Look at the variable before the dot, then work backwards to where it should have been set. A common reaction is to add `if (wallet != null)` until the error goes away. The program goes quiet, and the place that forgot to set the variable is still there.
 
 ## Your turn
 
@@ -129,7 +128,7 @@ A program works out a trial price for a customer. It damages the original order 
 ## Check yourself
 
 ::::deep[After `Wallet b = a; b = new Wallet();`, does changing `b.balance` change `a`?]
-No. The second statement gives `b` a new address while `a` keeps the old one. Reassigning a **variable** is different from changing the **object** it points to.
+No. The second statement gives `b` a new address while `a` keeps the old one. Reassigning a variable is different from changing the object it points to.
 ::::
 
 ::::deep[A method takes an `int` and adds 10 to it. Does the caller's variable change, and why?]
@@ -145,5 +144,5 @@ The program has no way to use it again. Java's garbage collector may now reclaim
 :::interview[Is Java pass-by-value or pass-by-reference?]{level=junior}
 **Java is always pass-by-value: a method receives a copy of what is in the variable.**
 
-For a primitive type like `int`, that is the value itself. For an object, that is the reference, so the method can change what is inside the object but cannot make the caller's variable point elsewhere. Explaining that `wallet = new Wallet()` inside a method changes nothing outside shows that you really understand it.
+For a primitive type like `int`, that is the value itself. For an object, that is the reference, so the method can change what is inside the object but cannot make the caller's variable point elsewhere. An example helps: after `wallet = new Wallet()` inside a method, the variable outside still points to the old wallet.
 :::

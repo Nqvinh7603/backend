@@ -4,22 +4,9 @@ goal: Tính tiền không lệch một đồng, và dùng đúng kiểu cho ngà
 minutes: 17
 ---
 
-Bài Biến đã dặn đừng dùng `double` cho tiền. Vậy phí 1,5% thì tính bằng gì? Còn ngày chi mà lưu thành chuỗi `"31/1/2026"` thì làm sao biết một tháng sau là ngày nào? Java có sẵn kiểu cho cả hai việc.
+Ngân hàng thu phí thẻ 1,5% trên 1.234.567 đồng. Bài Biến đã dặn đừng dùng `double` cho tiền, mà `long` thì không chứa được số 1,5. Phải có một kiểu khác cho chỗ này.
 
-## Nói dễ hiểu
-
-**Tiền.** Tiền Việt dùng tới đồng là đủ, nên `long` đếm số đồng là lựa chọn tốt: chính xác, nhanh, gọn. Khi có phần lẻ thật, như lãi suất hay đô la, dùng **`BigDecimal`**, kiểu số thập phân chính xác.
-
-**Ngày giờ.** Mỗi câu hỏi có một kiểu riêng:
-
-| Kiểu | Trả lời câu hỏi | Ví dụ |
-| --- | --- | --- |
-| `LocalDate` | Ngày nào trên lịch? | Ngày chi tiền, ngày sinh |
-| `YearMonth` | Tháng nào của năm nào? | Báo cáo tháng |
-| `LocalDateTime` | Lịch và đồng hồ treo tường chỉ gì? | Lịch hẹn 9 giờ sáng |
-| `Instant` | Thời điểm nào, giống nhau trên cả thế giới? | Lúc đơn hàng được tạo |
-
-## Viết thử
+## Tính phí 1,5%
 
 ```java run
 void main() {
@@ -29,36 +16,34 @@ void main() {
             .multiply(percent)
             .divide(new BigDecimal("100"), 0, RoundingMode.HALF_UP);
     IO.println("Phí: " + fee);
-
-    LocalDate paid = LocalDate.of(2026, 1, 31);
-    IO.println(paid.plusMonths(1));
-    IO.println(YearMonth.from(paid).equals(YearMonth.parse("2026-01")));
-    DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    IO.println(paid.format(format));
-    IO.println(LocalDate.parse("2026-12-27").isAfter(paid));
 }
 ```
 
 ```output
 Phí: 18519
-2026-02-28
-true
-31/01/2026
-true
 ```
 
-- `BigDecimal` là object nên không dùng được `+ - * /`. Bạn gọi `add`, `subtract`, `multiply`, `divide`.
-- `divide(số chia, 0, RoundingMode.HALF_UP)` giữ 0 chữ số lẻ, từ nửa trở lên thì làm tròn lên. Phí đúng là 18518,505, thành 18519.
-- `LocalDate.of(2026, 1, 31)` tạo một ngày. Các kiểu ngày giờ không dùng `new`.
-- `YearMonth.from(paid)` lấy tháng và năm của một ngày.
-- `plusMonths(1)` biết tháng 2 năm 2026 chỉ có 28 ngày.
-- `LocalDate.parse` đọc dạng `năm-tháng-ngày`. Ngày không có thật như `2026-02-30` làm nó ném `DateTimeParseException`.
-- `isAfter(paid)` hỏi ngày này có sau ngày `paid` không.
-- `DateTimeFormatter` giữ mẫu để in ngày. Trong mẫu `dd/MM/yyyy`, `MM` viết hoa là tháng. `mm` viết thường là phút.
+`BigDecimal` là kiểu số thập phân chính xác. Nó là object nên không dùng được `+ - * /`, bạn gọi `add`, `subtract`, `multiply`, `divide`. Phí đúng là 18518,505. Hai tham số cuối của `divide` bảo máy giữ 0 chữ số lẻ và từ nửa trở lên thì làm tròn lên, nên ra 18519.
 
-## Bên trong máy
+Bỏ hai tham số đó đi thì có lúc chạy, có lúc không:
 
-`double` giữ số bằng các bit, và 0.1 viết theo bit thì dài vô tận. Máy chỉ giữ được số gần nhất. `BigDecimal` cho bạn thấy con số thật sự nằm trong máy:
+```java fails
+void main() {
+    IO.println(new BigDecimal("100000").divide(new BigDecimal("3")));
+}
+```
+
+```output
+java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+```
+
+100.000 chia 3 dài vô tận, máy không có kết quả chính xác để trả về nên từ chối. Khi chia, cứ ghi rõ cách làm tròn.
+
+Còn bản thân tổng chi thì giữ bằng `long` là vừa đẹp, vì tiền Việt không có phần lẻ. Dùng `BigDecimal` khi có lãi suất, phần trăm hay đô la.
+
+## Vì sao phải viết "1.5" trong ngoặc kép
+
+Đây là thứ `double` giấu bạn:
 
 ```java run
 void main() {
@@ -74,28 +59,9 @@ void main() {
 0.3
 ```
 
-`BigDecimal` tránh được vì nó giữ hai số nguyên: các chữ số, và **scale**, tức số chữ số sau dấu phẩy. `0.1` là số 1 với scale 1. Số nguyên thì viết bằng bit lúc nào cũng chính xác. Dòng thứ hai đi qua `double` nên đã lệch từ trước. Vì vậy số có phần lẻ thì luôn tạo `BigDecimal` từ **chuỗi**. Tạo từ `long`, như `new BigDecimal(total)` ở trên, vẫn chính xác.
+`double` giữ số bằng bit, và 0,1 viết theo bit thì dài vô tận, giống 1/3 trong hệ mười. Máy giữ số gần nhất. Dòng thứ hai lấy 0.1 đi qua `double` rồi mới vào `BigDecimal`, nên nó lệch từ trước khi vào. Tạo từ chuỗi thì không, vì `BigDecimal` giữ hai số nguyên: các chữ số, và số chữ số đứng sau dấu phẩy, gọi là scale. Tạo từ `long` như `new BigDecimal(total)` cũng vẫn đúng.
 
-`Instant` thì đếm thời gian từ một mốc chung, đầu năm 1970 theo giờ UTC (giờ gốc của thế giới). Nó không mang múi giờ. Phải chọn nơi đang đứng bằng `atZone` thì mới ra ngày. Trong chuỗi dưới đây, `T` ngăn ngày với giờ, `Z` nghĩa là giờ UTC:
-
-```java run
-void main() {
-    Instant createdAt = Instant.parse("2026-12-26T18:30:00Z");
-    IO.println(createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate());
-    IO.println(createdAt.atZone(ZoneId.of("Europe/London")).toLocalDate());
-}
-```
-
-```output
-2026-12-27
-2026-12-26
-```
-
-Cùng một thời điểm mà hai nơi ghi hai ngày khác nhau. Việc "đã xảy ra lúc nào" thì lưu `Instant`. `LocalDateTime` không nói múi giờ, nên hai người ở hai nước đọc ra hai thời điểm khác nhau.
-
-## Chỗ hay sai
-
-**So `BigDecimal` bằng `equals`.**
+Vì có scale nên so bằng `equals` hơi bất ngờ:
 
 ```java run
 void main() {
@@ -111,9 +77,33 @@ false
 true
 ```
 
-`equals` so cả scale, mà scale ở đây là 1 và 2. Hỏi "có cùng giá trị không" thì dùng `compareTo`: ra 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
+2.5 có scale 1, 2.50 có scale 2, `equals` coi là khác. Hỏi về giá trị thì dùng `compareTo`: 0 là bằng, số âm là nhỏ hơn, số dương là lớn hơn.
 
-**Quên nhận kết quả.** `BigDecimal` và các kiểu ngày giờ không bao giờ tự đổi, giống `String`:
+## Một tháng sau ngày 31 tháng 1
+
+Ngày chi mà lưu thành chuỗi `"31/1/2026"` thì máy không trả lời được câu này. `LocalDate` thì có:
+
+```java run
+void main() {
+    LocalDate paid = LocalDate.of(2026, 1, 31);
+    IO.println(paid.plusMonths(1));
+    IO.println(YearMonth.from(paid).equals(YearMonth.parse("2026-01")));
+    DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    IO.println(paid.format(format));
+    IO.println(LocalDate.parse("2026-12-27").isAfter(paid));
+}
+```
+
+```output
+2026-02-28
+true
+31/01/2026
+true
+```
+
+Nó biết tháng 2 năm 2026 chỉ có 28 ngày. `YearMonth` là một tháng của một năm, hợp để lọc báo cáo tháng. In ra theo kiểu Việt Nam thì đưa mẫu `dd/MM/yyyy`, nhớ `MM` viết hoa là tháng, `mm` viết thường là phút. `LocalDate.parse` đọc dạng năm-tháng-ngày, gặp ngày không có thật như `2026-02-30` thì ném `DateTimeParseException`.
+
+Hẹn trả tiền sau một tuần, viết thế này thì hẹn vẫn nằm yên:
 
 ```java run
 void main() {
@@ -130,19 +120,28 @@ void main() {
 2027-01-03
 ```
 
-**Chia mà không nói cách làm tròn.**
+Các kiểu ngày giờ và `BigDecimal` giống `String`, không bao giờ tự đổi. `plusDays` trả ra một ngày mới, bạn phải nhận lấy nó.
 
-```java fails
+## Cùng một lúc, hai ngày khác nhau
+
+Một đơn hàng tạo lúc 1 giờ 30 sáng ngày 27 ở Sài Gòn. Ở London lúc đó vẫn là ngày 26. Muốn ghi lại lúc việc xảy ra mà ở đâu đọc cũng ra một thời điểm, dùng `Instant`:
+
+```java run
 void main() {
-    IO.println(new BigDecimal("100000").divide(new BigDecimal("3")));
+    Instant createdAt = Instant.parse("2026-12-26T18:30:00Z");
+    IO.println(createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate());
+    IO.println(createdAt.atZone(ZoneId.of("Europe/London")).toLocalDate());
 }
 ```
 
 ```output
-java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+2026-12-27
+2026-12-26
 ```
 
-100.000 chia 3 dài vô tận, nên không có kết quả chính xác để trả về. Hãy ghi rõ số chữ số lẻ và cách làm tròn.
+`Instant` đếm thời gian từ đầu năm 1970 theo giờ UTC, giờ gốc của thế giới, và không mang múi giờ. Chữ `Z` trong chuỗi nghĩa là UTC, `T` ngăn ngày với giờ. Chọn nơi đang đứng bằng `atZone` thì mới ra ngày.
+
+Còn một kiểu nữa là `LocalDateTime`, có ngày có giờ mà không nói ở đâu. Nó hợp với lịch hẹn "9 giờ sáng", không hợp để ghi lúc tạo đơn.
 
 ## Tự làm
 

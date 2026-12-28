@@ -4,15 +4,13 @@ goal: Write short data types with records, and allow only a fixed list of choice
 minutes: 16
 ---
 
-Your class `Expense` only carries three values, yet it needs fields, a constructor and a method to read each field. Print the object directly and you get something odd like `Main$Expense@5e91993f`. The category is a string, so one place says "Food", another says "food", and the monthly total splits into two groups.
+The class `Expense` only has to carry three values, and still you write the fields, the constructor and a method to read each field. When all that is done you print one expense, and the screen says `Main$Expense@5e91993f`.
 
-## In plain words
+At the end of the month there is another surprise. The category is a string. Some days you typed "Food", other days "food", and your spending on meals is split into two groups.
 
-A **record** is a kind of class made for carrying data. You list the fields and Java writes the rest. It is like a printed receipt: read it as often as you like, but you cannot edit it. If it is wrong, you print another one.
+Java has a short way to write each of these properly.
 
-An **enum** is a type with a fixed list of values that you name. It is like a drop-down on a form: you pick one of the options and cannot type your own.
-
-## Try it
+## One line in place of a class
 
 ```java run
 enum Category {
@@ -39,18 +37,34 @@ true
 false
 ```
 
-From the single line `record Expense(…)`, Java writes all of this for you:
+`record Expense(String note, Category category, int amount)` is a class made for carrying data. You name the fields and Java writes the rest:
 
-- Three `private final` fields and a constructor that takes all three values.
-- Three methods for reading: `note()`, `category()`, `amount()`. They are named after the fields, without `get`.
-- `toString()`, the method called when you print an object, which gives a readable line.
-- `equals()`, which compares field by field. Two separate objects with the same contents are `equals`, while `==` is still `false`.
+- three `private final` fields and a constructor that takes all three values;
+- three methods for reading, `note()`, `category()` and `amount()`, named after the fields without `get`;
+- `toString()`, the method called when you print an object, so the output is now readable;
+- `equals()`, which compares field by field.
 
-A `Category` can only be one of those three values (or `null`). Mistype it as `Category.FOD` and the code does not compile.
+The last two lines of the output show how `equals` differs from `==`. The two coffees have the same contents, so `equals` gives `true`. They are still two objects, so `==` gives `false`.
 
-## Inside the machine
+## Wrong price, new slip
 
-The fields of a record are `final`, so they cannot be assigned again once the record exists. For a different amount, you create a new record. Step through: `#1` stays as it was, `#2` is the corrected one. Calling `note()` jumps to the `record` line, because Java wrote that method for you from it.
+The coffee was 35,000 and you typed 53,000. Try to correct it:
+
+```java fails
+record Expense(String note, int amount) {
+}
+
+void main() {
+    Expense coffee = new Expense("Coffee", 53000);
+    coffee.amount = 35000;
+}
+```
+
+```output
+error: cannot assign a value to final variable amount
+```
+
+The fields of a record are `final`, so once it exists they are settled. (With the record in its own file, the message is `amount has private access in Expense`.) It is like a printed receipt: if it is wrong, you print another one. Step through to see `#1` stay as it was while `#2` is the correct one. Calling `note()` jumps to the `record` line, because Java wrote that method from it.
 
 ```java trace
 record Expense(String note, int amount) {
@@ -69,11 +83,15 @@ void main() {
 35000
 ```
 
-In return, you can pass this record to any method without worrying, because nobody can change it: the number cannot be reassigned, and a `String` never changes. An array field would be different, since its slots can still be changed. The "Lan's wallet lost money" bug from the lesson on references cannot happen here.
+That is a little more work. In return you can hand this expense to any method without worrying that it gets changed behind your back, as Lan's wallet did in the lesson on references. The one gap is an array field, whose slots can still be reassigned.
 
-In an enum, each value is **one single object**, created once when the enum is first used. Every `Category.FOOD` in your code leads to that same object, so comparing enums with `==` is correct.
+For something that changes many times under its own rules, like the wallet with `withdraw`, keep writing an ordinary class.
 
-Because they are objects, enum values can carry data, and they work with `switch`:
+## Categories from a fixed list
+
+An `enum` is a type with a fixed list of values that you name, like a drop-down on a form. A `Category` variable can only be one of those three values, or `null`. Mistype it as `Category.FOD` and the code does not compile, so "food" can no longer sneak in next to "Food".
+
+Each value of an enum is one single object, created once when the enum is first used. That makes `==` the right way to compare enums. And being objects, they can carry data, such as a label to print:
 
 ```java run
 enum Category {
@@ -107,13 +125,9 @@ Getting around: 800000
 Books: 500000
 ```
 
-- `FOOD("Food")` calls the enum's constructor with that label. The list of values ends with a semicolon when more code follows.
-- `Category.values()` returns an array of all values, in the order you wrote them. The loop `for (Category category : …)` takes the slots of the array one after another.
-- This `switch` needs no `default`, because the compiler knows the full list.
+`FOOD("Food")` calls the enum's constructor with that label. The last value is followed by `;` because more code comes after it. `Category.values()` returns an array of all the values, in the order you wrote them.
 
-## Common mistakes
-
-**Adding a value and forgetting one place.** You add the category `GIFT` but not its limit:
+The `switch` in `monthlyLimit` works without a `default`, because the compiler knows there are only three values. That pays off on the day you add a category for gifts:
 
 ```java fails
 enum Category {
@@ -137,25 +151,7 @@ void main() {
 error: the switch expression does not cover all possible input values
 ```
 
-This error is useful: it points at the exact place that needs another line. Had you written `default -> 0`, the code would compile and gifts would quietly get a limit of 0. With an enum, leave out `default` whenever you can list every value.
-
-**Assigning to a record's field.**
-
-```java fails
-record Expense(String note, int amount) {
-}
-
-void main() {
-    Expense coffee = new Expense("Coffee", 53000);
-    coffee.amount = 35000;
-}
-```
-
-```output
-error: cannot assign a value to final variable amount
-```
-
-When the record sits in its own file, the message is `amount has private access in Expense`. The fix is the same: create a new record. For something that changes many times under its own rules, like the wallet with `withdraw`, write an ordinary class.
+It points straight at the method that needs one more line. Had you written `default -> 0` to be on the safe side, the code would compile and gifts would quietly get a limit of 0. When you can list every value, leave out `default`.
 
 ## Your turn
 

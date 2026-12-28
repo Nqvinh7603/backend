@@ -4,17 +4,13 @@ goal: Tell what belongs to the class from what belongs to each object, and lock 
 minutes: 14
 ---
 
-Your food stall numbers its orders 1, 2, 3. You add a field `count` to the class `Order` and add 1 whenever an order is created. Every order ends up as number 1, because each new object has its own `count` that starts at 0.
+Your food stall wants its orders to number themselves: order 1, order 2, order 3. It sounds like one field `count` in the class `Order`, plus 1 for every order you create. You run it and every order is number 1. Each new object has a `count` of its own that starts again at 0.
 
-## In plain words
+The counter has to live somewhere all orders can see.
 
-**`static`** means "belongs to the class, not to any one object". A `static` field exists as **a single copy** that all objects look at.
+## Notebooks and the board
 
-Picture a classroom: every pupil has a notebook, and the whole class shares one board. An ordinary field is the notebook. A `static` field is the board: whatever anyone writes on it, everyone sees.
-
-**`final`** means "assigned only once". After that it cannot be assigned again.
-
-## Try it
+In a classroom every pupil has a notebook, while the board is shared. The fields you have written so far are notebooks. Put `static` in front and the field becomes the board:
 
 ```java run
 class Order {
@@ -46,16 +42,7 @@ Order 2: 95000
 Orders created: 2
 ```
 
-- `static int count`: a single copy, so each new order counts on from the one before.
-- `Order.count`: reached through the **class name**, because it belongs to no particular order.
-- `final int number`: set in the constructor, then never changed.
-- `static final int SHIP_FEE`: a **constant**, written in capitals. If the delivery fee changes, you edit this one line.
-
-Methods can be `static` too. You have used one already: `Integer.parseInt("20")` is called on the class name `Integer`, without any `new`.
-
-## Inside the machine
-
-After two orders, memory looks like this:
+`static int count` exists once and belongs to the class `Order`, so each order counts on from the one before. That is also why we reach it through the class name, `Order.count`. After two orders, memory looks like this:
 
 ```text
 class Order    SHIP_FEE = 15000    count = 2      (one copy)
@@ -64,34 +51,11 @@ object #1      number = 1          total = 65000
 object #2      number = 2          total = 95000
 ```
 
-A `static` field is there from the first time the class is used, before any object is needed. An ordinary field appears only when `new` creates an object, one per object.
+The other fields say `final`, which means they can be assigned only once. `number` is set in the constructor and stays, since nobody renumbers a printed order. `SHIP_FEE` is both `static` and `final`: one shared number that never changes. That is called a constant, and its name is written in capitals. If delivery goes up to 18,000 tomorrow, you edit one line.
 
-This explains why older code says `public static void main(String[] args)`. When a program starts, there are no objects at all. Before Java 25, `main` had to be `static` so that it could be called right away through the class name. Since Java 25, when `void main()` is not `static`, Java creates an object for you and calls `main` on it.
+## A static method does not know which order
 
-And what does `final` lock? It locks the **variable**, not the object it leads to. Step through: `wallet` leads to `#1` from start to finish, yet the inside of `#1` still changes.
-
-```java trace
-class Wallet {
-    int balance;
-}
-
-void main() {
-    final Wallet wallet = new Wallet();
-    wallet.balance = 100;
-    wallet.balance = 70;
-    IO.println(wallet.balance);
-}
-```
-
-```output
-70
-```
-
-Remember the note with an address from the lesson on references: `final` stops you writing a different address on the note, but the house can still be repainted. For an object that never changes, the fields **inside** it must be `final` as well.
-
-## Common mistakes
-
-**A `static` method that uses an object's field.**
+Methods can be `static` as well, and you have already used one: `Integer.parseInt("20")` is called on the class name, without any `new`. Writing your own, it is easy to trip here:
 
 ```java fails
 class Order {
@@ -111,9 +75,9 @@ void main() {
 error: non-static variable total cannot be referenced from a static context
 ```
 
-`Order.printTotal()` is called on the class name, so there is no `this` inside the method. Java cannot tell whose `total` you mean. If a method needs one object's data, remove the word `static`.
+In `Order.printTotal()` there is a class name in front of the dot and no object, so inside the method there is no `this` either. Java has to ask: whose `total`? This method needs the data of one particular order, so take the word `static` off the method and call `first.printTotal()`.
 
-**Making the field `static` to silence that error.** It compiles, and then goes wrong in a way that is harder to see:
+Some people go the other way and make the field `static` to silence the error. It does compile, but look what happens to the customer names:
 
 ```java run
 class Order {
@@ -135,7 +99,34 @@ void main() {
 Minh, Minh
 ```
 
-The second order's customer overwrote the first one's, because there is only one copy. Before you write `static`, ask: does each object have its own value, or do they all share one?
+Lan's order has turned into Minh's. There is one board, and Minh's name was written last. Nothing warns you about this, so before typing `static`, ask whether each object needs its own value or they all share one.
+
+## That long main line in older code
+
+Open code from a few years ago and you will see `public static void main(String[] args)`. Now you can read the `static` in it. When a program has just started there are no objects at all, so before Java 25 `main` had to be `static` to be callable through the class name. Since Java 25, when `void main()` is not `static`, Java creates an object for you and calls `main` on it.
+
+## How much final locks
+
+The variable `wallet` below is `final`, and still the money in it changes. Step through:
+
+```java trace
+class Wallet {
+    int balance;
+}
+
+void main() {
+    final Wallet wallet = new Wallet();
+    wallet.balance = 100;
+    wallet.balance = 70;
+    IO.println(wallet.balance);
+}
+```
+
+```output
+70
+```
+
+`wallet` leads to `#1` from start to finish. Remember the note with an address from the lesson on references: `final` forbids writing a different address on the note, but anyone who gets to the house can repaint it. For an object that never changes, the fields inside it must be `final` as well.
 
 ## Your turn
 

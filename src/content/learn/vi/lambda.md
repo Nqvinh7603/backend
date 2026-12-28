@@ -4,15 +4,11 @@ goal: Đưa một đoạn hành vi cho hàm khác dùng, như đưa một con s�
 minutes: 16
 ---
 
-Bạn có hàm lọc các khoản trên 50.000 đồng. Rồi cần lọc khoản ăn uống, rồi khoản có ghi chú rỗng. Ba hàm giống nhau từng dòng, chỉ khác điều kiện trong `if`.
+Trong code của Sổ chi tiêu có ba hàm nằm cạnh nhau: một hàm lọc khoản trên 50.000 đồng, một hàm lọc khoản ăn uống, một hàm lọc khoản chưa ghi chú. Lấy tay che dòng `if` đi thì không phân biệt nổi hàm nào với hàm nào.
 
-## Nói dễ hiểu
+Số tiền hay tên nhóm thì đưa vào qua tham số được. Phần khác nhau ở đây là cả một điều kiện, và Java cũng cho đưa nó vào như vậy.
 
-**Lambda** là một đoạn hành vi viết gọn, cất được vào biến và đưa được cho hàm khác, như một giá trị. Bạn đưa cho hàm lọc một "cách chọn", hàm lọc tự áp dụng cách đó cho từng phần tử.
-
-Giống như bạn đưa người đi chợ tờ giấy ghi "chọn quả nào cuống còn xanh". Lúc viết tờ giấy, chưa có quả nào được chọn. Người đi chợ cầm từng quả lên và làm theo tờ giấy.
-
-## Viết thử
+## Đưa cho hàm lọc một cách chọn
 
 ```java run
 record Expense(String category, String note, int amount) {}
@@ -48,25 +44,33 @@ void main() {
 Lẩu
 ```
 
-Đọc `e -> e.amount() > 50000` là "nhận `e`, trả về kết quả của `e.amount() > 50000`". Bên trái mũi tên là tham số, bên phải là việc cần làm. Chỉ có một biểu thức thì không cần `return`. Nhiều tham số thì đặt trong ngoặc: `(a, b) -> …`.
+Hàm `filter` không biết mình đang lọc gì. Nó nhận thêm `rule`, rồi với mỗi khoản thì hỏi `rule.test(expense)`. Còn điều kiện nằm ở nơi gọi, viết là `e -> e.amount() > 50000`. Đọc thành lời: nhận `e`, trả về kết quả của `e.amount() > 50000`. Đoạn viết gọn đó gọi là lambda.
 
-Java có sẵn các kiểu để chứa lambda:
+Nó giống tờ giấy bạn đưa người đi chợ hộ, ghi "chọn quả nào cuống còn xanh". Viết xong tờ giấy thì chưa quả nào được chọn cả. Người đi chợ cầm từng quả lên rồi mới làm theo.
 
-| Kiểu | Nhận gì, trả gì | Hàm để gọi |
-| --- | --- | --- |
-| `Predicate<T>` | Nhận `T`, trả `boolean` | `test` |
-| `Function<T, R>` | Nhận `T`, trả `R` | `apply` |
-| `Comparator<T>` | Nhận hai `T`, trả số âm nếu cái thứ nhất đứng trước, số dương nếu nó đứng sau, 0 nếu ngang nhau | `compare` |
+Bên phải mũi tên chỉ có một biểu thức thì không cần `return`. Đã mở ngoặc nhọn thì khác, bên trong là các câu lệnh như thân hàm bình thường, và quên `return` là gặp ngay:
 
-`Expense::amount` gọi là **tham chiếu hàm** (method reference), viết gọn của `e -> e.amount()`. `Comparator.comparing(Expense::amount)` tạo ra cách so theo số tiền, từ nhỏ tới lớn. `.reversed()` đảo lại. `all.sort(…)` xếp lại chính list `all` theo cách so đó.
+```java fails
+void main() {
+    Predicate<Integer> isBig = amount -> { amount > 50000; };
+}
+```
 
-## Bên trong máy
+```output
+error: not a statement
+```
 
-Lambda không phải một thứ hoàn toàn mới. `Predicate` là một interface có đúng một hàm trừu tượng (hàm chưa có thân), gọi là **functional interface**. Hàm đã có sẵn thân trong interface, như `reversed` của `Comparator`, không tính. Bạn viết lambda thì Java đưa cho bạn một object thực hiện interface đó, và phần bên phải mũi tên là thân hàm.
+Sửa thành `{ return amount > 50000; }`, hoặc bỏ luôn cặp ngoặc cho gọn.
 
-Vì chỉ có một hàm cần viết, trình biên dịch biết lambda của bạn là thân của hàm nào, và biết luôn kiểu của `e`.
+Lambda cần một kiểu để cất vào biến, và Java có sẵn vài kiểu. `Predicate<T>` nhận một `T`, trả ra đúng hoặc sai, gọi bằng `test`. `Function<T, R>` nhận `T`, trả ra một thứ kiểu `R`, gọi bằng `apply`. `Comparator<T>` thì so hai `T`: ra số âm nếu cái thứ nhất đứng trước, số dương nếu đứng sau, 0 nếu ngang nhau.
 
-Dưới đây là một interface tự viết. Bấm từng dòng và để ý dòng tạo `isBig`: thân lambda chưa chạy. Nó chỉ chạy khi có ai gọi `rule.test(…)`.
+Hai dòng cuối của ví dụ dùng `Comparator`. `Expense::amount` là cách viết còn gọn hơn của `e -> e.amount()`, tên là tham chiếu hàm (method reference). `Comparator.comparing(Expense::amount)` so theo số tiền từ nhỏ tới lớn, `.reversed()` đảo lại. Để ý `all.sort(…)` xếp lại chính danh sách `all`, không tạo ra danh sách mới.
+
+## Tờ giấy đó là một object
+
+Java không thêm một loại giá trị mới cho lambda. `Predicate` là interface, giống `Discount` bạn từng viết, và chỉ có đúng một hàm chưa có thân. Khi bạn viết lambda, Java đưa cho bạn một object thực hiện interface đó, thân hàm chính là phần bên phải mũi tên. Interface chỉ thiếu một thân hàm như vậy gọi là functional interface. Các hàm có thân sẵn, như `reversed` của `Comparator`, thì không tính.
+
+Tự viết một cái để xem. Bấm từng dòng và để ý dòng tạo `isBig`: thân lambda chưa chạy, phải tới lúc `rule.test(…)` được gọi.
 
 ```java trace
 interface Rule {
@@ -95,11 +99,9 @@ void main() {
 1
 ```
 
-Lambda dùng được cả `limit`, một biến nằm ngoài nó. Lúc tạo lambda, Java **chép giá trị** của `limit` vào object lambda.
+## Biến đã đưa cho lambda thì đừng gán lại
 
-## Chỗ hay sai
-
-**Sửa biến mà lambda đang dùng.**
+Trong ví dụ trên, lambda dùng cả `limit`, một biến nằm ngoài nó. Lúc lambda được tạo, Java chép giá trị của `limit` vào object lambda. Giờ thử đổi `limit` sau đó:
 
 ```java fails
 void main() {
@@ -114,21 +116,7 @@ void main() {
 error: local variables referenced from a lambda expression must be final or effectively final
 ```
 
-Lambda giữ một bản chép. Nếu `limit` đổi, bản chép và biến gốc sẽ lệch nhau, đọc code không biết số nào đúng. Java cấm luôn. Biến phải là `final`, hoặc **effectively final**: không ghi `final` nhưng chỉ được gán một lần. Cần giá trị khác thì tạo biến mới.
-
-**Có ngoặc nhọn mà quên `return`.**
-
-```java fails
-void main() {
-    Predicate<Integer> isBig = amount -> { amount > 50000; };
-}
-```
-
-```output
-error: not a statement
-```
-
-Có `{ }` thì bên trong là các câu lệnh như thân hàm bình thường. Viết `{ return amount > 50000; }`, hoặc bỏ cặp ngoặc nhọn.
+Nếu Java cho phép thì `limit` là 100.000 mà bản chép vẫn là 50.000, người đọc code không biết số nào mới tính. Vì vậy nó cấm hẳn. Biến mà lambda dùng phải là `final`, hoặc không ghi `final` nhưng chỉ được gán đúng một lần, tiếng Anh gọi là effectively final. Cần mức khác thì tạo biến khác.
 
 ## Tự làm
 

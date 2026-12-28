@@ -4,15 +4,9 @@ goal: Keep a sequence that grows by itself, and know what is fast and what is sl
 minutes: 16
 ---
 
-An array makes you fix the number of slots when you create it. Nobody knows how many expenses this month will bring. Create 100 slots and expense number 101 has nowhere to go.
+An array makes you fix the number of slots up front. But who knows on the first of the month how many times they will spend money? With 100 slots, expense number 101 has nowhere to go. With 10,000 most of them sit empty, and you still have to remember which slot you had got to.
 
-## In plain words
-
-A **list** keeps elements in order and gets longer as you add to it. `List` is an interface: it says what a list can do. **`ArrayList`** is a class that does the work, and it is the one used most.
-
-Picture a bookshelf. While there is an empty slot, you put the next book there. When it is full, you buy a bigger shelf and move every book over. `ArrayList` does exactly that with the array inside it.
-
-## Try it
+## A list that grows
 
 ```java run
 record Expense(String note, int amount) {}
@@ -39,27 +33,68 @@ Pho: 45000
 Coffee: 29000
 ```
 
-| Code | Meaning |
-| --- | --- |
-| `List<Expense>` | A list that holds only `Expense`. Anything else does not compile. |
-| `new ArrayList<>()` | Creates an empty list. The `<>` stays empty because Java takes the type from the left side. |
-| `add(x)` | Add at the end |
-| `get(i)` | Read the element at position `i`, counting from 0 like an array |
-| `remove(i)` | Take out the element at position `i`; the ones after it move up |
-| `size()` | How many elements there are now |
+`expenses` is a `List`. It gets longer every time you `add` something. `get(0)` reads the first element, counting from 0 like an array. `remove(1)` takes out the parking fee at position 1, and the coffee behind it moves up into its place. `size()` says how many elements there are now.
 
-A list holds only objects, so a list of numbers is written `List<Integer>`. An `Integer` is an object wrapped around an `int`. Java wraps and unwraps it for you.
+The `Expense` in `List<Expense>` means this list holds only expenses, and putting in anything else does not compile. On the right the `<>` stays empty because Java takes the type from the left side.
 
-`List` and `ArrayList` live in the package `java.util`. A file that starts straight from `void main()` gets the basic packages imported automatically, so the lessons leave this out. In a file with a `public class` around the code, you write these at the top yourself:
+`List` is an interface, so it only names what a list can do. The class that does the work is `ArrayList`. A few other classes are `List`s too, but `ArrayList` is the one used most, and a good default until you have a reason to pick another.
+
+A list holds only objects, so a list of numbers is written `List<Integer>`. An `Integer` is an object wrapped around an `int`, and Java wraps and unwraps it for you.
+
+Both names live in the package `java.util`. A file that starts straight from `void main()` has it imported automatically, which is why you do not see it here. In a project, with a `public class` around the code, you write this at the top of the file:
 
 ```java
 import java.util.ArrayList;
 import java.util.List;
 ```
 
-## Inside the machine
+## A list set in stone
 
-An array cannot grow. So how does `ArrayList` do it? Here is a miniature version that starts with 2 slots. Watch the third `add`: `slots` switches to an array with a different `#`.
+When you know all the elements beforehand, `List.of(…)` is much quicker to write. The list it makes cannot be changed, though:
+
+```java fails
+void main() {
+    List<String> categories = List.of("food", "transport");
+    categories.add("fun");
+}
+```
+
+```output
+java.lang.UnsupportedOperationException
+```
+
+The code compiles, because `List` does promise an `add` method. The refusal comes at run time. If you need to add or remove, copy it into a new list: `new ArrayList<>(List.of("food", "transport"))`.
+
+## Removing while reading
+
+One expense in the tracker has an empty name. You loop over the list and remove it when you see it, which sounds reasonable:
+
+```java fails
+void main() {
+    List<String> notes = new ArrayList<>();
+    notes.add("Pho");
+    notes.add("");
+    notes.add("Petrol");
+    notes.add("Books");
+    for (String note : notes) {
+        if (note.equals("")) {
+            notes.remove(note);
+        }
+    }
+}
+```
+
+```output
+java.util.ConcurrentModificationException
+```
+
+The `for` loop remembers where it is reading and how many times the list has been added to or removed from. You take one element out, the ones behind it move up, and the reading position is no longer right. When it fetches the next element, it sees a different count and throws.
+
+It does not notice every time, so do not count on this message to find the mistake. The safe way is to create a new list and `add` each element you want to keep.
+
+## Still an array inside
+
+Arrays cannot grow, so how does `ArrayList` manage? The way you would with a full bookshelf: buy a bigger one and move all the books over. Here is a miniature version that starts with 2 slots. Watch the third `add`, where `slots` switches to an array with a different `#`.
 
 ```java trace
 class NumberBag {
@@ -92,51 +127,9 @@ void main() {
 3 expenses, 4 slots
 ```
 
-The `ArrayList` in JDK 25 also copies into a bigger array when it runs out of room, about half as big again each time. From that you can work out what is fast and what is slow:
+The `ArrayList` in JDK 25 does the same, except that it grows by about half each time it runs out of room.
 
-- **`get(i)` is fast, however long the list is.** The slots sit side by side and have the same width. Start address plus `i` times the width gives the place to read.
-- **`add(x)` at the end is usually fast.** It writes into the next empty slot. Only now and then is the whole array copied.
-- **`add(0, x)` at the front is slow.** Every element has to shift one slot to the right to make room. With 100,000 elements, that is 100,000 shifts.
-
-## Common mistakes
-
-**Removing elements while looping over the list.**
-
-```java fails
-void main() {
-    List<String> notes = new ArrayList<>();
-    notes.add("Pho");
-    notes.add("");
-    notes.add("Petrol");
-    notes.add("Books");
-    for (String note : notes) {
-        if (note.equals("")) {
-            notes.remove(note);
-        }
-    }
-}
-```
-
-```output
-java.util.ConcurrentModificationException
-```
-
-`remove(note)` takes out the element equal to `note`. The `for`, meanwhile, keeps its reading position and remembers how many times the list has been added to or removed from. You remove one, the rest move up, and the position is no longer right. When it fetches the next element, it sees a different count and throws. Do not rely on this to find the mistake, because in some cases it goes unnoticed. The fix: create a new list and `add` the elements you want to keep.
-
-**Adding to a list that cannot change.** `List.of(…)` is a quick way to make a fixed list:
-
-```java fails
-void main() {
-    List<String> categories = List.of("food", "transport");
-    categories.add("fun");
-}
-```
-
-```output
-java.lang.UnsupportedOperationException
-```
-
-If you need to change it, copy it into a new list: `new ArrayList<>(List.of("food", "transport"))`.
+Once you know there is an array inside, you can guess what is fast. `get(i)` always is: the slots sit side by side and have the same width, so multiplying `i` by that width gives the place to read. `add(x)` at the end is usually fast too, with an occasional copy of the whole array. But `add(0, x)`, at the front, has to shift every element one slot to the right. In a list of 100,000 expenses, that is 100,000 moves for one new entry.
 
 ## Your turn
 

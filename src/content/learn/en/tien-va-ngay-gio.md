@@ -4,22 +4,9 @@ goal: Work out money without losing a đồng, and pick the right type for a dat
 minutes: 17
 ---
 
-The lesson on variables told you not to use `double` for money. So how do you work out a 1.5% fee? And if you store a date as the string `"31/1/2026"`, how do you find out what comes a month later? Java has types for both.
+The bank charges a 1.5% card fee on 1,234,567 đồng. The lesson on variables told you not to use `double` for money, and a `long` cannot hold 1.5. This calls for another type.
 
-## In plain words
-
-**Money.** Vietnamese prices go down to one đồng and no further, so a `long` that counts đồng is a good choice: exact, fast and compact. When there are real fractions, such as interest rates or dollars, use **`BigDecimal`**, an exact decimal number.
-
-**Dates and times.** Each question has its own type:
-
-| Type | The question it answers | Example |
-| --- | --- | --- |
-| `LocalDate` | Which day on the calendar? | Date of an expense, a birthday |
-| `YearMonth` | Which month of which year? | A monthly report |
-| `LocalDateTime` | What do the calendar and the clock on the wall say? | An appointment at 9 a.m. |
-| `Instant` | Which moment, the same for the whole world? | When an order was created |
-
-## Try it
+## Working out 1.5%
 
 ```java run
 void main() {
@@ -29,36 +16,34 @@ void main() {
             .multiply(percent)
             .divide(new BigDecimal("100"), 0, RoundingMode.HALF_UP);
     IO.println("Fee: " + fee);
-
-    LocalDate paid = LocalDate.of(2026, 1, 31);
-    IO.println(paid.plusMonths(1));
-    IO.println(YearMonth.from(paid).equals(YearMonth.parse("2026-01")));
-    DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    IO.println(paid.format(format));
-    IO.println(LocalDate.parse("2026-12-27").isAfter(paid));
 }
 ```
 
 ```output
 Fee: 18519
-2026-02-28
-true
-31/01/2026
-true
 ```
 
-- A `BigDecimal` is an object, so `+ - * /` do not work on it. You call `add`, `subtract`, `multiply` and `divide`.
-- `divide(divisor, 0, RoundingMode.HALF_UP)` keeps 0 decimal places and rounds up from one half. The exact fee is 18518.505, which becomes 18519.
-- `LocalDate.of(2026, 1, 31)` creates a date. The date and time types do not use `new`.
-- `YearMonth.from(paid)` takes the month and year out of a date.
-- `plusMonths(1)` knows that February 2026 has only 28 days.
-- `LocalDate.parse` reads `year-month-day`. A day that does not exist, such as `2026-02-30`, makes it throw `DateTimeParseException`.
-- `isAfter(paid)` asks whether this date comes after `paid`.
-- A `DateTimeFormatter` holds the pattern for printing a date. In `dd/MM/yyyy`, capital `MM` is the month. Lowercase `mm` is minutes.
+`BigDecimal` is an exact decimal number. It is an object, so `+ - * /` do not work on it and you call `add`, `subtract`, `multiply` and `divide`. The exact fee is 18518.505. The last two arguments of `divide` say to keep 0 decimal places and round up from one half, which gives 18519.
 
-## Inside the machine
+Leave those two out and it works on some days and not on others:
 
-A `double` stores a number in bits, and 0.1 written in bits never ends. The machine can only keep the nearest number. `BigDecimal` can show you the number that is really stored:
+```java fails
+void main() {
+    IO.println(new BigDecimal("100000").divide(new BigDecimal("3")));
+}
+```
+
+```output
+java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+```
+
+100,000 divided by 3 never ends, so there is no exact result to return, and Java refuses. When you divide, always say how to round.
+
+The total itself is fine as a `long`, because Vietnamese money has no fractions. Bring in `BigDecimal` for interest rates, percentages or dollars.
+
+## Why "1.5" is in quotes
+
+This is what `double` hides from you:
 
 ```java run
 void main() {
@@ -74,28 +59,9 @@ void main() {
 0.3
 ```
 
-`BigDecimal` avoids this because it keeps two whole numbers: the digits, and the **scale**, which is how many digits come after the decimal point. `0.1` is the number 1 with scale 1. Whole numbers can always be written exactly in bits. The second line went through a `double`, so it was already off. So when there are decimals, always create a `BigDecimal` from a **string**. Creating one from a `long`, like `new BigDecimal(total)` above, is still exact.
+A `double` stores a number in bits, and 0.1 written in bits never ends, just like 1/3 in decimals. The machine keeps the nearest number. On the second line 0.1 passes through a `double` on its way into the `BigDecimal`, so it was off before it got there. Creating one from a string avoids that, because a `BigDecimal` keeps two whole numbers: the digits, and how many of them come after the decimal point, called the scale. Creating one from a `long`, like `new BigDecimal(total)`, is exact as well.
 
-An `Instant` counts time from one shared starting point, the beginning of 1970 in UTC (the world's reference time). It carries no time zone. You only get a date once you choose where you are standing, with `atZone`. In the string below, `T` separates the date from the time and `Z` means UTC:
-
-```java run
-void main() {
-    Instant createdAt = Instant.parse("2026-12-26T18:30:00Z");
-    IO.println(createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate());
-    IO.println(createdAt.atZone(ZoneId.of("Europe/London")).toLocalDate());
-}
-```
-
-```output
-2026-12-27
-2026-12-26
-```
-
-One moment, two places, two different dates. For "when did this happen", store an `Instant`. A `LocalDateTime` does not say which time zone it means, so people in two countries read two different moments from it.
-
-## Common mistakes
-
-**Comparing `BigDecimal` with `equals`.**
+The scale makes `equals` a little surprising:
 
 ```java run
 void main() {
@@ -111,9 +77,33 @@ false
 true
 ```
 
-`equals` compares the scale as well, and here the scales are 1 and 2. To ask "is it the same value?", use `compareTo`: 0 means equal, negative means smaller, positive means larger.
+2.5 has scale 1 and 2.50 has scale 2, so `equals` says they differ. To ask about the value, use `compareTo`: 0 means equal, negative means smaller, positive means larger.
 
-**Ignoring the result.** `BigDecimal` and the date types never change themselves, just like `String`:
+## One month after 31 January
+
+If a date is stored as the string `"31/1/2026"`, the computer cannot answer that. A `LocalDate` can:
+
+```java run
+void main() {
+    LocalDate paid = LocalDate.of(2026, 1, 31);
+    IO.println(paid.plusMonths(1));
+    IO.println(YearMonth.from(paid).equals(YearMonth.parse("2026-01")));
+    DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    IO.println(paid.format(format));
+    IO.println(LocalDate.parse("2026-12-27").isAfter(paid));
+}
+```
+
+```output
+2026-02-28
+true
+31/01/2026
+true
+```
+
+It knows that February 2026 has only 28 days. A `YearMonth` is one month of one year, which is what you filter a monthly report by. To print a date the Vietnamese way, pass the pattern `dd/MM/yyyy`; capital `MM` is the month, lowercase `mm` is minutes. `LocalDate.parse` reads year-month-day, and a day that does not exist, such as `2026-02-30`, makes it throw `DateTimeParseException`.
+
+Now push a payment back by a week. Written like this, the due date does not move:
 
 ```java run
 void main() {
@@ -130,19 +120,28 @@ void main() {
 2027-01-03
 ```
 
-**Dividing without saying how to round.**
+The date types and `BigDecimal` are like `String` and never change themselves. `plusDays` returns a new date, and you have to keep it.
 
-```java fails
+## One moment, two dates
+
+An order is created at 1:30 a.m. on the 27th in Ho Chi Minh City. In London it is still the 26th. To record when something happened so that everyone everywhere reads the same moment, use an `Instant`:
+
+```java run
 void main() {
-    IO.println(new BigDecimal("100000").divide(new BigDecimal("3")));
+    Instant createdAt = Instant.parse("2026-12-26T18:30:00Z");
+    IO.println(createdAt.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate());
+    IO.println(createdAt.atZone(ZoneId.of("Europe/London")).toLocalDate());
 }
 ```
 
 ```output
-java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+2026-12-27
+2026-12-26
 ```
 
-100,000 divided by 3 never ends, so there is no exact result to return. State the number of decimal places and the rounding.
+An `Instant` counts time from the beginning of 1970 in UTC, the world's reference time, and carries no time zone. The `Z` in the string means UTC, and the `T` separates the date from the time. You only get a date once you choose where you are standing, with `atZone`.
+
+There is one more type, `LocalDateTime`, with a date and a time but no word about where. It suits an appointment at "9 in the morning". It does not suit the moment an order was created.
 
 ## Your turn
 

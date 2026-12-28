@@ -4,17 +4,11 @@ goal: Create objects that are complete from the start, and know who "this" is.
 minutes: 12
 ---
 
-In the last lesson, one forgotten `note` put `null: 35000 đồng` on the screen. Each expense takes a few lines to fill in, and nobody tells you when you miss one. You want the computer to refuse an expense that is missing data.
+One line in the tracker says `null: 35000 đồng`. Somebody created an expense, forgot to set `note`, and nothing reminded them. With 40 expenses a month and two or three lines to fill in for each, it will happen again.
 
-## In plain words
+It would be better if an incomplete expense could not be created at all. Libraries work that way: until you give your name and year of birth, the librarian prints nothing, so a card with a blank name never exists.
 
-A **constructor** is the code that runs as soon as `new` creates an object, to fill in its first values. Whatever the constructor asks for, anyone who writes `new` has to supply.
-
-It works like getting a library card: the librarian asks for your name and year of birth before printing it. No details, no card, so a card with a blank name never exists.
-
-`this` means "this very object": the one the code is working on right now.
-
-## Try it
+## No details, no object
 
 ```java run
 class Expense {
@@ -40,46 +34,11 @@ Coffee: 35000
 Java book: 120000
 ```
 
-- `Expense(String note, int amount)` is the constructor. It has exactly the name of the class and no return type, not even `void`.
-- `new Expense("Coffee", 35000)` puts two values into the two parameters, in that order.
-- `this.note = note`: on the left is the object's field `note`, on the right the parameter `note` that just came in.
+The part `Expense(String note, int amount) { … }` is a constructor. The computer runs it every time somebody writes `new Expense(…)`. It looks like a method, but its name must be the name of the class, and there is no return type in front, not even `void`.
 
-## Inside the machine
+The two values in the parentheses after `new` go into the two parameters, in that order. Then `this.note = note` takes the parameter `note` on the right and stores it in the object's field `note` on the left. `this` means "this very object", the slip being filled in.
 
-The single line `new Expense("Coffee", 35000)` does three things, in this order:
-
-1. Set aside memory for the object, with its fields at their starting values, `null` and 0.
-2. Run the constructor, with `this` being that new object.
-3. Hand the finished object to the variable on the left of `=`.
-
-Step through and watch object `#1`: it starts out empty, then its fields are filled one by one.
-
-```java trace
-class Expense {
-    String note;
-    int amount;
-
-    Expense(String note, int amount) {
-        this.note = note;
-        this.amount = amount;
-    }
-}
-
-void main() {
-    Expense coffee = new Expense("Coffee", 35000);
-    IO.println(coffee.note + ": " + coffee.amount);
-}
-```
-
-```output
-Coffee: 35000
-```
-
-So why did `new Expense()` work in the last lesson, when you had not written a constructor? If a class has none, Java adds an empty one with no parameters. As soon as you write your own, Java stops adding it.
-
-## Common mistakes
-
-**Still calling `new Expense()` the old way.**
+Each expense now fits on one line. If somebody still writes it the way we did last time:
 
 ```java fails
 class Expense {
@@ -103,9 +62,44 @@ required: String,int
 found:    no arguments
 ```
 
-`Main.Expense` is still your class `Expense`; `Main` comes from the file name `Main.java`. The last two lines hold the news: the constructor needs a string and a number, and you gave it nothing. This is exactly the refusal you wished for at the start.
+It is refused at compile time, which is what we wanted. The last two lines tell you enough: the constructor needs a string and a number, and you gave it nothing. `Main.Expense` is still your class `Expense`; the `Main` part comes from the file name `Main.java`.
 
-**Leaving out `this.`** The code compiles, but the object stays empty:
+Then why did `new Expense()` work in the last lesson? When a class has no constructor, Java adds an empty one without parameters. As soon as you write your own, Java stops adding it.
+
+## Three jobs in one line
+
+Step through and watch object `#1`. It appears empty, then its fields are filled one by one.
+
+```java trace
+class Expense {
+    String note;
+    int amount;
+
+    Expense(String note, int amount) {
+        this.note = note;
+        this.amount = amount;
+    }
+}
+
+void main() {
+    Expense coffee = new Expense("Coffee", 35000);
+    IO.println(coffee.note + ": " + coffee.amount);
+}
+```
+
+```output
+Coffee: 35000
+```
+
+For the single line `new Expense("Coffee", 35000)` the computer does this, in order:
+
+1. Set aside memory for the object, with its fields at their starting values, `null` and 0.
+2. Run the constructor, with `this` being that new object.
+3. Hand the finished object to the variable on the left of `=`.
+
+## Drop "this" and the slip stays blank
+
+The `this.` looks a bit redundant. Try leaving it out:
 
 ```java run
 class Expense {
@@ -128,9 +122,9 @@ void main() {
 null: 0
 ```
 
-Inside the constructor two things are called `note`: the parameter and the field. A plain `note` means the parameter. So `note = note` assigns the parameter to itself and nobody touches the field. Put `this.` on the left of `=` to name the field.
+No error, just an empty expense. Inside the constructor two things are called `note`, the parameter and the field. A plain `note` means the parameter, the nearer of the two. So `note = note` assigns the parameter to itself, and nobody touches the field.
 
-`describe()` in the last lesson did not need `this.` because only one thing in it was called `note`.
+`describe()` in the last lesson did not need `this.` because only one thing in it was called `note`. Constructor parameters are usually named after the fields they fill, to make them easy to read, so this is where you will type `this.` a lot.
 
 ## Your turn
 

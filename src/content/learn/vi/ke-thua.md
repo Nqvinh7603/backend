@@ -4,15 +4,13 @@ goal: Dùng lại code của một class bằng extends, và biết lúc nào kh
 minutes: 16
 ---
 
-Công ty có nhân viên văn phòng và nhân viên giao hàng. Cả hai có tên, lương cơ bản và phiếu lương giống nhau, chỉ khác là người giao hàng được cộng tiền theo chuyến. Viết hai class rời thì phần giống nhau bị chép hai lần, sửa một nơi dễ quên nơi kia.
+Công ty trả lương cho Lan ở văn phòng và Minh đi giao hàng. Cả hai có tên, có lương cơ bản, phiếu lương in cùng một mẫu. Khác duy nhất một chỗ là Minh được thêm 15.000 đồng mỗi chuyến.
 
-## Nói dễ hiểu
+Viết hai class rời thì phần giống nhau bị chép hai lần. Mai kế toán đổi mẫu phiếu lương, bạn sửa bên Lan và quên bên Minh.
 
-**Kế thừa** (inheritance) là viết một class dựa trên class có sẵn: nhận lại trường và hàm của nó, rồi thêm hoặc đổi vài thứ. Class có sẵn gọi là **class cha**, class mới gọi là **class con**.
+## Minh cũng là một nhân viên
 
-Chỉ dùng khi câu "con **là một** cha" đúng. Người giao hàng là một nhân viên, nên hợp. Giỏ hàng không phải là một món hàng, nên không hợp.
-
-## Viết thử
+Có thể viết `Shipper` dựa trên `Employee`, nhận lại hết những gì đã có rồi chỉ thêm phần khác:
 
 ```java run
 class Employee {
@@ -60,16 +58,15 @@ Lan: 8000000 đồng
 Minh: 6800000 đồng
 ```
 
-- `extends Employee`: `Shipper` có sẵn `name`, `baseSalary` và `payslip()`.
-- `super(name, baseSalary)`: gọi constructor của class cha để nó điền phần của nó.
-- `@Override`: hàm `salary()` này thay cho hàm cùng tên, cùng tham số của cha.
-- `super.salary()`: gọi bản của cha, rồi cộng thêm tiền chuyến.
+`extends Employee` cho `Shipper` sẵn `name`, `baseSalary` và `payslip()`. Cách này gọi là kế thừa (inheritance), `Employee` là class cha, `Shipper` là class con.
 
-Trường `private` của cha vẫn nằm trong object con, nhưng code của con không đụng trực tiếp được. Muốn mở cho class con thì có mức `protected`: class con và code cùng package dùng được.
+Constructor của con mở đầu bằng `super(name, baseSalary)`, tức là gọi constructor của cha để cha điền phần của cha. Hàm `salary()` trong `Shipper` thay cho bản cùng tên của cha, và bên trong nó `super.salary()` gọi lại bản cũ để lấy lương cơ bản, rồi cộng tiền chuyến.
 
-## Bên trong máy
+Nếu cha có trường `private` thì trường đó vẫn nằm trong object con, chỉ là code của con không đụng thẳng vào được. Muốn mở cho class con thì có mức `protected`, dùng được ở class con và ở code cùng package.
 
-`new Shipper(…)` tạo **một** object, chứa cả trường của cha lẫn trường của con. Hàm `payslip()` chỉ có trong `Employee`. Khi nó gọi `salary()`, bản nào chạy?
+## Phiếu lương gọi salary nào
+
+Hàm `payslip()` chỉ được viết ở `Employee`, và nó gọi `salary()`. Với Minh thì bản nào chạy? Bấm từng dòng và nhìn `this`:
 
 ```java trace
 class Employee {
@@ -103,15 +100,9 @@ void main() {
 Lương: 6800000
 ```
 
-Trong `payslip()`, `this` vẫn là object `Shipper`. Vì vậy máy chọn `salary()` của `Shipper`, dù dòng gọi nằm trong class cha và biến `minh` có kiểu `Employee`. Đây chính là dynamic dispatch ở bài Interface.
+`new Shipper()` tạo ra một object duy nhất, chứa cả trường của cha lẫn của con. Khi đi vào `payslip()`, `this` vẫn là object `Shipper` đó, nên máy chọn `salary()` của `Shipper`. Dòng gọi nằm trong class cha hay biến có kiểu `Employee` cũng không đổi được điều này. Đây là dynamic dispatch bạn đã gặp ở bài Interface.
 
-Class không ghi `extends` thì có cha là `Object`, class gốc của Java. `toString()` và `equals()` mà object nào cũng có là đến từ đó.
-
-Nếu không ai chỉ là "nhân viên chung chung", bạn viết `abstract class Employee` với `abstract int salary();` không có thân hàm. **Class trừu tượng** (abstract class) như vậy không `new` được. Class con phải tự viết `salary()`, còn phần chung như `payslip()` vẫn dùng lại.
-
-## Chỗ hay sai
-
-**Tưởng đã thay hàm của cha, thật ra viết ra hàm khác.** Ở đây tên hàm bị gõ sai:
+Vì bản của con được chọn âm thầm như vậy, gõ sai tên hàm là một lỗi khó tìm. May là có `@Override`:
 
 ```java fails
 class Employee {
@@ -136,9 +127,13 @@ void main() {
 error: method does not override or implement a method from a supertype
 ```
 
-Nhờ `@Override`, máy báo ngay. Bỏ dòng đó thì code biên dịch được và lương ra 5000000.
+Bỏ dòng `@Override` đi thì đoạn này biên dịch được, `salery()` thành một hàm mới chẳng ai gọi, và lương in ra 5000000.
 
-**Dùng kế thừa cho thứ có thể đổi.** Tháng sau Minh chuyển vào văn phòng. Object đã tạo là `Shipper` thì mãi là `Shipper`. Cách tính lương là thứ thay đổi được, nên để nó thành một trường có kiểu interface:
+Có hai điều nữa bạn sẽ gặp khi đọc code. Class không ghi `extends` thì có cha là `Object`, class gốc của Java, nên object nào cũng có `toString()` và `equals()`. Và nếu công ty không có ai chỉ là "nhân viên chung chung", người ta viết `abstract class Employee` với một dòng `abstract int salary();` không thân hàm. Class trừu tượng (abstract class) như thế không `new` được, class con phải tự viết `salary()`, còn `payslip()` thì vẫn dùng chung.
+
+## Tháng sau Minh vào văn phòng
+
+Minh nghỉ chạy xe, chuyển sang làm văn phòng. Rắc rối ở chỗ object đã tạo là `Shipper` thì mãi mãi là `Shipper`. Cách tính lương lại là thứ thay đổi được, nên hợp hơn là để nó làm một trường, có kiểu là interface:
 
 ```java run
 interface PayRule {
@@ -177,7 +172,9 @@ void main() {
 5000000
 ```
 
-Cách ghép này gọi là **composition**: object *có* một cách tính lương, thay vì *là* một loại nhân viên. `FixedPay()` để ngoặc trống vì nó không cần mang dữ liệu nào. Khi phân vân, hãy chọn interface cộng với một trường. Code Spring Boot bạn viết ở chặng Web cũng chủ yếu theo cách đó, ít khi cần `extends`.
+Tháng sau chỉ cần gán `rule` khác, Minh vẫn là object cũ. (`FixedPay()` để ngoặc trống vì nó không cần mang dữ liệu nào.) Ghép object bằng cách giữ object khác trong một trường gọi là composition.
+
+Để chọn giữa hai cách, thử đọc thành câu "con là một cha". Người giao hàng là một nhân viên, nghe được. Giỏ hàng là một món hàng, nghe sai rồi. Câu đó đúng, và sẽ còn đúng mãi, thì hãy dùng `extends`. Còn phân vân thì chọn interface cộng một trường. Code Spring Boot ở chặng Web cũng chủ yếu viết theo lối này.
 
 ## Tự làm
 
