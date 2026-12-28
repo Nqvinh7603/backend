@@ -4,13 +4,13 @@ goal: Open your API at your own domain over HTTPS, and let every merge into main
 minutes: 60
 ---
 
-Your image is on GHCR and your server has Docker. By the end of this lesson Lan can open your API at a name that starts with `https://`, and every merge puts the new version on the server by itself.
+Your image is on GHCR and your server has Docker. By the end of this lesson other people can open your API at an `https://` address, and every merge into `main` makes the server run the new version automatically.
 
-We start it by hand once, to understand it, and then hand the job to a machine.
+You do it by hand once, to understand each step, and then let GitHub Actions do it automatically.
 
-## Give the IP address a name
+## Point a domain at your server with a DNS A record
 
-A domain is a name you rent by the year. To make it lead to your server, go to the site where you bought it and add a DNS record: type `A`, name `expenses`, value the IP address of your server. Wait a few minutes, then ask:
+A domain is a name such as `example.com` that you rent by the year. DNS is the system that turns a domain into an IP address. To make the domain lead to your server, go to the site where you bought it and add a DNS record: type `A`, name `expenses`, value the IP address of your server. Wait a few minutes, then ask:
 
 ```bash
 nslookup expenses.example.com
@@ -18,9 +18,9 @@ nslookup expenses.example.com
 
 It must answer with the IP address of your server. Replace the name and the address in this lesson with yours. If your provider has a firewall of its own, open ports 80 and 443 there too.
 
-Do this before you start the app. You will see why shortly.
+Do this before you start the app, because the domain has to point to your server before you can get an HTTPS certificate.
 
-## The first start, by hand
+## Run Docker Compose on the server for the first time
 
 From the project folder, copy two files to the server. `scp` copies files over SSH:
 
@@ -47,15 +47,15 @@ cd expenses
 docker compose -f compose.prod.yaml up -d --wait
 ```
 
-From your own machine, this time without `-k`:
+Now call the API from your own machine, this time without `-k` (which ignores certificate errors):
 
 ```bash
 curl https://expenses.example.com/actuator/health
 ```
 
-## Where the certificate comes from
+## Get an HTTPS certificate from Let's Encrypt with Caddy
 
-HTTPS is HTTP inside a layer of encryption called TLS, so the owner of a café's Wi-Fi can neither read nor change anything on the way. But the browser also needs to know that it is talking to the real `expenses.example.com`. The paper that proves it is a certificate, signed by an organisation that browsers trust.
+HTTPS is HTTP encrypted with a protocol called TLS, so whoever runs the Wi-Fi can neither read nor change what you send. The browser also needs to know that it is connected to the real `expenses.example.com`. A certificate is the file that proves it, signed by an organisation that browsers trust.
 
 ```mermaid
 flowchart LR
@@ -65,13 +65,13 @@ flowchart LR
     L["Let's Encrypt"] -->|"checks the domain"| C
 ```
 
-Caddy gets this paper from Let's Encrypt by itself, for free, and renews it too. Let's Encrypt hands out a puzzle, looks the name up in DNS and calls that address for the answer. Only the machine that DNS points to can reply, which is why DNS and the ports have to be ready first.
+Caddy is the web server that receives HTTPS requests and passes them on to `app`. It gets and renews its certificate automatically from Let's Encrypt, an organisation that issues certificates for free. Before issuing one, Let's Encrypt gives Caddy a test called a challenge, looks the domain up in DNS and calls that address for the answer. Only the machine that DNS points to can reply, which is why DNS and the ports have to be ready first.
 
 If `curl` reports a certificate error, read `docker compose -f compose.prod.yaml logs caddy`. Most often DNS points to the wrong place, or port 80 or 443 is blocked. Fix the cause before you try again, because Let's Encrypt allows only a few failures per hour.
 
-## Hand the job to GitHub
+## Deploy automatically with GitHub Actions over SSH
 
-Putting a new version on the server is called deploying. For GitHub to do it, GitHub has to get into the server, with a key of its own. Create a new pair in a folder outside the project (Windows: Git Bash), without a passphrase, because nobody will be there to type it:
+Putting a new version on the server is called deploying. GitHub Actions needs an SSH key of its own to log in to the server. Create a new key pair in a folder outside the project (Windows: Git Bash), without a passphrase, because the job runs automatically:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C "github-actions" -f deploy-key
@@ -79,7 +79,7 @@ cat deploy-key.pub | ssh deploy@203.0.113.10 "cat >> ~/.ssh/authorized_keys"
 ssh-keyscan 203.0.113.10 > known-hosts
 ```
 
-`ssh-keyscan` fetches the public key of the server, so that GitHub notices an impostor. Put everything into the secret store of the repository, then delete the file `deploy-key` from your machine:
+`ssh-keyscan` fetches the public key of the server, so that GitHub Actions knows it is connecting to the right server. Save these values in GitHub Secrets, which holds the secret values of a repository. `SITE_URL` is not secret, so it is saved as a variable. Then delete the file `deploy-key` from your machine:
 
 ```bash
 gh secret set SSH_PRIVATE_KEY -R your-name/expense-tracker < deploy-key
@@ -128,9 +128,9 @@ At the end of `ci.yml`, add a `deploy` job at the same level as `image`:
 
 `image` runs only for a push to `main`, so `deploy` does too. `up` replaces the `app` container and leaves the database alone. `.env` is not copied anywhere.
 
-If the new version is broken, `--wait` turns the job red, but by then the server is already running it. In `.env`, replace `latest` with the id of the last good commit and run `up -d --wait` again. Once the code is fixed, change it back to `latest`, or later deploys will keep using the old one. This does not undo a migration that has already run.
+If the new version is broken, `--wait` makes the job fail (red), but by then the server is already running it. To go back, open `.env` on the server, replace `latest` with the id of the last good commit and run `up -d --wait` again. Once the code is fixed, change it back to `latest`, or later deploys will keep using the old one. This does not undo a migration that has already run.
 
-After a change to `Caddyfile` you also have to run `docker compose -f compose.prod.yaml restart caddy`, because Caddy reads the file only when it starts.
+After a change to `Caddyfile` you also have to run `docker compose -f compose.prod.yaml restart caddy`, because Caddy does not reread the file by itself when it changes.
 
 ## Your turn
 
@@ -148,7 +148,7 @@ Not here. The two containers talk over a private network on one machine, and not
 ::::
 
 ::::deep[Why make a separate key for GitHub Actions instead of using yours?]
-If that key leaks, you delete one line on the server and you can still log in yourself.
+If that key leaks, you delete its line from `authorized_keys`, and your own key keeps working.
 ::::
 
 ::::deep[Does the app stop answering during a deploy?]

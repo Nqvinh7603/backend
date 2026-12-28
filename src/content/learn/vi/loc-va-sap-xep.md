@@ -4,13 +4,13 @@ goal: Lấy đúng những dòng cần xem, theo đúng thứ tự, bằng WHERE
 minutes: 15
 ---
 
-Tháng 12 sắp hết, bạn muốn biết ba khoản nào ngốn nhiều tiền nhất. Bảng có 14 dòng thì nhìn bằng mắt cũng ra. Có 14.000 dòng thì chịu. Tải hết về Java rồi lọc bằng stream cũng được, nhưng máy phải gửi 14.000 dòng để bạn dùng đúng ba.
+Tháng 12 sắp hết, bạn muốn biết ba khoản chi nào lớn nhất. Bảng có 14 dòng thì nhìn bằng mắt cũng tìm được, có 14.000 dòng thì không. Tải hết về Java rồi lọc bằng stream cũng được, nhưng database phải gửi 14.000 dòng trong khi bạn chỉ cần ba.
 
-Tốt hơn là nói rõ ngay trong câu hỏi.
+Tốt hơn là ghi điều kiện ngay trong câu SQL, để database chỉ gửi về ba dòng đó.
 
-## Ba khoản lớn nhất
+## Lấy ba khoản lớn nhất bằng WHERE, ORDER BY và LIMIT
 
-Tính từ ngày 5/12:
+Câu này lấy ba khoản chi lớn nhất tính từ ngày 5/12:
 
 ```sql run
 SELECT spent_on, note, amount
@@ -30,23 +30,23 @@ LIMIT 3;
 
 Ba dòng mới nằm sau `FROM`. `WHERE` đặt điều kiện, dòng nào thoả thì giữ, giống `filter` của stream. `ORDER BY` xếp thứ tự, có chữ `DESC` là từ cao xuống thấp, không ghi thì từ thấp lên cao. `LIMIT 3` cắt lấy ba dòng đầu.
 
-Cái `id` đứng sau dấu phẩy dùng khi hai khoản bằng tiền nhau: khoản có `id` nhỏ đứng trước. Bạn không lấy `id` ra trong `SELECT` mà vẫn dùng nó để xếp được.
+Cột `id` đứng sau dấu phẩy dùng khi hai khoản bằng tiền nhau: khoản có `id` nhỏ đứng trước. Bạn không lấy `id` ra trong `SELECT` mà vẫn dùng nó để xếp được.
 
 Ngày viết theo dạng năm-tháng-ngày và đặt trong nháy đơn. Các phép so sánh gần giống Java: `<`, `<=`, `>`, `>=`. Riêng so bằng chỉ có một dấu `=`, còn khác thì viết `<>`.
 
-Bạn viết `SELECT` đầu tiên, nhưng máy hiểu câu này theo thứ tự khác:
+Bạn viết `SELECT` đầu tiên, nhưng có thể hiểu là PostgreSQL xử lý câu này theo thứ tự khác:
 
 1. `FROM`: lấy các dòng của bảng.
-2. `WHERE`: hỏi từng dòng, đúng thì giữ.
+2. `WHERE`: kiểm tra từng dòng, điều kiện đúng thì giữ.
 3. `SELECT`: lấy ra các cột bạn cần.
 4. `ORDER BY`: xếp những dòng còn lại.
 5. `LIMIT`: cắt lấy phần đầu.
 
-`LIMIT` đứng cuối nên nó cắt sau khi đã xếp. Nhờ vậy bạn được ba khoản lớn nhất. Nó mà cắt trước thì bạn chỉ có ba khoản nào đó.
+`LIMIT` đứng cuối nên nó cắt sau khi đã xếp. Nhờ vậy bạn được ba khoản lớn nhất. Nếu cắt trước khi xếp, bạn chỉ nhận được ba khoản bất kỳ.
 
-## Khi không ghi ORDER BY
+## Thiếu ORDER BY thì thứ tự dòng không cố định
 
-Chạy một câu không có `ORDER BY`, thấy các dòng ra đúng thứ tự `id`, nhiều người tưởng lúc nào cũng vậy. Thử sửa một dòng ở giữa rồi hỏi lại. Câu `UPDATE` bên dưới đổi phở bò thành phở gà, bài Thêm, sửa, xoá sẽ dạy kỹ:
+Chạy một câu không có `ORDER BY`, thấy các dòng ra đúng thứ tự `id`, nhiều người tưởng lúc nào cũng vậy. Thử sửa một dòng ở giữa rồi chạy lại câu `SELECT`. Câu `UPDATE` bên dưới đổi phở bò thành phở gà, bài Thêm, sửa, xoá sẽ dạy kỹ:
 
 ```sql run
 SELECT id, note FROM expense WHERE spent_on <= '2026-12-05';
@@ -73,11 +73,11 @@ UPDATE 1
   3 | Phở gà
 ```
 
-Khoản số 3 nhảy xuống cuối. PostgreSQL chưa từng xếp gì cả, nó đọc các trang và gặp dòng nào trước thì trả dòng đó trước. Khi bạn sửa một dòng, nó ghi bản mới vào chỗ còn trống, nên vị trí đổi. Bảng lớn lên hay máy chọn đường đọc khác thì thứ tự cũng đổi. Cần thứ tự nào, bạn phải ghi ra.
+Khoản số 3 nhảy xuống cuối. PostgreSQL không hề sắp xếp ở cả hai lần. Nó lưu dòng trong các trang (page), mỗi trang là một khối dữ liệu trên đĩa, và khi đọc thì gặp dòng nào trước trả dòng đó trước. Khi bạn sửa một dòng, nó ghi bản mới vào chỗ còn trống, nên vị trí đổi. Bảng lớn lên hay PostgreSQL chọn cách đọc khác thì thứ tự cũng có thể đổi. Cần thứ tự nào, bạn phải ghi rõ bằng `ORDER BY`.
 
-## Tìm theo chữ
+## Tìm theo chữ bằng LIKE và ILIKE
 
-Tháng này uống cà phê hết bao nhiêu? Ghi chú có đủ kiểu, nên tìm mọi dòng có chữ "cà phê" ở bất kỳ đâu:
+Bạn muốn xem các khoản chi cho cà phê trong tháng. Ghi chú không viết theo một mẫu chung, nên tìm mọi dòng có chữ "cà phê" ở bất kỳ đâu:
 
 ```sql run
 SELECT note, amount
@@ -93,9 +93,9 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-Dấu `%` thay cho một đoạn chữ bất kỳ, kể cả không có gì. `ILIKE` không phân biệt hoa thường. Người anh em của nó là `LIKE` thì có phân biệt, dùng `LIKE` ở đây sẽ mất dòng `Cà phê sáng` vì chữ `C` viết hoa. `ILIKE` là của riêng PostgreSQL và vài database khác, sang chỗ khác có khi không có.
+Dấu `%` thay cho một đoạn chữ bất kỳ, kể cả không có gì. `ILIKE` không phân biệt hoa thường. `LIKE` cũng tìm theo mẫu như vậy nhưng có phân biệt hoa thường, nên dùng `LIKE` ở đây sẽ mất dòng `Cà phê sáng` vì chữ `C` viết hoa. `ILIKE` chỉ có ở PostgreSQL và vài database khác, nên đổi sang database khác có thể không dùng được.
 
-Quen tay từ Java, bạn sẽ có lúc viết chữ trong nháy kép:
+Quen viết Java, bạn dễ đặt chuỗi trong nháy kép:
 
 ```sql fails
 SELECT note, amount
@@ -107,9 +107,9 @@ WHERE note = "Tiền điện";
 ERROR:  column "Tiền điện" does not exist
 ```
 
-Máy báo không có cột `Tiền điện`. Nó đi tìm một cột, vì trong SQL nháy kép dùng để bọc tên cột, tên bảng. Chữ thì luôn đặt trong nháy đơn.
+PostgreSQL báo không có cột `Tiền điện`. Nó hiểu đây là tên cột, vì trong SQL nháy kép dùng để bọc tên cột, tên bảng. Chuỗi thì luôn đặt trong nháy đơn.
 
-## Hai nhóm, một mức tiền
+## Dùng dấu ngoặc khi WHERE có cả AND và OR
 
 Mỗi khoản chi giữ số của nhóm chi ở cột `category_id`: 1 là ăn uống, 2 là đi lại. Bạn muốn xem các khoản của hai nhóm này, từ 100.000 đồng trở lên:
 
@@ -132,7 +132,7 @@ ORDER BY amount;
            1 | Đi chợ cuối tuần | 320000
 ```
 
-Ly cà phê 35.000 vẫn lọt vào. Máy tính `AND` trước `OR`, như nhân trước cộng, nên nó hiểu là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm một cặp ngoặc để nói đúng ý:
+Khoản cà phê 35.000 đồng vẫn có trong kết quả. PostgreSQL tính `AND` trước `OR`, giống như nhân trước cộng sau, nên nó hiểu điều kiện là "nhóm 1 bao nhiêu tiền cũng được, hoặc nhóm 2 từ 100.000". Thêm một cặp ngoặc để `OR` được tính trước:
 
 ```sql run
 SELECT category_id, note, amount
@@ -159,11 +159,11 @@ Tìm ba máy rẻ nhất còn bán của cửa hàng. Bài cần cả `WHERE`, `
 ## Tự kiểm tra
 
 ::::deep[Câu của bạn không có `ORDER BY` mà chạy mười lần đều ra đúng thứ tự. Có yên tâm được không?]
-Không. Mười lần đó máy tình cờ đọc các trang theo cùng một đường. Chỉ cần sửa một dòng hay bảng lớn lên là thứ tự có thể đổi.
+Không. Mười lần đó PostgreSQL tình cờ đọc các trang theo cùng một cách. Chỉ cần sửa một dòng hay bảng lớn lên là thứ tự có thể đổi.
 ::::
 
 ::::deep[Vì sao `ORDER BY amount` rồi `LIMIT 3` nên thêm `id` vào cuối?]
-Hai khoản bằng tiền nhau thì `amount` không nói được khoản nào đứng trước, nên lần này ra khoản này, lần sau ra khoản kia. `id` không trùng nên thứ tự cố định.
+Hai khoản bằng tiền nhau thì `amount` không quyết định được khoản nào đứng trước, nên mỗi lần chạy có thể ra một khoản khác nhau. `id` không trùng nên thứ tự cố định.
 ::::
 
 ::::deep[`WHERE note LIKE 'Vé%'` tìm được gì, và không tìm được gì?]
@@ -175,5 +175,5 @@ Tìm được ghi chú **bắt đầu** bằng `Vé`, như `Vé xem phim`. Khôn
 :::interview[Câu SELECT không có ORDER BY trả về theo thứ tự nào?]{level=junior}
 **Không có thứ tự nào được đảm bảo.**
 
-Database được quyền đọc bảng theo đường nhanh nhất và trả dòng theo thứ tự nó gặp. Thứ tự đó đổi khi dữ liệu bị sửa, khi có thêm index (mục lục để tra nhanh), hay khi bảng lớn lên. Cần chia trang hay lấy "mới nhất" thì ghi `ORDER BY`, kèm một cột không trùng ở cuối.
+Database được chọn cách đọc bảng nhanh nhất và trả dòng theo thứ tự nó gặp. Thứ tự đó đổi khi dữ liệu bị sửa, khi có thêm index (mục lục để tra nhanh), hay khi bảng lớn lên. Cần chia trang hay lấy "mới nhất" thì ghi `ORDER BY`, kèm một cột không trùng ở cuối.
 :::

@@ -12,11 +12,11 @@ public void delete(Long ownerId, Long id) {
 }
 ```
 
-Nó biên dịch được. Bạn thử xoá một nhóm rỗng, xoá được. Thử một nhóm còn khoản chi, nhận 409, dữ liệu còn nguyên. Hàm gọn, đúng kiểu các hàm bên cạnh. Merge chưa?
+Nó biên dịch được. Bạn thử xoá một nhóm rỗng, xoá được. Thử một nhóm còn khoản chi, nhận mã lỗi 409, dữ liệu còn nguyên. Hàm ngắn và viết giống các hàm bên cạnh. Nhưng code này chưa merge được.
 
-## Minh xoá được nhóm của Lan
+## Lỗi thiếu kiểm tra quyền trong code AI viết
 
-Nhìn lại tham số đầu tiên. Hàm nhận `ownerId` rồi bỏ quên, nên ai đăng nhập cũng xoá được nhóm của người khác. Bạn thử một mình thì không bao giờ thấy. Một test có hai người thì thấy ngay:
+Nhìn lại tham số đầu tiên. Hàm nhận `ownerId` nhưng không dùng tới, nên ai đăng nhập cũng xoá được nhóm của người khác. Thử bằng một tài khoản thì không thấy lỗi. Một test có hai người dùng thì thấy ngay:
 
 ```text
 CategoryDeleteTest.refusesToDeleteTheCategoryOfSomebodyElse
@@ -24,11 +24,11 @@ expected: 404
  but was: 204
 ```
 
-Sửa thành `categories.delete(find(ownerId, id));` là xong. Đáng để ý hơn là vì sao code sai mà trông đẹp vậy. Mô hình ngôn ngữ (language model) viết tiếp đoạn chữ sao cho hợp lý nhất, dựa trên rất nhiều chữ nó đã học. Code sai của nó vì thế cũng gọn và đúng kiểu. Còn luật "chỉ chủ mới được xoá" thì bạn chưa hề nói với nó.
+Sửa thành `categories.delete(find(ownerId, id));` là hết lỗi, vì `find` chỉ tìm trong các nhóm của `ownerId`. Mô hình ngôn ngữ (language model) viết tiếp đoạn chữ sao cho hợp lý nhất, dựa trên rất nhiều chữ nó đã học. Vì thế code sai của nó cũng gọn và đúng phong cách. Còn luật "chỉ chủ mới được xoá" thì bạn chưa hề nói với nó.
 
-## Nó dừng lại khi nào
+## Cách AI agent hoạt động: vòng lặp gọi công cụ
 
-AI agent là mô hình đó cộng với quyền dùng công cụ: đọc file, sửa file, chạy lệnh. Bên trong là một vòng lặp. Bản thu nhỏ dưới đây viết sẵn câu trả lời của mô hình:
+AI agent là mô hình đó cộng với quyền dùng công cụ: đọc file, sửa file, chạy lệnh. Bên trong là một vòng lặp: mô hình chọn hành động, công cụ chạy, kết quả được gửi lại cho mô hình. Chương trình dưới đây mô phỏng vòng lặp ấy, câu trả lời của mô hình được viết sẵn:
 
 ```java run
 import java.util.ArrayList;
@@ -84,11 +84,11 @@ public class Main {
 5. xong
 ```
 
-Mô hình chỉ biết những gì nằm trong `history`. Luật bạn không viết, file nó không mở, thì với nó không tồn tại. Và thứ kéo nó về đúng hướng ở lượt 3 là một test đỏ. Không có test, nó dừng khi thấy code trông đã xong.
+Mô hình chỉ biết những gì nằm trong `history`. Luật bạn không viết, file nó không mở, thì với nó không tồn tại. Ở lượt 3 nó biết phải sửa tiếp là nhờ kết quả test đỏ, tức là test thất bại. Không có test, nó dừng khi thấy code trông đã xong.
 
-## Giao lại việc đó, có luật
+## Cách viết prompt có luật, giới hạn và test
 
-Giờ giao lại việc xoá nhóm, và coi agent như một đồng nghiệp gõ rất nhanh, vừa vào dự án sáng nay:
+Yêu cầu bạn gửi cho AI gọi là prompt. Agent chưa biết gì về dự án, nên prompt phải ghi đủ những điều nó cần. Giao lại việc xoá nhóm như sau:
 
 ```text
 Việc: thêm DELETE /api/categories/{id}.
@@ -106,26 +106,26 @@ Kiểm tra: viết CategoryDeleteTest cho cả ba luật, theo mẫu ExpenseFlow
 Chạy ./mvnw verify và cho tôi xem kết quả.
 ```
 
-Phần luật viết bằng thứ đo được, là mã trả về và dữ liệu còn hay mất. "Xem trước" chỉ cho nó chỗ có mẫu để làm theo. "Không làm" giữ cho thay đổi nhỏ, bạn đọc hết được. Phần kiểm tra để nó tự thấy mình sai mà sửa, trước khi tới lượt bạn.
+Phần luật ghi những điều kiểm tra được: mã trả về là gì, dữ liệu còn hay mất. "Xem trước" chỉ cho nó code mẫu để làm theo. "Không làm" giữ cho thay đổi đủ nhỏ để bạn đọc hết được. Phần kiểm tra giúp nó tự phát hiện lỗi và sửa trước khi bạn đọc code.
 
 Luật mà việc nào cũng cần, như "tiền là số nguyên đồng", thì ghi vào một file ở thư mục gốc. Nhiều agent tự đọc `AGENTS.md` hoặc `CLAUDE.md` khi bắt đầu.
 
-Có những thứ không giao. Đừng dán `.env`, token hay dữ liệu người dùng vào khung chat, đừng cho agent SSH vào server thật, và lệnh xoá dữ liệu thì bạn tự gõ.
+Có những thứ không nên giao cho agent. Đừng dán `.env`, token hay dữ liệu người dùng vào khung chat, đừng cho agent SSH vào server thật, và lệnh xoá dữ liệu thì bạn tự gõ.
 
-## Đọc trước khi merge
+## Cách review code AI viết trước khi merge
 
-Cho nó làm trên nhánh riêng. Nó báo xong thì:
+Cho agent làm trên nhánh riêng. Khi nó báo xong, xem các thay đổi so với `main`:
 
 ```bash
 git status
 git diff main
 ```
 
-Đọc phần test trước. Test bị xoá, bị nới lỏng, hay chỉ so với chính thứ mock trả về thì màu xanh không nói lên gì. Rồi mới tới code, xem kỹ nhất bốn chỗ: ai được làm việc này, tiền, migration, và chuyện gì xảy ra khi lỗi giữa chừng.
+Đọc phần test trước. Test bị xoá, bị nới lỏng, hay chỉ so với giá trị do mock (object giả trong test) trả về thì test xanh không chứng minh được gì. Sau đó mới đọc code, xem kỹ nhất bốn chỗ: ai được làm việc này, tiền, migration, và chuyện gì xảy ra khi lỗi giữa chừng.
 
-Nó học từ nhiều code cũ nên hay viết `@MockBean` hay `spring-boot-starter-web`. Tên hàm và số phiên bản thì tra lại ở tài liệu chính thức.
+Mô hình học từ nhiều code cũ nên hay viết các tên cũ như `@MockBean` hay `spring-boot-starter-web`. Với Spring Boot 4, bạn dùng `@MockitoBean` và `spring-boot-starter-webmvc`. Tên hàm và số phiên bản thì tra lại ở tài liệu chính thức.
 
-Đọc như vậy mất thời gian, có khi lâu hơn lúc agent viết. Nhưng nửa đêm app hỏng thì người mở máy ra sửa là bạn.
+Đọc như vậy mất thời gian, có khi lâu hơn lúc agent viết. Nhưng khi app lỗi, người phải sửa là bạn.
 
 ## Tự làm
 
@@ -142,7 +142,7 @@ Bạn đã đúng khi `./mvnw verify` ghi `BUILD SUCCESS`, và bạn giải thí
 ## Tự kiểm tra
 
 ::::deep[Agent báo "xong, mọi test đều xanh". Bạn xem gì đầu tiên?]
-Phần diff của test. Test có hỏi đúng các luật không, có test cũ nào bị xoá hay đổi không. Sau đó mới đọc code.
+Phần diff của test. Test có kiểm tra đúng các luật không, có test cũ nào bị xoá hay đổi không. Sau đó mới đọc code.
 ::::
 
 ::::deep[Vì sao nhóm còn khoản chi thì trả 409 dù service không kiểm tra?]
