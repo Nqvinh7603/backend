@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba cách join: **nested loop** (mỗi dòng ngoài tra bảng trong), **hash** (băm bảng nhỏ, quét bảng lớn), **merge** (hai bên đã sắp). Planner chọn theo **số dòng ước lượng**.
+Nested loop tra bảng trong cho từng dòng ngoài. Hash join băm bên nhỏ rồi quét bên lớn. Merge join ghép hai đầu vào đã sắp. Planner chọn theo số dòng ước lượng.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,30 @@ flowchart TD
   Q -->|"hai đầu đã sắp"| M["Merge join"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Ít dòng có index: nested loop.
-2. Join lớn bằng `=`: hash.
+1. Ngoài ít dòng, trong có index: nested loop.
+2. Join lớn bằng `=`: hash join.
 3. `Batches > 1`: tràn ra đĩa.
 
-## 1. Ba thuật toán khác nhau thế nào?
+## 1. Nested loop, hash join và merge join đọc dữ liệu ra sao
 
-Giống ghép đôi hai lớp học: gọi từng bạn lớp A rồi tìm trong danh sách lớp B (nested loop); xếp lớp B theo số báo danh vào các ô rồi gọi lớp A (hash); cả hai lớp xếp hàng theo tên rồi đi song song (merge).
+Lấy 20 đơn mới nhất kèm `order_item`: PostgreSQL tra index của `order_item` cho từng đơn, lặp 20 lần. Đó là nested loop, tốn ít bộ nhớ và chạy được với mọi điều kiện join.
 
-| | Nested loop | Hash | Merge |
-|---|---|---|---|
-| Hợp khi | ít dòng + index | join lớn bằng `=` | hai bên đã sắp |
-| Điều kiện | bất kỳ | chỉ `=` | `=` |
-| Bộ nhớ | ít | cỡ bảng nhỏ | ít |
+Báo cáo trên cả hai bảng thì tra từng dòng là quá nhiều. Hash join đọc bên nhỏ để dựng hash table trong bộ nhớ, rồi quét bên lớn và dò vào đó. Nó chỉ dùng được với điều kiện `=`.
 
-## 2. Vì sao cột foreign key cần index?
+Merge join cũng cần `=`, và hai đầu vào phải sắp theo cột join. Nó hợp khi index cho sẵn thứ tự đó; phải sort cả hai bảng thì hash join thường rẻ hơn.
 
-- Nested loop `orders → order_item` cần index `order_item.order_id`, không có thì mỗi vòng quét cả bảng.
-- Xoá dòng cha phải tìm dòng con để kiểm foreign key.
+## 2. Thiếu index ở foreign key, nested loop quét lại cả bảng
 
-## 3. `Batches: 4` ở node Hash nghĩa là gì?
+PostgreSQL không tự tạo index cho cột foreign key. Thiếu index trên `order_item.order_id`, mỗi vòng lặp phải quét hết bảng. Xoá đơn cũng chậm, vì phải tìm dòng con để kiểm ràng buộc.
 
-Hash table **không vừa `work_mem`** nên bị chia 4 phần ghi ra đĩa, chậm hơn nhiều. Sửa: tăng `work_mem` riêng cho truy vấn đó, chọn ít cột hơn, hoặc sửa ước lượng sai.
+## 3. `Batches: 4` nghĩa là hash table không vừa bộ nhớ
+
+Hash table vượt mức `work_mem` cho phép nên bị chia 4 phần, phần chưa tới lượt ghi ra đĩa. Kiểm ước lượng số dòng trước, rồi chọn ít cột hơn hoặc tăng `work_mem` riêng cho truy vấn đó.
 
 ## Câu hỏi nối tiếp
 
-- **Nested loop chạy 1 triệu vòng là do đâu?** Ước lượng số dòng bảng ngoài sai.
-- **Sao không tăng `work_mem` toàn cục?** Nó tính cho mỗi node, mỗi connection; tăng toàn cục dễ hết RAM.
-- **Bẫy:** "Nested loop luôn chậm." Với vài chục dòng và có index, nó nhanh nhất.
+- **Nested loop chạy 1 triệu vòng là do đâu?** Thường do ước lượng số dòng bảng ngoài quá thấp.
+- **Sao không tăng `work_mem` toàn cục?** Mỗi node sort hay hash của mỗi connection được dùng chừng đó, dễ hết RAM.
+- **Bẫy:** Thấy nested loop là tìm cách tắt. Với vài chục dòng ngoài và index bên trong, nó thường nhanh nhất.

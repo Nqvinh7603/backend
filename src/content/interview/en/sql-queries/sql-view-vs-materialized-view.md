@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **view** only **stores the query**: every read reruns it on the base tables, always fresh but **no faster**. A **materialized view** (PostgreSQL has them) **stores the result**: fast to read but **stale** until the next `REFRESH`.
+A view stores only the query and reruns it on the base tables at every read, so it is always fresh but no faster. A materialized view stores the result: fast to read, but stale until the next `REFRESH`.
 
 ```mermaid
 flowchart TD
@@ -34,26 +34,19 @@ flowchart TD
   M -->|"REFRESH"| B["Recomputed<br/>from base tables"]
 ```
 
-
-
-
 **3 points to say:**
 
-1. A view stores the query; a materialized view stores the result.
-2. `REFRESH` usually blocks readers.
-3. Views check permissions as the view owner.
+1. A plain view doesn't make a query faster.
+2. `REFRESH` without `CONCURRENTLY` blocks readers.
+3. By default, views check permissions as the view owner.
 
-## 1. How do the two differ?
+## 1. A view recomputes revenue every time the dashboard opens
 
-Like a recipe versus a pre-cooked lunch box: the recipe must be cooked each time (always hot), the lunch box is ready now but was cooked this morning.
+A dashboard reads daily revenue from the `payment` table. Moving that `GROUP BY` into a view tidies the code, but PostgreSQL still adds everything up from the base table each time the page opens.
 
-| | View | Materialized view |
-|---|---|---|
-| Stores | the query | the result |
-| Freshness | always fresh | as of the last `REFRESH` |
-| Read speed | like running the query | fast, can be indexed |
+A materialized view keeps the result on disk like a table, and you can index it. The dashboard reads a few precomputed rows, with numbers as of the last `REFRESH`. Pick it for a heavy report that can be a few minutes late. If the numbers must include the latest transaction, use a view.
 
-## 2. Does a refresh block anyone?
+## 2. `REFRESH` blocks readers, `CONCURRENTLY` doesn't
 
 ```sql
 CREATE MATERIALIZED VIEW daily_revenue AS
@@ -62,16 +55,16 @@ CREATE UNIQUE INDEX ON daily_revenue(day);            -- required for CONCURRENT
 REFRESH MATERIALIZED VIEW CONCURRENTLY daily_revenue;
 ```
 
-- A plain `REFRESH` **blocks readers too**.
-- `CONCURRENTLY` doesn't block readers, but needs a unique index and is slower.
-- There's no partial refresh: for large data, build your own summary table updated in batches.
+While a plain `REFRESH` runs, every `SELECT` on `daily_revenue` has to wait. With `CONCURRENTLY`, readers keep using the old data; in return it needs a unique index and is usually slower.
 
-## 3. What's the trap with views as a permission layer?
+Both recompute everything. When `payment` gets too large, build your own summary table and update only the days that changed.
 
-By default a view **checks permissions as the view owner**: someone with rights only on the view can still read the base table through it. PostgreSQL 15+ has `security_invoker = true` to check the caller's rights.
+## 3. Views check base table permissions as the view owner
+
+Grant staff access to a view that hides the salary column, and they can read the view without any rights on the base table. PostgreSQL checks the base table against the view owner's account, and row-level security follows that account too. To check the caller instead, set `security_invoker = true`, available since PostgreSQL 15.
 
 ## Follow-up questions
 
-- **What are views good for?** Keeping an old name working while you change a table's structure.
+- **What else are views good for?** Keeping an old name working for old code while you change the table's structure.
 - **Does MySQL have materialized views?** No; build a summary table and update it with a job.
-- **Trap:** "Views store data, so they're faster." A view usually just reruns the original query.
+- **Trap:** Wrapping a slow query in a view to make it faster. The view reruns that same query, so the time barely changes.

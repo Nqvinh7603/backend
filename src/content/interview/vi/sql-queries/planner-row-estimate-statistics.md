@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Planner chọn index hay quét bảng, kiểu join dựa trên **số dòng ước lượng**. Ước lượng sai thì plan sai: **sửa thống kê**, đừng ép planner bằng `enable_seqscan = off`.
+Planner chọn index và kiểu join theo số dòng ước lượng; ước lượng sai thì dễ chọn plan sai. Hãy sửa thống kê, đừng ép planner bằng `enable_seqscan = off`.
 
 ```mermaid
 flowchart TD
@@ -35,21 +35,19 @@ flowchart TD
   B -->|"sửa"| F["ANALYZE,<br/>CREATE STATISTICS"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Plan tốt hay xấu tuỳ ước lượng.
 2. Tìm node thấp nhất lệch hơn 10 lần.
 3. Sửa thống kê, không tắt seqscan.
 
-## 1. Planner ước lượng từ đâu?
+## 1. Ước 10 dòng nên planner chọn nested loop
 
-Giống đoán số khách cho tiệc dựa trên sổ ghi chép năm ngoái: sổ cũ hoặc sai thì đặt món sai.
+Với 10 dòng ở bảng ngoài, nested loop chỉ tra bảng trong 10 lần, chọn vậy là hợp lý. Tới lúc chạy, bảng ngoài trả về 1 triệu dòng và phép tra đó lặp 1 triệu lần.
 
-Thống kê do `ANALYZE` (hoặc autovacuum) thu thập: tỉ lệ NULL, số giá trị khác nhau, các giá trị hay gặp nhất, phân bố giá trị.
+Số 10 kia tính từ thống kê do `ANALYZE` hoặc autovacuum thu thập: tỉ lệ `NULL`, số giá trị khác nhau, giá trị hay gặp, phân bố.
 
-## 2. Vì sao ước lượng lệch?
+## 2. Ba nguyên nhân làm số dòng ước lượng lệch
 
 | Nguyên nhân | Cách sửa |
 |---|---|
@@ -57,12 +55,16 @@ Thống kê do `ANALYZE` (hoặc autovacuum) thu thập: tỉ lệ NULL, số gi
 | Hai cột liên quan nhau (thành phố, quận) | `CREATE STATISTICS ... ON city, district` |
 | Phân bố lệch, mẫu không đủ | `ALTER COLUMN ... SET STATISTICS 1000` |
 
-## 3. Tìm chỗ lệch thế nào?
+Ở dòng thứ hai, planner mặc định coi các cột độc lập và nhân tỉ lệ với nhau. Thành phố chiếm 10% số dòng, một quận của nó chiếm 1%, planner đoán còn 0,1% trong khi thật ra là 1%.
 
-Trong `EXPLAIN ANALYZE`, tìm **node thấp nhất** có `rows` ước lượng lệch **hơn 10 lần** so với thực tế; lỗi ở đó lan lên mọi node phía trên.
+Hai cách sửa cuối cần chạy lại `ANALYZE` mới có tác dụng.
+
+## 3. Đọc plan từ node thấp nhất lên
+
+Chạy `EXPLAIN ANALYZE`, so `rows` ước lượng với `rows` thực tế ở từng node, từ node trong cùng. Node đầu tiên lệch hơn 10 lần là chỗ cần sửa. Các node phía trên tính từ con số đó nên thường lệch theo.
 
 ## Câu hỏi nối tiếp
 
-- **`enable_seqscan = off` dùng khi nào?** Chỉ trong một session để chẩn đoán; bật toàn cục làm hỏng các truy vấn khác.
-- **Hạ `random_page_cost` có phải mẹo?** Không; trên SSD đặt 1.1–1.5 là mô tả đúng phần cứng.
-- **Bẫy:** "Planner chọn sai nên phải ép." Thường planner đúng với thông tin nó có; thông tin mới sai.
+- **`enable_seqscan = off` dùng khi nào?** Trong một session, để chẩn đoán.
+- **Có nên hạ `random_page_cost` không?** Nên, nếu chạy trên SSD: 1.1–1.5 sát phần cứng hơn mặc định 4.
+- **Bẫy:** Tắt seqscan toàn cục vì một query chậm. Ước lượng vẫn sai, còn query cần quét cả bảng thì chậm đi.

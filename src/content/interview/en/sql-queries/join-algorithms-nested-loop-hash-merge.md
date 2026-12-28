@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three join methods: **nested loop** (each outer row looks up the inner table), **hash** (hash the small side, scan the big one), **merge** (both sides sorted). The planner picks by **estimated rows**.
+A nested loop looks up the inner table for each outer row. A hash join hashes the small side, then scans the big one. A merge join walks two sorted inputs together. The planner picks by estimated rows.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,30 @@ flowchart TD
   Q -->|"both inputs sorted"| M["Merge join"]
 ```
 
-
-
 **3 points to say:**
 
-1. Few rows with an index: nested loop.
-2. Big `=` joins: hash.
-3. `Batches > 1`: spilled to disk.
+1. Few outer rows, indexed inner side: nested loop.
+2. Large join on `=`: hash join.
+3. `Batches > 1`: the hash table spilled to disk.
 
-## 1. How do the three algorithms differ?
+## 1. How nested loop, hash join and merge join read the data
 
-Like pairing up two classes: call each student of class A and search class B's list (nested loop); put class B into numbered boxes, then call class A (hash); line both classes up by name and walk side by side (merge).
+Fetch the 20 newest orders with their `order_item` rows: PostgreSQL looks up each order in the `order_item` index, 20 rounds in all. That is a nested loop. It needs little memory and works with any join condition.
 
-| | Nested loop | Hash | Merge |
-|---|---|---|---|
-| Fits | few rows + index | big `=` joins | both sides sorted |
-| Condition | any | `=` only | `=` |
-| Memory | little | size of the small side | little |
+For a report over both full tables, that is far too many lookups. A hash join reads the small side once to build a hash table in memory, then scans the big side and probes the table with each row. It only works for `=` conditions.
 
-## 2. Why do foreign key columns need an index?
+A merge join also needs `=`, plus both inputs sorted on the join column. It fits when an index already provides that order. If both tables have to be sorted first, a hash join is usually cheaper.
 
-- A nested loop `orders → order_item` needs an index on `order_item.order_id`; without it, every loop scans the whole table.
-- Deleting a parent row must find child rows to check the foreign key.
+## 2. Without a foreign key index, a nested loop rescans the table
 
-## 3. What does `Batches: 4` on a Hash node mean?
+PostgreSQL doesn't index foreign key columns itself. With no index on `order_item.order_id`, every round of the nested loop scans all of `order_item`. Deleting an order is slow too, because the constraint check has to find child rows.
 
-The hash table **didn't fit in `work_mem`**, so it was split into 4 parts written to disk, much slower. Fix: raise `work_mem` just for that query, select fewer columns, or fix the bad estimate.
+## 3. `Batches: 4` means the hash table didn't fit in memory
+
+The hash table was larger than `work_mem` allows, so it was split into 4 parts, and the parts waiting their turn went to disk. Check the row estimate first, then select fewer columns or raise `work_mem` for that query only.
 
 ## Follow-up questions
 
-- **A nested loop running a million times?** The outer row estimate was wrong.
-- **Why not raise `work_mem` globally?** It applies per node, per connection; globally it can exhaust RAM.
-- **Trap:** "Nested loops are always slow." With a few dozen rows and an index, they're the fastest.
+- **Why would a nested loop run a million times?** Usually the outer row estimate was far too low.
+- **Why not raise `work_mem` globally?** Every sort or hash node in every connection may use that much, so RAM can run out.
+- **Trap:** Trying to switch off any nested loop you see in a plan. With a few dozen outer rows and an inner index, it is usually the fastest option.

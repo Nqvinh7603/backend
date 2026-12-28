@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Three common causes: **`LIKE '%word%'`** can't use a B-tree, a **large `OFFSET`** reads and discards many rows, and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then fix each one.
+Measure with `EXPLAIN ANALYZE` first. There are usually three slow spots: `LIKE '%word%'` can't use a B-tree, a large `OFFSET` reads and discards many rows, and `COUNT(*)` reruns on every page.
 
 ```mermaid
 flowchart TD
@@ -34,32 +34,30 @@ flowchart TD
   S --> C["COUNT(*) every page<br/>→ drop, estimate, cache"]
 ```
 
-
 **3 points to say:**
 
 1. Measure before fixing.
 2. `%x%` needs trigrams; deep pages use keyset.
 3. Drop `COUNT(*)` on every page.
 
-## 1. What replaces a slow search?
+## 1. `LIKE '%phone%'` scans the table despite a B-tree on `name`
 
-Like a dictionary: looking up by first letter is fast, finding letters in the middle of words means flipping every page, unless you have a separate index of word fragments.
+A user types `phone` and the backend runs `WHERE name LIKE '%phone%'`. A B-tree orders names by their first characters, and with a leading `%` there is no place to start, so PostgreSQL reads the whole table.
 
-| Approach | Fits |
-|---|---|
-| `LIKE 'abc%'` + B-tree | prefix search (order codes, phone numbers) |
-| `pg_trgm` + GIN | substring search, a few million rows |
-| Full-text, Elasticsearch | word search, typos, accents, large scale |
+With `'phone%'` an index can help, but the results lose `iphone 15`. That form suits order codes and phone numbers.
 
-Changing `'%phone%'` to `'phone%'` is fast but **changes the meaning**: names with `phone` in the middle are missed.
+For substring search on a few million rows, create a GIN index with `pg_trgm`. It cuts names into three-character pieces and looks those up. For word search that ignores accents and tolerates typos at large scale, move to full-text search or Elasticsearch.
 
-## 2. Large OFFSET and the count query?
+## 2. `OFFSET 200000` reads and discards 200,000 rows
 
-- `OFFSET 200000` reads and discards 200,000 rows; **keyset** filters by the previous page's last row. Details in [why large OFFSET is slow and what to use](https://steelreed.com/en/interview/sql-queries/offset-vs-keyset-pagination/).
-- Replace `COUNT(*)` with a **`Slice`** (only knows whether there's a next page), show "more than 10,000 results", or cache the count.
+The database has to pass the first 200,000 rows before it reaches the page you asked for. Keyset pagination remembers the last row of the previous page and filters from there, so deep pages stay as fast as the first one, given an index in the right order. The catch is that users can't jump straight to an arbitrary page. Details in [why large OFFSET is slow and what to use](https://steelreed.com/en/interview/sql-queries/offset-vs-keyset-pagination/).
+
+## 3. Spring Data's `Page` runs an extra `COUNT(*)`
+
+To return a `Page`, Spring Data usually has to count every matching row, and that count can be slower than fetching the data. If the screen only needs a "Next" button, return a `Slice`. If you still want a number, show "more than 10,000 results" or cache the count.
 
 ## Follow-up questions
 
-- **Do users really go to page 5,000?** Usually it's a bot; cap the maximum page.
-- **What do trigram indexes cost?** Slower writes and more storage.
-- **Trap:** "An index on `name` makes `LIKE '%x%'` fast." A B-tree can't help when `%` comes first.
+- **Does anyone go to page 5,000?** Usually it's a bot; cap the maximum page.
+- **What does a trigram index cost?** Slower writes and more storage.
+- **Trap:** Adding a B-tree on `name` to speed up `LIKE '%x%'`. The plan still scans the whole table, and every write now maintains one more index.

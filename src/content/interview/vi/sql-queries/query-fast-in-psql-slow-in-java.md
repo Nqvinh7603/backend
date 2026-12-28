@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Hai câu thường **không thật sự giống nhau**. Nghi phạm: **generic plan** của prepared statement, **kiểu tham số sai** làm mất index, **môi trường khác**, và thời gian **ngoài DB**.
+Hai lần chạy thường không giống nhau: generic plan của prepared statement, tham số sai kiểu làm mất index, môi trường khác, hoặc thời gian nằm ngoài database.
 
 ```mermaid
 flowchart TD
@@ -35,40 +35,35 @@ flowchart TD
   J --> O["Ngoài DB: chờ pool,<br/>fetch, map"]
 ```
 
-
-
 **3 ý phải nói:**
 
-1. Generic plan đến quanh lần gọi ~10.
+1. Generic plan đến quanh lần gọi 10.
 2. Sai kiểu tham số làm mất index.
 3. Đo trace trước khi kết luận.
 
-## 1. Generic plan là gì?
+## 1. PostgreSQL chuyển sang generic plan quanh lần gọi thứ 10
 
-Giống thợ may may sẵn một cỡ áo cho mọi khách: tiện, nhưng có khách mặc không vừa.
+Chín lần gọi đầu mất 5 ms, từ lần thứ 10 chậm hẳn. Mốc đó do hai bộ đếm cộng lại:
 
-- pgjdbc chuyển sang **prepared statement phía server** từ lần chạy thứ 5.
-- PostgreSQL lập plan riêng cho 5 lần đầu của statement đó; từ lần 6, nếu plan chung không đắt hơn nhiều, nó dùng **generic plan**: plan **không biết giá trị tham số**.
-- Vì vậy từ Java, plan thường đổi quanh **lần gọi ~10**. Với cột lệch (`'PENDING'` 0,1%, `'DONE'` 99%), generic plan có thể quét cả bảng cho mọi giá trị.
+- Từ lần chạy thứ 5, pgjdbc chuyển câu lệnh sang prepared statement phía server.
+- PostgreSQL lập plan riêng cho 5 lần chạy đầu của statement đó. Từ lần thứ 6, nó dùng generic plan nếu plan này không đắt hơn nhiều.
+
+Generic plan không biết giá trị tham số. Cột `status` có 0,1% `'PENDING'` và 99% `'DONE'` thì nó có thể quét cả bảng ngay cả khi bạn hỏi `'PENDING'`. Ép plan riêng để kiểm chứng:
 
 ```sql
 SET plan_cache_mode = force_custom_plan;   -- thử ép plan riêng
 ```
 
-## 2. Kiểu tham số làm mất index thế nào?
+## 2. Gửi `BigDecimal` cho cột `bigint` làm mất index
 
-App gửi `BigDecimal` (`numeric`) cho cột `bigint`, hoặc MySQL so cột `varchar` với số: database **ép kiểu trên cột**, index bị bỏ. Kiểm bằng log tham số rồi chạy plan với đúng kiểu driver gửi.
+`BigDecimal` sang PostgreSQL thành `numeric`. Để so sánh, database ép cột `bigint` sang `numeric`, nên không dùng được index trên cột đó. MySQL cũng vậy khi so cột `varchar` với một số. Xem log tham số, rồi chạy `EXPLAIN` với đúng kiểu driver gửi.
 
-## 3. Còn khác gì nữa?
+## 3. Thời gian chờ pool, chờ lock và map dòng
 
-| psql | Ứng dụng |
-|---|---|
-| Một câu riêng lẻ | trong transaction dài, có thể chờ lock |
-| Cache đã nóng | cache lạnh |
-| Chỉ đo câu SQL | cộng chờ pool, map dòng, N+1 |
+Psql chỉ đo một câu SQL, thường trên cache đã ấm. Trong ứng dụng, câu đó có thể nằm trong transaction dài, chờ lock. Ngoài ra còn lúc chờ connection từ pool và map dòng thành object, có khi kèm N+1. Trace chỉ ra phần nào lâu.
 
 ## Câu hỏi nối tiếp
 
-- **Lấy plan thật của câu từ ứng dụng?** Bật `auto_explain`, đối chiếu `pg_stat_statements`.
-- **Sửa thế nào?** `plan_cache_mode` cho truy vấn đó, partial index, hoặc gửi tham số đúng kiểu.
-- **Bẫy:** "Cùng câu SQL thì cùng plan." Tham số, kiểu dữ liệu và chế độ prepare làm plan khác hẳn.
+- **Lấy plan thật của câu từ ứng dụng thế nào?** Bật `auto_explain`, đối chiếu với `pg_stat_statements`.
+- **Sửa thế nào?** Gửi tham số đúng kiểu, đặt `plan_cache_mode` cho truy vấn đó, hoặc thêm partial index.
+- **Bẫy:** Dán câu SQL vào psql thấy nhanh rồi loại trừ database. Tham số, kiểu dữ liệu và chế độ prepare có thể làm đổi plan.

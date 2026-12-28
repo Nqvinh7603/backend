@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn loại index **theo toán tử** truy vấn dùng: **B-tree** cho `=`, khoảng, sắp xếp; **GIN** cho JSONB, mảng; **GiST** cho khoảng thời gian, toạ độ; **BRIN** cho bảng cực lớn có thứ tự.
+Chọn theo toán tử trong truy vấn. B-tree cho `=`, khoảng và sắp xếp; GIN cho JSONB, mảng; GiST cho khoảng chồng nhau, toạ độ; BRIN cho bảng rất lớn ghi theo thứ tự thời gian.
 
 ```mermaid
 flowchart TD
@@ -35,26 +35,26 @@ flowchart TD
   Q -->|"log, time series khổng lồ"| R["BRIN"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. B-tree là mặc định.
 2. GIN cho JSONB, mảng, tìm chữ.
 3. BRIN nhỏ, cần thứ tự tự nhiên.
 
-## 1. Mỗi loại hợp với gì?
+## 1. Toán tử trong `WHERE` quyết định loại index
 
-Giống chọn cách sắp tủ: theo số thứ tự (B-tree), theo từng món bên trong hộp (GIN), theo vùng trên bản đồ (GiST), ghi nhãn "từ ngày… đến ngày…" cho mỗi kệ (BRIN).
+Cột `tags text[]` có B-tree mà `WHERE tags @> ARRAY['sale']` vẫn quét cả bảng. B-tree chỉ biết so nguyên mảng này với nguyên mảng kia. GIN tách từng phần tử ra làm mục tra, nên tìm được mọi dòng có `sale`. Đổi lại, ghi một dòng phải cập nhật nhiều mục.
 
 | Loại | Ví dụ truy vấn | Đánh đổi |
 |---|---|---|
 | B-tree | `id = 5`, `created_at > ...` | đa dụng |
 | GIN | `tags @> ARRAY['sale']`, `jsonb @> ...` | đọc nhanh, ghi chậm |
-| GiST | khoảng thời gian chồng nhau, toạ độ | phải kiểm lại kết quả |
-| BRIN | `created_at` trên bảng log chỉ chèn thêm | rất nhỏ |
+| GiST | khoảng thời gian chồng nhau, toạ độ | có khi phải kiểm lại dòng tìm được |
+| BRIN | `created_at` trên bảng log chỉ chèn thêm | rất nhỏ, lọc thô |
 
-## 2. Viết ra thế nào?
+BRIN chỉ ghi giá trị nhỏ nhất và lớn nhất của từng dải block, rồi bỏ qua dải nào chắc chắn không khớp.
+
+## 2. Cú pháp tạo index GIN và BRIN
 
 ```sql
 CREATE INDEX ON product USING gin (attributes jsonb_path_ops);  -- attributes @> '{"color":"red"}'
@@ -62,17 +62,21 @@ CREATE INDEX ON users   USING gin (name gin_trgm_ops);          -- name ILIKE '%
 CREATE INDEX ON events  USING brin (created_at);                -- bảng hàng tỉ dòng
 ```
 
-## 3. GiST chặn được gì mà unique không chặn được?
+`gin_trgm_ops` cần extension `pg_trgm`.
 
-Unique chỉ chặn giá trị **bằng nhau**. GiST chặn **hai khoảng chồng nhau**, ví dụ hai lượt đặt cùng một phòng trùng giờ:
+## 3. GiST chặn hai lượt đặt phòng trùng giờ
+
+Unique thường chỉ chặn hai giá trị bằng nhau. Lượt 9h–11h và lượt 10h–12h khác giá trị nên lọt qua. Exclusion constraint dùng GiST để từ chối hai khoảng chồng nhau trong cùng một phòng:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- để GiST so được room_id bằng =
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ```
 
+Từ PostgreSQL 18 có thể viết `UNIQUE (room_id, stay WITHOUT OVERLAPS)`, bên dưới vẫn là GiST.
+
 ## Câu hỏi nối tiếp
 
-- **Khi nào BRIN hỏng?** Dữ liệu chèn lộn xộn, mất thứ tự theo vị trí lưu; mỗi dải phủ gần hết giá trị.
-- **Full-text PostgreSQL có đủ không?** `tsvector` + GIN đủ cho nhiều trường hợp; cần xếp hạng phức tạp thì dùng Elasticsearch.
-- **Bẫy:** "Hash index nhanh hơn B-tree cho `=`." Khác biệt thường không đáng kể, mà mất tìm khoảng và sắp xếp.
+- **Khi nào BRIN mất tác dụng?** Khi dữ liệu chèn lộn xộn, dải nào cũng phủ gần hết các giá trị.
+- **Full-text của PostgreSQL có đủ không?** `tsvector` với GIN đủ cho nhiều trường hợp; cần xếp hạng phức tạp thì dùng Elasticsearch.
+- **Bẫy:** Chọn hash index cho nhanh vì chỉ cần `=`. Chênh lệch với B-tree thường không đáng kể, mà lại mất tìm khoảng và sắp xếp.

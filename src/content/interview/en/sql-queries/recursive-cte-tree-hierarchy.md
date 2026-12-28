@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-The simplest way: each row has a **`parent_id`** pointing to its parent, and **`WITH RECURSIVE`** walks down the whole subtree. For trees **read often and rarely changed**, consider storing paths or a closure table.
+Each row keeps a `parent_id` pointing to its parent, and `WITH RECURSIVE` walks from one node down through its subtree. For trees read often and rarely changed, consider stored paths or a closure table.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,13 @@ flowchart TD
   R -->|"no new rows"| D["Return whole subtree"]
 ```
 
-
 **3 points to say:**
 
 1. `parent_id` + `WITH RECURSIVE` is the default.
 2. Index `parent_id`, guard against cycles.
 3. Cache small trees in the application.
 
-## 1. How do you write a recursive CTE?
-
-Like tracing a family: start from the grandfather, find his children, then their children, until nobody new turns up.
+## 1. A `WITH RECURSIVE` query for the subtree of category 10
 
 ```sql
 WITH RECURSIVE sub AS (
@@ -57,23 +54,24 @@ WITH RECURSIVE sub AS (
 SELECT * FROM sub ORDER BY path;
 ```
 
-## 2. How does it run?
+The `path` column records the ids visited so far, which guards against cycles and also sorts children right after their parent.
 
-- The **anchor** runs once.
-- The **recursive part** loops, each round joining only **the rows produced in the previous round**; when no new rows appear, it stops.
-- Cyclic data would loop forever, so guard against cycles and cap the depth.
-- It needs an **index on `parent_id`**, or every round scans the table.
+## 2. Each round joins only the previous round's new rows
 
-## 3. Other tree models?
+Say category 10 has two children, 21 and 22, and 21 has a child 35. The anchor runs once and yields 10. The first round looks for children of 10 and gets 21 and 22. The next looks only for children of 21 and 22 and gets 35. The round after that finds nothing, so the query stops.
 
-| Model | Reading a subtree | Moving a branch |
-|---|---|---|
-| `parent_id` | recursive CTE | update 1 row |
-| Stored path (`ltree`, `'1/5/%'`) | very fast | update the whole branch |
-| Closure table | one join | delete/insert many rows |
+If someone mistakenly makes 10 a child of 35, there are always new rows and the query never ends. The condition on `path` prevents that, and `depth < 20` is a second safeguard.
+
+The `parent_id` column needs an index, or each round is likely to scan the whole table.
+
+## 3. When to move to `ltree` or a closure table
+
+With `parent_id`, moving a branch to another parent updates one row, which makes it the first choice. When subtrees are read very often and the tree seldom changes, you can store the path (`ltree`, or a string matched with `'1/5/%'`). Reads are very fast, but moving a branch updates every row in it.
+
+A closure table stores every ancestor–descendant pair in a separate table. Reading a subtree takes one join; in return, moving a branch deletes and inserts many rows.
 
 ## Follow-up questions
 
-- **Getting a breadcrumb (ancestors)?** Recurse the other way: `c.id = s.parent_id`.
-- **A category tree of a few thousand nodes?** Load it all into application memory and cache it.
-- **Trap:** Querying one level at a time from Java: that's N+1 queries when one recursive CTE would do.
+- **How do you get a breadcrumb (the ancestors)?** Recurse the other way: `c.id = s.parent_id`.
+- **What if there are only a few thousand categories?** Load the whole tree into application memory and cache it.
+- **Trap:** Looping in Java to ask for each node's children. Every node costs another database call, when one recursive CTE returns the whole subtree.

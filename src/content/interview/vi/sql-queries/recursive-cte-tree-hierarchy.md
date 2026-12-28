@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cách đơn giản nhất: mỗi dòng có **`parent_id`** trỏ tới cha, rồi dùng **`WITH RECURSIVE`** để đi xuống cả cây con. Cây **đọc nhiều, ít đổi** thì cân nhắc lưu đường dẫn hoặc closure table.
+Mỗi dòng giữ `parent_id` trỏ tới cha, rồi `WITH RECURSIVE` đi từ một nút xuống hết cây con. Cây đọc nhiều, ít đổi thì cân nhắc lưu đường dẫn hoặc closure table.
 
 ```mermaid
 flowchart TD
@@ -34,16 +34,13 @@ flowchart TD
   R -->|"hết dòng mới"| D["Trả cả cây con"]
 ```
 
-
 **3 ý phải nói:**
 
 1. `parent_id` + `WITH RECURSIVE` là mặc định.
 2. Index `parent_id`, chống vòng lặp.
 3. Cây nhỏ thì cache trong ứng dụng.
 
-## 1. Viết recursive CTE thế nào?
-
-Giống tìm cả họ hàng: bắt đầu từ ông, tìm các con, rồi tìm con của các con, tới khi không còn ai mới.
+## 1. Câu `WITH RECURSIVE` lấy cây con của danh mục 10
 
 ```sql
 WITH RECURSIVE sub AS (
@@ -57,23 +54,24 @@ WITH RECURSIVE sub AS (
 SELECT * FROM sub ORDER BY path;
 ```
 
-## 2. Nó chạy ra sao?
+Cột `path` ghi các id đã đi qua, để chống lặp và để sắp con nằm sau cha.
 
-- Phần **anchor** chạy một lần.
-- **Phần đệ quy** lặp, mỗi vòng chỉ JOIN với **các dòng mới sinh ở vòng trước**; không còn dòng mới thì dừng.
-- Dữ liệu có vòng lặp sẽ chạy mãi, nên cần chống lặp và giới hạn độ sâu.
-- Cần **index `parent_id`**, nếu không mỗi vòng quét cả bảng.
+## 2. Mỗi vòng chỉ JOIN với dòng mới của vòng trước
 
-## 3. Các mô hình cây khác?
+Danh mục 10 có hai con 21 và 22, còn 21 có con 35. Anchor chạy một lần và cho ra 10. Vòng đầu tìm con của 10, được 21 và 22. Vòng sau chỉ tìm con của 21 và 22, được 35. Vòng tiếp không ra dòng nào nên truy vấn dừng.
 
-| Mô hình | Đọc cây con | Di chuyển nhánh |
-|---|---|---|
-| `parent_id` | recursive CTE | sửa 1 dòng |
-| Lưu đường dẫn (`ltree`, `'1/5/%'`) | rất nhanh | sửa cả nhánh |
-| Closure table | join một bảng | xoá/chèn nhiều dòng |
+Nếu 10 bị sửa nhầm thành con của 35 thì vòng nào cũng có dòng mới và câu lệnh chạy mãi. Điều kiện trên `path` chặn việc này, `depth < 20` là lớp chặn thứ hai.
+
+Cột `parent_id` cần index, nếu không mỗi vòng dễ phải quét cả bảng.
+
+## 3. Khi nào đổi sang `ltree` hoặc closure table
+
+Với `parent_id`, chuyển nhánh chỉ sửa một dòng, nên hãy chọn nó trước. Cây đọc nhiều, ít đổi thì có thể lưu sẵn đường dẫn (`ltree`, hoặc chuỗi tìm bằng `'1/5/%'`). Đọc rất nhanh, nhưng chuyển nhánh phải sửa mọi dòng trong nhánh.
+
+Closure table lưu mọi cặp tổ tiên, con cháu ở bảng riêng. Đọc cây con chỉ cần một phép join, còn chuyển nhánh phải xoá và chèn nhiều dòng.
 
 ## Câu hỏi nối tiếp
 
-- **Lấy breadcrumb (tổ tiên)?** Đệ quy ngược chiều: `c.id = s.parent_id`.
-- **Danh mục vài nghìn node?** Nạp cả cây vào bộ nhớ ứng dụng và cache.
-- **Bẫy:** Gọi từ Java mỗi tầng một truy vấn: thành N+1 truy vấn, trong khi một recursive CTE là đủ.
+- **Lấy breadcrumb (các tổ tiên) thế nào?** Đệ quy ngược chiều: `c.id = s.parent_id`.
+- **Danh mục chỉ vài nghìn nút?** Nạp cả cây vào bộ nhớ ứng dụng và cache.
+- **Bẫy:** Viết vòng lặp Java hỏi con của từng nút thì mỗi nút tốn một truy vấn, trong khi một recursive CTE là đủ.
