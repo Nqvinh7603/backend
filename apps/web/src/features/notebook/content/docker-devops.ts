@@ -14,28 +14,32 @@ export const dockerDevops: Notebook = {
   pages: [
     {
       id: "images-containers",
-      title: { vi: "Image và container", en: "Images and containers" },
+      title: { vi: "Docker image và container", en: "Docker images and containers" },
       topics: ["devops"],
       blocks: [
         {
           id: "image-vs-container",
-          title: { vi: "Image và container", en: "Image vs container" },
+          title: { vi: "Image và container khác nhau thế nào", en: "Image vs container" },
           key: {
-            vi: "Image là khuôn chỉ đọc; container là tiến trình chạy từ image đó.",
-            en: "An image is a read-only template; a container is a process running from it.",
+            vi: "Image là gói file chỉ đọc; container là tiến trình chạy từ image đó.",
+            en: "An image is a read-only package of files; a container is a process running from it.",
           },
           hook: {
-            vi: "Image như class, container như object.",
-            en: "Image is the class, container is the object.",
+            vi: "`docker images` liệt kê image, `docker ps -a` liệt kê cả container đã dừng.",
+            en: "`docker images` lists images; `docker ps -a` lists containers, stopped ones included.",
           },
           points: [
             {
-              vi: "Container dùng chung kernel với host, không phải máy ảo.",
-              en: "Containers share the host kernel; they are not VMs.",
+              vi: "Container dùng chung kernel với host, máy ảo có kernel riêng.",
+              en: "Containers share the host kernel; a VM runs its own.",
             },
             {
-              vi: "Ghi vào lớp ghi của container: xoá container là mất.",
-              en: "Writes go to the container's writable layer: gone on removal.",
+              vi: "File ghi trong container sẽ mất khi container bị xoá.",
+              en: "Files written inside a container are lost when it is removed.",
+            },
+            {
+              vi: "Một image chạy được nhiều container, mỗi container có lớp ghi riêng.",
+              en: "One image can run many containers, each with its own writable layer.",
             },
           ],
           art: {
@@ -45,19 +49,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "layers-cache",
-          title: { vi: "Layer và cache", en: "Layers and the build cache" },
+          title: { vi: "Layer và build cache", en: "Layers and the build cache" },
           key: {
             vi: "RUN, COPY, ADD tạo layer; một layer đổi thì mọi layer sau build lại.",
-            en: "RUN, COPY, ADD create layers; change one and every layer after rebuilds.",
+            en: "RUN, COPY and ADD create layers; when one changes, every layer after it is rebuilt.",
           },
           hook: {
-            vi: "Ít đổi lên trên, hay đổi xuống dưới.",
-            en: "Rarely changed on top, often changed below.",
+            vi: "Lỗi hay gặp: `COPY . .` đặt trước bước tải dependency, sửa code là tải lại.",
+            en: "Common mistake: `COPY . .` before fetching dependencies, so every code edit downloads them again.",
           },
           points: [
             {
-              vi: "`.dockerignore` bỏ `target/`, `.git`: context nhỏ, cache ổn định.",
-              en: "`.dockerignore` drops `target/`, `.git`: small context, stable cache.",
+              vi: "Đặt lệnh ít thay đổi lên trước, lệnh hay đổi xuống sau.",
+              en: "Put instructions that rarely change first and frequently changing ones last.",
+            },
+            {
+              vi: "Thêm `target/` và `.git` vào `.dockerignore` để build context nhỏ.",
+              en: "List `target/` and `.git` in `.dockerignore` to keep the build context small.",
             },
           ],
           art: {
@@ -86,30 +94,34 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "multi-stage",
-          title: "Multi-stage build",
+          title: { vi: "Multi-stage build cho ứng dụng Java", en: "Multi-stage build for a Java app" },
           key: {
-            vi: "Build bằng image JDK, chỉ copy jar sang image JRE nhỏ để chạy.",
-            en: "Build in a JDK image, copy only the jar into a small JRE image.",
+            vi: "Multi-stage build biên dịch bằng image JDK, rồi chỉ copy jar sang image JRE.",
+            en: "A multi-stage build compiles in a JDK image, then copies only the jar into a JRE image.",
           },
           points: [
             {
-              vi: "Image chạy không có Maven, source: nhỏ, ít lỗ hổng.",
-              en: "No Maven or sources at runtime: smaller, fewer vulnerabilities.",
+              vi: "Image cuối không có Maven, source nên nhỏ và ít lỗ hổng.",
+              en: "The final image has no Maven or sources, so it is smaller with fewer vulnerabilities.",
             },
             {
-              vi: "Chạy bằng user thường, không chạy bằng root.",
-              en: "Run as a regular user, not root.",
+              vi: "Thêm lệnh `USER` để app không chạy bằng root.",
+              en: "Add a `USER` instruction so the app doesn't run as root.",
+            },
+            {
+              vi: "Tách layer của jar để dependency và code được cache riêng.",
+              en: "Extract the jar's layers so dependencies and code are cached separately.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               {
-                code: "FROM maven:3.9-eclipse-temurin-21 AS build",
-                note: { vi: "stage build", en: "build stage" },
+                code: "FROM eclipse-temurin:25-jdk-noble AS build",
+                note: { vi: "stage build, chạy ./mvnw package", en: "build stage, runs ./mvnw package" },
               },
               {
-                code: "FROM eclipse-temurin:21-jre",
+                code: "FROM eclipse-temurin:25-jre-noble",
                 note: { vi: "stage chạy", en: "runtime stage" },
               },
               { code: "COPY --from=build /app/target/app.jar app.jar" },
@@ -118,23 +130,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "cmd-entrypoint",
-          title: "CMD vs ENTRYPOINT",
+          title: { vi: "CMD và ENTRYPOINT khác nhau thế nào", en: "CMD vs ENTRYPOINT" },
           key: {
-            vi: "ENTRYPOINT là lệnh cố định; CMD là mặc định, tham số docker run thay nó.",
-            en: "ENTRYPOINT is the fixed command; CMD is a default, replaced by docker run arguments.",
+            vi: "ENTRYPOINT là lệnh luôn chạy; CMD là phần mặc định mà docker run thay được.",
+            en: "ENTRYPOINT is the command that always runs; CMD is a default that docker run can replace.",
           },
           points: [
             {
-              vi: "Có cả hai: CMD thành tham số mặc định của ENTRYPOINT.",
+              vi: "Khi có cả hai, CMD là tham số mặc định của ENTRYPOINT.",
               en: "With both, CMD becomes ENTRYPOINT's default arguments.",
             },
             {
-              vi: "Dạng exec (mảng JSON): Java là PID 1, nhận được SIGTERM.",
-              en: "Exec form (JSON array): Java is PID 1 and receives SIGTERM.",
+              vi: "Viết dạng mảng JSON thì Java là PID 1 và nhận SIGTERM.",
+              en: "Written as a JSON array, Java is PID 1 and receives SIGTERM.",
             },
             {
-              vi: "Dạng shell bọc `/bin/sh -c`: tín hiệu không tới Java.",
-              en: "Shell form wraps `/bin/sh -c`: signals don't reach Java.",
+              vi: "Viết dạng chuỗi thì `/bin/sh -c` có thể giữ SIGTERM lại.",
+              en: "Written as a plain string, `/bin/sh -c` may keep SIGTERM from reaching Java.",
             },
           ],
           art: {
@@ -153,15 +165,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "copy-vs-add",
-          title: "COPY vs ADD",
+          title: { vi: "COPY và ADD khác nhau thế nào", en: "COPY vs ADD" },
           key: {
-            vi: "Mặc định dùng COPY; ADD chỉ khi cần tự giải nén file tar cục bộ.",
-            en: "Default to COPY; use ADD only to auto-extract a local tar file.",
+            vi: "Em mặc định dùng COPY; ADD chỉ khi cần giải nén tar hoặc tải từ URL.",
+            en: "I default to COPY and use ADD only to extract a local tar or download from a URL.",
           },
           points: [
             {
-              vi: "ADD tự giải nén và tải được URL: dễ gây bất ngờ.",
-              en: "ADD auto-extracts and fetches URLs: easy to surprise you.",
+              vi: "ADD tự giải nén file tar trên máy, COPY giữ nguyên file.",
+              en: "ADD extracts a local tar file; COPY leaves it as it is.",
+            },
+            {
+              vi: "File tar tải từ URL thì ADD mặc định không giải nén.",
+              en: "By default ADD does not extract a tar downloaded from a URL.",
+            },
+            {
+              vi: "Tải từ URL nên kèm `ADD --checksum` để kiểm tra file.",
+              en: "When downloading, use `ADD --checksum` to verify the file.",
             },
           ],
         },
@@ -169,10 +189,15 @@ export const dockerDevops: Notebook = {
           id: "volumes",
           title: { vi: "Volume và bind mount", en: "Volumes vs bind mounts" },
           key: {
-            vi: "Dữ liệu cần giữ để ngoài container: volume cho DB, bind mount khi dev.",
-            en: "Keep data outside the container: volumes for DBs, bind mounts for dev.",
+            vi: "Dữ liệu cần giữ phải nằm ngoài container: volume cho DB, bind mount khi dev.",
+            en: "Data you need to keep lives outside the container: volumes for databases, bind mounts for development.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Bind mount hay lỗi quyền vì UID trên host khác trong container.",
+              en: "Bind mounts often hit permission errors because host and container UIDs differ.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Nằm ở", en: "Lives in" }, { vi: "Dùng cho", en: "Use for" }],
@@ -192,21 +217,29 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "jvm-in-container",
-          title: { vi: "JVM trong container", en: "The JVM in a container" },
+          title: { vi: "Giới hạn RAM của JVM trong container", en: "JVM memory limits in a container" },
           key: {
-            vi: "JVM hiện đại đọc giới hạn RAM của container; chỉnh heap bằng MaxRAMPercentage.",
-            en: "Modern JVMs read the container memory limit; size the heap with MaxRAMPercentage.",
+            vi: "JVM tự đọc giới hạn RAM của container; em chỉnh heap bằng MaxRAMPercentage.",
+            en: "The JVM reads the container memory limit; I size the heap with MaxRAMPercentage.",
           },
           points: [
             {
-              vi: "Chừa chỗ ngoài heap: metaspace, stack thread, direct buffer.",
-              en: "Leave room off-heap: metaspace, thread stacks, direct buffers.",
+              vi: "Mặc định heap tối đa chỉ bằng 25% RAM của container.",
+              en: "By default the maximum heap is only 25% of the container's memory.",
             },
             {
-              vi: "Vượt limit: bị kill (exit 137), không phải OutOfMemoryError.",
-              en: "Over the limit: OOMKilled (exit 137), not an OutOfMemoryError.",
+              vi: "Phải chừa RAM cho metaspace, stack của thread và direct buffer.",
+              en: "Leave memory for metaspace, thread stacks and direct buffers.",
+            },
+            {
+              vi: "Vượt giới hạn thì kernel kill tiến trình, exit code là 137.",
+              en: "Over the limit, the kernel kills the process with exit code 137.",
             },
           ],
+          hook: {
+            vi: "Heap đầy thì log có OutOfMemoryError; bị kernel kill thì log Java dừng đột ngột.",
+            en: "A full heap logs OutOfMemoryError; a kernel kill just cuts the Java log off.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -228,8 +261,8 @@ export const dockerDevops: Notebook = {
             en: "Container vs virtual machine?",
           },
           a: {
-            vi: "Container dùng chung kernel host nên nhẹ, khởi động nhanh; VM có kernel riêng.",
-            en: "Containers share the host kernel, so they are light and fast; a VM has its own kernel.",
+            vi: "Container dùng chung kernel với host nên nhẹ và khởi động nhanh. Máy ảo có kernel riêng nên nặng hơn, nhưng cách ly tốt hơn.",
+            en: "Containers share the host kernel, so they are light and start fast. A VM has its own kernel, which makes it heavier but better isolated.",
           },
           question: { topic: "devops", slug: "container-vs-virtual-machine" },
         },
@@ -239,8 +272,8 @@ export const dockerDevops: Notebook = {
             en: "How should a Spring Boot Dockerfile look?",
           },
           a: {
-            vi: "Multi-stage, layer ít đổi đặt trước, JRE nhỏ, user thường, ENTRYPOINT dạng exec.",
-            en: "Multi-stage, stable layers first, slim JRE, non-root user, exec-form ENTRYPOINT.",
+            vi: "Em dùng multi-stage để image cuối chỉ có JRE và jar, copy `pom.xml` trước source để tận dụng cache, chạy bằng user thường và viết ENTRYPOINT dạng mảng để app nhận SIGTERM.",
+            en: "I use a multi-stage build so the final image has only a JRE and the jar, copy `pom.xml` before the sources to reuse the cache, run as a non-root user and write ENTRYPOINT as an array so the app receives SIGTERM.",
           },
           question: {
             topic: "devops",
@@ -253,34 +286,34 @@ export const dockerDevops: Notebook = {
             en: "Volume vs bind mount?",
           },
           a: {
-            vi: "Volume do Docker quản lý, hợp dữ liệu; bind mount gắn thư mục host, hợp dev.",
-            en: "Volumes are Docker-managed, good for data; bind mounts map a host folder, good for dev.",
+            vi: "Volume do Docker quản lý, em dùng cho dữ liệu database. Bind mount gắn thẳng một thư mục của host vào container, em dùng khi dev để sửa code hoặc cấu hình là thấy ngay.",
+            en: "Docker manages volumes, so I use them for database data. A bind mount maps a host folder straight into the container, which I use in development to see code or config edits at once.",
           },
           question: { topic: "devops", slug: "docker-volumes-bind-mounts" },
         },
       ],
       recall: [
         {
-          vi: "Image chỉ đọc; container là tiến trình đang chạy.",
-          en: "Image is read-only; a container is a running process.",
+          vi: "Image chỉ đọc, container là tiến trình đang chạy.",
+          en: "An image is read-only; a container is a running process.",
         },
         {
-          vi: "Ít đổi lên trên, hay đổi xuống dưới.",
-          en: "Rarely changed on top, often changed below.",
+          vi: "Copy `pom.xml` trước source để giữ cache dependency.",
+          en: "Copy `pom.xml` before the sources to keep dependencies cached.",
         },
         {
           vi: "Multi-stage: build bằng JDK, chạy bằng JRE.",
           en: "Multi-stage: build with a JDK, run on a JRE.",
         },
         {
-          vi: "ENTRYPOINT cố định, CMD là mặc định.",
-          en: "ENTRYPOINT is fixed, CMD is the default.",
+          vi: "ENTRYPOINT luôn chạy, CMD thay được khi docker run.",
+          en: "ENTRYPOINT always runs; docker run can replace CMD.",
         },
         {
-          vi: "Mặc định COPY; ADD khi cần giải nén.",
-          en: "COPY by default; ADD only to extract.",
+          vi: "Heap mặc định là 25% RAM của container.",
+          en: "The default heap is 25% of container memory.",
         },
-        { vi: "Dữ liệu DB để trong volume.", en: "Keep DB data in a volume." },
+        { vi: "Dữ liệu database phải để trong volume.", en: "Database data belongs in a volume." },
       ],
     },
     {
@@ -290,15 +323,23 @@ export const dockerDevops: Notebook = {
       blocks: [
         {
           id: "what-compose",
-          title: { vi: "Compose là gì", en: "What Compose is" },
+          title: { vi: "Docker Compose là gì", en: "What Docker Compose is" },
           key: {
-            vi: "Compose khai báo nhiều container trong một file YAML, chạy bằng một lệnh.",
-            en: "Compose declares several containers in one YAML file, run with one command.",
+            vi: "Docker Compose khai báo nhiều container trong một file YAML và chạy bằng một lệnh.",
+            en: "Docker Compose declares several containers in one YAML file and runs them with one command.",
           },
           points: [
             {
-              vi: "Hợp dev, test, một máy; nhiều máy thì Kubernetes.",
-              en: "Fits dev, test, a single host; many hosts need Kubernetes.",
+              vi: "Compose hợp với dev, test và hệ thống chạy trên một máy.",
+              en: "Compose fits development, testing and systems that run on one host.",
+            },
+            {
+              vi: "Compose không tự chuyển container sang máy khác khi máy hỏng.",
+              en: "Compose won't move containers to another machine when a host fails.",
+            },
+            {
+              vi: "File Compose hiện nay không cần dòng `version:` nữa.",
+              en: "Compose files no longer need a `version:` line.",
             },
           ],
           art: {
@@ -322,19 +363,27 @@ export const dockerDevops: Notebook = {
         {
           id: "service-dns",
           title: {
-            vi: "Gọi nhau bằng tên service",
-            en: "Calling by service name",
+            vi: "Network và DNS theo tên service",
+            en: "Networking and DNS by service name",
           },
           key: {
-            vi: "Các service chung network mặc định, gọi nhau bằng tên service.",
-            en: "Services share a default network and reach each other by service name.",
+            vi: "Các service trong Compose chung một network và gọi nhau bằng tên service.",
+            en: "Compose services share one network and reach each other by service name.",
           },
           points: [
             {
               vi: "Trong container, `localhost` là chính container đó.",
               en: "Inside a container, `localhost` is that container itself.",
             },
+            {
+              vi: "Gọi nội bộ dùng cổng của container, không dùng cổng host.",
+              en: "Internal calls use the container port, not the host port.",
+            },
           ],
+          hook: {
+            vi: "App báo Connection refused tới localhost:5432: đổi host thành tên service `db`.",
+            en: "Connection refused to localhost:5432 from the app: change the host to the `db` service name.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -347,37 +396,41 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "ports",
-          title: "ports",
+          title: { vi: "Mở cổng ra host với ports", en: "Publishing ports to the host" },
           key: {
-            vi: "`ports` mở cổng ra host; service nội bộ gọi nhau không cần ports.",
-            en: "`ports` publishes to the host; services talk internally without it.",
+            vi: "`ports` mở cổng container ra host; các service gọi nhau thì không cần `ports`.",
+            en: "`ports` publishes a container port to the host; services don't need it to call each other.",
           },
           points: [
             {
-              vi: '`"8080:8080"` là cổng host : cổng container.',
-              en: '`"8080:8080"` is host port : container port.',
+              vi: '`"8081:8080"` nghĩa là cổng host 8081 vào cổng container 8080.',
+              en: '`"8081:8080"` maps host port 8081 to container port 8080.',
             },
             {
-              vi: "Chỉ mở thứ host cần; DB thật đừng mở ra ngoài.",
-              en: "Publish only what the host needs; never expose a real DB.",
+              vi: "Mặc định cổng mở trên mọi địa chỉ mạng của host.",
+              en: "By default the port opens on every network address of the host.",
+            },
+            {
+              vi: '`"127.0.0.1:5432:5432"` chỉ cho chính máy host truy cập DB.',
+              en: '`"127.0.0.1:5432:5432"` lets only the host itself reach the DB.',
             },
           ],
         },
         {
           id: "depends-on",
-          title: "depends_on",
+          title: { vi: "Chờ database với depends_on và healthcheck", en: "Waiting for the DB: depends_on and healthcheck" },
           key: {
-            vi: "depends_on mặc định chỉ chờ container chạy, không chờ DB sẵn sàng.",
-            en: "depends_on by default waits for the container to start, not for the DB to be ready.",
+            vi: "`depends_on` mặc định chỉ chờ container khởi động, chưa chờ database sẵn sàng.",
+            en: "By default `depends_on` waits for the container to start, not for the database to be ready.",
           },
           points: [
             {
-              vi: "Cần healthcheck ở db và `condition: service_healthy`.",
-              en: "Needs a healthcheck on db and `condition: service_healthy`.",
+              vi: "Muốn chờ thật thì thêm healthcheck và `condition: service_healthy`.",
+              en: "To really wait, add a healthcheck and `condition: service_healthy`.",
             },
             {
-              vi: "App vẫn nên tự retry kết nối.",
-              en: "The app should still retry its connection.",
+              vi: "App vẫn phải tự kết nối lại khi DB restart giữa chừng.",
+              en: "The app must still reconnect when the DB restarts later.",
             },
           ],
           art: {
@@ -401,28 +454,32 @@ export const dockerDevops: Notebook = {
             en: "Volumes and environment",
           },
           key: {
-            vi: "Volume có tên giữ dữ liệu qua down/up; `down -v` xoá luôn dữ liệu.",
-            en: "Named volumes keep data across down/up; `down -v` deletes the data too.",
+            vi: "Volume có tên giữ dữ liệu sau `docker compose down`; thêm `-v` thì mất dữ liệu.",
+            en: "Named volumes survive `docker compose down`; adding `-v` deletes the data.",
           },
           points: [
             {
-              vi: "Cấu hình qua `environment` và file `.env`.",
-              en: "Configure via `environment` and an `.env` file.",
+              vi: "File `.env` điền giá trị cho `${BIEN}` trong file Compose.",
+              en: "The `.env` file fills in `${VAR}` inside the Compose file.",
             },
             {
-              vi: "`.env` có secret thật thì đưa vào `.gitignore`.",
-              en: "An `.env` with real secrets belongs in `.gitignore`.",
+              vi: "Biến chỉ vào container khi khai ở `environment` hoặc `env_file`.",
+              en: "A variable reaches the container only through `environment` or `env_file`.",
+            },
+            {
+              vi: "File `.env` có mật khẩu thật phải nằm trong `.gitignore`.",
+              en: "An `.env` file with real passwords belongs in `.gitignore`.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "image: postgres:16" },
+              { code: "image: postgres:19" },
               {
-                code: 'volumes: ["pgdata:/var/lib/postgresql/data"]',
+                code: 'volumes: ["pgdata:/var/lib/postgresql"]',
                 note: {
-                  vi: "đường dẫn của postgres 16",
-                  en: "path for postgres 16",
+                  vi: "từ bản 18; bản 17 trở về trước thêm /data",
+                  en: "since 18; version 17 and older add /data",
                 },
               },
             ],
@@ -431,21 +488,25 @@ export const dockerDevops: Notebook = {
         {
           id: "override",
           title: {
-            vi: "Nhiều file theo môi trường",
-            en: "Files per environment",
+            vi: "File Compose riêng cho từng môi trường",
+            en: "A Compose file per environment",
           },
           key: {
-            vi: "`compose.yaml` dùng chung; `compose.override.yaml` cho dev được tự gộp.",
-            en: "`compose.yaml` is shared; `compose.override.yaml` for dev is merged automatically.",
+            vi: "`compose.yaml` chứa phần chung; `compose.override.yaml` được Compose tự gộp vào khi chạy.",
+            en: "`compose.yaml` holds the shared part; Compose merges `compose.override.yaml` in automatically.",
           },
           points: [
             {
-              vi: "Môi trường khác: thêm file bằng `-f`.",
-              en: "Other environments: add files with `-f`.",
+              vi: "Chạy prod với `-f compose.yaml -f compose.prod.yaml`, file sau ghi đè.",
+              en: "Run prod with `-f compose.yaml -f compose.prod.yaml`; the later file wins.",
             },
             {
-              vi: "Spring Boot 3.1+: `spring-boot-docker-compose` tự chạy compose khi dev.",
-              en: "Spring Boot 3.1+: `spring-boot-docker-compose` starts compose in dev.",
+              vi: "`docker compose config` in ra cấu hình sau khi gộp.",
+              en: "`docker compose config` prints the merged configuration.",
+            },
+            {
+              vi: "Thêm `spring-boot-docker-compose` thì Spring Boot tự chạy Compose khi dev.",
+              en: "With `spring-boot-docker-compose`, Spring Boot starts Compose in development.",
             },
           ],
         },
@@ -457,8 +518,8 @@ export const dockerDevops: Notebook = {
             en: "When do you use Docker Compose?",
           },
           a: {
-            vi: "Chạy nhiều container trên một máy: dev, test, demo; nhiều máy thì Kubernetes.",
-            en: "Several containers on one host: dev, test, demos; many hosts need Kubernetes.",
+            vi: "Em dùng Compose khi cần chạy nhiều container trên một máy, ví dụ app và database lúc dev, test hoặc demo. Khi hệ thống cần nhiều máy và tự phục hồi thì em chuyển sang Kubernetes.",
+            en: "I use Compose to run several containers on one host, such as an app and its database for development, testing or a demo. When the system needs several machines and self-healing, I move to Kubernetes.",
           },
           question: { topic: "devops", slug: "docker-compose-when-to-use" },
         },
@@ -468,8 +529,8 @@ export const dockerDevops: Notebook = {
             en: "How do containers reach each other in Compose?",
           },
           a: {
-            vi: "Qua network chung, DNS nội bộ phân giải tên service.",
-            en: "Over a shared network; internal DNS resolves service names.",
+            vi: "Compose tạo một network chung cho các service. DNS nội bộ của Docker đổi tên service thành IP, nên app gọi database bằng `db:5432`.",
+            en: "Compose creates a shared network for the services. Docker's internal DNS turns a service name into an IP, so the app reaches the database at `db:5432`.",
           },
           question: { topic: "devops", slug: "docker-network-drivers-dns" },
         },
@@ -479,29 +540,29 @@ export const dockerDevops: Notebook = {
             en: "What does `-p 8080:80` mean?",
           },
           a: {
-            vi: "Cổng 8080 của host chuyển vào cổng 80 của container.",
-            en: "Host port 8080 forwards to container port 80.",
+            vi: "Request vào cổng 8080 của host được chuyển tới cổng 80 trong container. Số bên trái luôn là cổng của host.",
+            en: "Requests to port 8080 on the host are forwarded to port 80 in the container. The left number is always the host port.",
           },
           question: { topic: "devops", slug: "docker-port-mapping-publish" },
         },
       ],
       recall: [
         {
-          vi: "Một file YAML, một lệnh up.",
-          en: "One YAML file, one up command.",
+          vi: "Compose chạy nhiều container trên một máy.",
+          en: "Compose runs several containers on one host.",
         },
         {
-          vi: "Gọi nhau bằng tên service, không localhost.",
-          en: "Call by service name, not localhost.",
+          vi: "Service gọi nhau bằng tên service, không dùng localhost.",
+          en: "Services call each other by service name, not localhost.",
         },
-        { vi: "ports là host:container.", en: "ports is host:container." },
+        { vi: "`ports` viết cổng host trước, cổng container sau.", en: "`ports` lists the host port first, then the container port." },
         {
-          vi: "depends_on cần condition service_healthy.",
-          en: "depends_on needs condition service_healthy.",
+          vi: "Chờ DB sẵn sàng bằng healthcheck và `service_healthy`.",
+          en: "Wait for the DB with a healthcheck and `service_healthy`.",
         },
         {
-          vi: "down -v xoá luôn dữ liệu.",
-          en: "down -v deletes the data too.",
+          vi: "`docker compose down -v` xoá luôn dữ liệu trong volume.",
+          en: "`docker compose down -v` also deletes volume data.",
         },
       ],
     },
@@ -512,33 +573,41 @@ export const dockerDevops: Notebook = {
       blocks: [
         {
           id: "ci-vs-cd",
-          title: "CI vs CD",
+          title: { vi: "CI và CD khác nhau thế nào", en: "CI vs CD" },
           key: {
-            vi: "CI: mỗi push đều build và test; CD: bản qua test được đưa đi tự động.",
-            en: "CI: every push builds and tests; CD: passing builds ship automatically.",
+            vi: "CI build và test mỗi lần push; CD tự động deploy bản đã qua test.",
+            en: "CI builds and tests every push; CD automatically ships builds that passed.",
           },
           points: [
             {
-              vi: "Continuous delivery: luôn sẵn sàng, prod cần người duyệt.",
-              en: "Continuous delivery: always releasable, prod needs an approval.",
+              vi: "Continuous delivery: bản build luôn sẵn sàng, người duyệt bấm lên prod.",
+              en: "Continuous delivery: the build is always ready, a person approves production.",
             },
             {
-              vi: "Continuous deployment: qua test là tự lên prod.",
-              en: "Continuous deployment: green means it goes to prod.",
+              vi: "Continuous deployment: qua hết test thì tự lên prod.",
+              en: "Continuous deployment: once all tests pass, it goes to production by itself.",
+            },
+            {
+              vi: "CI chỉ có ích khi mọi người merge nhánh nhỏ thường xuyên.",
+              en: "CI only helps when people merge small branches often.",
             },
           ],
         },
         {
           id: "stages",
-          title: { vi: "Các bước pipeline", en: "Pipeline stages" },
+          title: { vi: "Các bước của pipeline CI/CD", en: "CI/CD pipeline stages" },
           key: {
-            vi: "Pipeline đi từ nhanh đến chậm: lỗi rẻ thì báo sớm.",
-            en: "A pipeline runs fast to slow: cheap failures surface first.",
+            vi: "Pipeline chạy bước nhanh trước, bước chậm sau, để lỗi được báo sớm.",
+            en: "A pipeline runs fast steps first and slow ones later, so failures show up early.",
           },
           points: [
             {
-              vi: "Required checks chặn merge khi CI đỏ.",
-              en: "Required checks block merging on red CI.",
+              vi: "Bật required checks để GitHub chặn merge khi CI lỗi.",
+              en: "Turn on required checks so GitHub blocks merging when CI fails.",
+            },
+            {
+              vi: "Deploy lên staging xong thì chạy smoke test rồi mới lên prod.",
+              en: "After deploying to staging, run smoke tests before production.",
             },
           ],
           art: {
@@ -557,65 +626,74 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "build-once",
-          title: { vi: "Build một lần", en: "Build once" },
+          title: { vi: "Build image một lần, tag theo commit SHA", en: "Build the image once, tag by commit SHA" },
           key: {
-            vi: "Build image một lần, tag theo commit SHA, đưa cùng image qua mọi môi trường.",
-            en: "Build the image once, tag it with the commit SHA, promote it everywhere.",
+            vi: "Image chỉ build một lần, tag theo commit SHA, rồi dùng cho mọi môi trường.",
+            en: "The image is built once, tagged with the commit SHA and used in every environment.",
           },
           points: [
             {
-              vi: "Môi trường chỉ khác nhau ở config và secret.",
-              en: "Environments differ only in config and secrets.",
+              vi: "Các môi trường chỉ khác nhau ở cấu hình và secret.",
+              en: "Environments differ only in configuration and secrets.",
             },
             {
-              vi: "Deploy bằng tag `latest`: không biết đang chạy bản nào.",
-              en: "Deploying `latest`: you can't tell which build runs.",
+              vi: "Build lại cho prod có thể tải dependency khác bản đã test.",
+              en: "Rebuilding for production may pull dependencies you never tested.",
+            },
+            {
+              vi: "Deploy tag `latest` thì không biết đang chạy commit nào.",
+              en: "If you deploy `latest`, you can't tell which commit is running.",
             },
           ],
         },
         {
           id: "secrets",
-          title: { vi: "Secret trong CI", en: "Secrets in CI" },
+          title: { vi: "Quản lý secret trong CI/CD", en: "Managing secrets in CI/CD" },
           key: {
-            vi: "Secret nằm trong kho secret, chỉ cấp lúc chạy; không trong repo hay image.",
-            en: "Secrets live in a secret store, injected at run time; never in the repo or image.",
+            vi: "Secret để trong kho secret, chỉ cấp lúc chạy, không ghi vào repo hay image.",
+            en: "Secrets stay in a secret store and are injected at run time, never written to the repo or image.",
           },
           points: [
             {
-              vi: "Lộ secret: thu hồi, xoay ngay; xoá commit chưa đủ.",
-              en: "Leaked secret: revoke and rotate now; deleting the commit isn't enough.",
+              vi: "Secret truyền qua ARG hoặc ENV sẽ nằm lại trong image.",
+              en: "Secrets passed through ARG or ENV stay in the image.",
             },
             {
-              vi: "Đừng truyền secret qua ARG, ENV: nằm lại trong image.",
-              en: "Don't pass secrets via ARG or ENV: they stay in the image.",
+              vi: "Cần secret lúc build thì dùng `RUN --mount=type=secret`.",
+              en: "If the build needs a secret, use `RUN --mount=type=secret`.",
             },
             {
-              vi: "Vào cloud bằng OIDC thay cho access key lâu dài.",
-              en: "Reach the cloud via OIDC instead of long-lived keys.",
+              vi: "Đăng nhập cloud bằng OIDC để khỏi lưu access key.",
+              en: "Log in to the cloud with OIDC so no access key is stored.",
             },
           ],
         },
         {
           id: "deploy-strategies",
           title: {
-            vi: "Rolling, blue-green, canary",
-            en: "Rolling, blue-green, canary",
+            vi: "Deploy kiểu rolling, blue-green và canary",
+            en: "Rolling, blue-green and canary deployments",
           },
           key: {
-            vi: "Rolling thay dần, blue-green đổi cả cụm, canary thử trên ít người trước.",
-            en: "Rolling replaces gradually, blue-green switches all, canary tries a few users first.",
+            vi: "Rolling thay từng phần, blue-green chuyển cả cụm, canary cho ít người dùng thử trước.",
+            en: "Rolling replaces instances in batches, blue-green switches everything, canary starts with a few users.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Cả ba đều có lúc hai bản dùng chung một database.",
+              en: "In all three, two versions share one database for a while.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Ưu", en: "Pros" }, { vi: "Nhược", en: "Cons" }],
             rows: [
               [
                 "Rolling",
-                { vi: "ít tốn máy", en: "few extra machines" },
+                { vi: "tốn thêm ít máy", en: "few extra machines" },
                 {
-                  vi: "hai bản chạy song song một lúc",
-                  en: "two versions run side by side",
+                  vi: "rollback chậm vì phải thay lại từng phần",
+                  en: "slow rollback: instances are replaced again in batches",
                 },
               ],
               [
@@ -631,10 +709,10 @@ export const dockerDevops: Notebook = {
               ],
               [
                 "Canary",
-                { vi: "lỗi chỉ trúng ít người", en: "bugs hit few users" },
+                { vi: "lỗi chỉ ảnh hưởng ít người dùng", en: "bugs affect few users" },
                 {
-                  vi: "cần metric tốt để quyết",
-                  en: "needs good metrics to decide",
+                  vi: "cần metric tốt để quyết định đi tiếp",
+                  en: "needs good metrics to decide whether to continue",
                 },
               ],
             ],
@@ -643,17 +721,25 @@ export const dockerDevops: Notebook = {
         {
           id: "db-migration",
           title: {
-            vi: "Migration khi deploy",
-            en: "Migrations during deploys",
+            vi: "Database migration không downtime (expand, contract)",
+            en: "Zero-downtime migrations (expand and contract)",
           },
           key: {
-            vi: "Schema mới phải chạy được với cả code cũ lẫn code mới: expand rồi contract.",
-            en: "The new schema must work with old and new code: expand, then contract.",
+            vi: "Schema mới phải chạy được với cả code cũ lẫn code mới trong lúc deploy.",
+            en: "During a deploy the new schema must work with both the old and the new code.",
           },
           points: [
             {
-              vi: "Flyway, Liquibase: migration có version, không sửa file đã chạy.",
-              en: "Flyway, Liquibase: versioned migrations; never edit an applied one.",
+              vi: "Expand là thêm cột mới, contract là xoá cột cũ sau cùng.",
+              en: "Expand adds the new column; contract drops the old one at the end.",
+            },
+            {
+              vi: "Đổi tên cột trong một lần deploy làm code cũ lỗi ngay.",
+              en: "Renaming a column in one deploy breaks the old code at once.",
+            },
+            {
+              vi: "Sửa file Flyway đã chạy làm lệch checksum, app không khởi động.",
+              en: "Never edit an applied Flyway file: the checksum mismatch stops the app from starting.",
             },
           ],
           art: {
@@ -669,23 +755,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "after-deploy",
-          title: { vi: "Sau khi deploy", en: "After the deploy" },
+          title: { vi: "Health check và rollback sau deploy", en: "Health checks and rollback after a deploy" },
           key: {
-            vi: "Deploy xong chưa phải xong: theo dõi health, metric, sẵn sàng rollback.",
-            en: "Deployed isn't done: watch health and metrics, be ready to roll back.",
+            vi: "Deploy xong em theo dõi health check, tỉ lệ lỗi, latency và sẵn sàng rollback.",
+            en: "After a deploy I watch health checks, error rate and latency, ready to roll back.",
           },
           points: [
             {
-              vi: "Readiness pass mới nhận traffic.",
-              en: "Traffic only after readiness passes.",
+              vi: "Instance mới chỉ nhận traffic sau khi readiness check thành công.",
+              en: "A new instance gets traffic only after its readiness check passes.",
             },
             {
-              vi: "Graceful shutdown cho request dở chạy xong; Boot 3.4+ bật mặc định.",
-              en: "Graceful shutdown lets in-flight requests finish; on by default in Boot 3.4+.",
+              vi: "Graceful shutdown chờ request đang chạy; Spring Boot 3.4+ bật sẵn.",
+              en: "Graceful shutdown waits for in-flight requests; on by default since Spring Boot 3.4.",
             },
             {
-              vi: "Rollback: deploy lại image tag cũ.",
-              en: "Rollback: redeploy the previous image tag.",
+              vi: "Rollback là deploy lại image cũ, schema phải còn tương thích.",
+              en: "Rolling back means redeploying the old image, so the schema must still fit it.",
             },
           ],
         },
@@ -697,8 +783,8 @@ export const dockerDevops: Notebook = {
             en: "What stages does a Spring Boot CI/CD pipeline have?",
           },
           a: {
-            vi: "Build, unit test, integration test, build image, push, deploy staging rồi prod.",
-            en: "Build, unit tests, integration tests, build image, push, deploy to staging, then prod.",
+            vi: "Pipeline của em build và chạy unit test trước, sau đó integration test với Testcontainers. Qua hết thì build image, push lên registry, deploy staging, chạy smoke test rồi mới lên prod.",
+            en: "My pipeline builds and runs unit tests first, then integration tests with Testcontainers. If all pass, it builds the image, pushes it to the registry, deploys to staging, runs smoke tests and then goes to production.",
           },
           question: {
             topic: "devops",
@@ -711,8 +797,8 @@ export const dockerDevops: Notebook = {
             en: "Blue-green vs canary?",
           },
           a: {
-            vi: "Blue-green chuyển toàn bộ traffic một lần; canary chuyển dần từng phần nhỏ.",
-            en: "Blue-green switches all traffic at once; canary shifts it in small steps.",
+            vi: "Blue-green chạy sẵn hai cụm rồi chuyển toàn bộ traffic một lần, nên rollback rất nhanh. Canary chuyển từng phần nhỏ traffic và xem metric trước khi tăng tiếp, nên lỗi ảnh hưởng ít người hơn.",
+            en: "Blue-green keeps two environments running and switches all traffic at once, so rollback is very fast. Canary shifts a small share of traffic and checks metrics before going further, so a bug affects fewer users.",
           },
           question: {
             topic: "devops",
@@ -725,36 +811,36 @@ export const dockerDevops: Notebook = {
             en: "You committed a secret. Now what?",
           },
           a: {
-            vi: "Thu hồi và xoay secret ngay, rồi mới dọn lịch sử git.",
-            en: "Revoke and rotate it at once, then clean the git history.",
+            vi: "Em thu hồi secret đó và tạo secret mới ngay, vì có thể đã có người clone hoặc bot quét được. Sau đó em mới xoá nó khỏi lịch sử Git.",
+            en: "I revoke it and issue a new one right away, because someone may have cloned the repo or a bot may have scanned it. Only then do I remove it from the Git history.",
           },
           question: { topic: "devops", slug: "secret-committed-to-repo" },
         },
       ],
       recall: [
         {
-          vi: "CI: mỗi push đều build và test.",
-          en: "CI: every push builds and tests.",
+          vi: "CI build và test mỗi lần push.",
+          en: "CI builds and tests every push.",
         },
         {
-          vi: "Build một lần, tag theo commit SHA.",
-          en: "Build once, tag with the commit SHA.",
+          vi: "Build image một lần, tag theo commit SHA.",
+          en: "Build the image once, tag it with the commit SHA.",
         },
         {
-          vi: "Secret không ở repo, không ở image.",
-          en: "No secrets in the repo or the image.",
+          vi: "Không để secret trong repo hoặc trong image.",
+          en: "Keep secrets out of the repo and the image.",
         },
         {
-          vi: "Lộ secret: xoay ngay, xoá commit chưa đủ.",
-          en: "Leaked secret: rotate now; deleting isn't enough.",
+          vi: "Lộ secret thì thu hồi và đổi ngay.",
+          en: "If a secret leaks, revoke and rotate it at once.",
         },
         {
-          vi: "Canary: ít người trước, xem metric, tăng dần.",
-          en: "Canary: few users, watch metrics, ramp up.",
+          vi: "Canary tăng traffic dần theo kết quả metric.",
+          en: "Canary raises traffic step by step based on metrics.",
         },
         {
-          vi: "Migration: expand trước, contract sau.",
-          en: "Migrations: expand first, contract later.",
+          vi: "Migration thêm cột mới trước, xoá cột cũ sau.",
+          en: "Migrations add the new column first, drop the old one later.",
         },
       ],
     },
@@ -767,20 +853,20 @@ export const dockerDevops: Notebook = {
           id: "systemd-unit",
           title: { vi: "Chạy app bằng systemd", en: "Running the app with systemd" },
           key: {
-            vi: "systemd giữ app chạy nền, tự chạy lại khi app chết và khi reboot.",
+            vi: "systemd giữ app chạy nền, tự chạy lại khi app lỗi và khi máy khởi động.",
             en: "systemd keeps the app running in the background, restarting it after crashes and reboots.",
           },
           points: [
             {
-              vi: "`Restart=on-failure`: app chết là tự chạy lại.",
-              en: "`Restart=on-failure`: a crashed app starts again.",
+              vi: "`Restart=on-failure` chạy lại app khi app thoát vì lỗi.",
+              en: "`Restart=on-failure` restarts the app when it exits with an error.",
             },
             {
-              vi: "Chạy bằng user riêng, secret để trong `EnvironmentFile`.",
-              en: "Run as a dedicated user; secrets go in an `EnvironmentFile`.",
+              vi: "Java nhận SIGTERM thoát mã 143, nên thêm `SuccessExitStatus=143`.",
+              en: "Java exits with 143 on SIGTERM, so add `SuccessExitStatus=143`.",
             },
             {
-              vi: "Sửa file unit xong phải `systemctl daemon-reload`.",
+              vi: "Sửa file unit xong phải chạy `systemctl daemon-reload`.",
               en: "After editing a unit file, run `systemctl daemon-reload`.",
             },
           ],
@@ -803,15 +889,23 @@ export const dockerDevops: Notebook = {
           id: "journalctl",
           title: { vi: "Đọc log bằng journalctl", en: "Reading logs with journalctl" },
           key: {
-            vi: "App ghi log ra stdout, systemd gom vào journal, đọc bằng journalctl.",
-            en: "The app logs to stdout, systemd collects it into the journal, journalctl reads it.",
+            vi: "App ghi log ra stdout, systemd gom vào journal và em đọc bằng journalctl.",
+            en: "The app logs to stdout, systemd collects it into the journal and I read it with journalctl.",
           },
           points: [
             {
-              vi: "`-p err` chỉ lọc lỗi; `-b` từ lần boot này.",
-              en: "`-p err` shows errors only; `-b` since this boot.",
+              vi: "`-b` chỉ hiện log từ lần khởi động máy gần nhất.",
+              en: "`-b` shows only logs since the last boot.",
+            },
+            {
+              vi: "`-p err` không lọc được log ERROR app in ra stdout.",
+              en: "`-p err` won't catch ERROR lines the app prints to stdout.",
             },
           ],
+          hook: {
+            vi: "systemd gán mức info cho mọi dòng stdout, nên tìm lỗi của app bằng `-g ERROR`.",
+            en: "systemd marks every stdout line as info, so search for app errors with `-g ERROR`.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -826,19 +920,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "troubleshoot-order",
-          title: { vi: "Server có vấn đề: soi theo thứ tự", en: "Server trouble: check in order" },
+          title: { vi: "Kiểm tra đĩa, RAM, CPU, cổng khi server lỗi", en: "Checking disk, memory, CPU and ports" },
           key: {
-            vi: "Soi theo thứ tự: đĩa, RAM và CPU, cổng, rồi mới đọc log.",
-            en: "Check in order: disk, memory and CPU, ports, then the logs.",
+            vi: "Khi server lỗi, em kiểm tra đĩa, RAM, CPU, cổng rồi đọc log.",
+            en: "When a server misbehaves, I check disk, memory, CPU and ports, then read the logs.",
           },
           points: [
             {
-              vi: "`free -h`: nhìn cột available, không phải cột free.",
-              en: "`free -h`: read the available column, not free.",
+              vi: "Trong `free -h`, đọc cột available vì Linux dùng RAM làm cache.",
+              en: "In `free -h`, read the available column because Linux uses spare memory as cache.",
             },
             {
-              vi: "Xoá file mà đĩa không giảm: `lsof +L1` tìm tiến trình giữ.",
-              en: "Deleted files but the disk is still full: `lsof +L1` finds the holder.",
+              vi: "Load average cao mà CPU rảnh thường do tiến trình chờ đĩa.",
+              en: "High load with an idle CPU usually means processes are waiting on disk.",
+            },
+            {
+              vi: "`ss -ltnp` cho biết tiến trình nào đang giữ cổng 8080.",
+              en: "`ss -ltnp` shows which process is holding port 8080.",
             },
           ],
           art: {
@@ -848,70 +946,74 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "ssh-firewall",
-          title: { vi: "SSH và firewall", en: "SSH and the firewall" },
+          title: { vi: "Bảo vệ SSH và firewall ufw", en: "Hardening SSH and the ufw firewall" },
           key: {
-            vi: "SSH chỉ cho đăng nhập bằng key; firewall chặn hết, chỉ mở 22, 80, 443.",
-            en: "SSH with keys only; the firewall denies everything except 22, 80 and 443.",
+            vi: "SSH chỉ cho đăng nhập bằng key; firewall chỉ mở cổng 22, 80 và 443.",
+            en: "SSH accepts keys only; the firewall opens just ports 22, 80 and 443.",
           },
           points: [
             {
-              vi: "Mở `ufw allow OpenSSH` trước khi `ufw enable`, kẻo tự khoá mình.",
-              en: "Run `ufw allow OpenSSH` before `ufw enable`, or you lock yourself out.",
+              vi: "Chạy `ufw allow OpenSSH` trước `ufw enable` để không mất SSH.",
+              en: "Run `ufw allow OpenSSH` before `ufw enable`, or you lose SSH access.",
             },
             {
-              vi: "fail2ban chặn IP đoán mật khẩu nhiều lần.",
+              vi: "fail2ban chặn IP đăng nhập sai nhiều lần.",
               en: "fail2ban bans IPs after repeated failed logins.",
             },
             {
-              vi: "Bẫy: cổng Docker publish đi vòng qua ufw.",
-              en: "Trap: ports published by Docker bypass ufw.",
+              vi: "Cổng mở bằng `docker run -p` không bị ufw chặn.",
+              en: "Ports opened with `docker run -p` are not blocked by ufw.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "PasswordAuthentication no", note: { vi: "chỉ key", en: "keys only" } },
+              { code: "PasswordAuthentication no", note: { vi: "chỉ đăng nhập bằng key", en: "keys only" } },
               { code: "PermitRootLogin no", note: { vi: "trong sshd_config", en: "in sshd_config" } },
             ],
           },
         },
         {
           id: "permissions",
-          title: { vi: "Quyền file", en: "File permissions" },
+          title: { vi: "Phân quyền file với chmod và chown", en: "File permissions with chmod and chown" },
           key: {
-            vi: "Cấp quyền ít nhất đủ dùng; `chmod 777` là cho mọi người ghi.",
-            en: "Grant the least that works; `chmod 777` lets everyone write.",
+            vi: "Em chỉ cấp quyền vừa đủ; `chmod 777` cho mọi user trên máy sửa file.",
+            en: "I grant only what is needed; `chmod 777` lets every user on the machine change the file.",
           },
           hook: {
-            vi: "r=4, w=2, x=1; ba số: chủ, nhóm, người khác.",
-            en: "r=4, w=2, x=1; three digits: owner, group, others.",
+            vi: "r=4, w=2, x=1; ba chữ số lần lượt là chủ, nhóm và người khác.",
+            en: "r=4, w=2, x=1; the three digits are owner, group and others.",
           },
           points: [
             {
-              vi: "File secret: `chmod 600`, chủ là user chạy app.",
-              en: "Secret files: `chmod 600`, owned by the app user.",
+              vi: "File chứa secret để `chmod 600`, chủ là user chạy app.",
+              en: "Files with secrets get `chmod 600` and belong to the app user.",
             },
             {
-              vi: "Thư mục cần quyền x mới vào được.",
-              en: "A directory needs x before you can enter it.",
+              vi: "Thư mục phải có quyền x thì mới `cd` vào được.",
+              en: "A directory needs x before you can `cd` into it.",
             },
             {
-              vi: "Permission denied: sửa chủ bằng `chown`, đừng mở 777.",
-              en: "Permission denied: fix the owner with `chown`; don't open 777.",
+              vi: "Gặp Permission denied thì sửa chủ sở hữu bằng `chown`.",
+              en: "On Permission denied, fix the owner with `chown`.",
             },
           ],
         },
         {
           id: "cron-vs-timer",
-          title: "cron vs systemd timer",
+          title: { vi: "Chạy việc định kỳ: cron và systemd timer", en: "Scheduled jobs: cron vs systemd timer" },
           key: {
-            vi: "cron gọn cho việc đơn giản; systemd timer có log, chạy bù, không chạy chồng.",
-            en: "cron is fine for simple jobs; systemd timers add logs, catch-up runs and no overlap.",
+            vi: "cron đủ cho việc đơn giản; systemd timer có sẵn log và chạy bù khi lỡ.",
+            en: "cron is enough for simple jobs; systemd timers add logs and catch up on missed runs.",
           },
           points: [
             {
-              vi: "Bẫy: cron chạy với PATH tối giản, dùng đường dẫn tuyệt đối.",
-              en: "Trap: cron runs with a minimal PATH; use absolute paths.",
+              vi: "cron có PATH rất ngắn, nên viết đường dẫn tuyệt đối.",
+              en: "cron has a very short PATH, so write absolute paths.",
+            },
+            {
+              vi: "Dùng `flock` để cron không chạy chồng lên lần trước.",
+              en: "Use `flock` to keep a cron job from overlapping its previous run.",
             },
           ],
           art: {
@@ -936,23 +1038,27 @@ export const dockerDevops: Notebook = {
           id: "https-proxy",
           title: { vi: "HTTPS với Nginx hoặc Caddy", en: "HTTPS with Nginx or Caddy" },
           key: {
-            vi: "Reverse proxy giữ cert TLS, app chỉ nghe localhost; Caddy tự xin cert Let's Encrypt.",
-            en: "The reverse proxy holds the TLS cert, the app listens on localhost; Caddy gets Let's Encrypt certs itself.",
+            vi: "Reverse proxy giữ chứng chỉ TLS và chuyển request vào app đang nghe ở localhost.",
+            en: "The reverse proxy holds the TLS certificate and forwards requests to the app on localhost.",
           },
           points: [
             {
-              vi: "Nginx: certbot xin cert, timer tự gia hạn.",
-              en: "Nginx: certbot gets the cert; a timer renews it.",
+              vi: "Caddy tự xin và gia hạn chứng chỉ; Nginx cần thêm certbot.",
+              en: "Caddy gets and renews certificates itself; Nginx needs certbot.",
             },
             {
-              vi: "Cert ngắn hạn, Let's Encrypt không còn email nhắc: tự giám sát.",
-              en: "Certs are short-lived and Let's Encrypt no longer emails reminders: monitor expiry.",
+              vi: "Let's Encrypt đã ngừng gửi email nhắc hạn, phải tự giám sát.",
+              en: "Let's Encrypt no longer emails expiry reminders, so monitor it yourself.",
             },
             {
-              vi: "App đọc header `X-Forwarded-Proto` để biết request là HTTPS.",
-              en: "The app reads `X-Forwarded-Proto` to know the request was HTTPS.",
+              vi: "Đặt `server.forward-headers-strategy` để Spring đọc header `X-Forwarded-Proto`.",
+              en: "Set `server.forward-headers-strategy` so Spring reads `X-Forwarded-Proto`.",
             },
           ],
+          hook: {
+            vi: "Thiếu cấu hình đó, app tưởng request là HTTP nên redirect sai hoặc lặp vô hạn.",
+            en: "Without that setting the app thinks requests are HTTP and redirects wrongly or in a loop.",
+          },
           art: {
             kind: "flow",
             steps: [{ vi: "trình duyệt", en: "browser" }, "Nginx / Caddy :443", "app 127.0.0.1:8080"],
@@ -966,8 +1072,8 @@ export const dockerDevops: Notebook = {
             en: "How do you run Spring Boot as a Linux service?",
           },
           a: {
-            vi: "Unit systemd: user riêng, Restart=on-failure, enable khi boot, log qua journalctl.",
-            en: "A systemd unit: dedicated user, Restart=on-failure, enabled at boot, logs via journalctl.",
+            vi: "Em viết một file unit systemd, cho app chạy bằng user riêng và đặt `Restart=on-failure`. Sau đó em chạy `systemctl enable --now` để app lên cùng máy, và xem log bằng `journalctl -u app`.",
+            en: "I write a systemd unit that runs the app as its own user with `Restart=on-failure`. Then `systemctl enable --now` starts it now and at boot, and I read logs with `journalctl -u app`.",
           },
           question: { topic: "devops", slug: "spring-boot-systemd-service" },
         },
@@ -977,8 +1083,8 @@ export const dockerDevops: Notebook = {
             en: "The server is slow or the app won't start. What do you check first?",
           },
           a: {
-            vi: "Đĩa (df), RAM và CPU (free, top), cổng (ss -ltnp), rồi đọc log.",
-            en: "Disk (df), memory and CPU (free, top), ports (ss -ltnp), then the logs.",
+            vi: "Em xem đĩa bằng `df -h` trước vì đầy đĩa gây lỗi ở nhiều nơi. Tiếp theo là RAM và CPU bằng `free -h`, `top`, rồi cổng bằng `ss -ltnp`, cuối cùng đọc log của app.",
+            en: "I check the disk with `df -h` first, because a full disk breaks many things. Then memory and CPU with `free -h` and `top`, ports with `ss -ltnp`, and finally the app logs.",
           },
           question: { topic: "devops", slug: "linux-server-troubleshooting-disk-cpu-port" },
         },
@@ -988,50 +1094,51 @@ export const dockerDevops: Notebook = {
             en: "How do you harden SSH on a VPS?",
           },
           a: {
-            vi: "Chỉ key, tắt login root, ufw chỉ mở cổng cần, fail2ban chặn IP dò.",
-            en: "Keys only, no root login, ufw opens only needed ports, fail2ban bans probing IPs.",
+            vi: "Em tắt đăng nhập bằng mật khẩu và tắt đăng nhập root, chỉ dùng SSH key. Em dùng ufw để chỉ mở cổng cần thiết và fail2ban để chặn IP thử đăng nhập nhiều lần.",
+            en: "I turn off password and root logins and use SSH keys only. ufw opens just the ports I need, and fail2ban bans IPs that keep trying to log in.",
           },
           question: { topic: "devops", slug: "ssh-hardening-ufw-fail2ban" },
         },
       ],
       recall: [
         {
-          vi: "systemd: Restart=on-failure, enable --now.",
-          en: "systemd: Restart=on-failure, enable --now.",
+          vi: "`Restart=on-failure` giúp systemd chạy lại app khi lỗi.",
+          en: "`Restart=on-failure` makes systemd restart a failed app.",
         },
-        { vi: "Xem log: journalctl -u app -f.", en: "Logs: journalctl -u app -f." },
+        { vi: "Xem log trực tiếp bằng `journalctl -u app -f`.", en: "Follow logs with `journalctl -u app -f`." },
         {
-          vi: "Soi đĩa, RAM, CPU, cổng, rồi log.",
-          en: "Check disk, memory, CPU, ports, then logs.",
+          vi: "Kiểm tra đĩa, RAM, CPU, cổng, rồi đọc log.",
+          en: "Check disk, memory, CPU and ports, then read logs.",
         },
         {
-          vi: "SSH chỉ key; allow OpenSSH trước enable.",
-          en: "SSH keys only; allow OpenSSH before enable.",
+          vi: "Cho phép OpenSSH trước khi bật ufw.",
+          en: "Allow OpenSSH before enabling ufw.",
         },
-        { vi: "Không bao giờ chmod 777.", en: "Never chmod 777." },
+        { vi: "Lỗi quyền file thì dùng `chown`, tránh `chmod 777`.", en: "Fix permission errors with `chown`, avoid `chmod 777`." },
         {
-          vi: "Cert ngắn hạn: tự gia hạn, tự giám sát.",
-          en: "Short-lived certs: auto-renew and monitor.",
+          vi: "Chứng chỉ TLS cần tự gia hạn và giám sát.",
+          en: "TLS certificates need automatic renewal and monitoring.",
         },
       ],
     },
     {
       id: "kubernetes",
-      title: { vi: "Kubernetes", en: "Kubernetes" },
+      title: { vi: "Kubernetes cơ bản", en: "Kubernetes basics" },
       topics: ["devops"],
       blocks: [
         {
           id: "compose-to-k8s",
-          title: { vi: "Từ Compose sang Kubernetes", en: "From Compose to Kubernetes" },
+          title: { vi: "Kubernetes khác Docker Compose thế nào", en: "Kubernetes vs Docker Compose" },
           key: {
-            vi: "Kubernetes như Compose cho nhiều máy, tự kéo hệ thống về trạng thái khai báo.",
-            en: "Kubernetes is Compose for many machines, always pulling the system back to the declared state.",
+            vi: "Kubernetes chạy container trên nhiều máy, luôn đưa hệ thống về trạng thái đã khai báo.",
+            en: "Kubernetes runs containers across many machines and keeps bringing the system back to the declared state.",
           },
-          hook: {
-            vi: "Khai báo muốn gì, không ra lệnh làm gì.",
-            en: "Declare what you want, not what to do.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Khai báo 3 bản mà mất 1, Kubernetes tự tạo bản mới.",
+              en: "Declare 3 replicas and lose 1, and Kubernetes creates a new one.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["Docker Compose", "Kubernetes"],
@@ -1042,7 +1149,7 @@ export const dockerDevops: Notebook = {
                 { vi: "tên service", en: "service name" },
                 { vi: "Service (DNS nội bộ)", en: "Service (internal DNS)" },
               ],
-              [{ vi: "Nginx làm proxy", en: "Nginx as a proxy" }, "Ingress"],
+              [{ vi: "Nginx làm proxy", en: "Nginx as a proxy" }, "Ingress / Gateway API"],
               [".env", "ConfigMap / Secret"],
               ["volume", "PersistentVolumeClaim"],
               ["healthcheck", "probes"],
@@ -1053,23 +1160,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "pod-deployment-service",
-          title: "Pod, Deployment, Service",
+          title: { vi: "Pod, Deployment và Service", en: "Pod, Deployment and Service" },
           key: {
-            vi: "Pod chạy container, Deployment giữ đủ số Pod, Service cho địa chỉ ổn định.",
+            vi: "Pod chạy container, Deployment giữ đủ số Pod, Service cho một địa chỉ ổn định.",
             en: "A Pod runs containers, a Deployment keeps enough Pods, a Service gives a stable address.",
           },
           points: [
             {
-              vi: "Pod chết là mất, IP đổi: đừng gọi thẳng IP Pod.",
-              en: "Pods die and their IPs change: never call a Pod IP.",
+              vi: "Pod mới có IP mới, nên phải gọi qua Service.",
+              en: "A new Pod gets a new IP, so call it through the Service.",
             },
             {
-              vi: "Service chọn Pod theo label, chia tải giữa chúng.",
-              en: "A Service picks Pods by label and balances across them.",
+              vi: "Service tìm Pod theo label; sai label thì không có endpoint.",
+              en: "A Service finds Pods by label; a wrong label leaves it with no endpoints.",
             },
             {
-              vi: "Gọi nội bộ: `app.prod.svc.cluster.local`, cùng namespace chỉ cần `app`.",
-              en: "Internal calls: `app.prod.svc.cluster.local`, or just `app` in the same namespace.",
+              vi: "Khác namespace thì gọi `app.prod`, cùng namespace chỉ cần `app`.",
+              en: "From another namespace call `app.prod`; in the same one, just `app`.",
             },
           ],
           art: {
@@ -1083,19 +1190,19 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "probes",
-          title: { vi: "Readiness, liveness, startup", en: "Readiness, liveness, startup" },
+          title: { vi: "Readiness, liveness và startup probe", en: "Readiness, liveness and startup probes" },
           key: {
-            vi: "Readiness hỏng: ngừng nhận traffic; liveness hỏng: restart; startup: chờ app khởi động xong.",
-            en: "Readiness fails: no traffic; liveness fails: restart; startup: wait until the app has booted.",
+            vi: "Readiness lỗi thì Pod ngừng nhận traffic, liveness lỗi thì container bị restart.",
+            en: "When readiness fails the Pod stops getting traffic; when liveness fails the container restarts.",
           },
           points: [
             {
-              vi: "Liveness không kiểm tra DB: DB chậm là restart hàng loạt.",
-              en: "Liveness must not check the DB: a slow DB restarts everything.",
+              vi: "Liveness kiểm tra DB thì DB chậm làm mọi Pod restart.",
+              en: "If liveness checks the DB, a slow DB restarts every Pod.",
             },
             {
-              vi: "Startup probe cho Spring Boot khởi động chậm, thay initialDelay dài.",
-              en: "A startup probe covers slow Spring Boot starts instead of a long initialDelay.",
+              vi: "Startup probe hoãn hai probe kia tới khi app khởi động xong.",
+              en: "A startup probe holds the other two back until the app has started.",
             },
           ],
           art: {
@@ -1103,7 +1210,7 @@ export const dockerDevops: Notebook = {
             lines: [
               {
                 code: "livenessProbe: /actuator/health/liveness",
-                note: { vi: "Boot tự bật khi chạy trên K8s", en: "Boot enables these on Kubernetes" },
+                note: { vi: "Actuator có sẵn, Spring Boot 4 bật mặc định", en: "from Actuator, on by default in Spring Boot 4" },
               },
               { code: "readinessProbe: /actuator/health/readiness" },
             ],
@@ -1111,23 +1218,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "requests-limits",
-          title: { vi: "Requests, limits và JVM", en: "Requests, limits and the JVM" },
+          title: { vi: "Requests và limits cho app Java", en: "Requests and limits for a Java app" },
           key: {
-            vi: "Requests để chọn node; limits là trần: vượt RAM bị kill, vượt CPU bị bóp.",
-            en: "Requests pick the node; limits are ceilings: over memory gets killed, over CPU gets throttled.",
+            vi: "Scheduler dùng requests để chọn node; limits là mức tối đa container được dùng.",
+            en: "The scheduler uses requests to pick a node; limits are the most a container may use.",
           },
           points: [
             {
-              vi: "Đặt request RAM bằng limit, heap `MaxRAMPercentage` khoảng 75.",
-              en: "Set the memory request equal to the limit; heap via `MaxRAMPercentage` around 75.",
+              vi: "Vượt limit RAM thì container bị kill, vượt CPU thì chạy chậm.",
+              en: "Over the memory limit the container is killed; over CPU it is throttled.",
             },
             {
-              vi: "Limit CPU thấp làm JVM khởi động rất chậm.",
-              en: "A low CPU limit makes the JVM start very slowly.",
+              vi: "Limit CPU thấp làm app Spring Boot khởi động rất chậm.",
+              en: "A low CPU limit makes a Spring Boot app start very slowly.",
             },
             {
-              vi: "HPA tính % CPU theo requests: thiếu requests thì HPA không chạy.",
-              en: "HPA measures CPU % against requests: no requests, no scaling.",
+              vi: "HPA tính % CPU theo requests, thiếu requests thì không scale được.",
+              en: "HPA measures CPU % against requests; without requests it can't scale.",
             },
           ],
           art: {
@@ -1141,45 +1248,45 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "configmap-secret",
-          title: "ConfigMap vs Secret",
+          title: { vi: "ConfigMap và Secret", en: "ConfigMap and Secret" },
           key: {
-            vi: "ConfigMap cho cấu hình thường, Secret cho mật khẩu; Secret chỉ base64, không phải mã hoá.",
-            en: "ConfigMap for plain config, Secret for passwords; a Secret is only base64, not encryption.",
+            vi: "ConfigMap chứa cấu hình thường, Secret chứa mật khẩu nhưng chỉ encode base64.",
+            en: "A ConfigMap holds plain config; a Secret holds passwords but is only base64-encoded.",
           },
           points: [
             {
-              vi: "Bật mã hoá etcd, giới hạn RBAC đọc Secret.",
-              en: "Enable etcd encryption and limit who can read Secrets with RBAC.",
+              vi: "Bật mã hoá etcd và dùng RBAC giới hạn người đọc Secret.",
+              en: "Enable etcd encryption and use RBAC to limit who reads Secrets.",
             },
             {
-              vi: "Secret thật thường lấy từ vault: External Secrets, Secrets Manager.",
-              en: "Real secrets often come from a vault: External Secrets, Secrets Manager.",
+              vi: "Đổi ConfigMap nạp bằng biến môi trường thì phải restart Pod.",
+              en: "Changing a ConfigMap used as env vars needs a Pod restart.",
             },
             {
-              vi: "Đổi ConfigMap dạng env: phải restart Pod mới nhận.",
-              en: "ConfigMaps used as env vars apply only after a Pod restart.",
+              vi: "ConfigMap mount thành file tự cập nhật, trừ khi dùng `subPath`.",
+              en: "A ConfigMap mounted as files updates itself, unless you use `subPath`.",
             },
           ],
         },
         {
           id: "exposing",
-          title: { vi: "Mở app ra ngoài", en: "Exposing the app" },
+          title: { vi: "ClusterIP, NodePort, LoadBalancer và Ingress", en: "ClusterIP, NodePort, LoadBalancer and Ingress" },
           key: {
-            vi: "Nhiều app HTTP: một Ingress định tuyến theo host, path, thay vì mỗi app một LB.",
-            en: "Many HTTP apps: one Ingress routes by host and path instead of one LB per app.",
+            vi: "Một Ingress đưa request tới nhiều Service theo host và path, đỡ tốn load balancer.",
+            en: "One Ingress routes requests to many Services by host and path, saving load balancers.",
           },
           points: [
             {
-              vi: "Ingress cần một ingress controller chạy trong cluster.",
-              en: "An Ingress needs an ingress controller running in the cluster.",
+              vi: "Ingress chỉ có tác dụng khi cluster đã cài ingress controller.",
+              en: "An Ingress does nothing until the cluster has an ingress controller.",
             },
             {
-              vi: "ingress-nginx đã ngừng bảo trì (3/2026): chọn controller khác hoặc Gateway API.",
-              en: "ingress-nginx is retired (March 2026): pick another controller or Gateway API.",
+              vi: "ingress-nginx đã ngừng bảo trì từ 3/2026, nên chuyển sang Gateway API.",
+              en: "ingress-nginx was retired in March 2026; Gateway API is the way forward.",
             },
             {
-              vi: "TLS thường kết thúc ở Ingress, cert do cert-manager cấp.",
-              en: "TLS usually terminates at the Ingress, with certs from cert-manager.",
+              vi: "TLS thường giải mã ở Ingress, chứng chỉ do cert-manager cấp.",
+              en: "TLS usually ends at the Ingress, with certificates from cert-manager.",
             },
           ],
           art: {
@@ -1197,21 +1304,21 @@ export const dockerDevops: Notebook = {
           id: "rolling-update",
           title: { vi: "Rolling update và rollback", en: "Rolling updates and rollback" },
           key: {
-            vi: "Deployment thay Pod dần dần; Pod mới ready rồi mới tắt Pod cũ.",
-            en: "A Deployment replaces Pods gradually; old Pods stop only once new ones are ready.",
+            vi: "Deployment thay Pod cũ bằng Pod mới từng ít một, dựa vào readiness của Pod mới.",
+            en: "A Deployment swaps old Pods for new ones a few at a time, based on the new Pods' readiness.",
           },
           points: [
             {
-              vi: "`maxSurge`: thêm tối đa mấy Pod; `maxUnavailable`: được thiếu mấy.",
-              en: "`maxSurge`: how many extra Pods; `maxUnavailable`: how many may be missing.",
+              vi: "`maxSurge` là số Pod được thêm, `maxUnavailable` là số được thiếu.",
+              en: "`maxSurge` is how many extra Pods are allowed, `maxUnavailable` how many may be missing.",
             },
             {
-              vi: "Mặc định 25% / 25%; `maxUnavailable: 0` để luôn đủ Pod.",
-              en: "Defaults are 25% / 25%; `maxUnavailable: 0` keeps full capacity.",
+              vi: "Cả hai mặc định 25%; đặt `maxUnavailable: 0` để luôn đủ Pod.",
+              en: "Both default to 25%; set `maxUnavailable: 0` to keep full capacity.",
             },
             {
-              vi: "Cần readiness đúng và graceful shutdown, không thì rớt request.",
-              en: "Needs correct readiness and graceful shutdown, or requests drop.",
+              vi: "Thiếu readiness probe hoặc graceful shutdown thì request bị lỗi khi deploy.",
+              en: "Without a readiness probe or graceful shutdown, requests fail during a deploy.",
             },
           ],
           art: {
@@ -1225,31 +1332,31 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "debug-pods",
-          title: { vi: "Pod lỗi: CrashLoopBackOff, OOMKilled", en: "Failing Pods: CrashLoopBackOff, OOMKilled" },
+          title: { vi: "Debug Pod lỗi: CrashLoopBackOff, ImagePullBackOff", en: "Debugging Pods: CrashLoopBackOff, ImagePullBackOff" },
           key: {
-            vi: "Xem describe và events trước, rồi log của lần chạy trước bằng `--previous`.",
-            en: "Read describe and events first, then the previous run's logs with `--previous`.",
+            vi: "Em xem `kubectl describe pod` trước, rồi đọc log lần chạy trước bằng `--previous`.",
+            en: "I read `kubectl describe pod` first, then the previous run's logs with `--previous`.",
           },
           points: [
             {
-              vi: "CrashLoopBackOff: app chết liên tục, K8s chờ lâu dần rồi thử lại.",
-              en: "CrashLoopBackOff: the app keeps dying; Kubernetes waits longer before each retry.",
+              vi: "CrashLoopBackOff là container liên tục thoát, thời gian chờ restart tăng dần.",
+              en: "CrashLoopBackOff means the container keeps exiting, with growing waits between restarts.",
             },
             {
-              vi: "OOMKilled, exit 137: tăng limit RAM hoặc giảm heap.",
-              en: "OOMKilled, exit 137: raise the memory limit or shrink the heap.",
+              vi: "ImagePullBackOff là sai tên, sai tag hoặc thiếu quyền kéo image.",
+              en: "ImagePullBackOff means a wrong name, a wrong tag or no permission to pull.",
             },
             {
-              vi: "ImagePullBackOff: sai tên, sai tag image hoặc thiếu quyền registry.",
-              en: "ImagePullBackOff: wrong image name or tag, or no registry access.",
+              vi: "Pod Pending thường do không node nào đủ RAM hoặc CPU.",
+              en: "A Pending Pod usually means no node has enough memory or CPU.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "kubectl describe pod app-7d9f", note: "Last State, Reason, Events" },
-              { code: "kubectl logs app-7d9f --previous", note: { vi: "log trước lần chết", en: "logs from before the crash" } },
-              { code: "kubectl get events --sort-by=.lastTimestamp", note: { vi: "chuyện gì vừa xảy ra", en: "what just happened" } },
+              { code: "kubectl logs app-7d9f --previous", note: { vi: "log của container vừa thoát", en: "logs from before the crash" } },
+              { code: "kubectl get events --sort-by=.lastTimestamp", note: { vi: "sự kiện mới nhất trong namespace", en: "latest events in the namespace" } },
             ],
           },
         },
@@ -1261,8 +1368,8 @@ export const dockerDevops: Notebook = {
             en: "Readiness vs liveness probe?",
           },
           a: {
-            vi: "Readiness hỏng thì ngừng nhận traffic; liveness hỏng thì container bị restart.",
-            en: "Failing readiness stops traffic; failing liveness restarts the container.",
+            vi: "Readiness trả lời Pod đã nhận request được chưa, lỗi thì Service bỏ Pod đó ra khỏi danh sách nhận traffic. Liveness trả lời app có bị treo không, lỗi thì kubelet restart container.",
+            en: "Readiness tells whether the Pod can take requests; if it fails, the Service stops sending it traffic. Liveness tells whether the app is stuck; if it fails, the kubelet restarts the container.",
           },
           question: { topic: "devops", slug: "kubernetes-readiness-liveness-probes" },
         },
@@ -1272,8 +1379,8 @@ export const dockerDevops: Notebook = {
             en: "A Spring Boot Pod is in CrashLoopBackOff. How do you debug it?",
           },
           a: {
-            vi: "describe xem Reason và exit code, logs --previous, events; 137 là OOMKilled.",
-            en: "describe for Reason and exit code, logs --previous, events; 137 means OOMKilled.",
+            vi: "Em chạy `kubectl describe pod` để xem Reason và exit code, rồi `kubectl logs --previous` để đọc lỗi trước khi container thoát. Reason là OOMKilled thì em xem lại RAM, exit code 1 thì thường do cấu hình sai hoặc không kết nối được database.",
+            en: "I run `kubectl describe pod` for the Reason and exit code, then `kubectl logs --previous` for the error before the container exited. OOMKilled points to memory; exit code 1 usually means bad configuration or no database connection.",
           },
           question: { topic: "devops", slug: "jvm-container-crashloop-oomkilled-debug" },
         },
@@ -1283,51 +1390,55 @@ export const dockerDevops: Notebook = {
             en: "How do rolling updates and rollbacks work in Kubernetes?",
           },
           a: {
-            vi: "Thay Pod dần theo maxSurge, maxUnavailable; lỗi thì `kubectl rollout undo`.",
-            en: "Pods are replaced per maxSurge and maxUnavailable; on failure, `kubectl rollout undo`.",
+            vi: "Deployment tạo ReplicaSet mới và thay Pod dần theo `maxSurge`, `maxUnavailable`. Pod mới không ready thì quá trình dừng lại nhưng không tự rollback, em phải chạy `kubectl rollout undo` để quay về ReplicaSet cũ.",
+            en: "The Deployment creates a new ReplicaSet and replaces Pods within `maxSurge` and `maxUnavailable`. If new Pods never become ready it stalls but doesn't roll back by itself, so I run `kubectl rollout undo` to return to the old ReplicaSet.",
           },
           question: { topic: "devops", slug: "kubernetes-rolling-update-rollback" },
         },
       ],
       recall: [
         {
-          vi: "Compose cho một máy, Kubernetes cho nhiều máy.",
-          en: "Compose for one host, Kubernetes for many.",
+          vi: "Compose chạy một máy, Kubernetes chạy nhiều máy.",
+          en: "Compose runs on one host, Kubernetes on many.",
         },
-        { vi: "Gọi Service, đừng gọi IP Pod.", en: "Call the Service, never a Pod IP." },
-        { vi: "Readiness ngắt traffic, liveness restart.", en: "Readiness cuts traffic, liveness restarts." },
-        { vi: "Liveness không kiểm tra DB.", en: "Liveness never checks the DB." },
-        { vi: "Exit 137 là OOMKilled.", en: "Exit 137 means OOMKilled." },
-        { vi: "Secret chỉ base64, không phải mã hoá.", en: "A Secret is base64, not encryption." },
+        { vi: "Gọi app qua Service vì IP của Pod thay đổi.", en: "Call apps through a Service because Pod IPs change." },
+        { vi: "Readiness lỗi thì ngắt traffic, liveness lỗi thì restart.", en: "Failed readiness cuts traffic; failed liveness restarts." },
+        { vi: "Liveness probe không được kiểm tra database.", en: "The liveness probe must not check the database." },
+        { vi: "Vượt limit RAM thì OOMKilled, exit code 137.", en: "Over the memory limit: OOMKilled, exit code 137." },
+        { vi: "Secret chỉ encode base64, ai đọc được cũng giải được.", en: "A Secret is only base64; anyone who reads it can decode it." },
       ],
     },
     {
       id: "aws-core",
-      title: { vi: "AWS dịch vụ cốt lõi", en: "AWS core services" },
+      title: { vi: "Các dịch vụ AWS cơ bản", en: "Core AWS services" },
       topics: ["devops"],
       blocks: [
         {
           id: "ec2",
-          title: "EC2",
+          title: { vi: "EC2: máy ảo trên AWS", en: "EC2: virtual machines" },
           key: {
-            vi: "EC2 là máy ảo tính tiền theo thời gian chạy; ổ đĩa EBS gắn qua mạng.",
-            en: "EC2 is a VM billed for the time it runs; its disk is EBS, attached over the network.",
+            vi: "EC2 là máy ảo trả tiền theo thời gian chạy, thường dùng ổ đĩa mạng EBS.",
+            en: "EC2 is a virtual machine billed while it runs, usually with a network disk called EBS.",
           },
           points: [
             {
-              vi: "Bẫy: stop/start đổi IP public; cần IP cố định thì Elastic IP.",
-              en: "Trap: stop/start changes the public IP; for a fixed one, use an Elastic IP.",
+              vi: "Stop rồi start làm đổi IP public, trừ khi gắn Elastic IP.",
+              en: "Stop then start changes the public IP, unless you attach an Elastic IP.",
             },
             {
-              vi: "Hay hỏi: đổi cỡ máy? Snapshot, stop, đổi type, start.",
-              en: "Asked: resizing? Snapshot, stop, change the type, start.",
+              vi: "Muốn đổi loại máy phải stop instance rồi start lại.",
+              en: "To change the instance type, stop the instance and start it again.",
+            },
+            {
+              vi: "Instance đã stop vẫn bị tính tiền ổ EBS.",
+              en: "A stopped instance still pays for its EBS volumes.",
             },
           ],
           art: {
             kind: "table",
-            head: ["", { vi: "Nhớ", en: "Remember" }],
+            head: ["", { vi: "Đặc điểm", en: "Notes" }],
             rows: [
-              [{ vi: "Họ máy", en: "Families" }, { vi: "t burst, m cân bằng, c CPU, r RAM", en: "t burst, m balanced, c CPU, r memory" }],
+              [{ vi: "Họ máy", en: "Families" }, { vi: "t tăng CPU tạm thời, m cân bằng, c nhiều CPU, r nhiều RAM", en: "t burstable, m balanced, c CPU, r memory" }],
               ["EBS", { vi: "còn khi stop; ổ root mặc định xoá khi terminate", en: "survives stop; the root volume is deleted on terminate by default" }],
               ["Snapshot", { vi: "backup tăng dần, chép được sang region khác", en: "incremental backup, copyable to another region" }],
               ["Elastic IP", { vi: "IP cố định; IPv4 public nào cũng tính tiền", en: "a fixed IP; every public IPv4 is billed" }],
@@ -1336,23 +1447,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "vpc",
-          title: { vi: "VPC, subnet, SG và NACL", en: "VPC, subnets, SGs and NACLs" },
+          title: { vi: "VPC, subnet, Security Group và NACL", en: "VPC, subnets, Security Groups and NACLs" },
           key: {
-            vi: "VPC là mạng riêng; subnet public có đường ra Internet Gateway, private thì không.",
+            vi: "VPC là mạng riêng; subnet public có route tới Internet Gateway, subnet private thì không.",
             en: "A VPC is your private network; public subnets route to an Internet Gateway, private ones don't.",
           },
           points: [
             {
-              vi: "App, DB ở private; ra Internet qua NAT Gateway, tốn tiền.",
-              en: "Apps and DBs sit private; outbound goes via a NAT Gateway, which costs money.",
+              vi: "App ở subnet private ra Internet qua NAT Gateway, có tính phí.",
+              en: "Apps in a private subnet reach the Internet through a paid NAT Gateway.",
             },
             {
-              vi: "Bẫy: SG của DB mở 0.0.0.0/0; hãy chỉ cho SG app.",
-              en: "Trap: a DB SG open to 0.0.0.0/0; allow only the app's SG.",
+              vi: "Security Group của DB chỉ nên cho Security Group của app.",
+              en: "The DB's Security Group should allow only the app's Security Group.",
             },
             {
-              vi: "Hay hỏi: EC2 không vào được RDS? Soi SG, route, NACL.",
-              en: "Asked: EC2 can't reach RDS? Check SGs, routes, NACLs.",
+              vi: "EC2 không vào được RDS thì kiểm tra Security Group trước.",
+              en: "If EC2 can't reach RDS, check the Security Groups first.",
             },
           ],
           art: {
@@ -1367,45 +1478,49 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "iam-apps",
-          title: { vi: "IAM cho app", en: "IAM for apps" },
+          title: { vi: "IAM role cho ứng dụng", en: "IAM roles for applications" },
           key: {
-            vi: "Người dùng là user, máy và app dùng role; không access key trong code.",
-            en: "People are users; machines and apps use roles; no access keys in code.",
+            vi: "Ứng dụng trên AWS dùng IAM role để lấy credentials tạm, không lưu access key.",
+            en: "Applications on AWS use an IAM role for temporary credentials and store no access keys.",
           },
           points: [
             {
-              vi: "EC2 nhận role qua instance profile, ECS qua task role.",
-              en: "EC2 gets a role via an instance profile; ECS via a task role.",
+              vi: "EC2 nhận role qua instance profile, ECS nhận qua task role.",
+              en: "EC2 gets its role from an instance profile, ECS from a task role.",
             },
             {
-              vi: "Bẫy: IMDSv1 để SSRF lấy được credentials; bắt buộc IMDSv2.",
-              en: "Trap: IMDSv1 lets SSRF steal credentials; require IMDSv2.",
+              vi: "Bắt buộc IMDSv2 để lỗi SSRF khó lấy được credentials.",
+              en: "Require IMDSv2 so an SSRF bug can't easily steal the credentials.",
             },
             {
-              vi: "Policy được xét ra sao: xem trang Terraform và AWS.",
-              en: "How policies are evaluated: see the Terraform and AWS page.",
+              vi: "Người dùng nên đăng nhập qua IAM Identity Center thay IAM user.",
+              en: "People should sign in through IAM Identity Center rather than IAM users.",
             },
           ],
+          hook: {
+            vi: "AWS SDK tự tìm credentials của role, code không cần khai key.",
+            en: "The AWS SDK finds the role's credentials itself, so the code declares no keys.",
+          },
         },
         {
           id: "s3",
-          title: "S3",
+          title: { vi: "S3: lưu file và presigned URL", en: "S3: file storage and presigned URLs" },
           key: {
-            vi: "S3 lưu object theo bucket và key: bền, rẻ, gần như không giới hạn.",
-            en: "S3 stores objects by bucket and key: durable, cheap, practically unlimited.",
+            vi: "S3 lưu file dạng object theo bucket và key, dung lượng gần như không giới hạn.",
+            en: "S3 stores files as objects by bucket and key, with practically unlimited space.",
           },
           points: [
             {
-              vi: "Bucket private, presigned URL; lifecycle đẩy file cũ sang lớp rẻ.",
-              en: "Private buckets, presigned URLs; lifecycle moves old files to cheaper classes.",
+              vi: "Để bucket private, chia sẻ file bằng presigned URL có hạn.",
+              en: "Keep the bucket private and share files through expiring presigned URLs.",
             },
             {
-              vi: "Bẫy: presigned URL ký bằng role hết hạn theo credentials tạm.",
-              en: "Trap: a URL signed with role credentials dies when they expire.",
+              vi: "URL ký bằng role hết hạn sớm khi credentials tạm hết hạn.",
+              en: "A URL signed with a role dies early when its temporary credentials expire.",
             },
             {
-              vi: "Hay hỏi: upload file lớn? Presigned PUT thẳng lên S3, multipart.",
-              en: "Asked: large uploads? Presigned PUT straight to S3, multipart.",
+              vi: "File lớn nên upload thẳng lên S3 bằng multipart upload.",
+              en: "Large files should go straight to S3 with a multipart upload.",
             },
           ],
           art: {
@@ -1415,23 +1530,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "rds",
-          title: "RDS",
+          title: { vi: "RDS: Multi-AZ và read replica", en: "RDS: Multi-AZ and read replicas" },
           key: {
-            vi: "RDS là DB được AWS lo backup, vá lỗi, failover; bạn vẫn lo schema và query.",
-            en: "RDS is a database where AWS handles backups, patching and failover; schema and queries are still yours.",
+            vi: "RDS là database do AWS lo backup, vá lỗi và failover; mình lo schema, query.",
+            en: "RDS is a database where AWS handles backups, patching and failover; schema and queries are ours.",
           },
           points: [
             {
-              vi: "Bẫy: Multi-AZ để chịu lỗi, không chia tải đọc.",
-              en: "Trap: Multi-AZ is for failover, not read scaling.",
+              vi: "Đọc replica ngay sau khi ghi có thể ra dữ liệu cũ.",
+              en: "Reading a replica right after a write may return old data.",
             },
             {
-              vi: "Read replica bất đồng bộ: đọc ngay sau ghi có thể cũ.",
-              en: "Read replicas are async: a read right after a write may be stale.",
+              vi: "Failover xong endpoint không đổi, app chỉ cần kết nối lại.",
+              en: "After a failover the endpoint stays the same; the app just reconnects.",
             },
             {
-              vi: "Hay hỏi: sau failover? App kết nối lại cùng endpoint DNS.",
-              en: "Asked: after failover? The app reconnects to the same DNS endpoint.",
+              vi: "JVM cache DNS lâu có thể khiến app vẫn gọi máy cũ.",
+              en: "Long DNS caching in the JVM can keep the app calling the old machine.",
             },
           ],
           art: {
@@ -1446,45 +1561,45 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "ecs-eks",
-          title: "ECS Fargate vs EKS",
+          title: { vi: "Chọn ECS Fargate hay EKS", en: "ECS Fargate vs EKS" },
           key: {
-            vi: "Fargate chạy container không cần quản lý máy; EKS là Kubernetes do AWS giữ control plane.",
-            en: "Fargate runs containers with no servers to manage; EKS is Kubernetes with an AWS-run control plane.",
+            vi: "ECS Fargate chạy container không cần quản lý máy; EKS là Kubernetes do AWS vận hành.",
+            en: "ECS Fargate runs containers with no servers to manage; EKS is Kubernetes with an AWS-run control plane.",
           },
           points: [
             {
-              vi: "Team nhỏ, vài service: ECS Fargate đủ và ít việc.",
-              en: "Small team, a few services: ECS Fargate is enough and low-effort.",
+              vi: "Nhóm nhỏ với vài service thường chỉ cần ECS Fargate.",
+              en: "A small team with a few services usually needs only ECS Fargate.",
             },
             {
-              vi: "Bẫy: chọn EKS vì CV, rồi tốn người vận hành.",
-              en: "Trap: choosing EKS for the CV, then paying in ops effort.",
+              vi: "Chọn EKS khi cần Helm, Argo CD hoặc chạy nhiều cloud.",
+              en: "Choose EKS when you need Helm, Argo CD or several clouds.",
             },
             {
-              vi: "Hay hỏi: khi nào EKS? Cần hệ sinh thái K8s, nhiều cloud.",
-              en: "Asked: when EKS? You need the K8s ecosystem or multi-cloud.",
+              vi: "Với EKS, nhóm vẫn phải nâng version Kubernetes và add-on định kỳ.",
+              en: "With EKS the team still has to upgrade Kubernetes and add-ons regularly.",
             },
           ],
         },
         {
           id: "cloudwatch",
-          title: "CloudWatch",
+          title: { vi: "CloudWatch: log, metric và alarm", en: "CloudWatch: logs, metrics and alarms" },
           key: {
-            vi: "CloudWatch gom log, metric và báo động khi metric vượt ngưỡng.",
+            vi: "CloudWatch thu log, metric và gửi cảnh báo khi metric vượt ngưỡng.",
             en: "CloudWatch collects logs and metrics and raises alarms when a metric crosses a threshold.",
           },
           points: [
             {
-              vi: "Bẫy: log group mặc định giữ mãi, tiền tăng dần; đặt retention.",
-              en: "Trap: log groups keep logs forever by default and costs grow; set retention.",
+              vi: "Log group mặc định giữ log mãi mãi, nên phải đặt retention.",
+              en: "Log groups keep logs forever by default, so set a retention period.",
             },
             {
-              vi: "RAM và đĩa EC2 không có sẵn: cần CloudWatch agent.",
-              en: "EC2 memory and disk metrics aren't built in: install the CloudWatch agent.",
+              vi: "Muốn có metric RAM và đĩa của EC2 phải cài CloudWatch agent.",
+              en: "EC2 memory and disk metrics need the CloudWatch agent.",
             },
             {
-              vi: "Hay hỏi: alarm gì? Lỗi 5xx, latency p99, CPU, DB connections.",
-              en: "Asked: which alarms? 5xx errors, p99 latency, CPU, DB connections.",
+              vi: "Nên đặt alarm cho lỗi 5xx, latency p99, số kết nối DB.",
+              en: "Set alarms for 5xx errors, p99 latency and DB connections.",
             },
           ],
           art: {
@@ -1494,23 +1609,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "route53",
-          title: "Route 53",
+          title: { vi: "Route 53: DNS, alias và TTL", en: "Route 53: DNS, alias records and TTL" },
           key: {
-            vi: "Route 53 là DNS: trỏ tên miền tới IP, ALB, CloudFront; TTL là thời gian cache.",
-            en: "Route 53 is DNS: it points names at IPs, ALBs or CloudFront; TTL is how long answers are cached.",
+            vi: "Route 53 là dịch vụ DNS, trỏ tên miền tới IP, load balancer hoặc CloudFront.",
+            en: "Route 53 is a DNS service that points names at IPs, load balancers or CloudFront.",
           },
           points: [
             {
-              vi: "Alias dùng được ở tên gốc; CNAME thì không.",
-              en: "Alias works at the zone apex; CNAME doesn't.",
+              vi: "Tên miền gốc như `example.com` dùng được alias, không dùng được CNAME.",
+              en: "A root domain like `example.com` can use an alias record but not a CNAME.",
             },
             {
-              vi: "Bẫy: TTL dài thì đổi IP xong vẫn vào máy cũ.",
-              en: "Trap: with a long TTL, clients keep hitting the old server after the switch.",
+              vi: "TTL là thời gian client được cache kết quả DNS.",
+              en: "TTL is how long clients may cache a DNS answer.",
             },
             {
-              vi: "Hay hỏi: chuyển server? Hạ TTL trước, đổi record, giữ máy cũ.",
-              en: "Asked: moving servers? Lower TTL first, switch the record, keep the old box.",
+              vi: "Trước khi chuyển server, hạ TTL và giữ máy cũ chạy thêm.",
+              en: "Before moving servers, lower the TTL and keep the old machine running a while.",
             },
           ],
         },
@@ -1522,8 +1637,8 @@ export const dockerDevops: Notebook = {
             en: "What are a VPC, subnets and security groups?",
           },
           a: {
-            vi: "VPC là mạng riêng, subnet chia public và private, SG là firewall stateful của instance.",
-            en: "A VPC is a private network, subnets split public from private, an SG is a stateful instance firewall.",
+            vi: "VPC là mạng riêng của mình trên AWS, subnet là phần nhỏ của VPC nằm trong một AZ. Em đặt load balancer ở subnet public, app và database ở subnet private. Security Group là firewall stateful gắn vào từng instance.",
+            en: "A VPC is our private network on AWS, and a subnet is a slice of it inside one AZ. I put the load balancer in public subnets and the app and database in private ones. A Security Group is a stateful firewall attached to each instance.",
           },
           question: { topic: "devops", slug: "aws-vpc-subnet-security-group" },
         },
@@ -1533,8 +1648,8 @@ export const dockerDevops: Notebook = {
             en: "RDS Multi-AZ vs read replica?",
           },
           a: {
-            vi: "Multi-AZ đồng bộ để failover; read replica bất đồng bộ để chia tải đọc.",
-            en: "Multi-AZ is synchronous, for failover; read replicas are async, for read scaling.",
+            vi: "Multi-AZ sao chép đồng bộ sang một máy dự phòng ở AZ khác để tự failover khi máy chính hỏng. Read replica sao chép bất đồng bộ để chia bớt truy vấn đọc, nên dữ liệu có thể trễ một chút.",
+            en: "Multi-AZ replicates synchronously to a standby in another AZ and fails over automatically when the primary dies. A read replica copies asynchronously to take read queries off the primary, so its data can lag slightly.",
           },
           question: { topic: "devops", slug: "aws-rds-multi-az-vs-read-replica" },
         },
@@ -1544,44 +1659,48 @@ export const dockerDevops: Notebook = {
             en: "ECS Fargate, EKS or Lambda?",
           },
           a: {
-            vi: "Fargate cho container ít vận hành, EKS khi cần Kubernetes, Lambda cho việc ngắn theo sự kiện.",
-            en: "Fargate for low-ops containers, EKS when you need Kubernetes, Lambda for short event-driven work.",
+            vi: "Với API Spring Boot chạy liên tục, em chọn ECS Fargate vì không phải quản lý máy. Em chọn EKS khi công ty đã dùng Kubernetes, và Lambda cho việc ngắn theo sự kiện, tối đa 15 phút mỗi lần chạy.",
+            en: "For a Spring Boot API that runs all the time I pick ECS Fargate, because there are no servers to manage. I pick EKS when the company already uses Kubernetes, and Lambda for short event-driven work, up to 15 minutes per run.",
           },
           question: { topic: "devops", slug: "aws-ecs-fargate-vs-eks-vs-lambda" },
         },
       ],
       recall: [
         {
-          vi: "Stop/start đổi IP public, Elastic IP thì không.",
-          en: "Stop/start changes the public IP; an Elastic IP doesn't.",
+          vi: "Elastic IP giữ nguyên IP khi stop rồi start.",
+          en: "An Elastic IP stays the same across stop and start.",
         },
-        { vi: "SG stateful, NACL stateless.", en: "SGs are stateful, NACLs stateless." },
-        { vi: "App dùng role, không access key.", en: "Apps use roles, not access keys." },
-        { vi: "S3 private, chia sẻ bằng presigned URL.", en: "S3 stays private; share via presigned URLs." },
-        { vi: "Multi-AZ chịu lỗi, replica chia tải đọc.", en: "Multi-AZ for failover, replicas for reads." },
-        { vi: "Log group: luôn đặt retention.", en: "Log groups: always set retention." },
+        { vi: "Security Group là stateful, NACL là stateless.", en: "Security Groups are stateful, NACLs stateless." },
+        { vi: "App lấy quyền qua IAM role, không dùng key.", en: "Apps get permissions from an IAM role, not keys." },
+        { vi: "Bucket S3 để private, chia sẻ bằng presigned URL.", en: "Keep S3 buckets private; share with presigned URLs." },
+        { vi: "Multi-AZ để failover, read replica để chia tải đọc.", en: "Multi-AZ for failover, read replicas for read load." },
+        { vi: "Log group của CloudWatch phải đặt retention.", en: "Set retention on CloudWatch log groups." },
       ],
     },
     {
       id: "network-db-monitoring",
-      title: { vi: "Mạng, database và giám sát cho DevOps", en: "Networking, databases and monitoring for DevOps" },
+      title: { vi: "Debug mạng, backup database, giám sát, Ansible", en: "Network debugging, DB backups, monitoring, Ansible" },
       topics: ["devops"],
       blocks: [
         {
           id: "net-toolkit",
-          title: { vi: "Soi mạng theo từng tầng", en: "Debugging the network layer by layer" },
+          title: { vi: "Debug mạng: DNS, TCP, TLS, HTTP", en: "Network debugging: DNS, TCP, TLS, HTTP" },
           key: {
-            vi: "Soi từ dưới lên: DNS, cổng TCP, TLS, rồi mới tới HTTP.",
-            en: "Work bottom-up: DNS, the TCP port, TLS, and only then HTTP.",
+            vi: "Khi gọi API lỗi, em kiểm tra lần lượt DNS, cổng TCP, TLS rồi HTTP.",
+            en: "When an API call fails, I check DNS, the TCP port, TLS and then HTTP.",
           },
           points: [
             {
-              vi: "Thiếu chain trung gian: trình duyệt vẫn qua, client Java lỗi.",
-              en: "Missing intermediate cert: browsers may cope, Java clients fail.",
+              vi: "Connection refused là không có tiến trình nào nghe ở cổng đó.",
+              en: "Connection refused means nothing is listening on that port.",
             },
             {
-              vi: "`openssl x509 -noout -enddate` xem ngày hết hạn cert.",
-              en: "`openssl x509 -noout -enddate` shows the expiry date.",
+              vi: "Connection timed out thường do firewall hoặc Security Group chặn.",
+              en: "Connection timed out usually means a firewall or Security Group is blocking.",
+            },
+            {
+              vi: "Server thiếu chứng chỉ trung gian thì Java báo lỗi PKIX.",
+              en: "If the server omits its intermediate certificate, Java reports a PKIX error.",
             },
           ],
           art: {
@@ -1598,23 +1717,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "db-dump-restore",
-          title: { vi: "Backup và restore DB", en: "Database backup and restore" },
+          title: { vi: "Backup PostgreSQL: pg_dump và point-in-time recovery", en: "PostgreSQL backup: pg_dump and point-in-time recovery" },
           key: {
-            vi: "Dump logic chỉ về lúc dump; về đúng thời điểm cần base backup cộng WAL.",
-            en: "A logical dump restores to dump time only; point-in-time needs a base backup plus WAL.",
+            vi: "`pg_dump` chỉ khôi phục về lúc dump; muốn về thời điểm bất kỳ cần WAL.",
+            en: "`pg_dump` restores only to the dump time; any other moment needs the WAL.",
           },
           points: [
             {
-              vi: "`pg_dump -Fc` rồi `pg_restore -j 4`: nén, restore song song.",
-              en: "`pg_dump -Fc` then `pg_restore -j 4`: compressed, parallel restore.",
+              vi: "Point-in-time recovery dùng một base backup cộng các file WAL.",
+              en: "Point-in-time recovery uses a base backup plus the WAL files.",
             },
             {
-              vi: "MySQL: `mysqldump --single-transaction` để không khoá bảng InnoDB.",
-              en: "MySQL: `mysqldump --single-transaction` avoids locking InnoDB tables.",
+              vi: "`pg_dump` không chứa role, cần `pg_dumpall --globals-only` để lấy.",
+              en: "`pg_dump` leaves roles out; get them with `pg_dumpall --globals-only`.",
             },
             {
-              vi: "MySQL PITR: dump cộng binlog; RDS có sẵn khi bật backup.",
-              en: "MySQL PITR: dump plus binlog; RDS offers it with automated backups on.",
+              vi: "MySQL dùng `mysqldump --single-transaction` để không khoá bảng InnoDB.",
+              en: "On MySQL, `mysqldump --single-transaction` avoids locking InnoDB tables.",
             },
           ],
           art: {
@@ -1630,25 +1749,29 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "db-roles-pooling",
-          title: { vi: "Quyền DB và số kết nối", en: "DB roles and connections" },
+          title: { vi: "Role database và connection pool", en: "Database roles and connection pools" },
           key: {
-            vi: "App dùng role ít quyền; kết nối có hạn, dùng pool chứ đừng tăng max_connections.",
-            en: "The app uses a least-privilege role; connections are scarce, so pool them instead of raising max_connections.",
+            vi: "App kết nối bằng role chỉ có quyền đọc ghi và dùng connection pool.",
+            en: "The app connects with a role that can only read and write data, through a connection pool.",
           },
           points: [
             {
-              vi: "App không dùng superuser, không có quyền DROP; migration dùng role khác.",
-              en: "The app never uses a superuser and can't DROP; migrations use another role.",
+              vi: "Migration dùng role khác, vì app không cần quyền DROP.",
+              en: "Migrations use another role, because the app doesn't need DROP.",
             },
             {
-              vi: "Mỗi kết nối Postgres là một tiến trình, tốn RAM.",
-              en: "Each Postgres connection is a process and costs memory.",
+              vi: "Mỗi kết nối PostgreSQL là một tiến trình riêng, tốn RAM.",
+              en: "Each PostgreSQL connection is its own process and costs memory.",
             },
             {
-              vi: "Tổng pool mọi instance phải nhỏ hơn max_connections; cần thì PgBouncer.",
-              en: "Pools across all instances must stay under max_connections; add PgBouncer if needed.",
+              vi: "Tổng pool của mọi instance phải nhỏ hơn `max_connections`.",
+              en: "The pools of all instances together must stay below `max_connections`.",
             },
           ],
+          hook: {
+            vi: "GRANT ON ALL TABLES chỉ áp cho bảng đã có; bảng mới cần `ALTER DEFAULT PRIVILEGES`.",
+            en: "GRANT ON ALL TABLES covers only existing tables; new ones need `ALTER DEFAULT PRIVILEGES`.",
+          },
           art: {
             kind: "code",
             lines: [
@@ -1667,43 +1790,43 @@ export const dockerDevops: Notebook = {
           id: "backup-321",
           title: { vi: "Backup 3-2-1 và diễn tập restore", en: "3-2-1 backups and restore drills" },
           key: {
-            vi: "Backup chưa từng restore thử thì coi như chưa có.",
-            en: "A backup you have never restored doesn't count.",
+            vi: "Quy tắc 3-2-1 là 3 bản dữ liệu, 2 loại lưu trữ, 1 bản nơi khác.",
+            en: "The 3-2-1 rule means 3 copies of the data, 2 kinds of storage and 1 copy off-site.",
           },
           hook: {
-            vi: "3 bản, 2 loại lưu trữ, 1 bản ở nơi khác.",
-            en: "3 copies, 2 media, 1 off-site.",
+            vi: "File backup rỗng hoặc hỏng thường chỉ lộ ra khi restore thử.",
+            en: "An empty or corrupt backup file usually shows up only when you try to restore it.",
           },
           points: [
             {
-              vi: "Diễn tập định kỳ: restore, kiểm dữ liệu, đo thời gian.",
-              en: "Drill regularly: restore, check the data, time it.",
+              vi: "Định kỳ restore sang DB khác, kiểm tra và đo thời gian.",
+              en: "Regularly restore into another DB, check the data and time it.",
             },
             {
-              vi: "Một bản không xoá được (Object Lock): chống ransomware, xoá nhầm.",
-              en: "Keep one copy undeletable (Object Lock) against ransomware and mistakes.",
+              vi: "S3 Object Lock giữ một bản không ai xoá được.",
+              en: "S3 Object Lock keeps one copy that nobody can delete.",
             },
             {
-              vi: "Báo động khi backup đêm qua không chạy.",
+              vi: "Đặt cảnh báo khi backup đêm qua không chạy.",
               en: "Alert when last night's backup didn't run.",
             },
           ],
         },
         {
           id: "server-logs",
-          title: { vi: "Log trên server", en: "Logs on a server" },
+          title: { vi: "Giới hạn log: logrotate, journald, Docker", en: "Log limits: logrotate, journald, Docker" },
           key: {
-            vi: "Log nào cũng phải có giới hạn, không thì sớm muộn đầy đĩa.",
-            en: "Every log needs a limit, or sooner or later it fills the disk.",
+            vi: "Mọi loại log đều phải đặt giới hạn dung lượng, nếu không sẽ đầy đĩa.",
+            en: "Every kind of log needs a size limit, or it will fill the disk.",
           },
           points: [
             {
-              vi: "Bẫy: Docker mặc định không giới hạn log container.",
-              en: "Trap: Docker doesn't cap container logs by default.",
+              vi: "Docker mặc định không giới hạn dung lượng log của container.",
+              en: "By default Docker sets no size limit on container logs.",
             },
             {
-              vi: "Đặt trong `/etc/docker/daemon.json`; chỉ áp cho container tạo mới.",
-              en: "Set it in `/etc/docker/daemon.json`; it only applies to new containers.",
+              vi: "Giới hạn trong `/etc/docker/daemon.json` chỉ áp dụng cho container tạo mới.",
+              en: "Limits in `/etc/docker/daemon.json` apply only to newly created containers.",
             },
           ],
           art: {
@@ -1711,88 +1834,88 @@ export const dockerDevops: Notebook = {
             head: [{ vi: "Nguồn", en: "Source" }, { vi: "Giới hạn bằng", en: "Limit with" }],
             rows: [
               ["journald", "`SystemMaxUse=1G`"],
-              [{ vi: "file log của app", en: "app log files" }, { vi: "logrotate: xoay, nén, giữ N bản", en: "logrotate: rotate, compress, keep N" }],
+              [{ vi: "file log của app", en: "app log files" }, { vi: "logrotate: tách file mới, nén, giữ N bản cũ", en: "logrotate: rotate, compress, keep N" }],
               ["Docker json-file", "`max-size: 10m`, `max-file: 3`"],
             ],
           },
         },
         {
           id: "alerting",
-          title: { vi: "Giám sát: báo động cái gì", en: "Monitoring: what to alert on" },
+          title: { vi: "Chọn metric để đặt cảnh báo (alert)", en: "Choosing which metrics to alert on" },
           key: {
-            vi: "Báo động thứ người dùng cảm thấy hoặc sắp sập; còn lại để dashboard.",
-            en: "Alert on what users feel or what is about to break; the rest goes on dashboards.",
+            vi: "Em đặt cảnh báo cho lỗi người dùng gặp và tài nguyên sắp hết.",
+            en: "I alert on errors users see and on resources about to run out.",
           },
           points: [
             {
-              vi: "Mỗi alert phải có việc cần làm, không thì sẽ bị lờ.",
-              en: "Every alert needs an action, or people learn to ignore it.",
+              vi: "Cảnh báo không cần ai xử lý thì chỉ đưa lên dashboard.",
+              en: "If an alert needs no action, leave it on a dashboard.",
             },
             {
-              vi: "AWS dùng CloudWatch alarm; tự host thì Prometheus, Alertmanager, Grafana.",
-              en: "On AWS, CloudWatch alarms; self-hosted, Prometheus, Alertmanager and Grafana.",
+              vi: "Trên AWS dùng CloudWatch alarm, tự host dùng Prometheus và Alertmanager.",
+              en: "Use CloudWatch alarms on AWS, or Prometheus and Alertmanager when self-hosting.",
             },
           ],
           art: {
             kind: "table",
             head: [{ vi: "Báo khi", en: "Alert when" }, { vi: "Vì sao", en: "Why" }],
             rows: [
-              [{ vi: "đĩa > 85%", en: "disk > 85%" }, { vi: "đầy là DB, log chết", en: "a full disk kills the DB and logs" }],
+              [{ vi: "đĩa > 85%", en: "disk > 85%" }, { vi: "đĩa đầy thì DB không ghi được", en: "the DB can't write to a full disk" }],
               [
                 { vi: "CPU credit (máy t) sắp hết", en: "CPU credits (t instances) running out" },
-                { vi: "bị bóp CPU hoặc tính thêm tiền", en: "throttled or billed extra" },
+                { vi: "CPU bị giới hạn hoặc tính thêm tiền", en: "throttled or billed extra" },
               ],
-              [{ vi: "tỉ lệ 5xx tăng", en: "5xx rate rises" }, { vi: "người dùng đang lỗi", en: "users are failing" }],
-              [{ vi: "latency p95 vượt ngưỡng", en: "p95 latency over target" }, { vi: "người dùng đang chờ", en: "users are waiting" }],
-              [{ vi: "cert còn dưới 14 ngày", en: "cert expires within 14 days" }, { vi: "hết hạn là sập HTTPS", en: "expiry breaks HTTPS" }],
+              [{ vi: "tỉ lệ 5xx tăng", en: "5xx rate rises" }, { vi: "người dùng đang gặp lỗi", en: "users are getting errors" }],
+              [{ vi: "latency p95 vượt ngưỡng", en: "p95 latency over target" }, { vi: "người dùng phải chờ lâu", en: "users are waiting too long" }],
+              [{ vi: "chứng chỉ còn dưới 14 ngày", en: "certificate expires within 14 days" }, { vi: "hết hạn thì trình duyệt chặn trang", en: "browsers block the site once it expires" }],
             ],
           },
         },
         {
           id: "jenkins-vs-gitlab",
-          title: "Jenkins vs GitLab CI",
+          title: { vi: "Jenkins và GitLab CI khác nhau thế nào", en: "Jenkins vs GitLab CI" },
           key: {
-            vi: "Jenkins tự host, plugin nhiều, tự lo bảo trì; GitLab CI đi kèm repo, file YAML.",
-            en: "Jenkins is self-hosted with many plugins and upkeep is yours; GitLab CI ships with the repo as YAML.",
+            vi: "Jenkins là server riêng phải tự bảo trì; GitLab CI có sẵn trong GitLab.",
+            en: "Jenkins is a separate server you maintain yourself; GitLab CI is built into GitLab.",
           },
           points: [
             {
-              vi: "Jenkins: `Jenkinsfile` declarative, agent chạy job, plugin phải cập nhật.",
-              en: "Jenkins: declarative `Jenkinsfile`, agents run jobs, plugins need updates.",
+              vi: "Jenkins khai pipeline trong `Jenkinsfile` và chạy job trên agent.",
+              en: "Jenkins defines pipelines in a `Jenkinsfile` and runs jobs on agents.",
             },
             {
-              vi: "GitLab CI: `.gitlab-ci.yml`, stage, runner, cache, artifact.",
-              en: "GitLab CI: `.gitlab-ci.yml`, stages, runners, cache, artifacts.",
+              vi: "GitLab CI khai pipeline trong `.gitlab-ci.yml` và chạy trên runner.",
+              en: "GitLab CI defines pipelines in `.gitlab-ci.yml` and runs them on runners.",
             },
             {
-              vi: "Ý tưởng giống nhau: build một lần, test, deploy có duyệt.",
-              en: "Same ideas: build once, test, deploy with approval.",
+              vi: "Plugin Jenkins hay có lỗ hổng nên phải cập nhật đều.",
+              en: "Jenkins plugins often have vulnerabilities, so update them regularly.",
             },
           ],
         },
         {
           id: "ansible",
-          title: "Ansible",
+          title: { vi: "Cấu hình server bằng Ansible", en: "Configuring servers with Ansible" },
           key: {
-            vi: "Ansible cấu hình nhiều server qua SSH, không cần agent; task chạy lại không đổi gì.",
-            en: "Ansible configures many servers over SSH with no agent; rerunning a task changes nothing.",
+            vi: "Ansible cấu hình nhiều server qua SSH mà không cần cài agent lên server.",
+            en: "Ansible configures many servers over SSH without installing an agent on them.",
           },
           hook: {
-            vi: "Terraform dựng máy, Ansible cấu hình máy.",
-            en: "Terraform builds the box, Ansible configures it.",
+            vi: "Module `shell` và `command` luôn báo changed, trừ khi thêm `creates` hoặc `changed_when`.",
+            en: "The `shell` and `command` modules always report changed unless you add `creates` or `changed_when`.",
           },
           points: [
             {
-              vi: "Role gom task, template, biến theo việc: nginx, java, postgres.",
-              en: "Roles bundle tasks, templates and variables per job: nginx, java, postgres.",
+              vi: "Task idempotent: chạy lại lần hai thì không thay đổi gì.",
+              en: "Tasks are idempotent: a second run changes nothing.",
             },
             {
-              vi: "Handler chỉ chạy khi có task báo changed, vd restart nginx.",
-              en: "Handlers run only when a task reports changed, e.g. restart nginx.",
+              vi: "Handler chỉ chạy khi có task thay đổi, ví dụ restart Nginx.",
+              en: "A handler runs only after a task changed something, such as restarting Nginx.",
             },
             {
-              vi: "Secret mã hoá bằng `ansible-vault`, commit được.",
-              en: "Secrets are encrypted with `ansible-vault` and can be committed.",
+              vi: "Secret mã hoá bằng `ansible-vault` thì commit lên Git được.",
+              en: "Secrets encrypted with `ansible-vault` can be committed to Git.",
             },
           ],
         },
@@ -1801,61 +1924,65 @@ export const dockerDevops: Notebook = {
         {
           q: { vi: "Nên đặt alert cho cái gì?", en: "What should you alert on?" },
           a: {
-            vi: "Thứ người dùng cảm thấy: lỗi 5xx, latency p95; thứ sắp sập: đĩa, cert.",
-            en: "What users feel: 5xx errors, p95 latency; what is about to break: disk, certs.",
+            vi: "Em đặt alert cho triệu chứng người dùng gặp như tỉ lệ lỗi 5xx và latency p95. Ngoài ra em cảnh báo sớm những thứ sắp gây sự cố như đĩa gần đầy hoặc chứng chỉ sắp hết hạn. Metric khác chỉ để trên dashboard.",
+            en: "I alert on symptoms users see, such as the 5xx rate and p95 latency. I also warn early about things that will cause an incident, like a nearly full disk or an expiring certificate. Other metrics stay on a dashboard.",
           },
           question: { topic: "devops", slug: "prometheus-grafana-slo-alerting" },
         },
         {
           q: { vi: "Jenkins, GitLab CI hay GitHub Actions?", en: "Jenkins, GitLab CI or GitHub Actions?" },
           a: {
-            vi: "Repo ở đâu dùng CI ở đó; Jenkins khi cần tự host, tuỳ biến sâu.",
-            en: "Use the CI where the repo lives; Jenkins when you need self-hosting and deep customisation.",
+            vi: "Em dùng CI có sẵn ở nơi để code: GitLab CI nếu repo ở GitLab, GitHub Actions nếu ở GitHub, vì đỡ phải bảo trì server. Em chỉ chọn Jenkins khi công ty đã có sẵn hoặc cần tuỳ biến nhiều trong mạng nội bộ.",
+            en: "I use the CI that comes with the code host: GitLab CI on GitLab, GitHub Actions on GitHub, so there is no server to maintain. I pick Jenkins only when the company already runs it or needs heavy customisation inside a private network.",
           },
           question: { topic: "devops", slug: "gitlab-ci-vs-github-actions-vs-jenkins" },
         },
         {
           q: { vi: "Ansible khác Terraform thế nào?", en: "Ansible vs Terraform?" },
           a: {
-            vi: "Terraform dựng hạ tầng có state; Ansible cấu hình server, task idempotent.",
-            en: "Terraform provisions infrastructure with state; Ansible configures servers with idempotent tasks.",
+            vi: "Terraform tạo hạ tầng như máy ảo, mạng, database và ghi lại trong state. Ansible cấu hình bên trong server đã có, ví dụ cài Java, sửa file Nginx, và không có state. Hai công cụ thường dùng chung.",
+            en: "Terraform creates infrastructure such as VMs, networks and databases, and records it in state. Ansible configures existing servers, for example installing Java or editing Nginx files, and keeps no state. They are often used together.",
           },
           question: { topic: "devops", slug: "ansible-playbook-idempotency-vs-terraform" },
         },
       ],
       recall: [
-        { vi: "Soi mạng: DNS, TCP, TLS, rồi HTTP.", en: "Network: DNS, TCP, TLS, then HTTP." },
-        { vi: "Backup chưa restore thử là chưa có.", en: "An untested backup isn't a backup." },
-        { vi: "3 bản, 2 loại, 1 nơi khác.", en: "3 copies, 2 media, 1 off-site." },
-        { vi: "Tổng pool nhỏ hơn max_connections.", en: "Total pools stay under max_connections." },
-        { vi: "Log nào cũng cần giới hạn.", en: "Every log needs a limit." },
-        { vi: "Alert phải có việc cần làm.", en: "Every alert needs an action." },
+        { vi: "Debug mạng theo thứ tự DNS, TCP, TLS, HTTP.", en: "Debug the network in order: DNS, TCP, TLS, HTTP." },
+        { vi: "Phải restore thử thì mới tin được bản backup.", en: "Trust a backup only after a test restore." },
+        { vi: "3-2-1: 3 bản, 2 loại lưu trữ, 1 nơi khác.", en: "3-2-1 backup: 3 copies, 2 kinds of storage, 1 off-site." },
+        { vi: "Tổng connection pool phải nhỏ hơn `max_connections`.", en: "All connection pools together stay below `max_connections`." },
+        { vi: "Đặt giới hạn dung lượng cho mọi loại log.", en: "Set a size limit on every kind of log." },
+        { vi: "Chỉ đặt alert khi có việc cần làm.", en: "Alert only when someone has to act." },
       ],
     },
     {
       id: "terraform-aws",
-      title: { vi: "Terraform và AWS cốt lõi", en: "Terraform and core AWS" },
+      title: { vi: "Terraform và kiến trúc AWS", en: "Terraform and AWS architecture" },
       topics: ["devops"],
       blocks: [
         {
           id: "terraform-state",
-          title: { vi: "State và lock", en: "State and locking" },
+          title: { vi: "Terraform state và state lock", en: "Terraform state and state locking" },
           key: {
-            vi: "State là sổ ghi resource; để chung ở S3, mỗi lúc một người ghi.",
-            en: "State is the resource ledger; keep it in S3, one writer at a time.",
+            vi: "State ghi lại resource Terraform đang quản lý, nên cả nhóm để chung ở S3.",
+            en: "State records the resources Terraform manages, so the team shares it in S3.",
           },
           hook: {
-            vi: "Một sổ cái, một cây bút.",
-            en: "One ledger, one pen.",
+            vi: "State có thể chứa mật khẩu dạng chữ thường, vì vậy không commit lên Git.",
+            en: "State can hold passwords in plain text, so never commit it to Git.",
           },
           points: [
             {
-              vi: "Terraform 1.11+: `use_lockfile = true`, DynamoDB đã deprecated.",
-              en: "Terraform 1.11+: `use_lockfile = true`; DynamoDB locking is deprecated.",
+              vi: "Lock ngăn hai người chạy `apply` cùng lúc làm hỏng state.",
+              en: "Locking stops two people running `apply` at once and corrupting the state.",
             },
             {
-              vi: "Bucket state: versioning, mã hoá, chặn public.",
-              en: "State bucket: versioning, encryption, no public access.",
+              vi: "Bật lock bằng `use_lockfile = true`; khoá qua DynamoDB đã deprecated.",
+              en: "Enable it with `use_lockfile = true`; DynamoDB locking is deprecated.",
+            },
+            {
+              vi: "Bucket chứa state cần versioning, mã hoá và chặn public.",
+              en: "The state bucket needs versioning, encryption and no public access.",
             },
           ],
           art: {
@@ -1865,41 +1992,49 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "modules-envs",
-          title: { vi: "Module và môi trường", en: "Modules and environments" },
+          title: { vi: "Terraform module và tách môi trường", en: "Terraform modules and environments" },
           key: {
-            vi: "Module có version dùng chung; mỗi môi trường một thư mục, một state, một account.",
-            en: "Shared versioned modules; one directory, state and account per environment.",
+            vi: "Các môi trường dùng chung module, nhưng mỗi môi trường có state và AWS account riêng.",
+            en: "Environments share modules, but each has its own state and AWS account.",
           },
           points: [
             {
-              vi: "Pin `version` hoặc `?ref=v1.2.0`, nâng qua PR.",
-              en: "Pin `version` or `?ref=v1.2.0`; upgrade through PRs.",
+              vi: "Ghim version module bằng `version` hoặc `?ref=v1.2.0`.",
+              en: "Pin the module version with `version` or `?ref=v1.2.0`.",
             },
             {
-              vi: "Workspace không phải ranh giới quyền.",
-              en: "Workspaces are not a permission boundary.",
+              vi: "Workspace dùng chung backend nên không tách được quyền dev và prod.",
+              en: "Workspaces share a backend, so they can't separate dev and prod permissions.",
             },
             {
-              vi: "`for_each` theo key, `count` chỉ để bật tắt.",
-              en: "`for_each` by key; `count` only for on/off.",
+              vi: "Xoá phần tử giữa danh sách `count` làm resource sau bị đổi.",
+              en: "Removing a middle item from a `count` list changes every resource after it.",
             },
           ],
+          hook: {
+            vi: "Tạo nhiều resource thì dùng `for_each` theo key; `count` hợp với việc bật hoặc tắt.",
+            en: "Use `for_each` with keys for many resources; `count` suits switching one on or off.",
+          },
         },
         {
           id: "refactor-safely",
-          title: { vi: "Refactor không xoá", en: "Refactor without destroying" },
+          title: { vi: "Đổi tên resource Terraform với moved và import", en: "Renaming Terraform resources: moved and import" },
           key: {
-            vi: "Đổi địa chỉ resource bằng `moved`, nhận resource cũ bằng `import`.",
-            en: "Change addresses with `moved`; adopt existing resources with `import`.",
+            vi: "Đổi tên resource thì thêm block `moved`, nếu không Terraform sẽ xoá và tạo lại.",
+            en: "When renaming a resource, add a `moved` block, or Terraform destroys and recreates it.",
           },
           points: [
             {
-              vi: "Plan có `-/+` cho DB: dừng lại đọc kỹ.",
-              en: "A `-/+` on a DB in the plan: stop and read.",
+              vi: "Dấu `-/+` trong plan nghĩa là resource bị xoá rồi tạo lại.",
+              en: "`-/+` in the plan means the resource is destroyed and recreated.",
             },
             {
-              vi: "`prevent_destroy` mất theo khi xoá block.",
-              en: "`prevent_destroy` disappears with the deleted block.",
+              vi: "Block `import` đưa resource tạo tay vào Terraform quản lý.",
+              en: "An `import` block brings a hand-made resource under Terraform.",
+            },
+            {
+              vi: "Xoá cả block resource thì `prevent_destroy` không còn bảo vệ nữa.",
+              en: "Delete the whole resource block and `prevent_destroy` no longer protects it.",
             },
           ],
           art: {
@@ -1913,46 +2048,54 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "iam-evaluation",
-          title: { vi: "IAM quyết định thế nào", en: "How IAM decides" },
+          title: { vi: "Cách AWS xét IAM policy", en: "How AWS evaluates IAM policies" },
           key: {
-            vi: "Explicit deny thắng tất cả; SCP và boundary chỉ đặt trần; cần một Allow.",
-            en: "An explicit deny wins; SCPs and boundaries set ceilings; you need one Allow.",
+            vi: "AWS từ chối mặc định; phải có Allow và không có Deny nào thì mới được.",
+            en: "AWS denies by default; a request needs an Allow and no explicit Deny.",
           },
           points: [
             {
-              vi: "Role cho máy và CI: credentials tạm, không access key.",
-              en: "Roles for machines and CI: temporary credentials, no access keys.",
+              vi: "SCP và permission boundary chỉ giới hạn quyền, không cấp quyền.",
+              en: "SCPs and permission boundaries only limit permissions; they never grant any.",
             },
             {
-              vi: "CI vào AWS bằng OIDC, khoá `sub` theo repo.",
-              en: "CI reaches AWS through OIDC, `sub` pinned to the repo.",
+              vi: "Gặp AccessDenied thì đọc thông báo xem loại policy nào chặn.",
+              en: "On AccessDenied, read the message to see which policy type blocked it.",
+            },
+            {
+              vi: "Gọi sang account khác thì cả hai account đều phải Allow.",
+              en: "Cross-account access needs an Allow in both accounts.",
             },
           ],
           art: {
             kind: "layers",
             items: [
               { label: "Explicit Deny", note: { vi: "thắng mọi Allow", en: "beats every Allow" } },
-              { label: "SCP", note: { vi: "trần của account", en: "account ceiling" } },
-              { label: "Permission boundary", note: { vi: "trần của role", en: "role ceiling" } },
+              { label: "SCP", note: { vi: "quyền tối đa của account", en: "most an account may do" } },
+              { label: "Permission boundary", note: { vi: "quyền tối đa của user hoặc role", en: "most a user or role may do" } },
               { label: { vi: "Identity hoặc resource policy", en: "Identity or resource policy" }, note: { vi: "nơi cấp Allow", en: "where Allow comes from" } },
             ],
           },
         },
         {
           id: "edge-and-balancers",
-          title: { vi: "Cổng vào: CloudFront, ALB, NLB", en: "Front doors: CloudFront, ALB, NLB" },
+          title: { vi: "CloudFront, ALB và NLB khác nhau thế nào", en: "CloudFront vs ALB vs NLB" },
           key: {
-            vi: "CloudFront cache ở edge, ALB chia tải HTTP, NLB cho TCP và IP tĩnh.",
-            en: "CloudFront caches at the edge, ALB balances HTTP, NLB handles TCP and static IPs.",
+            vi: "CloudFront cache nội dung gần người dùng, ALB chia tải HTTP, NLB chia tải TCP.",
+            en: "CloudFront caches content near users, ALB balances HTTP and NLB balances TCP.",
           },
           points: [
             {
-              vi: "S3 private, CloudFront đọc qua OAC.",
-              en: "S3 stays private; CloudFront reads through OAC.",
+              vi: "ALB định tuyến theo host và path; NLB có IP tĩnh.",
+              en: "ALB routes by host and path; NLB offers static IPs.",
             },
             {
-              vi: "Deploy bằng tên file hash, không invalidation.",
-              en: "Deploy with hashed file names, not invalidations.",
+              vi: "Bucket S3 vẫn private, CloudFront đọc qua Origin Access Control (OAC).",
+              en: "The S3 bucket stays private; CloudFront reads it through Origin Access Control (OAC).",
+            },
+            {
+              vi: "Đặt hash vào tên file JS, CSS để khỏi xoá cache.",
+              en: "Put a hash in JS and CSS file names so no cache needs clearing.",
             },
           ],
           art: {
@@ -1962,16 +2105,25 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "dr-strategies",
-          title: { vi: "DR: RTO và RPO", en: "DR: RTO and RPO" },
+          title: { vi: "Disaster recovery trên AWS: RTO và RPO", en: "Disaster recovery on AWS: RTO and RPO" },
           key: {
-            vi: "RTO: bao lâu chạy lại; RPO: mất bao nhiêu dữ liệu. Chọn rẻ nhất vẫn đạt.",
-            en: "RTO: time to recover; RPO: data you may lose. Pick the cheapest that meets both.",
+            vi: "RTO là thời gian tối đa để chạy lại; RPO là lượng dữ liệu được mất.",
+            en: "RTO is the longest acceptable time to recover; RPO is how much data you may lose.",
           },
-          hook: {
-            vi: "Nến, máy phát tắt, máy phát chạy, hai lưới điện.",
-            en: "Candles, generator off, generator idling, two grids.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Chọn cách rẻ nhất vẫn đạt RTO và RPO đã thống nhất.",
+              en: "Pick the cheapest strategy that still meets the agreed RTO and RPO.",
+            },
+            {
+              vi: "Pilot light chỉ chạy sẵn database, app bật lên khi sự cố.",
+              en: "Pilot light keeps only the database running; the app starts during an incident.",
+            },
+            {
+              vi: "Warm standby chạy sẵn cả hệ thống ở quy mô nhỏ.",
+              en: "Warm standby keeps the whole system running at a small scale.",
+            },
+          ],
           art: {
             kind: "table",
             head: [{ vi: "Chiến lược", en: "Strategy" }, "RTO / RPO"],
@@ -1991,8 +2143,8 @@ export const dockerDevops: Notebook = {
             en: "What is Terraform's state file, and where does it live?",
           },
           a: {
-            vi: "Sổ ghi resource đang quản lý; để ở S3 có lock, không ở Git.",
-            en: "The ledger of managed resources; in S3 with locking, never in Git.",
+            vi: "State file ghi lại các resource Terraform đang quản lý, để lần plan sau biết cái gì thay đổi. Em để nó ở S3, bật versioning, mã hoá và lock. Em không để trong Git vì nó có thể chứa mật khẩu và dễ bị lệch giữa các máy.",
+            en: "The state file records the resources Terraform manages, so the next plan knows what changed. I keep it in S3 with versioning, encryption and locking. I don't put it in Git because it can contain passwords and copies drift apart between machines.",
           },
           question: { topic: "devops", slug: "aws-terraform-state-plan-apply" },
         },
@@ -2002,78 +2154,78 @@ export const dockerDevops: Notebook = {
             en: "User vs role vs policy?",
           },
           a: {
-            vi: "User có key cố định, role cấp credentials tạm, policy ghi quyền.",
-            en: "Users hold fixed keys, roles give temporary credentials, policies list permissions.",
+            vi: "IAM user là một danh tính lâu dài, có mật khẩu hoặc access key cố định. Role không có key cố định, ai được phép assume thì nhận credentials tạm. Policy là tài liệu JSON ghi quyền, được gắn vào user, role hoặc resource.",
+            en: "An IAM user is a long-lived identity with a password or fixed access keys. A role has no fixed keys; whoever may assume it gets temporary credentials. A policy is a JSON document listing permissions, attached to a user, a role or a resource.",
           },
           question: { topic: "devops", slug: "aws-iam-user-role-policy" },
         },
         {
           q: {
-            vi: "Hệ thống chịu một AZ sập thế nào?",
+            vi: "Làm sao để hệ thống vẫn chạy khi mất một AZ?",
             en: "How does a system survive losing one AZ?",
           },
           a: {
-            vi: "Mỗi tầng chạy ở ít nhất hai AZ, dư công suất cho AZ còn lại.",
-            en: "Every tier in at least two AZs, with spare capacity in the rest.",
+            vi: "Em chạy load balancer, app và database ở ít nhất hai AZ. App phải đủ công suất để AZ còn lại chịu hết tải, còn RDS bật Multi-AZ để tự failover.",
+            en: "I run the load balancer, app and database in at least two AZs. The app has enough capacity for the remaining AZ to carry the full load, and RDS uses Multi-AZ to fail over automatically.",
           },
           question: { topic: "devops", slug: "aws-multi-az-high-availability" },
         },
       ],
       recall: [
         {
-          vi: "State ở S3, bật `use_lockfile`.",
-          en: "State in S3 with `use_lockfile`.",
+          vi: "Terraform state để ở S3, bật `use_lockfile`.",
+          en: "Keep Terraform state in S3 with `use_lockfile`.",
         },
         {
-          vi: "Module pin version, nâng qua PR.",
-          en: "Pin module versions; upgrade via PR.",
+          vi: "Module phải ghim version, nâng version qua PR.",
+          en: "Pin module versions and upgrade them through PRs.",
         },
         {
-          vi: "Refactor bằng `moved`, không destroy.",
-          en: "Refactor with `moved`, never destroy.",
+          vi: "Đổi tên resource thì thêm block `moved`.",
+          en: "Add a `moved` block when renaming a resource.",
         },
         {
-          vi: "Explicit deny luôn thắng.",
-          en: "An explicit deny always wins.",
+          vi: "Trong IAM, Deny luôn thắng Allow.",
+          en: "In IAM, Deny always beats Allow.",
         },
         {
-          vi: "CI vào AWS bằng OIDC, không key.",
-          en: "CI uses OIDC, no access keys.",
+          vi: "ALB cho HTTP, NLB cho TCP và IP tĩnh.",
+          en: "ALB for HTTP, NLB for TCP and static IPs.",
         },
         {
-          vi: "DR: chọn rẻ nhất vẫn đạt RTO, RPO.",
-          en: "DR: cheapest option meeting RTO and RPO.",
+          vi: "RTO: thời gian khôi phục. RPO: lượng dữ liệu mất.",
+          en: "RTO is recovery time, RPO is data lost.",
         },
       ],
     },
     {
       id: "jenkins",
-      title: { vi: "Jenkins", en: "Jenkins" },
+      title: { vi: "Jenkins pipeline", en: "Jenkins pipelines" },
       topics: ["devops"],
       blocks: [
         {
           id: "controller-agent",
-          title: { vi: "Controller và agent", en: "Controller and agents" },
+          title: { vi: "Jenkins controller và agent", en: "Jenkins controller and agents" },
           key: {
-            vi: "Controller lên lịch và giữ cấu hình; agent chạy build, controller không chạy job.",
-            en: "The controller schedules and holds config; agents run builds, never the controller.",
+            vi: "Jenkins controller giữ cấu hình và phân công job; agent là máy chạy build.",
+            en: "The Jenkins controller holds the configuration and assigns jobs; agents are the machines that build.",
           },
           hook: {
-            vi: "Controller là quản đốc, agent là thợ.",
-            en: "The controller is the foreman, agents are the workers.",
+            vi: "Build chạy trên controller có thể đọc credentials và cấu hình trong `JENKINS_HOME`.",
+            en: "A build running on the controller can read credentials and config in `JENKINS_HOME`.",
           },
           points: [
             {
-              vi: "Đặt số executor của controller bằng 0.",
-              en: "Set the controller's executors to 0.",
+              vi: "Đặt executor của controller bằng 0 để build chỉ chạy ở agent.",
+              en: "Set the controller's executors to 0 so builds run only on agents.",
             },
             {
-              vi: "Agent nối qua inbound (JNLP) hoặc SSH, chọn bằng label.",
-              en: "Agents connect via inbound (JNLP) or SSH, picked by label.",
+              vi: "Agent kết nối qua SSH hoặc inbound, pipeline chọn agent bằng label.",
+              en: "Agents connect over SSH or inbound, and pipelines pick them by label.",
             },
             {
-              vi: "Backup `JENKINS_HOME`; cấu hình bằng JCasC, không bấm tay.",
-              en: "Back up `JENKINS_HOME`; configure with JCasC, not clicks.",
+              vi: "Backup `JENKINS_HOME` và lưu cấu hình trong Git bằng plugin JCasC.",
+              en: "Back up `JENKINS_HOME` and keep configuration in Git with the JCasC plugin.",
             },
           ],
           art: {
@@ -2085,43 +2237,47 @@ export const dockerDevops: Notebook = {
           id: "declarative-pipeline",
           title: { vi: "Jenkinsfile declarative", en: "Declarative Jenkinsfile" },
           key: {
-            vi: "Pipeline nằm trong repo: `agent`, `stages`, `steps`, review như code.",
-            en: "The pipeline lives in the repo: `agent`, `stages`, `steps`, reviewed like code.",
+            vi: "Jenkinsfile mô tả pipeline ngay trong repo, nên thay đổi pipeline cũng được review như code.",
+            en: "A Jenkinsfile describes the pipeline inside the repo, so pipeline changes are reviewed like code.",
           },
           points: [
             {
-              vi: "`when { branch 'main' }` chỉ deploy từ main.",
-              en: "`when { branch 'main' }` deploys only from main.",
+              vi: "`when { branch 'main' }` cho stage deploy chỉ chạy trên main.",
+              en: "`when { branch 'main' }` runs the deploy stage only on main.",
             },
             {
-              vi: "`options { timeout(time: 20) }` để job treo không giữ agent.",
-              en: "`options { timeout(time: 20) }` so a hung job frees its agent.",
+              vi: "`timeout(time: 20, unit: 'MINUTES')` dừng job bị treo để trả agent.",
+              en: "`timeout(time: 20, unit: 'MINUTES')` stops a hung job and frees its agent.",
             },
             {
-              vi: "Declarative trước; scripted chỉ khi cần logic Groovy phức tạp.",
-              en: "Declarative first; scripted only for complex Groovy logic.",
+              vi: "Chỉ dùng scripted pipeline khi cần logic Groovy phức tạp.",
+              en: "Use a scripted pipeline only for complex Groovy logic.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "pipeline { agent { label 'linux' }", note: { vi: "chạy trên agent có label", en: "run on a labelled agent" } },
-              { code: "  stages { stage('Test') { steps { sh './mvnw verify' } } }", note: { vi: "mỗi stage một bước", en: "one step per stage" } },
+              { code: "  stages { stage('Test') { steps { sh './mvnw verify' } } }", note: { vi: "một stage có thể có nhiều step", en: "a stage can hold several steps" } },
               { code: "  post { always { junit '**/surefire-reports/*.xml' } } }", note: { vi: "luôn gom kết quả test", en: "always publish test results" } },
             ],
           },
         },
         {
           id: "parallel-post",
-          title: { vi: "parallel và post", en: "parallel and post" },
+          title: { vi: "Khối parallel và post trong Jenkinsfile", en: "parallel and post in a Jenkinsfile" },
           key: {
-            vi: "`parallel` chạy các nhánh cùng lúc; `post` dọn và báo bất kể kết quả.",
-            en: "`parallel` runs branches at once; `post` cleans up and notifies whatever the result.",
+            vi: "`parallel` chạy nhiều stage cùng lúc; `post` chạy sau cùng, tuỳ theo kết quả build.",
+            en: "`parallel` runs several stages at once; `post` runs at the end, depending on the build result.",
           },
           points: [
             {
-              vi: "`failFast true`: một nhánh đỏ, dừng các nhánh khác.",
-              en: "`failFast true`: one red branch stops the others.",
+              vi: "`failFast true` dừng các stage còn lại khi một stage lỗi.",
+              en: "`failFast true` stops the other stages when one fails.",
+            },
+            {
+              vi: "Stage song song dùng chung workspace có thể ghi đè file nhau.",
+              en: "Parallel stages sharing a workspace can overwrite each other's files.",
             },
           ],
           art: {
@@ -2129,83 +2285,83 @@ export const dockerDevops: Notebook = {
             head: [{ vi: "Khối post", en: "post block" }, { vi: "Khi chạy", en: "Runs when" }],
             rows: [
               ["always", { vi: "mọi kết quả", en: "every result" }],
-              ["failure", { vi: "build đỏ: báo Slack", en: "red build: notify Slack" }],
+              ["failure", { vi: "build lỗi, dùng để báo Slack", en: "the build fails, e.g. notify Slack" }],
               ["changed", { vi: "trạng thái khác lần trước", en: "status differs from last run" }],
-              ["cleanup", { vi: "sau cùng: `cleanWs()`", en: "last: `cleanWs()`" }],
+              ["cleanup", { vi: "sau mọi khối post khác, gọi `cleanWs()`", en: "after all other post blocks, call `cleanWs()`" }],
             ],
           },
         },
         {
           id: "shared-library",
-          title: { vi: "Shared library", en: "Shared library" },
+          title: { vi: "Jenkins shared library", en: "Jenkins shared library" },
           key: {
-            vi: "Logic pipeline dùng chung để ở repo riêng, gọi bằng `@Library`, pin theo tag.",
-            en: "Shared pipeline logic lives in its own repo, loaded with `@Library`, pinned to a tag.",
-          },
-          hook: {
-            vi: "Shared library với pipeline như jar với code.",
-            en: "A shared library is to pipelines what a jar is to code.",
+            vi: "Shared library chứa phần pipeline dùng chung ở một repo riêng để nhiều dự án gọi.",
+            en: "A shared library keeps common pipeline code in its own repo for many projects to call.",
           },
           points: [
             {
-              vi: "`vars/deployApp.groovy` thành bước `deployApp()` trong Jenkinsfile.",
-              en: "`vars/deployApp.groovy` becomes a `deployApp()` step.",
+              vi: "File `vars/deployApp.groovy` trở thành step `deployApp()` trong Jenkinsfile.",
+              en: "The file `vars/deployApp.groovy` becomes a `deployApp()` step in the Jenkinsfile.",
             },
             {
-              vi: "Pin `@Library('ci@v1.4')`, không dùng nhánh trôi.",
-              en: "Pin `@Library('ci@v1.4')`, not a moving branch.",
+              vi: "Ghim theo tag như `@Library('ci@v1.4')` để pipeline không tự đổi.",
+              en: "Pin a tag such as `@Library('ci@v1.4')` so pipelines don't change unexpectedly.",
             },
             {
-              vi: "Trăm repo, Jenkinsfile mười dòng, sửa một chỗ.",
-              en: "A hundred repos, ten-line Jenkinsfiles, one place to fix.",
+              vi: "Global library chạy ngoài sandbox Groovy nên phải review kỹ.",
+              en: "Trusted global libraries run outside the Groovy sandbox, so review them carefully.",
             },
           ],
         },
         {
           id: "credentials",
-          title: { vi: "Credentials", en: "Credentials" },
+          title: { vi: "Jenkins credentials và withCredentials", en: "Jenkins credentials and withCredentials" },
           key: {
-            vi: "Secret để trong Credentials store, lấy bằng `withCredentials`, Jenkins tự che trong log.",
-            en: "Secrets live in the credentials store, used via `withCredentials`, masked in logs.",
+            vi: "Secret lưu trong Jenkins Credentials, pipeline lấy ra bằng `withCredentials` khi cần.",
+            en: "Secrets are stored in Jenkins Credentials and the pipeline reads them with `withCredentials`.",
           },
           points: [
             {
-              vi: "Phạm vi theo folder: team nào thấy secret team đó.",
-              en: "Scope by folder: each team sees only its secrets.",
+              vi: "Jenkins chỉ che đúng chuỗi gốc, secret encode base64 vẫn lộ.",
+              en: "Jenkins masks only the exact string; a base64-encoded secret still shows.",
             },
             {
-              vi: "Lên cloud: OIDC hoặc IAM role, bớt key tĩnh.",
-              en: "For cloud: OIDC or IAM roles, fewer static keys.",
+              vi: "Đặt credentials theo folder để nhóm khác không đọc được.",
+              en: "Scope credentials to a folder so other teams can't read them.",
+            },
+            {
+              vi: "Lên cloud nên dùng OIDC hoặc IAM role thay access key.",
+              en: "For cloud access, prefer OIDC or an IAM role over access keys.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "withCredentials([string(credentialsId: 'sonar', variable: 'TOKEN')]) {", note: { vi: "lấy secret theo id", en: "fetch the secret by id" } },
-              { code: "  sh 'mvn sonar:sonar -Dsonar.token=$TOKEN'", note: { vi: "nháy đơn: shell đọc biến, Groovy không", en: "single quotes: the shell expands it, not Groovy" } },
-              { code: "}", note: { vi: "ra khỏi khối là hết", en: "gone outside the block" } },
+              { code: "  sh 'mvn sonar:sonar -Dsonar.token=$TOKEN'", note: { vi: "nháy đơn để shell đọc biến, tránh Groovy chèn secret vào lệnh", en: "single quotes: the shell expands it, not Groovy" } },
+              { code: "}", note: { vi: "ngoài khối này biến không còn", en: "the variable is gone outside the block" } },
             ],
           },
         },
         {
           id: "kubernetes-agents",
-          title: { vi: "Agent trên Kubernetes", en: "Agents on Kubernetes" },
+          title: { vi: "Jenkins agent trên Kubernetes", en: "Jenkins agents on Kubernetes" },
           key: {
-            vi: "Plugin Kubernetes tạo một pod cho mỗi build, xong là xoá: sạch và co giãn.",
-            en: "The Kubernetes plugin starts one pod per build and deletes it after: clean and elastic.",
+            vi: "Plugin Kubernetes tạo một Pod làm agent cho mỗi build và xoá khi chạy xong.",
+            en: "The Kubernetes plugin creates one Pod as the agent for each build and deletes it afterwards.",
           },
           points: [
             {
-              vi: "Pod template: container `jnlp` cộng container `maven`, `docker`.",
-              en: "Pod template: the `jnlp` container plus `maven`, `docker` containers.",
+              vi: "Pod có container `jnlp` kết nối Jenkins và container `maven` để build.",
+              en: "The Pod has a `jnlp` container that connects to Jenkins and a `maven` one to build.",
             },
             {
-              vi: "Cache Maven bằng PVC, nếu không mỗi build tải lại.",
-              en: "Cache Maven on a PVC, or every build downloads again.",
+              vi: "Pod mới không có cache nên Maven tải lại dependency mỗi build.",
+              en: "A new Pod has no cache, so Maven downloads dependencies on every build.",
             },
             {
-              vi: "Build image không cần Docker socket: Kaniko hoặc Buildah.",
-              en: "Build images without the Docker socket: Kaniko or Buildah.",
+              vi: "Build image trong Pod bằng BuildKit rootless hoặc Buildah; Kaniko đã ngừng.",
+              en: "Build images in the Pod with rootless BuildKit or Buildah; Kaniko is discontinued.",
             },
           ],
           art: {
@@ -2226,8 +2382,8 @@ export const dockerDevops: Notebook = {
             en: "What are the main parts of a declarative Jenkinsfile?",
           },
           a: {
-            vi: "`agent`, `stages`/`steps`, `when`, `post`, `options`; để trong repo.",
-            en: "`agent`, `stages`/`steps`, `when`, `post`, `options`; kept in the repo.",
+            vi: "Khối `pipeline` gồm `agent` để chọn máy chạy và `stages` chứa các stage, mỗi stage có `steps`. Em thêm `when` để giới hạn nhánh deploy, `options` để đặt timeout và `post` để gom báo cáo test, gửi thông báo.",
+            en: "The `pipeline` block has an `agent` that picks the machine and `stages`, each with its `steps`. I add `when` to limit which branch deploys, `options` for a timeout, and `post` to publish test reports and send notifications.",
           },
           question: { topic: "devops", slug: "jenkins-declarative-pipeline-basics" },
         },
@@ -2237,8 +2393,8 @@ export const dockerDevops: Notebook = {
             en: "Why run Jenkins agents on Kubernetes?",
           },
           a: {
-            vi: "Mỗi build một pod sạch, xong xoá, co giãn theo hàng đợi.",
-            en: "One clean pod per build, deleted after, scaling with the queue.",
+            vi: "Mỗi build có một Pod mới nên môi trường luôn sạch, build trước không ảnh hưởng build sau. Số Pod tăng giảm theo hàng đợi nên không phải nuôi máy agent chạy cả ngày. Đổi lại phải xử lý cache Maven và thời gian tạo Pod.",
+            en: "Every build gets a new Pod, so the environment is always clean and builds don't affect each other. The number of Pods follows the queue, so no agent machines run all day. The cost is handling the Maven cache and waiting for Pods to start.",
           },
           question: { topic: "devops", slug: "jenkins-agents-kubernetes-pods" },
         },
@@ -2248,36 +2404,36 @@ export const dockerDevops: Notebook = {
             en: "When do you use a shared library?",
           },
           a: {
-            vi: "Nhiều repo lặp pipeline: gom vào library, pin theo tag.",
-            en: "Many repos repeat the pipeline: move it into a library pinned to a tag.",
+            vi: "Khi nhiều repo lặp lại cùng một đoạn pipeline, em chuyển đoạn đó vào shared library và các Jenkinsfile chỉ còn gọi lại. Em ghim library theo tag để một thay đổi không làm hỏng mọi dự án cùng lúc.",
+            en: "When many repos repeat the same pipeline code, I move it into a shared library and each Jenkinsfile just calls it. I pin the library to a tag so one change can't break every project at once.",
           },
           question: { topic: "devops", slug: "jenkins-shared-library-parallel-post" },
         },
       ],
       recall: [
         {
-          vi: "Controller 0 executor, build chạy ở agent.",
-          en: "Controller has 0 executors; agents build.",
+          vi: "Build chạy ở agent, controller để 0 executor.",
+          en: "Builds run on agents; the controller has 0 executors.",
         },
         {
-          vi: "Jenkinsfile declarative nằm trong repo.",
-          en: "The declarative Jenkinsfile lives in the repo.",
+          vi: "Jenkinsfile nằm trong repo và được review.",
+          en: "The Jenkinsfile lives in the repo and gets reviewed.",
         },
         {
-          vi: "`parallel` cho nhánh độc lập, `post` để dọn.",
-          en: "`parallel` for independent branches, `post` to clean up.",
+          vi: "`parallel` chạy song song, `post` dọn dẹp và báo.",
+          en: "`parallel` runs stages together; `post` cleans up and notifies.",
         },
         {
-          vi: "Shared library pin theo tag.",
+          vi: "Shared library phải ghim theo tag.",
           en: "Pin shared libraries to a tag.",
         },
         {
-          vi: "Secret qua `withCredentials`, sh nháy đơn.",
-          en: "Secrets via `withCredentials`, single-quoted sh.",
+          vi: "Lấy secret bằng `withCredentials`, lệnh `sh` dùng nháy đơn.",
+          en: "Read secrets with `withCredentials`; single-quote the `sh` command.",
         },
         {
-          vi: "Mỗi build một pod, xong xoá.",
-          en: "One pod per build, then deleted.",
+          vi: "Trên Kubernetes, mỗi build dùng một Pod mới.",
+          en: "On Kubernetes, every build uses a new Pod.",
         },
       ],
     },
@@ -2288,23 +2444,23 @@ export const dockerDevops: Notebook = {
       blocks: [
         {
           id: "stages-needs-rules",
-          title: "Stages, needs, rules",
+          title: { vi: "stages, needs và rules trong GitLab CI", en: "stages, needs and rules in GitLab CI" },
           key: {
-            vi: "Stage chạy tuần tự; `needs` tạo DAG để job chạy ngay khi phụ thuộc xong.",
-            en: "Stages run in order; `needs` builds a DAG so a job starts once its deps finish.",
+            vi: "Các stage chạy lần lượt; `needs` cho job chạy ngay khi job nó cần đã xong.",
+            en: "Stages run one after another; `needs` starts a job as soon as the jobs it needs finish.",
           },
           points: [
             {
-              vi: "`rules: if` chọn job theo nhánh, MR, tag.",
-              en: "`rules: if` picks jobs by branch, MR or tag.",
+              vi: "`rules: if` chọn job theo nhánh, tag hoặc merge request.",
+              en: "`rules: if` selects jobs by branch, tag or merge request.",
             },
             {
-              vi: "`rules: changes` bỏ qua job khi thư mục không đổi.",
-              en: "`rules: changes` skips a job when its folder is untouched.",
+              vi: "`rules: changes` chỉ chạy job khi file liên quan thay đổi.",
+              en: "`rules: changes` runs a job only when related files change.",
             },
             {
-              vi: "GitHub: `needs` giữa job, `on` + `if` thay rules.",
-              en: "GitHub: `needs` between jobs; `on` + `if` replace rules.",
+              vi: "Trên GitHub Actions, job chạy song song trừ khi khai `needs`.",
+              en: "In GitHub Actions, jobs run in parallel unless they declare `needs`.",
             },
           ],
           art: {
@@ -2318,67 +2474,72 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "runners",
-          title: { vi: "Runner", en: "Runners" },
+          title: { vi: "Hosted runner và self-hosted runner", en: "Hosted vs self-hosted runners" },
           key: {
-            vi: "Runner là máy chạy job; hosted tiện, self-hosted khi cần mạng riêng hoặc máy lớn.",
-            en: "Runners execute jobs; hosted is easy, self-hosted for private networks or big machines.",
+            vi: "Runner là máy chạy job; chỉ tự dựng khi cần mạng nội bộ hoặc máy mạnh.",
+            en: "A runner is the machine that runs jobs; I self-host only for private networks or bigger machines.",
           },
           hook: {
-            vi: "Không build trên server production.",
-            en: "Never build on production servers.",
+            vi: "Đặt runner trên server production thì build có thể chiếm hết RAM và CPU của app.",
+            en: "A runner on a production server can take all the memory and CPU the app needs.",
           },
           points: [
             {
-              vi: "GitLab chọn runner bằng `tags`, GitHub bằng `runs-on`.",
-              en: "GitLab picks runners by `tags`, GitHub by `runs-on`.",
+              vi: "GitLab chọn runner bằng `tags`, GitHub Actions chọn bằng `runs-on`.",
+              en: "GitLab picks runners by `tags`, GitHub Actions by `runs-on`.",
             },
             {
-              vi: "Executor docker hoặc kubernetes: mỗi job một môi trường sạch.",
-              en: "Docker or Kubernetes executor: a clean environment per job.",
+              vi: "Executor Docker hoặc Kubernetes cho mỗi job một môi trường mới.",
+              en: "The Docker or Kubernetes executor gives every job a fresh environment.",
             },
             {
-              vi: "Self-hosted không nhận PR từ fork công khai.",
-              en: "Self-hosted runners never run PRs from public forks.",
+              vi: "Repo public dùng self-hosted runner thì PR lạ chạy được mã độc.",
+              en: "On a public repo, a stranger's PR could run malicious code on a self-hosted runner.",
             },
           ],
         },
         {
           id: "cache-vs-artifacts",
-          title: { vi: "Cache và artifacts", en: "Cache vs artifacts" },
+          title: { vi: "Cache và artifact khác nhau thế nào", en: "Cache vs artifacts" },
           key: {
-            vi: "Cache để tăng tốc, mất cũng được; artifact là đầu ra job sau cần.",
-            en: "Cache speeds things up and may vanish; artifacts are outputs later jobs need.",
+            vi: "Cache giúp build nhanh và có thể mất; artifact là kết quả mà job sau cần.",
+            en: "A cache speeds up builds and may disappear; an artifact is output that later jobs need.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Đừng chuyển file jar sang job sau bằng cache.",
+              en: "Don't use the cache to pass a jar to the next job.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "Cache", "Artifact"],
             rows: [
               [{ vi: "Dùng cho", en: "For" }, "`~/.m2`, `node_modules`", { vi: "jar, báo cáo test", en: "jar, test reports" }],
               ["Key", { vi: "hash `pom.xml`, lockfile", en: "hash of `pom.xml`, lockfile" }, { vi: "theo pipeline", en: "per pipeline" }],
-              [{ vi: "Mất thì", en: "If missing" }, { vi: "build chậm hơn", en: "slower build" }, { vi: "job sau hỏng", en: "later job fails" }],
+              [{ vi: "Mất thì", en: "If missing" }, { vi: "build chậm hơn", en: "slower build" }, { vi: "job sau bị lỗi", en: "later job fails" }],
             ],
           },
         },
         {
           id: "environments-approvals",
-          title: { vi: "Environment và duyệt", en: "Environments and approvals" },
+          title: { vi: "Environment và duyệt deploy production", en: "Environments and production approvals" },
           key: {
-            vi: "Job deploy gắn environment để có lịch sử, khoá secret và người duyệt.",
-            en: "Deploy jobs target an environment for history, scoped secrets and approvers.",
+            vi: "Job deploy khai `environment` để có lịch sử deploy, secret riêng và người duyệt.",
+            en: "A deploy job declares an `environment` to get deploy history, its own secrets and approvers.",
           },
           points: [
             {
-              vi: "GitHub: required reviewers, wait timer, chỉ nhánh `main`.",
-              en: "GitHub: required reviewers, wait timer, `main` branch only.",
+              vi: "GitHub dùng required reviewers để bắt người khác duyệt trước.",
+              en: "GitHub uses required reviewers to make someone approve first.",
             },
             {
-              vi: "GitLab: protected environment, `when: manual` cho production.",
-              en: "GitLab: protected environments, `when: manual` for production.",
+              vi: "GitLab dùng protected environment kèm `when: manual` cho production.",
+              en: "GitLab uses protected environments with `when: manual` for production.",
             },
             {
-              vi: "Secret production chỉ job của environment đó đọc được.",
-              en: "Only that environment's jobs can read production secrets.",
+              vi: "Chỉ job khai đúng environment mới đọc được secret production.",
+              en: "Only jobs that declare the environment can read production secrets.",
             },
           ],
           art: {
@@ -2388,53 +2549,53 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "reusable-workflows",
-          title: { vi: "Workflow dùng lại", en: "Reusable workflows" },
+          title: { vi: "Reusable workflow: dùng chung pipeline giữa các repo", en: "Reusable workflows: sharing a pipeline across repos" },
           key: {
-            vi: "Viết pipeline một lần, các repo gọi lại; pin theo tag hoặc SHA.",
-            en: "Write the pipeline once and call it from every repo; pin to a tag or SHA.",
+            vi: "Reusable workflow là pipeline viết một lần ở repo chung để các repo khác gọi.",
+            en: "A reusable workflow is a pipeline written once in a shared repo for other repos to call.",
           },
           points: [
             {
-              vi: "GitHub: `workflow_call` hoặc composite action.",
-              en: "GitHub: `workflow_call` or a composite action.",
+              vi: "`workflow_call` dùng lại cả job, composite action chỉ dùng lại các step.",
+              en: "`workflow_call` reuses whole jobs; a composite action reuses only steps.",
             },
             {
-              vi: "GitLab: `include: project` hoặc CI/CD component.",
-              en: "GitLab: `include: project` or a CI/CD component.",
+              vi: "GitLab có `include: project` và CI/CD component cho việc này.",
+              en: "GitLab offers `include: project` and CI/CD components for this.",
             },
             {
-              vi: "Action bên thứ ba: pin commit SHA, không tag.",
-              en: "Third-party actions: pin a commit SHA, not a tag.",
+              vi: "Action bên thứ ba nên ghim commit SHA vì tag đổi được.",
+              en: "Pin third-party actions to a commit SHA, because tags can be moved.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "jobs: { ci: {", note: { vi: "job gọi workflow chung", en: "job calling the shared workflow" } },
-              { code: "  uses: org/ci/.github/workflows/java.yml@v2", note: { vi: "pin tag", en: "pinned tag" } },
+              { code: "  uses: org/ci/.github/workflows/java.yml@v2", note: { vi: "ghim theo tag của repo nội bộ", en: "pinned to a tag of our own repo" } },
               { code: "  secrets: inherit } }", note: { vi: "truyền secret xuống", en: "pass secrets down" } },
             ],
           },
         },
         {
           id: "oidc-to-aws",
-          title: { vi: "OIDC tới AWS", en: "OIDC to AWS" },
+          title: { vi: "Đăng nhập AWS từ CI bằng OIDC", en: "Logging in to AWS from CI with OIDC" },
           key: {
-            vi: "CI xin token OIDC, AWS đổi lấy credentials tạm: không lưu access key.",
-            en: "CI requests an OIDC token and AWS swaps it for temporary credentials: no stored keys.",
+            vi: "CI gửi token OIDC cho AWS và nhận credentials tạm, nên không cần access key.",
+            en: "CI sends an OIDC token to AWS and gets temporary credentials, so no access key is needed.",
           },
           points: [
             {
-              vi: "Trust policy khoá `sub` theo repo và nhánh.",
-              en: "The trust policy pins `sub` to repo and branch.",
+              vi: "Trust policy phải kiểm tra `sub` để chỉ repo mình dùng được.",
+              en: "The trust policy must check `sub` so only our repo can use the role.",
             },
             {
-              vi: "GitHub cần `permissions: id-token: write`.",
-              en: "GitHub needs `permissions: id-token: write`.",
+              vi: "GitHub Actions cần quyền `id-token: write`, GitLab cần khai `id_tokens`.",
+              en: "GitHub Actions needs `id-token: write`; GitLab needs an `id_tokens` block.",
             },
             {
-              vi: "Role deploy chỉ quyền deploy, không admin.",
-              en: "The deploy role gets deploy rights only, never admin.",
+              vi: "Role này chỉ nên có đúng quyền cần để deploy.",
+              en: "Give this role only the permissions the deploy needs.",
             },
           ],
           art: {
@@ -2450,8 +2611,8 @@ export const dockerDevops: Notebook = {
             en: "What does `needs` solve in GitLab CI?",
           },
           a: {
-            vi: "Job chạy ngay khi phụ thuộc xong, không đợi cả stage.",
-            en: "A job starts when its deps finish, not the whole stage.",
+            vi: "Bình thường job ở stage sau phải đợi mọi job của stage trước. Khai `needs` thì job chỉ đợi đúng những job nó cần, nên pipeline có nhiều service chạy nhanh hơn.",
+            en: "Normally a job waits for every job in the previous stage. With `needs` it waits only for the jobs it depends on, so a pipeline with many services finishes sooner.",
           },
           question: { topic: "devops", slug: "gitlab-ci-needs-dag-rules" },
         },
@@ -2461,8 +2622,8 @@ export const dockerDevops: Notebook = {
             en: "Cache vs artifacts?",
           },
           a: {
-            vi: "Cache tăng tốc, mất được; artifact là đầu ra bắt buộc.",
-            en: "Cache speeds up and may vanish; artifacts are required outputs.",
+            vi: "Cache lưu những thứ tải lại được như `~/.m2` để pipeline sau chạy nhanh hơn, mất cache thì chỉ chậm đi. Artifact là kết quả của job như file jar hay báo cáo test, job sau cần nó nên phải có.",
+            en: "A cache stores things you can download again, like `~/.m2`, to speed up later pipelines; losing it only makes them slower. An artifact is a job's output, such as a jar or a test report, and later jobs can't run without it.",
           },
           question: { topic: "devops", slug: "gitlab-ci-cache-vs-artifacts" },
         },
@@ -2472,59 +2633,59 @@ export const dockerDevops: Notebook = {
             en: "How does CI reach AWS without access keys?",
           },
           a: {
-            vi: "OIDC: token của CI đổi lấy role tạm qua STS.",
-            en: "OIDC: the CI token is exchanged for a temporary role via STS.",
+            vi: "Em cấu hình AWS tin OIDC provider của GitHub hoặc GitLab. Mỗi lần chạy, job gửi token OIDC cho STS để assume một role và nhận credentials tạm, mặc định 1 giờ. Trust policy giới hạn đúng repo và nhánh được phép.",
+            en: "I configure AWS to trust the OIDC provider of GitHub or GitLab. On each run the job sends its OIDC token to STS, assumes a role and gets temporary credentials, one hour by default. The trust policy limits which repo and branch may do this.",
           },
           question: { topic: "devops", slug: "aws-sts-assume-role-cross-account-oidc" },
         },
       ],
       recall: [
         {
-          vi: "Stage tuần tự, `needs` tạo DAG.",
-          en: "Stages in order; `needs` makes a DAG.",
+          vi: "`needs` cho job chạy mà không đợi cả stage.",
+          en: "`needs` lets a job start without waiting for the stage.",
         },
         {
-          vi: "`rules` chọn job theo nhánh, thay đổi.",
-          en: "`rules` pick jobs by branch and changes.",
+          vi: "`rules` quyết định khi nào một job được chạy.",
+          en: "`rules` decide when a job runs.",
         },
         {
-          vi: "Cache tăng tốc, artifact chuyển đầu ra.",
-          en: "Cache speeds up; artifacts carry outputs.",
+          vi: "Cache để chạy nhanh, artifact để chuyển kết quả.",
+          en: "Cache is for speed, artifacts pass results on.",
         },
         {
-          vi: "Production cần environment và người duyệt.",
-          en: "Production needs an environment and approvers.",
+          vi: "Deploy production cần environment và người duyệt.",
+          en: "Production deploys need an environment and an approver.",
         },
         {
-          vi: "Workflow dùng lại pin tag, action pin SHA.",
-          en: "Reusable workflows pin tags; actions pin SHAs.",
+          vi: "Action bên thứ ba phải ghim theo commit SHA.",
+          en: "Pin third-party actions to a commit SHA.",
         },
         {
-          vi: "OIDC tới AWS, không access key.",
-          en: "OIDC to AWS, no access keys.",
+          vi: "CI đăng nhập AWS bằng OIDC, không lưu key.",
+          en: "CI logs in to AWS with OIDC and stores no keys.",
         },
       ],
     },
     {
       id: "helm",
-      title: { vi: "Helm", en: "Helm" },
+      title: { vi: "Helm chart cho Kubernetes", en: "Helm charts for Kubernetes" },
       topics: ["devops"],
       blocks: [
         {
           id: "chart-structure",
-          title: { vi: "Cấu trúc chart", en: "Chart structure" },
+          title: { vi: "Cấu trúc của Helm chart", en: "Helm chart structure" },
           key: {
-            vi: "Chart là gói template Kubernetes; values điền vào, release là một lần cài.",
-            en: "A chart packages Kubernetes templates; values fill them in; a release is one install.",
-          },
-          hook: {
-            vi: "Chart là class, values là tham số, release là object.",
-            en: "Chart is the class, values the arguments, release the object.",
+            vi: "Helm chart là gói template Kubernetes, giá trị cụ thể được điền từ file values.",
+            en: "A Helm chart is a package of Kubernetes templates, filled in from a values file.",
           },
           points: [
             {
-              vi: "`Chart.yaml`: tên, `version` của chart, `appVersion` của app.",
-              en: "`Chart.yaml`: name, chart `version`, app `appVersion`.",
+              vi: "Mỗi lần cài tạo một release, một chart có nhiều release.",
+              en: "Each install creates a release, and one chart can have many releases.",
+            },
+            {
+              vi: "`version` là version của chart, `appVersion` là version của ứng dụng.",
+              en: "`version` is the chart's version; `appVersion` is the application's.",
             },
           ],
           art: {
@@ -2539,73 +2700,81 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "values-per-env",
-          title: { vi: "Values theo môi trường", en: "Values per environment" },
+          title: { vi: "File values cho từng môi trường", en: "Values files per environment" },
           key: {
-            vi: "Một chart, nhiều file values: `values.yaml` mặc định, `values-prod.yaml` chỉ ghi phần khác.",
-            en: "One chart, many values files: defaults in `values.yaml`, only differences in `values-prod.yaml`.",
+            vi: "Em dùng một chart cho mọi môi trường, mỗi môi trường có file values riêng.",
+            en: "I use one chart everywhere, with a separate values file for each environment.",
           },
           points: [
             {
-              vi: "File sau ghi đè file trước; `--set` ghi đè tất cả.",
-              en: "Later files override earlier ones; `--set` overrides all.",
+              vi: "`values-prod.yaml` chỉ ghi những giá trị khác với `values.yaml`.",
+              en: "`values-prod.yaml` holds only what differs from `values.yaml`.",
             },
             {
-              vi: "Không để secret trong values commit lên Git.",
-              en: "Never commit secrets in values files.",
+              vi: "File `-f` sau ghi đè file trước, `--set` ghi đè tất cả.",
+              en: "A later `-f` file overrides earlier ones, and `--set` overrides them all.",
+            },
+            {
+              vi: "Danh sách trong values bị thay cả cụm, không được gộp.",
+              en: "Lists in values are replaced as a whole, not merged.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "helm template api ./chart -f values-prod.yaml", note: { vi: "xem manifest sẽ ra", en: "render the manifests" } },
-              { code: "helm diff upgrade api ./chart -f values-prod.yaml", note: { vi: "khác gì bản đang chạy", en: "diff against what runs" } },
+              { code: "helm template api ./chart -f values-prod.yaml", note: { vi: "in ra manifest, chưa deploy", en: "render the manifests without deploying" } },
+              { code: "helm diff upgrade api ./chart -f values-prod.yaml", note: { vi: "so với bản đang chạy, cần plugin helm-diff", en: "compare with what runs, needs the helm-diff plugin" } },
             ],
           },
         },
         {
           id: "templates-helpers",
-          title: { vi: "Template và helper", en: "Templates and helpers" },
+          title: { vi: "Template và helper trong Helm", en: "Helm templates and helpers" },
           key: {
-            vi: "Template dùng Go template; helper `define` một lần, `include` mọi nơi cho label và tên.",
-            en: "Templates use Go templating; define a helper once and `include` it for names and labels.",
+            vi: "Helm dùng Go template; đoạn lặp lại như label thì viết thành helper rồi `include`.",
+            en: "Helm uses Go templates; repeated parts such as labels become a helper you `include`.",
           },
           points: [
             {
-              vi: "`required` báo lỗi sớm khi thiếu value.",
-              en: "`required` fails early when a value is missing.",
+              vi: "Hàm `required` dừng deploy ngay khi thiếu một giá trị bắt buộc.",
+              en: "The `required` function stops the deploy when a mandatory value is missing.",
             },
             {
-              vi: "Annotation checksum của ConfigMap: đổi config là pod restart.",
-              en: "A ConfigMap checksum annotation restarts pods on config change.",
+              vi: "Chỉ đổi ConfigMap thì Deployment không tự restart Pod.",
+              en: "Changing only a ConfigMap doesn't make a Deployment restart its Pods.",
+            },
+            {
+              vi: "Thêm annotation checksum của ConfigMap để Pod restart khi cấu hình đổi.",
+              en: "Add a ConfigMap checksum annotation so Pods restart when the config changes.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "image: {{ required \"image.tag\" .Values.image.tag }}", note: { vi: "thiếu tag là dừng", en: "stops without a tag" } },
+              { code: "image: \"api:{{ required \"image.tag is required\" .Values.image.tag }}\"", note: { vi: "thiếu tag thì báo lỗi và dừng", en: "fails with this message without a tag" } },
               { code: "labels: {{- include \"api.labels\" . | nindent 4 }}", note: { vi: "label dùng chung, giữ thụt lề", en: "shared labels, indentation kept" } },
             ],
           },
         },
         {
           id: "upgrade-atomic",
-          title: { vi: "Deploy an toàn với --atomic", en: "Safe deploys with --atomic" },
+          title: { vi: "helm upgrade tự rollback khi deploy lỗi", en: "helm upgrade with automatic rollback" },
           key: {
-            vi: "`helm upgrade --install --atomic --wait`: đợi pod ready, lỗi thì tự rollback.",
-            en: "`helm upgrade --install --atomic --wait`: wait for ready pods, roll back on failure.",
+            vi: "`--rollback-on-failure` bắt Helm đợi Pod ready và tự quay về bản cũ khi lỗi.",
+            en: "`--rollback-on-failure` makes Helm wait for ready Pods and return to the old release on failure.",
           },
           points: [
             {
-              vi: "`--install`: chưa có release thì cài, có thì nâng.",
-              en: "`--install`: installs if missing, upgrades if present.",
+              vi: "Helm 3 gọi cờ này là `--atomic`, Helm 4 đã đổi tên.",
+              en: "Helm 3 calls this flag `--atomic`; Helm 4 renamed it.",
             },
             {
-              vi: "Đặt `--timeout 5m`, khớp với readiness probe.",
-              en: "Set `--timeout 5m` to match readiness probes.",
+              vi: "`--install` cài mới nếu chưa có release, có rồi thì nâng cấp.",
+              en: "`--install` installs when there is no release yet, otherwise it upgrades.",
             },
             {
-              vi: "Helm 4: `--atomic` đổi tên thành `--rollback-on-failure`.",
-              en: "Helm 4: `--atomic` is renamed `--rollback-on-failure`.",
+              vi: "`--timeout` phải dài hơn thời gian app khởi động xong.",
+              en: "`--timeout` must be longer than the app takes to start.",
             },
           ],
           art: {
@@ -2613,51 +2782,56 @@ export const dockerDevops: Notebook = {
             lines: [
               { code: "helm upgrade --install api ./chart -n prod \\", note: { vi: "cài hoặc nâng", en: "install or upgrade" } },
               { code: "  -f values-prod.yaml --set image.tag=$SHA \\", note: { vi: "tag theo commit", en: "tag per commit" } },
-              { code: "  --atomic --wait --timeout 5m", note: { vi: "lỗi là rollback", en: "roll back on failure" } },
+              { code: "  --rollback-on-failure --wait --timeout 5m", note: { vi: "quá 5 phút chưa ready thì rollback", en: "roll back if not ready in 5 minutes" } },
             ],
           },
         },
         {
           id: "hooks-rollback",
-          title: { vi: "Hook và rollback", en: "Hooks and rollback" },
+          title: { vi: "Helm hook và helm rollback", en: "Helm hooks and helm rollback" },
           key: {
-            vi: "Hook chạy job ở thời điểm định trước; `helm rollback` quay về revision cũ.",
-            en: "Hooks run jobs at set points; `helm rollback` returns to an earlier revision.",
+            vi: "Helm hook chạy Job trước hoặc sau khi deploy; `helm rollback` quay về revision cũ.",
+            en: "Helm hooks run Jobs before or after a deploy; `helm rollback` returns to an earlier revision.",
           },
           points: [
             {
-              vi: "`pre-upgrade` cho migration DB, `hook-weight` để xếp thứ tự.",
-              en: "`pre-upgrade` for DB migrations; `hook-weight` for ordering.",
+              vi: "Migration cần cả `pre-install`, vì lần cài đầu không chạy hook `pre-upgrade`.",
+              en: "Migrations need both `pre-install` and `pre-upgrade`, because a first install skips `pre-upgrade`.",
             },
             {
-              vi: "`hook-delete-policy` để job cũ không chặn lần sau.",
-              en: "`hook-delete-policy` so old jobs don't block the next run.",
+              vi: "Mặc định Helm xoá Job hook cũ trước khi tạo Job mới.",
+              en: "By default Helm deletes the old hook Job before creating a new one.",
             },
             {
-              vi: "Rollback không lùi migration DB: migration phải tương thích ngược.",
-              en: "Rollback does not undo DB migrations: keep them backward compatible.",
+              vi: "`helm rollback` không hoàn tác migration đã chạy trong database.",
+              en: "`helm rollback` does not undo migrations already applied to the database.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "helm history api -n prod", note: { vi: "xem các revision", en: "list revisions" } },
-              { code: "helm rollback api 41 -n prod --wait", note: { vi: "về revision 41", en: "back to revision 41" } },
+              { code: "helm rollback api 41 -n prod --wait", note: { vi: "tạo revision mới giống revision 41", en: "creates a new revision that copies 41" } },
             ],
           },
         },
         {
           id: "helm-vs-kustomize",
-          title: { vi: "Helm và Kustomize", en: "Helm vs Kustomize" },
+          title: { vi: "Helm và Kustomize khác nhau thế nào", en: "Helm vs Kustomize" },
           key: {
-            vi: "Helm: template có tham số, đóng gói, phân phối; Kustomize: YAML thuần, vá bằng overlay.",
-            en: "Helm: parameterised templates, packaged and shared; Kustomize: plain YAML patched by overlays.",
+            vi: "Helm sinh YAML từ template có tham số; Kustomize sửa YAML gốc bằng các overlay.",
+            en: "Helm generates YAML from parameterised templates; Kustomize modifies plain YAML with overlays.",
           },
-          hook: {
-            vi: "Hay dùng cả hai: Helm cài chart, Kustomize vá thêm.",
-            en: "Often both: Helm installs the chart, Kustomize patches it.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Kustomize có sẵn trong kubectl, chạy bằng `kubectl apply -k`.",
+              en: "Kustomize is built into kubectl: run `kubectl apply -k`.",
+            },
+            {
+              vi: "Có thể dùng Kustomize để sửa thêm YAML do Helm sinh ra.",
+              en: "Kustomize can also patch the YAML that Helm generates.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "Helm", "Kustomize"],
@@ -2676,19 +2850,19 @@ export const dockerDevops: Notebook = {
             en: "How do you manage values for dev, staging and prod?",
           },
           a: {
-            vi: "Một chart, `values.yaml` mặc định, file theo môi trường chỉ ghi phần khác.",
-            en: "One chart, defaults in `values.yaml`, per-env files with only the differences.",
+            vi: "Em giữ một chart duy nhất, để giá trị mặc định trong `values.yaml`. Mỗi môi trường có một file như `values-prod.yaml` chỉ ghi phần khác, ví dụ số replica và domain. Secret thì em lấy từ kho ngoài, không để trong file values.",
+            en: "I keep a single chart with defaults in `values.yaml`. Each environment has a file such as `values-prod.yaml` with only the differences, like replica count and domain. Secrets come from an external store, never from values files.",
           },
           question: { topic: "devops", slug: "helm-charts-values-per-env" },
         },
         {
           q: {
-            vi: "`--atomic` làm gì khi deploy?",
-            en: "What does `--atomic` do on deploy?",
+            vi: "`--rollback-on-failure` (Helm 3: `--atomic`) làm gì khi deploy?",
+            en: "What does `--rollback-on-failure` (Helm 3: `--atomic`) do on deploy?",
           },
           a: {
-            vi: "Đợi release khoẻ; lỗi hoặc quá giờ thì tự rollback.",
-            en: "Waits for a healthy release; on failure or timeout it rolls back.",
+            vi: "Helm đợi các Pod mới ready trong thời gian `--timeout`. Nếu lỗi hoặc quá giờ, Helm tự quay về bản trước. Từ Helm 4 cờ này tên là `--rollback-on-failure`. Nó không hoàn tác migration trong database.",
+            en: "Helm waits for the new Pods to become ready within `--timeout`. On an error or timeout it goes back to the previous release. In Helm 4 the flag is called `--rollback-on-failure`. It does not undo database migrations.",
           },
           question: { topic: "devops", slug: "helm-upgrade-atomic-hooks" },
         },
@@ -2698,36 +2872,36 @@ export const dockerDevops: Notebook = {
             en: "Helm or Kustomize?",
           },
           a: {
-            vi: "Helm khi cần đóng gói, tham số; Kustomize khi YAML thuần, ít biến thể.",
-            en: "Helm to package and parameterise; Kustomize for plain YAML with few variants.",
+            vi: "Em chọn Helm khi cần đóng gói cho nhiều nhóm dùng, có nhiều tham số hoặc cài chart có sẵn như Prometheus. Với app nội bộ chỉ khác nhau vài chỗ giữa các môi trường, em chọn Kustomize vì YAML dễ đọc hơn.",
+            en: "I choose Helm to package something for many teams, when there are many parameters, or to install existing charts such as Prometheus. For an in-house app with few differences between environments I choose Kustomize, because the YAML is easier to read.",
           },
           question: { topic: "devops", slug: "helm-vs-kustomize" },
         },
       ],
       recall: [
         {
-          vi: "Chart là template, values điền vào.",
-          en: "Charts are templates; values fill them.",
+          vi: "Chart chứa template, file values chứa giá trị điền vào.",
+          en: "A chart holds templates; the values file fills them in.",
         },
         {
-          vi: "Values theo môi trường chỉ ghi phần khác.",
-          en: "Per-env values hold only differences.",
+          vi: "Values của từng môi trường chỉ ghi phần khác.",
+          en: "Per-environment values hold only the differences.",
         },
         {
-          vi: "`helm diff` trước, deploy sau.",
-          en: "`helm diff` first, deploy second.",
+          vi: "Chạy `helm diff` để xem thay đổi trước khi deploy.",
+          en: "Run `helm diff` to see changes before deploying.",
         },
         {
-          vi: "Deploy bằng `--atomic --wait`, lỗi tự rollback.",
-          en: "Deploy with `--atomic --wait`; failures roll back.",
+          vi: "`--rollback-on-failure` tự quay về bản cũ khi lỗi.",
+          en: "`--rollback-on-failure` returns to the old release on failure.",
         },
         {
-          vi: "Migration ở hook, phải tương thích ngược.",
-          en: "Migrations in hooks, backward compatible.",
+          vi: "`helm rollback` không hoàn tác database migration.",
+          en: "`helm rollback` does not undo database migrations.",
         },
         {
-          vi: "Helm đóng gói, Kustomize vá YAML.",
-          en: "Helm packages, Kustomize patches YAML.",
+          vi: "Helm dùng template, Kustomize dùng overlay.",
+          en: "Helm uses templates, Kustomize uses overlays.",
         },
       ],
     },
@@ -2740,21 +2914,21 @@ export const dockerDevops: Notebook = {
           id: "gitops-pull",
           title: { vi: "GitOps là gì", en: "What GitOps is" },
           key: {
-            vi: "Git là trạng thái mong muốn; agent trong cluster kéo về và làm cluster khớp Git.",
-            en: "Git holds the desired state; an in-cluster agent pulls it and makes the cluster match.",
-          },
-          hook: {
-            vi: "Git là nguồn sự thật, cluster là bản sao.",
-            en: "Git is the source of truth; the cluster is a copy.",
+            vi: "GitOps lưu cấu hình mong muốn trong Git, Argo CD tự làm cluster khớp với Git.",
+            en: "GitOps keeps the desired configuration in Git, and Argo CD makes the cluster match it.",
           },
           points: [
             {
-              vi: "CI build image, CD chỉ đổi tag trong repo config.",
-              en: "CI builds the image; CD only bumps the tag in the config repo.",
+              vi: "CI chỉ build image rồi sửa tag trong repo cấu hình.",
+              en: "CI only builds the image and updates the tag in the config repo.",
             },
             {
-              vi: "Cluster không mở quyền cho CI: pull, không push.",
-              en: "CI gets no cluster credentials: pull, not push.",
+              vi: "Argo CD chạy trong cluster nên CI không cần quyền vào cluster.",
+              en: "Argo CD runs inside the cluster, so CI needs no cluster access.",
+            },
+            {
+              vi: "Lịch sử Git cho biết ai đổi gì trên production, lúc nào.",
+              en: "The Git history shows who changed what in production and when.",
             },
           ],
           art: {
@@ -2769,23 +2943,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "sync-self-heal",
-          title: "Sync, prune, self-heal",
+          title: { vi: "Auto-sync, prune và self-heal trong Argo CD", en: "Auto-sync, prune and self-heal in Argo CD" },
           key: {
-            vi: "Auto-sync áp Git vào cluster; self-heal sửa drift tay; prune xoá thứ Git đã bỏ.",
-            en: "Auto-sync applies Git; self-heal reverts manual drift; prune deletes what Git removed.",
+            vi: "Auto-sync áp thay đổi từ Git; self-heal hoàn tác sửa tay; prune xoá resource thừa.",
+            en: "Auto-sync applies changes from Git; self-heal reverts manual edits; prune deletes leftover resources.",
           },
           points: [
             {
-              vi: "Synced/OutOfSync và Healthy/Degraded là hai trục riêng.",
-              en: "Synced/OutOfSync and Healthy/Degraded are separate axes.",
+              vi: "Synced nghĩa là khớp Git, Healthy nghĩa là app chạy ổn.",
+              en: "Synced means it matches Git; Healthy means the app is running well.",
             },
             {
-              vi: "`kubectl edit` trên prod sẽ bị self-heal ghi đè.",
-              en: "`kubectl edit` on prod gets overwritten by self-heal.",
+              vi: "Prune và self-heal đều tắt mặc định, phải tự bật.",
+              en: "Prune and self-heal are both off by default; you turn them on.",
             },
             {
-              vi: "`ignoreDifferences` cho field do HPA hoặc controller đổi.",
-              en: "`ignoreDifferences` for fields that HPA or controllers change.",
+              vi: "Có HPA thì bỏ `replicas` khỏi Git để self-heal không ghi đè.",
+              en: "With an HPA, leave `replicas` out of Git so self-heal doesn't overwrite it.",
             },
           ],
           art: {
@@ -2801,17 +2975,21 @@ export const dockerDevops: Notebook = {
           id: "app-of-apps",
           title: { vi: "App-of-apps và ApplicationSet", en: "App-of-apps and ApplicationSet" },
           key: {
-            vi: "App-of-apps: một Application quản các Application con; ApplicationSet sinh app từ generator.",
-            en: "App-of-apps: one Application manages child Applications; ApplicationSet generates apps from a generator.",
+            vi: "App-of-apps dùng một Application quản lý các Application con; ApplicationSet tự sinh Application theo mẫu.",
+            en: "App-of-apps uses one Application to manage child Applications; an ApplicationSet generates Applications from a template.",
           },
           points: [
             {
-              vi: "Generator: list, cluster, thư mục Git, pull request.",
-              en: "Generators: list, cluster, Git directory, pull request.",
+              vi: "ApplicationSet sinh app theo danh sách, cluster, thư mục Git hoặc PR.",
+              en: "An ApplicationSet generates apps from a list, clusters, Git folders or PRs.",
             },
             {
-              vi: "AppProject giới hạn repo, namespace, cluster được deploy.",
-              en: "AppProject limits which repos, namespaces and clusters apps may use.",
+              vi: "Generator theo PR tạo môi trường preview và xoá khi PR đóng.",
+              en: "The PR generator creates a preview environment and removes it when the PR closes.",
+            },
+            {
+              vi: "AppProject giới hạn app được deploy từ repo nào, vào đâu.",
+              en: "An AppProject limits which repos apps deploy from and where to.",
             },
           ],
           art: {
@@ -2825,67 +3003,71 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "sync-waves",
-          title: { vi: "Sync wave và hook", en: "Sync waves and hooks" },
+          title: { vi: "Sync wave và PreSync hook trong Argo CD", en: "Sync waves and PreSync hooks in Argo CD" },
           key: {
-            vi: "Sync wave xếp thứ tự áp: số nhỏ trước, wave sau đợi wave trước khoẻ.",
-            en: "Sync waves order the apply: lower numbers first, each wave waits for the previous one to be healthy.",
+            vi: "Sync wave xếp thứ tự deploy: số nhỏ chạy trước, healthy rồi mới tới số sau.",
+            en: "Sync waves order the deploy: lower numbers go first, and the next waits until they are healthy.",
           },
           points: [
             {
-              vi: "Annotation `argocd.argoproj.io/sync-wave: \"-1\"` cho CRD, namespace.",
-              en: "Annotation `argocd.argoproj.io/sync-wave: \"-1\"` for CRDs, namespaces.",
+              vi: "Đặt thứ tự bằng annotation `argocd.argoproj.io/sync-wave`, mặc định là 0.",
+              en: "Set the order with the `argocd.argoproj.io/sync-wave` annotation; the default is 0.",
             },
             {
-              vi: "Hook `PreSync` chạy migration trước khi app mới lên.",
-              en: "A `PreSync` hook runs migrations before the new app starts.",
+              vi: "Hook `PreSync` chạy xong hết rồi mới tới các wave của app.",
+              en: "`PreSync` hooks finish before any of the app's waves start.",
+            },
+            {
+              vi: "Lần sync đầu, Secret của app chưa có khi `PreSync` chạy.",
+              en: "On the first sync, the app's Secret doesn't exist yet when `PreSync` runs.",
             },
           ],
           art: {
             kind: "flow",
-            steps: ["wave -1: CRD, namespace", "PreSync: migration", "wave 0: app", "wave 1: ingress"],
+            steps: ["PreSync: migration", "wave -1: CRD, ConfigMap", "wave 0: app", "wave 1: ingress"],
           },
         },
         {
           id: "gitops-rollback",
-          title: "Rollback",
+          title: { vi: "Rollback với Argo CD bằng git revert", en: "Rolling back in Argo CD with git revert" },
           key: {
-            vi: "Rollback chuẩn GitOps là `git revert`; rollback trên UI chỉ tạm, auto-sync sẽ áp lại Git.",
-            en: "The GitOps rollback is `git revert`; a UI rollback is temporary, auto-sync reapplies Git.",
-          },
-          hook: {
-            vi: "Muốn đổi cluster, đổi Git.",
-            en: "To change the cluster, change Git.",
+            vi: "Với GitOps, em rollback bằng `git revert` để Git và cluster luôn khớp nhau.",
+            en: "With GitOps I roll back with `git revert`, so Git and the cluster stay in step.",
           },
           points: [
             {
-              vi: "Rollback trên UI cần tắt auto-sync trước.",
-              en: "A UI rollback needs auto-sync off first.",
+              vi: "Nút Rollback của Argo CD chỉ dùng được khi đã tắt auto-sync.",
+              en: "Argo CD's Rollback button works only with auto-sync turned off.",
             },
             {
-              vi: "Image tag bất biến theo SHA, không dùng `latest`.",
-              en: "Immutable image tags by SHA, never `latest`.",
+              vi: "Rollback bằng nút thì Git vẫn giữ bản lỗi, phải sửa sau.",
+              en: "After using the button, Git still holds the bad version and must be fixed.",
+            },
+            {
+              vi: "Dùng tag `latest` thì revert Git không đổi được image đang chạy.",
+              en: "With a `latest` tag, reverting Git doesn't change the running image.",
             },
           ],
         },
         {
           id: "argo-rollouts",
-          title: "Argo Rollouts canary",
+          title: { vi: "Canary deployment với Argo Rollouts", en: "Canary deployments with Argo Rollouts" },
           key: {
-            vi: "Rollout thay Deployment: chuyển dần traffic, đo metric, xấu thì tự quay về.",
-            en: "A Rollout replaces the Deployment: shift traffic gradually, check metrics, abort if bad.",
+            vi: "Argo Rollouts tăng traffic vào bản mới từng bước và tự dừng khi metric xấu.",
+            en: "Argo Rollouts sends traffic to the new version step by step and aborts when metrics go bad.",
           },
           points: [
             {
-              vi: "Bước: `setWeight` 10, pause, AnalysisRun đọc Prometheus.",
-              en: "Steps: `setWeight` 10, pause, an AnalysisRun reads Prometheus.",
+              vi: "Resource `Rollout` thay cho Deployment, mỗi bước khai bằng `setWeight` và `pause`.",
+              en: "A `Rollout` replaces the Deployment, with steps defined by `setWeight` and `pause`.",
             },
             {
-              vi: "Chia traffic chính xác cần ingress hoặc service mesh.",
-              en: "Exact traffic split needs an ingress controller or service mesh.",
+              vi: "`AnalysisRun` truy vấn Prometheus để quyết định đi tiếp hay dừng.",
+              en: "An `AnalysisRun` queries Prometheus to decide whether to continue or abort.",
             },
             {
-              vi: "Blue-green cũng có: `activeService`, `previewService`.",
-              en: "Blue-green too: `activeService`, `previewService`.",
+              vi: "Thiếu ingress hoặc service mesh thì tỉ lệ chỉ theo số Pod.",
+              en: "Without an ingress controller or service mesh, the share only follows the Pod count.",
             },
           ],
           art: {
@@ -2901,8 +3083,8 @@ export const dockerDevops: Notebook = {
             en: "GitOps vs push-based deploys from CI?",
           },
           a: {
-            vi: "Agent trong cluster kéo từ Git, tự sửa drift; CI không giữ quyền cluster.",
-            en: "An in-cluster agent pulls from Git and fixes drift; CI holds no cluster credentials.",
+            vi: "Với kiểu push, CI chạy `kubectl` hoặc `helm` nên phải giữ quyền vào cluster. Với GitOps, Argo CD trong cluster tự kéo cấu hình từ Git, nên CI không cần quyền đó. Argo CD còn phát hiện khi ai đó sửa tay làm cluster lệch với Git.",
+            en: "With push, CI runs `kubectl` or `helm`, so it must hold cluster credentials. With GitOps, Argo CD inside the cluster pulls the configuration from Git, so CI doesn't need them. Argo CD also detects when a manual edit makes the cluster drift from Git.",
           },
           question: { topic: "devops", slug: "gitops-argocd-vs-push-deploy" },
         },
@@ -2912,8 +3094,8 @@ export const dockerDevops: Notebook = {
             en: "What are sync waves for?",
           },
           a: {
-            vi: "Xếp thứ tự áp: CRD, migration trước, app sau.",
-            en: "Ordering the apply: CRDs and migrations first, apps after.",
+            vi: "Sync wave xếp thứ tự các resource trong một lần sync, ví dụ CRD và ConfigMap trước, app sau, Ingress cuối. Argo CD đợi wave trước healthy rồi mới chạy wave tiếp. Migration thì em thường để ở hook `PreSync`, chạy trước mọi wave.",
+            en: "Sync waves order the resources within one sync, for example CRDs and ConfigMaps first, then the app, then the Ingress. Argo CD waits for a wave to be healthy before starting the next. I usually put migrations in a `PreSync` hook, which runs before every wave.",
           },
           question: { topic: "devops", slug: "argocd-app-of-apps-sync-waves" },
         },
@@ -2923,36 +3105,36 @@ export const dockerDevops: Notebook = {
             en: "How does a canary with Argo Rollouts work?",
           },
           a: {
-            vi: "Tăng dần % traffic, mỗi bước đo metric, xấu thì abort.",
-            en: "Raise traffic step by step, check metrics each step, abort if bad.",
+            vi: "Rollout đưa một phần nhỏ traffic, ví dụ 10%, vào bản mới rồi dừng để đo tỉ lệ lỗi và latency. Metric tốt thì tăng lên 50% rồi 100%. Metric xấu thì Rollout tự huỷ và đưa traffic về bản cũ.",
+            en: "The Rollout sends a small share of traffic, say 10%, to the new version and pauses to measure error rate and latency. If the metrics are good it moves to 50% and then 100%. If they are bad it aborts and sends traffic back to the old version.",
           },
           question: { topic: "devops", slug: "argo-rollouts-canary-analysis" },
         },
       ],
       recall: [
         {
-          vi: "Git là trạng thái mong muốn.",
-          en: "Git is the desired state.",
+          vi: "GitOps: cluster phải khớp với cấu hình trong Git.",
+          en: "GitOps: the cluster must match the configuration in Git.",
         },
         {
-          vi: "CI đổi tag, Argo CD kéo về.",
-          en: "CI bumps the tag; Argo CD pulls.",
+          vi: "CI sửa tag trong Git, Argo CD deploy.",
+          en: "CI updates the tag in Git; Argo CD deploys.",
         },
         {
-          vi: "Self-heal ghi đè sửa tay.",
-          en: "Self-heal overwrites manual edits.",
+          vi: "Self-heal hoàn tác thay đổi bằng `kubectl edit`.",
+          en: "Self-heal reverts changes made with `kubectl edit`.",
         },
         {
-          vi: "ApplicationSet sinh app cho nhiều service, cluster.",
-          en: "ApplicationSet generates apps across services and clusters.",
+          vi: "`PreSync` chạy trước, rồi wave số nhỏ tới lớn.",
+          en: "`PreSync` runs first, then waves from low to high.",
         },
         {
-          vi: "Sync wave: số nhỏ áp trước.",
-          en: "Sync waves: lower numbers first.",
+          vi: "Rollback bằng `git revert`, không sửa thẳng cluster.",
+          en: "Roll back with `git revert`, not by editing the cluster.",
         },
         {
-          vi: "Rollback bằng `git revert`, canary bằng Rollouts.",
-          en: "Roll back with `git revert`; canary with Rollouts.",
+          vi: "Argo Rollouts chạy canary và tự dừng khi lỗi.",
+          en: "Argo Rollouts runs canaries and aborts on failure.",
         },
       ],
     },
@@ -2963,51 +3145,54 @@ export const dockerDevops: Notebook = {
       blocks: [
         {
           id: "prometheus-pull",
-          title: { vi: "Prometheus kéo metric", en: "Prometheus pulls metrics" },
+          title: { vi: "Prometheus lấy metric theo mô hình pull", en: "How Prometheus pulls metrics" },
           key: {
-            vi: "Prometheus định kỳ scrape `/metrics` của từng target, lưu chuỗi thời gian theo label.",
-            en: "Prometheus scrapes each target's `/metrics` on an interval and stores time series by label.",
-          },
-          hook: {
-            vi: "Pull: Prometheus biết ngay ai im lặng.",
-            en: "Pull: Prometheus notices who goes silent.",
+            vi: "Prometheus định kỳ gọi endpoint metric của từng ứng dụng và lưu theo thời gian.",
+            en: "Prometheus regularly calls each application's metrics endpoint and stores the values over time.",
           },
           points: [
-            "Spring Boot: Actuator + Micrometer, `/actuator/prometheus`.",
             {
-              vi: "Job ngắn hạn mới cần Pushgateway.",
-              en: "Only short-lived jobs need the Pushgateway.",
+              vi: "Spring Boot cần `micrometer-registry-prometheus` để có endpoint `/actuator/prometheus`.",
+              en: "Spring Boot needs `micrometer-registry-prometheus` to expose `/actuator/prometheus`.",
             },
             {
-              vi: "`up == 0` là target scrape lỗi.",
-              en: "`up == 0` means a failed scrape.",
+              vi: "Prometheus không gọi được ứng dụng thì `up` bằng 0.",
+              en: "When Prometheus can't reach the application, `up` is 0.",
+            },
+            {
+              vi: "Job chạy rồi thoát ngay thì đẩy metric qua Pushgateway.",
+              en: "Jobs that run and exit quickly push metrics through the Pushgateway.",
             },
           ],
         },
         {
           id: "cardinality",
-          title: "Cardinality",
+          title: { vi: "High cardinality trong Prometheus", en: "High cardinality in Prometheus" },
           key: {
-            vi: "Mỗi tổ hợp label là một chuỗi; label như userId làm nổ bộ nhớ.",
-            en: "Every label combination is a series; labels like userId blow up memory.",
+            vi: "Mỗi tổ hợp label tạo một time series, nên label như userId làm Prometheus hết RAM.",
+            en: "Every label combination creates a time series, so a label like userId exhausts Prometheus's memory.",
           },
           points: [
             {
-              vi: "Label tốt: method, status, route mẫu như `/orders/{id}`.",
-              en: "Good labels: method, status, templated route like `/orders/{id}`.",
+              vi: "Nên dùng label ít giá trị như method, status, route `/orders/{id}`.",
+              en: "Use labels with few values: method, status, a route like `/orders/{id}`.",
             },
             {
-              vi: "Chi tiết từng request để ở log và trace.",
-              en: "Per-request detail belongs in logs and traces.",
+              vi: "Thông tin từng user, từng request để ở log và trace.",
+              en: "Per-user and per-request details belong in logs and traces.",
+            },
+            {
+              vi: "Histogram nhân thêm số bucket vào số time series.",
+              en: "A histogram multiplies the series count by its number of buckets.",
             },
           ],
           art: {
             kind: "table",
-            head: ["Labels", { vi: "Số chuỗi", en: "Series" }],
+            head: ["Labels", { vi: "Số time series", en: "Time series" }],
             rows: [
               ["method x status", "5 x 6 = 30"],
               ["+ route (50)", { vi: "1.500", en: "1,500" }],
-              ["+ userId (1M)", { vi: "1,5 tỷ: sập", en: "1.5 billion: down" }],
+              ["+ userId (1M)", { vi: "1,5 tỷ, Prometheus hết RAM", en: "1.5 billion, out of memory" }],
             ],
           },
         },
@@ -3015,46 +3200,50 @@ export const dockerDevops: Notebook = {
           id: "promql",
           title: { vi: "PromQL: rate và histogram_quantile", en: "PromQL: rate and histogram_quantile" },
           key: {
-            vi: "Counter chỉ tăng, luôn bọc `rate()`; p99 tính từ bucket bằng `histogram_quantile`.",
-            en: "Counters only go up, so wrap them in `rate()`; compute p99 from buckets with `histogram_quantile`.",
+            vi: "Em dùng `rate()` để tính tốc độ tăng của counter và `histogram_quantile` để tính p99.",
+            en: "I use `rate()` for how fast a counter grows and `histogram_quantile` for p99.",
           },
           points: [
             {
-              vi: "Cửa sổ `rate` ít nhất 4 lần scrape interval.",
-              en: "A `rate` window of at least 4 scrape intervals.",
+              vi: "Khoảng thời gian trong `rate` nên dài ít nhất 4 lần scrape.",
+              en: "The `rate` window should cover at least 4 scrape intervals.",
             },
             {
-              vi: "Không lấy trung bình của p99 giữa các pod.",
-              en: "Never average p99s across pods.",
+              vi: "Trung bình p99 của các Pod không phải p99 chung.",
+              en: "The average of per-Pod p99s is not the overall p99.",
+            },
+            {
+              vi: "Spring Boot chỉ xuất bucket khi bật `percentiles-histogram`.",
+              en: "Spring Boot exports buckets only when `percentiles-histogram` is on.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               { code: "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m]))", note: { vi: "lỗi 5xx mỗi giây", en: "5xx per second" } },
-              { code: "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))", note: { vi: "độ trễ p99, `sum by (le)` trước", en: "p99 latency, `sum by (le)` first" } },
+              { code: "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))", note: { vi: "latency p99, phải cộng bucket theo `le` trước", en: "p99 latency, sum the buckets by `le` first" } },
             ],
           },
         },
         {
           id: "alertmanager-grafana",
-          title: { vi: "Alertmanager và Grafana", en: "Alertmanager and Grafana" },
+          title: { vi: "Gửi cảnh báo với Alertmanager, xem bằng Grafana", en: "Alerting with Alertmanager, viewing in Grafana" },
           key: {
-            vi: "Prometheus đánh giá rule; Alertmanager gom nhóm, chặn trùng, định tuyến; Grafana để xem.",
-            en: "Prometheus evaluates rules; Alertmanager groups, dedupes and routes; Grafana is for viewing.",
+            vi: "Prometheus kiểm tra điều kiện cảnh báo, Alertmanager gom và gửi đi, Grafana vẽ biểu đồ.",
+            en: "Prometheus checks alert conditions, Alertmanager groups and sends them, Grafana draws the charts.",
           },
           points: [
             {
-              vi: "`for: 5m` để bỏ nhiễu chớp nhoáng.",
-              en: "`for: 5m` filters out brief blips.",
+              vi: "`for: 5m` chỉ báo khi điều kiện kéo dài đủ 5 phút.",
+              en: "`for: 5m` fires only when the condition lasts 5 minutes.",
             },
             {
-              vi: "Inhibition: node sập thì tắt cảnh báo pod trên node.",
-              en: "Inhibition: a down node silences its pods' alerts.",
+              vi: "Inhibition: node hỏng thì không gửi cảnh báo của Pod trên đó.",
+              en: "Inhibition: when a node is down, alerts for its Pods aren't sent.",
             },
             {
-              vi: "Cảnh báo theo triệu chứng người dùng, không theo CPU.",
-              en: "Alert on user symptoms, not CPU.",
+              vi: "Silence tạm tắt cảnh báo trong lúc bảo trì đã báo trước.",
+              en: "A silence mutes alerts during planned maintenance.",
             },
           ],
           art: {
@@ -3064,16 +3253,21 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "loki-vs-elk",
-          title: { vi: "Log: Loki và ELK", en: "Logs: Loki vs ELK" },
+          title: { vi: "Lưu log tập trung: Loki và ELK", en: "Centralised logs: Loki vs ELK" },
           key: {
-            vi: "Loki chỉ đánh index label, rẻ; ELK đánh index toàn văn, tìm mạnh nhưng tốn.",
-            en: "Loki indexes only labels and is cheap; ELK indexes full text, powerful but costly.",
+            vi: "Loki chỉ index label nên rẻ; ELK index toàn bộ nội dung nên tìm mạnh hơn.",
+            en: "Loki indexes only labels, so it is cheap; ELK indexes the full text, so it searches better.",
           },
-          hook: {
-            vi: "Log ra stdout dạng JSON, kèm traceId.",
-            en: "Log JSON to stdout with a traceId.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Ghi log JSON kèm traceId để tìm mọi log của một request.",
+              en: "Log JSON with a traceId to find every log line of one request.",
+            },
+            {
+              vi: "Không đặt traceId làm label Loki vì có quá nhiều giá trị.",
+              en: "Don't make traceId a Loki label: it has far too many values.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "Loki", "ELK"],
@@ -3086,20 +3280,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "otel-collector",
-          title: "OpenTelemetry Collector",
+          title: { vi: "Thu trace, metric, log với OpenTelemetry Collector", en: "Collecting telemetry with the OpenTelemetry Collector" },
           key: {
-            vi: "App gửi OTLP về Collector; Collector lọc, lấy mẫu, đẩy tới nhiều backend.",
-            en: "Apps send OTLP to the Collector; it filters, samples and exports to many backends.",
+            vi: "Ứng dụng gửi trace, metric, log tới Collector, rồi Collector chuyển tới nơi lưu.",
+            en: "Applications send traces, metrics and logs to the Collector, which forwards them to storage.",
           },
           points: [
-            "Pipeline: receivers → processors → exporters.",
             {
-              vi: "Đổi backend không phải sửa code app.",
-              en: "Switching backends needs no app code change.",
+              vi: "Đổi nơi lưu thì chỉ sửa cấu hình Collector, không sửa code.",
+              en: "To change storage, edit the Collector config, not the code.",
             },
             {
-              vi: "Java agent tự gắn trace cho HTTP, JDBC, Kafka.",
-              en: "The Java agent auto-traces HTTP, JDBC and Kafka.",
+              vi: "Java agent tự tạo trace cho HTTP, JDBC và Kafka.",
+              en: "The Java agent creates traces for HTTP, JDBC and Kafka by itself.",
+            },
+            {
+              vi: "Tail sampling giữ trace lỗi hoặc chậm để giảm dung lượng.",
+              en: "Tail sampling keeps failed or slow traces to save space.",
             },
           ],
           art: {
@@ -3109,19 +3306,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "golden-signals",
-          title: "Golden signals",
+          title: { vi: "Bốn golden signals để giám sát service", en: "The four golden signals of monitoring" },
           key: {
-            vi: "Bốn tín hiệu vàng: latency, traffic, errors, saturation; đủ để biết dịch vụ có ổn.",
-            en: "Four golden signals: latency, traffic, errors, saturation; enough to tell if a service is OK.",
+            vi: "Bốn golden signals cần theo dõi ở mỗi service là latency, traffic, errors và saturation.",
+            en: "The four golden signals to watch on every service are latency, traffic, errors and saturation.",
           },
           points: [
             {
-              vi: "RED cho service, USE cho tài nguyên máy.",
-              en: "RED for services, USE for machine resources.",
+              vi: "RED gồm rate, errors, duration, dùng cho service nhận request.",
+              en: "RED means rate, errors, duration, for services that take requests.",
             },
             {
-              vi: "Latency tách request thành công và request lỗi.",
-              en: "Split latency of successful and failed requests.",
+              vi: "USE gồm utilization, saturation, errors, dùng cho CPU, RAM, đĩa.",
+              en: "USE means utilization, saturation, errors, for CPU, memory and disks.",
+            },
+            {
+              vi: "Request lỗi trả về rất nhanh, nên đo latency của nó riêng.",
+              en: "Failed requests often return fast, so measure their latency separately.",
             },
           ],
           art: {
@@ -3143,8 +3344,8 @@ export const dockerDevops: Notebook = {
             en: "What is high cardinality and why is it dangerous?",
           },
           a: {
-            vi: "Quá nhiều tổ hợp label, mỗi tổ hợp một chuỗi: Prometheus hết RAM.",
-            en: "Too many label combinations, each a series: Prometheus runs out of memory.",
+            vi: "Cardinality là số tổ hợp giá trị label của một metric. Mỗi tổ hợp là một time series Prometheus phải giữ trong RAM, nên thêm label như userId có thể tạo hàng triệu series và làm Prometheus hết bộ nhớ. Em chỉ dùng label có ít giá trị.",
+            en: "Cardinality is the number of label value combinations of a metric. Each one is a time series Prometheus keeps in memory, so a label like userId can create millions of series and run it out of memory. I only use labels with few values.",
           },
           question: { topic: "devops", slug: "prometheus-pull-model-cardinality" },
         },
@@ -3154,8 +3355,8 @@ export const dockerDevops: Notebook = {
             en: "How do you compute p99 latency in PromQL?",
           },
           a: {
-            vi: "`histogram_quantile` trên `sum by (le)` của `rate` các bucket.",
-            en: "`histogram_quantile` over `sum by (le)` of the bucket `rate`.",
+            vi: "Em lấy `rate` của các bucket histogram, cộng lại theo label `le` bằng `sum by (le)`, rồi đưa vào `histogram_quantile(0.99, ...)`. Kết quả là ước lượng, độ chính xác phụ thuộc vào cách chia bucket.",
+            en: "I take the `rate` of the histogram buckets, add them up with `sum by (le)`, and pass that to `histogram_quantile(0.99, ...)`. The result is an estimate whose accuracy depends on the bucket boundaries.",
           },
           question: { topic: "devops", slug: "promql-rate-irate-histogram-quantile" },
         },
@@ -3165,36 +3366,36 @@ export const dockerDevops: Notebook = {
             en: "What are the golden signals?",
           },
           a: {
-            vi: "Latency, traffic, errors, saturation: bốn chỉ số phải có đầu tiên.",
-            en: "Latency, traffic, errors, saturation: the first four to have.",
+            vi: "Gồm latency là thời gian trả lời, traffic là lượng request, errors là tỉ lệ lỗi và saturation là mức tài nguyên đã dùng, ví dụ connection pool gần đầy. Với service mới, em làm dashboard cho bốn chỉ số này trước.",
+            en: "They are latency, how long responses take; traffic, how many requests arrive; errors, the failure rate; and saturation, how full resources are, such as a nearly exhausted connection pool. For a new service I build a dashboard of these four first.",
           },
           question: { topic: "devops", slug: "golden-signals-red-use" },
         },
       ],
       recall: [
         {
-          vi: "Prometheus kéo `/metrics` theo chu kỳ.",
-          en: "Prometheus pulls `/metrics` on an interval.",
+          vi: "Prometheus chủ động gọi ứng dụng để lấy metric.",
+          en: "Prometheus calls applications to fetch metrics.",
         },
         {
-          vi: "Không đưa userId vào label.",
-          en: "No userId in labels.",
+          vi: "Không dùng userId làm label của metric.",
+          en: "Don't use userId as a metric label.",
         },
         {
-          vi: "Counter luôn bọc `rate()`.",
-          en: "Always wrap counters in `rate()`.",
+          vi: "Dùng `rate()` với counter, `histogram_quantile` cho p99.",
+          en: "Use `rate()` on counters, `histogram_quantile` for p99.",
         },
         {
-          vi: "Cảnh báo theo triệu chứng, gom ở Alertmanager.",
-          en: "Alert on symptoms, route via Alertmanager.",
+          vi: "Alertmanager gom nhóm và gửi cảnh báo.",
+          en: "Alertmanager groups and sends alerts.",
         },
         {
-          vi: "Loki index label, ELK index toàn văn.",
-          en: "Loki indexes labels, ELK full text.",
+          vi: "Loki index label, ELK index toàn bộ nội dung.",
+          en: "Loki indexes labels, ELK indexes the full text.",
         },
         {
-          vi: "Collector OTel tách app khỏi backend.",
-          en: "The OTel Collector decouples apps from backends.",
+          vi: "Golden signals: latency, traffic, errors, saturation.",
+          en: "Golden signals: latency, traffic, errors, saturation.",
         },
       ],
     },
@@ -3205,28 +3406,28 @@ export const dockerDevops: Notebook = {
       blocks: [
         {
           id: "sli-slo-sla",
-          title: "SLI, SLO, SLA",
+          title: { vi: "SLI, SLO và SLA khác nhau thế nào", en: "SLI vs SLO vs SLA" },
           key: {
-            vi: "SLI là số đo, SLO là mục tiêu nội bộ, SLA là cam kết có phạt.",
-            en: "An SLI is a measurement, an SLO an internal target, an SLA a contract with penalties.",
+            vi: "SLI là số đo, SLO là mục tiêu nội bộ, SLA là cam kết với khách.",
+            en: "An SLI is the actual measurement, an SLO the internal target, an SLA the promise to customers.",
           },
           points: [
             {
-              vi: "SLI: tỉ lệ request tốt trên tổng request.",
-              en: "SLI: good requests over total requests.",
+              vi: "Ví dụ SLI: tỉ lệ request thành công dưới 300 ms.",
+              en: "Example SLI: the share of requests that succeed within 300 ms.",
             },
             {
-              vi: "SLO chặt hơn SLA để còn chỗ phản ứng.",
-              en: "Set the SLO tighter than the SLA to leave room.",
+              vi: "SLO đặt cao hơn SLA để kịp sửa trước khi vi phạm.",
+              en: "Set the SLO above the SLA so you can fix things before breaking the promise.",
             },
             {
-              vi: "100% là mục tiêu sai: đắt và chậm ra tính năng.",
-              en: "100% is the wrong target: costly and slows features.",
+              vi: "Mục tiêu 100% rất tốn kém và không còn chỗ để deploy.",
+              en: "A 100% target is very expensive and leaves no room to deploy.",
             },
           ],
           art: {
             kind: "table",
-            head: ["SLO", { vi: "Được phép hỏng mỗi 30 ngày", en: "Allowed downtime per 30 days" }],
+            head: ["SLO", { vi: "Thời gian được phép lỗi mỗi 30 ngày", en: "Allowed downtime per 30 days" }],
             rows: [
               ["99%", { vi: "7,2 giờ", en: "7.2 hours" }],
               [{ vi: "99,9%", en: "99.9%" }, { vi: "43 phút", en: "43 minutes" }],
@@ -3236,49 +3437,45 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "error-budget",
-          title: "Error budget",
+          title: { vi: "Error budget và burn rate", en: "Error budget and burn rate" },
           key: {
-            vi: "Error budget = 100% - SLO; còn budget thì ship nhanh, hết thì ưu tiên ổn định.",
-            en: "Error budget = 100% - SLO; budget left means ship fast, none left means stabilise.",
-          },
-          hook: {
-            vi: "Budget là tiền được tiêu cho rủi ro.",
-            en: "The budget is money you may spend on risk.",
+            vi: "Error budget là phần lỗi được phép, bằng 100% trừ SLO.",
+            en: "The error budget is the failure you may allow: 100% minus the SLO.",
           },
           points: [
             {
-              vi: "Cảnh báo theo burn rate, không theo từng lỗi.",
-              en: "Alert on burn rate, not individual errors.",
+              vi: "Burn rate là tốc độ dùng budget so với mức cho phép.",
+              en: "Burn rate is how fast the budget is spent relative to the allowed pace.",
             },
             {
-              vi: "Burn rate 14,4 trong 1 giờ: gọi người ngay.",
-              en: "Burn rate 14.4 over 1 hour: page someone now.",
+              vi: "Burn rate 14,4 trong 1 giờ dùng 2% budget của 30 ngày.",
+              en: "A burn rate of 14.4 for 1 hour spends 2% of a 30-day budget.",
             },
             {
-              vi: "Policy viết sẵn: hết budget thì đóng băng release.",
-              en: "Agree the policy upfront: no budget, release freeze.",
+              vi: "Hết budget thì ngừng ra tính năng để sửa độ ổn định.",
+              en: "When the budget is spent, pause new features and fix reliability.",
             },
           ],
         },
         {
           id: "on-call-runbook",
-          title: { vi: "On-call và runbook", en: "On-call and runbooks" },
+          title: { vi: "Trực on-call và runbook xử lý sự cố", en: "On-call duty and incident runbooks" },
           key: {
-            vi: "Mỗi cảnh báo gọi người phải hành động được và có runbook đi kèm.",
-            en: "Every paging alert must be actionable and come with a runbook.",
+            vi: "Khi có sự cố, em khôi phục dịch vụ trước rồi mới tìm nguyên nhân gốc.",
+            en: "In an incident I restore the service first and look for the root cause afterwards.",
           },
           points: [
             {
-              vi: "Runbook: dấu hiệu, kiểm gì, lệnh gì, khi nào escalate.",
-              en: "Runbook: symptoms, checks, commands, when to escalate.",
+              vi: "Runbook ghi dấu hiệu, lệnh cần chạy, khi nào gọi thêm người.",
+              en: "A runbook lists the symptoms, the commands to run and when to call for help.",
             },
             {
-              vi: "Vai trò: incident commander, người sửa, người thông báo.",
-              en: "Roles: incident commander, fixer, communicator.",
+              vi: "Incident commander điều phối và quyết định, không trực tiếp sửa lỗi.",
+              en: "The incident commander coordinates and decides but doesn't do the fixing.",
             },
             {
-              vi: "Giảm thiệt hại trước: rollback ngay, tìm gốc sau.",
-              en: "Mitigate first: roll back now, root cause later.",
+              vi: "Sự cố bắt đầu ngay sau deploy thì rollback trước tiên.",
+              en: "If the incident began right after a deploy, roll back first.",
             },
           ],
           art: {
@@ -3294,93 +3491,109 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "postmortem",
-          title: { vi: "Postmortem không đổ lỗi", en: "Blameless postmortem" },
+          title: { vi: "Viết postmortem không đổ lỗi (blameless)", en: "Writing a blameless postmortem" },
           key: {
-            vi: "Postmortem tìm lỗ hổng hệ thống, không tìm người; chốt bằng việc có chủ và hạn.",
-            en: "A postmortem looks for system gaps, not people, and ends with owned, dated actions.",
+            vi: "Postmortem ghi lại sự cố và cách ngăn lặp lại, không quy lỗi cho cá nhân.",
+            en: "A postmortem records the incident and how to prevent it, without blaming anyone.",
           },
           hook: {
-            vi: "Người sai là triệu chứng, hệ thống cho phép sai là bệnh.",
-            en: "The mistake is a symptom; the system that allowed it is the disease.",
+            vi: "Kết luận \"lần sau cẩn thận hơn\" là dấu hiệu chưa tìm ra nguyên nhân gốc.",
+            en: "Concluding \"be more careful next time\" means the root cause hasn't been found.",
           },
           points: [
             {
-              vi: "Gồm: timeline, ảnh hưởng, nguyên nhân gốc, action items.",
-              en: "Contents: timeline, impact, root cause, action items.",
+              vi: "Nội dung gồm diễn biến theo giờ, ảnh hưởng, nguyên nhân gốc.",
+              en: "It covers the timeline, the impact and the root cause.",
             },
             {
-              vi: "Hỏi \"5 why\" tới khi gặp quy trình, công cụ.",
-              en: "Ask \"5 whys\" until you reach process or tooling.",
+              vi: "Mỗi việc cần làm sau đó phải có người nhận và hạn.",
+              en: "Every follow-up action needs an owner and a deadline.",
+            },
+            {
+              vi: "5 whys là hỏi tại sao liên tiếp để tìm nguyên nhân.",
+              en: "The 5 whys technique keeps asking why until it reaches the root cause.",
             },
           ],
         },
         {
           id: "crashloop-oomkilled",
-          title: "CrashLoopBackOff, OOMKilled",
+          title: { vi: "Xử lý Pod Java bị OOMKilled", en: "Fixing an OOMKilled Java Pod" },
           key: {
-            vi: "Đọc log lần chạy trước; exit 137 kèm OOMKilled là vượt memory limit.",
-            en: "Read the previous run's logs; exit 137 with OOMKilled means the memory limit was hit.",
+            vi: "OOMKilled nghĩa là container dùng quá memory limit nên bị kernel kill, exit code 137.",
+            en: "OOMKilled means the container exceeded its memory limit and the kernel killed it, exit code 137.",
           },
           points: [
             {
-              vi: "JVM: `-XX:MaxRAMPercentage=75`, chừa chỗ cho off-heap.",
-              en: "JVM: `-XX:MaxRAMPercentage=75`, leaving room for off-heap.",
+              vi: "Đặt `-XX:MaxRAMPercentage=75` để chừa RAM cho phần ngoài heap.",
+              en: "Set `-XX:MaxRAMPercentage=75` to leave memory for non-heap use.",
             },
             {
-              vi: "Probe liveness quá gắt cũng gây restart vòng.",
-              en: "An over-strict liveness probe also causes restart loops.",
+              vi: "Tăng limit mà RAM vẫn tăng mãi thì nghi memory leak.",
+              en: "If memory keeps growing after raising the limit, suspect a memory leak.",
+            },
+            {
+              vi: "Exit code 137 không kèm OOMKilled có thể do liveness probe lỗi.",
+              en: "Exit code 137 without OOMKilled can come from a failing liveness probe.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "kubectl logs api-7d9f --previous", note: { vi: "log lần chết trước", en: "logs of the last crash" } },
+              { code: "kubectl logs api-7d9f --previous", note: { vi: "log của lần chạy trước", en: "logs of the previous run" } },
               { code: "kubectl describe pod api-7d9f", note: "Last State, Reason, Events" },
-              { code: "kubectl top pod api-7d9f", note: { vi: "memory đang dùng thật", en: "actual memory use" } },
+              { code: "kubectl top pod api-7d9f", note: { vi: "RAM đang dùng, cần metrics-server", en: "current memory use, needs metrics-server" } },
             ],
           },
         },
         {
           id: "disk-full",
-          title: { vi: "Đầy đĩa", en: "Disk full" },
+          title: { vi: "Xử lý server Linux bị đầy đĩa", en: "Fixing a full disk on Linux" },
           key: {
-            vi: "Tìm thư mục lớn, rồi file đã xoá mà tiến trình còn giữ.",
-            en: "Find the big directories, then deleted files still held open by a process.",
+            vi: "Em tìm phân vùng đầy bằng `df`, rồi tìm thư mục chiếm chỗ bằng `du`.",
+            en: "I find the full partition with `df`, then the directory taking the space with `du`.",
           },
           points: [
             {
-              vi: "Hết inode cũng báo đầy: `df -i`.",
-              en: "Running out of inodes also looks full: `df -i`.",
+              vi: "Xoá file đang mở chỉ giải phóng đĩa khi tiến trình đóng.",
+              en: "Deleting an open file frees no space until the process closes it.",
             },
             {
-              vi: "Chặn tái diễn: logrotate, giới hạn log Docker, journald.",
-              en: "Prevent repeats: logrotate, Docker log limits, journald caps.",
+              vi: "Quá nhiều file nhỏ làm hết inode, kiểm tra bằng `df -i`.",
+              en: "Too many small files use up inodes; check with `df -i`.",
+            },
+            {
+              vi: "`docker system df` cho biết image và build cache chiếm bao nhiêu.",
+              en: "`docker system df` shows how much images and build cache take.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "df -h && df -i", note: { vi: "phân vùng nào đầy, block hay inode", en: "which mount is full, blocks or inodes" } },
+              { code: "df -h && df -i", note: { vi: "phân vùng nào hết dung lượng hoặc hết inode", en: "which partition is out of space or inodes" } },
               { code: "du -xh / --max-depth=2 | sort -h | tail", note: { vi: "thư mục lớn nhất", en: "largest directories" } },
-              { code: "lsof +L1", note: { vi: "file đã xoá còn bị giữ", en: "deleted files still open" } },
+              { code: "lsof +L1", note: { vi: "file đã xoá nhưng tiến trình còn mở", en: "deleted files a process still has open" } },
             ],
           },
         },
         {
           id: "dns-debug",
-          title: { vi: "Lỗi DNS", en: "DNS failures" },
+          title: { vi: "Debug lỗi DNS trong Kubernetes", en: "Debugging DNS in Kubernetes" },
           key: {
-            vi: "Kiểm từ trong pod: resolv.conf, CoreDNS, rồi `nslookup` tên đầy đủ.",
-            en: "Check from inside the pod: resolv.conf, CoreDNS, then `nslookup` the full name.",
+            vi: "Em phân giải tên Service từ trong Pod, rồi kiểm tra Pod và log của CoreDNS.",
+            en: "I resolve the Service name from inside the Pod, then check the CoreDNS Pods and logs.",
           },
           points: [
             {
-              vi: "`ndots:5` làm tên ngoài thử nhiều lần, chậm.",
-              en: "`ndots:5` makes external names try many suffixes, slowly.",
+              vi: "Image không có `nslookup` thì gắn container tạm bằng `kubectl debug`.",
+              en: "If the image has no `nslookup`, attach a temporary container with `kubectl debug`.",
             },
             {
-              vi: "Ngoài cluster: `dig +trace`, kiểm TTL khi đổi record.",
-              en: "Outside the cluster: `dig +trace`, mind TTL when changing records.",
+              vi: "Với `ndots:5`, tên miền ngoài bị thử thêm đuôi cluster trước.",
+              en: "With `ndots:5`, external names are first tried with the cluster suffixes.",
+            },
+            {
+              vi: "NetworkPolicy chặn cổng 53 cũng làm mọi tên không phân giải được.",
+              en: "A NetworkPolicy blocking port 53 also makes every lookup fail.",
             },
           ],
           art: {
@@ -3400,8 +3613,8 @@ export const dockerDevops: Notebook = {
             en: "What is an error budget and what does it decide?",
           },
           a: {
-            vi: "100% trừ SLO; còn thì ship, hết thì dừng tính năng, sửa ổn định.",
-            en: "100% minus the SLO; budget left means ship, none left means freeze features and fix reliability.",
+            vi: "Error budget là phần lỗi được phép, bằng 100% trừ SLO. SLO 99,9% thì mỗi 30 ngày được lỗi khoảng 43 phút. Còn budget thì nhóm tiếp tục ra tính năng, hết budget thì dừng lại để sửa độ ổn định.",
+            en: "The error budget is the failure you may allow: 100% minus the SLO. A 99.9% SLO allows about 43 minutes per 30 days. While budget remains the team keeps shipping features; once it is spent, the team stops to fix reliability.",
           },
           question: { topic: "devops", slug: "slo-error-budget-policy" },
         },
@@ -3411,8 +3624,8 @@ export const dockerDevops: Notebook = {
             en: "A Spring Boot pod keeps getting OOMKilled. What do you do?",
           },
           a: {
-            vi: "Xem `--previous`, so heap với limit, đặt `MaxRAMPercentage`, chỉnh limit.",
-            en: "Check `--previous`, compare heap with the limit, set `MaxRAMPercentage`, adjust the limit.",
+            vi: "Em xác nhận Reason là OOMKilled bằng `kubectl describe pod`, rồi so heap tối đa với memory limit. Nếu heap gần bằng limit thì em đặt `MaxRAMPercentage` khoảng 75 hoặc tăng limit. Nếu RAM vẫn tăng đều theo thời gian thì em lấy heap dump để tìm memory leak.",
+            en: "I confirm the Reason is OOMKilled with `kubectl describe pod`, then compare the maximum heap with the memory limit. If the heap is close to the limit I set `MaxRAMPercentage` to around 75 or raise the limit. If memory still climbs steadily I take a heap dump to look for a leak.",
           },
           question: { topic: "devops", slug: "jvm-container-crashloop-oomkilled-debug" },
         },
@@ -3422,60 +3635,63 @@ export const dockerDevops: Notebook = {
             en: "The server's disk is full. What first?",
           },
           a: {
-            vi: "`df`, `du` tìm thủ phạm, `lsof +L1`, rồi bật logrotate.",
-            en: "`df`, `du` to find the culprit, `lsof +L1`, then set up logrotate.",
+            vi: "Em chạy `df -h` để biết phân vùng nào đầy, rồi `du` để tìm thư mục lớn, thường là log hoặc image Docker. Nếu xoá file mà đĩa không giảm, em dùng `lsof +L1` tìm tiến trình còn mở file đó. Sau cùng em đặt giới hạn log để không bị lại.",
+            en: "I run `df -h` to see which partition is full, then `du` to find the large directory, usually logs or Docker images. If deleting files frees nothing, `lsof +L1` shows the process still holding them open. Finally I set log limits so it doesn't happen again.",
           },
           question: { topic: "devops", slug: "log-disk-full-journald-logrotate-docker" },
         },
       ],
       recall: [
         {
-          vi: "SLI đo, SLO mục tiêu, SLA hợp đồng.",
-          en: "SLI measures, SLO targets, SLA contracts.",
+          vi: "SLI là số đo, SLO mục tiêu, SLA cam kết.",
+          en: "SLI is the measurement, SLO the target, SLA the promise.",
         },
         {
-          vi: "Hết error budget thì ưu tiên ổn định.",
-          en: "No error budget left: reliability first.",
+          vi: "Hết error budget thì ưu tiên sửa độ ổn định.",
+          en: "When the error budget is spent, fix reliability first.",
         },
         {
-          vi: "Cảnh báo phải hành động được, có runbook.",
-          en: "Alerts must be actionable, with a runbook.",
+          vi: "Gặp sự cố, khôi phục trước, tìm nguyên nhân sau.",
+          en: "In an incident, restore first and find the cause later.",
         },
         {
-          vi: "Rollback trước, tìm nguyên nhân sau.",
-          en: "Roll back first, root cause later.",
+          vi: "Postmortem ghi việc cần làm, người nhận và hạn.",
+          en: "A postmortem lists actions with owners and deadlines.",
         },
         {
-          vi: "Exit 137 kèm OOMKilled: vượt memory limit.",
-          en: "Exit 137 with OOMKilled: memory limit hit.",
+          vi: "OOMKilled là container dùng quá memory limit.",
+          en: "OOMKilled means the container exceeded its memory limit.",
         },
         {
-          vi: "Đầy đĩa: `df`, `du`, `lsof +L1`.",
-          en: "Disk full: `df`, `du`, `lsof +L1`.",
+          vi: "Đầy đĩa thì chạy `df`, `du`, rồi `lsof +L1`.",
+          en: "For a full disk run `df`, `du`, then `lsof +L1`.",
         },
       ],
     },
     {
       id: "devsecops",
-      title: { vi: "DevSecOps và secrets", en: "DevSecOps and secrets" },
+      title: { vi: "DevSecOps và quản lý secret", en: "DevSecOps and secret management" },
       topics: ["devops"],
       blocks: [
         {
           id: "pipeline-scans",
-          title: { vi: "Quét trong pipeline", en: "Scanning in the pipeline" },
+          title: { vi: "Quét bảo mật trong pipeline: SAST, SCA", en: "Security scans in the pipeline: SAST, SCA" },
           key: {
-            vi: "Mỗi PR chạy SAST, quét dependency và image; lỗi nghiêm trọng thì chặn merge.",
-            en: "Every PR runs SAST, dependency and image scans; critical findings block the merge.",
+            vi: "Mỗi PR được quét code, dependency và image; lỗ hổng nghiêm trọng thì chặn merge.",
+            en: "Every PR has its code, dependencies and image scanned; critical vulnerabilities block the merge.",
           },
           points: [
-            "SAST: Semgrep, CodeQL; SCA: Dependabot, Trivy.",
             {
-              vi: "Quét secret: gitleaks ở pre-commit và CI.",
-              en: "Secret scanning: gitleaks in pre-commit and CI.",
+              vi: "SAST quét code mình viết, công cụ có Semgrep và CodeQL.",
+              en: "SAST scans the code we write, with tools like Semgrep and CodeQL.",
             },
             {
-              vi: "Chặn CRITICAL có bản vá, không chặn mọi thứ.",
-              en: "Block fixable CRITICALs, not everything.",
+              vi: "SCA tìm thư viện có lỗ hổng, công cụ có Dependabot, Trivy.",
+              en: "SCA finds vulnerable libraries, with tools like Dependabot and Trivy.",
+            },
+            {
+              vi: "Chỉ chặn lỗi CRITICAL đã có bản vá để PR không kẹt.",
+              en: "Block only CRITICALs that have a fix, so PRs don't get stuck.",
             },
           ],
           art: {
@@ -3485,72 +3701,77 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "trivy-sbom",
-          title: { vi: "Trivy và SBOM", en: "Trivy and SBOM" },
+          title: { vi: "Quét image bằng Trivy và tạo SBOM", en: "Scanning images with Trivy and creating an SBOM" },
           key: {
-            vi: "SBOM liệt kê mọi thành phần trong image; có nó, CVE mới tra trong phút.",
-            en: "An SBOM lists every component in the image; with it, a new CVE is checked in minutes.",
+            vi: "SBOM là danh sách mọi thư viện và gói có trong image, kèm version.",
+            en: "An SBOM is a list of every library and package in the image, with versions.",
           },
           points: [
             {
-              vi: "Định dạng: CycloneDX hoặc SPDX, lưu cùng image.",
-              en: "Formats: CycloneDX or SPDX, stored with the image.",
+              vi: "CVE mới xuất hiện, tra SBOM để biết image nào bị dính.",
+              en: "When a new CVE appears, the SBOMs show which images are affected.",
             },
             {
-              vi: "Base image nhỏ (distroless) thì ít CVE.",
-              en: "A small base image (distroless) means fewer CVEs.",
+              vi: "Hai định dạng SBOM phổ biến là CycloneDX và SPDX.",
+              en: "The two common SBOM formats are CycloneDX and SPDX.",
+            },
+            {
+              vi: "Nên quét lại image đang chạy vì luôn có CVE mới.",
+              en: "Rescan running images, because new CVEs keep appearing.",
             },
           ],
           art: {
             kind: "code",
             lines: [
-              { code: "trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 app:$SHA", note: { vi: "CRITICAL có bản vá: đỏ", en: "fixable CRITICAL: fail" } },
+              { code: "trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 app:$SHA", note: { vi: "có CRITICAL đã có bản vá thì job lỗi", en: "a fixable CRITICAL fails the job" } },
               { code: "trivy image --format cyclonedx -o sbom.json app:$SHA", note: { vi: "xuất SBOM", en: "export the SBOM" } },
             ],
           },
         },
         {
           id: "least-privilege",
-          title: { vi: "Quyền tối thiểu", en: "Least privilege" },
+          title: { vi: "Least privilege với IAM và RBAC", en: "Least privilege with IAM and RBAC" },
           key: {
-            vi: "Mỗi máy, pipeline, pod chỉ có đúng quyền cần, credentials tạm, có hạn.",
-            en: "Each machine, pipeline and pod gets only what it needs, with short-lived credentials.",
-          },
-          hook: {
-            vi: "Hỏi: token này lộ thì mất gì?",
-            en: "Ask: if this token leaks, what do we lose?",
+            vi: "Least privilege nghĩa là mỗi service, pipeline chỉ có đúng quyền nó cần dùng.",
+            en: "Least privilege means each service and pipeline has only the permissions it uses.",
           },
           points: [
             {
-              vi: "IAM: role riêng cho từng service, không dùng `*`.",
-              en: "IAM: one role per service, no `*`.",
+              vi: "Mỗi service một IAM role riêng, tránh `Action: *` và `Resource: *`.",
+              en: "Give each service its own IAM role; avoid `Action: *` and `Resource: *`.",
             },
             {
-              vi: "Pod lấy quyền AWS qua IRSA hoặc Pod Identity.",
-              en: "Pods get AWS access via IRSA or Pod Identity.",
+              vi: "Pod trên EKS lấy quyền AWS qua IRSA hoặc Pod Identity.",
+              en: "Pods on EKS get AWS permissions through IRSA or Pod Identity.",
             },
             {
-              vi: "Kubernetes: ServiceAccount riêng, RBAC theo namespace.",
-              en: "Kubernetes: own ServiceAccount, namespace-scoped RBAC.",
+              vi: "Mỗi app dùng ServiceAccount riêng, RBAC giới hạn trong một namespace.",
+              en: "Each app has its own ServiceAccount, with RBAC limited to one namespace.",
             },
           ],
         },
         {
           id: "secrets-kubernetes",
-          title: { vi: "Secret trên Kubernetes", en: "Secrets on Kubernetes" },
+          title: { vi: "Vault, External Secrets và Sealed Secrets", en: "Vault, External Secrets and Sealed Secrets" },
           key: {
-            vi: "Secret Kubernetes chỉ là base64; secret thật để ở kho ngoài, đồng bộ vào cluster.",
-            en: "A Kubernetes Secret is only base64; keep real secrets in an external store, synced in.",
+            vi: "Secret thật để ở kho bên ngoài như Vault, rồi đồng bộ vào Kubernetes.",
+            en: "Real secrets live in an external store such as Vault and are synced into Kubernetes.",
           },
-          hook: {
-            vi: "Bật mã hoá etcd, giới hạn ai được `get secret`.",
-            en: "Enable etcd encryption and limit who can `get secret`.",
-          },
-          points: [],
+          points: [
+            {
+              vi: "Không commit manifest Secret lên Git vì base64 giải mã được ngay.",
+              en: "Never commit a Secret manifest to Git: base64 decodes instantly.",
+            },
+            {
+              vi: "Ai tạo được Pod trong namespace thì đọc được Secret ở đó.",
+              en: "Anyone who can create Pods in a namespace can read its Secrets.",
+            },
+          ],
           art: {
             kind: "table",
             head: [{ vi: "Cách", en: "Option" }, { vi: "Hoạt động", en: "How it works" }, { vi: "Hợp với", en: "Best for" }],
             rows: [
-              ["Vault", { vi: "kho riêng, secret động, có hạn", en: "own store, dynamic expiring secrets" }, { vi: "nhiều team, nhiều cloud", en: "many teams, many clouds" }],
+              ["Vault", { vi: "kho secret tự vận hành, cấp mật khẩu tạm có hạn", en: "a store you run, issuing short-lived passwords" }, { vi: "nhiều team, nhiều cloud", en: "many teams, many clouds" }],
               ["External Secrets", { vi: "đồng bộ từ Secrets Manager, Vault", en: "syncs from Secrets Manager, Vault" }, { vi: "đã có kho của cloud", en: "an existing cloud store" }],
               ["Sealed Secrets", { vi: "mã hoá, commit được lên Git", en: "encrypted, safe to commit" }, { vi: "GitOps nhỏ, không kho ngoài", en: "small GitOps, no external store" }],
             ],
@@ -3558,23 +3779,23 @@ export const dockerDevops: Notebook = {
         },
         {
           id: "image-signing",
-          title: { vi: "Ký image với cosign", en: "Signing images with cosign" },
+          title: { vi: "Ký và xác minh image bằng cosign", en: "Signing and verifying images with cosign" },
           key: {
-            vi: "CI ký image theo digest; cluster chỉ chạy image có chữ ký hợp lệ.",
-            en: "CI signs the image by digest; the cluster runs only images with a valid signature.",
+            vi: "CI ký image sau khi build, cluster chỉ chạy image có chữ ký hợp lệ.",
+            en: "CI signs the image after building it, and the cluster runs only images with a valid signature.",
           },
           points: [
             {
-              vi: "Keyless: ký bằng OIDC của CI, ghi vào Rekor.",
-              en: "Keyless: sign with the CI's OIDC identity, logged in Rekor.",
+              vi: "Ký keyless dùng danh tính OIDC của CI, không phải giữ key.",
+              en: "Keyless signing uses the CI's OIDC identity, so there is no key to store.",
             },
             {
-              vi: "Kiểm ở admission: Kyverno hoặc Sigstore policy-controller.",
-              en: "Verify at admission: Kyverno or the Sigstore policy-controller.",
+              vi: "Kyverno kiểm tra chữ ký và từ chối Pod dùng image lạ.",
+              en: "Kyverno checks signatures and rejects Pods with unknown images.",
             },
             {
-              vi: "Deploy theo digest `@sha256:`, không theo tag.",
-              en: "Deploy by digest `@sha256:`, not by tag.",
+              vi: "Ký theo digest vì tag có thể bị trỏ sang image khác.",
+              en: "Sign by digest, because a tag can be moved to another image.",
             },
           ],
           art: {
@@ -3582,34 +3803,38 @@ export const dockerDevops: Notebook = {
             lines: [
               { code: "cosign sign registry/app@sha256:ab12...", note: { vi: "ký theo digest", en: "sign by digest" } },
               { code: "cosign verify registry/app@sha256:ab12... \\", note: { vi: "kiểm chữ ký", en: "verify the signature" } },
-              { code: "  --certificate-identity-regexp=org/app --certificate-oidc-issuer=$ISSUER", note: { vi: "đúng repo, đúng CI", en: "right repo, right CI" } },
+              { code: "  --certificate-identity-regexp='^https://github.com/org/app/' --certificate-oidc-issuer=$ISSUER", note: { vi: "chỉ nhận chữ ký từ CI của đúng repo", en: "accept only signatures from this repo's CI" } },
             ],
           },
         },
         {
           id: "secret-leak",
-          title: { vi: "Lộ secret thì làm gì", en: "When a secret leaks" },
+          title: { vi: "Xử lý khi lộ secret trên Git", en: "Handling a secret leaked to Git" },
           key: {
-            vi: "Thu hồi, xoay secret ngay; dọn lịch sử Git là bước sau, không thay được.",
-            en: "Revoke and rotate immediately; scrubbing Git history comes after and is no substitute.",
+            vi: "Lộ secret thì phải thu hồi và cấp secret mới ngay, trước khi dọn Git.",
+            en: "When a secret leaks, revoke it and issue a new one before cleaning up Git.",
           },
           points: [
             {
-              vi: "Coi như đã lộ khi lên repo, kể cả private.",
-              en: "Assume it's compromised once pushed, even to a private repo.",
+              vi: "Xoá commit không đủ, vì bản clone và fork vẫn còn secret.",
+              en: "Deleting the commit isn't enough: clones and forks still have the secret.",
             },
             {
-              vi: "Đọc audit log: CloudTrail xem key bị dùng chưa.",
-              en: "Check audit logs: CloudTrail shows whether the key was used.",
+              vi: "Xem CloudTrail để biết access key đã bị ai dùng chưa.",
+              en: "Check CloudTrail to see whether anyone used the access key.",
+            },
+            {
+              vi: "Cài gitleaks ở pre-commit và CI để chặn lần sau.",
+              en: "Run gitleaks in pre-commit and CI to stop the next one.",
             },
           ],
           art: {
             kind: "flow",
             steps: [
               { vi: "thu hồi", en: "revoke" },
-              { vi: "xoay", en: "rotate" },
-              { vi: "kiểm audit log", en: "check audit logs" },
-              { vi: "dọn lịch sử", en: "clean history" },
+              { vi: "cấp secret mới", en: "issue a new secret" },
+              { vi: "kiểm tra audit log", en: "check audit logs" },
+              { vi: "dọn lịch sử Git", en: "clean the Git history" },
               { vi: "chặn bằng gitleaks", en: "block with gitleaks" },
             ],
           },
@@ -3622,8 +3847,8 @@ export const dockerDevops: Notebook = {
             en: "Which scans belong in a DevSecOps pipeline?",
           },
           a: {
-            vi: "Secret scan, SAST, SCA, quét image, SBOM; CRITICAL có bản vá thì chặn.",
-            en: "Secret scan, SAST, SCA, image scan, SBOM; block fixable CRITICALs.",
+            vi: "Em quét secret trước bằng gitleaks, rồi SAST cho code và SCA cho thư viện. Build xong thì quét image bằng Trivy và tạo SBOM. Pipeline chỉ chặn lỗ hổng CRITICAL đã có bản vá, phần còn lại tạo ticket để xử lý sau.",
+            en: "I scan for secrets first with gitleaks, then run SAST on the code and SCA on the libraries. After the build I scan the image with Trivy and create an SBOM. The pipeline blocks only CRITICALs that have a fix; the rest become tickets.",
           },
           question: { topic: "devops", slug: "devsecops-pipeline-sast-sca-trivy-sbom" },
         },
@@ -3633,8 +3858,8 @@ export const dockerDevops: Notebook = {
             en: "How do you manage secrets for CI and Kubernetes?",
           },
           a: {
-            vi: "Kho ngoài (Vault, Secrets Manager), OIDC cho CI, External Secrets vào cluster.",
-            en: "An external store (Vault, Secrets Manager), OIDC for CI, External Secrets into the cluster.",
+            vi: "Em để secret trong một kho như Vault hoặc AWS Secrets Manager. CI đăng nhập cloud bằng OIDC nên không lưu key lâu dài. Trong cluster, External Secrets Operator đồng bộ secret từ kho vào Kubernetes, và RBAC giới hạn ai được đọc.",
+            en: "I keep secrets in a store such as Vault or AWS Secrets Manager. CI logs in to the cloud with OIDC, so it holds no long-lived keys. In the cluster, the External Secrets Operator syncs secrets into Kubernetes, and RBAC limits who can read them.",
           },
           question: { topic: "devops", slug: "secrets-management-ci-kubernetes" },
         },
@@ -3644,36 +3869,36 @@ export const dockerDevops: Notebook = {
             en: "A secret got committed to the repo. What now?",
           },
           a: {
-            vi: "Thu hồi, xoay ngay, kiểm audit log, rồi mới dọn lịch sử.",
-            en: "Revoke and rotate now, check audit logs, then clean history.",
+            vi: "Em thu hồi secret và cấp cái mới ngay, kể cả khi repo là private. Sau đó em xem audit log để biết nó đã bị dùng chưa, rồi mới dọn lịch sử Git và bật gitleaks để chặn lần sau.",
+            en: "I revoke the secret and issue a new one right away, even if the repo is private. Then I check the audit logs to see whether it was used, clean the Git history and turn on gitleaks to prevent a repeat.",
           },
           question: { topic: "devops", slug: "secret-committed-to-repo" },
         },
       ],
       recall: [
         {
-          vi: "PR chạy SAST, SCA, quét image.",
-          en: "PRs run SAST, SCA and image scans.",
+          vi: "SAST quét code mình viết, SCA quét thư viện.",
+          en: "SAST scans our code, SCA scans libraries.",
         },
         {
-          vi: "SBOM giúp tra CVE mới trong phút.",
-          en: "An SBOM answers a new CVE in minutes.",
+          vi: "SBOM cho biết image nào dính CVE mới.",
+          en: "An SBOM shows which images a new CVE affects.",
         },
         {
-          vi: "Mỗi service một role, không `*`.",
-          en: "One role per service, no `*`.",
+          vi: "Mỗi service một IAM role, tránh quyền `*`.",
+          en: "One IAM role per service; avoid `*` permissions.",
         },
         {
-          vi: "Secret Kubernetes chỉ là base64.",
-          en: "Kubernetes Secrets are just base64.",
+          vi: "Secret thật để ở Vault hoặc Secrets Manager.",
+          en: "Keep real secrets in Vault or Secrets Manager.",
         },
         {
-          vi: "Ký theo digest, kiểm ở admission.",
-          en: "Sign by digest, verify at admission.",
+          vi: "Ký image theo digest, cluster kiểm tra chữ ký.",
+          en: "Sign images by digest; the cluster verifies the signature.",
         },
         {
-          vi: "Lộ secret: thu hồi, xoay trước.",
-          en: "Leaked secret: revoke and rotate first.",
+          vi: "Lộ secret thì thu hồi trước, dọn Git sau.",
+          en: "If a secret leaks, revoke first and clean Git later.",
         },
       ],
     },
