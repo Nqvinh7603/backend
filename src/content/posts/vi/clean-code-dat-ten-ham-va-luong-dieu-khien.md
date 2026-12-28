@@ -17,16 +17,16 @@ Code tốn tiền nhất lúc phải sửa, và người sửa chỉ tìm đư�
 :::
 
 ::::sheet
-### Clean code để làm gì
-Clean code là code **dễ hiểu** và **dễ thay đổi**. Code bẩn chỉ rẻ vài tuần đầu, sau đó chi phí mỗi thay đổi tăng gần hàm mũ.
+### Mục tiêu của clean code
+Clean code là code dễ hiểu và dễ thay đổi. Viết ẩu chỉ nhanh lúc đầu, về sau mỗi lần sửa sẽ tốn công hơn.
 
-- **Readable**: người mới hiểu hàm không cần hỏi tác giả
-- **Maintainable**: sửa một quy tắc chỉ đụng một chỗ
-- **Testable**: test logic không cần DB, Kafka, đồng hồ
-- **Scalable**: thêm người mà tốc độ không giảm
+- Readable: người mới hiểu hàm không cần hỏi tác giả
+- Maintainable: đổi một quy tắc chỉ sửa một chỗ
+- Testable: test logic không cần DB, Kafka, đồng hồ thật
+- Scalable: thêm người mà tốc độ không giảm
 
-### Gốc của code bẩn
-Theo Ousterhout, **độ phức tạp** sinh từ phụ thuộc và mơ hồ, lộ qua ba triệu chứng. Tệ nhất là **unknown unknowns**: không biết mình cần biết gì.
+### Nguyên nhân làm code phức tạp
+Theo John Ousterhout, code phức tạp vì có nhiều phụ thuộc và nhiều chỗ mơ hồ. Hậu quả tệ nhất là **unknown unknowns**, không biết mình đang bỏ sót gì.
 
 ```mermaid
 flowchart TD
@@ -38,18 +38,18 @@ flowchart TD
   I --> U["Unknown unknowns"]
 ```
 
-### Đặt tên
-Tên là tài liệu ai cũng đọc. Đặt **theo câu hỏi** mà giá trị trả lời, và **một khái niệm một từ**.
+### Đặt tên biến, hàm và class
+Tên nên cho biết giá trị trả lời câu hỏi nào. Trong cả repo, mỗi khái niệm chỉ dùng một từ.
 
-| Tồi | Tốt |
+| Chưa rõ | Rõ |
 | --- | --- |
 | `checkScope()` trả boolean | `hasScope(token, "orders:write")` |
 | `DiscountManager` | `DiscountCalculator` |
 | `CacheImpl`, `ICache` | `LocalCache`, `RemoteCache` |
 | `strName`, `listUsers` | `name`, `users` |
 
-### Hàm làm một việc
-Theo **CQS**, method hoặc đổi trạng thái (command), hoặc trả lời (query), không cả hai. Primitive đồng thời như `putIfAbsent` cố ý gộp để tránh race.
+### Hàm làm một việc theo CQS
+Theo **CQS**, một method hoặc đổi trạng thái, hoặc trả lời, không làm cả hai. Riêng thao tác như `putIfAbsent` phải gộp để tránh race condition.
 
 ```java
 boolean hasStock(String sku, int qty) {
@@ -63,8 +63,8 @@ void reserve(String sku, int qty) {
 }
 ```
 
-### Làm phẳng luồng điều khiển
-**Guard clause** chặn trường hợp biên ở đầu hàm, happy path nằm cuối không thụt lề. Ném exception theo domain.
+### Guard clause thay cho if lồng nhau
+**Guard clause** kiểm tra trường hợp lỗi ở đầu hàm và ném exception nghiệp vụ. Luồng chính nằm ở cuối, không thụt lề.
 
 ```java
 if (!user.active())
@@ -75,25 +75,27 @@ return new Booking(user.id(), seat.number());
 ```
 
 ### Ghi nhớ
-- DRY là về tri thức, không về ký tự.
-- Nhất quán quan trọng hơn "đúng nhất".
-- Thêm biến thể bằng class anh em: `sealed interface` + `record`.
+- DRY nói về trùng quy tắc, không nói về code trông giống nhau.
+- Đặt tên nhất quán với repo quan trọng hơn chọn từ hay.
+- Thêm biến thể bằng class ngang hàng với `sealed interface` và `record`.
 - Mỗi hàm giữ một mức trừu tượng (SLAP).
 ### Điểm phỏng vấn
-- CQS là gì? → Method hoặc đổi trạng thái, hoặc trả lời, không cả hai.
-- Khi nào gộp code trùng? → Rule of three; hằng số nghiệp vụ gộp ngay.
-- Thêm loại SQL mới thế nào? → Thêm class anh em, không kế thừa class cũ.
+- CQS là gì? → Một method hoặc đổi trạng thái, hoặc trả lời, không làm cả hai.
+- Khi nào gộp code trùng? → Đợi lần thứ ba, riêng quy tắc nghiệp vụ thì gộp ngay.
+- Thêm loại câu SQL mới thế nào? → Thêm class ngang hàng, không kế thừa class cũ.
 ### Lỗi thường gặp
-- Gộp quá sớm: abstraction sai mọc đầy cờ boolean.
-- `UpdateGenerator extends SelectGenerator`: sai nghĩa, phá Liskov.
-- Guard clause ném `RuntimeException` chung: không trả được 409 đúng.
+- Gộp code quá sớm, khiến hàm chung có nhiều tham số boolean.
+- Viết `UpdateGenerator extends SelectGenerator`, sai nghĩa và vi phạm Liskov.
+- Ném `RuntimeException` chung, nên client nhận 500 thay vì 409.
 ::::
 
 Ngưỡng miễn phí vận chuyển là 500.000 đồng, và con số đó được gõ thẳng vào ba nơi: controller, service tính giá, template email. Bạn nhờ AI hạ xuống 300.000. Nó sửa hai file đang mở rồi báo xong. Hai tuần sau khách phàn nàn: email vẫn ghi 500.000.
 
-Một bạn mới vào team cũng dễ sót đúng chỗ đó. Người hay AI đều tìm nơi cần sửa bằng cách gõ chữ vào ô tìm kiếm rồi đọc theo tên. Chỗ thứ ba không có tên, chỉ là một con số nằm giữa câu HTML, nên chẳng có gì dẫn ai tới nó.
+Một bạn mới vào team cũng dễ sót đúng chỗ đó. Người hay AI đều tìm nơi cần sửa bằng cách gõ chữ vào ô tìm kiếm rồi đọc theo tên. Chỗ thứ ba không có tên, chỉ là một con số nằm giữa câu HTML, nên tìm theo tên không ra.
 
-## Cho con số một cái tên
+## Đặt tên hằng số thay cho magic number
+
+Khai báo ngưỡng này thành một hằng số có tên:
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // một chỗ, không lặp ở template
@@ -101,13 +103,13 @@ static final long FREE_SHIPPING_THRESHOLD = 500_000;     // một chỗ, không 
 
 Template email nhận giá trị này qua tham số. Lần sau chỉ đổi một dòng, và tìm theo tên là ra mọi nơi đang dùng.
 
-John Ousterhout có hai từ hay cho chuyện này. Đổi một ý mà phải chạm nhiều file là change amplification, mệt nhưng còn thấy được. Không biết là mình đang thiếu gì thì gọi là unknown unknowns, và nó tệ hơn nhiều, vì tới lúc khách gọi bạn mới hay.
+John Ousterhout có hai thuật ngữ cho vấn đề này. Đổi một quy tắc mà phải sửa nhiều file là change amplification, tốn công nhưng bạn còn biết phải sửa ở đâu. Không biết mình đang bỏ sót điều gì thì gọi là unknown unknowns, và nó tệ hơn nhiều, vì tới lúc khách phàn nàn bạn mới biết.
 
-Con số và quy tắc nghiệp vụ thì gom ngay khi thấy nó xuất hiện lần thứ hai. Hai đoạn code trông giống nhau lại là chuyện khác. Phí giao và phí hoàn hàng hôm nay cùng một công thức, nhưng một bên do marketing đổi, bên kia do kho đổi. Gộp sớm thì ít lâu sau hàm chung mọc ra mấy tham số boolean để chiều cả hai. Với loại đó mình đợi tới lần thứ ba.
+Con số và quy tắc nghiệp vụ thì gom ngay khi thấy nó xuất hiện lần thứ hai. Hai đoạn code trông giống nhau lại là chuyện khác. Phí giao và phí hoàn hàng hôm nay cùng một công thức, nhưng một bên do marketing đổi, bên kia do kho đổi. Gộp sớm thì ít lâu sau hàm chung phải thêm mấy tham số boolean để phục vụ cả hai bên. Với loại trùng lặp này, mình đợi tới lần thứ ba mới gộp.
 
-## Đọc tên là biết true nghĩa là gì
+## Đặt tên hàm boolean theo câu hỏi nó trả lời
 
-`checkStock("A1", 3)` trả về `true`. Còn hàng, hay hết hàng? Hay nó vừa giữ luôn 3 cái cho mình? Phải mở ra mới biết. Đặt tên theo câu hỏi thì khỏi mở:
+`checkStock("A1", 3)` trả về `true`. Còn hàng, hay hết hàng? Hay nó vừa giữ luôn 3 cái cho mình? Phải mở hàm ra đọc mới biết. Đặt tên theo câu hỏi thì đọc tên là đủ:
 
 ```java
 boolean hasStock(String sku, int qty) {                  // tên theo câu hỏi; query không đổi gì
@@ -115,11 +117,13 @@ boolean hasStock(String sku, int qty) {                  // tên theo câu hỏi
 }
 ```
 
-Tên đã là câu hỏi thì thân hàm chỉ nên trả lời. Nếu nó vừa trả lời vừa lặng lẽ trừ kho, ai đó gọi thêm một lần để ghi log là kho lệch. Việc trừ kho để ở `reserve`. Ngoại lệ là những thao tác buộc phải gộp cho an toàn khi nhiều thread cùng chạy, như `putIfAbsent`.
+Tên đã là câu hỏi thì thân hàm chỉ nên trả lời. Nếu nó vừa trả lời vừa lặng lẽ trừ kho, ai đó gọi thêm một lần để ghi log là số tồn kho bị sai. Việc trừ kho để ở `reserve`. Ngoại lệ là những thao tác buộc phải gộp cho an toàn khi nhiều thread cùng chạy, như `putIfAbsent`.
 
-Repo đang dùng `find` thì đừng thêm `fetch` cho cùng một việc, kể cả khi bạn thấy `fetch` hay hơn. AI chép theo mẫu nó gặp trước, có hai mẫu thì mỗi hôm nó chép một kiểu. Bí tên thì nhờ nó đưa vài cái, rồi chọn cái hợp với từ team đang dùng.
+Repo đang dùng `find` thì đừng thêm `fetch` cho cùng một việc, kể cả khi bạn thấy `fetch` hay hơn. AI viết theo mẫu nó gặp trong repo, có hai mẫu thì code mới lúc dùng `find`, lúc dùng `fetch`. Chưa nghĩ ra tên thì nhờ nó gợi ý vài cái, rồi chọn cái hợp với từ team đang dùng.
 
-## Ca hỏng đứng trên cùng
+## Dùng guard clause thay cho if lồng nhau
+
+Hàm đặt chỗ dưới đây kiểm tra các trường hợp lỗi trước, rồi mới tạo booking:
 
 ```java
 public Booking createBooking(User user, Seat seat) {     // guard clause: chặn biên trước
@@ -129,19 +133,19 @@ public Booking createBooking(User user, Seat seat) {     // guard clause: chặn
 }
 ```
 
-Viết `if` lồng trong `if` thì người đọc phải nhớ cả chồng điều kiện cho tới cái `else` cuối cùng. Ở đây họ xem xong một ca hỏng là quên được nó, tới dòng cuối chỉ còn việc chính. Kiểu chặn sớm này gọi là guard clause.
+Viết `if` lồng trong `if` thì người đọc phải nhớ mọi điều kiện bên ngoài cho tới `else` cuối cùng. Ở đây họ đọc xong một trường hợp lỗi là không cần nhớ nó nữa, tới dòng cuối chỉ còn việc chính. Cách kiểm tra sớm này gọi là guard clause.
 
 Exception cũng nên mang tên nghiệp vụ. `SeatAlreadyBookedException` thì tầng ngoài đổi được thành 409 cho client, còn một `RuntimeException` chung chung chỉ ra được 500.
 
-## Lúc nào thì để yên
+## Chỉ tách hàm và thêm interface khi thật sự cần
 
-Một hàm 60 dòng chạy thẳng từ trên xuống, không lồng, đọc một lượt là hiểu thì đừng chẻ. Chẻ thành tám hàm con là bắt người đọc nhảy qua nhảy lại. Dấu hiệu nên tách là có comment kiểu `// bước 2` chia hàm thành khúc, hoặc lồng tới tầng thứ ba.
+Một hàm 60 dòng chạy thẳng từ trên xuống, không lồng, đọc một lượt là hiểu thì không cần tách. Tách thành tám hàm con khiến người đọc phải chuyển qua lại giữa các hàm. Dấu hiệu nên tách là có comment kiểu `// bước 2` chia hàm thành khúc, hoặc lồng tới tầng thứ ba.
 
-Interface cũng vậy, đợi có implementation thứ hai thật rồi hãy thêm. Và mỗi lần dọn, hãy để máy so kết quả cũ với kết quả mới. Vì sao thì xem bài tập đầu tiên. Cách làm với một hàm lớn chưa có test nằm ở [phần 2](https://steelreed.com/posts/clean-code-loi-boundary-va-refactor/).
+Interface cũng vậy, đợi có implementation thứ hai thật rồi hãy thêm. Và mỗi lần refactor, hãy chạy test so kết quả của bản cũ với bản mới. Bài tập đầu tiên cho thấy lý do. Cách làm với một hàm lớn chưa có test nằm ở [phần 2](https://steelreed.com/posts/clean-code-loi-boundary-va-refactor/).
 
 ## Bài tập
 
-### Bài 1: Duyệt một refactor "không đổi hành vi"
+### Bài 1: Duyệt refactor hàm tính phí giao hàng
 
 AI viết lại `feeNested` thành `shippingFee` và ghi trong PR: "Refactor thuần, không đổi hành vi". Tìm chỗ hành vi đã đổi, quyết định giữ hay bỏ, rồi viết lại mô tả PR.
 
@@ -172,7 +176,7 @@ Chạy cả hai hàm trên 40 tổ hợp (5 mức subtotal quanh ngưỡng, 2 qu
 Chỗ đổi là giỏ null: bản cũ trả `-1`, bản mới ném `NullPointerException`. Nên giữ cách mới, vì sớm muộn sẽ có người cộng `-1` vào tổng tiền. Nhưng mô tả PR thì sai. Viết rõ "giỏ null giờ ném NPE thay vì trả -1", và để thay đổi này ở commit riêng, tách khỏi commit chỉ refactor.
 ::::
 
-### Bài 2: Chọn giữa hai thiết kế
+### Bài 2: Chọn kế thừa hay sealed interface cho bộ sinh SQL
 
 Bộ sinh SQL có class sinh `SELECT`, giờ cần thêm `UPDATE`. AI đưa hai phương án: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` với các `record` anh em `Select`, `Update`. Bạn chọn cái nào, vì sao, và khi nào nên dùng interface mở thay cho `sealed`?
 

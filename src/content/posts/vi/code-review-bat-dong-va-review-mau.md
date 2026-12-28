@@ -33,24 +33,24 @@ flowchart TD
 :::
 
 ::::sheet
-### Từ bất đồng đến quyết định
-Bất đồng là bình thường; cần quy trình đi từ **ý kiến sang dữ kiện**, rồi tới quyết định cả nhóm làm theo. Hai vòng comment cùng một điểm thì nói trực tiếp 15 phút.
+### Các bước giải quyết bất đồng trong review
+Khi hai bên không đồng ý, hãy tìm dữ kiện thay vì tranh luận tiếp bằng ý kiến. Sau hai vòng comment về cùng một điểm thì nói trực tiếp 15 phút.
 
 - Mỗi bên tóm lại ý bên kia cho đến khi đúng
-- Viết ưu nhược, xác lập bối cảnh team ưu tiên
+- Viết ưu nhược từng phương án, thống nhất ưu tiên của team
 - Đo hoặc làm PoC khi giả định kiểm chứng được
-- Leo thang nếu cần, rồi **disagree and commit** + ADR
+- Leo thang nếu cần, rồi **disagree and commit** và ghi ADR
 
-### Đo bằng định luật Little
-**Định luật Little**: thread đang bận = tốc độ request × thời gian chờ. Endpoint chờ lâu làm cạn thread của cả service.
+### Tính số thread bận bằng định luật Little
+Theo **định luật Little**, số thread đang bận bằng tốc độ request nhân thời gian chờ. Một endpoint chờ lâu có thể chiếm hết thread của cả service.
 
-| Thời gian chờ | Cạn 200 thread Tomcat ở |
+| Thời gian chờ | Hết 200 thread Tomcat ở mức |
 | --- | --- |
 | 5 giây | 40 request/giây |
 | 5 phút | Dưới 1 request/giây |
 
-### Timeout nghiệp vụ và khi hết giờ
-Timeout nghiệp vụ phải **riêng, đặt theo SLA**, không mượn timeout của Redis. Hết giờ thì **fail-open** hay **fail-closed** phải quyết có chủ ý.
+### Timeout nghiệp vụ, fail-open và fail-closed
+Timeout nghiệp vụ được đặt theo SLA và tách khỏi timeout của Redis. Team phải quyết định trước khi hết giờ thì **fail-open** hay **fail-closed**.
 
 ```mermaid
 flowchart TD
@@ -60,18 +60,18 @@ flowchart TD
   B -->|có, tính năng phụ| E["Fail-open: bỏ qua"]
 ```
 
-### Bẫy trong review đặt phòng
-Sáu lỗi chặn merge nằm ở chỗ code chạy **"có vẻ đúng"**.
+### Lỗi chặn merge trong luồng đặt phòng
+Code có các lỗi sau vẫn biên dịch được và đọc qua thấy đúng, nên reviewer cần chủ động tìm.
 
 | Code | Hậu quả |
 | --- | --- |
 | Field không `final` + `@RequiredArgsConstructor` | NPE ở request đầu tiên |
 | `request_id` không UNIQUE | Retry tạo booking trùng |
-| `@SneakyThrows` + `@Transactional` | Checked exception vẫn commit |
-| Khoá dòng không `ORDER BY` | Deadlock |
+| `@SneakyThrows` + `@Transactional` | Gặp checked exception, transaction vẫn commit |
+| Khoá dòng không `ORDER BY` | Có thể deadlock |
 
-### Viết comment TODO tốt
-Mỗi TODO nêu **hậu quả cụ thể** và **cách sửa**, để tác giả không phải đoán reviewer muốn gì.
+### Cách viết comment TODO
+Mỗi comment `TODO` nêu hậu quả cụ thể và cách sửa, để tác giả không phải đoán reviewer muốn gì.
 
 ```text
 TODO: TTL bị nhân 1000 hai lần, khoá 30 giây
@@ -80,35 +80,35 @@ nhân tay.
 ```
 
 ### Ghi nhớ
-- Chọn phương án hợp bối cảnh, không phải "đẹp nhất".
+- Chọn phương án hợp với bối cảnh của team.
 - Ghi kết luận vào MR cho người đọc sau.
-- Giao dịch tiền thường fail-closed.
-- Gửi email, event Kafka sau commit, dùng outbox.
+- Giao dịch tiền thường chọn fail-closed.
+- Gửi email, event Kafka sau commit, event không được mất thì dùng outbox.
 ### Điểm phỏng vấn
-- Bất đồng kéo dài trong review? → Nói trực tiếp, đo, leo thang, ghi ADR.
-- Vì sao endpoint chờ lâu nguy hiểm? → Little: thread bận = tốc độ × thời gian chờ.
-- Fail-open hay fail-closed? → Quyết theo rủi ro: tiền đóng, tính năng phụ mở.
+- Bất đồng trong review kéo dài thì làm gì? → Nói trực tiếp, đo, leo thang nếu cần, rồi ghi ADR.
+- Vì sao endpoint chờ lâu nguy hiểm? → Mỗi request giữ một thread, nên ít request cũng đủ dùng hết thread.
+- Chọn fail-open hay fail-closed? → Theo rủi ro, thanh toán thì fail-closed, tính năng phụ thì fail-open.
 ### Lỗi thường gặp
 - Lấy `spring.data.redis.timeout` làm thời gian chờ nghiệp vụ.
-- `LocalDate.now()` theo múi giờ JVM, không theo homestay.
-- Comment "chỗ này chưa ổn" không nói hậu quả, không cách sửa.
+- Dùng `LocalDate.now()` theo múi giờ JVM thay vì múi giờ homestay.
+- Viết "chỗ này chưa ổn" mà không nêu hậu quả và cách sửa.
 ::::
 
-## 1. Vấn đề
+## Tình huống: PR thanh toán chờ kiểm tra gian lận 5 phút
 
-PR thanh toán chờ kiểm tra gian lận tới 300.000 ms. Reviewer chặn, tác giả không chịu, bot review AI gợi ý "tăng timeout để giảm lỗi". Ba vòng comment, 9 ngày, PR vẫn mở.
+Một PR thanh toán cho request chờ kết quả kiểm tra gian lận tới 300.000 ms. Reviewer chặn merge, tác giả không đồng ý, còn bot review AI gợi ý "tăng timeout để giảm lỗi". Sau ba vòng comment và 9 ngày, PR vẫn chưa merge.
 
-## 2. Ý chính
+## Ba loại bất đồng trong code review và cách giải quyết
 
-Hai bên cãi về **ý kiến**, trong khi thứ cần là **dữ kiện** hoặc một **ưu tiên** chung. Đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo (**disagree and commit**), ghi lại bằng ADR.
+Hai bên đang tranh luận bằng ý kiến, trong khi họ cần dữ kiện hoặc một ưu tiên chung. Hãy tìm dữ kiện trước, rồi chốt một quyết định mà cả nhóm làm theo, kể cả người không đồng ý (disagree and commit), và ghi lại bằng ADR.
 
 | Loại bất đồng | Dấu hiệu | Cách giải |
 | --- | --- | --- |
-| Khẩu vị | đặt tên, cách viết vòng lặp | `NIT`, hoặc đưa thành luật formatter/linter |
+| Sở thích cá nhân | đặt tên, cách viết vòng lặp | `NIT`, hoặc đưa thành luật formatter/linter |
 | Giả định đo được | "chậm", "không chịu tải" | đo, load test, PoC nhỏ |
 | Khác ưu tiên | đúng hạn hay an toàn, nhanh hay rẻ | xác lập bối cảnh, leo thang, ghi ADR |
 
-### 2.1 Chọn bước nào?
+### Khi nào trả lời trong MR, nói trực tiếp, đo hoặc leo thang
 
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -118,9 +118,9 @@ Hai bên cãi về **ý kiến**, trong khi thứ cần là **dữ kiện** ho�
 | Leo thang | khác ưu tiên, hai bên đã viết rõ phương án | còn chưa nghe hết ý bên kia |
 | Làm theo bot AI | gợi ý khớp chuẩn team, có test chứng minh | cần bối cảnh bot không có: SLA, rủi ro tiền, ADR cũ |
 
-## 3. Trong Java
+## Timeout nghiệp vụ trong Java với completeOnTimeout
 
-Đo trước khi cãi: 200 worker thread Tomcat, mỗi request chờ 5 giây thì 40 request/giây là hết thread. Quyết định: timeout nghiệp vụ 2 giây có tên riêng, hết giờ trả `PENDING_REVIEW`.
+Tính bằng định luật Little trước khi tranh luận: Tomcat có 200 worker thread, mỗi request chờ 5 giây thì 40 request/giây là hết thread. Team quyết định đặt một timeout nghiệp vụ riêng dài 2 giây, hết giờ thì trả `PENDING_REVIEW`.
 
 ```java
 @ConfigurationProperties("payment.fraud-check")
@@ -148,18 +148,18 @@ Ngôn ngữ khác: Go dùng `context.WithTimeout`; Node.js dùng `AbortSignal.ti
 - Khi người bất đồng là junior: hỏi lý do trước, cho họ tự đo; quyết định vẫn ghi vào MR.
 ::::
 
-## 4. Làm việc với AI
+## Dùng AI khi có bất đồng trong code review
 
-**Giao cho AI:** tóm tắt công bằng lập luận mỗi bên, lập bảng ưu nhược, viết script load test, soạn nháp ADR. **Người vẫn giữ:** ưu tiên của team, hành vi khi lỗi, quyết định trong ADR cũ, chữ ký approve.
+Bạn có thể giao cho AI việc tóm tắt lập luận của mỗi bên, lập bảng ưu nhược, viết script load test và soạn nháp ADR. Người trong team vẫn quyết định ưu tiên, hành vi khi lỗi, việc giữ hay đổi ADR cũ, và là người approve.
 
-**Tự kiểm khi AI tham gia tranh luận:**
+Khi AI tham gia tranh luận, hãy kiểm các điểm sau:
 
 - [ ] Gợi ý của bot được xử lý như comment `OPTIONAL`, trừ khi người duyệt nâng lên `TODO`.
 - [ ] Số liệu AI đưa (thread, latency, tải) đã được đo hoặc tính lại.
 - [ ] Gợi ý "tăng timeout", "retry thêm", "fail-open" được kiểm với SLA và rủi ro tiền.
 - [ ] ADR do AI soạn có phương án bị loại, lý do và điều kiện xem lại.
 
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt luồng đặt phòng do agent viết
 
@@ -191,22 +191,22 @@ public BookingResponse execute(BookingRequest request) {
 Mỗi dòng viết thành một comment `TODO`: hậu quả cụ thể trước, cách sửa sau. Kèm một `PRAISE` cho bảng availability một dòng mỗi đêm cộng khoá dòng.
 ::::
 
-### Bài 2: Bot và người không đồng ý
+### Bài 2: Trả lời bot đề nghị tăng timeout và fail-open
 
-Trên PR ở mục 3, bot review AI comment: "Timeout 2 giây có thể làm tăng tỉ lệ `PENDING_REVIEW`. Đề xuất tăng lên 10 giây và fail-open (`APPROVED`) khi hết giờ để không chặn khách." Tác giả muốn làm theo. Bạn trả lời thế nào?
+Trên PR thanh toán đã đặt timeout 2 giây, bot review AI comment: "Timeout 2 giây có thể làm tăng tỉ lệ `PENDING_REVIEW`. Đề xuất tăng lên 10 giây và fail-open (`APPROVED`) khi hết giờ để không chặn khách." Tác giả muốn làm theo. Bạn trả lời thế nào?
 
 ::::deep[Lời giải Bài 2]
 - Tách hai ý: **thời lượng timeout** là giả định đo được; **fail-open** là khác ưu tiên.
-- Đo: p99 của dịch vụ gian lận là bao nhiêu? Nếu p99 là 800 ms thì 2 giây đã dư. 10 giây với 200 thread chỉ còn 20 request/giây.
+- Đo: p99 của dịch vụ gian lận là bao nhiêu? Nếu p99 là 800 ms thì 2 giây đã đủ. Nếu mỗi request chờ 10 giây, 200 thread chỉ phục vụ được 20 request/giây.
 - Fail-open trên thanh toán là quyết định rủi ro tiền: cần product owner hoặc tech lead quyết, ghi ADR. Bot không biết tỉ lệ gian lận hay chi phí chargeback.
 - Trả lời bot như một comment `OPTIONAL`: cảm ơn, ghi lại lý do không làm, và mở ticket theo dõi tỉ lệ `PENDING_REVIEW` trên dashboard.
 ::::
 
 ## Tóm tắt
 
-- Phân loại bất đồng: khẩu vị, giả định đo được, khác ưu tiên.
+- Phân loại bất đồng: sở thích cá nhân, giả định đo được, khác ưu tiên.
 - Hai vòng cùng một điểm thì nói trực tiếp; kết luận ghi vào MR.
-- Định luật Little biến tranh luận về timeout thành phép nhân.
+- Dùng định luật Little để tính timeout thay vì tranh luận bằng cảm tính.
 - Bot AI là một ý kiến; người quyết hành vi khi lỗi và chịu trách nhiệm.
 - `TODO` có hậu quả cụ thể và cách sửa.
 
