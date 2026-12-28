@@ -7,14 +7,8 @@ import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MemberLink } from "@/features/access/member-link";
-import { coverOfGroup } from "@/features/interview/group-cover";
-import { groupOfTopic } from "@/features/interview/groups";
-import { techStyle } from "@/features/interview/tech-logo";
 import { TopicTile } from "@/features/interview/topic-tile";
-import { artOfGroup, TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
-import { PostArt } from "@/features/posts/components/post-art";
-import type { PostLook } from "@/features/posts/post-look";
 import { setSaved } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -29,10 +23,10 @@ const FILTERS = ["all", "post", "question"] as const;
 
 type QuestionIndex = Record<string, [title: string, href: string, topic: string]>;
 type Filter = "all" | SavedKind;
-export type SavedPost = { title: string; look: PostLook };
-type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; look: PostLook; context?: string };
+export type SavedPost = { title: string };
+type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; context?: string };
 
-const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "talk" } };
+const KIND_LOOKS: Record<SavedKind, CoverId> = { post: "docker-devops", question: "java-concurrency" };
 
 type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children: ReactNode };
 
@@ -46,8 +40,7 @@ function SavedFrame({ locale, total, counts, filter, onFilter, children }: Frame
         aside={
           <div className="sv-kinds" role="group" aria-label={text.filterLabel}>
             {(["post", "question"] as const).map((kind) => (
-              <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
-                <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
+              <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind]} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
                 <span className="sv-kind-name">{text.filters[kind]}</span>
                 <span className="sv-kind-number">{total === null ? "" : text.kindCount(counts[kind])}</span>
               </button>
@@ -143,7 +136,7 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
       return post ? [{ ...entry, ...post, href: localePath(locale, `/posts/${entry.id}/`) }] : [];
     }
     const question = questions?.[entry.id];
-    return question ? [{ ...entry, title: question[0], href: question[1], look: lookOfQuestion(question[1]), context: question[2] || undefined }] : [];
+    return question ? [{ ...entry, title: question[0], href: question[1], context: question[2] || undefined }] : [];
   });
   const visible = rows.filter((row) => filter === "all" || row.kind === filter);
 
@@ -175,8 +168,8 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
       <SavedFrame {...frame}>
         {failure || (
           <div className="sv-empty">
-            <EmptySlot {...KIND_LOOKS.post} href={localePath(locale, "/posts/")} label={text.posts} />
-            <EmptySlot {...KIND_LOOKS.question} href={localePath(locale, "/interview/")} label={text.interview} />
+            <EmptySlot cover={KIND_LOOKS.post} href={localePath(locale, "/posts/")} label={text.posts} />
+            <EmptySlot cover={KIND_LOOKS.question} href={localePath(locale, "/interview/")} label={text.interview} />
           </div>
         )}
       </SavedFrame>
@@ -203,10 +196,7 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
           {visible.map((row) => (
             <li key={`${row.kind}:${row.id}`} className="sv-row">
               <MemberLink href={row.href} className="group flex min-w-0 flex-1">
-                <span data-nb-book={row.look.cover} style={techStyle(row.look.art)} className="sv-picture" aria-hidden="true">
-                  <PostArt art={row.look.art} className="w-20" />
-                </span>
-                <span className="min-w-0 flex-1 self-center py-3 pl-4">
+                <span className="min-w-0 flex-1 self-center px-4 py-3">
                   <span className="line-clamp-2 text-item wrap-anywhere text-foreground group-hover:text-primary">{row.title}</span>
                   <span className="mt-1 flex flex-wrap gap-x-3 text-ui text-muted-foreground tabular-nums">
                     <span className="min-w-0 truncate">{row.context ?? text.kind[row.kind]}</span>
@@ -225,12 +215,6 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
   );
 }
 
-// Câu hỏi dùng hình và màu của nhóm chủ đề (chủ đề đọc từ đường dẫn /interview/<chủ đề>/<câu>/).
-function lookOfQuestion(href: string): PostLook {
-  const group = groupOfTopic(href.split("/").filter(Boolean).at(-2) ?? "")?.id ?? "";
-  return { cover: coverOfGroup(group), art: artOfGroup(group) };
-}
-
-function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
-  return <TopicTile href={href} cover={cover} art={art} title={label} style={techStyle(art)} />;
+function EmptySlot({ cover, href, label }: { cover: CoverId; href: string; label: string }) {
+  return <TopicTile href={href} cover={cover} title={label} />;
 }

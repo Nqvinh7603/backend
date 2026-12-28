@@ -1,9 +1,7 @@
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
-import { TopicArt } from "@/features/interview/topic-art";
 import type { StudyProgress, StudyStage } from "@/features/interview/study-path";
 import { between, ROUTE_LAYOUTS, stopPoint } from "./route";
-import { stageLook } from "./stage-look";
 import type { roadmapStrings } from "./strings";
 
 // Con đường: tám trạm màu của chặng, đoạn đã đi là vạch xanh đặc (dài đúng phần đã học của chặng), đoạn chưa đi là hàng chấm; cờ "Bạn ở đây"
@@ -31,7 +29,6 @@ export function RouteMap({ text, stages, progress, onOpen }: { text: ReturnType<
       ))}
       <ol>
         {stages.map((stage, index) => {
-          const look = stageLook(stage.id);
           const tally = progress.stages[index];
           const place = Object.fromEntries(
             ROUTE_LAYOUTS.flatMap(({ id, columns }) => {
@@ -40,10 +37,9 @@ export function RouteMap({ text, stages, progress, onOpen }: { text: ReturnType<
             }),
           ) as CSSProperties;
           return (
-            <li key={stage.id} className="rm-stop" data-nb-book={look.cover} data-here={index === here || undefined} style={place}>
+            <li key={stage.id} className="rm-stop" data-here={index === here || undefined} style={place}>
               <a href={`#${stage.id}`} onClick={() => onOpen(stage.id)} aria-current={index === here ? "step" : undefined}>
                 <span className="rm-stop-box">
-                  <TopicArt art={look.art} className="rm-stop-art" />
                   <span className="rm-stop-number">{tally.status === "done" ? <Check className="size-4" strokeWidth={3} aria-label={text.status.done} /> : index + 1}</span>
                 </span>
                 <span className="rm-stop-name">{stage.title}</span>

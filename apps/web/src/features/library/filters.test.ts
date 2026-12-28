@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyFilters, emptyFilters, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
 
 describe("stage chips", () => {
-  const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", look: { cover: "all", art: "post" }, stage: stage ? { id: stage, label: stage.toUpperCase() } : undefined });
+  const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", stage: stage ? { id: stage, label: stage.toUpperCase() } : undefined });
   const posts = [post("a", "dsa"), post("b", "java-basics"), post("c", "dsa"), post("d")];
 
   it("given ?stage=, when read and written, then it round-trips next to the other filters", () => {
@@ -57,7 +57,7 @@ describe("library pagination", () => {
 });
 
 describe("libraryResults (page ships only the first 24 posts)", () => {
-  const post = (index: number): LibraryPost => ({ slug: `p${index}`, title: `Post ${index}`, description: "", tags: index % 2 ? ["java"] : ["sql"], minutes: index, date: `2026-01-${String(100 - index).padStart(3, "0")}`, look: { cover: "all", art: "post" } });
+  const post = (index: number): LibraryPost => ({ slug: `p${index}`, title: `Post ${index}`, description: "", tags: index % 2 ? ["java"] : ["sql"], minutes: index, date: `2026-01-${String(100 - index).padStart(3, "0")}` });
   const all = Array.from({ length: 60 }, (_, index) => post(index));
   const first = applyFilters(all, emptyFilters).slice(0, 24);
 

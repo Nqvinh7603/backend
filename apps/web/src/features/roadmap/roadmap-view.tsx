@@ -6,8 +6,6 @@ import { useState, useSyncExternalStore } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { MemberLink } from "@/features/access/member-link";
-import { techStyle } from "@/features/interview/tech-logo";
-import { TopicArt } from "@/features/interview/topic-art";
 import { isLearned } from "@/features/interview/deck";
 import { stepTally, stepWindow, studyProgress, type StageTally, type StudyProgress, type StudyStage, type StudyStep } from "@/features/interview/study-path";
 import { questionCardId } from "@/features/progress/question-ids";
@@ -25,7 +23,7 @@ type Text = ReturnType<typeof roadmapStrings>;
 const STEP_WINDOW = 4;
 
 // Lộ trình (dựng lại 23/12/2026): trả lời "đang ở đâu, ôn gì tiếp". Đầu trang: trạm kế tiếp là khối lớn nhất (một nút), dưới nó là
-// con đường tám trạm với cờ "Bạn ở đây". Dưới nữa là tám chặng, mỗi chặng một dải màu bấm được; chặng đang ôn mở sẵn (hay mở theo #id).
+// con đường tám trạm với cờ "Bạn ở đây". Dưới nữa là tám chặng, mỗi chặng một dòng bấm được; chặng đang ôn mở sẵn (hay mở theo #id).
 // Tiến độ đọc từ kho trên máy (cùng kho "đã học" của trang chủ đề); lần vẽ đầu (server, trước hydrate) chưa có số nào, nên trang tĩnh
 // giống nhau cho mọi người. Phần thu gọn chỉ ẩn bằng `hidden`: link vẫn có trong HTML.
 export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyStage[] }) {
@@ -48,9 +46,6 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
       <PageStage labelledBy="roadmap-title" aside={<NextStop locale={locale} text={text} stages={stages} progress={progress} />} below={<RouteMap text={text} stages={stages} progress={progress} onOpen={(id) => open(id, true)} />}>
         <StageTitle id="roadmap-title" title={text.title} lead={text.lead} />
         <p className="rm-total">
-          <span className="rm-total-number" aria-hidden="true">
-            {progress.learned}
-          </span>
           <span className="rm-total-text">{text.learnedSummary(progress.learned, progress.total)}</span>
         </p>
         {/* Có sẵn trong HTML tĩnh và ẩn với thành viên trước khi vẽ: trước đây hiện sau /api/me nên đẩy cả lộ trình xuống 24px. */}
@@ -62,7 +57,7 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
         </p>
       </PageStage>
       <StageBody>
-        <ol aria-label={text.path} className="grid gap-3">
+        <ol aria-label={text.path}>
           {stages.map((stage, index) => (
             <StageItem
               key={stage.id}
@@ -91,7 +86,7 @@ function NextStop({ locale, text, stages, progress }: { locale: Locale; text: Te
   const stageTitle = next ? (stages.find((stage) => stage.id === next.stageId)?.title ?? "") : "";
   const look = stageLook(next?.stageId);
   return (
-    <section className="rm-next" data-nb-book={look.cover} style={techStyle(look.art)}>
+    <section className="rm-next" data-nb-book={look.cover}>
       <p className="rm-next-title" key={next?.step.key ?? "done"}>
         {next ? next.step.title : text.allDone}
       </p>
@@ -103,7 +98,6 @@ function NextStop({ locale, text, stages, progress }: { locale: Locale; text: Te
           </>
         )}
       </p>
-      <TopicArt art={look.art} className="rm-next-art" />
       <MemberLink href={next ? next.step.href : localePath(locale, "/interview/review/")} className="ps-action press">
         {next ? (hasStarted ? text.continue : text.start) : text.reviewAll}
       </MemberLink>
@@ -124,13 +118,13 @@ type StageProps = {
   nextKey?: string;
 };
 
-// Một chặng: dải màu (số lớn, tên, rồi cấp, số bước, câu đã học cách nhau bằng khoảng trống, hình, vạch tiến độ ở đáy) là nút mở / đóng; mở thì hiện các bước.
+// Một chặng: một dòng (số, tên, rồi cấp, số bước, câu đã học, vạch tiến độ) là nút mở / đóng; mở thì hiện các bước.
 function StageItem({ locale, text, stage, number, tally, isCurrent, isOpen, onToggle, isDone, nextKey }: StageProps) {
   const panelId = `${stage.id}-steps`;
   const look = stageLook(stage.id);
   const status = isCurrent ? text.status.doing : tally.status === "done" ? text.status.done : "";
   return (
-    <li id={stage.id} className="rm-stage" data-nb-book={look.cover} style={techStyle(look.art)}>
+    <li id={stage.id} className="rm-stage" data-nb-book={look.cover}>
       <h2>
         <button type="button" onClick={onToggle} aria-expanded={isOpen} aria-controls={panelId} className="rm-band">
           <span className="rm-band-number">
@@ -146,11 +140,10 @@ function StageItem({ locale, text, stage, number, tally, isCurrent, isOpen, onTo
               {status && <strong className="font-semibold">{status}</strong>}
             </span>
           </span>
-          <TopicArt art={look.art} className="rm-band-art" />
-          <ChevronDown className={cn("size-6 shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
           <span className="rm-band-bar" aria-hidden="true">
             <span style={{ transform: `scaleX(${tally.total ? tally.learned / tally.total : 0})` }} />
           </span>
+          <ChevronDown className={cn("size-5 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
         </button>
       </h2>
       <StagePanel id={panelId} locale={locale} text={text} stage={stage} hidden={!isOpen} isDone={isDone} nextKey={nextKey} />
