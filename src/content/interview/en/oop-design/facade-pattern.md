@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **Facade** is **one simple entry point** for a group of classes: you call one method and it calls the classes below in the right order. **Adapter changes an interface**; **Facade creates a simpler one**.
+A Facade gathers calls to several classes behind one method. An Adapter changes an existing interface to fit its caller. A facade that takes on business rules turns into a god class.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 points to say:**
 
 1. A facade hides the order of many calls.
-2. Adapter makes things compatible, Facade makes them simple.
+2. Adapter makes an interface fit, Facade makes calling simpler.
 3. A facade coordinates; it holds no rules.
 
-## 1. What does a facade look like?
+## 1. `placeOrder()` gathers four checkout steps
 
-Like a hotel front desk: you just say "check me in" and the desk handles the room, key card and luggage.
+The controller receives `POST /checkout` and only calls `placeOrder`. Holding stock, taking payment, creating the order and booking shipping all sit behind that call. The mobile app or an order import job can call the same method without copying the four steps.
 
 ```java
 public OrderId placeOrder(Cart cart, PaymentInfo pay) {
@@ -55,22 +55,18 @@ public OrderId placeOrder(Cart cart, PaymentInfo pay) {
 }
 ```
 
-## 2. Real examples in Java?
+Among libraries, `JdbcTemplate` is an easy example: one `query(...)` call opens the connection, walks the `ResultSet` and closes resources. SLF4J is a facade too, in front of Logback or Log4j2.
 
-- **SLF4J**: code calls `log.info(...)` without knowing whether Logback or Log4j2 is underneath.
-- **`JdbcTemplate`**: one `query(...)` call instead of opening the connection, walking the `ResultSet`, closing resources.
-- An **application service** often acts as the facade for controllers.
+If the payment gateway offers `pay(cents)` and your code needs `charge(Money)`, the class that converts between them is an Adapter. More in [Adapter vs Facade and Decorator](https://steelreed.com/en/interview/oop-design/adapter-pattern-vs-facade-decorator/).
 
-## 3. What happens when it's overused?
+## 2. Discount rules in a facade turn it into a god class
 
-- **God facade**: an `OrderFacade` of thousands of lines that everyone edits and collides on.
-- **Business rules leak in** (discounts, blocking indebted customers): hard to test, you mock the whole system.
-- **A facade wrapping a facade** just to forward calls.
+Adding a few lines of discount logic to `placeOrder` is convenient, and then comes the rule that blocks customers in debt. By then, testing one discount means mocking inventory, payment and shipping, and the quote flow can't reuse the rule.
 
-Fix: split facades by use case and push rules down into the domain. Adapter details in [Adapter vs Facade and Decorator](https://steelreed.com/en/interview/oop-design/adapter-pattern-vs-facade-decorator/).
+Move discount rules to `Cart` or a separate domain class and let the facade call them. If the facade is already too long, split it by use case, for example `CheckoutFacade` and `RefundFacade`.
 
 ## Follow-up questions
 
-- **Does a facade own the transaction?** Usually: `@Transactional` on the facade method so the whole use case commits or rolls back together.
-- **Facade vs Mediator?** A facade is an entry from outside; a mediator coordinates objects talking to each other.
-- **Trap:** "With a facade you may not call the classes below directly." A facade is a shortcut, not a wall.
+- **Can `@Transactional` go on the facade?** Yes, for steps that write to the same DB. Money already charged through a gateway doesn't roll back with it, so you have to issue a refund.
+- **Facade vs Mediator?** A facade serves code calling in from outside. A mediator coordinates objects that need to talk to each other.
+- **Trap:** A facade doesn't forbid calling the classes below it directly. Force every call through it and it fills up with methods that only forward.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Code is complex when **one change touches many places**, you **must keep too much in your head**, or you **don't know where to change it**. **DRY is about duplicated knowledge**, not code that merely **looks alike**.
+Measure how many branches the code has and how hard it is to read, then start with code that is both complex and often changed. DRY applies only when one rule is written in several places.
 
 ```mermaid
 flowchart TD
@@ -38,35 +38,31 @@ flowchart TD
 
 1. Measure with cyclomatic and cognitive complexity.
 2. Merge only code that changes for the same reason.
-3. Duplication is cheaper than the wrong abstraction.
+3. Duplicated code is easier to fix than a wrong abstraction.
 
-## 1. How do you measure complexity?
+## 1. How cyclomatic and cognitive score nested `if`s
 
-| Metric | Measures | Used for |
-|---|---|---|
-| Cyclomatic | branches (+1 per `if`, `case`, `&&`) | estimating how many tests you need |
-| Cognitive | how hard it is to read, penalises nesting | review threshold (Sonar defaults to 15 per method) |
+Three `if` statements in a row have a cyclomatic complexity of 4: start at 1 and add 1 per branch. Nest them inside each other and it is still 4, though the code is much harder to read. Cognitive complexity tells the two apart: 3 points in a row, 1 + 2 + 3 = 6 when nested.
 
-Refactor first where code is **both complex and often changed** (check the commit history); don't turn the metric into a KPI.
+So use cyclomatic to estimate how many tests you need, and cognitive to find methods that are hard to read. Sonar warns by default when a method goes over 15 cognitive points.
 
-## 2. Where does DRY go wrong?
+## 2. Reduce complexity in the files that change often
 
-Like two kids in the same school uniform: they look alike but are two people who will grow apart.
+A method that scores 30 but hasn't been touched for two years can wait. Use the commit history to find files that score high and keep changing, and work there first. Two common fixes are returning early to cut nesting, and gathering related logic into a class with few public methods.
+
+## 3. Two identical email checks with different owners
 
 ```java
 void validateCustomerEmail(String e) { ... }   // identical today
 void validateSupplierEmail(String e) { ... }   // but decided by two different departments
 ```
 
-Merging early breeds a `boolean isSupplier` parameter and `if`s inside: the wrong coupling.
+Once they are merged, purchasing asks that suppliers use a company email. The shared method gains a `boolean isSupplier` parameter and an `if` inside, and every change for one side means retesting the other.
 
-## 3. When should you merge?
-
-- **Rule of three**: wait for the third copy **and** be sure they change for the same reason.
-- **In tests**: repeating so each test reads on its own is usually better than DRY.
+Wait for the third copy (the rule of three), and merge only when you are sure the copies change for the same reason.
 
 ## Follow-up questions
 
-- **Signs of a wrong merge?** Boolean flags passed in, more and more `if`s on the type.
-- **How do you reduce complexity?** Modules with small interfaces hiding a lot of logic; handle errors in one place.
-- **Trap:** "DRY means no two lines of code are ever alike." DRY says each piece of knowledge has a single source.
+- **What are the signs of a wrong merge?** The shared method takes more boolean flags and grows more `if`s on the type of object.
+- **Should tests be DRY?** In moderation. Repeating a few lines so that a test can be understood on its own is usually better.
+- **Trap:** If you read DRY as a ban on similar code, you end up merging unrelated rules. DRY asks for each rule to be defined in one place.

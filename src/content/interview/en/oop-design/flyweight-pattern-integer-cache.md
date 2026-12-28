@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Flyweight** saves memory by **sharing one object for the parts that are the same** (they must be immutable); the varying part is passed in as a parameter. The JDK does this with `Integer.valueOf` (-128..127) and the String pool.
+Flyweight shares one object among equal values to save memory. `Integer.valueOf` does this for numbers from -128 to 127, so `==` is true inside that range and usually false outside it.
 
 ```mermaid
 flowchart TD
@@ -39,22 +39,12 @@ flowchart TD
 **3 points to say:**
 
 1. The shared part must be immutable.
-2. `==` is only true by luck; compare values with `equals`.
-3. Worth it only for millions of duplicate objects.
+2. Compare `Integer` values with `equals`, not `==`.
+3. Write your own only for a huge number of duplicate objects.
 
-## 1. What does a flyweight consist of?
+## 1. `==` is true for 127 and false for 128
 
-Like a library lending a book: the whole class reads the same copy, each person remembers their own page.
-
-```java
-record Font(String family, int size) {}            // shared, immutable
-record Glyph(char c, Font font) {}                 // only a few hundred of these
-void draw(Glyph g, int x, int y) { }               // x, y are the varying part, passed in
-```
-
-A million characters on a page need only a few hundred `Glyph`s.
-
-## 2. Why is `==` sometimes true and sometimes false?
+A test compares two `Integer` ids with `==`, and it passes because the sample ids are all small. In production the ids go past 127 and the comparison returns `false` even though the numbers are equal.
 
 ```java
 Integer a = 127, b = 127;  a == b;   // true (same cached object)
@@ -62,15 +52,26 @@ Integer c = 128, d = 128;  c == d;   // false (two new objects)
 c.equals(d);                         // true
 ```
 
-Autoboxing calls `Integer.valueOf`. Tests with small ids pass; production ids are large and it breaks. Details: [autoboxing and the Integer cache](https://steelreed.com/en/interview/java-core/java-wrapper-autoboxing-integer-cache/).
+When you assign `127` to an `Integer` variable, the compiler calls `Integer.valueOf(127)` and gets the object already in the cache. 128 is outside the cache, so each call creates a new object. Since `==` compares references, the result depends on the cache. More in [autoboxing and the Integer cache](https://steelreed.com/en/interview/java-core/java-wrapper-autoboxing-integer-cache/).
 
-## 3. When is it worth writing your own?
+## 2. Separating the shared part from each character's position
 
-- **Worth it**: millions of objects repeating the same values, and a heap measurement shows they take most of the memory.
-- **Not worth it**: a few thousand objects. A cache adds complexity, must be thread-safe, and an unbounded cache leaks memory.
+A document of a million characters has only a few hundred distinct pairs of character and font. Keep one `Glyph` per pair and pass the position in when drawing:
+
+```java
+record Font(String family, int size) {}            // shared, immutable
+record Glyph(char c, Font font) {}                 // only a few hundred of these
+void draw(Glyph g, int x, int y) { }               // x, y are the varying part, passed in
+```
+
+A `Glyph` must be immutable. If you could change the font size on one, every place using it would change as well.
+
+## 3. Measure the heap before writing your own cache
+
+Open a heap dump and see how much the duplicate values take. If there are millions of them and they fill most of the heap, a flyweight is worth doing. For a few thousand objects skip it, because the cache has to be thread-safe and needs a size limit so it doesn't leak memory.
 
 ## Follow-up questions
 
-- **Flyweight vs Singleton?** A singleton is one instance per class; a flyweight is one instance per value.
-- **Where else does the JDK use it?** `Boolean.valueOf` (only `TRUE`, `FALSE`), enums, String literals.
-- **Trap:** "`Double.valueOf` caches too." No: `Float` and `Double` have no cache.
+- **Flyweight vs Singleton?** A singleton has one instance for the whole class. A flyweight has one instance per value.
+- **Where else does the JDK use it?** `Boolean.valueOf` only returns `TRUE` or `FALSE`; equal String literals share one object in the String pool.
+- **Trap:** Don't assume every wrapper behaves like `Integer`. `Float` and `Double` have no cache, so boxing `1.0` twice can give two different objects.

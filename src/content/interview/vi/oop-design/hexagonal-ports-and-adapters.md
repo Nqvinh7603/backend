@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Hexagonal** đặt nghiệp vụ ở giữa, nói chuyện với bên ngoài qua **port** (interface do lõi định nghĩa) và **adapter** (hiện thực ở rìa). Khác layered: **phụ thuộc hướng vào trong**.
+Hexagonal đặt nghiệp vụ ở lõi, còn JPA, REST là adapter ở rìa. Layered phụ thuộc xuống DB; ở đây mọi phụ thuộc hướng vào lõi.
 
 ```mermaid
 flowchart TD
@@ -37,15 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Port là interface lõi định nghĩa.
+1. Port là interface do lõi định nghĩa.
 2. Adapter vào gọi lõi, adapter ra phục vụ lõi.
 3. Domain không biết DB hay framework.
 
-## 1. Port và adapter là gì?
+## 1. Đường đi của một đơn hàng qua port và adapter
 
-Giống ổ cắm USB của laptop: laptop (lõi) định nghĩa chuẩn cổng, chuột, ổ cứng (adapter) cắm vào theo chuẩn đó.
-- **Port vào**: use case lõi cung cấp (`PlaceOrderUseCase`); REST controller, Kafka consumer gọi vào.
-- **Port ra**: thứ lõi cần (`OrderRepository`, `PaymentPort`); JPA, HTTP client hiện thực.
+`OrderController` nhận JSON rồi gọi `PlaceOrderUseCase`. Đây là port vào, tức việc mà lõi cho bên ngoài gọi. Use case kiểm tra đơn, tính tiền, rồi gọi `OrderRepository.save(order)`. `OrderRepository` là port ra, tức thứ lõi cần bên ngoài làm giúp.
 
 ```text
 adapter.in.web   -> application.port.in   (PlaceOrderUseCase)
@@ -54,24 +52,18 @@ adapter.in.web   -> application.port.in   (PlaceOrderUseCase)
 adapter.out.jpa  -> implement OrderRepository
 ```
 
-## 2. Layered khác hexagonal ở đâu?
+Interface `OrderRepository` nằm trong package của lõi và nhận `Order`, không có annotation JPA nào. Class trong `adapter.out.jpa` hiện thực nó và map `Order` sang entity. Nhờ vậy lõi lưu được đơn mà không import JPA.
 
-| Tiêu chí | Layered | Hexagonal, onion, clean |
-|---|---|---|
-| Phụ thuộc | trên xuống, nghiệp vụ → DB | hướng vào domain |
-| Domain biết DB? | thường có | không |
-| Test lõi | cần DB hoặc mock JPA | dùng adapter giả thuần Java |
+## 2. Layered phụ thuộc xuống DB, hexagonal phụ thuộc vào lõi
 
-Hexagonal, onion, clean là **cùng một ý tưởng**; đừng cãi tên, nói về chiều phụ thuộc.
+Trong layered, service thường gọi thẳng repository của Spring Data và dùng luôn entity JPA. Đổi cách lưu thì tầng nghiệp vụ phải sửa theo, và test nghiệp vụ cần DB hoặc mock repository. Trong hexagonal, test truyền vào một `OrderRepository` giả viết bằng `HashMap` là đủ.
 
-## 3. Lõi lưu dữ liệu mà không biết DB thế nào?
+Onion và clean architecture đặt tên các vòng khác đi nhưng giữ cùng quy tắc về chiều phụ thuộc.
 
-- Lõi định nghĩa `OrderRepository` bằng ngôn ngữ nghiệp vụ: `save(Order)`, không có annotation JPA.
-- Adapter JPA hiện thực nó, map sang entity.
-- Logic quyết định là hàm thuần ở lõi; phần I/O mỏng ở vỏ.
+Nên chọn layered cho service CRUD vì ít file và không phải map. Hexagonal đáng dùng khi có nhiều quy tắc nghiệp vụ, hoặc phải nối với nhiều hệ thống ngoài.
 
 ## Câu hỏi nối tiếp
 
-- **Chi phí là gì?** Nhiều interface và mapping hơn; với CRUD đơn giản thì không đáng.
-- **Giữ kỷ luật thế nào?** ArchUnit hoặc Spring Modulith chạy trong CI.
-- **Bẫy:** "Hexagonal bắt buộc mỗi thứ một interface." Chỉ cần port ở chỗ có I/O hoặc cần thay thế.
+- **Kafka consumer là adapter vào hay ra?** Vào, vì nó nhận message rồi gọi use case. Kafka producer là adapter ra.
+- **Giữ chiều phụ thuộc thế nào khi đội đông lên?** Viết quy tắc bằng ArchUnit hoặc Spring Modulith và chạy trong CI.
+- **Bẫy:** Tạo interface cho mọi class trong lõi chỉ làm code dài thêm. Port ra chỉ cần ở chỗ có I/O hoặc chỗ thật sự phải thay thế.

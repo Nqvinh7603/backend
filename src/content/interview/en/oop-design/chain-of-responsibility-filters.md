@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Chain of Responsibility**: a request goes through **a chain of handlers**; each one **handles it or passes it to the next**. Adding a step only needs **a new handler**, no change to the others.
+A request goes through a chain of handlers. Each one either handles it and stops, or passes it to the next. To add a step you add a handler and leave the existing ones alone.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. Each handler handles or passes on.
-2. Servlet Filters and Spring Security work exactly this way.
-3. Forgetting `chain.doFilter` silently swallows the request.
+1. Each handler may stop or pass the request on.
+2. Servlet Filters and Spring Security both work this way.
+3. Forget `chain.doFilter` and the request stops with no error.
 
-## 1. How does it run?
+## 1. A rate-limit filter returns 429 and stops the chain
 
-Like collecting signatures: the file goes to the team lead, the manager, the director; each can sign and pass it on, or send it back.
+When an IP goes over its limit, `tryAcquire` returns `false`. The filter sets status 429 and returns, so the controller never runs. An IP within its limit reaches the last line, where `chain.doFilter` calls the next filter.
 
 ```java
 protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
@@ -54,23 +54,24 @@ protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
 }
 ```
 
-## 2. Where does Spring use it?
+Code placed after `chain.doFilter` runs once the rest of the chain has finished, which makes it a good spot to time requests.
 
-- **Servlet Filters**: ordered by `@Order`.
-- **Spring Security**: a `SecurityFilterChain` of many filters in a fixed order.
-- **`HandlerInterceptor`**: `preHandle` returning `false` stops the request.
-- **Business rules**: a `List<DiscountRule>` ordered by `@Order`, each applies or skips.
+## 2. Filter order in Spring Boot and Spring Security
 
-## 3. Common mistakes?
+Spring Boot orders filter beans by `@Order`. Spring Security groups its own filters into a `SecurityFilterChain` with a fixed order, and you insert yours with `addFilterBefore` or `addFilterAfter`. `HandlerInterceptor` follows the same idea: when `preHandle` returns `false`, the request stops.
 
-| Mistake | Result |
+Business code can do this too, for example by injecting a `List<DiscountRule>` sorted by `@Order`.
+
+## 3. Filter misconfigurations and their symptoms
+
+| Mistake | Symptom |
 |---|---|
-| Wrong order (CORS after auth) | preflight gets 401 |
+| CORS placed after auth | preflight gets 401 |
 | Forgetting `chain.doFilter` | controller never runs, often 200 with an empty body |
-| A `@Component` filter also added to Security | runs twice |
+| A `Filter` that is a `@Component` and also added to Security | runs twice; a `OncePerRequestFilter` runs once |
 
 ## Follow-up questions
 
-- **How is it different from Decorator?** A Decorator always calls on and adds behaviour; a Chain may stop.
-- **When does code after `chain.doFilter` run?** After the rest of the chain: the place to time requests or log responses.
-- **Trap:** "An exception in a filter reaches `@ControllerAdvice`." Filters run before `DispatcherServlet`, so it does not.
+- **How is it different from Decorator?** A Decorator normally always calls the object it wraps and adds behaviour. A handler in a chain is allowed to stop.
+- **How do you turn off the duplicate registration?** Declare a `FilterRegistrationBean` for that filter and call `setEnabled(false)`.
+- **Trap:** An exception thrown in a filter doesn't reach `@ControllerAdvice`, because filters sit outside `DispatcherServlet`. To return a JSON error, write the response in the filter itself.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Chain of Responsibility**: request đi qua **một chuỗi handler**, mỗi handler **tự xử lý hoặc chuyển cho handler kế**. Thêm bước chỉ cần **thêm handler**, không sửa handler khác.
+Request đi qua một chuỗi handler. Mỗi handler tự xử lý và dừng, hoặc chuyển cho handler kế tiếp. Muốn thêm một bước thì thêm handler.
 
 ```mermaid
 flowchart TD
@@ -38,13 +38,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Mỗi handler xử lý hoặc chuyển tiếp.
-2. Servlet Filter, Spring Security dùng đúng kiểu này.
-3. Quên `chain.doFilter` là request bị nuốt im lặng.
+1. Mỗi handler được quyền dừng hoặc chuyển tiếp.
+2. Servlet Filter và Spring Security đều dùng cách này.
+3. Quên `chain.doFilter` thì request dừng mà không báo lỗi.
 
-## 1. Chạy ra sao?
+## 1. Filter giới hạn tần suất trả 429 và dừng chuỗi
 
-Giống xin chữ ký: hồ sơ qua tổ trưởng, trưởng phòng, giám đốc; ai cũng có thể ký tiếp hoặc trả về.
+Khi một IP gọi quá hạn mức, `tryAcquire` trả `false`. Filter đặt status 429 rồi `return`, nên controller không chạy. IP còn hạn mức thì đi tới dòng cuối, và `chain.doFilter` gọi filter kế tiếp.
 
 ```java
 protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
@@ -54,23 +54,24 @@ protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
 }
 ```
 
-## 2. Spring dùng nó ở đâu?
+Code đặt sau `chain.doFilter` chạy khi phần còn lại của chuỗi đã xong, hợp để đo thời gian xử lý.
 
-- **Servlet Filter**: thứ tự theo `@Order`.
-- **Spring Security**: một `SecurityFilterChain` gồm nhiều filter thứ tự cố định.
-- **`HandlerInterceptor`**: `preHandle` trả `false` là dừng.
-- **Nghiệp vụ**: `List<DiscountRule>` theo `@Order`, mỗi rule áp hoặc bỏ qua.
+## 2. Thứ tự filter trong Spring Boot và Spring Security
 
-## 3. Những lỗi hay gặp?
+Spring Boot xếp các filter là bean theo `@Order`. Spring Security gom filter của nó vào `SecurityFilterChain` với thứ tự cố định; filter tự viết được chèn vào bằng `addFilterBefore` hoặc `addFilterAfter`. `HandlerInterceptor` cũng theo kiểu này: `preHandle` trả `false` là request dừng.
 
-| Lỗi | Hậu quả |
+Code nghiệp vụ dùng được y như vậy, ví dụ inject một `List<DiscountRule>` đã xếp theo `@Order`.
+
+## 3. Lỗi cấu hình filter và triệu chứng
+
+| Lỗi | Triệu chứng |
 |---|---|
-| Sai thứ tự (CORS sau auth) | preflight bị 401 |
+| CORS đứng sau auth | preflight bị 401 |
 | Quên `chain.doFilter` | controller không chạy, thường trả 200 body rỗng |
-| Filter `@Component` lại thêm vào Security | chạy hai lần |
+| `Filter` vừa là `@Component` vừa thêm vào Security | chạy hai lần; `OncePerRequestFilter` thì chạy một lần |
 
 ## Câu hỏi nối tiếp
 
-- **Khác Decorator ở đâu?** Decorator luôn gọi tiếp và thêm hành vi; Chain được phép dừng.
-- **Code sau `chain.doFilter` chạy khi nào?** Sau khi phần còn lại xong: chỗ để đo thời gian, log response.
-- **Bẫy:** "Ném exception trong filter sẽ tới `@ControllerAdvice`." Filter chạy trước `DispatcherServlet` nên không tới.
+- **Khác Decorator ở đâu?** Decorator thường luôn gọi object bên trong và thêm hành vi. Handler trong chuỗi được phép dừng.
+- **Tắt đăng ký filter trùng thế nào?** Khai báo `FilterRegistrationBean` cho filter đó và gọi `setEnabled(false)`.
+- **Bẫy:** Exception ném trong filter không tới `@ControllerAdvice`, vì filter nằm ngoài `DispatcherServlet`. Muốn trả JSON lỗi thì phải ghi response ngay trong filter.

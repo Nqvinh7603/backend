@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Hexagonal** puts the business logic in the middle and talks to the outside through **ports** (interfaces defined by the core) and **adapters** (implementations at the edge). Unlike layered: **dependencies point inward**.
+Hexagonal puts the business logic in a core, with JPA and REST at the edge as adapters. Layered code depends downward on the DB; here every dependency points to the core.
 
 ```mermaid
 flowchart TD
@@ -41,11 +41,9 @@ flowchart TD
 2. Inbound adapters call the core, outbound adapters serve it.
 3. The domain knows nothing about the DB or framework.
 
-## 1. What are ports and adapters?
+## 1. Following an order through ports and adapters
 
-Like a laptop's USB port: the laptop (the core) defines the port standard; mice and drives (adapters) plug in following it.
-- **Inbound port**: a use case the core offers (`PlaceOrderUseCase`); REST controllers and Kafka consumers call it.
-- **Outbound port**: what the core needs (`OrderRepository`, `PaymentPort`); JPA and HTTP clients implement it.
+`OrderController` receives JSON and calls `PlaceOrderUseCase`. That is an inbound port, something the core lets the outside call. The use case checks the order, works out the total and calls `OrderRepository.save(order)`. `OrderRepository` is an outbound (driven) port, something the core needs the outside to do.
 
 ```text
 adapter.in.web   -> application.port.in   (PlaceOrderUseCase)
@@ -54,24 +52,18 @@ adapter.in.web   -> application.port.in   (PlaceOrderUseCase)
 adapter.out.jpa  -> implements OrderRepository
 ```
 
-## 2. How does layered differ from hexagonal?
+The `OrderRepository` interface lives in the core's package and takes an `Order`, with no JPA annotations. A class in `adapter.out.jpa` implements it and maps `Order` to an entity. That is how the core saves an order without importing JPA.
 
-| Criterion | Layered | Hexagonal, onion, clean |
-|---|---|---|
-| Dependencies | top-down, business → DB | toward the domain |
-| Domain knows the DB? | usually | no |
-| Testing the core | needs a DB or JPA mocks | plain Java fake adapters |
+## 2. Layered depends on the DB, hexagonal depends on the core
 
-Hexagonal, onion and clean are **the same idea**; don't argue about names, talk about the direction of dependencies.
+In layered code the service usually calls a Spring Data repository directly and works with JPA entities. Change how data is stored and the business layer changes too, and business tests need a DB or a mocked repository. In hexagonal, a test only has to pass in a fake `OrderRepository` built on a `HashMap`.
 
-## 3. How does the core store data without knowing the DB?
+Onion and clean architecture name their rings differently but keep the same rule about dependency direction.
 
-- The core defines `OrderRepository` in business terms: `save(Order)`, no JPA annotations.
-- The JPA adapter implements it and maps to entities.
-- Decision logic is pure functions in the core; the I/O shell around it is thin.
+Choose layered for a CRUD service, since it has fewer files and no mapping. Hexagonal pays off when there are many business rules, or many external systems to connect to.
 
 ## Follow-up questions
 
-- **What does it cost?** More interfaces and mapping; not worth it for simple CRUD.
-- **How do you keep the discipline?** ArchUnit or Spring Modulith running in CI.
-- **Trap:** "Hexagonal requires an interface for everything." You only need ports where there is I/O or a need to swap.
+- **Is a Kafka consumer an inbound or outbound adapter?** Inbound, because it receives a message and calls a use case. A Kafka producer is outbound.
+- **How do you keep the dependency direction as the team grows?** Write the rule with ArchUnit or Spring Modulith and run it in CI.
+- **Trap:** Creating an interface for every class in the core only makes the code longer. You need outbound ports only where there is I/O or something that really has to be swapped.

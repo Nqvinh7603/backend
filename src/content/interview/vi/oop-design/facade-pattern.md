@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Facade** là **một cửa vào đơn giản** cho cả cụm class: gọi một method, facade lo phần còn lại. **Adapter đổi interface**, **Facade tạo interface gọn hơn**.
+Facade gom lời gọi tới nhiều class vào một method. Adapter đổi interface có sẵn cho khớp nơi gọi. Facade ôm luật nghiệp vụ sẽ thành god class.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Facade giấu thứ tự gọi nhiều class.
-2. Adapter làm tương thích, Facade làm đơn giản.
+2. Adapter làm khớp interface, Facade làm gọn cách gọi.
 3. Facade chỉ điều phối, không chứa luật.
 
-## 1. Facade trông thế nào?
+## 1. `placeOrder()` gom bốn bước đặt hàng
 
-Giống quầy lễ tân khách sạn: bạn chỉ nói "cho tôi nhận phòng", lễ tân tự lo phòng, thẻ từ, hành lý.
+Controller nhận `POST /checkout` và chỉ gọi `placeOrder`. Giữ hàng, trừ tiền, tạo đơn và đặt giao hàng đều nằm sau lời gọi đó. App mobile hay job nhập đơn cũng gọi lại được method này, không phải chép bốn bước.
 
 ```java
 public OrderId placeOrder(Cart cart, PaymentInfo pay) {
@@ -55,22 +55,18 @@ public OrderId placeOrder(Cart cart, PaymentInfo pay) {
 }
 ```
 
-## 2. Ví dụ thật trong Java?
+Trong thư viện, `JdbcTemplate` là ví dụ dễ thấy: một lời gọi `query(...)` lo việc mở connection, duyệt `ResultSet` và đóng tài nguyên. SLF4J cũng là facade, đứng trước Logback hoặc Log4j2.
 
-- **SLF4J**: code gọi `log.info(...)`, không biết bên dưới là Logback hay Log4j2.
-- **`JdbcTemplate`**: một lời gọi `query(...)` thay cho tự mở connection, duyệt `ResultSet`, đóng tài nguyên.
-- **Application service** thường đóng vai facade cho controller.
+Nếu cổng thanh toán có method `pay(cents)` còn code của bạn cần `charge(Money)`, class đứng giữa để chuyển đổi là Adapter. Xem thêm [Adapter khác Facade, Decorator thế nào](https://steelreed.com/interview/oop-design/adapter-pattern-vs-facade-decorator/).
 
-## 3. Lạm dụng thì thành gì?
+## 2. Luật giảm giá trong facade biến nó thành god class
 
-- **God facade**: một `OrderFacade` vài nghìn dòng, ai sửa cũng đụng nhau.
-- **Luật nghiệp vụ lọt vào facade** (tính giảm giá, chặn khách nợ): khó test, phải mock cả hệ thống.
-- **Facade bọc facade** chỉ để chuyển tiếp lời gọi.
+Thêm vài dòng tính giảm giá vào `placeOrder` rất tiện, rồi tới lượt luật chặn khách nợ. Lúc đó muốn test một mức giảm phải mock cả kho, thanh toán và giao hàng, còn luồng báo giá không dùng lại được luật này.
 
-Sửa: tách facade theo use case, đẩy luật xuống domain. Chi tiết Adapter ở [Adapter khác Facade, Decorator thế nào](https://steelreed.com/interview/oop-design/adapter-pattern-vs-facade-decorator/).
+Đưa luật giảm giá về `Cart` hoặc một class domain riêng, facade chỉ gọi tới. Facade đã quá dài thì tách theo use case, ví dụ `CheckoutFacade` và `RefundFacade`.
 
 ## Câu hỏi nối tiếp
 
-- **Facade có giữ transaction không?** Thường có: `@Transactional` ở method facade để cả use case commit hay rollback cùng nhau.
-- **Facade khác Mediator?** Facade là cửa từ ngoài vào; Mediator điều phối các object nói chuyện với nhau.
-- **Bẫy:** "Có facade thì không được gọi thẳng class bên dưới." Facade chỉ là đường tắt, không phải bức tường.
+- **Đặt `@Transactional` ở facade được không?** Được, cho các bước ghi cùng một DB. Tiền đã trừ qua cổng thanh toán thì không rollback theo, phải gọi hoàn tiền.
+- **Facade khác Mediator?** Facade phục vụ code gọi từ ngoài vào. Mediator điều phối các object cần trao đổi với nhau.
+- **Bẫy:** Facade không cấm gọi thẳng class bên dưới. Ép mọi lời gọi đi qua nó thì facade đầy method chỉ chuyển tiếp.

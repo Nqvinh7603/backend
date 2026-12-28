@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tuỳ độ phức tạp nghiệp vụ.** Tách khỏi entity JPA cho domain sạch nhưng **tốn mapping**; với **service CRUD**, **dùng chung entity có kỷ luật** thực dụng hơn.
+Đáng khi nghiệp vụ phức tạp, vì domain không còn phụ thuộc JPA. Service chủ yếu CRUD thì nên dùng chung entity cho đỡ phải viết mapper.
 
 ```mermaid
 flowchart TD
@@ -40,34 +40,31 @@ flowchart TD
 
 1. Tách thì domain sạch nhưng phải tự map.
 2. Tách là mất dirty checking và lazy loading.
-3. Dùng chung thì đóng gói kỹ.
+3. Dùng chung thì phải đóng gói kỹ.
 
-## 1. Đánh đổi của hai cách?
+## 1. Dirty checking: tiện khi dùng chung, mất khi tách
 
-Giống mặc đồng phục công ty đi chơi: tiện, nhưng mang theo cả quy định của công ty.
+Trong method `@Transactional`, code load một `Order`, gọi `order.markPaid()` rồi kết thúc, không gọi `save`. Hibernate vẫn chạy `UPDATE`, vì nó theo dõi entity và ghi lại phần đã đổi khi commit.
 
-| | Dùng chung entity | Tách riêng |
-|---|---|---|
-| Domain | dính JPA: constructor rỗng, field không `final`, lazy load ẩn | thuần Java, test không cần JPA |
-| Chi phí | thấp | mapper hai chiều cho mỗi aggregate |
-| Mất gì | độ sạch | dirty checking (tự ghi khi entity đổi), lazy loading |
+Khi tách, Hibernate không theo dõi `Order` nữa. Bạn phải load `OrderEntity` rồi chép thay đổi từ `Order` sang. Mỗi aggregate cần một mapper hai chiều, và quan hệ lazy cũng không tự load.
 
-## 2. Chọn theo tiêu chí nào?
+Bù lại, domain không còn những thứ JPA đòi hỏi, như constructor rỗng và field không `final`. Test nghiệp vụ chỉ cần `new Order(...)`.
 
-- **CRUD, quy tắc đơn giản**: dùng chung entity JPA.
-- **Domain phức tạp, nhiều quy tắc, đội lớn**: tách, có thể tách dần aggregate phức tạp nhất trước.
-- **Không dùng JPA** (jOOQ, JDBC): domain thuần là tự nhiên.
+## 2. Service CRUD dùng chung, domain nhiều quy tắc thì tách
 
-## 3. Dùng chung mà vẫn gọn thế nào?
+Mặc định nên dùng chung, vì service ít quy tắc thì mapper gần như không bảo vệ được gì. Khi quy tắc nhiều lên và ràng buộc của JPA làm khó thiết kế, hãy tách aggregate phức tạp nhất trước.
 
-- Không setter công khai; method nghiệp vụ như `order.addItem(...)` giữ quy tắc.
-- Constructor rỗng để `protected` cho JPA; value object dùng `@Embeddable`.
-- Không trả entity ra API, dùng DTO.
+Dự án dùng jOOQ hay JDBC vốn phải tự map, nên để domain thuần từ đầu.
 
-**Spring Data JDBC** là phương án ở giữa: hướng aggregate, không lazy loading.
+## 3. Đóng gói entity JPA khi dùng chung
+
+- Bỏ setter công khai, thay bằng method nghiệp vụ như `order.addItem(...)`.
+- Để constructor rỗng ở mức `protected`, chỉ dành cho JPA.
+- Dùng `@Embeddable` cho value object như `Money`.
+- API trả DTO, không trả entity.
 
 ## Câu hỏi nối tiếp
 
-- **Bug hay gặp khi dùng chung?** `LazyInitializationException`, hoặc sửa entity để hiển thị rồi bị tự ghi xuống DB.
-- **Tách thì cập nhật thế nào?** Load entity, map thay đổi vào nó, không tạo entity mới.
-- **Bẫy:** "Clean architecture bắt buộc tách entity JPA." Đó là một lựa chọn, không phải luật.
+- **Bug hay gặp khi dùng chung?** `LazyInitializationException` khi đọc quan hệ lazy sau lúc session đóng, hoặc sửa entity để hiển thị rồi bị ghi xuống DB.
+- **Có phương án ở giữa không?** Có, Spring Data JDBC: làm việc theo aggregate, không lazy loading, không dirty checking.
+- **Bẫy:** Tách mọi entity chỉ vì clean architecture thì service CRUD phải bảo trì hai bộ class gần giống nhau.

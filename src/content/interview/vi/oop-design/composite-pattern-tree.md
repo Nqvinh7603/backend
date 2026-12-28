@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Composite** cho phép đối xử **một phần tử lẻ và một nhóm như nhau**: cả hai cài **cùng interface**, nhóm thì gọi lại từng con. Hợp với mọi thứ dạng **cây**.
+Composite cho phần tử lẻ và nhóm cài cùng một interface. Nhóm gọi lại từng phần tử con, nên code bên ngoài gọi cả cây như gọi một object.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,11 @@ flowchart TD
 
 1. Lá và nhóm cài cùng một interface.
 2. Người gọi không cần `instanceof`.
-3. Coi chừng cây quá sâu và vòng lặp.
+3. Phải chặn vòng lặp và cây quá sâu.
 
-## 1. Code trông thế nào?
+## 1. Áp hai luật giảm giá cho đơn 100.000 đồng
 
-Giống thùng hàng: hỏi giá một thùng thì thùng cộng giá từng món, món lại có thể là thùng nhỏ hơn.
+Đơn 100.000 đồng đi qua một `RuleGroup` gồm giảm 10% rồi giảm 20%. Luật đầu trả 90.000, luật sau nhận 90.000 và trả 72.000. Code tính tiền chỉ gọi `apply` một lần, không cần biết đó là một luật hay cả nhóm.
 
 ```java
 sealed interface PriceRule permits Discount, RuleGroup { Money apply(Money p); }
@@ -53,20 +53,20 @@ record RuleGroup(List<PriceRule> rules) implements PriceRule {  // nhóm
     public Money apply(Money p) { for (var r : rules) p = r.apply(p); return p; } }
 ```
 
-## 2. Gặp ở đâu trong backend?
+`RuleGroup` cũng là `PriceRule`, nên một nhóm có thể chứa nhóm khác.
 
-- **Danh mục, menu**: đếm sản phẩm, vẽ cây.
-- **Nhóm quyền**: quyền của nhóm = quyền riêng + quyền các nhóm con.
-- **Luật giá, luật validate**: ghép luật nhỏ thành luật lớn.
-- **Spring**: `CompositeCacheManager` gom nhiều cache manager thành một.
+## 2. Danh mục, nhóm quyền và `CompositeCacheManager`
 
-## 3. Bẫy đệ quy là gì?
+Cây danh mục dùng cách này để đếm hàng: mỗi danh mục cộng số sản phẩm của các danh mục con. Quyền của một nhóm cũng gồm quyền riêng và quyền của các nhóm bên trong. Spring có `CompositeCacheManager`, gom nhiều cache manager và hỏi lần lượt từng cái.
 
-- **Vòng lặp**: nhóm `ADMIN` chứa `EDITOR`, `EDITOR` lại chứa `ADMIN` → đệ quy vô hạn, `StackOverflowError`. Chặn khi thêm con, hoặc giữ tập `visited` khi duyệt.
-- **Quá sâu**: cây do người dùng tạo có thể rất sâu; giới hạn độ sâu hoặc duyệt bằng vòng lặp với `Deque`.
+## 3. Nhóm chứa vòng gây `StackOverflowError`
+
+Cấu hình nhầm khiến `ADMIN` chứa `EDITOR` và `EDITOR` lại chứa `ADMIN`. Gọi `admin.permissions()` thì hai nhóm gọi nhau mãi cho tới khi tràn stack. Nên kiểm tra vòng lúc thêm nhóm con, và khi duyệt giữ một tập `visited` để bỏ qua nhóm đã gặp.
+
+Cây không có vòng vẫn tràn stack được nếu quá sâu. Với cây do người dùng tạo, hãy giới hạn độ sâu hoặc duyệt bằng vòng lặp và `Deque`.
 
 ## Câu hỏi nối tiếp
 
-- **Cây nằm trong DB thì sao?** Đừng lazy load từng tầng (N+1); tải cả cây một lần bằng `WITH RECURSIVE` rồi dựng trong bộ nhớ.
-- **`add()` đặt ở đâu?** Chỉ ở nhóm, để lá không có method vô nghĩa.
-- **Bẫy:** "Composite là dùng lại code bằng kế thừa." Nó là composition: nhóm giữ tham chiếu tới con.
+- **Cây nằm trong DB thì đọc thế nào?** Lấy cả cây bằng một câu `WITH RECURSIVE` rồi dựng trong bộ nhớ. Lazy load từng tầng sẽ gây N+1.
+- **Method `add()` đặt ở đâu?** Đặt ở nhóm. Đưa lên interface chung thì lá phải cài một method mà nó không dùng.
+- **Bẫy:** Lá và nhóm chung kiểu nên dễ nhầm Composite với kế thừa. Nhóm giữ danh sách con và gọi chúng, đó là composition.
