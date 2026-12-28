@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**DIP là nguyên tắc**: code **phụ thuộc interface do phía nghiệp vụ sở hữu**. **DI là kỹ thuật**: object **nhận dependency từ ngoài** thay vì tự `new`.
+Theo DIP, nghiệp vụ phụ thuộc interface do chính nó sở hữu, hạ tầng implement interface đó. Với DI, object nhận dependency từ ngoài, không tự `new`.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Tiêm lớp cụ thể là có DI mà không có DIP.
 3. Không cần interface cho mọi bean.
 
-## 1. "Đảo" ở chỗ nào?
+## 1. DIP đặt interface `OrderRepository` ở phía nghiệp vụ
 
-Giống ổ cắm điện: nhà quy định chuẩn ổ cắm, nhà sản xuất thiết bị làm phích theo chuẩn đó, chứ nhà không đi đổi ổ theo từng thiết bị.
+Xem phần `import` của `PlaceOrderService`: nếu có class từ package JPA thì nghiệp vụ đang phụ thuộc hạ tầng. DIP đổi chiều đó bằng một interface nằm trong domain:
 
 ```java
 public interface OrderRepository { void save(Order o); }          // ở domain
@@ -52,26 +52,22 @@ class PlaceOrderService {
 class JpaOrderRepository implements OrderRepository { ... }       // hạ tầng theo domain
 ```
 
-Nếu `OrderRepository` nằm cạnh code JPA thì nghiệp vụ vẫn phụ thuộc hạ tầng.
+Giờ `JpaOrderRepository` phải theo interface của domain. Vị trí của interface là điểm quyết định: đặt nó cạnh code JPA thì nghiệp vụ vẫn import từ hạ tầng như cũ.
 
-## 2. DIP, DI, IoC container khác nhau thế nào?
+## 2. Constructor injection là DI, chưa chắc có DIP
 
-| Khái niệm | Là gì | Ví dụ |
-|---|---|---|
-| DIP | nguyên tắc: ai sở hữu interface | interface ở domain |
-| DI | kỹ thuật: nhận dependency từ ngoài | constructor injection |
-| IoC container | công cụ tự làm DI | Spring |
+`OrderService` nhận `MySqlOrderDao` qua constructor thì đã có DI, vì nó không tự `new`. DIP thì chưa, vì nó vẫn biết đích danh một class MySQL.
 
-Dùng **constructor injection**, field `final`: dependency rõ, test không cần Spring.
+Spring là IoC container, tức công cụ tạo object và tiêm giúp bạn. Không có Spring thì gọi `new PlaceOrderService(repo)` cũng là DI. Nên dùng constructor injection với field `final`: nhìn constructor là biết class cần gì, và test không phải khởi động Spring.
 
-## 3. Có cần interface cho mọi bean không?
+## 3. Bean gọi ra hệ ngoài mới cần interface riêng
 
-Không. Spring Boot mặc định dùng **CGLIB proxy** cho class thường, Mockito mock được class.
-- **Nên có**: cửa ra hệ thống ngoài (DB, thanh toán, mail), nhiều implementation thật.
-- **Không cần**: `OrderService` + `OrderServiceImpl` một-một chỉ thêm file.
+Cặp `OrderService` và `OrderServiceImpl` một-một chỉ thêm file. Spring Boot mặc định tạo CGLIB proxy cho class thường, Mockito cũng mock được class, nên hai lý do kỹ thuật ngày trước không còn.
+
+Interface có ích khi code gọi ra DB, cổng thanh toán, mail, hoặc khi có nhiều implementation thật.
 
 ## Câu hỏi nối tiếp
 
 - **DIP liên quan gì hexagonal architecture?** Là nền của nó: phụ thuộc luôn hướng vào domain.
 - **Vì sao trước kia ai cũng tạo interface?** JDK proxy cần interface; nay CGLIB thay thế được.
-- **Bẫy:** "Dùng `@Autowired` là đã áp dụng DIP." Đó chỉ là DI; DIP phụ thuộc vào ai sở hữu interface.
+- **Bẫy:** Thấy `@Autowired` rồi kết luận code đã theo DIP. Annotation đó chỉ làm DI, còn DIP phải xem interface thuộc về ai.

@@ -8,7 +8,7 @@ tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]
 quiz:
-  question: "The Billing context needs product data from the Catalog context. Which integration does the page recommend?"
+  question: "The Billing context needs product data from the Catalog context. Which integration should you choose?"
   options:
     - "Billing reads the `product` table in Catalog's database directly"
     - "Call Catalog's API or consume its events, translated by an anti-corruption layer"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **bounded context** is an area where **one model and its words mean the same thing**. Contexts talk through **APIs or events** with a **translation layer (ACL)**, **never shared DB tables or entities**.
+A bounded context is an area where each word and model has one meaning. Contexts talk through APIs or events with a translation layer, never through shared DB tables.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Talk through APIs or events, not a shared DB.
 3. A bounded context is not necessarily one service.
 
-## 1. Why does the same word mean different things?
+## 1. Catalog's `Product` differs from Billing's `Product`
 
-Like "guest" in a hotel: reception needs a name and ID, the kitchen needs dietary needs, accounting needs an invoice. Forcing all of it into one 15-field `Product` class means every team meets whenever one field changes.
+The Catalog team turns `imageUrl` into a list of images, and Billing's build breaks, although Billing only needs price and tax. The cause is one 15-field `Product` class shared by both sides.
 
-## 2. Synchronous or asynchronous integration?
+With bounded contexts each side has its own `Product`: Catalog keeps descriptions and images, Inventory keeps stock per warehouse, Billing keeps price and tax. The product id links them.
 
-| Style | How it works | Trade-off |
-|---|---|---|
-| Synchronous (REST) | A calls B's API, translates the DTO through an ACL | simple; if B is down, A suffers |
-| Asynchronous (events) | B publishes `ProductUpdated`, A keeps the copy it needs | loose, resilient; data lags a little |
+## 2. Choosing REST or integration events between contexts
 
-Publish events in the same transaction as the data change with an **outbox**.
+Calling Catalog over REST is simple and reads the latest data, but Billing suffers when Catalog is down. If Catalog publishes `ProductUpdated` and Billing stores a copy of what it needs, Billing keeps running while Catalog is down, with slightly stale data. If you can accept that delay, choose events.
 
-## 3. What should you avoid?
+Both ways need an anti-corruption layer (ACL) on Billing's side to translate incoming data into Billing's model. The publisher uses an outbox: it writes the event in the same transaction as the data change, so no event is lost.
 
-- **Reading another context's DB tables directly**: the table becomes a hidden API nobody dares change.
-- **A shared entity library** across services.
-- **Events carrying whole internal entities**: send only what the other side needs.
+## 3. Shared tables or entity libraries tie two contexts together
+
+Once Billing runs `SELECT` on the `product` table, Catalog can no longer rename a column, because it doesn't know who is reading it. A shared entity library does the same: change one field and every service has to upgrade.
+
+Events should also carry only the fields the receiver needs, never a whole internal entity.
 
 ## Follow-up questions
 
 - **Domain event vs integration event?** A domain event is used inside a context; an integration event is a public contract between contexts.
 - **How do you find boundaries?** Where words change meaning, how teams are split, an event storming session with the business.
-- **Trap:** "One bounded context = one microservice." It is a model boundary; it may be just a module in a monolith.
+- **Trap:** Treating every bounded context as a microservice leads to splitting services too early. It is a model boundary and may be just a module in a monolith.

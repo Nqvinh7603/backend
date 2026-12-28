@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Nuốt exception** (`catch (Exception e) {}`) biến lỗi thành **dữ liệu sai âm thầm**. Lỗi nghiệp vụ nên là **unchecked exception có tên rõ**, xử lý một chỗ ở **`@RestControllerAdvice`**.
+Nuốt exception làm lỗi biến mất, còn dữ liệu sai thì ở lại. Lỗi nghiệp vụ nên là unchecked exception có tên rõ, xử lý một chỗ ở `@RestControllerAdvice`.
 
 ```mermaid
 flowchart TD
@@ -39,14 +39,15 @@ flowchart TD
 2. Lỗi nghiệp vụ là unchecked, có `code`.
 3. Checked exception mặc định không rollback transaction.
 
-## 1. Vì sao không được nuốt exception?
+## 1. `catch (Exception e) {}` xoá luôn dấu vết của lỗi
 
-Giống tắt đèn báo cháy cho đỡ ồn: hết kêu nhưng nhà vẫn cháy. Hệ thống chạy tiếp ở trạng thái hỏng và không để lại log.
+Khách đặt hàng xong không nhận được email. API trả 200, log không có gì. Lệnh gửi mail nằm trong một khối catch rỗng, nên không ai biết nó hỏng từ hôm nào. Nếu bước bị nuốt là trừ kho, hệ thống còn chạy tiếp trên số liệu sai.
 
-## 2. Vì sao lỗi nghiệp vụ nên là unchecked?
+## 2. Checked exception không làm `@Transactional` rollback
 
-- **Checked** bắt mọi tầng khai báo `throws`, khó dùng trong lambda, nên hay bị nuốt cho xong.
-- **`@Transactional`** mặc định chỉ rollback với unchecked và `Error`; checked thì **vẫn commit**.
+Mặc định Spring chỉ rollback với `RuntimeException` và `Error`. Method ghi DB rồi ném checked exception thì phần đã ghi vẫn commit, trừ khi khai `rollbackFor`. Checked còn bắt các tầng khai `throws` và khó dùng trong lambda, nên hay bị catch cho xong.
+
+Vì vậy lỗi nghiệp vụ nên kế thừa một class unchecked chung:
 
 ```java
 public abstract class BusinessException extends RuntimeException {
@@ -57,17 +58,18 @@ public abstract class BusinessException extends RuntimeException {
 
 Handler chung đổi `code` thành HTTP status và `ProblemDetail` (định dạng lỗi chuẩn RFC 9457). Chi tiết ở câu [Xử lý lỗi bằng @RestControllerAdvice](https://steelreed.com/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
-## 3. Khi nào mới bắt exception?
+## 3. Chỉ catch exception khi xử lý được
 
-Chỉ khi **làm được gì đó**:
-- thử lại hoặc dùng phương án dự phòng;
+Những trường hợp nên catch:
+
+- thử lại được, hoặc có phương án dự phòng;
 - dịch sang lỗi domain ở adapter, giữ `cause`: `new XxxException(msg, e)`;
 - thêm ngữ cảnh rồi ném lại.
 
-Còn lại để nó lan lên handler chung và log ở đó, một lần.
+Còn lại cứ để exception lên tới handler chung và log một lần ở đó. Tầng nào cũng log thì một lỗi hiện ra nhiều lần, rất khó đếm.
 
 ## Câu hỏi nối tiếp
 
 - **"Không tìm thấy" có nên là exception?** Thường không; dùng `Optional` hoặc kết quả có kiểu.
 - **Message lỗi tốt có gì?** Hỏng cái gì, với dữ liệu nào; không lộ SQL hay stack trace cho client.
-- **Bẫy:** "`@Transactional` rollback với mọi exception." Checked exception mặc định vẫn commit.
+- **Bẫy:** Catch rồi ném exception mới mà quên truyền `e` làm `cause`. Log chỉ còn chỗ ném lại, mất stack trace của lỗi gốc.

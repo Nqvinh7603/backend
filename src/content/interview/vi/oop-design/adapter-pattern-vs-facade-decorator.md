@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Adapter** đổi interface của SDK bên ngoài sang **interface code mình cần**. **Facade** làm gọn nhiều class, **Decorator** giữ interface và **thêm hành vi**.
+Adapter đổi interface của SDK ngoài sang interface code mình cần. Facade giấu nhiều class sau một interface gọn. Decorator giữ nguyên interface, thêm hành vi.
 
 ```mermaid
 flowchart TD
@@ -38,20 +38,11 @@ flowchart TD
 
 1. Adapter đổi interface, Decorator thêm hành vi.
 2. Kiểu dữ liệu của vendor không lọt ra ngoài adapter.
-3. Thanh toán timeout là UNKNOWN, không phải thất bại.
+3. Thanh toán timeout là UNKNOWN, chưa kết luận thất bại.
 
-## 1. Bốn thứ khác nhau thế nào?
+## 1. Adapter dịch kết quả và exception của SDK Stripe
 
-Adapter giống **cục chuyển đổi ổ cắm**: phích cắm vẫn thế, chỉ đổi cho vừa ổ.
-
-| Pattern | Interface vào/ra | Mục đích |
-|---|---|---|
-| Adapter | khác nhau | làm cho tương thích |
-| Facade | mới, gọn hơn | giấu nhiều class phức tạp |
-| Decorator | giống nhau | thêm retry, log, cache |
-| ACL (anti-corruption layer) | dịch cả mô hình | chặn khái niệm hệ ngoài lọt vào |
-
-## 2. Bọc SDK nhà cung cấp thế nào?
+Thẻ của khách bị từ chối, SDK ném `CardException`. Code đặt hàng chỉ cần một `ChargeResult` báo bị từ chối, nên adapter dịch ở giữa:
 
 ```java
 class StripeGatewayAdapter implements PaymentGateway {   // interface của mình
@@ -63,17 +54,22 @@ class StripeGatewayAdapter implements PaymentGateway {   // interface của mìn
 }
 ```
 
-Đổi vendor hay nâng SDK chỉ sửa một class này.
+`PaymentGateway` là interface của bạn. Đổi nhà cung cấp hay nâng SDK thì chỉ sửa class này.
 
-## 3. Timeout thì adapter trả gì?
+## 2. Facade, Decorator và anti-corruption layer khác Adapter ở đâu
 
-Không trả "thất bại", vì tiền có thể đã bị trừ.
-- Trả **UNKNOWN**, rồi đối soát: hỏi lại trạng thái giao dịch hoặc chờ webhook.
-- Thử lại thì dùng **cùng idempotency key** (mã chống làm hai lần).
-- Timeout và circuit breaker đặt ở **decorator** bọc quanh adapter.
+Adapter đổi interface có sẵn sang dạng bên gọi cần. Facade đưa ra một interface mới, gọn hơn, che nhiều class phía sau. Decorator giữ nguyên interface, nên thêm retry, log hay cache mà bên gọi không phải sửa.
+
+Anti-corruption layer (ACL) rộng hơn: nó dịch cả mô hình để khái niệm của hệ ngoài không lọt vào domain. Nếu chỉ lệch tên method và kiểu dữ liệu, một adapter là đủ.
+
+## 3. Timeout thanh toán trả UNKNOWN rồi đối soát
+
+Kết nối đứt giữa chừng thì không ai biết cổng đã trừ tiền hay chưa. Báo thất bại lúc này, khách trả lại và có thể mất tiền hai lần.
+
+Adapter trả UNKNOWN, sau đó hệ thống hỏi lại trạng thái giao dịch hoặc chờ webhook. Nếu gửi lại thì dùng đúng idempotency key cũ để cổng nhận ra cùng một giao dịch. Retry và circuit breaker nên đặt ở decorator bọc quanh adapter.
 
 ## Câu hỏi nối tiếp
 
 - **Ví dụ trong JDK?** `InputStreamReader` là adapter (byte sang char), `BufferedInputStream` là decorator.
 - **Object adapter hay class adapter?** Gần như luôn object adapter: giữ SDK làm field thay vì `extends`.
-- **Bẫy:** "Timeout nghĩa là giao dịch thất bại." Với thanh toán, timeout là chưa biết kết quả.
+- **Bẫy:** Để `CardException` lọt lên tầng nghiệp vụ thì có adapter cũng như không: đổi vendor là phải sửa mọi chỗ đang catch nó.

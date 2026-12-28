@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Interface** là **hợp đồng**, implement được nhiều cái. **Abstract class** là **lớp cha làm dở**, có state và constructor nhưng chỉ kế thừa được một. Mặc định chọn **interface**.
+Interface nói class làm được gì. Abstract class là lớp cha chưa hoàn chỉnh, có field và constructor dùng chung. Chưa rõ thì chọn interface.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,15 @@ flowchart TD
 2. Abstract class: có state, constructor, chỉ extends một.
 3. Trùng default method thì override, chọn bằng `A.super.hi()`.
 
-## 1. Hai thứ khác nhau ở đâu?
+## 1. Abstract class giữ `id` và `createdAt` chung cho các entity
 
-Giống bằng lái và họ hàng: một người có **nhiều bằng** (interface) nhưng chỉ có **một bố** (abstract class).
+`Order`, `User`, `Invoice` đều khai lại hai field này. Gom chúng vào `AbstractAuditableEntity` rồi cho ba class kế thừa thì chỉ còn một chỗ phải sửa. Interface không làm được việc đó: field khai trong interface luôn là `static final`, nên `createdAt` sẽ thành một hằng số chung thay vì mỗi đơn một giá trị.
 
-| Tiêu chí | Interface | Abstract class |
-|---|---|---|
-| Kế thừa | nhiều | một |
-| State | chỉ hằng `static final` | field bất kỳ |
-| Constructor | không | có, gọi qua `super(...)` |
+Abstract class còn có constructor để lớp con gọi qua `super(...)`. Đổi lại, lớp con không extends được class nào khác nữa.
 
-## 2. Hai interface cùng default method thì sao?
+## 2. Hai interface trùng default method thì không compile
 
-Lỗi compile cho tới khi class tự override và chọn:
+Java không chọn theo thứ tự sau chữ `implements`. Compiler báo lỗi cho tới khi class tự override và nói rõ muốn dùng bản nào:
 
 ```java
 interface A { default String hi() { return "A"; } }
@@ -62,14 +58,14 @@ class C implements A, B {
 }
 ```
 
-## 3. Trong Spring dùng thế nào?
+## 3. Tầng service khai interface trước, thêm abstract class sau
 
-- **Interface**: để mock trong test, tạo proxy, thay implementation.
-- **Abstract class**: lớp cơ sở chung như `AbstractAuditableEntity` chứa `id`, `createdAt`.
-- **Kết hợp**: interface làm hợp đồng, `AbstractXxx` làm phần dùng chung (như `AbstractList`).
+Code đặt hàng gọi `PaymentGateway` là một interface. Trong test, bạn thay nó bằng bản giả vài dòng; sau này thêm nhà cung cấp thứ hai cũng không phải sửa code đặt hàng.
+
+Khi các implementation bắt đầu lặp code của nhau, hãy thêm một abstract class ở giữa. JDK cũng tổ chức như vậy: `List` là interface, `AbstractList` viết sẵn phần chung cho ai muốn tự làm một list riêng.
 
 ## Câu hỏi nối tiếp
 
-- **Abstract class bắt buộc có method abstract không?** Không; có thể chỉ để cấm `new` trực tiếp.
-- **`default` method để làm gì?** Thêm method vào interface cũ mà không phá các class đang implement.
-- **Bẫy:** "Từ Java 8 interface giống hệt abstract class." Interface vẫn không có state instance hay constructor.
+- **Abstract class bắt buộc có method abstract không?** Không. Có khi người ta đánh dấu `abstract` chỉ để cấm `new` trực tiếp.
+- **`default` method để làm gì?** Thêm method vào interface cũ mà các class đang implement nó vẫn compile được.
+- **Bẫy:** Từ Java 8 interface có thân method nên nhiều người bảo nó giống hệt abstract class. Nó vẫn không giữ được state của từng object và không có constructor.

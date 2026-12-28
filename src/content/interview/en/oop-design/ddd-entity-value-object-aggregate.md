@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **entity** is equal by **id**; a **value object** is equal when **all its values are equal** and should be immutable. An **aggregate** is a cluster of objects with **a single entry point**, the root.
+Entities are equal when their ids match; value objects are equal when all their values match. An aggregate is a cluster of objects you change only through one object, the root.
 
 ```mermaid
 flowchart TD
@@ -40,17 +40,13 @@ flowchart TD
 2. Every change goes through the aggregate root.
 3. One transaction changes one aggregate.
 
-## 1. How do the three differ?
+## 1. `Order` compares by id, `Money` by value
 
-Like people and money: two people with the same name are still two people (entity, they have IDs); two 100k notes are interchangeable (value object).
+Order 1001 with a new delivery address is still order 1001, so `Order` is an entity. Two `Money` objects of 100,000 VND are interchangeable, so `Money` is a value object. Value objects should be immutable: for a different amount, create a new object.
 
-| Concept | Equal when | Example |
-|---|---|---|
-| Entity | same id | `Order`, `Customer` |
-| Value object | all values equal, immutable | `Money`, `Address` |
-| Aggregate | a cluster, changed via the root | `Order` + its `OrderLine`s |
+An `Order` and its `OrderLine`s form one aggregate, with `Order` as the root.
 
-## 2. How does the root protect the rules?
+## 2. `addLine` on the root protects the order's rules
 
 ```java
 public void addLine(ProductId p, int qty, Money price) {     // in Order (root)
@@ -60,16 +56,16 @@ public void addLine(ProductId p, int qty, Money price) {     // in Order (root)
 }
 ```
 
-Nobody changes `lines` from outside, so the rules always hold.
+An order that is already placed, or already has 100 lines, accepts no more. For this to hold, `Order` must not hand out `lines` as a modifiable list. A single `order.getLines().add(...)` somewhere skips both checks.
 
-## 3. How do you draw aggregate boundaries?
+## 3. Draw the aggregate around rules that must hold immediately
 
-- **Around rules that must hold immediately** (total = sum of lines), not along foreign keys.
-- **Keep aggregates small**: `Customer` does not contain every `Order`, or you get lock contention and slow loads.
-- **Refer to other aggregates by id**; after placing an order, publish an event so `Inventory` reduces stock in its own transaction.
+The total must equal the sum of the lines at the moment of saving, so `Order` and `OrderLine` stay together. `Customer` has no such rule with all its past orders. Including them only slows loading and makes two orders from one customer compete for a lock, so `Order` keeps just a `customerId`.
+
+Stock is a separate aggregate too. After the order is placed, `Order` publishes an event and `Inventory` reduces stock in another transaction. In return, stock updates slightly late and you need a step for when items have run out.
 
 ## Follow-up questions
 
 - **How does it map to JPA?** Value objects use `@Embeddable`; only aggregate roots get repositories.
 - **Two users editing one aggregate?** Optimistic locking with `@Version` on the root.
-- **Trap:** "An aggregate = a parent table and its child tables from the ERD." Boundaries come from business rules, not foreign keys.
+- **Trap:** Reading the ERD and grouping a parent table with all its child tables as one aggregate. A foreign key says data is related, not that it must be correct at the same moment.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Clean code** là code **người khác đọc hiểu và sửa an toàn, nhanh**. Cốt lõi: **tên rõ ý định**, **hàm làm một việc**, **thoát sớm**, **comment nói vì sao**.
+Clean code là code người khác đọc hiểu nhanh và sửa an toàn. Tên nói rõ ý định, hàm làm một việc và thoát sớm, comment giải thích vì sao.
 
 ```mermaid
 flowchart TD
@@ -40,16 +40,15 @@ flowchart TD
 2. Một hàm là command hoặc query.
 3. Comment giải thích vì sao, không lặp code.
 
-## 1. Đặt tên thế nào?
+## 1. Tên biến theo nghiệp vụ, kèm đơn vị
 
-Tên tốt giống nhãn hộp đồ khi chuyển nhà: đọc nhãn là biết bên trong, không cần mở.
-- `overdueInvoices` thay vì `list2`; ghi đơn vị: `timeoutMs`, `amountVnd`.
-- Boolean đọc như câu hỏi: `isActive`, `canRefund`; tránh `flag`, `isNotDisabled`.
-- Method là động từ (`calculateTax`), class là danh từ cụ thể (tránh `Manager`, `Helper`).
+`if (list2.size() > t)` bắt người sửa bug lần ngược lên tìm xem `list2` chứa gì. Đổi thành `overdueInvoices.size() > maxOverdue` thì đọc tới đâu hiểu tới đó. Con số có đơn vị thì ghi luôn vào tên: `timeoutMs`, `amountVnd`.
 
-## 2. Guard clause là gì?
+Biến boolean nên đọc như câu hỏi, ví dụ `isActive`, `canRefund`; tránh `flag` và dạng phủ định kép `isNotDisabled`. Method dùng động từ (`calculateTax`). Class dùng danh từ cụ thể, tránh `Manager`, `Helper`.
 
-Kiểm tra trường hợp đặc biệt **ở đầu hàm** rồi thoát sớm, luồng chính không bị lồng.
+## 2. Guard clause thay cho `if` lồng nhau
+
+Hàm hoàn tiền này loại đơn chưa trả tiền và đơn đã hoàn ngay ở đầu:
 
 ```java
 Money refund(Order o) {
@@ -59,14 +58,16 @@ Money refund(Order o) {
 }
 ```
 
-## 3. Command và query là gì?
+Tới dòng cuối, người đọc chỉ còn phải nghĩ về phép tính. Nếu lồng `if`, họ phải nhớ cả hai điều kiện tới hết hàm.
 
-Một hàm **hoặc đổi dữ liệu** (command), **hoặc trả lời câu hỏi** (query), không cả hai.
-- `boolean saveAndCheckValid(u)` trộn cả hai: tách thành `validate(u)` và `save(u)`.
-- Ngoại lệ hợp lý: `Queue.poll()`, `incrementAndGet()`, vì tách ra sẽ bị race condition giữa các thread.
+## 3. Tách command khỏi query
+
+`boolean saveAndCheckValid(u)` vừa ghi DB vừa trả kết quả kiểm tra. Ai gọi nó chỉ để hỏi user có hợp lệ không thì cũng ghi luôn dữ liệu. Tách ra `validate(u)` để hỏi (query) và `save(u)` để ghi (command) là hết nhầm.
+
+Có ngoại lệ hợp lý: `Queue.poll()` hay `incrementAndGet()` vừa đổi vừa trả giá trị, vì tách làm hai lời gọi thì thread khác có thể chen vào giữa.
 
 ## Câu hỏi nối tiếp
 
 - **Khi nào viết comment?** Khi lý do không hiển nhiên ("ngân hàng yêu cầu làm tròn xuống"); trước đó thử đổi tên hay tách hàm.
 - **Phần cơ học thì sao?** Để formatter và linter (Spotless, Checkstyle) lo, review tập trung vào thiết kế.
-- **Bẫy:** "Hàm càng ngắn càng tốt." Chia quá vụn bắt người đọc nhảy qua nhiều hàm nông.
+- **Bẫy:** Chia hàm càng ngắn càng tốt dễ thành quá tay: người đọc phải nhảy qua cả chục hàm hai dòng mới ghép lại được một luồng.

@@ -8,7 +8,7 @@ tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]
 quiz:
-  question: "Context Billing cần thông tin sản phẩm từ context Catalog. Cách tích hợp nào page khuyên?"
+  question: "Context Billing cần thông tin sản phẩm từ context Catalog. Nên tích hợp theo cách nào?"
   options:
     - "Billing đọc thẳng bảng `product` trong DB của Catalog"
     - "Gọi API hoặc nghe event của Catalog, dịch qua anti-corruption layer"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Bounded context** là vùng mà **từ ngữ và mô hình có một nghĩa duy nhất**. Các context nói chuyện qua **API hoặc event**, **không chung bảng DB**.
+Bounded context là vùng mà mỗi từ và mô hình chỉ có một nghĩa. Các context nói chuyện qua API hoặc event, có lớp dịch ở giữa.
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,26 @@ flowchart TD
 2. Giao tiếp qua API hoặc event, không chung DB.
 3. Bounded context chưa chắc là một service.
 
-## 1. Vì sao cùng một từ lại khác nghĩa?
+## 1. `Product` của Catalog khác `Product` của Billing
 
-Giống từ "khách" ở khách sạn: lễ tân cần tên và giấy tờ, nhà bếp cần món ăn kiêng, kế toán cần hoá đơn. Ép mọi thứ vào một class `Product` 15 field thì đổi một field là mọi đội phải họp.
+Đội Catalog đổi field `imageUrl` thành danh sách ảnh, Billing build lỗi theo, dù nó chỉ cần giá và thuế. Nguyên nhân là hai bên dùng chung một class `Product` 15 field.
 
-## 2. Tích hợp đồng bộ hay bất đồng bộ?
+Chia theo bounded context thì mỗi bên có `Product` riêng: Catalog giữ mô tả và ảnh, Inventory giữ tồn theo kho, Billing giữ giá và thuế. Ba bên nối với nhau bằng product id.
 
-| Cách | Hoạt động | Đánh đổi |
-|---|---|---|
-| Đồng bộ (REST) | A gọi API của B, dịch DTO qua ACL | đơn giản; B chết thì A ảnh hưởng |
-| Bất đồng bộ (event) | B phát `ProductUpdated`, A lưu bản sao cần dùng | lỏng, chịu lỗi tốt; dữ liệu trễ một chút |
+## 2. Chọn REST hay integration event giữa hai context
 
-Phát event cùng transaction với thay đổi dữ liệu bằng **outbox**.
+Gọi REST thì đơn giản và đọc được bản mới, nhưng Catalog dừng là Billing bị ảnh hưởng. Nếu Catalog phát `ProductUpdated` và Billing lưu bản sao, Billing vẫn chạy khi Catalog dừng. Dữ liệu trễ một chút; chấp nhận được thì nên chọn event.
 
-## 3. Những gì không nên làm?
+Cách nào cũng cần anti-corruption layer (ACL) dịch dữ liệu sang mô hình của Billing. Bên phát dùng outbox, ghi event cùng transaction với dữ liệu để không mất event.
 
-- **Đọc thẳng bảng DB của context khác**: bảng thành API ngầm, không ai dám đổi.
-- **Dùng chung thư viện entity** giữa các service.
-- **Event chứa nguyên entity nội bộ**: chỉ gửi dữ liệu bên kia cần.
+## 3. Chung bảng hoặc chung thư viện entity làm hai context dính chặt
+
+Billing đọc thẳng bảng `product` thì Catalog không dám đổi tên cột nữa. Thư viện entity dùng chung cũng vậy: sửa một field là mọi service phải nâng version.
+
+Event cũng chỉ nên chứa field bên nhận cần, đừng gửi nguyên entity.
 
 ## Câu hỏi nối tiếp
 
 - **Domain event khác integration event?** Domain event dùng trong context; integration event là hợp đồng công khai giữa các context.
 - **Tìm ranh giới thế nào?** Chỗ từ ngữ đổi nghĩa, cách chia đội, buổi event storming với nghiệp vụ.
-- **Bẫy:** "Một bounded context = một microservice." Nó là ranh giới mô hình; có thể chỉ là một module trong monolith.
+- **Bẫy:** Coi mỗi bounded context là một microservice thì dễ tách quá sớm. Nó có thể chỉ là một module trong monolith.

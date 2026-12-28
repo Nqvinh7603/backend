@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**DIP is a principle**: business code and infrastructure both **depend on an interface**, and the interface **belongs to the business side**. **DI is a technique**: an object **receives its dependencies from outside** instead of calling `new`.
+DIP is a principle: business code and infrastructure both depend on an interface the business side owns. DI is a technique: an object receives its dependencies from outside instead of calling `new`.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,9 @@ flowchart TD
 2. Injecting a concrete class is DI without DIP.
 3. Not every bean needs an interface.
 
-## 1. Where is the "inversion"?
+## 1. DIP puts the `OrderRepository` interface on the business side
 
-Like a power socket: the house defines the socket standard and appliance makers build plugs for it; the house doesn't rewire for each appliance.
+Look at the `import` lines of `PlaceOrderService`: a class from the JPA package there means business code depends on infrastructure. DIP reverses that with an interface inside the domain:
 
 ```java
 public interface OrderRepository { void save(Order o); }          // in the domain
@@ -52,26 +52,22 @@ class PlaceOrderService {
 class JpaOrderRepository implements OrderRepository { ... }       // infrastructure follows the domain
 ```
 
-If `OrderRepository` sits next to the JPA code, the business still depends on infrastructure.
+Now `JpaOrderRepository` has to follow the domain's interface. Where the interface lives is what decides it: put it next to the JPA code and the business side still imports from infrastructure, as before.
 
-## 2. How do DIP, DI and an IoC container differ?
+## 2. Constructor injection is DI, but may not be DIP
 
-| Concept | What it is | Example |
-|---|---|---|
-| DIP | principle: who owns the interface | interface in the domain |
-| DI | technique: receive dependencies from outside | constructor injection |
-| IoC container | tool that does DI for you | Spring |
+An `OrderService` that receives `MySqlOrderDao` through its constructor has DI, because it doesn't call `new` itself. It doesn't have DIP, because it still names a specific MySQL class.
 
-Use **constructor injection** with `final` fields: clear dependencies, tests without Spring.
+Spring is an IoC container, a tool that creates objects and injects them for you. Without Spring, calling `new PlaceOrderService(repo)` is DI too. Prefer constructor injection with `final` fields: the constructor shows what the class needs, and tests don't have to start Spring.
 
-## 3. Does every bean need an interface?
+## 3. Give an interface to beans that call outside systems
 
-No. Spring Boot uses **CGLIB proxies** for plain classes by default, and Mockito mocks classes.
-- **Worth it**: gateways to outside systems (DB, payments, mail), several real implementations.
-- **Not needed**: a one-to-one `OrderService` + `OrderServiceImpl` only adds files.
+A one-to-one `OrderService` and `OrderServiceImpl` pair only adds files. Spring Boot creates CGLIB proxies for plain classes by default and Mockito can mock classes, so the two old technical reasons are gone.
+
+An interface helps where code calls out to a DB, a payment gateway or mail, or where there are several real implementations.
 
 ## Follow-up questions
 
 - **How does DIP relate to hexagonal architecture?** It is its foundation: dependencies always point at the domain.
 - **Why did everyone create interfaces before?** JDK proxies needed them; CGLIB now covers it.
-- **Trap:** "Using `@Autowired` means applying DIP." That's only DI; DIP is about who owns the interface.
+- **Trap:** Seeing `@Autowired` and concluding the code follows DIP. The annotation only does DI; for DIP, check who owns the interface.

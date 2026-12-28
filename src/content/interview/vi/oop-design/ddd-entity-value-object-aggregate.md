@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Entity** bằng nhau khi **cùng id**; **value object** bằng nhau khi **mọi giá trị bằng nhau**. **Aggregate** là cụm object có **một cửa vào** là root.
+Entity bằng nhau khi cùng id, value object bằng nhau khi mọi giá trị bằng nhau. Aggregate là cụm object chỉ sửa được qua một object gốc, gọi là root.
 
 ```mermaid
 flowchart TD
@@ -40,17 +40,13 @@ flowchart TD
 2. Mọi thay đổi đi qua aggregate root.
 3. Một transaction chỉ sửa một aggregate.
 
-## 1. Ba khái niệm khác nhau thế nào?
+## 1. `Order` so bằng id, `Money` so bằng giá trị
 
-Giống người và tiền: hai người trùng tên vẫn là hai người (entity, có CMND); hai tờ 100 nghìn thì như nhau (value object).
+Đơn 1001 đổi địa chỉ giao hàng vẫn là đơn 1001, nên `Order` là entity. Hai object `Money` cùng 100.000 đồng thì dùng cái nào cũng được, nên `Money` là value object. Value object nên immutable: cần số tiền khác thì tạo object mới.
 
-| Khái niệm | Bằng nhau khi | Ví dụ |
-|---|---|---|
-| Entity | cùng id | `Order`, `Customer` |
-| Value object | cùng mọi giá trị, immutable | `Money`, `Address` |
-| Aggregate | là một cụm, sửa qua root | `Order` + các `OrderLine` |
+`Order` cùng các `OrderLine` của nó tạo thành một aggregate, với `Order` là root.
 
-## 2. Root giữ quy tắc thế nào?
+## 2. `addLine` trên root giữ quy tắc của đơn hàng
 
 ```java
 public void addLine(ProductId p, int qty, Money price) {     // trong Order (root)
@@ -60,16 +56,16 @@ public void addLine(ProductId p, int qty, Money price) {     // trong Order (roo
 }
 ```
 
-Không ai sửa `lines` từ bên ngoài, nên quy tắc luôn đúng.
+Đơn đã chốt hoặc đã đủ 100 dòng thì không thêm được nữa. `Order` cũng không được trả `lines` ra dưới dạng list sửa được. Chỉ cần một chỗ gọi `order.getLines().add(...)` là hai câu kiểm tra trên bị bỏ qua.
 
-## 3. Vẽ ranh giới aggregate thế nào?
+## 3. Ranh giới aggregate theo quy tắc phải đúng ngay
 
-- **Bao quanh quy tắc phải đúng ngay** (tổng tiền = tổng các dòng), không theo foreign key.
-- **Aggregate nhỏ**: `Customer` không chứa mọi `Order`, nếu không sẽ tranh lock và load chậm.
-- **Tham chiếu aggregate khác bằng id**; đặt hàng xong phát event để `Inventory` trừ tồn trong transaction riêng.
+Tổng tiền phải bằng tổng các dòng ngay lúc lưu, nên `Order` và `OrderLine` ở chung. `Customer` thì không có quy tắc nào như vậy với mọi đơn cũ. Gộp vào thì load chậm và hai đơn của cùng khách tranh lock, nên `Order` chỉ giữ `customerId`.
+
+Tồn kho cũng là aggregate riêng. Đặt hàng xong, `Order` phát event và `Inventory` trừ tồn trong transaction khác. Đổi lại, tồn kho cập nhật trễ một chút và bạn phải có bước xử lý khi hết hàng.
 
 ## Câu hỏi nối tiếp
 
 - **Ánh xạ JPA thế nào?** Value object dùng `@Embeddable`; chỉ aggregate root có repository.
 - **Hai người cùng sửa một aggregate?** Optimistic locking với `@Version` trên root.
-- **Bẫy:** "Aggregate = bảng cha và các bảng con theo ERD." Ranh giới đến từ quy tắc nghiệp vụ, không từ foreign key.
+- **Bẫy:** Nhìn ERD rồi gom bảng cha với mọi bảng con thành một aggregate. Foreign key chỉ cho biết dữ liệu liên quan nhau, không cho biết cái gì phải đúng cùng lúc.
