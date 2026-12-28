@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Offset** (`+07:00`) chỉ là độ lệch so với UTC **tại một lúc**. **`ZoneId`** (`Europe/Paris`) là **một vùng có luật**, gồm cả đổi giờ mùa hè (DST).
+Offset (`+07:00`) là độ lệch so với UTC tại một lúc. `ZoneId` (`Europe/Paris`) là một vùng có luật giờ, gồm cả giờ mùa hè (DST).
 
 ```mermaid
 flowchart TD
@@ -35,20 +35,17 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `plusDays(1)` giữ nguyên giờ trên đồng hồ.
-2. Cộng `Duration` 24 giờ là 24 giờ thật.
-3. Ngày đổi giờ mùa hè chỉ có 23 hoặc 25 giờ.
+1. `plusDays(1)` giữ nguyên giờ đồng hồ.
+2. Cộng `Duration` là cộng giờ thật.
+3. Ngày đổi giờ có 23 hoặc 25 giờ.
 
-## 1. Offset khác ZoneId thế nào?
+## 1. `Europe/Paris` đổi offset hai lần mỗi năm
 
-Offset giống ghi "đi trước UTC 1 tiếng"; ZoneId giống ghi "theo giờ Paris", tự biết lúc nào Paris đổi giờ.
+Mùa đông Paris ở `+01:00`. Cuối tháng 3 thành phố này chuyển sang `+02:00`, cuối tháng 10 quay về. `ZoneId` biết các mốc đó, còn `+01:00` thì mãi là lệch một tiếng.
 
-| | Offset `+01:00` | ZoneId `Europe/Paris` |
-|---|---|---|
-| Biết đổi giờ mùa hè | Không | Có |
-| Dùng cho | thời điểm đã xảy ra | lịch họp, nhắc việc tương lai |
+Vì vậy thời điểm đã xảy ra chỉ cần offset là đủ rõ. Lịch họp và nhắc việc trong tương lai cần `ZoneId`, vì offset của ngày đó phải tra theo luật.
 
-## 2. Vì sao `plusDays(1)` khác cộng 24 giờ?
+## 2. `plusDays(1)` ra 9 giờ, cộng 24 giờ ra 10 giờ
 
 ```java
 ZonedDateTime t = ZonedDateTime.of(2024, 3, 30, 9, 0, 0, 0, ZoneId.of("Europe/Paris"));
@@ -56,16 +53,16 @@ t.plusDays(1);                 // 31/03 09:00 (giữ giờ đồng hồ)
 t.plus(Duration.ofHours(24));  // 31/03 10:00 (ngày đó chỉ 23 giờ)
 ```
 
-- Nhắc lịch hằng ngày dùng `plusDays` (theo lịch).
-- Timeout, hết hạn token dùng `Duration` (theo giờ thật).
+Rạng sáng 31/3, đồng hồ Paris nhảy từ 2 giờ lên 3 giờ. Từ 9 giờ hôm trước tới 9 giờ hôm sau chỉ có 23 giờ thật, nên đủ 24 giờ thì đồng hồ đã chỉ 10 giờ.
 
-## 3. Lưu lịch tương lai thế nào?
+Nhắc uống thuốc lúc 9 giờ mỗi sáng thì dùng `plusDays`. Token sống 24 giờ thì dùng `Duration`.
 
-- Lưu `LocalDateTime` + `ZoneId`, không đổi sẵn ra UTC.
-- Chính phủ có thể đổi luật giờ; cập nhật JDK, hệ điều hành, database là tự đúng.
+## 3. Lịch hẹn tương lai lưu `LocalDateTime` kèm `ZoneId`
+
+Khách hẹn 9 giờ sáng ở Paris thì lưu đúng "9 giờ" và `Europe/Paris`. Nếu đổi sẵn ra UTC rồi nước đó đổi luật giờ, cuộc hẹn sẽ lệch. Lưu theo cách trên thì chỉ cần cập nhật dữ liệu múi giờ của JDK, hệ điều hành và database.
 
 ## Câu hỏi nối tiếp
 
-- **Việt Nam không đổi giờ mùa hè, dùng offset cố định được không?** Việt Nam từng đổi offset trong lịch sử; đừng giả định cố định cho mọi vùng.
-- **Dùng `EST`, `CST` được không?** Không, viết tắt mơ hồ; dùng `America/New_York`.
-- **Bẫy:** "Một ngày luôn có 24 giờ." Ngày đổi giờ mùa hè có 23 hoặc 25 giờ.
+- **Việt Nam không có giờ mùa hè, dùng offset cố định được không?** Vẫn nên dùng `Asia/Ho_Chi_Minh`, vì Việt Nam từng đổi offset trong lịch sử.
+- **Dùng `EST`, `CST` được không?** Không. `CST` vừa là giờ miền Trung nước Mỹ, vừa là giờ Trung Quốc. Dùng `America/Chicago`.
+- **Bẫy:** Viết `plusHours(24)` để sang ngày mai. Test chạy đúng gần như cả năm, tới ngày đổi giờ thì mọi lịch nhắc lệch một tiếng.

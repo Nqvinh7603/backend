@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-try-with-resources **tự gọi `close()`** cho tài nguyên khi khối kết thúc, **dù thành công hay có lỗi**. Nếu cả thân khối và `close()` đều lỗi, **lỗi gốc vẫn được giữ**.
+try-with-resources tự gọi `close()` khi khối kết thúc, dù có lỗi hay không. Nếu `close()` cũng lỗi thì lỗi gốc vẫn được giữ.
 
 ```mermaid
 flowchart TD
@@ -39,11 +39,11 @@ flowchart TD
 
 1. Đóng theo thứ tự ngược lúc mở.
 2. Lỗi của `close()` nằm trong `getSuppressed()`.
-3. `catch`, `finally` chạy sau khi đã đóng.
+3. `catch`, `finally` chạy sau khi đóng.
 
-## 1. Viết thế nào?
+## 1. Quên `close()` khi query lỗi làm cạn connection pool
 
-Giống cửa tự đóng: ra khỏi phòng là cửa tự sập, kể cả khi bạn chạy ra vì có cháy.
+HikariCP mặc định có 10 connection. Query ném exception trước dòng `close()` thì connection đó không về lại pool. Đủ mười lần như vậy, người gọi tiếp theo chờ 30 giây rồi nhận `Connection is not available, request timed out`.
 
 ```java
 try (Connection c = dataSource.getConnection();
@@ -53,23 +53,25 @@ try (Connection c = dataSource.getConnection();
 }   // đóng ps rồi tới c, kể cả khi executeQuery lỗi
 ```
 
-## 2. Cách cũ với `finally` sai ở đâu?
+Viết như trên thì connection luôn được trả. `ps` mở sau nên đóng trước, vì nó còn cần `c`.
+
+## 2. `close()` trong `finally` làm mất lỗi của `read()`
 
 ```java
 try { read(in); }
 finally { in.close(); }  // close() lỗi thì lỗi của read() bị mất
 ```
 
-Log chỉ còn "close failed", mất nguyên nhân thật. try-with-resources giữ lỗi gốc là lỗi chính.
+Exception ném từ `finally` thay thế exception đã ném trong `try`. Log chỉ còn lỗi đóng file, trong khi nguyên nhân nằm ở `read()`.
 
-## 3. Tự viết tài nguyên thì cần gì?
+Với try-with-resources, caller nhận lỗi của `read()`. Lỗi `close()` được gắn vào đó bằng `addSuppressed`, và stack trace in nó ở dòng `Suppressed:`.
 
-- Implement `AutoCloseable` và viết `close()`.
-- `close()` nên gọi nhiều lần vẫn an toàn.
-- Biến tài nguyên `null` thì bỏ qua, không gọi `close()`.
+## 3. Class tự viết cần implement `AutoCloseable`
+
+Có `close()` là dùng được trong `try (...)`. Nên viết sao cho gọi `close()` lần thứ hai không gây lỗi. Tài nguyên là `null` thì Java bỏ qua, không gọi `close()`.
 
 ## Câu hỏi nối tiếp
 
-- **Báo "Connection is not available, request timed out"?** Thường do quên đóng connection; bật `leakDetectionThreshold` của HikariCP để tìm.
-- **Dùng Spring rồi còn cần không?** `JdbcTemplate` tự đóng connection, nhưng stream từ `Files.lines` vẫn phải đóng.
-- **Bẫy:** "GC sẽ tự đóng file, connection." GC chạy lúc nào không biết; tài nguyên cạn trước khi GC tới.
+- **Tìm chỗ quên đóng connection thế nào?** Bật `leakDetectionThreshold` của HikariCP, log sẽ in stack trace của nơi đã mượn quá lâu.
+- **Dùng Spring rồi còn cần không?** `JdbcTemplate` tự trả connection, còn stream từ `Files.lines` vẫn phải tự đóng.
+- **Bẫy:** Trông vào GC để đóng file và connection. GC chạy theo bộ nhớ, nên heap còn trống thì pool đã cạn trước.

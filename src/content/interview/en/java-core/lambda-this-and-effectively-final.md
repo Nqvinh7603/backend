@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A lambda can only use local variables that are **effectively final**: variables that are **never reassigned** after creation. The reason: the lambda gets a **copy** of the value when it is created.
+A local variable used in a lambda must be effectively final, meaning it is never reassigned. The lambda only keeps a copy of the value from the moment it was created.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,11 @@ flowchart TD
 
 1. `count++` inside a lambda is a compile error.
 2. To count, use `count()` or an `AtomicInteger`.
-3. `this` in a lambda is the enclosing class's object.
+3. `this` in a lambda is the enclosing object.
 
-## 1. What does effectively final look like?
+## 1. `count++` in a lambda does not compile
+
+The counting code below stops at its second line. `javac` reports `local variables referenced from a lambda expression must be final or effectively final`, because `count` is reassigned.
 
 ```java
 int count = 0;
@@ -51,22 +53,20 @@ list.forEach(x -> counter.incrementAndGet());  // OK
 long total = list.stream().filter(...).count(); // simplest
 ```
 
-## 2. Why must a lambda copy the value?
+`AtomicInteger` works because the variable `counter` always points to the same object; only the number inside changes. If all you need is a count, pick `count()` and keep no outside variable at all.
 
-Like photographing a whiteboard and walking away: you have the photo, you can't edit the original board.
+## 2. A lambda can outlive the local variable
 
-- A local variable disappears when the method ends.
-- The lambda may run later, on another thread.
-- So Java only lets it read the copy and forbids reassignment.
+A local variable lives in a stack frame and is gone once the method returns. The lambda may have been handed to an executor and run later, on another thread. So Java copies the value into the lambda when it is created.
 
-## 3. What does `this` mean in a lambda?
+If reassignment were allowed, the copy and the original would drift apart with no error. The compiler rules it out from the start. Fields can still be changed inside a lambda, because the lambda holds `this` and reaches the field through it.
 
-| | Lambda | Anonymous class |
-|---|---|---|
-| `this` | the enclosing class | the anonymous class itself |
+## 3. `this` in a lambda versus an anonymous class
+
+In a lambda written inside `OrderService`, `this` is that `OrderService` object. Rewrite it as an anonymous class and `this` becomes the anonymous object; to reach the outer one you write `OrderService.this`.
 
 ## Follow-up questions
 
-- **Is the `int[] c = {0}` trick OK?** It fools the compiler but breaks in parallel; use `count()`.
-- **What is the risk of using `this` in a lambda?** It holds the whole enclosing object; stored somewhere long-lived, that object is never collected.
-- **Trap:** "Effectively final means the object can't change." Only the variable isn't reassigned; the object's content can still change.
+- **Is the `int[] c = {0}` trick OK?** It compiles, but several threads running `c[0]++` will lose counts. Use `count()`.
+- **What is the risk of using `this` in a lambda?** It holds the whole enclosing object. If the lambda sits in a `static` list, the GC can't collect that object.
+- **Trap:** Effectively final only restricts the variable. A captured `ArrayList` still accepts `add`, so two threads adding to it can still lose elements.

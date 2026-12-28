@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **gatherer** is a **custom intermediate operation** for streams, called with `.gather(...)`: batches, windows, parallel calls. Final since **Java 24** (JEP 485).
+A gatherer is a custom intermediate operation for streams, called with `.gather(...)`. Final since Java 24 (JEP 485).
 
 | Built-in gatherer | What it does |
 | --- | --- |
@@ -41,26 +41,32 @@ A **gatherer** is a **custom intermediate operation** for streams, called with `
 2. Keeps state across elements.
 3. `mapConcurrent` runs on virtual threads.
 
-## 1. How do you use them?
+## 1. Writing 1,200 events to the DB in batches of 500
 
-Like a packing machine on a conveyor belt: every 500 items, it seals a box.
+`map` sees one element at a time, so it can't build batches. Before Java 24 you kept a list in a `for` loop, saved it at 500, and had to remember the leftovers. `windowFixed(500)` does exactly that: 1,200 events become batches of 500, 500 and 200. The last one is shorter, but it isn't dropped.
 
 ```java
 events.stream().gather(Gatherers.windowFixed(500)).forEach(repo::saveAll);
 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList();  // [1, 3, 6]
-
-ids.stream().gather(Gatherers.mapConcurrent(10, client::price)).toList();   // at most 10 calls at once
 ```
 
-## 2. When not to use them?
+For overlapping windows, such as a three-day moving average, use `windowSliding(3)`.
 
-- Building a `Map` or `List`: `collect` is still the right place.
-- Long, branchy logic: a `for` loop reads better than a custom gatherer.
-- Parallel I/O that must cancel on failure and time out: use `StructuredTaskScope`.
+## 2. `mapConcurrent(10, ...)` caps calls at 10 at once
+
+```java
+ids.stream().gather(Gatherers.mapConcurrent(10, client::price)).toList();
+```
+
+Each call runs on its own virtual thread. Once 10 are in flight, the next element waits, so the price service isn't flooded.
+
+## 3. When to stay with `collect`, `for` or `StructuredTaskScope`
+
+To build a `Map` or `List`, `collect` is enough. Long logic with many branches is easier to read as a `for` loop than as a custom gatherer. I/O that needs one shared timeout, or where one failure must cancel the rest at once, fits `StructuredTaskScope` (still a preview in Java 25).
 
 ## Follow-up questions
 
 - **How do you write your own?** `Gatherer.ofSequential(initializer, integrator, finisher)`; the integrator returns `false` to stop early.
-- **Does `mapConcurrent` keep order?** Yes, results follow input order even if calls finish out of order.
-- **Trap:** "`mapConcurrent` is the same as `parallel()`." `parallel()` splits CPU work over the ForkJoinPool; `mapConcurrent` is for I/O waits.
+- **Does `mapConcurrent` keep order?** Yes, results follow input order even when later calls finish first.
+- **Trap:** Using `parallel()` for HTTP calls because it looks like `mapConcurrent`. `parallel()` runs on the shared ForkJoinPool, so its few threads end up held while they wait on the network.

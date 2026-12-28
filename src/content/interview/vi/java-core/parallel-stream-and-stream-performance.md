@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Stream có thể **chậm hơn `for` chút ít**, nhưng backend chậm thường vì **database, mạng**: **đo trước khi tối ưu**.
+Stream có thể chậm hơn `for` chút ít, nhưng backend thường chậm vì database và mạng. Hãy đo trước khi tối ưu.
 
 ```mermaid
 flowchart TD
@@ -37,34 +37,29 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Parallel stream dùng chung một pool cả JVM.
-2. Gọi HTTP trong đó làm request khác phải chờ.
-3. Chỉ đáng dùng cho tính toán nặng, dữ liệu lớn.
+2. Gọi HTTP trong đó làm chỗ khác phải chờ.
+3. Chỉ hợp tính toán nặng, dữ liệu lớn.
 
-## 1. Vì sao parallel stream nguy hiểm trong web server?
+## 1. `parallelStream()` gọi HTTP chiếm hết `commonPool()`
 
-Giống cả toà nhà dùng chung một thang máy: một người giữ cửa thang để chở đồ, mọi tầng khác phải chờ.
+Lấy giá 40 sản phẩm, mỗi lời gọi HTTP mất 200 ms, trên máy 8 core. `parallelStream()` chạy trên `ForkJoinPool.commonPool()`, mặc định 7 thread, cộng thread đang xử lý request là 8. Chia 40 lời gọi cho 8 thread thì nhanh nhất cũng mất 1 giây.
 
-- Pool chung chỉ có khoảng (số core - 1) thread.
-- Một request gọi HTTP chậm bên trong sẽ chiếm hết pool.
-- Server đã chạy nhiều request song song sẵn, song song thêm chỉ tốn chuyển qua lại.
+Lúc đó 7 thread của pool chỉ chờ mạng. Cả JVM dùng chung pool này, nên parallel stream ở request khác, hay `CompletableFuture.supplyAsync` không truyền executor, đều bị chậm theo.
 
-## 2. Khi nào parallel stream có lợi?
+## 2. Gọi I/O song song bằng executor riêng hoặc virtual thread
 
-| Yếu tố | Tốt | Kém |
-|---|---|---|
-| Loại việc | tính toán nặng | gọi DB, HTTP |
-| Nguồn | `ArrayList`, mảng | `LinkedList`, file |
-| Nơi chạy | batch job | xử lý request |
+Với executor riêng có giới hạn, service bên kia chậm thì chỉ pool đó đầy. Từ Java 21 có thể dùng virtual thread, kèm `Semaphore` để giới hạn số lời gọi.
 
-Muốn gọi I/O song song thì dùng executor riêng có giới hạn, hoặc virtual thread (Java 21).
+## 3. Parallel stream hợp với batch tính toán nặng
 
-## 3. Khi nào stream chậm thật?
+Nên cân nhắc khi job chạy riêng, việc thuần CPU và dữ liệu lớn. `ArrayList` hay mảng chia đôi dễ dàng theo index; `LinkedList` và file đọc từng dòng thì chia kém. Trong request handler gần như không có lợi, vì các core đã bận với request khác.
 
-- Dùng `Stream<Integer>` thay `IntStream`: tốn công boxing; dùng `mapToInt`, `sum()`.
-- Chỉ đáng đổi sang `for` ở đoạn code mà công cụ đo (profiler) chỉ ra là chậm.
+## 4. Boxing trong `Stream<Integer>`
+
+Cộng số bằng `Stream<Integer>` phải bọc và mở từng `Integer`. `mapToInt(...).sum()` bỏ được phần này. Chỉ viết lại thành `for` khi profiler chỉ đúng đoạn đó.
 
 ## Câu hỏi nối tiếp
 
-- **Đo thế nào cho đúng?** Dùng JMH; tự viết vòng lặp đo thường sai vì JVM chưa "khởi động" xong.
-- **Quy ước cho team?** Stream cho code nghiệp vụ dễ đọc, `for` cho đoạn nóng đã được đo.
-- **Bẫy:** "`parallelStream()` luôn nhanh hơn trên máy nhiều core." Với dữ liệu nhỏ hoặc I/O, nó thường chậm hơn và kéo chậm request khác.
+- **Đo thế nào cho đúng?** Dùng JMH. Tự đo bằng vòng lặp dễ sai vì JIT chưa biên dịch xong.
+- **Quy ước cho team?** Code nghiệp vụ dùng stream, đoạn nóng đã đo thì dùng `for`.
+- **Bẫy:** Thêm `parallel()` vì máy nhiều core. List vài chục phần tử tính nhẹ thường chậm đi, vì chia việc và gộp kết quả tốn hơn tính.

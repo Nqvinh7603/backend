@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Never store `EnumType.ORDINAL`** (the constant's position). Store **a fixed code** per constant through an `AttributeConverter`, and return that same code from the API.
+Store a fixed code for each constant through an `AttributeConverter`, and return the same code from the API. Don't store the position (`EnumType.ORDINAL`).
 
 | How it is stored | Insert / reorder constants | Rename a constant |
 |---|---|---|
@@ -36,12 +36,14 @@ quiz:
 **3 points to say:**
 
 1. No `ORDINAL`; store a stable code.
-2. Adding an enum value can break old clients.
+2. Adding a value can break old clients.
 3. Never reuse an old code for a new meaning.
 
-## 1. Why is `ORDINAL` dangerous?
+## 1. Inserting `PENDING` first changes what `PAID` orders mean
 
-Like numbering seats by arrival order: squeeze someone in at the front and everyone's number shifts. Insert `PENDING` first and the old `0` (which was `PAID`) now reads as `PENDING`, with no error at all.
+At first `PAID` was the first constant, so the `status` column stored `0`. Later someone added `PENDING` ahead of it. The `0` in the DB hasn't moved, but Hibernate now reads it as `PENDING`: paid orders turn into waiting ones, with no error at all.
+
+Give each constant its own code and declaration order stops mattering:
 
 ```java
 public enum OrderStatus {
@@ -52,20 +54,20 @@ public enum OrderStatus {
 }
 ```
 
-## 2. How do you change an enum that already has data?
+An `AttributeConverter` writes `code` to the column and maps it back on read. `@JsonValue` makes the JSON return `"A"` as well.
 
-| Change | Safe way |
-|---|---|
-| Add a value | deploy code that **reads** it before code that **writes** it |
-| Rename a constant | no effect when you store `code` |
-| Remove a value | deprecate → migrate data → remove |
+## 2. Adding a constant: deploy the reader before the writer
 
-## 3. Does adding a value to the API break clients?
+During a rolling deploy the old and new versions run side by side. If the new one writes code `"R"` and the old one doesn't know it, the old one fails on read. Ship a version that can read `"R"` first, let it reach every instance, then turn on the writing.
 
-Yes, for strict clients: Jackson fails on an unknown value by default. Clients should fall back to `UNKNOWN` (`@JsonEnumDefaultValue`, with `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` enabled); the server should announce new values first.
+Removing a constant goes the other way: stop writing it, migrate old rows to another code, and only then delete it from the code.
+
+## 3. Jackson fails when a client meets an unknown enum value
+
+A Java client reading JSON with the new code fails while deserializing. On the client side, add an `UNKNOWN` constant marked `@JsonEnumDefaultValue` and enable `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`. On the server side, announce new values before adding them.
 
 ## Follow-up questions
 
-- **Can you store an `EnumSet` as a bitmask?** It depends on position just like `ORDINAL`; a join table or an array is easier to maintain.
-- **Is `EnumMap` using ordinals a problem?** No, it only lives in memory and is never stored.
-- **Trap:** "Adding an enum value is always backward compatible." Strict clients will fail.
+- **Can you store an `EnumSet` as a bitmask?** It depends on position just like `ORDINAL`. A join table or an array column is easier to maintain.
+- **Is `EnumMap` using ordinals a problem?** No, because it only lives in memory.
+- **Trap:** Treating a new enum value as a harmless change. The server is fine, while an old app on a customer's phone breaks on the first order with the new code.

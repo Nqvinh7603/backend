@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-try-with-resources **calls `close()` for you** when the block ends, **whether it succeeded or failed**. If both the body and `close()` fail, **the original error is kept**.
+try-with-resources calls `close()` for you when the block ends, whether it failed or not. If `close()` fails as well, the original error is kept.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. The `close()` error goes into `getSuppressed()`.
 3. `catch` and `finally` run after closing.
 
-## 1. How do you write it?
+## 1. A missed `close()` on a failed query drains the connection pool
 
-Like a self-closing door: it shuts when you leave the room, even if you ran out because of a fire.
+HikariCP has 10 connections by default. If a query throws before the `close()` line, that connection never returns to the pool. After ten of those, the next caller waits 30 seconds and gets `Connection is not available, request timed out`.
 
 ```java
 try (Connection c = dataSource.getConnection();
@@ -53,23 +53,25 @@ try (Connection c = dataSource.getConnection();
 }   // closes ps, then c, even if executeQuery fails
 ```
 
-## 2. What was wrong with the old `finally` way?
+Written this way, the connection always goes back. `ps` was opened last and closes first, because it still needs `c`.
+
+## 2. `close()` in `finally` loses the error from `read()`
 
 ```java
 try { read(in); }
 finally { in.close(); }  // if close() fails, the read() error is lost
 ```
 
-The log only says "close failed" and the real cause is gone. try-with-resources keeps the original error as the main one.
+An exception thrown from `finally` replaces the one thrown in `try`. The log shows only the failed close, while the cause was in `read()`.
 
-## 3. What do you need for your own resource?
+With try-with-resources the caller gets the `read()` error. The `close()` error is attached to it through `addSuppressed`, and the stack trace prints it on a `Suppressed:` line.
 
-- Implement `AutoCloseable` and write `close()`.
-- `close()` should be safe to call more than once.
-- A `null` resource is skipped, `close()` is not called.
+## 3. Your own class needs `AutoCloseable`
+
+Implement `close()` and the class works in `try (...)`. Write it so that a second `close()` call does no harm. If the resource is `null`, Java skips it and never calls `close()`.
 
 ## Follow-up questions
 
-- **"Connection is not available, request timed out"?** Usually a connection someone forgot to close; enable HikariCP's `leakDetectionThreshold` to find it.
-- **Still needed with Spring?** `JdbcTemplate` closes connections, but a stream from `Files.lines` must still be closed.
-- **Trap:** "The GC will close files and connections." Nobody knows when GC runs; resources run out first.
+- **How do you find the code that leaks connections?** Turn on HikariCP's `leakDetectionThreshold`; it logs the stack trace of whoever has held one too long.
+- **Still needed with Spring?** `JdbcTemplate` returns connections itself, but you must still close a stream from `Files.lines`.
+- **Trap:** Counting on the GC to close files and connections. The GC reacts to memory, so with a roomy heap the pool runs dry first.

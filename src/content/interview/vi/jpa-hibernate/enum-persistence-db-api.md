@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Đừng lưu `EnumType.ORDINAL`** (số thứ tự của hằng). Lưu **một mã cố định** cho từng hằng qua `AttributeConverter`, và API cũng trả mã đó.
+Lưu một mã cố định cho từng hằng qua `AttributeConverter`, và API cũng trả mã đó. Đừng lưu số thứ tự (`EnumType.ORDINAL`).
 
 | Cách lưu | Chèn / đổi thứ tự hằng | Đổi tên hằng |
 |---|---|---|
@@ -36,12 +36,14 @@ quiz:
 **3 ý phải nói:**
 
 1. Không dùng `ORDINAL`; lưu mã ổn định.
-2. Thêm giá trị enum có thể làm vỡ client cũ.
-3. Không bao giờ dùng lại mã cũ cho nghĩa mới.
+2. Thêm giá trị có thể làm lỗi client cũ.
+3. Không dùng lại mã cũ cho nghĩa mới.
 
-## 1. Vì sao `ORDINAL` nguy hiểm?
+## 1. Chèn `PENDING` vào đầu enum làm đơn `PAID` đổi nghĩa
 
-Giống đánh số ghế theo thứ tự ngồi: chen một người vào đầu hàng là ai cũng bị đổi số. Chèn `PENDING` vào đầu enum thì số `0` cũ (vốn là `PAID`) giờ đọc ra `PENDING`, không có lỗi nào báo.
+Ban đầu `PAID` đứng đầu enum nên cột `status` lưu số `0`. Thêm `PENDING` lên trước, số `0` trong DB vẫn nguyên nhưng Hibernate đọc ra `PENDING`: đơn đã trả tiền thành đơn đang chờ mà không có lỗi nào.
+
+Mỗi hằng có mã riêng thì thứ tự khai báo không còn ảnh hưởng:
 
 ```java
 public enum OrderStatus {
@@ -52,20 +54,20 @@ public enum OrderStatus {
 }
 ```
 
-## 2. Sửa enum khi đã có dữ liệu thế nào?
+`AttributeConverter` ghi `code` xuống cột và đổi ngược khi đọc. `@JsonValue` làm JSON cũng trả `"A"`.
 
-| Thay đổi | Cách an toàn |
-|---|---|
-| Thêm giá trị | deploy code **đọc** được giá trị mới trước code **ghi** nó |
-| Đổi tên hằng | lưu `code` thì không ảnh hưởng |
-| Xoá giá trị | đánh dấu cũ → chuyển dữ liệu → xoá |
+## 2. Thêm hằng thì deploy code đọc trước code ghi
 
-## 3. Thêm giá trị vào API có phá client không?
+Khi rolling deploy, bản cũ và mới chạy song song. Bản mới ghi mã `"R"` thì bản cũ chưa biết mã này sẽ lỗi khi đọc. Deploy bản biết đọc `"R"` lên mọi instance trước, rồi mới bật phần ghi.
 
-Có, nếu client đọc chặt: Jackson mặc định báo lỗi khi gặp giá trị lạ. Client nên có giá trị dự phòng `UNKNOWN` (`@JsonEnumDefaultValue`, phải bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`), server báo trước khi thêm.
+Xoá hằng thì ngừng ghi, chuyển dữ liệu cũ sang mã khác, rồi xoá khỏi code.
+
+## 3. Jackson báo lỗi khi client gặp giá trị enum lạ
+
+Client Java đọc JSON có mã mới sẽ lỗi khi deserialize. Client nên có hằng `UNKNOWN` gắn `@JsonEnumDefaultValue` và bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`. Server nên báo trước khi thêm.
 
 ## Câu hỏi nối tiếp
 
-- **`EnumSet` lưu dạng bitmask được không?** Cũng phụ thuộc vị trí như `ORDINAL`; bảng nối hoặc mảng dễ bảo trì hơn.
-- **`EnumMap` dùng ordinal có sao không?** Không, nó chỉ nằm trong bộ nhớ, không lưu ra ngoài.
-- **Bẫy:** "Thêm giá trị enum luôn tương thích ngược." Client đọc chặt sẽ báo lỗi.
+- **`EnumSet` lưu dạng bitmask được không?** Nó cũng phụ thuộc vị trí như `ORDINAL`. Nên dùng bảng nối hoặc cột mảng.
+- **`EnumMap` dùng ordinal có sao không?** Không, vì nó chỉ nằm trong bộ nhớ.
+- **Bẫy:** Coi thêm giá trị enum là thay đổi vô hại. Server vẫn chạy, còn app cũ của khách lỗi ngay khi gặp mã mới.

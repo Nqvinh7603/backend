@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Enum** hợp khi mọi giá trị **cùng dạng dữ liệu** (trạng thái đơn). **Sealed interface + record** hợp khi **mỗi loại có dữ liệu riêng** (kiểu thanh toán).
+Các giá trị cùng dạng dữ liệu thì dùng enum. Mỗi loại có dữ liệu riêng thì dùng sealed interface kèm record.
 
 ```mermaid
 flowchart TD
@@ -41,21 +41,18 @@ flowchart TD
 2. Sealed + record: mỗi loại field riêng.
 3. Thêm loại mới, compiler chỉ chỗ cần sửa.
 
-## 1. Chọn cái nào?
+## 1. Hằng enum là object dùng chung cho mọi đơn hàng
 
-Enum giống bảng màu cố định chỉ có tên; sealed + record giống các loại thẻ thanh toán, mỗi loại ghi thông tin khác nhau.
+`OrderStatus.PAID` chỉ có một object trong JVM và mọi đơn đã trả tiền đều trỏ vào nó. Trạng thái không cần thêm gì ngoài cái tên nên enum là đủ.
 
-| | Enum | Sealed + record |
-|---|---|---|
-| Dữ liệu | chung field | riêng từng loại |
-| Số object | một mỗi hằng | nhiều |
-| Ví dụ | `OrderStatus` | `Card`, `BankTransfer`, `Wallet` |
+Thông tin thanh toán thì khác. Đặt token thẻ vào field của hằng `CARD` thì khách sau ghi đè khách trước. Mỗi lần thanh toán cần một object riêng, và `Card` với `BankTransfer` lại cần những field khác nhau. Chỗ này chọn sealed + record.
 
-## 2. Sealed + record trông thế nào?
+## 2. Tính phí bằng `switch` trên `Payment`
 
 ```java
 sealed interface Payment permits Card, BankTransfer, Wallet {}
 record Card(String token, BigDecimal amount) implements Payment {}
+record BankTransfer(String iban, BigDecimal amount) implements Payment {}
 record Wallet(String walletId, BigDecimal amount) implements Payment {}
 BigDecimal fee(Payment p) {
     return switch (p) { case Card c -> c.amount().multiply(RATE);
@@ -63,14 +60,18 @@ BigDecimal fee(Payment p) {
 }
 ```
 
-## 3. Refactor chuỗi if/else theo "loại" thế nào?
+Trong mỗi case bạn có đúng kiểu, nên không phải ép kiểu hay kiểm field `null`. `switch` expression trên enum cũng bắt đủ case, vì vậy điểm quyết định là dữ liệu đi kèm.
 
-- **Đa hình**: mỗi loại tự có method; dễ thêm loại mới.
-- **`Map<Type, Handler>`**: loại mới thêm thường xuyên, từ module khác.
-- **Sealed + switch**: tập loại cố định, nhiều thao tác trên cùng dữ liệu.
+## 3. Thay chuỗi if/else theo loại
+
+Xem phần nào hay thay đổi rồi chọn:
+
+- Loại mới xuất hiện đều, thao tác ít: đưa method vào từng class (đa hình).
+- Loại mới đến từ module khác: đăng ký vào `Map<Type, Handler>`.
+- Loại cố định, thao tác nhiều (tính phí, in hoá đơn, đối soát): sealed + `switch`.
 
 ## Câu hỏi nối tiếp
 
-- **Thấy if/else là refactor ngay?** Không; 3 nhánh đơn giản vẫn dễ đọc hơn cả một bộ khung strategy.
-- **Sealed dùng mô tả kết quả được không?** Được: `Success | Failure` thay cho class nhiều field `null` kèm cờ `type`.
-- **Bẫy:** "Sealed interface thay thế enum." Hai thứ bổ sung nhau; enum vẫn tốt nhất cho tập hằng không có dữ liệu riêng.
+- **Thấy if/else là refactor ngay?** Không. Ba nhánh đơn giản dễ đọc hơn một interface kèm ba class.
+- **Sealed mô tả kết quả được không?** Được, `Success | Failure` thay cho class có cờ `type` và nhiều field `null`.
+- **Bẫy:** Đổi hết enum sang sealed thì mất `values()`, `EnumMap` và cách lưu một cột trong DB, mà `OrderStatus` không được lợi gì.
