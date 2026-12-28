@@ -1,6 +1,6 @@
 ---
 title: "ORM và JPA: persistence context, dirty checking và N+1"
-description: "Persistence context và cache cấp 1, bốn trạng thái của entity, persist và merge, dirty checking và flush, lazy/eager, bài toán N+1 và bốn cách chữa: fetch join, entity graph, batch fetching, DTO projection."
+description: "Trang danh sách 50 khoá học gửi 51 câu SQL. Lần theo nó để hiểu persistence context, vì sao sửa entity mà không gọi save vẫn có UPDATE, và chọn fetch join, batch hay DTO cho đúng màn hình."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,23 +13,7 @@ tags: [persistence-context, entity-lifecycle, dirty-checking, lazy-loading, n-pl
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · **4. Persistence context và N+1** · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
 :::summary
-```mermaid
-stateDiagram-v2
-  [*] --> Transient: new Course()
-  Transient --> Managed: persist()
-  Managed --> Removed: remove()
-  Managed --> Detached: transaction kết thúc / clear()
-  Detached --> Managed: merge() (trả bản managed mới)
-  [*] --> Managed: find() / query
-```
-
-- **Persistence context** = cache cấp 1 theo transaction: một dòng DB ứng với đúng một object.
-- Bốn trạng thái: transient, managed, detached, removed; `merge` trả về bản managed **mới**.
-- **Dirty checking**: sửa entity managed là có UPDATE khi flush, không cần `save`; flush khác commit.
-- **N+1**: 1 query lấy N dòng cha, rồi N query lazy; chữa bằng fetch join, `@EntityGraph`, batch, DTO.
-- `join fetch` collection kèm `Pageable` phân trang **trong RAM**: bảng lớn là OOM.
-
-**Đọc tiếp nếu:** API danh sách của bạn chạy chậm dần theo số dòng, hoặc bạn từng gặp UPDATE "tự nhiên" xuất hiện.
+N+1 là khi một câu lấy danh sách rồi mỗi dòng lại kéo thêm một câu nữa. Màn hình chỉ đọc thì lấy thẳng DTO bằng một câu, cần entity thì `join fetch`, và bật batch fetching làm lưới đỡ cho phần còn lại. Entity lấy ra trong transaction luôn bị Hibernate theo dõi, nên sửa nó là sửa database, kể cả khi bạn không gọi `save`.
 :::
 
 ::::sheet
@@ -132,29 +116,9 @@ Bước 5 ném `org.hibernate.LazyInitializationException: Could not initialize 
 - Khi nào chọn DTO projection thay vì `@EntityGraph`?
 ::::
 
-## 1. Vấn đề
+Trang danh sách khoá học hiện 50 dòng, mỗi dòng có tên giảng viên. Trên máy bạn, bấm là ra ngay. Lên production, database nằm ở máy khác, mỗi câu SQL tốn thêm 2 ms đi đường, mà trang này gửi tới 51 câu. Mới tính đường đi đã hơn 100 ms, suốt lúc đó request giữ một connection. 200 người cùng mở trang là pool cạn.
 
-`GET /courses` trả 50 khoá học kèm tên giảng viên: Hibernate bắn **51 câu SQL**. Local nhanh nên không ai thấy; production có độ trễ mạng 2 ms mỗi câu và 200 request đồng thời thì connection pool cạn. Cùng tuần, một controller "định dạng" tiêu đề cho response, và tiêu đề trong DB đổi theo.
-
-## 2. Ý chính
-
-Persistence context là map `(kiểu entity, id) → object` gắn với một `EntityManager`; trong Spring mặc định sống bằng một transaction. `findById(1)` hai lần chỉ ra một câu SQL, và trả về cùng một object.
-
-Lúc load, Hibernate giữ **snapshot**; lúc **flush**, field nào khác snapshot thì sinh UPDATE. Flush gửi SQL nhưng vẫn trong transaction; commit mới bền. Vì vậy sửa field entity managed để "định dạng" response là sửa thật xuống DB.
-
-| Cách chữa N+1 | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Fetch join (`join fetch`) | một use case cần quan hệ, không phân trang collection | collection + `Pageable`; hai `List` cùng lúc |
-| `@EntityGraph` | derived query, không muốn viết JPQL | cùng giới hạn với fetch join |
-| `default_batch_fetch_size` | lưới an toàn cho cả app, chịu được phân trang | cần đúng 1 query |
-| DTO projection | màn hình chỉ đọc, vài cột | cần sửa entity |
-| EAGER | gần như không bao giờ | mọi màn hình trả giá; với JPQL EAGER cũng là N+1 |
-
-Mặc định LAZY mọi quan hệ, kể cả `@ManyToOne` và `@OneToOne` (vốn mặc định EAGER). Chạm quan hệ lazy sau khi context đóng là `LazyInitializationException`: fetch đủ trong service, đừng bật EAGER hay `open-in-view`.
-
-## 3. Trong Java
-
-Cùng một màn hình, hai cách: N+1 và một câu.
+Đoạn code gây ra chuyện đó trông rất bình thường:
 
 ```java
 // N+1: 1 query lấy course, rồi 1 query cho teacher của mỗi course
@@ -164,7 +128,17 @@ public List<CourseSummary> listCourses() {
             .map(c -> new CourseSummary(c.getId(), c.getTitle(), c.getTeacher().getName()))
             .toList();                              // 50 course -> 51 câu SQL
 }
+```
 
+`findAll()` lấy 50 khoá học bằng một câu. Quan hệ `teacher` để LAZY nên lúc này Hibernate chỉ có id của giảng viên, và đặt tạm vào đó một object thế chỗ. Tới khi bạn gọi `getName()`, nó mới đi hỏi database. Vòng lặp gọi 50 lần thì hỏi 50 lần, cộng câu đầu là 51. Lỗi này có tên N+1.
+
+Phản xạ hay gặp là đổi quan hệ sang EAGER. Với `findAll()` hay JPQL thì vẫn y như cũ: Hibernate chạy câu của bạn trước, thấy thiếu giảng viên rồi bắn thêm từng câu. Tệ hơn, từ giờ màn hình nào đụng tới khoá học cũng phải trả giá đó. Cứ để LAZY hết, kể cả `@ManyToOne` và `@OneToOne` vốn mặc định là EAGER, rồi chọn cách lấy cho từng màn hình.
+
+## Lấy tên giảng viên trong cùng một câu
+
+Trang này chỉ hiển thị, không sửa gì, nên mình lấy đúng ba cột cần dùng ra một DTO:
+
+```java
 // Một câu: DTO projection, không load entity, không dirty checking
 public record CourseSummary(Long id, String title, String teacherName) {}
 
@@ -174,33 +148,43 @@ public record CourseSummary(Long id, String title, String teacherName) {}
 List<CourseSummary> findSummaries(@Param("status") CourseStatus status);   // 1 câu SQL
 ```
 
-Phát hiện N+1: `spring.jpa.properties.hibernate.generate_statistics=true` và test đếm số câu prepare (datasource-proxy). Ngôn ngữ khác: Django có `select_related`, `prefetch_related`; TypeORM có `relations` và `leftJoinAndSelect`.
+Chỗ nào cần chính entity để sửa thì viết `join fetch c.teacher`, hoặc đặt `@EntityGraph` lên method nếu không muốn viết JPQL. Hai cách này cho ra cùng một kiểu SQL.
 
-::::deep[merge, save với id tự gán và phân trang kèm fetch join]
-- `merge(entity)` **copy** object vào bản managed và trả về bản đó; object truyền vào vẫn detached. Bug hay gặp: tiếp tục sửa object cũ sau khi merge.
-- `save()` của Spring Data gọi `persist` nếu entity "mới" (id `null`), ngược lại gọi `merge`. Tự gán id (UUID sinh ở app) thì `save` luôn `merge`, thêm một SELECT trước mỗi INSERT. Chữa: implement `Persistable<ID>` hoặc thêm `@Version`.
-- `join fetch` collection kèm `Pageable`: Hibernate không dùng được `LIMIT` (mỗi cha nhân thành nhiều dòng), nên tải hết rồi phân trang trong RAM, cảnh báo `HHH90003004`. Chữa: query trang id trước rồi fetch join theo id, hoặc `@BatchSize`.
-- Fetch join hai `List` cùng lúc ném `MultipleBagFetchException`; đổi sang `Set` thì ra tích Descartes. Fetch từng collection bằng query riêng.
-- `@Transactional` trên test giữ session mở nên lazy vẫn chạy trong test, production thì ném.
-::::
+Dự án lớn dần, thế nào cũng có chỗ bạn quên. Đặt `hibernate.default_batch_fetch_size` khoảng 50 ngay từ đầu: chạm vào một giảng viên chưa tải, Hibernate gom luôn id của các giảng viên còn lại vào một câu `in (...)`. Trang ở trên khi đó còn 2 câu. Không gọn bằng DTO, nhưng quên thì cũng không cháy.
 
-## 4. Làm việc với AI
+Muốn bắt lỗi này trước khi lên production, [viết test đếm số câu SQL](https://steelreed.com/interview/jpa-hibernate/jpa-n-plus-one-query-count-test/) cho các API danh sách, chạy với 5 dòng rồi 50 dòng. Con số phải đứng yên.
 
-**Giao cho AI:** test đếm số query cho mỗi endpoint danh sách, chuyển query đọc sang DTO projection.
+## Không gọi save mà vẫn có UPDATE
 
-**Tự kiểm trong code AI viết:**
+Nếu cả 50 khoá học do một người dạy, đoạn code đầu bài chỉ gửi 2 câu. Hibernate nhớ những gì nó đã lấy. Trong một transaction, nó giữ một bảng tra từ (kiểu entity, id) sang object, gọi là persistence context. Hỏi lại cùng một id thì bạn nhận đúng object cũ, không có câu SQL nào.
 
-- [ ] Không có `FetchType.EAGER`; `@ManyToOne` ghi rõ `LAZY`.
-- [ ] Endpoint danh sách có test đếm query, số câu không tăng theo số dòng.
-- [ ] Không có `join fetch` collection cùng `Pageable`.
-- [ ] Không sửa field entity managed chỉ để định dạng response.
-- [ ] Không bật `spring.jpa.open-in-view` để "chữa" `LazyInitializationException`.
+Cũng nhờ giữ như vậy mà nó biết bạn đã sửa gì. Lúc lấy entity ra, Hibernate chụp lại giá trị ban đầu. Trước khi commit, nó so từng object với bản chụp, khác chỗ nào thì sinh `UPDATE` chỗ đó. Bước so sánh gọi là dirty checking, bước gửi SQL đi gọi là flush. Vì vậy trong method `@Transactional`, lấy khoá học ra rồi đổi tiêu đề là đủ, dòng `save()` phía sau thừa. Flush xong vẫn chưa phải commit: transaction rollback thì các câu vừa gửi mất hết.
 
-## 5. Bài tập
+Tiện thì tiện, nhưng nó không phân biệt được bạn sửa để lưu hay sửa chơi để hiển thị. Bài 2 là một ca như thế. Method chỉ đọc thì ghi `@Transactional(readOnly = true)`, Hibernate bỏ hẳn bước so sánh.
+
+## Entity sau khi transaction đóng
+
+Transaction đóng, persistence context đóng theo. Object vẫn nằm trong tay bạn nhưng không còn ai theo dõi, trạng thái này gọi là detached.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Transient: new Course()
+  Transient --> Managed: persist()
+  Managed --> Removed: remove()
+  Managed --> Detached: transaction kết thúc / clear()
+  Detached --> Managed: merge() (trả bản managed mới)
+  [*] --> Managed: find() / query
+```
+
+Có hai chuyện hay xảy ra ở đây. Chạm vào quan hệ LAZY chưa tải thì gặp `LazyInitializationException`. Hãy tải đủ trong service rồi mới trả ra; bật `open-in-view` thì lỗi biến mất nhưng N+1 dọn sang controller, [phần 5](https://steelreed.com/posts/orm-va-jpa-phan-2/) nói kỹ hơn. Chuyện thứ hai là `merge`. Nó chép object của bạn sang một bản managed khác rồi trả bản đó về, nên phải dùng giá trị trả về. Sửa tiếp trên object cũ thì chẳng có gì được lưu.
+
+`save()` của Spring Data cũng đi vào đường `merge` khi entity đã có id. Bạn tự sinh UUID trong app thì mỗi lần thêm mới sẽ dư một câu `SELECT` đi trước. Thêm cột `@Version` hoặc implement `Persistable` là hết.
+
+## Bài tập
 
 ### Bài 1: Duyệt "sửa N+1"
 
-AI sửa N+1 của trang quản trị bằng đoạn dưới, mô tả "1 query, có phân trang". Bảng có 2 triệu đơn. Tìm lỗi, nêu dấu hiệu trong log, sửa.
+AI sửa N+1 của trang quản trị bằng đoạn dưới và ghi "1 query, có phân trang". Bảng có 2 triệu đơn. Nó hỏng ở đâu, log sẽ báo gì, và bạn sửa thế nào?
 
 ```java
 @Query("select o from Order o join fetch o.lines")
@@ -208,29 +192,20 @@ Page<Order> findAllWithLines(Pageable pageable);
 ```
 
 ::::deep[Lời giải Bài 1]
-Fetch join collection kèm `Pageable`: SQL không còn `LIMIT` được vì mỗi đơn nhân thành nhiều dòng. Hibernate tải **toàn bộ** 2 triệu đơn kèm dòng vào RAM rồi mới cắt trang; log có `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`. Dữ liệu test nhỏ nên chạy được, production thì OOM.
+Mỗi đơn có nhiều dòng hàng, join vào thì một đơn thành nhiều dòng kết quả, nên `LIMIT 20` không còn nghĩa là 20 đơn. Hibernate đành tải cả 2 triệu đơn vào RAM rồi mới cắt trang. Log có dòng `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`. Dữ liệu test ít nên chạy êm, production thì hết bộ nhớ.
 
-Sửa: trang danh sách chỉ cần tổng và trạng thái, nên phân trang trên `orders` không fetch dòng (hoặc DTO projection). Nếu cần dòng: lấy trang id trước (`select o.id from Order o ...` với `Pageable`), rồi `join fetch` theo `where o.id in :ids`; hoặc bật `default_batch_fetch_size`.
+Trang danh sách thường chỉ cần tổng tiền và trạng thái, nên phân trang trên `orders` và đừng lấy dòng hàng. Nếu thật sự cần thì lấy một trang id trước (`select o.id from Order o ...` với `Pageable`), rồi `join fetch` với `where o.id in :ids`. Bật `default_batch_fetch_size` cũng giải quyết được.
 ::::
 
-### Bài 2: Đọc sự cố UPDATE "tự nhiên"
+### Bài 2: UPDATE từ một API chỉ đọc
 
-Log production có hàng nghìn `UPDATE courses SET title=?, ...` mỗi giờ dù không ai sửa khoá học. Tiêu đề trong DB bị viết hoa hết. Code `GET /courses/{id}`: service `@Transactional` gọi `course.setTitle(course.getTitle().toUpperCase())` rồi trả entity. Chẩn đoán, sửa.
+Sau một lần deploy, log production đầy `UPDATE courses SET title=?, ...` dù không ai sửa khoá học, và tiêu đề trong database lần lượt thành chữ hoa hết. `GET /courses/{id}` gọi một service có `@Transactional`, trong đó có dòng `course.setTitle(course.getTitle().toUpperCase())` rồi trả entity về. Chuyện gì đang xảy ra, và bạn sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** `course` đang managed trong transaction. Dirty checking thấy `title` khác snapshot nên sinh UPDATE khi commit: một endpoint GET đang ghi DB.
-- **Sửa:** map sang DTO và định dạng trên DTO: `new CourseResponse(c.getId(), c.getTitle().toUpperCase())`. Đặt `@Transactional(readOnly = true)` cho service đọc: Hibernate bỏ dirty checking, không flush. Chạy script khôi phục tiêu đề từ bản backup hay audit log.
+`course` đang được theo dõi. Lúc commit, Hibernate thấy `title` khác bản chụp nên sinh `UPDATE`. Người viết chỉ định viết hoa để hiển thị, còn API đọc thì đang ghi database.
+
+Chuyển sang DTO rồi viết hoa trên DTO: `new CourseResponse(c.getId(), c.getTitle().toUpperCase())`. Đặt `readOnly = true` cho service đọc để lần sau lỡ tay cũng không ghi xuống. Tiêu đề đã hỏng thì khôi phục từ backup hoặc audit log, vì không thể đoán lại chữ thường từ chữ hoa.
 ::::
-
-## Tóm tắt
-
-- Persistence context là cache cấp 1: một dòng DB, một object.
-- Sửa entity managed là có UPDATE khi flush, không cần `save`.
-- Mặc định LAZY; fetch có chủ đích theo use case.
-- N+1 chữa bằng fetch join, `@EntityGraph`, batch hoặc DTO projection.
-- Không `join fetch` collection cùng `Pageable`.
-
-Đọc thêm: [Phần 5: JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2).
 
 ## Từ vựng tiếng Anh
 
@@ -245,5 +220,3 @@ Log production có hàng nghìn `UPDATE courses SET title=?, ...` mỗi giờ d�
 | N+1 problem | /en plʌs wʌn ˈprɑː.bləm/ | lỗi N+1 query | "The N+1 problem showed up as fifty-one queries for one page." |
 | fetch join | /fetʃ dʒɔɪn/ | join kèm tải quan hệ | "A fetch join loads the teacher in the same query." |
 | projection | /prəˈdʒek.ʃən/ | chỉ chọn một số cột | "For read-only screens I use a DTO projection." |
-
-Tiếp theo: [ORM và JPA bài 5: JPQL, native query, @Transactional và locking](/posts/orm-va-jpa-phan-2) (open-session-in-view nằm ở đó).

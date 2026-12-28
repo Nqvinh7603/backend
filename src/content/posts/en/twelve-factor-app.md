@@ -1,6 +1,6 @@
 ---
 title: "The Twelve-Factor App: 12 principles for cloud-ready services, applied to Spring Boot and Kubernetes"
-description: "The twelve factors from 12factor.net seen from 2026: which ones Kubernetes now handles for you and which are still your job (config and secrets, stateless processes, graceful SIGTERM shutdown, logs to stdout, migrations as admin processes), applied with Java 25, Spring Boot 4 and Docker; plus a JDK-only app tested with SIGTERM and how to review AI-written Dockerfiles and manifests."
+description: "Two teams share one Kubernetes cluster: one grows to 20 pods in a minute, the other logs its users out and returns 502s on every deploy. The twelve principles of 12factor.net explain the difference, in the order you meet them when moving a Spring Boot app to the cloud."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,22 +11,7 @@ tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["One codebase"] --> B["Build the image once"]
-  B --> C["Release = image + config"]
-  E["Config from the environment"] --> C
-  C --> D["Run: many stateless processes"]
-  D --> L["Logs to stdout"]
-```
-
-- **Config** lives outside code and images; the test: could you open-source the repo right now without leaking secrets?
-- **Build the image once**, tag it with the commit SHA, promote the same image through every environment.
-- **Stateless processes**: sessions and files live in backing services; `@Scheduled` on 5 pods is a job that runs 5 times.
-- **Shut down gracefully** on SIGTERM: exec-form `ENTRYPOINT`, a `preStop` sleep, a long enough grace period.
-- Kubernetes handles ports, scaling and restarts; config, state, graceful shutdown and logs are still your code's job.
-
-**Read on if:** every deploy brings a few 502s, or you are about to review an AI-written Dockerfile and manifest.
+The twelve principles gather around one idea: the platform may stop, start or copy your app at any moment, so the app shouldn't keep anything to itself. Kubernetes already takes care of some of it. The rest is in your code: config outside the image, no state in the process, a clean shutdown, and logs to stdout.
 :::
 
 ::::sheet
@@ -93,40 +78,24 @@ Processes can be stopped anytime, so start fast and **shut down gracefully on SI
 - Shell-form `ENTRYPOINT java -jar`: SIGKILL after 30 seconds.
 ::::
 
-## 1. The problem
+Two teams run on the same Kubernetes cluster. Team A goes from 2 to 20 pods in a minute, and when a release is bad it is back on the old one in 30 seconds. Team B builds a separate jar for each environment. Every deploy gives clients a few dozen 502 errors, and adding pods logs users out.
 
-Team A scales from 2 to 20 pods in a minute and rolls back in 30 seconds. Team B rebuilds the jar for each environment; every deploy shows clients **dozens of 502s**, and scaling up logs users out. Both run on the same Kubernetes; they differ in how they write the app.
+The platform is identical, so the difference is in how the apps are written. In 2011 engineers at Heroku collected what an app needs to live on a platform like this into twelve items and published them at 12factor.net. Their order is a little dry, so this post follows what team B runs into.
 
-## 2. Key idea
+## One image for every environment
 
-In the cloud, the platform starts, stops and replicates processes at any time. Whatever the app keeps to itself (hard-coded config, in-memory sessions, local files, log files) gets lost or drifts. Think of shipping containers: packed once, handled at any port, only the paperwork (config) differs.
+Team B builds three times for three environments, because the database URL and password sit in `application-prod.yml`, packed into the jar. So what runs in production has never been tested, and anyone who can read the repo has the password.
 
-| Group | 12-factor factors | Who handles it |
-| --- | --- | --- |
-| Mostly done by the platform | II dependencies (images), VII port binding, VIII concurrency (Deployments, HPA), half of V (registry, rollback) | Containers and Kubernetes |
-| Still your code's job | **III config**, **VI stateless**, **IX graceful shutdown**, **XI logs to stdout** | You |
-| Process and team work | I codebase, X dev/prod parity, XII admin processes | Team and pipeline |
+```mermaid
+flowchart LR
+  A["One codebase"] --> B["Build the image once"]
+  B --> C["Release = image + config"]
+  E["Config from the environment"] --> C
+  C --> D["Run: many stateless processes"]
+  D --> L["Logs to stdout"]
+```
 
-### 2.1 The four factors still often wrong
-
-| Factor | Common violation | Fix |
-| --- | --- | --- |
-| III Config | `application-prod.yml` with passwords in the repo | environment variables, Secrets mounted as files, a secret manager |
-| VI Processes | `HttpSession` + sticky sessions; files in `/tmp/uploads`; `@Scheduled` on every pod | Spring Session + Redis; S3; a CronJob or ShedLock, idempotent jobs |
-| IX Disposability | shell-form `ENTRYPOINT java -jar`: the JVM never gets SIGTERM | exec form; a `preStop` sleep; grace period > preStop + drain |
-| XI Logs | `logging.file.name` inside a container | JSON to stdout (`logging.structured.format.console=ecs`) |
-
-### 2.2 When to relax them?
-
-| Applied strictly | Use when | Don't use when |
-| --- | --- | --- |
-| Stateless | APIs, consumers | databases, brokers: StatefulSets and volumes |
-| Environment variables | ordinary config | secrets: mounted files are safer |
-| Migrations at startup | one service, fast migrations | many replicas starting together: run a Job before the rollout |
-
-H2 in tests with PostgreSQL in production breaks dev/prod parity: use Testcontainers.
-
-## 3. In Spring Boot and Kubernetes
+Each service has one codebase, lists all its libraries in `pom.xml`, and is built once into an image tagged with the commit. Join the image with the config of one environment and you have a release, and going back means running the previous release. Config is whatever differs between environments. To find out whether you have separated all of it, ask yourself: if this repo were opened to the whole world right now, would anything leak?
 
 ```yaml
 # application.yml (Spring Boot 4): defaults for local, environment overrides in production
@@ -150,34 +119,37 @@ lifecycle:
     sleep: { seconds: 5 }                   # let the ingress drop the pod before closing the listener
 ```
 
-Relaxed binding: `spring.datasource.url` can come from `SPRING_DATASOURCE_URL`. Other languages: Go catches SIGTERM with `signal.NotifyContext` then `server.Shutdown(ctx)`; Node.js uses `process.on("SIGTERM")` then `server.close()`.
+The database URL has a default for the dev machine. The password deliberately has none: if it is missing the app doesn't start, which beats starting and failing later. Environment variables are handy for ordinary config but leak easily through logs and debug pages, so I would mount secrets as files or fetch them from a secret manager.
 
-::::deep[What happens when Kubernetes stops a pod]
-1. The pod becomes Terminating; Kubernetes **simultaneously** removes it from Endpoints and runs `preStop`.
-2. `preStop` sleeps a few seconds so the ingress and kube-proxy stop sending new requests.
-3. SIGTERM reaches the JVM: Spring reports readiness DOWN, stops accepting new requests, and waits for in-flight ones within `timeout-per-shutdown-phase`.
-4. If `terminationGracePeriodSeconds` (counted from the start of `preStop`) runs out first: SIGKILL, exit 137.
+Keeping the dev machine close to production belongs here too. The most common gap is testing on H2 while production runs PostgreSQL. Use Testcontainers and test on the real PostgreSQL.
 
-Skip step 2 and the app closes its listener before the ingress stops sending, so clients see 502s. Queue workers NACK in-progress jobs on SIGTERM, and every job must be rerunnable because SIGKILL can still happen.
-::::
+## Adding pods without logging anyone out
 
-## 4. Working with AI
+Team B's users are logged out because `HttpSession` lives in the memory of one pod. When the next request lands on another pod, that pod doesn't know who they are. Sticky sessions calm things down until the next deploy, when the pod holding the session is replaced.
 
-**Give the AI:** multi-stage Dockerfiles, Deployment and migration Job manifests, moving `application-*.yml` values into environment variables.
+The cure is a process that keeps nothing which has to outlive a request. Sessions move to Redis with Spring Session, and uploaded files go to S3. The database, Redis and S3 are all services attached through config, so changing one means changing a URL. Now any pod can answer any request, and you handle more load by adding processes.
 
-**Check in AI-written code:**
+One thing is often forgotten when adding pods: `@Scheduled`. With five pods the report job runs five times and the customer gets five emails. Move it to a Kubernetes CronJob, or use ShedLock so only one pod runs it each time. Either way, the job should be safe to run again.
 
-- [ ] `grep -rniE 'password|secret|token' src/main/resources` finds no real values.
-- [ ] `ENTRYPOINT` is exec form, or the script ends with `exec java`.
-- [ ] Image tags are commit SHAs or digests, never `latest`; CI doesn't rebuild per environment.
-- [ ] `terminationGracePeriodSeconds` > `preStop` + `timeout-per-shutdown-phase`.
-- [ ] Every `@Scheduled` has a CronJob, a single-replica worker or ShedLock, and the job is idempotent.
+## A few dozen 502s on every deploy
 
-## 5. Exercises
+A pod can be stopped at any moment, so the app has to start fast and shut down cleanly. Kubernetes announces the stop with SIGTERM. If the Dockerfile says `ENTRYPOINT java -jar app.jar`, the main process is usually a shell. It receives the signal and doesn't pass it to the JVM, and when time runs out everything is killed. The array form in the config above delivers the signal straight to Java. Spring Boot then stops accepting new requests and finishes the ones in progress. That has been the default since 3.4; `graceful` is written out to make it visible.
 
-### Exercise 1: AI-written "zero downtime"
+There is one more gap. When Kubernetes stops a pod, the load balancer only hears about it a few seconds later. The 5-second sleep in `preStop` waits for that. Then add it up: 5 seconds of sleep and 20 to finish, so a `terminationGracePeriodSeconds` of 40 leaves some room.
 
-The AI says "zero-downtime, graceful shutdown enabled":
+## What is left
+
+Print logs to stdout and let the platform collect them. If you write to a file inside the container, the logs go when the pod goes. Spring Boot opens its own HTTP port without a separate Tomcat, so the item called port binding comes for free.
+
+Database migrations are best run as a separate task from the same image, before the pods are replaced. Letting Flyway run at startup is still fine for a small service with quick migrations. With a long one, the pod sits waiting, is taken for dead and gets restarted halfway. At that point, move it to a Kubernetes Job.
+
+Don't force everything into these twelve items. Databases and message brokers exist to keep state. They need a StatefulSet and volumes, or a managed service if you would like less to worry about.
+
+## Exercises
+
+### Exercise 1: "Zero downtime" written by AI
+
+An AI presents this config as "zero downtime, graceful shutdown enabled". Find two problems that still cut requests off during a deploy.
 
 ```yaml
 # Dockerfile
@@ -189,34 +161,25 @@ lifecycle: { preStop: { sleep: { seconds: 10 } } }
 spring.lifecycle.timeout-per-shutdown-phase: 20s
 ```
 
-Find two bugs that still cut requests during deploys.
-
 ::::deep[Solution to Exercise 1]
-- **Shell-form `ENTRYPOINT`**: PID 1 is `/bin/sh -c`, the JVM never gets SIGTERM, and graceful shutdown never runs; when the grace period ends, SIGKILL (exit 137). Fix: `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`.
-- **Time budget**: preStop 10 s + drain 20 s = 30 s, more than the 20 s grace period. Spring gets only about 10 s before SIGKILL. Fix: `terminationGracePeriodSeconds: 40` or a shorter drain.
-- **Proof**: `docker stop` takes exactly 10 s and exits 137 instead of 143; on the cluster, run load during `kubectl rollout restart` and count 5xx.
+`ENTRYPOINT` uses the shell form, so SIGTERM may never reach the JVM and the graceful part doesn't run. Change it to `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`.
+
+The time doesn't add up either. Sleeping 10 seconds and then finishing for 20 makes 30, and only 20 are allowed. Spring gets about 10 seconds in before it is killed. Raise `terminationGracePeriodSeconds` to 40.
+
+Check the first with `docker stop`: if it takes exactly 10 seconds and the container exits with 137, the JVM didn't receive the signal; 143 means it did. Check both by running load during `kubectl rollout restart` and counting 5xx responses.
 ::::
 
-### Exercise 2: The AI's proposals
+### Exercise 2: Two suggestions for a service with 4 replicas
 
-A service runs 4 replicas. The AI proposes: (c) for sessions in `HttpSession` with sticky sessions, "keep sticky sessions, raise the timeout"; (e) for a reconciliation job `@Scheduled(cron = "0 0 2 * * *")`, "add `synchronized`". Which is wrong, and how do you fix it?
+The service runs 4 replicas. Users keep getting logged out, and an AI says to keep sticky sessions and raise the timeout. The reconciliation job `@Scheduled(cron = "0 0 2 * * *")` runs four times a night, and it says to add `synchronized`. What is wrong with each?
 
 ::::deep[Solution to Exercise 2]
-Both are wrong.
+A sticky session is still lost when the pod holding it is replaced, and pods are replaced on every deploy. Move sessions to Redis with Spring Session, then turn sticky sessions off.
 
-- **(c)**: sticky sessions still lose sessions whenever a pod is replaced (deploys, scaling, node reclaim). Use Spring Session with Redis or stateless tokens; turn sticky sessions off.
-- **(e)**: `synchronized` only locks within one JVM; 4 replicas still run the job 4 times at 2 a.m. Make it a CronJob, or use ShedLock (a lock in the DB), and make the job idempotent.
+`synchronized` only locks inside one JVM. Four replicas are four JVMs, so the job still runs four times at 2 a.m. Turn it into a CronJob, or use ShedLock so the lock lives in the database. And let the job recognise what has already been reconciled, in case it does run again.
 ::::
 
-## Summary
-
-- Config from the environment; the repo could be open-sourced now without leaking secrets.
-- Build the image once, promote the same digest.
-- Stateless processes; `@Scheduled` on several pods needs a lock or a CronJob.
-- Graceful shutdown: exec entrypoint, `preStop`, a long enough grace period.
-- JSON logs to stdout; Testcontainers instead of H2.
-
-Read more: [CI/CD for the backend](/en/posts/ci-cd-pipeline-cho-backend).
+Building the image and moving it through environments is covered in more depth in [CI/CD for backend](https://steelreed.com/en/posts/ci-cd-pipeline-cho-backend/).
 
 ## Useful phrases for interviews
 

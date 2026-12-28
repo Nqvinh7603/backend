@@ -1,6 +1,6 @@
 ---
 title: "Spring AOP and BeanPostProcessor: proxies, pointcuts and advice order"
-description: "Spring AOP runs on proxies created by a BeanPostProcessor: aspects, pointcuts, the five advice types and their order measured on Spring 7, several aspects with @Order, how AspectJ differs, BeanPostProcessor versus BeanFactoryPostProcessor, and why a bean injected into a BPP loses its proxy."
+description: "Two methods carry @Timed and one of them is never measured. That leads to Spring's proxy: who creates it, which calls go through it, which of two aspects wraps the other, and how a service can lose every aspect with nothing but one WARN line."
 date: 2026-11-19
 area: spring
 level: mid
@@ -10,24 +10,8 @@ series: backend-fundamentals
 tags: [spring-aop, proxy, bean-post-processor, aspectj, pointcut]
 ---
 
-`@Transactional`, `@Async`, `@Cacheable` and your own logging aspect all run through a proxy: this post covers who creates it, when, which advice goes first, and why an aspect "doesn't run". Read the proxy and bean lifecycle parts of [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
-
 :::summary
-```mermaid
-flowchart LR
-  C["Another bean calls"] --> P["Proxy: runs advice"]
-  P --> T["Real object"]
-  T -- "this.audit()" --> T
-  BPP["BPP after-init"] -. "creates" .-> P
-```
-
-- **AOP** moves repeated work (logging, transactions, authorization) into an **aspect**; Spring applies it with a **proxy** around the bean.
-- It only intercepts **calls through the proxy**: not `this.method()`, not `private`/`final`/`static` methods.
-- One aspect: `@Around` → `@Before` → method → `@AfterReturning` → `@After` → `@Around` (after).
-- Several aspects: the smaller `@Order` wraps outermost; retry must sit outside `@Transactional`.
-- A **BeanPostProcessor** (BPP) creates the proxy; a bean injected into a BPP is created early and **loses** every aspect.
-
-**Read on if:** your `@Transactional` or aspect "doesn't run" and there is no error.
+`@Transactional`, `@Async` and your own aspects all run through an object that stands in front of your bean, called a proxy. When an aspect "doesn't run", the call usually skipped the proxy, or the bean was created too early to get one. With several aspects, the smaller `@Order` wraps the outside, and retry has to sit outside the transaction.
 :::
 
 ::::sheet
@@ -89,7 +73,7 @@ A **BFPP** edits bean definitions before creation; a **BPP** edits or replaces i
 ### Remember
 - No BPP, no AOP.
 - Lower `@Order` is the outermost nesting doll.
-- Retry must wrap `@Transactional`: one transaction per attempt.
+- Retry must wrap `@Transactional`: one transaction per attempt. Spring 7's built-in `@Retryable` does exactly that.
 - In `@Around`, always `return pjp.proceed()`.
 ### Interview points
 - Aspect "not running", what do you check? → Self-invocation, private/final method, bean not proxied.
@@ -101,40 +85,9 @@ A **BFPP** edits bean definitions before creation; a **BPP** edits or replaces i
 - Pointcut `execution(* *(..))` matches framework beans too, slowing startup.
 ::::
 
-## 1. The problem
+`OrderService` has two methods with `@Timed`, `placeOrder()` and `audit()`. The last line of `placeOrder()` calls `this.audit()`. After a full day the dashboard has plenty of timings for `placeOrder`, while `audit` sits at 0 calls. There is no error in the log.
 
-`OrderService.placeOrder()` calls `this.audit()`, and both have `@Timed`. The dashboard shows timings for `placeOrder`, but `audit` shows **0 calls**, with not a single error line.
-
-## 2. Key idea
-
-Spring does not change your class. It puts a **proxy** in front of the bean: other beans call the proxy, which runs the **advice** and then calls the real object. Calls inside the real object (`this.x()`) skip the proxy.
-
-| Term | Meaning |
-| --- | --- |
-| **Aspect** | an `@Aspect` class holding pointcuts and advice |
-| **Pointcut** | which methods: `execution(* com.shop..*Service.*(..))`, `@annotation(Timed)` |
-| **Advice** | what runs: `@Before`, `@AfterReturning`, `@AfterThrowing`, `@After` (like `finally`), `@Around` |
-| **Proxy** | Boot uses **CGLIB** (a runtime subclass) for every bean by default |
-
-### 2.1 With several aspects, who wraps whom?
-
-The **smaller** `@Order` goes in first and comes out last, so it wraps outermost. Without it the order is undefined.
-
-- **Authorization**: outermost, so a rejected request opens no transaction.
-- **Retry**: outside `@Transactional`, so each attempt is a new transaction.
-- `@Transactional`, `@Cacheable`: lowest precedence by default, innermost.
-
-### 2.2 Aspect or BeanPostProcessor?
-
-A **BPP** runs for each bean at creation and may return a different object. The AOP proxy creator is itself a BPP.
-
-| Need | Use when | Don't use when |
-| --- | --- | --- |
-| `@Around`/`@AfterReturning` aspect | logging, timing, audit, retry around methods | you must intercept internal calls or private methods |
-| Custom BPP | registering every bean with a custom annotation in a registry | setup for one bean: use `@PostConstruct` |
-| AspectJ weaving | many real self-invocation cases | ordinary business apps: Spring AOP is enough |
-
-## 3. In Java
+`@Timed` is the team's own annotation, and this is the code behind it:
 
 ```java
 @Aspect @Component @Order(2)
@@ -153,33 +106,53 @@ public class TimingAspect {
 // this.audit() inside -> no line at all
 ```
 
-Fixing self-invocation: move `audit` to another bean. Self-injecting `@Lazy self` works but hides the design. Other languages: NestJS interceptors and Python decorators do the same job without the proxy trap.
+The whole class is called an aspect: work that would be repeated in many places, collected in one. The expression in `@Around` picks the methods to step into (the pointcut), and the body is what to do there (the advice). This one is written correctly. To see why `audit` is silent, look at who is calling it.
 
-::::deep[A bean injected into a BPP loses its aspects]
-Spring creates BPPs **before** ordinary beans. If a BPP (especially a `PriorityOrdered` one) takes a service in its constructor, the service is created before the proxy creator and is never wrapped. `@Transactional`, `@Async` and aspects all silently do nothing.
+## Who calls the proxy and who doesn't
 
-The only sign is one WARN line: `Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)`.
+Spring leaves your class alone. At startup it creates another object that stands in front, the proxy, and hands that proxy to every bean that asks for `OrderService`. When the controller calls `placeOrder()`, it calls the proxy. The proxy runs the advice and only then calls the real object.
 
-Fix: declare BPPs as `@Bean static`, don't inject business beans; if needed, use `ObjectProvider<T>` and call it while processing beans.
-::::
+```mermaid
+flowchart LR
+  C["Another bean calls"] --> P["Proxy: runs advice"]
+  P --> T["Real object"]
+  T -- "this.audit()" --> T
+  BPP["BPP after-init"] -. "creates" .-> P
+```
 
-## 4. Working with AI
+From here on the code is running inside the real object, and `this` is that object. `this.audit()` is a direct call, and the proxy never hears about it. `@Transactional`, `@Async` and `@Cacheable` use the same mechanism, so they share the same trap.
 
-**Give the AI:** writing the aspect and a test proving it runs (count calls, assert `AopUtils.isAopProxy(bean)`).
+My usual fix is to move `audit` to another bean. Injecting the bean into itself with `@Lazy` works too, but the next reader will wonder why a class needs itself. AspectJ goes straight into the bytecode and catches internal calls as well, at the price of an extra step in the build or at startup. An ordinary business app rarely needs it.
 
-**Check in AI-written code:**
+Another case looks exactly the same. Spring Boot creates proxies by generating a subclass (CGLIB), and a subclass can't override `private`, `static` or `final` methods. The aspect skips all three. A `final` method also runs directly on the proxy object, where all your fields are `null`, so you often see a `NullPointerException` before you notice that the aspect didn't run.
 
-- [ ] `@Around` returns `Object` and does `return pjp.proceed()`.
-- [ ] No `@Transactional`/`@Timed` method is called through `this`.
-- [ ] A retry aspect has a smaller `@Order` than transactions, with a test that fails the first call.
-- [ ] Pointcuts are narrow; no `execution(* *(..))`.
-- [ ] The startup log has no "not eligible for auto-proxying".
+## When a second aspect arrives
 
-## 5. Exercises
+Now add an aspect that checks permissions. It should stand on the very outside, so that a rejected request never opens a transaction or pollutes the timings. Give it `@Order(1)` and the timing one `@Order(2)`. The smaller number goes in first and comes out last, like an outer shell.
+
+`@Transactional` has the lowest precedence by default, which puts it right next to the method. A hand-written aspect without `@Order` lands on that same level, and when two are equal Spring makes no promise about which wraps which. For logging, either way is fine. For retry it breaks things: inside the transaction, the second attempt runs on a transaction already marked for rollback.
+
+Since Spring 7 you don't have to write a retry aspect yourself. Turn on `@EnableResilientMethods` and put `@Retryable` on the `@Transactional` method. In a test run with a method that throws on its first call, the first transaction rolled back, a new one began, and only then came the second attempt.
+
+## A bean born before the proxy creator
+
+The proxy is made by a `BeanPostProcessor` (BPP). A BPP is where Spring lets you look at each bean that was just built and return a different object if you want to. BPPs are beans too, so Spring has to create them before all the ordinary ones.
+
+Say you write a BPP that takes `AuditService` in its constructor. To create the BPP, Spring has to create `AuditService` right then, when the proxy creator may not be ready yet. `AuditService` then lives for the rest of the app's life without a proxy: its `@Transactional` opens no transaction and its `@Async` runs synchronously. The only sign is one WARN line at startup:
+
+```text
+Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)
+```
+
+Declare BPPs with a `static` `@Bean` method and keep business beans out of their constructors. If you really need one, take an `ObjectProvider<AuditService>` and fetch it while processing beans. If you only need some setup for a single bean, `@PostConstruct` is enough and there is no BPP to write.
+
+Because all of these failures are silent, give each aspect a test: call the method from another bean, count how many times the advice ran, and check that `AopUtils.isAopProxy(bean)` is `true`. Keep pointcuts narrow as well. `execution(* *(..))` matches the framework's own beans, and startup gets noticeably slower.
+
+## Exercises
 
 ### Exercise 1: Predict the order
 
-`SecurityAspect` `@Order(1)` has only `@Around`. `TimingAspect` `@Order(2)` has `@Around`, `@Before`, `@AfterReturning`, `@After`. Another bean calls `orderService.placeOrder()`, which calls `this.audit()`. Write the printed lines in order. What if you swap the `@Order` values?
+`SecurityAspect` `@Order(1)` has only `@Around`. `TimingAspect` `@Order(2)` has `@Around`, `@Before`, `@AfterReturning` and `@After`. Another bean calls `orderService.placeOrder()`, which calls `this.audit()`. Write down the printed lines in order before you run it. What changes if you swap the two `@Order` values?
 
 ::::deep[Solution to Exercise 1]
 ```text
@@ -192,27 +165,18 @@ Fix: declare BPPs as `@Bean static`, don't inject business beans; if needed, use
 [1] security around: after
 ```
 
-`audit()` prints nothing because it goes through `this`. Swapping `@Order`: the `[2]` block moves outside and `[1]` sits next to the method; the order inside each aspect stays the same.
+`audit()` prints nothing because it is called through `this`. After the swap, the `[2]` block moves outside and `[1]` sits next to the method. The order inside each aspect stays the same.
 ::::
 
-### Exercise 2: Retry "added" but still failing
+### Exercise 2: Retry was added, and it still fails
 
-An AI adds a hand-written `@Retryable` aspect, with no `@Order`, to a `@Transactional` method that often deadlocks. The log is still full of `UnexpectedRollbackException`. Explain and fix.
+An AI adds a hand-written retry aspect, with no `@Order`, to a `@Transactional` method that often deadlocks. The log is still full of `UnexpectedRollbackException`. Explain it and fix it.
 
 ::::deep[Solution to Exercise 2]
-Without `@Order`, retry shares the lowest precedence with `@Transactional`, so who wraps whom is arbitrary. Here retry sits **inside** the transaction: the second attempt runs on a transaction already marked rollback-only, and commit throws `UnexpectedRollbackException`.
+Without `@Order`, the retry aspect is level with `@Transactional`, so which one wraps the other is luck. Here it ended up inside: the second attempt still uses the old transaction, already marked rollback-only, and the commit throws `UnexpectedRollbackException`.
 
-Fix: `@Order(Ordered.HIGHEST_PRECEDENCE)` on the retry aspect, so each attempt opens a new transaction. Test it with a repository that throws a deadlock on the first call and succeeds on the second.
+Put `@Order(Ordered.HIGHEST_PRECEDENCE)` on the retry aspect, or drop it and use Spring 7's `@Retryable`. Test it with a repository that throws a deadlock error on the first call and succeeds on the second, then check that the data was saved.
 ::::
-
-## Summary
-
-- Spring AOP works through proxies; `this.method()` skips the aspect.
-- One aspect: `@Around` → `@Before` → method → `@AfterReturning` → `@After`.
-- The smaller `@Order` wraps outermost; retry goes outside `@Transactional`.
-- The proxy creator is a BPP; don't inject business beans into a BPP.
-
-Read more: [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
 
 ## Useful phrases for interviews
 
@@ -224,7 +188,3 @@ Read more: [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)
 - "A BeanFactoryPostProcessor edits definitions; a BeanPostProcessor edits or replaces instances."
 - "That bean was created eagerly for a post-processor, so it was never proxied; the startup log had a warning about it."
 - "Spring Boot defaults to CGLIB proxies, so injecting the concrete class still works."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

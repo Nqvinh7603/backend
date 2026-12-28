@@ -1,6 +1,6 @@
 ---
 title: "Structured concurrency và ScopedValue: gọi song song an toàn với virtual thread (Java 21–25)"
-description: "Vì sao fan-out bằng CompletableFuture để lại task mồ côi khi một nhánh lỗi; StructuredTaskScope ở Java 25 (open, fork, join, Joiner, timeout) khác gì API ở Java 21; ScopedValue thay ThreadLocal cho context theo request; phần nào còn preview và cách duyệt code AI viết bằng API mới."
+description: "Khuyến mãi lỗi sau 20 ms mà lời gọi đơn hàng vẫn chạy thêm 2 giây và giữ connection. StructuredTaskScope ở Java 25 dọn chuyện đó ra sao, ScopedValue thay ThreadLocal được tới đâu, và lúc này nên dùng phần nào."
 date: 2026-12-09
 area: concurrency
 level: senior
@@ -11,57 +11,16 @@ tags: [structured-concurrency, scoped-value, virtual-threads, java-25, threadloc
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  R["Request: USER = alice"] --> S["StructuredTaskScope.open()"]
-  S -->|"fork"| A["Lấy đơn hàng"]
-  S -->|"fork"| B["Lấy khuyến mãi"]
-  B -->|"lỗi"| X["Huỷ nhánh còn lại"]
-  A --> J["join(): đủ kết quả hoặc ném lỗi"]
-  X --> J
-```
-
-- **Structured concurrency**: task con sống trong một khối `try`; ra khỏi khối thì mọi task con đã xong hoặc đã bị huỷ.
-- Một nhánh lỗi thì scope huỷ các nhánh còn lại, `join()` ném `FailedException`; không còn task mồ côi.
-- `StructuredTaskScope` vẫn là **preview** ở Java 25 (JEP 505); API khác hẳn bản Java 21.
-- **ScopedValue** chính thức từ Java 25 (JEP 506): context bất biến gắn với một khối code, task con trong scope tự thấy.
-- ScopedValue không tự sang `ExecutorService`; Spring Security và MDC vẫn đọc `ThreadLocal`.
-
-**Đọc tiếp nếu:** service của bạn gọi song song 2–5 API trong một request, hoặc AI vừa sinh code `StructuredTaskScope` cho bạn duyệt.
+Structured concurrency buộc các lời gọi song song phải xong hoặc bị huỷ trước khi ra khỏi khối `try` đã tạo ra chúng, nên một nhánh lỗi không để lại nhánh khác chạy vô ích. `ScopedValue` gắn user hay tenant vào đúng một khối code và các nhánh con tự thấy. `ScopedValue` dùng được ngay từ Java 25. `StructuredTaskScope` thì vẫn là preview tới Java 27, và tên gọi trong API có thay đổi giữa các bản.
 :::
 
-## 1. Vấn đề
+Trang chi tiết đơn cần hai thứ, đơn hàng và khuyến mãi, nên code gọi song song hai service bằng `CompletableFuture`. Khuyến mãi lỗi sau 20 ms, request trả 500 ngay. Nhìn từ phía khách thì chuyện tới đó là hết.
 
-Trang chi tiết đơn gọi song song hai service bằng `CompletableFuture`: đơn hàng và khuyến mãi. Khuyến mãi lỗi sau 20 ms, request trả 500 ngay. Lời gọi đơn hàng vẫn chạy thêm 2 giây, giữ một connection. Lúc cao điểm, **40%** connection pool bị giữ bởi kết quả không ai đọc.
+Phía server thì lời gọi đơn hàng vẫn chạy thêm 2 giây và giữ một connection, dù không còn ai đọc kết quả. Giờ cao điểm, 40% connection pool bị giữ theo kiểu ấy. `CompletableFuture` không biết hai lời gọi này thuộc về cùng một request, nên một cái hỏng cũng chẳng liên quan gì tới cái kia. Gọi `cancel` cũng không ngắt được thread đang chạy.
 
-## 2. Ý chính
+## Hai lời gọi trong một khối try
 
-Code tuần tự có cấu trúc sẵn: hàm con xong thì hàm cha mới chạy tiếp. **Structured concurrency** áp cùng luật cho task song song: task con không sống lâu hơn khối code tạo ra nó. Lỗi, huỷ và timeout đi theo cây cha–con; thread dump dạng JSON cũng hiện đúng cây đó.
-
-| | `ExecutorService`, `CompletableFuture` | `StructuredTaskScope` |
-| --- | --- | --- |
-| Một nhánh lỗi | nhánh khác chạy tiếp | nhánh khác bị interrupt |
-| Thread cha bị interrupt | task con không biết | task con bị huỷ theo |
-| Task sống tới khi | có người nhớ gọi `cancel` | ra khỏi khối `try` |
-| `ScopedValue` của cha | không thấy | task con thấy |
-
-### 2.1 ScopedValue khác ThreadLocal thế nào?
-
-- **`ThreadLocal`**: `set` ở đâu cũng được, sống tới khi `remove()`. Quên `remove()` là rò sang request sau trong thread pool.
-- **`ScopedValue`**: `where(KEY, v).run(...)` gán giá trị cho đúng khối đó; ra khỏi khối là hết. Không có `set`.
-- Cần giá trị khác cho một đoạn con thì gán lại bằng một `where` lồng bên trong.
-
-### 2.2 Dùng khi nào?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| Fan-out 2–10 lời gọi I/O trong một request, cần "đủ cả" hoặc "cái nhanh nhất" | Job nền bắn rồi quên |
-| Context bất biến theo request: user, tenant, trace id | Giá trị phải đổi giữa chừng, hoặc phải sang thread pool khác |
-| Team chấp nhận `--enable-preview` cho structured concurrency | Thư viện chỉ đọc `ThreadLocal` (Spring Security, MDC) |
-
-## 3. Trong Java
-
-Java 25, chạy với `--enable-preview`. `open()` mặc định chờ mọi nhánh thành công; một nhánh lỗi thì huỷ phần còn lại.
+Code tuần tự không có chuyện này, vì hàm con xong thì hàm cha mới chạy tiếp. Structured concurrency mang luật đó sang code song song: việc nào mở ra trong khối `try` thì phải kết thúc trước khi khối đóng lại. Đây là bản Java 25, chạy với `--enable-preview`:
 
 ```java
 static final ScopedValue<User> USER = ScopedValue.newInstance();
@@ -81,25 +40,43 @@ OrderPage load(long orderId, User user) throws Exception {
 // order.get() trước join(): IllegalStateException "join not called"
 ```
 
-Joiner khác: `anySuccessfulResultOrThrow()` lấy kết quả nhanh nhất, `awaitAll()` chờ hết rồi tự xem `subtask.state()`. Ngôn ngữ khác: Kotlin có `coroutineScope`, Go có `errgroup.WithContext`.
+Mỗi `fork` mở một virtual thread. `join()` đứng chờ, và cách chờ do `Joiner` quyết định. Joiner ở đây cần đủ cả hai kết quả, một nhánh lỗi là nó ngắt nhánh còn lại.
 
-## 4. Làm việc với AI
+```mermaid
+flowchart TD
+  R["Request: USER = alice"] --> S["StructuredTaskScope.open()"]
+  S -->|"fork"| A["Lấy đơn hàng"]
+  S -->|"fork"| B["Lấy khuyến mãi"]
+  B -->|"lỗi"| X["Huỷ nhánh còn lại"]
+  A --> J["join(): đủ kết quả hoặc ném lỗi"]
+  X --> J
+```
 
-**Giao cho AI:** chuyển các đoạn fan-out `CompletableFuture` sang `StructuredTaskScope`, viết test cho nhánh lỗi và timeout.
+Mình chạy thử với khuyến mãi lỗi sau 20 ms và đơn hàng cần 2 giây. Đơn hàng bị ngắt ở mili giây 21, `join()` ném lỗi ngay sau đó. Đổi sang đơn hàng treo 5 giây thì hết 2 giây là cả nhóm bị huỷ.
 
-**Tự kiểm trong code AI viết:**
+Huỷ ở đây nghĩa là interrupt thread. Code nào nuốt `InterruptedException` rồi làm tiếp thì scope vẫn phải đợi nó xong mới đóng được. Và mỗi nhánh vẫn lấy một connection như thường, nên fork 50 nhánh vào pool 20 connection thì 30 nhánh ngồi chờ.
 
-- [ ] API khớp JDK đang chạy: Java 25 dùng `StructuredTaskScope.open()`; `new StructuredTaskScope.ShutdownOnFailure()` là API Java 21–24, không biên dịch trên 25.
-- [ ] Build, test và lệnh chạy đều có `--enable-preview`.
-- [ ] `fork`, `join` gọi trên thread đã mở scope; gọi từ thread khác ném `WrongThreadException`.
-- [ ] Có timeout, và số nhánh song song không vượt tài nguyên hẹp nhất (connection pool).
-- [ ] Code đọc `ScopedValue` không chạy qua `ExecutorService` hay `@Async`; ở đó giá trị chưa được gán.
+## User đi theo khối code
 
-## 5. Bài tập
+Trong đoạn trên, `promos.forUser(USER.get())` lấy được user dù không ai truyền tham số. Trước giờ việc này do `ThreadLocal` làm: đầu request thì `set`, cuối request thì `remove()`. Quên `remove()` là request sau, chạy trên cùng thread đó, thấy user của request trước.
+
+`ScopedValue` không có `set`. `where(USER, user)` gán giá trị cho đúng khối code đi kèm, ra khỏi khối là hết, nên không có gì để quên. Cần giá trị khác cho một đoạn nhỏ thì lồng thêm một `where` bên trong. Các nhánh mở bằng `fork` tự thấy giá trị của cha.
+
+Một thread pool thường thì không thấy. Nộp việc vào `ExecutorService` hay gọi `@Async` rồi đọc `USER.get()` ở trong đó, bạn nhận `NoSuchElementException: ScopedValue not bound`. Spring Security và MDC của log cũng vẫn đọc `ThreadLocal`, nên chưa bỏ `ThreadLocal` hẳn được. Mình dùng `ScopedValue` cho context do chính team đặt ra, như tenant hay user hiện tại, còn thư viện thì để nguyên.
+
+## Dùng ngay hay đợi thêm
+
+`ScopedValue` chính thức từ Java 25, dùng được luôn.
+
+`StructuredTaskScope` thì khác. Java 21 tới 24 viết `new StructuredTaskScope.ShutdownOnFailure()`, sang 25 dòng đó không biên dịch được nữa và phải gọi `open()`. Tới Java 27, `join()` lại ném `ExecutionException` thay cho `FailedException`, quá giờ cũng vậy. API đã chốt trong JDK 28, dự kiến ra tháng 3/2027, giữ nguyên như bản 27. AI hay trộn các đời này với nhau, nên khi duyệt việc đầu tiên là xem code viết cho JDK nào.
+
+Service đang chạy Java 25 và không muốn bật preview thì mình sẽ đợi. Trong lúc đó, gọi qua `ExecutorService`, giữ lại từng `Future`, đặt timeout, và khi một nhánh lỗi thì gọi `cancel(true)` cho các nhánh kia. Viết dài hơn và dễ quên, nhưng connection được trả lại. [Bài về ExecutorService](https://steelreed.com/posts/executorservice-va-virtual-thread/) có phần nền cho cách này.
+
+## Bài tập
 
 ### Bài 1: Duyệt fallback do AI viết
 
-AI báo: "đã chuyển sang structured concurrency; khuyến mãi lỗi thì trang vẫn hiện".
+AI báo: "đã chuyển sang structured concurrency; khuyến mãi lỗi thì trang vẫn hiện". Code chạy trên Java 25. Đọc xem nó có làm đúng lời hứa không.
 
 ```java
 try (var scope = StructuredTaskScope.open()) {
@@ -113,30 +90,22 @@ try (var scope = StructuredTaskScope.open()) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `FailedException` đến từ **bất kỳ** nhánh nào. Đơn hàng lỗi thì fallback gọi lại `orders.find` và lỗi lần nữa; khuyến mãi lỗi thì đơn hàng bị gọi hai lần.
-- Không có timeout: khuyến mãi treo thì cả request treo.
-- Sửa: nhánh không bắt buộc tự bắt lỗi, `fork(() -> promoOrNull(id))`; thêm `withTimeout`. Hoặc dùng `Joiner.awaitAll()` rồi xem `promo.state()` là `SUCCESS` hay `FAILED`.
-- Test: cho khuyến mãi ném lỗi, kiểm `orders.find` chỉ được gọi một lần; cho đơn hàng ném lỗi, kiểm request trả lỗi.
+`FailedException` có thể tới từ nhánh nào cũng được. Khuyến mãi lỗi thì trang có hiện, nhưng đơn hàng bị gọi hai lần. Đơn hàng lỗi thì fallback gọi lại đúng service vừa lỗi. Ngoài ra không có timeout, khuyến mãi treo là cả trang treo.
+
+Nhánh nào được phép lỗi thì để nó tự lo: `fork(() -> promoOrNull(id))`, trong đó bắt lỗi và trả `null`. Bỏ hẳn khối `catch` ở ngoài và thêm `withTimeout`.
+
+Cần hai test. Cho khuyến mãi ném lỗi, kiểm `orders.find` chỉ được gọi một lần. Cho đơn hàng ném lỗi, kiểm request trả lỗi.
 ::::
 
 ### Bài 2: Log audit mất user
 
-Sau khi đổi `ThreadLocal` sang `ScopedValue`, dòng `auditExecutor.submit(() -> audit.log(USER.get()))` ném `NoSuchElementException` ở 100% request. Vì sao, sửa thế nào?
+Sau khi đổi `ThreadLocal` sang `ScopedValue`, dòng `auditExecutor.submit(() -> audit.log(USER.get()))` ném `NoSuchElementException` ở mọi request. Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- `ScopedValue` chỉ đi theo thread đang chạy khối `where` và task con fork trong `StructuredTaskScope`. Thread của `auditExecutor` chưa được gán nên `get()` ném lỗi.
-- Sửa: đọc giá trị trước khi submit, `var u = USER.get(); auditExecutor.submit(() -> audit.log(u));`. Hoặc gán lại trong task: `ScopedValue.where(USER, u).run(...)`.
+Giá trị chỉ có trên thread đang chạy khối `where` và các nhánh fork từ một `StructuredTaskScope` bên trong nó. Thread của `auditExecutor` không thuộc nhóm nào trong hai nhóm đó.
+
+Đọc giá trị ra trước rồi mới nộp việc: `var u = USER.get(); auditExecutor.submit(() -> audit.log(u));`. Nếu code bên trong gọi `USER.get()` ở nhiều chỗ thì gán lại ngay trong task: `ScopedValue.where(USER, u).run(...)`.
 ::::
-
-## Tóm tắt
-
-- Task con sống trong khối `try`; ra khỏi khối là xong hoặc bị huỷ.
-- `open()` mặc định: một nhánh lỗi thì huỷ cả nhóm, `join()` ném `FailedException`.
-- Java 25: structured concurrency còn preview, ScopedValue đã chính thức.
-- ScopedValue chỉ sang task con của scope, không sang executor khác.
-- Luôn có timeout và giới hạn số nhánh theo tài nguyên hẹp nhất.
-
-Đọc thêm: [ExecutorService, thread pool và virtual thread](/posts/executorservice-va-virtual-thread).
 
 ## Từ vựng tiếng Anh
 

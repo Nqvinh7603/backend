@@ -1,6 +1,6 @@
 ---
 title: "Cron job dọn dữ liệu: xoá theo batch, archive và partition"
-description: "Vì sao một câu DELETE hàng triệu dòng làm hại database, xoá theo batch mỗi batch một transaction, archive trước khi xoá, DROP PARTITION, quan sát job và một job purge hoàn chỉnh với Spring."
+description: "Một câu DELETE chạy 50 phút làm replica trễ 35 phút rồi hỏng hết, chưa xoá được dòng nào. Cách dọn hàng triệu dòng cũ từng lô nhỏ, chép sang bảng lưu trong cùng một câu lệnh, và biết ngay khi cái job này lặng lẽ ngừng chạy."
 date: 2026-11-17
 area: spring
 level: mid
@@ -12,25 +12,8 @@ tags: [batch-delete, soft-delete, data-archiving, partitioning, dead-mans-switch
 
 > Cụm bài **Cron job**: [1. Biểu thức cron và @Scheduled](/posts/cron-job) · **2. Xoá dữ liệu cũ an toàn**
 
-Hệ thống **xoá mềm** (soft delete: đổi `status` thành `INACTIVE` thay vì xoá dòng) làm bảng phình mãi, index to ra, query và backup chậm dần. Bài này viết cron job **backup rồi xoá cứng** dòng `INACTIVE` quá X tháng mà không làm hại database production. Lên lịch (biểu thức cron, `@Scheduled`, ShedLock, idempotency) đã có ở [phần 1](/posts/cron-job).
-
 :::summary
-```mermaid
-flowchart TD
-  S["Job bắt đầu, giành lock"] --> Q["Lấy tối đa N id thoả điều kiện"]
-  Q --> E{"Còn dòng nào?"}
-  E -- "không" --> D["Ghi log, metric, nhả lock"]
-  E -- "có" --> T["Một transaction: archive + xoá"]
-  T --> P["Nghỉ ngắn"] --> Q
-```
-
-- Không xoá hàng triệu dòng bằng một câu `DELETE`: transaction dài, lock lâu, WAL/binlog dồn, **replica trễ**.
-- **Xoá theo batch** 500–5000 dòng, mỗi batch một transaction ngắn, nghỉ ngắn giữa các batch.
-- **Archive và xoá trong cùng transaction**: không dòng nào bị xoá mà chưa backup.
-- Bảng partition theo thời gian thì `DROP PARTITION` gần như tức thì.
-- Job **không chạy** thì không có log lỗi: cần **dead man's switch**, alert khi quá 25 giờ chưa thành công.
-
-**Đọc tiếp nếu:** bạn sắp viết job dọn dữ liệu cũ.
+Đừng xoá hàng triệu dòng bằng một câu `DELETE`. Chia thành từng lô khoảng một nghìn dòng, mỗi lô là một transaction ngắn, chép sang bảng lưu và xoá trong cùng transaction đó. Bảng đã chia partition theo tháng thì gỡ cả partition, gần như tức thì. Và nhớ đặt cảnh báo cho trường hợp job không chạy, vì lúc đó không có dòng lỗi nào để bạn thấy.
 :::
 
 ::::sheet
@@ -102,39 +85,30 @@ Bảng partition theo thời gian thì dọn dữ liệu là **`DROP PARTITION`*
 - Archive dữ liệu cá nhân mà người dùng đã yêu cầu xoá hẳn.
 ::::
 
-## 1. Vấn đề
+Bảng `orders` có 40 triệu dòng. Hệ thống xoá mềm, tức là đổi `status` thành `INACTIVE` chứ không xoá thật, nên bảng cứ thế phình ra. Một tối, team bật job dọn dẹp chỉ có một câu lệnh: xoá mọi dòng `INACTIVE` quá 6 tháng.
 
-Job đêm chạy `DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months'` trên bảng 40 triệu dòng. Câu lệnh chạy 50 phút, **replica trễ 35 phút**, khách đọc đơn cũ trên trang lịch sử; tới phút 50 thì lỗi hết đĩa WAL và rollback toàn bộ.
+Câu lệnh chạy 50 phút. Trong lúc đó replica trễ 35 phút, khách mở lịch sử mua hàng thấy dữ liệu cũ. Tới phút 50 thì đĩa chứa WAL đầy, PostgreSQL dừng hẳn. Khởi động lại xong, chưa có dòng nào được xoá cả.
 
-## 2. Ý chính
+## Một câu DELETE kéo theo những gì
 
-Dọn kho bằng từng xe nhỏ, mỗi chuyến ghi sổ xong mới đi chuyến sau, thay vì chặn cổng kho cả ngày cho một chuyến khổng lồ.
+Với database, cả câu lệnh đó là một transaction. Nó giữ khoá trên từng dòng đã xoá cho tới lúc xong, ai muốn sửa các dòng ấy phải đứng chờ. Mỗi dòng xoá còn được ghi vào nhật ký (WAL của PostgreSQL, binlog của MySQL) để replica chép theo, và 50 phút nhật ký dồn lại thì replica đuổi không kịp. Hỏng ở phút cuối thì toàn bộ công sức trước đó quay về số không.
 
-| Một câu `DELETE` lớn | Hậu quả |
-| --- | --- |
-| Transaction rất dài | lock các dòng, chặn giao dịch khác |
-| WAL/binlog dồn | replica trễ, có thể đầy đĩa |
-| Rác phiên bản | PostgreSQL để lại hàng triệu dead tuple; InnoDB phình undo log |
+PostgreSQL còn để lại một dòng chết cho mỗi dòng bị xoá, chờ `VACUUM` tới dọn. MySQL thì giữ bản cũ trong undo log. Cả hai đều nhẹ nhàng nếu mỗi lần chỉ có một ít.
 
-### 2.1 Batch hay partition, archive ở đâu?
+## Mỗi chuyến một nghìn dòng
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Xoá theo batch | mọi bảng, dữ liệu nghiệp vụ | bảng log khổng lồ đã partition |
-| `DETACH`/`DROP PARTITION` | log, event, lịch sử partition theo thời gian | `INACTIVE` không gắn với thời điểm tạo |
-| Bảng archive cùng DB | cần atomic với lệnh xoá, khôi phục bằng SQL | dung lượng DB chính đã căng |
+```mermaid
+flowchart TD
+  S["Job bắt đầu, giành lock"] --> Q["Lấy tối đa N id thoả điều kiện"]
+  Q --> E{"Còn dòng nào?"}
+  E -- "không" --> D["Ghi log, metric, nhả lock"]
+  E -- "có" --> T["Một transaction: archive + xoá"]
+  T --> P["Nghỉ ngắn"] --> Q
+```
 
-Trên PostgreSQL, bỏ dữ liệu một tháng (~65.000 dòng): `DELETE` 316 ms, sinh WAL và dead tuple; `DETACH PARTITION` 2 ms.
+Lấy một nghìn id đủ điều kiện, chép sang bảng lưu, xoá, commit, nghỉ một chút rồi lấy tiếp. Ngày mai có người hỏi lại một đơn vừa xoá thì vẫn còn chỗ để tìm. Phải chép và xoá trong cùng một transaction, nếu không sẽ có đêm job chết ở giữa và bạn không biết dòng nào đã chép, dòng nào chưa.
 
-### 2.2 Những gì phải có
-
-- **Index** cho điều kiện lọc: `(status, updated_at)` hoặc partial index `WHERE status = 'INACTIVE'`; thiếu là mỗi batch full scan.
-- **Foreign key**: xoá bảng con trước; cẩn thận `ON DELETE CASCADE` kéo hàng chục nghìn dòng con vào một transaction.
-- **Giới hạn thời gian**: dừng sau X phút, lần sau làm tiếp; xoá theo điều kiện nên tiếp ở đâu cũng đúng.
-
-## 3. Trong Java
-
-PostgreSQL archive và xoá trong **một câu** bằng data-modifying CTE; Java lặp tới khi hết.
+PostgreSQL làm được cả hai việc trong một câu:
 
 ```java
 String sql = """
@@ -156,34 +130,33 @@ do {
 log.info("purged {} rows from products", total);
 ```
 
-MySQL: `DELETE ... ORDER BY id LIMIT 1000` chạy trực tiếp.
+`SKIP LOCKED` bỏ qua những dòng người khác đang giữ, để tối mai xoá cũng được. `deadline` bắt job dừng trước giờ cao điểm. Dừng ở đâu cũng không sao, vì lần sau nó lại tìm theo đúng điều kiện ấy. Trong vòng lặp nên xem độ trễ của replica (`pg_stat_replication.replay_lag`), thấy tăng thì nghỉ lâu hơn 100 ms.
 
-::::deep[Cách tìm transaction quá lớn đang chạy]
-- MySQL: `information_schema.innodb_trx` có `trx_rows_modified`, `trx_rows_locked`.
-- PostgreSQL: `pg_stat_activity` cho tuổi transaction; `pg_stat_user_tables.n_dead_tup` cho số dead tuple chờ `VACUUM`.
-- Độ trễ replica: `pg_stat_replication.replay_lag` hoặc `SHOW REPLICA STATUS` (`Seconds_Behind_Source`). Job nên đọc số này và giãn thời gian nghỉ khi trễ tăng.
-::::
+Trước khi chạy thật, kiểm hai thứ. Điều kiện lọc phải có index, ví dụ partial index trên `updated_at` với `WHERE status = 'INACTIVE'`. Thiếu nó thì mỗi lô lại quét cả bảng, và chia nhỏ còn tệ hơn không chia. Thứ hai là khoá ngoại: xoá bảng con trước, và xem có `ON DELETE CASCADE` không, vì một nghìn dòng cha có thể kéo theo vài chục nghìn dòng con.
 
-## 4. Làm việc với AI
+Về cỡ lô, bắt đầu với 1.000, đo mỗi lô mất bao lâu, và giữ nó dưới vài giây.
 
-**Giao cho AI:** vòng lặp batch, migration thêm index và bảng archive, test với dữ liệu lớn.
+## Bảng đã chia theo tháng thì gỡ cả tháng
 
-**Tự kiểm trong code AI viết:**
+Log, event, lịch sử truy cập là loại dữ liệu chỉ thêm vào rồi hết hạn theo ngày tạo. Chia bảng thành partition theo tháng thì dọn một tháng là gỡ nguyên partition đó. Đo trên PostgreSQL với một tháng khoảng 65.000 dòng, `DELETE` mất 316 ms và để lại rác, còn `DETACH PARTITION` mất 2 ms.
 
-- [ ] Không có một câu `DELETE` cho toàn bộ dữ liệu cũ.
-- [ ] Archive và xoá cùng transaction (hoặc xác nhận file và số dòng trước khi xoá).
-- [ ] Có index khớp điều kiện lọc.
-- [ ] Có giới hạn tổng thời gian chạy và metric lần thành công gần nhất.
+Cách này không hợp với ví dụ đầu bài. Một đơn từ ba năm trước có thể mới thành `INACTIVE` hôm qua, nên các dòng cần xoá nằm rải ở mọi tháng. Dữ liệu nghiệp vụ kiểu đó thì vẫn xoá theo lô.
 
-## 5. Bài tập
+Bảng lưu cũng phải có hạn của nó, không thì bạn chỉ dời đống rác sang phòng bên. Riêng dữ liệu cá nhân mà người dùng đã yêu cầu xoá thì đừng chép vào đấy.
+
+## Đêm job không chạy
+
+Job lỗi thì có log. Job không chạy thì chẳng có gì cả, và nhiều tháng sau người ta mới nhận ra khi đĩa sắp đầy. Vì vậy cảnh báo theo lần thành công gần nhất: chạy xong thì ghi `job_last_success_timestamp`, quá 25 giờ không thấy số mới thì báo. Kiểu cảnh báo này gọi là dead man's switch. Ghi thêm số dòng đã xoá, để đêm nào cũng xoá 0 dòng thì bạn biết điều kiện lọc có vấn đề.
+
+Đặt lịch và khoá để hai máy không cùng chạy một job đã có ở [phần 1](https://steelreed.com/posts/cron-job/).
+
+## Bài tập
 
 ### Bài 1: Job ngày 1 tháng 6
 
-Đề: viết job chạy **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi `INACTIVE` trong các bảng của hệ thống. Viết biểu thức cron, cấu hình, và nói bạn sẽ đề xuất gì với người đưa yêu cầu.
+Yêu cầu ghi: "00:00 ngày 1 tháng 6 hằng năm, xoá các bản ghi `INACTIVE` trong hệ thống". Viết biểu thức cron và cấu hình cho nó. Rồi nghĩ xem bạn sẽ nói gì với người đưa yêu cầu.
 
 ::::deep[Lời giải Bài 1]
-Cron Spring: `0 0 0 1 6 *` với `zone = "Asia/Ho_Chi_Minh"`; mỗi năm chạy đúng một lần, lúc 00:00 ngày 1/6.
-
 ```yaml
 jobs:
   purge-inactive:
@@ -194,28 +167,24 @@ jobs:
     max-duration: PT2H
 ```
 
-- `@SchedulerLock(lockAtMostFor = "PT3H")` dài hơn `max-duration` để lock không hết hạn khi job còn chạy.
-- Danh sách bảng theo thứ tự con trước cha; mỗi bảng chạy vòng lặp ở mục 3.
-- **Đề xuất**: `@Scheduled` không chạy bù, nên nếu đêm 31/5 app đang deploy thì phải chờ 12 tháng. Chạy **hàng đêm** (`0 0 2 * * *`) với cùng điều kiện "INACTIVE quá 6 tháng": mỗi lần xoá ít, tải đều, lỡ một đêm thì đêm sau bù. Nếu nghiệp vụ thật sự cần ngày 1/6, hỏi vì sao (quy định gì?).
+Nếu dùng ShedLock thì đặt `lockAtMostFor = "PT3H"`, dài hơn `max-duration`, để khoá không hết hạn khi job còn chạy. Danh sách bảng xếp con trước cha.
+
+Điều nên nói: `@Scheduled` không chạy bù. Đúng nửa đêm hôm đó mà app đang deploy thì phải chờ thêm 12 tháng. Đề nghị chạy hằng đêm lúc 2 giờ (`0 0 2 * * *`) với cùng điều kiện "INACTIVE quá 6 tháng". Mỗi đêm xoá một ít, lỡ một đêm thì đêm sau làm bù.
+
+Nếu họ vẫn cần đúng ngày 1 tháng 6 thì hỏi lý do. Có thể sau câu đó là một quy định về lưu trữ mà cả team chưa biết.
 ::::
 
-### Bài 2: Job im lặng
+### Bài 2: Ba tháng im lặng
 
-Dashboard dung lượng DB tăng đều 3 tháng nay; không ai thấy lỗi của job dọn dẹp trong log. Hoá ra job đã không chạy từ lần đổi cấu hình cron. Vì sao không ai biết, và bạn thêm gì?
+Dung lượng database tăng đều ba tháng nay. Tìm trong log không thấy lỗi nào của job dọn dẹp. Hoá ra từ lần sửa cấu hình cron, nó chưa chạy lần nào. Vì sao không ai được báo, và bạn thêm gì?
 
 ::::deep[Lời giải Bài 2]
-Alert theo lỗi không bao giờ kêu khi job **không chạy**: không có lần chạy thì không có lỗi để log. Thêm **dead man's switch**: job ghi `job_last_success_timestamp` khi xong; alert khi `now() - job_last_success_timestamp > 25h`. Thêm metric `rows_deleted_total` để thấy job chạy nhưng không xoá gì (điều kiện sai, index sai).
+Cảnh báo đang gắn với dòng lỗi trong log. Job không chạy thì không có dòng nào, nên cảnh báo cũng im.
+
+Cho job ghi `job_last_success_timestamp` khi xong, và báo khi `now() - job_last_success_timestamp > 25h`. Thêm `rows_deleted_total` để bắt trường hợp job vẫn chạy mà không xoá gì.
+
+Thử cảnh báo trước khi tin nó: tắt job ở môi trường thử, chờ quá hạn, xem tin nhắn có tới đúng người không.
 ::::
-
-## Tóm tắt
-
-- Không xoá hàng triệu dòng bằng một câu `DELETE`.
-- Xoá theo batch, mỗi batch một transaction ngắn, có index.
-- Archive và xoá trong cùng transaction.
-- Bảng partition theo thời gian thì `DROP PARTITION`.
-- Alert theo lần thành công gần nhất; ưu tiên job hàng đêm theo điều kiện dữ liệu.
-
-Đọc thêm: [Biểu thức cron và @Scheduled](/posts/cron-job).
 
 ## Từ vựng tiếng Anh
 

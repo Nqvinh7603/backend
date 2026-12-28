@@ -1,6 +1,6 @@
 ---
 title: "The hotel booking example: APIs, preventing overbooking and the Spring Boot plan"
-description: "The API list, preventing overbooking with a conditional update, idempotency keys, package layout, controller, service, the search query, milestones and a testing strategy with Testcontainers."
+description: "20 threads compete for the last room and 3 of them get it. This post fixes that with one conditional UPDATE, handles an app that sends the same request twice, then writes a multi-threaded test to be sure the bug is gone."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -14,21 +14,7 @@ coverIcon: "springboot"
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · **2. APIs and overbooking** · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  R["POST /bookings<br/>+ Idempotency-Key"] --> U["UPDATE room_inventory<br/>WHERE total - booked >= qty"]
-  U -->|"rows = nights"| OK["201 + Location"]
-  U -->|"missing nights"| RB["rollback, 409"]
-  R -.->|"resent"| UQ["UNIQUE (user_id, key):<br/>return the old booking"]
-```
-
-- Search: `GET` + query params; booking: `POST /bookings` + `Idempotency-Key` → 201 + `Location`, sold out 409.
-- Prevent overbooking with **one conditional UPDATE** `total - booked >= qty`; if rows ≠ nights, roll back.
-- The real idempotency guard is `UNIQUE (user_id, idempotency_key)`, not a `findBy...` at the top of the method.
-- Package by feature, layered inside as controller → service → repository; enforced with ArchUnit.
-- Test on real MySQL (Testcontainers): 20 threads racing for 1 room → exactly 1 succeeds.
-
-**Read on if:** your pet project takes bookings and has no concurrency test yet.
+Reading the number of rooms and then subtracting leaves a gap where someone else can slip in, so put both into one conditional `UPDATE` and compare the changed rows with the number of nights. A repeated request is stopped by a unique key in the database and gets the existing booking back. You can only trust either of them with a multi-threaded test on the same kind of database you run in production.
 :::
 
 ::::sheet
@@ -99,31 +85,13 @@ Many unit tests at the base, few E2E at the top. The most valuable is a **concur
 - Calling `this.create(...)` inside the class, bypassing the transaction.
 ::::
 
-## 1. The problem
+The first version of the booking method reads naturally: look up the free rooms, and if there are enough, subtract and save the booking. The single-threaded test is green. You add a test with 20 threads booking the last room, and 3 bookings succeed.
 
-The first `create` reads available rooms and, if there are enough, decrements and saves a booking. The single-threaded test is green. 20 threads booking the last room: 3 bookings succeed. The mobile app resends on a flaky network: a fourth booking.
+Adding `@Transactional` changes nothing, because the method already had it. A transaction makes everything save together or not at all. It doesn't stop two people from both reading "1 left".
 
-## 2. Key idea
+## Check and subtract in one statement
 
-Like a ticket counter: only tear the ticket if the seat is free **at the moment of tearing**, not when the customer asked "any seats left?". Reading and then writing (**check-then-act**) leaves a gap for another request to slip in.
-
-Merge "check" and "decrement" into **one conditional UPDATE** across every night. An InnoDB `UPDATE` reads the latest version and holds the write lock until commit, so the second request waits, then updates nothing. It succeeds **if and only if the affected row count equals the number of nights**; otherwise throw a `RuntimeException` to roll back the nights already decremented.
-
-| Preventing overbooking | Use when | Don't use when |
-| --- | --- | --- |
-| **Conditional update** | the default: one SQL statement, no prior read | the condition is too complex to express in SQL |
-| `SELECT ... FOR UPDATE` | multi-step checks in Java | locking many rows in inconsistent order: deadlocks |
-| Optimistic locking (`version`) | low contention | hot rooms, holidays: endless retries |
-| Holds in Redis with a TTL | very high load (flash sales) | a pet project: another system, two sources of truth |
-
-### 2.1 API and code structure
-
-- **Search** is `GET /api/v1/hotels?city=&sleeps=&checkin=&checkout=`: read-only, cacheable, shareable. Errors use **Problem Details** (RFC 9457).
-- **Booking** is `POST /api/v1/bookings` with an `Idempotency-Key` header: 201 + `Location`, sold out 409, invalid coupon 422.
-- **Package by feature** (`hotel`, `inventory`, `booking`), with `api → application → infra` inside: no backwards or skipping calls; entities don't leave the service. Enforce it with **ArchUnit**.
-- **Nights** are the half-open range `[checkin, checkout)`, consistent across inventory, night count and price. "Today" is in the hotel's time zone: inject a `Clock`, don't use `@FutureOrPresent` on a JVM running UTC.
-
-## 3. In Java
+The gap is between the read and the write. If the database checks and subtracts in a single statement, there is no gap:
 
 ```java
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
@@ -134,7 +102,19 @@ public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Ro
           AND total_rooms - booked_rooms >= :qty""", nativeQuery = true)
     int reserve(long roomTypeId, LocalDate checkin, LocalDate checkout, int qty);
 }
+```
 
+The `room_inventory` table from [part 1](https://steelreed.com/en/posts/pet-project-thuc-hanh/) has one row per night. A guest staying three nights needs this statement to change three rows. The second person waits for the first one's row locks, and when their turn comes MySQL checks the condition against the latest numbers, finds no room left, and changes nothing.
+
+Fewer rows than nights means some night was full. Throw a `RuntimeException`, and the nights that were just taken are given back too. Notice `stay_date < :checkout`: a guest who checks out on the 5th doesn't occupy the night of the 5th. Write `<=` by mistake and every booking is off by one night.
+
+Locking first with `SELECT … FOR UPDATE` is also correct, and you need it when the check takes several steps in Java. I keep it as the second choice because the locks are held longer. Optimistic locking with a `version` column suits places with little contention. For a holiday room that everybody is clicking on, most of them would have to try again.
+
+## The app sends it again, and the guest has two bookings
+
+A guest books on a phone, the network drops, and the app never gets the answer, so it sends the request again. The server sees two valid requests. To tell them apart, the app has to send a code generated when the guest pressed the button, in the `Idempotency-Key` header, and reuse the same code when it resends. The database keeps a unique key on the pair of user and code.
+
+```java
 @Transactional
 public BookingResponse create(long userId, String idemKey, CreateBookingRequest req) {
     int nights = (int) ChronoUnit.DAYS.between(req.checkin(), req.checkout());
@@ -147,44 +127,67 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-Two requests with the same key arriving together both miss the old booking via `findBy...`; the second violates `UNIQUE`, so catch `DataIntegrityViolationException` **outside** `create` (its transaction is already rollback-only, which also returns the nights it took) and read the existing booking in a new transaction. Money is `BigDecimal`, compared with `compareTo` (`2.0` doesn't `equals` `2.00`).
+The second attempt violates `UNIQUE`, the whole transaction is dropped, and the rooms it took are given back. Catch that error outside `create`, read the existing booking, and return it to the app. Catching it inside doesn't work, because that transaction is already broken. The caller has to live in a different bean, otherwise `@Transactional` [doesn't run](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/). Exercise 1 has one more trap in this very spot.
 
-::::deep[Testing strategy]
-- **Unit**: `PricingService` (nightly prices, fees, coupons, rounding), booking status rules.
-- **Integration on real MySQL** (Testcontainers): H2 doesn't match MySQL's locking or `CHECK`. The key test: 1 room left, 20 threads booking at once via a `CountDownLatch`, expecting exactly 1 success, 19 `RoomUnavailableException`s, and `booked_rooms` = `total_rooms`.
-- **Idempotency**: two parallel requests with the same key, expecting one booking.
-- **API**: MockMvc checks 201 + `Location`, 409 as `application/problem+json`, 400 when `checkout <= checkin`.
-- **Architecture**: ArchUnit tests that controllers don't call repositories and `domain` doesn't depend on `api`.
-- Milestones M0 (skeleton, CI) to M6 (load test p95 < 300 ms at 50 req/s): each has a measurable definition of done.
-::::
+A new booking is pending and holds the room for 15 minutes. A job clears the expired ones, again with a conditional statement, `WHERE status = 'PENDING'`, so that it doesn't cancel a guest who has just paid.
 
-## 4. Working with AI
+## What the API tells the caller
 
-**Delegate to AI:** controllers, DTOs with Bean Validation, mappers, MockMvc tests, Testcontainers setup.
+Searching is `GET /api/v1/hotels` with the filters in the URL, so you can copy the link to a friend. Booking is `POST /api/v1/bookings`, which returns 201 with the address of the new booking, or 409 when the rooms are gone. Keeping 409 apart from 400 is worth it: 400 says "you sent something wrong", 409 says "you sent it right but too late", and the app shows a different screen for each.
 
-**Check yourself:**
+"Today" is another place where things drift. The server runs on UTC, the hotel is in Hanoi, and at 6 in the morning the server still thinks it is yesterday. Pass in a `Clock` and calculate in the hotel's time zone.
 
-- [ ] No check-then-act on inventory; the changed row count is compared with the night count.
-- [ ] There's `UNIQUE (user_id, idempotency_key)` and `DataIntegrityViolationException` is handled.
-- [ ] Business exceptions are unchecked; `create` is called through the proxy.
-- [ ] Concurrency tests run on real MySQL, not H2.
-- [ ] "Today" comes from a `Clock` in the hotel's time zone.
+## Twenty threads on a real MySQL
 
-## 5. Exercises
+This is the test most worth writing in this project: exactly 1 room left, and 20 threads waiting on one `CountDownLatch` before they all go. Expect 1 successful booking, 19 `RoomUnavailableException`s, and `booked_rooms` equal to `total_rooms`. Run it against the old version first and watch it fail, otherwise you don't know whether it can catch the bug.
 
-### Exercise 1: Review a `create` that "prevents overbooking"
+Use Testcontainers to run a real MySQL. H2 locks rows differently, so green on H2 tells you nothing. Being able to describe this test in an interview, with the 3 bookings you saw before the fix, is far more convincing than "I handled concurrency".
 
-AI wrote `if (inventoryRepo.available(roomTypeId, checkin, checkout) >= qty) { inventoryRepo.decrement(...); bookings.save(...); }` inside `@Transactional`, with a green single-threaded test. Find the bug, name a test that proves it, fix it.
+## What to build first
+
+The code is split by feature: `hotel`, `inventory`, `booking`, each folder with its own controller, service and repository. To change how booking works, you open one folder. Build it in steps that each run on their own: a skeleton with CI, search, booking together with its multi-threaded test, and only then a load test to see whether you meet 300 ms at 50 requests per second.
+
+## Exercises
+
+### Exercise 1: Booked, but the app says sold out
+
+The AI wrote the wrapper around `create` like this. A guest gets the very last room, the network drops, the app resends with the same code, and gets a 409 for no rooms left. Why, and how do you fix it?
+
+```java
+public BookingResponse book(long userId, String idemKey, CreateBookingRequest req) {
+    try {
+        return bookingService.create(userId, idemKey, req);
+    } catch (DataIntegrityViolationException e) {
+        return bookings.findByUserIdAndIdempotencyKey(userId, idemKey)
+                .map(BookingResponse::from).orElseThrow(() -> e);
+    }
+}
+```
 
 ::::deep[Solution to Exercise 1]
-- Check-then-act: two requests both read "1 left" and both decrement. `@Transactional` at the default isolation doesn't stop it (plain reads are snapshots).
-- Test: Testcontainers MySQL, 1 room left, 20 threads via a `CountDownLatch`; count bookings: more than 1.
-- Fix: one `UPDATE ... WHERE total_rooms - booked_rooms >= :qty` across every night, compare rows with nights, throw a `RuntimeException` if short. Keep `CHECK (booked_rooms BETWEEN 0 AND total_rooms)` as the final net.
+The resend runs `reserve` first. The last room was taken by this same guest, so `reserve` changes 0 rows and throws `RoomUnavailableException`. The code never gets as far as inserting the booking, so `UNIQUE` has no chance to speak up.
+
+Look for the booking by its code before booking, and look again when either error occurs:
+
+```java
+public BookingResponse book(long userId, String idemKey, CreateBookingRequest req) {
+    var existing = bookings.findByUserIdAndIdempotencyKey(userId, idemKey);
+    if (existing.isPresent()) return BookingResponse.from(existing.get());
+    try {
+        return bookingService.create(userId, idemKey, req);
+    } catch (DataIntegrityViolationException | RoomUnavailableException e) {
+        return bookings.findByUserIdAndIdempotencyKey(userId, idemKey)
+                .map(BookingResponse::from).orElseThrow(() -> e);
+    }
+}
+```
+
+The first lookup covers a resend that arrives later. The lookup inside `catch` covers two requests that arrive together, when neither has seen a booking yet. Test: 1 room left, send the same code twice, once in sequence and once in parallel, and both times you must get the same booking back.
 ::::
 
-### Exercise 2: Extend the requirements: cancellations
+### Exercise 2: Add cancellations
 
-Product wants "free cancellation up to 24 hours before check-in". Write the BDD and list what has to change.
+Product wants "free cancellation when check-in is more than 24 hours away". Write the scenarios, then point out what has to change.
 
 ::::deep[Solution to Exercise 2]
 ```gherkin
@@ -202,18 +205,10 @@ Scenario: Cancelling twice
   Then 200 with the same status, and rooms aren't returned again
 ```
 
-What changes: a `CONFIRMED/PENDING → CANCELLED` transition; the room-return update is conditional on `WHERE status IN ('PENDING','CONFIRMED')` so it happens once; "24 hours before check-in" is in the hotel's time zone, so hotels need a `time_zone` column. A small requirement forces a schema change: catch that at the spec stage.
+A booking needs a new path from pending or confirmed to cancelled. Giving rooms back needs a condition: change the status with `WHERE status IN ('PENDING','CONFIRMED')`, and only add the rooms back if that changed 1 row. Otherwise cancelling twice creates a room that doesn't exist.
+
+"24 hours before check-in" is in the hotel's local time, so the hotel table needs a time zone column. One line of requirements ends up changing the schema, and writing the scenarios first is how you see that early.
 ::::
-
-## Summary
-
-- Check-then-act causes overbooking; one conditional UPDATE doesn't.
-- Compare changed rows with nights; a `RuntimeException` rolls back the decremented nights.
-- The idempotency guard is `UNIQUE`, not `findBy`.
-- Package by feature, three layers, enforced with ArchUnit.
-- Test on real MySQL: 20 threads for 1 room, exactly 1 wins.
-
-Next: [Part 3: Interview review](/en/posts/pet-project-thuc-hanh-phan-2).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Evolving a schema: JSON columns, online DDL, data types and views"
-description: "Why spare columns c1..c6 are obsolete, adding columns and indexes without downtime on MySQL 8.4/9.7 and PostgreSQL 18, indexing JSON fields (and why PostgreSQL 18's VIRTUAL generated columns can't be indexed), choosing string, number, money and time types, MERGE, TEMPTABLE and materialized views with their performance and security traps, real measurements, and how to review migrations an AI wrote."
+description: "Adding a column takes 3 ms in rehearsal, and in production the API is down for 10 minutes. Why that happens, the one setting that prevents it, and the decisions that come with changing a live schema: real column or JSON, types for money and time, and which views slow you down."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,22 +13,7 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 > **Data modeling** series: [1. The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) · **2. JSON columns, online DDL, data types and views** · [3. Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"What is the attribute for?"} -->|"filter, JOIN, sort, constrain"| COL["Real column"]
-  Q -->|"sparse, display only"| J["JSON"]
-  J --> IX["Index: expression index / GIN"]
-  COL --> ADD["Add column: INSTANT / metadata"]
-  ADD -.->|"metadata lock"| ML["short lock_timeout + retry"]
-```
-
-- Spare columns `c1..c6` are an anti-pattern: adding a real column now takes a few ms on MySQL 8+ and PostgreSQL 11+.
-- Filter, JOIN, sort, constrain → a real column; sparse, display-only attributes → JSON, indexable when needed.
-- "Online" ALTERs still need a **metadata lock**; one long transaction freezes the whole table. Set a short `lock_timeout` and retry.
-- Money: `DECIMAL` or integers, never `FLOAT`; MySQL `TIMESTAMP` shifts with `time_zone` and stops at 2038.
-- Joining a view that has `GROUP BY` computes the whole view first.
-
-**Read on if:** you're about to write a migration for a big table, are weighing a JSON column, or are reviewing AI-generated migrations.
+Adding a column is nearly instant now, but the `ALTER` still needs the whole table to itself for a moment, and while it waits, every query that arrives later waits behind it. Give every migration a `lock_timeout` of a few seconds and retry. Make a real column out of anything you filter, join or constrain; keep what is only displayed and rarely filled in as JSON.
 :::
 
 ::::sheet
@@ -97,30 +82,24 @@ A **view** stores only the query. It's fast when the database can merge it into 
 - Granting access through a view, forgetting it runs with the owner's rights.
 ::::
 
-## 1. The problem
+The story of one afternoon:
 
-A migration adding a nullable column to `orders` took **3 ms** in rehearsal. In production it queued behind a 10-minute report; every new `SELECT` queued behind it, and the API returned 503 for **10 minutes**. The `ALTER` wasn't wrong; it just lacked a `lock_timeout` line.
+```text
+13:58  a report job starts reading the orders table
+14:00  Flyway runs: ALTER TABLE orders ADD COLUMN note text
+14:00  the API starts returning 503
+14:10  the report finishes, the API comes back
+```
 
-## 2. Key idea
+That `ALTER` had been rehearsed and took 3 ms. There is nothing wrong with it. Those ten minutes were spent waiting.
 
-Data outlives code, so schema changes on big tables follow **expand/contract**: add the new column, dual-write, backfill in batches, switch reads, and only then drop the old column.
+## One statement waits, and the table waits with it
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Real column | filtering, JOINs, sorting, `NOT NULL`, `CHECK`, FKs | attributes vary by record type |
-| JSON | sparse, varies by record type, display only | the field appears in every `WHERE` |
-| Expression index / GIN on JSON | occasional filtering on one JSON field | it's become a main condition: promote it to a column |
-| View | simplifying queries, backward compatibility after a rename | hiding a `GROUP BY` and then joining to it |
+Adding a nullable column only edits the table's description and doesn't touch the data, so it's quick however big the table is. But to edit the description it needs one moment when nobody is using the table. The report was in the middle of reading, so the `ALTER` waited.
 
-### 2.1 What does an "online" ALTER lock?
+Locks are handed out in order of arrival. The customers' `SELECT`s came after the `ALTER`, so they queued behind it, although they and the report would never have got in each other's way. A few seconds later the connection pool was empty. In `pg_stat_activity` you would see a long line of `wait_event = relation` on `orders`.
 
-Adding a nullable column now only touches metadata (MySQL `INSTANT`, PostgreSQL 11+). But the start and end of every `ALTER` still need a brief exclusive lock. If a long transaction is reading the table, the `ALTER` waits for it, and **every new query queues behind the `ALTER`**.
-
-Two things still rewrite the whole table: `ADD COLUMN` with a volatile default (`now()` on old MySQL, `gen_random_uuid()`), and changing a column's type. Money uses `DECIMAL` or integers because `FLOAT` is base 2 and drifts by 0.01.
-
-## 3. In SQL
-
-Every migration: wait at most a few seconds for locks, then fail so the tool can retry.
+While it's happening, cancel the `ALTER` with `pg_cancel_backend` and the queue moves again at once. To keep it from happening next time, tell it not to wait for long:
 
 ```sql
 SET lock_timeout = '3s';                     -- PostgreSQL
@@ -139,34 +118,42 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-Flyway, Liquibase, golang-migrate and Prisma all hit exactly these locks, because it's the database's doing.
+If it can't get the lock within 3 seconds, the migration fails and you run it again later. One red deploy is still nicer than an API that stands still. Run long reports on a replica. If `CREATE INDEX CONCURRENTLY` fails halfway, it leaves an index marked `INVALID` behind, which you have to drop and create again.
 
-::::deep[Data types and views: traps worth remembering]
-- **Integers**: the smallest type that fits; ids that may grow should be `BIGINT` from the start. `INT(11)` is only a display width.
-- **MySQL time**: `TIMESTAMP` stores UTC, converts with the session `time_zone`, and ends in 2038; `DATETIME` doesn't convert. PostgreSQL uses `timestamptz`.
-- **NULL**: avoid it when a meaningful default exists, but don't invent fake values (`'1970-01-01'`, `-1`).
-- **MERGE vs TEMPTABLE views** (MySQL): views with `GROUP BY`, `DISTINCT`, `LIMIT` or `UNION` are computed into a temp table first. Joining 3 authors to a post-count view over 2 million posts can aggregate almost the whole table; a `CROSS JOIN LATERAL` counts each author through an index.
-- **Permissions**: PostgreSQL views run with the **view owner's** rights by default; set `security_invoker = true` (PostgreSQL 15+) so row-level security applies to the caller.
-- **Generated columns** on PostgreSQL 18 are virtual by default and can't be indexed; write `STORED` (which rewrites the table) or use an expression index.
-::::
+Don't rename a column or change its type in one statement, because the old version of the code is still running while you deploy. Add the new column, write to both, copy the old data in batches, move the reads over, and only then drop the old one. This is called expand/contract.
 
-## 4. Working with AI
+## A real column, or into the JSON
 
-**Hand to AI:** drafting expand/contract migrations, batch backfill scripts, listing views with `GROUP BY` that get joined.
+When adding a column still meant copying the whole table, people created `c1` to `c6` in advance, and a few years later nobody remembered what `c4` was. Adding a column takes a few milliseconds now, so that reason is gone.
 
-**Check in AI-written code:**
+```mermaid
+flowchart TD
+  Q{"What is the attribute for?"} -->|"filter, JOIN, sort, constrain"| COL["Real column"]
+  Q -->|"sparse, display only"| J["JSON"]
+  J --> IX["Index: expression index / GIN"]
+  COL --> ADD["Add column: INSTANT / metadata"]
+  ADD -.->|"metadata lock"| ML["short lock_timeout + retry"]
+```
 
-- [ ] Every migration sets a `lock_timeout` of about 3 seconds.
-- [ ] No `ADD COLUMN` with a volatile default on large tables.
-- [ ] PostgreSQL indexes use `CONCURRENTLY`, outside a transaction.
-- [ ] No `FLOAT`/`DOUBLE` for money.
-- [ ] Renames and type changes go through expand/contract, not one `RENAME`.
+A referral code, which you will search by and which must be unique, is a real column. The color of one product and the capacity of another, different for each kind and only there to be shown, can live in JSON. If you occasionally filter on a JSON field, put an index on the expression as above. When that field appears in most of your `WHERE` clauses, promote it to a column.
 
-## 5. Exercises
+## Money, time and big numbers
 
-### Exercise 1: Review an "online" migration
+A few types are painful to fix if you choose wrong at the start. Money goes into `DECIMAL` or an integer in the smallest unit, never `FLOAT`, which can't hold 0.1 exactly. For time, PostgreSQL has `timestamptz`. On MySQL, `TIMESTAMP` converts itself to the connection's time zone and only reaches the year 2038, while `DATETIME` keeps exactly what you wrote. If a table may grow large, make its id a `BIGINT` right away, because changing a column's type means rewriting the whole table.
 
-The AI generated a PostgreSQL 18 migration for a 50-million-row `app_user` table, calling it "online, no downtime, runs in a few ms". Find three bugs, show how to prove them, fix them.
+## A view that hides a GROUP BY
+
+A view is a query with a name, handy for hiding joins or keeping an old name alive after a table changes. It stores no data, except for a materialized view, which reads fast but shows the numbers from its last refresh.
+
+Take a view that counts each author's posts, over 2 million posts. Someone joins three authors to it, which looks light, and it takes 65 ms, because the database counts for nearly every author before picking the three. Written directly, counting each one separately with `LATERAL`, it takes 0.05 ms. When you find a view inside a slow query, open its definition and look for a `GROUP BY`.
+
+In PostgreSQL a view also runs with the rights of whoever created it. If a table has row-level security and you read it through a view, that security is skipped, unless the view was created with `security_invoker = true`.
+
+## Exercises
+
+### Exercise 1: An "online, few milliseconds" migration
+
+The AI wrote this migration for PostgreSQL 19 and an `app_user` table of 50 million rows, with the note "online, no downtime, runs in a few ms". Three things are wrong. Find them, say how you would prove it, then fix them.
 
 ```sql
 ALTER TABLE app_user ADD COLUMN public_id uuid NOT NULL DEFAULT uuidv7();
@@ -175,32 +162,14 @@ CREATE INDEX app_user_referral_idx ON app_user (referral_code);
 ```
 
 ::::deep[Solution to Exercise 1]
-1. `DEFAULT uuidv7()` is volatile: PostgreSQL rewrites the whole table under `ACCESS EXCLUSIVE` (1 million rows already took about a second; 50 million freezes the table for a minute or more). Fix: add a nullable column, set the default for new rows, backfill in batches, then `NOT NULL ... NOT VALID` and `VALIDATE`.
-2. The generated column isn't `STORED`, so it's virtual; the following `CREATE INDEX` fails with `indexes on virtual generated columns are not supported`. Fix: drop the generated column and use an expression index `((data->>'referral_code'))`.
-3. `CREATE INDEX` without `CONCURRENTLY` blocks writes for the whole build; the file also lacks `SET lock_timeout`.
+The first statement rewrites the whole table. When the default is a constant, PostgreSQL only has to remember it, but `uuidv7()` gives each row a different value, so every row is written, with the table locked the whole time. A million rows take about a second; 50 million freeze the table for a minute or so. Add a nullable column, set the default for new rows, copy the old rows in batches, then add `NOT NULL ... NOT VALID` and `VALIDATE`.
 
-Proof: run each statement on a 1-million-row copy with `\timing`, and watch `pg_locks` from another session to see the locks held.
+The second doesn't say `STORED`, so the column is computed when it's read and isn't on disk. The third therefore fails with `indexes on virtual generated columns are not supported`. Drop that column and index the expression `((data->>'referral_code'))`. MySQL does allow an index on this kind of column.
+
+The third also lacks `CONCURRENTLY`, so it blocks every write while the index is built. And the whole file has no `lock_timeout`.
+
+Prove it on a copy with 1 million rows: turn on `\timing`, and compare `pg_relation_filenode('app_user')` before and after each statement. If the number changes, the table has just been rewritten.
 ::::
-
-### Exercise 2: Read a post-migration 503 incident
-
-At 14:00 Flyway runs `ALTER TABLE orders ADD COLUMN note text`. From 14:00 to 14:10 the API returns 503 and `pg_stat_activity` is full of `wait_event = relation` on `orders`. A report job started at 13:58 is `state = active`, reading `orders`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
-
-::::deep[Solution to Exercise 2]
-- **Diagnosis:** the `ALTER` needs a brief exclusive lock but waits behind the report (holding a shared lock). Every new query queues behind the `ALTER`: the whole table stalls although the statement needs only milliseconds.
-- **15 minutes:** cancel the `ALTER` session (`pg_cancel_backend`); queries resume at once. Rerun the migration after the job finishes.
-- **Root fix:** `SET lock_timeout = '3s'` at the top of every migration so the `ALTER` gives up instead of freezing the table, with retries; run long reports on a replica; set `statement_timeout` for report sessions.
-::::
-
-## Summary
-
-- Real columns for what you filter, join or constrain; JSON for sparse, display-only attributes.
-- Adding a column is nearly instant now; the brief locks at start and end can still freeze a table.
-- Every migration sets `lock_timeout`; indexes use `CONCURRENTLY`.
-- Money uses `DECIMAL` or integers.
-- Joining a view with `GROUP BY` computes the whole view.
-
-Read more: [Part 3: Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## Useful phrases for interviews
 

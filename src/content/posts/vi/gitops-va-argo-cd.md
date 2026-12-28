@@ -1,6 +1,6 @@
 ---
 title: "GitOps và Argo CD trong 10 phút"
-description: "GitOps là gì, vì sao kiểu kéo (Argo CD trong cluster đọc Git) an toàn hơn kiểu đẩy (CI tự chạy kubectl), luồng deploy Spring Boot từ git SHA tới production, rollback bằng git revert, và những chỗ hay vấp: secret, migration, sửa tay bị self-heal xoá."
+description: "Đêm thứ sáu có người tăng memory bằng kubectl edit, sáng thứ hai pipeline deploy đè lại và pod chết tiếp. Argo CD sửa chuyện này ra sao, một lần deploy và rollback trông thế nào, và ba chỗ hay vấp khi mới dùng."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -11,6 +11,23 @@ tags: [gitops, argo-cd, kubernetes, ci-cd]
 ---
 
 :::summary
+Với GitOps, cái gì chạy trên cluster đều được ghi trong một repo Git, và Argo CD ngồi trong cluster liên tục kéo repo đó về để sửa cho khớp. CI chỉ build image rồi đổi tag trong repo, không cần chìa khoá vào cluster. Muốn quay lại bản cũ thì revert commit, riêng database thì Git không quay lại giúp bạn được.
+:::
+
+Đêm thứ sáu, pod chết vì thiếu bộ nhớ. Người trực gõ `kubectl edit`, tăng memory, mọi thứ chạy lại, đi ngủ. Sáng thứ hai có người deploy một thay đổi nhỏ. Pipeline áp file YAML cũ trong Git lên, memory về số cũ, pod lại `OOMKilled`.
+
+Không ai làm gì sai cả. Chỉ là cluster đang chạy cái gì thì phải hỏi ba nơi: Git, log của CI, và trí nhớ của người trực đêm đó.
+
+## Để cluster tự đi hỏi Git
+
+Cách phổ biến là CI build xong thì tự chạy `kubectl apply`. CI phải giữ chìa khoá vào cluster, và áp xong là nó quên luôn. Ai sửa gì sau đó, nó không biết.
+
+GitOps đổi chiều lại. Một repo Git ghi cluster phải trông ra sao. Argo CD chạy bên trong cluster, cứ vài phút kéo repo về so một lần. Lệch chỗ nào thì sửa cluster cho khớp chỗ đó. Bật `selfHeal` thì cả những sửa tay bằng `kubectl` cũng bị đưa về như trong Git, chỉ sau vài giây.
+
+Áp vào đêm thứ sáu kia, lệnh `kubectl edit` sẽ không giữ được lâu. Người trực phải sửa số memory trong repo. Lúc nửa đêm thì hơi bực, nhưng sáng thứ hai thay đổi đó vẫn còn, và ai cũng thấy ai đã sửa gì.
+
+## Một lần deploy đi qua những đâu
+
 ```mermaid
 flowchart TD
   A["App repo: push code"] --> CI["CI: test, build image SHA"]
@@ -19,53 +36,9 @@ flowchart TD
   AR -->|"so Git với cluster, sửa lệch"| K["Cluster"]
 ```
 
-- **GitOps**: trạng thái mong muốn của cluster nằm trong Git; Git là nguồn sự thật.
-- **Argo CD** chạy trong cluster, liên tục kéo Git về và sửa cluster cho khớp.
-- CI chỉ build image và sửa tag trong repo config; CI **không cần** quyền vào cluster.
-- Rollback là `git revert`; ai sửa tay bằng `kubectl` sẽ bị self-heal xoá.
-- Secret không để thẳng trong Git; migration chạy bằng Job hook.
+Bạn push code. CI chạy test, build image và gắn tag bằng git SHA. Sau đó nó sửa đúng một dòng tag trong repo cấu hình, một repo riêng chứa Helm values hoặc Kustomize. Với staging thì tự merge, với production thì mở pull request cho người duyệt. Merge xong, Argo CD thấy commit mới và thay pod.
 
-**Đọc tiếp nếu:** pipeline của bạn đang giữ kubeconfig admin để chạy `kubectl apply`.
-:::
-
-## 1. Vấn đề
-
-Đêm thứ sáu, một người `kubectl edit` tăng memory cho pod để chữa cháy. Thứ hai, pipeline deploy lại YAML cũ, pod OOMKilled lại. Không ai biết cluster đang chạy gì, vì sự thật nằm ở 3 chỗ: Git, CI và đầu người trực.
-
-## 2. Ý chính
-
-Kiểu **đẩy**: CI build xong tự chạy `kubectl apply`, nên CI giữ chìa khoá cluster và deploy xong là quên. Kiểu **kéo** (GitOps) giống máy điều hoà: bạn đặt nhiệt độ trong Git, **Argo CD** trong cluster đo và chỉnh mãi cho tới khi khớp. Sửa tay là "lệch" (drift), bị đưa về đúng Git.
-
-| | Đẩy (CI chạy `kubectl`) | Kéo (Argo CD) |
-| --- | --- | --- |
-| Chìa khoá cluster | nằm trong CI | chỉ agent trong cluster |
-| Sửa tay | không ai biết | thấy lệch, sửa lại |
-| Rollback | chạy lại job cũ | `git revert` |
-| Lịch sử deploy | log của CI | lịch sử commit |
-
-### 2.1 Luồng deploy trông thế nào?
-
-1. Push code: CI test, build image, tag bằng **git SHA**.
-2. CI sửa tag trong **repo config** (Helm values hoặc Kustomize), staging tự merge, production mở PR.
-3. Merge PR: Argo CD thấy commit mới, rollout. Hỏng thì revert PR.
-
-### 2.2 Khi nào đáng dùng?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| nhiều service, nhiều môi trường hoặc nhiều cluster | 1–2 service, một môi trường |
-| cần biết chắc cluster đang chạy gì, audit | team chưa quen Kubernetes |
-| không muốn CI giữ quyền admin cluster | không chạy Kubernetes (ECS, VM) |
-
-### 2.3 Chỗ nào hay vấp?
-
-- **`argocd app rollback` bị từ chối**: lệnh này không chạy khi đang bật sync tự động, vì Argo CD sẽ sync ngược về Git ngay. Hãy revert commit.
-- **Revert không hoàn tác migration**: Git đưa manifest về cũ, không đưa database về cũ. Giữ migration tương thích ngược để image trước vẫn chạy được.
-- **Commit sai xoá rất nhanh**: có `prune: true` và self-heal thì bỏ một file khỏi Git là object biến khỏi cluster trong vài phút. Khoá `main`, review diff đã render, và đánh dấu thứ không bao giờ được prune.
-
-## 3. Cấu hình mẫu
-
-Một `Application` của Argo CD: đọc thư mục nào trong repo nào, đồng bộ vào namespace nào.
+Argo CD biết phải theo dõi repo nào nhờ một object tên `Application`:
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -86,40 +59,37 @@ spec:
       selfHeal: true                   # sửa tay sẽ bị đưa về Git
 ```
 
-Ngôn ngữ khác: không liên quan; app Java, Go hay Node.js đều chỉ là một image tag trong repo config.
+Tới đây CI không còn cần kubeconfig nữa, hãy xoá nó đi. Đó là phần mình thấy đáng giá nhất, vì CI chạy đủ thứ action của người lạ, và lộ CI thì không còn kéo theo cả cluster.
 
-## 4. Làm việc với AI
+## Bấm rollback thì bị từ chối
 
-**Giao cho AI:** viết `Application`, overlay Kustomize cho từng môi trường, bước CI sửa tag.
+Bản mới lỗi, bạn gõ `argocd app rollback` theo một bài hướng dẫn, và Argo CD không cho. Khi đang bật đồng bộ tự động, lệnh này không có nghĩa: đưa cluster về bản cũ xong thì lượt so sau lại kéo nó lên đúng như Git. Revert commit đổi tag trong repo cấu hình, vậy là rollback, và cũng có người duyệt như mọi thay đổi khác.
 
-**Tự kiểm:**
+Git đưa được image về bản cũ, còn database thì không. Nếu bản mới đã xoá một cột, image cũ chạy lên sẽ lỗi ngay. Vì vậy mỗi migration phải để image liền trước vẫn chạy được, việc xoá cột để dành cho lần deploy sau. Chạy migration bằng một Job có hook `PreSync`, để nó xong trước khi pod mới lên.
 
-- [ ] CI không còn kubeconfig hay token admin cluster.
-- [ ] Repo config không chứa Secret thô (dùng External Secrets, Sealed Secrets).
-- [ ] Production đổi qua PR có người duyệt, không push thẳng `main`.
-- [ ] Migration chạy bằng Job có hook `PreSync`, không chạy trong lúc app khởi động ở mọi pod.
+## Xoá một file là mất một service
 
-## 5. Bài tập
+`prune: true` nghĩa là thứ gì không còn trong Git thì cũng bị xoá khỏi cluster. Dọn repo mà lỡ tay bỏ một file, vài phút sau service đó biến mất. Khoá nhánh `main`, cho CI in ra phần YAML thay đổi ngay trong pull request, và đánh dấu những thứ không bao giờ được tự xoá, như ổ đĩa của database, bằng annotation `argocd.argoproj.io/sync-options: Prune=false`.
 
-### Bài 1: chữa cháy bị xoá
+Mật khẩu cũng cần một lối riêng, vì mọi thứ khác đều nằm trong Git. Dùng External Secrets để Git chỉ giữ tên của secret, giá trị thật lấy từ Vault hay AWS Secrets Manager.
 
-Pod production thiếu memory. Bạn chạy `kubectl set resources` tăng limit, vài giây sau pod lại về limit cũ và OOMKilled. AI đề xuất "tắt selfHeal cho tiện". Bạn làm gì?
+## Lúc nào thì chưa cần
+
+Một hai service trên một môi trường thì `kubectl apply` trong CI vẫn đủ, thêm Argo CD là thêm một thứ phải nâng cấp và trông chừng. Không chạy Kubernetes thì càng không cần. Nó bắt đầu đáng công khi có nhiều service, vài môi trường, và câu "production đang chạy bản nào" không còn ai trả lời ngay được. Phần pipeline phía trước nó có ở [bài CI/CD](https://steelreed.com/posts/ci-cd-pipeline-cho-backend/).
+
+## Bài tập
+
+### Bài 1: Chữa cháy bị xoá
+
+Pod production thiếu memory. Bạn chạy `kubectl set resources` để tăng limit, vài giây sau limit về số cũ và pod lại `OOMKilled`. AI đề xuất "tắt selfHeal cho tiện". Bạn làm gì?
 
 ::::deep[Lời giải Bài 1]
-- Không tắt selfHeal: đó chính là thứ giữ cluster khớp Git.
-- Sửa limit trong repo config, mở PR khẩn, merge; Argo CD rollout trong 1–3 phút.
-- Cần nhanh hơn nữa thì tạm dừng auto-sync của riêng Application đó, sửa tay, rồi đưa thay đổi vào Git và bật lại ngay; ghi lại trong postmortem.
+Để `selfHeal` yên. Tắt nó là quay về đúng câu chuyện đầu bài.
+
+Sửa limit trong repo cấu hình, mở pull request khẩn, merge. Argo CD áp trong khoảng 1 tới 3 phút, cần nhanh hơn thì bấm Sync.
+
+Nếu chừng đó vẫn lâu quá, tạm dừng đồng bộ tự động của riêng `Application` này, sửa tay, rồi đưa thay đổi vào Git và bật lại ngay. Ghi việc này vào postmortem, vì bước hay bị quên nhất là bật lại.
 ::::
-
-## Tóm tắt
-
-- Git là nguồn sự thật; Argo CD kéo về và sửa cluster cho khớp.
-- CI build image tag git SHA, rồi chỉ sửa tag trong repo config.
-- CI không giữ quyền vào cluster.
-- Rollback bằng `git revert`; sửa tay bị self-heal xoá.
-- Secret và migration cần cách riêng, không để thẳng trong Git.
-
-Đọc thêm: [CI/CD cho backend Spring Boot](/posts/ci-cd-pipeline-cho-backend).
 
 ## Từ vựng tiếng Anh
 
@@ -131,7 +101,3 @@ Pod production thiếu memory. Bạn chạy `kubectl set resources` tăng limit,
 | self-heal | /self hiːl/ | tự sửa về đúng khai báo | "Self-heal reverted the manual kubectl edit." |
 | prune | /pruːn/ | xoá object thừa | "With prune enabled, deleting a file in Git deletes the object." |
 | promote | /prəˈmoʊt/ | đưa bản đã kiểm lên môi trường sau | "We promote the same image tag from staging to production." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

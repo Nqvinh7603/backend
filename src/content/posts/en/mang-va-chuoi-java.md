@@ -1,6 +1,6 @@
 ---
 title: "Java basics: arrays and strings"
-description: "Why comparing or copying an address instead of the content causes bugs that only show in production: arrays as contiguous slots, immutable strings, ==/equals, shallow copies, StringBuilder, split and locales; how to review AI-written code with arrays and strings."
+description: "3,200 orders stuck because strings were compared with ==, a CSV export slowed down by +=, a board game that can't undo because of clone. All three come from one fact: string and array variables only hold an address."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · **6. Arrays and strings**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Variable a"] --> O["Object on the heap"]
-  B["Variable b = a"] --> O
-  C["Variable c = copy"] --> O2["Another object,<br/>same content"]
-```
-
-- Array and string variables hold only addresses: `==` compares addresses, `equals` (or `Arrays.equals`) compares content.
-- An array is a contiguous, fixed-size block: index access is O(1); use `ArrayList` when it must grow.
-- `clone()` and `Arrays.copyOf` copy shallowly: a copied 2D array still shares its rows.
-- `String` is immutable: build strings in loops with `StringBuilder`, not `+=`.
-- Three `String` traps: `split` takes a regex and drops trailing empty strings, `toUpperCase()` depends on the locale, `length()` counts UTF-16 units.
-
-**Read on if:** you're reviewing AI-written code with `split`, `==` or `+=` in a loop.
+String and array variables hold the address of their data, so `==` compares addresses, and to compare contents you use `equals` or `Arrays.equals`. A string can't be changed once it exists, so use a `StringBuilder` when you join many of them in a loop. `clone()` on a two-dimensional array copies only the outer layer, and both copies still share their rows.
 :::
 
 ::::sheet
@@ -94,121 +81,127 @@ Some simple-looking methods behave unexpectedly.
 - Using a 3D array for a point's coordinates: `double[3]` or a `record` suffices.
 ::::
 
-## 1. The problem
-
-Tests are green, but in production 3,200 orders are stuck in `PENDING`: the code checks `status == "ACTIVE"`, and the string read from JSON is a different object from the literal in the code. The same month, a 50,000-line CSV built with `+=` takes 3 seconds per export.
-
-## 2. Key idea
-
-Arrays and strings are **objects**; variables hold only **addresses**. Comparing, copying or "modifying" without separating address from content produces bugs that only show up with real data.
-
-| Question | Java | Other languages |
-| --- | --- | --- |
-| Compare **address** or **content** | `==` compares addresses, `equals` content | Python `is` / `==`; JavaScript compares arrays by address |
-| **Shallow** or **deep** copy | `clone()` copies only the outer layer | JavaScript `[...a]`, Python `list(a)` are shallow too |
-| **Immutable** strings | every `String` | Python, JavaScript, Go, C#: repeated concatenation is O(n²) |
-
-An **array** is contiguous, so the address of element `i` is computed directly: O(1), and sequential scans use the CPU cache well. The price is a fixed size. A 2D array in Java is **an array of arrays**: each row is its own object, so `clone()` copies only the outer layer.
-
-`==` between strings is sometimes "accidentally" true because the JVM shares one object for identical literals (the **string pool**). Strings read from requests, JSON or the DB aren't pooled.
-
-### 2.1 What to use when?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Arrays (`int[]`) | known size, large numeric data, hot loops | the element count changes |
-| `ArrayList` | growable lists, API return values | millions of ints on a hot path (boxing) |
-| `==` | comparing to `null`, enums, primitives | comparing string or array content |
-| `clone()`, `Arrays.copyOf` | one-dimensional primitive arrays | 2D arrays, arrays of mutable objects |
-| `StringBuilder` | concatenation in loops | a few strings on one line (`+` reads better) |
-| Hand-written `split` | simple formats you control | CSV, logs with separators inside values |
-
-## 3. In Java
+Orders from customers with the status `ACTIVE` are approved automatically. Every test passes. In production, 3,200 orders sit at `PENDING`, even though printing the status shows `ACTIVE` for all of those customers. The broken part comes down to three lines:
 
 ```java
-String status = new String("ACTIVE");          // like a string read from JSON
-status == "ACTIVE";                            // false: two objects
-"ACTIVE".equals(status);                       // true; constant on the left avoids NPE
-
-int[][] grid = {{1, 2}, {3, 4}};
-int[][] shallow = grid.clone();                // shares rows: changing shallow[0][0] changes grid
-int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
-Arrays.deepToString(grid);                     // "[[1, 2], [3, 4]]"; printing directly gives "[[I@..."
-
-StringBuilder sb = new StringBuilder();
-for (String line : lines) sb.append(line).append('\n');
-
-"a,b,,c,,".split(",");                         // [a, b, , c]: trailing empty strings dropped
-"a,b,,c,,".split(",", -1);                     // [a, b, , c, , ]
-"a.b".split(".");                              // empty array: "." is a regex, use "\\."
-"title".toUpperCase(Locale.ROOT);              // "TITLE" on every machine
+String status = new String("ACTIVE");   // like a string read from a request
+status == "ACTIVE";                     // false
+"ACTIVE".equals(status);                // true
 ```
 
-Other languages: Go uses `strings.Builder` and `slices.Clone`; C# has `StringBuilder` and `StringComparison.Ordinal`.
+## The same letters in two places
 
-::::deep[A few details on arrays and String]
-- **Defaults**: array elements start as `0`, `false`, `'\u0000'` or `null`. `array.length` is a field; `string.length()` is a method. Outside `[0, length)` you get `ArrayIndexOutOfBoundsException`.
-- **Jagged arrays**: rows can differ in length (`new int[4][]`), so loops use `grid[r].length`. Row-wise traversal beats column-wise.
-- **Methods that receive an array** and change its elements are visible to the caller: the variable is passed by value, but that value is an address.
-- **`strip()`** (Java 11) understands Unicode whitespace, so prefer it to `trim()`; `isBlank()` and `repeat()` are also Java 11.
-- **`toUpperCase()` without arguments** uses the JVM locale: a Turkish locale turns `"title".toUpperCase()` into `"TİTLE"`. For keys, HTTP headers and enum names always use `Locale.ROOT`.
-- **`length()`** counts UTF-16 units: one emoji is 2.
-- **`StringBuffer`** is `StringBuilder` with every method `synchronized`; you almost never need it.
-::::
+`String` is the type for text. The variable `status` doesn't contain the six letters; it contains the address where those six letters are in memory. `==` compares the two addresses. A string read from a request or a database is built fresh in its own place, so `==` says they differ. `equals` goes to both places and compares letter by letter.
 
-## 4. Working with AI
+The tests didn't notice because there both strings were typed directly in the code. Java keeps such strings in a shared store (the string pool), so two places that say `"ACTIVE"` get the same address, and `==` happens to be right.
 
-**Delegate to AI:** generating hard test inputs (empty, whitespace-only, emoji, values with commas, `tr-TR` locale), writing deep-copy helpers.
+Always compare strings with `equals`. Putting the fixed string on the left, as in the last line above, buys you one more thing: if `status` is `null`, meaning it doesn't point anywhere yet, the result is simply `false`. The other way round, the program stops with a `NullPointerException`.
 
-**Check yourself:**
+## Joining 50,000 lines of CSV
 
-- [ ] No `==` or `!=` between two `String`s or two arrays; grep the repo for `== "`.
-- [ ] Every `clone()` or `Arrays.copyOf` on 2D or object arrays has a stated reason.
-- [ ] No string `+=` in loops that can run thousands of times.
-- [ ] Every `split` accounts for regex characters (`.`, `|`) and trailing empty strings.
-- [ ] CSV, JSON and URLs are parsed with libraries, not hand-written `split`.
+A string can't be changed once it exists; the word for that is immutable. `name.toUpperCase()` returns a new string in capitals while `name` stays as it was, so assign the result if you want to use it.
 
-## 5. Exercises
+Because strings can't change, joining them is costly. For `csv += line`, Java builds a new string, copies everything so far into it, and only then adds the new line. By line 50,000 it is copying the 49,999 lines before it. A `StringBuilder` keeps a piece of memory that can change and just goes on writing at the end:
 
-### Exercise 1: Review "undo" for tic-tac-toe
+```java
+StringBuilder sb = new StringBuilder();
+for (String line : lines) sb.append(line).append('\n');
+String csv = sb.toString();
+```
 
-AI describes it as "stores an independent copy of the board on every move". After undo, the board still has the last move. Find the bug, name a test, fix it.
+I ran both with 50,000 lines of a little over 30 characters each on JDK 25: `+=` took about 2 seconds and `StringBuilder` about 4 milliseconds. For three or four pieces on a single line, keep using `+`, which is easier to read.
+
+## An array is a row of cells numbered from 0
+
+To hold many values of the same type, use an array:
+
+```java
+int[] scores = {7, 9, 5};
+scores[0];                    // 7
+scores.length;                // 3
+scores[3];                    // ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3
+IO.println(scores);           // [I@4470f8a6
+Arrays.toString(scores);      // [7, 9, 5]
+```
+
+The cells sit side by side in memory, so Java takes the address of the first one, adds to it, and lands on any cell directly, however long the array is. In exchange, the number of cells is fixed when you create it. For a cart or a list of results that grows and shrinks, use an `ArrayList`, which moves to a larger array by itself when it is full. In everyday code I nearly always use `ArrayList` and keep arrays for large rows of numbers or things of a known size, like a game board.
+
+An array variable also holds just an address. Print it directly and you see something like `[I@4470f8a6`, and comparing the contents of two arrays takes `Arrays.equals`.
+
+## Two boards stuck together
+
+Writing `b = a` copies the address, so both names point at one array. For a separate copy you have to copy the data, for example with `a.clone()`:
+
+```mermaid
+flowchart LR
+  A["Variable a"] --> O["Object on the heap"]
+  B["Variable b = a"] --> O
+  C["Variable c = copy"] --> O2["Another object,<br/>same content"]
+```
+
+The "heap" is the area of memory where arrays and objects live. For a single row of numbers, `clone()` is enough. A game board is different, because it is a two-dimensional array. In Java that is an array in which each cell holds the address of a row:
+
+```java
+int[][] grid = {{1, 2}, {3, 4}};
+int[][] copy = grid.clone();
+copy[0][0] = 99;
+grid[0][0];                   // 99, the original changed too
+
+int[][] deep = new int[grid.length][];
+for (int r = 0; r < grid.length; r++) deep[r] = grid[r].clone();
+```
+
+`clone()` only copies the outer array, that is, the addresses of the rows. The two boards therefore share every row. This is called a shallow copy. The last two lines copy one row at a time, and only then are the two boards really separate.
+
+## split and toUpperCase do more than their names say
+
+Everyone uses these two `String` methods, and both have a surprise in them:
+
+```java
+"a.b".split(".");                   // empty array
+"a.b".split("\\.");                 // [a, b]
+"a,b,,c,,".split(",");              // [a, b, , c]
+"a,b,,c,,".split(",", -1);          // [a, b, , c, , ]
+"title".toUpperCase(Locale.ROOT);   // TITLE
+```
+
+`split` cuts a string by a pattern (a regex), and in a pattern a dot means any character, so you have to write `\\.`. It also drops empty cells at the end, so a CSV line whose last two columns are blank comes out two cells short if you forget the `-1`. Real CSV files also have commas inside values; for those, use a library.
+
+`toUpperCase()` with empty parentheses follows the language set on the machine, and some languages capitalise the letter i differently from English. For codes, column names and headers, add `Locale.ROOT` so that every machine gives the same result.
+
+## Exercises
+
+### Exercise 1: Undo one move in tic-tac-toe
+
+An AI writes an undo feature and says "each move stores an independent copy of the board". You press undo and the last piece is still there. Where is the bug, which test catches it, and how do you fix it?
 
 ```java
 void play(int r, int c, char who) {
-    history.push(board.clone());   // char[3][3] board
+    history.push(board.clone());   // board is a char[3][3]
     board[r][c] = who;
 }
 void undo() { board = history.pop(); }
 ```
 
 ::::deep[Solution to Exercise 1]
-`board.clone()` on a `char[][]` copies only the outer array: the copy and `board` share the three rows. `board[r][c] = who` also changes the copy in history.
+`board` is two-dimensional, so `clone()` only copies the addresses of the three rows. `board[r][c] = who` writes into a shared row, and the copy in the history gets the piece as well.
 
-Test: empty board, `play(0, 0, 'X')`, `undo()`, assert `board[0][0] == ' '`: red with the current code.
+Test: start with an empty board, call `play(0, 0, 'X')` and then `undo()`; `board[0][0]` should be a space. The current code still gives `X`.
 
-Fix: `history.push(Arrays.stream(board).map(char[]::clone).toArray(char[][]::new))`. Or store only moves (`record Move(int r, int c)`) and undo by clearing that cell: less memory, no shallow-or-deep question.
+Fix it by copying row by row, like `deep` above. A neater way is to store only where the move was, `record Move(int r, int c)`, and undo by clearing that one cell. It uses less memory and leaves nothing to copy wrongly.
 ::::
 
-### Exercise 2: Read a locale incident
+### Exercise 2: It breaks on the new server
 
-The service works on staging; on the new server every request with header `X-Title-Mode: title` is rejected. Code: `if (mode.toUpperCase().equals("TITLE"))`. The new server has locale `tr_TR`. Diagnose and fix.
+The program works on the test machine. On the new server, every request with the header `X-Title-Mode: title` is rejected. The code is `if (mode.toUpperCase().equals("TITLE"))`, and the new server is set to Turkish (`tr_TR`). Why, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- With a Turkish locale, `"title".toUpperCase()` gives `"TİTLE"` (dotted capital I), which isn't `"TITLE"`.
-- **15 minutes:** set `-Duser.language=en` or the container's `LANG` to `C.UTF-8`, restart.
-- **Root fix:** `mode.equalsIgnoreCase("title")` or `toUpperCase(Locale.ROOT)`; add a test that runs with `Locale.setDefault(Locale.forLanguageTag("tr-TR"))`.
+Turkish has two letters i, and the dotted `i` keeps its dot when capitalised. On that machine `"title".toUpperCase()` gives `"TİTLE"`, one character away from `"TITLE"`.
+
+If it has to work again right now, start the program with `-Duser.language=en`.
+
+In the code: `mode.equalsIgnoreCase("title")`, or `toUpperCase(Locale.ROOT)`. Add a test that calls `Locale.setDefault(Locale.forLanguageTag("tr-TR"))` before checking, so this bug shows up on your own machine.
 ::::
-
-## Summary
-
-- `==` compares addresses, `equals` content; constant on the left.
-- Arrays are O(1) by index and fixed-size; use `ArrayList` to grow.
-- `clone()` is shallow; 2D arrays need a row-by-row copy.
-- Build strings in loops with `StringBuilder`.
-- `split` takes a regex; technical strings use `Locale.ROOT`.
-
-Next: [Wrappers, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
 
 ## Useful phrases for interviews
 

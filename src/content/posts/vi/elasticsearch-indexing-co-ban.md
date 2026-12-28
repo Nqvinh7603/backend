@@ -1,6 +1,6 @@
 ---
 title: "Elasticsearch: analyzer, inverted index, doc values và mapping cho tìm kiếm homestay"
-description: "Elasticsearch lưu một document thế nào (analyzer, inverted index, _source, doc values, BKD tree), thiết kế mapping cho tìm kiếm homestay đã chạy thử trên Elasticsearch 8.15: bỏ dấu tiếng Việt, object và nested, range field dùng sai, shard và đồng bộ dữ liệu từ PostgreSQL."
+description: "Gõ \"nha go da lat\" phải ra \"Nhà gỗ Đà Lạt\", lọc giường đôi cho 4 khách thì không được ra phòng không có thật. Đi qua từng lỗi của một mapping đầu tiên để hiểu Elasticsearch cất dữ liệu ở đâu và tìm bằng gì."
 date: 2026-11-18
 area: database
 level: mid
@@ -11,21 +11,7 @@ tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  D["Document JSON"] --> T["field text"] --> A["Analyzer"] --> II["Inverted index: tìm"]
-  D --> K["keyword, số, ngày"] --> DV["Doc values: sort, aggregate"]
-  K --> BKD["BKD tree: range, geo"]
-  D --> S["_source: trả JSON gốc"]
-```
-
-- **Inverted index** để tìm văn bản; **doc values** (theo cột) để sort, aggregate; **BKD tree** cho range và geo.
-- `text` qua analyzer để tìm; `keyword` giữ nguyên để lọc, sort. Cần cả hai thì dùng multi-field.
-- Tìm không dấu: `lowercase` + `asciifolding`, kèm field con giữ dấu được boost cao hơn.
-- Lọc nhiều field trên cùng phần tử mảng: `nested`; `object` bị flatten và khớp chéo.
-- ES là bản sao trễ của DB qua outbox hoặc CDC; không phải nguồn sự thật cho phòng trống hay tiền.
-
-**Đọc tiếp nếu:** bạn cần tìm "nha go da lat" ra "Nhà gỗ Đà Lạt" và lọc theo giá, số khách, bán kính 5 km.
+Elasticsearch cất cùng một field vào nhiều chỗ, mỗi chỗ phục vụ một kiểu truy vấn, nên chọn sai kiểu field thì tìm, lọc hay sort sẽ sai mà không báo gì. Chữ để tìm thì dùng `text`, chữ để lọc và sort thì dùng `keyword`, mảng cần lọc theo từng phần tử thì dùng `nested`. Nó là bản sao đi sau database, đừng hỏi nó còn phòng hay không.
 :::
 
 ::::sheet
@@ -90,41 +76,41 @@ PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng **
 - Bỏ dấu hoàn toàn: "bàn", "bán", "bạn" trùng nhau.
 ::::
 
-## 1. Vấn đề
+Trang đặt homestay cần một ô tìm kiếm: gõ "nha go da lat" không dấu cũng ra "Nhà gỗ Đà Lạt", lọc được theo giá, số khách và bán kính 5 km. PostgreSQL làm được khá nhiều phần này với `tsvector`, `pg_trgm` và PostGIS, và mình vẫn khuyên bắt đầu ở đó. Team này đã đi tới chỗ cần xếp kết quả theo độ liên quan và đếm số homestay theo từng bộ lọc, nên chuyển sang Elasticsearch.
 
-Trang tìm homestay phải tìm không dấu, lọc theo giá, số khách, bán kính 5 km trong vài chục ms. Mapping đầu dùng `float_range` cho giá trung bình và mảng phòng kiểu `object`: sort giá sai thứ tự, lọc "giường đôi cho 1 khách" trả kết quả không có thật.
+Mapping đầu tiên viết trong một buổi chiều và chạy ngay. Vài hôm sau có ba lời than: gõ không dấu thì không ra, sắp theo giá thì lộn xộn, còn lọc "giường đôi cho 4 khách" lại hiện ra homestay không hề có phòng như vậy. Mỗi lỗi chỉ vào một chỗ khác nhau bên trong.
 
-## 2. Ý chính
+## Chữ "Đà Lạt" được cất thế nào
 
-Bắt đầu với PostgreSQL (`tsvector` + GIN, `pg_trgm`, PostGIS). Thêm **Elasticsearch** (ES) khi cần chấm điểm liên quan, facet lớn, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB chính. Document mới chỉ tìm được sau lần **refresh** kế tiếp (mặc định mỗi giây): ES là near real-time.
+Một field kiểu `text` không được cất nguyên câu để tìm. Nó đi qua analyzer, bị cắt thành từng từ rồi đưa vào inverted index, một cuốn mục lục ngược: mỗi từ kèm danh sách document chứa nó. Câu người dùng gõ cũng đi qua đúng analyzer đó rồi tra vào mục lục.
 
-| Cấu trúc | Phục vụ | Field có mặc định |
-| --- | --- | --- |
-| Inverted index | `match`, `term`, `match_phrase` | text, keyword |
-| BKD tree | `range` số và ngày, `geo_distance` | số, date, geo_point |
-| Doc values | sort, aggregation | mọi kiểu trừ text |
-| `_source` | trả kết quả, reindex | mọi document |
+Analyzer mặc định, `standard`, giữ nguyên dấu. "Nhà gỗ Đà Lạt" thành `nhà, gỗ, đà, lạt`, và "da lat" không khớp từ nào. Thêm bộ lọc `asciifolding` thì mục lục có `nha, go, da, lat`, chữ `đ` cũng thành `d`.
 
-`text` không có doc values nên không sort được. Sort theo `name.raw` (kiểu `keyword`), đừng bật `fielddata: true`.
+Bỏ hết dấu thì "bàn", "bán" và "bạn" lại thành một. Vì vậy nên cất hai bản của cùng cái tên, một có dấu và một không, rồi cho bản có dấu điểm cao hơn. Ai gõ đủ dấu được kết quả sát hơn, ai lười vẫn tìm ra.
 
-### 2.1 Analyzer làm gì?
+## Sort và lọc dùng một chỗ khác
 
-**Analyzer** = character filter → tokenizer → token filter, chạy cả lúc index lẫn lúc tìm. Analyzer `standard` giữ dấu: "Nhà gỗ Đà Lạt" ra `nhà, gỗ, đà, lạt`. Thêm `asciifolding` thì ra `nha, go, da, lat` (cả `đ` → `d`).
+Mục lục ngược tìm thì nhanh nhưng không sort được. Để sort và đếm, Elasticsearch giữ thêm một bản theo cột gọi là doc values, còn khoảng số, ngày và toạ độ có cấu trúc BKD tree:
 
-Bỏ dấu hết làm "bàn", "bán", "bạn" trùng nhau. Vì vậy giữ hai field con: một giữ dấu, một bỏ dấu, và boost field giữ dấu.
+```mermaid
+flowchart LR
+  D["Document JSON"] --> T["field text"] --> A["Analyzer"] --> II["Inverted index: tìm"]
+  D --> K["keyword, số, ngày"] --> DV["Doc values: sort, aggregate"]
+  K --> BKD["BKD tree: range, geo"]
+  D --> S["_source: trả JSON gốc"]
+```
 
-### 2.2 Chọn kiểu field thế nào?
+Field `text` không có doc values. Muốn sort theo tên thì thêm một field con kiểu `keyword`, thường đặt là `name.raw`, nơi chuỗi được giữ nguyên. Thấy ai gợi ý bật `fielddata: true` cho nhanh thì từ chối, nó ngốn bộ nhớ và sort theo từng từ bị cắt rời.
 
-| Kiểu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `text` + subfield `keyword` | tên cần tìm và sort | id, mã: chỉ cần `keyword` |
-| `long` / `scaled_float` | một con số: giá, rating | khoảng giá theo mùa |
-| `long_range` | khoảng: giá theo mùa, khung giờ | giá trung bình: sort ra sai |
-| `nested` | mảng object, lọc nhiều field trên cùng phần tử | object đơn như `host`; dữ liệu con đổi liên tục |
+Lỗi sắp giá cũng nằm ở kiểu field. Team dùng `float_range` cho giá trung bình, nghe hợp lý vì "giá nằm trong khoảng", nhưng kiểu này để cất một khoảng thật, như giá theo mùa. Một con số thì dùng `long`.
 
-## 3. Trong code
+## Giường đôi của phòng này, số khách của phòng kia
 
-Chỉ văn bản cần xếp hạng nằm trong `must`; điều kiện có/không vào `filter`, không tính điểm và được cache.
+Homestay có hai phòng: một giường đôi cho 2 khách, một giường tầng cho 4 khách. Mảng phòng mặc định là kiểu `object`, và Elasticsearch trải phẳng nó thành hai danh sách rời: các loại giường và các số khách. Hỏi "giường đôi" và "4 khách" thì cả hai đều có, thế là khớp.
+
+Đổi sang `nested` thì mỗi phòng thành một document con ẩn, điều kiện được xét trên từng phòng. Đổi lại, sửa một phòng là ghi lại cả homestay, nên đừng dùng `nested` cho thứ thay đổi liên tục như review.
+
+Câu truy vấn thì có một thói quen nên giữ: chỉ chữ cần xếp hạng nằm trong `must`, điều kiện có hoặc không thì vào `filter`, vừa khỏi tính điểm vừa có thể được cache. Đoạn này chạy trên Elasticsearch 8.15:
 
 ```json
 GET homestays/_search
@@ -142,60 +128,39 @@ GET homestays/_search
 // -> h1, sort = 2180 (m)
 ```
 
-Java client dựng đúng cây này; debug thì đọc JSON nó gửi.
+## Nó luôn đi sau database một chút
 
-::::deep[Đồng bộ từ PostgreSQL và đổi mapping không downtime]
-PostgreSQL là nguồn sự thật. Tránh **ghi đôi** (DB commit mà ES lỗi là lệch vĩnh viễn). Dùng **outbox** (cùng transaction ghi một dòng sự kiện, worker gửi sang ES) hoặc **CDC** (Debezium đọc WAL qua Kafka).
+Document vừa ghi phải chờ lần refresh kế tiếp, mặc định khoảng một giây, mới tìm thấy. Ép `?refresh=true` sau mỗi lần ghi sẽ làm việc ghi chậm hẳn.
 
-- Ghi idempotent: `homestay_id` làm `_id`.
-- Chống sự kiện cũ đến muộn: `?version=17&version_type=external`; ES từ chối version nhỏ hơn hoặc bằng bản đang có bằng `version_conflict_engine_exception`, consumer bỏ qua, không retry.
-- Kiểu field và số primary shard không đổi tại chỗ được. Luôn đọc ghi qua **alias** `homestays` → `homestays_v1`; đổi mapping thì tạo `v2`, reindex, đổi alias nguyên tử bằng `_aliases`.
-- Phòng trống theo ngày đổi mỗi lần đặt: để ở PostgreSQL. ES lọc ra vài trăm id, DB kiểm tra lịch và khoá phòng khi đặt.
-::::
+Đường từ PostgreSQL sang cũng có độ trễ và có thể đứt. Ghi vào database rồi gọi luôn Elasticsearch trong cùng hàm thì sớm muộn hai bên lệch nhau. Dùng outbox hoặc CDC, lấy khoá chính làm `_id`, và gửi kèm version với `version_type=external` để sự kiện cũ tới muộn không đè lên bản mới. [Câu về đồng bộ](https://steelreed.com/interview/data-modeling/sync-database-to-elasticsearch/) đi kỹ phần này.
 
-## 4. Làm việc với AI
+Kiểu field đã tạo thì không sửa tại chỗ được, nên ngay từ đầu cho app đọc ghi qua một alias. Khi cần đổi mapping, tạo index mới, chép dữ liệu sang rồi chuyển alias. Còn phòng trống hay không thì hỏi PostgreSQL. Elasticsearch lọc ra vài trăm homestay, database kiểm lịch và khoá phòng lúc đặt.
 
-**Giao cho AI:** mapping, truy vấn, script nạp `_bulk`.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Mapping có `dynamic: "strict"`; field sort hay aggregate không phải `text`.
-- [ ] Một con số dùng kiểu số, không dùng range field.
-- [ ] Mảng object lọc nhiều điều kiện là `nested` và truy vấn dùng `nested`.
-- [ ] Điều kiện có/không nằm trong `filter`, không trong `must`.
-- [ ] Không `?refresh=true` sau mỗi lần ghi; đọc ghi qua alias.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Đọc kết quả sai
 
-Truy vấn "phòng cho 4 khách với giường đôi" trả về homestay chỉ có `{bed: double, guests: 2}` và `{bed: bunk, guests: 4}`. Giải thích và sửa.
+Truy vấn "phòng cho 4 khách với giường đôi" trả về một homestay chỉ có `{bed: double, guests: 2}` và `{bed: bunk, guests: 4}`. Đề xuất cách sửa khi index đang chạy trên production.
 
 ::::deep[Lời giải Bài 1]
-`rooms` đang là `object`, bị flatten thành `rooms.bed = [double, bunk]` và `rooms.guests = [2, 4]`, nên "double" khớp phần tử đầu và "4" khớp phần tử sau.
+`rooms` đang là `object` nên bị trải thành `rooms.bed = [double, bunk]` và `rooms.guests = [2, 4]`. "double" khớp phòng đầu, "4" khớp phòng sau.
 
-Sửa: đổi `rooms` sang `nested`, dùng truy vấn `nested`. Không đổi kiểu tại chỗ được, nên tạo `homestays_v2`, reindex, chuyển alias. Nếu chỉ cần kiểu lọc này, tính sẵn field `keyword` `room_types: ["double:2", "bunk:4"]` và lọc `term` `"double:4"`.
+Đổi `rooms` sang `nested` và viết lại bằng truy vấn `nested`. Kiểu field không đổi tại chỗ được, nên tạo `homestays_v2`, reindex, rồi chuyển alias.
+
+Nếu cả trang chỉ cần đúng một kiểu lọc này thì có cách nhẹ hơn: tính sẵn field `keyword` tên `room_types` với giá trị `["double:2", "bunk:4"]`, rồi lọc `term` theo `"double:4"`.
 ::::
 
-### Bài 2: Chọn chỗ lưu review
+### Bài 2: Review để ở đâu
 
-AI đề xuất nhét review vào document homestay dạng `nested`. Review có nội dung tiếng Việt, số sao, ngày viết; trang tìm kiếm cần điểm trung bình. Chọn, nêu lý do.
+AI đề xuất nhét review vào document homestay dưới dạng `nested`. Review có nội dung tiếng Việt, số sao và ngày viết, trang tìm kiếm cần điểm trung bình. Bạn chọn thế nào?
 
 ::::deep[Lời giải Bài 2]
-Không chọn `nested`: review nhiều và thêm liên tục, mỗi review mới là reindex cả homestay cùng mọi document ẩn. Dùng **index riêng** `reviews_v1` có `homestay_id`, `stars` (`byte`), `content` (`text` giữ dấu, subfield `folded` bỏ dấu), `created_at`.
+Mình không dùng `nested` ở đây. Review nhiều và thêm liên tục, mỗi cái mới lại ghi lại cả homestay cùng mọi document con.
 
-Điểm trung bình và số review tính ở PostgreSQL rồi ghi vào `rating`, `review_count` của homestay, để trang tìm kiếm không phải hỏi sang index review. Lựa chọn đổi nếu mỗi homestay chỉ có vài review cố định.
+Tạo index riêng `reviews_v1` với `homestay_id`, `stars` (`byte`), `content` (`text` giữ dấu, kèm field con `folded` bỏ dấu) và `created_at`. Điểm trung bình và số review tính ở PostgreSQL rồi ghi vào `rating`, `review_count` của homestay, để trang tìm kiếm khỏi phải hỏi thêm index thứ hai.
+
+Nếu mỗi homestay chỉ có vài review và hiếm khi đổi thì `nested` lại gọn hơn.
 ::::
-
-## Tóm tắt
-
-- Inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo.
-- `text` để tìm, `keyword` để lọc và sort; cần cả hai thì multi-field.
-- Không dấu: `asciifolding` + field có dấu để boost.
-- Lọc theo từng phần tử mảng: `nested`.
-- ES là bản sao trễ qua outbox hoặc CDC; đổi mapping qua alias.
-
-Đọc thêm: [Tìm kiếm lai: full-text, vector và rerank](/posts/tim-kiem-lai-full-text-vector-rerank).
 
 ## Từ vựng tiếng Anh
 

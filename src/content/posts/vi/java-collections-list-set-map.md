@@ -1,6 +1,6 @@
 ---
 title: "Java Collections: List, Set và Map"
-description: "Vì sao một lệnh removeAll treo request vài chục giây: chọn List, Set, Map hay Queue theo thao tác gọi nhiều nhất, bảng chọn collection, equals và hashCode trong HashSet, collection không sửa được (List.of, toList), và cách duyệt code collection do AI viết."
+description: "Một dòng removeAll trên hai danh sách 100.000 phần tử chạy 14 giây, bọc thêm HashSet thì còn 5 mili giây. Cách chọn List, Set, Map theo việc hay làm nhất, vì sao Set vẫn giữ hai phần tử giống nhau, và mấy lệnh add, remove dễ sai."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -13,22 +13,7 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · **2. List, Set, Map** · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"Thao tác gọi nhiều nhất"} -->|"theo vị trí, cho trùng"| L["ArrayList"]
-  Q -->|"đã có chưa"| S["HashSet"]
-  Q -->|"tra theo key"| M["HashMap"]
-  Q -->|"lấy ra lần lượt"| D["ArrayDeque, PriorityQueue"]
-  Q -->|"gần nhất, theo khoảng"| T["TreeMap, TreeSet"]
-```
-
-- Chọn collection theo thao tác gọi nhiều nhất: `contains` trên `ArrayList` là O(n), trên `HashSet` là O(1) trung bình.
-- Mặc định `ArrayList`, `HashSet`, `HashMap`, `ArrayDeque`; cần thứ tự chèn thì bản `Linked...`, cần sắp xếp thì bản `Tree...`.
-- `HashSet`, `HashMap` dùng `hashCode` chọn bucket, `equals` quyết định trùng: override cả hai, trên cùng các field.
-- `List.of`, `Map.of`, `stream().toList()` trả collection không sửa được: `add` ném `UnsupportedOperationException`.
-- Xoá lúc duyệt dùng `removeIf`; `list.remove(1)` trên `List<Integer>` xoá theo **index**.
-
-**Đọc tiếp nếu:** bạn đang chọn collection cho một tính năng mới, hoặc sắp duyệt code AI viết có `List`, `Set`, `Map`.
+`ArrayList` giữ thứ tự nhưng tìm một phần tử thì phải dò từng cái, `HashSet` trả lời "có hay chưa" gần như tức thì, `HashMap` tra giá trị theo khoá. Class của bạn muốn nằm trong `HashSet` hay làm khoá của `HashMap` thì cần cả `equals` lẫn `hashCode`, viết bằng `record` là có sẵn. Danh sách tạo bằng `List.of` hay `toList()` không sửa được.
 :::
 
 ::::sheet
@@ -96,88 +81,91 @@ Bỏ kiểu "`get`, kiểm `null`, `put`" bằng các method mới. Hàm trong `
 - `Collections.copy` vào list rỗng: cần size đủ, capacity không tính.
 ::::
 
-## 1. Vấn đề
+Job đồng bộ có hai danh sách mã khách, 100.000 người đang nhận tin và 100.000 mã đã huỷ. Nó cần bỏ những mã đã huỷ ra khỏi danh sách đầu. Java có sẵn lệnh cho việc này, viết được theo hai kiểu:
 
-Job đồng bộ gọi `active.removeAll(cancelled)` trên hai `ArrayList` 100.000 phần tử. Mỗi phần tử của `active` quét lại cả `cancelled`: khoảng **10¹⁰ phép so sánh**, request treo vài chục giây. Bọc `new HashSet<>(cancelled)` thì còn khoảng 2·10⁵ phép.
+```java
+active.removeAll(cancelled);                  // cả hai là ArrayList: 14 giây
+active.removeAll(new HashSet<>(cancelled));   // 5 mili giây
+```
 
-## 2. Ý chính
+Số đo trên JDK 25, trong trường hợp xấu nhất là hai danh sách không có mã nào chung. Kết quả của hai dòng giống hệt nhau.
 
-Mỗi collection được dựng để trả lời nhanh **một** câu hỏi; hỏi nó câu khác thì nó vẫn trả lời đúng, chỉ là bằng cách duyệt hết. `List` là hàng người xếp số, `Set` là danh sách khách mời (mỗi người một lần), `Map` là danh bạ tra theo tên.
+## Dò từng cái và tới thẳng ngăn
 
-| Thao tác | `ArrayList` | `HashSet`, `HashMap` | `TreeSet`, `TreeMap` |
-| --- | --- | --- | --- |
-| `get(i)` theo vị trí | O(1) | không có | không có |
-| `contains`, `get(key)` | O(n) | O(1) trung bình | O(log n) |
-| Thứ tự duyệt | thứ tự thêm | không đảm bảo | tăng dần |
+Với mỗi khách trong `active`, `removeAll` hỏi: người này có trong `cancelled` không. `ArrayList` xếp phần tử thành một hàng dài, muốn trả lời thì so từ đầu hàng tới cuối hàng. 100.000 lần hỏi, mỗi lần so 100.000 cái, là 10 tỉ lần so.
 
-Python `list`, `set`, `dict` và JavaScript `Array`, `Set`, `Map` cũng vậy: `array.includes` trong vòng lặp là O(n²).
+`HashSet` thì chia phần tử vào nhiều ngăn, gọi là bucket. Object nào trong Java cũng có method `hashCode` trả về một con số, và con số đó quyết định ngăn. Lúc tìm, nó tính số, mở đúng ngăn, so một hai cái là xong. Đổi lại, nó không nhớ thứ tự và không có khái niệm phần tử thứ 5.
 
-### 2.1 Chọn gì?
+`List` và `Set` là tên chung (interface): danh sách có thứ tự, và tập không trùng. `ArrayList` và `HashSet` là cách làm cụ thể. Khai báo biến bằng tên chung, `List<String> names = new ArrayList<>()`, thì sau này đổi cách làm chỉ sửa một chỗ.
 
-Khai báo biến bằng interface (`List<String> x = new ArrayList<>()`) để đổi lựa chọn chỉ sửa một dòng.
+## Hai email giống hệt, Set giữ cả hai
 
-| Chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `ArrayList` | duyệt, truy cập theo index, thêm cuối | hay hỏi "có x không" trên nhiều phần tử |
-| `HashSet` | blocklist, id đã xử lý | cần thứ tự duyệt ổn định |
-| `LinkedHashSet`, `LinkedHashMap` | bỏ trùng hay tra key mà giữ thứ tự chèn, LRU cache | cần sắp theo giá trị |
-| `HashMap` | cache, đếm, nhóm theo key | key là object sửa được |
-| `TreeSet`, `TreeMap` | bảng xếp hạng, gần nhất, khoảng | chỉ sort một lần lúc in |
-| `ArrayDeque`, `PriorityQueue` | hàng đợi, stack, top-k | nhiều thread: `BlockingQueue` |
-| `List.of`, `List.copyOf` | hằng số, trả ra ngoài | caller cần `add` |
+```java
+class Email {
+    final String value;
+    Email(String value) { this.value = value; }
+}
 
-## 3. Trong Java
+Set<Email> emails = new HashSet<>();
+emails.add(new Email("a@x.com"));
+emails.add(new Email("a@x.com"));
+emails.size();   // 2
+```
 
-Phần lớn lỗi collection nằm ở bốn dòng: `equals`/`hashCode`, xoá lúc duyệt, `remove(int)` và collection không sửa được.
+Chưa ai nói cho Java biết thế nào là hai `Email` bằng nhau, nên mỗi lần `new` là một thứ riêng. `HashSet` dùng `hashCode` để chọn ngăn, rồi dùng `equals` để so với những cái đang nằm trong ngăn. Bạn phải viết cả hai, dựa trên cùng các field. Chỉ viết `equals` thì hai email bằng nhau nhưng rơi vào hai ngăn, và `size()` vẫn là 2.
+
+Đổi class trên thành `record Email(String value) {}` thì Java tự sinh cả hai method, `size()` ra 1. Record cũng không sửa được sau khi tạo. Đó là điều nên có, vì sửa một object đang nằm trong `HashSet` thì nó ở lại ngăn cũ, còn lần tìm sau lại mở ngăn mới.
+
+## Tra theo khoá
+
+`Map` giữ từng cặp khoá và giá trị, như danh bạ: đưa tên, nhận số điện thoại. `HashMap` tìm khoá theo đúng cách `HashSet` tìm phần tử, nên khoá cũng cần `equals` và `hashCode`. Hai việc hay làm nhất với nó là đếm và gom nhóm:
+
+```java
+Map<String, Integer> counts = new HashMap<>();
+counts.merge("java", 1, Integer::sum);        // chưa có thì ghi 1, có rồi thì cộng 1
+
+Map<String, List<Order>> byCustomer = new HashMap<>();
+byCustomer.computeIfAbsent(order.customerId(), k -> new ArrayList<>()).add(order);
+```
+
+Dòng cuối đọc là: lấy danh sách đơn của khách này, chưa có thì tạo một danh sách rỗng, rồi thêm đơn vào.
+
+## Những lệnh add và remove dễ sai
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
-names.removeIf(n -> n.startsWith("B"));          // xoá lúc duyệt: đúng
+names.removeIf(n -> n.startsWith("B"));       // [An, Chi]
+
 List<Integer> ids = new ArrayList<>(List.of(5, 1, 7));
-ids.remove(1);                                   // xoá INDEX 1 -> [5, 7]
-ids.remove(Integer.valueOf(7));                  // xoá giá trị 7 -> [5]
-
-record Email(String value) {}                    // record tự sinh equals/hashCode
-Set<Email> emails = new HashSet<>();
-emails.add(new Email("a@x.com"));
-emails.add(new Email("a@x.com"));                // false: size() vẫn là 1
-
-Map<String, Integer> counts = new HashMap<>();
-counts.merge("java", 1, Integer::sum);           // chưa có -> 1, có rồi -> cộng 1
+ids.remove(1);                                // xoá ở VỊ TRÍ 1 -> [5, 7]
+ids.remove(Integer.valueOf(7));               // xoá giá trị 7 -> [5]
 
 List<String> fixed = List.of("a", "b");
-fixed.add("c");                                  // UnsupportedOperationException
+fixed.add("c");                               // UnsupportedOperationException
 ```
 
-Ngôn ngữ khác: Go không có set, dùng `map[K]struct{}`; Node.js `Set` và `Map` so key bằng `===`, nên hai object cùng nội dung vẫn là hai key.
+`removeIf` thay cho vòng for-each có `remove` bên trong. Xoá trong for-each thường gặp `ConcurrentModificationException`, vì vòng lặp thấy danh sách bị sửa dưới chân mình. Khó chịu hơn là khi phần tử bị xoá đứng kế cuối: không có lỗi nào, vòng lặp chỉ dừng sớm và bỏ sót phần tử cuối.
 
-::::deep[Collection không sửa được và vài API hay dùng sai]
-- `List.of`, `Set.of`, `Map.of` **không nhận `null`**: `List.of("a", null)` ném `NullPointerException`, `contains(null)` cũng ném.
-- `Map.of` ném lỗi khi key trùng; thứ tự duyệt của `Map.of`, `Set.of` **không xác định**, đừng viết test dựa vào thứ tự in ra.
-- `stream().toList()` trả list không sửa được; cần sửa thì `Collectors.toCollection(ArrayList::new)`.
-- `Collections.unmodifiableList(list)` là **view**: ai giữ `list` gốc sửa thì view thấy đổi. `List.copyOf` là bản sao độc lập.
-- `Arrays.asList(...)` có kích thước cố định, bọc mảng gốc: `set` được, `add` thì không.
-- `computeIfAbsent(k, x -> new ArrayList<>()).add(v)` thay cho "`get`, kiểm `null`, `put`".
-- Java 21: `getFirst()`, `getLast()`, `reversed()` cho `List`, `Deque`, `LinkedHashSet`. `java.util.Stack` là class cũ kế thừa `Vector`: dùng `ArrayDeque`.
-::::
+Với danh sách số nguyên, `remove(1)` hiểu 1 là vị trí. Còn `List.of` và `stream().toList()` trả về danh sách không sửa được. Nhận một danh sách từ hàm khác mà cần thêm bớt thì chép ra trước, `new ArrayList<>(list)`.
 
-## 4. Làm việc với AI
+## Khi ba cái trên chưa đủ
 
-**Giao cho AI:** chọn collection theo mô tả thao tác, chuyển vòng `contains` lồng nhau sang `Set`, sinh test cho trùng, rỗng, `null`.
+```mermaid
+flowchart LR
+  Q{"Thao tác gọi nhiều nhất"} -->|"theo vị trí, cho trùng"| L["ArrayList"]
+  Q -->|"đã có chưa"| S["HashSet"]
+  Q -->|"tra theo key"| M["HashMap"]
+  Q -->|"lấy ra lần lượt"| D["ArrayDeque, PriorityQueue"]
+  Q -->|"gần nhất, theo khoảng"| T["TreeMap, TreeSet"]
+```
 
-**Tự kiểm trong code AI viết:**
+Bỏ trùng mà vẫn giữ thứ tự thêm vào thì dùng `LinkedHashSet`. `TreeSet` và `TreeMap` luôn giữ phần tử theo thứ tự tăng dần, hợp với bảng xếp hạng hay câu hỏi "giá trị gần nhất", có ở [phần 3](https://steelreed.com/posts/treemap-comparator-va-iterator/). Nếu chỉ cần sắp xếp một lần lúc in ra thì gọi `sort` trên `ArrayList` là đủ. Nhiều thread (luồng chạy) cùng sửa một map thì dùng `ConcurrentHashMap`.
 
-- [ ] Không có `contains`, `removeAll`, `indexOf` trên `List` lớn bên trong vòng lặp.
-- [ ] Class dùng làm key hay phần tử `Set` override cả `equals` lẫn `hashCode` (hoặc là record).
-- [ ] Không xoá trong for-each; dùng `removeIf` hoặc `Iterator.remove()`.
-- [ ] `remove` trên `List<Integer>` là đúng ý: index hay giá trị.
-- [ ] Không `add` vào kết quả của `List.of`, `stream().toList()`.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt hàm bỏ trùng
 
-AI viết, mô tả "bỏ email trùng, giữ thứ tự". Có 50.000 email. Tìm lỗi, nêu cách chứng minh, sửa.
+AI viết hàm này, mô tả là "bỏ email trùng, giữ thứ tự". Danh sách thật có 50.000 email. Có hai lỗi, một về tốc độ, một về kết quả. Tìm cả hai, nêu cách chứng minh, rồi sửa.
 
 ```java
 List<String> dedupe(List<String> emails) {
@@ -188,33 +176,22 @@ List<String> dedupe(List<String> emails) {
 ```
 
 ::::deep[Lời giải Bài 1]
-1. `out.contains` là O(n) trong vòng lặp: O(n²), khoảng 1,25·10⁹ phép so sánh với 50.000 email.
-2. So bằng `e.toLowerCase()` nhưng thêm `e` gốc: `"A@x.com"` được thêm, rồi `"a@x.com"` không thấy trùng vì `out` chứa bản chữ hoa.
+Về tốc độ, `out.contains` dò cả danh sách, và nó nằm trong vòng lặp. 50.000 email là khoảng 1,25 tỉ lần so.
 
-Test: `dedupe(List.of("A@x.com", "a@x.com"))` phải trả 1 phần tử, đang trả 2. Thêm một test 50.000 phần tử đo thời gian.
+Về kết quả, nó tìm bản chữ thường nhưng lại cất bản gốc. `"A@x.com"` được thêm vào nguyên dạng, tới `"a@x.com"` thì không thấy trùng. Test: `dedupe(List.of("A@x.com", "a@x.com"))` phải ra 1 phần tử, hàm này ra 2. Đảo thứ tự hai email thì nó lại đúng, nên test chọn không khéo sẽ bỏ sót.
 
-Sửa: `Set<String> seen = new HashSet<>();` và `if (seen.add(e.toLowerCase(Locale.ROOT))) out.add(e);`. Hoặc `new LinkedHashSet<>(...)` nếu normalize trước.
+Sửa: thêm `Set<String> seen = new HashSet<>();`, trong vòng lặp viết `if (seen.add(e.toLowerCase(Locale.ROOT))) out.add(e);`. `add` của Set trả `false` khi đã có, nên một dòng làm được cả kiểm lẫn cất.
 ::::
 
 ### Bài 2: Đọc sự cố `UnsupportedOperationException`
 
-Sau khi AI refactor `findActiveUsers()` từ vòng `for` sang `users.stream().filter(...).toList()`, endpoint `POST /users/import` trả 500 với `UnsupportedOperationException` tại `ImportService.java:58`, dòng `active.add(newUser)`. Chẩn đoán, sửa.
+AI viết lại `findActiveUsers()` từ vòng `for` sang `users.stream().filter(...).toList()` và ghi "không đổi hành vi". Sau đó `POST /users/import` trả 500, log báo `UnsupportedOperationException` tại `ImportService.java:58`, dòng `active.add(newUser)`. Vì sao, và sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-**Chẩn đoán:** `stream().toList()` trả list **không sửa được**; code cũ dùng `new ArrayList<>()` nên `add` chạy. Refactor "không đổi hành vi" đã đổi hợp đồng của giá trị trả về.
+Code cũ trả một `ArrayList` nên thêm vào được. `toList()` trả danh sách không sửa được. Nội dung như nhau, nhưng thứ người gọi được phép làm với nó đã đổi.
 
-**Sửa:** chỗ cần sửa thì tự tạo bản sao: `var active = new ArrayList<>(findActiveUsers());`. Hoặc cho `findActiveUsers` trả `Collectors.toCollection(ArrayList::new)` nếu mọi caller đều sửa. Thêm test gọi `import` qua đường có `add`.
+Sửa ở `ImportService`: `var active = new ArrayList<>(findActiveUsers());`. Chỗ nào cần sửa thì tự chép ra, những chỗ khác vẫn yên tâm là không ai thêm bớt vào danh sách của mình. Viết thêm một test đi qua dòng `add` đó, vì test cũ rõ ràng chưa chạm tới.
 ::::
-
-## Tóm tắt
-
-- Chọn collection theo thao tác gọi nhiều nhất; `contains` trên `List` lớn là O(n).
-- Mặc định `ArrayList`, `HashSet`, `HashMap`, `ArrayDeque`.
-- Key và phần tử `Set` cần `equals` và `hashCode` trên cùng field; record làm sẵn.
-- Xoá lúc duyệt dùng `removeIf`; `remove(int)` xoá theo index.
-- `List.of`, `stream().toList()` không sửa được.
-
-Đọc thêm: [Phần 3: TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "IoC và Dependency Injection: Spring container hoạt động thế nào"
-description: "Vì sao class tự new dependency thì không test riêng được; IoC, DI và ApplicationContext; tạo và inject bean, lifecycle, scope, proxy và self-invocation, circular dependency; cách duyệt code Spring do AI viết."
+description: "Test một class thanh toán mất 40 giây và gọi thật sang Momo, vì class đó tự new cổng thanh toán bên trong. Sửa bằng constructor, rồi xem Spring tạo và nối các object ra sao, và những chỗ người mới hay vấp."
 date: 2026-11-17
 area: spring
 level: mid
@@ -11,21 +11,7 @@ tags: [dependency-injection, constructor-injection, bean-lifecycle, bean-scope, 
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Class khai báo: cần PaymentGateway"] --> K["Container: ApplicationContext"]
-  K --> B["Tạo bean, inject qua constructor"]
-  B --> P["Bọc proxy: @Transactional, @Async"]
-  C --> T["Unit test: new CheckoutService(fake)"]
-```
-
-- Class tự `new` dependency thì test không thay được bản giả, đổi implementation phải sửa chính class đó.
-- **IoC**: framework tạo và nối object. **DI**: dependency được đưa vào qua constructor thay vì class tự tạo.
-- Constructor injection là mặc định: field `final`, test bằng `new`, thiếu bean hay vòng phụ thuộc báo ngay lúc startup.
-- Singleton dùng chung mọi thread nên phải stateless; prototype inject vào singleton chỉ được lấy một lần.
-- `@Transactional`, `@Async`, `@Cacheable` chạy qua **proxy**; gọi `this.method()` thì annotation bị bỏ qua.
-
-**Đọc tiếp nếu:** một class của bạn chỉ test được khi bật cả Spring context, hoặc `@Transactional` "không chạy" mà không báo lỗi.
+Class cần gì thì nhận qua constructor, đừng tự `new` bên trong. Nhờ vậy test đưa được bản giả vào, còn lúc chạy thật thì Spring tạo các object và nối chúng lại. Mỗi object như thế mặc định chỉ có một cái cho cả ứng dụng, nên đừng cất dữ liệu của từng request trong field.
 :::
 
 ::::sheet
@@ -122,33 +108,19 @@ percent: {"amount":250.00,"fee":2.50,"totalDebit":252.50,"policy":"percent"}
 - Vì sao constructor injection làm circular dependency lộ ra ngay lúc khởi động?
 ::::
 
-## 1. Vấn đề
+```java
+@Service
+class CheckoutService {
+    private final MomoGateway gateway = new MomoGateway();
+    PaymentResult checkout(Order order) { return gateway.pay(order); }
+}
+```
 
-Test cho `CheckoutService.checkout` phải bật cả Spring context, chạy **40 giây**, và mỗi lần chạy trừ 10.000 đ thật trên sandbox Momo. Lý do: class tự `new MomoGateway()` bên trong, test không có chỗ đưa cổng giả vào. Thêm VNPay lại phải sửa chính class đó.
+Bạn viết test cho `checkout`. Test phải bật cả ứng dụng, mất 40 giây, rồi gửi một giao dịch 10.000 đồng sang môi trường thử của Momo. Hôm nào bên đó bảo trì thì test đỏ, dù code của bạn không đổi chữ nào. Tuần sau cần thêm VNPay, lại phải mở chính class này ra sửa.
 
-## 2. Ý chính
+Tất cả bắt đầu từ chữ `new` ở dòng thứ ba. Class đã tự chọn cổng thanh toán, và bên ngoài không có chỗ nào để đưa cái khác vào.
 
-Class tự tạo dependency thì giữ luôn quyền chọn implementation. Gỡ bằng cách đảo quyền đó ra ngoài: class chỉ khai báo cần gì (qua constructor, theo interface), chỗ khác lắp ráp. Chỗ lắp ráp có thể là hàm `main` (Go hay làm vậy) hoặc một **container** (Spring, ASP.NET Core, NestJS).
-
-Cái giá của container: lỗi lắp ráp chuyển từ lúc compile sang lúc startup, và có proxy chạy ngầm.
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Constructor injection | mặc định cho dependency bắt buộc | constructor dài: đó là tín hiệu tách class |
-| `ObjectProvider<T>` | dependency tuỳ chọn, lấy lazy, lấy mới mỗi lần | dependency bắt buộc |
-| Field `@Autowired` | code test, demo | code production: không `new` được để test |
-| `@Bean` trong `@Configuration` | class thư viện, cần nhiều bước tạo | class đã gắn `@Service`: sinh hai bean |
-| `@Lazy` cho vòng phụ thuộc | chữa cháy tạm khi nâng cấp | thay cho thiết kế lại |
-
-### 2.1 Scope và proxy gây lỗi gì?
-
-- **Singleton** (mặc định) là một instance mỗi container, dùng chung mọi thread: field giữ state theo request là race condition.
-- **Prototype** inject vào singleton chỉ được tạo **một lần** lúc inject; cần mới mỗi lần thì `ObjectProvider.getObject()`.
-- Proxy được tạo ở **cuối** lifecycle của bean (sau `@PostConstruct`), và chỉ chặn lời gọi từ ngoài vào. `this.save()` trong cùng class bỏ qua proxy, nên `@Transactional` mất tác dụng.
-
-## 3. Trong Java
-
-Constructor nhận interface; unit test gọi `new` với bản giả, không cần Spring.
+## Nhận vào, đừng tự tạo
 
 ```java
 interface PaymentGateway { PaymentResult pay(Order order); }
@@ -156,10 +128,34 @@ interface PaymentGateway { PaymentResult pay(Order order); }
 @Service
 class CheckoutService {
     private final PaymentGateway gateway;
-    CheckoutService(PaymentGateway gateway) { this.gateway = gateway; }  // một constructor: không cần @Autowired
+    CheckoutService(PaymentGateway gateway) { this.gateway = gateway; }
     PaymentResult checkout(Order order) { return gateway.pay(order); }
 }
 
+// trong unit test
+var checkout = new CheckoutService(order -> PaymentResult.ok());
+assertTrue(checkout.checkout(order).isSuccess());   // dưới 1 ms
+```
+
+`PaymentGateway` là interface, chỉ cam kết rằng có method `pay`. `CheckoutService` biết chừng đó là đủ. Thứ mà một class cần để làm việc gọi là dependency, và đưa nó từ ngoài vào như thế này gọi là dependency injection (DI). Trong test, bản giả là một lambda luôn trả lời "thành công", không cần Spring, không ra mạng.
+
+Bạn sẽ còn gặp kiểu ghi `@Autowired` ngay trên field. Nó chạy được, nhưng field không để `final` được và test lại mất chỗ đưa bản giả vào. Cứ dùng constructor. Class có một constructor thì khỏi ghi `@Autowired`. Nếu constructor dài tới bảy, tám tham số thì class đang ôm quá nhiều việc, nên tách.
+
+## Khi chạy thật, Spring gọi new
+
+Lúc khởi động, Spring tìm các class có `@Service`, `@Repository`, `@Controller` hay `@Component`, xem constructor của chúng cần gì, rồi tạo và nối lại. Object do Spring tạo và giữ gọi là bean. Chỗ giữ chúng là `ApplicationContext`, hay được gọi là container. Trước đây class của bạn quyết định tạo gì, giờ framework làm việc đó, nên người ta gọi ý tưởng này là đảo ngược quyền điều khiển (inversion of control, IoC). DI là cách hiện thực nó.
+
+```mermaid
+flowchart LR
+  C["Class khai báo: cần PaymentGateway"] --> K["Container: ApplicationContext"]
+  K --> B["Tạo bean, inject qua constructor"]
+  B --> P["Bọc proxy: @Transactional, @Async"]
+  C --> T["Unit test: new CheckoutService(fake)"]
+```
+
+Class của thư viện thì bạn không gắn `@Service` lên được. Khi đó viết một method `@Bean` và tự tạo trong đó:
+
+```java
 @Configuration
 class PaymentConfig {
     @Bean
@@ -167,39 +163,29 @@ class PaymentConfig {
         return new MomoGateway(paymentHttpClient, props.endpoint(), props.secretKey());
     }
 }
-
-// Unit test: không Spring, không mạng
-var checkout = new CheckoutService(order -> PaymentResult.ok());
-assertTrue(checkout.checkout(order).isSuccess());   // < 1 ms thay vì 40 s
 ```
 
-Ngôn ngữ khác: Go lắp tay trong `main` hoặc sinh code lắp ráp bằng Wire; C# có container sẵn trong ASP.NET Core (`builder.Services.AddScoped<...>()`).
+Mọi thứ được nối ngay lúc khởi động, nên thiếu một bean là ứng dụng không lên, bạn biết trước khi có khách bấm thanh toán. Gặp "No qualifying bean" thì xem class đó nằm ở đâu: Spring chỉ quét package của class main và các package con. Thêm VNPay nghĩa là có hai `PaymentGateway`, Spring không đoán hộ mà báo `required a single bean, but 2 were found`. Đặt `@Primary` lên cái mặc định, hoặc dùng `@Qualifier` để gọi đích danh.
 
-::::deep[Component scan, bean lifecycle và circular dependency]
-- `@SpringBootApplication` gồm `@ComponentScan`, chỉ quét package của class main và package con: đặt class main ở package gốc, không thì gặp "No qualifying bean".
-- `ApplicationContext` tạo sẵn mọi singleton lúc startup, nên thiếu bean hay vòng phụ thuộc lộ ra ngay (**fail fast**).
-- Lifecycle: đọc định nghĩa → gọi constructor → inject → `@PostConstruct` → **bọc proxy** → sẵn sàng → `@PreDestroy` khi context đóng. Gọi method `@Transactional` trong `@PostConstruct` là chạy trên object thật, chưa có proxy.
-- A cần B, B cần A qua constructor: `BeanCurrentlyInCreationException` lúc startup. Từ Spring Boot 2.6 vòng phụ thuộc bị cấm mặc định. Gần như luôn là chia trách nhiệm sai: tách phần dùng chung ra bean thứ ba, hoặc đảo một chiều bằng event.
-- Chỉ thứ stateless và dùng chung mới là bean; DTO và entity là dữ liệu tạo theo request.
-::::
+## Một bean cho mọi request
 
-## 4. Làm việc với AI
+Mặc định mỗi bean chỉ có một object, gọi là singleton, và mọi request dùng chung nó. Server xử lý nhiều request cùng lúc, nên một field kiểu `private Order currentOrder` trong service sẽ bị khách này ghi đè lên khách kia. Chạy một mình trên máy thì không bao giờ thấy. Dữ liệu của từng request để ở tham số và biến trong method, field chỉ giữ cấu hình và những bean khác.
 
-**Giao cho AI:** chuyển field injection sang constructor, sinh unit test bằng `new` với bản giả, đọc log startup tìm vòng phụ thuộc.
+Có thể xin Spring tạo mới mỗi lần bằng `@Scope("prototype")`. Nhưng nếu xin qua constructor của một singleton thì constructor đó chỉ chạy một lần, và bạn cũng chỉ được tạo mới một lần. Bài tập 2 là chuyện này.
 
-**Tự kiểm trong code AI viết:**
+## Lớp bọc quanh bean
 
-- [ ] Không còn `@Autowired` trên field trong production; dependency là `private final`.
-- [ ] Có `@RequiredArgsConstructor` thì mọi field cần inject đều `final`.
-- [ ] Bean singleton không có field giữ state theo request.
-- [ ] Không gọi `this.x()` tới method có `@Transactional`, `@Async`, `@Cacheable`.
-- [ ] Unit test của service dùng `new`; `@SpringBootTest` chỉ cho test tích hợp.
+Với những bean có `@Transactional`, `@Async` hay `@Cacheable`, Spring tạo thêm một object bọc bên ngoài, gọi là proxy, rồi đưa proxy cho ai cần bean. Lời gọi từ ngoài đi qua proxy trước, nhờ đó transaction được mở. Còn method này gọi method kia trong cùng class thì đi thẳng, proxy không biết, và annotation bị bỏ qua mà không báo gì. [Bài về @Transactional không chạy](https://steelreed.com/posts/phong-van-bi-hoi-transactional-khong-chay/) đi hết một ca như vậy.
 
-## 5. Bài tập
+## Hai bean cần nhau
+
+A cần B trong constructor, B lại cần A. Không có cái nào tạo trước được, và ứng dụng dừng lúc khởi động với `BeanCurrentlyInCreationException`. Tìm trên mạng sẽ có người chỉ thêm `@Lazy`. Nó chạy, nhưng hai class vẫn dính vào nhau. Thường là có một phần việc mà cả hai cùng cần. Tách phần đó thành bean thứ ba thì vòng tự mất.
+
+## Bài tập
 
 ### Bài 1: Duyệt refactor "chỉ đổi sang Lombok"
 
-AI chuyển `OrderService` sang `@RequiredArgsConstructor`, báo "context lên bình thường, test xanh". Một ngày sau, `POST /orders` trả 500 ở request đầu tiên. Tìm lỗi, nêu test bắt được, sửa.
+`@RequiredArgsConstructor` của Lombok tự sinh constructor cho các field `final`. AI chuyển `OrderService` sang dùng nó, báo "ứng dụng lên bình thường, test xanh". Hôm sau, `POST /orders` trả 500 ngay request đầu tiên. Tìm lỗi, nghĩ ra test bắt được nó, rồi sửa.
 
 ```java
 @Service
@@ -216,32 +202,24 @@ public class OrderService {
 ```
 
 ::::deep[Lời giải Bài 1]
-`pricingService` thiếu `final`, nên Lombok không đưa nó vào constructor và Spring không inject. Context vẫn lên vì không ai đòi bean đó; `NullPointerException` nổ ở lần đầu gọi `place`.
+`pricingService` thiếu `final`, nên Lombok không đưa nó vào constructor và Spring không biết là cần. Ứng dụng vẫn lên, field là `null`, tới lần đầu gọi `place` thì có `NullPointerException`.
 
-Test: unit test `new OrderService(repo, pricing)` không biên dịch, vì constructor sinh ra chỉ có một tham số; thêm một test gọi `POST /orders` qua context. Test "xanh" của AI có lẽ mock cả `OrderService` hoặc không đi qua `place`.
+Test đơn giản nhất là `new OrderService(repo, pricing)`. Nó không biên dịch được, vì constructor sinh ra chỉ có một tham số. Thêm một test gọi `POST /orders` với ứng dụng thật. Test xanh của AI nhiều khả năng chưa bao giờ chạy qua `place`.
 
 Sửa: `private final PricingService pricingService;`.
 ::::
 
 ### Bài 2: Đọc sự cố trộn dữ liệu
 
-Hai job import CSV chạy cùng lúc: file A 1.000 dòng, file B 800 dòng; kết quả là 1.000 dòng của A cộng 312 dòng của B lẫn vào. `CsvParser` có `@Scope("prototype")` và giữ danh sách dòng trong field; `ImportService` (singleton) nhận `CsvParser` qua constructor. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Hai job nhập CSV chạy cùng lúc, file A có 1.000 dòng, file B có 800 dòng. Kết quả nhập cho A có 1.000 dòng của A và 312 dòng của B lẫn vào. `CsvParser` có `@Scope("prototype")` và cất các dòng đã đọc trong field. `ImportService` là singleton, nhận `CsvParser` qua constructor. Vì sao lẫn, 15 phút đầu bạn làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** prototype inject vào singleton chỉ được lấy **một lần**, nên hai job dùng chung một `CsvParser` và chung danh sách dòng: race condition.
-- **15 phút:** cho job import chạy tuần tự, rồi chạy lại file B.
-- **Sửa gốc:** inject `ObjectProvider<CsvParser>` và gọi `getObject()` mỗi lần import, hoặc làm `CsvParser` stateless: trả về danh sách dòng thay vì giữ trong field.
+`ImportService` chỉ được tạo một lần, nên nó chỉ nhận một `CsvParser`, dù có ghi prototype. Hai job dùng chung parser đó và cùng thêm dòng vào một danh sách.
+
+Trong 15 phút đầu, cho các job nhập chạy lần lượt, xoá phần đã lẫn rồi nhập lại cả hai file.
+
+Sửa gốc: để `CsvParser` trả về danh sách dòng thay vì cất trong field, khi đó một object dùng chung cũng không sao. Nếu buộc phải giữ trong field thì nhận `ObjectProvider<CsvParser>` và gọi `getObject()` ở đầu mỗi lần nhập, lần nào cũng được một parser mới.
 ::::
-
-## Tóm tắt
-
-- IoC là nguyên lý, DI là kỹ thuật: class khai báo cần gì, chỗ khác lắp ráp.
-- Constructor injection mặc định; quên `final` với `@RequiredArgsConstructor` thì field giữ `null`.
-- Singleton phải stateless; cần prototype mới mỗi lần thì dùng `ObjectProvider`.
-- Proxy chỉ chặn lời gọi từ ngoài; `this.method()` mất `@Transactional`.
-- Vòng phụ thuộc là chia trách nhiệm sai: tách bean hoặc dùng event, đừng `@Lazy`.
-
-Đọc thêm: [Duyệt code AI viết](/posts/duyet-code-ai-viet).
 
 ## Từ vựng tiếng Anh
 

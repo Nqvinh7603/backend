@@ -1,6 +1,6 @@
 ---
 title: "CI/CD cho backend Spring Boot: pipeline GitHub Actions từ commit tới production"
-description: "CI, continuous delivery và continuous deployment khác nhau thế nào; workflow GitHub Actions cho service Spring Boot 4 trên Java 25 (build, Testcontainers, static analysis, build và quét image, deploy); build một lần rồi promote, secrets và OIDC, ghim action theo SHA, Flyway trong pipeline, rollback; Dependabot, Renovate và AI review là gate phụ, người vẫn duyệt."
+description: "Staging xanh, production trả 500, rollback xong vẫn lỗi. Lần theo sự cố đó để dựng pipeline GitHub Actions cho một service Spring Boot: build image một lần, migration lùi được, giữ secret khỏi tay action của người khác, và chỗ nào vẫn cần người bấm duyệt."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,21 +11,7 @@ tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  PR["PR: dev hoặc bot"] --> G["Gate máy: test, quét, AI review"]
-  G --> H{"Người approve"}
-  H --> IMG["Image sha-commit, build một lần"]
-  IMG --> ENV["Staging rồi production, cùng digest"]
-```
-
-- **Build một lần, promote nhiều lần**: staging và production chạy đúng digest build từ `main`; release chỉ gắn thêm nhãn.
-- Bước rẻ, hay hỏng đứng trước: compile, unit test, Testcontainers, static analysis, image, quét, deploy.
-- Secret: OIDC thay key dài hạn, `permissions` tối thiểu, ghim action bên thứ ba theo commit SHA.
-- Migration chạy trước rollout, tương thích ngược (expand → contract); rollback code không rollback database.
-- Dependabot, Renovate và AI review là gate phụ: mở PR, viết nhận xét; quyền approve và merge vẫn thuộc về người.
-
-**Đọc tiếp nếu:** bạn sắp dựng workflow GitHub Actions cho service Spring Boot, hoặc sắp bật bot dependency và AI review.
+Image nào đã qua test thì production phải chạy đúng image đó, nên chỉ build một lần từ `main` rồi đưa cùng digest qua từng môi trường. Rollback chỉ kéo code về, database thì đứng yên, vì vậy migration nào cũng phải chạy được với cả bản cũ. Bot và AI giúp mở PR và đọc trước, còn người trong team vẫn là người duyệt.
 :::
 
 ::::sheet
@@ -97,32 +83,35 @@ Flyway chạy **trước** rollout và phải tương thích ngược (**expand 
 - Dùng `pull_request_target` để build code từ fork kèm secrets.
 ::::
 
-## 1. Vấn đề
+Team gắn tag `v1.4.0`, pipeline chạy, và 30% request trên production trả 500. Staging hôm qua xanh từ đầu tới cuối, cùng một commit. Mọi người rollback về bản cũ, mất 20 phút, và vẫn lỗi.
 
-Tag `v1.4.0`, job production build lại image, kéo theo một SNAPSHOT mới: 30% request trả 500, dù staging xanh. Rollback về digest cũ mất 20 phút mà vẫn lỗi, vì migration vừa đổi tên một cột.
+Hai chuyện chồng lên nhau ở đây. Gỡ từng chuyện ra thì có gần đủ một pipeline tử tế.
 
-## 2. Ý chính
+## Cùng một commit mà ra hai image
 
-Pipeline là con đường duy nhất từ commit tới production. Nó hỏng khi **thứ lên production khác thứ đã được kiểm**, hoặc khi một bước tự động không có ai chịu trách nhiệm. Image từ `main` mang tag `sha-<commit>`; release chỉ thêm nhãn `1.4.0` cho cùng digest.
+Job production trong câu chuyện này build lại image từ đầu. Cùng commit, nhưng một dependency dạng SNAPSHOT đã có bản mới từ tối hôm trước, và Maven kéo bản mới đó về. Thứ chạy trên production là thứ chưa ai test.
 
-| Chỗ hỏng | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Build lại theo môi trường | staging xanh, production lỗi | production chạy image chưa từng test |
-| Action, dependency trôi | secret lộ ra log | ghim theo tag, cập nhật không ai đọc |
-| Migration không tương thích | rollback xong vẫn lỗi | database không lùi theo code |
-| PR chờ 25 phút | dev gộp PR to cho đỡ chờ | không cache, test lặp, image build ở PR |
+Vì vậy image chỉ nên build một lần, lúc code vào `main`, và gắn tag theo commit: `sha-<commit>`. Staging chạy image đó. Khi phát hành, job promote tìm đúng digest ấy, dán thêm nhãn `1.4.0` rồi deploy theo digest. Hai môi trường chỉ khác nhau ở cấu hình.
 
-### 2.1 Gate nào chặn, gate nào chỉ góp ý?
+```mermaid
+flowchart LR
+  PR["PR: dev hoặc bot"] --> G["Gate máy: test, quét, AI review"]
+  G --> H{"Người approve"}
+  H --> IMG["Image sha-commit, build một lần"]
+  IMG --> ENV["Staging rồi production, cùng digest"]
+```
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Continuous delivery (có nút duyệt) | cần chọn thời điểm: ngân hàng, thanh toán | nút duyệt chỉ còn là thủ tục |
-| Continuous deployment | test, giám sát, rollback tự động đủ tin | chưa đo được tỉ lệ lỗi và thời gian khôi phục |
-| Gate chặn (required status check) | test, lỗi mới trên code mới, CVE nặng đã có bản vá | luật khẩu vị, CVE chưa có bản vá |
-| AI review | lượt đọc đầu: lỗi rõ, thiếu test, rò secret | thay approve của người |
-| Bot dependency tự merge | bản patch đã qua đủ check | bản major, Spring Boot, JDK, base image |
+Cũng vì lý do này mà đừng deploy tag `latest`. Hôm nay nó trỏ vào bản này, mai trỏ bản khác, tới lúc cần quay lại thì không biết quay về đâu.
 
-## 3. Trong GitHub Actions
+## Rollback rồi mà vẫn lỗi
+
+Lý do thứ hai nằm ở database. Bản `v1.4.0` có một migration đổi tên cột. Code cũ quay lại, đi tìm tên cột cũ, và cột đó không còn nữa. Rollback code không kéo database lùi theo.
+
+Flyway chạy trước khi pod mới lên, trong lúc pod cũ còn phục vụ. Nên câu hỏi cho mỗi migration là: bản đang chạy có sống được với schema này không? Thêm cột thì được. Đổi tên hay xoá cột thì phải tách ra nhiều lần phát hành, thêm cái mới trước, bỏ cái cũ sau cùng. Cách làm đó gọi là expand and contract, bài tập 2 bên dưới đi qua từng bước. Lỡ có migration sai thì viết một migration mới để sửa, đừng sửa file đã chạy, Flyway sẽ báo checksum mismatch.
+
+## Việc nào chạy ở PR
+
+Ở PR, mình chỉ muốn biết code có đúng không, và biết sớm. Bước rẻ và hay hỏng đứng trước: compile, unit test, rồi Testcontainers và static analysis. Image, quét lỗ hổng và deploy để dành cho `main`.
 
 ```yaml
 on:
@@ -145,37 +134,35 @@ jobs:
   # deploy-*: environment staging hoặc production, đăng nhập cloud bằng OIDC
 ```
 
-Nền tảng khác: GitLab CI có `environment` và `id_tokens` cho OIDC; service Go hay Node.js chỉ đổi `./mvnw verify` thành `go test ./...` hay `npm ci && npm test`.
+Đưa `build-test` vào danh sách required status check của `main`, vì một job đỏ mà vẫn merge được thì chỉ là đèn trang trí. Chặn bằng những thứ rõ đúng sai như test, lỗi mới trong code mới, hay CVE nặng đã có bản vá. Đừng chặn vì khẩu vị đặt tên, mọi người sẽ tìm cách lách cả những luật quan trọng.
 
-::::deep[Làm pipeline PR nhanh hơn]
-Đo trước khi tối ưu. Năm cách thường cắt được nhiều nhất:
+Nếu PR phải chờ 25 phút thì người ta sẽ gộp việc thành PR to cho đỡ chờ, và PR to thì không ai đọc kỹ. Cố giữ quanh 10 phút.
 
-- **Cache Maven** (`cache: maven`): vài phút tải dependency còn vài chục giây.
-- **Testcontainers dùng chung** cho cả suite (container `static` ở base class, giữ Spring context): 40 lần khởi động PostgreSQL thành một.
-- **Không build image ở PR**; ở `main`, Dockerfile chỉ copy jar đã test, không chạy `mvn package` lại.
-- **Static analysis chạy job song song** với test.
-- `concurrency` với `cancel-in-progress` để huỷ lần chạy cũ khi push liên tục.
+::::deep[Rút PR từ 25 phút xuống]
+Xem bước nào lâu nhất trước đã. Thường thời gian nằm ở mấy chỗ sau.
 
-Bỏ integration test khỏi PR thì lỗi SQL chỉ lộ sau merge, `main` đỏ chặn cả team. Runner to hơn ít tác dụng khi phần lớn thời gian là chờ tải và khởi động container.
+Tải dependency thì bật `cache: maven`, từ vài phút còn vài chục giây. Test khởi động PostgreSQL cho từng class thì cho cả suite dùng chung một container (`static` ở base class, giữ nguyên Spring context), 40 lần khởi động còn một. Static analysis tách ra job riêng chạy song song. Đặt `concurrency` với `cancel-in-progress` để lần push sau huỷ lần chạy trước. Ở `main`, Dockerfile chỉ chép jar đã test vào, không chạy `mvn package` lần nữa.
+
+Đừng bỏ integration test khỏi PR để lấy tốc độ. Lỗi SQL khi đó chỉ lộ ra sau merge, và `main` đỏ thì cả team đứng chờ.
 ::::
 
-## 4. Làm việc với AI
+## Action của người khác đang cầm secret của bạn
 
-**Giao cho AI:** nháp workflow và `dependabot.yml`, đọc log job đỏ, tóm tắt changelog trong PR của bot, review lượt đầu mỗi PR.
+Mỗi dòng `uses:` là code của người khác chạy trong job của bạn, đọc được những gì job đọc được. Tag như `@v4` lại dời được. Tháng 3/2025, phần lớn tag của `tj-actions/changed-files` bị trỏ sang một commit in secret ra log, repo nào gọi theo tag là dính.
 
-**Tự kiểm trong code AI viết:**
+Ghim action bên ngoài theo commit SHA đủ 40 ký tự, để số version trong comment cho bot còn cập nhật được. Mở đầu workflow bằng `permissions: contents: read`, job nào cần hơn thì xin riêng. Đăng nhập cloud thì dùng OIDC: GitHub cấp một token sống vài phút để đổi lấy quyền tạm, không còn access key dài hạn để lộ. Tránh `pull_request_target` rồi checkout code của PR, vì như vậy là đem secret cho người lạ chạy thử.
 
-- [ ] `permissions:` cấp workflow là `contents: read`; job nào xin thêm thì có lý do.
-- [ ] Mọi `uses:` của bên thứ ba ghim SHA 40 ký tự; không có `pull_request_target` đi kèm checkout code của PR.
-- [ ] Job deploy không gọi `docker build` hay `mvnw package`; chỉ nhận digest.
-- [ ] Secret đi qua `env:`, không nằm trong tham số lệnh hay `echo`.
-- [ ] Branch protection vẫn đòi approve của người; bot và AI không được tính là reviewer.
+## Bot mở PR, người bấm duyệt
 
-## 5. Bài tập
+Dependabot hoặc Renovate mở PR nâng version, AI đọc PR trước và chỉ ra lỗi rõ ràng, chỗ thiếu test, chỗ lộ secret. Cả hai đáng bật. Bản vá nhỏ qua hết check thì cho tự merge cũng được. Bản major, Spring Boot, JDK và base image thì cần người đọc changelog, và nhận xét của AI không được tính là một approve.
+
+Nút duyệt trước production cũng vậy. Giữ nó nếu bạn thật sự chọn giờ, như ngân hàng hay thanh toán. Còn nếu ai cũng bấm mà không nhìn, hãy đo tỉ lệ deploy lỗi và thời gian khôi phục, rồi tính chuyện bỏ nút để deploy thẳng.
+
+## Bài tập
 
 ### Bài 1: Duyệt workflow "nhanh hơn"
 
-AI sửa job production, mô tả: "nhanh hơn, không phải chờ job promote, vẫn an toàn vì có cache". Tìm lỗi và sửa.
+AI sửa job production và ghi: "nhanh hơn, không phải chờ job promote, vẫn an toàn vì có cache". Tìm lỗi và sửa.
 
 ```yaml
 deploy-production:
@@ -190,36 +177,24 @@ deploy-production:
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Build lại ở production**: image này không phải digest đã test trên staging; cache làm build nhanh, không làm nó giống hệt. Giữ job `promote` tìm digest theo `sha-<commit>`, deploy theo digest.
-- **Deploy `latest`**: tag trôi, rollback không biết quay về đâu.
-- **Quét sau khi push** và không có `exit-code: '1'`: không chặn gì.
-- **Action theo tag**: tag có thể bị dời sang code khác; ghim SHA.
-- Job đọc secret production mà không có `permissions` riêng.
+Job này build lại image ở production, đúng cái lỗi đầu bài. Cache làm build nhanh hơn, còn kết quả vẫn có thể khác bản đã test. Giữ job `promote`, tìm digest theo `sha-<commit>` rồi deploy digest đó.
 
-Kiểm: so digest đang chạy trên production (`kubectl -n orders get deploy orders-service -o jsonpath='{..image}'`) với digest đã lên staging từ cùng commit.
+Nó deploy `latest`, nên lúc cần rollback không có chỗ để quay về. Bước quét chạy sau khi image đã push, lại thiếu `exit-code: '1'`, nên tìm ra lỗ hổng cũng không chặn gì. Các action gọi theo tag trong một job đọc được secret production, mà job này không khai `permissions` riêng.
+
+Muốn kiểm tra sau khi sửa, lấy digest đang chạy bằng `kubectl -n orders get deploy orders-service -o jsonpath='{..image}'` và so với digest đã lên staging từ cùng commit.
 ::::
 
 ### Bài 2: Duyệt migration đổi tên cột
 
-Bảng `orders` có `customer_name`, cần đổi thành `full_name`. Service 3 pod, rolling update, có thể rollback một bản. AI viết `ALTER TABLE orders RENAME COLUMN customer_name TO full_name;`, mô tả "không downtime vì lệnh chạy tức thì". Tìm lỗi, viết lại kế hoạch.
+Bảng `orders` có cột `customer_name`, cần đổi thành `full_name`. Service chạy 3 pod, rolling update, và phải rollback được một bản. AI viết `ALTER TABLE orders RENAME COLUMN customer_name TO full_name;`, ghi "không downtime vì lệnh chạy tức thì". Tìm lỗi và viết lại kế hoạch.
 
 ::::deep[Lời giải Bài 2]
-Lệnh chạy tức thì thật, nhưng pod cũ còn chạy (và bản cũ khi rollback) lỗi ngay vì không thấy `customer_name`. Tách thành ba release:
+Lệnh chạy tức thì thật. Nhưng ngay sau đó, những pod cũ còn đang chạy sẽ lỗi vì không thấy `customer_name`, và bản cũ khi rollback cũng lỗi y như vậy. Tách thành ba lần phát hành:
 
-1. **Expand**: `ADD COLUMN full_name varchar(200)`; code ghi cả hai, đọc `COALESCE(full_name, customer_name)`. Rollback an toàn.
-2. **Migrate**: backfill `UPDATE orders SET full_name = customer_name WHERE full_name IS NULL` theo lô; code đọc `full_name`, ngừng ghi cột cũ.
-3. **Contract**: khi không còn bản nào đọc `customer_name`, `DROP COLUMN`.
+1. Thêm cột: `ADD COLUMN full_name varchar(200)`. Code ghi cả hai cột, đọc `COALESCE(full_name, customer_name)`.
+2. Chép dữ liệu: `UPDATE orders SET full_name = customer_name WHERE full_name IS NULL`, chạy theo lô. Code chuyển sang đọc `full_name` và ngừng ghi cột cũ. Rollback về bản trước vẫn ổn, vì bản đó đọc `full_name` trước.
+3. Bỏ cột: khi không còn bản nào đọc `customer_name` thì `DROP COLUMN`.
 ::::
-
-## Tóm tắt
-
-- Build một lần, deploy theo digest; release chỉ gắn nhãn.
-- Secret: OIDC, `permissions` tối thiểu, ghim action theo SHA.
-- Migration trước rollout, expand → contract; rollback không lùi database.
-- Gate chặn cho test và lỗi mới; bot và AI chỉ là gate phụ.
-- Đo trước khi tối ưu pipeline.
-
-Đọc thêm: [Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent).
 
 ## Từ vựng tiếng Anh
 
@@ -238,7 +213,3 @@ Lệnh chạy tức thì thật, nhưng pod cũ còn chạy (và bản cũ khi r
 | lead time | /liːd taɪm/ | thời gian từ commit tới production | "Our lead time dropped from days to hours." |
 | cooldown | /ˈkuːl.daʊn/ | thời gian chờ trước khi nhận bản mới | "Dependabot waits a seven-day cooldown before proposing a new release." |
 | supply chain attack | /səˈplaɪ tʃeɪn əˈtæk/ | tấn công qua chuỗi cung ứng phần mềm | "A moved action tag is a supply chain attack on every pipeline that uses it." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

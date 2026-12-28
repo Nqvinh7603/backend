@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Terraform thực chiến: state, module và môi trường"
-description: "Dựng Terraform cho team: state chung trên S3 với khoá use_lockfile, module có version, mỗi môi trường một thư mục và một account, refactor bằng moved block, và pipeline plan trên PR, apply sau khi duyệt bằng OIDC."
+description: "Bốn người chạy Terraform từ laptop, state nằm trong repo, và một lần đổi tên resource suýt xoá database production. Đưa state lên S3 có khoá, đổi tên bằng moved block, tách dev với prod, rồi để CI là nơi duy nhất được apply."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,59 +12,16 @@ tags: [terraform, iac, aws, ci-cd]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  M["modules/ có version"] --> D["envs/dev"]
-  M --> P["envs/prod"]
-  D --> SD["state dev: S3 + lock"]
-  P --> SP["state prod: S3 + lock, account riêng"]
-  P --> CI["CI: plan trên PR, apply sau duyệt"]
-```
-
-- **State** chung trên S3, bật versioning, mã hoá, khoá bằng `use_lockfile = true` (Terraform 1.11+).
-- **Module** gói một khối có nghĩa, pin version; đổi version qua PR.
-- **Mỗi môi trường một thư mục, một state, một account AWS**; workspace không phải ranh giới quyền.
-- Refactor bằng **`moved`**, đưa resource cũ vào bằng **`import`**: không destroy, có review.
-- CI: **plan trên PR** bằng role chỉ đọc, **apply sau duyệt** bằng OIDC, không access key.
-
-**Đọc tiếp nếu:** team bạn đã có vài file `.tf` chạy từ laptop, và bắt đầu sợ mỗi lần `apply`.
+Terraform nhớ những gì nó đã tạo trong một file state, và phần lớn tai nạn của team đến từ file này. Để nó ở một chỗ chung có khoá, tách riêng cho từng môi trường, và khi đổi tên resource thì khai báo bằng `moved`. Sau đó chỉ cho CI apply, dựa trên một plan đã có người đọc.
 :::
 
-## 1. Vấn đề
+Plan báo sẽ `destroy` database production. Người viết thay đổi đó chỉ đổi tên một resource cho dễ đọc, và may là có người chịu đọc hết plan.
 
-Team 4 người, Terraform chạy từ laptop, state nằm trong repo. Hai người apply cùng lúc, một security group biến mất khỏi state. Một lần đổi tên resource, plan báo `destroy` database prod, may có người đọc kỹ.
+Đây là lần thứ hai team 4 người này hú vía. Ai cũng chạy Terraform từ laptop, file state thì commit chung vào repo. Lần trước hai người apply gần như cùng lúc, người sau ghi đè state của người trước, và một security group biến mất khỏi đó. Trên AWS nó vẫn còn, nhưng Terraform không biết nó tồn tại nữa.
 
-## 2. Ý chính
+Cả hai lần đều dính tới state. Terraform không hỏi AWS "tôi đã tạo những gì", nó tra trong file này: tên trong code ứng với resource nào ngoài kia. File sai hoặc tên không khớp thì nó tính ra kế hoạch sai.
 
-Terraform giống kế toán: **state** là sổ cái, code là kế hoạch, `plan` là bảng đối chiếu. Sổ cái phải để một chỗ, một người ghi mỗi lúc, và mọi bút toán đều được duyệt.
-
-| Mảnh | Làm gì | Hỏng khi thiếu |
-| --- | --- | --- |
-| Backend S3 + lock | state chung, một người ghi mỗi lúc | state ghi đè, resource mồ côi |
-| Module có version | dùng lại, đổi có chủ đích | sửa module là prod đổi theo |
-| Thư mục + account mỗi môi trường | tách quyền thật | chọn nhầm workspace là apply vào prod |
-| `moved`, `import` | sửa state bằng code | refactor xoá rồi tạo lại DB |
-| CI plan/apply | mọi thay đổi qua review | apply từ laptop, không ai biết |
-
-### 2.1 Workspace hay thư mục?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| Thư mục riêng: dev, staging, prod sống lâu, quyền khác nhau | chỉ cần môi trường tạm vài giờ |
-| Workspace: môi trường tạm theo PR, cùng quyền | cần chặn dev chạm vào prod |
-
-### 2.2 Refactor không destroy thế nào?
-
-Đổi địa chỉ resource (đổi tên, dời vào module, `count` sang `for_each`) thì Terraform tưởng là resource mới. Thêm block `moved` (`from`, `to`); plan chỉ còn dòng "has moved". Resource tạo tay thì dùng `import` block, chạy `terraform plan -generate-config-out=generated.tf` để có code nháp.
-
-### 2.3 Chỗ nào hay vấp?
-
-- **`Error acquiring the state lock` trong khi không ai apply**: một job CI bị kill giữa chừng, để lại lock. Xác nhận không còn lần chạy nào, rồi `terraform force-unlock <LOCK_ID>`. Không vượt qua bằng `-lock=false`.
-- **Plan đòi đổi thứ không ai đụng tới**: có người sửa tay trên console (drift). Quyết từng resource: đưa thay đổi vào code, hoặc để apply trả về như cũ.
-- **State chứa secret dạng chữ thường** (mật khẩu DB, key): chỉ role của CI được đọc bucket, bật versioning, không commit state.
-- Đánh đổi: mỗi môi trường một state thì đơn giản, nhưng state lớn làm plan chậm và sai một lần là ảnh hưởng rộng. Tách theo phạm vi ảnh hưởng (network, data, app).
-
-## 3. Cấu hình mẫu
+## Đưa state ra khỏi repo
 
 ```hcl
 # envs/prod/main.tf
@@ -78,35 +35,61 @@ terraform {
     use_lockfile = true                       # khoá bằng file .tflock trong S3
   }
 }
+```
+
+State nằm trên S3 thì mọi người đọc cùng một bản. `use_lockfile` giữ cho mỗi lúc chỉ một người ghi, người thứ hai phải đợi. Bài cũ hay bảo tạo thêm bảng DynamoDB để khoá, từ Terraform 1.11 thì không cần nữa. Nhớ bật versioning cho bucket để còn đường quay lại. Trong state có cả mật khẩu database ở dạng đọc được, nên bucket này chỉ mở cho rất ít người.
+
+Thỉnh thoảng bạn gặp `Error acquiring the state lock` dù chẳng ai đang chạy. Thường là một job CI bị ngắt giữa chừng, để khoá nằm lại. Hỏi cả team cho chắc rồi gỡ bằng `terraform force-unlock <LOCK_ID>`. Đừng thêm `-lock=false` cho qua, vì làm vậy là quay lại đúng cảnh hai người ghi đè lên nhau.
+
+## Dev và prod đứng riêng
+
+```mermaid
+flowchart TD
+  M["modules/ có version"] --> D["envs/dev"]
+  M --> P["envs/prod"]
+  D --> SD["state dev: S3 + lock"]
+  P --> SP["state prod: S3 + lock, account riêng"]
+  P --> CI["CI: plan trên PR, apply sau duyệt"]
+```
+
+Mỗi môi trường một thư mục, một state, một account AWS. Có account riêng thì người chỉ có quyền ở dev không chạm được vào prod, dù gõ nhầm lệnh gì. Terraform còn có workspace, nhiều state trên cùng một thư mục, và chọn nhầm workspace là apply thẳng vào prod. Mình chỉ dùng nó cho môi trường tạm, dựng theo pull request rồi xoá. Phần dùng chung thì đóng thành module:
+
+```hcl
 module "api" {
   source = "git::https://github.com/acme/tf-modules.git//ecs-service?ref=v2.1.0"
   name   = "api"
   cpu    = 1024                               # dev dùng 256, cùng module
 }
+```
+
+Đoạn `?ref=v2.1.0` ghim phiên bản. Thiếu nó thì ai sửa module là lần apply sau prod đổi theo, dù trong repo prod không có dòng nào thay đổi. Có nó thì dev lên bản mới trước, chạy vài hôm rồi mở PR đổi số cho prod.
+
+Đổi lại, thêm môi trường là thêm một thư mục gần giống nhau phải giữ cho khớp. State của một môi trường lớn quá thì tách tiếp theo mức nguy hiểm, mạng một chỗ, database một chỗ, app một chỗ, để sửa app không có cơ hội đụng vào database.
+
+## Đổi tên mà không xoá
+
+Khi bạn đổi tên resource hay dời nó vào module, Terraform thấy một tên cũ biến mất và một tên mới xuất hiện. Nó hiểu là xoá cái cũ, tạo cái mới. Phải nói cho nó biết hai tên là một:
+
+```hcl
 moved {
   from = aws_ecs_service.api
   to   = module.api.aws_ecs_service.this      # plan: "has moved", không destroy
 }
 ```
 
-Công cụ khác: OpenTofu dùng gần như y hệt; CDK hay Pulumi thì khái niệm state và môi trường vẫn vậy.
+Chạy plan lại, dòng `destroy` biến thành "has moved". Resource ai đó từng tạo bằng tay thì dùng block `import` để nhận vào, kèm `terraform plan -generate-config-out=generated.tf` cho nó viết nháp phần code. Cả hai đều nằm trong code nên đi qua review được, khác với việc sửa state bằng lệnh trên laptop.
 
-## 4. Làm việc với AI
+## Chỉ CI được apply
 
-**Giao cho AI:** viết module từ mô tả, sinh `moved` block khi refactor, giải thích một plan dài.
+Mở PR thì CI chạy plan bằng một role chỉ có quyền đọc và dán kết quả vào PR. Có người duyệt, merge xong thì CI mới apply bằng role khác. Hai role này lấy quyền tạm qua OIDC, không có access key nào nằm trong biến CI. Role của prod còn phải giới hạn đúng repo và đúng environment nào được mượn.
 
-**Tự kiểm:**
+Người duyệt đọc plan thì tìm chữ `destroy` và ký hiệu `-/+` (xoá rồi tạo lại) trước. Hai thứ đó mà đứng cạnh database hay bucket thì dừng lại hỏi. Plan đòi đổi thứ mà PR không nhắc tới thường là có người đã sửa tay trên console. Hoặc đưa thay đổi đó vào code, hoặc để Terraform trả về như cũ, nhưng phải chọn, đừng apply cho qua.
 
-- [ ] Plan không có dòng `destroy` hay `-/+` cho DB, bucket, trừ khi bạn chủ ý.
-- [ ] Mọi `source` Git có `?ref=` là tag, mọi module registry có `version`.
-- [ ] Backend có `use_lockfile = true`, bucket state bật versioning.
-- [ ] Không có access key trong biến CI; role prod khoá `sub` theo repo và environment.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt PR AI viết
 
-AI mô tả: "gom ba user IAM vào một list cho gọn, không đổi gì". Plan báo 3 to add, 3 to destroy.
+AI mô tả PR là "gom ba user IAM vào một list cho gọn, không đổi gì". Plan báo 3 to add, 3 to destroy. Sai ở đâu, sửa thế nào?
 
 ```hcl
 variable "users" { default = ["an", "binh", "chi"] }
@@ -117,17 +100,12 @@ resource "aws_iam_user" "u" {
 ```
 
 ::::deep[Lời giải Bài 1]
-- Code cũ có ba resource riêng; giờ địa chỉ là `u[0]`, `u[1]`, `u[2]`. Thiếu `moved` nên Terraform không biết resource cũ là cái nào.
-- Dùng `count` thì sau này xoá "an" làm index dịch, thay nhầm user. Dùng `for_each = toset(var.users)` và `name = each.key`.
-- Thêm một block `moved` cho từng user, `from = aws_iam_user.an` và `to = aws_iam_user.u["an"]` nằm trên hai dòng (block viết một dòng chỉ nhận một tham số); plan phải là 0 to destroy.
+Trước đó có ba resource riêng, giờ tên của chúng là `u[0]`, `u[1]`, `u[2]`. Không có `moved` nên Terraform tưởng là ba user mới.
+
+Ngoài ra `count` đánh số theo vị trí. Sau này xoá "an" khỏi list là "binh" tụt xuống số 0, Terraform đi sửa nhầm người. Đổi sang `for_each = toset(var.users)` với `name = each.key`.
+
+Rồi thêm cho mỗi user một block `moved`, `from = aws_iam_user.an`, `to = aws_iam_user.u["an"]`, viết thành hai dòng vì block một dòng chỉ nhận một tham số. Plan phải ra 0 to destroy mới merge.
 ::::
-
-## Tóm tắt
-
-- State chung trên S3, versioning, mã hoá, `use_lockfile`.
-- Module pin version; đổi version qua PR, dev trước prod sau.
-- Môi trường tách bằng thư mục và account, không chỉ workspace.
-- Refactor bằng `moved`, nhận resource cũ bằng `import`; plan không được có destroy bất ngờ.
 
 ## Từ vựng tiếng Anh
 
@@ -138,7 +116,3 @@ resource "aws_iam_user" "u" {
 | blast radius | /blæst ˈreɪ.di.əs/ | phạm vi hỏng khi có lỗi | "Separate states keep the blast radius small." |
 | pin a version | /pɪn ə ˈvɝː.ʒən/ | cố định phiên bản | "We pin every module to a tag." |
 | refactor | /riːˈfæk.tɚ/ | sửa cấu trúc không đổi hành vi | "We refactor with moved blocks, never by destroying." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

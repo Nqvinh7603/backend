@@ -1,6 +1,6 @@
 ---
 title: "Ansible + Rundeck: tự động hoá vận hành day-2 có audit"
-description: "Biến việc vận hành lặp lại (vá OS, restart service, dọn log) thành playbook Ansible idempotent và job Rundeck có nút bấm, tham số, ACL và lịch sử chạy. Rolling theo từng nhóm máy, kiểm health sau mỗi bước, và ai được bấm gì."
+description: "Vá 10 máy bằng tay cuối tuần, sáng thứ Hai một máy không lên mà không ai biết từ lúc nào. Viết việc đó thành playbook Ansible đi từng đợt, có đợi app sống lại, rồi đặt sau nút bấm Rundeck để biết ai được chạy và ai đã chạy."
 date: 2026-12-17
 area: devops-tooling
 level: mid
@@ -12,44 +12,16 @@ tags: [ansible, rundeck, automation, runbook, linux, operations]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  U["Người trực hoặc dev<br/>bấm job, chọn tham số"] --> R["Rundeck: ACL,<br/>Key Storage, lịch"]
-  R --> A["ansible-playbook<br/>serial, check health"]
-  A --> S["Các server<br/>Linux, Windows"]
-  R --> H["Lịch sử chạy:<br/>ai, lúc nào, output"]
-```
-
-- **Ansible** lo phần "làm gì trên máy": idempotent, chạy lại không hỏng.
-- **Rundeck** lo phần "ai bấm, khi nào, ghi lại": job có tham số, ACL, lịch, lịch sử.
-- Mọi job đều **rolling** theo nhóm nhỏ và **kiểm health** trước khi sang nhóm tiếp.
-- Ba việc nên tự động trước: **vá OS**, **restart service**, **dọn log và đĩa**.
-
-**Đọc tiếp nếu:** team bạn vẫn SSH tay vào server để làm các việc lặp lại mỗi tuần.
+Ansible giữ phần việc phải làm trên máy, viết sao cho chạy lại lần nữa vẫn an toàn. Rundeck giữ phần ai được bấm, bấm lúc nào, với tham số gì, và lưu lại mọi lần chạy. Job nào đụng vào production cũng đi từng nhóm máy nhỏ, đợi app sống lại rồi mới sang nhóm sau.
 :::
 
-## 1. Vấn đề
+Cuối tuần, một người trong team SSH vào vá hệ điều hành cho 10 máy web, reboot máy cuối cùng rồi gập laptop đi ngủ. Sáng thứ Hai cả cụm vẫn trả lời, chỉ chậm hơn mọi ngày. Dò một lúc mới thấy có một máy không phục vụ gì cả: máy đã lên, app trên đó thì không. Chẳng ai biết nó nằm im từ lúc nào.
 
-Day-2 là mọi việc sau khi hệ thống đã chạy: vá bảo mật, restart khi app treo, dọn đĩa đầy, xoay chứng chỉ. Làm tay qua SSH có ba vấn đề:
+Vá máy, restart app treo, dọn đĩa đầy, xoay chứng chỉ là những việc cứ lặp lại sau khi hệ thống đã chạy, dân vận hành gọi chung là day-2. Làm nhiều thành quen tay, mà đã quen tay thì ít ai ghi lại hay kiểm tra bước cuối.
 
-- **Sai lệnh**: gõ nhầm máy, nhầm môi trường.
-- **Phụ thuộc người**: chỉ một người biết cách làm, người đó nghỉ thì cả team chờ.
-- **Không có dấu vết**: sự cố xảy ra, không ai biết hôm qua ai đã chạy gì.
+## Viết buổi vá máy thành playbook
 
-## 2. Chia việc: Ansible và Rundeck
-
-| | Ansible | Rundeck |
-| --- | --- | --- |
-| Trả lời câu hỏi | máy phải ở trạng thái nào? | ai được chạy, khi nào, với tham số gì? |
-| Lưu ở | Git (playbook, role, inventory) | job định nghĩa (export YAML vào Git) |
-| Bảo mật | Ansible Vault cho biến | ACL theo nhóm, Key Storage cho khoá SSH |
-| Dấu vết | output lúc chạy | lịch sử mọi lần chạy, gửi về log tập trung |
-
-Playbook không phụ thuộc Rundeck: chạy được từ laptop hoặc CI. Rundeck chỉ là "nút bấm có kiểm soát" bọc quanh nó.
-
-## 3. Ba playbook đầu tiên
-
-### Vá OS theo từng đợt
+Đây là cả buổi hôm đó viết lại bằng Ansible:
 
 ```yaml
 - hosts: "{{ target }}"
@@ -76,63 +48,51 @@ Playbook không phụ thuộc Rundeck: chạy được từ laptop hoặc CI. Ru
       delegate_to: localhost
 ```
 
-`serial: 25%` + `max_fail_percentage: 0`: đợt đầu hỏng thì dừng, ba phần tư số máy còn lại vẫn phục vụ. Chỉ reboot khi bản vá yêu cầu: Ubuntu và Debian tạo file `/var/run/reboot-required`.
+`serial: "25%"` chia 10 máy thành từng đợt hai máy. `max_fail_percentage: 0` nghĩa là chỉ cần một máy hỏng thì dừng, những máy chưa tới lượt vẫn chạy như cũ. Mỗi máy được rút khỏi load balancer, vá, reboot nếu cần, đợi app trả 200 rồi mới nhận khách lại. Hai địa chỉ `/drain` và `/enable` chỉ là ví dụ, load balancer của bạn có cách riêng. File `/var/run/reboot-required` là của Ubuntu và Debian, dòng RedHat thì hỏi bằng lệnh `needs-restarting -r`.
 
-### Restart service có kiểm tra
+Đoạn hay bị bỏ quên là chỗ đợi `/readiness`. Thiếu nó thì job báo xanh trong khi app đang chết, và vì đã xanh nên không ai vào xem nữa. Playbook restart service cũng cần đúng đoạn đó.
 
-Restart xong mà không kiểm health thì job xanh vẫn có thể là app đang chết. Bước cuối luôn gọi readiness như trên.
+Việc thứ ba nên đưa vào sớm là dọn log. Tìm file cũ hơn 14 ngày bằng `ansible.builtin.find`, xoá bằng `ansible.builtin.file` với `state: absent`, đừng viết `rm -rf`. Dùng module thì lần đầu chạy được với `--check --diff`: nó kể sẽ đổi những gì mà chưa đụng vào máy. Vì sao log làm đầy đĩa thì xem [bài này](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
 
-### Dọn log và đĩa
+Chạy lại playbook lần thứ hai mà kết quả vẫn như cũ gọi là [idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/). Nhờ vậy đang chạy dở mà đứt mạng thì cứ chạy lại từ đầu. Khi playbook nhiều lên, đọc thêm cách [chia role và giấu mật khẩu bằng Vault](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
 
-Dùng module thay cho `rm -rf`: `ansible.builtin.find` với `age: 14d` rồi `file: state=absent`, kèm `journalctl --vacuum-size`. Chạy `--check --diff` trước để xem sẽ xoá gì.
+## Ai được bấm nút
 
-Chi tiết về role, handler, Vault: [tổ chức repo Ansible nhiều môi trường](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).
+Tới đây playbook chạy được từ laptop của bất cứ ai có khoá SSH vào production. Nghĩa là muốn cho dev tự restart app thì phải đưa khoá cho dev. Rundeck đứng ở giữa để khỏi phải làm vậy.
 
-## 4. Bọc bằng Rundeck
+```mermaid
+flowchart LR
+  U["Người trực hoặc dev<br/>bấm job, chọn tham số"] --> R["Rundeck: ACL,<br/>Key Storage, lịch"]
+  R --> A["ansible-playbook<br/>serial, check health"]
+  A --> S["Các server<br/>Linux, Windows"]
+  R --> H["Lịch sử chạy:<br/>ai, lúc nào, output"]
+```
 
-Mỗi playbook thành một job, người dùng chỉ chọn tham số:
+Mỗi playbook thành một job. Người bấm chọn `env` và `target` từ danh sách có sẵn, không được gõ tự do, vì gõ nhầm tên máy là lỗi dễ mắc nhất khi làm tay. Khoá SSH và mật khẩu Vault nằm trong Key Storage của Rundeck, người bấm không nhìn thấy.
 
-- **Tham số**: `env` (staging, prod), `target` (nhóm máy trong inventory), không cho gõ tự do.
-- **ACL**: dev chạy được restart ở staging và prod; vá OS và dọn đĩa ở prod chỉ nhóm ops.
-- **Key Storage**: khoá SSH và mật khẩu Vault nằm ở Rundeck, người bấm không thấy.
-- **Lịch**: vá OS đêm thứ Ba ở staging, đêm thứ Năm ở prod; dọn log mỗi đêm.
-- **Thông báo**: job xong hoặc lỗi gửi vào kênh chat của team, kèm link tới output.
+Quyền thì chia theo mức nguy hiểm. Dev được restart app ở cả staging và prod. Vá máy và dọn đĩa ở prod để cho nhóm vận hành. Lịch vá mình sẽ đặt staging đêm thứ Ba, prod đêm thứ Năm, để có hai ngày xem bản vá có gây chuyện gì không. Job xong hay lỗi đều nhắn vào kênh chat của team.
 
-So sánh với cron, AWX: [Rundeck dùng để làm gì](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/).
+Đổi lại, bạn có thêm một server phải nuôi, mà server này giữ khoá vào mọi máy khác. Team hai ba người với vài playbook thì chạy từ CI là đủ. [Bài so sánh với cron và AWX](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/) nói kỹ hơn chỗ này.
 
-## 5. Audit
+## Khi có người hỏi hôm qua ai đụng vào máy này
 
-Audit không chỉ là "có log". Cần trả lời được ba câu khi có sự cố:
+Rundeck lưu sẵn ai chạy job nào, lúc mấy giờ, tham số gì. Output của Ansible ghi task nào `changed`, tức là máy đã bị đổi ở đâu. Đẩy cả hai về Loki hoặc Elasticsearch thì vài tháng sau vẫn tìm ra.
 
-- **Ai** chạy job nào, lúc mấy giờ, tham số gì? Rundeck lưu sẵn; đẩy về Loki hoặc Elasticsearch để giữ lâu và tìm được.
-- **Đã đổi gì** trên máy? Output Ansible có `changed` cho từng task; giữ output cùng lịch sử job.
-- **Ai sửa job**? Export định nghĩa job ra YAML, lưu Git, sửa qua review như code.
+Còn một chỗ hở: chính cái job cũng sửa được trên giao diện, và sửa xong thì lịch sử chạy không cho biết nó đã khác hôm trước. Export định nghĩa job ra YAML, để trong Git và sửa qua review như code.
 
-## 6. Tình huống: vá OS bằng tay, một máy không lên lại
-
-- **Triệu chứng:** sáng thứ Hai, một máy trong cụm web không phục vụ. Cả cụm vẫn chạy nhưng chậm hơn. Không ai biết máy đó bị gì từ lúc nào.
-- **Nguyên nhân:** cuối tuần có người SSH vào vá OS cho 10 máy, reboot máy cuối rồi rời đi; dịch vụ trên máy đó không lên lại. Không có bước kiểm health, không có lịch sử ai làm gì.
-- **Sửa:** chuyển việc vá sang playbook có `serial`, kiểm readiness sau mỗi máy, hỏng là dừng; bọc bằng job Rundeck có lịch, có thông báo vào kênh team.
-- **Nói khi phỏng vấn:** "Việc vận hành lặp lại phải thành job: chạy từng đợt, tự kiểm, và để lại dấu vết."
-
-## 7. Bài tập
+## Bài tập
 
 ### Bài 1: Dev cần tự restart app
 
-Dev muốn tự restart `order-api` ở prod khi app treo, không phải chờ DevOps. Bạn thiết kế job thế nào để an toàn?
+Dev muốn tự restart `order-api` ở prod mỗi khi app treo, khỏi phải gọi người trực. Bạn dựng job này thế nào để đưa cho họ mà vẫn ngủ được?
 
 ::::deep[Lời giải Bài 1]
-Một job Rundeck `restart-order-api` gọi playbook có `serial: 1`: rút từng máy khỏi load balancer, restart, chờ readiness 200, trả lại, rồi mới sang máy tiếp. Tham số chỉ có `env` (chọn từ danh sách). ACL: nhóm dev được chạy, không được sửa job. Mỗi lần chạy gửi thông báo vào kênh team và lưu lịch sử. Giữ mặc định không cho hai lần chạy cùng lúc (Allow multiple executions = No) để không restart chồng nhau.
+Một job `restart-order-api` gọi playbook có `serial: 1`: rút một máy khỏi load balancer, restart, đợi readiness trả 200, trả lại, rồi mới sang máy tiếp theo. Tham số chỉ có `env`, chọn từ danh sách.
+
+Nhóm dev được chạy job nhưng không được sửa nó. Mỗi lần chạy nhắn vào kênh của team và nằm lại trong lịch sử.
+
+Giữ nguyên mặc định không cho hai lần chạy cùng lúc (Allow multiple executions = No). Nếu không, hai người cùng sốt ruột bấm một lúc là hai máy cùng bị rút ra.
 ::::
-
-## Tóm tắt
-
-- Ansible giữ logic idempotent trong Git; Rundeck thêm nút bấm, tham số, ACL, lịch và lịch sử.
-- Mọi job chạy rolling theo nhóm nhỏ và kiểm health sau mỗi máy.
-- Vá OS, restart service, dọn log là ba việc nên tự động hoá trước.
-- Audit gồm ai chạy, đã đổi gì, ai sửa job; đưa lịch sử về log tập trung và định nghĩa job vào Git.
-
-Câu phỏng vấn liên quan: [Rundeck: runbook, ACL, audit](https://steelreed.com/interview/devops/rundeck-runbook-automation-acl-audit/) · [Ansible: inventory, role, handler, Vault](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/) · [Ansible cơ bản và idempotent](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/) · [vận hành Windows Server](https://steelreed.com/interview/devops/windows-server-services-iis-powershell-remoting/) · [đĩa đầy vì log](https://steelreed.com/interview/devops/log-disk-full-journald-logrotate-docker/).
 
 ## Từ vựng tiếng Anh
 

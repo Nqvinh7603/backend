@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "GitLab CI for Spring Boot: from commit to production"
-description: "Build a GitLab CI pipeline for a Spring Boot service: test, image build and deploy stages; GitLab Runner and executors; protected and masked variables; staging and production environments; a manual approval before production and rollback from the Environments page."
+description: "A team of 5 deploys by SSHing into the server and building right there, until one build pulls a new dependency and the app is broken for 20 minutes. Build a GitLab CI pipeline that makes the image once, runs that same image in staging and production, and leaves the last button to a person."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,6 +12,15 @@ tags: [gitlab-ci, ci-cd, spring-boot, docker, deployment]
 ---
 
 :::summary
+A good pipeline puts the very image that passed the tests into production and never builds it again. In GitLab that means a test job, a build job that tags the image with the commit, and deploy jobs that only accept an existing image. The production button appears only on the main branch, and only the people you allow can press it.
+:::
+
+The team has 5 people and deploys by SSHing into the server and typing `git pull && ./mvnw package`. One time, Maven on the server fetched a newer version of a dependency than the one everybody had been running on their own machines. The app was broken for 20 minutes. While they scrambled to go back, the hardest question turned out to be which commit production was running.
+
+## Production runs what was tested
+
+The build on the server and the build that was tested are two different builds, even from the same commit. One dependency declared as a version range or a SNAPSHOT, with a new release in between, is enough to make them differ. The safe way is to build exactly once, pack it into an image, tag it with the commit, and move that same image through each environment.
+
 ```mermaid
 flowchart TD
   C["Push to a branch"] --> T["test: mvnw verify"]
@@ -20,51 +29,7 @@ flowchart TD
   S --> P["deploy_prod: a person clicks"]
 ```
 
-- **`.gitlab-ci.yml`** at the repo root: stages run in order, jobs within a stage run in parallel.
-- A **GitLab Runner** runs jobs; the `docker` executor for build and test, a dedicated privileged runner for deploys.
-- The image is built **once** on `main`, tagged with the commit SHA; staging and production run that exact image.
-- Secrets are **protected + masked** variables; production is a **protected environment** with `when: manual`.
-- Rollback: the **Environments** page, redeploy the previous run.
-
-**Read on if:** your team uses GitLab and deploys by hand, or your pipeline rebuilds the image for every environment.
-:::
-
-## 1. The problem
-
-A team of 5 deploys by SSHing into the server and running `git pull && ./mvnw package`. One production build pulled a new dependency version and the app failed for 20 minutes. Nobody knew which commit production was running.
-
-## 2. Key idea
-
-A pipeline is a conveyor belt: every commit passes the same stations in the same order. What reaches production is **the exact image that passed the tests**, not a rebuild. A person appears in one place only: clicking the production button.
-
-| Piece | In GitLab | Its job |
-| --- | --- | --- |
-| Pipeline | `.gitlab-ci.yml`, `stages`, jobs | order of the steps |
-| Machines | GitLab Runner, executor | where jobs run |
-| Secrets | CI/CD variables: protected, masked | kept out of logs and stray branches |
-| Environments | `environment`, protected environment | who may deploy, what is running |
-
-### 2.1 What do the deploy jobs look like?
-
-- `deploy_staging`: `rules` limit it to the default branch, `environment: staging`, automatic.
-- `deploy_prod`: the same plus `when: manual` and `environment: production`.
-- Both only call `./deploy.sh "$IMAGE"` on the target host; nothing is built.
-
-### 2.2 Which executor?
-
-| Use when | Don't use when |
-| --- | --- |
-| `docker`: test and build, a clean container per job | the job must change the runner host itself |
-| `shell` on the target host: deploy to that host, protected branches only | the runner takes jobs from every branch and MR |
-| GitLab-hosted runners: repo on gitlab.com, no internal network needed | you must reach a DB or server in a private network |
-
-### 2.3 What breaks in production?
-
-- **The build job fails at `docker build`**: `docker:dind` needs a runner with `privileged = true`. Keep that runner for protected branches only; a privileged runner open to every MR can take over its host.
-- **The pipeline stays "blocked"**: `when: manual` inside `rules` makes the job required (`allow_failure: false`), so later stages and auto-merge wait for the click. That is right for a production gate; add `allow_failure: true` where it should not block.
-- **Rollback fails with "manifest unknown"**: the registry cleanup policy deleted the old SHA tag. Keep the tags of the last few production deploys.
-
-## 3. Sample pipeline
+The file `.gitlab-ci.yml` at the root of the repo spells out that path:
 
 ```yaml
 stages: [test, build, deploy]
@@ -73,39 +38,62 @@ variables:
   IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
 test:
   stage: test
-  image: eclipse-temurin:25-jdk
+  image: eclipse-temurin:25-jdk-noble
   cache: { key: maven, paths: [.m2/repository] }
   script: ./mvnw -B verify                        # unit and integration tests
-  artifacts: { reports: { junit: target/surefire-reports/TEST-*.xml } }
+  artifacts: { reports: { junit: [target/surefire-reports/TEST-*.xml, target/failsafe-reports/TEST-*.xml] } }
 build:
   stage: build
-  image: docker:27
-  services: [docker:27-dind]
+  image: docker:29
+  services: [docker:29-dind]
   rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH }]
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build -t "$IMAGE" . && docker push "$IMAGE"
-# deploy_staging, deploy_prod: as in section 2.1
+deploy_staging:
+  stage: deploy
+  tags: [staging-shell]
+  environment: staging
+  rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH }]
+  script: ./deploy.sh "$IMAGE"
+deploy_prod:
+  stage: deploy
+  needs: [deploy_staging]                         # only after staging is done
+  tags: [prod-shell]
+  environment: production
+  rules: [{ if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH, when: manual }]
+  script: ./deploy.sh "$IMAGE"
 ```
 
-Other platforms: GitHub Actions has the same idea with `jobs`, `environment` and required reviewers; a Go or Node.js service only changes the test command.
+Stages run one after another. Every branch runs `test`, and from `build` onwards only the main branch does. The registry password goes into `docker login` through stdin, because with `-p` it would show up in the process list.
 
-## 4. Working with AI
+Look at the two deploy jobs: no `docker build`, no `mvnw`. They take `$IMAGE` and call a script on the target machine. When I review a pipeline written by someone else, or by an AI, this is where I look first.
 
-**Delegate to AI:** writing `.gitlab-ci.yml` from a description of the steps, reading red job logs, suggesting caches.
+## The production button
 
-**Check yourself:**
+`when: manual` turns `deploy_prod` into a button. Anyone who can run pipelines on the main branch can press it, so go to the project settings, make `production` a protected environment and choose who is allowed. That feature needs the Premium plan. On the free plan, limit who can merge into the main branch instead.
 
-- [ ] Deploy jobs contain no `docker build` or `mvnw package`; they only take the built `$IMAGE`.
-- [ ] Every deploy job has `rules` limiting branches and an `environment`.
-- [ ] Production secrets are protected + masked variables, never written in the YAML.
-- [ ] `echo "$PASS" | docker login --password-stdin`, never a password passed with `-p`.
+SSH keys and tokens go into CI/CD variables marked protected, so that only protected branches can read them. Mark them masked as well, so they don't appear in logs.
 
-## 5. Exercises
+The `environment` line also gives you a history page: which environment runs which commit, who deployed it and when. To go back, open the Environments page, pick the previous deployment and press rollback. GitLab reruns that old job with the old image and builds nothing. The hardest question from that day is now answered by opening a page.
 
-### Exercise 1: Review an AI-written production job
+## Which runner takes which job
 
-The AI says: "fast deploy, has an approval button, secure". Find the problems.
+A runner is the program that picks up jobs and runs them. Tests and builds suit the `docker` executor, with a clean container for each job. To deploy to a machine of your own, put a `shell` runner on that machine and give it a tag such as `prod-shell`.
+
+Be careful with the runner that builds images. `docker:dind` needs privileged mode, which gives a job close to full control of the host. Runners like that, and any runner sitting on the production machine, should only take jobs from protected branches. If your repo is on gitlab.com and doesn't need your private network, use the hosted runners and save yourself the upkeep.
+
+## Two places people get stuck
+
+The pipeline stops at "blocked". When `when: manual` is inside `rules`, GitLab treats the job as required and waits for someone to press it. For the door to production that is what you want. For a manual job that doesn't matter, add `allow_failure: true` and the pipeline moves on.
+
+You press rollback and get "manifest unknown". The registry's cleanup policy has deleted the image of the old deployment. Set it to keep at least the last few production versions, and try a rollback once on a quiet day.
+
+## Exercises
+
+### Exercise 1: Review a production job written by AI
+
+The AI describes this job as "fast deploys, with an approval button, safe". Find the problems.
 
 ```yaml
 deploy_prod:
@@ -119,20 +107,16 @@ deploy_prod:
 ```
 
 ::::deep[Solution to Exercise 1]
-- It **rebuilds** in production and tags `latest`: it runs something never tested, and rollback has nowhere to go. Use `$IMAGE` (the SHA tag) built on `main`.
-- `rules: - when: manual` with no `if`: the production button shows on **every branch** and MR. Add `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`.
-- No `environment: production`: no deploy history, and no protected environment to limit who can click.
-- `-p 8080:8080` publishes on `0.0.0.0`, bypassing the firewall; bind to `127.0.0.1` and keep Nginx in front.
+It builds again at deploy time and tags the result `latest`. What reaches production has never been tested, and when you need to go back you don't know where to. Use the `$IMAGE` built on the main branch.
+
+`when: manual` has no condition, so the production button shows up in the pipeline of every branch. Add `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`.
+
+Without `environment: production` there is no deployment history, and no way to limit who presses the button.
+
+`-p 8080:8080` opens the port on every address and goes around the machine's firewall. Change it to `127.0.0.1:8080:8080` and put Nginx in front.
 ::::
 
-## Summary
-
-- Stages in order, jobs in parallel; the pipeline lives in the repo.
-- Build the image once, tag it with the SHA, deploy that image.
-- Protected + masked for secrets; a protected environment for production.
-- `when: manual` together with `rules` limiting branches; roll back from the Environments page.
-
-Further reading: [Deploy Spring Boot to a Linux VPS](/en/posts/deploy-spring-boot-vps-systemd-nginx).
+The server side, from systemd to Nginx and blue-green, is in [deploying Spring Boot to a Linux VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
 
 ## Useful phrases for interviews
 
@@ -141,7 +125,3 @@ Further reading: [Deploy Spring Boot to a Linux VPS](/en/posts/deploy-spring-boo
 - "The production key is a protected, masked variable."
 - "Production is a manual job behind a protected environment."
 - "We roll back by redeploying the previous run from the Environments page."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

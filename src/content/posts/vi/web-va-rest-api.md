@@ -1,6 +1,6 @@
 ---
 title: "Một request HTTP đi qua đâu: DNS, TLS, method, status code, HTTP/2, HTTP/3 và CORS"
-description: "Lần theo một request từ DNS, TCP, TLS tới HTTP để hiểu vì sao retry POST tạo đơn trùng, vì sao thiếu timeout làm sập service, chọn status code, HTTP/2 hay HTTP/3, và vì sao Postman gọi được mà trình duyệt báo lỗi CORS; kèm cách duyệt HTTP client do AI viết."
+description: "Khách bấm đặt hàng một lần mà có hai đơn. Lần theo request từ điện thoại tới server để hiểu chuyện gì xảy ra khi mất mạng, khi nào gửi lại được, vì sao phải đặt timeout, và vì sao Postman gọi được mà trình duyệt báo lỗi CORS."
 date: 2026-11-17
 area: api-web
 level: mid
@@ -13,21 +13,7 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 > Cụm bài **Web và REST API**: **1. Web và HTTP** · [2. Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot)
 
 :::summary
-```mermaid
-flowchart LR
-  U["Client"] --> D["DNS"] --> T["TCP / QUIC"] --> S["TLS"] --> H["HTTP request"]
-  H --> R{"Có response?"}
-  R -->|"Có"| C["Đọc status code"]
-  R -->|"Timeout"| Q["Không biết server<br/>đã xử lý chưa"]
-```
-
-- Một request đi qua DNS, TCP (hoặc QUIC), TLS rồi mới tới HTTP; chặng nào cũng có thể hỏng.
-- Timeout không cho biết server đã làm hay chưa; chỉ retry an toàn khi thao tác idempotent.
-- POST không idempotent: retry tạo trùng, trừ khi có Idempotency-Key và UNIQUE constraint.
-- Status code là hợp đồng: 4xx thì sửa request, 502/503/504 thì retry có backoff, 429 theo `Retry-After`.
-- HTTP client dùng chung và luôn có timeout; CORS do trình duyệt thực thi, không thay xác thực.
-
-**Đọc tiếp nếu:** bạn từng thấy đơn trùng sau khi mạng chập chờn, hay bị hỏi "PATCH có idempotent không".
+Khi không nhận được câu trả lời, client không biết server đã làm việc đó hay chưa. GET, PUT, DELETE gửi lại được, còn POST thì phải kèm một mã chống trùng (Idempotency-Key). Lời gọi nào ra ngoài cũng cần timeout, và status code cho biết nên sửa request hay chờ rồi thử lại.
 :::
 
 ::::sheet
@@ -106,51 +92,47 @@ Trình duyệt áp **same-origin policy**; **CORS** là cách server báo origin
 - Phản chiếu mọi `Origin` gửi lên để "sửa" lỗi CORS.
 ::::
 
-## 1. Vấn đề
+Khách bấm "Đặt hàng" trên điện thoại, đơn 1.250.000 đ. Server lưu đơn xong thì sóng 4G rớt, câu trả lời không về tới máy. App chờ mãi không thấy gì nên tự gửi lại. Sáng hôm sau shop gọi xác nhận hai đơn, khách ngạc nhiên vì chỉ bấm một lần.
 
-App mobile gửi `POST /v1/orders` 1.250.000 đ. Server ghi đơn xong thì 4G rớt, app tự gửi lại: khách có **hai đơn**. Cùng tuần, service thanh toán treo 40 giây; client không có timeout nên **200 thread Tomcat kẹt hết**.
+App làm vậy cũng có lý. Đi theo cái request ấy một vòng thì thấy lúc đó nó biết gì và không biết gì.
 
-## 2. Ý chính
+## Từ điện thoại tới server
 
-Một request đi qua **DNS**, **TCP** (hoặc QUIC), **TLS** rồi mới tới HTTP. Chặng nào cũng hỏng được. Không có response thì client **không biết** server đã xử lý chưa. Mỗi lời gọi ra ngoài cần trả lời: gửi lại có an toàn không, lỗi của ai, chờ tối đa bao lâu.
+App muốn gửi `POST https://api.example.com/v1/orders`. Trước hết nó hỏi DNS, một kiểu danh bạ, xem tên `api.example.com` ứng với địa chỉ IP nào. Có địa chỉ rồi thì mở kết nối TCP, hai bên chào nhau và từ đó gói tin nào rơi sẽ được gửi lại. Tiếp theo là TLS, phần tạo ra chữ "s" trong https: server đưa chứng chỉ để chứng minh mình là ai, và dữ liệu từ đây được mã hoá.
 
-### 2.1 Method nào gửi lại được?
+Tới lúc này request HTTP mới đi. Nó gồm method (`POST`), đường dẫn, vài header và phần thân chứa đơn hàng. Server làm việc rồi trả về một status code cùng dữ liệu, thường là JSON.
 
-**Safe**: không đổi trạng thái server. **Idempotent**: gọi một hay N lần, trạng thái cuối như nhau.
+```mermaid
+flowchart LR
+  U["Client"] --> D["DNS"] --> T["TCP / QUIC"] --> S["TLS"] --> H["HTTP request"]
+  H --> R{"Có response?"}
+  R -->|"Có"| C["Đọc status code"]
+  R -->|"Timeout"| Q["Không biết server<br/>đã xử lý chưa"]
+```
 
-| Method | Safe | Idempotent |
-| --- | --- | --- |
-| GET, HEAD, OPTIONS | Có | Có |
-| PUT, DELETE | Không | Có |
-| POST | Không | **Không** |
-| PATCH | Không | Không đảm bảo |
+Chặng nào cũng có thể đứt. Đứt trước khi server nhận được thì chưa có đơn. Đứt lúc trả lời thì đơn đã có. Từ phía app, hai chuyện này trông y hệt nhau: chờ hết giờ mà không thấy gì.
 
-- `DELETE` lần hai trả 404 vẫn là idempotent.
-- Retry POST chỉ an toàn khi có header **Idempotency-Key** và cột key có **UNIQUE constraint**.
-- GET không được có side effect: crawler gọi GET tuỳ ý.
+## Những request gửi lại được
 
-### 2.2 Status code nói gì?
+Vì không biết, app chỉ được phép gửi lại khi gửi hai lần cũng như một. Tính chất đó gọi là idempotent.
 
-- **4xx**: client sửa request, đừng retry. 401 chưa xác thực, 403 không có quyền, 409 xung đột.
-- **429**: bị rate limit, retry theo header `Retry-After`.
-- **502, 503, 504**: lỗi tạm, retry có backoff.
-- Đừng trả `200` kèm `{"success": false}`: monitoring và retry dựa vào status code.
+`GET` chỉ đọc nên gửi bao nhiêu lần cũng được, miễn là bạn đừng viết một API `GET` có xoá hay sửa gì bên trong. `PUT` ghi đè cả bản ghi, làm hai lần kết quả vẫn thế. `DELETE` cũng vậy, lần hai có trả 404 thì món đó vẫn là đã xoá. `PATCH` thì tuỳ: đặt tên mới thì được, "cộng thêm 1" thì không.
 
-### 2.3 Dùng gì khi nào?
+`POST` tạo thứ mới, gửi hai lần là hai đơn. Cách chữa là app sinh một mã cho mỗi lần bấm nút và gửi kèm trong header `Idempotency-Key`, gửi lại thì dùng đúng mã cũ. Server lưu mã đó vào một cột có ràng buộc `UNIQUE`, tức là database không cho trùng. Gặp lại mã cũ thì trả kết quả của lần trước.
 
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Retry có backoff | GET, PUT, DELETE; lỗi 502/503/504, 429, lỗi kết nối | POST, PATCH không có Idempotency-Key |
-| Idempotency-Key + UNIQUE | tạo đơn, chuyển tiền | GET, PUT vốn đã idempotent |
-| HTTP/2 (nhiều request trên một connection) | nhiều request song song tới cùng host, gRPC | đoạn LB → app đã ổn với HTTP/1.1 |
-| HTTP/3 (QUIC trên UDP) | client di động, mạng hay mất gói; thường bật ở CDN | service nội bộ |
-| Cấu hình **CORS** | trình duyệt ở origin khác gọi API | thay cho xác thực |
+## Đọc status code rồi hẵng thử lại
 
-**CORS** là cách server báo trình duyệt origin nào được đọc response. Postman, curl không phải trình duyệt nên bỏ qua nó.
+Có câu trả lời thì nhìn con số ở đầu. 2xx là xong. 4xx là request có vấn đề, gửi lại y nguyên vẫn sai: 401 là chưa đăng nhập, 403 là đăng nhập rồi nhưng không có quyền, 409 là đụng với dữ liệu đang có. Riêng 429 nghĩa là bạn gọi nhiều quá, chờ theo header `Retry-After` rồi gọi tiếp.
 
-## 3. Trong Java
+5xx là lỗi phía server. Gặp 502, 503, 504 thì thử lại được, mỗi lần chờ lâu hơn lần trước (backoff) để server kịp hồi, và vẫn phải theo luật ở mục trên.
 
-Một client dùng chung, luôn có hai timeout.
+Khi tự viết API, đừng trả 200 kèm `{"success": false}`. Công cụ giám sát và thư viện thử lại chỉ nhìn status code, thấy 200 là chúng tưởng mọi thứ ổn.
+
+## Đặt giới hạn cho việc chờ
+
+Cùng tuần đó, dịch vụ thanh toán bị treo, mỗi lời gọi đứng 40 giây. Server của shop có 200 thread, mỗi thread lo một khách. Lời gọi sang thanh toán không đặt giới hạn thời gian, nên lần lượt cả 200 thread đứng chờ, và trang xem hàng chẳng liên quan gì cũng chết theo.
+
+Lời gọi nào ra ngoài cũng cần hai con số: chờ tối đa bao lâu để mở kết nối, và bao lâu để có câu trả lời.
 
 ```java
 // Tạo một lần (bean), dùng chung: client giữ connection pool
@@ -168,13 +150,10 @@ HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.o
 System.out.println(response.version() + " " + response.statusCode());   // HTTP_2 200
 ```
 
-Spring: dùng `RestClient`; `RestTemplate` deprecated từ Spring Framework 7.1. Ngôn ngữ khác: Go cần `http.Client{Timeout: ...}` vì mặc định không có timeout; Node.js dùng `AbortSignal.timeout(...)`.
+Client chỉ tạo một lần rồi dùng chung, vì nó giữ sẵn các kết nối đã mở. Tạo mới cho từng request là mỗi lần lại đi hết DNS, TCP, TLS từ đầu. `HTTP_2` cho phép nhiều request đi chung một kết nối. Còn HTTP/3 đỡ chậm khi mạng hay rớt gói, thường bật ở CDN chứ không phải trong code.
 
-::::deep[Timeout mặc định, connection pool và TLS]
-- `HttpURLConnection` và `SimpleClientHttpRequestFactory` có connect timeout và read timeout mặc định bằng 0, tức **chờ vô hạn**.
-- Tạo client mới mỗi request là bỏ connection pool, trả giá DNS + TCP + TLS mỗi lần, và có thể cạn port tạm vì quá nhiều connection ở `TIME_WAIT`.
-- HTTP/2 hết nghẽn ở tầng HTTP nhưng mất một gói TCP thì mọi stream cùng chờ (**head-of-line blocking**); HTTP/3 chạy trên QUIC nên chỉ chậm đúng stream đó.
-- TLS thường **terminate** (giải mã) ở load balancer; app biết request gốc là HTTPS qua `X-Forwarded-Proto`. Chỉ bật TLS 1.2 và 1.3.
+::::deep[Đặt timeout cho RestClient của Spring]
+Trong Spring thì dùng `RestClient`. `RestTemplate` đã bị đánh dấu ngừng dùng từ Spring Framework 7.1. Nếu bạn chọn `SimpleClientHttpRequestFactory` thì nhớ đặt cả hai timeout, vì mặc định của nó là 0, nghĩa là chờ vô hạn.
 
 ```java
 @Bean
@@ -187,11 +166,14 @@ RestClient paymentClient(RestClient.Builder builder) {
 ```
 ::::
 
-::::deep[CORS: preflight và cấu hình Spring]
-- *Origin* = scheme + host + port: `https://app.example.com` và `https://api.example.com` là hai origin.
-- Request dùng JSON, PUT/PATCH/DELETE hoặc header `Authorization` thì trình duyệt gửi **preflight** `OPTIONS` trước, được phép mới gửi request thật.
-- Liệt kê origin cụ thể. `*` không dùng được khi có credentials; phản chiếu mọi `Origin` thì trang độc nào cũng đọc được dữ liệu người dùng đang đăng nhập.
-- Có Spring Security thì bật thêm `http.cors(Customizer.withDefaults())`. Nếu không, filter bảo mật chặn preflight (không có token) bằng 401/403 và trình duyệt vẫn báo "lỗi CORS".
+## Postman gọi được, trình duyệt thì không
+
+Làm trang web ở `https://app.example.com` gọi API ở `https://api.example.com`, bạn sẽ sớm gặp dòng lỗi đỏ có chữ CORS. Với trình duyệt, hai địa chỉ này là hai nguồn (origin) khác nhau, và nó không cho JavaScript của nguồn này đọc câu trả lời của nguồn kia. Nhờ vậy một trang lạ không đọc trộm được dữ liệu ở trang bạn đang đăng nhập.
+
+CORS là cách server nói với trình duyệt rằng nguồn nào được phép đọc. Hãy ghi rõ từng nguồn, đừng cho phép tất cả cho xong. Postman và curl không kiểm tra chuyện này, nên API vẫn phải tự kiểm tra đăng nhập.
+
+::::deep[Cấu hình CORS trong Spring]
+Với request có JSON, có header `Authorization`, hoặc dùng `PUT`, `PATCH`, `DELETE`, trình duyệt gửi trước một request `OPTIONS` để hỏi, gọi là preflight. Được phép thì nó mới gửi request thật.
 
 ```java
 registry.addMapping("/api/**")
@@ -201,25 +183,19 @@ registry.addMapping("/api/**")
         .allowCredentials(true)
         .maxAge(3600);   // trình duyệt cache kết quả preflight 1 giờ
 ```
+
+Có Spring Security thì bật thêm `http.cors(Customizer.withDefaults())`. Preflight không mang theo token, thiếu dòng này thì nó bị chặn bằng 401 hoặc 403, và trình duyệt vẫn báo lỗi CORS.
+
+Khi có `allowCredentials(true)` thì không dùng được `*`. Có người lách bằng cách trả lại đúng `Origin` nào gửi tới, như vậy trang nào cũng đọc được dữ liệu của người đang đăng nhập.
 ::::
 
-## 4. Làm việc với AI
+[Bài 2](https://steelreed.com/posts/thiet-ke-rest-api-spring-boot/) tự thiết kế một API bằng Spring Boot.
 
-**Giao cho AI:** sinh client từ OpenAPI, test WireMock cho timeout và 503.
+## Bài tập
 
-**Tự kiểm trong code AI viết:**
+### Bài 1: "Đã chống trùng bằng Idempotency-Key"
 
-- [ ] Client là bean dùng chung, không tạo mới trong method.
-- [ ] Có connect timeout và read timeout: tìm `setReadTimeout`, `.timeout(`.
-- [ ] Chỉ retry method idempotent hoặc request có Idempotency-Key; không retry 4xx (trừ 408, 429).
-- [ ] Idempotency-Key có UNIQUE constraint, không chỉ `findByKey` rồi `save`.
-- [ ] CORS liệt kê origin cụ thể, không `*` hay phản chiếu `Origin`.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt Idempotency-Key "đã chống trùng"
-
-AI ghi trong PR: "đã chống trùng bằng Idempotency-Key". Tìm lỗi, nêu test chứng minh, sửa.
+AI viết đoạn này. Hai request giống nhau gửi cách nhau một giây thì đúng là chỉ có một đơn. Tìm trường hợp vẫn ra hai đơn, viết test cho nó, rồi sửa.
 
 ```java
 @Transactional
@@ -235,32 +211,24 @@ public OrderResponse createOnce(String key, CreateOrderRequest req) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Đây là check-then-act: hai request cùng key đến song song đều thấy `findByKey` rỗng và cùng tạo đơn. `@Transactional` ở READ COMMITTED không chặn được.
+Hai request cùng mã tới cùng một lúc. Cả hai tìm mã, cả hai đều không thấy, và cả hai tạo đơn. `@Transactional` không ngăn được, vì ở mức mặc định (Read Committed của PostgreSQL) transaction này không thấy những gì transaction kia chưa commit.
 
-Test: hai thread cùng gọi `createOnce("k1", req)` qua `CountDownLatch` trên DB thật (Testcontainers), đếm số đơn: ra 2.
+Test: cho hai thread cùng gọi `createOnce("k1", req)`, dùng `CountDownLatch` để chúng xuất phát cùng lúc, chạy trên database thật bằng Testcontainers. Đếm số đơn sẽ ra 2.
 
-Sửa: cột `key` có UNIQUE constraint; `INSERT` bản ghi key **trước** (trạng thái `IN_PROGRESS`), rồi mới tạo đơn, cùng transaction. Request thứ hai vi phạm UNIQUE, bắt lỗi rồi đọc lại kết quả, hoặc trả 409 nếu bản đầu chưa xong.
+Sửa: đặt `UNIQUE` cho cột `key`, và thêm dòng chứa mã trước khi tạo đơn, trong cùng transaction. Request thứ hai thêm mã sẽ phải chờ request đầu xong, rồi nhận lỗi trùng. Bắt lỗi đó ở ngoài transaction, đọc lại kết quả đã lưu trong một transaction mới, và trả về cho client.
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Trang thanh toán từ 300 ms lên 30 giây
 
-p99 của `/checkout` từ 300 ms lên 30 s; `tomcat.threads.busy` 200/200. Thread dump: 190 thread đứng ở `SocketInputStream.read`, cùng gọi `payments.internal`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+`/checkout` bình thường mất 300 ms, giờ mất 30 giây. `tomcat.threads.busy` báo 200/200. Thread dump (bản ghi mỗi thread đang đứng ở đâu) cho thấy 190 thread dừng ở `SocketInputStream.read`, đều đang gọi `payments.internal`. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** payment service treo; client gọi nó không có read timeout, nên mỗi request giữ một thread Tomcat tới khi hết 200 thread.
-- **15 phút:** tắt thanh toán bằng feature flag hoặc trả 503 nhanh cho `/checkout`; restart không chữa nếu payment vẫn treo. Báo đội payment.
-- **Sửa gốc:** read timeout theo SLA (ví dụ 5 s), circuit breaker và pool riêng cho payment, alert theo `tomcat.threads.busy`. Xem [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+Dịch vụ thanh toán treo, lời gọi sang đó không có timeout khi chờ đọc, nên mỗi khách giữ một thread cho tới khi hết sạch.
+
+Trước mắt, tắt tạm chức năng thanh toán hoặc cho `/checkout` trả ngay 503, để các trang khác sống lại, và báo đội thanh toán. Khởi động lại server không giúp gì khi bên kia vẫn treo.
+
+Về lâu dài, đặt timeout đọc, ví dụ 5 giây. Thêm circuit breaker, bộ phận tự ngừng gọi khi thấy bên kia lỗi liên tục, và báo động khi số thread bận lên cao. Cách làm có ở [Timeout, retry và circuit breaker](https://steelreed.com/posts/timeout-retry-va-circuit-breaker/).
 ::::
-
-## Tóm tắt
-
-- Timeout không cho biết server đã làm hay chưa; chỉ retry thứ idempotent.
-- Retry POST an toàn nhờ Idempotency-Key + UNIQUE constraint.
-- 4xx sửa request; 502/503/504 retry có backoff.
-- HTTP client dùng chung, luôn có connect timeout và read timeout.
-- CORS do trình duyệt thực thi, không thay xác thực.
-
-Đọc tiếp: [Phần 2: Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot).
 
 ## Từ vựng tiếng Anh
 

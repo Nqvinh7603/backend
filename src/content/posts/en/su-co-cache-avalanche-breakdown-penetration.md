@@ -1,6 +1,6 @@
 ---
 title: "Cache failures: avalanche, breakdown, penetration, hot keys and big keys"
-description: "Six failures that turn the cache from a shield into a weak spot: the cache going down, many keys expiring at once, a hot key expiring, keys that don't exist, keys that are too hot, values that are too big. Causes, fixes (jitter, single-flight, null caching, Bloom filters, local caches) and eviction policies."
+description: "A job loads a million keys at midnight, they all expire exactly one hour later, and the database goes down. A walk through each way requests can slip past the cache, the fix for each one, and the fixes that sound right but do nothing."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,23 +12,8 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 
 > **Caching** series: [1. Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation) · **2. Cache failures: avalanche, breakdown, penetration** · [3. Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review)
 
-[Post 1](/en/posts/cache-aside-va-invalidation) is about the cache being **wrong**; this one is about the cache **failing to absorb the load**, so requests pour into the database and it goes down even though the code has no bug. You'll learn to recognize six failures, fix them and pick an eviction policy. Read post 1 first (cache-aside, TTLs); Redis internals are in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
-
 :::summary
-```mermaid
-flowchart LR
-  A["Avalanche: cache down<br/>or many keys expire at once"] --> DB[("DB sized for 1% of load")]
-  B["Breakdown: one hot key expires"] --> DB
-  P["Penetration: key doesn't exist"] --> DB
-```
-
-- A 99% hit rate means the DB is sized for **1% of the load**: losing the cache is an incident, not a slowdown.
-- **Avalanche**: the cache dies or many keys expire together. Fix: HA, bulkheads, TTL **jitter**.
-- **Breakdown**: **one** hot key expires and thousands of requests reload it. Fix: background refresh, a mutex, **single-flight**.
-- **Penetration**: keys that exist in neither cache nor DB. Fix: validation, short-TTL empty values, a **Bloom filter**.
-- A **hot key** isn't fixed by adding nodes; a **big key** gets split and deleted with `UNLINK`.
-
-**Read on if:** you are preparing a cache for a flash sale.
+When the cache absorbs 99% of reads, the database behind it is only used to 1%, so losing the cache takes the database down too. Add a random amount to every key's lifetime, let only one request per key do the loading, and stop ids that don't exist before they reach the database. For a key that is too hot, keep a copy in the service's own memory.
 :::
 
 ::::sheet
@@ -122,38 +107,13 @@ Create 4 `BalanceQueryService` objects (standing in for 4 instances) sharing Red
 - Account 999 is opened just after `NOT_FOUND` was cached: what then?
 ::::
 
-## 1. The problem
+To make the shop fast in the morning, the team has a job load 1 million products into Redis at 00:00, each key with a lifetime of 3600 seconds. The trial run looks good. At exactly 01:00 all million keys disappear, and 10,000 requests a second fall straight onto a database that normally sees about 100 queries a second. Connections run out, requests time out, clients resend, and the database goes down.
 
-A warm-up loads 1 million keys at 00:00, all with `TTL = 3600`. At exactly 01:00 every key disappears, and 10,000 req/s fall onto a DB built for 100 queries/s. The pool drains, requests time out, clients retry, and **the DB goes down**.
+There is no bug in the code. The cache had been absorbing 99% of the reads for so long that nobody noticed the database had never carried them.
 
-## 2. Key idea
+## A million keys expiring on cue
 
-The cache is a dike and the DB a field that can only take a puddle.
-
-| Incident | What happens | Main fix |
-| --- | --- | --- |
-| **Avalanche** (down) | the cache cluster dies under load | Sentinel/Cluster, circuit breaker, bulkhead limiting misses to the DB |
-| **Avalanche** (expiry) | many keys expire in the same second | TTL ± 10% jitter |
-| **Breakdown** | one hot key expires, a thousand requests reload it (stampede) | background refresh, Redis mutex, single-flight |
-| **Penetration** | nonexistent ids, every one hits the DB | validation, empty values cached 30–60 s, Bloom filter |
-| **Hot key** | one key always lives on one node | local cache with 1–5 s TTL, key copies `#1..#N` |
-| **Big key** | a 5 MB value blocks Redis | split, compress; delete with `UNLINK` |
-
-### 2.1 How do you stop a stampede?
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| In-JVM single-flight (`cache.get(key, loader)`) | always on, nearly free | as the only defense with 50 pods: still 50 loads |
-| Redis mutex `SET lock:key token NX PX 3000` | hot keys across many pods | every key: one extra round trip per miss |
-| Background refresh, no TTL | a small, known hot set (home page, flash sale) | you don't know which keys are hot |
-
-### 2.2 What gets forgotten?
-
-- Redis restarts **empty**: open traffic right away and the DB falls a second time. Warm up, then ramp traffic.
-- `@Cacheable(sync = true)` is single-flight only **inside one JVM** with Caffeine; with Redis it doesn't lock per key.
-- A cache-only Redis uses `allkeys-lru`/`allkeys-lfu`, not `volatile-*`.
-
-## 3. In Java
+This is called a cache avalanche. Fix it where the lifetime is set, adding or subtracting a random amount so expiries spread out:
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -161,7 +121,19 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
     return baseSeconds + ThreadLocalRandom.current().nextLong(-spread, spread + 1);
 }
 // ttlWithJitter(600, 0.1) -> [644, 623, 553, 645, 651]: expiries spread over 540–660 s
+```
 
+There is a worse form, where Redis itself goes down. Replicas and failover make the outage shorter, but for those few dozen seconds the database still needs cover. Limit how many cache-miss queries may run at once, say 50, and fail the rest early. Some customers seeing an error is better than all of them seeing one.
+
+Be careful when Redis comes back, too. It may be empty, and opening all the traffic at once knocks the database down a second time. Load the common keys first, then open up gradually.
+
+## One key expires, a thousand requests go to load it
+
+The home page is a single key, but everyone reads it. If it expires at peak time, thousands of requests find the cache empty and all run the same heavy query. This is called a breakdown, or a stampede.
+
+You only need one request to do the loading while the others wait for its result. Caffeine has this built in:
+
+```java
 Cache<Long, Product> local = Caffeine.newBuilder()
         .expireAfterWrite(Duration.ofSeconds(2))   // hot key: Redis sees a few reads/s per pod
         .build();
@@ -170,61 +142,49 @@ Product p = local.get(id, productRepo::load);     // single-flight: 100 threads 
 // cache.get(key, loader), 100 threads: DB calls = 1
 ```
 
-Other languages: Go has `golang.org/x/sync/singleflight`; Node.js keeps a `Map` of in-flight Promises per key.
+It works within one JVM. With 50 pods you still get 50 loads, which most databases can take. If a key is very expensive to load, add a lock in Redis, `SET lock:key token NX PX 3000`, so only one pod in the cluster does it. For the few keys you know will be hot, such as the home page or flash sale items, don't set a lifetime at all. Have a job overwrite them every few seconds.
 
-::::deep[Bloom filters: size and limits]
-A Bloom filter answers "**definitely not here**" or "maybe here": no false negatives, false positives at a chosen rate.
+Many people add `@Cacheable(sync = true)` and relax. With Caffeine it does what we just described. With a `RedisCacheManager` in its default setup there is no lock at all, and the requests still go and load together.
 
-For `n` items and error rate `p`: bits `m = −n·ln p / (ln 2)²`, hash functions `k = (m/n)·ln 2`. 1 million ids at `p = 1%`: **1.14 MB**, `k = 7`; the measured error rate was 1.01%.
+## A bot asking for ids that don't exist
 
-Limits: you must load every id from the DB, add new ids with `BF.ADD`, and you **can't delete** items, so rebuild it periodically. Redis 8 ships `BF.RESERVE`/`BF.ADD`/`BF.EXISTS`; on the JVM there is Guava's `BloomFilter`.
-::::
+Call `/products/999999999` and it isn't in the cache or in the database, and since there is nothing to store, the next call goes to the database again. One bot trying random ids is enough to make the cache useless. This one is called penetration.
 
-## 4. Working with AI
+Reject malformed ids right at the API. For a well-formed id that doesn't exist, store the answer "not found" for 30 to 60 seconds. If the bot uses a new id every time, that isn't enough, and it also fills Redis with junk. Then use a Bloom filter, a very small structure that knows for certain which ids have never existed: 1 million ids with a 1% error rate take just 1.14 MB. It can't remove items, so rebuild it now and then.
 
-**Give the AI:** a two-tier Caffeine + Redis setup, a warm-up job, a test counting DB calls when 100 threads miss together.
+## Keys that are too hot, values that are too big
 
-**Check in AI-written code:**
+Redis Cluster spreads keys over many machines, but a single key still lives on one of them. When the whole country looks at one product, that machine is overloaded, and buying more doesn't help. The 2-second Caffeine copy above solves this as well, at the cost of showing an old price for up to 2 more seconds.
 
-- [ ] TTLs have jitter, not one constant for a million keys.
-- [ ] No reliance on `@Cacheable(sync = true)` to stop stampedes across pods.
-- [ ] Endpoints taking arbitrary ids validate them and cache nulls briefly or use a Bloom filter.
-- [ ] No `DEL` on big keys, no `KEYS *` in production.
+A value of several MB makes every other command wait each time someone reads it. Split it up, and delete it with `UNLINK` instead of `DEL`.
 
-## 5. Exercises
+Finally, check `maxmemory-policy`. The default refuses writes when memory is full. If Redis is only a cache, set `allkeys-lru` or `allkeys-lfu`.
 
-### Exercise 1: Flash sale at 30,000 req/s
+## Exercises
 
-At 20:00, 50 products go on sale; expect 30,000 req/s on their detail pages. The DB handles at most 2,000 queries/s, and there are 40 pods. Design the cache so the DB survives.
+### Exercise 1: Flash sale at 20:00
+
+50 products go on sale, with 30,000 requests a second expected on the product page. The database can take 2,000 queries a second and the service has 40 pods. How do you prepare the cache?
 
 ::::deep[Solution to Exercise 1]
-- **Preloaded allowlist**: at 19:50 a job loads the 50 products into Redis **without TTL** and overwrites them every 5 s: no breakdown.
-- **Hot keys**: a Caffeine local cache with a 2 s TTL. 40 pods × 50 keys × 0.5 reads/s = 1,000 Redis reads per second instead of 30,000.
-- **Stampede**: `cache.get(key, loader)` so each pod loads each key once.
-- **Penetration**: ids outside the allowlist get 404 without touching the DB.
-- **Bulkhead**: at most 50 concurrent cache-miss queries to the DB.
-- Stock decrements don't rely on the cache: `UPDATE ... WHERE stock > 0` or an atomic `DECR`.
+1. At 19:50 a job loads the 50 products into Redis with no expiry, then overwrites them every 5 seconds. Nothing expires during the sale.
+2. Each pod keeps a 2-second Caffeine copy, read with `cache.get(key, loader)`. 40 pods × 50 keys × 0.5 loads a second is 1,000 Redis reads instead of 30,000.
+3. Any id outside those 50 gets a 404 right away, without touching the database.
+4. At most 50 cache-miss queries run at once.
+5. Stock is never taken from the cache. Use `UPDATE ... WHERE stock > 0` or `DECR`.
 ::::
 
-### Exercise 2: "Duplicate loads prevented"
+### Exercise 2: "Protected from stampedes and penetration"
 
-The AI configures `RedisCacheManager` with `disableCachingNullValues()` and `@Cacheable(value = "product", sync = true, unless = "#result == null")`, described as "prevents stampedes and penetration". The service runs 30 pods, and a bot is scanning random ids. What's wrong?
+AI configures `RedisCacheManager` with `disableCachingNullValues()` and `@Cacheable(value = "product", sync = true, unless = "#result == null")`. The service runs 30 pods and a bot is trying random ids. Where is that description wrong?
 
 ::::deep[Solution to Exercise 2]
-- **Stampede**: `sync = true` with Redis doesn't lock per key; even where it does, it's per JVM, so 30 pods load 30 times. Put Caffeine `get(key, loader)` in front, plus a Redis mutex for the few truly hot keys.
-- **Won't even run**: `sync = true` doesn't support `unless`; Spring throws `IllegalStateException` on the first call. Drop `unless`.
-- **Penetration**: nulls aren't cached, so every bot id hits the DB every time. Validate the id format, cache nulls for 30 s, or use a Bloom filter of all existing ids.
+It doesn't even run yet: `sync = true` can't be combined with `unless`, and Spring throws `IllegalStateException` on the first call. Remove `unless`.
+
+After that the stampede is still there, because with Redis in its default setup `sync` locks nothing. Put Caffeine's `get(key, loader)` in front and add a Redis lock for the few keys that are expensive to load.
+
+Penetration is wide open. Not storing nulls means every id the bot sends goes to the database. Check the id format and allow nulls to be cached for 30 seconds. If there are too many random ids, add a Bloom filter holding every id that exists.
 ::::
-
-## Summary
-
-- Avalanche is many keys or the whole cluster; breakdown is one hot key; penetration is nonexistent keys.
-- TTLs always get jitter; an empty cache after a restart needs a warm-up.
-- Single-flight is always on; `sync = true` isn't enough across pods.
-- More nodes don't fix a hot key: use a local cache.
-- A cache-only Redis uses `allkeys-lru`/`allkeys-lfu`; delete big keys with `UNLINK`.
-
-Read more: [Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation).
 
 ## Useful phrases for interviews
 

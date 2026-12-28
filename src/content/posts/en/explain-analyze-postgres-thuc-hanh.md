@@ -1,6 +1,6 @@
 ---
 title: "A PostgreSQL index lab on an airline dataset: B-tree, hash, LIKE, composite and covering indexes"
-description: "Hands-on EXPLAIN ANALYZE on PostgreSQL 18 and 2 million bookings: with and without an index, B-tree vs hash, LIKE with collations and pg_trgm, when the planner skips an index, composite column order and skip scan, ORDER BY, covering indexes with INCLUDE, and how to review indexes an AI proposes."
+description: "For the same booking search, one index reads 1,370 pages; swap its two columns and it reads 33. Measured with EXPLAIN ANALYZE on 2 million bookings, to see which column goes first, when the planner is right to skip an index, and how far skip scan helps."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,21 +13,7 @@ tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, 
 > **Query optimization** series: [1. How SQL runs and reading execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) · **2. PostgreSQL index lab on an airline dataset** · [3. Join algorithms and partitioning](/en/posts/join-algorithm-va-partition)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Query"] --> P{"What share of the table?"}
-  P -->|"small"| I["Index: equality columns first, range last"]
-  P -->|"large"| S["Seq Scan is right"]
-  I --> B["Measure Buffers, not ms"]
-```
-
-- Measure indexes in pages (`Buffers`), not milliseconds; PostgreSQL 18 prints `Buffers` in `EXPLAIN ANALYZE` by default.
-- A B-tree lookup of one row in 3.1 million: 4 pages instead of ~29,000; hash saves one page and only serves `=`.
-- Fetching 94% of the table, Seq Scan is right; forcing the index reads 1.97 million pages, 9 times slower.
-- Composite: **equality** columns first, **range/sort** last; "high cardinality first" is a wrong rule.
-- PostgreSQL 18's **skip scan** rescues a leading column with few values, not a wrong column order.
-
-**Read on if:** you're about to add an index for a slow query, or review a `CREATE INDEX` written by AI.
+To see whether an index helps, run `EXPLAIN ANALYZE` and look at the page counts on the `Buffers` line. In a multi-column index, put columns compared with equals first and the range column after them. If a query returns most of the table, scanning the whole table is right, and PostgreSQL 18's skip scan only helps when the first column has few values.
 :::
 
 ::::sheet
@@ -99,30 +85,9 @@ CREATE UNIQUE INDEX seats0_pk
 - Reading the plan of another table: check the table name in the plan.
 ::::
 
-## 1. The problem
+The "bookings today, price from 400,000" screen runs on a table of 2 million bookings. There is an index, and it has both columns, price and date. Even so, reading the index alone costs 1,370 pages. Swap the two columns and run exactly the same query: 33 pages.
 
-The "bookings today, price from 400,000" screen reads **1,370 index pages** even though both columns are indexed. Swap the two columns and the same query reads **33 pages**. Having an index doesn't mean having the right one.
-
-## 2. Key idea
-
-A B-tree is a list sorted by its composite key. It is fast only when the query narrows it to a small **contiguous slice**. Think of a phone book sorted by surname then first name: "Nguyen An" jumps to one page; "surnames A to M, first name An" means flipping through half the book.
-
-Equality columns jump to a point; a range column reads a contiguous slice; columns **after** the range can only filter entry by entry. So the kind of condition decides column order, not cardinality.
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Single-column B-tree | equality, range, `ORDER BY ... LIMIT` on a small share | fetching most of the table |
-| Composite `(equality, range)` | several conditions together, one hot query | ordering columns by cardinality |
-| `INCLUDE` (covering) | skip heap reads for a hot query | columns that change often (lose HOT updates) |
-| Hash | equality only, long keys, measured | range, sort, unique |
-| `pg_trgm` + GIN | `LIKE '%abc'`, substring search | you need relevance scoring |
-| BRIN | time columns written in order | scattered data, single-row lookups |
-
-An index without a query that needs it is waste: it only adds one more write to every `INSERT`.
-
-## 3. In PostgreSQL
-
-Step 5, the one worth remembering. Run it on a copy so the real table is untouched.
+The numbers here come from generated data shaped like Postgres Pro's airline demo database. Download that one and you can repeat everything, with slightly different figures. Copy the table so you can add and drop indexes freely:
 
 ```sql
 CREATE TABLE bookings0 AS TABLE bookings;       -- no indexes or constraints copied
@@ -139,87 +104,63 @@ CREATE INDEX b_amount_date ON bookings0 (total_amount, book_date);
 -- same query: the index node reads 1,370 pages (range first, the next column only filters)
 ```
 
-PostgreSQL 17 and earlier: write `EXPLAIN (ANALYZE, BUFFERS)`. MySQL InnoDB follows the same column-order rule, has skip scan since 8.0.13, and has no bitmap scan.
+A B-tree index is a sorted list, like a phone book ordered by surname and then first name. To find "Nguyen An" you open it at one page. To find "surnames A to M, first name An" you go through half the book, because the Ans are scattered across every surname. In the query above both conditions are ranges, so the narrower one goes first: one day is 0.26% of the table, a price from 400,000 is 16%.
 
-::::deep[The seven lab steps and their results]
-Each step compares an unindexed copy with an indexed one on an airline dataset (`tickets`, 3.1 million rows). Guess first, then run.
+More often a query has one equality and one range, such as `customer_id = ?` for this month. Then the equality column goes first and the range or sort column after it. You will hear advice to "put the column with the most distinct values first". Ignore it, because what decides is how the query asks about each column. If the screen needs just one or two more columns, put them in `INCLUDE` and the database can answer from the index without visiting the table.
 
-| Step | Question | Result |
-| --- | --- | --- |
-| 1 | Look up one ticket with and without a B-tree | ~29,000 pages vs 4 |
-| 2 | Hash or B-tree | `=`: 3 pages vs 4; `>=`: hash can't help |
-| 3 | `LIKE 'abc%'`, `LIKE '%abc'` | non-`C` collation needs `text_pattern_ops`; suffixes need `pg_trgm` |
-| 4 | 1 day, 1 month, 1 year | 94% of the table: Seq Scan is right, forcing the index is 9× slower |
-| 5 | Composite column order | 33 pages vs 1,370 |
-| 6 | `ORDER BY` with a range | a range on the first column still needs a Sort |
-| 7 | Covering index with `INCLUDE` | Index Only Scan, 4 pages |
-::::
+## Read the Buffers line before the milliseconds
 
-::::deep[PostgreSQL 18 skip scan: when it helps, when it hurts]
-Without a condition on the first column, PostgreSQL 18 can still use a B-tree by skipping through each value of that column. The `Index Searches` line in the plan counts how many times it descends from the root.
+Run a query twice and the second run is almost always faster, because the data is already in RAM. That makes milliseconds easy to misread. Page counts move far less. A page is 8 KB: `hit` means it came from PostgreSQL's memory, `read` means it had to be asked for from the operating system or the disk. Since PostgreSQL 18, `EXPLAIN ANALYZE` prints this line by itself; on older versions write `EXPLAIN (ANALYZE, BUFFERS)`.
 
-| Index | Query | Plan |
-| --- | --- | --- |
-| `(passenger_name, ticket_no)`, 8 leading values | `WHERE ticket_no = ?` | `Index Searches: 17`, 69 pages, 0.05 ms |
-| `(total_amount, book_date)`, 5,667 leading values | `book_date` within one day | `Index Searches: 1958`, ~15,000 random page reads; 212–316 ms cold |
+Looking up one ticket among 3.1 million rows without an index takes about 29,000 pages. With a B-tree it takes 4. A hash index takes 3, which saves a single page and can't do anything except equality, so I hardly ever use one.
 
-Few leading values: skip scan helps. Many leading values: thousands of tree descents, sometimes worse than the old Seq Scan. It does not replace an index in the right order.
-::::
+## The index is there and the planner still scans the table
 
-## 4. Working with AI
+Change the date range to a year, which is 94% of the bookings, and the planner switches to a Seq Scan that finishes in 132 ms. Force it to use the index and it takes 1,194 ms, 9 times slower, reading 1.97 million pages. The bookings of any one day are spread all over the table, so following the index means coming back to the same page hundreds of times.
 
-AI often orders columns "high cardinality first". What you keep: the real query, the before/after plan, the write cost.
+So when you see a Seq Scan, first check how much of the table the query returns. If it's nearly everything, the planner is doing the right thing. If a full-year report is still too slow, compute it ahead of time into a summary table.
 
-**Hand to AI:** fake data, `EXPLAIN ANALYZE` scripts per variant, listing indexes with `idx_scan = 0`.
+One case looks similar but has a different cause: `LIKE 'abc%'` ignoring the index even though it returns a few rows. When the database was created with a language collation such as `en_US.utf8`, a plain B-tree usually can't serve this search, and you need an index with `text_pattern_ops`. For `LIKE '%abc'` you need `pg_trgm` with GIN.
 
-**Check in AI-written code:**
+## Skip scan rescues a first column with few values
 
-- [ ] Every new index comes with the query it serves and a before/after plan.
-- [ ] Column order: equality first, range or sort last.
-- [ ] Compare `Buffers` (especially `read`), not just one run's milliseconds.
-- [ ] Migrations use `CREATE INDEX CONCURRENTLY`, outside a transaction.
-- [ ] No duplicate of an existing index: `(a)` is redundant next to `(a, b)`.
+Since PostgreSQL 18, a query with no condition on the first column can still use the index. It hops through each value of the first column and searches inside each group. The `Index Searches` line in the plan tells you how many times it went down from the root of the tree.
 
-## 5. Exercises
+With an index on `(passenger_name, ticket_no)` where the name column has only 8 values, a search by ticket number took 17 descents and 69 pages. With `(total_amount, book_date)`, where the price column has 5,667 values, a search by date took 1,958 descents and about 15,000 pages read out of order, 212 to 316 ms on a cold cache. Exercise 2 shows what happens when a nightly job runs into exactly this.
 
-### Exercise 1: Review an AI-proposed index
+Before adding any index, write down the query it serves and run the plan before and after. If you can't write the query down, don't add the index, because from then on every `INSERT` has one more place to write. In production, remember `CREATE INDEX CONCURRENTLY`, outside a transaction.
 
-The AI explains: "`created_at` goes first because its cardinality is higher than `status` (3 values)". Find the bug, show how a plan proves it, fix it.
+## Exercises
+
+### Exercise 1: "I tried it, it's only 5 pages"
+
+You need the 50 most recent failed orders of the day. An AI suggests the index below because "`created_at` has higher cardinality than `status`". A colleague tries it with `status = 'PAID'`, sees 5 pages and no Sort, and approves. `FAILED` orders are only about one in a thousand. Where does this index go wrong, and how do you prove it?
 
 ```sql
--- WHERE status = 'PAID' AND created_at >= now() - interval '1 day'
+-- WHERE status = 'FAILED' AND created_at >= now() - interval '1 day'
 -- ORDER BY created_at DESC LIMIT 50
 CREATE INDEX orders_created_status ON orders (created_at, status);
 ```
 
 ::::deep[Solution to Exercise 1]
-`created_at` is a range, so `status` after it only filters: the index reads every order from the day in all three statuses and throws two thirds away.
+This index walks back from the newest order, skips the ones with the wrong `status`, and stops at 50. `PAID` orders are everywhere, so it stops very early. `FAILED` turns up once per thousand, so it passes about 50,000 entries before it has enough. On a day with fewer than 50 failures it walks through the entire day.
 
-Fix: `CREATE INDEX CONCURRENTLY orders_status_created ON orders (status, created_at DESC)`. Equality first, so for one `status` the index returns rows already in `created_at DESC` order: the plan is an Index Scan under `Limit`, no Sort, stopping after a few pages.
+Tried with 400,000 orders on PostgreSQL 19: the `FAILED` query reads 222 pages with `(created_at, status)` and 49 pages with `(status, created_at DESC)`. Nearly all of those 49 are the 50 rows in the table itself. For `PAID` the two indexes are equal, at 5 pages. Both plans list both conditions in `Index Cond`, so that line alone won't show you the problem.
 
-Proof: run `EXPLAIN ANALYZE` with each index on a copy of the table and compare the index node's `Buffers` and whether a `Sort` node appears.
+The fix: `CREATE INDEX CONCURRENTLY orders_status_created ON orders (status, created_at DESC)`. And when reviewing an index, try the rarest value the real screen will ask for.
 ::::
 
-### Exercise 2: Read an incident after an upgrade
+### Exercise 2: The nightly job slows down after an upgrade
 
-After upgrading PostgreSQL 17 to 18, a 2 a.m. report job slows from ~50 ms to 200–300 ms; rerun immediately, it takes 38 ms. The slow plan: `Bitmap Index Scan on bookings1_amount_date`, `Index Cond` only on `book_date`, `Index Searches: 1958`, `Buffers: shared hit=3904 read=11141`. Diagnose it, explain why the second run is fast, say what you do in 15 minutes, and fix the root cause.
+After moving from PostgreSQL 17 to 18, a 2 a.m. report job goes from about 50 ms to between 200 and 300 ms. Rerun it in the morning and it takes 38 ms. The slow plan has `Bitmap Index Scan on bookings1_amount_date`, an `Index Cond` with only `book_date`, `Index Searches: 1958` and `Buffers: shared hit=3904 read=11141`. Why is it slow, why is the rerun fast, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the query doesn't filter on `total_amount`, the index's first column. Version 17 couldn't use the index and did a sequential Seq Scan. Version 18 picks skip scan: nearly 2,000 tree descents, ~15,000 random page reads.
-- **Why the rerun is fast:** every page is now in `shared_buffers` (`read` drops to 0). A nightly job always meets a cold cache, so measure the `read` part, not the second run.
-- **15 minutes:** confirm on a replica; if you must fix it now, `SET enable_bitmapscan = off` in the job's session, not server-wide.
-- **Root fix:** the right index for this query, `(book_date)` or `(book_date, total_amount)`, or move the report to a summary table. After the upgrade, re-`ANALYZE` tables with extended statistics.
+The query doesn't filter on `total_amount`, the first column of the index. Version 17 couldn't use the index and scanned the table in order. Version 18 picked a skip scan: nearly 2,000 descents and about 15,000 pages read out of order.
+
+The rerun is fast because the pages are now in RAM and `read` drops to 0. A job at 2 a.m. always meets a cold cache, so judge it by the `read` count of the first run.
+
+If you need relief right away, `SET enable_bitmapscan = off` in the job's session and check the plan again; don't set it for the whole server. The real fix is an index that starts with `book_date`, or moving the report to a summary table.
 ::::
-
-## Summary
-
-- Measure with `Buffers`, not milliseconds.
-- Default to B-tree; hash only for `=` and only after measuring.
-- Fetching most of the table, Seq Scan is right.
-- Composite: equality first, range and sort last.
-- `Index Searches` tells you whether skip scan is helping or hurting.
-
-Read more: [Part 3: Join algorithms and partitioning](/en/posts/join-algorithm-va-partition).
 
 ## Useful phrases for interviews
 

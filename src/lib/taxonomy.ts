@@ -11,6 +11,7 @@ export const AREAS = [
   "messaging",
   "system-design",
   "security",
+  "work",
 ] as const;
 
 export type Area = (typeof AREAS)[number];
@@ -27,4 +28,5 @@ export const areaNames: Record<Area, { vi: string; en: string }> = {
   messaging: { vi: "Message Broker", en: "Messaging" },
   "system-design": { vi: "System Design", en: "System Design" },
   security: { vi: "Security", en: "Security" },
+  work: { vi: "Đi làm", en: "At work" },
 };

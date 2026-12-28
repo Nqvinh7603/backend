@@ -1,6 +1,6 @@
 ---
 title: "Java Collections: TreeSet, TreeMap, Comparator và Iterator"
-description: "Vì sao bảng xếp hạng dùng TreeSet mất người chơi và vòng lặp xoá phần tử ném ConcurrentModificationException; cách nghĩ về dữ liệu có thứ tự, Comparator nhất quán với equals, NavigableMap cho truy vấn gần nhất, theo khoảng; cách duyệt code collection do AI viết."
+description: "Bảng xếp hạng nhận 1.000 người chơi mà chỉ hiện 880, không có lỗi nào trong log. Lần ra vì sao TreeSet nuốt mất 120 người, lúc nào TreeMap đáng dùng hơn HashMap, và cách xoá phần tử trong lúc đang duyệt."
 date: 2026-11-17
 area: dsa
 level: mid
@@ -13,20 +13,7 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · **3. TreeMap, Comparator, Iterator** · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
 :::summary
-```mermaid
-flowchart LR
-  C["compare(a, b) == 0"] --> D["cây coi là một phần tử"]
-  D --> L["mất dữ liệu, không báo lỗi"]
-  T["thêm khoá phân biệt: id"] --> OK["đủ phần tử"]
-```
-
-- Cấu trúc có thứ tự (`TreeSet`, `TreeMap`) coi hai phần tử là trùng khi **`compare` trả 0**, không hỏi `equals`.
-- Comparator thiếu **khoá phân biệt** cuối (id) là mất phần tử âm thầm: 1.000 người chơi, bảng chỉ còn 880.
-- Chọn `TreeMap` khi cần hỏi "gần nhất" hoặc "theo khoảng" (`floorEntry`, `subMap`); còn lại dùng `HashMap`.
-- Sửa collection khi đang duyệt thì qua iterator hoặc `removeIf`; fail-fast ném CME chỉ là **best effort**.
-- Nhiều thread cùng duyệt và ghi: `ConcurrentHashMap` (weakly consistent) hoặc `CopyOnWriteArrayList` (snapshot).
-
-**Đọc tiếp nếu:** code của bạn có `TreeSet` hay vòng lặp vừa duyệt vừa xoá.
+`TreeSet` và `TreeMap` coi hai phần tử là một khi comparator trả về 0, chúng không hỏi `equals`. Vì vậy comparator dùng cho cây luôn phải kết thúc bằng một khoá không trùng, thường là id. Chọn `TreeMap` khi cần hỏi mốc gần nhất hoặc một khoảng, còn tra đúng khoá thì `HashMap`.
 :::
 
 ::::sheet
@@ -94,118 +81,94 @@ flowchart TD
 - Dùng `CopyOnWriteArrayList` khi ghi thường xuyên: mỗi lần ghi copy O(n).
 ::::
 
-## 1. Vấn đề
+Bảng xếp hạng của một trò chơi lưu người chơi trong `TreeSet`, sắp theo điểm giảm dần. Test với 5 người có điểm khác nhau, đúng. Lên thật, 1.000 người đã nộp điểm mà trang chỉ hiện 880. Log sạch, và 120 người kia đang nhắn hỏi điểm của họ đâu.
 
-Bảng xếp hạng 1.000 người chơi lưu trong `TreeSet` sắp theo điểm giảm dần. Trang top chỉ hiện **880 người**: 120 người trùng điểm đã biến mất. Không exception, test 5 người khác điểm vẫn xanh.
+Bạn chạy lại sẽ ra đúng con số đó: 1.000 người với điểm lấy từ `new Random(42).nextInt(5000)`, cho vào `TreeSet`, `size()` là 880.
 
-## 2. Ý chính
+## Cây chỉ hỏi comparator
 
-Cây tìm kiếm chỉ biết đi trái, đi phải hoặc dừng. `compare` trả 0 nghĩa là "đã có rồi": `add` trả `false`, `put` ghi đè value. `HashMap` là tủ đồ đánh số, mở đúng ô rất nhanh; `TreeMap` là kệ sách xếp theo vần, chậm hơn chút nhưng hỏi được "cuốn gần nhất trước chữ M".
+`TreeSet` là một cây tìm kiếm. Thêm một phần tử thì nó đi từ gốc xuống, mỗi nút hỏi comparator một câu: đi trái, đi phải, hay dừng? Comparator trả 0 nghĩa là dừng, "thứ này có rồi". Với bảng xếp hạng, hai người cùng 3.200 điểm là 0. Người tới sau không được thêm, `add` trả về `false`, và không ai nhìn giá trị trả về đó.
 
-| Lỗi | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Comparator thiếu khoá phân biệt | `size()` nhỏ hơn số đã thêm | `compare == 0` cho hai phần tử khác nhau |
-| Sửa field đang làm key | `contains` trả `false` với phần tử vừa thêm | phần tử nằm sai vị trí trong cây |
-| Sửa collection khi đang duyệt | CME, có lúc không ném mà bỏ sót phần tử | đổi cấu trúc ngoài iterator |
+`equals` không được gọi lần nào. Bạn có viết `equals` theo id cẩn thận tới đâu thì cây cũng không biết.
 
-### 2.1 Chọn cấu trúc nào?
-
-| Cấu trúc | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `HashMap`, `HashSet` | tra theo key (mặc định), O(1) | cần thứ tự hoặc hỏi khoảng |
-| `LinkedHashMap` | giữ thứ tự chèn, LRU cache | cần sắp theo key |
-| `TreeMap`, `TreeSet` | gần nhất, theo khoảng, luôn duyệt tăng dần, O(log n) | chỉ sắp một lần lúc in |
-| `ConcurrentSkipListMap` | nhiều thread và cần thứ tự | một thread |
-| `CopyOnWriteArrayList` | đọc rất nhiều, ghi rất hiếm (listener) | ghi thường xuyên: mỗi lần ghi copy O(n) |
-
-### 2.2 Ba quy tắc
-
-- Comparator luôn kết thúc bằng một khoá duy nhất (id), để `compare == 0` chỉ khi `equals`.
-- Phần tử nằm trong cây hay làm key thì không sửa field so sánh; dùng record immutable.
-- Xoá khi duyệt: `removeIf` hoặc `iterator.remove()`, không `list.remove` trong for-each. Xoá phần tử **áp chót** trong for-each không ném CME mà bỏ sót phần tử cuối: đừng dựa vào việc không thấy exception.
-
-## 3. Trong Java
+Cách sửa là cho comparator thêm một khoá không bao giờ trùng ở cuối, gọi là tie-breaker:
 
 ```java
 // Khoá phân biệt cuối: không ai cùng điểm bị nuốt
 Comparator<Player> ranking = Comparator.comparingInt(Player::score).reversed()
         .thenComparingLong(Player::id);
 NavigableSet<Player> board = new TreeSet<>(ranking);   // 1.000 vào, 1.000 ra
+```
 
+`TreeMap` cũng vậy, chỉ khác là khi trùng khoá nó ghi đè giá trị cũ. Test cho loại code này phải có hai phần tử hoà nhau ở mọi thứ trừ id, rồi kiểm `size()` bằng số đã thêm.
+
+Cây còn một chỗ dễ hỏng nữa. Phần tử đã nằm trong cây mà bạn đổi điểm của nó thì cây không tự xếp lại, và lần sau tìm sẽ đi nhầm hướng. Cho vào cây những record không đổi được là yên tâm nhất.
+
+## Khách mua 7,5 triệu thuộc hạng nào
+
+`HashMap` nhanh hơn và là lựa chọn mặc định. Cái nó không làm được là trả lời câu "mốc gần nhất". Hạng thành viên là ví dụ quen: từ 0 đồng là STANDARD, từ 5 triệu là SILVER, từ 20 triệu là GOLD. Khách đã mua 7,5 triệu, không có khoá nào đúng bằng 7,5 triệu cả.
+
+```java
 // Hạng thành viên: key là mốc bắt đầu mỗi hạng
 NavigableMap<BigDecimal, String> tiers = new TreeMap<>(Map.of(
         BigDecimal.ZERO, "STANDARD",
         new BigDecimal("5000000"), "SILVER",
         new BigDecimal("20000000"), "GOLD"));
 tiers.floorEntry(new BigDecimal("7500000")).getValue();   // "SILVER"
+```
 
+`floorEntry` tìm mốc lớn nhất không vượt quá giá trị đưa vào. Cùng nhà còn có `ceilingEntry` cho chiều ngược lại và `subMap` cho một khoảng, ví dụ mọi lịch hẹn từ 8 giờ tới 15 giờ. Thêm hạng mới là thêm một dòng dữ liệu, không phải sửa một chuỗi `if`.
+
+Nếu chỉ cần in ra theo thứ tự một lần thì để `HashMap` rồi sắp lúc in. Giữ thứ tự liên tục suốt đời chương trình có giá của nó, mỗi thao tác là O(log n).
+
+## Vừa duyệt vừa xoá
+
+Lỗi còn lại gặp ở mọi loại collection. Bạn duyệt danh sách session bằng `for`, thấy cái hết hạn thì gọi `list.remove(s)`, và nhận `ConcurrentModificationException`. Tên lỗi có chữ "concurrent" nhưng chỉ cần một thread là đủ. Iterator nhớ số lần danh sách bị sửa, mỗi lần `next()` lại so, thấy lệch thì ném.
+
+Đáng ngại hơn là khi nó không ném. Danh sách có a, b, c, d, bạn xoá c trong vòng `for`: vòng lặp dừng luôn sau c, d không được xét tới, không có lỗi gì. Vì vậy đừng lấy việc không thấy exception làm bằng chứng là code đúng. Giao việc xoá cho collection:
+
+```java
 // Xoá khi duyệt
 sessions.removeIf(s -> s.expiresAt().isBefore(now));
 ```
 
-Từ Java 21, `TreeMap` là `SequencedMap`: `firstEntry()`, `lastEntry()`, `reversed()` dùng chung tên với `LinkedHashMap`. Ngôn ngữ khác: C# có `SortedSet<T>` với `IComparer` và cùng bẫy; Go, Node.js không có cây sắp xếp trong thư viện chuẩn.
+Khi một thread duyệt mà thread khác thêm vào thì `removeIf` không cứu được, phải đổi sang loại chịu được nhiều thread. Thường là `ConcurrentHashMap`. `CopyOnWriteArrayList` chỉ hợp với danh sách rất hiếm khi ghi, vì mỗi lần ghi nó chép lại toàn bộ.
 
-::::deep[Comparable, Comparator và key `null`]
-`Comparable` là thứ tự tự nhiên nằm trong class (một cái: `String` theo chữ cái, `LocalDate` theo thời gian). `Comparator` là thứ tự bên ngoài, bao nhiêu cái cũng được, kể cả cho class của thư viện.
+## Bài tập
 
-Key `null`: `HashMap` cho một key `null`; `TreeMap` với natural ordering ném `NullPointerException` (phải gọi `compareTo`), trừ khi dùng `Comparator.nullsFirst(...)`; `ConcurrentHashMap` cấm `null` cả key lẫn value.
+### Bài 1: Một người hiện ba lần
 
-Fail-fast dựa trên `modCount`: iterator nhớ giá trị lúc tạo, so lại mỗi `next()`. Javadoc nói rõ chỉ dùng nó để phát hiện bug, không để đảm bảo đúng.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** chuỗi `Comparator` theo đặc tả, dữ liệu test có phần tử trùng điểm, trùng tên, có `null`; đổi for-each có `remove` thành `removeIf`.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Comparator cho `TreeSet`/`TreeMap` kết thúc bằng khoá duy nhất.
-- [ ] Không có comparator viết bằng phép trừ (`a.score - b.score`).
-- [ ] Test có phần tử hoà ở mọi khoá trừ id, và assert `size()` bằng số đã thêm.
-- [ ] Không có `list.remove` trong for-each.
-- [ ] Collection dùng chung trong bean singleton là cấu trúc đồng thời.
-
-## 5. Bài tập
-
-### Bài 1: Bảng xếp hạng AI viết
-
-AI mô tả "đã test, sắp đúng theo điểm giảm dần" với 5 người điểm 100, 90, 80, 70, 60.
+Comparator đã có id ở cuối như trên. AI viết thêm hàm nộp điểm:
 
 ```java
-NavigableSet<Player> board =
-        new TreeSet<>(Comparator.comparingInt(Player::score).reversed());
 void submit(Player p) { board.add(p); }
+
+submit(new Player(7, 100));
+submit(new Player(7, 250));
+submit(new Player(7, 180));
 ```
 
-Tìm lỗi, nêu test chứng minh, sửa.
+Bảng hiện người chơi số 7 mấy lần? Sửa sao cho mỗi người chỉ có một dòng, là điểm cao nhất của họ.
 
 ::::deep[Lời giải Bài 1]
-Comparator chỉ so điểm: hai người cùng điểm có `compare == 0`, `TreeSet` giữ người đến trước; `add` trả `false` nhưng `submit` không nhìn.
+Ba lần, với 250, 180 và 100 điểm. Comparator so điểm trước, nên ba record này khác nhau đối với cây.
 
-Test: 1.000 người, điểm `new Random(42).nextInt(5000)`, assert `board.size() == 1000`. Chạy trên JDK 21: `bad=880 good=1000`.
+Cây không tìm được người chơi theo id, nên cần thêm một `Map<Long, Player> best` giữ điểm cao nhất của từng người. Khi nộp điểm: lấy bản cũ ra từ map, nếu điểm mới không cao hơn thì thôi, ngược lại `board.remove(old)`, `board.add(p)`, `best.put(p.id(), p)`. Phải xoá đúng bản cũ, vì cây tìm theo cả điểm lẫn id.
 
-Sửa: `.thenComparingLong(Player::id)`. Lỗi thêm: người chơi đổi điểm thì phải `remove` bản cũ rồi `add` bản mới. Nhiều instance thì dùng Redis sorted set (`ZADD`, `ZREVRANGE`).
+Nhiều request cùng nộp thì hai cấu trúc này phải được sửa dưới cùng một khoá. Chạy nhiều instance thì chuyển sang sorted set của Redis, `ZADD` với `GT` làm sẵn việc giữ điểm cao nhất.
 ::::
 
-### Bài 2: CME lúc 2 giờ sáng
+### Bài 2: Lỗi lúc 2 giờ sáng
 
-Job dọn dẹp thỉnh thoảng hỏng với `ConcurrentModificationException at ArrayList$Itr.checkForComodification`; chạy lại tay thì qua. Job duyệt `activeSessions`, một `ArrayList` trong bean singleton, trong khi request đăng nhập vẫn `add` vào. Chẩn đoán và sửa.
+Job dọn dẹp thỉnh thoảng hỏng với `ConcurrentModificationException at ArrayList$Itr.checkForComodification`, chạy lại tay thì qua. Nó duyệt `activeSessions`, một `ArrayList` nằm trong bean singleton, trong khi các request đăng nhập vẫn `add` vào đó. Chuyện gì đang xảy ra, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-Một thread duyệt, thread khác sửa cấu trúc; fail-fast chỉ bắt **một số** lần. Lần không ném còn tệ hơn: `ArrayList` không thread-safe, có thể mất hoặc bỏ sót phần tử.
+Job đang duyệt thì thread khác thêm phần tử. Iterator chỉ phát hiện được một số lần, phần còn lại trôi qua. Những lần trôi qua đó đáng lo hơn, vì `ArrayList` không chịu được nhiều thread cùng sửa và có thể đã mất session.
 
-Sửa: session theo id dùng `ConcurrentHashMap` và `removeIf` trên `values()` (iterator weakly consistent, không ném CME). Nhiều instance thì session phải ở Redis hoặc database, kèm TTL.
+Chuyển sang `ConcurrentHashMap` với khoá là id của session, dọn bằng `sessions.values().removeIf(...)`. Duyệt loại map này không ném lỗi, đổi lại một session vừa thêm có thể chưa được thấy ở lượt này, với việc dọn dẹp thì chẳng sao.
+
+Khi app chạy nhiều instance, mỗi máy chỉ biết session của mình. Lúc đó để session trong Redis và đặt TTL, khỏi cần job.
 ::::
-
-## Tóm tắt
-
-- `TreeSet`/`TreeMap` định nghĩa trùng bằng `compare`, không bằng `equals`.
-- Comparator luôn kết thúc bằng khoá duy nhất.
-- `TreeMap` khi cần gần nhất hoặc theo khoảng; còn lại `HashMap`.
-- Xoá khi duyệt bằng `removeIf` hoặc `iterator.remove()`.
-- Fail-fast là best effort; nhiều thread thì dùng cấu trúc đồng thời.
-
-Đọc thêm: [List, Set, Map](/posts/java-collections-list-set-map).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "SQL on the E-Learning database: reviewing AI-written queries for ratings, lesson progress and the schema"
-description: "Why a course dashboard reports 37 chapters for a 4-chapter course and 112% completion: fan-out when joining down to child tables, a numerator and denominator that disagree, a redundant course_id. How to review AI-written SQL and schema on the E-Learning database."
+description: "A dashboard says a 4-chapter course has 37 chapters, and that 40 students are 112% done. Following those two numbers shows where a join multiplies rows, how a percentage gets past 100, and which foreign key you think you have but don't."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,22 +13,7 @@ tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, c
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · **6. SQL on the E-Learning database**
 
 :::summary
-```mermaid
-flowchart LR
-  C["course"] --> CH["chapter"] --> L["lesson"]
-  U["user"] --> UC["user_course: rating"]
-  C --> UC
-  UC --> UCL["user_course_lesson: progress"]
-  L --> UCL
-```
-
-- Joining down to a child table repeats parent rows (**fan-out**): count parents with `COUNT(DISTINCT)` or aggregate each level in a CTE.
-- Rating belongs to the enrollment `user_course` and can be NULL; ranking by average needs a minimum rating count.
-- Percentages: numerator and denominator share filters, `NULLIF` stops division by zero, `100.0` avoids integer division; over 100% means a bug.
-- The redundant `course_id` in `user_course_lesson` can drift from `lesson → chapter → course`.
-- MySQL 8.4 ignores `REFERENCES` written inline in a column; declare foreign keys at table level.
-
-**Read on if:** you're about to review a report or migration an AI wrote for a schema with several parent–child levels.
+Joining from course to chapter to lesson repeats each chapter once per lesson, so aggregate at the level you are counting first and join afterwards. A completion rate above 100% means the numerator and the denominator are counting different things. On MySQL 8.4, `REFERENCES` written right after a column is ignored, so open `SHOW CREATE TABLE` and check that the foreign key is really there.
 :::
 
 ::::sheet
@@ -99,24 +84,30 @@ The schema is fine for learning JOINs, but as a real PR it needs changes.
 - Filtering the LEFT JOIN's right table in `WHERE`, losing rows.
 ::::
 
-## 1. The problem
+You asked an AI to write the dashboard for an online learning site, and every query runs without an error. Then the person in charge of the "SQL basics" course opens it. The course has 4 chapters and 37 lessons, but the chapters column says 37. Further down, in the progress table, 40 students have finished 112% of it.
 
-An AI-written dashboard for an online learning platform: the "SQL basics" course has 4 chapters and 37 lessons, but the "chapters" column says 37. The completion table shows 40 students at 112%. No query raised an error.
+The two numbers are wrong for two different reasons. The first is easier to find.
 
-## 2. Key idea
+## Four chapters counted as 37
 
-Every join down to a child table **repeats each parent row** once per child row. Rule: aggregate at the level you're counting first, then join up. Before writing, ask: what is one result row, and how many times does each JOIN multiply rows.
+```mermaid
+flowchart LR
+  C["course"] --> CH["chapter"] --> L["lesson"]
+  U["user"] --> UC["user_course: rating"]
+  C --> UC
+  UC --> UCL["user_course_lesson: progress"]
+  L --> UCL
+```
 
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| `COUNT(DISTINCT ch.id)` | counting parents after one join down | you need `SUM`/`AVG` on a parent column |
-| A CTE per level | rates, totals, multi-level joins | one table, no joins |
-| `HAVING COUNT(uc.rating) >= 10` | ranking by average rating | the product already chose a weighted average |
-| Composite foreign key | a redundant column must match the source path | you can drop the redundant column |
+To get both the number of chapters and the number of lessons, the query walks from `course` down to `chapter` and then to `lesson`. A chapter with 10 lessons shows up 10 times after the join. The whole course becomes 37 rows, and `COUNT(ch.id)` faithfully counts those 37 rows. This is called fan-out.
 
-## 3. In SQL
+If you only need a count, `COUNT(DISTINCT ch.id)` is enough. For a sum, `DISTINCT` won't help, because two chapters that are both 90 minutes long would be added only once. So before writing, say out loud what one result row stands for, then finish the aggregation at each level before joining the levels together.
 
-Completion rate done right: two CTEs with the same filters, then LEFT JOIN onto enrollments (runs on MySQL 8.4 and PostgreSQL).
+Ratings have the same problem. `rating` lives in `user_course`, because it belongs to one student taking one course. Join down to lesson progress before averaging and a student with 30 lessons gets 30 votes. The column can also be NULL, so when you rank courses add `HAVING COUNT(uc.rating) >= 10`, or a course with a single 5-star rating ends up on top.
+
+## A percentage needs two separate counts
+
+The denominator is how many lessons the course has, the numerator is how many this student has finished. Each one is aggregated in its own CTE and then joined onto the list of enrollments. This runs on both MySQL 8.4 and PostgreSQL:
 
 ```sql
 WITH course_size AS (            -- denominator: ACTIVE lessons per course
@@ -140,24 +131,35 @@ LEFT JOIN course_size cs ON cs.course_id = uc.course_id
 LEFT JOIN done d ON d.user_id = uc.user_id AND d.course_id = uc.course_id;
 ```
 
-Other languages: JPA, Prisma and Django ORM counting through collections fan out too; read the generated SQL in the log.
+Notice that both sides filter on `ACTIVE`. Hide a few lessons, let only the denominator know about it, and everyone who had already finished goes past 100%. `NULLIF` covers a course with no lessons yet, `100.0` keeps PostgreSQL away from integer division, and the two `LEFT JOIN`s keep students who enrolled but haven't started, with a 0.
 
-## 4. Working with AI
+## The 112% came from an import
 
-**Hand to AI:** a first draft from the task and DDL, sample data with edge cases (empty course, hidden lessons, progress recorded under the wrong course).
+The dashboard's query is almost the same as this one. It only lacks the line `AND ch.course_id = ucl.course_id`. Whoever wrote it thought the line was redundant, since the progress table already has a `course_id`.
 
-**Check yourself in AI-written code:**
+But which course a lesson belongs to is decided by the path `lesson → chapter → course`. The `course_id` in the progress table is only a copy, and copies are sometimes wrong. The script that imported the old data had written progress for another course's lessons under the SQL course's id. The denominator counts only lessons of the SQL course, the numerator counts the strays too. It's quick to reproduce: a course with 10 lessons, a student who finished all 10, plus 2 progress rows from another course. Without the check you get 120.00, with it 100.00.
 
-- [ ] After joining down to a child table, `COUNT` on the parent uses `DISTINCT`, or it's pre-aggregated in a CTE.
-- [ ] Rates: numerator and denominator share the `status` filters, use `NULLIF(…, 0)` and `100.0`; sample data yields no row above 100%.
-- [ ] Joins to `user_course_lesson` use all three key columns: `user_id`, `course_id`, `lesson_id`.
-- [ ] MySQL 8.4 DDL declares foreign keys at table level; verify with `SHOW CREATE TABLE`.
+Stop the import first, add the condition to the report, then count the drifted rows so you can clean them up:
 
-## 5. Exercises
+```sql
+SELECT COUNT(*) AS drifted
+FROM user_course_lesson ucl
+JOIN lesson  l  ON l.id  = ucl.lesson_id
+JOIN chapter ch ON ch.id = l.chapter_id
+WHERE ch.course_id <> ucl.course_id;
+```
 
-### Exercise 1: Review "completion rate in one query, no CTE"
+## A foreign key in the migration but not in the table
 
-The AI says "shorter than the CTE version, same result". A student who finished 2/10 lessons shows 100%; one who hasn't started shows NULL instead of 0. Find the bug, give the smallest data that proves it, fix it.
+The migration says `lesson_id BIGINT NOT NULL REFERENCES lesson(id)`, yet `SHOW CREATE TABLE user_course_lesson` has no `FOREIGN KEY` line at all. MySQL 8.4 parses that form and then ignores it. MySQL 9.7 does create the key. Writing `FOREIGN KEY (...)` on its own line at the end of the table works on every version.
+
+For this particular bug, a foreign key to `lesson` still wouldn't be enough, because a lesson from another course is a real lesson too. To make the database refuse it, add `course_id` to `lesson`, declare `UNIQUE (id, course_id)`, and point the pair `(lesson_id, course_id)` at that. Now `lesson` carries a copied column as well, which in turn has to be tied to `chapter`. If the data only comes in through one service, I would settle for running the drift query above every night.
+
+## Exercises
+
+### Exercise 1: One short query, no CTE
+
+The AI sends this version and says "shorter than the CTE version, same result". A student who finished 2 of 10 lessons shows 100%, and one who hasn't started shows NULL. Where is the bug, what is the smallest data that proves it, and how do you fix it?
 
 ```sql
 SELECT uc.user_id, uc.course_id,
@@ -171,58 +173,24 @@ GROUP BY uc.user_id, uc.course_id;
 ```
 
 ::::deep[Solution 1]
-- **Bug:** the `ON` lacks `ucl.lesson_id = l.id`. Each lesson pairs with **every** progress row of the enrollment.
-- **Proof data:** one course, 10 ACTIVE lessons; student A has 2 DONE rows. After the join there are 10 × 2 = 20 rows, `SUM` = 20, `COUNT(l.id)` = 20, giving 100.00. Expected 20.00.
-- **NULL case:** a student who hasn't started: `ucl.status = 'DONE'` is NULL on every row, and `SUM` of all NULLs is NULL.
-- **Fix:** add `AND ucl.lesson_id = l.id AND ucl.status = 'DONE'` to the `ON`, compute `100.0 * COUNT(ucl.lesson_id) / NULLIF(COUNT(l.id), 0)`.
-- **Still missing:** `JOIN chapter` is INNER, so a course with no ACTIVE chapter drops the enrollment. The two-CTE version in section 3 keeps all of them.
+The last `ON` lacks `ucl.lesson_id = l.id`, so every lesson pairs with every progress row of that student. The data that proves it: one course with 10 lessons and one student with 2 `DONE` rows. The join gives 20 rows, `SUM` is 20 and `COUNT(l.id)` is also 20, so the result is 100.00 when it should be 20.00.
+
+For someone who hasn't started, `ucl.status` is NULL on every row, and the `SUM` of nothing but NULLs is NULL.
+
+To fix it, add `AND ucl.lesson_id = l.id AND ucl.status = 'DONE'` to the `ON` and compute `100.0 * COUNT(ucl.lesson_id) / NULLIF(COUNT(l.id), 0)`. One gap remains: `JOIN chapter` is an inner join, so a course with no open chapter loses its enrollments altogether. The two-CTE version keeps those rows.
 ::::
 
-### Exercise 2: Choose between two account designs
+### Exercise 2: Three account tables or one
 
-The schema has three tables `user`, `teacher`, `admin` with the same login columns. The AI proposes merging them into one `account` table with a `role`. Soon teachers will be able to buy courses. Pick one, give the reason and when the choice flips.
+The schema has three tables, `user`, `teacher` and `admin`, with the same login columns. The AI suggests merging them into one `account` table with a `role` column. Soon teachers will be able to buy courses. Which side do you take, and what would change your mind?
 
 ::::deep[Solution 2]
-Pick **one `account` table + `role`**: three tables force someone who both learns and teaches to hold two accounts, `username` is only unique per table, and login has to check three places.
+I would merge them into one `account` table. With three tables, a person who both teaches and learns needs two accounts, `username` is only unique within each table, and every login has to look in three places.
 
-| | Three tables | One `account` + `role` |
-| --- | --- | --- |
-| Gain | FK `course.teacher_id → teacher` guarantees the instructor is a teacher | login, permissions, account locking in one place |
-| Cost | duplicated columns, one person can't hold two roles | an FK can't check "must have role TEACHER" |
+Merging does cost something. `course.teacher_id` used to point at `teacher`, so it was certainly a teacher; a foreign key to `account` can't check the role. Make up for it with a `teacher_profile(account_id, bio)` table and point `course.teacher_id` at that. If one person can have several roles, add an `account_role` table.
 
-Cover the cost with a profile table `teacher_profile(account_id PK/FK, bio)` for `course.teacher_id` to point at; for multiple roles use `account_role`. Keep three tables only when the user kinds are truly separate (internal admins signing in through their own SSO).
-
-More review notes: `status` should be an `ENUM`/`CHECK`, `rating` needs `CHECK (rating BETWEEN 1 AND 5)`, `password` should be `password_hash`, and a `completed_at` column is missing.
+I would keep separate tables when the two kinds of user really have nothing to do with each other, for example when admins are internal staff who log in through SSO.
 ::::
-
-### Exercise 3: Read an incident
-
-After a legacy data import, 40 students of "SQL basics" sit at 112%. The rate query lacks `AND ch.course_id = ucl.course_id`. `SHOW CREATE TABLE user_course_lesson` shows no `FOREIGN KEY`, although the migration has `lesson_id BIGINT NOT NULL REFERENCES lesson(id)`. Diagnose it, say what to do in 15 minutes, fix the root cause.
-
-::::deep[Solution 3]
-- **Diagnosis:** the import wrote progress for another course's lessons under the SQL course's `course_id`. The denominator only counts SQL lessons, the numerator also counts the strays, so it passes 100%. Nothing blocked it because MySQL 8.4 ignores inline `REFERENCES` (enforced only from 9.0).
-- **15 minutes:** count drifted rows, add the check condition to the report, stop the import script.
-
-```sql
-SELECT COUNT(*) AS drifted
-FROM user_course_lesson ucl
-JOIN lesson  l  ON l.id  = ucl.lesson_id
-JOIN chapter ch ON ch.id = l.chapter_id
-WHERE ch.course_id <> ucl.course_id;
-```
-
-- **Root fix:** clean the drifted rows, declare `FOREIGN KEY (...)` at table level. For the database to block drift itself, add `course_id` to `lesson` with `UNIQUE (id, course_id)` and a composite key `(lesson_id, course_id) → lesson(id, course_id)`. Add a CI step comparing `information_schema.REFERENTIAL_CONSTRAINTS` against the expected foreign keys.
-::::
-
-## Summary
-
-- Every JOIN down to a child table multiplies parent rows; aggregate at the child level first, then join up.
-- Rates: same filters on both sides, `NULLIF`, `100.0`; over 100% means a bug.
-- Ratings can be NULL; ranking by average needs a minimum count.
-- A redundant column needs a constraint (composite foreign key) or a check join.
-- MySQL 8.4 ignores inline `REFERENCES`; verify with `SHOW CREATE TABLE`.
-
-Further reading: [SQL exercises: JOIN and GROUP BY](/en/posts/bai-tap-sql-join-group-by).
 
 ## Useful phrases for interviews
 

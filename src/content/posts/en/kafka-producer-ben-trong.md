@@ -1,6 +1,6 @@
 ---
 title: "Inside the Kafka producer: send(), batching, the partitioner and transactions"
-description: "How a record travels from send() to the broker (RecordAccumulator, sender thread, buffer.memory, max.block.ms), measured effects of linger.ms and compression on Kafka 4.3, the uniform sticky partitioner, retrying the right way, and transactions from the inside: coordinator, control markers, LSO, fencing."
+description: "Kafka goes down for two minutes of maintenance and the whole ordering API hangs with it, even though everyone says send() is asynchronous. Follow one record from send() to the broker to see where it waits, which numbers to set, and why one hung transaction freezes consumers."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,23 +13,7 @@ tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-
 > **Kafka internals** series: **1. Inside the producer** · [2. Consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness)
 
 :::summary
-```mermaid
-flowchart TB
-  A["send(record)"] --> B["Serializer"]
-  B --> C["Partitioner"]
-  C --> D["RecordAccumulator<br/>batches per partition"]
-  D --> E["Sender thread"]
-  E --> F["Broker leader"]
-  F -- "ack" --> E
-```
-
-- `send()` only drops the record into the **RecordAccumulator**; a separate **sender thread** sends batches.
-- `send()` **can block** for up to `max.block.ms` (60 s) when metadata is missing or `buffer.memory` (32 MB) is full.
-- At 5,000 msg/s: `linger.ms=0` costs 14,333 requests, `linger.ms=5` only 554, for ~3 ms more wait.
-- Retries: keep the default `retries` and bound them with `delivery.timeout.ms`; don't set `retries=30`.
-- A long-open transaction stalls every `read_committed` consumer at the **LSO** until it finishes or times out.
-
-**Read on if:** your API hangs while Kafka is under maintenance, or `read_committed` consumers stall with no error.
+Kafka's `send()` puts the record into a buffer in RAM, and another thread sends it. But when brokers don't answer, `send()` can hold your thread for up to 60 seconds, so lower `max.block.ms` wherever someone is waiting. Leave the retry count alone and set the limit with `delivery.timeout.ms`. Keep transactions very short, because one that hangs stops every `read_committed` consumer of that partition.
 :::
 
 ::::sheet
@@ -46,7 +30,7 @@ flowchart TD
 ```
 
 ### send() can block
-"Asynchronous" holds only when all is well. `send()` blocks up to **`max.block.ms`** (60 s), then throws `TimeoutException`.
+"Asynchronous" holds only when all is well. `send()` blocks up to **`max.block.ms`** (60 s), then reports a `TimeoutException` through the `Future` and callback.
 
 - No metadata yet: broker unreachable
 - `buffer.memory` (32 MB) full because the broker is slow
@@ -110,37 +94,25 @@ sequenceDiagram
 - A topic codec different from the producer's: the broker recompresses, losing zero-copy.
 ::::
 
-## 1. The problem
+A two-minute Kafka maintenance window had been announced. The ordering service calls `kafkaTemplate.send()` in its controller, and since `send()` is asynchronous, nobody worried. For exactly those two minutes the entire API timed out, including endpoints that never touch Kafka. The thread dump showed all 200 Tomcat threads standing inside `send()`.
 
-An ordering service calls `kafkaTemplate.send()` in its controller. Kafka goes into maintenance for **2 minutes**, and the whole ordering API times out, including endpoints that don't use Kafka: all 200 Tomcat threads are stuck in `send()`, each for up to 60 seconds.
+## Before send() returns
 
-## 2. Key idea
+```mermaid
+flowchart TB
+  A["send(record)"] --> B["Serializer"]
+  B --> C["Partitioner"]
+  C --> D["RecordAccumulator<br/>batches per partition"]
+  D --> E["Sender thread"]
+  E --> F["Broker leader"]
+  F -- "ack" --> E
+```
 
-On your thread, `send()` does four things: waits for the topic's **metadata**, serialises, picks a partition, and appends to a batch in the accumulator. The sender thread groups batches by broker and sends when a batch is full (`batch.size`, 16 KB) or `linger.ms` has elapsed. Missing metadata or a full buffer makes `send()` block for up to `max.block.ms`.
+The first three steps in the picture run on your own thread: turn the key and value into bytes, pick a partition, put the record into a buffer called the `RecordAccumulator`. From there a separate thread, the sender thread, groups records into batches and sends them. "Asynchronous" describes this second half.
 
-| `linger.ms` (5,000 msg/s, 179 B) | Requests | Records per request | Extra delay |
-| --- | --- | --- | --- |
-| 0 | 14,333 | 1.0 | 0.3 ms |
-| 5 (default since Kafka 4.0) | 554 | 27.3 | ~3 ms |
-| 20 | 147 | 104.9 | ~11 ms |
+The first half has two places where it may wait. The producer needs to know how many partitions the topic has and who leads them (the metadata), and if it doesn't, it asks a broker and waits. The buffer is also only 32 MB, and when slow brokers let it fill up, you wait for free space. Both waits share one limit, `max.block.ms`, 60 seconds by default. With 200 threads, a minute is long enough to leave nobody answering customers.
 
-Compression works on whole batches: zstd and gzip shrink JSON to about 1/10, lz4 and snappy to about 1/5. Without a key, the producer sticks to one partition for about `batch.size` bytes before moving on (**uniform sticky**, Kafka 3.3), favouring less busy brokers.
-
-### 2.1 Which settings?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| `max.block.ms` 1–2 s | `send()` on a path with an SLA (an HTTP request) | background jobs that can wait |
-| `linger.ms` 5–20 + `lz4` | high throughput, a few ms of delay is fine | you need the lowest per-record latency |
-| `zstd` | large topics: logs, CDC, analytics | latency comes first |
-| Large `delivery.timeout.ms` | riding out long leader outages | callers need an early failure |
-| Outbox instead of `send()` in the request | events must survive a Kafka outage | losing an event is fine |
-
-Producer callbacks run on the **sender thread**: writing a DB or calling HTTP there makes every other batch wait. Don't set `partitioner.class` (the deprecated classes disable slow-broker avoidance).
-
-## 3. In Java
-
-A producer for a path with an SLA: no hung HTTP threads.
+## Hold the thread for 1.5 seconds, not 60
 
 ```java
 Properties p = new Properties();
@@ -149,71 +121,66 @@ p.put(ProducerConfig.ACKS_CONFIG, "all");
 p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
 p.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 1_500);           // don't hold a thread for 60 s
 p.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 30_000);   // instead of retries=30
+p.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 10_000);    // with the 30 s default the producer won't start
 p.put(ProducerConfig.LINGER_MS_CONFIG, 10);
 p.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "lz4");
 
 producer.send(record, (meta, ex) -> {
     if (ex != null) metrics.increment("kafka.send.failed");   // only light work on the sender thread
 });
-// Kafka maintenance: send() throws TimeoutException after 1.5 s, the controller returns 503 instead of hanging
+// Kafka maintenance: after 1.5 s the callback receives
+// TimeoutException: Topic orders not present in metadata after 1500 ms.
 ```
 
-`TimeoutException: Expiring N record(s)` means records sat longer than `delivery.timeout.ms`: raising `retries` is pointless. Other languages: librdkafka (Go, Python, Node.js) has similar `linger.ms` and `queue.buffering.max.messages`.
+With Kafka's plain producer, `send()` still returns normally after those 1.5 seconds and the error sits in the `Future`, unnoticed unless someone looks. `KafkaTemplate` checks it for you and throws right away. Either way the event has not been sent. If you can't afford to lose it, don't send it inside the request; write it to an [outbox table](https://steelreed.com/en/posts/kafka-dual-write-exactly-once-va-thu-tu/) in the same transaction as the order.
 
-::::deep[Transactions from the inside]
-- The **coordinator** is the broker leading partition `hash(transactional.id) % 50` of `__transaction_state`. `initTransactions()` issues a PID and a new **epoch**; an older instance with the same `transactional.id` that keeps sending gets `InvalidProducerEpochException`: it's been **fenced**.
-- `EndTxn(COMMIT)` writes a **control marker** into every participating partition; markers take an offset, so offsets have "gaps".
-- The **LSO** (last stable offset) is the first offset of a still-open transaction. `read_committed` consumers stop there, **even for other producers' records** committed later. Lag grows with no error.
-- Keep transactions under 1 s; `transaction.timeout.ms` defaults to 60 s; watch `LastStableOffsetLag`; clear hung transactions with `kafka-transactions.sh find-hanging` and `abort`.
-- A role-based fixed `transactional.id` (a StatefulSet pod) fences zombies and completes unfinished transactions; a random one loses fencing.
-- Kafka 4.0 (KIP-890) bumps the epoch after every transaction, so slow retries from an old transaction can't leak into the next.
-::::
+Look at the `REQUEST_TIMEOUT_MS` line. `delivery.timeout.ms` must be at least `linger.ms` plus `request.timeout.ms`, and `request.timeout.ms` alone is 30 seconds by default. Remove the line and the producer won't start: `delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms`.
 
-## 4. Working with AI
+The callback runs on the sender thread, and every batch of this producer goes through that thread. If the callback writes to a database, a slow database slows down sending too. Count a metric, write a log line, and leave it there.
 
-**Hand to AI:** producer configs for a stated goal, `kafka-producer-perf-test.sh` runs with real payloads, tests simulating a dead broker.
+## Wait 5 ms, make 26 times fewer requests
 
-**Check in AI-written code:**
+`linger.ms` is how long the sender thread is willing to wait for a batch to fill up. Measured on Kafka 4.3 at 5,000 messages a second of 179 bytes each: at 0 it took 14,333 requests, at 5 it took 554, and acks came about 3 ms later. At 20 it took 147 requests and about 11 ms. The default has been 5 since Kafka 4.0, and in most cases you can leave it.
 
-- [ ] Short `max.block.ms` on SLA paths; never the 60 s default inside a controller.
-- [ ] No `retries=30`; bounded by `delivery.timeout.ms`.
-- [ ] Callbacks don't write to a DB or call HTTP.
-- [ ] No deprecated `partitioner.class`.
-- [ ] Transactions are short; `transactional.id` is stable per instance.
+Compression works on the whole batch, so fuller batches compress better. JSON shrinks to about a tenth with `zstd` and a fifth with `lz4`. I use `lz4` for ordinary flows and `zstd` for large topics such as logs.
 
-## 5. Exercises
+For records without a key, the producer stays with one partition until it has sent about a batch, then moves on, and it steers away from slow brokers. If an old tutorial tells you to set `partitioner.class` to `DefaultPartitioner`, skip that step; the class is gone from Kafka 4.
 
-### Exercise 1: Review a "fault tolerant" config
+## Leave the retry count alone
 
-The AI configured a producer, saying "30 retries, so no messages lost": `retries=30`, default `max.block.ms`, `send()` called in the controller, a callback that writes send status to the DB. Find the problems and fix them.
+Many configs contain `retries=30`, meaning "try plenty of times to be safe". Kafka's own default is far higher, practically unlimited, and what stops it is `delivery.timeout.ms`, counted from the moment you call `send()`. With 30, you may run out of attempts before a new leader is up. When the log says `TimeoutException: Expiring N record(s)`, the records waited longer than that limit, and raising `retries` changes nothing.
+
+## One hung transaction stops the partition
+
+Kafka lets you send several records to several partitions in one transaction. A consumer set to `read_committed` only reads up to the first record of the oldest open transaction. That position is called the LSO (last stable offset). Records from other producers behind it have to wait as well, even if they are already committed. From the outside you see lag growing steadily and no error anywhere.
+
+So keep transactions under a second and don't call a slow API or database in the middle. Give each pod a fixed `transactional.id`. A new pod with the same id gets a new epoch, the broker rejects the old pod if it comes back to life, and the unfinished transaction is cleaned up. With a random id you lose both.
+
+## Exercises
+
+### Exercise 1: "30 retries, so no messages lost"
+
+An AI hands you a producer config with that sentence: `retries=30`, `max.block.ms` left at its default, `send()` called in the controller, and a callback that writes the send status to the database. Find the problems and fix them.
 
 ::::deep[Solution to Exercise 1]
-1. `retries=30` isn't the real limit: retries are bounded by `delivery.timeout.ms` (120 s by default). A low `retries` can even run out before a new leader comes up.
-2. The default `max.block.ms` of 60 s: when brokers struggle, HTTP threads are held, and once the pool is exhausted the whole API hangs.
-3. A callback writing to the DB runs on the sender thread: a slow DB makes every batch wait.
+1. `retries=30` isn't the real limit. `delivery.timeout.ms` (120 seconds by default) is what stops retrying, and 30 attempts may run out before a new leader is up.
+2. A `max.block.ms` of 60 seconds in a controller: when brokers struggle, HTTP threads are held, and once they run out the whole API hangs.
+3. The callback writes to the database on the sender thread, so a slow database makes every batch wait.
 
-Fix: drop `retries`, set `delivery.timeout.ms` to your SLA; `max.block.ms` 1–2 s with a 503; the callback only bumps a metric, DB writes go to a separate executor. If events must not be lost, use an outbox instead of `send()` in the request.
+The fix: remove `retries`, set `delivery.timeout.ms` to the time you can afford to wait, set `max.block.ms` to 1 or 2 seconds and return a 503. The callback only counts a metric; database writes go to a separate executor. As for "no messages lost", only an outbox can keep that promise.
 ::::
 
-### Exercise 2: Read a stalled-consumer incident
+### Exercise 2: A consumer that has not moved since 10:05
 
-A `read_committed` consumer on `payments` hasn't moved since 10:05; lag grows steadily, no exceptions. A `read_uncommitted` consumer on the same topic keeps going. At 10:05 a relay pod froze in a long GC while holding an open transaction. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+A `read_committed` consumer on `payments` hasn't moved since 10:05. Lag grows steadily and there are no exceptions. A `read_uncommitted` consumer on the same topic keeps going. At 10:05 a relay pod froze in a long GC while it had a transaction open. Why, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the open transaction pins the **LSO**. `read_committed` won't read past it, not even other producers' records committed afterwards.
-- **15 minutes:** `kafka-transactions.sh find-hanging` to find it, then `abort`; or start a new instance with the same `transactional.id` to fence it and abort the unfinished transaction.
-- **Root fix:** a short `transaction.timeout.ms` (tens of seconds), transactions under 1 s, no slow DB or HTTP calls inside a transaction; alert on `LastStableOffsetLag`.
+The relay pod's transaction is still open, so the LSO is stuck there. `read_committed` never reads past the LSO, not even records that other producers committed after 10:05.
+
+In the first 15 minutes, find it with `kafka-transactions.sh find-hanging` and `abort` it. Another way is to start a new instance with the same `transactional.id`, which shuts out the old one and aborts the unfinished transaction.
+
+The real fix: bring `transaction.timeout.ms` down to a few tens of seconds, keep transactions under a second, and do nothing slow in the middle. Add an alert on `LastStableOffsetLag`.
 ::::
-
-## Summary
-
-- `send()` goes into the accumulator; the sender thread sends batches.
-- `send()` blocks up to `max.block.ms`; keep it short on SLA paths.
-- A few ms of `linger.ms` cuts requests by tens of times.
-- Retries are bounded by `delivery.timeout.ms`, not `retries`.
-- A long-open transaction pins the LSO and stalls every `read_committed` consumer.
-
-Read more: [Part 2: Consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness).
 
 ## Useful phrases for interviews
 

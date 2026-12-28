@@ -1,6 +1,6 @@
 ---
 title: "MyBatis với Spring Boot: mapper, #{} và ${}, resultMap"
-description: "MyBatis là gì và khác JPA ở đâu, mapper interface chạy SQL thế nào, #{} khác ${} và SQL injection, đổ cột vào field bằng camelCase hoặc resultMap, khi nào chọn MyBatis."
+description: "Bảng 80 cột, báo cáo JOIN 6 bảng, câu SQL nào cũng phải qua DBA duyệt. Viết mapper MyBatis đầu tiên cho dự án như vậy, gặp field null mà không ai báo lỗi, gặp chỗ hở SQL injection của ${}, rồi xem lúc nào JPA vẫn đỡ việc hơn."
 date: 2026-12-05
 area: database
 level: mid
@@ -13,61 +13,16 @@ tags: [mybatis, spring-boot, sql-mapper, sql-injection, resultmap]
 > Cụm bài **MyBatis**: **1. Mapper, #{} và resultMap** · [2. Dynamic SQL, N+1, cache, batch, phân trang](/posts/mybatis-nang-cao-dynamic-sql-cache-batch)
 
 :::summary
-```mermaid
-flowchart TB
-  C["Service gọi userMapper.findById(7)"] --> P["Proxy do MyBatis tạo"]
-  P --> K["Tìm SQL theo namespace + id"]
-  K --> S["PreparedStatement: WHERE id = ?"]
-  S --> R["Đổ cột vào field"]
-  R --> O["Trả về object User"]
-```
-
-- **MyBatis** là **SQL mapper**: bạn tự viết SQL, MyBatis gắn tham số và đổ kết quả vào object.
-- Chỉ cần interface `@Mapper`. MyBatis tạo **proxy** chạy câu SQL có `namespace` + `id` khớp interface và method.
-- `#{}` thành dấu `?` của `PreparedStatement`, an toàn. `${}` dán nguyên chuỗi vào SQL, dễ dính **SQL injection**.
-- Cột `created_at` không tự vào field `createdAt`: bật camelCase hoặc viết **resultMap**, nếu không field sẽ `null` im lặng.
-- Chọn MyBatis khi SQL phức tạp, schema có sẵn, DBA duyệt từng câu. Chọn JPA khi phần lớn là CRUD.
-
-**Đọc tiếp nếu:** dự án của bạn có file `*Mapper.xml`, hoặc bạn sắp duyệt mapper do AI viết.
+Với MyBatis, bạn tự viết SQL, còn nó gắn tham số và đổ kết quả vào object. Mọi giá trị đi qua `#{}`; `${}` chép nguyên chuỗi vào câu lệnh nên chỉ dùng cho tên cột đã so với danh sách cho phép. Tên cột không khớp tên field thì field để `null` mà không báo gì, nên bật `map-underscore-to-camel-case` ngay từ đầu.
 :::
 
-## 1. Vấn đề
+Bạn vào một dự án ngân hàng. Bảng khách hàng có 80 cột, báo cáo tháng JOIN 6 bảng, và câu SQL nào lên production cũng phải qua DBA duyệt. Dùng JPA thì SQL do nó tự sinh lúc chạy, chẳng có câu nào nằm sẵn để đưa duyệt. Quay về JDBC thì phải tự đọc từng cột trong 80 cột ra khỏi `ResultSet`.
 
-Dự án ngân hàng có bảng 80 cột, báo cáo JOIN 6 bảng, và DBA duyệt từng câu SQL trước khi lên production. JPA tự sinh SQL nên khó đưa DBA duyệt trước. Viết JDBC tay thì phải đọc `ResultSet` 80 cột bằng tay.
+MyBatis đứng giữa hai cách đó. Bạn viết SQL, nó lo gắn tham số, chạy, rồi đổ từng dòng thành object. Nó không theo dõi object để tự lưu như JPA, muốn sửa dòng nào thì bạn viết câu `UPDATE` cho dòng đó.
 
-## 2. Ý chính
+## Viết interface, không viết class
 
-**MyBatis** đứng giữa JDBC và JPA. Bạn viết SQL. MyBatis lo phần lặp lại: tạo statement, gắn tham số, đọc kết quả thành object. Nó không theo dõi object thay đổi và không tự sinh SQL.
-
-### 2.1 Một câu SQL đi qua những gì?
-
-| Thành phần | Việc nó làm | Ví dụ |
-| --- | --- | --- |
-| **Mapper interface** | khai báo method Java | `User findById(long id)` |
-| **Mapper XML** | chứa SQL; `namespace` là tên đầy đủ của interface | `<select id="findById">` |
-| **SqlSession** | session làm việc với DB, chạy từng câu | Spring quản lý qua `SqlSessionTemplate` |
-| **resultMap** | luật đổ cột vào field | `user_name` → `userName` |
-
-Tên method phải trùng `id` trong XML. Sai một chữ thì gọi sẽ lỗi `Invalid bound statement (not found)`.
-
-### 2.2 `#{}` và `${}` khác nhau thế nào?
-
-- **`#{status}`**: thành dấu `?`, giá trị gửi riêng. DB không bao giờ coi giá trị là lệnh. Dùng cho mọi giá trị.
-- **`${sort}`**: dán nguyên chuỗi vào SQL. `sort = "id; DROP TABLE users"` thành một câu lệnh thứ hai.
-- `${}` chỉ dùng cho tên cột hoặc tên bảng, và giá trị phải qua **whitelist** (danh sách cho phép) ở Java.
-
-### 2.3 Chọn MyBatis hay JPA?
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| MyBatis | báo cáo nhiều JOIN, schema có sẵn với tên cột lạ, DBA duyệt SQL | phần lớn là CRUD đơn giản |
-| JPA | CRUD trên vài chục bảng, team tự thiết kế schema | cần kiểm soát từng câu SQL và hint của DB |
-
-Hai cái dùng chung được trong một dự án: JPA cho CRUD, MyBatis cho báo cáo.
-
-## 3. Trong Java
-
-Cần `mybatis-spring-boot-starter`. Boot tự tạo `SqlSessionFactory` từ `DataSource` và quét interface có `@Mapper`.
+Thêm `mybatis-spring-boot-starter` (Spring Boot 4 thì lấy dòng 4.x), rồi viết một interface:
 
 ```java
 @Mapper
@@ -85,55 +40,70 @@ public interface UserMapper {
 
 // application.yml: mybatis.configuration.map-underscore-to-camel-case: true
 // có dòng này: user_name → userName; không có: userName = null, không báo lỗi
-User u = userMapper.findById(7);           // User[id=7, userName=an, status=ACTIVE]
+User u = userMapper.findById(7);           // User(id=7, userName=an, status=ACTIVE)
 ```
 
-SQL dài hoặc có điều kiện thì chuyển sang file XML, cách gọi giữ nguyên. Ngôn ngữ khác: Go có `sqlx`, `sqlc`; Node.js có Knex; cùng ý "viết SQL tay, thư viện đổ kết quả".
+Không có class nào implement `UserMapper` cả. Lúc khởi động, MyBatis tạo ra một proxy; bạn gọi method nào thì nó tìm câu SQL ứng với method đó mà chạy.
 
-## 4. Làm việc với AI
+```mermaid
+flowchart TB
+  C["Service gọi userMapper.findById(7)"] --> P["Proxy do MyBatis tạo"]
+  P --> K["Tìm SQL theo namespace + id"]
+  K --> S["PreparedStatement: WHERE id = ?"]
+  S --> R["Đổ cột vào field"]
+  R --> O["Trả về object User"]
+```
 
-**Giao cho AI:** mapper XML cho CRUD, `resultMap` cho bảng nhiều cột, test `@MybatisTest` chạy với Testcontainers.
+## userName bằng null mà log vẫn sạch
 
-**Tự kiểm trong code AI viết:**
+Lần chạy đầu tiên rất hay ra thế này: `id` đúng, `status` đúng, `userName` là `null`. MyBatis ghép cột với field theo tên. Cột là `user_name`, field là `userName`, nó coi là hai tên khác nhau nên bỏ qua, không cảnh báo gì.
 
-- [ ] Không có `${}` nào nhận giá trị từ request: `grep -rn '\${' src/main/resources/mapper`.
-- [ ] `namespace` trong XML đúng tên đầy đủ của interface, `id` trùng tên method.
-- [ ] Có test đọc lại một dòng và kiểm mọi field khác `null`.
-- [ ] `SELECT` liệt kê cột cần dùng, không `SELECT *` trên bảng 80 cột.
+Bật `map-underscore-to-camel-case` như trong đoạn code là gần hết. Còn những cột tên lạ kiểu `cust_nm` thì đặt alias trong câu `SELECT`, hoặc viết một `resultMap` nếu nhiều câu cùng dùng tới. Với bảng 80 cột, hãy có một test đọc lại một dòng rồi kiểm mọi field đều khác `null`, vì mắt người sẽ sót.
 
-## 5. Bài tập
+Cẩn thận khi `User` là record. Lúc đó mặc định MyBatis gọi constructor và ghép theo thứ tự cột trong `SELECT`, không xét tên. Câu `findByStatus` ở trên chỉ lấy hai cột nên sẽ ném lỗi, còn nếu bạn đổi chỗ hai cột cùng kiểu thì dữ liệu đổ nhầm mà không ai hay. Mình dùng class thường cho kết quả của MyBatis.
+
+## Chỗ duy nhất nên có ${}
+
+Trong `findByStatus`, `#{status}` thành dấu `?` và giá trị được gửi riêng, nên người dùng gõ gì thì database cũng chỉ coi là một chuỗi để so sánh. `${sort}` thì bị chép nguyên văn vào câu lệnh. Gửi `id; DROP TABLE users` là câu lệnh có thêm vế thứ hai. Driver của PostgreSQL chạy cả hai vế. MySQL mặc định chặn, nhưng kẻ gửi vẫn chèn được một câu con vào `ORDER BY` để dò dữ liệu.
+
+Vì vậy giá trị nào cũng dùng `#{}`. `${}` chỉ dành cho tên cột và tên bảng, nơi dấu `?` không đứng được, và phải đi qua một danh sách cho phép viết sẵn trong Java. Khi duyệt code, tìm mọi chữ `${` trong các mapper rồi lần xem giá trị từ đâu tới.
+
+## Câu dài thì chuyển sang XML
+
+Câu JOIN 6 bảng để trong annotation thì khó đọc, gửi cho DBA cũng khó. Chuyển nó vào `UserMapper.xml`, code gọi giữ nguyên. `namespace` của file phải là tên đầy đủ của interface, `id` của thẻ phải trùng tên method. Sai một chữ, hay file nằm ngoài chỗ `mybatis.mapper-locations` trỏ tới, thì lúc gọi mới hiện `Invalid bound statement (not found)`. Điều kiện tuỳ chọn, lô nhiều dòng và phân trang thì sang [phần 2](https://steelreed.com/posts/mybatis-nang-cao-dynamic-sql-cache-batch/).
+
+## Dự án nào nên để JPA làm
+
+Vài chục bảng do team tự thiết kế, phần lớn là thêm sửa xoá, thì JPA viết ít hơn nhiều. MyBatis đáng chọn khi schema có sẵn với tên cột lạ, báo cáo nhiều JOIN, hay SQL phải duyệt trước như dự án ở đầu bài.
+
+Dùng cả hai trong một app cũng được, JPA cho thêm sửa xoá, MyBatis cho báo cáo. Có điều MyBatis không thấy những thay đổi JPA còn giữ trong bộ nhớ, nên trong cùng một transaction phải `flush()` trước rồi mới gọi mapper.
+
+## Bài tập
 
 ### Bài 1: Sắp xếp "đã an toàn"
 
-AI viết `ORDER BY ${sort} ${dir}` và ghi chú: "an toàn vì `sort` lấy từ dropdown trên UI". Đúng không? Sửa thế nào?
+AI viết `ORDER BY ${sort} ${dir}` và ghi chú: "an toàn vì `sort` lấy từ dropdown trên UI". Bạn có đồng ý không? Sửa thế nào?
 
 ::::deep[Lời giải Bài 1]
-Sai. Dropdown chỉ giới hạn trình duyệt; ai cũng gửi được `sort=id;DROP TABLE users` bằng `curl`. Sửa bằng whitelist ở Java:
+Không. Dropdown chỉ giới hạn người dùng trình duyệt, còn bằng `curl` thì ai cũng gửi được `sort=id;DROP TABLE users`. Đổi giá trị nhận được thành tên cột viết sẵn:
 
 ```java
 String col = Map.of("name", "user_name", "created", "created_at").getOrDefault(sort, "id");
 String d = "desc".equalsIgnoreCase(dir) ? "DESC" : "ASC";
 ```
 
-Chỉ `col` và `d` đã kiểm mới đi vào `${}`. Test: gửi `sort=id;DROP TABLE users` thì kết quả vẫn sắp theo `id`.
+Chỉ `col` và `d` được đi vào `${}`. Test bằng cách gửi đúng chuỗi tấn công ở trên, kết quả phải vẫn sắp theo `id`.
 ::::
 
 ### Bài 2: Field luôn `null`
 
-API trả `"createdAt": null` cho mọi user, dù DB có giá trị. SQL là `SELECT id, created_at FROM users`. Log không có lỗi nào. Chẩn đoán và sửa.
+API trả `"createdAt": null` cho mọi user, dù trong database có giá trị. Câu SQL là `SELECT id, created_at FROM users`, log không có lỗi nào. Chuyện gì xảy ra và bạn sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-MyBatis đổ theo tên. Cột `created_at` không khớp field `createdAt` nên bị bỏ qua, không báo lỗi. Sửa một trong ba cách: bật `map-underscore-to-camel-case: true`, đặt alias `created_at AS createdAt`, hoặc viết `resultMap` ánh xạ rõ. Thêm test kiểm mọi field khác `null` sau khi đọc.
+Cột tên `created_at`, field tên `createdAt`, không khớp nên bị bỏ qua. Bật `map-underscore-to-camel-case: true` là sửa được cho cả app, nên làm cách này trước. Chỉ một câu bị thì đặt alias `created_at AS createdAt`, hoặc viết `resultMap`.
+
+Sửa xong thì thêm test kiểm mọi field khác `null` sau khi đọc, để cột thêm vào sau này không rơi vào đúng lỗi đó.
 ::::
-
-## Tóm tắt
-
-- MyBatis: bạn viết SQL, nó gắn tham số và đổ kết quả.
-- Mapper interface và XML ghép với nhau bằng `namespace` + `id`.
-- `#{}` cho mọi giá trị; `${}` chỉ cho tên cột đã whitelist.
-- Cột không khớp field thì field `null` im lặng: bật camelCase hoặc dùng resultMap.
-
-Đọc thêm: [MyBatis nâng cao](/posts/mybatis-nang-cao-dynamic-sql-cache-batch).
 
 ## Từ vựng tiếng Anh
 

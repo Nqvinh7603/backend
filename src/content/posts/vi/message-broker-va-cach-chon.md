@@ -1,6 +1,6 @@
 ---
 title: "Message broker: 4 bài toán của request-response và cách chọn broker"
-description: "Vì sao cần message broker: bốn bài toán gọi đồng bộ không giải được, cái giá phải trả, event khác response thế nào, và cách chọn giữa database-as-queue, Redis, RabbitMQ, NATS, Pulsar và Kafka."
+description: "Tạo đơn phải gọi ba dịch vụ khác, và dịch vụ thống kê chết là không ai đặt được hàng. Message broker gỡ chuyện đó ra sao, bắt bạn trả giá gì, và khi nào một bảng trong database đã đủ."
 date: 2026-11-18
 area: messaging
 level: mid
@@ -13,22 +13,7 @@ tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rab
 > Cụm bài **Kafka và message broker**: **1. Message broker: 4 bài toán của request-response và cách chọn broker** · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
 :::summary
-```mermaid
-flowchart TB
-  A["Order service"] -->|"publish OrderCreated"| X[("Broker")]
-  X --> B["Inventory"]
-  X --> C["Notification"]
-  X --> D["Analytics"]
-  X -.->|"thêm consumer, không sửa producer"| E["Loyalty"]
-```
-
-- Request-response: latency là **tổng** các lần gọi, độ sẵn sàng là **tích**: ba service 99,9% còn ~99,7%.
-- Broker giải bốn bài toán: chờ nhau, chết theo nhau, thêm bên nhận, traffic đột biến.
-- Cái giá: eventual consistency, message trùng (consumer idempotent), thứ tự chỉ trong partition, debug khó.
-- Chọn broker: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**.
-- Bẫy số 1: `save()` rồi `send()` là dual write, hai bên có thể lệch; dùng transactional outbox.
-
-**Đọc tiếp nếu:** một đơn hàng của bạn phải báo cho năm hệ thống, hoặc đợt khuyến mãi làm database sập.
+Khi dịch vụ đặt hàng gọi lần lượt từng dịch vụ khác, nó chậm bằng tổng của tất cả và chết theo bất kỳ cái nào. Broker cho bên gửi để message lại rồi đi tiếp, bên nhận xử lý khi rảnh. Đổi lại, message có thể tới trễ hoặc tới hai lần. Với vài nghìn việc mỗi ngày, một bảng trong database thường là đủ.
 :::
 
 ::::sheet
@@ -131,38 +116,36 @@ Bật lại với group mới `notification-v2` và `auto-offset-reset=latest`: 
 - Vì sao key là tài khoản gửi, mọi event ở đây vào partition nào?
 ::::
 
-## 1. Vấn đề
+Hàm tạo đơn gọi lần lượt Inventory, Notification rồi Analytics qua HTTP, mỗi cái khoảng 50 ms. Khách chờ 150 ms. Một chiều Analytics chết, và cả cửa hàng không nhận được đơn nào, chỉ vì dịch vụ đếm số liệu.
 
-Tạo đơn gọi HTTP lần lượt Inventory, Notification, Analytics: Analytics chết thì không ai đặt hàng được. Đợt sale, event tracking lên 30.000 ghi/giây, database chịu 8.000 và sập.
+Gọi nối đuôi như vậy thì thời gian cộng lại, còn độ sẵn sàng nhân với nhau. Mỗi dịch vụ sống 99,9% thời gian thì cả ba cùng sống chỉ còn khoảng 99,7%. Tháng sau có thêm Loyalty muốn biết đơn mới để tích điểm, bạn lại mở code đặt hàng ra thêm một lời gọi thứ tư.
 
-## 2. Ý chính
+## Để thư lại rồi đi tiếp
 
-Gọi đồng bộ như gọi điện thoại: hai bên phải rảnh cùng lúc. **Message broker** như bưu điện: người gửi bỏ thư rồi đi, người nhận lấy khi sẵn sàng.
+Gọi HTTP giống gọi điện thoại, hai bên phải rảnh cùng một lúc. Message broker giống bưu điện: bên gửi để thư lại rồi đi, bên nhận tới lấy khi sẵn sàng.
 
-| Bài toán của request-response | Broker giải bằng |
-| --- | --- |
-| Gửi một thông điệp cho nhiều service, chờ từng bên | Gửi **một lần** vào topic, đi tiếp (**bất đồng bộ**) |
-| Phải biết nhau, một bên chậm kéo bên kia (**cascading failure**) | Producer và consumer chỉ biết broker (**decoupling**); consumer chết thì message nằm chờ |
-| Thêm bên nhận là sửa producer | Thêm **consumer group** subscribe topic (**fan-out**) |
-| Traffic đột biến làm sập DB | Queue hấp thụ đỉnh, worker xả theo sức DB, ghi theo batch (**load levelling**) |
+```mermaid
+flowchart TB
+  A["Order service"] -->|"publish OrderCreated"| X[("Broker")]
+  X --> B["Inventory"]
+  X --> C["Notification"]
+  X --> D["Analytics"]
+  X -.->|"thêm consumer, không sửa producer"| E["Loyalty"]
+```
 
-**Cái giá:** dữ liệu khớp sau một khoảng trễ (**eventual consistency**); message có thể đến hai lần, nên consumer phải **idempotent**; thứ tự chỉ giữ trong một partition; message lỗi mãi cần **dead letter queue**.
+Dịch vụ đặt hàng gửi một message `OrderCreated` vào một topic, mất vài mili giây, rồi trả lời khách. Mỗi dịch vụ phía sau là một consumer group và nhận đủ mọi message. Analytics chết thì message của nó nằm chờ trong broker, bật lại là đọc tiếp. Loyalty vào sau thì tự đăng ký nghe topic, code đặt hàng không đổi một dòng.
 
-Schema message là API: đổi kiểu `amount` từ số sang chuỗi làm vỡ mọi consumer.
+Đừng chuyển hết sang kiểu này. Thẻ có bị từ chối không thì khách phải biết ngay, lời gọi đó cứ để đồng bộ. Cũng đừng gửi một lệnh lên broker rồi đứng đợi câu trả lời ở topic khác. Hai bên vẫn phải sống cùng lúc như khi gọi HTTP, chỉ là khó tìm lỗi hơn.
 
-### 2.1 Chọn broker nào?
+## Đợt sale 30.000 lượt ghi mỗi giây
 
-Lọc theo **delivery guarantee** và **chức năng** trước; hiệu năng mua thêm được (node, partition), còn đảm bảo giao nhận là thuộc tính kiến trúc.
+Ngày thường, event theo dõi hành vi ghi thẳng vào database. Tới đợt sale, nó lên 30.000 lượt ghi mỗi giây trong khi database chịu được 8.000, và database sập.
 
-| Broker | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Bảng database** + `SKIP LOCKED` | job nội bộ, outbox, vài nghìn việc/ngày; cùng transaction với dữ liệu | hàng chục nghìn message/giây |
-| **Redis Streams** | queue nhẹ, ngắn hạn, đã có Redis | không chấp nhận mất ghi khi failover |
-| **RabbitMQ** | task queue, routing, priority, delay | cần replay dài ngày (classic/quorum queue) |
-| **Kafka** | event streaming, nhiều team, replay theo offset, CDC | cần priority, delay, routing phức tạp |
-| Redis **Pub/Sub** | invalidate cache, cập nhật UI realtime | mọi thứ không được mất: subscriber offline là mất hẳn |
+Đặt broker ở giữa thì đỉnh tải dồn vào đó, worker lấy ra đúng sức của database và ghi theo lô. Nhớ tính trước chỗ chứa. Mỗi giây dư 22.000 message, đỉnh kéo dài 10 phút là khoảng 13 triệu, hết đỉnh rồi vẫn cần thêm chừng 27 phút mới ghi xong. Người xem báo cáo phải chấp nhận số liệu trễ nửa tiếng.
 
-## 3. Trong Java
+## Đơn đã lưu mà message không đi
+
+Cái giá đầu tiên hiện ra ngay ở đoạn code ai cũng viết lúc mới làm. Lưu đơn vào database rồi gửi message là ghi vào hai nơi (dual write), và không có gì bảo đảm cả hai cùng xong.
 
 ```java
 // Sai: dual write. Commit xong mà send lỗi thì không ai biết đơn tồn tại.
@@ -183,9 +166,14 @@ public void placeOrderWithOutbox(Order order) {
 // Consumer lưu event id đã xử lý (UNIQUE) để bỏ qua bản trùng.
 ```
 
-Bảng database làm queue: dùng `FOR UPDATE SKIP LOCKED` để hai worker không lấy trùng việc.
+Cách thứ hai gọi là transactional outbox. Event nằm trong database cùng đơn hàng, một tiến trình riêng đọc bảng đó và gửi đi. Nó có thể gửi xong rồi chết trước khi kịp đánh dấu, lần sau gửi lại. Vì vậy consumer nào cũng phải chịu được một message tới hai lần (idempotent), thường bằng cách lưu id đã xử lý.
 
-::::deep[Database làm queue đúng cách và distributed monolith]
+Còn hai chuyện nữa nên lo từ ngày đầu. Message lỗi mãi phải có chỗ riêng để chuyển sang, gọi là dead letter queue, nếu không nó chặn những cái phía sau. Và cấu trúc message là một API: đổi `amount` từ số sang chuỗi thì mọi consumer đang đọc đều hỏng.
+
+## Bắt đầu từ cái bảng đang có
+
+Với vài nghìn việc mỗi ngày và PostgreSQL đã chạy sẵn, mình để việc trong một bảng. `FOR UPDATE SKIP LOCKED` giúp hai worker không lấy trùng một dòng.
+
 ```sql
 WITH next AS (
   SELECT id FROM order_queue
@@ -199,54 +187,35 @@ FROM next WHERE q.id = next.id
 RETURNING q.order_no, q.payload;
 ```
 
-- Đừng giữ transaction mở trong lúc gọi API ngoài 30 giây: mỗi worker giữ một connection, pool cạn. Transaction 1 đánh dấu `IN_PROCESSING` + lease rồi commit; xử lý; transaction 2 đánh dấu `DONE`. Job dọn trả việc quá hạn lease về `NEW`, quá 5 lần thì `FAILED`.
-- **Distributed monolith qua message bus**: A publish command rồi **chờ** B trả lời qua topic khác, B lại chờ C. Vẫn gắn chặt như HTTP, chỉ chậm và khó debug hơn. Broker không tự tạo decoupling; ranh giới service đúng mới tạo.
-- **Dung lượng queue**: đỉnh 30.000/giây trong 10 phút, worker xả 8.000/giây, queue phải chứa ~13 triệu message và cần thêm ~27 phút để xả.
-::::
+Câu này chạy trong một transaction ngắn, commit rồi mới đi làm việc. Giữ transaction mở trong lúc gọi một API mất 30 giây thì mỗi worker chiếm một connection và pool cạn rất nhanh. Worker chết giữa chừng thì một job dọn thấy `locked_until` đã qua và trả việc về `NEW`.
 
-## 4. Làm việc với AI
+Bảng bắt đầu đuối khi lên hàng chục nghìn message mỗi giây. Lúc đó, việc làm xong là bỏ, cần ưu tiên hay hẹn giờ thì chọn RabbitMQ. Nhiều team cùng đọc và muốn đọc lại dữ liệu mấy ngày trước thì chọn Kafka. Redis Streams dùng được cho queue nhẹ nếu bạn chịu được việc mất vài message khi Redis chuyển máy. Redis Pub/Sub thì chỉ để báo xoá cache hay cập nhật màn hình, vì ai không kết nối đúng lúc đó là mất luôn. Phần chọn giữa hai cái lớn có [bài riêng](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/).
 
-**Giao cho AI:** code producer/consumer, bảng outbox và relay, test consumer nhận trùng message.
-
-**Tự kiểm:**
-
-- [ ] Không có `save()` rồi `send()` trong cùng method mà không có outbox.
-- [ ] Consumer idempotent: có bảng event id đã xử lý hoặc upsert theo khoá nghiệp vụ.
-- [ ] Không gọi publish hay HTTP giữa `@Transactional` dài.
-- [ ] Có DLQ và giới hạn số lần retry.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Chọn broker cho ba hệ thống
 
-(a) Shop nhỏ, một Spring Boot + PostgreSQL, gửi email sau khi đặt hàng, 2.000 đơn/ngày. (b) Tracking hành vi 200.000 event/giây, nhiều team, cần đọc lại 7 ngày. (c) Tác vụ nền có ưu tiên (VIP trước), hẹn chạy sau 15 phút. AI đề xuất Kafka cho cả ba. Bạn chọn gì?
+(a) Shop nhỏ, một Spring Boot và PostgreSQL, gửi email sau khi đặt hàng, 2.000 đơn mỗi ngày. (b) Theo dõi hành vi 200.000 event mỗi giây, nhiều team đọc, cần đọc lại 7 ngày. (c) Việc nền có ưu tiên cho khách VIP và hẹn chạy sau 15 phút. AI đề xuất Kafka cho cả ba. Bạn chọn gì?
 
 ::::deep[Lời giải Bài 1]
-- **(a) Bảng database** (outbox + `SKIP LOCKED`): ghi đơn và job email cùng transaction là đảm bảo tốt nhất; 2.000 đơn/ngày không biện minh được một cluster.
-- **(b) Kafka**: throughput, retention 7 ngày để replay, nhiều consumer group độc lập, Kafka Connect đẩy vào warehouse.
-- **(c) RabbitMQ**: có priority queue và delay (plugin hoặc TTL + dead letter exchange). Kafka không có sẵn hai thứ này; làm giả là phức tạp không cần thiết.
-- "Một broker cho mọi thứ" chỉ đúng khi chi phí vận hành thêm hệ thống lớn hơn cái giá của lựa chọn sai.
+(a) Bảng database. Đơn và việc gửi email ghi chung một transaction, không cách nào chắc hơn, và 2.000 đơn mỗi ngày chưa đáng để nuôi một cluster.
+
+(b) Kafka. Nó chịu được lượng này, giữ 7 ngày để đọc lại, và mỗi team là một consumer group riêng.
+
+(c) RabbitMQ. Nó có priority queue, và quorum queue có sẵn hẹn giờ giao từ bản 4.4; bản cũ hơn dùng TTL với dead letter exchange. Kafka không có hai thứ này, tự dựng thì tốn công mà vẫn kém.
+
+Dùng một broker cho cả ba chỉ hợp lý khi không đủ người vận hành hai hệ thống. Khi đó ghi rõ phần nào mình phải tự làm bù.
 ::::
 
-### Bài 2: Đọc sự cố: đơn có, email không
+### Bài 2: Đơn có, email không
 
-Mỗi ngày ~0,1% đơn không có email xác nhận. Log có vài dòng `TimeoutException` từ `kafka.send` ngay sau `orders.save`, trong method `@Transactional`. Chẩn đoán và sửa.
+Mỗi ngày khoảng 0,1% đơn không có email xác nhận. Log có vài dòng `TimeoutException` từ `kafka.send` ngay sau `orders.save`, trong một method `@Transactional`. Chuyện gì đang xảy ra và bạn sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** dual write. `send` lỗi (hoặc bị nuốt vì bất đồng bộ) nhưng đơn đã commit, nên event không bao giờ tới broker. Ngược lại, nếu `send` thành công mà transaction rollback thì có email cho đơn không tồn tại.
-- **Ngay:** job đối soát tìm đơn không có event trong 24 giờ qua và phát lại.
-- **Sửa gốc:** transactional outbox; consumer email idempotent theo `orderId` vì relay giao at-least-once.
+Đây là dual write. `send` chạy bất đồng bộ nên lỗi của nó không làm method dừng lại, đơn vẫn commit, còn event thì không bao giờ tới broker. Chiều ngược lại cũng có: `send` xong mà transaction rollback thì khách nhận email cho một đơn không tồn tại.
+
+Trước mắt, viết một job tìm những đơn trong 24 giờ qua chưa có event và gửi lại. Sau đó chuyển sang outbox. Vì outbox có thể gửi trùng, consumer gửi email phải kiểm `orderId` xem đã gửi chưa.
 ::::
-
-## Tóm tắt
-
-- Request-response: latency cộng dồn, độ sẵn sàng nhân dồn.
-- Broker cho bất đồng bộ, decoupling, fan-out, dàn đều tải.
-- Đổi lại: eventual consistency, message trùng, thứ tự chỉ trong partition.
-- Chọn theo delivery guarantee và chức năng trước hiệu năng.
-- Ghi DB và publish thì dùng outbox; Redis Pub/Sub không phải queue.
-
-Đọc tiếp: [Phần 2: Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben).
 
 ## Từ vựng tiếng Anh
 

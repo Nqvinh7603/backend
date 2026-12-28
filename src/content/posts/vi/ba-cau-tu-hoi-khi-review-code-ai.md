@@ -1,6 +1,6 @@
 ---
 title: "3 câu tự hỏi khi review code AI viết"
-description: "Code AI viết thường đúng ở đường chạy thường và sai khi có hai request cùng lúc, khi bị gọi lại, hoặc khi lỗi giữa chừng. Ba câu hỏi ngắn để bắt các lỗi đó trong code Spring, kèm ví dụ và cách sửa."
+description: "Code AI viết hay qua hết test rồi hỏng khi khách bấm nút hai lần, khi một lời gọi bị gửi lại, hoặc khi lỗi rơi vào giữa chừng. Bài này đọc một hàm thanh toán Spring bằng đúng ba câu hỏi đó."
 date: 2026-12-13
 area: spring
 level: mid
@@ -12,97 +12,77 @@ coverIcon: "lucide:scan-eye"
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Code AI viết, test xanh"] --> Q1["Hai request cùng lúc?"]
-  Q1 --> Q2["Bị gọi lại lần hai?"]
-  Q2 --> Q3["Lỗi ở giữa chừng?"]
-  Q3 --> M["Merge"]
-```
-
-- Test của AI thường chỉ chạy **một luồng, một lần, không lỗi**; production thì ngược lại.
-- Câu 1: **hai request cùng lúc** thì sao? Tìm đọc-rồi-ghi không có khoá ở database.
-- Câu 2: **bị gọi lại** thì sao? Retry, webhook gửi lại, Kafka giao lại đều có thật.
-- Câu 3: **lỗi ở giữa** thì dữ liệu còn đúng không? Xem ranh giới transaction và lời gọi ra ngoài.
-- Mỗi câu một test: chạy song song, gọi hai lần, ném lỗi giữa chừng.
-
-**Đọc tiếp nếu:** bạn duyệt PR do Copilot, Cursor hay Claude viết mỗi ngày.
+Khi duyệt code AI viết, thử hình dung hai request vào cùng lúc, rồi một lời gọi bị gửi lại, rồi một lỗi ném ra ở giữa. Test đi kèm PR thường chỉ chạy một luồng, một lần, và mọi bước đều suôn sẻ. Cả ba câu hỏi đều viết được thành test, nên cứ bắt AI viết nốt rồi hãy bấm duyệt.
 :::
 
-## 1. Vấn đề
+Một PR do AI viết: 200 dòng, test xanh, phần mô tả rất chắc tay. Bạn đọc một lượt, thấy ổn, bấm duyệt. Ba tuần sau có đơn bị trừ tiền hai lần, còn kho thì bán lố 12 món.
 
-Một PR AI viết 200 dòng, test xanh, mô tả tự tin. Ba tuần sau: đơn bị trừ tiền hai lần, kho bán quá 12 món. Code không sai ở đường chạy thường; nó sai ở ba chỗ test không bao giờ chạm tới.
-
-## 2. Ba câu hỏi
-
-Đoạn code mẫu AI viết cho "thanh toán đơn":
+Đoạn thanh toán trong PR đó trông thế này:
 
 ```java
 @Transactional
 public void pay(long orderId) {
     Order order = orderRepo.findById(orderId).orElseThrow();
-    if (order.isPaid()) return;                       // (1) kiểm rồi mới làm
-    paymentGateway.charge(order.total());             // (3) gọi tiền thật trong transaction
+    if (order.isPaid()) return;                       // trả rồi thì thôi
+    paymentGateway.charge(order.total());             // gọi sang cổng thanh toán, tiền thật
     order.markPaid();
-    stockService.decrease(order.items());             // (3) lỗi ở đây thì sao?
+    stockService.decrease(order.items());
 }
 ```
 
-### 2.1 Hai request cùng lúc thì sao?
+Đọc từ trên xuống thì chẳng có gì để chê. Test đi kèm cũng đi đúng đường đó: một người mua, bấm một lần, kho còn hàng. Muốn thấy lỗi, bạn đọc lại thêm ba lượt, mỗi lượt với một tình huống khác.
 
-Hai lần bấm "Thanh toán" cùng đọc `isPaid() = false`, cùng trừ tiền. `@Transactional` không biến **đọc rồi ghi** thành một bước, `synchronized` thì nhả khoá trước khi commit và vô dụng khi chạy 2 pod.
+## Khách bấm nút hai lần
 
-Sửa: để database chặn, ví dụ `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`, trả 0 dòng là đã có người làm.
+Mạng chậm, khách bấm "Thanh toán" thêm cái nữa. Hai request cùng đọc ra `isPaid() = false`, cùng đi tiếp và cùng trừ tiền. `@Transactional` không ngăn được, vì ở mức cô lập mặc định hai transaction vẫn đọc được cùng một trạng thái cũ. Thêm `synchronized` cũng không xong: khoá nhả ra khi [transaction còn chưa commit](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/), và app chạy hai pod thì mỗi pod giữ một khoá riêng.
 
-### 2.2 Bị gọi lại lần hai thì sao?
+Cả hai request đều phải đi qua database, nên để database chặn: `UPDATE orders SET status = 'PAYING' WHERE id = ? AND status = 'NEW'`. Request nào sửa được một dòng thì đi tiếp, nhận về 0 dòng thì dừng vì đã có người làm rồi. Khi duyệt PR, cứ thấy `find`, rồi `if`, rồi `save` là nên hỏi câu này.
 
-Client timeout rồi gửi lại, cổng thanh toán gửi webhook hai lần, Kafka giao lại sau rebalance. Mỗi lời gọi có tác dụng phụ cần một **idempotency key** (mã chống làm hai lần), lưu kèm unique constraint.
+## Không biết tiền đã trừ hay chưa
+
+Giờ chỉ còn một request đi tiếp. Nó gọi cổng thanh toán, chờ một lúc rồi timeout. Tiền đã trừ chưa? Bạn không biết được: có thể lời gọi chưa tới nơi, cũng có thể cổng đã thu mà câu trả lời bị lạc. Gọi lại thì sợ thu hai lần, không gọi thì đơn treo.
+
+Vì vậy lời gọi phải mang theo một idempotency key, tức một mã cố định cho đúng việc này, để cổng nhận ra lần gọi sau là của cùng một việc:
 
 ```java
 paymentGateway.charge(order.total(), "order-" + orderId);   // cổng trả lại kết quả cũ nếu trùng key
 ```
 
-### 2.3 Lỗi ở giữa chừng thì sao?
+Key phải giống hệt nhau ở mọi lần gọi lại. Thấy `UUID.randomUUID()` sinh ra ngay trước lời gọi thì coi như chưa có key.
 
-`charge` thành công rồi `decrease` ném lỗi: transaction rollback, đơn về "chưa trả", **tiền thì đã trừ**. Rollback không hoàn tác được lời gọi ra ngoài. Thêm nữa, gọi HTTP trong transaction giữ connection suốt lúc chờ.
+Bên nhận cũng gặp chuyện này: cổng gửi webhook hai lần, Kafka giao lại message sau rebalance. Lưu mã sự kiện vào một cột có unique constraint, lần thứ hai insert không được thì bỏ qua.
 
-Sửa: ghi trạng thái và một bản ghi **outbox** trong transaction ngắn, gọi cổng thanh toán sau commit, kết quả về thì cập nhật đơn.
+## Trừ tiền xong thì kho báo lỗi
 
-| Câu hỏi | Dấu hiệu trong code | Test chứng minh |
-| --- | --- | --- |
-| Hai request cùng lúc? | `find` rồi `if` rồi `save` | 20 luồng gọi cùng lúc, đếm kết quả |
-| Bị gọi lại? | gọi API trả tiền, gửi mail, không có key | gọi 2 lần, tác dụng phụ chỉ 1 |
-| Lỗi giữa chừng? | HTTP/Kafka trong `@Transactional` | mock ném lỗi ở bước cuối, soát dữ liệu |
+`charge` chạy xong, `decrease` ném lỗi vì hết hàng. Transaction rollback, đơn quay về "chưa trả", còn tiền của khách thì đã đi. Rollback chỉ hoàn tác được những gì nằm trong database của bạn.
 
-## 3. Làm việc với AI
+Còn một lỗi khó thấy hơn. Suốt lúc chờ cổng trả lời, transaction giữ một connection. Pool mặc định của Spring Boot có 10 connection, nên cổng chậm lại là mười khách đang trả tiền đủ làm cả app đứng chờ.
 
-**Giao cho AI:** viết test song song (`ExecutorService` + `CountDownLatch`), test gọi hai lần, test ném lỗi giữa chừng cho chính code nó vừa viết.
+Cách sửa là tách ra hai nhịp. Nhịp đầu là một transaction ngắn: đổi trạng thái đơn, trừ kho, và ghi một dòng vào bảng outbox nói rằng đơn này cần thu tiền. Hết hàng thì lỗi ngay ở đây, chưa ai mất gì. Commit xong mới tới nhịp hai: một job đọc outbox, gọi cổng, có kết quả thì cập nhật đơn, thu không được thì trả hàng về kho.
 
-**Tự kiểm trong code AI viết:**
+Đổi lại, khách sẽ thấy đơn "đang xử lý" một lúc, và bạn phải quét thêm những đơn kẹt lâu ở trạng thái đó. Với tiền của khách thì đáng.
 
-- [ ] Mọi chỗ đọc rồi ghi đều có unique constraint, điều kiện `WHERE` hoặc version.
-- [ ] Lời gọi trả tiền, gửi mail, gửi message có idempotency key.
-- [ ] Không có HTTP hay Kafka bên trong `@Transactional`.
-- [ ] Không có `synchronized`, `parallelStream` hay thread pool tự chế quanh transaction.
+## Bắt AI viết nốt ba test
 
-## 4. Bài tập
+Tìm ra câu hỏi là việc của bạn, viết test thì giao lại cho AI được:
+
+- Cho 20 luồng gọi `pay` cùng lúc trên một đơn (`ExecutorService` và `CountDownLatch`). Cổng thanh toán giả chỉ được nhận một lời gọi.
+- Cho lần gọi đầu timeout rồi gọi lại. Hai lời gọi sang cổng phải mang cùng một key.
+- Cho bước cuối ném lỗi, rồi đọc lại database xem đơn, kho và tiền có khớp nhau không.
+
+Test đầu tiên phải chạy với database thật, chẳng hạn qua Testcontainers, vì repository giả không khoá dòng nào cả. Và nhớ chạy cả ba trên code cũ trước. Test vừa viết mà đã xanh trên code đang lỗi thì nó chưa kiểm đúng chỗ.
+
+Hai lỗi nữa cũng lọt qua test một luồng theo kiểu này: [`parallelStream` trong `@Transactional`](https://steelreed.com/interview/concurrency/parallel-stream-inside-transactional/), và [`@Cacheable` trả nhầm hồ sơ người khác](https://steelreed.com/interview/caching-redis/cacheable-key-leaks-user-data/). Danh sách đầy đủ hơn để soát PR có ở [checklist duyệt code AI theo rủi ro](https://steelreed.com/posts/duyet-code-ai-viet/).
+
+## Bài tập
 
 ### Bài 1: consumer "nhanh hơn"
 
-AI sửa consumer Kafka: listener chỉ `executor.submit(...)` rồi trả về, lag giảm từ 50.000 xuống 0. Bạn duyệt PR, câu nào trong ba câu bắt được lỗi?
+AI sửa một Kafka consumer: listener chỉ gọi `executor.submit(...)` rồi trả về ngay, lag giảm từ 50.000 xuống 0. Bạn duyệt PR này. Câu nào trong ba câu trên bắt được lỗi?
 
 ::::deep[Lời giải Bài 1]
-Câu 3: pod chết khi pool còn việc thì offset đã commit, việc mất hẳn. Lag giảm vì commit sớm, không phải vì xử lý xong. Chi tiết: [Kafka consumer đẩy record sang thread pool](https://steelreed.com/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
+Câu thứ ba, lỗi ở giữa chừng. Listener trả về là offset được commit, trong khi việc vẫn còn nằm trong pool. Pod chết đúng lúc đó thì số việc ấy mất hẳn, Kafka không giao lại nữa. Lag về 0 chỉ vì commit sớm. Chi tiết ở câu [Kafka consumer đẩy record sang thread pool](https://steelreed.com/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
 ::::
-
-## Tóm tắt
-
-- Test của AI chạy một luồng, một lần, không lỗi; hãy hỏi ba câu còn lại.
-- Hai request cùng lúc: để database chặn, đừng tin `if` trong code.
-- Bị gọi lại: mọi tác dụng phụ cần idempotency key.
-- Lỗi giữa chừng: rollback không hoàn tác lời gọi ra ngoài; gọi sau commit hoặc dùng outbox.
-
-Câu phỏng vấn liên quan: [synchronized trên method @Transactional](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable làm lộ hồ sơ người khác](https://steelreed.com/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream trong @Transactional](https://steelreed.com/interview/concurrency/parallel-stream-inside-transactional/). Đọc thêm: [Duyệt code AI viết: checklist theo rủi ro](/posts/duyet-code-ai-viet).
 
 ## Từ vựng tiếng Anh
 

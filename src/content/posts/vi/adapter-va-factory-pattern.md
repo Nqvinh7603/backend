@@ -1,6 +1,6 @@
 ---
 title: "Adapter và Factory: tích hợp cổng thanh toán và chọn đúng implementation"
-description: "Review một Adapter cho cổng thanh toán nhận VND (ép kiểu mất tiền lẻ, double cho tiền, tràn int) và viết lại với Money, sealed result, làm tròn theo tiền tệ. Phân biệt simple factory, Factory Method, Abstract Factory, registry bean trong Spring, và hai bẫy wiring: @RequiredArgsConstructor với field không final, inject theo class cha."
+description: "Đơn 12,99 USD mà khách chỉ bị thu 312.000 đồng, thiếu gần 26 nghìn. Sửa lớp nối với cổng thanh toán cho đúng tiền, đúng lỗi, đúng cả lúc timeout, rồi xem cách chọn implementation trong Spring để không sót loại nào."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,22 +13,7 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · **4. Adapter và Factory**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Code nghiệp vụ"] --> AD["Adapter"]
-  AD -->|"dịch kiểu, đơn vị, lỗi"| PG["SDK cổng thanh toán"]
-  F{"Factory nào?"} -->|chọn theo key| S["Simple factory / registry"]
-  F -->|lớp con chọn| FM["Factory Method"]
-  F -->|họ object khớp nhau| AF["Abstract Factory"]
-```
-
-- **Adapter** dịch cả "ngôn ngữ" của bên thứ ba: kiểu, đơn vị, mã lỗi, exception.
-- `(int) amount * 26000` ép kiểu trước khi nhân: 0,99 USD thành 0 đồng.
-- Tiền dùng `BigDecimal` từ chuỗi hoặc `long` theo đơn vị nhỏ nhất; đổi tiền một lần.
-- Factory có ba nghĩa: chọn bằng `switch`, lớp con chọn, tạo một họ object; trong Spring thường chỉ cần **chọn** bean.
-- Timeout khi gọi cổng thanh toán là "chưa biết", không phải thất bại.
-
-**Đọc tiếp nếu:** bạn đang tích hợp SDK bên thứ ba, hoặc duyệt một "factory" AI viết trong Spring.
+Adapter đứng giữa code của bạn và SDK bên ngoài, đổi kiểu tiền, mã lỗi và exception của họ sang thứ code bạn hiểu. Gặp timeout thì nó phải trả lời là chưa biết, vì tiền có thể đã bị trừ. Còn factory trong Spring phần lớn chỉ là chọn đúng bean, nên hãy chọn theo cách mà thiếu một loại là app không khởi động.
 :::
 
 ::::sheet
@@ -93,36 +78,19 @@ Container đã tạo bean, code thường chỉ cần **chọn**. Ít loại th�
 - Gọi simple factory là "Abstract Factory": người đọc tìm họ object không có.
 ::::
 
-## 1. Vấn đề
+`OrderService` tính tiền bằng USD, còn SDK của cổng thanh toán chỉ nhận VND kiểu `long`. Người viết lớp nối lấy tỷ giá 26.000 và gõ một dòng:
 
-`OrderService` tính bằng USD, SDK cổng thanh toán nhận VND. Adapter đầu tiên viết `(int) amount * 26000`: đơn 12,99 USD thu 312.000đ (thiếu 25.740đ), đơn 0,99 USD thu 0đ, đơn 99.999 USD ra số âm vì tràn `int`.
+```java
+long vnd = (int) amount * 26000;
+```
 
-## 2. Ý chính
+Đơn 12,99 USD thu 312.000 đồng, thiếu 25.740. Đơn 0,99 USD thu 0 đồng. Đơn 99.999 USD ra số âm. `(int)` được áp trước phép nhân nên phần lẻ mất ngay từ đầu, sau đó hai số `int` nhân nhau thì tràn. Cả ba ca đều biên dịch được, chạy không báo lỗi gì, và người phát hiện ra là kế toán.
 
-**Adapter** đổi interface của thứ mình không sửa được thành interface mình cần. Code nghiệp vụ chỉ biết port của mình (`PaymentGateway`, `Money`, `Paid`/`Declined`), không biết mã `"00"`/`"51"` của SDK. **Factory** là nơi tạo hoặc chọn đúng implementation.
+## Dịch cả tiền lẫn mã lỗi
 
-| | Simple factory | Factory Method | Abstract Factory |
-| --- | --- | --- | --- |
-| Hình dạng | `switch` hoặc bảng tra | method trừu tượng, lớp con cài | interface có nhiều method tạo |
-| Tạo ra | một object trong nhiều loại | một object, lớp con chọn loại | một **họ** object khớp nhau |
-| Ví dụ | booking service theo loại chỗ ở | `ReceiptSender` email/SMS | URL builder + verifier của cùng một cổng |
+Class đứng giữa để đổi giao diện của bên kia sang giao diện mình cần gọi là adapter. Đổi tên method thì ai cũng nhớ. Hay sót là những thứ đi kèm: tiền kiểu `double`, mã `"00"` với `"51"`, `SocketTimeoutException`. Để chúng lọt ra ngoài thì ít lâu sau `OrderService` sẽ có câu `if (code.equals("51"))`, và đổi cổng thanh toán là đi sửa khắp repo.
 
-### 2.1 Khi nào dùng?
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Adapter | SDK, API ngoài có kiểu, đơn vị, lỗi khác mình | hai bên đã cùng interface (cần thêm hành vi thì là Decorator) |
-| `switch` trên enum | dưới năm loại, ít đổi | nhiều team cùng thêm loại |
-| Registry `Map<Type, Bean>` | nhiều loại, implementation ở module khác | chỉ một hai loại |
-| Abstract Factory | các object phải dùng chung secret, thuật toán | chỉ chọn một object |
-
-### 2.2 Bẫy nào hay gặp?
-
-- **`default` trong `switch` enum**: thêm `RESORT` thì resort lặng lẽ đi luồng mặc định. Bỏ `default` để compiler báo thiếu nhánh.
-- **`@RequiredArgsConstructor` chỉ inject field `final`**: quên `final` thì field giữ `null`, app vẫn khởi động, NPE ở request đầu tiên.
-- **Timeout là "chưa biết"**: cổng có thể đã trừ tiền. Coi là thất bại rồi cho thử lại với key mới là trừ hai lần.
-
-## 3. Trong Java
+Vì vậy mình viết ra trước thứ mình muốn nhận: `Money` cho tiền, và một `PaymentResult` có ba kết cục. Adapter lo phần còn lại.
 
 ```java
 record Money(BigDecimal amount, Currency currency) { }
@@ -135,22 +103,33 @@ final class LocalPayAdapter implements PaymentGateway {
     public PaymentResult charge(String ref, Money price) {
         BigDecimal vnd = fx.toVnd(price)                     // 12.99 USD -> 337746.495
             .setScale(0, RoundingMode.HALF_UP);              // 337746, theo Currency VND
-        String code = sdk.charge(vnd.longValueExact(), ref); // tràn long thì ném, không lặng lẽ sai
-        return switch (code) {
-            case "00" -> new Paid(ref, new Money(vnd, VND));
-            case "51" -> new Declined(ref, Reason.INSUFFICIENT_FUNDS);
-            default   -> new Declined(ref, Reason.UNKNOWN_CODE);
-        };
+        try {
+            String code = sdk.charge(vnd.longValueExact(), ref); // tràn long thì ném, không lặng lẽ sai
+            return switch (code) {
+                case "00" -> new Paid(ref, new Money(vnd, VND));
+                case "51" -> new Declined(ref, Reason.INSUFFICIENT_FUNDS);
+                default   -> new Unknown(ref);               // mã lạ: ghi log rồi đi hỏi lại
+            };
+        } catch (IOException e) {                            // gồm cả SocketTimeoutException
+            return new Unknown(ref);                         // có thể đã trừ tiền
+        }
     }
 }
 ```
 
-`new BigDecimal("19.99")`, không phải `new BigDecimal(19.99)`. `Currency.getDefaultFractionDigits()` cho biết VND 0 chữ số lẻ, USD 2.
+Tỷ giá trong ví dụ là 26.000,5 nên mới có phần lẻ .495. Tiền được làm tròn đúng một lần, ở đây, theo số chữ số lẻ của từng loại tiền (`Currency.getDefaultFractionDigits()` trả 0 cho VND và 2 cho USD). Lưu luôn tỷ giá đã dùng vào giao dịch, sau này hoàn tiền còn có cái để tính. Và nhớ viết `new BigDecimal("19.99")` với dấu nháy. Đưa số `double` vào là đưa luôn cả phần sai của nó.
 
-Ngôn ngữ khác: Go và TypeScript làm adapter bằng một struct/class bọc client, cùng quy tắc tiền là số nguyên đơn vị nhỏ nhất.
+## Cổng im lặng thì chưa biết
 
-::::deep[Registry trong Spring: simple factory mà container lắp giúp]
-Mỗi bean khai báo `type()`; inject `List<BookingHandler>` rồi dựng `EnumMap`. Thiếu hoặc trùng loại thì ném lỗi trong constructor, app không khởi động được (fail fast).
+Nhánh `catch` trả `Unknown` là chỗ mình xem đầu tiên khi duyệt một adapter thanh toán. Hết giờ chờ chỉ có nghĩa là bạn chưa nghe câu trả lời. Cổng có thể đã trừ tiền xong. Báo "thất bại" thì khách bấm thanh toán lần nữa, hệ thống tạo mã mới, và khách mất tiền hai lần.
+
+Với `Unknown`, đơn nằm ở trạng thái `PAYMENT_PENDING`. Một job hỏi lại cổng bằng đúng `ref` cũ, hoặc chờ cổng gọi về. Cách hỏi lại cho an toàn có ở [câu về timeout khi gọi ra ngoài](https://steelreed.com/interview/microservices/idempotency-key-external-call-timeout/).
+
+## Mỗi loại chỗ ở một handler
+
+Sàn đặt phòng có villa, homestay, resort, mỗi loại một cách xử lý. Phải có chỗ nhận vào loại chỗ ở rồi đưa ra đúng handler, và người ta hay gọi chỗ đó là factory.
+
+Dưới năm loại thì một `switch` trên enum là đủ, miễn là đừng viết `default`. Thêm `RESORT` mà quên nhánh thì compiler báo ngay. Có `default` thì resort lặng lẽ đi theo luồng của loại khác. Khi nhiều team cùng thêm loại, hoặc handler nằm rải ở nhiều module, mình để Spring gom giúp. Mỗi handler là một bean tự khai `type()`, còn registry nhận cả danh sách:
 
 ```java
 BookingHandlerRegistry(List<BookingHandler> handlers) {
@@ -161,26 +140,15 @@ BookingHandlerRegistry(List<BookingHandler> handlers) {
 }
 ```
 
-Inject theo lớp cha `BaseBookingService` khi các lớp con cũng là bean thì Spring phải đoán theo **tên tham số**. Đừng để wiring phụ thuộc tên biến: dùng registry hoặc `@Qualifier`.
-::::
+Thiếu hay trùng thì app không lên được, bạn biết ngay lúc deploy, trước khi có khách nào đặt homestay. Cái giá là không còn một chỗ duy nhất để đọc ra có những loại nào.
 
-## 4. Làm việc với AI
+Cả hai cách trên chỉ chọn một object có sẵn, tên đúng là simple factory. Factory Method thì có một method trừu tượng để lớp con quyết định tạo gì. Abstract Factory tạo cả một bộ phải đi cùng nhau, ví dụ phần dựng URL và phần kiểm chữ ký của cùng một cổng, vì chúng chung secret. Thấy class tên Abstract Factory mà chỉ trả về một bean thì nên đổi tên, kẻo người sau đi tìm cái bộ không có thật.
 
-**Giao cho AI:** sinh adapter từ tài liệu SDK, bảng ánh xạ mã lỗi sang enum, test đổi tiền với nhiều giá trị.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Tiền không đi qua `double` hay `int`; có test với số lẻ, số nhỏ hơn 1 và số lớn.
-- [ ] Không có kiểu, mã lỗi hay exception của SDK lọt ra ngoài adapter.
-- [ ] Timeout và lỗi mạng ra kết quả "chưa biết" (`Unknown`, `PAYMENT_PENDING`), không ra "thất bại".
-- [ ] Mọi dependency trong `@Service` là `private final`.
-- [ ] Class tên "Abstract Factory" thật sự tạo một họ object; chỉ chọn bean thì đổi tên thành `…Registry`.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt adapter ví điện tử
 
-SDK ví có `debit(account, amount, key)`, ném `WalletDeclinedException` khi bị từ chối và `IOException` (kể cả `SocketTimeoutException`) khi lỗi mạng. AI viết adapter, ghi "xử lý đủ mọi lỗi":
+SDK của ví có `debit(account, amount, key)`. Nó ném `WalletDeclinedException` khi bị từ chối và `IOException` (kể cả `SocketTimeoutException`) khi lỗi mạng. AI viết adapter này và ghi "xử lý đủ mọi lỗi". Bạn có cho qua không?
 
 ```java
 try {
@@ -193,17 +161,16 @@ try {
 ```
 
 ::::deep[Lời giải Bài 1]
-Hai lỗi:
+Không. Timeout lúc đọc response thì ví có thể đã trừ tiền rồi. Trả `Rejected` và cho khách thử lại với key mới là trừ hai lần. Thêm kết quả `Unknown(key, cause)`, để đơn ở `PAYMENT_PENDING`, rồi hỏi trạng thái bằng cùng idempotency key hoặc chờ callback.
 
-- Timeout khi đọc response thì ví có thể **đã** trừ tiền. Trả `Rejected` rồi cho thử lại với key mới là trừ hai lần. Thêm `Unknown(key, cause)`: đơn ở `PAYMENT_PENDING`, truy vấn trạng thái với **cùng** idempotency key hoặc chờ callback.
-- `catch (Exception e)` nuốt cả lỗi lập trình (`IllegalArgumentException` khi số tiền âm). Chỉ bắt `IOException`; bug phải nổi lên.
+`catch (Exception e)` còn nuốt cả lỗi lập trình, như `IllegalArgumentException` khi số tiền âm. Chỉ bắt `IOException`, bug thì để nó nổi lên.
 
-Test: SDK giả ném `SocketTimeoutException` sau khi đã ghi giao dịch; khẳng định kết quả là `Unknown` và không có lần trừ thứ hai.
+Test: SDK giả ghi nhận giao dịch xong rồi mới ném `SocketTimeoutException`. Kiểm kết quả là `Unknown` và không có lần trừ thứ hai.
 ::::
 
 ### Bài 2: "Abstract Factory" trong PR
 
-AI thêm class dưới, mô tả "Abstract Factory chọn service theo loại chỗ ở". Request đầu tiên đặt homestay ném NPE. Chỉ ra lỗi và cách sửa.
+AI thêm class dưới đây, mô tả là "Abstract Factory chọn service theo loại chỗ ở". Request đặt homestay đầu tiên ném NPE. Lỗi ở đâu và sửa thế nào?
 
 ```java
 @Service @RequiredArgsConstructor
@@ -215,21 +182,12 @@ public class BookingFactory {
 ```
 
 ::::deep[Lời giải Bài 2]
-- Lombok chỉ đưa field `final` vào constructor; `homestayService` và `baseBookingService` giữ `null`. Thêm `final`.
-- Sau khi thêm `final`, `BaseBookingService` có nhiều bean khớp kiểu, Spring phải dựa vào tên tham số. Inject `List<BookingHandler>` vào registry.
-- Tên sai: class chỉ chọn bean có sẵn, đó là simple factory. Đổi thành `BookingHandlerRegistry`.
-- Thêm một test khởi động context gọi qua mỗi loại chỗ ở.
+`@RequiredArgsConstructor` của Lombok chỉ đưa field `final` vào constructor. `homestayService` và `baseBookingService` thiếu `final` nên giữ `null`, app vẫn khởi động bình thường và chỉ nổ khi có request.
+
+Thêm `final` thì lộ ra lỗi tiếp theo: các lớp con của `BaseBookingService` cũng là bean, nhiều bean cùng khớp một kiểu, Spring phải đoán theo tên tham số. Đừng để việc nối dây phụ thuộc vào tên biến. Inject `List<BookingHandler>` vào registry như trong bài. Spring tìm bean theo kiểu ra sao thì xem [IoC và Dependency Injection](https://steelreed.com/posts/ioc-va-dependency-injection/).
+
+Class này chỉ chọn bean có sẵn, nên tên hợp hơn là `BookingHandlerRegistry`. Thêm một test khởi động context rồi gọi qua từng loại chỗ ở.
 ::::
-
-## Tóm tắt
-
-- Adapter dịch kiểu, đơn vị, mã lỗi và exception; code nghiệp vụ không thấy SDK.
-- Tiền dùng `BigDecimal` từ chuỗi hoặc `long`; làm tròn theo `Currency`, đổi một lần, lưu tỷ giá.
-- Timeout là "chưa biết": đối soát với cùng idempotency key.
-- Simple factory chọn, Factory Method để lớp con chọn, Abstract Factory tạo một họ object.
-- `@RequiredArgsConstructor` chỉ inject field `final`.
-
-Đọc thêm: [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 ## Từ vựng tiếng Anh
 

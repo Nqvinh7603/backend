@@ -1,6 +1,6 @@
 ---
 title: "Clean code: xử lý lỗi, boundary và refactor không đổi hành vi"
-description: "Vì sao refactor \"chỉ dọn code\" vẫn làm lệch tiền: hành vi ẩn nằm ở nhánh lỗi, boundary với SDK, chỗ đổi kiểu và làm tròn. Khoá hành vi bằng golden master trước, bọc SDK sau adapter, và cách duyệt characterization test lẫn refactor do AI viết."
+description: "PR ghi chỉ dọn code, unit test vẫn xanh, vậy mà 338 trong 20.000 đơn lệch một đồng. Cách chụp lại hành vi của code cũ trước khi sửa, những chỗ test hay bỏ sót, và vì sao mã lỗi của SDK nên dừng lại ở adapter."
 date: 2026-11-18
 area: oop-design
 level: senior
@@ -13,21 +13,7 @@ tags: [clean-code, refactoring, characterization-test, checked-exception, anti-c
 > Cụm bài **Clean code**: [1. Code dễ đọc cho người và AI](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Xử lý lỗi, boundary và refactor**
 
 :::summary
-```mermaid
-flowchart LR
-  K["Khoá hành vi:<br/>golden master"] --> B["Refactor<br/>một bước nhỏ"]
-  B --> S{"Output<br/>y hệt?"}
-  S -->|có| C["Commit<br/>refactor riêng"]
-  S -->|không| R["Revert<br/>bước đó"]
-```
-
-- Refactor đổi cấu trúc, giữ hành vi quan sát được; hành vi ẩn hay nằm ở nhánh lỗi, boundary và chỗ đổi kiểu.
-- Khoá hành vi trước bằng **golden master**: 20.000 input seed cố định, code mới phải ra y hệt code cũ.
-- Golden master chỉ bảo vệ input bộ sinh tạo ra; chỗ đổi kiểu hay đổi thư viện cần probe riêng.
-- Kiểu của SDK bên thứ ba chỉ sống trong adapter; lỗi domain unchecked; `catch` để lại trạng thái nhất quán.
-- AI viết characterization test và bước refactor cơ học nhanh; bạn duyệt bộ input và mọi khác biệt.
-
-**Đọc tiếp nếu:** bạn sắp nhờ AI refactor code cũ chưa có test, hoặc phải duyệt một PR "chỉ refactor".
+Refactor là đổi cách viết mà kết quả giữ nguyên, kể cả kết quả của những ca lỗi. Với code cũ chưa có test, hãy chạy nó trên thật nhiều input, lưu output lại rồi bắt code mới ra y hệt. Chỗ nào cần đổi hành vi thì để ở commit riêng và nói rõ trong PR.
 :::
 
 ::::sheet
@@ -96,31 +82,13 @@ flowchart TD
 - Log rồi ném lại ở mọi tầng: một lỗi bị log năm lần.
 ::::
 
-## 1. Vấn đề
+Hàm checkout dài 95 dòng, ai cũng ngại đụng. AI tách nó thành mấy hàm nhỏ, đọc dễ hơn hẳn, PR ghi "chỉ refactor", unit test cũ xanh hết. Trước khi merge, có người cho bản cũ và bản mới cùng chạy trên 20.000 đơn sinh sẵn rồi so từng kết quả. Có 338 đơn lệch một đồng. Bản mới làm tròn tiền giảm ngay khi tính ra, bản cũ để tới cuối mới làm tròn.
 
-AI refactor hàm checkout 95 dòng, PR ghi "chỉ refactor", unit test cũ vẫn xanh. Golden master 20.000 đơn thì đỏ: 338 đơn lệch một đồng vì tiền giảm bị làm tròn sớm. Không test cũ nào kiểm cách làm tròn.
+Unit test cũ không sai. Nó kiểm những gì người viết từng nghĩ tới, và chưa ai nghĩ tới chuyện làm tròn.
 
-## 2. Ý chính
+## Chụp lại code cũ trước khi hiểu nó
 
-Unit test kiểm những gì tác giả nghĩ tới. Hành vi ẩn nằm ở chỗ không ai nghĩ tới. Quy tắc: **khoá hành vi trước, đổi cấu trúc sau**, mỗi commit chỉ đổi một trong hai. Ở boundary, dịch thứ lạ sang kiểu của mình đúng một lần.
-
-| Chỗ giấu hành vi | Ví dụ | Vì sao test cũ không bắt |
-| --- | --- | --- |
-| Nhánh lỗi | `catch (Exception e)` lặng lẽ bỏ dòng hàng hỏng | test chỉ đưa input hợp lệ |
-| Boundary | SDK trả mã `4xxx` cho lỗi phía mình | mock trả đúng thứ mình bảo nó trả |
-| Đổi kiểu | `Double.parseDouble` nhận `NaN`, `new BigDecimal(String)` thì không | không ai sinh input `NaN` |
-| Làm tròn | làm tròn từng bước hay một lần ở cuối | lệch một đồng trông như đúng |
-
-### 2.1 Dùng kỹ thuật nào?
-
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Golden master | code cũ chưa test, output so được | output chứa thời gian, id ngẫu nhiên chưa cố định được |
-| Probe giá trị biên | refactor đổi kiểu hoặc đổi thư viện parse | chỉ đổi tên, tách hàm bằng IDE |
-| Adapter bọc SDK | SDK, API team khác đổi phiên bản, ném lỗi lạ | thư viện chuẩn ổn định như `java.time` |
-
-
-## 3. Trong Java
+Gặp một hàm như vậy, phản xạ thường là ngồi đọc cho hiểu hết rồi mới viết test. Làm ngược lại nhanh hơn: cho nó chạy trên thật nhiều input, lưu output làm chuẩn, bản mới phải khớp từng dòng. Bộ output đó gọi là golden master.
 
 ```java
 @Test
@@ -138,33 +106,39 @@ void refactorKeepsBehaviour() {
 }
 ```
 
-Ngôn ngữ khác: Go hay để file golden trong `testdata/`; Node.js có snapshot test của Jest; C# có Verify.
+Số `7` là seed cố định, nên hôm nay đỏ ở đơn nào thì mai chạy lại vẫn đỏ ở đơn đó. Trong 20.000 ca phải có cả input xấu. Output chuẩn thì phải lấy từ code cũ. Nhờ AI viết test này rất nhanh, nhưng nếu nó tự tính kết quả mong đợi thì bạn chỉ đang kiểm suy luận của nó. Còn dòng comment cuối cùng hay bị bỏ qua: đơn đã lưu, event đã gửi cũng là hành vi, phải so luôn.
 
-::::deep[Xử lý lỗi và boundary]
-- **Lỗi domain unchecked** (`InsufficientStockException extends RuntimeException`): Spring rollback mặc định với unchecked, và code gọi không phải khai báo `throws` khắp nơi. Checked exception để cho API thư viện mà người gọi phục hồi được tại chỗ.
-- Không `catch (Exception e)` rồi nuốt. Bọc lại thì giữ `cause`; message không chứa số thẻ, token.
-- `catch` phải để lại trạng thái nhất quán: rollback, hoặc không sửa gì trước khi chắc thành công.
-- **Adapter**: kiểu và exception của SDK chỉ sống trong một package; cả repo không import package vendor ngoài đó (kiểm bằng `grep` hoặc ArchUnit).
-- **Learning test**: vài test gọi thẳng SDK để ghi lại hành vi bạn dựa vào (mã lỗi nào nghĩa là gì). Chạy lại mỗi lần nâng phiên bản.
-::::
+Có lưới rồi mới sửa, mỗi lần một bước nhỏ.
 
-## 4. Làm việc với AI
+```mermaid
+flowchart LR
+  K["Khoá hành vi:<br/>golden master"] --> B["Refactor<br/>một bước nhỏ"]
+  B --> S{"Output<br/>y hệt?"}
+  S -->|có| C["Commit<br/>refactor riêng"]
+  S -->|không| R["Revert<br/>bước đó"]
+```
 
-**Giao cho AI:** liệt kê nhánh và giá trị biên, viết bộ sinh input có seed và characterization test, đề xuất từng bước refactor nhỏ, viết adapter và learning test.
+Lệch thì quay lại bước vừa làm, khỏi dò trong cả đống thay đổi. Hàm có in giờ chạy hay id ngẫu nhiên thì cố định chúng trước, như `ids` ở đoạn code trên, nếu không lần nào so cũng đỏ.
 
-**Tự kiểm trong code AI viết:**
+## Thứ bộ sinh input không nghĩ ra
 
-- [ ] Kỳ vọng trong test lấy từ output của code **cũ**, không do AI tự suy hay tính lại bằng code mới.
-- [ ] Bộ input có seed cố định và có cả case lỗi; in số case theo từng loại kết quả.
-- [ ] Test so cả side effect (dòng đã lưu, event đã gửi), không chỉ giá trị trả về.
-- [ ] Không còn `catch (Exception e)` nuốt lỗi; không import package vendor ngoài adapter.
-- [ ] Mô tả PR liệt kê mọi khác biệt hành vi; thay đổi hành vi nằm ở commit riêng.
+Golden master chỉ canh được những input nó có. Bạn đổi `double` sang `BigDecimal`, 20.000 ca vẫn xanh vì không đơn nào có giá `NaN`. Lên thật mới biết `Double.parseDouble("NaN")` chạy êm còn `new BigDecimal("NaN")` ném lỗi. Mỗi lần đổi kiểu dữ liệu hoặc đổi thư viện đọc số, mình viết thêm vài ca riêng cho những giá trị ở rìa. Chỉ đổi tên hay tách hàm bằng IDE thì khỏi.
 
-## 5. Bài tập
+Rồi sẽ gặp một `catch (Exception e)` lặng lẽ bỏ qua dòng hàng hỏng và tính tiếp. Nó trông như bug, và nhiều khả năng đúng là bug. Nhưng sửa luôn trong PR này thì PR không còn là refactor nữa. Giữ nguyên, ghi lại, rồi sửa ở commit sau: ném một exception nghiệp vụ kế thừa `RuntimeException`, kèm `cause`, để Spring rollback cả đơn. Nếu commit đó gây chuyện, bạn revert được đúng nó mà không mất phần dọn dẹp.
+
+## SDK của người khác thì nhốt vào một package
+
+Code bạn không viết cũng đổi hành vi, mà không gửi PR cho bạn xem. Nâng SDK gửi SMS lên một phiên bản, một mã lỗi có thể mang nghĩa khác.
+
+Vì vậy kiểu dữ liệu, mã lỗi và exception của SDK chỉ nên sống trong một adapter. Phần còn lại của code gọi interface của mình, ví dụ `SmsSender`. Muốn chắc thì thêm một luật ArchUnit, hay chỉ một lệnh `grep` trong CI, chặn việc import package của hãng ở nơi khác. Thư viện chuẩn như `java.time` thì không cần bọc.
+
+Đặt cạnh adapter vài test gọi thẳng SDK, ghi lại điều bạn đang dựa vào: mã nào là lỗi tạm thời, mã nào thử lại cũng vô ích. Người ta gọi đó là learning test. Chúng chẳng kiểm code của bạn, nhưng mỗi lần nâng phiên bản chạy lại là biết hãng đã đổi gì. Bài tập 2 là chuyện xảy ra khi thiếu chúng.
+
+## Bài tập
 
 ### Bài 1: Duyệt golden master do AI viết
 
-AI mô tả PR: "Golden master 20.000 case, xanh, refactor an toàn". Tìm chỗ test không bảo vệ, nêu cách chứng minh, sửa.
+AI mô tả PR: "Golden master 20.000 case, xanh, refactor an toàn". Test này không canh được chỗ nào? Chứng minh, rồi sửa.
 
 ```java
 @Test
@@ -179,32 +153,24 @@ void goldenMaster() {
 ```
 
 ::::deep[Lời giải Bài 1]
-Test chỉ so 8.495 case thành công; 11.505 case lỗi (57%) không được bảo vệ. Nó chỉ bảo vệ một chiều: code mới từ chối nhầm đơn hợp lệ thì đỏ, nhưng **nhận** nhầm đơn lẽ ra bị từ chối thì vẫn xanh.
+Nó chỉ so 8.495 ca thành công, còn 11.505 ca lỗi (hơn 57%) thì bỏ qua. Vì vậy nó chỉ canh một chiều: code mới từ chối nhầm đơn hợp lệ thì đỏ, còn nhận nhầm đơn đáng lẽ bị từ chối thì vẫn xanh.
 
-Chứng minh bằng mutant: cho parser mới coi phương thức thanh toán lạ là `COD`. Code cũ trả `ERROR:...`, dòng `if` bỏ qua, test xanh, trong khi 2.179 đơn sai giờ được đặt.
+Muốn chứng minh, cố tình cài một lỗi: cho parser mới coi phương thức thanh toán lạ là `COD`. Code cũ trả `ERROR:...`, dòng `if` bỏ qua ca đó, test vẫn xanh trong khi 2.179 đơn sai giờ đặt được.
 
-Sửa: so mọi phần tử, so thêm dữ liệu đã lưu, in số case theo loại kết quả. "Case lỗi không ảnh hưởng doanh thu" sai: nhận đơn vượt COD hay giá `NaN` chính là mất tiền.
+Sửa: so mọi phần tử, so cả dữ liệu đã lưu, in số ca theo từng loại kết quả. Câu "case lỗi không ảnh hưởng doanh thu" cũng sai, vì nhận một đơn vượt hạn mức COD hay có giá `NaN` chính là mất tiền.
 ::::
 
 ### Bài 2: Đọc sự cố sau khi nâng SDK
 
-Nâng SDK SMS, tỉ lệ OTP gửi được tụt từ 99,2% xuống 71%, không có alert 5xx nào. Log lặp lại `SmsResult.Rejected: rate limited (code 4290)`. Adapter coi `vendorCode / 1000 == 4` là `Rejected` (lỗi phía mình, không retry). Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Nâng SDK SMS xong, tỉ lệ OTP gửi được tụt từ 99,2% xuống 71%, không có alert 5xx nào. Log lặp lại `SmsResult.Rejected: rate limited (code 4290)`. Adapter đang coi `vendorCode / 1000 == 4` là `Rejected`, tức lỗi phía mình, không thử lại. Chuyện gì đang xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** bản mới dùng `4290` cho rate limit, một lỗi tạm thời. Adapter xếp mọi `4xxx` vào "retry vô ích", trả `Rejected`. `Rejected` là kết quả bình thường, không phải exception, nên không alert nào bắn.
-- **15 phút:** rollback về bản SDK cũ, hoặc hotfix: `4290` ném `SmsUnavailableException` để tầng trên retry có backoff. Thêm alert theo tỉ lệ `Rejected`.
-- **Sửa gốc:** thay quy tắc `/ 1000` bằng bảng mã lỗi tường minh, mã lạ mặc định là lỗi tạm thời và có log cảnh báo. Viết learning test cho ngữ nghĩa mã lỗi, chạy lại mỗi lần nâng SDK.
+Bản mới dùng `4290` cho rate limit, một lỗi tạm thời. Adapter xếp mọi mã `4xxx` vào loại thử lại vô ích nên trả `Rejected`. Đó là một kết quả bình thường, không ném exception, nên không alert nào kêu.
+
+Trong 15 phút đầu, quay về bản SDK cũ. Hoặc sửa nóng: gặp `4290` thì ném `SmsUnavailableException` để tầng trên thử lại, mỗi lần chờ lâu hơn. Đặt thêm alert theo tỉ lệ `Rejected`.
+
+Sửa gốc là bỏ phép chia `/ 1000`, thay bằng một bảng mã lỗi viết rõ từng mã, mã lạ thì coi là lỗi tạm thời và ghi log cảnh báo. Viết learning test cho ý nghĩa của các mã, chạy lại mỗi lần nâng SDK.
 ::::
-
-## Tóm tắt
-
-- Refactor giữ hành vi quan sát được, kể cả nhánh lỗi và cách làm tròn.
-- Khoá hành vi bằng golden master trước; kỳ vọng lấy từ code cũ.
-- So cả side effect; đổi kiểu cần probe riêng.
-- Kiểu và mã lỗi của SDK chỉ sống trong adapter, có learning test.
-- Thay đổi hành vi nằm ở commit riêng và được ghi trong PR.
-
-Đọc thêm: [Code dễ đọc cho người và AI](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 ## Từ vựng tiếng Anh
 

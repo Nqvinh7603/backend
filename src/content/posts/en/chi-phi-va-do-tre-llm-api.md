@@ -1,6 +1,6 @@
 ---
 title: "LLM API cost and latency: tokens, prompt caching, batching and model choice"
-description: "LLM bills and p99 latency grow with tokens, not with request counts. How to estimate cost per task, keep the prefix stable so prompt caching hits, batch work that isn't urgent, pick a smaller model only with quality measured, and set per-user token budgets."
+description: "A chatbot sends 30 pages of policy with every question, and reading them costs $2,000 a day. We go step by step through prompt caching, shorter answers, batching and only then a smaller model, with the money worked out each time."
 date: 2026-11-27
 area: system-design
 level: senior
@@ -14,21 +14,7 @@ coverIcon: "lucide:coins"
 > **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · **2. LLM API cost and latency** · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  S["Fixed part: system prompt, tools, documents"] --> M["Model"]
-  Q["Changing part: the question"] --> M
-  M --> O["Output tokens: most expensive, slowest"]
-  S -. "prompt cache" .-> M
-```
-
-- Money and time are billed per token: input tokens × input price + output tokens × output price; output tokens cost far more and are slower.
-- Measure cost per completed task, not per request; retries and tool loops all add up.
-- The prompt cache only hits when the start of the prompt is byte-identical: fixed parts first, changing parts last.
-- Non-urgent work goes through the Batch API: about half the price, results within 24 hours.
-- Smaller models are up to dozens of times cheaper; switch only when your quality checks say it still passes.
-
-**Read on if:** your LLM bill grows faster than traffic, or your AI feature's p99 is over a few seconds.
+LLM API cost and latency follow tokens, so two chatbots with the same number of questions can differ by a factor of ten or more. If your prompt is long and repeated, turn on caching first: it saves the most and leaves the answers unchanged. If you want speed, make the model write less. Move to a cheaper model last, once you can measure quality.
 :::
 
 ::::sheet
@@ -49,27 +35,47 @@ flowchart LR
 - Fastest way to cut p99? → Fewer output tokens, and streaming.
 ::::
 
-## 1. The problem
+A shop's support chatbot sends 30 pages of policy with every question, about 20,000 tokens. It gets 50,000 questions a day, which makes 1 billion input tokens. At December 2026 prices, Claude Sonnet 5.6 costs $2 per million input tokens and $10 per million output tokens, so the reading alone costs $2,000 a day. Answers average 400 tokens, which adds another $200. And users still complain that it is slow: p99 is 9 seconds.
 
-A support chatbot sends 30 pages of policy (about 20,000 tokens) with every question. 50,000 questions a day is 1 billion input tokens; at an assumed 3 USD per million tokens, input alone costs 3,000 USD a day. p99 is 9 seconds.
+Splitting the bill into those two lines already tells you where to start. More than nine tenths of the money pays for the model to read the same 30 pages it read for the previous question.
 
-## 2. Key idea
+## The same thirty pages, again and again
 
-Providers charge and spend time per **token**, so cost follows prompt and answer length, not request count. Output tokens usually cost 4–8× input tokens and are generated one by one, so they dominate latency.
+A provider can keep the work it has already done on the start of a prompt. This is prompt caching. When a later request opens in exactly the same way, that part is billed at the cache-read price, $0.10 per million tokens for Sonnet 5.6. The billion tokens above drop to about $100 a day, and the first word arrives sooner too.
 
-### 2.1 Which lever first?
+In return, writing to the cache costs 25% more than normal input, and an entry lives only 5 minutes from its last use. A chatbot with a steady stream of customers pays almost only for reads. An internal feature with a few questions an hour keeps writing entries that nobody reads, so caching makes it more expensive.
 
-Cheapest first: cache, batch, fewer tokens, and only last a different model. Retries and tool loops resend the whole context, so they count against the budget too.
+"Exactly the same" means byte for byte, counted from the start of the prompt. So the order in which you assemble the prompt decides whether the cache hits:
 
-| Lever | Use when | Don't use when |
-| --- | --- | --- |
-| **Prompt cache** | the start of the prompt is long and repeated | the prompt is under the provider's minimum (often ~1,024 tokens) |
-| **Batch API** | nightly jobs, bulk classification | a user is waiting |
-| Smaller model, routing by difficulty | classification, extraction | there's no quality check to compare |
-| Output token cap | answers for humans, schema-bound JSON | you need long text in full |
-| Fewer input tokens (fewer RAG chunks, summarized history) | context grows over time | the dropped part holds needed information |
+```mermaid
+flowchart LR
+  S["Fixed part: system prompt, tools, documents"] --> M["Model"]
+  Q["Changing part: the question"] --> M
+  M --> O["Output tokens: most expensive, slowest"]
+  S -. "prompt cache" .-> M
+```
 
-## 3. In Java
+Put a timestamp, a request id or the customer's name at the top and everything after it has to be computed again. The tool list matters as well: Claude places tools before the system prompt, so an app that restarts and registers its tools in a different order loses the cache.
+
+With Claude, caching is not on by default. In Spring AI, set `spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_ONLY`, because the default is `NONE`. A prompt below the minimum length (512 tokens on current Claude models) is skipped without any error. After turning it on, check that `getCacheReadInputTokens()` in `usage` is above 0 instead of trusting the configuration.
+
+## The nine seconds are in the answer
+
+The model reads a prompt fairly quickly, but output tokens are generated one after another. An answer twice as long takes nearly twice as long, and each output token costs five times as much as an input token. To bring p99 down, ask for brevity in the prompt itself ("at most 5 sentences"), or ask for JSON with a schema.
+
+Many people set `max_tokens` and think they are done. It is only a brake: when the limit is hit the sentence is cut off, because the model never knew it should be brief. Recent Claude models also think before answering, and that is billed as output too, so lower `effort` for easy jobs.
+
+For chat, stream the words to the user. The total time is the same, but they can start reading early, so the wait bothers them less.
+
+## Night jobs, and changing the model
+
+Nobody is sitting there waiting for you to classify 200,000 old tickets or write an end-of-day summary. Send those through the Batch API at half the price, with results within 24 hours.
+
+Changing the model is the most tempting step on paper. Claude Haiku 5.5 costs one twentieth of Sonnet 5.6, as long as the prompt stays within 100,000 tokens, and it is usually good enough for classification and extraction. I would still leave it until last, because the earlier steps barely touch the quality of the answers and this one can. Have a [set of questions to score against](https://steelreed.com/en/posts/danh-gia-output-llm/) before you switch.
+
+## Knowing who spent what
+
+One person running a script against the chatbot all night is enough to ruin every number above. So you need a limit per user, and token counts recorded after each call:
 
 ```java
 String answer(String userId, String question) {
@@ -93,62 +99,36 @@ String answer(String userId, String question) {
 }
 ```
 
-Other languages: the Python, Node.js and Go SDKs all return `usage` with every response; field names differ per provider.
+The limit is checked before the call and updated after it, so a few concurrent requests can go slightly over. For a daily limit that is acceptable. One more thing: with Claude, `getPromptTokens()` already includes tokens read from the cache. To turn tokens into money correctly, count the cached part separately, because the two prices are twenty times apart.
 
-::::deep[How prompt caching works]
-- The provider stores the computed state of the prompt's **beginning**. A later request with the same, byte-identical prefix pays much less for that part and gets its first token sooner.
-- What breaks the prefix: the current time, a request id or the user's name at the top; tools in a changing order; JSON built from unsorted maps.
-- Some providers cache automatically, others need cache breakpoints; writing the cache can cost more than reading it. Caches live a few minutes, so sparse traffic hits less.
-- Verify with the cache-read token count in `usage`, and chart that ratio on a dashboard.
-::::
+## Exercises
 
-## 4. Working with AI
+### Exercise 1: Caching is on but never hits
 
-**Hand to AI:** a script estimating cost from real `usage` logs, grouping tokens by feature and model; a test asserting the prompt prefix doesn't change between two requests.
-
-**Check yourself in AI-written code:**
-
-- [ ] The fixed part of the prompt comes first, with no time or request id in it; tools have a fixed order.
-- [ ] Each feature has an output token cap.
-- [ ] Every call records input, output and cache-read tokens by model and feature.
-- [ ] There's a per-user or per-tenant token quota, checked before calling.
-
-## 5. Exercises
-
-### Exercise 1: Review "prompt caching enabled"
-
-The AI says "prompt caching is on, cost will drop 90%". A day later, cache-read tokens are still 0. Find the bug and fix it.
+An AI-written PR says "prompt caching enabled, costs will drop 90%". A day later, cache-read tokens are still 0. Find the bug and fix it.
 
 ```java
 String system = "Today is " + LocalDateTime.now() + ".\n" + POLICY_DOC;
 chat.prompt().system(system).user(question).call().content();
 ```
 
-::::deep[Solution 1]
-`LocalDateTime.now()` sits at the top of the system prompt, so the prefix changes every second and the cache never hits; each request may even pay the cache-write price.
+::::deep[Solution for Exercise 1]
+`LocalDateTime.now()` sits at the top of the system prompt and gives a different string on every call, so the cache can never hit. Worse, each request may also pay the cache-write price.
 
-Fix: put `POLICY_DOC` first and the date last (or in the user message), with the date only, not the time. Test: send two requests back to back and assert cache-read tokens are above 0; alert when that ratio drops.
+Put `POLICY_DOC` first and the date at the end or in the user message, and use only the date, without the time. To prove the fix, send two requests in a row and check that the second one reads more than 0 tokens from the cache. In production, add an alert for when the cache-read rate drops.
 ::::
 
-### Exercise 2: Read a bill that tripled
+### Exercise 2: The bill tripled
 
-Requests per day are flat, but this week's bill is 3× last week's. Dashboard: input tokens per request went from 6,000 to 19,000, the cache-read ratio from 70% to 2%, starting with Tuesday's deploy. Diagnose it, say what to do in 15 minutes, fix the root cause.
+The number of requests hasn't changed, but this week's bill is 3 times last week's. The dashboard shows input tokens per request going from 6,000 to 19,000 and the cache-read rate from 70% to 2%, starting with Tuesday's deploy. What happened, what do you do in the first 15 minutes, and what is the real fix?
 
-::::deep[Solution 2]
-- Tuesday's release both lengthened the prompt (full history or more RAG chunks) and changed the prefix (the user's name inserted at the top, or tool order changing on every startup).
-- 15 minutes: diff the prompt against the previous release; roll back or switch it off with a feature flag.
-- Root fix: per-user parts go after the fixed part, sort tools by name, cap or summarize history. Alert when the cache-read ratio drops or average input tokens rise more than 30%.
+::::deep[Solution for Exercise 2]
+Tuesday's release did two things at once. The prompt got longer, perhaps because it now sends the full conversation history or more document chunks. The start of the prompt also keeps changing, perhaps because the user's name was inserted at the top or the tool order differs after each restart.
+
+In the first 15 minutes, compare real prompts from the two versions, then roll back or switch the feature flag off.
+
+The real fix: put per-user content after the fixed part, sort tools by name, and trim or summarise long histories. Add alerts for a falling cache-read rate and for average input tokens rising by more than 30%, so that next time you know the same day.
 ::::
-
-## Summary
-
-- Cost per task = input tokens × input price + output tokens × output price, including retries and tool loops.
-- Output tokens dominate latency.
-- The prompt cache needs a byte-identical prefix: fixed first, changing last.
-- Non-urgent work goes through the Batch API; move to a smaller model only with quality checks.
-- Per-user token quotas, token metrics per model.
-
-Further reading: [Evaluating LLM output](/en/posts/danh-gia-output-llm).
 
 ## Useful phrases for interviews
 

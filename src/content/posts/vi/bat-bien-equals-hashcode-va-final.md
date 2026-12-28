@@ -1,6 +1,6 @@
 ---
 title: "Object bất biến, equals/hashCode và final: vì sao HashMap làm mất object"
-description: "Vì sao HashMap trả null cho key vừa put và HashSet giữ hai bản giống hệt: hash table tìm theo hash rồi mới so equals. Value object immutable và record, hợp đồng equals/hashCode, final khoá gì, hằng static final bị inline, và cách duyệt equals/hashCode do AI viết."
+description: "Người dùng đổi email, cache session trả null và một tuần sau heap đầy. Đi từ lỗi đó để hiểu HashMap tìm key thế nào, vì sao equals phải đi cùng hashCode, khi nào nên làm object bất biến, và final khoá được cái gì."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · **2. Bất biến, equals/hashCode, final** · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  P["put(key)"] --> B1["hash cũ: bucket 3"]
-  S["sửa field của key"] --> B2["hash mới: bucket 7"]
-  G["get(key)"] --> B2
-  B2 --> N["null, dù size() = 1"]
-```
-
-- Hash table tìm theo `hashCode` trước, so `equals` sau; hai method lệch nhau là mất object.
-- Hai object `equals` nhau phải cùng `hashCode`; quên `hashCode` thì `HashSet.contains` trả `false`.
-- Key bị sửa sau khi `put` nằm sai bucket mãi: `get` trả `null`, entry thành rác không ai xoá.
-- Value object (`Money`, `Email`) nên immutable; `record` sinh sẵn `equals`/`hashCode` nhưng chỉ immutable **nông**.
-- `final` khoá tham chiếu, không khoá object; hằng `static final` nguyên thuỷ hoặc `String` bị chép vào class dùng nó.
-
-**Đọc tiếp nếu:** bạn dùng object tự viết làm key `HashMap` hay phần tử `HashSet`, hoặc sắp duyệt `equals`/`hashCode` do AI hay Lombok sinh.
+HashMap nhìn `hashCode` để chọn ngăn rồi mới so `equals`, nên key bị sửa sau khi `put` coi như thất lạc. Object đại diện cho một giá trị, như tiền hay email, thì làm bất biến, và `record` lo được gần hết phần đó. Entity có vòng đời thì so theo một mã không đổi. Chữ `final` chỉ cấm gán lại biến, object bên trong vẫn sửa được.
 :::
 
 ::::sheet
@@ -124,34 +110,42 @@ Bỏ `final` ở `amount`, thêm `setAmount`, rồi sửa một `Money` đang l�
 - Vì sao `Account` không nên làm key của `HashMap`?
 ::::
 
-## 1. Vấn đề
+Hệ thống của bạn giữ phiên đăng nhập trong một `Map<UserKey, Session>`. `UserKey` gồm `userId` và `email`, cả hai đều có setter. Một người đổi email, và request kế tiếp bị coi như chưa đăng nhập. Dựng lại trên máy chỉ cần mấy dòng:
 
-Cache session đăng nhập là `Map<UserKey, Session>`, `UserKey` gồm `userId` và `email` có setter. Người dùng đổi email thì `get` trả `null`, hệ thống tạo session mới. Sau một tuần map giữ 380.000 session mồ côi, heap đầy, không có exception nào.
+```java
+var sessions = new HashMap<UserKey, Session>();
+var key = new UserKey(42, "an@old.dev");
+sessions.put(key, session);
 
-## 2. Ý chính
+key.setEmail("an@new.dev");
+sessions.get(key);                              // null, dù vẫn là object vừa put
+sessions.get(new UserKey(42, "an@old.dev"));    // null, email cũ cũng không ra
+sessions.size();                                // 1
+```
 
-Hash table không so từng phần tử. Nó tính **hash** để chọn ngăn (bucket), rồi chỉ so `equals` trong ngăn đó. Hash và `equals` lệch nhau là tìm sai ngăn.
+Gọi `remove(key)` cũng không xoá được. Hệ thống không thấy session nên tạo cái mới, cái cũ nằm lại. Sau một tuần, map giữ 380.000 session không ai chạm tới được nữa và heap đầy. Suốt tuần đó log không có một exception nào.
 
-| Lỗi | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Override `equals`, quên `hashCode` | set có hai bản "giống hệt" | hai object bằng nhau rơi vào hai bucket |
-| Sửa key sau khi `put` | `get` trả `null` dù `size()` là 1 | entry nằm ở bucket của hash cũ |
-| `BigDecimal.equals` | `100.00` và `100.0` là hai phần tử | so cả scale |
+## Map chọn ngăn trước, so sau
 
-### 2.1 So theo giá trị hay theo định danh?
+`HashMap` không đi so từng key. Nó gọi `hashCode()`, dùng con số đó chọn ra một ngăn (bucket), rồi chỉ so `equals` với những key nằm trong ngăn ấy. Nhờ vậy map có một triệu phần tử vẫn tìm nhanh.
 
-- **Value object** (`Money`, `Email`, `DateRange`): cùng giá trị là một. Làm immutable, `equals`/`hashCode` theo mọi field.
-- **Entity** (`Account`, `Order`): có id, trạng thái đổi theo thời gian. Không so theo field hay đổi.
+Lúc `put`, key mang email cũ và vào ngăn 3, chẳng hạn. Đổi email thì hash đổi theo, lần `get` sau lại nhìn vào ngăn 7.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Value object immutable (`record`) | tiền, email, key của map hay cache | object có vòng đời, đổi trạng thái |
-| `equals` theo id hoặc business key | entity phải nằm trong `Set` | id chỉ có sau khi lưu mà chưa xử lý `null` |
-| `equals` mặc định (identity) | service, connection | object đi qua API, cache, test |
+```mermaid
+flowchart LR
+  P["put(key)"] --> B1["hash cũ: bucket 3"]
+  S["sửa field của key"] --> B2["hash mới: bucket 7"]
+  G["get(key)"] --> B2
+  B2 --> N["null, dù size() = 1"]
+```
 
-Immutable còn cho thêm: dùng chung giữa các thread không cần khoá.
+Tìm bằng email cũ thì tới đúng ngăn 3, nhưng key nằm trong đó giờ đã mang email mới nên `equals` trả `false`. Cả hai đường đều cụt.
 
-## 3. Trong Java
+Hiểu chỗ này rồi thì luật hay bị hỏi khi phỏng vấn tự nhiên có lý: hai object `equals` nhau phải cùng `hashCode`. Viết `equals` mà quên `hashCode` thì hai bản giống hệt nhau thường rơi vào hai ngăn, `HashSet` giữ cả hai và `contains` trả `false`. Chiều ngược lại không bắt buộc. Hai object khác nhau trùng hash là chuyện thường, map chỉ phải so thêm một lần.
+
+## Giá trị thì đừng cho sửa
+
+Muốn key không lạc thì đừng để ai sửa được nó. Tiền, email, khoảng ngày vốn đã như vậy: 100.000 đồng là 100.000 đồng, cần số khác thì tạo object khác. Loại object này gọi là value object. Từ Java 16 mình viết chúng bằng `record`, `equals` và `hashCode` được sinh sẵn theo mọi field.
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -172,33 +166,29 @@ final List<String> xs = new ArrayList<>();
 xs.add("a");                                             // được: final chỉ cấm gán lại
 ```
 
-Ngôn ngữ khác: Kotlin `data class`, C# `record`, Python `@dataclass(frozen=True)`. Python đặt `__hash__ = None` khi bạn viết `__eq__` mà thiếu `__hash__`.
+Có hai chỗ `record` không lo giúp. `BigDecimal` coi `100.0` và `100.00` là khác nhau, vì nó so cả số chữ số sau dấu phẩy (scale). `Money` đưa mọi số về hai chữ số ngay trong constructor, và nếu ai truyền `1.005` thì ném lỗi, còn hơn lặng lẽ làm tròn tiền của khách.
 
-::::deep[Hằng `static final` bị chép sang class khác]
-`public static final int MAX_RETRY = 3` là **compile-time constant**: compiler chép số `3` thẳng vào bytecode của class dùng nó. Thư viện đổi thành `5` mà service không build lại thì service vẫn dùng `3`.
+Chỗ thứ hai là `List`. Record chỉ giữ tham chiếu tới danh sách được đưa vào, người gọi thêm một phần tử là record đổi theo. `List.copyOf` chép ra một bản không sửa được. Dòng cuối của đoạn code cũng là chuyện này: `final` cấm trỏ `xs` sang danh sách khác, còn danh sách thì vẫn `add` thoải mái.
 
-- Kiểm: `javap -c -constants` trên class gọi; thấy hằng `3`, không có `getstatic`.
-- Giá trị có thể đổi giữa hai bản thư viện thì đừng để là hằng public: dùng `static int maxRetry()` hoặc config.
-- Chỉ áp cho kiểu primitive và `String` khởi tạo bằng hằng. `static final List` không bị chép.
-::::
+Quay lại cache session, đổi `UserKey` thành `record` vẫn chưa đủ. Người dùng đổi email thì key mới khác key cũ, session cũ vẫn mồ côi. Mình sẽ bỏ `email` ra và chỉ dùng `userId`. Thứ người dùng đổi được thì đừng để trong key.
 
-## 4. Làm việc với AI
+## Đơn hàng thì so theo mã
 
-**Giao cho AI:** chuyển class giá trị sang `record`, sinh test hợp đồng `equals`/`hashCode`, tìm mọi chỗ object tự viết làm key `HashMap` hay phần tử `HashSet`.
+`Order` hôm nay `NEW`, mai `PAID`, vẫn là đơn đó. So theo mọi field thì đổi trạng thái là đơn lạc trong `Set`, y như session lúc nãy. Lombok `@Data` sinh đúng kiểu so đó, nên đừng gắn nó lên entity JPA.
 
-**Tự kiểm trong code AI viết:**
+Đơn có mã sinh ra trước khi lưu, như mã đơn hay UUID tạo trong constructor, thì so theo mã ấy là gọn nhất. Chỉ có id do database cấp thì phải tính cả lúc id còn `null`, [bài về entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/) và Bài 2 bên dưới nói tiếp. Service hay connection thì cứ để `equals` mặc định, không ai cần so chúng theo nội dung.
 
-- [ ] Mọi field trong `equals` cũng có trong `hashCode`, và ngược lại.
-- [ ] Field tham gia `equals` là `final`, không có setter.
-- [ ] `BigDecimal` được normalize scale; không trộn `compareTo` trong `equals` với `hashCode` theo `BigDecimal`.
-- [ ] Entity JPA không mang Lombok `@Data` hay `@EqualsAndHashCode` trên mọi field.
-- [ ] Collection trong record được `List.copyOf`; `toString` không in mật khẩu, token.
+## Số 3 nằm lại trong class cũ
 
-## 5. Bài tập
+`final` còn một chỗ hay làm người ta ngạc nhiên. Thư viện chung của công ty có `public static final int MAX_RETRY = 3`. Bạn sửa thành 5, phát hành bản mới, service thay jar mà không build lại, và nó vẫn thử đúng 3 lần.
+
+Lý do là lúc biên dịch service, compiler đã chép thẳng số 3 vào class của service. Mở class đó bằng `javap -c -constants` sẽ thấy hằng số nằm ngay tại chỗ, không có lệnh nào đọc sang thư viện. Chuyện này chỉ xảy ra với kiểu nguyên thuỷ và `String` gán bằng hằng. Con số nào có thể đổi giữa hai bản thư viện thì đặt sau một method như `static int maxRetry()`, hoặc đưa ra config.
+
+## Bài tập
 
 ### Bài 1: Duyệt `Money` AI viết
 
-AI ghi "so theo giá trị, `100.0` bằng `100.00`". Tìm lỗi, viết test chứng minh, sửa.
+AI đưa class này kèm câu "so theo giá trị, `100.0` bằng `100.00`". Tìm lỗi, viết một test làm nó đỏ, rồi sửa.
 
 ```java
 public final class Money {
@@ -214,36 +204,28 @@ public final class Money {
 ```
 
 ::::deep[Lời giải Bài 1]
-`equals` dùng `compareTo` nên bỏ qua scale, còn `BigDecimal.hashCode` tính cả scale. `100.0` và `100.00` bằng nhau nhưng thường khác hash: vi phạm hợp đồng.
+`compareTo` bỏ qua scale, còn `BigDecimal.hashCode` thì tính cả scale. Vì vậy `100.0` và `100.00` bằng nhau theo `equals` mà hash lại khác.
 
 ```java
 Set<Money> set = new HashSet<>();
 set.add(new Money(new BigDecimal("100.0"), "VND"));
-assertTrue(set.contains(new Money(new BigDecimal("100.00"), "VND")));   // thường false
+assertTrue(set.contains(new Money(new BigDecimal("100.00"), "VND")));   // đỏ: contains trả false
 ```
 
-Sửa: normalize scale trong constructor (như mục 3) rồi dùng `equals`/`hashCode` thường, hoặc chuyển sang `record`. Cách khác: `hashCode` dùng `amount.stripTrailingZeros()`, nhưng normalize một lần ở constructor dễ đọc hơn.
+Sửa bằng cách đưa scale về một mức trong constructor như bản `record` ở trên, rồi dùng `equals` và `hashCode` thường. Tính hash trên `amount.stripTrailingZeros()` cũng đúng, nhưng làm một lần ở constructor thì người đọc sau đỡ phải nghĩ.
 ::::
 
-### Bài 2: Chọn cách viết `equals` cho entity
+### Bài 2: `equals` cho entity
 
-`Customer` giữ `Set<Order>`; `Order` là JPA entity, trạng thái đổi từ `NEW` sang `PAID`. AI đưa hai phương án: **(A)** Lombok `@Data`; **(B)** `equals` theo `id` (id `null` thì chỉ bằng chính nó), `hashCode` trả hằng theo class. Chọn, giải thích, nêu khi nào dùng cách thứ ba.
+`Customer` giữ một `Set<Order>`. `Order` là entity JPA, trạng thái đi từ `NEW` sang `PAID`. AI đưa hai phương án: (A) gắn Lombok `@Data`; (B) `equals` theo `id`, `id` còn `null` thì chỉ bằng chính nó, `hashCode` trả một hằng theo class. Bạn chọn cái nào, và khi nào thì dùng cách thứ ba?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. Với A, đổi `status` là đổi hash: order trong `Set` bị "mất" như mục 1, và `@Data` còn đụng vào quan hệ lazy. B giữ hash cố định suốt vòng đời, kể cả trước khi lưu. Cái giá: mọi order cùng một bucket, `contains` là O(n); chấp nhận được vì set của một khách nhỏ.
+Chọn B. Với A, đổi `status` là đổi hash, đơn trong `Set` bị lạc. `@Data` còn đọc cả các quan hệ lazy khi tính hash.
 
-Cách thứ ba, tốt hơn khi có: **business key immutable** sinh trước khi lưu (mã đơn, UUID tạo ở constructor). Khi đó `equals`/`hashCode` theo key đó.
+B giữ hash cố định từ trước khi lưu tới hết đời object. Đổi lại, mọi đơn nằm chung một ngăn nên `contains` phải so lần lượt. Một khách có vài chục đơn thì không đáng lo.
+
+Cách thứ ba tốt hơn khi có điều kiện: một mã nghiệp vụ không đổi, sinh trước khi lưu, như mã đơn hoặc UUID tạo ở constructor. Khi đó cả `equals` lẫn `hashCode` tính theo mã này.
 ::::
-
-## Tóm tắt
-
-- `HashMap` trả `null` cho key vừa `put` khi hash đổi hoặc lệch với `equals`.
-- Bằng nhau theo `equals` thì phải cùng `hashCode`.
-- Value object immutable; entity so theo id hoặc business key.
-- `record` chỉ immutable nông: `List.copyOf` trong compact constructor.
-- `final` chỉ cấm gán lại; hằng `static final` bị chép sang class dùng nó.
-
-Đọc thêm: [Wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
 
 ## Từ vựng tiếng Anh
 

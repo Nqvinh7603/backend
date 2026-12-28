@@ -1,6 +1,6 @@
 ---
 title: "RabbitMQ: exchange, binding, routing key và khi nào chọn thay Kafka"
-description: "RabbitMQ cơ bản cho backend Java: bốn loại exchange (direct, topic, fanout, headers), binding và routing key, quorum queue, message không route được đi đâu, và khi nào RabbitMQ hợp hơn Kafka."
+description: "Ba nghìn file PDF chặn đường email đặt lại mật khẩu vì mọi việc đi chung một queue. Đi theo một message từ lúc gửi tới lúc vào đúng queue, xem nó lạc mất ở đâu khi gõ sai routing key, và lúc nào nên chọn RabbitMQ thay Kafka."
 date: 2026-12-05
 area: messaging
 level: mid
@@ -13,23 +13,7 @@ tags: [rabbitmq, exchange, routing-key, quorum-queue, message-broker]
 > Cụm bài **RabbitMQ**: **1. Exchange, binding và routing key** · [2. Ack, prefetch, DLX và retry](/posts/rabbitmq-ack-prefetch-dlx-retry)
 
 :::summary
-```mermaid
-flowchart LR
-  P["Producer"] -->|"key order.paid.vn"| X{{"Exchange orders (topic)"}}
-  X -->|"order.paid.*"| Q1["Queue billing"]
-  X -->|"order.#"| Q2["Queue audit"]
-  X -.->|"không khớp"| Q3["Queue shipping"]
-  Q1 --> C1["Consumer"]
-  Q2 --> C2["Consumer"]
-```
-
-- Producer **không gửi vào queue**; nó gửi vào **exchange** kèm một **routing key**.
-- **Binding** là luật "exchange → queue"; exchange so routing key với binding key để chia message.
-- Bốn loại: **direct** (khớp đúng), **topic** (`*` một từ, `#` nhiều từ), **fanout** (gửi tất), **headers**.
-- Message không khớp binding nào bị **bỏ im lặng**, trừ khi bật `mandatory` hoặc alternate exchange.
-- Chọn RabbitMQ cho **task queue, routing, delay, priority**; chọn Kafka khi cần **đọc lại** và nhiều nhóm đọc.
-
-**Đọc tiếp nếu:** bạn cần chia việc cho worker theo loại, hoặc phải giải thích trong phỏng vấn vì sao không "Kafka cho mọi thứ".
+Bên gửi không gửi thẳng vào queue. Nó đưa message cho exchange kèm một routing key, rồi các binding quyết định queue nào nhận được bản sao. Muốn mỗi service nhận đủ thì cho mỗi service một queue riêng, và bật `mandatory` để gõ sai routing key còn có dấu vết.
 :::
 
 ::::sheet
@@ -45,45 +29,36 @@ flowchart LR
 ### Lỗi thường gặp
 - Hai service đọc chung một queue để "cùng nhận": thực ra chia nhau, mỗi message một bên.
 - Không bật `mandatory`, routing key gõ sai, message mất mà không log nào.
-- Dùng classic queue cho dữ liệu tiền: node chết là mất.
+- Dùng classic queue cho dữ liệu tiền: message chỉ nằm trên một node, hỏng ổ đĩa là mất.
 ::::
 
-## 1. Vấn đề
+Shop của bạn đẩy khoảng 20.000 việc nền mỗi giờ vào RabbitMQ: gửi email, xuất hoá đơn PDF, đồng bộ kho. Tất cả nằm chung một queue tên `jobs`. Chiều nay kế toán bấm xuất 3.000 hoá đơn một lượt, và khách bấm "quên mật khẩu" phải đợi 10 phút mới thấy email.
 
-Shop gửi 20.000 việc/giờ: email, PDF hoá đơn, đồng bộ kho. Mọi thứ đi chung một queue, nên 3.000 PDF chậm chặn email reset mật khẩu 10 phút. Muốn tách việc theo loại mà producer không phải biết có bao nhiêu worker.
+Thêm worker thì đỡ được hôm nay. Lần sau kế toán xuất 10.000 hoá đơn là lại như cũ, vì email vẫn phải xếp hàng sau PDF. Cần tách ra, mà đừng bắt code đặt hàng phải biết phía sau có những queue nào.
 
-## 2. Ý chính
+## Exchange là người chia thư
 
-RabbitMQ giống **bưu cục phân loại**: producer gửi thư vào **exchange** kèm **routing key** (địa chỉ). Exchange xem các **binding** (luật phân loại) để bỏ thư vào **queue** phù hợp. Consumer đọc từ queue. Exchange không lưu gì; chỉ queue lưu.
+RabbitMQ đã tính sẵn chuyện này. Bên gửi luôn gửi vào một exchange, kèm một chuỗi gọi là routing key. Exchange giống người chia thư ở bưu cục: đọc địa chỉ rồi bỏ vào đúng ô, bản thân không giữ lá nào. Ô ở đây là queue, và luật "địa chỉ này thì vào ô kia" gọi là binding.
 
-| Loại exchange | Luật khớp | Ví dụ |
-| --- | --- | --- |
-| **direct** | routing key = binding key | `email` → queue email, `pdf` → queue pdf |
-| **topic** | mẫu theo dấu chấm: `*` đúng một từ, `#` không hoặc nhiều từ | `order.*.vn` cho đơn ở Việt Nam |
-| **fanout** | bỏ qua key, gửi mọi queue đã bind | xoá cache trên mọi instance |
-| **headers** | so header (`x-match: all/any`) | ít dùng; topic thường đủ |
+Với đống việc ở trên, một exchange kiểu direct là đủ. Kiểu này so khớp đúng từng chữ: key `email` vào queue email, key `pdf` vào queue PDF. Mỗi queue có worker riêng, kế toán xuất bao nhiêu hoá đơn cũng không chạm tới email. Mai này thêm việc gửi SMS thì thêm một queue và một binding.
 
-Hai mô hình dựng từ cùng khối này:
+Có lẽ bạn từng gọi `convertAndSend("jobs", payload)` và thấy message vào thẳng queue `jobs`. Đó là nhờ default exchange, nó tự hiểu routing key là tên queue.
 
-- **Work queue**: nhiều consumer đọc **một** queue, mỗi message đi đúng một consumer. Dùng để chia tải.
-- **Pub/sub**: mỗi service một queue riêng, cùng bind vào exchange. Mỗi service nhận đủ.
+## Đọc order.paid.vn từng chữ một
 
-### 2.1 Message có bền không?
+Khi event có nhiều chiều, ví dụ loại sự kiện và quốc gia, người ta ghép chúng thành routing key ngăn bằng dấu chấm rồi dùng exchange kiểu topic. Billing chỉ cần đơn đã trả tiền, audit thì cần mọi thứ về đơn hàng:
 
-Cần đủ ba thứ: **quorum queue** (sao chép qua 3 node bằng Raft; RabbitMQ 4.0 đã bỏ mirrored classic queue), message **persistent**, và **publisher confirm** (broker báo đã ghi). Thiếu một là có đường mất.
+```mermaid
+flowchart LR
+  P["Producer"] -->|"key order.paid.vn"| X{{"Exchange orders (topic)"}}
+  X -->|"order.paid.*"| Q1["Queue billing"]
+  X -->|"order.#"| Q2["Queue audit"]
+  X -.->|"không khớp"| Q3["Queue shipping"]
+  Q1 --> C1["Consumer"]
+  Q2 --> C2["Consumer"]
+```
 
-### 2.2 Khi nào RabbitMQ, khi nào Kafka?
-
-| | Dùng RabbitMQ khi | Dùng Kafka khi |
-| --- | --- | --- |
-| Mô hình | việc cần làm một lần, xong là xoá | sự kiện cần giữ, nhiều nhóm đọc lại |
-| Routing | theo loại, vùng, tenant, mẫu key | theo topic, key → partition |
-| Tính năng | delay, priority, TTL, request/reply | replay theo offset, giữ dữ liệu nhiều ngày, nhiều tuần |
-| Quy mô | vài chục nghìn msg/s | hàng trăm nghìn msg/s trở lên |
-
-## 3. Trong Java
-
-Spring AMQP khai báo exchange, queue, binding dạng bean; app khởi động là tạo trên broker.
+Trong binding, `*` thay cho đúng một chữ, `#` thay cho bao nhiêu chữ cũng được, kể cả không có chữ nào. Vì vậy `order.paid.*` bắt được `order.paid.vn` nhưng bỏ qua `order.paid`, còn `order.#` bắt cả hai. Lỗi routing hay nằm ở chỗ đếm chữ này: hôm trước key có hai chữ, hôm nay ai đó thêm mã quốc gia vào, và một queue lặng lẽ ngừng nhận.
 
 ```java
 @Bean TopicExchange orders() { return new TopicExchange("orders"); }
@@ -99,41 +74,35 @@ rabbit.convertAndSend("orders", "order.paid.vn", event);   // → billing
 rabbit.convertAndSend("orders", "order.created.vn", event); // → không vào billing
 ```
 
-Ngôn ngữ khác: Go `amqp091-go`; Node.js `amqplib`; cùng mô hình exchange/queue/binding.
+Còn hai kiểu nữa. Fanout bỏ qua routing key và gửi cho mọi queue đã nối vào, hợp với việc báo tất cả instance xoá cache. Headers thì so theo header, hiếm khi cần tới.
 
-## 4. Làm việc với AI
+## Hai service đọc chung một queue
 
-**Giao cho AI:** sinh khai báo exchange/queue/binding và test Testcontainers gửi từng routing key.
+Billing chạy ổn, rồi team kho cũng muốn biết đơn đã trả tiền. Họ cho service của mình đọc luôn queue `billing`. Chạy thử vài đơn thì thấy có nhận. Lên production, một nửa số đơn không trừ kho, nửa kia không xuất hoá đơn.
 
-**Tự kiểm trong code AI viết:**
+Nhiều consumer trên một queue thì chia nhau việc, mỗi message chỉ tới một người. Bốn worker PDF cùng đọc queue `pdf` là dùng đúng tính chất này. Hai service khác nhau đều cần đủ event thì mỗi bên phải có queue riêng, cùng bind vào exchange `orders`. Bên gửi không phải sửa gì.
 
-- [ ] Mỗi service nhận đủ event có queue riêng, không dùng chung queue.
-- [ ] Binding key topic đúng số từ: `*` hay `#`.
-- [ ] Queue dữ liệu quan trọng là quorum, không phải classic.
-- [ ] Có `mandatory` + `publisher-returns: true` + returns callback, hoặc alternate exchange.
-- [ ] Bật publisher confirm (`publisher-confirm-type: correlated`).
+## Message mất mà không ai báo
 
-## 5. Bài tập
+Gõ nhầm `order.piad.vn`, message tới exchange, không khớp binding nào, và bị bỏ. Không có exception, không có log. Hai dòng `mandatory` và `ReturnsCallback` trong đoạn code trên là để bắt chuyện đó: message không có chỗ đi được trả lại cho bên gửi. Nhớ bật cả `spring.rabbitmq.publisher-returns`, thiếu nó thì callback nằm yên.
+
+Còn message đã vào đúng queue mà broker sập thì sao? Muốn nó còn đó thì queue phải là quorum queue, được chép sang nhiều node, thường là ba. Message phải là persistent, Spring AMQP mặc định đã vậy. Và bên gửi phải chờ broker báo đã ghi xong, gọi là publisher confirm, bật bằng `publisher-confirm-type: correlated`. Bỏ cái cuối thì app của bạn vẫn tưởng đã gửi, trong khi mạng đứt giữa đường.
+
+## Lúc nào thì sang Kafka
+
+Mọi thứ ở trên xoay quanh việc chia hướng và làm xong thì xoá. Việc cần hẹn giờ, cần ưu tiên, cần thử lại riêng từng cái cũng hợp với RabbitMQ, và vài chục nghìn message mỗi giây nó vẫn gánh được. Khi có service cần đọc lại event của tuần trước thì hãy nghĩ tới Kafka. Bài [chọn Kafka hay RabbitMQ](https://steelreed.com/posts/kafka-vs-rabbitmq-khi-nao-chon/) đi qua từng tình huống.
+
+## Bài tập
 
 ### Bài 1: Duyệt routing AI viết
 
-AI viết: "Exchange `notify` kiểu topic, queue `sms` bind `user.*`, queue `email` bind `user.*`. Gửi `user.signup.vip` sẽ tới cả hai queue." Đúng không? Sửa thế nào để `sms` chỉ nhận khách VIP còn `email` nhận mọi sự kiện user?
+AI viết: "Exchange `notify` kiểu topic, queue `sms` bind `user.*`, queue `email` bind `user.*`. Gửi `user.signup.vip` sẽ tới cả hai queue." Có đúng không? Sửa sao cho `sms` chỉ nhận khách VIP, còn `email` nhận mọi sự kiện của user?
 
 ::::deep[Lời giải Bài 1]
-Sai: `*` khớp đúng một từ, nên `user.*` không khớp `user.signup.vip` (ba từ). Message không khớp binding nào và bị bỏ im lặng.
+Không đúng. `user.*` chỉ khớp key có hai chữ, `user.signup.vip` có ba. Message không vào queue nào và bị bỏ mà không báo.
 
-Sửa: `email` bind `user.#` (mọi sự kiện user), `sms` bind `user.*.vip`. Thêm `mandatory=true` để lần sau gõ sai key thì có log. Test: gửi `user.signup`, `user.signup.vip`, kiểm số message ở từng queue.
+Cho `email` bind `user.#`, cho `sms` bind `user.*.vip`. Bật thêm `mandatory` để lần sau gõ sai key còn thấy trong log. Kiểm bằng cách gửi `user.signup` và `user.signup.vip` rồi đếm message ở từng queue: `email` có hai, `sms` có một.
 ::::
-
-## Tóm tắt
-
-- Producer gửi vào exchange với routing key; binding quyết định queue nào nhận.
-- Direct khớp đúng, topic khớp mẫu, fanout gửi tất.
-- Chung queue là chia việc; queue riêng là mỗi bên nhận đủ.
-- Bền cần quorum queue, message persistent và publisher confirm.
-- RabbitMQ cho task queue và routing; Kafka cho log sự kiện đọc lại được.
-
-Đọc thêm: [Kafka hay RabbitMQ: chọn theo 8 tình huống thật](/posts/kafka-vs-rabbitmq-khi-nao-chon).
 
 ## Từ vựng tiếng Anh
 

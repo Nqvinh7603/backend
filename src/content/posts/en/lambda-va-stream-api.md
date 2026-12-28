@@ -1,6 +1,6 @@
 ---
 title: "Lambdas and the Stream API: functional interfaces, lazy pipelines, Collectors and the traps"
-description: "When streams make code easier to read and when they make it harder: lazy pipelines that run one element at a time, why side effects and parallel lose data, toMap duplicate keys, Optional, the cost of boxing measured with a benchmark, Stream Gatherers (JDK 24) and how to review stream code an AI wrote. Code runs on JDK 21 and JDK 25."
+description: "A revenue loop is rewritten as a stream, with parallel added for speed, and the total comes out about 10% short in production. From there: how a stream really runs, why lambdas shouldn't write to the outside, when toMap breaks, and when a for loop is still easier to read."
 date: 2026-11-18
 area: java-core
 level: mid
@@ -11,21 +11,7 @@ tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  S["Source"] --> M["Intermediate: lazy"]
-  M --> T["Terminal: pulls one element at a time"]
-  T --> R["Result"]
-  M -.->|"side effect + parallel"| X["Lost data"]
-```
-
-- A stream describes **the result you want**; the library decides when, in what order and on which thread it runs.
-- Nothing runs without a terminal operation; `findFirst` and `limit` stop early.
-- Lambdas in a stream must be **pure functions**: writing to an outside variable plus `parallel()` loses data.
-- `toMap` throws `IllegalStateException` on duplicate keys; `Stream.toList()` returns an unmodifiable list.
-- Early exits on several conditions, running totals, checked exceptions: use a `for` loop.
-
-**Read on if:** you're about to review an AI-written "for loop to stream" refactor.
+A stream only describes what you want; data starts moving, one element at a time, when something asks for the result. The lambdas inside should take a value and return a value, without writing to variables outside. `parallel()` borrows one pool shared by the whole JVM, so it doesn't belong in request handlers or around network calls.
 :::
 
 ::::sheet
@@ -107,38 +93,22 @@ List<Integer> safe = IntStream.range(0, 100_000)
 - `toMap` without a merge function: tests pass, production fails on duplicates.
 ::::
 
-## 1. The problem
+The method that adds up revenue per customer is a ten-line `for` loop that has been right all year. Someone asks an AI to tidy it up and gets this:
 
-AI turns a revenue `for` loop into a stream and adds `.parallel()` "to make it faster". Tests with 50 orders pass. In production with 100,000 orders the total is off by about 10% every run. A week later `toMap` throws because one customer has two orders.
+```java
+Map<String, Long> revenue = new HashMap<>();
+orders.parallelStream()
+    .filter(o -> o.status().equals("PAID"))
+    .forEach(o -> revenue.merge(o.customer(), o.amount(), Long::sum));
+```
 
-## 2. Key idea
+The test with 50 orders passes. Production has 100,000 orders, and the total is about 10% short, by a different amount on every run. There is no exception to follow.
 
-A `for` loop is a command: "do this step, then that one". A **stream** is a **description** of the result. Intermediate steps (`filter`, `map`) are **lazy**: only when a terminal operation (`collect`, `findFirst`) is called does data flow through, one element at a time. Lambda code that assumes an order or a moment of execution is wrong.
+The code looks like a stream but still thinks like a `for` loop: there is a map outside, and each order adds to it. A `for` loop runs on one thread, so that works. `parallelStream` hands the orders to several threads, all writing to a `HashMap` that was never built for it, and additions that land on top of each other are lost.
 
-| Assumption from `for` loops | In a stream |
-| --- | --- |
-| Every line in the body runs | `peek` may not run (`count()` can skip the pipeline) |
-| Runs on one thread | `parallel()` splits work onto `ForkJoinPool.commonPool()`, shared by the whole JVM |
-| Throw anything | `Function.apply` declares no `throws`: checked exceptions must be wrapped |
-| Duplicate keys overwrite | `toMap` throws on duplicates |
+## Let the stream collect the result
 
-### 2.1 What to use when?
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| **Stream** | filtering, transforming, grouping, counting | early exits on several conditions, stateful running totals |
-| **`for` loop** | complex `break`, mutating several variables, checked exceptions | it's just `filter` + `map` + `toList` |
-| **`parallel()`** | millions of elements, CPU-heavy, batch jobs | inside request handlers, with I/O |
-| **`toMap`** | keys are certainly unique, or you pass a merge function | keys are "usually" unique: use `groupingBy` |
-| **`Optional`** | return type for "might be absent" | fields, parameters, DTOs |
-
-The test: a reviewer understands it in seconds. Past 4–5 steps, extract a named method.
-
-### 2.2 Are streams slow?
-
-The big cost is **boxing** (`Stream<Integer>` holds objects), not streams. A rough run over 10 million numbers: `IntStream` ~30 ms, `Stream<Long>` + `reduce` ~73 ms. For large data use `mapToLong`, `IntStream`. A few hundred elements with I/O: don't bother.
-
-## 3. In Java
+The way that suits a stream is to say what result you want and let it do the collecting:
 
 ```java
 record Order(String id, String customer, String status, long amount) {}
@@ -148,81 +118,74 @@ Map<String, Long> revenue = orders.stream()
     .filter(o -> o.status().equals("PAID"))
     .collect(groupingBy(Order::customer, TreeMap::new, summingLong(Order::amount)));
 // {an=320, binh=300}
+```
 
-// Keys may repeat: always say how to merge
+There is no variable outside any more. Each lambda takes an order and returns a value, and gives the same answer no matter who calls it or when. That is called a pure function. `o -> o.status()...` and `Order::customer` are really two short ways to write an object with exactly one method: `filter` wants a `Predicate`, `groupingBy` wants a `Function`.
+
+The `TreeMap::new` in the middle keeps the map in order. Leave it out and you get a `HashMap`, whose printing order you can't predict.
+
+## Nothing runs until someone asks
+
+`filter` and `map` only write down what has to be done. It takes a terminal operation such as `collect`, `toList` or `findFirst` to get the data moving, and each order goes through the whole chain before the next one starts. That is how `findFirst` can stop at the first match without reading all 100,000 orders.
+
+So don't guess when a lambda will run, or whether it will. The line `List.of(1, 2, 3).stream().peek(System.out::println).count()` prints no numbers, because Java already knows the list has 3 elements and skips the chain. Use `peek` only for looking around while debugging. Put an email in there and one day it won't be sent.
+
+## A customer with two orders
+
+A week later another piece breaks: `toMap` throws `Duplicate key an`. When it was written, everybody assumed one order per customer. On a repeated key, `map.put` silently overwrites, while `toMap` refuses to guess for you.
+
+```java
+// Keys may repeat: say how to merge
 Map<String, Long> maxByCustomer = orders.stream()
     .collect(toMap(Order::customer, Order::amount, Math::max));
 // {an=200, binh=300, chi=50}
-
-List<String> bigIds = orders.stream().filter(o -> o.amount() >= 100).map(Order::id).toList();
-// [o1, o3, o5]; bigIds.add(...) throws UnsupportedOperationException
-
-String name = findById(id).map(Order::customer).orElse("none");  // orElse always evaluates its argument
 ```
 
-Other languages: C# LINQ and Kotlin `Sequence` are lazy too; Node.js has `Object.groupBy`. JDK 24+ has **Stream Gatherers** (`Gatherers.windowFixed`, `scan`, `mapConcurrent`) for custom intermediate operations.
+When I read a `toMap` with two arguments, I ask right away why the key can't repeat. A primary key is a fine answer. If the answer is "it usually doesn't", add a merge function or switch to `groupingBy`.
 
-::::deep[Common traps: peek, reused streams, checked exceptions, orElse]
-- **Reusing a stream** throws `IllegalStateException`. Return a collection; don't store a `Stream` in a field.
-- **`peek`**: `List.of(1, 2, 3).stream().peek(System.out::println).count()` prints nothing. Don't put business logic in `peek`.
-- **Checked exceptions**: `map(Files::readString)` doesn't compile. Don't `catch` and `return null`; wrap in `UncheckedIOException` keeping the cause.
-- **`orElse(x)`** always evaluates `x`, even when a value is present; if `x` is expensive (a DB query) use `orElseGet(() -> x)`.
-- **Order**: `groupingBy` returns a `HashMap` by default; pass `TreeMap::new` when order matters.
-- **`sorted` on an infinite stream** hangs; put `limit` first.
-::::
+There is one more place where people trip when moving old code to streams: `toList()` returns a list that can't be modified. If something further down calls `add` on it, you get an `UnsupportedOperationException`.
 
-## 4. Working with AI
+## parallel runs on a borrowed pool
 
-**Delegate to AI:** turning simple `for` loops into `filter`/`map`/`collect`, generating test data with duplicate keys and `null`s.
+`parallel()` pushes work into `ForkJoinPool.commonPool()`, one pool for the whole JVM with as many threads as cores minus one. If one request uses it to wait on the network, everything else that uses it stands in line.
 
-**Check yourself:**
+I only turn it on when three things are true: there are millions of elements, the work is pure computation, and I have measured that it is faster. A nightly job sometimes qualifies. In a request handler I leave it off.
 
-- [ ] No lambda writes to an outside list, map or variable.
-- [ ] Every `toMap` has a merge function, or a reason why keys are unique.
-- [ ] No `catch` returning `null` in lambdas; no business logic in `peek`.
-- [ ] `parallel()` isn't in a request handler and doesn't wrap I/O.
-- [ ] If old code mutated the returned list, it wasn't switched to `toList()`.
+When a stream seems slow, look at the number type first. In a rough measurement of 10 million numbers on JDK 21, `IntStream` took about 30 ms and `Stream<Long>` with `reduce` about 73 ms, because every number is wrapped in an object. Switching to `mapToLong` usually gains more than adding `parallel()`. For a few hundred elements, don't think about it.
 
-## 5. Exercises
+## When I still write a for loop
 
-### Exercise 1: Review a "same behaviour" refactor
+For filtering, transforming, grouping and counting, a stream reads faster. I go back to `for` when I have to stop halfway on several conditions, when I'm keeping a running total and changing several variables at once, or when the code inside throws a checked exception.
 
-AI wrote this, describing it as "same behaviour, faster thanks to parallel". Find the bug, name a test, fix it.
+That last case is often fixed badly. `map(Files::readString)` doesn't compile, because `map` won't let an `IOException` out, so people `catch` it and `return null`, and the broken file disappears from the result. A `for` loop with `throws` on the method is clearer. If it has to stay in the stream, wrap it in an `UncheckedIOException` and keep the original cause.
 
-```java
-Map<String, Long> revenue = new HashMap<>();
-orders.parallelStream()
-    .filter(o -> o.status().equals("PAID"))
-    .forEach(o -> revenue.merge(o.customer(), o.amount(), Long::sum));
-```
+Once a chain is longer than four or five steps, pull part of it out into a named method. The next reader has only a few seconds for each piece.
+
+## Exercises
+
+### Exercise 1: Prove the parallel version wrong
+
+Take the code from the top of this post. Its author says "same behaviour, faster thanks to parallel", and the 50-order test is green. Write a test that turns it red on every run.
 
 ::::deep[Solution to Exercise 1]
-The lambda writes to a `HashMap` from several `commonPool` threads; `HashMap` isn't thread-safe, so updates are lost. With 100,000 orders of 1 each, five runs gave 90038, 90914, 89912, 86979 and one `ConcurrentModificationException`.
+Create 100,000 orders worth 1 each and compare the total with a plain `for` loop. One trial gave five results: 90038, 90914, 89912, 86979, and one `ConcurrentModificationException`. Your machine will give different numbers.
 
-Test: compare the total with a sequential `for` loop over 100,000 orders, repeated 10 times since the bug doesn't show every run.
+The bug comes from threads getting in each other's way, so some runs won't show it. Repeat it 10 times inside the same test and require every run to be right.
 
-Fix: `orders.stream().filter(...).collect(groupingBy(Order::customer, summingLong(Order::amount)))`. `groupingBy` is correct even in parallel, but only turn on `parallel()` after measuring a gain.
+Fix it with `groupingBy` as shown above. `groupingBy` stays correct in parallel, because each thread collects into its own map and the maps are merged afterwards. Whether parallel is worth turning on is something to measure first.
 ::::
 
-### Exercise 2: Read the incident
+### Exercise 2: Every API slows down at 14:00
 
-At 14:00, p99 of every API goes from 80 ms to 2.5 s, CPU at 20%. The `/reprice` endpoint is receiving a batch of 5,000 SKUs. Thread dump: 9 `ForkJoinPool.commonPool-worker-*` threads sit in `SocketInputStream.read`, going through `skus.parallelStream().map(pricingClient::fetch)`. Diagnose, act within 15 minutes, fix the root cause.
+At 14:00 the p99 of every API goes from 80 ms to 2.5 s, with CPU at only 20%. The `/reprice` endpoint is receiving a batch of 5,000 SKUs. The thread dump shows 9 `ForkJoinPool.commonPool-worker-*` threads standing in `SocketInputStream.read`, coming from the line `skus.parallelStream().map(pricingClient::fetch)`. Why are the other APIs slow too, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** `commonPool` is shared by the whole JVM with only cores − 1 threads. `/reprice` holds all 9 waiting on HTTP, so every other `parallelStream` queues. CPU is low because threads are waiting on the network.
-- **15 minutes:** block or rate-limit `/reprice`, or deploy a build without `.parallel()`.
-- **Root fix:** I/O doesn't belong in `commonPool`. Use a dedicated executor, or virtual threads with a `Semaphore`; JDK 24+ has `Gatherers.mapConcurrent(16, pricingClient::fetch)`. Add HTTP client timeouts.
+The machine has 10 cores, so the common pool has 9 threads, and `/reprice` is holding all 9 to wait for HTTP. Any other API that uses `parallelStream` has to queue. CPU is low because nobody is computing anything; they are all waiting for the network.
+
+In the first 15 minutes, block or limit `/reprice`, or deploy a build without `parallelStream` on that line.
+
+In the long run, waiting on the network needs its own place to run: a separate executor, or virtual threads with a `Semaphore` so that you don't throw all 5,000 calls at the pricing service. Since JDK 24, `Gatherers.mapConcurrent(16, pricingClient::fetch)` does this inside the stream. Add a timeout to the HTTP client too.
 ::::
-
-## Summary
-
-- Intermediate steps are lazy; nothing runs without a terminal operation.
-- Stream lambdas are pure; results leave through `collect`.
-- `toMap` needs a merge function when keys can repeat.
-- `parallel()` uses the shared `commonPool`: not for I/O or request handlers.
-- With running state or checked exceptions, a `for` loop reads better.
-
-Further reading: [Nested classes and lambdas](/en/posts/nested-class-va-lambda).
 
 ## Useful phrases for interviews
 
@@ -237,7 +200,3 @@ Further reading: [Nested classes and lambdas](/en/posts/nested-class-va-lambda).
 - "Lambdas in a stream should be free of side effects; let the collector do the combining."
 - "The reduce operator must be associative, or the parallel result is wrong."
 - "For concurrent I/O on JDK 24 and later, I'd use `Gatherers.mapConcurrent` rather than a parallel stream."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

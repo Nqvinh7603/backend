@@ -1,6 +1,6 @@
 ---
 title: "Ansible + Rundeck: automating day-2 operations with an audit trail"
-description: "Turn repeated ops work (OS patching, service restarts, log cleanup) into idempotent Ansible playbooks and Rundeck jobs with a button, options, ACLs and run history. Rolling through small batches of hosts, health checks after every step, and who may press what."
+description: "Ten servers patched by hand over a weekend, and on Monday one of them is dead and nobody knows since when. Turn that evening into an Ansible playbook that goes in batches and waits for the app, then put it behind a Rundeck button so you know who may run it and who did."
 date: 2026-12-17
 area: devops-tooling
 level: mid
@@ -12,44 +12,16 @@ tags: [ansible, rundeck, automation, runbook, linux, operations]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  U["On-call or a developer<br/>runs a job, picks options"] --> R["Rundeck: ACLs,<br/>Key Storage, schedule"]
-  R --> A["ansible-playbook<br/>serial, health checks"]
-  A --> S["Servers<br/>Linux, Windows"]
-  R --> H["Run history:<br/>who, when, output"]
-```
-
-- **Ansible** handles "what happens on the host": idempotent, safe to rerun.
-- **Rundeck** handles "who pressed it, when, and the record": jobs with options, ACLs, schedules, history.
-- Every job **rolls** through small batches and **checks health** before the next batch.
-- Automate these three first: **OS patching**, **service restarts**, **log and disk cleanup**.
-
-**Read on if:** your team still SSHes into servers by hand for the same chores every week.
+Ansible holds the work to be done on the machines, written so that running it again is safe. Rundeck holds who may press the button, when and with which options, and keeps a record of every run. Any job that touches production goes through small batches of hosts and waits for the app to come back before moving on.
 :::
 
-## 1. The problem
+Over the weekend someone on the team SSHed in to patch the operating system on 10 web servers, rebooted the last one, closed the laptop and went to bed. On Monday morning the cluster still answered, just slower than usual. It took a while to notice that one machine was serving nothing: the server was up, the app on it wasn't. Nobody could say how long it had been like that.
 
-Day 2 is everything after the system is live: security patches, restarts when the app hangs, full disks, certificate rotation. Doing it by hand over SSH has three problems:
+Patching, restarting a stuck app, clearing a full disk and rotating certificates are the jobs that keep coming back once a system is live. Operations people call them day-2 work. You do them so often that your hands know the steps, and then nobody writes them down or checks the last one.
 
-- **Wrong commands**: the wrong host, the wrong environment.
-- **People dependency**: one person knows how; when they're away the team waits.
-- **No trace**: an incident happens and nobody knows who ran what yesterday.
+## The patching evening as a playbook
 
-## 2. Splitting the work: Ansible and Rundeck
-
-| | Ansible | Rundeck |
-| --- | --- | --- |
-| Answers | what state must the host be in? | who may run it, when, with which options? |
-| Stored in | Git (playbooks, roles, inventories) | job definitions (exported as YAML into Git) |
-| Security | Ansible Vault for variables | ACLs per group, Key Storage for SSH keys |
-| Trace | output at run time | history of every run, shipped to central logging |
-
-Playbooks don't depend on Rundeck: they run from a laptop or CI. Rundeck is just a "controlled button" wrapped around them.
-
-## 3. The first three playbooks
-
-### Patching the OS in batches
+Here is that whole evening written in Ansible:
 
 ```yaml
 - hosts: "{{ target }}"
@@ -76,63 +48,51 @@ Playbooks don't depend on Rundeck: they run from a laptop or CI. Rundeck is just
       delegate_to: localhost
 ```
 
-`serial: 25%` + `max_fail_percentage: 0`: if the first batch fails it stops, and three quarters of the hosts keep serving. It reboots only when the patch asks for it: Ubuntu and Debian create `/var/run/reboot-required`.
+`serial: "25%"` splits 10 hosts into batches of two. `max_fail_percentage: 0` means a single broken host stops the run, and the hosts that haven't been reached keep working as before. Each host leaves the load balancer, gets patched, reboots if it has to, waits until the app returns 200, and only then takes traffic again. The `/drain` and `/enable` URLs are examples; your load balancer has its own way. The file `/var/run/reboot-required` exists on Ubuntu and Debian. On the RedHat family you ask with `needs-restarting -r`.
 
-### Restarting a service with a check
+The part people leave out is the wait on `/readiness`. Without it the job turns green while the app is dead, and because it is green, nobody goes to look. A restart playbook needs exactly the same step.
 
-A restart without a health check can leave a green job and a dead app. The last step always calls readiness, as above.
+The third job worth moving early is log cleanup. Find files older than 14 days with `ansible.builtin.find` and delete them with `ansible.builtin.file` and `state: absent`, not with `rm -rf`. With modules, the first run can use `--check --diff`, which tells you what would change without touching the machine. For why logs fill disks in the first place, see [this question](https://steelreed.com/en/interview/devops/log-disk-full-journald-logrotate-docker/).
 
-### Cleaning logs and disk
+When a second run leaves the same result, the playbook is called [idempotent](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/). That is what lets you start again from the top when the network drops halfway. Once you have more than a few playbooks, read about [splitting them into roles and hiding passwords with Vault](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/).
 
-Use modules instead of `rm -rf`: `ansible.builtin.find` with `age: 14d`, then `file: state=absent`, plus `journalctl --vacuum-size`. Run `--check --diff` first to see what would be deleted.
+## Who gets to press the button
 
-Roles, handlers and Vault in detail: [structuring an Ansible repo across environments](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/).
+So far the playbook runs from the laptop of anyone who holds an SSH key to production. If you want developers to restart their own app, you would have to give them that key. Rundeck sits in between so that you don't.
 
-## 4. Wrapping it in Rundeck
+```mermaid
+flowchart LR
+  U["On-call or a developer<br/>runs a job, picks options"] --> R["Rundeck: ACLs,<br/>Key Storage, schedule"]
+  R --> A["ansible-playbook<br/>serial, health checks"]
+  A --> S["Servers<br/>Linux, Windows"]
+  R --> H["Run history:<br/>who, when, output"]
+```
 
-Each playbook becomes a job; users only pick options:
+Each playbook becomes a job. The person running it picks `env` and `target` from a list and can't type freely, because a mistyped host name is the easiest mistake to make by hand. SSH keys and the Vault password live in Rundeck's Key Storage, out of sight.
 
-- **Options**: `env` (staging, prod), `target` (an inventory group), no free text.
-- **ACLs**: developers can run restarts in staging and prod; OS patching and disk cleanup in prod are ops-only.
-- **Key Storage**: SSH keys and the Vault password live in Rundeck; whoever runs the job never sees them.
-- **Schedules**: OS patching Tuesday night in staging, Thursday night in prod; log cleanup nightly.
-- **Notifications**: success or failure goes to the team chat channel, with a link to the output.
+Permissions follow the danger. Developers may restart the app in staging and in prod. Patching and disk cleanup in prod stay with the operations group. For the schedule I would patch staging on Tuesday night and prod on Thursday night, which leaves two days to see whether a patch causes trouble. Success or failure, the job posts to the team's chat channel.
 
-Compared with cron and AWX: [what Rundeck is for](https://steelreed.com/en/interview/devops/rundeck-runbook-automation-acl-audit/).
+The price is one more server to look after, and this one holds the keys to all the others. A team of two or three with a few playbooks can run them from CI. The [comparison with cron and AWX](https://steelreed.com/en/interview/devops/rundeck-runbook-automation-acl-audit/) goes further into this.
 
-## 5. Audit
+## When someone asks who touched this server yesterday
 
-Audit is more than "we have logs". During an incident you must answer three questions:
+Rundeck already records who ran which job, at what time and with which options. Ansible's output marks the tasks that `changed`, so you can see what was altered on the machine. Send both to Loki or Elasticsearch and you can still find them months later.
 
-- **Who** ran which job, at what time, with which options? Rundeck stores it; ship it to Loki or Elasticsearch to keep it long and searchable.
-- **What changed** on the hosts? Ansible output marks each task `changed`; keep the output with the job history.
-- **Who edited the job?** Export job definitions to YAML, keep them in Git, change them through review like code.
+One gap remains. The job itself can be edited in the web interface, and the run history won't tell you that it differs from last week's. Export the job definitions to YAML, keep them in Git, and change them through review like code.
 
-## 6. Scenario: hand patching, one host never comes back
+## Exercises
 
-- **Symptom:** Monday morning, one host in the web cluster isn't serving. The cluster still works, just slower. Nobody knows what happened to it or when.
-- **Cause:** over the weekend someone logged in over SSH to patch 10 hosts, rebooted the last one and left; its service never came back up. No health check, no record of who did what.
-- **Fix:** move patching into a playbook with `serial`, a readiness check after each host, stop on failure; wrap it in a scheduled Rundeck job that notifies the team channel.
-- **What to say:** "Repeated ops work becomes a job: it runs in batches, checks itself and leaves a trace."
+### Exercise 1: Developers want to restart the app themselves
 
-## 7. Exercises
-
-### Exercise 1: Developers need to restart the app
-
-Developers want to restart `order-api` in prod themselves when it hangs, without waiting for DevOps. How do you design the job safely?
+Developers want to restart `order-api` in prod whenever it hangs, without calling whoever is on duty. How do you build a job you can hand over and still sleep at night?
 
 ::::deep[Solution to Exercise 1]
-A Rundeck job `restart-order-api` calls a playbook with `serial: 1`: drain one host from the load balancer, restart, wait for readiness 200, put it back, then move to the next host. The only option is `env` (picked from a list). ACL: the dev group can run it but not edit it. Every run notifies the team channel and is kept in history. Keep the default of no concurrent runs (Allow multiple executions = No) so restarts never overlap.
+One job, `restart-order-api`, calls a playbook with `serial: 1`: take a host out of the load balancer, restart, wait for readiness to return 200, put it back, then move to the next. The only option is `env`, picked from a list.
+
+The developer group may run the job but not edit it. Every run posts to the team channel and stays in the history.
+
+Keep the default that forbids two runs at once (Allow multiple executions = No). Otherwise two impatient people press the button together and two hosts leave the load balancer at the same time.
 ::::
-
-## Summary
-
-- Ansible keeps idempotent logic in Git; Rundeck adds the button, options, ACLs, schedules and history.
-- Every job rolls through small batches and checks health after each host.
-- OS patching, service restarts and log cleanup are the first three to automate.
-- Audit covers who ran it, what changed and who edited the job; ship history to central logging and job definitions to Git.
-
-Related interview questions: [Rundeck: runbooks, ACLs, audit](https://steelreed.com/en/interview/devops/rundeck-runbook-automation-acl-audit/) · [Ansible: inventories, roles, handlers, Vault](https://steelreed.com/en/interview/devops/ansible-inventory-roles-handlers-vault/) · [Ansible basics and idempotency](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/) · [running Windows Server](https://steelreed.com/en/interview/devops/windows-server-services-iis-powershell-remoting/) · [disk full of logs](https://steelreed.com/en/interview/devops/log-disk-full-journald-logrotate-docker/).
 
 ## Useful phrases for interviews
 

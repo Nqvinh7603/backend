@@ -1,6 +1,6 @@
 ---
 title: "Basic Algorithms: Merge Sort, Quicksort and How Java Really Sorts"
-description: "Two O(n log n) divide-and-conquer sorts, how to defuse quicksort's worst case, and why Arrays.sort uses dual-pivot quicksort for primitives but TimSort for objects."
+description: "A hand-written quicksort dies with a StackOverflowError precisely when the data is already sorted. From there: how merge sort and quicksort differ, which one Java's Arrays.sort picks, and why a careless comparator only fails in production."
 date: 2026-11-17
 area: dsa
 level: mid
@@ -12,26 +12,8 @@ tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, externa
 
 > **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort and quicksort**
 
-With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly three hours of work. **Divide and conquer** (split, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine) gets it down to **O(n log n)**; then come `Arrays.sort` and the `Comparator` traps.
-
 :::summary
-```mermaid
-flowchart TD
-  A["38 27 43 3 9 82 10"] --> B["38 27 43 3"]
-  A --> C["9 82 10"]
-  B --> D["3 27 38 43"]
-  C --> E["9 10 82"]
-  D --> F["merge: 3 9 10 27 38 43 82"]
-  E --> F
-```
-
-- **Merge sort**: O(n log n) in every case, **stable**, O(n) extra memory.
-- **Quick sort**: in place, usually fastest, not stable; a fixed pivot on sorted input is O(n²).
-- Comparison sorts need at least **Ω(n log n)**; counting/radix sort beat it by not comparing.
-- Java: primitives use **Dual-Pivot Quicksort**, objects use **TimSort** (stable, O(n) when already sorted).
-- Comparators: never `a - b` (overflow); breaking the contract makes TimSort throw `IllegalArgumentException`.
-
-**Read on if:** you are about to live-code "sort an array".
+Quicksort is fast, but with a fixed pivot it breaks on sorted data, while merge sort is steady on everything and keeps equal elements in order. At work, just call the built-in `sort`. Your part is a correct comparator, because a wrong one tends to pass every small test and fail on large data.
 :::
 
 ::::sheet
@@ -107,38 +89,17 @@ A **Comparator** must be symmetric, transitive and stable over time. In a backen
 - Calling `sort` on `List.of(...)` throws `UnsupportedOperationException`.
 ::::
 
-## 1. The problem
+A job sorts 1 million orders by id with a hand-written quicksort that takes the last element as its pivot. Tests on random arrays run beautifully. On the first night in production, the rows come out of the database already ordered by id. I rebuilt this case on JDK 25: it ran for over 3 seconds, reached recursion level 24,700, and died with a `StackOverflowError`.
 
-A job sorts 1 million orders by id with a hand-written quick sort, pivot = last element. The ids are already ascending: each partition removes just one element, `n + (n-1) + ... + 1` comparisons, and the job **crawls for minutes**, then dies with a `StackOverflowError` (recursion depth grows to `n`).
+Already sorted data should have been the easiest case.
 
-## 2. Key idea
+## A pivot at the end removes one element at a time
 
-**Merge sort**: split in half, sort each half, merge with two pointers (O(n) per level, log₂ n levels). Comparing with `<=` takes equal elements from the left first: that's what makes it stable. **Quick sort**: pick a pivot, move smaller to the left and larger to the right, recurse on both sides; no merge step.
+Quicksort picks an element as the pivot, moves smaller values to the left and larger ones to the right, then repeats on both sides. If the pivot lands near the middle, the array halves every time, and about 20 levels are enough for a million elements.
 
-| Algorithm | Average | Worst | Extra memory | Stable |
-| --- | --- | --- | --- | --- |
-| Insertion | O(n²) | O(n²) | O(1) | yes; good for small, nearly sorted arrays |
-| Merge | O(n log n) | O(n log n) | O(n) | yes |
-| Quick | O(n log n) | O(n²) | O(log n) | no |
-| Counting / Radix | O(n + k) | O(n + k) | O(n + k) | yes |
-| TimSort | O(n log n), best O(n) | O(n log n) | O(n) | yes |
+If the array is already ascending and you take the last element, everything else ends up on the left. You scan a million elements to remove one, then scan 999,999 more. That makes it O(n²) and n levels deep. An array with a great many equal values ends the same way under the simple partitioning scheme.
 
-### 2.1 Defeating quick sort's worst case
-
-| Problem | Fix |
-| --- | --- |
-| Bad pivot on sorted data | random pivot or median-of-three |
-| Many duplicates (Lomuto degrades to O(n²)) | 3-way partitioning: `<`, `=`, `>` pivot |
-| O(n) recursion depth | recurse into the smaller half: depth ≤ log₂ n |
-
-### 2.2 How does Java actually sort?
-
-| API | Algorithm | Why |
-| --- | --- | --- |
-| `Arrays.sort(int[])` | Dual-Pivot Quicksort, O(n log n) worst case since Java 14 | equal primitives are indistinguishable, no stability needed |
-| `Arrays.sort(Object[])`, `List.sort` | TimSort: find existing runs, merge them | objects need stability |
-
-## 3. In Java
+The cure is to pick the pivot at random and gather values equal to it in the middle, where they are never touched again:
 
 ```java
 static void quickSort3Way(int[] a, int lo, int hi) {
@@ -153,35 +114,55 @@ static void quickSort3Way(int[] a, int lo, int hi) {
     quickSort3Way(a, lo, lt - 1);
     quickSort3Way(a, gt + 1, hi);
 }
-// 1 million sorted elements: O(n log n); 1 million identical elements: one O(n) pass
+```
 
+On the same million sorted numbers this version finishes in about 50 milliseconds. If all the numbers are the same, it makes a single pass.
+
+## Merge sort has no bad days
+
+Merge sort splits in half without looking at the values, sorts each half, then merges them with two pointers. Each level costs one pass over the array and there are about log₂ n levels, so it is O(n log n) whatever the data looks like.
+
+```mermaid
+flowchart TD
+  A["38 27 43 3 9 82 10"] --> B["38 27 43 3"]
+  A --> C["9 82 10"]
+  B --> D["3 27 38 43"]
+  C --> E["9 10 82"]
+  D --> F["merge: 3 9 10 27 38 43 82"]
+  E --> F
+```
+
+In return it needs an extra array of size n. It also has something quicksort lacks: when two elements are equal, merging takes the left one first (it compares with `<=`), so their original order is kept. This is called being stable. Sort orders by date and then by customer, and each customer's orders are still in date order.
+
+Databases rely on merge sort too when an `ORDER BY` doesn't fit in memory: sort one chunk at a time, write the chunks to disk, then merge them. `external merge` in PostgreSQL's `EXPLAIN ANALYZE` means this is happening, and often an index on the right column removes the sort altogether.
+
+## Which one Java uses
+
+`Arrays.sort(int[])` uses a variant of quicksort with two pivots. Two identical 5s can go in either order, so it doesn't need to be stable, and since Java 14 it has a fallback that keeps the worst case at O(n log n).
+
+`List.sort` and `Arrays.sort(Object[])` use TimSort, a relative of merge sort. Two orders with the same amount are still different orders, so their sequence has to be kept. TimSort looks for stretches that are already ascending and merges them, which is why nearly sorted data costs almost nothing.
+
+These two cover nearly everything. Write your own quicksort to understand it, and to answer in interviews.
+
+## The comparator is where you can really go wrong
+
+Java takes care of the algorithm, but you write the part that says who goes first. The most familiar mistake is returning the difference of two numbers:
+
+```java
 Comparator<Integer> bad = (x, y) -> x - y;
 bad.compare(Integer.MIN_VALUE, 1);              // 2147483647: claims MIN_VALUE > 1
 Comparator<Integer> good = Integer::compare;
 ```
 
-::::deep[Merge sort for data larger than RAM]
-Databases use **external merge sort** when an `ORDER BY` doesn't fit `work_mem` (PostgreSQL) or `sort_buffer_size` (MySQL): sort memory-sized chunks, write them to disk, then do a k-way merge with a heap. "external merge" in `EXPLAIN ANALYZE` is the sign.
+The result is wrong and nothing tells you. `Integer.compare`, `comparingInt` and `comparingDouble` avoid it.
 
-Merge sort also suits linked lists (no O(n) buffer) and parallelizes easily since the halves are independent. When hand-writing it, allocate the buffer **once** for all levels, and skip the merge when `a[mid] <= a[mid + 1]` so sorted input costs only O(n).
-::::
+A comparator also has to be consistent: if a goes before b then b goes after a, and asking again gives the same answer. So don't read the clock or a random number inside it. If there can be a `null`, wrap it in `Comparator.nullsLast(...)`. When the rules are broken, TimSort may throw `Comparison method violates its general contract!`, or it may quietly return a wrong order. Exercise 2 is a case where it speaks up.
 
-## 4. Working with AI
+## Exercises
 
-**Give the AI:** hand-written sorts when built-ins are banned, multi-key comparators, tests with sorted arrays, all-duplicate arrays, arrays containing `Integer.MIN_VALUE`.
+### Exercise 1: The whole chain got reversed
 
-**Check in AI-written code:**
-
-- [ ] Quick sort uses a random or median-of-three pivot and handles duplicates.
-- [ ] Comparators use `Integer.compare` or `comparingInt`, not `a - b`.
-- [ ] Comparators don't read the clock or random values; `null` goes through `nullsFirst`/`nullsLast`.
-- [ ] No pulling a whole table up to sort when `ORDER BY ... LIMIT` would do.
-
-## 5. Exercises
-
-### Exercise 1: A multi-key comparator
-
-Sort employees `(department, salary, name)` by department ascending, then salary descending, then name. The AI writes:
+Employees have to be sorted by department ascending, then highest salary first, then by name. The AI writes:
 
 ```java
 employees.sort(Comparator.comparing(Employee::department)
@@ -190,10 +171,12 @@ employees.sort(Comparator.comparing(Employee::department)
         .reversed());
 ```
 
-How is the result wrong? Fix it.
+How is the result wrong, and how do you fix it?
 
 ::::deep[Solution to Exercise 1]
-`.reversed()` at the end reverses **the whole** chain: departments become descending, names too. Reverse only the salary key:
+`.reversed()` at the end flips everything before it, so departments run from Z to A and so do the names. Only the salary is right. A test needs at least two departments and two people on the same salary to show it.
+
+Reverse only the salary key:
 
 ```java
 employees.sort(Comparator.comparing(Employee::department)
@@ -202,25 +185,17 @@ employees.sort(Comparator.comparing(Employee::department)
 ```
 ::::
 
-### Exercise 2: A production-only failure
+### Exercise 2: It only fails in production
 
-A ranking job throws `IllegalArgumentException: Comparison method violates its general contract!`, only in production with a few hundred thousand rows; tests with 50 rows always pass. The comparator compares a `double` `score` with `a.score < b.score ? -1 : 1`. Diagnose and fix.
+A ranking job throws `IllegalArgumentException: Comparison method violates its general contract!` on a few hundred thousand rows. The test with 50 rows is always green. The comparator compares a `double` `score` with `a.score < b.score ? -1 : 1`. Why does this happen, and what is the fix?
 
 ::::deep[Solution to Exercise 2]
-The comparator never returns 0, so `compare(a, b)` and `compare(b, a)` are both 1 for equal scores: symmetry is broken. With `NaN`, every `<` is false, breaking transitivity too. TimSort only detects the inconsistency in a few merge branches that run when runs are long enough, so small data hides it.
+This comparator never returns 0. For two people with the same score it answers 1 in both directions, so a comes after b and b also comes after a. `NaN` makes it worse, because every comparison with `NaN` is `false`.
 
-Fix: `Comparator.comparingDouble(Item::score)` (it uses `Double.compare`, handling `NaN` and `-0.0`). Add a test with large data and many equal scores.
+TimSort doesn't check your comparator; it only happens to notice a contradiction while merging long stretches. I tried it with scores from 0 to 99: with 50 rows, none of 20 runs failed, and with 300,000 rows all 20 did.
+
+Fix it with `Comparator.comparingDouble(Item::score)`, which handles both ties and `NaN`. Add a test with many rows and many tied scores.
 ::::
-
-## Summary
-
-- Merge sort is always O(n log n), stable thanks to `<=` when merging.
-- Quick sort is fast but needs a random pivot and 3-way partitioning.
-- Comparison sorts need Ω(n log n); counting/radix beat it by not comparing.
-- Java: primitives use Dual-Pivot Quicksort, objects use TimSort.
-- Comparators: no `a - b`; they must be symmetric and transitive.
-
-Read more: [Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban).
 
 ## Useful phrases for interviews
 

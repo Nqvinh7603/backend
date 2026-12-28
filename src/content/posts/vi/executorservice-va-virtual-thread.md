@@ -1,6 +1,6 @@
 ---
 title: "ExecutorService, thread pool và virtual thread trong Java"
-description: "Vì sao service chết vì hàng đợi phình hay treo khi tắt; cách chọn hàng đợi, rejection policy và số thread; virtual thread từ Java 21, pinning trước và sau JDK 24, rò rỉ ThreadLocal; cách duyệt code pool do AI viết."
+description: "SMTP chậm từ 50 ms lên 2 giây, hàng đợi phình tới 200.000 email rồi pod chết mà log không có dòng nào. Chọn hàng đợi, số thread và cách từ chối việc thế nào, và khi nào virtual thread thay được pool."
 date: 2026-11-17
 area: concurrency
 level: senior
@@ -13,21 +13,7 @@ tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlo
 > Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · **3. ExecutorService và virtual thread** · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 :::summary
-```mermaid
-flowchart LR
-  T["Task mới"] --> C{"đủ core?"}
-  C -->|"rồi"| Q{"hàng đợi còn chỗ?"}
-  Q -->|"hết"| M{"dưới max?"}
-  M -->|"không"| R["reject"]
-```
-
-- `ThreadPoolExecutor`: đủ `core` → vào hàng đợi → hàng đợi **đầy** mới tạo thêm tới `max` → rồi mới reject.
-- `newFixedThreadPool` dùng hàng đợi không giới hạn: overload không bao giờ reject, chỉ OOM trong im lặng.
-- Số thread bị giới hạn bởi tài nguyên hẹp nhất phía sau (connection DB), không chỉ bởi số core.
-- **Virtual thread** tăng throughput cho việc chờ I/O, không giảm latency; đừng pool, giới hạn bằng `Semaphore`.
-- Từ JDK 24, `synchronized` không còn ghim virtual thread; `ThreadLocal` vẫn phải `remove()` trong `finally`.
-
-**Đọc tiếp nếu:** service của bạn có `@Async`, executor tự tạo, hay sắp bật `spring.threads.virtual.enabled=true`.
+Một executor cần trả lời được ba câu: bao nhiêu việc chạy cùng lúc, bao nhiêu việc được đứng chờ, và đầy rồi thì làm gì. `newFixedThreadPool` bỏ trống hai câu sau, nên quá tải là hết bộ nhớ. Việc chủ yếu ngồi chờ mạng hay database thì dùng virtual thread, kèm một `Semaphore` để không làm ngập thứ phía sau.
 :::
 
 ::::sheet
@@ -123,44 +109,45 @@ Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên J
 - Ngân hàng chỉ chịu 50 kết nối: giới hạn virtual thread bằng gì?
 ::::
 
-## 1. Vấn đề
+Service gửi email qua `Executors.newFixedThreadPool(10)`. Bình thường mỗi email mất 50 ms, mười thread gửi được 200 cái mỗi giây, dư sức. Tới đợt khuyến mãi, máy chủ SMTP chậm đi, mỗi email mất 2 giây. Cũng mười thread đó giờ gửi được 5 cái mỗi giây, còn email mới thì vẫn đổ vào như cũ.
 
-Đợt khuyến mãi, service gửi email qua `Executors.newFixedThreadPool(10)`. SMTP chậm từ 50 ms lên 2 s, hàng đợi phình tới **200.000 task**, heap tăng đều rồi pod chết vì `OutOfMemoryError`. Không một dòng log "rejected"; mọi email trong hàng đợi mất theo pod.
+Phần chưa gửi được nằm trong hàng đợi. Nó lên tới 200.000, heap tăng đều, rồi pod chết vì `OutOfMemoryError`. Trong log không có dòng nào báo quá tải trước đó, và cả 200.000 email mất theo pod.
 
-## 2. Ý chính
+## Pool chỉ thêm thread khi hàng đợi đã đầy
 
-Pool là vài người làm cộng một hàng chờ; hàng chờ không giới hạn đổi quá tải thành độ trễ và bộ nhớ. Pool chỉ vượt `core` khi hàng đợi **đầy**; hàng đợi không bao giờ đầy thì `max` và rejection policy vô dụng.
+`newFixedThreadPool` dùng một hàng đợi không có giới hạn. Muốn có giới hạn thì tự tạo `ThreadPoolExecutor`. Thứ tự nó nhận việc hơi ngược với điều người ta hay đoán.
 
-Mỗi executor phải trả lời ba câu: bao nhiêu việc chạy cùng lúc, bao nhiêu việc được chờ, đầy thì làm gì.
+```mermaid
+flowchart LR
+  T["Task mới"] --> C{"đủ core?"}
+  C -->|"rồi"| Q{"hàng đợi còn chỗ?"}
+  Q -->|"hết"| M{"dưới max?"}
+  M -->|"không"| R["reject"]
+```
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `ThreadPoolExecutor` tự khai báo, hàng đợi có giới hạn | việc CPU bound; mỗi loại việc một pool (bulkhead) | hàng chục nghìn việc chờ I/O cùng lúc |
-| Virtual thread mỗi task + `Semaphore` | gọi DB, HTTP, fan-out, code chặn tuần tự | việc thuần CPU; JDK 21–23 với nhiều `synchronized` quanh I/O |
-| `AbortPolicy` | báo quá tải rõ: trả 503 hoặc 429 | mất task là không chấp nhận được |
-| `CallerRunsPolicy` | back-pressure: người nộp tự chậm lại | thread nộp là event loop (Netty, Kafka consumer) |
-
-### 2.1 Bao nhiêu thread?
-
-- **CPU bound**: ≈ số core.
-- **I/O bound**: ≈ core × (1 + chờ / tính). 8 core, chờ DB 40 ms, tính 10 ms: 40 thread.
-- Giới hạn bởi tài nguyên hẹp nhất: 200 thread, 20 connection DB thì 180 thread ngồi chờ.
-
-### 2.2 Virtual thread khác gì?
-
-Virtual thread rẻ tới mức tạo hàng triệu. Khi chặn chờ I/O, JVM tháo nó khỏi **carrier thread** (OS thread, mặc định bằng số core). Nó bị **ghim** (pinned) khi không tháo được: JDK 21–23 là chặn trong `synchronized`; từ JDK 24 (JEP 491) chủ yếu còn native call.
-
-Pool thread không chết: `ThreadLocal` không `remove()` sẽ rò sang task kế tiếp.
-
-## 3. Trong Java
-
-Pool khai báo tường minh, virtual thread giới hạn bằng `Semaphore`, `ThreadLocal` dọn đúng chỗ.
+Lấy một pool có core 10, max 50, hàng đợi 500 chỗ, rồi đổ việc chậm vào. Tới việc thứ 510 vẫn chỉ có 10 thread chạy, vì 500 việc kia còn chỗ để chờ. Việc thứ 511 mới làm pool mở thêm thread thứ 11. Việc thứ 551 thì bị từ chối. Vậy nên với hàng đợi không giới hạn, đặt max bao nhiêu cũng như không.
 
 ```java
 var cpuPool = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(500),                 // hàng đợi có giới hạn
         new ThreadPoolExecutor.AbortPolicy());         // đầy: RejectedExecutionException
+```
 
+Tham số cuối là việc phải làm khi đầy. `AbortPolicy` ném lỗi để bạn trả 503 cho người gọi, mình thường bắt đầu từ đây vì nó lộ ra ngay. `CallerRunsPolicy` bắt thread đang nộp việc tự làm việc đó, nhờ vậy bên gửi chậm lại theo. Đừng dùng nó khi bên gửi là event loop của Netty hay thread đọc Kafka.
+
+Riêng email thì từ chối cũng là mất. Việc không được phép mất thì ghi xuống bảng hoặc message broker trước, pool trong bộ nhớ chỉ là chỗ xử lý.
+
+## Bao nhiêu thread là vừa
+
+Việc thuần tính toán thì số thread bằng số core, thêm nữa chỉ tổ giành nhau CPU. Việc có chờ thì tính thêm phần chờ: số core nhân với (1 + thời gian chờ chia thời gian tính). Máy 8 core, mỗi việc chờ database 40 ms và tính 10 ms thì khoảng 40 thread.
+
+Con số đó mới là chỗ bắt đầu. Pool kết nối database chỉ có 20 connection thì mở 200 thread cũng có 180 cái đứng xếp hàng. Hãy tìm thứ hẹp nhất phía sau, đặt theo nó, rồi đo khi có tải thật. Và mỗi loại việc nên có pool riêng, để email chậm không chiếm hết thread của việc thanh toán.
+
+## Khi phần lớn thời gian là chờ
+
+Gọi HTTP hay database thì thread gần như chỉ ngồi đợi. Từ Java 21 có virtual thread cho kiểu việc này. Lúc nó chờ I/O, JVM gỡ nó khỏi thread thật (carrier thread) để thread thật đi làm việc khác, nên mở cả chục nghìn cái cũng được. Mỗi việc một virtual thread, xong thì bỏ, không cần pool.
+
+```java
 var dbPermits = new Semaphore(30);                     // = số connection HikariCP
 try (var io = Executors.newVirtualThreadPerTaskExecutor()) {   // close() chờ mọi task xong
     io.submit(() -> {
@@ -168,36 +155,32 @@ try (var io = Executors.newVirtualThreadPerTaskExecutor()) {   // close() chờ 
         try { return repo.load(id); } finally { dbPermits.release(); }
     });
 }
+```
 
+Bỏ pool đi thì cũng mất luôn cái giới hạn mà pool đang giữ hộ. `Semaphore` ở trên thay vào chỗ đó: 30 việc được chạm vào database cùng lúc, số còn lại chờ, mà chờ bằng virtual thread thì rẻ. Từng request không nhanh hơn, server chỉ phục vụ được nhiều request cùng lúc hơn. Việc nặng CPU vẫn để ở pool cố định.
+
+Đang ở JDK 21 tới 23 thì xem kỹ trước khi bật. Ở các bản đó, chờ I/O trong khối `synchronized` làm virtual thread giữ chặt luôn thread thật, gọi là pinning. JDK 24 đã sửa chuyện này, chỉ còn vài trường hợp như chờ trong code native.
+
+## Ba thứ mất mà không ai báo
+
+Exception là thứ đầu tiên. `submit()` cất lỗi vào `Future`, không ai gọi `get()` thì lỗi nằm yên trong đó, log không có gì. Hoặc là đọc `Future`, hoặc là bọc `try/catch` rồi ghi log ngay trong task.
+
+Thứ hai là ranh giới giữa các request. Thread trong pool được dùng lại, nên `ThreadLocal` mà quên dọn thì người sau thấy dữ liệu của người trước:
+
+```java
 try { CURRENT_USER.set(user); handle(request); }
 finally { CURRENT_USER.remove(); }                     // set ở đâu, remove ở đó
 ```
 
-Ngôn ngữ khác: Go dùng channel có buffer hoặc `semaphore.Weighted`; Node.js giới hạn bằng `p-limit`.
+Thứ ba là việc đang làm dở lúc deploy. Gọi `shutdown()` để ngừng nhận việc mới, `awaitTermination` chờ tối đa chừng 30 giây, hết giờ thì `shutdownNow()`. Pool do Spring Boot tạo sẵn thì bật `spring.task.execution.shutdown.await-termination` và đặt `await-termination-period`, mặc định nó không chờ.
 
-::::deep[Exception trong task và tắt pool đúng cách]
-- `submit(...)` **cất exception vào `Future`**: không log, không handler. Không ai gọi `get()` thì lỗi biến mất. `execute(...)` thì exception giết worker và tới `UncaughtExceptionHandler`.
-- `@Async` trả `void`: lỗi đi tới `AsyncUncaughtExceptionHandler`, mặc định chỉ log.
-- Thread trong pool là non-daemon: quên tắt thì JVM không thoát. Tắt bằng `shutdown()` → `awaitTermination` có hạn (ví dụ 30 s) → `shutdownNow()`. Bean Spring (`ThreadPoolTaskExecutor`) được tắt khi context đóng.
-- MDC, `SecurityContext` nằm trong `ThreadLocal`, không tự sang executor khác: dùng `TaskDecorator` để mang theo.
-::::
+Gọi nhiều việc rồi ghép kết quả lại thì đọc tiếp [phần 4 về CompletableFuture](https://steelreed.com/posts/completablefuture-va-lap-trinh-bat-dong-bo/).
 
-## 4. Làm việc với AI
-
-**Giao cho AI:** load test, cấu hình pool từ số liệu bạn đưa, tóm tắt thread dump hay JFR.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Không có `newFixedThreadPool`, `newCachedThreadPool` trong production; hàng đợi có giới hạn.
-- [ ] Mọi `submit()` có người đọc `Future` hoặc có `try/catch` + log trong task.
-- [ ] Virtual thread không bị pool; có `Semaphore` trước tài nguyên phía sau.
-- [ ] Mọi `ThreadLocal.set` có `remove()` trong `finally`; ghi rõ đang chạy JDK nào.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt hàm lấy giá
 
-`fetchPrice(id)` mất 100–300 ms, đôi khi lỗi hoặc treo. Nhà cung cấp cho tối đa 10 request đồng thời; 100 mã phải xong trong 4 giây. AI mô tả "an toàn vì máy chỉ có 10 core". Tìm lỗi, sửa.
+`fetchPrice(id)` mất 100 tới 300 ms, thỉnh thoảng lỗi hoặc treo. Nhà cung cấp cho tối đa 10 request cùng lúc, và 100 mã phải xong trong 4 giây. AI viết hàm này, kèm câu "an toàn vì máy chỉ có 10 core". Tìm lỗi rồi sửa.
 
 ```java
 Map<Integer, Long> fetchAll(List<Integer> ids) throws Exception {
@@ -211,33 +194,24 @@ Map<Integer, Long> fetchAll(List<Integer> ids) throws Exception {
 ```
 
 ::::deep[Lời giải Bài 1]
-1. Số core không giới hạn số virtual thread: 100 request lao vào cùng lúc, nhà cung cấp trả 429.
-2. Không có hạn chót: một request treo là cả lô treo.
-3. Một `get()` ném lỗi là mất toàn bộ kết quả.
+Số core không giới hạn được virtual thread. Cả 100 request lao đi cùng lúc và nhà cung cấp trả 429. Viết một `fetchPrice` giả đếm số lời gọi đồng thời cao nhất, bạn sẽ thấy nó ra 100.
 
-Test: `fetchPrice` giả đếm số lời gọi đồng thời cao nhất (ra 100), một id treo vô hạn (hàm không trả về).
+Hai lỗi còn lại nằm ở lúc lấy kết quả. Không có hạn chót nên một request treo là cả hàm treo. Và chỉ cần một `get()` ném lỗi là mất luôn những giá đã lấy được.
 
-Sửa: `Semaphore(10)` quanh `fetchPrice`; `invokeAll(tasks, 4, SECONDS)` để huỷ task quá hạn; duyệt từng `Future`, gom lỗi vào một map `failures` thay vì ném ra ngoài.
+Sửa: bọc `fetchPrice` bằng `Semaphore(10)`, nộp tất cả bằng `invokeAll(tasks, 4, SECONDS)` để việc quá hạn bị huỷ, rồi đọc từng `Future` và gom lỗi vào một map `failures` trả về cùng kết quả.
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Bật virtual thread xong thì chậm đi
 
-JDK 21, máy 10 core, vừa bật `spring.threads.virtual.enabled=true`. Throughput giảm từ 1.200 xuống 90 request/s, CPU 5%. JFR có hàng nghìn sự kiện `jdk.VirtualThreadPinned`, stack dừng trong `synchronized` của JDBC driver cũ. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+JDK 21, máy 10 core, vừa bật `spring.threads.virtual.enabled=true`. Throughput rớt từ 1.200 xuống 90 request/s mà CPU chỉ 5%. JFR có hàng nghìn sự kiện `jdk.VirtualThreadPinned`, stack dừng trong `synchronized` của một JDBC driver cũ. Chuyện gì đang xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** pinning. Driver chặn I/O bên trong `synchronized`, mỗi virtual thread giữ chặt một trong 10 carrier, nên chỉ khoảng 10 request chạy cùng lúc.
-- **15 phút:** tắt cờ để Tomcat quay về pool platform thread; lưu bản ghi JFR.
-- **Sửa gốc:** nâng lên JDK 25 (JEP 491) hoặc nâng driver; load test lại, kiểm `jdk.VirtualThreadPinned` chỉ còn ca native.
+Driver chờ I/O ngay trong `synchronized`, nên mỗi virtual thread giữ chặt một thread thật. Máy có 10 thread thật, vậy là chỉ khoảng 10 request chạy được cùng lúc, số còn lại chờ. CPU thấp vì ai cũng đang chờ.
+
+Trong 15 phút đầu, tắt cờ đó để Tomcat quay về pool cũ, và giữ lại bản ghi JFR.
+
+Sửa gốc bằng cách nâng lên JDK 25 hoặc nâng driver. Chạy lại load test rồi mới bật cờ, và kiểm xem `jdk.VirtualThreadPinned` còn xuất hiện không. Nếu còn thì đó là chỗ chờ trong code native.
 ::::
-
-## Tóm tắt
-
-- Pool vượt `core` chỉ khi hàng đợi đầy; hàng đợi không giới hạn thì quá tải thành OOM.
-- Số thread bị giới hạn bởi tài nguyên hẹp nhất phía sau, không chỉ số core.
-- Virtual thread cho việc chờ I/O; không pool, giới hạn bằng `Semaphore`.
-- `ThreadLocal` trong pool: `remove()` trong `finally`.
-
-Đọc thêm: [Phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 
 ## Từ vựng tiếng Anh
 

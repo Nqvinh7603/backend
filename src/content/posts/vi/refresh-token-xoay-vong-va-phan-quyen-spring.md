@@ -1,6 +1,6 @@
 ---
 title: "Refresh token xoay vòng và phân quyền theo permission trong Spring Security"
-description: "Spring Boot 4: refresh token opaque lưu hash, xoay vòng có phát hiện dùng lại, cookie HttpOnly, logout, dọn token hết hạn; phân quyền bằng role, authority, permission, AuthorizationManager tự viết và @PreAuthorize."
+description: "Kẻ trộm cầm refresh token của An và dùng được suốt 30 ngày mà không ai biết. Cách cất, xoay và thu hồi refresh token trong Spring Boot 4, rồi chuyện phân quyền: vì sao HR có quyền xoá user mà vẫn nhận 403."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,26 +13,7 @@ tags: [refresh-token, token-rotation, spring-security, authorization-manager, pr
 > Cụm bài **Spring Security cho REST API**: [1. JWT với resource server](/posts/spring-security-rest-jwt-resource-server) · **2. Refresh token và phân quyền**
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant U as Người dùng
-  participant A as Kẻ trộm
-  participant API
-  U->>API: refresh với R1
-  API-->>U: R2 (R1 bị thu hồi)
-  A->>API: refresh với R1 đã đánh cắp
-  API-->>A: 401, thu hồi cả family
-  U->>API: refresh với R2
-  API-->>U: 401, phải đăng nhập lại
-```
-
-- Refresh token là chuỗi ngẫu nhiên 256 bit, **không phải JWT**, và DB chỉ lưu SHA-256 của nó.
-- Mỗi lần refresh: thu hồi token cũ, phát token mới cùng `family`. Token đã thu hồi bị dùng lại → thu hồi **cả family**.
-- Khoá dòng (`PESSIMISTIC_WRITE`) để hai request refresh song song không cùng thành công; `noRollbackFor` để việc thu hồi vẫn commit khi trả 401.
-- Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`: JS không đọc được, chỉ gửi tới refresh/logout.
-- Role là authority có tiền tố `ROLE_`; permission là (method, path) trong DB, kiểm bằng `AuthorizationManager` tự viết.
-
-**Đọc tiếp nếu:** bạn sắp cài refresh token cho API Spring Boot.
+Refresh token nên là một chuỗi ngẫu nhiên, database chỉ giữ hash của nó, và mỗi lần dùng thì đổi cái mới. Cái đã đổi rồi mà còn quay lại nghĩa là có người chép trộm, khi đó thu hồi cả chuỗi. Phần quyền thì để luật hay đổi trong database theo method và đường dẫn, còn luật gắn với nghiệp vụ để ở `@PreAuthorize` hoặc service.
 :::
 
 ::::sheet
@@ -110,34 +91,32 @@ Quyền URL hỏi "role này gọi endpoint này được không"; **`@PreAuthor
 - Mạng chập chờn gửi lại token cũ, người dùng thật bị đá ra.
 ::::
 
-## 1. Vấn đề
+Chín giờ sáng, app của An đem refresh token R1 đổi lấy access token mới, như nó vẫn làm mỗi 15 phút. Chín rưỡi, một người khác cũng đem R1 ra đổi. Họ kịp chép nó ngay trước chín giờ, qua một lỗi XSS.
 
-Bản đầu lưu refresh token là JWT 30 ngày trong `localStorage`, không lưu DB: đăng xuất chỉ là xoá ở client. Một lần XSS lấy được token, kẻ tấn công làm mới token suốt 30 ngày mà không ai thu hồi được.
+Nếu R1 là một JWT hạn 30 ngày mà server không ghi lại ở đâu thì chẳng có gì đáng ngờ. Chữ ký đúng, còn hạn, server phát token mới, và sẽ phát tiếp cả tháng. An có bấm đăng xuất thì cũng chỉ xoá bản trên máy mình. Còn nếu server nhớ mình đã phát những gì, và mỗi token chỉ đổi được một lần, thì chuyện diễn ra thế này:
 
-## 2. Ý chính
+```mermaid
+sequenceDiagram
+  participant U as Người dùng
+  participant A as Kẻ trộm
+  participant API
+  U->>API: refresh với R1
+  API-->>U: R2 (R1 bị thu hồi)
+  A->>API: refresh với R1 đã đánh cắp
+  API-->>A: 401, thu hồi cả family
+  U->>API: refresh với R2
+  API-->>U: 401, phải đăng nhập lại
+```
 
-Refresh token như **vé gửi xe có số seri**: mỗi lần lấy xe ra đổi vé mới. Ai cầm vé cũ quay lại nghĩa là vé đã bị sao chép, nên bãi khoá luôn cả chuỗi vé.
+R1 đã đổi rồi mà còn xuất hiện, tức là có hai người cùng cầm nó. Server không biết ai là An, nên huỷ cả chuỗi. An mất công đăng nhập lại một lần, kẻ trộm mất luôn đường vào.
 
-| Lựa chọn | Lý do |
-| --- | --- |
-| **Opaque** (chuỗi ngẫu nhiên 256 bit), không JWT | chỉ server đọc; không có cám dỗ "kiểm chữ ký là đủ, khỏi tra DB" |
-| Lưu **SHA-256**, không BCrypt | token đã ngẫu nhiên, không đoán được; tra nhanh bằng index `unique` |
-| **`familyId`** theo lần đăng nhập | đăng xuất một thiết bị là thu hồi một family |
-| Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` | JS không đọc được; chỉ gửi tới refresh và logout |
+## Trong bảng refresh_token có gì
 
-Logout thu hồi family và đặt cookie `Max-Age=0`. Access token đã phát vẫn sống hết 15 phút sau logout; muốn cắt ngay thì cần danh sách chặn theo `jti`.
+Refresh token chỉ có server đọc, nên một chuỗi ngẫu nhiên 256 bit là đủ. Dùng JWT ở đây dễ khiến người viết sau nghĩ "kiểm chữ ký là xong" rồi bỏ mất bước tra database.
 
-### 2.1 Phân quyền theo permission
+Bảng chỉ lưu SHA-256 của chuỗi đó, để lộ database cũng không lộ token. Mật khẩu cần BCrypt vì người ta đặt dễ đoán, còn 256 bit ngẫu nhiên thì không ai đoán nổi, nên dùng hàm nhanh để còn tra bằng index. Mỗi lần đăng nhập sinh một `family_id`, và mọi token đổi ra sau đó mang cùng mã này. Nhờ vậy, đăng xuất trên điện thoại không làm máy tính văng ra.
 
-Spring chỉ có `GrantedAuthority` (một chuỗi). **Role** là authority có tiền tố `ROLE_`. **Permission** ở đây là cặp (method, path pattern) trong DB gắn vào role, nên đổi quyền không cần deploy.
-
-| Chỗ đặt quy tắc | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `AuthorizationManager` theo (method, path) | quyền thô theo endpoint, đổi lúc runtime | luật phụ thuộc dữ liệu ("chỉ chủ đơn") |
-| `@PreAuthorize` | gần nghiệp vụ, đọc được tham số (`#id`) | quyền thay đổi thường xuyên |
-| Cache role → permission (Caffeine, Redis) | tải cao; xoá cache khi sửa quyền | nhét permission vào JWT: quyền cũ sống tới khi hết hạn |
-
-## 3. Trong Java
+## Đổi token trong một transaction
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // thu hồi family vẫn commit khi trả 401
@@ -158,59 +137,57 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Đọc role sau khi transaction đóng là `LazyInitializationException`; đừng chữa bằng open-in-view hay `EAGER`.
+Hai thứ hay bị thiếu nhất nằm trong hai chú thích đầu, `noRollbackFor` và khoá dòng. Thiếu chúng, code vẫn chạy và thử tay vẫn thấy ổn. Bài 1 ở cuối là đúng cảnh đó, bạn tự lần xem hỏng ở đâu.
 
-::::deep[AuthorizationManager, many-to-many và job dọn token]
-- `AuthorizationManager#authorize` (Spring Security 7; `check` đã bị gỡ) nạp permission của các role trong token bằng **một** câu JOIN: `select distinct p from Role r join r.permissions p where r.name in :roleNames`, rồi so với request bằng `PathPatternParser` (`/api/v1/users/{id}` khớp `/api/v1/users/42`). Gắn vào chain bằng `.requestMatchers("/api/v1/**").access(permissionCheck)`.
-- **Many-to-many Role–Permission**: dùng `Set`, không `List` (bag làm Hibernate xoá hết dòng join rồi insert lại); không `CascadeType.REMOVE` (xoá role không được xoá permission dùng chung). `PUT /roles/{id}` thay toàn bộ danh sách, không cộng dồn.
-- **Grace period** vài giây trả lại đúng token kế tiếp giảm việc người dùng thật bị đá ra khi response refresh bị mất; đổi lại kẻ trộm nhanh tay cũng lọt. SPA chỉ cho một request refresh chạy cùng lúc.
-- **Dọn token hết hạn**: `@Scheduled` hằng đêm một câu `DELETE ... WHERE expires_at < :now`; nhiều instance thì ShedLock; bảng lớn thì xoá theo lô.
-- **Frontend khác site** (khác eTLD+1) thì `SameSite=Strict` không gửi cookie; cần `None` + CSRF token hoặc kiểm `Origin`.
-::::
+Role được đọc ngay trong transaction rồi bỏ vào một record. Trả thẳng entity `User` ra ngoài thì chỗ ký token sẽ gặp `LazyInitializationException`, và đừng chữa bằng open-in-view hay `EAGER`.
 
-## 4. Làm việc với AI
+Khoá dòng có mặt trái. Hai tab cùng đổi R1, tab thứ hai chờ xong thì thấy R1 đã bị thu hồi, và An bị đăng xuất oan. Vì vậy frontend chỉ nên cho một request refresh chạy mỗi lúc. Mạng yếu cũng gây ra chuyện tương tự, xem bài 2.
 
-**Giao cho AI:** entity và repository refresh token, endpoint refresh/logout, test tích hợp đủ các ca dùng lại và song song.
+Token hết hạn thì cứ nằm lại trong bảng, nên đặt một job mỗi đêm `DELETE` chúng đi.
 
-**Tự kiểm:**
+## Cookie chỉ đi đúng hai nơi
 
-- [ ] Refresh token là chuỗi ngẫu nhiên, DB lưu hash, không lưu nguyên token.
-- [ ] `findByTokenHash` có `@Lock(PESSIMISTIC_WRITE)`; `rotate` có `noRollbackFor`.
-- [ ] Token đã thu hồi bị dùng lại thì thu hồi cả family.
-- [ ] Cookie `HttpOnly`, `Secure`, `SameSite`, `Path` hẹp; lỗi refresh xoá cookie.
-- [ ] Có handler `AccessDeniedException` riêng để 403 không thành 500.
+Refresh token về trình duyệt trong một cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript không đọc được nó, và nhờ `Path`, trình duyệt chỉ gửi nó cho refresh và logout. Frontend ở hẳn một tên miền khác thì `Strict` làm cookie không đi, phải đổi sang `None` và thêm CSRF token.
 
-## 5. Bài tập
+Lúc đăng xuất, thu hồi cả family và trả cookie với `Max-Age=0`. Access token đã phát vẫn sống nốt 15 phút của nó. Phần lớn hệ thống chấp nhận được, cần cắt ngay thì thêm danh sách chặn theo `jti`.
+
+## HR có quyền xoá mà vẫn nhận 403
+
+Có token rồi thì tới câu người này được làm gì. Spring Security chỉ biết một thứ là chuỗi quyền, `GrantedAuthority`. Role cũng là chuỗi đó, có thêm `ROLE_` ở đầu, nên `hasRole('ADMIN')` đi tìm `ROLE_ADMIN`.
+
+Trong lab của bài này, quyền nằm trong database theo cặp method và đường dẫn, ví dụ role HR được `DELETE /api/v1/users/{id}`. Một `AuthorizationManager` tự viết tra bảng đó ở mỗi request, nên thêm bớt quyền không phải deploy. Vậy mà HR gọi xoá user vẫn nhận 403, vì method bên trong có `@PreAuthorize("hasRole('ADMIN')")`.
+
+Hai lớp này trả lời hai câu khác nhau. Lớp ngoài xem role này có được gọi endpoint này không. Lớp trong giữ những luật mà URL không nói được, như admin không được tự xoá chính mình. Luật nào hay đổi thì mình để ở bảng, luật nào là nghiệp vụ thì để ở `@PreAuthorize` hoặc service, và ghi chú lại để người sau khỏi ngồi dò hai nơi.
+
+Tải cao thì cache quyền theo role, xoá cache khi có người sửa. Đừng nhét cả danh sách quyền vào JWT, vì quyền đã gỡ vẫn còn hiệu lực tới lúc token hết hạn.
+
+Nếu app có `@ExceptionHandler(Exception.class)`, viết thêm một handler riêng cho `AccessDeniedException`. Không có nó, 403 của `@PreAuthorize` biến thành 500.
+
+## Bài tập
 
 ### Bài 1: Duyệt `rotate` "đã phát hiện dùng lại"
 
-AI viết `rotate` với `@Transactional` trơn, `findByTokenHash` không khoá, và ghi "token cũ dùng lại thì thu hồi cả family". Test thủ công: dùng lại token cũ được 401 đúng, nhưng lần sau token mới **vẫn** dùng được. Thêm nữa, hai tab cùng refresh đều nhận token mới. Vì sao? Nêu test.
+AI viết `rotate` với `@Transactional` trơn, `findByTokenHash` không khoá, kèm câu "token cũ dùng lại thì thu hồi cả family". Bạn thử tay: dùng lại token cũ nhận 401 đúng như lời, nhưng sau đó token mới **vẫn** dùng được. Mở hai tab cho refresh cùng lúc thì cả hai đều nhận token mới. Vì sao, và viết test nào để bắt được?
 
 ::::deep[Lời giải Bài 1]
-- **Thu hồi không commit:** `InvalidRefreshTokenException` là `RuntimeException`; `@Transactional` rollback luôn `UPDATE` thu hồi family. Sửa: `noRollbackFor = InvalidRefreshTokenException.class`.
-- **Hai tab cùng thắng:** không khoá dòng nên cả hai đọc token chưa thu hồi. Sửa: `@Lock(PESSIMISTIC_WRITE)`; request sau chờ rồi thấy token đã thu hồi.
-- **Test:** (1) refresh R1 → R2; refresh R1 lần nữa → 401; refresh R2 → 401. (2) hai thread cùng refresh R1 qua `CountDownLatch` trên DB thật: đúng một thành công.
+`InvalidRefreshTokenException` là `RuntimeException`, nên `@Transactional` rollback, và câu `UPDATE` thu hồi family mất theo. Người gọi nhận 401 nhưng trong database chưa có gì bị thu hồi. Thêm `noRollbackFor = InvalidRefreshTokenException.class`.
+
+Hai tab cùng thắng vì không ai khoá dòng, cả hai đều đọc thấy token chưa thu hồi. Thêm `@Lock(PESSIMISTIC_WRITE)`, request tới sau phải chờ và thấy token đã bị thu hồi.
+
+Test thứ nhất: refresh R1 được R2, refresh R1 lần nữa nhận 401, rồi refresh R2 cũng phải nhận 401. Test thứ hai: hai thread cùng refresh R1 qua `CountDownLatch` trên database thật, đúng một thread thành công.
 ::::
 
-### Bài 2: Đọc sự cố đăng xuất hàng loạt
+### Bài 2: Người dùng thật bị đá ra
 
-Sau khi bật xoay vòng, 3% người dùng mobile bị đăng xuất mỗi ngày, nhiều nhất ở vùng sóng yếu. Log có `Refresh token reuse detected` cho chính các user đó, hai request cách nhau 1–2 giây từ cùng một IP. Chẩn đoán và đề xuất.
+Sau khi bật xoay vòng, mỗi ngày có 3% người dùng mobile bị đăng xuất, nhiều nhất ở vùng sóng yếu. Log có `Refresh token reuse detected` cho chính những người đó, hai request cách nhau 1 tới 2 giây từ cùng một IP. Chuyện gì đang xảy ra, và bạn đề xuất gì?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** client gửi refresh, server xoay xong nhưng response bị mất; client retry với token cũ, server coi là dùng lại và thu hồi cả family. Không phải tấn công: cùng IP, cách 1–2 giây.
-- **Đề xuất:** grace period vài giây: token vừa bị thu hồi do xoay vòng mà dùng lại trong cửa sổ đó thì trả lại đúng token kế tiếp (lưu `replaced_by`), không thu hồi family. Client chỉ cho một request refresh cùng lúc.
-- **Đánh đổi:** kẻ trộm dùng token trong vài giây đó cũng lọt; hệ tài chính có thể giữ chặt và chấp nhận đăng xuất.
+Client gửi refresh, server xoay xong nhưng response mất giữa đường. Client thử lại với token cũ, server coi là dùng lại và thu hồi cả family. Cùng IP, cách nhau 1 tới 2 giây thì khó là kẻ trộm.
+
+Thêm một khoảng ân hạn vài giây: token vừa bị xoay mà quay lại trong khoảng đó thì trả đúng token kế tiếp (lưu ở cột `replaced_by`), chưa thu hồi family. Phía client chỉ cho một request refresh chạy mỗi lúc.
+
+Đổi lại, kẻ trộm dùng token trong vài giây ấy cũng lọt. Hệ thống tài chính có thể chọn giữ chặt và chấp nhận thỉnh thoảng người dùng phải đăng nhập lại.
 ::::
-
-## Tóm tắt
-
-- Refresh token là chuỗi ngẫu nhiên, DB lưu SHA-256, gắn family theo lần đăng nhập.
-- Xoay mỗi lần refresh; token cũ dùng lại thì thu hồi cả family.
-- Khoá dòng khi xoay; `noRollbackFor` để thu hồi vẫn commit.
-- Cookie `HttpOnly; Secure; SameSite=Strict` với `Path` hẹp.
-- Role có tiền tố `ROLE_`; permission (method, path) trong DB, đổi không cần deploy.
-
-Đọc thêm: [Phân quyền RBAC, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2).
 
 ## Từ vựng tiếng Anh
 

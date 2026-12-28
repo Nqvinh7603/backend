@@ -1,6 +1,6 @@
 ---
 title: "MiniWallet: một pet project ví điện tử lớn dần theo lộ trình backend"
-description: "Kế hoạch dự án MiniWallet mà các bài thực hành trên trang xoay quanh: vì sao chọn ví điện tử, kiến trúc đích, sáu phase từ Java thuần tới nhiều service, một phase mở rộng mua trước trả sau, WebFlux dùng ở đâu, và luật làm việc với agent để tự viết phần lõi."
+description: "Một dự án ví điện tử lớn dần qua từng phase, thay cho hai mươi demo rời. Vì sao chọn đề tài này, mỗi phase xây gì, lúc nào mới tách service, và phần nào phải tự gõ để còn kể được khi phỏng vấn."
 date: 2026-11-20
 area: system-design
 level: mid
@@ -11,20 +11,7 @@ tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  P0["0. Java thuần"] --> P1["1. Một service + DB"] --> P2["2. Tin cậy khi retry"]
-  P2 --> P3["3. Tách service"] --> P4["4. Gateway, auth"] --> P5["5. Vận hành"]
-  P5 -.->|"tuỳ chọn"| P6["6. Mua trước trả sau"]
-```
-
-- MiniWallet là ví điện tử mà mọi bài "Tự tay làm" trên trang cùng xây; mỗi bài thêm một mảnh trong 30–45 phút.
-- Chuyển tiền buộc phải dùng transaction, lock, idempotency, outbox, cache và messaging.
-- Phase 0–2 chỉ có **một** service; phase 3 mới tách, để tự thấy cái gì khó lên.
-- Service nghiệp vụ dùng Spring MVC + virtual thread; WebFlux chỉ ở gateway và endpoint SSE.
-- Phần lõi tự gõ; agent viết khung, rồi đóng vai người phỏng vấn hỏi vặn.
-
-**Đọc tiếp nếu:** bạn vibe-code ra sản phẩm chạy được nhưng không giải thích nổi code của mình khi phỏng vấn.
+MiniWallet là một ví điện tử nhỏ mà các bài thực hành trên trang cùng xây, mỗi bài thêm một mảnh trong 30 tới 45 phút. Bắt đầu bằng Java thuần, rồi một service có database, tới phase 3 mới tách. Phần tiền nong bạn tự gõ, phần khung nhờ agent, xong thì để nó hỏi vặn lại bạn.
 :::
 
 ::::sheet
@@ -94,41 +81,44 @@ flowchart TD
 - Dùng WebFlux cho service gọi JPA blocking.
 ::::
 
-## 1. Vấn đề
+Trong máy bạn có hai mươi demo, mỗi cái khoảng 200 dòng: một cái thử Redis, một cái thử Kafka, một cái làm login. Cái nào cũng chạy. Rồi đi phỏng vấn, người ta hỏi: "Hai lệnh chuyển 500.000 đ từ cùng một ví, bấm cùng lúc, thì chuyện gì xảy ra?" Bạn biết từ khoá để trả lời, nhưng không có đoạn code nào của mình để kể.
 
-Bạn có 20 demo rời, mỗi cái 200 dòng, không cái nào phải sống chung với quyết định cũ. Phỏng vấn hỏi "hai lệnh chuyển 500.000 đ cùng lúc thì sao" và bạn không có code thật để kể. Bài này là **kế hoạch**; code và số đo nằm ở từng bài thực hành.
+Demo rời không dạy được chỗ này vì tuần sau bạn không phải quay lại sửa nó. Một dự án lớn dần thì có. Quyết định vội ở tuần này sẽ làm bạn khổ ở tuần sau, và chính lúc sửa mới là lúc hiểu.
 
-## 2. Ý chính
+## Vì sao lại là chuyển tiền
 
-Một dự án lớn dần buộc bạn sửa chính code mình viết tuần trước. Chuyển tiền đủ nhỏ để làm một mình, nhưng sai một đồng là thấy ngay.
+Trừ ví này, cộng ví kia, nghe thì hai câu SQL là xong. Nhưng sai một đồng là thấy ngay, nên bạn không lờ đi được. Hai lệnh cùng lúc thì cần khoá. Mạng chập chờn làm khách bấm lại thì cần idempotency, để gửi hai lần vẫn chỉ trừ một lần. Báo cho service khác biết thì cần outbox, đọc số dư nhiều thì cần cache. Gần hết những gì vòng kỹ thuật hay hỏi nằm trong một chức năng mà một người làm nổi.
 
-| Phase | Mục tiêu | Xây gì |
-| --- | --- | --- |
-| 0 | Mô hình tiền đúng | `Money`, `Account`, `LedgerEntry`, `TransferService` trong bộ nhớ |
-| 1 | Một service chạy với DB | `wallet-service`: REST tài khoản, số dư, chuyển tiền; Testcontainers |
-| 2 | Tin cậy khi retry | `Idempotency-Key`, bảng outbox, cache Redis, rate limit |
-| 3 | Tách service | `payment-service`, `notification-service`, Kafka, saga nạp tiền |
-| 4 | Lớp biên | `gateway` (JWT, rate limit), `auth-service`, SSE |
-| 5 | Vận hành | Docker Compose, CI, log, metric, tracing, load test k6 |
-| 6 (tuỳ chọn) | Mua trước trả sau | `bnpl-service`: hạn mức, lịch trả góp, job thu kỳ đến hạn |
+## Đường đi từ Java thuần tới nhiều service
 
-### 2.1 Vì sao chỉ tách ở phase 3?
+```mermaid
+flowchart LR
+  P0["0. Java thuần"] --> P1["1. Một service + DB"] --> P2["2. Tin cậy khi retry"]
+  P2 --> P3["3. Tách service"] --> P4["4. Gateway, auth"] --> P5["5. Vận hành"]
+  P5 -.->|"tuỳ chọn"| P6["6. Mua trước trả sau"]
+```
 
-Ở phase 3, nạp tiền đi qua hai service nên **mất transaction chung**, message có thể trùng hoặc muộn. Lúc đó saga và outbox mới có lý do tồn tại, và lần refactor là chuyện để kể khi phỏng vấn.
+- Phase 0: `Money`, `Account`, `LedgerEntry`, `TransferService`, tất cả trong bộ nhớ, chưa có Spring.
+- Phase 1: `wallet-service` với PostgreSQL, có REST cho tài khoản, số dư, chuyển tiền, và test bằng Testcontainers.
+- Phase 2: chịu được gửi lại. `Idempotency-Key`, bảng outbox, cache Redis, giới hạn số lệnh mỗi phút.
+- Phase 3: tách `payment-service` và `notification-service`, nối bằng Kafka, nạp tiền thành saga.
+- Phase 4: `gateway` kiểm JWT, `auth-service`, và SSE để báo tiền về.
+- Phase 5: Docker Compose, CI, log, metric, tracing, bắn tải bằng k6.
+- Phase 6, ai thích thì làm: mua trước trả sau.
 
-### 2.2 WebFlux ở đâu?
+Bạn không cần đi hết. Xong phase 2 là đã có đủ chuyện để kể trong một buổi phỏng vấn mid.
 
-| Chỗ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| WebFlux | `gateway` chỉ chuyển tiếp; SSE giữ kết nối lâu | service gọi JPA, JDBC blocking |
-| Spring MVC + virtual thread | `wallet-service`, `payment-service` có `@Transactional` | cần backpressure, streaming |
-| Một service | phase 0–2, ranh giới còn đang đoán | đã có lý do tách cụ thể |
+## Đừng tách service trước phase 3
 
-Gọi JPA trong handler WebFlux là **chặn event loop**: vài truy vấn chậm đủ làm cả service đứng.
+Ngày đầu ai cũng muốn dựng luôn năm service cho giống công ty lớn. Làm vậy thì mất mấy tuần với cấu hình Kafka và gateway mà chưa có lệnh chuyển tiền nào chạy đúng, và lỗi nào cũng phải đoán xem do code hay do mạng.
 
-## 3. Trong Java
+Ở phase 1 và 2, trừ và cộng nằm trong một transaction, database lo hết. Sang phase 3, nạp tiền đi qua hai service, transaction chung đó mất. Message có thể tới hai lần, tới muộn, hoặc tới sau khi bạn đã huỷ. Lúc ấy bạn mới thấy saga và outbox sinh ra để làm gì, và có một câu chuyện trước và sau để kể.
 
-Mảnh phase 6: chia 1.000.000 đ thành 3 kỳ. VND không có đơn vị lẻ, nên lưu tiền bằng số nguyên đồng (`long`).
+Cũng sẽ có người hỏi sao không dùng WebFlux. Trong MiniWallet nó chỉ có mặt ở `gateway`, nơi chỉ chuyển tiếp, và ở SSE, nơi giữ nhiều kết nối lâu. Các service có `@Transactional` dùng Spring MVC với virtual thread. Gọi JPA trong handler WebFlux là chặn event loop, vài truy vấn chậm đủ làm cả service đứng.
+
+## Chia một triệu đồng làm ba kỳ
+
+Đây là một mảnh nhỏ của phase 6, để bạn hình dung mỗi bài to cỡ nào. Khách mua món 1.000.000 đ, trả ba kỳ. Chia ba không hết, vậy đồng lẻ đi đâu?
 
 ```java
 static long[] split(long total, int n) {
@@ -143,28 +133,25 @@ split(1_000_000, 3);   // [333333, 333333, 333334]
 // test bất biến: tổng các kỳ == giá đơn, với mọi giá và mọi n
 ```
 
-::::deep[Mua trước trả sau: job thu kỳ chạy lại không trừ hai lần]
-BNPL cho mua khi **chưa có tiền**: nền tảng trả trước cho cửa hàng rồi thu lại theo kỳ. Hạn mức giữ bằng update có điều kiện: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
+Tiền Việt không có đơn vị lẻ nên lưu bằng số nguyên đồng. Cái đáng viết nhất là dòng test ở cuối: tổng các kỳ luôn bằng giá đơn, với mọi giá và mọi số kỳ. Có nó rồi thì ai sửa cách chia cũng không làm rơi đồng nào.
 
-Job hằng ngày lấy các kỳ `status = 'DUE' AND due_date <= hôm nay`, với từng kỳ:
+::::deep[Job thu kỳ chạy lại mà không trừ hai lần]
+Mua trước trả sau là nền tảng trả cho cửa hàng trước, rồi thu lại của khách theo kỳ. Hạn mức được giữ bằng một câu update có điều kiện: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
 
-1. Gọi `wallet-service` trừ tiền với key cố định `installment-{id}`; chạy lại sau khi đã trừ thì ví trả kết quả cũ. Ví chỉ lưu key khi trừ **thành công**; lưu cả lỗi thiếu tiền thì những ngày sau vẫn nhận lại lỗi đó.
-2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`; 0 dòng nghĩa là lượt khác đã xử lý.
-3. Ví không đủ tiền thì giữ `DUE`; quá hạn thì chuyển `OVERDUE` và ghi phí trễ thành dòng sổ cái riêng.
+Mỗi ngày một job lấy các kỳ `status = 'DUE' AND due_date <= hôm nay`. Với từng kỳ:
 
-Khoá job (Quartz cluster, ShedLock) chỉ giảm chạy trùng; chống trừ hai lần là việc của key và update có điều kiện. BNPL thật là cho vay, cần giấy phép và KYC; pet project chỉ dùng tiền giả.
+1. Gọi `wallet-service` trừ tiền, kèm key cố định `installment-{id}`. Đã trừ rồi mà gọi lại thì ví trả kết quả cũ. Ví chỉ lưu key khi trừ thành công. Nếu lưu cả lần "không đủ tiền" thì hôm sau khách nạp tiền rồi vẫn nhận lại lỗi cũ.
+2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`. Trả về 0 dòng nghĩa là lượt khác đã làm xong.
+3. Ví không đủ tiền thì để nguyên `DUE`. Quá hạn thì chuyển `OVERDUE`, phí trễ ghi thành một dòng sổ cái riêng.
+
+Khoá job bằng Quartz cluster hay ShedLock chỉ làm việc chạy trùng ít đi. Chống trừ hai lần là nhờ key và câu update có điều kiện. Ngoài đời đây là cho vay, cần giấy phép và KYC, còn dự án này chỉ dùng tiền giả.
 ::::
 
-## 4. Làm việc với AI
+## Phần nào tự gõ
 
-**Giao cho AI:** `pom.xml`, Docker Compose, giao diện React, dữ liệu test. **Tự gõ:** logic domain, ranh giới transaction, câu SQL, test chứng minh một race.
+Agent viết được cả dự án này trong một buổi chiều, và bạn sẽ quay về đúng chỗ xuất phát: code chạy, còn mình không giải thích nổi. Nên chia thế này. `pom.xml`, Docker Compose, giao diện React, dữ liệu test thì giao cho nó. Logic chuyển tiền, chỗ mở và đóng transaction, câu SQL, và test chứng minh hai lệnh tranh nhau thì tự gõ.
 
-**Tự kiểm sau mỗi bài:**
-
-- [ ] Đóng file, viết lại `TransferService` trên giấy được.
-- [ ] Đã chạy và nhìn test, log, kết quả SQL thật.
-- [ ] Đã cố tình bỏ lock hoặc index và thấy nó sai thế nào.
-- [ ] Nói to được 2 phút như đang trả lời phỏng vấn.
+Xong mỗi bài, bỏ thử cái khoá hoặc cái index ra và xem nó hỏng thế nào. Rồi đóng file, nói to hai phút như đang trả lời. Chỗ nào ngắc ngứ thì đưa cho agent hỏi tiếp:
 
 ```text
 Bạn là người phỏng vấn senior Java backend. Dưới đây là code TÔI tự viết
@@ -174,25 +161,19 @@ cho MiniWallet và ba câu hỏi của bài thực hành.
 - Cuối buổi: chấm từng câu 1–5 và nêu 2 điểm cần ôn lại.
 ```
 
-## 5. Bài tập
+Các bài thực hành xếp theo phase ở [trang bài tập](https://steelreed.com/project/). Bài đầu là viết `Money` và thấy nó hỏng trong `HashSet`, tối nay làm được luôn.
+
+## Bài tập
 
 ### Bài 1: Chọn giữa hai kế hoạch
 
-Agent đề xuất: (A) dựng đủ gateway, auth, wallet, payment, notification và Kafka trong tuần đầu; (B) một `wallet-service` với PostgreSQL, tách sau. Chọn, nêu lý do, nêu điều kiện làm lựa chọn đổi.
+Agent đưa hai kế hoạch. Một là dựng đủ gateway, auth, wallet, payment, notification và Kafka ngay tuần đầu. Hai là một `wallet-service` với PostgreSQL, tách sau. Bạn chọn cái nào, vì sao, và chuyện gì xảy ra thì bạn đổi ý?
 
 ::::deep[Lời giải Bài 1]
-Chọn **B**. Với A, bạn mất nhiều tuần cấu hình Kafka và gateway mà chưa có một lệnh chuyển tiền đúng; ranh giới service chỉ là đoán, và lỗi nào cũng lẫn lỗi mạng. B để transaction lo nhất quán, rồi tới phase 3 bạn tự thấy cái gì vỡ khi tách.
+Chọn cách thứ hai. Tuần đầu bạn chưa biết ranh giới nằm ở đâu, chia ra lúc này là đoán, và đoán sai thì sửa giữa hai service tốn hơn nhiều so với sửa giữa hai package.
 
-Lựa chọn đổi khi đã có lý do tách cụ thể: hai nhóm cần deploy độc lập, hay một phần cần scale khác hẳn phần còn lại.
+Đổi ý khi có lý do cụ thể: hai nhóm cần deploy độc lập, hoặc một phần phải chịu tải khác hẳn phần còn lại. Với dự án một người thì lý do hợp lệ là để học, và phase 3 dành cho việc đó.
 ::::
-
-## Tóm tắt
-
-- Một dự án lớn dần dạy nhiều hơn hai mươi demo rời.
-- Chuyển tiền kéo theo transaction, lock, idempotency, outbox, cache, messaging.
-- Một service trước; tách ở phase 3 khi đã có lý do.
-- WebFlux cho gateway và SSE; MVC + virtual thread cho service có transaction.
-- Lõi tự gõ, agent viết khung và hỏi vặn.
 
 ## Từ vựng tiếng Anh
 
@@ -212,7 +193,3 @@ Lựa chọn đổi khi đã có lý do tách cụ thể: hai nhóm cần deploy
 | overdue | /ˌoʊ.vɚˈduː/ | quá hạn | "An overdue installment gets a late fee as a separate ledger entry." |
 | settlement | /ˈset̬.əl.mənt/ | trả tiền, quyết toán cho cửa hàng | "Merchant settlement is reconciled every day." |
 ::::
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

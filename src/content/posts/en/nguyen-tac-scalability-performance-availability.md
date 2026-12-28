@@ -1,6 +1,6 @@
 ---
 title: "Design principles: CAP, PACELC, scalability, performance and availability"
-description: "The foundational principles of system design and the common trade-offs, CAP stated correctly (P is not optional) and PACELC, four scalability levers, performance tuning by p99 and by CPU- vs I/O-bound load, availability through MTBF/MTTR, failover, degradation, SLOs and error budgets, with an exercise computing the availability of a service chain."
+description: "Five services in a row, each above 99%, and the order flow is still down 70 hours a year. From that multiplication we get to cutting calls, adding spares, reading CAP correctly, and measuring p99 before tuning anything."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,23 +11,7 @@ tags: [system-design, cap-theorem, scalability, availability, performance, slo]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A["Network partition?"] -->|"Yes"| B{"Choose"}
-  B -->|"C"| C["Return errors, wait"]
-  B -->|"A"| D["Answer now, data may be stale"]
-  A -->|"No (PACELC)"| E{"Choose"}
-  E -->|"L"| F["Fast, async replication"]
-  E -->|"C"| G["Wait for replicas to confirm"]
-```
-
-- CAP: during a network partition you must choose **C or A**, P isn't optional; PACELC: in normal operation you choose **latency or consistency**.
-- Scalability: stay **stateless**, split by data, by business area, by operation (reads/writes, cache).
-- Performance: set targets in **p99** and throughput; find the bottleneck, tune for CPU- or I/O-bound load.
-- Availability = MTBF / (MTBF + MTTR); cutting recovery time is usually cheaper than failing less.
-- Trap number one: optimising before you have measurements.
-
-**Read on if:** you're about to say "my system is CA" in an interview.
+When services call each other in a row, their uptime percentages multiply, so the cheapest way to be down less is to have fewer calls in the row and to recover faster. Once you have two copies they will lose touch at some point, and then you choose between an error and possibly old data, separately for each kind of data. When the system is slow, measure p99 and find the bottleneck before adding machines or threads.
 :::
 
 ::::sheet
@@ -130,107 +114,86 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 - What makes retrying a `POST` in nginx safe? When could it still move money twice?
 ::::
 
-## 1. The problem
+Press "Place order" and the request goes through the gateway (up 99.95% of the time), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%). Each of them looks fine. But they call each other in a row and one failure stops the whole flow, so the numbers multiply to about 99.2%. That's roughly 70 hours a year when customers can't order, although no team sees anything wrong with its own service.
 
-The ordering flow calls a gateway (99.95%), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%) synchronously. The whole flow is only ~99.2%: about 70 hours down per year.
+## Take a link out first
 
-## 2. Key idea
-
-Think of a restaurant: **scalability** is adding kitchens when it's busy, **performance** is dishes coming out fast, **availability** is staying open when a cook is sick. Set targets as **numbers** first.
-
-### 2.1 CAP and PACELC, stated correctly
-
-With two or more nodes, the network **will** sometimes split. CAP asks: at that moment do you **return errors** (keep C: reads always see the latest write) or **return possibly stale data** (keep A)? There's no "CA" distributed system. **PACELC** adds: in normal operation, latency or consistency.
-
-| System | During a partition | Normally |
-| --- | --- | --- |
-| PostgreSQL + synchronous standby | C: lose the standby and writes hang | C: every commit waits for the standby |
-| PostgreSQL/MySQL async replicas | failover may lose the last few transactions | L: replica reads may be stale |
-| Cassandra, DynamoDB | A: still accepts writes, reconciles later | L, tunable with quorums |
-
-CAP's C isn't ACID's C (not breaking constraints within one database). CAP is chosen **per kind of data**.
-
-### 2.2 Three goals, which levers?
-
-| Goal | Measured by | Levers |
-| --- | --- | --- |
-| **Scalability** | load grows with added resources | stateless; split reads/writes, cache; a DB per service; sharding last |
-| **Performance** | **p99** (averages hide the slow tail), RPS | find the bottleneck first; CPU: algorithms; I/O: batching, indexes, no N+1 |
-| **Availability** | MTBF / (MTBF + MTTR) | redundancy, health checks, automatic failover, degrade non-essentials |
-
-| Scaling | Use when | Don't use when |
-| --- | --- | --- |
-| Scale up (bigger machine) | databases, before you must shard | you've hit the machine's limit, need fault tolerance |
-| Scale out (more machines) | stateless application tiers | sessions still live in RAM |
-
-Failing every 30 days with 1-hour recovery: ≈ 99.86%; 5-minute failover: ≈ 99.99%. Serial chains **multiply** availability; two 99.9% copies in parallel: 99.9999%.
-
-## 3. Worked example
+In that multiplication, payment pulls the result down the most. Yet the customer doesn't need to wait for the charge before the order exists. Create the order as "awaiting payment", put the charge in a queue, and orders keep coming in even when payment is down.
 
 ```text
-Ordering flow, serial:      0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ 99.2%
-Payment off the sync path ("awaiting payment" order, processed via a queue):
-                            0.9995 × 0.999 × 0.999 × 0.9995         ≈ 99.7%
-Inventory as 2 copies in 2 AZs: 0.9995 × 0.999 × 0.999999 × 0.9995  ≈ 99.8%
-Order 99.95%, DB 99.99% (automatic failover):                        ≈ 99.9%
-
-Thread pool for I/O-bound work ≈ cores × (1 + wait time ÷ compute time)
-8 cores, 45 ms waiting on the DB, 5 ms computing:  8 × (1 + 9) = 80 threads
+Ordering flow, in a row:   0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ 99.2%
+Payment off the synchronous path ("awaiting payment" order, handled via a queue):
+                           0.9995 × 0.999 × 0.999 × 0.9995        ≈ 99.7%
+Inventory, 2 copies in 2 AZs: 0.9995 × 0.999 × 0.999999 × 0.9995  ≈ 99.8%
+Order 99.95%, DB 99.99% (automatic failover):                      ≈ 99.9%
 ```
 
-Synchronous calls are the first thing to cut when you need high availability. Under overload, **sacrifice the pawn to save the rook**: turn off recommendations and reviews with feature flags to keep ordering alive.
+Adding machines comes after that step. Two copies of inventory in two places, each at 99.9%, are down only when both are down, which works out to 99.9999%. The calculation holds when the copies fail independently. The same bug in a new deploy takes both down at once.
 
-::::deep[Consistency, tail latency and error budgets]
-- **Consistency levels** from strong to weak: linearizable, sequential, causal, read-your-writes (read from the primary for a few seconds after writing), monotonic reads, eventual.
-- **Quorums**: N replicas, writes wait for W, reads ask R; if **R + W > N** the read and write sets overlap. N = 3, W = 2, R = 2 is common.
-- **Tail latency multiplies with fan-out**: if each call is slow 1% of the time, a request fanning out to 100 calls hits at least one slow call ~63% of the time. Reduce it with hedged requests, budget-based timeouts, less fan-out.
-- **SLI / SLO / SLA**: a measured number / an internal target / a contract with penalties, looser than the SLO. **Error budget** = 100% − SLO: 99.9% over 30 days is ~43 minutes. When it's spent, stop shipping features. Alert on **burn rate**: burning 2% of the monthly budget in an hour is worth waking someone up.
-- **Choose "boring" technology** the team knows: fewer unknown unknowns.
-::::
+There's another direction people forget: recover faster. A database that fails once every 30 days and takes 1 hour to bring back is up 99.86%. Let it fail just as often but switch to a standby automatically within 5 minutes, and you get 99.99%. Making it fail less often usually costs much more.
 
-## 4. Working with AI
+## Two copies will lose touch at some point
 
-**Delegate to AI:** chain availability calculations, thread-pool and capacity estimates, load tests with p99 thresholds.
+Having a spare means the data is in two places, and sooner or later the network between them will break for a while. CAP is about exactly that moment. A machine gets a read and can't ask the other one, so it has two options: return an error to be sure it never serves old data (choosing C), or return what it has even though it may be old (choosing A).
 
-**Check yourself:**
+```mermaid
+flowchart TD
+  A["Network partition?"] -->|"Yes"| B{"Choose"}
+  B -->|"C"| C["Return errors, wait"]
+  B -->|"A"| D["Answer now, data may be stale"]
+  A -->|"No (PACELC)"| E{"Choose"}
+  E -->|"L"| F["Fast, async replication"]
+  E -->|"C"| G["Wait for replicas to confirm"]
+```
 
-- [ ] Targets have numbers: p99, RPS, availability.
-- [ ] No "CA system"; each kind of data states whether it picks C or A under partition.
-- [ ] The bottleneck was measured before adding a cache, broker or shards.
-- [ ] Synchronous calls on the main path are counted; there's a list of features you can switch off.
+You don't get to choose whether the network breaks, so saying "my system is CA" invites an immediate follow-up question. PACELC adds the other half: when the network is fine you still choose between answering quickly and waiting for the copies to agree. PostgreSQL with a synchronous standby waits, and if the standby dies, writes hang. With asynchronous replicas it's quick, but reading a replica may show old data. Cassandra lets you adjust this per query.
 
-## 5. Exercises
+Choose separately for each kind of data. A wallet balance should rather return an error than be wrong, while nobody notices a like count that's off by a few. And this C is different from the C in ACID, which is about not breaking the constraints inside one database.
 
-### Exercise 1: C or A for three features
+## Add machines to the application tier first
 
-Under partition, should these favour consistency or availability: (a) a shopping cart, (b) a wallet balance, (c) a like counter? AI proposes "Cassandra for everything, since AP tolerates failures well". How do you answer?
+When more customers arrive, the application tier is the easiest place to grow, as long as it keeps nothing of its own in RAM. With sessions in Redis, any machine can serve anyone. The database comes last: buy a bigger machine, add a cache, add replicas for reads, and [shard](https://steelreed.com/en/posts/sharding-chon-shard-key-va-resharding/) only when nothing else is left.
+
+Some evenings get so busy that you can't add machines in time. Prepare a few switches that turn off product recommendations and reviews and leave the capacity to ordering.
+
+## If it's slow, measure first
+
+An 80 ms average sounds lovely while one percent of your customers may be waiting 3 seconds. That's why people look at p99, the time that 99% of requests beat. If a page calls 100 services in parallel and each is slow 1% of the time, 63% of page views hit at least one slow call.
+
+Once you've found the slow spot, see whether it is computing or waiting. A CPU near 100% is computing, more threads would only compete with each other, and you have to fix the algorithm or add cores. A low CPU with slow requests is waiting for the database or the network, and that's when batching queries, adding indexes and having more threads help. A quick way to size the pool:
+
+```text
+threads ≈ cores × (1 + wait time ÷ run time)
+8 cores, 45 ms waiting for the DB, 5 ms running:  8 × (1 + 9) = 80 threads
+```
+
+Check that the database can take 80 queries at once.
+
+## Exercises
+
+### Exercise 1: Three features while the network is down
+
+When the copies lose touch, do you choose being right or always answering for (a) a shopping cart, (b) a wallet balance, (c) a like count? The AI suggests Cassandra for all three "because it tolerates failures well". What do you think?
 
 ::::deep[Solution to Exercise 1]
-- **(a) Cart: A.** Let people add items even when replicas aren't in sync, merge later. Losing an "add to cart" is worse than a duplicate item (the classic Amazon Dynamo example).
-- **(b) Wallet balance: C.** Rejecting a transaction beats spending money twice. Write through one primary with a non-negative balance constraint, and read from the primary when deciding.
-- **(c) Likes: A.** Being a few off for a few seconds goes unnoticed; distributed counters merged later.
-- One AP store for all three is wrong for (b).
+(a) Always answer. Let customers keep adding items and merge the two carts when the network is back. An extra item can be removed by the customer, but losing one they just added is annoying. This is the famous example from Amazon Dynamo.
+
+(b) Be right. Refusing a transaction beats letting someone spend the same money twice. Write through one primary with a constraint that the balance can't go negative, and read from the primary when deciding.
+
+(c) Always answer, count separately and merge later.
+
+One approach for all three is wrong for (b). Cassandra can be set to stronger consistency, but for balances a database with transactions is simpler and safer.
 ::::
 
-### Exercise 2: Read the "more threads for speed" incident
+### Exercise 2: More threads, slower service
 
-An image-processing service (CPU-bound) runs on 4 cores with p99 300 ms. AI raises the pool from 4 to 64 threads "to process more in parallel"; p99 goes to 900 ms and throughput doesn't change. Why?
+An image-processing service runs on 4 cores with a p99 of 300 ms. The AI raises the pool from 4 to 64 threads "to do more in parallel". p99 becomes 900 ms and the number of images per second stays the same. Why, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- Pure CPU work: only 4 cores really run, the other 60 threads queue and compete, adding context switches and cache misses. Throughput is capped by cores, and each job's latency grows because time is sliced.
-- Fix: pool ≈ cores (4–5), a bounded queue, reject early (429) when full. To go faster, optimise the algorithm or scale out.
-- By contrast, I/O-bound work (a 45 ms DB call) is what needs many threads or virtual threads.
+Processing images is computation. 4 cores run only 4 jobs at a time, so 64 threads have to share them, each job is interrupted along the way, and all of them take longer. The total per second is still set by the 4 cores.
+
+Bring the pool back to 4 or 5, put a limit on the queue, and return 429 early when it's full. To really go faster, improve the algorithm or add machines. Many threads, or virtual threads, only suit work that spends most of its time waiting.
 ::::
-
-## Summary
-
-- CAP: under partition choose C or A; PACELC: normally choose latency or consistency.
-- CAP's C isn't ACID's C; choose per kind of data.
-- Scale out stateless tiers first, shard the database last.
-- Measure p99, find the bottleneck, then optimise.
-- Availability multiplies along a chain; cut MTTR and synchronous calls.
-
-Further reading: [Trade-off analysis like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
 
 ## Useful phrases for interviews
 

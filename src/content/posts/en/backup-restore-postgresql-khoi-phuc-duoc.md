@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "PostgreSQL backup and restore: how to know you can actually restore"
-description: "Back up PostgreSQL with pg_dump, or pg_basebackup plus WAL to restore to a point in time; the 3-2-1 rule; RPO and RTO in plain words; and a regular restore drill so you know the backup really works."
+description: "A nightly pg_dump cron job doesn't mean you can restore. This post starts with restoring last night's dump, then fixes the backup script and gets a copy off the server, and ends with going back to one minute before an incident using a base backup and WAL."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,6 +12,57 @@ tags: [postgresql, backup, restore, operations]
 ---
 
 :::summary
+Until you have restored a backup, you don't know whether it works. For a small database that can lose up to a day, a nightly `pg_dump -Fc` is enough, as long as one copy lives off the server. If you can't lose more than a few minutes, you need a base backup plus continuously archived WAL.
+:::
+
+At three in the afternoon, a developer runs a `DELETE` on the orders table and forgets the `WHERE`. The latest dump is from 2 a.m., so 13 hours of orders are gone. That hurts, but most of the data can still be saved. Then the person on call opens the dump file: 0 bytes. The disk filled up three weeks ago, cron kept running every night, and nobody was told.
+
+If your server has a cron job like that, the first thing to find out is whether last night's dump opens.
+
+## Restore last night's dump
+
+Copy the dump to another machine, create an empty database and load it:
+
+```bash
+createdb -h localhost -U postgres shop_restore
+pg_restore -h localhost -U postgres -d shop_restore --jobs 4 --no-owner shop_2026-12-11_0200.dump
+psql -U postgres -d shop_restore -c "select count(*), max(created_at) from orders;"
+# count | max  ->  182340 | 2026-12-11 01:59:47   matches the dump time
+```
+
+Finishing without an error isn't enough, which is why there is a `select` at the end. The row count should be close to production, and the newest record should be just before the dump time.
+
+Time it, starting from the moment you begin downloading the file. When your boss asks how long it takes to get back up, this number is your answer. It is called the RTO. Repeat the exercise every month, and practise with the copy that lives off the server, because on the day the server burns down it is the only one you will have.
+
+## Fix the cron job
+
+The script needs a few more lines than a bare `pg_dump`:
+
+```bash
+TS=$(date +%F_%H%M)
+pg_dump -h localhost -U backup -Fc -f "/backup/shop_$TS.dump" shop  # -Fc: compressed, selective restore
+test -s "/backup/shop_$TS.dump" || { echo "empty dump"; exit 1; }  # stop 0-byte files
+aws s3 cp "/backup/shop_$TS.dump" "s3://acme-db-backup/shop/"       # off-site copy
+```
+
+Put `set -euo pipefail` at the top so the script stops at the first command that fails. `-Fc` gives you a compressed file that can be restored with several jobs at once and lets you pull out a single table, such as the `orders` table somebody just emptied. It doesn't contain roles or user passwords; to keep those, also run `pg_dumpall --globals-only`.
+
+The last line gets a copy off the server. The familiar rule is 3-2-1: three copies of the data counting the live one, on two kinds of storage, with one somewhere else. Somewhere else should be a bucket in another AWS account or another region, and the backup user should be able to write there but not delete.
+
+As for alerts, hearing about a failed script isn't enough, because if cron itself is dead there is no script left to fail. Alert when the newest copy on S3 is more than a day old.
+
+## When 13 hours is too much to lose
+
+Even with a perfect script, a nightly `pg_dump` can cost you almost a full day. The most you can accept losing is called the RPO, and the business side has to answer that one.
+
+Postgres writes every change to the WAL before it writes to the tables. Keep a full copy of the cluster, called a base backup, and archive every WAL file after it, and you can replay up to exactly 14:59, one minute before the `DELETE`. This is point-in-time recovery, or PITR. You take the base backup with:
+
+```bash
+pg_basebackup -h localhost -U replicator -D /backup/base -Ft -z -X stream -P   # base backup for PITR
+```
+
+For the WAL, turn on `archive_mode`, write an `archive_command` that ships each file to outside storage, and set `archive_timeout`, because at quiet hours a WAL file can take a long time to fill up and be shipped. To recover, unpack the base backup on another machine, set `restore_command` and `recovery_target_time`, create a `recovery.signal` file and start Postgres. Don't replay over production, or every order after 14:59 goes too. Bring up a copy next to it, take the deleted rows and copy them back.
+
 ```mermaid
 flowchart TD
   DB["PostgreSQL production"] -->|"pg_dump -Fc, nightly"| L["Dump file on server"]
@@ -21,99 +72,30 @@ flowchart TD
   W --> R
 ```
 
-- **A backup you never restored is not a backup**: it is a file you hope works.
-- **`pg_dump -Fc`** copies one database's data into one file; restore with `pg_restore`, losing everything since the dump.
-- **`pg_basebackup` + WAL** (Postgres's write log) gives **PITR**: restore to one minute before the incident.
-- **3-2-1**: 3 copies, on 2 kinds of storage, 1 off the server (S3 in another account or region).
-- Measure two numbers: **RPO** (how much data you may lose) and **RTO** (how long until you are back).
+Scripting all of this by hand leaves plenty of room for gaps, so use pgBackRest or WAL-G, which already handle compressing, shipping WAL to S3 and removing old backups. On RDS, automated backups let you go back to about 5 minutes ago, and "Restore to point in time" gives you a new instance.
 
-**Read on if:** your server runs a nightly `pg_dump` cron job but nobody has ever tried a restore.
-:::
+If the database is under a few tens of GB and losing a day is survivable, stay with `pg_dump`; it is simple and anyone can fix it. When dumps start taking hours, or losing one hour of data is already serious, move to PITR. Keep a weekly dump even then, because it is much handier for moving to a new Postgres version or getting one table back.
 
-## 1. The problem
-
-At 3 p.m. a developer runs a `DELETE` without a `WHERE`. The latest dump is from 2 a.m.: 13 hours of orders are gone. Worse, the test restore finds the dump has been 0 bytes for 3 weeks because the disk was full.
-
-## 2. Key idea
-
-A backup is like a spare tyre: having it in the boot is not enough, it must hold air and you must know how to fit it. Choose the method with two questions: **how much data can we lose** (RPO) and **how fast must we be back** (RTO).
-
-| Method | What it copies | RPO | Fits when |
-| --- | --- | --- | --- |
-| `pg_dump -Fc` | one DB's data, logical | up to the last dump (e.g. 24 h) | DB under a few tens of GB, version upgrades, restoring one table |
-| `pg_basebackup` + WAL archive | the whole cluster, physical files | minutes | large DB, PITR needed |
-| RDS automated backups | snapshots + logs, AWS runs it | about 5 minutes | you already use RDS |
-
-There are also **pgBackRest** and **WAL-G**: they handle base backups, compression, shipping WAL to S3 and pruning old copies; use them instead of hand-written PITR scripts.
-
-### 2.1 What is in a restore drill?
-
-- Every month take a backup **from the off-site store** and restore it onto an empty machine or container.
-- Check with numbers: count rows in key tables, check that the newest record has the expected time.
-- Record how long the restore took: that is your **real RTO**, not the one on paper.
-
-### 2.2 When do you use pg_dump?
-
-| Use when | Don't use when |
-| --- | --- |
-| the DB is small and losing up to a day is acceptable | you may lose at most a few minutes of data |
-| you are moving to another Postgres version | the DB is hundreds of GB and a dump takes hours |
-| you need back one table deleted by mistake | you need to go back to exactly 14:59 |
-
-## 3. Back up and test a restore with pg_dump
-
-```bash
-TS=$(date +%F_%H%M)
-pg_dump -h localhost -U backup -Fc -f "/backup/shop_$TS.dump" shop  # -Fc: compressed, selective restore
-test -s "/backup/shop_$TS.dump" || { echo "empty dump"; exit 1; }  # stop 0-byte files
-aws s3 cp "/backup/shop_$TS.dump" "s3://acme-db-backup/shop/"       # off-site copy
-# --- restore drill, on another machine ---
-createdb -h localhost -U postgres shop_restore
-pg_restore -h localhost -U postgres -d shop_restore --jobs 4 --no-owner shop_2026-12-11_0200.dump
-psql -U postgres -d shop_restore -c "select count(*), max(created_at) from orders;"
-# count | max  ->  182340 | 2026-12-11 01:59:47   matches the dump time
-pg_basebackup -h localhost -U replicator -D /backup/base -Ft -z -X stream -P   # base backup for PITR
-```
-
-Other platforms: MySQL uses `mysqldump --single-transaction` plus the binlog for PITR; on RDS pick "Restore to point in time", which creates a new instance.
-
-## 4. Working with AI
-
-**Delegate to AI:** a backup script with error checks, an S3 policy that prunes old copies, the queries that verify data after a restore.
-
-**Check yourself:**
-
-- [ ] The script has `set -euo pipefail` and checks that the dump is not empty.
-- [ ] One copy lives **off the server**, and the backup user cannot delete it.
-- [ ] An alert fires when the backup fails or does not run, not only on success.
-- [ ] You have restored at least once and recorded the time.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a backup cron job written by AI
 
-The AI says: "nightly backup, keeps 7 days, safe".
+The AI says: "nightly backup, keeps 7 days, safe". How many problems can you find?
 
 ```bash
 0 2 * * * pg_dump shop | gzip > /var/backups/shop.sql.gz && find /var/backups -mtime +7 -delete
 ```
 
 ::::deep[Solution to Exercise 1]
-- No `pipefail`: `pg_dump` fails but `gzip` succeeds, leaving a nearly empty gzip file that nobody notices.
-- The same file name every night: each new copy **overwrites** the old one, so there is really 1 copy, not 7.
-- It lives only on the server: a disk failure takes both the DB and the backup; push it to S3.
-- Plain SQL, not `-Fc`: no parallel restore, hard to pull out one table.
-- No alert on failure, and nobody has tried a restore.
+- When `pg_dump` fails, `gzip` still exits normally, because there is no `pipefail`. You get a 20-byte gzip file and cron considers the job done.
+- Every night writes to the same file name, so the new copy overwrites the old one. You have one copy, not seven.
+- `find` deletes anything older than 7 days in `/var/backups`, including files other programs keep there.
+- The backup sits on the same server as the database. One dead disk takes both.
+- The file is plain SQL rather than `-Fc`, so there is no parallel restore and pulling out one table is hard.
+- There is no alert, and nobody has ever tried a restore.
 ::::
 
-## Summary
-
-- No tested restore, no backup.
-- `pg_dump -Fc` for small DBs; `pg_basebackup` + WAL for PITR.
-- 3-2-1: three copies, two kinds of storage, one off the server.
-- RPO is data lost, RTO is time down; measure RTO with a restore drill.
-
-Further reading: [Docker Compose in production on a single VPS](/en/posts/docker-compose-production-mot-vps).
+If the server runs on Docker Compose, continue with [Docker Compose in production on a single VPS](https://steelreed.com/en/posts/docker-compose-production-mot-vps/); the backup steps above fit into that setup.
 
 ## Useful phrases for interviews
 
@@ -122,7 +104,3 @@ Further reading: [Docker Compose in production on a single VPS](/en/posts/docker
 - "Our RPO is five minutes."
 - "The drill showed our real RTO is forty minutes."
 - "One copy always lives off-site in another account."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

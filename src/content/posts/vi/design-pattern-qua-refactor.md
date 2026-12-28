@@ -1,6 +1,6 @@
 ---
 title: "Design pattern qua refactor: Strategy"
-description: "Học Strategy bằng cách refactor một bộ đồng bộ dữ liệu đầy if/else: smell ban đầu, từng bước tách interface, strategy bằng lambda và functional interface, chọn strategy trong Spring bằng registry, và các bẫy về state, thread-safety và làm tròn tiền."
+description: "Thêm chế độ chỉ đồng bộ qua Wi-Fi phải sửa bốn method, lần trước sót một cái và dữ liệu chạy qua 4G của khách. Tách cách đồng bộ ra bằng Strategy, rồi xem ai là người chọn, và lúc nào if/else vẫn tốt hơn."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,22 +13,7 @@ tags: [strategy-pattern, open-closed-principle, functional-interface, refactorin
 > Cụm bài **Design pattern qua refactor**: **1. Strategy** · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
 :::summary
-```mermaid
-flowchart TD
-  SM["Smell: cùng câu hỏi lặp lại"] --> Q{"Tập lựa chọn?"}
-  Q -->|"2–3 nhánh không đổi"| IF["if/else"]
-  Q -->|"tập đóng"| EN["Enum có method"]
-  Q -->|"tập mở / có dependency"| ST["Strategy"]
-  ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
-```
-
-- Smell của Strategy: **cùng một câu hỏi** (`online?`, loại gì?) bị hỏi lại ở nhiều method.
-- Strategy = tách "cách làm" thành interface, mỗi cách một class; context chỉ giữ một tham chiếu.
-- Strategy chỉ **dời** chỗ rẽ nhánh: quyết định nằm ở một chỗ (cấu hình, registry, Observer).
-- Interface một method là functional interface: lambda là strategy và ghép được (composite).
-- Strategy có state làm singleton bean dùng chung thì dữ liệu các user trộn nhau.
-
-**Đọc tiếp nếu:** code của bạn có cùng một `if (mode == ...)` ở ba method trở lên, hoặc bạn sắp duyệt một "Strategy" AI tạo.
+Khi nhiều method cùng hỏi một câu, như đang online hay offline, hãy tách mỗi cách làm thành một object rồi để một nơi duy nhất chọn. Đó là Strategy. Câu hỏi vẫn còn, chỉ là giờ nó được hỏi đúng một lần. Hai ba nhánh ngắn ít đổi thì cứ để `if/else`.
 :::
 
 ::::sheet
@@ -106,24 +91,13 @@ public ShippingCalculator(List<FeeStrategy> all) {
 - Interface chỉ một implementation, strategy hai nhánh không bao giờ đổi.
 ::::
 
-## 1. Vấn đề
+Bộ đồng bộ dữ liệu có một cờ `online`, và câu `if (online)` xuất hiện trong cả `sync()`, `retry()`, `conflict()` lẫn `progress()`. Lần trước thêm chế độ mới, người sửa nhớ ba chỗ và quên `retry()`. Dữ liệu được đẩy đi bằng 4G, khách trả tiền dung lượng. Giờ có yêu cầu thêm chế độ "chỉ qua Wi-Fi".
 
-Bộ đồng bộ dữ liệu có cờ `online`, và cùng câu `if (online)` lặp lại trong `sync()`, `retry()`, `conflict()`, `progress()`. Thêm chế độ "chỉ qua Wi-Fi" là sửa cả bốn method đang chạy; lần trước sửa sót `retry()`, dữ liệu bị đẩy qua 4G của khách.
+Có một câu `if` thì chẳng sao. Đáng ngại là bốn method cùng hỏi một câu, nên thêm chế độ nào cũng có bốn cơ hội để quên.
 
-## 2. Ý chính
+## Thôi hỏi, chỉ gọi
 
-Pattern không phải thứ chủ động "áp vào": nó xuất hiện **sau** một smell cụ thể, là tên chung của một cách sửa. **Strategy** tách "cách làm" thành interface, mỗi cách một class; context giữ một tham chiếu và gọi thẳng. Thêm biến thể là thêm class, không sửa code cũ (Open/Closed). Nhưng Strategy chỉ **dời** chỗ rẽ nhánh: vẫn phải có một nơi quyết định dùng strategy nào, lúc khởi động (`@ConditionalOnProperty`), theo request (registry tra theo key), hoặc khi trạng thái đổi (Observer).
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `if/else`, `switch` | 2–3 nhánh ngắn, ít đổi, ở một chỗ | cùng câu hỏi lặp ở nhiều method |
-| Enum có abstract method | tập **đóng**, cùng module (trạng thái đơn) | biến thể cần dependency riêng |
-| Strategy | tập **mở**, có dependency, đổi lúc chạy, cần mock | chưa có smell: interface một implementation là over-engineering |
-| Lambda làm strategy | luật ngắn, không trạng thái (giảm giá, sắp xếp) | luật dài cần tên và test riêng |
-
-Chờ lần thứ hai, thứ ba cùng kiểu thay đổi (rule of three) rồi mới tách.
-
-## 3. Trong Java
+Cho mỗi cách đồng bộ một class, chung một interface. `DataSyncManager` giữ đúng một object và gọi nó. Ví dụ dưới đây rút gọn còn `sync()`, ba method kia làm y như vậy.
 
 ```java
 interface SyncStrategy { void sync(String data); }
@@ -148,10 +122,17 @@ manager.sync("logs");                                      // dry-run: logs
 DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-Ngôn ngữ khác: Go dùng interface ngầm định hoặc kiểu hàm (`type Pricing func(Order) Money`); TypeScript truyền hàm hoặc object có method.
+Đó là Strategy. Chế độ Wi-Fi giờ là một class mới, `CloudSync` đang chạy ổn không phải mở ra. Vì interface chỉ có một method, bạn đưa thẳng lambda vào cũng được, như dòng `dry-run`. Dòng cuối ghép hai chính sách giảm giá thành một, lấy mức cao hơn, mà không cần thêm class nào. Luật dài, cần tên và test riêng, thì vẫn nên viết thành class.
 
-::::deep[Strategy trong Spring: registry kiểm lúc khởi động]
-Mỗi strategy là một bean khai báo key của nó; inject `List<FeeStrategy>`, dựng `EnumMap`, ném lỗi khi trùng hoặc thiếu để app không khởi động được với cấu hình sai.
+Field `strategy` có `volatile` vì trạng thái mạng thường đổi ở một thread khác. Thiếu nó, thread đang đồng bộ có thể cứ dùng strategy cũ.
+
+Trước khi xoá đoạn `if` cũ, cho cả hai bản chạy trên cùng một bộ input rồi so kết quả. Việc tách nhánh và viết test so sánh này giao cho AI được.
+
+## Câu hỏi dời đi đâu
+
+`if (online)` không biến mất. Vẫn phải có ai đó quyết định dùng cái nào, và cái được là giờ chỉ còn một chỗ. Với bộ đồng bộ này, đó là nơi nghe trạng thái mạng: mạng đổi thì nó gọi `use(...)`, làm bằng [Observer](https://steelreed.com/posts/observer-pattern-va-spring-event/). Nếu lựa chọn cố định cho cả server thì chọn lúc khởi động bằng `@ConditionalOnProperty`.
+
+Trên backend, trường hợp hay gặp nhất là mỗi request một kiểu, ví dụ phí ship tuỳ hãng. Spring gom giúp mọi bean `FeeStrategy`, mình xếp chúng vào một `EnumMap` theo hãng:
 
 ```java
 ShippingCalculator(List<FeeStrategy> all) {
@@ -163,26 +144,30 @@ ShippingCalculator(List<FeeStrategy> all) {
 }
 ```
 
-Strategy dùng chung giữa request nên **stateless**. Cần state theo người dùng thì truyền vào qua tham số, hoặc tạo strategy mới mỗi phiên.
-::::
+Khai trùng hay thiếu một hãng thì app không khởi động được, đỡ hơn nhiều so với một đơn hàng lỗi lúc nửa đêm.
 
-## 4. Làm việc với AI
+Bean trong Spring mặc định chỉ có một object cho cả app, mọi request dùng chung. Vì vậy strategy đừng giữ dữ liệu của người dùng trong field, cần gì thì nhận qua tham số. Bài tập đầu tiên cho thấy quên điều này thì ra sao.
 
-**Giao cho AI:** tách `if/else` thành strategy, test so kết quả cũ và mới trên nhiều input, registry Spring kiểm trùng và thiếu.
+## Khi nào khỏi cần Strategy
 
-**Tự kiểm trong code AI viết:**
+```mermaid
+flowchart TD
+  SM["Smell: cùng câu hỏi lặp lại"] --> Q{"Tập lựa chọn?"}
+  Q -->|"2–3 nhánh không đổi"| IF["if/else"]
+  Q -->|"tập đóng"| EN["Enum có method"]
+  Q -->|"tập mở / có dependency"| ST["Strategy"]
+  ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
+```
 
-- [ ] Có smell thật: cùng câu hỏi ở nhiều chỗ, hoặc tập biến thể sẽ còn tăng.
-- [ ] Quyết định dùng strategy nào nằm ở một chỗ duy nhất.
-- [ ] Strategy là bean singleton thì không giữ state theo người dùng.
-- [ ] Registry báo lỗi lúc khởi động khi thiếu hay trùng key.
-- [ ] Có test so kết quả với code cũ trước khi xoá code cũ.
+Hai ba nhánh ngắn, nằm một chỗ, cả năm không đổi thì để nguyên `if`. Nếu tập lựa chọn đã đóng, như trạng thái đơn hàng, thì enum có abstract method gọn hơn: tất cả ở một file, và compiler bắt mỗi hằng phải cài đủ. Enum chịu thua ở chỗ không inject được gì vào nó, nên khi một nhánh cần HTTP client hay API key riêng thì sang Strategy.
 
-## 5. Bài tập
+Mình thường đợi tới lần thứ hai, thứ ba có người thêm cùng một kiểu nhánh rồi mới tách. Tách sớm hay đoán sai chỗ cắt. Một interface có đúng một implementation, thêm vào "để sau này mở rộng", chỉ là thêm một chỗ phải nhảy qua khi đọc.
+
+## Bài tập
 
 ### Bài 1: Duyệt `LocalSync` AI viết
 
-AI biến `LocalSync` thành `@Component` để inject vào `DataSyncManager` cho mọi người dùng, ghi "đúng Strategy, dễ test". Người dùng A thấy dữ liệu của B trong hàng đợi offline, và có lúc `ArrayIndexOutOfBoundsException` không rõ nguồn. Tìm lỗi và sửa.
+AI biến `LocalSync` thành `@Component` rồi inject vào `DataSyncManager` cho mọi người dùng, ghi "đúng Strategy, dễ test". Người dùng A thấy dữ liệu của B trong hàng đợi offline, thỉnh thoảng còn có `ArrayIndexOutOfBoundsException` không rõ từ đâu. Tìm lỗi và sửa.
 
 ```java
 @Component
@@ -193,30 +178,22 @@ final class LocalSync implements SyncStrategy {
 ```
 
 ::::deep[Lời giải Bài 1]
-- Bean singleton dùng chung cho mọi người dùng: `pending` của A và B là một danh sách.
-- `ArrayList` không thread-safe; nhiều request cùng `add` làm hỏng mảng bên trong, sinh `ArrayIndexOutOfBoundsException`.
-- Sửa: strategy stateless, hàng đợi tách theo người dùng và nằm ở nơi bền (bảng `pending_sync(user_id, payload)` hoặc storage trên máy khách). Strategy chỉ là "cách làm": `sync(userId, data)` ghi vào hàng đợi của đúng người.
+Cả app chỉ có một object `LocalSync`, nên `pending` của A và B là cùng một danh sách. `ArrayList` lại không an toàn khi nhiều thread cùng ghi: nhiều request gọi `add` một lúc làm hỏng mảng bên trong, sinh ra `ArrayIndexOutOfBoundsException`.
+
+Sửa: strategy không giữ gì trong field. Hàng đợi tách theo người dùng và nằm ở nơi bền, như bảng `pending_sync(user_id, payload)` hoặc bộ nhớ trên máy khách. Method thành `sync(userId, data)` và ghi vào hàng đợi của đúng người.
 ::::
 
 ### Bài 2: Chọn giữa enum và Strategy
 
-Phí ship có ba hãng: nhanh 30.000đ + 8.000đ/kg; tiết kiệm 15.000đ + 500đ/km, miễn phí từ 500.000đ; tự đến lấy miễn phí. Năm sau dự kiến thêm 4 hãng, mỗi hãng gọi API báo giá riêng. AI đưa (A) enum `Carrier` có abstract method `fee(Parcel)`; (B) interface `FeeStrategy` + registry Spring. Chọn, nêu lý do và khi nào lựa chọn đổi.
+Phí ship có ba hãng: nhanh 30.000đ + 8.000đ/kg; tiết kiệm 15.000đ + 500đ/km, miễn phí từ 500.000đ; tự đến lấy miễn phí. Năm sau dự kiến thêm 4 hãng, mỗi hãng có API báo giá riêng. AI đưa (A) enum `Carrier` có abstract method `fee(Parcel)`; (B) interface `FeeStrategy` với registry trong Spring. Bạn chọn cái nào, và khi nào thì đổi ý?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. Hãng mới cần dependency riêng (HTTP client, API key), mà enum không inject được; tập hãng cũng **mở**. Registry kiểm trùng và thiếu lúc khởi động, thêm hãng là thêm một bean.
+Chọn B. Hãng mới cần HTTP client và API key riêng, thứ enum không inject được, và danh sách hãng còn dài thêm. Registry kiểm trùng và thiếu lúc khởi động, thêm hãng là thêm một bean.
 
-Chọn **A** nếu tập hãng cố định và phí chỉ là công thức thuần: compiler bắt cài đủ mọi hằng, code nằm ở một file, không cần Spring. Trong cả hai cách, làm tròn tiền ở một chỗ (`setScale(0, HALF_UP)` cho VND) và có test so với hàm cũ.
+Chọn A nếu danh sách hãng cố định và phí chỉ là công thức. Compiler bắt cài đủ mọi hằng, code nằm ở một file, không cần Spring.
+
+Cách nào cũng nên làm tròn tiền ở một chỗ (`setScale(0, HALF_UP)` cho VND) và có test so với hàm cũ.
 ::::
-
-## Tóm tắt
-
-- Smell của Strategy: cùng một câu hỏi lặp lại ở nhiều method.
-- Strategy tách cách làm thành interface; context chỉ giữ một tham chiếu.
-- Strategy dời chỗ rẽ nhánh về một nơi, không xoá nó.
-- `if/else` cho vài nhánh không đổi, enum cho tập đóng, Strategy cho tập mở.
-- Strategy dùng chung phải stateless; registry kiểm lúc khởi động.
-
-Đọc thêm: [Template Method và composition](/posts/template-method-va-composition).
 
 ## Từ vựng tiếng Anh
 

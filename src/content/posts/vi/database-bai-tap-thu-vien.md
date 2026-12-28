@@ -1,6 +1,6 @@
 ---
 title: "Database: bài tập thư viện, sửa đề và duyệt schema trước khi truy vấn"
-description: "Bài tập thư viện theo thứ tự làm thật: sửa đề, biến quy tắc nghiệp vụ thành constraint, giả lập partial unique index trên MySQL, trả sách idempotent, duyệt schema và SQL do AI viết."
+description: "Đề bài thư viện hỏi sách nào chưa trả mà schema lại không có ngày trả. Sửa đề trước khi code, rồi biến câu \"một cuốn chỉ một người mượn\" thành ràng buộc trong database mà tuần sau vẫn cho mượn lại được."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,20 +13,7 @@ tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-joi
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · **4. Bài tập thư viện** · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  R["Đề: một cuốn<br/>một người mượn"] --> W["UNIQUE(book_id)<br/>không mượn lại được"]
-  R --> J["kiểm tra ở Java<br/>lọt race 40 ms"]
-  R --> P["tối đa một phiếu mở<br/>ràng buộc trong DB"]
-```
-
-- Trước khi truy vấn, kiểm tra schema trả lời được câu hỏi nghiệp vụ: đề thiếu `returned_at`.
-- "Một cuốn một người mượn" là tối đa **một phiếu đang mở**, không phải `UNIQUE(book_id)`.
-- MySQL không có partial index: generated column (NULL khi đã trả) + `UNIQUE`.
-- Constraint trong DB chặn race mà check-then-insert ở Java để lọt; trả sách là một compare-and-set.
-- AI viết truy vấn trong một phút; bạn sửa đề, duyệt schema, bắt bẫy NULL, số 0 và ngày giờ.
-
-**Đọc tiếp nếu:** bạn sắp biến đề nghiệp vụ thành schema, hoặc duyệt schema và SQL do AI sinh.
+Đọc từng câu của đề và hỏi hai điều: cột nào trả lời được nó, và database giữ nó bằng gì. "Một cuốn chỉ một người mượn" nghĩa là mỗi cuốn có tối đa một phiếu đang mở, nên `UNIQUE(book_id)` là sai, còn kiểm tra bằng Java thì lọt khi hai người bấm cùng lúc. MySQL làm được điều này bằng một cột sinh ra kèm `UNIQUE`.
 :::
 
 ::::sheet
@@ -96,29 +83,34 @@ WHERE invoice_no = 1003
 - Bọc cột trong hàm làm điều kiện không dùng được index.
 ::::
 
-## 1. Vấn đề
+> Thư viện cho thành viên mượn sách. Mỗi cuốn chỉ một người mượn. Quá hạn thì phạt theo ngày. In danh sách sách chưa trả.
 
-Đề ghi "một cuốn chỉ một người mượn". Schema đầu đặt `UNIQUE(book_id)`: test xanh, nhưng tuần thứ hai không cuốn nào mượn lại được. Bản sửa chuyển sang kiểm tra ở Java; hai thủ thư bấm cách nhau 40 ms, cuốn B0001 nằm trong 2 phiếu đang mở.
+Đề thực hành nào cũng na ná vậy, kèm một sơ đồ bảng có sẵn. Việc dễ làm nhất là đưa cả cho AI, và một phút sau có đủ DDL cùng ba mươi câu truy vấn. Trước khi làm thế, lấy bút gạch từng câu của đề.
 
-## 2. Ý chính
+## Câu cuối của đề không trả lời được
 
-Đề nói theo thời gian ("tại một thời điểm"), còn constraint đơn giản áp lên mọi dòng mãi mãi. Một cuốn có nhiều phiếu theo thời gian (**1-n**), mỗi lúc chỉ một phiếu mở. Dịch từng câu của đề thành một câu hỏi schema phải trả lời và một constraint database giữ; câu nào không dịch được thì hỏi lại.
+"Danh sách sách chưa trả". Bảng phiếu mượn trong sơ đồ có ngày mượn, hạn trả, tiền phạt, và không có ngày trả. Truy vấn viết khéo tới đâu cũng chịu. Thêm `returned_at`, để NULL khi chưa trả.
 
-| Chỗ có vấn đề trong đề | Cách sửa |
-| --- | --- |
-| Hỏi "sách chưa trả" mà không có cột ngày trả | `returned_at DATETIME NULL` (NULL = chưa trả) |
-| `UNIQUE(book_id)` | tối đa một phiếu **đang mở** mỗi cuốn |
-| "Book 1-1 Book_Invoice" | Book 1-n Loan |
-| Ngày mượn, hạn trả để NULL, tiền phạt không chặn số âm | `NOT NULL`, `CHECK (penalty >= 0)`, `CHECK (date_out < due_date)` |
+Đi tiếp thì ra vài chỗ nữa. Hạn trả đang cho phép NULL, mà phiếu không có hạn thì không bao giờ quá hạn, nên cả hai ngày phải `NOT NULL`. Tiền phạt có thể âm, thêm `CHECK (penalty >= 0)`. Sơ đồ vẽ sách và phiếu mượn là 1-1, trong khi một cuốn được mượn nhiều lần qua các năm. Còn "xoá sách" thì xoá hẳn hay chỉ ẩn đi? Sách đã có người mượn mà xoá hẳn là mất lịch sử. Câu này phải hỏi lại người ra đề.
 
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `NOT NULL`, `CHECK` | bắt buộc, miền giá trị cố định | danh sách hay đổi: bảng tra cứu + FK |
-| `UNIQUE` thường | duy nhất mãi mãi (mã thẻ) | duy nhất "tại một thời điểm" |
-| Partial unique | tối đa một phiếu mở mỗi cuốn | quy tắc trải nhiều bảng |
-| Kiểm tra ở ứng dụng | báo lỗi sớm, dễ hiểu | là lớp bảo vệ duy nhất |
+## UNIQUE chạy đúng một tuần
 
-## 3. Trong SQL
+"Mỗi cuốn chỉ một người mượn" nghe như `UNIQUE(book_id)` trên bảng phiếu mượn. Test xanh: người thứ hai mượn cùng cuốn bị từ chối. Sang tuần thứ hai, sách được trả về và không cuốn nào mượn lại được nữa.
+
+Đề nói về một thời điểm, còn `UNIQUE` tính mọi dòng từ trước tới nay. Test thiếu mất một bước: mượn, trả, rồi mượn lại.
+
+Bản sửa bỏ `UNIQUE`, chuyển sang kiểm tra trong Java: tìm xem cuốn này có phiếu nào đang mở không, không có thì thêm phiếu. Một buổi chiều hai thủ thư bấm "cho mượn" cách nhau 40 ms. Cả hai cùng tìm, cùng không thấy, và cuốn B0001 nằm trong hai phiếu đang mở.
+
+```mermaid
+flowchart LR
+  R["Đề: một cuốn<br/>một người mượn"] --> W["UNIQUE(book_id)<br/>không mượn lại được"]
+  R --> J["kiểm tra ở Java<br/>lọt race 40 ms"]
+  R --> P["tối đa một phiếu mở<br/>ràng buộc trong DB"]
+```
+
+## Chỉ tính những phiếu đang mở
+
+Cần một ràng buộc nằm trong database, nhưng chỉ áp cho phiếu chưa trả. PostgreSQL có sẵn, gọi là partial unique index, viết một dòng. MySQL không có, nên phải đi vòng:
 
 ```sql
 -- MySQL: cột sinh ra chỉ có giá trị khi phiếu còn mở
@@ -134,79 +126,41 @@ CREATE TABLE loan (
   CONSTRAINT chk_loan_dates CHECK (date_out < due_date)
 );
 -- PostgreSQL: CREATE UNIQUE INDEX ON loan (book_id) WHERE returned_at IS NULL;
+```
 
--- Trả sách: compare-and-set, chạy lại lần hai sửa 0 dòng
+Phiếu đang mở thì `open_book_id` bằng mã sách, trả rồi thì thành NULL. `UNIQUE` cho phép bao nhiêu NULL cũng được, nên lịch sử cứ dài ra, còn phiếu mở thì chỉ có một.
+
+Hai thủ thư bấm cùng lúc, giờ người sau nhận lỗi 1062. Spring đổi nó thành `DuplicateKeyException`, bắt lấy và trả lời "sách đang được mượn", đừng để thành lỗi 500. Phần kiểm tra trong Java vẫn giữ được, để báo sớm cho người dùng, nhưng nó không còn là chỗ dựa duy nhất.
+
+Bảng thật còn cần khoá ngoại tới sách, thành viên và nhân viên lập phiếu. Mã sách in trên nhãn có ngày sẽ đổi, nên ở hệ thống thật mình dùng id riêng làm khoá chính và để mã sách là một cột `UNIQUE`.
+
+## Tới lúc viết truy vấn
+
+Schema đúng rồi thì truy vấn thường ngắn. Ba chỗ mình luôn xem lại, dù ai viết. Câu nào hỏi quá hạn cũng phải kèm `returned_at IS NULL`, kẻo sách trả từ năm ngoái vẫn bị tính. "Mỗi thành viên kèm số lần mượn" phải ra số 0 cho người chưa mượn, tức là `LEFT JOIN` và đếm cột của bảng phiếu. "Phiếu hôm nay" thì so `date_out` với khoảng từ đầu ngày tới đầu ngày mai, theo giờ Việt Nam. Vì sao thì có ở [bài JOIN và GROUP BY](https://steelreed.com/posts/bai-tap-sql-join-group-by/).
+
+Dữ liệu thử nên có đủ năm người: trả đúng hạn, trả trễ, đang quá hạn, mới mượn hôm nay, và chưa mượn bao giờ.
+
+## Bài tập
+
+### Bài 1: Trả sách hai lần
+
+Thành viên M0002 khiếu nại: phiếu 1003 trả đúng ngày đến hạn, tuần trước, mà giờ bị phạt 3.0 và ngày trả ghi hôm nay. Log có hai lệnh "trả sách" cho phiếu này, lệnh sau tới từ job xử lý lại hàng đợi, 6 ngày sau lệnh đầu. Code đọc phiếu lên Java, đặt `returnedAt` và `penalty` (0.5 mỗi ngày trễ), rồi lưu. Chuyện gì đã xảy ra, bạn làm gì ngay, và sửa code thế nào?
+
+::::deep[Lời giải Bài 1]
+Lệnh thứ hai đọc phiếu lên, không hỏi nó đã đóng chưa, rồi ghi đè ngày trả thật bằng hôm nay. Trễ 6 ngày, mỗi ngày 0.5, thành 3.0.
+
+Làm ngay: dừng job xử lý lại, sửa phiếu 1003 theo dòng log đầu, rồi tìm các phiếu khác cũng có hai lệnh trả.
+
+Sửa code bằng một câu chỉ chạm vào phiếu còn mở:
+
+```sql
 UPDATE loan SET returned_at = NOW(),
        penalty = GREATEST(DATEDIFF(NOW(), due_date), 0) * 0.5
 WHERE invoice_no = ? AND returned_at IS NULL;
 ```
 
-Spring báo lỗi 1062 bằng `DuplicateKeyException`; bắt nó để trả "sách đang được mượn" thay vì 500. Lệnh trả sách thì kiểm số dòng `executeUpdate()` trả về. Go, Node.js, C# dùng cùng DDL và cùng kiểu bắt lỗi unique.
-
-::::deep[Bẫy hay gặp khi viết truy vấn thư viện]
-- **Quá hạn**: luôn kèm `returned_at IS NULL`, không thì sách đã trả từ lâu vẫn bị tính.
-- **"Mỗi thành viên kèm số lần mượn"**: `LEFT JOIN` + `COUNT(l.invoice_no)` để thành viên chưa mượn ra 0.
-- **Ngày giờ**: so cột trơn với khoảng nửa mở (`date_out >= CURRENT_DATE AND date_out < CURRENT_DATE + INTERVAL 1 DAY`), mốc "hôm nay" theo timezone nghiệp vụ.
-- **Xoá**: foreign key mặc định `RESTRICT` cho sách và thành viên có lịch sử; cần giữ lịch sử thì soft delete.
-- **Natural key** (mã sách in trên nhãn) dễ đổi theo nghiệp vụ; dùng surrogate key làm primary key, mã sách là `UNIQUE`.
+Lần đầu sửa 1 dòng, lần sau 0 dòng và ứng dụng trả lời "phiếu này đã trả rồi". Gọi bao nhiêu lần kết quả cũng như một lần, tính chất này gọi là idempotent. Test cho nó rất ngắn: gọi trả sách hai lần, ngày trả và tiền phạt không đổi sau lần thứ hai.
 ::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** DDL từ ERD đã chốt, bản nháp truy vấn, dữ liệu mẫu theo `NOW()` đủ ca: trả đúng hạn, trả trễ, quá hạn, mượn hôm nay, chưa từng mượn.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Mỗi câu hỏi nghiệp vụ trong đề có cột để trả lời.
-- [ ] Quy tắc "tại một thời điểm" là partial unique, không phải `UNIQUE` thường.
-- [ ] Ngày mượn, hạn trả `NOT NULL`; tiền phạt có `CHECK (penalty >= 0)`.
-- [ ] Mọi điều kiện quá hạn kèm `returned_at IS NULL`.
-- [ ] Lệnh trả sách có `AND returned_at IS NULL` và kiểm tra số dòng.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt bảng `loan` AI viết
-
-AI ghi "đã chặn hai người mượn cùng một cuốn bằng constraint DB". Tìm lỗi, nêu test chứng minh, sửa.
-
-```sql
-CREATE TABLE loan (
-  invoice_no  INT AUTO_INCREMENT PRIMARY KEY,
-  card_no     VARCHAR(5) NOT NULL,
-  book_id     VARCHAR(5) NOT NULL UNIQUE,
-  date_out    DATETIME,
-  due_date    DATETIME,
-  returned_at DATETIME NULL,
-  penalty     DECIMAL(10,3) DEFAULT 0
-);
-```
-
-::::deep[Lời giải Bài 1]
-- **`book_id ... UNIQUE`** chặn đúng ca hai người cùng mượn, nhưng chặn luôn mọi lần mượn lại. Test: mượn B0001, trả, mượn lại; lần hai báo lỗi 1062. Sửa: `open_book_id` + `UNIQUE` (MySQL) hoặc partial unique index (PostgreSQL).
-- `date_out`, `due_date` cho NULL: phiếu không có hạn trả thì không bao giờ quá hạn. Thêm `NOT NULL` và `CHECK (date_out < due_date)`.
-- `penalty` thiếu `NOT NULL` và `CHECK (penalty >= 0)`.
-- Thiếu foreign key tới `member`, `book`, và cột nhân viên lập phiếu.
-::::
-
-### Bài 2: Đọc sự cố trả sách
-
-M0002 khiếu nại: phiếu 1003 trả đúng hạn tuần trước, giờ bị phạt 3.0 và ngày trả là hôm nay. Log có hai lệnh "trả sách" cho phiếu 1003, lệnh sau do job xử lý lại hàng đợi sau 6 ngày. Code đọc phiếu lên Java, set `returnedAt`, `penalty`, rồi lưu. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
-
-::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** lệnh trả sách không idempotent. Read-modify-write ở Java không kiểm phiếu đã đóng, nên lần xử lý lại ghi đè ngày trả thật và tính phạt 6 ngày × 0.5 = 3.0.
-- **15 phút:** sửa tay phiếu 1003 theo log lần đầu, tạm dừng job xử lý lại, tìm các phiếu khác bị ghi đè cùng kiểu.
-- **Sửa gốc:** một `UPDATE ... WHERE invoice_no = ? AND returned_at IS NULL` như mục 3; lần sau sửa 0 dòng, ứng dụng báo "phiếu đã được trả".
-::::
-
-## Tóm tắt
-
-- Kiểm schema trả lời được mọi câu hỏi nghiệp vụ trước khi viết truy vấn.
-- "Một lúc chỉ một" là partial unique, không phải `UNIQUE` thường.
-- MySQL giả lập partial unique bằng generated column + `UNIQUE`.
-- Constraint trong DB chặn race; kiểm tra ở ứng dụng chỉ để báo lỗi sớm.
-- Trả sách là compare-and-set: chạy lại lần hai không đổi gì.
-
-Đọc thêm: [Index và hiệu năng truy vấn](/posts/database-phan-3).
 
 ## Từ vựng tiếng Anh
 

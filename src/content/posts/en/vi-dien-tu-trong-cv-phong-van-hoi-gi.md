@@ -1,8 +1,8 @@
 ---
 title: "An e-wallet project on your CV: what will interviewers ask?"
-description: "Seven follow-up questions an e-wallet project invites: two debits at once, client retries, deadlocks, the ledger, Kafka, Redis and deploys. Each has the points to make, a weak answer, and CV lines that only claim what you really did."
+description: "Put an e-wallet project on your CV and interviewers will ask about the places where it breaks. Seven questions you are likely to get and how to answer them, the answers that give away you haven't done it, and how to rewrite the CV line from what you really did."
 date: 2026-12-28
-area: system-design
+area: work
 level: mid
 access: free
 kind: practice
@@ -12,6 +12,13 @@ tags: [pet-project, e-wallet, cv, interview, spring-boot, postgresql]
 ---
 
 :::summary
+An e-wallet is a good project for a CV, because being off by one dong shows immediately, so you have real stories to tell. Interviewers will ask where it breaks, and the most convincing answer is a test or a number you measured yourself. If you haven't done a part, leave it out.
+:::
+
+Your CV has the line "Built an e-wallet with microservices, Kafka, Redis". The interviewer reads it, nods, and asks: "There is 100k in the wallet, and I tap withdraw 80k on two phones at the same time. What happens?" You say you used `@Transactional`. The next question is: "And why does that stop the second withdrawal?"
+
+Anyone can write down the names of technologies, so they will ask about the places where it breaks. Every line on your CV goes down this path:
+
 ```mermaid
 flowchart LR
   C["A line on your CV"] --> Q["How did you do it?"]
@@ -19,19 +26,9 @@ flowchart LR
   W --> E["Evidence: a test, a number"]
 ```
 
-- An e-wallet is a good CV project: one wrong unit of money shows at once, so there is plenty of real work to talk about.
-- Anyone can write "Kafka, Redis, microservices". The questions will go to **where it breaks**.
-- Have **evidence** ready for every line: a test, a number you measured, something you broke on purpose.
-- If you have not done a part, leave it off the CV or say so.
+## Three questions about money you will almost certainly get
 
-**Read on if:** you are about to put a personal project with money, orders or balances on your CV.
-:::
-
-## 1. Seven likely questions
-
-### 1.1 Two requests withdraw from one account at the same time. What happens?
-
-**Say:** reading the balance, subtracting in Java and writing it back is wrong, because both requests read the same old balance. Lock the row (`SELECT ... FOR UPDATE`), or check and subtract in one statement:
+Withdrawing at the same time is the first one. If your code reads the balance, subtracts in Java and writes it back, both requests read 100, both see enough money, and both go through. `@Transactional` doesn't prevent it, because at PostgreSQL's [default isolation level](https://steelreed.com/en/interview/transactions/isolation-levels-read-anomalies/) two transactions can still read the same old number. Let the database check and subtract in one statement:
 
 ```sql
 UPDATE account SET balance = balance - :amount
@@ -39,76 +36,41 @@ WHERE id = :id AND balance >= :amount;
 -- 0 rows: not enough money
 ```
 
-**Weak answer:** "I use `@Transactional`." At PostgreSQL's default isolation level (Read Committed), a transaction alone does not stop this.
+The second request has to wait for the first, then finds only 20 left and changes no rows. The other way is to lock the row before reading it, with `SELECT ... FOR UPDATE`.
 
-### 1.2 The client loses its connection and retries. Why is the money not taken twice?
+The second question: "The network drops during a transfer and the app sends it again. Why isn't the money taken twice?" The app has to send a code of its own for each tap of the button, called an `Idempotency-Key`. The server stores it in a column that doesn't allow duplicates, in the same transaction as the transfer. When it sees an old code, it returns the old result. They often add: what if the code is the same and the amount is different? That is a mistake by the caller, and you have to refuse it.
 
-**Say:** the client sends an `Idempotency-Key`. The server stores it in a unique column, **in the same transaction** as the transfer. When the key comes back, it returns the earlier result.
+The third: "A sends money to B, and at that moment B sends money to A." Each transfer locks its source account first and then waits for the other one, so the two wait for each other forever, which is called a deadlock. PostgreSQL detects it and cancels one of them, but the user sees an error. Avoid it from the start by always locking in the same order, for example the account with the smaller id first, whichever way the money goes.
 
-**Follow-up:** "Same key, different amount?" That is a client error. Reject it; do not return the old result.
+## A balance can't say where the money went
 
-### 1.3 A pays B while B pays A. Can it deadlock?
+The next one is usually "you already have a balance column, so why add a ledger?". The balance tells you how much is left, but when a customer calls and asks "why am I missing 50k?", it has no answer. A ledger is a table that records every movement of money. Each transfer writes two rows, one minus and one plus, and together they add up to 0. If something was recorded wrongly, you add a reverse entry and leave the old row alone. You can add up the ledger at any time to check that the balance is right. If your project doesn't have this table yet, add it before you think about Kafka.
 
-**Say:** yes, if each transfer locks its source account first. Always lock the two accounts in the same order, such as the lower id first, and no waiting cycle can form.
+## Kafka, Redis and the new release, when they fail
 
-**Weak answer:** "The database handles it." PostgreSQL does detect the deadlock and cancel one transaction, but the user gets an error, and you must say who retries.
+Answer "why do you need Kafka?" with "to handle high load", and the next question is "how much load?". The real reason is usually smaller: sending a notification shouldn't slow down or break a transfer, so you move it out of the way. Then name the price yourself. If the app saves to the database and dies before sending, the message is lost, and that is why the outbox table exists: write the message to the database in the same transaction and send it afterwards. The receiver will sometimes get a message twice, so it has to drop the duplicate.
 
-### 1.4 You have a balance column. Why a ledger?
+"If Redis dies, does the wallet still work?" If it is only a cache, the app reads straight from the database, slower but still correct. The balance you subtract from comes from the database, never from the cache.
 
-**Say:** the balance tells you how much is left; the ledger tells you **why**. Each transfer writes two lines that add up to zero. To fix a mistake, add a reversing entry and leave the old line alone.
+"The new release is broken. What do you do?" Explain how you find out that it is broken, how you go back to the previous version, and whether the old code still works with the changed tables. If it has only ever run on your machine, say you haven't deployed it. That hurts far less than making something up and being asked about it.
 
-### 1.5 Why Kafka here?
+## Rewriting the CV line
 
-**Say:** so side work such as notifications cannot slow down or break a transfer. Then name the cost: if the service dies after the database commit and before the send, the event is lost, so you need an outbox. Consumers can get duplicates and must filter them.
+A CV line that is easy to talk about usually names a problem, how you handled it, and what proves it works. "Built an e-wallet with microservices, Kafka, Redis" could become:
 
-**Weak answer:** "For high load." The next question will be "how high?".
+> Transfers are never charged twice when a client retries: the `Idempotency-Key` is stored in the same transaction, with a test that sends 20 requests in parallel.
 
-### 1.6 Redis goes down. Does the wallet still work?
+"Handles high load" becomes the load test you ran with k6, which SQL query turned out to be slow, and the numbers before and after the fix. These are only examples, so write what you did and the numbers you measured.
 
-**Say:** what happens at each place that uses Redis. Without the cache, reads go to the database and get slower. The balance used for a debit **never** comes from the cache.
+List few technologies. If you tried Kubernetes once and write it down, you will be questioned like someone who uses it every day. Parts written by an AI can stay, as long as you can explain every line.
 
-### 1.7 The new release is broken. What do you do?
+## Before you send the CV
 
-**Say:** how you find out (health checks, error rate), how you go back to the old version, and whether the migration still works with the old code. If it only runs on your machine, say it is not deployed.
+Try these four things:
 
-## 2. How to write it on the CV
+- [ ] You have a test in which many requests withdraw from one account, and it goes red when you remove the lock or the `balance >= :amount` condition.
+- [ ] Send the same request 10 times and the balance changes once.
+- [ ] Close the code and draw the path of one transfer in two minutes.
+- [ ] For each technology on the CV, you can say what you would lose without it.
 
-A good line has **a problem, what you did, and evidence**. Compare:
-
-| A line that invites hard questions | A line with its answer ready |
-| --- | --- |
-| Built an e-wallet with microservices, Kafka, Redis | Retried transfers never debit twice: `Idempotency-Key` stored in the same transaction, tested with 20 parallel requests |
-| Handles high load | Load tested with k6, found and fixed one slow SQL query, recorded before and after |
-| Applied CI/CD | Every push runs tests in GitHub Actions against a real PostgreSQL with Testcontainers |
-
-The right column is only a pattern. **Write only what you did**, with numbers you measured.
-
-:::pitfall[Every extra technology opens another set of questions]
-Write "Kubernetes" after trying it once and you will be questioned like someone who runs it. A personal project should list few technologies, and you should know how each one fails.
-:::
-
-## 3. Test yourself before you apply
-
-Put the project on your CV once you can do all four:
-
-- [ ] There is a test with many withdrawals from one account, and it goes **red** when you remove the lock.
-- [ ] Sending the same request 10 times changes the balance once.
-- [ ] With the code closed, you can draw the path of one transfer in two minutes.
-- [ ] For each technology on the CV, you can say what you lose without it and what happens when it dies.
-
-Code written by AI can go on the CV too, as long as you can explain every line and have checked it yourself.
-
-## 4. Build one from scratch
-
-No project to talk about yet? Start with the smallest part: accounts, balances and database constraints. [Chapter 1 of the e-wallet course](https://steelreed.com/en/courses/ewallet/1/) is free, with a starter project and tests that run on your machine. The later chapters are paid and go on to Kafka, Redis and a deploy to AWS. The chapters are in Vietnamese only.
-
-More practice:
-
-- [Introduce your most recent project](https://steelreed.com/en/interview/behavioral/introduce-your-recent-project/)
-- [Isolation levels and read anomalies](https://steelreed.com/en/interview/transactions/isolation-levels-read-anomalies/)
-- [SQL types for money](https://steelreed.com/en/interview/data-modeling/sql-data-types-money-int-varchar/)
-
-## References
-
-- [PostgreSQL: Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
-- [PostgreSQL: Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)
+If you have no project yet, start with the smallest part: accounts, balances and constraints in the database. [Chapter 1 of the Build an e-wallet course](https://steelreed.com/en/courses/ewallet/1/) is free to read and comes with a starter project and tests that grade it on your machine, and the later chapters are paid. The course is in Vietnamese only. Once you have a project, practise [introducing your most recent project](https://steelreed.com/en/interview/behavioral/introduce-your-recent-project/), because that is where the interview usually starts.

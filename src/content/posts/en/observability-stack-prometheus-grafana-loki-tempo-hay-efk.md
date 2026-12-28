@@ -1,6 +1,6 @@
 ---
-title: "A practical observability stack: Prometheus + Grafana + Loki + Tempo or EFK, how to choose"
-description: "What a small or medium team should run for monitoring: metrics with Prometheus, Grafana and Alertmanager; logs with Loki or EFK (Elasticsearch, Fluent Bit, Kibana); traces with Tempo. A comparison table of cost, operating effort and search power, and the order to build it in."
+title: "Choosing a monitoring stack for a small team: Prometheus, Grafana, Loki, Tempo or EFK"
+description: "You got the alert, but it took an hour to find the slow request. What was missing? This post follows the order to build things in: metrics and alerts with Prometheus, logs with Loki or EFK, then Tempo for traces, and how to tell when it's time for the next piece."
 date: 2026-12-16
 area: devops-tooling
 level: mid
@@ -12,6 +12,37 @@ tags: [observability, prometheus, grafana, loki, tempo, efk, elasticsearch]
 ---
 
 :::summary
+For metrics and alerts, take Prometheus, Grafana and Alertmanager; there is little to think about. Logs are where you have to choose: Loki is cheap and light, EFK searches text better but needs someone to look after it. Traces come last, and all three only pay off once the traceId links them.
+:::
+
+The p99 of `/checkout` shoots up at 9 p.m., and the alert fires just as it was set up to. The dashboard shows exactly when latency started climbing. But to find out which request is slow, and where, the person on call has to SSH into each server and grep each log file. It takes an hour.
+
+This team has metrics, so they know something is wrong and since when. They lack the other two. Logs tell you what happened inside one particular request. Traces show which services that request went through and where it waited. Each kind needs its own place to live, and they are best added one at a time.
+
+## Metrics and alerts first
+
+Few people argue about this part. Prometheus comes by at intervals to collect numbers from your app's `/actuator/prometheus`, Grafana draws them, Alertmanager groups alerts and sends them to whoever is on call.
+
+Two things are worth getting right on day one. Don't use `user_id` or full URLs as labels, because each distinct value creates its own series and Prometheus eats through RAM very quickly. And alert on what customers feel, such as the 5xx rate and p99, with a `runbook_url` so the person you wake up knows what to open first. As alerts multiply you will need [Alertmanager's routing, grouping and inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/).
+
+Getting this far already beats having all three pieces with nobody being paged.
+
+## Logs are where the money goes
+
+Logs take up most of the storage and the cost. The two usual options are Loki and EFK, which stands for Elasticsearch, Fluent Bit and Kibana.
+
+Loki indexes only a few labels such as `app`, `namespace` and `level`, compresses the log lines and puts them on S3 or similar storage. That makes it cheap, and a single binary is enough to run it. In return, looking for a rare word across 30 days of logs is slow, because it has to scan. Elasticsearch indexes the content too, so any search is fast and you can aggregate on any field. The price is SSDs, JVM heap, shards, policies for deleting old logs, upgrades, and a person who really knows how to run it.
+
+Think back to the last time you opened the logs. If what you typed was "`order-api` errors in the last 15 minutes", choose Loki. If your daily work is "find every request with order `ORD-123` over three weeks, grouped by customer", or the security team needs to dig through logs for audits, EFK is worth its cost.
+
+With Loki, use Grafana Alloy to collect the logs. Many older tutorials still install Promtail, which reached end of life in March 2026. To go deeper, see [labels in Loki](https://steelreed.com/en/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) and [EFK on Kubernetes](https://steelreed.com/en/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/).
+
+## Add the traceId, then Tempo
+
+With the logs in one place, the next step doesn't need anything installed: make every log line carry the `traceId`. Micrometer Tracing or OpenTelemetry already puts it in the MDC, and you only have to print it in your JSON logs. From then on, one id gets you every line of one request. Keep the id in the log line itself and don't make it a Loki label.
+
+Once requests cross several services and you keep asking which part is slow, add Tempo. It also keeps its data on object storage and has no full index, so holding many traces stays cheap.
+
 ```mermaid
 flowchart LR
   A["App: metrics, JSON logs,<br/>OpenTelemetry traces"] --> P["Prometheus<br/>metrics"]
@@ -23,100 +54,27 @@ flowchart LR
   P --> AM["Alertmanager<br/>pages on-call"]
 ```
 
-- For **metrics**, nearly everyone picks **Prometheus + Grafana + Alertmanager**.
-- **Logs** are where you choose: **Loki** is cheap and light, **EFK** searches full text well but is heavy.
-- For **traces**, use **Tempo** if you're already on Grafana; link metrics, logs and traces by **traceId**.
-- Small teams: build in the order metrics → alerts → logs → traces.
+The links inside Grafana are what repay the effort. An exemplar attaches a traceId to a point on the graph, so a click on the p99 spike opens the slow trace; Prometheus needs the flag `--enable-feature=exemplar-storage` to keep them. From the trace you click through to the logs of that exact request. The hour of grepping from the beginning comes down to a few clicks. [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/) shows how to configure each link.
 
-**Read on if:** you're about to set up monitoring for a few services, or a DevOps interview asks "why this stack".
-:::
+## Where to stop
 
-## 1. Three signals, three questions
+On one VPS or a small cluster with fewer than five services, Prometheus, Grafana, Alertmanager and Loki are enough, and traces can wait. Somewhere between five and thirty services on Kubernetes, add Tempo and an OpenTelemetry Collector, and keep logs for 14 to 30 days. When audit requirements arrive, move the logs that need deep search to EFK or OpenSearch and leave the metrics in Prometheus.
 
-Each signal answers a different question during an incident:
+If nobody has time to run any of this, rent Grafana Cloud, Elastic Cloud or whatever your own cloud offers. They charge per GB of logs, so first measure how much your app writes in a day.
 
-- **Metrics**: is something wrong, and since when? (error rate, p99, CPU)
-- **Logs**: what happened in that request? (errors, parameters, stack traces)
-- **Traces**: which service and which step made the request slow?
-
-A good stack lets you **go from a metric to a trace to the logs in a few clicks**; it isn't the stack with the most tools.
-
-## 2. Metrics: little debate
-
-**Prometheus** scrapes `/actuator/prometheus`, **Grafana** draws dashboards, **Alertmanager** groups and sends alerts. It's close to the default on Kubernetes and on a VPS too.
-
-Two things to get right from day one:
-
-- Keep labels low-cardinality (no `user_id`, no full URLs), or Prometheus eats RAM.
-- Alert on symptoms users feel (5xx errors, p99, SLOs), with a `runbook_url`.
-
-More: [Alertmanager routing, grouping, inhibition](https://steelreed.com/en/interview/devops/alertmanager-routing-grouping-inhibition/) · [silences and Karma](https://steelreed.com/en/interview/devops/alertmanager-silences-karma-alert-fatigue/).
-
-## 3. Logs: Loki or EFK
-
-This is the biggest decision, because logs take most of the storage and cost. (Promtail, Loki's old agent, reached end of life in March 2026; use Grafana Alloy.)
-
-| Criterion | Loki + Grafana Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
-| --- | --- | --- |
-| Indexing | labels only (app, namespace, level) | full text, every field |
-| Storage | object storage (S3, MinIO), cheap | SSDs in the ES cluster |
-| RAM, operating effort | low, runs as one binary | high: shards, JVM heap, ILM, upgrades |
-| Rare word over 30 days | slow (scans) | fast |
-| Analysis, aggregation | basic (LogQL to metrics) | strong (aggregations, Kibana Lens) |
-| Fits | small teams already on Grafana, filtering by service and time | deep search, security, audit, logs as data for other teams |
-
-A simple way to think about it: if your daily log reading is "`order-api` errors in the last 15 minutes", **Loki is enough**. If you need "every request with order `ORD-123` over 3 weeks, grouped by customer", **EFK** earns its cost.
-
-Details: [Loki and label cardinality](https://steelreed.com/en/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK on Kubernetes](https://steelreed.com/en/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/).
-
-## 4. Traces: Tempo
-
-Tempo keeps data in object storage with no full index (lookup by **traceId**, TraceQL scans blocks), so keeping lots of traces stays cheap. The real value is in the **links**:
-
-- **Exemplars**: from a p99 point on a dashboard, click into the slow trace.
-- **Trace to logs**: from a trace, open that exact request's logs in Loki.
-- **Derived fields**: from a log line with a `traceId`, open the trace.
-
-The links only work if every log line carries the `traceId` (OpenTelemetry or Micrometer Tracing puts it in the MDC). See [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/).
-
-## 5. Choosing by team size
-
-| Situation | Suggestion |
-| --- | --- |
-| 1–5 services, one VPS or a small cluster | Prometheus + Grafana + Alertmanager + Loki; traces later |
-| 5–30 services on Kubernetes | add Tempo and an OpenTelemetry Collector, keep logs 14–30 days |
-| Audit, security, deep search requirements | metrics stay on Prometheus, logs move to EFK or OpenSearch |
-| Don't want to run it yourself | Grafana Cloud, Elastic Cloud or your cloud's service; priced per GB of logs |
-
-Build order for a small team: **metrics → alerts → logs → traces**. Good alerts without traces beat all three signals with nobody getting paged.
-
-## 6. Scenario: an alert, but no root cause
-
-A common situation for a team that has just set up monitoring:
-
-- **Symptom:** the `/checkout` p99 alert fires at 9 p.m. The dashboard clearly shows latency rising, but it takes an hour of searching logs on each server to find the slow request.
-- **Cause:** metrics exist, but logs are scattered and carry no `traceId`; with no traces, nobody knows which service is slow.
-- **Fix:** ship logs to Loki with `app` and `namespace` labels; put the `traceId` in every log line; add Tempo and turn on exemplars. Next time: click the p99 point → slow trace → that request's logs.
-- **What to say:** "Metrics say something is wrong, traces say where, logs say why. All three must link through the traceId."
-
-## 7. Exercises
+## Exercises
 
 ### Exercise 1: Pick a log store
 
-A team of 4 runs 8 Spring Boot services on a small Kubernetes cluster, about 20GB of logs a day, and mostly reads logs per service when something breaks. Loki or EFK, and how long do you keep logs?
+A team of 4 runs 8 Spring Boot services on a small Kubernetes cluster, with about 20GB of logs a day. They mostly open the logs of one service when something breaks. Loki or EFK, and how long do you keep the logs?
 
 ::::deep[Solution to Exercise 1]
-**Loki** on object storage, keeping about 14 days. The reading pattern is filtering by service and time, which is Loki's strength; 20GB a day on EFK needs several ES nodes with SSDs and someone owning shards, ILM and upgrades. Labels are just `namespace`, `app`, `level`; the `traceId` stays in the JSON line. If deep search or audit requirements show up, consider EFK for that slice of logs.
+Loki, on object storage, for about 14 days. This team reads logs by service and time range, which is what Loki does well. At 20GB a day, EFK needs several Elasticsearch nodes with SSDs and someone to handle shards, old log deletion and upgrades, and there are only four people.
+
+The labels are just `namespace`, `app` and `level`; the `traceId` stays in the JSON line. If audit requirements come later, send only that part of the logs to EFK.
 ::::
 
-## Summary
-
-- Metrics: Prometheus + Grafana + Alertmanager is close to the default.
-- Logs: Loki is cheap, light and filters by label; EFK searches full text and analyses well but is heavy.
-- Traces: Tempo is cheap because it keeps no full index; link metrics, logs and traces with exemplars and the traceId.
-- Small teams build in the order metrics → alerts → logs → traces.
-
-Related interview questions: [Loki and LogQL](https://steelreed.com/en/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK on Kubernetes](https://steelreed.com/en/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/) · [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/) · [silences and Karma](https://steelreed.com/en/interview/devops/alertmanager-silences-karma-alert-fatigue/) · [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).
+Interviewers often follow up with [collecting logs from hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/), the same problem at a larger size.
 
 ## Useful phrases for interviews
 

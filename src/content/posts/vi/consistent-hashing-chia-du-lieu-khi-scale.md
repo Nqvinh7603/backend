@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Consistent hashing và chia dữ liệu khi scale"
-description: "Vì sao chia key bằng hash % N làm gần hết key đổi chỗ khi thêm máy, vòng hash chỉ dời khoảng 1/N key thế nào, virtual node giúp tải đều ra sao, và một ConsistentHashRouter nhỏ bằng TreeMap trong Java."
+description: "Thêm máy thứ năm vào cụm cache 4 máy, 16 triệu trên 20 triệu key đổi chỗ và database bị dội. Vòng băm giảm con số đó thế nào, kèm router nhỏ bằng TreeMap và số đo khi chạy thật."
 date: 2026-12-11
 area: system-design
 level: mid
@@ -12,6 +12,19 @@ tags: [consistent-hashing, partitioning, virtual-nodes, cache-cluster, scaling]
 ---
 
 :::summary
+Chia key bằng phép lấy dư theo số máy thì đổi số máy là gần như mọi key đổi chỗ. Consistent hashing đặt máy và key lên cùng một vòng, thêm một máy chỉ dời phần key máy đó nhận. Mỗi máy cần chừng 100 tới 200 điểm trên vòng thì tải mới đều.
+:::
+
+Cụm Redis có 4 máy giữ 20 triệu key, key nào vào máy nào thì tính bằng `hash(key) % 4`. Giờ cao điểm thấy hơi căng, team thêm máy thứ năm và đổi 4 thành 5. Khoảng 16 triệu key bỗng "không tìm thấy". Chúng vẫn còn đó, chỉ là phép tính mới trỏ sang máy khác.
+
+Tỉ lệ trúng cache từ 95% rơi xuống khoảng 20%. Trước đây database chỉ phải trả lời 5% số lượt đọc, giờ là 80%, gấp 16 lần. Thêm máy để đỡ tải mà lại làm sập thứ đứng phía sau.
+
+Một key chỉ ở yên khi chia cho 4 và chia cho 5 ra cùng số dư, và cứ 20 số mới có 4 số như vậy. Bớt máy cũng tương tự: 4 xuống 3 thì 75% số key đổi chỗ.
+
+## Đặt máy và key lên một vòng tròn
+
+Hãy hình dung một mặt đồng hồ. Băm tên từng máy ra một con số, chấm nó lên vòng. Băm key ra một con số, cũng chấm lên. Từ chỗ của key đi theo chiều kim đồng hồ, gặp máy nào trước thì key thuộc máy đó.
+
 ```mermaid
 flowchart TD
   K["Key: hash ra một điểm"] --> R["Vòng 0 … 2^32"]
@@ -19,40 +32,15 @@ flowchart TD
   A["Thêm node"] --> M["Chỉ đoạn ngay trước nó bị dời"]
 ```
 
-- `hash % N` đổi N từ 4 lên 5 là khoảng **80% key** đổi máy.
-- **Consistent hashing** đặt node và key lên một vòng; thêm node chỉ dời **~1/N key**.
-- **Virtual node** (100–200 điểm mỗi máy) làm tải đều và cho máy mạnh nhận nhiều hơn.
-- Dùng cho cụm cache, chia dữ liệu, sticky routing; Redis Cluster dùng 16.384 slot cố định cho cùng mục đích.
-- Không chữa **hot key**: một key nóng vẫn nằm trên đúng một máy.
+Thêm một máy là thêm một chấm. Chỉ những key nằm giữa chấm mới và chấm liền trước nó đổi chủ, còn lại không ai biết có người mới tới. Với 5 máy thì trung bình khoảng một phần năm số key phải dời.
 
-**Đọc tiếp nếu:** bạn sắp thêm máy vào cụm cache hay cụm dữ liệu mà không muốn DB bị dội.
-:::
+## Bốn chấm thì chưa đều
 
-## 1. Vấn đề
+Mình chạy thử 100.000 key với 4 máy, mỗi máy một chấm. Kết quả là một máy giữ 49.319 key, máy ít nhất có 13.093. Các chấm rơi ngẫu nhiên nên khoảng cách giữa chúng rất lệch. Thêm máy thứ năm thì nó lấy 29.885 key, tất cả từ đúng một máy bên cạnh.
 
-Cụm Redis 4 máy, 20 triệu key, chia bằng `hash(key) % 4`. Thêm máy thứ 5 lúc cao điểm: khoảng 16 triệu key bỗng "không thấy", tỉ lệ cache hit rơi từ 95% xuống 20%, DB nhận gấp 16 lần truy vấn và chậm theo.
+Cách chữa là cho mỗi máy nhiều chấm, gọi là virtual node. Vẫn 100.000 key đó, đặt 160 chấm cho mỗi máy, số key mỗi máy giữ nằm giữa 23.224 và 26.900. Thêm máy thứ năm, 20.923 key phải dời và cả bốn máy cũ cùng góp. Chia lấy dư trên cùng bộ key thì dời 80.142.
 
-## 2. Ý chính
-
-Như chia thư theo số nhà: nếu quy tắc là "số nhà chia cho số người đưa thư", thêm một người là gần như mọi nhà đổi người phụ trách. Consistent hashing đổi quy tắc: xếp nhà và người đưa thư lên **một vòng tròn**, nhà nào thuộc người đứng gần nhất phía sau nó. Thêm người mới chỉ lấy bớt một đoạn của người bên cạnh.
-
-| Cách chia | Thêm máy thứ 5 vào 4 máy | Máy chết |
-| --- | --- | --- |
-| `hash % N` | ~80% key đổi máy | ~75% key đổi máy (4 → 3) |
-| Vòng hash | ~20% key, lấy từ một hàng xóm | tải dồn sang một hàng xóm |
-| Vòng + virtual node | ~20% key, lấy đều từ mọi máy | tải chia đều cho mọi máy |
-
-### 2.1 Virtual node để làm gì?
-
-Với 4 máy, 4 điểm trên vòng rơi lệch nhau: một máy có thể ôm nửa vòng. Đặt mỗi máy **100–200 điểm ảo** thì các đoạn nhỏ và đều. Máy mạnh gấp đôi thì cho gấp đôi số điểm.
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| Số máy thay đổi (scale, máy chết) | Số máy cố định và hiếm khi đổi |
-| Cụm cache phía client, chia dữ liệu tự làm | Đã có sẵn cơ chế slot (Redis Cluster, Kafka partition) |
-| Muốn dời ít dữ liệu nhất khi resize | Cần truy vấn theo khoảng (range) trên key |
-
-## 3. Trong Java
+Lúc một máy chết cũng nhờ vậy mà đỡ. Phần của nó chia cho cả ba máy còn lại, thay vì dồn hết lên một máy hàng xóm và kéo máy đó chết theo. Máy nào khoẻ gấp đôi thì cho gấp đôi số chấm.
 
 ```java
 class ConsistentHashRouter {
@@ -64,35 +52,29 @@ class ConsistentHashRouter {
     }
 
     String route(String key) {
-        var e = ring.ceilingEntry(hash(key));          // điểm đầu tiên phía sau key
+        var e = ring.ceilingEntry(hash(key));                  // chấm đầu tiên từ chỗ key đi tới
         return (e != null ? e : ring.firstEntry()).getValue(); // hết vòng thì quay về đầu
     }
 
-    private long hash(String s) {                      // cần hash rải đều, không dùng String.hashCode
+    private long hash(String s) {                              // Guava; cần hash rải đều
         return Hashing.murmur3_128().hashString(s, UTF_8).asLong();
     }
 }
-// 4 node, 100.000 key, thêm node thứ 5: ~20.000 key đổi node (hash % N: ~80.000)
 ```
 
-Ngôn ngữ khác: Go có `stathat/consistent`; Node.js có `hashring`.
+`TreeMap` giữ các chấm theo thứ tự, `ceilingEntry` tìm chấm gần nhất phía sau. Quên dòng quay về đầu vòng thì những key nằm sau chấm cuối cùng sẽ gặp `NullPointerException`, lỗi này ít xảy ra nên test hay lọt. Đừng dùng `String.hashCode()` ở đây, các chuỗi gần giống nhau như `node1#1` và `node1#2` cho ra những số sát nhau, chấm sẽ dồn cục.
 
-## 4. Làm việc với AI
+## Trước khi tự viết
 
-**Giao cho AI:** viết router, test đếm số key đổi node khi thêm và bớt máy.
+Redis Cluster đã lo việc này bằng cách khác: 16.384 ngăn cố định, mỗi máy giữ một số ngăn, thêm máy thì chuyển bớt ngăn sang. Đang dùng nó thì không cần vòng băm nào nữa. Tự viết chỉ hợp lý khi bạn chia key từ phía client cho nhiều cache độc lập, hoặc muốn một người dùng luôn về cùng một server.
 
-**Tự kiểm:**
+Vòng băm cũng có hai việc nó không làm được. Một key quá nóng vẫn nằm trọn trên một máy, phải [xử lý riêng](https://steelreed.com/interview/caching-redis/redis-latency-hot-key-big-key/). Và key đã băm thì mất thứ tự, muốn lấy một khoảng key liền nhau phải hỏi mọi máy.
 
-- [ ] Hàm hash rải đều (murmur, xxHash), không phải `String.hashCode`.
-- [ ] Có virtual node, số điểm cấu hình được.
-- [ ] Hết vòng thì quay về điểm đầu (`firstEntry`).
-- [ ] Có test: thêm 1 máy vào N máy, số key đổi chỗ xấp xỉ 1/(N+1).
+## Bài tập
 
-## 5. Bài tập
+### Bài 1: Router AI viết
 
-### Bài 1: Duyệt code AI viết
-
-AI viết router "consistent hashing" như sau và nói "thêm máy chỉ dời ít key":
+AI viết đoạn này và ghi chú "consistent hashing, thêm máy chỉ dời ít key". Nó sai ở đâu, và test nào chứng minh được?
 
 ```java
 String route(String key) {
@@ -102,19 +84,12 @@ String route(String key) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- Đây vẫn là `hash % N`, chỉ đổi chỗ lấy danh sách máy: thêm máy là ~80% key đổi chỗ. Phải tìm điểm phía sau trên vòng bằng `ceilingEntry`.
-- `ring.values()` lặp mỗi máy 160 lần; danh sách dài hơn nhưng vẫn là chia lấy dư.
-- Test chứng minh: 100.000 key, đếm key đổi máy khi 4 → 5; kết quả đúng phải gần 20.000.
+Vòng có đó nhưng không được dùng. Đoạn này vẫn chia lấy dư, chỉ là trên danh sách dài hơn vì mỗi máy lặp lại 160 lần. Phải tìm chấm phía sau bằng `ceilingEntry`.
+
+Test: lấy 100.000 key, ghi lại máy của từng key khi có 4 máy, thêm máy thứ năm rồi đếm số key đổi máy. Chạy thử với đoạn trên ra 78.717, trong khi router đúng ra khoảng 20.000. Đặt ngưỡng 25.000 là test bắt được ngay.
 ::::
 
-## Tóm tắt
-
-- `hash % N` + đổi N = gần hết key đổi chỗ.
-- Vòng hash: key thuộc node gần nhất phía sau; thêm node chỉ dời ~1/N key.
-- Virtual node làm tải đều và chia theo sức máy.
-- Không chữa hot key; key nóng vẫn ở một máy.
-
-Đọc thêm: [Sharding: chọn shard key và resharding](/posts/sharding-chon-shard-key-va-resharding).
+Chia database cũng gặp đúng chuyện này, và cách làm quen thuộc hơn ở đó là [logical shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
 
 ## Từ vựng tiếng Anh
 

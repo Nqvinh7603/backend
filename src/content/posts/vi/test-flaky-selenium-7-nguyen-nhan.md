@@ -1,6 +1,6 @@
 ---
 title: "Test flaky trong Selenium: 7 nguyên nhân và cách sửa"
-description: "Test lúc xanh lúc đỏ dù code không đổi làm cả đội mất niềm tin vào bộ test. Bảy nguyên nhân hay gặp nhất trong Selenium với Java (sleep, wait sai, locator yếu, stale element, dữ liệu dùng chung, phụ thuộc thứ tự, môi trường CI) và cách sửa tận gốc từng cái."
+description: "Mỗi sáng 4 tới 8 test Selenium đỏ, chạy lại thì xanh, và rồi một bug thật lọt qua vì ai cũng nghĩ \"chắc lại flaky\". Cách bắt cho được một test như thế, bảy nguyên nhân hay gặp cùng cách sửa, và làm gì với nó trong lúc chưa sửa kịp."
 date: 2026-12-14
 area: devops-tooling
 level: mid
@@ -11,6 +11,11 @@ tags: [automation-test, selenium, flaky-test, wait, ci]
 ---
 
 :::summary
+Test lúc xanh lúc đỏ luôn có nguyên nhân, chạy lại chỉ làm nó khuất đi. Phần lớn là do test bấm trước khi trang sẵn sàng, hoặc do hai test dùng chung dữ liệu. Chạy lặp một test vài chục lần, xem ảnh chụp lúc đỏ, rồi sửa đúng chỗ. Test chưa sửa kịp thì tách ra khỏi bộ chặn merge và giao cho một người.
+:::
+
+Bộ test có 300 bài, chạy mỗi đêm. Sáng nào cũng có 4 tới 8 bài đỏ, bấm chạy lại thì xanh. Dần dần không ai mở lỗi ra đọc nữa, cứ đỏ là bấm "re-run". Rồi một hôm có bài đỏ vì bug thật. Người trực bấm chạy lại hai lần, tới lần xanh thì cho qua, và bug lên production.
+
 ```mermaid
 flowchart LR
   F["Test flaky"] --> T["Thời gian: sleep, wait sai"]
@@ -19,35 +24,19 @@ flowchart LR
   F --> E["Môi trường CI khác máy local"]
 ```
 
-- Flaky luôn có nguyên nhân; **retry chỉ giấu nó**.
-- Phần lớn đến từ **chờ sai cách** và **dữ liệu dùng chung**.
-- Tái hiện bằng cách **chạy lặp** một test nhiều lần, xem screenshot và log.
-- Đo tỉ lệ flaky từng test, **cách ly** test vượt ngưỡng và sửa có hạn.
+## Bắt cho được một lần đỏ
 
-**Đọc tiếp nếu:** bộ test Selenium của bạn đỏ vài test mỗi đêm và không ai còn tin nó.
-:::
+Đọc code test rồi đoán thường mất cả buổi mà sửa nhầm chỗ. Chọn một bài hay đỏ, chạy lặp nó 20 tới 50 lần, bật chụp màn hình, lưu HTML và log console mỗi khi đỏ. Nhìn ảnh lúc đỏ thường biết ngay: spinner còn quay, banner cookie che mất nút, hoặc trang đang hiện bản mobile.
 
-## 1. Vấn đề
+Chạy lặp mà không đỏ lần nào thì cũng là một manh mối. Bài đó có thể chỉ đỏ khi chạy chung với bài khác, hoặc chỉ đỏ trên máy CI.
 
-Suite 300 test chạy mỗi đêm. Mỗi sáng có 4–8 test đỏ, chạy lại thì xanh. Dần dần ai cũng bấm "re-run" thay vì đọc lỗi, và một bug thật lọt ra production vì "chắc lại flaky".
+## Test bấm trước khi trang sẵn sàng
 
-## 2. Bảy nguyên nhân
+Nguyên nhân thứ nhất là `Thread.sleep`. Ngủ 2 giây thì máy chậm vẫn thiếu, còn máy nhanh thì phí. Đổi sang chờ theo điều kiện, tức explicit wait.
 
-### 2.1 `Thread.sleep`
+Thứ hai là chờ nhầm điều kiện. `presenceOfElementLocated` chỉ nói phần tử đã có trong trang, có thể spinner vẫn đang che nó. Muốn bấm thì chờ `elementToBeClickable`, và chờ spinner biến mất. Cũng tắt implicit wait đi, vì [trộn hai kiểu chờ](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/) làm thời gian chờ khó đoán.
 
-Ngủ cố định: máy chậm thì thiếu, máy nhanh thì phí. Thay bằng explicit wait theo điều kiện. Chi tiết: [implicit, explicit, fluent wait](https://steelreed.com/interview/automation-testing/selenium-implicit-explicit-fluent-wait/).
-
-### 2.2 Chờ sai điều kiện, hoặc trộn implicit và explicit
-
-`presenceOfElementLocated` chỉ nói phần tử có trong DOM, chưa chắc bấm được. Spinner còn che thì click trượt. Chờ `elementToBeClickable` hoặc chờ spinner biến mất. Tắt implicit wait.
-
-### 2.3 Locator bám bố cục
-
-XPath tuyệt đối, class sinh tự động, vị trí thứ n. Đổi layout một chút là vỡ, có khi tìm nhầm phần tử khác. Dùng `data-testid`. Chi tiết: [chọn locator bền](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/).
-
-### 2.4 Stale element
-
-Giữ `WebElement` qua lần trang vẽ lại (lọc bảng, React re-render). Giữ `By`, tìm lại sau khi trang ổn định.
+Thứ ba là giữ một phần tử quá lâu. Bạn tìm được dòng đầu của bảng, bấm lọc, bảng vẽ lại, và phần tử trong tay bạn không còn trên trang nữa. Selenium báo `StaleElementReferenceException`. Hãy giữ locator (`By`), đợi bảng cũ đi rồi tìm lại:
 
 ```java
 WebElement old = driver.findElement(FIRST_ROW);
@@ -56,50 +45,43 @@ wait.until(ExpectedConditions.stalenessOf(old));
 String text = wait.until(ExpectedConditions.visibilityOfElementLocated(FIRST_ROW)).getText();
 ```
 
-Chi tiết: [StaleElementReferenceException](https://steelreed.com/interview/automation-testing/selenium-stale-element-flaky-tests/).
+Đoạn này đúng khi bảng được vẽ mới hoàn toàn. Có trang chỉ thay chữ trong dòng cũ, khi đó `stalenessOf` chờ mãi không thấy, và bạn nên chờ theo nội dung. Thêm ví dụ ở [bài về stale element](https://steelreed.com/interview/automation-testing/selenium-stale-element-flaky-tests/).
 
-### 2.5 Dữ liệu dùng chung
+## Tìm nhầm phần tử
 
-Mọi test đăng nhập cùng một tài khoản, cùng một giỏ hàng. Chạy song song là giẫm nhau. Mỗi test tự tạo dữ liệu qua API với hậu tố duy nhất. Chi tiết: [dữ liệu test và cấu hình môi trường](https://steelreed.com/interview/automation-testing/automation-test-data-environment-config/).
+Thứ tư là locator bám vào bố cục: XPath đi từ gốc trang, class do công cụ build sinh ra, hay "nút thứ ba". Chỉ cần thêm một banner là nó trỏ sang nút khác, và có khi test vẫn xanh vì bấm nhầm mà không lỗi. Nhờ dev thêm `data-testid` cho những chỗ test hay dùng. [Cách chọn locator bền](https://steelreed.com/interview/automation-testing/selenium-locator-strategy-stable-selectors/) nói thêm về trường hợp không sửa được HTML.
 
-### 2.6 Test phụ thuộc thứ tự
+## Test này phá test kia
 
-Test B dùng đơn hàng do test A tạo. Chạy lẻ B, hoặc đổi thứ tự, là đỏ. Mỗi test phải tự chuẩn bị điều kiện của nó.
+Thứ năm là dữ liệu dùng chung. Mọi bài đăng nhập cùng một tài khoản thì khi chạy song song, bài này thêm hàng vào giỏ trong lúc bài kia đang đếm giỏ. Cho mỗi bài tự tạo tài khoản và dữ liệu qua API, tên có đuôi không trùng nhau.
 
-### 2.7 Môi trường CI khác máy local
+Thứ sáu là phụ thuộc thứ tự. Bài B dùng đơn hàng mà bài A tạo ra, nên chạy riêng B là đỏ. Thử đảo thứ tự chạy, bài nào đỏ là lộ ngay. [Dữ liệu test và cấu hình môi trường](https://steelreed.com/interview/automation-testing/automation-test-data-environment-config/) có cách tổ chức cho cả hai.
 
-Headless mở cửa sổ nhỏ nên trang hiện bản mobile, máy CI chậm hơn, nhiều test chạy cùng lúc tranh CPU. Đặt `--window-size=1920,1080`, giới hạn số phiên song song theo CPU. Chi tiết: [chạy headless trên GitHub Actions](https://steelreed.com/interview/automation-testing/selenium-headless-ci-github-actions/).
+## Chỉ đỏ trên CI
 
-## 3. Quy trình xử lý
+Thứ bảy là máy CI khác máy bạn. Chạy headless thì cửa sổ nhỏ, trang chuyển sang bản mobile, nút bạn cần nằm trong menu ẩn. Đặt `--window-size=1920,1080`. Máy CI cũng ít CPU hơn, mở nhiều trình duyệt cùng lúc là cái nào cũng chậm, nên giới hạn số phiên theo số CPU. Cấu hình đầy đủ ở [bài chạy headless trên GitHub Actions](https://steelreed.com/interview/automation-testing/selenium-headless-ci-github-actions/).
 
-| Bước | Làm gì |
-| --- | --- |
-| Phát hiện | ghi kết quả mỗi lần chạy, tính tỉ lệ fail từng test |
-| Tái hiện | chạy lặp 20–50 lần, bật screenshot, HTML, log console |
-| Cách ly | test vượt ngưỡng ra khỏi bộ chặn merge, có người nhận |
-| Sửa | sửa gốc theo 7 nhóm trên, không tăng timeout bừa |
-| Ngăn | cấm `Thread.sleep` bằng lint, review code test |
+## Trong lúc chưa sửa kịp
 
-## 4. Bài tập
+Ghi lại kết quả từng bài qua mỗi đêm để biết bài nào hay đỏ. Bài đỏ quá mức cả team đã chốt thì đưa ra khỏi bộ chặn merge, vẫn chạy hằng đêm, có tên người nhận và hạn sửa. Không có hạn thì chỗ cách ly thành nghĩa địa, và phần nó từng kiểm không còn ai kiểm.
 
-### Bài 1: test lúc xanh lúc đỏ
+Tăng timeout cho qua thì chỉ dời ngày đỏ lại. Riêng `Thread.sleep` thì chặn luôn bằng lint, để người mới vào khỏi thêm lại.
+
+## Bài tập
+
+### Bài 1: Cứ mười lần thì đỏ một
 
 Test "thêm vào giỏ" đỏ khoảng 1/10 lần trên CI với lỗi `ElementClickInterceptedException`. Máy local chưa bao giờ đỏ. Bạn điều tra và sửa thế nào?
 
 ::::deep[Lời giải Bài 1]
-Exception này nghĩa là có phần tử khác che nút lúc click, thường là spinner, toast hay banner cookie. Máy CI chậm hơn nên spinner còn hiện lâu hơn. Xem screenshot lúc fail để biết cái gì che. Sửa: chờ `invisibilityOfElementLocated(spinner)` rồi `elementToBeClickable(nút)`; banner cookie thì đóng một lần trong bước chuẩn bị hoặc đặt cookie chấp nhận qua code. Không dùng click bằng JavaScript để lách, vì người dùng thật cũng bị che.
+Lỗi này nghĩa là lúc bấm có phần tử khác nằm đè lên nút, thường là spinner, toast hay banner cookie. Máy CI chậm hơn nên spinner ở lại lâu hơn, vì vậy local không gặp. Xem ảnh chụp lúc đỏ để biết đúng là cái nào.
+
+Nếu là spinner thì chờ `invisibilityOfElementLocated(spinner)` rồi `elementToBeClickable(nút)`. Nếu là banner cookie thì đóng nó một lần ở bước chuẩn bị, hoặc đặt sẵn cookie đồng ý.
+
+Đừng lách bằng cách bấm qua JavaScript. Cách đó bấm được cả nút đang bị che, mà người dùng thật thì không.
 ::::
 
-## Tóm tắt
-
-- Flaky có nguyên nhân cụ thể; retry chỉ là băng dán.
-- Chờ theo điều kiện, tắt implicit wait, bỏ `Thread.sleep`.
-- Locator `data-testid`, giữ `By`, tìm lại sau khi trang vẽ lại.
-- Mỗi test tự tạo dữ liệu, không phụ thuộc thứ tự.
-- CI: cỡ cửa sổ cố định, số phiên song song vừa sức máy.
-- Đo, cách ly, sửa có hạn để đội tin lại bộ test.
-
-Bài trước: [lộ trình Automation Test với Java cho người mới](https://steelreed.com/posts/lo-trinh-automation-test-java/). Toàn bộ câu phỏng vấn: [Tester: Manual và Automation](https://steelreed.com/interview/automation-testing/).
+Mới bắt đầu với Selenium thì xem [lộ trình Automation Test với Java](https://steelreed.com/posts/lo-trinh-automation-test-java/). Sắp phỏng vấn thì có [bộ câu hỏi cho tester](https://steelreed.com/interview/automation-testing/).
 
 ## Từ vựng tiếng Anh
 

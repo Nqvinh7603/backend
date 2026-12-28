@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: biến, kiểu dữ liệu và ép kiểu"
-description: "Vì sao số trong máy tính sai mà không báo lỗi: tràn số, làm tròn, ép kiểu mất dữ liệu, null khi unboxing; cách chọn kiểu cho tiền, id, counter và mã; 8 primitive type, primitive và reference, wrapper; cách duyệt code AI viết có đụng tới số."
+description: "Bộ đếm lượt xem chạy tốt hai năm rồi một sáng hiện số âm. Từ con số đó hiểu biến là gì, vì sao phải chọn kiểu, và nên dùng kiểu nào cho id, tiền, số lượng hay số điện thoại."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,22 +13,7 @@ tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overf
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · **3. Biến và kiểu dữ liệu** · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 :::summary
-```mermaid
-flowchart LR
-  V["Giá trị"] --> B{"Vừa hộp?"}
-  B -->|"vừa"| OK["Đúng"]
-  B -->|"số nguyên lớn quá"| W["Quấn vòng thành âm"]
-  B -->|"số lẻ"| R["Làm tròn"]
-  B -->|"ép xuống hộp nhỏ"| T["Cắt bớt"]
-```
-
-- Mỗi kiểu số là hộp có số bit cố định; giá trị không vừa thì bị quấn, làm tròn hoặc cắt, không báo lỗi.
-- `int` chỉ tới ±2,1 tỷ: counter, tổng tiền, id lớn dùng `long`; cần báo lỗi khi tràn thì `Math.addExact`.
-- `double` là số nhị phân gần đúng: `0.1 + 0.2` ra `0.30000000000000004`; tiền dùng `BigDecimal` hoặc `long`.
-- Biến primitive chứa luôn giá trị; biến reference chứa địa chỉ object, và có thể là `null`.
-- Unboxing một `Integer` `null` ném `NullPointerException`; mã có số 0 ở đầu lưu bằng `String`.
-
-**Đọc tiếp nếu:** bạn sắp lưu tiền, id hay counter, hoặc duyệt code AI viết có `double`, `(int)` hay `Integer`.
+Mỗi kiểu số trong Java có cỡ cố định, giá trị không vừa thì bị đổi thành số khác mà thường không báo lỗi. Id, bộ đếm và tổng cộng dồn nên để `long`. Tiền để `BigDecimal`, hoặc `long` tính theo đồng. Số điện thoại hay mã có số 0 ở đầu thì để `String`.
 :::
 
 ::::sheet
@@ -101,91 +86,82 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 - Lưu mã bưu chính, mã chi nhánh bằng số: mất số 0 đầu.
 ::::
 
-## 1. Vấn đề
+Một trang blog đếm lượt xem bằng biến `int views`. Hai năm không có chuyện gì, tới một sáng bài nổi nhất hiện `-2147483648` lượt xem. Không ai sửa code, log cũng không có lỗi.
 
-Counter lượt xem kiểu `int` chạy tốt hai năm, rồi một sáng dashboard hiện `-2147483648`. Cùng tuần, cộng mười lần 0,1 bằng `double` ra `0.9999999999999999`, và id `long` 5.000.000.123 ép về `int` thành 705.032.827, id của người khác. Không dòng nào ném exception.
+Biến là một chỗ trong bộ nhớ được đặt tên, ở đây tên là `views`. Chữ `int` đứng trước là kiểu (type), cho Java biết chỗ đó chứa loại dữ liệu gì và rộng bao nhiêu. Bộ đếm hỏng vì hết chỗ.
 
-## 2. Ý chính
+## Cái hộp rộng 32 bit
 
-Số nằm trong **hộp có số bit cố định**. Giá trị không vừa thì bị biến đổi, và phần lớn ngôn ngữ làm việc đó âm thầm.
-
-| Hiện tượng | Ví dụ Java | Cũng gặp ở |
-| --- | --- | --- |
-| **Tràn số** (overflow) | `Integer.MAX_VALUE + 1` ra `-2147483648` | Go, C#; PostgreSQL thì báo lỗi |
-| **Sai số dấu phẩy động** | `0.1 + 0.2` ra `0.30000000000000004` | JavaScript, Python |
-| **Ép kiểu thu hẹp** (narrowing) | `(int) 5_000_000_123L` ra `705032827` | Go `int32(x)`, C |
-| **Null thay cho số** | `int q = map.get("x")` ném NPE | cột nullable trong SQL |
-
-### 2.1 Chọn kiểu nào?
-
-| Kiểu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `int` | chỉ số mảng, số lượng trong một đơn | counter sống lâu, tổng tiền, id bảng lớn |
-| `long` | id, timestamp mili giây, counter, tiền theo đơn vị nhỏ nhất | cần phần lẻ không cố định (lãi suất) |
-| `double` | đo lường, thống kê, toạ độ | tiền, số lượng phải khớp tuyệt đối |
-| `BigDecimal` | tiền có phần lẻ, lãi suất, tỉ giá | vòng lặp nóng mà `long` đủ dùng |
-| `Integer`, `Long` | collection, generics, cột nullable | biến cục bộ, counter trong vòng lặp |
-| `String` | mã bưu chính, mã chi nhánh, số điện thoại | giá trị đem cộng trừ |
-
-Kiểm kiểu ở cả hai đầu ranh giới: cột `BIGINT` mà field Java là `int` thì tràn lúc đọc lên. Số trong JavaScript là `double`, nên id lớn hơn 2⁵³ − 1 gửi qua JSON bị làm tròn ở frontend.
-
-## 3. Trong Java
+Bit là một ô chỉ ghi được 0 hoặc 1. `int` có 32 ô như vậy, đủ để đếm từ khoảng âm 2,1 tỷ tới dương 2,1 tỷ. Cộng thêm 1 vào số lớn nhất thì Java quay về số nhỏ nhất, như đồng hồ cây số chạy hết 999999 rồi về 000000. Chuyện này gọi là tràn số (overflow).
 
 ```java
-int views = Integer.MAX_VALUE;
-views++;                                   // -2147483648, không exception
-Math.addExact(Integer.MAX_VALUE, 1);       // ném ArithmeticException
-
-long id = 5_000_000_123L;
-int wrong = (int) id;                      // 705032827: chỉ giữ 32 bit thấp
-int safe = Math.toIntExact(id);            // ném ArithmeticException
-
-double sum = 0;
-for (int i = 0; i < 10; i++) sum += 0.1;   // 0.9999999999999999
-BigDecimal money = new BigDecimal("0.1").add(new BigDecimal("0.2")); // 0.3
-
-Map<String, Integer> stock = new HashMap<>();
-int q = stock.getOrDefault("x", 0);        // stock.get("x") sẽ ném NPE khi unboxing
-int code = 010;                            // 8: số 0 ở đầu là hệ bát phân
+int views = Integer.MAX_VALUE;         // 2147483647
+views++;                               // cộng 1: thành -2147483648
+Math.addExact(Integer.MAX_VALUE, 1);   // ArithmeticException: integer overflow
 ```
 
-Ngôn ngữ khác: Go quấn vòng như Java, dùng `math/big` cho số lớn; C# có khối `checked { }`; Node.js có `BigInt`.
+`long` có 64 bit, chứa tới khoảng 9,2 tỷ tỷ. Id, lượt xem, tổng cộng dồn qua nhiều năm thì mình để `long` từ đầu, mỗi số chỉ tốn thêm 4 byte. `int` dùng cho thứ chắc chắn nhỏ, như số món trong một đơn hàng. Ở chỗ tràn số là mất tiền hay sai kho thì cộng bằng `Math.addExact`, tràn là chương trình dừng và báo ngay.
 
-::::deep[8 primitive type, primitive và reference]
-| Kiểu | Bit | Phạm vi | Mặc định (field) |
-| --- | --- | --- | --- |
-| `byte` | 8 | −128 … 127 | `0` |
-| `short` | 16 | −32.768 … 32.767 | `0` |
-| `int` | 32 | khoảng ±2,1 tỷ | `0` |
-| `long` | 64 | khoảng ±9,2 × 10¹⁸ | `0L` |
-| `float` | 32 | ~7 chữ số có nghĩa | `0.0f` |
-| `double` | 64 | ~15–16 chữ số có nghĩa | `0.0` |
-| `char` | 16 | `'\u0000'` … `'\uffff'` | `'\u0000'` |
-| `boolean` | | `true`, `false` | `false` |
+## Số lớn ép vào hộp nhỏ
 
-- **Primitive** chứa luôn giá trị, không bao giờ `null`. **Reference** (`String`, `Integer`, mảng, object) chứa địa chỉ, có thể `null`.
-- **Wrapper** (`Integer`, `Long`) bọc primitive để dùng trong collection. Java tự **boxing**/**unboxing**; unboxing `null` ném NPE.
-- Biến cục bộ phải gán trước khi dùng; chỉ field mới có giá trị mặc định.
-- **Widening** (`int` → `long`) tự động, an toàn. **Narrowing** (`long` → `int`, `double` → `int`) phải viết `(int)`, cắt phần lẻ và bit cao.
-::::
+Chuyển sang `long` rồi vẫn có thể hỏng ở chỗ nhận. Viết `int id = 5_000_000_123L;` thì Java không chịu dịch. (Dấu gạch dưới chỉ để dễ đọc, chữ `L` ở cuối cho biết đây là số `long`.)
 
-## 4. Làm việc với AI
+```text
+error: incompatible types: possible lossy conversion from long to int
+```
 
-**Giao cho AI:** sinh giá trị biên để test (`0`, `-1`, `Integer.MAX_VALUE`, 2⁵³, chuỗi `"08"`), chuyển `double` sang `BigDecimal` trong một module.
+Câu này nói rằng đổi từ `long` sang `int` có thể mất dữ liệu. Nhiều người thêm `(int)` vào cho hết báo đỏ, và đó mới là lúc mất thật:
 
-**Tự kiểm trong code AI viết:**
+```java
+long id = 5_000_000_123L;
+int wrong = (int) id;            // 705032827, id của người khác
+int safe = Math.toIntExact(id);  // ArithmeticException: integer overflow
+```
 
-- [ ] Không có `double`/`float` cho tiền; tìm `double price`, `double amount` trên cả repo.
-- [ ] `BigDecimal` tạo từ chuỗi hoặc `BigDecimal.valueOf`, không `new BigDecimal(0.1)`; so bằng `compareTo`.
-- [ ] Mỗi chỗ `(int)` ép từ `long` có lý do; nếu không thì `Math.toIntExact`.
-- [ ] Kiểu field Java khớp kiểu cột (`BIGINT` ↔ `long`, `NUMERIC` ↔ `BigDecimal`).
-- [ ] Không unboxing một `Integer` có thể `null` (`map.get`, cột nullable, field JSON thiếu).
+`(int)` gọi là ép kiểu (cast). Bạn bảo Java cứ làm đi, nên nó cắt phần không vừa và đưa lại một con số khác hẳn. Thường thì cách sửa đúng là đổi kiểu của biến nhận sang `long`. Ép số lẻ về số nguyên cũng mất phần lẻ, `(int) 3.99` là 3.
 
-## 5. Bài tập
+## Cộng mười lần 0,1
 
-### Bài 1: Duyệt hàm tính tiền
+Số có phần lẻ thì dùng `double`. Cộng 0,1 mười lần, bạn chờ số 1:
 
-AI mô tả PR: "Đã đổi sang BigDecimal nên tiền chính xác tuyệt đối". Test với giỏ `[0.1, 0.2]`, `paid = "0.30"` đỏ. Tìm hai lỗi.
+```java
+double sum = 0;
+for (int i = 0; i < 10; i++) sum += 0.1;   // 0.9999999999999999
+
+BigDecimal a = new BigDecimal("0.1");
+BigDecimal b = new BigDecimal("0.2");
+a.add(b);                                  // 0.3
+```
+
+`double` cũng chỉ có các ô 0 và 1. Số 0,1 viết theo kiểu đó thì dài vô tận, giống 1/3 viết ra là 0,333…, nên máy phải cắt bớt. Phần lệch rất nhỏ, đo nhiệt độ hay tính điểm trung bình thì không sao. Tiền phải khớp tới đồng cuối cùng, nên đừng để tiền trong `double`.
+
+Chỉ có tiền Việt và chủ yếu là cộng trừ thì `long` tính theo đồng là gọn nhất. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`, kiểu số thập phân chính xác của Java, và tạo nó từ số nằm trong ngoặc kép như trên. [Bài về BigDecimal](https://steelreed.com/posts/wrapper-bigdecimal-va-string/) đi kỹ hơn phần này.
+
+## Số điện thoại thì đừng để kiểu số
+
+Số điện thoại, mã bưu chính, mã chi nhánh trông giống số, nhưng không ai đem cộng chúng với nhau. Lưu bằng kiểu số thì mất số 0 ở đầu. Hãy để `String`, kiểu dành cho chuỗi ký tự. Trong code Java, số 0 đứng đầu còn gây thêm một chuyện lạ: `int code = 010;` ra 8, vì Java hiểu đó là số viết theo hệ đếm 8.
+
+## Lúc chưa có giá trị nào
+
+`int`, `long`, `double`, `boolean` (đúng hoặc sai), `char` (một ký tự) cùng ba kiểu ít gặp `byte`, `short`, `float` gọi chung là kiểu nguyên thuỷ (primitive type). Biến chứa thẳng giá trị. `String` viết hoa chữ đầu và thuộc loại khác. Biến loại này chứa địa chỉ dẫn tới dữ liệu, gọi là tham chiếu (reference), và nó có thể chưa dẫn tới đâu cả. Khi đó nó là `null`.
+
+`int` có một bản viết hoa là `Integer`, dùng khi cần cất số vào danh sách, vào bảng tra. Java tự đổi qua lại giữa hai bản, và bẫy nằm ở đó:
+
+```java
+Map<String, Integer> stock = new HashMap<>();   // bảng tra: tên hàng, số lượng
+int a = stock.get("bút");                       // NullPointerException
+int b = stock.getOrDefault("bút", 0);           // 0
+```
+
+Trong bảng chưa có "bút" nên `get` trả về `null`. Java phải lấy một số `int` ra từ chỗ không có gì, và chương trình dừng. Trước khi viết `getOrDefault`, nghĩ xem không có thì là 0 hay là chưa biết.
+
+Lúc đọc lại code, kể cả code AI viết giúp, mình tìm ba thứ trước: `double` đi cùng tiền, chữ `(int)`, và kết quả của `get` gán thẳng vào `int`.
+
+## Bài tập
+
+### Bài 1: Đã trả đủ tiền chưa
+
+Hàm này nhận danh sách giá và số tiền khách đã trả, rồi cho biết đã đủ chưa. AI viết nó kèm câu "đã đổi sang BigDecimal nên tiền chính xác tuyệt đối". Thử với giá `[0.1, 0.2]` và khách trả `0.30` thì nó bảo chưa đủ. Có hai lỗi, bạn tìm thử.
 
 ```java
 static boolean isPaidInFull(double[] prices, BigDecimal paid) {
@@ -196,36 +172,30 @@ static boolean isPaidInFull(double[] prices, BigDecimal paid) {
 ```
 
 ::::deep[Lời giải Bài 1]
-1. `new BigDecimal(double)` chép nguyên sai số nhị phân: `new BigDecimal(0.1)` là `0.1000000000000000055511151231257827021181583404541015625`. Giá phải vào hệ thống dạng chuỗi hoặc `BigDecimal` từ đầu; buộc nhận `double` thì dùng `BigDecimal.valueOf(p)`.
-2. `BigDecimal.equals` so cả **scale**: `2.0` khác `2.00`. So số tiền bằng `compareTo(...) == 0`.
+Lỗi thứ nhất: giá vào bằng `double` nên đã lệch từ trước, và `new BigDecimal(p)` chép nguyên phần lệch đó. `new BigDecimal(0.1)` là `0.1000000000000000055511151231257827021181583404541015625`. Giá phải là `BigDecimal` tạo từ chuỗi ngay từ đầu. Buộc phải nhận `double` thì dùng `BigDecimal.valueOf(p)`.
+
+Lỗi thứ hai: `equals` của `BigDecimal` so cả số chữ số sau dấu phẩy, nên `0.3` khác `0.30`. So số tiền thì dùng `compareTo`, bằng nhau thì nó trả về 0.
 
 ```java
 static boolean isPaidInFull(List<BigDecimal> prices, BigDecimal paid) {
-    BigDecimal total = prices.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal total = BigDecimal.ZERO;
+    for (BigDecimal p : prices) total = total.add(p);
     return total.compareTo(paid) == 0;
 }
 ```
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Bộ đếm nhảy sang số âm
 
-Dashboard lúc 09:12: `total_views` của bài hot nhảy từ `2147483100` sang `-2147483196`. Cột database là `BIGINT`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Lúc 09:12, lượt xem của một bài đang hot nhảy từ `2147483100` sang `-2147483196`. Cột trong database là `BIGINT`, kiểu 64 bit. Lỗi nằm ở đâu, bạn làm gì trong 15 phút đầu, và sửa hẳn thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** vượt `Integer.MAX_VALUE` rồi quấn về số âm. Database là `BIGINT` nên lỗi ở Java: field `int views` hoặc phép cộng làm trên `int`.
-- **15 phút:** ẩn số âm trên dashboard, ngừng ghi đè giá trị âm xuống database.
-- **Sửa gốc:** đổi field và DTO sang `long`, dùng `Math.addExact` để tràn thì ném lỗi; tăng ngay trong database (`UPDATE post SET views = views + 1 WHERE id = ?`) thay vì đọc, cộng, ghi lại. Thêm test `Integer.MAX_VALUE - 1` cộng 2.
+Số vượt mức lớn nhất của `int` rồi quay vòng. Cột database rộng 64 bit nên không phải nó, vậy trong code Java có một biến `int views`, hoặc phép cộng đang làm trên `int`.
+
+15 phút đầu: ngừng ghi giá trị âm xuống database để khỏi hỏng thêm, và tạm ẩn số âm trên màn hình.
+
+Sửa hẳn: đổi mọi chỗ giữ lượt xem sang `long`. Tốt hơn nữa là để database tự cộng bằng `UPDATE post SET views = views + 1 WHERE id = ?`, khỏi đọc lên, cộng, rồi ghi lại. Thêm một test bắt đầu từ `Integer.MAX_VALUE - 1` rồi cộng 2.
 ::::
-
-## Tóm tắt
-
-- Ba cách số sai âm thầm: tràn số, sai số dấu phẩy động, ép kiểu thu hẹp.
-- Counter, id, tổng: `long`; tiền: `BigDecimal` hoặc `long` đơn vị nhỏ nhất; mã: `String`.
-- `Math.addExact`, `Math.toIntExact` biến tràn âm thầm thành exception.
-- Primitive chứa giá trị; reference có thể `null`, và unboxing `null` ném NPE.
-- Kiểm kiểu ở ranh giới: Java ↔ cột database ↔ JSON cho JavaScript.
-
-Đọc thêm: [Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java).
 
 ## Từ vựng tiếng Anh
 

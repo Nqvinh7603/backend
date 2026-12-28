@@ -2,7 +2,7 @@
 title: "Answering \"what are your salary expectations\" in an interview: 3 ways and sample lines"
 description: "The salary question comes at the HR round or the last round: give a range based on the market, ask for the company's range first, or talk total package. Sample lines for each, and the common mistakes: quoting a low current salary, naming one fixed number, accepting the first offer, forgetting to ask what percentage of salary you get on probation."
 date: 2026-12-17
-area: devops-tooling
+area: work
 level: junior
 access: free
 kind: practice

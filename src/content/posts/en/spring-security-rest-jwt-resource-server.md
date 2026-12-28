@@ -1,6 +1,6 @@
 ---
 title: "Spring Security for REST APIs: a stateless filter chain, login and JWT with the resource server"
-description: "Hands-on Spring Boot 4 / Spring Security 7: a filter chain for a stateless API, password storage with DelegatingPasswordEncoder, a login endpoint with AuthenticationManager, issuing JWTs with NimbusJwtEncoder, validating them with the resource server, mapping a roles claim to ROLE_, JSON 401/403 and CORS for an SPA."
+description: "A hand-written JWT filter trusted a token that said alg none, and the employee list leaked. We rebuild it with the Spring Security 7 resource server: the filter chain, signing a token at login, and returning 401 and 403 as JSON."
 date: 2026-11-18
 area: security
 level: senior
@@ -12,24 +12,8 @@ tags: [spring-security, jwt, oauth2-resource-server, filter-chain, bcrypt, cors]
 
 > **Spring Security for REST APIs** series: **1. JWT with the resource server** · [2. Refresh tokens and authorization](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)
 
-JWT, sessions and token pitfalls are covered in [authentication: session cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt); this post is the hands-on part on Spring Boot 4 and Spring Security 7. By the end you can configure a stateless API yourself: login returns an access token, every later request carries `Authorization: Bearer`, and 401/403 come back as proper JSON. All code comes from a lab whose tests were run (JDK 21, Boot 4.0.3).
-
 :::summary
-```mermaid
-flowchart LR
-  R["Request + Bearer"] --> B["BearerTokenAuthenticationFilter"]
-  B --> E["ExceptionTranslationFilter<br/>401 / 403"]
-  E --> A["AuthorizationFilter"]
-  A --> D["Controller"]
-```
-
-- A stateless API is its own `SecurityFilterChain` for `/api/**`: `STATELESS`, CSRF off because the token travels in a **header**, not a cookie.
-- Don't write your own JWT filter: use `oauth2ResourceServer().jwt()`.
-- The `JwtDecoder` must **pin the algorithm**, check `iss`, and use an HMAC key of **≥ 256 bits**.
-- A `roles` claim needs a `JwtAuthenticationConverter` (prefix `ROLE_`) for `hasRole` to work.
-- 401/403 happen in filters, **before** `@RestControllerAdvice`: write them with `AuthenticationEntryPoint` and `AccessDeniedHandler`.
-
-**Read on if:** you are about to review AI-written Spring Security config for a REST API.
+For an API with bearer tokens, let Spring Security's `oauth2ResourceServer().jwt()` check them and don't write your own filter. The `JwtDecoder` has to pin the algorithm and check `iss`, and a `roles` claim needs a converter before `hasRole` works. 401 and 403 happen before the controller, so their JSON is written in an `AuthenticationEntryPoint` and an `AccessDeniedHandler`.
 :::
 
 ::::sheet
@@ -99,42 +83,23 @@ Auth errors happen inside filters, so **`@RestControllerAdvice` never sees them*
 - Storing the access token in `localStorage`, readable by XSS.
 ::::
 
-## 1. The problem
+You ask an AI to add JWT to the HR API. It gives you a class extending `OncePerRequestFilter` that takes the token out of the header, reads which algorithm the token claims to use, and verifies it with that algorithm. The test sends a valid token and passes. Later someone changes a token to `alg: none`, removes the signature, calls `GET /api/v1/users` and gets the full list of employees.
 
-An AI writes a `OncePerRequestFilter` that parses JWTs itself and "trusts" the `alg` header. A token edited to `alg: none` calls `GET /api/v1/users` and leaks **the whole employee list**. Tests only cover valid tokens, so they stay green.
+Spring Security already does this part. Below we rebuild an API that keeps no session, with code from a lab whose tests have been run (JDK 21, Spring Boot 4.0.3). If you are still deciding between sessions and JWT, read [the authentication post](https://steelreed.com/en/posts/xac-thuc-session-cookie-va-jwt/) first.
 
-## 2. Key idea
+## Three gates before the controller
 
-The filter chain is the security desk at the building's door; the controller is an office inside. Someone stopped at the door never meets the receptionist inside, so `@RestControllerAdvice` never sees a 401/403.
+```mermaid
+flowchart LR
+  R["Request + Bearer"] --> B["BearerTokenAuthenticationFilter"]
+  B --> E["ExceptionTranslationFilter<br/>401 / 403"]
+  E --> A["AuthorizationFilter"]
+  A --> D["Controller"]
+```
 
-| Filter | Job |
-| --- | --- |
-| **`BearerTokenAuthenticationFilter`** | reads the token from the header, calls `JwtDecoder`, puts the `Authentication` into the `SecurityContext` |
-| **`ExceptionTranslationFilter`** | unauthenticated → 401, missing permission → 403 |
-| **`AuthorizationFilter`** | checks `authorizeHttpRequests` rules (replaces the old `FilterSecurityInterceptor`) |
+Spring Security is a row of filters in front of `DispatcherServlet`. `BearerTokenAuthenticationFilter` takes the token from the header and asks the `JwtDecoder` to check it. If the token is fine, `AuthorizationFilter` looks up what this path requires. The filter in the middle turns "not logged in" into a 401 and "not allowed" into a 403. A bad request is sent back right here, and the controller never knows it existed.
 
-### 2.1 Who issues tokens?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Your own HS256 JWTs + resource server | one API, your own frontend | many services: whoever holds the secret can sign tokens |
-| External IdP (Keycloak, Auth0) + RS256/JWKS | many services, SSO, MFA | a small app with nobody to run an IdP |
-| Spring Authorization Server | you are an OAuth2 provider for third parties | you only need login for your own app |
-
-### 2.2 What must the decoder check?
-
-| Check | Prevents |
-| --- | --- |
-| **Pinned algorithm** | switching `alg` to `none` or RS256 → HS256 |
-| **`iss`** (and `aud` with several APIs) | tokens from another system |
-| **Key ≥ 256 bits** | a "123456" secret brute-forced offline from one token |
-
-- A JWT is **signed**, not encrypted: anyone can read the payload. Keep PII out of claims.
-- Turning CSRF off is safe only while the access token is in a header. Move it to a cookie and CSRF comes back.
-- Login: `AuthenticationManager` + `DaoAuthenticationProvider` checks the password (`DelegatingPasswordEncoder`; BCrypt reads only the first 72 bytes), then signs a 15-minute access token.
-- Keep the access token in JS **memory**, not `localStorage`; the refresh token goes in an `HttpOnly` cookie.
-
-## 3. In Java
+The whole row is configured in one bean:
 
 ```java
 @Bean
@@ -156,55 +121,57 @@ SecurityFilterChain api(HttpSecurity http, ProblemJsonSecurityHandlers problems)
 // no token -> 401 + WWW-Authenticate: Bearer; token with 2 chars changed -> 401
 ```
 
-Decoder: `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`, plus an `iss` validator. Other languages: Node.js uses `jose` with `algorithms: ["HS256"]`; Go uses `golang-jwt` with `WithValidMethods`.
+Reading from the bottom, `denyAll()` deserves the most attention. When someone adds an endpoint next month and forgets its rule, they get a 403 the first time they try it, instead of an endpoint that is quietly open to the world. `csrf.disable()` is only right while the token travels in a header. The day you move the access token into a cookie, turn it back on.
 
-::::deep[Spring Security 7: `FACTOR_*` authorities]
-Since Security 7 (Boot 4), each authentication method adds a "factor" authority: password login adds `FACTOR_PASSWORD`, bearer tokens add `FACTOR_BEARER`. It's the groundwork for MFA.
+## The decoder doesn't take orders from the token
 
-When signing a token, don't dump all of `getAuthorities()` into the `roles` claim, or the token carries `FACTOR_PASSWORD`. Keep only authorities starting with `ROLE_`. Identity comes from `authentication.getName()`; there is no `getEmail()`.
-::::
+An incoming token was handed to you by an outsider, and that includes the `alg` line in its header. So the algorithm is chosen on your side, `NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()`, and the `alg: none` token from the beginning is rejected. Add a validator for `iss`. When several APIs accept tokens from the same issuer, check `aud` as well.
 
-## 4. Working with AI
+The key has to be at least 256 bits and come from an environment variable. Anyone holding one token can guess at the key on their own machine as often as they like, and the server sees nothing. A key like `123456` is as good as no key.
 
-**Give the AI:** integration tests for expired tokens (inject a `Clock`), `alg: none`, a foreign issuer, wrong passwords.
+## Signing a token at login
 
-**Check in AI-written code:**
+The login endpoint hands the email and password to the `AuthenticationManager` and doesn't compare anything itself. If they are right, it signs a 15-minute access token with `NimbusJwtEncoder`. A wrong email and a wrong password get the same message, so outsiders can't find out which emails have an account.
 
-- [ ] No `OncePerRequestFilter` parsing JWTs by hand.
-- [ ] The decoder pins the algorithm and checks `iss`; the secret comes from the environment, ≥ 32 bytes.
-- [ ] Claims hold only `sub`, `roles` and lifetimes; no passwords, no PII.
-- [ ] The chain ends with `anyRequest().denyAll()` or `authenticated()`.
-- [ ] 401/403 return ProblemDetail via the entry point and access denied handler, including inside `oauth2ResourceServer`.
+The token only needs `sub`, `roles` and its expiry. A JWT is signed but not encrypted, and anyone holding it can read it.
 
-## 5. Exercises
+Since Security 7 there is a small trap here. After a password login, the list of authorities also contains `FACTOR_PASSWORD`, which is used for multi-factor authentication. If you pour all of `getAuthorities()` into the `roles` claim, the token carries that too, so keep only the ones that start with `ROLE_`.
 
-### Exercise 1: Roles ignored
+HS256 uses one key for both signing and checking. For one API and your own frontend that is simple and enough. When a second service needs to check tokens, giving it the key also gives it the power to issue them. At that point I would move login to a separate place such as Keycloak, sign with RS256, and let the services fetch only the public key.
 
-The token has `"roles": ["HR"]`, the endpoint uses `hasRole("HR")`, yet every request gets 403. The AI suggests changing the claim to `"scope": "HR"` and using `hasAuthority("SCOPE_HR")`. How do you fix it?
+## Calling it from an SPA
+
+If the SPA is on another origin, the browser first sends an `OPTIONS` request to ask for permission. That request carries no token, so the chain needs `.cors(...)` to answer it before the permission check. List the exact origin of your frontend. Don't use `*`, because cookies can't be sent along with it.
+
+The frontend keeps the access token in a JavaScript variable and, after a page reload, gets a new one with [a refresh token in an `HttpOnly` cookie](https://steelreed.com/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring/). `localStorage` is more convenient, but one XSS bug and the token is gone.
+
+On the first run many people meet two problems: the role is in the token and they still get a 403, and the 401 doesn't come back in the JSON they wrote. The two exercises below are those two problems.
+
+## Exercises
+
+### Exercise 1: The role has no effect
+
+The token has `"roles": ["HR"]`, the endpoint says `hasRole("HR")`, and still every request gets a 403. The AI suggests changing the claim to `"scope": "HR"` and using `hasAuthority("SCOPE_HR")`. What is your fix?
 
 ::::deep[Solution to Exercise 1]
-By default the resource server reads only `scope`/`scp` and adds the `SCOPE_` prefix, so `roles` is ignored. The AI's fix works but mixes concepts: a **scope** is what a user delegates to a client, a **role** is what the user may do. With a real IdP, `SCOPE_HR` gets mixed up with real scopes.
+By default the resource server only reads the `scope` or `scp` claim and puts `SCOPE_` in front. The `roles` claim is ignored, so the user has no authorities at all.
 
-Fix: a `JwtGrantedAuthoritiesConverter` with `setAuthoritiesClaimName("roles")` and `setAuthorityPrefix("ROLE_")`, wired through a `JwtAuthenticationConverter`.
+The AI's suggestion works but mixes two ideas. A scope is the part of a user's rights that they hand to an application; a role is what the user may do. When you later move to a real identity provider, `SCOPE_HR` will sit among real scopes and nobody will remember why.
+
+Fix it with a `JwtGrantedAuthoritiesConverter` using `setAuthoritiesClaimName("roles")` and `setAuthorityPrefix("ROLE_")`, attached to the chain through a `JwtAuthenticationConverter`. In the code above, that is `rolesConverter()`.
 ::::
 
-### Exercise 2: 401 without JSON
+### Exercise 2: The 401 isn't JSON
 
-The team writes a `@RestControllerAdvice` catching `AuthenticationException` to return JSON. Calling the API with no token still returns the default body, not a ProblemDetail. Why, and how do you fix it?
+The team writes a `@RestControllerAdvice` that catches `AuthenticationException` and returns a ProblemDetail. Calling the API without a token still returns the default body. Why, and where do you fix it?
 
 ::::deep[Solution to Exercise 2]
-Authentication errors happen in filters, before the `DispatcherServlet`, so the controller advice never sees them. Write an `AuthenticationEntryPoint` (401, header `WWW-Authenticate: Bearer`) and an `AccessDeniedHandler` (403) that return `application/problem+json`. Attach them to both `oauth2ResourceServer(...)` (bad token) and `exceptionHandling(...)` (no token). Don't put the detailed reason (expired, bad signature) in the body; server logs are enough.
+The error happens in a filter, before `DispatcherServlet`, so controller advice never sees it.
+
+Write an `AuthenticationEntryPoint` that returns 401 with a `WWW-Authenticate: Bearer` header, and an `AccessDeniedHandler` that returns 403, both as `application/problem+json`. Attach them in two places: in `oauth2ResourceServer(...)` for bad tokens and in `exceptionHandling(...)` for requests with no token. Forget one of them and half of the errors keep the old body.
+
+Don't put the detailed reason, such as expired or bad signature, in the body. The server log is the place for it.
 ::::
-
-## Summary
-
-- A separate chain for `/api/**`: stateless, CSRF off only because the token is in a header.
-- Use `oauth2ResourceServer().jwt()`, never a hand-written filter.
-- Decoder: pinned algorithm, `iss` check, key ≥ 256 bits.
-- A `roles` claim needs a `JwtAuthenticationConverter`.
-- 401/403 belong in the entry point and access denied handler, not in controller advice.
-
-Read more: [Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt).
 
 ## Useful phrases for interviews
 

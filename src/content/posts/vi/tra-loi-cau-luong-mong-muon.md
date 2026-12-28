@@ -2,7 +2,7 @@
 title: "Trả lời câu \"lương mong muốn bao nhiêu\" khi phỏng vấn: 3 cách nói và câu mẫu"
 description: "Câu lương mong muốn hỏi ở vòng HR hay vòng cuối: đưa khoảng dựa trên mặt bằng, hỏi lại khoảng của công ty trước, hay nói theo tổng thu nhập. Câu mẫu cho từng cách, và những chỗ hay hớ: khai lương cũ quá thấp, chốt một con số cứng, nhận ngay offer đầu, quên hỏi thử việc bao nhiêu phần trăm lương."
 date: 2026-12-17
-area: devops-tooling
+area: work
 level: junior
 access: free
 kind: practice

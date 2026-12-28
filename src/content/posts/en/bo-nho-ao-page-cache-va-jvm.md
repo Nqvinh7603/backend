@@ -1,6 +1,6 @@
 ---
 title: "Virtual memory, page cache, swap and the JVM in containers"
-description: "Virtual memory, page tables, the TLB and page faults; overcommit, swap and the OOM killer; why a JVM's RSS is bigger than its heap and how to size a container memory limit; the page cache and mmap; CPU caches, cache lines, false sharing and why the Java Memory Model exists."
+description: "The pod's limit is 1 GiB and the heap uses only 600 MB, yet it is killed every evening and leaves no trace. The rest of the memory is outside the heap. How to measure it, what limit to set, and why a server with 212 MB free can be perfectly fine."
 date: 2026-11-18
 area: java-core
 level: senior
@@ -13,22 +13,7 @@ tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-ca
 > **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · **2. Virtual memory and the page cache** · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
 :::summary
-```mermaid
-flowchart LR
-  P["Process: virtual addresses"] --> M["MMU + page table"]
-  M --> R["Physical RAM"]
-  R -->|"runs out"| C["drop page cache"]
-  C --> S["swap"]
-  S --> K["OOM killer: exit 137"]
-```
-
-- The MMU translates virtual addresses through the **page table**; real RAM is assigned only on first touch. Watch RSS, not VSZ.
-- Out of RAM: the kernel drops page cache, pushes to swap, then the **OOM killer** kills a process (in a container: exit 137).
-- A JVM's RSS = heap + a few hundred MB off-heap; the default heap is only 25% of the memory limit.
-- Low "free" RAM is normal: look at `available`, and in containers at the working set.
-- Two hot variables sharing a 64-byte **cache line** make two threads as slow as fighting over one (false sharing).
-
-**Read on if:** your Java pod has been `OOMKilled` with heap to spare, or you're about to set a memory limit for a service.
+The kernel counts the memory of the whole process, and the heap is only part of it, so setting `-Xmx` equal to the container limit means it will be killed one day. Measure what is outside the heap with Native Memory Tracking before choosing a number. A low "free" column on Linux is normal; look at "available".
 :::
 
 ::::sheet
@@ -91,78 +76,82 @@ The kernel keeps file contents in RAM (**page cache**), so low "free" RAM is nor
 - Alerting on `container_memory_usage_bytes`, mistaking page cache for a leak.
 ::::
 
-## 1. The problem
+A Spring Boot pod has a 1 GiB limit and runs with `-Xmx1g`. Every busy evening it restarts once. The dashboard shows a heap of only 600 MB, there is no `OutOfMemoryError` in the log, and no heap dump. Kubernetes leaves a single word: `OOMKilled`, exit code 137.
 
-A Spring Boot pod with a 1 GiB limit and `-Xmx1g` gets `OOMKilled` every evening, though the heap dashboard shows 600 MB. No heap dump, no `OutOfMemoryError`. Meanwhile `free -m` on the node reports 212 MB "free" and someone asks for more RAM.
+137 is 128 plus 9, which means the kernel sent the process signal number 9, SIGKILL. The JVM got no warning and had no time to write anything. When the heap is full, the JVM is the one that notices, so it throws an `OutOfMemoryError` and can write a heap dump. Here the heap wasn't full, but the process as a whole had gone over its allowance.
 
-## 2. Key idea
+## Where the 1 GiB went
 
-Every process sees its own **virtual address space**; the kernel's page table maps each 4 KB page to real RAM, assigned only when the page is first touched (**page fault**). When RAM runs low the kernel reclaims in order: drop clean **page cache**, push heap pages to **swap**, finally SIGKILL a process. In a container, the limit is the cgroup's `memory.max`.
+The heap only holds your objects. The JVM also needs room for class descriptions (metaspace), the machine code the JIT produces, a stack for every thread, buffers for Netty or the Kafka client, and the garbage collector's own bookkeeping. The kernel adds it all up, and that total is called RSS.
 
-| | `OutOfMemoryError: Java heap space` | Container `OOMKilled` (exit 137) |
-| --- | --- | --- |
-| Who detects it | the JVM: heap full after GC | the kernel: cgroup RSS over the limit |
-| Heap dump | yes (`-XX:+HeapDumpOnOutOfMemoryError`) | no: SIGKILL |
-| Cause | heap leak, small `-Xmx` | heap + off-heap over the limit |
-| Fix | analyze the heap dump | shrink heap relative to the limit, measure with NMT |
+Don't guess at each part, because the JVM can tell you. Turn on Native Memory Tracking and ask:
 
-### 2.1 What share of the limit should the heap get?
+```text
+$ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
+$ jcmd <pid> VM.native_memory summary    # read committed, not reserved
+Java Heap   committed=512MB
+Metaspace   committed=160MB
+Thread      committed=125MB              # 250 threads
+Other       committed=100MB              # direct buffers
+```
 
-RSS is heap plus **metaspace** (100–200 MB for Spring Boot), code cache, thread stacks, direct buffers (Netty, Kafka client) and GC structures.
+These four lines are already close to 900 MB, with a heap of just 512. With `-Xmx1g` the heap is allowed to grow as large as the pod's entire limit, so going over is only a matter of time. The 600 MB line on the dashboard is falsely comforting too: it is the part that holds objects, while memory pages the heap touched earlier have usually not been given back to the kernel.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Default 25% | not measured yet, want safety | big pods: 2 GB gets a 512 MB heap |
-| `-XX:MaxRAMPercentage=75` | typical web services | lots of direct memory or threads |
-| Fixed `-Xmx` | measured under real load | the limit changes often (two places to edit) |
-| Swap on JVM nodes | | always avoid: GC touching swapped pages turns 50 ms pauses into seconds |
+## Which number to set
 
-## 3. In Java
+If you say nothing, the JVM takes 25% of the container limit as its heap:
 
 ```text
 $ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize     # inside a -m 512m container
    size_t MaxHeapSize = 134217728        # 128 MB = 25% of the limit
-
-$ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
-$ jcmd <pid> VM.native_memory summary    # read committed, not reserved
-Java Heap   committed=512MB
-Class       committed=160MB              # metaspace
-Thread      committed=125MB              # 250 threads
-Other       committed=100MB              # direct buffers
-
-$ free -m
-Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
-                                          # ~9 GB left: page cache can be dropped
 ```
 
-Flags worth having: `-XX:+ExitOnOutOfMemoryError`, and `-XX:MaxDirectMemorySize` if you use many direct buffers. Other languages: Go sets `GOMEMLIMIT` to the limit; Node.js sets `--max-old-space-size`.
+That is safe and wasteful. A 2 GB pod gets a 512 MB heap. For an ordinary web service I set `-XX:MaxRAMPercentage=75`, then run a load test and measure again. It follows the pod's limit, so there is only one place to change. For an app with several hundred threads or a lot of direct buffers, 75 is too much, so go lower.
 
-::::deep[Page cache, mmap and false sharing]
-- **Page cache**: `write()` only changes the page in RAM and marks it dirty; it reaches disk seconds later unless you `fsync()`. Later reads skip the disk. PostgreSQL and Kafka rely on it, so don't give a Kafka broker's JVM a huge heap.
-- Page cache counts toward container memory: alert on `container_memory_working_set_bytes`, the number kubelet uses to evict pods, not on usage.
-- **mmap** (`FileChannel.map()`) maps a file into memory: reading the array reads page cache, no syscall, no copy.
-- **False sharing**: L1 and L2 are per core and synchronized per 64-byte cache line. Two threads writing adjacent variables keep invalidating each other's line. Fix with padding or `@Contended`; `LongAdder` does exactly this.
-::::
+The smaller the pod, the less this percentage can be trusted, because Spring Boot's metaspace needs 100–200 MB whether the heap is big or small. In a 512 MB pod, leaving 25% gives 128 MB, which usually isn't enough. In that case add up the parts as in Exercise 1.
 
-## 4. Working with AI
+Two more flags help. `-XX:MaxDirectMemorySize` puts a ceiling on buffers outside the heap. `-XX:+ExitOnOutOfMemoryError` makes the JVM quit when the heap really is full, so the pod gets restarted.
 
-**Hand to AI:** reading NMT output and `kubectl describe pod`, building a memory budget table from measurements, writing a Prometheus alert on the working set.
+## What the kernel tries before it kills anyone
 
-**Check yourself in AI-written config:**
+Every process sees a range of addresses of its own, called virtual memory. The kernel keeps a table linking each 4 KB page of it to real RAM, and only assigns the RAM when a page is touched for the first time. That is why the VSZ or `reserved` column can reach tens of GB without any harm. The number to worry about is RSS.
 
-- [ ] `-Xmx` (or `MaxRAMPercentage`) leaves at least 25–30% of the limit for off-heap memory.
-- [ ] The limit is based on measurements under real load (RSS, NMT committed), not on `-Xmx`.
-- [ ] Nodes running JVMs have swap off, or a very low `vm.swappiness`.
-- [ ] Container memory alerts use the working set, not `free` or usage.
+When RAM runs out, the kernel goes in this order:
 
-## 5. Exercises
+```mermaid
+flowchart LR
+  P["Process: virtual addresses"] --> M["MMU + page table"]
+  M --> R["Physical RAM"]
+  R -->|"runs out"| C["drop page cache"]
+  C --> S["swap"]
+  S --> K["OOM killer: exit 137"]
+```
 
-### Exercise 1: Compute a memory limit
+It drops the page cache first, the RAM that holds file contents, because those can be read from disk again. Then it pushes some of the processes' pages out to swap on disk. Only when nothing else is left does it pick a process to kill.
 
-A Spring Boot service under real load: ~400 MB live data on the heap after a full GC, 160 MB metaspace, ~250 threads, ~100 MB direct memory. The AI proposes `-Xmx1g` and a `1Gi` limit. Review it and give your numbers.
+For a JVM, swap is worse than being killed. The garbage collector has to walk through the whole heap, it waits for the disk on every page that sits in swap, and a 50 ms pause turns into several seconds. Turn swap off on machines that run JVMs.
+
+## 212 MB free and no shortage of RAM
+
+During the investigation, someone runs `free -m` on the node and suggests buying more RAM:
+
+```text
+$ free -m
+Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
+```
+
+The `free` column says only 212, but most of the 9,558 MB under `buff/cache` is page cache. When Linux has idle RAM it uses it to keep files it has read, and gives it up when someone needs it. The column to look at is `available`, with more than 9 GB left. PostgreSQL and Kafka owe much of their speed to this cache, so on a Kafka machine don't give the JVM too large a heap.
+
+Containers have the same trap. Page cache is counted in `container_memory_usage_bytes`, so an app that reads many files looks as if it were leaking. Alert on `container_memory_working_set_bytes`, the number the kubelet uses when it decides to evict a pod.
+
+## Exercises
+
+### Exercise 1: Work out a limit for a service
+
+A Spring Boot service, measured under real load: about 400 MB of live data on the heap after a full GC, 160 MB of metaspace, around 250 threads, around 100 MB of direct memory. An AI suggests `-Xmx1g` with a `1Gi` limit. What numbers do you suggest, and what do they add up from?
 
 ::::deep[Solution 1]
-A `1Gi` limit equal to the heap is a guaranteed `OOMKilled`. Add up the parts:
+A limit equal to the heap brings back the story from the start of this post. Add up the parts:
 
 | Part | Estimate |
 | --- | --- |
@@ -171,31 +160,23 @@ A `1Gi` limit equal to the heap is a guaranteed `OOMKilled`. Add up the parts:
 | Code cache | 80 MB |
 | Thread stacks (250 × ~0.5 MB) | 125 MB |
 | Direct buffers (capped by `MaxDirectMemorySize=128m`) | 100 MB |
-| GC + malloc + other | 160 MB |
-| **Total** | **~1.65 GB** |
+| GC, malloc, everything else | 160 MB |
+| Total | ~1.65 GB |
 
-Add 20% headroom: limit `2Gi`, `-Xmx1g`. Recheck with NMT and the working set after a week in production.
+With 20% to spare that makes a `2Gi` limit, keeping `-Xmx1g`. The heap is 2.5 times the live data so that the garbage collector has room to breathe. Run it for real for a week and compare with NMT and the working set, because these numbers are still estimates.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: The first 15 minutes with that pod
 
-The pod from section 1: `kubectl describe pod` shows `Last State: Terminated, Reason: OOMKilled, Exit Code: 137`. Heap dashboard 600 MB, `-Xmx1g`, limit `1Gi`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+Back to the pod that is killed every evening: `Reason: OOMKilled, Exit Code: 137`, heap 600 MB, `-Xmx1g`, limit `1Gi`. Customers are affected right now. What do you do immediately, and what do you do this week so that it doesn't come back?
 
 ::::deep[Solution 2]
-- **Diagnosis:** the kernel killed the process because RSS exceeded the limit; 600 MB of heap plus metaspace, stacks and direct buffers passed 1 GiB. No heap dump because SIGKILL gives the JVM no chance.
-- **15 minutes:** raise the limit to `1.5Gi` (or lower `-Xmx` to 700m) to stop the restarts.
-- **Root fix:** enable NMT, measure each region under real load, reset `-Xmx` and the limit as in Exercise 1; add `MaxDirectMemorySize` and a working-set alert at 85% of the limit.
+Right now, raise the limit to `1.5Gi`. If the node has no room, lower `-Xmx` to 700m and accept that the garbage collector will run more often. Either one is only there to stop the restarts.
+
+During the week, turn on NMT, measure each part at the busy hour, and set the limit and `-Xmx` again as in Exercise 1. Put a ceiling on direct buffers, and an alert at 85% of the limit on the working set.
+
+If memory keeps climbing for days after you raise the limit, something outside the heap is leaking. Take `VM.native_memory` twice, a few hours apart, and see which line has grown.
 ::::
-
-## Summary
-
-- Virtual memory is assigned lazily: watch RSS, not VSZ.
-- Reclaim order: page cache, swap, OOM killer.
-- `OutOfMemoryError` leaves a heap dump; `OOMKilled` (exit 137) doesn't.
-- Memory limit = heap + off-heap, measured with NMT, plus 20–30%.
-- JVMs and swap don't mix; low "free" RAM is normal.
-
-Further reading: [I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor).
 
 ## Useful phrases for interviews
 

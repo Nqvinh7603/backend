@@ -1,6 +1,6 @@
 ---
 title: "Abstract class hay interface: chọn kiểu trừu tượng và tránh object khởi tạo dở"
-description: "Vì sao phía gọi nên phụ thuộc vào hợp đồng thay vì cài đặt cụ thể; cách chọn interface, abstract class, sealed interface hay composition; thứ tự khởi tạo object và bẫy gọi method override trong constructor (kể cả cách sửa mới của Java 25); cách duyệt class hierarchy do AI viết."
+description: "CheckoutService gọi thẳng StripeClient ở 14 chỗ, rồi phải thêm VNPay. Đi qua lần tách đó để thấy khi nào interface là đủ, khi nào mới cần abstract class, và vì sao lớp cha gọi method của lớp con trong constructor thì hỏng."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [abstract-class, interface, default-method, sealed-interface, initializati
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract class, interface** · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"Các cài đặt<br/>chia sẻ gì?"} -->|chỉ hợp đồng| I["Interface"]
-  Q -->|trạng thái + khung xử lý| A["Abstract class"]
-  Q -->|tập biến thể cố định| S["Sealed interface"]
-  Q -->|chỉ vài hàm tiện ích| C["Composition"]
-```
-
-- Phía gọi phụ thuộc **hợp đồng** ("làm được gì") thì thay được cài đặt và mock khi test mà không sửa phía gọi.
-- Interface: hợp đồng không trạng thái, một class cài nhiều cái; abstract class: lớp cha dở dang có field, constructor, chỉ kế thừa một.
-- Interface có `default`, `static`, `private`; hai default trùng tên thì class phải tự override.
-- Khởi tạo: static trước instance, cha trước con; constructor cha gọi method override thì lớp con thấy field còn `null`.
-- Duyệt hierarchy AI viết: tìm `UnsupportedOperationException`, lời gọi override trong constructor, lớp `Base…` chỉ để gom tiện ích.
-
-**Đọc tiếp nếu:** bạn đang tách `PaymentGateway`, `Notifier` hay repository thành nhiều cài đặt, hoặc sắp duyệt một class hierarchy do AI sinh.
+Bên gọi chỉ nên biết một interface, nhờ đó thay được cài đặt và viết test mà không phải sửa nó. Abstract class để dành cho lúc các cài đặt thật sự chung dữ liệu và chung các bước làm. Nếu chỉ muốn dùng lại vài hàm thì truyền một object vào là đủ. Trong constructor của lớp cha, đừng gọi method mà lớp con có thể ghi đè.
 :::
 
 ::::sheet
@@ -99,37 +85,11 @@ flowchart TD
 - Nghĩ abstract class bắt buộc có ít nhất một method abstract.
 ::::
 
-## 1. Vấn đề
+`CheckoutService` gọi thẳng `StripeClient` ở 14 chỗ. Lúc chỉ có Stripe thì không ai phiền. Rồi công ty ký với VNPay, và thêm một cổng thanh toán nghĩa là mở lại cả 14 chỗ đó để chèn `if`. Test của checkout cũng gọi sandbox của Stripe thật, mỗi lần chạy CI chậm thêm 6 phút.
 
-`CheckoutService` gọi thẳng `StripeClient` ở 14 chỗ. Thêm VNPay phải sửa cả 14, và mọi test checkout gọi Stripe sandbox, CI chậm thêm 6 phút. Bản refactor đầu gom code chung vào `BasePaymentGateway`; lên staging, `VnpayGateway` ném `NullPointerException` ngay lúc khởi động.
+## Cắt 14 chỗ gọi về một interface
 
-## 2. Ý chính
-
-Phía gọi chỉ nên biết **hợp đồng**. Có hai cách chia sẻ giữa các cài đặt: chỉ chia sẻ hợp đồng (**interface**), hoặc chia sẻ cả trạng thái và khung xử lý (**abstract class**).
-
-| | Interface | Abstract class |
-| --- | --- | --- |
-| Field của instance | Không (chỉ hằng) | Có |
-| Constructor | Không | Có |
-| Method có thân | `default`, `static`, `private` | Tuỳ ý |
-| Một class dùng được | Nhiều | Một |
-
-### 2.1 Chọn cái nào?
-
-Mặc định là interface. Chỉ chuyển sang lớp cha khi các cài đặt thật sự chia sẻ trạng thái và một khung cố định.
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Interface | ranh giới giữa thành phần, cần mock, class không liên quan cùng một khả năng (`Comparable`) | chỉ để có chỗ nhét code chung |
-| Abstract class | cùng họ, chung field và khung (**Template Method**) | lớp con phải "tắt" method của cha |
-| Sealed interface | tập biến thể cố định: kết quả thanh toán, trạng thái đơn | người ngoài cần cắm thêm cài đặt |
-| Composition | chỉ dùng lại vài hàm tiện ích | |
-
-### 2.2 Object được khởi tạo theo thứ tự nào?
-
-**Static trước instance, cha trước con.** Nhưng **dynamic dispatch** vẫn chọn bản override của con, nên constructor cha gọi method override thì bản đó đọc field con còn `null`. Đây chính là NPE ở mục 1.
-
-## 3. Trong Java
+Đọc lại 14 chỗ kia sẽ thấy checkout chỉ cần đúng một việc: trừ tiền cho đơn này, rồi cho biết kết quả. Nó không cần biết Stripe hay VNPay, gọi HTTP hay gRPC. Ghi đúng nhu cầu đó ra thành một interface:
 
 ```java
 public interface PaymentGateway {                      // hợp đồng: không trạng thái
@@ -137,6 +97,38 @@ public interface PaymentGateway {                      // hợp đồng: không 
     default boolean supportsRefund() { return false; } // tiến hoá API không vỡ class cũ
 }
 
+public sealed interface PaymentResult permits Success, Failure { }
+// switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler kiểm đủ nhánh
+```
+
+`CheckoutService` nhận một `PaymentGateway` qua constructor. Chạy thật thì đưa `StripeGateway`, test thì đưa một bản giả viết vài dòng, và 6 phút kia biến mất. Thêm VNPay là thêm một class, checkout không phải sửa.
+
+Trong đoạn code có hai thứ đáng để ý. `supportsRefund` có sẵn thân hàm nhờ `default`, nên thêm nó vào một interface đang có nhiều class cài đặt mà không class nào vỡ. Còn `PaymentResult` là `sealed`, tức chỉ có đúng hai loại kết quả. Sau này thêm loại thứ ba, `switch` nào chưa xử lý là không biên dịch được. Muốn giữ được cái lợi đó thì đừng viết nhánh `default` trong `switch`. Kiểu này hợp với một tập đã đóng như kết quả hay trạng thái. `PaymentGateway` thì phải để mở, vì mai mốt còn cổng khác.
+
+## VnpayGateway chết lúc khởi động
+
+Viết tới class thứ hai thì thấy hai cổng giống nhau khá nhiều: cùng tạo request, gọi HTTP, đọc response. Gom phần chung lên một lớp cha `BasePaymentGateway` nghe rất hợp lý. Bản đó lên staging, `VnpayGateway` ném `NullPointerException` ngay lúc khởi động, ở một field `private final` được gán giá trị đàng hoàng.
+
+Lý do nằm ở thứ tự dựng object. Java chạy constructor của lớp cha trước, xong mới gán các field của lớp con. Constructor lớp cha ở đây lại gọi một method mà `VnpayGateway` ghi đè. Java vẫn chọn bản của lớp con như mọi khi, nên bản đó chạy trong lúc field của nó còn là `null`.
+
+Cách tránh đơn giản nhất là constructor chỉ nhận giá trị rồi gán. Lớp con cần tính gì thì tính trước, đưa lên bằng `super(value)`. Từ Java 25, lớp con còn được gán field của mình trước khi gọi `super()`:
+
+```java
+VnpayGateway(Path keyDir) {
+    this.keyDir = keyDir;   // Java 25: được đứng trước super()
+    super();
+}
+```
+
+Cách này cứu được code cũ khi bạn không sửa được lớp cha. Còn ở lớp cha của mình thì sửa tận gốc vẫn hơn. Bật `-Xlint:this-escape` khi biên dịch, `javac` sẽ cảnh báo constructor nào của class `public` gọi method có thể bị ghi đè.
+
+## Khi nào thì đáng có lớp cha
+
+Abstract class làm được hai việc mà interface không làm được: có field riêng cho từng object, và có constructor. Đổi lại, một class chỉ có một lớp cha, trong khi cài bao nhiêu interface cũng được.
+
+Các cổng ở đây cùng giữ một `ApiClient` và cùng đi qua đúng ba bước, nên lớp cha là hợp lý. Viết lại cho đúng thì nó như thế này:
+
+```java
 public abstract class HttpGateway implements PaymentGateway {
     private final ApiClient api;
     protected HttpGateway(ApiClient api) { this.api = api; }   // không gọi method override ở đây
@@ -146,41 +138,17 @@ public abstract class HttpGateway implements PaymentGateway {
     protected abstract ApiRequest buildRequest(String orderId, BigDecimal amount);
     protected abstract PaymentResult parse(ApiResponse response);
 }
-
-public sealed interface PaymentResult permits Success, Failure { }
-// switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler kiểm đủ nhánh
 ```
 
-Ngôn ngữ khác: C# có cả `interface` (default method) và `abstract class`; Go chỉ có interface ngầm định và struct embedding.
+`charge` là `final` nên không lớp con nào đổi được trình tự, chúng chỉ điền hai chỗ còn trống. Cách viết này có tên là Template Method. Checkout vẫn chỉ biết `PaymentGateway`. Mai này có cổng gọi bằng SDK riêng, nó cài thẳng interface và không đụng tới lớp cha.
 
-::::deep[Hai default trùng tên, và cách sửa bẫy constructor ở Java 25]
-Hai interface cùng có `default String hello()` thì compiler buộc class override; gọi lại từng bản bằng `A.super.hello()`. Không xung đột thì method của class luôn thắng default.
+Nếu thứ dùng chung chỉ là vài hàm như ký request hay định dạng số tiền, mình không dựng lớp cha. Cho chúng vào một class `RequestSigner` rồi truyền vào constructor, dễ test hơn và không ai bị buộc vào cây kế thừa. Cũng nên dừng lại khi thấy lớp con phải ghi đè một method chỉ để ném `UnsupportedOperationException`. Lúc đó lớp cha đang hứa một việc mà con nó không làm được. [SOLID với ví dụ Java](https://steelreed.com/posts/solid-voi-vi-du-java/) nói kỹ hơn về chỗ này.
 
-Bẫy constructor có ba cách sửa:
-
-- Constructor chỉ gọi method `private`, `static`, `final`.
-- Truyền giá trị đã tính sẵn qua `super(value)`, hoặc dùng factory method gọi bước phụ thuộc lớp con **sau** khi tạo xong.
-- Java 25 cho viết lệnh trước `super()` (flexible constructor bodies): `Child(String n) { this.name = n; super(); }`. Chỉ gán được field **không có initializer**.
-
-`javac -Xlint:this-escape` cảnh báo constructor gọi method có thể override trên class `public`.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** vẽ class diagram từ code có sẵn, sinh `FakeGateway` cho test, viết một contract test chạy lại cho mọi cài đặt.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Phía gọi nhận interface, không nhận class cụ thể hay lớp `Base…`.
-- [ ] Không có method ném `UnsupportedOperationException` hay thân rỗng chỉ để "đủ hợp đồng".
-- [ ] Constructor không gọi method có thể override; `-Xlint:this-escape` không có cảnh báo mới.
-- [ ] Tập biến thể đóng thì dùng `sealed`, và `switch` không có `default` nuốt mất biến thể mới.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt `BaseNotifier` AI viết
 
-AI ghi trong PR: "Chỉ refactor, không đổi hành vi". Lên staging, `EmailNotifier` ném `NullPointerException` khi khởi động. Tìm lỗi, nêu test chứng minh, sửa.
+Mô tả PR ghi "chỉ refactor, không đổi hành vi". Lên staging thì `EmailNotifier` ném `NullPointerException` lúc khởi động. Tìm lỗi, nói xem test nào bắt được nó, rồi sửa.
 
 ```java
 abstract class BaseNotifier {
@@ -199,35 +167,22 @@ class EmailNotifier extends BaseNotifier {
 ```
 
 ::::deep[Lời giải Bài 1]
-Constructor `BaseNotifier` chạy trước khi `templateDir` được gán, nhưng dispatch vẫn gọi `EmailNotifier.loadTemplate()`. `templateDir` còn `null`, `resolve` ném NPE. Test: một unit test chỉ `new EmailNotifier()` là đỏ.
+Constructor của `BaseNotifier` gọi `loadTemplate()` trước khi `templateDir` được gán. JVM báo đúng chỗ: `Cannot invoke "java.nio.file.Path.resolve(String)" because "this.templateDir" is null`. Một test chỉ có `new EmailNotifier()` là đủ đỏ.
 
-Sửa:
+Sửa ít nhất có thể: viết một factory `EmailNotifier.create(dir)` đọc file trước, rồi đưa nội dung lên bằng `super(template)`. Tốt hơn là bỏ luôn lớp cha. Template chỉ là dữ liệu, truyền một `TemplateLoader` vào là xong.
 
-- Lớp con tự đọc file rồi gọi `super(template)`, hoặc factory `EmailNotifier.create(dir)`.
-- Tốt hơn: bỏ lớp cha. Template là dữ liệu, truyền một `TemplateLoader` vào bằng composition.
-
-Mô tả PR cũng sai: đổi thứ tự khởi tạo là đổi hành vi.
+Câu "không đổi hành vi" trong PR cũng sai. Chuyển việc đọc file vào constructor lớp cha là đổi thứ tự khởi tạo.
 ::::
 
-### Bài 2: Chọn giữa hai thiết kế
+### Bài 2: Lễ tân có được gán phòng không
 
-Khách sạn có lễ tân và lao công; chỉ lao công được gán phòng. AI đưa hai phương án: (A) abstract class `Employee` có sẵn `assign(Room)`, `Receptionist` override bằng `throw new UnsupportedOperationException()`; (B) `Employee` cài interface `Payable`, chỉ `Housekeeper` cài thêm `RoomAssignable`. Chọn một, nêu lý do và điều kiện làm lựa chọn đổi.
+Khách sạn có lễ tân và lao công, chỉ lao công được gán phòng để dọn. AI đưa hai phương án. (A) Abstract class `Employee` có sẵn `assign(Room)`, `Receptionist` ghi đè bằng `throw new UnsupportedOperationException()`. (B) `Employee` cài interface `Payable`, chỉ `Housekeeper` cài thêm `RoomAssignable`. Bạn chọn cái nào, và điều gì sẽ làm bạn đổi ý?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. Ở A, `Receptionist` nhận một hợp đồng nó không giữ được: phía gọi cầm `Employee` không biết gọi `assign` có an toàn không (vi phạm Liskov và Interface Segregation). Ở B, chỉ ai cài `RoomAssignable` mới được gán phòng; `payroll()` không cần `if` theo loại nhân viên.
+Chọn B. Ở A, ai cầm một `Employee` cũng gọi được `assign`, và chỉ biết là không được khi chương trình đã ném lỗi. Ở B, hàm gán phòng nhận `RoomAssignable`, đưa nhầm lễ tân vào là không biên dịch được. Hàm tính lương thì chỉ cần `Payable`, không phải hỏi đây là loại nhân viên nào.
 
-Lựa chọn đổi khi mọi loại nhân viên đều phụ trách phòng: lúc đó `assign` thuộc hợp đồng chung. Nếu quy tắc lương đổi theo hợp đồng lao động thay vì theo loại, tách `SalaryPolicy` và dùng composition.
+Đổi ý khi mọi nhân viên đều phụ trách phòng, lúc đó `assign` là việc chung thật. Còn nếu cách tính lương đi theo loại hợp đồng lao động thì tách nó thành một `SalaryPolicy` rồi truyền vào, đừng thêm nhánh cho cây kế thừa.
 ::::
-
-## Tóm tắt
-
-- Mặc định phía gọi phụ thuộc interface; abstract class chỉ khi cùng họ chia sẻ trạng thái và khung.
-- Interface không có trạng thái; hai default trùng tên thì class override, gọi `A.super.method()`.
-- Sealed + record + `switch`: compiler kiểm tra đủ trường hợp.
-- Static trước instance, cha trước con; không gọi method có thể bị override trong constructor.
-- Method ném `UnsupportedOperationException` là dấu hiệu hợp đồng sai.
-
-Đọc thêm: [SOLID với ví dụ Java](/posts/solid-voi-vi-du-java).
 
 ## Từ vựng tiếng Anh
 

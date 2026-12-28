@@ -1,6 +1,6 @@
 ---
 title: "Ước lượng back-of-the-envelope: con số phải thuộc và cách tính nhanh"
-description: "Ước lượng trong system design để làm gì, các con số cần thuộc (giây trong ngày, kích thước kiểu dữ liệu, bảng số 9 của availability, latency), mẹo gom luỹ thừa 10, Little's Law, quy tắc 72, và bài URL shortener tính lại từng bước kèm chỗ hay bị tính thừa, rồi dùng con số để ra quyết định số server, cache, sharding."
+description: "Một team chọn 2 instance cho 10.000 lượt đọc mỗi giây và sập ngay đêm đầu. Làm lại phép tính của họ từng bước, từ số link mỗi ngày tới số máy, số connection và lúc nào mới cần chia dữ liệu."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -10,25 +10,8 @@ series: system-design
 tags: [system-design, estimation, capacity-planning, littles-law, interview]
 ---
 
-Ước lượng biến "hệ thống lớn" thành "100 lần ghi và 10K lần đọc mỗi giây, 50 TB trong 4 năm". Bài này gom các con số cần thuộc, mẹo tính nhẩm, và làm lại bài URL shortener để thấy mỗi con số dẫn tới quyết định nào. Nên đọc trước [quy trình phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
-
 :::summary
-```mermaid
-flowchart LR
-  A["Giả định và nói ra"] --> B["Quy về mỗi giây"]
-  B --> C["Nhân hệ số đỉnh"]
-  C --> D["Little's Law: thread, connection"]
-  D --> E["Dung lượng, cache, băng thông"]
-  E --> F["Quyết định"]
-```
-
-- Mục đích: biết hệ thống **cỡ nào** để quyết định sharding, cache, số server; cần đúng **bậc độ lớn**.
-- 1 ngày ≈ 10⁵ giây, nên **1 triệu/ngày ≈ 12/giây**; luôn quy về "mỗi giây" trước.
-- Gom luỹ thừa 10: M × K = G; viết đơn vị cạnh mọi con số.
-- **Little's Law**: request đang xử lý = throughput × thời gian xử lý; ra số thread, connection, server.
-- Bẫy hay gặp: tính theo **trung bình** mà quên **đỉnh** (thường gấp 2–10 lần).
-
-**Đọc tiếp nếu:** bạn sắp gặp phần "ước lượng" trong phỏng vấn system design.
+Ước lượng để biết hệ thống cỡ nào, sai vài chục phần trăm không sao, sai mười lần thì hỏng. Quy mọi thứ về mỗi giây với một ngày coi như 100.000 giây, nhân thêm hệ số giờ cao điểm, rồi lấy số request mỗi giây nhân thời gian xử lý để ra số connection và số máy.
 :::
 
 ::::sheet
@@ -127,41 +110,17 @@ Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòn
 - Peak ×10 lấy từ đâu? Ngày lương về thì sao?
 ::::
 
-## 1. Vấn đề
+Một team làm dịch vụ rút gọn link tính ra 10.000 lượt đọc mỗi giây, chọn 2 instance và một database. Đêm chiến dịch đầu tiên, tải lên 30.000. Pool connection cạn, p99 lên 8 giây.
 
-Một team tính URL shortener chịu **10K QPS đọc** rồi chọn 2 instance và một database. Đỉnh chiến dịch là 30K QPS. Đêm đầu tiên pool connection cạn, p99 lên 8 giây; họ đã tính theo trung bình.
+Phép nhân của họ không sai chỗ nào. Họ chỉ dừng ở con số trung bình, trong khi hệ thống chết vào giờ cao điểm. Mình làm lại từ đầu, với đề bài họ có: 10 triệu link mới mỗi ngày, mỗi link được đọc khoảng 100 lần, giữ 4 năm.
 
-## 2. Ý chính
+## Coi một ngày là 100.000 giây
 
-Đi chợ cho đám cưới không đếm từng hạt gạo, nhưng phải biết 300 hay 3.000 khách: thuê nhà hàng hay dựng rạp. Ước lượng không cho con số đúng; nó cho bậc độ lớn đúng để quyết định những thứ đắt.
+Một ngày có 86.400 giây. Làm tròn thành 100.000 thì nhẩm được trong đầu: 10 triệu link mỗi ngày là 100 lượt ghi mỗi giây, nhân 100 thành 10.000 lượt đọc. Sai số chừng 15%, không đổi được quyết định nào.
 
-| Con số phải thuộc | Giá trị dùng để nhẩm |
-| --- | --- |
-| Giây trong 1 ngày / 1 năm | 10⁵ / 3 × 10⁷ |
-| 1 triệu / 1 tỉ sự kiện mỗi ngày | ~12 / ~12K mỗi giây |
-| `int` / `long`, `timestamp` / UUID | 4 / 8 / 16 byte |
-| 99,9% / 99,99% / 99,999% availability | ~8,8 giờ / ~52 phút / ~5 phút chết mỗi năm |
-| K, M, G, T, P | 10³, 10⁶, 10⁹, 10¹², 10¹⁵ (M × K = G) |
+Bước kế tiếp là bước team kia bỏ sót: nhân hệ số đỉnh. Giờ cao điểm thường gấp 2 tới 3 lần trung bình, flash sale có thể gấp 10 tới 100. Lấy 3 thì thành 30.000 lượt đọc và 300 lượt ghi mỗi giây.
 
-### 2.1 Mẹo tính nhanh
-
-- **Quy về mỗi giây** trước, rồi mới ra dung lượng và băng thông.
-- **Nhân hệ số đỉnh**: giờ cao điểm 2–3 lần, flash sale 10–100 lần.
-- **Thiếu thì giả định và nói ra**: "giả định mỗi bản ghi 1 KB".
-- **Little's Law** `L = λ × W`: 2.000 query/giây × 5 ms = 10 query cùng lúc; latency lên 50 ms là cần 100 connection.
-
-### 2.2 Từ con số tới quyết định
-
-| Con số (URL shortener) | Quyết định |
-| --- | --- |
-| 30K QPS đọc ở đỉnh | Redis trúng 90% còn ~3K QPS; một primary + 1–2 replica |
-| 300 TPS ghi | một database chính dư sức, chưa cần sharding vì ghi |
-| ~50 TB sau 4 năm (kể cả 3 bản sao) | lý do thật để chia dữ liệu |
-| 30K × 20 ms = 600 request cùng lúc | 100 request/instance → 6, cộng dự phòng → 7–8 instance |
-
-Ước thừa cho thứ **khó đổi** (khoá shard, độ dài mã); ước sát cho thứ **dễ thêm** (instance stateless, node cache).
-
-## 3. Trong Java
+Dung lượng thì gom hàng nghìn cho nhanh: một triệu bản ghi 1 KB là 1 GB. Mỗi link khoảng 1,1 KB, vậy một ngày 11 GB, bốn năm 16 TB, giữ ba bản sao thành 48 TB. Đề không cho kích thước bản ghi thì cứ đoán và nói ra là mình đang đoán.
 
 ```java
 long writesPerDay   = 10_000_000L;
@@ -176,67 +135,59 @@ long instances      = (long) Math.ceil(inFlight / 100) + 1;     // 100/instance 
 double codes        = Math.pow(62, 7);                   // 3,5 × 10¹²: 7 ký tự base62 là dư
 ```
 
-Ngôn ngữ khác: phép tính giống hệt; quan trọng là đơn vị nằm trong tên biến.
+Lỗi hay gặp ở đoạn này là nhầm KB với MB, lệch một nghìn lần mà nhìn con số không thấy gì lạ. Viết đơn vị cạnh mọi con số, trong code thì cho đơn vị vào tên biến như trên.
 
-::::deep[Latency nên thuộc]
-| Thao tác | Bậc độ lớn |
+## Đếm số request đang ở trong máy
+
+Biết 30.000 request mỗi giây rồi, vẫn chưa biết cần mấy máy. Còn phải xem mỗi request ở lại bao lâu. Nếu mỗi cái mất 20 ms thì tại một thời điểm bất kỳ có 30.000 × 0,02 = 600 request đang được xử lý. Phép nhân này tên là Little's Law, viết gọn là `L = λ × W`.
+
+Một instance giữ được khoảng 100 request cùng lúc thì cần 6 máy, thêm một máy dự phòng là 7. Team kia có 2.
+
+Cũng công thức đó cho thấy pool cạn thế nào. 2.000 query mỗi giây, mỗi query 5 ms, thì chỉ 10 connection là bận. Database chậm lại còn 50 ms, số request vẫn y nguyên, nhưng giờ cần tới 100 connection. Người đến sau phải xếp hàng, thời gian chờ cộng thêm vào thời gian xử lý, và mọi thứ chậm dần đều. Vì vậy khi thấy pool cạn, hãy xem query có đang chậm bất thường không trước khi tăng pool.
+
+## Con số dùng để quyết định
+
+Tính xong mà thiết kế vẫn y như cũ thì phần đó khỏi tính. Với bài này, 30.000 lượt đọc là lý do đặt Redis phía trước: trúng cache 90% thì database còn 3.000 lượt mỗi giây, một primary với một hai replica lo được. 300 lượt ghi thì một database dư sức, đừng chia shard vì nó. Dung lượng mới là thứ sẽ ép bạn chia dữ liệu, nhưng năm đầu mỗi bản sao mới có 4 TB, nên còn thời gian để chuẩn bị.
+
+Thứ khó đổi về sau, như độ dài mã link hay khoá chia dữ liệu, thì ước rộng tay. Instance hay node cache thêm lúc nào cũng được nên ước sát thôi.
+
+Khi so các phương án, bạn sẽ cần thêm vài con số về tốc độ. Nhớ bậc độ lớn là đủ:
+
+| Thao tác | Mất khoảng |
 | --- | --- |
-| Đọc L1 cache | ~1 ns |
-| Đọc RAM | ~100 ns |
-| Đọc 4 KB ngẫu nhiên từ SSD NVMe | ~10–100 µs |
-| Round trip trong cùng datacenter | ~0,5 ms |
-| Query đơn giản trên PostgreSQL có index | ~1 ms |
-| Round trip Hà Nội – Singapore | ~30–50 ms |
+| Đọc RAM | 100 ns |
+| Đọc 4 KB ngẫu nhiên từ SSD NVMe | 10–100 µs |
+| Một vòng đi về trong cùng datacenter | 0,5 ms |
+| Query đơn giản có index trên PostgreSQL | 1 ms |
+| Một vòng đi về Hà Nội – Singapore | 30–50 ms |
 
-Việc nặng CPU: số thread ≈ số core. Việc chờ I/O: số thread ≈ số core × (1 + thời gian chờ / thời gian tính), cũng là Little's Law áp cho một CPU.
-::::
+Dòng cuối hay làm người ta giật mình: gọi database ở Singapore 5 lần nối nhau là mất ít nhất 150 ms trước khi làm được việc gì.
 
-## 4. Làm việc với AI
-
-**Giao cho AI:** dựng bảng ước lượng từ giả định của bạn, kiểm phép nhân luỹ thừa, đổi đơn vị.
-
-**Tự kiểm trong ước lượng AI đưa ra:**
-
-- [ ] Mọi con số có đơn vị; không lẫn KB với MB, bit với byte.
-- [ ] Có hệ số đỉnh, không chỉ trung bình.
-- [ ] Giả định ghi rõ (kích thước bản ghi, tỉ lệ đọc:ghi, thời gian giữ dữ liệu).
-- [ ] Mỗi con số dẫn tới một quyết định cụ thể.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Vị trí tài xế
 
-500K tài xế online giờ cao điểm, mỗi tài xế gửi vị trí 4 giây một lần (lat, lng, thời điểm, id). Tính QPS ghi, băng thông vào, dung lượng lịch sử 30 ngày. AI đề xuất "ghi thẳng vào PostgreSQL". Bạn nghĩ sao?
+Giờ cao điểm có 500.000 tài xế online, mỗi người gửi vị trí 4 giây một lần (lat, lng, thời điểm, id). Tính số lần ghi mỗi giây, băng thông vào và dung lượng lịch sử 30 ngày. AI đề xuất ghi thẳng vào PostgreSQL. Bạn nghĩ sao?
 
 ::::deep[Lời giải Bài 1]
-- **QPS ghi**: 5 × 10⁵ ÷ 4 = **125K/giây** ở đỉnh.
-- **Một bản ghi**: 4 trường × 8 B = 32 B; gói tin thực tế ~200 B.
-- **Băng thông vào**: 125K × 200 B = 25 MB/s.
-- **30 ngày**: trung bình ~1/3 đỉnh → ~40K/giây × 10⁵ × 30 × 32 B ≈ 3,5–4 TB, chưa tính index và bản sao.
+Số lần ghi lúc đỉnh là 500.000 ÷ 4 = 125.000 mỗi giây. Dữ liệu thật mỗi bản ghi chỉ 4 trường × 8 byte = 32 byte, nhưng gói tin gửi lên khoảng 200 byte, nên băng thông vào là 25 MB/s.
 
-125K ghi/giây vượt xa một PostgreSQL. Tách: **vị trí hiện tại** trong Redis (GEO), ghi đè; **lịch sử** qua Kafka rồi ghi theo lô vào kho phân tích. Database giao dịch chỉ nhận sự kiện nghiệp vụ như "đã lấy hàng".
+Lịch sử 30 ngày tính theo trung bình, chừng một phần ba đỉnh: 40.000/giây × 100.000 giây × 30 ngày × 32 byte, ra khoảng 3,5 tới 4 TB, chưa kể index và bản sao.
+
+125.000 lần ghi mỗi giây vượt xa một PostgreSQL. Tách làm hai: vị trí hiện tại để trong Redis (GEO), cái mới đè cái cũ; lịch sử đi qua Kafka rồi ghi theo lô vào kho phân tích. Database giao dịch chỉ nhận những sự kiện như "đã lấy hàng".
 ::::
 
-### Bài 2: Pool connection
+### Bài 2: Chọn cỡ pool
 
-1.500 request/giây ở đỉnh, mỗi request 2 query, p50 = 4 ms, p99 = 40 ms, 6 instance. Pool mỗi instance bao nhiêu?
+Đỉnh 1.500 request/giây, mỗi request 2 query, p50 là 4 ms, p99 là 40 ms, có 6 instance. Mỗi instance đặt pool bao nhiêu?
 
 ::::deep[Lời giải Bài 2]
-- λ = 1.500 × 2 = 3.000 query/giây toàn cụm.
-- Theo p50: 3.000 × 0,004 = 12 connection bận; theo p99: 3.000 × 0,04 = 120.
-- Chia 6 instance: 2 tới 20 mỗi instance. Chọn **10–15**, kèm timeout lấy connection vài trăm ms để lỗi nhanh.
-- Phía database: 6 × 15 = 90, sát `max_connections` mặc định 100 của PostgreSQL; thêm instance thì cần PgBouncer.
+Cả cụm có 3.000 query mỗi giây. Tính theo p50 thì 3.000 × 0,004 = 12 connection bận, theo p99 thì 120. Chia cho 6 instance là từ 2 tới 20 mỗi máy.
+
+Chọn 10 tới 15, kèm timeout lấy connection vài trăm ms để lúc nghẽn thì báo lỗi sớm. Nhìn luôn phía database: 6 × 15 = 90, đã sát `max_connections` mặc định 100 của PostgreSQL. Muốn thêm instance nữa thì phải đặt PgBouncer ở giữa.
 ::::
 
-## Tóm tắt
-
-- 1 ngày ≈ 10⁵ giây; 1 triệu/ngày ≈ 12/giây.
-- Luôn nhân hệ số đỉnh, không thiết kế theo trung bình.
-- Little's Law ra số connection, thread, instance.
-- Viết đơn vị cạnh mọi con số, nói rõ giả định.
-- Ước thừa thứ khó đổi, ước sát thứ dễ thêm.
-
-Đọc thêm: [Thiết kế URL shortener](/posts/thiet-ke-url-shortener).
+Bài [thiết kế URL shortener](https://steelreed.com/posts/thiet-ke-url-shortener/) dùng lại các con số này để chọn từng thành phần.
 
 ## Từ vựng tiếng Anh
 

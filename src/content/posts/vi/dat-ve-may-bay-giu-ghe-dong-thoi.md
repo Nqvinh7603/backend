@@ -1,6 +1,6 @@
 ---
 title: "Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt"
-description: "Case study hãng bay phần 2: vì sao check-then-act gây bán trùng, conditional update cho counter và throughput tối đa của dòng nóng, SKIP LOCKED để tự xếp ghế và cái bẫy báo hết chỗ oan, deadlock khi khách chọn ghế và cách lock theo thứ tự, hết hạn giữ chỗ, code Spring Boot 3 và khác biệt MySQL 8."
+description: "Hai người cùng mua ghế cuối của một chuyến bay và cả hai đều có vé, dù code nằm trong @Transactional. Cách giữ ghế trong một câu UPDATE, vì sao cả chuyến phải xếp hàng, khoá nhiều ghế mà không deadlock, và lúc nào được nói là hết chỗ."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,22 +13,7 @@ tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]
 > Cụm bài **Thiết kế database đặt vé máy bay**: [1. Chuyến bay, ghế và overbooking](/posts/thiet-ke-database-dat-ve-may-bay) · **2. Giữ ghế khi đặt đồng thời** · [3. Booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Mô hình chỗ?"} -->|"bộ đếm"| U["UPDATE có điều kiện + đếm dòng"]
-  Q -->|"tự xếp ghế"| S["FOR UPDATE SKIP LOCKED"]
-  Q -->|"khách chọn ghế"| O["ORDER BY seat_code FOR UPDATE"]
-  U -.-> H["Dòng nóng: tối đa ≈ 1/giữ khoá"]
-  S -.->|bẫy| RC["Trả thiếu? Đếm lại không khoá"]
-```
-
-- Check-then-act bán trùng kể cả trong `@Transactional`; dùng `UPDATE ... WHERE booked + :q <= sell_limit` rồi đếm dòng.
-- Dòng nóng: throughput tối đa ≈ 1 / thời gian giữ lock. Giữ 2 ms ≈ 500 lượt/giây, giữ 200 ms chỉ còn 5.
-- Tự xếp ghế: `FOR UPDATE SKIP LOCKED`; trả thiếu thì đếm lại không khoá trước khi báo hết chỗ.
-- Khách tự chọn ghế: khoá mọi ghế trong một câu `ORDER BY seat_code FOR UPDATE`.
-- Ba lớp phòng thủ: ứng dụng, schema, đối soát; Redis chỉ chắn tải.
-
-**Đọc tiếp nếu:** vài trăm người cùng đặt một chuyến, một suất, một phòng trong hệ thống của bạn.
+Đọc số ghế, kiểm tra trong Java rồi mới ghi thì sẽ bán trùng, kể cả trong `@Transactional`. Đưa điều kiện vào `WHERE` của câu `UPDATE` rồi xem nó sửa được mấy dòng. Mọi lượt đặt của một chuyến chờ nhau ở đúng dòng đó, nên trong transaction đừng gọi HTTP; còn khi khách tự chọn ghế thì khoá các ghế theo cùng một thứ tự.
 :::
 
 ::::sheet
@@ -98,33 +83,43 @@ Không lớp nào đủ một mình, vì luôn có batch job hay script sửa ta
 - Trả ghế hết hạn khi thanh toán đang dở.
 ::::
 
-## 1. Vấn đề
+Chuyến bay được bán 176 vé, đã bán 175. Hai khách bấm đặt cách nhau vài mili giây:
 
-Chuyến còn 1 ghế hạng phổ thông. Code đọc `booked = 175`, kiểm `175 + 1 <= 176`, rồi ghi `176`. Hai request làm cùng lúc: cả hai qua `if`, cả hai ghi `176`, bán **177** vé mà số liệu ghi 176. Cùng tuần, hai khách chọn cặp ghế 10A, 10B theo thứ tự ngược nhau và một người nhận lỗi 500 `deadlock detected`.
+```text
+A: SELECT booked  -> 175        175 + 1 <= 176, OK
+B: SELECT booked  -> 175        175 + 1 <= 176, OK
+A: UPDATE booked = 176, COMMIT
+B: UPDATE booked = 176, COMMIT
+```
 
-## 2. Ý chính
+Cả hai có vé. Hệ thống ghi 176, thật ra đã bán 177, nên không báo cáo nào thấy lạ. Người thứ 177 chỉ biết khi ra tới sân bay.
 
-`@Transactional` không cứu được vì `SELECT` thường không khoá. Gộp kiểm tra vào câu ghi: một `UPDATE` có điều kiện, 0 dòng là hết chỗ, 1 dòng là đã giữ. PostgreSQL ở READ COMMITTED chờ người sửa trước rồi đánh giá lại `WHERE` trên bản mới; InnoDB luôn đọc bản mới nhất khi UPDATE.
+Code có `@Transactional` đầy đủ, nhưng ở mức mặc định, một câu `SELECT` thường không khoá gì cả. A và B không ai phải chờ ai.
 
-Mọi lượt đặt cùng chuyến, cùng hạng xếp hàng trên **một row lock** tới khi commit, nên throughput ≈ `1 / thời gian giữ lock`. Gọi dịch vụ khác, tính giá, gửi email **trước** transaction.
-
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| UPDATE có điều kiện | mặc định cho counter và ghế chọn sẵn | logic quá phức tạp cho `WHERE` |
-| `FOR UPDATE SKIP LOCKED` | tự xếp ghế, hàng đợi công việc | khách cần "đúng ghế này" |
-| Khoá trong một câu `ORDER BY` | khách chọn nhiều ghế | một dòng duy nhất |
-| Optimistic lock `version` | ít tranh chấp | counter nóng: bão retry |
-| Redis chắn trước, DB sau | flash sale chục nghìn lượt/giây | Redis làm nguồn sự thật |
-
-## 3. Trong SQL
+## Hỏi và giữ trong cùng một câu
 
 ```sql
--- Bộ đếm: kiểm tra và ghi trong một câu
 UPDATE flight_inventory SET booked = booked + :q
 WHERE  flight_id = :flightId AND fare_class = :fareClass AND booked + :q <= sell_limit
 RETURNING booked;                               -- 0 dòng: hết chỗ
+```
 
--- Khách chọn ghế: khoá mọi ghế theo cùng thứ tự, rồi UPDATE có điều kiện
+B tới sau phải chờ A commit, rồi PostgreSQL kiểm lại `WHERE` trên số mới: 176 + 1 lớn hơn 176, sửa được 0 dòng. Ứng dụng nhìn số dòng mà trả lời khách. InnoDB cũng đọc bản mới nhất khi `UPDATE`; MySQL không có `RETURNING`, bạn xem số dòng bị ảnh hưởng.
+
+Đặt thêm `CHECK (booked <= sell_limit)` trên bảng. Rồi sẽ có ngày một script sửa tay đi vòng qua service, và lúc đó chỉ còn database chặn lại.
+
+## Cả chuyến bay chờ ở một dòng
+
+Cách trên đúng, và nó bắt mọi người mua cùng chuyến, cùng hạng xếp hàng. Mỗi lượt giữ dòng đó từ lúc `UPDATE` tới lúc commit. Giữ 2 ms thì mỗi giây phục vụ được khoảng 500 lượt. Để một lời gọi HTTP 200 ms lọt vào giữa thì chỉ còn 5.
+
+Vì vậy hỏi giá, gọi dịch vụ khác thì làm trước khi mở transaction, gửi email thì để sau khi commit. Đừng đổi sang cột `version` cho bộ đếm này: hàng trăm người đọc cùng một version, một người ghi được, còn lại quay về thử lại. Khi mở bán lên tới chục nghìn lượt mỗi giây thì đặt Redis phía trước để chặn bớt, và database vẫn là nơi quyết định cuối.
+
+## Người chọn 10A trước, người chọn 10B trước
+
+Khi khách tự chọn ghế trên sơ đồ, mỗi ghế là một dòng nên ít tranh nhau hơn. Nhưng một người bấm 10A rồi 10B, người khác bấm 10B rồi 10A, code khoá theo thứ tự bấm, và một bên nhận lỗi 500 với dòng `deadlock detected`. Mỗi người giữ một ghế và chờ ghế kia.
+
+```sql
+-- khoá mọi ghế theo cùng thứ tự, rồi UPDATE có điều kiện
 SELECT seat_code FROM seat_availability
 WHERE  flight_id = :flightId AND seat_code = ANY(:seats)
 ORDER  BY seat_code FOR UPDATE;
@@ -134,32 +129,30 @@ WHERE  flight_id = :flightId AND seat_code = ANY(:seats) AND status = 'AVAILABLE
 -- số dòng khác số ghế yêu cầu: ROLLBACK, trả 409 "ghế vừa có người chọn"
 ```
 
-Lớp schema: primary key `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)`. Lớp vận hành: truy vấn đối soát định kỳ. MySQL 8.4 có `SKIP LOCKED` nhưng không có partial index, và phải tách "chọn rồi UPDATE cùng bảng" thành hai câu.
+`ORDER BY` làm ai cũng xin 10A trước, nên người sau chờ ngay từ ghế đầu. Vẫn nên thử lại một lần khi gặp mã lỗi `40P01` (MySQL là 1213), vì có thể chỗ khác trong hệ thống khoá theo thứ tự khác, và đặt `lock_timeout` vài giây để không ai chờ mãi.
 
-::::deep[SKIP LOCKED, hết hạn giữ chỗ và retry deadlock]
-- **Tự xếp ghế**: CTE `SELECT ... WHERE status = 'AVAILABLE' ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED`, rồi UPDATE các ghế đã chọn. Trả về ít hơn `n` thì rollback cả transaction: đoàn 2 người không muốn chỉ 1 người có ghế.
-- **Bẫy**: `SKIP LOCKED` bỏ qua cả ghế bị khoá bởi transaction chưa biết commit hay rollback. Trả thiếu thì chạy câu đếm không khoá (`AVAILABLE` và `HELD` chưa hết hạn) rồi mới báo hết chỗ.
-- **Hết hạn giữ chỗ**: job mỗi phút trả ghế `HELD` có `held_until < now()`, theo lô 1.000 dòng với `SKIP LOCKED` để nhiều pod chia nhau; câu giữ ghế coi ghế quá hạn là trống. Không trả ghế khi thanh toán đang dở.
-- **Retry deadlock**: vẫn giữ một lần retry cho SQLSTATE `40P01` (MySQL lỗi 1213), đặt `lock_timeout` vài giây.
-::::
+## Ghế nào cũng được
 
-## 4. Làm việc với AI
+Vé rẻ thường để hệ thống tự xếp. Lúc này chờ một ghế đang bị khoá là phí, vì còn ghế khác. Chọn ghế bằng `ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED` thì những dòng đang khoá được bỏ qua, mọi người lấy ghế song song.
 
-**Giao cho AI:** test đồng thời 32 client trên Testcontainers, truy vấn đối soát, câu đếm phân biệt hết chỗ với đang bị giữ.
+Lấy được ít hơn số cần thì rollback, vì đoàn hai người không muốn một người có ghế. Còn trả lời khách thế nào thì để bài tập 2.
 
-**Tự kiểm trong code AI viết:**
+Ghế giữ được 15 phút. Mỗi phút một job trả lại các ghế quá hạn, và câu giữ ghế cũng nên coi ghế `HELD` đã quá `held_until` là trống, để khách không bị từ chối oan trong lúc chờ job. Booking nào đang thanh toán dở thì khoan trả ghế.
 
-- [ ] Không có đọc rồi `if` rồi ghi trên counter; kiểm tra nằm trong `WHERE` và có so số dòng.
-- [ ] Transaction giữ khoá không gọi HTTP, không tính giá, không gửi email.
-- [ ] Danh sách ghế được sắp xếp và loại trùng trước khi khoá.
-- [ ] `SKIP LOCKED` trả thiếu thì đếm lại trước khi báo hết chỗ.
-- [ ] Có constraint schema làm lớp chặn cuối.
+```mermaid
+flowchart TD
+  Q{"Mô hình chỗ?"} -->|"bộ đếm"| U["UPDATE có điều kiện + đếm dòng"]
+  Q -->|"tự xếp ghế"| S["FOR UPDATE SKIP LOCKED"]
+  Q -->|"khách chọn ghế"| O["ORDER BY seat_code FOR UPDATE"]
+  U -.-> H["Dòng nóng: tối đa ≈ 1/giữ khoá"]
+  S -.->|bẫy| RC["Trả thiếu? Đếm lại không khoá"]
+```
 
-## 5. Bài tập
+## Bài tập
 
-### Bài 1: Duyệt service giữ ghế
+### Bài 1: Service giữ ghế
 
-AI viết đoạn dưới, ghi "trong `@Transactional` nên an toàn". Tìm lỗi khi 200 người cùng đặt, sửa.
+AI viết đoạn này và ghi "trong `@Transactional` nên an toàn". Có gì hỏng khi 200 người cùng đặt?
 
 ```java
 @Transactional
@@ -174,18 +167,19 @@ public void hold(long flightId, List<String> seats, long bookingId) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Check-then-act**: `find` không khoá; hai khách cùng thấy ghế trống, cùng `markHeld`. Dùng UPDATE có điều kiện `status = 'AVAILABLE'` và so số dòng.
-- **Deadlock**: khoá từng ghế theo thứ tự khách bấm; hai khách chọn 10A/10B ngược nhau là deadlock. Sắp xếp danh sách, khoá trong một câu `ORDER BY seat_code`.
-- **Giữ khoá khi gọi HTTP**: 150 ms mỗi ghế trong transaction; gọi `pricing` trước khi mở transaction.
-- **Giữ nửa vời**: ghế thứ hai đã có người thì ném exception nên rollback được, nhưng chỉ sau khi đã chờ khoá ghế đầu. Bản mục 3 kiểm cả cụm trong hai câu.
+`find` không khoá, nên hai khách cùng thấy ghế trống rồi cùng `markHeld`. Đây là lỗi nặng nhất, vì nó bán trùng mà không báo gì.
+
+`markHeld` khoá từng ghế theo thứ tự khách bấm, nên sẽ có deadlock. Và từ ghế thứ hai trở đi, lời gọi `pricing` 150 ms chạy trong lúc ghế trước đang bị khoá, người chờ ghế đó phải chờ luôn cả HTTP.
+
+Hỏi giá cho cả danh sách trước, bỏ ghế trùng trong danh sách, rồi mới mở transaction với hai câu SQL ở phần chọn ghế. Test bằng 32 luồng cùng giành một cặp ghế theo hai thứ tự ngược nhau: đúng một luồng được ghế, không luồng nào thấy deadlock.
 ::::
 
-### Bài 2: Báo "hết vé" hay "thử lại"
+### Bài 2: Hết vé, hay thử lại
 
-Tự xếp ghế bằng `SKIP LOCKED` trả 1 ghế cho đoàn 2 người. AI đề xuất trả ngay "Chuyến đã hết chỗ". Bạn sửa thế nào?
+Đoàn hai người nhờ hệ thống tự xếp, `SKIP LOCKED` chỉ trả về 1 ghế. AI đề nghị báo luôn "Chuyến đã hết chỗ". Bạn có đồng ý không?
 
 ::::deep[Lời giải Bài 2]
-Rollback, rồi đếm không khoá:
+Chưa. `SKIP LOCKED` bỏ qua cả những ghế đang nằm trong transaction chưa xong, và transaction đó có thể rollback. Rollback phần mình trước, rồi đếm bằng một câu không khoá:
 
 ```sql
 SELECT count(*) FILTER (WHERE status = 'AVAILABLE')                 AS free_now,
@@ -193,20 +187,8 @@ SELECT count(*) FILTER (WHERE status = 'AVAILABLE')                 AS free_now,
 FROM   seat_availability WHERE flight_id = :flightId AND fare_class = :fareClass;
 ```
 
-- `free_now >= 2`: ghế đang bị khoá bởi transaction chưa xong; retry sau vài trăm ms có jitter.
-- `free_now < 2` nhưng `held_temporarily` lớn: báo "đang có người giữ, thử lại sau vài phút".
-- Cả hai nhỏ: hết chỗ thật.
+`free_now` từ 2 trở lên thì ghế chỉ đang bị khoá trong chốc lát, chờ vài trăm mili giây, cộng thêm một chút ngẫu nhiên, rồi thử lại. `free_now` ít mà `held_temporarily` nhiều thì nói thật với khách là đang có người giữ, vài phút nữa quay lại. Cả hai đều ít thì mới là hết chỗ.
 ::::
-
-## Tóm tắt
-
-- Check-then-act bán trùng kể cả trong `@Transactional`; gộp kiểm tra vào câu ghi.
-- Dòng nóng: throughput ≈ 1 / thời gian giữ lock; gọi ngoài trước transaction.
-- `SKIP LOCKED` cho "ghế nào cũng được"; trả thiếu thì đếm lại không khoá.
-- Khách chọn ghế: khoá trong một câu `ORDER BY seat_code`, giữ retry deadlock.
-- Ba lớp: ứng dụng, schema, đối soát; Redis chỉ chắn tải.
-
-Đọc thêm: [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
 ## Từ vựng tiếng Anh
 

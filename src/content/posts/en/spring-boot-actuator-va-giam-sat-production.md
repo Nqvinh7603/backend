@@ -1,6 +1,6 @@
 ---
 title: "Spring Boot Actuator: health, metrics and production monitoring"
-description: "Actuator run on Spring Boot 4.0.5: which endpoints are open by default, how to expose and protect them, a custom health indicator and liveness/readiness groups for Kubernetes, Micrometer metrics (timers, percentiles, cardinality), changing log levels at runtime, and which numbers to alert on."
+description: "The database is slow for half a minute and Kubernetes restarts all 20 pods, because the liveness probe checks the database. How to split health checks properly, open only the endpoints you use, and pick the numbers to alert on."
 date: 2026-11-19
 area: spring
 level: mid
@@ -10,30 +10,13 @@ series: backend-fundamentals
 tags: [spring-boot, actuator, micrometer, health-check, prometheus]
 ---
 
-Actuator lets you look inside a running Spring Boot app without SSH: is it alive, can it take traffic, where is it slow. This post configures Actuator safely, writes your own health indicators and metrics, and wires them into Kubernetes probes. Tracing is covered in [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
-
 :::summary
-```mermaid
-flowchart LR
-  APP["Spring Boot app"] --> ACT["Actuator, internal port 8081"]
-  ACT --> LIV["liveness: restart?"]
-  ACT --> RDY["readiness: take traffic?"]
-  ACT --> M["Micrometer"]
-  M --> PR["Prometheus: p99, error rate"]
-```
-
-- **Actuator** is the operations endpoints (`health`, `metrics`, `loggers`, `env`); by default Boot **exposes only `health`** over HTTP.
-- Expose the minimum on a **separate management port**; `env`, `heapdump`, `threaddump` need authentication.
-- **Liveness**: "do we need a restart?"; **readiness**: "can it take traffic?". The DB **never** goes into liveness.
-- **Micrometer** records `Counter`, `Gauge`, `Timer`; every tag combination is one time series.
-- Alert on **p99 and error rate**, not on averages.
-
-**Read on if:** you are about to write Kubernetes probes or add metrics to a service.
+Liveness only answers "does this app need a restart", so keep the database out of it. Readiness answers "should requests come here", and that is where required dependencies belong. Open as few endpoints as you can, put them on an internal port, and alert on the error rate and p99 instead of the average.
 :::
 
 ::::sheet
 ### What Actuator is
-**Actuator** adds operational endpoints to a Spring Boot app: health, metrics, log levels, configuration. Over HTTP, Boot 4.0.5 opens **only `health`** by default.
+**Actuator** adds operational endpoints to a Spring Boot app: health, metrics, log levels, configuration. Over HTTP, Boot 4 opens **only `health`** by default.
 
 | Endpoint | Does | Sensitivity |
 | --- | --- | --- |
@@ -54,7 +37,7 @@ management.endpoint.health.show-details=\
 ```
 
 ### Liveness and readiness
-Two different questions: **liveness** asks "does it need a restart?", **readiness** asks "should it get traffic?". The DB and payment gateway only go into readiness.
+Two different questions: **liveness** asks "does it need a restart?", **readiness** asks "should it get traffic?". Required dependencies (the DB, or the payment gateway for a service that only takes payments) go into readiness.
 
 ```mermaid
 flowchart TD
@@ -92,49 +75,56 @@ Alert on symptoms users feel: **error rate** and **p99**. Averages hide the tail
 - How to protect Actuator? → Minimal exposure, separate port, `EndpointRequest` requiring a role.
 - Why not tag by `userId`? → One series per value, Prometheus memory explodes.
 ### Common mistakes
-- `exposure.include=*` in production: `heapdump` leaks passwords and tokens.
+- `exposure.include=*` in production: opens `loggers`, `env` and `threaddump` too; once someone enables `heapdump` (off by default) it leaks passwords and tokens.
 - Putting the DB in liveness: a slow DB restarts the whole cluster in a cascade.
 - Alerting on mean latency, which never fires when the tail is slow.
 ::::
 
-## 1. The problem
+The database is slow for 30 seconds. All 20 pods have a liveness probe that calls `/actuator/health`, and that includes a database check. All 20 report failure and Kubernetes restarts every one of them. As they come back, 20 apps open their connection pools at once against a database that has barely recovered. It slows down again, the probes fail again, and another round of restarts begins.
 
-The DB slows down for 30 seconds. The liveness probe of 20 pods checks the DB, all fail, and Kubernetes **restarts all 20**. On startup, 20 pods open their pools at once, load the DB further, fail again, restart again.
+The database was tired for half a minute. The rest of the outage came from the way health was checked.
 
-## 2. Key idea
+## Liveness is for what a restart can cure
 
-Actuator is the app's dashboard. It belongs in the cockpit: an internal port that only Prometheus and the kubelet can reach.
+Kubernetes asks the app two separate questions. Liveness asks whether this container needs a restart. Readiness asks whether requests should be sent to this pod. Fail the first and the container is restarted. Fail the second and the pod is only taken out of the Service; it stays alive and gets requests again once it is well.
 
-| | Liveness | Readiness |
-| --- | --- | --- |
-| Question | Does the container need a restart? | Should requests go to this pod? |
-| On failure Kubernetes | restarts the container (same pod) | removes the pod from the Service, no restart |
-| Contains | `livenessState` | `readinessState` + required dependencies (DB) |
-| Doesn't contain | DB, Redis, external APIs | optional dependencies |
+```mermaid
+flowchart LR
+  APP["Spring Boot app"] --> ACT["Actuator, internal port 8081"]
+  ACT --> LIV["liveness: restart?"]
+  ACT --> RDY["readiness: take traffic?"]
+  ACT --> M["Micrometer"]
+  M --> PR["Prometheus: p99, error rate"]
+```
 
-### 2.1 Which endpoints to open?
+Before you put anything into liveness, ask yourself whether restarting the app would fix it. For an app that is stuck, yes. For a slow database, a dead Redis or a partner that doesn't answer, no. So leave liveness with just Spring's `livenessState`. Since Boot 4 the two paths `/actuator/health/liveness` and `/actuator/health/readiness` are there out of the box; point the probes at them and not at the general `/actuator/health`.
 
-| Endpoint | Use when | Don't use when |
-| --- | --- | --- |
-| `health`, `info` | always: probes, knowing which build runs | |
-| `prometheus`, `metrics` | a system scrapes metrics | on a public port |
-| `loggers` | changing one instance's log level while debugging | without authentication |
-| `env`, `heapdump`, `threaddump` | incident debugging, behind a dedicated role | `exposure.include=*`: the heap holds passwords and tokens |
+The database goes into readiness, because without it the pod can't serve anything:
 
-### 2.2 Which metrics, which tags?
+```properties
+management.server.port=8081
+management.endpoints.web.exposure.include=health,info,prometheus
+management.endpoint.health.group.readiness.include=readinessState,db
+# -> /actuator/health/liveness 200, /actuator/health/readiness 503 when the DB is down
+```
 
-- `Counter`: a count that only grows. `Gauge`: a current value (queue length). `Timer`: count and time distribution. `DistributionSummary`: distribution of other values (payload size).
-- **Unbounded tags** (`userId`, raw URL, error message) explode the series count: 10,000 requests become **10,000** series. `channel` (3 values) × `outcome` (2) makes just **6**.
-- 2% of requests at 900 ms push **p99 to 905 ms** while the average is 38 ms. An average-based alert never fires.
-- With many pods, enable `percentiles-histogram` and let Prometheus run `histogram_quantile` over the summed buckets.
+This has a price too. One hiccup in the database and every pod is removed together, leaving the Service empty and customers with a 503. Set the readiness probe's `failureThreshold` to outlast the kind of hiccup you can live with.
 
-### 2.3 What catches people out?
+## Open only the doors you use
 
-- **Probes are green while users get errors**: with `management.server.port=8081` the probe hits the management server, which has its own threads. The main port can be saturated and readiness still returns 200. Set `management.endpoint.health.probes.add-additional-paths=true` and probe `/readyz` on the main port.
-- **`/actuator/prometheus` gets slower as the app runs**: an unbounded tag keeps adding series and each scrape renders all of them. Cap it with a `MeterFilter` (`maximumAllowableTags`).
-- Trade-off: `db` in readiness takes a pod out when it can't reach the DB, but a short DB blip then empties the whole Service. Keep the probe's `failureThreshold` above the blip you want to ride out.
+By default Boot answers only `health` over HTTP. Many guides tell you to add `exposure.include=*` for convenience, and out go `env`, `threaddump` and `loggers` as well. Anyone who can call `loggers` can change the log level of the running app. `heapdump` has been off by default since Boot 3.5, because the dump file contains every password and token currently in memory. But if someone turns it on to chase an incident while you have `*`, it is exposed at that very moment.
 
-## 3. In Java
+So list them one by one: `health` for the probes, `info` to see which version is running, `prometheus` for the metrics system. Move them all to a separate port such as 8081 that the internet can't reach. Open the other endpoints only when you really need them, behind a login, using `EndpointRequest` in a `SecurityFilterChain`. Then write a test that calls `/actuator/heapdump` on the public port and expects a 404.
+
+The separate port has one catch that often goes unnoticed. It is another server with its own threads. Port 8080 may have run out of threads, with customers waiting, while the probe on 8081 keeps returning 200. Turn on `management.endpoint.health.probes.add-additional-paths=true` and let the readiness probe call `/readyz` on port 8080 itself, so it takes the same road as your customers.
+
+## The average is 38 ms and customers say it's slow
+
+Take an endpoint where 2% of requests need 900 ms and the rest are very fast. The average comes out at 38 ms and the chart looks lovely. Its p99 is 905 ms: one call in every hundred waits about a second or longer. An alert on the average would never fire.
+
+I start with two alerts per service: more than 1% of 5xx over 5 minutes, and the p99 of the important endpoint above what you can accept for 10 minutes. With several pods, turn on `percentiles-histogram` so that Prometheus combines the pods before working out the p99, because averaging each pod's p99 gives a number that means nothing.
+
+Add business numbers yourself with Micrometer:
 
 ```java
 @Service
@@ -149,32 +139,15 @@ class OrderMetrics {
                .register(registry).increment();
     }
 }
-// application.properties
-// management.server.port=8081
-// management.endpoints.web.exposure.include=health,info,prometheus
-// management.endpoint.health.group.readiness.include=readinessState,db
-// -> /actuator/health/liveness 200, /actuator/health/readiness 503 when the DB is down
 ```
 
-Other languages: Go and Node.js use the Prometheus or OpenTelemetry client, with the same tag rules.
+Every combination of tags is a separate time series that Prometheus has to keep. Here three channels times two outcomes make six. Add a `userId` tag and 10,000 users become 10,000 series; `/actuator/prometheus` grows every day and each scrape takes longer. Anything with endless values, such as user ids, URLs with an id in them or error messages, goes in the log.
 
-## 4. Working with AI
+## Exercises
 
-**Give the AI:** Actuator config, probes, a `SecurityFilterChain` for `EndpointRequest`, a RED dashboard (Rate, Errors, Duration).
+### Exercise 1: Probes for the order service
 
-**Check in AI-written code:**
-
-- [ ] No `exposure.include=*`; a test asserts `GET /actuator/heapdump` on the public port returns 404.
-- [ ] The liveness group holds only `livenessState`.
-- [ ] No tag comes from `userId`, ids, raw URLs or `ex.getMessage()`.
-- [ ] Meters have the right type: no `gauge` for "amount per payment".
-- [ ] Alerts use 5xx rate and p99, not averages.
-
-## 5. Exercises
-
-### Exercise 1: Probes for an ordering service
-
-6 pods, depending on MySQL (required), a Redis cache (on failure, read the DB directly) and a payment gateway (needed only for `/checkout`). What goes into the liveness and readiness groups, and why?
+The order service has 6 pods. It needs MySQL for everything, uses Redis as a cache (if Redis fails it reads from MySQL), and calls the payment gateway only in `/checkout`. What goes into liveness and what into readiness?
 
 ::::deep[Solution to Exercise 1]
 ```properties
@@ -183,14 +156,16 @@ management.endpoint.health.group.readiness.include=readinessState,db
 management.health.redis.enabled=false
 ```
 
-- **Liveness** has only `livenessState`: a restart can't fix MySQL.
-- **Readiness** has `db`: without MySQL the pod can serve nothing.
-- **Redis** is out of health: it's optional, and including it reports DOWN while the app still works.
-- The **payment gateway** stays out of readiness: otherwise a gateway outage removes all 6 pods and users lose order viewing too. Use a circuit breaker for `/checkout`.
-- Add a `startupProbe` so liveness doesn't kill a slow-starting pod.
+MySQL goes into readiness, because a pod without it can't do anything. Keep it out of liveness; restarting the app doesn't cure MySQL.
+
+Redis is switched off in health: the app still works without it. Watch it with an alert of its own.
+
+The payment gateway stays out of readiness. With it in there, a gateway failure removes all 6 pods and customers can't even look at old orders. Wrap the call in `/checkout` with a circuit breaker.
+
+If the app starts slowly, add a `startupProbe` so liveness doesn't kill a pod that is still coming up.
 ::::
 
-### Exercise 2: Review a metric
+### Exercise 2: Review the payment metrics
 
 ```java
 registry.counter("payment", "user", userId, "url", request.getRequestURI(),
@@ -198,25 +173,17 @@ registry.counter("payment", "user", userId, "url", request.getRequestURI(),
 registry.gauge("payment.amount", amount);
 ```
 
-The AI says this is "enough to monitor payments". Point out the problems.
+An AI says this is "enough to monitor payments". What do you write in the review?
 
 ::::deep[Solution to Exercise 2]
-1. `user`, raw `url` and `ex.getMessage()` are unbounded tags: every user and every id is a new series.
-2. The name `payment` is vague; it doesn't say what it measures.
-3. A `gauge` holds the **current value** of an object, not "the amount of each payment"; use a `DistributionSummary`.
+`user`, `url` and `error` all have an unlimited number of values. After a few weeks Prometheus is swelling up.
 
-Fix: a `Timer` named `payment.requests` with tags `method` (charge, refund), `outcome`, and `error` = the exception class name (a finite set). `userId` and the full message go into logs with a `traceId`.
+A `gauge` records the current value of something, such as a queue's length. The amount of each payment is a distribution, so use a `DistributionSummary`.
+
+The name `payment` doesn't say what is being counted; in three months you'd have to open the code to read the dashboard.
+
+Rewrite it as a `Timer` called `payment.requests` with the tags `method` (charge, refund), `outcome`, and `error` holding the exception's class name. A timer gives you both the count and the duration. `userId` and the full error message go in the log with a `traceId`.
 ::::
-
-## Summary
-
-- Boot exposes only `health`; never `include=*` in production.
-- Actuator sits on an internal port; authenticate everything except `health` and `info`.
-- Liveness is internal state only; the DB goes into readiness.
-- Tags need a small value set; `userId` belongs in logs.
-- Alert on p99 and error rate.
-
-Read more: [Observability for LLM calls](/en/posts/observability-cho-llm-call).
 
 ## Useful phrases for interviews
 
@@ -228,7 +195,3 @@ Read more: [Observability for LLM calls](/en/posts/observability-cho-llm-call).
 - "We alert on the 99th percentile, because the mean hides the slow tail."
 - "A heap dump can contain decrypted secrets, so that endpoint is locked down."
 - "We page on error-budget burn rate, not on every spike."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

@@ -1,6 +1,6 @@
 ---
 title: "Deployment strategies: rolling, blue-green, canary, feature flags and zero downtime on Kubernetes"
-description: "Recreate, rolling, blue-green, canary, shadow and feature flags compared on rollback, cost and database compatibility; expand/contract migrations so two versions can run side by side; the Kubernetes a backend developer needs (probes, maxSurge/maxUnavailable, resources, PodDisruptionBudget), Spring Boot graceful shutdown and health groups, and what to watch during a canary."
+description: "Every deploy of 6 pods gives clients 40 to 60 errors, and one renamed column takes three old pods down with it. How to set up Kubernetes and Spring Boot so no request is dropped, change a schema over several releases, and tell when you need a canary, blue-green or a feature flag."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,20 +11,7 @@ tags: [deployment, kubernetes, canary, blue-green, expand-contract, readiness-pr
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["Canary 5% traffic"] --> C{"Versus the old version:<br/>5xx, p99, burn rate"}
-  C -->|"healthy after N minutes"| D["25%, 50%, 100%"]
-  C -->|"bad"| R["Weight back to 0"]
-```
-
-- Rolling replaces pods gradually, blue-green swaps the whole fleet, canary sends a small share of traffic first.
-- Except for recreate, there's always a time when **old and new run together**: schema and APIs must be compatible both ways.
-- Expand/contract: add the new thing, run both, remove the old thing last.
-- Readiness decides traffic, liveness decides restarts; liveness must not check the database.
-- Feature flags separate deploy from release; canaries need numeric stop criteria.
-
-**Read on if:** you lose a few requests on every deploy, or you're about to change the schema of a table under traffic.
+A rolling update is the default choice. To keep it from dropping requests, a new pod has to be ready before it gets traffic, and an old pod has to wait until traffic stops before it shuts down. Meanwhile both versions share one database, so a schema change is spread over several releases. Risky changes go to a small share of traffic first, or stay behind a feature flag.
 :::
 
 ::::sheet
@@ -90,35 +77,15 @@ flowchart TD
 - Leaving feature flags in the code forever.
 ::::
 
-## 1. The problem
+The team deploys a 6-pod service with a rolling update. Every time, clients see 40 to 60 errors with status 502, and then everything is normal again. Before anyone gets around to it, a release renames the column `phone` to `phone_number`. The migration finishes and the three old pods still waiting to be replaced start failing at once, because the column they read is gone.
 
-Every rolling deploy of 6 pods produces 40–60 502 errors: new pods get traffic before they finish starting, old pods are killed mid-request. Another time, a migration renames `phone` to `phone_number`, and the 3 remaining old pods break immediately.
+The two look unrelated, but both happen in the same window, while old and new pods are alive together. A rolling update replaces pods a few at a time, so every deploy has that window.
 
-## 2. Key idea
+## Forty 502s from two directions
 
-Strategies differ in rollback speed, extra machines, and how long both versions run together. Both versions always share **one database**, so "rollback" brings back code, not schema.
+Some of them come from new pods that receive requests while Spring is still starting. The readiness probe handles this: until a pod says it is ready, the Service sends it nothing.
 
-| Strategy | Rollback | Extra cost | Use when | Don't use when |
-| --- | --- | --- | --- | --- |
-| Recreate | redeploy the old version | 0 | the versions can't run side by side | downtime isn't acceptable |
-| **Rolling** | `kubectl rollout undo` | a few pods | the default | high-risk changes |
-| **Blue-green** | switch the router: seconds | double during the switch | you need instant rollback | resources are tight |
-| **Canary** | weight back to 0 | small | risky changes with enough traffic | 20 requests/s: 1% isn't enough to conclude |
-| **Feature flag** | turn the flag off: instant | near 0 | separating deploy from release | flags live forever and nobody cleans up |
-
-### 2.1 How do you change schema while two versions run?
-
-**Expand/contract** across releases: (1) add the new column, code writes both; (2) backfill old data; (3) code reads the new column; (4) stop writing the old column; (5) drop it only after an observation period. A migration must work with **the code version right before it**. APIs and messages too: adding a field is fine, removing or changing meaning takes a full cycle.
-
-### 2.2 What does each probe check?
-
-| Probe | On failure | Should check |
-| --- | --- | --- |
-| Startup | restart past the threshold | like liveness, with more time |
-| Readiness | removed from the Service, **no restart** | internal state, plus dependencies the pod is useless without |
-| Liveness | **container restart** | internal state only (deadlock, stuck) |
-
-## 3. In Spring Boot and Kubernetes
+The rest come from old pods. When Kubernetes stops a pod, it sends SIGTERM and removes the pod from the list of traffic targets, and the two happen in parallel. The app stops accepting connections right away, while the Ingress finds out a few seconds later. Requests that land in those seconds become 502s.
 
 ```properties
 # application.properties
@@ -145,68 +112,70 @@ spec:
             preStop: { exec: { command: ["sleep", "10"] } }   # wait for endpoints to update
 ```
 
-SIGTERM and removal from endpoints happen **in parallel**; without `preStop` the pod stops accepting connections while the Ingress still sends to it. Other languages: Go must catch SIGTERM and call `server.Shutdown(ctx)`; Node.js calls `server.close()`.
+`preStop` makes the pod sleep for 10 seconds before the app receives SIGTERM, long enough for the Ingress to stop sending. After that the app has up to 30 seconds to finish what it is doing. `terminationGracePeriodSeconds` covers both parts, so it has to be more than 40, and past it the pod is killed. `server.shutdown=graceful` has been the default since Spring Boot 3.4; it is written out for anyone on an older version. `maxUnavailable: 0` keeps the full number of pods during the change. In return the rollout is slower and the cluster needs room for one extra pod.
 
-::::deep[Canary: what to watch and when to stop]
-Compare the canary with the old version **at the same time**, on signals users can feel:
+## Keep the database out of liveness
 
-| Signal | Example stop threshold |
-| --- | --- |
-| 5xx rate | canary > old + 0.5 percentage points |
-| p99 latency | canary > 1.2 × old |
-| SLO burn rate | > 10 over 10 minutes |
+When readiness fails, the pod stops getting traffic for a while. When liveness fails, the container is restarted. Many teams point both at the same endpoint, one that checks the database. Then the database has a slow day, liveness fails in every pod, the whole fleet restarts together, and all of it opens new connections to a database that is already struggling. Liveness should only look at the state inside the app.
 
-Burn rate = error rate / (1 − SLO): a 99.9% SLO allows 0.1% errors, so a canary at 0.5% burns at 5. Compute the needed request count first: at 20 requests/s, a 1% canary gets only 120 requests in ten minutes, and one error is already 0.8%.
+The line `readinessState,db` above cuts both ways too. If one pod loses its own connection, it is taken out, which is what you want. If the database is really down, every pod is taken out. When your app can still do something useful without the database, remove `db`.
 
-Sessions in pod memory disappear on deploy; move them to Redis or JDBC rather than relying on sticky sessions.
-::::
+## Renaming a column takes five steps
 
-## 4. Working with AI
+Back to `phone`. A migration has to work with the version of the code just before it, so the rename is spread over several releases. This is called expand/contract:
 
-**Hand to AI:** writing Deployment, Service and PDB manifests; splitting a column rename into expand/contract steps; writing Prometheus queries for canary criteria.
+1. Add `phone_number`; the code writes to both columns.
+2. Copy the old data over in batches.
+3. Read from the new column, still writing both.
+4. Stop writing the old column.
+5. Watch for a while, and only then drop `phone`.
 
-**Check yourself in AI-written config:**
+If the only reason is a nicer name, I wouldn't do it. When you do have to, this way any step that goes wrong can be taken back by one. `kubectl rollout undo` only brings the code back, and a column you have `DROP`ped takes its data with it. APIs and messages between services follow the same rule: you can add a field any time, but removing one waits until everybody has stopped using it.
 
-- [ ] Liveness doesn't check the database or other services.
-- [ ] There's a `preStop` sleep and `terminationGracePeriodSeconds` exceeds the sleep plus shutdown time.
-- [ ] No migration drops or renames a column in the same release as the code that stops using it.
-- [ ] Services with 2+ pods have a PodDisruptionBudget.
+## When a rolling update isn't reassuring enough
 
-## 5. Exercises
+Most releases are fine with a rolling update. Something like a change to how prices are calculated should reach a few people first. A canary sends about 5% of traffic to the new version and compares it with the old one over the same period:
 
-### Exercise 1: Count pods in a rolling update
+```mermaid
+flowchart LR
+  A["Canary 5% traffic"] --> C{"Versus the old version:<br/>5xx, p99, burn rate"}
+  C -->|"healthy after N minutes"| D["25%, 50%, 100%"]
+  C -->|"bad"| R["Weight back to 0"]
+```
 
-A Deployment with `replicas: 10` uses the defaults `maxSurge: 25%`, `maxUnavailable: 25%`. During rollout, what's the maximum pod count and the minimum available? The service runs at 80% CPU and the AI left the defaults. Should you change them?
+Write down the numbers that stop it before you start, for example a 5xx rate 0.5 percentage points above the old version, or a p99 more than 1.2 times higher. Burn rate is the error rate divided by the errors your SLO allows: an SLO of 99.9% allows 0.1%, so a canary failing 0.5% has a burn rate of 5. Also check that you will have enough requests to conclude anything. At 20 requests a second, a 1% canary sees only 120 requests in ten minutes, and a single error is already 0.8%.
 
-::::deep[Solution 1]
-- 25% of 10 is 2.5: `maxSurge` rounds **up** to 3, `maxUnavailable` rounds **down** to 2. At most 13 pods, at least 8 available.
-- At 80% CPU, 8 pods carrying the load of 10 puts each at 100%. Switch to `maxSurge: 1, maxUnavailable: 0`: always 10 available.
-- The cost: one pod at a time, waiting for ready, so rollout takes about 10 startup cycles; if the cluster has no room for an 11th pod, the rollout stalls.
+If you need to be able to go back within seconds, blue-green fits better: build the whole new fleet next to the old one, switch the router, and switch it back if things go wrong. You pay for twice the machines during the change, and there is still only one database. A feature flag ships the code first with the feature hidden, then turns it on for one group of users after another. Set a date for removing the flag, because after a few months nobody dares to touch it.
+
+## Exercises
+
+### Exercise 1: Count the pods in a rolling update
+
+A Deployment with `replicas: 10` keeps the defaults `maxSurge: 25%`, `maxUnavailable: 25%`. During a rollout, how many pods exist at most, and how many are serving at least? If the service runs at 80% CPU, should you keep the defaults?
+
+::::deep[Solution to Exercise 1]
+25% of 10 is 2.5. `maxSurge` rounds up to 3 and `maxUnavailable` rounds down to 2. So there are at most 13 pods and at least 8 serving.
+
+At 80% CPU, 8 pods carrying the load of 10 means each one reaches 100%. Change to `maxSurge: 1, maxUnavailable: 0` so there are always 10.
+
+In return, only one pod is replaced at a time and each has to become ready, so the rollout takes about 10 startups. If the cluster has no room for an eleventh pod, it stands still.
 ::::
 
 ### Exercise 2: Split the `full_name` column
 
-`customer` has `full_name`; a new requirement needs `first_name` and `last_name`, and the service rolls out over 6 pods. The AI proposes one migration: add the columns, backfill, drop `full_name`, shipped with the new code. Review it and write a release plan, with where each step can roll back to.
+The `customer` table has `full_name`, a new requirement needs `first_name` and `last_name`, and the service runs a rolling update over 6 pods. An AI suggests a single migration shipped with the new code: add two columns, copy the data, drop `full_name`. Rewrite the plan and note, for each release, how far back you can go.
 
-::::deep[Solution 2]
-A single migration like that breaks the old pods immediately (`full_name` is gone) and can't be rolled back. Split it:
+::::deep[Solution to Exercise 2]
+As suggested, old pods fail at once because `full_name` is gone, and there is no way back. Split it:
 
-1. **R1 expand:** add both columns nullable; code writes all three, still reads `full_name`. Rolling back to R0 is safe.
-2. **R2 backfill:** a job splits names for old rows (`WHERE first_name IS NULL`) and logs uncertain splits. Safe.
-3. **R3 switch reads:** read the new columns, still write all three, behind a feature flag. Rolling back to R2 is safe.
-4. **R4 stop writing `full_name`:** from here you can only roll back to R3.
-5. **R5 contract:** after a week of observation, drop `full_name`; move reports, ETL and CDC still reading it first.
+1. R1: add two nullable columns; the code writes all three and still reads `full_name`. You can go back to R0.
+2. R2: a job splits names for old rows (`WHERE first_name IS NULL`) and logs the ones it isn't sure about. You can go back.
+3. R3: read from the two new columns, behind a feature flag, still writing all three. You can go back to R2.
+4. R4: stop writing `full_name`. From here you can only go back to R3.
+5. R5: after a week of watching, drop `full_name`. Before that, move every report, ETL job and CDC consumer that still reads it.
 ::::
 
-## Summary
-
-- Rolling by default, canary for risky changes, blue-green when you need instant rollback.
-- Both versions always run together on one database: expand/contract across releases.
-- You can roll back code, not a `DROP COLUMN`.
-- Readiness removes traffic, liveness restarts; liveness doesn't check the database.
-- Pod shutdown: removal from endpoints, `preStop`, SIGTERM, wait for in-flight requests.
-
-Further reading: [Kubernetes for backend developers](/en/posts/kubernetes-cho-backend-dev).
+If pods, Services and probes are new to you, read [Kubernetes for backend developers](https://steelreed.com/en/posts/kubernetes-cho-backend-dev/) first.
 
 ## Useful phrases for interviews
 
@@ -220,7 +189,3 @@ Further reading: [Kubernetes for backend developers](/en/posts/kubernetes-cho-ba
 - "A preStop sleep gives the ingress time to stop routing before the app closes its listener."
 - "A disruption budget protects us during node drains, not during our own rollouts."
 - "We can roll back code in a minute, but a dropped column is gone, so destructive migrations come last."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

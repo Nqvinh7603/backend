@@ -1,6 +1,6 @@
 ---
 title: "Git: commits are snapshots, the staging area and the object model"
-description: "Why a focused commit decides whether you can revert, bisect and review: Git's three areas, the object model (blobs, trees, commits), Conventional Commits, everyday undo with restore and amend, and how to review commits made by an AI agent."
+description: "A 3-line bug fix goes into a commit with 300 lines of formatting and the .env file. We go back and do it cleanly: choosing what goes into a commit, writing the message, looking inside a commit, and undoing a slip."
 date: 2026-11-17
 area: devops-tooling
 level: junior
@@ -13,21 +13,7 @@ tags: [staging-area, object-model, conventional-commits, commit-hygiene, git-ame
 > **Git** series: **1. Commits and the object model** · [2. Branching, merge, rebase and PRs](/en/posts/git-branching-merge-rebase)
 
 :::summary
-```mermaid
-flowchart TD
-  W["Working directory"] -->|"git add"| S["Staging area"]
-  S -->|"git commit"| C["Commit = snapshot"]
-  C --> T["tree, blob by hash"]
-  B["Branch = file holding a hash"] --> C
-```
-
-- Git is a distributed VCS: every clone has the full history; commit, log and diff work offline.
-- The **staging area** is a draft of the next commit: pick exactly which changes belong together, down to hunks with `git add -p`.
-- A commit is a **snapshot** of the whole tree; unchanged files reuse the old blob because the same content has the same hash.
-- A branch is just a pointer; amend and rebase create **new** commits, so only amend what you haven't pushed.
-- One idea per commit, messages as `type(scope): description`; pushed a secret, **rotate it now**, clean history later.
-
-**Read on if:** you let an AI agent commit for you, or once couldn't revert a bug because it shared a commit with 300 lines of formatting.
+Git can undo one commit at a time, so each commit should hold one idea. Choose the changes with `git add -p`, read them back with `git diff --staged`, then commit. A commit you haven't pushed can be edited freely, one you have pushed gets a new commit on top, and if you ever push a password or a key, replace the key before you clean up the history.
 :::
 
 ::::sheet
@@ -91,33 +77,15 @@ History is **immutable**: amend creates a **new** commit with a new hash. Before
 - Amending a commit already pushed to a branch others use.
 ::::
 
-## 1. The problem
+The bug in the delivery fee takes 3 lines to fix. When the files are saved, the formatter also rearranges 300 lines in 14 files. The AI agent writing the code with you types `git add .`, which picks up the `.env` file with the payment gateway key, and commits to `main` with the message "fix stuff".
 
-An AI agent fixes a fee bug in **3 lines**, but its formatter changes 300 more lines across 14 files, and `git add .` picks up `.env` too. It commits "fix stuff" to `main`. Three days later you need to revert just the fee fix and can't separate it, and the payment gateway key has leaked.
+Three days later the new fee turns out to be wrong and has to be undone quickly. Git has `git revert` for that, but it undoes a whole commit. To drop 3 lines you would have to drop the other 300 as well. And anyone who can read the repo has already seen the key.
 
-## 2. Key idea
+Let's go back to that day, right after the 3 lines were fixed.
 
-The unit for revert, bisect and review is **one commit**: mix two ideas and you can't undo one alone.
+## Choosing what goes together
 
-Git is a content-addressed key-value store. A **blob** is one file's content, a **tree** is a directory, a **commit** points to the root tree and its parent commit. The commit hash is computed from the tree, parents, author and message, so changing anything gives a new hash.
-
-| Operation | Use when | Don't use when |
-| --- | --- | --- |
-| `git add -p` (stage hunks) | one edit contains two ideas | the change is already one idea |
-| `git add .` | you just read `git status` and `.gitignore` is solid | you haven't checked `git status`, unknown files exist |
-| `git commit --amend` | fixing the last commit **not yet pushed** | it's pushed to a branch others use |
-| A separate `style` commit for the formatter | the formatter touched many lines | formatting is on the lines you changed |
-
-### 2.1 How should messages look?
-
-Follow **Conventional Commits**: `type(scope): description`. The spec defines only `feat` and `fix`; `style`, `refactor`, `perf`, `test` are common conventions (Angular, commitlint). A `!` or a `BREAKING CHANGE:` footer means a major bump.
-
-- Subject in the imperative, about 72 characters: "add", not "added".
-- The body explains **why**; the diff already shows what.
-
-## 3. In practice
-
-Read exactly what you're about to commit before committing; every other habit revolves around that.
+A commit is a saved point in the life of your code. Between editing a file and making a commit, Git has a stop in the middle called the staging area, which works as a draft of the next commit. `git add` puts changes into the draft, and `git commit` turns the draft into a saved point.
 
 ```bash
 git status                     # what's modified, staged, untracked
@@ -130,43 +98,57 @@ git commit --amend --no-edit   # fold staged changes into the last commit (not p
 git log --oneline --graph --decorate
 ```
 
-IntelliJ and VS Code can stage individual lines too.
+`git add -p` shows you each changed piece and asks whether to take it, and you answer `y` or `n`. That way the 3-line fix becomes one commit and the 300 lines of formatting become another. Three days later you only `git revert` the first one.
 
-::::deep[The object model: check it yourself]
+If you pick up just one habit, make it `git diff --staged`. It shows exactly what is about to be committed, and that is where `.env` would have turned up. It matters even more when an agent commits for you, because agents tend to take every file that changed. List `.env` in the `.gitignore` file from the start, and `git add .` will skip it too.
+
+## A message for whoever reads it later
+
+"fix stuff" helps nobody. Many teams follow Conventional Commits, `type(scope): description`, like the two commits above. The ones you will see most are `feat` for a new feature, `fix` for a bug fix, `style` when only the layout of the code changed, and `refactor` when the code was rewritten but the program behaves as before. Put a `!` before the colon when the change breaks code that others already use.
+
+Keep the first line to about 72 characters and start it with a plain verb such as "add" or "remove". If there is more to say, leave a blank line and write the reason. The diff already shows what changed, but nobody can guess why.
+
+## Inside a commit
+
+Many people think a commit stores the difference between two versions. Try it with a small repo of two files, committing twice and changing only `b.txt` the second time:
+
 ```bash
 git init -b main lab && cd lab
 echo "hello" > a.txt && echo "world" > b.txt
 git add . && git commit -qm "first"
 echo "world v2" > b.txt && git commit -qam "second"
-git cat-file -p HEAD^{tree}     # a.txt points to the same blob as in the first commit
-git ls-tree HEAD~1 a.txt        # same blob hash
-cat .git/refs/heads/main        # a branch is one line holding a hash
+git ls-tree HEAD~1               # first commit:   a.txt ce01362…  b.txt cc628cc…
+git ls-tree HEAD                 # second commit:  a.txt ce01362…  b.txt bfb3e77…
+cat .git/refs/heads/main         # a branch is one line holding a hash
 ```
 
-- Unchanged files aren't stored twice: the repo doesn't grow with the number of commits.
-- A branch holds one hash, so branches are nearly free; `HEAD` points to the current branch.
-- Content addressing isn't unique to Git: Docker image layers use `sha256:` digests too.
-::::
+The second commit still lists both files. It is a snapshot of the whole folder. `ce01362` is a code calculated from the content of the file itself, called a hash. `a.txt` didn't change, so its hash is the same and Git reuses the copy it already has, with no extra space.
 
-## 4. Working with AI
+```mermaid
+flowchart TD
+  W["Working directory"] -->|"git add"| S["Staging area"]
+  S -->|"git commit"| C["Commit = snapshot"]
+  C --> T["tree, blob by hash"]
+  B["Branch = file holding a hash"] --> C
+```
 
-Agents write code fast but commit greedily: they stage everything that changed. You decide what belongs in one commit.
+In the picture, a blob is the content of one file and a tree is the list of file names in one folder. The commit has a hash of its own, calculated from the tree, the commit before it, the author and the message. Change any of those and you get a different hash, which means a different commit. A branch is just a name pointing to a commit, so creating one costs almost nothing.
 
-**Hand to AI:** drafting messages from `git diff --staged`, proposing how to split a pile of changes into a few commits.
+## Undoing a slip
 
-**Check in AI-made commits:**
+`git commit --amend` adds more changes to the last commit. From what we just saw, it really makes a new commit that takes the old one's place. If you haven't pushed, go ahead. If you have pushed to a branch other people work on, they still have the old commit and you no longer match, so add a follow-up commit instead.
 
-- [ ] `git diff --staged --name-only` has no `.env`, build output or logs.
-- [ ] One idea per commit; formatter changes sit in their own `style` commit.
-- [ ] The type matches the diff: a "refactor" that changes behaviour is wrong.
-- [ ] The agent doesn't `--amend` or `push --force` pushed commits.
-- [ ] Every commit builds and passes tests, so `git bisect` works.
+`git restore <file>` throws away edits you haven't run `git add` on, and they are gone for good. With `--staged` it only takes the file out of the draft and leaves your edits alone.
 
-## 5. Exercises
+A key that has been pushed counts as leaked. Go to whoever issued it, revoke it and get a new one, and only then think about removing it from the history.
 
-### Exercise 1: Review a "refactor only" commit
+This is enough when you work alone. Once other people join, you need [branches, merge and rebase](https://steelreed.com/en/posts/git-branching-merge-rebase/).
 
-The agent says: "Refactored the fee code, no behaviour change." In `FeeCalculator.java`, `- if (subtotal >= 500_000)` became `+ if (subtotal > 500_000)`. Find the problems, show how to prove them, redo the commit.
+## Exercises
+
+### Exercise 1: A commit that is "only a refactor"
+
+The agent reports: "Refactored the fee code, no behaviour change." The commit hasn't been pushed. In `FeeCalculator.java`, the line `- if (subtotal >= 500_000)` became `+ if (subtotal > 500_000)`. What is wrong, how do you prove it, and how do you redo this commit?
 
 ```text
 refactor(fee): clean up FeeCalculator
@@ -178,32 +160,26 @@ refactor(fee): clean up FeeCalculator
 ```
 
 ::::deep[Solution to Exercise 1]
-1. **`.env` was committed**: if pushed, treat it as leaked and rotate the key first. Not pushed: `git restore --staged .env` and add it to `.gitignore`.
-2. **A behaviour change hidden in a "refactor"**: a cart of exactly 500,000 loses free shipping. Prove it with a boundary test at `subtotal = 500_000`; a modified old test is a sign the agent bent the test to fit the new code.
-3. **212 lines in `MemberDiscount.java`** are almost certainly formatting: split into a `style` commit.
+`.env` is in the commit. Luckily it hasn't been pushed. If it had been, you would replace the key before anything else.
 
-Redo: `git reset --soft HEAD~1` (not pushed), then `git add -p` into `style: ...`, `refactor(fee): ...` (old tests untouched), and if `>` was intended, `fix(fee): ...` with the reason.
+"Refactor" isn't true, because going from `>=` to `>` means a cart of exactly 500,000 loses free delivery. A test with `subtotal = 500_000` shows it. Six lines of the old test changed too, so read them closely: the agent may have adjusted the test to match the new code.
+
+The 212 lines in `MemberDiscount.java` are almost certainly only formatting, so they belong in a `style` commit.
+
+To redo it, `git reset HEAD~1` removes the last commit, keeps every change in your files and takes them out of staging. Add `.env` to `.gitignore`. Then use `git add -p` to split the work into `style: ...` and `refactor(fee): ...`, this time without touching the old test. If changing to `>` was intended, give it its own `fix(fee): ...` commit with the reason.
 ::::
 
-### Exercise 2: Read a leaked-key incident
+### Exercise 2: A key exposed for 38 minutes
 
-At 10:02 the agent pushed a commit with `.env` holding the payment gateway key; you notice at 10:40. A colleague says "run `git filter-repo` to remove it from history, force push, done". What do you do in the first 15 minutes, and what's the root fix?
+At 10:02 the agent pushes a commit with a `.env` that contains the payment gateway key. You notice at 10:40. A colleague says: "Run `git filter-repo` to remove it from the history, force push, done." What do you do in the first 15 minutes, and how do you keep it from happening again?
 
 ::::deep[Solution to Exercise 2]
-- **15 minutes:** rotate the key (revoke the old one, issue a new one, update the secret store), review access logs for the old key since 10:02, notify whoever owns security. Rewriting history does **not** revoke the key: every clone, fork and CI cache since 10:02 still has the commit.
-- **Afterwards:** `git filter-repo` is cleanup, not containment; ask everyone to re-clone.
-- **Root fix:** `.env` in `.gitignore`, secrets from a secret manager, secret scanning in pre-commit and CI, agents can't push to shared branches.
+Revoke the old key, get a new one and update it wherever the app reads its configuration. Then check where the old key has been used since 10:02, and tell whoever is responsible for security.
+
+Rewriting history doesn't take the key back. Anyone who cloned or forked the repo, and any CI machine that downloaded the code after 10:02, still has the old commit. You can use `git filter-repo` later to tidy up, and then everyone needs to clone again.
+
+To prevent it: put `.env` in `.gitignore`, keep keys in a secret manager, run a tool that scans for keys before each commit and on CI, and don't let agents push to shared branches.
 ::::
-
-## Summary
-
-- A commit is a snapshot; unchanged files reuse blobs by hash.
-- A branch is a file holding a hash; amend and rebase create new commits.
-- Amend only unpushed commits; once pushed, add a fixing commit.
-- One idea per commit; read `git diff --staged` before committing.
-- Pushed a secret: rotate now, clean history later.
-
-Read more: [Part 2: Branching, merge, rebase and PRs](/en/posts/git-branching-merge-rebase).
 
 ## Useful phrases for interviews
 

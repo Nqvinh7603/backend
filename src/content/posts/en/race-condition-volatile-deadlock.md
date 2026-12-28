@@ -1,6 +1,6 @@
 ---
 title: "Race conditions, volatile and deadlocks: three bugs when threads share data"
-description: "Why counters drift, stop flags do nothing and requests hang when threads share state; how to choose between atomics, locks, volatile and the database; and how to review concurrent code written by AI."
+description: "There are 100 items in stock, 114 get sold, and the log has no errors. Two threads got in each other's way in the middle of an if. When to fix it with a lock, an atomic or the database, and then a stop flag nobody sees and two threads waiting for each other forever."
 date: 2026-11-17
 area: concurrency
 level: mid
@@ -13,20 +13,7 @@ tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]
 > **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · **2. Race conditions, volatile, deadlocks** · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 :::summary
-```mermaid
-flowchart LR
-  R["Lost update"] --> R2["atomic, lock, DB"]
-  V["Stale read"] --> V2["volatile, lock"]
-  D["Deadlock"] --> D2["fixed lock order"]
-```
-
-- Threads sharing data produce three bugs: lost updates, stale reads, and waiting for each other forever.
-- `count++` is three steps (read, add, write); 4 threads × 1 million increments end at ~1.25 million.
-- To fix a race, turn "check, then act" into one step nobody can cut into.
-- `volatile` guarantees visibility, **not** atomicity.
-- A JVM lock protects nothing across instances; shared invariants belong in the database.
-
-**Read on if:** your service keeps state shared between requests, or you're about to review AI-written code with `synchronized`, `volatile` or `Atomic` in it.
+Checking and then acting are two steps, and another thread can get in between. Make them one step with a lock or an atomic, and when you run several instances, let the database hold the condition. `volatile` only helps other threads see the new value, and if you need two or more locks, take them in the same order everywhere.
 :::
 
 ::::sheet
@@ -122,105 +109,85 @@ Add mode `SENDER_FIRST`: lock the sender, `Thread.yield()`, then lock the receiv
 - Is id ordering still enough when two service instances run?
 ::::
 
-## 1. The problem
+A flash sale opens at noon with 100 items in stock. 10,000 requests arrive almost at once and 16 threads share the work. In the evening the system shows 114 items sold and a stock of -14. The log is clean and all the tests are green.
 
-A flash sale has 100 items left and 10,000 buy requests arrive at once on 16 threads. By evening the system has recorded **114 sold, stock at -14**. No exception was thrown, and every single-threaded test is still green.
+The code that takes an item reads naturally: if there is stock, subtract one; if not, return `false`. Running alone, it is always right.
 
-## 2. Key idea
+## Another thread gets in between two steps
 
-A line of code looks like one step but is really several. When another thread cuts in between, the result is wrong. Go, Node.js and databases hit exactly the same thing.
+One item is left. Thread A looks and sees it. Before A has subtracted, thread B looks and sees it too. Both subtract, and the stock is -1. A bug where the result depends on who runs first is called a race condition.
 
-### 2.1 What do the three bugs look like?
-
-| Bug | Symptom | Root cause |
-| --- | --- | --- |
-| **Race condition** | counters drift, stock oversold | a read-modify-write or check-then-act gets interleaved |
-| **Visibility** | the stop flag is off but the worker keeps running | no **happens-before** edge, so the JIT and CPU keep an old copy |
-| **Deadlock** | CPU near zero while requests hang | two threads hold locks and wait for each other's |
-
-### 2.2 Which tool do I pick?
-
-Pick the weakest tool that is enough: don't share → atomic → lock → database.
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Don't share (per-thread data, immutable objects) | always try first | |
-| `AtomicInteger` (CAS: compare-and-swap) | one variable: a counter, a flag | two variables must change together |
-| `LongAdder` | lots of threads adding (metrics) | you need "if there's stock, take one" |
-| Lock (`synchronized`, `ReentrantLock`) | several variables, check-then-act | you're calling I/O or HTTP |
-| `volatile` | a flag written by one thread | counters: it guarantees visibility, not atomicity |
-| Database (`UPDATE ... WHERE stock > 0`) | several instances | |
-
-### 2.3 How do I avoid deadlock?
-
-- **One piece of state, one lock**, on every read and write.
-- **Lock in a fixed order**, for example smaller id first. No cycle can form.
-- Or `tryLock` with a timeout: if you can't get every lock, release them all, wait a random moment and retry.
-- `jstack <pid>` prints `Found one Java-level deadlock` for you.
-
-## 3. In Java
-
-Each bug has a standard tool.
+Even a single `count++` is affected. The machine reads the value, adds one, and writes it back, which is three steps. If two threads both read 10, both write 11, and one increment is lost.
 
 ```java
 // 4 threads, 1,000,000 times each
 unsafeCount++;                // 1252965 (a different number every run)
 atomic.incrementAndGet();     // 4000000
+```
 
-// check-then-act: one lock around the whole thing
+Nearly three million increments disappeared without a single error. A single-threaded test will never show it, so code with shared variables needs a test that throws many threads at it at once.
+
+## Make the look and the subtraction one step
+
+The easiest way to understand is a lock. Whoever enters `synchronized` first does both steps, and the others wait outside:
+
+```java
 synchronized boolean buy() {
     if (left == 0) return false;
     left--;                   // 10,000 requests, 16 threads: sold=100
     return true;
 }
-
-static volatile boolean running = true;   // without volatile the worker may spin forever
-
-// two locks: always lock the smaller id first
-Account first = from.id < to.id ? from : to;
-Account second = first == from ? to : from;
-synchronized (first) { synchronized (second) { /* transfer */ } }
 ```
 
-Other languages: Go has `sync.Mutex`, `sync/atomic`, `go test -race`; C# has `lock`, `Interlocked`.
+Every place that touches `left`, even just to read it, has to use this same lock. Miss one and you might as well have no lock. And don't make HTTP calls or database queries while holding it, because the whole queue behind you waits as well.
 
-::::deep[Why the loop never stops without `volatile`]
-Without `volatile`, the JIT may hoist the read of `running` out of the loop and turn it into `while (true)`. The **Java Memory Model** only guarantees thread B sees A's write when there is a **happens-before** edge. Three edges you use all the time:
+If there is only one number, an `AtomicInteger` is shorter, since each of its operations is one complete step. Mind the word "each": `get()` followed by `decrementAndGet()` is still two steps, as Exercise 1 below will show.
 
-- `unlock` happens-before the next `lock` on the same monitor.
-- A `volatile` write happens-before every later read of that variable.
-- Everything before `t.start()` is visible inside `t`; everything `t` did is visible after `t.join()`.
+Before choosing between the two, I check whether the shared variable can go away. If every request keeps its own data, there is nothing to fight over.
 
-The relation is transitive: write `config`, then write `volatile ready = true`, and any thread that sees `ready == true` also sees the new `config`. Double-checked locking for a singleton needs `volatile` for the same reason.
-::::
+## With two pods, a lock inside the JVM stops working
 
-::::deep[Several instances: JVM locks stop helping]
-`synchronized` only locks within one process; two pods means two separate locks. A shared invariant has to live in the database:
+`synchronized` only locks within one process. Two pods have two locks, each guarding its own door, and the stock goes negative again. The number of items lives in the database anyway, so let the database hold the condition:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0;  -- 0 rows: sold out
 ```
 
-A database deadlock (two transactions locking rows in opposite order) is detected by the DB, which aborts one side. The prevention is identical: update rows in a fixed order. See [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking).
-::::
+The check and the subtraction are in one statement, and the database locks that row for you. If the statement changed 0 rows, the item is sold out. Backends almost always run several instances these days, so for stock, balances or coupon uses I go straight to this. When you need more than one `UPDATE` can express, continue with [optimistic or pessimistic locking](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
-## 4. Working with AI
+## The flag is off and the worker keeps going
 
-**Hand to AI:** writing concurrent tests (16 threads, a `CountDownLatch`), summarising a long thread dump.
+The second bug is quite different: nobody is competing, someone just doesn't see. One thread sets `running = false`, and a worker looping on `while (running)` carries on, sometimes forever.
 
-**Check in AI-written code:**
+```java
+static volatile boolean running = true;   // without volatile the worker may spin forever
+```
 
-- [ ] Each piece of shared state is guarded by exactly one lock or one atomic.
-- [ ] No `get()` followed by a separate `decrementAndGet()`: each step is atomic, the pair is not.
-- [ ] `volatile` sits only on flags, never on counters.
-- [ ] Two or more locks are always taken in a fixed order; no I/O while holding a lock.
-- [ ] With several instances the invariant lives in the database, and a concurrent test proves it.
+When the JIT compiles the loop, it sees that nothing inside changes `running`, so it is allowed to read it once and remember the answer. Java only promises that one thread sees what another wrote when there is a relationship between them called happens-before. Writing and then reading a `volatile` variable creates it. So does releasing a lock that someone else then takes, which is why data already guarded by `synchronized` doesn't need `volatile` as well.
 
-## 5. Exercises
+`volatile` doesn't join steps together. `count++` on a `volatile` variable still loses increments. I only use it for on/off flags that a single thread writes.
 
-### Exercise 1: Review the `buy()` an AI wrote
+## Locking two accounts
 
-The AI wrote this and said "thread-safe because it uses `AtomicInteger`". Find the bug, name a test that proves it, fix it.
+A money transfer has to hold the locks of both sides. An sends to Binh: lock An, then lock Binh. At the same moment Binh sends to An: lock Binh, then lock An. Each holds one lock and waits for the other, and neither lets go. That is a deadlock: requests hang while the CPU is close to 0.
+
+The cure is to lock in the same order everywhere, for example the smaller id first:
+
+```java
+Account first = from.id < to.id ? from : to;
+Account second = first == from ? to : from;
+synchronized (first) { synchronized (second) { /* transfer */ } }
+```
+
+If you can't put the locks in order, use a `ReentrantLock` with a timed `tryLock`: when the wait is too long, release everything and try again later. Databases deadlock too, when two transactions change rows in opposite orders, but they detect it themselves and cancel one side.
+
+If you suspect a deadlock, run `jstack <pid>`. The JVM looks for it on your behalf and prints `Found one Java-level deadlock`, with the name of each thread and the line of code.
+
+## Exercises
+
+### Exercise 1: It already uses AtomicInteger
+
+An AI wrote this method and says it is "thread-safe because it uses `AtomicInteger`". It still oversells. Write a test that shows it, then fix it without `synchronized`.
 
 ```java
 boolean buy() {
@@ -234,9 +201,9 @@ boolean buy() {
 ```
 
 ::::deep[Solution to Exercise 1]
-The bug: `get()` and `decrementAndGet()` are separate. Each step is atomic; the check-then-act as a whole is not. Test: 10,000 requests on 16 threads gives `sold=114 left=-14`.
+`get()` is one step, `decrementAndGet()` is another, and there is room between them for a different thread. A test with 16 threads making 10,000 calls against a stock of 100 gives `sold=114 left=-14`. This is the very code from the start of the post.
 
-Fix it with a CAS loop (or `synchronized` as in section 3):
+Fix it with `compareAndSet`: it writes the new value only if the current value is still the one you just read. If someone got in between, it returns `false` and you read again from the beginning.
 
 ```java
 boolean buy() {
@@ -249,28 +216,20 @@ boolean buy() {
 // sold=100 left=0
 ```
 
-With several instances, decrement stock with `UPDATE ... WHERE stock > 0` and check the affected row count.
+With several instances you still need `UPDATE ... WHERE stock > 0` and a look at how many rows changed.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: Checkout hangs after a deploy
 
-After a deploy, checkout times out. CPU 3%, `BLOCKED` threads go from 4 to 180 in 10 minutes. Two thread dumps 5 seconds apart are identical and both contain `Found one Java-level deadlock:`. Diagnose it, say what you do in the next 15 minutes, and fix the root cause.
+Right after a deploy, checkout times out. CPU is at 3% and the number of `BLOCKED` threads goes from 4 to 180 in 10 minutes. Two thread dumps taken 5 seconds apart are identical, and both contain the line `Found one Java-level deadlock:`. How do you know this isn't just heavy lock contention, what do you do in the first 15 minutes, and where do you look for the fix?
 
 ::::deep[Solution to Exercise 2]
-- **Deadlock**: the two dumps are identical (no progress) and the JVM has already reported it. Heavy lock contention would show different dumps, with requests still trickling through.
-- 15 minutes: save the thread dumps as evidence, roll back the deploy or restart to save traffic.
-- Root fix: read which thread holds which lock at which line. Find the place in the new diff that takes two locks in opposite order and switch to a fixed order.
+With heavy contention the two dumps would differ, because threads still get through, only slowly. Here nobody moves, and the JVM has named the problem outright.
+
+Save the two dumps first, then roll back. A deadlock doesn't clear by itself, and a restart destroys the evidence. Most of the 180 threads are just queueing behind the first two.
+
+In the dump, read the deadlock section to see which thread holds which lock, and at which line. Compare that with the diff you just deployed, find the place that takes the two locks in the opposite order from the older code, and bring both to the same order.
 ::::
-
-## Summary
-
-- `count++` is three steps, read-add-write; a thread cutting in between loses an update.
-- Fix a race by making "check, then act" one step: an atomic, a lock, or a conditional `UPDATE`.
-- `volatile` guarantees visibility, not atomicity.
-- Avoid deadlock: lock in a fixed order, or `tryLock` with a timeout.
-- A JVM lock protects nothing across several instances.
-
-Further reading: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
 
 ## Useful phrases for interviews
 

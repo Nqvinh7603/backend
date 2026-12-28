@@ -1,6 +1,6 @@
 ---
 title: "Creating objects properly: static factories, builders, singletons and why \"only one instance\" keeps breaking"
-description: "A constructor makes the caller decide parameter order, whether a new object is created and which concrete class it is. When to move those decisions into a static factory, a builder or a container; what scope a singleton really has and four ways to break one; needless objects, obsolete references, Cleaner instead of finalize; how to review AI-written builders and singletons."
+description: "Swap two arguments of the same type and the code still compiles; write a singleton by the book and still get 37 pairs of duplicate order numbers. When to use a constructor, a builder, a static factory or a Spring bean, and why to ask \"one within what\"."
 date: 2026-11-19
 area: oop-design
 level: mid
@@ -11,21 +11,7 @@ tags: [static-factory, builder-pattern, singleton, object-creation, effective-ja
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  Q["Who decides how<br/>an object is created?"] --> C["The caller: constructor"]
-  Q --> K["The class: static factory, builder"]
-  Q --> D["The container: Spring bean"]
-  Q --> DB["The database: sequence for the cluster"]
-```
-
-- A **constructor** makes the caller pass arguments by position, always creates a new object, of one concrete class.
-- A **static factory** (`of`, `from`, `valueOf`) has a name and can return a cached object or a hidden subclass.
-- A **builder** fits many optional parameters with cross-field rules: checked in one place, `build()`.
-- "Only one instance" always has a **scope**: per ClassLoader, per container, or per cluster; many pods are many JVMs.
-- Real leaks are **obsolete references**; release resources with try-with-resources, never `finalize`.
-
-**Read on if:** your service has a hand-written `getInstance()`, or you are about to review an AI-generated builder.
+A constructor is enough for a few parameters of different types. Use a builder when many parameters are optional, and a static factory when creation deserves a name or can hand back an existing object. When you hear "there must be only one", ask within what: one app, or the whole cluster.
 :::
 
 ::::sheet
@@ -94,49 +80,51 @@ Object creation is cheap; worry only on the **hot path**. Forgotten references a
 - Hand-rolling an object pool for lightweight objects.
 ::::
 
-## 1. The problem
-
-`OrderNumberGenerator` is a hand-written singleton holding an `AtomicLong` loaded from `max(order_no)` at startup. The service scales from 1 to 3 pods; on day one there are **37 pairs of orders with the same number**. Not one line changed, tests still pass.
-
-## 2. Key idea
-
-Creating an object involves a few hidden decisions. A constructor hands most of them to the caller, and nobody says what scope "only one" means. Move each decision to whoever knows best: the class knows its rules, the container knows lifecycles, the database knows "unique across the cluster".
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Constructor | a few parameters of different types; frameworks need it (JPA, Jackson) | many same-typed parameters: swapping `adults` and `children` still compiles |
-| Static factory | you need a name, caching, a hidden subclass, an `Optional` | the class is designed for inheritance |
-| Builder | about four or more parameters, many optional | a record with 2–4 clear fields |
-| Spring bean (singleton) | you have Spring and need injection and mocks | "unique" must hold across pods |
-| Single-value enum, holder idiom | outside a container: immutable lookup tables | it has dependencies you swap in tests |
-| DB sequence | unique across the cluster: order and invoice numbers | unique within one process is enough |
-
-### 2.1 Where do singletons break?
-
-- A `private` constructor + `static` field only blocks `new`. **Reflection**, **serialization**, `clone()` and multiple ClassLoaders still create a second one; an enum blocks the first three.
-- A Spring singleton bean is "one per container", not one per cluster.
-- A singleton bean is shared across threads: keep no per-request mutable state in it.
-
-### 2.2 Are extra objects a worry?
-
-Object creation in Java is cheap; worry only on hot paths: 200 million additions take 302 ms with `Long sum` and 54 ms with `long sum`. Build `Pattern` and `ObjectMapper` once and reuse them. A real leak is a hand-managed array that never nulls out slots it removed.
-
-## 3. In Java
+The pull request you are reviewing has this line:
 
 ```java
-// Static factory: named, returns an existing object
-public static Money of(BigDecimal amount, String currency) {
-    if (amount.signum() == 0 && currency.equals("VND")) return ZERO_VND;
-    return new Money(amount, currency);
-}
+new FlightSearch("HAN", "DAD", departure, returnDate, 2, 1);
+```
 
-// Builder: required in builder(), optional by name, rules in build()
+Two adults and one child, or one adult and two children? You have to open the class to find out. If the author swapped the last two numbers, the code still compiles, a test that uses 1 and 1 still passes, and only the customer notices, with the wrong fare. The compiler can check the type of each argument, and here both are `int`.
+
+## Give each parameter a name
+
+A builder shows the reader which number is which:
+
+```java
 FlightSearch s = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
         .returnOn(LocalDate.of(2026, 12, 24))
         .adults(2).children(1)
         .build();   // from == to or return before departure -> IllegalArgumentException
+```
 
-// Lazy singleton outside Spring: holder idiom, no locks
+Required values go into `builder(...)`, so you can't leave them out. Optional ones are set by name. And since every path ends in `build()`, that is the place to check rules that involve several fields, such as the return date coming after departure. Setters give you no such place, and anyone can be holding an object that is still half finished.
+
+The price is another class to maintain. I only use a builder from about four parameters up, when several can be left out. A record with three clear fields is fine with `new`. If you use Lombok's `@Builder`, remember that it only generates the naming part; the rules are still yours to write.
+
+## Give the creation itself a name
+
+A constructor always has the name of the class and always makes a new object. A `static` method can have its own name and choose what to return:
+
+```java
+public static Money of(BigDecimal amount, String currency) {
+    if (amount.signum() == 0 && currency.equals("VND")) return ZERO_VND;
+    return new Money(amount, currency);
+}
+```
+
+Zero đồng turns up everywhere, so this method hands back an existing object. That is safe because a `Money` can't change after it is created. You have used this style many times: `List.of`, `Duration.ofSeconds`, `Integer.valueOf`. It is called a static factory, and it can return a subclass as well: `List.of` gives you an internal JDK class whose name you never need to know. Its weak point is that it sits among the other static methods and is harder to find than a constructor, so stick to the familiar names: `of`, `from`, `valueOf`.
+
+Don't start reusing objects everywhere because of this. Creating an object in Java is very cheap and only matters in a hot loop: 200 million additions take 302 ms with `Long sum` and 54 ms with `long sum`. What you should build once and keep are the expensive ones, such as `Pattern` or `ObjectMapper`.
+
+## One object for the whole app
+
+If you have Spring, declare a bean and you are done. By default each container keeps one, it can be injected, and a test can replace it with a mock. A hand-written `getInstance()` in a Spring project deserves a question. Many requests use that bean at the same time, so don't keep one request's data in a field. It also lives until the app stops, and a `Map` used as a cache in there, if nothing is ever removed, grows until you run out of memory.
+
+Without Spring, for example in a library, use this:
+
+```java
 public final class Lazy {
     private Lazy() {}
     private static final class Holder { static final Lazy INSTANCE = new Lazy(); }
@@ -144,25 +132,23 @@ public final class Lazy {
 }
 ```
 
-Other languages: Go uses `NewX` functions and `sync.Once`; Kotlin and Python have named arguments, so builders are rarer; a Node.js module is a singleton per process.
+The JVM only initializes `Holder` when someone calls `get()`, and it takes care of several threads calling at once, so you don't write any locks.
 
-## 4. Working with AI
+A `private` constructor only blocks the word `new`. Reflection, serialization, `clone()`, or a class loaded by two ClassLoaders can still produce a second one. Most applications never run into this. When you do have to prevent it, write an enum with a single constant: try to create another by reflection and the JVM throws `Cannot reflectively create enum objects`. Against two ClassLoaders, even an enum doesn't help.
 
-**Give the AI:** builders with tests for every rule; finding every `getInstance()`, stateful `static` field and `finalize()` in the repo.
+## One object, three pods, 37 pairs of duplicate order numbers
 
-**Check in AI-written code:**
+`OrderNumberGenerator` is a singleton written by the book. At startup it reads `max(order_no)` from the database, and each new order increments an `AtomicLong`. With one pod that works. The day the service goes from 1 pod to 3, there are 37 pairs of orders with the same number. Not one line of code changed, and the tests still pass.
 
-- [ ] `build()` copies every collection (`List.copyOf`); reusing a builder doesn't change built objects.
-- [ ] Cross-field rules live in `build()` or a compact constructor.
-- [ ] No hand-written singletons when Spring is present.
-- [ ] Cluster-wide unique values come from the database, not an in-memory counter.
-- [ ] No new `finalize()` or `clone()`; resources close via try-with-resources.
+Each pod is its own JVM, so there are three singletons. All three read the same `max` and count on from there. A Spring bean would do exactly the same, because it is one per container.
 
-## 5. Exercises
+Anything that must be unique across the cluster belongs in the database. Switch to a sequence, call `nextval('order_no_seq')` whenever you need a number, and put a unique constraint on the order number column so that if it ever goes wrong again, the INSERT fails on the spot. Next time someone says a thing has to be a singleton, ask one more question: one per pod, or one in the whole system?
+
+## Exercises
 
 ### Exercise 1: An "immutable" builder
 
-The AI says: "`FlightSearch` is immutable and the builder can be reused for many searches".
+An AI writes a builder for `FlightSearch` and notes: "immutable, and the builder can be reused for many searches".
 
 ```java
 private FlightSearch(Builder b) {
@@ -175,10 +161,10 @@ public FlightSearch build() {
 }
 ```
 
-Find the bug, write a test proving it, fix it.
+Find the bug, write a test that proves it, and fix it.
 
 ::::deep[Solution to Exercise 1]
-The object and the builder share one `ArrayList`. Reusing the builder changes objects already built:
+The object and the builder share one `ArrayList`. Reuse the builder and the object you created earlier changes too:
 
 ```java
 var b = FlightSearch.builder("HAN", "SGN", d).airline("VN");
@@ -187,37 +173,28 @@ b.airline("VJ");
 assertEquals(List.of("VN"), first.airlines());   // red: [VN, VJ]
 ```
 
-Fix: `this.airlines = List.copyOf(b.airlines)`. Second bug: `build()` misses cross-field rules: `from == to`, return before departure, more than 2 children per adult. Check them all and report every error at once.
+Fix it with `this.airlines = List.copyOf(b.airlines)`. The second bug is that `build()` misses the rules involving several fields: `from == to`, a return before departure, more than 2 children per adult. Check them all and report every error at once.
 ::::
 
-### Exercise 2: Where order numbers come from
+### Exercise 2: Rewriting the singleton to be safer
 
-Back to section 1. The AI offers: (A) keep the singleton, rewritten with the holder idiom and an `AtomicLong`; (B) a Spring bean calling `nextval('order_no_seq')`. Pick one for 3 pods; when is A still acceptable?
+For the 37 duplicate pairs, the AI suggests keeping `OrderNumberGenerator` but rewriting it with a `Holder` as above, "to be completely thread-safe". Does that stop the duplicates? When is a counter in memory still fine? And accounting needs invoice numbers with no gaps: can you use a sequence for those?
 
 ::::deep[Solution to Exercise 2]
-Pick **B**. A fixes a bug that doesn't exist (initialization was already thread-safe) and ignores the real one: each pod is a JVM with its own `AtomicLong`, all loading the same `max` and incrementing together. A sequence is the cluster-wide source of uniqueness; a bean wraps the call so it can be mocked.
+It doesn't. The initialization was already safe, and so is `AtomicLong`. The duplicates come from three JVMs with three counters, and however you rewrite it there are still three.
 
-A is fine with a single process (batch job, CLI), or when each node has an id baked into the number (Snowflake-style). Sequences have gaps (rollbacks lose numbers): don't use them when rules demand gapless invoice numbers.
+A counter in memory works when there is only one process, such as a batch job or a command-line tool, or when each machine has its own id built into the number, [Snowflake style](https://steelreed.com/en/interview/system-design/distributed-id-generation-snowflake/).
+
+A sequence can skip numbers, because a rolled-back transaction doesn't give its number back. If invoices must have no gaps, don't use a sequence; keep the current number in a table row, lock that row and increment it in the same transaction that creates the invoice. It is slower, since every invoice has to wait in line.
 ::::
-
-## Summary
-
-- Static factories have names and can return cached objects or hidden subclasses.
-- Builders for many optional parameters; rules in `build()`, collections always copied.
-- In Spring a singleton is a bean; outside it, use the holder idiom or an enum.
-- "Unique across the cluster" belongs to the database.
-- No `finalize`, no `clone`: try-with-resources and copy constructors.
-
-Read more: [Immutable objects, equals and hashCode](/en/posts/bat-bien-equals-hashcode-va-final).
 
 ## Useful phrases for interviews
 
-- "I use a **static factory** when I want a **name**, **caching**, or to **hide the implementation class**."
-- "The builder takes the **required parameters up front** and validates **cross-field rules in build()**."
-- "A utility class gets a **private constructor that throws**; abstract would invite subclassing."
-- "Outside Spring I'd use the **holder idiom** for a lazy singleton, or an **enum** if it must survive reflection and serialization."
-- "A Spring singleton is **one per container and bean definition**, not one per JVM."
-- "Reflection, serialization, **clone** and **multiple classloaders** can all break a hand-written singleton."
-- "I don't pool cheap objects; I **pool connections and threads**."
-- "I use **try-with-resources** for cleanup and a **Cleaner** only as a safety net, never finalize."
-- "A Spring singleton is **one per container**; if a number must be unique across pods, **the database sequence owns it**."
+- "I use a static factory when I want a name, caching, or to hide the implementation class."
+- "The builder takes the required parameters up front and validates cross-field rules in build()."
+- "A utility class gets a private constructor that throws; abstract would invite subclassing."
+- "Outside Spring I'd use the holder idiom for a lazy singleton, or an enum if it must survive reflection and serialization."
+- "Reflection, serialization, clone and multiple classloaders can all break a hand-written singleton."
+- "I don't pool cheap objects; I pool connections and threads."
+- "I use try-with-resources for cleanup and a Cleaner only as a safety net, never finalize."
+- "A Spring singleton is one per container; if a number must be unique across pods, the database sequence owns it."

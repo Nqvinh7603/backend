@@ -1,6 +1,6 @@
 ---
 title: "Observability cho LLM call: trace, token, chi phí và chất lượng"
-description: "Request nào đốt 40.000 token, bản prompt nào làm câu trả lời tệ đi: đo LLM call như một dependency đắt và thất thường, theo OpenTelemetry GenAI semantic conventions, gắn feature và phiên bản prompt, không lộ nội dung người dùng."
+description: "Hoá đơn LLM từ 1.200 lên 9.800 USD trong một tháng, log chỉ có đường dẫn và 4,2 giây. Mỗi lời gọi cần ghi thêm gì, số nào để ở metric, số nào để ở trace, và vì sao câu hỏi của khách mặc định không được ghi."
 date: 2026-11-27
 area: devops-tooling
 level: senior
@@ -14,35 +14,21 @@ coverIcon: "opentelemetry"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · **7. Observability cho LLM call** · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  H["HTTP span"] --> R["retrieval span"]
-  H --> C["chat span<br/>model, token vào/ra"]
-  C --> T["execute_tool span"]
-  C --> M["metric: token, thời gian<br/>theo feature + prompt"]
-```
-
-- LLM call là dependency tính tiền theo token: cùng endpoint, request này 800 token, request kia 40.000.
-- Mỗi call cần đủ: model, token vào/ra, thời gian, `finish_reason`, feature, phiên bản prompt.
-- Metric chỉ mang nhãn có ít giá trị khác nhau (low cardinality: model, feature, prompt); id hội thoại, user để ở trace.
-- Nội dung prompt và câu trả lời mặc định **không** ghi; bật thì lọc PII và lấy mẫu.
-- Lưu token, tính tiền lúc xem dashboard từ bảng giá; giá đổi không phải sửa code.
-
-**Đọc tiếp nếu:** hoá đơn LLM tháng này tăng mà không ai chỉ ra được endpoint nào.
+Cùng một endpoint, request này tốn 800 token, request kia 40.000, nên đo thời gian thôi thì không biết tiền đi đâu. Mỗi lời gọi LLM cần ghi số token vào ra, model, tính năng nào gọi và đang chạy prompt bản mấy. Những thứ ít giá trị thì làm nhãn cho metric, mã người dùng và hội thoại để ở trace, còn nội dung thì mặc định không ghi.
 :::
 
 ::::sheet
 ### Đo gì cho mỗi LLM call
 | Trường | Ví dụ |
 | --- | --- |
-| model yêu cầu / model trả về | `gpt-4.1-mini` / `gpt-4.1-mini-2025-04-14` |
+| model yêu cầu / model trả về | `ten-model-latest` / `ten-model-2026-09-12` |
 | token vào, ra, đọc từ cache | 3.200 / 450 / 2.800 |
 | thời gian, thời gian tới token đầu | 4,2 s / 0,6 s |
 | `finish_reason` | `stop`, `length`, `tool_calls` |
 | feature, phiên bản prompt | `support-reply`, `v7` |
 
 ### OpenTelemetry GenAI
-Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`. Thuộc tính: `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Trạng thái: **Development**, tên còn đổi.
+Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`. Thuộc tính: `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`. Trạng thái: **Development**, tên còn đổi; từ 2026 tài liệu nằm ở repo riêng `semantic-conventions-genai`.
 
 ### Nội dung
 `gen_ai.input.messages`, `gen_ai.output.messages` là opt-in. Spring AI: `log-prompt`, `log-completion` mặc định `false`.
@@ -61,42 +47,38 @@ Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`. Thu�
 - Chỉ đo thời gian, không đo token.
 ::::
 
-## 1. Vấn đề
+Hoá đơn LLM tháng trước là 1.200 USD, tháng này 9.800. Mở log ra tìm, dòng nào cũng như dòng nào: `POST /support/reply 200 4.2s`. Team mất ba ngày mới lần ra thủ phạm là prompt bản `v7`. Bản này gửi kèm cả lịch sử hội thoại ở mỗi lượt, nên một phiên 30 lượt có lúc gửi 40.000 token cho một câu hỏi.
 
-Hoá đơn LLM tăng từ 1.200 USD lên 9.800 USD trong một tháng. Log chỉ có `POST /support/reply 200 4.2s`. Ba ngày sau mới tìm ra: prompt `v7` nhét cả lịch sử hội thoại vào mỗi lượt, một phiên 30 lượt gửi 40.000 token.
+Với một API thường thì dòng log kia là đủ. LLM khác ở chỗ giá của từng request chênh nhau hàng chục lần mà nhìn từ ngoài vẫn y hệt.
 
-## 2. Ý chính
+## Dòng log còn thiếu gì
 
-Chi phí và chất lượng của LLM call thay đổi theo **từng request**, không theo endpoint. Một request thành nhiều call (tìm tài liệu, vài lượt chat, gọi tool), mỗi lượt gửi lại toàn bộ ngữ cảnh. Coi nó như một API ngoài đắt và thất thường, thêm hai chiều mới: **token** và **phiên bản prompt**.
+Thiếu nhất là token vào và token ra. Kế đó là `finish_reason`, cho biết model tự dừng hay bị cắt vì chạm giới hạn. Hai thứ này provider trả sẵn trong mỗi phản hồi, chỉ cần đừng vứt đi.
 
-| Câu hỏi | Cần tín hiệu gì | Ở đâu |
-| --- | --- | --- |
-| Feature nào tốn tiền nhất? | token theo model, feature | metric |
-| Request này vì sao 40.000 token? | token từng span, số lượt chat | trace |
-| Prompt `v7` tệ hơn `v6`? | điểm chất lượng theo phiên bản | metric + đánh giá offline |
+Hai thứ nữa provider không biết, phải tự gắn: tính năng nào đang gọi, và prompt bản mấy. Có `prompt_version` thì chuyện `v7` ở trên lộ ra trong vài phút, vì biểu đồ tách hẳn thành hai đường.
 
-### 2.1 Tín hiệu nào đi đâu?
+Ở phía sau, một câu hỏi của khách thường thành nhiều lời gọi: tìm tài liệu, hỏi model, chạy tool, hỏi lại. Trace nối chúng lại để thấy lượt nào ăn token:
 
-Thứ có ít giá trị khác nhau và cần cộng gộp vào **metric**; thứ riêng từng request vào **trace**; nội dung chỉ khi thật cần.
+```mermaid
+flowchart LR
+  H["HTTP span"] --> R["retrieval span"]
+  H --> C["chat span<br/>model, token vào/ra"]
+  C --> T["execute_tool span"]
+  C --> M["metric: token, thời gian<br/>theo feature + prompt"]
+```
 
-| Tín hiệu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Metric nhãn `model`, `feature`, `prompt_version`, `token_type` | dashboard chi phí, cảnh báo | nhãn là `user_id`, `conversation_id`: bùng số chuỗi thời gian |
-| Span theo **OpenTelemetry GenAI conventions** (`gen_ai.*`) | tìm vì sao một request chậm hay đắt | cần tổng chi phí tháng |
-| Ghi nội dung prompt/câu trả lời | đánh giá chất lượng trên mẫu đã lọc PII | mặc định ở production |
+OpenTelemetry có bộ tên chung cho việc này, bắt đầu bằng `gen_ai.`. Bộ tên chưa ổn định và đã đổi vài lần, nên trước khi vẽ dashboard hãy mở `/actuator/prometheus` xem tên thật mà bản thư viện của bạn đang phát ra.
 
-Tính tiền: lưu **số token**, nhân bảng giá trên dashboard. Giá đổi vài lần một năm; tiền tính sẵn trong code sẽ sai lặng lẽ.
+## Nhãn nào được phép gắn vào metric
 
-## 3. Trong Java
-
-Spring AI tự phát observation qua Micrometer (thời gian, token, tool, vector store). Bạn chỉ thêm hai nhãn nghiệp vụ:
+Spring AI đã tự đo thời gian và token. Bạn thêm một advisor nhỏ cho hai nhãn nghiệp vụ:
 
 ```java
 class LlmUsageAdvisor implements CallAdvisor {
     private final MeterRegistry meters;
     LlmUsageAdvisor(MeterRegistry meters) { this.meters = meters; }
     public String getName() { return "llm-usage"; }
-    public int getOrder() { return 0; }          // bọc ngoài: usage cộng dồn cả vòng tool
+    public int getOrder() { return 0; }          // nằm trong vòng tool: chạy ở mỗi lượt gọi model
     public ChatClientResponse adviseCall(ChatClientRequest req, CallAdvisorChain chain) {
         ChatClientResponse res = chain.nextCall(req);
         Usage u = res.chatResponse().getMetadata().getUsage();
@@ -106,38 +88,35 @@ class LlmUsageAdvisor implements CallAdvisor {
             "model", res.chatResponse().getMetadata().getModel());
         meters.counter("llm.tokens", tags.and("type", "input")).increment(u.getPromptTokens());
         meters.counter("llm.tokens", tags.and("type", "output")).increment(u.getCompletionTokens());
+        Long cached = u.getCacheReadInputTokens();   // đã nằm trong input, giá rẻ hơn nên đếm riêng
+        if (cached != null) meters.counter("llm.tokens", tags.and("type", "cache_read")).increment(cached);
         return res;
     }
 }
 // Gọi: .advisors(a -> a.param("feature", "support-reply").param("prompt_version", "v7"))
 ```
 
-Ngôn ngữ khác: Python và Node có thư viện instrumentation OpenTelemetry cho SDK của OpenAI, Anthropic; Go tự ghi `gen_ai.*` lên span.
+Để ý các nhãn ở đây đều có ít giá trị: chục tính năng, vài bản prompt, vài model. Mỗi tổ hợp nhãn là một chuỗi số liệu Prometheus phải giữ trong bộ nhớ. Đưa `user_id` vào là có thêm năm mươi nghìn chuỗi, nhân với các nhãn còn lại. Mã người dùng và mã hội thoại thuộc về trace, nơi mỗi request vốn đã là một bản ghi riêng.
 
-::::deep[Conventions, nội dung và dashboard nên có]
-- **GenAI conventions** vẫn ở trạng thái Development; tên đã đổi vài lần (`gen_ai.system` thành `gen_ai.provider.name`). Kiểm tên thật ở `/actuator/prometheus` trước khi vẽ dashboard.
-- **Model trả về** (`gen_ai.response.model`) có thể khác model yêu cầu: alias `-latest` trỏ sang bản mới. Nhóm chất lượng theo model trả về.
-- **Nội dung**: Spring AI mặc định tắt `log-prompt`, `log-completion`, `include-content` của tool. Khi cần: kho riêng (bảng `llm_sample`), lọc PII, lấy mẫu 1–5%, hạn lưu 14–30 ngày, lưu `response.id` và `prompt_version` để nối với trace.
-- **Dashboard**: token vào/ra theo feature × model quy ra tiền; p95 token vào mỗi request (ngữ cảnh phình); tỉ lệ `finish_reason = length` (bị cắt vì `max_tokens`); số lượt chat mỗi request (agent lặp tool); lỗi 429/5xx theo provider; điểm chất lượng theo `prompt_version`.
-- **Cảnh báo theo ngân sách ngày** ("feature X vượt 150% trung bình 7 ngày") bắt lỗi nhanh hơn hoá đơn cuối tháng.
-::::
+Vậy câu hỏi "tính năng nào tốn nhất" thì nhìn metric, câu "vì sao request này 40.000 token" thì mở trace.
 
-## 4. Làm việc với AI
+## Bảng giá để ở dashboard
 
-**Giao cho AI:** viết advisor đo token, PromQL và dashboard, bộ lọc PII cho mẫu nội dung.
+Nhân sẵn với giá rồi ghi luôn số USD nghe tiện, cho tới lúc provider đổi giá. Code vẫn chạy, biểu đồ vẫn đẹp, chỉ có số là sai. Ghi token thôi, để bảng giá ở dashboard rồi nhân lúc xem.
 
-**Tự kiểm:**
+Có số rồi thì đặt cảnh báo theo ngày: tính năng nào dùng quá 150% mức trung bình 7 ngày thì báo. Với vụ `v7`, cảnh báo này kêu ngay ngày đầu. Hai cảnh báo nữa cũng đáng đặt là tỉ lệ bị cắt (`finish_reason = length`) và số lượt gọi model trong một request, vì agent lặp tool sẽ hiện ra ở đó.
 
-- [ ] Không có `user_id`, `conversation_id`, câu hỏi hay URL đầy đủ trong nhãn metric.
-- [ ] Nội dung prompt và câu trả lời tắt mặc định; chỗ bật có lọc PII, lấy mẫu, hạn lưu.
-- [ ] Mỗi call có `feature` và `prompt_version`; usage cộng đủ mọi lượt tool.
-- [ ] Chi phí tính từ token và bảng giá, không hard-code trong service.
+## Câu hỏi của khách thì để yên
 
-## 5. Bài tập
+Lúc điều tra, ai cũng muốn đọc prompt thật. Nhưng trong đó có tên, số điện thoại, có khi cả bệnh án, và log thì nhiều người xem được. Spring AI tắt sẵn việc ghi nội dung (`log-prompt` và `log-completion` là `false`), cứ để vậy trên production.
 
-### Bài 1: Duyệt advisor "đo chi phí từng người dùng"
+Khi cần mẫu để chấm chất lượng, lấy khoảng 1 tới 5% cuộc gọi, che thông tin cá nhân, cất ở một bảng riêng có hạn xoá 14 tới 30 ngày, kèm `response.id` để nối về trace. Bất tiện hơn bật một cái cờ, nhưng bạn trả lời được khi khách hỏi dữ liệu của họ đang nằm đâu.
 
-Sau một tuần, Prometheus dùng 14 GB RAM. Tìm lỗi và sửa.
+## Bài tập
+
+### Bài 1: Đo chi phí từng người dùng
+
+AI viết đoạn này để "đo chi phí từng người dùng". Một tuần sau Prometheus ăn 14 GB RAM. Tìm lỗi và sửa.
 
 ```java
 meters.counter("llm.tokens",
@@ -147,31 +126,26 @@ meters.counter("llm.tokens",
 ```
 
 ::::deep[Lời giải Bài 1]
-- `user` và `question` là nhãn không giới hạn số giá trị: 50.000 người dùng × hàng triệu câu hỏi là hàng triệu chuỗi thời gian.
-- Câu hỏi của khách nằm trong hệ metric, nơi không lọc PII, không hạn lưu.
-- `getTotalTokens()` sai khi tính tiền vì giá vào và ra khác nhau. `get("userId").toString()` ném NPE khi thiếu.
-- Sửa: nhãn chỉ `feature`, `prompt_version`, `model`, `type`. Chi phí theo người dùng cộng dồn vào bảng `llm_usage(user_id, day, input_tokens, output_tokens)`, hoặc lấy từ trace.
+`user` và `question` có vô số giá trị. 50.000 người dùng, mỗi người gõ mỗi câu một khác, thành hàng triệu chuỗi số liệu.
+
+Câu hỏi của khách còn nằm luôn trong hệ metric, nơi không ai che thông tin cá nhân và cũng không có hạn xoá.
+
+Hai lỗi nhỏ hơn: `getTotalTokens()` gộp token vào với token ra nên không tính ra tiền được, vì giá hai loại khác nhau. `get("userId").toString()` ném `NullPointerException` khi thiếu.
+
+Sửa: nhãn chỉ còn `feature`, `prompt_version`, `model`, `type`. Chi phí theo người dùng thì cộng dồn vào một bảng `llm_usage(user_id, day, input_tokens, output_tokens)`, hoặc lấy từ trace.
 ::::
 
-### Bài 2: Đọc dashboard sau deploy
+### Bài 2: Biểu đồ sau buổi deploy
 
-Chiều thứ Năm: token ra p95 từ 420 lên 1.024, tỉ lệ `finish_reason = length` từ 0,5% lên 38%, thời gian p95 từ 4 s lên 11 s. `prompt_version` đổi từ `v12` sang `v13`. Chẩn đoán, việc trong 15 phút, sửa gốc.
+Chiều thứ Năm, `prompt_version` chuyển từ `v12` sang `v13`. Token ra p95 từ 420 lên 1.024, tỉ lệ `finish_reason = length` từ 0,5% lên 38%, thời gian p95 từ 4 giây lên 11 giây. Đọc các con số này ra chuyện gì, và bạn làm gì?
 
 ::::deep[Lời giải Bài 2]
-- Token ra chạm đúng 1.024 và 38% câu bị cắt: bị chặn bởi `max_tokens = 1024`. Prompt `v13` khiến model viết dài hơn nhiều (có thể bỏ câu "trả lời tối đa 5 câu"). Thời gian sinh tỉ lệ với token ra.
-- **15 phút:** chuyển cờ `prompt_version` về `v12` (prompt bật tắt bằng cấu hình, không cần deploy).
-- **Sửa gốc:** diff hai bản prompt, chạy lại bộ test vàng có kiểm độ dài và tỉ lệ `length`; cảnh báo khi tỉ lệ `length` vượt 5%.
+Con số 1.024 tròn quá, đó là `max_tokens`. Prompt `v13` làm model viết dài hơn hẳn, có thể vì ai đó xoá mất câu "trả lời tối đa 5 câu". 38% câu trả lời bị cắt ngang, và viết nhiều hơn thì lâu hơn.
+
+Trong 15 phút đầu, chuyển cờ `prompt_version` về `v12`. Đây là lý do nên để prompt bật tắt được bằng cấu hình, khỏi chờ deploy.
+
+Sửa gốc: so hai bản prompt, chạy lại tập câu hỏi vàng có kiểm cả độ dài, và đặt cảnh báo khi tỉ lệ `length` vượt 5%.
 ::::
-
-## Tóm tắt
-
-- Đo từng LLM call: model, token vào/ra, thời gian, `finish_reason`, feature, prompt.
-- Metric chỉ mang nhãn có ít giá trị khác nhau; id người dùng, hội thoại để ở trace.
-- Nội dung tắt mặc định; bật thì kho riêng, lọc PII, lấy mẫu.
-- Lưu token, tính tiền từ bảng giá trên dashboard.
-- Cảnh báo theo ngân sách ngày, không chờ hoá đơn.
-
-Đọc thêm: [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
 ## Từ vựng tiếng Anh
 

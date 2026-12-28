@@ -1,6 +1,6 @@
 ---
 title: "CompletableFuture and asynchronous programming in Java"
-description: "Calling three services in parallel the right way: choosing the executor (the common ForkJoinPool trap), thenApply/thenCompose/thenCombine/allOf/anyOf, unwrapping CompletionException, timeouts and the limits of cancel, carrying MDC/SecurityContext, Spring @Async proxy traps, when virtual threads are simpler, structured concurrency from preview to final in JDK 28; how to review async code written by AI."
+description: "Three calls in a row take over a second, running them in parallel cuts that in half, and then traffic rises and the whole JVM jams. Which pool to run on, why a thread stays busy after a timeout, and when virtual threads are simpler than CompletableFuture."
 date: 2026-11-18
 area: concurrency
 level: senior
@@ -13,23 +13,7 @@ tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurre
 > **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · **4. CompletableFuture**
 
 :::summary
-```mermaid
-flowchart LR
-  R["Request"] --> E["Dedicated executor or virtual threads"]
-  E --> A["supplyAsync A"]
-  E --> B["supplyAsync B"]
-  A --> J["allOf"]
-  B --> J
-  J --> T["orTimeout + fallback"]
-```
-
-- Calling three services in parallel waits for the slowest branch: 506 ms instead of 1,013 ms sequentially.
-- Always pass an executor: `supplyAsync(...)` without one runs I/O on the common `ForkJoinPool`, 620 ms instead of 103 ms.
-- Errors arrive wrapped in `CompletionException`; `orTimeout` and `cancel(true)` don't stop the underlying work.
-- MDC and `SecurityContext` don't follow you to an executor; `@Async` called within the same class runs synchronously.
-- Java 21+: virtual threads with blocking code are simpler and about as fast.
-
-**Read on if:** your API calls several services and merges the results, or you're about to review AI code with `supplyAsync`, `allOf` or `@Async`.
+Parallel calls only wait for the slowest branch, but every branch still occupies a thread. Always pass your own executor to `supplyAsync`, and set the timeout in the HTTP client itself, because `orTimeout` only releases whoever is waiting. For new code on Java 21 or later, plain sequential code on virtual threads is usually easier to read.
 :::
 
 ::::sheet
@@ -98,27 +82,20 @@ MDC and `SecurityContext` live in a `ThreadLocal` and don't follow to other thre
 - One `...Async` step without an executor loses the MDC trace id.
 ::::
 
-## 1. The problem
+A dashboard page needs three things: the customer's profile takes 300 ms, the orders 500 ms, the reward points 200 ms. Called one after another, the customer waits 1,013 ms. None of the calls needs another's result, so someone switches to `CompletableFuture.supplyAsync` to run them together. Now it is 506 ms, exactly the slowest branch. Lovely.
 
-A dashboard API calls profile (300 ms), orders (500 ms) and points (200 ms) one after another: the user waits 1,013 ms. Switching to `supplyAsync` without an executor gets 506 ms on a laptop, but under load the whole JVM chokes on the common pool. Adding `orTimeout` makes the log say "timeout" while the thread still hangs on the socket.
+Two weeks later, at a busy hour, the page freezes. Other parts of the app that have nothing to do with the dashboard slow down with it.
 
-## 2. Key idea
+## Whose threads your branches run on
 
-Parallel calls turn "total time" into "**the slowest branch**", but every branch still holds a thread and a connection. A future is just a claim ticket: tearing it up doesn't make the worker stop. Work only stops when the I/O has a timeout or the task checks a cancellation flag.
+If `supplyAsync(() -> ...)` isn't told where to run, Java uses `ForkJoinPool.commonPool()`. That pool has as many threads as there are cores, minus one, and the whole JVM shares it. It was made for short computations. Use it to wait on the network, and a few dozen requests take every thread while everyone else queues.
 
-Before fanning out, answer four questions: are the branches independent, which threads do they run on, where does the timeout live, which branches may be missing (**degrade**). Branch timeout < API timeout < caller timeout.
+Try 50 calls that each wait 100 ms: on a common pool with 9 threads they take 620 ms, on a separate pool of 16 threads 411 ms, and with one virtual thread per call 103 ms. So always pass an executor as the second argument. Search your code for `Async(`; any place without one needs fixing.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Sequential calls | a later branch needs an earlier result, or it's already fast enough | branches are independent and latency is a measured problem |
-| CF with a dedicated executor | the API is already async (`HttpClient.sendAsync`), per-step timeouts | new Java 21+ code that just needs "call three places and merge" |
-| Virtual threads + blocking code | new business code on Java 21+ | heavy computation; downstreams without concurrency limits |
-| Structured concurrency | one branch failing must really cancel the rest | your JDK lacks the final version and you won't accept preview |
-
-## 3. In Java
+Here is the dashboard again, this time also deciding what may be missing. Without a profile there is nothing to show. Without reward points the page still works, with a note that something is absent.
 
 ```java
-// io: a dedicated executor (bounded pool or virtual threads), not the common pool
+// io: your own executor (a bounded pool or virtual threads)
 List<String> degraded = Collections.synchronizedList(new ArrayList<>());
 var p = CompletableFuture.supplyAsync(() -> profileClient.get(id), io);   // required
 var o = CompletableFuture.supplyAsync(() -> orderClient.of(id), io)       // client has a read timeout
@@ -128,37 +105,42 @@ var pt = CompletableFuture.supplyAsync(() -> pointsClient.of(id), io)
 return CompletableFuture.allOf(p, o, pt)
         .orTimeout(1, TimeUnit.SECONDS)        // frees the waiter, doesn't stop the tasks
         .thenApply(v -> new Dashboard(p.join(), o.join(), pt.join(), List.copyOf(degraded)))
-        .join();                               // errors are wrapped: unwrap(ex) before checking type
+        .join();
 ```
 
-Other languages: Go uses `errgroup.WithContext`, where one failing goroutine cancels `ctx` for the others; Node.js `Promise.all` fails fast but doesn't cancel the other promises, so pass an `AbortController`.
+`exceptionally` sits right after the branch that may be missing. Put it at the end of the whole chain and return `null`, and every error disappears, including your own bugs.
 
-::::deep[Composing steps, exceptions, context and `@Async`]
-- `thenApply`: transform the result. `thenCompose`: the next step returns another CF (avoids `CF<CF<T>>`). `thenCombine`: merge two independent CFs. `anyOf`: take whichever finishes first.
-- Errors in a chain reach you as `CompletionException` (or `ExecutionException` with `get()`); take `getCause()` before checking `instanceof`.
-- `exceptionally(ex -> null)` at the end swallows every error; put the fallback right after the optional branch.
-- MDC and `SecurityContext` are bound to threads: use a `TaskDecorator` or Context Propagation to carry them to the executor.
-- `@Async` works through a proxy: calling `this.method()` in the same class runs synchronously. Return `CompletableFuture<T>` rather than `void` so errors don't vanish.
-- Callbacks without the `Async` suffix may run on whatever thread completed the previous CF, including an I/O thread.
-::::
+When an error does make it out, it is wrapped in a `CompletionException`. To find out whether it was a timeout or a 404, call `getCause()` before you check the type.
 
-## 4. Working with AI
+If a step needs the previous step's result, connect them with `thenApply`, and if that next step returns a `CompletableFuture` itself, use `thenCompose` so you don't end up with one nested in another.
 
-**Hand to AI:** a fan-out skeleton with tests simulating per-branch latency, an `unwrap` helper with tests, converting a CF chain to virtual threads and comparing measurements.
+## Timed out, and the thread is still busy
 
-**Check yourself in AI-written code:**
+The line `orTimeout(1, TimeUnit.SECONDS)` reads as if everything stops after one second. All it does is tell whoever is waiting to stop waiting. The HTTP call underneath is still there, still holding its thread, until the other server answers. If the order service hangs for 30 seconds, your thread is held for 30 seconds, long after the log said timeout.
 
-- [ ] Every `supplyAsync`, `runAsync`, `...Async` has an executor; grepping `Async(` finds none without it.
-- [ ] HTTP/JDBC clients have connect and read timeouts; `orTimeout` isn't the only protection.
-- [ ] No `exceptionally(ex -> null)` at the end of a chain; errors are unwrapped before type checks.
-- [ ] Executors have thread names, bounded queues and a busy-thread metric.
-- [ ] Logs in async tasks keep the trace id; `@Async` isn't called through `this`.
+`cancel(true)` is the same. On an ordinary `Future` it interrupts the running thread. On a `CompletableFuture` it doesn't; it only marks the future as cancelled.
 
-## 5. Exercises
+The real timeout belongs in the HTTP client or the JDBC driver. Make that one the shortest, the timeout of the whole API a little longer, and keep both below what your own caller is willing to wait.
 
-### Exercise 1: Review a dashboard "with timeouts and degrade"
+## The trace id vanishes from the log
 
-Requirements: `profile` is required; `orders` and `points` are optional, at most 800 ms each, and on failure or timeout return empty and record their name in `degraded`. Simulation: `orders` hangs 2 s, `points` throws 503. The AI says "the 800 ms timeout protects the pool". Find two bugs, name a test, fix it.
+When work moves to another thread, whatever was attached to the old thread stays behind. The trace id in the MDC and the logged-in user in the `SecurityContext` are both of that kind. The logs of the three branches will have no trace id, just when you need to follow one request. With a Spring executor, attach a `TaskDecorator` that copies them across.
+
+Spring's `@Async` has two spots that are easy to forget as well. Call an `@Async` method from inside the same class and it runs sequentially like any other method, because the call doesn't go through the proxy. And if a method returning `void` fails, the caller never hears about it, so return a `CompletableFuture<T>`.
+
+## Since Java 21, I write it sequentially
+
+Chains of `thenCompose` and `exceptionally` were invented so that you don't hold a thread just to wait, because threads were expensive. Virtual threads are cheap, so that reason is much weaker now. Submit three tasks to `Executors.newVirtualThreadPerTaskExecutor()` and call `get()` on each: it measured 508 ms, level with the 506 of `CompletableFuture`. The code reads from top to bottom, and the stack trace points at the right place.
+
+Virtual threads don't limit anything by themselves. A thousand requests coming in means thousands of calls hitting the other service, so add a `Semaphore`. I keep `CompletableFuture` for libraries that already return one, such as `HttpClient.sendAsync`.
+
+One thing worth waiting for is structured concurrency: when one branch fails, the others really are stopped. It is still a preview in JDK 27, and the final version is in JDK 28, expected in March 2027.
+
+## Exercises
+
+### Exercise 1: The 800 ms timeout protects the pool
+
+Requirements: `profile` is mandatory. `orders` and `points` may be missing, each gets at most 800 ms, and on an error or a timeout it returns empty and records its name in `degraded`. An AI gives you the code below and says "the 800 ms timeout protects the pool". Let `orders` hang for 2 seconds and `points` throw a 503. What is wrong with that statement, what is missing from the requirements, and which test shows it?
 
 ```java
 var p  = CompletableFuture.supplyAsync(Exercise::profile);
@@ -171,32 +153,26 @@ return CompletableFuture.allOf(p, o, pt)
 ```
 
 ::::deep[Solution 1]
-- **No executor**: all three branches run on the common pool; `orders` hanging 2 s holds a common-pool thread, and under load the whole JVM chokes.
-- **`orTimeout` only frees the waiter**: the `orders` thread still hangs for 2 s, so "protects the pool" is false. The 800 ms timeout belongs in the HTTP client's read timeout.
-- Also: `degraded` is always empty, and `profile` has no timeout.
-- Test: simulate `orders` hanging, fire 20 concurrent requests, measure busy executor threads after 1 s; assert `degraded` contains `orders`.
-- Fix as in section 3: a dedicated executor, a client with an 800 ms read timeout, fallbacks that record `degraded`, `orTimeout` on `profile`.
+After 800 ms whoever was waiting can move on, but the thread running `orders` is stuck until second 2. The pool isn't protected at all. Worse, it is the common pool, because none of the three branches passes an executor.
+
+As for the requirements, `degraded` is always empty, so the customer doesn't know the page is incomplete. `points` and `profile` have no time limit of any kind.
+
+Test: make `orders` hang, send 20 requests at once, and after 1 second count the busy threads in the executor. Add a check that `degraded` contains `orders` and `points`.
+
+Fix: use your own executor, set an 800 ms read timeout in the HTTP client, record the branch name in `degraded` inside `exceptionally` as in the example, and put an `orTimeout` on the whole group.
 ::::
 
-### Exercise 2: Choose how to "fail fast on one branch"
+### Exercise 2: One branch fails, stop the group
 
-`allOf` waits for every branch even after one has failed. You need `allOrFail`: if one branch fails, report **immediately** and cancel the rest. The AI offers: (A) hand-written with `whenComplete` + `cancel(true)`; (B) `StructuredTaskScope`. The service runs JDK 21. Which one, and what would flip the choice?
+`allOf` waits for every branch, even if one failed right at the start. You want to report the error immediately and stop working on the rest. An AI offers two ways: write it yourself with `whenComplete` and `cancel(true)`, or use `StructuredTaskScope`. The service runs JDK 21. Which do you choose, and when would you change your mind?
 
 ::::deep[Solution 2]
-- JDK 21 without preview: pick **A**, knowing that `cancel(true)` on a CF doesn't interrupt the task, so slow tasks run to completion. To really free threads, tasks need timeouts at the I/O layer.
-- B really cancels through interrupts, but on JDK 21 it's a preview and the API changed between releases. Pick B once you're on a JDK where structured concurrency is final.
-- If you already use virtual threads and blocking code, B is much simpler: no `unwrap`, no hand-wired `whenComplete`.
+On JDK 21 I would write it myself. `StructuredTaskScope` is still a preview there, and its API changed in later releases, so anything written now has to be rewritten.
+
+Know its limit beforehand: it can report the error immediately, but `cancel(true)` can't stop work that is already running. The other branches carry on until the HTTP client times out, so the client's timeout is what decides when the threads come back.
+
+I would change my mind once on a JDK where structured concurrency is final. Then a failing branch interrupts the others and they really stop, and the code is shorter because there is no `whenComplete` to wire up.
 ::::
-
-## Summary
-
-- Parallel: time ≈ the slowest branch, if the branches are truly independent.
-- Always pass an executor; never run I/O on the common pool.
-- `orTimeout` and `cancel` don't stop the underlying work: real timeouts live in the client.
-- Fallbacks right after optional branches; unwrap `CompletionException`.
-- Java 21+: virtual threads with blocking code are often simpler than CF chains.
-
-Further reading: [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread).
 
 ## Useful phrases for interviews
 

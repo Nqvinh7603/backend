@@ -1,6 +1,6 @@
 ---
 title: "Harmful transactions: too large, long-running, stalled, abandoned"
-description: "The four kinds of transaction that slow down or freeze a production database: symptoms, queries to find them on MySQL 8.4 and PostgreSQL 16, fixes in the code, the pool and the database, plus the details people get wrong about SET TRANSACTION and autocommit."
+description: "A payment gateway hangs for 30 seconds and 20 requests are enough to drain the pool, while the database does almost nothing. How to find and fix transactions that stay open too long, from HTTP calls inside them to leaked connections and whole-table UPDATEs."
 date: 2026-11-18
 area: database
 level: senior
@@ -12,24 +12,8 @@ tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-upd
 
 > **Transactions and locking in depth** series: [1. Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log) · **2. Harmful transactions** · [3. Locks in InnoDB](/en/posts/innodb-lock-va-data-locks) · [4. Optimistic, pessimistic and the booking lab](/en/posts/optimistic-va-pessimistic-locking)
 
-[Part 1](/en/posts/transaction-ben-trong-mvcc-undo-log) showed that a long-open transaction holds locks and a snapshot: InnoDB can't purge the undo log (history list length grows) and PostgreSQL can't vacuum dead tuples. This part is the practical side: **recognizing, finding and fixing** those transactions, and where to put timeouts.
-
 :::summary
-```mermaid
-flowchart LR
-  A["Harmful transaction"] --> B["Too large: batch it"]
-  A --> C["Long-running: index, timeout"]
-  A --> D["Stalled: move HTTP out"]
-  A --> E["Abandoned: fix the leak"]
-```
-
-- Four kinds: **too large**, **long-running**, **stalled**, **abandoned** (the client is gone, the transaction stays open).
-- Too large: **batch** by primary key, each batch short and safe to rerun.
-- No HTTP calls inside `@Transactional`: locks and the connection are held for the whole call.
-- Finding them: MySQL `innodb_trx` + processlist `Sleep`; PostgreSQL `state = 'idle in transaction'`.
-- A **connection leak** keeps a transaction open up to 8 hours (MySQL's `wait_timeout`), invisible to the pool.
-
-**Read on if:** your connection pool is exhausted while the DB is nearly idle, or you're about to run a whole-table `UPDATE`.
+As long as a transaction is open, it holds its locks and a connection, even when it isn't running anything. Move HTTP calls outside, split large UPDATEs into batches, and hunt down connections that were borrowed and never returned. Put timeouts at several layers, because each layer sees only one kind of failure.
 :::
 
 ::::sheet
@@ -85,7 +69,7 @@ There is no single knob; each layer catches one kind of failure. Set them **per 
 | Monitoring | Oldest transaction age, HLL |
 
 ### Remember
-- A `SELECT`-only transaction still holds a snapshot, blocking purge and VACUUM.
+- At REPEATABLE READ (MySQL's default), a `SELECT`-only transaction still holds a snapshot, blocking purge and VACUUM.
 - `innodb_lock_wait_timeout` defaults to 50 s, too long for web.
 - Killing a big transaction: InnoDB must roll back, locks stay held.
 - `SET TRANSACTION` without `SESSION` affects only the next transaction.
@@ -99,38 +83,13 @@ There is no single knob; each layer catches one kind of failure. Set them **per 
 - Assuming two `UPDATE`s are atomic while autocommit is on.
 ::::
 
-## 1. The problem
+`checkout()` is `@Transactional`. It locks the order with `FOR UPDATE`, calls the payment gateway and writes the result. Normally the gateway answers in half a second. Tonight it hangs for 30.
 
-`checkout()` is `@Transactional`: it locks the order row with `FOR UPDATE`, calls the payment gateway, then writes the result. The gateway hangs for 30 seconds. Each request holds a connection for 30 seconds, a 20-connection pool **drains after 20 requests**, and the whole service stops; the DB only sees a few "idle" transactions.
+The pool has 20 connections. The 20th request takes the last one. From request 21 on, every API stops, including the product list, which has nothing to do with payments. You open the database and see CPU close to zero and twenty transactions sitting still. They aren't running anything; they're waiting for your code.
 
-## 2. Key idea
+## Move the HTTP call outside
 
-A transaction is like holding the meeting-room key: a long meeting, stepping out for a phone call, or forgetting to return it all keep others waiting. Each kind has its own cause and cure.
-
-| Kind | Trait | Common cause | Cure |
-| --- | --- | --- | --- |
-| **Too large** | modifies millions of rows | one `UPDATE`/`DELETE` over the whole table | batch by primary key |
-| **Long-running** | too long from `BEGIN` to `COMMIT` | missing index, N+1, lock waits | fix the cause, then add timeouts |
-| **Stalled** | idle between statements | HTTP calls or PDF rendering inside the transaction | call out before or after the transaction |
-| **Abandoned** | client gone, transaction still open | connection leak | try-with-resources, leak detection |
-
-### 2.1 Timeouts at which layer?
-
-| Layer | Catches | Limit |
-| --- | --- | --- |
-| App: `@Transactional(timeout = 5)` | overdue transactions | can't catch leaks |
-| Pool: `leakDetectionThreshold` (HikariCP) | connections borrowed too long, with a stack trace | log only |
-| DB: `lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout` | lock waits, slow statements, idleness | too low kills batch jobs: set per user |
-| Monitoring: oldest transaction age | every kind | alerts, doesn't stop anything |
-
-`innodb_lock_wait_timeout` defaults to 50 seconds, too long for web traffic. MySQL has no setting that cuts idle transactions; `wait_timeout` (8 hours) only closes idle connections.
-
-### 2.2 Commonly confused details
-
-- Batching gives up atomicity for the whole operation: each batch must be **rerunnable** (`WHERE status <> 'ARCHIVED'`).
-- `SET TRANSACTION ISOLATION LEVEL` without `SESSION` applies only to the next transaction; session-level changes in a pool "leak" into later requests.
-
-## 3. In Java
+Split the work into two short transactions, with the outside call in between:
 
 ```java
 public void checkout(long orderId, String idemKey) {
@@ -138,7 +97,40 @@ public void checkout(long orderId, String idemKey) {
     PaymentResult r = paymentClient.charge(orderId, idemKey);          // HTTP outside any transaction
     tx.executeWithoutResult(s -> orders.applyResult(orderId, r));      // short transaction 2
 }
+```
 
+If the gateway hangs now, only that request's thread waits. The connection is already back in the pool.
+
+This leaves a gap that you have to take care of. If the app dies right after the money was taken, the order is stuck as "paying". So you need a job that looks for such orders, asks the gateway again and writes the result. `idemKey` is what lets you call again without charging the customer twice. Sending email, rendering PDFs and uploading to S3 belong outside the transaction for the same reason.
+
+## Connections borrowed and never returned
+
+This kind is harder to see. Some code borrows a connection by hand, opens a transaction, hits an exception and leaves without closing anything. The connection never returns to the pool, and its transaction stays open. MySQL waits for `wait_timeout`, 8 hours by default, before cutting it off.
+
+To find it, look for connections that are asleep while their transaction is still open:
+
+```sql
+-- MySQL: open transactions whose connection is Sleeping
+SELECT t.trx_mysql_thread_id AS conn_id, p.user, p.host, p.time AS idle_s,
+       TIMESTAMPDIFF(SECOND, t.trx_started, NOW()) AS trx_age_s, t.trx_rows_locked
+FROM information_schema.innodb_trx t
+JOIN information_schema.processlist p ON p.id = t.trx_mysql_thread_id
+WHERE p.command = 'Sleep' ORDER BY trx_age_s DESC;
+
+-- PostgreSQL
+SELECT pid, application_name, now() - xact_start AS trx_age, now() - state_change AS idle_for
+FROM pg_stat_activity WHERE state = 'idle in transaction' ORDER BY xact_start;
+```
+
+Give each service its own name (`ApplicationName` for PostgreSQL, `connectionAttributes` for MySQL) and the result tells you who is holding on. To find the line of code, turn on HikariCP's `leakDetectionThreshold`, which prints the stack trace of the place that borrowed. The fix is try-with-resources, or letting Spring handle all of it. There is more in [how to catch a connection leak](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-leak-detection/).
+
+Don't rush to `KILL`. If the transaction has changed many rows, MySQL must roll all of them back, and the locks stay in place while it does.
+
+## One UPDATE for the whole table
+
+The first two kinds hold a transaction while doing nothing. This one does too much: a single `UPDATE` changing the status of millions of old orders. It locks all those rows until it finishes, and the replicas fall behind as well. Split it up:
+
+```java
 // Batching: one short transaction per batch, walking the primary key
 long lastId = 0;
 while (true) {
@@ -155,67 +147,41 @@ while (true) {
 }
 ```
 
-Other languages: Go's `database/sql` needs `defer tx.Rollback()` right after `BeginTx` so errors don't abandon the transaction.
+Each batch is 5,000 rows and commits before the next one starts. In exchange, stopping midway leaves half the table changed and half not. That's acceptable if running it again does no harm, and the condition `status <> 'ARCHIVED'` takes care of that. If everything has to change at the same moment, don't batch it this way.
 
-::::deep[Queries to find abandoned transactions]
-```sql
--- MySQL: open transactions whose connection is Sleeping
-SELECT t.trx_mysql_thread_id AS conn_id, p.user, p.host, p.time AS idle_s,
-       TIMESTAMPDIFF(SECOND, t.trx_started, NOW()) AS trx_age_s, t.trx_rows_locked
-FROM information_schema.innodb_trx t
-JOIN information_schema.processlist p ON p.id = t.trx_mysql_thread_id
-WHERE p.command = 'Sleep' ORDER BY trx_age_s DESC;
+When a transaction is slow because of a missing index or an N+1, fix the query. Batching won't save it.
 
--- PostgreSQL
-SELECT pid, application_name, now() - xact_start AS trx_age, now() - state_change AS idle_for
-FROM pg_stat_activity WHERE state = 'idle in transaction' ORDER BY xact_start;
-```
+## A timeout at every layer
 
-Give each service its own `ApplicationName` (PostgreSQL) or `connectionAttributes` (MySQL) and the report points straight at the leaking service. `KILL` is the last resort: InnoDB must roll everything back.
-::::
+Many people believe that `@Transactional(timeout = 5)` cuts a transaction off after 5 seconds. Spring only checks when you run the next SQL statement. While the code is stuck in an HTTP call it can do nothing, so the HTTP client needs a timeout of its own.
 
-## 4. Working with AI
+On PostgreSQL, `idle_in_transaction_session_timeout` cuts off transactions that sit still, `lock_timeout` deals with waiting for locks, and since version 17 `transaction_timeout` covers the whole transaction. MySQL has no setting that cuts an idle transaction, so there you depend on an alert for transaction age. It does have `innodb_lock_wait_timeout`, 50 seconds by default, which is far too long for a web page; I usually bring it down to a few seconds.
 
-**Give the AI:** splitting a `@Transactional` method with HTTP calls into two short transactions, batching jobs, a report query for long-open transactions.
+Set these per database user: tight for the web app's user, looser for the jobs' user. Put one low number on the whole server and sooner or later it will kill a job that was doing exactly what it should.
 
-**Check in AI-written code:**
+## Exercises
 
-- [ ] No HTTP clients, email sending or file rendering inside `@Transactional`.
-- [ ] Bulk `UPDATE`/`DELETE` is batched and rerunnable.
-- [ ] Manually borrowed connections sit in try-with-resources.
-- [ ] DB timeouts are set per user: low for the web app, higher for jobs.
+### Exercise 1: A database that slows down all day
 
-## 5. Exercises
-
-### Exercise 1: HLL climbing all day
-
-MySQL: history list length climbs steadily from morning to afternoon and queries slow down. `innodb_trx` shows a 6-hour-old transaction with `trx_rows_locked = 1`; processlist shows it `Sleep`ing for 6 hours from the `report` service's host. Diagnose, the 15-minute action, the root fix.
+On MySQL, queries get slower from morning to afternoon and the history list length climbs steadily. `innodb_trx` shows a 6-hour-old transaction with `trx_rows_locked = 1`. The processlist says its connection has been in `Sleep` for 6 hours and comes from the host of the `report` service. What happened, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 1]
-- **Diagnosis**: an abandoned transaction from a connection leak in `report`. Its read view blocks purge across all tables, so HLL grows and reads slow down.
-- **15 minutes**: `KILL <conn_id>` (rolling back 1 row is fast); watch HLL fall back to baseline.
-- **Root fix**: enable `leakDetectionThreshold = 30000` to get the stack trace of the unreturned borrow, then fix the code with try-with-resources or Spring-managed transactions. Alert when the oldest transaction exceeds 5 minutes; lowering `wait_timeout` for the app user is just a safety net.
+The `report` service borrowed a connection and never returned it. With its transaction open, MySQL can't clean up old versions in any table, so the history list length keeps growing.
+
+You can `KILL <conn_id>` right away: it has locked a single row, so the rollback is quick. Then watch the history list length fall back to its usual level.
+
+Turn on `leakDetectionThreshold = 30000` for that service to get the stack trace of the borrower, and fix the code. Add an alert for when the oldest transaction passes 5 minutes. Lowering `wait_timeout` for this user is fine as a safety net, but on its own it only hides the bug.
 ::::
 
-### Exercise 2: Archiving 20 million rows
+### Exercise 2: Archiving 20 million orders in one night
 
-The AI proposes `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'` run overnight "to be quick". The table has 20 million rows and read replicas. Why is that a problem, and what do you do?
+An AI suggests running `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'` at midnight, "quick, and nobody is online". The table has 20 million rows and replicas serving reads. What do you tell the person about to press the button, and if you use the batching loop above, what do you watch?
 
 ::::deep[Solution to Exercise 2]
-One transaction locks a huge number of rows (plus gap locks under RR), generates lots of undo and redo, and replicas apply it in one go, lagging by tens of minutes; if it fails midway, the rollback takes about as long as the run.
+That statement is one enormous transaction. It locks every row it changes until it ends, and at REPEATABLE READ it locks the gaps too. The replicas have to apply it as a single lump and may fall tens of minutes behind. The worst case is a failure after two hours: the rollback takes about as long, and it's still going in the morning.
 
-Use the batching loop from section 3: 5,000-row batches by primary key, the condition repeated in the `UPDATE`, watching replica lag and shrinking the batch when lag grows.
+With batches, check replica lag after each one, and pause or use fewer rows when it grows. Log `lastId` so you know how far it has got. Try one batch in production at a quiet hour, time it and multiply, to see whether one night is enough. If not, spread it over several nights, since stopping midway does no harm.
 ::::
-
-## Summary
-
-- Four kinds: too large, long-running, stalled, abandoned.
-- Batch by primary key; every batch is rerunnable.
-- Move HTTP out of transactions: two short transactions and an idempotency key.
-- Connection leaks hold transactions for hours; catch them with leak detection.
-- Timeouts at four layers, set per user.
-
-Read more: [Locks in InnoDB](/en/posts/innodb-lock-va-data-locks).
 
 ## Useful phrases for interviews
 

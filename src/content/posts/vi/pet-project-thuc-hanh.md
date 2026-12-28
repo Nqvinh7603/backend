@@ -1,6 +1,6 @@
 ---
 title: "Phân tích yêu cầu và thiết kế dữ liệu qua ví dụ đặt phòng khách sạn"
-description: "Dùng ví dụ mẫu đặt phòng khách sạn để biến đề bài mơ hồ thành đặc tả kiểm chứng được (câu hỏi mở, phạm vi, BDD, NFR có số đo), rồi thiết kế entity, review thiết kế, ERD và DDL, nhìn từ góc độ senior, rồi áp dụng cho pet project E-Learning."
+description: "Đề chỉ có một câu: người dùng tìm khách sạn rồi đặt phòng. Đi từ câu đó tới những câu cần hỏi, kịch bản kiểm chứng được, vài con số, rồi mới tới bảng dữ liệu, và vì sao một cột available_rooms là không đủ."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -13,21 +13,7 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 > Cụm bài **Thực hành backend**: **1. Yêu cầu và thiết kế dữ liệu** · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Câu hỏi mở"] --> P["Phạm vi + ngoài phạm vi"]
-  P --> B["BDD"]
-  B --> N["NFR có số đo"]
-  N --> D["Entity, review, DDL"]
-```
-
-- Quy trình: câu hỏi mở → phạm vi (cả "ngoài phạm vi") → BDD → NFR có số đo → thiết kế.
-- NFR cần số, tải và cách đo: "p95 < 300 ms ở 50 req/s", không phải "phải nhanh".
-- Tồn kho theo **loại phòng × từng đêm** (`room_inventory`), không phải cột `available_rooms`.
-- Lưới an toàn cuối: `CHECK` (MySQL 8.0.16+) và unique idempotency key trong DB.
-- Booking lưu **ảnh chụp giá**; tiền dùng `DECIMAL`, không dùng `FLOAT/DOUBLE`.
-
-**Đọc tiếp nếu:** bạn sắp bắt đầu pet project và chỉ có một câu đề bài mơ hồ.
+Trước khi mở IDE, viết ra những chỗ đề bài chưa nói và tự chốt câu trả lời. Mỗi yêu cầu nên thành một kịch bản hoặc một con số đo được, vì chỉ những thứ đó mới kiểm tra được. Với đặt phòng, số phòng trống phải lưu theo từng đêm, và database phải là nơi chặn cuối cùng.
 :::
 
 ::::sheet
@@ -98,38 +84,19 @@ Năm thay đổi trước khi lên production, quan trọng nhất là tồn kho
 - E-Learning: cập nhật tiến độ bài và lượt đăng ký ở hai transaction.
 ::::
 
-## 1. Vấn đề
+Bạn chọn pet project là trang đặt phòng khách sạn. Đề gói trong một câu: "người dùng tìm khách sạn theo địa điểm, số người, ngày ở, xem chi tiết rồi đặt phòng". Nghe đủ rõ, nên tối đó bạn mở IDE, tạo bảng loại phòng với cột `available_rooms`, mỗi lần đặt thì trừ một.
 
-Đề: "người dùng tìm khách sạn theo địa điểm, số người, ngày ở; xem chi tiết; rồi đặt phòng". Dev mở IDE ngay, thêm cột `available_rooms` vào loại phòng. Tuần sau, booking tháng 12 "ăn" mất phòng tháng 1, và hai người cùng đặt được căn phòng cuối cùng.
+Một tuần sau, khách đặt phòng tháng 12 làm phòng tháng 1 cũng hết. Rồi hai người cùng đặt được căn phòng cuối. Sửa lỗi thứ nhất phải đổi bảng, đổi bảng là đổi gần hết code đã viết.
 
-## 2. Ý chính
+## Những câu nên hỏi trước
 
-Đặc tả như bản vẽ trước khi xây nhà. Pet project thì tự quyết và **ghi lại giả định**.
+Cả hai lỗi đều nằm trong câu đề bài, ở chỗ nó không nói gì. Đọc lại và gạch chân từng chữ còn mơ hồ. "Địa điểm" là tên thành phố hay một bán kính quanh toạ độ? Giá cuối tuần có khác không? Giữ phòng bao lâu khi khách chưa trả tiền? Và câu hay bị bỏ qua nhất: hai người cùng bấm đặt căn cuối thì sao?
 
-| Bước | Làm gì | Ví dụ |
-| --- | --- | --- |
-| **Câu hỏi mở** | liệt kê chỗ chưa rõ | "địa điểm" là thành phố hay toạ độ? giá có đổi theo ngày? **hai người cùng đặt phòng cuối thì sao?** |
-| **Phạm vi** | ghi cả "ngoài phạm vi" để chặn scope creep | ngoài: thanh toán thật, huỷ/hoàn tiền, đa tiền tệ |
-| **BDD** | Given / When / Then, phủ happy path, edge case, lỗi | xem mục 3 |
-| **NFR có số** | con số + tải + cách đo | tìm kiếm p95 < 300 ms ở 50 req/s; không bao giờ overbooking |
-| **Thiết kế** | danh từ thành entity, rồi review chỗ sẽ vỡ | 5 chỗ ở bảng dưới |
+Đi làm thì hỏi người ra yêu cầu. Pet project không có ai để hỏi, nên bạn tự trả lời và ghi lại, kể cả những thứ quyết định không làm. Ví dụ bản đầu không thanh toán thật, không huỷ, không nhiều loại tiền. Danh sách "không làm" này cứu bạn khỏi việc ba tháng sau vẫn chưa xong bản đầu. Lúc phỏng vấn, nó cũng cho thấy bạn biết mình đã bỏ gì và vì sao.
 
-### 2.1 Năm chỗ thiết kế đầu tiên sẽ vỡ
+## Viết câu trả lời thành kịch bản
 
-| # | Thiết kế đầu | Sửa |
-| --- | --- | --- |
-| 1 | Một cột `available_rooms` | **`room_inventory`**: loại phòng × đêm, tổng phòng, đã đặt, giá đêm đó |
-| 2 | Booking không có trạng thái | `PENDING → CONFIRMED → COMPLETED`, hoặc `CANCELLED`/`EXPIRED` |
-| 3 | Ảnh, tiện ích là chuỗi phân cách dấu phẩy | bảng `hotel_image`, `amenity` + bảng nối |
-| 4 | Review không gắn lần ở | `booking_id` unique: chặn review "ảo" |
-| 5 | Tiền dùng `FLOAT/DOUBLE` | `DECIMAL`; booking lưu giá lúc đặt, không join giá hiện tại |
-
-| Cách giữ quy tắc | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Constraint trong DB (`CHECK`, `UNIQUE`, FK) | invariant không được phá: không overbooking, không đặt trùng | quy tắc nghiệp vụ hay đổi (coupon, khuyến mãi) |
-| Kiểm tra trong code | thông báo lỗi thân thiện, quy tắc phức tạp | làm lưới an toàn duy nhất |
-
-## 3. Áp dụng
+"Không được đặt trùng" là một mong muốn. Để biết đã làm xong hay chưa, viết nó thành một chuyện cụ thể có đầu có cuối:
 
 ```gherkin
 Scenario: Hai người tranh căn phòng cuối cùng
@@ -142,6 +109,20 @@ Scenario: Gửi lại cùng một request
   When tôi gửi lại đúng request đó với cùng key
   Then tôi nhận lại booking cũ, không có booking thứ hai
 ```
+
+Kiểu viết Given, When, Then này gọi là BDD. Cái hay là mỗi kịch bản chuyển thẳng thành một test, và viết ra rồi mới lộ những ca mình chưa nghĩ. Kịch bản thứ hai thường chỉ xuất hiện khi có người hỏi: mạng chập, app gửi lại thì sao?
+
+Đừng viết kịch bản cho mọi thứ. Đường chạy bình thường, vài ca lỗi, và chỗ hai người tranh nhau là đủ cho bản đầu.
+
+## Chữ "nhanh" cần một con số
+
+Còn những yêu cầu không phải chức năng, như "tìm kiếm phải nhanh". Câu đó không ai sai được mà cũng không ai kiểm được. Thêm vào ba thứ là nó dùng được: ngưỡng, mức tải, và cách đo. Ví dụ "95% lượt tìm trả lời dưới 300 ms khi có 50 request mỗi giây, đo bằng k6 với 10.000 khách sạn".
+
+Con số đầu tiên có thể là đoán. Đoán rồi đo vẫn hơn, vì khi đo ra 900 ms bạn biết mình cần thêm index, còn với chữ "nhanh" thì cãi nhau tới tối.
+
+## Một dòng cho mỗi đêm
+
+Giờ mới tới bảng. Câu cần trả lời là "loại phòng này còn chỗ từ ngày 2 tới ngày 5 không?", mà mỗi đêm trong khoảng đó có số phòng trống khác nhau. Vậy lưu một dòng cho mỗi loại phòng mỗi đêm, tiện thể để giá của đêm đó ở đấy luôn:
 
 ```sql
 CREATE TABLE room_inventory (
@@ -157,61 +138,43 @@ CREATE TABLE room_inventory (
 --          CONSTRAINT uk_booking_idem UNIQUE (user_id, idempotency_key)
 ```
 
-Trước 8.0.16, MySQL chấp nhận cú pháp `CHECK` rồi bỏ qua. Mỗi scenario BDD thành một test; NFR "không overbooking" thành test đồng thời cộng constraint.
+Dòng `CHECK` là lưới cuối. Code có lỗi tranh nhau, hoặc có người chạy tay một câu UPDATE, database vẫn không cho số phòng đã đặt vượt tổng. MySQL trước 8.0.16 nhận cú pháp này rồi lặng lẽ bỏ qua, nên kiểm bằng cách thử chèn một dòng sai. `UNIQUE (user_id, idempotency_key)` làm việc tương tự cho kịch bản gửi lại.
 
-::::deep[Áp dụng cho E-Learning]
-- **Câu hỏi mở**: mấy giảng viên một khoá; "hoàn thành bài" là gì (video xem 90%? học viên tự bấm?); khi nào lượt đăng ký chuyển START → PROCESSING → DONE; chấm điểm khi chưa học xong được không.
-- **BDD**: đăng ký khoá; đăng ký trùng (409); hoàn thành bài cuối thì khoá DONE; không đánh dấu được bài của khoá khác.
-- **NFR**: "khoá học của tôi" p95 < 300 ms với 50 lượt đăng ký mỗi học viên; cập nhật tiến độ p95 < 150 ms và idempotent.
-- **Bẫy**: `user_course.status` và `user_course_lesson.status` là hai nguồn cho một sự thật. Cập nhật cả hai trong **cùng một transaction**, viết rõ quy tắc khi thêm bài vào khoá đã DONE, chạy truy vấn đối soát định kỳ.
-::::
+Những luật không bao giờ được vỡ thì đặt ở database như vậy. Luật hay đổi như mã giảm giá thì để trong code, nơi bạn sửa nhanh và trả được câu báo lỗi tử tế.
 
-## 4. Làm việc với AI
+Nhìn qua bảng đặt phòng thêm một lượt. Nó phải lưu giá lúc đặt, đừng đi lấy giá hiện tại, vì tuần sau khách sạn tăng giá thì đơn cũ không được đổi theo. Tiền dùng `DECIMAL`, vì `DOUBLE` cộng vài lần là lệch. Và nó cần trạng thái ngay từ đầu: đang giữ chỗ, đã xác nhận, hết hạn, đã huỷ.
 
-**Giao cho AI:** liệt kê câu hỏi mở từ đề bài, viết nháp BDD, sinh ERD và DDL từ danh sách entity.
+[Phần 2](https://steelreed.com/posts/pet-project-api-va-trien-khai/) viết câu lệnh trừ phòng trên bảng này sao cho hai người không cùng thắng.
 
-**Tự kiểm:**
+## Bài tập
 
-- [ ] Có danh sách "ngoài phạm vi" và giả định đã ghi lại.
-- [ ] Mỗi NFR có con số, tải và cách đo.
-- [ ] Có scenario cho race condition và gửi lại request.
-- [ ] Tồn kho theo đêm, không một cột tổng; tiền là `DECIMAL`.
-- [ ] Invariant quan trọng có constraint trong DB, không chỉ trong code.
+### Bài 1: Database cho ứng dụng nhắn tin
 
-## 5. Bài tập
-
-### Bài 1: Thiết kế database cho ứng dụng nhắn tin
-
-Người dùng nhắn 1–1 hoặc tạo phòng chat nhiều người. AI đề xuất hai bảng tin nhắn: `direct_message(sender, receiver, …)` và `group_message(group_id, …)`. Bạn thiết kế thế nào?
+Người dùng nhắn riêng hai người, hoặc lập phòng nhiều người. AI đề xuất hai bảng: `direct_message(sender, receiver, …)` và `group_message(group_id, …)`. Bạn thiết kế thế nào?
 
 ::::deep[Lời giải Bài 1]
-- **Coi chat 1–1 cũng là một cuộc hội thoại** có đúng hai thành viên: một bảng `conversation`, một `conversation_member(conversation_id, user_id, last_read_message_id)`, một `message(conversation_id, sender_id, content, created_at, deleted_at)`. Hai bảng tin nhắn là gấp đôi query và code.
-- Cột `direct_key` = "id nhỏ:id lớn" + unique: hai người chỉ có **một** cuộc chat 1–1, kể cả khi cùng bấm "nhắn tin".
-- `last_read_message_id` thay cho bảng "đã đọc từng tin": một dòng mỗi người mỗi phòng thay vì mỗi người mỗi tin.
-- Tải tin cũ bằng keyset: `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`, không `OFFSET`.
-- Hàng tỉ tin: partition/shard theo `conversation_id`.
+Hai bảng tin nhắn nghĩa là mỗi tính năng về sau, từ tìm kiếm tới xoá tin, phải viết hai lần. Coi nhắn riêng cũng là một phòng, chỉ có hai người. Khi đó còn ba bảng: `conversation`, `conversation_member(conversation_id, user_id, last_read_message_id)` và `message(conversation_id, sender_id, content, created_at)`.
+
+Hai người cùng lúc bấm "nhắn tin" cho nhau có thể tạo ra hai phòng. Chặn bằng một cột `direct_key` ghép hai id theo thứ tự nhỏ trước lớn sau, và đặt unique.
+
+Tin đã đọc thì chỉ cần nhớ tin cuối cùng mỗi người đã xem, đó là `last_read_message_id`. Lưu từng tin từng người thì phòng 100 người mỗi tin sinh 100 dòng.
+
+Tải tin cũ bằng `WHERE conversation_id = :c AND id < :beforeId ORDER BY id DESC LIMIT 50`. Dùng `OFFSET` thì càng cuộn lên càng chậm.
 ::::
 
-### Bài 2: Duyệt NFR do AI viết
+### Bài 2: Viết lại yêu cầu của AI
 
-AI viết NFR: "Hệ thống phải nhanh, ổn định, bảo mật và dễ mở rộng". Viết lại thành 4 NFR kiểm chứng được cho đặt phòng khách sạn.
+AI viết: "Hệ thống phải nhanh, ổn định, bảo mật và dễ mở rộng". Viết lại thành những yêu cầu kiểm được cho trang đặt phòng.
 
 ::::deep[Lời giải Bài 2]
-- **Nhanh**: tìm kiếm p95 < 300 ms ở 50 req/s với 10.000 khách sạn; kiểm bằng load test k6.
-- **Ổn định**: availability 99,9% mỗi tháng (~43 phút downtime); uptime monitor.
-- **Đúng đắn**: tổng phòng đã đặt mỗi đêm ≤ tổng phòng; test đồng thời + `CHECK`. Đặt idempotent theo `Idempotency-Key` trong 24 giờ.
-- **Bảo mật**: chỉ chủ booking hoặc admin xem được booking; test phân quyền. "Dễ mở rộng" bỏ, hoặc đổi thành ngưỡng cụ thể ("chịu 5× tải hiện tại khi thêm instance").
+Nhanh: 95% lượt tìm dưới 300 ms ở 50 request mỗi giây với 10.000 khách sạn, đo bằng k6.
+
+Ổn định: chạy được 99,9% thời gian mỗi tháng, tức được phép chết khoảng 43 phút, theo dõi từ bên ngoài. Với pet project trên một máy thì 99% là thật thà hơn.
+
+Bảo mật: chỉ chủ đơn và admin xem được đơn, có test đăng nhập bằng người khác và mong nhận lỗi.
+
+"Dễ mở rộng" thì bỏ, hoặc đổi thành "thêm một instance thì chịu được gấp đôi tải". Và còn thiếu yêu cầu quan trọng nhất: không đêm nào số phòng đã đặt vượt tổng số phòng, kiểm bằng test nhiều luồng cùng đặt.
 ::::
-
-## Tóm tắt
-
-- Câu hỏi mở → phạm vi → BDD → NFR có số → thiết kế.
-- Câu hỏi hay bị bỏ qua nhất: hai người cùng đặt phòng cuối.
-- Tồn kho theo loại phòng × đêm; booking lưu ảnh chụp giá.
-- Tiền là `DECIMAL`; invariant có `CHECK` và `UNIQUE` trong DB.
-- Ghi lại giả định và danh sách ngoài phạm vi.
-
-Đọc tiếp: [Phần 2: API và chống overbooking](/posts/pet-project-api-va-trien-khai).
 
 ## Từ vựng tiếng Anh
 

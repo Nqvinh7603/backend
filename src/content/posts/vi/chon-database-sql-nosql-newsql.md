@@ -1,6 +1,6 @@
 ---
 title: "Chọn database trong system design: SQL, NoSQL, NewSQL, columnar và time-series"
-description: "Giới hạn của một database quan hệ tính bằng số, vì sao RDBMS khó scale ngang, năm họ NoSQL và NewSQL chấm điểm theo cùng một thước, columnar cho OLAP, time-series cho metric, và cách chọn theo mức contention (contention)."
+description: "Team định bỏ PostgreSQL sang Cassandra vì ghi chậm, đo ra thì mọi request đang tranh nhau đúng một dòng. Một máy chịu được bao nhiêu, lúc nào mới cần đổi database, và báo cáo với dữ liệu cảm biến nên để đâu."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,24 +13,7 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 > Cụm bài **Dữ liệu trong system design**: **1. Chọn database** · [2. Sharding: shard key và resharding](/posts/sharding-chon-shard-key-va-resharding)
 
 :::summary
-```mermaid
-flowchart TD
-  B{"Cần transaction nhiều bản ghi?"} -->|có| C{"Vừa một node?"}
-  C -->|có| D["PostgreSQL / MySQL"]
-  C -->|không| E["NewSQL hoặc Vitess/Citus"]
-  B -->|không| F{"Truy vấn chính"}
-  F -->|"theo khoá, ghi rất nhiều"| G["Cassandra"]
-  F -->|"quét nhiều dòng để tổng hợp"| J["ClickHouse"]
-  F -->|"metric theo thời gian"| K["TimescaleDB"]
-```
-
-- Một node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng.
-- Bảng to: query, index, archive, cache, replica rồi mới partition, shard, đổi database.
-- RDBMS khó scale ngang: consistency mạnh, join trong một máy, không tự shard.
-- NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale; columnar cho báo cáo, time-series cho metric.
-- Contention cao là giới hạn của bài toán: đổi database không cứu được một dòng nóng.
-
-**Đọc tiếp nếu:** bạn sắp trả lời "dùng database gì" trong vòng system design, hoặc định thêm một database mới vào hệ thống.
+Phần lớn hệ thống chạy vừa một PostgreSQL hoặc MySQL, nên hãy đo xem đang nghẽn ở đâu trước khi nghĩ tới chuyện đổi. Nếu nhiều request cùng sửa một dòng thì database nào cũng chậm như nhau, phải sửa thiết kế. Chỉ thêm hệ khác khi có một kiểu truy vấn mà database quan hệ làm dở, như quét hàng trăm triệu dòng để làm báo cáo.
 :::
 
 ::::sheet
@@ -97,100 +80,91 @@ Contention cao là giới hạn của bài toán, không của database. **Shard
 - Insert từng dòng vào ClickHouse: lỗi *too many parts*.
 ::::
 
-## 1. Vấn đề
+Cuộc họp gần như đã chốt: chuyển bảng đơn hàng từ PostgreSQL sang Cassandra, vì bảng to và ghi chậm. Có người đề nghị đo trước. 50 triệu đơn mỗi ngày là khoảng 580 đơn mỗi giây, giờ cao điểm gấp 5 thành 2.900. Con số không nhỏ, nhưng lúc hệ thống chậm thật thì mới khoảng vài trăm.
 
-Đội định chuyển từ PostgreSQL sang Cassandra vì "bảng đơn hàng to và ghi chậm". Đo lại: 50 triệu đơn/ngày ≈ 580 đơn/s, peak ×5 ≈ 2.900 TPS. Nhưng chỗ nghẽn thật là flash sale: mọi request cập nhật cùng dòng `product_id = 42`. Cassandra không cứu được dòng đó, và đội mất luôn transaction.
+Xem kỹ thì mấy phút đó là flash sale, và request nào cũng đang chờ để sửa dòng `product_id = 42`. Sang Cassandra thì vẫn chỉ có một món hàng số 42 cho mọi người tranh nhau, mà đội còn mất luôn transaction đang dùng để trừ kho và tạo đơn cùng lúc.
 
-## 2. Ý chính
+## Sức của một máy
 
-Biết một node chịu bao nhiêu trước khi nói tới NoSQL; phần lớn hệ thống không vượt. RDBMS thiết kế cho **một máy** với consistency mạnh: join, foreign key, transaction giả định dữ liệu ở một chỗ, nên scale ngang phải tự làm. NoSQL phân tán từ đầu, nhiều hệ dùng **LSM-tree** biến ghi ngẫu nhiên thành ghi tuần tự.
+Để nhẩm nhanh cho một máy tầm trung, có thể lấy mức này: đọc theo khoá khoảng 20.000 lượt mỗi giây, ghi khoảng 1.000 transaction, và khi mọi người tranh một dòng thì chỉ còn chừng 200. Đây là mức thận trọng cho transaction có vài câu lệnh. Máy mạnh và transaction ngắn sẽ đi xa hơn nhiều, nên hãy chạy tải thử với đúng transaction của mình.
 
-| Họ | Ví dụ | Mạnh | Đổi lại |
-| --- | --- | --- | --- |
-| Quan hệ | PostgreSQL, MySQL | transaction, join, consistency | scale ghi ngang khó |
-| Key-value | Redis, DynamoDB | đọc ghi theo khoá cực nhanh | truy vấn theo khoá là chính |
-| Wide-column | Cassandra, ScyllaDB | ghi rất nhiều, availability | thiết kế bảng theo truy vấn, eventual consistency |
-| Document | MongoDB | schema linh hoạt | join yếu |
-| Columnar | ClickHouse | quét nhiều dòng ít cột, nén tốt | update từng dòng rất tệ |
-| NewSQL | TiDB, CockroachDB | ACID xuyên shard, tự shard | độ trễ thêm 1–2 vòng đồng thuận |
+Quan trọng là khoảng cách giữa hai số cuối. Cùng một máy, chỉ khác ở chỗ có tranh nhau hay không mà chênh năm lần. Cho nên câu hỏi đầu tiên là request có đụng cùng một dòng không, rồi mới tới có bao nhiêu request.
 
-### 2.1 Chọn theo contention thế nào?
+## Dòng số 42
 
-| Tình huống | Dùng | Không dùng |
-| --- | --- | --- |
-| Đồng thời cao, contention **ít** (mỗi user sửa dữ liệu của mình) | shard RDBMS hoặc NewSQL | một node khi peak vượt giới hạn |
-| Đồng thời vừa, contention **nhiều** (giữ ghế, trừ kho) | một node, conditional update, transaction ngắn | shard: dòng nóng vẫn nằm một shard |
-| Đồng thời **rất cao**, contention nhiều (flash sale) | Redis Lua chặn trước, chia tồn kho thành N dòng con, ghi DB bất đồng bộ | đổi database |
-
-## 3. Trong SQL
+Tranh nhau vừa phải thì một câu lệnh đúng là đủ. Đừng đọc ra, tính trong Java rồi ghi lại, vì khoá bị giữ lâu hơn và dễ bán lố.
 
 ```sql
--- Tranh chấp vừa: một câu, không đọc rồi ghi
 UPDATE product SET stock = stock - 1 WHERE id = 42 AND stock > 0;  -- 0 dòng: hết hàng
 
--- Dòng nóng: chia tồn kho thành 10 dòng con, mỗi request chọn một bucket ngẫu nhiên
+-- Vẫn nghẽn: chia tồn kho thành 10 dòng con, mỗi request chọn một bucket ngẫu nhiên
 UPDATE product_stock SET stock = stock - 1
 WHERE product_id = 42 AND bucket = ? AND stock > 0;
-
--- Metric theo thời gian: TimescaleDB chia bảng thành chunk theo ngày
-SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
-SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');  -- xoá cũ tức thì
 ```
 
-::::deep[ClickHouse, Elasticsearch và vì sao "chọn hai trong CAP" dễ hiểu nhầm]
-- **Columnar**: mỗi cột là một file, `SELECT sum(net_price) WHERE date_key = ...` chỉ đọc hai cột thay vì 20. Cột cùng kiểu nén rất tốt. Insert từng dòng vào ClickHouse tạo hàng nghìn part nhỏ, lỗi *too many parts*: gom lô qua Kafka hoặc buffer, nguồn sự thật giữ ở OLTP.
-- **Elasticsearch** nhanh nhờ inverted index (từ → danh sách tài liệu); không dùng làm nguồn sự thật.
-- **CAP**: chỉ khi mạng bị chia cắt mới phải chọn giữa consistency và availability. Lúc bình thường, đánh đổi thật là giữa consistency và latency (PACELC).
-::::
+Mười dòng con thì mười người sửa được cùng lúc. Cái giá là lúc gần hết hàng, bucket này trống mà bucket kia còn, phải thử thêm vài bucket trước khi báo hết. Đông hơn nữa thì đặt Redis phía trước để từ chối sớm. Chia shard không giúp gì ở đây, dòng 42 vẫn nằm trọn trên một máy.
 
-## 4. Làm việc với AI
+## Khi một máy thật sự không đủ
 
-**Giao cho AI:** ước lượng back-of-the-envelope từ số user và hành vi, so bảng tính năng các database, viết load test k6 với transaction thật.
+Trước đó còn vài bậc rẻ hơn: sửa truy vấn và index, chuyển dữ liệu cũ đi, thêm cache, thêm replica để đọc, partition bảng lớn. Hết các bậc đó mới tới câu hỏi trong hình.
 
-**Tự kiểm trong đề xuất AI viết:**
+```mermaid
+flowchart TD
+  B{"Cần transaction nhiều bản ghi?"} -->|có| C{"Vừa một node?"}
+  C -->|có| D["PostgreSQL / MySQL"]
+  C -->|không| E["NewSQL hoặc Vitess/Citus"]
+  B -->|không| F{"Truy vấn chính"}
+  F -->|"theo khoá, ghi rất nhiều"| G["Cassandra"]
+  F -->|"quét nhiều dòng để tổng hợp"| J["ClickHouse"]
+  F -->|"metric theo thời gian"| K["TimescaleDB"]
+```
 
-- [ ] Có con số: peak TPS, kích thước dữ liệu, chia cho giới hạn một node.
-- [ ] Đã thử các bậc rẻ (index, archive, cache, replica) trước khi đề xuất đổi database.
-- [ ] Nói rõ có cần transaction nhiều bản ghi không, và mất gì khi bỏ nó.
-- [ ] Dòng nóng được xử lý bằng thiết kế, không bằng shard.
+Cần sửa nhiều bản ghi trong một transaction thì ở lại thế giới SQL. Chia shard PostgreSQL hoặc MySQL bằng Citus, Vitess, hoặc dùng NewSQL như TiDB, CockroachDB. Loại sau tự chia dữ liệu mà vẫn giữ transaction xuyên máy, đổi lại mỗi lần commit phải chờ đa số các máy đồng ý, chậm hơn một hai vòng mạng.
 
-## 5. Bài tập
+Không cần transaction như vậy, ghi rất nhiều và luôn đọc theo một khoá, như tin nhắn theo cuộc trò chuyện, thì Cassandra hay ScyllaDB hợp. Bạn phải nghĩ ra truy vấn trước rồi mới thiết kế bảng, thêm một kiểu tìm mới thường là thêm một bảng. Còn chỉ cần vài thuộc tính linh hoạt cho sản phẩm thì cột `jsonb` của PostgreSQL thường đủ, chưa phải thêm MongoDB.
 
-### Bài 1: Duyệt đề xuất "chuyển sang MongoDB"
+## Báo cáo và cảm biến
 
-AI đề xuất chuyển hệ thống đặt vé sang MongoDB "để scale". Tải: 300 TPS ghi peak, mỗi lần đặt vé trừ ghế và tạo booking trong cùng transaction, báo cáo doanh thu theo ngày. Bạn trả lời gì?
+Báo cáo doanh thu hai năm phải quét hàng trăm triệu dòng nhưng chỉ dùng hai ba cột. PostgreSQL lưu theo dòng nên phải kéo cả dòng lên. ClickHouse lưu riêng từng cột, chỉ đọc cột cần và nén rất tốt. Nó không hợp để sửa từng dòng, và insert từng dòng một sẽ sinh ra hàng nghìn phần nhỏ rồi báo lỗi *too many parts*. Hãy chép dữ liệu sang theo lô, còn bản gốc vẫn ở PostgreSQL.
+
+Dữ liệu cảm biến hay metric thì chỉ thêm vào, ít sửa, và cũ thì xoá. TimescaleDB là extension của PostgreSQL, tự cắt bảng theo ngày, nên xoá dữ liệu cũ là bỏ hẳn một mảnh, gần như tức thì:
+
+```sql
+SELECT create_hypertable('device_metric', by_range('ts', INTERVAL '1 day'));
+SELECT drop_chunks('device_metric', older_than => INTERVAL '90 days');
+```
+
+Mỗi hệ thêm vào là thêm một thứ phải backup, theo dõi và có người biết sửa lúc nửa đêm. Đội vài người thì mình sẽ để tất cả trong PostgreSQL tới khi có số đo nói rằng không được nữa.
+
+## Bài tập
+
+### Bài 1: Chuyển hệ thống đặt vé sang MongoDB
+
+AI đề xuất chuyển sang MongoDB "để scale". Tải cao nhất là 300 lượt ghi mỗi giây, mỗi lần đặt vé trừ ghế và tạo booking trong một transaction, cuối ngày có báo cáo doanh thu. Bạn trả lời gì?
 
 ::::deep[Lời giải Bài 1]
-- 300 TPS nằm trong giới hạn một node PostgreSQL/MySQL; không có lý do scale ngang.
-- Đặt vé cần transaction nhiều bản ghi và contention theo ghế: giữ RDBMS, conditional update hoặc optimistic lock, transaction ngắn.
-- Báo cáo doanh thu: read replica, hoặc đẩy sang ClickHouse qua CDC nếu quét lớn.
-- Đề xuất đổi database khi có số đo cho thấy một node không đủ sau khi đã thử index, cache, replica.
+300 lượt ghi mỗi giây còn trong sức một máy, nên lý do "để scale" chưa có.
+
+Đặt vé cần sửa nhiều bản ghi cùng lúc và nhiều người tranh một ghế. PostgreSQL làm tốt việc đó với UPDATE có điều kiện và transaction ngắn. MongoDB cũng có transaction nhiều document, nhưng chuyển sang thì tốn công mà không được thêm gì. Báo cáo chạy trên replica, sau này quét nặng thì chép sang ClickHouse.
+
+Mình sẽ nói rõ khi nào thì đổi ý: có số đo cho thấy một máy không đủ sau khi đã sửa index, thêm cache và replica.
 ::::
 
-### Bài 2: Chọn database cho bốn tính năng
+### Bài 2: Bốn loại dữ liệu
 
-Một ứng dụng có (a) tin nhắn chat, ghi rất nhiều, đọc theo cuộc trò chuyện; (b) catalog sản phẩm, thuộc tính khác nhau theo loại; (c) báo cáo doanh thu quét 2 năm dữ liệu; (d) nhiệt độ từ 100.000 cảm biến mỗi 10 giây. Chọn họ database cho từng cái, nêu lý do.
+Một ứng dụng có (a) tin nhắn chat, ghi rất nhiều, đọc theo cuộc trò chuyện; (b) danh mục sản phẩm, mỗi loại một bộ thuộc tính; (c) báo cáo doanh thu quét 2 năm; (d) nhiệt độ của 100.000 cảm biến, 10 giây một lần. Đặt mỗi thứ ở đâu?
 
 ::::deep[Lời giải Bài 2]
-| Tính năng | Chọn | Lý do |
-| --- | --- | --- |
-| Chat | Cassandra/ScyllaDB, partition theo `conversation_id` | ghi rất nhiều, đọc theo khoá, không cần transaction |
-| Catalog | PostgreSQL với cột `jsonb`, hoặc MongoDB | thuộc tính linh hoạt; PostgreSQL đủ nếu đã dùng |
-| Báo cáo | ClickHouse, nạp qua CDC | quét nhiều dòng ít cột |
-| Cảm biến | TimescaleDB hoặc InfluxDB | 10.000 điểm/giây, chỉ thêm vào, xoá theo tuổi |
+(a) Cassandra hoặc ScyllaDB, partition theo `conversation_id` kèm một mốc thời gian để partition không phình mãi.
 
-Mỗi database mới là một hệ phải vận hành, backup, giám sát. Đội nhỏ nên bắt đầu bằng PostgreSQL cho (b), (c), (d) rồi tách khi số đo đòi hỏi.
+(b) PostgreSQL với cột `jsonb`. Đội đã quen MongoDB thì dùng cũng được.
+
+(c) ClickHouse, nạp qua CDC.
+
+(d) TimescaleDB hoặc InfluxDB. 100.000 cảm biến, 10 giây một lần là 10.000 điểm mỗi giây, chỉ thêm vào và xoá theo tuổi.
+
+Đội nhỏ thì bắt đầu với PostgreSQL cho (b), (c), (d), tách ra khi số đo đòi hỏi.
 ::::
-
-## Tóm tắt
-
-- Một node: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; lấy peak chia cho các mức này để ra số node.
-- Bảng to: query, index, archive, cache, replica trước khi shard.
-- Cần transaction nhiều bản ghi: RDBMS hoặc NewSQL; không cần: NoSQL theo truy vấn chính.
-- Columnar cho OLAP, insert theo lô; time-series cho metric, xoá theo chunk.
-- Shard không cứu dòng nóng: giảm contention từ thiết kế.
-
-Đọc thêm: [Sharding: chọn shard key và resharding](/posts/sharding-chon-shard-key-va-resharding).
 
 ## Từ vựng tiếng Anh
 

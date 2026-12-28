@@ -1,6 +1,6 @@
 ---
 title: "Storing passwords and encrypting personal data: salts, Argon2id, AES-GCM and blind indexes"
-description: "Two data-protection case studies: storing passwords (salt, pepper, Argon2id/bcrypt, upgrading legacy hashes) and encrypting personal data (where to encrypt, AES-GCM with nonces and AAD, envelope encryption, binary vs Base64, blind indexes)."
+description: "A forgotten backup leaked 2 million MD5 password hashes and a column of national ID numbers. Why passwords need a slow hash, how to move off old ones, and how to encrypt personal data with AES-GCM and still find a customer by phone number."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,20 +13,7 @@ tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · **2. Storing passwords and encrypting personal data** · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
 :::summary
-```mermaid
-flowchart LR
-  P["Password"] --> H["Slow hash + salt"] --> DB[("password_hash")]
-  D["National ID, phone"] --> G["AES-GCM with a DEK"] --> DB2[("ciphertext + key_id")]
-  K["KMS holds the KEK"] -->|"wraps the DEK"| G
-```
-
-- Passwords: **hash** with a slow salted function (Argon2id > scrypt > bcrypt > PBKDF2), never encrypt.
-- Store a string with an algorithm prefix (`{bcrypt}...`) so you can upgrade gradually at login.
-- Personal data: AES-GCM in the application, **a fresh nonce every time**, AAD bound to the row id.
-- Keys live in a KMS (envelope encryption), not in `application.yml`.
-- Searching encrypted data: a blind index (HMAC), equality only, leaks which rows share a value.
-
-**Read on if:** you're about to store passwords, national ID numbers or phone numbers in a database.
+Hash passwords with bcrypt or Argon2id, because all you ever need to know is right or wrong. National ID and phone numbers have to be read back, so encrypt them with AES-GCM inside the application, with a new nonce each time and the key in a KMS. To search an encrypted column, add an HMAC column and accept that it only finds exact values.
 :::
 
 ::::sheet
@@ -111,55 +98,21 @@ CREATE INDEX idx_email_bidx
 - Capping bcrypt input with `@Size(max = 72)`: counts characters, not bytes.
 ::::
 
-## 1. The problem
+Someone forgets a backup file in a public bucket. It contains the `users` table with 2 million rows, and passwords stored as `md5(password)`. Whoever finds it needs one afternoon to turn 60% of them back into text. The national ID column needs no work at all, it is stored as it is.
 
-A backup forgotten in a public bucket leaks the `users` table: 2 million rows of unsalted `md5(password)`, 60% reversed in one afternoon. The national ID column is plaintext, so it leaks too.
+A table has many ways to get out: a backup, a developer's laptop, an SQL injection bug. Our job is to make sure that on that day, the person holding it can't read much.
 
-## 2. Key idea
+## MD5 fails because it is fast
 
-Every table leaks someday. The goal: when it does, the attacker gets as little as possible.
+People have already hashed billions of common passwords into a reverse lookup table, called a rainbow table. Mixing in a random string for each user (a salt) makes that table useless. But a GPU can still try billions of passwords per second against each account, and moving from MD5 to SHA-256 doesn't change much.
 
-### 2.1 How do you store passwords?
+So the function has to be slow on purpose. bcrypt and Argon2id let you tune each check to take about 100 to 500 ms. A person logging in doesn't notice; someone working through the whole table certainly does. Both create the salt themselves and store it inside the result, so you don't need an extra column.
 
-The system only needs to check whether a password is **right or wrong**, so hash one-way, don't encrypt.
+For a new project, follow OWASP and try Argon2id first. If you already run bcrypt there is no hurry to change, only remember that it uses at most the first 72 bytes, and recent versions of `BCryptPasswordEncoder` refuse anything longer. An accented Vietnamese letter takes 2 to 3 bytes, so counting characters with `@Size(max = 72)` isn't enough; check `password.getBytes(UTF_8).length`.
 
-| Option | Problem |
-| --- | --- |
-| Encryption | The key lives on the server; lose the server, lose everything |
-| Fast hash (MD5, SHA-256) | **Rainbow tables** reverse it; GPUs try billions per second |
-| Fast hash with salt | No rainbow tables, but each account is still quick to brute-force |
-| **Argon2id, scrypt, bcrypt, PBKDF2** | Deliberately slow, tunable cost (~100–500 ms) |
+A slow hash costs your own server CPU as well, so the login page needs a limit on attempts. And no way of hashing will save the password `123456`.
 
-The **salt** (16 random bytes per record) is already embedded in bcrypt/Argon2id strings. A **pepper** is a shared secret kept in a KMS, not the DB. Bcrypt is **not** obsolete but only uses the **first 72 bytes**. A slow hash won't save `123456`: you still need rate limiting and MFA.
-
-### 2.2 Where do you encrypt personal data?
-
-| Encrypt in | Use when | Don't use when |
-| --- | --- | --- |
-| **Database** (TDE, disk encryption) | always on, cheap, protects lost disks/snapshots | thinking it stops SQL injection: anyone who can SELECT reads plaintext |
-| **Application** (AES-GCM per column) | the few most sensitive columns (ID, phone) | columns needing `LIKE`, sorting, range search |
-| **Client** (end-to-end) | chat, private notes | the server must process or search the data |
-
-### 2.3 AES-GCM, keys and search
-
-- **AES-GCM** is authenticated encryption: tampered ciphertext fails to decrypt. A (key, **nonce**) pair must never repeat.
-- **AAD** bound to `customer:42:phone`: ciphertext copied to another row is rejected.
-- **Envelope encryption**: data is encrypted with a **DEK**, and the DEK is wrapped by a **KEK** in the KMS. Delete one customer's DEK and every copy in backups becomes garbage.
-- A **blind index** (an HMAC column of the value) allows equality search on an encrypted column.
-
-::::deep[Blind indexes: searching encrypted data]
-Random nonces mean `WHERE phone_enc = ?` never matches. Add an `email_bidx` column = HMAC-SHA256 (its own key, not the encryption key) of the normalised value (`trim`, lowercase), truncated to 16 bytes and indexed. Search with `WHERE email_bidx = :bidx`, then decrypt for display.
-
-| Aspect | Reality |
-| --- | --- |
-| Queries | equality only: no `LIKE`, ranges, sorting |
-| Leakage | reveals which rows share a value; never for low-cardinality columns (gender, province) |
-| Reducing leakage | truncate the HMAC to force collisions, filter again after decrypting |
-
-Store ciphertext as binary (`bytea`, `VARBINARY`); Base64 adds 33%.
-::::
-
-## 3. In Java
+The code below has two halves. The top one is all the password handling you need in Spring Security. The bottom one is for the national ID later on.
 
 ```java
 @Bean
@@ -179,61 +132,62 @@ static byte[] encrypt(SecretKey dek, byte[] plain, byte[] aad) throws Exception 
 // 10-char phone -> 38-byte blob (12 nonce + 10 + 16 tag); wrong AAD -> AEADBadTagException
 ```
 
-On a successful login, if `upgradeEncoding(stored)` returns `true`, rehash with the new algorithm.
+`DelegatingPasswordEncoder` writes the algorithm's name at the front of the string, `{bcrypt}...`, so it knows how to check older hashes too. When someone logs in correctly, you have their real password in hand for a moment. If `upgradeEncoding(stored)` returns `true`, hash it again the new way and save it, and nobody has to reset anything.
 
-::::deep[Bcrypt: 72 bytes and DoS]
-- `@Size(max = 72)` counts **characters**, bcrypt counts **bytes**: 72 accented characters can be 216 UTF-8 bytes. Check `password.getBytes(UTF_8).length <= 72`, or use Argon2id. Recent Spring Security releases (fix for CVE-2025-22228) make `BCryptPasswordEncoder` reject passwords over 72 bytes.
-- Don't feed a **binary** SHA-256 digest into bcrypt (a zero byte truncates it); Base64 it first if you must.
-- Each check burns 100–300 ms of CPU by design, so the login endpoint is a cheap DoS target: cap the length, rate-limit by IP and account, verify in a bounded pool.
-::::
+## The national ID has to be read back
 
-## 4. Working with AI
+A hash can't be undone, so personal data has to be encrypted instead. The first thing to decide is at which level.
 
-**Delegate to AI:** an `AttributeConverter` that encrypts a column, a migration job for legacy hashes, tests for decrypting with the wrong AAD.
+Turn on disk encryption in the database (TDE) in any case. It is cheap and covers you when a disk or snapshot is lost. But anyone who can run a `SELECT` still sees plain text, and so does an SQL injection, and so does a file exported with a dump command. That is why I encrypt the few most sensitive columns in the application, before they are written.
 
-**Check yourself:**
+```mermaid
+flowchart LR
+  P["Password"] --> H["Slow hash + salt"] --> DB[("password_hash")]
+  D["National ID, phone"] --> G["AES-GCM with a DEK"] --> DB2[("ciphertext + key_id")]
+  K["KMS holds the KEK"] -->|"wraps the DEK"| G
+```
 
-- [ ] Passwords go through a `PasswordEncoder`, not hand-rolled SHA-256.
-- [ ] `Cipher.getInstance("AES/GCM/NoPadding")`, not bare `"AES"`.
-- [ ] Nonces come from `SecureRandom` each time, never fixed, never `Random`.
-- [ ] Keys come from a KMS/secret manager, not `application.yml`; ciphertext carries a `key_id`.
+The `encrypt` method above uses AES-GCM. Write `AES/GCM/NoPadding` in full, because with only `"AES"` Java uses ECB, and two people with the same value get the same ciphertext. The 12-byte nonce has to be new for every encryption. Repeat it with the same key and people can work out the content and forge data. The AAD, for example `customer:42:phone`, ties the ciphertext to customer 42's row. If someone copies it to another row, decryption fails.
 
-## 5. Exercises
+## Keep the key away from the data
 
-### Exercise 1: Move legacy MD5 to bcrypt today
+A key in `application.yml` follows the code into Git. Let a KMS hold the master key (KEK), which never leaves it. The data is encrypted with a different key (DEK), and the database only contains the DEK wrapped by the KEK. This is called envelope encryption.
 
-2 million accounts store unsalted `md5(password)`. AI suggests "rehash with bcrypt when users log in". Is that enough? Propose something safe today.
+With two levels, changing the master key only means wrapping the DEKs again, without touching millions of rows. If each customer has their own DEK, then when they ask you to delete their data, destroying the DEK makes the copies in every backup unreadable too. Store a `key_id` next to each ciphertext so you know later which key it used.
+
+## Finding a customer by phone number
+
+Once that is done, customer support asks: a caller gives us a phone number, how do we find them? The nonce is different each time, so the same number encrypts to different bytes, and `WHERE phone_enc = ?` never matches.
+
+Add a `phone_bidx` column with an HMAC of the normalised number, made with its own key, index it and search on that. It is called a blind index. It only finds exact values, with no `LIKE` and no sorting. It also shows which rows share a value, so don't build one for a column with few values, such as gender or province.
+
+## Exercises
+
+### Exercise 1: Move old MD5 hashes to bcrypt today
+
+2 million accounts store an unsalted `md5(password)`. The AI suggests "rehash with bcrypt when the user logs in". Is that enough? If not, what can you do today?
 
 ::::deep[Solution to Exercise 1]
-Not enough: accounts that never log in stay on MD5 forever.
+It isn't enough. People who never log in again stay on MD5 forever.
 
-1. **Run a job now:** for each row compute `bcrypt(md5_hex)`, store it with a `{bcrypt-md5}` prefix, delete the MD5. From now on a DB leak means cracking bcrypt.
-2. **At login:** for `{bcrypt-md5}` hashes, check `bcrypt.matches(md5Hex(input), legacy)`; if it matches, rehash `input` with the current encoder.
+Run a job today: for each row compute `bcrypt(md5_hex)`, store it with the prefix `{bcrypt-md5}`, and delete the MD5. From then on, a leaked database means someone has to break bcrypt.
 
-You can register `{bcrypt-md5}` as a custom encoder in `DelegatingPasswordEncoder` to avoid a separate branch.
+When a user logs in and their hash is `{bcrypt-md5}`, check `bcrypt.matches(md5Hex(input), legacy)`, and if it matches, hash `input` again with the current encoder. You can register `{bcrypt-md5}` as a custom encoder in `DelegatingPasswordEncoder` and avoid an extra `if` in the login code.
 ::::
 
-### Exercise 2: Review "secure AES-256" encryption
+### Exercise 2: Review some "secure AES-256" code
 
-AI wrote: `Cipher c = Cipher.getInstance("AES"); c.init(ENCRYPT_MODE, key); return Base64.getEncoder().encodeToString(c.doFinal(pii));`, with `key` read from `application.yml`. Find three problems.
+The AI writes: `Cipher c = Cipher.getInstance("AES"); c.init(ENCRYPT_MODE, key); return Base64.getEncoder().encodeToString(c.doFinal(pii));`, with `key` read from `application.yml`. Find three problems, and think of a test that catches the worst one.
 
 ::::deep[Solution to Exercise 2]
-1. `"AES"` defaults to **ECB**: equal values give equal ciphertext, leaking patterns; no integrity, so tampering decrypts to garbage silently. Switch to `AES/GCM/NoPadding`, a 12-byte nonce, AAD.
-2. The key sits in config that ships with the code: use a KMS and envelope encryption, with a `key_id` on the ciphertext.
-3. Base64 in a text column costs 33% more: use `bytea`/`VARBINARY`.
+The worst is plain `"AES"`, which means ECB. Equal values give equal ciphertexts, and nothing reliably notices when a ciphertext has been changed. Switch to `AES/GCM/NoPadding` with a 12-byte nonce and AAD.
 
-Test: encrypting the same value twice must give two different blobs; decrypting with another row's AAD must throw `AEADBadTagException`.
+The key is in a config file and travels with the code. Move it to a KMS with envelope encryption, and let the ciphertext carry a `key_id`.
+
+Storing Base64 in a text column takes about 33% more space. Use `bytea` or `VARBINARY`.
+
+Test: encrypting the same value twice has to give two different results, and decrypting with another row's AAD has to throw `AEADBadTagException`.
 ::::
-
-## Summary
-
-- Passwords: slow salted hash (Argon2id, bcrypt), not encryption, not SHA-256.
-- An algorithm prefix lets you upgrade hashes gradually.
-- Personal data: AES-GCM in the app, nonces never repeat, AAD bound to the row id.
-- Keys in a KMS via envelope encryption; delete the DEK to "erase" from backups.
-- Blind indexes: equality only, leak which rows share a value.
-
-Next: [Part 3: Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10).
 
 ## Useful phrases for interviews
 

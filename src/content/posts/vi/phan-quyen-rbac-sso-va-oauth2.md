@@ -1,6 +1,6 @@
 ---
 title: "Phân quyền, SSO và OAuth2: từ RBAC tới OpenID Connect"
-description: "Vì sao kiểm role chưa đủ và đổi id trên URL là đọc được dữ liệu người khác: role + permission, kiểm quyền sở hữu, ABAC/ReBAC, SSO bằng cookie domain cha so với IdP + OpenID Connect, OAuth2 khác OIDC, OAuth 2.1 và Spring Security 7; cách duyệt code phân quyền do AI viết."
+description: "Khách đổi một số trên URL và đọc được vé của người khác, dù API có kiểm quyền. Từ đó đi qua kiểm chủ sở hữu, role và permission, quyền cũ còn nằm trong token, rồi SSO và OpenID Connect khi công ty có thêm app."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,20 +13,7 @@ tags: [rbac, permission-based-access, sso, oauth2, openid-connect]
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · **5. Phân quyền, SSO và OAuth2**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Anh là ai: token"] --> P["Được làm gì: permission"]
-  P --> O["Trên đối tượng nào: owner, tenant"]
-  O --> D["Dữ liệu"]
-```
-
-- Phân quyền hỏi ba câu: anh là ai, được làm loại việc gì, trên đối tượng nào. Thiếu câu thứ ba là IDOR.
-- Mặc định: code kiểm permission (`flights:create`), role là dữ liệu đổi lúc runtime; sở hữu và tenant nằm trong câu truy vấn.
-- Permission trong JWT thì quyền cũ tới khi hết hạn; access token 5–15 phút, quyền nhạy cảm tra lại.
-- SSO bằng cookie domain cha tin mọi subdomain; cách chuẩn là IdP trung tâm + OpenID Connect.
-- OAuth2 uỷ quyền (access token), OIDC xác thực (ID token); mọi client dùng authorization code + PKCE.
-
-**Đọc tiếp nếu:** API của bạn nhận id từ client, hoặc bạn sắp thêm SSO.
+Có quyền đọc booking chưa có nghĩa là được đọc mọi booking, nên điều kiện chủ sở hữu phải nằm ngay trong câu truy vấn. Code hỏi permission, còn role nào có permission nào thì để trong database cho dễ đổi. Khi có nhiều app, giao phần đăng nhập cho một identity provider nói OpenID Connect, đừng chia cookie ở domain cha.
 :::
 
 ::::sheet
@@ -94,36 +81,20 @@ Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách
 - Đặt token trên cookie domain cha: subdomain bị chiếm là mất session.
 ::::
 
-## 1. Vấn đề
+API đặt vé có kiểm quyền đàng hoàng: `hasAuthority('bookings:read')` rồi mới `findById(id)`. Một khách đang xem vé của mình ở `/bookings/1042`, tò mò đổi thành `/bookings/1043`, và thấy vé của người khác. Tối đó có script chạy hết dãy số. Sáng ra, 38.000 booking đã lộ.
 
-API đặt vé kiểm `hasAuthority('bookings:read')` rồi trả `findById(id)`. Một khách đổi `/bookings/1042` thành `/bookings/1043`, chạy script hết dãy số: 38.000 booking lộ trong một đêm.
+## Được đọc vé, nhưng vé của ai
 
-## 2. Ý chính
+`bookings:read` nói người này được đọc vé. Nó không nói gì về chủ của vé 1043. Lỗi này tên là IDOR (insecure direct object reference), thuộc nhóm Broken Access Control, nhóm đứng đầu OWASP Top 10. Nó khó thấy vì nhìn vào code thì rõ ràng có dòng kiểm quyền.
 
-"Được làm gì" và "trên đối tượng nào" là hai câu hỏi khác nhau; permission chỉ trả lời câu đầu. **Broken Access Control** đứng số 1 OWASP Top 10.
+```mermaid
+flowchart LR
+  A["Anh là ai: token"] --> P["Được làm gì: permission"]
+  P --> O["Trên đối tượng nào: owner, tenant"]
+  O --> D["Dữ liệu"]
+```
 
-| Câu hỏi | Ai trả lời | Thiếu thì thành |
-| --- | --- | --- |
-| Anh là ai | xác thực: session, JWT, IdP | ai cũng gọi được API |
-| Được làm loại việc gì | permission (`bookings:read`) | user thường gọi API admin |
-| Trên đối tượng nào | `owner_id`, `tenant_id` trong truy vấn | **IDOR**: đổi id là đọc dữ liệu người khác |
-
-### 2.1 Chọn mô hình nào?
-
-Chọn mô hình đơn giản nhất đủ dùng. Với mọi id từ client, hỏi "của ai" và trả **404** để không lộ đối tượng có tồn tại.
-
-| Mô hình | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| RBAC thuần (kiểm role) | nội bộ, 2–3 vai trò, ít đổi | role chồng lấn, đổi quyền phải deploy |
-| **Role + permission** | mặc định cho đa số backend | quy tắc theo thuộc tính hay quan hệ |
-| Cookie domain cha cho SSO | hai app nội bộ cùng domain | có app ở domain khác, người dùng ngoài |
-| **IdP + OpenID Connect** | từ ba app, MFA, social login, đối tác | một app duy nhất |
-
-### 2.2 OAuth2 và OIDC khác gì?
-
-**OAuth 2.0** là uỷ quyền: **access token** cho API biết client được làm gì (scope). **OpenID Connect** là xác thực: **ID token** cho app biết user là ai. Đăng nhập thì kiểm ID token, không dùng access token làm bằng chứng. Client có người dùng dùng **authorization code + PKCE**; implicit và password grant đã bị bỏ.
-
-## 3. Trong Java
+Ô thứ ba là chỗ API kia bỏ sót. Mình đặt nó ngay trong câu truy vấn, ở method phía dưới:
 
 ```java
 @Bean
@@ -146,38 +117,37 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 }
 ```
 
-`hasRole('ADMIN')` tìm authority `ROLE_ADMIN`, không phải `ADMIN`. Spring Security 7 (Boot 4) chỉ còn DSL kiểu lambda.
+Vé của người khác thì trả 404, giống hệt vé không tồn tại. Trả 403 là gián tiếp xác nhận vé 1043 có thật. Hệ thống cho nhiều công ty thuê chung thì lọc thêm `tenant_id`, và nên để Hibernate làm hộ bằng `@TenantId`, vì quên ở một câu truy vấn là lộ dữ liệu của cả một công ty.
 
-::::deep[Permission trong token, multi-tenant và SSO bằng cookie]
-| Permission ở đâu | Được | Mất |
-| --- | --- | --- |
-| Trong token (claim `scope`) | không gọi DB | quyền **cũ tới khi hết hạn**; header quá 8 KB chạm giới hạn proxy |
-| Tra DB/cache mỗi request | thu hồi gần tức thì | thêm một lần tra |
-| Kết hợp | token 5–15 phút, quyền nhạy cảm tra lại | phức tạp hơn |
+Đổi id sang UUID làm khó người dò, nhưng id vẫn lọt ra qua link chia sẻ và log. Coi nó là lớp phụ thôi.
 
-- **Role + permission**: code viết `hasAuthority('flights:create')` và không đổi nữa; cho SUPPORT quyền huỷ vé chỉ là một `INSERT INTO permission_binding`.
-- **Multi-tenant**: `role_binding` có `tenant_id`, token mang tenant đang làm việc, mọi truy vấn lọc theo tenant (Hibernate `@TenantId`). Row-Level Security của PostgreSQL là lớp phòng thủ thêm.
-- **SSO bằng cookie `Domain=domain.com`**: mọi subdomain (blog, landing page do agency làm, CNAME trỏ dịch vụ đã huỷ) đọc và ghi đè được token; subdomain bị chiếm là đủ để cướp session. Thêm app ở domain khác là làm lại.
-- **IdP** (Keycloak, Auth0, Entra ID) giữ mật khẩu, MFA và session toàn cục; mỗi app có cookie host-only `__Host-` riêng. Đăng xuất: back-channel logout (IdP gọi server-to-server tới từng app) là đáng tin nhất.
-- **ABAC** (OPA, Cedar) cho quy tắc theo thuộc tính ("chi nhánh HN chỉ sửa chuyến từ HAN"); **ReBAC** (OpenFGA, SpiceDB) cho chia sẻ và phân cấp ("được chia sẻ thư mục thì xem được file bên trong").
-- **ID token** luôn là JWT; kiểm `iss`, `aud` (client id của mình), `exp`, `nonce`. PKCE: client gửi `SHA256(code_verifier)`, đổi code thì gửi verifier, nên chặn được code cũng vô dụng. OAuth 2.1 vẫn là draft, gom best practice của RFC 9700.
-::::
+## Thêm quyền mà không phải deploy
 
-## 4. Làm việc với AI
+Dự án nào cũng hay bắt đầu bằng `hasRole('OPERATOR')` viết thẳng trong code. Rồi có thêm nhân viên hỗ trợ, gần giống OPERATOR nhưng được huỷ vé. Thế là thêm một role, sửa annotation, deploy. Vài năm sau có `OPERATOR_HN`, `OPERATOR_READONLY` và không ai dám xoá cái nào.
 
-**Giao cho AI:** cấu hình resource server, converter authority, test phân quyền đủ bốn ca.
+Cho code hỏi permission, kiểu `flights:create`, còn role chỉ là một nhóm permission nằm trong database. Cho SUPPORT huỷ vé giờ là một câu `INSERT`. App nội bộ có hai ba vai trò và ít khi đổi thì kiểm role thẳng vẫn ổn. Khi luật bắt đầu dựa vào thuộc tính, như "chi nhánh Hà Nội chỉ sửa chuyến bay từ Hà Nội", mới cần nghĩ tới một bộ luật riêng như OPA hay Cedar.
 
-**Tự kiểm:**
+Nhớ thêm chuyện tiền tố. `hasRole('ADMIN')` tìm chuỗi `ROLE_ADMIN`, `hasAuthority('ADMIN')` tìm đúng `ADMIN`, còn claim `scope` trong token thì Spring đổi thành `SCOPE_...` như code ở trên.
 
-- [ ] Mọi endpoint nhận id từ client có điều kiện sở hữu hoặc tenant trong truy vấn, trả 404.
-- [ ] `hasRole` và `hasAuthority` khớp quy ước tiền tố của converter.
-- [ ] Access token ngắn hạn; API kiểm `iss` và `aud`, không chỉ chữ ký.
+## Quyền đã gỡ, token vẫn còn
 
-## 5. Bài tập
+Để permission trong JWT thì API khỏi hỏi database. Đổi lại, token đã phát thì giữ quyền cũ tới lúc hết hạn. Mình để access token sống 5 tới 15 phút, và với việc nhạy cảm như hoàn tiền thì tra lại quyền ngay lúc đó. Bài 2 là chuyện xảy ra khi token sống 24 giờ.
+
+## Có thêm app thứ hai
+
+Công ty làm thêm trang quản trị và muốn đăng nhập một lần dùng cho cả hai (single sign-on, SSO). Cách nhanh nhất là đặt cookie `Domain=domain.com` để mọi subdomain cùng đọc. Nó chạy được, và nó tin luôn mọi subdomain, kể cả trang quảng cáo thuê ngoài làm hay một tên miền còn trỏ tới dịch vụ đã huỷ. Chỗ yếu nhất bị chiếm là phiên của mọi người đi theo. Thêm một app ở domain khác thì phải làm lại từ đầu.
+
+Mình chọn để riêng một nơi lo đăng nhập, gọi là identity provider (IdP), như Keycloak hay Entra ID. Nó giữ mật khẩu, MFA và phiên chung, mỗi app có cookie của mình. Đổi lại bạn có thêm một hệ thống phải trông, nên chỉ có đúng một app thì khoan.
+
+App nói chuyện với IdP bằng OpenID Connect, dựng trên OAuth2. Hai cái tên hay bị lẫn vì mỗi cái đưa ra một loại token. OAuth2 cấp access token, cho API biết app được làm gì thay bạn. OpenID Connect thêm ID token, cho app biết bạn là ai. Làm đăng nhập thì kiểm ID token (`iss`, `aud`, `exp`, `nonce`). Nếu lấy access token làm bằng chứng đăng nhập, một token cấp cho app khác cũng mở được cửa app của bạn.
+
+Luồng nên dùng cho app có người đăng nhập là authorization code kèm PKCE. Lúc bắt đầu, app gửi trước bản băm của một chuỗi ngẫu nhiên, lúc đổi code lấy token thì đưa chuỗi gốc ra. Ai chặn được code giữa đường cũng không có chuỗi đó. Bài hướng dẫn nào còn dùng implicit hay password grant thì đã cũ, Spring Security 7 đã gỡ hẳn password grant.
+
+## Bài tập
 
 ### Bài 1: Duyệt endpoint "chỉ ADMIN hoặc chủ vé được huỷ"
 
-Converter của dự án đọc claim `roles` thành authority không tiền tố (`ADMIN`). Tìm lỗi, nêu test, sửa.
+Dự án có một converter đọc claim `roles` thành quyền không tiền tố (`ADMIN`). Tìm lỗi, nghĩ test, rồi sửa.
 
 ```java
 @DeleteMapping("/bookings/{id}")
@@ -190,31 +160,26 @@ void cancel(@PathVariable long id) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- **IDOR**: mọi khách có `bookings:cancel` huỷ được vé của bất kỳ ai, vì `findById(id)` không lọc theo chủ. Sửa: `findByIdAndOwnerId(id, userId(jwt))`, trả 404.
-- **Tiền tố**: `hasRole('ADMIN')` tìm `ROLE_ADMIN`, converter sinh `ADMIN`, nên admin thật luôn bị 403. Sửa: `hasAuthority('ADMIN')` hoặc cấu hình converter thêm `ROLE_`.
-- Admin huỷ vé người khác là nhánh riêng: kiểm quyền admin trước, ghi audit log.
-- Test: A huỷ vé của B → 404; admin huỷ vé bất kỳ → 204; khách thiếu scope → 403; không token → 401.
+Khách nào có `bookings:cancel` cũng huỷ được vé của bất kỳ ai, vì `findById(id)` không lọc theo chủ. Đổi thành `findByIdAndOwnerId(id, userId(jwt))`, không thấy thì trả 404.
+
+Admin thật thì lại luôn nhận 403: `hasRole('ADMIN')` tìm `ROLE_ADMIN` trong khi converter sinh ra `ADMIN`. Dùng `hasAuthority('ADMIN')`, hoặc cho converter thêm `ROLE_`.
+
+Admin huỷ vé của người khác nên là một nhánh riêng, kiểm quyền admin trước và ghi audit log.
+
+Bốn test: A huỷ vé của B nhận 404, admin huỷ vé bất kỳ nhận 204, khách thiếu scope nhận 403, không có token nhận 401.
 ::::
 
-### Bài 2: Đọc sự cố thu hồi quyền
+### Bài 2: Người đã nghỉ việc vẫn tạo được chuyến bay
 
-Nhân viên vận hành nghỉ việc lúc 9:00, admin gỡ role trong DB lúc 9:05. Audit log: tài khoản đó vẫn gọi `POST /flights` thành công lúc 11:40. Access token sống 24 giờ, mang claim `scope`, API chỉ kiểm chữ ký và `exp`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Một nhân viên vận hành nghỉ việc lúc 9:00, admin gỡ role trong database lúc 9:05. Audit log cho thấy tài khoản đó vẫn gọi `POST /flights` thành công lúc 11:40. Access token sống 24 giờ, mang claim `scope`, API chỉ kiểm chữ ký và `exp`. Vì sao, 15 phút đầu bạn làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Nguyên nhân:** token phát trước 9:05 vẫn mang `flights:create`, còn hạn tới hôm sau; API không tra lại quyền.
-- **15 phút:** thêm `sub` vào danh sách chặn mà resource server kiểm (không có thì xoay khoá ký, chấp nhận mọi người đăng nhập lại); vô hiệu refresh token và session ở IdP; rà audit log từ 9:00.
-- **Sửa gốc:** access token 5–15 phút; lúc đổi refresh token kiểm lại quyền hiện tại; nghiệp vụ nhạy cảm tra quyền từ nguồn sự thật; quy trình nghỉ việc gọi API thu hồi của IdP.
+Token phát trước 9:05 vẫn ghi `flights:create` và còn hạn tới hôm sau. API không hỏi lại ai, nên không biết role đã bị gỡ.
+
+Trong 15 phút đầu, đưa `sub` của tài khoản vào danh sách chặn mà API kiểm. Chưa có danh sách đó thì xoay khoá ký, chấp nhận mọi người phải đăng nhập lại. Huỷ refresh token và phiên ở IdP, rồi rà audit log từ 9:00.
+
+Sửa gốc: access token 5 tới 15 phút, mỗi lần refresh thì đọc lại quyền hiện tại, việc nhạy cảm tra quyền ngay lúc làm. Quy trình nghỉ việc cũng cần một bước gọi API thu hồi của IdP, để không phụ thuộc vào trí nhớ của ai.
 ::::
-
-## Tóm tắt
-
-- Ba câu: là ai, được làm gì, trên đối tượng nào; thiếu câu ba là IDOR.
-- Code kiểm permission; role là dữ liệu; sở hữu nằm trong truy vấn, trả 404.
-- Permission trong token cũ tới khi hết hạn: token ngắn, việc nhạy cảm tra lại.
-- SSO chuẩn là IdP + OIDC, không phải cookie domain cha.
-- OAuth2 uỷ quyền, OIDC xác thực; authorization code + PKCE cho mọi client.
-
-Đọc thêm: [Refresh token xoay vòng và phân quyền trong Spring](/posts/refresh-token-xoay-vong-va-phan-quyen-spring).
 
 ## Từ vựng tiếng Anh
 

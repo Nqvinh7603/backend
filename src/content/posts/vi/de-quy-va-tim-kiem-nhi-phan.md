@@ -1,6 +1,6 @@
 ---
 title: "Đệ quy, tìm kiếm nhị phân và các thuật toán thông dụng"
-description: "Đệ quy và call stack trong JVM, memoization, tìm kiếm tuyến tính và nhị phân cùng các bug kinh điển, số nguyên tố, Fibonacci, palindrome, kèm các bài tập đệ quy có lời giải."
+description: "Hàm tìm kiếm nhị phân trong JDK từng mang một lỗi suốt khoảng chín năm. Bài này viết lại hàm đó cho chắc, chỉ ra những chỗ hay lệch, và nói lúc nào đệ quy trong Java nên đổi thành vòng lặp."
 date: 2026-11-17
 area: dsa
 level: mid
@@ -13,23 +13,7 @@ tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, i
 > Cụm bài **Thuật toán cơ bản**: [1. Big-O và sắp xếp O(n²)](/posts/thuat-toan-co-ban) · **2. Đệ quy và tìm kiếm nhị phân** · [3. Merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2)
 
 :::summary
-```mermaid
-flowchart TD
-  S["lo = 0, hi = n"] --> C{"lo < hi?"}
-  C -- "không" --> D["trả lo: vị trí đầu tiên a[i] >= key"]
-  C -- "có" --> M["mid = lo + (hi - lo) / 2"]
-  M --> Q{"a[mid] < key?"}
-  Q -- "có" --> L["lo = mid + 1"] --> C
-  Q -- "không" --> H["hi = mid"] --> C
-```
-
-- Đệ quy cần **base case** và mỗi lời gọi phải tiến gần base case; thiếu một là chạy mãi.
-- Độ sâu `d` tốn O(d) stack; Java không có tail-call optimization, vài chục nghìn tầng là tràn.
-- Bài con lặp lại thì **memoization**: Fibonacci từ O(2ⁿ) xuống O(n).
-- Binary search đúng khi giữ được **invariant** của đoạn `[lo, hi)` qua mỗi vòng, kể cả mảng rỗng.
-- Ba bug kinh điển: `(low + high) / 2` tràn số, lệch một (off-by-one), vòng lặp không co lại.
-
-**Đọc tiếp nếu:** bạn sắp duyệt một hàm đệ quy hay binary search do AI viết, hoặc service vừa ném `StackOverflowError` trên dữ liệu thật.
+Tìm kiếm nhị phân ít khi sai ở ý tưởng, nó sai ở biên. Trước khi viết vòng lặp, hãy nói ra điều gì luôn đúng về đoạn `[lo, hi)` và chắc rằng mỗi vòng đoạn đó ngắn lại. Đệ quy cũng có biên của nó là độ sâu: vài chục tầng thì yên tâm, còn sâu theo dữ liệu người dùng thì dùng vòng lặp.
 :::
 
 ::::sheet
@@ -100,28 +84,13 @@ Bản dịch thẳng từ định nghĩa thường chậm hoặc có bug. Bản 
 - `computeIfAbsent` gọi đệ quy: `ConcurrentModificationException`.
 ::::
 
-## 1. Vấn đề
+Năm 2006, Joshua Bloch, người viết hàm tìm kiếm nhị phân cho JDK, kể rằng hàm đó có lỗi. Nó nằm yên khoảng chín năm cho tới khi làm hỏng chương trình của một người dùng. Dòng sai trông thế này: `int mid = (low + high) / 2`.
 
-Hàm binary search tra giá chạy đúng ba năm, tới ngày bảng giá vượt 1,1 tỷ phần tử thì ném `ArrayIndexOutOfBoundsException` với index âm. Cùng tuần, hàm đệ quy duyệt cây comment ném `StackOverflowError` ở một nhánh comment sâu 100.000 tầng.
+Với mảng nhỏ thì không sao. Mảng có từ khoảng một tỉ phần tử (2³⁰) trở lên thì `low + high` có thể vượt `Integer.MAX_VALUE`, tổng quay về số âm, `mid` âm theo, và Java ném `ArrayIndexOutOfBoundsException`. [Bài viết của ông](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) đáng đọc vì một lẽ khác: hàm mười dòng, ai cũng tưởng mình viết được, mà người giỏi vẫn sai. Mảng một tỉ phần tử thì hiếm ai gặp. Những lỗi khác của cùng hàm này thì gặp hằng ngày.
 
-## 2. Ý chính
+## Nói trước điều luôn đúng
 
-Cả hai thuật toán đều chia nhỏ bài toán. Bug nằm ở **biên**: đoạn đang xét có co lại không, và tài nguyên ẩn (phạm vi `int`, stack) có đủ không. Viết invariant trước khi viết vòng lặp: với nửa mở `[lo, hi)`, mọi phần tử trước `lo` nhỏ hơn `key`, mọi phần tử từ `hi` trở đi ≥ `key`, và mỗi vòng `hi - lo` giảm.
-
-| Bug | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Tràn số ở `mid` | index âm, mảng trên ~1 tỷ phần tử | `low + high` vượt `Integer.MAX_VALUE` |
-| Lệch một | sót phần tử cuối, đọc `a[n]` | trộn `[lo, hi]` với `[lo, hi)` |
-| Vòng lặp không co | treo khi còn hai phần tử | `lo = mid` với `mid` làm tròn xuống |
-| Đệ quy quá sâu | `StackOverflowError` | độ sâu tăng theo input |
-
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Đệ quy | độ sâu O(log n) hoặc nhỏ: chia để trị, cây cân bằng | độ sâu tăng theo input: linked list, cây do người dùng tạo |
-| Vòng lặp + `ArrayDeque` | độ sâu phụ thuộc dữ liệu | cấu trúc nông, bản đệ quy rõ hơn |
-| Binary search | dữ liệu đã sắp, truy cập ngẫu nhiên O(1), hàm đơn điệu | linked list, dữ liệu chưa sắp |
-
-## 3. Trong Java
+Bài toán hay cần nhất là tìm vị trí đầu tiên có giá trị từ `key` trở lên. Trước khi gõ `while`, mình viết ra giấy một câu: mọi thứ trước `lo` đều nhỏ hơn `key`, mọi thứ từ `hi` trở đi đều lớn hơn hoặc bằng `key`. Câu này gọi là bất biến (invariant). Chưa biết gì về mảng thì `lo = 0`, `hi = a.length`, và câu đó đúng sẵn vì hai phía đều rỗng.
 
 ```java
 // Vị trí nhỏ nhất i sao cho a[i] >= key; trả a.length nếu không có
@@ -139,33 +108,45 @@ static int lowerBound(int[] a, int key) {
 int i = Arrays.binarySearch(prices, key);  // không thấy: -(vị trí chèn) - 1; trùng: không chắc vị trí nào
 ```
 
-Ngôn ngữ khác: Go có `sort.Search`, Python có `bisect_left`; Python không tràn số nhưng vẫn lệch một và vẫn giới hạn độ sâu đệ quy (1.000 mặc định).
+Giờ mỗi nhánh tự giải thích được. `a[mid]` nhỏ hơn `key` thì nó thuộc phía trước, nên `lo` nhảy qua nó. Ngược lại thì nó có thể chính là đáp án, nên `hi` dừng ngay tại đó. Khi `lo` gặp `hi` thì không còn phần tử nào chưa biết.
 
-::::deep[Call stack, memoization và các bài kinh điển]
-- Mỗi lời gọi đệ quy đẩy một **stack frame** (tham số, biến cục bộ, địa chỉ trả về). Stack mặc định cỡ 1–2 MB mỗi thread; vài chục nghìn tầng là `StackOverflowError`.
-- **Memoization**: lưu kết quả bài con vào mảng. Không gọi đệ quy bên trong `HashMap.computeIfAbsent`: nó ném `ConcurrentModificationException`.
-- **Số nguyên tố**: thử chia tới `√n` (`i * i <= n`, dùng `long` để không tràn).
-- **Palindrome**: hai con trỏ từ hai đầu, O(n) thời gian, O(1) bộ nhớ; bản `substring` đệ quy tạo chuỗi mới mỗi tầng, O(n²).
-- **Hàm đơn điệu**: binary search dùng được cho câu hỏi "giá trị nhỏ nhất x sao cho điều kiện đúng" (ví dụ dung lượng tối thiểu), không chỉ cho mảng.
-::::
+```mermaid
+flowchart TD
+  S["lo = 0, hi = n"] --> C{"lo < hi?"}
+  C -- "không" --> D["trả lo: vị trí đầu tiên a[i] >= key"]
+  C -- "có" --> M["mid = lo + (hi - lo) / 2"]
+  M --> Q{"a[mid] < key?"}
+  Q -- "có" --> L["lo = mid + 1"] --> C
+  Q -- "không" --> H["hi = mid"] --> C
+```
 
-## 4. Làm việc với AI
+Dấu `>>> 1` chia đôi mà coi tổng như số không dấu, nên lỗi của năm 2006 không xảy ra. Viết `lo + (hi - lo) / 2` cũng được.
 
-**Giao cho AI:** test biên, property test so với linear search trên 10.000 mảng ngẫu nhiên, đổi hàm đệ quy sang bản `ArrayDeque`.
+## Những chỗ hay lệch
 
-**Tự kiểm trong code AI viết:**
+Lỗi mình gặp nhiều nhất khi duyệt code là trộn hai cách ghi đoạn. Đã lấy `hi = a.length` thì điều kiện là `lo < hi`. Lấy `hi = a.length - 1` thì phải là `lo <= hi`. Trộn vào nhau là sót phần tử cuối hoặc đọc quá mảng.
 
-- [ ] `mid` tính bằng `lo + (hi - lo) / 2` hoặc `(lo + hi) >>> 1`.
-- [ ] Một quy ước đoạn duy nhất: `hi = a.length` đi với `lo < hi`, `hi = a.length - 1` đi với `lo <= hi`.
-- [ ] Mỗi nhánh làm đoạn co lại; sau vòng lặp kiểm `lo < a.length` trước khi đọc `a[lo]`.
-- [ ] Có phần tử trùng thì nói rõ trả vị trí nào.
-- [ ] Hàm đệ quy ghi độ sâu tối đa; sâu theo input thì đã đổi sang vòng lặp.
+Lỗi thứ hai là đoạn không ngắn lại. Còn hai phần tử, `mid` làm tròn xuống trúng `lo`, rồi code gán `lo = mid`: vòng lặp quay mãi, và thứ bạn thấy trên production là một thread ăn trọn một core. Bài 1 có đúng ca này.
 
-## 5. Bài tập
+Cuối cùng là giá trị trùng nhau. `Arrays.binarySearch` trả về một vị trí khớp, không hứa là vị trí nào. Cần cái đầu tiên thì phải tự viết như trên, và ghi rõ điều đó ở tên hàm.
 
-### Bài 1: Duyệt binary search AI viết
+Kiểm nhanh nhất là cho hàm của bạn và một vòng `for` tìm từ đầu tới cuối chạy trên 10.000 mảng ngẫu nhiên, có cả mảng rỗng và mảng toàn số giống nhau, rồi so kết quả.
 
-AI ghi "tìm vị trí cuối cùng ≤ key, O(log n), đã test với `[1, 3, 5]`". Với `[1, 3]` và `key = 3` thì hàm treo. Tìm lỗi, nêu test chứng minh, sửa.
+## Tìm trên thứ không phải mảng
+
+Cách nghĩ này dùng được ở mọi chỗ mà câu trả lời đổi từ "chưa được" sang "được" đúng một lần. Ví dụ cần biết xe chở tối thiểu bao nhiêu cân mỗi chuyến để giao hết hàng trong 5 ngày. Tải trọng nhỏ thì không kịp, tăng dần tới một mức thì kịp, và lớn hơn nữa vẫn kịp. Lấy khoảng tải trọng có thể có, thử ở giữa, bỏ đi một nửa. Từ 1 tới 1 tỉ chỉ cần khoảng 30 lần thử.
+
+## Đệ quy hỏng ở độ sâu
+
+Tìm kiếm nhị phân viết bằng đệ quy cũng ổn, vì 30 tầng chẳng là gì. Mỗi lời gọi chưa xong chiếm một khoảng trên stack của thread, và Java không gộp các lời gọi cuối hàm lại giúp bạn. Vài chục nghìn tầng là `StackOverflowError`.
+
+Vậy khi gặp một hàm đệ quy, hỏi xem độ sâu do ai quyết định. Chia đôi mỗi bước thì là do thuật toán, cứ giữ. Đi dọc một danh sách, hay đi theo cây comment do người dùng tạo, thì là do dữ liệu, và sớm muộn có người tạo ra cái sâu 100.000 tầng. Đổi sang vòng lặp với `ArrayDeque`, cách làm có ở [bài thực hành đệ quy](https://steelreed.com/posts/bai-tap-de-quy-va-sap-xep/). Đừng bắt `StackOverflowError` để chạy tiếp, vì lúc đó bạn không biết hàm đã dừng giữa chừng ở đâu.
+
+## Bài tập
+
+### Bài 1: Hàm bị treo
+
+AI ghi "tìm vị trí cuối cùng có giá trị ≤ key, O(log n), đã test với `[1, 3, 5]`". Đưa vào `[1, 3]` với `key = 3` thì hàm treo. Tìm mọi lỗi, nêu test cho từng lỗi, rồi sửa.
 
 ```java
 static int lastAtMost(int[] a, int key) {
@@ -180,31 +161,24 @@ static int lastAtMost(int[] a, int key) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Vòng lặp không co**: `lo = 0, hi = 1` thì `mid = 0`, `a[0] <= 3` nên `lo = 0` mãi. Sửa bằng làm tròn lên `mid = (lo + hi + 1) >>> 1`, hoặc chuyển sang nửa mở: `upperBound(a, key) - 1`.
-- **Tràn số**: `(lo + hi) / 2` tràn khi mảng trên ~1 tỷ phần tử.
-- **Mảng rỗng và key nhỏ hơn mọi phần tử**: hàm trả 0, đọc như "phần tử 0 ≤ key" là sai; phải trả -1.
-- Test: `[1, 3]` với key 3 (treo), `[]` với key 5, `[4, 6]` với key 1, và property test so với linear search.
+1. Đoạn không ngắn lại. `lo = 0, hi = 1` thì `mid = 0`, `a[0] <= 3` nên `lo` vẫn là 0, mãi mãi. Làm tròn lên thì hết: `mid = (lo + hi + 1) >>> 1`. Hoặc viết `upperBound` (vị trí đầu tiên lớn hơn `key`) theo kiểu nửa mở rồi trừ 1.
+2. `(lo + hi) / 2` tràn số với mảng từ khoảng một tỉ phần tử.
+3. Mảng rỗng, hoặc mọi phần tử đều lớn hơn `key`, thì hàm vẫn trả 0. Người gọi hiểu là phần tử 0 thoả điều kiện. Phải trả -1.
+
+Test: `[1, 3]` với key 3, `[]` với key 5, `[4, 6]` với key 1. Cho test đầu một giới hạn thời gian, vì lỗi của nó là treo. Thêm một test so với cách tìm tuần tự trên mảng ngẫu nhiên.
 ::::
 
-### Bài 2: Chọn cấu trúc tra giá theo bậc
+### Bài 2: Tra giá theo bậc cân nặng
 
-Bảng giá ship có 2.000 bậc cân nặng (0 g, 500 g, 1.000 g…), cần "giá của bậc lớn nhất ≤ cân nặng", đọc 5.000 lần/giây, bảng đổi vài lần một tháng. AI đưa ba phương án: (A) `HashMap<Integer, Price>` theo cân nặng; (B) mảng đã sắp + binary search; (C) `TreeMap.floorEntry`. Chọn, nêu lý do.
+Bảng giá ship có 2.000 bậc (0 g, 500 g, 1.000 g…). Cần giá của bậc lớn nhất không vượt cân nặng của gói hàng, 5.000 lần mỗi giây, bảng đổi vài lần một tháng. AI đưa ba cách: (A) `HashMap<Integer, Price>` theo cân nặng; (B) mảng đã sắp và tìm kiếm nhị phân; (C) `TreeMap.floorEntry`. Bạn chọn cách nào?
 
 ::::deep[Lời giải Bài 2]
-- **A** không trả lời được "bậc lớn nhất ≤ x": `HashMap` chỉ tra đúng khoá, phải làm tròn cân nặng về bậc trước, mà đó chính là bài toán.
-- **B** và **C** đều O(log n) và đúng. Chọn **C** khi bảng thay đổi trong lúc chạy (thêm, xoá bậc O(log n), code rõ nghĩa); chọn **B** khi bảng gần như cố định và cần ít bộ nhớ, ít cache miss nhất: mảng liền kề nhanh hơn cây đỏ đen ở cùng Big-O.
-- Bảng đổi vài lần một tháng: dựng lại mảng immutable mỗi lần đổi và thay tham chiếu (`volatile`), đọc không cần lock.
+(A) bị loại, vì `HashMap` chỉ tra được đúng khoá. Muốn dùng nó thì phải biết trước gói 730 g thuộc bậc 500 g, mà đó chính là câu đang hỏi.
+
+(B) và (C) đều đúng và đều O(log n). Mình chọn (C) trước, vì `floorEntry` có sẵn, đọc là hiểu, và 5.000 lần tra mỗi giây trên 2.000 bậc là việc nhẹ. Bảng đổi thì dựng một `TreeMap` mới rồi thay tham chiếu `volatile`, người đọc không cần khoá.
+
+Đổi sang (B) khi đo thấy chỗ này thật sự chiếm thời gian. Mảng nằm liền nhau trong bộ nhớ nên nhanh hơn cây dù cùng Big-O.
 ::::
-
-## Tóm tắt
-
-- Đệ quy: base case, tiến về base case, và biết độ sâu tối đa.
-- Java không tối ưu tail call; sâu theo input thì dùng vòng lặp + `ArrayDeque`.
-- Bài con lặp lại: memoization bằng mảng.
-- Binary search: viết invariant `[lo, hi)` trước; `mid` không tràn; mỗi nhánh co đoạn.
-- Ưu tiên thư viện chuẩn; tự viết thì có property test so với linear search.
-
-Đọc thêm: [Merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2).
 
 ## Từ vựng tiếng Anh
 

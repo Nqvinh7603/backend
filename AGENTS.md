@@ -9,4 +9,6 @@ Working next to another agent on this repo:
 - Before committing, run `git diff --stat origin/main` and check it lists only the files you meant to change.
 - Open a PR; merge only when the required check `ci-ok` is green. Never push to `main`, never force-push someone else's branch.
 - Flyway: take the next migration number after `origin/main` AND every open PR (`gh pr list`), because another agent may be adding one at the same time.
+- Before writing anything a reader sees (posts, lessons, questions, UI copy), read `docs/writing-voice.md`. Never bring back the old post template (Vấn đề / Ý chính / Trong Java / Làm việc với AI / Tóm tắt): readers called it AI slop.
+- `ci-ok` does not cover the root Astro job `build-deploy` (posts check, build, links). Check that job by hand before merging a content change.
 - Stay out of production: no SSH to servers, no prod database, no `.env` files, no sending email, no posting to Threads/Discord. Those are handled outside this repo.

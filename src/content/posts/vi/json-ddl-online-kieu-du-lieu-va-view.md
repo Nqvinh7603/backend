@@ -1,6 +1,6 @@
 ---
 title: "Schema thay đổi theo thời gian: cột JSON, DDL online, kiểu dữ liệu và view"
-description: "Vì sao cột dự phòng c1..c6 đã lỗi thời, thêm cột và index không downtime trên MySQL 8.4/9.7 và PostgreSQL 18, index trường JSON (và vì sao cột sinh VIRTUAL của PostgreSQL 18 không index được), chọn kiểu chuỗi, số, tiền, thời gian, view MERGE, TEMPTABLE, materialized cùng các bẫy hiệu năng và bảo mật, kèm số đo thật và cách duyệt migration do AI viết."
+description: "Thêm một cột chỉ mất 3 ms khi chạy thử, lên production thì API đứng 10 phút. Vì sao, cách chặn bằng một dòng cấu hình, và mấy quyết định đi kèm khi sửa schema đang chạy: cột thật hay JSON, kiểu cho tiền và giờ, view nào làm chậm."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,22 +13,7 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · **2. Cột JSON, DDL online, kiểu dữ liệu và view** · [3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Thuộc tính dùng để?"} -->|"lọc, JOIN, sắp xếp, ràng buộc"| COL["Cột thật"]
-  Q -->|"thưa, chỉ hiển thị"| J["JSON"]
-  J --> IX["Index: expression index / GIN"]
-  COL --> ADD["Thêm cột: INSTANT / metadata"]
-  ADD -.->|"metadata lock"| ML["lock_timeout ngắn + thử lại"]
-```
-
-- Cột dự phòng `c1..c6` là anti-pattern: thêm cột thật giờ chỉ tốn vài ms trên MySQL 8+ và PostgreSQL 11+.
-- Lọc, JOIN, sắp xếp, constraint → cột thật; thuộc tính thưa, chỉ hiển thị → JSON, index được khi cần.
-- ALTER "online" vẫn cần **metadata lock**; một transaction dài làm cả bảng đứng. Đặt `lock_timeout` ngắn rồi thử lại.
-- Tiền: `DECIMAL` hoặc số nguyên, không `FLOAT`; MySQL `TIMESTAMP` đổi theo `time_zone` và dừng ở 2038.
-- JOIN vào view có `GROUP BY` thì view bị tính toàn bộ trước.
-
-**Đọc tiếp nếu:** bạn sắp viết migration cho bảng lớn, đang cân nhắc cột JSON, hoặc duyệt migration do AI sinh.
+Thêm cột giờ gần như tức thì, nhưng câu `ALTER` vẫn cần khoá cả bảng trong chốc lát, và khi nó phải chờ thì mọi truy vấn tới sau cũng chờ theo. Đặt `lock_timeout` vài giây cho mọi migration rồi thử lại. Thuộc tính nào dùng để lọc, nối hay ràng buộc thì làm cột thật, thứ chỉ để hiển thị và ít dòng có thì để trong JSON.
 :::
 
 ::::sheet
@@ -97,30 +82,24 @@ flowchart TD
 - Cấp quyền trên view để phân quyền, quên view chạy với quyền chủ.
 ::::
 
-## 1. Vấn đề
+Chuyện của một buổi chiều:
 
-Migration thêm một cột nullable vào bảng `orders` chỉ mất **3 ms** khi chạy thử. Trên production, nó đứng chờ sau một báo cáo 10 phút; mọi `SELECT` mới xếp hàng sau nó, API trả 503 suốt **10 phút**. Câu `ALTER` không sai, chỉ thiếu một dòng `lock_timeout`.
+```text
+13:58  job báo cáo bắt đầu đọc bảng orders
+14:00  Flyway chạy: ALTER TABLE orders ADD COLUMN note text
+14:00  API bắt đầu trả 503
+14:10  job báo cáo xong, API sống lại
+```
 
-## 2. Ý chính
+Câu `ALTER` này đã chạy thử, mất 3 ms. Nó không sai chỗ nào. Mười phút kia là thời gian đứng chờ.
 
-Dữ liệu sống lâu hơn code, nên đổi schema trên bảng lớn đi theo **expand/contract**: thêm cột mới, ghi kép, backfill theo batch, chuyển đọc, cuối cùng mới bỏ cột cũ.
+## Một câu chờ, cả bảng chờ theo
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Cột thật | lọc, JOIN, sắp xếp, cần `NOT NULL`, `CHECK`, FK | thuộc tính khác nhau theo từng loại bản ghi |
-| JSON | thưa, khác theo loại bản ghi, chỉ hiển thị | trường có trong mọi `WHERE` |
-| Expression index / GIN trên JSON | thỉnh thoảng lọc theo một trường JSON | trường đã là điều kiện chính: nâng thành cột |
-| View | đơn giản hoá truy vấn, tương thích ngược khi đổi tên | che một `GROUP BY` rồi JOIN vào nó |
+Thêm một cột cho phép NULL chỉ sửa phần mô tả bảng, không đụng tới dữ liệu, nên bảng to mấy cũng nhanh. Nhưng để sửa phần mô tả, nó cần một khoảnh khắc không ai đang dùng bảng. Job báo cáo đang đọc dở, nên `ALTER` đứng chờ.
 
-### 2.1 ALTER "online" khoá gì?
+Khoá được cấp theo thứ tự tới. Các câu `SELECT` của khách tới sau `ALTER` thì xếp sau nó, dù chúng với job báo cáo vốn chẳng cản gì nhau. Vài giây sau connection pool cạn. Mở `pg_stat_activity` ra sẽ thấy cả hàng dài `wait_event = relation` trên `orders`.
 
-Thêm cột nullable giờ chỉ sửa metadata (MySQL `INSTANT`, PostgreSQL 11+). Nhưng đầu và cuối mỗi `ALTER` vẫn cần khoá độc quyền ngắn. Nếu một transaction dài đang đọc bảng, `ALTER` xếp hàng chờ nó, và **mọi truy vấn mới xếp hàng sau `ALTER`**.
-
-Hai thứ còn ghi lại cả bảng: `ADD COLUMN` với default volatile (`now()` trên MySQL cũ, `gen_random_uuid()`), và đổi kiểu cột. Tiền dùng `DECIMAL` hoặc số nguyên vì `FLOAT` lưu cơ số 2, lệch 0,01.
-
-## 3. Trong SQL
-
-Mọi migration: chờ khoá tối đa vài giây rồi thất bại, để tool thử lại.
+Gặp lúc đang xảy ra thì huỷ câu `ALTER` bằng `pg_cancel_backend`, hàng chờ chạy lại ngay. Còn để lần sau không có chuyện này, dặn nó đừng chờ lâu:
 
 ```sql
 SET lock_timeout = '3s';                     -- PostgreSQL
@@ -139,34 +118,42 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-Flyway, Liquibase, golang-migrate hay Prisma đều gặp đúng các khoá này, vì đây là việc của database.
+Sau 3 giây không lấy được khoá thì migration thất bại, chạy lại lúc khác. Deploy đỏ một lần vẫn dễ chịu hơn API đứng. Báo cáo dài thì cho chạy trên replica. Nếu `CREATE INDEX CONCURRENTLY` hỏng giữa chừng, nó để lại một index ở trạng thái `INVALID`, phải xoá rồi tạo lại.
 
-::::deep[Kiểu dữ liệu và view: những bẫy đáng nhớ]
-- **Số nguyên**: kiểu nhỏ nhất đủ chứa; id có thể lớn thì `BIGINT` từ đầu. `INT(11)` chỉ là độ rộng hiển thị.
-- **Thời gian MySQL**: `TIMESTAMP` lưu UTC và đổi theo `time_zone` của session, giới hạn tới năm 2038; `DATETIME` không đổi. PostgreSQL dùng `timestamptz`.
-- **NULL**: tránh nếu có giá trị mặc định có nghĩa, nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`).
-- **View MERGE và TEMPTABLE** (MySQL): view có `GROUP BY`, `DISTINCT`, `LIMIT`, `UNION` bị tính vào bảng tạm trước. JOIN 3 tác giả vào view đếm bài viết trên 2 triệu bài có thể tổng hợp gần như cả bảng; `CROSS JOIN LATERAL` đếm riêng từng tác giả qua index.
-- **Quyền**: view PostgreSQL mặc định chạy với quyền **chủ view**; bật `security_invoker = true` (PostgreSQL 15+) để row-level security áp theo người gọi.
-- **Generated column** trên PostgreSQL 18 mặc định là virtual và không index được; ghi `STORED` (ghi lại bảng) hoặc dùng expression index.
-::::
+Đổi tên hay đổi kiểu cột thì đừng làm trong một câu, vì bản code cũ vẫn đang chạy lúc deploy. Thêm cột mới, ghi vào cả hai, chép dữ liệu cũ theo từng lô, chuyển phần đọc sang, rồi mới bỏ cột cũ. Cách này tên là expand/contract.
 
-## 4. Làm việc với AI
+## Cột thật hay nhét vào JSON
 
-**Giao cho AI:** bản nháp migration theo expand/contract, script backfill theo batch, liệt kê view có `GROUP BY` bị JOIN.
+Ngày thêm cột còn phải chép lại cả bảng, người ta đặt sẵn `c1` tới `c6` để dành, và vài năm sau không ai nhớ `c4` là gì. Giờ thêm cột mất vài mili giây, không còn lý do đó nữa.
 
-**Tự kiểm trong code AI viết:**
+```mermaid
+flowchart TD
+  Q{"Thuộc tính dùng để?"} -->|"lọc, JOIN, sắp xếp, ràng buộc"| COL["Cột thật"]
+  Q -->|"thưa, chỉ hiển thị"| J["JSON"]
+  J --> IX["Index: expression index / GIN"]
+  COL --> ADD["Thêm cột: INSTANT / metadata"]
+  ADD -.->|"metadata lock"| ML["lock_timeout ngắn + thử lại"]
+```
 
-- [ ] Mỗi migration đặt `lock_timeout` khoảng 3 giây.
-- [ ] `ADD COLUMN` không có default volatile trên bảng lớn.
-- [ ] Index PostgreSQL dùng `CONCURRENTLY`, ngoài transaction.
-- [ ] Không có `FLOAT`/`DOUBLE` cho tiền.
-- [ ] Đổi tên hay đổi kiểu cột đi qua expand/contract, không một câu `RENAME`.
+Mã giới thiệu, thứ bạn sẽ tìm theo và cần duy nhất, là cột thật. Màu áo của sản phẩm này, dung tích của sản phẩm kia, mỗi loại một kiểu và chỉ để hiện ra, thì để trong JSON. Thỉnh thoảng cần lọc theo một trường JSON thì đặt index lên biểu thức như trên. Khi trường đó có mặt trong hầu hết các `WHERE`, đưa nó ra thành cột.
 
-## 5. Bài tập
+## Tiền, giờ và số lớn
 
-### Bài 1: Duyệt migration "online"
+Vài kiểu dữ liệu chọn sai từ đầu thì sửa rất mệt. Tiền dùng `DECIMAL` hoặc số nguyên theo đơn vị nhỏ nhất, đừng dùng `FLOAT`, nó không ghi được chính xác 0,1. Giờ thì PostgreSQL dùng `timestamptz`. Ở MySQL, `TIMESTAMP` tự đổi theo múi giờ của connection và chỉ đi tới năm 2038, `DATETIME` thì để nguyên những gì bạn ghi. Id của bảng có thể lớn thì `BIGINT` ngay, vì đổi kiểu cột là phải ghi lại cả bảng.
 
-AI sinh migration cho PostgreSQL 18, mô tả "online, không downtime, chạy vài ms", cho bảng `app_user` 50 triệu dòng. Tìm ba lỗi, nêu cách chứng minh, sửa.
+## View che mất một GROUP BY
+
+View là câu truy vấn được đặt tên, tiện để che bớt JOIN hay giữ tên cũ sau khi đổi bảng. Nó không lưu dữ liệu, trừ materialized view, loại này đọc nhanh nhưng là số của lần làm mới gần nhất.
+
+Có một view đếm số bài của mỗi tác giả, trên 2 triệu bài. Ai đó JOIN ba tác giả vào nó, trông rất nhẹ, mà mất 65 ms, vì database đếm gần như cho mọi tác giả rồi mới lấy ba người. Viết thẳng, đếm riêng từng người bằng `LATERAL`, thì 0,05 ms. Gặp một view trong câu chậm, hãy mở định nghĩa của nó ra xem có `GROUP BY` không.
+
+Ở PostgreSQL, view còn chạy với quyền của người tạo ra nó. Bảng có phân quyền theo dòng mà đọc qua view thì phân quyền ấy bị bỏ qua, trừ khi tạo view với `security_invoker = true`.
+
+## Bài tập
+
+### Bài 1: Migration "online, chạy vài ms"
+
+AI viết migration này cho PostgreSQL 19, bảng `app_user` có 50 triệu dòng, ghi "online, không downtime, chạy vài ms". Có ba chỗ hỏng. Bạn tìm ra, nói cách chứng minh, rồi sửa.
 
 ```sql
 ALTER TABLE app_user ADD COLUMN public_id uuid NOT NULL DEFAULT uuidv7();
@@ -175,32 +162,14 @@ CREATE INDEX app_user_referral_idx ON app_user (referral_code);
 ```
 
 ::::deep[Lời giải Bài 1]
-1. `DEFAULT uuidv7()` là hàm volatile: PostgreSQL ghi lại cả bảng dưới `ACCESS EXCLUSIVE` (1 triệu dòng đã mất khoảng 1 giây; 50 triệu là cả phút bảng đứng). Sửa: thêm cột nullable, đặt default cho dòng mới, backfill theo batch, rồi `NOT NULL ... NOT VALID` và `VALIDATE`.
-2. Cột sinh không ghi `STORED` nên là virtual; `CREATE INDEX` sau đó báo `indexes on virtual generated columns are not supported`. Sửa: bỏ cột sinh, dùng expression index `((data->>'referral_code'))`.
-3. `CREATE INDEX` thiếu `CONCURRENTLY` nên chặn ghi suốt lúc tạo; cả file thiếu `SET lock_timeout`.
+Câu đầu ghi lại cả bảng. Mặc định là một hằng số thì PostgreSQL chỉ cần nhớ nó, còn `uuidv7()` cho mỗi dòng một giá trị khác nên phải ghi từng dòng, và khoá bảng suốt lúc đó. Một triệu dòng mất khoảng 1 giây, 50 triệu là cỡ một phút cả bảng đứng. Thêm cột cho phép NULL, đặt mặc định cho dòng mới, chép dòng cũ theo lô, rồi thêm `NOT NULL ... NOT VALID` và `VALIDATE`.
 
-Chứng minh: chạy từng câu trên bản sao 1 triệu dòng với `\timing`, và ở session khác xem `pg_locks` để thấy khoá đang giữ.
+Câu thứ hai không ghi `STORED` nên cột được tính lúc đọc, không nằm trên đĩa. Câu thứ ba vì vậy báo `indexes on virtual generated columns are not supported`. Bỏ cột đó, đặt index lên biểu thức `((data->>'referral_code'))`. MySQL thì cho index cột loại này.
+
+Câu thứ ba còn thiếu `CONCURRENTLY`, nên chặn mọi lệnh ghi trong lúc tạo. Và cả file không có `lock_timeout`.
+
+Chứng minh bằng một bản sao 1 triệu dòng: bật `\timing`, và so `pg_relation_filenode('app_user')` trước và sau từng câu. Số này đổi nghĩa là bảng vừa bị ghi lại.
 ::::
-
-### Bài 2: Đọc sự cố API 503 sau migration
-
-Lúc 14:00 Flyway chạy `ALTER TABLE orders ADD COLUMN note text`. Từ 14:00 tới 14:10 API trả 503, `pg_stat_activity` đầy `wait_event = relation` trên `orders`. Có một job báo cáo bắt đầu 13:58, `state = active`, đang đọc `orders`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
-
-::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** `ALTER` cần khoá độc quyền ngắn nhưng phải chờ job báo cáo (giữ khoá chia sẻ). Mọi truy vấn mới xếp hàng sau `ALTER`: cả bảng đứng dù câu lệnh chỉ cần vài ms.
-- **15 phút:** huỷ session `ALTER` (`pg_cancel_backend`); truy vấn chạy lại ngay. Chạy lại migration khi job xong.
-- **Sửa gốc:** `SET lock_timeout = '3s'` ở đầu mọi migration để `ALTER` bỏ cuộc thay vì treo cả bảng, kèm retry; chạy báo cáo dài trên replica; đặt `statement_timeout` cho session báo cáo.
-::::
-
-## Tóm tắt
-
-- Cột thật cho thứ lọc, JOIN, constraint; JSON cho thuộc tính thưa, chỉ hiển thị.
-- Thêm cột giờ gần như tức thì; khoá ngắn ở đầu và cuối vẫn có thể treo cả bảng.
-- Mọi migration đặt `lock_timeout`; index dùng `CONCURRENTLY`.
-- Tiền dùng `DECIMAL` hoặc số nguyên.
-- JOIN vào view có `GROUP BY` thì view bị tính toàn bộ.
-
-Đọc thêm: [Phần 3: Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Primary–replica replication and read/write splitting: replication lag, read-your-writes and failover"
-description: "Primary–replica on MySQL and PostgreSQL: async, semi-sync and sync; replication-lag bugs, four ways to keep read-your-writes, read/write routing in Spring Boot, and failover without split-brain."
+description: "You change your name, reload, and still see the old one, because the page read from a copy that hadn't caught up. When a replica is fine, when you must ask the primary, how to set it up in Spring, and what happens when the primary dies."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -11,23 +11,7 @@ tags: [replication, read-replica, replication-lag, failover, read-your-writes]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  App["Application"] -->|"writes"| P[("Primary")]
-  App -->|"normal reads"| R1[("Replica 1")]
-  App -->|"reads right after a write"| P
-  P -->|"binlog / WAL, asynchronous"| R1
-  F{"Primary dead?"} -->|"promote"| R1
-  F -.->|"fencing"| P
-```
-
-- The primary takes every write and ships its change log (MySQL binlog, PostgreSQL WAL) for replicas to replay. Replicas scale **reads**, not **writes**.
-- **Asynchronous** by default: commits return before replicas receive them, so replicas lag (replication lag) and failover can lose the last transactions.
-- Read-your-writes: read the primary right after writing, pin the user to the primary for a few seconds, or carry the write's LSN/GTID with the request.
-- Spring Boot: `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy`, choosing a replica for `@Transactional(readOnly = true)`.
-- Trap number one: "reading to decide a write" (balances, stock, duplicate emails) must read the primary. And a replica isn't a backup.
-
-**Read on if:** you're about to split reads and writes to offload a database.
+Replicas share the read load, do nothing for the write load, and are always slightly behind the primary. Someone who has just written should read the primary, or a replica that has caught up with that write. Reading in order to decide whether to write always belongs on the primary.
 :::
 
 ::::sheet
@@ -104,33 +88,39 @@ Pick the replica with the newest GTID/LSN, promote it, **fence** the old primary
 - Failing over without fencing, leaving two primaries accepting writes.
 ::::
 
-## 1. The problem
+A team adds two replicas and sends every `@Transactional(readOnly = true)` method to them. The main database gets much lighter. The next day there are two bug reports. Someone changed their name, the page reloaded with the old one, and pressing F5 fixed it. And there are two accounts with the same email, although the code checks before creating one.
 
-Two replicas are added and every `@Transactional(readOnly = true)` goes to them. The next day: a user changes their name and the redirect page shows the old one; two sign-ups with the same email both succeed because the duplicate check read a replica.
+They look like the same cause, but the two bugs need two different cures.
 
-## 2. Key idea
+## A copy is always slightly behind
 
-The primary is the teacher writing on the board, replicas are students copying it: reading their notebooks is fast and many can read at once, but a notebook sometimes lags the board by a few lines. Web traffic is 90–95% reads, so two replicas nearly triple read capacity. If **writes** are the bottleneck it's useless: every replica replays every write.
+The primary takes every write and records it in a journal (WAL in PostgreSQL, binlog in MySQL). Replicas pull the journal and repeat it in the same order. By default the primary reports a commit right away without waiting for them. The delay is called replication lag. It's usually under a second, but one `UPDATE` over a few million rows can push it to minutes.
 
-| Mode | Commit returns when | Data loss on failover | Cost |
-| --- | --- | --- | --- |
-| **Asynchronous** (default) | the primary has written its log | possible | no extra latency |
-| MySQL semi-sync | one replica **has received** it | none while it holds (falls back to async after a timeout) | one extra RTT; reads can still be stale |
-| PG `remote_apply` | the standby **has applied** it | none, reads see it immediately | slowest |
+You can make the primary wait. MySQL semi-sync waits until one replica has received the journal, so losing data when the primary dies becomes unlikely. Received is not the same as done, though, so the person who changed their name may still see the old one. PostgreSQL with `synchronous_commit = remote_apply` waits until the standby has applied it, and every commit gets slower for it.
 
-**Lag** is usually under a second but reaches minutes with transactions updating millions of rows or large DDL.
+And because every replica repeats every write, adding replicas does nothing when writes are your bottleneck.
 
-### 2.1 How do you keep read-your-writes?
+## Let people who just wrote read from the primary
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Read the primary (or return the data just written) | right after a write, in the same business flow | read-heavy public pages |
-| Pin the user to the primary for a few seconds | you don't want to change queries; pick seconds > a few × p99 lag | lag often exceeds your choice |
-| Carry the write's LSN/GTID | you need precision; only route to replicas that have replayed that far | you can't track replica positions |
+```mermaid
+flowchart LR
+  App["Application"] -->|"writes"| P[("Primary")]
+  App -->|"normal reads"| R1[("Replica 1")]
+  App -->|"reads right after a write"| P
+  P -->|"binlog / WAL, asynchronous"| R1
+  F{"Primary dead?"} -->|"promote"| R1
+  F -.->|"fencing"| P
+```
 
-**Reading to decide a write** (duplicate email, stock, balance) must run inside the write transaction on the primary, with `UNIQUE` or a lock: a replica is wrong even at zero lag, because two parallel requests both see "not there".
+The name bug has three cures. The lightest is for the API to return the profile it just saved, so nothing needs reading again. When other pages show the name too, pin this user to the primary for a few seconds after each write, choosing a time several times longer than the p99 lag. I'd try this first because no query has to change, but it fails when lag jumps past the time you picked.
 
-## 3. In Java
+The most precise way is to remember the journal position of the write and only read from a replica that has got that far. You used to have to track each replica yourself. PostgreSQL 19 has a command for it, `WAIT FOR LSN '0/0306EE20'`, which you run on the standby: it waits until the data has arrived, and then you read. Set a `TIMEOUT`, because by default it waits forever.
+
+## For the duplicate email check, every replica is wrong
+
+Neither pinning nor waiting cures the second bug. Even with zero lag, two sign-up requests running side by side both read "no such email" and both write. A read that decides a write has to be in the same transaction as that write, on the primary, with something that really blocks: a `UNIQUE` constraint, a conditional `UPDATE`, or a row lock. Stock, balances and remaining coupon uses all belong in this group.
+
+## Wiring it into Spring Boot
 
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
@@ -150,61 +140,43 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
     routing.afterPropertiesSet();
     return new LazyConnectionDataSourceProxy(routing);    // required: defers getting the connection
 }
-// update(): ... PrimaryPin.pinFor(Duration.ofSeconds(5)); return ProfileView.from(saved);
 ```
 
-`JpaTransactionManager` grabs a connection at the start of the transaction, before the `readOnly` flag is set; the lazy proxy defers it until the first SQL statement.
+Leave out `LazyConnectionDataSourceProxy` on the last line and everything still runs, with no error, and every query still goes to the primary. The reason is that Spring takes a connection as soon as the transaction opens, before the `readOnly` flag is set. This wrapper waits until the first SQL statement.
 
-::::deep[Measuring lag, failover, and why a replica isn't a backup]
-- **Measuring lag in MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, which can read 0 while the I/O thread is still behind the source (it only compares against events already received) and `NULL` when replication is stopped. Safer: a heartbeat table (pt-heartbeat) where the primary writes `NOW(6)` every second. **PostgreSQL**: `pg_stat_replication` on the primary (lag in bytes and time), `pg_last_wal_replay_lsn()` on the standby.
-- **Failover**: detect (several components must agree) → pick the candidate with the newest GTID/LSN (async can lose transactions) → **fence** the old primary's write access first, or you get **split-brain** → redirect clients (DNS, VIP, proxy; mind the JVM DNS cache) → rebuild the old primary as a replica (`pg_rewind`). Tools: Patroni, Orchestrator, RDS Multi-AZ, Aurora.
-- **A replica isn't a backup**: a `DELETE` without `WHERE` reaches replicas within milliseconds. A backup is a snapshot plus logs for restoring to a specific second.
-- **Routing in a proxy** (ProxySQL, Pgpool-II, a cloud reader endpoint) needs no code changes but doesn't know "this user just wrote"; usually the proxy routes coarsely and the app decides when the primary is mandatory.
-- **Multi-primary** must resolve write conflicts (last-write-wins silently loses data; certification forces retries); most systems choose one primary + replicas.
-::::
+If you don't need pinning, you can skip the routing class: since Spring 6.1.2 the same wrapper has `setReadOnlyDataSource(replica)`. Either way, turn on logging once and see with your own eyes that reads really go to the replica.
 
-## 4. Working with AI
+## When the primary dies
 
-**Delegate to AI:** the routing DataSource, the primary-pinning filter, Testcontainers tests with a real replica to observe lag.
+You have to promote the replica with the newest journal. Before that, stop the old primary from writing by any means available, which is called fencing. Skip it, and when the network comes back there are two primaries accepting writes, the data splits into two branches, and joining them is very hard. Patroni or your cloud's database service already does this whole sequence, so don't script it yourself. With asynchronous copies the last few transactions may be lost, so tell the business side in advance.
 
-**Check yourself:**
+You still need backups after adding replicas. If someone runs a `DELETE` without `WHERE`, the replicas repeat it a few milliseconds later.
 
-- [ ] `LazyConnectionDataSourceProxy` is in place; logs confirm `readOnly` really goes to a replica.
-- [ ] Screens right after a write read the primary or use the data just written.
-- [ ] Every "check then write" runs on the primary in one transaction, with `UNIQUE` or a lock.
-- [ ] Lag alerts use a heartbeat, not just `Seconds_Behind_Source`.
+## Exercises
 
-## 5. Exercises
+### Exercise 1: Where three screens should read
 
-### Exercise 1: Choose where three screens read from
-
-Primary + 2 replicas, p99 lag 800 ms. (a) "My orders" right after placing an order. (b) The public product list. (c) An API checking a coupon still has uses left before applying it. AI suggests "every GET reads a replica". What do you choose?
+One primary, two replicas, p99 lag of 800 ms. (a) The "my orders" page right after placing an order. (b) The public product list. (c) An API that checks whether a coupon has uses left before applying it. The AI suggests that every `GET` reads a replica. What do you choose?
 
 ::::deep[Solution to Exercise 1]
-- **(a)** Read-your-writes is mandatory: pin the user to the primary for 3–5 seconds after ordering (a few × p99 lag), or return the order in the place-order response.
-- **(b)** A replica, even a cache/CDN for tens of seconds.
-- **(c)** "Reading to decide a write": decrement on the primary in the same transaction: `UPDATE coupon SET used = used + 1 WHERE code = ? AND used < max_uses`, checking the row count. A replica is wrong even at zero lag.
+(a) Pin the user to the primary for 3 to 5 seconds after ordering, or return the new order in the response.
+
+(b) Read a replica, or even cache it for some tens of seconds.
+
+(c) This is a read that decides a write. Take the use directly on the primary: `UPDATE coupon SET used = used + 1 WHERE code = ? AND used < max_uses`, then look at the number of rows changed. Reading a replica is wrong even with zero lag.
 ::::
 
-### Exercise 2: Read a minutes-of-lag incident
+### Exercise 2: One in the morning, 4 minutes of lag
 
-Every night at 1 a.m. PostgreSQL replica lag climbs to 4 minutes and "transaction history" shows missing data; by morning it's fine. At the same time a job runs `UPDATE ledger SET archived = true WHERE created_at < now() - interval '1 year'` as one transaction. Separately, reports on the standby are sometimes cancelled with "canceling statement due to conflict with recovery". Diagnose and fix.
+Every night at 1 a.m. the lag of a PostgreSQL standby climbs to 4 minutes and the transaction history page is missing data; by morning all is well. At the same hour a job runs `UPDATE ledger SET archived = true WHERE created_at < now() - interval '1 year'` in one transaction. Reports on the standby are also cancelled now and then with "canceling statement due to conflict with recovery". What is going on, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-- **Lag**: a transaction updating millions of rows produces WAL faster than the standby's single replay process can apply it. Fix: batch the job (a few thousand rows per transaction, pauses between batches), watching lag and pausing above a threshold.
-- **Cancelled reports**: long queries on a hot standby conflict with WAL being applied; the standby waits up to `max_standby_streaming_delay` (30 seconds) and then cancels. Choose: a dedicated reporting replica with a larger delay, or `hot_standby_feedback` (at the cost of the primary keeping dead tuples longer, so tables bloat).
-- **History page**: pin to the primary after new transactions, or show "data as of ..." when lag exceeds a threshold.
+The job changes millions of rows and produces journal faster than the standby can repeat it. Split it into batches of a few thousand rows with a pause in between, and stop to wait when lag passes a limit.
+
+Reports are cancelled because a long query conflicts with journal that needs applying. The standby waits at most `max_standby_streaming_delay` (30 seconds by default) and then cancels the query. Set up a separate standby for reports with a longer wait, or turn on `hot_standby_feedback` and accept that the primary keeps old rows longer, so tables grow.
+
+For the history page, pin to the primary after a new transaction, or show "data up to..." when lag is high.
 ::::
-
-## Summary
-
-- Replicas scale reads, not writes; asynchronous by default, so they lag.
-- Read-your-writes: read the primary after writing, pin for a few seconds, or route by LSN/GTID.
-- Reading to decide a write always happens on the primary, in the same transaction.
-- Spring: a routing DataSource + `LazyConnectionDataSourceProxy`.
-- Failover needs fencing; a replica isn't a backup.
-
-Further reading: [Sharding: choosing a shard key and resharding](/en/posts/sharding-chon-shard-key-va-resharding).
 
 ## Useful phrases for interviews
 
@@ -216,7 +188,3 @@ Further reading: [Sharding: choosing a shard key and resharding](/en/posts/shard
 - "The routing DataSource needs a lazy connection proxy, otherwise the connection is taken before the read-only flag is known."
 - "Fencing the old primary is what prevents split-brain."
 - "A replica isn't a backup; deletes replicate in milliseconds."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

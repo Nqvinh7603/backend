@@ -1,6 +1,6 @@
 ---
 title: "Inheritance, encapsulation and polymorphism: adding a new type without editing old code"
-description: "Why adding one customer tier meant editing nine files: put behavior in the right type with polymorphism, guard invariants with encapsulation, prefer composition to inheritance, how overloading and overriding pick a method, and how to review a class hierarchy an AI wrote."
+description: "The transfer fee is worked out with an if in 9 files. Add one customer tier, miss one file, and 1,200 transfers go through without a fee. Take that if apart to understand polymorphism, encapsulation, and why extends deserves some caution."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overlo
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · **3. Inheritance, encapsulation, polymorphism** · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  C["Caller:<br/>policy.feeFor(amount)"] --> I{{"FeePolicy"}}
-  I --> F["FlatFee"]
-  I --> P["PercentFee"]
-  I -.-> X["New type:<br/>add a class, callers unchanged"]
-```
-
-- When behaviour lives outside the type (`if` chains by type), every new type means editing every branch.
-- **Polymorphism**: one call, each type runs its own version; **encapsulation**: the object guards its own invariants.
-- **Inheritance** is the tightest coupling; default to interfaces and composition, and `extend` only when the subclass can replace the parent.
-- Overloads are chosen at compile time by the **declared** type; overrides at runtime by the **actual** type.
-- Fields and `static` methods aren't polymorphic, only hidden.
-
-**Read on if:** your code repeats `if (type == ...)` across files, or you're about to review an AI-generated `extends` hierarchy.
+Let each type know how to do its own calculation, and adding a type means adding one class while the callers stay as they are. That is polymorphism. Encapsulation means an object keeps its data together with the rules for that data. Inheriting with `extends` ties two classes together very tightly, so use it only when the subclass can stand in for the parent everywhere.
 :::
 
 ::::sheet
@@ -143,88 +129,87 @@ Make `entries()` return the `entries` field itself: the demo prints `balance 798
 - `VipAccount extends Account` overrides `debit` to allow a negative balance: does that break Liskov?
 ::::
 
-## 1. The problem
+```java
+BigDecimal fee;
+if (tier == Tier.STANDARD)     fee = new BigDecimal("1100");
+else if (tier == Tier.PREMIUM) fee = amount.multiply(new BigDecimal("0.005"));
+else                           fee = BigDecimal.ZERO;   // VIP
+```
 
-Transfer fees are computed with `if (tier == STANDARD) ... else if (tier == PREMIUM) ...` in **9 files**. Adding a `CORPORATE` tier, the AI edits 8 files and reports done. The 9th, invoice export, falls into `else` and charges 0: **1,200 free transactions** in a week.
+This piece of code, which works out the fee for a transfer, sits in 9 files. The company adds a `CORPORATE` tier, you ask an AI to update the code, and it changes 8 files and says it is done. The 9th file is the one that produces invoices. There, `CORPORATE` matches none of the branches, falls into `else`, and gets a fee of 0. It takes a week for someone to notice, and by then 1,200 transfers have gone through without a fee.
 
-## 2. Key idea
+Java never complained, because as far as it can tell the code is correct. As long as the calculation lives with the callers, each new tier means hunting down all 9 places again.
 
-When behaviour by type lives **outside** the type, every new type means editing every branch. Put it **inside** the type and a new type is just a new class.
+## One class for each kind of fee
 
-| Idea | What it does | In other languages |
-| --- | --- | --- |
-| Polymorphism | one call, each type runs its own version | Go: implicit interfaces; Rust: traits |
-| Encapsulation | the object guards its invariants, logic doesn't leak out | Go: lower-case fields |
-| Inheritance | subclasses reuse parent code, an "is-a" relationship | Go and Rust have no class inheritance |
-
-Inheritance is just one route to polymorphism, and the most tightly coupled: subclasses depend on the parent's implementation details (the *fragile base class*). Getters and setters for every field aren't encapsulation: encapsulation means putting **behaviour** in the object (*tell, don't ask*).
-
-### 2.1 Which approach?
-
-Order of preference: interface + composition → `sealed` + `switch` → `extends` an abstract class → `extends` a concrete class.
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Interface + one class per type | behaviour belongs to the type, the set is open (strategies, plugins) | there's only one implementation "for future extension" |
-| `sealed` + pattern `switch` | the set is closed, the logic belongs to the handler (mapping to HTTP) | outsiders need to add types |
-| `extends` | truly "is-a" **and** the subclass can replace the parent everywhere (Liskov) | just to reuse a few methods |
-
-The **declared type** (left of `=`) decides which methods and overloads you can call; the **actual type** decides which override runs.
-
-## 3. In Java
-
-An interface for polymorphism, a `record` per type.
+Let the caller only ask "what is the fee for this amount", and leave the answer to each kind of fee:
 
 ```java
 interface FeePolicy { BigDecimal feeFor(BigDecimal amount); }
 
 record FlatFee(BigDecimal fee) implements FeePolicy {
-    public BigDecimal feeFor(BigDecimal amount) { return fee; }
+    @Override public BigDecimal feeFor(BigDecimal amount) { return fee; }
 }
 record PercentFee(BigDecimal rate) implements FeePolicy {
-    public BigDecimal feeFor(BigDecimal amount) {
+    @Override public BigDecimal feeFor(BigDecimal amount) {
         return amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 }
 
-class Account {                                       // encapsulation: the invariant lives in one place
+BigDecimal fee = policy.feeFor(amount);   // replaces the whole if chain
+```
+
+An interface is like a signed promise: any class that says `implements FeePolicy` must have a `feeFor` method. Two classes make that promise here, one charging a fixed fee and one charging a percentage. A `record` is a short way to write a class that only holds a few values that never change.
+
+The last line always looks the same, but which calculation runs depends on the object inside `policy`. For a transfer of 200,000, a `PercentFee` of 0.5% gives 1,000 and the `FlatFee` gives 1,100. One call, with each type running its own version, is called polymorphism. If `CORPORATE` needs its own calculation, you write one more class and never reopen those 9 files.
+
+```mermaid
+flowchart LR
+  C["Caller:<br/>policy.feeFor(amount)"] --> I{{"FeePolicy"}}
+  I --> F["FlatFee"]
+  I --> P["PercentFee"]
+  I -.-> X["New type:<br/>add a class, callers unchanged"]
+```
+
+You still need one place that connects a customer tier to a fee. Put it in the `Tier` enum, with each tier carrying its own `FeePolicy`, and a new tier without a fee won't compile.
+
+## How Java picks the method to run
+
+`FeePolicy policy = new PercentFee(rate)` involves two types. The one on the left is the declared type, and the one on the right is the object's actual type. The compiler only looks at the declared type, so `policy.rate()` is an error even though `PercentFee` has that method. When the program runs, Java looks at the actual type to choose which `feeFor` to call.
+
+When a subclass rewrites a method that already exists in its parent class or interface, that is overriding. Put `@Override` above it, and the compiler tells you at once if you mistype the name.
+
+Overloading sounds similar and is something else: several methods share a name but take different parameters. Say you have `print(Object o)` and `print(String s)`. With a variable declared as `Object x = "hello"`, calling `print(x)` runs the `Object` version, even though there is a string inside. The overload is settled at compile time, from the declared type.
+
+## Let Account look after its balance
+
+Once you have the fee, you take the money. A common way to write this is an `Account` with `getBalance` and `setBalance`, where the caller fetches the balance, compares, subtracts and stores it back. The field is `private`, sure, but the rule "never withdraw more than the balance" lives outside, with each caller, and we are back to the 9 files.
+
+```java
+class Account {
     private BigDecimal balance = BigDecimal.ZERO;
     void withdraw(BigDecimal amount) {
         if (balance.compareTo(amount) < 0) throw new IllegalStateException("insufficient");
         balance = balance.subtract(amount);
     }
 }
-
-BigDecimal fee = policy.feeFor(amount);               // a new fee type doesn't touch this line
 ```
 
-Other languages: C# needs `virtual`/`override` because methods aren't virtual by default; TypeScript doesn't need `implements`.
+Now there is only one door for taking money out, and it checks. That is encapsulation. When I review a class that is nothing but getters and setters, I go looking for where its rules are kept. Usually they are spread over several places, and one of those places is missing a check.
 
-::::deep[Overloads, overrides, hidden fields and Liskov]
-- An override can't narrow access or throw broader checked exceptions; `private` and `static` methods can't be overridden.
-- Overloads are chosen at compile time by the argument's **declared** type: with `print(Object)` and `print(String)`, calling with an `Object` variable that holds a string runs the `Object` version.
-- `List<Integer>.remove(1)` calls the `remove(int index)` overload and removes by position; to remove the value use `remove(Integer.valueOf(1))`.
-- Fields aren't polymorphic: a subclass field with the same name only **hides** the parent's; `Animal a = new Dog(); a.name` reads `Animal`'s field.
-- **Liskov**: a subclass must be usable wherever the parent is. `Square extends Rectangle` breaks when `Rectangle` has `setWidth`: setting width 5 and height 4 on a square no longer gives area 20. Immutable records (no setters) make that relationship safe again.
-- A bad downcast throws `ClassCastException` at runtime; use the pattern `if (a instanceof Dog d)` instead of a bare cast.
-::::
+## Inheriting just to reuse code
 
-## 4. Working with AI
+Write `class B extends A`, and B gets everything A has. This is inheritance, and it sounds so convenient that it is easy to overuse.
 
-**Hand to AI:** turning `if (type == ...)` chains into an interface + one class per type, tests for each type.
+Suppose you want a `HashSet` that counts how many elements were added. You write a class that `extends HashSet`, override `add` to count 1, and override `addAll` to count the number of elements passed in. Call `addAll` with 3 elements and the counter says 6. Inside `HashSet`, `addAll` calls `add` for every element, so each one was counted twice. Whether your subclass is right depends on the insides of the parent, which you didn't write and which may change in the next Java version.
 
-**Check in AI-written code:**
+Keep a `HashSet` in a field and call it from your own methods, and this can't happen. That approach is called composition, and it is the one I reach for first. I keep `extends` for cases where the subclass can take the parent's place anywhere and the code there still works. This requirement is known as the Liskov substitution principle, and exercise 1 shows what breaking it looks like.
 
-- [ ] No `if`/`switch` by type repeated across files; type-specific behaviour lives in the type.
-- [ ] `extends` only when the subclass can replace the parent everywhere; composition for reuse.
-- [ ] No setters for every field; business methods guard invariants.
-- [ ] No silent `default` returning a value for unknown types.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review `Square extends Rectangle`
 
-The AI wrote this, saying "a square is a rectangle, so inherit for reuse". Find the bug, name a test that proves it, fix it.
+An AI writes these two classes and explains: "a square is a rectangle, so inheriting saves code". Find the bug, think of a test that proves it, then fix it.
 
 ```java
 class Rectangle {
@@ -240,32 +225,22 @@ class Square extends Rectangle {
 ```
 
 ::::deep[Solution to Exercise 1]
-It violates **Liskov**: code using a `Rectangle` expects `setWidth(5); setHeight(4)` to give area 20; with a `Square` it gives 16. "A square is a rectangle" holds for properties, not for classes with state-changing behaviour.
+Anyone holding a `Rectangle` who sets the width to 5 and then the height to 4 expects an area of 20. Hand them a `Square` and they get 16, because setting the height also changed the width. In mathematics a square is a rectangle. In this code, `Rectangle` also promises that its two sides can change independently, and `Square` can't keep that promise.
 
-Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20, r.area()); }` called with `new Square()`: fails.
+Test: `void resize(Rectangle r) { r.setWidth(5); r.setHeight(4); assertEquals(20, r.area()); }`, called with `new Square()`, fails.
 
-Fix: drop the setters, use immutable records `record Rect(int w, int h)` and `record Square(int side)`, both implementing `sealed interface Shape { int area(); }`. Resizing creates a new object.
+To fix it, drop the setters. Write `record Rect(int w, int h)` and `record Square(int side)`, both implementing `sealed interface Shape { int area(); }`. To change the size, create a new object.
 ::::
 
 ### Exercise 2: Choose an interface or sealed
 
-Transfer fees have 4 tiers; soon partners will add their own tiers through plugins. The AI proposes `sealed interface FeePolicy permits Standard, Premium, Vip, Corporate` with a `switch` in the service. Choose, explain, and say when sealed is the better fit.
+There are 4 fee tiers today, and soon partners will be able to add their own through plugins. The AI suggests `sealed interface FeePolicy permits Standard, Premium, Vip, Corporate` with a `switch` in the service. `sealed` means that only the classes named after `permits` may implement the interface. Do you go along with it, and when is `sealed` the right choice?
 
 ::::deep[Solution to Exercise 2]
-Choose an **open interface** (not sealed), one class per tier with `feeFor`: partners add tiers without touching your code, and callers only know `policy.feeFor(amount)`.
+No. Partners can't add their classes to a `permits` list that lives in your code. Use a normal interface with one class per tier, each with its own `feeFor`, and callers that only know `policy.feeFor(amount)`.
 
-Sealed + `switch` is right when **you own** the set of types and the logic belongs to the handler rather than the type: for example mapping a `PaymentResult` to an HTTP status. Then adding a subtype is a compile error in every unhandled `switch`, which is exactly what you want.
+`sealed` fits when you decide how many types there are, and the handling doesn't belong to the types themselves. Turning a `PaymentResult` into an HTTP status is one example: add a new kind of result, and every `switch` that doesn't handle it stops compiling, which is what you want.
 ::::
-
-## Summary
-
-- Put type-specific behaviour in the type, don't scatter `if`s by type.
-- Polymorphism: one call, each type runs its own version.
-- Encapsulation is behaviour guarding invariants, not getters and setters for every field.
-- Interfaces and composition first; `extends` only when Liskov holds.
-- The declared type picks the overload; the actual type picks the override.
-
-Read more: [Part 4: Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Uploading files in Spring Boot with S3 presigned URLs"
-description: "Why files should not pass through Spring Boot; the presigned PUT flow from the browser to S3 (ask for a URL, upload, confirm); a controller with AWS SDK v2 that checks type and size and builds a per-user key; a security checklist; multipart upload for large files; and common bugs such as CORS, a mismatched Content-Type, clock skew and a URL expiry longer than the role session."
+description: "Let the browser send files straight to S3 while Spring Boot only signs the URL and checks the file afterwards. Covers splitting large files, and where to look when you hit a CORS error or SignatureDoesNotMatch."
 date: 2026-12-06
 area: devops-tooling
 level: mid
@@ -11,6 +11,17 @@ tags: [aws, s3, presigned-url, upload, spring-boot, multipart-upload]
 ---
 
 :::summary
+The backend checks the user, the file type and the size, then signs a URL that lives for a few minutes. The browser PUTs the file straight to S3 with that URL and reports back. The backend asks S3 whether the file is really there before it writes anything to the database.
+:::
+
+A customer sends your app a 200 MB video. The controller takes it as a `MultipartFile`, so one Tomcat thread sits there until all 200 MB have arrived. On a slow home connection that takes tens of seconds. Then the server pushes the same 200 MB on to S3. Tomcat has 200 threads by default, and when many people upload at once, even requests that have nothing to do with files have to queue.
+
+For a profile picture of a few hundred KB that you resize right away, `MultipartFile` is still the simplest choice, so keep using it. When files get bigger, or many people send them at the same time, let the file take another road.
+
+## Send the file straight to S3
+
+That other road is a presigned URL: an S3 link that already carries the backend's signature, good only for PUTting one object, to one fixed key, for a few minutes. The bucket stays private and the browser never holds AWS credentials.
+
 ```mermaid
 sequenceDiagram
   participant C as Client
@@ -23,42 +34,11 @@ sequenceDiagram
   A->>S: HeadObject
 ```
 
-- Uploading through the server holds threads, RAM and bandwidth; a presigned URL lets the client PUT straight to S3.
-- The backend checks user, type and size, builds the key `uploads/{userId}/{uuid}` and signs a URL valid for minutes.
-- After the upload the client calls confirm; the backend runs `HeadObject` and only then saves metadata.
-- Large files use multipart upload, plus a lifecycle rule that aborts unfinished uploads.
-- Common bugs: CORS, a signed `Content-Type` that differs from the one sent, clock skew, URL expiry longer than the role session.
+The server now handles two small JSON requests. The 200 MB video no longer passes through it.
 
-**Read on if:** your app takes files through `MultipartFile`, or you are about to review AI-written upload code.
-:::
+## Sign the URL
 
-## 1. The problem
-
-The app receives images through `MultipartFile`. One 200 MB video holds a Tomcat thread and a connection for tens of seconds. A few dozen simultaneous uploads exhaust the thread pool, the API slows down for everyone, and server bandwidth is paid twice (in, then out to S3).
-
-## 2. Key idea
-
-A **presigned URL** is a temporary signed link: whoever holds it can upload exactly one object, to one key, for a short time. The bucket stays private and the client needs no AWS credentials.
-
-### 2.1 What is the flow?
-
-1. The client calls the backend with the name, `Content-Type` and size.
-2. The backend checks the user, type and size, builds the key and signs a 5-minute URL.
-3. The client `PUT`s the file straight to the URL with the exact `Content-Type`.
-4. The client calls `confirm(key)`; the backend runs `HeadObject`, then saves metadata in the database.
-
-### 2.2 Which approach?
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| `MultipartFile` through the server | small files (a few hundred KB), need processing right away | large files or many concurrent users |
-| Presigned PUT | images, documents, mid-size video | you need a size range (use a POST policy) |
-| Presigned POST + policy | you need `content-length-range` | you want the simplest code |
-| Multipart + presigned parts | files over about 100 MB, need resume | small files |
-
-## 3. In Spring Boot
-
-Use AWS SDK for Java v2; `S3Presigner` is a bean and credentials come from the IAM role.
+With the AWS SDK for Java v2, declare `S3Presigner` once as a bean. Credentials come from the server's IAM role.
 
 ```java
 @PostMapping("/files/upload-url")
@@ -74,59 +54,58 @@ UploadUrl create(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBod
 }
 ```
 
-`Content-Type` and `Content-Length` are signed into the URL: if the client sends different values, S3 returns `403 SignatureDoesNotMatch`.
+The backend picks the key. If you use the client's file name, two people who both send `avatar.png` overwrite each other. To show the original name later, store it in a database column.
 
-::::deep[The confirm endpoint: check the file exists before saving]
+`Content-Type` and `Content-Length` are part of what gets signed, so declaring 1 MB and sending 1 GB gets `403 SignatureDoesNotMatch` from S3. That is what gives the `MAX_SIZE` check at the top its teeth. S3 only compares headers, though, and never looks inside the file: an HTML page declared as `image/png` still gets in. If other people will view the file, read its content and check it after the upload.
+
+Anyone holding the URL can use it, and you can't revoke a single URL, so keep the expiry at 5 minutes and keep URLs out of your logs. A long expiry buys you little anyway: a URL signed with a role dies when the role's session ends.
+
+## When the client says it's done, check
+
+`confirm` is only the client's word that it has uploaded. It can be wrong, or send somebody else's key.
+
 ```java
 @PostMapping("/files/confirm")
 FileDto confirm(@AuthenticationPrincipal UserPrincipal user, @RequestBody ConfirmRequest body) {
     if (!body.key().startsWith("uploads/" + user.id() + "/"))
         throw new ResponseStatusException(HttpStatus.FORBIDDEN);       // someone else's key
-    HeadObjectResponse head = s3.headObject(r -> r.bucket(bucket).key(body.key()));  // 404 if not uploaded
+    HeadObjectResponse head = s3.headObject(r -> r.bucket(bucket).key(body.key()));  // throws if there is no file yet
     return files.save(new FileRecord(user.id(), body.key(), head.contentType(), head.contentLength()));
 }
 ```
-Instead of the client reporting, S3 can send an `ObjectCreated` event to SQS and a worker saves the metadata and scans for malware.
-::::
 
-::::deep[Large files: multipart upload]
-From about 100 MB, split the file into parts (5 MiB or more, at most 10,000 parts).
+What tends to eat time here is the role's permissions. `HeadObject` needs `s3:GetObject`. When the file doesn't exist, S3 returns 404 only if the role also has `s3:ListBucket`. Without it you get a 403, and it is easy to spend an afternoon rereading the policy when the file simply isn't there yet. Catch both codes and tell the client "file not found yet" instead of letting it become a 500. Grant `s3:PutObject` and `s3:GetObject` only on `uploads/*`, and keep Block Public Access on for the bucket.
+
+If the customer closes the tab right after the upload, `confirm` never arrives and the bucket keeps a file nobody claimed. That is acceptable when you are starting out. Once you need virus scanning, or see orphaned files piling up, have S3 send an `ObjectCreated` event to SQS and let a worker check the file and save the metadata.
+
+## Files over 100 MB
+
+If a single PUT loses its connection at MB 190, it starts again from zero. From about 100 MB, use multipart upload: the file is split into parts, and only the part that failed is sent again. Each part is at least 5 MiB, except the last one, with at most 10,000 parts.
 
 1. The backend calls `createMultipartUpload` to get an `uploadId`.
-2. For each part, sign an `UploadPartPresignRequest` (bucket, key, `uploadId`, `partNumber`) with `presignUploadPart`.
-3. The client PUTs each part, in parallel, and keeps the `ETag` from the response header (CORS must set `ExposeHeaders: ETag`).
-4. The backend calls `completeMultipartUpload` with the list of `partNumber` + `ETag`.
+2. For each part, the backend signs an `UploadPartPresignRequest` (bucket, key, `uploadId`, `partNumber`) with `presignUploadPart`.
+3. The client PUTs the parts, in parallel if it likes, and keeps the `ETag` from each response's headers.
+4. The backend calls `completeMultipartUpload` with the list of `partNumber` and `ETag`.
 
-Parts that are never completed still cost money: add an `AbortIncompleteMultipartUpload` lifecycle rule after 7 days.
-::::
+An abandoned upload doesn't go away by itself. The parts already sent stay in the bucket and are still billed, yet the object listing doesn't show them. Add an `AbortIncompleteMultipartUpload` lifecycle rule at 7 days while you are building the feature.
 
-## 4. Working with AI
+## Tracking down errors
 
-**Hand to AI:** the controller, CORS and lifecycle configuration, tests with Testcontainers or LocalStack.
+Try `curl` first: if it can upload and the browser can't, the problem is almost certainly CORS.
 
-**Check in the code AI writes:**
-
-- [ ] The backend builds the key (`uploads/{userId}/{uuid}`), never from the client's file name.
-- [ ] URL expiry is minutes; URLs are not logged (the query holds `X-Amz-Signature`).
-- [ ] `Content-Type` and size are signed, then re-checked with `HeadObject`.
-- [ ] The role has only `s3:PutObject` and `s3:GetObject` (needed by `HeadObject`) on that prefix; the bucket has Block Public Access on.
-- [ ] The confirm endpoint checks the key belongs to the user and saves nothing before the file exists.
-- [ ] CORS (`PUT`, `Content-Type`, `ETag`) and a lifecycle rule for abandoned multipart uploads exist.
-
-**Common bugs:**
-
-| Symptom | Cause |
+| What you see | Where to look |
 | --- | --- |
-| Browser reports CORS on PUT | bucket does not allow the origin, the `PUT` method, or the `Content-Type` header |
-| `403 SignatureDoesNotMatch` | `Content-Type` or another signed header differs from what was sent |
-| `403 Request has expired` or URL dies early | clock skew, or expiry longer than the IAM role session |
-| Many parts but Complete fails | the client cannot read `ETag` (missing `ExposeHeaders`) |
+| The browser reports CORS on PUT | the bucket's CORS must allow your origin, the `PUT` method and the `Content-Type` header |
+| `403 SignatureDoesNotMatch` | the `Content-Type` or size sent differs from what was signed |
+| `403 Request has expired` | the URL is past its expiry, or the signing machine's clock is off |
+| The URL dies before its expiry | the IAM role's session has ended |
+| All parts sent but Complete fails | the client can't read `ETag`; CORS is missing `ExposeHeaders: ETag` |
 
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review the upload endpoint AI wrote
 
-AI wrote the endpoint below and says "it is safe because it uses a presigned URL". Find at least three bugs.
+AI wrote the code below and says "it is safe because it uses a presigned URL". Find at least three bugs.
 
 ```java
 String key = "uploads/" + body.fileName();
@@ -136,21 +115,11 @@ return presigner.presignPutObject(r -> r
 ```
 
 ::::deep[Solution to Exercise 1]
-- The key comes from the client's file name: it can overwrite another user's file, or contain `../`; it must be `uploads/{userId}/{uuid}`.
-- A 7-day expiry: a leaked URL works for a week, and with a role it cannot even live that long; use 5 minutes.
-- `Content-Type` and size are not signed: anyone can push any file, however large, and have it served back as HTML.
-- No user check and no confirm step that verifies the file after upload.
+- The key comes from the client's file name, so anyone can pick the right name and overwrite another person's file. It should be `uploads/{userId}/{uuid}`.
+- A 7-day expiry means a leaked URL works for a week. If it was signed with a role, it won't even live that long. Use 5 minutes.
+- `Content-Type` and size aren't signed, so any file of any size gets in, including an HTML page.
+- The user isn't checked, and nothing verifies that the file really arrived.
 ::::
-
-## Summary
-
-- A presigned URL lets the client PUT straight to S3; the server only checks and signs.
-- The backend picks the key, expiry is minutes, `Content-Type` and size are signed.
-- Confirm with `HeadObject` before saving metadata.
-- Large files: multipart upload and a lifecycle rule for abandoned ones.
-- A single URL cannot be revoked, so keep expiry short and do not log URLs.
-
-Further reading: [CI/CD for Spring Boot backends](/en/posts/ci-cd-pipeline-cho-backend).
 
 ## Useful phrases for interviews
 

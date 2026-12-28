@@ -1,6 +1,6 @@
 ---
 title: "Databases: choosing data types, primary keys, NULL and schema changes before the table gets big"
-description: "Why an INT id, FLOAT money, utf8 strings or a UUID v4 primary key, picked in five minutes, cost a whole night to fix once the table has billions of rows. Data types, primary keys, NULL, the SQL command groups and safe schema changes on MySQL 8.4 and PostgreSQL, plus how to review AI-written migrations."
+description: "A CREATE TABLE written in five minutes stops a whole shop from taking orders five years later. We rebuild the orders table column by column: which types to pick for ids, money, text and time, how NULL hides data, and how to change a big table without freezing it."
 date: 2026-11-17
 area: database
 level: junior
@@ -13,20 +13,7 @@ tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 > **Databases** series: **1. Tables and basic SQL** · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  A["CREATE TABLE: pick types, keys, NULL"] --> B["5 years: 2 billion rows"]
-  B --> C["Changing a type = copying the whole table"]
-  A --> D["Right from day one: ALTER only touches metadata"]
-```
-
-- Column types are promises that are hard to change: money `DECIMAL`, ids `BIGINT`, strings `utf8mb4`, instants in UTC.
-- InnoDB: the primary key is the clustered index, so keep it short and increasing; if you need UUIDs, use v7, not v4.
-- NULL means "unknown": `= NULL` is never true, and `<>` and `NOT IN` silently drop NULL rows.
-- `ALTER TABLE` runs as INSTANT, INPLACE or COPY; a long transaction holding a metadata lock still freezes the table.
-- Renaming or splitting columns during rolling deploys: expand/contract through Flyway or Liquibase, never `ddl-auto=update`.
-
-**Read on if:** you're about to review an AI-written migration, or choose the id type for a table that will grow.
+Column types, the primary key and whether a column may be empty are chosen in a few minutes when you create a table, and they cost a lot to change once it is big. Safe defaults are `BIGINT` for ids, `DECIMAL` for money, `utf8mb4` for text, UTC for times, and `NOT NULL` on every required column. When you do have to change something later, split it into small steps, each in its own migration file.
 :::
 
 ::::sheet
@@ -96,31 +83,11 @@ flowchart TD
 - `LIMIT` without `ORDER BY`: undefined order, shifting pages.
 ::::
 
-## 1. The problem
+You are building your first shop site and need a table for orders. The `CREATE TABLE` takes five minutes: `id INT`, `total FLOAT`, it runs, done. Five years later, in the middle of a sale night, nobody can place an order. Every insert fails with a duplicate key, because the id has reached 2,147,483,647, the largest number an `INT` can hold. Moving to a wider type means copying the whole 300 GB table, with writes blocked for hours.
 
-A shop has run for 5 years with `orders.id INT`. On a sale night the id hits 2,147,483,647 and every new INSERT fails with a duplicate key. Moving to `BIGINT` means copying a 300 GB table and blocking writes for hours.
+A database here is the software that keeps your data in tables, such as MySQL or PostgreSQL. A table looks like a spreadsheet, except that every column has a type. Let's create the orders table again and think about each column this time. Read the SQL for whichever database you use.
 
-## 2. Key idea
-
-Types and keys decide how data sits on disk; changing them rewrites every row and every index. Each column is a promise about its domain, maximum growth and comparison rules. Promise tightly from the start (`NOT NULL`, `CHECK`, wide-enough types): loosening is cheaper than tightening.
-
-| Wrong choice | Symptom | Root cause |
-| --- | --- | --- |
-| `id INT` | INSERTs fail at 2,147,483,647 | signed `INT` is only 4 bytes |
-| Money as `FLOAT`/`DOUBLE` | reconciliation off by a few cents | 0.1 + 0.2 ≠ 0.3 in binary |
-| Charset `utf8` | emoji fail with `Incorrect string value` | MySQL's `utf8` is `utf8mb3`, 3 bytes per character |
-| UUID v4 primary key | INSERTs slow down, indexes bloat | writes land randomly in the B+tree |
-| Nullable columns | `<>`, `NOT IN` lose rows | comparing with NULL gives UNKNOWN |
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| `BIGINT` ids | the table may grow, or you're unsure | small lookup tables |
-| `DECIMAL(p, s)` | money, quantities that must be exact | measurements that tolerate error |
-| Surrogate PK + `UNIQUE` natural key | most business tables | N–M junction tables (composite PK) |
-| UUID v7 stored as `BINARY(16)` | ids generated in many places, or exposed in URLs | one database, internal ids |
-| Nullable | "unknown" really differs from "none" | there's a sensible default: `NOT NULL DEFAULT` |
-
-## 3. In SQL
+## Creating the orders table again
 
 ```sql
 -- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' to store UTC)
@@ -137,68 +104,70 @@ CREATE TABLE orders (
   id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- instead of SERIAL
   public_id  uuid          NOT NULL UNIQUE DEFAULT uuidv7(),
   total      numeric(12,2) NOT NULL CHECK (total >= 0),
+  status     varchar(20)   NOT NULL DEFAULT 'NEW',
   created_at timestamptz   NOT NULL DEFAULT now()
 );
 ```
 
-Other languages: JPA `@GeneratedValue(strategy = IDENTITY)` disables batch inserts, so prefer `SEQUENCE` on PostgreSQL; Node's `pg` returns `numeric` as strings.
+`id` is the primary key, the value that points to exactly one row. It can't repeat and can't be empty. `BIGINT` costs 4 more bytes per row than `INT` and goes up to more than 9 quintillion, which you won't use up.
 
-::::deep[ALTER on big tables and expand/contract]
-- MySQL 8.4 runs `ALTER` with three algorithms: **INSTANT** (metadata only, e.g. adding a column), **INPLACE** (rebuilds indexes, allows concurrent writes), **COPY** (copies the table, blocks writes; e.g. changing a column type). Write `ALGORITHM=INSTANT` so MySQL errors instead of silently copying.
-- Every `ALTER`, even INSTANT, needs an exclusive **metadata lock** for a moment. A long open transaction on the table makes the `ALTER` wait, and every later statement queues behind it.
-- Very large tables: gh-ost or pt-online-schema-change build a shadow table and swap names.
-- **Expand/contract** for renames: add the new column, write both, backfill in batches, read the new one, drop the old one last. Never in a single deploy.
-- PostgreSQL: create indexes on big tables with `CREATE INDEX CONCURRENTLY`.
-::::
+`total` is money. `FLOAT` and `DOUBLE` store numbers in binary, so 0.1 + 0.2 comes out as 0.30000000000000004, and after enough orders your total no longer matches accounting. `DECIMAL(12,2)` keeps every digit exactly, up to 12 of them, 2 after the decimal point.
 
-## 4. Working with AI
+`utf8mb4` on the last line is the character set for text. MySQL also has one called `utf8`, which sounds like the right choice, but it only allows 3 bytes per character, so the first customer who types an emoji gets `Incorrect string value`. `created_at` is stored in UTC, the world's common clock, and [converted to local time](https://steelreed.com/en/posts/luu-ngay-gio-trong-database-va-json/) only when you display it.
 
-**Hand to AI:** draft Flyway migrations, sample data with edge cases (NULLs, emoji, fractional amounts), looking up `ALTER` algorithms by version (then check the docs).
+## One id inside, another one outside
 
-**Check yourself in AI-written code:**
+Put an increasing id in a URL such as `/orders/1042` and anyone can guess the next order, and roughly how many orders you have. `public_id` is the one you show to the outside. It is a UUID, 128 bits long, and any machine can generate one with practically no chance of a clash.
 
-- [ ] Ids of tables that may grow are `BIGINT`, including every foreign key pointing at them.
-- [ ] Money is `DECIMAL`/`numeric`; the charset is `utf8mb4`.
-- [ ] Every nullable column has a reason; queries on it don't use `<>`/`NOT IN` forgetting NULL.
-- [ ] `ALTER`s on big tables state `ALGORITHM` and set a short `lock_wait_timeout`.
-- [ ] Renames and drops follow expand/contract, not the same deploy as the new code.
+Using the UUID as the primary key as well sounds simpler, but it runs into the way rows are stored. InnoDB, MySQL's default storage engine, keeps rows on disk in primary key order, like a phone book sorted by name. With an increasing id, new rows always go at the end. UUID v4 is random, so new rows keep squeezing into the middle, and inserts get slower as the table grows. If you really need a UUID as the primary key, take v7: it starts with the time, so it is almost increasing.
 
-## 5. Exercises
+## An empty cell equals nothing
 
-### Exercise 1: Review "customers who haven't verified their email"
+Any column without `NOT NULL` may be left empty, and an empty cell is called NULL. NULL means "unknown", which is different from 0 and from an empty string. Compare anything with an unknown and the answer is unknown too, and `WHERE` only keeps rows that are definitely true.
 
-The `email_verified TINYINT NULL` column was added two years ago; 18,000 old accounts are NULL. The AI wrote the query below and says "simple, works". The reminder email reaches 2,400 people instead of 20,400. Find the bug, give proof data, fix it.
+So `phone = NULL` finds nobody, and you have to write `phone IS NULL`. `phone <> '0900000000'` silently skips people who have no number at all. `NOT IN` with a list that contains one NULL returns no rows, so I use `NOT EXISTS`.
+
+That is why no column in the table above may be empty. Allow it only when "unknown" really means something, such as the delivery date of an order that hasn't been delivered.
+
+## Changing a table that is already big
+
+The command is `ALTER TABLE`. When you add a column, MySQL only edits the table's description and finishes at once. When you change a column's type, it copies the whole table and blocks writes while it copies. Add `ALGORITHM=INSTANT` at the end, and if MySQL can't do it the quick way it gives you an error instead of quietly copying 300 GB.
+
+A quick command can still freeze the table. `ALTER` needs a lock on the table's description (a metadata lock) for a moment. If a transaction, a group of statements that succeed or fail together, is still open on that table, the `ALTER` has to wait, and every statement after it waits behind the `ALTER`. Run `SET SESSION lock_wait_timeout = 5;` first, and it gives up after 5 seconds.
+
+Renaming a column has another catch at deploy time, because old and new code run side by side for a few minutes. Add the new column and have the code write to both, copy the old data over, switch the code to read the new column, and only then drop the old one. This detour is called expand/contract. Keep table changes in numbered SQL files called migrations, and let Flyway or Liquibase run them in the same order on every machine.
+
+Once you have several tables, you need to [join them](https://steelreed.com/en/posts/database-erd-join-group-by/), which is part 2.
+
+## Exercises
+
+### Exercise 1: Customers who haven't verified their email
+
+The column `email_verified TINYINT NULL` was added two years ago, and 18,000 old accounts still have NULL. An AI writes the query below to send a reminder. It reaches 2,400 people when it should reach 20,400. Where is the bug, what data would reveal it, and how do you fix it?
 
 ```sql
 SELECT id, email FROM account WHERE email_verified <> 1;
 ```
 
-::::deep[Solution 1]
-- `NULL <> 1` is UNKNOWN, and `WHERE` keeps only TRUE rows: 18,000 rows drop out.
-- Data: three rows with `email_verified` 1, 0, NULL. Expected 2 rows; actual 1.
-- Fix the query: `WHERE email_verified = 0 OR email_verified IS NULL`; MySQL shorthand `WHERE NOT (email_verified <=> 1)`, PostgreSQL `IS DISTINCT FROM 1`.
-- Fix the root: NULL here means "not verified". Backfill to 0 in batches and make the column `NOT NULL DEFAULT 0`.
+::::deep[Solution to Exercise 1]
+`NULL <> 1` is unknown, `WHERE` doesn't keep it, and 18,000 rows fall out. To see it, create three rows with `email_verified` set to 1, 0 and NULL. You expect 2 rows back and the query returns 1.
+
+Change the condition to `WHERE email_verified = 0 OR email_verified IS NULL`. The short form is `IS DISTINCT FROM 1` in PostgreSQL and `NOT (email_verified <=> 1)` in MySQL.
+
+For the real fix, notice that NULL here only means "not verified", which is 0. Update the old rows to 0 in batches, then make the column `NOT NULL DEFAULT 0`.
 ::::
 
-### Exercise 2: Read an incident
+### Exercise 2: Adding a column freezes the API
 
-At 14:02 someone runs `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. By 14:06, API p99 goes from 80 ms to 30 seconds and the connection pool is exhausted. `SHOW PROCESSLIST`: the `ALTER` is in `Waiting for table metadata lock`, with 212 statements waiting behind it. `innodb_trx` shows a transaction open since 13:24, sleeping. Diagnose it, say what to do in 15 minutes, fix the root cause.
+At 14:02 someone runs `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. Four minutes later the API has gone from 80 ms to 30 seconds. `SHOW PROCESSLIST` shows the `ALTER` in `Waiting for table metadata lock` with 212 other statements waiting behind it. The `innodb_trx` table has a transaction that has been open since 13:24 and is sleeping. Why did it freeze, and what do you do first?
 
-::::deep[Solution 2]
-- **Diagnosis:** INSTANT still needs an exclusive metadata lock. The 13:24 transaction holds a shared MDL on `orders`, the `ALTER` waits, and every new statement queues behind the `ALTER`.
-- **15 minutes:** `KILL` the `ALTER` so the queue drains; find the 13:24 session via `trx_mysql_thread_id` and `KILL` it if abandoned. Rerun with `SET SESSION lock_wait_timeout = 5;`.
-- **Root fix:** find what opens long transactions (report jobs, `@Transactional` methods making HTTP calls). The migration pipeline checks `innodb_trx` first and sets a short `lock_wait_timeout` by default.
+::::deep[Solution to Exercise 2]
+The transaction from 13:24 still holds a shared lock on the description of `orders`. The `ALTER` needs that lock to itself, so it waits, even though it is INSTANT. Every new statement then queues behind the `ALTER`.
+
+First `KILL` the `ALTER`, and the queue starts moving straight away. Then find the session behind the 13:24 transaction through the `trx_mysql_thread_id` column, and `KILL` it too once you are sure it was forgotten. Before you run the change again, set `SET SESSION lock_wait_timeout = 5;`.
+
+After that, find out who keeps a transaction open for so long. It is often a reporting job, or a `@Transactional` method that calls another service halfway through. The step that runs migrations should check `innodb_trx` first and always use a short `lock_wait_timeout`.
 ::::
-
-## Summary
-
-- Money `DECIMAL`, ids `BIGINT`, strings `utf8mb4`, instants in UTC.
-- InnoDB PKs short and increasing; UUIDs means v7.
-- NULL means "unknown": `<>` and `NOT IN` drop NULL rows.
-- Every `ALTER` needs a metadata lock; set a short `lock_wait_timeout`.
-- Schema changes during rolling deploys: expand/contract through migrations.
-
-Further reading: [ERDs, JOIN, GROUP BY](/en/posts/database-erd-join-group-by).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Back-of-the-envelope estimation: numbers to know and how to calculate fast"
-description: "What estimation is for in system design, the numbers to memorise (seconds per day, data type sizes, the availability nines, latencies), grouping powers of ten, Little's Law, the rule of 72, and the URL shortener redone step by step with the places where it's easy to overestimate, then using the numbers to decide on servers, caching and sharding."
+description: "A team picked 2 instances for 10,000 reads per second and went down on the first night. We redo their math step by step, from links per day to machines, connections, and the point where the data has to be split."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -10,25 +10,8 @@ series: system-design
 tags: [system-design, estimation, capacity-planning, littles-law, interview]
 ---
 
-Estimation turns "a big system" into "100 writes and 10K reads per second, 50 TB over 4 years". This post collects the numbers worth memorising, mental-math tricks, and redoes the URL shortener to show which decision each number leads to. Read [the system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau) first.
-
 :::summary
-```mermaid
-flowchart LR
-  A["State your assumptions"] --> B["Convert to per second"]
-  B --> C["Multiply by the peak factor"]
-  C --> D["Little's Law: threads, connections"]
-  D --> E["Storage, cache, bandwidth"]
-  E --> F["Decision"]
-```
-
-- The goal: know **how big** the system is to decide on sharding, caches and server counts; you need the right **order of magnitude**.
-- 1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**; always convert to "per second" first.
-- Combine powers of 10: M × K = G; write the unit next to every number.
-- **Little's Law**: requests in flight = throughput × processing time; it gives threads, connections, servers.
-- Common trap: computing from the **average** and forgetting the **peak** (often 2–10× higher).
-
-**Read on if:** you expect the "estimation" part of a system design interview.
+You estimate to learn how big a system is. Being off by tens of percent is fine, being off by ten times is not. Convert everything to per second with a day rounded to 100,000 seconds, multiply by a peak factor, then multiply requests per second by processing time to get connections and machines.
 :::
 
 ::::sheet
@@ -127,41 +110,17 @@ Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it 
 - Where does peak ×10 come from? What about payday?
 ::::
 
-## 1. The problem
+A team building a link shortener worked out 10,000 reads per second and chose 2 instances and one database. On the first campaign night the load reached 30,000. The connection pool ran dry and p99 went to 8 seconds.
 
-A team sizes a URL shortener for **10K read QPS** and picks 2 instances and one database. The campaign peak is 30K QPS. On the first night the connection pool drains and p99 hits 8 seconds; they had sized for the average.
+There was nothing wrong with their multiplication. They stopped at the average, and systems die at rush hour. Let's redo it from the start with the numbers they had: 10 million new links a day, each read about 100 times, kept for 4 years.
 
-## 2. Key idea
+## Call a day 100,000 seconds
 
-Shopping for a wedding, you don't count grains of rice, but you must know whether it's 300 or 3,000 guests: a restaurant or a marquee. Estimation doesn't give the exact number; it gives the right order of magnitude for expensive decisions.
+A day has 86,400 seconds. Round it to 100,000 and you can do the math in your head: 10 million links a day is 100 writes per second, times 100 is 10,000 reads. The error is about 15%, which won't change any decision.
 
-| Numbers to memorize | Value for mental math |
-| --- | --- |
-| Seconds in a day / a year | 10⁵ / 3 × 10⁷ |
-| 1 million / 1 billion events per day | ~12 / ~12K per second |
-| `int` / `long`, `timestamp` / UUID | 4 / 8 / 16 bytes |
-| 99.9% / 99.99% / 99.999% availability | ~8.8 hours / ~52 minutes / ~5 minutes down per year |
-| K, M, G, T, P | 10³, 10⁶, 10⁹, 10¹², 10¹⁵ (M × K = G) |
+The next step is the one that team missed: multiply by a peak factor. Rush hour is usually 2 to 3 times the average, and a flash sale can be 10 to 100 times. With 3 we get 30,000 reads and 300 writes per second.
 
-### 2.1 Quick-math tricks
-
-- **Convert to per second** first, then derive storage and bandwidth.
-- **Multiply by the peak factor**: rush hour 2–3×, flash sales 10–100×.
-- **Missing data? Assume and say it**: "assume each record is 1 KB".
-- **Little's Law** `L = λ × W`: 2,000 queries/s × 5 ms = 10 in flight; latency at 50 ms means 100 connections.
-
-### 2.2 From numbers to decisions
-
-| Number (URL shortener) | Decision |
-| --- | --- |
-| 30K read QPS at peak | a 90% Redis hit rate leaves ~3K QPS; one primary + 1–2 replicas |
-| 300 write TPS | one primary database is plenty; no sharding needed for writes |
-| ~50 TB after 4 years (3 replicas included) | the real reason to split data |
-| 30K × 20 ms = 600 concurrent requests | 100 per instance → 6, plus headroom → 7–8 instances |
-
-Overestimate what's **hard to change** (shard keys, code length); estimate tightly what's **easy to add** (stateless instances, cache nodes).
-
-## 3. In Java
+For storage, group the thousands: a million records of 1 KB is 1 GB. A link takes about 1.1 KB, so that's 11 GB a day, 16 TB in four years, and 48 TB with three copies. If the question doesn't give you a record size, guess one and say you're guessing.
 
 ```java
 long writesPerDay   = 10_000_000L;
@@ -176,67 +135,59 @@ long instances      = (long) Math.ceil(inFlight / 100) + 1;     // 100 per insta
 double codes        = Math.pow(62, 7);                   // 3.5 × 10¹²: 7 base62 chars is plenty
 ```
 
-Other languages: the math is identical; what matters is units in the variable names.
+The usual mistake here is mixing up KB and MB: you're a thousand times off and the number looks perfectly normal. Write the unit next to every number, and in code put it in the variable name as above.
 
-::::deep[Latencies worth memorizing]
-| Operation | Order of magnitude |
+## Count the requests that are inside right now
+
+Knowing there are 30,000 requests per second still doesn't tell you how many machines you need. You also need to know how long each one stays. If each takes 20 ms, then at any given moment 30,000 × 0.02 = 600 requests are being processed. This multiplication is called Little's Law, written `L = λ × W`.
+
+If one instance can hold about 100 requests at once, you need 6, plus one spare makes 7. That team had 2.
+
+The same formula shows how a pool runs dry. With 2,000 queries per second at 5 ms each, only 10 connections are busy. Let the database slow down to 50 ms: the number of requests hasn't changed, but now you need 100 connections. Latecomers queue, their waiting time is added on top of the processing time, and everything keeps getting slower. So when a pool runs dry, check whether queries have become unusually slow before you make the pool bigger.
+
+## Use the numbers to decide something
+
+If the design looks the same after a calculation, you could have skipped it. Here, 30,000 reads is the reason to put Redis in front: at a 90% hit rate the database sees 3,000 reads per second, which a primary with one or two replicas can handle. 300 writes is easy for one database, so don't shard because of that. Storage is what will eventually force you to split the data, but in the first year each copy only reaches 4 TB, so there is time to prepare.
+
+Be generous with things that are hard to change later, such as the length of the short code or the key you split data by. You can add instances and cache nodes any time, so estimate those tightly.
+
+When you compare options you'll also need a few numbers about speed. The order of magnitude is enough:
+
+| Operation | Takes about |
 | --- | --- |
-| L1 cache read | ~1 ns |
-| RAM read | ~100 ns |
-| Random 4 KB read from NVMe SSD | ~10–100 µs |
-| Round trip within a datacenter | ~0.5 ms |
-| Simple indexed PostgreSQL query | ~1 ms |
-| Round trip Hanoi – Singapore | ~30–50 ms |
+| Read from RAM | 100 ns |
+| Read a random 4 KB from an NVMe SSD | 10–100 µs |
+| One round trip inside a datacenter | 0.5 ms |
+| Simple indexed query on PostgreSQL | 1 ms |
+| One round trip Hanoi – Singapore | 30–50 ms |
 
-CPU-bound work: threads ≈ cores. I/O-bound work: threads ≈ cores × (1 + wait time / compute time), which is Little's Law applied to one CPU.
-::::
+The last row tends to surprise people: calling a database in Singapore 5 times in a row costs at least 150 ms before any work gets done.
 
-## 4. Working with AI
-
-**Give the AI:** building the estimation table from your assumptions, checking power-of-ten arithmetic, unit conversions.
-
-**Check in the AI's estimate:**
-
-- [ ] Every number has a unit; no mixing KB with MB, bits with bytes.
-- [ ] There's a peak factor, not just averages.
-- [ ] Assumptions are explicit (record size, read:write ratio, retention).
-- [ ] Each number leads to a concrete decision.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Driver locations
 
-500K drivers online at peak, each sending a location every 4 seconds (lat, lng, timestamp, id). Compute write QPS, inbound bandwidth, and storage for 30 days of history. The AI suggests "write straight into PostgreSQL". What do you think?
+At rush hour 500,000 drivers are online, each sending a location every 4 seconds (lat, lng, time, id). Work out writes per second, inbound bandwidth, and storage for 30 days of history. The AI suggests writing straight into PostgreSQL. What do you think?
 
 ::::deep[Solution to Exercise 1]
-- **Write QPS**: 5 × 10⁵ ÷ 4 = **125K/s** at peak.
-- **One record**: 4 fields × 8 B = 32 B; the actual packet ~200 B.
-- **Inbound bandwidth**: 125K × 200 B = 25 MB/s.
-- **30 days**: average ~1/3 of peak → ~40K/s × 10⁵ × 30 × 32 B ≈ 3.5–4 TB, before indexes and replicas.
+Writes at peak are 500,000 ÷ 4 = 125,000 per second. The actual data is only 4 fields × 8 bytes = 32 bytes per record, but the packet on the wire is about 200 bytes, so inbound bandwidth is 25 MB/s.
 
-125K writes/s far exceeds one PostgreSQL. Split it: **current location** in Redis (GEO), overwritten; **history** through Kafka, batch-written to an analytics store. The transactional database only receives business events like "picked up".
+For 30 days of history use the average, about a third of the peak: 40,000/s × 100,000 s × 30 days × 32 bytes, which is around 3.5 to 4 TB before indexes and copies.
+
+125,000 writes per second is far beyond one PostgreSQL. Split it in two: the current location lives in Redis (GEO), new values overwriting old ones; history goes through Kafka and is written in batches to an analytics store. The transactional database only receives events such as "picked up".
 ::::
 
-### Exercise 2: Connection pool size
+### Exercise 2: Choosing a pool size
 
-1,500 requests/s at peak, 2 queries per request, p50 = 4 ms, p99 = 40 ms, 6 instances. How big is each instance's pool?
+The peak is 1,500 requests/s with 2 queries each, p50 is 4 ms, p99 is 40 ms, and there are 6 instances. How big should each instance's pool be?
 
 ::::deep[Solution to Exercise 2]
-- λ = 1,500 × 2 = 3,000 queries/s across the cluster.
-- At p50: 3,000 × 0.004 = 12 busy connections; at p99: 3,000 × 0.04 = 120.
-- Across 6 instances: 2 to 20 each. Choose **10–15**, with a connection-acquire timeout of a few hundred ms to fail fast.
-- Database side: 6 × 15 = 90, close to PostgreSQL's default `max_connections` of 100; more instances need PgBouncer.
+The whole cluster runs 3,000 queries per second. At p50 that is 3,000 × 0.004 = 12 busy connections, at p99 it is 120. Spread over 6 instances, each needs between 2 and 20.
+
+Choose 10 to 15, with a connection timeout of a few hundred ms so that congestion turns into an early error. Look at the database side too: 6 × 15 = 90, already close to PostgreSQL's default `max_connections` of 100. Adding more instances means putting PgBouncer in between.
 ::::
 
-## Summary
-
-- 1 day ≈ 10⁵ seconds; 1 million/day ≈ 12/second.
-- Always apply a peak factor; never design for the average.
-- Little's Law gives connections, threads, instances.
-- Write units next to every number and state assumptions.
-- Overestimate what's hard to change, estimate tightly what's easy to add.
-
-Read more: [Designing a URL shortener](/en/posts/thiet-ke-url-shortener).
+The [URL shortener design](https://steelreed.com/en/posts/thiet-ke-url-shortener/) reuses these numbers to choose each component.
 
 ## Useful phrases for interviews
 

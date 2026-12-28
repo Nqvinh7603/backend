@@ -1,6 +1,6 @@
 ---
 title: "Kafka in practice (2): dual writes, exactly-once and message ordering"
-description: "The dual write between a database and Kafka (why emitting first or wrapping in a DB transaction both fail, the transactional outbox with Debezium), exactly-once for Kafka-to-Kafka flows and for flows that write to a database, and keeping message order from producer to consumer."
+description: "The money is taken but the bill still shows as unpaid, because a pod died between writing the database and sending to Kafka. Swapping the order or adding @Transactional doesn't save you. How to write so both sides match, and how far Kafka's exactly-once really goes."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,20 +13,7 @@ tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, 
 > **Kafka problems and patterns** series: [1. Partition count, large messages, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual writes, exactly-once and message ordering**
 
 :::summary
-```mermaid
-flowchart TB
-  H["Handler"] -->|"1. BEGIN: UPDATE balance + INSERT outbox, COMMIT"| DB[("PostgreSQL")]
-  DB -->|"2. WAL stream"| CDC["Debezium"]
-  CDC -->|"3. publish event"| T[("topic bill-events")]
-```
-
-- No transaction spans both a DB and Kafka; writing the DB then sending an event will sometimes diverge.
-- Two writes into Kafka: a **Kafka transaction**. DB + Kafka: a **transactional outbox** with CDC.
-- Kafka's exactly-once covers only Kafka → Kafka; with side effects, use at-least-once + an idempotent consumer.
-- At-least-once: producer `acks=all` + retries + idempotence; the consumer commits **after** processing.
-- Kafka orders only **within a partition**: same key + idempotent producer + sequential processing.
-
-**Read on if:** your service writes to a DB and sends an event, or someone says "Kafka has exactly-once, so we don't need dedup".
+No transaction covers both a database and Kafka, so writing to one and then the other will drift apart sooner or later. Write the event to an outbox table in the same transaction as your data, then let Debezium read the database's log and send it to Kafka. An event may arrive twice, so any consumer that writes to a database or sends email has to handle duplicates itself, even with Kafka's exactly-once turned on.
 :::
 
 ::::sheet
@@ -88,38 +75,17 @@ kafkaTemplate.send("orders", order.id(), event);
 - Sending without a key and expecting one order's events in order.
 ::::
 
-## 1. The problem
+A payment service takes 500,000 dong from an account in the database, then sends a `BillPaid` event to Kafka so the billing service can mark the bill as paid. A pod is killed right between the two steps. The customer has lost the money and the bill still says unpaid.
 
-A payment service debits the balance in the DB, then sends `BillPaid` to Kafka. The pod is killed between the two steps: **the money is gone, the bill isn't marked paid**. The team swaps the order "to be safe", and the next week hits the opposite: the bill is marked paid but the money was never taken.
+The team meets and swaps the order to be safe: event first, money second. The next week another pod dies in the same gap, and this time the bill is marked paid while the money is untouched. With two writes to two places (a dual write), whichever goes first, there is a gap in the middle.
 
-## 2. Key idea
+The next idea is usually to put both in one `@Transactional` method. The gap is still there. That annotation opens a database transaction, while `send()` sends the record as soon as it is called and waits for nobody. If the `COMMIT` then fails, the database goes back to where it was and the event is already in Kafka.
 
-A **dual write** is one process writing to two places that must succeed or fail together. If both are Kafka, there's a Kafka transaction; DB + Kafka share no transaction.
+Sending after the commit, with `@TransactionalEventListener(AFTER_COMMIT)`, closes that side and reopens the other: the commit succeeds, the pod dies before it can send, and the event is lost. Kafka has transactions of its own, but they only cover what is written to Kafka.
 
-| Approach | Breaks when |
-| --- | --- |
-| Save to DB, then send | it dies in between: state changed, event lost |
-| Send, then save | it dies in between: event out, state unchanged |
-| `send()` inside `@Transactional` | send succeeds, `COMMIT` fails: DB rolls back, event already out |
-| `@TransactionalEventListener(AFTER_COMMIT)` | it dies after commit, before sending: event lost |
-| Transactional outbox | no divergence; the cost is tens to hundreds of ms of delay and at-least-once delivery |
+## Put the event in the same database
 
-**Outbox**: write the state and an `outbox` row in the **same** DB transaction; Debezium reads the WAL and publishes the event. The event is a business contract you name, without exposing table structure like direct CDC does.
-
-### 2.1 How far does exactly-once reach?
-
-| Flow | Example | How to get it |
-| --- | --- | --- |
-| Kafka → Kafka | topic A → stage → topic B | a Kafka transaction: write output and commit input offsets together; read with `read_committed` |
-| Kafka → DB, email, API | topic B → stage → DB | **at-least-once + an idempotent consumer** |
-
-`enable.idempotence` stops duplicates in the Kafka log; Kafka transactions stop them across topics. A consumer that dies after writing the DB but before committing its offset will get that record again.
-
-Order exists only **within a partition**. To keep one account's events in order: same key (`account_id`), an idempotent producer (retries don't reorder), and a consumer processing each partition sequentially.
-
-## 3. In SQL and Java
-
-The outbox table stores pre-encoded bytes; the consumer blocks duplicates with a unique constraint.
+If only the database can guarantee that two writes succeed together, put the event in the database as well.
 
 ```sql
 CREATE TABLE outbox (
@@ -136,39 +102,46 @@ INSERT INTO outbox (id, topic, key, value) VALUES (gen_random_uuid(), 'bill-even
 COMMIT;   -- both, or neither
 ```
 
+This table is called a transactional outbox. What remains is moving it to Kafka.
+
+```mermaid
+flowchart TB
+  H["Handler"] -->|"1. BEGIN: UPDATE balance + INSERT outbox, COMMIT"| DB[("PostgreSQL")]
+  DB -->|"2. WAL stream"| CDC["Debezium"]
+  CDC -->|"3. publish event"| T[("topic bill-events")]
+```
+
+Debezium reads the WAL, the journal where PostgreSQL records every change before applying it, and sends a message whenever a new `outbox` row appears. Events arrive a few tens to a few hundred milliseconds later. Because it reads the WAL and never the table, you can `INSERT` and then `DELETE` the outbox row in the same transaction: the event still goes out and the table doesn't grow.
+
+If you don't have Debezium yet, write a job that reads the table every second, sends the rows and marks them. It is quicker to set up, but the database has more queries to answer, and running several jobs in parallel can change the order of events. This is where I start while a system is small.
+
+Either way an event will sometimes be sent twice, for instance when the sender dies before recording that it was sent. The receiving side has to deal with that.
+
+## Exactly-once stops at Kafka's border
+
+"Kafka has exactly-once, so why handle duplicates" is something you hear a lot. It is true for a flow that reads from one topic, computes something and writes to another. A Kafka transaction ties the output and the offset commit together, and readers set to `read_committed` never see a duplicate.
+
+The billing service writes to a database. It marks the bill as paid, dies before committing its offset, and receives the same event again when it comes back. Kafka knows nothing about that write. The cure is to store the id of each processed event in the same transaction that marks the bill:
+
 ```java
 // Idempotent consumer: same transaction as the side effect
 int fresh = jdbc.update("INSERT INTO processed_event (event_id) VALUES (?) ON CONFLICT DO NOTHING", e.id());
 if (fresh == 1) bills.markPaid(e.billId());   // retries or connector replays: skipped
 ```
 
-Producer: `acks=all`, `min.insync.replicas=2` with RF 3, idempotence (default since 3.0). Consumer: disable auto-commit if processing isn't synchronous within the poll loop.
+Commit the offset after this transaction. Committing before it turns "may be duplicated" into "may be lost", which is much worse. Emails and calls to outside APIs can't be part of the transaction, so decide in advance: accept that one occasionally goes out twice, or send an idempotency key if the other side supports it.
 
-::::deep[Running an outbox and Kafka transactions]
-- **Ordering**: Debezium reads the WAL in commit order and uses the `key` column as the Kafka key. Two concurrent transactions for one account are ordered by commit; lock the account row if business order matters.
-- **Cleanup**: Debezium reads the WAL, not the table, so you can `INSERT` then `DELETE` in the same transaction: the WAL still has the insert, and the table stays nearly empty. Or delete rows older than N hours in batches.
-- **Polling relay** (no CDC): `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, send to Kafka, mark `published_at`. Easier to set up; more DB load, and parallel relays can reorder events.
-- **Kafka transactions**: a fixed `transactional.id` per instance, `initTransactions()`, then `beginTransaction()`, `send()`, `sendOffsetsToTransaction()`, `commitTransaction()`. An older instance with the same `transactional.id` is fenced.
-- When several services change data together you need a saga, not just an outbox.
-::::
+## Order for each account
 
-## 4. Working with AI
+Kafka only keeps order within a partition. Luckily you rarely need more, since it doesn't matter whether an event of account A comes before or after one of account B. Use the account id as the key and all its events go to the same partition. That is why the outbox table has a `key` column.
 
-**Hand to AI:** the outbox migration, the Debezium Outbox Event Router config, tests that kill the service between the two writes.
+With idempotence on, the default since Kafka 3.0, the producer's retries don't change the order. The consumer should process each partition sequentially; hand records to a thread pool and you throw away the order you just protected.
 
-**Check in AI-written code:**
+## Exercises
 
-- [ ] No `kafkaTemplate.send()` inside `@Transactional` as the consistency mechanism.
-- [ ] State and the outbox row are written in the same transaction.
-- [ ] Consumers with side effects block duplicates with a unique constraint, in the same transaction.
-- [ ] The Kafka key is the business id that needs ordering (`account_id`).
-- [ ] The producer uses `acks=all` with idempotence; the consumer commits after processing.
+### Exercise 1: "It's transactional, so they always match"
 
-## 5. Exercises
-
-### Exercise 1: Review "consistency via @Transactional"
-
-The AI wrote this, saying "it's transactional, so the DB and Kafka always match". Find the bug, name a test that proves it, fix it.
+An AI wrote this together with that sentence. Find what is wrong, think of a test that proves it, then fix it.
 
 ```java
 @Transactional
@@ -180,32 +153,22 @@ public void pay(Bill bill) {
 ```
 
 ::::deep[Solution to Exercise 1]
-`send()` publishes **while** the transaction is still open. If `markPaid` throws (or the commit fails), the DB rolls back but `BillPaid` is already in Kafka: another service marks an unpaid bill as paid. Conversely, a Kafka failure after the DB commit loses the event.
+`send()` sends the event while the transaction is still open. If `markPaid` throws, or the commit fails, the database rolls back but `BillPaid` is already in Kafka, and another service marks an unpaid bill as paid. In the other direction, if Kafka fails after the database has committed, the event is lost.
 
-Test: Testcontainers PostgreSQL + Kafka, make `markPaid` throw, assert the topic has **no** `BillPaid`: it fails.
+The test: run PostgreSQL and Kafka with Testcontainers, make `markPaid` throw, and check that the topic contains no `BillPaid`. It fails with the code above.
 
-Fix: a transactional outbox. `INSERT INTO outbox` in the same transaction as `debit` and `markPaid`, Debezium publishes; the `bill-events` consumer is idempotent on `bill.id()`.
+The fix: replace `send()` with an `INSERT INTO outbox` in the same transaction as `debit` and `markPaid`. The consumer of `bill-events` removes duplicates by `bill.id()`.
 ::::
 
-### Exercise 2: Read an out-of-order incident
+### Exercise 2: A frozen account that still shows ACTIVE
 
-A consumer shows account A as `ACTIVE` although the last event was `FROZEN`. The producer log shows two events sent 3 ms apart with key `null`. The topic has 12 partitions. Diagnose and fix.
+A consumer reports account A as `ACTIVE` although its last event was `FROZEN`. The producer log shows the two events sent 3 ms apart with key `null`, and the topic has 12 partitions. What happened, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-**Diagnosis:** a `null` key put the two events in different partitions (the sticky partitioner picks per batch). Kafka only orders within a partition; the consumer of the partition holding `ACTIVE` ran slower and overwrote later.
+Without a key, the two events can land in different partitions. The consumer holding the partition with `ACTIVE` was slower, processed it later and overwrote `FROZEN`.
 
-**Fix:** key by `account_id` so every event of A lands in one partition; an idempotent producer so retries don't reorder; sequential processing per partition. Add a safety net: store the event's `version` and only update when newer (`UPDATE ... WHERE version < :v`).
+Fix it by using `account_id` as the key and processing each partition sequentially. Add one more layer: give every event a `version` and let the update run only when the version is newer (`UPDATE ... WHERE version < :v`), so an old event that arrives late is ignored.
 ::::
-
-## Summary
-
-- DB + Kafka share no transaction; use a transactional outbox.
-- `send()` inside `@Transactional` doesn't make two writes atomic.
-- Kafka's exactly-once covers only Kafka → Kafka; sinks need idempotent consumers.
-- No loss: `acks=all`, retries, idempotence; commit after processing.
-- Order exists only within a partition: same key, sequential processing.
-
-Read more: [Part 1: Partition count, large messages, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai).
 
 ## Useful phrases for interviews
 

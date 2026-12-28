@@ -1,6 +1,6 @@
 ---
 title: "Logging cho backend: log level, structured log, MDC và pipeline log tập trung với ELK hoặc Loki"
-description: "Log cái gì ở level nào, bật log JSON có sẵn trong Spring Boot 3.4+ (ECS, Logstash, GELF), gắn traceId qua MDC và thread pool, không lộ mật khẩu và token, gửi log qua stdout → Fluent Bit → Elasticsearch/Kibana hay Loki hoặc OTLP, kèm cách ước lượng dung lượng và cách duyệt cấu hình log do AI viết."
+description: "Hai giờ sáng, thanh toán lỗi 5%, log nằm rải trên 30 pod và không dòng nào có mã đơn hàng. Cách ghi log để lần sau tìm ra trong một câu lọc: log JSON có sẵn của Spring Boot, traceId đi theo request, thứ không được ghi, và chọn Elasticsearch hay Loki."
 date: 2026-11-19
 area: devops-tooling
 level: mid
@@ -11,21 +11,7 @@ tags: [logging, elk, structured-logging, mdc, observability]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["App: JSON ra stdout"] --> F["Agent trên node"]
-  F --> ES[("Elasticsearch")]
-  F -.->|rẻ hơn| LO[("Loki")]
-  A -.->|OTLP| C["OTel Collector"]
-```
-
-- Chọn level bằng câu hỏi "ai cần đọc dòng này và khi nào"; ERROR phải đáng đánh thức người trực.
-- Log JSON với field cố định (`traceId`, `orderId`); Spring Boot 3.4+ bật bằng `logging.structured.format.console=ecs`.
-- Mỗi lỗi log một lần, ở tầng xử lý nó; MDC là ThreadLocal nên qua thread pool phải tự truyền.
-- Không log mật khẩu, token, OTP, số thẻ đầy đủ; che ngay trong ứng dụng.
-- App chỉ ghi stdout; agent gom về Elasticsearch/OpenSearch hoặc Loki.
-
-**Đọc tiếp nếu:** bạn sắp bật log JSON cho service Spring Boot, hoặc chọn giữa ELK và Loki.
+Một dòng log có ích khi người đọc nó lúc nửa đêm biết ngay nó nói về đơn nào, request nào. Ghi log dạng JSON có field cố định, để traceId đi theo request, và chỉ dùng ERROR cho thứ đáng gọi người dậy. App cứ ghi ra stdout, việc gom về Elasticsearch hay Loki để một agent bên ngoài lo.
 :::
 
 ::::sheet
@@ -94,38 +80,13 @@ flowchart TD
 - Dùng key do người dùng gửi làm tên field, vượt giới hạn 1.000 field.
 ::::
 
-## 1. Vấn đề
+`Payment failed`. Người trực tìm thấy đúng dòng đó, lặp lại hàng trăm lần trên 30 pod, vào lúc 2 giờ sáng khi 5% giao dịch đang lỗi. Không có mã đơn, cũng không có mã request. Grep từng pod mất 40 phút mới ghép được chuyện gì xảy ra với một khách.
 
-2 giờ sáng, thanh toán lỗi 5%. Log là chữ tự do rải trên 30 pod, không có `orderId` hay `traceId`; grep từng pod mất 40 phút. Tuần trước có người bật DEBUG: 1,24 TB log mỗi ngày, cụm Elasticsearch đầy đĩa trước cả app.
+Phản xạ sáng hôm sau thường là "ghi nhiều log hơn". Tuần trước team này đã thử rồi: có người bật DEBUG trên production, log lên 1,24 TB một ngày, và cụm Elasticsearch đầy đĩa trước khi app có vấn đề gì. Thiếu ở đây là thông tin trong mỗi dòng.
 
-## 2. Ý chính
+## Cho mỗi dòng log một mã để tìm
 
-Log như hộp đen máy bay: ghi đủ để dựng lại chuyện đã xảy ra, không ghi mọi tiếng động. **Metric** trả lời "có vấn đề không", **trace** trả lời "chậm ở chặng nào", **log** trả lời "request này đã gặp chuyện gì". Log tốt có **ngữ cảnh**: `payment failed orderId=98765 provider=vnpay code=24`, không phải `Payment failed`.
-
-### 2.1 Level nào?
-
-| Level | Khi nào | Ví dụ |
-| --- | --- | --- |
-| ERROR | không làm được việc, cần người xem | mất DB sau retry, lỗi `500` |
-| WARN | bất thường, đã tự xử lý | retry lần 2 thành công |
-| INFO | sự kiện nghiệp vụ, lifecycle | thanh toán thành công |
-| DEBUG | điều tra, tắt mặc định | tham số gọi ra ngoài |
-
-Lỗi validation, `404`, sai mật khẩu là hành vi bình thường của client: INFO hoặc không log. Mỗi exception log **một lần**, ở tầng quyết định xử lý (thường `@RestControllerAdvice`). Tầng dưới bọc ngữ cảnh rồi ném tiếp; log rồi ném lại ở mọi tầng thì một lỗi thành ba stack trace.
-
-### 2.2 Gom log về đâu?
-
-App chỉ ghi **stdout**. Agent DaemonSet (Fluent Bit, Vector, OTel Collector) đọc file trên node, gắn metadata Kubernetes, gửi đi. App không phụ thuộc hệ thống log, và log còn khi pod đã bị xoá.
-
-| Nơi lưu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Elasticsearch/OpenSearch** | tìm toàn văn, aggregation, phân tích bảo mật | ít đĩa, RAM, không ai vận hành cluster |
-| **Loki + Grafana** | log vận hành khối lượng lớn; chỉ index label, rẻ | hay tìm theo nội dung trên khoảng thời gian rộng |
-| **Cloud** (CloudWatch, Cloud Logging) | không muốn tự vận hành | lưu lượng lớn, phí ingest quá cao |
-
-Loki không chịu được label phân tán cao (`userId`, `traceId`): để chúng trong nội dung.
-
-## 3. Trong Java
+Dòng `payment failed orderId=98765 provider=vnpay code=24` cho biết đơn nào, qua cổng nào, lỗi gì. Ghi nó thành JSON thì `orderId` là một field riêng, lọc thẳng được mà khỏi viết regex. Spring Boot làm sẵn việc này từ 3.4:
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ và 4.x), local giữ log chữ
@@ -140,37 +101,50 @@ log.atInfo()
    .addKeyValue("orderId", order.id())        // thành field JSON riêng, lọc được orderId:98765
    .addKeyValue("provider", r.provider())
    .log("payment succeeded");
-// {"@timestamp":"...","log.level":"INFO","message":"payment succeeded","orderId":98765,
-//  "provider":"vnpay","traceId":"4bf92f35...","spanId":"00f067aa...","service.name":"order-service"}
+// {"@timestamp":"...","log":{"level":"INFO","logger":"PaymentService"},"service":{"name":"order-service",
+//  "environment":"prod"},"message":"payment succeeded","traceId":"4bf92f35...","spanId":"00f067aa...",
+//  "orderId":98765,"provider":"vnpay", ...}
 ```
 
-Micrometer Tracing đặt `traceId`, `spanId` vào **MDC** (map gắn với thread hiện tại), nên chúng tự vào mỗi dòng. Có `logback-spring.xml` riêng thì phải dùng `StructuredLogEncoder`, nếu không property trên không có tác dụng. Ngôn ngữ khác: Go `log/slog` với `JSONHandler`; Node.js pino; Python structlog.
+`addKeyValue` thêm field cho riêng dòng đó. Còn `traceId` và `spanId` bạn không phải viết: có Micrometer Tracing thì chúng tự vào mọi dòng của cùng một request. Tìm được một dòng lỗi, lọc tiếp theo `traceId` của nó là ra cả câu chuyện, kể cả ở service khác.
 
-::::deep[MDC qua thread pool và dữ liệu nhạy cảm]
-**MDC là ThreadLocal.** `@Async`, `CompletableFuture`, executor tự tạo đều mất nó. Dùng `TaskDecorator` (chụp `MDC.getCopyOfContextMap()` ở thread gọi, đặt lại trong task, trả như cũ trong `finally`) hoặc context-propagation. Qua Kafka thì trace id đi trong header. Quên `MDC.clear()` thì thread kế của pool mang nhầm id cũ.
+Bật rồi mà log vẫn là chữ thường thì xem project có file `logback-spring.xml` không. File đó thay cấu hình mặc định, nên phải khai `StructuredLogEncoder` trong đó.
 
-**Không log:** mật khẩu, access/refresh token, `Authorization`, `Cookie`, OTP, số thẻ đầy đủ, CVV, số CCCD. Che ở ứng dụng, không chờ Logstash: dữ liệu rời process là đã nằm trong file trên node, trong buffer Kafka. `log.info("Updated {}", user)` với `@Data` của Lombok in cả password hash; log id và vài field đã chọn, dùng `@ToString.Exclude`.
+## Thread khác không có traceId
 
-**Vận hành:** `AsyncAppender` của Logback mặc định hàng đợi 256, gần đầy thì bỏ INFO trở xuống. Key của `addKeyValue` lấy từ dữ liệu người dùng làm số field tăng không giới hạn; Elasticsearch mặc định từ chối khi quá 1.000 field mỗi index.
-::::
+Hai mã đó nằm trong MDC, một cái map gắn với thread đang chạy. Việc chuyển sang `@Async`, `CompletableFuture` hay executor riêng là sang thread khác, và dòng log ở đó mất mã. Khai một `TaskDecorator` để chép map này sang, xong việc thì trả lại như cũ.
 
-## 4. Làm việc với AI
+Tự `MDC.put` thứ gì vào thì phải dọn trong `finally`. Thread được dùng lại cho request sau, quên dọn là log của khách này mang mã của khách kia, và người đọc sẽ tin nó.
 
-**Giao cho AI:** `logback-spring.xml` theo profile, filter access log, hàm che dữ liệu kèm test, câu truy vấn Kibana/LogQL.
+## Dòng nào đáng gọi người dậy
 
-**Tự kiểm:**
+Mình chọn level bằng cách nghĩ xem ai sẽ đọc dòng này. ERROR là cần người xem, như mất database sau khi đã thử lại. WARN là chuyện lạ nhưng app tự xử lý xong. INFO là các sự kiện nghiệp vụ như thanh toán thành công. DEBUG để tắt, lúc cần thì bật cho đúng một package qua `/actuator/loggers` rồi tắt lại. Khách gõ sai mật khẩu hay gọi vào đường dẫn không có là chuyện thường ngày, để ERROR thì vài hôm sau chẳng ai nhìn ERROR nữa.
 
-- [ ] Boot 3.4+ dùng `logging.structured.format.*` có sẵn; thêm `logstash-logback-encoder` phải có lý do.
-- [ ] Không log `Authorization`, `Cookie`, body đăng nhập, thanh toán.
-- [ ] Mỗi `MDC.put` có `MDC.clear()` hoặc khôi phục trong `finally`.
-- [ ] Không có cặp `log.error(...)` rồi `throw e` ở tầng dưới.
-- [ ] Profile `prod` không bật DEBUG cho `root` hay package của app.
+Mỗi exception chỉ ghi một lần, ở nơi xử lý nó, thường là `@RestControllerAdvice`. Các tầng dưới bọc thêm ngữ cảnh rồi ném tiếp. Tầng nào cũng ghi rồi ném thì một lỗi hiện thành ba stack trace, đếm lỗi cũng sai theo.
 
-## 5. Bài tập
+Có những thứ không được ghi ở bất cứ level nào: mật khẩu, token, header `Authorization` và `Cookie`, OTP, số thẻ, số CCCD. Phải chặn ngay trong app. Đợi tới Logstash mới che thì dữ liệu đã nằm trong file trên node rồi. Cách lộ hay gặp nhất trông rất vô hại, `log.info("Updated {}", user)`, khi `User` dùng `@Data` của Lombok và `toString` in cả password hash.
+
+## Gom về một chỗ
+
+App chỉ ghi ra stdout. Trên mỗi node có một agent như Fluent Bit đọc log, gắn thêm tên pod rồi gửi đi. Nhờ vậy pod bị xoá thì log vẫn còn, và nơi lưu có chết thì app không bị kéo theo.
+
+```mermaid
+flowchart LR
+  A["App: JSON ra stdout"] --> F["Agent trên node"]
+  F --> ES[("Elasticsearch")]
+  F -.->|rẻ hơn| LO[("Loki")]
+  A -.->|OTLP| C["OTel Collector"]
+```
+
+Chọn nơi lưu thì xem team tìm log kiểu gì. Loki chỉ đánh chỉ mục vài nhãn như tên service và môi trường, nên rẻ hơn nhiều. Hợp khi bạn thường biết service nào, lúc mấy giờ, rồi mới lọc nội dung. Đừng lấy `userId` hay `traceId` làm nhãn, có quá nhiều giá trị khác nhau thì Loki chậm hẳn. Elasticsearch đánh chỉ mục toàn bộ nội dung, tìm chữ gì ở đâu cũng nhanh, đổi lại tốn đĩa, tốn RAM và cần người trông cụm.
+
+Team nhỏ đã dùng Grafana thì mình chọn Loki. Cần tìm toàn văn thường xuyên, hoặc bên bảo mật cần phân tích, thì Elasticsearch đáng tiền. Không ai rảnh trông cả hai thì dùng dịch vụ log của cloud, và để mắt tới hoá đơn.
+
+## Bài tập
 
 ### Bài 1: Duyệt filter "log an toàn, đã che"
 
-Tìm ít nhất ba lỗi.
+Filter này được giới thiệu là an toàn. Tìm ít nhất ba lỗi, rồi nghĩ ra một test chứng minh lỗi nặng nhất.
 
 ```java
 protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -185,32 +159,28 @@ protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
 ```
 
 ::::deep[Lời giải Bài 1]
-- `MDC.put` không có `MDC.clear()` trong `finally`: thread kế của pool mang nhầm `userId`, kể cả khi lỗi ném ra.
-- Header `Authorization` in nguyên; `LogMasker` không được gọi trên nó. Bỏ hẳn, không che.
-- Body log ở mọi endpoint, không giới hạn: đăng nhập, thanh toán, upload đi thẳng vào log. Chỉ log metadata; thật cần body thì cắt vài KB, có danh sách loại trừ.
-- Thiếu `status`, `durationMs`; dùng `addKeyValue` để thành field JSON.
-- Test: gọi `/login` với `Authorization: Bearer x`, đọc log bằng `OutputCaptureExtension`, kiểm không có `Bearer x` và mật khẩu.
+Header `Authorization` in ra nguyên vẹn. `LogMasker` chỉ được gọi cho body. Bỏ hẳn header này khỏi log.
+
+Body bị ghi ở mọi endpoint, kể cả đăng nhập và thanh toán, và không giới hạn độ dài. Chỉ cần method, đường dẫn, status và thời gian xử lý, mà filter lại thiếu đúng hai thứ sau.
+
+`MDC.put` không có phần dọn trong `finally`, nên request sau trên cùng thread mang nhầm `userId`. Lấy `userId` từ header do client gửi cũng không tin được.
+
+Nếu `chain.doFilter` ném lỗi thì không có dòng log nào, đúng lúc cần nó nhất. Đưa phần ghi log vào `finally` luôn.
+
+Test: gọi `/login` với `Authorization: Bearer x`, đọc log bằng `OutputCaptureExtension`, kiểm trong đó không có `Bearer x` và không có mật khẩu.
 ::::
 
-### Bài 2: Đọc sự cố cụm log
+### Bài 2: Đĩa của cụm log sắp đầy
 
-Đĩa Elasticsearch 92%. 40 pod, mỗi pod 150 request/s, mỗi request 4 dòng log, 600 byte một dòng; 1 replica, giữ 14 ngày. Ước lượng dung lượng, việc làm trong 15 phút, sửa gốc.
+Đĩa Elasticsearch đang 92%. Có 40 pod, mỗi pod 150 request mỗi giây, mỗi request 4 dòng log, mỗi dòng 600 byte, 1 replica, giữ 14 ngày. Tính dung lượng, nói việc làm trong 15 phút đầu và cách sửa gốc.
 
 ::::deep[Lời giải Bài 2]
-- 40 × 150 × 4 = 24.000 dòng/s × 600 byte = 14,4 MB/s ≈ **1,24 TB/ngày**. Ước thô dung lượng lưu ≈ gốc, nhân 2 vì replica, 14 ngày ≈ **35 TB**.
-- **15 phút:** aggregation theo `service.name`, `log.level` tìm service ồn nhất; hạ level qua `/actuator/loggers`; xoá sớm index cũ nhất.
-- **Sửa gốc:** 1 dòng INFO mỗi request → ~8,7 TB cho 14 ngày, giảm 4 lần chỉ bằng kỷ luật log. DEBUG tắt mặc định; giữ log lỗi lâu hơn INFO; bỏ access log của health check.
+40 × 150 × 4 = 24.000 dòng mỗi giây, nhân 600 byte là 14,4 MB mỗi giây, khoảng 1,24 TB mỗi ngày. Coi dung lượng trên đĩa xấp xỉ log gốc, nhân 2 vì có replica, 14 ngày là khoảng 35 TB.
+
+Trong 15 phút đầu, đếm theo `service.name` và `log.level` để tìm service ồn nhất, hạ level của nó qua `/actuator/loggers`, rồi xoá sớm vài index cũ nhất.
+
+Sửa gốc là mỗi request chỉ còn 1 dòng INFO, 14 ngày còn khoảng 8,7 TB. Bỏ access log của health check. Giữ log lỗi lâu hơn log INFO.
 ::::
-
-## Tóm tắt
-
-- Level theo "ai cần đọc và khi nào"; lỗi client không phải ERROR.
-- Mỗi exception log một lần, ở tầng xử lý nó.
-- Log JSON có `traceId`; Boot 3.4+ bật bằng `logging.structured.format.console`.
-- MDC là ThreadLocal: truyền qua thread pool, dọn trong `finally`.
-- Không log bí mật; che ngay trong app; app chỉ ghi stdout.
-
-Đọc thêm: [Observability cho LLM call](/posts/observability-cho-llm-call).
 
 ## Từ vựng tiếng Anh
 
@@ -226,7 +196,3 @@ protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res,
 | redact / mask | /rɪˈdækt/ /mæsk/ | che dữ liệu | "Tokens are redacted before the log line leaves the process." |
 | cardinality | /ˌkɑːr.dəˈnæl.ə.t̬i/ | số giá trị khác nhau | "User ids are high-cardinality, so they can't be Loki labels." |
 | index lifecycle | /ˈɪn.deks ˈlaɪf.saɪ.kəl/ | vòng đời index | "Index lifecycle management deletes log indices after fourteen days." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

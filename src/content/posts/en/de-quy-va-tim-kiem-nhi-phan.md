@@ -1,6 +1,6 @@
 ---
 title: "Recursion, binary search and a few classic algorithms"
-description: "Recursion and the JVM call stack, memoization, linear and binary search with their classic bugs, primality, Fibonacci and palindromes, plus recursion exercises with solutions."
+description: "The binary search in the JDK carried a bug for about nine years. This post rewrites that function so you can trust it, shows where it usually goes wrong, and says when recursion in Java should become a loop."
 date: 2026-11-17
 area: dsa
 level: mid
@@ -13,23 +13,7 @@ tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, i
 > **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · **2. Recursion and binary search** · [3. Merge sort and quicksort](/en/posts/thuat-toan-co-ban-phan-2)
 
 :::summary
-```mermaid
-flowchart TD
-  S["lo = 0, hi = n"] --> C{"lo < hi?"}
-  C -- "no" --> D["return lo: first index with a[i] >= key"]
-  C -- "yes" --> M["mid = lo + (hi - lo) / 2"]
-  M --> Q{"a[mid] < key?"}
-  Q -- "yes" --> L["lo = mid + 1"] --> C
-  Q -- "no" --> H["hi = mid"] --> C
-```
-
-- Recursion needs a **base case**, and every call must move toward it; miss either and it runs forever.
-- Depth `d` costs O(d) stack; Java has no tail-call optimization, so a few tens of thousands of levels overflow.
-- Repeated subproblems call for **memoization**: Fibonacci drops from O(2ⁿ) to O(n).
-- Binary search is correct when it keeps the **invariant** of the range `[lo, hi)` through every iteration, including empty arrays.
-- Three classic bugs: `(low + high) / 2` overflowing, off-by-one, and a loop that doesn't shrink.
-
-**Read on if:** you're about to review a recursive function or binary search an AI wrote, or a service just threw `StackOverflowError` on real data.
+Binary search rarely fails on the idea; it fails at the edges. Before writing the loop, say what is always true about the range `[lo, hi)` and make sure every iteration makes it shorter. Recursion has an edge too, which is its depth: a few dozen levels are fine, but if user data decides the depth, use a loop.
 :::
 
 ::::sheet
@@ -100,28 +84,13 @@ The literal translation of the definition is often slow or buggy. Better version
 - Recursive calls inside `computeIfAbsent`: `ConcurrentModificationException`.
 ::::
 
-## 1. The problem
+In 2006 Joshua Bloch, who wrote the binary search in the JDK, explained that it had a bug. It had been lying there for about nine years until it broke someone's program. The faulty line looked like this: `int mid = (low + high) / 2`.
 
-A price-lookup binary search worked for three years, until the price table passed 1.1 billion entries and it threw `ArrayIndexOutOfBoundsException` with a negative index. The same week, a recursive comment-tree walker threw `StackOverflowError` on a thread 100,000 levels deep.
+With small arrays nothing happens. From about a billion elements (2³⁰), `low + high` can exceed `Integer.MAX_VALUE`, the sum wraps to a negative number, `mid` becomes negative with it, and Java throws an `ArrayIndexOutOfBoundsException`. [His article](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/) is worth reading for another reason: it is a ten-line function that everyone believes they can write, and very good people still got it wrong. Few of us will ever meet an array of a billion elements. The other bugs in the same function turn up every day.
 
-## 2. Key idea
+## Say what is always true first
 
-Both algorithms split the problem. The bugs live at the **edges**: does the range shrink, and are the hidden resources (the `int` range, the stack) big enough. Write the invariant before the loop: with half-open `[lo, hi)`, everything before `lo` is less than `key`, everything from `hi` on is ≥ `key`, and `hi - lo` decreases every iteration.
-
-| Bug | Symptom | Root cause |
-| --- | --- | --- |
-| Overflow in `mid` | negative index on arrays above ~1 billion | `low + high` exceeds `Integer.MAX_VALUE` |
-| Off-by-one | missing the last element, reading `a[n]` | mixing `[lo, hi]` with `[lo, hi)` |
-| Loop doesn't shrink | hangs with two elements left | `lo = mid` with `mid` rounded down |
-| Recursion too deep | `StackOverflowError` | depth grows with input |
-
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| Recursion | O(log n) or small depth: divide and conquer, balanced trees | depth grows with input: linked lists, user-built trees |
-| Loop + `ArrayDeque` | depth depends on data | shallow structures where recursion reads better |
-| Binary search | sorted data, O(1) random access, monotonic functions | linked lists, unsorted data |
-
-## 3. In Java
+What you need most often is the first position whose value is `key` or more. Before typing `while`, I write one sentence on paper: everything before `lo` is smaller than `key`, and everything from `hi` on is greater than or equal to `key`. That sentence is called an invariant. When you know nothing about the array yet, `lo = 0` and `hi = a.length`, and the sentence is already true because both sides are empty.
 
 ```java
 // Smallest i with a[i] >= key; returns a.length if none
@@ -139,33 +108,45 @@ static int lowerBound(int[] a, int key) {
 int i = Arrays.binarySearch(prices, key);  // not found: -(insertion point) - 1; duplicates: any one of them
 ```
 
-Other languages: Go has `sort.Search`, Python has `bisect_left`; Python doesn't overflow but still has off-by-ones and a recursion limit (1,000 by default).
+Now each branch explains itself. If `a[mid]` is smaller than `key`, it belongs to the front part, so `lo` jumps past it. Otherwise it may be the answer itself, so `hi` stops right there. When `lo` meets `hi`, no unknown elements are left.
 
-::::deep[Call stacks, memoization and classic problems]
-- Every recursive call pushes a **stack frame** (parameters, locals, return address). The default stack is about 1–2 MB per thread; a few tens of thousands of levels throw `StackOverflowError`.
-- **Memoization**: store subproblem results in an array. Never recurse inside `HashMap.computeIfAbsent`: it throws `ConcurrentModificationException`.
-- **Primes**: trial division up to `√n` (`i * i <= n`, with `long` to avoid overflow).
-- **Palindromes**: two pointers from both ends, O(n) time and O(1) memory; the recursive `substring` version builds a new string per level, O(n²).
-- **Monotonic functions**: binary search answers "smallest x for which the condition holds" (e.g. minimum capacity), not just array lookups.
-::::
+```mermaid
+flowchart TD
+  S["lo = 0, hi = n"] --> C{"lo < hi?"}
+  C -- "no" --> D["return lo: first index with a[i] >= key"]
+  C -- "yes" --> M["mid = lo + (hi - lo) / 2"]
+  M --> Q{"a[mid] < key?"}
+  Q -- "yes" --> L["lo = mid + 1"] --> C
+  Q -- "no" --> H["hi = mid"] --> C
+```
 
-## 4. Working with AI
+`>>> 1` halves the sum while treating it as unsigned, so the 2006 bug can't happen. `lo + (hi - lo) / 2` works as well.
 
-**Hand to AI:** edge-case tests, property tests against linear search on 10,000 random arrays, converting a recursive function to an `ArrayDeque` loop.
+## Where it usually slips
 
-**Check yourself in AI-written code:**
+The mistake I see most in reviews is mixing two ways of writing the range. If you start with `hi = a.length`, the condition is `lo < hi`. If you start with `hi = a.length - 1`, it has to be `lo <= hi`. Mix them and you miss the last element or read past the array.
 
-- [ ] `mid` is `lo + (hi - lo) / 2` or `(lo + hi) >>> 1`.
-- [ ] One range convention only: `hi = a.length` with `lo < hi`, `hi = a.length - 1` with `lo <= hi`.
-- [ ] Every branch shrinks the range; after the loop, check `lo < a.length` before reading `a[lo]`.
-- [ ] With duplicates, it states which position it returns.
-- [ ] Recursive functions document their maximum depth; input-driven depth means a loop.
+The second one is a range that stops shrinking. With two elements left, `mid` rounds down onto `lo`, and then the code sets `lo = mid`: the loop runs forever, and what you see in production is one thread eating a whole core. Exercise 1 is exactly this.
 
-## 5. Exercises
+The last is duplicate values. `Arrays.binarySearch` returns a matching position and doesn't promise which one. If you need the first, write it yourself as above and say so in the method name.
 
-### Exercise 1: Review an AI-written binary search
+The quickest check is to run your function and a plain front-to-back `for` loop on 10,000 random arrays, including empty ones and ones where every number is the same, and compare the results.
 
-The AI says "finds the last position ≤ key, O(log n), tested with `[1, 3, 5]`". With `[1, 3]` and `key = 3` it hangs. Find the bugs, name tests that prove them, fix it.
+## Searching something that isn't an array
+
+This way of thinking works anywhere the answer changes from "not enough" to "enough" exactly once. Say you need the smallest load a truck must carry per trip to deliver everything in 5 days. A small load is too slow, at some point it becomes enough, and anything bigger is still enough. Take the range of possible loads, try the middle, throw away half. From 1 to 1 billion takes about 30 tries.
+
+## Recursion fails on depth
+
+Binary search written recursively is fine, because 30 levels is nothing. Every unfinished call takes some space on the thread's stack, and Java doesn't merge calls at the end of a method for you. A few tens of thousands of levels gives a `StackOverflowError`.
+
+So when you meet a recursive function, ask who decides its depth. If each step halves the input, the algorithm decides, and you can keep it. If it walks along a list, or follows a comment tree that users build, the data decides, and sooner or later someone creates one that is 100,000 levels deep. Turn it into a loop with an `ArrayDeque`; [the recursion exercises](https://steelreed.com/en/posts/bai-tap-de-quy-va-sap-xep/) show how. Don't catch `StackOverflowError` and carry on, because you can't tell where the function stopped halfway.
+
+## Exercises
+
+### Exercise 1: The function that hangs
+
+The AI says "finds the last position with a value ≤ key, O(log n), tested with `[1, 3, 5]`". Give it `[1, 3]` with `key = 3` and it hangs. Find all the bugs, name a test for each, then fix it.
 
 ```java
 static int lastAtMost(int[] a, int key) {
@@ -180,31 +161,24 @@ static int lastAtMost(int[] a, int key) {
 ```
 
 ::::deep[Solution 1]
-- **The loop doesn't shrink**: with `lo = 0, hi = 1`, `mid = 0`, `a[0] <= 3`, so `lo = 0` forever. Fix by rounding up, `mid = (lo + hi + 1) >>> 1`, or switch to half-open: `upperBound(a, key) - 1`.
-- **Overflow**: `(lo + hi) / 2` overflows on arrays above ~1 billion elements.
-- **Empty arrays and keys smaller than every element**: it returns 0, read as "element 0 ≤ key", which is wrong; it should return -1.
-- Tests: `[1, 3]` with key 3 (hangs), `[]` with key 5, `[4, 6]` with key 1, plus a property test against linear search.
+1. The range doesn't shrink. With `lo = 0, hi = 1`, `mid = 0`, and `a[0] <= 3` keeps `lo` at 0 forever. Rounding up cures it: `mid = (lo + hi + 1) >>> 1`. Or write a half-open `upperBound` (the first position greater than `key`) and subtract 1.
+2. `(lo + hi) / 2` overflows on arrays from about a billion elements.
+3. For an empty array, or one where every element is larger than `key`, it still returns 0. The caller reads that as "element 0 qualifies". It should return -1.
+
+Tests: `[1, 3]` with key 3, `[]` with key 5, `[4, 6]` with key 1. Give the first one a time limit, since its bug is a hang. Add a test that compares with a sequential search on random arrays.
 ::::
 
-### Exercise 2: Choose a structure for tiered pricing
+### Exercise 2: Price by weight tier
 
-A shipping price table has 2,000 weight tiers (0 g, 500 g, 1,000 g…); you need "the price of the largest tier ≤ the weight", read 5,000 times a second, with the table changing a few times a month. The AI offers: (A) a `HashMap<Integer, Price>` by weight; (B) a sorted array + binary search; (C) `TreeMap.floorEntry`. Pick one and explain.
+A shipping price table has 2,000 tiers (0 g, 500 g, 1,000 g…). You need the price of the largest tier that doesn't exceed the parcel's weight, 5,000 times a second, and the table changes a few times a month. The AI offers three ways: (A) a `HashMap<Integer, Price>` by weight; (B) a sorted array with binary search; (C) `TreeMap.floorEntry`. Which do you choose?
 
 ::::deep[Solution 2]
-- **A** can't answer "largest tier ≤ x": a `HashMap` only does exact keys, so you'd have to round the weight to a tier first, which is the very problem.
-- **B** and **C** are both O(log n) and correct. Pick **C** if the table changes at runtime (O(log n) inserts and removes, clearer code); pick **B** if the table is nearly fixed and you want the least memory and fewest cache misses: a contiguous array beats a red-black tree at the same Big-O.
-- With changes a few times a month: rebuild an immutable array on each change and swap the reference (`volatile`), so reads need no lock.
+(A) is out, because a `HashMap` can only look up exact keys. To use it you would have to know already that a 730 g parcel belongs to the 500 g tier, and that is the very thing being asked.
+
+(B) and (C) are both correct and both O(log n). I would start with (C), because `floorEntry` is already there, it reads clearly, and 5,000 lookups a second over 2,000 tiers is light work. When the table changes, build a new `TreeMap` and swap a `volatile` reference, so readers need no lock.
+
+Move to (B) if measurements show that this spot really takes time. An array sits in one piece in memory, so it is faster than a tree with the same Big-O.
 ::::
-
-## Summary
-
-- Recursion: a base case, progress toward it, and a known maximum depth.
-- Java doesn't optimize tail calls; input-driven depth means a loop + `ArrayDeque`.
-- Repeated subproblems: memoize in an array.
-- Binary search: write the `[lo, hi)` invariant first; `mid` must not overflow; every branch shrinks the range.
-- Prefer the standard library; if you write your own, property-test it against linear search.
-
-Further reading: [Merge sort, quick sort](/en/posts/thuat-toan-co-ban-phan-2).
 
 ## Useful phrases for interviews
 

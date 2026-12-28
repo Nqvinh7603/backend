@@ -1,6 +1,6 @@
 ---
 title: "Đánh giá output LLM: test tập vàng, LLM-as-judge và prompt regression"
-description: "Unit test không assert được trên văn bản tự do: dựng tập vàng, xếp tầng kiểm cứng, so tham chiếu và LLM-as-judge, hiệu chỉnh judge với nhãn người, chặn prompt mới làm câu trả lời tệ đi trong CI."
+description: "Sửa prompt cho bot nói năng thân thiện hơn, 312 unit test vẫn xanh, rồi 18% câu trả lời về hoàn tiền sai số ngày. Cách dựng một tập câu hỏi thật, chấm bằng gì trước gì sau, và đọc con số 95% cho đúng."
 date: 2026-11-27
 area: spring
 level: senior
@@ -14,23 +14,7 @@ coverIcon: "lucide:clipboard-check"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · **8. Đánh giá output LLM** · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  G["Tập vàng<br/>200 case"] --> R["Chạy prompt/model mới"]
-  R --> K["Kiểm cứng<br/>schema, trích nguồn"]
-  K --> J["LLM-as-judge<br/>theo rubric"]
-  J --> C{"Tỉ lệ đạt ≥ bản cũ?"}
-  C -->|có| M["Merge"]
-  C -->|không| X["Chặn PR"]
-```
-
-- Output LLM là văn bản tự do và không tất định; không `assertEquals` được, chỉ chấm điểm trên một tập case.
-- **Tập vàng**: 100–300 câu hỏi thật kèm đáp án hoặc tiêu chí, chia theo nhóm (slice), sửa dần từ sự cố.
-- Xếp tầng: kiểm cứng rẻ và chắc trước, LLM-as-judge sau, người chấm mẫu để hiệu chỉnh judge.
-- Judge có thiên lệch (thích câu dài, thích chính mình); dùng rubric có/không, model khác họ, đo độ khớp với người.
-- Đổi prompt, model hay cách lấy tài liệu đều là thay đổi code: chạy tập vàng trước khi merge.
-
-**Đọc tiếp nếu:** team sửa prompt bằng cảm giác "đọc thấy ổn", hoặc test của feature LLM toàn mock model nên lúc nào cũng xanh.
+Unit test giả lập model thì không biết được câu trả lời hay hay dở. Thứ đo được là một tập khoảng 200 câu hỏi thật có đáp án do người duyệt, chạy lại mỗi khi đổi prompt, đổi model hay đổi cách lấy tài liệu. Kiểm bằng code những gì kiểm được, phần còn lại nhờ một model khác chấm, và luôn so với bản đang chạy.
 :::
 
 ::::sheet
@@ -65,23 +49,23 @@ flowchart LR
 - Đưa câu trả lời làm cả ngữ cảnh lẫn kết luận cho judge.
 ::::
 
-## 1. Vấn đề
+Ai đó trong team sửa prompt của bot hỗ trợ cho "thân thiện hơn". Đọc thử năm câu thấy ổn, 312 unit test đều xanh, merge. Một tuần sau mới có người để ý: 18% câu trả lời về hoàn tiền nói khách có 30 ngày, trong khi chính sách là 14.
 
-Team sửa prompt bot hỗ trợ cho "thân thiện hơn". 312 unit test vẫn xanh vì model đã được mock. Một tuần sau, 18% câu trả lời về hoàn tiền nói "30 ngày" trong khi chính sách là 14 ngày.
+Các test kia không sai. Chúng giả lập model, nên chỉ kiểm được phần code quanh nó: gọi đúng chưa, lỗi thì xử lý ra sao. Còn câu chữ model viết ra thì chưa ai kiểm.
 
-## 2. Ý chính
+## Hai trăm câu hỏi có đáp án
 
-Code quanh LLM test được như mọi code khác. **Hành vi** của prompt cộng model chỉ đo được bằng thống kê trên một tập case: văn bản tự do thì chấm theo tiêu chí, không tất định thì đo tỉ lệ, thay đổi lan rộng thì so **từng slice** với bản cũ. Cổng merge so với **baseline** (bản đang chạy), không so với 100%.
+Cùng một prompt, chạy hai lần ra hai câu khác nhau, nên `assertEquals` không dùng được. Đổi lại, có thể cho bot làm một bài thi: lấy khoảng 200 câu khách từng hỏi, mỗi câu kèm đáp án hoặc tiêu chí, rồi đếm xem đúng bao nhiêu. Người ta gọi đó là tập vàng (golden set).
 
-| Cách kiểm | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Kiểm cứng (schema, regex, có trích nguồn, độ dài) | output có cấu trúc, quy tắc rõ | đánh giá giọng văn, độ đúng ý |
-| So tham chiếu | có đáp án duy nhất: "14 ngày", "SKU-889" | câu hỏi mở |
-| Embedding similarity | lọc nhanh case lệch xa | quyết định đạt/trượt: sai một con số vẫn rất "giống" |
-| LLM-as-judge theo rubric | đúng ý, bám tài liệu, đúng giọng | chưa hiệu chỉnh với người |
-| Người chấm | hiệu chỉnh judge, trước bản lớn | mỗi PR |
+Câu hỏi lấy từ log thật và từ những lần bot trả lời sai. Chia theo nhóm, ví dụ hoàn tiền, giao hàng, câu gõ không dấu, vì con số chung hay che mất một nhóm đang tệ đi. Đáp án phải có người đọc và duyệt. Lấy luôn câu trả lời hiện tại làm đáp án thì nhanh, nhưng bot đang sai chỗ nào là bạn công nhận luôn chỗ đó. Cũng nên cất riêng vài chục câu, không nhìn tới lúc sửa prompt, để biết mình có đang luyện tủ không.
 
-## 3. Trong Java
+## Chấm bằng thứ rẻ trước
+
+Nhiều lỗi chỉ cần code thường là bắt được. Câu trả lời về hoàn tiền phải có "14 ngày", JSON phải đúng schema, phải có link tới nguồn. Phần này gần như không tốn gì và không bao giờ chấm lệch.
+
+So độ giống bằng embedding thì nên tránh khi quyết định đúng sai. "Bạn có 30 ngày để hoàn tiền" và "Bạn có 14 ngày để hoàn tiền" giống nhau gần như tuyệt đối, chỉ sai đúng chỗ quan trọng nhất.
+
+Những gì còn lại, như có bám chính sách không, thì nhờ một model khác chấm, gọi là LLM-as-judge:
 
 ```java
 @Tag("llm-eval")   // chạy khi PR đổi prompt/model, và hằng đêm
@@ -107,33 +91,33 @@ class RefundAnswerEvalTest {
 }
 ```
 
-Ngôn ngữ khác: Python có promptfoo, DeepEval, Ragas; Node.js dùng promptfoo.
+Giám khảo này cũng có tật. Nó thích câu dài, thích giọng văn giống mình, và dễ dãi khi đề bài mơ hồ. Nên hỏi từng tiêu chí có hay không thay vì cho điểm từ 1 tới 10, và dùng model khác họ với model đang thi. Trước khi tin, để người chấm tay 50 tới 100 câu rồi xem hai bên khớp bao nhiêu. Dưới 80% thì sửa tiêu chí đã, chưa vội dùng.
 
-::::deep[Judge thiên lệch thế nào, và nhiễu với 200 case]
-- **Thiên lệch** hay gặp: thích câu dài, thích văn phong của chính model đó, bị ảnh hưởng bởi thứ tự khi so hai câu, dễ dãi khi rubric mơ hồ. Chữa: rubric có/không từng tiêu chí, model judge khác họ, đảo thứ tự khi so cặp.
-- **Hiệu chỉnh**: người gắn nhãn 50–100 case, đo tỉ lệ judge khớp với người. Khớp thấp thì sửa rubric trước khi tin judge.
-- **Nhiễu**: với 200 case, mỗi case là 0,5 điểm; chạy lại cùng prompt cũng dao động vài điểm. Ngưỡng nên là "không slice nào giảm quá 3 điểm", và chạy lặp khi kết quả sát ngưỡng.
-- **Tập ẩn**: giữ một phần case không dùng khi sửa prompt, để không "học thuộc" tập vàng.
-- Ghim phiên bản model có ngày cụ thể; alias kiểu `-latest` làm model đổi mà không ai deploy.
-::::
+## Đọc con số 95%
 
-## 4. Làm việc với AI
+Bản mới đạt 95%, bản đang chạy 96%. Tệ đi chưa? Với 200 câu, chỉ riêng may rủi đã làm kết quả xê dịch khoảng 1,5 điểm mỗi chiều, nên chênh một điểm chưa nói lên gì. Nhóm chỉ có 25 câu thì sai thêm một câu đã mất 4 điểm. Gặp kết quả sát ngưỡng thì chạy lại hai ba lần, hoặc thêm câu hỏi cho nhóm đó, rồi mở danh sách câu trượt ra đọc.
 
-**Giao cho AI:** sinh câu hỏi biến thể từ case thật, viết harness đọc JSONL, viết rubric nháp, tóm tắt case trượt theo nhóm lỗi.
+Ngưỡng để chặn PR là bản đang chạy trên production, đừng đòi 100%, vì bản hiện tại cũng không đạt:
 
-**Tự kiểm trong code AI viết:**
+```mermaid
+flowchart LR
+  G["Tập vàng<br/>200 case"] --> R["Chạy prompt/model mới"]
+  R --> K["Kiểm cứng<br/>schema, trích nguồn"]
+  K --> J["LLM-as-judge<br/>theo rubric"]
+  J --> C{"Tỉ lệ đạt ≥ bản cũ?"}
+  C -->|có| M["Merge"]
+  C -->|không| X["Chặn PR"]
+```
 
-- [ ] Đáp án mong đợi do người duyệt, không chép từ output hiện tại.
-- [ ] Judge nhận câu hỏi, chính sách hoặc ngữ cảnh, câu trả lời; không đưa câu trả lời vào chỗ ngữ cảnh.
-- [ ] Judge dùng model khác họ, đã đo khớp với nhãn người.
-- [ ] Assert trên tỉ lệ đạt so với baseline, có kết quả theo slice và danh sách id trượt.
-- [ ] Test gọi model thật có tag riêng, không chạy ở mọi lần build cục bộ.
+Chạy hết 200 câu tốn tiền và mất vài phút, nên để nó sau một tag riêng, chỉ chạy khi PR đụng tới prompt, model hay phần tìm tài liệu, cộng một lần mỗi đêm. Lần chạy đêm có lý do của nó: có những thay đổi không đi qua PR nào.
 
-## 5. Bài tập
+Tên model là một trong số đó. Vài provider có tên dạng `-latest`, hôm nay trỏ bản này, tháng sau trỏ bản khác. Hãy ghi rõ phiên bản trong cấu hình. Với Claude thì mỗi mã như `claude-sonnet-5-6` đã là một bản cố định. Lên bản mới là một PR, và phải qua bài thi này như mọi PR khác.
 
-### Bài 1: Duyệt test đánh giá
+## Bài tập
 
-AI ghi "kiểm câu trả lời bám đúng sự thật bằng FactCheckingEvaluator". Test xanh 100% kể cả khi bạn cố tình sửa prompt cho trả lời sai. Vì sao?
+### Bài 1: Bài test lúc nào cũng xanh
+
+AI viết test "kiểm câu trả lời bám đúng sự thật bằng FactCheckingEvaluator". Bạn cố tình sửa prompt cho bot trả lời sai, test vẫn xanh 100%. Vì sao?
 
 ```java
 String answer = support.prompt().user(c.question()).call().content();
@@ -143,30 +127,24 @@ assertThat(verdict.isPass()).isTrue();
 ```
 
 ::::deep[Lời giải Bài 1]
-`FactCheckingEvaluator` kiểm câu trả lời có được các tài liệu trong `dataList` ủng hộ không (nó không đọc `userText`). Test đưa **chính câu trả lời** vào làm tài liệu, nên câu nào cũng tự ủng hộ chính nó. Lỗi phụ: judge dùng cùng `chatModel` với model sinh câu trả lời.
+`FactCheckingEvaluator` hỏi model chấm rằng câu trả lời có được tài liệu đi kèm ủng hộ không. Nó không đọc câu hỏi. Test này đưa chính câu trả lời vào làm tài liệu, nên câu nào cũng tự ủng hộ mình. Ngoài ra model chấm lại chính là model đang thi.
 
-Sửa: `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, judge là model khác họ. Chứng minh: thêm case đối chứng có câu trả lời sai cố định ("30 ngày"), assert judge trả `isPass() == false`. Harness đánh giá cũng cần một test đỏ trước.
+Sửa: truyền chính sách vào, `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, và dùng model khác họ để chấm.
+
+Muốn chắc lần này nó chấm thật, thêm một câu trả lời sai cố định ("30 ngày") và kiểm rằng kết quả là `isPass() == false`. Bộ chấm cũng cần một lần đỏ rồi mới đáng tin.
 ::::
 
-### Bài 2: Đọc kết quả regression
+### Bài 2: Không ai đổi gì mà điểm tụt
 
-Không ai đổi prompt hay code, nhưng bản chạy đêm: tổng từ 94% xuống 90%; slice "không dấu" từ 91% xuống 64%, các slice khác giữ nguyên. Trace cho thấy `gen_ai.response.model` đổi từ `...-2026-05-01` sang `...-2026-09-12` từ hai hôm trước. Chẩn đoán, việc trong 15 phút, sửa gốc.
+Không ai sửa prompt hay code. Bản chạy đêm tụt từ 94% xuống 90%, riêng nhóm câu không dấu từ 91% xuống 64%, các nhóm khác giữ nguyên. Trace cho thấy `gen_ai.response.model` đổi từ `...-2026-05-01` sang `...-2026-09-12` từ hai hôm trước. Giải thích, việc làm ngay, và cách để lần sau không lặp lại.
 
 ::::deep[Lời giải Bài 2]
-- Cấu hình gọi model bằng alias, provider chuyển alias sang bản mới, bản mới kém với tiếng Việt không dấu. Đây là một "deploy" bạn không làm.
-- 15 phút: ghim model về phiên bản có ngày cụ thể (`...-2026-05-01`).
-- Sửa gốc: luôn ghim phiên bản; nâng model là một PR chạy tập vàng đầy đủ; cảnh báo khi `gen_ai.response.model` khác giá trị mong đợi.
+Cấu hình đang gọi model bằng một tên chung, và provider vừa trỏ tên đó sang bản mới. Bản mới kém hơn với tiếng Việt không dấu. Production đã đổi model mà team không hề deploy.
+
+Việc làm ngay là ghi lại đúng phiên bản cũ, `...-2026-05-01`, vào cấu hình.
+
+Về sau luôn ghi phiên bản cụ thể, coi việc lên model là một PR có chạy đủ tập vàng, và đặt cảnh báo khi `gen_ai.response.model` khác với giá trị mong đợi.
 ::::
-
-## Tóm tắt
-
-- Unit test mock model không đo được chất lượng output; tập vàng mới đo được.
-- Tập vàng có slice, đáp án do người duyệt, có tập ẩn.
-- Kiểm cứng trước, LLM-as-judge sau, người chấm để hiệu chỉnh judge.
-- Cổng merge so baseline theo từng slice, không so với 100%.
-- Ghim phiên bản model; đổi model là một thay đổi code.
-
-Đọc thêm: [Observability cho LLM call](/posts/observability-cho-llm-call).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes for backend developers: architecture, Pods, Services, ConfigMaps, autoscaling and debugging failing pods"
-description: "How Kubernetes runs on desired state and reconcile loops, what the control plane and nodes contain, how Pods, Deployments, StatefulSets and Jobs differ, ClusterIP/NodePort/LoadBalancer Services, Ingress and the Gateway API, ConfigMaps and Secrets, requests/limits and QoS, how the HPA computes replica counts, and a checklist for Pending, ImagePullBackOff, CrashLoopBackOff and OOMKilled."
+description: "A Spring Boot pod needs 40 seconds to start and gets restarted at second 30, every time. Following it shows how Kubernetes keeps the number of pods, how to set probes and requests, and how a request from outside reaches a pod."
 date: 2026-11-19
 area: devops-tooling
 level: mid
@@ -11,22 +11,7 @@ tags: [kubernetes, pod, service, hpa, configmap, debugging]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  U["kubectl apply"] --> API["API server + etcd"]
-  API --> CM["Controller: keep N pods"]
-  API --> S["Scheduler: pick a node"]
-  S --> K["kubelet runs containers"]
-  C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Ready pod"]
-```
-
-- Kubernetes runs on **desired state**: declare YAML, controllers keep pulling reality back to match.
-- Pod IPs are **temporary**; a Deployment keeps the pod count, a Service gives a stable address to **ready** pods.
-- `requests` drive scheduling and the HPA; exceeding the memory `limit` means OOMKilled (exit 137), CPU means throttling.
-- A Secret is just base64; a ConfigMap injected as env vars doesn't update itself.
-- Debugging: `describe` (read Events) and `logs --previous`, not just `get pods`.
-
-**Read on if:** your pod is stuck in `CrashLoopBackOff` and the logs are empty.
+You declare how many pods you want and what they look like, and Kubernetes keeps comparing that with what is running and corrects it. When a pod fails, read the Events in `kubectl describe` and the log of the previous run; `kubectl get pods` can't tell you the reason. For Spring Boot, add a `startupProbe` for the slow start, set `requests`, and call other services through a Service, because a pod's IP changes every time it is created again.
 :::
 
 ::::sheet
@@ -102,37 +87,42 @@ Go in order: `get` → `describe` (read the **Events**) → `logs --previous` �
 - A Service with no endpoints because its `selector` misses the pod `labels`.
 ::::
 
-## 1. The problem
+Your service needs 40 seconds to start. The liveness probe starts asking at second 10, asks every ten seconds, and after three misses it treats the container as dead. So at second 30 the container is restarted, the next time goes just like the last, and it never manages to come up.
 
-Spring Boot takes 40 seconds to start. The liveness probe starts checking at second 10 and restarts after 3 failures. The pod sits in `CrashLoopBackOff` forever, and `kubectl get pods` only says "restarting".
+From the outside you don't see much. `kubectl get pods` says `CrashLoopBackOff`. `kubectl logs` is almost empty, because it shows the container that was restarted a moment ago.
 
-## 2. Key idea
+## Ask in the right place and it answers
 
-Docker runs containers on one machine. **Kubernetes** runs them across many machines like a thermostat: you set "3 pods" and **controllers** measure and correct until there are 3. If a node dies at midnight, its pods are recreated elsewhere. Everything goes through the **API server** and is stored in **etcd**; the **scheduler** picks a node, the **kubelet** on that node runs the containers.
+```bash
+kubectl describe pod <pod> -n shop        # Events at the bottom: the real reason
+kubectl logs <pod> -n shop --previous     # logs from the run that just died
+kubectl get endpointslices -l kubernetes.io/service-name=order-service -n shop
+kubectl port-forward svc/order-service 8080:80 -n shop
+kubectl rollout undo deploy/order-service -n shop
+```
 
-### 2.1 Which workload?
+The first two commands are enough for most cases. `describe` has an Events section at the bottom, and there you will find `Liveness probe failed`. `--previous` shows the log of the run that just died. Look at the exit code too: 1 means the app failed by itself, 137 means it was killed, for using too much memory or not stopping in time.
 
-A **Pod** is one or a few containers sharing an IP. A dead pod is replaced by a **new** pod with a new IP, so never store pod IPs.
+If a pod stays in `Pending`, the Events say why no machine has taken it. `ImagePullBackOff` is usually a wrong tag, or a cluster that isn't allowed to pull the image.
 
-| Kind | Use when | Don't use when |
-| --- | --- | --- |
-| **Deployment** | APIs, stateless workers | you need fixed names and disks |
-| **StatefulSet** | Kafka, databases: `kafka-0`, one disk per pod | stateless services |
-| **DaemonSet** | log and monitoring agents: one pod per node | business apps |
-| **Job / CronJob** | migrations, batches that finish | long-running services |
+## Who restarted the container
 
-### 2.2 How does a request reach a pod?
+Nobody typed a command. With Kubernetes you don't order a container to run, you hand in a declaration: I want 3 pods like this. A pod is one or a few containers that travel together and share an IP. The API server takes the declaration and stores it in etcd. From then on, controllers keep comparing what exists with what was declared, and create whatever is missing.
 
-A **Service** gives a stable DNS name and virtual IP to pods matching its `selector` **and ready**. `ClusterIP` (the default) is reachable only inside the cluster; `LoadBalancer` asks the cloud for a load balancer. **Ingress** or the **Gateway API** routes HTTP by host and path to many services through one entry point. "Service has no endpoints" almost always means the `selector` doesn't match the pod `labels`, or every pod fails readiness.
+```mermaid
+flowchart LR
+  U["kubectl apply"] --> API["API server + etcd"]
+  API --> CM["Controller: keep N pods"]
+  API --> S["Scheduler: pick a node"]
+  S --> K["kubelet runs containers"]
+  C["Client"] --> I["Ingress / Gateway"] --> SV["Service"] --> P["Ready pod"]
+```
 
-### 2.3 requests, limits and autoscaling
+The scheduler picks a machine (a node) for each pod, and the kubelet on that machine runs the containers and asks the probes. It was the kubelet that restarted your container, exactly as the declaration told it to.
 
-- **requests**: what the node reserves; the scheduler uses it, the HPA uses it as the denominator.
-- **limits**: hard caps. Exceed memory and you're killed (`OOMKilled`, exit 137); exceed CPU and you're **throttled**, p99 climbs.
-- **HPA**: `desired = ceil(current × metric / target)`. CPU is measured as % of **requests**; no requests means CPU-based HPA doesn't work.
-- A **Secret** is just base64. Real protection is RBAC, etcd encryption, an external secret store.
+It is also why, when a node dies in the middle of the night, the pods are created again on another node and nobody has to get up. A new pod has a new IP, so don't write a pod's IP down anywhere.
 
-## 3. A sample manifest
+## Fix the declaration
 
 ```yaml
 apiVersion: apps/v1
@@ -157,72 +147,48 @@ spec:
           readinessProbe: { httpGet: { path: /actuator/health/readiness, port: 8080 } }
 ```
 
-`startupProbe` allows 60 seconds to start; liveness only runs after startup succeeds. Changing a ConfigMap doesn't restart pods; Helm and Kustomize put its hash in an annotation so each change becomes a rollout.
+`startupProbe` asks up to 30 times, 2 seconds apart, which gives the app 60 seconds. Liveness doesn't run during that time. Liveness should only ask whether the app is alive. If you connect it to the database, then on the day the database is slow, all your pods restart together. Readiness decides whether requests are sent to the pod yet, and missing it doesn't kill anything.
 
-::::deep[Debugging failing pods: symptoms and commands]
-| Symptom | Common cause | Where to look |
-| --- | --- | --- |
-| `Pending` | no node has enough requests left | Events `FailedScheduling` |
-| `ImagePullBackOff` | wrong tag, missing `imagePullSecrets` | Events |
-| `CrashLoopBackOff` | config error, liveness killing it | `logs --previous`, exit code |
-| `OOMKilled` (137) | heap + off-heap > limit | `describe` → Last State |
-| `0/1 READY` | readiness wrong path/port | Events |
+`requests` are the resources set aside, and the scheduler uses them to choose a node. `limits` are the ceiling. Above the memory ceiling the container is killed with `OOMKilled`. Above the CPU ceiling it is only slowed down, and you see p99 go up without knowing why. That is why the file above has a ceiling for memory and leaves CPU open.
 
-```bash
-kubectl describe pod <pod> -n shop        # Events at the bottom: the real reason
-kubectl logs <pod> -n shop --previous     # logs from the run that just died
-kubectl get endpointslices -l kubernetes.io/service-name=order-service -n shop
-kubectl port-forward svc/order-service 8080:80 -n shop
-kubectl rollout undo deploy/order-service -n shop
-```
+## From the internet to a pod
 
-Exit codes: `1` app error, `137` = SIGKILL (OOM, or not stopped within the grace period), `143` = SIGTERM (normal stop).
-::::
+A Service gives a group of pods one fixed name, such as `order-service`, and spreads requests over the pods that match its `selector` and are ready. If a call doesn't get through, look at `endpointslices` as in the commands above. An empty list usually means that the `selector` and the `labels` don't match, or that no pod is ready yet.
 
-## 4. Working with AI
+A `ClusterIP` Service can only be called from inside the cluster. To open it to the internet, put an Ingress or a Gateway at the door and split requests by domain and path. [Part 2](https://steelreed.com/en/posts/kubernetes-cho-backend-dev-phan-2/) continues from here, together with ConfigMaps and Secrets.
 
-**Delegate to AI:** writing manifests and Helm charts, reading long `describe` output.
+## When a Deployment doesn't fit
 
-**Check yourself:**
+A Deployment treats all pods as the same and replaceable, which suits APIs and workers. With Kafka or a database, each pod needs its own name and disk, so use a StatefulSet. A log agent needs exactly one copy on each node, which is a DaemonSet. Something that runs once and is done, like a migration, is a Job.
 
-- [ ] The Service `selector` matches the pod template `labels`.
-- [ ] CPU and memory `requests` are set; the memory limit covers heap + off-heap.
-- [ ] Slow-starting apps have a `startupProbe`; liveness doesn't check the DB.
-- [ ] Images use pinned tags; Secrets aren't committed to Git.
+You don't have to adjust `replicas` by hand forever either. The HPA recalculates it from the load with `ceil(pods × current level / target)`. CPU is measured as a percentage of `requests`, so without `requests` it has nothing to calculate with. Exercise 1 lets you try a few numbers.
 
-## 5. Exercises
+## Exercises
 
-### Exercise 1: How many pods will the HPA run?
+### Exercise 1: How many pods will the HPA run
 
-AI configured: 4 pods, CPU request 500m, HPA target 70%, `minReplicas: 2`, `maxReplicas: 20`, noting "enough for any traffic spike". Compute the pod count when average CPU per pod is 450m, 370m, 2000m. Is "enough for any spike" true?
+The AI configures 4 pods, a CPU request of 500m, an HPA target of 70%, `minReplicas: 2` and `maxReplicas: 20`, and writes "enough for any spike". Work out the number of pods when the average CPU per pod is 450m, 370m, and then 2000m. Is "enough for any spike" true?
 
 ::::deep[Solution to Exercise 1]
-- **450m** = 90% → `ceil(4 × 90/70)` = **6**.
-- **370m** = 74% → within the default 10% tolerance, stays at **4**.
-- **2000m** = 400% → 23, capped at **20**. 400% shows requests are set far below real load.
-- Not true: the HPA reacts tens of seconds after metrics, and a JVM pod needs tens more seconds to be ready. Keep `minReplicas` enough for base load and scale ahead of peaks. Queue workers scale better on lag (KEDA) than on CPU.
+450m is 90% of the request, and `ceil(4 × 90/70)` gives 6 pods.
+
+370m is 74%. When the difference from the target is under 10%, the HPA ignores it and keeps 4 pods.
+
+2000m is 400%, which works out to 23 and is capped at 20. The 400% also tells you the request is far below the real load.
+
+The claim is wrong. The HPA only notices the load after a few dozen seconds, and a JVM pod needs tens of seconds more to be ready. Keep `minReplicas` high enough for the base load and scale up before peak hours. For a worker that reads a queue, scale by the number of waiting messages (with KEDA), because its CPU tells you very little.
 ::::
 
 ### Exercise 2: The Service doesn't answer
 
-The `payment-service` pod is `Running 1/1`, but calling `http://payment-service/actuator/health` from another pod gives `Connection refused`. What do you check, in order?
+The `payment-service` pod is `Running 1/1`, but calling `http://payment-service/actuator/health` from another pod gives `Connection refused`. In what order do you check?
 
 ::::deep[Solution to Exercise 2]
-1. `kubectl get endpointslices -l kubernetes.io/service-name=payment-service`: empty → `selector` doesn't match `labels`, or the pod isn't ready.
-2. Endpoints exist but still refused → `targetPort` differs from the app's port, or the app listens only on `127.0.0.1`.
-3. `kubectl port-forward pod/<pod> 8080:8080`: works means the Service is wrong, fails means the app is.
-4. Another namespace needs `payment-service.<namespace>`. A blocking NetworkPolicy usually gives a timeout, not refused.
+1. `kubectl get endpointslices -l kubernetes.io/service-name=payment-service`. If it is empty, the `selector` and `labels` don't match, or the pod isn't ready.
+2. If there are endpoints and it is still refused, check that `targetPort` is the port the app listens on, and that the app isn't listening on `127.0.0.1` only.
+3. Run `kubectl port-forward pod/<pod> 8080:8080` and call it. If that works, the problem is in the Service; if not, it is in the app.
+4. From another namespace you have to call `payment-service.<namespace>`. A NetworkPolicy that blocks traffic usually shows up as a timeout and rarely as refused.
 ::::
-
-## Summary
-
-- Declare desired state; controllers fix reality to match.
-- Pods are temporary; a Service points at ready pods through its `selector`.
-- `requests` feed the scheduler and HPA; exceeding the memory limit is OOMKilled 137.
-- Slow-starting apps need a `startupProbe`.
-- Debug with Events and `logs --previous`.
-
-Further reading: [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 ## Useful phrases for interviews
 
@@ -234,7 +200,3 @@ Further reading: [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blu
 - "Exit code 137 means SIGKILL, usually the OOM killer or a failing liveness probe."
 - "A Secret is base64, not encryption; we keep the real secrets in Vault."
 - "First thing I run on a broken pod is describe, then logs with --previous."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

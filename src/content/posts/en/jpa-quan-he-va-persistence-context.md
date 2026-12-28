@@ -1,6 +1,6 @@
 ---
 title: "ORM and JPA: entity relationships, owning sides and mappedBy"
-description: "Mapping one-to-one, one-to-many and many-to-many in JPA: where the foreign key goes, owning sides and mappedBy, @MapsId, cascades and orphanRemoval, Set instead of List for @ManyToMany, and when a join table needs its own entity."
+description: "Deleting one teacher also deleted 12 courses and 3,400 enrolments. From that incident we get to the foreign key column, mappedBy, cascades, and how to map 1-1, 1-n and n-n relationships in JPA."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,19 +13,7 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · **2. Entity relationships** · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
 :::summary
-```mermaid
-flowchart LR
-  C["Course.teacher<br/>@ManyToOne"] -->|"Hibernate writes"| F[("courses.teacher_id")]
-  T["Teacher.courses<br/>mappedBy"] -.->|"read only"| F
-```
-
-- A database has one real direction: the FK lives in one table. Java objects point both ways, and the ORM trusts only one.
-- The **owning side** holds the FK (`@JoinColumn`, `@JoinTable`); the `mappedBy` side is for navigation only.
-- Changing only the `mappedBy` side leaves the FK `null`: use a helper that updates both directions.
-- Every relationship is LAZY; cascade `ALL` and `orphanRemoval` only for true composition, never for `@ManyToMany`.
-- n-n uses a `Set`; a join table that needs extra columns becomes its own entity.
-
-**Read on if:** you're about to map tables with foreign keys, or review AI-written entities with `mappedBy`, `cascade` or `@ManyToMany`.
+In the database, a relationship is just a foreign key column in one table. Only the entity that holds the column can write it; the `mappedBy` side is for reading, so adding a child means setting both directions. Cascading deletes and `orphanRemoval` belong only where a child can't exist without its parent, like the lines of an order.
 :::
 
 ::::sheet
@@ -90,33 +78,21 @@ Cascade `ALL`/**`orphanRemoval`** only for true composition (a child can't live 
 - Cascading `ALL` on a relationship that isn't composition.
 ::::
 
-## 1. The problem
+A teacher leaves the company and an admin deletes the account. `DELETE /teachers/7` returns 204, nice and clean. A little later students call to ask where their courses went. The database has lost 12 courses and 3,400 enrolments.
 
-An admin deletes the account of a teacher who left. `DELETE /teachers/7` returns `204` and takes **12 courses and 3,400 student enrolments** with it. There's no `delete` call for courses anywhere: just `cascade = ALL` on an entity.
+Search the code and no line deletes a course. The culprit is `cascade = CascadeType.ALL` on the `Teacher` entity, copied from some example. To avoid it you have to know how Hibernate looks at a relationship between two tables, and that starts with a single column.
 
-## 2. Key idea
+## The teacher_id column lives in courses
 
-An FK is like the owner's name on a vehicle registration. The list of cars in the owner's notebook (`mappedBy`) is for lookup only: adding a car to the notebook doesn't change the registration. EF Core, Django ORM and Prisma all make you name the FK column and all offer cascading deletes.
+One teacher has many courses. The database records that with a `teacher_id` column in the `courses` table; the `teachers` table holds nothing about it. On the Java side there are two ends: `course.getTeacher()` and `teacher.getCourses()`. Both talk about the same column, so Hibernate listens to only one of them.
 
-Before writing annotations, answer three questions:
+```mermaid
+flowchart LR
+  C["Course.teacher<br/>@ManyToOne"] -->|"Hibernate writes"| F[("courses.teacher_id")]
+  T["Teacher.courses<br/>mappedBy"] -.->|"read only"| F
+```
 
-- **Where is the FK?** That decides the owning side: the "many" side for 1-n, the dependent table with `UNIQUE` for 1-1, the join table for n-n.
-- **Can the child live without the parent?** That decides cascading: an `OrderLine` can't live without its `Order`, but a `Course` still has value when its teacher leaves.
-- **Which direction do you need?** Start with a one-way `@ManyToOne`, add the collection when a real screen needs it.
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| One-way `@ManyToOne` | the default for every 1-n | |
-| Add `@OneToMany(mappedBy)` | you navigate parent to child, small collections | tens of thousands of children: use a paged query |
-| `cascade = ALL` + `orphanRemoval` | composition: `Order`-`OrderLine` | independently living data: `Teacher`-`Course` |
-| `@OneToOne` + `@MapsId` | the dependent table shares the main table's PK | the two tables have separate lifecycles |
-| `@ManyToMany` + `Set` | the join table has only two FK columns | you need extra columns: enrolment date, score |
-
-A `List` `@ManyToMany` is a "bag": removing 1 tag issues 1 `DELETE` then reinserts every remaining row. The inverse side of a `@OneToOne` can't be lazy without bytecode enhancement.
-
-## 3. In Java
-
-The owning side carries the column; a helper keeps both directions in sync.
+The end it listens to is called the owning side, where you put `@JoinColumn`. The other end declares `mappedBy`, which means "that field over there takes care of the column, I'm only looking". Think of a vehicle registration and the owner's notebook: write one more car into the notebook and the registration still carries the old name.
 
 ```java
 @Entity
@@ -139,35 +115,31 @@ public class Teacher {
 }
 ```
 
-Other languages: EF Core `HasOne().WithMany().HasForeignKey()` with `OnDelete(DeleteBehavior.Restrict)`; Django `ForeignKey(on_delete=models.PROTECT)`.
+`addCourse` exists because of that notebook. Call `teacher.getCourses().add(c)` directly and everything looks right in memory, while the saved `teacher_id` is still empty. With `addCourse`, nobody has to remember to set two places.
 
-::::deep[Cascade, orphanRemoval and n-n in detail]
-- `cascade` propagates `EntityManager` **operations** (persist, merge, remove) from parent to child. `orphanRemoval = true` deletes a child when it's removed from the parent's collection: only right for composition.
-- Never cascade `REMOVE` on `@ManyToMany`: deleting one course would delete tags other courses still use.
-- A one-way `@OneToMany` without `@JoinColumn` makes Hibernate create an extra join table.
-- `@OneToOne` with `@MapsId`: `UserProfile` shares `User`'s PK, needs no separate FK column, and the child side can be lazy.
-- At the DB level, add `ON DELETE RESTRICT` to important FKs: if a wrong cascade slips into code, the DB still refuses.
-::::
+Often you don't need the `courses` end at all. I start with just the `@ManyToOne` and write a paged query for the screen that lists courses. If a teacher has a handful of courses, adding the collection is convenient; if there can be tens of thousands of children, leave it out.
 
-## 4. Working with AI
+## Deleting the parent takes the children along
 
-AI tends to copy `cascade = CascadeType.ALL`, `List` for n-n, and `FetchType.EAGER`.
+`cascade` says that whatever you do to the parent is also done to the children: save, merge, remove. `ALL` includes remove. Hibernate deletes the children first, row by row, and then the parent, so the foreign key never complains and everything goes through quietly.
 
-**Hand to AI:** generating entities from SQL migrations, `add…`/`remove…` helpers, integration tests that save and reread from the DB.
+Before typing `ALL`, ask what a child still means once its parent is gone. An order line without an order means nothing, so `cascade = ALL` suits `Order` and `OrderLine`. Add `orphanRemoval = true` and taking a line out of `order.getLines()` deletes it from the table. Courses are different: the teacher has left, and the students are still studying. A relationship like that should only cascade `PERSIST` and `MERGE`, as in the code above.
 
-**Check in AI-written code:**
+I also like the database to hold one more latch, with `ON DELETE RESTRICT` on the important foreign keys. It can't stop Hibernate once the children are already deleted, but it does stop any hand-written `DELETE` that forgot about them.
 
-- [ ] Each `@JoinColumn` matches the FK column in the migration; `mappedBy` names the right field on the other side.
-- [ ] Bidirectional relationships have a helper that updates the owning side.
-- [ ] `@ManyToOne` and `@OneToOne` have `fetch = FetchType.LAZY`.
-- [ ] No `REMOVE`/`ALL` on `@ManyToMany` or on relationships whose children live independently.
-- [ ] `@ManyToMany` uses `Set`; a join table with a third column is its own entity.
+## 1-1 and n-n
 
-## 5. Exercises
+A user profile is the usual 1-1. Use `@MapsId` so that `UserProfile` shares the primary key of `User` and needs no extra column. Don't declare the opposite end on `User` unless you need it. `User` has no column that says whether a profile exists, so Hibernate has to go and ask on every load, even if you wrote LAZY.
+
+Courses and tags are n-n and need a join table. Declare it as a `Set`. With a `List`, removing one tag makes Hibernate delete all of that course's join rows and insert the remaining ones again. Keep cascading deletes away from here too, since other courses still use the "Java" tag.
+
+When the join table needs one more column, such as the enrolment date or a score, turn it into its own entity, like `Enrollment` with two `@ManyToOne`s. For anything that looks likely to grow, I usually start that way, because changing it later is far more work.
+
+## Exercises
 
 ### Exercise 1: Review a course import method
 
-The AI wrote this, saying "cascade PERSIST takes care of saving the courses". A test counts `teacher.getCourses().size()` and sees 3. Find the bug, name a test that proves it, fix it.
+An AI wrote this method and noted "cascade PERSIST takes care of saving the courses". The test counts `teacher.getCourses().size()`, sees 3 and passes. Find the bug, write a test that fails because of it, then fix it.
 
 ```java
 @Transactional
@@ -180,32 +152,24 @@ public void importCourses(long teacherId, List<String> titles) {
 ```
 
 ::::deep[Solution to Exercise 1]
-It only adds to the `mappedBy` side. Cascade `PERSIST` still inserts the `courses` rows, but Hibernate doesn't look at this collection to write the FK, so `teacher_id` is `null`: an error on flush if the column is `NOT NULL`, otherwise silently orphaned courses.
+The courses are added only to the `mappedBy` side. Cascade `PERSIST` still saves the new rows, but nobody set `teacher`, so `teacher_id` is `null`. If the mapping or the column says NOT NULL, you get an error on flush. If not, the courses sit there orphaned and nobody notices.
 
-That test passes because it reads the in-memory collection. The right test: `flush()`, `clear()`, then query `courses` by `teacher_id` from the DB.
+The test passes because it reads the list in memory. Call `flush()` and `clear()`, then query `courses` by `teacher_id`.
 
-Fix: `t.addCourse(new Course(title))`; set `nullable = false` and `NOT NULL` in the migration so the bug shows early.
+Fix it with `t.addCourse(new Course(title))`, and make the column NOT NULL in the migration so the next mistake shows up at once.
 ::::
 
-### Exercise 2: Read a cascading-delete incident
+### Exercise 2: Fifteen minutes after the delete
 
-After a deploy, "delete departed teacher" ran once in production. The SQL log: `delete from enrollments` 3,400 times, `delete from courses` 12 times, `delete from teachers` once. The deployed diff added `cascade = CascadeType.ALL` on `Teacher.courses`; `Course.enrollments` already had `cascade = ALL`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+Back to the incident at the top. The SQL log has `delete from enrollments` 3,400 times, `delete from courses` 12 times and `delete from teachers` once. The diff that just went out only added `cascade = CascadeType.ALL` on `Teacher.courses`. Why did the enrolments go too, what do you do in the first 15 minutes, and what is the real fix afterwards?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** cascade `REMOVE` (part of `ALL`) propagated two levels, `Teacher` → `Course` → `Enrollment`. Hibernate deletes children row by row first to avoid FK violations.
-- **15 minutes:** disable the delete feature (feature flag or rollback); restore the three tables from a backup or point-in-time recovery into a temporary schema, then copy back exactly the deleted rows.
-- **Root fix:** `Teacher.courses` cascades only `PERSIST`/`MERGE`; departed teachers are soft-deleted and their courses reassigned. Add `ON DELETE RESTRICT` on the FK, and a test asserting that deleting a teacher with courses fails.
+`Course.enrollments` already had `cascade = ALL`. Nobody deleted courses before, so it never did any harm. The new diff added one more link, and the delete travelled from teacher to course to enrolment.
+
+First, switch the delete button off, with a feature flag or by rolling the deploy back, so nobody presses it again. Then restore a backup (or use point-in-time recovery) into a temporary schema and copy back exactly the rows that were lost. Don't restore over the whole database, because new data has arrived since then.
+
+The real fix: `Teacher.courses` cascades only `PERSIST` and `MERGE`, and `Course.enrollments` gets a second look too. When a teacher leaves, mark the account inactive and hand the courses to someone else. Add `ON DELETE RESTRICT` to the foreign keys, and a test asserting that deleting a teacher who still has courses fails.
 ::::
-
-## Summary
-
-- The FK lives in one table; the owning side holds it, `mappedBy` is read only.
-- Changing only the `mappedBy` side leaves the FK `null`: use a two-way helper.
-- Every relationship is LAZY.
-- Cascade `ALL` and `orphanRemoval` only for composition, never for `@ManyToMany`.
-- n-n uses a `Set`; extra columns mean a separate entity.
-
-Read more: [Part 3: The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json).
 
 ## Useful phrases for interviews
 
@@ -217,5 +181,3 @@ Read more: [Part 3: The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-le
 - "A unidirectional many-to-one is usually all you need; I add the collection side only when navigation really needs it."
 - "Cascade ALL with orphan removal only makes sense for true composition, like an order and its lines."
 - "I use a Set for many-to-many, otherwise Hibernate rewrites the whole join table on every removal."
-
-Next up: [ORM and JPA part 3: mapping the E-Learning schema, DTOs and JSON recursion](/en/posts/jpa-anh-xa-e-learning-va-json).

@@ -1,6 +1,6 @@
 ---
 title: "Cart and checkout with Spring: the model, the transaction and never overselling"
-description: "Designing Cart, CartItem, Order and OrderLine; merging lines when the same product is added twice; money as BigDecimal; placing an order in one transaction with a requestId against double clicks, an atomic stock decrement and a rollback when stock runs out; order status and order history without N+1. With a Spring Boot 3 lab verified by tests."
+description: "There is one laptop left and two people both manage to order it, while another customer clicks twice and gets two orders. Building a cart and checkout in Spring so that stock is never oversold, a second click creates no new order, and old invoices don't change when prices do."
 date: 2026-11-18
 area: spring
 level: senior
@@ -13,22 +13,7 @@ tags: [spring-boot, jpa, transaction, idempotency, e-commerce]
 > **Spring MVC end to end** series: [1. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · **2. Cart and checkout** · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
 :::summary
-```mermaid
-flowchart LR
-  R["POST /orders + requestId"] --> D{"Order exists?"}
-  D -->|"yes"| O["Return the old order"]
-  D -->|"no"| U["UPDATE stock WHERE stock >= qty"]
-  U -->|"0 rows"| X["Out of stock: rollback"]
-  U -->|"1 row"| C["Create order, clear cart, commit"]
-```
-
-- The cart holds **references** to products (current price); order lines **snapshot** name and price at checkout.
-- Adding the same product twice adds to the quantity; the number on the cart icon is computed, not stored.
-- Money uses `BigDecimal`; the order total is added as each line is added, in one place.
-- Checkout is **one transaction**: check `requestId`, decrement stock with `UPDATE ... WHERE stock >= :qty`, create the order, clear the cart.
-- `@Modifying(clearAutomatically = true)` detaches the loaded cart: changes vanish without any error.
-
-**Read on if:** you're building checkout, or have seen two orders from one click on "Place order".
+A cart points at products, so its prices are always current, while an order line copies the name and price at checkout so the invoice never changes later. Placing an order is one transaction: decrement stock with a conditional `UPDATE`, create the order, empty the cart, and if anything fails it all goes back. Each visit to the checkout page carries a `requestId`, and a unique constraint in the database makes sure two clicks still give one order.
 :::
 
 ::::sheet
@@ -101,83 +86,83 @@ A **conditional UPDATE** lets the DB check and decrement in one step. The two lo
 - `@EntityGraph` collection fetch with `Pageable`: paging happens in memory.
 ::::
 
-## 1. The problem
+It's flash sale night and one laptop is left. Two people press "Place order" at almost the same moment, and both see the thank-you page. The same night a customer on a weak connection presses the button twice and wakes up to two orders. A few days later the admin changes a product's price, and accounting calls to ask why last month's invoices have changed too.
 
-A flash sale has **1 laptop** left and 2 people click "Place order": both succeed and stock goes to -1. The same day, a customer double-clicks on a slow network and gets two orders. Later an admin changes the price, and old invoices change too because order lines didn't store the price.
+All three can be prevented. The last one is the easiest, so do it first.
 
-## 2. Key idea
+## The cart is a draft, the order is a printed invoice
 
-A cart is a draft the customer edits. An order is a printed invoice: fixed prices, printed only if stock exists.
+Customers are still editing their cart, so each line only needs to point at a product and hold a quantity. The price comes from the product table each time the cart is opened. An order is final: each line copies the name and price at the moment of checkout. The admin can change the price or delete the product, and old invoices stay as they were.
 
-| Table | Key constraint | Why |
-| --- | --- | --- |
-| `cart` | `user_id` unique | one cart per user |
-| `cart_item` | unique `(cart_id, product_id)` | one line per product |
-| `orders` | unique `(user_id, request_id)` | no two orders from one click |
-| `order_line` | `product_name`, `unit_price` not null | a snapshot for invoices and reconciliation |
+A few rules belong in the database itself. One cart per user. One line per product in a cart, so adding it again increases the quantity on the existing line. Call the table `orders`, because `order` is an SQL keyword. Keep money in `BigDecimal` with a `DECIMAL` column; with `double`, `0.1 + 0.2` gives `0.30000000000000004`, and after a few thousand orders the books don't match.
 
-Name the table `orders`: `order` is an SQL keyword. Take the user id from the principal, never from the form, or anyone can add items to someone else's cart. To delete a line, load **the current user's cart** and remove from it; never delete by an id the client sent.
+Take the user's id from the login session, never from the submitted form. The same goes for removing a line: load the cart of the logged-in user and remove it from there, so nobody can empty someone else's cart by changing a number in the URL.
 
-### 2.1 How do you decrement stock?
+## Four steps that finish together or not at all
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| `UPDATE ... WHERE stock >= :qty` | the rule fits in a `WHERE` | you must read other data before deciding |
-| Optimistic (`@Version`) | complex rules, low contention | hot items: endless retries |
-| Pessimistic (`SELECT ... FOR UPDATE`) | you want simple reasoning | long-held locks; for many products lock by ascending `product_id` |
-| Cart in the session | anonymous visitors | you need a durable cart across devices |
+When the customer places the order, the server checks whether this click already has an order, decrements stock, writes the order and empties the cart. If stock goes down and the order then fails to save, you've lost goods, so everything sits in one `@Transactional`.
 
-A session cart holds only **ids** and quantities, never JPA entities. On login, merge each line into the DB cart.
-
-## 3. In Java
-
-One `@Transactional`; an unchecked exception rolls everything back.
+```mermaid
+flowchart LR
+  R["POST /orders + requestId"] --> D{"Order exists?"}
+  D -->|"yes"| O["Return the old order"]
+  D -->|"no"| U["UPDATE stock WHERE stock >= qty"]
+  U -->|"0 rows"| X["Out of stock: rollback"]
+  U -->|"1 row"| C["Create order, clear cart, commit"]
+```
 
 ```java
 @Transactional
 public ShopOrder placeOrder(Long userId, CheckoutForm form) {
     var existing = orders.findByUserIdAndRequestId(userId, form.requestId());
-    if (existing.isPresent()) return existing.get();               // second click: old order
+    if (existing.isPresent()) return existing.get();               // second click: return the old order
 
     Cart cart = carts.findByUserId(userId).orElseThrow();
     var order = new ShopOrder(userId, form.requestId(), form.receiver());
     for (CartItem item : cart.items()) {
         int changed = products.decreaseStock(item.productId(), item.quantity());
-        if (changed == 0) throw new OutOfStockException(item.productId());   // rolls back the order
-        order.addLine(item.productName(), item.unitPrice(), item.quantity()); // adds to the total
+        if (changed == 0) throw new OutOfStockException(item.productId());   // rolls back the whole order
+        order.addLine(item.productName(), item.unitPrice(), item.quantity()); // adds to the total now
     }
     cart.clear();                                                  // dirty checking deletes cart_item
     return orders.save(order);
 }
-// 2 buyers, last item: one gets the order, the other OutOfStockException, stock = 0
+// 2 people buy the last item: one gets an order, the other OutOfStockException, stock = 0
 ```
 
-`decreaseStock` is `@Modifying(flushAutomatically = true) @Query("update Product p set p.stock = p.stock - :qty where p.id = :id and p.stock >= :qty")`. The unique `(user_id, request_id)` catches two parallel requests that both see "no order yet"; catch `DataIntegrityViolationException` and reload the order. Redirect after checkout (Post/Redirect/Get) so F5 doesn't resubmit.
+If the cart has three items and the third is out of stock, the exception rolls the transaction back: the first two return to stock, the cart is untouched, and the customer only has to take that item out. `OutOfStockException` has to be a `RuntimeException`, because by default Spring doesn't roll back on checked exceptions.
 
-::::deep[Money, order status and order history]
-- With `double`, `0.1 + 0.2` is `0.30000000000000004`. Use `BigDecimal` built from strings or `valueOf`, compare with `compareTo` (`equals` treats `2.0` and `2.00` as different), and `DECIMAL` columns.
-- Order status is a small state machine: `PENDING → CONFIRMED → SHIPPING → DELIVERED`, cancellable from `PENDING` or `CONFIRMED`. `changeStatus` throws on invalid moves; cancelling an order that took stock adds it back in the same transaction.
-- Order history: `@EntityGraph(attributePaths = "lines")` gives one `left join` instead of N+1.
-- Don't put a collection-fetching `@EntityGraph` on a query with `Pageable`: Hibernate 6 warns `HHH90003004` and paginates **in memory** after loading every order. Paginate `orders` without lines, or fetch a page of ids first and load lines with `where order_id in (...)`.
-::::
+## The last laptop
 
-## 4. Working with AI
+The most natural way to write this is to read the stock, compare it, and write the new number. Two requests both read 1, both see enough, and both write 0. `@Transactional` doesn't prevent that.
 
-**Hand to AI:** entities and repositories, Thymeleaf pages, Testcontainers integration tests with two parallel buyers.
+`decreaseStock` puts the check and the decrement into one statement and returns how many rows it changed:
 
-**Check in AI-written code:**
+```java
+@Modifying(flushAutomatically = true)
+@Query("update Product p set p.stock = p.stock - :qty where p.id = :id and p.stock >= :qty")
+int decreaseStock(Long id, int qty);
+```
 
-- [ ] Stock is decremented with a conditional `UPDATE` or a lock, not `findById` then `setStock`.
-- [ ] There is a `requestId` and a unique `(user_id, request_id)`.
-- [ ] Order lines store name and price; cart lines don't store price.
-- [ ] No `double` for money; the total is computed in one place.
-- [ ] No `clearAutomatically = true` in a method that still uses loaded entities.
+Whoever comes second has to wait for the first to commit, and then the database checks the condition again with the new number. With stock at 0 no row is changed, you get 0 back and report that it's sold out.
 
-## 5. Exercises
+I reach for this first because it is short and needs no retries. When the rule doesn't fit in a `WHERE`, for example because you also have to look at the customer's limit, lock the row with `SELECT ... FOR UPDATE`, or use a `@Version` column if collisions are rare. On a hot item, `@Version` makes most requests start over. Whichever you choose, when a cart has several items, decrement stock in ascending order of product id. Two orders locking the same items in opposite order end in a [deadlock](https://steelreed.com/en/interview/transactions/database-deadlock-prevention/).
 
-### Exercise 1: Review a "safe" stock reservation
+## Two clicks on a slow connection
 
-The AI wrote this, saying "it's `@Transactional`, so we can't oversell". Find the bug, name a test that proves it, fix it.
+When the checkout page opens, the server generates a `requestId` and hides it in the form. However many times the button is pressed the id stays the same, so a later click finds the existing order and returns it.
+
+If two clicks come very close together, both may see "no order yet". The unique constraint on `(user_id, request_id)` stops the later one. Don't show the customer an error just yet. Catch the exception outside the transaction, look the order up by `requestId`, and if it's there, return it. Do the same for `OutOfStockException`: if this was the last item, the second click finds it sold out although the customer has already bought it.
+
+After a successful order, redirect to the thank-you page so that F5 doesn't submit the form again.
+
+From here the order moves through its statuses, from `PENDING` to `DELIVERED`. Keep status changes in one method that knows which steps are allowed, and when an order is cancelled, put the stock back in the same transaction. The order history page should page over `orders` first and load the lines afterwards; [part 3](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/) explains why.
+
+## Exercises
+
+### Exercise 1: "It has @Transactional, so it's safe"
+
+An AI writes this method to reserve stock and notes "it has `@Transactional`, so we can't oversell". Write a test that proves it wrong, then fix it.
 
 ```java
 @Transactional
@@ -189,32 +174,22 @@ public void reserve(Long productId, int qty) {
 ```
 
 ::::deep[Solution to Exercise 1]
-Check-then-act: two transactions both read `stock = 1`, both see enough, both write `0`. Under READ COMMITTED (PostgreSQL's default) this is a **lost update**: stock reaches 0 but there are two orders.
+Test against a real PostgreSQL through Testcontainers: stock 1, two threads calling `reserve(id, 1)`, a `CountDownLatch` so they start together, then count the successes. You'll get 2, with stock at 0. The stock column alone looks perfectly normal; only counting the orders reveals it.
 
-Test: Testcontainers PostgreSQL, stock 1, two threads call `reserve(id, 1)` via a `CountDownLatch`, count successes: 2.
+At READ COMMITTED, PostgreSQL's default, both transactions read 1 and both write 0, and the second write covers the first. This is called a lost update.
 
-Fix: `UPDATE product SET stock = stock - :qty WHERE id = :id AND stock >= :qty` and check the row count; or `@Version` with retries; or `@Lock(PESSIMISTIC_WRITE)` on the read.
+Fix it with the conditional `UPDATE` above and check the number of rows returned. `@Version` with retries, or `@Lock(PESSIMISTIC_WRITE)` when reading, would also work. Run the test again: one success, one sold out.
 ::::
 
-### Exercise 2: Read a "cart not empty" incident
+### Exercise 2: Order placed, three items still in the cart
 
-After changing `decreaseStock` to `@Modifying(clearAutomatically = true, flushAutomatically = true)`, a test reports: checkout succeeds, the order is right, but the cart still holds 3 items. No exception. Diagnose and fix.
+Someone changed `decreaseStock` to `@Modifying(clearAutomatically = true, flushAutomatically = true)`. Since then orders still succeed and are correct, but the cart isn't emptied. There is no exception. What happened?
 
 ::::deep[Solution to Exercise 2]
-`clearAutomatically` calls `EntityManager.clear()` after the `UPDATE`, so the `Cart` loaded at the start of the method is **detached**. `cart.clear()` then only changes an in-memory object; dirty checking no longer tracks it, so no `DELETE` is issued.
+`clearAutomatically` calls `EntityManager.clear()` after the `UPDATE`. Hibernate forgets every entity it had loaded, including the `Cart` fetched at the top of the method. The later `cart.clear()` only changes an ordinary object in memory, and nobody is tracking it to produce a `DELETE`.
 
-Fix: keep only `flushAutomatically`. If you need the product's new stock, call `entityManager.refresh(product)`. Add a test asserting `cartItems.count() == 0` after checkout.
+Remove `clearAutomatically` and keep `flushAutomatically`. If you need the product's new stock, use `entityManager.refresh(product)`. Add a check for `cartItems.count() == 0` to the checkout test, because this kind of bug never announces itself.
 ::::
-
-## Summary
-
-- Order lines snapshot name and price; cart lines don't.
-- Checkout: `requestId`, conditional `UPDATE`, create order, clear cart, all in one transaction.
-- A unique constraint is the last safety net for check-then-act.
-- Money uses `BigDecimal`, totals computed in one place.
-- `clearAutomatically` detaches loaded entities; use only `flushAutomatically`.
-
-Read more: [Part 3: Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification).
 
 ## Useful phrases for interviews
 

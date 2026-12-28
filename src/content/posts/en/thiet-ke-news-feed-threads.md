@@ -1,6 +1,6 @@
 ---
 title: "Designing a Threads-style news feed: push, pull, hybrid and celebrities"
-description: "A microblogging case study for 500 million users: requirements, estimates with the arithmetic (and the wrong numbers you often see), API, data model on ScyllaDB, fan-out on write versus on read, the hybrid model for celebrities, tracking active users, reaction counters, trending posts, and how to present it in 45 minutes."
+description: "An account with 100 million followers publishes a post. Where should the system copy it? From one SQL query to prepared inboxes, leaving celebrities out, and two small bugs that slip into feed-reading code."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -10,27 +10,8 @@ series: system-design
 tags: [news-feed, fan-out, case-study, scylladb, redis, kafka]
 ---
 
-The news feed is a classic system design question because it forces you to choose between expensive writes and expensive reads. This post walks through a full interview for a Threads-like social network; the full 45-minute presentation framework is in the [URL shortener](/en/posts/thiet-ke-url-shortener) post.
-
 :::summary
-```mermaid
-flowchart LR
-  A["Author posts"] --> K["Kafka: post-created"]
-  K --> FB["Feed builder"]
-  FB -- "regular user: push" --> IN[("Redis inbox<br/>200 ids")]
-  FB -- "celebrity: no fan-out" --> CC[("Celebrity post cache")]
-  R["Read feed"] --> IN
-  R --> CC
-  R --> H["Merge, hydrate"]
-```
-
-- Scale: 50M DAU, ~580 posts/s, ~6K feed reads/s, ~30K at peak; the expensive part is **fan-out** at 116K writes/s.
-- **Push** (fan-out on write): fast reads, costly writes, breaks on celebrities. **Pull** (fan-out on read): cheap writes, slow reads.
-- **Hybrid**: push for regular users, pull for celebrities, merged at read time; push only to active users.
-- Feeds store only **ids**; content, author and counters are **hydrated** from cache on read.
-- Like counters flow through Kafka and are batched before hitting Redis.
-
-**Read on if:** you expect a "design a news feed" interview question.
+Building a feed means choosing to pay when writing or when reading. The usual design copies post ids into each follower's inbox ahead of time, but skips accounts with too many followers and merges their posts in at read time. People who haven't opened the app for a while don't need copies either, which cuts the writes about five times.
 :::
 
 ::::sheet
@@ -99,109 +80,90 @@ A reaction is one row keyed by `(post_id, user_id)`, so nothing counts twice. Co
 - An unbounded feed partition: forgetting a TTL or trimming.
 ::::
 
-## 1. The problem
+An account with 100 million followers has just posted a photo. Copy the post into every follower's feed and one tap becomes 100 million writes. Copy nothing, and everyone who opens the app has to collect posts from all the people they follow. The whole news feed question is about when to pay that price.
 
-Version one: the feed is a SQL query `JOIN follows ... ORDER BY created_at DESC LIMIT 20`. For a user following 500 people over a posts table of billions of rows, it never gets under **100 ms**, and 30K reads per second at peak brings the DB down.
+## Start from one SQL query
 
-## 2. Key idea
+The simplest version joins follows with posts, sorts by time and takes 20 rows. A small app should use exactly that. Once the posts table has a few billion rows and a person follows 500 accounts, the query can't get under 100 ms, and at rush hour there are 30,000 feed opens per second.
 
-Push is a mail carrier dropping letters into every mailbox; pull is walking to each newspaper office yourself. Hybrid: local papers go into mailboxes, the big papers everyone reads sit at the kiosk on the corner.
+So do the work earlier. Everyone gets an inbox in Redis that holds only post ids. When someone posts, the system drops the id into each follower's inbox, and opening the app reads a single inbox. This is called push, or fan-out on write. Collecting posts at read time is called pull.
 
-| | Push | Pull |
-| --- | --- | --- |
-| Reading the feed | very fast, one inbox read | slow: N outbox reads, then merge |
-| Posting | expensive: write into every follower's inbox | cheap: one write |
-| Celebrity with 100M followers | 100M writes per post | no problem |
-| Inactive users | wasted copies | costs nothing |
+Push pays in number of writes. With 50 million posts a day and 200 followers on average, that is 580 new posts per second but 116,000 inbox writes. It's a big number but a steady one, and Redis spread over several nodes can carry it. Only the giant accounts break it.
 
-### 2.1 How does hybrid work?
+## Leave the celebrities out
 
-| Step | Write path (feed builder) | Read path (feed service) |
-| --- | --- | --- |
-| 1 | store the post, publish `post-created` | read 200 inbox ids from Redis |
-| 2 | regular author or celebrity (> 100K followers)? | read recent posts of followed celebrities |
-| 3 | regular: followers in pages of 1,000, keep active ones, `ZADD` to inboxes | k-way merge, take 20 ids after the cursor |
-| 4 | celebrity: no fan-out | hydrate with `MGET`, drop deleted posts |
+Authors with more than 100,000 followers don't get delivered any more; their posts sit in a separate cache. An ordinary person follows only a few dozen accounts that size, so reading a few dozen short lists and merging them when the feed opens is affordable.
 
-The 100 ms budget: inbox ~2 ms, celebrity posts ~5 ms, parallel hydration ~10 ms. The celebrity threshold is config: choose it so one post's fan-out finishes within 5 seconds.
+```mermaid
+flowchart LR
+  A["Author posts"] --> K["Kafka: post-created"]
+  K --> FB["Feed builder"]
+  FB -- "regular user: push" --> IN[("Redis inbox<br/>200 ids")]
+  FB -- "celebrity: no fan-out" --> CC[("Celebrity post cache")]
+  R["Read feed"] --> IN
+  R --> CC
+  R --> H["Merge, hydrate"]
+```
 
-### 2.2 What makes it cheaper
+Keep the 100,000 in configuration. Measure how long one post takes to reach every inbox, then tune it so that stays under 5 seconds.
 
-- **Push only to active users**: with 20% of followers active, fan-out drops 5× (116K → 23K writes/s). A user returning after 7 days gets their feed built by pull once.
-- **Cursors, not offsets**: new posts inserted at the top shift `offset` and repeat items.
-- **Likes don't hit one row**: `UPDATE posts SET likes = likes + 1` on a viral post is lock contention. Batch through Kafka and `HINCRBY` once per second.
-
-## 3. In Java
+After the merge you have 20 post ids. Only now do you fetch the text, the author's name and the like count from cache with one `MGET`, a step often called hydrating. Because inboxes hold only ids, editing or deleting a post touches one place. The whole read path takes about 2 ms for the inbox, 5 ms for the celebrities and 10 ms for the content.
 
 ```java
 List<Long> feed(long userId, long cursor, int limit) {
-    List<Long> inbox = redis.zrevrangeByScore("feed:" + userId, cursor - 1, 0, 200); // push
+    // scores are doubles and round away the last bits of a Snowflake: read up to cursor, then keep id < cursor
+    List<Long> inbox = redis.zrevrangeByScore("feed:" + userId, cursor, 0, 200);
     List<List<Long>> sources = new ArrayList<>(List.of(inbox));
-    for (long celeb : follows.celebritiesOf(userId))                                 // pull, usually a few dozen
+    for (long celeb : follows.celebritiesOf(userId))      // usually a few dozen
         sources.add(recentPosts.of(celeb, cursor));
-    return kWayMerge(sources, limit);              // post_id is a Snowflake: bigger means newer
+    return kWayMerge(sources, cursor, limit);             // keeps only id < cursor; bigger means newer
 }
 
-void onPostCreated(Post p) {                       // feed builder, idempotent
+void onPostCreated(Post p) {
     if (followerCount(p.authorId()) > CELEBRITY_THRESHOLD) return;
     for (List<Long> page : followers.pagesOf(p.authorId(), 1_000))
-        for (long f : activeOnly(page))
-            redis.zadd("feed:" + f, p.id(), p.id());   // repeated ZADD creates no duplicates
+        for (long f : activeOnly(page)) {
+            redis.zadd("feed:" + f, p.id(), p.id());      // a Kafka redelivery creates no duplicate
+            redis.zremrangeByRank("feed:" + f, 0, -201);  // keep only the newest 200
+        }
 }
-// an author with 50K followers -> 50 subtasks on fanout-tasks; Kafka redelivers if a worker dies
 ```
 
-::::deep[Detailed estimates]
-| Quantity | Calculation | Result |
-| --- | --- | --- |
-| Posts | 5 × 10⁷ / 86,400 | ~580/s, peak ×3 ≈ 1.7K |
-| Feed reads | 50M × 10 per day | ~5.8K/s, peak ×5 ≈ 30K |
-| Full push fan-out | 5 × 10⁷ × 200 followers | 10¹⁰/day ≈ 116K writes/s |
-| 7-day post cache | 3 KB × 5 × 10⁷ × 7 | ~1 TB |
-| Feed cache | 200 ids × 8 bytes × 50M DAU | ~80 GB |
+Two spots here look right at a glance and go wrong when you run them. Many people write `cursor - 1` to get the next page. Sorted set scores are `double`s, exact only up to 53 bits, and a Snowflake is longer than that. Subtracting 1 rounds back to the same number, and the last post of one page shows up again at the top of the next. The other one is forgetting to trim the inbox: a few months later Redis is full and nobody knows why.
 
-The commonly quoted "1 QPS normally, 5M QPS at peak" is wrong at both ends: derive from DAU and multiply by a peak factor of 3–5. Interviewers grade the reasoning, not the exact number.
-::::
+For paging, use the post id as the marker as above and avoid `offset`. If a new post lands on top while someone is scrolling, everything shifts by one row and they see a post twice.
 
-## 4. Working with AI
+## Don't deliver to people who left
 
-**Give the AI:** the estimation table, the CQL schema (`posts`, `user_posts`, `feed`, `followers`), a diagram of the write and read paths.
+Many accounts go a whole week without opening the app. If only 20% of followers are active, filtering before copying takes 116,000 writes down to 23,000. Stop copying after 7 quiet days. When the person returns, build their feed once by pulling, which makes that first open a little slower.
 
-**Check in the AI's design:**
+The filter saves RAM too. 200 ids × 8 bytes × 50 million people is 80 GB, but that is only the raw data. Past 128 elements Redis switches a sorted set to another structure that costs several times more, so fill one inbox and measure it with `MEMORY USAGE` before you quote a number of machines.
 
-- [ ] Celebrities are handled; not pure push.
-- [ ] Feeds store only ids; pagination uses cursors.
-- [ ] Fan-out is idempotent on `(user_id, post_id)`.
-- [ ] Inboxes are size- or TTL-bounded; celebrity `followers` are bucketed.
-- [ ] Like counters don't write to one hot row or key.
+If the interview question is an internal network with a few thousand people, just say you'd choose pull. There is less to look after, and the interviewer sees that you know when inboxes aren't needed yet.
 
-## 5. Exercises
+## Exercises
 
-### Exercise 1: Choosing a model
+### Exercise 1: The AI picks pull
 
-The AI concludes "pick pull: it scales easily and writes are cheap". The average user follows 500 people and the feed target is under 100 ms. How do you push back?
+People follow 500 accounts on average, the feed must load in under 100 ms, and the peak is 30,000 opens per second. The AI concludes "choose pull, writes are cheap and it scales easily". What do you say?
 
 ::::deep[Solution to Exercise 1]
-Pure pull means 500 outbox reads plus a merge per feed open; at 30K opens/s that's 15M reads per second, and 100 ms is out of reach. Pure push breaks on celebrities (100M writes per post). Choose **hybrid**: push for authors under the threshold, pull for the few dozen celebrities each user follows, push only to active users. What would change the choice: a small app where users follow few people, where pure pull is enough and simpler.
+Each feed open means 500 reads plus a merge. Times 30,000 opens, that is 15 million reads per second, and 100 ms is out of reach.
+
+Pushing everything breaks on the account with 100 million followers. Choose the mix: copy for authors under the threshold, pull the few dozen big accounts each person follows, and copy only to active people. The AI is right when the app is small or people follow only a few accounts.
 ::::
 
-### Exercise 2: A viral post
+### Exercise 2: 50,000 likes per second on one post
 
-A post receives 50K likes/s. The counter is `UPDATE posts SET likes = likes + 1`. The like API's p99 is 4 seconds and the DB shows thousands of lock waits. Diagnose and fix.
+The counter is `UPDATE posts SET likes = likes + 1`. The like API has a p99 of 4 seconds and the database shows thousands of lock waits. Find the cause and fix it.
 
 ::::deep[Solution to Exercise 2]
-Every like writes the same row: lock contention. Fix: write `reactions (post_id, user_id)` so likes aren't double-counted and publish an event to Kafka; a counter service batches for 1 second and runs `HINCRBY post:counters:{id} likes 50000` once. If the Redis key is still hot, split into `likes:{id}:{0..15}` and sum on read. Copy to the DB periodically; a few seconds of lag in the displayed number is fine.
+Every like changes the same row, so they all queue for the same lock.
+
+Store each like as a row in `reactions (post_id, user_id)`, so one person can't like twice, and publish an event to Kafka. A counting service collects for one second and adds once: `HINCRBY post:counters:{id} likes 50000`. If that key is still hot, split it into `likes:{id}:0` to `likes:{id}:15` and add them up when reading. Copy the number back to the database now and then. Nobody minds a like count that is a few seconds late.
 ::::
 
-## Summary
-
-- The expensive part is fan-out, not posting.
-- Push reads fast and writes slow, pull the reverse; choose hybrid.
-- Push only to active users; returning users get one pull rebuild.
-- Feeds store ids, hydrate on read, paginate by cursor.
-- Batch counters; never write one hot row.
-
-Read more: [Designing a chat system](/en/posts/thiet-ke-he-thong-chat-discord).
+A good one to practise next is the [chat system](https://steelreed.com/en/posts/thiet-ke-he-thong-chat-discord/), where a few seconds late is not acceptable.
 
 ## Useful phrases for interviews
 

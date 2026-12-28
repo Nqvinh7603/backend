@@ -1,6 +1,6 @@
 ---
 title: "Nâng Java 21 lên 25: AOT cache, compact object headers, hết pinning và Stream Gatherers"
-description: "Từ Java 21 lên Java 25 LTS được gì ở runtime: virtual thread không còn bị synchronized ghim (JEP 491), AOT cache cho khởi động nhanh (JEP 483, 514, 515), compact object headers giảm heap (JEP 519), Stream Gatherers (JEP 485); cờ JVM nào đã bỏ, thứ tự nâng cấp có số đo và cách duyệt PR nâng JDK do AI viết."
+description: "Pod mất 9 giây mới sẵn sàng, heap 2 GB toàn object nhỏ, virtual thread từng bật rồi phải tắt. Nâng từ Java 21 lên 25 gỡ được từng chuyện đó thế nào, theo thứ tự nào, và chỗ nào hay vỡ."
 coverIcon: "si:openjdk"
 date: 2026-12-09
 area: java-core
@@ -12,51 +12,54 @@ tags: [java-25, java-21, jvm, aot-cache, virtual-threads, java-migration]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A["Java 21 LTS"] --> B["Đổi JDK, chạy test"]
-  B --> C["Canary: đo startup, heap, p99"]
-  C --> D["Bật từng cờ: AOT cache, compact headers"]
-  D --> E["Dùng dần API mới: Gatherers, ScopedValue"]
-```
-
-- Java 25 (9/2025) là LTS kế tiếp 21. Lợi chính nằm ở runtime, gần như không phải sửa code.
-- Từ JDK 24 (JEP 491), `synchronized` không còn ghim virtual thread; native call vẫn ghim.
-- **AOT cache** (JEP 483, 514): chạy huấn luyện một lần, sau đó khởi động nhanh hơn; lệch JDK hay classpath thì cache bị bỏ qua.
-- **Compact object headers** (JEP 519): header object từ 12 xuống 8 byte; bật bằng `-XX:+UseCompactObjectHeaders`, mặc định tắt ở Java 25 (Java 27 mới bật sẵn, JEP 534).
-- Hay vỡ ở cờ JVM cũ và thư viện gọi `sun.misc.Unsafe`, không ở cú pháp.
-
-**Đọc tiếp nếu:** service của bạn đang chạy Java 21 và có kế hoạch lên 25, hoặc AI vừa mở PR "bump JDK" cho bạn duyệt.
+Từ Java 21 lên 25 gần như không phải sửa code, phần được lợi nằm ở JVM. Đổi JDK và chạy ổn trước, rồi mới bật AOT cache và compact object headers, mỗi lần một thứ và có số đo. Thứ hay vỡ là cờ JVM cũ và thư viện gọi `sun.misc.Unsafe`. Riêng AOT cache rất dễ bật mà không có tác dụng, vì khi không dùng được cache JVM vẫn chạy bình thường.
 :::
 
-## 1. Vấn đề
+Một service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất 9 giây mới nhận được request, nên lúc tải tăng vọt thì autoscale luôn tới muộn. Heap 2 GB chủ yếu là object nhỏ. Team từng bật virtual thread rồi phải tắt, vì một driver cũ chờ I/O ngay trong `synchronized`.
 
-Service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất **9 giây** mới sẵn sàng, nên autoscale không theo kịp lúc tải tăng đột biến. Heap 2 GB chủ yếu là object nhỏ. Team từng bật virtual thread rồi tắt vì một driver cũ chặn I/O trong `synchronized`.
+Java 25 là bản LTS kế tiếp của 21 và có thứ cho cả ba chuyện này. Lần nâng này nhẹ hơn hồi lên 17 cùng Spring Boot 3, không có vụ đổi `javax` sang `jakarta`. Bản mới nhất hiện giờ là Java 27, nhưng nó không phải LTS nên với service chạy lâu dài mình dừng ở 25.
 
-## 2. Ý chính
+## Đổi JDK trước, chưa bật gì thêm
 
-Lên 25 khác hẳn lên 17: không có đổi `javax` sang `jakarta`, cú pháp cũ vẫn chạy. Phần đáng tiền là runtime. Nâng theo thứ tự đổi JDK, chạy test, canary có số đo, rồi bật **từng cờ một** để biết cờ nào có tác dụng.
+PR đầu tiên chỉ đổi toolchain và base image. Đừng kèm cờ mới, để lỡ có gì lạ thì biết ngay là do JDK.
 
-| Thay đổi | Bản | Được gì | Cần làm |
-| --- | --- | --- | --- |
-| `synchronized` không ghim virtual thread (JEP 491) | 24 | bật lại virtual thread cho code cũ | không |
-| AOT cache (JEP 483, 514, 515) | 24–25 | khởi động và warmup nhanh hơn | thêm bước huấn luyện lúc build image |
-| Compact object headers (JEP 519) | 25 | object nhỏ hơn, heap ít hơn | bật cờ, đo |
-| Stream Gatherers (JEP 485) | 24 | toán tử trung gian tự viết: lô, cửa sổ, gọi song song | dùng dần |
-| ScopedValue (JEP 506) | 25 | context bất biến thay `ThreadLocal` | dùng dần |
-| ZGC chỉ còn generational (JEP 490) | 24 | `-XX:+UseZGC` đã là generational | bỏ `-XX:+ZGenerational` |
+Chỗ hay vỡ nhất là dòng lệnh khởi động đã copy qua nhiều đời. `-XX:+ZGenerational` thì nhẹ, JVM báo `Ignoring option ZGenerational; support was removed in 24.0` rồi chạy tiếp, vì ZGC giờ lúc nào cũng là generational. `-Djava.security.manager` thì JVM không khởi động: `Enabling a Security Manager is not supported`. Còn nếu log hiện cảnh báo về `sun.misc.Unsafe` thì có thư viện đang gọi API sắp bị bỏ, hãy nâng thư viện đó.
 
-### 2.1 Bật cờ nào khi nào?
+Test xanh thì đưa lên một pod, để đó vài ngày rồi so thời gian khởi động, heap sau GC và p99 với các pod cũ.
 
-| Cờ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| AOT cache | thời gian khởi động ảnh hưởng autoscale hay deploy | không build image cố định (JDK, jar đổi lúc chạy) |
-| Compact object headers | heap nhiều object nhỏ, GC chạy dày | chưa có số heap và p99 trước khi bật |
-| Virtual thread | việc chờ I/O, code có `synchronized` từng làm bạn tắt nó | việc thuần CPU, hoặc chặn trong native call (JNI) |
+Ngay bước này team đã được một món. Từ JDK 24, virtual thread chờ trong `synchronized` không còn giữ chặt thread thật bên dưới nữa, nên cái driver kia hết là vấn đề và có thể bật lại virtual thread. Gọi xuống code native (JNI) mà chờ trong đó thì vẫn bị giữ.
 
-## 3. Trong Java
+## Chín giây khởi động
 
-Stream Gatherers thêm toán tử trung gian mà trước đây phải tự viết vòng `for`.
+Một phần lớn của chín giây đó là JVM nạp và liên kết hàng nghìn class, lần nào cũng làm lại y như lần trước. AOT cache ghi kết quả đó ra một file. Bạn chạy ứng dụng một lần lúc build image, gọi là lần huấn luyện, từ đó về sau JVM đọc file thay vì làm lại. Tài liệu JEP 483 ghi ứng dụng mẫu Spring PetClinic khởi động nhanh hơn khoảng 40%. App của bạn được bao nhiêu thì phải tự đo.
+
+```dockerfile
+FROM eclipse-temurin:25-jre-noble
+WORKDIR /build
+COPY target/app.jar app.jar
+# Bung jar ra: để nguyên fat jar thì cache không có tác dụng
+RUN java -Djarmode=tools -jar app.jar extract --destination /app
+WORKDIR /app
+# Huấn luyện ngay trong image chạy thật: cùng JDK, cùng jar
+RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
+```
+
+`onRefresh` nghĩa là dựng xong Spring context thì thoát. Lần chạy đó dựng context thật, nên app nào nối database ngay lúc khởi động, như có Flyway, sẽ cần một cấu hình riêng cho bước này.
+
+Cache chỉ dùng được với đúng bản JDK và đúng classpath đã huấn luyện. Lệch một thứ là JVM in vài dòng `[aot]` rồi khởi động chậm như cũ, không dừng. Vì vậy trong CI nên có một lần chạy thử với `-XX:AOTMode=on`. Ở chế độ này, không nạp được cache là JVM thoát luôn với lỗi `Unable to use AOT cache.` và bạn biết ngay.
+
+## Heap toàn object nhỏ
+
+Mỗi object trong JVM có một phần đầu (header) để JVM ghi thông tin của nó. Trên Java 25 phần này dài 12 byte. Một `record Point(int x, int y)` chỉ có 8 byte dữ liệu mà chiếm 24 byte, vì JVM còn làm tròn lên bội của 8. Bật `-XX:+UseCompactObjectHeaders` thì header còn 8 byte. Mình đo với 5 triệu `Point` trên JDK 25, mỗi cái còn 16 byte.
+
+Heap của bạn chủ yếu là mảng byte vài KB thì cờ này gần như không giúp gì. Heap nhiều object nhỏ như service ở đầu bài thì đáng thử, và nhớ ghi lại heap sau GC với p99 trước khi bật. Java 25 để cờ này tắt, từ Java 27 thì bật sẵn.
+
+Có một chỗ hai thứ đụng nhau: AOT cache tạo lúc cờ này tắt thì không dùng được khi cờ bật. Thêm cờ vào `ENTRYPOINT` mà quên dòng huấn luyện là mất cache.
+
+## Bớt được vài vòng for
+
+Xong phần JVM thì API mới dùng dần cũng được. Thứ mình thấy có ích hằng ngày nhất là Gatherers, cho phép chen một bước tự chọn vào giữa stream. Trước đây muốn gom lô 500 hay gọi song song có giới hạn đều phải viết tay.
 
 ```java
 // 100 mã sản phẩm, tối đa 10 lời gọi cùng lúc, kết quả giữ đúng thứ tự
@@ -73,54 +76,21 @@ Stream.of(1, 2, 3, 4).gather(Gatherers.windowSliding(2)).toList();      // [[1, 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1, 3, 6]
 ```
 
-Đo trên JDK 25 với compact object headers: mỗi `record Point(int x, int y)` từ 24 xuống 16 byte. Ngôn ngữ khác: .NET 64-bit tốn 16 byte đầu mỗi object; Go không có header riêng cho từng object.
+`ScopedValue` cũng đã chính thức ở 25, có [bài riêng](https://steelreed.com/posts/structured-concurrency-va-scoped-value/). Còn `--enable-preview` mà xuất hiện trong PR nâng JDK thì hỏi lại người viết, API preview có thể đổi ở bản sau. Những thay đổi về cú pháp từ 17 tới 25 nằm ở [bài này](https://steelreed.com/posts/java-17-21-record-sealed-pattern-matching/).
 
-::::deep[AOT cache trong Dockerfile]
-```dockerfile
-# Huấn luyện ngay trong image chạy thật: cùng JDK build, cùng jar
-RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
-ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
-```
-- JDK 24 cần hai bước (`-XX:AOTMode=record`, rồi `-XX:AOTMode=create`); JDK 25 gộp thành một cờ `-XX:AOTCacheOutput` (JEP 514) và lưu thêm profile method cho JIT (JEP 515).
-- Cache chỉ dùng được với **cùng JDK build** và **cùng classpath** (chỉ jar, cùng thứ tự). Lệch thì JVM in vài dòng `[aot]` lúc khởi động rồi chạy tiếp **không cache**, không dừng.
-- Trong CI smoke test, chạy với `-XX:AOTMode=on`: không nạp được cache thì JVM dừng ngay.
-- JEP 483 ghi Spring PetClinic khởi động nhanh hơn khoảng 40%. Đo lại trên app của bạn.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** đổi base image và toolchain, dò cờ JVM lỗi thời, thêm bước huấn luyện AOT cache vào Dockerfile, chạy toàn bộ test.
-
-**Tự kiểm trong PR AI viết:**
-
-- [ ] Không còn cờ cũ: `-XX:+ZGenerational`, `-Djava.security.manager` (Security Manager bị tắt hẳn từ JDK 24).
-- [ ] Log khởi động không có cảnh báo `sun.misc.Unsafe`; có thì nâng thư viện phát ra nó.
-- [ ] Bước huấn luyện AOT chạy trong cùng image với lúc chạy thật; `-Xlog:aot` báo cache được nạp.
-- [ ] Mỗi cờ mới có số trước và sau: thời gian sẵn sàng, heap sau GC, p99.
-- [ ] Không có `--enable-preview` lọt vào production nếu team chưa đồng ý dùng API preview.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: AOT cache không có tác dụng
 
-Sau khi thêm AOT cache, pod vẫn mất 9,0 giây (trước là 9,1). Log có `[aot] shared class paths mismatch`. Dockerfile huấn luyện ở stage build `eclipse-temurin:25-jdk` với `-cp target/classes:target/lib/*`, còn chạy bằng `java -jar app.jar` trên `eclipse-temurin:25-jre` kéo bản mới mỗi tuần. Tìm nguyên nhân và cách chặn lỗi này tái diễn.
+Thêm AOT cache rồi mà pod vẫn mất 9,0 giây, trước đó là 9,1. Log có dòng `[aot] shared class paths mismatch`. Dockerfile huấn luyện ở stage build, trên `eclipse-temurin:25-jdk`, với `-cp "app-classes.jar:lib/*"`. Lúc chạy thật thì dùng `java -jar app.jar` trên `eclipse-temurin:25-jre`, mỗi tuần kéo bản mới. Vì sao cache không ăn, và làm sao để lần sau không ai phải ngồi đoán?
 
 ::::deep[Lời giải Bài 1]
-- Classpath lúc huấn luyện (thư mục `target/classes`) khác lúc chạy (`app.jar`); cache yêu cầu chỉ jar và cùng thứ tự.
-- JDK build cũng có thể lệch: stage build và stage chạy là hai image, tag `25-jre` đổi bản mỗi tuần.
-- JVM mặc định chỉ in log rồi chạy tiếp không cache, nên dễ bị bỏ sót.
-- Sửa: huấn luyện trong chính stage chạy, cùng lệnh `java -jar app.jar`; ghim base image theo digest. Thêm smoke test `-XX:AOTMode=on` để CI đỏ khi cache không nạp được.
+Classpath lúc huấn luyện là `app-classes.jar` cùng cả thư mục `lib`, lúc chạy lại là `app.jar`. Hai bên khác nhau nên JVM bỏ cache.
+
+Sửa chỗ đó xong vẫn còn một chỗ chờ sẵn: stage build và stage chạy là hai image, tag `25-jre` lại đổi bản mỗi tuần. Lệch bản JDK thì cache cũng bị bỏ.
+
+Cách sửa là huấn luyện ngay trong stage chạy thật, trên jar đã bung, với cùng lệnh `java -jar app.jar`, và ghim base image theo digest. Thêm một bước CI chạy với `-XX:AOTMode=on`. Lỗi này lọt được là vì JVM chỉ in log rồi chạy tiếp, có bước đó thì CI đỏ ngay.
 ::::
-
-## Tóm tắt
-
-- Lên 25 chủ yếu là lợi runtime; nâng JDK trước, bật từng cờ sau, mỗi cờ có số đo.
-- JDK 24+ hết pinning do `synchronized`; native call vẫn ghim.
-- AOT cache cần cùng JDK build và cùng classpath, nếu không JVM chỉ in log rồi chạy không cache.
-- Compact object headers mặc định tắt; bật khi heap nhiều object nhỏ.
-- Gatherers: `mapConcurrent`, `windowFixed`, `scan` thay vòng `for` tự viết.
-
-Đọc thêm: [Java 17, 21 và 25 cho backend](/posts/java-17-21-record-sealed-pattern-matching).
 
 ## Từ vựng tiếng Anh
 

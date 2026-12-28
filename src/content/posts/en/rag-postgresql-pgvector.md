@@ -1,6 +1,6 @@
 ---
 title: "RAG with PostgreSQL and pgvector: embeddings, HNSW indexes and permission filtering"
-description: "Answering from internal documents without leaking rows the user may not see: embeddings and chunks, pgvector's HNSW index, why filtering after the index loses results, why permissions belong in the SQL rather than the prompt, and how to review RAG code written by AI."
+description: "An employee in Da Nang asks about the Tet bonus and the bot shows the Hanoi branch's salary table. Document permissions belong in the SQL, and adding that filter can make a pgvector index return too few results. Here is why."
 date: 2026-11-27
 area: database
 level: senior
@@ -14,21 +14,7 @@ coverIcon: "postgresql"
 > **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · **5. RAG with pgvector** · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Question + user"] --> E["Embed the question"]
-  E --> S["SQL: WHERE permissions<br/>ORDER BY distance"]
-  S --> P["Prompt + 5 chunks"]
-  P --> L["LLM answers with sources"]
-```
-
-- RAG: find the document chunks closest to the question, put them in the prompt, and let the LLM answer with sources.
-- Any text in the prompt can come out of the model; permissions must be filtered **in the query**, not in the prompt.
-- pgvector is enough for a few million chunks if your data already lives in PostgreSQL: one transaction, one backup, joins with permission tables.
-- An HNSW index applies `WHERE` **after** scanning: with tight filters, 5 results become 1; enable `hnsw.iterative_scan` or split the index.
-- Changing the embedding model means re-embedding everything; store the model name next to the vector.
-
-**Read on if:** you're about to build a document Q&A chatbot.
+RAG means finding the few passages closest to a question and giving them to the model to read before it answers. Anything that reaches the prompt can come out in the answer, so who may see what has to be filtered in the query itself. If your data is in PostgreSQL and you have up to a few million passages, pgvector is enough, as long as you know that its index filters after scanning.
 :::
 
 ::::sheet
@@ -47,10 +33,10 @@ flowchart LR
 | IVFFlat | fast build, needs existing data to cluster |
 
 ### Permission filtering
-Approximate indexes apply `WHERE` **after** scanning `hnsw.ef_search` (default 40) candidates. A condition matching 10% of rows leaves about 4 results on average.
+Approximate indexes apply `WHERE` **after** scanning `hnsw.ef_search` (default 40) candidates. Without iterative scans, a condition matching 10% of rows leaves about 4 results on average.
 
 ```sql
-SET hnsw.iterative_scan = relaxed_order; -- pgvector 0.8+
+SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; on by default since 1.0
 ```
 
 ### Remember
@@ -67,31 +53,23 @@ SET hnsw.iterative_scan = relaxed_order; -- pgvector 0.8+
 - Mixing vectors from two embedding models in one column.
 ::::
 
-## 1. The problem
+A company has 12 branches, 40,000 internal documents and a bot that answers questions from them. An employee in Da Nang asked about "the Tet bonus policy" and got a very thorough answer, including the salary and bonus table of the Hanoi branch. The prompt already contained the line "only answer according to the user's permissions".
 
-An internal Q&A bot holds 40,000 documents from 12 branches. An employee in Da Nang asks about "the Tet bonus policy" and gets the Hanoi branch's salary and bonus table. The prompt says "answer only according to the user's permissions".
+That line couldn't help. By the time the model read it, the salary table was sitting right underneath.
 
-## 2. Key idea
+## When the salary table got into the prompt
 
-**RAG** (retrieval-augmented generation) has two paths. **Ingestion** splits documents into chunks, turns each into a vector with an **embedding** model, and stores permission metadata alongside. **Querying** embeds the question, fetches the k nearest chunks and puts them in the prompt.
+This kind of bot uses RAG (retrieval-augmented generation). Ahead of time, documents are cut into passages of a few hundred tokens, and each one goes through an embedding model that turns it into a list of numbers. Passages with similar meaning get similar numbers. When a question arrives, it is turned into numbers the same way, the nearest passages are found and pasted into the prompt, and only then is the model called.
 
-An LLM has no notion of permissions; it uses every word in the prompt. The leak happens at **retrieval**: a `SELECT` missing `WHERE tenant_id = ?`. Treat vector search as SQL with an `ORDER BY` distance; permission rules, indexes and query plans all still apply. Take `tenant_id` from the authenticated principal.
+```mermaid
+flowchart LR
+  Q["Question + user"] --> E["Embed the question"]
+  E --> S["SQL: WHERE permissions<br/>ORDER BY distance"]
+  S --> P["Prompt + 5 chunks"]
+  P --> L["LLM answers with sources"]
+```
 
-| Failure point | Symptom | Root cause |
-| --- | --- | --- |
-| Filtering permissions in the prompt | other branches' data leaks | the model doesn't enforce permissions |
-| Filtering after an approximate index | "not found" though the document exists | HNSW applies `WHERE` after scanning |
-| Changing the embedding model | meaningless results | vectors from two models aren't comparable |
-
-### 2.1 Where should the vectors live?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| pgvector, no index | < 50,000 chunks per tenant, need 100% recall | millions of rows with loose filters |
-| pgvector + **HNSW** | 100,000 to a few million chunks, data already in PostgreSQL | the index doesn't fit in RAM |
-| A dedicated vector DB | hundreds of millions of vectors, you can run another system | you need joins with permission tables in one transaction |
-
-## 3. In Java
+So the leak is in the search step. Look closely and it is just a `SELECT` with an `ORDER BY` distance, and it was missing its `WHERE`. Permissions work here exactly as they do on an orders table:
 
 ```java
 record Chunk(long id, String text, String source) {}
@@ -113,34 +91,31 @@ List<Chunk> search(Principal user, float[] q) {
 }
 ```
 
-An index `USING hnsw (embedding vector_cosine_ops)` only serves `<=>`; writing `<->` scans the whole table. Spring AI wraps this as `PgVectorStore`; build filters with `FilterExpressionBuilder`, never by concatenating strings.
+`tenantId` and the groups come from the logged-in user. Take them from a request parameter and anyone can change them. When a document's permissions change, update `acl_groups` on all of its passages in the same transaction. You can do that because the vectors live in the same database as the original data, and to me that is the biggest reason to use pgvector.
 
-::::deep[Post-index filtering, HNSW parameters and changing the embedding model]
-- **Why 5 results become 1**: HNSW returns the `ef_search` (default 40) nearest candidates across the **whole table**, then applies `WHERE`. A condition matching 10% of rows leaves about 4; a tenant holding 1% often gets 0.
-- **Fixes**: `SET hnsw.iterative_scan = relaxed_order` (pgvector 0.8+) keeps scanning up to `hnsw.max_scan_tuples`; partial indexes or partitions for a few large tenants; for small tenants, filter by B-tree then scan exactly (20,000 vectors of 1,536 dimensions take tens of ms).
-- **Limits**: HNSW supports up to 2,000 dimensions with `vector`, 4,000 with `halfvec`. `<=>` returns a **distance** (1 − similarity): Spring AI's `similarityThreshold(0.8)` means distance ≤ 0.2.
-- **Chunking**: 200–800 tokens, 10–20% overlap, split on headings. Store `source` for citations.
-- **When a document's permissions change**, update every chunk's `acl_groups` in the same transaction: the biggest reason to keep vectors next to the source data.
-- **Changing embedding models**: a new column or table, re-embed in the background, switch queries when done. Never mix two models' vectors.
-- Questions with exact codes ("error E1042") search poorly with vectors; combine with full-text.
-::::
+## Results go missing after adding WHERE
 
-## 4. Working with AI
+A large table needs an index, usually HNSW with `vector_cosine_ops`. That operator class goes with `<=>`; write `<->` by mistake and PostgreSQL scans the whole table.
 
-**Delegate to AI:** chunking and ingestion code, schema migrations, 50 question–correct-chunk pairs for measuring recall.
+HNSW searches approximately, and it filters afterwards. It picks about 40 nearest passages from the entire table (`hnsw.ef_search`), and only then looks at the `WHERE`. A branch with 10% of the passages is left with 4 on average, and one with 1% often has none. The bot says "no information" while the document is right there.
 
-**Check yourself:**
+pgvector 1.0, released in December 2026, changed the default: when there are too few results, the index keeps scanning. Version 0.8 has the feature too, but switched off, so you have to run `SET hnsw.iterative_scan = strict_order` yourself. Check which version you have with `SELECT extversion FROM pg_extension WHERE extname = 'vector'`, because hosted databases are often slow to upgrade.
 
-- [ ] Every vector query has tenant and group conditions taken from the authenticated principal.
-- [ ] No filter strings built from user input.
-- [ ] The `ORDER BY` operator matches the index ops class; `EXPLAIN` shows an index scan.
-- [ ] A test proves a tenant A user never gets tenant B chunks, even when asking about B's exact content.
+The extra scanning stops as well, at about 20,000 rows. So for a small branch, a B-tree on `tenant_id` is the safer choice: narrow down to a few thousand passages first, then compare the distance to each one, which is exact and still fast. A really large branch can have its own partial index.
 
-## 5. Exercises
+## When to look at something else
 
-### Exercise 1: Review an endpoint "filtered by department"
+Below about 50,000 passages after filtering, you don't need a vector index. From there to a few million, pgvector with HNSW works well as long as the index fits in RAM. At hundreds of millions, or when searches slow down your main transactions, consider a separate vector database, and remember that permissions then have to be synchronised to a second place.
 
-Find the bugs and write a test that proves them.
+There is one kind of question vectors handle badly: exact codes such as "error E1042". If you get many of those, add [keyword search](https://steelreed.com/en/posts/tim-kiem-lai-full-text-vector-rerank/) next to it.
+
+Last, the name of the embedding model, the `embedding_model` column in the SQL. Vectors from two different models can't be compared. Changing the model means computing everything again: add a new column, fill it in the background, and only then switch the query over. If you never stored the name, the day search results turn to nonsense you won't know which row came from which model.
+
+## Exercises
+
+### Exercise 1: Already filtered by department
+
+This endpoint was introduced as "already filtered by department". Find the bugs and write a test that proves them.
 
 ```java
 @GetMapping("/ask")
@@ -152,32 +127,27 @@ String ask(@RequestParam String q, @RequestParam String dept) {
 }
 ```
 
-::::deep[Solution to Exercise 1]
-- `dept` comes from a query parameter: anyone can send `dept=hr`. The department must come from the principal (`@AuthenticationPrincipal`).
-- String concatenation: `dept=x' || dept != 'x` turns the filter into always-true, reading every department.
-- Test: a `sales` user calls `/ask?dept=hr` and `/ask?dept=x' || dept != 'x`; capture the prompt with a fake `ChatModel` and assert no chunk has `dept != sales`.
-- Fix: `b.eq("dept", principal.dept())` with `FilterExpressionBuilder`.
+::::deep[Solution for Exercise 1]
+`dept` comes from a query parameter, so anyone can send `dept=hr`. The department has to come from the logged-in user, through `@AuthenticationPrincipal`.
+
+The filter string is also glued together by hand. Send `dept=x' || dept != 'x` and the condition is always true, which opens every department.
+
+The test: log in as someone from `sales`, call `/ask?dept=hr`, then call it with the string above. Use a fake `ChatModel` to capture the prompt, and check that it contains no passage from outside `sales`.
+
+The fix: build the condition with `FilterExpressionBuilder`, `b.eq("dept", principal.dept())`.
 ::::
 
-### Exercise 2: Read a recall incident
+### Exercise 2: The bot says it doesn't know
 
-After adding the `tenant_id` condition, "no information" answers rise from 4% to 31%, almost all for small tenants; large tenants are fine. `EXPLAIN` shows `Index Scan using chunk_embedding_idx`. AI suggests "raise `topK` to 50". Diagnose and fix.
+The system runs pgvector 0.8. After the `tenant_id` condition was added, "no information" answers went from 4% to 31%, almost all in small branches. `EXPLAIN` shows `Index Scan using chunk_embedding_idx`. AI suggests raising `topK` to 50. What do you think?
 
-::::deep[Solution to Exercise 2]
-- HNSW takes the 40 nearest candidates across the whole table before filtering on `tenant_id`; small tenants rarely have a chunk among those 40. Raising `topK` doesn't change how many candidates HNSW scans (`ef_search` does) and stuffs irrelevant chunks into the prompt.
-- Quick fix: `SET hnsw.iterative_scan = relaxed_order` per session or via `ALTER DATABASE`.
-- Root fix: small tenants filter by B-tree then scan exactly; large tenants get their own partial index. Re-measure recall with a standard question set per tenant group.
+::::deep[Solution for Exercise 2]
+Raising `topK` doesn't help. How many passages HNSW picks is decided by `ef_search`: still the 40 nearest in the whole table, and a small branch rarely has any among them. For a large branch, a `topK` of 50 also stuffs unrelated passages into the prompt.
+
+The quick fix: turn on `hnsw.iterative_scan = strict_order` with `ALTER DATABASE`, or upgrade to pgvector 1.0, where it is already on.
+
+The real fix: filter small branches with a B-tree and compare exactly, and give large branches a partial index. Then measure again with a set of questions that have known answers, separately for each group of branches.
 ::::
-
-## Summary
-
-- RAG: ingestion (chunk, embed, store permissions) and querying (embed, fetch k chunks, prompt).
-- Permissions live in the query, taken from the principal; not in the prompt.
-- pgvector + HNSW handles a few million chunks when data is already in PostgreSQL.
-- HNSW filters after scanning: enable iterative scan or split indexes for small tenants.
-- Match the operator to the ops class; a new embedding model means re-embedding everything.
-
-Next: [Hybrid search: full-text, vectors and reranking](/en/posts/tim-kiem-lai-full-text-vector-rerank).
 
 ## Useful phrases for interviews
 

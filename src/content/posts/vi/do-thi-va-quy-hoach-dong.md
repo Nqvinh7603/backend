@@ -1,6 +1,6 @@
 ---
 title: "Luyện phỏng vấn: đồ thị và quy hoạch động trong Java"
-description: "Khuôn giải các bài phỏng vấn đồ thị và quy hoạch động: danh sách kề, BFS/DFS trên lưới, topological sort, BFS và Dijkstra cho đường ngắn nhất, union-find; định nghĩa trạng thái DP qua đổi tiền, LIS, LCS, knapsack 0/1, edit distance; kèm bảng nhận dạng tín hiệu trong đề và các bẫy hay gặp."
+description: "Đổi tiền tham lam ra 3 đồng trong khi đáp án là 2, và một BFS cho mỗi ô vào hàng đợi hai lần. Từ hai lỗi đó đi qua cách nghĩ một bài quy hoạch động, BFS, Dijkstra, topological sort và union-find lúc phỏng vấn."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -13,23 +13,7 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 > Cụm bài **Luyện phỏng vấn thuật toán**: [1. Cây và heap](/posts/cay-va-heap-cho-phong-van) · **2. Đồ thị và quy hoạch động**
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Tín hiệu trong đề"} -->|"lưới, vùng liền nhau"| G["BFS/DFS trên lưới"]
-  Q -->|"ngắn nhất, không trọng số"| B["BFS theo tầng"]
-  Q -->|"ngắn nhất, trọng số không âm"| D["Dijkstra + PriorityQueue"]
-  Q -->|"thứ tự có phụ thuộc"| T["Topological sort"]
-  Q -->|"cùng nhóm, cạnh thêm dần"| U["Union-find"]
-  Q -->|"số cách, min, max, bài con lặp"| P["Quy hoạch động"]
-```
-
-- Đồ thị dùng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS: O(V + E).
-- Ngắn nhất không trọng số: **BFS**; trọng số không âm: **Dijkstra** + `PriorityQueue`, O(E log V).
-- Thứ tự phụ thuộc: **topological sort**; không xếp hết đỉnh là có chu trình. Cạnh thêm dần, hỏi "cùng nhóm không": **union-find**.
-- **DP**: bài con lặp lại; định nghĩa `dp[...]` bằng lời trước khi viết công thức.
-- Bẫy: đánh dấu visited khi **cho vào** queue; knapsack 0/1 duyệt sức chứa giảm dần.
-
-**Đọc tiếp nếu:** bạn sắp phỏng vấn thuật toán, hoặc duyệt code AI viết có BFS, Dijkstra hay bảng DP.
+Với quy hoạch động, nói được `dp[...]` nghĩa là gì bằng một câu thì công thức gần như tự ra. Với đồ thị, đọc đề xem các cạnh có giá khác nhau không rồi mới chọn BFS hay Dijkstra. Hai lỗi hay gặp nhất là tin vào cách tham lam mà chưa thử tìm phản ví dụ, và đánh dấu một ô đã thăm quá muộn.
 :::
 
 ::::sheet
@@ -92,30 +76,15 @@ for (int i = 0; i < weight.length; i++)
 - Dùng Dijkstra khi có cạnh âm: kết quả sai.
 ::::
 
-## 1. Vấn đề
+Đề bài: có các mệnh giá 1, 3 và 4, đổi 6 đồng sao cho ít đồng xu nhất. Cách ai cũng nghĩ ra đầu tiên là cứ lấy đồng to nhất còn lấy được: 4, rồi 1, rồi 1, thành ba đồng. Đáp án là hai đồng 3.
 
-Bài "đổi tiền ít đồng nhất" với mệnh giá `{1, 3, 4}` và số tiền 6: lời giải tham lam AI viết ra 3 đồng (`4 + 1 + 1`), đáp án đúng 2 đồng (`3 + 3`), qua hết test mẫu vì mệnh giá mẫu là `{1, 5, 10}`. Cùng buổi, BFS trên lưới 1000×1000 chạy 40 giây vì một ô bị cho vào queue nhiều lần.
+Cách đó gọi là tham lam (greedy). Nó hay qua được test mẫu, vì đề thường cho mẫu là `{1, 5, 10}`, bộ mà tham lam luôn đúng. Trước khi viết theo kiểu này, hãy bỏ ra hai phút tìm một bộ số làm nó sai.
 
-## 2. Ý chính
+## Nói dp nghĩa là gì trước khi viết
 
-Nhận dạng tín hiệu trong đề trước, rồi mới chọn kỹ thuật. Với **DP**, quy trình là: định nghĩa `dp[...]` bằng một câu → công thức chuyển → base case → thứ tự điền. **Memo top-down** dễ viết; **bảng bottom-up** không tràn stack và hay rút gọn được bộ nhớ.
+Bỏ tham lam thì phải thử mọi cách. Muốn đổi 6 đồng, đồng cuối cùng là 1, 3 hoặc 4, nên còn lại 5, 3 hoặc 2. Mỗi số đó là một bài y hệt nhưng nhỏ hơn, và các bài nhỏ lặp lại rất nhiều. Giải mỗi bài nhỏ một lần rồi ghi kết quả vào bảng, đó là quy hoạch động (dynamic programming, hay viết tắt là DP).
 
-| Bài | Trạng thái | Công thức |
-| --- | --- | --- |
-| Đổi tiền | `dp[a]`: ít đồng nhất để ra a | `min(dp[a - c] + 1)` |
-| LIS | `dp[i]`: dãy tăng dài nhất kết thúc ở i | `max(dp[j] + 1)` với `nums[j] < nums[i]` |
-| LCS | `dp[i][j]`: LCS của `a[0..i)`, `b[0..j)` | khớp: chéo + 1; không: `max` hai ô |
-| Knapsack 0/1 | `dp[c]`: giá trị lớn nhất với sức chứa c | `max(dp[c], dp[c - w] + v)`, c giảm dần |
-| Edit distance | `dp[i][j]`: số phép sửa `a[0..i)` thành `b[0..j)` | khớp: chéo; không: `1 + min` ba ô |
-
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| BFS | ngắn nhất theo số cạnh | cạnh có trọng số khác nhau |
-| Dijkstra | trọng số không âm | có cạnh âm (dùng Bellman-Ford) |
-| DFS đệ quy | vùng nhỏ, phát hiện chu trình | lưới lớn: độ sâu bằng số ô, tràn stack |
-| Tham lam | có chứng minh (lịch không chồng, mệnh giá chuẩn) | chưa chứng minh và chưa thử tìm phản ví dụ |
-
-## 3. Trong Java
+Lúc phỏng vấn, trước khi viết code hãy nói một câu: `dp[a]` là số đồng ít nhất để đổi ra `a`. Có câu đó thì công thức tự ra. Thử từng đồng `c` làm đồng cuối, lấy `dp[a - c] + 1` nhỏ nhất.
 
 ```java
 static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
@@ -127,8 +96,35 @@ static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
             if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
     return dp[amount] > amount ? -1 : dp[amount];
 }
+```
 
-// Dijkstra: PriorityQueue không "giảm khoá", nên đẩy bản ghi mới và bỏ bản cũ khi lấy ra
+Để ý giá trị "vô cực". Dùng `Integer.MAX_VALUE` thì cộng 1 là tràn thành số âm, và số âm luôn thắng trong `Math.min`. Ở đây `amount + 1` đã đủ lớn, vì không cách đổi nào cần nhiều đồng hơn `amount`.
+
+Mấy bài DP khác cũng đi đúng đường này, chỉ khác câu định nghĩa:
+
+| Bài | `dp` nghĩa là | Công thức |
+| --- | --- | --- |
+| Dãy tăng dài nhất (LIS) | `dp[i]`: dãy tăng dài nhất kết thúc ở `i` | `max(dp[j] + 1)` với `nums[j] < nums[i]` |
+| Dãy con chung (LCS) | `dp[i][j]`: LCS của `a[0..i)` và `b[0..j)` | khớp thì ô chéo + 1, không thì `max` hai ô kề |
+| Edit distance | `dp[i][j]`: số phép sửa `a[0..i)` thành `b[0..j)` | khớp thì ô chéo, không thì `1 + min` ba ô |
+| Knapsack 0/1 | `dp[c]`: giá trị lớn nhất với sức chứa `c` | `max(dp[c], dp[c - w] + v)`, `c` giảm dần |
+
+Chưa nghĩ ra thứ tự điền bảng thì viết đệ quy có nhớ kết quả (memo) trước, dễ đúng hơn.
+
+## Đường ngắn nhất khi bước nào cũng như nhau
+
+Sang bài thứ hai: tìm đường ngắn nhất từ góc này tới góc kia của một lưới có tường. Lưới là một đồ thị, mỗi ô nối với bốn ô bên cạnh, khỏi cần dựng danh sách kề. Bước nào cũng tốn như nhau nên dùng BFS: thăm hết các ô cách 1 bước, rồi 2 bước, cứ thế loang ra. Lần đầu chạm đích là đường ngắn nhất.
+
+Lỗi hay gặp là đánh dấu "đã thăm" lúc lấy ô ra khỏi hàng đợi. Từ lúc ô đó được cho vào tới lúc nó được lấy ra, một ô bên cạnh khác kịp cho nó vào thêm lần nữa. Đánh dấu ngay lúc cho vào thì mỗi ô chỉ vào một lần.
+
+DFS cũng đi hết được lưới, hợp với kiểu bài đếm vùng liền nhau, nhưng không cho đường ngắn nhất. Viết đệ quy trên lưới lớn còn dễ `StackOverflowError`, vì độ sâu có thể bằng số ô.
+
+## Khi mỗi cạnh một giá
+
+Đường bộ có đoạn 2 km, có đoạn 50 km thì đếm số bước không còn ý nghĩa. Dijkstra thay hàng đợi thường bằng `PriorityQueue`, luôn lấy ra đỉnh đang gần điểm xuất phát nhất:
+
+```java
+// PriorityQueue không "giảm khoá", nên đẩy bản ghi mới và bỏ bản cũ khi lấy ra
 PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(x -> x[1]));
 pq.offer(new int[]{src, 0});
 while (!pq.isEmpty()) {
@@ -139,32 +135,29 @@ while (!pq.isEmpty()) {
 }
 ```
 
-Độ phức tạp: đổi tiền O(amount · k); Dijkstra O(E log V). Ngôn ngữ khác: Python có `heapq`, `collections.deque`; Go có `container/heap`.
+Dòng `continue` hay bị hỏi. Tìm được đường ngắn hơn tới một đỉnh thì code đẩy thêm một bản ghi mới, bản cũ vẫn nằm trong heap, nên lúc lấy ra phải bỏ qua nó. Độ phức tạp là O(E log V). Dijkstra cần mọi giá không âm. Có cạnh âm thì chuyển sang Bellman-Ford.
 
-::::deep[Topological sort, union-find và knapsack]
-- **Kahn**: đếm in-degree mỗi đỉnh, cho đỉnh in-degree 0 vào queue, lấy ra và giảm in-degree đỉnh nó trỏ tới. Số đỉnh lấy ra nhỏ hơn n là có chu trình.
-- **Union-find**: mỗi nhóm là một cây có gốc đại diện; `find` có nén đường đi, `union` gộp theo hạng, mỗi thao tác gần O(1). Cạnh đầu tiên có hai đầu đã cùng nhóm là cạnh khép chu trình.
-- **Knapsack 0/1** với mảng một chiều: duyệt sức chứa **giảm dần** (`for c = W down to w`), để mỗi món chỉ dùng một lần. Duyệt tăng dần thành knapsack không giới hạn.
-- **LIS** O(n log n): giữ mảng `tails`, binary search vị trí thay thế.
-::::
+## Nghe đề ra dạng bài
 
-## 4. Làm việc với AI
+Còn hai dạng nữa hay gặp. Đề có kiểu "môn A phải học trước môn B" là topological sort: lấy ra những môn không còn phải chờ môn nào, gạch chúng đi, lặp lại. Tới lúc không lấy được nữa mà vẫn còn môn thì các môn đó đang chờ nhau thành vòng. Đề cho cạnh thêm dần rồi hỏi "hai người này đã cùng nhóm chưa" là union-find, mỗi lần hỏi gần như O(1).
 
-**Giao cho AI:** sinh test ngẫu nhiên so lời giải với brute force, đổi DFS đệ quy sang BFS, vẽ bảng DP cho input nhỏ.
+```mermaid
+flowchart TD
+  Q{"Tín hiệu trong đề"} -->|"lưới, vùng liền nhau"| G["BFS/DFS trên lưới"]
+  Q -->|"ngắn nhất, không trọng số"| B["BFS theo tầng"]
+  Q -->|"ngắn nhất, trọng số không âm"| D["Dijkstra + PriorityQueue"]
+  Q -->|"thứ tự có phụ thuộc"| T["Topological sort"]
+  Q -->|"cùng nhóm, cạnh thêm dần"| U["Union-find"]
+  Q -->|"số cách, min, max, bài con lặp"| P["Quy hoạch động"]
+```
 
-**Tự kiểm trong code AI viết:**
+Khi phỏng vấn, nói thành lời theo thứ tự này: thấy dấu hiệu gì trong đề, nên chọn cách nào, tốn bao nhiêu. Cây và heap, phần nền của Dijkstra, nằm ở [bài trước](https://steelreed.com/posts/cay-va-heap-cho-phong-van/).
 
-- [ ] Lời giải tham lam có chứng minh hoặc đã thử phản ví dụ.
-- [ ] BFS đánh dấu visited khi cho vào queue, không phải khi lấy ra.
-- [ ] Dijkstra bỏ qua bản ghi cũ; không dùng khi có cạnh âm.
-- [ ] `dp[...]` có một câu định nghĩa; giá trị "vô cực" không tràn khi cộng.
-- [ ] Lưới lớn không dùng DFS đệ quy.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt BFS trên lưới
 
-AI viết BFS tìm đường ngắn nhất, ghi "O(R·C)". Trên lưới 1000×1000 nhiều ô trống, nó chạy rất chậm và tốn bộ nhớ. Tìm lỗi, sửa.
+AI viết BFS tìm đường ngắn nhất và ghi "O(R·C), mỗi ô vào hàng đợi một lần". Đếm thử trên lưới trống 1000×1000 thì có 1.998.001 lượt vào hàng đợi cho 1.000.000 ô. Tìm chỗ sai và sửa.
 
 ```java
 while (!queue.isEmpty()) {
@@ -179,9 +172,7 @@ while (!queue.isEmpty()) {
 ```
 
 ::::deep[Lời giải Bài 1]
-Đánh dấu visited khi **lấy ra** nên một ô được cho vào queue bởi mọi hàng xóm trước khi nó được lấy ra: tới 4 bản (8 với 8 hướng). Queue phình nhiều lần, bộ nhớ và thời gian tăng theo.
-
-Sửa: đánh dấu ngay khi cho vào queue.
+Ô chỉ được đánh dấu khi lấy ra, nên trong lúc nó còn nằm trong hàng đợi, ô bên cạnh cho nó vào thêm lần nữa. Trên lưới trống, gần như ô nào cũng vào hai lần. Kết quả vẫn đúng, chỉ tốn gấp đôi lượt và gấp đôi chỗ trong hàng đợi.
 
 ```java
 if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) {
@@ -190,28 +181,20 @@ if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) {
 }
 ```
 
-Ô xuất phát cũng đánh dấu trước khi cho vào queue. Kết quả vẫn đúng ở cả hai bản; chỉ chi phí khác.
+Nhớ đánh dấu cả ô xuất phát trước khi cho nó vào. Sửa xong còn đúng 1.000.000 lượt.
+
+Bản của AI chưa tệ hẳn là nhờ dòng `continue`. Xoá dòng đó đi thì ô trùng lại sinh ra ô trùng: lưới 14×14, có 196 ô, đã tốn hơn 40 triệu lượt.
 ::::
 
-### Bài 2: Knapsack 0/1 sai vì chiều duyệt
+### Bài 2: Một món đồ lấy ba lần
 
-AI viết `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` cho bài "mỗi món chỉ lấy một lần", W = 10, món duy nhất nặng 3, giá 5. Kết quả là 15. Giải thích và sửa.
+Đề là "mỗi món chỉ lấy một lần", sức chứa W = 10, có đúng một món nặng 3, giá 5. AI viết `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` và ra 15. Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-Duyệt `c` **tăng dần** thì `dp[c - w]` đã được cập nhật bởi chính món này ở vòng trước: `dp[3] = 5`, `dp[6] = dp[3] + 5 = 10`, `dp[9] = 15`. Món bị lấy ba lần: đó là knapsack không giới hạn.
+Vòng `c` chạy tăng dần nên lúc tính `dp[6]`, ô `dp[3]` đã có món này rồi: `dp[3] = 5`, `dp[6] = 10`, `dp[9] = 15`. Món đồ được lấy ba lần. Viết như vậy là đúng cho một bài khác, bài cho lấy mỗi món bao nhiêu lần cũng được.
 
-Sửa: `for (c = W; c >= w; c--)`. Khi đó `dp[c - w]` còn là giá trị **trước** khi xét món này, nên mỗi món tối đa một lần; kết quả là 5.
+Đảo chiều thành `for (c = W; c >= w; c--)`. Khi đó `dp[c - w]` vẫn là giá trị trước khi xét món này, và kết quả là 5.
 ::::
-
-## Tóm tắt
-
-- Nhận dạng tín hiệu: lưới, ngắn nhất, trọng số, phụ thuộc, nhóm, số cách hay min/max.
-- BFS cho số cạnh, Dijkstra cho trọng số không âm, bỏ bản ghi cũ trong heap.
-- BFS đánh dấu visited khi cho vào queue.
-- DP: định nghĩa `dp[...]` bằng lời trước; tham lam cần chứng minh.
-- Knapsack 0/1 trên mảng một chiều: sức chứa giảm dần.
-
-Đọc thêm: [Cây và heap](/posts/cay-va-heap-cho-phong-van).
 
 ## Từ vựng tiếng Anh
 
@@ -225,7 +208,3 @@ Sửa: `for (c = W; c >= w; c--)`. Khi đó `dp[c - w]` còn là giá trị **tr
 | path compression | /pæθ kəmˈpreʃ.ən/ | nén đường đi | "Path compression flattens the tree during find." |
 | stale entry | /steɪl ˈen.tri/ | bản ghi cũ | "I skip stale entries instead of decreasing keys." |
 | overlapping subproblems | /ˌoʊ.vɚˈlæp.ɪŋ ˈsʌbˌprɑː.bləmz/ | bài con lặp lại | "Overlapping subproblems are the signal for dynamic programming." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

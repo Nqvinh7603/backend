@@ -2,7 +2,7 @@
 title: "Code review: resolving disagreements (AI reviewers included) and a worked review"
 description: "When the reviewer, the author and a review bot disagree: classify the disagreement, move from opinion to measurement (Little's law), escalate, disagree and commit with an ADR, through a case study of a 5-minute fraud-check wait. Which decisions stay human when AI does the first pass, plus a worked review of a Spring Boot booking flow."
 date: 2026-11-18
-area: devops-tooling
+area: work
 level: senior
 access: pro
 kind: concept

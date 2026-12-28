@@ -1,6 +1,6 @@
 ---
 title: "Chiến lược deploy: rolling, blue-green, canary, feature flag và zero-downtime trên Kubernetes"
-description: "So sánh recreate, rolling, blue-green, canary, shadow và feature flag theo rollback, chi phí và tương thích database; migration expand/contract để hai phiên bản chạy song song; Kubernetes tối thiểu cho backend dev (probe, maxSurge/maxUnavailable, resources, PodDisruptionBudget), graceful shutdown và health group của Spring Boot, và cần nhìn gì khi chạy canary."
+description: "Mỗi lần deploy 6 pod là client thấy 40 tới 60 lỗi 502, và một lần đổi tên cột làm ba pod cũ gãy theo. Cách cấu hình Kubernetes với Spring Boot để không rơi request, đổi schema qua nhiều release, và lúc nào cần tới canary, blue-green hay feature flag."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,20 +11,7 @@ tags: [deployment, kubernetes, canary, blue-green, expand-contract, readiness-pr
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  A["Canary 5% traffic"] --> C{"So với bản cũ:<br/>5xx, p99, burn rate"}
-  C -->|"tốt sau N phút"| D["25%, 50%, 100%"]
-  C -->|"xấu"| R["Trọng số về 0"]
-```
-
-- Rolling thay dần từng pod, blue-green đổi cả cụm, canary cho phần nhỏ traffic đi trước.
-- Trừ recreate, luôn có lúc **bản cũ và mới chạy cùng nhau**: schema, API phải tương thích hai chiều.
-- Expand/contract: thêm cái mới, chạy song song, cuối cùng mới xoá cái cũ.
-- Readiness quyết định nhận traffic, liveness quyết định restart; liveness không được kiểm tra database.
-- Feature flag tách deploy khỏi release; canary cần tiêu chí dừng bằng số.
-
-**Đọc tiếp nếu:** mỗi lần deploy bạn mất vài request, hoặc sắp đổi schema của một bảng đang có traffic.
+Rolling update là lựa chọn mặc định. Muốn nó không rơi request thì pod mới phải sẵn sàng mới nhận khách, pod cũ phải đợi khách ngừng tới rồi mới tắt. Trong lúc đó hai phiên bản dùng chung một database, nên đổi schema phải trải ra nhiều release. Thay đổi nào rủi ro thì cho một phần nhỏ traffic đi trước, hoặc giấu sau feature flag.
 :::
 
 ::::sheet
@@ -90,35 +77,15 @@ flowchart TD
 - Để feature flag sống mãi, không bao giờ xoá.
 ::::
 
-## 1. Vấn đề
+Team deploy rolling một service 6 pod. Lần nào cũng vậy, client thấy 40 tới 60 lỗi 502 rồi mọi thứ trở lại bình thường. Chưa kịp sửa chuyện đó thì tới một bản đổi tên cột `phone` thành `phone_number`. Migration vừa chạy xong, ba pod cũ chưa kịp thay lỗi ngay lập tức, vì cột chúng đang đọc không còn nữa.
 
-Deploy rolling 6 pod sinh 40–60 lỗi 502: pod mới nhận traffic khi chưa khởi động xong, pod cũ bị giết giữa request. Lần khác, migration đổi tên cột `phone` thành `phone_number`, và 3 pod cũ còn lại lỗi ngay.
+Hai chuyện trông chẳng liên quan, nhưng cùng xảy ra trong một khoảng: lúc pod cũ và pod mới cùng sống. Rolling update thay pod từng ít một, nên khoảng đó lần deploy nào cũng có.
 
-## 2. Ý chính
+## Bốn mươi lỗi 502 đến từ hai phía
 
-Các chiến lược khác nhau ở tốc độ rollback, số máy tốn thêm, và thời gian hai bản chạy cùng lúc. Hai bản luôn dùng **chung database**, nên "rollback" chỉ đưa code về, không đưa schema về.
+Một phần đến từ pod mới, nhận request khi Spring còn đang khởi động. Readiness probe lo chỗ này: pod chưa báo sẵn sàng thì Service chưa gửi gì tới.
 
-| Chiến lược | Rollback | Chi phí thêm | Dùng khi | Không dùng khi |
-| --- | --- | --- | --- | --- |
-| Recreate | deploy lại bản cũ | 0 | hai bản không thể chạy song song | không chấp nhận downtime |
-| **Rolling** | `kubectl rollout undo` | vài pod | mặc định | thay đổi rủi ro cao |
-| **Blue-green** | đổi router: vài giây | gấp đôi lúc chuyển | cần rollback tức thì | tài nguyên hạn chế |
-| **Canary** | trọng số về 0 | ít | thay đổi rủi ro, traffic đủ lớn | 20 request/giây: 1% không đủ để kết luận |
-| **Feature flag** | tắt flag: tức thì | gần 0 | tách deploy khỏi release | flag sống mãi không ai dọn |
-
-### 2.1 Đổi schema khi hai bản chạy cùng lúc thế nào?
-
-**Expand/contract** qua nhiều release: (1) thêm cột mới, code ghi cả hai; (2) backfill dữ liệu cũ; (3) code đọc cột mới; (4) ngừng ghi cột cũ; (5) sau một chu kỳ quan sát mới drop. Migration phải chạy được với **bản code ngay trước nó**. API và message cũng vậy: thêm field thì được, xoá hay đổi nghĩa cần đủ một chu kỳ.
-
-### 2.2 Probe nào kiểm tra gì?
-
-| Probe | Khi fail | Nên kiểm tra |
-| --- | --- | --- |
-| Startup | quá ngưỡng thì restart | như liveness, cho lâu hơn |
-| Readiness | gỡ khỏi Service, **không restart** | nội bộ, cộng dependency mà thiếu nó pod vô dụng |
-| Liveness | **restart container** | chỉ trạng thái nội bộ (deadlock, kẹt) |
-
-## 3. Trong Spring Boot và Kubernetes
+Phần còn lại đến từ pod cũ. Khi tắt một pod, Kubernetes vừa gửi SIGTERM vừa gỡ pod khỏi danh sách nhận traffic, hai việc chạy song song. App ngừng nhận kết nối ngay, còn Ingress vài giây sau mới biết. Request rơi vào vài giây đó thành 502.
 
 ```properties
 # application.properties
@@ -145,68 +112,70 @@ spec:
             preStop: { exec: { command: ["sleep", "10"] } }   # chờ endpoints cập nhật
 ```
 
-SIGTERM và việc gỡ pod khỏi endpoints xảy ra **song song**; thiếu `preStop` thì pod ngừng nhận kết nối trong khi Ingress vẫn gửi tới. Ngôn ngữ khác: Go cần tự bắt SIGTERM và gọi `server.Shutdown(ctx)`; Node.js gọi `server.close()`.
+`preStop` cho pod ngủ 10 giây rồi app mới nhận SIGTERM, đủ để Ingress ngừng gửi tới. Sau đó app có tối đa 30 giây làm nốt việc đang dở. `terminationGracePeriodSeconds` tính cho cả hai đoạn nên phải lớn hơn 40, quá hạn là bị giết ngang. `server.shutdown=graceful` đã là mặc định từ Spring Boot 3.4, ghi ra cho ai còn ở bản cũ. Còn `maxUnavailable: 0` giữ đủ số pod trong suốt lúc thay, đổi lại rollout chậm hơn và cluster phải còn chỗ cho một pod dư.
 
-::::deep[Canary: nhìn gì và khi nào dừng]
-So canary với bản cũ **cùng lúc**, theo tín hiệu người dùng thấy được:
+## Đừng để liveness hỏi thăm database
 
-| Tín hiệu | Ví dụ ngưỡng dừng |
-| --- | --- |
-| Tỉ lệ 5xx | canary > bản cũ + 0,5 điểm % |
-| p99 latency | canary > 1,2 × bản cũ |
-| SLO burn rate | > 10 trong 10 phút |
+Readiness trượt thì pod tạm thời không nhận traffic. Liveness trượt thì container bị khởi động lại. Nhiều nơi trỏ cả hai vào cùng một endpoint có kiểm tra database. Tới hôm database chậm, liveness trượt ở mọi pod, cả cụm khởi động lại cùng lúc rồi cùng nhau mở kết nối mới vào cái database đang ngộp. Liveness chỉ nên nhìn trạng thái bên trong app.
 
-Burn rate = tỉ lệ lỗi / (1 − SLO): SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% là burn rate 5. Tính trước số request cần: service 20 request/giây, canary 1% mười phút chỉ được 120 request, một lỗi đã là 0,8%.
+Dòng `readinessState,db` ở trên cũng có hai mặt. Một pod mất kết nối riêng nó sẽ được gỡ ra, đó là điều mình muốn. Nhưng database chết hẳn thì mọi pod cùng bị gỡ. App vẫn làm được gì đó khi không có database thì bỏ `db` đi.
 
-Session trong bộ nhớ pod mất khi deploy; đưa ra Redis hoặc JDBC, đừng dựa vào sticky session.
-::::
+## Đổi tên một cột mất năm bước
 
-## 4. Làm việc với AI
+Quay lại cột `phone`. Migration phải chạy được với bản code ngay trước nó, nên việc đổi tên được kéo ra nhiều release. Cách này gọi là expand/contract:
 
-**Giao cho AI:** viết manifest Deployment, Service, PDB; tách một migration đổi tên cột thành các bước expand/contract; viết query Prometheus cho tiêu chí canary.
+1. Thêm cột `phone_number`, code ghi vào cả hai cột.
+2. Chép dữ liệu cũ sang theo từng lô.
+3. Đọc từ cột mới, vẫn ghi cả hai.
+4. Ngừng ghi cột cũ.
+5. Theo dõi thêm một thời gian rồi mới xoá `phone`.
 
-**Tự kiểm trong cấu hình AI viết:**
+Nếu chỉ vì cái tên mới đẹp hơn thì mình sẽ không đổi. Nhưng đã phải đổi thì đi thế này, bước nào hỏng cũng lùi lại được một bước. `kubectl rollout undo` chỉ đưa code về, còn cột đã `DROP` thì dữ liệu mất theo. API và message giữa các service cũng vậy: thêm field lúc nào cũng được, xoá field thì phải đợi mọi bên ngừng dùng.
 
-- [ ] Liveness không kiểm tra database hay service khác.
-- [ ] Có `preStop` sleep và `terminationGracePeriodSeconds` lớn hơn sleep cộng thời gian shutdown.
-- [ ] Không migration nào xoá hay đổi tên cột trong cùng release với code ngừng dùng nó.
-- [ ] Service từ 2 pod có PodDisruptionBudget.
+## Khi rolling chưa đủ yên tâm
 
-## 5. Bài tập
+Phần lớn bản deploy cứ rolling là được. Còn thay đổi như cách tính tiền thì nên để ít người gặp trước. Canary đưa chừng 5% traffic sang bản mới, so với bản cũ trong cùng khoảng thời gian:
+
+```mermaid
+flowchart LR
+  A["Canary 5% traffic"] --> C{"So với bản cũ:<br/>5xx, p99, burn rate"}
+  C -->|"tốt sau N phút"| D["25%, 50%, 100%"]
+  C -->|"xấu"| R["Trọng số về 0"]
+```
+
+Số để dừng phải viết ra từ trước, ví dụ tỉ lệ 5xx cao hơn bản cũ 0,5 điểm phần trăm, hoặc p99 quá 1,2 lần. Burn rate là tỉ lệ lỗi chia cho phần lỗi mà SLO cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% thì burn rate là 5. Cũng nên tính xem có đủ request để kết luận không. Service 20 request mỗi giây, canary 1% trong mười phút chỉ được 120 request, một lỗi đã là 0,8%.
+
+Cần quay về trong vài giây thì blue-green hợp hơn: dựng cả cụm mới bên cạnh, đổi router sang, hỏng thì đổi lại. Bạn trả gấp đôi máy trong lúc chuyển, và database vẫn chỉ có một. Feature flag thì đưa code lên trước mà giấu tính năng đi, bật dần cho từng nhóm người dùng. Nhớ hẹn ngày xoá flag, để lâu chẳng ai dám đụng vào nữa.
+
+## Bài tập
 
 ### Bài 1: Đếm pod trong rolling update
 
-Deployment `replicas: 10` dùng mặc định `maxSurge: 25%`, `maxUnavailable: 25%`. Lúc rollout, tối đa bao nhiêu pod, tối thiểu bao nhiêu pod available? Service đang chạy 80% CPU; AI giữ nguyên mặc định. Có nên đổi không?
+Deployment `replicas: 10` để mặc định `maxSurge: 25%`, `maxUnavailable: 25%`. Lúc rollout có tối đa bao nhiêu pod, tối thiểu bao nhiêu pod còn phục vụ? Service đang chạy 80% CPU thì có nên giữ mặc định không?
 
 ::::deep[Lời giải Bài 1]
-- 25% của 10 là 2,5: `maxSurge` làm tròn **lên** thành 3, `maxUnavailable` làm tròn **xuống** thành 2. Tối đa 13 pod, tối thiểu 8 available.
-- Ở 80% CPU, 8 pod gánh tải của 10 là mỗi pod lên 100%. Đổi sang `maxSurge: 1, maxUnavailable: 0`: luôn đủ 10 available.
-- Cái giá: mỗi lần thay một pod và chờ ready, rollout lâu khoảng 10 chu kỳ khởi động; cluster hết chỗ cho pod thứ 11 thì rollout đứng yên.
+25% của 10 là 2,5. `maxSurge` làm tròn lên thành 3, `maxUnavailable` làm tròn xuống thành 2. Vậy tối đa 13 pod và tối thiểu 8 pod phục vụ.
+
+Ở 80% CPU, 8 pod gánh phần của 10 là mỗi pod lên 100%. Đổi sang `maxSurge: 1, maxUnavailable: 0` để lúc nào cũng đủ 10.
+
+Đổi lại, mỗi lần chỉ thay một pod và phải đợi nó sẵn sàng, nên rollout dài khoảng 10 lần khởi động. Cluster không còn chỗ cho pod thứ 11 thì rollout đứng yên.
 ::::
 
 ### Bài 2: Tách cột `full_name`
 
-Bảng `customer` có `full_name`; yêu cầu mới cần `first_name` và `last_name`, service chạy rolling 6 pod. AI đề xuất một migration: thêm hai cột, backfill, drop `full_name`, cùng bản code mới. Duyệt và viết kế hoạch release, mỗi bước rollback được về đâu.
+Bảng `customer` có `full_name`, yêu cầu mới cần `first_name` và `last_name`, service chạy rolling 6 pod. AI đề xuất một migration duy nhất đi cùng bản code mới: thêm hai cột, chép dữ liệu, xoá `full_name`. Viết lại kế hoạch, ghi rõ ở mỗi release thì lùi được về đâu.
 
 ::::deep[Lời giải Bài 2]
-Một migration như AI đề xuất làm pod cũ lỗi ngay (cột `full_name` mất), và không rollback được. Chia thành:
+Làm như đề xuất thì pod cũ lỗi ngay vì `full_name` mất, và không có đường lùi. Chia ra:
 
-1. **R1 expand:** thêm hai cột nullable; code ghi cả ba, vẫn đọc `full_name`. Rollback về R0 an toàn.
-2. **R2 backfill:** job tách tên cho dòng cũ (`WHERE first_name IS NULL`), log tên tách không chắc. Rollback an toàn.
-3. **R3 đổi nguồn đọc:** đọc hai cột mới, vẫn ghi cả ba, sau feature flag. Rollback về R2 an toàn.
-4. **R4 ngừng ghi `full_name`:** từ đây chỉ rollback về R3.
-5. **R5 contract:** sau một tuần quan sát, drop `full_name`; chuyển báo cáo, ETL, CDC còn đọc cột này trước.
+1. R1: thêm hai cột nullable, code ghi cả ba cột, vẫn đọc `full_name`. Lùi về R0 được.
+2. R2: job tách tên cho các dòng cũ (`WHERE first_name IS NULL`), ghi log những tên tách không chắc. Lùi được.
+3. R3: đọc từ hai cột mới, đặt sau feature flag, vẫn ghi cả ba. Lùi về R2 được.
+4. R4: ngừng ghi `full_name`. Từ đây chỉ lùi được về R3.
+5. R5: sau một tuần theo dõi thì xoá `full_name`. Trước đó phải chuyển hết báo cáo, ETL, CDC còn đọc cột này.
 ::::
 
-## Tóm tắt
-
-- Rolling mặc định, canary cho thay đổi rủi ro, blue-green khi cần rollback tức thì.
-- Hai bản luôn chạy cùng nhau và dùng chung database: expand/contract qua nhiều release.
-- Rollback code được, rollback `DROP COLUMN` thì không.
-- Readiness gỡ traffic, liveness restart; liveness không kiểm tra database.
-- Tắt pod: gỡ endpoints, `preStop`, SIGTERM, chờ request đang chạy.
-
-Đọc thêm: [Kubernetes cho backend dev](/posts/kubernetes-cho-backend-dev).
+Chưa quen với pod, Service và probe thì đọc [Kubernetes cho backend dev](https://steelreed.com/posts/kubernetes-cho-backend-dev/) trước.
 
 ## Từ vựng tiếng Anh
 
@@ -222,7 +191,3 @@ Một migration như AI đề xuất làm pod cũ lỗi ngay (cột `full_name` 
 | graceful shutdown | /ˈɡreɪs.fəl ˈʃʌt.daʊn/ | tắt êm | "Graceful shutdown lets in-flight requests finish." |
 | disruption budget | /dɪsˈrʌp.ʃən ˈbʌdʒ.ɪt/ | giới hạn số pod bị gỡ | "The disruption budget keeps at least three pods during a node drain." |
 | burn rate | /bɝːn reɪt/ | tốc độ đốt error budget | "We roll back automatically if the burn rate exceeds ten." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

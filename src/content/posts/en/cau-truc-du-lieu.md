@@ -1,6 +1,6 @@
 ---
 title: "Linear data structures: arrays, linked lists, stacks and queues"
-description: "Why the same loop runs in 3 ms or 5 seconds: what each array, linked list, stack and queue operation costs on real code paths, how to choose, and how to review AI-written code that picks the wrong structure."
+description: "Someone swaps ArrayList for LinkedList to get faster inserts, and a loop over 100,000 orders goes from a few milliseconds to more than 4 seconds. Look at how data sits in memory to understand arrays, linked lists, stacks and queues, and pick the one you need."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -14,20 +14,7 @@ coverIcon: "lucide:binary"
 > **Data structures** series: **1. Arrays, linked lists, stacks, queues** · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"Most frequent operation"} -->|"get by index, iterate"| A["ArrayList"]
-  Q -->|"add, take at one or both ends"| D["ArrayDeque"]
-  Q -->|"insert, delete at a held node"| L["linked list (rare)"]
-```
-
-- An operation's cost depends on how data sits in memory: adjacent cells or scattered nodes linked by pointers.
-- Arrays read element `i` in O(1); inserting or deleting at the front or middle is O(n) because of shifting.
-- Linked lists insert and delete in O(1) **once you have the node**, but reaching it is O(n) and cache-unfriendly.
-- Stacks (LIFO) and queues (FIFO) touch only one or two ends, so every operation is O(1).
-- In Java: default to `ArrayList`, use `ArrayDeque` for stacks and queues; `get(i)` on a `LinkedList` in a loop is O(n²).
-
-**Read on if:** your code has a hand-made queue, uses `LinkedList`, or you're about to review AI code that picked a structure "for O(1) inserts".
+An array keeps its elements side by side, so you can go straight to any position, while a linked list joins separate pieces that you have to follow one by one. In Java, use `ArrayList` for lists and `ArrayDeque` for queues and stacks. In a review, look out for `get(i)` on a `LinkedList` and `remove(0)` on an `ArrayList`.
 :::
 
 ::::sheet
@@ -93,72 +80,65 @@ A **stack** is LIFO, you only touch the top, like a pile of plates. A **queue** 
 - Thinking a static Java array lives on the stack, as in C.
 ::::
 
-## 1. The problem
+The end-of-day job goes through 100,000 orders with a `for` loop that calls `orders.get(i)` each time around. `orders` is an `ArrayList`, and the loop takes a few milliseconds. Then someone reads that `LinkedList` is faster at inserting, and changes one word where the list is created. The result is still correct, but just walking through the list now takes more than 4 seconds (measured on JDK 25; your machine will give a different number).
 
-A batch job walks 100,000 orders with `for (int i = 0; i < orders.size(); i++) orders.get(i)` in a few milliseconds. Switch `ArrayList` to `LinkedList` "for fast inserts" and it takes **about 5 seconds**. A queue built on `ArrayList.remove(0)` drains 100,000 jobs in ~370 ms; `ArrayDeque.poll()` takes under 2 ms.
+Both classes are lists, and both have `get`, `add` and `remove`. They differ in how they store the data.
 
-## 2. Key idea
+## Cells side by side, and pieces scattered around
 
-An **array** puts elements in **adjacent** cells: cell `i` is at `base + i * size`, reached directly, and the CPU preloads a whole 64-byte cache line. A **linked list** scatters nodes across the heap: reaching element `i` means walking `i` nodes, each step possibly a cache miss (~100 ns, versus ~1 ns for L1).
+An array is a row of memory cells right next to each other, like a row of numbered lockers. To get to locker 500 you work out where it is and go straight there, whether the row has ten lockers or a million. `ArrayList` keeps an array inside, and when it is full it creates a bigger one and copies everything over.
 
-| Operation | Dynamic array | Linked list | Stack, queue |
-| --- | --- | --- | --- |
-| Read element `i` | O(1) | O(n) | n/a |
-| Add, remove at the end | O(1) amortized | O(1) with a `tail` | O(1) |
-| Add, remove at the front | O(n), shift everything | O(1) | O(1) |
-| Insert in the middle | O(n) | O(1) once you have the node, finding it O(n) | n/a |
-| Full scan | sequential, very fast | pointer chasing, many times slower | pop until empty |
+In a linked list, each element lives somewhere of its own, together with the address of the next one. An element plus that address is called a node. To reach element 500 you have to pass through the 499 before it. Java's `LinkedList` is linked in both directions, so it can start from whichever end is closer, but it still has to walk.
 
-### 2.1 Which structure?
+That loop calls `get(0)`, `get(1)`, `get(2)` and so on, and each call starts walking from one end again. That is 100,000 calls with an average of 25,000 steps, 2.5 billion steps in total.
 
-List the operations on the hot path and pick the structure that makes the most frequent one cheap. When Big-O ties, arrays win thanks to the cache.
+People write the cost of `get` on an array as O(1), meaning it doesn't get slower as the list grows, and on a linked list as O(n), meaning twice the length takes twice the time. Put an O(n) operation inside a loop that runs n times and you get O(n²). The [post on Big-O](https://steelreed.com/en/posts/thuat-toan-co-ban/) explains this from the beginning.
 
-| Structure | Use when | Don't use when |
-| --- | --- | --- |
-| `ArrayList` | default: index reads, appends, iteration | constant adds/removes at the front |
-| `ArrayDeque` | stacks, queues, both ends | you need `get(i)`; several threads share it |
-| `ArrayBlockingQueue` | multi-threaded producer/consumer with a bound | a single thread |
-| `LinkedList` | rare: in-place insert/delete through a `ListIterator` | almost everything else |
-| `LinkedHashMap` | LRU cache (doubly linked list + hash) | |
+Write `for (Order o : orders)` and even the `LinkedList` finishes in a few milliseconds, because the loop remembers which node it is at and just takes the next step. Unless you really need the index, write it this way.
 
-## 3. In Java
+## Inserting is fast once you are there
+
+The claim that "a linked list inserts in O(1)" tells only the second half of the story. If you are already at the right node, inserting means changing a few addresses. But you have to get there first, and the walk is O(n).
+
+To insert in the middle, an `ArrayList` has to push everything after that point back by one cell, which is also O(n). On a real machine, the pushing is faster than the walking. Each time the CPU reads memory it fetches a block of 64 neighbouring bytes, so when you move along an array the next cell is usually there already. Nodes are scattered, so each step may have to wait about 100 nanoseconds, while something already fetched takes around 1.
+
+So I use `ArrayList` almost all the time. Reading by position, adding at the end and going through the whole list are all fast. Places that really need a `LinkedList` are rare.
+
+## Taking from the front of the line
+
+One thing `ArrayList` does badly. Say it holds 100,000 waiting jobs and you call `jobs.remove(0)` to take the first one. Each time, everything that is left moves up by one cell. Emptying the list takes about 360 milliseconds.
+
+First in, first out, like people waiting for tickets, is a queue. Java has `ArrayDeque` for that. It uses an array too, but it remembers which cell the front of the line is in, so taking a job only moves that marker. The same 100,000 jobs are gone in less than 1 millisecond. The same class also works as a stack, where the last one in is the first one out, like a pile of plates:
 
 ```java
-List<Order> orders = new ArrayList<>();      // the default
-for (Order o : orders) process(o);           // for-each: O(n) for any List
+Queue<Job> jobs = new ArrayDeque<>();        // queue
+jobs.offer(job);                             // add at the back
+Job next = jobs.poll();                      // take from the front, null if empty
 
-Deque<String> stack = new ArrayDeque<>();    // LIFO
+Deque<String> stack = new ArrayDeque<>();    // stack
 stack.push("a");
 stack.push("b");
 stack.pop();                                 // "b"
-
-Queue<Job> jobs = new ArrayDeque<>();        // FIFO
-jobs.offer(job);                             // add at the tail
-Job next = jobs.poll();                      // take the head, null if empty
-
-// Avoid on hot paths:
-// for (int i = 0; i < linked.size(); i++) linked.get(i);  // O(n²)
-// arrayList.remove(0);                                     // O(n) each time
 ```
 
-Don't use `java.util.Stack` or `Vector` in new code. Other languages: Python's `list.pop(0)` shifts the whole array, use `collections.deque`; Go slices and C#'s `List<T>` are dynamic arrays too.
+The undo button in an editor is a stack: the last thing you did is the first to be undone. Java also has a class named `Stack` from its earliest versions, and new code shouldn't use it.
 
-## 4. Working with AI
+`ArrayDeque` has no `get(i)`, and it isn't safe when several threads (lines of execution) share it. When one side hands out work and another picks it up, use `ArrayBlockingQueue`, which limits how many jobs can wait so it doesn't grow forever.
 
-**Hand to AI:** JMH benchmarks with production-sized data, edge-case tests (empty, one element, insert at head, remove at tail) for hand-written structures, reading profiler output.
+If you are still unsure, look at which operation runs most often:
 
-**Check yourself in AI-written code:**
+```mermaid
+flowchart LR
+  Q{"Most frequent operation"} -->|"get by index, iterate"| A["ArrayList"]
+  Q -->|"add, take at one or both ends"| D["ArrayDeque"]
+  Q -->|"insert, delete at a held node"| L["linked list (rare)"]
+```
 
-- [ ] No `get(i)` in a loop over a `LinkedList` or over a `List` of unknown implementation.
-- [ ] No `ArrayList.remove(0)` or `add(0, x)` used as a queue.
-- [ ] Queues shared between threads are `BlockingQueue`s; bounded queues handle `offer` returning `false`.
-- [ ] Every "faster" claim comes with measurements on realistic data.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review `isBalanced`
 
-The AI says "O(n), handles every case, tested with `([]{})` and `(]`". Find the bug, name a test that proves it, fix it.
+This method checks that brackets open and close properly: an opening bracket goes onto the stack, and a closing one is compared with whatever is on top. The AI says "O(n), handles every case, tested with `([]{})` and `(]`". Find the case it missed, write the test, then fix it.
 
 ```java
 static boolean isBalanced(String s) {
@@ -174,32 +154,24 @@ static boolean isBalanced(String s) {
 ```
 
 ::::deep[Solution 1]
-The last line returns `true` without checking for unclosed brackets left on the stack. `"(()"` and `"((("` both count as valid. Both AI tests empty the stack, so they miss it.
+At the end of the string it returns `true` without looking at whether any opening brackets are left on the stack. `"(()"` and `"((("` both count as valid. Neither of the AI's two tests reaches this case.
 
-Test: `assertFalse(isBalanced("(()"))`. A full set covers three failure kinds: closing before opening `"())"`, wrong type `"(]"`, unclosed `"(()"`, plus the empty string returning `true`.
+Test: `assertFalse(isBalanced("(()"))`. A full set covers three kinds of mistakes: closing something never opened `"())"`, the wrong kind `"(]"`, and opening without closing `"(()"`. Add the empty string, which should give `true`.
 
-Fix: `return stack.isEmpty();`.
+Change the last line to `return stack.isEmpty();`.
 ::::
 
 ### Exercise 2: Read an incident
 
-A report export endpoint had a 60 ms p99 for six months. A large customer imports 150,000 rows; p99 jumps to 9 seconds, one CPU core at 100%, no errors in the log. Profiler: 94% of time in `java.util.LinkedList.node(int)`, called from `ReportService.render`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+The page that exports reports has been fast for six months, with 99% of requests done within 60 milliseconds. Then a large customer imports 150,000 rows, that figure goes to 9 seconds, one CPU core sits at 100%, and the log shows no errors. A profiler, a tool that measures where time goes, puts 94% of it in `java.util.LinkedList.node(int)`, called from `ReportService.render`. What does that tell you, what do you do right away, and what is the lasting fix?
 
 ::::deep[Solution 2]
-- `render` loops `for (int i...) rows.get(i)` over a `LinkedList`. `node(int)` is the part of `get` that walks to the element: O(n) each time, O(n²) for the loop, about 5.6 billion steps for 150,000 rows.
-- 15 minutes: cap rows per export or move large exports to a background job.
-- Root fix: for-each (O(n) on any `List`), and create the list as an `ArrayList`. Add a performance test with 200,000 rows.
+`node(int)` is the code inside `get(i)` that walks from node to node until it reaches position `i`. So `render` is looping with `rows.get(i)` over a `LinkedList`. For 150,000 rows that is about 5.6 billion steps. Nobody saw it for six months because no customer had many rows.
+
+What you can do right away is limit the number of rows per export, or move the big reports to a background job.
+
+The lasting fix is to switch to for-each and create `rows` as an `ArrayList`. Add a test with 200,000 rows so that next time you find out before the customer does.
 ::::
-
-## Summary
-
-- Arrays read element `i` in O(1); linked lists take O(n) to walk there.
-- Linked-list insert/delete is O(1) only when you already hold the node.
-- Thanks to the cache, `ArrayList` usually beats `LinkedList` even at equal Big-O.
-- Java: default `ArrayList`; stacks and queues use `ArrayDeque`; multiple threads use a `BlockingQueue`.
-- When reviewing, look for `get(i)` in loops and `remove(0)` used as a queue.
-
-Further reading: [List, Set, Map](/en/posts/java-collections-list-set-map).
 
 ## Useful phrases for interviews
 

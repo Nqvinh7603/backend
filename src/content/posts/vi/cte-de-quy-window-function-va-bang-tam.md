@@ -1,6 +1,6 @@
 ---
 title: "Subquery, CTE, CTE đệ quy, window function và bảng tạm"
-description: "Khi nào subquery chạy lặp từng dòng, CTE được nhúng hay materialize, duyệt cây bằng WITH RECURSIVE và chặn vòng lặp, window function với frame mặc định gây sai, top-N mỗi nhóm, xoá trùng, khi nào cần bảng tạm; số đo trên PostgreSQL 18 với 1 triệu dòng và cách duyệt câu SQL do AI viết."
+description: "Một báo cáo chạy 0,3 giây với 2.000 đơn và 9,7 giây với 200.000 đơn, viết lại còn 127 ms. Từ đó đi qua subquery, CTE, cây danh mục, window function và bảng tạm, kèm số đo trên PostgreSQL 18."
 date: 2026-11-19
 area: database
 level: mid
@@ -11,22 +11,7 @@ tags: [cte, recursive-cte, window-function, subquery, temporary-table]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  N{"Cần gì?"} -->|"một giá trị, một điều kiện"| SQ["Subquery: IN, EXISTS"]
-  N -->|"chia câu dài thành bước có tên"| CTE["CTE: WITH"]
-  N -->|"cây, đồ thị"| R["WITH RECURSIVE + chặn vòng lặp"]
-  N -->|"tính theo nhóm, giữ từng dòng"| W["Window: OVER (...)"]
-  N -->|"kết quả trung gian lớn, dùng nhiều lần"| T["Bảng tạm + ANALYZE"]
-```
-
-- Correlated subquery chạy lại mỗi dòng ngoài: 200.000 dòng mất 9,7 giây, viết lại bằng JOIN còn 127 ms.
-- CTE (`WITH`) đặt tên cho một bước, **không** phải bảng tạm; dùng hai lần thì bị materialize, có thể chậm hàng trăm lần.
-- `WITH RECURSIVE` lấy cây 5.000 node trong một câu; dữ liệu có vòng lặp thì phải chặn bằng path, `CYCLE` hoặc độ sâu.
-- Có `ORDER BY` trong `OVER` thì frame mặc định là `RANGE`: dòng đồng hạng bị cộng chung, không báo lỗi.
-- Bảng tạm có thống kê thật và index, nhưng phải tự `ANALYZE` và dễ rò qua connection pool.
-
-**Đọc tiếp nếu:** bạn viết báo cáo SQL nhiều bước, duyệt cây trong database, hoặc đang duyệt câu SQL dài do AI viết.
+Subquery nằm trong `SELECT` chạy lại cho từng dòng, nên gom trước rồi join thường nhanh hơn hẳn. CTE giúp câu dài dễ đọc, nhưng dùng nó hai lần thì PostgreSQL tính hết ra trước và điều kiện bên ngoài không lọt vào được. Khi duyệt cây hãy phòng dữ liệu có vòng, khi xếp hạng hãy thêm một cột để phân định dòng bằng nhau.
 :::
 
 ::::sheet
@@ -95,107 +80,99 @@ Tính trên nhóm mà **giữ từng dòng**. `OVER` gồm `PARTITION BY`, `ORDE
 - Bảng tạm rò qua connection pool; dùng `ON COMMIT DROP`.
 ::::
 
-## 1. Vấn đề
-
-Báo cáo "đơn lớn nhất của khách, cạnh từng đơn" chạy 0,3 giây cho 2.000 đơn, lên **9,7 giây** cho 200.000 đơn. Viết lại thành một JOIN, cùng kết quả còn 127 ms. Không lỗi nào, chỉ chia bước sai.
-
-## 2. Ý chính
-
-Bạn viết **kết quả** muốn có, database tự chọn **cách chạy**. Cách chia bước quyết định optimizer nhìn thấy cả câu hay phải chạy từng mảnh mù. Viết câu dễ đọc trước, rồi mở `EXPLAIN ANALYZE` xem plan có chạy như bạn nghĩ.
-
-| Bẫy | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Subquery chạy lặp | thời gian tăng theo số dòng ngoài | `SubPlan` chạy một lần mỗi dòng |
-| CTE bị materialize | refactor cho dễ đọc, câu chậm hàng trăm lần | CTE dùng hai lần, điều kiện không đẩy vào trong |
-| Đệ quy không dừng | chạy tới khi timeout | dữ liệu cây có vòng lặp |
-| Frame `RANGE` | luỹ kế ra số lạ ở ngày có hai đơn | dòng đồng hạng được coi là "dòng hiện tại" |
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| CTE (`WITH`) | chia câu dài thành bước có tên | muốn "lưu tạm" để tăng tốc |
-| `WITH RECURSIVE` | cây, đồ thị, sinh dãy ngày | dữ liệu có thể có vòng mà chưa chặn |
-| Window function | xếp hạng, luỹ kế, so với dòng trước | chỉ cần một dòng mỗi nhóm (`GROUP BY` đủ) |
-| `LATERAL ... LIMIT` | top-N mỗi nhóm, có index đúng thứ tự | xếp hạng toàn bộ dữ liệu |
-| Bảng tạm | kết quả trung gian lớn, dùng nhiều lần, batch | trong request OLTP, qua PgBouncer transaction mode |
-
-## 3. Trong SQL
+Báo cáo cần in từng đơn, bên cạnh là đơn lớn nhất của chính khách đó:
 
 ```sql
--- Nhanh: tổng hợp một lần rồi JOIN, thay cho subquery trong SELECT
+SELECT o.id,
+       (SELECT max(x.amount) FROM orders x WHERE x.customer_id = o.customer_id) AS max_amount
+FROM orders o;
+```
+
+Chạy thử với 2.000 đơn mất 0,3 giây, ai cũng thấy ổn. Lên 200.000 đơn thì mất 9,7 giây. Câu trong ngoặc nhắc tới `o.customer_id` của câu ngoài, gọi là correlated subquery, và nó được chạy lại cho mỗi đơn một lần. Khách có 40 đơn thì cùng một đáp án được tính 40 lần. Trong plan, chỗ này hiện chữ `SubPlan`.
+
+## Gom một lần rồi ghép
+
+```sql
 SELECT o.id, m.max_amount
 FROM orders o
 JOIN (SELECT customer_id, max(amount) AS max_amount
       FROM orders GROUP BY customer_id) m USING (customer_id);
+```
 
--- Cây: một câu, chặn vòng lặp bằng CYCLE (PostgreSQL 14+)
+Cũng 200.000 đơn, câu này chạy 127 ms, vì bảng `orders` chỉ phải gom một lần. Correlated subquery vẫn ổn khi câu ngoài trả về vài chục dòng. Còn để kiểm tra có hay không có, cứ dùng `EXISTS`.
+
+## Tách ra cho dễ đọc, câu chậm đi mấy trăm lần
+
+Báo cáo dài ra thì ai cũng muốn chia thành từng bước có tên. Đó là việc của CTE, viết bằng `WITH`. Một PR như vậy, mô tả "chỉ refactor", đã đưa câu tra một khách từ 0,2 ms lên 90 ms. Plan mới có `CTE Scan on x`, bên dưới là `Seq Scan on orders (rows=1000000)`.
+
+Từ PostgreSQL 12, CTE dùng một lần được nhúng thẳng vào câu chính, như thể bạn chưa tách. Dùng hai lần thì khác. PostgreSQL tính trọn CTE ra một kết quả trung gian (materialize) rồi mới đọc lại, nên `customer_id = ?` ở bên ngoài tới quá muộn: một triệu dòng đã bị đọc hết. PR đó dùng `x` hai lần.
+
+Sửa bằng cách đưa điều kiện vào trong CTE. Cần gấp thì viết `AS NOT MATERIALIZED`, rồi chạy `EXPLAIN ANALYZE` xem Index Scan đã quay lại chưa. CTE dùng hai lần trên bảng lớn thì mình luôn đòi xem plan trước khi duyệt.
+
+## Đi xuống hết một nhánh cây
+
+CTE còn làm được một việc mà subquery không làm được, là gọi lại chính nó. Lấy danh mục số 1 và mọi danh mục con cháu, không cần biết cây sâu mấy tầng:
+
+```sql
 WITH RECURSIVE sub AS (
   SELECT id, parent_id FROM node WHERE id = 1
   UNION ALL
   SELECT n.id, n.parent_id FROM node n JOIN sub s ON n.parent_id = s.id
 ) CYCLE id SET is_cycle USING path
 SELECT id FROM sub WHERE NOT is_cycle;
+```
 
--- Luỹ kế đúng: ghi ROWS và có cột phân biệt
+Phần trên `UNION ALL` là chỗ bắt đầu, phần dưới lấy con của những dòng vừa tìm được, lặp tới khi không còn dòng mới. Cây 5.000 node lấy xong trong một câu, thay vì mỗi node một câu từ Java.
+
+Dòng `CYCLE` (PostgreSQL 14 trở lên) để phòng một ngày có người đặt nhầm danh mục cha thành cháu của chính nó. Không có nó thì câu lệnh chạy mãi. MySQL không có `CYCLE` nhưng tự dừng và báo lỗi ở 1.000 vòng; bạn có thể thêm cột độ sâu rồi chặn trong `WHERE`.
+
+## Ba đơn lớn nhất của mỗi khách
+
+`GROUP BY` gộp mỗi khách còn một dòng. Khi cần giữ từng đơn mà vẫn tính theo nhóm thì dùng window function:
+
+```sql
+SELECT * FROM (
+  SELECT o.*, row_number() OVER (PARTITION BY customer_id ORDER BY amount DESC, id) AS rn
+  FROM orders o
+) t
+WHERE rn <= 3;
+```
+
+Phải bọc thêm một lớp vì window function chạy sau `WHERE`. Cột `id` ở cuối `ORDER BY` để hai đơn bằng tiền luôn xếp theo một thứ tự, thiếu nó thì mỗi lần chạy có thể ra một kết quả. Cũng câu này, đổi `PARTITION BY` thành các cột bị trùng và lấy `rn > 1`, là ra những dòng thừa cần xoá.
+
+Câu trên vẫn phải đánh số mọi đơn. Nếu có index `(customer_id, amount DESC, id)` thì đi từng khách, mỗi người lấy ba dòng đầu bằng `CROSS JOIN LATERAL (... LIMIT 3)`, nhanh hơn trên mười lần trong lần đo của mình.
+
+## Khi nào mới cần bảng tạm
+
+Khi kết quả trung gian lớn và được vài câu dùng lại, thường là trong job đêm. Bảng tạm đánh được index, và planner biết nó có gì, với điều kiện bạn tự chạy `ANALYZE` sau khi đổ dữ liệu, vì autovacuum không đụng tới bảng tạm. Quên bước này, planner từng đoán 1.659 dòng cho một kết quả 50 dòng.
+
+Đừng dùng nó trong request của người dùng. Bảng tạm sống theo connection, trả connection về pool rồi mà nó vẫn nằm đó, nên hãy tạo với `ON COMMIT DROP`.
+
+## Bài tập
+
+### Bài 1: Tổng luỹ kế đã test đúng
+
+AI viết câu dưới, ghi "đã test, ra đúng tổng". Dữ liệu thật có nhiều đơn cùng ngày. Bạn tìm lỗi, nghĩ ra dữ liệu làm nó lộ, rồi sửa.
+
+```sql
+SELECT id, day, amount, sum(amount) OVER (ORDER BY day) AS running
+FROM ord
+ORDER BY day;
+```
+
+::::deep[Lời giải Bài 1]
+Thử một đơn 10 vào ngày 01/11, hai đơn 20 và 30 vào ngày 02/11. Luỹ kế đúng là 10, 30, 60. Câu này ra 10, 60, 60.
+
+Có `ORDER BY` trong `OVER` mà không nói rõ tính tới dòng nào, database lấy mặc định là `RANGE`: mọi dòng cùng `day` được coi là ngang hàng và cộng chung. Con số cuối mỗi ngày vẫn đúng, nên test chỉ xem tổng thì không thấy gì.
+
+```sql
 SELECT day, amount,
        sum(amount) OVER (ORDER BY day, id ROWS UNBOUNDED PRECEDING) AS running
 FROM ord;
 ```
 
-Database khác: MySQL 8.0+ có CTE, `WITH RECURSIVE` (dừng ở 1.000 vòng mặc định), window function và `LATERAL`; SQL Server dùng `CROSS APPLY` thay `LATERAL`.
-
-::::deep[Top-N mỗi nhóm, xoá trùng và bảng tạm]
-- **Top-N mỗi nhóm**: `row_number() OVER (PARTITION BY customer_id ORDER BY amount DESC, id)` rồi lọc `rn <= 3`; hoặc `LATERAL (... ORDER BY amount DESC LIMIT 3)` khi có index `(customer_id, amount DESC)`.
-- **Xoá trùng**: đánh `row_number()` theo khoá trùng, xoá các dòng `rn > 1`; luôn có cột phân biệt trong `ORDER BY` để kết quả xác định.
-- `last_value` với frame mặc định trả chính dòng hiện tại; cần `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.
-- **Bảng tạm**: autovacuum không `ANALYZE` bảng tạm, tự chạy `ANALYZE` sau khi đổ dữ liệu. Dùng `ON COMMIT DROP`; qua PgBouncer transaction mode, bảng tạm có thể rơi sang connection khác.
-- Ép kế hoạch CTE: `AS MATERIALIZED` hoặc `AS NOT MATERIALIZED` (PostgreSQL 12+).
+`ROWS` cộng theo từng dòng, `id` quyết định dòng nào đứng trước. Mặc định này còn làm `last_value` trả về chính dòng hiện tại, nhiều người gặp lần đầu cứ tưởng hàm hỏng.
 ::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** bản nháp báo cáo từ mô tả nghiệp vụ, dữ liệu thử có đồng hạng và NULL, chuyển correlated subquery thành JOIN, giải thích một plan dài.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] `OVER (ORDER BY ...)` cho luỹ kế có `ROWS` và cột phân biệt (`id`).
-- [ ] `WITH RECURSIVE` có điều kiện chặn: path, `CYCLE` hoặc độ sâu.
-- [ ] Không còn correlated subquery trong `SELECT` chạy trên nhiều dòng ngoài (tìm `SubPlan` trong plan).
-- [ ] CTE dùng hai lần hoặc có `MATERIALIZED` đã được xem plan.
-- [ ] Có một test với dữ liệu đồng hạng cho mọi câu xếp hạng hay luỹ kế.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt câu luỹ kế
-
-AI viết `SELECT id, day, amount, sum(amount) OVER (ORDER BY day) AS running FROM ord ORDER BY day`, mô tả "đã test, ra đúng tổng". Dữ liệu thật có nhiều đơn cùng ngày. Tìm lỗi, nêu dữ liệu thử chứng minh, sửa.
-
-::::deep[Lời giải Bài 1]
-Không ghi frame nên frame là `RANGE ... CURRENT ROW`. Các đơn cùng `day` đều là "dòng hiện tại", nên mọi đơn trong ngày cùng nhận tổng cả ngày. Tổng cuối ngày vẫn đúng, nên test "ra đúng tổng" vẫn xanh.
-
-Dữ liệu thử: ngày 01/11 một đơn 10, ngày 02/11 hai đơn 20 và 30. Mong đợi luỹ kế 10, 30, 60; thực tế 10, 60, 60.
-
-Sửa: `sum(amount) OVER (ORDER BY day, id ROWS UNBOUNDED PRECEDING)`.
-::::
-
-### Bài 2: Đọc sự cố sau PR "chỉ refactor"
-
-PR "tách câu báo cáo thành CTE cho dễ đọc" được merge. Câu tra một khách chạy từ 0,2 ms lên 90 ms; plan mới có `CTE Scan on x` phía trên `Seq Scan on orders (rows=1000000)`. Câu dùng CTE `x` hai lần. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
-
-::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** CTE dùng hai lần nên PostgreSQL materialize nó: chạy hết 1 triệu dòng ra bảng trung gian rồi mới lọc khách. Điều kiện `customer_id = ?` bên ngoài không được đẩy vào trong.
-- **15 phút:** revert PR hoặc thêm `AS NOT MATERIALIZED`, chạy `EXPLAIN ANALYZE` xác nhận plan về Index Scan.
-- **Sửa gốc:** đưa điều kiện lọc vào trong CTE. Thêm vào checklist review: CTE dùng hai lần phải kèm plan.
-::::
-
-## Tóm tắt
-
-- Correlated subquery chậm theo số dòng ngoài; viết lại bằng JOIN bảng đã tổng hợp.
-- CTE dùng hai lần bị materialize; kiểm bằng plan.
-- `WITH RECURSIVE` luôn có độ sâu, path hoặc `CYCLE`.
-- Luỹ kế ghi `ROWS` và cột phân biệt; coi chừng `RANGE` mặc định.
-- Bảng tạm cần `ANALYZE` và dọn dẹp chắc chắn.
-
-Đọc thêm: [Bài tập SQL: JOIN và GROUP BY](/posts/bai-tap-sql-join-group-by).
 
 ## Từ vựng tiếng Anh
 

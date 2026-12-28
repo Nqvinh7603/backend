@@ -1,6 +1,6 @@
 ---
 title: "Lập trình hướng đối tượng: wrapper class, BigInteger/BigDecimal và String"
-description: "Vì sao tiền lệch 1 đồng mà không báo lỗi, vì sao so hai id bằng == chỉ đúng tới 127; cách chọn giữa double, long, BigDecimal, wrapper và String/StringBuilder; cách duyệt code tính tiền do AI viết."
+description: "Cùng một hoá đơn, giỏ hàng ghi VAT 99.999đ còn kế toán ghi 100.000đ. Từ một đồng lệch đó đi qua cách làm tròn, ba chỗ dễ vấp của BigDecimal, rồi Integer, Long và String khi đem so bằng ==."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · **5. Wrapper, BigDecimal, String**
 
 :::summary
-```mermaid
-flowchart LR
-  D["double: 0.1 + 0.2"] --> D2["BigDecimal hoặc long đơn vị nhỏ nhất"]
-  R["Làm tròn mỗi dòng"] --> R2["một quy tắc, một chỗ"]
-  W["Long == Long"] --> W2["equals"]
-  S["+= trong vòng lặp"] --> S2["StringBuilder"]
-```
-
-- `double` là số nhị phân: `0.1 + 0.2` ra `0.30000000000000004`; tiền dùng **`BigDecimal`** hoặc **`long` theo đơn vị nhỏ nhất**.
-- `BigDecimal` tạo từ `String`, chia kèm scale + `RoundingMode`, so bằng **`compareTo`** vì `equals` so cả scale.
-- Làm tròn ở dòng hay ở tổng cho hai kết quả khác nhau; chốt **một quy tắc và một chỗ**.
-- Wrapper cache -128..127 nên `==` chỉ tình cờ đúng; unbox `null` ném `NullPointerException`.
-- `String` immutable; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
-
-**Đọc tiếp nếu:** service của bạn tính tiền, chia hoá đơn hay so id kiểu `Long`.
+Tiền để trong `BigDecimal`, hoặc `long` tính theo đồng, đừng để trong `double`. Làm tròn ở một chỗ duy nhất đã thống nhất với kế toán, và khi chia đều thì phải có người nhận phần dư. So hai `BigDecimal` bằng `compareTo`, còn `Integer`, `Long` và `String` thì bằng `equals`.
 :::
 
 ::::sheet
@@ -124,81 +110,80 @@ divide(3, 0, DOWN) = 333333
 - Đơn đã trả 1 trên 3 kỳ thì bị hoàn: trả lại hạn mức bao nhiêu?
 ::::
 
-## 1. Vấn đề
+Một hoá đơn có ba dòng, mỗi dòng 333.333đ, thuế VAT 10%. Màn hình giỏ hàng ghi tiền thuế 99.999đ. Báo cáo của kế toán ghi 100.000đ. Cả hai bên đều tính bằng `BigDecimal`, kiểu số thập phân chính xác của Java, và soát lại từng phép tính thì không bên nào sai.
 
-Hoá đơn ba dòng, mỗi dòng 333.333đ, VAT 10%. Màn hình giỏ hàng làm tròn VAT từng dòng rồi cộng: **99.999đ**. Báo cáo kế toán tính VAT trên tổng: **100.000đ**. Đối soát báo lệch hằng ngày, không có exception nào.
+## Một đồng mất ở chỗ làm tròn
 
-## 2. Ý chính
+10% của 333.333 là 33.333,3. Giỏ hàng làm tròn từng dòng thành 33.333 rồi cộng ba dòng lại. Kế toán cộng cả hoá đơn được 999.999, lấy 10% là 99.999,9 rồi mới làm tròn, thành 100.000. Cách nào cũng dùng được. Một hệ thống có cả hai thì ngày nào đối soát cũng lệch.
 
-Máy lưu số theo biểu diễn hữu hạn; mỗi lần đổi biểu diễn hoặc làm tròn là một chỗ có thể mất tiền âm thầm. Không riêng Java: `Number` của JavaScript, `float64` của Go, `float` của Python đều là IEEE 754 nhị phân.
-
-| Nguồn sai | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Số nhị phân | `0.1 + 0.2 != 0.3` | 0,1 không biểu diễn chính xác bằng bit |
-| Làm tròn | lệch 1 đồng giữa hai màn hình | làm tròn ở hai chỗ, hai quy tắc |
-| Chia đều | chia 100.000đ cho 3 người ra 99.999đ | phần dư bị bỏ |
-| So sánh | `2.0` và `2.00` là hai key; `Long` 128 khác 128 | so cả scale; so địa chỉ object |
-
-### 2.1 Chọn kiểu nào?
-
-| Kiểu | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `long` theo đơn vị nhỏ nhất | một loại tiền, chỉ cộng trừ, cần nhanh | tỉ giá, lãi suất nhiều chữ số thập phân |
-| `BigDecimal` | tiền có nhân chia, tỉ giá, thuế | tính toán khoa học cần tốc độ |
-| `double` | đo đạc, thống kê, điểm ML | tiền, số lượng phải khớp tuyệt đối |
-| `BigInteger` | số nguyên vượt `long` (~9,2 × 10¹⁸) | id thường, counter |
-| Wrapper (`Integer`, `Long`) | generics, giá trị có thể vắng | vòng lặp nóng; so sánh bằng `==` |
-
-### 2.2 Ba quy tắc giữ tiền đúng
-
-- Chỉ làm tròn ở **một chỗ** đã thống nhất với kế toán (dòng hay tổng), trong một hàm duy nhất.
-- Chia đều thì phần dư phải đi đâu đó: tổng các phần luôn bằng tổng ban đầu.
-- Cột database khớp kiểu Java: `NUMERIC(19, 4)` cho `BigDecimal`, `BIGINT` cho `long`.
-
-## 3. Trong Java
+Câu hỏi này kế toán mới có quyền trả lời, nên hỏi họ trước. Có câu trả lời rồi thì viết nó vào đúng một hàm, chỗ nào cần VAT cũng gọi hàm đó:
 
 ```java
-BigDecimal price = new BigDecimal("19.99");          // từ String, không từ double
-new BigDecimal(0.1);                                 // 0.1000000000000000055511151231257827...
-BigDecimal vat = price.multiply(new BigDecimal("0.10"))
-        .setScale(0, RoundingMode.HALF_UP);          // làm tròn ở đúng một chỗ
-BigDecimal share = total.divide(BigDecimal.valueOf(3),
-        0, RoundingMode.DOWN);                       // divide luôn kèm scale + RoundingMode
-new BigDecimal("2.0").equals(new BigDecimal("2.00"));     // false: khác scale
-new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));  // 0
-
-Long a = 128L, b = 128L;
-a == b;                                              // false; Objects.equals(a, b) -> true
-
-String csv = String.join(",", ids);                  // thay cho += trong vòng lặp
+static BigDecimal vat(BigDecimal amount) {
+    return amount.multiply(new BigDecimal("0.10"))
+                 .setScale(0, RoundingMode.HALF_UP);   // 99999.90 thành 100000
+}
 ```
 
-`HALF_EVEN` (làm tròn kiểu ngân hàng) giảm sai lệch tích luỹ khi tổng hợp nhiều số; chọn cùng kế toán. Ngôn ngữ khác: C# `decimal`; Python `decimal.Decimal`; Go dùng `int64` đơn vị nhỏ nhất hoặc `shopspring/decimal`.
+`setScale(0, …)` nghĩa là giữ 0 chữ số sau dấu phẩy. `HALF_UP` là làm tròn như ở trường, từ nửa trở lên thì lên. Báo cáo cộng rất nhiều số có khi dùng `HALF_EVEN`, gặp đúng một nửa thì về số chẵn, để phần lệch không dồn mãi về một phía.
 
-::::deep[Wrapper và String bên trong]
-- **Autoboxing**: `Integer c = a + b` là unbox, cộng, rồi `Integer.valueOf(...)`. `Integer.valueOf` bảo đảm cache -128..127; ngoài khoảng đó là object mới.
-- **Unbox `null`**: `int x = map.get("k")` khi không có key ném `NullPointerException`. Hay gặp ở map, cột JPA nullable, JSON thiếu field.
-- **`String` immutable** vì string pool (literal giống nhau dùng chung object), bảo mật và hash được cache. `"hi" == "hi"` là `true` (cùng pool), `new String("hi") == "hi"` là `false`.
-- **Compact strings** (Java 9): chuỗi Latin-1 lưu 1 byte mỗi ký tự. `+` trong một biểu thức đơn lẻ được compiler tối ưu, chỉ vòng lặp mới cần `StringBuilder`.
-::::
+Chia đều cũng mất tiền theo cách tương tự. 100.000đ chia ba người, mỗi người 33.333đ, cộng lại còn 99.999đ. Làm tròn kiểu nào cũng không cứu được, vì phép chia có dư. Phần dư phải giao cho một ai đó, và cộng các phần lại phải ra đúng số ban đầu. Bài tập 1 là chỗ này.
 
-## 4. Làm việc với AI
+## Ba dòng BigDecimal hay viết sai
 
-**Giao cho AI:** test giá trị biên (chia 100.000 cho 3, 7, 0; số âm; `null`), property test "tổng các phần bằng tổng ban đầu", chuyển code `double` sang `BigDecimal`.
+Tiền không để trong `double` vì kiểu này lưu số bằng các bit 0 và 1, mà 0,1 thì không viết gọn được bằng bit. `0.1 + 0.2` ra `0.30000000000000004`. `BigDecimal` tránh chuyện đó bằng cách giữ một số nguyên, kèm một con số cho biết có mấy chữ số sau dấu phẩy, gọi là scale. `19.99` được giữ là 1999 với scale 2.
 
-**Tự kiểm trong code AI viết:**
+Dùng nó thì để ý ba chỗ:
 
-- [ ] Không có `new BigDecimal(double)`.
-- [ ] Mọi `divide` có scale và `RoundingMode`.
-- [ ] Làm tròn nằm ở đúng một hàm; `setScale` không rải khắp service.
-- [ ] Chia đều có xử lý phần dư; có test `sum(parts) == total`.
-- [ ] Không có `==` giữa hai `Integer`/`Long`.
+```java
+new BigDecimal(0.1);      // 0.1000000000000000055511151231257827021181583404541015625
+new BigDecimal("0.1");    // 0.1
 
-## 5. Bài tập
+BigDecimal three = new BigDecimal("3");
+BigDecimal.ONE.divide(three);
+// ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+BigDecimal.ONE.divide(three, 4, RoundingMode.HALF_UP);     // 0.3333
+
+new BigDecimal("2.0").equals(new BigDecimal("2.00"));      // false
+new BigDecimal("2.0").compareTo(new BigDecimal("2.00"));   // 0, tức là bằng nhau
+```
+
+Dòng đầu nhận một `double` nên chép luôn phần lệch của nó. Hãy tạo từ chuỗi trong ngoặc kép.
+
+`divide` mà không nói giữ mấy chữ số thì gặp phép chia không hết là ném exception. Test với 100 chia 4 vẫn xanh, tới hoá đơn chia ba mới hỏng, nên lúc nào cũng ghi rõ số chữ số và cách làm tròn.
+
+`equals` so cả scale, nên coi `2.0` và `2.00` là khác nhau. Dùng chúng làm khoá trong `HashMap` thì thành hai khoá. So tiền bằng `compareTo(...) == 0`.
+
+Chỉ có một loại tiền và chủ yếu cộng trừ thì mình chọn `long` tính theo đơn vị nhỏ nhất, như đồng hay cent. Nó nhanh và tránh được cả ba chỗ trên. Có thuế, lãi suất, tỉ giá thì dùng `BigDecimal`. Cột trong database đi theo kiểu Java: `BIGINT` cho `long`, `NUMERIC(19, 4)` cho `BigDecimal`. Số nguyên vượt cả `long` thì có `BigInteger`, code nghiệp vụ hiếm khi cần tới.
+
+## Long 127 bằng nhau, Long 128 thì không
+
+Danh sách và `Map` của Java chỉ chứa được object, mà `int`, `long` thì không phải object. Vì vậy mỗi kiểu số có một class bọc bên ngoài, gọi là wrapper: `Integer` cho `int`, `Long` cho `long`. Java tự bọc (boxing) và tự mở (unboxing) khi cần, bạn ít khi để ý tới, cho tới lúc gặp hai chuyện này:
+
+```java
+Long a = 127L, b = 127L;    // a == b là true
+Long c = 128L, d = 128L;    // c == d là false
+Objects.equals(c, d);       // true
+
+Map<String, Integer> stock = new HashMap<>();
+int q = stock.get("x");     // NullPointerException
+```
+
+`==` giữa hai object hỏi chúng có cùng nằm một chỗ trong bộ nhớ không. Java giữ sẵn object cho các số từ -128 tới 127 và dùng chung, nên số nhỏ thì tình cờ đúng. Test thường dùng id 1, 2, 3, còn khách thật có id 10452. Dùng `Objects.equals`, hoặc giữ id là `long` trong code của mình.
+
+Dòng cuối hỏng ở lúc mở: không có khoá `x` nên `get` trả về `null`, và Java không lấy được số nào từ đó.
+
+## String cũng là object
+
+Chuỗi giống nhau chưa chắc nằm cùng chỗ, nên `String` cũng so bằng `equals`. Nó còn một nét riêng là tạo xong thì không sửa được (immutable). Nhờ vậy nhiều nơi giữ chung một chuỗi mà không sợ ai đổi.
+
+Đổi lại, mỗi lần nối là một chuỗi mới. Ghép vài mẩu trên một dòng thì dùng `+`. Có sẵn danh sách thì `String.join(",", ids)`. Trong vòng lặp thì dùng `StringBuilder`, bài [mảng và chuỗi](https://steelreed.com/posts/mang-va-chuoi-java/) có đo thử hai cách chênh nhau bao nhiêu.
+
+## Bài tập
 
 ### Bài 1: Hàm chia hoá đơn
 
-AI mô tả "chính xác tới từng đồng vì dùng `BigDecimal` và `HALF_UP`":
+AI viết hàm chia đều một hoá đơn, kèm câu "chính xác tới từng đồng vì dùng `BigDecimal` và `HALF_UP`":
 
 ```java
 BigDecimal[] split(BigDecimal total, int n) {
@@ -209,35 +194,27 @@ BigDecimal[] split(BigDecimal total, int n) {
 }
 ```
 
-Tìm lỗi, nêu test chứng minh, sửa.
+Tìm lỗi, nghĩ ra một test làm nó đỏ, rồi sửa.
 
 ::::deep[Lời giải Bài 1]
-Mỗi phần làm tròn độc lập nên tổng các phần khác tổng ban đầu: 100.000 chia 3 ra `[33333, 33333, 33333]` = 99.999 (mất 1 đồng); 200.000 chia 3 ra `[66667, 66667, 66667]` = 200.001 (thu thừa).
+Các phần cộng lại không ra tổng ban đầu. 100.000 chia 3 thành ba phần 33.333, thiếu 1 đồng. 200.000 chia 3 thành ba phần 66.667, tổng 200.001, thu thừa của khách 1 đồng.
 
-Test: với `total` từ 1 tới 1.000.000 và `n` từ 1 tới 10, `sum(split(total, n)).compareTo(total) == 0`.
+Test: cho `total` chạy từ 1 tới 1.000.000 và `n` từ 1 tới 10, lần nào cộng các phần cũng phải bằng `total`.
 
-Sửa: làm tròn **xuống**, rồi cộng 1 đồng cho `remainder` phần đầu tiên (`remainder = total - share × n`). Ai nhận đồng dư là quyết định nghiệp vụ: hỏi lại, không để AI tự chọn.
+Sửa: làm tròn xuống (`RoundingMode.DOWN`), tính phần còn thiếu là `total - share × n`, rồi cộng thêm 1 đồng cho từng ấy người đầu tiên. Ai chịu thêm đồng lẻ là chuyện của nghiệp vụ. Hãy hỏi, đừng để AI tự chọn.
 ::::
 
-### Bài 2: 403 với user id từ 128
+### Bài 2: Lỗi 403 bắt đầu từ khách số 128
 
-Một số người dùng mở đơn của chính mình nhận `403`. Log: `userId=128 owner=128 allowed=false`, `userId=97 owner=97 allowed=true`. Code: `if (order.getUserId() == currentUser.getId())`, cả hai trả `Long`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Một số khách mở đơn của chính mình thì bị báo 403 (không có quyền). Log có `userId=128 owner=128 allowed=false` và `userId=97 owner=97 allowed=true`. Code kiểm là `if (order.getUserId() == currentUser.getId())`, cả hai hàm trả về `Long`. Vì sao, làm gì trong 15 phút đầu, và sửa thế nào để không gặp lại?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán**: `==` so địa chỉ object. `Long.valueOf` cache -128..127, nên id ≤ 127 tình cờ cùng object; từ 128 là hai object khác nhau.
-- **15 phút**: hotfix `Objects.equals(a, b)`, deploy, kiểm log `allowed=false` về 0.
-- **Sửa gốc**: bật rule static analysis (SpotBugs `RC_REF_COMPARISON`) trong CI; dữ liệu test dùng id lớn hơn 127.
+`==` so chỗ nằm của hai object. Id tới 127 lấy từ kho dùng chung nên trùng chỗ, từ 128 trở đi là hai object riêng.
+
+15 phút đầu: đổi sang `Objects.equals(a, b)`, đưa lên, rồi xem số dòng `allowed=false` có giảm xuống không.
+
+Để không gặp lại: cho dữ liệu test dùng id lớn hơn 127, và bật luật `RC_REF_COMPARISON` của SpotBugs, công cụ soi lỗi chạy cùng lúc build.
 ::::
-
-## Tóm tắt
-
-- Tiền dùng `BigDecimal` hoặc `long` đơn vị nhỏ nhất, không `double`.
-- `BigDecimal` từ `String`, `divide` kèm scale và `RoundingMode`, so bằng `compareTo`.
-- Làm tròn ở một chỗ; chia đều không mất đồng nào.
-- Wrapper so bằng `equals`; coi chừng unbox `null`.
-- Nối chuỗi trong vòng lặp dùng `StringBuilder`.
-
-Đọc thêm: [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su).
 
 ## Từ vựng tiếng Anh
 

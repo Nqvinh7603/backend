@@ -1,6 +1,6 @@
 ---
 title: "Garbage collector trong JVM: G1, ZGC, đọc GC log và chẩn đoán OutOfMemoryError"
-description: "Vì sao app Java đứng hình vài trăm ms hoặc chết vì OutOfMemoryError dù heap còn trống; GC quyết định rác thế nào, chọn Serial, Parallel, G1, ZGC hay Shenandoah trên JDK 25 bằng số đo, đọc GC log, sáu loại OOM, tìm memory leak trên production và duyệt cấu hình JVM do AI đề xuất."
+description: "Tăng heap từ 2 GB lên 4 GB, pod vẫn chết, chỉ chậm hơn 8 tiếng. Cách đọc GC log để biết có leak hay không, tìm ra chỗ code đang giữ dữ liệu, và lúc nào thì đáng đổi từ G1 sang ZGC."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -11,20 +11,7 @@ tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  ROOT["GC root"] --> LIVE["Object còn đường tới: giữ"]
-  ROOT -.-x DEAD["Không còn đường tới: rác"]
-  LIVE -->|"giữ mãi không cần"| LEAK["Leak → OutOfMemoryError"]
-```
-
-- Rác là object không còn đường đi từ **GC root**; vòng tham chiếu không cứu được.
-- Hầu hết object chết trẻ nên heap chia Eden → Survivor → Old; dọn young rẻ, dọn old đắt.
-- G1 (mặc định) nhắm pause ~200 ms; ZGC (JDK 25 chỉ còn bản generational) pause dưới 1 ms, tốn CPU hơn.
-- Mỗi loại OOM chỉ một vùng nhớ cạn; `OOMKilled` của pod không phải OOM Java.
-- Tăng `-Xmx` để "chữa" leak chỉ làm app chết chậm hơn; bật `-XX:+HeapDumpOnOutOfMemoryError`.
-
-**Đọc tiếp nếu:** p99 có cú vọt định kỳ, pod bị `OOMKilled` hay ném `OutOfMemoryError`, hoặc bạn sắp áp cờ JVM do AI đề xuất.
+Garbage collector chỉ dọn những object không còn ai trỏ tới, nên một cái cache không giới hạn sẽ lớn mãi dù bạn cho bao nhiêu heap. Nhìn mức heap ngay sau mỗi lần dọn: nó tăng đều nhiều giờ liền thì gần như chắc là leak. Lúc đó hãy lấy heap dump xem ai đang giữ, rồi mới nghĩ tới chuyện đổi collector.
 :::
 
 ::::sheet
@@ -101,36 +88,46 @@ flowchart TD
 - Nhầm `OOMKilled` của container với `OutOfMemoryError` của JVM.
 ::::
 
-## 1. Vấn đề
+API đặt hàng có p99 là 120 ms, nhưng cứ khoảng 40 phút lại vọt lên 900 ms. Sau 6 giờ, pod chết với `OutOfMemoryError: Java heap space`. Team tăng `-Xmx` từ 2g lên 4g rồi về. Pod vẫn chết, lần này sau 14 giờ.
 
-API đặt hàng có p99 120 ms, cứ 40 phút lại vọt lên 900 ms. Heap **sau GC** tăng từ 600 MB lên 1,7 GB trong 6 giờ, rồi pod chết với `OutOfMemoryError: Java heap space`. Nâng `-Xmx` từ 2g lên 4g: pod vẫn chết, sau 14 giờ.
+Thêm bộ nhớ mà chỉ mua được thêm thời gian thì có thứ gì đó đang tích lại. Trên đồ thị, mức heap ngay sau mỗi lần dọn đi từ 600 MB lên 1,7 GB trong 6 giờ đó, dù số request vẫn đều.
 
-## 2. Ý chính
+## JVM giữ lại những gì còn với tới được
 
-JVM không đếm tham chiếu: nó đi từ GC root (biến cục bộ, field `static`, thread đang sống), đánh dấu mọi thứ chạm tới được; phần còn lại là rác. Phần dò và chép làm khi app dừng (**stop-the-world**) chính là cú vọt latency, và nó dài theo **dữ liệu sống**, không theo lượng rác.
+JVM dọn rác bằng cách đi tìm những thứ còn dùng. Nó xuất phát từ vài chỗ chắc chắn đang sống, gọi là GC root: biến cục bộ của các thread đang chạy, field `static`, chính các thread. Từ đó nó lần theo từng tham chiếu. Object nào không tới được thì bỏ, kể cả hai object đang trỏ vào nhau.
 
-**Leak** trong Java là **còn giữ tham chiếu**: `static Map` làm cache không giới hạn, listener không gỡ, `ThreadLocal` không `remove()` trên thread của pool. Dấu hiệu: heap sau GC tăng mãi dù tải đều.
+Nó không biết bạn có còn cần object đó không. Một `static Map` làm cache, thêm vào mà không bao giờ bớt, thì mọi phần tử đều còn với tới được. Memory leak trong Java là như vậy: dữ liệu hết việc rồi mà vẫn có người giữ.
 
-| Collector | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Parallel | batch, ETL: tối đa throughput | người dùng đang chờ |
-| G1 (mặc định) | đa số web service, heap vài GB tới vài chục GB | pause vài chục ms đã hiện trong p99 |
-| ZGC | pause hiện trong p99, heap lớn, dư 10–20% CPU | máy ít core, CPU đã bận |
+Cú vọt 900 ms có cùng gốc. Lúc dọn, collector phải cho app dừng lại một đoạn (stop-the-world) để dò và chép những object còn sống. Đoạn dừng dài theo lượng dữ liệu còn sống, nên thứ gì tích lại càng nhiều thì mỗi lần dừng càng lâu.
 
-Đo trên JDK 25 (120 MB dữ liệu sống, heap 512 MB): pause dài nhất của G1 33 ms, ZGC 0,006 ms.
+Hầu hết object chết rất sớm, nên object mới vào khu trẻ, dọn thường xuyên và nhanh. Cái nào sống qua nhiều lần dọn thì chuyển sang khu già, dọn tốn hơn nhiều. Leak nằm ở đó.
 
-### 2.1 OOM nói vùng nào cạn?
+## Đọc một dòng GC log
 
-Đọc chữ **sau dấu hai chấm** trước.
+Bật log bằng `-Xlog:gc*`, mỗi lần dọn có một dòng kiểu này:
 
-- `Java heap space`: leak, hoặc nạp quá nhiều (query không phân trang).
-- `Metaspace`: sinh class động không giới hạn, ClassLoader leak khi redeploy.
-- `Cannot reserve N bytes of direct buffer memory`: Netty, NIO giữ direct buffer.
-- `OOMKilled` (exit code 137) khác hẳn: kernel giết process vì **tổng RSS** vượt limit; không stack trace, không heap dump.
+```text
+[0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
+```
 
-## 3. Trong Java
+Trước khi dọn 219 MB, sau còn 147 MB, heap đang xin của máy 512 MB, app dừng 30,6 ms. Số đáng theo dõi là số ở giữa. Heap đầy lên rồi tụt về mức cũ là bình thường. Mức sau dọn cứ nhích lên từng giờ trong khi tải không đổi thì đi tìm leak. Thấy dòng `Pause Full` lặp lại mỗi vài phút là đã sát mép.
 
-Ít cờ, heap dump khi chết, GC log để đọc lại.
+## Tìm xem ai đang giữ
+
+1. Chạy `jcmd <pid> GC.class_histogram | head -20` hai lần, cách nhau vài phút. Class nào tăng đều số object là nghi phạm.
+2. Rút một instance khỏi load balancer rồi chạy `jcmd <pid> GC.heap_dump /dumps/app.hprof`. App sẽ đứng từ vài giây tới vài chục giây.
+3. Mở file bằng Eclipse MAT, vào Dominator Tree, xếp theo retained size, tức lượng bộ nhớ sẽ được trả lại nếu object đó biến mất.
+4. Chọn cái lớn nhất, xem Path to GC Roots. Chuỗi hiện ra sẽ giống như `static CACHE → HashMap → 2 triệu entry`.
+
+Với cache thì thay bằng Caffeine có `maximumSize` và thời hạn. Heap dump chứa dữ liệu thật của khách, kể cả token, nên xem xong thì xoá.
+
+## Rồi mới tới chuyện chọn collector
+
+Hết leak mà p99 vẫn vướng những cú dừng thì hãy nghĩ tới đổi collector. G1 là mặc định, nhắm mỗi lần dừng khoảng 200 ms, hợp với đa số web service. ZGC làm gần hết việc song song với app: đo trên JDK 25 với 120 MB dữ liệu sống và heap 512 MB, lần dừng dài nhất của G1 là 33 ms, của ZGC là 0,006 ms. Đổi lại nó tốn thêm CPU, nên chừa ra 10–20%. Máy ít nhân hoặc CPU đã bận thì ở lại với G1.
+
+Có một chỗ hay bất ngờ. Trước JDK 27, JVM thấy dưới 2 CPU hoặc dưới khoảng 1,8 GB bộ nhớ là tự chọn Serial, một collector chạy một thread. Pod nhỏ của bạn có thể đang dùng Serial mà không ai biết. Ghi thẳng `-XX:+UseG1GC` là hết phải đoán.
+
+Bộ cờ mình dùng cho một service bình thường:
 
 ```bash
 java -XX:MaxRAMPercentage=75 \
@@ -139,41 +136,19 @@ java -XX:MaxRAMPercentage=75 \
      -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps \
      -XX:+ExitOnOutOfMemoryError \
      -jar app.jar
-
-# Một dòng log G1: loại pause, heap trước->sau(đã commit), thời gian dừng
-# [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-`MaxRAMPercentage` chừa ~25% cho phần ngoài heap. Ngôn ngữ khác: Go chỉnh bằng `GOGC`, `GOMEMLIMIT`, xem heap bằng `pprof`; Node.js có `--max-old-space-size` và heap snapshot.
+Heap lấy 75% giới hạn của pod, phần còn lại để cho những thứ ngoài heap. Hết bộ nhớ thì ghi heap dump rồi thoát, vì một JVM đã gặp OOM thì không nên tin nữa.
 
-::::deep[Các bước tìm leak bằng heap dump]
-1. **Xác nhận**: heap sau GC lớn dần qua nhiều giờ với tải đều. Heap dùng nhiều nhưng sau GC về mức cũ thì không phải leak.
-2. **Xem nhanh**: `jcmd <pid> GC.class_histogram | head -20` hai lần cách vài phút; class tăng số instance là nghi phạm.
-3. **Heap dump**: `jcmd <pid> GC.heap_dump /dumps/app.hprof` từ một instance đã rút khỏi load balancer (dừng app vài giây tới vài chục giây).
-4. **Phân tích**: MAT → Dominator Tree. **Retained size** là phần được giải phóng nếu object đó mất. Chọn object lớn nhất → Path to GC Roots để thấy chuỗi giữ nó, ví dụ `static CACHE → HashMap → 2 triệu entry`.
-5. **Sửa và chứng minh**: cache có giới hạn (Caffeine `maximumSize`, TTL), gỡ listener; soak test vài giờ xem old sau GC đi ngang.
+## Đọc phần chữ sau dấu hai chấm
 
-Heap dump **chứa dữ liệu thật** (token, thông tin khách): mã hoá, xoá khi xong.
-::::
+`OutOfMemoryError` có khi không dính gì tới heap. `Metaspace` là quá nhiều class, hay gặp khi [deploy lại nhiều lần trên cùng server](https://steelreed.com/posts/jvm-vung-nho-va-classloader/). `direct buffer memory` là buffer ngoài heap của Netty hay NIO. Còn pod ghi `OOMKilled` thì kernel đã tắt process vì tổng bộ nhớ vượt giới hạn, không có heap dump nào để xem, và chuyện đó có [bài riêng](https://steelreed.com/posts/bo-nho-ao-page-cache-va-jvm/).
 
-## 4. Làm việc với AI
+## Bài tập
 
-AI hay đề xuất cờ JVM chép từ blog cũ: kiểm từng cờ với phiên bản JDK và limit của pod.
+### Bài 1: Bộ cờ cho pod 2 GiB
 
-**Giao cho AI:** tóm tắt GC log, so hai lần `GC.class_histogram`, soak test.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Không còn cờ đã xoá, deprecated hoặc thừa: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
-- [ ] Heap cộng phần ngoài heap nhỏ hơn limit của pod; dùng `MaxRAMPercentage`.
-- [ ] Có `HeapDumpPath` trỏ vào volume ghi được, kèm `ExitOnOutOfMemoryError`.
-- [ ] Đổi collector phải kèm số đo trước/sau (p99, CPU, throughput).
-
-## 5. Bài tập
-
-### Bài 1: Duyệt cấu hình JVM
-
-Pod limit 2 GiB, JDK 25. AI viết bộ cờ dưới, mô tả "tối ưu cho container 2 GiB, pause thấp, có heap dump". Tìm lỗi, sửa.
+Pod giới hạn 2 GiB, chạy JDK 25. AI đưa bộ cờ này, ghi "tối ưu cho container 2 GiB, pause thấp, có heap dump". Cờ nào sẽ gây chuyện, cờ nào thừa, và còn thiếu gì?
 
 ```bash
 java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
@@ -182,32 +157,28 @@ java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
 ```
 
 ::::deep[Lời giải Bài 1]
-- `-Xmx2g` bằng đúng limit: heap cộng metaspace, thread stack, direct buffer vượt 2 GiB, pod bị `OOMKilled` mà không có heap dump. Dùng `-XX:MaxRAMPercentage=75`.
-- `-Xmn512m` tắt khả năng tự co giãn young của G1, nên `MaxGCPauseMillis=50` không giữ được; bỏ `-Xmn`.
-- `-XX:+ZGenerational` thừa (đang dùng G1, và obsolete từ JDK 24); `-XX:+PrintGCDetails` đã deprecated (JVM cảnh báo rồi tự đổi sang `-Xlog:gc*`); ghi thẳng `-Xlog:gc*` kèm file.
-- Thiếu `HeapDumpPath` trên volume ghi được (dump mất khi pod khởi động lại) và `-XX:+ExitOnOutOfMemoryError`.
-- Chứng minh: load test với limit 2 GiB, so RSS (`kubectl top pod`) với limit và pause p99 trước/sau.
+Nguy nhất là `-Xmx2g` bằng đúng giới hạn của pod. Cộng thêm phần ngoài heap là vượt, pod bị `OOMKilled` và heap dump không bao giờ được ghi. Dùng `-XX:MaxRAMPercentage=75`.
+
+`-Xmn512m` cố định khu trẻ, trong khi G1 cần tự co giãn khu này mới giữ được mục tiêu 50 ms. Bỏ nó đi.
+
+`-XX:+ZGenerational` là cờ của ZGC, đặt cạnh G1 thì vô nghĩa. Nó đã bị bỏ từ JDK 24, và trên JDK 27 thì JVM không khởi động luôn: `Unrecognized VM option 'ZGenerational'`. `-XX:+PrintGCDetails` còn chạy nhưng có cảnh báo, viết thẳng `-Xlog:gc*` kèm file.
+
+Còn thiếu `HeapDumpPath` trỏ vào một volume, vì không có thì dump mất theo pod, và thiếu `-XX:+ExitOnOutOfMemoryError`.
+
+Sửa xong thì chạy tải trong pod 2 GiB, so bộ nhớ ở `kubectl top pod` với giới hạn và so p99 trước, sau.
 ::::
 
-### Bài 2: Đọc sự cố
+### Bài 2: Cache tỉ giá
 
-Sau deploy bản có "cache tỉ giá trong bộ nhớ", old sau GC tăng từ 500 MB lên 1,6 GB trong 5 giờ dù tải đều. G1 log có `Pause Full` mỗi 3 phút; `java.util.HashMap$Node` trong histogram tăng từ 1,2 lên 1,9 triệu sau 10 phút. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Sau bản deploy có "cache tỉ giá trong bộ nhớ", heap sau dọn đi từ 500 MB lên 1,6 GB trong 5 giờ, tải vẫn đều. Log có `Pause Full` mỗi 3 phút. `java.util.HashMap$Node` trong histogram tăng từ 1,2 lên 1,9 triệu sau 10 phút. Bạn làm gì trong 15 phút đầu, theo thứ tự nào, và sau đó sửa gì?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** memory leak (heap sau GC tăng đều với tải đều); nghi phạm là map của cache mới không giới hạn.
-- **15 phút:** chụp heap dump từ một instance đã rút khỏi load balancer, rồi rollback để cứu traffic. Đừng tăng `-Xmx`: chỉ lùi giờ chết.
-- **Sửa gốc:** MAT → Dominator Tree → Path to GC Roots xác nhận `static` map giữ entry. Thay bằng Caffeine với `maximumSize` và TTL, soak test vài giờ, alert khi old sau GC vượt 70% heap.
+Mọi dấu hiệu đều chỉ vào cache mới. Lấy heap dump trước, từ một instance đã rút khỏi load balancer, rồi mới rollback. Làm ngược lại thì bằng chứng mất theo process cũ. Đừng tăng `-Xmx`, nó chỉ dời giờ chết sang đêm.
+
+Sau đó mở dump, Path to GC Roots sẽ cho thấy một `static` map đang giữ các entry. Xem luôn key của map: tỉ giá chỉ có vài trăm cặp tiền, lên tới hàng triệu thì trong key có thứ gì đổi theo từng request, như thời gian.
+
+Sửa key, thay map bằng Caffeine có `maximumSize` và thời hạn, chạy tải vài giờ. Thêm cảnh báo khi heap sau dọn vượt 70%.
 ::::
-
-## Tóm tắt
-
-- Rác là không còn đường từ GC root; leak là còn giữ tham chiếu không cần.
-- G1 mặc định; ZGC khi pause hiện trong p99 và còn dư CPU.
-- Heap sau GC tăng mãi qua nhiều giờ là dấu hiệu leak.
-- Đọc chữ sau dấu hai chấm của OOM; `OOMKilled` là kernel, không phải JVM.
-- Tìm leak bằng heap dump, không bằng tăng `-Xmx`.
-
-Đọc thêm: [Vùng nhớ JVM và ClassLoader](/posts/jvm-vung-nho-va-classloader).
 
 ## Từ vựng tiếng Anh
 

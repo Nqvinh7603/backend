@@ -1,6 +1,6 @@
 ---
 title: "Performance test: load, stress, spike, soak và coordinated omission"
-description: "Phân biệt load, stress, spike, soak và capacity test; đặt mục tiêu từ SLO; mô hình tải open và closed, arrival rate, think time; coordinated omission đo bằng thí nghiệm JDK 21 (p99 2,6 ms thành 975 ms); throughput, percentile, USE/RED; script k6 và Gatling Java DSL; dữ liệu, warm-up, tìm bottleneck, báo cáo kết quả và khi nào dùng JMH."
+description: "Load test báo p99 3 ms, ba tuần sau người dùng ngồi chờ cả giây. Vì sao công cụ đo bỏ sót đúng những request chậm nhất, cách viết script k6 để không bị lừa, và khi nào cần load, stress, spike hay soak test."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,21 +11,7 @@ tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, lat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  SLO["SLO: 450 req/s, p99 < 300 ms"] --> M["Mô hình tải open"]
-  M --> T["Load, stress, spike, soak"]
-  T --> R["RED + USE: bão hoà đầu tiên"]
-  M -.->|"closed model"| CO["Coordinated omission: p99 đẹp giả"]
-```
-
-- Load: tải dự kiến; stress: vượt tới khi gãy; spike: tăng vọt; soak: tải vừa nhiều giờ; capacity: mức tối đa đạt SLO.
-- Mục tiêu bằng số từ SLO: "450 req/s, p99 < 300 ms, lỗi < 0,1%", test tự fail khi trượt.
-- Người dùng đến theo **open model**; tool closed model (N user chờ response) tự giảm tải khi server chậm.
-- Bẫy số 1: **coordinated omission**. Server đứng 1 s mỗi 5 s: đo kiểu closed ra p99 **2,6 ms**, đo đúng **975 ms**.
-- Không trung bình p99 giữa các instance; RED cho service, USE cho tài nguyên.
-
-**Đọc tiếp nếu:** load test của bạn luôn xanh mà production vẫn chậm lúc cao điểm.
+Nhiều công cụ load test gửi xong thì chờ trả lời rồi mới gửi tiếp, nên lúc server đứng hình chúng cũng đứng theo và không ghi lại gì. Với API công khai, hãy gửi theo tốc độ cố định và đặt ngưỡng ngay trong script. Kết quả chỉ đáng tin khi dữ liệu và môi trường gần giống production.
 :::
 
 ::::sheet
@@ -90,38 +76,27 @@ Công cụ chờ response **không gửi** trong lúc server đứng hình, nên
 - Dữ liệu nhỏ, id cố định nằm gọn trong cache, cho số đẹp giả.
 ::::
 
-## 1. Vấn đề
+Team chạy load test với 100 user ảo, p99 ra 3 ms, ký duyệt cho lên production. Ba tuần sau có người than trang đứng cả giây. Nhìn log GC thì đúng là thỉnh thoảng JVM dừng 1 giây. Lúc test nó cũng dừng như vậy, mà báo cáo không có dấu vết gì.
 
-Load test 100 user ảo báo p99 3 ms, team ký duyệt. Ba tuần sau, mỗi lần GC dài 1 giây, người dùng chờ tới 1 giây. Công cụ chờ response rồi mới gửi tiếp, nên không bao giờ gửi đúng lúc server đứng hình.
+## Công cụ đo cũng đứng hình theo
 
-## 2. Ý chính
+Dựng lại chuyện này bằng một chương trình Java nhỏ trên JDK 21: server trả lời trong khoảng 1 ms, cứ 5 giây thì đứng 1 giây, tải 200 request mỗi giây trong 20 giây. Người dùng tới đúng lúc server đứng thì phải chờ, và khoảng đó chiếm một phần năm thời gian.
 
-Như kiểm tra cây cầu: **load** cho xe chạy giờ cao điểm, **stress** chất thêm tới khi nứt, **spike** đổ xe vào cùng lúc, **soak** chạy cả tuần xem có mỏi kim loại, **capacity** tìm mức tối đa còn an toàn. Stress tốt là **gãy êm**: trả 503 nhanh rồi hồi lại.
+Công cụ gửi một request, chờ trả lời, rồi mới gửi tiếp cho ra p99 là 2,63 ms. Mỗi lần server đứng, nó chỉ có đúng một request bị kẹt, còn 199 request đáng lẽ phải gửi trong giây đó thì nó không gửi. Tính lại độ trễ từ lúc mỗi request lẽ ra phải đi, p99 thành 974,7 ms. Gửi đúng lịch, không chờ ai, thì ra 956,9 ms.
 
-Mục tiêu đúng: "p99 < 300 ms ở 450 req/s (peak 300 × 1,5) trong 30 phút, lỗi < 0,1%", hỗn hợp request như production, ghi vào script để pipeline tự fail.
+Lỗi đo này có tên là coordinated omission. Nó nguy hiểm vì con số sai lại rất đẹp.
 
-### 2.1 Open hay closed model?
+```mermaid
+flowchart LR
+  SLO["SLO: 450 req/s, p99 < 300 ms"] --> M["Mô hình tải open"]
+  M --> T["Load, stress, spike, soak"]
+  T --> R["RED + USE: bão hoà đầu tiên"]
+  M -.->|"closed model"| CO["Coordinated omission: p99 đẹp giả"]
+```
 
-**Closed**: N user ảo gửi, chờ response, nghỉ, gửi tiếp. Throughput = N / (phản hồi + think time): 100 user, think 1 s, response 0,1 s là ~91 req/s; response chậm thành 2 s thì còn 33 req/s. Công cụ **tự giảm tải** đúng lúc server yếu. **Open**: request đến theo lịch cố định, bất kể server, như người dùng Internet.
+Kiểu gửi xong rồi chờ gọi là closed model. Ngoài chuyện đo sai, nó còn tự giảm tải khi server chậm. 100 user, mỗi người nghỉ 1 giây giữa hai lần bấm, server trả lời trong 0,1 giây thì được khoảng 91 request mỗi giây. Server chậm thành 2 giây thì chỉ còn 33. Người dùng thật trên Internet không biết server đang mệt mà nhường, họ cứ tới. Cách gửi theo lịch cố định gọi là open model, và API công khai thì nên test kiểu này. Closed model vẫn đúng khi số bên gọi là cố định, như mười worker đọc hàng đợi.
 
-| Mô hình | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Open** (`constant-arrival-rate`, `injectOpen`) | API công khai, traffic Internet | client cố định, tự chờ nhau |
-| **Closed** | số client cố định: worker, batch job | muốn biết hành vi khi quá tải |
-
-### 2.2 Coordinated omission
-
-Thí nghiệm JDK 21: server ~1 ms mỗi request, cứ 5 giây đứng 1 giây; 200 req/s trong 20 giây.
-
-| Cách đo (ms) | avg | p99 | max |
-| --- | --- | --- | --- |
-| Closed, từ lúc gửi thật | 2,76 | **2,63** | 1.007 |
-| Closed, từ lúc **lẽ ra** gửi | 147,6 | **974,7** | 1.007 |
-| Open (virtual thread) | 106,8 | **956,9** | 1.011 |
-
-Cách đầu chỉ ghi một mẫu chậm mỗi lần stall (~0,1% số mẫu). Sửa: tính latency từ thời điểm dự kiến, hoặc dùng open model.
-
-## 3. Script mẫu (k6)
+## Một script tự biết trượt
 
 ```javascript
 import http from 'k6/http';
@@ -146,61 +121,53 @@ export default function () {
 }
 ```
 
-Gatling (`injectOpen`) hợp team Java; JMeter mặc định closed model. Môi trường phải giống production: CPU limit, số pod, DB cỡ thật.
+`constant-arrival-rate` là open model của k6. Con số 450 lấy từ giờ cao điểm thật là 300 request mỗi giây, nhân 1,5 để dự phòng. Các ngưỡng trong `thresholds` lấy từ cam kết với người dùng, không đạt thì k6 thoát với mã lỗi và pipeline đỏ, khỏi cần ai ngồi đọc biểu đồ rồi gật đầu.
 
-::::deep[Đo gì và tìm bottleneck]
-- **RED** cho mỗi endpoint: Rate, Errors (kể cả timeout phía client), Duration. **USE** cho mỗi tài nguyên: Utilization, Saturation (việc đang chờ), Errors. Thời gian phản hồi ≈ thời gian phục vụ / (1 − utilization): 80% bận là gấp 5, 90% gấp 10.
-- **Không trung bình p99** của 10 pod: gộp histogram rồi tính (`histogram_quantile` trên tổng bucket, Micrometer `publishPercentileHistogram`).
-- **Định luật Little** L = λ × W: 400 req/s × 50 ms = 20 request đang xử lý; 200 thread luôn bận là số liệu mâu thuẫn.
-- **Bottleneck**: CPU thấp mà thread chờ `getConnection` là pool DB cạn; soak latency tăng dần là GC hoặc rò bộ nhớ; nhiều thread `BLOCKED` là lock; CPU trung bình thấp mà p99 cao là bị throttle bởi CPU limit (`nr_throttled`).
-- **Bộ tạo tải** cũng có thể là bottleneck: server rảnh, k6 báo `dropped_iterations`. Chạy máy riêng, theo dõi CPU của nó.
-- **JMH** đo một hàm trong một JVM; load test đo cả hệ thống. Hai câu hỏi khác nhau.
-::::
+Dòng dễ bỏ qua là `dropped_iterations`. Khi máy chạy k6 không đủ sức, nó lặng lẽ bỏ bớt request và bạn tưởng server chịu được 450. Có dòng này thì lần chạy đó bị tính là trượt.
 
-## 4. Làm việc với AI
+Số trang lấy ngẫu nhiên cũng có lý do. Gọi mãi một trang thì dữ liệu nằm sẵn trong cache, đo ra tốc độ của cache. Database test cũng phải có cỡ gần production, và vài phút đầu lúc JVM còn đang nóng máy thì bỏ khỏi kết quả.
 
-**Giao cho AI:** viết script k6/Gatling từ OpenAPI, sinh feeder dữ liệu, đọc báo cáo và thread dump.
+## Cùng script đó, đổi hình dạng tải
 
-**Tự kiểm:**
+Giữ 450 trong 30 phút để xem tải dự kiến có đạt không, đó là load test, nên chạy trước mỗi bản phát hành lớn. Tăng dần tới khi gãy là stress test, để xem nó gãy thế nào: trả 503 nhanh rồi tự hồi thì tốt, treo luôn cả sau khi tải đã giảm thì phải sửa. Spike test đổ tải vào trong vài giây, hợp khi sắp có flash sale. Soak test giữ tải vừa phải nhiều giờ liền để lộ ra thứ rò rỉ từ từ, như connection mượn mà không trả.
 
-- [ ] Executor là open model (`constant-arrival-rate`, `injectOpen`), không `vus` + `duration` cho API công khai.
-- [ ] Có threshold từ SLO và `dropped_iterations`.
-- [ ] Id lấy ngẫu nhiên từ feeder cỡ production, không một id lặp lại.
-- [ ] Báo cáo ghi môi trường, bậc tải, p99, lỗi, tài nguyên bão hoà đầu tiên.
+Có thời gian cho hai loại thôi thì mình chọn load và soak, vì chúng bắt được nhiều lỗi thường gặp nhất.
 
-## 5. Bài tập
+## Tải không lên nữa mà CPU mới 40%
+
+Tăng từng bậc, tới 800 request mỗi giây thì đứng lại, trong khi CPU còn rảnh. Nghĩa là request đang xếp hàng ở đâu đó. Chỗ xem đầu tiên là connection pool: thread dump thấy nhiều thread chờ `getConnection` thì pool đã cạn. Nhiều thread `BLOCKED` thì là khoá trong code. CPU trung bình thấp mà p99 cao thì xem container có bị bóp bởi CPU limit không, qua chỉ số `nr_throttled`. Sửa xong một chỗ, chỗ nghẽn sẽ chuyển sang nơi khác, nên phải đo lại từ đầu.
+
+Lúc gộp số từ 10 pod, đừng lấy trung bình của 10 cái p99. Một pod rất chậm sẽ chìm mất giữa chín pod kia. Phải cộng histogram của các pod lại rồi mới tính p99, `histogram_quantile` của Prometheus làm được việc này.
+
+## Bài tập
 
 ### Bài 1: Closed model tự giảm tải
 
-Công cụ closed: 50 user ảo, think time 1 s, response bình thường 200 ms, trong sự cố 2 s. Throughput công cụ tạo ra trước và trong sự cố? Production (open, 40 req/s) thấy gì?
+Công cụ closed model chạy 50 user ảo, mỗi người nghỉ 1 giây giữa hai lần gọi. Bình thường server trả lời trong 200 ms, lúc có sự cố là 2 giây. Công cụ tạo ra bao nhiêu request mỗi giây trước và trong sự cố? Production nhận 40 request mỗi giây thì lúc đó thấy gì?
 
 ::::deep[Lời giải Bài 1]
-- Trước: 50 / (0,2 + 1) ≈ **41,7 req/s**. Trong sự cố: 50 / (2 + 1) ≈ **16,7 req/s**: công cụ tự giảm 60% tải đúng lúc server yếu.
-- Production: người dùng vẫn đến 40 req/s. Server chậm vì quá tải thì không theo kịp, hàng đợi tăng tới timeout, retry của client làm tải tăng thêm. Giữ được 2 s thì theo định luật Little có 80 request đang chờ.
-- Bài học: hành vi khi quá tải chỉ lộ ra với open model.
+Trước sự cố: 50 / (0,2 + 1), khoảng 41,7 request mỗi giây. Trong sự cố: 50 / (2 + 1), khoảng 16,7. Công cụ đã tự bớt 60% tải đúng lúc server yếu.
+
+Ở production, người dùng vẫn tới 40 request mỗi giây. Nếu server giữ được mức 2 giây thì lúc nào cũng có 40 × 2 = 80 request đang nằm trong hệ thống, so với 8 lúc bình thường. Pool hay thread không đủ cho 80 thì hàng đợi dài ra, tới timeout, client thử lại và tải còn tăng thêm.
+
+Test bằng closed model thì không bao giờ thấy được đoạn đó.
 ::::
 
 ### Bài 2: Duyệt báo cáo "p99 4 ms, đạt"
 
-AI chạy JMeter Thread Group 200 thread, ramp 10 s, loop forever, trên staging 1 pod với DB 10.000 dòng, mọi request cùng `productId=1`, và kết luận "p99 4 ms, đạt SLO 300 ms ở 450 req/s". Liệt kê lý do không tin được.
+AI chạy JMeter với 200 thread, tăng tải trong 10 giây, lặp mãi, trên staging có 1 pod và database 10.000 dòng, mọi request cùng `productId=1`. Nó kết luận "p99 4 ms, đạt SLO 300 ms ở 450 request mỗi giây". Vì sao chưa tin được?
 
 ::::deep[Lời giải Bài 2]
-- **Closed model**: không chứng minh được 450 req/s đến đúng lịch; dễ dính coordinated omission.
-- **Dữ liệu**: 10.000 dòng và một `productId` nằm gọn trong cache; production có hàng triệu dòng, phân bố lệch.
-- **Môi trường**: 1 pod khác số pod, CPU limit, pool của production.
-- **Thiếu**: hỗn hợp request, tỉ lệ lỗi, tài nguyên bão hoà, thời gian giữ tải (30 phút), warm-up.
-- Làm lại: open model 450 req/s, feeder id ngẫu nhiên, môi trường cỡ production, threshold tự fail.
+Thread Group của JMeter là closed model, nên không chứng minh được 450 request mỗi giây có tới đúng lịch, và p99 dễ dính coordinated omission.
+
+Một `productId` và 10.000 dòng thì nằm gọn trong cache. Production có hàng triệu dòng, và khách không ai xem cùng một sản phẩm.
+
+Staging có 1 pod, khác số pod, CPU limit và cỡ pool của production.
+
+Báo cáo cũng thiếu tỉ lệ lỗi, thời gian giữ tải và tài nguyên nào đầy trước. Chạy lại bằng open model 450 request mỗi giây trong 30 phút, id ngẫu nhiên, dữ liệu cỡ thật, ngưỡng nằm trong script.
 ::::
 
-## Tóm tắt
-
-- Chọn loại test theo câu hỏi: load, stress, spike, soak, capacity.
-- Mục tiêu bằng số từ SLO, ghi thành threshold tự fail.
-- Người dùng thật là open model; closed model che quá tải.
-- Coordinated omission làm p99 đẹp giả; đo từ thời điểm dự kiến.
-- Gộp histogram rồi mới tính p99; tìm tài nguyên bão hoà đầu tiên.
-
-Đọc thêm: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
+Muốn ước lượng trước mức tải cần test thì xem [Ước lượng back-of-the-envelope](https://steelreed.com/posts/uoc-luong-back-of-the-envelope/).
 
 ## Từ vựng tiếng Anh
 
@@ -216,7 +183,3 @@ AI chạy JMeter Thread Group 200 thread, ramp 10 s, loop forever, trên staging
 | saturation | /ˌsætʃ.əˈreɪ.ʃən/ | mức bão hoà, việc đang chờ | "Saturation shows up as requests waiting for a connection." |
 | bottleneck | /ˈbɑː.t̬əl.nek/ | điểm nghẽn | "The bottleneck moved from the pool to the database." |
 | warm-up | /ˈwɔːrm.ʌp/ | giai đoạn khởi động | "We discard the first three minutes as JIT warm-up." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

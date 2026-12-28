@@ -1,6 +1,6 @@
 ---
 title: "Design patterns through refactoring: Strategy"
-description: "Learn Strategy by refactoring a data-sync class full of if/else: the starting smell, extracting the interface step by step, strategies as lambdas and functional interfaces, picking a strategy in Spring with a registry, and the traps around state, thread safety and rounding money."
+description: "Adding a Wi-Fi-only sync mode means editing four methods, and last time one was missed and data went over the customer's 4G. We pull the sync method out with Strategy, look at who does the choosing, and see when if/else is still better."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,22 +13,7 @@ tags: [strategy-pattern, open-closed-principle, functional-interface, refactorin
 > **Design patterns through refactoring** series: **1. Strategy** · [2. Template Method and composition](/en/posts/template-method-va-composition) · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
 :::summary
-```mermaid
-flowchart TD
-  SM["Smell: the same question repeated"] --> Q{"Set of options?"}
-  Q -->|"2–3 branches that never change"| IF["if/else"]
-  Q -->|"closed set"| EN["Enum with methods"]
-  Q -->|"open set / own dependencies"| ST["Strategy"]
-  ST --> SP["Spring: List → Map, checked at startup"]
-```
-
-- The Strategy smell: **the same question** (`online?`, which type?) asked again in several methods.
-- Strategy = pull "how to do it" into an interface, one class per way; the context holds a single reference.
-- Strategy only **moves** the branching: the decision lives in one place (config, a registry, an Observer).
-- A one-method interface is a functional interface: lambdas are strategies and compose (composite).
-- A stateful strategy as a shared singleton bean mixes users' data.
-
-**Read on if:** your code has the same `if (mode == ...)` in three or more methods, or you're about to review a "Strategy" an AI created.
+When several methods ask the same question, such as online or offline, turn each way of doing the work into an object and let one place choose. That is Strategy. The question is still there, but now it gets asked exactly once. For two or three short branches that rarely change, stay with `if/else`.
 :::
 
 ::::sheet
@@ -106,24 +91,13 @@ public ShippingCalculator(List<FeeStrategy> all) {
 - One-implementation interfaces, two-branch strategies that never change.
 ::::
 
-## 1. The problem
+A data sync component has an `online` flag, and `if (online)` appears in `sync()`, `retry()`, `conflict()` and `progress()`. Last time a mode was added, whoever did it remembered three places and forgot `retry()`. Data went out over 4G and the customer paid for the traffic. Now there's a request for a "Wi-Fi only" mode.
 
-A data sync component has an `online` flag, and the same `if (online)` appears in `sync()`, `retry()`, `conflict()`, `progress()`. Adding a "Wi-Fi only" mode means editing all four running methods; last time `retry()` was missed and data went over the customer's 4G.
+One `if` is nothing to worry about. Four methods asking the same question is, because every new mode comes with four chances to forget.
 
-## 2. Key idea
+## Stop asking, just call
 
-Patterns aren't something you "apply" up front: they show up **after** a specific smell, as the shared name for a fix. **Strategy** pulls "how to do it" into an interface with one class per way; the context holds one reference and just calls it. A new variant is a new class, no edits to old code (Open/Closed). But Strategy only **moves** the branching: something still decides which strategy to use, at startup (`@ConditionalOnProperty`), per request (a registry looked up by key), or on state changes (Observer).
-
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| `if/else`, `switch` | 2–3 short branches, rarely changing, in one place | the same question repeats across methods |
-| Enum with abstract methods | a **closed** set in one module (order states) | variants need their own dependencies |
-| Strategy | an **open** set, own dependencies, swapped at runtime, needs mocking | no smell yet: a one-implementation interface is over-engineering |
-| A lambda as strategy | short, stateless rules (discounts, sorting) | long rules that deserve a name and their own tests |
-
-Wait for the second or third change of the same kind (rule of three) before extracting.
-
-## 3. In Java
+Give each way of syncing its own class behind one interface. `DataSyncManager` holds a single object and calls it. The example below is cut down to `sync()`; the other three methods work the same way.
 
 ```java
 interface SyncStrategy { void sync(String data); }
@@ -148,10 +122,17 @@ manager.sync("logs");                                      // dry-run: logs
 DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-Other languages: Go uses implicit interfaces or function types (`type Pricing func(Order) Money`); TypeScript passes functions or objects with methods.
+That's Strategy. The Wi-Fi mode is now a new class, and `CloudSync`, which works, stays closed. Since the interface has a single method you can also pass a lambda, as in the `dry-run` line. The last line combines two discount policies into one that takes the higher amount, without another class. Long rules that deserve a name and tests of their own should still be classes.
 
-::::deep[Strategy in Spring: a registry checked at startup]
-Each strategy is a bean that declares its key; inject `List<FeeStrategy>`, build an `EnumMap`, and throw on duplicates or gaps so the app refuses to start with bad config.
+The `strategy` field is `volatile` because the network state usually changes on another thread. Without it, the syncing thread may go on using the old strategy.
+
+Before deleting the old `if`s, run both versions on the same inputs and compare. Splitting the branches and writing that comparison test is work you can give to an AI.
+
+## Where the question went
+
+`if (online)` hasn't disappeared. Someone still has to decide which one to use, and the gain is that there is now one place where it happens. For this component it's the code that listens to the network: when the network changes it calls `use(...)`, built with [Observer](https://steelreed.com/en/posts/observer-pattern-va-spring-event/). If the choice is fixed for the whole server, make it at startup with `@ConditionalOnProperty`.
+
+On a backend the most common case is a different choice per request, such as a shipping fee that depends on the carrier. Spring collects every `FeeStrategy` bean for you, and you sort them into an `EnumMap` by carrier:
 
 ```java
 ShippingCalculator(List<FeeStrategy> all) {
@@ -163,26 +144,30 @@ ShippingCalculator(List<FeeStrategy> all) {
 }
 ```
 
-Strategies shared across requests must be **stateless**. Per-user state goes in through parameters, or a new strategy per session.
-::::
+Declare a carrier twice or forget one and the app won't start, which is far better than an order failing in the middle of the night.
 
-## 4. Working with AI
+By default a Spring bean is a single object for the whole app, shared by every request. So a strategy shouldn't keep user data in its fields; whatever it needs comes in as a parameter. The first exercise shows what happens when you forget.
 
-**Hand to AI:** splitting an `if/else` into strategies, tests comparing old and new results over many inputs, a Spring registry checking duplicates and gaps.
+## When you don't need Strategy
 
-**Check yourself in AI-written code:**
+```mermaid
+flowchart TD
+  SM["Smell: the same question repeated"] --> Q{"Set of options?"}
+  Q -->|"2–3 branches that never change"| IF["if/else"]
+  Q -->|"closed set"| EN["Enum with methods"]
+  Q -->|"open set / own dependencies"| ST["Strategy"]
+  ST --> SP["Spring: List → Map, checked at startup"]
+```
 
-- [ ] There's a real smell: the same question in several places, or a set of variants that will keep growing.
-- [ ] The choice of strategy lives in exactly one place.
-- [ ] Strategies that are singleton beans hold no per-user state.
-- [ ] The registry fails at startup on missing or duplicate keys.
-- [ ] There's a test comparing results with the old code before the old code is deleted.
+If there are two or three short branches in one place that don't change from one year to the next, leave the `if`. If the set of choices is closed, like order states, an enum with an abstract method is tidier: everything is in one file, and the compiler makes every constant implement it. An enum gives up when a branch needs something injected, so once one of them needs its own HTTP client or API key, move to Strategy.
 
-## 5. Exercises
+I usually wait until someone adds the same kind of branch a second or third time. Split early and you tend to guess the wrong line. An interface with exactly one implementation, added "so we can extend it later", is just one more jump for the reader.
+
+## Exercises
 
 ### Exercise 1: Review the AI's `LocalSync`
 
-The AI made `LocalSync` a `@Component` injected into `DataSyncManager` for every user, saying "proper Strategy, easy to test". User A sees user B's data in the offline queue, and there are occasional `ArrayIndexOutOfBoundsException`s with no clear source. Find the bugs and fix them.
+An AI made `LocalSync` a `@Component` and injected it into `DataSyncManager` for every user, noting "proper Strategy, easy to test". User A sees user B's data in the offline queue, and now and then there's an `ArrayIndexOutOfBoundsException` from nowhere obvious. Find the bugs and fix them.
 
 ```java
 @Component
@@ -193,30 +178,22 @@ final class LocalSync implements SyncStrategy {
 ```
 
 ::::deep[Solution 1]
-- A singleton bean shared by every user: A's and B's `pending` are the same list.
-- `ArrayList` isn't thread-safe; concurrent `add`s corrupt its internal array, producing `ArrayIndexOutOfBoundsException`.
-- Fix: a stateless strategy, with queues split per user in durable storage (a `pending_sync(user_id, payload)` table, or on-device storage). The strategy is only "how": `sync(userId, data)` writes to the right user's queue.
+There is one `LocalSync` object for the whole app, so A's and B's `pending` are the same list. `ArrayList` also isn't safe when several threads write: requests calling `add` at the same moment corrupt the array inside it, which produces the `ArrayIndexOutOfBoundsException`.
+
+Fix: the strategy keeps nothing in its fields. Queues are separate per user and live somewhere durable, such as a `pending_sync(user_id, payload)` table or storage on the device. The method becomes `sync(userId, data)` and writes to that user's queue.
 ::::
 
 ### Exercise 2: Choose between an enum and Strategy
 
-Shipping has three carriers: express 30,000 VND + 8,000/kg; economy 15,000 VND + 500/km, free from 500,000 VND; pickup free. Next year 4 more carriers are planned, each calling its own quoting API. The AI offers (A) an enum `Carrier` with an abstract `fee(Parcel)`; (B) a `FeeStrategy` interface + a Spring registry. Pick one, give the reason and when the choice flips.
+Shipping has three carriers: express 30,000 VND + 8,000/kg; economy 15,000 VND + 500/km, free from 500,000 VND; pickup is free. Next year 4 more carriers are planned, each with its own quoting API. The AI offers (A) an enum `Carrier` with an abstract method `fee(Parcel)`; (B) a `FeeStrategy` interface with a Spring registry. Which do you pick, and what would change your mind?
 
 ::::deep[Solution 2]
-Pick **B**. New carriers need their own dependencies (HTTP clients, API keys), which an enum can't inject, and the set of carriers is **open**. The registry checks duplicates and gaps at startup, and a new carrier is just a new bean.
+Pick B. The new carriers need their own HTTP clients and API keys, which can't be injected into an enum, and the list will keep growing. The registry checks for duplicates and gaps at startup, and a new carrier is a new bean.
 
-Pick **A** if the carriers are fixed and fees are pure formulas: the compiler forces every constant to implement the method, the code sits in one file, no Spring needed. Either way, round money in one place (`setScale(0, HALF_UP)` for VND) and test against the old function.
+Pick A if the carriers are fixed and the fees are only formulas. The compiler makes every constant implement the method, the code sits in one file, and there's no need for Spring.
+
+Either way, round money in one place (`setScale(0, HALF_UP)` for VND) and test against the old function.
 ::::
-
-## Summary
-
-- The Strategy smell: the same question repeated across methods.
-- Strategy pulls the "how" into an interface; the context holds one reference.
-- Strategy moves the branching to one place; it doesn't remove it.
-- `if/else` for a few fixed branches, enums for closed sets, Strategy for open sets.
-- Shared strategies must be stateless; registries check at startup.
-
-Further reading: [Template Method and composition](/en/posts/template-method-va-composition).
 
 ## Useful phrases for interviews
 

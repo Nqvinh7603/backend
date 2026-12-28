@@ -1,6 +1,6 @@
 ---
 title: "Databases: the library exercise, fixing the brief and reviewing the schema before querying"
-description: "The library exercise in real working order: fix the brief, turn business rules into constraints, emulate a partial unique index on MySQL, make returns idempotent, review schemas and SQL an AI wrote."
+description: "The library exercise asks which books haven't been returned, and its schema has no return date. We fix the brief before coding, then turn \"one copy, one borrower\" into a database constraint that still lets the book go out again next week."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,20 +13,7 @@ tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-joi
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · **4. Library exercise** · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  R["Rule: one copy,<br/>one borrower"] --> W["UNIQUE(book_id)<br/>can never be borrowed again"]
-  R --> J["check in Java<br/>race slips through in 40 ms"]
-  R --> P["at most one open loan<br/>constraint in the DB"]
-```
-
-- Before querying, check the schema can answer the business questions: the spec lacks `returned_at`.
-- "One copy, one borrower" means at most **one open loan**, not `UNIQUE(book_id)`.
-- MySQL has no partial indexes: a generated column (NULL once returned) + `UNIQUE`.
-- A DB constraint stops races that a Java check-then-insert lets through; returning a book is a compare-and-set.
-- AI writes queries in a minute; you fix the spec, review the schema, and catch NULL, zero-count and date traps.
-
-**Read on if:** you're about to turn a business spec into a schema, or review an AI-generated schema and SQL.
+Read each sentence of the brief and ask two things: which column answers it, and what in the database enforces it. "One copy, one borrower" means at most one open loan per copy, so `UNIQUE(book_id)` is wrong, and a check in Java fails when two people click at the same moment. MySQL can do it with a generated column and a `UNIQUE`.
 :::
 
 ::::sheet
@@ -96,29 +83,34 @@ WHERE invoice_no = 1003
 - Wrapping a column in a function so the index can't be used.
 ::::
 
-## 1. The problem
+> The library lends books to members. A copy can only be borrowed by one person. Late returns are fined per day. Print the list of unreturned books.
 
-The spec says "a copy can only be borrowed by one person". The first schema adds `UNIQUE(book_id)`: tests pass, but in week two no copy can be borrowed again. The fix moves the check into Java; two librarians click 40 ms apart and copy B0001 ends up in 2 open loans.
+Every practice brief looks something like this, with a table diagram attached. The easiest thing is to hand all of it to an AI, and a minute later you have the DDL and thirty queries. Before you do that, take a pen and go through the brief sentence by sentence.
 
-## 2. Key idea
+## The last sentence has no answer
 
-The spec talks in time ("at any moment"), while a simple constraint applies to every row forever. A copy has many loans over time (**1-n**), only one open at a time. Translate each sentence of the spec into a question the schema must answer and a constraint the database keeps; anything that won't translate goes back as a question.
+"The list of unreturned books." The loan table in the diagram has a loan date, a due date and a penalty, but no return date. No query, however clever, can help. Add `returned_at`, NULL while the book is out.
 
-| Problem in the spec | Fix |
-| --- | --- |
-| Asks "unreturned books" with no return-date column | `returned_at DATETIME NULL` (NULL = not returned) |
-| `UNIQUE(book_id)` | at most one **open** loan per copy |
-| "Book 1-1 Book_Invoice" | Book 1-n Loan |
-| Loan and due dates nullable, penalties can go negative | `NOT NULL`, `CHECK (penalty >= 0)`, `CHECK (date_out < due_date)` |
+Read on and a few more turn up. The due date allows NULL, and a loan without a due date is never overdue, so both dates have to be `NOT NULL`. The penalty can go negative; add `CHECK (penalty >= 0)`. The diagram draws books and loans as 1-1, although one copy is borrowed many times over the years. And does "delete a book" mean really delete it, or hide it? Really deleting a book that someone has borrowed loses the history. That one has to go back to whoever wrote the brief.
 
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| `NOT NULL`, `CHECK` | required values, fixed domains | lists that change: lookup table + FK |
-| Plain `UNIQUE` | unique forever (card numbers) | unique "at one moment" |
-| Partial unique | at most one open loan per copy | rules spanning several tables |
-| Application checks | early, friendly errors | as the only line of defense |
+## UNIQUE works for exactly one week
 
-## 3. In SQL
+"A copy can only be borrowed by one person" sounds like `UNIQUE(book_id)` on the loan table. The test is green: a second person asking for the same copy is refused. In the second week the books come back, and none of them can be borrowed again.
+
+The brief talks about one moment, while `UNIQUE` counts every row there has ever been. The test was missing a step: borrow, return, borrow again.
+
+The fix removes `UNIQUE` and checks in Java instead: look for an open loan on this copy, and insert one if there is none. One afternoon two librarians click "lend" 40 ms apart. Both look, both find nothing, and copy B0001 ends up in two open loans.
+
+```mermaid
+flowchart LR
+  R["Rule: one copy,<br/>one borrower"] --> W["UNIQUE(book_id)<br/>can never be borrowed again"]
+  R --> J["check in Java<br/>race slips through in 40 ms"]
+  R --> P["at most one open loan<br/>constraint in the DB"]
+```
+
+## Count only the loans that are open
+
+What we need is a constraint inside the database that applies only to unreturned loans. PostgreSQL has it built in, a partial unique index, in one line. MySQL doesn't, so we take a detour:
 
 ```sql
 -- MySQL: a generated column that only has a value while the loan is open
@@ -134,79 +126,41 @@ CREATE TABLE loan (
   CONSTRAINT chk_loan_dates CHECK (date_out < due_date)
 );
 -- PostgreSQL: CREATE UNIQUE INDEX ON loan (book_id) WHERE returned_at IS NULL;
+```
 
--- Returning a book: compare-and-set, a second run updates 0 rows
+While a loan is open, `open_book_id` equals the book's code; once it's returned, it becomes NULL. `UNIQUE` allows any number of NULLs, so the history can keep growing while there is only ever one open loan.
+
+When two librarians click together now, the second gets error 1062. Spring turns it into a `DuplicateKeyException`; catch it and answer "this book is on loan" instead of letting it become a 500. The check in Java can stay, to tell the user early, but nothing depends on it alone any more.
+
+A real table also needs foreign keys to the book, the member and the staff member who issued the loan. The code printed on a book's label will change one day, so in a real system I would use a separate id as the primary key and keep the code in a `UNIQUE` column.
+
+## Now the queries
+
+With the schema right, the queries are usually short. There are three places I always check again, whoever wrote them. Any question about overdue books needs `returned_at IS NULL`, or books returned last year still count. "Each member with their number of loans" has to show 0 for people who never borrowed, which means a `LEFT JOIN` and counting a column of the loan table. "Today's loans" compares `date_out` with the range from the start of today to the start of tomorrow, in the library's time zone. The reasons are in [the post on JOIN and GROUP BY](https://steelreed.com/en/posts/bai-tap-sql-join-group-by/).
+
+Test data should have five people: returned on time, returned late, overdue now, borrowed today, and never borrowed.
+
+## Exercises
+
+### Exercise 1: Returned twice
+
+Member M0002 complains: loan 1003 was returned last week, on its due date, and now it shows a penalty of 3.0 and today as the return date. The log has two "return" commands for this loan; the second came from a job that replays the queue, 6 days after the first. The code loads the loan into Java, sets `returnedAt` and `penalty` (0.5 per day late), and saves. What happened, what do you do right now, and how do you fix the code?
+
+::::deep[Solution 1]
+The second command loaded the loan, never asked whether it was already closed, and overwrote the real return date with today. Six days late at 0.5 a day makes 3.0.
+
+Right now: stop the replay job, correct loan 1003 from the first log line, then look for other loans that also have two return commands.
+
+Fix the code with one statement that only touches an open loan:
+
+```sql
 UPDATE loan SET returned_at = NOW(),
        penalty = GREATEST(DATEDIFF(NOW(), due_date), 0) * 0.5
 WHERE invoice_no = ? AND returned_at IS NULL;
 ```
 
-Spring reports error 1062 as `DuplicateKeyException`; catch it to return "this book is on loan" instead of a 500. For returns, check the row count from `executeUpdate()`. Go, Node.js and C# use the same DDL and the same unique-violation handling.
-
-::::deep[Common traps in library queries]
-- **Overdue**: always include `returned_at IS NULL`, or long-returned books count as overdue.
-- **"Each member with their loan count"**: `LEFT JOIN` + `COUNT(l.invoice_no)` so members with no loans show 0.
-- **Dates**: compare bare columns with half-open ranges (`date_out >= CURRENT_DATE AND date_out < CURRENT_DATE + INTERVAL 1 DAY`), with "today" in the business time zone.
-- **Deletes**: default `RESTRICT` foreign keys for books and members with history; soft delete when history must stay.
-- **Natural keys** (the code on the book's label) change with the business; use a surrogate primary key and make the code `UNIQUE`.
+The first run changes 1 row, a later one 0 rows, and the application answers "this loan has already been returned". However many times you call it, the result is the same as calling it once; that property is called idempotent. The test is very short: return the book twice, and the return date and penalty don't change after the second call.
 ::::
-
-## 4. Working with AI
-
-**Hand to AI:** DDL from an agreed ERD, draft queries, sample data relative to `NOW()` covering: returned on time, returned late, overdue, borrowed today, never borrowed.
-
-**Check yourself in AI-written code:**
-
-- [ ] Every business question in the spec has a column that answers it.
-- [ ] "At one moment" rules are partial unique, not plain `UNIQUE`.
-- [ ] Loan and due dates are `NOT NULL`; penalties have `CHECK (penalty >= 0)`.
-- [ ] Every overdue condition includes `returned_at IS NULL`.
-- [ ] The return statement has `AND returned_at IS NULL` and checks the row count.
-
-## 5. Exercises
-
-### Exercise 1: Review the AI's `loan` table
-
-The AI says "two people borrowing the same copy is blocked by a DB constraint". Find the bugs, name a test that proves it, fix it.
-
-```sql
-CREATE TABLE loan (
-  invoice_no  INT AUTO_INCREMENT PRIMARY KEY,
-  card_no     VARCHAR(5) NOT NULL,
-  book_id     VARCHAR(5) NOT NULL UNIQUE,
-  date_out    DATETIME,
-  due_date    DATETIME,
-  returned_at DATETIME NULL,
-  penalty     DECIMAL(10,3) DEFAULT 0
-);
-```
-
-::::deep[Solution 1]
-- **`book_id ... UNIQUE`** does stop two simultaneous borrowers, but also every later loan. Test: borrow B0001, return it, borrow again; the second loan fails with 1062. Fix: `open_book_id` + `UNIQUE` (MySQL) or a partial unique index (PostgreSQL).
-- Nullable `date_out`, `due_date`: a loan with no due date is never overdue. Add `NOT NULL` and `CHECK (date_out < due_date)`.
-- `penalty` lacks `NOT NULL` and `CHECK (penalty >= 0)`.
-- Missing foreign keys to `member` and `book`, and the column for the staff member who issued the loan.
-::::
-
-### Exercise 2: Read a book-return incident
-
-Member M0002 complains: loan 1003 was returned on time last week, and now shows a 3.0 penalty with today as the return date. The log has two "return" commands for loan 1003; the second came from a queue-replay job 6 days later. The code loads the loan into Java, sets `returnedAt` and `penalty`, then saves. Diagnose it, say what to do in 15 minutes, fix the root cause.
-
-::::deep[Solution 2]
-- **Diagnosis:** returning isn't idempotent. Java read-modify-write doesn't check whether the loan is closed, so the replay overwrote the real return date and charged 6 days × 0.5 = 3.0.
-- **15 minutes:** fix loan 1003 by hand from the first log entry, pause the replay job, look for other loans overwritten the same way.
-- **Root fix:** a single `UPDATE ... WHERE invoice_no = ? AND returned_at IS NULL` as in section 3; a second run updates 0 rows and the app reports "already returned".
-::::
-
-## Summary
-
-- Check the schema can answer every business question before writing queries.
-- "Only one at a time" is a partial unique, not a plain `UNIQUE`.
-- MySQL emulates a partial unique with a generated column + `UNIQUE`.
-- DB constraints stop races; application checks only give early errors.
-- Returning a book is a compare-and-set: a second run changes nothing.
-
-Further reading: [Indexes and query performance](/en/posts/database-phan-3).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Duyệt code AI viết: checklist theo rủi ro và kiểm tra tự động"
-description: "PR do AI viết dài, tự tin và trông hợp lý. Cách để máy bắt phần máy bắt được (compile, test, ArchUnit, mutation test, quét phụ thuộc) và để người tập trung vào invariant, quyền, migration và hành vi khi lỗi; kèm checklist theo mức rủi ro."
+description: "PR 1.400 dòng do agent viết, 212 test xanh, duyệt trong 9 phút, tuần sau 37 đơn hoàn tiền sai. Duyệt code AI thì nên để máy đọc phần nào, mình đọc phần nào, và làm sao biết bộ test có bắt được lỗi không."
 date: 2026-11-27
 area: devops-tooling
 level: senior
@@ -14,21 +14,7 @@ coverIcon: "lucide:scan-eye"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · **4. Duyệt code AI viết** · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  P["PR do AI viết"] --> G["Cổng máy: compile, test, ArchUnit, quét"]
-  G --> R["Phân loại rủi ro"]
-  R -- "thấp" --> L["Duyệt lướt"]
-  R -- "cao: tiền, quyền, migration" --> H["Người đọc từng dòng"]
-```
-
-- AI làm rẻ việc viết code, không làm rẻ việc kiểm; người duyệt vẫn chịu trách nhiệm cho thứ được merge.
-- Để máy bắt phần máy bắt được: compile, test, quy tắc kiến trúc, mutation test, quét phụ thuộc và secret.
-- Duyệt theo rủi ro, không theo số dòng: tiền, quyền, dữ liệu, migration, concurrency được đọc từng dòng.
-- Test do AI viết hay kiểm lại đúng điều AI tin; **mutation test** cho biết test có bắt được lỗi không.
-- PR quá lớn thì yêu cầu chia: đổi tên, test đặc tả, đổi logic.
-
-**Đọc tiếp nếu:** team bạn đã dùng agent mở PR, hoặc bạn thấy mình duyệt PR 1.000 dòng trong 10 phút.
+Code AI viết hiếm khi sai cú pháp, nó sai ở những thứ không hiện trong diff: transaction bị mất, quyền không được kiểm, migration làm chết bản đang chạy. Cho máy chặn những lỗi lặp đi lặp lại, để dành sức đọc từng dòng ở chỗ dính tới tiền, quyền và dữ liệu. PR nói "không đổi hành vi" thì phải có test chứng minh, viết từ trước khi sửa.
 :::
 
 ::::sheet
@@ -52,38 +38,15 @@ flowchart LR
 - Test xanh có đủ không? → Không; mutation test đo test có bắt lỗi không.
 ::::
 
-## 1. Vấn đề
+Agent mở một PR 1.400 dòng, tiêu đề "refactor service hoàn tiền, không đổi hành vi". Mô tả rõ ràng, 212 test xanh. Người duyệt lướt qua, thấy tên hàm đẹp hơn trước, bấm approve sau 9 phút. Tuần sau kế toán gửi một danh sách 37 đơn: tiền đã hoàn, trạng thái vẫn là "đã thanh toán".
 
-Agent mở PR 1.400 dòng "refactor service hoàn tiền, không đổi hành vi", 212 test xanh, được approve sau 9 phút. Tuần sau, **37 đơn** bị hoàn tiền nhưng vẫn "đã thanh toán": `@Transactional` bị chuyển sang method gọi nội bộ.
+Lần lại thì thấy `@Transactional` đã bị chuyển từ method ngoài vào một method gọi nội bộ, và ở đó nó không có tác dụng. Dòng annotation vẫn còn trong diff, chỉ là nằm ở chỗ khác. Chín phút cho 1.400 dòng thì không ai thấy nổi.
 
-## 2. Ý chính
+Đọc nhanh hơn cũng không giải quyết được chuyện này. Cần bớt phần phải đọc đi.
 
-Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, test xanh, lỗi nằm ở invariant, quyền và hành vi khi lỗi. Máy chịu phần lặp lại, người chịu phần không đảo ngược được.
+## Để máy đọc trước
 
-| Lỗi AI hay mắc | Ví dụ | Ai bắt |
-| --- | --- | --- |
-| Bịa API hoặc thư viện | method không có; package tên gần giống package thật | compile; duyệt phụ thuộc |
-| Test kiểm lại cách cài đặt | mock trả gì thì assert đúng cái đó | mutation test |
-| Đổi hành vi trong "refactor" | mất transaction, đổi thứ tự validate | test đặc tả có trước; người |
-| Thiếu kiểm quyền | lấy đơn theo id không kiểm chủ | chủ yếu người |
-| Lệch kiến trúc | controller gọi thẳng repository | ArchUnit |
-| Migration nguy hiểm | đổi tên cột một bước khi deploy cuốn chiếu | lint migration; người |
-
-### 2.1 Đọc kỹ chỗ nào?
-
-**Vùng rủi ro cao:** tiền, quyền và xác thực, dữ liệu cá nhân, migration, concurrency, API công khai.
-
-| Cách duyệt | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Duyệt lướt, dựa vào cổng máy | test, tài liệu, refactor cục bộ có test đặc tả | PR chạm vùng rủi ro cao |
-| Đọc từng dòng | file trong vùng rủi ro cao | cả 1.400 dòng: mệt và bỏ sót |
-| Yêu cầu chia PR | trộn đổi tên máy móc với đổi logic | đổi tên sinh bằng IDE |
-
-**Test đặc tả** (characterization test) ghi lại hành vi hiện tại, merge riêng trước refactor: bằng chứng cho "không đổi hành vi".
-
-## 3. Trong Java
-
-Quy ước thành test trong CI: agent đọc lỗi và tự sửa.
+Có những lỗi AI mắc đi mắc lại, và máy bắt giỏi hơn người. Gọi một method không tồn tại thì compile là lộ. Thêm một thư viện có tên na ná thư viện thật thì quét phụ thuộc sẽ báo. Còn quy ước riêng của team, thứ hay bị phá nhất, thì viết thành test:
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -102,29 +65,31 @@ class ArchitectureTest {
 // mvn verify -> vi phạm làm build đỏ, kèm tên class và method
 ```
 
-::::deep[Cổng máy trong CI và mutation test]
-| Cổng | Bắt gì | Công cụ ví dụ |
-| --- | --- | --- |
-| Compile, test | method bịa, hành vi đã có test | `mvn verify` |
-| Quy tắc kiến trúc | lệch tầng, `@Transactional` sai chỗ | ArchUnit |
-| Phân tích tĩnh | nuốt lỗi, null | Error Prone, SpotBugs, Sonar |
-| Mutation test trên diff | test không bắt được lỗi | PIT, giới hạn theo gói đổi |
-| Quét phụ thuộc, secret | thư viện có lỗ hổng, key trong code | Dependabot, gitleaks |
-| Lint migration | lock bảng lâu, thay đổi không tương thích | squawk (PostgreSQL) |
+Quy tắc thứ hai chặn đúng kiểu lỗi trong câu chuyện trên, khi `@Transactional` rơi vào một method không public. Nó không bắt được trường hợp method public gọi nhau trong cùng class, nên vẫn phải để mắt. Dù vậy, viết quy ước thành test có một cái lợi nữa: agent đọc được lỗi build và tự sửa trước khi bạn phải mở PR ra.
 
-**Mutation test** sửa nhỏ code (đổi `>` thành `>=`, bỏ một lời gọi) rồi chạy lại test. Test vẫn xanh nghĩa là test không kiểm điều đó. Với test do AI viết, tỉ lệ mutant sống sót trung thực hơn độ phủ dòng.
-::::
+## 212 test xanh nói lên điều gì
 
-## 4. Làm việc với AI
+Test cũng do AI viết, từ chính đoạn code nó vừa viết. Nó hay giả lập một thứ rồi kiểm đúng thứ vừa giả lập, nên code hiểu sai thì test cũng hiểu sai y như vậy.
 
-**Giao cho AI:** lượt duyệt đầu (tóm tắt diff theo vùng rủi ro), test đặc tả trước refactor.
+Muốn biết test có tác dụng thật không, hãy phá code rồi xem test có kêu không. Mutation test làm việc đó tự động: đổi `>` thành `>=`, bỏ bớt một lời gọi, chạy lại test. Phá rồi mà vẫn xanh thì chỗ đó chưa được kiểm. Với Java có PIT, và chỉ nên chạy trên những gói vừa sửa, chạy cả dự án thì lâu.
 
-**Tự kiểm trong code AI viết:**
+Với PR nói "không đổi hành vi", yêu cầu một PR đi trước, chỉ gồm test ghi lại hành vi hiện tại, gọi là test đặc tả (characterization test). Merge nó xong mới tới refactor. Test cũ vẫn xanh trên code mới thì câu "không đổi hành vi" mới có căn cứ.
 
-- [ ] PR "không đổi hành vi" có test đặc tả merge trước.
-- [ ] Mọi chỗ truy cập dữ liệu kiểm quyền theo người gọi, không theo id client gửi.
-- [ ] Transaction, lock, idempotency còn nguyên sau khi tách hoặc gộp hàm.
-- [ ] Migration tương thích với bản đang chạy và có đường rollback.
+## Chỗ phải tự đọc từng dòng
+
+```mermaid
+flowchart LR
+  P["PR do AI viết"] --> G["Cổng máy: compile, test, ArchUnit, quét"]
+  G --> R["Phân loại rủi ro"]
+  R -- "thấp" --> L["Duyệt lướt"]
+  R -- "cao: tiền, quyền, migration" --> H["Người đọc từng dòng"]
+```
+
+Tiền, quyền truy cập, dữ liệu cá nhân, migration, code chạy song song, API đã công khai. Đụng tới những thứ này thì đọc hết, đọc chậm, và đọc cả phần quanh diff, vì dòng bị thiếu không hiện màu gì. Một hàm lấy đơn theo id mà không kiểm chủ đơn trông hoàn toàn bình thường.
+
+Phần còn lại như tài liệu hay đổi tên bằng IDE thì lướt qua là được. Nếu PR trộn đổi tên với đổi logic, trả lại và nhờ tách đôi. Agent tách PR trong vài phút, nên đừng ngại.
+
+Bạn cũng có thể nhờ một AI khác đọc lượt đầu, miễn là hỏi cho đúng. Hỏi "code này ổn không" thì thường được khen. Mình hỏi thế này:
 
 ```text
 Đây là diff của PR "refactor, không đổi hành vi".
@@ -133,11 +98,13 @@ class ArchitectureTest {
 Không sửa code. Không kết luận "an toàn" nếu chưa có test cho mục 2.
 ```
 
-## 5. Bài tập
+Danh sách nó đưa ra cho biết nên đọc kỹ chỗ nào. Người bấm approve vẫn là bạn, và khi có sự cố thì người ta cũng hỏi bạn.
 
-### Bài 1: Duyệt refactor "không đổi hành vi"
+## Bài tập
 
-Bản cũ có `@Transactional` trên `public void refund(long orderId)`. AI tách hàm như dưới, mô tả "chỉ tách cho dễ đọc". Tìm lỗi, nêu test chứng minh, sửa.
+### Bài 1: Chỉ tách hàm cho dễ đọc
+
+Bản cũ có `@Transactional` trên `public void refund(long orderId)`. AI tách ra như dưới, mô tả "chỉ tách cho dễ đọc". Tìm lỗi, nghĩ ra test chứng minh, rồi sửa.
 
 ```java
 public void refund(long orderId) {
@@ -155,28 +122,26 @@ void applyRefund(Order order) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `refund` gọi `applyRefund` qua `this`, không qua proxy của Spring, nên `@Transactional` mất tác dụng (**self-invocation**). Lỗi ở `save` sau khi đã `reverse` để lại tiền đã hoàn mà đơn vẫn "đã thanh toán".
-- Test: test tích hợp cho `orders.save` ném lỗi và assert thay đổi trước đó được rollback; hoặc assert `TransactionSynchronizationManager.isActualTransactionActive()` trong `applyRefund`.
-- Sửa: đặt lại `@Transactional` trên `refund` public. Quy tắc ArchUnit ở mục 3 báo lỗi ngay.
-- Thêm: gọi cổng thanh toán trong transaction DB giữ connection khi chờ mạng; hoàn tiền cần idempotency key để retry không hoàn hai lần.
+`refund` gọi `applyRefund` ngay trên chính object, không đi qua proxy của Spring, nên `@Transactional` không có tác dụng. Tiền đã hoàn ở `reverse`, tới `save` mà lỗi thì đơn vẫn ghi "đã thanh toán".
+
+Test: gọi `refund` trong một test tích hợp và kiểm `TransactionSynchronizationManager.isActualTransactionActive()` bên trong `applyRefund`. Hoặc cho `orders.save` ném lỗi, rồi kiểm mọi thay đổi trước đó trong database đã được rollback.
+
+Sửa: đưa `@Transactional` về lại `refund`. Quy tắc ArchUnit ở trên cũng báo đỏ ngay, vì `applyRefund` không public.
+
+Còn một chuyện bản cũ đã có sẵn: gọi cổng thanh toán trong lúc transaction đang mở là giữ kết nối database để chờ mạng, và rollback không lấy lại được tiền đã hoàn. Hoàn tiền cần thêm idempotency key để gọi lại mà không hoàn hai lần.
 ::::
 
-### Bài 2: Đọc sự cố sau deploy
+### Bài 2: Bốn phút đầu của buổi deploy
 
-Deploy cuốn chiếu bắt đầu. 4 phút đầu, 50% request lỗi 500 với `column "phone" does not exist`, chỉ trên pod bản cũ. Migration trong PR: `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Deploy cuốn chiếu vừa bắt đầu. Bốn phút đầu, 50% request lỗi 500 với `column "phone" does not exist`, chỉ trên các pod bản cũ. Trong PR có dòng `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Giải thích, nói việc cần làm ngay và cách làm đúng từ đầu.
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** migration không tương thích ngược. Nó chạy khi pod mới đầu tiên khởi động, còn pod cũ vẫn đọc cột `phone`.
-- **15 phút:** rollback app không cứu được vì cột đã đổi tên. Cho deploy chạy xong, hoặc thêm lại cột `phone` bằng migration bù nếu phải quay về bản cũ.
-- **Sửa gốc:** **expand and contract** qua nhiều lần deploy: thêm cột mới, ghi cả hai, chuyển dữ liệu, đổi chỗ đọc, cuối cùng mới xoá cột cũ. Thêm lint migration chặn `RENAME COLUMN`, `DROP COLUMN` chưa có nhãn duyệt.
+Pod mới đầu tiên khởi động là chạy migration, cột đổi tên ngay lập tức. Các pod cũ vẫn đang phục vụ khách và vẫn tìm cột `phone`.
+
+Rollback app lúc này không cứu được, vì cột đã đổi tên rồi. Cho deploy chạy nốt là nhanh nhất. Nếu buộc phải quay về bản cũ thì chạy thêm một migration trả lại cột `phone`.
+
+Cách làm đúng là chia ra nhiều lần deploy, gọi là expand and contract: thêm cột mới, ghi vào cả hai, chép dữ liệu cũ, chuyển chỗ đọc, cuối cùng mới xoá cột cũ. Thêm một bước lint chặn `RENAME COLUMN` và `DROP COLUMN` khi chưa có người duyệt riêng.
 ::::
-
-## Tóm tắt
-
-- Máy bắt phần lặp lại; người đọc từng dòng ở tiền, quyền, migration, concurrency.
-- Test đặc tả merge trước mọi refactor "không đổi hành vi".
-- Mutation test cho biết test AI viết có bắt được lỗi không.
-- Self-invocation làm mất `@Transactional`; migration phải tương thích với bản đang chạy.
 
 ## Từ vựng tiếng Anh
 

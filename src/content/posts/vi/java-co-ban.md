@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: JVM, JDK, các bản LTS và Java được dùng ở đâu"
-description: "Java chạy như thế nào, JDK/JRE/JVM, các bản LTS từ 8 tới 25 và cách chọn bản cho dự án mới với Spring Boot 4, Java được dùng ở đâu, cách cài và ghim môi trường; cách duyệt thay đổi phiên bản do AI đề xuất."
+description: "Bạn chép Hello.class sang máy một người bạn thì nó không chạy, kèm hai con số 69.0 và 65.0. Đi từ lỗi đó tới JVM, JDK, cách chọn bản Java cho dự án mới, và Java đang được dùng ở đâu."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [jvm, jdk, bytecode, jit, java-versions]
 > Cụm bài **Java cơ bản**: **1. JVM và JDK** · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 :::summary
-```mermaid
-flowchart LR
-  A["Hello.java"] -->|"javac"| B["bytecode"]
-  B --> C["JVM thông dịch"]
-  C -->|"code nóng"| D["JIT ra mã máy"]
-```
-
-- `javac` dịch ra **bytecode**; mỗi nền tảng có JVM riêng chạy nó, nên một file `.class` chạy mọi nơi.
-- JVM thông dịch trước, **JIT** biên dịch code nóng: khởi động chậm, chạy lâu thì nhanh (cần warm-up).
-- JVM ⊂ JRE (JVM + thư viện chuẩn) ⊂ **JDK** (thêm `javac`, `jar`, `jshell`); lập trình viên cài JDK.
-- **LTS**: 8, 11, 17, 21, 25; từ 17 cứ 2 năm một bản, bản thường chỉ được vá 6 tháng.
-- Dự án mới: Java 25 với Spring Boot 4 (tối thiểu Java 17); ghim bản JDK trong build, CI và Docker.
-
-**Đọc tiếp nếu:** bạn mới học Java, sắp chọn bản JDK cho service mới, hoặc từng gặp `UnsupportedClassVersionError`.
+Code Java được dịch ra bytecode, rồi một chương trình tên là JVM chạy bytecode đó. Nhờ vậy cùng một file chạy được trên Windows, Mac hay Linux, miễn là JVM ở máy kia không cũ hơn bản Java đã dịch ra nó. Mới học thì cài JDK 25. Khi làm dự án thì ghi rõ số bản này ở mọi nơi build và chạy.
 :::
 
 ::::sheet
@@ -109,103 +96,104 @@ Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gra
 - Benchmark service Java mà không warm-up, đo nhầm lúc JIT chưa chạy.
 ::::
 
-## 1. Vấn đề
+Bạn viết chương trình Java đầu tiên, lưu thành file `Hello.java`:
 
-Laptop chạy JDK 25, build và test xanh. Docker image vẫn `FROM eclipse-temurin:21-jre`, nên pod khởi động là chết với `UnsupportedClassVersionError: ... class file version 69.0, this version of the Java Runtime only recognizes class file versions up to 65.0`. Hai số đó là Java 25 và Java 21.
-
-## 2. Ý chính
-
-Code Java không dịch thẳng ra mã máy mà ra **bytecode**. Bytecode độc lập với hệ điều hành và CPU, nhưng gắn với phiên bản: mỗi file `.class` ghi một số "major version" (61 = Java 17, 65 = Java 21, 69 = Java 25). JVM chỉ chạy được bytecode của bản bằng hoặc cũ hơn nó.
-
-| Nền tảng | Dịch ra | Chạy ở máy khác cần |
-| --- | --- | --- |
-| Java, Kotlin | bytecode | JVM cùng bản hoặc mới hơn |
-| Go, C | mã máy | build lại cho từng OS và CPU |
-
-### 2.1 Chọn bản nào?
-
-Chọn bản Java là chọn mốc vá bảo mật và hệ sinh thái, không phải chọn tính năng.
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Java 25 (LTS, 9/2025) | dự án mới; Spring Boot 4, agent giám sát, plugin build đã hỗ trợ | một thư viện bắt buộc chưa chạy được trên 25 |
-| Java 21 (LTS, 9/2023) | hệ sinh thái cũ hơn, cần an toàn | cần virtual thread không bị ghim bởi `synchronized` |
-| Bản thường (26, 27) | team có CI tốt, nâng cấp mỗi 6 tháng | service ít người chăm, nâng cấp theo năm |
-| Java 8, 11 | hệ thống cũ đang chờ nâng cấp | mọi thứ mới: Spring Boot 3 và 4 cần tối thiểu 17 |
-
-Bản JDK dùng để build, bản chạy trong CI và bản trong Docker image phải là **một**, ghi trong repo.
-
-## 3. Trong Java
-
-Kiểm JDK, đọc phiên bản bytecode, ghim bản.
-
-```bash
-java -version                 # openjdk version "25.0.1" ... (Temurin)
-echo $JAVA_HOME               # Maven, Gradle đọc biến này
-
-# Java 25: compact source file, không cần class bao ngoài
-echo 'void main() { IO.println("Hi"); }' > Hello.java
-java Hello.java               # chạy thẳng, không cần javac (từ Java 11)
-
-javac Hello.java
-javap -v Hello.class | grep major    # major version: 69 (= Java 25)
-
-# pom.xml của Spring Boot: <java.version>25</java.version>
-# Dockerfile: FROM eclipse-temurin:25-jre   (không dùng latest)
+```java
+void main() {
+    IO.println("Xin chào");
+}
 ```
 
-Go ghim bằng dòng `go 1.x` trong `go.mod`; Node.js bằng `.nvmrc`.
+Gõ hai lệnh, màn hình hiện `Xin chào`:
 
-::::deep[JDK, JIT warm-up và vài hiểu lầm]
-- **JVM** gồm class loader, GC, interpreter và JIT; **JRE** thêm thư viện chuẩn; **JDK** thêm `javac`, `jar`, `jshell`, `jcmd`, `jfr`. Có nhiều bản phân phối OpenJDK (Temurin, Corretto, Zulu, Oracle); chọn một và ghim.
-- JIT biên dịch theo hai tầng (C1 nhanh, rồi C2 tối ưu sâu) cho code chạy nhiều. Vì vậy benchmark phải có warm-up, và pod mới chậm vài phút đầu.
-- Từ Java 10, cứ 6 tháng một bản (tháng 3 và 9). LTS kế tiếp sau 25 dự kiến là Java 29 (9/2027).
-- "Java thuần OOP" sai: có primitive type không phải object. "Java an toàn nhờ sandbox" cũng sai: Security Manager đã bị tắt vĩnh viễn (JDK 24).
-- JDK 24–25 có AOT cache (JEP 483, 515) giảm thời gian khởi động và warm-up.
-::::
+```bash
+javac Hello.java    # dịch, sinh ra file Hello.class
+java Hello          # chạy
+```
 
-## 4. Làm việc với AI
+Bạn gửi `Hello.class` cho một người bạn xem thử. Máy họ cũng cài Java rồi, vậy mà `java Hello` lại báo:
 
-**Giao cho AI:** liệt kê mọi chỗ ghi phiên bản JDK (pom, Gradle, Dockerfile, CI).
+```text
+java.lang.UnsupportedClassVersionError: Hello has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 65.0
+```
 
-**Tự kiểm trong code AI viết:**
+69 là mã của Java 25, bản bạn đang dùng. 65 là Java 21, bản trên máy họ. Muốn hiểu vì sao chênh nhau như vậy lại không chạy được thì phải xem trong `Hello.class` có gì.
 
-- [ ] Build, CI và Docker image cùng một bản JDK; không còn tag `latest`.
-- [ ] `java.version` khớp runtime trong image.
-- [ ] Spring Boot, agent APM, plugin build có ghi hỗ trợ bản mới (tra trang chính thức, không tin lời AI).
-- [ ] `javap -v` trên một class trong artifact cho đúng major version.
+## Bên trong Hello.class
 
-## 5. Bài tập
+CPU chỉ hiểu bộ lệnh của riêng nó, gọi là mã máy. Code C hay Go được dịch thẳng ra mã máy, nên phải dịch riêng một bản cho Windows, một bản cho Mac, một bản cho server Linux. Việc dịch này gọi là biên dịch (compile).
+
+Java dừng lại ở giữa đường. `javac` dịch code của bạn ra bytecode, một bộ lệnh trung gian không thuộc về CPU nào. Khi bạn gõ `java`, máy khởi động một chương trình tên là JVM (Java Virtual Machine, máy ảo Java), và JVM đọc bytecode rồi làm theo. Mỗi hệ điều hành có JVM riêng, còn file `.class` thì dùng chung. Bạn dùng Mac, người kia dùng Windows cũng không sao.
+
+Thứ JVM để ý là số bản. Đầu mỗi file `.class` có ghi nó được dịch cho bản Java nào. JVM chạy được bytecode cùng bản hoặc cũ hơn, còn gặp bản mới hơn thì từ chối ngay, vì trong đó có thể có thứ nó chưa biết. Người bạn kia cài Java 25 là chạy được.
+
+## Cài JDK, bản 25
+
+Trang tải Java có ba chữ viết tắt dễ lẫn. JVM thì bạn vừa gặp. JVM kèm thư viện chuẩn, tức những đoạn code có sẵn như `IO.println`, gọi là JRE, đủ để chạy chương trình. Thêm `javac` và các công cụ cho người viết code nữa thì thành JDK. Bạn viết code nên cài JDK. Nhiều nơi cùng đóng gói JDK, mình chọn Eclipse Temurin vì miễn phí và có sẵn image cho Docker.
+
+Về số bản, cứ sáu tháng có một bản Java mới, nhưng đa số chỉ được vá lỗi tới khi bản sau ra. Bản được vá nhiều năm gọi là LTS (long-term support, hỗ trợ dài hạn), gồm 8, 11, 17, 21 và 25. LTS tiếp theo dự kiến là 29, tháng 9/2027. Java 27 mới hơn 25 thật, nhưng dùng nó là nhận luôn việc nâng cấp sáu tháng một lần.
+
+Vì vậy dự án mới mình chọn 25. Spring Boot 4, bộ khung làm web quen thuộc của Java, cần tối thiểu Java 17 và chạy được trên 25. Chỉ lùi về 21 khi có một thư viện bắt buộc phải dùng mà chưa chạy được trên 25.
+
+## Phần lớn code Java chạy trên server
+
+Java có mặt nhiều nhất ở phía sau các trang web và app: ngân hàng, ví điện tử, sàn thương mại. Kafka và Elasticsearch, hai phần mềm mà người làm backend sớm muộn cũng gặp, cũng chạy trên JVM. App Android cũng từng viết chủ yếu bằng Java, giờ phần mới thường viết bằng Kotlin.
+
+Trên server, bạn sẽ để ý một nết của Java: vừa khởi động xong thì nó chạy chậm.
+
+```mermaid
+flowchart LR
+  A["Hello.java"] -->|"javac"| B["bytecode"]
+  B --> C["JVM thông dịch"]
+  C -->|"code nóng"| D["JIT ra mã máy"]
+```
+
+Ban đầu JVM đọc từng lệnh bytecode rồi làm theo, gọi là thông dịch. Nó vừa chạy vừa đếm, đoạn nào được gọi nhiều thì bộ phận tên là JIT (just-in-time) dịch luôn đoạn đó ra mã máy, và từ đó đoạn ấy chạy nhanh hẳn. Quãng đầu này gọi là warm-up, đo tốc độ lúc đó thì số đo chưa nói lên điều gì.
+
+## Gặp lại lỗi 69 và 65 khi đi làm
+
+Laptop dùng JDK 25, test chạy qua hết. App được đóng thành Docker image, một gói gồm app và mọi thứ nó cần để chạy, nhưng trong gói vẫn là Java 21. Lên tới server, app tắt ngay lúc khởi động.
+
+Cách tránh là ghi số bản vào những file nằm cùng code, và ghi giống nhau:
+
+```bash
+java -version                        # openjdk version "25.0.4.1" 2026-08-18 LTS
+echo $JAVA_HOME                      # thư mục JDK mà Maven, Gradle sẽ dùng
+javap -v Hello.class | grep major    # major version: 69
+
+# pom.xml của Spring Boot: <java.version>25</java.version>
+# Dockerfile: FROM eclipse-temurin:25-jre
+```
+
+Đừng viết `latest` trong Dockerfile, vì hôm nay nó là bản này, vài tháng sau đã là bản khác. Nhờ AI nâng bản Java thì bảo nó liệt kê mọi file có ghi số bản trước khi sửa.
+
+Cài xong JDK, bạn có thể sang [phần 2](https://steelreed.com/posts/hello-world-va-ba-loai-loi-java/) để tự viết chương trình đầu tiên và xem nó hỏng theo mấy kiểu.
+
+## Bài tập
 
 ### Bài 1: Duyệt PR "nâng lên Java 25"
 
-AI mở PR "đã nâng service lên Java 25, build xanh". Diff có hai dòng: `pom.xml` đổi `<java.version>` từ 21 sang 25, CI đổi `java-version: '21'` thành `'25'`. Dockerfile không đổi: `FROM eclipse-temurin:21-jre`. Chuyện gì xảy ra khi deploy, PR cần thêm gì?
+AI mở một PR (đề nghị thay đổi code) ghi "đã nâng service lên Java 25, build xanh". Trong đó có hai dòng: `pom.xml` đổi `<java.version>` từ 21 sang 25, và máy chạy test tự động (CI) đổi `java-version: '21'` thành `'25'`. Dockerfile giữ nguyên `FROM eclipse-temurin:21-jre`. Đưa lên server thì chuyện gì xảy ra, và PR còn thiếu gì?
 
 ::::deep[Lời giải Bài 1]
-- Build và test chạy trên JDK 25 nên xanh, nhưng image chạy JRE 21: pod chết ngay với `UnsupportedClassVersionError` (69.0 so với 65.0).
-- PR cần đổi Dockerfile sang `eclipse-temurin:25-jre` (ghim tag), đổi `.sdkmanrc` hay `.tool-versions` nếu có, và thêm bước CI chạy chính image đó (smoke test khởi động app).
-- Kiểm thêm: "System Requirements" của đúng bản Spring Boot đang dùng, và agent APM trong image đã hỗ trợ 25 chưa.
+Build và test chạy trên JDK 25 nên xanh. Image thì chạy Java 21, nên app tắt ngay với `UnsupportedClassVersionError`, vẫn là 69.0 so với 65.0.
+
+PR phải đổi Dockerfile sang `eclipse-temurin:25-jre`, đổi cả `.sdkmanrc` hay `.tool-versions` nếu dự án có. Nên thêm một bước CI khởi động thử app bằng chính image đó, vì chỉ bước này mới bắt được lỗi vừa rồi.
+
+Trước khi duyệt, mở trang "System Requirements" của đúng bản Spring Boot đang dùng để chắc nó hỗ trợ 25. Có gắn công cụ giám sát (agent APM) trong image thì kiểm cả nó.
 ::::
 
-### Bài 2: Đọc sự cố sau deploy
+### Bài 2: Chậm hai phút sau mỗi lần deploy
 
-Sau mỗi lần deploy, p99 của API là 900 ms trong khoảng 2 phút đầu, rồi về 40 ms. CPU pod mới lên 95% lúc đó rồi giảm. Log không lỗi, GC log bình thường. Chẩn đoán, việc làm ngay, sửa lâu dài.
+Sau mỗi lần deploy, p99 của API (mức mà 99% request nhanh hơn) là 900 ms trong khoảng 2 phút đầu, rồi về 40 ms. CPU của máy mới lên 95% trong lúc đó rồi giảm. Log không có lỗi, bộ dọn bộ nhớ (GC) chạy bình thường. Chuyện gì đang xảy ra, làm gì ngay, và về lâu dài thì sao?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** JIT warm-up. JVM mới đang thông dịch và biên dịch code nóng, CPU dồn cho JIT, request đầu chậm.
-- **Ngay:** readiness probe chỉ báo sẵn sàng sau khi chạy một ít traffic warm-up; dồn traffic sang pod mới từ từ.
-- **Lâu dài:** đo lại với benchmark có warm-up; cân nhắc AOT cache của JDK 24–25 để giảm thời gian khởi động và warm-up.
+Đó là warm-up. JVM mới khởi động còn đang thông dịch, CPU dồn cho JIT dịch những đoạn chạy nhiều, nên các request đầu phải chờ.
+
+Làm ngay: cho app tự gọi thử vài trăm request trước khi báo là sẵn sàng (readiness probe), và chuyển khách sang máy mới từ từ.
+
+Về lâu dài, thử AOT cache của JDK 24 và 25, thứ lưu lại một phần công việc khởi động để lần sau khỏi làm lại. Đo trước và sau trên chính app của bạn rồi mới quyết.
 ::::
-
-## Tóm tắt
-
-- JVM chỉ chạy bytecode bằng hoặc cũ hơn bản của nó.
-- JIT cần warm-up: pod mới chậm vài phút đầu.
-- JVM ⊂ JRE ⊂ JDK; lập trình viên cài JDK.
-- LTS: 8, 11, 17, 21, 25; dự án mới chọn LTS mới nhất mà thư viện đã hỗ trợ.
-- Ghim JDK trong build, CI và Docker; không dùng `latest`.
-
-Đọc thêm: [Phần 2: Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java).
 
 ## Từ vựng tiếng Anh
 

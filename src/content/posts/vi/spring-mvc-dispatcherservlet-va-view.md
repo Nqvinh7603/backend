@@ -1,6 +1,6 @@
 ---
 title: "Spring MVC: đường đi của một request qua DispatcherServlet, và khi nào còn cần view"
-description: "Mọi request vào Spring MVC đi qua cùng một điểm: filter, DispatcherServlet, HandlerMapping, HandlerAdapter, argument resolver, rồi HttpMessageConverter ra JSON hoặc ViewResolver ra HTML. Biết lỗi 404, 405, 400, 403 sinh ở bước nào, vì sao @EnableWebMvc tắt auto-config của Boot, khi nào còn render ở server (Thymeleaf, JSP, PRG) và bẫy \"//\" với Spring Security, có thí nghiệm chạy thật."
+description: "Một dòng @EnableWebMvc thêm vào cho gọn, deploy xong thì trang quản trị mất CSS. Đi theo một request từ filter tới JSON hay HTML để biết 404, 405, 400, 403 sinh ra ở đâu, và khi nào render ở server vẫn là lựa chọn tốt."
 date: 2026-11-18
 area: spring
 level: mid
@@ -13,22 +13,7 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 > Cụm bài **Spring MVC từ đầu đến cuối**: **1. DispatcherServlet và view** · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
 :::summary
-```mermaid
-flowchart LR
-  R["Request"] --> F["Filter<br/>401 / 403"] --> D["DispatcherServlet"]
-  D --> M["HandlerMapping<br/>404 / 405"]
-  M --> A["Argument resolver<br/>400"]
-  A --> C["Controller"]
-  C --> J["JSON hoặc tên view"]
-```
-
-- Mọi request vào **DispatcherServlet**: `HandlerMapping` tìm handler, `HandlerAdapter` gọi controller, kết quả thành JSON hoặc HTML.
-- Bảng URL → method dựng **một lần lúc khởi động**; trùng mapping thì app không khởi động.
-- Mỗi bước có mã lỗi riêng: filter 401/403, mapping 404/405, binding 400, converter 406/415.
-- `@RestController` ghi object thành JSON; `@Controller` trả **tên view**, chỉ cần khi render HTML ở server.
-- Trong Spring Boot **đừng thêm `@EnableWebMvc`**: auto-config MVC tắt, file tĩnh trả 404.
-
-**Đọc tiếp nếu:** bạn gặp 404 hay 405 khó hiểu, hoặc phải giữ một trang quản trị Thymeleaf/JSP cũ.
+Mọi request vào Spring MVC đi qua cùng một chỗ là `DispatcherServlet`, và mỗi chặng trên đường có mã lỗi riêng, nên nhìn mã là khoanh được chỗ hỏng. Trong app Spring Boot đừng thêm `@EnableWebMvc`, vì nó tắt phần cấu hình sẵn, kể cả việc phục vụ file tĩnh. Trang quản trị nhỏ thì render HTML ở server bằng Thymeleaf vẫn đỡ việc hơn dựng một app frontend riêng.
 :::
 
 ::::sheet
@@ -98,41 +83,49 @@ Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ 
 - Nhầm Model của MVC với entity trong database.
 ::::
 
-## 1. Vấn đề
+PR chỉ thêm một dòng: `@EnableWebMvc` trên `WebConfig`, ghi chú "để cấu hình CORS cho gọn". Test xanh, review qua. Deploy xong, `GET /css/app.css` đang từ 200 thành 404, trang quản trị trơ ra chữ đen nền trắng. Các dòng `spring.mvc.*` trong file cấu hình cũng thôi có tác dụng.
 
-Một PR thêm `@EnableWebMvc` vào `WebConfig` "để cấu hình CORS cho gọn". Test xanh. Sau deploy, `GET /css/app.css` từ **200 thành 404**, trang quản trị mất style, các property `spring.mvc.*` thôi có tác dụng.
+Không test nào gọi thử một file tĩnh nên không ai thấy trước. Để hiểu vì sao một annotation làm được chuyện đó, hãy đi theo một request từ lúc nó vào app.
 
-## 2. Ý chính
+## Từ cửa vào tới controller
 
-Web framework nào cũng có một **front controller**: một điểm vào nhận mọi request, tra bảng route, dựng tham số, gọi handler, rồi đổi kết quả thành response. Lỗi sinh ở bước nào thì mang mã của bước đó.
+```mermaid
+flowchart LR
+  R["Request"] --> F["Filter<br/>401 / 403"] --> D["DispatcherServlet"]
+  D --> M["HandlerMapping<br/>404 / 405"]
+  M --> A["Argument resolver<br/>400"]
+  A --> C["Controller"]
+  C --> J["JSON hoặc tên view"]
+```
 
-| Bước | Hỏng thì | Mã |
+Đầu tiên là các filter, trong đó có Spring Security. Chúng chạy trước khi Spring MVC biết tới request. Qua được filter thì request tới `DispatcherServlet`, một servlet duy nhất đứng nhận mọi đường dẫn. Nó tra bảng URL để tìm method nào sẽ xử lý (`HandlerMapping`), dựng tham số cho method đó từ path, query và body, gọi controller, rồi đổi kết quả thành JSON hoặc HTML.
+
+Bảng URL được dựng một lần lúc khởi động. Hai method khai trùng đường dẫn thì app không lên, bạn biết ngay chứ không phải chờ tới lúc có người gọi.
+
+Mỗi chặng hỏng theo một kiểu riêng, nên mã lỗi cho biết phải mở file nào ra xem:
+
+| Mã | Chặng | Thường là |
 | --- | --- | --- |
-| Filter (Spring Security) | chưa đăng nhập, thiếu quyền, thiếu CSRF | 401, 403 |
-| HandlerMapping | không có route; có route nhưng sai method | 404, 405 |
-| Argument resolver | JSON hỏng, sai kiểu, `@Valid` không qua | 400 |
-| Message converter | client đòi kiểu không hỗ trợ; gửi kiểu không đọc được | 406, 415 |
-| Controller, service | exception chưa bắt | 500 (hoặc mã từ `@ControllerAdvice`) |
+| 401, 403 | filter | chưa đăng nhập, thiếu quyền, thiếu CSRF token |
+| 404 | tra bảng URL | không có đường dẫn này |
+| 405 | tra bảng URL | có đường dẫn nhưng sai method |
+| 400 | dựng tham số | JSON hỏng, sai kiểu, `@Valid` không qua |
+| 406, 415 | đọc và ghi body | client đòi hoặc gửi kiểu dữ liệu không hỗ trợ |
+| 500 | controller trở vào | exception không ai bắt |
 
-### 2.1 Đặt việc ở tầng nào, render kiểu gì?
+Gặp 403 mà ngồi đặt breakpoint trong controller thì chờ mãi không thấy dừng, vì request chưa bao giờ tới đó.
 
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| `@RestController` + SPA/mobile | nhiều client, UI nhiều tương tác | trang quản trị nhỏ, một đội backend |
-| `@Controller` + Thymeleaf | trang quản trị, shop nhỏ, không có đội frontend | API cho mobile, đối tác |
-| `implements WebMvcConfigurer` | thêm CORS, interceptor, resource handler | |
-| `@EnableWebMvc` | Spring không có Boot, tự cấu hình hết | ứng dụng Spring Boot |
-| Filter | log, trace id, xác thực cho mọi request | cần biết controller nào xử lý |
-| `HandlerInterceptor` | cần handler đã chọn (đo theo endpoint) | thay thế Spring Security |
+Thứ tự này cũng cho biết nên đặt việc chung ở đâu. Ghi log và trace id cho mọi request thì viết filter. Đo thời gian theo từng endpoint thì dùng `HandlerInterceptor`, vì lúc nó chạy Spring đã biết method nào được chọn.
 
-### 2.2 View: những gì hay sai?
+## Một annotation tắt cả phần cấu hình sẵn
 
-- Controller trả **tên logic** (`"admin/users/list"`), ViewResolver ghép prefix, suffix. Tên view **không có `/` đầu**.
-- Sau POST thay đổi dữ liệu luôn `redirect:` (**Post/Redirect/Get**). Form lỗi thì trả lại view, không redirect.
-- Xoá, sửa không bao giờ qua GET: CSRF không kiểm GET.
-- **JSP chỉ chạy khi đóng gói war**; dự án mới dùng Thymeleaf.
+Spring Boot tự cấu hình sẵn cả chuỗi trên: phục vụ file trong `static/`, đọc `spring.mvc.*`, đăng ký bộ chuyển JSON. Phần cấu hình sẵn đó có một điều kiện: hễ thấy app tự khai cấu hình MVC đầy đủ thì nó nhường hết. `@EnableWebMvc` chính là lời khai ấy. Nó dành cho Spring không có Boot.
 
-## 3. Trong Java
+Cần thêm CORS, interceptor hay một thư mục tĩnh thì cho `WebConfig` `implements WebMvcConfigurer` rồi override đúng method cần dùng. Phần còn lại Boot vẫn lo. Sau khi sửa, thêm vào CI một bước chạy file jar thật và gọi thử `/css/app.css`.
+
+## Trả JSON hay trả HTML
+
+`@RestController` ghi object thành JSON. `@Controller` trả về một chuỗi, và chuỗi đó là tên view: Spring ghép thêm thư mục và đuôi file để tìm template rồi render ra HTML.
 
 ```java
 @RestController                                   // = @Controller + @ResponseBody
@@ -155,41 +148,15 @@ class AdminUserController {
 // GET /admin/users/7/delete -> 405; POST thiếu CSRF -> 403
 ```
 
-Ngôn ngữ khác: Express có middleware rồi router; Go có `http.ServeMux` và middleware bọc handler; NestJS có controller, interceptor, exception filter.
+Method `delete` có hai thói quen nên giữ. Xoá đi bằng POST, vì link GET có thể bị trình duyệt tải trước, và CSRF token chỉ được kiểm trên request có ghi. Xoá xong thì redirect, để người dùng bấm F5 chỉ tải lại danh sách chứ không gửi lại form. Mẫu này tên là Post/Redirect/Get. Form nhập sai thì ngược lại: trả thẳng view kèm dữ liệu đã nhập, đừng redirect.
 
-::::deep[Bẫy "//" với JSP và Spring Security 6+]
-Tên view `"/auth/login"` + prefix `/WEB-INF/view/` thành `/WEB-INF/view//auth/login.jsp`. JSP render bằng một lần **forward** nội bộ, và từ Security 6 `authorizeHttpRequests` kiểm cả FORWARD và ERROR.
+Có app mobile, có đối tác gọi vào, hoặc giao diện nhiều kéo thả thì làm API JSON. Trang nội bộ vài bảng vài form, đội toàn backend, thì mình chọn Thymeleaf. JSP chỉ chạy khi đóng gói war, và nó render bằng một lần chuyển tiếp nội bộ nên dễ vướng Spring Security như ở bài tập 1. Dự án mới không có lý do gì để chọn nó.
 
-- Forward không được permit: trang đăng nhập bị redirect vòng vòng.
-- Đã permit nhưng tên có `/` đầu: `StrictHttpFirewall` thấy `//` và trả **400**.
-
-```java
-http.authorizeHttpRequests(a -> a
-    .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
-    .requestMatchers("/", "/login", "/css/**").permitAll()
-    .anyRequest().authenticated());
-```
-
-Cộng đổi tên view thành `"auth/login"`.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** controller và DTO theo quy ước repo, test MockMvc cho từng mã 400/404/405, dịch JSP sang Thymeleaf.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Không có `@EnableWebMvc` trong app Boot: `grep -r EnableWebMvc src/`.
-- [ ] Không tự khai báo bean `ViewResolver` khi Boot đã có.
-- [ ] Tên view không bắt đầu bằng `/`.
-- [ ] Sau POST là `redirect:`; xoá, sửa không đi qua GET.
-- [ ] CI có smoke test chạy đúng file jar và gọi một file tĩnh.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: "Đã permit trang login"
 
-App JSP + Spring Security 6, trang đăng nhập redirect vòng vòng. AI sửa và ghi "đã permit trang login":
+App JSP dùng Spring Security 6 trở lên, trang đăng nhập redirect vòng vòng. AI sửa thành thế này và ghi "đã permit trang login":
 
 ```java
 @GetMapping("/login") String login() { return "/auth/login"; }
@@ -199,33 +166,32 @@ http.authorizeHttpRequests(a -> a
     .anyRequest().authenticated());
 ```
 
-Còn lỗi không? Sửa thế nào?
+Trang đăng nhập đã vào được chưa? Tìm những gì còn sai và sửa.
 
 ::::deep[Lời giải Bài 1]
-Còn hai lỗi. Lần **forward** tới `/WEB-INF/view/...login.jsp` không khớp `/login`, rơi vào `anyRequest().authenticated()`: vòng lặp. Thêm `dispatcherTypeMatchers(FORWARD, ERROR).permitAll()`.
+Vẫn chưa. JSP render bằng một lần forward nội bộ tới `/WEB-INF/view/...`, và từ Security 6 lần forward đó cũng bị kiểm quyền. Đường dẫn ấy không khớp `/login` nên rơi vào `anyRequest().authenticated()`, thế là lại bị đẩy về trang đăng nhập.
 
-Sau đó tên `"/auth/login"` tạo `//`, firewall trả 400. Đổi thành `"auth/login"`. Test: MockMvc `get("/login")` mong `isOk()` và `forwardedUrl("/WEB-INF/view/auth/login.jsp")`, cộng smoke test trên war thật.
+```java
+http.authorizeHttpRequests(a -> a
+    .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
+    .requestMatchers("/", "/login", "/css/**").permitAll()
+    .anyRequest().authenticated());
+```
+
+Sửa xong bạn sẽ gặp lỗi thứ hai, mã 400. Tên view `"/auth/login"` ghép với prefix `/WEB-INF/view/` thành đường dẫn có `//`, và `StrictHttpFirewall` từ chối nó. Đổi tên view thành `"auth/login"`.
+
+Test bằng MockMvc: `get("/login")` mong `isOk()` và `forwardedUrl("/WEB-INF/view/auth/login.jsp")`. MockMvc không chạy JSP thật, nên vẫn cần gọi thử một lần trên file war.
 ::::
 
 ### Bài 2: Trang quản trị cho 5 người
 
-Cần trang quản trị nội bộ: danh sách đơn, sửa trạng thái. Đội có 2 backend, không có frontend. AI đưa (A) `@Controller` + Thymeleaf trong service hiện có; (B) SPA React mới gọi REST API. Chọn và nêu điều kiện làm lựa chọn đổi.
+Cần một trang nội bộ xem danh sách đơn và sửa trạng thái, 5 người dùng. Đội có 2 backend, không có frontend. AI đưa hai phương án: (A) `@Controller` với Thymeleaf trong service đang có, (B) một app React mới gọi REST API. Bạn chọn gì, và điều gì sẽ làm bạn đổi ý?
 
 ::::deep[Lời giải Bài 2]
-Chọn **A**: một codebase, một lần deploy, bảo mật bằng session cookie + CSRF token Thymeleaf tự chèn, không cần CORS hay lưu token.
+Chọn A. Một codebase, một lần deploy. Đăng nhập bằng session cookie, CSRF token Thymeleaf tự chèn vào form, khỏi phải lo CORS hay chỗ cất token.
 
-Đổi sang **B** khi có app mobile hoặc đối tác cần cùng API, UI nhiều tương tác (kéo thả, realtime), hoặc có đội frontend riêng.
+Đổi sang B khi có app mobile hoặc đối tác cần đúng những API đó, khi giao diện cần kéo thả hay cập nhật tức thời, hoặc khi đội có người làm frontend. Chuyển đổi cũng không quá đau nếu ngay từ đầu controller chỉ gọi service và không chứa nghiệp vụ.
 ::::
-
-## Tóm tắt
-
-- Filter → DispatcherServlet → HandlerMapping → HandlerAdapter → controller → JSON hoặc view.
-- 401/403 ở filter, 404/405 ở mapping, 400 ở binding, 406/415 ở converter.
-- App Boot: `WebMvcConfigurer`, không `@EnableWebMvc`.
-- Sau POST thì redirect; xoá bằng POST.
-- JSP cần war; dự án mới dùng Thymeleaf.
-
-Đọc thêm: [Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring).
 
 ## Từ vựng tiếng Anh
 

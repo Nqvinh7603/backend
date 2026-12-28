@@ -1,6 +1,6 @@
 ---
 title: "Analysing trade-offs like a senior: ideality, sweet spots, coupling and separation"
-description: "Context-dependent dimensions, dimensional vs alternative trade-offs, the TRIZ ideality formula for scoring options, picking a sweet spot vs resolving the trade-off, boring technology, coupling as the root of trade-offs and the separation principles (sidecar, functional core/imperative shell, CQRS), plus a framework for system design interviews."
+description: "Two seniors argue over Redis or a read replica for three meetings, and one index turns out to be enough. How to agree on what matters before comparing options, count the price as well as the benefit, and see when a redesign removes the choice."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,22 +13,7 @@ tags: [trade-off, triz, cqrs, sidecar-pattern, boring-technology]
 > **Problem solving and trade-offs** series: [1. Problem solving](/en/posts/giai-quyet-van-de-va-trade-off) · **2. Analysing trade-offs**
 
 :::summary
-```mermaid
-flowchart TD
-  A["Agree on the top 3 dimensions"] --> B["List the options"]
-  B --> C["Score with Ideality"]
-  C --> D{"How to handle it?"}
-  D -->|"Pick a point"| E["Sweet spot on the curve"]
-  D -->|"Redesign"| F["Remove the coupling"]
-```
-
-- There's no generic "best" option: agree on the top 3 dimensions and their order **before** scoring.
-- Ideality = Σ benefits / (Σ resources + Σ harms); an option that costs almost nothing often wins.
-- Two ways out: pick a sweet spot on the curve, or redesign to push the whole curve towards the origin.
-- Many trade-offs come from coupling; splitting (sidecar, functional core, CQRS) shrinks them but creates new ones.
-- Trap number one: saying "this option has no downsides".
-
-**Read on if:** your team keeps arguing between two designs.
+Design arguments drag on because each person cares most about something different and nobody says so. Agree on the three things that matter most, in order, before comparing options, and count money, effort and harm as well as benefits. Sometimes pulling apart two things that are stuck together removes the trade-off, but the separation has a price of its own.
 :::
 
 ::::sheet
@@ -125,37 +110,42 @@ Call `.block()` on the `WebClient` `Mono` inside the WebFlux handler: 100% of re
 - Why can Reactor catch `block()` but not a blocking JDBC call?
 ::::
 
-## 1. The problem
+The order list page is slow. One senior wants Redis in front of it, the other wants a read replica. Three meetings go by, both make sense, and nobody has written a line of code.
 
-Two seniors argue for three meetings: a Redis cache or a read replica for the slow orders page. One silently prioritises latency, the other data freshness. In the end, one index and keyset pagination were enough.
+The first is thinking about latency. The second worries about a customer who has just ordered and can't see the order. They are marking the same paper with two different scales, so three more meetings won't help. In the end somebody opens the query plan. An index is missing, and the deep pages are using `OFFSET`. Add the index, switch to keyset pagination, done.
 
-## 2. Key idea
+## Agree on three things first
 
-Like buying a car: the family agrees on what matters most before comparing models. The first job is to **agree on the top 3 dimensions and their order**: startups usually favour speed and cost; banks favour reliability and security.
+A family buying a car agrees on what it needs most, then goes to look at models. Design is the same. A startup looking for customers usually needs speed and low cost. A bank needs reliability and security. Ask the person responsible for the three things that matter most, put them in order, and write them on the board.
 
-Don't say "I chose Kafka"; say "I prioritised throughput and replay over low latency and simplicity, so Kafka": state the choice in terms of what it favours.
+Once there is an order, you talk differently too. "I choose Kafka" sounds like a preference. "We need to replay old data and handle heavy load more than we need simplicity, so I choose Kafka" tells the others where to disagree.
 
-### 2.1 Scoring with ideality
+```mermaid
+flowchart TD
+  A["Agree on the top 3 dimensions"] --> B["List the options"]
+  B --> C["Score with Ideality"]
+  C --> D{"How to handle it?"}
+  D -->|"Pick a point"| E["Sweet spot on the curve"]
+  D -->|"Redesign"| F["Remove the coupling"]
+```
 
-**Ideality = Σ Benefits / (Σ Resources + Σ Harmful effects)** (from TRIZ) forces you to look at the denominator: money, people, complexity, stale data, vendor lock-in. Two lifts overloaded at rush hour: "stagger clock-in times" beats "install another lift" because its denominator is close to zero.
+## Count what you have to pay
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| **Sweet spot** (a 60-second cache TTL) | not your competitive core, near deadline, mistakes are cheap | load is about to grow 10x |
-| **Resolve the trade-off** (CDC-driven invalidation) | a recurring bottleneck, the sacrificed dimension is what users need | the team can't operate the new part yet |
+The TRIZ method has a compact formula called ideality: total benefits divided by the sum of the resources spent and the harm done. Anyone can list the benefits. The formula makes you write down the bottom part: money, people on call, data that may be stale, one more system that can break.
 
-### 2.2 Coupling is the root of many trade-offs
+Try it on the order page, scoring from 1 to 5. Index and keyset: benefit 4, cost 1, harm 1, which gives 2. Redis: benefit 3, cost 2, harm 3 because of stale data and the difficulty of clearing the cache at the right moment, which gives 0.6. A read replica also gets 0.6, for the machines and the replication lag. Elasticsearch has a benefit of 5, but a cost of 5 and a harm of 4 bring it just below 0.6.
 
-Many trade-offs exist because two things that should be independent are bound together. Separate them and each side optimises on its own:
+Don't trust these numbers too much. They are useful because they make two people explain why one of them gives Redis a harm of 3 and the other a 1. Options that cost almost nothing often win at this step. So does boring technology, because everyone already knows how it breaks.
 
-- **In time**: feature flags; batch at night, realtime by day.
-- **In space**: a **sidecar** handles TLS, retries, metrics; separate hot and cold data.
-- **Between part and whole**: **functional core, imperative shell**.
-- **By condition**: **CQRS**, separate write and read models.
+## Pick a point, or remove the need to pick
 
-Splitting creates new trade-offs too: network hops, sync pipelines, eventual consistency. If the coupling doesn't hurt yet, keep it. Default to **boring technology**.
+Say you do need a cache. Keep data for a long time and the database rests, but the data gets old; keep it briefly and it is the other way round. The quickest answer is a reasonable middle (the sweet spot), say 60 seconds, and then you move on. Where a mistake is easy to undo, that is what I choose.
 
-## 3. In Java
+The other way is to redesign. Let the cache listen to database changes through CDC and drop an entry the moment it changes, and the argument about seconds disappears. In return you have another pipeline to look after. Do it when this spot keeps hurting and the team can run it.
+
+## Two jobs stuck together
+
+Many trade-offs exist only because two jobs that should be independent live in the same place. That is coupling. Discount rules mixed into code that calls the database are an example: to test thoroughly you have to start a database, and to test quickly you skip cases. Separate them and you get both:
 
 ```java
 // Functional core: pure, no I/O, no system clock: tested with JUnit in milliseconds
@@ -177,68 +167,45 @@ public Booking book(BookingRequest req) {
 }
 ```
 
-Discount logic no longer needs a database to test.
+The price calculation is now tested in a few milliseconds, and the rest is thin enough for a few integration tests. This style is called functional core, imperative shell. In the same spirit, CQRS separates the read model from the write model, and a sidecar separates networking from the application.
 
-::::deep[A scoring example and how to state downsides]
-A slow orders list page, scored 1–5:
+Every separation brings a new price, such as another network hop or a read model that runs behind the writes. If a coupling isn't hurting anyone yet, leave it alone.
 
-| Option | Benefit | Resource | Harm | Notes |
-| --- | --- | --- | --- | --- |
-| The right index + keyset pagination | 4 | 1 | 1 | highest ideality if the query plan confirms it |
-| Redis cache for the first page | 3 | 2 | 3 | stale data, another system, hard invalidation |
-| Read replica | 3 | 3 | 2 | replication lag, machine cost |
-| Move to Elasticsearch | 5 | 5 | 4 | data sync, a whole new stack |
+## Say the price out loud
 
-- The numbers just force people to state their assumptions; the real value is the discussion of why Redis's harm is 3, not 1. List harms by asking "and then what?" a few times per option.
-- A template: "I chose X because we prioritise A and B; in return we accept C; if load passes N we switch to Y." Record the priority order, the chosen point and the revisit condition in an ADR.
-- Rich Hickey: programmers know the benefits of everything and the trade-offs of nothing.
+"This option has no downsides" is the quickest way to lose people's trust. A complete answer sounds like this:
+
+> "I'd go with a 60-second cache because we put speed and low maintenance first. In exchange, customers may see an old status for up to a minute. If we get complaints about that, we'll move to clearing the cache on events."
+
+Put those three points in the ADR: what you chose and for which priority, what you agreed to give up, and when to look again.
+
+## Exercises
+
+### Exercise 1: The option with no downsides
+
+A booking service has to tell a notification service about each booking. AI offers three ways: (a) an HTTP call inside the transaction, (b) publish to Kafka after the commit, (c) write to an outbox table and let a separate process send it. It concludes that "(b) is best because it is simple and has no downsides". Score them again.
+
+::::deep[Solution for Exercise 1]
+Option (a): benefit 2, cost 1, harm 5. If the notification service is slow or down, booking fails with it. If the message goes out and the transaction then rolls back, the customer gets false news.
+
+Option (b): benefit 4, cost 3, harm 3. If the app dies between the commit and the publish, the notification is lost. That is the downside AI said didn't exist.
+
+Option (c): benefit 5, cost 3, harm 1. The event is written in the same transaction as the booking. In return, the receiver has to cope with duplicates, and the outbox table needs cleaning.
+
+For important notifications, such as payment confirmations, choose (c). For suggestions, where losing a few doesn't matter, (b) is enough.
 ::::
 
-## 4. Working with AI
+### Exercise 2: Both fast and correct
 
-**Delegate to AI:** listing options, drafting a scoring table, asking "and then what?" for each option.
+A product page has to serve 20,000 reads a second, while stock must be exact when someone orders. With one table and one model for both, the two requirements pull in opposite directions. How do you solve it?
 
-**Check the AI's table:**
+::::deep[Solution for Exercise 2]
+Separate looking from buying. The name, pictures and an approximate stock number come from a cache or a read model, and being a few seconds behind is fine.
 
-- [ ] The priority order was agreed with stakeholders before scoring.
-- [ ] Every option has resource and harm columns, not just benefits.
-- [ ] The chosen option has its downsides written down and a revisit condition.
+When someone orders, check on the primary database with one conditional statement: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`. If no row was updated, it is sold out.
 
-## 5. Exercises
-
-### Exercise 1: Score ideality
-
-A booking service must send events to a notification service. AI proposes three options: (a) a synchronous HTTP call inside the transaction, (b) publishing to Kafka after commit, (c) an outbox table + relay, and concludes "(b) is best because it's simple with no downsides". Score them and choose.
-
-::::deep[Solution to Exercise 1]
-| Option | Benefit | Resource | Harm | Why |
-| --- | --- | --- | --- | --- |
-| (a) Synchronous HTTP | 2 | 1 | 5 | a slow or dead notification service breaks booking; sent then rolled back means a wrong notification |
-| (b) Kafka after commit | 4 | 3 | 3 | a crash between commit and publish loses the event |
-| (c) Outbox + relay | 5 | 3 | 1 | the event is written in the same transaction; needs idempotent consumers and outbox cleanup |
-
-Choose (c) if the notification matters (payment confirmation); (b) is acceptable for "nice to have" notifications. "No downsides" is a sign nobody analysed it.
+The price is that some people see "in stock" and then can't order. Soften it by showing "almost gone" when stock is low, and by giving a clear reason when an order fails.
 ::::
-
-### Exercise 2: Apply a separation principle
-
-A product page must (1) read extremely fast at 20,000 QPS and (2) have accurate stock when ordering. One model and one table pull the two requirements in opposite directions. How do you resolve it?
-
-::::deep[Solution to Exercise 2]
-- Separate by condition: the **display** part (name, images, approximate stock) is served from a cache or read model, allowed to lag a few seconds.
-- The **ordering** part checks stock on the primary DB with a conditional update: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`.
-- Change the display too: "almost gone" when stock is low, a clear message when an order fails. Fast reads and accuracy are reconciled by not making one place do both.
-::::
-
-## Summary
-
-- Agree on the top 3 dimensions and their order before scoring.
-- Ideality looks at resources and harms too; near-free options often win.
-- A sweet spot is quick and cheap; resolving the trade-off is better but adds parts.
-- Splitting coupling (time, space, part–whole, CQRS) creates new trade-offs.
-- Default to boring technology; always state the downsides.
-
-Back to: [Part 1: Problem solving](/en/posts/giai-quyet-van-de-va-trade-off).
 
 ## Useful phrases for interviews
 

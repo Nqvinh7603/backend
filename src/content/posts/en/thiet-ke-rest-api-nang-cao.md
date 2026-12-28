@@ -1,6 +1,6 @@
 ---
 title: "Advanced REST API design: idempotent methods, gateway URLs, pagination and sorting"
-description: "Senior-level REST API design, part 1: the design-first mindset, getting safe and idempotent right, URL conventions behind an API gateway, offset/cursor/deferred-join pagination with real PostgreSQL measurements, sort allowlists and modelling N-N relationships."
+description: "A reconciliation job walks through every page and still misses two transactions, because rows were deleted between two calls. From there to cursors, the places where page numbers still work, which methods are safe to call again, and what is hard to change once an API is public."
 date: 2026-11-18
 area: api-web
 level: senior
@@ -12,22 +12,8 @@ tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting
 
 > **Advanced REST API** series: **1. Idempotent methods, URLs and pagination** · [2. Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key)
 
-After [the basics](/en/posts/thiet-ke-rest-api-spring-boot), this post covers what it takes for an API to "work in production": method semantics, URLs behind a gateway, paginating tables with tens of millions of rows, sorting and relationships. [Part 2](/en/posts/rest-api-async-job-va-idempotency-key) covers exporting a 500 MB file, duplicate payment requests and API docs; read [Web and HTTP](/en/posts/web-va-rest-api) and [Indexes](/en/posts/database-phan-3) first.
-
 :::summary
-```mermaid
-flowchart LR
-  O["OFFSET 100000"] --> S["reads and discards 100,000 rows<br/>skips/repeats when data changes"]
-  C["cursor: (created_at, id) < (...)"] --> F["reads exactly 10 rows<br/>nothing skipped"]
-```
-
-- **Idempotent** = calling 1 or N times leaves the **server state** the same; a second DELETE returning 404 is fine.
-- PUT and DELETE are idempotent; POST isn't; PATCH isn't guaranteed. Automatic retries are only safe for idempotent methods.
-- OFFSET costs O(offset) and **skips/repeats rows** when data changes; a sync job looping over page numbers loses data.
-- **Cursors**: a unique sort key (add `id`), an index matching `ORDER BY`, an opaque cursor; the price is no page jumping.
-- Sorting goes through a **whitelist**: it blocks SQL injection and full scans.
-
-**Read on if:** your API has `?page=` and a sync job is looping over it.
+Paging by page number gets slower as it goes and misses rows when the data changes between two calls. Public APIs and sync jobs should remember the last row they read, which is called a cursor. When the network drops, only GET, PUT and DELETE can be called again without a second thought. Settle service names in URLs and the list of sortable columns early too, because changing them later breaks clients.
 :::
 
 ::::sheet
@@ -95,44 +81,25 @@ Allow sorting only by **whitelisted** fields, map API field names to real column
 - Sorting by `updated_at`: rows jump between pages.
 ::::
 
-## 1. The problem
+A reconciliation job runs every night, calling `GET /transactions?page=N&size=100` from page 0 until there is nothing left. Last night, while it was reading, someone deleted two transactions on the first page. Every row after them moved up two places. The two transactions that should have opened the next page now sat at the end of the page it had just finished, and the job never went back.
 
-A reconciliation job loops over `GET /transactions?page=N&size=100`. Between two calls, 2 transactions on the first page are deleted and every row shifts up by 2: **2 transactions are never reconciled**. Page 1,500 also takes 800 ms because the DB reads and discards 150,000 rows.
+There was no error. Two transactions simply never got reconciled. Meanwhile page 1,500 takes 800 ms, because the database reads 150,000 rows and throws them away to fetch 100.
 
-## 2. Key idea
+## Remember the last row instead of the page number
 
-Public APIs are the hardest thing to change because you don't control the clients: design the OpenAPI spec first and run OpenAPI diff in CI.
+```mermaid
+flowchart LR
+  O["OFFSET 100000"] --> S["reads and discards 100,000 rows<br/>skips/repeats when data changes"]
+  C["cursor: (created_at, id) < (...)"] --> F["reads exactly 10 rows<br/>nothing skipped"]
+```
 
-| Method | Safe | Idempotent | Use for |
-| --- | --- | --- | --- |
-| GET, HEAD | yes | yes | reads |
-| PUT | no | yes | replacing a whole resource |
-| DELETE | no | yes | deletes |
-| POST | no | no | creates, actions; made idempotent with an Idempotency-Key |
-| PATCH | no | not guaranteed | `{"age": 34}` is idempotent, "add 10 to balance" isn't |
-
-### 2.1 Which pagination?
-
-| Kind | Use when | Don't use when |
-| --- | --- | --- |
-| Cursor (keyset) | public APIs, feeds, sync jobs | you need "jump to page 37" |
-| OFFSET + deferred join | admin pages that need page numbers | jobs that walk all the data |
-
-Cursors need three things: a **unique** sort key (add `id`), an **index matching** `ORDER BY`, an **opaque** cursor (`next_cursor`, not `last_id`). Fetch `limit + 1` rows to know `has_next` and skip `COUNT(*)`.
-
-### 2.2 URLs and sorting
-
-- Plural nouns with a version: `/v1/orders`, `POST /orders/145/cancellation`; kebab-case in URLs.
-- A service name in the URL (`/order-service/v1/orders`) lets the gateway route by prefix but leaks internal structure: splitting the service becomes a breaking change. For public APIs, let the gateway map by resource.
-- Column names in `ORDER BY` can't be bound: sort only by whitelisted, indexed fields, with an `id` tie-breaker.
-
-## 3. In Java
+A page number is a position, and positions shift. If the client remembers the last row it read and asks for the rows after it, deletions further up make no difference. The database jumps straight to that spot in the index, so every page is as fast as the first. This is called cursor or keyset pagination.
 
 ```java
 record Cursor(Instant createdAt, long id) {
     String encode() {
         return Base64.getUrlEncoder().withoutPadding()
-                .encodeToString((createdAt.toEpochMilli() + ":" + id).getBytes(UTF_8));
+                .encodeToString((createdAt + "|" + id).getBytes(UTF_8));   // keeps the microseconds
     }
 }
 static final Map<String, String> SORTABLE = Map.of("price", "p.price", "created_at", "p.created_at");
@@ -141,15 +108,20 @@ static final Map<String, String> SORTABLE = Map.of("price", "p.price", "created_
 String sql = """
     SELECT id, amount, created_at FROM transactions
     WHERE account_id = :accountId
-      AND (created_at, id) < (:lastCreatedAt, :lastId)   -- MySQL: expand into an OR
+      AND (created_at, id) < (:lastCreatedAt, :lastId)   -- MySQL: write the expanded OR form
     ORDER BY created_at DESC, id DESC
     LIMIT :limitPlusOne""";
-// page 1 or page 10,000 both take ~0.02 ms; rows deleted between calls don't make others vanish
+// page 1 or page 10,000: about 0.02 ms; rows deleted between calls don't hide other rows
 ```
 
-Base64 isn't encryption: clients can decode and edit cursors. Reapply filters and authorization on every request; never put `tenant_id` in a cursor and trust it.
+A few mistakes make a cursor miss rows again. Two transactions can share a `created_at`, so `id` has to come along to separate them. The index must be in the same order as the `ORDER BY`. And don't convert the time to milliseconds when you pack the cursor: PostgreSQL stores microseconds, and the part you cut off is enough for a few rows in that same millisecond to disappear.
 
-::::deep[Deferred join when you must use OFFSET]
+Fetch one extra row to know whether there is a next page, and skip the `COUNT(*)`. Return the cursor as `next_cursor` and treat it as a string the client doesn't need to understand, so you can change the sort later without breaking anyone. But anybody can decode Base64, so every request still checks permissions and applies the filters again. Don't put a `tenant_id` in the cursor and trust it.
+
+## When the admin still wants page 37
+
+A cursor only moves one step at a time. An admin page with page numbers still needs `OFFSET`, and there is a way to make it hurt less: page over the index to get ten `id`s first, then fetch the full columns for those ten rows.
+
 ```sql
 SELECT u.* FROM (
     SELECT id FROM users ORDER BY created_at DESC, id DESC
@@ -158,59 +130,54 @@ SELECT u.* FROM (
 ORDER BY u.created_at DESC, u.id DESC;
 ```
 
-Paginate over the small index fetching only `id`, then join the full columns for exactly 10 rows: measured on a 200,000-row table, buffer reads drop about 10×. But it's **still O(offset)**. On PostgreSQL it's only fast when the Index Only Scan needn't read the heap, i.e. the table is vacuumed.
-::::
+Measured on a table of 200,000 rows, this reads about 10 times less. It still slows down as the page number grows, and on PostgreSQL it is only fast once the table has been through `VACUUM`. Don't use it for a job that scans all the data.
 
-## 4. Working with AI
+## The network drops and you call again
 
-**Give the AI:** an OpenAPI spec from your endpoint list, MockMvc tests for pagination, OpenAPI diff in CI.
+A timeout doesn't tell you whether the server did the work. HTTP libraries, proxies and service meshes often call again on your behalf, and whether that's safe depends on the method.
 
-**Check in AI-written code:**
+A method is idempotent when calling it once or five times leaves the server in the same final state. PUT overwrites everything, so it is. DELETE is as well, even though the second call returns 404, because the word is about the data and says nothing about the response. GET doesn't change anything in the first place. POST creates something new each time, so repeating a transfer sends the money twice, unless there is an `Idempotency-Key` as in [part 2](https://steelreed.com/en/posts/rest-api-async-job-va-idempotency-key/).
 
-- [ ] No `Sort.by(param)` or `sort` concatenated into `ORDER BY` without a whitelist.
-- [ ] Public list APIs use cursors; `ORDER BY` has an `id` tie-breaker.
-- [ ] An index matches the `ORDER BY` and filters.
-- [ ] Jobs walking all data iterate by an increasing key, not page numbers.
-- [ ] No "auto-retried" POST without an Idempotency-Key.
+PATCH depends on what's inside. `{"age": 34}` gives the same result however often you send it. "Add 10 to the balance" doesn't. When you design one, try to have clients send the final value they want and never the difference.
 
-## 5. Exercises
+## What is hard to change once people depend on it
 
-### Exercise 1: URLs for classes
+An internal client can be fixed with one message. A partner's client may take a year. So write the OpenAPI spec and show it to the people who will use it before you code, then have CI compare the new version with the old one and flag changes that break clients.
 
-`course-service` manages classes and students. The AI proposes `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Rewrite it for: listing class 7's students, adding s9, adding many students at once, removing s9.
+URLs use plural nouns with a version: `/v1/orders`. If an action doesn't match any method, turn it into a noun, as in `POST /v1/orders/145/cancellation`. Many teams put the service name in the path, `/order-service/v1/orders`, because it makes routing easy for the gateway. For internal calls that's fine. In a public API, the day you split `order-service` in two is the day every partner has to change code, so let the gateway map `/v1/orders` to whatever is inside.
+
+The `sort` parameter is similar. A column name in `ORDER BY` can't be passed as a bound parameter, and pasting in the client's string opens the door to SQL injection. Keep a map of allowed names like `SORTABLE` above, make sure each of those columns has an index, and always add `id` at the end.
+
+## Exercises
+
+### Exercise 1: URLs for a class
+
+`course-service` manages classes and students, and only internal services call it. An AI suggests `POST /course-service/v1/addStudentToClass?classId=7&studentId=s9`. Rewrite it for four tasks: list the students of class 7, add s9, add several people at once, remove s9.
 
 ::::deep[Solution to Exercise 1]
 ```text
 GET    /course-service/v1/classes/7/students?limit=20&cursor=...
-PUT    /course-service/v1/classes/7/students/s9     # idempotent, 204 whether or not already there
+PUT    /course-service/v1/classes/7/students/s9     # idempotent, 204 either way
 POST   /course-service/v1/classes/7/students        # {"student_ids": ["s1","s2"]}, max 100
-DELETE /course-service/v1/classes/7/students/s9     # 204; a repeat 404 is still idempotent
+DELETE /course-service/v1/classes/7/students/s9     # 204; a second call's 404 is still idempotent
 ```
 
-Bulk add: choose all-or-nothing (one transaction) for small batches, or per-item results with `ON CONFLICT DO NOTHING` for large ones; document which.
+Adding one person is a PUT because the client already knows its address, and if the network drops it can just call again.
+
+Adding several forces a decision: does one bad id cancel the whole batch, or do you add the rest and report each result? For small batches, cancel it all, which is easier to understand. Whichever you choose, put it in the documentation.
 ::::
 
-### Exercise 2: Moving to cursors
+### Exercise 2: Move to cursors without breaking anyone
 
-Back to section 1. Redesign `GET /v1/transactions` so the reconciliation job misses nothing and deep pages stay fast, without breaking old clients right away.
+Redesign the `GET /v1/transactions` from the beginning so that the job misses nothing and deep pages stay fast. A few old clients still use `?page=`.
 
 ::::deep[Solution to Exercise 2]
-- `GET /v1/transactions?limit=50&cursor=<opaque>`, `ORDER BY created_at DESC, id DESC`.
-- Index `(account_id, created_at DESC, id DESC)`, since you always filter by account.
-- Return `next_cursor` and `has_next` (fetch 51 rows).
-- The reconciliation job iterates `id > :last_id` in increasing order.
-- Keep `?page=` for a while with a `Deprecation` header, and measure which clients still use it.
+Add `GET /v1/transactions?limit=50&cursor=<opaque>`, sorted by `created_at DESC, id DESC`, with the index `(account_id, created_at DESC, id DESC)` because you always filter by account. Return `next_cursor` and `has_next`, fetching 51 rows to find out.
+
+The reconciliation job follows `id > :last_id` in ascending order. Leave the last few minutes for the next run: an `id` is handed out before the commit, so a transaction with a smaller id can still show up later.
+
+Keep `?page=` for a while with a `Deprecation` header, and log who still calls it. Turn it off once nobody does, after writing to the last few personally.
 ::::
-
-## Summary
-
-- Idempotency is about server state, not responses.
-- Automatic retries are only safe for idempotent methods or with an Idempotency-Key.
-- OFFSET is slow and skips rows; public APIs use cursors.
-- Cursors: unique key, matching index, opaque cursor, never trust its contents.
-- Sort only through a whitelist, always with an `id` tie-breaker.
-
-Read more: [Async jobs and Idempotency-Key](/en/posts/rest-api-async-job-va-idempotency-key).
 
 ## Useful phrases for interviews
 

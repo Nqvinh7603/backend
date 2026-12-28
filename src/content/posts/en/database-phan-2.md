@@ -1,6 +1,6 @@
 ---
 title: "Databases: normalization from 1NF to 5NF, and denormalization"
-description: "Why a customer's phone number drifts between orders: the three anomalies, functional dependencies, the normal forms from 1NF to 5NF, when to denormalize on purpose, and how to review a schema an AI generated."
+description: "Lan changes phone number, 37 orders are updated and 83 still have the old one. From there we work out how to split tables so each fact lives in one place, what 1NF to BCNF mean, and the two cases where storing something twice is right."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,20 +13,7 @@ tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · **3. Normalization** · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  A["Lan's phone<br/>copied into 120 order rows"] --> B["number changes<br/>the job fixes 37 rows"]
-  B --> C["83 rows keep the old number"]
-  D["normalized<br/>1 customer row"] --> E["change 1 row<br/>can't drift"]
-```
-
-- Normalization splits tables so **each fact lives in one place**; facts stored in many places drift on update, insert and delete.
-- List functional dependencies `A → B` first; each left side becomes the key of its own table.
-- 1NF through BCNF say one thing: columns depend on "the key, the whole key, and nothing but the key".
-- 4NF and 5NF depend on business rules; the price at purchase is a historical snapshot, not a duplicate.
-- OLTP stops at 3NF/BCNF; denormalize with measurements, **one source of truth** and a written reason.
-
-**Read on if:** you design schemas, review AI-generated migrations, or see numbers disagree between two tables.
+A customer's phone number should live in exactly one row, because once it is copied around, sooner or later one copy is forgotten. To find where to split, ask of each column what you need to know to work it out. Split as far as 3NF and stop there. Store something twice only when it is the value at one moment in time, or when you have measured a slow query and have a way to check the copy.
 :::
 
 ::::sheet
@@ -88,31 +75,19 @@ Normalization optimizes for correct writes, at the cost of joins on read. **Desi
 - Storing `phone1`, `phone2`, `phone3` instead of a child table.
 ::::
 
-## 1. The problem
+Lan has placed 120 orders and then gets a new phone number. The `orders` table copies the customer's number into every order, so there are 120 places to change. The update job only touches orders from the last 30 days, which is 37 rows. A month later Lan returns something from an older order, and the courier calls a number that no longer exists. There is no error in the log, because to the database the old number and the new one are equally valid.
 
-The `orders` table stores the customer's phone on every row. Lan has 120 orders and changes her number; the update job only fixes the last 30 days of orders: 37 rows. 83 rows keep the old number, and the courier for a return calls a dead line.
+You can fix the job, and next time something else will miss a copy. It is safer to keep the phone number in a single row. Splitting tables so that each fact lives in exactly one place is called normalization.
 
-## 2. Key idea
+## Ask what each column depends on
 
-A fact copied into many rows must be updated in every copy; miss one and the data contradicts itself, with no error. The root is a **functional dependency** (`A → B`: knowing A gives exactly one B). In `order_line(order_id, product_id, customer_phone, product_name, qty)` the key is `(order_id, product_id)`, but the phone only needs `order_id` and the product name only `product_id`, so they get copied. Three **anomalies**: updates must hit every copy, an unsold product can't be inserted, deleting an order loses the product name.
+Take a table that people often write, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Each row is one product in one order, so the key, the set of columns that points to exactly one row, is the pair `(order_id, product_id)`.
 
-| Form | Sign in the table | Fix |
-| --- | --- | --- |
-| 1NF | cells holding lists, columns `phone1`, `phone2` | a child table |
-| 2NF | a column depends on part of a composite key | split by that part |
-| 3NF | `PK → X → Y`, X isn't a key | split by X |
-| BCNF | a left side that isn't a superkey | split, possibly losing a constraint |
+To know `qty` you need both the order and the product. The product name only needs `product_id`. The phone number only needs `order_id`, because the order tells you the customer. "Know A and you get exactly one B" is called a functional dependency and is written `A → B`.
 
-### 2.1 When to stop, when to break the rules?
+The last two columns depend on only half of the key, so they are copied into every row that has that half. Updates aren't the only trouble. A new product nobody has bought has no order to put its name in. Delete the only order with a mouse in it and you lose the mouse's name. Textbooks call these update, insert and delete anomalies.
 
-| Decision | Use when | Don't use when |
-| --- | --- | --- |
-| Normalize to 3NF/BCNF | the default for OLTP | |
-| Split to 4NF, 5NF | the business rule is confirmed | unsure: splitting creates spurious rows |
-| Store a snapshot (price at purchase) | the value must stay fixed over time | you need the latest value |
-| Denormalize (counter column) | a slow query was measured, there's one source of truth | not measured |
-
-## 3. In SQL
+The left side of each arrow becomes the key of its own table:
 
 ```sql
 CREATE TABLE customer (               -- customer_id → name, phone; product likewise
@@ -133,31 +108,52 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 );
 ```
 
-Changing a phone number is now one `customer` row. In MongoDB, "embed or reference" is exactly the normalization question.
+When Lan gets a new number, you change one row in `customer`, and old and new orders all read it from there.
 
-::::deep[BCNF, 4NF and disciplined denormalization]
-- **BCNF**: every functional dependency's left side is a superkey. The classic case: `(student, subject) → teacher` and `teacher → subject`; splitting loses "one teacher per student per subject", which must then be kept by a UNIQUE or in code.
-- **4NF**: `(student, course, hobby)` where courses and hobbies are independent: one row per course × hobby. Split into two tables.
-- **5NF**: split three columns into three two-column tables only when the business confirms the cyclic rule; otherwise rejoining creates spurious rows.
-- **Disciplined denormalization**: one source of truth, atomic updates (`c = c + 1`) in the same transaction, a reconciliation query returning 0 rows, the reason written in an ADR.
+```mermaid
+flowchart LR
+  A["Lan's phone<br/>copied into 120 order rows"] --> B["number changes<br/>the job fixes 37 rows"]
+  B --> C["83 rows keep the old number"]
+  D["normalized<br/>1 customer row"] --> E["change 1 row<br/>can't drift"]
+```
+
+An AI is quick at listing these arrows. Whether "each customer has only one phone number" is true for your shop is something you have to ask the people who run it.
+
+## Names for what we just did
+
+Interviewers will ask about 1NF, 2NF and 3NF. They are names for the mistakes we just removed, from the easiest to spot to the hardest.
+
+1NF wants one value per cell. If you put three phone numbers in one cell, or add columns `phone1` and `phone2`, move them to a child table. 2NF doesn't allow a column that depends on only part of a combined key, like `product_name` above. 3NF doesn't allow a detour: the order gives you the customer, the customer gives you the phone, so the phone belongs with the customer. The line people use to remember it is "the key, the whole key, and nothing but the key".
+
+BCNF is slightly stricter than 3NF, and the fourth and fifth forms are rarely needed. For a system with many writes, such as a shop, I stop at 3NF or BCNF.
+
+::::deep[BCNF, 4NF and 5NF in three examples]
+BCNF wants the left side of every arrow to be a key. Say a school has a rule that a student takes each subject with one teacher, and each teacher teaches only one subject. The table `(student, subject, teacher)` is in 3NF, but the left side of `teacher → subject` isn't a key, so the subject name is repeated for every student. Splitting the table removes the repetition, but the database can no longer enforce "one teacher per student per subject", and you have to check that in code.
+
+4NF is about two unrelated lists in one table, such as `(student, course, hobby)`. Three courses and four hobbies become 12 rows. Split it into two tables.
+
+5NF splits three columns into three two-column tables. Only do it when the business confirms a rule that ties the three together in a circle, otherwise joining them back produces rows that never existed.
 ::::
 
-## 4. Working with AI
+## The purchase price should be copied
 
-**Hand to AI:** listing functional dependencies from a business description, proposing splits, writing expand–contract migrations and reconciliation queries.
+The `product` table already has a price, and `order_item` has a `unit_price` too. Many beginners see the repetition and remove it. Then you raise a price today and last month's revenue goes up as well.
 
-**Check yourself in AI-written code:**
+The current price and the price on the day of purchase are two different facts that happen to be equal when the order is placed. When you are not sure, ask whether this copy should change when the original changes. The phone number should. The price already paid and the address already delivered to should not, so keep columns like those.
 
-- [ ] Each table has a list of functional dependencies, and every left side is a key.
-- [ ] Columns copied from other tables are marked as snapshot or synced copy.
-- [ ] Every counter or total column has one source of truth and an atomic update.
-- [ ] There's a reconciliation query that returns 0 rows when data is correct.
+## Storing it twice to read faster
 
-## 5. Exercises
+Splitting tables makes writes easier to get right, but reads have to join more tables. Sometimes that is too slow, for example when the home page counts the comments on every post, and people add a `post.comment_count` column. Repeating data on purpose like this is called denormalizing.
 
-### Exercise 1: Review an AI-written schema
+Measure first: which query is slow, and how slow. Then try [adding an index](https://steelreed.com/en/posts/database-phan-3/). If it is still slow, add the counter. The `comment` table remains the source of truth and the counter is only a copy. Increase it with `comment_count = comment_count + 1` in the same transaction that inserts the comment. Also write a query that compares the counter with the real number of comments, run it every night, and raise an alert if any row differs.
 
-The AI says "normalized to 3NF". Find what's wrong, point out the most dangerous part, fix it.
+To practise splitting tables from scratch, try the [library exercise](https://steelreed.com/en/posts/database-bai-tap-thu-vien/).
+
+## Exercises
+
+### Exercise 1: A schema "already in 3NF"
+
+An AI designs these three tables and notes "normalized to 3NF". Find what is wrong, say which problem is the most dangerous, and fix it.
 
 ```sql
 CREATE TABLE customer (id BIGINT PRIMARY KEY, name VARCHAR(100),
@@ -168,32 +164,27 @@ CREATE TABLE order_item (order_id BIGINT, product_id BIGINT, qty INT,
   PRIMARY KEY (order_id, product_id));
 ```
 
-::::deep[Solution 1]
-- **Most dangerous: `order_item` has no purchase price.** Order totals must be recomputed from the current price, so raising a price today changes last month's revenue. Add `unit_price NOT NULL`. Test: create an order at price 100, change the product price to 120, the old order's revenue must still be 100.
-- `orders.customer_email`: `order_id → customer_id → customer_email` is transitive, violating 3NF. Drop it, or rename it `invoice_email` if it's a property of the order itself.
-- `customer.zip → city`: transitive; many systems accept it because postal codes don't map cleanly one-to-one to cities. Record the decision.
-- Missing `NOT NULL` and foreign keys.
+::::deep[Solution to Exercise 1]
+The most dangerous one is that `order_item` has no purchase price. The total of an old order would be calculated from today's price. Add `unit_price NOT NULL` and write a test: create an order at price 100, change the product to 120, and the old order's revenue must still be 100.
+
+`orders.customer_email` takes a detour through the customer, which breaks 3NF. Drop the column. If the shop really needs to keep the invoice email of that one order, rename it `invoice_email` so nobody confuses the two.
+
+`city` takes a detour through `zip` as well. Many systems accept this, because a postal code doesn't always match exactly one city. You can keep it, but write down that it was on purpose.
+
+Finally, the required columns are missing `NOT NULL`, and there are no foreign keys at all.
 ::::
 
-### Exercise 2: Read a drifting-counter incident
+### Exercise 2: The counter is lower than the real number
 
-A week after adding `post.comment_count`, the reconciliation query finds 2,314 drifted posts, always **lower** than the real count, and only on busy posts. The code reads `comment_count`, adds 1 in Java, then `UPDATE post SET comment_count = ?`. Diagnose it, say what to do in 15 minutes, fix the root cause.
+A week after `post.comment_count` was added, the comparison query reports 2,314 posts that don't match. The counter is always lower than the real number, and only on posts with a lot of people commenting. The code reads `comment_count`, adds 1 in Java, then runs `UPDATE post SET comment_count = ?`. Why does it drift, what do you do in the first 15 minutes, and what is the real fix?
 
-::::deep[Solution 2]
-- **Diagnosis:** lost updates. Two requests both read 10 and both write 11; it only drifts under concurrent writes, hence busy posts. The `comment` table is still right as the source of truth.
-- **15 minutes:** a job recomputes `comment_count` from `comment` for the 2,314 posts in batches; confirm reconciliation returns 0.
-- **Root fix:** `SET comment_count = comment_count + 1` in the same transaction as the insert; schedule the reconciliation with an alert.
+::::deep[Solution to Exercise 2]
+Two people comment at the same moment, both requests read 10 and both write 11. One increase is lost, and this bug is called a lost update. On a quiet post two people rarely comment at the same moment, so it doesn't drift.
+
+The `comment` table is still right, so for now run a job that recounts those 2,314 posts from it in batches, then compare again until nothing differs.
+
+The real fix is to let the database do the adding: `SET comment_count = comment_count + 1`, in the same transaction as the new comment. Run the comparison on a schedule and alert when something differs.
 ::::
-
-## Summary
-
-- Each fact lives in one place; copies breed anomalies.
-- Write functional dependencies first; each left side becomes a table's key.
-- "The key, the whole key, and nothing but the key."
-- The price at purchase is a historical snapshot, not a duplicate.
-- Denormalize with measurements, one source of truth and a reconciliation query.
-
-Further reading: [The library exercise](/en/posts/database-bai-tap-thu-vien).
 
 ## Useful phrases for interviews
 

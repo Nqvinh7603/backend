@@ -1,6 +1,6 @@
 ---
 title: "Code dễ đọc cho người và AI: đặt tên, hàm và luồng điều khiển"
-description: "Vì sao độ dễ đọc quyết định chi phí thay đổi khi người đọc code gồm cả đồng nghiệp lẫn AI agent: độ phức tạp theo Ousterhout, đặt tên theo câu hỏi, hàm làm một việc, luồng phẳng, và cách duyệt refactor do AI viết."
+description: "Bạn nhờ AI đổi ngưỡng miễn phí vận chuyển, nó sửa hai file rồi báo xong, còn email gửi khách vẫn ghi số cũ. Đặt tên, chia hàm và gom quy tắc về một chỗ thế nào để người hay AI sửa sau bạn đều tìm ra đủ."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [clean-code, readability, naming, guard-clause, cognitive-complexity, sing
 > Cụm bài **Clean code**: **1. Code dễ đọc cho người và AI** · [2. Xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor)
 
 :::summary
-```mermaid
-flowchart TD
-  C["Tên rõ, hàm một việc,<br/>luồng phẳng"] --> H["Người<br/>hiểu đúng"]
-  C --> A["AI<br/>đoán đúng"]
-  H --> K["Sửa đúng một chỗ"]
-  A --> K
-```
-
-- Code được đọc nhiều hơn viết; người đọc giờ có cả AI agent, vốn đoán phần không thấy từ tên.
-- Code dễ đọc là code **dễ hiểu** và **dễ thay đổi**; code bẩn chỉ rẻ vài tuần đầu.
-- Độ phức tạp sinh từ phụ thuộc và mơ hồ; triệu chứng tệ nhất là unknown unknowns.
-- Tên trả lời một câu hỏi (`hasScope`, không phải `checkScope`); hàm làm một việc; guard clause làm phẳng luồng.
-- Nhất quán và để compiler, linter tự kiểm quan trọng hơn quy tắc chỉ nằm trong đầu.
-
-**Đọc tiếp nếu:** team bạn dùng AI viết hoặc review code, hoặc PR hay bị hỏi "hàm này làm gì".
+Code tốn tiền nhất lúc phải sửa, và người sửa chỉ tìm được những gì tên gọi dẫn họ tới. Đặt tên theo câu hỏi mà giá trị trả lời, để con số nghiệp vụ ở một chỗ, chặn ca hỏng ngay đầu hàm. Hai đoạn giống nhau nhưng đổi vì hai lý do khác nhau thì cứ để chúng giống nhau.
 :::
 
 ::::sheet
@@ -103,40 +89,39 @@ return new Booking(user.id(), seat.number());
 - Guard clause ném `RuntimeException` chung: không trả được 409 đúng.
 ::::
 
-## 1. Vấn đề
+Ngưỡng miễn phí vận chuyển là 500.000 đồng, và con số đó được gõ thẳng vào ba nơi: controller, service tính giá, template email. Bạn nhờ AI hạ xuống 300.000. Nó sửa hai file đang mở rồi báo xong. Hai tuần sau khách phàn nàn: email vẫn ghi 500.000.
 
-Ngưỡng miễn phí vận chuyển `500_000` viết cứng ở controller, service tính giá và template email. Bạn nhờ AI đổi thành 300.000; nó sửa hai file đã mở và báo xong. Hai tuần sau khách phàn nàn email vẫn ghi ngưỡng cũ.
+Một bạn mới vào team cũng dễ sót đúng chỗ đó. Người hay AI đều tìm nơi cần sửa bằng cách gõ chữ vào ô tìm kiếm rồi đọc theo tên. Chỗ thứ ba không có tên, chỉ là một con số nằm giữa câu HTML, nên chẳng có gì dẫn ai tới nó.
 
-## 2. Ý chính
-
-Chi phí của code nằm ở **lúc sửa**: người sửa (hay agent) phải tìm đủ mọi chỗ liên quan. Theo John Ousterhout, độ phức tạp sinh từ **phụ thuộc** (một đoạn không sửa được độc lập) và **mơ hồ** (thông tin quan trọng bị giấu).
-
-| Triệu chứng | Với người đọc | Với AI agent |
-| --- | --- | --- |
-| **Change amplification** (sửa một, đụng nhiều) | đổi ngưỡng phải sửa ba file | sửa chỗ nó thấy, bỏ sót chỗ không thấy |
-| **Cognitive load** (phải nhớ quá nhiều) | thứ tự gọi, cờ nào bật, field nào null | phải nạp nhiều file vào context |
-| **Unknown unknowns** (không biết mình cần biết gì) | hai tuần sau mới thấy chỗ sót | không tên hay kiểu nào dẫn tới chỗ đó |
-
-Agent tìm code bằng tìm kiếm chữ và đọc theo tên. Một khái niệm hai cách gọi (`findBy`, `getBy`) thì nó chép theo chỗ gặp trước, nên **nhất quán quan trọng hơn "đúng nhất"**.
-
-### 2.1 Khi nào không nên theo quy tắc?
-
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Tách hàm | có comment `// bước 2` chia khúc, lồng sâu | hàm 60 dòng tuần tự, không lồng, đã dễ đọc |
-| Gộp code trùng (DRY) | hằng số, quy tắc nghiệp vụ: gộp ngay | hai đoạn giống nhau nhưng đổi vì hai lý do; chờ lần thứ ba |
-| Interface, abstraction | đã có hai implementation thật | "để sau này mở rộng" |
-| `sealed interface` + `record` | tập biến thể cố định do bạn sở hữu | plugin do người khác mở rộng |
-
-## 3. Trong Java
+## Cho con số một cái tên
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // một chỗ, không lặp ở template
+```
 
+Template email nhận giá trị này qua tham số. Lần sau chỉ đổi một dòng, và tìm theo tên là ra mọi nơi đang dùng.
+
+John Ousterhout có hai từ hay cho chuyện này. Đổi một ý mà phải chạm nhiều file là change amplification, mệt nhưng còn thấy được. Không biết là mình đang thiếu gì thì gọi là unknown unknowns, và nó tệ hơn nhiều, vì tới lúc khách gọi bạn mới hay.
+
+Con số và quy tắc nghiệp vụ thì gom ngay khi thấy nó xuất hiện lần thứ hai. Hai đoạn code trông giống nhau lại là chuyện khác. Phí giao và phí hoàn hàng hôm nay cùng một công thức, nhưng một bên do marketing đổi, bên kia do kho đổi. Gộp sớm thì ít lâu sau hàm chung mọc ra mấy tham số boolean để chiều cả hai. Với loại đó mình đợi tới lần thứ ba.
+
+## Đọc tên là biết true nghĩa là gì
+
+`checkStock("A1", 3)` trả về `true`. Còn hàng, hay hết hàng? Hay nó vừa giữ luôn 3 cái cho mình? Phải mở ra mới biết. Đặt tên theo câu hỏi thì khỏi mở:
+
+```java
 boolean hasStock(String sku, int qty) {                  // tên theo câu hỏi; query không đổi gì
     return stock.getOrDefault(sku, 0) >= qty;
 }
+```
 
+Tên đã là câu hỏi thì thân hàm chỉ nên trả lời. Nếu nó vừa trả lời vừa lặng lẽ trừ kho, ai đó gọi thêm một lần để ghi log là kho lệch. Việc trừ kho để ở `reserve`. Ngoại lệ là những thao tác buộc phải gộp cho an toàn khi nhiều thread cùng chạy, như `putIfAbsent`.
+
+Repo đang dùng `find` thì đừng thêm `fetch` cho cùng một việc, kể cả khi bạn thấy `fetch` hay hơn. AI chép theo mẫu nó gặp trước, có hai mẫu thì mỗi hôm nó chép một kiểu. Bí tên thì nhờ nó đưa vài cái, rồi chọn cái hợp với từ team đang dùng.
+
+## Ca hỏng đứng trên cùng
+
+```java
 public Booking createBooking(User user, Seat seat) {     // guard clause: chặn biên trước
     if (!user.active()) throw new UserInactiveException(user.id());
     if (seat.booked()) throw new SeatAlreadyBookedException(seat.number());
@@ -144,24 +129,21 @@ public Booking createBooking(User user, Seat seat) {     // guard clause: chặn
 }
 ```
 
+Viết `if` lồng trong `if` thì người đọc phải nhớ cả chồng điều kiện cho tới cái `else` cuối cùng. Ở đây họ xem xong một ca hỏng là quên được nó, tới dòng cuối chỉ còn việc chính. Kiểu chặn sớm này gọi là guard clause.
 
-Ngôn ngữ khác: Go dùng `if err != nil { return err }` làm guard clause; TypeScript dùng discriminated union thay `sealed`.
+Exception cũng nên mang tên nghiệp vụ. `SeatAlreadyBookedException` thì tầng ngoài đổi được thành 409 cho client, còn một `RuntimeException` chung chung chỉ ra được 500.
 
-## 4. Làm việc với AI
+## Lúc nào thì để yên
 
-**Giao cho AI:** đề xuất vài tên để bạn chọn, tách hàm dài, viết test so sánh cũ với mới trước khi refactor.
+Một hàm 60 dòng chạy thẳng từ trên xuống, không lồng, đọc một lượt là hiểu thì đừng chẻ. Chẻ thành tám hàm con là bắt người đọc nhảy qua nhảy lại. Dấu hiệu nên tách là có comment kiểu `// bước 2` chia hàm thành khúc, hoặc lồng tới tầng thứ ba.
 
-**Tự kiểm trong code AI viết:**
+Interface cũng vậy, đợi có implementation thứ hai thật rồi hãy thêm. Và mỗi lần dọn, hãy để máy so kết quả cũ với kết quả mới. Vì sao thì xem bài tập đầu tiên. Cách làm với một hàm lớn chưa có test nằm ở [phần 2](https://steelreed.com/posts/clean-code-loi-boundary-va-refactor/).
 
-- [ ] Tên mới nói được `true` nghĩa là gì, và dùng từ vựng sẵn có (`find`, không thêm `fetch`).
-- [ ] Hằng số nghiệp vụ không còn lặp: tìm giá trị cũ trên cả repo.
-- [ ] PR ghi "chỉ refactor" thì hành vi giữ nguyên; có phép so sánh tự động cũ với mới.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Duyệt một refactor "không đổi hành vi"
 
-AI refactor hàm `feeNested` thành `shippingFee`, mô tả PR: "Refactor thuần, không đổi hành vi". Tìm chỗ hành vi đổi, quyết định giữ hay bỏ, viết lại mô tả PR.
+AI viết lại `feeNested` thành `shippingFee` và ghi trong PR: "Refactor thuần, không đổi hành vi". Tìm chỗ hành vi đã đổi, quyết định giữ hay bỏ, rồi viết lại mô tả PR.
 
 ```java
 static long feeNested(Cart c) {                 // bản cũ
@@ -185,30 +167,20 @@ static long shippingFee(Cart cart) {            // bản AI viết
 ```
 
 ::::deep[Lời giải Bài 1]
-Chạy cả hai hàm trên 40 tổ hợp (5 mức subtotal quanh ngưỡng, 2 quốc gia, thành viên hay không, express hay không): giống hệt.
+Chạy cả hai hàm trên 40 tổ hợp (5 mức subtotal quanh ngưỡng, 2 quốc gia, thành viên hay không, express hay không) thì kết quả giống hệt.
 
-Có **một thay đổi hành vi**: giỏ null giờ ném `NullPointerException` thay vì trả `-1`. Nên giữ, vì `-1` cho phí là bug chờ xảy ra (ai đó cộng nó vào tổng tiền). Nhưng mô tả PR sai: ghi rõ "giỏ null giờ ném NPE thay vì trả -1", và tách commit riêng khỏi commit "chỉ refactor".
+Chỗ đổi là giỏ null: bản cũ trả `-1`, bản mới ném `NullPointerException`. Nên giữ cách mới, vì sớm muộn sẽ có người cộng `-1` vào tổng tiền. Nhưng mô tả PR thì sai. Viết rõ "giỏ null giờ ném NPE thay vì trả -1", và để thay đổi này ở commit riêng, tách khỏi commit chỉ refactor.
 ::::
 
 ### Bài 2: Chọn giữa hai thiết kế
 
-Bộ sinh SQL có class sinh `SELECT`, giờ cần thêm `UPDATE`. AI đưa hai phương án: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` với các `record` anh em `Select`, `Update`. Chọn, giải thích, nêu khi nào nên dùng interface mở thay `sealed`.
+Bộ sinh SQL có class sinh `SELECT`, giờ cần thêm `UPDATE`. AI đưa hai phương án: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` với các `record` anh em `Select`, `Update`. Bạn chọn cái nào, vì sao, và khi nào nên dùng interface mở thay cho `sealed`?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**. (A) nói "UPDATE **là một** SELECT": sai nghĩa, phá Liskov, và `UpdateGenerator` thừa kế những method không áp dụng. Với (B), thêm `Insert` vào `permits` thì compiler chỉ ra mọi `switch` thiếu nhánh.
+Chọn B. Phương án A nói rằng UPDATE là một loại SELECT, sai ngay từ nghĩa, và `UpdateGenerator` thừa hưởng cả những method không áp dụng cho nó. Với B, thêm `Insert` vào `permits` là compiler chỉ ra mọi `switch` còn thiếu nhánh.
 
-Dùng interface mở khi **người khác** cần thêm loại mới (plugin, thư viện) mà không sửa code của bạn. Đổi lại, không còn compiler kiểm đủ nhánh: mỗi loại phải tự mang hành vi của nó qua method của interface.
+Dùng interface mở khi người khác cần thêm loại mới mà không sửa code của bạn, ví dụ plugin hay thư viện. Đổi lại, compiler không còn kiểm đủ nhánh, nên mỗi loại phải tự mang hành vi của nó qua method của interface.
 ::::
-
-## Tóm tắt
-
-- Code dễ đọc để giảm chi phí thay đổi, cho cả người lẫn AI.
-- Ba triệu chứng: change amplification, cognitive load, unknown unknowns.
-- Nhất quán hơn "đúng nhất"; boolean đặt tên theo câu hỏi.
-- Hằng số nghiệp vụ gộp ngay; code trùng khác thì chờ lần thứ ba.
-- Duyệt refactor của AI: tìm mọi thay đổi hành vi, đòi phép so sánh cũ với mới.
-
-Đọc thêm: [Xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
 
 ## Từ vựng tiếng Anh
 

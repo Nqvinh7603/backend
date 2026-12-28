@@ -1,6 +1,6 @@
 ---
 title: "Spring Boot from the inside: auto-configuration, configuration, profiles and the startup lifecycle"
-description: "How auto-configuration is found and switched on, @Conditional and backing off, writing your own auto-config with tests, configuration precedence, @ConfigurationProperties, profiles, the phases of SpringApplication.run, seed data and graceful shutdown on Spring Boot 4."
+description: "Where did this bean come from, why does the app use a different value from the one you set, and why does it start with a secret missing? This post works through each question on Spring Boot 4: auto-configuration and @ConditionalOnMissingBean, configuration precedence, @ConfigurationProperties, and where startup code belongs."
 date: 2026-11-18
 area: spring
 level: mid
@@ -10,26 +10,8 @@ series: backend-fundamentals
 tags: [spring-boot, auto-configuration, configuration-properties, profiles, application-lifecycle]
 ---
 
-Add one dependency and your app suddenly has Tomcat, a DataSource or security; this post opens up the mechanism. Afterwards you can read the condition report, write an auto-config with tests, tell which config value wins and which startup phase your code runs in. Read [REST API and Spring Boot project structure](/en/posts/thiet-ke-rest-api-spring-boot) and [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
-
 :::summary
-```mermaid
-flowchart LR
-  A["@SpringBootApplication"] --> B["Component scan: your beans"]
-  A --> C["Read AutoConfiguration.imports"]
-  B --> E{"Conditions met?"}
-  C --> E
-  E -- "yes" --> F["Default bean"]
-  E -- "you already have one" --> G["Back off"]
-```
-
-- An **auto-config** is an `@AutoConfiguration` class listed in an `AutoConfiguration.imports` file, **not** found by component scan.
-- Each auto-config has conditions (`@ConditionalOnClass`, `@ConditionalOnMissingBean`); declare your own bean and it backs off.
-- Why a bean exists or not: run with `--debug` or open `/actuator/conditions`.
-- Precedence: command line > environment variables > profile files > `application.properties`.
-- Group config into a validated `@ConfigurationProperties`: a mistake fails at startup.
-
-**Read on if:** you've asked "where did this bean come from" or "why is my config ignored".
+Spring Boot reads a list of ready-made configurations from the jars, runs them after your code, and backs off when you have declared the bean yourself. To find out why a bean exists or doesn't, run the app with `--debug`. To find out where a config value came from, look at `/actuator/env`. Required config should be checked at startup, and a plain `${JWT_SECRET}` often doesn't do that the way you expect.
 :::
 
 ::::sheet
@@ -54,7 +36,7 @@ Each auto-config carries conditions; the most common is **`@ConditionalOnMissing
 - Drop the whole auto-config with `exclude`
 
 ### Writing your own auto-config
-Lab: a default `AuditLogger`, switchable by property, gone when the app declares its own. Registered via `.imports`, tested with **`ApplicationContextRunner`** in about 30 ms.
+Lab: a default `AuditLogger`, switchable by property, gone when the app declares its own. Registered via `.imports`, tested with **`ApplicationContextRunner`**, a few milliseconds per test.
 
 ```java
 @AutoConfiguration
@@ -114,61 +96,27 @@ flowchart TD
 - Production secrets in `application-prod.properties` committed to Git.
 ::::
 
-## 1. The problem
+On the dev machine the JSON shows the right times. On staging, with the same code, they are in the wrong zone. The team did declare its own `JsonMapper` (the class Boot 4 uses in place of `ObjectMapper`) with the correct time zone, in an `@Configuration` class, and even added `@ConditionalOnMissingBean` to be careful. There is no error in the log. Their bean just isn't there.
 
-A team declares its own `ObjectMapper` in an `@Configuration` class with `@ConditionalOnMissingBean`. It works on the dev machine; on staging the JSON shows times in the wrong zone. The scan order changed, an `ObjectMapper` from another `@Configuration` (a shared library) registered first, the team's bean was skipped, **with no error at all**.
+A shared library has another class that also declares a `JsonMapper`, also with `@ConditionalOnMissingBean`. This time it was read first. When Spring got to the team's bean, a `JsonMapper` already existed, so it skipped theirs. The same annotation always works for Boot and works only by luck for this team. The difference is when Boot runs.
 
-## 2. Key idea
+## Boot always runs after you
 
-Boot reads the auto-config list from every jar, runs it **after** your configuration, and enables only the classes whose conditions hold. Because it runs later, when an auto-config asks "is there a `DataSource` yet?", your beans are already registered.
+When the app starts, component scan finds your beans first. Once that is done, Boot reads the `AutoConfiguration.imports` file in every jar. The file lists `@AutoConfiguration` classes, each with conditions for switching it on.
 
-| Condition | Active when | Example |
-| --- | --- | --- |
-| `@ConditionalOnClass` | the class is on the classpath | a JDBC driver means a pool is configured |
-| `@ConditionalOnMissingBean` | no bean of that type yet | your own `ObjectMapper` means Boot creates none |
-| `@ConditionalOnProperty` | a property has a given value | `spring.jpa.open-in-view` |
-
-### 2.1 How do you override a default?
-
-| Approach (light → heavy) | Use when | Don't use when |
-| --- | --- | --- |
-| Change a property | Boot already has one (`server.port`, `spring.jackson.time-zone`) | |
-| Declare a bean of the same type | you need config no property offers | inside a plain `@Configuration` with `@ConditionalOnMissingBean` |
-| `exclude` the whole auto-config | you want the feature gone | you only need to change one value |
-
-Boot 4 splits auto-configs into modules per technology: `DataSourceAutoConfiguration` lives in `org.springframework.boot.jdbc.autoconfigure`. An `exclude` written for Boot 3 needs a new import.
-
-### 2.2 Which value wins?
-
-| Precedence | Source |
-| --- | --- |
-| 1 | command line: `--server.port=9090` |
-| 2 | environment variable: `SERVER_PORT=9090` |
-| 3 | profile file: `application-prod.properties` |
-| 4 | `application.properties` / `.yml` (same location: `.properties` wins) |
-
-- **Relaxed binding**: `app.jwt.access-ttl` and `APP_JWT_ACCESSTTL` are the same property.
-- **Profiles** switch bean groups and files per environment. They don't hold secrets: the files live in Git and in the jar.
-- **Lifecycle**: an `ApplicationRunner` runs once the context is ready; if it throws, the app doesn't start. Background work starts after `ApplicationReadyEvent`.
-
-## 3. In Java
-
-```java
-@ConfigurationProperties(prefix = "app.jwt")
-public record JwtProperties(String secret, Duration accessTtl, Duration refreshTtl) {
-    public JwtProperties {
-        if (secret == null || secret.isBlank())
-            throw new IllegalStateException("app.jwt.secret is required");
-    }
-}
-// application.properties
-// app.jwt.secret=${JWT_SECRET}
-// app.jwt.access-ttl=15m      -> Duration.ofMinutes(15)
-// app.jwt.refresh-ttl=7d      -> Duration.ofDays(7)
-// JWT_SECRET missing -> the app won't start, the error names the property
+```mermaid
+flowchart LR
+  A["@SpringBootApplication"] --> B["Component scan: your beans"]
+  A --> C["Read AutoConfiguration.imports"]
+  B --> E{"Conditions met?"}
+  C --> E
+  E -- "yes" --> F["Default bean"]
+  E -- "you already have one" --> G["Back off"]
 ```
 
-`@Value` suits a single value; from three properties with the same prefix, group them into a record. Other languages: Go uses a struct + `envconfig`; Node.js checks `process.env` with a `zod` schema at startup.
+The most common condition is `@ConditionalOnClass`, which is met when a library is on the classpath. That is how adding a JDBC driver suddenly gives you a connection pool. And `@ConditionalOnMissingBean` asks "is there a bean of this type yet?" Boot asks it after all your beans are registered, so the answer is always reliable. When two ordinary `@Configuration` classes ask each other, the answer depends on which one was scanned first.
+
+So use `@ConditionalOnMissingBean` only in `@AutoConfiguration` classes registered through the `.imports` file. Inside an app, if you want a bean, declare it outright. If your company's shared library should let apps override it, write it as an auto-configuration:
 
 ::::deep[Writing your own auto-configuration]
 ```java
@@ -181,51 +129,82 @@ public class AuditAutoConfiguration {
 }
 ```
 
-Register the class name in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Test it with `ApplicationContextRunner`: a tiny context, a few milliseconds per test, no `@SpringBootTest`. Check three cases: the default bean exists, it backs off when the app has its own bean, and a property turns it off.
+Put the full class name in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Test it with `ApplicationContextRunner`, which builds a tiny context in a few milliseconds each time and doesn't need `@SpringBootTest`. Three cases are worth having: an app that declares nothing gets the default bean, an app with its own bean makes the default disappear, and `hr.audit.enabled=false` leaves no bean at all.
 ::::
 
-## 4. Working with AI
+The next time you wonder where a bean came from, run the app with `--debug`. Boot prints a condition evaluation report that says, for each auto-config, whether it was switched on or skipped and which condition decided it. On a running app, look at `/actuator/conditions`.
 
-**Give the AI:** turning scattered `@Value` into `@ConfigurationProperties`, and writing `ApplicationContextRunner` tests for an auto-config.
+## To change a default, start with a property
 
-**Check in AI-written code:**
+Look for a property first, because Boot has one for most things people change: `server.port`, `spring.jackson.time-zone`. If there is no property, declare a bean of the same type to replace Boot's. Using `exclude` on a whole auto-config is for removing a feature, so don't reach for it to change one value.
 
-- [ ] `@ConditionalOnMissingBean` appears only in `@AutoConfiguration` classes registered via `.imports`.
-- [ ] No real secrets in `application-*.properties`; only `${DB_PASSWORD}`.
-- [ ] No folder has both `application.properties` and `application.yml`.
-- [ ] Required config is checked at startup, not at the first request.
+When you move from Boot 3 to 4, an old `exclude` needs a new import, because auto-configs are now split by technology: `DataSourceAutoConfiguration` lives in `org.springframework.boot.jdbc.autoconfigure`. Harder to spot is that Boot 4 uses `JsonMapper`: declare a bean of type `ObjectMapper` as you used to and Boot no longer backs off. It still creates its own `JsonMapper`, the app ends up with two beans, and your settings never reach the JSON you send out.
 
-## 5. Exercises
+## You set it, and the app uses something else
+
+Properties come from many places, and the one with higher precedence wins. The four you will meet most, from highest to lowest:
+
+| Precedence | Source |
+| --- | --- |
+| 1 | command line: `--server.port=9090` |
+| 2 | environment variable: `SERVER_PORT=9090` |
+| 3 | profile file: `application-prod.properties` |
+| 4 | `application.properties` / `.yml` (same location: `.properties` wins) |
+
+Row 2 causes the most confusing cases. Environment variable names are matched to property names quite loosely (relaxed binding), so `APP_JWT_ACCESSTTL` is the same as `app.jwt.access-ttl`. While that variable is still on the server, you can edit the file as often as you like without the app noticing. Don't guess. Open `/actuator/env/app.jwt.access-ttl` and it shows which source the current value comes from. Values are masked with asterisks by default, but the source name still shows. Boot doesn't expose this endpoint over the web until you turn it on, and when you do, put it behind a login.
+
+## A secret is missing and the app still starts
+
+Once three or more properties share a prefix, group them into a record and check them in its constructor. If something is wrong, the app dies at startup while you are still watching, instead of on a customer's first request.
+
+```java
+@ConfigurationProperties(prefix = "app.jwt")
+public record JwtProperties(String secret, Duration accessTtl, Duration refreshTtl) {
+    public JwtProperties {
+        if (secret == null || secret.isBlank())
+            throw new IllegalStateException("app.jwt.secret is required");
+    }
+}
+// application.properties
+// app.jwt.secret=${JWT_SECRET:}   the ":" turns a missing variable into an empty string
+// app.jwt.access-ttl=15m      -> Duration.ofMinutes(15)
+// app.jwt.refresh-ttl=7d      -> Duration.ofDays(7)
+// JWT_SECRET missing -> the app won't start: "app.jwt.secret is required"
+```
+
+Look at the colon in `${JWT_SECRET:}`. Many people write `${JWT_SECRET}` and trust the app to complain when the variable is missing. Try it on Boot 4.2.1 and the app starts normally, with `secret` holding the literal text `${JWT_SECRET}`. That text isn't blank, so it passes the check, and your tokens are signed with a string that anyone who reads the repo knows. With the colon, the value is empty and the constructor stops it.
+
+Don't keep real secrets in `application-prod.properties`. That file is in Git and inside the jar as well.
+
+## Where startup code belongs
+
+`@PostConstruct` runs as soon as that one bean has been created, when others may not exist yet. An `ApplicationRunner` runs once the whole context is ready, which suits loading sample data or checking something the app can't live without. If it throws, the app doesn't start, so don't call an unreliable external API from there. Background work should wait for `ApplicationReadyEvent`, when the app can already take requests.
+
+On shutdown, Boot waits for requests in progress before it closes, for up to 30 seconds by default.
+
+Creating and injecting beans is covered in [IoC and Dependency Injection](https://steelreed.com/en/posts/ioc-va-dependency-injection/), and the reasons for keeping config outside the code are in [Twelve-factor app](https://steelreed.com/en/posts/twelve-factor-app/).
+
+## Exercises
 
 ### Exercise 1: Config "ignored"
 
-The refresh token TTL is `3d` in `application.yml`, but the app uses 7 days. Staging also has an `APP_JWT_REFRESHTTL` variable. The AI suggests "switch to `@Value` to be safe". How do you find the cause?
+You set the refresh token TTL to `3d` in `application.yml`, but the app still uses 7 days. Staging also has an `APP_JWT_REFRESHTTL` variable. The AI suggests "switch to `@Value` to be safe". How do you find the cause?
 
 ::::deep[Solution to Exercise 1]
-`@Value` doesn't change precedence, so the suggestion fixes nothing. Open `/actuator/env/app.jwt.refresh-ttl` (authenticated): it shows which source the active value comes from.
+`@Value` reads from the same sources in the same order, so switching to it fixes nothing. Open `/actuator/env/app.jwt.refresh-ttl` to see where the current value comes from.
 
-Two suspects: the `APP_JWT_REFRESHTTL` environment variable (beats every file), or an `application.properties` in the same folder saying `7d` (`.properties` beats `.yml`). Fix it by keeping one file format and removing the stray variable.
+There are two suspects. One is the `APP_JWT_REFRESHTTL` environment variable, which beats every file. The other is an `application.properties` in the same folder that says `7d`, because `.properties` beats `.yml`. Remove the stray variable, and keep only one file format in the project.
 ::::
 
-### Exercise 2: Where to configure `ObjectMapper`
+### Exercise 2: Return times in UTC
 
-JSON must write times in UTC. The AI offers three ways: (A) an `@Configuration` class with `@Bean @ConditionalOnMissingBean ObjectMapper`; (B) the property `spring.jackson.time-zone=UTC`; (C) `exclude` Jackson's auto-config and configure everything yourself. Which one?
+The JSON must write times in UTC. The AI offers three ways: (A) an `@Configuration` class with `@Bean @ConditionalOnMissingBean ObjectMapper`; (B) the property `spring.jackson.time-zone=UTC`; (C) `exclude` Jackson's auto-config and configure everything yourself. Which one do you pick?
 
 ::::deep[Solution to Exercise 2]
-Pick **B**: a property is the lightest option, and Boot still configures the rest (`java.time` support, Spring MVC wiring). For deeper tweaks, declare a customizer bean that Jackson's auto-config picks up, still without replacing the mapper.
+Pick B. With one line of configuration, an `OffsetDateTime` of `08:00+07:00` is written as `01:00Z`, and Boot still takes care of the rest. A `LocalDateTime` doesn't change, because that type carries no zone to convert from. If your API returns `LocalDateTime`, you have to change the type; no setting will save you.
 
-(A) depends on scan order, which is exactly the incident in section 1. (C) loses every good default and leaves you maintaining it.
+For deeper changes, declare a `JsonMapperBuilderCustomizer` bean, which keeps Boot's defaults. Option A runs into the scan order problem from the start of this post, and on Boot 4 an `ObjectMapper` bean doesn't replace the `JsonMapper` anyway. Option C throws away every good default and leaves you to maintain it all.
 ::::
-
-## Summary
-
-- Auto-configs load from `.imports`, run after your beans, and back off when you already have one.
-- Override: property → same-type bean → `exclude`; debug with the condition report.
-- Command line > environment variables > profile file > common file.
-- Group config into `@ConfigurationProperties` and fail fast at startup.
-- Read secrets from the environment, never from profile files.
-
-Read more: [Twelve-factor app](/en/posts/twelve-factor-app).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "ORM and JPA: mapping the E-Learning schema, DTOs and JSON recursion"
-description: "Building an E-Learning schema (user, full_name, course, chapter, lesson, user_course, user_course_lesson, address), mapping every relationship to JPA with @EmbeddedId and composite foreign keys, then fixing JSON recursion when returning bidirectional entities: @JsonIgnore, @JsonBackReference, @JsonIdentityInfo and DTOs."
+description: "Return the User entity straight from the API and Jackson goes in circles until it fails; break the circle and the password shows up in the response. We fix it with a DTO, then map the rest of the E-Learning schema: an enrollment table with ratings, a composite key, and a mistake no foreign key catches."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,23 +13,7 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · **3. The E-Learning schema, DTOs, JSON** · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
 :::summary
-```mermaid
-erDiagram
-  USERS ||--o| FULL_NAME : has
-  USERS ||--o{ USER_COURSE : enrolls
-  COURSE ||--o{ USER_COURSE : "enrolled by"
-  COURSE ||--o{ CHAPTER : contains
-  CHAPTER ||--o{ LESSON : contains
-  USER_COURSE ||--o{ USER_COURSE_LESSON : tracks
-```
-
-- 1-1 User–FullName: the FK `user_id` lives in `full_name`, so `FullName` is the **owning side**, with `unique = true`.
-- A **pure** n-n (User–Address) uses `@ManyToMany`; an n-n **with attributes** (`rating`, `status`) becomes the `UserCourse` entity.
-- `UserCourse` uses `@EmbeddedId` + `@MapsId`: the two key columns are also the two FKs.
-- Avoid names like `order` and `user`; store enums as strings.
-- Returning entities from the API makes Jackson loop forever and leaks `password`; fix it with **DTOs**.
-
-**Read on if:** you're mapping a real schema to JPA, or have hit `Document nesting depth (1001) exceeds the maximum`.
+Return entities that point at each other and Jackson goes round forever; `@JsonIgnore` breaks the circle, but every other column still leaks. Copy into a DTO inside the service and return that. A join table with columns of its own, such as a rating, has to be an entity; keep `@ManyToMany` for join tables that hold nothing but two keys.
 :::
 
 ::::sheet
@@ -103,38 +87,51 @@ Bidirectional relationships make **Jackson recurse forever**, and returning enti
 - Assuming the composite FK guarantees the lesson belongs to the course.
 ::::
 
-## 1. The problem
+You have written the entities for an online learning site, started the application, and called `GET /api/v1/users/1`. Back comes a 500, with this in the log:
 
-`GET /api/v1/users/{id}` returns the `User` entity directly. Jackson walks `User → fullName → user → fullName → ...` until it throws `Document nesting depth (1001) exceeds the maximum allowed`, and the client gets a 500. After a `@JsonIgnore` fix, the response still contains the learner's hashed **`password`**.
+```text
+Document nesting depth (501) exceeds the maximum allowed (500, ...)
+(through reference chain: User["fullName"]->FullName["user"]->User["fullName"]->FullName["user"]->...
+```
 
-## 2. Key idea
+`User` has a `fullName`, and `FullName` points back at its `user`. Jackson keeps following fields, from the person to the name and back to the same person. Spring Boot 4 uses Jackson 3, which stops at 500 levels; Jackson 2 went on to 1,000.
 
-The E-Learning schema has 11 tables: `user`, `teacher`, the chain `course → chapter → lesson`, an enrolment table `user_course` with attributes, and a progress table `user_course_lesson`.
+## The circle is broken, the password is out
 
-| Relationship | Mapping |
-| --- | --- |
-| User 1-1 FullName | `FullName` holds FK `user_id`, `unique = true`; `User` has `mappedBy = "user"` |
-| User n-n Address (pure) | `@ManyToMany` + `@JoinTable user_address`, using a `Set` |
-| Course → Chapter → Lesson | `@ManyToOne(fetch = LAZY, optional = false)` on the child, no cascade `REMOVE` |
-| User n-n Course (with `rating`, `status`) | the `UserCourse` entity, `@EmbeddedId` + `@MapsId` |
-| Per-lesson progress | the `UserCourseLesson` entity: auto id, `UNIQUE` on the three columns, composite FK to `user_course` |
+Search the web and the first answer is to put `@JsonIgnore` on `FullName.user`. Call it again and you get JSON. Scroll down and there is a `password` in it, hashed, but still a student's password.
 
-`@ManyToMany` only manages two FK columns, so a join table with extra columns must be its own entity. Shared columns (`created_date`, `updated_date`) go in a `@MappedSuperclass`. `ORDER` is a keyword in every DBMS and `USER` is one in PostgreSQL and H2: rename to `sort_order` and `users`.
+`@JsonIgnore` skips one field. The entity still goes out whole, including any column somebody adds next year. And from now on, renaming a database column changes your API. `@JsonManagedReference` with `@JsonBackReference` is the same thing written differently.
 
-### 2.1 What goes out through the API?
+Say explicitly what the API returns:
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| DTO (record) mapped in the service | the default | it's never wrong |
-| `@JsonIgnore` on the inverse side | demos, a few-minute patch | real APIs: still leaks sensitive fields, locks the response shape to the entity |
-| `@JsonManagedReference` / `@JsonBackReference` | avoid | same drawbacks, harder to read |
-| Spring Data projection interfaces | reading a few columns | complex mapping logic |
+```java
+public record UserResponse(Long id, String username, String fullName) {}   // no password
+// service: return new UserResponse(u.getId(), u.getUsername(), u.getFullName().display());
+```
 
-Map to DTOs **in the service while the transaction is open**, so LAZY relationships can be read without `open-in-view`.
+Copy inside the service, while the transaction is open, because `fullName` may not have been loaded yet. That also lets you turn off `spring.jpa.open-in-view`, and since the entity never reaches Jackson, `@JsonIgnore` isn't needed any more. Add a test that calls the API through MockMvc and checks that the JSON has no `password`; the `@JsonIgnore` fix goes red on it.
 
-## 3. In Java
+## Who holds the foreign key
 
-An n-n with attributes: the composite key is also the two FKs.
+With the API done, back to the schema:
+
+```mermaid
+erDiagram
+  USERS ||--o| FULL_NAME : has
+  USERS ||--o{ USER_COURSE : enrolls
+  COURSE ||--o{ USER_COURSE : "enrolled by"
+  COURSE ||--o{ CHAPTER : contains
+  CHAPTER ||--o{ LESSON : contains
+  USER_COURSE ||--o{ USER_COURSE_LESSON : tracks
+```
+
+For each line, ask which table has the foreign key column. That table's entity owns the relationship, and the other side only mirrors it with `mappedBy`. `full_name` has the `user_id` column, so `FullName` owns it, with `unique = true` so each person has one name. For chapters in a course and lessons in a chapter, put `@ManyToOne(fetch = FetchType.LAZY)` on the child. `@ManyToOne` loads eagerly by default, so `LAZY` has to be written out.
+
+Before running it, change a few names. `order` is an SQL keyword everywhere and `user` is one in PostgreSQL and H2, so use `sort_order` and `users`. Store enums as text with `EnumType.STRING`, or one day somebody inserts a value in the middle and the old data changes its meaning.
+
+## An enrollment has a rating
+
+Students and courses are many-to-many, so an AI will often suggest `@ManyToMany Set<Course> courses` to keep it short. But the `user_course` table also has `rating` and `status`, while `@ManyToMany` knows only the two key columns, with nowhere to read or write a rating. When a join table has columns of its own, make it an entity:
 
 ```java
 @Embeddable
@@ -153,69 +150,36 @@ public class UserCourse extends BaseEntity {
     private Integer rating;
     @Enumerated(EnumType.STRING) private EnrollmentStatus status;
 }
-
-public record UserResponse(Long id, String username, String fullName) {}   // no password
-// service: return new UserResponse(u.getId(), u.getUsername(), u.getFullName().display());
 ```
 
-Records can be `@Embeddable` since Hibernate 6.2. Other languages: TypeORM and Prisma (Node.js) also advise against returning entities from APIs.
+`@EmbeddedId` is a primary key made of two columns. `@MapsId` says those two columns are also the two foreign keys, so you don't end up with four. A record as the key comes with `equals` and `hashCode`; Hibernate has allowed it since 6.2.
 
-::::deep[Two key choices and an FK constraint that can't catch everything]
-| | `@EmbeddedId` + `@MapsId` (`UserCourse`) | Auto id + `UNIQUE` (`UserCourseLesson`) |
-| --- | --- | --- |
-| Gain | matches the schema, lookup by primary key | simpler entity, other tables reference it with one column |
-| Cost | an id class with `equals`/`hashCode`; `save()` goes through `merge`, one extra SELECT | one more column and index |
+There is a small price. The id exists before the row is saved, so Spring Data's `save()` takes it for an existing row and runs an extra `SELECT` to look for it. When other tables need to point at the table, I use an auto-generated id to keep things short, plus `UNIQUE (user_id, course_id)` so nobody enrolls in the same course twice. And `@ManyToMany` is still right for a table with just two keys, such as users and addresses.
 
-Either way, **a unique constraint on the FK pair is mandatory**.
+## Exercises
 
-The composite FK `(user_id, course_id)` from `user_course_lesson` to `user_course` blocks progress for courses the user isn't enrolled in, but **doesn't** guarantee the lesson belongs to that course: `lesson_id` only points at `lesson`. Check in the service with an `exists` query before writing, or denormalise a `course_id` into `lesson` so the DB can enforce it.
-::::
+### Exercise 1: There's a foreign key, no need to check
 
-## 4. Working with AI
+`user_course_lesson` records progress on each lesson. The AI writes the constraints below and concludes: "The foreign keys guarantee that a student can only record progress on lessons of a course they're enrolled in, so the service doesn't need to check." Find a wrong row that the database still accepts.
 
-**Hand to AI:** generating entities from DDL, generating DTOs and mappers, tests that serialise responses.
-
-**Check in AI-written code:**
-
-- [ ] Controllers don't return entities; responses are DTOs without `password`, tokens or internal fields.
-- [ ] Join tables with extra columns are their own entity, not `@ManyToMany`.
-- [ ] Ids are `Long`; `@ManyToOne` relationships are `LAZY`.
-- [ ] Enums are stored with `EnumType.STRING`; no column named `order`, no table named `user`.
-- [ ] Join tables have a unique constraint on the FK pair.
-
-## 5. Exercises
-
-### Exercise 1: Review a JSON-loop fix
-
-The AI fixed the `nesting depth` error with `@JsonIgnore` on `FullName.user`, saying "fixed, response OK". Do you approve? Name a test that proves what's still wrong.
+```sql
+CREATE TABLE user_course_lesson (
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id   BIGINT NOT NULL,
+  course_id BIGINT NOT NULL,
+  lesson_id BIGINT NOT NULL REFERENCES lesson (id),
+  UNIQUE (user_id, course_id, lesson_id),
+  FOREIGN KEY (user_id, course_id) REFERENCES user_course (user_id, course_id)
+);
+```
 
 ::::deep[Solution to Exercise 1]
-No. `@JsonIgnore` breaks the loop, but the entity still goes out whole: `password`, internal `status`, and every field added later leak. The response shape is tied to the entity, so changing a column changes the API.
+Student 1 is enrolled in course 1. Lesson 91 belongs to course 2. Insert `(1, 1, 91)`: the pair `(1, 1)` is in `user_course`, lesson 91 is in `lesson`, and both foreign keys agree. The student has just completed, in course 1, a lesson of course 2, and their progress can go past 100%.
 
-Test: call `GET /api/v1/users/1` through MockMvc and assert the JSON has **no** `password` key. It fails with the AI's fix.
+The two foreign keys check two separate things, and neither asks which course lesson 91 belongs to. The lightest fix is an `exists` query in the service that goes from the lesson up to its chapter and course before writing. For the database to enforce it, copy `course_id` into `lesson`, declare `UNIQUE (id, course_id)`, and point `(lesson_id, course_id)` at that pair.
 
-Fix: `record UserResponse(Long id, String username, String fullName)`, mapped in the service while the transaction is open. Drop the `@JsonIgnore`, since the entity no longer reaches Jackson.
+What this mistake does to a real dashboard is in [the post on SQL for the E-Learning database](https://steelreed.com/en/posts/bai-tap-sql-e-learning/).
 ::::
-
-### Exercise 2: Choose a mapping for enrolments
-
-`user_course` has `user_id`, `course_id`, `rating`, `review`, `status`. The AI suggests a `@ManyToMany Set<Course> courses` on `User` "to keep it simple". Decide, explain, and say when `@ManyToMany` is right.
-
-::::deep[Solution to Exercise 2]
-Not `@ManyToMany`: it only manages the two FK columns and can't read or write `rating`, `review`, `status`. Map it as a `UserCourse` entity with `@EmbeddedId` + `@MapsId` (section 3), or an auto id plus `UNIQUE(user_id, course_id)` if other tables need to reference it.
-
-`@ManyToMany` is right for pure join tables with only two FK columns, like `user_address`. If extra columns might come later, make it an entity from the start: changing later is a big refactor.
-::::
-
-## Summary
-
-- The owning side holds the FK; 1-1 adds `unique = true`.
-- An n-n with attributes is its own entity with `@EmbeddedId` + `@MapsId`.
-- A unique constraint on the FK pair is mandatory.
-- Avoid names like `order` and `user`; store enums as strings.
-- Never return entities from the API; map to DTOs in the service.
-
-Read more: [Part 4: Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).
 
 ## Useful phrases for interviews
 
@@ -227,5 +191,3 @@ Read more: [Part 4: Persistence context and N+1](/en/posts/jpa-persistence-conte
 - "Controllers only ever see DTOs; the mapping happens in the service while the transaction is still open."
 - "The composite foreign key guarantees the enrolment exists, but not that the lesson belongs to that course, so the service checks that too."
 - "I'd rather have one account table with roles than three nearly identical user tables."
-
-Next up: [ORM and JPA part 4: the persistence context, dirty checking and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).

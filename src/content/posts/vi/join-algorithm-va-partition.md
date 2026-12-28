@@ -1,6 +1,6 @@
 ---
 title: "JOIN chạy thế nào (nested loop, hash join, merge join) và khi nào partition bảng"
-description: "Ba thuật toán join và khi nào database chọn từng cái, hash join tràn đĩa, bẫy LEFT JOIN với WHERE, join decomposition, partition khác sharding ra sao, giới hạn của MySQL partitioning, và các bậc xử lý một bảng quá lớn."
+description: "Cùng một câu JOIN trên vài triệu dòng, cách ghép này mất 3,7 giây, cách kia 0,7 giây. Đọc plan để biết database đang ghép kiểu gì, tránh bẫy LEFT JOIN, và biết lúc nào chia bảng theo tháng thật sự có lợi."
 date: 2026-11-18
 area: database
 level: senior
@@ -13,25 +13,7 @@ tags: [nested-loop-join, hash-join, merge-join, table-partitioning, partition-pr
 > Cụm bài **Tối ưu truy vấn**: [1. SQL chạy thế nào và đọc execution plan](/posts/sql-chay-the-nao-va-execution-plan) · [2. Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh) · **3. Thuật toán JOIN và partition**
 
 :::summary
-```mermaid
-flowchart LR
-  subgraph Build["1. Build: input nhỏ"]
-    C["bookings đã lọc"] --> H["Hash table theo book_ref"]
-  end
-  subgraph Probe["2. Probe: input lớn"]
-    T["tickets 3,1 triệu dòng"] --> L{"có trong bảng?"}
-  end
-  H -.-> L
-  L -->|"có"| O["Trả dòng ghép"]
-```
-
-- **Nested loop**: mỗi dòng ngoài tra bảng trong; cần index ở bảng trong, hợp `LIMIT`.
-- **Hash join**: build từ input nhỏ, probe bằng input lớn; cần bộ nhớ, thiếu thì tràn đĩa (`Batches > 1`).
-- **Merge join**: đi song song hai input đã sắp xếp; PostgreSQL dùng thường, MySQL không có.
-- Điều kiện trên bảng bên phải đặt ở `WHERE` biến `LEFT JOIN` thành `INNER JOIN`.
-- **Partition** chia bảng trong một server; **shard** chia qua nhiều server để tăng khả năng ghi.
-
-**Đọc tiếp nếu:** bạn thấy `Hash Join` hay `Nested Loop` trong plan mà không biết nó tốt hay xấu, hoặc ai đó đề xuất "partition bảng cho nhanh".
+Nested loop tra từng dòng nên hợp khi ít dòng và bảng trong có index. Hash join dựng một bảng băm từ bên nhỏ nên hợp khi ghép phần lớn hai bảng, miễn là đủ bộ nhớ. Partition chỉ làm câu truy vấn nhanh lên khi câu đó lọc theo đúng cột dùng để chia, và nó không giúp database ghi được nhiều hơn.
 :::
 
 ::::sheet
@@ -104,36 +86,55 @@ flowchart TD
 - Quên `work_mem` tính cho từng node, không phải từng truy vấn.
 ::::
 
-## 1. Vấn đề
+Ghép 2,1 triệu booking với 3,1 triệu vé trên PostgreSQL. Để database tự chọn, nó dùng hash join và xong trong 0,7 giây. Bắt nó dùng nested loop thì mất 3,7 giây. Rồi thử lọc còn chừng 6% số booking trước khi ghép: hai cách gần như bằng nhau, đều quanh 0,4 giây.
 
-Cùng câu `bookings JOIN tickets` trên 2,1 triệu booking và 3,1 triệu vé: nested loop mất **3,7 giây**, hash join **0,7 giây**. Database tự chọn cách ghép, và chọn sai khi ước lượng số dòng sai.
+Câu SQL không nói phải ghép kiểu gì, database tự quyết theo số dòng nó đoán sẽ gặp. Đoán trúng thì bạn không cần quan tâm. Đoán sai thì một trang đang chạy bỗng treo, và lúc đó bạn phải đọc được plan.
 
-## 2. Ý chính
+## Nested loop trả tiền theo từng dòng
 
-| Thuật toán | Hợp khi | Hỏng khi |
-| --- | --- | --- |
-| Nested loop | outer ít dòng, inner có index, `LIMIT` | outer lớn hơn ước lượng, inner thiếu index |
-| Hash join | join phần lớn hai bảng lớn, điều kiện bằng | thiếu bộ nhớ |
-| Merge join (PostgreSQL) | đã có thứ tự theo khoá, cần `ORDER BY` khoá join | phải sort hai input lớn |
+Lấy từng dòng của bảng ngoài, sang bảng trong tìm dòng khớp. Đây là plan của câu đã lọc:
 
-Plan tệ thì nghi **ước lượng số dòng** sai trước khi nghi thuật toán. MySQL chỉ có nested loop và hash join (từ 8.0.18).
+```text
+Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
+  ->  Seq Scan on bookings b  (rows=132789)
+  ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
+```
 
-`work_mem` của PostgreSQL là giới hạn **cho mỗi node** Sort hay Hash của mỗi query: 200 connection × 3 node × 256 MB có thể làm server hết RAM. Chỉ tăng cho job báo cáo bằng `SET LOCAL`.
+Một lần tìm chỉ 0,002 ms, nghe như không đáng kể. Nhưng `loops=132789`, nhân lên là khoảng 270 ms. Con số `actual time` ở node trong là của một lần lặp, nên luôn nhớ nhân với `loops`.
 
-### 2.1 Khi nào partition?
+Vì vậy nested loop rất hợp với màn hình chỉ cần vài chục dòng, nhất là có `LIMIT`. Nó cần index trên cột nối của bảng trong; thiếu thì mỗi dòng bên ngoài là một lần quét hết bảng trong. Cảnh hay gặp trên production là planner đoán bên ngoài có 10 dòng, thật ra có 100.000. Thấy hai số `rows` ước lượng và thực tế lệch nhau xa thì chạy `ANALYZE` cho bảng trước, đừng vội trách thuật toán.
 
-Partition tách dòng theo **partition key**; **pruning** là planner bỏ qua partition không chứa dòng cần tìm.
+## Hash join trả tiền bằng bộ nhớ
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Partition RANGE theo thời gian | dữ liệu có vòng đời, truy vấn lọc theo ngày, cần xoá cả tháng | truy vấn chính không lọc theo key |
-| Shard | một node (kể cả replica) không chịu nổi tải ghi | còn có thể sửa query, index, archive |
+Hash join đọc bên nhỏ trước, dựng thành một bảng băm trong bộ nhớ. Sau đó đọc bên lớn một lượt, dòng nào cũng tra vào bảng đó.
 
-Đếm một tháng trên bảng thường: Seq Scan cả bảng, 188 ms; trên bảng partition: chỉ quét một partition, 11,6 ms. Bỏ dữ liệu một tháng: `DELETE` 316 ms và sinh WAL, `DETACH PARTITION` 2 ms. Nhưng tra theo `book_ref` (không có key) thành **15 Index Scan**, mỗi partition một.
+```mermaid
+flowchart LR
+  subgraph Build["1. Build: input nhỏ"]
+    C["bookings đã lọc"] --> H["Hash table theo book_ref"]
+  end
+  subgraph Probe["2. Probe: input lớn"]
+    T["tickets 3,1 triệu dòng"] --> L{"có trong bảng?"}
+  end
+  H -.-> L
+  L -->|"có"| O["Trả dòng ghép"]
+```
 
-## 3. Trong SQL
+```text
+Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
+  ->  Seq Scan on tickets t  (rows=3100000)
+  ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
+```
 
-Bẫy `LEFT JOIN` hay gặp nhất, và cách tạo bảng partition.
+Nó không cần index, chỉ cần đủ chỗ. `Batches: 1` nghĩa là bảng băm nằm gọn trong bộ nhớ. Hạ `work_mem` xuống 1 MB, cùng câu này ra `Batches: 4` kèm `temp written`: nó phải chia nhỏ rồi ghi tạm xuống đĩa.
+
+Thấy vậy, nhiều người tăng `work_mem` cho cả server. Con số đó tính cho từng node Sort hay Hash của từng câu. 200 connection, mỗi câu ba node, 256 MB một node thì không server nào chịu nổi. Hãy `SET LOCAL work_mem` trong transaction của riêng job báo cáo.
+
+PostgreSQL còn cách thứ ba là merge join, đi song song hai bên khi cả hai đã xếp sẵn theo cột nối, thường nhờ index. MySQL không có cách này. Hash join thì MySQL có từ 8.0.18.
+
+## LEFT JOIN mà mất khách
+
+Tốc độ xong thì tới chuyện đúng sai. Lỗi JOIN dễ lọt qua review nhất nằm ở chỗ đặt điều kiện:
 
 ```sql
 -- Mọi khách, kèm đơn PAID nếu có: điều kiện ở ON
@@ -146,7 +147,15 @@ SELECT c.name, o.id FROM customers c
 LEFT JOIN orders o ON o.customer_id = c.id
 WHERE o.status = 'PAID';
 -- An | 10            (plan ra Hash Join, không còn Hash Left Join)
+```
 
+`WHERE` chạy sau khi ghép. Khách không có đơn mang `o.status` là NULL, không qua được phép so sánh, thế là biến mất. Điều kiện về bảng bên phải thì để ở `ON`.
+
+## Chia bảng theo tháng
+
+Bảng lớn lên, sẽ có người đề nghị partition. Đó là chia một bảng thành nhiều bảng con trong cùng một server, theo giá trị của một cột:
+
+```sql
 CREATE TABLE bookings_p (
   book_ref char(6) NOT NULL, book_date timestamptz NOT NULL, total_amount numeric(10,2) NOT NULL,
   PRIMARY KEY (book_ref, book_date)            -- bắt buộc chứa partition key
@@ -155,44 +164,17 @@ CREATE TABLE bookings_p_201703 PARTITION OF bookings_p
   FOR VALUES FROM ('2017-03-01') TO ('2017-04-01');
 ```
 
-Unique chỉ kiểm **trong từng partition**: với PK `(book_ref, book_date)`, `book_ref` không còn được đảm bảo duy nhất toàn bảng.
+Đếm booking của một tháng từ 188 ms xuống 11,6 ms, vì database bỏ qua các tháng khác. Bỏ một tháng cũ thì càng rõ: `DELETE` mất 316 ms và để lại rác, `DETACH PARTITION` mất 2 ms.
 
-::::deep[Đọc ba thuật toán trong plan]
-```text
-Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
-  ->  Seq Scan on bookings b  (rows=132789)
-  ->  Index Only Scan using tickets_book_ref_idx on tickets t  (actual time=0.002..0.002 rows=1 loops=132789)
-```
+Đổi lại, tra một booking theo `book_ref` giờ phải tìm trong cả 15 bảng con, vì câu đó không nói tháng nào. Khoá chính cũng buộc phải kèm `book_date`, nên database không còn bảo đảm `book_ref` là duy nhất trên toàn bảng.
 
-Mỗi lookup 0,002 ms, nhân `loops=132789` thành khoảng 270 ms.
+Mình chỉ partition khi các câu chính đều lọc theo cột chia, hoặc khi phải xoá dữ liệu cũ đều đặn. Còn khi một server không ghi kịp nữa thì partition không giúp gì. Lúc đó phải chia ra nhiều server (sharding), và nên thử hết index, dọn dữ liệu cũ, cache trước đã, vì chia rồi khó quay lại.
 
-```text
-Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
-  ->  Seq Scan on tickets t  (rows=3100000)
-  ->  Hash  (rows=132789)  Buckets: 262144  Batches: 1  Memory Usage: 7106kB
-```
+## Bài tập
 
-`Batches: 1` là vừa bộ nhớ. Hạ `work_mem` xuống 1 MB thì thành `Batches: 4` kèm `temp written`: đã tràn đĩa. Merge join xuất hiện khi `ORDER BY` trùng khoá join và có index ở cả hai phía: không Sort, không hash table, dừng sớm khi có `LIMIT`.
+### Bài 1: Báo cáo mất 8.600 khách
 
-Bảng quá lớn thì leo từng bậc, đo trước mỗi bậc: viết lại query → index → archive → cache → read replica → partition hay shard → database khác. Bậc sau đắt và khó quay lại hơn.
-::::
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** đọc plan dài, chỉ ra node có ước lượng lệch nhiều nhất.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Cột trong `ON` có index ở phía inner.
-- [ ] Điều kiện trên bảng bên phải của `LEFT JOIN` nằm ở `ON`, trừ khi cố ý lọc (`WHERE o.id IS NULL`).
-- [ ] Không tăng `work_mem` toàn server; chỉ `SET LOCAL` cho job cần.
-- [ ] Partition chỉ khi truy vấn chính lọc theo partition key; điều kiện không bọc key trong hàm.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt báo cáo "mọi khách hàng"
-
-AI thêm bộ lọc vào báo cáo "mọi khách hàng và doanh thu tháng này", mô tả "chỉ thêm điều kiện thời gian". Báo cáo từ 12.000 khách còn 3.400. Tìm lỗi, sửa.
+Báo cáo "mọi khách hàng và doanh thu tháng này" đang ra 12.000 dòng. AI sửa một chút, ghi "chỉ thêm điều kiện thời gian", báo cáo còn 3.400 dòng. Sửa thế nào, và bạn thêm kiểm tra gì để lần sau không lọt?
 
 ```sql
 SELECT c.id, c.name, coalesce(sum(o.total), 0) AS revenue
@@ -202,31 +184,24 @@ GROUP BY c.id, c.name;
 ```
 
 ::::deep[Lời giải Bài 1]
-Điều kiện trên `o` nằm ở `WHERE`: khách không có đơn tháng này có `o.created_at` NULL, bị loại. `LEFT JOIN` thành `INNER JOIN`, chỉ còn 3.400 khách có đơn.
+Khách không mua gì trong tháng bị `WHERE` loại, chỉ còn 3.400 khách có đơn. `coalesce` ở trên thành thừa, đó cũng là dấu hiệu để nhận ra lúc review.
 
-Sửa: chuyển điều kiện lên `ON`: `LEFT JOIN orders o ON o.customer_id = c.id AND o.created_at >= date_trunc('month', now())`. Kiểm: `count(*)` kết quả bằng `count(*)` của `customers`. Test với một khách không có đơn nào.
+Đưa điều kiện lên `ON`: `LEFT JOIN orders o ON o.customer_id = c.id AND o.created_at >= date_trunc('month', now())`.
+
+Kiểm tra: số dòng của báo cáo phải bằng `count(*)` của `customers`. Trong test, tạo một khách không có đơn nào và một khách chỉ có đơn tháng trước, cả hai phải ra doanh thu 0.
 ::::
 
-### Bài 2: Chọn partition hay không
+### Bài 2: Partition hay chưa
 
-Bảng `bookings` 800 triệu dòng, 600 GB. p95 API "lịch sử đặt chỗ của hành khách" từ 50 ms lên 900 ms. AI đề xuất partition theo tháng của `book_date`. API lọc theo `passenger_id`, sắp `book_date DESC`, phân trang bằng `OFFSET`. Chọn, nêu lý do.
+Bảng `bookings` 800 triệu dòng, 600 GB. API "lịch sử đặt chỗ của hành khách" có p95 từ 50 ms lên 900 ms. Nó lọc theo `passenger_id`, sắp theo `book_date DESC`, phân trang bằng `OFFSET`. AI đề xuất partition theo tháng của `book_date`. Bạn đồng ý không?
 
 ::::deep[Lời giải Bài 2]
-Không partition theo tháng lúc này: truy vấn chính lọc theo `passenger_id`, không theo `book_date`, nên mọi partition đều bị quét; còn tệ hơn.
+Chưa. API lọc theo `passenger_id` mà không nói tháng nào, nên mỗi lần gọi phải tìm trong mọi partition, có khi chậm hơn bây giờ.
 
-Leo bậc thấp trước: index `(passenger_id, book_date DESC)` và đổi `OFFSET` sang keyset pagination (`WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`). Hai bước này thường đưa p95 về vài chục ms.
+Tạo index `(passenger_id, book_date DESC)` trước, rồi đổi `OFFSET` sang keyset: `WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`. Thêm `book_ref` làm cột phụ nếu một khách có thể có hai booking cùng thời điểm. Đo lại p95, thường tới đây là đủ.
 
-Partition theo tháng vẫn đáng làm sau nếu cần xoá dữ liệu cũ rẻ (`DETACH PARTITION`), và khi đó index trên vẫn tạo được trên mọi partition.
+Mình đổi ý khi công ty yêu cầu chỉ giữ dữ liệu vài năm. Lúc đó partition theo tháng đáng làm vì bỏ dữ liệu cũ rất rẻ, còn index trên thì tạo ở từng partition.
 ::::
-
-## Tóm tắt
-
-- Nested loop cần index, hash join cần bộ nhớ, merge join cần thứ tự.
-- `work_mem` tính cho từng node; chỉ tăng cho job báo cáo.
-- Điều kiện trên bảng bên phải của `LEFT JOIN` nằm ở `ON`.
-- Partition chỉ có lợi khi truy vấn lọc theo key; shard mới tăng khả năng ghi.
-
-Đọc thêm: [Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh).
 
 ## Từ vựng tiếng Anh
 

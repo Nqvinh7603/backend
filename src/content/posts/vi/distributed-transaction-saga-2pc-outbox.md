@@ -1,6 +1,6 @@
 ---
 title: "Distributed transaction: 2PC, TCC, saga, pivot transaction và transactional outbox"
-description: "Vì sao transaction xuyên service không có strong consistency thật, thang mức nhất quán từ 2PC, AT, TCC, 2-phase message tới saga, orchestration vs choreography, pivot transaction, cách bù cho việc saga thiếu isolation, và hai hiểu lầm: distributed transaction tăng TPS, outbox giải quyết distributed transaction."
+description: "Một đơn hàng chạm ba database, và không có COMMIT nào chung cho cả ba. Đi qua 2PC, TCC rồi tới saga để thấy mỗi cách bắt mình trả giá gì, nên xếp bước nào trước bước nào, và outbox giải quyết phần nào của câu chuyện."
 date: 2026-11-18
 area: messaging
 level: senior
@@ -13,24 +13,7 @@ tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbo
 > Cụm bài **Microservices trong system design**: [1. Ranh giới service](/posts/microservices-ranh-gioi-service) · **2. Distributed transaction: 2PC, saga, outbox**
 
 :::summary
-```mermaid
-flowchart LR
-  subgraph Tx["Transaction cục bộ"]
-    W1["Trừ số dư A"] --> W2["INSERT outbox"]
-    W2 --> W3["Commit"]
-  end
-  W3 --> RL["Relay đọc outbox"]
-  RL --> MQ[["Message queue"]]
-  MQ --> CB["Service B: cộng số dư, ghi processed_id"]
-```
-
-- Mục tiêu chính của transaction là **atomicity**; distributed transaction chạy đồng thời gần như luôn mất **isolation**.
-- 2PC cho nhất quán mạnh khi suôn sẻ, nhưng giữ khoá suốt hai pha và kẹt khi coordinator chết.
-- Saga: chuỗi transaction cục bộ, lỗi thì chạy bù (compensation); cần idempotency và cách bù cho thiếu isolation.
-- **Pivot** là bước "qua được là chắc chắn xong": trước nó phải bù được, sau nó phải retry tới khi thành công.
-- Outbox không "giải quyết distributed transaction"; nó giải bài **dual write** (ghi DB và gửi message cùng nhau).
-
-**Đọc tiếp nếu:** một thao tác của bạn chạm hai database hoặc một database và một broker.
+Khi một thao tác chạm nhiều service, bạn không còn rollback chung nữa. Cách thường dùng là saga: mỗi service tự commit phần của mình, bước nào lỗi thì chạy bước bù cho những bước trước. Đặt việc dễ thất bại lên sớm, việc không rút lại được để sau cùng. Outbox chỉ lo cho việc lưu dữ liệu và gửi message đi cùng nhau, nó là một mảnh của saga.
 :::
 
 ::::sheet
@@ -143,30 +126,46 @@ Tắt outbox, publish ngay trong `@Transactional` rồi ném exception trước 
 - Hai relay có giữ thứ tự event của một tài khoản không?
 ::::
 
-## 1. Vấn đề
+Đặt một đơn hàng cần ba việc: Order tạo đơn, Inventory trừ kho, Payment trừ tiền. Hồi còn một database thì ba câu lệnh nằm trong một transaction. Tách ra ba service rồi thì mỗi nơi một database.
 
-Đặt hàng cần trừ kho ở Inventory, trừ tiền ở Payment, tạo đơn ở Order: ba database, không có `BEGIN ... COMMIT` chung. Code đầu tiên lưu đơn rồi gọi `kafka.send`: broker lỗi 2 giây sau khi commit, 340 đơn đã lưu nhưng kho không bao giờ biết để giữ hàng.
+Bản đầu tiên lưu đơn xong gọi `kafka.send` để báo cho Inventory. Một hôm broker trục trặc ngay sau lúc commit, và 340 đơn nằm trong database mà kho không biết để giữ hàng. Khách đặt được, trả tiền được, tới lúc đóng gói mới biết hết hàng.
 
-## 2. Ý chính
+## Bắt cả ba cùng commit
 
-Xuyên service ta chỉ cố giữ **atomicity** (tất cả hoặc không gì). Mỗi bước commit cục bộ ngay, nên saga khác thấy trạng thái dở dang: **isolation** mất. Càng ít khoá toàn cục thì càng scale, nhưng ứng dụng tự làm nhiều hơn.
+Ý nghĩ đầu tiên là dựng lại cái transaction chung. Two-phase commit (2PC) làm đúng việc đó. Một coordinator hỏi từng bên "chuẩn bị xong chưa", bên nào cũng trả lời rồi thì ra lệnh commit.
 
-| Mô hình | Cách làm | Dùng khi | Không dùng khi |
-| --- | --- | --- | --- |
-| 2PC / XA | coordinator, prepare rồi commit, khoá suốt quá trình | ít bên, cùng hỗ trợ XA, tải thấp | Kafka, Redis, API đối tác (không hỗ trợ XA) |
-| TCC | **Try** giữ chỗ, **Confirm** dùng, **Cancel** nhả | tiền, tồn kho, ghế | tài nguyên không giữ chỗ được |
-| Saga | chuỗi transaction cục bộ, lỗi thì bù ngược lại | nhiều bước, nhiều service, chấp nhận eventual consistency | cần nhất quán tức thì xuyên service |
-| Outbox | message vào bảng `outbox` cùng transaction, relay đẩy lên broker | ghi DB và phát sự kiện | coi nó là cách commit nhiều service cùng nhau |
+Vướng ở quãng giữa. Đã trả lời "xong" thì phải giữ khoá mà chờ lệnh, và coordinator chết đúng lúc này thì khoá cứ nằm đó. Càng nhiều bên, càng nhiều khoá chờ nhau. Kafka, Redis và API của ngân hàng cũng không tham gia được vào kiểu này. Mình chỉ nghĩ tới 2PC khi có hai ba database cùng hỗ trợ XA và tải thấp.
 
-### 2.1 Thứ tự bước trong saga thế nào?
+## Giữ chỗ trước, trừ sau
 
-- **Pivot**: đặt bước dễ thất bại nhất (thanh toán) làm pivot hoặc sớm.
-- Bước khó bù (gửi email, gọi đối tác không huỷ được) đặt **sau** pivot và retry tới khi xong.
-- **Compensation không phải rollback**: hoàn tiền là một giao dịch mới, có thể thất bại, phải idempotent.
-- Bù cho thiếu isolation: semantic lock (`APPROVAL_PENDING`), version khi update, đặt bước tăng giá trị (cộng điểm) sau pivot.
-- 2–3 bước tuyến tính: **choreography** (mỗi service nghe event). Từ 4–5 bước, có nhánh, timeout, tiền cần audit: **orchestration** (Temporal, Camunda). Gắn `saga_id` vào mọi event.
+Có những thứ giữ chỗ được, như tiền trong ví, ghế trên máy bay, hàng trong kho. Với chúng có TCC: Try giữ chỗ, mọi bên giữ được thì Confirm, có bên không được thì Cancel để nhả ra. Khoá nằm ở một cột nghiệp vụ như `reserved`, không giữ transaction của database.
 
-## 3. Trong Java
+Cái giá là mỗi service phải viết ba hàm thay cho một, và phải tính tới message đi lạc. Cancel có thể tới khi Try chưa từng chạy, lúc đó nó không được trả lại thứ chưa giữ. Try cũng có thể tới sau Cancel, và phải bị từ chối, nếu không chỗ đó bị giữ mãi.
+
+## Đi từng bước, biết đường lùi
+
+Phần lớn luồng đặt hàng dùng saga. Mỗi service commit ngay phần của mình rồi báo cho bước kế. Bước nào lỗi thì chạy các bước bù theo chiều ngược lại: nhả hàng, huỷ đơn.
+
+Bước bù là một giao dịch mới. Hoàn tiền không xoá đi lần trừ tiền, sao kê của khách có hai dòng, và lần hoàn cũng có thể lỗi rồi phải thử lại. Vì vậy thứ tự các bước quan trọng hơn code của từng bước. Trong chuỗi có một điểm mà qua được là phải đi tới cùng, gọi là pivot. Với đơn hàng, đó thường là trừ tiền. Trước nó chỉ đặt những việc nhả ra được. Sau nó đặt những việc chắc chắn làm được nếu thử đủ lần, và cả những việc không rút lại được, như gửi email hay tạo vận đơn.
+
+Các bước commit riêng nên người khác nhìn thấy đơn lúc còn dở. Đặt trạng thái `PENDING` cho đơn ngay từ bước đầu, và luồng nào muốn sửa đơn thì phải đợi nó ra khỏi trạng thái đó. Cộng điểm thưởng thì để sau pivot, vì điểm đã tiêu rồi thì khó đòi lại.
+
+Ai ra lệnh cho bước tiếp theo? Hai ba bước thẳng hàng thì để mỗi service nghe event rồi tự làm, gọi là choreography. Nhiều hơn, hoặc có rẽ nhánh, có timeout, thì nên có một nơi giữ trạng thái và điều phối (orchestration), tự viết hoặc dùng Temporal, Camunda. Lúc 2 giờ sáng đi tìm một đơn đang kẹt ở đâu, bạn sẽ muốn có nơi đó để hỏi.
+
+## Lưu đơn và gửi event cùng lúc
+
+Còn 340 đơn ban đầu. Lưu vào database rồi gửi sang broker là ghi hai nơi, và saga nào chạy bằng message cũng vấp chỗ này ở từng bước. Transactional outbox chữa nó bằng cách ghi event vào một bảng trong cùng transaction với đơn.
+
+```mermaid
+flowchart LR
+  subgraph Tx["Transaction cục bộ"]
+    W1["Trừ số dư A"] --> W2["INSERT outbox"]
+    W2 --> W3["Commit"]
+  end
+  W3 --> RL["Relay đọc outbox"]
+  RL --> MQ[["Message queue"]]
+  MQ --> CB["Service B: cộng số dư, ghi processed_id"]
+```
 
 ```java
 @Transactional
@@ -193,33 +192,15 @@ void onOrderPlaced(OrderPlaced evt) {
 }
 ```
 
-Relay có thể gửi trùng khi chết sau `send`, trước `markSent`, nên consumer phải idempotent. Debezium đọc WAL/binlog là cách thay cho relay tự viết. Ngôn ngữ khác: cùng mẫu cho Go, Node.js; Temporal có SDK cho Go, TypeScript, Java.
+`relay` có thể chết sau khi gửi mà chưa kịp đánh dấu, lần sau nó gửi lại. Vì vậy consumer phải kiểm `eventId` đã xử lý chưa. Bước bù cũng thế, gọi hai lần thì kết quả vẫn phải như một lần.
 
-::::deep[2PC kẹt ở đâu, và ba bẫy của TCC]
-- **2PC**: các bên trả "yes" ở pha prepare rồi giữ khoá chờ commit. Coordinator chết lúc này thì các bên chờ mãi (blocking). Pha 2 không xảy ra cùng lúc trên mọi bên, nên client vẫn có thể đọc lệch giữa hai lần commit.
-- **TCC, bẫy 1: empty rollback**: Cancel đến khi Try chưa chạy (Try bị timeout trên đường). Cancel phải nhận ra và không làm gì.
-- **TCC, bẫy 2: hanging**: Try đến **sau** Cancel; phải từ chối Try đó, không thì tài nguyên bị giữ mãi.
-- **TCC, bẫy 3: idempotency**: Confirm và Cancel có thể bị gọi lại nhiều lần.
-- Distributed transaction không làm hệ thống nhanh hơn: mục tiêu là đúng, chỉ tăng TPS khi dữ liệu đã chia **và** ít contention.
-::::
+Hay có người nói "tụi em dùng outbox nên có distributed transaction". Outbox chỉ bảo đảm event không mất. Kho hết hàng thì ai huỷ đơn, tiền trừ rồi thì ai hoàn, những câu đó vẫn do saga trả lời.
 
-## 4. Làm việc với AI
+## Bài tập
 
-**Giao cho AI:** bảng các bước saga kèm compensation, cấu hình outbox với Debezium, test ca lỗi ở từng bước.
+### Bài 1: "Đã nhất quán vì có @Transactional"
 
-**Tự kiểm trong code AI viết:**
-
-- [ ] Không có `save()` rồi `kafka.send()` trong cùng method mà không qua outbox.
-- [ ] Mỗi bước trước pivot có compensation; mỗi bước sau pivot có retry.
-- [ ] Mọi consumer và compensation idempotent (bảng `processed_event`).
-- [ ] Bước gọi đối tác không huỷ được nằm sau pivot, gửi kèm idempotency key.
-- [ ] Mọi event mang `saga_id` và trace id.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt code đặt hàng AI viết
-
-AI ghi "đã đảm bảo nhất quán vì có `@Transactional`". Liệt kê các cách dữ liệu lệch nhau và sửa.
+AI viết hàm đặt hàng này kèm câu trên. Kể ra các cách dữ liệu có thể lệch nhau, rồi sửa.
 
 ```java
 @Transactional
@@ -232,38 +213,30 @@ public Order place(PlaceOrder cmd) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `kafka.send` chạy **trước** commit: commit lỗi thì event đã đi, kho giữ hàng cho đơn không tồn tại. Commit xong mà broker lỗi thì ngược lại.
-- `paymentClient.charge` trong transaction: thanh toán thành công rồi commit lỗi là đã trừ tiền mà không có đơn; HTTP chậm giữ connection và khoá.
-- Sửa: lưu đơn `PENDING` và outbox trong một transaction; thanh toán là một bước saga (pivot) do orchestrator hoặc consumer chạy, gửi kèm idempotency key; kết quả quay về qua event để chuyển đơn sang `CONFIRMED` hoặc bù.
+`kafka.send` chạy trước khi commit. Commit lỗi thì event đã đi, kho giữ hàng cho một đơn không tồn tại. Ngược lại, commit xong mà broker lỗi thì kho không biết có đơn.
+
+`paymentClient.charge` nằm trong transaction. Trừ tiền xong mà commit lỗi thì khách mất tiền và không có đơn. HTTP chậm còn giữ connection cùng các khoá của transaction trong suốt thời gian chờ.
+
+Sửa: trong transaction chỉ lưu đơn `PENDING` và dòng outbox. Trừ tiền thành một bước riêng của saga, gửi kèm idempotency key. Kết quả quay về bằng event, đơn chuyển sang `CONFIRMED` hoặc chạy các bước bù.
 ::::
 
-### Bài 2: Thiết kế saga đặt hàng
+### Bài 2: Xếp năm bước của một đơn hàng
 
-Các bước: tạo đơn, giữ tồn kho, trừ tiền, cộng điểm thưởng, tạo vận đơn với đối tác giao hàng (không huỷ được). Sắp thứ tự, chỉ ra pivot và compensation, chọn choreography hay orchestration.
+Có năm việc: tạo đơn, giữ tồn kho, trừ tiền, cộng điểm thưởng, tạo vận đơn với đối tác giao hàng (đã tạo thì không huỷ được). Xếp thứ tự, chỉ ra pivot, bước bù của từng bước, và chọn choreography hay orchestration.
 
 ::::deep[Lời giải Bài 2]
 | # | Bước | Bù | Loại |
 | --- | --- | --- | --- |
-| 1 | Order: đơn `PENDING` (semantic lock) | `REJECTED` | bù được |
+| 1 | Order: đơn `PENDING` | `REJECTED` | bù được |
 | 2 | Inventory: `reserved += qty` | nhả giữ chỗ | bù được |
-| 3 | Payment: trừ tiền | | **pivot** |
-| 4 | Inventory: `reserved → sold` | | retry |
-| 5 | Loyalty: cộng điểm (sau pivot để không phải thu lại) | | retry |
-| 6 | Shipping: tạo vận đơn, kèm idempotency key | | retry |
-| 7 | Order: `CONFIRMED` | | retry |
+| 3 | Payment: trừ tiền | | pivot |
+| 4 | Inventory: `reserved → sold` | | thử tới khi xong |
+| 5 | Loyalty: cộng điểm | | thử tới khi xong |
+| 6 | Shipping: tạo vận đơn, kèm idempotency key | | thử tới khi xong |
+| 7 | Order: `CONFIRMED` | | thử tới khi xong |
 
-Bảy bước, có tiền và đối tác ngoài: chọn **orchestration**. User bấm huỷ trước pivot thì orchestrator chạy bù 2 rồi 1; sau pivot thì là luồng hoàn tiền riêng.
+Năm việc thành bảy bước vì kho và đơn đều được chạm hai lần. Có tiền và có đối tác ngoài, nên chọn orchestration. Khách bấm huỷ trước bước 3 thì chạy bù bước 2 rồi bước 1. Sau bước 3 thì đó là một luồng hoàn tiền riêng.
 ::::
-
-## Tóm tắt
-
-- Xuyên service chỉ giữ được atomicity; isolation mất.
-- 2PC giữ khoá hai pha và kẹt khi coordinator chết.
-- Saga: transaction cục bộ + compensation; pivot chia "bù được" và "retry tới khi xong".
-- Compensation là giao dịch mới, phải idempotent.
-- Outbox giải dual write, không giải distributed transaction.
-
-Đọc thêm: [Ranh giới service](/posts/microservices-ranh-gioi-service).
 
 ## Từ vựng tiếng Anh
 

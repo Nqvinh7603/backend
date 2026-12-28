@@ -1,6 +1,6 @@
 ---
 title: "Advanced MyBatis: dynamic SQL, N+1, caching, batch inserts and paging"
-description: "Dynamic SQL with where, if and foreach; N+1 from nested selects and how to load a paged list; when the first- and second-level caches return stale data; batch inserts with ExecutorType.BATCH; OFFSET or keyset."
+description: "A user list API takes 40 ms in tests, then runs 21 queries per page in production and 3 seconds on page 5,000. Fixing it piece by piece with MyBatis: roles in two queries, paging by id, 10,000 rows in batches, and knowing when the cache hands you old data."
 date: 2026-12-05
 area: database
 level: senior
@@ -13,6 +13,15 @@ tags: [mybatis, dynamic-sql, n-plus-1, batch-insert, pagination, cache]
 > **MyBatis** series: [1. Mappers, #{} and resultMap](/en/posts/mybatis-co-ban-spring-boot) · **2. Dynamic SQL, N+1, caching, batching, paging**
 
 :::summary
+For a list with child data, run two queries: one for the page of parents, one for the children with `IN`. For deep pages, continue from the id of the last row instead of using `OFFSET`. For many rows, insert with `ExecutorType.BATCH` inside one transaction. If the app runs several instances, leave the second-level cache off.
+:::
+
+A user list API answers in 40 ms in tests, when the database holds 10 users. In production, the SQL log shows 21 queries for each page of 20 users, and anyone who clicks through to page 5,000 waits 3 seconds. The data is still correct, so no test is red.
+
+## Twenty users, twenty-one queries
+
+Each user is shown with their roles. In the mapper file, the roles are declared with `<collection select="...">`, which means that for every user it gets, MyBatis runs one more query to find that person's roles. One query for the page, twenty for the roles. This is N+1, the problem JPA people hear about all the time. In MyBatis it sits quietly in the XML, so fewer people notice.
+
 ```mermaid
 flowchart TB
   L["Page of 20 users, each with roles"] --> Q{"How to load roles?"}
@@ -21,49 +30,26 @@ flowchart TB
   Q -->|"page users, then roles WHERE IN"| T["2 queries, exactly 20 users"]
 ```
 
-- **Dynamic SQL**: `<where>`, `<if>`, `<foreach>` build the query from parameters. `<foreach>` over an empty list yields `IN ()`, a syntax error.
-- `<collection select=...>` runs one query per parent row: 20 users become 21 queries (**N+1**).
-- The **first-level cache** lives inside one `SqlSession`. The **second-level cache** is shared per namespace and easily serves stale data.
-- Inserting 10,000 rows: `ExecutorType.BATCH`, flushing every 1,000 rows, instead of 10,000 calls to the DB.
-- Deep `OFFSET`s get slower and slower. Big tables use **keyset** paging (`WHERE id > ?`).
+I take the last branch: get the 20 users first, then the roles of exactly those 20.
 
-**Read on if:** your list API is fast in tests but slow in production.
-:::
+```xml
+<select id="findRolesOf" resultType="UserRole">
+  SELECT user_id, role_name FROM user_roles WHERE user_id IN
+  <foreach collection="userIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+</select>
+```
 
-## 1. The problem
+`<foreach>` joins the ids into `(?, ?, ?)`. For an empty list it writes nothing at all, the statement stops at the word `IN` and the database reports a syntax error, so check for empty in Java and return early. On a search screen, use an `<if>` for each box the user filled in and wrap them in `<where>`, which drops the extra `AND` at the front. For the detail page of a single user, one JOIN is fine. Just declare `<id>` in the `resultMap` so MyBatis knows which rows are the same person.
 
-A user list API runs in 40 ms in tests with 10 users. In production each page fires 21 SQL queries, and page 5,000 takes 3 seconds. The mapper still returns correct data, so nobody sees a bug.
+## Page 5,000
 
-## 2. Key idea
+`LIMIT 20 OFFSET 99980` makes the database read and throw away 99,980 rows before it reaches the 20 you want, and it gets slower the deeper you go. Instead of counting from the start again, have the client send the id of the last row on the previous page, and write `WHERE id > #{lastId} ORDER BY id LIMIT 20`. With an index on `id`, every page is as fast as the first. This is called keyset pagination.
 
-MyBatis runs exactly the SQL you wrote, and exactly as many queries as you accidentally wrote. Four places commonly make it slow or wrong: N+1, row-by-row inserts, paging, caching.
+In exchange, users can click "next" but can't jump straight to page 5,000. For an admin screen that stays within the first few pages, `OFFSET` is fine. Either way, `ORDER BY` a column with no duplicates, or the same user can show up on two pages.
 
-### 2.1 Which approach for each job?
+## Importing 10,000 users in one go
 
-| Job | Approach | Trap |
-| --- | --- | --- |
-| A list of parents with children | page the parents, then children `WHERE parent_id IN (...)` | JOIN + `LIMIT` counts child rows |
-| One record with children | JOIN + `<collection>` (**nested result**, folding JOIN rows into objects) | without `<id>` rows fold wrongly |
-| Inserting many rows | `ExecutorType.BATCH`, flush every 1,000 rows | a `<foreach>` of 50,000 rows exceeds the DB's parameter limit |
-| Paging | `LIMIT ? OFFSET ?` for the first pages; keyset for big tables | `OFFSET 100000` still reads and drops 100,000 rows |
-
-### 2.2 Should you turn on the second-level cache?
-
-| Cache | Use when | Don't use when |
-| --- | --- | --- |
-| Second-level cache (`<cache/>` in XML) | rarely changing lookup tables, a single app instance | several instances, or the table is written by another service |
-| Redis + `@Cacheable` | a cache shared by several instances | data changes constantly and must be fresh |
-
-### 2.3 Where does the first-level cache surprise you?
-
-- Inside one `@Transactional`, calling `findById(7)` twice runs **1 SQL query**. The second call hits the cache.
-- Outside a transaction, every mapper call opens a new `SqlSession`, so the first-level cache is effectively absent.
-- Every `insert`, `update`, `delete` in the same session clears the first-level cache.
-- If something else changes the row (plain JDBC, another service), re-reading it in the transaction still returns the old value. Set `flushCache="true"` on that statement when you need a fresh read.
-
-## 3. In Java
-
-Batch insert: collect many `INSERT`s, then send them at once.
+Calling `insert` 10,000 times means 10,000 round trips. Gluing everything into one `INSERT` with `<foreach>` runs into a database limit: PostgreSQL accepts at most 65,535 parameters per statement, and 50,000 users with two columns is already 100,000. MyBatis has a batch mode for this:
 
 ```java
 @Service
@@ -71,6 +57,7 @@ Batch insert: collect many `INSERT`s, then send them at once.
 public class UserImporter {
     private final SqlSessionFactory factory;
 
+    @Transactional                                            // without this, each batch is saved as soon as it is sent
     public void importAll(List<User> users) {               // e.g. 10,000 users
         try (SqlSession session = factory.openSession(ExecutorType.BATCH)) {
             UserMapper mapper = session.getMapper(UserMapper.class);
@@ -85,46 +72,35 @@ public class UserImporter {
 // MySQL: add rewriteBatchedStatements=true to the JDBC URL to turn a batch into multi-VALUES INSERTs
 ```
 
-A session opened by hand still takes Spring's connection (inside `@Transactional` it joins that transaction and `commit()` does nothing), but Spring never flushes or closes it, so keep the `try`. A `SqlSessionTemplate` bean with `ExecutorType.BATCH` is managed for you. Other languages: Go uses `pgx.Batch`; Node.js sends one multi-`VALUES` `INSERT`.
+Don't drop the `@Transactional`. This hand-opened session borrows Spring's connection, and outside a transaction that connection commits on its own, so `session.commit()` can't hold the batches together. I tried importing 3,000 users with one bad row in the third batch: without `@Transactional` the first two batches stayed in the table, with it the table was clean. Keep the `try` block too, because Spring won't close this session for you.
 
-## 4. Working with AI
+## Reading again with no query in the log
 
-**Delegate to AI:** dynamic SQL mappers, batch insert code, tests that count SQL queries for each list API.
+Inside one transaction, call `findById(7)` twice and the log shows one query. The second time, MyBatis answers from the session's first-level cache. That is usually a gain, until another service has just changed the row and you still read the old value. Both calls also return the same object, so if you `setStatus` on the first result without saving, the next read shows the new status and you think the database changed. For a query that must go back to the database, set `flushCache="true"`.
 
-**Check in AI-written code:**
+The second-level cache, turned on with a `<cache/>` tag, keeps results across requests but lives in the memory of each instance. It only suits lookup tables that rarely change, in an app running on one machine. From two instances up, I leave it off and use Redis with `@Cacheable`.
 
-- [ ] No `<collection select=...>` on an API that returns a list.
-- [ ] `<foreach>` is only called with a non-empty list.
-- [ ] Batches are chunked and flushed; MySQL has `rewriteBatchedStatements=true`.
-- [ ] No `<cache/>` when the app runs several instances or the table is written elsewhere.
-- [ ] Paging has `ORDER BY` on a unique column, for example `id`.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Pick between two proposals
 
-API: "20 users per page, with their roles". The AI offers two options. (A) One query joining `users` with `user_roles`, `<collection>` folds the roles, `LIMIT 20`. (B) Two queries: `SELECT ... FROM users ORDER BY id LIMIT 20`, then `SELECT ... FROM user_roles WHERE user_id IN (...)`. Pick one and explain.
+The API returns 20 users per page, with their roles. An AI offers two options. (A) One query joining `users` with `user_roles`, `<collection>` folds the roles, `LIMIT 20`. (B) Two queries: `SELECT ... FROM users ORDER BY id LIMIT 20`, then `SELECT ... FROM user_roles WHERE user_id IN (...)`. Which one do you pick, and where does (A) go wrong?
 
 ::::deep[Solution to Exercise 1]
-Pick **B**. In (A), `LIMIT 20` counts JOIN rows. A first user with 15 roles takes 15 rows; if the second has 5, page 1 shows only 2 users. (B) is always 2 queries and exactly 20 users per page. Group the roles in Java with `Collectors.groupingBy(UserRole::getUserId)`. Test: a user with 15 roles still yields a full page of 20 users.
+Pick B. In A, `LIMIT 20` counts rows after the join. A first user with 15 roles uses 15 of them, a second user with 5 roles fills the rest, and page 1 shows just 2 people.
+
+B always runs exactly 2 queries and always returns 20 users. Group the roles in Java with `Collectors.groupingBy(UserRole::getUserId)`. Write a test with a user who has 15 roles: the first page must still hold 20 people.
 ::::
 
 ### Exercise 2: Stale prices after an update
 
-The app runs 3 instances. An admin changes a product price: instance 1 returns the new price, instances 2 and 3 return the old one for a whole hour. `ProductMapper.xml` has `<cache flushInterval="3600000"/>`. Diagnose it, say what to do in 15 minutes, and give the root fix.
+The app runs 3 instances. An admin changes a product price: instance 1 returns the new price, instances 2 and 3 return the old one for a whole hour. `ProductMapper.xml` contains `<cache flushInterval="3600000"/>`. Why, what do you do in the first 15 minutes, and what is the real fix?
 
 ::::deep[Solution to Exercise 2]
-The second-level cache lives in each instance's memory. The `update` only clears the cache of the instance that ran it, so the other two keep the old price until `flushInterval` ends (3,600,000 ms = 1 hour). In 15 minutes: restart instances 2 and 3 one at a time. Root fix: remove `<cache/>`. If you need a cache, use Redis with a short TTL and delete the key when the price changes.
+Each instance has its own second-level cache. The `update` only clears the cache on the instance that ran it, and the other two keep the old price until `flushInterval` runs out: 3,600,000 ms is exactly one hour.
+
+In the first 15 minutes, restart instances 2 and 3 one after the other. The real fix is to remove the `<cache/>` tag. If the product page still needs a cache, use Redis with a short TTL and delete the key whenever the price changes.
 ::::
-
-## Summary
-
-- A list with children: two queries with `IN`, no nested select.
-- The first-level cache lives in one `SqlSession`; turn the second-level cache off when running several instances.
-- Many inserts: `ExecutorType.BATCH` with chunks.
-- Deep pages on big tables use keyset paging, not a large `OFFSET`.
-
-Read more: [MyBatis with Spring Boot](/en/posts/mybatis-co-ban-spring-boot).
 
 ## Useful phrases for interviews
 

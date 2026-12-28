@@ -1,6 +1,6 @@
 ---
 title: "Rotating refresh tokens and permission-based authorization in Spring Security"
-description: "Spring Boot 4: opaque refresh tokens stored as hashes, rotation with reuse detection, HttpOnly cookies, logout, purging expired tokens; authorization with roles, authorities, permissions, a custom AuthorizationManager and @PreAuthorize."
+description: "A thief holds An's refresh token and can use it for 30 days without anyone noticing. How to store, rotate and revoke refresh tokens in Spring Boot 4, and then permissions: why HR may delete users and still gets a 403."
 date: 2026-11-18
 area: security
 level: senior
@@ -13,26 +13,7 @@ tags: [refresh-token, token-rotation, spring-security, authorization-manager, pr
 > **Spring Security for REST APIs** series: [1. JWT with the resource server](/en/posts/spring-security-rest-jwt-resource-server) · **2. Refresh tokens and authorization**
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant A as Thief
-  participant API
-  U->>API: refresh with R1
-  API-->>U: R2 (R1 revoked)
-  A->>API: refresh with stolen R1
-  API-->>A: 401, whole family revoked
-  U->>API: refresh with R2
-  API-->>U: 401, must log in again
-```
-
-- A refresh token is a random 256-bit string, **not a JWT**, and the DB stores only its SHA-256.
-- Every refresh revokes the old token and issues a new one in the same `family`. A revoked token reused → revoke **the whole family**.
-- Lock the row (`PESSIMISTIC_WRITE`) so two parallel refreshes can't both succeed; `noRollbackFor` so the revocation still commits when returning 401.
-- Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`: JS can't read it, and it only goes to refresh/logout.
-- Roles are authorities with a `ROLE_` prefix; permissions are (method, path) pairs in the DB, checked by a custom `AuthorizationManager`.
-
-**Read on if:** you're about to implement refresh tokens for a Spring Boot API.
+Make the refresh token a random string, keep only its hash in the database, and exchange it for a new one every time it is used. If a token that was already exchanged comes back, someone copied it, so revoke the whole chain. For permissions, keep the rules that change often in the database by method and path, and leave rules about the business in `@PreAuthorize` or the service.
 :::
 
 ::::sheet
@@ -110,34 +91,32 @@ URL permissions ask "may this role call this endpoint"; **`@PreAuthorize`** and 
 - A flaky network resends the old token and logs the real user out.
 ::::
 
-## 1. The problem
+At nine in the morning, An's app exchanges refresh token R1 for a new access token, as it does every 15 minutes. At half past nine someone else tries to exchange R1 too. They copied it just before nine, through an XSS bug.
 
-The first version stores a 30-day JWT refresh token in `localStorage`, not in the DB: logging out just deletes it on the client. One XSS steals the token, and the attacker keeps refreshing for 30 days with no way to revoke it.
+If R1 is a 30-day JWT and the server never wrote it down, nothing looks wrong. The signature is good, it hasn't expired, so the server issues a new token and will keep doing so for a month. If An logs out, that only deletes the copy on An's machine. But if the server remembers what it issued, and each token can be exchanged only once, it goes like this:
 
-## 2. Key idea
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Thief
+  participant API
+  U->>API: refresh with R1
+  API-->>U: R2 (R1 revoked)
+  A->>API: refresh with stolen R1
+  API-->>A: 401, whole family revoked
+  U->>API: refresh with R2
+  API-->>U: 401, must log in again
+```
 
-A refresh token is like a **numbered parking ticket**: every time you take the car out you swap it for a new one. Someone returning with an old ticket means it was copied, so the lot cancels the whole chain of tickets.
+R1 was already exchanged and it showed up again, so two people are holding it. The server can't tell which one is An, so it cancels the whole chain. An has to log in once more, and the thief has lost the way in.
 
-| Choice | Why |
-| --- | --- |
-| **Opaque** (a random 256-bit string), not a JWT | only the server reads it; no temptation to "just check the signature, skip the DB" |
-| Store **SHA-256**, not BCrypt | the token is already random, unguessable; fast lookup via a `unique` index |
-| A **`familyId`** per login | logging out one device revokes one family |
-| Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` | JS can't read it; it's only sent to refresh and logout |
+## What the refresh_token table holds
 
-Logout revokes the family and sets the cookie with `Max-Age=0`. Access tokens already issued live out their 15 minutes after logout; cutting them immediately needs a `jti` blocklist.
+Only the server ever reads a refresh token, so a random 256-bit string is enough. Using a JWT here tempts the next developer to think "the signature is fine, we're done" and drop the database lookup.
 
-### 2.1 Permission-based authorization
+The table stores only the SHA-256 of that string, so a leaked database doesn't leak tokens. Passwords need BCrypt because people choose guessable ones. Nobody can guess 256 random bits, so a fast hash is fine and lets you look it up through an index. Each login creates a `family_id`, and every token exchanged after that carries the same one. That way, logging out on the phone doesn't throw the laptop out.
 
-Spring only has `GrantedAuthority` (a string). A **role** is an authority with the `ROLE_` prefix. A **permission** here is a (method, path pattern) pair in the DB attached to roles, so changing permissions needs no deploy.
-
-| Where the rule lives | Use when | Don't use when |
-| --- | --- | --- |
-| `AuthorizationManager` on (method, path) | coarse per-endpoint rules changed at runtime | rules that depend on data ("only the order's owner") |
-| `@PreAuthorize` | close to the business logic, can read parameters (`#id`) | permissions that change often |
-| A role → permission cache (Caffeine, Redis) | high load; evict when permissions change | putting permissions in the JWT: old permissions live until expiry |
-
-## 3. In Java
+## Exchange the token in one transaction
 
 ```java
 @Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // family revocation commits even on 401
@@ -158,59 +137,57 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Reading roles after the transaction closes gives a `LazyInitializationException`; don't fix it with open-in-view or `EAGER`.
+The two things people leave out most often are in the first two comments, `noRollbackFor` and the row lock. Without them the code still runs and looks fine when you try it by hand. Exercise 1 at the end is exactly that situation, and you get to work out what breaks.
 
-::::deep[AuthorizationManager, many-to-many and the cleanup job]
-- `AuthorizationManager#authorize` (Spring Security 7; `check` was removed) loads the permissions of the token's roles with **one** JOIN: `select distinct p from Role r join r.permissions p where r.name in :roleNames`, then matches the request with `PathPatternParser` (`/api/v1/users/{id}` matches `/api/v1/users/42`). Wire it in with `.requestMatchers("/api/v1/**").access(permissionCheck)`.
-- **Many-to-many Role–Permission**: use a `Set`, not a `List` (a bag makes Hibernate delete every join row and reinsert); no `CascadeType.REMOVE` (deleting a role mustn't delete shared permissions). `PUT /roles/{id}` replaces the whole list rather than appending.
-- **A grace period** of a few seconds that returns the very next token reduces real users getting kicked out when a refresh response is lost; in exchange a quick thief also gets through. SPAs should allow only one refresh request at a time.
-- **Purging expired tokens**: a nightly `@Scheduled` single `DELETE ... WHERE expires_at < :now`; ShedLock with multiple instances; batched deletes for large tables.
-- **A frontend on another site** (a different eTLD+1) won't get the cookie with `SameSite=Strict`; you need `None` + a CSRF token or an `Origin` check.
-::::
+The roles are read inside the transaction and put into a record. If you return the `User` entity itself, the code that signs the token runs into a `LazyInitializationException`. Don't cure that with open-in-view or `EAGER`.
 
-## 4. Working with AI
+The row lock has a downside. When two tabs exchange R1 at once, the second one waits, then finds R1 already revoked, and An is logged out for nothing. So the frontend should allow only one refresh request at a time. A weak connection causes something similar, see exercise 2.
 
-**Delegate to AI:** the refresh-token entity and repository, refresh/logout endpoints, integration tests covering reuse and concurrency.
+Expired tokens just stay in the table, so add a nightly job that `DELETE`s them.
 
-**Check yourself:**
+## The cookie goes to two places only
 
-- [ ] The refresh token is a random string; the DB stores a hash, not the token.
-- [ ] `findByTokenHash` has `@Lock(PESSIMISTIC_WRITE)`; `rotate` has `noRollbackFor`.
-- [ ] Reusing a revoked token revokes the whole family.
-- [ ] The cookie is `HttpOnly`, `Secure`, `SameSite`, with a narrow `Path`; refresh errors clear it.
-- [ ] A dedicated `AccessDeniedException` handler keeps 403s from becoming 500s.
+The refresh token reaches the browser in a cookie with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript can't read it, and thanks to `Path` the browser only sends it to refresh and logout. If the frontend is on a different site altogether, `Strict` keeps the cookie from being sent, so you need `None` plus a CSRF token.
 
-## 5. Exercises
+On logout, revoke the family and return the cookie with `Max-Age=0`. An access token that is already out lives through the rest of its 15 minutes. Most systems can accept that. If you need to cut it off at once, add a blocklist by `jti`.
+
+## HR may delete, and still gets a 403
+
+Once there is a token, the next question is what this person may do. Spring Security only knows one thing, a string called `GrantedAuthority`. A role is the same string with `ROLE_` in front, so `hasRole('ADMIN')` looks for `ROLE_ADMIN`.
+
+In the lab behind this post, permissions are stored in the database as a method and a path. For example, the HR role may call `DELETE /api/v1/users/{id}`. A custom `AuthorizationManager` looks at that table on every request, so permissions can change without a deploy. And yet HR gets a 403 when deleting a user, because the method inside has `@PreAuthorize("hasRole('ADMIN')")`.
+
+The two layers answer different questions. The outer one asks whether this role may call this endpoint. The inner one holds rules a URL can't express, such as admins not being allowed to delete themselves. I keep rules that change often in the table, and business rules in `@PreAuthorize` or the service, with a note so the next person doesn't have to search in two places.
+
+Under heavy load, cache permissions per role and clear the cache when someone edits them. Don't put the whole list into the JWT, because a permission you removed would keep working until the token expires.
+
+If the app has an `@ExceptionHandler(Exception.class)`, add a separate handler for `AccessDeniedException`. Without it, the 403 from `@PreAuthorize` turns into a 500.
+
+## Exercises
 
 ### Exercise 1: Review a `rotate` that "detects reuse"
 
-AI wrote `rotate` with a plain `@Transactional`, an unlocked `findByTokenHash`, and the note "reusing an old token revokes the whole family". Manual testing: reusing the old token correctly gives 401, but the new token **still** works afterwards. Also, two tabs refreshing together both get new tokens. Why? Name tests.
+The AI writes `rotate` with a plain `@Transactional`, a `findByTokenHash` without a lock, and the note "reusing an old token revokes the whole family". You try it by hand: the old token gets a 401 as promised, but afterwards the new token **still** works. With two tabs refreshing at once, both receive a new token. Why, and which tests would catch it?
 
 ::::deep[Solution to Exercise 1]
-- **The revocation doesn't commit:** `InvalidRefreshTokenException` is a `RuntimeException`, so `@Transactional` rolls back the family-revoking `UPDATE`. Fix: `noRollbackFor = InvalidRefreshTokenException.class`.
-- **Both tabs win:** without a row lock both read the unrevoked token. Fix: `@Lock(PESSIMISTIC_WRITE)`; the second request waits, then sees the token revoked.
-- **Tests:** (1) refresh R1 → R2; refresh R1 again → 401; refresh R2 → 401. (2) two threads refreshing R1 via a `CountDownLatch` on a real DB: exactly one succeeds.
+`InvalidRefreshTokenException` is a `RuntimeException`, so `@Transactional` rolls back and the `UPDATE` that revoked the family goes with it. The caller gets a 401 but nothing in the database has been revoked. Add `noRollbackFor = InvalidRefreshTokenException.class`.
+
+Both tabs win because nobody locks the row, so both read a token that isn't revoked yet. Add `@Lock(PESSIMISTIC_WRITE)`; the later request has to wait and then sees the token is revoked.
+
+First test: refresh R1 and get R2, refresh R1 again and get 401, then refresh R2 and get 401 as well. Second test: two threads refresh R1 through a `CountDownLatch` against a real database, and exactly one succeeds.
 ::::
 
-### Exercise 2: Read a mass-logout incident
+### Exercise 2: Real users get kicked out
 
-After turning on rotation, 3% of mobile users get logged out every day, mostly in weak-signal areas. Logs show `Refresh token reuse detected` for those very users, two requests 1–2 seconds apart from the same IP. Diagnose and propose a fix.
+Since rotation was turned on, 3% of mobile users are logged out every day, mostly in areas with weak signal. The log has `Refresh token reuse detected` for those same users, with two requests 1 to 2 seconds apart from the same IP. What is going on, and what do you suggest?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the client sends a refresh, the server rotates, but the response is lost; the client retries with the old token, the server sees reuse and revokes the family. Not an attack: same IP, 1–2 seconds apart.
-- **Proposal:** a grace period of a few seconds: a token just revoked by rotation and reused within that window returns the very next token (store `replaced_by`) without revoking the family. Clients allow only one refresh at a time.
-- **Trade-off:** a thief using the token within those seconds also gets through; financial systems may stay strict and accept the logouts.
+The client sends a refresh, the server rotates, and the response is lost on the way. The client retries with the old token, and the server takes it for reuse and revokes the family. The same IP and a gap of 1 to 2 seconds don't look like a thief.
+
+Add a grace period of a few seconds: if a token that was just rotated comes back within it, return the same next token (kept in a `replaced_by` column) and leave the family alone. On the client, allow only one refresh request at a time.
+
+The price is that a thief who uses the token in those few seconds gets through as well. A financial system may prefer to stay strict and accept that users sometimes have to log in again.
 ::::
-
-## Summary
-
-- A refresh token is a random string, stored as SHA-256, tied to a family per login.
-- Rotate on every refresh; reusing an old token revokes the whole family.
-- Lock the row when rotating; `noRollbackFor` so the revocation commits.
-- Cookie `HttpOnly; Secure; SameSite=Strict` with a narrow `Path`.
-- Roles carry the `ROLE_` prefix; (method, path) permissions in the DB change without a deploy.
-
-Further reading: [RBAC, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2).
 
 ## Useful phrases for interviews
 

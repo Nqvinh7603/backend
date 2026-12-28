@@ -1,6 +1,6 @@
 ---
-title: "Kafka hay RabbitMQ: chọn theo 8 tình huống thật"
-description: "So sánh Kafka và RabbitMQ cho backend Java: log đọc lại được hay hàng đợi xoá sau ack, bảng so sánh lưu trữ, routing, thứ tự, delay, quy mô, và 8 tình huống thật kèm lựa chọn và lý do."
+title: "Kafka hay RabbitMQ: chọn theo việc bạn cần làm"
+description: "Một team có ba việc: báo đơn đã trả tiền cho 5 service, gửi 200.000 email mỗi ngày, nhắc thanh toán sau 30 phút. Đi qua từng việc để thấy lúc nào Kafka hợp, lúc nào RabbitMQ đỡ việc hơn, và lúc nào chưa cần broker."
 date: 2026-12-05
 area: messaging
 level: mid
@@ -11,74 +11,36 @@ tags: [kafka, rabbitmq, message-broker, broker-selection, event-streaming]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A{"Cần đọc lại event cũ, hoặc nhiều nhóm đọc độc lập?"} -->|"có"| K["Kafka"]
-  A -->|"không"| B{"Cần routing, delay, priority, việc làm một lần?"}
-  B -->|"có"| R["RabbitMQ"]
-  B -->|"không, vài nghìn việc/ngày"| D["Bảng DB + SKIP LOCKED"]
-```
-
-- **Kafka** là **log**: giữ message theo retention, consumer tự nhớ offset, **đọc lại được**.
-- **RabbitMQ** là **hàng đợi**: routing qua exchange, đẩy cho consumer, **xoá sau ack**.
-- Chọn theo **ngữ nghĩa** trước (đọc lại hay làm một lần), quy mô sau.
-- Thứ tự: Kafka theo partition; RabbitMQ theo queue khi chỉ một consumer.
-- Nhiều hệ thống dùng **cả hai**: Kafka cho event nghiệp vụ, RabbitMQ cho task queue.
-
-**Đọc tiếp nếu:** team đang cãi nhau Kafka hay RabbitMQ, hoặc phỏng vấn hỏi "vì sao không dùng cái kia".
+Hỏi trước hết là có ai cần đọc lại message cũ không. Có thì Kafka, vì nó giữ message theo thời hạn và mỗi nhóm đọc theo nhịp riêng. Nếu mỗi message là một việc làm xong thì bỏ, cần thử lại từng cái hoặc hẹn giờ, RabbitMQ đỡ việc hơn nhiều. Tải nhỏ và đã có PostgreSQL thì một bảng là đủ.
 :::
 
 ::::sheet
 ### Ghi nhớ
-- Kafka: sổ cái ghi mãi, ai cũng đọc lại được.
+- Kafka: cuốn sổ giữ message theo thời hạn, ai cũng đọc lại được.
 - RabbitMQ: hộp thư, lấy thư ra là hết.
 - Kafka không có delay, priority, routing theo mẫu.
 - RabbitMQ classic/quorum queue không replay; Streams thì có.
 ### Điểm phỏng vấn
-- Khác nhau bản chất? → Log giữ theo retention so với queue xoá sau ack.
+- Khác nhau ở đâu? → Log giữ theo retention so với queue xoá sau ack.
 - Service mới cần dữ liệu 7 ngày qua? → Kafka, đọc lại từ offset cũ.
-- Gửi nhắc thanh toán sau 30 phút? → RabbitMQ: TTL + DLX hoặc delayed exchange.
+- Gửi nhắc thanh toán sau 30 phút? → RabbitMQ: hẹn giờ sẵn trong quorum queue từ 4.4, bản cũ dùng TTL + DLX.
 ### Lỗi thường gặp
 - Chọn Kafka vì "nhanh hơn" khi tải chỉ 50 msg/s.
-- Dùng Kafka làm task queue có retry từng việc: thiếu delay, phải tự dựng retry topic.
+- Dùng Kafka làm task queue có retry từng việc: không hẹn giờ được, phải tự dựng retry topic.
 - Nói "RabbitMQ không bền": quorum queue + publisher confirm vẫn bền.
 ::::
 
-## 1. Vấn đề
+Quý này team có ba việc. Báo `OrderPaid` cho 5 service khác. Gửi 200.000 email mỗi ngày, cái nào lỗi thì thử lại cái đó. Nhắc khách thanh toán nếu 30 phút sau khi đặt vẫn chưa trả tiền. Một người muốn Kafka cho cả ba, một người muốn RabbitMQ, cuộc họp đã sang tiếng thứ hai.
 
-Team cần: phát `OrderPaid` cho 5 service, gửi 200.000 email/ngày có retry, và nhắc khách thanh toán sau 30 phút. Một người muốn "Kafka cho tất cả", người kia muốn RabbitMQ. Chọn sai là 6 tháng tự dựng tính năng broker kia có sẵn.
+Họp kiểu này hay sa vào chuyện cái nào nhanh hơn. Chia ra thì 200.000 email một ngày là hơn 2 message mỗi giây, dồn hết vào một giờ cũng chỉ khoảng 56. RabbitMQ chịu được hàng chục nghìn message mỗi giây, Kafka hàng trăm nghìn. Cái nào cũng thừa sức. Đi qua từng việc thì dễ chọn hơn.
 
-## 2. Ý chính
+## OrderPaid, và service thứ sáu vào sau
 
-Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **sổ cái** (ghi mãi, ai cũng đọc lại được).
+Năm service cùng cần biết đơn đã trả tiền. Vài tháng nữa có thêm service tích điểm, và nó muốn tính cả những đơn của tuần trước.
 
-| | Kafka | RabbitMQ |
-| --- | --- | --- |
-| Lưu trữ | log, giữ theo retention (mặc định 7 ngày) | queue, xoá sau ack |
-| Giao | consumer kéo (pull), tự giữ offset | broker đẩy (push), theo dõi ack |
-| Đọc lại | có, tua offset | không (trừ RabbitMQ Streams) |
-| Routing | topic, key → partition | exchange: direct, topic, fanout, headers |
-| Thứ tự | trong một partition | trong một queue, một consumer |
-| Delay, priority | không có | TTL + DLX, priority queue |
-| Retry từng message | tự dựng (retry topic); share group (KIP-932, production-ready từ Kafka 4.2) có ack từng record, vẫn không có delay | nack + DLX |
-| Throughput | hàng trăm nghìn msg/s một cụm nhỏ | hàng chục nghìn msg/s |
+Kafka giữ message như một cuốn sổ. Ghi xong thì dòng đó nằm lại tới hết thời hạn lưu (retention, mặc định 7 ngày), ai đọc rồi cũng không mất. Mỗi service là một consumer group và tự nhớ mình đọc tới dòng nào, con số đó gọi là offset. Service tích điểm vào sau thì đọc từ đầu sổ.
 
-### 2.1 Tám tình huống thật
-
-| Tình huống | Chọn | Vì sao |
-| --- | --- | --- |
-| `OrderPaid` cho 5 service, thêm service mới không sửa producer | **Kafka** | mỗi service một consumer group, đọc độc lập |
-| Service mới phải dựng lại dữ liệu từ event 7 ngày qua | **Kafka** | replay từ offset cũ; queue mới chỉ nhận message từ lúc bind |
-| CDC từ database sang search, analytics (Debezium) | **Kafka** | hệ sinh thái Kafka Connect, giữ thứ tự theo primary key |
-| 200.000 email/ngày, mỗi email retry riêng | **RabbitMQ** | work queue, ack từng việc, DLX cho email lỗi |
-| Nhắc thanh toán sau 30 phút | **RabbitMQ** | TTL + DLX; Kafka không có delay |
-| Việc ưu tiên cao (khách VIP) phải đi trước | **RabbitMQ** | priority queue |
-| Routing theo `tenant.region.type` | **RabbitMQ** | topic exchange khớp mẫu |
-| 2.000 job/ngày, đã có PostgreSQL | **Không cái nào** | bảng + `FOR UPDATE SKIP LOCKED`, cùng transaction với dữ liệu |
-
-## 3. Trong Java
-
-Cùng một event, hai cách nhận trong Spring:
+RabbitMQ giống hộp thư. Mỗi service có một hộp riêng, gọi là queue, message được chép vào từng hộp. Service làm xong, báo lại (ack) là message bị xoá. Thêm service mới cũng không phải sửa bên gửi, nhưng hộp mới chỉ có thư từ lúc nó được nối vào.
 
 ```java
 // Kafka: mỗi group đọc đủ; group mới đặt earliest thì đọc lại từ đầu retention
@@ -93,40 +55,53 @@ void loyalty(OrderPaid e) { points.add(e.customerId(), e.total()); }
 void loyaltyRabbit(OrderPaid e) { points.add(e.customerId(), e.total()); }
 ```
 
-Ngôn ngữ khác: Go `franz-go` / `amqp091-go`; Node.js `kafkajs` / `amqplib`.
+Chạy hằng ngày thì hai đoạn này như nhau. Khác ở ngày đầu: đoạn trên tính được điểm cho 7 ngày đã qua, đoạn dưới bắt đầu từ số không. Vì vậy việc này mình chọn Kafka. Cũng nhờ đọc lại được mà việc chép thay đổi từ database sang công cụ tìm kiếm hay kho phân tích (CDC, thường làm bằng Debezium) hay chạy trên Kafka. Nhớ là Kafka chỉ giữ thứ tự bên trong một partition, nên hãy [dùng mã đơn làm key](https://steelreed.com/interview/messaging-kafka/kafka-message-key-partitioning/) để các event của cùng một đơn nằm chung chỗ. Team đang chạy RabbitMQ mà chỉ một chỗ cần đọc lại thì xem thử RabbitMQ Streams trước.
 
-## 4. Làm việc với AI
+## Email số 41 bị lỗi
 
-**Giao cho AI:** liệt kê yêu cầu messaging của hệ thống thành bảng (đọc lại? delay? priority? msg/s?).
+Email gửi xong thì không ai cần đọc lại. Cái cần ở đây là hai mươi worker cùng lấy việc, và một địa chỉ hỏng không bắt mấy nghìn email phía sau đứng chờ.
 
-**Tự kiểm trong lựa chọn AI đưa ra:**
+RabbitMQ sinh ra cho kiểu việc này, từng message được ack riêng. Email số 41 lỗi thì chỉ mình nó quay lại hàng đợi, lỗi quá số lần cho phép thì sang một chỗ riêng cho người xem, gọi là dead letter exchange (DLX). Từ bản 4.3, quorum queue còn tự giãn khoảng cách giữa các lần thử. Khách VIP cần đi trước thì có priority, chia hướng theo mẫu như `tenant.region.type` thì có [topic exchange](https://steelreed.com/posts/rabbitmq-exchange-queue-routing/).
 
-- [ ] Lý do bắt đầu từ ngữ nghĩa (đọc lại hay làm một lần), không từ "nhanh hơn".
-- [ ] Có số tải thật (msg/s, kích thước message, retention cần).
-- [ ] Nêu cách làm delay và retry trên broker đã chọn.
-- [ ] Nêu đội có vận hành được broker đó không (hoặc dùng bản managed).
+Làm bằng Kafka thì phải tự lo nhiều hơn. Consumer group chỉ ghi lại "đã đọc tới dòng này", không đánh dấu riêng được dòng 41, nên người ta dựng thêm vài topic chỉ để thử lại. Share group, dùng được trên production từ Kafka 4.2, đã cho ack từng message, nhưng vẫn không có chỗ để nói "5 phút nữa hãy thử lại".
 
-## 5. Bài tập
+Nghe ai nói RabbitMQ dễ mất message thì xem họ đã dùng quorum queue và publisher confirm chưa. Có hai thứ đó là đủ bền cho việc này.
 
-### Bài 1: Chọn giữa hai thiết kế
+## Ba mươi phút sau mới nhắc
 
-AI đề xuất: "Dùng Kafka cho mọi thứ. Email lỗi thì consumer `Thread.sleep(60_000)` rồi thử lại. Nhắc thanh toán: lưu vào topic `reminders`, consumer đọc, chưa đủ 30 phút thì `seek` lại." Đánh giá và đề xuất.
+Kafka không có hẹn giờ giao. RabbitMQ thì tuỳ bản. Từ 4.4 (tháng 10/2026), gửi vào quorum queue kèm header `x-opt-delivery-time` là tới giờ đó consumer mới nhận được. Bản cũ hơn thì cho message nằm trong một queue không ai đọc, đặt TTL 30 phút, hết hạn nó đi qua DLX sang queue thật. Nhiều bài cũ chỉ cài plugin delayed message exchange; plugin đó đã ngừng bảo trì từ tháng 9/2026, đừng đưa vào hệ thống mới.
+
+Trước khi làm, nghĩ tới người khách trả tiền ở phút 29. Message đã hẹn thì vẫn tới, nên consumer phải mở đơn ra xem đã trả chưa rồi mới nhắc. Vì vậy với riêng việc này, một job mỗi phút quét bảng đơn tìm đơn quá 30 phút chưa trả thường đơn giản hơn cả hai broker.
+
+## Hai nghìn việc một ngày thì khoan dựng broker
+
+Ở hệ thống nhỏ hơn, chừng 2.000 việc nền mỗi ngày và đã có PostgreSQL, mình sẽ để tất cả trong một bảng rồi cho worker lấy việc bằng [`FOR UPDATE SKIP LOCKED`](https://steelreed.com/interview/transactions/select-for-update-skip-locked/). Việc được ghi cùng transaction với đơn hàng, nên không có cảnh đơn lưu rồi mà message chưa gửi.
+
+Về lại team ở đầu bài: Kafka cho `OrderPaid`, RabbitMQ cho email, nhắc thanh toán để job quét bảng. Chạy cả hai broker là bình thường nếu có người vận hành được. Không có thì giữ một cái, chấp nhận tự dựng phần nó thiếu, hoặc thuê bản managed.
+
+```mermaid
+flowchart TD
+  A{"Cần đọc lại event cũ, hoặc nhiều nhóm đọc độc lập?"} -->|"có"| K["Kafka"]
+  A -->|"không"| B{"Cần routing, delay, priority, việc làm một lần?"}
+  B -->|"có"| R["RabbitMQ"]
+  B -->|"không, vài nghìn việc/ngày"| D["Bảng DB + SKIP LOCKED"]
+```
+
+Bị hỏi "sao không dùng cái kia" lúc phỏng vấn thì bạn cứ đi theo sơ đồ này, số message mỗi giây để nói sau cùng.
+
+## Bài tập
+
+### Bài 1: Kafka cho mọi thứ
+
+Bạn nhờ AI thiết kế và nhận được: "Dùng Kafka cho mọi thứ. Email lỗi thì consumer `Thread.sleep(60_000)` rồi thử lại. Nhắc thanh toán: lưu vào topic `reminders`, consumer đọc, chưa đủ 30 phút thì `seek` lại." Chỗ nào sẽ hỏng khi chạy thật, và bạn đổi thế nào?
 
 ::::deep[Lời giải Bài 1]
-- `Thread.sleep(60s)` chặn cả partition: mọi email sau phải chờ, và vượt `max.poll.interval.ms` thì consumer bị đá, gây rebalance.
-- `seek` lại để chờ đủ 30 phút là vòng lặp đọc liên tục, tốn CPU và chặn message khác cùng partition.
-- **Đề xuất:** Kafka cho `OrderPaid` (nhiều service, cần replay). RabbitMQ cho email (work queue + DLX retry có backoff) và nhắc thanh toán (TTL + DLX). Nếu phải giữ một broker: Kafka + retry topic không chặn (`@RetryableTopic`), còn nhắc thanh toán để scheduler quét bảng DB.
+Ngủ 60 giây là cả partition đứng lại, mọi email phía sau phải chờ. Vài email lỗi liền nhau là vượt `max.poll.interval.ms` (mặc định 5 phút), consumer bị loại khỏi group và gây rebalance.
+
+`seek` lại cho tới khi đủ 30 phút là đọc đi đọc lại một message, tốn CPU mà vẫn chặn những message khác cùng partition.
+
+Cách sửa: giữ Kafka cho `OrderPaid`. Email chuyển sang RabbitMQ, lỗi thì chờ một lúc rồi thử lại, quá số lần thì vào DLX. Nhắc thanh toán để job quét bảng đơn, hoặc message hẹn giờ của RabbitMQ. Nếu chỉ được giữ một broker thì dùng Kafka với retry topic không chặn (`@RetryableTopic` của Spring Kafka), còn nhắc thanh toán vẫn để job quét bảng.
 ::::
-
-## Tóm tắt
-
-- Kafka là log đọc lại được; RabbitMQ là queue xoá sau ack.
-- Cần replay hoặc nhiều nhóm đọc độc lập: Kafka.
-- Cần routing, delay, priority, retry từng việc: RabbitMQ.
-- Tải nhỏ và đã có database: bảng + `SKIP LOCKED`.
-- Dùng cả hai là bình thường khi mỗi cái làm đúng việc của nó.
-
-Đọc thêm: [RabbitMQ: exchange, binding, routing key](/posts/rabbitmq-exchange-queue-routing).
 
 ## Từ vựng tiếng Anh
 

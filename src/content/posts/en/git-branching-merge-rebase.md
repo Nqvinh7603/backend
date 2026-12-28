@@ -1,6 +1,6 @@
 ---
 title: "Git in a team: branches, merge or rebase, conflicts, the reflog and pull requests"
-description: "Why long-lived branches breed conflicts and why rewriting shared history breaks other people's work: fast-forward, resolving conflicts, merge or rebase, revert or reset, Git Flow or trunk-based, the reflog, bisect, pull requests, and how to check a conflict an AI resolved."
+description: "A branch lives for three weeks, the merge loses a discount, and the next day two commits from a colleague vanish. We follow one branch from creation to merge to see when to rebase, when to merge, and how to recover from a slip."
 date: 2026-11-17
 area: devops-tooling
 level: mid
@@ -13,20 +13,7 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 > **Git** series: [1. Commits and the object model](/en/posts/git) · **2. Branching, merge, rebase and PRs**
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Has anyone built<br/>on these commits?"} -->|"no"| P["Rebase, reset, amend:<br/>go ahead"]
-  Q -->|"yes"| S["Merge, revert:<br/>add commits, don't rewrite"]
-  P --> F["Push again with<br/>--force-with-lease"]
-```
-
-- A branch is a pointer; conflicts grow with how long a branch lives and how many people touch the same area.
-- **Merge** keeps the real history; **rebase** gives a straight history with new commits, only for commits nobody else uses.
-- After resolving a conflict, build and run the tests: "no markers left" doesn't mean the logic is right.
-- Undo on shared branches with `revert`; the **reflog** recovers almost any "lost" commit.
-- Choose Git Flow or trunk-based by how you release; every change to `main` goes through a small PR with green CI.
-
-**Read on if:** your team hits "merge hell" at the end of each sprint, or you let an AI agent resolve conflicts and force push.
+The longer a branch lives, the easier it is to merge it wrongly, and Git only compares lines, so run the tests after every merge. Commits nobody else uses can be rebased or edited freely. Once someone has pulled them, only add to them, with a merge or a revert. If you drop a commit by accident, the reflog can usually bring it back.
 :::
 
 ::::sheet
@@ -90,77 +77,70 @@ Pick by how you **release**. Several versions supported in parallel means Git Fl
 - Expecting the reflog to recover changes that were never committed or staged.
 ::::
 
-## 1. The problem
+Two people change the `totalPrice` method, each on a separate branch, and both branches wait three weeks before they are merged. Git reports conflicts in 12 files. Everything gets resolved, the build is green, it goes live, and prices no longer include the discount. The next day someone wants to go back to an older version, types `git reset --hard` and then `git push --force` on the release branch. Two of a colleague's commits disappear from the server.
 
-Two developers change `totalPrice` on two branches that live for **3 weeks**. The merge conflicts in 12 files; the resolution removes every marker and the build is green, but prices no longer subtract the discount. The next day someone runs `reset --hard` then `push --force` on the release branch, wiping out 2 commits from a colleague.
+A branch is a separate line of work where you can change things without touching the shared code on `main`. Follow one branch from creation to merge, and you will meet both of these problems on the way.
 
-## 2. Key idea
-
-Two sources of trouble: **divergence** between branches (the longer they live, the more edits overlap) and **rewriting shared history** (others are building on the old hashes). Git compares lines, so tests are the referee after every merge.
-
-Before each command, ask two questions: has anyone built on these commits yet, and how long will this branch live.
-
-| Operation | Use when | Don't use when |
-| --- | --- | --- |
-| `git rebase main` | your own feature branch, nobody built on it | a branch others have pulled |
-| `git merge` | merging into a shared branch, keeping "when the feature landed" | just updating your own branch |
-| Squash and merge | PRs full of "wip" commits | you need every commit for `bisect` |
-| `git revert` | undoing on `main`, `release/*` | commits not yet pushed |
-| `git push --force-with-lease` | pushing your own branch after a rebase | shared branches |
-
-### 2.1 Git Flow or trunk-based?
-
-- **Git Flow**: several versions in parallel (mobile apps, libraries, on-premise), with `release/*` branches to patch old versions.
-- **Trunk-based**: deploys many times a day, trusted tests, feature flags, branches that live a day or two.
-- **GitHub Flow** sits in between: short feature branches, PRs, CI, merge into `main`.
-
-Choose by how you release, not by "one standard for the whole company".
-
-## 3. In practice
-
-Short branches, updated from `main` daily, history cleaned before the PR, force pushes that check first.
+## One branch, from creation to pull request
 
 ```bash
-git switch -c feature/BK-123-coupon        # new branch from the latest main
-git pull --rebase                          # update your branch, straight history
-git rebase main                            # before opening the PR
+git fetch                                  # download new commits, your code is untouched
+git switch -c feature/BK-123-coupon --no-track origin/main   # new branch from the latest main
+git fetch && git rebase origin/main        # every morning, and before opening the PR
 # conflict: edit files, remove markers, then
 git add src/Pricing.java && git rebase --continue
 ./mvnw -q test                             # always build and test after resolving
-git rebase -i main                         # squash "wip", "fix typo"
-git push --force-with-lease --force-if-includes
+git rebase -i origin/main                  # squash "wip", "fix typo"
+git push -u origin feature/BK-123-coupon   # the first time
+git push --force-with-lease --force-if-includes   # later pushes, after a rebase
 git revert 9f8e7d                          # undo on main: add an inverse commit
 git reflog                                 # oops: find the hash, branch from it
 ```
 
-`--force-with-lease` refuses if the remote changed since your last fetch; IDE background fetches defeat it, so add `--force-if-includes`. GitLab and Bitbucket have merge requests and branch protection just like GitHub.
+`git rebase origin/main` lifts your commits off and puts them back after the newest commit on `main`. Do it every morning and you are only a few commits behind each time, so any conflict is small. Write `origin/main` in full, because the `main` on your machine is still where it was when you last pulled. When I tried it with new commits on the server, `git rebase main` still answered "is up to date".
 
-::::deep[Conflicts, reset and reflog: details worth remembering]
-- Set `git config merge.conflictStyle zdiff3`: conflicts also show the **merge base**, so you see what each side changed from the original. `git rerere` remembers resolutions so repeated rebases don't make you resolve the same conflict again.
-- During a rebase, `ours` is the target branch (`main`) and `theirs` is your commit: the opposite of a merge.
-- `reset --soft HEAD~1` drops the commit and keeps changes staged; `--mixed` (default) moves them to the working directory; `--hard` deletes them.
-- The reflog lives only on your machine and by default keeps reachable entries 90 days, unreachable ones 30 days. It doesn't recover uncommitted or unstaged changes.
-- `git bisect run ./test.sh` finds the commit that introduced a bug by halving; it needs every commit to build.
-::::
+When the work is done, open a pull request (PR), which asks to merge your branch into `main` so that someone else can read it first. GitLab calls it a merge request.
 
-## 4. Working with AI
+## No markers left, and the price is still wrong
 
-AI resolves conflicts quickly and confidently, but it sees lines, not the intent of each branch. Never let an agent run history-rewriting commands on a shared branch.
+A conflict happens when both sides change the same place. Git puts both versions in the file, separated by `=======`, and waits for you to decide. It doesn't understand the code, so if you delete one side at random, it considers the conflict resolved. That is how the discount at the top of this post was lost: one side added it, the other changed something else on the same line, and whoever merged kept only one side.
 
-**Hand to AI:** explaining what each side changed relative to the merge base, a `rebase -i` plan, `git bisect run` scripts.
+With `git config --global merge.conflictStyle zdiff3`, the file also shows the original version from before either change. Only by looking at the original can you see what each side meant to add. Then run the whole test suite, and not just the tests for the files you merged. An AI can help with the merge, but have it explain what each side changed from the original before it edits anything, and check that yourself.
 
-**Check when AI resolves conflicts or cleans history:**
+## Rebase your own branch, merge into shared ones
 
-- [ ] `git diff --check` shows no markers; the intent of **both** branches is still there.
-- [ ] The build and the whole test suite rerun, not just tests for the conflicted file.
-- [ ] The agent doesn't run `reset --hard`, `push --force` or `rebase` on shared branches.
-- [ ] `main` and `release/*` have branch protection: no force pushes, PR and green CI required.
+A merge keeps the commits from both sides and adds one commit that ties them together. If `main` has nothing new, Git just moves the pointer forward, which is called a fast-forward. A rebase copies your commits into new ones with new hashes (a commit's id), and in return the history is one straight line that is easy to read.
 
-## 5. Exercises
+```mermaid
+flowchart TD
+  Q{"Has anyone built<br/>on these commits?"} -->|"no"| P["Rebase, reset, amend:<br/>go ahead"]
+  Q -->|"yes"| S["Merge, revert:<br/>add commits, don't rewrite"]
+  P --> F["Push again with<br/>--force-with-lease"]
+```
 
-### Exercise 1: Review an AI-resolved conflict
+On a branch only I work on, I rebase. To bring it into `main`, press "Squash and merge" on the PR if it is full of small scrappy commits, and the whole PR becomes one commit. If each commit is clear and works by itself, keep them, so that `git bisect` can later find exactly which one caused a bug.
 
-`main` added tax, `feature/coupon` added a discount. The agent reports: "Resolved, kept both changes, build is green." Find the bug, name a test that proves it, fix it.
+After a rebase, `git push` is rejected because the server still has the old commits. This is when you need to overwrite, and you do it with `--force-with-lease` instead of `--force`. If someone has just pushed to that branch, it stops and reports `stale info`. An IDE that runs `git fetch` in the background can make it think you have seen the new commits, and adding `--force-if-includes` still blocks the push.
+
+## Getting the two commits back
+
+`git reset --hard` moves the branch back to an older commit and overwrites the files on your machine. On your own branch that is fine, as long as you have committed everything you want to keep. On a release branch, the right command is `git revert`. It adds a commit that does the opposite of the bad one, and nobody loses anything.
+
+If it has already happened, open `git reflog`. Git writes down every place your branch has been, including commits that are no longer on any branch. Find the hash from before the reset, run `git branch rescue <hash>`, and you have them again. This log exists only on your machine, keeps such commits for 30 days, and can't recover anything you never committed.
+
+To avoid needing a rescue, turn on branch protection for `main` and the release branches: no force push, and changes only through a PR with green CI (a machine that builds the code and runs the tests). Don't give an AI agent the right to push straight to those branches.
+
+## Keep branches to a day or two
+
+If you deploy a web app often, I would choose the simplest way: short branches, a PR, and a merge into `main` when CI is green. It is called GitHub Flow. One step further is trunk-based development, where you merge several times a day and hide unfinished features behind a switch in the code (a feature flag). That needs a test suite you can trust.
+
+Git Flow adds a `develop` branch and `release/*` branches, and it is much heavier. It fits when you have to keep several versions alive at once, such as a phone app or software installed at customers' sites.
+
+## Exercises
+
+### Exercise 1: "Kept both changes"
+
+`main` has just added tax and `feature/coupon` adds a discount. The agent reports: "Resolved, kept both changes, build is green." Find the bug, think of a test that reveals it, and fix it.
 
 ```java
 <<<<<<< HEAD
@@ -173,16 +153,16 @@ AI resolves conflicts quickly and confidently, but it sees lines, not the intent
 ```
 
 ::::deep[Solution to Exercise 1]
-The resolution **drops the tax**: the agent took the `feature/coupon` side wholesale but reported "kept both". The build is green because it compiles; the new tax test may not have run.
+The agent took the whole `feature/coupon` side and the tax is gone. A green build only tells you that the code compiles.
 
-Test: 2 nights × 1,000,000, discount 100,000, `VAT_RATE = 1.08`: tax is expected, the agent's version returns 1,900,000.
+Test: 2 nights at 1,000,000 each, a discount of 100,000, `VAT_RATE = 1.08`. The agent's version returns 1,900,000, which is the price without tax.
 
-Fix: combine both, but **the order of tax and discount is a business decision**, so ask whoever owns pricing first, e.g. `(nightly × nights − discount) × VAT_RATE`. Put the reason in the commit message.
+The fix has to include both, but whether the discount comes before or after tax is up to whoever owns pricing, so ask first. If they choose `(price × nights − discount) × VAT_RATE`, the result is 2,052,000. Put the reason in the commit message.
 ::::
 
-### Exercise 2: Read a vanished-commits incident
+### Exercise 2: Commits that vanished
 
-A colleague says 2 of their commits on `release/2.4` disappeared. CI logs show the agent ran `git push --force origin release/2.4` at 14:05. On the agent's machine:
+A colleague says that 2 of their commits on `release/2.4` are gone. The log shows that the agent ran `git push --force origin release/2.4` at 14:05. On the agent's machine:
 
 ```text
 $ git reflog show release/2.4
@@ -191,23 +171,15 @@ a11f0c2 release/2.4@{0}: reset: moving to HEAD~3
 5c01e9a release/2.4@{2}: pull: Fast-forward
 ```
 
-Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+What happened, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** the agent ran `reset --hard HEAD~3` then `push --force` (not `--force-with-lease`), overwriting the remote and dropping the commits after `a11f0c2`.
-- **15 minutes:** tell the team to stop pushing to `release/2.4`; `git branch rescue 7be92d4`, check `git log a11f0c2..rescue` has every commit, then whoever holds the rights pushes it back. Commits missing from this machine's reflog come from the colleague's machine or the PR.
-- **Root fix:** branch protection forbids force pushes to `main` and `release/*`; agents can't push shared branches; shared branches are undone only with `revert`.
+The agent moved the branch back by 3 commits and then overwrote the server. Those three are one commit of its own (`7be92d4`) and the two from your colleague that it had pulled just before.
+
+Tell the team to stop pushing to `release/2.4`. On the agent's machine run `git branch rescue 7be92d4`, check that `git log a11f0c2..rescue` lists all three commits, then ask someone with the rights to push it back. If one is missing, take it from your colleague's machine or from the PR.
+
+For the long run, forbid force pushes to `main` and `release/*`, don't let agents push to shared branches, and only use `git revert` to undo things there.
 ::::
-
-## Summary
-
-- Short branches, updated from `main` daily.
-- Rebase only your own branches; push again with `--force-with-lease`.
-- After resolving conflicts, build and run the full test suite.
-- Shared branches use `revert`; the reflog recovers lost commits.
-- Choose Git Flow or trunk-based by how you release.
-
-Read more: [Part 1: Commits and the object model](/en/posts/git).
 
 ## Useful phrases for interviews
 

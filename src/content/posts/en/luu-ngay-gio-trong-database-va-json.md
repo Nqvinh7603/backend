@@ -1,6 +1,6 @@
 ---
 title: "Storing dates and times in PostgreSQL, MySQL and JSON: timestamptz, DATETIME, Jackson and the traps"
-description: "Timestamps vs datetimes, PostgreSQL timestamptz vs timestamp, MySQL TIMESTAMP vs DATETIME (the 2038 limit, session conversion), rounded fractional seconds, why future appointments need a zone id, JDBC/Hibernate/Connector/J, and JSON traps: Jackson, ISO 8601, epoch numbers and JavaScript Date."
+description: "The June 10 revenue report gives one number from the app and another from your laptop. That leads to choosing date and time columns in PostgreSQL and MySQL, values that get rounded, next year's appointments, and sending dates through JSON."
 date: 2026-11-18
 area: database
 level: mid
@@ -13,21 +13,7 @@ tags: [timestamptz, mysql-datetime, jackson, iso-8601, fractional-seconds]
 > **Dates and times in the backend** series: [1. Epoch, time zones and java.time](/en/posts/datetime-timezone-cho-backend) · **2. Storing them in databases and JSON**
 
 :::summary
-```mermaid
-flowchart TD
-  A{"What is the data?"} -->|"An instant"| B["Store in UTC"]
-  A -->|"Future appointment"| C["Wall-clock time + zone id"]
-  B --> D["PostgreSQL: timestamptz<br/>MySQL: DATETIME(6) UTC"]
-  D --> H["JSON: RFC 3339 with Z"]
-```
-
-- Instants (`created_at`, `paid_at`) are stored as Instants; future appointments as wall-clock time + zone id.
-- PostgreSQL: `timestamptz` **doesn't store a time zone**, it stores UTC; `timestamp` silently drops the offset.
-- MySQL: `TIMESTAMP` converts per session and expires in 2038; new systems use `DATETIME(6)` in UTC.
-- Both databases **round** fractional seconds, so "save then read back" tests fail at random.
-- JSON: RFC 3339 strings with `Z`; trap number one is a hand-made `new ObjectMapper()`.
-
-**Read on if:** a report run from the app and from a dev laptop gives two different totals for the same day.
+When an order was created or paid is a point in time, the same everywhere, so store it in UTC: `timestamptz` in PostgreSQL, `DATETIME(6)` in MySQL. For a future appointment, store the time the user picked together with the time zone name. Cut off extra fractions of a second before writing, and send JSON strings that end in `Z`.
 :::
 
 ::::sheet
@@ -72,12 +58,12 @@ flowchart TD
 ```
 
 ### JSON and Jackson
-Send moments as **RFC 3339** strings with `Z`, calendar dates as `"2023-10-01"`. The trap is a hand-made `ObjectMapper`.
+Send moments as **RFC 3339** strings with `Z`, calendar dates as `"2023-10-01"`. Jackson 3 (from Spring Boot 4) does this by default; the trap is a hand-made **Jackson 2** `ObjectMapper`.
 
 | Setup | Output |
 | --- | --- |
 | `new ObjectMapper()` | Error: `Instant` not supported |
-| `+ JavaTimeModule` | `1695633652.342`, `[2023,10,1]` |
+| `+ JavaTimeModule` | `1695633652.342000000`, `[2023,10,1]` |
 | `+` disable `WRITE_DATES_AS_TIMESTAMPS` | `"2023-09-25T09:20:52.342Z"` |
 
 ### Remember
@@ -95,40 +81,38 @@ Send moments as **RFC 3339** strings with `Z`, calendar dates as `"2023-10-01"`.
 - JavaScript `new Date("2023-09-25")` is UTC midnight, the 24th in the US.
 ::::
 
-## 1. The problem
+Accounting asks for the revenue of June 10. The app gives one number. You open DBeaver on your laptop, run exactly the same SQL and get another. The data hasn't changed, and neither has the query:
 
-The "June 10" report run from the app (JVM in UTC) and from DBeaver on a laptop (Vietnam time) gives two totals, because `created_at::date` follows the session time zone.
+```sql
+WHERE created_at::date = '2024-06-10'
+```
 
-## 2. Key idea
+The app runs in UTC and your laptop is on Vietnam time. `::date` cuts the day by the time zone of the current connection, so the two versions of "June 10" are 7 hours apart. An order placed at 6 a.m. on the 10th in Vietnam still belongs to the 9th as far as the app is concerned.
 
-The DB, driver, ORM, JSON and frontend each read time their own way. First, separate two kinds of data:
+Say whose day you mean and the difference goes away:
 
-- **Instant**: a point on the timeline, the same everywhere (`created_at`, `paid_at`). Like lightning, everyone sees it at once.
-- **Wall-clock time**: a time on a calendar tied to a place ("meeting at 9:00 in Paris", a birthday). It only means something with that place's time rules.
+```sql
+WHERE created_at >= '2024-06-10T00:00+07:00'
+  AND created_at <  '2024-06-11T00:00+07:00'
+```
 
-| Data | PostgreSQL | MySQL | Java |
-| --- | --- | --- | --- |
-| Instant | `timestamptz` | `DATETIME(6)` in UTC | `Instant` |
-| Calendar date (birthday) | `date` | `DATE` | `LocalDate` |
-| Time of day (opening hours) | `time` | `TIME` | `LocalTime` |
-| Future appointment | `timestamp` + zone id `text` | `DATETIME` + `VARCHAR` | `LocalDateTime` + `ZoneId` |
+Written this way, the query can also use an index on `created_at`. The old one couldn't.
 
-### 2.1 Which column does what?
+## timestamptz doesn't keep the time zone
 
-| Type | Use when | Don't use when |
-| --- | --- | --- |
-| PostgreSQL **`timestamptz`** | every `*_at` column; stores UTC, displays per session | pure wall-clock time (the time printed on a train ticket) |
-| PostgreSQL **`timestamp`** | wall-clock time with a zone id column beside it | instants: the offset is dropped, data gets mixed |
-| MySQL **`DATETIME(6)`** UTC | instants in new systems; driver forces UTC | without `(6)`: microseconds lost |
-| MySQL **`TIMESTAMP`** | values near now, with a plan before 2038 | long-lived contracts; services with different `time_zone` |
+The name `timestamp with time zone` makes many people think PostgreSQL stores the `+07`. It uses the `+07` to convert to UTC on write, then throws it away. On read, it converts from UTC to the time zone of the connection. That is all you need for things that have already happened: when an order was created, when the money arrived. I use this type for every `*_at` column, with `Instant` on the Java side.
 
-### 2.2 Three common traps
+Plain `timestamp` is more dangerous. Send `16:20+07:00` and it quietly drops the `+07:00` and stores `16:20`. If another service sends `09:20Z` for the same moment, it stores `09:20`. Later nobody can tell which row follows which clock.
 
-- **Filtering by day**: `WHERE created_at::date = '2024-06-10'` depends on the session and skips the index. Use a half-open range with an offset: `created_at >= '2024-06-10T00:00+07:00' AND created_at < '2024-06-11T00:00+07:00'`.
-- **Rounding**: PostgreSQL keeps microseconds; MySQL defaults to 0 fractional digits and **rounds** (`.6` becomes the next second). `Instant.now()` can carry nanoseconds.
-- **Future appointments**: 9:00 in Paris in 2027 stored as an Instant now is wrong if France drops summer time before then. Store wall-clock time + zone id; an Instant column is only precomputed for indexing.
+MySQL uses similar names with different meanings. Its `TIMESTAMP` stores UTC and converts per connection, but only up to January 19, 2038, which a 15-year contract already passes. `DATETIME` stores exactly what you give it. For new systems I use `DATETIME(6)`, agree that every value is UTC, and hold the driver to it with `connectionTimeZone=UTC` and `forceConnectionTimeZoneToSession=true`.
 
-## 3. In Java
+For a birthday or a contract's expiry date, use `date`. It is a day on a calendar, and converting it between time zones only creates bugs.
+
+## Saved, read back, and different
+
+The number in `(6)` is how many digits of a second are kept. With a bare `DATETIME`, MySQL keeps none, and it rounds: `09:20:52.6` becomes `09:20:53`. PostgreSQL keeps microseconds, and rounds the nanoseconds as well.
+
+Java's `Instant.now()`, on the other hand, may carry nanoseconds, depending on the machine. On a Mac it stops at microseconds, so a save-and-read-back test usually passes; on a Linux CI server the extra nanoseconds make it fail. Cut the value before writing and both sides agree:
 
 ```java
 // Every layer speaks UTC: JVM, hibernate.jdbc.time_zone=UTC, Connector/J connectionTimeZone=UTC
@@ -136,71 +120,57 @@ Instant createdAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);  // match
 
 ps.setObject(1, createdAt.atOffset(ZoneOffset.UTC));                    // JDBC 4.2 doesn't require Instant
 Instant read = rs.getObject("created_at", OffsetDateTime.class).toInstant();
+```
 
+## Nine in the morning in Paris, next year
+
+A customer books 9 a.m. on July 1, 2027 in Paris. By today's rules that is 7:00 UTC, and you are about to store that. But if France drops summer time before then, 7:00 UTC becomes 8 a.m. in Paris. The customer still shows up at 9, and your system has sent the reminder an hour early.
+
+What the customer asked for was "9 o'clock in Paris", so store exactly that: the time on the clock, plus the name of the time zone.
+
+```java
 record Appointment(LocalDateTime localStart, ZoneId zone) {
     Instant startInstant() { return localStart.atZone(zone).toInstant(); }
 }
 // new Appointment(LocalDateTime.of(2027, 7, 1, 9, 0), ZoneId.of("Europe/Paris")).startInstant()
 // 2027-07-01T07:00:00Z (per current tzdata)
-
-new ObjectMapper();   // hand-made: Instant throws InvalidDefinitionException; + JavaTimeModule still gives numbers
 ```
 
-Spring Boot's `ObjectMapper` is already configured: `"createdAt":"2023-09-25T09:20:52.342Z"`. The hand-made behaviour above is Jackson 2; Jackson 3 (the default in Boot 4) supports `java.time` out of the box and writes ISO strings by default.
+In PostgreSQL that is a `timestamp` column and a `text` column. If you need a fast search for "appointments in the next hour", add a precomputed `timestamptz` column and recompute it when the rules change. Store the name `Europe/Paris`, never `+02:00`, because that number knows nothing about winter. PostgreSQL has a trap of its own here: `AT TIME ZONE '+07:00'` actually means UTC minus 7.
 
-JSON sends instants as RFC 3339 with `Z` and calendar dates as `"2023-10-01"`. JavaScript's `new Date("2023-09-25")` means UTC midnight, which is the 24th in the US.
+## Sending it out as JSON
 
-::::deep[PostgreSQL and MySQL: session time zone, AT TIME ZONE, 2038]
-- The session `TimeZone` decides which local date a `timestamptz` becomes; with PgJDBC it's the JVM's default time zone.
-- `AT TIME ZONE '+07:00'` in PostgreSQL means **UTC−7** (POSIX convention); in MySQL `'+07:00'` is UTC+7. Use IANA zone names. Group by day with `date_trunc('day', created_at, 'Asia/Ho_Chi_Minh')`.
-- Converting an old `timestamp` column to `timestamptz`: `USING created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'` states what the old data was; on big tables use expand/contract, since the command rewrites the table under a lock.
-- MySQL `TIMESTAMP` ends at `2038-01-19 03:14:07` UTC; writing past it gives `ERROR 1292`. `CONVERT_TZ` with zone names silently returns `NULL` if the time zone tables aren't loaded.
-- Jackson by default shifts an `OffsetDateTime`'s offset to UTC when reading (`ADJUST_DATES_TO_CONTEXT_TIME_ZONE`); if the offset matters to the business, turn it off or store a zone id separately.
-::::
+Send a point in time as an RFC 3339 string with `Z`, like `"2023-09-25T09:20:52.342Z"`. Send a calendar date as `"2023-10-01"`. From Spring Boot 4 on (Jackson 3), you get this without configuring anything.
 
-## 4. Working with AI
+If the project is still on Jackson 2, look for places that call `new ObjectMapper()` themselves. That mapper doesn't know what an `Instant` is and throws `InvalidDefinitionException`. Adding `JavaTimeModule` stops the error, but an `Instant` comes out as a number and a `LocalDate` as `[2023,10,1]` until you turn off `WRITE_DATES_AS_TIMESTAMPS`. Use the mapper Spring gives you and the problem is gone.
 
-**Delegate to AI:** column-type migrations, save-and-read tests, Jackson and driver configuration.
+The browser has a trap with calendar dates too. `new Date("2023-09-25")` is read as midnight UTC, so someone in the US sees the 24th. For birthdays, just keep the string.
 
-**Check yourself:**
+## Exercises
 
-- [ ] Instant columns are `timestamptz` or `DATETIME(6)`, not bare `timestamp` or `DATETIME`.
-- [ ] No `java.sql.Timestamp`, no hand-made `new ObjectMapper()` missing `JavaTimeModule`.
-- [ ] Day filters use half-open ranges with offsets, not `::date` or `DATE(col)`.
-- [ ] Future schedules have a zone id column; zones are IANA names, not offsets.
+### Exercise 1: A test that fails half the time
 
-## 5. Exercises
-
-### Exercise 1: A "save then read back" test fails at random
-
-An integration test saves `Instant createdAt = Instant.now()` to MySQL, reads it back and `assertEquals`. Green on a dev machine, red 1 in 5 on CI. AI suggests "add a retry to the test". Diagnose and fix.
+The `created_at` column is a MySQL `DATETIME`. A test saves `Instant.now()`, reads it back and compares it with the original value after `truncatedTo(ChronoUnit.SECONDS)`. About half of the runs fail, off by exactly one second. An AI suggests rerunning the test when it fails. Why half, and how do you fix it?
 
 ::::deep[Solution to Exercise 1]
-- The column is `DATETIME` or `DATETIME(3)` while `Instant.now()` has microseconds; MySQL **rounds**, so the value read back differs, sometimes by a whole second. "Sometimes" because it depends on the random fraction. A retry just hides it.
-- Fix: a `DATETIME(6)` column, `truncatedTo(ChronoUnit.MICROS)` before saving, `Clock.fixed` in tests.
-- The same bug breaks optimistic locking on `updated_at` and time-based pagination cursors, not just tests.
+The test cuts the fraction off, while MySQL rounds it. Below half a second both give the same result. From half a second up, MySQL moves to the next second. Which half `Instant.now()` lands in is random, so about half of the runs fail.
+
+Change the column to `DATETIME(6)`, apply `truncatedTo(ChronoUnit.MICROS)` before saving, and use `Clock.fixed` in the test so the value is the same on every run.
+
+Rerunning makes the test green and leaves the bug in production. Paging by `created_at` can skip rows, and optimistic locking on `updated_at` reports conflicts when nobody has edited anything.
 ::::
 
-### Exercise 2: Pick column types
+### Exercise 2: Pick the column types
 
-Choose PostgreSQL types for: (a) order creation time, (b) birthday, (c) a doctor's appointment in Singapore next year, (d) the expiry date of a 30-year contract (and on MySQL?).
+Pick a PostgreSQL column type for: when an order was created, a birthday, a medical appointment in Singapore next year, and the expiry date of a 30-year contract. On MySQL, what should you avoid for the last one?
 
 ::::deep[Solution to Exercise 2]
-- **(a)** `timestamptz`: an instant.
-- **(b)** `date`: a calendar date, not an instant.
-- **(c)** `timestamp` + `time_zone text` (`Asia/Singapore`), plus a precomputed `start_at timestamptz` if you need an index.
-- **(d)** `date`. On MySQL use `DATE` or `DATETIME(6)`, **not** `TIMESTAMP`, since it passes 2038.
+The order's creation time is `timestamptz`. The birthday is `date`.
+
+The appointment is a `timestamp` with a `time_zone` column holding `Asia/Singapore`. If you need an index for reminders, add a precomputed `timestamptz` column. Singapore hasn't changed its clocks in a long time, but sooner or later this table will hold appointments somewhere else.
+
+The expiry date is `date`. On MySQL use `DATE` and avoid `TIMESTAMP`, because 30 years from now is well past 2038.
 ::::
-
-## Summary
-
-- Instants stored in UTC (`timestamptz`, `DATETIME(6)`); future wall-clock times with a zone id.
-- `timestamptz` doesn't store a time zone; `timestamp` drops the offset.
-- MySQL `TIMESTAMP` expires in 2038 and converts per session.
-- Databases round fractional seconds: truncate before writing.
-- JSON: RFC 3339 with `Z`; use Spring's `ObjectMapper`.
-
-Back to: [Part 1: Epoch, time zones and java.time](/en/posts/datetime-timezone-cho-backend).
 
 ## Useful phrases for interviews
 

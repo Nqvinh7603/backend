@@ -1,6 +1,6 @@
 ---
 title: "Luyện phán đoán cho phỏng vấn backend: Java Core, Spring Boot và web"
-description: "Câu trả lời học thuộc hỏng ở câu hỏi tiếp theo: bạn sẽ làm gì. Cách trả lời theo chỗ hỏng và bằng chứng, các mặc định nên chọn (equals, tham trị, interface, constructor injection, idempotency), bài tập duyệt code AI viết, chọn thiết kế và đọc sự cố."
+description: "Trả lời đúng định nghĩa trong năm giây rồi im lặng ở câu tiếp theo là chuyện rất hay gặp khi phỏng vấn. Bài này tập nói tiếp: thứ này hỏng khi nào, biết bằng cách nào, và mình chọn gì."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -13,20 +13,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · **3. Ôn tập phỏng vấn** · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
 :::summary
-```mermaid
-flowchart LR
-  D["Định nghĩa<br/>thuộc lòng"] --> F["Hỏng khi nào"]
-  F --> E["Chứng minh bằng<br/>test, lệnh, số đo"]
-  E --> Q["Mặc định và<br/>khi nào đổi"]
-```
-
-- Câu hỏi phỏng vấn tốt và sự cố production đều hỏi cùng một thứ: "chuyện này hỏng thì bạn làm gì".
-- Trả lời bốn bước: một câu định nghĩa, chỗ hỏng, cách chứng minh, lựa chọn mặc định.
-- `Integer` so bằng `==` đúng tới 127 rồi sai từ 128; override `equals` thì phải override `hashCode`.
-- Java luôn truyền tham trị; overload chọn lúc biên dịch, override chọn lúc chạy.
-- POST không idempotent: retry sau timeout là sinh bản ghi trùng nếu thiếu idempotency key.
-
-**Đọc tiếp nếu:** bạn sắp phỏng vấn backend, hoặc hay nhờ AI soạn câu trả lời.
+Người phỏng vấn dùng định nghĩa để mở đầu, còn điểm nằm ở câu hỏi sau đó: nó hỏng khi nào và bạn làm gì. Với mỗi kiến thức nền, chuẩn bị sẵn một ví dụ làm nó sai và một lựa chọn mặc định kèm lúc nào thì đổi. Khi kể về dự án, chỉ nói những con số mà bạn tự đo được.
 :::
 
 ::::sheet
@@ -94,42 +81,25 @@ HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự
 - Ghi "p95 < 200 ms" mà không kể được cách đo.
 ::::
 
-## 1. Vấn đề
+"POST có idempotent không?" Bạn đáp ngay: không, gọi hai lần là tạo hai bản ghi. Đúng, và mất năm giây.
 
-Ứng viên trả lời "POST không idempotent" trong năm giây. Câu tiếp: "Gateway retry sau 2 giây timeout, 1,8% đơn đặt phòng bị trùng, bạn làm gì?" thì im lặng. Học thuộc dừng đúng chỗ người hỏi bắt đầu chấm điểm.
+Người phỏng vấn hỏi tiếp: "Gateway bên mình vừa bật retry sau 2 giây timeout. Giờ 1,8% đơn đặt phòng bị trùng. Em làm gì?" Nhiều người dừng ở đây, dù câu trả lời đầu tiên đã chứa gần đủ mọi thứ cần dùng.
 
-## 2. Ý chính
+## Nói tiếp sau định nghĩa
 
-Mỗi kiến thức nền có một **chỗ hỏng** cụ thể, và người phỏng vấn hỏi chỗ hỏng. Trả lời theo bốn bước: **một câu** định nghĩa, **chỗ hỏng** (input nào làm sai), **bằng chứng** (test đỏ, log, số đo), **mặc định** và khi nào đổi.
+Định nghĩa thì ai ôn cũng nói được, nên nó không giúp người ta phân biệt bạn với người khác. Thứ họ muốn nghe là bạn đã từng thấy nó hỏng, hoặc ít ra đã nghĩ tới. Thử trả lời lại câu trên:
 
-| Kiến thức | Chỗ hỏng | Ở ngôn ngữ khác |
-| --- | --- | --- |
-| `==` so danh tính, `equals` so nội dung | `Integer` 128 trở lên so bằng `==` ra `false` | Python `is` với số ngoài -5..256 |
-| `equals` đi cùng `hashCode` | `HashSet` chứa hai phần tử "bằng nhau" | Python định nghĩa `__eq__` thì `__hash__` thành `None` |
-| Truyền tham trị | gán lại tham số, người gọi không thấy | Go, Python, JavaScript cũng vậy |
-| POST không idempotent | retry sau timeout tạo bản ghi trùng | mọi HTTP API có retry |
+> "POST không idempotent, nên nguy hiểm khi có ai đó tự động gửi lại. Request đầu có thể đã chạy xong, chỉ là câu trả lời về muộn. Em sẽ tìm các cặp đơn giống nhau cách nhau khoảng 2 giây để xác nhận. Trước mắt em tắt retry cho POST, sau đó thêm idempotency key."
 
-### 2.1 Mặc định nên chọn, và khi nào đổi
+Vẫn chừng nửa phút, mà có chỗ hỏng, có cách chứng minh, có việc làm trước và việc làm sau. Bài 2 ở dưới đi hết ca này với số liệu.
 
-Cột cuối là phần ghi điểm.
+Ôn theo cách đó thì mỗi khái niệm chỉ cần nhớ thêm một ví dụ làm nó sai. `equals` không đi cùng `hashCode` thì `HashSet` chứa hai phần tử bằng nhau. Biến `final` vẫn cho sửa object bên trong. Có ví dụ rồi thì định nghĩa tự nhớ ra.
 
-| Mặc định | Dùng khi | Không dùng khi (đổi sang) |
-| --- | --- | --- |
-| Interface cho hợp đồng | cần mock, nhiều nhà cung cấp | lớp con chung trạng thái và khung thuật toán: abstract class |
-| `ArrayList` | đọc theo index, duyệt tuần tự | thêm bớt ở hai đầu: `ArrayDeque` |
-| Constructor injection, field `final` | dependency bắt buộc | dependency tuỳ chọn: setter injection |
-| Path variable `/users/1` | định danh một tài nguyên | lọc, sắp xếp, phân trang: query param |
-| `PUT` với id do client tạo | thao tác cần retry an toàn | server sinh id: `POST` + idempotency key |
+## Hai câu Java tưởng dễ
 
-Kể dự án theo sáu ý: tên, vai trò, quy mô team, chức năng, **vấn đề và cách giải**, **kết quả có số tự đo**. Con số nào trên CV cũng bị hỏi "đo thế nào".
-
-## 3. Trong Java
+Câu "Java truyền tham trị hay tham chiếu" làm rối nhiều người vì họ cố nhớ chữ. Nhìn code thì rõ hơn:
 
 ```java
-Integer reserved = 200, requested = 200;
-System.out.println(reserved == requested);      // false: ngoài cache -128..127
-System.out.println(reserved.equals(requested)); // true
-
 static void print(Object o) { System.out.println("Object"); }
 static void print(String s) { System.out.println("String"); }
 Object o = "hello";
@@ -142,33 +112,29 @@ rename(names); replace(names);
 System.out.println(names);                      // [A, B]
 ```
 
-Ngôn ngữ khác: C# có `ReferenceEquals` và `Equals`; Node.js so object bằng `===` theo danh tính.
+Xem phần dưới trước. Hàm nhận được một bản sao của tham chiếu, giống như chép số nhà ra một tờ giấy khác. Theo số nhà đó vào sơn lại tường thì chủ nhà thấy. Còn xoá số trên tờ giấy của mình, ghi số khác vào, thì tờ giấy của người kia không đổi. Vậy Java luôn truyền tham trị, và với object thì giá trị được chép là tham chiếu.
 
-::::deep[Câu hỏi nền hay gặp, trả lời theo chỗ hỏng]
-- **JDK, JRE, JVM**: JVM chạy bytecode (JIT, GC); JDK thêm `javac`, `jcmd`. Từ Java 11 Oracle không phát hành JRE riêng; dùng `jlink` hoặc image Temurin.
-- **Đóng gói**: getter/setter cho mọi field không phải đóng gói; object tự giữ invariant (`Wallet.withdraw` kiểm số dư). Ưu tiên composition hơn inheritance (fragile base class).
-- **`final`** trên biến tham chiếu: không gán lại, object bên trong vẫn đổi được. Field `final` được Java Memory Model đảm bảo hiển thị sau constructor.
-- **Overload** chọn lúc biên dịch theo kiểu khai báo; **override** chọn lúc chạy theo kiểu thật. Static method không override được.
-- **Spring DI**: constructor injection cho field `final`, test không cần Spring; field injection che dependency.
-- **HTTPS**: TLS 1.3 handshake 1 RTT, chứng chỉ chứng minh server; HSTS buộc trình duyệt luôn dùng HTTPS.
-::::
+Phần trên hỏi về overload. Trong bụng `o` là một `String`, nhưng trình biên dịch chỉ thấy nó được khai báo là `Object`, nên chọn bản `Object`. Override thì ngược lại, chọn lúc chạy theo kiểu thật. Câu nối tiếp thường là "vậy method static có override được không", và câu trả lời là không, vì nó cũng được chọn lúc biên dịch.
 
-## 4. Làm việc với AI
+## Có sẵn một lựa chọn, và lúc nào thì đổi
 
-**Giao cho AI:** soạn bộ câu hỏi theo CV của bạn, đóng vai người phỏng vấn hỏi vặn, chấm câu trả lời theo bốn bước.
+"ArrayList hay LinkedList", "interface hay abstract class", "constructor injection hay field injection". Gặp câu so sánh, đừng kể hai cột ưu nhược. Nói bạn chọn gì rồi nói khi nào bạn đổi.
 
-**Tự kiểm câu trả lời AI soạn:**
+Với danh sách, mình dùng `ArrayList`, và chỉ đổi sang `ArrayDeque` khi thêm bớt ở hai đầu. Với hợp đồng giữa các class thì dùng interface, đổi sang abstract class khi các lớp con có chung trạng thái và chung các bước. Với Spring thì truyền dependency qua constructor, vì field được `final` và lúc test chỉ cần `new`. Một dependency thật sự tuỳ chọn mới dùng setter.
 
-- [ ] Có chỗ hỏng cụ thể (input, số), không chỉ định nghĩa.
-- [ ] Có cách chứng minh: test, lệnh, metric.
-- [ ] Nói được khi nào đổi mặc định.
-- [ ] Mọi con số là số bạn tự đo và giải thích được cách đo.
+Vế "khi nào thì đổi" cho thấy bạn đã dùng thật. Không nghĩ ra được vế đó thì đấy là chỗ cần ôn thêm.
 
-## 5. Bài tập
+## Khi họ hỏi về dự án
 
-### Bài 1: Duyệt refactor `Integer` "hành vi không đổi"
+Nói tên và vai trò của bạn thật nhanh, rồi đi thẳng vào một vấn đề: chuyện gì xảy ra, bạn thử những gì, cuối cùng chọn cách nào, và kết quả. Với dự án đặt phòng trong loạt bài này, chuyện đáng kể là [20 luồng tranh một phòng](https://steelreed.com/posts/pet-project-api-va-trien-khai/).
 
-AI đổi `int qty` thành `Integer qty` để cho phép null, ghi "chỉ refactor, test vẫn xanh". Test dùng số lượng 2 và 5. Tìm lỗi, nêu test, sửa.
+Viết con số nào lên CV thì chuẩn bị sẵn câu "đo bằng gì". "p95 dưới 200 ms" mà không nói được công cụ, mức tải và số dòng dữ liệu thì tệ hơn là không ghi. Nhờ AI soạn câu trả lời thì được, nhưng con số thì phải là của bạn. Mình thấy AI có ích hơn khi đóng vai người hỏi vặn: dán CV vào, bảo nó cứ hỏi tiếp "rồi sao nữa" cho tới khi bạn bí.
+
+## Bài tập
+
+### Bài 1: "Chỉ refactor, hành vi không đổi"
+
+AI đổi `int qty` thành `Integer qty` để cho phép null và ghi như trên. Test dùng số lượng 2 và 5, vẫn xanh. Tìm lỗi, nêu test, rồi sửa.
 
 ```java
 record Line(String sku, Integer qty) {}
@@ -178,30 +144,22 @@ boolean sameQuantity(Line ordered, Line shipped) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `==` trên hai `Integer` so danh tính. Từ -128 tới 127 `Integer.valueOf` trả object trong cache nên test xanh; từ 128 trở lên mỗi lần boxing ra object mới: `128` ra `false`.
-- Test: `@ParameterizedTest` với 127, 128, 1000 và `null`.
-- Sửa: `return Objects.equals(ordered.qty(), shipped.qty());`. Mức trên của cache chỉnh được bằng `-XX:AutoBoxCacheMax`, nên test xanh máy này có thể đỏ máy khác.
+Với `Integer`, dấu `==` hỏi hai bên có phải cùng một object không. Java giữ sẵn các object từ -128 tới 127 để dùng lại, nên 2 và 5 vẫn đúng. Từ 128 trở lên mỗi lần là một object mới, và đơn 128 cái bị coi là giao thiếu.
+
+Test với 127, 128, 1000 và `null`. Sửa thành `Objects.equals(ordered.qty(), shipped.qty())`. Mức 127 còn chỉnh được bằng cờ `-XX:AutoBoxCacheMax`, nên có khi máy này xanh máy kia đỏ.
 ::::
 
-### Bài 2: Đọc sự cố đặt phòng trùng
+### Bài 2: 220 đơn trùng trong một giờ
 
-Sau khi bật retry ở gateway (timeout 2 giây, retry 1 lần), một giờ: 12.400 `POST /bookings`, 3,1% timeout, 220 đơn trùng (cùng khách, phòng, ngày, cách nhau ~2 giây). Log app không có lỗi. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Sau khi gateway bật retry (timeout 2 giây, thử lại 1 lần), một giờ có 12.400 `POST /bookings`, 3,1% timeout, và 220 đơn trùng: cùng khách, cùng phòng, cùng ngày, cách nhau khoảng 2 giây. Log của app không có lỗi nào. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** request đầu chậm nhưng vẫn thành công; gateway hết 2 giây thì gửi lại, server tạo đơn thứ hai. Khoảng 2 giây giữa hai bản ghi và log sạch là dấu hiệu.
-- **15 phút:** tắt retry cho `POST` ở gateway (giữ cho GET); query liệt kê đơn trùng để huỷ hoặc hoàn tiền; báo CSKH.
-- **Sửa gốc:** client gửi `Idempotency-Key` (UUID mỗi lần bấm), server lưu key cùng kết quả, gặp lại thì trả kết quả cũ; `UNIQUE (user_id, idempotency_key)` làm lưới cuối. Tìm vì sao request đầu chậm hơn 2 giây.
+Request đầu chậm quá 2 giây nhưng vẫn chạy xong. Gateway không biết điều đó, gửi lại, và app ngoan ngoãn tạo đơn thứ hai. Log sạch vì với app thì cả hai đều thành công. Khoảng cách 2 giây trùng với timeout là bằng chứng.
+
+Trong 15 phút đầu, tắt retry cho `POST` ở gateway, vẫn để cho `GET`. Lấy danh sách 220 đơn, huỷ bản thừa hoặc hoàn tiền, và báo cho bộ phận chăm sóc khách trước khi khách gọi tới.
+
+Sau đó client gửi kèm một `Idempotency-Key` cho mỗi lần bấm, server lưu key trong `UNIQUE (user_id, idempotency_key)`, gặp lại thì trả đơn cũ. Có rồi mới bật retry trở lại. Còn một việc dễ quên: tìm xem vì sao 3,1% request lại mất hơn 2 giây.
 ::::
-
-## Tóm tắt
-
-- Trả lời theo bốn bước: định nghĩa, chỗ hỏng, bằng chứng, mặc định.
-- Wrapper so bằng `equals`; override `equals` thì override `hashCode`.
-- Java truyền tham trị; overload lúc biên dịch, override lúc chạy.
-- POST cần idempotency key trước khi bật retry.
-- Kể dự án bằng vấn đề đã giải và số tự đo.
-
-Đọc tiếp: [Phần 4: Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep).
 
 ## Từ vựng tiếng Anh
 

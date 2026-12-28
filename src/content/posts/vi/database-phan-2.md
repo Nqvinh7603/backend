@@ -1,6 +1,6 @@
 ---
 title: "Database: chuẩn hoá dữ liệu 1NF–5NF và phi chuẩn hoá"
-description: "Vì sao số điện thoại khách lệch giữa các đơn: ba loại anomaly, phụ thuộc hàm, các normal form 1NF–5NF, khi nào cố ý denormalize, và cách duyệt schema do AI sinh."
+description: "Lan đổi số điện thoại, 37 đơn được cập nhật còn 83 đơn vẫn giữ số cũ. Từ đó đi tới cách tách bảng để mỗi thứ chỉ lưu một chỗ, tên gọi 1NF tới BCNF, và hai trường hợp lưu lặp lại là đúng."
 date: 2026-11-17
 area: database
 level: mid
@@ -13,20 +13,7 @@ tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · **3. Chuẩn hoá** · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
 :::summary
-```mermaid
-flowchart LR
-  A["SĐT của Lan<br/>chép ở 120 dòng đơn"] --> B["đổi số<br/>job sửa 37 dòng"]
-  B --> C["83 dòng còn số cũ"]
-  D["chuẩn hoá<br/>1 dòng customer"] --> E["đổi 1 dòng<br/>không thể lệch"]
-```
-
-- Normalization là tách bảng để **mỗi sự thật lưu một chỗ**; lưu nhiều chỗ thì sửa, thêm, xoá đều dễ lệch.
-- Liệt kê phụ thuộc hàm `A → B` trước; mỗi vế trái là khoá của một bảng riêng.
-- 1NF đến BCNF cùng một ý: cột phụ thuộc "the key, the whole key, and nothing but the key".
-- 4NF, 5NF tuỳ quy tắc nghiệp vụ; giá lúc mua là ảnh chụp lịch sử, không phải bản trùng.
-- OLTP dừng ở 3NF/BCNF; denormalize khi có số đo, **một nguồn sự thật** và ghi lý do.
-
-**Đọc tiếp nếu:** bạn thiết kế schema, duyệt migration AI sinh, hoặc thấy số liệu lệch giữa hai bảng.
+Số điện thoại của khách nên nằm ở đúng một dòng, vì chép ra nhiều nơi thì sớm muộn cũng có nơi quên sửa. Cách tìm chỗ tách là hỏi từng cột: biết cái gì thì suy ra được nó. Tách tới 3NF rồi dừng, và chỉ lưu lặp khi đó là giá trị tại một thời điểm, hoặc khi đã đo thấy chậm và có cách đối chiếu.
 :::
 
 ::::sheet
@@ -88,31 +75,19 @@ Normalization tối ưu cho ghi đúng, đổi lại đọc phải join. **Thi�
 - Lưu `phone1`, `phone2`, `phone3` thay vì bảng con.
 ::::
 
-## 1. Vấn đề
+Lan mua ở shop 120 đơn rồi đổi số điện thoại. Bảng `orders` chép số của khách vào từng đơn, nên có 120 chỗ phải sửa. Job cập nhật chỉ sửa đơn trong 30 ngày gần nhất, được 37 dòng. Tháng sau Lan đổi trả một đơn cũ, shipper gọi vào số đã bỏ. Trong log không có lỗi nào, vì với database thì số cũ và số mới đều hợp lệ.
 
-Bảng `orders` lưu số điện thoại khách ở mọi dòng. Lan có 120 đơn rồi đổi số; job cập nhật chỉ sửa đơn 30 ngày gần nhất: 37 dòng. 83 dòng còn số cũ, shipper đơn đổi trả gọi vào số đã bỏ.
+Sửa cái job thì lần này xong, lần sau lại có chỗ khác quên. Cách chắc hơn là chỉ giữ số điện thoại ở một dòng duy nhất. Tách bảng để mỗi sự thật nằm đúng một chỗ gọi là chuẩn hoá (normalization).
 
-## 2. Ý chính
+## Hỏi từng cột: biết gì thì suy ra được nó
 
-Một sự thật chép vào nhiều dòng thì mỗi lần ghi phải sửa đủ mọi bản; sót một bản là dữ liệu tự mâu thuẫn, không ai báo lỗi. Gốc rễ là **phụ thuộc hàm** (`A → B`: biết A thì ra duy nhất B). Trong bảng `order_line(order_id, product_id, customer_phone, product_name, qty)`, khoá là `(order_id, product_id)`, nhưng số điện thoại chỉ cần `order_id`, tên sản phẩm chỉ cần `product_id`, nên bị chép lại. Ba **anomaly**: update phải sửa đủ mọi bản, insert không thêm được sản phẩm chưa ai mua, delete đơn mất luôn tên sản phẩm.
+Lấy một bảng gộp hay gặp, `order_line(order_id, product_id, customer_phone, product_name, qty)`. Mỗi dòng là một sản phẩm trong một đơn, nên khoá, tức nhóm cột chỉ ra đúng một dòng, là cặp `(order_id, product_id)`.
 
-| Dạng | Dấu hiệu trong bảng | Sửa |
-| --- | --- | --- |
-| 1NF | ô chứa danh sách, cột `phone1`, `phone2` | bảng con |
-| 2NF | cột phụ thuộc một phần khoá ghép | tách theo phần khoá đó |
-| 3NF | `PK → X → Y`, X không phải khoá | tách theo X |
-| BCNF | vế trái không phải superkey | tách, có thể mất một constraint |
+Số lượng `qty` thì phải biết cả đơn lẫn sản phẩm mới ra. Tên sản phẩm chỉ cần `product_id`. Số điện thoại chỉ cần `order_id`, vì biết đơn là biết khách. Quan hệ "biết A thì ra đúng một B" có tên là phụ thuộc hàm (functional dependency), viết là `A → B`.
 
-### 2.1 Khi nào dừng, khi nào phá luật?
+Hai cột sau suy ra được từ một nửa của khoá, nên chúng bị chép lại ở mọi dòng có nửa đó. Phiền cả lúc thêm và xoá. Sản phẩm mới nhập về chưa ai mua thì không có đơn nào để ghi tên nó vào. Xoá đơn duy nhất có con chuột thì mất luôn tên con chuột. Sách gọi ba chuyện sửa, thêm, xoá này là anomaly.
 
-| Quyết định | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Normalize tới 3NF/BCNF | mặc định cho OLTP | |
-| Tách 4NF, 5NF | quy tắc nghiệp vụ đã xác nhận | chưa chắc: tách sẽ sinh dòng giả |
-| Lưu ảnh chụp (giá lúc mua) | giá trị phải đứng yên theo thời gian | cần giá trị mới nhất |
-| Denormalize (cột đếm) | đã đo query chậm, có một nguồn sự thật | chưa đo |
-
-## 3. Trong SQL
+Vế trái của mỗi mũi tên thành khoá của một bảng:
 
 ```sql
 CREATE TABLE customer (               -- customer_id → name, phone; product tương tự
@@ -133,31 +108,52 @@ CREATE TABLE order_item (             -- (order_id, product_id) → qty, unit_pr
 );
 ```
 
-Đổi số điện thoại giờ là sửa một dòng `customer`. Với MongoDB, "nhúng hay tham chiếu" chính là câu hỏi normalization.
+Lan đổi số thì sửa một dòng trong `customer`, đơn cũ đơn mới đều đọc từ đó.
 
-::::deep[BCNF, 4NF và denormalize có kỷ luật]
-- **BCNF**: mỗi vế trái của phụ thuộc hàm là superkey. Ví dụ hay gặp: `(student, subject) → teacher` và `teacher → subject`; tách ra thì mất constraint "mỗi sinh viên một giáo viên mỗi môn", phải giữ bằng UNIQUE hoặc trong code.
-- **4NF**: `(student, course, hobby)` với khoá học và sở thích độc lập nhau: mỗi khoá × mỗi sở thích một dòng. Tách thành hai bảng.
-- **5NF**: chỉ tách ba cột thành ba bảng hai cột khi nghiệp vụ xác nhận quy tắc vòng; không thì join lại sinh dòng giả.
-- **Denormalize có kỷ luật**: một nguồn sự thật, cập nhật nguyên tử (`c = c + 1`) trong cùng transaction, truy vấn đối soát trả 0 dòng, lý do ghi trong ADR.
+```mermaid
+flowchart LR
+  A["SĐT của Lan<br/>chép ở 120 dòng đơn"] --> B["đổi số<br/>job sửa 37 dòng"]
+  B --> C["83 dòng còn số cũ"]
+  D["chuẩn hoá<br/>1 dòng customer"] --> E["đổi 1 dòng<br/>không thể lệch"]
+```
+
+AI liệt kê các mũi tên này khá nhanh. Còn "mỗi khách chỉ có một số điện thoại" có đúng với shop của bạn không thì phải hỏi người bán hàng.
+
+## Tên của những bước vừa làm
+
+Đi phỏng vấn sẽ bị hỏi 1NF, 2NF, 3NF. Đó là tên của các lỗi vừa sửa, xếp từ dễ thấy tới khó thấy.
+
+1NF đòi mỗi ô chỉ chứa một giá trị. Nhét ba số điện thoại vào một ô, hoặc thêm cột `phone1`, `phone2`, thì nên chuyển sang bảng con. 2NF cấm cột chỉ phụ thuộc vào một phần của khoá ghép, như `product_name` ở trên. 3NF cấm đi vòng: từ đơn ra khách, từ khách ra số điện thoại, vậy số điện thoại phải theo khách. Câu tiếng Anh hay dùng để nhớ là "the key, the whole key, and nothing but the key".
+
+BCNF chặt hơn 3NF một chút, các dạng 4 và 5 thì hiếm khi cần tới. Với hệ thống ghi nhiều như bán hàng, mình dừng ở 3NF hoặc BCNF.
+
+::::deep[BCNF, 4NF và 5NF trong ba ví dụ]
+BCNF đòi vế trái của mọi mũi tên phải là khoá. Trường có quy tắc mỗi sinh viên học một môn với một giáo viên, và mỗi giáo viên chỉ dạy một môn. Bảng `(student, subject, teacher)` đạt 3NF, nhưng `teacher → subject` có vế trái không phải khoá, nên tên môn bị chép lại theo từng sinh viên. Tách ra thì hết lặp, đổi lại database không còn tự giữ được quy tắc "mỗi sinh viên một giáo viên mỗi môn", bạn phải kiểm trong code.
+
+4NF nói về hai danh sách không liên quan nằm chung bảng, như `(student, course, hobby)`. Ba khoá học và bốn sở thích thành 12 dòng. Tách thành hai bảng.
+
+5NF là tách ba cột thành ba bảng hai cột. Chỉ làm khi nghiệp vụ xác nhận có quy tắc ràng buộc vòng giữa ba cột, không thì lúc nối lại sẽ ra những dòng chưa từng có.
 ::::
 
-## 4. Làm việc với AI
+## Giá lúc mua thì phải chép lại
 
-**Giao cho AI:** liệt kê phụ thuộc hàm từ mô tả nghiệp vụ, đề xuất cách tách bảng, viết migration expand–contract và truy vấn đối soát.
+Bảng `product` đã có giá, mà `order_item` lại có thêm `unit_price`. Nhiều người mới học thấy lặp là bỏ. Bỏ đi thì hôm nay tăng giá, doanh thu tháng trước cũng tăng theo.
 
-**Tự kiểm trong code AI viết:**
+Giá đang bán và giá hôm khách mua là hai điều khác nhau, chỉ tình cờ bằng nhau lúc đặt hàng. Khi phân vân, hỏi: bản gốc đổi thì bản này có phải đổi theo không? Số điện thoại thì có. Giá đã mua, địa chỉ đã giao thì không, và những cột như vậy cứ giữ lại.
 
-- [ ] Mỗi bảng có danh sách phụ thuộc hàm, mọi vế trái đều là khoá.
-- [ ] Cột chép từ bảng khác ghi rõ là ảnh chụp hay bản sao cần đồng bộ.
-- [ ] Mỗi cột đếm, cột tổng có một nguồn sự thật và lệnh cập nhật nguyên tử.
-- [ ] Có truy vấn đối soát, trả 0 dòng khi dữ liệu đúng.
+## Lưu lặp để đọc nhanh hơn
 
-## 5. Bài tập
+Tách bảng làm ghi dễ đúng, còn đọc thì phải nối nhiều bảng. Có lúc đọc quá chậm, ví dụ trang chủ phải đếm bình luận của từng bài viết, người ta thêm hẳn cột `post.comment_count`. Cố ý lưu lặp như vậy gọi là denormalize.
 
-### Bài 1: Duyệt schema AI viết
+Hãy đo trước, câu nào chậm và chậm bao nhiêu, rồi thử [thêm index](https://steelreed.com/posts/database-phan-3/) đã. Vẫn chậm thì hẵng thêm cột đếm. Bảng `comment` vẫn là nguồn đúng, cột đếm chỉ là bản chép. Tăng cột đếm bằng `comment_count = comment_count + 1` trong cùng transaction với lệnh thêm bình luận. Viết thêm một câu so cột đếm với số bình luận thật, chạy mỗi đêm, có dòng nào lệch thì báo.
 
-AI ghi "đã normalize tới 3NF". Tìm chỗ sai, chỉ ra chỗ nguy hiểm nhất, sửa.
+Muốn tập tách bảng từ đầu thì làm [bài tập thư viện](https://steelreed.com/posts/database-bai-tap-thu-vien/).
+
+## Bài tập
+
+### Bài 1: Schema "đã đạt 3NF"
+
+AI thiết kế ba bảng sau và ghi "đã normalize tới 3NF". Tìm những chỗ sai, chỗ nào nguy hiểm nhất, và sửa.
 
 ```sql
 CREATE TABLE customer (id BIGINT PRIMARY KEY, name VARCHAR(100),
@@ -169,31 +165,26 @@ CREATE TABLE order_item (order_id BIGINT, product_id BIGINT, qty INT,
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Nguy hiểm nhất: `order_item` thiếu giá lúc mua.** Tổng đơn phải tính lại theo giá hiện tại, nên tăng giá hôm nay làm doanh thu tháng trước đổi theo. Thêm `unit_price NOT NULL`. Test: tạo đơn giá 100, đổi giá sản phẩm thành 120, doanh thu đơn cũ vẫn phải là 100.
-- `orders.customer_email`: `order_id → customer_id → customer_email` là bắc cầu, vi phạm 3NF. Bỏ cột, hoặc đổi tên `invoice_email` nếu đó là thuộc tính riêng của đơn.
-- `customer.zip → city`: bắc cầu; nhiều hệ thống chấp nhận vì mã bưu chính không ánh xạ sạch một-một với thành phố. Ghi rõ quyết định.
-- Thiếu `NOT NULL` và foreign key.
+Nguy hiểm nhất là `order_item` thiếu giá lúc mua. Tổng tiền của đơn cũ sẽ tính theo giá hôm nay. Thêm `unit_price NOT NULL`, và viết một test: tạo đơn lúc giá 100, đổi giá sản phẩm thành 120, doanh thu đơn cũ vẫn phải là 100.
+
+`orders.customer_email` đi vòng qua khách nên vi phạm 3NF. Bỏ cột này. Nếu shop thật sự cần giữ email nhận hoá đơn của riêng đơn đó thì đổi tên thành `invoice_email` cho khỏi nhầm.
+
+`city` cũng đi vòng qua `zip`. Nhiều hệ thống chấp nhận chuyện này, vì một mã bưu chính không phải lúc nào cũng ứng với một thành phố. Giữ được, nhưng ghi lại là mình cố ý.
+
+Cuối cùng, các cột bắt buộc đang thiếu `NOT NULL`, và chưa có khoá ngoại nào.
 ::::
 
-### Bài 2: Đọc sự cố số đếm lệch
+### Bài 2: Số đếm thấp hơn thật
 
-Một tuần sau khi thêm `post.comment_count`, truy vấn đối soát trả 2.314 bài lệch, cột đếm luôn **nhỏ hơn** số thật, chỉ ở bài đông bình luận. Code đọc `comment_count`, cộng 1 trong Java, rồi `UPDATE post SET comment_count = ?`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Một tuần sau khi thêm `post.comment_count`, câu đối chiếu báo 2.314 bài bị lệch. Số đếm luôn thấp hơn số thật, và chỉ lệch ở những bài đông người bình luận. Code đọc `comment_count`, cộng 1 trong Java, rồi chạy `UPDATE post SET comment_count = ?`. Vì sao lệch, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán:** lost update. Hai request cùng đọc 10, cùng ghi 11; chỉ lệch khi ghi đồng thời nên bài đông mới bị. Bảng `comment` vẫn đúng vì là nguồn sự thật.
-- **15 phút:** job tính lại `comment_count` từ `comment` cho 2.314 bài theo lô, xác nhận đối soát về 0.
-- **Sửa gốc:** `SET comment_count = comment_count + 1` trong cùng transaction với insert; đối soát chạy định kỳ có cảnh báo.
+Hai người bình luận cùng lúc, hai request cùng đọc được 10 và cùng ghi 11. Một lần cộng bị mất, tên của lỗi này là lost update. Bài vắng thì hiếm khi có hai người cùng lúc nên không lệch.
+
+Bảng `comment` vẫn đúng, nên việc trước mắt là chạy một job đếm lại từ đó cho 2.314 bài, chia thành từng lô, rồi đối chiếu lại cho tới khi hết lệch.
+
+Sửa gốc là để database tự cộng: `SET comment_count = comment_count + 1`, cùng transaction với lệnh thêm bình luận. Câu đối chiếu thì cho chạy định kỳ và báo khi có lệch.
 ::::
-
-## Tóm tắt
-
-- Mỗi sự thật lưu một chỗ; chép nhiều chỗ là sinh anomaly.
-- Viết phụ thuộc hàm trước, mỗi vế trái thành khoá của một bảng.
-- "The key, the whole key, and nothing but the key."
-- Giá lúc mua là ảnh chụp lịch sử, không phải bản trùng.
-- Denormalize khi có số đo, một nguồn sự thật và truy vấn đối soát.
-
-Đọc thêm: [Bài tập thư viện](/posts/database-bai-tap-thu-vien).
 
 ## Từ vựng tiếng Anh
 

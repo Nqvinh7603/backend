@@ -1,6 +1,6 @@
 ---
 title: "Redis: persistence, replication, Sentinel and Cluster"
-description: "How Redis keeps data across restarts with RDB, AOF or both; what asynchronous replication loses on failover; how Sentinel elects a new master; how Cluster splits data into 16,384 hash slots, redirects with MOVED/ASK and restricts multi-key commands. Plus how to choose a deployment mode, and where Redis 8 and Valkey differ."
+description: "The master loses power, a replica takes over 40 seconds later, and 1,200 carts that had already been answered OK are gone. This post follows the places where Redis can lose data, from disk to replica, then chooses between RDB and AOF, Sentinel and Cluster."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,22 +13,7 @@ tags: [redis-persistence, aof, rdb, redis-replication, redis-sentinel, redis-clu
 > **Redis** series: [1. Redis internals: why it is fast](/en/posts/redis-ben-trong-vi-sao-nhanh) · **2. Persistence, replication, Sentinel and Cluster** · [3. Choosing data structures for real problems](/en/posts/redis-cau-truc-du-lieu-thuc-te)
 
 :::summary
-```mermaid
-flowchart LR
-  W["Write command"] --> P["Disk: RDB, AOF"]
-  W --> R["Replica: asynchronous"]
-  P --> P2["What survives a restart"]
-  R --> R2["What a failover loses"]
-  R2 --> S["Sentinel or Cluster"]
-```
-
-- RDB snapshots the whole dataset via `fork()`: fast to load, but loses every change since the last snapshot.
-- AOF `everysec` (the default) loses at most ~1 second when the whole machine dies; hybrid puts RDB at the head and AOF at the tail.
-- Replication is asynchronous: an "OK" can still vanish on failover; `WAIT` and `min-replicas-to-write` only narrow the risk.
-- Sentinel needs a majority to elect a leader, so at least 3; Cluster splits 16,384 slots, and multi-key commands need one slot.
-- Valkey is a BSD fork of Redis 7.2.4 with the same protocol; differences are only in new features.
-
-**Read on if:** you're about to use Redis for sessions, queues or locks.
+Redis answers OK when the data is only in the master's RAM; writing it to disk and sending it to replicas come later. If the machine dies in that gap, the write is lost. AOF, `WAIT` and Sentinel make the gap smaller but can't close it, so anything you must not lose belongs in a database.
 :::
 
 ::::sheet
@@ -93,7 +78,7 @@ The keyspace is split into **16,384 slots** by `CRC16(key) mod 16384`; each mast
 - No mode makes Redis lossless.
 ### Interview points
 - RDB vs AOF? → Periodic snapshot vs a log of every write.
-- Why 3 sentinels? → Leader election needs a majority of live sentinels.
+- Why 3 sentinels? → Leader election needs a majority of all sentinels, dead ones included.
 - MOVED vs ASK? → Moved for good, update map; ASK just once.
 ### Common mistakes
 - `fork()` on a 50 GB instance: hundreds of ms stall, possible OOM.
@@ -101,35 +86,13 @@ The keyspace is split into **16,384 slots** by `CRC16(key) mod 16384`; each mast
 - `MGET` on keys in different slots without a hash tag.
 ::::
 
-## 1. The problem
+Redis holds sessions and carts, about 3 GB, with one master, two replicas and three sentinels. At 14:02 the master's machine loses power. Forty seconds later a replica takes over, just as designed. But 1,200 carts that customers had just updated are gone, even though the application received all 1,200 OKs and logged no errors.
 
-A 3 GB Redis holds sessions and carts: one master, two replicas, three sentinels. At 14:02 the master's machine loses power; 40 seconds later a replica takes over. 1,200 carts that had just received "OK" are gone, and the application logs show no errors.
+## OK goes out before the replica knows
 
-## 2. Key idea
+The master changes the data in RAM, answers the client, and only then sends the command to its replicas. A replica is usually a few milliseconds behind, and much more when the network is congested. Whenever the master dies, the commands still on their way die with it, and the replica takes over with whatever it had received.
 
-Redis answers from RAM, **then** ships the command to disk and to replicas; anything inside that delay is lost when the machine dies. **RDB** is a photo of the whole room, **AOF** a diary of every action; a **replica** copies the diary but always lags a few lines.
-
-| What can be lost | Lost when | Narrow it with |
-| --- | --- | --- |
-| Everything since the last RDB snapshot (minutes) | the process or machine dies, RDB only | turn on AOF |
-| Whatever wasn't `fsync`ed (~1 second with `everysec`) | the whole machine dies; a process crash loses nothing | `appendfsync always` (slow) |
-| Commands not yet on a replica | the master dies and a replica takes over | `WAIT`, `min-replicas-to-write` |
-
-### 2.1 What to choose?
-
-Ask: can it be rebuilt if lost (persistence), and does it fit on one machine (Sentinel or Cluster)?
-
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| No persistence | pure caches you can reload from the DB | sessions, locks, queues |
-| RDB | losing minutes is fine: leaderboards, statistics | you need under 1 second of loss |
-| AOF `everysec` + hybrid | sessions, queues, locks, quota counters | no write may ever be lost: use a database |
-| **Sentinel** (3 nodes, quorum 2) | fits one machine, needs automatic failover | outgrows one node |
-| **Cluster** | outgrows one node, or needs fast `fork()` on small shards | arbitrary multi-key commands |
-
-**Cluster** splits the keyspace into 16,384 hash slots (`CRC16(key) mod 16384`), each master holding a share and failing over without Sentinel. Multi-key commands must hit one slot: use a **hash tag** `{34}`. Clients like Lettuce handle `MOVED` and `ASK` redirects.
-
-## 3. In Java
+For a write that matters, wait a little longer for a replica to confirm:
 
 ```java
 // application.yml (Spring Boot, Lettuce):
@@ -154,61 +117,59 @@ void markPaid(RedisCommands<String, String> redis, String orderId) {
 String profile = "user_profile:{34}", session = "user_session:{34}";
 ```
 
-Other languages: Go `go-redis` has `NewFailoverClient` and `NewClusterClient`; Node.js `ioredis` takes `sentinels` or `new Redis.Cluster`.
+`WAIT` tells you whether the write arrived; it can't undo the write if it didn't. Add `min-replicas-to-write 1` so the master stops accepting writes when no replica is keeping up. Both make the risky window narrower. For money or orders, write to the database first.
 
-::::deep[fork, AOF blocking the main thread, the backlog and Sentinel]
-- **`fork()`** for `BGSAVE` and AOF rewrites copies the page table on the main thread, about 10–20 ms per GB: a 50 GB instance stalls for hundreds of ms. Copy-on-write can nearly double memory in the worst case; with `maxmemory` close to RAM, the OOM killer may kill Redis. Disable Transparent Huge Pages, leave 30–50% RAM free, watch `latest_fork_usec`.
-- **AOF `everysec` on a slow disk**: if the previous `fsync` hasn't finished after 2 seconds, the main thread waits on the next `write()`; the log says "Asynchronous AOF fsync is taking too long". Put AOF on its own disk, alert on `aof_delayed_fsync`.
-- **Replication**: replicas sync with `PSYNC`; short disconnects resume from the **backlog** (default `repl-backlog-size 1mb`), falling too far behind means a full sync (the master `fork()`s and ships the whole dataset). At 5 MB/s of writes, a 1 MB backlog holds just 0.2 seconds.
-- **Sentinel**: one sentinel seeing the master silent marks SDOWN; `quorum` agreeing marks ODOWN; electing a leader needs a **majority** of live sentinels, so 2 sentinels can't fail over when a machine is lost.
-- **A master without persistence that auto-restarts** (systemd `Restart=always`): it comes back with an empty dataset before the sentinels mark it dead, and the replicas sync to it and **wipe** their own data.
-- **Redis 8** moved full sync to two parallel channels; **Valkey 8+** has dual-channel replication. Redis 8.4 and Valkey 9.0 both migrate slots atomically.
-::::
+The `readFrom` setting above allows reads from replicas. That is fine for catalogues and leaderboards. A page the customer looks at right after editing should read from the master, or they will see the old version.
 
-## 4. Working with AI
+## What is left when the machine comes back
 
-**Delegate to AI:** docker-compose setups for Sentinel or Cluster to rehearse failover, scripts that measure `latest_fork_usec`, Lettuce configuration.
+There are two ways to write to disk. RDB takes a full snapshot on a schedule. It loads fast, but everything between the last snapshot and the crash is gone. AOF appends each command to a file, and with `appendfsync everysec` you lose about one second at most when the whole machine dies. By default the base of the AOF is an RDB copy with newer commands following it, so loading is fast too.
 
-**Check yourself:**
+If an instance is only a cache and can be refilled from the database, I turn both off. Sessions, queues and quota counters get AOF with `everysec`. Some people choose `always` to be safe, and every write becomes much slower while the loss during a failover stays exactly the same.
 
-- [ ] Persistence matches the role: caches, sessions and queues don't share an instance.
-- [ ] At least 3 sentinels on 3 machines; no persistence-less master that auto-restarts.
-- [ ] `repl-backlog-size` ≥ write rate per second × the expected disconnect time.
-- [ ] Replica reads aren't used for read-your-writes.
+The cost of snapshots is in `fork()`. Redis creates a child process to write the file, and creating it blocks the main thread for roughly 10 to 20 ms per GB. A 50 GB instance freezes for hundreds of milliseconds. While the child is writing, every memory page that changes has to be copied, so leave 30 to 50% of RAM free and keep an eye on `latest_fork_usec`.
 
-## 5. Exercises
+## Sentinel needs more than half
 
-### Exercise 1: Review a "fully HA, no lost sessions" setup
+Sentinels are processes that watch the master from outside. When enough of them to meet the configured quorum agree the master is dead, they elect one sentinel to promote a replica. That election needs more than half of all sentinels, including any that died with their machine. With two sentinels, losing one means you never get there, so run three, on three different machines.
 
-Two machines, each with one Redis and one sentinel: `sentinel monitor mymaster 10.0.0.1 6379 1`. The master sets `save ""` and `appendonly no` "since the replica has the data", with systemd `Restart=always`. Find the bugs, how to prove them, and the fix.
+One setup looks harmless and wipes everything: a master with persistence off that systemd restarts automatically. It dies and is back within a second with empty memory, before the sentinels notice. The replicas connect, synchronise, and delete their own good copies.
+
+## When one machine can't hold it
+
+While the data fits on one machine, Sentinel is enough and easier to run. Beyond that, use Cluster. It divides keys into 16,384 hash slots, gives each master a share, and promotes replicas by itself without Sentinel.
+
+In return, a command that uses several keys only works when they are in the same slot. The part in braces decides the slot, so `user_profile:{34}` and `user_session:{34}` always sit together. If a key isn't on the node you asked, Redis answers `MOVED` or `ASK`, and Lettuce handles that for you. Valkey works the same way here, with the same protocol and the same number of slots.
+
+## Exercises
+
+### Exercise 1: "Full HA, sessions never lost"
+
+Two machines, each with one Redis and one sentinel, and `sentinel monitor mymaster 10.0.0.1 6379 1`. The master has `save ""` and `appendonly no` "because the replica already has the data", and systemd uses `Restart=always`. What breaks, how do you prove it, and how do you fix it?
 
 ::::deep[Solution to Exercise 1]
-- **Two sentinels**: quorum 1 can mark ODOWN, but electing a leader needs a majority of live sentinels. Losing the master's machine also loses one sentinel, leaving 1 of 2: no failover. A network split between the machines does the same.
-- **No persistence + auto-restart on the master**: Redis dies, systemd brings it back empty, the replicas sync to it and wipe their data.
-- **Proof**: docker-compose, write 10,000 sessions, `kill -9` the master and let it restart, count `DBSIZE` on the replica after 5 seconds. Power off the master's machine to see that no failover happens.
-- **Fix**: 3 sentinels on 3 machines, quorum 2; AOF `everysec` + hybrid on the master; add `min-replicas-to-write 1`.
+Quorum 1 lets a single sentinel declare the master dead, but electing the one that runs the failover needs more than half of two, which means both. Losing the master's machine also takes a sentinel with it, so no failover happens. A network cut between the two machines has the same effect.
+
+A master that doesn't write to disk comes back empty, and the replica synchronises and loses everything.
+
+To prove it, build this with docker-compose, write 10,000 sessions, `kill -9` the master so it restarts by itself, and count `DBSIZE` on the replica 5 seconds later. Then shut the master's machine down completely and see that nobody takes over.
+
+The fix: three sentinels on three machines with quorum 2, AOF `everysec` on the master, plus `min-replicas-to-write 1`.
 ::::
 
-### Exercise 2: Choose for three Redis instances
+### Exercise 2: Three jobs, three setups
 
-(a) An 8 GB flight-search cache. (b) Sessions for 2 million users, 3 GB, losing them means logging in again. (c) 10-minute seat holds, 200 MB, losing them can double-sell a seat. AI proposes "one 6-node Cluster for all three, `appendfsync always`". What's wrong, and what do you choose?
+(a) A cache of flight search results, 8 GB. (b) Sessions for 2 million users, 3 GB; if lost, they log in again. (c) Seat holds for 10 minutes, 200 MB; if lost, a seat may be sold twice. AI suggests "one 6-node Cluster for all three, `appendfsync always`". What do you choose?
 
 ::::deep[Solution to Exercise 2]
-- It mixes three roles: the cache's eviction pushes sessions out too; `always` slows every command and still loses writes on failover; 11 GB fits one machine, so Cluster isn't needed yet.
-- **(a) Cache**: no persistence or sparse RDB, `allkeys-lru`, master + replica; stampede protection on restart.
-- **(b) Sessions**: AOF `everysec` + hybrid, `noeviction`, a 3-node Sentinel.
-- **(c) Seat holds**: Redis shouldn't be the source of truth. Hold seats in the database with conditional statements; Redis is only a fast front layer.
+Put together, a full memory means the cache pushes sessions out too. `always` slows every write and still loses data on failover. All three add up to 11 GB, which one machine can hold, so there is no need for Cluster yet.
+
+(a) No disk writes, `allkeys-lru`, one master and one replica. Plan ahead for a restart with an empty cache, because every search will then go straight to the database.
+
+(b) AOF `everysec`, `noeviction`, three sentinels.
+
+(c) Hold seats with a conditional statement in the database. Redis only stands in front to turn away people clicking on seats that are already taken.
 ::::
-
-## Summary
-
-- RDB loses minutes, AOF `everysec` ~1 second; hybrid loads fast and loses little.
-- Replication is asynchronous: an "OK" can vanish on failover.
-- Sentinel needs at least 3; Cluster has 16,384 slots and multi-key commands need hash tags.
-- `fork()` on a big instance blocks the main thread; keep instances moderate.
-- Data that mustn't be lost belongs in a database, not Redis.
-
-Next: [Part 3: Choosing data structures for real problems](/en/posts/redis-cau-truc-du-lieu-thuc-te).
 
 ## Useful phrases for interviews
 

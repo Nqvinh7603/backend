@@ -1,6 +1,6 @@
 ---
 title: "Nguyên tắc thiết kế: CAP, PACELC, scalability, performance và availability"
-description: "Các nguyên tắc nền của system design và những trade-off hay gặp, CAP cho đúng (P không phải lựa chọn) và PACELC, bốn đòn bẩy scalability, tối ưu performance theo p99 và loại tải CPU hay I/O, availability bằng MTBF/MTTR, failover, degrade, SLO và error budget, kèm bài tập tính availability của một chuỗi service."
+description: "Năm service nối nhau, cái nào cũng trên 99%, mà cả luồng đặt hàng chết 70 giờ mỗi năm. Từ phép nhân đó đi tới cắt bớt lời gọi, thêm bản dự phòng, hiểu đúng CAP và đo p99 trước khi tối ưu."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,23 +11,7 @@ tags: [system-design, cap-theorem, scalability, availability, performance, slo]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A["Có partition mạng?"] -->|"Có"| B{"Chọn"}
-  B -->|"C"| C["Trả lỗi, chờ"]
-  B -->|"A"| D["Trả lời ngay, dữ liệu có thể cũ"]
-  A -->|"Không (PACELC)"| E{"Chọn"}
-  E -->|"L"| F["Nhanh, sao chép bất đồng bộ"]
-  E -->|"C"| G["Chờ bản sao xác nhận"]
-```
-
-- CAP: khi mạng bị chia cắt (partition) phải chọn **C hoặc A**, P không bỏ được; PACELC: lúc bình thường chọn **latency hay consistency**.
-- Scalability: giữ **stateless**, tách theo dữ liệu, nghiệp vụ, thao tác (đọc/ghi, cache).
-- Performance: mục tiêu bằng **p99** và throughput; tìm bottleneck, tối ưu theo tải CPU hay I/O.
-- Availability = MTBF / (MTBF + MTTR); giảm thời gian khôi phục thường rẻ hơn làm cho ít hỏng.
-- Bẫy số 1: tối ưu sớm khi chưa có số đo.
-
-**Đọc tiếp nếu:** bạn sắp nói "hệ của tôi chọn CA" khi phỏng vấn.
+Các service gọi nối nhau thì phần trăm sống của chúng nhân lại, nên cách rẻ nhất để bớt chết là gọi nối nhau ít đi và khôi phục nhanh hơn. Đã có hai bản sao thì sẽ có lúc chúng mất liên lạc, khi đó phải chọn báo lỗi hay trả dữ liệu có thể cũ, và mỗi loại dữ liệu chọn một kiểu. Hệ thống chậm thì đo p99 và tìm chỗ nghẽn trước khi thêm máy hay thêm thread.
 :::
 
 ::::sheet
@@ -130,42 +114,11 @@ Bỏ retry (`proxy_next_upstream off`, `max_fails=0`), giết instance 2 như b�
 - Retry `POST` ở nginx an toàn nhờ cái gì? Khi nào vẫn chuyển tiền hai lần?
 ::::
 
-## 1. Vấn đề
+Bấm "Đặt hàng" là request đi qua gateway (sống 99,95% thời gian), order (99,9%), inventory (99,9%), payment (99,5%) rồi PostgreSQL (99,95%). Nhìn từng cái thì cái nào cũng ổn. Nhưng chúng gọi nối nhau, một cái chết là cả luồng chết, nên phải nhân lại: còn khoảng 99,2%. Một năm khách không đặt được hàng chừng 70 giờ, dù không đội nào thấy service của mình có vấn đề.
 
-Luồng đặt hàng gọi đồng bộ gateway (99,95%), order (99,9%), inventory (99,9%), payment (99,5%), PostgreSQL (99,95%). Cả luồng chỉ còn ~99,2%: khoảng 70 giờ chết mỗi năm.
+## Bớt một mắt xích trước đã
 
-## 2. Ý chính
-
-Như quán ăn: **scalability** là thêm được bếp khi khách đông, **performance** là món ra nhanh, **availability** là quán vẫn mở khi một đầu bếp nghỉ ốm. Đặt mục tiêu bằng **con số** trước.
-
-### 2.1 CAP và PACELC nói cho đúng
-
-Từ hai node trở lên, mạng **sẽ** có lúc bị cắt. CAP hỏi: lúc đó **trả lỗi** (giữ C: đọc luôn thấy lần ghi mới nhất) hay **trả dữ liệu có thể cũ** (giữ A)? Không có hệ phân tán "chọn CA". **PACELC** thêm: lúc bình thường, chọn latency hay consistency.
-
-| Hệ thống | Khi partition | Lúc bình thường |
-| --- | --- | --- |
-| PostgreSQL + standby đồng bộ | C: mất standby thì ghi treo | C: mỗi commit chờ standby |
-| PostgreSQL/MySQL replica bất đồng bộ | failover có thể mất vài giao dịch cuối | L: đọc replica có thể cũ |
-| Cassandra, DynamoDB | A: vẫn nhận ghi, hoà giải sau | L, chỉnh bằng quorum |
-
-C của CAP khác C của ACID (không phá constraint trong một database). CAP chọn **theo từng loại dữ liệu**.
-
-### 2.2 Ba mục tiêu, đòn bẩy nào?
-
-| Mục tiêu | Đo bằng | Đòn bẩy |
-| --- | --- | --- |
-| **Scalability** | tải tăng theo tài nguyên thêm vào | stateless; tách đọc/ghi, cache; tách DB theo service; sharding cuối cùng |
-| **Performance** | **p99** (trung bình che nhóm chậm), RPS | tìm bottleneck trước; CPU: thuật toán; I/O: batch, index, tránh N+1 |
-| **Availability** | MTBF / (MTBF + MTTR) | dự phòng, health check, failover tự động, degrade phần phụ |
-
-| Cách scale | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Scale up (máy to hơn) | database, trước khi phải shard | đã chạm giới hạn máy, cần chịu lỗi |
-| Scale out (thêm máy) | tầng ứng dụng stateless | còn giữ session trong RAM |
-
-Hỏng 30 ngày một lần, khôi phục 1 giờ: ≈ 99,86%; failover 5 phút: ≈ 99,99%. Chuỗi nối tiếp **nhân** availability; hai bản 99,9% song song: 99,9999%.
-
-## 3. Áp dụng
+Nhìn vào phép nhân thì payment kéo xuống nhiều nhất. Mà khách đâu cần chờ trừ tiền xong mới có đơn. Tạo đơn ở trạng thái "chờ thanh toán", đưa phần trừ tiền vào hàng đợi, vậy là payment chết thì vẫn nhận đơn được.
 
 ```text
 Luồng đặt hàng, nối tiếp:  0,9995 × 0,999 × 0,999 × 0,995 × 0,9995 ≈ 99,2%
@@ -173,64 +126,74 @@ Bỏ payment khỏi đường đồng bộ (đơn "chờ thanh toán", xử lý 
                            0,9995 × 0,999 × 0,999 × 0,9995        ≈ 99,7%
 Inventory 2 bản ở 2 AZ:    0,9995 × 0,999 × 0,999999 × 0,9995     ≈ 99,8%
 Order 99,95%, DB 99,99% (failover tự động):                        ≈ 99,9%
+```
 
-Thread pool cho việc nặng I/O ≈ số core × (1 + thời gian chờ ÷ thời gian chạy)
+Sau bước đó mới tới thêm máy. Hai bản inventory ở hai nơi khác nhau, mỗi bản 99,9%, thì chỉ chết khi cả hai cùng chết, tính ra 99,9999%. Phép tính này đúng khi hai bản hỏng độc lập. Cùng một lỗi trong bản deploy mới thì cả hai chết một lượt.
+
+Còn một hướng nữa hay bị quên là khôi phục nhanh hơn. Một database hỏng 30 ngày một lần và mất 1 giờ để dựng lại thì sống 99,86%. Vẫn hỏng ngần ấy lần nhưng tự chuyển sang máy dự phòng trong 5 phút thì được 99,99%. Làm cho nó bớt hỏng thường đắt hơn nhiều.
+
+## Hai bản sao thì có lúc mất liên lạc
+
+Có bản dự phòng nghĩa là dữ liệu nằm ở hai nơi, và sớm muộn mạng giữa hai nơi đó sẽ đứt một lúc. CAP nói về đúng khoảnh khắc này. Một máy nhận được yêu cầu đọc mà không hỏi được máy kia, nó chỉ có hai đường: báo lỗi để chắc chắn không trả dữ liệu cũ (chọn C), hoặc trả cái đang có dù có thể đã cũ (chọn A).
+
+```mermaid
+flowchart TD
+  A["Có partition mạng?"] -->|"Có"| B{"Chọn"}
+  B -->|"C"| C["Trả lỗi, chờ"]
+  B -->|"A"| D["Trả lời ngay, dữ liệu có thể cũ"]
+  A -->|"Không (PACELC)"| E{"Chọn"}
+  E -->|"L"| F["Nhanh, sao chép bất đồng bộ"]
+  E -->|"C"| G["Chờ bản sao xác nhận"]
+```
+
+Vì mạng đứt không phải thứ bạn được chọn, nên câu "hệ của em chọn CA" nói ra là bị hỏi vặn ngay. PACELC bổ sung nửa còn lại: lúc mạng bình thường vẫn phải chọn giữa trả lời nhanh và chờ các bản sao khớp nhau. PostgreSQL có standby đồng bộ thì chờ, standby chết là lệnh ghi treo. Dùng replica bất đồng bộ thì nhanh, bù lại đọc replica có thể thấy dữ liệu cũ. Cassandra để bạn chỉnh theo từng truy vấn.
+
+Hãy chọn riêng cho từng loại dữ liệu. Số dư ví thà báo lỗi còn hơn sai, còn số lượt thích lệch vài đơn vị thì chẳng ai để ý. Và chữ C ở đây khác chữ C trong ACID, chữ kia nói về việc không phá các ràng buộc trong một database.
+
+## Thêm máy ở tầng ứng dụng trước
+
+Khách đông lên thì tầng ứng dụng là chỗ dễ thêm nhất, miễn là nó không giữ gì riêng trong RAM. Session để trong Redis thì máy nào phục vụ cũng được. Database để sau cùng: mua máy to hơn, thêm cache, thêm replica để đọc, hết cách mới [chia shard](https://steelreed.com/posts/sharding-chon-shard-key-va-resharding/).
+
+Có những tối đông tới mức thêm máy không kịp. Chuẩn bị sẵn vài công tắc để tắt phần gợi ý sản phẩm và đánh giá, nhường sức cho luồng đặt hàng.
+
+## Chậm thì đo đã
+
+Trung bình 80 ms nghe rất đẹp mà vẫn có thể có một phần trăm khách chờ 3 giây. Vì vậy người ta nhìn p99, mức mà 99% request nhanh hơn nó. Một trang gọi 100 service song song, mỗi service chậm 1% số lần, thì 63% lượt mở trang sẽ dính ít nhất một lần chậm.
+
+Tìm được chỗ chậm rồi thì xem nó đang tính hay đang chờ. CPU gần 100% là đang tính, thêm thread chỉ làm chúng tranh nhau, phải sửa thuật toán hoặc thêm core. CPU thấp mà request vẫn lâu là đang chờ database hay mạng, lúc này gộp truy vấn, thêm index, và nhiều thread hơn mới có ích. Số thread nhẩm như sau:
+
+```text
+thread ≈ số core × (1 + thời gian chờ ÷ thời gian chạy)
 8 core, chờ DB 45 ms, chạy 5 ms:  8 × (1 + 9) = 80 thread
 ```
 
-Lời gọi đồng bộ là thứ đầu tiên phải cắt khi cần availability cao. Khi quá tải, **thí tốt giữ xe**: dùng feature flag tắt phần gợi ý sản phẩm và review để giữ luồng đặt hàng.
+Nhớ xem database có chịu nổi 80 truy vấn cùng lúc không.
 
-::::deep[Consistency, tail latency và error budget]
-- **Các mức consistency** từ mạnh tới yếu: linearizable, sequential, causal, read-your-writes (đọc từ primary vài giây sau khi ghi), monotonic reads, eventual.
-- **Quorum**: N bản sao, ghi chờ W, đọc hỏi R; **R + W > N** thì tập đọc và tập ghi giao nhau. N = 3, W = 2, R = 2 là cấu hình hay gặp.
-- **Tail latency nhân lên khi fan-out**: mỗi lần gọi 1% chậm, một request gọi 100 lần song song thì ~63% request gặp ít nhất một lần chậm. Giảm bằng hedged request, timeout theo ngân sách, giảm fan-out.
-- **SLI / SLO / SLA**: con số đo được / mục tiêu nội bộ / cam kết có phạt, lỏng hơn SLO. **Error budget** = 100% − SLO: 99,9% trong 30 ngày là ~43 phút. Hết ngân sách thì dừng tính năng mới. Cảnh báo theo **burn rate**: tiêu 2% ngân sách tháng trong 1 giờ là đáng gọi người dậy.
-- **Chọn công nghệ "nhàm chán"** đội đã quen: ít "không biết là chưa biết".
-::::
+## Bài tập
 
-## 4. Làm việc với AI
+### Bài 1: Ba tính năng lúc mạng đứt
 
-**Giao cho AI:** tính availability chuỗi, ước lượng thread pool và dung lượng, viết load test có ngưỡng p99.
-
-**Tự kiểm:**
-
-- [ ] Mục tiêu có con số: p99, RPS, availability.
-- [ ] Không có "hệ CA"; mỗi loại dữ liệu nói rõ chọn C hay A khi partition.
-- [ ] Đã đo bottleneck trước khi thêm cache, broker hay shard.
-- [ ] Đếm số lời gọi đồng bộ trên đường chính; có danh sách tính năng tắt được.
-
-## 5. Bài tập
-
-### Bài 1: Chọn C hay A cho ba tính năng
-
-Khi partition, nên ưu tiên consistency hay availability cho: (a) giỏ hàng, (b) số dư ví, (c) bộ đếm lượt thích? AI đề xuất "dùng Cassandra cho tất cả vì AP chịu lỗi tốt". Bạn trả lời thế nào?
+Lúc mất liên lạc giữa các bản sao, chọn đúng hay chọn luôn trả lời cho (a) giỏ hàng, (b) số dư ví, (c) số lượt thích? AI đề xuất dùng Cassandra cho cả ba "vì chịu lỗi tốt". Bạn thấy sao?
 
 ::::deep[Lời giải Bài 1]
-- **(a) Giỏ hàng: A.** Cho thêm hàng ngay cả khi bản sao chưa đồng bộ, hợp nhất sau. Mất một lượt thêm vào giỏ tệ hơn một món bị trùng (ví dụ kinh điển của Amazon Dynamo).
-- **(b) Số dư ví: C.** Từ chối giao dịch còn hơn tiêu tiền hai lần. Ghi qua một primary với constraint số dư không âm, đọc để quyết định thì đọc primary.
-- **(c) Lượt thích: A.** Lệch vài đơn vị trong vài giây không ai để ý; counter phân tán rồi gộp.
-- Một store AP cho cả ba là sai với (b).
+(a) Luôn trả lời. Cứ cho khách thêm hàng, lúc mạng nối lại thì gộp hai giỏ. Thừa một món thì khách tự xoá, còn mất món vừa thêm thì khách bực. Đây là ví dụ nổi tiếng của Amazon Dynamo.
+
+(b) Chọn đúng. Từ chối giao dịch còn hơn để tiêu một khoản tiền hai lần. Ghi qua một primary, có ràng buộc số dư không âm, đọc để quyết định cũng ở primary.
+
+(c) Luôn trả lời, đếm riêng rồi gộp lại sau.
+
+Dùng một kiểu cho cả ba thì sai ở (b). Cassandra chỉnh được mức nhất quán cao hơn, nhưng với số dư thì một database có transaction đơn giản và chắc hơn.
 ::::
 
-### Bài 2: Đọc sự cố "thêm thread cho nhanh"
+### Bài 2: Tăng thread mà chậm hơn
 
-Service tính toán ảnh (nặng CPU) chạy trên 4 core. p99 300 ms. AI tăng pool từ 4 lên 64 thread "để xử lý song song nhiều hơn"; p99 lên 900 ms, throughput không đổi. Vì sao?
+Service xử lý ảnh chạy trên 4 core, p99 là 300 ms. AI tăng pool từ 4 lên 64 thread "để làm song song nhiều hơn". p99 thành 900 ms, số ảnh mỗi giây không đổi. Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- Việc thuần CPU: chỉ có 4 core chạy thật, 60 thread còn lại xếp hàng và tranh nhau, thêm context switch và cache miss. Throughput giới hạn bởi core, latency mỗi việc tăng vì bị chia thời gian.
-- Sửa: pool ≈ số core (4–5), hàng đợi có giới hạn, từ chối sớm (429) khi đầy. Muốn nhanh hơn thì tối ưu thuật toán hoặc scale out.
-- Ngược lại, việc chờ I/O (gọi DB 45 ms) mới cần nhiều thread hoặc virtual thread.
+Xử lý ảnh là việc tính toán. 4 core chỉ chạy được 4 việc một lúc, 64 thread phải chia nhau, việc nào cũng bị ngắt giữa chừng nên cái nào cũng lâu hơn. Tổng số ảnh mỗi giây vẫn do 4 core quyết định.
+
+Đưa pool về 4 hoặc 5, hàng đợi có giới hạn, đầy thì trả 429 sớm. Muốn nhanh hơn thật thì tối ưu thuật toán hoặc thêm máy. Nhiều thread, hay virtual thread, chỉ hợp khi phần lớn thời gian là ngồi chờ.
 ::::
-
-## Tóm tắt
-
-- CAP: khi partition chọn C hoặc A; PACELC: lúc bình thường chọn latency hay consistency.
-- C của CAP khác C của ACID; chọn theo từng loại dữ liệu.
-- Scale out tầng stateless trước, shard database sau cùng.
-- Đo p99, tìm bottleneck, rồi mới tối ưu.
-- Availability nhân theo chuỗi; giảm MTTR và cắt lời gọi đồng bộ.
-
-Đọc thêm: [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 
 ## Từ vựng tiếng Anh
 

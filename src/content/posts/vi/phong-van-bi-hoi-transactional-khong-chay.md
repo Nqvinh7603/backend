@@ -1,6 +1,6 @@
 ---
 title: "Bị hỏi \"@Transactional không chạy\" khi phỏng vấn thì trả lời thế nào: 5 nguyên nhân và câu trả lời mẫu"
-description: "Câu \"vì sao @Transactional không rollback\" gần như vòng phỏng vấn Spring nào cũng có. Người hỏi muốn nghe bạn hiểu proxy. Câu trả lời mẫu 30 giây, 5 nguyên nhân hay gặp kèm cách sửa, và các câu hỏi nối tiếp thường đi kèm."
+description: "Đoạn code có @Transactional mà lỗi xong dữ liệu vẫn nằm trong bảng. Cách lần ra nguyên nhân từ cái proxy của Spring, câu trả lời gọn trong nửa phút, và ba câu người phỏng vấn hay hỏi tiếp."
 date: 2026-12-21
 area: spring
 level: mid
@@ -12,58 +12,66 @@ tags: [interview, spring, transactional, proxy, transactions]
 ---
 
 :::summary
-- Người hỏi không cần bạn đọc thuộc tài liệu. Họ muốn nghe: **`@Transactional` chạy nhờ proxy**, cái gì không đi qua proxy thì không có transaction.
-- **Nguyên nhân 1:** method gọi method trong cùng class (`this.save()`), không qua proxy.
-- **Nguyên nhân 2 và 3:** method `private` hoặc `final`; checked exception mặc định **không rollback**.
-- **Nguyên nhân 4 và 5:** tự `try/catch` nuốt exception; việc chạy trên **thread khác** (`@Async`, parallel stream).
-- Nói được nguyên nhân **và cách sửa** cho từng cái là qua câu này ở mức mid.
-
-**Đọc tiếp nếu:** bạn sắp phỏng vấn Spring Boot và mới chỉ biết "thêm `@Transactional` là có transaction".
+`@Transactional` chạy nhờ một lớp bọc quanh bean, gọi là proxy. Gặp ca không rollback thì xem hai thứ theo thứ tự: lời gọi có đi qua proxy không, rồi exception nào đã ra khỏi method. Nói được như vậy kèm cách sửa là đủ cho câu này ở mức mid.
 :::
 
-## 1. Người hỏi muốn nghe gì
+Người phỏng vấn đưa bạn đoạn code dưới đây và kể: tối qua nhập 500 đơn, tới đơn thứ 213 thì ổ đĩa đầy, hàm báo lỗi rồi dừng. Đơn 213 đáng lẽ phải biến mất. Sáng ra nó vẫn nằm trong bảng, chỉ thiếu hoá đơn.
 
-Câu hỏi thường có dạng: "Em thêm `@Transactional` rồi mà lỗi giữa chừng dữ liệu vẫn lưu, vì sao?". Đây là câu lọc người dùng framework theo thói quen với người hiểu nó chạy thế nào.
+```java
+@Service
+class OrderService {
+    public void importAll(List<Order> orders) throws IOException {
+        for (Order o : orders) place(o);
+    }
 
-Ý chốt chỉ có một: Spring bọc bean bằng một **proxy**. Proxy mở transaction trước khi gọi method thật và commit hoặc rollback sau đó. Lời gọi nào **không đi qua proxy** thì không có transaction.
+    @Transactional
+    public void place(Order o) throws IOException {
+        orderRepo.save(o);
+        invoiceFile.write(o);   // ổ đĩa đầy: IOException
+    }
+}
+```
 
-## 2. Câu trả lời mẫu 30 giây
+"Method `place` có `@Transactional` đàng hoàng, vì sao không rollback?" Nhiều người tìm ra một lỗi rồi dừng. Đoạn này có hai.
 
-> "`@Transactional` chạy nhờ proxy của Spring AOP. Nên nó không có tác dụng khi gọi method trong cùng class, khi method là private hoặc final, hay khi object không phải Spring bean. Thêm nữa, mặc định Spring chỉ rollback với RuntimeException và Error; checked exception thì vẫn commit, trừ khi khai `rollbackFor`. Và nếu em tự catch exception mà không ném lại thì Spring không biết có lỗi, nên vẫn commit."
+## Lỗi đầu tiên nằm ở dòng gọi place(o)
 
-## 3. Năm nguyên nhân hay gặp
+Spring không sửa code của `OrderService`. Lúc khởi động, nó tạo thêm một object bọc bên ngoài, gọi là proxy, và đưa object đó cho bất cứ ai inject `OrderService`. Controller gọi `place` thì gặp proxy trước. Proxy mở transaction, gọi method thật, xong thì commit hoặc rollback.
 
-| # | Nguyên nhân | Cách sửa |
-|---|---|---|
-| 1 | Gọi `this.method()` trong cùng class | tách sang bean khác, hoặc `TransactionTemplate` |
-| 2 | Method `private` hoặc `final` | để method `public`, không `final` |
-| 3 | Ném checked exception | `rollbackFor = Exception.class` |
-| 4 | `try/catch` nuốt exception | ném lại, hoặc `setRollbackOnly()` |
-| 5 | Chạy trên thread khác | mỗi thread tự mở transaction của mình |
+`importAll` thì đang đứng sẵn bên trong object thật. Dòng `place(o)` nghĩa là `this.place(o)`, đi thẳng tới method, proxy không biết có lời gọi này. Không có transaction nào được mở, nên `save` tự lưu xong phần của nó trước khi tới lượt ghi hoá đơn.
 
-Ôn kỹ từng cái:
+Cách sửa mình chọn trước là chuyển `place` sang bean khác, ví dụ `OrderWriter`, rồi inject vào. Khi chỉ vài dòng cần transaction thì bọc đúng mấy dòng đó bằng `TransactionTemplate`, khỏi thêm class. Mấy cách còn lại có ở [bài so sánh](https://steelreed.com/interview/transactions/transactional-self-invocation-fixes-compared/).
 
-- [Cạm bẫy của @Transactional: self-invocation, checked exception, readOnly](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/)
-- [So sánh các cách sửa self-invocation](https://steelreed.com/interview/transactions/transactional-self-invocation-fixes-compared/)
-- [JDK dynamic proxy và CGLIB](https://steelreed.com/interview/spring-boot/spring-jdk-dynamic-proxy-vs-cglib/)
-- [Parallel stream bên trong @Transactional](https://steelreed.com/interview/concurrency/parallel-stream-inside-transactional/)
+## Sửa rồi mà đơn 213 vẫn còn
 
-## 4. Câu hỏi nối tiếp thường gặp
+Tách bean xong, chạy lại, đơn vẫn nằm đó. Lần này transaction có mở thật. Chỗ hỏng là loại exception: `invoiceFile.write` ném `IOException`, một checked exception, mà mặc định Spring chỉ rollback với `RuntimeException` và `Error`. Gặp `IOException` thì nó commit, rồi mới để exception đi ra ngoài.
 
-**"Method bên trong lỗi, method ngoài catch rồi chạy tiếp, lúc commit lại nổ `UnexpectedRollbackException`. Vì sao?"**
-Method trong dùng chung transaction (`REQUIRED`) nên lỗi của nó đánh dấu cả transaction chỉ được rollback. Phần được phép lỗi riêng thì dùng `REQUIRES_NEW`. Ôn: [REQUIRES_NEW và NESTED](https://steelreed.com/interview/transactions/transactional-propagation-requires-new-nested/).
+Thêm `rollbackFor = Exception.class` vào annotation là hết. Từ Spring 6.2 có thể đổi cho cả app bằng `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`, đỡ phải nhớ ở từng method. Quy tắc đầy đủ nằm ở [cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
 
-**"`readOnly = true` có chặn được lệnh ghi không?"**
-Không hẳn. Sửa entity trong đó thì mất lặng lẽ, không báo lỗi. Ôn: [readOnly thật ra làm gì](https://steelreed.com/interview/transactions/transactional-readonly-what-it-does/).
+## Khi họ chỉ hỏi miệng
 
-**"Đặt `synchronized` lên method `@Transactional` có chống trùng được không?"**
-Không, khoá nhả ra trước khi proxy commit. Ôn: [synchronized và @Transactional](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/).
+Câu hay gặp là "em kể vài trường hợp `@Transactional` không có tác dụng". Bạn có khoảng nửa phút:
 
-## 5. Ôn theo thứ tự nào
+> "`@Transactional` chạy nhờ proxy của Spring, nên trước hết em xem lời gọi có đi qua proxy không. Gọi method trong cùng class, hay method là private, final thì không có transaction. Nếu đã đi qua rồi thì em xem exception: mặc định chỉ RuntimeException và Error làm rollback, checked exception vẫn commit nếu chưa khai rollbackFor. Sau đó em xem có chỗ nào catch mất exception, hoặc phần ghi đang chạy ở thread khác."
 
-1. Proxy là gì, vì sao gọi trong cùng class thì mất transaction.
-2. Quy tắc rollback: unchecked rollback, checked thì commit.
-3. Propagation `REQUIRED` và `REQUIRES_NEW`.
-4. `readOnly`, timeout và transaction dài.
+Kể theo thứ tự đi tìm lỗi như vậy dễ nhớ hơn học thuộc năm nguyên nhân. Vế nào cũng có thể bị hỏi sâu thêm một bước.
 
-Toàn bộ câu hỏi về transaction, sắp từ dễ tới khó: [Ôn phỏng vấn transaction](https://steelreed.com/interview/transactions/).
+Method `private` bị bỏ qua mà không có lỗi nào hiện ra. Đừng nói "bắt buộc phải public", vì từ Spring 6, method `protected` và package-private cũng có transaction khi proxy được tạo bằng CGLIB. Với `final` thì chuyện còn lạ hơn: proxy không ghi đè được method đó, nên code chạy ngay trên object proxy, nơi `orderRepo` đang là `null`. Thường bạn thấy `NullPointerException` trước khi kịp nghĩ tới transaction. Lý do nằm ở [JDK dynamic proxy và CGLIB](https://steelreed.com/interview/spring-boot/spring-jdk-dynamic-proxy-vs-cglib/).
+
+`catch` rồi chỉ ghi log thì proxy thấy method kết thúc êm đẹp và commit. Hãy ném lại. Buộc phải giữ exception ở trong thì gọi `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
+
+Transaction gắn với thread đã mở nó. Phần ghi nằm trong `@Async` hay [parallel stream](https://steelreed.com/interview/concurrency/parallel-stream-inside-transactional/) chạy ở thread khác, trên connection khác, nên method ngoài rollback thì phần đó vẫn còn. Mỗi thread phải tự mở transaction của mình.
+
+## Ba câu hay tới tiếp theo
+
+"Method trong lỗi, method ngoài catch rồi chạy tiếp, tới lúc commit lại nổ `UnexpectedRollbackException`." Hai method dùng chung một transaction (`REQUIRED` là mặc định), method trong ném lỗi là cả transaction bị đánh dấu chỉ được rollback. Phần nào được phép lỗi riêng, như ghi nhật ký, thì cho chạy với `REQUIRES_NEW`. Nhớ nói thêm cái giá: mỗi request giữ hai connection cùng lúc. Xem [REQUIRES_NEW và NESTED](https://steelreed.com/interview/transactions/transactional-propagation-requires-new-nested/).
+
+"`readOnly = true` có chặn được lệnh ghi không?" Với entity của Hibernate thì bạn gọi setter thoải mái, không có lỗi, và cũng không có câu UPDATE nào. Thay đổi mất lặng lẽ, khó chịu hơn bị chặn. Xem [readOnly thật ra làm gì](https://steelreed.com/interview/transactions/transactional-readonly-what-it-does/).
+
+"Thêm `synchronized` vào method `@Transactional` để khỏi bán trùng được không?" Không được, vì khoá nhả ra khi method kết thúc, còn proxy commit sau đó. Request kế tiếp chen vào đúng khe ấy và đọc số cũ. Xem [synchronized và @Transactional](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/).
+
+## Tối trước buổi phỏng vấn
+
+Dựng lại đoạn code đầu bài trên máy mình, in `TransactionSynchronizationManager.isActualTransactionActive()` trong `place`, rồi đếm số dòng trong bảng sau mỗi lần sửa. Bạn sẽ thấy `false` và một dòng, rồi `true` mà vẫn một dòng, cuối cùng mới về không.
+
+Còn thời gian thì đọc tiếp propagation, `readOnly` và timeout ở [phần phỏng vấn transaction](https://steelreed.com/interview/transactions/).

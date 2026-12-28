@@ -1,6 +1,6 @@
 ---
 title: "Inside Java Collections: ArrayList, LinkedList, ArrayDeque and HashMap"
-description: "How ArrayList grows, why LinkedList and Stack are rarely the right choice, how HashMap hashes, treeifies and resizes, Java 21 Sequenced Collections, a Big-O cheat sheet, and building ArrayList and LinkedList yourself."
+description: "Putting 100,000 accounts into a HashMap takes 38 ms; change one line in hashCode and it takes almost 5 minutes. We open up HashMap, ArrayList, LinkedList and ArrayDeque so you can predict when they get slow and when they hold on to garbage."
 date: 2026-11-17
 area: dsa
 level: senior
@@ -13,22 +13,7 @@ tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequence
 > **Data structures** series: [1. Arrays, linked lists, stacks, queues](/en/posts/cau-truc-du-lieu) · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · **4. Inside ArrayList and HashMap**
 
 :::summary
-```mermaid
-flowchart LR
-  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
-  M --> I["index = hash & (n - 1)"]
-  I --> T["table[index]"]
-  T --> B1["Node"] --> B2["Node"]
-  T -. "bucket >= 8 and table >= 64" .-> RB["Red-black tree"]
-```
-
-- `ArrayList`: a lazily allocated array, 10 slots on the first `add`, ~1.5× growth when full; appending is O(1) **amortized**.
-- `LinkedList` usually loses even for middle inserts: finding the position is still O(n), each node is ~24 bytes, scattered on the heap.
-- Use `ArrayDeque` (a circular array) for stacks and queues, not `Stack` (extends `Vector`, every method `synchronized`).
-- `HashMap`: index = `hash & (n - 1)`; a bucket with ≥ 8 nodes in a table ≥ 64 becomes a tree; above 0.75 the table doubles.
-- Mutable keys: change a field used in `hashCode` after `put` and you can't `get` it back.
-
-**Read on if:** you have a senior Java interview coming, or have seen `HashMap.get` return `null` for a key you just put.
+Once you know whether a collection is an array or a chain of small pieces, you can predict where it is fast and where it is slow. `HashMap` lives on a good `hashCode` and keys that don't change. Use `ArrayList` for lists, `ArrayDeque` for stacks and queues, and give any queue between threads a limit.
 :::
 
 ::::sheet
@@ -127,86 +112,61 @@ Run mode `bad`: the key is not `Comparable`, so the bucket's tree cannot tell le
 - A key wrong in both `hashCode` and `equals`: how does the index fail differently from today?
 ::::
 
-## 1. The problem
+Put 100,000 accounts into a `HashMap` with a normal key and it takes 38 milliseconds. Keep everything the same, change only the key's `hashCode()` to `return 42`, and it takes 282 seconds, almost 5 minutes. The program is still correct, `equals` is still correct, and nothing warns you.
 
-A login-session cache uses `HashMap<Session, User>` where `Session` has a `lastSeen` field used in `hashCode`. Every update to `lastSeen` makes the entry "vanish": `get` returns `null`, the map grows to **2 million entries** nobody can retrieve, then `OutOfMemoryError`.
+To see why, you have to look at the array inside.
 
-## 2. Key idea
+## HashMap goes straight to one bucket
 
-Each collection is a concrete structure: an array, a circular array, a linked list, a hash table. Know the structure and you can derive its costs and traps.
+A `HashMap` holds an array of buckets, and the number of buckets is always a power of 2. On `put` or `get` it calls the key's `hashCode()`, mixes the high bits into the low ones, and uses the last few bits as the bucket number. There is no searching; it knows at once which bucket to open. A bucket may hold a few different keys, and only then does it use `equals` to recognise the right one.
 
-| Structure | Inside | Trap |
-| --- | --- | --- |
-| `ArrayList` | an array; when full, a new `old + (old >> 1)` array and a copy | each resize is O(n): latency spikes |
-| `LinkedList` | doubly linked nodes (item, next, prev) | `get(i)` is O(n); poor cache use; harder on GC |
-| `ArrayDeque` | a circular array, `head`/`tail` wrap around | no `null` allowed |
-| `HashMap` | a power-of-two bucket array, lists or trees per bucket | mutable keys; a constant `hashCode()` piles every key into one bucket |
+```mermaid
+flowchart LR
+  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> T["table[index]"]
+  T --> B1["Node"] --> B2["Node"]
+  T -. "bucket >= 8 and table >= 64" .-> RB["Red-black tree"]
+```
 
-Geometric growth makes the total copying for n `add`s O(n). Constant growth (`+10` each time) is the real mistake: O(n²).
+Whenever the map is more than 75% full it doubles the array, so normally a bucket holds one or two entries and a lookup costs next to nothing. `return 42` breaks exactly this: all 100,000 keys crawl into one bucket.
 
-### 2.1 What to use when?
+Java has a safety net. When a bucket already has 8 entries, another one arrives, and the array has at least 64 buckets, that bucket turns from a list into a red-black tree. But a tree has to know whether to go left or right, and when every hash is equal it depends on `compareTo`. With the same 100,000 accounts, a bad key that is `Comparable` takes only 173 milliseconds. For the bad key without `Comparable` the tree can't help, and that is where the 5 minutes come from.
 
-| Need | Use when | Don't use when |
-| --- | --- | --- |
-| `ArrayList` | index access, appending; if the size is known, `new ArrayList<>(n)` | constant inserts and removals at the front |
-| `ArrayDeque` | single-threaded stacks and queues | you need `null` or multiple threads |
-| `HashMap` | lookup by key, O(1) on average | multiple threads: `ConcurrentHashMap` |
-| `TreeMap` | ordered keys, ranges | exact lookup only |
-| `ArrayBlockingQueue` | producer/consumer with **backpressure** | unbounded queues: work piles up until OOM |
+Few people write `return 42`. What you meet in real life is a key that can change: `hashCode` is computed from a field, the field changes after `put`, and `get` walks to a different bucket. Exercise 2 shows what that leads to.
 
-`List.of(...)` is immutable; `Arrays.asList(...)` is fixed-size and wraps the original array.
+## A full ArrayList moves to a bigger array
 
-## 3. In Java
+An `ArrayList` is an array plus a counter. The first `add` asks for 10 slots, and when they are full it asks for a new array about 1.5 times bigger and copies everything over. That copy is O(n), but the bigger the array, the longer until the next copy, so spread out over all the calls each `add` is still O(1). This is what amortized means.
 
-Immutable keys, a bounded queue, a stack on `ArrayDeque`.
+Growing in proportion is what makes it work. If it only added 10 slots each time, the total copying would be O(n²). When you know the number of elements in advance, `new ArrayList<>(10_000)` avoids copying altogether.
+
+## LinkedList loses at the very thing it is praised for
+
+Books like to say that inserting in the middle of a `LinkedList` is O(1). True, if you are already standing there. Usually you have to walk from the start to the right position, each step jumping to a node somewhere else in memory while the CPU waits. An `ArrayList` has to shift the elements behind it, but that is one copy of a contiguous block, which CPUs do very quickly. Each `LinkedList` node also takes about 24 bytes, against 4 bytes for a slot in an `ArrayList`.
+
+I have rarely seen a place where `LinkedList` was the right choice. Even for adding and removing at both ends, `ArrayDeque` is better: it is an array that wraps around and creates no nodes. Use it for both stacks and queues, in place of the old `Stack` class where every method is `synchronized`.
+
+## A queue between two threads has to be able to refuse
+
+When one thread puts work in and another takes it out, think about what happens if the taker is slower. An unbounded queue keeps growing until `OutOfMemoryError`, usually right at peak time. Give it a number:
 
 ```java
-record SessionKey(String id) {}                       // record: equals and hashCode on id, immutable
-Map<SessionKey, User> sessions = new HashMap<>();
-sessions.put(new SessionKey("s1"), user);
-sessions.get(new SessionKey("s1"));                   // user
-
 Deque<Integer> stack = new ArrayDeque<>();
 stack.push(1); stack.push(2);
 stack.pop();                                          // 2
 
 BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false when full: report overload instead of OOM
-
-List<Integer> ids = new ArrayList<>(10_000);          // known size: no resizing
-ids.add(42);
-ids.getLast();                                        // Java 21, instead of ids.get(ids.size() - 1)
 ```
 
-Other languages: Go `map` and slices (`append` also grows geometrically); Python `dict` and `list` follow the same ideas.
+When `offer` returns `false` you still have a choice: return 503, drop something, or wait. Letting the slow side hold back the fast side like this is called backpressure. Keep in mind that `Executors.newFixedThreadPool` uses an unbounded queue; for a limit you have to build the `ThreadPoolExecutor` yourself.
 
-::::deep[HashMap and ArrayList: details interviewers ask about]
-- The hash is mixed with `h ^ (h >>> 16)` because `& (n - 1)` only uses the low bits. The table is always a power of two so `&` can replace `%`.
-- On doubling, each entry either keeps its index or moves by exactly `oldCapacity`; no full rehash needed.
-- Below 64 slots the table resizes instead of treeifying; a tree shrinking to 6 nodes turns back into a list. One `null` key is allowed (bucket 0).
-- Concurrent `put`s into a `HashMap` can lose data.
-- `ArrayList.remove(index)` shifts elements with `System.arraycopy`, then nulls the last slot; forget that in your own structure and you leak memory.
-- `modCount` makes iterators **fail-fast**: modifying a list while iterating throws `ConcurrentModificationException`. It exposes bugs; it's not synchronisation.
-- `ArrayList<Integer>` costs many times more than `int[]` because of boxing (each `Integer` ~16 bytes).
-::::
-
-## 4. Working with AI
-
-**Hand to AI:** picking collections by access pattern, JMH performance tests, reimplementing a structure to learn it.
-
-**Check in AI-written code:**
-
-- [ ] `HashMap` keys and `HashSet` elements are immutable (records, `String`).
-- [ ] No `Stack`, `Vector` or `Hashtable` in new code.
-- [ ] Queues between producers and consumers are bounded.
-- [ ] No `HashMap` written by several threads.
-- [ ] No modifying a collection inside for-each; use `removeIf` or `Iterator.remove()`.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a hand-written `ArrayList`
 
-The AI wrote this, saying "tested adding one element". Find the bugs, name a test that proves them, fix it.
+The AI wrote this and noted "tested adding one element". Find the bug, name a test that proves it, then fix it.
 
 ```java
 class MyList {
@@ -220,33 +180,29 @@ class MyList {
 ```
 
 ::::deep[Solution to Exercise 1]
-- `capacity` is never assigned and stays 0. The first time `size == capacity` holds and the array grows to 1. The second time `size = 1 ≠ 0`, so it doesn't grow, and `array[1]` throws `ArrayIndexOutOfBoundsException`.
-- Growing by one slot (even with the condition fixed) is constant growth: n `add`s cost O(n²) copying.
+`capacity` is never assigned, so it stays 0. On the first add, `size == capacity` holds and the array grows to 1 slot. On the second, `size` is 1, the condition is false, the array doesn't grow, and you get `Index 1 out of bounds for length 1`. A test that adds 3 elements fails right away.
 
-Test: `add` 3 elements and check `size() == 3`; plus a 100,000-element test that measures time.
-
-Fix: drop `capacity` and compare `size == array.length`; grow to `Math.max(10, old + (old >> 1))`; use a generic `<E>`.
+Drop `capacity` and compare `size == array.length`. One more problem is left after that: it grows by one slot at a time, so n adds cost O(n²). Grow to `Math.max(10, old + (old >> 1))`, and add a test with 100,000 elements to see the difference.
 ::::
 
-### Exercise 2: Read a growing-map incident
+### Exercise 2: The heap grows by 200 MB an hour
 
-After a release the heap grows 200 MB an hour; the histogram shows `HashMap$Node` climbing without end, held by `SessionCache.map`. The code does `map.put(session, user)` at login, `session.touch()` (updating `lastSeen`) on every request, and `map.get(session)` to check. Diagnose and fix.
+After a release the heap grows steadily by 200 MB an hour. The histogram shows more and more `HashMap$Node`, all inside `SessionCache.map`. The code calls `map.put(session, user)` at login, `session.touch()` on every request to update `lastSeen`, and `map.get(session)` to check. The `hashCode` of `Session` includes `lastSeen`. What is happening, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-**Diagnosis:** `lastSeen` is part of `hashCode`. After `touch()` the hash changes, `get` looks in the wrong bucket and returns `null`; the login path then `put`s a new entry. The old entries stay in the map but nobody can reach them: a memory leak.
+After `touch()`, `hashCode` gives a different number, so `get` opens the wrong bucket and returns `null`. The user is treated as logged out, logs in again, and `put` adds a new entry. The old one is still in the map where nobody can reach it, and the GC won't collect it because the map still holds it.
 
-**Fix:** make the key `record SessionKey(String id)`, immutable; keep `lastSeen` in the value. Use a bounded cache with a TTL (Caffeine) instead of a bare `HashMap`. Add a test: `put`, change state, `get` still works.
+A key should only contain things that don't change, and `lastSeen` moves into the value:
+
+```java
+record SessionKey(String id) {}                       // record: equals and hashCode on id, immutable
+Map<SessionKey, User> sessions = new HashMap<>();
+sessions.put(new SessionKey("s1"), user);
+sessions.get(new SessionKey("s1"));                   // user
+```
+
+Even with the key fixed, things only ever go into this map and never leave. Use Caffeine with a maximum size and an expiry; it also handles several threads, which `HashMap` doesn't. Test: `put`, call `touch()`, and `get` must still find it.
 ::::
-
-## Summary
-
-- `ArrayList` grows ~1.5×, so appending is O(1) amortized.
-- `LinkedList` is rarely right; use `ArrayDeque` for stacks and queues.
-- `HashMap`: `hash & (n - 1)`, trees at ≥ 8 per bucket in tables ≥ 64, doubling above 0.75.
-- Keys must be immutable; use `ConcurrentHashMap` across threads.
-- Production queues are bounded so you get backpressure.
-
-Read more: [Part 3: TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator).
 
 ## Useful phrases for interviews
 

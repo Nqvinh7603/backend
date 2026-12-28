@@ -1,6 +1,6 @@
 ---
 title: "DDD and package structure: bounded contexts, aggregates and a flight-booking codebase skeleton"
-description: "Splitting a codebase by business capability: package-by-layer versus package-by-feature, bounded contexts, the ubiquitous language, entities, value objects, aggregates, the DDD layers, and a flight-booking codebase skeleton with its boundaries checked by ArchUnit."
+description: "The Booking class has 60 fields, half of them null depending on who is using it, and an accounting change breaks the seat holds. We split a flight-booking codebase by business area, give each department its own model, and put the seat-hold rule in the object it belongs to."
 date: 2026-11-18
 area: oop-design
 level: senior
@@ -13,22 +13,7 @@ tags: [domain-driven-design, bounded-context, aggregate, value-object, package-b
 > **Codebase architecture** series: [1. Layered, hexagonal, onion, clean](/en/posts/kien-truc-layered-hexagonal-clean) · **2. DDD and package structure**
 
 :::summary
-```mermaid
-flowchart LR
-  AS["Application service"] -->|"load, save"| REPO["Repository"]
-  AS -->|"call methods"| AR["Aggregate root Booking"]
-  AS -->|"use rules"| DS["Domain service FarePolicy"]
-  AR --> E["Entity Ticket"]
-  E --> VO["Value objects SeatNo, Money"]
-```
-
-- Package by **feature (bounded context) at the top, layers inside**: changes stay in one place, internal classes stay package-private.
-- **Bounded context**: an area where each word has exactly one meaning and its own model; contexts talk through public APIs or events.
-- **Entities** have an ID and a lifecycle; **value objects** are just values, immutable (Java `record`).
-- An **aggregate** is a consistency boundary: go through the root, one transaction changes one aggregate, keep it small, reference other aggregates by ID.
-- Application services orchestrate without holding rules; repository interfaces live in the domain.
-
-**Read on if:** your codebase has a 60-field `Booking` class every team edits, or you're about to lay out packages for a new service.
+Split packages by business area first and keep the technical layers inside. Each area has its own model for its own words and links to the others by ID or events. Rules live in the object that holds the data, and that object should be only as big as it needs to be to keep its rules true.
 :::
 
 ::::sheet
@@ -105,31 +90,37 @@ An **application service** only orchestrates: load, call the domain, save, publi
 - Holding seats in another context, then failing to save: orphaned holds.
 ::::
 
-## 1. The problem
+A flight-booking codebase has four packages: `controller`, `service`, `repository`, `entity`. In `entity` there is a `Booking` class with 60 fields. Sales uses the passengers and fares, flight operations uses the seat holds, accounting uses the receivables. Open any booking and about half its fields are null.
 
-A booking codebase is split by layer: `controller`, `service`, `repository`, `entity`. The `Booking` class has 60 fields, half of them null depending on who uses it: sales needs passengers and fares, flight operations needs seat holds, accounting needs receivables. Adding a discount code touches 5 packages, and a PR from the accounting team breaks the seat-hold flow.
+Adding a discount code touches 5 packages. Then a PR from accounting, which had nothing to do with seats, breaks the seat-hold flow.
 
-## 2. Key idea
+## Three departments, three meanings of booking
 
-**DDD** (Domain-Driven Design) puts the business at the center. Strategically: find **bounded contexts**, areas where each word has one meaning, and give each its own model (`SeatHold`, `Receivable` instead of one shared `Booking`), linked by `bookingId`. Within a context, code uses the business's exact words (**ubiquitous language**): "hold seats for 10 minutes, then expire" becomes `Booking.hold(...)`, `holdUntil`, `EXPIRED`, not `status = 3`.
+You can hear it when they talk. To sales, "this booking has three passengers". To operations, "this booking holds 12A until 10 o'clock". To accounting, "this booking hasn't been paid". One class can't please all three, so it swelled to 60 fields.
 
-| Building block | What it is | Example |
-| --- | --- | --- |
-| Entity | has an ID and lifecycle; `equals` by ID | `Flight`, `Booking` |
-| Value object | just a value, immutable | `Money`, `SeatNo` |
-| Aggregate | a cluster keeping one invariant, changed through its root | `Booking` holding `Ticket`s |
-| Domain service | a rule owned by no entity, no I/O | `FarePolicy` |
-| Application service | load, call the domain, save, transaction | `BookingService` |
+DDD (Domain-Driven Design) calls an area where each word has one meaning a bounded context. Each area has its own model: `Booking`, `SeatHold`, `Receivable`, linked by `bookingId`. When one area needs to know about another, it calls that area's public interface or listens to an event such as `BookingConfirmed`. The receiving side has a thin layer that translates the data into its own types, called an anti-corruption layer, so when the other side changes its model only that layer has to follow.
 
-### 2.1 How to lay out packages?
+If you don't know where to cut, get everyone into a room and stick the business events on a wall in time order. That session is called event storming. Where two people use the same word and argue about what it means, you've usually found the line.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| By layer (`controller`, `service`) | small CRUD apps, little business logic | many features, many teams |
-| By feature, layers inside (`booking.domain`, `booking.application`, `booking.adapter`) | backends with real business logic | a few-screen app |
-| Large aggregate (Flight holding every seat) | | hundreds booking one flight: everyone fights one lock |
+## Open the folder and see the business
 
-## 3. In Java
+```text
+flightbooking/
+  booking/          sales
+    domain/         Booking, Ticket, Money, BookingRepository (interface)
+    application/    BookingService: load, call the domain, save
+    adapter/        REST, JPA, Kafka
+  flight/           flight operations: SeatHold
+  accounting/       accounting: Receivable
+```
+
+A discount code now stays inside `booking/`, and an accounting PR has a hard time reaching the seats. A class used only within its own package loses the `public`. Java, however, treats `booking.domain` and `booking.application` as two different packages, so classes shared between them still have to be `public`, and in theory `accounting` can import them. Let ArchUnit watch that gap in CI: `domain` imports no Spring or JPA, and no context imports the insides of another.
+
+For a CRUD app with a few screens, splitting by layer is still fine, so hold off on all this.
+
+## The seat-hold rule lives in Booking
+
+The business says "hold the seats for 10 minutes, then let them expire". The code should read almost like that:
 
 ```java
 public class Booking {                                    // aggregate root
@@ -152,59 +143,37 @@ public class Booking {                                    // aggregate root
 }
 ```
 
-A context's internal classes stay package-private, invisible to other packages. Other languages: Go splits by business package and `internal/` directories; TypeScript uses feature modules with eslint-plugin-boundaries.
+There is no `setStatus()`. To confirm you call `confirm`, and it checks for itself whether the hold is still valid, whoever is calling. `BookingService` outside only loads, calls and saves; if you see an `if` about a business rule there, move it inside. A rule that needs several objects at once, such as working out the fare, goes in a class of its own, `FarePolicy`.
 
-::::deep[Context maps, DDD layers and boundary checks]
-- Two contexts talk through a public interface, REST or events. The caller has an **anti-corruption layer** translating the other model (e.g. `FlightSeatInventoryAdapter` turns the flight context's DTO into the booking context's `SeatAvailability`).
-- **Layers**: the domain (aggregates, value objects, repository interfaces) depends on nothing; the application layer orchestrates; adapters (REST, JPA, Kafka) implement the domain's interfaces.
-- **Domain events** are named in the past tense (`BookingConfirmed`); other contexts listen instead of calling directly.
-- ArchUnit checks: the domain imports no Spring or JPA; context A imports nothing internal to context B; no dependency cycles between contexts.
-- Find context boundaries with Event Storming: put business events on a wall and group them where words change meaning.
-::::
+`Booking` has an ID and a life of its own, which DDD calls an entity. `SeatNo` and `Money` are only values, and two equal ones are interchangeable. Those are value objects, and a `record` suits them well.
 
-## 4. Working with AI
+A `Booking` with the `Ticket`s inside it forms an aggregate: every change goes through `Booking`, and one transaction changes one aggregate. Notice that the `flight` field only keeps the flight's ID. Pulling in the whole `Flight` object is convenient while you write it, and the bill arrives when sales open, as in the first exercise.
 
-**Hand to AI:** a package skeleton by context, value objects for primitives, ArchUnit boundary rules, tests for aggregate invariants.
+Which layer may import which is covered in more detail in [part 1](https://steelreed.com/en/posts/kien-truc-layered-hexagonal-clean/).
 
-**Check yourself in AI-written code:**
-
-- [ ] Top-level packages are contexts, not `controller`/`service`.
-- [ ] Invariants live in the aggregate, not scattered across application services.
-- [ ] Aggregates reference other aggregates by ID, not by object.
-- [ ] One transaction changes one aggregate; more than one means domain events.
-- [ ] The domain imports no Spring, JPA or other contexts' classes (checked by ArchUnit).
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a `Flight` aggregate
 
-The AI makes `Flight` the aggregate root holding `List<Seat>` (180 seats) with `book(seatNo, passenger)`, saying "proper DDD: every change goes through the root". When sales open, 300 people book the same flight at once. What happens? Propose a different design.
+An AI makes `Flight` the aggregate root, holding `List<Seat>` (180 seats) and a method `book(seatNo, passenger)`, with the note "proper DDD: every change goes through the root". Sales open and 300 people book the same flight at once. What happens, and how would you redesign it?
 
 ::::deep[Solution 1]
-- Each booking loads all 180 seats, changes one, and saves the whole aggregate under one version: 300 people fight over **one** lock (or version), and most fail with optimistic locking or queue with pessimistic locking.
-- Aggregates should be **small**, covering just the invariant that must be immediately consistent. "One seat, one passenger" is a per-seat invariant, not a per-flight one.
-- Alternative: `Booking` is the aggregate, each seat is a `seat_availability` row held with a conditional UPDATE; `Flight` holds only schedule and capacity. "Don't sell beyond capacity" is kept with a conditional counter, not by loading every seat.
+Each booking loads all 180 seats, changes one, and saves the whole aggregate under one version. 300 people fight over a single lock: with optimistic locking most of them fail, with pessimistic locking they queue.
+
+An aggregate only needs to hold what must be consistent at every moment. "One seat, one passenger" is a rule about a single seat and has nothing to do with the other 179.
+
+A different design: `Booking` is the aggregate. Each seat is a row in a `seat_availability` table, held with a conditional UPDATE. `Flight` keeps only the schedule and the capacity. "Never sell beyond capacity" is kept with a conditional counter, without loading the list of seats.
 ::::
 
 ### Exercise 2: Choose a model for three departments
 
-Sales, flight operations and accounting all need "booking". The AI offers (A) one shared `Booking` entity, adding fields as needed; (B) three models `Booking`, `SeatHold`, `Receivable` in three contexts, linked by `bookingId` and events. Pick one, give the reason and when the choice flips.
+Sales, flight operations and accounting all need "booking". The AI offers two options: (A) one shared `Booking` entity, adding fields as needed; (B) three models `Booking`, `SeatHold`, `Receivable` in three contexts, linked by `bookingId` and events. Which do you pick, and what would change your mind?
 
 ::::deep[Solution 2]
-Pick **B**. Each department means something different by "booking"; one shared model becomes a God class every team edits, where any change can break another team. With B, accounting listens to `BookingConfirmed` to create a `Receivable` without touching sales code.
+Pick B. Each department means something different by "booking", so a shared model turns into the class every team edits, where anyone's edit can break someone else's work. With B, accounting listens for `BookingConfirmed` and creates a `Receivable` without touching the sales code.
 
-Pick A for a small system with one team and an unsplit business: three models plus events cost more than they return. Split once you see fields that are null depending on the user, and one team's PRs breaking another team's flow.
+Pick A while the system is small, with one team and business areas that haven't grown apart: three models plus events cost more than they give at that point. Split once you see fields that are null depending on the user, and one team's PRs breaking another team's flow.
 ::::
-
-## Summary
-
-- Top-level packages by context, layers inside; internal classes package-private.
-- Bounded context: one word, one meaning, one model per context.
-- Entities have IDs; value objects are immutable and validate on creation.
-- Small aggregates, changed through the root, one per transaction, referenced by ID.
-- Rules live in the domain; application services only orchestrate.
-
-Further reading: [Layered, hexagonal, onion, clean](/en/posts/kien-truc-layered-hexagonal-clean).
 
 ## Useful phrases for interviews
 
