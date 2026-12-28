@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Each test command becomes an **HTTP request** following the **W3C WebDriver** standard, sent to the **driver**; the driver controls the browser and returns JSON.
+The Selenium library turns each test command into an HTTP request that follows the W3C WebDriver standard and sends it to a driver. The driver controls the browser and returns JSON.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 2. W3C: every browser understands the same commands.
 3. Each command is a network round trip.
 
-## 1. Where does one command go?
+## 1. Four lines of Java, four requests
 
-Like ordering through a waiter: you (the test) name the dish, the waiter (driver) goes to the kitchen (browser) to make it.
+`new ChromeDriver()` starts a chromedriver process on your machine. It opens an HTTP port and waits, and from then on each line of Java is a request to that port:
 
 ```java
 WebDriver driver = new ChromeDriver();      // starts chromedriver, opens a session
@@ -50,18 +50,20 @@ driver.findElement(By.id("email"));         // POST /session/{id}/element
 driver.quit();                               // DELETE /session/{id}
 ```
 
-## 2. Where does the driver come from?
+For `findElement`, chromedriver searches the page's live DOM, including anything JavaScript added, and returns an id for the element. A later `click()` sends that id along.
 
-Since Selenium 4.6, **Selenium Manager** downloads the driver matching the browser version. No manual download or driver-management library like before.
+## 2. Chrome updates itself and tests say `session not created`
 
-## 3. What does the W3C standard bring?
+Chromedriver has to match Chrome's major version, so every Chrome update used to mean downloading a new driver. Since Selenium 4.6, Selenium Manager fetches the matching one for you. A new project doesn't need a driver-management library.
 
-- One API for Chrome, Firefox, Edge, Safari.
-- Local or via Grid, the same protocol (`RemoteWebDriver`).
-- Newer: **WebDriver BiDi** (two-way WebSocket): listen to console logs, intercept network requests.
+## 3. Moving to Firefox without touching the test steps
+
+Chrome, Firefox, Edge and Safari all accept the W3C commands. Swap `ChromeDriver` for `FirefoxDriver` and leave the rest alone. To run on another machine, point `RemoteWebDriver` at a Grid; the protocol is the same.
+
+Request and response over HTTP has one gap: the browser can't tell the test anything on its own. To listen to console logs or intercept network requests, use WebDriver BiDi, which runs over a two-way WebSocket.
 
 ## Follow-up questions
 
 - **Why are Selenium tests slower than unit tests?** Each step is a network round trip and the browser must render a real page.
 - **What if you forget `driver.quit()`?** Browser and driver processes keep running, and the CI machine slowly runs out of RAM.
-- **Trap:** "Selenium is a testing tool." Selenium only drives the browser; assertions and reports belong to TestNG, JUnit.
+- **Trap:** Call Selenium a test framework and you'll be asked where the assertions are. It only drives the browser; assertions and reports come from TestNG or JUnit.

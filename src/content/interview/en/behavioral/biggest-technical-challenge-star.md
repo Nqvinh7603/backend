@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Pick a problem **with real consequences** (lost money, outage, slowness) and tell it with **STAR**. The Action names the **options you weighed**; the Result has a **before/after number** and how you verified it.
+Pick a problem with real consequences, such as lost money, an outage or slowness. Tell it with STAR, including an option you rejected and a result you verified.
 
 ```mermaid
 flowchart TD
@@ -35,25 +35,32 @@ flowchart TD
 
 **3 points to say:**
 
-1. A problem with consequences, not just "hard to code".
+1. A problem that hurt the system or its users.
 2. An option you rejected, and why.
 3. A measured result, with a test that keeps it.
 
-## 1. Which story to pick
+## 1. One top-up, credited twice
 
-- Hard because of **correctness**, load or concurrency, not "my first time with Kafka".
-- You **led** the solution.
-- It fits in 2 minutes and ends with a lesson.
+The payment gateway resends an IPN, MiniWallet processes it again, and the wallet receives double the top-up. Anyone can see why that had to be fixed. "My first time with Kafka" was only hard for you.
 
-## 2. Sample answer with MiniWallet
+Take a story where you led the solution and can tell it in 2 minutes.
 
-- **S**: the payment gateway sends IPNs several times, sometimes while the wallet is failing; a test showed one top-up credited twice.
-- **T**: I had to make every top-up credit exactly once.
-- **A**: I considered locking on the transaction id, then chose a processed-IPN table with a unique constraint, crediting in the same transaction. After the credit, an outbox row lets Kafka publish the event.
-- **R**: tests with duplicate, late IPNs and a failing wallet all pass; each top-up credits exactly once.
+## 2. Telling it as S, T, A, R
+
+This is a sample, so replace it with work you really did:
+
+> "The payment gateway sends IPNs several times, sometimes while the wallet is failing. A test showed one top-up credited twice. I had to make every top-up credit exactly once.
+>
+> I considered a Redis lock on the transaction id, but a lock can expire midway. I chose a processed-IPN table with a unique constraint. The credit and an outbox row go in the same transaction, and Kafka publishes the event from the outbox.
+>
+> After that, the tests for duplicate IPNs, late IPNs and a failing wallet all passed, and two credits became one. I learned to block duplicates in the same DB that holds the balance."
+
+## 3. When you have no production numbers
+
+For a personal project, use what the tests give you, such as the number of credits before and after, and explain how the test sets up the situation. Don't make up a percentage; one question about how you measured it will expose you.
 
 ## Follow-up questions
 
 - **Why not a Redis lock?** A lock can expire midway and still duplicate; the unique constraint lives in the same transaction as the balance.
 - **What if Kafka delivers an event twice?** The consumer is idempotent too, storing processed event ids.
-- **Trap:** telling something hard for you personally (learning Docker) instead of a problem with consequences for the system.
+- **Trap:** Telling them how hard it was to learn Docker. They hear that you work hard, but not that you solved a problem the system had.

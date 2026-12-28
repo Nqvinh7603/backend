@@ -24,32 +24,34 @@ quiz:
 
 ## Short answer
 
-**Verification**: are we building it **right** (matches the spec), including reviews of docs and code. **Validation**: are we building the **right thing** users need, checked by running the real product.
+Verification asks whether we built what the spec says. Validation asks whether the product is what users need.
 
 | | Verification | Validation |
 |---|---|---|
 | Question | matches spec? | meets the need? |
-| How | review, walkthrough | run tests, UAT |
-| When | early, before running | once a runnable build exists |
+| How | review, tests against the spec | UAT, users trying it |
+| When | early, once documents exist | once a runnable build exists |
 
 **3 points to say:**
 
-1. Verification doesn't need running software.
+1. Verification can start before any code exists.
 2. Validation checks against users.
 3. The earlier a defect is found, the cheaper.
 
-## 1. Example
+## 1. A spec with two return periods
 
-Ordering a tailored shirt: checking the measurements on the order slip is verification; the customer trying it on and liking it is validation. A shirt that matches the measurements but the customer can't wear is still a failure.
+Page 3 says customers can return goods within 7 days, and page 12 says 14. A tester spots it and asks, before a line of code is written. That is verification: checking that the documents are correct and consistent. Later on, running tests to compare the code with the spec is verification too.
 
-## 2. QA, QC, testing
+## 2. Exactly 7 days, and customers still run out of time
 
-- **QA**: improves the **process** so fewer defects happen (reviews, checklists, definition of done).
-- **QC**: checks the **product** to find defects.
-- **Testing**: part of QC, running the product and comparing results with expectations.
+Say the PO settles on 7 days from the order date, the devs build exactly that and every test is green. At acceptance, a customer far from the city says delivery takes 6 days, which leaves one day to send the item back. The code matches the spec, but the spec misses the need. Validation catches this kind of mistake, which is why real users have to try the product.
+
+## 3. QA, QC and testing in the same example
+
+QA works on the process so fewer defects appear, for instance by having two people read every spec from now on. QC checks the product itself for defects. Testing is part of QC: run a return on day 8 and compare the result with what you expected.
 
 ## Follow-up questions
 
-- **What is UAT?** Users or the client accept the product in a near-real environment: a form of validation.
+- **What is UAT?** Users or the client accept the product in a near-real environment, which is a form of validation.
 - **Why should testers read the spec early?** Fixing one sentence in a document is far cheaper than fixing released code.
-- **Trap:** "Testers only work once there is a build." Early requirement review is where testers catch defects most cheaply.
+- **Trap:** Say that testers wait for a build and you give away requirement review, where defects are cheapest to catch.

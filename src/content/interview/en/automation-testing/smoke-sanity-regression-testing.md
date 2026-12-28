@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Smoke**: quickly check main flows to see if the build is worth testing further. **Sanity**: a narrow check around what was just fixed. **Regression**: a broad rerun to make sure existing features didn't break.
+Smoke tells you whether a build is worth testing further. Sanity checks closely around a fix. Regression reruns a broad set to make sure old features still work.
 
 | Type | Scope | When |
 |---|---|---|
@@ -38,18 +38,22 @@ quiz:
 2. Sanity confirms the fix makes sense.
 3. Regression is the top candidate for automation.
 
-## 1. Example
+## 1. A new build where login returns 500
 
-Fixing a car: does the engine start (smoke); do the newly replaced brakes work (sanity); drive a lap checking lights, horn and air conditioning (regression).
+The tester opens staging after this morning's deploy, clicks log in and gets a 500. The smoke test stops there and the build goes back to the devs. Running 2,000 regression cases now would only burn hours, since every case that needs a login would fail.
 
-## 2. In a sprint
+Smoke covers a few main flows, such as logging in, opening the home page and buying one item. Keep it to 10 or 15 minutes and let a machine run it after every deploy.
 
-- Every staging deploy: a 10–15 minute smoke test, ideally automated.
-- Dev says a bug is fixed: re-test the bug and run sanity around it.
-- Before release: regression, with repetitive parts automated and the rest manual by risk.
+## 2. A dev says the discount bug is fixed
+
+First repeat the exact steps from the bug report, which is called a re-test. Once the bug is gone, do sanity around it: try an expired code, click apply twice, remove the code and see whether the total goes back. Only the discount feature is in scope, but you test it closely.
+
+## 3. Before release, check what nobody touched
+
+A change to how discounts are calculated can break invoices or refunds. Regression exists to catch that kind of knock-on damage. These cases repeat every release, so automate them first.
 
 ## Follow-up questions
 
 - **Re-test vs regression?** Re-test checks the fixed bug itself; regression checks that other parts weren't broken.
-- **Regression too long?** Pick by risk: changed code areas, money features, automate the repetitive parts.
-- **Trap:** treating smoke and sanity as the same. Smoke is shallow and wide; sanity is narrow and focused on the change.
+- **Regression too long?** Pick by risk: recently changed code and anything involving money run first, and the repetitive parts get automated.
+- **Trap:** Many people treat smoke and sanity as one thing. The fix then only gets a quick pass with the main flows, and bugs right next to it slip through.

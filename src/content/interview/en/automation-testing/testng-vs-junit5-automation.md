@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Both are good enough. **TestNG** has groups, `@DataProvider` and parallel runs in `testng.xml` built in. **JUnit 5** fits Spring projects already on JUnit.
+Both do the job. TestNG has groups, `@DataProvider` and parallel runs in `testng.xml` built in. JUnit suits a Spring project that already uses it.
 
 | | TestNG | JUnit 5 |
 |---|---|---|
@@ -39,9 +39,9 @@ Both are good enough. **TestNG** has groups, `@DataProvider` and parallel runs i
 2. Groups/tags: smoke on PRs, regression nightly.
 3. In parallel, one WebDriver per thread.
 
-## 1. Data provider
+## 1. Two rows of data, `showsError` runs twice
 
-Like trying one recipe with several sets of ingredients.
+TestNG calls `badLogins()` first, gets two rows back, then runs `showsError` once per row with that row's email and error message:
 
 ```java
 @DataProvider(parallel = true)
@@ -51,7 +51,11 @@ public Object[][] badLogins() { return new Object[][] {{"", "Enter email"}, {"a@
 public void showsError(String email, String message) { ... }
 ```
 
-## 2. Safe parallel runs
+A third case is one more row. In JUnit, `@ParameterizedTest` with `@MethodSource` does the same thing. This case is in the `regression` group, so leave it for the nightly run and let PRs run only `smoke` to stay fast.
+
+## 2. Four threads fighting over one browser
+
+Turn on parallel runs and one test starts clicking in another test's page. The usual cause is a single `static WebDriver` shared by the whole suite, and WebDriver is not thread-safe. Keep the driver in a `ThreadLocal` so each thread has its own browser:
 
 ```java
 private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
@@ -59,13 +63,14 @@ private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 @AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
-## 3. Differences worth mentioning
+## 3. On a Spring project, stay with JUnit
 
-- TestNG has `dependsOnMethods`; overuse couples tests and makes them hard to run alone.
-- TestNG has `IRetryAnalyzer`; JUnit needs an extension or Maven Surefire retries.
+If the unit tests already run on JUnit, use it for the UI tests too and avoid looking after two frameworks. The current version is JUnit 6, and the annotations in the table haven't changed.
+
+TestNG is worth choosing when the UI suite lives in its own repo and you want built-in retries (`IRetryAnalyzer`); JUnit needs an extension or Maven Surefire for that. Be careful with TestNG's `dependsOnMethods`: when the first test fails the next is skipped, and running one test alone gets hard.
 
 ## Follow-up questions
 
-- **What is `alwaysRun = true` for?** So `@AfterMethod` still runs when the test fails, without leaking browsers.
+- **What is `alwaysRun = true` for?** So `@AfterMethod` still runs when something before it failed, without leaking browsers.
 - **Is retry good?** At most once, and log it; retries hide flakiness if nobody tracks them.
-- **Trap:** tests that depend on run order. Turn on parallel and they break randomly.
+- **Trap:** A test that uses an account created by an earlier test stays green in sequence. Turn on parallel and it fails at random, somewhere different each time.

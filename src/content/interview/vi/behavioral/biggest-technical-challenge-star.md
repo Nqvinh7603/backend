@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn vấn đề **có hậu quả thật** (mất tiền, sập, chậm), kể theo **STAR**. Action nêu **phương án đã cân nhắc**; Result có **số trước/sau** và cách kiểm chứng.
+Chọn vấn đề có hậu quả thật như mất tiền, sập, chậm. Kể theo STAR, có phương án đã loại và kết quả kiểm chứng được.
 
 ```mermaid
 flowchart TD
@@ -39,21 +39,28 @@ flowchart TD
 2. Có phương án bị loại và lý do.
 3. Kết quả có số, có test giữ.
 
-## 1. Chọn câu chuyện nào
+## 1. Một lệnh nạp, ví cộng tiền hai lần
 
-- Khó vì **đúng sai**, tải hay lỗi khi chạy đồng thời, không phải "lần đầu dùng Kafka".
-- Bạn là người **dẫn** cách giải.
-- Kể được trong 2 phút, kết bằng bài học.
+Cổng thanh toán gửi lại IPN, MiniWallet xử lý lần nữa và ví nhận gấp đôi. Ai nghe cũng hiểu vì sao phải sửa. Còn "lần đầu em dùng Kafka" chỉ khó với bạn.
 
-## 2. Câu trả lời mẫu với MiniWallet
+Lấy chuyện bạn là người dẫn cách giải, kể gọn trong 2 phút.
 
-- **S**: cổng thanh toán gửi IPN nhiều lần, có lần tới sau khi ví đang lỗi; test cho thấy một lệnh nạp bị cộng tiền hai lần.
-- **T**: em cần mỗi lệnh nạp cộng tiền đúng một lần.
-- **A**: em cân nhắc khoá theo mã giao dịch, rồi chọn bảng ghi IPN đã xử lý với unique constraint, cộng tiền trong cùng transaction. Cộng tiền xong thì ghi outbox để Kafka phát event.
-- **R**: test gửi IPN trùng, tới muộn, ví lỗi đều qua; cộng tiền đúng một lần.
+## 2. Kể chuyện đó theo S, T, A, R
+
+Mẫu, thay bằng việc bạn làm thật:
+
+> "Cổng thanh toán gửi IPN nhiều lần, có lần tới lúc ví đang lỗi. Test cho thấy một lệnh nạp bị cộng tiền hai lần. Em cần mỗi lệnh nạp cộng đúng một lần.
+>
+> Em cân nhắc khoá Redis theo mã giao dịch, nhưng khoá có thể hết hạn giữa chừng. Em chọn bảng ghi IPN đã xử lý với unique constraint; cộng tiền và ghi outbox nằm cùng transaction, rồi Kafka phát event từ outbox.
+>
+> Sau đó test IPN trùng, tới muộn và ví lỗi đều qua, từ cộng hai lần còn một. Bài học: chặn trùng ngay trong DB giữ số dư."
+
+## 3. Khi không có số đo production
+
+Dự án cá nhân thì lấy số từ test, như số lần cộng tiền trước và sau, rồi kể test dựng tình huống thế nào. Đừng bịa phần trăm, hỏi cách đo là lộ.
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao không dùng Redis lock?** Lock hết hạn giữa chừng vẫn trùng; unique constraint nằm cùng transaction với số dư.
 - **Nếu Kafka giao event hai lần?** Consumer cũng idempotent, lưu id event đã xử lý.
-- **Bẫy:** kể việc khó với bản thân (học Docker) thay vì vấn đề có hậu quả cho hệ thống.
+- **Bẫy:** Kể chuyện học Docker vất vả ra sao. Người nghe chưa thấy bạn giải được vấn đề nào của hệ thống.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Smoke**: kiểm nhanh luồng chính, bản build có đáng test tiếp không. **Sanity**: kiểm hẹp quanh chỗ vừa sửa. **Regression**: chạy lại diện rộng để chắc phần cũ không hỏng.
+Smoke xem bản build có đáng test tiếp không. Sanity kiểm quanh chỗ vừa sửa. Regression chạy lại diện rộng để chắc phần cũ không hỏng.
 
 | Loại | Phạm vi | Khi |
 |---|---|---|
@@ -38,18 +38,22 @@ quiz:
 2. Sanity xác nhận bản sửa có lý.
 3. Regression là ứng viên số một để tự động.
 
-## 1. Ví dụ
+## 1. Build mới, đăng nhập trả lỗi 500
 
-Sửa xe: nổ máy được không (smoke); phanh vừa thay có ăn không (sanity); chạy một vòng kiểm cả đèn, còi, điều hoà (regression).
+Tester mở staging sau lần deploy sáng, đăng nhập và nhận lỗi 500. Buổi smoke dừng ở đó, build trả lại cho dev. Chạy tiếp 2.000 ca regression lúc này chỉ tốn giờ, vì ca nào cần đăng nhập cũng đỏ.
 
-## 2. Trong một sprint
+Smoke đi qua vài luồng chính như đăng nhập, mở trang chủ, mua một món. Giữ nó trong 10 tới 15 phút và cho máy chạy sau mỗi lần deploy.
 
-- Mỗi lần deploy staging: smoke 10–15 phút, tốt nhất tự động.
-- Dev báo đã sửa bug: test lại bug (re-test) và sanity quanh đó.
-- Trước release: regression, phần lặp lại tự động, phần còn lại manual theo rủi ro.
+## 2. Dev báo đã sửa lỗi mã giảm giá
+
+Việc đầu tiên là làm lại đúng các bước trong bug report, gọi là re-test. Bug hết rồi thì làm sanity quanh đó: thử mã hết hạn, bấm áp dụng hai lần, gỡ mã ra xem tổng tiền có về như cũ. Chỉ phần giảm giá, nhưng thử kỹ.
+
+## 3. Trước release thì kiểm cả phần không ai đụng tới
+
+Sửa cách tính giảm giá có thể làm sai hoá đơn hoặc tiền hoàn. Regression bắt những chỗ bị kéo hỏng như vậy. Các ca này release nào cũng lặp lại nên đáng tự động trước.
 
 ## Câu hỏi nối tiếp
 
 - **Re-test khác regression?** Re-test kiểm đúng bug đã sửa; regression kiểm phần khác không bị kéo hỏng.
-- **Regression quá dài thì sao?** Chọn theo rủi ro: vùng code đổi, tính năng tiền bạc, tự động phần lặp.
-- **Bẫy:** coi smoke và sanity là một. Smoke nông và rộng, sanity hẹp và tập trung vào thay đổi.
+- **Regression quá dài thì sao?** Chọn theo rủi ro: vùng code vừa đổi và tính năng dính tới tiền chạy trước, phần lặp lại thì tự động.
+- **Bẫy:** Nhiều người coi smoke và sanity là một. Làm thế thì bản sửa chỉ được lướt qua, lỗi sát chỗ vừa sửa dễ lọt.

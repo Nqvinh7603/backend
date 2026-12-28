@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Automate cases that are **repeated often, stable and clearly pass/fail**. Keep **manual** for what needs humans: exploration, experience, features still changing.
+Automate cases that run often, stay stable and have a clear pass or fail. Keep manual testing for work that needs a person's eyes and judgment.
 
 | Automated | Manual |
 |---|---|
@@ -36,24 +36,28 @@ Automate cases that are **repeated often, stable and clearly pass/fail**. Keep *
 **3 points to say:**
 
 1. Automate what is repeated and stable.
-2. Cost includes maintenance, not just writing.
+2. Cost is writing plus maintenance.
 3. Manual is still needed for exploration.
 
-## 1. Calculating the benefit
+## 1. A 20-minute checkout case breaks even after 20 runs
 
-Like buying a dishwasher: worth it if you wash daily, wasted if you cook once a month.
+Suppose the case takes 20 minutes by hand, the script takes 6 hours to write, and maintenance works out to 2 minutes per run. Each automated run saves 18 minutes, and 360 minutes of writing divided by 18 is 20 runs. Run it every working day and you break even in about a month.
 
-Benefit ≈ (manual time × number of runs) − (writing + maintenance time). A 20-minute regression case run daily pays off within weeks. A case that breaks on every UI change may never pay off.
+The general formula: benefit ≈ (manual time × number of runs) − (writing + maintenance time). Put in your own team's numbers.
 
-## 2. Order of work
+## 2. A screen redesigned every week loses time
 
-- Automated smoke on every deploy.
-- Business logic via API.
-- A few of the most important UI flows.
-- The rest: manual by risk, automated gradually once stable.
+Take the same 20-minute case, run 5 times a week, saving 100 minutes. If you spend 2 hours every week repairing the test because buttons moved, you lose 20 minutes a week before counting the time to write it. Do it by hand and think again when the UI settles.
+
+## 3. Where to start with no automated tests at all
+
+1. Smoke, run after every deploy.
+2. Business logic, checked through the API.
+3. A few of the most important UI flows.
+4. The rest by hand according to risk, automated as it settles.
 
 ## Follow-up questions
 
-- **A "100% automated" goal?** Unrealistic; measure feedback time and escaped bugs, not percentages.
+- **A "100% automated" goal?** Unrealistic; measure feedback time and escaped bugs instead of a percentage.
 - **Who maintains automated tests?** The whole team; a red test blocks the merge, so whoever changed the code fixes it.
-- **Trap:** automating a bad manual process. Automating a messy process only produces messy results faster.
+- **Trap:** Scripting a messy set of manual cases as it stands. The duplicates and the cases with no clear expected result are still there, and now they need maintenance too.

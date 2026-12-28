@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Màn hình báo thành công chưa chắc dữ liệu đúng. SQL giúp **kiểm dữ liệu sau thao tác** và **tìm dữ liệu sai** như bản ghi mồ côi, trùng lặp.
+Màn hình báo thành công chưa chắc dữ liệu đúng. Tester dùng SQL để kiểm dữ liệu sau thao tác và tìm bản ghi sai.
 
 | Việc | Query |
 |---|---|
@@ -38,9 +38,9 @@ Màn hình báo thành công chưa chắc dữ liệu đúng. SQL giúp **kiểm
 2. LEFT JOIN + IS NULL tìm bản ghi mồ côi.
 3. Chỉ đọc trên môi trường test.
 
-## 1. Kiểm sau khi đặt hàng
+## 1. Soi đơn ORD-981 trong DB
 
-Như kiểm tiền thật trong két, không chỉ nhìn màn hình máy tính tiền.
+Trang web vừa hiện "Đặt hàng thành công". Query dưới đây lấy trạng thái đơn, tổng tiền đã lưu, và tổng tính lại từ từng món:
 
 ```sql
 SELECT o.status, o.total, SUM(i.price * i.qty) AS items_total
@@ -49,16 +49,26 @@ WHERE o.code = 'ORD-981'
 GROUP BY o.status, o.total;
 ```
 
-## 2. Tìm dữ liệu sai
+Hai số tổng phải bằng nhau; đơn có phí ship hay giảm giá thì tính thêm phần đó. Nếu query không trả dòng nào, có thể đơn đã lưu mà món hàng thì không, vì `JOIN` chỉ giữ đơn có món khớp.
+
+## 2. Đơn đã xoá, món hàng còn nằm lại
+
+Bảng `order_items` thiếu khoá ngoại thì chuyện này xảy ra được, và các món đó thành bản ghi mồ côi. Để tìm, bắt đầu từ bảng con: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
+
+`LEFT JOIN` giữ lại mọi món hàng. Món nào mất đơn thì các cột của `orders` là NULL, điều kiện cuối lọc ra chúng.
+
+## 3. Hai tài khoản chung một email
+
+Bấm đăng ký hai lần thật nhanh rồi chạy:
 
 ```sql
 SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;   -- email trùng
 ```
 
-Item mồ côi: `LEFT JOIN orders` rồi lọc `o.id IS NULL`.
+Có dòng hiện ra thì báo bug: cột `email` cần ràng buộc unique.
 
 ## Câu hỏi nối tiếp
 
-- **Có được sửa DB để tạo dữ liệu?** Chỉ trên môi trường riêng, có script; tốt hơn tạo qua API.
+- **Có được sửa DB để tạo dữ liệu?** Chỉ trên môi trường riêng, có script. Tạo qua API tốt hơn vì dữ liệu đi qua đúng luật nghiệp vụ.
 - **Production?** Chỉ đọc, qua bản sao, theo quy định truy cập.
-- **Bẫy:** dùng INNER JOIN để tìm bản ghi thiếu cha. INNER JOIN bỏ đúng những dòng cần tìm.
+- **Bẫy:** Tìm bản ghi thiếu cha bằng INNER JOIN thì không bao giờ thấy chúng, và bạn sẽ báo dữ liệu sạch trong khi nó đang hỏng.

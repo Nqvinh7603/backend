@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Bug report tốt để **người khác tái hiện được mà không cần hỏi lại**: tiêu đề rõ, **bước tái hiện**, **dữ liệu**, **mong đợi và thực tế**, môi trường, bằng chứng.
+Bug report tốt là bản người khác làm theo ra đúng lỗi đó mà không cần hỏi lại.
 
 | Phần | Ví dụ |
 |---|---|
@@ -39,21 +39,22 @@ Bug report tốt để **người khác tái hiện được mà không cần h�
 2. Tiêu đề nói triệu chứng và điều kiện.
 3. Kèm request ID để dev tìm log.
 
-## 1. Tiêu đề tốt và xấu
+## 1. Ticket "Lỗi giỏ hàng" quay về với chữ "cannot reproduce"
 
-Như gọi cấp cứu: nói rõ ở đâu, chuyện gì, ai bị, đừng chỉ hét "có chuyện".
+Dev mở ticket, thêm một món vào giỏ, áp mã một lần, thấy tổng tiền đúng và đóng lại. Lỗi vẫn còn, vì ticket không nói phải bấm Áp dụng hai lần.
 
-- Xấu: "Lỗi giỏ hàng".
-- Tốt: "Áp mã giảm giá hai lần thì giảm gấp đôi (đơn trên 500k)".
+Viết lại tiêu đề thành "Áp mã GIAM10 hai lần thì giảm 20% (đơn trên 500k)" là dev biết cần đơn cỡ nào và phải bấm gì. Thân ticket ghi đủ các phần như bảng trên. Riêng request ID giúp dev tìm ra dòng log của đúng lần bấm đó, khỏi dò theo giờ.
 
-## 2. Thói quen trước khi gửi
+## 2. Việc nên làm trước khi bấm gửi
 
-- Tái hiện lại ít nhất một lần, ghi tần suất (3/5 lần).
-- Tìm bug trùng trước khi tạo mới.
-- Thu hẹp điều kiện: chỉ Safari? chỉ tài khoản mới?
+- Làm lại từ đầu ít nhất một lần và ghi tần suất, ví dụ 3/5 lần.
+- Tìm xem đã có ai báo bug này chưa.
+- Thu hẹp điều kiện: thử trình duyệt khác, tài khoản khác, đơn dưới 500k.
+
+Bước thu hẹp tốn thời gian nhất, nhưng biết được "chỉ bị trên Safari" thì dev đỡ phải đoán. Thử một lúc chưa ra thì cứ gửi, ghi rõ đã thử những gì.
 
 ## Câu hỏi nối tiếp
 
 - **Bug chỉ thỉnh thoảng xảy ra?** Ghi tần suất, thời điểm, request ID để dev đối chiếu log.
 - **Có nên ghi nguyên nhân đoán?** Được, tách riêng dòng "ghi chú", không trộn vào kết quả thực tế.
-- **Bẫy:** gom nhiều lỗi vào một report. Một phần được sửa thì không đóng được, trạng thái rối.
+- **Bẫy:** Gom ba lỗi vào một ticket cho gọn. Dev sửa được hai, ticket không đóng được, và lỗi thứ ba dễ bị quên.
