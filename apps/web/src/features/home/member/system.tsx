@@ -15,11 +15,11 @@ import { keepFlags, nextInTopics, type Reader } from "./deck";
 // Vạch tiến độ trong ô, đúng tỉ lệ đã học; phần vừa bắt đầu vẫn thấy một đoạn ngắn.
 export const levelOf = (count: number, total: number) => (count > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
 
-type Props = { locale: Locale; areas: TopicArea[]; store: Store; isReady: boolean; cards: readonly QuestionCard[] | null; reader: Reader; suggested?: string };
+type Props = { locale: Locale; areas: TopicArea[]; store: Store; isReady: boolean; cards: readonly QuestionCard[] | null; reader: Reader };
 
-// "Hệ thống của bạn": tám nhóm chủ đề là lưới đều, mỗi ô nền nhạt theo màu công nghệ của nó; phần đã học có thêm vạch tiến độ.
+// Câu hỏi phỏng vấn theo chủ đề: tám nhóm chủ đề là lưới đều, mỗi ô nền nhạt theo màu công nghệ của nó; phần đã học có thêm vạch tiến độ.
 // Khung và cỡ cố định trong CSS nên số về muộn không đẩy gì.
-export function MemberSystem({ locale, areas, store, isReady, cards, reader, suggested }: Props) {
+export function MemberSystem({ locale, areas, store, isReady, cards, reader }: Props) {
   const strings = todayCardStrings(locale);
   const text = strings.system;
   const learned = useMemo(() => new Set(Object.keys(store.cards ?? {}).filter(isQuestionCardId).map((id) => slugCode(id.slice(QUESTION_ID_PREFIX.length)))), [store.cards]);
@@ -64,11 +64,6 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
                       <span style={{ transform: `scaleX(${levelOf(count, area.total)})` }} />
                     </span>
                   </Link>
-                  {isReady && sum === 0 && suggested === area.id && (
-                    <span className="mh-start" aria-hidden="true">
-                      {text.start}
-                    </span>
-                  )}
                   {next && (
                     <Link href={next.href} prefetch={false} className="mh-next">
                       <span className="mh-next-label">{text.next}</span>

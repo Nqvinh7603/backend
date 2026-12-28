@@ -97,9 +97,6 @@
 .mh-next-label { display: block; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--nb-tint); }
 .mh-next-title { display: -webkit-box; overflow: hidden; margin-top: 2px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 15px; font-weight: 600; line-height: 21px; overflow-wrap: anywhere; }
 .mh-next:hover .mh-next-title { text-decoration: underline; text-underline-offset: 3px; }
-/* Người mới: số đứng ngay dưới tên, nút bắt đầu ở đáy ô. */
-.mh-box:has(.mh-start) .mh-part-count { margin-top: 0; }
-.mh-start { position: absolute; bottom: 14px; left: 14px; display: inline-flex; min-height: 36px; align-items: center; gap: 6px; border-radius: var(--radius-md); background: var(--tile-action); padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--tile-action-ink); pointer-events: none; }
 
 .mh-foot { display: grid; gap: 14px; margin-top: 32px; }
 .mh-shelf { display: grid; gap: 20px; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); padding: 24px 20px 0; }
@@ -139,7 +136,6 @@
   .mh-part-number { font-size: 34px; line-height: 40px; }
   .mh-part-art { right: 10px; width: 112px; }
   .mh-part-art:not(:has(.tech-plate)) { right: 18px; width: 88px; }
-  .mh-start { bottom: 16px; left: 20px; }
   .mh-book { width: 104px; }
   .mh-also { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mh-also a + a { border-top: 0; border-left: 1px solid var(--border); }

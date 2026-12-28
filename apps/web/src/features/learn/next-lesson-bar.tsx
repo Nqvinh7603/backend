@@ -24,7 +24,8 @@ export function NextLessonBar({ locale, stages }: { locale: Locale; stages: Stag
           <p className="truncate text-item text-foreground">{hasStarted ? `${strings.path.nextTitle}: ${next.lesson.title}` : strings.home.memberTitle}</p>
           <p className="truncate text-desc text-muted-foreground">{hasStarted ? `${strings.path.stage(next.stage.number)}: ${next.stage.title}. ${strings.path.done(progress.done, progress.total)}.` : strings.home.memberNote}</p>
         </div>
-        <Button asChild variant={hasStarted ? "default" : "outline"}>
+        {/* Nút tô đậm của trang là nút trên thẻ hôm nay, ngay bên dưới. */}
+        <Button asChild variant="outline">
           <Link href={localePath(locale, hasStarted ? lessonPath(next.lesson.slug) : PATH_HOME)}>{hasStarted ? strings.path.nextTitle : strings.home.path}</Link>
         </Button>
       </div>
