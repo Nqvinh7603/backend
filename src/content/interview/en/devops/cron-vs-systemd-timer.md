@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**cron**: one line and done, available everywhere. A **systemd timer**: two files, but you get **logs in the journal**, **catch-up runs** after downtime, **no overlapping runs**, and the same limits as any service.
+Small jobs go in cron, one line and done. Backups and anything that must not be missed go in a systemd timer.
 
 | | cron | systemd timer |
 |---|---|---|
@@ -38,20 +38,22 @@ quiz:
 
 1. cron is simple and fine for small jobs.
 2. Timers give logs, catch-up and no overlap.
-3. Either way, a failed job must raise an alert.
+3. A failed job must raise an alert.
 
-## 1. What does a cron line look like?
+## 1. Reading one crontab line
 
-Like a phone alarm: it rings at the set time, and if the phone is off you miss it.
+The line below runs a backup at 2 a.m. every day. If the previous run is still going, `flock -n` skips the new one.
 
 ```bash
 # min hour day month weekday  command    (host timezone; a % in the command must be written \%)
 0 2 * * * flock -n /tmp/backup.lock /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
 ```
 
-cron runs with a minimal PATH: use full paths in scripts, or you get "works by hand, fails in cron".
+When a script works by hand but says `command not found` under cron, the cause is cron's very short PATH. Write the full path of each command, or set PATH yourself at the top of the script.
 
-## 2. What is the timer equivalent?
+## 2. The server was off at 2 a.m.
+
+cron has no memory of missed runs, so there is no backup that night. A timer with `Persistent=true` stores its last run, notices the gap when the machine boots and catches up once.
 
 ```ini
 # /etc/systemd/system/backup.timer  (next to backup.service, which runs the script)
@@ -63,17 +65,15 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Turn it on with `systemctl enable --now backup.timer`; see the schedule with `systemctl list-timers`.
+Turn it on with `systemctl enable --now backup.timer` and see the next run with `systemctl list-timers`.
 
-## 3. Which one do you pick?
+## 3. Which job goes where
 
-- Small job where one missed run is fine: **cron**.
-- Backups and jobs that must run, with logs and failure alerts: **timer**.
-- Jobs that are app logic (reminder emails): `@Scheduled` in the app, see [scheduling in Spring](https://steelreed.com/en/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
+Cleaning temp files can miss a day, so leave it to cron. For backups pick the timer and accept writing two files. Reminder emails are app logic: use `@Scheduled` so they are tested and deployed with the code, see [scheduling in Spring](https://steelreed.com/en/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 
 ## Follow-up questions
 
 - **The app runs 3 instances: how often does `@Scheduled` fire?** Three times; add a lock (ShedLock) or move it to cron on one host.
-- **How do you learn a job failed?** `OnFailure=` in the service triggers an alert script, or ping a heartbeat service.
+- **How do you learn a job failed?** `OnFailure=` in the service triggers an alert script, or the job pings a heartbeat service when it finishes.
 - **Ten hosts all firing at 02:00 and choking the DB?** Timers have `RandomizedDelaySec=` to spread the start; with cron, add a random `sleep` at the top of the script.
-- **Trap:** forgetting `2>&1`, so the cron script's errors vanish and nobody notices the backup failing for weeks.
+- **Trap:** Forget `2>&1` and errors never reach the log file. The backup can fail for weeks while the log looks calm.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CloudFront** là CDN (máy chủ gần người dùng) giữ bản sao ở **edge**. S3 để private, chỉ CloudFront đọc qua **OAC** (Origin Access Control). ALB chỉ nhận request từ CloudFront. Deploy bằng **tên file theo hash**.
+CloudFront là CDN, giữ bản sao ở edge gần người dùng. S3 để private, đọc qua OAC (Origin Access Control). ALB chỉ nhận CloudFront.
 
 ```mermaid
 flowchart TD
@@ -37,28 +37,29 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Bucket private, đọc qua OAC.
-2. Cache key gọn, hit cao.
+2. Cache key gọn thì hit cao.
 3. Deploy bằng tên hash, không invalidation.
 
-## 1. Khoá origin thế nào?
+## 1. Gọi thẳng vào origin phải bị chặn
 
-Như kho hàng chỉ mở cho xe của công ty giao hàng.
+Dán URL S3 của `app.js` vào trình duyệt, cấu hình đúng thì nhận `403 AccessDenied`. Bucket policy chỉ cho `cloudfront.amazonaws.com` đọc, kèm điều kiện `AWS:SourceArn` là ARN của distribution. Đó là OAC, bản thay cho OAI cũ.
 
-- **S3**: bucket policy cho `cloudfront.amazonaws.com` với điều kiện `AWS:SourceArn` là ARN của distribution. OAC thay OAI cũ.
-- **ALB**: security group chỉ mở cho prefix list `com.amazonaws.global.cloudfront.origin-facing`, kèm header bí mật; hoặc dùng **VPC origin** để ALB nằm hẳn trong private subnet.
+ALB cũng phải khoá. Security group chỉ mở cho prefix list `com.amazonaws.global.cloudfront.origin-facing`. Danh sách này gồm cả CloudFront của khách hàng AWS khác, nên thêm một header bí mật. Làm mới thì chọn VPC origin, ALB nằm hẳn trong private subnet.
 
-## 2. Cache key chọn ra sao?
+## 2. `User-Agent` làm hit rate về gần 0
 
-- Chỉ đưa vào key header, cookie, query **thật sự đổi nội dung**. Thêm `User-Agent` là mỗi trình duyệt một bản, hit rate gần 0.
-- `/api/*` dùng policy `CachingDisabled`, chỉ cache file tĩnh.
-- Origin trả `Cache-Control` đúng; dữ liệu riêng từng user để `private`.
+Cache key quyết định hai request có dùng chung một bản sao không. Đưa `User-Agent` vào key là mỗi phiên bản trình duyệt một bản. Chỉ thêm header, cookie, query thật sự đổi nội dung.
 
-## 3. Vì sao không deploy bằng invalidation?
+Với `/api/*` thì dùng policy `CachingDisabled`. Response có dữ liệu riêng của user nên trả thêm `Cache-Control: private`.
 
-Invalidation có hạn mức miễn phí mỗi tháng, vượt thì tính tiền theo path (`/*` tính là một). Lan ra mọi edge mất thời gian, browser vẫn giữ bản cũ. File tên hash cache một năm; `index.html` TTL ngắn.
+## 3. Ghi đè `app.js` rồi invalidation
+
+Các edge không xoá bản cũ cùng lúc, còn bản trong trình duyệt thì invalidation không với tới. Thế là có người nhận HTML mới với JS cũ. Quá hạn mức miễn phí mỗi tháng, invalidation còn tính tiền theo path (`/*` tính là một).
+
+Đặt tên theo hash, như `app.3f2a.js`, thì mỗi bản là một URL riêng, cache một năm cũng được. Tải file hash lên trước, `index.html` lên sau và để TTL ngắn. Giữ file cũ ít lâu cho người đang mở trang.
 
 ## Câu hỏi nối tiếp
 
-- **Lỡ cache response có dữ liệu user?** Invalidation path đó ngay, rồi sửa policy và `Cache-Control`.
+- **Lỡ cache response có dữ liệu user?** Invalidation ngay, rồi sửa policy và `Cache-Control`.
 - **Cần WAF?** Gắn ở CloudFront để chặn trước khi tới origin.
-- **Bẫy:** để ALB public, kẻ tấn công đi vòng CloudFront và WAF.
+- **Bẫy:** Gắn WAF ở CloudFront mà ALB vẫn public thì kẻ tấn công gọi thẳng ALB, WAF không thấy request nào.

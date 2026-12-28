@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trace** là cả hành trình của một request, có một **trace id**; **span** là một đoạn việc trong đó. Header **`traceparent`** mang trace id sang service khác, bên nhận tạo span con.
+Trace là cả hành trình của một request, mang một trace id. Span là một đoạn việc trong đó. Header `traceparent` đưa trace id sang service kế tiếp.
 
 ```mermaid
 sequenceDiagram
@@ -37,42 +37,37 @@ sequenceDiagram
   P-->>O: span 3 là con của span 2
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Trace là hành trình, span là một đoạn.
 2. `traceparent` mang trace id đi.
 3. Chặng nào không truyền là trace đứt.
 
-## 1. Context truyền đi thế nào?
-
-Giống mã vận đơn của bưu kiện: mỗi trạm trung chuyển ghi chặng của mình dưới cùng một mã, nên tra mã là thấy cả hành trình.
+## 1. Header Payment nhận được từ Order
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver-trace id------------------------ span cha ------- sampled
 ```
 
-- HTTP: header `traceparent`. Kafka: header của message.
-- `traceparent` từ Internet không đáng tin: ở biên nên mở trace mới.
-- Trong một process, context nằm ở ThreadLocal, nên chuyển sang executor khác phải mang theo.
+Payment đọc header này, giữ nguyên trace id, tạo span mới và ghi `00f067aa0ba902b7` làm span cha. Nếu Payment tự sinh trace id khác, phần của nó thành một trace riêng, không nối lại được.
 
-## 2. Ai tạo span?
+Gọi qua Kafka thì `traceparent` nằm trong header của message. Đừng tin `traceparent` từ Internet gửi vào; ở gateway nên mở trace mới.
 
-- **OpenTelemetry Java agent** tự tạo span cho Spring MVC, JDBC, Kafka, HTTP client, và đưa `trace_id` vào log.
-- Spring Boot dùng **Micrometer Tracing** (Sleuth đã bỏ từ Boot 3).
-- **Collector** nhận dữ liệu, lọc, lấy mẫu, rồi gửi tới backend; đổi backend không cần deploy lại service.
+## 2. Đổi thread là mất context
 
-## 3. Từ báo lỗi tới nguyên nhân?
+Trong một process, context nằm ở ThreadLocal. Đẩy việc sang executor tự tạo là span ở đó đứng lẻ, nên phải bọc executor để context đi theo.
 
-1. Response lỗi trả kèm `traceId`.
-2. Mở trace, tìm span **lỗi** hoặc span **chiếm nhiều thời gian**.
-3. Lọc log theo `trace_id` để xem chi tiết.
+OpenTelemetry Java agent làm sẵn việc này cho các executor thông dụng, tạo span cho Spring MVC, JDBC, Kafka, HTTP client và đưa `trace_id` vào MDC để in ra log. Muốn cấu hình trong code Spring Boot thì dùng Micrometer Tracing, thứ thay Sleuth từ Boot 3. Chọn một trong hai, bật cả hai dễ bị span trùng.
+
+Span nên gửi qua Collector. Nó lọc, lấy mẫu, chuyển tiếp, nên đổi backend không phải deploy lại service.
+
+## 3. Khách gửi ảnh lỗi có `traceId`
+
+Dán mã đó vào Grafana Tempo hay Jaeger, tìm span báo lỗi hoặc span chiếm nhiều thời gian nhất. Sau đó lọc log theo `trace_id` ấy để đọc exception.
 
 ## Câu hỏi nối tiếp
 
 - **Trace hết 100% request được không?** Thường chỉ lấy mẫu vài phần trăm, nhưng giữ mọi trace lỗi hoặc chậm.
-- **Sinh trace id mới ở mỗi service thì sao?** Trace đứt thành nhiều mảnh, không ghép lại được.
-- **Trace đứt ngay sau gateway?** Gateway gửi header B3, service chỉ đọc `traceparent`: dùng chung một propagator (W3C).
-- **Bẫy:** "Tracing thay được log." Trace cho thấy chậm ở đâu; chi tiết lỗi vẫn nằm ở log.
+- **Trace đứt ngay sau gateway?** Hay gặp gateway gửi header B3 còn service chỉ đọc `traceparent`; cho tất cả dùng W3C.
+- **Bẫy:** Có tracing rồi bỏ bớt log thì biết Payment lỗi ở span nào mà không biết vì sao. Chi tiết vẫn nằm trong log.

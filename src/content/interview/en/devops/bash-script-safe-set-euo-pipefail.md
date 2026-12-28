@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Start with **`set -euo pipefail`** so any error **stops the script**, **quote every variable** (`"$file"`), and make it **safe to run again** (idempotent: one run or five, same result).
+Put `set -euo pipefail` under the shebang so an error stops the script, quote every variable, and write it so a second run gives the same result (idempotent).
 
 | Flag | Without it | With it |
 |---|---|---|
@@ -35,13 +35,13 @@ Start with **`set -euo pipefail`** so any error **stops the script**, **quote ev
 
 **3 points to say:**
 
-1. `set -euo pipefail` on the first line.
-2. Quote variables; block empty ones with `${VAR:?}`.
-3. Idempotent: `mkdir -p`, `ln -sfn`, check before acting.
+1. `set -euo pipefail` at the top.
+2. Block empty variables with `${VAR:?}`.
+3. `mkdir -p`, `ln -sfn` make reruns safe.
 
-## 1. What does a safe skeleton look like?
+## 1. `cp` fails and the symlink moves anyway
 
-Like a recipe that says "no eggs? stop", instead of cooking on and serving a ruined dish.
+The disk is full and the `cp` line below fails. Without `-e`, Bash carries on, `current` points at a directory with no usable jar, and the app can't start again. With `-e` the script stops at `cp`.
 
 ```bash
 #!/usr/bin/env bash
@@ -52,25 +52,29 @@ cp app.jar "$RELEASE_DIR/"
 ln -sfn "$RELEASE_DIR" /opt/order-api/current    # swap symlink, safe to rerun
 ```
 
-## 2. Why quote?
+In `pg_dump shop | gzip > shop.sql.gz`, `pg_dump` can fail while `gzip` succeeds, and without `pipefail` the whole line counts as fine.
 
-- File names with spaces: `rm $f` with `f="my file"` deletes **two** files, `my` and `file`.
-- Empty variables: `rm -rf $DIR/*` becomes `rm -rf /*` (GNU `rm` only refuses a bare `/`, not `/*`).
-- Check with **ShellCheck** (a linter that flags quoting and variable bugs) in CI.
+## 2. An empty variable turns into `rm -rf /*`
 
-## 3. What does idempotent mean in a script?
+With `DIR` empty, `rm -rf $DIR/*` deletes from the root of the machine. GNU `rm` only refuses a bare `/`, so `/*` gets through. `set -u` catches a variable that was never set; `"${DIR:?}"/*` also catches one that is set but empty.
 
-| Not idempotent | Idempotent |
+Missing quotes delete the wrong things too: after `f="my file"`, `rm $f` removes two files, `my` and `file`. Run ShellCheck in CI and it points out each of these.
+
+## 3. Running it a second time
+
+A deploy that died halfway has to be safe to run again:
+
+| Breaks on a rerun | Safe on a rerun |
 |---|---|
 | `mkdir /opt/app` | `mkdir -p /opt/app` |
 | `echo "x" >> config` | `grep -qx "x" config \|\| echo "x" >> config` |
 | `useradd app` | `id app \|\| useradd --system app` |
 
-Once a script passes a few dozen lines or many hosts, move to [Ansible](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/).
+For many hosts, move to [Ansible](https://steelreed.com/en/interview/devops/ansible-playbook-idempotency-vs-terraform/).
 
 ## Follow-up questions
 
 - **Cleaning up temp files on failure?** `trap 'rm -rf "$TMP"' EXIT`.
-- **Does `set -e` have gotchas?** Yes: commands inside `if` or before `||` do not stop it; it is not full error handling.
-- **Two deploys running at once?** Wrap the script in `flock -n /var/lock/deploy.lock`: the second run exits at once instead of clobbering the first.
-- **Trap:** adding `|| true` to "fix" an error, which also hides the real failures.
+- **Which errors does `set -e` miss?** A command that fails in an `if` condition or before `||` doesn't stop the script.
+- **Two deploys running at once?** Wrap the script in `flock -n /var/lock/deploy.lock`; the second run exits at once.
+- **Trap:** Adding `|| true` to quiet a red script silences the real failure too, and you find out the day you need that backup.

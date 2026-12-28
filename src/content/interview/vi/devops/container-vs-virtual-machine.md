@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Máy ảo** chạy **kernel riêng**. **Container** chỉ là **process trên máy chủ**, **dùng chung kernel**, cô lập bằng **namespace**, giới hạn bằng **cgroup**: nhẹ, khởi động nhanh, nhưng **cô lập yếu hơn**.
+Máy ảo chạy kernel riêng. Container là process trên máy chủ, dùng chung kernel, nên nhẹ và khởi động nhanh nhưng cô lập yếu hơn.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,33 @@ flowchart TD
   K --> C1["Container = process<br/>namespace + cgroup"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. VM kernel riêng, container chung kernel host.
 2. Namespace cô lập, cgroup giới hạn.
-3. Nhẹ, nhanh, nhưng cô lập yếu hơn.
+3. Lỗi kernel host ảnh hưởng mọi container.
 
-## 1. Container được tạo từ đâu?
+## 1. Gõ `ps aux` trên host là thấy app
 
-Giống chung cư và nhà riêng: máy ảo là nhà riêng có móng riêng (kernel); container là căn hộ chung móng, có cửa riêng nhưng móng hỏng thì cả toà ảnh hưởng.
+Host Linux liệt kê luôn process `java -jar app.jar`, cạnh các process khác của máy. Gõ lại trong container thì app là PID 1 và gần như đứng một mình. Namespace tạo ra góc nhìn riêng đó về process, mạng, ổ đĩa.
 
-- **Namespace**: cho process cái nhìn riêng về process, mạng, ổ đĩa; app thấy mình là PID 1.
-- **Cgroup**: giới hạn CPU, RAM; vượt RAM thì kernel giết process (**exit code 137**).
-- **Image**: các lớp chỉ đọc chồng lên nhau; container thêm một lớp ghi tạm, xoá container là mất.
+Cgroup lo phần giới hạn: quá CPU thì process bị bóp chậm, quá RAM thì kernel giết nó.
 
-## 2. So sánh
+File của app nằm trong image, gồm các lớp chỉ đọc. Container thêm một lớp ghi tạm, xoá container là mất, nên dữ liệu cần giữ để ở volume.
 
-| | Máy ảo | Container |
-|---|---|---|
-| Kernel | riêng | dùng chung |
-| Khởi động | chục giây – phút | mili giây – giây |
-| Kích thước | GB | MB |
-| Cô lập | mạnh | yếu hơn |
+## 2. Máy ảo nặng hơn vì phải boot cả hệ điều hành
 
-## 3. Production dùng thế nào?
+Máy ảo thường mất chục giây tới vài phút mới sẵn sàng, đĩa tính bằng GB. Container chỉ mở thêm process nên thường lên trong chưa tới một giây, chưa kể lúc JVM khởi động.
 
-Kết hợp: cloud cấp máy ảo làm node, Kubernetes chạy nhiều container trên mỗi máy. Chạy code không tin cậy thì dùng sandbox như **gVisor** hoặc **Firecracker**.
+Đổi lại, kẻ tấn công chiếm được kernel host là chạm tới mọi container. Với máy ảo, họ còn phải vượt qua hypervisor.
+
+## 3. Production dùng cả hai
+
+Cloud cấp máy ảo làm node, Kubernetes chạy nhiều container trên mỗi node. Chạy code người lạ thì dùng gVisor (chặn syscall trước kernel host) hoặc Firecracker (mỗi việc một máy ảo rất nhỏ).
 
 ## Câu hỏi nối tiếp
 
 - **Vì sao exit code 137?** 128 + 9 (SIGKILL), thường do vượt memory limit.
-- **JVM trong container cần nhớ gì?** Java 10+ (và 8u191+) tính heap theo limit của container, nhưng mặc định chỉ 25%; đặt `-XX:MaxRAMPercentage`.
-- **Docker trên Mac, Windows chạy thế nào?** Trong một máy ảo Linux ẩn, vì container cần kernel Linux.
-- **Bẫy:** "Container là máy ảo nhẹ." Thực ra nó là process bình thường bị cô lập.
+- **JVM trong container cần nhớ gì?** Java 10+ (và 8u191+) tính heap theo limit của container, mặc định chỉ 25%; chỉnh bằng `-XX:MaxRAMPercentage`.
+- **Docker trên Mac, Windows chạy thế nào?** Trong một máy ảo Linux ẩn, vì container Linux cần kernel Linux.
+- **Bẫy:** Gọi container là "máy ảo nhẹ" thì dễ bị hỏi vặn: trong container không có kernel nào.

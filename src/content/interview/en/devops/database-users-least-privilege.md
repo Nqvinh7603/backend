@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-One user per job, each with **only the rights** that job needs (least privilege). Usually three: **migration** (changes the schema), **app** (reads and writes data), **readonly** (reports). No app uses a **superuser**.
+One user per job, with only the rights that job needs (least privilege). The app never uses a superuser.
 
 | User | Rights | Used by |
 | --- | --- | --- |
@@ -36,41 +36,41 @@ One user per job, each with **only the rights** that job needs (least privilege)
 **3 points to say:**
 
 1. The app cannot `DROP` or `ALTER`.
-2. Cover future tables with default privileges.
+2. Future tables need default privileges.
 3. A different password per environment.
 
-## 1. How do you grant rights in PostgreSQL?
+## 1. Flyway needs `CREATE TABLE`, the app doesn't
 
-Like hotel key cards: guests open their own room, cleaners open the floors, only the manager has the master card.
+At runtime `OrderRepository` only reads and writes rows. So the app logs in as `app_rw`, while Flyway uses `migrator` through `spring.flyway.user`. On PostgreSQL:
 
 ```sql
 CREATE ROLE app_rw LOGIN PASSWORD '...';
 GRANT CONNECT ON DATABASE shop TO app_rw;
 GRANT USAGE ON SCHEMA public TO app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- serial columns need rights on the sequence
 ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rw;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- serial columns need rights on the sequence
+ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO app_rw;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 and older: anyone can create tables
 ```
 
-`ALTER DEFAULT PRIVILEGES` makes tables Flyway creates later (as `migrator`) grant the app its rights automatically.
+`GRANT ... ON ALL TABLES` covers only the tables that exist now. The two `ALTER DEFAULT PRIVILEGES` statements take care of tables and sequences `migrator` creates later.
 
-## 2. How is MySQL different?
+## 2. A MySQL user is tied to a host
 
-- A user includes the **host**: `'app'@'10.0.%'` can only log in from that network range.
-- `GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'app'@'10.0.%';`
-- `SHOW GRANTS FOR 'app'@'10.0.%';` to check.
+`'app'@'10.0.%'` can only log in from the `10.0.x.x` range. The same name `app` with another host is a different user with its own rights. Grant with `GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'app'@'10.0.%'`, then check with `SHOW GRANTS FOR 'app'@'10.0.%'`.
 
-## 3. How does it help in an incident?
+## 3. When the app has an SQL injection hole
 
-- SQL injection can only read and write tables, not drop the database.
-- A leaked report password exposes reads only, no writes.
-- Database logs show which user did what.
+The attacker's SQL runs with the app's rights. As `app_rw` they can read and change rows, which is bad enough, but `DROP TABLE` is refused. As `postgres` they can drop the whole database and even run OS commands through `COPY ... PROGRAM`. A private subnet doesn't help, because the SQL arrives through the app itself.
+
+Separate users also help you trace things: add `%u` to `log_line_prefix` and every PostgreSQL log line carries the user name.
 
 ## Follow-up questions
 
 - **Quick read-only on PostgreSQL 14+?** `GRANT pg_read_all_data TO report_ro;`
-- **Where do passwords live?** Secrets Manager, Parameter Store or masked CI variables; not in Git.
+- **Where do passwords live?** Secrets Manager, Parameter Store or masked CI variables; never in Git.
 - **Rotating the DB password without downtime?** Create a second user with the same rights, move the app over, then disable the old one.
-- **Trap:** granting rights once, then next week a migration creates a new table and the app fails with `permission denied` because default privileges were forgotten.
+- **Trap:** Forget default privileges and everything works today. Next week a migration adds a table and the app starts failing with `permission denied`.

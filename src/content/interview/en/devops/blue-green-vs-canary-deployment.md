@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Rolling** replaces pods gradually (cheap), **blue-green** moves **all traffic at once** to a new cluster (rollback in seconds, double the cost), **canary** gives **1–5% of users** the new version, then grows by metrics.
+Rolling replaces pods one by one and is cheap. Blue-green moves all traffic at once and switches back fast. Canary gives 1–5% of users the new version first, then grows with the metrics.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,32 @@ flowchart TD
   C -->|"metrics bad"| X["Auto rollback"]
 ```
 
-
-
 **3 points to say:**
 
 1. Canary limits how many users hit a bug.
 2. Blue-green rolls back fastest.
 3. Every strategy needs backward compatibility.
 
-## 1. How do the three compare?
+## 1. Four pods, three ways to replace them
 
-Like changing dishes at a restaurant: swap table by table (rolling), switch the whole menu at once but keep the old kitchen to go back (blue-green), let a few tables taste first (canary).
+Once a rolling update has swapped the first of four pods, about 25% of requests already reach the new version. Kubernetes keeps going as long as new pods pass their readiness probe; it never looks at whether payments are dropping. Going back means replacing pods again, which takes minutes.
 
-| | Rolling | Blue-green | Canary |
-|---|---|---|---|
-| Cost | low | double during the switch | low – medium |
-| Rollback | minutes | seconds | seconds |
-| Users hit by a bug | grows by pod | 100% at once | only the canary % |
+Blue-green starts four new pods alongside the old ones and then moves all traffic over. If it breaks you switch back in seconds, but until then every user hits the bug, and you pay for two clusters.
 
-## 2. How do you canary a payment service?
+Canary splits traffic at the ingress or service mesh, so the new version gets 5% however many pods it has. Rolling is enough for an ordinary service. For payments, pick canary.
 
-- Step **5% → 25% → 50% → 100%**, 10–15 minutes each (Argo Rollouts, Flagger).
-- Compare new versus old: 5xx rate, latency, and **business metrics** like payment success rate.
-- Over a threshold, **roll back automatically**.
+## 2. A canary for the payment service
 
-## 3. How is a feature flag different?
+Step through 5% → 25% → 50% → 100%, 10–15 minutes each, and let Argo Rollouts or Flagger drive it. At every step the tool compares new with old on 5xx rate, latency and payment success rate, and rolls back by itself past a threshold.
 
-A feature flag **separates deploy from release**: the code is in production, but the feature turns on or off through config in seconds. The cost: each flag adds a code path to test and must be cleaned up when done.
+Keep that last number: if the payment gateway declines cards while the API still returns 200, the 5xx chart stays flat.
+
+## 3. Feature flags split deploy from release
+
+The new feature's code goes to production switched off. Turning it on or off is a config change that takes seconds. In exchange, each flag adds a code path to test and has to be removed when you're done.
 
 ## Follow-up questions
 
 - **Blue-green and the DB?** Both clusters usually share one DB, so schema changes still go step by step.
-- **Combining them?** Canary catches technical bugs; feature flags control business risk.
-- **Trap:** "Blue-green has no downtime, so backward compatibility doesn't matter." It still does; the DB and messages are shared.
+- **Combining canary and flags?** Canary catches technical bugs in the new version; the flag decides who sees the feature.
+- **Trap:** If you skip backward compatibility because you have blue-green, then after switching back the old version reads rows and messages written by the new one, and fails.

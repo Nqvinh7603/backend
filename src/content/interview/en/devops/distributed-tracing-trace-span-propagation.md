@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **trace** is a request's whole journey, with one **trace id**; a **span** is one piece of work in it. The **`traceparent`** header carries the trace id to the next service, which creates a child span.
+A trace is a request's whole journey, with one trace id. A span is one piece of work inside it. The `traceparent` header carries the trace id to the next service.
 
 ```mermaid
 sequenceDiagram
@@ -37,42 +37,37 @@ sequenceDiagram
   P-->>O: span 3 is child of span 2
 ```
 
-
-
 **3 points to say:**
 
 1. Trace is the journey, span one piece.
 2. `traceparent` carries the trace id.
 3. A hop that drops it splits the trace.
 
-## 1. How does context travel?
-
-Like a parcel's tracking number: every depot logs its leg under the same number, so looking up the number shows the whole journey.
+## 1. The header Payment gets from Order
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver-trace id------------------------ parent span ---- sampled
 ```
 
-- HTTP: the `traceparent` header. Kafka: message headers.
-- A `traceparent` from the internet is untrusted: start a new trace at the edge.
-- Inside a process, context lives in a ThreadLocal, so it must be carried over when switching executors.
+Payment reads this header, keeps the trace id, starts a new span and records `00f067aa0ba902b7` as its parent. If Payment made up its own trace id, its part would become a separate trace that can't be joined back.
 
-## 2. Who creates spans?
+Over Kafka, `traceparent` travels in the message headers. When a request from the internet brings its own `traceparent`, don't trust it; start a new trace at the gateway.
 
-- The **OpenTelemetry Java agent** creates spans for Spring MVC, JDBC, Kafka, HTTP clients, and puts `trace_id` into logs.
-- Spring Boot uses **Micrometer Tracing** (Sleuth was dropped in Boot 3).
-- A **Collector** receives data, filters, samples, then sends it to a backend; changing backends needs no service redeploy.
+## 2. Switch threads and the context is gone
 
-## 3. From a bug report to the cause?
+Inside a process the context lives in a ThreadLocal. Hand work to an executor you created and its spans stand alone, so wrap the executor to carry the context along.
 
-1. The error response includes the `traceId`.
-2. Open the trace, find the **failed** span or the span **taking most of the time**.
-3. Filter logs by `trace_id` for details.
+The OpenTelemetry Java agent does that for common executors, creates spans for Spring MVC, JDBC, Kafka and HTTP clients, and puts `trace_id` in the MDC so logs can print it. To configure it in Spring Boot code instead, use Micrometer Tracing, which replaced Sleuth in Boot 3. Pick one of the two; running both tends to give you duplicate spans.
+
+Send spans through a Collector. It filters, samples and forwards them to the backend, so changing backends needs no service redeploy.
+
+## 3. A customer sends a screenshot with a `traceId`
+
+Paste the id into Grafana Tempo or Jaeger and look for the failed span or the one taking most of the time. Once you know which service broke, filter the logs by that same `trace_id` and read the exception.
 
 ## Follow-up questions
 
 - **Trace 100% of requests?** Usually only a few percent are sampled, but all failed or slow traces are kept.
-- **A new trace id in every service?** The trace breaks into pieces that can't be joined.
-- **Trace breaks right after the gateway?** It sends B3 headers while services read only `traceparent`: use one propagator (W3C) everywhere.
-- **Trap:** "Tracing replaces logs." Traces show where time goes; error details still live in logs.
+- **Trace breaks right after the gateway?** Often the gateway sends B3 headers while services read only `traceparent`; put everything on W3C.
+- **Trap:** Cut back on logs because you have tracing, and you'll know which Payment span failed but not why. The details are still in the logs.

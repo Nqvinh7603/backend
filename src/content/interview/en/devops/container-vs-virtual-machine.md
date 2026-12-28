@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-A **virtual machine** runs **its own kernel** on a hypervisor. A **container** is just **a process on the host**, **sharing the kernel**, isolated by **namespaces** and limited by **cgroups**: light and fast to start, but **weaker isolation**.
+A virtual machine runs its own kernel. A container is a process on the host that shares the host's kernel, so it is light and starts fast but is less isolated.
 
 ```mermaid
 flowchart TD
@@ -35,38 +35,33 @@ flowchart TD
   K --> C1["Container = process<br/>namespace + cgroup"]
 ```
 
-
-
 **3 points to say:**
 
 1. VMs have their own kernel; containers share the host's.
 2. Namespaces isolate, cgroups limit.
-3. Light and fast, but weaker isolation.
+3. A host kernel bug affects every container.
 
-## 1. What is a container built from?
+## 1. `ps aux` on the host shows your app
 
-Like apartments versus houses: a VM is a house with its own foundation (kernel); a container is an apartment sharing one foundation, with its own door, but if the foundation fails the whole building suffers.
+A Linux host lists the `java -jar app.jar` process right next to everything else on the box. Run it inside the container and the app is PID 1, almost alone. Namespaces create that private view, for processes, network and disks.
 
-- **Namespaces**: give a process its own view of processes, network, disks; the app sees itself as PID 1.
-- **Cgroups**: limit CPU and RAM; over the RAM limit the kernel kills the process (**exit code 137**).
-- **Image**: read-only layers stacked up; a container adds one temporary writable layer, lost when the container is deleted.
+Cgroups handle the limits: over the CPU limit the process is throttled, over the RAM limit the kernel kills it.
 
-## 2. Comparison
+The app's files come from the image, a stack of read-only layers. The container adds a writable layer that is deleted with it, so anything you need to keep goes in a volume.
 
-| | Virtual machine | Container |
-|---|---|---|
-| Kernel | its own | shared |
-| Startup | tens of seconds – minutes | milliseconds – seconds |
-| Size | GB | MB |
-| Isolation | strong | weaker |
+## 2. A VM is heavier because it boots a whole OS
 
-## 3. How is it used in production?
+A VM usually needs tens of seconds to a few minutes before it is ready, and its disk is measured in GB. A container only starts another process, usually in under a second, not counting JVM startup.
 
-Combined: the cloud provides VMs as nodes, and Kubernetes runs many containers on each. For untrusted code, use a sandbox like **gVisor** or **Firecracker**.
+The price is isolation: an attacker who exploits the host kernel reaches every container on the machine. A VM has its own kernel, so they still have to get past the hypervisor.
+
+## 3. Production uses both
+
+The cloud provides VMs as nodes, and Kubernetes runs many containers on each node. To run code sent in by strangers, use gVisor (it intercepts syscalls before they reach the host kernel) or Firecracker (a tiny VM per workload).
 
 ## Follow-up questions
 
 - **Why exit code 137?** 128 + 9 (SIGKILL), usually from exceeding the memory limit.
-- **What to remember about the JVM in containers?** Java 10+ (and 8u191+) sizes the heap from the container limit, but only 25% by default; set `-XX:MaxRAMPercentage`.
-- **How does Docker run on Mac or Windows?** Inside a hidden Linux VM, because containers need a Linux kernel.
-- **Trap:** "A container is a lightweight VM." It's really an ordinary process that's been isolated.
+- **What to remember about the JVM in containers?** Java 10+ (and 8u191+) sizes the heap from the container limit, only 25% by default; adjust it with `-XX:MaxRAMPercentage`.
+- **How does Docker run on Mac or Windows?** Inside a hidden Linux VM, because Linux containers need a Linux kernel.
+- **Trap:** Call a container a "lightweight VM" and expect a follow-up: there is no kernel inside a container.

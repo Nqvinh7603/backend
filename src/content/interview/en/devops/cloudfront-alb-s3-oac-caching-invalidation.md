@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**CloudFront** is a CDN (servers close to users) that keeps copies at the **edge**. S3 stays private; only CloudFront reads it through **OAC** (Origin Access Control). The ALB accepts only CloudFront. Deploy with **hashed file names**.
+CloudFront is a CDN that keeps copies at edges close to users. S3 stays private and is read through OAC (Origin Access Control). The ALB accepts only CloudFront.
 
 ```mermaid
 flowchart TD
@@ -37,28 +37,29 @@ flowchart TD
 **3 points to say:**
 
 1. Private bucket, read through OAC.
-2. Smaller cache key, higher hit rate.
+2. A small cache key means a high hit rate.
 3. Deploy with hashed names, not invalidations.
 
-## 1. How do you lock the origin?
+## 1. Direct calls to the origin must fail
 
-Like a warehouse that opens only for the delivery company's trucks.
+Paste the S3 URL of `app.js` into a browser: with the right setup you get `403 AccessDenied`. The bucket policy lets only `cloudfront.amazonaws.com` read, on the condition that `AWS:SourceArn` is your distribution's ARN. That is OAC, the replacement for the old OAI.
 
-- **S3**: a bucket policy for `cloudfront.amazonaws.com` with an `AWS:SourceArn` condition set to the distribution ARN. OAC replaces the old OAI.
-- **ALB**: a security group open only to the prefix list `com.amazonaws.global.cloudfront.origin-facing`, plus a secret header; or a **VPC origin** so the ALB lives in a private subnet.
+The ALB needs locking too. Its security group opens only to the prefix list `com.amazonaws.global.cloudfront.origin-facing`. That list also covers other AWS customers' CloudFront, so add a secret header too. For a new setup, choose a VPC origin and keep the ALB in a private subnet.
 
-## 2. How do you choose the cache key?
+## 2. `User-Agent` drops the hit rate to almost 0
 
-- Include only headers, cookies and query strings that **really change the content**. Add `User-Agent` and every browser gets its own copy; hit rate near 0.
-- `/api/*` uses the `CachingDisabled` policy; cache static files only.
-- The origin sends correct `Cache-Control`; per-user data is `private`.
+The cache key decides whether two requests can share one copy. Put `User-Agent` in it and every browser version gets its own copy. Add only the headers, cookies and query strings that really change the content.
 
-## 3. Why not deploy with invalidations?
+For `/api/*`, use the `CachingDisabled` policy. Responses with per-user data should also send `Cache-Control: private`.
 
-Invalidations have a monthly free allowance, then each path costs (`/*` counts as one). Reaching every edge takes time, and browsers still hold the old copy. Hashed files cache for a year; `index.html` gets a short TTL.
+## 3. Overwriting `app.js`, then invalidating
+
+Edges don't drop the old copy at the same moment, and an invalidation can't reach the copy inside a browser. So for minutes after a deploy, some people get new HTML with old JS. Beyond the monthly free allowance, invalidations are also billed per path (`/*` counts as one).
+
+With hashed names such as `app.3f2a.js`, each build has its own URL and can be cached for a year. Upload the hashed files first, then `index.html` with a short TTL. Keep the previous build's files for a while for people who still have the page open.
 
 ## Follow-up questions
 
 - **Cached a response with user data by mistake?** Invalidate that path now, then fix the policy and `Cache-Control`.
 - **Need a WAF?** Attach it to CloudFront to block before the origin.
-- **Trap:** leaving the ALB public, so attackers bypass CloudFront and the WAF.
+- **Trap:** With a WAF on CloudFront but a public ALB, attackers call the ALB directly and the WAF never sees the request.

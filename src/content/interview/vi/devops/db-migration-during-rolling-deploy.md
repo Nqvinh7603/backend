@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Dùng **expand/contract** qua nhiều release để schema **hợp với cả code cũ và mới**, vì lúc rolling cả hai cùng chạy. Migration chạy **một lần, trước khi code mới nhận traffic**; sai thì sửa bằng **migration mới**.
+Đổi schema theo expand/contract qua nhiều release, để code cũ và mới cùng chạy được. Migration chạy một lần, trước code mới; sai thì viết migration mới.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,34 @@ flowchart TD
   S --> C["Contract: xoá cột cũ"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Thêm mới, chép, chuyển, xoá cũ.
 2. Mỗi bước là một release.
 3. Rollback deploy không rollback DB.
 
-## 1. Đổi tên cột `name` → `full_name` thế nào?
+## 1. `column "name" does not exist`
 
-Giống chuyển nhà mà vẫn nhận thư: đăng ký địa chỉ mới, nhận ở cả hai nơi một thời gian, rồi mới trả nhà cũ.
+Pod cũ báo lỗi này ngay sau `RENAME COLUMN`, vì vẫn `SELECT name`. Muốn đổi sang `full_name` thì đi từng bước:
 
-1. **Expand**: thêm cột `full_name`; code **ghi cả hai**, vẫn đọc `name`.
-2. **Chép dữ liệu theo lô** (vài nghìn dòng mỗi lần) để không lock bảng lâu.
-3. Code **đọc `full_name`**, vẫn ghi cả hai.
-4. **Ngừng ghi** `name`.
-5. **Contract**: xoá `name` ở release sau.
+1. Expand: thêm cột `full_name` cho phép null, rồi deploy code ghi cả hai cột, vẫn đọc `name`.
+2. Khi mọi pod đã ghi cả hai, chép dữ liệu cũ sang theo lô vài nghìn dòng để không giữ lock lâu.
+3. Code chuyển sang đọc `full_name`, vẫn ghi cả hai. Rollback lúc này vẫn đủ dữ liệu.
+4. Bỏ `NOT NULL` ở `name`, rồi deploy code ngừng ghi cột này.
+5. Contract: xoá `name` ở release sau.
 
-## 2. Chạy migration ở đâu?
+## 2. Migration chạy ở một Job riêng
 
-Chạy ở **một Job hoặc bước pipeline riêng**, đúng một lần. Chạy lúc app khởi động thì các pod xếp hàng chờ khoá của Flyway, và migration dài làm pod quá hạn startup probe, bị restart giữa chừng.
+Nếu app chạy Flyway lúc khởi động, pod đầu giữ khoá, các pod khác đứng chờ. Migration dài hơn hạn của startup probe là Kubernetes restart pod giữa chừng. Tách ra một Job hoặc bước pipeline, xong mới rollout.
 
-## 3. Migration online cần gì?
+## 3. Tạo index trên bảng đang có người ghi
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá. `CONCURRENTLY` không chạy được trong transaction nên migration đó phải chạy ngoài transaction (với Flyway, đặt thêm `flyway.postgresql.transactional.lock=false`); bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
-- MySQL: `ALGORITHM=INSTANT`, hoặc gh-ost cho bảng lớn.
+Trên PostgreSQL, `CREATE INDEX` thường chặn ghi tới khi xong, nên dùng `CREATE INDEX CONCURRENTLY`. Lệnh này không chạy được trong transaction; với Flyway, đặt thêm `flyway.postgresql.transactional.lock=false`. Bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
+
+Các lệnh `ALTER TABLE` nên đi kèm `lock_timeout`. Không có nó, lệnh chờ một transaction dài thì mọi query đến sau cũng xếp hàng. MySQL thì thử `ALGORITHM=INSTANT`, không được thì gh-ost.
 
 ## Câu hỏi nối tiếp
 
-- **Sửa file migration đã chạy được không?** Không, Flyway kiểm checksum sẽ báo lỗi; luôn thêm file mới.
+- **Sửa file migration đã chạy được không?** Không, Flyway kiểm checksum sẽ báo lỗi; thêm file mới.
 - **Lỗi logic sau deploy?** Tắt feature flag trước, rollback code sau.
-- **Bẫy:** "Rollback deploy là rollback cả DB." Dữ liệu đã ghi theo schema mới không tự quay lại.
+- **Bẫy:** Rollback deploy chỉ đưa code cũ về. Cột đã xoá vẫn mất, và code cũ cần nó là lỗi.

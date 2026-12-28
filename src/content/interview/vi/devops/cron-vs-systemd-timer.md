@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**cron**: một dòng là xong. **systemd timer**: hai file, nhưng có **log trong journal**, **chạy bù** khi máy tắt lỡ giờ và **không chạy chồng**.
+Việc nhỏ dùng cron, một dòng là xong. Backup và việc không được lỡ thì dùng systemd timer.
 
 | | cron | systemd timer |
 |---|---|---|
@@ -38,20 +38,22 @@ quiz:
 
 1. cron đơn giản, hợp việc nhỏ.
 2. Timer có log, chạy bù, không chồng.
-3. Dù chọn gì, job hỏng phải có cảnh báo.
+3. Job hỏng phải có cảnh báo.
 
-## 1. Dòng cron trông thế nào?
+## 1. Đọc một dòng crontab
 
-Giống báo thức điện thoại: đặt giờ là kêu, máy tắt thì lỡ luôn.
+Dòng dưới đây chạy backup lúc 2 giờ sáng mỗi ngày. Lượt trước chưa xong thì `flock -n` bỏ lượt mới.
 
 ```bash
 # phút giờ ngày tháng thứ  lệnh    (giờ theo timezone của máy; ký tự % trong lệnh phải viết \%)
 0 2 * * * flock -n /tmp/backup.lock /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
 ```
 
-cron chạy với PATH tối giản: script phải dùng đường dẫn đầy đủ, nếu không "chạy tay được mà cron thì không".
+Script chạy tay thì được mà vào cron lại báo `command not found`, đó là do PATH của cron rất ngắn. Ghi đường dẫn đầy đủ cho từng lệnh, hoặc tự đặt PATH ở đầu script.
 
-## 2. Timer tương đương?
+## 2. Server tắt đúng 2 giờ sáng
+
+cron không nhớ lượt đã lỡ, nên đêm đó không có backup. Timer có `Persistent=true` thì lưu lại lần chạy cuối, máy bật lên thấy thiếu là chạy bù một lần.
 
 ```ini
 # /etc/systemd/system/backup.timer  (cạnh backup.service chạy script)
@@ -63,17 +65,15 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Bật bằng `systemctl enable --now backup.timer`, xem lịch bằng `systemctl list-timers`.
+Bật bằng `systemctl enable --now backup.timer`, xem giờ chạy kế tiếp bằng `systemctl list-timers`.
 
-## 3. Chọn cái nào?
+## 3. Việc nào giao cho ai
 
-- Việc nhỏ, lỡ một lần không sao: **cron**.
-- Backup, việc phải chạy đủ, cần log và cảnh báo khi lỗi: **timer**.
-- Việc thuộc logic app (gửi mail nhắc): `@Scheduled` trong app, xem [lập lịch trong Spring](https://steelreed.com/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
+Dọn file tạm, lỡ một hôm không sao, thì để cron. Backup thì chọn timer. Còn gửi mail nhắc khách là logic của app, dùng `@Scheduled` để nó được test và deploy cùng code, xem [lập lịch trong Spring](https://steelreed.com/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 
 ## Câu hỏi nối tiếp
 
 - **App chạy 3 instance thì `@Scheduled` chạy mấy lần?** Ba lần; cần khoá (ShedLock) hoặc đưa ra cron một máy.
-- **Biết job hỏng thế nào?** `OnFailure=` trong service gọi script gửi cảnh báo, hoặc ping dịch vụ heartbeat.
-- **Mười máy cùng chạy job lúc 02:00 làm nghẽn DB?** Timer có `RandomizedDelaySec=` để rải giờ; cron thì tự thêm `sleep` ngẫu nhiên đầu script.
-- **Bẫy:** quên `2>&1`, lỗi của script cron biến mất, không ai biết backup hỏng mấy tuần.
+- **Biết job hỏng thế nào?** `OnFailure=` trong service gọi script cảnh báo, hoặc job chạy xong thì ping dịch vụ heartbeat.
+- **Mười máy cùng chạy lúc 02:00 làm nghẽn DB?** Timer có `RandomizedDelaySec=` để rải giờ; với cron thì thêm `sleep` ngẫu nhiên đầu script.
+- **Bẫy:** Quên `2>&1` thì lỗi không vào file log. Backup hỏng mấy tuần mà mở log ra vẫn thấy yên ổn.
