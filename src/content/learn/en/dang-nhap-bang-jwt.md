@@ -4,13 +4,13 @@ goal: Issue a token at login, and understand what Spring Security does with it o
 minutes: 45
 ---
 
-Lan has just logged in. Lan's next request reaches the server, and the server has no idea who it is from, because HTTP remembers nothing between two requests. Sending the password along every time is not a good answer.
+Lan has just logged in. Lan's next request reaches the server, and the server has no idea who it is from, because HTTP remembers nothing between two requests. If every request carried the password, it would leak easily.
 
-Cinemas solve this with a ticket. You pay once at the counter, and at the door you only show a ticket with the cinema's stamp.
+The usual solution is to log in once and receive a token, a string that proves you have logged in. Later requests only send that token.
 
-## Open a ticket and look inside
+## Read the three parts of a JWT: header, payload and signature
 
-Our ticket is called a JWT (JSON Web Token), a long string in three parts separated by dots. This is a real token from the project. The first two parts are written in Base64, a way to write bytes as text, so they open without any key. In `split("\\.")` the `\\` is there because a bare `.` would mean "any character":
+A JWT (JSON Web Token) is a token in three parts separated by dots: header, payload and signature. The code below reads the first two parts of a real token from the project. They are written in Base64, a way to write bytes as text, so they can be read without any key. In `split("\\.")` the `\\` is there because a `.` on its own means "any character":
 
 ```java run
 import java.util.Base64;
@@ -32,19 +32,19 @@ public class Main {
 {"exp":1798384879,"sub":"1","iat":1798381279}
 ```
 
-`sub` is the user's id, `iat` and `exp` are when it was issued and when it expires, in seconds since the start of 1970. Anyone holding the token can read this, so put nothing private here.
+The first line is the header, where `alg` is the signing algorithm. The second is the payload: `sub` is the user's id, `iat` and `exp` are when the token was issued and when it expires, in seconds since the start of 1970. Anyone holding the token can read this, so put nothing private here.
 
 The third part is the signature, calculated from the first two parts and a secret key that only the server has. If Minh changes `"sub":"1"` to `"2"`, the signature no longer matches, and without the key Minh cannot work out a new one. The signature only guarantees that nobody has changed the content. It does not know who is holding the token, so whoever holds Lan's token is treated as Lan.
 
-## Issue the ticket
+## Create a JWT after login
 
-First make a key (on Windows, run this in Git Bash, which comes with Git):
+Create a secret key to sign tokens (on Windows, run this in Git Bash, which comes with Git):
 
 ```bash
 openssl rand -base64 48
 ```
 
-The key must not live in your code. Once it has been pushed to Git, deleting it in a later commit does not help; you have to change the key. Put it into the environment variable `JWT_SECRET`. In IntelliJ: **Run > Edit Configurations**, in the **Environment variables** box write `JWT_SECRET=...`. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
+The key must not live in your code. If it ever gets pushed to Git, change the key, because the old commit keeps it even after you delete it in a later one. Put it into the environment variable `JWT_SECRET`, a value set outside the code. In IntelliJ: **Run > Edit Configurations**, in the **Environment variables** box write `JWT_SECRET=...`. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
 
 Add the library and the settings:
 
@@ -88,7 +88,7 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-One object signs and one checks, sharing that key:
+`JwtEncoder` signs tokens and `JwtDecoder` checks them, both with that same key:
 
 ```java file="src/main/java/com/example/expenses/auth/JwtConfig.java"
 package com.example.expenses.auth;
@@ -150,7 +150,7 @@ public record LoginRequest(@NotBlank String email, @NotBlank String password) {
 }
 ```
 
-`AuthService` also takes a `TokenService tokens`, `AuthController` gains a path and `ApiExceptionHandler` gains a status:
+`AuthService` also takes a `TokenService tokens`, `AuthController` gains the path `/login`, and `ApiExceptionHandler` returns 401 for a failed login:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthService.java"
 public TokenResponse login(LoginRequest request) {
@@ -176,9 +176,9 @@ public ProblemDetail handleBadCredentials(BadCredentialsException e) {
 }
 ```
 
-## Lock the door
+## Check the JWT on every request with Spring Security
 
-Replace the old method in `SecurityConfig`:
+Replace the old method in `SecurityConfig` to require a token:
 
 ```java file="src/main/java/com/example/expenses/auth/SecurityConfig.java"
 @Bean
@@ -196,9 +196,9 @@ public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Excepti
 }
 ```
 
-In `authorizeHttpRequests` the first rule that matches wins: anybody may register and log in, and everything else needs a valid token. `DispatcherType.ERROR` is the trip the server itself makes to its error page; block it and other errors show up as a misleading 401. `STATELESS` means remember nobody between two requests. `oauth2ResourceServer` adds the part that reads the token.
+In `authorizeHttpRequests`, Spring uses the first rule that matches: anybody may register and log in, and every other path needs a valid token. `DispatcherType.ERROR` is when the server itself forwards to its error page; block it and other errors are wrongly reported as 401. `STATELESS` means the server stores no login information between two requests. `oauth2ResourceServer` adds the part that reads the token.
 
-That part is a filter. A filter is an object in front of the controller that receives the request and either lets it continue or answers it itself. This app has 13 of them in a row, and the two worth remembering are in the picture:
+That part is a filter. A filter is an object in front of the controller that receives the request and either lets it continue or answers it itself. This app has 13 filters that run one after another, and the diagram shows the two you need to know:
 
 ```mermaid
 flowchart TD
@@ -212,13 +212,13 @@ flowchart TD
     E -->|"allowed"| F["Controller"]
 ```
 
-`SecurityContextHolder` is a slot that belongs to the thread running this request. Once the answer is sent the slot is cleared, because the thread goes on to serve somebody else. Notice that a request without a token does get past the first filter; it is `AuthorizationFilter` that turns it down.
+`SecurityContextHolder` stores the user of the current request, separately for the thread handling it. Once the response is sent this is cleared, because the thread goes on to handle somebody else's request. A request without a token does get past the first filter; `AuthorizationFilter` rejects it.
 
-## Two things to know before you choose this
+## Understand why CSRF can be off and why a JWT is hard to revoke
 
-The line that disables `csrf` looks suspicious. CSRF is when a foreign page makes Lan's browser send a request to your API. The browser attaches cookies by itself, so the server thinks Lan wanted it. It does not attach a token in the `Authorization` header by itself, and the foreign page does not have one. If you keep the token in a cookie, or use sessions or HTTP Basic, CSRF protection has to be on again.
+CSRF (Cross-Site Request Forgery) is an attack in which another website makes Lan's browser send a request to your API. The browser sends cookies along by itself, so if login relies on a cookie, the server thinks Lan made the request. The browser does not send a token in the `Authorization` header by itself, and the other website does not have it, so this app can turn CSRF protection off. If you keep the token in a cookie, or use sessions or HTTP Basic (the browser sends those credentials by itself too), turn it on again.
 
-The other one is a real drawback: logging out does not kill the token. The server keeps no list, so a stolen token works until it expires. That is why the lifetime is only one hour. To revoke one at once, every request would have to check a block list as well.
+A JWT has one drawback: logging out does not make the token invalid. The server keeps no list of tokens, so a stolen one works until it expires. That is why the lifetime is only one hour. To revoke a token immediately, every request would have to check a list of blocked tokens.
 
 ## Your turn
 
@@ -251,11 +251,11 @@ Yes, if the key is the same and the token has not expired. The server only recal
 ::::
 
 ::::deep[Lan is deleted from `app_user`. What happens to Lan's token?]
-It still passes the filter until it expires, because the filter does not ask the database.
+It still passes the filter until it expires, because the filter does not look in the database.
 ::::
 
 ::::deep[Why do a wrong email and a wrong password give the same message?]
-Two different messages would tell a stranger which emails have an account. This app still gives that away at sign-up (the 409), and by answering faster for an unknown email, because it has no hash to check.
+Two different messages would tell a stranger which emails have an account. This app still gives that away at sign-up (the 409) and at login, where an unknown email gets a faster answer because there is no hash to check.
 ::::
 
 ## When an interviewer asks
