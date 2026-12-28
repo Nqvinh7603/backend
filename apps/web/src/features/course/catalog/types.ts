@@ -21,7 +21,8 @@ export type CourseContent = {
   pitch: string;
   parts: CoursePart[];
   outcome: { items: { title: string; body: string }[]; proof?: string };
-  product?: { title: string; lead: string; figures: ProductFigure[] };
+  // place: hình nằm trong mục "Học xong làm được gì" hay "Cách học một chương".
+  product?: { place: "outcome" | "how"; title: string; lead: string; figures: ProductFigure[] };
   steps: { title: string; body: string }[];
   needs: string[];
   includes: string[];

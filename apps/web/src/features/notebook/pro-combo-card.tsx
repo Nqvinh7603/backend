@@ -13,8 +13,8 @@ import { formatVnd } from "./catalog";
 import { useOwnsNotebook } from "./owned-badge";
 import { notebookStrings } from "./strings";
 
-// Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026) dưới lưới mục lục. Trang tĩnh: giá và phần tiết kiệm lấy từ
-// GET /api/notebooks/catalog (proCombo), không có (chưa tới ngày bán, đã có đủ 6 cuốn, Pro trọn đời) thì không vẽ gì.
+// Combo Pro 3 tháng + trọn bộ sổ tay (11/12/2026) dưới lưới mục lục. Trang tĩnh: giá và phần tiết kiệm lấy từ
+// GET /api/notebooks/catalog (proCombo), không có (chưa tới ngày bán, đã có đủ bộ, Pro trọn đời) thì không vẽ gì.
 // Mua: sang trang thanh toán Pro với ?plan=<mã combo> (trang đó tự tạo đơn và hiện QR); khách đăng nhập trước.
 export function ProComboCard({ locale }: { locale: Locale }) {
   const text = notebookStrings(locale);
@@ -53,7 +53,7 @@ export function ProComboCard({ locale }: { locale: Locale }) {
           <span className="text-title font-semibold text-foreground tabular-nums">{formatVnd(combo.priceVnd, locale)}</span>
           {isCheaper && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(deal.separateVnd, locale)}</s>}
         </span>
-        <Link href={href} className={cn(buttonVariants({ size: "lg" }))}>
+        <Link href={href} className={cn(buttonVariants({ size: "lg", variant: "outline" }))}>
           {text.proComboBuy}
         </Link>
       </div>

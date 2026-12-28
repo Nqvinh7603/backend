@@ -1,12 +1,10 @@
 import type { CourseContent, ProductFigure } from "./catalog/types";
 
-// "Sản phẩm hoàn chỉnh": ảnh, lệnh và con số thật lấy từ bản lời giải đang chạy.
+// Ảnh, lệnh và con số thật lấy từ bản lời giải đang chạy. Nằm trong mục mà nó minh hoạ (product.place), không phải một mục riêng.
 export function CourseProduct({ product }: { product: NonNullable<CourseContent["product"]> }) {
   return (
-    <section aria-labelledby="product">
-      <h2 id="product" className="text-heading text-foreground">
-        {product.title}
-      </h2>
+    <div className="mt-8">
+      <h3 className="text-item text-foreground">{product.title}</h3>
       <p className="mt-1 text-ui text-pretty text-muted-foreground">{product.lead}</p>
       <div className="mt-4 grid gap-8">
         {product.figures.map((figure) => (
@@ -16,7 +14,7 @@ export function CourseProduct({ product }: { product: NonNullable<CourseContent[
           </figure>
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 

@@ -53,7 +53,7 @@ function subscribeSidebarAttribute(onChange: () => void) {
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
-// sáu mục chính rồi nhóm Của tôi và Quản trị (mọi mục của khu quản trị, kèm số việc đang chờ); thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+// bảy mục chính rồi nhóm Của tôi và Quản trị (mọi mục của khu quản trị, kèm số việc đang chờ); thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>

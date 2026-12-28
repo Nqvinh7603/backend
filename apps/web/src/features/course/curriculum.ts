@@ -1,9 +1,9 @@
-import type { CoursePart } from "./catalog/types";
+import type { CourseLogo, CoursePart } from "./catalog/types";
 import type { ChapterInfo } from "./types";
 
 // Lộ trình trên trang khoá học: các chương gom thành phần. Số chương, số mục, số giờ đều cộng từ dữ liệu thật của khoá.
 export type Hours = { min: number; max: number };
-export type CurriculumPart = { title: string; chapters: ChapterInfo[]; hours: Hours | null };
+export type CurriculumPart = { title: string; logos: CourseLogo[]; chapters: ChapterInfo[]; hours: Hours | null };
 
 // "3–4 giờ" thành 3 và 4. Dạng khác thì null, và tổng của nhóm có nó cũng null (thà không ghi còn hơn ghi thiếu).
 export function parseHours(duration: string): Hours | null {
@@ -25,6 +25,6 @@ export function groupChapters(chapters: ChapterInfo[], parts: CoursePart[]): Cur
   const last = parts.length - 1;
   return parts.map((part, index) => {
     const own = chapters.filter(({ number }) => (number >= part.from && number <= part.to) || (index === last && number > part.to));
-    return { title: part.title, chapters: own, hours: totalHours(own) };
+    return { title: part.title, logos: part.logos, chapters: own, hours: totalHours(own) };
   }).filter((part) => part.chapters.length > 0);
 }

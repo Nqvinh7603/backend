@@ -20,7 +20,20 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
 }
 
 // Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên tám ô chủ đề nằm ngay màn đầu.
-// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: lộ trình ôn, kiểm tra trình độ, Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
+// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: bốn cách ôn (kiểm tra trình độ, lộ trình, theo JD, theo dự án), rồi câu trắc nghiệm trả lời được ngay.
+// Vài chủ đề đầu của nhóm, vừa hai dòng trên ô: lấy trọn tên, không cắt giữa chừng bằng "…".
+function shortNote(titles: string[]) {
+  let note = titles[0] ?? "";
+  for (const title of titles.slice(1)) {
+    if (`${note}, ${title}`.length > 42) break;
+    note = `${note}, ${title}`;
+  }
+  return note;
+}
+
+// Nhóm chỉ có vài câu hay gặp (DevOps) thì ghi tổng số câu: con số nhỏ làm người học tưởng nhóm gần như trống.
+const hasCore = (group: { coreCount: number }) => group.coreCount >= 10;
+
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -33,7 +46,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   // Câu miễn phí đầu tiên theo thứ tự học, Junior trước.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const first = deck.filter((card) => card.access === "free").sort((a, b) => rank[a.level] - rank[b.level])[0];
-  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, questionCount: group.coreCount || group.questionCount, unit: group.coreCount > 0 && group.coreCount < group.questionCount ? text.coreUnit : undefined, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, questionCount: hasCore(group) ? group.coreCount : group.questionCount, unit: hasCore(group) ? text.coreUnit : undefined, note: shortNote((members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title)), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
 
   const gridProps = {
     locale: lang,
@@ -56,8 +69,13 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>
-        <HubLinks locale={lang} className="mt-6" />
-        {tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}
+        <HubLinks locale={lang} className="mt-12" />
+        {tryQuestions.length > 0 && (
+          <>
+            <h2 className="mt-12 text-title-sm font-semibold text-balance text-foreground">{text.tryCard.label}</h2>
+            <TryCard locale={lang} questions={tryQuestions} />
+          </>
+        )}
       </StageBody>
     </StagePage>
   );

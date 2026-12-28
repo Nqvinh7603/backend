@@ -7,7 +7,7 @@ const strings = {
     locked: {
       kicker: "Câu chuyên sâu",
       title: "Đáp án câu này dành cho Pro",
-      body: "Đây là câu trong bộ bí kíp: tình huống thật, số liệu đo được, đánh đổi và câu hỏi vặn mà ít bài viết nói tới. Trả lời ngắn, giải thích sâu, mẹo trả lời và code mẫu chỉ mở cho tài khoản Pro.",
+      body: "Đây là câu hỏi chuyên sâu, có tình huống thật, số liệu đo được, đánh đổi và những câu hỏi nối tiếp khó mà ít bài viết nói tới. Trả lời ngắn, giải thích sâu, mẹo trả lời và code mẫu chỉ mở cho tài khoản Pro.",
       perks: ["Mở khoá câu hỏi chuyên sâu", "Phỏng vấn thử bấm giờ, tự chấm điểm", "Ôn lại cả thẻ của câu chuyên sâu", "Chạy code bài tập ngay trên trình duyệt"],
       cta: "Mở khoá Pro",
       from: (price: string) => `từ ${price}`,
@@ -23,7 +23,7 @@ const strings = {
       sqlTitle: "Chấm bài SQL này cần Pro",
       sqlBody: "Bạn vẫn chạy SQL và xem kết quả trên dữ liệu mẫu. Chấm tự động, gợi ý và lời giải của bài này có ở gói Pro.",
       labTitle: "Bài dự án này cần Pro",
-      labBody: "Các bước làm, kết quả phải thấy, phần thử phá và câu hỏi agent hỏi lại của bài này có ở gói Pro.",
+      labBody: "Các bước làm, kết quả cần thấy, phần cố ý gây lỗi và các câu agent hỏi lại của bài này có ở gói Pro.",
       proOnlyTitle: "Bài này chỉ dành cho Pro",
       proOnlyBody: "Đây là một trong những bài khó nhất: không có lượt dùng thử, đề và code mẫu chỉ mở với gói Pro.",
     },
@@ -152,7 +152,7 @@ const strings = {
     },
     account: {
       title: "Gói Pro",
-      member: "Bạn đang dùng gói thành viên: đọc đủ các câu miễn phí; câu chuyên sâu (bí kíp) cần Pro.",
+      member: "Bạn đang dùng gói thành viên: đọc đủ các câu miễn phí; câu chuyên sâu cần Pro.",
       pro: (date: string | null) => (date ? `Pro còn hạn tới ${date}.` : "Pro không giới hạn thời gian."),
       bypass: "Quản trị viên: xem được toàn bộ nội dung.",
       upgrade: "Mở khoá Pro",
@@ -166,7 +166,7 @@ const strings = {
     locked: {
       kicker: "In-depth question",
       title: "This answer is for Pro",
-      body: "This question is part of the playbook: real incidents, measured numbers, trade-offs and tricky follow-ups few articles cover. The short answer, deep dive, tips and code are open to Pro accounts only.",
+      body: "This is an in-depth question, with real incidents, measured numbers, trade-offs and hard follow-up questions that few articles cover. The short answer, deep dive, tips and code are open to Pro accounts only.",
       perks: ["Unlock in-depth questions", "Timed mock interviews with self-scoring", "Review in-depth cards too", "Run exercise code right in the browser"],
       cta: "Unlock Pro",
       from: (price: string) => `from ${price}`,
@@ -182,7 +182,7 @@ const strings = {
       sqlTitle: "Grading this SQL exercise needs Pro",
       sqlBody: "You can still run SQL and see results on the sample data. Automatic grading, hints and the solution for this exercise are part of Pro.",
       labTitle: "This project lab needs Pro",
-      labBody: "The steps, the expected result, the break-it part and the agent's follow-up questions of this lab are part of Pro.",
+      labBody: "The steps, the expected result, the part where you break it on purpose and the agent's follow-up questions of this lab are part of Pro.",
       proOnlyTitle: "This one is Pro only",
       proOnlyBody: "One of the hardest exercises: there is no trial, and the task and starter code open with Pro only.",
     },
@@ -302,7 +302,7 @@ const strings = {
     },
     account: {
       title: "Pro plan",
-      member: "You are on the member plan: free questions in full; in-depth questions (the playbook) need Pro.",
+      member: "You are on the member plan: free questions in full; in-depth questions need Pro.",
       pro: (date: string | null) => (date ? `Pro runs until ${date}.` : "Pro with no end date."),
       bypass: "Administrator: all content is open to you.",
       upgrade: "Unlock Pro",

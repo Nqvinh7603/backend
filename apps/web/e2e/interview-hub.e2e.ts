@@ -3,7 +3,7 @@ import { waitUntilRunning } from "./running";
 
 test("Phỏng vấn: trả lời ngay một câu, biết đúng sai, sang câu nhóm khác; ô tìm lọc được ô chủ đề", async ({ page }) => {
   await page.goto("/interview/");
-  const card = page.getByRole("region", { name: "Trả lời thử một câu" });
+  const card = page.getByRole("region", { name: "Làm thử câu trắc nghiệm" });
   const options = card.getByRole("group", { name: "Các lựa chọn" }).getByRole("button");
   await expect(options).toHaveCount(4);
   const question = await card.getByRole("heading").innerText();

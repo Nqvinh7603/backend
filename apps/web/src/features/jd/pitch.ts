@@ -6,16 +6,16 @@ export const JD_PATH = "/jd/";
 
 const PITCH = {
   vi: {
-    title: "Có JD rồi? Dán vào đây",
-    lead: "Dán tin tuyển dụng Java bạn định nộp, nhận ngay những câu nên ôn cho từng ngày tới buổi phỏng vấn. Không cần tài khoản.",
-    heroButton: "Dán JD, ra lịch ôn",
-    row: "Có JD rồi? Dán vào, ra đúng những câu nên ôn",
+    title: "Ôn theo tin tuyển dụng",
+    lead: "Dán nội dung tin tuyển dụng (JD) vị trí Java để có danh sách câu nên ôn cho từng ngày tới buổi phỏng vấn. Không cần tài khoản.",
+    heroButton: "Ôn theo tin tuyển dụng",
+    row: "Dán nội dung tin tuyển dụng (JD) để xem những câu nên ôn",
   },
   en: {
-    title: "Got a job ad? Paste it here",
-    lead: "Paste the Java job ad you want to apply for and get the questions worth reviewing, day by day up to the interview. No account needed.",
-    heroButton: "Paste a job ad",
-    row: "Got a job ad? Paste it and see which questions to review",
+    title: "Prepare from a job ad",
+    lead: "Paste a Java job ad to get the questions worth reviewing, day by day up to the interview. No account needed.",
+    heroButton: "Prepare from a job ad",
+    row: "Paste a job ad to see which questions to review",
   },
 } as const;
 

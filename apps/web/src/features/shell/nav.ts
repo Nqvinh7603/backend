@@ -113,9 +113,10 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
-// Menu cho khách và thành viên: sáu mục, theo đúng thứ tự học (27/12/2026, chủ dự án: "các page link sao cho dễ hiểu, không bị loạn").
-// Lộ trình = các bài học từ số 0 (28/12 đổi lại từ "Học"); Khoá học ra mục riêng; Phỏng vấn gồm cả lộ trình ôn, kiểm tra trình độ và Dán JD; Thư viện gồm bài viết, sổ tay,
-// từ vựng, đọc theo chương; Luyện tập gồm Java, SQL, mô phỏng, MiniWallet, AWS, Review PR, sự cố. Mọi trang giữ nguyên URL.
+// Menu cho khách và thành viên: bảy mục, theo đúng thứ tự học (27/12/2026, chủ dự án: "các page link sao cho dễ hiểu, không bị loạn").
+// Lộ trình = các bài học từ số 0 (28/12 đổi lại từ "Học"); Khoá học ra mục riêng; Phỏng vấn gồm cả lộ trình ôn, kiểm tra trình độ và Dán JD; Thư viện gồm bài viết,
+// từ vựng, đọc theo chương; Luyện tập gồm Java, SQL, Review PR, sự cố, MiniWallet, AWS, mô phỏng. Mọi trang giữ nguyên URL.
+// Sổ tay có mục riêng (28/12/2026, chủ dự án muốn khách thấy để mua), vẫn theo cờ notebook. Bảng menu_item trên web thật đã có dòng này.
 // Kho tài nguyên và Đóng góp ở chân trang; mời bạn, bảng xếp hạng ở menu tài khoản. Ô tìm vẫn ra mọi trang (server/destinations.ts).
 // Của tôi chỉ hiện với thành viên. Khoá "exercises" giữ tên cũ để khớp bảng menu_item (V88 đổi nhãn và đường dẫn).
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
@@ -128,7 +129,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "exercises", label: menu.practice, href: href("/practice/"), icon: Code2, match: ["/practice"], covers: ["/project", "/architecture", "/review-pr", "/incident-labs", "/aws-labs", "/thu-thach", "/challenge"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review", "/roadmap/interview"], covers: ["/jd", "/level-test"], inBottomBar: true },
         { key: "course", label: menu.courses, href: href("/courses/"), icon: Wallet, match: ["/courses"] },
-        { key: "posts", label: menu.library, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags"], covers: ["/book", "/notebooks", "/vocab", "/resources"], inBottomBar: true },
+        { key: "posts", label: menu.library, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags"], covers: ["/book", "/vocab", "/resources"], inBottomBar: true },
+        { key: "notebook", label: menu.notebook, href: href("/notebooks/"), icon: NotebookPen, match: ["/notebooks"], feature: "notebook" },
         { key: "pro", label: menu.pro, href: href("/pro/"), icon: Crown, match: ["/pro"], covers: ["/me/pro"] },
       ],
     },

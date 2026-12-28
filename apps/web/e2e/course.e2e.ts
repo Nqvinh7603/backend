@@ -29,6 +29,8 @@ async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order:
       shop.order = ORDER;
       return route.fulfill({ json: ORDER });
     }
+    // Bấm trước khi biết là khách: nút gửi luôn, API thật trả 401 rồi trang mới đưa đi đăng nhập.
+    if (path.endsWith("/join") && role === "guest") return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
     if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE } });
     // Ưu đãi đang chạy tự áp mã của nó; API thật luôn trả danh sách gói.
     if (path.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: path.split("/").pop(), plans: [] } });
@@ -181,7 +183,7 @@ test("Given the course was bought in another tab, When they press buy, Then they
 test("Given the curriculum, When a guest opens a paid chapter, Then they see its lessons and a way to buy, not its text", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
-  const curriculum = page.getByRole("region", { name: "Lộ trình học" });
+  const curriculum = page.getByRole("region", { name: "Nội dung các chương" });
   await expect(curriculum.getByRole("link", { name: "Đọc chương 1" })).toBeVisible();
   const paid = curriculum.getByRole("link", { name: "Đọc thử chương 2" });
   await expect(paid).toBeHidden();
@@ -231,7 +233,7 @@ test("Given the list, Then both courses, their price and the setup page are one 
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(2);
   await expect(page.getByText("Miễn phí", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Chuẩn bị máy" }).click();
+  await page.getByRole("link", { name: "Xem hướng dẫn cài đặt" }).click();
   await page.getByRole("tab", { name: "macOS" }).click();
   await expect(page.getByText("brew install git gh")).toBeVisible();
 });

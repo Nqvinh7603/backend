@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { StageBody, StagePage, StageTitle } from "@/components/page-stage";
-import { PostsTabs } from "@/features/posts/components/posts-tabs";
 import type { NotebookId } from "@/features/pro/notebooks";
 import type { Locale } from "@/lib/i18n";
 import { formatVnd, isWritten, localNotebook, NOTEBOOK_COMBO, NOTEBOOKS, notebookHref } from "./catalog";
@@ -49,8 +48,7 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
         </NotebookShelf>
       </section>
       <StageBody className="pt-4 sm:pt-6">
-        <PostsTabs locale={locale} active="notebooks" className="" />
-        <h2 className="mt-8 text-heading text-foreground">{text.inside}</h2>
+        <h2 className="text-heading text-foreground">{text.inside}</h2>
         <ul className="ns-toc mt-5">
           {onShelf.map((notebook) => (
             <li key={notebook.id} className="ns-row" data-nb-book={notebook.id}>
