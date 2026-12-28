@@ -39,7 +39,7 @@ flowchart LR
 2. W3C: every browser understands the same commands.
 3. Each command is a network round trip.
 
-## 1. Four lines of Java, four requests
+## 1. Each Selenium command is an HTTP request
 
 `new ChromeDriver()` starts a chromedriver process on your machine. It opens an HTTP port and waits, and from then on each line of Java is a request to that port:
 
@@ -52,15 +52,15 @@ driver.quit();                               // DELETE /session/{id}
 
 For `findElement`, chromedriver searches the page's live DOM, including anything JavaScript added, and returns an id for the element. A later `click()` sends that id along.
 
-## 2. Chrome updates itself and tests say `session not created`
+## 2. Selenium Manager downloads the matching chromedriver
 
 Chromedriver has to match Chrome's major version, so every Chrome update used to mean downloading a new driver. Since Selenium 4.6, Selenium Manager fetches the matching one for you. A new project doesn't need a driver-management library.
 
-## 3. Moving to Firefox without touching the test steps
+## 3. The W3C standard makes switching browsers easy
 
 Chrome, Firefox, Edge and Safari all accept the W3C commands. Swap `ChromeDriver` for `FirefoxDriver` and leave the rest alone. To run on another machine, point `RemoteWebDriver` at a Grid; the protocol is the same.
 
-Request and response over HTTP has one gap: the browser can't tell the test anything on its own. To listen to console logs or intercept network requests, use WebDriver BiDi, which runs over a two-way WebSocket.
+Request and response over HTTP has one limitation: the browser can't tell the test anything on its own. To listen to console logs or intercept network requests, use WebDriver BiDi, which runs over a two-way WebSocket.
 
 ## Follow-up questions
 

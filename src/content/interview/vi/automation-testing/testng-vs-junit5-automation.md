@@ -39,7 +39,7 @@ Cả hai đủ dùng. TestNG có sẵn group, `@DataProvider` và chạy song so
 2. Group/tag: smoke trên PR, regression ban đêm.
 3. Song song thì mỗi thread một WebDriver.
 
-## 1. Hai dòng dữ liệu, `showsError` chạy hai lần
+## 1. Chạy một test với nhiều bộ dữ liệu bằng `@DataProvider`
 
 TestNG gọi `badLogins()` trước, nhận về hai dòng, rồi chạy `showsError` cho từng dòng với email và câu báo lỗi tương ứng:
 
@@ -53,7 +53,7 @@ public void showsError(String email, String message) { ... }
 
 Cần thêm ca thứ ba thì thêm một dòng. Bên JUnit, `@ParameterizedTest` với `@MethodSource` làm cùng việc đó. Ca này gắn group `regression` nên để chạy ban đêm, PR chỉ chạy `smoke` cho nhanh.
 
-## 2. Bốn thread giành nhau một trình duyệt
+## 2. Chạy song song với `ThreadLocal<WebDriver>`
 
 Bật song song lên và test này bấm vào trang của test kia. Thường là do một biến `static WebDriver` dùng chung cho cả suite, mà WebDriver không thread-safe. Cất driver trong `ThreadLocal` để mỗi thread có trình duyệt riêng:
 
@@ -63,9 +63,9 @@ private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 @AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
-## 3. Dự án Spring thì cứ JUnit
+## 3. Khi nào chọn JUnit hay TestNG
 
-Unit test đã chạy bằng JUnit thì test giao diện dùng luôn, đỡ phải nuôi hai framework. Bản hiện tại là JUnit 6, các annotation trong bảng vẫn y nguyên.
+Unit test đã chạy bằng JUnit thì test giao diện dùng luôn, đỡ phải bảo trì hai framework. Bản hiện tại là JUnit 6, các annotation trong bảng vẫn y nguyên.
 
 TestNG đáng chọn khi bộ test UI đứng riêng một repo và cần retry có sẵn (`IRetryAnalyzer`); JUnit phải nhờ extension hoặc Maven Surefire. Dè chừng `dependsOnMethods` của TestNG: ca trước đỏ là ca sau bị bỏ qua, và khó chạy lẻ từng ca.
 

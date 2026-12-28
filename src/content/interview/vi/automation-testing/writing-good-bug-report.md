@@ -39,13 +39,13 @@ Bug report tốt là bản người khác làm theo ra đúng lỗi đó mà kh�
 2. Tiêu đề nói triệu chứng và điều kiện.
 3. Kèm request ID để dev tìm log.
 
-## 1. Ticket "Lỗi giỏ hàng" quay về với chữ "cannot reproduce"
+## 1. Viết tiêu đề và bước tái hiện rõ ràng
 
-Dev mở ticket, thêm một món vào giỏ, áp mã một lần, thấy tổng tiền đúng và đóng lại. Lỗi vẫn còn, vì ticket không nói phải bấm Áp dụng hai lần.
+Dev mở ticket "Lỗi giỏ hàng", thêm một món vào giỏ, áp mã một lần, thấy tổng tiền đúng và đóng lại. Lỗi vẫn còn, vì ticket không nói phải bấm Áp dụng hai lần.
 
 Viết lại tiêu đề thành "Áp mã GIAM10 hai lần thì giảm 20% (đơn trên 500k)" là dev biết cần đơn cỡ nào và phải bấm gì. Thân ticket ghi đủ các phần như bảng trên. Riêng request ID giúp dev tìm ra dòng log của đúng lần bấm đó, khỏi dò theo giờ.
 
-## 2. Việc nên làm trước khi bấm gửi
+## 2. Kiểm tra lại bug trước khi gửi report
 
 - Làm lại từ đầu ít nhất một lần và ghi tần suất, ví dụ 3/5 lần.
 - Tìm xem đã có ai báo bug này chưa.

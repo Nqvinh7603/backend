@@ -40,13 +40,13 @@ flowchart TD
 2. Một PR một mục đích.
 3. Tự review trước khi nhờ.
 
-## 1. Comment "số tiền bằng 0 thì sao?"
+## 1. Code review bắt lỗi và chia sẻ kiến thức
 
-Diff có dòng `if (amount < 0)` và reviewer để lại đúng câu đó. Một ca biên được bắt trước khi merge. Reviewer phải hiểu đoạn chuyển tiền mới hỏi được, nên từ giờ team có hai người sửa được nó.
+Diff có dòng `if (amount < 0)` và reviewer hỏi "bằng 0 thì sao?". Ca biên được bắt trước khi merge. Reviewer phải hiểu đoạn chuyển tiền mới hỏi được, nên team có hai người sửa được nó.
 
 Ngoài logic, reviewer nhìn thêm bảo mật và chuẩn chung của team. Khoảng trắng, thứ tự import thì để công cụ lo.
 
-## 2. Tự đọc diff trước khi gắn reviewer
+## 2. Tự đọc diff và viết mô tả PR
 
 Mở PR ở dạng draft rồi đọc trên giao diện review như đọc code người khác. Log debug quên xoá thường lộ ra ở đây. Rồi viết mô tả:
 
@@ -56,7 +56,7 @@ Mở PR ở dạng draft rồi đọc trên giao diện review như đọc code 
 
 Chờ CI xanh rồi hãy nhờ. CI đỏ thì code lại đổi, họ phải đọc lần nữa.
 
-## 3. Tách 1.500 dòng thành ba PR
+## 3. Tách PR lớn thành PR nhỏ
 
 Tính năng mới đi kèm đổi tên khắp module thì dòng đổi tên che mất dòng đổi hành vi, và PR cỡ này thường chỉ được duyệt qua loa. Tách theo mục đích, cố giữ mỗi PR khoảng 100 tới 400 dòng:
 

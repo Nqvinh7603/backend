@@ -39,7 +39,7 @@ Exception này báo phần tử bạn từng tìm được đã bị gỡ khỏi
 2. Chờ trang ổn định rồi tìm lại.
 3. Flaky có nguyên nhân; retry chỉ che nó đi.
 
-## 1. Bấm Lọc xong, dòng đầu bảng hết hạn
+## 1. Tìm lại phần tử sau khi trang vẽ lại
 
 Biến `first` trỏ tới thẻ `<tr>` đầu bảng. Bấm Lọc, frontend dựng bảng mới và bỏ thẻ cũ. Dòng mới trông giống hệt, nhưng gọi `first.getText()` là gặp `StaleElementReferenceException`. Chờ thẻ cũ bị gỡ, rồi tìm lại bằng `By`:
 
@@ -52,11 +52,11 @@ String text = wait.until(visibilityOfElementLocated(FIRST_ROW)).getText();
 
 Trang nào giữ nguyên thẻ, chỉ thay chữ thì `stalenessOf` chờ tới hết giờ rồi fail. Khi đó hãy chờ bằng `textToBe(FIRST_ROW, "...")`.
 
-## 2. Đỏ 3 lần trong 50 lần chạy
+## 2. Các bước tìm nguyên nhân test flaky
 
 Chạy lại thấy xanh thì chưa biết được gì. Tìm nguyên nhân theo thứ tự:
 
-1. Chạy lặp riêng test đó 20–50 lần. 3 trên 50 là tỉ lệ fail 6%, ghi lại để so sau khi sửa.
+1. Chạy lặp riêng test đó 20–50 lần. Fail 3 trong 50 lần là 6%, ghi lại để so sau khi sửa.
 2. Mở screenshot, log console và video của lần fail, đối chiếu với bảng ở trên.
 3. Chưa sửa được ngay thì cách ly để không chặn người khác, và sửa trong tuần.
 

@@ -39,7 +39,7 @@ Both do the job. TestNG has groups, `@DataProvider` and parallel runs in `testng
 2. Groups/tags: smoke on PRs, regression nightly.
 3. In parallel, one WebDriver per thread.
 
-## 1. Two rows of data, `showsError` runs twice
+## 1. Run one test with many data sets using `@DataProvider`
 
 TestNG calls `badLogins()` first, gets two rows back, then runs `showsError` once per row with that row's email and error message:
 
@@ -53,7 +53,7 @@ public void showsError(String email, String message) { ... }
 
 A third case is one more row. In JUnit, `@ParameterizedTest` with `@MethodSource` does the same thing. This case is in the `regression` group, so leave it for the nightly run and let PRs run only `smoke` to stay fast.
 
-## 2. Four threads fighting over one browser
+## 2. Run in parallel with `ThreadLocal<WebDriver>`
 
 Turn on parallel runs and one test starts clicking in another test's page. The usual cause is a single `static WebDriver` shared by the whole suite, and WebDriver is not thread-safe. Keep the driver in a `ThreadLocal` so each thread has its own browser:
 
@@ -63,9 +63,9 @@ private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 @AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
-## 3. On a Spring project, stay with JUnit
+## 3. When to choose JUnit and when to choose TestNG
 
-If the unit tests already run on JUnit, use it for the UI tests too and avoid looking after two frameworks. The current version is JUnit 6, and the annotations in the table haven't changed.
+If the unit tests already run on JUnit, use it for the UI tests too and avoid maintaining two frameworks. The current version is JUnit 6, and the annotations in the table haven't changed.
 
 TestNG is worth choosing when the UI suite lives in its own repo and you want built-in retries (`IRetryAnalyzer`); JUnit needs an extension or Maven Surefire for that. Be careful with TestNG's `dependsOnMethods`: when the first test fails the next is skipped, and running one test alone gets hard.
 

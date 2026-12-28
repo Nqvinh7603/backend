@@ -38,7 +38,7 @@ flowchart LR
 2. One driver per thread, separate data per test.
 3. Session count depends on CPU and RAM.
 
-## 1. Chrome opens on another machine
+## 1. Connect to Selenium Grid with `RemoteWebDriver`
 
 Replace `new ChromeDriver()` with the code below and Chrome no longer opens on the machine running the tests. The Grid on port 4444 finds a free node and starts the session there; if none is free, the request waits in a queue.
 
@@ -49,17 +49,17 @@ WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), o
 
 In Docker Compose, declare one `selenium/hub` container and a few `selenium/node-chrome` containers. For a quick try, a single `selenium/standalone-chrome` is enough.
 
-## 2. Tabs die because `/dev/shm` is 64 MB
+## 2. Raise `shm_size` so Chrome doesn't crash in Docker
 
-That's the shared memory Docker gives a container by default, and Chrome leans on it heavily. Light pages load fine, then a heavy one crashes the browser. Set `shm_size: 2gb` on every Chrome node.
+By default Docker gives a container only 64 MB of shared memory at `/dev/shm`, and Chrome uses it heavily. Light pages load fine, then a heavy one crashes the browser. Set `shm_size: 2gb` on every Chrome node.
 
-## 3. Try 2, 4, then 8 sessions
+## 3. Choose the session count by CPU and RAM
 
 Each Chrome needs about 1 CPU and 1 GB of RAM. Open 8 sessions on a 4-CPU machine and they fight over the CPU, so tests slow down and start timing out. Run the suite at each level and pick the fastest one that adds no new failures.
 
-## 4. Two tests sharing one cart
+## 4. Separate the driver and data for each test
 
-One after the other, they're fine. At the same time, one deletes the item the other just added. Before you turn parallel on, check that:
+Two tests that share one cart are fine one after the other. At the same time, one deletes the item the other just added. Before you turn parallel on, check that:
 
 - The driver sits in a `ThreadLocal` and quits in the after step.
 - Data has a unique suffix and no account is shared.

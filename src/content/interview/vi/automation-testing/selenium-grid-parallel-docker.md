@@ -38,7 +38,7 @@ flowchart LR
 2. Mỗi thread một driver, mỗi test dữ liệu riêng.
 3. Số phiên tuỳ CPU và RAM.
 
-## 1. Chrome mở ở máy khác
+## 1. Kết nối Selenium Grid bằng `RemoteWebDriver`
 
 Thay `new ChromeDriver()` bằng đoạn dưới là Chrome không còn mở trên máy chạy test. Grid ở cổng 4444 tìm node rảnh rồi mở phiên ở đó, hết chỗ thì yêu cầu nằm chờ trong hàng đợi.
 
@@ -49,17 +49,17 @@ WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), o
 
 Trong Docker Compose, khai một container `selenium/hub` và vài container `selenium/node-chrome`. Thử nhanh thì chỉ cần `selenium/standalone-chrome`.
 
-## 2. Tab chết vì `/dev/shm` chỉ có 64 MB
+## 2. Tăng `shm_size` để Chrome không crash
 
-Đó là mức bộ nhớ chia sẻ mặc định của Docker, mà Chrome dùng nhiều vùng này. Trang nhẹ vẫn chạy, trang nặng thì trình duyệt crash. Đặt `shm_size: 2gb` cho từng node Chrome.
+Docker mặc định chỉ cho 64 MB bộ nhớ chia sẻ `/dev/shm`, mà Chrome dùng nhiều vùng này. Gặp trang nặng là trình duyệt crash. Đặt `shm_size: 2gb` cho từng node Chrome.
 
-## 3. Thử 2, 4 rồi 8 phiên
+## 3. Chọn số phiên theo CPU và RAM
 
 Mỗi Chrome cần khoảng 1 CPU và 1 GB RAM. Máy 4 CPU mở 8 phiên thì chúng giành CPU của nhau, test chậm rồi timeout. Chạy suite ở từng mức, chọn mức nhanh nhất mà không đỏ thêm.
 
-## 4. Hai test chung một giỏ hàng
+## 4. Tách driver và dữ liệu cho từng test
 
-Chạy lần lượt thì không sao. Chạy cùng lúc thì test này xoá mất món test kia vừa thêm. Trước khi bật song song, rà lại:
+Hai test chung giỏ hàng chạy cùng lúc thì test này xoá mất món test kia vừa thêm. Trước khi bật song song, rà lại:
 
 - Driver nằm trong `ThreadLocal`, quit ở bước after.
 - Dữ liệu có hậu tố duy nhất, không dùng chung tài khoản.

@@ -38,7 +38,7 @@ A success screen doesn't prove the data is right. Testers use SQL to check data 
 2. LEFT JOIN + IS NULL finds orphan records.
 3. Read-only, on test environments.
 
-## 1. Looking up order ORD-981 in the DB
+## 1. Check an order's status and total with SQL
 
 The site has just said "Order placed". This query returns the order's status, the total that was stored, and the total worked out again from the items:
 
@@ -51,13 +51,13 @@ GROUP BY o.status, o.total;
 
 The two totals should match, after allowing for any shipping fee or discount. If no row comes back, the order may have been saved without its items, because `JOIN` only keeps orders that have a matching item.
 
-## 2. The order is gone, its items are still there
+## 2. Find orphan records with `LEFT JOIN`
 
-This can happen when `order_items` has no foreign key, and those items become orphan records. To find them, start from the child table: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
+When `order_items` has no foreign key, an order can be deleted while its items stay, and those items become orphan records. To find them, start from the child table: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
 
 `LEFT JOIN` keeps every item. Where the order is missing, the `orders` columns are NULL, and the last condition picks out exactly those rows.
 
-## 3. Two accounts with one email
+## 3. Find duplicate emails with `GROUP BY` and `HAVING`
 
 Click the sign-up button twice, fast, then run this:
 

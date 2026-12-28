@@ -39,7 +39,7 @@ This exception says that an element you found earlier has been removed from the 
 2. Wait for the page to settle, then find again.
 3. Flakiness has causes; retry only hides them.
 
-## 1. After Filter is clicked, the first row has expired
+## 1. Find the element again after a re-render
 
 The `first` variable points at the table's first `<tr>`. Click Filter, and the frontend builds a new table and throws the old tag away. The new row may look identical, but `first.getText()` throws `StaleElementReferenceException`. Wait until the old tag is gone, then look it up again with `By`:
 
@@ -52,11 +52,11 @@ String text = wait.until(visibilityOfElementLocated(FIRST_ROW)).getText();
 
 Some pages keep the tag and only swap the text inside. There `stalenessOf` waits until it times out and fails, so wait for the new content with `textToBe(FIRST_ROW, "...")`.
 
-## 2. Three failures in 50 runs
+## 2. Steps to find the cause of a flaky test
 
 One green rerun tells you nothing. Look for the cause in this order:
 
-1. Run that test alone 20–50 times until the failure shows up. 3 out of 50 is a 6% failure rate; write it down to compare after the fix.
+1. Run that test alone 20–50 times until the failure shows up. 3 failures in 50 runs is a 6% failure rate; write it down to compare after the fix.
 2. Open the screenshot, console log and video of a failed run and match them against the causes in the table above.
 3. If you can't fix it right away, quarantine it so it doesn't block others, and fix it within the week.
 

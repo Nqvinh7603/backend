@@ -38,17 +38,17 @@ If you already have a stable Selenium suite, keep it. For a new Java project, tr
 2. Have a stable Selenium suite: don't rewrite it for taste.
 3. New Java project: consider Playwright for Java.
 
-## 1. 800 Selenium tests, and now iPhones too
+## 1. Keep Selenium for Safari on real iPhones
 
-The suite is green, so leave it alone and also run it on a Grid or a cloud service with real iPhones. Selenium follows the W3C standard and can drive real Safari through `safaridriver`. Playwright's WebKit is its own desktop build, and Cypress doesn't run on an iPhone. Rewriting 800 tests would take months and still leave this requirement open.
+If your 800 Selenium tests are green, leave them alone and also run them on a Grid or a cloud service with real iPhones. Selenium follows the W3C standard and can drive real Safari through `safaridriver`. Playwright's WebKit is its own desktop build, and Cypress doesn't run on an iPhone. Rewriting 800 tests would take months and still leave this requirement open.
 
-## 2. A Java project starting from zero
+## 2. Choose Playwright for a new Java project
 
 Playwright is less work here. `page.getByTestId("pay").click()` waits for the button by itself, where Selenium needs you to write the wait. When a test fails, you open the trace viewer and step through what happened. What Selenium has in return is the largest ecosystem.
 
 Cypress shows each step very clearly, but it struggles when a flow crosses several tabs or domains, and a Java team would be writing tests in another language.
 
-## 3. When is switching worth it?
+## 3. When to move away from Selenium
 
 When the old suite is slow enough to drag CI out, or flaky because of waits the new tool would handle. You'll run two suites side by side for a while, so do it gradually: new tests go in the new tool, old ones move when they need fixing anyway.
 

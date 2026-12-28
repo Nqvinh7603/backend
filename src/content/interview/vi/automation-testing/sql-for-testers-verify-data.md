@@ -38,7 +38,7 @@ Màn hình báo thành công chưa chắc dữ liệu đúng. Tester dùng SQL �
 2. LEFT JOIN + IS NULL tìm bản ghi mồ côi.
 3. Chỉ đọc trên môi trường test.
 
-## 1. Soi đơn ORD-981 trong DB
+## 1. Kiểm tổng tiền đơn hàng bằng SQL
 
 Trang web vừa hiện "Đặt hàng thành công". Query dưới đây lấy trạng thái đơn, tổng tiền đã lưu, và tổng tính lại từ từng món:
 
@@ -51,13 +51,13 @@ GROUP BY o.status, o.total;
 
 Hai số tổng phải bằng nhau; đơn có phí ship hay giảm giá thì tính thêm phần đó. Nếu query không trả dòng nào, có thể đơn đã lưu mà món hàng thì không, vì `JOIN` chỉ giữ đơn có món khớp.
 
-## 2. Đơn đã xoá, món hàng còn nằm lại
+## 2. Tìm bản ghi mồ côi bằng `LEFT JOIN`
 
-Bảng `order_items` thiếu khoá ngoại thì chuyện này xảy ra được, và các món đó thành bản ghi mồ côi. Để tìm, bắt đầu từ bảng con: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
+Bảng `order_items` thiếu khoá ngoại thì xoá đơn xong món hàng vẫn còn, thành bản ghi mồ côi. Để tìm, bắt đầu từ bảng con: `FROM order_items i LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`.
 
 `LEFT JOIN` giữ lại mọi món hàng. Món nào mất đơn thì các cột của `orders` là NULL, điều kiện cuối lọc ra chúng.
 
-## 3. Hai tài khoản chung một email
+## 3. Tìm email trùng bằng `GROUP BY`
 
 Bấm đăng ký hai lần thật nhanh rồi chạy:
 

@@ -41,9 +41,9 @@ flowchart TD
 2. Logic xuống API, UI giữ luồng chính.
 3. Theo dõi tỉ lệ flaky và thời gian suite.
 
-## 1. Nút "Thanh toán" đổi id, chỉ sửa một dòng
+## 1. Chia thư mục theo lớp: test, page, API
 
-Frontend đổi id nút này. 80 test tự tìm nó thì phải sửa 80 chỗ, còn locator nằm trong `CheckoutPage` thì sửa một dòng. Thư mục chia theo ý đó:
+Frontend đổi id nút Thanh toán. 80 test tự tìm nó thì phải sửa 80 chỗ, còn locator nằm trong `CheckoutPage` thì sửa một dòng. Thư mục chia theo ý đó:
 
 ```text
 src/test/java/
@@ -55,7 +55,7 @@ src/test/java/
 
 Code trong `tests/` không đụng tới `WebDriver` hay `By`. Cần sẵn một đơn hàng thì gọi `api/` để tạo, khỏi bấm qua giao diện.
 
-## 2. Mười người cùng viết vào một suite
+## 2. Quy tắc viết test cho cả đội
 
 Không chốt luật từ đầu thì vài tháng sau mỗi người một kiểu. Tối thiểu cần:
 
@@ -63,7 +63,7 @@ Không chốt luật từ đầu thì vài tháng sau mỗi người một kiể
 - PR chạy smoke dưới 10 phút, ban đêm chạy regression song song.
 - Retry tối đa một lần và phải ghi lại. Test flaky vào danh sách cách ly, có tên người sửa.
 
-## 3. Đêm nào cũng đỏ 60 test
+## 3. Xử lý suite có nhiều test flaky
 
 Suite 1.200 test đỏ 5% là 60 test mỗi đêm. Không ai xem hết, nên bug thật nằm trong đó cũng trôi qua. Hãy ngừng viết thêm, đo xem test nào flaky và chậm nhất, cách ly rồi sửa. Test chỉ kiểm logic thì chuyển xuống API.
 

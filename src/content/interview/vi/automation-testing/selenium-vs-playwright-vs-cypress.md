@@ -38,19 +38,19 @@ Bộ Selenium đang ổn định thì giữ. Dự án Java mới thì thử Play
 2. Có bộ Selenium ổn định: đừng viết lại vì thích.
 3. Dự án Java mới: cân nhắc Playwright for Java.
 
-## 1. 800 test Selenium, giờ phải chạy thêm trên iPhone
+## 1. Giữ Selenium để chạy Safari trên iPhone thật
 
-Bộ test đang xanh thì giữ nguyên, chạy thêm trên Grid hoặc dịch vụ cloud có iPhone thật. Selenium điều khiển được Safari thật qua `safaridriver`. WebKit của Playwright là bản build riêng trên desktop, còn Cypress không chạy trên iPhone. Viết lại 800 test tốn nhiều tháng.
+Bộ 800 test đang xanh thì giữ nguyên, chạy thêm trên Grid hoặc dịch vụ cloud có iPhone thật. Selenium điều khiển được Safari thật qua `safaridriver`. WebKit của Playwright là bản build riêng trên desktop, còn Cypress không chạy trên iPhone. Viết lại 800 test tốn nhiều tháng.
 
-## 2. Dự án Java bắt đầu từ số 0
+## 2. Chọn Playwright cho dự án Java mới
 
 Playwright đỡ việc hơn. `page.getByTestId("pay").click()` tự chờ nút sẵn sàng, còn Selenium thì bạn phải viết wait. Test fail thì mở trace viewer xem lại từng bước. Selenium bù lại bằng hệ sinh thái lớn nhất.
 
-Cypress xem từng bước rất trực quan, nhưng vướng khi luồng qua nhiều tab hay nhiều domain, và team Java phải viết test bằng ngôn ngữ khác.
+Cypress xem từng bước rất trực quan, nhưng vướng khi luồng qua nhiều tab hay domain, và team Java phải viết test bằng ngôn ngữ khác.
 
-## 3. Khi nào đáng chuyển?
+## 3. Khi nào nên chuyển khỏi Selenium
 
-Khi bộ cũ kéo dài CI, hoặc flaky vì những chỗ chờ mà công cụ mới lo được. Bạn phải nuôi hai bộ một thời gian, nên chuyển dần: test mới dùng công cụ mới, test cũ khi nào phải sửa thì chuyển.
+Khi bộ cũ kéo dài CI, hoặc flaky vì những chỗ chờ mà công cụ mới lo được. Phải bảo trì hai bộ một thời gian, nên chuyển dần: test mới dùng công cụ mới, test cũ khi nào phải sửa thì chuyển.
 
 ## Câu hỏi nối tiếp
 

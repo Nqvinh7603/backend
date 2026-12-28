@@ -38,17 +38,17 @@ Smoke tells you whether a build is worth testing further. Sanity checks closely 
 2. Sanity confirms the fix makes sense.
 3. Regression is the top candidate for automation.
 
-## 1. A new build where login returns 500
+## 1. Smoke test after every deploy
 
 The tester opens staging after this morning's deploy, clicks log in and gets a 500. The smoke test stops there and the build goes back to the devs. Running 2,000 regression cases now would only burn hours, since every case that needs a login would fail.
 
 Smoke covers a few main flows, such as logging in, opening the home page and buying one item. Keep it to 10 or 15 minutes and let a machine run it after every deploy.
 
-## 2. A dev says the discount bug is fixed
+## 2. Re-test and sanity test after a bug fix
 
 First repeat the exact steps from the bug report, which is called a re-test. Once the bug is gone, do sanity around it: try an expired code, click apply twice, remove the code and see whether the total goes back. Only the discount feature is in scope, but you test it closely.
 
-## 3. Before release, check what nobody touched
+## 3. Regression test before a release
 
 A change to how discounts are calculated can break invoices or refunds. Regression exists to catch that kind of knock-on damage. These cases repeat every release, so automate them first.
 

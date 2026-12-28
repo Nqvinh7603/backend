@@ -37,13 +37,13 @@ A test strategy is how the project tests in general, and it rarely changes. A te
 2. The plan prioritizes by risk.
 3. State clearly what is not tested.
 
-## 1. Two weeks of testing for four weeks of scope
+## 1. Prioritize testing by risk
 
 The release date is fixed, the test team has two weeks, and the feature list holds enough work for four. The strategy has already settled which test levels the project uses, what is automated and which environments to run on, so none of that is up for debate. The plan deals with this release, and here that means choosing what gets tested first.
 
 Score each feature as likelihood of failure × damage when it fails. Payments, permissions and customer data get deep testing; the about page only needs a smoke test. Whatever won't fit goes into the plan in plain words, so the PO can read it and decide whether to accept the risk.
 
-## 2. What the plan has to say
+## 2. What a test plan should contain
 
 For a sprint, one page is about right:
 

@@ -38,7 +38,7 @@ Driver chỉ đứng ở một ngữ cảnh mỗi lúc. Cần iframe, tab hay al
 2. Chờ bằng điều kiện rồi mới switch.
 3. Hộp chọn file của hệ điều hành nằm ngoài Selenium.
 
-## 1. Ô số thẻ nằm trong iframe
+## 1. Chuyển vào iframe để tìm phần tử
 
 `findElement(By.name("cardNumber"))` ném `NoSuchElementException`, dù mở DevTools vẫn thấy ô đó. Trang thanh toán đặt ô số thẻ trong iframe, còn driver đang tìm ở trang bên ngoài.
 
@@ -50,20 +50,20 @@ driver.switchTo().defaultContent();
 
 Quên dòng cuối thì các lệnh sau vẫn tìm trong iframe và lại báo không thấy.
 
-## 2. Link mở ra tab mới
+## 2. Chuyển sang tab mới bằng window handle
 
 Mắt bạn thấy tab mới, còn driver vẫn ở tab cũ. Lưu handle hiện tại trước khi bấm, chờ `numberOfWindowsToBe(2)`, rồi chuyển sang handle còn lại. Xong việc thì `close()` và quay về handle đã lưu.
 
-## 3. Alert đang mở thì lệnh khác bị chặn
+## 3. Xử lý alert trước khi gọi lệnh khác
 
-Gọi `findElement` lúc này là gặp `UnhandledAlertException`. Xử lý alert trước:
+Gọi `findElement` khi alert đang mở là gặp `UnhandledAlertException`. Xử lý alert trước:
 
 ```java
 Alert alert = wait.until(ExpectedConditions.alertIsPresent());
 alert.accept();   // hoặc dismiss(), getText()
 ```
 
-## 4. Upload chạy ở laptop, fail trên Grid
+## 4. Upload file trên Grid với `LocalFileDetector`
 
 `sendKeys` vào input file chỉ gửi đường dẫn. Trên Grid, Chrome nằm ở máy khác và máy đó không có file. Thêm `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())` để client gửi file sang node trước.
 

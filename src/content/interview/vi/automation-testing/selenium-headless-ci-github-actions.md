@@ -40,7 +40,7 @@ flowchart LR
 2. Listener chụp màn hình lúc fail.
 3. Upload artifact với `if: failure()`.
 
-## 1. Trên CI không thấy menu đâu
+## 1. Đặt kích thước cửa sổ khi chạy headless
 
 Cùng một test, laptop xanh mà CI báo không tìm thấy menu. Hãy xem cỡ cửa sổ trước. Headless mặc định mở cửa sổ nhỏ, trang responsive gập menu thành nút hamburger. Đặt cỡ giống màn hình lúc viết test:
 
@@ -50,7 +50,7 @@ options.addArguments("--headless=new", "--window-size=1920,1080");
 WebDriver driver = new ChromeDriver(options);
 ```
 
-## 2. Chụp trước khi driver đóng
+## 2. Chụp screenshot khi test fail
 
 TestNG gọi `onTestFailure` ngay khi test fail, lúc trình duyệt còn mở:
 
@@ -63,7 +63,7 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 
 Với JUnit 5 và 6 thì chụp trong `AfterTestExecutionCallback`, vì nó chạy trước `@AfterEach`. `TestWatcher` chạy sau, tới lúc đó driver thường đã quit. Lưu thêm `driver.getPageSource()` để biết phần tử có trong HTML hay không.
 
-## 3. Mang ảnh ra khỏi runner
+## 3. Upload screenshot làm artifact trên GitHub Actions
 
 Job xong thì runner của GitHub bị xoá, ảnh trong `target/` mất theo. Workflow cần các bước:
 

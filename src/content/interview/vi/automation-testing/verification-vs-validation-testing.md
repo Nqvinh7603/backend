@@ -38,15 +38,15 @@ Verification hỏi đã làm đúng đặc tả chưa. Validation hỏi sản ph
 2. Validation đối chiếu với người dùng.
 3. Tìm lỗi càng sớm càng rẻ.
 
-## 1. Đặc tả ghi hai thời hạn trả hàng
+## 1. Verification: kiểm tài liệu và code theo đặc tả
 
 Trang 3 viết khách được trả hàng trong 7 ngày, trang 12 lại viết 14 ngày. Tester đọc thấy và hỏi lại khi chưa có dòng code nào. Việc đó là verification: kiểm tài liệu có đúng và nhất quán không. Về sau, chạy test để so code với đặc tả cũng là verification.
 
-## 2. Đúng 7 ngày mà khách vẫn không kịp trả
+## 2. Validation: kiểm sản phẩm với nhu cầu người dùng
 
 Giả sử PO chốt 7 ngày kể từ lúc đặt, dev làm đúng, test xanh hết. Tới buổi nghiệm thu, khách ở tỉnh nói hàng đi mất 6 ngày, nhận xong chỉ còn một ngày để trả. Code khớp đặc tả, còn đặc tả thì sai nhu cầu. Validation bắt loại lỗi này, nên cần người dùng thật.
 
-## 3. QA, QC và testing trong cùng ví dụ đó
+## 3. QA, QC và testing khác nhau thế nào
 
 QA lo quy trình để ít sinh lỗi, chẳng hạn từ nay đặc tả nào cũng có hai người đọc chéo. QC kiểm chính sản phẩm để tìm lỗi. Testing là một phần của QC: chạy ca trả hàng ở ngày thứ 8 và so kết quả với kỳ vọng.
 

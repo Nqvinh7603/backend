@@ -38,15 +38,15 @@ Verification asks whether we built what the spec says. Validation asks whether t
 2. Validation checks against users.
 3. The earlier a defect is found, the cheaper.
 
-## 1. A spec with two return periods
+## 1. Verification: check documents and code against the spec
 
 Page 3 says customers can return goods within 7 days, and page 12 says 14. A tester spots it and asks, before a line of code is written. That is verification: checking that the documents are correct and consistent. Later on, running tests to compare the code with the spec is verification too.
 
-## 2. Exactly 7 days, and customers still run out of time
+## 2. Validation: check the product against user needs
 
 Say the PO settles on 7 days from the order date, the devs build exactly that and every test is green. At acceptance, a customer far from the city says delivery takes 6 days, which leaves one day to send the item back. The code matches the spec, but the spec misses the need. Validation catches this kind of mistake, which is why real users have to try the product.
 
-## 3. QA, QC and testing in the same example
+## 3. How QA, QC and testing differ
 
 QA works on the process so fewer defects appear, for instance by having two people read every spec from now on. QC checks the product itself for defects. Testing is part of QC: run a return on day 8 and compare the result with what you expected.
 

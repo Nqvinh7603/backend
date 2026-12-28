@@ -39,9 +39,9 @@ Implicit wait áp cho mọi `findElement`. Explicit wait chờ một điều ki�
 2. Trộn implicit và explicit làm thời gian chờ khó đoán.
 3. "Có trong DOM" chưa phải "bấm được".
 
-## 1. Nút Thanh toán còn mờ
+## 1. Explicit wait chờ nút bấm được
 
-Trang vừa tải xong, nút đã có trong DOM nhưng còn bị khoá vì giá đang tính. Explicit wait thử lại cho tới khi nút hiện và được bật, tối đa 10 giây:
+Trang vừa tải xong, nút Thanh toán đã có trong DOM nhưng còn bị khoá vì giá đang tính. Explicit wait thử lại cho tới khi nút hiện và được bật, tối đa 10 giây:
 
 ```java
 var wait = new WebDriverWait(driver, Duration.ofSeconds(10));
@@ -52,13 +52,13 @@ wait.until(ExpectedConditions.urlContains("/orders/"));
 
 `WebDriverWait` thử mỗi 500 ms. Nút sẵn sàng sau 0,8 giây thì test đi tiếp ở khoảng giây thứ nhất.
 
-## 2. Khai 15 giây mà chờ 20
+## 2. Không trộn implicit và explicit wait
 
 Suite đặt implicit 10 giây, chỗ này lại dùng `WebDriverWait` 15 giây. Phần tử không có, nên lần `findElement` đầu bị implicit giữ tới giây thứ 10. Explicit xem đồng hồ, chưa hết 15, thử lần nữa và lại bị giữ thêm 10. Tài liệu Selenium khuyên đừng trộn hai loại này.
 
-## 3. Đơn hàng chờ job nền
+## 3. Đổi chu kỳ thử với `FluentWait`
 
-Cần đổi chu kỳ thử hoặc bỏ qua một exception riêng thì dùng `FluentWait`:
+Cần đổi chu kỳ thử hoặc bỏ qua một exception thì dùng `FluentWait`:
 
 ```java
 Wait<WebDriver> wait = new FluentWait<>(driver)
@@ -66,9 +66,9 @@ Wait<WebDriver> wait = new FluentWait<>(driver)
     .ignoring(StaleElementReferenceException.class);
 ```
 
-500 ms cũng là mức mặc định. Job chạy lâu thì giãn ra vài giây cho đỡ gọi nhiều.
+500 ms là mức mặc định. Job nền chạy lâu thì giãn ra vài giây cho đỡ gọi nhiều.
 
-## 4. 25 phút chỉ để ngủ
+## 4. Tránh dùng `Thread.sleep`
 
 `Thread.sleep(3000)` trong 500 test là 1.500 giây, tức 25 phút. Gặp máy CI chậm, 3 giây vẫn có thể thiếu.
 

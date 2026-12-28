@@ -39,17 +39,17 @@ Tự động hoá ca chạy lặp nhiều lần, ổn định, đúng sai rõ r�
 2. Chi phí gồm cả bảo trì, không chỉ viết.
 3. Manual vẫn cần cho khám phá.
 
-## 1. Ca đặt hàng 20 phút, hoà vốn sau 20 lần chạy
+## 1. Tính số lần chạy để automation hoà vốn
 
-Giả sử làm tay ca này mất 20 phút, viết script mất 6 giờ, và bảo trì tính ra 2 phút cho mỗi lần chạy. Mỗi lần chạy máy lãi 18 phút, 360 phút viết script chia cho 18 là 20 lần. Chạy mỗi ngày làm việc thì khoảng một tháng là hoà.
+Giả sử làm tay ca đặt hàng mất 20 phút, viết script mất 6 giờ, và bảo trì tính ra 2 phút cho mỗi lần chạy. Mỗi lần chạy máy lãi 18 phút, 360 phút viết script chia cho 18 là 20 lần. Chạy mỗi ngày làm việc thì khoảng một tháng là hoà.
 
 Công thức chung: lợi ích ≈ (thời gian làm tay × số lần chạy) − (thời gian viết + bảo trì). Thay số của đội bạn vào.
 
-## 2. Màn hình đổi thiết kế mỗi tuần thì lỗ
+## 2. Chưa tự động hoá khi giao diện còn đổi
 
 Cũng ca 20 phút, chạy 5 lần một tuần, tiết kiệm 100 phút. Nếu tuần nào cũng mất 2 giờ sửa test vì nút bấm đổi chỗ thì mỗi tuần lỗ 20 phút, chưa tính công viết. Cứ làm tay, chờ giao diện ổn định đã.
 
-## 3. Thứ tự làm khi đội chưa có test tự động nào
+## 3. Thứ tự tự động hoá khi bắt đầu từ đầu
 
 1. Smoke, chạy sau mỗi lần deploy.
 2. Logic nghiệp vụ, kiểm qua API.

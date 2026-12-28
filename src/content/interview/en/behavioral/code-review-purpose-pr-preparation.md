@@ -40,13 +40,13 @@ flowchart TD
 2. One PR, one purpose.
 3. Self-review before asking.
 
-## 1. The comment "what if the amount is 0?"
+## 1. Code review catches bugs and spreads knowledge
 
-The diff has a line `if (amount < 0)` and the reviewer leaves exactly that comment. An edge case is caught before the merge. The reviewer also had to understand the transfer code to ask, so the team now has two people who can fix it.
+The diff has a line `if (amount < 0)` and the reviewer asks "what if the amount is 0?". An edge case is caught before the merge. The reviewer also had to understand the transfer code to ask, so the team now has two people who can fix it.
 
 Beyond logic, a reviewer looks at security and at whether the code follows the team's shared standard. Leave spacing and import order to a tool.
 
-## 2. Read your own diff before adding a reviewer
+## 2. Read your own diff and write the PR description
 
 Open the PR as a draft and read it in the review UI as if someone else had written it. Forgotten debug logs tend to show up here. Then write the description:
 
@@ -56,7 +56,7 @@ Open the PR as a draft and read it in the review UI as if someone else had writt
 
 Ask once CI is green. If a reviewer finishes reading and CI is red, the code changes again and they have to reread it.
 
-## 3. Splitting 1,500 lines into three PRs
+## 3. Split a large PR into smaller ones
 
 When a new feature comes with a module-wide rename, the renamed lines hide the ones that change behavior, and a PR that size usually gets rubber-stamped. Split it by purpose and aim for about 100 to 400 lines each:
 

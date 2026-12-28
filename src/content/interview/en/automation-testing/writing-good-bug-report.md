@@ -39,13 +39,13 @@ A good bug report is one that somebody else can follow and hit the same bug with
 2. The title states the symptom and the condition.
 3. Include the request ID so devs can find logs.
 
-## 1. The "Cart bug" ticket comes back as "cannot reproduce"
+## 1. Write a clear title and steps to reproduce
 
-The dev opens the ticket, adds an item to the cart, applies a code once, sees the right total and closes it. The bug is still there, because the ticket never said to click Apply twice.
+The dev opens a ticket titled "Cart bug", adds an item to the cart, applies a code once, sees the right total and closes it. The bug is still there, because the ticket never said to click Apply twice.
 
 Retitle it "Applying SAVE10 twice takes 20% off (orders over 500k)" and the dev knows what size of order to use and what to click. The body carries all the parts in the table above. The request ID leads the dev to the log lines for that exact click, so they don't have to search by time.
 
-## 2. Before you press send
+## 2. Check the bug again before sending the report
 
 - Repeat it from the start at least once and note the frequency, for example 3/5 times.
 - Search for an existing report of the same bug.

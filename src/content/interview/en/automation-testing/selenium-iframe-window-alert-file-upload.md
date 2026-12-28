@@ -38,7 +38,7 @@ The driver stands in one context at a time. To work with an iframe, tab or alert
 2. Wait on a condition before switching.
 3. The OS file picker is outside Selenium.
 
-## 1. The card number field sits in an iframe
+## 1. Switch into an iframe to find an element
 
 `findElement(By.name("cardNumber"))` throws `NoSuchElementException`, yet DevTools shows the field right there. The checkout page puts it inside an iframe, and the driver is still searching the outer page.
 
@@ -50,20 +50,20 @@ driver.switchTo().defaultContent();
 
 Forget the last line and later commands keep searching inside the iframe, so they fail the same way.
 
-## 2. A link that opens a new tab
+## 2. Switch to a new tab with window handles
 
 You see the new tab, but the driver is still on the old one. Save the current handle before clicking, wait for `numberOfWindowsToBe(2)`, then switch to the other handle. When you're done, `close()` it and switch back to the one you saved.
 
-## 3. An open alert blocks everything else
+## 3. Handle an alert before any other command
 
-Call `findElement` now and you get an `UnhandledAlertException`. Deal with the alert first:
+Call `findElement` while an alert is open and you get an `UnhandledAlertException`. Deal with the alert first:
 
 ```java
 Alert alert = wait.until(ExpectedConditions.alertIsPresent());
 alert.accept();   // or dismiss(), getText()
 ```
 
-## 4. The upload works on a laptop and fails on Grid
+## 4. Upload files on Grid with `LocalFileDetector`
 
 `sendKeys` on a file input only sends the path. On Grid, Chrome runs on another machine, and that machine doesn't have the file. Add `((RemoteWebDriver) driver).setFileDetector(new LocalFileDetector())` so the client sends the file to the node first.
 

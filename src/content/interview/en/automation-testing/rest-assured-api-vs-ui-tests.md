@@ -38,7 +38,7 @@ REST Assured makes HTTP calls and checks the response in `given / when / then` s
 2. UI: main flows and display.
 3. Use the API to prepare data for UI tests.
 
-## 1. Two shirts must come to 398,000
+## 1. Testing the order API with REST Assured
 
 `TSHIRT-M` costs 199,000 VND. Order two and the server should answer 201 with an order in status `NEW` and a total of 398,000:
 
@@ -51,11 +51,11 @@ given().baseUri(baseUrl).auth().oauth2(token)
 
 No browser opens, so the test is quick, and when it fails it names the wrong field. Add the error cases too: 400 for a missing field, 401 without a token, 403 without permission.
 
-## 2. Thirty discount combinations
+## 2. Check 30 discount combinations through the API
 
 Through the UI a test takes 10–60 seconds, so 30 of them one after another take 5 to 30 minutes. Through the API each takes under a second, and all 30 finish in less than half a minute. Keep one or two UI tests to prove that the Order button calls the right endpoint and the price shows correctly.
 
-## 3. Going straight to the screen under test
+## 3. Prepare data and log in through the API
 
 A UI test for the order detail page has no need to start from picking products. Create the user and the order through the API, then open that page directly. Login works too: fetch the cookie through the API, open any page on the same domain, call `addCookie` and reload. If 200 tests need a login, that's 200 fewer trips through the login screen.
 

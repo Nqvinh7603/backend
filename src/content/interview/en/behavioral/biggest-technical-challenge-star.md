@@ -39,13 +39,13 @@ flowchart TD
 2. An option you rejected, and why.
 3. A measured result, with a test that keeps it.
 
-## 1. One top-up, credited twice
+## 1. Choose a problem with clear consequences
 
 The payment gateway resends an IPN, MiniWallet processes it again, and the wallet receives double the top-up. Anyone can see why that had to be fixed. "My first time with Kafka" was only hard for you.
 
 Take a story where you led the solution and can tell it in 2 minutes.
 
-## 2. Telling it as S, T, A, R
+## 2. A sample answer using STAR
 
 This is a sample, so replace it with work you really did:
 
@@ -55,7 +55,7 @@ This is a sample, so replace it with work you really did:
 >
 > After that, the tests for duplicate IPNs, late IPNs and a failing wallet all passed, and two credits became one. I learned to block duplicates in the same DB that holds the balance."
 
-## 3. When you have no production numbers
+## 3. Use test results when you have no production numbers
 
 For a personal project, use what the tests give you, such as the number of credits before and after, and explain how the test sets up the situation. Don't make up a percentage; one question about how you measured it will expose you.
 

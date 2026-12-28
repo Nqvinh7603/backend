@@ -37,13 +37,13 @@ Test strategy là cách test chung của dự án, ít đổi. Test plan là k�
 2. Plan xếp ưu tiên theo rủi ro.
 3. Ghi rõ phần không test.
 
-## 1. Hai tuần test cho phạm vi bốn tuần
+## 1. Xếp ưu tiên test theo rủi ro
 
 Ngày release đã chốt, đội test có hai tuần, danh sách tính năng thì đủ việc cho bốn. Strategy đã định sẵn dự án test ở những cấp nào, tự động phần nào, chạy trên môi trường nào, nên không phải bàn lại. Plan lo phần riêng của đợt này là chọn cái gì test trước.
 
 Chấm mỗi tính năng bằng khả năng hỏng × thiệt hại khi hỏng. Thanh toán, phân quyền và dữ liệu khách được test sâu, trang giới thiệu chỉ cần smoke. Phần nào không kịp thì viết thẳng vào plan để PO quyết định có chấp nhận rủi ro không.
 
-## 2. Những dòng cần có trong plan
+## 2. Nội dung cần có trong test plan
 
 Với một sprint, plan dài một trang là vừa:
 

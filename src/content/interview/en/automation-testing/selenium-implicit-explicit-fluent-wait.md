@@ -39,9 +39,9 @@ An implicit wait applies to every `findElement`. An explicit wait waits for one 
 2. Mixing implicit and explicit makes wait times unpredictable.
 3. "Present in the DOM" isn't "clickable".
 
-## 1. The Pay button is still greyed out
+## 1. Explicit wait for a clickable button
 
-The page has just loaded and the button is in the DOM, but it's disabled while the price is being worked out. An explicit wait keeps trying until the button is visible and enabled, for up to 10 seconds:
+The page has just loaded and the Pay button is in the DOM, but it's disabled while the price is being worked out. An explicit wait keeps trying until the button is visible and enabled, for up to 10 seconds:
 
 ```java
 var wait = new WebDriverWait(driver, Duration.ofSeconds(10));
@@ -52,11 +52,11 @@ wait.until(ExpectedConditions.urlContains("/orders/"));
 
 `WebDriverWait` tries every 500 ms. If the button is ready after 0.8 seconds, the test moves on at about the one-second mark and doesn't sit out the full 10.
 
-## 2. You asked for 15 seconds and waited 20
+## 2. Why not to mix implicit and explicit waits
 
 The suite sets a 10-second implicit wait, and this spot uses a 15-second `WebDriverWait`. The element isn't there, so the implicit wait holds the first `findElement` until second 10. The explicit wait checks the clock, sees 15 hasn't passed, tries again and is held for another 10. The Selenium docs tell you not to mix the two.
 
-## 3. An order waiting on a background job
+## 3. Change the polling interval with `FluentWait`
 
 When you need a different polling interval or want to ignore a particular exception, use `FluentWait`:
 
@@ -66,9 +66,9 @@ Wait<WebDriver> wait = new FluentWait<>(driver)
     .ignoring(StaleElementReferenceException.class);
 ```
 
-500 ms is also the default. For a slow job, stretch it to a few seconds so you make fewer calls.
+500 ms is also the default. For a slow background job, stretch it to a few seconds so you make fewer calls.
 
-## 4. 25 minutes spent sleeping
+## 4. Why not to use `Thread.sleep`
 
 `Thread.sleep(3000)` in 500 tests is 1,500 seconds, or 25 minutes. And on a slow CI machine, 3 seconds may still not be enough.
 

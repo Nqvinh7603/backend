@@ -39,13 +39,13 @@ flowchart TD
 2. Có phương án bị loại và lý do.
 3. Kết quả có số, có test giữ.
 
-## 1. Một lệnh nạp, ví cộng tiền hai lần
+## 1. Chọn vấn đề có hậu quả rõ ràng
 
 Cổng thanh toán gửi lại IPN, MiniWallet xử lý lần nữa và ví nhận gấp đôi. Ai nghe cũng hiểu vì sao phải sửa. Còn "lần đầu em dùng Kafka" chỉ khó với bạn.
 
 Lấy chuyện bạn là người dẫn cách giải, kể gọn trong 2 phút.
 
-## 2. Kể chuyện đó theo S, T, A, R
+## 2. Câu trả lời mẫu theo STAR
 
 Mẫu, thay bằng việc bạn làm thật:
 
@@ -55,7 +55,7 @@ Mẫu, thay bằng việc bạn làm thật:
 >
 > Sau đó test IPN trùng, tới muộn và ví lỗi đều qua, từ cộng hai lần còn một. Bài học: chặn trùng ngay trong DB giữ số dư."
 
-## 3. Khi không có số đo production
+## 3. Dùng số liệu từ test khi chưa có production
 
 Dự án cá nhân thì lấy số từ test, như số lần cộng tiền trước và sau, rồi kể test dựng tình huống thế nào. Đừng bịa phần trăm, hỏi cách đo là lộ.
 

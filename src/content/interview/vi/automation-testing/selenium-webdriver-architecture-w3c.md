@@ -39,7 +39,7 @@ flowchart LR
 2. W3C: mọi trình duyệt hiểu cùng lệnh.
 3. Mỗi lệnh là một lượt gọi mạng.
 
-## 1. Bốn dòng Java thành bốn request
+## 1. Mỗi lệnh Selenium là một HTTP request
 
 Dòng `new ChromeDriver()` bật process chromedriver trên máy bạn. Process này mở một cổng HTTP rồi chờ, và từ đó mỗi dòng Java là một request gửi tới cổng ấy:
 
@@ -52,15 +52,15 @@ driver.quit();                               // DELETE /session/{id}
 
 Với `findElement`, chromedriver tìm trong DOM đang sống của trang, kể cả phần JavaScript vẽ thêm, rồi trả về mã của phần tử. Lệnh `click()` sau đó gửi kèm mã này.
 
-## 2. Chrome tự cập nhật, test báo `session not created`
+## 2. Selenium Manager tự tải chromedriver khớp phiên bản
 
 Chromedriver phải khớp phiên bản chính với Chrome, nên ngày trước cứ Chrome lên bản mới là phải đi tải driver mới. Từ Selenium 4.6, Selenium Manager tự tải bản khớp. Dự án mới không cần thêm thư viện quản lý driver.
 
-## 3. Đổi sang Firefox, các bước test giữ nguyên
+## 3. Chuẩn W3C giúp đổi trình duyệt dễ dàng
 
 Chrome, Firefox, Edge và Safari cùng nhận bộ lệnh W3C. Bạn thay `ChromeDriver` bằng `FirefoxDriver`, phần còn lại để yên. Muốn chạy trên máy khác thì dùng `RemoteWebDriver` trỏ tới Grid, giao thức vẫn vậy.
 
-Kiểu hỏi đáp qua HTTP có một chỗ hụt: trình duyệt không tự báo gì về cho test. Muốn nghe log console hay chặn request mạng thì dùng WebDriver BiDi, chạy trên WebSocket hai chiều.
+Kiểu hỏi đáp qua HTTP có một hạn chế: trình duyệt không tự báo gì về cho test. Muốn nghe log console hay chặn request mạng thì dùng WebDriver BiDi, chạy trên WebSocket hai chiều.
 
 ## Câu hỏi nối tiếp
 

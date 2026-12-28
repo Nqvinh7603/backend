@@ -40,7 +40,7 @@ flowchart LR
 2. A listener takes a screenshot on failure.
 3. Upload artifacts with `if: failure()`.
 
-## 1. On CI the menu is nowhere to be found
+## 1. Set the window size for headless runs
 
 The same test passes on your laptop, and CI says it can't find the menu. Look at the window size first. Headless opens a small window by default, so a responsive page folds the menu into a hamburger button. Set the size you had when writing the test:
 
@@ -50,7 +50,7 @@ options.addArguments("--headless=new", "--window-size=1920,1080");
 WebDriver driver = new ChromeDriver(options);
 ```
 
-## 2. Take the picture before the driver quits
+## 2. Take a screenshot when a test fails
 
 TestNG calls `onTestFailure` as soon as the test fails, while the browser is still open:
 
@@ -63,7 +63,7 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 
 In JUnit 5 and 6, capture in an `AfterTestExecutionCallback`, because it runs before `@AfterEach`. `TestWatcher` runs later, and by then the driver has usually quit. Save `driver.getPageSource()` as well, so you can tell whether the element was in the HTML at all.
 
-## 3. Getting the screenshots off the runner
+## 3. Upload screenshots as a GitHub Actions artifact
 
 When the job ends, GitHub throws the runner away, and the images in `target/` go with it. The workflow needs these steps:
 

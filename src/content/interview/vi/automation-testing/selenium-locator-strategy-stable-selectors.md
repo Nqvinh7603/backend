@@ -39,7 +39,7 @@ Locator tốt vẫn đúng khi giao diện đổi. Ưu tiên `data-testid` hoặ
 2. Xin dev gắn `data-testid` cho phần tử test cần.
 3. Giữ locator ở một chỗ (Page Object).
 
-## 1. Dev thêm một thẻ `div`, test đăng nhập đỏ
+## 1. Độ bền của `data-testid`, id và XPath
 
 Form được bọc thêm một `div` để căn giữa. Người dùng vẫn đăng nhập bình thường, nhưng `/html/body/div[2]/form/button` không còn trỏ tới nút nữa. Bốn cách tìm dưới đây xếp từ bền tới dễ vỡ:
 
@@ -52,11 +52,11 @@ By.xpath("/html/body/div[2]/form/button");         // xấu: thêm một div là
 
 `data-testid` là thuộc tính dev gắn riêng cho test. Đổi CSS hay dịch sang tiếng khác đều không đụng tới nó. Class do công cụ build sinh, kiểu `.css-1x2y3z`, thì lần build sau có thể đã khác.
 
-## 2. Nút Huỷ của đơn `ORD-42`
+## 2. Tìm nút trong bảng bằng XPath
 
 Bảng có mười đơn, mười nút Huỷ giống nhau. Muốn đúng nút thì tìm ô có chữ `ORD-42`, lấy dòng chứa nó rồi xuống nút trong dòng đó. XPath làm được trong một biểu thức. CSS có `:has()` để chọn thẻ cha nhưng không tìm theo chữ được. Viết XPath thì giữ ngắn và bắt đầu bằng `//`.
 
-## 3. Thử trong DevTools trước
+## 3. Kiểm tra locator trong DevTools
 
 Mở Console, gõ `$$("[data-testid='login-submit']")` cho CSS hoặc `$x("//button")` cho XPath. Kết quả phải có đúng một phần tử. Ra ba thì `findElement` lặng lẽ lấy cái đầu tiên, có thể nhầm nút.
 

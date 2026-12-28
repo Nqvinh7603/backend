@@ -41,7 +41,7 @@ flowchart TD
 2. Logic goes to the API; the UI keeps the main flows.
 3. Track the flaky rate and suite time.
 
-## 1. The Pay button gets a new id, and one line changes
+## 1. Separate tests, page objects and API clients by folder
 
 The frontend team renames the id of the Pay button. If 80 tests look that button up themselves, you have 80 places to fix. If the locator lives in `CheckoutPage`, you fix one line. The folders follow from that:
 
@@ -55,7 +55,7 @@ src/test/java/
 
 Code in `tests/` never touches `WebDriver` or `By`. When a test needs an existing order, it creates one through `api/` instead of clicking through the UI.
 
-## 2. Ten people writing into one suite
+## 2. Shared rules when many people write tests
 
 Without rules agreed early, a few months later everyone does things their own way. At the least you need these:
 
@@ -63,7 +63,7 @@ Without rules agreed early, a few months later everyone does things their own wa
 - PRs run smoke tests in under 10 minutes; the nightly run does the full regression in parallel.
 - Retry at most once, and log it. Flaky tests go on a quarantine list with a named owner.
 
-## 3. Sixty red tests every night
+## 3. Fixing a suite with many flaky tests
 
 A 1,200-test suite that fails 5% gives you 60 red tests a night. Nobody reads them all in the morning, so a real bug among them slips by. Stop adding tests, measure which ones are flakiest and slowest, quarantine them and fix them. Tests that only check logic move down to the API.
 

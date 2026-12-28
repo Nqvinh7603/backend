@@ -39,7 +39,7 @@ flowchart LR
 2. Page Object trả dữ liệu, test mới assert.
 3. Giữ `By`, tìm phần tử lúc cần.
 
-## 1. Bên trong `loginAs(user)`
+## 1. Viết page object cho trang đăng nhập
 
 Test đăng nhập gọi `loginPage.loginAs(user)` rồi nhận về `HomePage`. Ô email tìm bằng gì, bấm nút nào, test không cần biết:
 
@@ -57,7 +57,7 @@ public class LoginPage extends BasePage {   // BasePage: driver, type(), click()
 
 Dev đổi `data-testid` của nút thì bạn sửa hằng `SUBMIT`, mọi test đăng nhập giữ nguyên.
 
-## 2. Proxy phía sau `@FindBy`
+## 2. Page Factory tạo proxy cho `@FindBy` thế nào
 
 Với Page Factory, bạn khai `@FindBy(css = "...") WebElement submit` rồi gọi `PageFactory.initElements`. Biến `submit` lúc này giữ một proxy, mỗi lần gọi `submit.click()` nó mới đi tìm phần tử. Bước tìm không hiện ra trong code nên khó biết phải đặt explicit wait ở đâu.
 
@@ -65,7 +65,7 @@ Thêm `@CacheLookup` thì proxy giữ luôn phần tử tìm được lần đ�
 
 Selenium 4 vẫn còn Page Factory, nên suite cũ đang chạy ổn thì chưa cần gỡ.
 
-## 3. Header có mặt ở mọi trang
+## 3. Tách header dùng chung thành component object
 
 Chép locator của header vào từng page object thì đổi header lại phải sửa khắp nơi. Tách nó thành component object, `HomePage` và `CartPage` cùng giữ một `HeaderComponent`. Bảng và hộp thoại dùng chung cũng làm như vậy.
 
