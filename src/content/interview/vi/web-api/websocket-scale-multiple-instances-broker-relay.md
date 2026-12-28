@@ -20,12 +20,12 @@ quiz:
   wrong:
     - "Load balancer chỉ chia kết nối; nó không hiểu và không phát lại tin STOMP."
     - "Simple broker không có cơ chế đồng bộ nào giữa các instance."
-    - "Tin không đến chậm mà là không bao giờ đến instance 2."
+    - "Tin không bao giờ đến instance 2, chờ thêm vài giây cũng vậy."
 ---
 
 ## Trả lời ngắn
 
-Simple broker giữ subscription trong RAM của từng instance, nên tin phát ở instance A không tới client ở instance B. Giải pháp: **broker relay** chuyển tin qua một broker ngoài như RabbitMQ.
+Simple broker giữ subscription trong RAM từng instance nên tin không sang được instance khác. Chạy nhiều instance thì dùng broker relay, chuyển tin qua broker ngoài.
 
 | | Simple broker | Broker relay |
 |---|---|---|
@@ -39,7 +39,11 @@ Simple broker giữ subscription trong RAM của từng instance, nên tin phát
 2. Nhiều instance: relay sang RabbitMQ hoặc ActiveMQ.
 3. Client tự reconnect khi instance tắt.
 
-## 1. Broker relay cấu hình thế nào?
+## 1. Simple broker chỉ gửi tin cho client của chính instance đó
+
+An và Bình cùng mở phòng chat `/topic/room1`, nhưng load balancer đưa An vào instance 1, Bình vào instance 2. An gửi tin, instance 1 tra subscriber trong RAM của nó và không thấy Bình. Bình không nhận được gì, log không báo lỗi.
+
+## 2. Broker relay chuyển tin qua RabbitMQ tới mọi instance
 
 ```java
 public void configureMessageBroker(MessageBrokerRegistry registry) {
@@ -48,18 +52,20 @@ public void configureMessageBroker(MessageBrokerRegistry registry) {
 }
 ```
 
-Mỗi instance mở kết nối TCP tới broker, chuyển tin lên đó và nhận tin từ đó để đẩy xuống client của mình. Mọi instance dùng chung một broker nên ai cũng nhận được tin.
+Mỗi instance mở kết nối TCP tới broker (mặc định `127.0.0.1:61613`), chuyển cả subscription lẫn tin nhắn lên đó. Broker biết Bình subscribe qua instance 2 nên gửi tin về đó.
 
-## 2. Tin riêng cho một user thì sao?
+RabbitMQ phải bật plugin `rabbitmq_stomp`, app cần thư viện `reactor-netty`. Broker ngừng thì chat cũng ngừng.
 
-Gửi tới `/user/...` có thể không tìm thấy user vì họ đang nối ở instance khác. Bật `userDestinationBroadcast` trong `MessageBrokerRegistry` để các instance khác thử gửi.
+## 3. Tin gửi tới `/user/...` khi user nối ở instance khác
 
-## 3. Không dùng STOMP thì làm thế nào?
+Mỗi instance chỉ biết user nối vào nó, nên tin riêng cho Bình gửi từ instance 1 có thể không tìm ra người nhận. Gọi `setUserDestinationBroadcast(...)` trên cấu hình relay, kèm một topic chung, để instance khác thử gửi.
 
-Cùng một ý: mỗi instance subscribe một kênh pub/sub chung (ví dụ Redis) rồi đẩy tin cho các client đang nối vào mình.
+## 4. Dùng Redis pub/sub khi không có STOMP
+
+Mỗi instance subscribe một kênh Redis chung, nhận tin rồi đẩy cho client của mình. Redis pub/sub không lưu tin, nên cần giữ thì ghi DB trước.
 
 ## Câu hỏi nối tiếp
 
-- **Deploy bản mới thì kết nối cũ ra sao?** Bị đóng. Client phải tự kết nối lại và subscribe lại.
+- **Deploy bản mới thì kết nối cũ ra sao?** Bị đóng. Client phải kết nối và subscribe lại.
 - **Một instance giữ được bao nhiêu kết nối?** Tuỳ RAM và giới hạn file descriptor; phải load test mới biết.
-- **Bẫy:** "Thêm instance sau load balancer là xong." Với simple broker, user ở hai instance khác nhau không thấy tin của nhau.
+- **Bẫy:** Bật sticky session rồi coi như đã scale xong. An và Bình vẫn ở hai instance, vẫn không thấy tin nhau.

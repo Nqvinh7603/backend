@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-WebSocket là giao thức chuẩn. **Socket.IO** là thư viện có giao thức riêng chạy bên trên, thêm tự kết nối lại, fallback long-polling và room. Client WebSocket thuần không nối được vào server Socket.IO.
+WebSocket là giao thức chuẩn. Socket.IO là thư viện có giao thức riêng, có thể chạy trên WebSocket. Backend Java dùng được, nhưng phải chạy một server Socket.IO.
 
 | | WebSocket | Socket.IO |
 |---|---|---|
@@ -36,17 +36,19 @@ WebSocket là giao thức chuẩn. **Socket.IO** là thư viện có giao thức
 
 **3 ý phải nói:**
 
-1. Socket.IO không phải WebSocket thuần.
+1. Socket.IO có giao thức riêng.
 2. Hai đầu phải cùng nói Socket.IO.
 3. Java có netty-socketio của cộng đồng.
 
-## 1. Vì sao hai bên không nối chéo được?
+## 1. Client Socket.IO không nối được vào endpoint WebSocket của Spring
 
-Socket.IO thêm metadata của riêng nó vào mỗi packet. Server WebSocket thuần không hiểu các packet đó, và ngược lại.
+Log của app Spring liên tục báo 404 cho `/socket.io/?EIO=4&transport=polling`. Đó là `socket.io-client` đang bắt tay theo cách của nó: mặc định mở bằng HTTP long-polling trước, rồi mới nâng lên WebSocket. App không có gì ở đường dẫn này.
 
-## 2. Dùng Socket.IO với backend Java thế nào?
+Ép client dùng thẳng WebSocket cũng không xong. Socket.IO thêm metadata vào mỗi packet, ví dụ loại packet, và chờ server trả lời đúng định dạng đó. Client WebSocket thuần cũng không nói chuyện được với server Socket.IO.
 
-Dùng **netty-socketio**, một server Socket.IO viết bằng Java trên Netty, do cộng đồng duy trì. Nó chạy thành một server riêng bên cạnh app Spring:
+## 2. Chạy netty-socketio ở cổng riêng cạnh app Spring
+
+netty-socketio là server Socket.IO viết bằng Java trên Netty, do cộng đồng duy trì. Đoạn dưới mở cổng 9092, nhận sự kiện `chat` rồi phát lại cho mọi client:
 
 ```java
 Configuration config = new Configuration();
@@ -57,13 +59,14 @@ server.addEventListener("chat", String.class,
 server.start();
 ```
 
-## 3. Chọn cái nào?
+Server này không đi qua servlet container của Spring, nên filter của Spring Security không chạy cho nó. Bạn phải tự kiểm token lúc client kết nối.
 
-- Frontend đã dùng `socket.io-client`: chạy netty-socketio, hoặc một server Node.
-- Dự án mới trên Spring: dùng WebSocket với STOMP, phần Spring hỗ trợ sẵn.
+## 3. Dự án Spring mới nên dùng WebSocket với STOMP
+
+Spring hỗ trợ sẵn STOMP, có topic để phát tin cho nhiều người và tích hợp được với Spring Security. Chỉ chọn netty-socketio, hoặc một server Node, khi frontend đã dùng `socket.io-client` và khó đổi.
 
 ## Câu hỏi nối tiếp
 
-- **Long-polling fallback để làm gì?** Khi kết nối WebSocket không mở được, Socket.IO chuyển sang HTTP long-polling.
+- **Long-polling để làm gì?** Để vẫn trao đổi được khi proxy hay mạng chặn WebSocket.
 - **Spring có fallback tương tự không?** Có SockJS.
-- **Bẫy:** "Socket.IO chỉ là tên khác của WebSocket." Hai giao thức khác nhau; client bên này không nối được server bên kia.
+- **Bẫy:** Bật CORS hay đổi sang HTTPS không sửa được lỗi kết nối này. Hai đầu vẫn nói hai giao thức khác nhau.
