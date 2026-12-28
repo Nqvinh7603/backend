@@ -143,7 +143,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
           </Button>
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
             <SelectTrigger className="h-10 w-auto min-w-0 flex-1 bg-card sm:flex-none" aria-label={text.sort}>
-              <SelectValue />
+              <SelectValue>{text.sorts[filters.sort]}</SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
               {(Object.keys(text.sorts) as Sort[]).map((sort) => (
