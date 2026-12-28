@@ -1,6 +1,6 @@
 ---
 title: "Adapter and Factory: integrating a payment gateway and picking the right implementation"
-description: "Reviewing an Adapter for a payment gateway that takes VND (a cast that drops cents, double for money, int overflow) and rewriting it with Money, a sealed result and currency-aware rounding. Then simple factory vs Factory Method vs Abstract Factory, a Spring bean registry, and two wiring traps: @RequiredArgsConstructor with non-final fields, injecting by a parent class."
+description: "A 12.99 USD order charges only 312,000 VND, almost 26 thousand short. We fix the class that talks to the payment gateway so it gets the money, the errors and the timeouts right, then look at picking an implementation in Spring without missing a type."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,22 +13,7 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · [2. Template Method and composition](/en/posts/template-method-va-composition) · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · **4. Adapter and Factory**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Business code"] --> AD["Adapter"]
-  AD -->|"translate types, units, errors"| PG["Payment SDK"]
-  F{"Which factory?"} -->|pick by key| S["Simple factory / registry"]
-  F -->|subclass picks| FM["Factory Method"]
-  F -->|matching family| AF["Abstract Factory"]
-```
-
-- An **adapter** translates the third party's whole "language": types, units, error codes, exceptions.
-- `(int) amount * 26000` casts before multiplying: 0.99 USD becomes 0 VND.
-- Money is `BigDecimal` from a string or a `long` in minor units; convert once.
-- Factory means three things: pick with a `switch`, let a subclass pick, build a family; in Spring you usually just **pick** a bean.
-- A timeout from a payment gateway means "unknown", not failure.
-
-**Read on if:** you're integrating a third-party SDK, or reviewing a "factory" an AI wrote in Spring.
+An adapter sits between your code and someone else's SDK and turns their money types, error codes and exceptions into things your code understands. On a timeout it has to answer "unknown", because the money may already be gone. A factory in Spring mostly just picks the right bean, so pick in a way that keeps the app from starting when a type is missing.
 :::
 
 ::::sheet
@@ -93,36 +78,19 @@ The container already creates beans, so code usually only needs to **pick** one.
 - Calling a simple factory "Abstract Factory": readers hunt for a missing family.
 ::::
 
-## 1. The problem
+`OrderService` works in USD, and the payment gateway's SDK only takes VND as a `long`. Whoever wrote the glue took a rate of 26,000 and typed one line:
 
-`OrderService` works in USD, the payment SDK takes VND. The first adapter does `(int) amount * 26000`: a 12.99 USD order charges 312,000 VND (25,740 short), a 0.99 USD order charges 0, and a 99,999 USD order goes negative because `int` overflows.
+```java
+long vnd = (int) amount * 26000;
+```
 
-## 2. Key idea
+A 12.99 USD order charges 312,000 VND, which is 25,740 short. A 0.99 USD order charges 0. A 99,999 USD order comes out negative. The `(int)` applies before the multiplication, so the cents are gone from the start, and then two `int`s multiplied together overflow. All three cases compile, run without an error, and get noticed by accounting.
 
-An **adapter** turns the interface of something you can't change into the interface you need. Business code only knows your port (`PaymentGateway`, `Money`, `Paid`/`Declined`), never the SDK's `"00"`/`"51"` codes. A **factory** is where the right implementation gets built or picked.
+## Translate the money and the error codes
 
-| | Simple factory | Factory Method | Abstract Factory |
-| --- | --- | --- | --- |
-| Shape | `switch` or lookup table | abstract method, subclass implements | interface with several create methods |
-| Produces | one object of several kinds | one object, subclass picks the kind | a matching **family** of objects |
-| Example | booking service by listing type | `ReceiptSender` email/SMS | URL builder + verifier for one gateway |
+A class that sits in the middle and turns their interface into the one you need is called an adapter. Everyone remembers to rename the methods. What gets missed is everything that comes along: money as a `double`, codes like `"00"` and `"51"`, `SocketTimeoutException`. Let those out and before long `OrderService` contains `if (code.equals("51"))`, and switching gateways means edits all over the repo.
 
-### 2.1 When to use which?
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Adapter | an SDK or external API has different types, units, errors | both sides already share an interface (adding behavior is a Decorator) |
-| `switch` on an enum | under five kinds, rarely changes | many teams add kinds |
-| Registry `Map<Type, Bean>` | many kinds, implementations in other modules | one or two kinds |
-| Abstract Factory | objects must share a secret or algorithm | you only pick one object |
-
-### 2.2 Which traps come up?
-
-- **`default` in an enum `switch`**: add `RESORT` and resorts silently take the default path. Drop `default` so the compiler flags the missing case.
-- **`@RequiredArgsConstructor` only injects `final` fields**: forget `final` and the field stays `null`, the app starts, the first request throws an NPE.
-- **A timeout is "unknown"**: the gateway may already have charged. Treating it as failure and retrying with a new key charges twice.
-
-## 3. In Java
+So I write down first what I want to receive: `Money` for amounts, and a `PaymentResult` with three outcomes. The adapter does the rest.
 
 ```java
 record Money(BigDecimal amount, Currency currency) { }
@@ -135,22 +103,33 @@ final class LocalPayAdapter implements PaymentGateway {
     public PaymentResult charge(String ref, Money price) {
         BigDecimal vnd = fx.toVnd(price)                     // 12.99 USD -> 337746.495
             .setScale(0, RoundingMode.HALF_UP);              // 337746, per VND's Currency
-        String code = sdk.charge(vnd.longValueExact(), ref); // throws on overflow instead of going wrong quietly
-        return switch (code) {
-            case "00" -> new Paid(ref, new Money(vnd, VND));
-            case "51" -> new Declined(ref, Reason.INSUFFICIENT_FUNDS);
-            default   -> new Declined(ref, Reason.UNKNOWN_CODE);
-        };
+        try {
+            String code = sdk.charge(vnd.longValueExact(), ref); // throws on overflow instead of going wrong quietly
+            return switch (code) {
+                case "00" -> new Paid(ref, new Money(vnd, VND));
+                case "51" -> new Declined(ref, Reason.INSUFFICIENT_FUNDS);
+                default   -> new Unknown(ref);               // unfamiliar code: log it, then ask again
+            };
+        } catch (IOException e) {                            // includes SocketTimeoutException
+            return new Unknown(ref);                         // the money may already be gone
+        }
     }
 }
 ```
 
-`new BigDecimal("19.99")`, not `new BigDecimal(19.99)`. `Currency.getDefaultFractionDigits()` says VND has 0 decimals, USD 2.
+The rate in this example is 26,000.5, which is where the .495 comes from. The amount is rounded exactly once, here, to the number of decimals the currency has (`Currency.getDefaultFractionDigits()` gives 0 for VND and 2 for USD). Store the rate you used on the transaction too, so a later refund has something to calculate from. And write `new BigDecimal("19.99")` with the quotes. Pass a `double` and you pass its error along with it.
 
-Other languages: Go and TypeScript build adapters as a struct/class wrapping the client, with the same rule that money is an integer in minor units.
+## If the gateway is silent, you don't know
 
-::::deep[A Spring registry: a simple factory the container wires for you]
-Each bean declares `type()`; inject `List<BookingHandler>` and build an `EnumMap`. A missing or duplicate kind throws in the constructor, so the app refuses to start (fail fast).
+The `catch` branch returning `Unknown` is the first thing I look at when reviewing a payment adapter. Running out of patience only means you haven't heard the answer. The gateway may have charged the card already. Report "failed" and the customer clicks pay again, the system creates a new reference, and they pay twice.
+
+With `Unknown`, the order sits in `PAYMENT_PENDING`. A job asks the gateway again using the same `ref`, or waits for the gateway to call back. How to ask again safely is covered in [the question on timeouts in external calls](https://steelreed.com/en/interview/microservices/idempotency-key-external-call-timeout/).
+
+## One handler per listing type
+
+A booking site has villas, homestays and resorts, each handled its own way. Something has to take a listing type and hand back the right handler, and people tend to call that something a factory.
+
+With fewer than five types, a `switch` on the enum is enough, as long as you leave out `default`. Add `RESORT`, forget the case, and the compiler tells you. With a `default`, resorts quietly go down some other type's path. When several teams add types, or the handlers live in different modules, I let Spring collect them. Each handler is a bean that declares its own `type()`, and the registry takes the whole list:
 
 ```java
 BookingHandlerRegistry(List<BookingHandler> handlers) {
@@ -161,26 +140,15 @@ BookingHandlerRegistry(List<BookingHandler> handlers) {
 }
 ```
 
-Injecting by parent class `BaseBookingService` when the subclasses are beans too makes Spring guess by **parameter name**. Don't let wiring depend on variable names: use a registry or `@Qualifier`.
-::::
+If one is missing or duplicated the app doesn't start, so you find out during the deploy, before any guest books a homestay. The price is that no single place lists all the types anymore.
 
-## 4. Working with AI
+Both of these only pick an object that already exists, and the proper name for that is a simple factory. A Factory Method has an abstract method that lets a subclass decide what to create. An Abstract Factory creates a whole set that must belong together, for example the URL builder and the signature verifier of one gateway, since they share a secret. If you find a class called Abstract Factory that returns a single bean, rename it before someone goes looking for a set that isn't there.
 
-**Hand to AI:** generating an adapter from SDK docs, a table mapping error codes to an enum, conversion tests over many values.
-
-**Check yourself in AI-written code:**
-
-- [ ] Money never goes through `double` or `int`; tests cover fractions, amounts below 1 and large amounts.
-- [ ] No SDK type, error code or exception leaks out of the adapter.
-- [ ] Timeouts and network errors yield "unknown" (`Unknown`, `PAYMENT_PENDING`), not "failed".
-- [ ] Every dependency in a `@Service` is `private final`.
-- [ ] A class named "Abstract Factory" really builds a family; if it only picks beans, rename it `…Registry`.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a wallet adapter
 
-The wallet SDK has `debit(account, amount, key)`, throws `WalletDeclinedException` on decline and `IOException` (including `SocketTimeoutException`) on network errors. The AI wrote an adapter and says "handles every error":
+The wallet SDK has `debit(account, amount, key)`. It throws `WalletDeclinedException` when declined and `IOException` (including `SocketTimeoutException`) on network errors. An AI wrote this adapter and noted "handles every error". Would you approve it?
 
 ```java
 try {
@@ -193,17 +161,16 @@ try {
 ```
 
 ::::deep[Solution 1]
-Two bugs:
+No. On a read timeout the wallet may already have taken the money. Returning `Rejected` and letting the customer retry with a new key charges them twice. Add an `Unknown(key, cause)` result, keep the order in `PAYMENT_PENDING`, then query the status with the same idempotency key or wait for the callback.
 
-- On a read timeout the wallet may **already** have debited. Returning `Rejected` and retrying with a new key charges twice. Add `Unknown(key, cause)`: the order sits in `PAYMENT_PENDING`, then query status with the **same** idempotency key or wait for the callback.
-- `catch (Exception e)` also swallows programming errors (`IllegalArgumentException` for a negative amount). Catch only `IOException`; bugs must surface.
+`catch (Exception e)` also swallows programming errors, such as `IllegalArgumentException` for a negative amount. Catch only `IOException` and let bugs surface.
 
-Test: a fake SDK that records the debit and then throws `SocketTimeoutException`; assert the result is `Unknown` and there's no second debit.
+Test: a fake SDK records the debit and then throws `SocketTimeoutException`. Assert that the result is `Unknown` and that there is no second debit.
 ::::
 
 ### Exercise 2: The "Abstract Factory" in the PR
 
-The AI added the class below, described as "Abstract Factory picking a service by listing type". The first homestay booking throws an NPE. Name the bugs and the fix.
+An AI added the class below, described as an "Abstract Factory picking a service by listing type". The first homestay booking throws an NPE. Where is the bug, and how do you fix it?
 
 ```java
 @Service @RequiredArgsConstructor
@@ -215,21 +182,12 @@ public class BookingFactory {
 ```
 
 ::::deep[Solution 2]
-- Lombok only puts `final` fields in the constructor; `homestayService` and `baseBookingService` stay `null`. Add `final`.
-- With `final` added, several beans match `BaseBookingService`, so Spring relies on parameter names. Inject `List<BookingHandler>` into a registry instead.
-- Wrong name: it only picks existing beans, which is a simple factory. Rename it `BookingHandlerRegistry`.
-- Add a context-startup test that goes through every listing type.
+Lombok's `@RequiredArgsConstructor` only puts `final` fields in the constructor. `homestayService` and `baseBookingService` aren't `final`, so they stay `null`. The app starts normally and only blows up on a request.
+
+Adding `final` uncovers the next bug: the subclasses of `BaseBookingService` are beans too, several beans match one type, and Spring has to guess from the parameter name. Don't let wiring depend on variable names. Inject `List<BookingHandler>` into a registry as in the post. How Spring finds beans by type is in [IoC and Dependency Injection](https://steelreed.com/en/posts/ioc-va-dependency-injection/).
+
+This class only picks existing beans, so `BookingHandlerRegistry` is a better name. Add a test that starts the context and goes through every listing type.
 ::::
-
-## Summary
-
-- An adapter translates types, units, error codes and exceptions; business code never sees the SDK.
-- Money is `BigDecimal` from a string or a `long`; round per `Currency`, convert once, store the rate.
-- A timeout is "unknown": reconcile with the same idempotency key.
-- Simple factory picks, Factory Method lets a subclass pick, Abstract Factory builds a family.
-- `@RequiredArgsConstructor` only injects `final` fields.
-
-Further reading: [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
 
 ## Useful phrases for interviews
 

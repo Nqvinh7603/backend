@@ -1,6 +1,6 @@
 ---
 title: "Pragmatic software architecture: architectural drivers, the architect's role and context-driven decisions"
-description: "The four groups of architectural drivers (functional requirements, business constraints, technical constraints, quality attributes), why they pull on each other, how to stay pragmatic without closing doors, the modern architect's role, and a clinic SaaS case worked end to end."
+description: "Four people, two months, under 10 requests a second, and someone wants six microservices on Kubernetes. How to ask for the numbers that decide an architecture, and build a simple version you can still split later."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,22 +11,7 @@ tags: [software-architecture, architectural-drivers, quality-attributes, pragmat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  D["Drivers with numbers"] --> K["Architecture"]
-  F["Functional"] --> D
-  B["Business constraint"] --> D
-  T["Technical constraint"] --> D
-  Q["Quality attribute"] --> D
-```
-
-- Architecture is chosen by four groups of **architectural drivers**, and their numbers.
-- The four groups **pull on each other**: change one and at least one other must change.
-- Each extra "nine" of availability cuts allowed downtime tenfold and needs more infrastructure.
-- Pragmatic = solve today's problem from real data, **keep doors open** with module boundaries.
-- Trap number one: microservices, Kubernetes when no driver asks for them.
-
-**Read on if:** you must defend "simple first" to someone who wants microservices.
+An architecture should come from what forces it: the work to be done, the deadline and budget, the mandated technology, and how good it has to be, in numbers. Tighten one and another has to give. Leave out any part that nothing forces, but keep the module boundaries strict so you can still split later.
 :::
 
 ::::sheet
@@ -103,107 +88,61 @@ Put the drivers in one table and **read the architecture off it**. Here every dr
 - Applying a good pattern everywhere without naming the driver behind it.
 ::::
 
-## 1. The problem
+A team of four takes on software for a few clinics in Europe that keep their appointments in spreadsheets. The deadline is two months. At the first meeting someone draws six microservices on Kubernetes, "so we can scale later", and everyone finds it reasonable. When the two months are up, there is still no version for the clinics to try.
 
-A team of 4, a 2-month deadline, under 10 requests/second. Someone proposes 6 microservices on Kubernetes "so we can scale later". Two months on there is still no MVP.
+In that meeting, nobody asked for a single number.
 
-## 2. Key idea
+## Keep asking until you get a number
 
-An **architectural driver** is what forces the architecture into this shape and not another. There are four groups:
+How many users? Three to five clinics, about 100 staff, each doing around 200 actions a day. That's 20,000 requests a day, and spread over eight working hours it comes to 0.7 a second. Take ten times that for the peak and you get 7. One instance and one PostgreSQL carry that with ease.
 
-| Group | What it is | Example |
-| --- | --- | --- |
-| **Functional requirement** | What the system must do | "Book an appointment" |
-| **Business constraint** | Time, people, money, law | "Done in 2 weeks", "3 devs", GDPR |
-| **Technical constraint** | Mandated technology | "Runs on the internal platform", "written in Java" |
-| **Quality attribute** | How well | "Availability ≥ 99.5%", "report ≤ 7 seconds at peak" |
+How long may it be down? The clinics accept 99.5%, which is about 3.6 hours a month. One zone with good backups will do. Medical data has to stay in the EU and follow GDPR, so you need encryption, an audit log, and the right region from day one.
 
-**Quality attributes** decide the shape: the same 10 features can run on one server or need three regions, depending on the numbers. So **ask for numbers** in the first meeting.
+The things that force an architecture into its shape are called architectural drivers. Books sort them into four groups: what the system must do, business constraints like deadline and money, technical constraints like "it has to be Java", and quality attributes, meaning how good it has to be. The last group is the one people miss, because the client says "fast" and "stable" and everyone nods. Keep asking until you get something like "the report takes at most 7 seconds at peak". The same ten features may run on one server or need three regions, depending on the numbers in that group.
 
-### 2.1 Why can't we have it all?
+Read it all back and no driver asks for six services. What to build is one application deployed as one unit, five modules along business lines, one managed PostgreSQL, and a schema per module.
 
-Drivers pull on each other. Plan: 10 features, 3 months, 99% availability.
+## What one more nine costs
 
-| Change | Forced consequence |
-| --- | --- |
-| MVP one month earlier | Cut features |
-| 99% → 99.9% | More infrastructure; or move the deadline, or cut features |
-| One more mandatory feature | Move the deadline |
+Drivers pull on each other. Take a plan with 10 features, 3 months and 99% availability. If the client wants it a month earlier, drop features. If the client adds a feature that must be there, move the deadline.
 
-::::deep[Computing allowed downtime]
-Allowed downtime = (1 − availability) × time.
+And when the client says "let's make it 99.9%", it sounds like changing one digit. The time you may be down falls from 7.2 hours to 43 minutes a month. For that you need at least two instances, a database that fails over to a standby by itself, and deploys that don't stop anything. At 99.99% you have 4.3 minutes, too short for anyone to open a laptop, so everything has to switch over within seconds and someone has to be on call day and night.
 
-| Availability | Downtime/month | Usually needs |
-| --- | --- | --- |
-| 99% | ≈ 7.2 hours | One instance |
-| 99.9% | ≈ 43 minutes | ≥ 2 instances, DB failover, zero-downtime deploys |
-| 99.99% | ≈ 4.3 minutes | Failover in seconds, 24/7 on-call |
-::::
+Saying this before agreeing is the architect's job, whether or not anyone on the team has that title. Don't answer "we can't". Say yes, name the price, and let the client choose.
 
-### 2.2 What does pragmatic mean?
+## Simple without locking yourself in
 
-Solve today's problem (or the next few weeks') from **observed data**, not "we might need it next year". But **keep options open**: clear module boundaries, each module owning its data.
+Starting simple slides easily into being careless. If every module reads every other module's tables, then by the time you need to split, untangling them is more work than a rewrite. So boundaries are the one thing I don't save on: modules call each other through interfaces, and nobody touches anybody else's schema.
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| One deployment unit, strict modules | Small team, moderate load, near deadline | Several teams need independent deploys |
-| Split a service | One module needs its own scaling or deploys, with data | "Other companies use it" |
+Then write down when you will look at it again, for example "over 300 clinics, or a second team". That sentence goes in an ADR, a one-page record of the decision with the rejected options and the reasons. Thanks to it, when someone brings up Kubernetes again in six months, the team looks at the numbers and doesn't have the argument all over again. When measurements show that a module needs to scale or deploy on its own, split it out. "Other companies use it" isn't enough.
 
-The **architect** is a function inside the team: understand the business, state the cost before committing, dare to say "stop".
+An AI drafts the driver table and the ADR quickly. It does like to write "high performance" where there should be a number, and when you see that, go back and ask the client.
 
-## 3. Worked example: a clinic SaaS
+To practise weighing two options, read [trade-off analysis like a senior](https://steelreed.com/en/posts/phan-tich-trade-off-nhu-senior/).
 
-Replace spreadsheets for 3–5 private clinics in Europe.
-
-| Driver | Value | Reading |
-| --- | --- | --- |
-| Deadline | 2 months | No distributed platform |
-| Law | Medical data in the EU (GDPR) | Encryption, audit log, EU region |
-| Availability | 99.5% (≈ 3.6 hours/month) | One zone, good backups |
-| Scale | 100 staff × 200 actions/day | ≈ 0.7 requests/second, peak ~7 |
-
-Conclusion: **one deployment unit**, 5 business modules, one managed PostgreSQL, **a schema per module**. Record a **trigger threshold**: "over 300 clinics or a second team, and we revisit".
-
-## 4. Working with AI
-
-**Delegate to AI:** drafting the driver table and ADR, computing load and downtime.
-
-**Check yourself:**
-
-- [ ] Every quality attribute has a number, not "fast" or "stable".
-- [ ] Every component (cache, broker, separate service) points to the driver that needs it.
-- [ ] The ADR lists rejected options and why.
-- [ ] It states assumed limits and a revisit threshold.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: A driver changes mid-project
 
-One month in, a chain of 80 clinics wants to sign and demands 99.9%; the deadline stays. AI proposes "split into 5 microservices to handle the load". Assess it and make a proposal to the business.
+One month in, a chain of 80 clinics wants to sign and asks for 99.9%, with the deadline unchanged. The AI suggests "split into 5 microservices to handle the load". What do you make of it, and what do you tell the business side?
 
 ::::deep[Solution to Exercise 1]
-- **New load:** ~85 clinics × 20 staff × 200 actions ≈ 340,000 requests/day, peak ~120 RPS. Still fits a monolith; load is **not** a reason to split.
-- **99.9%** (43 minutes/month) is what changes the architecture: ≥ 2 stateless instances in 2 zones, PostgreSQL with an automatic-failover standby, rolling deploys, expand/contract migrations, alerts and on-call.
-- **To the business:** keep the deadline and ship 3 modules (scheduling, treatment, billing), moving prescriptions and national records sync to phase 2; or all 5 modules and one more month. Include the added infrastructure cost. Record it as an ADR.
+Work out the new load first: about 85 clinics × 20 staff × 200 actions is 340,000 requests a day, with a peak around 120 a second. A monolith still carries that, so load is no reason to split.
+
+What really changes the architecture is 99.9%, or 43 minutes a month. You need at least 2 stateless instances in 2 zones, PostgreSQL with a standby that takes over by itself, deploys that replace one instance at a time, migrations that add first and remove later, alerts, and someone on call.
+
+Give the business side two choices. Keep the deadline, and the first version has 3 modules, scheduling, treatment and billing, with prescriptions and records sync in the next phase. Or have all 5 modules and move the date by a month. Both come with the extra infrastructure cost. Once they choose, record it as an ADR.
 ::::
 
 ### Exercise 2: Find the unneeded component
 
-For a project you're on: write the driver table with numbers, then point to one component no driver asks for.
+Take a project you're working on, write its driver table with numbers, then point to one component that no driver asks for.
 
 ::::deep[Hint for Exercise 2]
-Common unneeded parts: a Redis cache when the table has 20,000 rows and p95 is already 40 ms; Kafka just to send email when an outbox table and a scheduled job would do; Kubernetes for one service with one instance. The test: "if we remove it, which driver is violated?" If you can't name one, remove it.
+Common ones: Redis as a cache when the table has 20,000 rows and p95 is already 40 ms; Kafka only to send email, when an outbox table and a scheduled job would do; Kubernetes for one service with one instance.
+
+For each component, ask: if we take it out, which driver is violated? If you can't name one, take it out.
 ::::
-
-## Summary
-
-- Four driver groups: functional, business constraint, technical constraint, quality attribute.
-- Quality attributes with numbers decide the architecture's shape.
-- Each extra nine: allowed downtime drops tenfold, infrastructure grows.
-- Changing one driver forces another.
-- Simple first, strict module boundaries, a recorded threshold for splitting.
-
-Further reading: [Trade-off analysis like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
 
 ## Useful phrases for interviews
 
@@ -220,4 +159,4 @@ Further reading: [Trade-off analysis like a senior](/en/posts/phan-tich-trade-of
 
 ---
 
-Reference: *Master Software Architecture: A Pragmatic Guide* by Maciej "MJ" Jedrzejewski (2024); the estimates, the availability table, the exercises and their solutions are my own.
+Reference: *Master Software Architecture: A Pragmatic Guide* by Maciej "MJ" Jedrzejewski (2024). The estimates, the availability table, the exercises and their solutions are not from the book.

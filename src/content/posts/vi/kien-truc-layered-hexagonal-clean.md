@@ -1,6 +1,6 @@
 ---
 title: "Kiến trúc codebase: layered, hexagonal, onion, clean và functional core"
-description: "Năm cách tổ chức code backend và một ý chung đứng sau: hướng phụ thuộc. Layered đóng/mở, port và adapter, domain ở tâm, dependency rule, DTO ở ranh giới, repository interface bên trong, pure core với I/O ở rìa. Kèm cách chọn theo quy mô dự án và cách kiểm tra tự động bằng ArchUnit."
+description: "Đổi cổng thanh toán phải sửa 23 file, test một luật giảm giá phải dựng cả database. Layered, hexagonal, onion và clean khác nhau ở chỗ ai được import ai, và dự án cỡ nào thì hợp với kiểu nào."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,22 +13,7 @@ tags: [layered-architecture, hexagonal-architecture, clean-architecture, depende
 > Cụm bài **Kiến trúc codebase**: **1. Layered, hexagonal, onion, clean** · [2. DDD và cấu trúc package](/posts/ddd-va-cau-truc-package)
 
 :::summary
-```mermaid
-flowchart LR
-  WEB["REST controller"] --> IN["Port vào: PlaceOrderUseCase"]
-  KAFKA["Kafka consumer"] --> IN
-  IN --> APP["Ứng dụng + domain"]
-  APP --> OUT["Port ra: PaymentGateway"]
-  VNPAY["VNPay adapter"] -.->|"implements"| OUT
-```
-
-- Luồng gọi (lúc chạy) và hướng phụ thuộc (ai `import` ai) khác nhau; **Dependency Inversion** cho chúng ngược chiều.
-- **Layered**: tầng ngang, request đi từ trên xuống, nghiệp vụ phụ thuộc persistence.
-- **Hexagonal**, onion, clean là một ý: domain ở trong, interface ở trong, cài đặt ở ngoài.
-- Dữ liệu qua ranh giới bằng DTO, command, result, không bằng entity JPA.
-- Clean hay hexagonal tốn interface và mapper, chỉ đáng khi nghiệp vụ nhiều, dự án sống lâu.
-
-**Đọc tiếp nếu:** unit test một luật giảm giá của bạn phải dựng cả database, hoặc package `service` đã có 80 class gọi chéo nhau.
+Luật nghiệp vụ mà import JPA hay SDK thì đổi hai thứ đó là phải đụng vào luật. Đặt interface ở phía nghiệp vụ rồi để phần database, phần thanh toán implement nó, đó là ý chung của hexagonal, onion và clean. Dự án nhỏ gần như chỉ CRUD thì layered gọn gàng là đủ.
 :::
 
 ::::sheet
@@ -114,31 +99,15 @@ Clean, hexagonal tốn interface và mapper, chỉ đáng khi **nghiệp vụ nh
 - Nới quy tắc ArchUnit cho cả codebase thay vì loại trừ composition root.
 ::::
 
-## 1. Vấn đề
+Dự án Spring Boot chạy được ba năm. Package `service` có 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON. Công ty đổi cổng thanh toán từ VNPay sang Momo, PR chạm 23 file. Có bạn muốn viết unit test cho luật giảm giá, và để chạy được test đó phải dựng cả database.
 
-Dự án Spring Boot chạy ba năm: package `service` **80 class** gọi chéo nhau, entity JPA đi thẳng ra JSON, và muốn unit test luật giảm giá phải dựng cả database. Đổi cổng thanh toán từ VNPay sang Momo chạm **23 file**. Nguyên nhân: không có quy tắc cái gì được phụ thuộc vào cái gì.
+Nhìn từng class thì không thấy ai làm gì quá đáng. Chỉ là chưa bao giờ có quy định cái gì được phép biết tới cái gì. Muốn biết dự án của mình có đang như vậy không, chọn luật nghiệp vụ quan trọng nhất rồi viết unit test cho nó. Nếu phải bật Spring hay database thì có.
 
-## 2. Ý chính
+## Gọi xuống, import đi lên
 
-**Luồng điều khiển** là thứ tự code chạy: controller → service → database. **Hướng phụ thuộc** là A `import` B. Layered cho hai hướng trùng nhau. Đặt interface ở **phía nghiệp vụ** thì adapter database phải import interface đó: phụ thuộc đảo chiều, nghiệp vụ không còn biết JPA.
+Trong kiểu layered quen thuộc, controller gọi service, service gọi repository. Các dòng `import` cũng đi đúng theo hướng đó, nên service biết tới JPA.
 
-Hexagonal: thiết bị quy định hình ổ cắm (**port**), ai muốn cắm thì làm phích cho vừa (**adapter**). Onion và clean cùng quy tắc: phụ thuộc chỉ hướng vào trong.
-
-| Kiến trúc | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Layered + DTO ở ranh giới | team 1–3 người, gần như CRUD, vòng đời ngắn | nhiều luật nghiệp vụ, nhiều kênh vào ra |
-| Package theo tính năng + interface repository ở trong | module bắt đầu lớn, muốn rẻ và nâng cấp dần | |
-| Hexagonal / clean | luật nghiệp vụ nhiều (đặt chỗ, giá, thanh toán), sống nhiều năm, nhiều kênh | CRUD thuần: interface và mapper chỉ là code chuyển tiếp |
-
-Dependency **Inversion** (interface đặt ở đâu) khác Dependency **Injection** (ai tạo và nối object): inject `JpaOrderRepository` là DI mà không DIP. Thước đo: unit test luật quan trọng nhất phải bật Spring hay database là kiến trúc đang cản bạn.
-
-### 2.1 Layered hỏng ở đâu trong Spring?
-
-"Layered" trong Spring thường không có cô lập thật vì entity JPA đi xuyên mọi tầng: thêm cột là đổi JSON, quan hệ lazy gây `LazyInitializationException`. Tối thiểu: controller chỉ nhận và trả DTO; entity không ra khỏi tầng service. 
-
-## 3. Trong Java
-
-Use case chỉ biết port; test không cần Spring.
+Hai hướng này tách ra được. Để interface `OrderRepository` nằm cạnh phần nghiệp vụ, còn class dùng JPA ở ngoài implement nó. Lúc chạy, service vẫn gọi xuống database. Trong source thì ngược lại, phần database phải import phần nghiệp vụ.
 
 ```java
 public interface PaymentGateway {                   // port ra, nằm trong core
@@ -163,33 +132,51 @@ public class PlaceOrderService implements PlaceOrderUseCase {
 var service = new PlaceOrderService(new InMemoryOrders(), (id, amt) -> new PaymentLink("http://fake"));
 ```
 
-Adapter `VnpayPaymentGateway` nằm ở vòng ngoài; đổi sang Momo là thêm một adapter. Go đặt interface ở package dùng nó.
+Dòng cuối là cái được lớn nhất: tạo service bằng `new`, đưa bản giả vào, test xong trong vài mili giây. Sang Momo thì viết thêm một class `MomoPaymentGateway`, không phải mở lại `PlaceOrderService`.
 
-::::deep[Functional core và giữ kiến trúc bằng ArchUnit]
-- **Functional core**: luật nghiệp vụ là hàm thuần nhận dữ liệu, trả quyết định; lớp vỏ đọc trước, gọi core, ghi sau. Ví dụ `CancelDecision decideCancel(Ride ride, Instant now)` không gọi repository hay `Instant.now()`; unit test không cần mock. Truyền `Clock` thay vì gọi `Instant.now()` là bước đầu tiên.
-- Record, sealed interface và pattern matching của Java 21 đủ để viết phần lớn luật nghiệp vụ dạng hàm thuần, kể cả trong codebase hexagonal.
-- Review bằng mắt dễ sót một dòng `import`. **ArchUnit** đọc bytecode và kiểm quy tắc như unit test: `noClasses().that().resideInAPackage("..domain..").should().dependOnClassesThat().resideInAnyPackage("..adapter..", "org.springframework..", "jakarta.persistence..")`.
-- **Spring Modulith**: module là package cấp cao nhất, chỉ gọi nhau qua API công khai; `@ApplicationModuleTest` test từng module.
-- DTO thuộc ranh giới use case (command, result) hay adapter web (request, response JSON), không thuộc domain model.
-::::
+Cách đảo hướng import này tên là Dependency Inversion, hay bị lẫn với Dependency Injection vì tên gần giống nhau. Injection là chuyện ai tạo object rồi đưa vào. Inject thẳng `JpaOrderRepository` vào service thì có injection mà chưa hề đảo gì.
 
-## 4. Làm việc với AI
+## Ba cái tên, một luật
 
-**Giao cho AI:** test ArchUnit cho quy tắc phụ thuộc, mapper DTO ↔ domain, adapter mới cho một port có sẵn.
+```mermaid
+flowchart LR
+  WEB["REST controller"] --> IN["Port vào: PlaceOrderUseCase"]
+  KAFKA["Kafka consumer"] --> IN
+  IN --> APP["Ứng dụng + domain"]
+  APP --> OUT["Port ra: PaymentGateway"]
+  VNPAY["VNPay adapter"] -.->|"implements"| OUT
+```
 
-**Tự kiểm trong code AI viết:**
+Hexagonal gọi interface ở trong là port, class cắm vào nó là adapter. REST, Kafka hay một cái test đều đi vào qua cùng một port. Phía bên kia, VNPay và database là adapter cho các port ra. Onion và clean vẽ thành những vòng tròn, đặt tên cho từng vòng, còn luật thì như nhau: import chỉ được hướng vào trong.
 
-- [ ] Controller không nhận hay trả `@Entity`.
-- [ ] Package domain không import Spring, JPA, adapter.
-- [ ] Interface repository và gateway nằm phía nghiệp vụ; cài đặt ở adapter.
-- [ ] Use case test được bằng `new` với bản giả, không bật Spring.
-- [ ] Có test ArchUnit trong CI giữ các quy tắc trên.
+Thứ hay lọt qua ranh giới nhất là entity JPA. Để nó ra tới JSON thì thêm một cột là API đổi theo, và lúc chuyển sang JSON mà chạm vào quan hệ lazy thì dễ gặp `LazyInitializationException`. Theo kiểu nào cũng nên giữ mức tối thiểu này: controller nhận và trả DTO, entity không ra khỏi tầng service.
 
-## 5. Bài tập
+## Dự án nào thì đáng
+
+Port với mapper đều là code phải viết và phải nuôi. Team một tới ba người, gần như chỉ CRUD, dùng một hai năm thì layered với DTO là đủ. Dựng hexagonal ở đó, phần lớn interface chỉ gọi chuyển tiếp cho nhau.
+
+Khi một module bắt đầu có luật, mình kéo interface repository vào phía nghiệp vụ và chia package theo tính năng. Bước này rẻ, làm từng module được, sau này muốn đi tiếp cũng không phải viết lại. Hexagonal đủ bộ thì để dành cho chỗ nhiều luật như đặt chỗ, tính giá, thanh toán, có nhiều đường vào và sẽ sống nhiều năm. Chia phần nghiệp vụ đó ra sao thì xem [phần 2](https://steelreed.com/posts/ddd-va-cau-truc-package/).
+
+Dù chọn gì, hãy truyền `Clock` vào thay vì gọi `Instant.now()` bên trong luật. Việc này mất vài phút, và luật thành hàm thuần, test không cần mock.
+
+## Để máy canh dòng import
+
+Một dòng `import` sai trong PR 40 file rất dễ trôi qua mắt người duyệt. ArchUnit đọc bytecode và chạy như unit test:
+
+```java
+noClasses().that().resideInAPackage("..domain..")
+    .should().dependOnClassesThat()
+    .resideInAnyPackage("..adapter..", "org.springframework..", "jakarta.persistence..")
+    .check(classes);
+```
+
+Có luật này trong CI thì AI hay người viết cũng bị chặn như nhau. Đừng thấy đỏ là nới luật cho cả codebase; class cấu hình, nơi ráp mọi thứ lại, thì loại trừ riêng nó.
+
+## Bài tập
 
 ### Bài 1: Duyệt use case "clean"
 
-AI tạo đủ package `domain`, `application`, `adapter`, mô tả "đã theo clean architecture". Trong `application`:
+AI tạo đủ package `domain`, `application`, `adapter` và mô tả "đã theo clean architecture". Đây là một class trong `application`. Có vấn đề gì, luật ArchUnit nào bắt được, và sửa thế nào?
 
 ```java
 @Service
@@ -203,37 +190,25 @@ public class ApplyDiscountService {
 }
 ```
 
-Tìm vấn đề, nêu test ArchUnit bắt được, sửa.
-
 ::::deep[Lời giải Bài 1]
-- Use case import thẳng `JpaCouponRepository` và `CouponEntity` ở vòng ngoài: vi phạm quy tắc phụ thuộc. Có đủ package nhưng không có cô lập; unit test luật giảm giá vẫn phải có JPA.
-- Luật giảm giá nằm ở service, không ở domain; và chưa kiểm coupon hết hạn hay giới hạn phần trăm.
+Class này import thẳng `JpaCouponRepository` và `CouponEntity` ở vòng ngoài. Package thì đủ mà không có gì được tách ra, test luật giảm giá vẫn phải có JPA. Luật lại nằm ở service, và chưa ai kiểm coupon hết hạn hay phần trăm quá lớn.
 
-ArchUnit: `noClasses().that().resideInAPackage("..application..").should().dependOnClassesThat().resideInAPackage("..adapter..")`: đỏ.
+Luật `noClasses().that().resideInAPackage("..application..").should().dependOnClassesThat().resideInAPackage("..adapter..")` sẽ đỏ.
 
-Sửa: port `CouponRepository` trong core trả domain `Coupon`; adapter JPA implement nó và map entity sang domain. Luật `coupon.applyTo(total, today)` nằm trong `Coupon`, test bằng `new` không cần database.
+Sửa: khai port `CouponRepository` ở phía nghiệp vụ, trả về `Coupon` của domain. Adapter JPA implement nó và đổi entity sang domain. Luật thành `coupon.applyTo(total, today)`, test bằng `new`.
 ::::
 
 ### Bài 2: Chọn kiến trúc
 
-Hai dự án: (A) công cụ nội bộ quản lý danh mục sản phẩm, 2 dev, gần như CRUD, dùng 1 năm; (B) hệ đặt phòng có giá theo mùa, giữ chỗ, hoàn tiền, 3 team, nhận đặt qua REST, Kafka và batch. AI đề xuất clean architecture cho cả hai "cho thống nhất". Chọn cho từng dự án.
+Hai dự án. (A) Công cụ nội bộ quản lý danh mục sản phẩm, 2 dev, gần như CRUD, dùng 1 năm. (B) Hệ đặt phòng có giá theo mùa, giữ chỗ, hoàn tiền, 3 team, nhận đặt qua REST, Kafka và batch. AI đề xuất clean architecture cho cả hai "cho thống nhất". Bạn chọn gì cho từng dự án?
 
 ::::deep[Lời giải Bài 2]
-- **(A)**: layered gọn, package theo tính năng, DTO ở ranh giới. Clean ở đây chỉ thêm interface và mapper chuyển tiếp, không có luật nghiệp vụ để bảo vệ.
-- **(B)**: hexagonal/clean. Nhiều luật nghiệp vụ cần test nhanh, nhiều kênh vào (REST, Kafka, batch cùng gọi một use case), nhiều team cần ranh giới rõ, sẽ đổi nhà cung cấp thanh toán.
+Dự án A: layered gọn, package theo tính năng, DTO ở ranh giới. Clean ở đây chỉ thêm interface và mapper chuyển tiếp, vì không có luật nào để bảo vệ.
 
-"Thống nhất" không phải lý do: chọn theo driver của từng dự án. (A) lớn lên thì nâng dần bằng interface repository ở trong, không phải viết lại.
+Dự án B: hexagonal hoặc clean. Nhiều luật cần test nhanh, REST, Kafka và batch cùng gọi một use case, ba team cần ranh giới rõ, và nhà cung cấp thanh toán có thể đổi.
+
+"Cho thống nhất" không đủ làm lý do. A mà lớn lên thì kéo dần interface repository vào trong, không phải viết lại.
 ::::
-
-## Tóm tắt
-
-- Luồng gọi và hướng phụ thuộc khác nhau; DIP cho chúng ngược chiều.
-- Hexagonal, onion, clean: interface ở trong, cài đặt ở ngoài.
-- Không để entity JPA đi qua ranh giới; dùng DTO, command, result.
-- Chọn kiến trúc theo lượng nghiệp vụ và tuổi thọ dự án, không theo trào lưu.
-- Giữ quy tắc phụ thuộc bằng test ArchUnit trong CI.
-
-Đọc thêm: [Phần 2: DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
 
 ## Từ vựng tiếng Anh
 

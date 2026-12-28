@@ -1,6 +1,6 @@
 ---
 title: "SOLID theo vấn đề: năm cách giảm chi phí thay đổi và khi nào không cần"
-description: "SOLID xếp theo vấn đề mỗi nguyên lý ngăn: một thay đổi kéo nhiều nhóm (SRP theo actor), thêm biến thể phải sửa code đang chạy (OCP, hay sealed + switch), cài đặt mới phá ngầm phía gọi (Liskov, kiểm bằng contract test), client dính method không dùng (ISP), nghiệp vụ dính hạ tầng (DIP khác DI); cái giá của việc áp quá tay và cách duyệt thiết kế AI đề xuất."
+description: "Tài chính đổi chiết khấu VIP từ 10% xuống 8%, và job đối soát đọc sai cột suốt hai ngày. Từ class báo cáo đó đi qua năm nguyên lý SOLID, mỗi cái ngăn một kiểu thay đổi lan rộng, và lúc nào áp vào chỉ thêm việc."
 date: 2026-11-19
 area: oop-design
 level: mid
@@ -11,22 +11,7 @@ tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  CHG["Yêu cầu thay đổi"] --> S["S: ai yêu cầu? tách theo actor"]
-  CHG --> O["O: biến thể mới? thêm class"]
-  O --> L["L: cài đặt mới giữ hợp đồng"]
-  CHG --> I["I: client chỉ thấy method nó dùng"]
-  CHG --> D["D: nghiệp vụ sở hữu interface"]
-```
-
-- SOLID là năm cách giảm **chi phí thay đổi**: mỗi nguyên lý ngăn một kiểu thay đổi lan rộng.
-- **S**: một class chỉ có một **actor** yêu cầu nó đổi. **O**: biến thể mới là class mới.
-- **L**: lớp con không đòi nhiều hơn, không hứa ít hơn; kiểm bằng **contract test**.
-- **I**: interface nhỏ theo vai trò client. **D**: nghiệp vụ sở hữu interface, hạ tầng cài đặt.
-- Bẫy hay gặp, cũng là thói quen của AI: thêm interface, factory khi chưa có biến thể thứ hai.
-
-**Đọc tiếp nếu:** bạn sắp duyệt một refactor AI thêm sáu interface mới.
+SOLID là năm cách giữ cho một thay đổi không lan sang chỗ không liên quan. Tách class theo người yêu cầu nó đổi, thêm biến thể bằng class mới, và để phía nghiệp vụ giữ interface. Chưa có biến thể thứ hai thì khoan thêm interface.
 :::
 
 ::::sheet
@@ -99,42 +84,15 @@ ISP: client chỉ thấy method nó dùng. DIP: interface như `ReportSender` đ
 - Tách microservice chỉ vì SRP.
 ::::
 
-## 1. Vấn đề
+Tài chính nhờ đổi chiết khấu khách VIP từ 10% xuống 8%. Dev mở `BookingReportService`, class vừa tính tiền, vừa dựng file CSV, vừa gửi mail. Sửa xong con số, tiện đang mở file, bạn ấy xếp lại thứ tự cột cho dễ nhìn.
 
-Tài chính đổi chiết khấu VIP từ 10% xuống 8%. PR sửa `BookingReportService`, class vừa tính tiền, định dạng CSV, gửi mail. Người sửa tiện tay đổi thứ tự cột, job đối soát đọc sai cột suốt **2 ngày**.
+Chiết khấu tính đúng. Nhưng job đối soát đọc CSV theo vị trí cột, và nó đọc nhầm cột suốt hai ngày.
 
-## 2. Ý chính
+## Hỏi xem ai yêu cầu đổi
 
-Code khó đổi khi những thứ đổi vì **lý do khác nhau** bị buộc vào nhau.
+Chạy `git log` trên file đó sẽ thấy commit "sửa chiết khấu" của tài chính nằm xen với "sửa định dạng" của vận hành. Hai nhóm người, hai lý do, cùng một class.
 
-| Vấn đề | Triệu chứng | Nguyên lý |
-| --- | --- | --- |
-| Một class phục vụ nhiều nhóm | `git log` xen kẽ "sửa chiết khấu" và "sửa định dạng" | **S**ingle Responsibility |
-| Thêm biến thể phải sửa code đang chạy | `switch` theo loại lặp ở nhiều nơi | **O**pen/Closed |
-| Cài đặt mới phá ngầm phía gọi | phía gọi phải `instanceof` một lớp con | **L**iskov Substitution |
-| Client dính method không dùng | mock mười method để test một | **I**nterface Segregation |
-| Nghiệp vụ dính hạ tầng | test quy tắc giá phải bật database | **D**ependency Inversion |
-
-### 2.1 Khi nào áp, khi nào không?
-
-| Nguyên lý | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| S: tách theo actor | ticket cho class đến từ hai nhóm trở lên | các phần luôn sửa cùng nhau |
-| O: điểm mở rộng | đã có biến thể thứ hai, sắp có thứ ba | mới một biến thể; tập đóng thì dùng sealed + `switch` |
-| L: contract test | interface có từ hai cài đặt, kể cả fake | |
-| I: role interface | client khác nhau dùng phần khác nhau | interface vốn nhỏ, một client |
-| D: interface phía nghiệp vụ | ranh giới database, mail, HTTP, đồng hồ | logic thuần trong cùng module |
-
-**Rule of three**: biến thể thứ ba mới rút điểm mở rộng.
-
-### 2.2 Liskov và DIP hay bị hiểu sai ở đâu?
-
-- **Liskov**: lớp con không được làm **mạnh thêm tiền điều kiện** (từ chối input cha nhận), không được làm **yếu đi hậu điều kiện** (báo thành công mà không làm).
-- **DIP khác DI**: DIP nói interface đặt ở đâu, ai `import` ai. DI chỉ là cách lắp ráp.
-
-## 3. Trong Java
-
-S, O, D thường đi cùng nhau.
+Chữ S (Single Responsibility) hay được dạy là "class chỉ làm một việc", rồi người ta chẻ tới từng method. Câu dễ dùng hơn là: ai có quyền yêu cầu class này thay đổi? Mỗi nhóm một class, và class gọi chúng chỉ điều phối.
 
 ```java
 // O: thêm loại khách = thêm một class, RevenueCalculator không đổi
@@ -158,59 +116,51 @@ final class DailyReportJob {
 // VIP 2.000.000 -> 1.800.000; test không cần SMTP
 ```
 
-Ngôn ngữ khác: Go đặt interface nhỏ ở phía dùng; Python dùng `Protocol`.
+Giờ PR đổi chiết khấu không có lý do gì để mở `CsvFormatter`. Cũng đoạn code này đã có sẵn hai chữ nữa.
 
-::::deep[Đa hình hay sealed + `switch`?]
-| Cách | Thêm dễ | Hợp khi |
-| --- | --- | --- |
-| Interface + nhiều class | **kiểu** mới | tập mở: cổng thanh toán, quy tắc giá |
-| Sealed interface + `switch` | **thao tác** mới | tập đóng: `Success \| Declined \| Pending` |
+Chữ O (Open/Closed) nằm ở `DiscountPolicy`. Thêm loại khách nhân viên giảm 30% là viết một class mới, `RevenueCalculator` đang chạy ổn thì để yên. Nếu tập biến thể đã đóng, ví dụ kết quả thanh toán chỉ có `Success`, `Declined`, `Pending`, mình lại chọn sealed interface với `switch`. Thêm loại thứ tư, compiler chỉ ra từng chỗ còn thiếu nhánh. Phải sửa code cũ thật, nhưng không sót được chỗ nào.
 
-Với sealed, compiler báo `switch` thiếu nhánh, nên không thể quên một chỗ. Đó không phải "vi phạm OCP" nguy hiểm.
-::::
+Chữ D (Dependency Inversion) nằm ở chỗ đặt `ReportSender`. Interface ở package nghiệp vụ, phần gửi mail ở ngoài implement nó, nên test tính tiền không cần SMTP. Nó nói về chuyện ai import ai, còn Dependency Injection là cách Spring đưa object vào. Hai chuyện đó khác nhau, xem [IoC và DI](https://steelreed.com/posts/ioc-va-dependency-injection/).
 
-## 4. Làm việc với AI
+## Cài đặt mới giữ lời hứa cũ
 
-**Giao cho AI:** liệt kê actor sau từng method từ `git log`, viết contract test.
+Có interface rồi sẽ có người viết cài đặt thứ hai, và compiler chỉ kiểm được chữ ký. Một cổng thanh toán giả trả "thành công" mà không trừ đồng nào vẫn biên dịch ngon lành. Một lớp con từ chối input mà lớp cha vẫn nhận cũng vậy.
 
-**Tự kiểm trong code AI viết:**
+Chữ L (Liskov Substitution) cấm hai kiểu đó: không được đòi hỏi nhiều hơn, không được hứa ít hơn. Khi phía gọi bắt đầu có `instanceof` để né riêng một lớp con thì lời hứa đã vỡ rồi. Cách giữ là viết một bộ test cho interface rồi bắt mọi cài đặt chạy qua, kể cả bản fake dùng trong test. Bộ đó gọi là contract test.
 
-- [ ] Mỗi interface mới có ít nhất hai cài đặt, hoặc là ranh giới hạ tầng.
-- [ ] Không có factory, `Abstract…` hay `I…` chỉ bọc một class.
-- [ ] Một thay đổi điển hình chạm ít file hơn trước khi tách.
-- [ ] Không lớp con nào ném `UnsupportedOperationException` hay "giả thành công".
+## Mock mười method để test một
 
-## 5. Bài tập
+Bạn cần đúng một method, mà interface có mười, nên phải mock cả mười. Hoặc một class ném `UnsupportedOperationException` ở những method nó không làm được. Chữ I (Interface Segregation) bảo hãy chia interface theo người dùng nó: bên chỉ đọc thì nhận interface chỉ có phần đọc. Interface vốn đã nhỏ và chỉ một nơi dùng thì thôi.
+
+## Khi nào thì dừng
+
+Nhờ AI "refactor theo SOLID", bạn rất dễ nhận về sáu interface và một factory bọc quanh một class vốn chẳng sao. Khi duyệt, mình thử hỏi: nếu tuần sau tài chính lại đổi chiết khấu thì chạm mấy file? Nhiều hơn trước thì refactor đó làm mọi thứ tệ đi.
+
+Interface chỉ có một cài đặt thường bỏ được. Ngoại lệ là chỗ giáp với database, mail, HTTP hay đồng hồ, vì ở đó test cần bản thay thế. Điểm mở rộng thì đợi biến thể thứ ba, hoặc thứ hai nếu cái thứ ba đã nằm trong kế hoạch. Và nếu mười class lần nào cũng phải sửa cùng nhau, gộp chúng lại còn dễ sống hơn.
+
+## Bài tập
 
 ### Bài 1: Hai cài đặt `RateLimiter` AI viết
 
-Hợp đồng `RateLimiter { boolean tryAcquire(String key); }`: mỗi key tối đa `limit` lần `true`; key lạ vẫn hợp lệ. AI thêm `AlwaysAllow` (luôn `true`, "cho dev") và `RegisteredOnly` (ném exception với key chưa đăng ký, "an toàn hơn"). Cái nào vi phạm Liskov, ở quy tắc nào, test nào bắt được cả hai?
+Hợp đồng của `RateLimiter { boolean tryAcquire(String key); }`: mỗi key được tối đa `limit` lần `true`, key lạ vẫn hợp lệ. AI thêm `AlwaysAllow` (luôn `true`, "cho dev") và `RegisteredOnly` (ném exception với key chưa đăng ký, "an toàn hơn"). Cái nào vi phạm Liskov, vi phạm ở đâu, và test nào bắt được?
 
 ::::deep[Lời giải Bài 1]
-Cả hai đều vi phạm. `AlwaysAllow` làm **yếu hậu điều kiện** (cho quá `limit`). `RegisteredOnly` làm **mạnh tiền điều kiện** (từ chối key lạ).
+Cả hai. `AlwaysAllow` hứa ít hơn: nó cho qua quá `limit`, tức là làm yếu hậu điều kiện. `RegisteredOnly` đòi nhiều hơn: nó từ chối key lạ, tức là làm mạnh thêm tiền điều kiện.
 
-Bắt bằng **contract test**: một abstract test class có method `createLimiter(int limit)`, mỗi cài đặt một lớp con. Test gọi `tryAcquire` 10 lần với limit 3 và gọi với key lạ. Cần "luôn cho qua" ở dev thì dùng cấu hình limit lớn, không viết cài đặt nói dối hợp đồng.
+Viết một abstract test class có method `createLimiter(int limit)`, mỗi cài đặt một lớp con. Test gọi `tryAcquire` 10 lần với limit 3, rồi gọi với một key lạ. Môi trường dev cần "luôn cho qua" thì cấu hình limit thật lớn, đừng viết một cài đặt nói sai về mình.
 ::::
 
 ### Bài 2: Sự cố sau khi thêm loại khách
 
-Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cáo fail: `IllegalStateException: no policy for STAFF`, đã có 312 booking STAFF. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cáo chết với `IllegalStateException: no policy for STAFF`, lúc đó đã có 312 booking STAFF. Chuyện gì xảy ra, 15 phút đầu làm gì, và sửa gốc ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- **Chẩn đoán**: thêm biến thể vào enum nhưng chưa có bean `DiscountPolicy` cho nó. Test không có booking STAFF nên vẫn xanh.
-- **15 phút**: deploy policy cho STAFF (hoặc tạm không giảm giá nếu tài chính đồng ý), chạy lại job ngày hôm qua.
-- **Sửa gốc**: kiểm lúc khởi động rằng mọi `CustomerType.values()` có đúng một policy; thêm test tham số hoá qua mọi giá trị enum. Tập đóng thì dùng `switch` expression không `default` để compiler bắt thiếu nhánh.
+Enum có thêm giá trị mà chưa có bean `DiscountPolicy` nào nhận nó. Không test nào có booking STAFF nên vẫn xanh.
+
+Trong 15 phút đầu, deploy policy cho STAFF, hoặc tạm không giảm giá nếu tài chính đồng ý, rồi chạy lại job của ngày hôm qua.
+
+Sửa gốc: lúc khởi động, kiểm mỗi giá trị trong `CustomerType.values()` có đúng một policy, và thêm test chạy qua mọi giá trị của enum. Nếu tập loại khách là đóng thì dùng `switch` expression không có `default`, compiler sẽ bắt chỗ thiếu.
 ::::
-
-## Tóm tắt
-
-- Mỗi nguyên lý ngăn một kiểu thay đổi lan rộng.
-- SRP theo actor, không theo "class chỉ làm một việc".
-- Liskov: không làm mạnh thêm tiền điều kiện, không làm yếu đi hậu điều kiện; kiểm bằng contract test.
-- DIP là hướng phụ thuộc, DI là cách lắp ráp.
-- Interface chưa có biến thể thứ hai và không phải ranh giới hạ tầng thì bỏ.
-
-Đọc thêm: [IoC và DI](/posts/ioc-va-dependency-injection).
 
 ## Từ vựng tiếng Anh
 
@@ -226,7 +176,3 @@ Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cá
 | role interface | /roʊl ˈɪn.t̬ɚ.feɪs/ | interface theo vai trò | "We split the fat interface into role interfaces per client." |
 | high-level policy | /ˌhaɪ ˈlev.əl ˈpɑː.lə.si/ | quy tắc nghiệp vụ cấp cao | "The high-level policy owns the interface; infrastructure implements it." |
 | over-engineering | /ˌoʊ.vɚ.en.dʒɪˈnɪr.ɪŋ/ | thiết kế quá mức cần | "An interface with one implementation is often over-engineering." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

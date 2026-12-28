@@ -1,6 +1,6 @@
 ---
 title: "Code that humans and AI can read: naming, functions and control flow"
-description: "Why readability sets the cost of change when your code's readers include both teammates and AI agents: Ousterhout's view of complexity, naming after questions, single-purpose functions, flat control flow, and how to review refactors written by AI."
+description: "You ask an AI to change the free-shipping threshold, it edits two files and says done, and the email to customers still shows the old number. How to name things, split functions and keep each rule in one place, so whoever edits after you, person or AI, finds every spot."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [clean-code, readability, naming, guard-clause, cognitive-complexity, sing
 > **Clean code** series: **1. Code that humans and AI can read** · [2. Error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor)
 
 :::summary
-```mermaid
-flowchart TD
-  C["Clear names, one-job functions,<br/>flat flow"] --> H["People<br/>understand"]
-  C --> A["AI<br/>guesses right"]
-  H --> K["Change exactly one place"]
-  A --> K
-```
-
-- Code is read more than written; its readers now include AI agents, which guess what they can't see from names.
-- Readable code is code that's **easy to understand** and **easy to change**; messy code is only cheap for the first few weeks.
-- Complexity comes from dependencies and obscurity; the worst symptom is unknown unknowns.
-- Names answer a question (`hasScope`, not `checkScope`); functions do one thing; guard clauses flatten the flow.
-- Consistency and letting the compiler and linter check things beat rules that live only in your head.
-
-**Read on if:** your team uses AI to write or review code, or PRs keep getting asked "what does this function do".
+Code costs the most when it has to change, and whoever changes it only finds what the names lead them to. Name values after the question they answer, keep each business number in one place, and turn away the bad cases at the top of the function. Two pieces that look alike but change for different reasons can stay alike.
 :::
 
 ::::sheet
@@ -103,40 +89,39 @@ return new Booking(user.id(), seat.number());
 - Guard clauses throwing plain `RuntimeException`: no proper 409 possible.
 ::::
 
-## 1. The problem
+Free shipping starts at 500,000 VND, and that number is typed straight into three places: the controller, the pricing service and an email template. You ask an AI to lower it to 300,000. It edits the two files it has open and says it's done. Two weeks later customers complain: the email still says 500,000.
 
-The free-shipping threshold `500_000` is hard-coded in a controller, the pricing service and an email template. You ask an AI to change it to 300,000; it edits the two files it has open and reports done. Two weeks later customers complain the email still shows the old threshold.
+Someone new on the team could easily miss the same spot. People and AI alike find what to edit by typing into a search box and reading names. The third place had no name, only a number in the middle of some HTML, so nothing led anyone there.
 
-## 2. Key idea
-
-Code costs money **when it changes**: whoever edits it (person or agent) must find every related place. Per John Ousterhout, complexity comes from **dependencies** (a piece can't be changed alone) and **obscurity** (important information is hidden).
-
-| Symptom | For a human reader | For an AI agent |
-| --- | --- | --- |
-| **Change amplification** (one change, many edits) | changing the threshold touches three files | edits what it sees, misses what it doesn't |
-| **Cognitive load** (too much to keep in mind) | call order, which flag is on, which field is null | has to load many files into context |
-| **Unknown unknowns** (you don't know what you need to know) | the missed place surfaces two weeks later | no name or type leads there |
-
-Agents find code by text search and read by name. One concept with two names (`findBy`, `getBy`) and it copies whichever it saw first, so **consistency beats "most correct"**.
-
-### 2.1 When shouldn't you follow the rule?
-
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| Extract a function | `// step 2` comments split it, deep nesting | a 60-line linear function, no nesting, already readable |
-| Merge duplicates (DRY) | constants, business rules: merge now | two similar pieces that change for different reasons; wait for the third |
-| Interfaces, abstractions | there are two real implementations | "for future extension" |
-| `sealed interface` + `record` | a fixed set of variants you own | plugins others extend |
-
-## 3. In Java
+## Give the number a name
 
 ```java
 static final long FREE_SHIPPING_THRESHOLD = 500_000;     // one place, not repeated in templates
+```
 
+The email template receives this value as a parameter. Next time you change one line, and searching for the name shows everywhere it is used.
+
+John Ousterhout has two good terms for this. When one idea changes and many files have to follow, that's change amplification, which is tiring but at least visible. Not knowing what you're missing is called unknown unknowns, and it's much worse, because the first you hear of it is from a customer.
+
+Merge business numbers and rules as soon as you see them a second time. Two pieces of code that happen to look alike are another matter. The delivery fee and the return fee may share a formula today, but marketing changes one and the warehouse changes the other. Merge them early and before long the shared function grows a few boolean parameters to please both. For that kind I wait for the third copy.
+
+## The name should tell you what true means
+
+`checkStock("A1", 3)` returns `true`. Is it in stock, or sold out? Or did it just reserve three for me? You have to open it to know. Name it after the question and you don't:
+
+```java
 boolean hasStock(String sku, int qty) {                  // named as a question; a query changes nothing
     return stock.getOrDefault(sku, 0) >= qty;
 }
+```
 
+If the name is a question, the body should only answer it. If it answers and also quietly takes stock, someone will call it one more time for a log line and the numbers will drift. Taking stock belongs in `reserve`. The exception is operations that have to be combined to be safe across threads, such as `putIfAbsent`.
+
+If the repo says `find`, don't add `fetch` for the same thing, even if you like `fetch` better. An AI copies whichever pattern it meets first, and with two patterns around it copies a different one each day. When you're stuck for a name, ask it for a few and take the one that fits the words your team already uses.
+
+## Bad cases go first
+
+```java
 public Booking createBooking(User user, Seat seat) {     // guard clauses: edge cases first
     if (!user.active()) throw new UserInactiveException(user.id());
     if (seat.booked()) throw new SeatAlreadyBookedException(seat.number());
@@ -144,24 +129,21 @@ public Booking createBooking(User user, Seat seat) {     // guard clauses: edge 
 }
 ```
 
+With an `if` inside an `if`, the reader has to carry a stack of conditions down to the last `else`. Here they can look at one bad case and forget it, and by the last line only the real work is left. Turning cases away early like this is called a guard clause.
 
-Other languages: Go uses `if err != nil { return err }` as a guard clause; TypeScript uses discriminated unions instead of `sealed`.
+Exceptions deserve business names too. The outer layer can turn `SeatAlreadyBookedException` into a 409 for the client, while a plain `RuntimeException` can only become a 500.
 
-## 4. Working with AI
+## When to leave it alone
 
-**Hand to AI:** proposing a few names for you to pick from, splitting long functions, writing old-versus-new comparison tests before a refactor.
+If a 60-line function runs straight from top to bottom without nesting and makes sense in one read, don't chop it up. Eight little functions make the reader jump back and forth. Split when comments like `// step 2` divide it into chunks, or when the nesting reaches a third level.
 
-**Check yourself in AI-written code:**
+The same goes for interfaces: wait until there is a real second implementation. And every time you tidy up, let a machine compare the old results with the new ones. The first exercise shows why. How to do that with a big function that has no tests is in [part 2](https://steelreed.com/en/posts/clean-code-loi-boundary-va-refactor/).
 
-- [ ] New names say what `true` means and reuse the existing vocabulary (`find`, no new `fetch`).
-- [ ] Business constants aren't duplicated anymore: search the repo for the old value.
-- [ ] A "refactor only" PR keeps behavior, with an automated old-versus-new comparison.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a "no behavior change" refactor
 
-The AI refactored `feeNested` into `shippingFee`, PR description: "Pure refactor, no behavior change". Find where behavior changed, decide whether to keep it, rewrite the PR description.
+An AI rewrote `feeNested` as `shippingFee` and wrote in the PR: "Pure refactor, no behavior change". Find where the behavior did change, decide whether to keep it, and rewrite the PR description.
 
 ```java
 static long feeNested(Cart c) {                 // old version
@@ -185,30 +167,20 @@ static long shippingFee(Cart cart) {            // the AI's version
 ```
 
 ::::deep[Solution 1]
-Run both over 40 combinations (5 subtotals around the threshold, 2 countries, member or not, express or not): identical.
+Run both functions over 40 combinations (5 subtotals around the threshold, 2 countries, member or not, express or not) and the results are identical.
 
-There's **one behavior change**: a null cart now throws `NullPointerException` instead of returning `-1`. Keep it, because `-1` as a fee is a bug waiting to happen (someone adds it to a total). But the PR description is wrong: state "a null cart now throws NPE instead of returning -1", in a separate commit from the "refactor only" one.
+What changed is the null cart: the old version returns `-1`, the new one throws `NullPointerException`. Keep the new behavior, because sooner or later someone will add that `-1` to a total. The PR description is wrong, though. Say plainly "a null cart now throws an NPE instead of returning -1", and put this change in its own commit, apart from the refactor-only one.
 ::::
 
 ### Exercise 2: Choose between two designs
 
-A SQL generator has a class producing `SELECT`; now it needs `UPDATE`. The AI offers: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` with sibling `record`s `Select`, `Update`. Pick one, explain, and say when an open interface beats `sealed`.
+A SQL generator has a class that produces `SELECT`, and now it needs `UPDATE`. The AI offers two options: (A) `UpdateGenerator extends SelectGenerator`; (B) `sealed interface SqlStatement` with sibling `record`s `Select` and `Update`. Which do you pick, why, and when is an open interface better than `sealed`?
 
 ::::deep[Solution 2]
-Pick **B**. (A) says "an UPDATE **is a** SELECT": wrong meaning, breaks Liskov, and `UpdateGenerator` inherits methods that don't apply. With (B), adding `Insert` to `permits` makes the compiler point at every `switch` missing a case.
+Pick B. Option A says an UPDATE is a kind of SELECT, which is wrong from the start, and `UpdateGenerator` inherits methods that don't apply to it. With B, adding `Insert` to `permits` makes the compiler point at every `switch` that lacks a case.
 
-Use an open interface when **others** must add new kinds (plugins, libraries) without editing your code. The price is losing the compiler's exhaustiveness check: each kind must carry its own behavior through the interface's methods.
+Use an open interface when other people need to add kinds without editing your code, such as plugins or a library. In exchange the compiler no longer checks that every case is covered, so each kind has to carry its own behavior through the interface's methods.
 ::::
-
-## Summary
-
-- Readable code lowers the cost of change, for people and AI alike.
-- Three symptoms: change amplification, cognitive load, unknown unknowns.
-- Consistency over "most correct"; name booleans as questions.
-- Merge business constants now; wait for the third copy of other duplicates.
-- Reviewing an AI refactor: find every behavior change, require an old-versus-new comparison.
-
-Further reading: [Error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Kiến trúc phần mềm thực dụng: architectural driver, vai trò kiến trúc sư và quyết định theo bối cảnh"
-description: "Bốn nhóm architectural driver (functional requirement, business constraint, technical constraint, quality attribute), vì sao chúng kéo nhau, cách giữ thực dụng mà không đóng cửa tương lai, vai trò kiến trúc sư hiện đại, và một case SaaS phòng khám áp dụng từ đầu đến cuối."
+description: "Bốn người, hai tháng, chưa tới 10 request mỗi giây, và có người muốn sáu microservice trên Kubernetes. Cách hỏi ra những con số quyết định kiến trúc, và làm bản đơn giản mà sau này vẫn tách được."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,22 +11,7 @@ tags: [software-architecture, architectural-drivers, quality-attributes, pragmat
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  D["Driver có con số"] --> K["Kiến trúc"]
-  F["Functional"] --> D
-  B["Business constraint"] --> D
-  T["Technical constraint"] --> D
-  Q["Quality attribute"] --> D
-```
-
-- Kiến trúc chọn theo bốn nhóm **architectural driver**, và con số của chúng.
-- Bốn nhóm **kéo nhau**: đổi một driver thì ít nhất một driver khác phải đổi theo.
-- Mỗi "số 9" availability giảm downtime cho phép 10 lần và đòi thêm hạ tầng.
-- Thực dụng = giải bài toán đang có bằng số liệu thật, **giữ cửa mở** bằng ranh giới module.
-- Bẫy số 1: microservices, Kubernetes khi không driver nào đòi.
-
-**Đọc tiếp nếu:** bạn phải bảo vệ "đơn giản trước" trước người muốn microservices.
+Kiến trúc nên đến từ những thứ ép nó: việc phải làm, thời hạn và tiền, công nghệ bắt buộc, và mức tốt cần đạt tính bằng con số. Siết một thứ thì thứ khác phải nhường. Thành phần nào không có gì ép thì bỏ, nhưng giữ ranh giới module cho chặt để sau này còn tách được.
 :::
 
 ::::sheet
@@ -103,107 +88,61 @@ Gom driver vào một bảng rồi **đọc ra kiến trúc**. Ở đây mọi d
 - Áp một pattern tốt cho mọi nơi mà không chỉ ra được driver.
 ::::
 
-## 1. Vấn đề
+Team bốn người nhận làm phần mềm cho mấy phòng khám ở châu Âu, đang quản lý lịch hẹn bằng bảng tính. Hạn hai tháng. Ngay buổi đầu có người vẽ sáu microservice trên Kubernetes, "để sau này scale", và cả team thấy hợp lý. Hết hai tháng vẫn chưa có bản nào cho khách dùng thử.
 
-Team 4 người, deadline 2 tháng, tải dưới 10 request/giây. Có người muốn 6 microservice trên Kubernetes "để sau này scale". Hết 2 tháng vẫn chưa có MVP.
+Trong buổi họp đó không ai hỏi một con số nào.
 
-## 2. Ý chính
+## Hỏi tới khi ra số
 
-**Architectural driver** là thứ buộc kiến trúc có hình dạng này chứ không phải hình dạng khác. Có bốn nhóm:
+Có bao nhiêu người dùng? Ba tới năm phòng khám, chừng 100 nhân viên, mỗi người khoảng 200 thao tác một ngày. Vậy là 20.000 request một ngày, chia cho tám tiếng làm việc ra 0,7 mỗi giây. Lấy đỉnh gấp mười thì được 7. Một instance với một PostgreSQL gánh thoải mái.
 
-| Nhóm | Là gì | Ví dụ |
-| --- | --- | --- |
-| **Functional requirement** | Hệ thống phải làm gì | "Đặt lịch khám" |
-| **Business constraint** | Thời gian, người, tiền, luật | "Xong trong 2 tuần", "3 dev", GDPR |
-| **Technical constraint** | Công nghệ bắt buộc | "Chạy trên nền tảng nội bộ", "viết bằng Java" |
-| **Quality attribute** | Tốt đến mức nào | "Availability ≥ 99,5%", "báo cáo ≤ 7 giây giờ cao điểm" |
+Được phép ngừng bao lâu? Khách chấp nhận 99,5%, tức khoảng 3,6 giờ mỗi tháng. Một zone với backup tốt là đủ. Dữ liệu y tế thì phải nằm ở EU và theo GDPR, nên cần mã hoá, audit log, và chọn region từ đầu.
 
-**Quality attribute** quyết định hình dạng: cùng 10 tính năng có thể chạy trên một server hoặc cần ba region, tuỳ con số. Hãy **hỏi con số** từ đầu.
+Những thứ ép kiến trúc thành hình này gọi là architectural driver. Sách vở chia bốn nhóm: việc hệ thống phải làm, ràng buộc kinh doanh như hạn và tiền, ràng buộc kỹ thuật như "phải viết bằng Java", và quality attribute, tức là phải tốt tới mức nào. Nhóm cuối hay bị sót nhất, vì khách nói "nhanh" với "ổn định" rồi mọi người gật đầu. Cứ hỏi tiếp cho tới khi có câu kiểu "báo cáo không quá 7 giây lúc cao điểm". Cùng mười tính năng, tuỳ con số ở nhóm này mà chạy trên một server hay phải trải ra ba region.
 
-### 2.1 Vì sao không được cả?
+Đọc lại một lượt thì không driver nào đòi sáu service cả. Bản nên làm là một ứng dụng deploy một cục, chia năm module theo nghiệp vụ, một PostgreSQL thuê sẵn, mỗi module một schema.
 
-Driver kéo nhau. Kế hoạch: 10 tính năng, 3 tháng, availability 99%.
+## Thêm một số 9 tốn những gì
 
-| Thay đổi | Hệ quả bắt buộc |
-| --- | --- |
-| Ra MVP sớm 1 tháng | Cắt tính năng |
-| 99% → 99,9% | Thêm hạ tầng; hoặc dời deadline, hoặc cắt tính năng |
-| Thêm 1 tính năng bắt buộc | Dời deadline |
+Các driver kéo nhau. Lấy một kế hoạch 10 tính năng, 3 tháng, availability 99%. Khách muốn có sớm một tháng thì bớt tính năng. Khách thêm một tính năng bắt buộc thì dời hạn.
 
-::::deep[Tính downtime cho phép]
-Downtime cho phép = (1 − availability) × thời gian.
+Còn khi khách bảo "cho lên 99,9% nhé", nghe như sửa một chữ số. Thời gian được ngừng tụt từ 7,2 giờ xuống 43 phút mỗi tháng. Muốn vậy phải có ít nhất hai instance, database tự chuyển sang bản dự phòng, và deploy không dừng máy. Lên 99,99% thì chỉ còn 4,3 phút, không ai kịp mở laptop, nên mọi thứ phải tự chuyển trong vài giây và có người trực ngày đêm.
 
-| Availability | Downtime/tháng | Thường cần |
-| --- | --- | --- |
-| 99% | ≈ 7,2 giờ | Một instance |
-| 99,9% | ≈ 43 phút | ≥ 2 instance, DB failover, deploy không downtime |
-| 99,99% | ≈ 4,3 phút | Failover vài giây, trực 24/7 |
-::::
+Nói những câu đó ra trước khi nhận lời là việc của kiến trúc sư, dù trong team có ai mang chức danh ấy hay không. Đừng trả lời "không được". Hãy nói được, kèm cái giá, rồi để khách chọn.
 
-### 2.2 Thực dụng nghĩa là gì?
+## Đơn giản mà không tự nhốt mình
 
-Giải vấn đề đang có (hoặc vài tuần tới) theo **số liệu quan sát**, không theo "năm sau có thể cần". Nhưng **giữ lựa chọn mở**: ranh giới module rõ, mỗi module sở hữu dữ liệu riêng.
+Làm đơn giản trước rất dễ trượt thành làm ẩu. Module nào cũng đọc bảng của module khác thì tới lúc cần tách, gỡ ra còn mệt hơn viết lại. Vậy nên có một thứ mình không tiết kiệm là ranh giới: module gọi nhau qua interface, không ai đụng schema của ai.
 
-| Cách làm | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Một deployment unit, module chặt | Team nhỏ, tải vừa phải, deadline gần | Nhiều team cần deploy riêng |
-| Tách service | Có số liệu cho thấy một module cần scale hoặc deploy riêng | "Công ty khác cũng dùng" |
+Rồi ghi ra khi nào sẽ xem lại, ví dụ "hơn 300 phòng khám, hoặc có team thứ hai". Câu đó nằm trong ADR, một trang ghi quyết định kèm phương án đã bỏ và lý do. Nhờ nó mà nửa năm sau, có người nhắc lại Kubernetes thì cả team nhìn vào con số thay vì cãi lại từ đầu. Khi số đo cho thấy một module cần scale hoặc deploy riêng thì tách nó ra. "Công ty khác cũng dùng" thì chưa đủ.
 
-**Kiến trúc sư** là một chức năng trong team: hiểu nghiệp vụ, nói rõ cái giá trước khi cam kết, dám nói "dừng".
+AI soạn bảng driver và ADR khá nhanh. Có điều nó hay điền "hiệu năng cao" vào chỗ đáng lẽ là một con số, gặp ô như vậy thì quay lại hỏi khách.
 
-## 3. Áp dụng: SaaS cho phòng khám
+Muốn tập cân giữa hai phương án thì đọc tiếp [phân tích trade-off như senior](https://steelreed.com/posts/phan-tich-trade-off-nhu-senior/).
 
-Thay bảng tính cho 3–5 phòng khám ở châu Âu.
-
-| Driver | Giá trị | Đọc ra |
-| --- | --- | --- |
-| Deadline | 2 tháng | Không dựng nền tảng phân tán |
-| Luật | Dữ liệu y tế ở EU (GDPR) | Mã hoá, audit log, region EU |
-| Availability | 99,5% (≈ 3,6 giờ/tháng) | Một zone, backup tốt |
-| Quy mô | 100 nhân viên × 200 thao tác/ngày | ≈ 0,7 request/giây, đỉnh ~7 |
-
-Kết luận: **một deployment unit**, 5 module theo nghiệp vụ, một PostgreSQL managed, **schema riêng mỗi module**. Ghi **ngưỡng kích hoạt**: "hơn 300 phòng khám hoặc có team thứ hai thì xem lại".
-
-## 4. Làm việc với AI
-
-**Giao cho AI:** soạn bảng driver, ADR, tính tải và downtime.
-
-**Tự kiểm:**
-
-- [ ] Mỗi quality attribute có con số, không phải "nhanh", "ổn định".
-- [ ] Mỗi thành phần (cache, broker, service riêng) chỉ ra được driver đòi nó.
-- [ ] ADR có phương án đã bỏ và lý do bỏ.
-- [ ] Có giới hạn giả định và ngưỡng xem lại.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Driver đổi giữa chừng
 
-Sau 1 tháng, một chuỗi 80 phòng khám muốn ký, đòi 99,9%; deadline giữ nguyên. AI đề xuất "tách 5 microservice để chịu tải". Đánh giá và đề xuất với business.
+Làm được một tháng thì có chuỗi 80 phòng khám muốn ký, đòi 99,9%, hạn giữ nguyên. AI đề xuất "tách 5 microservice để chịu tải". Bạn đánh giá thế nào và nói gì với phía kinh doanh?
 
 ::::deep[Lời giải Bài 1]
-- **Tải mới:** ~85 phòng khám × 20 nhân viên × 200 thao tác ≈ 340.000 request/ngày, đỉnh ~120 RPS. Vẫn vừa một monolith; tải **không** phải lý do tách.
-- **99,9%** (43 phút/tháng) mới là thứ đổi kiến trúc: ≥ 2 instance stateless ở 2 zone, PostgreSQL có standby failover tự động, deploy rolling, migration expand/contract, cảnh báo và người trực.
-- **Với business:** giữ deadline thì MVP còn 3 module (đặt lịch, điều trị, hoá đơn), dời kê đơn và đồng bộ hồ sơ sang đợt 2; hoặc đủ 5 module và dời 1 tháng. Kèm chi phí hạ tầng tăng thêm. Ghi thành ADR.
+Tính tải mới trước: khoảng 85 phòng khám × 20 nhân viên × 200 thao tác là 340.000 request một ngày, đỉnh chừng 120 mỗi giây. Một monolith vẫn gánh được, nên tải không phải lý do để tách.
+
+Thứ thật sự đổi kiến trúc là 99,9%, tức 43 phút mỗi tháng. Cần ít nhất 2 instance không giữ trạng thái ở 2 zone, PostgreSQL có bản dự phòng tự chuyển, deploy lần lượt từng instance, migration theo kiểu thêm trước xoá sau, cảnh báo và người trực.
+
+Với phía kinh doanh, đưa hai lựa chọn. Giữ hạn thì bản đầu còn 3 module là đặt lịch, điều trị, hoá đơn, còn kê đơn và đồng bộ hồ sơ sang đợt sau. Muốn đủ 5 module thì dời một tháng. Cả hai đều kèm phần chi phí hạ tầng tăng thêm. Chọn xong thì ghi thành ADR.
 ::::
 
 ### Bài 2: Tìm thành phần thừa
 
-Với dự án bạn đang làm: viết bảng driver có con số, rồi chỉ ra một thành phần không driver nào đòi.
+Lấy dự án bạn đang làm, viết bảng driver có con số, rồi chỉ ra một thành phần không driver nào đòi.
 
 ::::deep[Gợi ý lời giải Bài 2]
-Thành phần thừa hay gặp: Redis cache khi bảng 20.000 dòng và p95 đã 40 ms; Kafka chỉ để gửi email khi bảng outbox và job định kỳ là đủ; Kubernetes cho một service một instance. Câu hỏi kiểm: "gỡ nó ra thì driver nào bị vi phạm?" Không chỉ ra được thì gỡ.
+Hay gặp: Redis làm cache khi bảng có 20.000 dòng và p95 đã là 40 ms; Kafka chỉ để gửi email, trong khi một bảng outbox và một job định kỳ là đủ; Kubernetes cho đúng một service một instance.
+
+Với từng thành phần, hỏi: gỡ nó ra thì driver nào bị vi phạm? Không chỉ ra được thì gỡ.
 ::::
-
-## Tóm tắt
-
-- Bốn nhóm driver: functional, business constraint, technical constraint, quality attribute.
-- Quality attribute có con số mới quyết định hình dạng kiến trúc.
-- Mỗi số 9 thêm vào: downtime cho phép giảm 10 lần, hạ tầng tăng.
-- Đổi một driver thì phải đổi driver khác.
-- Đơn giản trước, ranh giới module chặt, ghi ngưỡng để tách.
-
-Đọc thêm: [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 
 ## Từ vựng tiếng Anh
 
@@ -222,4 +161,4 @@ Thành phần thừa hay gặp: Redis cache khi bảng 20.000 dòng và p95 đã
 
 ---
 
-Tham khảo: sách *Master Software Architecture: A Pragmatic Guide* của Maciej "MJ" Jedrzejewski (2024); phần ước lượng, bảng availability, bài tập và lời giải là của mình.
+Tham khảo: sách *Master Software Architecture: A Pragmatic Guide* của Maciej "MJ" Jedrzejewski (2024). Phần ước lượng, bảng availability, bài tập và lời giải không lấy từ sách.

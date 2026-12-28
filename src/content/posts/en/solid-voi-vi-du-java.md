@@ -1,6 +1,6 @@
 ---
 title: "SOLID by problem: five ways to lower the cost of change, and when you don't need them"
-description: "SOLID ordered by the problem each principle prevents: one change dragging in several groups (SRP by actor), adding a variant means editing running code (OCP, or sealed + switch), a new implementation silently breaking callers (Liskov, checked by contract tests), clients tied to methods they don't use (ISP), business rules tied to infrastructure (DIP vs DI); the cost of overdoing it and how to review designs an AI proposes."
+description: "Finance cuts the VIP discount from 10% to 8%, and the reconciliation job reads the wrong column for two days. Starting from that report class we go through the five SOLID principles, each one stopping a kind of change from spreading, and see when applying them only makes more work."
 date: 2026-11-19
 area: oop-design
 level: mid
@@ -11,22 +11,7 @@ tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  CHG["A change request"] --> S["S: who asks? split by actor"]
-  CHG --> O["O: new variant? add a class"]
-  O --> L["L: new implementation keeps the contract"]
-  CHG --> I["I: clients see only methods they use"]
-  CHG --> D["D: business code owns the interface"]
-```
-
-- SOLID is five ways to lower the **cost of change**: each principle stops one kind of change from spreading.
-- **S**: a class has one **actor** who asks it to change. **O**: a new variant is a new class.
-- **L**: a subtype demands no more and promises no less; check it with a **contract test**.
-- **I**: small interfaces per client role. **D**: business code owns the interface, infrastructure implements it.
-- The common trap, and an AI habit: adding interfaces and factories before a second variant exists.
-
-**Read on if:** you are about to review an AI refactor that adds six new interfaces.
+SOLID is five ways to keep a change from spreading to places it has nothing to do with. Split classes by who asks for them to change, add variants as new classes, and let the business side own the interface. Until there is a second variant, hold off on the interface.
 :::
 
 ::::sheet
@@ -99,42 +84,15 @@ Applied to imagined changes, it only adds classes and indirection. Measure by th
 - Splitting into microservices just because of SRP.
 ::::
 
-## 1. The problem
+Finance asks for the VIP discount to go from 10% to 8%. The developer opens `BookingReportService`, a class that calculates the money, builds the CSV and sends the mail. With the number changed and the file still open, they also reorder the columns to make it easier to read.
 
-Finance cuts the VIP discount from 10% to 8%. The PR edits `BookingReportService`, a class that computes money, formats CSV and sends mail. The author also reorders the columns, and the reconciliation job reads the wrong column for **2 days**.
+The discount is right. But the reconciliation job reads the CSV by column position, and it reads the wrong column for two days.
 
-## 2. Key idea
+## Ask who wants the change
 
-Code is hard to change when things that change for **different reasons** are tied together.
+Run `git log` on that file and you'll see finance's "fix discount" commits mixed in with operations' "fix format". Two groups of people, two reasons, one class.
 
-| Problem | Symptom | Principle |
-| --- | --- | --- |
-| One class serves several groups | `git log` mixes "fix discount" and "fix format" | **S**ingle Responsibility |
-| Adding a variant edits running code | the same `switch` on type in many places | **O**pen/Closed |
-| A new implementation silently breaks callers | callers need `instanceof` on a subtype | **L**iskov Substitution |
-| Clients tied to methods they don't use | mocking ten methods to test one | **I**nterface Segregation |
-| Business rules tied to infrastructure | testing a price rule needs a database | **D**ependency Inversion |
-
-### 2.1 When to apply it, and when not?
-
-| Principle | Use when | Don't use when |
-| --- | --- | --- |
-| S: split by actor | tickets for the class come from two or more groups | the parts always change together |
-| O: extension point | a second variant exists, a third is coming | one variant only; for a closed set use sealed + `switch` |
-| L: contract test | an interface has two or more implementations, fakes included | |
-| I: role interfaces | different clients use different parts | the interface is already small, one client |
-| D: interface on the business side | database, mail, HTTP, clock boundaries | pure logic inside one module |
-
-**Rule of three**: extract an extension point at the third variant.
-
-### 2.2 Where do Liskov and DIP get misread?
-
-- **Liskov**: a subtype must not **strengthen preconditions** (reject input the parent accepts) or **weaken postconditions** (report success without doing it).
-- **DIP is not DI**: DIP says where the interface lives and who imports whom. DI is just wiring.
-
-## 3. In Java
-
-S, O and D usually come together.
+The S (Single Responsibility) is often taught as "a class does one thing", and people end up slicing down to single methods. An easier question is: who gets to ask for this class to change? Each group gets a class, and the class that calls them only coordinates.
 
 ```java
 // O: a new customer type = a new class, RevenueCalculator unchanged
@@ -158,71 +116,59 @@ final class DailyReportJob {
 // VIP 2,000,000 -> 1,800,000; tests need no SMTP
 ```
 
-Other languages: Go puts small interfaces on the consumer side; Python uses `Protocol`.
+A PR that changes the discount now has no reason to open `CsvFormatter`. And the same code already contains two more letters.
 
-::::deep[Polymorphism or sealed + `switch`?]
-| Approach | Easy to add | Fits when |
-| --- | --- | --- |
-| Interface + many classes | new **types** | open set: payment gateways, price rules |
-| Sealed interface + `switch` | new **operations** | closed set: `Success \| Declined \| Pending` |
+The O (Open/Closed) is in `DiscountPolicy`. A staff customer type with 30% off is one new class, and `RevenueCalculator`, which works, is left alone. If the set of variants is closed, say a payment result that is only ever `Success`, `Declined` or `Pending`, I go the other way and use a sealed interface with a `switch`. Add a fourth and the compiler points at every place that lacks a case. You do edit old code, but you can't miss a spot.
 
-With sealed types the compiler flags a `switch` missing a case, so you cannot forget a spot. That is not a dangerous "OCP violation".
-::::
+The D (Dependency Inversion) is in where `ReportSender` lives. The interface is in the business package and the mail code outside implements it, so testing the calculation needs no SMTP. It's about who imports whom, while Dependency Injection is how Spring hands objects over. Those are two different things, see [IoC and DI](https://steelreed.com/en/posts/ioc-va-dependency-injection/).
 
-## 4. Working with AI
+## A new implementation keeps the old promise
 
-**Give the AI:** listing the actor behind each method from `git log`, and writing contract tests.
+Once there is an interface, someone will write a second implementation, and the compiler only checks signatures. A fake payment gateway that returns "success" without charging anything compiles without complaint. So does a subclass that refuses input its parent accepts.
 
-**Check in AI-written code:**
+The L (Liskov Substitution) forbids both: don't demand more, don't promise less. When callers start using `instanceof` to work around one subclass, the promise is already broken. The way to keep it is to write one set of tests for the interface and run every implementation through it, including the fake you use in tests. That set is called a contract test.
 
-- [ ] Every new interface has at least two implementations, or is an infrastructure boundary.
-- [ ] No factory, `Abstract…` or `I…` wrapping a single class.
-- [ ] A typical change touches fewer files than before the split.
-- [ ] No subtype throws `UnsupportedOperationException` or "fakes success".
+## Mocking ten methods to test one
 
-## 5. Exercises
+You need exactly one method, the interface has ten, so you mock all ten. Or a class throws `UnsupportedOperationException` from the methods it can't support. The I (Interface Segregation) says to split interfaces by who uses them: code that only reads gets an interface with only the reading part. If the interface is small already and used in one place, leave it.
+
+## When to stop
+
+Ask an AI to "refactor to SOLID" and you can easily get back six interfaces and a factory wrapped around a class that was fine. When reviewing, I ask: if finance changes the discount again next week, how many files does it touch? If it's more than before, the refactor made things worse.
+
+An interface with a single implementation can usually go. The exception is where you meet a database, mail, HTTP or the clock, because tests need a stand-in there. For an extension point, wait for the third variant, or the second if the third is already planned. And if ten classes always have to be edited together, life is easier with them merged.
+
+## Exercises
 
 ### Exercise 1: Two `RateLimiter` implementations from an AI
 
-Contract `RateLimiter { boolean tryAcquire(String key); }`: each key gets at most `limit` `true` results; unknown keys are valid. The AI adds `AlwaysAllow` (always `true`, "for dev") and `RegisteredOnly` (throws on unregistered keys, "safer"). Which breaks Liskov, by which rule, and which test catches both?
+The contract of `RateLimiter { boolean tryAcquire(String key); }`: each key gets at most `limit` results of `true`, and unknown keys are valid. The AI adds `AlwaysAllow` (always `true`, "for dev") and `RegisteredOnly` (throws on keys that aren't registered, "safer"). Which one breaks Liskov, where, and what test would catch it?
 
 ::::deep[Solution to Exercise 1]
-Both break it. `AlwaysAllow` **weakens the postcondition** (allows more than `limit`). `RegisteredOnly` **strengthens the precondition** (rejects unknown keys).
+Both. `AlwaysAllow` promises less: it lets more than `limit` through, which weakens the postcondition. `RegisteredOnly` demands more: it refuses unknown keys, which strengthens the precondition.
 
-Catch both with a **contract test**: an abstract test class with `createLimiter(int limit)`, one subclass per implementation. The test calls `tryAcquire` 10 times with limit 3 and calls it with an unknown key. If dev needs "always allow", configure a large limit instead of writing an implementation that lies about the contract.
+Write an abstract test class with a method `createLimiter(int limit)`, and one subclass per implementation. The test calls `tryAcquire` 10 times with a limit of 3, then calls it with an unknown key. If the dev environment needs "always allow", configure a very large limit and don't write an implementation that lies about itself.
 ::::
 
 ### Exercise 2: Incident after adding a customer type
 
-The team adds `STAFF` to the `CustomerType` enum and all tests pass. At 02:00 the report job fails with `IllegalStateException: no policy for STAFF`; 312 STAFF bookings already exist. Diagnose, say what to do in 15 minutes, and fix the root cause.
+The team adds `STAFF` to the `CustomerType` enum and every test is green. At 02:00 the report job dies with `IllegalStateException: no policy for STAFF`, and by then there are 312 STAFF bookings. What happened, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis**: a variant was added to the enum without a matching `DiscountPolicy` bean. No test had a STAFF booking, so tests stayed green.
-- **15 minutes**: deploy a STAFF policy (or no discount for now, if finance agrees) and rerun yesterday's job.
-- **Root fix**: check at startup that every `CustomerType.values()` has exactly one policy; add a parameterized test over all enum values. For a closed set, a `switch` expression without `default` lets the compiler catch a missing case.
+The enum gained a value but no `DiscountPolicy` bean accepts it. No test had a STAFF booking, so everything stayed green.
+
+In the first 15 minutes, deploy a policy for STAFF, or give no discount for now if finance agrees, then rerun yesterday's job.
+
+The real fix: at startup, check that each value in `CustomerType.values()` has exactly one policy, and add a test that runs through every value of the enum. If the set of customer types is closed, use a `switch` expression without `default` and the compiler will catch the gap.
 ::::
-
-## Summary
-
-- Each principle stops one kind of change from spreading.
-- SRP is about actors, not "a class does one thing".
-- Liskov: no stronger preconditions, no weaker postconditions; check with contract tests.
-- DIP is the direction of dependencies, DI is wiring.
-- Drop any interface with no second variant that isn't an infrastructure boundary.
-
-Read more: [IoC and DI](/en/posts/ioc-va-dependency-injection).
 
 ## Useful phrases for interviews
 
-- "For SRP I ask **who would request this change**; two different actors means two responsibilities."
-- "I add an **extension point when the second variant shows up**, not before."
-- "For a **closed set of variants**, a sealed interface with an exhaustive switch is my choice."
-- "Liskov is about the **contract**: don't strengthen preconditions, don't weaken postconditions."
-- "We run the **same contract test suite** against every implementation of the interface."
-- "A method that **throws UnsupportedOperationException** usually means the interface is too fat."
-- "The interface lives **next to the business code**; infrastructure implements it."
-- "**DIP shapes the dependencies; DI just wires them.**"
-
----
-
-Self-compiled notes from official documentation and hands-on practice.
+- "For SRP I ask who would request this change; two different actors means two responsibilities."
+- "I add an extension point when the second variant shows up, not before."
+- "For a closed set of variants, a sealed interface with an exhaustive switch is my choice."
+- "Liskov is about the contract: don't strengthen preconditions, don't weaken postconditions."
+- "We run the same contract test suite against every implementation of the interface."
+- "A method that throws UnsupportedOperationException usually means the interface is too fat."
+- "The interface lives next to the business code; infrastructure implements it."
+- "DIP shapes the dependencies; DI just wires them."
