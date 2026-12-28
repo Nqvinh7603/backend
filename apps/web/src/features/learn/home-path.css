@@ -1,0 +1,39 @@
+/* Con đường mười hai trạm ở trang chủ (home-path.tsx). Hẹp: đi dọc, vạch nối chạy dưới các ô logo. Rộng: hai hàng sáu trạm, vạch nối ngang.
+   Theo bề rộng của phần nội dung (thanh bên đóng hay mở), không theo màn hình. */
+.hp { container-type: inline-size; --hp-tile: 60px; }
+.hp-road { display: grid; margin-top: 20px; }
+.hp-stop { position: relative; min-width: 0; }
+.hp-link { position: relative; display: grid; grid-template-columns: var(--hp-tile) minmax(0, 1fr); align-items: start; gap: 0 16px; padding-bottom: 20px; border-radius: var(--radius-xl); color: var(--foreground); }
+.hp-tile { display: grid; width: var(--hp-tile); height: var(--hp-tile); place-items: center; border: 1px solid color-mix(in srgb, var(--tech) 22%, var(--border)); border-radius: var(--radius-2xl); background: var(--nb-soft); transition: border-color var(--dur-fast) var(--ease-out); }
+.hp-mark { width: 55%; height: 55%; }
+.hp-art { width: 72%; }
+html:not(.dark) .hp-art { --nb-cream: #bfd4fb; }
+.dark .hp-tile:has(image) { background: #f8fafc; }
+.hp-text { min-width: 0; align-self: center; }
+.hp-title { display: block; font-size: 17px; font-weight: 600; line-height: 24px; text-wrap: balance; overflow-wrap: anywhere; }
+.hp-body { display: block; margin-top: 2px; font-size: 14px; line-height: 21px; color: var(--muted-foreground); text-wrap: pretty; }
+.hp-next { margin-top: 12px; font-size: 18px; font-weight: 600; line-height: 26px; }
+
+/* Vạch nối: từ mép ô này tới mép ô kế. */
+.hp-stop:not(:last-child)::before { position: absolute; top: var(--hp-tile); bottom: 0; left: calc(var(--hp-tile) / 2 - 1px); width: 2px; background: var(--border-strong); content: ""; }
+
+/* Biển "bắt đầu ở đây": đuôi biển chỉ xuống ô logo. */
+.hp-sign { position: relative; grid-column: 1 / -1; justify-self: start; margin-bottom: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--card); padding: 3px 10px; font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.hp-sign::after { position: absolute; bottom: -5px; left: calc(var(--hp-tile) / 2 - 4px); width: 8px; height: 8px; border: solid var(--border-strong); border-width: 0 1px 1px 0; background: var(--card); transform: rotate(45deg); content: ""; }
+.hp-stop:has(.hp-sign)::before { top: calc(var(--hp-tile) + 40px); }
+
+@media (hover: hover) { .hp-link:hover .hp-tile { border-color: var(--tech); } .hp-link:hover .hp-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } }
+
+@container (min-width: 40rem) {
+  .hp-road { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; margin-top: 24px; --hp-tile: 76px; }
+  .hp-link { grid-template-columns: minmax(0, 1fr); padding-bottom: 0; }
+  .hp-road[data-signs] .hp-link { padding-top: 40px; }
+  .hp-text { align-self: start; margin-top: 12px; }
+  .hp-title { font-size: 16px; line-height: 23px; }
+  .hp-sign { position: absolute; top: 0; left: 0; margin: 0; }
+  .hp-stop:not(:last-child)::before, .hp-stop:has(.hp-sign)::before { top: calc(var(--hp-tile) / 2 - 1px); right: -20px; bottom: auto; left: var(--hp-tile); width: auto; height: 2px; }
+  .hp-road[data-signs] .hp-stop::before { top: calc(var(--hp-tile) / 2 + 39px); }
+  .hp-next { margin-top: 36px; }
+}
+@container (min-width: 40rem) and (max-width: 59.99rem) { .hp-stop:nth-child(3)::before { display: none; } }
+@container (min-width: 60rem) { .hp-road { grid-template-columns: repeat(6, minmax(0, 1fr)); --hp-tile: 84px; } }
