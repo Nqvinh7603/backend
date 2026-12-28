@@ -6,27 +6,31 @@ export const systemDesign: Notebook = {
   id: "system-design",
   title: { vi: "System design", en: "System design" },
   summary: {
-    vi: "Cache, hàng đợi, mở rộng hệ thống và nhất quán dữ liệu.",
-    en: "Caching, queues, scaling and data consistency.",
+    vi: "Cache với Redis, message queue, mở rộng hệ thống và nhất quán dữ liệu.",
+    en: "Caching with Redis, message queues, scaling and data consistency.",
   },
   priceVnd: 19_000,
   pages: [
     {
       id: "caching",
-      title: { vi: "Cache", en: "Caching" },
+      title: { vi: "Cache với Redis và Caffeine", en: "Caching with Redis and Caffeine" },
       topics: ["caching-redis"],
       blocks: [
         {
           id: "why-cache",
-          title: { vi: "Cache để làm gì", en: "Why cache" },
+          title: { vi: "Cache giúp đọc nhanh và giảm tải database", en: "Caching speeds up reads and offloads the database" },
           key: {
-            vi: "Cache giữ dữ liệu nóng gần app: đọc nhanh hơn, DB đỡ tải.",
-            en: "A cache keeps hot data near the app: faster reads, less DB load.",
+            vi: "Cache giữ dữ liệu hay đọc ở nơi nhanh hơn, nhờ đó giảm tải cho database.",
+            en: "A cache keeps frequently read data somewhere faster, which takes load off the database.",
           },
           points: [
             {
-              vi: "Hợp với dữ liệu đọc nhiều, ghi ít, chịu được hơi cũ.",
-              en: "Fits data that is read often, written rarely, may be slightly stale.",
+              vi: "Hợp với dữ liệu đọc nhiều, ghi ít và được phép cũ.",
+              en: "It fits data that is read often, written rarely and allowed to be stale.",
+            },
+            {
+              vi: "Mỗi instance có Caffeine riêng, nên dữ liệu có thể lệch nhau.",
+              en: "Each instance has its own Caffeine cache, so instances can disagree.",
             },
           ],
           art: {
@@ -51,41 +55,50 @@ export const systemDesign: Notebook = {
               },
               {
                 label: "PostgreSQL",
-                note: { vi: "nguồn sự thật", en: "source of truth" },
+                note: { vi: "dữ liệu gốc, luôn đúng nhất", en: "source of truth" },
               },
             ],
           },
         },
         {
           id: "cache-aside",
-          title: "Cache-aside",
+          title: { vi: "Đọc dữ liệu theo mẫu cache-aside", en: "Reading data with cache-aside" },
           key: {
-            vi: "Cache-aside: đọc cache, trượt thì đọc DB rồi nạp lại cache.",
-            en: "Cache-aside: read the cache; on a miss, read the DB and fill the cache.",
+            vi: "Với cache-aside, app đọc cache trước; không có thì đọc DB rồi lưu vào cache.",
+            en: "With cache-aside, the app reads the cache first; on a miss it reads the DB and fills the cache.",
           },
           hook: {
-            vi: "Nạp lười: chỉ thứ thật sự được đọc mới vào cache.",
-            en: "Lazy loading: only what is actually read gets cached.",
+            vi: "Với read-through thì thư viện cache tự đọc DB; với cache-aside thì code của app đọc.",
+            en: "In read-through the cache library loads from the DB; in cache-aside your application code does.",
           },
           points: [
             {
-              vi: "App tự lo cache; `@Cacheable` của Spring chạy kiểu này.",
-              en: "The app manages the cache; Spring's `@Cacheable` works this way.",
+              vi: "`@Cacheable` của Spring làm sẵn các bước này cho một method.",
+              en: "Spring's `@Cacheable` runs these steps for you around a method.",
+            },
+            {
+              vi: "Lần đọc đầu tiên luôn chậm vì cache chưa có dữ liệu.",
+              en: "The first read is always slow because the cache is still empty.",
             },
           ],
           art: {
             kind: "flow",
-            steps: ["GET key", "miss", { vi: "đọc DB", en: "read DB" }, { vi: "SET key + TTL", en: "SET key + TTL" }, { vi: "trả về", en: "return" }],
+            steps: ["GET key", { vi: "không có (miss)", en: "miss" }, { vi: "đọc DB", en: "read DB" }, "SET key + TTL", { vi: "trả kết quả", en: "return the result" }],
           },
         },
         {
           id: "write-strategies",
-          title: { vi: "Ba cách ghi", en: "Three write strategies" },
+          title: { vi: "So sánh cache-aside, write-through và write-behind", en: "Cache-aside vs write-through vs write-behind" },
           key: {
-            vi: "Khác nhau ở thứ tự ghi: DB trước, ghi cả hai, hay cache trước.",
-            en: "They differ in write order: DB first, both together, or cache first.",
+            vi: "Ba cách khác nhau ở chỗ DB được ghi trước, cùng lúc hay ghi sau.",
+            en: "The three differ in whether the DB is written first, together with the cache, or later.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Web thường chọn cache-aside vì cache lỗi vẫn đọc được DB.",
+              en: "Web apps usually pick cache-aside: if the cache fails, the DB still answers.",
+            },
+          ],
           art: {
             kind: "table",
             head: [
@@ -98,8 +111,8 @@ export const systemDesign: Notebook = {
                 "Cache-aside",
                 { vi: "ghi DB, rồi xoá key", en: "write DB, then delete key" },
                 {
-                  vi: "đọc cũ ngắn khi có race",
-                  en: "brief stale read on a race",
+                  vi: "gặp race thì cache giữ bản cũ tới hết TTL",
+                  en: "a race can leave a stale value until the TTL ends",
                 },
               ],
               [
@@ -108,7 +121,7 @@ export const systemDesign: Notebook = {
                   vi: "ghi cache và DB đồng bộ",
                   en: "write cache and DB synchronously",
                 },
-                { vi: "ghi chậm hơn", en: "slower writes" },
+                { vi: "mỗi lần ghi chậm hơn", en: "every write is slower" },
               ],
               [
                 "Write-behind",
@@ -117,8 +130,8 @@ export const systemDesign: Notebook = {
                   en: "write cache, DB later in batches",
                 },
                 {
-                  vi: "cache sập trước khi ghi DB là mất",
-                  en: "a crash before the flush loses data",
+                  vi: "cache sập trước khi ghi DB thì mất dữ liệu",
+                  en: "a cache crash before the DB write loses data",
                 },
               ],
             ],
@@ -126,31 +139,31 @@ export const systemDesign: Notebook = {
         },
         {
           id: "invalidation",
-          title: { vi: "Xoá cache khi ghi", en: "Invalidation on write" },
+          title: { vi: "Xoá key cache sau khi transaction commit", en: "Deleting the cache key after commit" },
           key: {
-            vi: "Khi ghi: cập nhật DB, commit xong mới xoá key; đừng set lại.",
-            en: "On write: update the DB, delete the key after commit; don't set it.",
+            vi: "Khi dữ liệu đổi, em cập nhật DB, đợi commit xong rồi xoá key trong cache.",
+            en: "When data changes, I update the DB, wait for the commit, then delete the cache key.",
           },
           points: [
             {
-              vi: "Set lại dễ bị ghi đè giá trị mới bằng cũ.",
-              en: "Setting it races: an old value can overwrite a new one.",
+              vi: "Nếu SET lại, giá trị cũ có thể đè giá trị mới.",
+              en: "If you SET the key instead, an old value can overwrite a newer one.",
             },
             {
-              vi: "Xoá trước commit: request khác nạp lại bản cũ.",
-              en: "Delete before commit: another request reloads the old row.",
+              vi: "Xoá trước commit thì request khác nạp lại dữ liệu cũ.",
+              en: "Delete before the commit and another request reloads the old row.",
             },
             {
-              vi: "Race hiếm vẫn còn: TTL là lưới an toàn cuối.",
-              en: "Rare races remain: TTL is the last safety net.",
+              vi: "Vẫn đặt TTL để dữ liệu cũ sót lại tự hết hạn.",
+              en: "Still set a TTL so any stale value left behind expires by itself.",
             },
           ],
           art: {
             kind: "code",
             lines: [
               {
-                code: "@TransactionalEventListener(phase = AFTER_COMMIT)",
-                note: { vi: "chạy sau commit", en: "runs after commit" },
+                code: "@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)",
+                note: { vi: "chỉ chạy khi đã commit", en: "runs only after the commit" },
               },
               {
                 code: 'void evict(OrderChanged e) { redis.delete("order:" + e.id()); }',
@@ -160,15 +173,19 @@ export const systemDesign: Notebook = {
         },
         {
           id: "ttl-jitter",
-          title: { vi: "TTL và jitter", en: "TTL and jitter" },
+          title: { vi: "Đặt TTL và cộng thêm jitter", en: "Setting a TTL with jitter" },
           key: {
-            vi: "Luôn đặt TTL, cộng jitter ngẫu nhiên để key không hết hạn cùng lúc.",
-            en: "Always set a TTL, plus random jitter so keys don't expire together.",
+            vi: "Em đặt TTL kèm thời gian ngẫu nhiên để các key không hết hạn cùng lúc.",
+            en: "I set a TTL on every key and add a random amount so keys don't all expire together.",
           },
           points: [
             {
-              vi: "TTL ngắn: tươi nhưng trượt nhiều; dài: nhanh nhưng cũ lâu.",
-              en: "Short TTL: fresh but more misses; long: fast but stale longer.",
+              vi: "TTL ngắn thì dữ liệu mới hơn nhưng phải đọc DB nhiều.",
+              en: "A short TTL keeps data fresher but sends more reads to the DB.",
+            },
+            {
+              vi: "Chọn TTL theo thời gian nghiệp vụ chấp nhận dữ liệu cũ.",
+              en: "Choose the TTL by how long the business can accept stale data.",
             },
           ],
           art: {
@@ -177,8 +194,8 @@ export const systemDesign: Notebook = {
               {
                 code: "ttl = 600 + random(0, 60)",
                 note: {
-                  vi: "giây; rải đều thời điểm hết hạn",
-                  en: "seconds; spreads expiry out",
+                  vi: "đơn vị giây, mỗi key hết hạn một lúc khác nhau",
+                  en: "in seconds; keys expire at different moments",
                 },
               },
             ],
@@ -186,34 +203,38 @@ export const systemDesign: Notebook = {
         },
         {
           id: "cache-failures",
-          title: { vi: "Ba sự cố kinh điển", en: "Three classic failures" },
+          title: { vi: "Cache stampede, avalanche và penetration", en: "Cache stampede, avalanche and penetration" },
           key: {
-            vi: "Stampede, avalanche, penetration: ba kiểu dồn tải về DB, chữa khác nhau.",
-            en: "Stampede, avalanche, penetration: three ways load hits the DB, three cures.",
+            vi: "Cả ba đều dồn request về DB, nhưng nguyên nhân và cách xử lý khác nhau.",
+            en: "All three send a flood of requests to the DB, but the causes and fixes differ.",
           },
           points: [
             {
-              vi: "`@Cacheable(sync = true)` thường chỉ chặn trùng trong một instance.",
-              en: "`@Cacheable(sync = true)` usually dedupes only within one instance.",
+              vi: "`@Cacheable(sync = true)` thường chỉ khoá trong một instance.",
+              en: "`@Cacheable(sync = true)` usually locks only within one instance.",
+            },
+            {
+              vi: "Nhiều instance thì cần khoá chung, ví dụ `SET NX` trên Redis.",
+              en: "Across instances you need a shared lock, such as `SET NX` in Redis.",
             },
           ],
           art: {
             kind: "table",
             head: [
               { vi: "Sự cố", en: "Failure" },
-              { vi: "Là gì", en: "What" },
-              { vi: "Chữa", en: "Cure" },
+              { vi: "Nguyên nhân", en: "Cause" },
+              { vi: "Cách xử lý", en: "Fix" },
             ],
             rows: [
               [
                 "Stampede",
                 {
-                  vi: "một key nóng hết hạn, nghìn request trượt",
-                  en: "one hot key expires, thousands miss",
+                  vi: "một key được đọc nhiều hết hạn, mọi request cùng đọc DB",
+                  en: "one hot key expires and every request reads the DB",
                 },
                 {
-                  vi: "một request nạp lại (lock), làm mới sớm",
-                  en: "one request reloads (lock), refresh early",
+                  vi: "khoá để một request nạp lại, hoặc làm mới trước hạn",
+                  en: "lock so one request reloads, or refresh before expiry",
                 },
               ],
               [
@@ -223,19 +244,19 @@ export const systemDesign: Notebook = {
                   en: "many keys expire at once, or Redis dies",
                 },
                 {
-                  vi: "TTL jitter, Redis HA, circuit breaker",
-                  en: "TTL jitter, Redis HA, circuit breaker",
+                  vi: "TTL có jitter, Redis có replica dự phòng, circuit breaker",
+                  en: "TTL jitter, Redis with failover, circuit breaker",
                 },
               ],
               [
                 "Penetration",
                 {
-                  vi: "hỏi key không tồn tại, luôn trượt",
-                  en: "lookups for missing keys always miss",
+                  vi: "request hỏi id không tồn tại nên lần nào cũng xuống DB",
+                  en: "requests for ids that don't exist always reach the DB",
                 },
                 {
-                  vi: "cache giá trị rỗng TTL ngắn, Bloom filter",
-                  en: "cache empty result briefly, Bloom filter",
+                  vi: "cache kết quả rỗng với TTL ngắn, hoặc Bloom filter",
+                  en: "cache the empty result with a short TTL, or a Bloom filter",
                 },
               ],
             ],
@@ -243,41 +264,45 @@ export const systemDesign: Notebook = {
         },
         {
           id: "redis-memory",
-          title: { vi: "Redis đầy bộ nhớ", en: "When Redis is full" },
+          title: { vi: "Cấu hình maxmemory và eviction cho Redis", en: "Configuring maxmemory and eviction in Redis" },
           key: {
-            vi: "Dùng Redis làm cache: đặt maxmemory và chính sách xoá, ví dụ allkeys-lru.",
-            en: "Using Redis as a cache: set maxmemory and an eviction policy like allkeys-lru.",
+            vi: "Redis làm cache cần đặt maxmemory và chính sách xoá key, ví dụ allkeys-lru.",
+            en: "Redis used as a cache needs maxmemory and an eviction policy such as allkeys-lru.",
           },
           points: [
             {
-              vi: "Mặc định `noeviction`: chạm maxmemory thì lệnh ghi báo lỗi.",
-              en: "Default `noeviction`: at maxmemory, writes return errors.",
+              vi: "Mặc định là `noeviction`: đầy bộ nhớ thì lệnh ghi báo lỗi.",
+              en: "The default is `noeviction`: once memory is full, writes return errors.",
             },
             {
-              vi: "Key quá lớn hoặc quá nóng làm nghẽn Redis đơn luồng.",
-              en: "Big or very hot keys stall single-threaded Redis.",
+              vi: "Redis chạy lệnh trên một thread, lệnh chậm chặn mọi client.",
+              en: "Redis runs commands on one thread, so a slow command blocks every client.",
+            },
+            {
+              vi: "Tránh `KEYS *` và key quá lớn; dùng `SCAN`, `UNLINK`.",
+              en: "Avoid `KEYS *` and very large keys; use `SCAN` and `UNLINK`.",
             },
           ],
         },
         {
           id: "when-not",
-          title: { vi: "Khi nào đừng cache", en: "When not to cache" },
+          title: { vi: "Khi nào không nên dùng cache", en: "When not to use a cache" },
           key: {
-            vi: "Cache là bản sao có thể cũ: quyết định về tiền luôn đọc DB.",
-            en: "A cache is a possibly stale copy: money decisions always read the DB.",
+            vi: "Dữ liệu trong cache có thể cũ, nên khi trừ tiền phải kiểm tra DB.",
+            en: "Cached data can be stale, so anything that charges money must check the DB.",
           },
           hook: {
-            vi: "Hiển thị thì đọc cache, trừ tiền thì đọc DB.",
-            en: "Display from cache; charge from the DB.",
+            vi: "Số dư hiện trên màn hình có thể lấy từ cache; lúc trừ tiền phải kiểm tra lại trong transaction.",
+            en: "The balance on screen may come from the cache; the charge must check it again inside a transaction.",
           },
           points: [
             {
-              vi: "Hit ratio thấp: cache chỉ thêm độ trễ và độ phức tạp.",
-              en: "Low hit ratio: the cache only adds latency and complexity.",
+              vi: "Hit ratio thấp thì cache chỉ thêm độ trễ và lỗi.",
+              en: "With a low hit ratio, a cache only adds latency and bugs.",
             },
             {
-              vi: "Chưa đo chậm ở đâu thì chưa cần cache.",
-              en: "No measured bottleneck yet means no cache yet.",
+              vi: "Nên sửa index và câu query chậm trước khi thêm cache.",
+              en: "Fix missing indexes and slow queries before adding a cache.",
             },
           ],
         },
@@ -289,19 +314,19 @@ export const systemDesign: Notebook = {
             en: "How does cache-aside work?",
           },
           a: {
-            vi: "Đọc cache, trượt thì đọc DB rồi nạp; ghi thì cập nhật DB rồi xoá key.",
-            en: "Read the cache, on a miss load from DB; on write update DB then delete the key.",
+            vi: "Khi đọc, app tìm trong cache trước; không có thì đọc DB rồi lưu vào cache kèm TTL. Khi ghi, app cập nhật DB, commit xong thì xoá key để lần đọc sau nạp dữ liệu mới.",
+            en: "On a read, the app checks the cache first; on a miss it reads the DB and stores the result with a TTL. On a write, it updates the DB and deletes the key after the commit, so the next read loads fresh data.",
           },
           question: { topic: "caching-redis", slug: "cache-aside-pattern" },
         },
         {
           q: {
             vi: "Write-through và write-behind khác nhau thế nào?",
-            en: "Write-through vs write-behind?",
+            en: "What is the difference between write-through and write-behind?",
           },
           a: {
-            vi: "Write-through ghi DB đồng bộ; write-behind ghi DB sau, nhanh nhưng có thể mất.",
-            en: "Write-through writes the DB synchronously; write-behind writes later, faster but can lose data.",
+            vi: "Write-through ghi cả cache và DB rồi mới trả lời, nên an toàn hơn nhưng ghi chậm. Write-behind ghi cache rồi trả lời ngay, DB được ghi sau theo lô; ghi nhanh nhưng cache sập trước lúc đó thì mất dữ liệu.",
+            en: "Write-through writes both the cache and the DB before it answers, so it is safer but slower. Write-behind writes the cache, answers right away and writes the DB later in batches; it is fast, but a cache crash before that loses data.",
           },
           question: { topic: "caching-redis", slug: "cache-write-strategies" },
         },
@@ -311,8 +336,8 @@ export const systemDesign: Notebook = {
             en: "How do you prevent cache avalanche and stampede?",
           },
           a: {
-            vi: "TTL có jitter, Redis HA; key nóng thì chỉ một request nạp lại.",
-            en: "Jittered TTLs and Redis HA; for a hot key, let one request reload it.",
+            vi: "Avalanche là nhiều key hết hạn cùng lúc hoặc Redis sập, nên em cộng jitter vào TTL và chạy Redis có replica dự phòng. Stampede là một key được đọc nhiều hết hạn, nên em dùng khoá để chỉ một request đọc DB và nạp lại.",
+            en: "An avalanche is many keys expiring at once or Redis going down, so I add jitter to the TTL and run Redis with failover. A stampede is one hot key expiring, so I use a lock and let a single request read the DB and refill it.",
           },
           question: {
             topic: "caching-redis",
@@ -322,44 +347,52 @@ export const systemDesign: Notebook = {
       ],
       recall: [
         {
-          vi: "Cache-aside: trượt thì đọc DB, nạp cache.",
-          en: "Cache-aside: on a miss, load DB, fill cache.",
+          vi: "Cache-aside: cache không có thì đọc DB rồi lưu.",
+          en: "Cache-aside: on a miss, read the DB and fill the cache.",
         },
         {
-          vi: "Ghi: cập nhật DB, commit xong xoá key.",
-          en: "Write: update DB, delete the key after commit.",
+          vi: "Cập nhật DB, commit xong mới xoá key cache.",
+          en: "Update the DB, then delete the cache key after the commit.",
         },
-        { vi: "Luôn có TTL, thêm jitter.", en: "Always a TTL, plus jitter." },
+        { vi: "Mọi key có TTL cộng thêm jitter ngẫu nhiên.", en: "Every key gets a TTL plus random jitter." },
         {
-          vi: "Key nóng hết hạn: một request nạp lại.",
-          en: "Hot key expires: one request reloads.",
-        },
-        {
-          vi: "Write-behind nhanh nhưng có thể mất dữ liệu.",
-          en: "Write-behind is fast but can lose data.",
+          vi: "Stampede: dùng khoá để một request nạp lại key.",
+          en: "Stampede: use a lock so one request reloads the key.",
         },
         {
-          vi: "Quyết định về tiền luôn đọc DB.",
-          en: "Money decisions always read the DB.",
+          vi: "Write-behind ghi nhanh nhưng có thể mất dữ liệu.",
+          en: "Write-behind writes fast but can lose data.",
+        },
+        {
+          vi: "Trừ tiền phải kiểm tra trong DB, không dùng cache.",
+          en: "Charging money must check the DB, never the cache.",
         },
       ],
     },
     {
       id: "queues",
-      title: { vi: "Hàng đợi", en: "Queues" },
+      title: { vi: "Message queue: Kafka và RabbitMQ", en: "Message queues: Kafka and RabbitMQ" },
       topics: ["messaging-kafka"],
       blocks: [
         {
           id: "why-broker",
-          title: { vi: "Vì sao cần broker", en: "Why a broker" },
+          title: { vi: "Message broker giúp xử lý bất đồng bộ", en: "A message broker enables async processing" },
           key: {
-            vi: "Hàng đợi tách bên gửi khỏi bên xử lý: chạy bất đồng bộ, đỡ tải đỉnh.",
-            en: "A queue decouples sender from worker: async processing, absorbs traffic peaks.",
+            vi: "Message broker nhận tin từ producer và giữ lại để consumer xử lý sau.",
+            en: "A message broker takes messages from producers and holds them for consumers to process later.",
           },
           points: [
             {
-              vi: "Đổi lại: khó debug, dữ liệu nhất quán sau, thêm hạ tầng.",
-              en: "The price: harder debugging, eventual consistency, more infrastructure.",
+              vi: "Tải tăng đột ngột thì tin chờ trong broker, consumer không sập.",
+              en: "In a traffic spike, messages wait in the broker and consumers stay up.",
+            },
+            {
+              vi: "Đổi lại, lỗi khó lần theo và dữ liệu cập nhật trễ.",
+              en: "In return, failures are harder to trace and data updates arrive late.",
+            },
+            {
+              vi: "Cần kết quả ngay trong request thì nên gọi HTTP trực tiếp.",
+              en: "If the request needs the result right away, call over HTTP instead.",
             },
           ],
           art: {
@@ -369,44 +402,49 @@ export const systemDesign: Notebook = {
         },
         {
           id: "rabbit-vs-kafka",
-          title: { vi: "RabbitMQ và Kafka", en: "RabbitMQ vs Kafka" },
+          title: { vi: "Khác nhau giữa RabbitMQ và Kafka", en: "RabbitMQ vs Kafka" },
           key: {
-            vi: "RabbitMQ: hàng đợi, ack là xoá; Kafka: log bền, consumer tự giữ offset.",
-            en: "RabbitMQ: a queue, ack deletes; Kafka: a durable log, consumers track offsets.",
+            vi: "RabbitMQ xoá tin khi consumer ack; Kafka giữ tin trong log theo thời hạn lưu.",
+            en: "RabbitMQ deletes a message once it is acked; Kafka keeps it in a log for the retention period.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Kafka lưu offset theo consumer group, nên các group đọc độc lập.",
+              en: "Kafka stores an offset per consumer group, so groups read independently.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", "RabbitMQ", "Kafka"],
             rows: [
               [
-                { vi: "Lấy tin", en: "Delivery" },
+                { vi: "Nhận tin", en: "Delivery" },
                 {
                   vi: "broker đẩy tới consumer",
                   en: "broker pushes to consumers",
                 },
-                { vi: "consumer kéo (poll)", en: "consumers pull (poll)" },
+                { vi: "consumer tự gọi `poll()`", en: "consumers call `poll()`" },
               ],
               [
-                { vi: "Đọc lại", en: "Replay" },
+                { vi: "Đọc lại tin cũ", en: "Replay" },
                 {
-                  vi: "queue thường: không, ack là xoá",
-                  en: "classic queues: no, ack removes it",
+                  vi: "không, trừ khi dùng stream",
+                  en: "no, unless you use streams",
                 },
                 {
-                  vi: "có, tua offset trong thời hạn lưu",
-                  en: "yes, seek offsets within retention",
+                  vi: "có, đặt lại offset khi tin còn được lưu",
+                  en: "yes, reset the offset while messages are retained",
                 },
               ],
               [
                 { vi: "Hợp với", en: "Fits" },
                 {
-                  vi: "task, định tuyến linh hoạt",
-                  en: "tasks, flexible routing",
+                  vi: "job nền, định tuyến theo exchange",
+                  en: "background jobs, routing through exchanges",
                 },
                 {
-                  vi: "luồng sự kiện, throughput cao",
-                  en: "event streams, high throughput",
+                  vi: "luồng sự kiện lớn, nhiều bên cùng đọc",
+                  en: "large event streams with many readers",
                 },
               ],
             ],
@@ -414,14 +452,14 @@ export const systemDesign: Notebook = {
         },
         {
           id: "delivery-semantics",
-          title: { vi: "Đảm bảo giao tin", en: "Delivery semantics" },
+          title: { vi: "At-most-once, at-least-once và exactly-once", en: "At-most-once, at-least-once and exactly-once" },
           key: {
-            vi: "Thực tế chọn at-least-once, rồi làm consumer idempotent.",
-            en: "In practice: pick at-least-once, then make the consumer idempotent.",
+            vi: "Em thường chọn at-least-once và viết consumer idempotent để tin trùng không gây sai.",
+            en: "I usually choose at-least-once and make the consumer idempotent so duplicates do no harm.",
           },
           hook: {
-            vi: "Mất hay trùng? Chọn trùng, rồi khử trùng.",
-            en: "Lose or duplicate? Duplicate, then dedupe.",
+            vi: "Consumer sập giữa lúc xử lý: commit offset trước thì mất tin, commit sau thì nhận lại tin.",
+            en: "If a consumer crashes mid-processing, committing first loses the message; committing after redelivers it.",
           },
           points: [],
           art: {
@@ -438,7 +476,7 @@ export const systemDesign: Notebook = {
                   vi: "commit offset rồi mới xử lý",
                   en: "commit offset, then process",
                 },
-                { vi: "có thể mất", en: "may lose" },
+                { vi: "có thể mất tin", en: "messages may be lost" },
               ],
               [
                 "At-least-once",
@@ -446,17 +484,17 @@ export const systemDesign: Notebook = {
                   vi: "xử lý xong mới commit / ack",
                   en: "process, then commit / ack",
                 },
-                { vi: "có thể trùng", en: "may duplicate" },
+                { vi: "có thể nhận trùng tin", en: "messages may repeat" },
               ],
               [
                 "Exactly-once",
                 {
-                  vi: "Kafka transaction: đọc-xử lý-ghi trong Kafka",
-                  en: "Kafka transactions: read-process-write in Kafka",
+                  vi: "Kafka transaction: đọc topic, xử lý, ghi topic khác",
+                  en: "Kafka transactions: read a topic, process, write another topic",
                 },
                 {
-                  vi: "ghi ra DB, email vẫn có thể trùng",
-                  en: "DB writes, emails can still repeat",
+                  vi: "ghi DB hoặc gửi email vẫn có thể lặp",
+                  en: "DB writes and emails can still repeat",
                 },
               ],
             ],
@@ -464,19 +502,23 @@ export const systemDesign: Notebook = {
         },
         {
           id: "idempotent-consumer",
-          title: { vi: "Consumer idempotent", en: "Idempotent consumer" },
+          title: { vi: "Viết consumer idempotent để chống xử lý trùng", en: "Writing an idempotent consumer to handle duplicates" },
           key: {
-            vi: "Nhận một tin hai lần, kết quả vẫn như nhận một lần.",
-            en: "Receiving a message twice ends the same as receiving it once.",
+            vi: "Consumer idempotent nhận một tin hai lần thì kết quả vẫn như nhận một lần.",
+            en: "An idempotent consumer can receive a message twice and end up as if it came once.",
           },
           points: [
             {
-              vi: "Ghi id tin trong cùng transaction với thay đổi nghiệp vụ.",
-              en: "Record the message id in the same transaction as the business change.",
+              vi: "Lưu id tin trong cùng transaction với thay đổi nghiệp vụ.",
+              en: "Save the message id in the same transaction as the business change.",
             },
             {
-              vi: "Hoặc dùng unique key nghiệp vụ, upsert, cập nhật theo version.",
-              en: "Or use a business unique key, upsert, or a version check.",
+              vi: "Có thể dùng unique constraint, ví dụ mỗi orderId một thanh toán.",
+              en: "A business unique constraint also works, such as one payment per orderId.",
+            },
+            {
+              vi: "Producer gửi lại phải giữ nguyên id tin cũ.",
+              en: "When the producer resends, it must keep the same message id.",
             },
           ],
           art: {
@@ -484,105 +526,113 @@ export const systemDesign: Notebook = {
             lines: [
               {
                 code: "INSERT INTO processed_msg(id) VALUES (?) ON CONFLICT DO NOTHING",
-                note: { vi: "PostgreSQL", en: "PostgreSQL" },
+                note: { vi: "PostgreSQL, id là khoá chính", en: "PostgreSQL, id is the primary key" },
               },
               {
                 code: "if (inserted == 0) return;",
-                note: { vi: "đã xử lý rồi, bỏ qua", en: "already done, skip" },
+                note: { vi: "tin này đã xử lý, bỏ qua", en: "already processed, skip it" },
               },
             ],
           },
         },
         {
           id: "outbox",
-          title: "Transactional outbox",
+          title: { vi: "Gửi sự kiện an toàn với transactional outbox", en: "Publishing events safely with a transactional outbox" },
           key: {
-            vi: "Outbox: ghi dữ liệu và sự kiện trong một transaction, relay gửi sau.",
-            en: "Outbox: write data and event in one transaction; a relay publishes later.",
+            vi: "Outbox lưu sự kiện vào DB cùng transaction với dữ liệu, sau đó mới gửi Kafka.",
+            en: "An outbox saves the event in the same DB transaction as the data, then sends it to Kafka.",
           },
           points: [
             {
-              vi: "Tránh dual write: lưu DB xong, gửi Kafka lỗi thì mất.",
-              en: "Avoids dual writes: DB saved, Kafka send fails, event lost.",
+              vi: "Nó tránh lỗi lưu DB xong nhưng gửi Kafka thất bại.",
+              en: "It avoids the case where the DB commit succeeds but the Kafka send fails.",
             },
             {
-              vi: "Relay có thể gửi trùng: bên nhận phải idempotent.",
-              en: "The relay can resend: consumers must be idempotent.",
+              vi: "Relay có thể gửi trùng, nên consumer vẫn phải idempotent.",
+              en: "The relay can send duplicates, so consumers still have to be idempotent.",
+            },
+            {
+              vi: "Relay quét bảng outbox định kỳ, hoặc dùng CDC như Debezium.",
+              en: "The relay polls the outbox table, or uses CDC such as Debezium.",
             },
           ],
           art: {
             kind: "flow",
-            steps: [{ vi: "tx: orders + outbox", en: "tx: orders + outbox" }, { vi: "relay (poll hoặc CDC)", en: "relay (poll or CDC)" }, "Kafka", "consumer"],
+            steps: [{ vi: "transaction: ghi orders và outbox", en: "transaction: write orders and outbox" }, { vi: "relay đọc outbox", en: "relay reads outbox" }, "Kafka", "consumer"],
           },
         },
         {
           id: "ordering",
-          title: { vi: "Thứ tự tin", en: "Ordering" },
+          title: { vi: "Giữ thứ tự tin trong Kafka bằng key", en: "Keeping Kafka messages in order with a key" },
           key: {
-            vi: "Kafka chỉ giữ thứ tự trong một partition: cùng key thì cùng partition.",
-            en: "Kafka orders only within a partition: same key, same partition.",
+            vi: "Kafka chỉ giữ thứ tự trong một partition, và tin cùng key vào cùng partition.",
+            en: "Kafka keeps order only within a partition, and messages with the same key share a partition.",
           },
           points: [
             {
-              vi: "Chọn key theo thực thể cần thứ tự, ví dụ orderId.",
-              en: "Key by the entity that needs order, e.g. orderId.",
+              vi: "Dùng orderId làm key thì sự kiện mỗi đơn đúng thứ tự.",
+              en: "With orderId as the key, the events of one order stay in order.",
             },
             {
-              vi: "Mỗi partition một consumer trong group: song song tối đa = số partition.",
-              en: "One consumer per partition in a group: parallelism caps at the partition count.",
+              vi: "Trong consumer group, mỗi partition chỉ giao cho một consumer.",
+              en: "Within a consumer group, each partition goes to only one consumer.",
             },
             {
-              vi: "Tăng số partition: key có thể sang partition khác.",
-              en: "Adding partitions can move a key to another partition.",
+              vi: "Tăng số partition thì một key có thể chuyển sang partition khác.",
+              en: "Adding partitions can move a key to a different partition.",
             },
           ],
         },
         {
           id: "retry-dlq",
-          title: { vi: "Retry và DLQ", en: "Retry and DLQ" },
+          title: { vi: "Xử lý tin lỗi bằng retry và dead letter queue", en: "Handling failed messages with retry and a dead letter queue" },
           key: {
-            vi: "Tin lỗi mãi (poison pill): retry có giới hạn, rồi chuyển sang DLQ.",
-            en: "A message that always fails (poison pill): bounded retries, then the DLQ.",
+            vi: "Tin xử lý lỗi được retry vài lần, vẫn lỗi thì chuyển sang dead letter queue.",
+            en: "A failing message is retried a few times, then moved to a dead letter queue.",
           },
           points: [
             {
-              vi: "Lỗi tạm thì retry có backoff; lỗi dữ liệu thì DLQ ngay.",
-              en: "Transient errors: retry with backoff; bad data: straight to the DLQ.",
+              vi: "Lỗi mạng thì retry có backoff; dữ liệu sai thì chuyển ngay.",
+              en: "Retry network errors with backoff; send bad data to the DLQ right away.",
             },
             {
-              vi: "Spring Kafka: `DefaultErrorHandler` + `DeadLetterPublishingRecoverer`.",
-              en: "Spring Kafka: `DefaultErrorHandler` + `DeadLetterPublishingRecoverer`.",
+              vi: "Spring Kafka dùng `DefaultErrorHandler` cùng `DeadLetterPublishingRecoverer`.",
+              en: "Spring Kafka uses `DefaultErrorHandler` with `DeadLetterPublishingRecoverer`.",
             },
             {
-              vi: "Retry qua topic riêng không chặn, nhưng mất thứ tự.",
-              en: "Retry topics don't block, but they break ordering.",
+              vi: "`@RetryableTopic` retry không chặn partition, nhưng không giữ được thứ tự.",
+              en: "`@RetryableTopic` retries without blocking the partition, but loses ordering.",
             },
           ],
           art: {
             kind: "flow",
             steps: [
               { vi: "xử lý lỗi", en: "processing fails" },
-              { vi: "retry + backoff", en: "retry + backoff" },
-              { vi: "topic DLQ", en: "DLQ topic" },
-              { vi: "cảnh báo, xem tay, replay", en: "alert, inspect, replay" },
+              { vi: "retry có backoff", en: "retry with backoff" },
+              { vi: "vẫn lỗi: vào DLQ", en: "still failing: to the DLQ" },
+              { vi: "cảnh báo, sửa lỗi, gửi lại tin", en: "alert, fix, resend" },
             ],
           },
         },
         {
           id: "consumer-lag",
-          title: "Consumer lag",
+          title: { vi: "Theo dõi và giảm consumer lag trong Kafka", en: "Monitoring and reducing Kafka consumer lag" },
           key: {
-            vi: "Lag tăng đều nghĩa là xử lý chậm hơn tốc độ ghi vào.",
-            en: "Steadily growing lag means processing is slower than the write rate.",
+            vi: "Consumer lag là số tin chưa xử lý; lag tăng đều là consumer xử lý chậm.",
+            en: "Consumer lag is the number of unprocessed messages; steady growth means consumers can't keep up.",
           },
           points: [
             {
-              vi: "Thêm consumer chỉ giúp đến khi bằng số partition.",
-              en: "More consumers help only up to the partition count.",
+              vi: "Số consumer vượt số partition thì các consumer thừa ngồi không.",
+              en: "With more consumers than partitions, the extra consumers sit idle.",
             },
             {
-              vi: "Xử lý quá `max.poll.interval.ms`: bị đá khỏi group, rebalance.",
-              en: "Exceeding `max.poll.interval.ms`: kicked from the group, rebalance.",
+              vi: "Xử lý lâu hơn `max.poll.interval.ms` thì consumer bị loại khỏi group.",
+              en: "Take longer than `max.poll.interval.ms` and the consumer is removed from the group.",
+            },
+            {
+              vi: "Nên tìm bước chậm trong consumer trước, thường là query hoặc API.",
+              en: "Look for the slow step in the consumer first, often a query or an API call.",
             },
           ],
         },
@@ -590,12 +640,12 @@ export const systemDesign: Notebook = {
       questions: [
         {
           q: {
-            vi: "At-most, at-least, exactly-once khác nhau thế nào?",
-            en: "At-most vs at-least vs exactly-once?",
+            vi: "At-most-once, at-least-once và exactly-once khác nhau thế nào?",
+            en: "How do at-most-once, at-least-once and exactly-once differ?",
           },
           a: {
-            vi: "Khác ở commit trước hay sau xử lý; exactly-once của Kafka chỉ trong Kafka.",
-            en: "Commit before or after processing; Kafka's exactly-once covers only Kafka.",
+            vi: "At-most-once commit offset trước khi xử lý nên có thể mất tin. At-least-once xử lý xong mới commit nên có thể nhận trùng. Exactly-once của Kafka chỉ áp dụng khi đọc và ghi đều trong Kafka, nên khi ghi DB em vẫn làm consumer idempotent.",
+            en: "At-most-once commits the offset before processing, so it can lose messages. At-least-once commits after processing, so it can see duplicates. Kafka's exactly-once only covers reading from and writing to Kafka, so when I write to a DB I still make the consumer idempotent.",
           },
           question: {
             topic: "messaging-kafka",
@@ -608,8 +658,8 @@ export const systemDesign: Notebook = {
             en: "How do you save to the DB and publish without losing events?",
           },
           a: {
-            vi: "Outbox: sự kiện vào bảng outbox cùng transaction, relay gửi sau.",
-            en: "Outbox: the event goes in an outbox table in the same transaction; a relay sends it.",
+            vi: "Em dùng transactional outbox: ghi sự kiện vào bảng outbox trong cùng transaction với dữ liệu, rồi một relay đọc bảng đó và gửi lên Kafka. Relay có thể gửi trùng nên consumer phải idempotent.",
+            en: "I use a transactional outbox: the event is written to an outbox table in the same transaction as the data, and a relay reads that table and sends it to Kafka. The relay can send duplicates, so the consumer has to be idempotent.",
           },
           question: {
             topic: "messaging-kafka",
@@ -622,8 +672,8 @@ export const systemDesign: Notebook = {
             en: "How does Kafka guarantee ordering?",
           },
           a: {
-            vi: "Chỉ trong một partition; cùng key thì vào cùng partition.",
-            en: "Only within a partition; the same key lands in the same partition.",
+            vi: "Kafka chỉ đảm bảo thứ tự trong một partition. Các sự kiện cần đúng thứ tự thì em gửi với cùng một key, ví dụ orderId, để chúng vào cùng partition và do một consumer xử lý lần lượt.",
+            en: "Kafka guarantees order only within a partition. For events that must stay in order, I send them with the same key, such as orderId, so they land in one partition and one consumer handles them in turn.",
           },
           question: {
             topic: "messaging-kafka",
@@ -633,44 +683,49 @@ export const systemDesign: Notebook = {
       ],
       recall: [
         {
-          vi: "Mặc định: at-least-once + consumer idempotent.",
-          en: "Default: at-least-once + idempotent consumer.",
+          vi: "Chọn at-least-once và viết consumer idempotent.",
+          en: "Choose at-least-once and write an idempotent consumer.",
         },
         {
-          vi: "Exactly-once của Kafka chỉ trong Kafka.",
-          en: "Kafka's exactly-once stays inside Kafka.",
+          vi: "Exactly-once của Kafka không bao gồm việc ghi DB.",
+          en: "Kafka's exactly-once doesn't cover DB writes.",
         },
         {
-          vi: "Outbox: dữ liệu và sự kiện chung transaction.",
-          en: "Outbox: data and event share a transaction.",
+          vi: "Outbox lưu dữ liệu và sự kiện trong một transaction.",
+          en: "An outbox saves data and event in one transaction.",
         },
         {
-          vi: "Thứ tự chỉ trong một partition, theo key.",
-          en: "Order only within a partition, by key.",
+          vi: "Kafka giữ thứ tự trong partition, cùng key cùng partition.",
+          en: "Kafka keeps order per partition; same key, same partition.",
         },
         {
-          vi: "Lỗi mãi: retry giới hạn rồi DLQ.",
-          en: "Always failing: bounded retries, then DLQ.",
+          vi: "Tin vẫn lỗi sau vài lần retry thì vào DLQ.",
+          en: "A message that still fails after a few retries goes to the DLQ.",
         },
         {
-          vi: "Song song tối đa bằng số partition.",
-          en: "Parallelism caps at the partition count.",
+          vi: "Consumer nhiều hơn số partition thì bị thừa.",
+          en: "Consumers beyond the partition count sit idle.",
         },
       ],
     },
     {
       id: "scaling",
-      title: { vi: "Mở rộng hệ thống", en: "Scaling" },
+      title: { vi: "Mở rộng hệ thống: load balancer, replica, sharding", en: "Scaling: load balancers, replicas, sharding" },
       topics: ["system-design"],
       blocks: [
         {
           id: "up-vs-out",
-          title: { vi: "Scale up và scale out", en: "Scale up vs scale out" },
+          title: { vi: "Khác nhau giữa scale up và scale out", en: "Scale up vs scale out" },
           key: {
-            vi: "Scale up: máy mạnh hơn; scale out: thêm máy sau load balancer.",
-            en: "Scale up: a bigger machine; scale out: more machines behind a load balancer.",
+            vi: "Scale up là dùng máy mạnh hơn; scale out là chạy thêm máy sau load balancer.",
+            en: "Scaling up means a bigger machine; scaling out means more machines behind a load balancer.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Database thường scale up trước vì khó chia dữ liệu.",
+              en: "Databases usually scale up first because data is hard to split.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Ưu", en: "Pros" }, { vi: "Nhược", en: "Cons" }],
@@ -682,19 +737,19 @@ export const systemDesign: Notebook = {
                   en: "simple, no code change",
                 },
                 {
-                  vi: "có trần, một điểm chết",
-                  en: "hits a ceiling, single point of failure",
+                  vi: "cấu hình máy có giới hạn, máy hỏng là dừng cả hệ thống",
+                  en: "hardware has a limit, single point of failure",
                 },
               ],
               [
                 "Scale out",
                 {
-                  vi: "thêm dần được, chịu lỗi tốt",
-                  en: "grows step by step, tolerates failures",
+                  vi: "thêm máy dần được, một máy hỏng vẫn chạy",
+                  en: "add machines gradually, survives losing one",
                 },
                 {
-                  vi: "cần stateless, vận hành phức tạp",
-                  en: "needs statelessness, more ops",
+                  vi: "service phải stateless, vận hành phức tạp hơn",
+                  en: "services must be stateless, more to operate",
                 },
               ],
             ],
@@ -702,41 +757,49 @@ export const systemDesign: Notebook = {
         },
         {
           id: "stateless",
-          title: "Stateless service",
+          title: { vi: "Stateless service và nơi lưu session", en: "Stateless services and where sessions live" },
           key: {
-            vi: "Service stateless thì instance nào cũng xử lý được mọi request.",
-            en: "With a stateless service, any instance can serve any request.",
+            vi: "Service stateless không giữ session trong bộ nhớ, nên instance nào cũng xử lý được request.",
+            en: "A stateless service keeps no session in memory, so any instance can handle any request.",
           },
           hook: {
-            vi: "Instance là gia súc, không phải thú cưng: chết thì thay.",
-            en: "Instances are cattle, not pets: replace the dead ones.",
+            vi: "Dấu hiệu chưa stateless: chạy hai instance thì người dùng thỉnh thoảng bị đăng xuất.",
+            en: "A sign the service isn't stateless: with two instances, users get logged out now and then.",
           },
           points: [
             {
-              vi: "Session, file, cache cục bộ: chuyển ra Redis, S3.",
-              en: "Sessions, files, local caches: move them to Redis, S3.",
+              vi: "Session nên để ở Redis, file tải lên để ở S3.",
+              en: "Keep sessions in Redis and uploaded files in S3.",
             },
             {
-              vi: "Sticky session: instance chết là mất phiên.",
-              en: "Sticky sessions: an instance dies, sessions die.",
+              vi: "Dùng sticky session thì instance chết làm mất session trong bộ nhớ.",
+              en: "With sticky sessions, a dead instance takes its in-memory sessions with it.",
+            },
+            {
+              vi: "`@Scheduled` chạy trên mọi instance, cần khoá để chạy một lần.",
+              en: "`@Scheduled` runs on every instance, so it needs a lock to run once.",
             },
           ],
         },
         {
           id: "load-balancer",
-          title: "Load balancer",
+          title: { vi: "Load balancer L4, L7 và health check", en: "L4 and L7 load balancers and health checks" },
           key: {
-            vi: "Load balancer chia tải và loại instance hỏng nhờ health check.",
-            en: "A load balancer spreads load and drops unhealthy instances via health checks.",
+            vi: "Load balancer chia request cho các instance và ngừng gửi tới instance không qua health check.",
+            en: "A load balancer spreads requests across instances and skips any that fail the health check.",
           },
           points: [
             {
-              vi: "Thuật toán: round robin, least connections.",
-              en: "Algorithms: round robin, least connections.",
+              vi: "Round robin xoay vòng; least connections chọn instance ít kết nối nhất.",
+              en: "Round robin takes turns; least connections picks the least busy instance.",
             },
             {
-              vi: "L4 theo IP và cổng; L7 theo path, header.",
-              en: "L4 routes by IP and port; L7 by path, header.",
+              vi: "L4 chia theo IP và cổng; L7 đọc được path, header.",
+              en: "L4 routes by IP and port; L7 can read the path and headers.",
+            },
+            {
+              vi: "Bản thân load balancer cũng cần dự phòng.",
+              en: "The load balancer itself needs a standby too.",
             },
           ],
           art: {
@@ -747,39 +810,51 @@ export const systemDesign: Notebook = {
         {
           id: "bottleneck",
           title: {
-            vi: "Nghẽn thường ở DB",
-            en: "The DB is usually the bottleneck",
+            vi: "Các bước xử lý khi database bị quá tải",
+            en: "Steps to take when the database is overloaded",
           },
           key: {
-            vi: "Đo trước khi mở rộng: nghẽn thường ở DB, không ở app.",
-            en: "Measure before scaling: the bottleneck is usually the DB, not the app.",
+            vi: "Em đo trước khi mở rộng, vì database thường quá tải trước app.",
+            en: "I measure before scaling, because the database usually hits its limit before the app does.",
           },
           points: [
             {
-              vi: "Pool × số instance phải dưới `max_connections` của DB.",
-              en: "Pool size × instances must stay under the DB's `max_connections`.",
+              vi: "Pool size nhân số instance phải nhỏ hơn `max_connections` của DB.",
+              en: "Pool size times instances must stay below the DB's `max_connections`.",
+            },
+            {
+              vi: "PostgreSQL tìm query tốn thời gian nhất bằng `pg_stat_statements`.",
+              en: "In PostgreSQL, `pg_stat_statements` shows which queries take the most time.",
+            },
+            {
+              vi: "Thêm instance khi DB đang nghẽn làm DB chậm hơn.",
+              en: "Adding instances while the DB is saturated makes the DB slower.",
             },
           ],
           art: {
             kind: "flow",
-            steps: [{ vi: "index, sửa query", en: "indexes, fix queries" }, "cache", "read replica", { vi: "partition, shard", en: "partition, shard" }],
+            steps: [{ vi: "thêm index, sửa query", en: "add indexes, fix queries" }, "cache", "read replica", "partition", "shard"],
           },
         },
         {
           id: "read-replicas",
-          title: "Read replica",
+          title: { vi: "Read replica và replication lag", en: "Read replicas and replication lag" },
           key: {
-            vi: "Replica gánh đọc; mọi lệnh ghi vẫn vào một primary.",
-            en: "Replicas take reads; every write still goes to one primary.",
+            vi: "Read replica nhận các câu đọc, còn mọi lệnh ghi vẫn vào một primary.",
+            en: "Read replicas serve the reads, while every write still goes to one primary.",
           },
           points: [
             {
-              vi: "Replication thường bất đồng bộ: replica trễ, đọc có thể cũ.",
-              en: "Replication is usually async: replicas lag, reads may be stale.",
+              vi: "Replication thường bất đồng bộ, replica có thể trả dữ liệu cũ.",
+              en: "Replication is usually asynchronous, so a replica can return old data.",
             },
             {
-              vi: "Vừa ghi xong cần đọc lại: đọc từ primary.",
-              en: "Reading right after your own write: read the primary.",
+              vi: "Người dùng vừa ghi xong thì đọc lại từ primary.",
+              en: "Right after a user's own write, read from the primary.",
+            },
+            {
+              vi: "Replica không giúp được khi hệ thống nghẽn vì ghi nhiều.",
+              en: "Replicas don't help when the bottleneck is writes.",
             },
           ],
           art: {
@@ -787,52 +862,56 @@ export const systemDesign: Notebook = {
             steps: [
               { vi: "app ghi", en: "app writes" },
               "primary",
-              { vi: "WAL (trễ)", en: "WAL (lag)" },
-              { vi: "replica cho đọc", en: "replica serves reads" },
+              { vi: "gửi WAL, có độ trễ", en: "WAL stream, with some lag" },
+              { vi: "replica phục vụ đọc", en: "replica serves reads" },
             ],
           },
         },
         {
           id: "sharding",
-          title: "Sharding",
+          title: { vi: "Sharding và cách chọn shard key", en: "Sharding and choosing a shard key" },
           key: {
-            vi: "Sharding chia dữ liệu theo shard key ra nhiều DB, mỗi DB giữ một phần.",
-            en: "Sharding splits data by a shard key across DBs, each holding a part.",
+            vi: "Sharding chia dữ liệu ra nhiều database theo shard key, mỗi database giữ một phần.",
+            en: "Sharding splits data across databases by a shard key, and each database holds one part.",
           },
           hook: {
-            vi: "Shard là bước cuối: gần như không quay lại được.",
-            en: "Sharding is the last step: there is hardly a way back.",
+            vi: "Partitioning chia bảng trong cùng một database; sharding chia ra nhiều database.",
+            en: "Partitioning splits a table inside one database; sharding splits it across several.",
           },
           points: [
             {
-              vi: "Key tốt: tải đều, query thường chỉ chạm một shard.",
-              en: "A good key: even load, common queries hit one shard.",
+              vi: "Shard key tốt chia tải đều, query thường chỉ cần một shard.",
+              en: "A good shard key spreads load evenly and keeps common queries on one shard.",
             },
             {
-              vi: "Join, transaction chéo shard rất đắt.",
-              en: "Cross-shard joins and transactions are expensive.",
+              vi: "Join và transaction qua nhiều shard chậm và khó viết.",
+              en: "Joins and transactions across shards are slow and hard to write.",
             },
             {
-              vi: "Hash: tải đều, khó query khoảng; range: dễ có điểm nóng.",
-              en: "Hash: even, poor range queries; range: prone to hot spots.",
+              vi: "Hash chia đều nhưng khó query khoảng; range dễ dồn tải.",
+              en: "Hashing is even but poor for range queries; ranges can overload one shard.",
             },
           ],
         },
         {
           id: "spikes",
-          title: { vi: "Đỡ tải đột biến", en: "Absorbing spikes" },
+          title: { vi: "Xử lý tải tăng đột ngột với rate limit và queue", en: "Handling traffic spikes with rate limits and queues" },
           key: {
-            vi: "Autoscale cần vài phút; rate limit và hàng đợi đỡ cú đỉnh trước.",
-            en: "Autoscaling takes minutes; rate limits and queues absorb the spike first.",
+            vi: "Autoscale cần thời gian khởi động, nên phải có rate limit và queue chịu tải trước.",
+            en: "Autoscaling takes time to start instances, so rate limits and queues must take the load first.",
           },
           points: [
             {
-              vi: "Rate limit trả 429 thay vì sập cả hệ thống.",
-              en: "Rate limits return 429 instead of taking everything down.",
+              vi: "Vượt giới hạn thì trả 429 kèm header `Retry-After`.",
+              en: "Over the limit, return 429 with a `Retry-After` header.",
             },
             {
-              vi: "Việc chậm đẩy vào hàng đợi, trả 202 Accepted.",
-              en: "Push slow work to a queue, return 202 Accepted.",
+              vi: "Việc chậm thì đưa vào queue và trả 202 Accepted ngay.",
+              en: "Put slow work on a queue and return 202 Accepted right away.",
+            },
+            {
+              vi: "Nhiều instance thì đếm rate limit chung trong Redis.",
+              en: "With several instances, keep the rate limit counters in Redis.",
             },
           ],
         },
@@ -841,22 +920,22 @@ export const systemDesign: Notebook = {
         {
           q: {
             vi: "Scale up và scale out khác nhau thế nào?",
-            en: "Scale up vs scale out?",
+            en: "What is the difference between scaling up and scaling out?",
           },
           a: {
-            vi: "Up là máy mạnh hơn, có trần; out là thêm máy, cần stateless.",
-            en: "Up is a bigger machine with a ceiling; out adds machines and needs statelessness.",
+            vi: "Scale up là nâng CPU, RAM cho một máy: đơn giản nhưng có giới hạn và máy đó hỏng thì hệ thống dừng. Scale out là chạy thêm nhiều máy sau load balancer: chịu lỗi tốt hơn, nhưng service phải stateless.",
+            en: "Scaling up gives one machine more CPU and RAM: simple, but there is a limit, and if that machine fails the system stops. Scaling out runs more machines behind a load balancer: it tolerates failures better, but the service has to be stateless.",
           },
           question: { topic: "system-design", slug: "scale-up-vs-scale-out" },
         },
         {
           q: {
-            vi: "Vừa ghi xong đọc từ replica không thấy, vì sao?",
-            en: "Why can't I read my write from a replica?",
+            vi: "Vì sao vừa ghi xong mà đọc từ replica lại không thấy?",
+            en: "Why can't I see my own write when I read from a replica?",
           },
           a: {
-            vi: "Replication bất đồng bộ nên replica trễ; đọc sau ghi thì đọc primary.",
-            en: "Async replication lags; read your own writes from the primary.",
+            vi: "Vì replication thường bất đồng bộ: primary commit xong thì replica có thể chưa nhận được thay đổi. Với dữ liệu người dùng vừa ghi, em đọc từ primary; các trang khác vẫn đọc từ replica.",
+            en: "Because replication is usually asynchronous: when the primary commits, the replica may not have the change yet. For data the user has just written, I read from the primary; other pages still read from the replica.",
           },
           question: {
             topic: "data-modeling",
@@ -869,8 +948,8 @@ export const systemDesign: Notebook = {
             en: "How do you choose a shard key?",
           },
           a: {
-            vi: "Tải đều, và query phổ biến chỉ cần một shard.",
-            en: "Even load, and common queries need only one shard.",
+            vi: "Em chọn cột có nhiều giá trị, chia tải đều và có mặt trong hầu hết query, để mỗi query chỉ cần một shard. Ví dụ hệ thống đơn hàng thường xem theo khách thì dùng customerId, và phải để ý khách có quá nhiều đơn.",
+            en: "I pick a column with many distinct values that spreads load evenly and appears in most queries, so each query needs only one shard. If orders are mostly viewed per customer, I use customerId and watch for customers with far too many orders.",
           },
           question: {
             topic: "data-modeling",
@@ -880,44 +959,49 @@ export const systemDesign: Notebook = {
       ],
       recall: [
         {
-          vi: "Scale up có trần; scale out cần stateless.",
-          en: "Scale up has a ceiling; scale out needs statelessness.",
+          vi: "Scale up có giới hạn; scale out cần service stateless.",
+          en: "Scaling up has a limit; scaling out needs stateless services.",
         },
         {
-          vi: "State ra Redis, S3; instance thay được.",
-          en: "State to Redis, S3; instances are replaceable.",
+          vi: "Session để ở Redis, file để ở S3.",
+          en: "Sessions go in Redis, files in S3.",
         },
         {
-          vi: "Nghẽn thường ở DB: index, cache, replica.",
-          en: "DB is the usual bottleneck: index, cache, replica.",
+          vi: "DB quá tải: sửa index, thêm cache, rồi replica.",
+          en: "Overloaded DB: fix indexes, add a cache, then replicas.",
         },
         {
-          vi: "Replica trễ: vừa ghi thì đọc primary.",
-          en: "Replicas lag: after a write, read the primary.",
+          vi: "Vừa ghi xong thì đọc primary vì replica trễ.",
+          en: "After a write, read the primary because replicas lag.",
         },
         {
-          vi: "Shard key: tải đều, query một shard.",
-          en: "Shard key: even load, one-shard queries.",
+          vi: "Shard key chia tải đều, query chỉ cần một shard.",
+          en: "A shard key spreads load; queries need one shard.",
         },
         {
-          vi: "Đột biến: rate limit, hàng đợi, autoscale.",
-          en: "Spikes: rate limits, queues, autoscaling.",
+          vi: "Tải tăng đột ngột: rate limit, queue, rồi autoscale.",
+          en: "Traffic spike: rate limit, queue, then autoscale.",
         },
       ],
     },
     {
       id: "consistency",
-      title: { vi: "Nhất quán dữ liệu", en: "Consistency" },
+      title: { vi: "Nhất quán dữ liệu: CAP, 2PC và saga", en: "Data consistency: CAP, 2PC and saga" },
       topics: ["microservices", "system-design"],
       blocks: [
         {
           id: "strong-vs-eventual",
-          title: { vi: "Strong và eventual", en: "Strong vs eventual" },
+          title: { vi: "Strong consistency và eventual consistency", en: "Strong vs eventual consistency" },
           key: {
-            vi: "Strong: đọc luôn thấy ghi mới nhất; eventual: các bản sao khớp sau một lúc.",
-            en: "Strong: reads always see the latest write; eventual: replicas converge after a while.",
+            vi: "Strong consistency luôn đọc thấy bản ghi mới nhất; eventual consistency có lúc đọc bản cũ.",
+            en: "Strong consistency always reads the latest write; eventual consistency may read an old one for a while.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Một hệ thống có thể dùng cả hai, tuỳ loại dữ liệu.",
+              en: "One system can use both, depending on the data.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Đổi lại", en: "Cost" }, { vi: "Dùng cho", en: "Use for" }],
@@ -925,16 +1009,16 @@ export const systemDesign: Notebook = {
               [
                 "Strong",
                 {
-                  vi: "chậm hơn, kém sẵn sàng khi chia mạng",
-                  en: "slower, less available under partitions",
+                  vi: "chậm hơn, có thể từ chối request khi mất mạng giữa các node",
+                  en: "slower, may refuse requests when nodes lose contact",
                 },
-                { vi: "số dư, giữ chỗ", en: "balances, reservations" },
+                { vi: "số dư, đặt chỗ, tồn kho", en: "balances, bookings, stock" },
               ],
               [
                 "Eventual",
-                { vi: "có thể đọc thấy bản cũ", en: "reads may be stale" },
+                { vi: "có lúc đọc phải dữ liệu cũ", en: "reads are sometimes stale" },
                 {
-                  vi: "feed, lượt like, search",
+                  vi: "bảng tin, lượt thích, tìm kiếm",
                   en: "feeds, like counts, search",
                 },
               ],
@@ -943,41 +1027,45 @@ export const systemDesign: Notebook = {
         },
         {
           id: "cap",
-          title: "CAP",
+          title: { vi: "Định lý CAP khi mạng bị chia cắt", en: "The CAP theorem during a network partition" },
           key: {
-            vi: "CAP: khi mạng bị chia cắt (P), phải chọn C hoặc A.",
-            en: "CAP: during a network partition (P), choose C or A.",
+            vi: "Theo CAP, khi các node mất liên lạc, phải chọn nhất quán hoặc sẵn sàng.",
+            en: "By CAP, when nodes lose contact, the system must choose consistency or availability.",
           },
           points: [
             {
-              vi: "P không phải lựa chọn: hệ phân tán phải chịu chia mạng.",
-              en: "P is not optional: distributed systems must tolerate partitions.",
+              vi: "Mạng luôn có thể đứt, nên không thể bỏ qua P.",
+              en: "Networks can always fail, so you can't opt out of P.",
             },
             {
-              vi: "Chọn C: từ chối bớt request; A: vẫn trả, có thể cũ.",
-              en: "Choose C: refuse some requests; choose A: answer, maybe stale.",
+              vi: "CP từ chối bớt request; AP có thể trả dữ liệu cũ.",
+              en: "A CP system refuses some requests; an AP system may return old data.",
             },
             {
-              vi: "C của CAP là linearizability, khác C của ACID.",
-              en: "CAP's C is linearizability, not ACID's C.",
+              vi: "C trong CAP là linearizability, khác với C trong ACID.",
+              en: "The C in CAP is linearizability, which differs from the C in ACID.",
             },
           ],
         },
         {
           id: "pacelc",
-          title: "PACELC",
+          title: { vi: "PACELC mở rộng định lý CAP thế nào", en: "How PACELC extends the CAP theorem" },
           key: {
-            vi: "PACELC: có P thì chọn A hay C; còn lại (E) chọn L hay C.",
-            en: "PACELC: if Partitioned, A or C; Else, Latency or Consistency.",
+            vi: "PACELC bổ sung cho CAP: khi mạng bình thường phải chọn độ trễ hoặc nhất quán.",
+            en: "PACELC adds to CAP: even when the network is fine, you trade latency against consistency.",
           },
           hook: {
-            vi: "CAP nói lúc sự cố; PACELC nói cả ngày thường.",
-            en: "CAP covers failures; PACELC covers normal days too.",
+            vi: "Đọc tên viết tắt: nếu Partition thì A hoặc C, Else thì Latency hoặc Consistency.",
+            en: "Read the acronym: if Partition, then A or C; Else, Latency or Consistency.",
           },
           points: [
             {
-              vi: "Nhiều DB chỉnh được mức nhất quán: phân loại tuỳ cấu hình.",
-              en: "Many DBs tune consistency per query: the label depends on config.",
+              vi: "Cassandra chọn mức nhất quán theo từng query, ví dụ `QUORUM`.",
+              en: "Cassandra sets the consistency level per query, for example `QUORUM`.",
+            },
+            {
+              vi: "DynamoDB đọc eventual theo mặc định, bật `ConsistentRead` để đọc strong.",
+              en: "DynamoDB reads are eventual by default; set `ConsistentRead` for strong reads.",
             },
           ],
           art: {
@@ -994,41 +1082,49 @@ export const systemDesign: Notebook = {
         },
         {
           id: "two-pc",
-          title: "Two-phase commit (2PC)",
+          title: { vi: "Two-phase commit (2PC) và nhược điểm", en: "Two-phase commit (2PC) and its drawbacks" },
           key: {
-            vi: "2PC: coordinator hỏi prepare mọi bên; tất cả đồng ý mới commit.",
-            en: "2PC: the coordinator asks everyone to prepare; commit only if all agree.",
+            vi: "Trong 2PC, coordinator hỏi mọi bên sẵn sàng chưa, tất cả đồng ý thì mới commit.",
+            en: "In 2PC, a coordinator asks every participant to prepare and commits only if all agree.",
           },
           points: [
             {
-              vi: "Giữ khoá suốt hai pha: chậm; coordinator chết thì các bên treo.",
-              en: "Locks held across both phases: slow; a dead coordinator blocks everyone.",
+              vi: "Các bên giữ khoá suốt hai pha nên request khác phải chờ.",
+              en: "Participants hold locks through both phases, so other requests wait.",
             },
             {
-              vi: "Broker và REST API thường không tham gia được XA.",
-              en: "Brokers and REST APIs usually can't join XA.",
+              vi: "Coordinator chết sau prepare thì các bên giữ khoá chờ nó.",
+              en: "If the coordinator dies after prepare, participants keep their locks and wait.",
+            },
+            {
+              vi: "Kafka, RabbitMQ và REST API không tham gia được transaction XA.",
+              en: "Kafka, RabbitMQ and REST APIs can't take part in an XA transaction.",
             },
           ],
           art: {
             kind: "flow",
-            steps: ["coordinator", { vi: "prepare A, B", en: "prepare A, B" }, { vi: "tất cả yes", en: "all yes" }, "commit A, B"],
+            steps: ["coordinator", "prepare A, B", { vi: "A, B đều đồng ý", en: "A and B both agree" }, "commit A, B"],
           },
         },
         {
           id: "saga",
-          title: "Saga",
+          title: { vi: "Saga và các bước hoàn tác (compensation)", en: "Saga and its compensating steps" },
           key: {
-            vi: "Saga: chuỗi transaction cục bộ; bước sau lỗi thì chạy bước bù ngược lại.",
-            en: "Saga: a chain of local transactions; on failure, run compensations backwards.",
+            vi: "Saga là chuỗi transaction cục bộ; một bước lỗi thì hoàn tác các bước trước.",
+            en: "A saga is a chain of local transactions; if one step fails, the earlier ones are compensated.",
           },
           points: [
             {
-              vi: "Không cô lập: bên khác thấy trạng thái giữa chừng (PENDING).",
-              en: "No isolation: others see in-between states (PENDING).",
+              vi: "Saga không cô lập, nên đơn hàng cần trạng thái như PENDING.",
+              en: "A saga has no isolation, so an order needs a state such as PENDING.",
             },
             {
-              vi: "Bước bù phải idempotent, retry được đến khi xong.",
-              en: "Compensations must be idempotent and retried until done.",
+              vi: "Bước hoàn tác phải idempotent vì có thể phải retry nhiều lần.",
+              en: "Compensations must be idempotent because they may be retried many times.",
+            },
+            {
+              vi: "Việc không hoàn tác được, như gửi email, nên để cuối.",
+              en: "Put steps you can't undo, such as sending email, at the end.",
             },
           ],
           art: {
@@ -1045,14 +1141,19 @@ export const systemDesign: Notebook = {
         {
           id: "saga-styles",
           title: {
-            vi: "Orchestration và choreography",
-            en: "Orchestration vs choreography",
+            vi: "Saga orchestration và saga choreography",
+            en: "Saga orchestration vs saga choreography",
           },
           key: {
-            vi: "Orchestration có nhạc trưởng ra lệnh; choreography các service tự nghe sự kiện.",
-            en: "Orchestration has a conductor giving orders; in choreography services react to events.",
+            vi: "Orchestration có một service điều khiển các bước; choreography để các service tự nghe sự kiện.",
+            en: "Orchestration has one service driving the steps; in choreography, services react to events.",
           },
-          points: [],
+          points: [
+            {
+              vi: "Orchestrator lưu trạng thái vào DB để chạy tiếp sau sự cố.",
+              en: "The orchestrator must store saga state in a DB so it can resume after a crash.",
+            },
+          ],
           art: {
             kind: "table",
             head: ["", { vi: "Ưu", en: "Pros" }, { vi: "Nhược", en: "Cons" }],
@@ -1060,23 +1161,23 @@ export const systemDesign: Notebook = {
               [
                 "Orchestration",
                 {
-                  vi: "luồng rõ ở một chỗ, dễ theo dõi",
-                  en: "flow in one place, easy to trace",
+                  vi: "toàn bộ luồng nằm ở một chỗ, dễ theo dõi",
+                  en: "the whole flow is in one place, easy to trace",
                 },
                 {
-                  vi: "orchestrator ôm nhiều logic",
-                  en: "the orchestrator grows heavy",
+                  vi: "orchestrator dễ phình to vì chứa nhiều logic",
+                  en: "the orchestrator can collect too much logic",
                 },
               ],
               [
                 "Choreography",
                 {
-                  vi: "lỏng, ít service trung tâm",
-                  en: "loose, no central service",
+                  vi: "không cần service trung tâm, ít phụ thuộc nhau",
+                  en: "no central service, loosely coupled",
                 },
                 {
-                  vi: "khó nhìn toàn luồng, dễ vòng lặp",
-                  en: "hard to see the whole flow, cycles",
+                  vi: "khó thấy toàn bộ luồng, sự kiện dễ gọi vòng",
+                  en: "the full flow is hard to see, events can loop",
                 },
               ],
             ],
@@ -1085,31 +1186,35 @@ export const systemDesign: Notebook = {
         {
           id: "in-practice",
           title: {
-            vi: "Nhất quán trong thực tế",
-            en: "Consistency in practice",
+            vi: "Idempotency key và đối soát giữa các service",
+            en: "Idempotency keys and reconciliation between services",
           },
           key: {
-            vi: "Eventual an toàn nhờ outbox, consumer idempotent và đối soát định kỳ.",
-            en: "Eventual consistency stays safe with outbox, idempotent consumers and reconciliation.",
+            vi: "Em dùng outbox, consumer idempotent và đối soát định kỳ để các service khớp dữ liệu.",
+            en: "To keep services in agreement, I use an outbox, idempotent consumers and regular reconciliation.",
           },
           points: [
             {
-              vi: "Idempotency key cho API ghi: retry không trừ tiền hai lần.",
-              en: "Idempotency keys on write APIs: retries never charge twice.",
+              vi: "Client gửi idempotency key để retry không trừ tiền hai lần.",
+              en: "The client sends an idempotency key so a retry doesn't charge twice.",
             },
             {
-              vi: "Job đối soát bắt các lệch còn sót.",
-              en: "A reconciliation job catches leftover mismatches.",
+              vi: "Server lưu key với unique constraint và trả lại kết quả cũ.",
+              en: "The server stores the key under a unique constraint and returns the first result.",
+            },
+            {
+              vi: "Job đối soát so dữ liệu hai bên và báo chỗ lệch.",
+              en: "A reconciliation job compares both sides and reports any mismatch.",
             },
           ],
         },
       ],
       questions: [
         {
-          q: { vi: "Giải thích định lý CAP?", en: "Explain the CAP theorem." },
+          q: { vi: "Định lý CAP nói gì?", en: "What does the CAP theorem say?" },
           a: {
-            vi: "Khi chia mạng, chọn nhất quán (từ chối) hoặc sẵn sàng (trả bản có thể cũ).",
-            en: "Under a partition, choose consistency (refuse) or availability (maybe stale answers).",
+            vi: "Khi các node mất liên lạc với nhau, hệ thống phân tán chỉ giữ được một trong hai: nhất quán hoặc sẵn sàng. Chọn nhất quán thì node không chắc dữ liệu mới nhất sẽ từ chối request; chọn sẵn sàng thì vẫn trả lời nhưng dữ liệu có thể cũ.",
+            en: "When nodes lose contact with each other, a distributed system can keep only one of two things: consistency or availability. With consistency, a node that can't be sure it has the latest data refuses the request; with availability it still answers, but the data may be old.",
           },
           question: {
             topic: "system-design",
@@ -1122,8 +1227,8 @@ export const systemDesign: Notebook = {
             en: "Why do microservices avoid 2PC?",
           },
           a: {
-            vi: "Khoá lâu, coordinator là điểm treo, broker và API không hỗ trợ XA.",
-            en: "Long locks, a blocking coordinator, and brokers and APIs lack XA.",
+            vi: "Vì các service phải giữ khoá tới khi mọi bên commit xong, và coordinator chết giữa chừng thì tất cả phải chờ. Ngoài ra Kafka và REST API không hỗ trợ XA. Em thường dùng saga kết hợp outbox.",
+            en: "Because services hold locks until everyone has committed, and if the coordinator dies midway they all wait. Kafka and REST APIs don't support XA either. I usually use a saga with an outbox instead.",
           },
           question: {
             topic: "microservices",
@@ -1132,12 +1237,12 @@ export const systemDesign: Notebook = {
         },
         {
           q: {
-            vi: "Saga orchestration hay choreography?",
-            en: "Saga orchestration or choreography?",
+            vi: "Khi nào chọn saga orchestration, khi nào chọn choreography?",
+            en: "When do you choose saga orchestration over choreography?",
           },
           a: {
-            vi: "Luồng nhiều bước, cần theo dõi: orchestration; luồng ngắn, lỏng: choreography.",
-            en: "Long, traceable flows: orchestration; short, loose flows: choreography.",
+            vi: "Luồng nhiều bước, có nhiều nhánh lỗi thì em chọn orchestration, vì trạng thái nằm ở một chỗ và dễ tìm bước bị kẹt. Luồng chỉ hai, ba bước đơn giản thì choreography đủ dùng và không cần thêm service điều phối.",
+            en: "For flows with many steps and failure branches I choose orchestration, because the state is in one place and a stuck step is easy to find. For a simple flow of two or three steps, choreography is enough and needs no coordinating service.",
           },
           question: {
             topic: "microservices",
@@ -1147,28 +1252,28 @@ export const systemDesign: Notebook = {
       ],
       recall: [
         {
-          vi: "Strong: luôn đọc thấy bản mới nhất.",
-          en: "Strong: always read the latest write.",
+          vi: "Strong consistency luôn đọc thấy bản ghi mới nhất.",
+          en: "Strong consistency always reads the latest write.",
         },
         {
-          vi: "CAP: chia mạng thì chọn C hoặc A.",
-          en: "CAP: under a partition, C or A.",
+          vi: "CAP: mạng đứt thì chọn nhất quán hoặc sẵn sàng.",
+          en: "CAP: in a partition, choose consistency or availability.",
         },
         {
-          vi: "PACELC: ngày thường chọn độ trễ hay nhất quán.",
-          en: "PACELC: normally, latency or consistency.",
+          vi: "PACELC: mạng bình thường, chọn độ trễ hoặc nhất quán.",
+          en: "PACELC: without a partition, still latency or consistency.",
         },
         {
-          vi: "2PC: khoá lâu, coordinator chết thì treo.",
-          en: "2PC: long locks, blocks if coordinator dies.",
+          vi: "2PC giữ khoá lâu, coordinator chết thì phải chờ.",
+          en: "2PC holds locks long and waits if the coordinator dies.",
         },
         {
-          vi: "Saga: transaction cục bộ cộng bước bù.",
-          en: "Saga: local transactions plus compensations.",
+          vi: "Saga gồm transaction cục bộ và các bước hoàn tác.",
+          en: "A saga is local transactions plus compensating steps.",
         },
         {
-          vi: "Bước bù và consumer phải idempotent.",
-          en: "Compensations and consumers must be idempotent.",
+          vi: "Bước hoàn tác và consumer đều phải idempotent.",
+          en: "Compensating steps and consumers must both be idempotent.",
         },
       ],
     },
